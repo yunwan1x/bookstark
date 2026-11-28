@@ -223,9 +223,10 @@
             <div class="welcome-icon"><i class="fa fa-desktop"></i></div>
             <h2>远程桌面 &amp; 手机控屏工作台</h2>
             <p class="welcome-desc">
-              三协议零网关直连：<strong>Rust IronRDP WASM</strong>（Windows/xrdp）、<strong>noVNC</strong>（Linux/macOS/PVE）与 <strong>Tango ADB + Scrcpy 60fps</strong>（Android 无线调试 / Redroid），全部直接复用 BookStark 裸 TCP 隧道。
+              三协议 × 三通道：<strong>Rust IronRDP WASM</strong>（Windows/xrdp）、<strong>noVNC</strong>（Linux/macOS/PVE）与 <strong>Tango ADB + Scrcpy 60fps</strong>（Android 无线调试），支持直连、SOCKS5 代理与 SSH 跳板隧道，零网关复用 BookStark 裸 TCP 能力。
             </p>
             <div class="welcome-features">
+              <span><i class="fa fa-random"></i> 直连 / SOCKS5 / SSH 跳板</span>
               <span><i class="fa fa-shield"></i> 纯 Rust TLS 1.3 + 指纹核对</span>
               <span><i class="fa fa-mobile"></i> Android 60fps 投屏 &amp; 装 APK</span>
               <span><i class="fa fa-keyboard"></i> 粘滞修饰键 + 中文直传</span>
@@ -424,7 +425,7 @@
         <div class="form-grid">
           <div class="form-field">
             <label for="fName">连接名称</label>
-            <input id="fName" type="text" placeholder="如：书房 Win11 / 小米手机 / Redroid" required>
+            <input id="fName" type="text" placeholder="如：书房 Win11 / 内网 Linux / 小米手机" required>
           </div>
           <div class="form-field form-host-port">
             <div>
@@ -518,13 +519,95 @@
             <span>启用 Android 音频回传（Scrcpy RAW PCM，需 Android 11+）</span>
           </label>
           <div class="pop-tip">
-            <i class="fa fa-lightbulb"></i> 手机需开启「无线调试」或执行 <code>adb tcpip 5555</code>（Redroid 容器默认 15555）；首次连接手机端弹窗点「允许调试」即可，RSA 密钥自动加密托管。
+            <i class="fa fa-lightbulb"></i> 手机需开启「无线调试」或执行 <code>adb tcpip 5555</code>；首次连接手机端弹窗点「允许调试」即可，RSA 密钥自动加密托管。
           </div>
         </div>
 
-        <label class="secret-check cred-only">
+        <div class="channel-section">
+          <div class="channel-head">
+            <span class="channel-title"><i class="fa fa-random"></i> 网络通道</span>
+            <div class="channel-switch" role="tablist" aria-label="网络通道">
+              <button type="button" class="channel-opt active" data-channel="direct"><i class="fa fa-bolt"></i> 直连</button>
+              <button type="button" class="channel-opt" data-channel="socks5"><i class="fa fa-exchange"></i> SOCKS5 代理</button>
+              <button type="button" class="channel-opt" data-channel="ssh"><i class="fa fa-terminal"></i> SSH 跳板</button>
+            </div>
+          </div>
+
+          <div id="channelSocks5Pane" class="channel-pane" hidden>
+            <div class="form-grid">
+              <div class="form-field form-host-port">
+                <div>
+                  <label for="fProxyHost">SOCKS5 代理主机</label>
+                  <input id="fProxyHost" type="text" placeholder="127.0.0.1 或代理服务器 IP">
+                </div>
+                <div>
+                  <label for="fProxyPort">端口</label>
+                  <input id="fProxyPort" type="number" min="1" max="65535" value="1080">
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="fProxyUser">代理用户名（可选）</label>
+                <input id="fProxyUser" type="text" placeholder="无认证请留空" autocomplete="off">
+              </div>
+              <div class="form-field">
+                <label for="fProxyPassword">代理密码（可选）</label>
+                <input id="fProxyPassword" type="password" placeholder="无认证请留空" autocomplete="new-password">
+              </div>
+              <div class="form-field" style="justify-content:flex-end;">
+                <div class="pop-tip">兼容 <code>ssh -D 1080</code> 动态转发、企业 SOCKS5 代理（无认证与 RFC 1929 密码认证）。</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="channelSshPane" class="channel-pane" hidden>
+            <div class="form-grid">
+              <div class="form-field form-host-port">
+                <div>
+                  <label for="fSshHost">SSH 跳板主机</label>
+                  <input id="fSshHost" type="text" placeholder="跳板机 IP 或域名">
+                </div>
+                <div>
+                  <label for="fSshPort">SSH 端口</label>
+                  <input id="fSshPort" type="number" min="1" max="65535" value="22">
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="fSshUser">SSH 用户名</label>
+                <input id="fSshUser" type="text" placeholder="root / ubuntu" autocomplete="off">
+              </div>
+              <div class="form-field">
+                <label for="fSshAuth">SSH 认证方式</label>
+                <select id="fSshAuth">
+                  <option value="password">密码认证</option>
+                  <option value="key">私钥认证（PEM / OpenSSH）</option>
+                </select>
+              </div>
+              <div class="form-field ssh-pass-only">
+                <label for="fSshPassword">SSH 密码（留空则连接时询问）</label>
+                <input id="fSshPassword" type="password" placeholder="••••••••" autocomplete="new-password">
+              </div>
+              <div class="form-field ssh-key-only" hidden>
+                <label for="fSshPassphrase">私钥口令（无加密请留空）</label>
+                <input id="fSshPassphrase" type="password" placeholder="私钥 Passphrase（可选）" autocomplete="new-password">
+              </div>
+            </div>
+            <div class="form-field ssh-key-only" hidden>
+              <div class="key-label-row">
+                <label for="fSshKey">SSH 私钥内容</label>
+                <button id="btnImportSshKey" type="button" class="btn btn-sec btn-xs"><i class="fa fa-upload"></i> 导入私钥文件</button>
+                <input id="fSshKeyFile" type="file" hidden>
+              </div>
+              <textarea id="fSshKey" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+            </div>
+            <div class="pop-tip">
+              <i class="fa fa-shield"></i> 内置 Rust <code>russh</code> 引擎通过 SSH <code>direct-tcpip</code> 隧道直达内网目标（如 <code>127.0.0.1:5900</code> 或内网 IP），无需外部代理。
+            </div>
+          </div>
+        </div>
+
+        <label class="secret-check" id="secretCheckWrap">
           <input id="fSaveSecret" type="checkbox" checked>
-          <span><i class="fa fa-lock"></i> <strong>记住登录密码</strong>（通过 BookStark.secrets AES-256-GCM 加密保存）</span>
+          <span><i class="fa fa-lock"></i> <strong>记住登录密码与通道凭据</strong>（通过 BookStark.secrets AES-256-GCM 加密保存）</span>
         </label>
 
         <div class="modal-foot">
@@ -596,6 +679,7 @@
   <script src="android-scrcpy.js"></script>
   <script src="keymaps.js"></script>
   <script src="audio-player.js"></script>
+  <script src="tunnel.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

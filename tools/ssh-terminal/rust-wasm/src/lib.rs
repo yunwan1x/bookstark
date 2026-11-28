@@ -7,8 +7,9 @@ use wasm_bindgen::prelude::*;
 
 use bridge::{notify_dial_write_ack, notify_ssh_write_ack};
 use ssh_sftp::{
-    ExecReq, ExecStreamReq, FsReq, SshCmd, SshConfig, close_ssh, handle_ssh_output_ack,
-    handle_ssh_trust, push_ssh_data, send_ssh_cmd, start_ssh,
+    ExecReq, ExecStreamReq, FsReq, SshCmd, SshConfig, SshTunnelConfig, close_ssh,
+    handle_ssh_output_ack, handle_ssh_trust, push_ssh_data, send_ssh_cmd, start_ssh,
+    start_ssh_tunnel,
 };
 use webdav::{
     DavConfig, close_dav, handle_dial_close, handle_dial_data, handle_dial_open, start_dav,
@@ -164,6 +165,15 @@ pub fn dispatch_message(m: JsValue) {
                     start_ssh(id, cfg);
                 }
             }
+        }
+        "tunnel-connect" => {
+            if let Ok(s) = JSON::stringify(&m) {
+                if let Ok(cfg) = serde_json::from_str::<SshTunnelConfig>(&s.as_string().unwrap_or_default()) {
+                    start_ssh_tunnel(id, cfg);
+                    return;
+                }
+            }
+            emit_json(&id, "closed", serde_json::json!({ "reason": "无效的 SSH 隧道配置" }));
         }
         "data" => push_ssh_data(&id, get_bytes(&m, "data")),
         "write-ack" => notify_ssh_write_ack(&id, get_bool(&m, "ok")),

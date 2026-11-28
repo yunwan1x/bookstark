@@ -176,11 +176,12 @@
   // RDP Session Controller (Rust IronRDP WASM + BookStark.sockets)
   // =========================================================================
   class RdpSession {
-    constructor(profile, creds, app) {
+    constructor(profile, creds, app, tunnelCreds) {
       this.id = uid();
       this.protocol = "rdp";
       this.profile = profile;
       this.creds = creds;
+      this.tunnelCreds = tunnelCreds || {};
       this.app = app;
       this.status = "connecting";
       this.statusDetail = "正在建立 TCP 隧道…";
@@ -273,7 +274,21 @@
         this.updateOverlay("正在连接 " + this.profile.host + ":" + this.profile.port, "正在建立 BookStark TCP 隧道…", true);
         this.app.refreshChrome();
 
-        this.socket = await window.BookStark.sockets.connect(this.profile.host, Number(this.profile.port) || 3389);
+        const targetPort = Number(this.profile.port) || 3389;
+        this.socket = await window.RemoteDesktopTunnel.connect(
+          this.profile,
+          this.tunnelCreds,
+          this.profile.host,
+          targetPort,
+          {
+            onStatus: (detail) => {
+              if (this.destroyed) return;
+              this.statusDetail = detail;
+              this.updateOverlay("正在连接 " + this.profile.host + ":" + targetPort, detail, true);
+            },
+            onHostKey: (info) => this.app.promptSshHostKeyModal(info),
+          }
+        );
         if (this.destroyed) {
           this.socket.close();
           return;
@@ -800,11 +815,12 @@
   // VNC Session Controller (noVNC RFB + BookStark.sockets)
   // =========================================================================
   class VncSession {
-    constructor(profile, creds, app) {
+    constructor(profile, creds, app, tunnelCreds) {
       this.id = uid();
       this.protocol = "vnc";
       this.profile = profile;
       this.creds = creds;
+      this.tunnelCreds = tunnelCreds || {};
       this.app = app;
       this.status = "connecting";
       this.statusDetail = "正在建立 VNC TCP 隧道…";
@@ -924,7 +940,21 @@
           }
         });
 
-        this.socket = await window.BookStark.sockets.connect(this.profile.host, Number(this.profile.port) || 5900);
+        const targetPort = Number(this.profile.port) || 5900;
+        this.socket = await window.RemoteDesktopTunnel.connect(
+          this.profile,
+          this.tunnelCreds,
+          this.profile.host,
+          targetPort,
+          {
+            onStatus: (detail) => {
+              if (this.destroyed) return;
+              this.statusDetail = detail;
+              this.updateOverlay("正在连接 " + this.profile.host + ":" + targetPort, detail, true);
+            },
+            onHostKey: (info) => this.app.promptSshHostKeyModal(info),
+          }
+        );
         if (this.destroyed) {
           this.socket.close();
           return;
@@ -1045,10 +1075,11 @@
   // Android Session Controller (Tango ADB + Scrcpy v3.3.3 + WebCodecs)
   // =========================================================================
   class AndroidSession {
-    constructor(profile, app) {
+    constructor(profile, app, tunnelCreds) {
       this.id = uid();
       this.protocol = "android";
       this.profile = profile;
+      this.tunnelCreds = tunnelCreds || {};
       this.app = app;
       this.status = "connecting";
       this.statusDetail = "正在建立 ADB TCP 隧道…";
@@ -1110,7 +1141,20 @@
         this.app.refreshChrome();
 
         const port = Number(this.profile.port) || 5555;
-        this.socket = await window.BookStark.sockets.connect(this.profile.host, port);
+        this.socket = await window.RemoteDesktopTunnel.connect(
+          this.profile,
+          this.tunnelCreds,
+          this.profile.host,
+          port,
+          {
+            onStatus: (detail) => {
+              if (this.destroyed || this.status === "connected") return;
+              this.statusDetail = detail;
+              this.updateOverlay("正在连接 " + this.profile.host + ":" + port, detail, true);
+            },
+            onHostKey: (info) => this.app.promptSshHostKeyModal(info),
+          }
+        );
         if (this.destroyed) {
           this.socket.close();
           return;
@@ -1430,6 +1474,7 @@
       // Pending modal resolvers
       this.tlsResolveSession = null;
       this.tlsPendingData = null;
+      this.sshHostKeyResolve = null;
       this.authResolve = null;
 
       this.initUI();
@@ -1471,6 +1516,23 @@
       document.querySelectorAll(".proto-opt").forEach((btn) => {
         btn.onclick = () => this.setModalProtocol(btn.dataset.proto, true);
       });
+      document.querySelectorAll(".channel-opt").forEach((btn) => {
+        btn.onclick = () => this.setModalChannel(btn.dataset.channel || "direct");
+      });
+      $("fSshAuth").onchange = () => this.setModalSshAuth($("fSshAuth").value);
+      $("btnImportSshKey").onclick = () => $("fSshKeyFile").click();
+      $("fSshKeyFile").onchange = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          $("fSshKey").value = text.trim();
+          toast("已导入私钥文件：" + file.name, "ok");
+        } catch (err) {
+          toast("读取私钥文件失败：" + ((err && err.message) || err), "err");
+        }
+        e.target.value = "";
+      };
       $("btnSaveOnly").onclick = () => this.submitConnForm(false);
       $("connForm").onsubmit = (e) => {
         e.preventDefault();
@@ -1981,7 +2043,11 @@
       const filtered = this.profiles.filter((p) => {
         if (this.filterProto !== "all" && p.protocol !== this.filterProto) return false;
         if (this.searchQuery) {
-          const hay = (p.name + " " + p.host + " " + p.port + " " + p.protocol + " " + (p.username || "")).toLowerCase();
+          const hay = (
+            p.name + " " + p.host + " " + p.port + " " + p.protocol + " " +
+            (p.username || "") + " " + (p.proxyType || "") + " " +
+            (p.proxyHost || "") + " " + (p.sshHost || "")
+          ).toLowerCase();
           if (!hay.includes(this.searchQuery)) return false;
         }
         return true;
@@ -1991,7 +2057,7 @@
         list.innerHTML =
           '<div class="host-empty">' +
           (this.profiles.length === 0
-            ? '暂无保存的主机。<br>点击上方 <strong>+ 新建</strong> 添加 Windows RDP 或 Linux VNC 主机。'
+            ? '暂无保存的主机。<br>点击上方 <strong>+ 新建</strong> 添加 Windows RDP、Linux VNC 或 Android 手机。'
             : "没有匹配的主机。") +
           "</div>";
         return;
@@ -2011,16 +2077,21 @@
           : "busy";
         const protoBadgeClass = p.protocol === "rdp" ? "proto-rdp" : p.protocol === "android" ? "proto-android" : "proto-vnc";
         const protoLabel = p.protocol === "android" ? "ADB" : p.protocol.toUpperCase();
+        const ch = window.RemoteDesktopTunnel.describeChannel(p);
+        const chBadgeHtml = ch.badge
+          ? '<span class="channel-tag ' + (ch.type === "socks5" ? "channel-socks5" : "channel-ssh") + '" title="' + escapeHtml(ch.label) + '">' + escapeHtml(ch.badge) + "</span>"
+          : "";
+        const hasAnySavedSecret = Boolean(p.hasSecret || p.hasProxySecret || p.hasSshSecret || p.hasSshKey);
         card.innerHTML =
           '<div class="hc-top">' +
           '<div class="hc-name"><span class="status-dot ' + dotClass + '"></span><span>' + escapeHtml(p.name) + "</span></div>" +
-          '<span class="proto-tag ' + protoBadgeClass + '">' + protoLabel + "</span>" +
+          '<div class="hc-tags">' + chBadgeHtml + '<span class="proto-tag ' + protoBadgeClass + '">' + protoLabel + "</span></div>" +
           "</div>" +
-          '<div class="hc-addr">' + escapeHtml(p.host + ":" + p.port) + (p.username ? " · " + escapeHtml(p.username) : "") + "</div>" +
+          '<div class="hc-addr">' + escapeHtml(p.host + ":" + p.port) + (p.username ? " · " + escapeHtml(p.username) : "") + (ch.type !== "direct" ? " · " + escapeHtml(ch.label) : "") + "</div>" +
           '<div class="hc-foot">' +
           (p.protocol === "android"
-            ? '<span class="hc-secret"><i class="fa fa-lock"></i> ADB RSA 托管</span>'
-            : p.hasSecret
+            ? '<span class="hc-secret"><i class="fa fa-lock"></i> ' + (hasAnySavedSecret ? "ADB + 通道凭据已加密" : "ADB RSA 托管") + "</span>"
+            : hasAnySavedSecret
             ? '<span class="hc-secret"><i class="fa fa-lock"></i> 凭据已加密</span>'
             : "<span>连接时输入密码</span>") +
           '<div class="hc-actions">' +
@@ -2069,7 +2140,32 @@
       $("fAndroidMaxSize").value = profile ? String(profile.androidMaxSize ?? 1280) : "1280";
       $("fAndroidBitrate").value = profile ? profile.androidBitrate || "4000000:60" : "4000000:60";
       $("fAndroidAudio").checked = profile ? profile.androidAudio !== false : true;
-      $("fSaveSecret").checked = profile ? !!profile.hasSecret : true;
+
+      // Network Channel fields
+      const proxyCfg = window.RemoteDesktopTunnel.normalizeProxyConfig(profile);
+      this.setModalChannel(proxyCfg.proxyType);
+      $("fProxyHost").value = proxyCfg.proxyHost;
+      $("fProxyPort").value = proxyCfg.proxyPort;
+      $("fProxyUser").value = proxyCfg.proxyUser;
+      $("fProxyPassword").value = "";
+      $("fProxyPassword").placeholder = profile && profile.hasProxySecret ? "已加密保存（留空保持不变）" : "无认证请留空";
+      $("fSshHost").value = proxyCfg.sshHost;
+      $("fSshPort").value = proxyCfg.sshPort;
+      $("fSshUser").value = proxyCfg.sshUser;
+      $("fSshAuth").value = proxyCfg.sshAuth;
+      this.setModalSshAuth(proxyCfg.sshAuth);
+      $("fSshPassword").value = "";
+      $("fSshPassword").placeholder = profile && profile.hasSshSecret ? "已加密保存（留空保持不变）" : "••••••••";
+      $("fSshKey").value = "";
+      $("fSshKey").placeholder = profile && profile.hasSshKey ? "已加密保存（留空保持不变，粘贴新内容覆盖）" : "-----BEGIN OPENSSH PRIVATE KEY-----";
+      $("fSshPassphrase").value = "";
+      $("fSshPassphrase").placeholder = profile && profile.hasSshPassphrase ? "已加密保存（留空保持不变）" : "私钥 Passphrase（可选）";
+
+      const hasAnySecret = profile
+        ? Boolean(profile.hasSecret || profile.hasProxySecret || profile.hasSshSecret || profile.hasSshKey)
+        : true;
+      $("fSaveSecret").checked = hasAnySecret;
+      this.updateSecretCheckVisibility();
       $("connModal").hidden = false;
       $("fName").focus();
     }
@@ -2092,11 +2188,39 @@
           $("fPort").value = isRdp ? 3389 : isAndroid ? 5555 : 5900;
         }
       }
+      this.updateSecretCheckVisibility();
+    }
+
+    setModalChannel(channel) {
+      const ch = channel === "socks5" || channel === "ssh" ? channel : "direct";
+      document.querySelectorAll(".channel-opt").forEach((b) => {
+        b.classList.toggle("active", b.dataset.channel === ch);
+      });
+      $("channelSocks5Pane").hidden = ch !== "socks5";
+      $("channelSshPane").hidden = ch !== "ssh";
+      this.updateSecretCheckVisibility();
+    }
+
+    setModalSshAuth(auth) {
+      const isKey = auth === "key";
+      document.querySelectorAll(".ssh-pass-only").forEach((el) => (el.hidden = isKey));
+      document.querySelectorAll(".ssh-key-only").forEach((el) => (el.hidden = !isKey));
+    }
+
+    updateSecretCheckVisibility() {
+      const activeProtoBtn = document.querySelector(".proto-opt.active");
+      const proto = (activeProtoBtn && activeProtoBtn.dataset.proto) || "rdp";
+      const activeChBtn = document.querySelector(".channel-opt.active");
+      const ch = (activeChBtn && activeChBtn.dataset.channel) || "direct";
+      $("secretCheckWrap").hidden = proto === "android" && ch === "direct";
     }
 
     async submitConnForm(connectImmediately) {
       const activeProtoBtn = document.querySelector(".proto-opt.active");
       const protocol = (activeProtoBtn && activeProtoBtn.dataset.proto) || "rdp";
+      const activeChBtn = document.querySelector(".channel-opt.active");
+      const proxyType = (activeChBtn && activeChBtn.dataset.channel) || "direct";
+
       const name = $("fName").value.trim();
       const host = $("fHost").value.trim();
       const port = Number($("fPort").value) || (protocol === "rdp" ? 3389 : protocol === "android" ? 5555 : 5900);
@@ -2105,14 +2229,43 @@
         return;
       }
 
+      const proxyHost = $("fProxyHost").value.trim();
+      const proxyPort = Number($("fProxyPort").value) || 1080;
+      const proxyUser = $("fProxyUser").value.trim();
+      const proxyPasswordInput = $("fProxyPassword").value;
+
+      const sshHost = $("fSshHost").value.trim();
+      const sshPort = Number($("fSshPort").value) || 22;
+      const sshUser = $("fSshUser").value.trim();
+      const sshAuth = $("fSshAuth").value === "key" ? "key" : "password";
+      const sshPasswordInput = $("fSshPassword").value;
+      const sshKeyInput = $("fSshKey").value.trim();
+      const sshPassphraseInput = $("fSshPassphrase").value;
+
       const existingId = $("fId").value;
       const existing = this.profiles.find((p) => p.id === existingId);
+
+      if (proxyType === "socks5" && !proxyHost) {
+        toast("请填写 SOCKS5 代理主机地址", "err");
+        return;
+      }
+      if (proxyType === "ssh") {
+        if (!sshHost || !sshUser) {
+          toast("请填写 SSH 跳板机地址和用户名", "err");
+          return;
+        }
+        if (sshAuth === "key" && !sshKeyInput && !(existing && existing.hasSshKey)) {
+          toast("请粘贴或导入 SSH 私钥文件", "err");
+          return;
+        }
+      }
+
       const id = existing ? existing.id : uid();
       const passwordInput = protocol === "android" ? "" : $("fPassword").value;
-      const saveSecret = protocol !== "android" && $("fSaveSecret").checked;
+      const saveSecret = $("fSaveSecret").checked;
 
       let hasSecret = existing ? !!existing.hasSecret : false;
-      if (saveSecret) {
+      if (protocol !== "android" && saveSecret) {
         if (passwordInput) {
           await secretSet("rdp_pw_" + id, passwordInput);
           hasSecret = true;
@@ -2120,6 +2273,52 @@
       } else {
         await secretRemove("rdp_pw_" + id);
         hasSecret = false;
+      }
+
+      let hasProxySecret = existing ? !!existing.hasProxySecret : false;
+      let hasSshSecret = existing ? !!existing.hasSshSecret : false;
+      let hasSshKey = existing ? !!existing.hasSshKey : false;
+      let hasSshPassphrase = existing ? !!existing.hasSshPassphrase : false;
+
+      if (saveSecret && proxyType === "socks5") {
+        if (proxyPasswordInput) {
+          await secretSet("rdp_socks_pw_" + id, proxyPasswordInput);
+          hasProxySecret = true;
+        }
+      } else if (!saveSecret || proxyType !== "socks5") {
+        await secretRemove("rdp_socks_pw_" + id);
+        hasProxySecret = false;
+      }
+
+      if (saveSecret && proxyType === "ssh") {
+        if (sshAuth === "password") {
+          if (sshPasswordInput) {
+            await secretSet("rdp_ssh_pw_" + id, sshPasswordInput);
+            hasSshSecret = true;
+          }
+          await secretRemove("rdp_ssh_key_" + id);
+          await secretRemove("rdp_ssh_pass_" + id);
+          hasSshKey = false;
+          hasSshPassphrase = false;
+        } else {
+          if (sshKeyInput) {
+            await secretSet("rdp_ssh_key_" + id, sshKeyInput);
+            hasSshKey = true;
+          }
+          if (sshPassphraseInput) {
+            await secretSet("rdp_ssh_pass_" + id, sshPassphraseInput);
+            hasSshPassphrase = true;
+          }
+          await secretRemove("rdp_ssh_pw_" + id);
+          hasSshSecret = false;
+        }
+      } else if (!saveSecret || proxyType !== "ssh") {
+        await secretRemove("rdp_ssh_pw_" + id);
+        await secretRemove("rdp_ssh_key_" + id);
+        await secretRemove("rdp_ssh_pass_" + id);
+        hasSshSecret = false;
+        hasSshKey = false;
+        hasSshPassphrase = false;
       }
 
       const profile = {
@@ -2139,7 +2338,19 @@
         androidMaxSize: Number($("fAndroidMaxSize").value ?? 1280),
         androidBitrate: $("fAndroidBitrate").value || "4000000:60",
         androidAudio: $("fAndroidAudio").checked,
+        proxyType,
+        proxyHost: proxyType === "socks5" ? proxyHost : "",
+        proxyPort: proxyType === "socks5" ? proxyPort : 1080,
+        proxyUser: proxyType === "socks5" ? proxyUser : "",
+        sshHost: proxyType === "ssh" ? sshHost : "",
+        sshPort: proxyType === "ssh" ? sshPort : 22,
+        sshUser: proxyType === "ssh" ? sshUser : "",
+        sshAuth: proxyType === "ssh" ? sshAuth : "password",
         hasSecret,
+        hasProxySecret,
+        hasSshSecret,
+        hasSshKey,
+        hasSshPassphrase,
         updatedAt: Date.now(),
       };
 
@@ -2155,7 +2366,13 @@
       toast("已保存连接：" + name, "ok");
 
       if (connectImmediately) {
-        await this.connectProfile(profile, passwordInput || null);
+        const overrideTunnelCreds = {
+          proxyPassword: proxyPasswordInput || null,
+          sshPassword: sshPasswordInput || null,
+          sshKey: sshKeyInput || null,
+          sshPassphrase: sshPassphraseInput || null,
+        };
+        await this.connectProfile(profile, passwordInput || null, overrideTunnelCreds);
       }
     }
 
@@ -2163,6 +2380,10 @@
       this.profiles = this.profiles.filter((p) => p.id !== id);
       saveJson(PROFILES_KEY, this.profiles);
       await secretRemove("rdp_pw_" + id);
+      await secretRemove("rdp_socks_pw_" + id);
+      await secretRemove("rdp_ssh_pw_" + id);
+      await secretRemove("rdp_ssh_key_" + id);
+      await secretRemove("rdp_ssh_pass_" + id);
       this.renderHostList();
       toast("已删除主机配置");
     }
@@ -2170,20 +2391,62 @@
     // =========================================================================
     // Session Lifecycle & Chrome Sync
     // =========================================================================
-    async connectProfile(profile, overridePassword = null) {
+    async connectProfile(profile, overridePassword = null, overrideTunnelCreds = null) {
       let password = overridePassword;
       if (password === null && profile.hasSecret) {
         password = await secretGet("rdp_pw_" + profile.id);
       }
       if (password === null) password = "";
 
+      const tunnelCreds = {
+        proxyPassword: "",
+        sshPassword: "",
+        sshKey: "",
+        sshPassphrase: "",
+      };
+      if (profile.proxyType === "socks5") {
+        if (overrideTunnelCreds && overrideTunnelCreds.proxyPassword !== null && overrideTunnelCreds.proxyPassword !== undefined) {
+          tunnelCreds.proxyPassword = overrideTunnelCreds.proxyPassword;
+        } else if (profile.hasProxySecret) {
+          tunnelCreds.proxyPassword = await secretGet("rdp_socks_pw_" + profile.id);
+        }
+      } else if (profile.proxyType === "ssh") {
+        if (profile.sshAuth === "key") {
+          if (overrideTunnelCreds && overrideTunnelCreds.sshKey) {
+            tunnelCreds.sshKey = overrideTunnelCreds.sshKey;
+          } else if (profile.hasSshKey) {
+            tunnelCreds.sshKey = await secretGet("rdp_ssh_key_" + profile.id);
+          }
+          if (overrideTunnelCreds && overrideTunnelCreds.sshPassphrase !== null && overrideTunnelCreds.sshPassphrase !== undefined) {
+            tunnelCreds.sshPassphrase = overrideTunnelCreds.sshPassphrase;
+          } else if (profile.hasSshPassphrase) {
+            tunnelCreds.sshPassphrase = await secretGet("rdp_ssh_pass_" + profile.id);
+          }
+        } else {
+          if (overrideTunnelCreds && overrideTunnelCreds.sshPassword) {
+            tunnelCreds.sshPassword = overrideTunnelCreds.sshPassword;
+          } else if (profile.hasSshSecret) {
+            tunnelCreds.sshPassword = await secretGet("rdp_ssh_pw_" + profile.id);
+          }
+          if (!tunnelCreds.sshPassword) {
+            const prompted = await this.promptAuthModal(
+              "SSH 跳板机密码 · " + profile.sshUser + "@" + profile.sshHost,
+              false,
+              profile.sshUser || ""
+            );
+            if (!prompted) return;
+            tunnelCreds.sshPassword = prompted.password;
+          }
+        }
+      }
+
       const creds = { username: profile.username || "", password };
       const session =
         profile.protocol === "rdp"
-          ? new RdpSession(profile, creds, this)
+          ? new RdpSession(profile, creds, this, tunnelCreds)
           : profile.protocol === "android"
-          ? new AndroidSession(profile, this)
-          : new VncSession(profile, creds, this);
+          ? new AndroidSession(profile, this, tunnelCreds)
+          : new VncSession(profile, creds, this, tunnelCreds);
 
       this.sessions.set(session.id, session);
       $("viewportHost").appendChild(session.viewportEl);
@@ -2218,8 +2481,9 @@
       if (!old) return;
       const profile = old.profile;
       const pw = old.creds ? old.creds.password : null;
+      const tCreds = old.tunnelCreds ? { ...old.tunnelCreds } : null;
       this.closeSession(sessionId);
-      await this.connectProfile(profile, pw);
+      await this.connectProfile(profile, pw, tCreds);
     }
 
     closeSession(sessionId) {
@@ -2561,9 +2825,11 @@
       const dot = $("telemetryDot");
       dot.className = "status-dot " + (active.status === "connected" ? "ok" : active.status === "error" ? "err" : "busy");
       const engineLabel = isRdp ? "Rust IronRDP WASM" : isAndroid ? "ADB Scrcpy WebCodecs" : "noVNC";
+      const ch = window.RemoteDesktopTunnel.describeChannel(active.profile);
+      const chLabel = ch.type !== "direct" ? ch.badge : "";
       const dim = active.width && active.height ? active.width + "×" + active.height : "";
       const extra = isRdp && active.tlsInfo ? active.tlsInfo.split(" ")[0] : isAndroid ? active.deviceName || "" : "";
-      $("telemetryText").textContent = [engineLabel, dim, extra].filter(Boolean).join(" · ");
+      $("telemetryText").textContent = [engineLabel, chLabel, dim, extra].filter(Boolean).join(" · ");
 
       if (isRdp) {
         const badge = $("fileBadge");
@@ -2746,12 +3012,14 @@
     // Modals, Popovers, Scale, Screenshot, Fullscreen
     // =========================================================================
     showTlsVerifyModal(session, ev) {
+      this.sshHostKeyResolve = null;
       this.tlsResolveSession = session;
       this.tlsPendingData = ev;
       const trustKey = session.profile.host + ":" + (Number(session.profile.port) || 3389);
       const saved = loadJson(TLS_TRUST_KEY, {})[trustKey];
       const changed = !!(saved && saved !== ev.fingerprint);
 
+      $("tlsModalTitle").innerHTML = '<i class="fa fa-shield"></i> RDP TLS 证书指纹核对';
       $("tlsHost").textContent = trustKey;
       $("tlsSubject").textContent = ev.subject || "CN=Unknown";
       $("tlsProtocol").textContent = ev.protocol || "TLS";
@@ -2765,8 +3033,36 @@
       $("tlsModal").hidden = false;
     }
 
+    promptSshHostKeyModal(info) {
+      return new Promise((resolve) => {
+        this.tlsResolveSession = null;
+        this.tlsPendingData = null;
+        this.sshHostKeyResolve = resolve;
+
+        const changed = !!info.changed;
+        $("tlsModalTitle").innerHTML = '<i class="fa fa-terminal"></i> SSH 跳板机主机指纹核对';
+        $("tlsHost").textContent = info.host + ":" + info.port;
+        $("tlsSubject").textContent = "SSH Jump Host";
+        $("tlsProtocol").textContent = info.algorithm || "ssh";
+        $("tlsFingerprint").textContent = info.fingerprint || "";
+        $("tlsAlertBox").classList.toggle("danger", changed);
+        $("tlsWarnTitle").textContent = changed
+          ? "⚠️ SSH 跳板机主机密钥指纹发生变化！请确认是否可信"
+          : "首次连接该 SSH 跳板机，请核对主机密钥指纹";
+        $("tlsOldFpWrap").hidden = !changed;
+        if (changed) $("tlsOldFingerprint").textContent = "此前信任指纹：" + (info.previousFingerprint || "");
+        $("tlsModal").hidden = false;
+      });
+    }
+
     resolveTlsModal(trusted, saveFingerprint) {
       $("tlsModal").hidden = true;
+      if (this.sshHostKeyResolve) {
+        const res = this.sshHostKeyResolve;
+        this.sshHostKeyResolve = null;
+        res({ trusted: !!trusted, save: !!saveFingerprint });
+        return;
+      }
       const s = this.tlsResolveSession;
       const data = this.tlsPendingData;
       this.tlsResolveSession = null;
