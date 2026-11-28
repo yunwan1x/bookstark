@@ -59,6 +59,99 @@ def build_rdp_wasm(dist: Path) -> None:
             p.unlink()
 
 
+def strip_wasm_custom_sections(wasm_path: Path, drop_names) -> None:
+    data = wasm_path.read_bytes()
+    out = bytearray(data[:8])
+    i = 8
+    n = len(data)
+    while i < n:
+        sec_start = i
+        sid = data[i]
+        i += 1
+        sz, shift = 0, 0
+        while True:
+            b = data[i]
+            i += 1
+            sz |= (b & 0x7F) << shift
+            if not (b & 0x80):
+                break
+            shift += 7
+        payload_start = i
+        sec_end = payload_start + sz
+        drop = False
+        if sid == 0:
+            j = payload_start
+            nlen, shift = 0, 0
+            while True:
+                b = data[j]
+                j += 1
+                nlen |= (b & 0x7F) << shift
+                if not (b & 0x80):
+                    break
+                shift += 7
+            name = data[j : j + nlen]
+            if name in drop_names:
+                drop = True
+        if not drop:
+            out.extend(data[sec_start:sec_end])
+        i = sec_end
+    wasm_path.write_bytes(out)
+
+
+def find_wasm_bindgen_130() -> str:
+    for cand in [
+        Path("/root/.local/wb130/bin/wasm-bindgen"),
+        Path(shutil.which("wasm-bindgen") or ""),
+    ]:
+        if cand.is_file():
+            out = subprocess.check_output([str(cand), "--version"], text=True).strip()
+            if "0.2.130" in out:
+                return str(cand)
+    return shutil.which("wasm-bindgen") or "wasm-bindgen"
+
+
+def build_ssh_wasm(dist: Path) -> None:
+    crate_dir = HERE.parent / "ssh-terminal/rust-wasm"
+    env = dict(os.environ)
+    env["RUSTFLAGS"] = '--cfg getrandom_backend="wasm_js"'
+    subprocess.run(
+        [
+            "cargo",
+            "build",
+            "--release",
+            "--target",
+            "wasm32-unknown-unknown",
+        ],
+        cwd=crate_dir,
+        env=env,
+        check=True,
+    )
+    wasm_path = (
+        crate_dir
+        / "target/wasm32-unknown-unknown/release/bookstark_ssh_wasm.wasm"
+    )
+    subprocess.run(
+        [
+            find_wasm_bindgen_130(),
+            "--target",
+            "no-modules",
+            "--no-typescript",
+            "--out-name",
+            "ssh_wasm",
+            "--out-dir",
+            str(dist),
+            str(wasm_path),
+        ],
+        cwd=crate_dir,
+        check=True,
+    )
+    bg_wasm = dist / "ssh_wasm_bg.wasm"
+    strip_wasm_custom_sections(bg_wasm, {b"name", b"producers"})
+    wasm_opt = shutil.which("wasm-opt")
+    if wasm_opt:
+        subprocess.run([wasm_opt, "-Oz", "-o", str(bg_wasm), str(bg_wasm)], check=True)
+
+
 def build(output: Path) -> Path:
     output.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((HERE / "web/tool.json").read_text(encoding="utf-8"))
@@ -77,6 +170,7 @@ def build(output: Path) -> Path:
         )
 
         build_rdp_wasm(dist)
+        build_ssh_wasm(dist)
 
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
             for item in sorted(dist.iterdir()):

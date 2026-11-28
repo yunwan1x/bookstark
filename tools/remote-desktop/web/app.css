@@ -548,6 +548,44 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 }
 .secret-check i { color: #fbbf24; }
 
+/* Network Channel Selector (Direct / SOCKS5 / SSH Jump) */
+.channel-section {
+  background: #0b1120; border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.channel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+.channel-title {
+  font-size: 12px; font-weight: 700; color: #cbd5e1; display: inline-flex; align-items: center; gap: 6px;
+}
+.channel-title i { color: #60a5fa; }
+.channel-switch {
+  display: inline-grid; grid-template-columns: repeat(3, auto); gap: 5px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 3px;
+}
+.channel-opt {
+  border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 7px;
+  padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.channel-opt:hover { color: #fff; }
+.channel-opt.active { background: #172554; border-color: var(--pri-hi); color: #fff; }
+.channel-pane { display: flex; flex-direction: column; gap: 10px; }
+.form-field textarea {
+  width: 100%; background: var(--bg); border: 1px solid #334155; border-radius: 9px;
+  padding: 8px 10px; color: #fff; font-size: 11.5px; font-family: var(--mono);
+  outline: none; resize: vertical; min-height: 76px;
+}
+.form-field textarea:focus { border-color: var(--pri-hi); }
+.key-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hc-tags { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.channel-tag {
+  font-size: 9.5px; font-weight: 800; padding: 2px 5px; border-radius: 5px; letter-spacing: .2px;
+}
+.channel-socks5 { background: rgba(245, 158, 11, .18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, .38); }
+.channel-ssh { background: rgba(6, 182, 212, .18); color: #67e8f9; border: 1px solid rgba(6, 182, 212, .38); }
+
 /* TLS Modal */
 .tls-alert { background: #0b1120; border: 1.5px solid #f59e0b; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .tls-alert.danger { border-color: #ef4444; }
@@ -588,6 +626,8 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
   .form-grid, .proto-switch { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
+  .channel-switch { width: 100%; grid-template-columns: repeat(3, 1fr); }
+  .channel-opt { justify-content: center; padding: 6px 4px; }
   .vkbd-container { padding: 6px; gap: 6px; }
   .vkbd-grid { gap: 4px; }
   .vkbd-row { gap: 3px; }

@@ -39,6 +39,25 @@ pub struct SshConfig {
     pub rows: u32,
 }
 
+#[derive(Deserialize)]
+pub struct SshTunnelConfig {
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    #[serde(default)]
+    pub auth: String,
+    #[serde(default)]
+    pub password: String,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub passphrase: String,
+    #[serde(rename = "targetHost")]
+    pub target_host: String,
+    #[serde(rename = "targetPort")]
+    pub target_port: u16,
+}
+
 fn default_cols() -> u32 {
     80
 }
@@ -186,6 +205,34 @@ pub fn start_ssh(id: String, cfg: SshConfig) {
 
     wasm_bindgen_futures::spawn_local(async move {
         let reason = run_ssh(id.clone(), cfg, stream, cmd_rx).await;
+        cleanup_session(&id, &reason);
+    });
+}
+
+pub fn start_ssh_tunnel(id: String, cfg: SshTunnelConfig) {
+    let exists = SESSIONS.with(|m| m.borrow().contains_key(&id));
+    if exists {
+        return;
+    }
+    register_ssh_write_ack(&id);
+    let (bridge_handle, stream) = create_bridge(BridgeKind::Ssh {
+        session_id: id.clone(),
+    });
+    let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
+    SESSIONS.with(|m| {
+        m.borrow_mut().insert(
+            id.clone(),
+            SessionSlot {
+                bridge: bridge_handle.clone(),
+                cmd_tx,
+                trust_tx: None,
+                output_ack_tx: None,
+            },
+        );
+    });
+
+    wasm_bindgen_futures::spawn_local(async move {
+        let reason = run_ssh_tunnel(id.clone(), cfg, stream, cmd_rx).await;
         cleanup_session(&id, &reason);
     });
 }
@@ -483,6 +530,151 @@ async fn run_ssh(
                         cancel_all_streams(&exec_streams);
                         return "连接已断开".to_string();
                     }
+                }
+            }
+        }
+    }
+}
+
+async fn run_ssh_tunnel(
+    id: String,
+    cfg: SshTunnelConfig,
+    stream: crate::bridge::BridgeStream,
+    mut cmd_rx: mpsc::UnboundedReceiver<SshCmd>,
+) -> String {
+    if cfg.target_host.trim().is_empty() || cfg.target_port == 0 {
+        return "SSH 隧道目标地址无效".to_string();
+    }
+
+    let mut russh_cfg = client::Config::default();
+    russh_cfg.keepalive_interval = None;
+    russh_cfg.inactivity_timeout = None;
+    let handler = ClientHandler {
+        id: id.clone(),
+        host: cfg.host.clone(),
+        port: cfg.port,
+    };
+
+    let mut handle = match client::connect_stream(Arc::new(russh_cfg), stream, handler).await {
+        Ok(h) => h,
+        Err(err) => {
+            let msg = err.to_string();
+            if msg.contains("UnknownKey") || msg.contains("unknown") {
+                return "SSH 跳板主机密钥未确认".to_string();
+            }
+            return format!("SSH 跳板握手失败：{}", msg);
+        }
+    };
+
+    let authed = if cfg.auth == "key" {
+        let pass = if cfg.passphrase.is_empty() {
+            None
+        } else {
+            Some(cfg.passphrase.as_str())
+        };
+        let key_pair = match keys::decode_secret_key(&cfg.key, pass) {
+            Ok(k) => k,
+            Err(_) => return "无法解析 SSH 跳板私钥，请检查格式和口令".to_string(),
+        };
+        let best_hash = handle
+            .best_supported_rsa_hash()
+            .await
+            .ok()
+            .flatten()
+            .flatten();
+        let priv_with_hash = PrivateKeyWithHashAlg::new(Arc::new(key_pair), best_hash);
+        match handle.authenticate_publickey(&cfg.user, priv_with_hash).await {
+            Ok(AuthResult::Success) => true,
+            Ok(_) => false,
+            Err(err) => return format!("SSH 跳板认证失败：{}", err),
+        }
+    } else {
+        match handle.authenticate_password(&cfg.user, &cfg.password).await {
+            Ok(AuthResult::Success) => true,
+            Ok(_) => {
+                match handle
+                    .authenticate_keyboard_interactive_start(&cfg.user, None)
+                    .await
+                {
+                    Ok(KeyboardInteractiveAuthResponse::Success) => true,
+                    Ok(KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. })
+                        if prompts.len() == 1 && !prompts[0].echo =>
+                    {
+                        matches!(
+                            handle
+                                .authenticate_keyboard_interactive_respond(vec![
+                                    cfg.password.clone()
+                                ])
+                                .await,
+                            Ok(KeyboardInteractiveAuthResponse::Success)
+                        )
+                    }
+                    _ => false,
+                }
+            }
+            Err(err) => return format!("SSH 跳板认证失败：{}", err),
+        }
+    };
+
+    if !authed {
+        return "SSH 跳板认证被拒绝，请检查用户名、密码或私钥".to_string();
+    }
+
+    let mut channel = match handle
+        .channel_open_direct_tcpip(
+            cfg.target_host.clone(),
+            cfg.target_port as u32,
+            "127.0.0.1".to_string(),
+            0,
+        )
+        .await
+    {
+        Ok(ch) => ch,
+        Err(err) => {
+            return format!(
+                "SSH 跳板无法转发到 {}:{}（{}，请确认 sshd 已启用 AllowTcpForwarding）",
+                cfg.target_host, cfg.target_port, err
+            );
+        }
+    };
+
+    emit_json(&id, "tunnel-connected", serde_json::json!({}));
+
+    loop {
+        tokio::select! {
+            msg = channel.wait() => {
+                match msg {
+                    Some(ChannelMsg::Data { data }) => {
+                        if !data.is_empty() {
+                            emit_bytes(&id, "tunnel-output", &data);
+                        }
+                    }
+                    Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => {
+                        let _ = handle.disconnect(russh::Disconnect::ByApplication, "", "en").await;
+                        return "SSH 转发通道已关闭".to_string();
+                    }
+                    _ => {}
+                }
+            }
+            cmd = cmd_rx.recv() => {
+                match cmd {
+                    Some(SshCmd::Input(bytes)) => {
+                        if !bytes.is_empty() && channel.data(&bytes[..]).await.is_err() {
+                            let _ = handle.disconnect(russh::Disconnect::ByApplication, "", "en").await;
+                            return "SSH 转发写入失败".to_string();
+                        }
+                        emit_json(&id, "input-ack", serde_json::json!({}));
+                    }
+                    Some(SshCmd::Close(reason)) => {
+                        let _ = channel.eof().await;
+                        let _ = handle.disconnect(russh::Disconnect::ByApplication, "", "en").await;
+                        return reason;
+                    }
+                    None => {
+                        let _ = handle.disconnect(russh::Disconnect::ByApplication, "", "en").await;
+                        return "SSH 转发连接已断开".to_string();
+                    }
+                    _ => {}
                 }
             }
         }
