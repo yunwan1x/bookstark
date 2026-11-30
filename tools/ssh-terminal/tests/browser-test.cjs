@@ -164,19 +164,41 @@ const { chromium } = require("playwright"),
     await command("printf 'SSH_%s_OK\\n' PASSWORD", "SSH_PASSWORD_OK");
     await page.screenshot({ path: out + "/03-terminal.png" });
     const themeButton = f.locator("#terminalThemeButton");
-    const themeDialog = f.locator("#terminalThemeDialog");
-    const themeSelect = f.locator("#terminalTheme");
+    const mobileThemeButton = f.locator("#mobileTerminalThemeButton");
+    const themeMenu = f.locator("#terminalThemeMenu");
+    const themeOption = (id) => themeMenu.locator(`[data-theme="${id}"]`);
     const terminalBackgrounds = () => f.locator("body").evaluate(() =>
       window.__qaTerms.map((term) => term.options.theme.background),
     );
+    async function checkThemeMenuAnchor(button, viewportWidth) {
+      const anchor = await button.boundingBox();
+      const menu = await themeMenu.boundingBox();
+      assert.ok(menu.y >= anchor.y + anchor.height && menu.y <= anchor.y + anchor.height + 10);
+      assert.ok(menu.x >= 0 && menu.x + menu.width <= viewportWidth);
+      assert.equal(await button.getAttribute("aria-expanded"), "true");
+    }
     assert.deepEqual(await terminalBackgrounds(), ["#080b10"]);
     await themeButton.click();
-    assert.equal(await themeSelect.locator("option").count(), 9);
-    assert.equal(await themeSelect.locator("optgroup[label='浅色'] option").count(), 3);
-    await themeSelect.selectOption("solarized-light");
+    await checkThemeMenuAnchor(themeButton, 1440);
+    assert.equal(await themeMenu.getByRole("menuitemradio").count(), 11);
+    for (const label of ["深色", "浅色"]) {
+      const group = themeMenu.getByRole("group", { name: label });
+      assert.equal(await group.getByRole("menuitemradio").count(), 5);
+    }
+    assert.equal(await themeOption("default").getAttribute("aria-checked"), "true");
+    await themeOption("default").press("ArrowDown");
+    assert.equal(await themeOption("solarized-dark").evaluate((el) => el === document.activeElement), true);
+    await page.keyboard.press("Escape");
+    await themeMenu.waitFor({ state: "hidden" });
+    assert.equal(await themeButton.evaluate((el) => el === document.activeElement), true);
+    await themeButton.click();
+    await themeOption("solarized-light").click();
+    await themeMenu.waitFor({ state: "hidden" });
     assert.deepEqual(await terminalBackgrounds(), ["#fdf6e3"]);
     assert.equal(await f.locator("#terminalStack").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(253, 246, 227)");
-    await themeDialog.locator("button").click();
+    await themeButton.click();
+    await f.locator("#sessionStatus").click();
+    await themeMenu.waitFor({ state: "hidden" });
     await f.locator("#sidebarToggle").click();
     await page.waitForTimeout(220);
     assert.equal(
@@ -205,9 +227,12 @@ const { chromium } = require("playwright"),
     assert.equal(await f.locator("[role=tab]").count(), 2);
     assert.deepEqual(await terminalBackgrounds(), ["#fdf6e3", "#fdf6e3"]);
     await themeButton.click();
-    await themeSelect.selectOption("dracula");
+    await themeOption("dracula").click();
     assert.deepEqual(await terminalBackgrounds(), ["#282a36", "#282a36"]);
-    await themeDialog.locator("button").click();
+    await themeButton.click();
+    assert.equal(await themeOption("dracula").getAttribute("aria-checked"), "true");
+    await page.screenshot({ path: out + "/03-theme-menu-desktop.png" });
+    await page.keyboard.press("Escape");
     console.log("KEY CONNECTED");
     await f.locator("#largerFont").click();
     await command("printf 'SSH_%s_OK\\n' RESIZED", "SSH_RESIZED_OK");
@@ -233,27 +258,37 @@ const { chromium } = require("playwright"),
     await command("printf 'SSH_%s_OK\\n' RECONNECTED", "SSH_RECONNECTED_OK");
     assert.equal(await f.locator("[role=tab]").count(), 2);
     console.log("RECONNECTED");
-    for (const [width, name] of [
-      [390, "05-mobile"],
-      [320, "06-mobile-small"],
+    for (const [width, height, name] of [
+      [390, 844, "05-mobile"],
+      [320, 568, "06-mobile-small"],
     ]) {
-      await page.setViewportSize({ width, height: 844 });
+      await page.setViewportSize({ width, height });
       assert.equal(
         await f
           .locator("body")
           .evaluate(() => document.documentElement.scrollWidth > innerWidth),
         false,
       );
+      const tabs = await f.locator("#sessions").boundingBox();
+      const language = await f.locator("#language").boundingBox();
+      assert.ok(tabs.width >= 44 && language.x + language.width <= width);
       await f.locator("#mobileToggle").click();
       await page.screenshot({ path: out + "/" + name + "-sidebar.png" });
       await f.locator("#sidebarToggle").click();
       await command("printf 'SSH_%s_OK\\n' MOBILE", "SSH_MOBILE_OK");
-      await f.locator("#mobileMore").click();
-      await themeButton.click();
-      await themeSelect.selectOption("catppuccin-latte");
+      assert.equal(await themeButton.isVisible(), false);
+      assert.equal(await f.locator("#mobileMore").getAttribute("aria-expanded"), "false");
+      await mobileThemeButton.click();
+      await checkThemeMenuAnchor(mobileThemeButton, width);
+      const keyBounds = await f.locator("#extraKeys").boundingBox();
+      const menuBounds = await themeMenu.boundingBox();
+      assert.ok(menuBounds.y + menuBounds.height <= keyBounds.y);
+      await themeOption("catppuccin-latte").click();
       assert.deepEqual(await terminalBackgrounds(), ["#eff1f5", "#eff1f5"]);
-      await themeDialog.locator("button").click();
-      await f.locator("#mobileMore").click();
+      await themeMenu.waitFor({ state: "hidden" });
+      await mobileThemeButton.click();
+      await page.screenshot({ path: out + "/" + name + "-theme-menu.png" });
+      await mobileThemeButton.click();
       await page.screenshot({ path: out + "/" + name + ".png" });
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -276,7 +311,7 @@ const { chromium } = require("playwright"),
     console.log("EXPORTED");
     await page.reload();
     await f.locator("#host").waitFor();
-    assert.equal(await themeSelect.inputValue(), "catppuccin-latte");
+    assert.equal(await themeOption("catppuccin-latte").getAttribute("aria-checked"), "true");
     assert.deepEqual(errors, []);
     fs.writeFileSync(
       out + "/browser-result.json",
@@ -288,6 +323,7 @@ const { chromium } = require("playwright"),
           reconnect: true,
           collapse: true,
           mobile320: true,
+          themeMenu: true,
           noSecretStorage: true,
           export: true,
           errors,
