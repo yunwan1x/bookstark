@@ -58,15 +58,26 @@
 .market-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0}
 .market-card,.market-card-placeholder,.market-detail,.market-panel{background:var(--color-bg-card);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:20px;min-width:0}
 .market-card,.market-card-placeholder{display:flex;flex-direction:column;gap:16px;position:relative}
-.market-skeleton-icon{width:48px;height:48px;flex-shrink:0;border-radius:var(--radius-lg)}
-.market-skeleton-action{width:64px;height:32px}
-.market-card-placeholder .skeleton-card-title{margin-bottom:8px}
+.market-card-placeholder.skeleton-card{min-height:0}
+.market-card-placeholder .skeleton{background:var(--color-gray-200);border-color:transparent}
+.market-skeleton-title,.market-skeleton-description{display:inline-block;vertical-align:middle;height:.75em}
+.market-skeleton-title{width:55%}
+.market-skeleton-description{width:90%}
+.market-skeleton-description:last-child{width:64%}
+.market-skeleton-meta .tag-badge{width:4.5em}
+.market-skeleton-meta .market-source-badge{width:11em}
+.market-skeleton-version,.market-skeleton-size{height:.75em}
+.market-skeleton-version{width:4em}
+.market-skeleton-size{width:5em}
+.market-card-placeholder .market-install-state{width:5em}
+.market-skeleton-action{width:58px}
+html[lang="en"] .market-skeleton-action{width:68px}
 .market-card.is-selected{border-color:var(--color-primary);box-shadow:0 0 0 1px var(--color-primary)}
 .market-card-top{display:flex;align-items:flex-start;gap:16px;min-width:0;flex:1}
 .market-card-body{min-width:0;flex:1}
-.market-card h2{font-size:14px;font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
+.market-card-body h2{font-size:14px;font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
 .market-card h2 button{text-align:left}
-.market-card p{font-size:13px;margin-bottom:8px;color:var(--color-text-secondary);overflow-wrap:anywhere}
+.market-card-body p{font-size:13px;line-height:1.5;min-block-size:3em;margin-bottom:8px;color:var(--color-text-secondary);overflow-wrap:anywhere}
 .market-card-footer{border-top:1px solid var(--color-border);padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
 .market-card-footer>.market-meta{min-width:0;flex-wrap:nowrap;overflow:hidden}
 .market-card-footer .market-actions{margin-left:auto;gap:6px;flex-wrap:nowrap;flex-shrink:0}
