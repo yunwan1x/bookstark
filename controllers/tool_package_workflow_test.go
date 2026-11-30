@@ -202,6 +202,26 @@ func TestToolPackageWorkflowPublishesInstallsAndUpdatesWithoutArticles(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
+	assetURL := first.AssetBase + "assets/main.js"
+	sandboxURL := "http://tool-" + first.Instance + ".localhost/assets/main.js"
+	etag := fmt.Sprintf(`"%x"`, sha256.Sum256(files["assets/main.js"]))
+	getAsset := func(url, validator string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", url, nil)
+		req.Header.Set("If-None-Match", validator)
+		router.ServeHTTP(w, req)
+		return w
+	}
+	for _, url := range []string{assetURL, sandboxURL} {
+		w := getAsset(url, "")
+		if w.Code != 200 || w.Header().Get("ETag") != etag || w.Header().Get("Cache-Control") != "private, no-cache" {
+			t.Fatalf("asset lacks private revalidation: %s, %d %v", url, w.Code, w.Header())
+		}
+		w = getAsset(url, etag)
+		if w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("Content-Security-Policy") == "" {
+			t.Fatalf("cached asset must return 304 with its sandbox policy: %s, %d %s", url, w.Code, w.Body.String())
+		}
+	}
 	for name, expected := range files {
 		_, _, reader, err := models.ReadDAVFileContext(context.Background(), 1, first.Assets+"/"+name)
 		if err != nil {
@@ -232,6 +252,9 @@ func TestToolPackageWorkflowPublishesInstallsAndUpdatesWithoutArticles(t *testin
 	current, err := models.GetInstalledTool(1, upload.ID)
 	if err != nil || current.Instance != first.Instance || current.Revision == first.Revision || current.Assets == first.Assets {
 		t.Fatalf("invalid upgrade: %+v %v", current, err)
+	}
+	if w := getAsset(assetURL, etag); w.Code != 404 {
+		t.Fatalf("old asset epoch accepted a cache validator: %d", w.Code)
 	}
 	values, err := models.GetInstalledToolValues(1, upload.ID)
 	if err != nil || values["progress"] != "saved" {

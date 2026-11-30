@@ -71,9 +71,17 @@ func GetToolInstall(c *gin.Context) {
 		return
 	}
 	if c.Query("part") == "runtime" {
-		runtime, err := models.GetInstalledToolRuntime(member, id)
+		cachedRevision, cachedAssets := cachedToolContent(c.GetHeader("X-BookStark-Tool-Content"))
+		runtime, unchanged, err := models.GetInstalledToolRuntime(member, id, cachedRevision, cachedAssets)
 		if err != nil {
 			toolAPIError(c, err)
+			return
+		}
+		if unchanged {
+			c.JSON(http.StatusOK, struct {
+				*models.InstalledTool
+				ContentUnchanged bool `json:"content_unchanged"`
+			}{runtime, true})
 			return
 		}
 		runtime.Content, err = decodeMarketContent(runtime.Content)
@@ -112,6 +120,19 @@ func GetToolInstall(c *gin.Context) {
 	default:
 		c.JSON(200, t)
 	}
+}
+
+func cachedToolContent(hint string) (revision, assets string) {
+	revision, assetBase, ok := strings.Cut(hint, " ")
+	if !ok || revision == "" || !strings.HasPrefix(assetBase, "/api/tool-assets/") {
+		return "", ""
+	}
+	instance, epoch, ok := strings.Cut(strings.TrimPrefix(assetBase, "/api/tool-assets/"), "/")
+	epoch, trailingSlash := strings.CutSuffix(epoch, "/")
+	if !ok || !trailingSlash || !toolInstanceLabel.MatchString(instance) || !toolInstanceLabel.MatchString(epoch) {
+		return "", ""
+	}
+	return revision, "/BookStark/tools/" + instance + "/assets/" + epoch
 }
 func InstallMarketTool(router http.Handler) gin.HandlerFunc {
 	return func(c *gin.Context) {

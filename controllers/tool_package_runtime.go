@@ -73,11 +73,10 @@ func serveSandboxToolAsset(c *gin.Context, instance string) {
 		return
 	}
 	defer reader.Close()
-	c.Header("Cache-Control", "no-store")
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Referrer-Policy", "no-referrer")
 	// Worker scripts enforce their own policy; document CSP is not inherited.
 	c.Header("Content-Security-Policy", toolFramePolicy(metadata.Permissions, "'self'", "'none'"))
 	c.Header("Permissions-Policy", toolFeaturePolicy(metadata.Permissions, "", false))
-	c.DataFromReader(200, blob.OriginalSize, node.MIMEType, reader, nil)
+	serveInstalledToolAsset(c, node, blob, reader)
 }

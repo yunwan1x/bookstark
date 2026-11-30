@@ -81,6 +81,21 @@ func TestToolInstallDatabaseLifecycle(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
+	getRuntime := func(bearer, hint string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", base+"?part=runtime", nil)
+		req.Header.Set("Authorization", "Token "+bearer)
+		req.Header.Set("X-BookStark-Tool-Content", hint)
+		router.ServeHTTP(w, req)
+		return w
+	}
+	firstHint := first.Revision + " " + first.AssetBase
+	if w := getRuntime(token, firstHint); w.Code != 200 || w.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(w.Body.String(), `"content":`) || !strings.Contains(w.Body.String(), `"content_unchanged":true`) || !strings.Contains(w.Body.String(), `"progress":"42"`) {
+		t.Fatalf("runtime cache hint did not skip only the unchanged HTML: %d %s", w.Code, w.Body.String())
+	}
+	if w := getRuntime(otherToken.Token, firstHint); w.Code != 404 {
+		t.Fatalf("cache hint disclosed another account's runtime: %d", w.Code)
+	}
 	put := func(area, name, value string) {
 		if err := models.PutToolResource(1, id, first.Revision, first.Instance, area, name, "text/plain", strings.NewReader(value)); err != nil {
 			t.Fatal(err)
@@ -101,6 +116,11 @@ func TestToolInstallDatabaseLifecycle(t *testing.T) {
 	second := meta()
 	if second.Revision == first.Revision || second.Instance != first.Instance {
 		t.Fatal("bad current revision")
+	}
+	for _, hint := range []string{firstHint, second.Revision + " " + first.AssetBase} {
+		if w := getRuntime(token, hint); w.Code != 200 || !strings.Contains(w.Body.String(), `"content":`) || strings.Contains(w.Body.String(), `"content_unchanged":true`) {
+			t.Fatalf("stale cache hint skipped current HTML: %d %s", w.Code, w.Body.String())
+		}
 	}
 	content, err := models.GetInstalledToolContent(1, id)
 	if err != nil {

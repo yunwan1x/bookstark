@@ -476,15 +476,22 @@ func ToolCleanupError(err error) error {
 	return nil
 }
 
-func GetInstalledToolRuntime(member, id int64) (*InstalledTool, error) {
+func GetInstalledToolRuntime(member, id int64, cachedRevision, cachedAssets string) (*InstalledTool, bool, error) {
 	var t InstalledTool
-	var values string
-	err := DB.QueryRow("SELECT "+installedToolColumns+",content,values_json FROM md_tool_installs WHERE member_id=? AND tool_id=?", member, id).Scan(&t.ID, &t.Title, &t.Description, &t.Author, &t.Source, &t.Revision, &t.Instance, &t.Pinned, &t.Used, &t.Installed, &t.Assets, &t.Content, &values)
+	var content sql.NullString
+	var values, metadata string
+	err := DB.QueryRow(`SELECT `+installedToolColumns+`,
+		CASE WHEN assets<>'' AND assets=? AND revision=? THEN NULL ELSE content END,
+		values_json, COALESCE((SELECT metadata FROM md_tool_install_metadata
+			WHERE member_id=md_tool_installs.member_id AND tool_id=md_tool_installs.tool_id), '{}')
+		FROM md_tool_installs WHERE member_id=? AND tool_id=?`, cachedAssets, cachedRevision, member, id).
+		Scan(&t.ID, &t.Title, &t.Description, &t.Author, &t.Source, &t.Revision, &t.Instance, &t.Pinned, &t.Used, &t.Installed, &t.Assets, &content, &values, &metadata)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	t.ToolMetadata = ReadToolMetadata(member, id)
+	_ = json.Unmarshal([]byte(metadata), &t.ToolMetadata)
+	t.Content = content.String
 	t.AssetBase = "/api/tool-assets/" + t.Instance + "/" + path.Base(t.Assets) + "/"
 	err = json.Unmarshal([]byte(values), &t.Values)
-	return &t, err
+	return &t, !content.Valid, err
 }
