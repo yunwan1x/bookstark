@@ -118,10 +118,9 @@
     moreActions: ["更多操作", "More actions"],
     search: ["搜索", "Search"],
     terminalTheme: ["终端主题", "Terminal theme"],
-    defaultTheme: ["默认", "Default"],
+    defaultTheme: ["BookStark 默认", "BookStark default"],
     darkThemes: ["深色", "Dark"],
     lightThemes: ["浅色", "Light"],
-    done: ["完成", "Done"],
     next: ["下一处", "Next"],
     reconnect: ["重新连接", "Reconnect"],
     connecting: ["正在连接…", "Connecting…"],
@@ -351,6 +350,7 @@
       ["smallerFont", "减小字号", "Smaller font"],
       ["largerFont", "增大字号", "Larger font"],
       ["terminalThemeButton", "终端主题", "Terminal theme"],
+      ["mobileTerminalThemeButton", "终端主题", "Terminal theme"],
       ["zenToggle", "专注模式（最大化终端）", "Focus mode (maximize terminal)"],
       ["zenExit", "退出专注模式", "Exit focus mode"],
       ["mobileMore", "更多操作", "More actions"],
@@ -370,7 +370,6 @@
     $("hostName").placeholder =
       lang === "zh" ? "例如：生产服务器" : "e.g. Production";
     $("terminalQuery").placeholder = t("search");
-    renderTerminalThemeOptions();
     $("formTitle").textContent = t(
       $("hostID").value ? "editConnection" : "newConnection",
     );
@@ -512,6 +511,7 @@
     $("keyName").textContent = keyName;
   };
   function openEditor(cfg = null, target = null) {
+    closeTerminalThemeMenu();
     if (secretSaving) return;
     const version = ++editorVersion;
     secretLoading = false;
@@ -808,6 +808,7 @@
   }
   function activate(id) {
     if (!sessions.has(id)) return;
+    closeTerminalThemeMenu();
     active = id;
     editorMode = false;
     reconnectTarget = null;
@@ -1558,7 +1559,10 @@
       syncScrollBottom(s);
     }
   }
-  new ResizeObserver(fitActive).observe($("terminalStack"));
+  new ResizeObserver(() => {
+    fitActive();
+    positionTerminalThemeMenu();
+  }).observe($("terminalStack"));
   if (window.visualViewport) {
     const syncViewport = () => {
       const vv = window.visualViewport;
@@ -1574,6 +1578,7 @@
         appEl.style.bottom = "";
       }
       fitActive();
+      positionTerminalThemeMenu();
     };
     window.visualViewport.addEventListener("resize", syncViewport);
     window.visualViewport.addEventListener("scroll", syncViewport);
@@ -1596,36 +1601,132 @@
   }
   $("smallerFont").onclick = () => setFont(-1);
   $("largerFont").onclick = () => setFont(1);
+  const themeMenu = $("terminalThemeMenu");
+  const themeOptions = $("terminalThemeOptions");
+  let themeTrigger = null;
   function renderTerminalThemeOptions() {
-    const select = $("terminalTheme");
-    const groups = new Map();
-    for (const [id, { label, group }] of terminalThemes) {
-      if (!groups.has(group)) {
-        const optgroup = document.createElement("optgroup");
-        optgroup.label = t(group);
-        groups.set(group, optgroup);
+    const defaultAccents = { blue: "#3465a4", red: "#cc0000", green: "#4e9a06", yellow: "#c4a000" };
+    for (const [id, { label, group, colors }] of terminalThemes) {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "terminal-theme-option";
+      option.tabIndex = -1;
+      option.dataset.theme = id;
+      option.setAttribute("role", "menuitemradio");
+
+      const swatch = document.createElement("span");
+      swatch.className = "terminal-theme-swatch";
+      swatch.setAttribute("aria-hidden", "true");
+      swatch.style.backgroundColor = colors.background;
+      for (const [key, fallback] of Object.entries(defaultAccents)) {
+        const chip = document.createElement("span");
+        chip.style.backgroundColor = colors[key] || fallback;
+        swatch.append(chip);
       }
-      groups.get(group).append(new Option(t(label), id));
+      const name = document.createElement("span");
+      name.textContent = t(label);
+      if (id === "default") name.dataset.i18n = label;
+      const check = document.createElement("i");
+      check.className = "fa-solid fa-check terminal-theme-check";
+      check.setAttribute("aria-hidden", "true");
+      option.append(swatch, name, check);
+      $("terminal-theme-" + group).append(option);
     }
-    select.replaceChildren(...groups.values());
-    select.value = terminalTheme;
   }
   function applyTerminalTheme() {
     const { colors } = terminalThemes.get(terminalTheme);
     $("terminalStack").style.setProperty("--terminal-bg", colors.background);
+    for (const option of themeOptions.querySelectorAll("[data-theme]")) {
+      option.setAttribute("aria-checked", String(option.dataset.theme === terminalTheme));
+    }
     for (const s of sessions.values()) {
       if (s.term) s.term.options.theme = colors;
     }
   }
-  $("terminalThemeButton").onclick = () => $("terminalThemeDialog").showModal();
-  $("closeTerminalTheme").onclick = () => $("terminalThemeDialog").close();
-  $("terminalTheme").onchange = (event) => {
-    terminalTheme = event.target.value;
+  function closeTerminalThemeMenu(restoreFocus = false) {
+    if (!themeTrigger) return;
+    const button = themeTrigger;
+    themeTrigger = null;
+    themeMenu.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (restoreFocus) button.focus({ preventScroll: true });
+  }
+  function positionTerminalThemeMenu() {
+    if (!themeTrigger) return;
+    const anchor = themeTrigger.getBoundingClientRect();
+    if (!anchor.width) {
+      closeTerminalThemeMenu();
+      return;
+    }
+    const inset = 8;
+    const width = themeMenu.offsetWidth;
+    const maxLeft = window.innerWidth - width - inset;
+    const isMobile = themeTrigger.id === "mobileTerminalThemeButton";
+    const left = Math.max(inset, isMobile ? maxLeft : Math.min(anchor.right - width, maxLeft));
+    const top = anchor.bottom + 7;
+    const bottom = $("terminalStack").getBoundingClientRect().bottom;
+    themeMenu.style.left = `${left}px`;
+    themeMenu.style.top = `${top}px`;
+    themeMenu.style.maxHeight = `${Math.max(0, bottom - top - inset)}px`;
+    themeMenu.style.setProperty("--theme-menu-caret", `${anchor.left + anchor.width / 2 - left}px`);
+  }
+  function openTerminalThemeMenu(button) {
+    if (themeTrigger === button) return;
+    closeTerminalThemeMenu();
+    themeTrigger = button;
+    themeMenu.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    positionTerminalThemeMenu();
+    themeOptions.querySelector('[aria-checked="true"]')?.focus();
+  }
+  for (const button of $("terminalActions").querySelectorAll(".terminal-theme-trigger")) {
+    button.onclick = () => {
+      if (themeTrigger === button) closeTerminalThemeMenu(true);
+      else openTerminalThemeMenu(button);
+    };
+    button.onkeydown = (event) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      openTerminalThemeMenu(button);
+    };
+  }
+  themeOptions.onclick = (event) => {
+    const option = event.target.closest("[data-theme]");
+    if (!option) return;
+    terminalTheme = option.dataset.theme;
     applyTerminalTheme();
     persist("ssh.terminal-theme", terminalTheme);
+    closeTerminalThemeMenu(true);
   };
+  themeOptions.onkeydown = (event) => {
+    if (event.key === "Tab" || event.key === "Escape") {
+      if (event.key === "Escape") event.preventDefault();
+      closeTerminalThemeMenu(true);
+      return;
+    }
+    const options = [...themeOptions.querySelectorAll("[data-theme]")];
+    const current = options.indexOf(document.activeElement);
+    const next = {
+      ArrowDown: (current + 1) % options.length,
+      ArrowUp: (current - 1 + options.length) % options.length,
+      Home: 0,
+      End: options.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    options[next].focus();
+  };
+  const dismissTerminalThemeMenu = (event) => {
+    if (themeTrigger && !themeTrigger.contains(event.target) && !themeMenu.contains(event.target)) {
+      closeTerminalThemeMenu();
+    }
+  };
+  document.addEventListener("pointerdown", dismissTerminalThemeMenu, true);
+  document.addEventListener("focusin", dismissTerminalThemeMenu);
+  renderTerminalThemeOptions();
   applyTerminalTheme();
   function setZen(on) {
+    closeTerminalThemeMenu();
     const enabled = Boolean(on) && !editorMode;
     $("app").classList.toggle("zen-mode", enabled);
     $("zenExit").hidden = !enabled;

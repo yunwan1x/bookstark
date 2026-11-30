@@ -128,6 +128,18 @@
                 aria-hidden="true"
               ></i>
             </button>
+            <button
+              type="button"
+              class="icon ssh-only-btn terminal-theme-trigger mobile-theme-trigger"
+              id="mobileTerminalThemeButton"
+              title="终端主题"
+              aria-label="终端主题"
+              aria-haspopup="menu"
+              aria-controls="terminalThemeOptions"
+              aria-expanded="false"
+            >
+              <i class="fa-solid fa-palette" aria-hidden="true"></i>
+            </button>
             <div class="more-wrap" id="moreWrap">
               <button
                 class="icon mobile-more-btn"
@@ -174,11 +186,13 @@
                 </button>
                 <button
                   type="button"
-                  class="icon ssh-only-btn"
+                  class="icon ssh-only-btn terminal-theme-trigger desktop-theme-trigger"
                   id="terminalThemeButton"
                   title="终端主题"
                   aria-label="终端主题"
-                  aria-haspopup="dialog"
+                  aria-haspopup="menu"
+                  aria-controls="terminalThemeOptions"
+                  aria-expanded="false"
                 >
                   <i class="fa-solid fa-palette" aria-hidden="true"></i>
                 </button>
@@ -925,11 +939,18 @@
       <div class="sheet-actions" id="mobileSheetActions"></div>
     </div>
 
-    <dialog id="terminalThemeDialog" class="terminal-theme-dialog" aria-labelledby="terminalThemeTitle">
-      <label id="terminalThemeTitle" for="terminalTheme" data-i18n="terminalTheme">终端主题</label>
-      <select id="terminalTheme"></select>
-      <button type="button" id="closeTerminalTheme" data-i18n="done">完成</button>
-    </dialog>
+    <div id="terminalThemeMenu" class="terminal-theme-menu" hidden>
+      <div id="terminalThemeTitle" class="terminal-theme-title" data-i18n="terminalTheme">终端主题</div>
+      <div id="terminalThemeOptions" class="terminal-theme-options" role="menu" aria-labelledby="terminalThemeTitle">
+        <div id="terminal-theme-default" role="presentation"></div>
+        <div id="terminal-theme-dark" class="terminal-theme-group" role="group" aria-labelledby="terminalThemeDark">
+          <div id="terminalThemeDark" class="terminal-theme-group-label" role="presentation" data-i18n="darkThemes">深色</div>
+        </div>
+        <div id="terminal-theme-light" class="terminal-theme-group" role="group" aria-labelledby="terminalThemeLight">
+          <div id="terminalThemeLight" class="terminal-theme-group-label" role="presentation" data-i18n="lightThemes">浅色</div>
+        </div>
+      </div>
+    </div>
 
     <script src="utils.js"></script>
     <script src="bs-dialog.js"></script>

@@ -22,7 +22,8 @@ python3 tools/ssh-terminal/build.py
 - 凭据按账号及工具数据目录隔离，使用 AES-256-GCM 加密存放在工具数据区 `.credentials/`；不进入 localStorage 或程序 ZIP。读写分别需要工具的“读取文件”“保存文件”权限。工作区密钥位于主数据库路径后追加 `.tool-secrets.key` 的文件中，文件权限为 0600；备份及迁移工作区时，应将此文件与主库、WebDAV 库一起保留，缺失或损坏会导致已有凭据无法解密。
 - PEM/OpenSSH 私钥支持加密口令。首次主机密钥显示完整算法及 SHA256 指纹，需核对后选择仅此一次或保存信任；密钥变化会再次确认，取消不能建立 Shell。
 - 支持最多 8 个同时连接的会话、真实 PTY、窗口尺寸同步、终端选区复制、手动粘贴回退、搜索、字号调节和手机辅助按键。
-- 连接后点工具栏的调色板图标切换终端主题，手机上在「更多操作」中。提供原默认主题和 Campbell、Dracula、Nord、One Half Dark、Solarized Dark、Solarized Light、One Half Light、Catppuccin Latte。切换即时应用到所有终端会话，选择保存在当前工具中。
+- 连接后点桌面或手机工具栏上的调色板图标。菜单在按钮下方展开，显示色板和当前选项。选中后立即应用到所有终端会话并收起菜单，选择保存在当前工具中。
+- 除 BookStark 默认配色外，还有 5 套深色（Solarized Dark、Dracula、Nord、Tokyo Night、Catppuccin Mocha）和 5 套浅色（Solarized Light、Tango Light、One Half Light、GitHub Light Default、Catppuccin Latte）。配色来自 [iTerm2 自带方案](https://github.com/gnachman/iTerm2/blob/master/plists/ColorPresets.plist)与 [iTerm2 Color Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes)。
 - 输入严格按序并确认写入；输出等待 xterm 消费，避免持续输出无限积压。每次重连使用独立运行 ID，旧连接的异步结果不会覆盖新连接。
 - 断线保留输出；已记住的凭据可自动填充后重新连接。刷新不会恢复原来的远端进程，也不会重放命令。
 - 浏览器剪贴板仍受运行来源和浏览器授权限制；无法自动读取时弹出手动粘贴框。工具不提供 SFTP、文件上传、端口转发或 SSH agent。
