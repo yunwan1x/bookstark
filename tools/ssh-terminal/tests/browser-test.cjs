@@ -181,13 +181,16 @@ const { chromium } = require("playwright"),
     await themeButton.click();
     await checkThemeMenuAnchor(themeButton, 1440);
     assert.equal(await themeMenu.getByRole("menuitemradio").count(), 11);
-    for (const label of ["深色", "浅色"]) {
+    for (const [label, names] of [
+      ["深色", ["Nord", "Dracula", "Gruvbox Dark", "Atom One Dark", "Solarized Dark"]],
+      ["浅色", ["Catppuccin Latte", "Solarized Light", "Rosé Pine Dawn", "Ayu Light", "GitHub Light Default"]],
+    ]) {
       const group = themeMenu.getByRole("group", { name: label });
-      assert.equal(await group.getByRole("menuitemradio").count(), 5);
+      assert.deepEqual(await group.getByRole("menuitemradio").allTextContents(), names);
     }
     assert.equal(await themeOption("default").getAttribute("aria-checked"), "true");
     await themeOption("default").press("ArrowDown");
-    assert.equal(await themeOption("solarized-dark").evaluate((el) => el === document.activeElement), true);
+    assert.equal(await themeOption("nord").evaluate((el) => el === document.activeElement), true);
     await page.keyboard.press("Escape");
     await themeMenu.waitFor({ state: "hidden" });
     assert.equal(await themeButton.evaluate((el) => el === document.activeElement), true);
@@ -227,10 +230,10 @@ const { chromium } = require("playwright"),
     assert.equal(await f.locator("[role=tab]").count(), 2);
     assert.deepEqual(await terminalBackgrounds(), ["#fdf6e3", "#fdf6e3"]);
     await themeButton.click();
-    await themeOption("dracula").click();
-    assert.deepEqual(await terminalBackgrounds(), ["#282a36", "#282a36"]);
+    await themeOption("gruvbox-dark").click();
+    assert.deepEqual(await terminalBackgrounds(), ["#282828", "#282828"]);
     await themeButton.click();
-    assert.equal(await themeOption("dracula").getAttribute("aria-checked"), "true");
+    assert.equal(await themeOption("gruvbox-dark").getAttribute("aria-checked"), "true");
     await page.screenshot({ path: out + "/03-theme-menu-desktop.png" });
     await page.keyboard.press("Escape");
     console.log("KEY CONNECTED");
@@ -283,8 +286,8 @@ const { chromium } = require("playwright"),
       const keyBounds = await f.locator("#extraKeys").boundingBox();
       const menuBounds = await themeMenu.boundingBox();
       assert.ok(menuBounds.y + menuBounds.height <= keyBounds.y);
-      await themeOption("catppuccin-latte").click();
-      assert.deepEqual(await terminalBackgrounds(), ["#eff1f5", "#eff1f5"]);
+      await themeOption("rose-pine-dawn").click();
+      assert.deepEqual(await terminalBackgrounds(), ["#faf4ed", "#faf4ed"]);
       await themeMenu.waitFor({ state: "hidden" });
       await mobileThemeButton.click();
       await page.screenshot({ path: out + "/" + name + "-theme-menu.png" });
@@ -311,7 +314,7 @@ const { chromium } = require("playwright"),
     console.log("EXPORTED");
     await page.reload();
     await f.locator("#host").waitFor();
-    assert.equal(await themeOption("catppuccin-latte").getAttribute("aria-checked"), "true");
+    assert.equal(await themeOption("rose-pine-dawn").getAttribute("aria-checked"), "true");
     assert.deepEqual(errors, []);
     fs.writeFileSync(
       out + "/browser-result.json",

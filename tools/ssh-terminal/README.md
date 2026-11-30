@@ -23,7 +23,7 @@ python3 tools/ssh-terminal/build.py
 - PEM/OpenSSH 私钥支持加密口令。首次主机密钥显示完整算法及 SHA256 指纹，需核对后选择仅此一次或保存信任；密钥变化会再次确认，取消不能建立 Shell。
 - 支持最多 8 个同时连接的会话、真实 PTY、窗口尺寸同步、终端选区复制、手动粘贴回退、搜索、字号调节和手机辅助按键。
 - 连接后点桌面或手机工具栏上的调色板图标。菜单在按钮下方展开，显示色板和当前选项。选中后立即应用到所有终端会话并收起菜单，选择保存在当前工具中。
-- 除 BookStark 默认配色外，还有 5 套深色（Solarized Dark、Dracula、Nord、Tokyo Night、Catppuccin Mocha）和 5 套浅色（Solarized Light、Tango Light、One Half Light、GitHub Light Default、Catppuccin Latte）。配色来自 [iTerm2 自带方案](https://github.com/gnachman/iTerm2/blob/master/plists/ColorPresets.plist)与 [iTerm2 Color Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes)。
+- 除 BookStark 默认配色外，还有 5 套深色（Nord、Dracula、Gruvbox Dark、Atom One Dark、Solarized Dark）和 5 套浅色（Catppuccin Latte、Solarized Light、Rosé Pine Dawn、Ayu Light、GitHub Light Default）。配色来自 [iTerm2 自带方案](https://github.com/gnachman/iTerm2/blob/master/plists/ColorPresets.plist)、[iTerm2 Color Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes)和 [Rosé Pine for iTerm2](https://github.com/rose-pine/iterm)。
 - 输入严格按序并确认写入；输出等待 xterm 消费，避免持续输出无限积压。每次重连使用独立运行 ID，旧连接的异步结果不会覆盖新连接。
 - 断线保留输出；已记住的凭据可自动填充后重新连接。刷新不会恢复原来的远端进程，也不会重放命令。
 - 浏览器剪贴板仍受运行来源和浏览器授权限制；无法自动读取时弹出手动粘贴框。工具不提供 SFTP、文件上传、端口转发或 SSH agent。
