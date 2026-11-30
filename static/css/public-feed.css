@@ -326,6 +326,7 @@
 .public-content[aria-busy="true"] .public-items,
 .public-content[aria-busy="true"] .public-pagination { visibility:hidden; }
 .public-feed-skeleton { position:absolute; inset:0; overflow:hidden; border-radius:inherit; background:var(--color-bg-card); }
+.public-feed-skeleton.market-grid { align-content:start; border-radius:0; background:var(--color-bg); }
 .public-feed-skeleton .skeleton-row { border:0; border-bottom:1px solid var(--color-border); padding:var(--spacing-md); gap:var(--spacing-md); }
 .public-skeleton-icon { width:40px; height:40px; flex-shrink:0; border-radius:var(--radius-lg); }
 .public-feed-skeleton .skeleton-row-title { width:72%; margin-bottom:var(--spacing-sm); }

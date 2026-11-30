@@ -26,11 +26,11 @@
 </div>
 <nav id="marketCategories" class="public-categories" aria-label="{{call .T "market.category"}}"><div></div></nav>
 <p id="marketStatus" role="status" aria-live="polite" hidden></p>
-<section class="public-feed market-feed"><div class="market-layout"><section id="marketItems" class="market-grid" aria-label="{{call .T "market.tools"}}" aria-busy="true">{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}</section><aside id="marketDetail" class="market-detail" hidden></aside></div>
+<section class="public-feed market-feed"><div class="market-layout"><section id="marketItems" class="market-grid{{if .MarketListLayout}} is-list{{end}}" aria-label="{{call .T "market.tools"}}" aria-busy="true">{{template "market-list-skeleton" .}}</section><aside id="marketDetail" class="market-detail" hidden></aside></div>
 <div class="market-results">
  <span id="marketResultCount" role="status">{{call .T "public.loading"}}</span>
  <div class="market-actions">
-  <div class="market-view-actions"><button type="button" id="marketGridView" class="row-action" aria-label="{{call .T "market.grid_view"}}" aria-pressed="true"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button><button type="button" id="marketListView" class="row-action" aria-label="{{call .T "market.list_view"}}" aria-pressed="false"><i class="fa-solid fa-list" aria-hidden="true"></i></button><button type="button" id="marketCheck" class="row-action" aria-label="{{call .T "market.check"}}"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div>
+  <div class="market-view-actions"><button type="button" id="marketGridView" class="row-action" aria-label="{{call .T "market.grid_view"}}" aria-pressed="{{not .MarketListLayout}}"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button><button type="button" id="marketListView" class="row-action" aria-label="{{call .T "market.list_view"}}" aria-pressed="{{.MarketListLayout}}"><i class="fa-solid fa-list" aria-hidden="true"></i></button><button type="button" id="marketCheck" class="row-action" aria-label="{{call .T "market.check"}}"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div>
   <nav id="marketPagination" class="market-pagination" aria-label="{{call .T "market.pagination"}}"></nav>
  </div>
 </div>
@@ -38,4 +38,22 @@
 </div>
 {{end}}
 
-{{define "market-card-skeleton"}}<article class="market-card-placeholder skeleton-card" aria-hidden="true"><div class="market-card-top"><div class="skeleton market-skeleton-icon"></div><div class="market-card-body"><div class="skeleton skeleton-card-title"></div><div class="skeleton skeleton-card-desc"></div><div class="skeleton skeleton-card-desc2"></div></div></div><div class="market-card-footer"><div class="skeleton skeleton-card-tag"></div><div class="skeleton market-skeleton-action"></div></div></article>{{end}}
+{{define "market-list-skeleton"}}{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}{{template "market-card-skeleton" .}}{{end}}
+{{define "market-card-skeleton"}}
+<article class="market-card-placeholder skeleton-card" aria-hidden="true">
+ <div class="market-card-top">
+  <div class="market-icon skeleton"></div>
+  <div class="market-card-body">
+   <h2><span class="skeleton market-skeleton-title"></span></h2>
+   <p><span class="skeleton market-skeleton-description"></span><br><span class="skeleton market-skeleton-description"></span></p>
+   <div class="market-meta market-skeleton-meta">
+    <span class="tag-badge skeleton">&nbsp;</span><span class="skeleton market-skeleton-version"></span><span class="skeleton market-skeleton-size"></span><span class="tag-badge market-source-badge skeleton">&nbsp;</span>
+   </div>
+  </div>
+ </div>
+ <div class="market-card-footer">
+  <div class="market-meta"><span class="tag-badge market-install-state skeleton">&nbsp;</span></div>
+  <div class="market-actions"><span class="bs-btn skeleton market-skeleton-action">&nbsp;</span></div>
+ </div>
+</article>
+{{end}}

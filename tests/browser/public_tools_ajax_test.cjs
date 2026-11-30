@@ -10,9 +10,22 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  async function navigate(link){await link.click();await page.waitForFunction(()=>!document.querySelector('.public-content').hasAttribute('aria-busy'));}
  async function ready(){await page.locator('#marketItems[aria-busy=false]').waitFor();}
  async function sameShell(){assert.equal(await page.evaluate(()=>window.__plazaDocument===document&&window.__plazaSidebar===document.querySelector('.public-info')&&window.__plazaAudio===document.querySelector('.public-info audio')),true,'AJAX must preserve shell and audio nodes');}
+ async function cardGeometry(card){return card.evaluate(el=>{
+  const box=el.getBoundingClientRect();
+  return {width:box.width,height:box.height,
+   iconTop:el.querySelector('.market-icon').getBoundingClientRect().top-box.top,
+   metaTop:el.querySelector('.market-card-body>.market-meta')?.getBoundingClientRect().top-box.top,
+   footerTop:el.querySelector('.market-card-footer').getBoundingClientRect().top-box.top};
+ });}
  try{
  await page.goto(origin+'/shares?type=bookmark');await page.evaluate(()=>{window.__plazaDocument=document;window.__plazaSidebar=document.querySelector('.public-info');window.__plazaAudio=document.querySelector('.public-info audio');window.__plazaAudio.volume=.25});
- await navigate(tools());await ready();assert.equal(new URL(page.url()).searchParams.get('type'),'tool');await sameShell();assert.equal(await page.locator('#marketSettings,#marketPublish').count(),0);assert.equal(await page.locator('.market-card').count(),12);
+ let releaseTab;const tabGate=new Promise(resolve=>releaseTab=resolve);
+ await page.route('**/shares?type=tool',async route=>{await tabGate;await route.continue();});
+ await tools().click();
+ const tabSkeleton=page.locator('.public-feed-skeleton.market-grid');
+ await tabSkeleton.waitFor();assert.equal(await tabSkeleton.locator('.market-card-placeholder').count(),6);
+ releaseTab();await ready();await tabSkeleton.waitFor({state:'detached'});await page.unroute('**/shares?type=tool');
+ assert.equal(new URL(page.url()).searchParams.get('type'),'tool');await sameShell();assert.equal(await page.locator('#marketSettings,#marketPublish').count(),0);assert.equal(await page.locator('.market-card').count(),12);
  await page.locator('#marketCategories [data-category=image]').click();await page.locator('#marketQuery').fill('Tool 1');await page.locator('#marketSort').selectOption('name');const filteredURL=page.url(),count=await page.locator('.market-card').count();assert.ok(count>0&&count<12);assert.equal(new URL(filteredURL).searchParams.get('type'),'tool');
  await navigate(page.locator('.public-nav a[href*="type=news"]'));await sameShell();await page.goBack();await page.locator('#marketQuery').waitFor();await ready();assert.equal(page.url(),filteredURL);assert.equal(await page.locator('#marketQuery').inputValue(),'Tool 1');assert.equal(await page.locator('#marketSort').inputValue(),'name');assert.equal(await page.locator('.market-card').count(),count);
  await page.goForward();await page.locator('.public-news-feed').waitFor();await sameShell();
@@ -25,6 +38,25 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  await page.route('**/shares?type=tool',async r=>{const response=await r.fetch();const html=await response.text();await r.fulfill({response,body:html.replace('"account":""','"account":"another-user"')})});await tools().click();await page.locator('.public-load-status:not([hidden])').waitFor();assert.equal(page.url(),previous);assert.equal(await page.locator('#marketMain').count(),0);await page.unroute('**/shares?type=tool');
  // Direct entry and the old URL both use the same shell.
  await page.goto(origin+'/market?category=image&layout=list');await ready();assert.equal(new URL(page.url()).pathname,'/shares');assert.equal(await page.locator('#marketCategories [aria-current]').getAttribute('data-category'),'image');assert.equal(await page.locator('#marketItems').evaluate(el=>el.classList.contains('is-list')),true);
+ await context.addCookies([{name:'lang',value:'zh',url:origin}]);
+ for(const [width,layout] of [[1440,'grid'],[1440,'list'],[390,'grid']]){
+  await page.setViewportSize({width,height:900});
+  let releaseCatalog;const catalogGate=new Promise(resolve=>releaseCatalog=resolve);
+  await page.route('**/api/tool-market',async route=>{await catalogGate;await route.fulfill({json:{tools:fixtures}});});
+  await page.goto(origin+'/shares?type=tool&layout='+layout);
+  const placeholder=page.locator('#marketItems[aria-busy=true] .market-card-placeholder').first();
+  await placeholder.waitFor();await page.evaluate(()=>document.fonts.ready);
+  assert.equal(await page.locator('#marketListView').getAttribute('aria-pressed'),String(layout==='list'));
+  const loading=await cardGeometry(placeholder);
+  releaseCatalog();await ready();
+  const loaded=await cardGeometry(page.locator('#marketItems .market-card').first());
+  for(const key of Object.keys(loading)){
+   assert.ok(Math.abs(loading[key]-loaded[key])<=1,
+    `${width}px ${layout} ${key}: skeleton ${loading[key]}, card ${loaded[key]}`);
+  }
+  await page.unroute('**/api/tool-market');
+ }
+ await page.goto(origin+'/market?category=image&layout=list');await ready();
  for(const [width,lang]of [[1440,'zh'],[390,'zh'],[320,'en'],[768,'en'],[1024,'zh']]){await context.addCookies([{name:'lang',value:lang,url:origin}]);await page.setViewportSize({width,height:900});await page.evaluate(theme=>localStorage.setItem('bookstark-theme',theme),width===1024?'hud-light':'light');await page.reload();await ready();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);assert.equal(await page.evaluate(()=>{const f=document.querySelector('.site-footer').getBoundingClientRect();return Math.abs(f.bottom+scrollY-Math.max(innerHeight,document.documentElement.scrollHeight))<2}),true,'footer follows document bottom');await page.screenshot({path:out+'/tools-'+width+'-'+lang+'.png',fullPage:true});}
  // Sign in and simulate a remote source requiring market authentication.
  await context.request.post(origin+'/api/login',{data:{account:'admin',password:process.env.BOOKSTARK_TEST_PASSWORD||'admin'}});

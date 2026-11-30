@@ -74,6 +74,7 @@ func publicToolFeedPage(c *gin.Context) {
 	addPublicWidgetData(data, !partial)
 	data["CanConfigureTools"] = isAdmin(c)
 	data["CanPublishTools"] = canPublishTools(c)
+	data["MarketListLayout"] = c.Query("layout") == "list"
 	state, _ := json.Marshal(gin.H{"kind": "tool", "account": data["Account"]})
 	data["PublicFeedStateJSON"] = template.JS(state)
 	if partial {

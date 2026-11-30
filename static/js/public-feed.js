@@ -73,14 +73,24 @@
     if(!options.pop)history.replaceState(historyData(),'',renderedURL);
     const message=content.querySelector('.public-load-status');message.hidden=true;message.textContent='';
     const feed=content.querySelector('.public-feed');
+    const toolTab=url.searchParams.get('type')==='tool'||(!url.searchParams.get('type')&&url.searchParams.get('tab')==='tool');
+    const toolSkeleton=toolTab&&document.getElementById('publicToolListSkeleton');
     let skeleton=feed.querySelector('.public-feed-skeleton');
+    if(skeleton&&skeleton.classList.contains('market-grid')!==Boolean(toolSkeleton)){
+      skeleton.remove();skeleton=null;
+    }
     if(!skeleton){
       skeleton=document.createElement('div');skeleton.className='public-feed-skeleton';skeleton.setAttribute('aria-hidden','true');
-      const rows=Math.max(4,Math.ceil(feed.getBoundingClientRect().height/100));
-      skeleton.innerHTML=Array.from({length:rows},()=>'<div class="skeleton-row"><span class="skeleton public-skeleton-icon"></span><div class="skeleton-row-body"><div class="skeleton skeleton-row-title"></div><div class="skeleton public-skeleton-excerpt"></div><div class="skeleton public-skeleton-excerpt"></div><div class="skeleton skeleton-row-time"></div></div></div>').join('');
+      if(toolSkeleton){
+        skeleton.classList.add('market-grid');skeleton.append(toolSkeleton.content.cloneNode(true));
+      }else{
+        const rows=Math.max(4,Math.ceil(feed.getBoundingClientRect().height/100));
+        skeleton.innerHTML=Array.from({length:rows},()=>'<div class="skeleton-row"><span class="skeleton public-skeleton-icon"></span><div class="skeleton-row-body"><div class="skeleton skeleton-row-title"></div><div class="skeleton public-skeleton-excerpt"></div><div class="skeleton public-skeleton-excerpt"></div><div class="skeleton skeleton-row-time"></div></div></div>').join('');
+      }
       feed.append(skeleton);
     }
-    feed.querySelectorAll('.public-items,.public-pagination').forEach(node=>node.inert=true);
+    skeleton.classList.toggle('is-list',Boolean(toolSkeleton)&&url.searchParams.get('layout')==='list');
+    feed.querySelectorAll('.public-items,.public-pagination,.market-layout').forEach(node=>node.inert=true);
     content.setAttribute('aria-busy','true');
     try {
       if(navigator.onLine===false)throw Error(window.__('public.load_error'));
@@ -111,7 +121,7 @@
     } finally {clearTimeout(timeout);if(id===requestID){
       content.removeAttribute('aria-busy');
       content.querySelector('.public-feed-skeleton')?.remove();
-      content.querySelectorAll('.public-items,.public-pagination').forEach(node=>node.inert=false);
+      content.querySelectorAll('.public-items,.public-pagination,.market-layout').forEach(node=>node.inert=false);
     }}
   }
   document.addEventListener('click',event=>{
