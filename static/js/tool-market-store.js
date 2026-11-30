@@ -97,12 +97,12 @@
   const runtimeKey=id=>workspace+':'+String(id);
   const resourceKey=(id,kind,name)=>workspace+':'+String(id)+':'+kind+':'+String(name||'');
 
-  async function request(path,method='GET',body){
+  async function request(path,method='GET',body,headers){
     if(!authenticated)throw Error('login');
     if(navigator.onLine===false)throw new TypeError('offline');
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),150000);
     try{
-      const options={method,cache:'no-store',signal:controller.signal};
+      const options={method,cache:'no-store',signal:controller.signal,headers};
       if(body!==undefined){options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
       const response=await fetchWithCurrentCSRF('/api/tool-installs'+path,options);
       if(!response.ok){
@@ -262,15 +262,27 @@
     if(navigator.onLine!==false){
       try{await flushOfflineQueue(id);}catch(_){}
     }
+    const cached=(await idbGet('runtimes',runtimeKey(id)))?.data;
     try{
-      const data=await request('/'+id+'?part=runtime');
+      const path='/'+id+'?part=runtime';
+      const hint=typeof cached?.content==='string'&&cached.revision&&cached.asset_base
+        ?{'X-BookStark-Tool-Content':cached.revision+' '+cached.asset_base}:undefined;
+      let data=await request(path,'GET',undefined,hint);
+      if(data.content_unchanged){
+        if(hint&&data.instance===cached.instance&&data.revision===cached.revision&&data.asset_base===cached.asset_base){
+          data.content=cached.content;
+          delete data.content_unchanged;
+        }else{
+          data=await request(path);
+        }
+      }
+      data.content=data.content??'';
       await idbPut('runtimes',{key:runtimeKey(id),workspace,toolId:Number(id),data,updatedAt:Date.now()});
       return data;
     }catch(err){
       if(!isNetworkFailure(err))throw err;
-      const cached=await idbGet('runtimes',runtimeKey(id));
-      if(cached&&cached.data){
-        const copy=Object.assign({},cached.data,{_offline:true,values:Object.assign(Object.create(null),cached.data.values||{})});
+      if(cached){
+        const copy=Object.assign({},cached,{_offline:true,values:Object.assign(Object.create(null),cached.values||{})});
         const allQ=await idbGetAll('queue');
         allQ.filter(q=>q.workspace===workspace&&String(q.toolId)===String(id)&&q.kind==='data').sort((a,b)=>a.seq-b.seq).forEach(q=>{
           copy.values=applyValueOp(copy.values,q.op,q.key,q.value);

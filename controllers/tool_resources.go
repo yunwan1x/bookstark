@@ -176,12 +176,23 @@ func ServeToolAsset(c *gin.Context) {
 		return
 	}
 	defer reader.Close()
-	c.Header("Cache-Control", "no-store")
 	c.Header("Access-Control-Allow-Origin", "*")
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Security-Policy", "sandbox allow-scripts")
 	c.Header("Referrer-Policy", "no-referrer")
-	c.DataFromReader(200, blob.OriginalSize, node.MIMEType, reader, nil)
+	serveInstalledToolAsset(c, node, blob, reader)
+}
+
+func serveInstalledToolAsset(c *gin.Context, node *models.DAVNode, blob *models.DAVBlob, reader io.Reader) {
+	// Revalidate even when the bytes are cached. A removed installation or old
+	// asset epoch must still fail its lookup before any validator is honored.
+	c.Header("Cache-Control", "private, no-cache")
+	c.Header("ETag", `"`+blob.ContentHash+`"`)
+	if requestETagMatches(c.GetHeader("If-None-Match"), blob.ContentHash) {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	c.DataFromReader(http.StatusOK, blob.OriginalSize, node.MIMEType, reader, nil)
 }
 
 // Bound local reads as well as network reads, including streamed WebDAV files.
