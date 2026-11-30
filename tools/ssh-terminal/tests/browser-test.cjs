@@ -162,6 +162,9 @@ const { chromium } = require("playwright"),
       }, marker);
     }
     await command("printf 'SSH_%s_OK\\n' PASSWORD", "SSH_PASSWORD_OK");
+    for (const id of ["modeFiles", "modeDocker"]) {
+      assert.ok(await f.locator(`#${id} span`).isVisible());
+    }
     await page.screenshot({ path: out + "/03-terminal.png" });
     const themeButton = f.locator("#terminalThemeButton");
     const mobileThemeButton = f.locator("#mobileTerminalThemeButton");
@@ -264,8 +267,14 @@ const { chromium } = require("playwright"),
     for (const [width, height, name] of [
       [390, 844, "05-mobile"],
       [320, 568, "06-mobile-small"],
+      [430, 932, "07-mobile-wide"],
+      [640, 900, "08-mobile-breakpoint"],
     ]) {
       await page.setViewportSize({ width, height });
+      for (const id of ["mobileViewToggle", "mobileDockerToggle"]) {
+        assert.ok(await f.locator(`#${id} i`).isVisible(), `${id} icon at ${width}px`);
+        assert.equal(await f.locator(`#${id} span`).isVisible(), false, `${id} text at ${width}px`);
+      }
       assert.equal(
         await f
           .locator("body")
@@ -326,6 +335,7 @@ const { chromium } = require("playwright"),
           reconnect: true,
           collapse: true,
           mobile320: true,
+          mobileIconToolbar: true,
           themeMenu: true,
           noSecretStorage: true,
           export: true,
