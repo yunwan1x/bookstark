@@ -173,6 +173,16 @@
                   A＋
                 </button>
                 <button
+                  type="button"
+                  class="icon ssh-only-btn"
+                  id="terminalThemeButton"
+                  title="终端主题"
+                  aria-label="终端主题"
+                  aria-haspopup="dialog"
+                >
+                  <i class="fa-solid fa-palette" aria-hidden="true"></i>
+                </button>
+                <button
                   class="icon"
                   id="transferToggle"
                   title="传输队列"
@@ -915,12 +925,19 @@
       <div class="sheet-actions" id="mobileSheetActions"></div>
     </div>
 
+    <dialog id="terminalThemeDialog" class="terminal-theme-dialog" aria-labelledby="terminalThemeTitle">
+      <label id="terminalThemeTitle" for="terminalTheme" data-i18n="terminalTheme">终端主题</label>
+      <select id="terminalTheme"></select>
+      <button type="button" id="closeTerminalTheme" data-i18n="done">完成</button>
+    </dialog>
+
     <script src="utils.js"></script>
     <script src="bs-dialog.js"></script>
     <script src="xterm.js"></script>
     <script src="addon-fit.js"></script>
     <script src="files.js"></script>
     <script src="docker.js"></script>
+    <script src="terminal-themes.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

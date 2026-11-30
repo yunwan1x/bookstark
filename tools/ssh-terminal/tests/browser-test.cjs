@@ -163,6 +163,20 @@ const { chromium } = require("playwright"),
     }
     await command("printf 'SSH_%s_OK\\n' PASSWORD", "SSH_PASSWORD_OK");
     await page.screenshot({ path: out + "/03-terminal.png" });
+    const themeButton = f.locator("#terminalThemeButton");
+    const themeDialog = f.locator("#terminalThemeDialog");
+    const themeSelect = f.locator("#terminalTheme");
+    const terminalBackgrounds = () => f.locator("body").evaluate(() =>
+      window.__qaTerms.map((term) => term.options.theme.background),
+    );
+    assert.deepEqual(await terminalBackgrounds(), ["#080b10"]);
+    await themeButton.click();
+    assert.equal(await themeSelect.locator("option").count(), 9);
+    assert.equal(await themeSelect.locator("optgroup[label='浅色'] option").count(), 3);
+    await themeSelect.selectOption("solarized-light");
+    assert.deepEqual(await terminalBackgrounds(), ["#fdf6e3"]);
+    assert.equal(await f.locator("#terminalStack").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(253, 246, 227)");
+    await themeDialog.locator("button").click();
     await f.locator("#sidebarToggle").click();
     await page.waitForTimeout(220);
     assert.equal(
@@ -189,6 +203,11 @@ const { chromium } = require("playwright"),
       .waitFor({ timeout: 30000 });
     await command("printf 'SSH_%s_OK\\n' KEY", "SSH_KEY_OK");
     assert.equal(await f.locator("[role=tab]").count(), 2);
+    assert.deepEqual(await terminalBackgrounds(), ["#fdf6e3", "#fdf6e3"]);
+    await themeButton.click();
+    await themeSelect.selectOption("dracula");
+    assert.deepEqual(await terminalBackgrounds(), ["#282a36", "#282a36"]);
+    await themeDialog.locator("button").click();
     console.log("KEY CONNECTED");
     await f.locator("#largerFont").click();
     await command("printf 'SSH_%s_OK\\n' RESIZED", "SSH_RESIZED_OK");
@@ -229,6 +248,12 @@ const { chromium } = require("playwright"),
       await page.screenshot({ path: out + "/" + name + "-sidebar.png" });
       await f.locator("#sidebarToggle").click();
       await command("printf 'SSH_%s_OK\\n' MOBILE", "SSH_MOBILE_OK");
+      await f.locator("#mobileMore").click();
+      await themeButton.click();
+      await themeSelect.selectOption("catppuccin-latte");
+      assert.deepEqual(await terminalBackgrounds(), ["#eff1f5", "#eff1f5"]);
+      await themeDialog.locator("button").click();
+      await f.locator("#mobileMore").click();
       await page.screenshot({ path: out + "/" + name + ".png" });
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -249,6 +274,9 @@ const { chromium } = require("playwright"),
     await page.locator("#toolRuntimeExportPackage").click();
     await (await download).saveAs(out + "/exported-ssh-terminal.zip");
     console.log("EXPORTED");
+    await page.reload();
+    await f.locator("#host").waitFor();
+    assert.equal(await themeSelect.inputValue(), "catppuccin-latte");
     assert.deepEqual(errors, []);
     fs.writeFileSync(
       out + "/browser-result.json",

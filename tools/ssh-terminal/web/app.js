@@ -117,6 +117,11 @@
     scrollBottom: ["回到底部", "Jump to bottom"],
     moreActions: ["更多操作", "More actions"],
     search: ["搜索", "Search"],
+    terminalTheme: ["终端主题", "Terminal theme"],
+    defaultTheme: ["默认", "Default"],
+    darkThemes: ["深色", "Dark"],
+    lightThemes: ["浅色", "Light"],
+    done: ["完成", "Done"],
     next: ["下一处", "Next"],
     reconnect: ["重新连接", "Reconnect"],
     connecting: ["正在连接…", "Connecting…"],
@@ -236,6 +241,9 @@
   let known = read("ssh.known-hosts", {});
   if (!known || typeof known !== "object" || Array.isArray(known)) known = {};
   const sessions = new Map();
+  const terminalThemes = window.sshTerminalThemes;
+  let terminalTheme = read("ssh.terminal-theme", "default");
+  if (!terminalThemes.has(terminalTheme)) terminalTheme = "default";
   let active = null,
     editorMode = true,
     hostFilter = "all",
@@ -342,6 +350,7 @@
       ["pasteTerminal", "粘贴", "Paste"],
       ["smallerFont", "减小字号", "Smaller font"],
       ["largerFont", "增大字号", "Larger font"],
+      ["terminalThemeButton", "终端主题", "Terminal theme"],
       ["zenToggle", "专注模式（最大化终端）", "Focus mode (maximize terminal)"],
       ["zenExit", "退出专注模式", "Exit focus mode"],
       ["mobileMore", "更多操作", "More actions"],
@@ -361,6 +370,7 @@
     $("hostName").placeholder =
       lang === "zh" ? "例如：生产服务器" : "e.g. Production";
     $("terminalQuery").placeholder = t("search");
+    renderTerminalThemeOptions();
     $("formTitle").textContent = t(
       $("hostID").value ? "editConnection" : "newConnection",
     );
@@ -1170,11 +1180,7 @@
       cursorBlink: true,
       convertEol: true,
       scrollback: 5000,
-      theme: {
-        background: "#080b10",
-        foreground: "#d8e4f0",
-        cursor: "#f8fafc",
-      },
+      theme: terminalThemes.get(terminalTheme).colors,
       allowProposedApi: false,
     });
     const fit = new FitAddon.FitAddon();
@@ -1590,6 +1596,35 @@
   }
   $("smallerFont").onclick = () => setFont(-1);
   $("largerFont").onclick = () => setFont(1);
+  function renderTerminalThemeOptions() {
+    const select = $("terminalTheme");
+    const groups = new Map();
+    for (const [id, { label, group }] of terminalThemes) {
+      if (!groups.has(group)) {
+        const optgroup = document.createElement("optgroup");
+        optgroup.label = t(group);
+        groups.set(group, optgroup);
+      }
+      groups.get(group).append(new Option(t(label), id));
+    }
+    select.replaceChildren(...groups.values());
+    select.value = terminalTheme;
+  }
+  function applyTerminalTheme() {
+    const { colors } = terminalThemes.get(terminalTheme);
+    $("terminalStack").style.setProperty("--terminal-bg", colors.background);
+    for (const s of sessions.values()) {
+      if (s.term) s.term.options.theme = colors;
+    }
+  }
+  $("terminalThemeButton").onclick = () => $("terminalThemeDialog").showModal();
+  $("closeTerminalTheme").onclick = () => $("terminalThemeDialog").close();
+  $("terminalTheme").onchange = (event) => {
+    terminalTheme = event.target.value;
+    applyTerminalTheme();
+    persist("ssh.terminal-theme", terminalTheme);
+  };
+  applyTerminalTheme();
   function setZen(on) {
     const enabled = Boolean(on) && !editorMode;
     $("app").classList.toggle("zen-mode", enabled);
