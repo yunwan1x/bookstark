@@ -2066,6 +2066,14 @@ legend {
   .mobile-view-toggle:not([hidden]) {
     display: inline-flex;
   }
+  .mobile-mode-group .mobile-view-toggle {
+    width: 28px;
+    justify-content: center;
+    padding: 0;
+  }
+  .mobile-mode-group .mobile-view-toggle span {
+    display: none;
+  }
   .f-btn-label,
   .hide-sm,
   .col-mode,
@@ -2111,16 +2119,5 @@ legend {
   }
   .form-heading-top {
     flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 360px) {
-  .mobile-mode-group .mobile-view-toggle {
-    width: 28px;
-    justify-content: center;
-    padding: 0;
-  }
-  .mobile-mode-group .mobile-view-toggle span {
-    display: none;
   }
 }
