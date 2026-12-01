@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>生活有解 · 心理学场景卡</title>
+<link rel="stylesheet" href="./app.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><div class="brand" id="brand">生活有解</div><nav class="views" aria-label="浏览方式"><button type="button" id="scenes" aria-pressed="true">场景卡</button><button type="button" id="books" aria-pressed="false">书目索引</button><button type="button" class="kit" id="kit" aria-pressed="false">我的急救箱</button></nav></div></header>
+<main class="wrap">
+<section class="intro"><div><h1 id="heading">心理学场景卡</h1><p id="subheading">从正在发生的事出发，找到一句能说的话，或一个能做的动作。</p></div><label class="search" id="search-box"><input type="search" id="search" aria-label="搜索场景" placeholder="比如：被临时加活、孩子发脾气、总忘记做…"></label></section>
+<nav class="domains" aria-label="五大领域" id="domains"></nav>
+<div class="filters" id="filters"><span class="label">按困扰筛选</span></div>
+<div class="workspace">
+<aside class="catalog"><div class="list-head"><h2 id="list-title">场景索引</h2><span id="count" aria-live="polite"></span></div><div class="results" id="results"></div><div class="pagination" id="pagination" aria-label="场景索引分页" hidden></div></aside>
+<section id="detail" aria-label="行动卡详情"></section>
+</div>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="application/json" id="catalog-data">{"books":[],"cards":[]}</script>
+<script src="./export.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

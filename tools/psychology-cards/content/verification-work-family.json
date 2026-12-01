@@ -1,0 +1,1221 @@
+{
+  "verification": [
+    {
+      "book": "courage",
+      "edition": "日文初版 Diamond 2013（9784478025819）；英译 Simon & Schuster（9781501197277）",
+      "basis": "读了日文出版方第一至第四夜可见细目、英文五夜导读和其中附带的正文引述。五夜主题可核对，未读取日文试读器正文，不据导读推断整章。",
+      "sections": [
+        {
+          "label": "第一夜：改变、过去与目的",
+          "status": "excluded",
+          "note": "英译第一夜可查实际对话，作者关于创伤和情绪的观点只保留书目定位。"
+        },
+        {
+          "label": "第二夜：比较、竞争、人际责任",
+          "status": "mapped",
+          "note": "日文选文与英译正文均可定位比较及争权主题。场景卡使用可观察的工作行为。",
+          "cards": [
+            "w-courage-comparison-track",
+            "w-courage-rivalry"
+          ]
+        },
+        {
+          "label": "第三夜：课题、责任与生活选择",
+          "status": "mapped",
+          "note": "日文出版方选段和英译正文均可定位课题分离与支持。工作责任仍按实际授权。",
+          "cards": [
+            "w-courage-rework",
+            "w-courage-transfer",
+            "w-courage-perform-caring"
+          ]
+        },
+        {
+          "label": "第四夜：扩大共同体视野",
+          "status": "new",
+          "note": "英译正文已定位更大共同体。跨团队受影响方的核对步骤属于工具应用。",
+          "cards": [
+            "w-courage-verification-stakeholders"
+          ]
+        },
+        {
+          "label": "第四至第五夜：关系、贡献信任与现在",
+          "status": "mapped",
+          "note": "英译第五夜已核正文。信任和贡献为作者的哲学观点，卡片使用具体工作约定及行动。",
+          "cards": [
+            "w-courage-quiet-contribution",
+            "w-courage-self-accept",
+            "w-courage-trust-scope",
+            "w-courage-today-step"
+          ]
+        },
+        {
+          "label": "各版未覆盖的其他情境和译文对照",
+          "status": "unread",
+          "note": "第五夜信任与贡献已有 Atria 公开翻页本定位；其余问答及日中译本对应页继续核对。"
+        },
+        {
+          "label": "第三、四夜｜职业决定、共担安排和平等表达感谢",
+          "status": "new",
+          "note": "英文连续对话与简体第四夜正文、日文作者答疑对照。另记录课题分离的概念史和使用范围。",
+          "cards": [
+            "w-courage-career-family-choice",
+            "w-nvc-thank-specific"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "日文原版细目",
+          "url": "https://www.diamond.co.jp/book/9784478025819.html"
+        },
+        {
+          "label": "英文五夜读者导引",
+          "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781501197277"
+        }
+      ]
+    },
+    {
+      "book": "burns",
+      "edition": "HarperCollins 英文更新版 1999（书目版本）；Wellcome 馆藏英版 2009仅作书目核对",
+      "basis": "核对 1999 修订英文试读、正式俄译、土译和乌译，再对照 2011 李亚萍版的版权页与 20 章可读选页或原书图表。",
+      "sections": [
+        {
+          "label": "自我评价、自动想法及认知误区",
+          "status": "mapped",
+          "note": "作者原文列举常见认知偏差，原书相应目录位置可核。现有卡含全或无、贴标签、灾难化、读心、错误归因及过度概括。",
+          "cards": [
+            "w-burns-all-nothing",
+            "w-burns-mindreading",
+            "w-burns-filter",
+            "w-burns-overgeneralize",
+            "w-burns-magnify-size"
+          ]
+        },
+        {
+          "label": "内疚、愤怒与面对批评",
+          "status": "mapped",
+          "note": "公开目录可识别分组。作者回应批评原文另外读过，卡片只承认可成立部分。",
+          "cards": [
+            "w-burns-blame",
+            "w-burns-anger-expectation",
+            "w-burns-agree-part"
+          ]
+        },
+        {
+          "label": "成就与自我价值",
+          "status": "new",
+          "note": "授权俄译第 13 章正文把工作表现与整体自我评价分开。卡片中的岗位与下一步记录是原创应用。",
+          "cards": [
+            "w-burns-verification-beyond-role"
+          ]
+        },
+        {
+          "label": "启动困难与行动练习",
+          "status": "mapped",
+          "note": "英文修订版图 5-3 与俄译对应表均可读，内容包括拆小任务与比较预计和实际难度。卡片的短计时是应用。",
+          "cards": [
+            "w-burns-start-by-timer"
+          ]
+        },
+        {
+          "label": "抑郁诊断、临床技术、复发与抗抑郁药",
+          "status": "excluded",
+          "note": "临床治疗、药物与部分心理技术不改成通用职场自助。已有临床书疗试验不能替代单张卡验证。"
+        },
+        {
+          "label": "Quill 2000 再版与简体纸本的逐处对照",
+          "status": "mapped",
+          "note": "Quill 第 1–20 章扫描可读，已核关键正文。特定段落可与译本对照，各版其余正文和页码仍有缺口。"
+        },
+        {
+          "label": "1999 修订版第 12 章｜活动预测表",
+          "status": "new",
+          "note": "1980 初版说明、1999 英文原图与李亚萍译本共同支持事前和事后比较。",
+          "cards": [
+            "w-burns-check-expected-pleasure"
+          ]
+        },
+        {
+          "label": "第 7–8 章｜预演与事后自责",
+          "status": "mapped",
+          "note": "对应简体第 161、180–181 页，以及 Quill 第 191–194、216 页。预演开场是卡片应用。",
+          "cards": [
+            "w-burns-rehearse-calm-request",
+            "w-burns-should-rule",
+            "w-burns-blame"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "更新版公开目录",
+          "url": "https://books.google.com/books/about/Feeling_Good.html?id=ZaqP5ylITGMC"
+        },
+        {
+          "label": "Wellcome 馆藏",
+          "url": "https://wellcomecollection.org/works/femb727r"
+        },
+        {
+          "label": "作者认知练习原文",
+          "url": "https://feelinggood.com/2014/01/06/secrets-of-self-esteem-2-negative-and-positive-distortions/"
+        },
+        {
+          "label": "作者公开记录表",
+          "url": "https://feelinggood.com/daily-mood-journal/"
+        },
+        {
+          "label": "与本书相关的临床书疗试验",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/7673542/"
+        },
+        {
+          "label": "正式译本公开正文",
+          "url": "https://www.scribd.com/document/926910030/Berns-Pochyvajsa-Dobre"
+        },
+        {
+          "label": "2011 简体版书页照片及书目信息",
+          "url": "https://book.kongfz.com/669791/6611813212/"
+        }
+      ]
+    },
+    {
+      "book": "nvc",
+      "edition": "PuddleDancer 英文第 2 版（9781892005038）、克罗地亚语授权译本（953-7338-01-0）；英文第 3 版（9781892005281）",
+      "basis": "Princeton 公开课程副本定位英文第 3 版的 14 章正文，包括新增调解章。刘轶 2021 简体修订本对照 14 章及书后资源，另已核英文第 2 版与正式译本。",
+      "sections": [
+        {
+          "label": "第 1、3–6 章：表达框架及要素",
+          "status": "mapped",
+          "note": "第 2 版第 1、3–6 章均已核对正文，从命名具体观察到留出拒绝空间。卡片话术原创。",
+          "cards": [
+            "w-nvc-send-doc",
+            "w-nvc-feel-vs-verdict",
+            "w-nvc-need-strategy",
+            "w-nvc-give-choice"
+          ]
+        },
+        {
+          "label": "第 2 章：评价、比较与否认责任",
+          "status": "new",
+          "note": "可见的第三版正文有把责任藏在强制性表达后的讨论。增加说明权限与知情选择的工作卡。",
+          "cards": [
+            "w-nvc-verification-policy-owner"
+          ]
+        },
+        {
+          "label": "第 7–10 章：接收、同理、自我关怀与愤怒",
+          "status": "mapped",
+          "note": "已核对第 2 版第 7–10 章正文，并为复述、接受拒绝、识别需要和暂停回应用原书定位。",
+          "cards": [
+            "w-nvc-reflect-heard",
+            "w-nvc-hear-no",
+            "w-nvc-self-empathy",
+            "w-nvc-anger-boundary"
+          ]
+        },
+        {
+          "label": "第 11 与 14 章：调解和感谢",
+          "status": "mapped",
+          "note": "2015 英文第 3 版新增调解章已对照正文至摘要，感谢也可参第 2 版第 13 章。",
+          "cards": [
+            "w-nvc-mediate-scope",
+            "w-nvc-thank-specific"
+          ]
+        },
+        {
+          "label": "第 12–13 章：保护性用力与咨询",
+          "status": "excluded",
+          "note": "第 2 版第 11–12 章正文已查，第三版分别为第 12–13 章。卡片仅引用避免伤害和反思日常感受的部分。"
+        },
+        {
+          "label": "章内其余案例、练习与纸本页次",
+          "status": "unread",
+          "note": "两版全部章节均有核对记录；本轮已定位第 3 版纸本之前的电子副本页，纸本对应和逐句修订待核。"
+        },
+        {
+          "label": "刘轶 2021 简体版第 6 章｜请对方说出听到的请求",
+          "status": "new",
+          "note": "老师与学生的例子核到对复述差异的回应。卡片用于工作交接。",
+          "cards": [
+            "w-nvc-confirm-request-understood"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "第三版馆藏目录",
+          "url": "https://catalog.hcpl.bywatersolutions.com/Record/280377"
+        },
+        {
+          "label": "第三版第 2 章出版社正文试读",
+          "url": "https://www.nonviolentcommunication.com/wp-content/uploads/2019/06/NVC-3e10p-web-sample-060619.pdf"
+        },
+        {
+          "label": "第二版第 1 章作者正文",
+          "url": "https://www.nonviolentcommunication.com/pdf_files/nvc2-chapter-one.html"
+        },
+        {
+          "label": "第二版第 9 章作者正文",
+          "url": "https://www.nonviolentcommunication.com/pdf_files/nvc2-chapter-9.html"
+        },
+        {
+          "label": "作者调解方法的单独资料",
+          "url": "https://nonviolentcommunication.com/product/we-can-work-it-out/"
+        },
+        {
+          "label": "克罗地亚语授权译本连续正文",
+          "url": "https://www.arhiva2.centar-za-mir.hr/uploads/dokumenti/knjige/Nenasilna_komunikacija_finalna2.pdf"
+        },
+        {
+          "label": "课程材料内附第 2 版英语原书链接",
+          "url": "https://www.mendocinochcd.gov/files/5b8933dde/MCHCD%2BRetreat%2BPre-Read%2B2023-07-15.pdf"
+        }
+      ]
+    },
+    {
+      "book": "crucial",
+      "edition": "McGraw Hill 英文第 3 版 2021（9781260474183）",
+      "basis": "核对英文第 3 版公开章首、版次与章序，以及中译第 3 版第 2、3 章至章末小结。另外读了 O’Reilly 的英文第 2 版独立小节，单列章号。 读到 2023 正式韩译第 4、5、7、9、10、11、13 章的有页码节选。 第 4–13 章另核有页号的英文选段，第 10 章 CURE 四步与作者解说对照。",
+      "sections": [
+        {
+          "label": "第 1–5 章：识别、选题、目的与解释",
+          "status": "mapped",
+          "note": "第三版目录核实章节次序。卡片用重复问题、说清共同目的与事实复核作为应用。",
+          "cards": [
+            "w-crucial-choose-topic",
+            "w-crucial-goal",
+            "w-crucial-meaning"
+          ]
+        },
+        {
+          "label": "第 6–9 章：开场、谈话条件和双方视角",
+          "status": "mapped",
+          "note": "第三版目录与课程资料证实技能分组；话术仅提供可选择的做法。",
+          "cards": [
+            "w-crucial-silence-check",
+            "w-crucial-repair-motive",
+            "w-crucial-tentative-view",
+            "w-crucial-listen-path"
+          ]
+        },
+        {
+          "label": "第 10 章：接收反馈时保留对自己的定义",
+          "status": "new",
+          "note": "实际读了 Crucial Learning 撰文。把可取的工作信息与评价人的价值分开，新增一张覆盖此前未直接映射的卡。",
+          "cards": [
+            "w-crucial-verification-worth"
+          ]
+        },
+        {
+          "label": "第 11–13 章：行动、疑难与综合",
+          "status": "mapped",
+          "note": "明确行动、负责人和节点已有；数字场景与难以回应的情况是应用示例，非逐一复刻各章案例。",
+          "cards": [
+            "w-crucial-decision",
+            "w-crucial-remote-channel",
+            "w-crucial-receive-hard"
+          ]
+        },
+        {
+          "label": "第 4–13 章英文原文与正式译文对应",
+          "status": "unread",
+          "note": "英文第 4–13 章关键段落已补核，含第 10 章 CURE 四步。英文连续全文与大陆简体第 4 章以后的对应正文仍待查。"
+        },
+        {
+          "label": "威胁、骚扰和明显安全风险",
+          "status": "excluded",
+          "note": "先保证安全并按正式渠道求助，避免把常规对话工具当成危机应对。"
+        },
+        {
+          "label": "第 10–12 章｜严厉反馈、征询与共同决定",
+          "status": "new",
+          "note": "核对英文第三版公开开篇与简体第二版延续案例，并补四篇合著者公开答疑。区分真实风险、意见征询、具体决定与后续执行。",
+          "cards": [
+            "w-crucial-public-confirm-before-booking",
+            "w-crucial-receive-hard",
+            "w-crucial-verification-worth",
+            "w-crucial-decision"
+          ]
+        },
+        {
+          "label": "第 11、12 章｜一对一回访与具体任务的信任",
+          "status": "new",
+          "note": "对照第三版葡语机译、第二版英文节选、英文训练页和合著者原文。",
+          "cards": [
+            "w-crucial-one-on-one-check-in",
+            "w-crucial-scope-of-trust"
+          ]
+        },
+        {
+          "label": "第 11、12 章｜决策规则复盘与受阻后备方案",
+          "status": "new",
+          "note": "第三版 Kindle 第 238、250 页读者摘录，与第一版英文印刷页和第二版简体转录对照。",
+          "cards": [
+            "w-crucial-decision-rules",
+            "w-crucial-backup-on-first-blocker"
+          ]
+        },
+        {
+          "label": "第 10–12 章｜临场反馈、过程回看与敏感私事",
+          "status": "new",
+          "note": "第三版授权章首、第三版葡语机译、第二版授权节选与合著者答疑对读。内容分别定位到开篇、过程跟进和个人话题案例。",
+          "cards": [
+            "w-crucial-coach-feedback",
+            "w-crucial-one-on-one-check-in",
+            "w-crucial-private-sensitive-feedback"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "第三版出版方目录",
+          "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html"
+        },
+        {
+          "label": "官方课程纲要",
+          "url": "https://cruciallearning.com/solutions/crucial-conversations-for-dialogue/"
+        },
+        {
+          "label": "机构公开文章：第 10 章相关技能",
+          "url": "https://cruciallearning.com/blog/retaking-your-pen-learning-to-author-your-worth/"
+        },
+        {
+          "label": "正式译本公开正文",
+          "url": "https://m.yes24.com/goods/detail/121925032"
+        },
+        {
+          "label": "作者公开解说 CURE 四步",
+          "url": "https://cruciallearning.com/blog/how-to-respond-effectively-to-fierce-criticism/"
+        }
+      ]
+    },
+    {
+      "book": "discipline",
+      "edition": "Ballantine 2026 英文第 2 版（平装 9798217302512）及早期 Ballantine 版（9780345487674）",
+      "basis": "新版实读引言、第 1 章第 3–35 页与第 2 章第 36–43 页。数字生活章可核序、索引、作者与修订者公开讲解。早期英语版本与中译本的页次见公开正文核对。",
+      "sections": [
+        {
+          "label": "第 1 章：正向取向、安全界线和参与",
+          "status": "new",
+          "note": "实读作者第 1 章关于强制、放任、尊重的比较。新增儿童可参与的决定与成人保留的职责分层。",
+          "cards": [
+            "f-discipline-verification-safety-choices"
+          ]
+        },
+        {
+          "label": "能力、贡献感与提前练习",
+          "status": "mapped",
+          "note": "第 1 章正文有让儿童在真实任务中获得能力、参与和协作的段落，可定位已有贡献与预演卡。",
+          "cards": [
+            "f-discipline-clothes-contribute",
+            "f-discipline-practice-before",
+            "f-discipline-morning"
+          ]
+        },
+        {
+          "label": "2026 新版第 11 章｜设备使用记录与晚间约定",
+          "status": "new",
+          "note": "目录定位第 274–295 页。作者和修订者有公开讲解，另核家庭减屏试验、年龄分组研究及专业指南。连续章文待查。",
+          "cards": [
+            "f-discipline-public-family-tech-audit",
+            "f-discipline-public-park-device",
+            "f-discipline-screen"
+          ]
+        },
+        {
+          "label": "后果、可修复行为和一致跟进",
+          "status": "mapped",
+          "note": "课纲和作者文章可核对。原文的一部分身体控制与动机归因建议没有进入产品。",
+          "cards": [
+            "f-discipline-follow-in-place",
+            "f-discipline-let-check",
+            "f-discipline-marker-table"
+          ]
+        },
+        {
+          "label": "家庭与班级会议",
+          "status": "mapped",
+          "note": "家庭会议核到英文学区书摘和 Ruz 西译正文；班级会议另查作者材料和早期译本。卡片保留安全和隐私边界。",
+          "cards": [
+            "f-discipline-meeting",
+            "f-discipline-ask-teacher"
+          ]
+        },
+        {
+          "label": "出生顺序、错误目的与具体惩罚",
+          "status": "excluded",
+          "note": "不以出生顺序或行为推断孩子的固定角色，也不把失控状态下的身体控制或剥夺照料写成卡。"
+        },
+        {
+          "label": "其余应用举例、附表与 2026 新版差异",
+          "status": "unread",
+          "note": "玉冰中译补核第 3、4 章的相关段落及一份学习小组附录。出生顺序作为作者框架列出，人物个性仍看个体。"
+        },
+        {
+          "label": "玉冰 2016 年版 2017 年 2 月再印｜第 1–12 章与附录",
+          "status": "mapped",
+          "note": "逐章对照中文正文和同版目录的小节起页。补核如何征求孩子的理解、班会与家庭会议的操作区别，以及同伴辅导和家校信。",
+          "cards": [
+            "f-discipline-repair",
+            "f-discipline-keep-tool",
+            "f-discipline-meeting",
+            "f-discipline-ask-teacher"
+          ]
+        },
+        {
+          "label": "1987 Ballantine 版｜指南及第 3 章章末书影",
+          "status": "new",
+          "note": "实读前置第 xvii 页与第 44–45 页，对照后来两项人格研究，说明排行观察的使用边界。",
+          "cards": [
+            "f-discipline-age-is-not-a-turn",
+            "f-whole-brain-low-pressure-play",
+            "f-discipline-attention-in-safe-way"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "出版社第 1 章正文试读",
+          "url": "https://www.penguinrandomhouse.com/books/120564/positive-discipline-by-jane-nelsen-edd/#excerpt"
+        },
+        {
+          "label": "作者公开课程提纲",
+          "url": "https://www.positivediscipline.com/sites/default/files/eight-week-outline-for-positive-discipline.pdf"
+        },
+        {
+          "label": "作者跟进方法文章",
+          "url": "https://www.positivediscipline.com/articles/follow-through-with-children/"
+        },
+        {
+          "label": "自然后果的边界",
+          "url": "https://www.positivediscipline.com/articles/natural-consequences/"
+        }
+      ]
+    },
+    {
+      "book": "how-talk",
+      "edition": "Scribner 英文平装纪念版（9781451663884）",
+      "basis": "对照 2012 英语三十周年原作、2007 安燕玲简体试读及同版摘句，以及 2012 简体全新修订版纸本和独立摘句。2014 中文精华版为另一部练习手册。",
+      "sections": [
+        {
+          "label": "第 1 章：儿童自己的感受与成人反馈",
+          "status": "new",
+          "note": "样章正文讨论成人用自己的体验覆盖孩子报告的问题。新增一张可以同时照顾两人体验的卡，并保留不同的现实需要。",
+          "cards": [
+            "f-how-talk-verification-different-feelings",
+            "f-how-talk-loss",
+            "f-how-talk-wish-in-words"
+          ]
+        },
+        {
+          "label": "促进合作和替代处罚",
+          "status": "mapped",
+          "note": "出版社简介、馆藏目录及反馈技巧材料能核对主题。支持暂时停下与一起修复。",
+          "cards": [
+            "f-how-talk-one-word-prompt",
+            "f-how-talk-write-note",
+            "f-how-talk-solve-instead"
+          ]
+        },
+        {
+          "label": "支持自主、表扬与脱离固定角色",
+          "status": "mapped",
+          "note": "第 6 章六类方法已见正文，第 5 章另有表扬选段。卡片使用真实可选的帮助和可观察的行动。",
+          "cards": [
+            "f-how-talk-learning-owner",
+            "f-how-talk-tap-resource",
+            "f-how-talk-specific",
+            "f-how-talk-change-role"
+          ]
+        },
+        {
+          "label": "其余章内练习、后记和版本对应",
+          "status": "unread",
+          "note": "纪念版第 1–7 章的关键正文、后记作业案例和多个获准转载段落已有可定位记录。其他后记个案和不同译本仍待核。"
+        },
+        {
+          "label": "安全危机或处罚偏方",
+          "status": "excluded",
+          "note": "危险、虐待、持续欺凌需要现实保护；本产品不作相应情境的沟通替代。"
+        },
+        {
+          "label": "安燕玲简体全译试读及练习手册的版本对照",
+          "status": "mapped",
+          "note": "完整原作中译前三章实核试读，后四章实核局部摘句。手册里的合作练习另作交叉来源。",
+          "cards": [
+            "f-how-talk-verification-different-feelings",
+            "f-how-talk-solve-instead",
+            "f-how-talk-learning-owner",
+            "f-how-talk-specific"
+          ]
+        },
+        {
+          "label": "第 4、5 章｜自主表达与描述性赞赏",
+          "status": "new",
+          "note": "实读马百亮 2026 纪念版第 166–167 页自主性漫画、第 208–209 页赞赏练习及英文第 4、5 章相关正文。中文其余小节正文继续核对。",
+          "cards": [
+            "f-how-talk-child-answers",
+            "f-how-talk-praise-current",
+            "f-how-talk-specific",
+            "f-how-talk-change-role",
+            "f-whole-brain-story-cue",
+            "f-how-talk-offer-help-homework"
+          ]
+        },
+        {
+          "label": "第 6、7 章｜避免贴标签、修复与共同改期",
+          "status": "new",
+          "note": "核英文原作拼图练习、孩子摘花后的补救个案及两段留宿对话。另读角色扮演反馈研究，记录实验的适用范围。2026 中文第 6、7 章需要继续核查同版正文。",
+          "cards": [
+            "f-how-talk-change-role",
+            "f-how-talk-admit-repair",
+            "f-how-talk-reschedule-sleepover"
+          ]
+        },
+        {
+          "label": "英文第 6 章｜从固定角色回到具体行为",
+          "status": "new",
+          "note": "核到六项方法原页、忘带乐器家长例子，并复查四岁儿童绘画反馈的角色扮演实验。",
+          "cards": [
+            "f-how-talk-change-role",
+            "f-how-talk-teacher-label",
+            "f-how-talk-praise-current"
+          ]
+        },
+        {
+          "label": "英文首版书影及两个英文版第 6、7 章",
+          "status": "new",
+          "note": "首版版权与目录已核读。姐姐照看弟妹、修复与留宿对话按各版正文核对，2026 中文纪念版后半正文仍待查。",
+          "cards": [
+            "f-how-talk-older-sibling-choice",
+            "f-how-talk-change-role",
+            "f-how-talk-reschedule-sleepover",
+            "f-how-talk-admit-repair"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "出版社第 1 章正文试读",
+          "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663884"
+        },
+        {
+          "label": "Richland Library 馆藏",
+          "url": "https://www.richlandlibrary.com/catalog/detail/383456"
+        }
+      ]
+    },
+    {
+      "book": "whole-brain",
+      "edition": "Bantam 英文平装（9780553386691）；2011 Delacorte 英文排样（9780553807912）作逐章对照",
+      "basis": "可对照文学代理机构排样、Delacorte 2011 正式电子版公开副本和授权的中译、德译选段；六章、十二策略、分龄表及正式后记材料已有英文定位。",
+      "sections": [
+        {
+          "label": "正文第 1 章：日常经历与沟通整合",
+          "status": "mapped",
+          "note": "试读叙述成人先听、再按孩子节奏理解经历。没有转用原文意外事故或创伤情节。",
+          "cards": [
+            "f-whole-brain-overload",
+            "f-whole-brain-story",
+            "f-whole-brain-name"
+          ]
+        },
+        {
+          "label": "讲义策略 1–5：连接、命名、参与和活动转换",
+          "status": "mapped",
+          "note": "两页讲义确有这些沟通动作。只取可观察互动作卡，无条件疗效或脑结构解释未纳入。",
+          "cards": [
+            "f-whole-brain-name",
+            "f-whole-brain-shared-plan",
+            "f-whole-brain-practice-choice",
+            "f-whole-brain-move-with-choice"
+          ]
+        },
+        {
+          "label": "正文和讲义策略 6–10：叙事、感受变化与观点",
+          "status": "mapped",
+          "note": "第 6 法另核 2023 简体纸本第 104–105 页和同作者练习册。第 7 法有繁中展开正文、简体练习册与独立亲子回顾研究，研究对儿童记忆测验的结果并不一致。",
+          "cards": [
+            "f-whole-brain-pause-story",
+            "f-whole-brain-story-cue",
+            "f-whole-brain-notice-shifts",
+            "f-whole-brain-senses-thoughts",
+            "f-whole-brain-perspective"
+          ]
+        },
+        {
+          "label": "讲义策略 11–12：共同游戏、冲突后的连接",
+          "status": "mapped",
+          "note": "讲义可定位轻松互动与从冲突修复关系的主题。避免强迫拥抱、互相原谅或称罪。",
+          "cards": [
+            "f-whole-brain-low-pressure-play",
+            "f-whole-brain-sibling-repair"
+          ]
+        },
+        {
+          "label": "左右脑、楼上楼下脑与创伤叙事",
+          "status": "excluded",
+          "note": "读到的第一章与摘要中使用多种脑比喻。这些比喻不作为儿童状态判断、脑机制证明或创伤处理。"
+        },
+        {
+          "label": "2011 英文排样第 2–6 章及分龄图表",
+          "status": "mapped",
+          "note": "主文与讲义相互对照。排样目录、索引与致谢有占位内容，正式出版页码待对照；分龄表用于查找适龄举例。"
+        },
+        {
+          "label": "2017 简体正文补核与 2023 纸本分龄附录",
+          "status": "mapped",
+          "note": "核对第 1、2 章回顾和承认感受的例子、第 4 章可读末段，以及附录 B 第 194–195 页。",
+          "cards": [
+            "f-whole-brain-story",
+            "f-whole-brain-overload",
+            "f-whole-brain-pause-story",
+            "f-whole-brain-sibling-repair"
+          ]
+        },
+        {
+          "label": "第 4 章第 7 法｜晚餐回顾与训练的长期随访",
+          "status": "new",
+          "note": "英文第 4 章第 7 法另定位正式版晚餐例子，并补核亲子回顾训练同一队列各次随访及一项小样本实验的数据范围。初版简体第 7 法原页仍待查。 补核布赖森本人访谈、Valentino 入户训练的即时测量和同一队列的五年随访；分别记录自主支持未检出的结果和家长谈话方式的结果。",
+          "cards": [
+            "f-whole-brain-story-cue",
+            "f-whole-brain-shared-photo-story",
+            "f-whole-brain-dinner-detail"
+          ]
+        },
+        {
+          "label": "Alba 正式西译电子版｜十二法与婴儿记忆的测量",
+          "status": "new",
+          "note": "核六章关键正文与译版版权，比较原书第 4 章的表述和婴儿延迟模仿、脑成像任务。",
+          "cards": [
+            "f-whole-brain-pause-story",
+            "f-whole-brain-story-cue",
+            "f-whole-brain-shared-photo-story",
+            "f-whole-brain-dinner-detail"
+          ]
+        },
+        {
+          "label": "第 4 章第 7 法｜写日记说法与表达性写作研究",
+          "status": "new",
+          "note": "定位英文和正式西译正文，分别复查免疫细胞、血压和心率变异性、康复期生活质量及青少年写作研究。亲子照片卡用来练习自愿讲述。",
+          "cards": [
+            "f-whole-brain-shared-photo-story"
+          ]
+        },
+        {
+          "label": "第 4 章｜家庭唱歌观察与三项产前声音研究",
+          "status": "new",
+          "note": "复查语段强化行为、熟悉旋律的即时心率反应和声音加工脑电。家庭观察没有控制条件，实验分别报告样本和测量指标。",
+          "cards": [
+            "f-whole-brain-shared-photo-story"
+          ]
+        },
+        {
+          "label": "第 2 章第 2 法｜情绪命名、脑成像与学龄前观察",
+          "status": "new",
+          "note": "对读英、简、西正文。分别核成人给表情选词的即时结果、三岁儿童的情绪词学习，以及中国学龄前儿童日记的相关结果。",
+          "cards": [
+            "f-whole-brain-name",
+            "f-whole-brain-story"
+          ]
+        },
+        {
+          "label": "第 4 章第 6、7 法｜暂停的选择、亲子回顾与记忆来源",
+          "status": "new",
+          "note": "补核英文原著案例完整顺序和第 7 法的日常练习。并读亲子回顾训练、节奏观察和儿童事后信息实验，保留简体纸页待查标记。",
+          "cards": [
+            "f-whole-brain-pause-story",
+            "f-whole-brain-story-cue",
+            "f-whole-brain-shared-photo-story",
+            "f-whole-brain-different-recall"
+          ]
+        },
+        {
+          "label": "2024 繁中纪念版｜作者序的手足冲突场景",
+          "status": "mapped",
+          "note": "对照大雁发行方和博客来同版电子试阅中的手足冲突与反映性倾听译注，再核亲子调解试验。",
+          "cards": [
+            "f-whole-brain-sibling-repair"
+          ]
+        },
+        {
+          "label": "2024 繁中纪念版｜管教的八大基本原则",
+          "status": "mapped",
+          "note": "博客来公开试阅可读八条及编辑注，和作者官网英文照料者附录逐条对照。保留纪念版增补的版次标记。",
+          "cards": [
+            "f-whole-brain-overload",
+            "f-whole-brain-shared-plan",
+            "f-whole-brain-sibling-repair"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "出版社第 1 章正文试读",
+          "url": "https://www.penguinrandomhouse.com/books/200276/the-whole-brain-child-by-daniel-j-siegel-md-and-tina-payne-bryson-phd/#excerpt"
+        },
+        {
+          "label": "作者 12 策略讲义",
+          "url": "https://drdansiegel.com/wp-content/uploads/2020/10/WBC-Refrigerator-Sheet.pdf"
+        },
+        {
+          "label": "作者配套材料入口",
+          "url": "https://drdansiegel.com/whole-brain-child-handouts/"
+        },
+        {
+          "label": "文学代理机构公开的 Delacorte 2011 英文排样",
+          "url": "https://agenceelianebenisti.com/wp-content/uploads/2014/04/TheWholeBrainChild.pdf"
+        },
+        {
+          "label": "2024 繁中纪念版｜博客来电子书公开试阅",
+          "url": "https://appapi-ebook.books.com.tw/V1.7/CMSAPIApp/item/E050230945/trial"
+        }
+      ]
+    },
+    {
+      "book": "mindset",
+      "edition": "Ballantine 英文平装（9780345472328）；Indiana University 馆藏早期平装作历史章序对照",
+      "basis": "核对 Ballantine、Robinson 英文版及楚祎楠 2017 简体第 1–8 章。书中赞扬与改进策略相关段落同时对照原研究和后续元分析。",
+      "sections": [
+        {
+          "label": "第 1–3 章：能力信念、挑战和不同方式应对挫折",
+          "status": "mapped",
+          "note": "第 1 章实际读到挑战、失败反应及不同信念的对照。本组不按信念给任何孩子定型。第 2–3 章依早期馆藏目录和既有研究。",
+          "cards": [
+            "f-mindset-challenge",
+            "f-mindset-mixed-belief",
+            "f-mindset-strategy-switch"
+          ]
+        },
+        {
+          "label": "第 4–6 章：运动、职场领导、关系",
+          "status": "mapped",
+          "note": "馆藏目录确认三个实践领域。已有运动、团队复盘和关系修复卡作应用，不宣称验证了具体动作。",
+          "cards": [
+            "f-mindset-game-coach",
+            "f-mindset-team-learn",
+            "f-mindset-relationship-change"
+          ]
+        },
+        {
+          "label": "第 5 章｜绩效判断、辅导与团队环境",
+          "status": "mapped",
+          "note": "对照简体、英文和原论文。赫斯林培训随访为 6 周，两篇论文的培训样本相同；组织文化研究区分读者问卷与现职员工调查。",
+          "cards": [
+            "w-crucial-rate-current-work",
+            "f-mindset-team-learn"
+          ]
+        },
+        {
+          "label": "第 6 章｜拒绝后的自我定义与伴侣讨论分歧",
+          "status": "mapped",
+          "note": "核对繁中出版社书摘、楚祎楠简体和 Robinson 英文正文。书末注确认开场访谈合作者为 Silberman，原始完整报告待查。Howe 与 Dweck 后续论文全文核到回顾、想象和随机阅读三类设计。伴侣讨论更直接对应 Knee 等（2001）研究 2。",
+          "cards": [
+            "miller-public-rejection-self-story",
+            "miller-public-one-disagreement"
+          ]
+        },
+        {
+          "label": "第 6 章｜害羞观察、排斥实验和校园欺凌响应",
+          "status": "mapped",
+          "note": "核对 Beer 观察、Yeager 问卷与课堂随机研究、Davis 三期报告及 2003 初版第 5–6 页。初版写六年级自报下降 93% 和 52%；德韦克将第二项写成 53%。达拉案例已核到初版正文。 补核戴维斯校内反思表和本人讲义，连接到事后承担行为和家校回访卡片。初版第 34 页仍待原页。",
+          "cards": [
+            "f-mindset-public-shy-warm-up",
+            "f-mindset-public-bullying-follow-up",
+            "f-mindset-public-bullying-accountability"
+          ]
+        },
+        {
+          "label": "第 7–8 章：环境、反馈与改变",
+          "status": "mapped",
+          "note": "结合公开章标题、作者澄清以及家庭反馈研究核对。孩子的机会、支持、策略与能力发展一起考虑。",
+          "cards": [
+            "f-mindset-praise-plus-change",
+            "f-mindset-support-access",
+            "f-mindset-first-after-score"
+          ]
+        },
+        {
+          "label": "能力标签和无条件效果承诺",
+          "status": "excluded",
+          "note": "不将某次行为判为固定人格，不暗示靠增加努力能克服全部困难。"
+        },
+        {
+          "label": "各章剩余案例及不同版次增补",
+          "status": "unread",
+          "note": "更新英文本第 4–8 章已核对主要案例和相关术语。各个研究完整过程、翻译差异和纸本页仍待细核。"
+        },
+        {
+          "label": "楚祎楠 2017 简体版｜第 1–8 章与出版后记",
+          "status": "mapped",
+          "note": "由实际电子正文核对学习、反馈、团队、亲子与练习安排，利用同 ISBN 目录定位印刷小节。",
+          "cards": [
+            "f-mindset-public-estimate-check",
+            "f-mindset-praise-plus-change",
+            "f-mindset-strategy-switch",
+            "f-mindset-mixed-belief"
+          ]
+        },
+        {
+          "label": "简体第 7 章「成长型思维模式的真伪」与第 8 章末图",
+          "status": "mapped",
+          "note": "第 7 章核电子正文，第 8 章核第九印公开书影的一组跨页。相关研究另外标明原论文和后续勘误。",
+          "cards": [
+            "f-mindset-recognize-result",
+            "f-mindset-mixed-belief",
+            "f-mindset-first-after-score"
+          ]
+        },
+        {
+          "label": "第 3、7、8 章｜反馈、复现与维持改变",
+          "status": "new",
+          "note": "英文章文对照短时任务原实验与复现，补核家庭观察和课堂改稿的实测结果，以及亲子沟通维持案例。",
+          "cards": [
+            "f-mindset-challenge",
+            "f-mindset-practice-feedback",
+            "f-mindset-revision",
+            "f-mindset-keep-after-progress"
+          ]
+        },
+        {
+          "label": "第 7 章｜高标准与具体支持的教学事例",
+          "status": "mapped",
+          "note": "已对照正文、柯林斯试阅、布鲁姆回访报告和课堂实验。高中教师随机试验覆盖 STEM 和非 STEM；高成就者回访与学校自述不能用于估计同一做法的平均效果。",
+          "cards": [
+            "f-mindset-public-math-comfort",
+            "f-mindset-revision",
+            "f-mindset-support"
+          ]
+        },
+        {
+          "label": "第 7 章｜埃斯奎斯备课与柯林斯早期课堂",
+          "status": "mapped",
+          "note": "对读埃斯奎斯 Pantheon 初版印刷第 40–41、53–54 页和德韦克第 7 章。确认两组引文的跨页及删节。另核柯林斯早期课堂与 WWC 阅读干预指南的适用范围。",
+          "cards": [
+            "f-mindset-public-reading-stretch",
+            "f-mindset-support"
+          ]
+        },
+        {
+          "label": "第 7 章｜迪蕾练习案例与音乐练习研究",
+          "status": "mapped",
+          "note": "补核简体和英文正文、PBS 本人访谈、Sand 传记第 64 页转引。访谈与转引的时长和结果略有出入，原书印刷页仍待核查。 音色案例另核 Sand 第 114 页两份转引与迪蕾本人对不同运弓变量的访谈。 补核学生 Cornelius Dufallo 的机构档案，以及速度随机实验和持续运弓测量。",
+          "cards": [
+            "f-mindset-public-practice-tempo",
+            "f-how-talk-praise-current",
+            "f-mindset-public-tone-comparison"
+          ]
+        },
+        {
+          "label": "第 7 章｜盖瑞课堂片段与简体词义核对",
+          "status": "mapped",
+          "note": "已对照简体、Robinson 英文及回忆录公开转录。人在课堂时不参与与没有到课含义不同；课堂选择实验也单列样本与结果。 后续算术齐答核到回忆录转录，《麦克白》发言核到带页码摘录，阅读分数另属暑期班例子，确切数值待原页。",
+          "cards": [
+            "f-mindset-public-class-participation-choice"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "出版社第 1 章正文试读",
+          "url": "https://www.penguinrandomhouse.com/books/44330/mindset-by-carol-s-dweck-phd/#excerpt"
+        },
+        {
+          "label": "Indiana University 馆藏目录",
+          "url": "https://iucat.iu.edu/ius/12157128"
+        },
+        {
+          "label": "作者谈实践误读",
+          "url": "https://www.edweek.org/leadership/opinion-carol-dweck-revisits-the-growth-mindset/2015/09"
+        },
+        {
+          "label": "学校随机试验",
+          "url": "https://doi.org/10.1038/s41586-019-1466-y"
+        },
+        {
+          "label": "埃斯奎斯 Pantheon 2003 初版第 40 页",
+          "url": "https://archive.org/download/bwb_W6-ASZ-087/bwb_W6-ASZ-087.pdf#page=54"
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "id": "w-courage-verification-stakeholders",
+      "domain": "work",
+      "book": "courage",
+      "model": "共同体视野与受影响者",
+      "title": "小组都同意了，还要先问哪个团队？",
+      "short": "小组决定可能影响外部协作",
+      "tags": [
+        "反馈",
+        "冲突"
+      ],
+      "keywords": "共同体 谁受影响 视野 小团队 客服 交接 共同目标",
+      "layout": "flow",
+      "diagramTitle": "把受影响的人写进决定",
+      "nodes": [
+        [
+          "目前谁在场",
+          "负责排期的同组同事"
+        ],
+        [
+          "还影响谁",
+          "接手客户问题的客服"
+        ],
+        [
+          "怎么核对",
+          "请对方确认一项影响"
+        ]
+      ],
+      "action": "在内部敲定前写出一个受影响却没发言的团队，问「这个改动会让你们多做哪一步，是否有不可接受的风险？」",
+      "source": "岸见一郎与古贺史健 · 日文第四夜目录",
+      "kind": "书中思想框架",
+      "evidence": "原版第四夜目录把人际责任放到更大的共同体视野。列出受影响方是本卡对职场协作的改写。",
+      "limit": "受影响方应按实际权限和保密范围参与。需要及时作出安全决定时，应按正式流程处理。",
+      "url": "https://www.diamond.co.jp/book/9784478025819.html",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "优先找实际受影响、掌握必要信息或需要同意的人，并确认谁有决定权。"
+        }
+      ]
+    },
+    {
+      "id": "w-burns-verification-beyond-role",
+      "domain": "work",
+      "book": "burns",
+      "model": "表现事件与整体自我评价",
+      "title": "岗位被调了，怎么不把它当成对整个人的评分？",
+      "short": "岗位变动后用一件事否定整个自己",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "调岗 自我价值 绩效 身份 工作评价 部门变动",
+      "layout": "flow",
+      "diagramTitle": "分别审视岗位事件、个人技能和下一步",
+      "nodes": [
+        [
+          "当前变化",
+          "职责与项目范围有调整"
+        ],
+        [
+          "可复用技能",
+          "哪些实践在别的项目也能发挥"
+        ],
+        [
+          "实际需求",
+          "下次面谈确认选择和资源"
+        ]
+      ],
+      "action": "把「我没有价值」替换为可核对的句子「这次职责变了，我需要确认原因和可选岗位」。再写一个在原岗位之外也能用的实际技能。",
+      "source": "伯恩斯 ·《伯恩斯新情绪疗法》第 13 章",
+      "kind": "书中反思主题",
+      "evidence": "第 13 章区分工作表现与整体自我评价。把岗位变动拆成可观察事实、可复用技能和下一步，是这张卡的职场应用。",
+      "limit": "岗位变化的原因和劳动权益需要独立核对。持续出现严重困扰时可寻求专业支持。",
+      "url": "https://www.litres.ru/book/david-d-burns/komplekt-knig-terapiya-nastroeniya-70750795/chitat-onlayn/"
+    },
+    {
+      "id": "w-nvc-verification-policy-owner",
+      "domain": "work",
+      "book": "nvc",
+      "model": "说明要求的来源并保留可选择的范围",
+      "title": "同事说“流程就是这样”，你还能问到什么？",
+      "short": "流程要求和经办人判断混在一起",
+      "tags": [
+        "冲突",
+        "反馈"
+      ],
+      "keywords": "流程 规则 没得选 政策 责任 报销 权限 要求",
+      "layout": "flow",
+      "diagramTitle": "分别问规则、决定人和可调整的步骤",
+      "nodes": [
+        [
+          "规则明细",
+          "哪一步必须？"
+        ],
+        [
+          "决定人",
+          "谁能解释或审批例外？"
+        ],
+        [
+          "你的下一步",
+          "补齐材料或在正式渠道提问"
+        ]
+      ],
+      "action": "试问「请帮我确认一下哪条规定需要这份材料。期限和补交方式有选择吗，有权限确认的是谁？」",
+      "source": "卢森堡 · 非暴力沟通第三版第 2 章样章",
+      "kind": "出版社正文 · 沟通框架",
+      "evidence": "公开样章指出，人们有时用无可选择的说法表达存在决定空间的行动。职场卡把它转成规则核对和权限区分。",
+      "limit": "遵守有约束力的要求。把决定过程问清并不意味着员工有权改变规定，更不能把制度压力归责给个体。",
+      "url": "https://www.nonviolentcommunication.com/wp-content/uploads/2019/06/NVC-3e10p-web-sample-060619.pdf",
+      "relatedBooks": [
+        "courage"
+      ],
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "分开记录自己要完成的步骤和对方需要确认的步骤，再从规则里核对经办权限。"
+        }
+      ]
+    },
+    {
+      "id": "w-crucial-verification-worth",
+      "domain": "work",
+      "book": "crucial",
+      "model": "在批评中保留自我定义",
+      "title": "对方说“你不适合带项目”，怎么听到信息又不把它变成自我定论？",
+      "short": "工作反馈上升为个人定论",
+      "tags": [
+        "反馈",
+        "委屈"
+      ],
+      "keywords": "不适合 带项目 负面反馈 自我价值 采纳反馈 拿回选择",
+      "layout": "flow",
+      "diagramTitle": "提取可以核实的要求，同时保留判断",
+      "nodes": [
+        [
+          "听到评价",
+          "你不适合主持这个项目"
+        ],
+        [
+          "问到标准",
+          "哪个具体事件和标准有关"
+        ],
+        [
+          "保留决定",
+          "核对事实，再决定回应和行动"
+        ]
+      ],
+      "action": "可以回「我想理解这条建议。你指的是哪次决策、哪个岗位标准？」把能核实的要求记下来。对人的笼统结论不用当场接受。",
+      "source": "Crucial Learning · 接收反馈的官方技能说明",
+      "kind": "官方课程方法",
+      "evidence": "官方材料讨论如何在负面表达中寻求有用信息，同时维持对自我价值和安全的判断。未检验本卡的话术。",
+      "limit": "持续贬低、性骚扰及威胁涉及组织和安全责任，优先保存合适记录并寻求支持。",
+      "url": "https://cruciallearning.com/blog/retaking-your-pen-learning-to-author-your-worth/",
+      "relatedBooks": [
+        "burns"
+      ],
+      "relatedMethods": [
+        {
+          "book": "burns",
+          "use": "事后写出可复核的事实与当时的自动想法，把它们分开。"
+        }
+      ]
+    },
+    {
+      "id": "f-discipline-verification-safety-choices",
+      "domain": "family",
+      "book": "discipline",
+      "model": "成人设定安全边界，孩子参与选择",
+      "title": "孩子要自己做决定，可哪些事情还得大人负责？",
+      "short": "分清谁有权决定什么",
+      "tags": [
+        "冲突",
+        "反馈"
+      ],
+      "keywords": "安全 界线 成人责任 选择 参与 坚定",
+      "layout": "flow",
+      "diagramTitle": "先定边界，再给安全的选择",
+      "nodes": [
+        [
+          "成人负责",
+          "过马路必须和照料者一起"
+        ],
+        [
+          "孩子能选",
+          "走右边的人行道或等绿灯后走另一侧"
+        ],
+        [
+          "事后回看",
+          "问哪个提醒更容易记住"
+        ]
+      ],
+      "action": "出发前把必须遵守的安全要求说清，再请孩子选一个确实可行的走法或提示方式。",
+      "source": "简·尼尔森 · 正面管教第 1 章出版社试读",
+      "kind": "出版社正文 · 教养框架",
+      "evidence": "首章比较过度控制、放任和有界限的参与。卡片把后者转为可见的安全责任与适龄选择。未验证某句说法能产生特定结果。",
+      "limit": "只有在交通安全条件满足时才提供选择。成人负责监督，年龄或能力不宜时可以不提供路线选项。",
+      "url": "https://www.penguinrandomhouse.com/books/120564/positive-discipline-by-jane-nelsen-edd/#excerpt"
+    },
+    {
+      "id": "f-how-talk-verification-different-feelings",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "承认孩子与照料者可以有不同体验",
+      "title": "孩子说灯太亮，你自己却刚好看得清，先答什么？",
+      "short": "两人感受到的光线不一样",
+      "tags": [
+        "烦躁",
+        "反馈"
+      ],
+      "keywords": "感受不一样 灯太亮 不舒服 亲子 感官 我没觉得",
+      "layout": "flow",
+      "diagramTitle": "把两个人的体验同时说清",
+      "nodes": [
+        [
+          "孩子感到",
+          "灯光刺眼"
+        ],
+        [
+          "成人感到",
+          "需要照明才能读清"
+        ],
+        [
+          "共同折中",
+          "调方向或换位置"
+        ]
+      ],
+      "action": "「我觉得这盏灯方便读字，你觉得刺眼。我们可以把灯朝下，或者换个座位，想试哪个？」",
+      "source": "法伯与玛兹丽施 · 第 1 章出版社正文试读",
+      "kind": "出版社正文 · 沟通框架",
+      "evidence": "样章表明作者主张承认家长和孩子可以有不同的直接体验。这张卡的调灯场景是独立设计。",
+      "limit": "持续怕光、眼痛或视觉改变应寻求适当专业评估。承认感受与满足全部要求是两件事。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663884",
+      "relatedBooks": [
+        "whole-brain"
+      ],
+      "relatedMethods": [
+        {
+          "book": "whole-brain",
+          "use": "在明显不舒服、无法继续交流时，先减少刺激、确保安全。"
+        }
+      ]
+    }
+  ],
+  "corrections": [
+    {
+      "card": "w-burns-start-by-timer",
+      "changes": {
+        "evidence": "作者关于本书拖延练习的公开问答将拖延列为本书讨论主题。卡中把低风险任务缩小并记录五分钟后的状态，是面向工作场景的练习设计；没有把这个时长当作书中内容或实验结果。"
+      }
+    },
+    {
+      "card": "w-nvc-self-empathy",
+      "changes": {
+        "source": "卢森堡 · 非暴力沟通第 2 版第 9 章公开正文",
+        "url": "https://www.nonviolentcommunication.com/pdf_files/nvc2-chapter-9.html",
+        "evidence": "出版社公开的第 2 版第 9 章讨论，将对自己的评判翻译成尚未满足的需要，再考虑下一步。应用示例适合核对既有承诺，未由该章实证检验。"
+      }
+    },
+    {
+      "card": "w-nvc-mediate-scope",
+      "changes": {
+        "source": "卢森堡 ·《非暴力沟通》第 3 版第 11 章",
+        "url": "https://commons.princeton.edu/eng574-s23/wp-content/uploads/sites/348/2023/04/Nonviolent-Communication-Guides-Marshall-B.-Rosenberg-Nonviolent-Communication-Puddledancer-Press-2015.pdf#page=226",
+        "evidence": "第 11 章描述第三方听取双方需要、核实转述与促成清楚请求。取得双方同意、退出与确认谁有决定权是本卡的工作应用。"
+      }
+    },
+    {
+      "card": "f-discipline-follow-in-place",
+      "changes": {
+        "source": "简·尼尔森 · 跟进约定的作者文章",
+        "url": "https://www.positivediscipline.com/articles/follow-through-with-children/",
+        "evidence": "作者公开文章建议事先说明可跟进的约定，并用简短、尊重的方式回应。本卡限于适龄、可支持且无危险的动作，卡中步骤是原创示例。"
+      }
+    }
+  ]
+}

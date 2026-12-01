@@ -1,0 +1,2830 @@
+{
+  "books": [],
+  "cards": [
+    {
+      "id": "atomic-more-identity",
+      "domain": "habit",
+      "book": "atomic",
+      "model": "身份线索与过程目标",
+      "title": "只盯着结果，今天该做哪一步？",
+      "short": "只盯着结果 今天该做哪一步",
+      "tags": [
+        "提不起劲"
+      ],
+      "keywords": "身份 过程 目标 作品 结果 每天",
+      "layout": "flow",
+      "diagramTitle": "把结果改写成能反复做的事",
+      "nodes": [
+        [
+          "结果愿望",
+          "想做出一本作品集"
+        ],
+        [
+          "身份线索",
+          "做一个定期整理作品的人"
+        ],
+        [
+          "过程动作",
+          "下班后给一件作品补说明"
+        ]
+      ],
+      "action": "先挑一件作品，把它的目的和你的角色各写一句。每周复查这一步有没有给作品集留下材料。",
+      "limit": "身份描述仅用于选行动，无法由这项练习判断能力或人格。",
+      "source": "James Clear ·《掌控习惯》公开预览",
+      "kind": "作者实践框架",
+      "evidence": "作者把行为改变放进环境线索、难度、吸引力和完成后反馈的框架，并讨论习惯如何随生活变化。",
+      "url": "https://www.penguinrandomhouse.com/books/543993/atomic-habits-by-james-clear/9780735211292/",
+      "relatedBooks": [
+        "woop"
+      ],
+      "relatedMethods": [
+        {
+          "book": "woop",
+          "use": "如果知道要做什么却一直没动，找出最常见的自身障碍，再写应对计划。"
+        }
+      ]
+    },
+    {
+      "id": "atomic-more-audit",
+      "domain": "habit",
+      "book": "atomic",
+      "model": "习惯清单与觉察",
+      "title": "睡前时间不见了，先从哪一段找？",
+      "short": "睡前时间不见了 先从哪一段找",
+      "tags": [
+        "忘记",
+        "拖延"
+      ],
+      "keywords": "睡前 手机 习惯清单 回顾 时间 觉察",
+      "layout": "flow",
+      "diagramTitle": "照实记一遍发生的顺序",
+      "nodes": [
+        [
+          "开始点",
+          "洗漱后上床"
+        ],
+        [
+          "常见顺序",
+          "拿手机、开视频、继续刷"
+        ],
+        [
+          "可改一处",
+          "先选最容易改变的环节"
+        ]
+      ],
+      "action": "记一个晚上的顺序和大致时长，再挑一处试改。比如只把充电点换到床边够不到的地方。",
+      "limit": "一晚记录用于找切入点，不能单据此判断睡眠问题的原因。",
+      "source": "James Clear ·《掌控习惯》公开预览",
+      "kind": "作者实践框架",
+      "evidence": "作者把行为改变放进环境线索、难度、吸引力和完成后反馈的框架，并讨论习惯如何随生活变化。",
+      "url": "https://www.penguinrandomhouse.com/books/543993/atomic-habits-by-james-clear/9780735211292/",
+      "relatedBooks": [
+        "fogg"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "若改变充电地点仍无用，拆开提示、方便程度和想看内容这三个原因。"
+        }
+      ]
+    },
+    {
+      "id": "atomic-more-context-move",
+      "domain": "habit",
+      "book": "atomic",
+      "model": "更换场景时重建线索",
+      "title": "搬家以后，旧习惯没跟着过来怎么办？",
+      "short": "搬家以后 旧习惯没跟着过来怎么办",
+      "tags": [
+        "计划中断"
+      ],
+      "keywords": "搬家 出差 旅行 场景 改变 提示 习惯",
+      "layout": "flow",
+      "diagramTitle": "在新路线里挑可重复提示",
+      "nodes": [
+        [
+          "旧提示",
+          "进门就看到水杯"
+        ],
+        [
+          "当前路线",
+          "先在玄关放包"
+        ],
+        [
+          "新安排",
+          "包一放下就去倒水"
+        ]
+      ],
+      "action": "找一个在新环境每天都会遇到的动作，再接上原来习惯的一小步。试几天后检查新提示有没有出现。",
+      "limit": "实际搬家时间未由研究者指派，研究没有直接测试重新设置日常提示的做法。",
+      "source": "Verplanken 与 Roy（2016）· 生活情境变化与行为干预",
+      "kind": "现场试验（含搬家时点比较）",
+      "evidence": "研究比较近期搬家和近期未搬家的家庭参加环保行为干预后的表现，近期搬家的家庭对该干预反应较大。",
+      "url": "https://doi.org/10.1016/j.jenvp.2015.11.008",
+      "relatedBooks": [
+        "fogg"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "如果新提醒出现时没空做，选一个做完之后确实有空的旧动作，再接上新动作。"
+        }
+      ]
+    },
+    {
+      "id": "atomic-more-friction",
+      "domain": "habit",
+      "book": "atomic",
+      "model": "增加不想做的行为的摩擦",
+      "title": "工作时总顺手开娱乐网站，怎么改入口？",
+      "short": "工作时总顺手开娱乐网站 怎么改入口",
+      "tags": [
+        "拖延"
+      ],
+      "keywords": "摩擦 网页 快捷方式 分心 浏览器 阻力",
+      "layout": "flow",
+      "diagramTitle": "让默认入口服务眼下任务",
+      "nodes": [
+        [
+          "眼前入口",
+          "新标签就出现娱乐网站"
+        ],
+        [
+          "调整入口",
+          "把快捷方式移到文件夹"
+        ],
+        [
+          "保留需要",
+          "任务完成后按需要打开"
+        ]
+      ],
+      "action": "把最常误点的入口移出首屏，并把正在做的文件固定在手边。比较改动前后误点的次数。",
+      "limit": "环境改动是个人试验，有效程度取决于任务和使用场景。",
+      "source": "James Clear ·《掌控习惯》公开预览",
+      "kind": "作者实践框架",
+      "evidence": "作者把行为改变放进环境线索、难度、吸引力和完成后反馈的框架，并讨论习惯如何随生活变化。",
+      "url": "https://www.penguinrandomhouse.com/books/543993/atomic-habits-by-james-clear/9780735211292/",
+      "relatedBooks": [
+        "fogg"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "如果还是主动搜索网站，看看触发点是等待、无聊或任务难度。"
+        }
+      ]
+    },
+    {
+      "id": "atomic-more-prepare",
+      "domain": "habit",
+      "book": "atomic",
+      "model": "预先选择与准备环境",
+      "title": "一到饭点就来不及，准备可以提前到哪一步？",
+      "short": "一到饭点就来不及 准备可以提前到哪一步",
+      "tags": [
+        "犹豫",
+        "计划中断"
+      ],
+      "keywords": "预先选择 环境 准备 午餐 饭点 临时 决策",
+      "layout": "flow",
+      "diagramTitle": "把准备移到更宽松的时段",
+      "nodes": [
+        [
+          "压力时段",
+          "午间只剩十几分钟"
+        ],
+        [
+          "前一晚",
+          "装好明天要用的容器与餐具"
+        ],
+        [
+          "临时方案",
+          "没准备时选一个可接受选项"
+        ]
+      ],
+      "action": "今晚只把明天要用的餐具放入包。先体验提前做这一小步是否有帮助。",
+      "limit": "预先准备适用于能预测的需求。餐食选择还受时间、食物保存和预算限制。",
+      "source": "James Clear ·《掌控习惯》公开预览",
+      "kind": "作者实践框架",
+      "evidence": "作者把行为改变放进环境线索、难度、吸引力和完成后反馈的框架，并讨论习惯如何随生活变化。",
+      "url": "https://www.penguinrandomhouse.com/books/543993/atomic-habits-by-james-clear/9780735211292/",
+      "relatedBooks": [
+        "woop"
+      ],
+      "relatedMethods": [
+        {
+          "book": "woop",
+          "use": "能预见午间被会议占用时，同时拟一个临时方案。"
+        }
+      ]
+    },
+    {
+      "id": "atomic-more-default",
+      "domain": "habit",
+      "book": "atomic",
+      "model": "使常用操作更容易",
+      "title": "总忘记存备份，如何把下一份留好？",
+      "short": "总忘记存备份 如何把下一份留好",
+      "tags": [
+        "忘记"
+      ],
+      "keywords": "备份 固定 默认 自动化 降低阻力 文件 保存",
+      "layout": "flow",
+      "diagramTitle": "把操作变成工作结束时的顺手检查",
+      "nodes": [
+        [
+          "设默认目录",
+          "指定可用的备份位置"
+        ],
+        [
+          "留一个触发点",
+          "关闭文件前"
+        ],
+        [
+          "核一份",
+          "确认文件名和版本"
+        ]
+      ],
+      "action": "选一个符合团队要求的备份位置。关闭当前文件前确认版本存到那里，记录下次能否重复。",
+      "limit": "卡片只描述个人流程。数据权限、自动备份和保留周期应按团队要求处理。",
+      "source": "James Clear ·《掌控习惯》公开预览",
+      "kind": "作者实践框架",
+      "evidence": "作者把行为改变放进环境线索、难度、吸引力和完成后反馈的框架，并讨论习惯如何随生活变化。",
+      "url": "https://www.penguinrandomhouse.com/books/543993/atomic-habits-by-james-clear/9780735211292/",
+      "relatedBooks": [
+        "influence"
+      ],
+      "relatedMethods": [
+        {
+          "book": "influence",
+          "use": "看到产品推荐的备份设置时，先检查它是否符合你自己的保存规则。"
+        }
+      ]
+    },
+    {
+      "id": "atomic-more-stretch",
+      "domain": "habit",
+      "book": "atomic",
+      "model": "挑战与现有能力匹配",
+      "title": "练习熟悉到无聊，怎么加一点难度？",
+      "short": "练习熟悉到无聊 怎么加一点难度",
+      "tags": [
+        "提不起劲"
+      ],
+      "keywords": "进阶 难度 无聊 技能 练习 黄金区间",
+      "layout": "flow",
+      "diagramTitle": "保持原练习，再加一个可调整的变化",
+      "nodes": [
+        [
+          "已能完成",
+          "顺利读完熟悉的对话"
+        ],
+        [
+          "加一点难",
+          "换一个相近的新话题"
+        ],
+        [
+          "回退选项",
+          "卡住就看关键词"
+        ]
+      ],
+      "action": "保留一次熟悉练习，再加一个稍有挑战的新题。如果新题总无法开始，减少变量再试。",
+      "limit": "适宜挑战因任务和个人而异，卡片不设固定难度百分比。",
+      "source": "James Clear ·《掌控习惯》公开预览",
+      "kind": "作者实践框架",
+      "evidence": "作者把行为改变放进环境线索、难度、吸引力和完成后反馈的框架，并讨论习惯如何随生活变化。",
+      "url": "https://www.penguinrandomhouse.com/books/543993/atomic-habits-by-james-clear/9780735211292/",
+      "relatedBooks": [
+        "fogg"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "新版本总跳过时，把进阶幅度调小，同时保留原动作。"
+        }
+      ]
+    },
+    {
+      "id": "atomic-more-skill-check",
+      "domain": "habit",
+      "book": "atomic",
+      "model": "熟练后的质量复查",
+      "title": "流程很顺，却总漏同一个细节怎么办？",
+      "short": "流程很顺 却总漏同一个细节怎么办",
+      "tags": [
+        "忘记",
+        "怕出错"
+      ],
+      "keywords": "熟练 自动化 复盘 质量 检查 清单",
+      "layout": "flow",
+      "diagramTitle": "让重复练习带有一次质量反馈",
+      "nodes": [
+        [
+          "找遗漏",
+          "最近几次漏在同一格"
+        ],
+        [
+          "留检查",
+          "完成后只核那一格"
+        ],
+        [
+          "回顾",
+          "删掉无用检查或留下有效的"
+        ]
+      ],
+      "action": "接下来三次结束时，检查最常漏的一个细节并记是否漏过。到周末再决定要不要扩充清单。",
+      "limit": "元分析研究目标进展监测，未检验这一具体清单，也无法替代团队质控。",
+      "source": "Harkin 等（2016）· 目标进展监测",
+      "kind": "元分析",
+      "evidence": "实验研究汇总发现，促进目标进展监测的干预整体有助于目标达成。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26479070/",
+      "relatedBooks": [
+        "mindset"
+      ],
+      "relatedMethods": [
+        {
+          "book": "mindset",
+          "use": "如果错误都集中在同一策略，换一种具体练法并比较。"
+        }
+      ]
+    },
+    {
+      "id": "atomic-more-review-fit",
+      "domain": "habit",
+      "book": "atomic",
+      "model": "复盘习惯与生活是否适配",
+      "title": "一直完成，却不想把这个习惯留下怎么办？",
+      "short": "一直完成 却不想把这个习惯留下怎么办",
+      "tags": [
+        "犹豫"
+      ],
+      "keywords": "复盘 身份 习惯选择 修改 盘点 成本",
+      "layout": "flow",
+      "diagramTitle": "先核对行为还在服务什么目标",
+      "nodes": [
+        [
+          "仍有价值",
+          "它现在具体帮到了什么"
+        ],
+        [
+          "代价变了",
+          "花的时间或精力增加"
+        ],
+        [
+          "做选择",
+          "继续、替换，或停止一轮"
+        ]
+      ],
+      "action": "为这个习惯写下一个现阶段收益和一个成本。如果长期不适合，试暂停一周，并观察有没有实际影响。",
+      "limit": "习惯去留是个人选择。涉及治疗或安全维护的必要操作，先和负责人员核对。",
+      "source": "James Clear ·《掌控习惯》公开预览",
+      "kind": "作者实践框架",
+      "evidence": "作者把行为改变放进环境线索、难度、吸引力和完成后反馈的框架，并讨论习惯如何随生活变化。",
+      "url": "https://www.penguinrandomhouse.com/books/543993/atomic-habits-by-james-clear/9780735211292/",
+      "relatedBooks": [
+        "thinking"
+      ],
+      "relatedMethods": [
+        {
+          "book": "thinking",
+          "use": "决定继续前问自己：若今天第一次选，会不会从现在开始做。"
+        }
+      ]
+    },
+    {
+      "id": "fogg-more-three-prompts",
+      "domain": "habit",
+      "book": "fogg",
+      "model": "辨认提示来源",
+      "title": "已经设了闹钟还会错过，提示能换成什么？",
+      "short": "已经设了闹钟还会错过 提示能换成什么",
+      "tags": [
+        "忘记"
+      ],
+      "keywords": "人物提示 情境提示 动作提示 闹钟 手机 Fogg",
+      "layout": "flow",
+      "diagramTitle": "把提醒放到有条件立即行动的时刻",
+      "nodes": [
+        [
+          "提醒本身",
+          "消息可能被忽略"
+        ],
+        [
+          "情境提醒",
+          "用得到的物品出现在眼前"
+        ],
+        [
+          "动作提醒",
+          "结束固定活动后顺手做"
+        ]
+      ],
+      "action": "对照三种提示，挑一个正好有空做动作的，试三次再决定留哪个。",
+      "limit": "不同提示适合不同个人和环境，提示频率不等于行为完成。",
+      "source": "B. J. Fogg · 行为模型",
+      "kind": "作者实践框架",
+      "evidence": "福格模型从动机、当下行动难度和提示三个方面排查某个行为有没有发生。",
+      "url": "https://www.behaviormodel.org/",
+      "relatedBooks": [
+        "atomic"
+      ],
+      "relatedMethods": [
+        {
+          "book": "atomic",
+          "use": "可见物品常被忽略时，把它放到确实会用的路径上。"
+        }
+      ]
+    },
+    {
+      "id": "fogg-more-starter-step",
+      "domain": "habit",
+      "book": "fogg",
+      "model": "给较长任务设计开头动作",
+      "title": "一想到整理书柜要很久，怎么让第一分钟独立出来？",
+      "short": "一想到整理书柜要很久 怎么让第一分钟独立出来",
+      "tags": [
+        "太难开始"
+      ],
+      "keywords": "起步动作 独立 第一步 整理 书柜 微习惯",
+      "layout": "flow",
+      "diagramTitle": "先设计能单独结束的一步",
+      "nodes": [
+        [
+          "大任务",
+          "整理整柜"
+        ],
+        [
+          "开头动作",
+          "从架上拿下一本待整理的书"
+        ],
+        [
+          "结束边界",
+          "只完成这一件也合格"
+        ]
+      ],
+      "action": "今天只处理一本书，可以在完成后收手。第二次如果仍难开始，把第一步改为给它贴一个待归类标签。",
+      "limit": "起步动作帮助降低开始门槛，完成小步不能视为整项已结束。",
+      "source": "B. J. Fogg · 微习惯公开练习",
+      "kind": "作者实践框架",
+      "evidence": "作者建议把一个容易完成的新动作接在已有动作之后，再用觉得自然的方式回应这次完成。",
+      "url": "https://tinyhabits.com/quickstart/"
+    },
+    {
+      "id": "fogg-more-ability-chain",
+      "domain": "habit",
+      "book": "fogg",
+      "model": "识别最大行动阻力",
+      "title": "提醒也看见了，还是做不了新动作？",
+      "short": "提醒也看见了 还是做不了新动作",
+      "tags": [
+        "太难开始"
+      ],
+      "keywords": "时间 金钱 体力 注意力 能力链 行动 阻力",
+      "layout": "flow",
+      "diagramTitle": "先找成本最高的那一个条件",
+      "nodes": [
+        [
+          "看见提示",
+          "知道现在要做"
+        ],
+        [
+          "查阻力",
+          "是时间、材料、精力，还是步骤"
+        ],
+        [
+          "只改一处",
+          "先备好最缺的东西"
+        ]
+      ],
+      "action": "回想上次没完成，写出缺的一个资源。比如改用手头就有的一支笔和一张纸。",
+      "limit": "这是让成本可见的排查，几次记录无法判定唯一原因。",
+      "source": "B. J. Fogg · 行为模型",
+      "kind": "作者实践框架",
+      "evidence": "福格模型从动机、当下行动难度和提示三个方面排查某个行为有没有发生。",
+      "url": "https://www.behaviormodel.org/",
+      "relatedBooks": [
+        "woop"
+      ],
+      "relatedMethods": [
+        {
+          "book": "woop",
+          "use": "如果卡点会再次出现，可提前写出应对动作。"
+        }
+      ]
+    },
+    {
+      "id": "fogg-more-natural-feedback",
+      "domain": "habit",
+      "book": "fogg",
+      "model": "为小动作选择自愿的完成反馈",
+      "title": "跟着教程给自己庆祝，反而觉得尴尬？",
+      "short": "跟着教程给自己庆祝 反而觉得尴尬",
+      "tags": [
+        "提不起劲"
+      ],
+      "keywords": "庆祝 自然 习惯 反馈 福格 完成 尴尬",
+      "layout": "compare",
+      "diagramTitle": "给尴尬的庆祝动作找个中性替代",
+      "nodes": [
+        [
+          "看反应",
+          "庆祝时有没有明显的不自在？"
+        ],
+        [
+          "先变轻",
+          "用一句平常的「做完了」"
+        ],
+        [
+          "检查负担",
+          "看看下次会不会更愿意开始"
+        ]
+      ],
+      "action": "下次做完后用一句平常的「做完了」收尾。哪怕只停一秒确认完成，也可以先这样试。",
+      "limit": "完成反馈属于作者练习设计。这项个人选择无法证明哪种反馈普遍最好。",
+      "source": "B. J. Fogg · 微习惯公开练习",
+      "kind": "作者实践框架",
+      "evidence": "作者建议把一个容易完成的新动作接在已有动作之后，再用觉得自然的方式回应这次完成。",
+      "url": "https://tinyhabits.com/quickstart/"
+    },
+    {
+      "id": "fogg-more-grow-reversible",
+      "domain": "habit",
+      "book": "fogg",
+      "model": "保持最小版，再试可逆加量",
+      "title": "五分钟习惯已经稳了，怎么加量才进退有余？",
+      "short": "五分钟习惯已经稳了 怎么加量才进退有余",
+      "tags": [
+        "犹豫"
+      ],
+      "keywords": "加量 成长 难度 进阶 保底 微习惯",
+      "layout": "flow",
+      "diagramTitle": "把最低版和可选加量分开",
+      "nodes": [
+        [
+          "稳定版",
+          "已有五分钟"
+        ],
+        [
+          "有余力才加",
+          "再试一小段"
+        ],
+        [
+          "忙时回退",
+          "最低版保留"
+        ]
+      ],
+      "action": "下次先做现有的五分钟。还有时间和体力才试额外一小段，忙的时候按稳定版结束。",
+      "limit": "这是实践框架的延伸，活动时长和强度还要以个人体力、休息与安全为准。",
+      "source": "B. J. Fogg · 微习惯公开练习",
+      "kind": "作者实践框架",
+      "evidence": "作者建议把一个容易完成的新动作接在已有动作之后，再用觉得自然的方式回应这次完成。",
+      "url": "https://tinyhabits.com/quickstart/",
+      "relatedBooks": [
+        "atomic"
+      ],
+      "relatedMethods": [
+        {
+          "book": "atomic",
+          "use": "在周末回看加量有没有挤压最小版。"
+        }
+      ]
+    },
+    {
+      "id": "fogg-more-unwanted-trigger",
+      "domain": "habit",
+      "book": "fogg",
+      "model": "拆除不想要的行为的一条提示",
+      "title": "桌上有零食就会顺手拿，怎么先拆一个提示？",
+      "short": "桌上有零食就会顺手拿 怎么先拆一个提示",
+      "tags": [
+        "拖延",
+        "烦躁"
+      ],
+      "keywords": "减少习惯 提示 零食 可见 触发 福格",
+      "layout": "flow",
+      "diagramTitle": "先区分看见提示和真正想吃",
+      "nodes": [
+        [
+          "环境提示",
+          "袋子放在桌沿"
+        ],
+        [
+          "新摆放",
+          "把零食收到常规储存处"
+        ],
+        [
+          "有需要再选",
+          "饿了仍可以主动决定"
+        ]
+      ],
+      "action": "试着把开封袋收离工作桌。记自己什么时候还想吃，观察是饥饿、方便，还是别的需要。",
+      "limit": "这是环境观察示例。无需压制饥饿，也不用拿它控制饮食或体重。",
+      "source": "B. J. Fogg · 行为模型",
+      "kind": "作者实践框架",
+      "evidence": "福格模型从动机、当下行动难度和提示三个方面排查某个行为有没有发生。",
+      "url": "https://www.behaviormodel.org/",
+      "relatedBooks": [
+        "atomic"
+      ],
+      "relatedMethods": [
+        {
+          "book": "atomic",
+          "use": "若只是桌面可见就想吃，先用一处环境调整做小试验。"
+        }
+      ]
+    },
+    {
+      "id": "fogg-more-swap",
+      "domain": "habit",
+      "book": "fogg",
+      "model": "给不想要的行为找低成本替代",
+      "title": "下班想歇会儿，又不想无意识刷很久？",
+      "short": "下班想歇会儿 又不想无意识刷很久",
+      "tags": [
+        "拖延"
+      ],
+      "keywords": "替代行为 放松 刷手机 下班 福格 休息",
+      "layout": "flow",
+      "diagramTitle": "先保留它原本满足的需要",
+      "nodes": [
+        [
+          "要的结果",
+          "下班能缓一缓"
+        ],
+        [
+          "替代动作",
+          "在阳台坐两分钟或喝口水"
+        ],
+        [
+          "再选",
+          "想看手机时自己决定"
+        ]
+      ],
+      "action": "挑一个比较容易开始的休息动作。下班进门先试一次，然后再决定是否打开手机。",
+      "limit": "放松方式因人而异，不用把休息和娱乐本身视为错误。",
+      "source": "B. J. Fogg · 行为模型",
+      "kind": "作者实践框架",
+      "evidence": "福格模型从动机、当下行动难度和提示三个方面排查某个行为有没有发生。",
+      "url": "https://www.behaviormodel.org/",
+      "relatedBooks": [
+        "procrastination"
+      ],
+      "relatedMethods": [
+        {
+          "book": "procrastination",
+          "use": "如果打开手机是为了回避某件难做的事，先辨认那件事。"
+        }
+      ]
+    },
+    {
+      "id": "fogg-more-together",
+      "domain": "habit",
+      "book": "fogg",
+      "model": "给共同改变约一个双方同意的提示",
+      "title": "说好共享待办，怎么让两个人都记得更新？",
+      "short": "说好共享待办 怎么让两个人都记得更新",
+      "tags": [
+        "计划中断",
+        "反馈"
+      ],
+      "keywords": "共同改变 合作 室友 待办 团队 提示",
+      "layout": "flow",
+      "diagramTitle": "从双方已有的流程找交点",
+      "nodes": [
+        [
+          "已有共同行为",
+          "晚饭后清桌或会议散场"
+        ],
+        [
+          "一起加一步",
+          "各留一条明日待办"
+        ],
+        [
+          "短复盘",
+          "几天后一起看负担"
+        ]
+      ],
+      "action": "先问对方愿不愿试。若都同意，把更新约在一个共有动作之后，一次每人只写一条。",
+      "limit": "共同改变依赖双方自愿和资源。提醒可以商量，无法替他人建立习惯。",
+      "source": "B. J. Fogg · 微习惯公开练习",
+      "kind": "作者实践框架",
+      "evidence": "作者建议把一个容易完成的新动作接在已有动作之后，再用觉得自然的方式回应这次完成。",
+      "url": "https://tinyhabits.com/quickstart/",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "放在同一张清单上的事情各定一位负责人，再约好何时一起回看。"
+        }
+      ]
+    },
+    {
+      "id": "procrastination-more-inventory",
+      "domain": "habit",
+      "book": "procrastination",
+      "model": "拖延盘点",
+      "title": "明明忙了半天，怎么找到被绕开的那件事？",
+      "short": "明明忙了半天 怎么找到被绕开的那件事",
+      "tags": [
+        "拖延"
+      ],
+      "keywords": "盘点 记录 回避 忙碌 替代任务 看表",
+      "layout": "flow",
+      "diagramTitle": "记事件、替代动作和代价",
+      "nodes": [
+        [
+          "原任务",
+          "本想约复诊时间"
+        ],
+        [
+          "替代任务",
+          "先整理了一堆旧文件"
+        ],
+        [
+          "下个窗口",
+          "在服务时段查号码"
+        ]
+      ],
+      "action": "记录一次原任务、当时转去做的事和后来付出的时间。最后写一个可以安排的下步。",
+      "limit": "记录用于辨认模式。遇到无法处理的外部限制，优先改流程或求助。",
+      "source": "Burka 与 Yuen ·《拖延心理学》",
+      "kind": "书中实践框架",
+      "evidence": "作者按拖延的顾虑、时间管理、目标与支持等问题组织自助练习。",
+      "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521"
+    },
+    {
+      "id": "procrastination-more-one-deliverable",
+      "domain": "habit",
+      "book": "procrastination",
+      "model": "把模糊目标改成可交付动作",
+      "title": "计划里写着“推进项目”，到底推进到哪一步？",
+      "short": "计划里写着“推进项目” 到底推进到哪一步",
+      "tags": [
+        "太难开始"
+      ],
+      "keywords": "目标 模糊 可交付 计划 项目 一小步 完成",
+      "layout": "flow",
+      "diagramTitle": "写出其他人能看到的完成标准",
+      "nodes": [
+        [
+          "模糊目标",
+          "推进项目"
+        ],
+        [
+          "可交付物",
+          "给负责人发三个待确认项"
+        ],
+        [
+          "检查点",
+          "对方确认就排下一步"
+        ]
+      ],
+      "action": "把一个计划词改成可见的产出，并写出收到什么信号就结束这一阶段。",
+      "limit": "产出需要符合工作职责。目标管理练习对拖延的效果会受场景影响。",
+      "source": "Burka 与 Yuen ·《拖延心理学》",
+      "kind": "书中实践框架",
+      "evidence": "作者按拖延的顾虑、时间管理、目标与支持等问题组织自助练习。",
+      "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "如果完成需要另一人确认，提前约定对方要看到什么具体产出。"
+        }
+      ]
+    },
+    {
+      "id": "procrastination-more-success-cost",
+      "domain": "habit",
+      "book": "procrastination",
+      "model": "成功顾虑与承诺边界",
+      "title": "成果做好了又不想交，怕接下来越扛越多？",
+      "short": "成果做好了又不想交 怕接下来越扛越多",
+      "tags": [
+        "犹豫",
+        "拖延"
+      ],
+      "keywords": "成功顾虑 升职 加压 多接活 成果 边界",
+      "layout": "flow",
+      "diagramTitle": "同时安排当前交付和后续承诺",
+      "nodes": [
+        [
+          "当前任务",
+          "按约交现有版本"
+        ],
+        [
+          "可能负担",
+          "担心无上限追加"
+        ],
+        [
+          "可以谈",
+          "新增任务另确认优先级"
+        ]
+      ],
+      "action": "先交当前已约定的版本，再单独提一句「有新增范围时，我们先确认优先级和交期。」",
+      "limit": "这是对可能顾虑的梳理。无需从一次迟疑推断有“恐惧成功”的心理特点。",
+      "source": "Burka 与 Yuen ·《拖延心理学》",
+      "kind": "书中实践框架",
+      "evidence": "作者按拖延的顾虑、时间管理、目标与支持等问题组织自助练习。",
+      "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521",
+      "relatedBooks": [
+        "courage"
+      ],
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "结合岗位分工区分当前责任和未来承诺。"
+        }
+      ]
+    },
+    {
+      "id": "procrastination-more-own-order",
+      "domain": "habit",
+      "book": "procrastination",
+      "model": "控制感与可自主选择的环节",
+      "title": "越被催越不想做，哪一部分还能自己决定？",
+      "short": "越被催越不想做 哪一部分还能自己决定",
+      "tags": [
+        "烦躁",
+        "拖延"
+      ],
+      "keywords": "催促 自主 对抗 抵触 顺序 选择 控制感",
+      "layout": "flow",
+      "diagramTitle": "把必做要求和可选择做法分开",
+      "nodes": [
+        [
+          "不能改",
+          "明确的交付时间"
+        ],
+        [
+          "还能选",
+          "先做分析还是收集材料"
+        ],
+        [
+          "说明选择",
+          "让对方知道何时更新进度"
+        ]
+      ],
+      "action": "先挑一项你有权限选择的做法，告诉合作者你会在哪个节点给进度。",
+      "limit": "情绪和现实任务条件都可能影响行动。仅在职责允许的范围选择做法。",
+      "source": "Burka 与 Yuen ·《拖延心理学》",
+      "kind": "书中实践框架",
+      "evidence": "作者按拖延的顾虑、时间管理、目标与支持等问题组织自助练习。",
+      "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "有频繁催促时，协商一个双方都可接受的反馈时段。"
+        }
+      ]
+    },
+    {
+      "id": "procrastination-more-commit-capacity",
+      "domain": "habit",
+      "book": "procrastination",
+      "model": "承诺管理",
+      "title": "一口气说了好几个“可以”，最后都开始不了？",
+      "short": "一口气说了好几个“可以” 最后都开始不了",
+      "tags": [
+        "拒绝",
+        "拖延"
+      ],
+      "keywords": "答应 拒绝 承诺 时限 排期 接单 负荷",
+      "layout": "flow",
+      "diagramTitle": "答复前补一个排期检查",
+      "nodes": [
+        [
+          "看真正空档",
+          "已有任务花多久"
+        ],
+        [
+          "说能做到的",
+          "只接当前有时间的一项"
+        ],
+        [
+          "留转交选项",
+          "请负责人排序"
+        ]
+      ],
+      "action": "收到新增请求时先说「我十分钟内回你交期」，看完已有安排再确认范围。",
+      "limit": "具体回复方式会受岗位和紧急情况限制，必要时按既定响应流程办。",
+      "source": "Burka 与 Yuen ·《拖延心理学》",
+      "kind": "书中实践框架",
+      "evidence": "作者按拖延的顾虑、时间管理、目标与支持等问题组织自助练习。",
+      "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "多方优先级冲突时请有决定权的人确认取舍。"
+        }
+      ]
+    },
+    {
+      "id": "procrastination-more-body-reset",
+      "domain": "habit",
+      "book": "procrastination",
+      "model": "用身体状态为开始做准备",
+      "title": "坐了一下午脑子打结，怎么回到手上的事？",
+      "short": "坐了一下午脑子打结 怎么回到手上的事",
+      "tags": [
+        "烦躁",
+        "太难开始"
+      ],
+      "keywords": "动作 休息 压力 身体现状 回到任务 久坐",
+      "layout": "flow",
+      "diagramTitle": "先恢复一点能用的注意力",
+      "nodes": [
+        [
+          "留短暂停顿",
+          "起身或改一个舒服姿势"
+        ],
+        [
+          "说出来",
+          "现在最卡在哪"
+        ],
+        [
+          "回去试一件",
+          "圈出当前段的关键信息"
+        ]
+      ],
+      "action": "按身体情况停一下，再读回当前一段并给它写个短标题。发现需要真正休息时，先安排休息。",
+      "limit": "这是作者讨论用身体参与任务的迁移示例，不能推断任何姿势或活动可治疗疲劳。",
+      "source": "Burka 与 Yuen ·《拖延心理学》",
+      "kind": "书中实践框架",
+      "evidence": "作者按拖延的顾虑、时间管理、目标与支持等问题组织自助练习。",
+      "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521"
+    },
+    {
+      "id": "procrastination-more-externalize",
+      "domain": "habit",
+      "book": "procrastination",
+      "model": "给执行困难设计外部辅助",
+      "title": "做一半忘了下一步，有什么办法留个路标？",
+      "short": "做一半忘了下一步 有什么办法留个路标",
+      "tags": [
+        "忘记",
+        "计划中断"
+      ],
+      "keywords": "执行困难 工作记忆 路标 写清单 中断 下一步",
+      "layout": "flow",
+      "diagramTitle": "离开任务前给回来的人留条提示",
+      "nodes": [
+        [
+          "停住时",
+          "记正在做哪一段"
+        ],
+        [
+          "补一行",
+          "回来先填哪处"
+        ],
+        [
+          "摆在眼前",
+          "放在文件顶部"
+        ]
+      ],
+      "action": "每次离开前写一条「回来先……」。回来后观察它有没有减少重新找进度的时间。",
+      "limit": "作者含执行困难相关建议。这个通用辅助不能作诊断，持续影响生活时可求助专业人员。",
+      "source": "Burka 与 Yuen ·《拖延心理学》",
+      "kind": "书中实践框架",
+      "evidence": "作者按拖延的顾虑、时间管理、目标与支持等问题组织自助练习。",
+      "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521",
+      "relatedBooks": [
+        "fogg"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "动作容易漏时，把写路标接在关闭文件之前。"
+        }
+      ]
+    },
+    {
+      "id": "procrastination-more-shared-checkpoint",
+      "domain": "habit",
+      "book": "procrastination",
+      "model": "和常延期的人安排可见检查点",
+      "title": "同事不是第一次交晚，怎么安排才看得见进度？",
+      "short": "同事不是第一次交晚 怎么安排才看得见进度",
+      "tags": [
+        "冲突",
+        "反馈"
+      ],
+      "keywords": "同事 延期 合作 检查点 截止 进度 延迟",
+      "layout": "flow",
+      "diagramTitle": "把风险露在交付之前",
+      "nodes": [
+        [
+          "终点不变",
+          "确定最终交期"
+        ],
+        [
+          "早期产出",
+          "先看一页或一次演示"
+        ],
+        [
+          "触发升级",
+          "没赶上就提前协调"
+        ]
+      ],
+      "action": "约一次最小进度展示时间，并说清到该时间没有结果时怎么处理。",
+      "limit": "卡片针对可观察的协作行为。无需给对方贴“拖延者”标签。",
+      "source": "Burka 与 Yuen ·《拖延心理学》",
+      "kind": "书中实践框架",
+      "evidence": "作者按拖延的顾虑、时间管理、目标与支持等问题组织自助练习。",
+      "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "把原定时间和实际交付并排说清，请对方补充，再共同定一个检查点。"
+        }
+      ]
+    },
+    {
+      "id": "procrastination-more-deadline-emotion",
+      "domain": "habit",
+      "book": "procrastination",
+      "model": "识别情绪后的具体起步",
+      "title": "越接近截止越不敢点开任务，能先做什么？",
+      "short": "越接近截止越不敢点开任务 能先做什么",
+      "tags": [
+        "拖延",
+        "太难开始"
+      ],
+      "keywords": "临近截止 不敢打开 焦虑 回避 小行动",
+      "layout": "flow",
+      "diagramTitle": "把感受、风险和下一步写成三行",
+      "nodes": [
+        [
+          "现在的感受",
+          "一看就紧张"
+        ],
+        [
+          "实际风险",
+          "先看离截止还有多久和最低要求"
+        ],
+        [
+          "先做一事",
+          "列交付必须有的两项"
+        ]
+      ],
+      "action": "允许自己仍紧张，先打开要求并写下两条必须满足的条件。若已无法按原范围完成，及时沟通。",
+      "limit": "随机试验测试的是情绪调节训练。行动示例用于组织当下处理顺序。",
+      "source": "Eckert 等（2016）· 情绪调节与拖延",
+      "kind": "多项研究，含随机试验",
+      "evidence": "有一项随机试验发现，接受情绪调节训练的参与者报告的拖延减少。",
+      "url": "https://doi.org/10.1016/j.lindif.2016.10.001",
+      "relatedBooks": [
+        "burns"
+      ],
+      "relatedMethods": [
+        {
+          "book": "burns",
+          "use": "区分对失败的预测和能够核对的实际信息。"
+        }
+      ]
+    },
+    {
+      "id": "woop-more-one-wish",
+      "domain": "habit",
+      "book": "woop",
+      "model": "挑一个可在近期处理的愿望",
+      "title": "愿望列了十条，这一轮先做哪个？",
+      "short": "愿望列了十条 这一轮先做哪个",
+      "tags": [
+        "犹豫"
+      ],
+      "keywords": "愿望 选择 优先级 WOOP 可做到 列表",
+      "layout": "flow",
+      "diagramTitle": "先选有意义又能行动的一项",
+      "nodes": [
+        [
+          "选重要",
+          "现在最值得的是哪件"
+        ],
+        [
+          "定时间",
+          "未来一周内"
+        ],
+        [
+          "检查可能性",
+          "我有条件开始吗"
+        ]
+      ],
+      "action": "从愿望清单里留下一个。先问它是否能在一周内出现一个可观察的小进展，再继续写结果和障碍。",
+      "limit": "目标的可行程度依情境而变，不用以一周内实现长远愿望。",
+      "source": "Oettingen 团队 · WOOP 公开练习",
+      "kind": "作者实践框架",
+      "evidence": "作者工具把愿望、最好的结果、自己可能遇到的障碍和应对计划组织成四步。",
+      "url": "https://woopmylife.org/en/practice",
+      "relatedBooks": [
+        "fogg"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "想做但很难起步时，把动作换成这周够得到的一步。"
+        }
+      ]
+    },
+    {
+      "id": "woop-more-best-outcome",
+      "domain": "habit",
+      "book": "woop",
+      "model": "把最重要结果说具体",
+      "title": "想说“我要更自律”，实现后会有什么不同？",
+      "short": "想说“我要更自律” 实现后会有什么不同",
+      "tags": [
+        "犹豫"
+      ],
+      "keywords": "最好结果 想象 愿望 成果 感受 理想",
+      "layout": "flow",
+      "diagramTitle": "用一个具体变化代替抽象评价",
+      "nodes": [
+        [
+          "愿望",
+          "提前整理次日材料"
+        ],
+        [
+          "最重要结果",
+          "出门前不再到处找"
+        ],
+        [
+          "接下来",
+          "找最可能挡住它的事"
+        ]
+      ],
+      "action": "想象明早已经带齐材料，写下这个结果对自己最重要的一点，再想目前什么会挡住它。",
+      "limit": "结果想象只是四步中的一部分。仍需要确认障碍和实际计划。",
+      "source": "Oettingen 团队 · WOOP 公开练习",
+      "kind": "作者实践框架",
+      "evidence": "作者工具把愿望、最好的结果、自己可能遇到的障碍和应对计划组织成四步。",
+      "url": "https://woopmylife.org/en/practice"
+    },
+    {
+      "id": "woop-more-internal-trigger",
+      "domain": "habit",
+      "book": "woop",
+      "model": "识别更靠近行动的自身障碍",
+      "title": "复盘一直写“没意志力”，可以换成什么观察？",
+      "short": "复盘一直写“没意志力” 可以换成什么观察",
+      "tags": [
+        "拖延"
+      ],
+      "keywords": "自身障碍 意志力 复盘 触发 情绪 什么时候",
+      "layout": "flow",
+      "diagramTitle": "把笼统自评换成具体动作或想法",
+      "nodes": [
+        [
+          "宽泛判断",
+          "我太懒"
+        ],
+        [
+          "事件线索",
+          "看到待核数字时立刻切走"
+        ],
+        [
+          "可应对障碍",
+          "担心核不出答案就拖"
+        ]
+      ],
+      "action": "从上次真实经历写一句：当时看到什么、想了什么、随后做了什么。优先选靠近中断的一处。",
+      "limit": "自身障碍不等于责任归咎。有外部资源、排期或健康限制时需要一并考虑。",
+      "source": "Oettingen 团队 · WOOP 公开练习",
+      "kind": "作者实践框架",
+      "evidence": "作者工具把愿望、最好的结果、自己可能遇到的障碍和应对计划组织成四步。",
+      "url": "https://woopmylife.org/en/practice",
+      "relatedBooks": [
+        "procrastination"
+      ],
+      "relatedMethods": [
+        {
+          "book": "procrastination",
+          "use": "如果核心阻碍是反复回避不适，先辨认它并调整开始方式。"
+        }
+      ]
+    },
+    {
+      "id": "woop-more-obstacle-response",
+      "domain": "habit",
+      "book": "woop",
+      "model": "让应对动作针对所选障碍",
+      "title": "明明写了预案，为什么它解决不了卡住的事？",
+      "short": "明明写了预案 为什么它解决不了卡住的事",
+      "tags": [
+        "计划中断"
+      ],
+      "keywords": "预案 障碍 对照 如果那么 应对动作 正面计划",
+      "layout": "flow",
+      "diagramTitle": "检查动作能否处理刚才写的障碍",
+      "nodes": [
+        [
+          "写障碍",
+          "讨论时想不全关键点"
+        ],
+        [
+          "无关对策",
+          "晚上补三个番茄钟"
+        ],
+        [
+          "对应动作",
+          "开会前拿上两行要点"
+        ]
+      ],
+      "action": "把自己的障碍和应对动作并排读。若动作改变不了这项障碍，换成真正针对它的一次准备。",
+      "limit": "研究支持为特定情境指定行动，卡片用来检查自己的方案是否相关。",
+      "source": "Gollwitzer 与 Sheeran（2006）· 执行意图",
+      "kind": "元分析",
+      "evidence": "汇总显示，预先规定遇到某个情境后采取什么动作，整体上有助于达成已设定的目标。",
+      "url": "https://doi.org/10.1016/S0065-2601(06)38002-1",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "如果还不知道对方怎样理解要求，先问一个具体问题，听完再改预案。"
+        }
+      ]
+    },
+    {
+      "id": "woop-more-support-goal",
+      "domain": "habit",
+      "book": "woop",
+      "model": "给与他人有关的愿望设行动边界",
+      "title": "想让搭档主动配合，愿望怎样写成自己能做的事？",
+      "short": "想让搭档主动配合 愿望怎样写成自己能做的事",
+      "tags": [
+        "冲突",
+        "犹豫"
+      ],
+      "keywords": "他人 愿望 合作 自己 可控 期望 WOOP",
+      "layout": "flow",
+      "diagramTitle": "保留愿望，把计划写成自己的动作",
+      "nodes": [
+        [
+          "想要的结果",
+          "协作信息更清楚"
+        ],
+        [
+          "自身障碍",
+          "等到最后才开口"
+        ],
+        [
+          "计划",
+          "开始周会时先问清依赖"
+        ]
+      ],
+      "action": "试写「如果开周会，我就提出目前还差哪条信息，并约一个确认时间」。",
+      "limit": "计划只规定自己能做的事。对方能否参与需要单独确认。",
+      "source": "Oettingen 团队 · WOOP 公开练习",
+      "kind": "作者实践框架",
+      "evidence": "作者工具把愿望、最好的结果、自己可能遇到的障碍和应对计划组织成四步。",
+      "url": "https://woopmylife.org/en/practice",
+      "relatedBooks": [
+        "courage"
+      ],
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "区分自己发出的请求与他人是否同意。"
+        }
+      ]
+    },
+    {
+      "id": "woop-more-release-goal",
+      "domain": "habit",
+      "book": "woop",
+      "model": "根据现实条件调整投入",
+      "title": "越想实现越发现条件不够，怎么决定先放一放？",
+      "short": "越想实现越发现条件不够 怎么决定先放一放",
+      "tags": [
+        "犹豫",
+        "计划中断"
+      ],
+      "keywords": "可行性 放弃 结果 障碍 换目标 可控 WOOP",
+      "layout": "flow",
+      "diagramTitle": "把结果、条件和可先保留的部分分开",
+      "nodes": [
+        [
+          "仍想保留",
+          "这个结果为何重要"
+        ],
+        [
+          "条件不足",
+          "目前少一项必要资源"
+        ],
+        [
+          "先保留",
+          "等待条件时能做的缩小版"
+        ]
+      ],
+      "action": "写下一个条件恢复时可以重新考虑的日期。在那之前，只为缩小版留有限时间。",
+      "limit": "心理对照研究讨论期望与投入的关系。具体去留要按资源和责任判断。",
+      "source": "Oettingen 等（2001）· 心理对照",
+      "kind": "实证研究",
+      "evidence": "实验比较把积极未来与当前障碍对照等思考方式，并考察期望与目标投入之间的关联。",
+      "url": "https://doi.org/10.1037/0022-3514.80.5.736",
+      "relatedBooks": [
+        "thinking"
+      ],
+      "relatedMethods": [
+        {
+          "book": "thinking",
+          "use": "若难退出是因为已经投入很多，另做一次沉没成本检查。"
+        }
+      ]
+    },
+    {
+      "id": "woop-more-multiple-trigger",
+      "domain": "habit",
+      "book": "woop",
+      "model": "面对多个障碍，写一个首要预案",
+      "title": "备选计划写了五条，实际一条也想不起来？",
+      "short": "备选计划写了五条 实际一条也想不起来",
+      "tags": [
+        "忘记",
+        "计划中断"
+      ],
+      "keywords": "多个障碍 条件 太多 如果那么 预案 提示",
+      "layout": "flow",
+      "diagramTitle": "先为最常发生的障碍留一条提示",
+      "nodes": [
+        [
+          "常见障碍",
+          "开会超时"
+        ],
+        [
+          "具体信号",
+          "结束比预计晚十五分钟"
+        ],
+        [
+          "单一动作",
+          "推迟计划并发出确认"
+        ]
+      ],
+      "action": "只留一条最常用的如果–那么计划。连续试一段时间，确认好记以后再补第二条。",
+      "limit": "单条计划是减轻执行负担的应用方式。研究没有按卡片场景比较最佳条数。",
+      "source": "Gollwitzer 与 Sheeran（2006）· 执行意图",
+      "kind": "元分析",
+      "evidence": "汇总显示，预先规定遇到某个情境后采取什么动作，整体上有助于达成已设定的目标。",
+      "url": "https://doi.org/10.1016/S0065-2601(06)38002-1"
+    },
+    {
+      "id": "woop-more-failed-result",
+      "domain": "habit",
+      "book": "woop",
+      "model": "把练习结果拆成三种情况",
+      "title": "做了一轮 WOOP，怎么知道该改愿望还是改计划？",
+      "short": "做了一轮 WOOP 怎么知道该改愿望还是改计划",
+      "tags": [
+        "计划中断"
+      ],
+      "keywords": "WOOP 复盘 没遇到 目标 结果 计划 调整",
+      "layout": "flow",
+      "diagramTitle": "按触发、行动和结果区分失败位置",
+      "nodes": [
+        [
+          "没遇到障碍",
+          "继续观察"
+        ],
+        [
+          "遇到没执行",
+          "调小或改写行动"
+        ],
+        [
+          "执行了没帮助",
+          "改办法或重新选目标"
+        ]
+      ],
+      "action": "从最近一次记录选一格。下一轮只改出问题的那一处，保留可用的部分。",
+      "limit": "复盘用于学习个人方案。一个周期无法判断长期效果。",
+      "source": "Oettingen 团队 · WOOP 公开练习",
+      "kind": "作者实践框架",
+      "evidence": "作者工具把愿望、最好的结果、自己可能遇到的障碍和应对计划组织成四步。",
+      "url": "https://woopmylife.org/en/practice",
+      "relatedBooks": [
+        "atomic"
+      ],
+      "relatedMethods": [
+        {
+          "book": "atomic",
+          "use": "分别记下碰到提示和实际执行的次数，回看更常漏在哪一环。遇到提示仍做不到时，再检查动作难度。"
+        }
+      ]
+    },
+    {
+      "id": "gottman-more-love-map",
+      "domain": "relationship",
+      "book": "gottman",
+      "model": "更新对伴侣当前生活的了解",
+      "title": "以为很了解对方，却不知道他最近在忙什么？",
+      "short": "以为很了解对方 却不知道他最近在忙什么",
+      "tags": [
+        "反馈"
+      ],
+      "keywords": "了解 近况 生活地图 压力 期待 伴侣 周末",
+      "layout": "flow",
+      "diagramTitle": "用近期事实更新彼此的理解",
+      "nodes": [
+        [
+          "以前知道的",
+          "去年最忙的是周一"
+        ],
+        [
+          "现在要问",
+          "最近哪一天最累"
+        ],
+        [
+          "有用变化",
+          "跟着实际安排调整"
+        ]
+      ],
+      "action": "任选一个近况主题，问清最近与以前不一样的地方。比如「这周你最想留一个安静晚上在哪天？」",
+      "limit": "了解近况可以随对方意愿更新。没有必要收集对方不愿透露的信息。",
+      "source": "Gottman Institute · 稳固关系屋框架",
+      "kind": "研究团队提供的实践框架",
+      "evidence": "公开框架列出了解对方生活、接住连接机会、彼此影响、冲突管理和共同意义等交流任务。",
+      "url": "https://www.gottman.com/about/the-gottman-method/",
+      "relatedBooks": [
+        "miller"
+      ],
+      "relatedMethods": [
+        {
+          "book": "miller",
+          "use": "感到问法太像盘问时，自己也先分享一个近况，再邀请对方说。"
+        }
+      ]
+    },
+    {
+      "id": "gottman-more-accept-influence",
+      "domain": "relationship",
+      "book": "gottman",
+      "model": "在不放弃底线的情况下接纳影响",
+      "title": "两人都有理由，坚持方案之前还能问什么？",
+      "short": "两人都有理由 坚持方案之前还能问什么",
+      "tags": [
+        "冲突",
+        "犹豫"
+      ],
+      "keywords": "接纳影响 听意见 方案 分歧 协商 折中",
+      "layout": "flow",
+      "diagramTitle": "找一处对方说得有道理的地方",
+      "nodes": [
+        [
+          "自己的首选",
+          "想早点出门避开晚高峰"
+        ],
+        [
+          "对方的顾虑",
+          "旅途前还要完成一项安排"
+        ],
+        [
+          "可调整部分",
+          "把集合地点改近"
+        ]
+      ],
+      "action": "先复述一个值得纳入计划的顾虑，再提出一项可以改变的安排。",
+      "limit": "接纳意见仍以双方平等、自愿和能保留底线为前提。",
+      "source": "Gottman Institute · 稳固关系屋框架",
+      "kind": "研究团队提供的实践框架",
+      "evidence": "公开框架列出了解对方生活、接住连接机会、彼此影响、冲突管理和共同意义等交流任务。",
+      "url": "https://www.gottman.com/about/the-gottman-method/",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "先问双方各想达成什么，再找两边都能接受的方案。"
+        }
+      ]
+    },
+    {
+      "id": "gottman-more-solvable",
+      "domain": "relationship",
+      "book": "gottman",
+      "model": "把可解决分歧拆成一个短期试行",
+      "title": "家务怎么分谈了好几次，下一轮能试什么？",
+      "short": "家务怎么分谈了好几次 下一轮能试什么",
+      "tags": [
+        "冲突",
+        "计划中断"
+      ],
+      "keywords": "家务 公平 分工 可解决 试行 复盘",
+      "layout": "flow",
+      "diagramTitle": "分工写到责任、时点和复盘日期",
+      "nodes": [
+        [
+          "一个分歧",
+          "晚饭后厨房谁收"
+        ],
+        [
+          "一周试行",
+          "各自认领具体工作"
+        ],
+        [
+          "复盘条件",
+          "谁负担过高就重新分"
+        ]
+      ],
+      "action": "先选一件反复争论的小事，拟一周方案。提前约好如果有人临时加班，怎样换手。",
+      "limit": "本卡是分工应用。长期贡献不对等时，需讨论更完整的时间和责任。",
+      "source": "Gottman Institute · 稳固关系屋框架",
+      "kind": "研究团队提供的实践框架",
+      "evidence": "公开框架列出了解对方生活、接住连接机会、彼此影响、冲突管理和共同意义等交流任务。",
+      "url": "https://www.gottman.com/about/the-gottman-method/"
+    },
+    {
+      "id": "gottman-more-gridlock",
+      "domain": "relationship",
+      "book": "gottman",
+      "model": "长期分歧下的价值访谈",
+      "title": "住哪儿总谈不拢，要先聊哪件事？",
+      "short": "住哪儿总谈不拢 要先聊哪件事",
+      "tags": [
+        "冲突",
+        "犹豫"
+      ],
+      "keywords": "僵局 长期 住哪 家庭 价值 不可妥协 愿望",
+      "layout": "flow",
+      "diagramTitle": "先说这件事对自己为什么重要",
+      "nodes": [
+        [
+          "表面方案",
+          "离市区近还是远"
+        ],
+        [
+          "背后在意",
+          "通勤、亲人支持或独处"
+        ],
+        [
+          "可先了解",
+          "分别说代价和愿望"
+        ]
+      ],
+      "action": "给每人几分钟，只说让自己难作让步的理由。先暂缓定方案，下次再对照具体选择。",
+      "limit": "了解长期愿望可帮助协商，但无法保证双方达成一致。",
+      "source": "Gottman Institute · 稳固关系屋框架",
+      "kind": "研究团队提供的实践框架",
+      "evidence": "公开框架列出了解对方生活、接住连接机会、彼此影响、冲突管理和共同意义等交流任务。",
+      "url": "https://www.gottman.com/about/the-gottman-method/",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "用需要来说明在意点，再把下一次谈话的请求说清楚。"
+        }
+      ]
+    },
+    {
+      "id": "gottman-more-shared-ritual",
+      "domain": "relationship",
+      "book": "gottman",
+      "model": "共同意义和自选小仪式",
+      "title": "忙到只剩办事务，能留一个共同的小习惯吗？",
+      "short": "忙到只剩办事务 能留一个共同的小习惯吗",
+      "tags": [
+        "提不起劲"
+      ],
+      "keywords": "共同意义 仪式 传统 关系 周末 柔性 连接",
+      "layout": "flow",
+      "diagramTitle": "从两人都重视的小事开始",
+      "nodes": [
+        [
+          "找到共同点",
+          "两人都喜欢慢一点的周日"
+        ],
+        [
+          "选一个动作",
+          "一起做杯饮料"
+        ],
+        [
+          "定范围",
+          "有空才做，可再改"
+        ]
+      ],
+      "action": "各提一件愿意一起做、不增加太多负担的事，选其一试两次。之后问彼此是否有意义。",
+      "limit": "共同仪式要双方有意愿。频率与仪式大小无法用统一指标确定。",
+      "source": "Gottman Institute · 稳固关系屋框架",
+      "kind": "研究团队提供的实践框架",
+      "evidence": "公开框架列出了解对方生活、接住连接机会、彼此影响、冲突管理和共同意义等交流任务。",
+      "url": "https://www.gottman.com/about/the-gottman-method/",
+      "relatedBooks": [
+        "fogg"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "想保留的碰面或问候可以放在已有的共同活动之后。"
+        }
+      ]
+    },
+    {
+      "id": "gottman-more-return-listen-first",
+      "domain": "relationship",
+      "book": "gottman",
+      "model": "恢复谈话时先对齐开场",
+      "title": "暂停结束了，回来怎么避免接着吵原话？",
+      "short": "暂停结束了 回来怎么避免接着吵原话",
+      "tags": [
+        "冲突"
+      ],
+      "keywords": "暂停后 重新谈 回来 复述 方向 冲突",
+      "layout": "flow",
+      "diagramTitle": "先核对本轮要谈的一件事",
+      "nodes": [
+        [
+          "回来确认",
+          "现在两人都能谈吗"
+        ],
+        [
+          "说本轮目标",
+          "找一份可试安排"
+        ],
+        [
+          "先复述",
+          "说出刚听到的一个顾虑"
+        ]
+      ],
+      "action": "按约回来时先问是否方便，再说「刚才我听到你担心我临时改计划，我复述得对吗？」",
+      "limit": "研究观察的是冲突之后的整体恢复。该句是回谈时的应用示例。",
+      "source": "Gottman 与 Levenson（1999）· 冲突后的恢复",
+      "kind": "纵向观察",
+      "evidence": "研究观察婚姻冲突后恢复积极互动的程度，并追踪后续关系结果。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/10526766/",
+      "relatedBooks": [
+        "miller"
+      ],
+      "relatedMethods": [
+        {
+          "book": "miller",
+          "use": "说明自己的理解后，允许对方纠正，不把原来的归因带回来。"
+        }
+      ]
+    },
+    {
+      "id": "gottman-more-no-contempt",
+      "domain": "relationship",
+      "book": "gottman",
+      "model": "把挖苦改成描述影响和请求",
+      "title": "一开口就想冷嘲热讽，怎么把话收回来？",
+      "short": "一开口就想冷嘲热讽 怎么把话收回来",
+      "tags": [
+        "烦躁",
+        "冲突"
+      ],
+      "keywords": "鄙视 嘲讽 末日四骑士 挖苦 具体 请求",
+      "layout": "flow",
+      "diagramTitle": "保留问题，把针对人的话换掉",
+      "nodes": [
+        [
+          "想说的话",
+          "带挖苦的评价"
+        ],
+        [
+          "实际事件",
+          "忘了按约通知"
+        ],
+        [
+          "本轮请求",
+          "下次提前发消息"
+        ]
+      ],
+      "action": "想挖苦时先把话停在心里。下一句只说自己受到了什么影响，以及希望下次怎样做。",
+      "limit": "框架可用来识别一段互动的表现，不能根据一个表现评判个人或关系走向。",
+      "source": "Gottman Institute · 稳固关系屋框架",
+      "kind": "研究团队提供的实践框架",
+      "evidence": "公开框架列出了解对方生活、接住连接机会、彼此影响、冲突管理和共同意义等交流任务。",
+      "url": "https://www.gottman.com/about/the-gottman-method/",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "卡在如何措辞时按观察、感受和请求写一遍。"
+        }
+      ]
+    },
+    {
+      "id": "gottman-more-past-conflict",
+      "domain": "relationship",
+      "book": "gottman",
+      "model": "事后用第三方角度整理冲突",
+      "title": "旧事想起还是生气，怎么准备下一次谈？",
+      "short": "旧事想起还是生气 怎么准备下一次谈",
+      "tags": [
+        "烦躁",
+        "委屈"
+      ],
+      "keywords": "事后 重新评价 冲突 旧事 中立 第三方 复盘",
+      "layout": "flow",
+      "diagramTitle": "让记录包含两边看见的事",
+      "nodes": [
+        [
+          "我的解释",
+          "那天我觉得没被重视"
+        ],
+        [
+          "另一方可能的看法",
+          "还没有核实"
+        ],
+        [
+          "中立建议",
+          "分开说影响与下一步"
+        ]
+      ],
+      "action": "先像写给一位公平旁观者那样描述刚发生的事，再写一个下次可以谈的具体问题。",
+      "limit": "试验测试特定样本的成组练习。单次记录是应用，关系中的威胁和伤害要优先保证安全。",
+      "source": "Finkel 等（2013）· 冲突重新评价",
+      "kind": "随机对照试验",
+      "evidence": "研究比较从中立角度思考婚姻冲突的短训练，报道了特定样本中对后续关系质量的影响。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/23804960/",
+      "relatedBooks": [
+        "burns"
+      ],
+      "relatedMethods": [
+        {
+          "book": "burns",
+          "use": "发现记录里有很多确定的归责词时，标出哪些仍属推测。"
+        }
+      ]
+    },
+    {
+      "id": "miller-more-claims-check",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "阅读亲密关系证据",
+      "title": "“幸福伴侣都做这件事”，看完研究能信到哪一步？",
+      "short": "“幸福伴侣都做这件事” 看完研究能信到哪一步",
+      "tags": [
+        "犹豫"
+      ],
+      "keywords": "研究方法 相关 因果 社交媒体 伴侣 证据",
+      "layout": "flow",
+      "diagramTitle": "拆开摘要、样本和结论",
+      "nodes": [
+        [
+          "是谁",
+          "研究对象和自己的情境相似吗"
+        ],
+        [
+          "怎么测",
+          "观察、实验还是个人经验"
+        ],
+        [
+          "能说什么",
+          "只采用研究支持的范围"
+        ]
+      ],
+      "action": "看到一个热门关系建议，找到它引用的研究概要，分别记对象、测量和是否有干预对照。",
+      "limit": "这是阅读教材研究方法主题的练习。即使有实验，也要核对适用范围。",
+      "source": "Rowland S. Miller ·《亲密关系》",
+      "kind": "教材框架",
+      "evidence": "教材把社会认知、沟通、相互依赖、友谊、压力、权力、分离与修复组织成不同主题。",
+      "url": "https://www.mheducation.com/highered/product/intimate-relationships-miller.html",
+      "relatedBooks": [
+        "thinking"
+      ],
+      "relatedMethods": [
+        {
+          "book": "thinking",
+          "use": "读研究解读时，留意作者是否用已经知道的结果倒推出过于顺畅的故事。再回原研究看其他解释。"
+        }
+      ]
+    },
+    {
+      "id": "miller-more-mutual-disclosure",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "渐进且自愿的自我表达",
+      "title": "彼此只聊行程，想多了解一点从哪开始？",
+      "short": "彼此只聊行程 想多了解一点从哪开始",
+      "tags": [
+        "提不起劲"
+      ],
+      "keywords": "吸引 了解 自我表露 私密 自愿 对话",
+      "layout": "flow",
+      "diagramTitle": "从轻量主题试着相互分享",
+      "nodes": [
+        [
+          "自己先说",
+          "最近一件出乎意料的小事"
+        ],
+        [
+          "给选择",
+          "对方想分享就听"
+        ],
+        [
+          "尊重停止",
+          "不愿细说就换轻一些的主题"
+        ]
+      ],
+      "action": "可以先答一个问题，再问对方「这周哪件事让你觉得挺新鲜？」被跳过时就换话题。",
+      "limit": "研究看实验中的短期亲近感。现实分享应当自愿，不能把练习当成快速亲密或筛选。",
+      "source": "Aron 等（1997）· 渐进自我表达",
+      "kind": "实验研究",
+      "evidence": "实验使用逐步增加的自我表达和建立关系任务，考察参与者的短期亲近感。",
+      "url": "https://doi.org/10.1177/0146167297234003"
+    },
+    {
+      "id": "miller-more-interdependency",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "相互依赖与个人选择",
+      "title": "共同开支老说不明白，如何把彼此承担看清？",
+      "short": "共同开支老说不明白 如何把彼此承担看清",
+      "tags": [
+        "冲突",
+        "犹豫"
+      ],
+      "keywords": "相互依赖 家计 支出 公平 花钱 贡献 选择",
+      "layout": "flow",
+      "diagramTitle": "把共同支出、个人空间和复盘分开",
+      "nodes": [
+        [
+          "共同项目",
+          "确认费用和使用的人"
+        ],
+        [
+          "各自范围",
+          "保留可自主的个人支出"
+        ],
+        [
+          "复盘",
+          "一个月后再看是否公平"
+        ]
+      ],
+      "action": "各列出希望共同决定的开支和可以自行处理的开支，再一起定一个可调整的分界。",
+      "limit": "操作示例不构成财务安排建议。经济控制或威胁不是用预算表独自解决的问题。",
+      "source": "Rowland S. Miller ·《亲密关系》",
+      "kind": "教材框架",
+      "evidence": "教材把社会认知、沟通、相互依赖、友谊、压力、权力、分离与修复组织成不同主题。",
+      "url": "https://www.mheducation.com/highered/product/intimate-relationships-miller.html",
+      "relatedBooks": [
+        "gottman"
+      ],
+      "relatedMethods": [
+        {
+          "book": "gottman",
+          "use": "如果分歧久久谈不拢，先了解每种安排背后在意的安全或自由。"
+        }
+      ]
+    },
+    {
+      "id": "miller-more-friendship-maintenance",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "友谊维护与情境化联络",
+      "title": "和老朋友越来越少说话，怎么发条不施压的消息？",
+      "short": "和老朋友越来越少说话 怎么发条不施压的消息",
+      "tags": [
+        "委屈"
+      ],
+      "keywords": "友谊 朋友 疏远 联系 维护 边界 近况",
+      "layout": "flow",
+      "diagramTitle": "给出一个容易回应的选择",
+      "nodes": [
+        [
+          "说近况",
+          "最近想到以前一起看展"
+        ],
+        [
+          "邀请",
+          "下周有空聊两句吗"
+        ],
+        [
+          "留余地",
+          "忙的话过一阵再联系"
+        ]
+      ],
+      "action": "挑一个你确实愿意分享的近况，发给朋友。邀请保持简单，并允许对方不立刻回应。",
+      "limit": "友谊维护因双方生活状态不同而变，无法从回消息速度单独判断关系。",
+      "source": "Rowland S. Miller ·《亲密关系》",
+      "kind": "教材框架",
+      "evidence": "教材把社会认知、沟通、相互依赖、友谊、压力、权力、分离与修复组织成不同主题。",
+      "url": "https://www.mheducation.com/highered/product/intimate-relationships-miller.html"
+    },
+    {
+      "id": "miller-more-support-choice",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "帮助成长时保留自主权",
+      "title": "对方有个新计划，我做什么才算支持？",
+      "short": "对方有个新计划 我做什么才算支持",
+      "tags": [
+        "反馈"
+      ],
+      "keywords": "支持 梦想 职业计划 机会 自主 倾听 成长",
+      "layout": "flow",
+      "diagramTitle": "先问现在处于哪一阶段",
+      "nodes": [
+        [
+          "只是探索",
+          "听对方梳理想法"
+        ],
+        [
+          "要试一下",
+          "按需要帮一件实际的事"
+        ],
+        [
+          "想独自试",
+          "保留随时回来交流的选项"
+        ]
+      ],
+      "action": "问「你现在想把设想讲一遍，还是已经有一件需要我配合的事？」再按对方的回答决定如何帮。",
+      "limit": "研究综合强调回应需要，具体支持动作仍由对方决定。",
+      "source": "Feeney 与 Collins（2015）· 支持与关系中的成长",
+      "kind": "研究综合与理论框架",
+      "evidence": "作者区分困境中的支持和帮助他人探索成长的支持，强调帮助要匹配接受者需要。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25125368/",
+      "relatedBooks": [
+        "gottman"
+      ],
+      "relatedMethods": [
+        {
+          "book": "gottman",
+          "use": "如果这个计划反复谈不拢，先说清各自想保住什么，再讨论时间和资源上能否互相支持。"
+        }
+      ]
+    },
+    {
+      "id": "miller-more-external-stress",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "区分外部压力与两人的分工问题",
+      "title": "工作一忙就互相埋怨，怎么先谈真正的压力？",
+      "short": "工作一忙就互相埋怨 怎么先谈真正的压力",
+      "tags": [
+        "烦躁",
+        "冲突"
+      ],
+      "keywords": "压力 加班 外部压力 亲密 假期 分工 减负",
+      "layout": "flow",
+      "diagramTitle": "把外部条件和可协商事项摆出来",
+      "nodes": [
+        [
+          "外部变动",
+          "这几天突然加班"
+        ],
+        [
+          "关系影响",
+          "家务和聊天时间被压缩"
+        ],
+        [
+          "当前选择",
+          "商量本周的临时分工"
+        ]
+      ],
+      "action": "把这一周最消耗的两件事说清楚，再挑一件可以减、省或换手的任务。",
+      "limit": "短期调整不该长期由一方承担。请约定恢复时点。",
+      "source": "Rowland S. Miller ·《亲密关系》",
+      "kind": "教材框架",
+      "evidence": "教材把社会认知、沟通、相互依赖、友谊、压力、权力、分离与修复组织成不同主题。",
+      "url": "https://www.mheducation.com/highered/product/intimate-relationships-miller.html",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "两人都抽不开身时，先各说最想保住的安排，再找能减掉或换手的一项。"
+        }
+      ]
+    },
+    {
+      "id": "miller-more-sexual-boundary",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "沟通当下亲密边界",
+      "title": "想谈身体亲密的边界，什么时候开口更合适？",
+      "short": "想谈身体亲密的边界 什么时候开口更合适",
+      "tags": [
+        "犹豫"
+      ],
+      "keywords": "身体 亲密 同意 边界 安全 压力 清楚",
+      "layout": "flow",
+      "diagramTitle": "选双方平静、可以自由表达的时候",
+      "nodes": [
+        [
+          "事前交流",
+          "说出舒适和不舒适的做法"
+        ],
+        [
+          "随时确认",
+          "过程可停"
+        ],
+        [
+          "尊重回答",
+          "对方不愿意就停止"
+        ]
+      ],
+      "action": "在平静时说「我们可以聊聊各自舒服的接近方式吗？你随时可以说想停。」",
+      "limit": "这条卡是沟通范例。以明确、自愿且可撤回的同意为前提。",
+      "source": "Rowland S. Miller ·《亲密关系》",
+      "kind": "教材框架",
+      "evidence": "教材把社会认知、沟通、相互依赖、友谊、压力、权力、分离与修复组织成不同主题。",
+      "url": "https://www.mheducation.com/highered/product/intimate-relationships-miller.html"
+    },
+    {
+      "id": "miller-more-safety",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "识别应优先处理的安全情境",
+      "title": "对方用威胁阻止我离开，这还适合继续谈吗？",
+      "short": "对方用威胁阻止我离开 这还适合继续谈吗",
+      "tags": [
+        "冲突"
+      ],
+      "keywords": "安全 威胁 害怕 控制 离开 求助 关系 暴力",
+      "layout": "flow",
+      "diagramTitle": "在人身安全受威胁时先求助",
+      "nodes": [
+        [
+          "识别危险",
+          "被威胁，或不能自由离开"
+        ],
+        [
+          "先找安全",
+          "联系可信的人或当地紧急服务"
+        ],
+        [
+          "再处理事务",
+          "在有支持的情况下决定"
+        ]
+      ],
+      "action": "如果你正面临威胁或被限制离开，在安全可行时联系当地紧急服务。也可以请可信的人帮你联络。",
+      "limit": "如何求助取决于当地服务和当下安全条件。可以在安全时和当地专业服务一起制定适合自己的计划。",
+      "source": "世界卫生组织 · 女性遭受亲密伴侣暴力或性暴力临床手册",
+      "kind": "专业安全指导",
+      "evidence": "世卫组织将即时安全需求列为一线支持的重点，并提供安全计划和转介建议。《亲密关系》的权力与暴力章节是主题背景。",
+      "url": "https://www.who.int/publications/i/item/WHO-RHR-14.26/"
+    },
+    {
+      "id": "miller-more-breakup-adjustment",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "分离后允许情绪有起伏",
+      "title": "分开以后好几天状态不同，怎么安排这一周？",
+      "short": "分开以后好几天状态不同 怎么安排这一周",
+      "tags": [
+        "委屈",
+        "提不起劲"
+      ],
+      "keywords": "分手 分离 结束 情绪波动 调整 日程 支持",
+      "layout": "flow",
+      "diagramTitle": "把最重要的事情和可缓一缓的事分开",
+      "nodes": [
+        [
+          "留基本安排",
+          "吃饭、休息及必要事务"
+        ],
+        [
+          "选可推事项",
+          "给其他任务松紧"
+        ],
+        [
+          "找支持",
+          "约可信的人说说近况"
+        ]
+      ],
+      "action": "给明天留两项必要安排，并约一次可以中途结束的联络。计划只先写这一天。",
+      "limit": "情绪轨迹因人而异。这是近期安排提示，持续明显困扰时可寻求专业支持。",
+      "source": "Sbarra 与 Emery（2005）· 分手后的情绪变化",
+      "kind": "纵向日记研究",
+      "evidence": "研究追踪成年早期参与者经历非婚姻关系结束后的情绪变化，发现变化过程有个体差异。",
+      "url": "https://doi.org/10.1111/j.1350-4126.2005.00112.x"
+    },
+    {
+      "id": "miller-more-agreement-repair",
+      "domain": "relationship",
+      "book": "miller",
+      "model": "用可观察的行为检验修复",
+      "title": "对方道歉了，怎么知道承诺有往下走？",
+      "short": "对方道歉了 怎么知道承诺有往下走",
+      "tags": [
+        "犹豫",
+        "冲突"
+      ],
+      "keywords": "修复 承诺 道歉 改变 验证 信任 行动",
+      "layout": "flow",
+      "diagramTitle": "把口头的下一步写成可确认的行动",
+      "nodes": [
+        [
+          "收到道歉",
+          "允许自己决定何时回应"
+        ],
+        [
+          "问具体举动",
+          "下次怎样不重演"
+        ],
+        [
+          "留确认点",
+          "共同复盘是否做到"
+        ]
+      ],
+      "action": "在适当的场合问「你愿意先试哪个具体改动？我们在下个周末看它做到了没有。」",
+      "limit": "一次道歉和行为安排不能替代长期真实改变。有伤害或威胁时优先寻求支持。",
+      "source": "Rowland S. Miller ·《亲密关系》",
+      "kind": "教材框架",
+      "evidence": "教材把社会认知、沟通、相互依赖、友谊、压力、权力、分离与修复组织成不同主题。",
+      "url": "https://www.mheducation.com/highered/product/intimate-relationships-miller.html",
+      "relatedBooks": [
+        "gottman"
+      ],
+      "relatedMethods": [
+        {
+          "book": "gottman",
+          "use": "双方能平静交流时，先说清这次需要修复的具体影响。"
+        }
+      ]
+    },
+    {
+      "id": "love-languages-more-changing-context",
+      "domain": "relationship",
+      "book": "love-languages",
+      "model": "观察不同情境中的偏好变化",
+      "title": "平时想聊天，今天却只想安静，是不是互相矛盾？",
+      "short": "平时想聊天 今天却只想安静 是不是互相矛盾",
+      "tags": [
+        "犹豫"
+      ],
+      "keywords": "爱语 偏好 变化 聊天 安静 情境 一个人",
+      "layout": "flow",
+      "diagramTitle": "先问现在需要的方式",
+      "nodes": [
+        [
+          "平时的经验",
+          "下班后愿意说几句"
+        ],
+        [
+          "今天的变化",
+          "可能很累"
+        ],
+        [
+          "目前选择",
+          "听一小段或留一会儿空间"
+        ]
+      ],
+      "action": "把「你不是一直喜欢聊天吗」换成「今天想聊一会儿，还是想安静待会儿？」",
+      "limit": "单次选择无需解释为性格、关系变化或类型变化。",
+      "source": "Impett 等（2024）· 检视爱的五种语言",
+      "kind": "研究综述 · 核心主张证据有限",
+      "evidence": "现有研究缺少对严格五类、主要爱语和配对优势的有力支持。具体偏好仍可作为对话问题。",
+      "url": "https://doi.org/10.1177/09637214231217663",
+      "relatedBooks": [
+        "mars-venus"
+      ],
+      "relatedMethods": [
+        {
+          "book": "mars-venus",
+          "use": "压力变动时先问现在需要交流还是安静，用回答替代性别假设。"
+        }
+      ]
+    },
+    {
+      "id": "love-languages-more-multiple-expressions",
+      "domain": "relationship",
+      "book": "love-languages",
+      "model": "让多种表达方式保持可选",
+      "title": "一句感谢不够时，能再做点什么？",
+      "short": "一句感谢不够时 能再做点什么",
+      "tags": [
+        "反馈"
+      ],
+      "keywords": "多种表达 肯定 实际帮助 在意 需要 尊重",
+      "layout": "flow",
+      "diagramTitle": "搭配一项对方愿意接受的行动",
+      "nodes": [
+        [
+          "先说看见的事",
+          "对方承担了额外工作"
+        ],
+        [
+          "再问具体帮助",
+          "这次希望我做什么"
+        ],
+        [
+          "保留拒绝",
+          "想自己完成也可以"
+        ]
+      ],
+      "action": "既可以说一句感谢，也可以问对方要不要自己接一件事。按对方的回答决定是否帮。",
+      "limit": "多方式表达是一种沟通选项，不表示方式越多越有效。",
+      "source": "Impett 等（2024）· 检视爱的五种语言",
+      "kind": "研究综述 · 核心主张证据有限",
+      "evidence": "现有研究缺少对严格五类、主要爱语和配对优势的有力支持。具体偏好仍可作为对话问题。",
+      "url": "https://doi.org/10.1177/09637214231217663",
+      "relatedBooks": [
+        "miller"
+      ],
+      "relatedMethods": [
+        {
+          "book": "miller",
+          "use": "想主动帮时，先把帮助方式做成能拒绝的选择。"
+        }
+      ]
+    },
+    {
+      "id": "love-languages-more-receiving-feedback",
+      "domain": "relationship",
+      "book": "love-languages",
+      "model": "尊重对关心方式的反馈",
+      "title": "对方说我的关心有点打扰，我怎么接？",
+      "short": "对方说我的关心有点打扰 我怎么接",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "关心 打扰 反馈 过度 方式 偏好 尊重",
+      "layout": "flow",
+      "diagramTitle": "先接受信息，再商量尝试",
+      "nodes": [
+        [
+          "听真实反馈",
+          "现在不希望多问"
+        ],
+        [
+          "确认边界",
+          "什么内容或时段不方便"
+        ],
+        [
+          "换做法",
+          "双方都能接受再试"
+        ]
+      ],
+      "action": "可以回「收到。以后你忙时我先不连发，等你方便了再聊。」需要时问一个具体边界。",
+      "limit": "对方可拒绝一种关心方式。不能依据书中分类判断这是不是爱。",
+      "source": "Impett 等（2024）· 检视爱的五种语言",
+      "kind": "研究综述 · 核心主张证据有限",
+      "evidence": "现有研究缺少对严格五类、主要爱语和配对优势的有力支持。具体偏好仍可作为对话问题。",
+      "url": "https://doi.org/10.1177/09637214231217663",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "若自己也有需要，另约时间说清具体请求。"
+        }
+      ]
+    },
+    {
+      "id": "love-languages-more-no-score",
+      "domain": "relationship",
+      "book": "love-languages",
+      "model": "用实际影响取代相互记分",
+      "title": "已经默默做很多，为什么反而越想越委屈？",
+      "short": "已经默默做很多 为什么反而越想越委屈",
+      "tags": [
+        "委屈",
+        "冲突"
+      ],
+      "keywords": "付出 记分 计较 隐形劳动 做得多 改协商",
+      "layout": "flow",
+      "diagramTitle": "把情分和分工分开说",
+      "nodes": [
+        [
+          "感到的压力",
+          "日常事项都自己记"
+        ],
+        [
+          "说具体账",
+          "列重复承担的项目"
+        ],
+        [
+          "谈一个调整",
+          "商量谁负责哪一项"
+        ]
+      ],
+      "action": "找一个合适的时段，把最累的一项分工写出来，问对方能否一起重分。",
+      "limit": "关心行为提高不了账面条数就自动换来回报。分工问题需讨论权责和真实资源。",
+      "source": "Impett 等（2024）· 检视爱的五种语言",
+      "kind": "研究综述 · 核心主张证据有限",
+      "evidence": "现有研究缺少对严格五类、主要爱语和配对优势的有力支持。具体偏好仍可作为对话问题。",
+      "url": "https://doi.org/10.1177/09637214231217663",
+      "relatedBooks": [
+        "gottman",
+        "mars-venus"
+      ],
+      "relatedMethods": [
+        {
+          "book": "gottman",
+          "use": "如果重分总回到原点，分别说为什么这项分工对自己重要。"
+        },
+        {
+          "book": "mars-venus",
+          "use": "留意书中的记分说法，改用实际贡献和下一步分工来谈，不按性别推断。"
+        }
+      ]
+    },
+    {
+      "id": "love-languages-more-quiz-claim",
+      "domain": "relationship",
+      "book": "love-languages",
+      "model": "检查爱情测试能否支持其结论",
+      "title": "做完测试就能知道跟谁最合适吗？",
+      "short": "做完测试就能知道跟谁最合适吗",
+      "tags": [
+        "犹豫"
+      ],
+      "keywords": "配对 测试 爱语 五种 首选 满意度 证据",
+      "layout": "flow",
+      "diagramTitle": "把话题问卷和关系判断分开",
+      "nodes": [
+        [
+          "问卷可能有用",
+          "给对话找个开头"
+        ],
+        [
+          "研究问题",
+          "是否真能预测关系质量"
+        ],
+        [
+          "回到现实",
+          "看双方实际回应和边界"
+        ]
+      ],
+      "action": "如果想做问卷，留一个双方都认可的话题就够了。不要用分数替代具体对话。",
+      "limit": "现有研究无法从首选表达方式或配对分数推断某对伴侣的关系结果。",
+      "source": "对爱的语言匹配假说的直接检验",
+      "kind": "实证检验 · 支持有限",
+      "evidence": "研究没有发现首选方式的满足感比其他表达方式更能预测关系质量。",
+      "url": "https://doi.org/10.1111/jmft.12747",
+      "relatedBooks": [
+        "miller"
+      ],
+      "relatedMethods": [
+        {
+          "book": "miller",
+          "use": "把“合适”拆成能观察的互动、需要与长期条件。"
+        }
+      ]
+    },
+    {
+      "id": "mars-venus-more-feedback-first",
+      "domain": "relationship",
+      "book": "mars-venus",
+      "model": "给建议前确认授权",
+      "title": "看见对方做法不顺，想直接给建议怎么办？",
+      "short": "看见对方做法不顺 想直接给建议怎么办",
+      "tags": [
+        "反馈"
+      ],
+      "keywords": "纠正 建议 指点 帮忙 授权 伴侣 做法",
+      "layout": "flow",
+      "diagramTitle": "先问这时候欢迎什么样的帮助",
+      "nodes": [
+        [
+          "看到困难",
+          "事情似乎卡在一个环节"
+        ],
+        [
+          "先问意愿",
+          "要不要听一个做法"
+        ],
+        [
+          "对方不需要",
+          "等他主动找你"
+        ]
+      ],
+      "action": "问「你要不要先自己试，还是愿意听我想到的一个办法？」对方不想时先不展开。",
+      "limit": "这是关于支持与自主的应用提示。不能由性别推断谁更喜欢建议。",
+      "source": "Feeney 与 Collins（2015）· 支持与关系中的成长",
+      "kind": "研究综合与理论框架",
+      "evidence": "作者区分困境中的支持和帮助他人探索成长的支持，强调帮助要匹配接受者需要。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25125368/",
+      "relatedBooks": [
+        "miller"
+      ],
+      "relatedMethods": [
+        {
+          "book": "miller",
+          "use": "如果已经给多了，先复述对方想怎么做，再作调整。"
+        }
+      ]
+    },
+    {
+      "id": "mars-venus-more-hard-feelings-letter",
+      "domain": "relationship",
+      "book": "mars-venus",
+      "model": "以草稿整理难讲的感受",
+      "title": "对着人就说不清，先写什么有用？",
+      "short": "对着人就说不清 先写什么有用",
+      "tags": [
+        "委屈"
+      ],
+      "keywords": "困难感受 写信 草稿 情绪 被听见 表达",
+      "layout": "flow",
+      "diagramTitle": "把脑中想法先写成自己的草稿",
+      "nodes": [
+        [
+          "只给自己",
+          "写下真实的难受"
+        ],
+        [
+          "挑能说的",
+          "是哪件事、影响是什么"
+        ],
+        [
+          "决定方式",
+          "先问对方是否方便听"
+        ]
+      ],
+      "action": "先写一份不发送的草稿，从中挑一句能讲清事件和当时感受的话。再决定是否、何时分享。",
+      "limit": "研究支持讨论表达和被回应的关系，并未验证书中写信练习。没有义务发送私人草稿。",
+      "source": "Laurenceau 等（1998）· 表达与伴侣回应",
+      "kind": "日记研究",
+      "evidence": "研究发现，感受到被回应与当时体验到的亲密程度相关。",
+      "url": "https://doi.org/10.1037/0022-3514.74.5.1238",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "发送前检查哪一句是观察，哪一句是需要，最后只留一个请求。"
+        }
+      ]
+    },
+    {
+      "id": "mars-venus-more-request-fallback",
+      "domain": "relationship",
+      "book": "mars-venus",
+      "model": "有效请托和对拒绝的回应",
+      "title": "已经把请求说清，对方还是不方便怎么办？",
+      "short": "已经把请求说清 对方还是不方便怎么办",
+      "tags": [
+        "拒绝",
+        "冲突"
+      ],
+      "keywords": "拒绝 请求 帮助 不方便 备选 时间 什么时候",
+      "layout": "flow",
+      "diagramTitle": "从一个请求过渡到可选安排",
+      "nodes": [
+        [
+          "听答复",
+          "现在确实不能帮"
+        ],
+        [
+          "问边界",
+          "是否另一个时段可以"
+        ],
+        [
+          "依然不行",
+          "找别的安排"
+        ]
+      ],
+      "action": "可以回「收到，今晚不方便。你明早有空，还是我先找别的办法？」避免继续催同一个答案。",
+      "limit": "自我表达与被回应相关。仍需接受对方拒绝的权利。",
+      "source": "Laurenceau 等（1998）· 表达与伴侣回应",
+      "kind": "日记研究",
+      "evidence": "研究发现，感受到被回应与当时体验到的亲密程度相关。",
+      "url": "https://doi.org/10.1037/0022-3514.74.5.1238",
+      "relatedBooks": [
+        "courage"
+      ],
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "把发请求与他人是否答应分开处理。"
+        }
+      ]
+    },
+    {
+      "id": "mars-venus-more-follow-up",
+      "domain": "relationship",
+      "book": "mars-venus",
+      "model": "对反复靠近与离开的模式谈具体联系",
+      "title": "最近总是一阵很近、一阵很淡，怎么谈得明白？",
+      "short": "最近总是一阵很近、一阵很淡 怎么谈得明白",
+      "tags": [
+        "犹豫",
+        "委屈"
+      ],
+      "keywords": "联系 主动 疏远 起伏 关系 波浪 橡皮筋 期待",
+      "layout": "flow",
+      "diagramTitle": "说亲近或独处时具体需要什么",
+      "nodes": [
+        [
+          "可观察变化",
+          "一周内约了两次又取消"
+        ],
+        [
+          "自己需要",
+          "想知道近期安排"
+        ],
+        [
+          "听另一方",
+          "需要怎样的联系和时间"
+        ]
+      ],
+      "action": "只谈一段具体经历。「上周两次见面改期了，我想听听你这阵子的安排，也想说下我的期待。」",
+      "limit": "书中波动比喻不具备个体预测能力。卡片用具体行为和个人需要替代性别解释。",
+      "source": "Hyde（2005）· 性别相似性",
+      "kind": "背景依据 · 元分析",
+      "evidence": "对多个元分析的综合发现，多数被观察的心理变量上性别群体较相似，差异会随变量和情境而变。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/16173891/",
+      "relatedBooks": [
+        "miller"
+      ],
+      "relatedMethods": [
+        {
+          "book": "miller",
+          "use": "先选这次要谈的一件具体事。现在谈不下去，就约个双方都合适的时间回来。"
+        }
+      ]
+    },
+    {
+      "id": "mars-venus-more-support-in-stress",
+      "domain": "relationship",
+      "book": "mars-venus",
+      "model": "压力期用短反馈维持联络",
+      "title": "一个忙到不想说话，一个担心被晾着，如何约一条消息？",
+      "short": "一个忙到不想说话 一个担心被晾着 如何约一条消息",
+      "tags": [
+        "忘记",
+        "委屈"
+      ],
+      "keywords": "忙 压力 不说话 被晾着 联系 信号 沟通 边界",
+      "layout": "flow",
+      "diagramTitle": "先商定可做到的低负担信号",
+      "nodes": [
+        [
+          "现状",
+          "今天可能没空长聊"
+        ],
+        [
+          "表达方式",
+          "愿意时发一条到家消息"
+        ],
+        [
+          "调整规则",
+          "忘了或更忙时再约"
+        ]
+      ],
+      "action": "如果两人都愿意，可以约「今天忙时不用长聊，有空时告诉我安全到了就好。」",
+      "limit": "这项观察研究关注冲突中的互动角色。卡片是自愿联络安排，不应转成监控或必须报告。",
+      "source": "Christensen 与 Heavey（1990）· 要求与退避",
+      "kind": "互动观察研究",
+      "evidence": "讨论议题需要谁改变，会影响伴侣互动中的追问和退避表现。",
+      "url": "https://doi.org/10.1037/0022-3514.59.1.73",
+      "relatedBooks": [
+        "gottman"
+      ],
+      "relatedMethods": [
+        {
+          "book": "gottman",
+          "use": "如果短消息仍让人不安，改成双方能接受的一次后续谈话。"
+        }
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "book": "atomic",
+      "basis": "Avery 英文版、2019 简体版和 2023 纪念版第 1–20 章均已核到关键正文。纪念版前言和第 1–5 章另有授权试读。部分纸本页、插图及书末注释待查。",
+      "covered": [
+        "身份与过程",
+        "清点习惯",
+        "环境提示与场景切换",
+        "降低摩擦和预先选择",
+        "捆绑吸引力",
+        "完成后反馈与复盘",
+        "难度进阶和自动化边界"
+      ],
+      "excluded": [
+        "书中故事和完整练习原文",
+        "由习惯推断人格或职业天赋",
+        "通用见效天数或成功率"
+      ],
+      "links": [
+        {
+          "label": "馆藏章节目录",
+          "url": "https://qcpl.quezoncity.gov.ph/catalog/24763"
+        },
+        {
+          "label": "出版社书介与节选",
+          "url": "https://www.penguinrandomhouse.com/books/543993/atomic-habits-by-james-clear/9780735211292/"
+        }
+      ]
+    },
+    {
+      "book": "fogg",
+      "basis": "HMH 英文版与徐毅 2021 简体版第 1–8 章均已核到关键正文，另核英文书后配方、作者练习和繁中书摘。第 8 章医院培训的完整报告及部分中文纸本页待查。",
+      "covered": [
+        "动机匹配",
+        "能力与动作尺度",
+        "三类提示及锚点位置",
+        "正向完成反馈",
+        "逐步增长",
+        "拆除不想要的行为",
+        "共同改变"
+      ],
+      "excluded": [
+        "模型的通用性营销承诺",
+        "用神经传导解释短练习",
+        "以小方法替代成瘾、疾病治疗"
+      ],
+      "links": [
+        {
+          "label": "作者公开练习",
+          "url": "https://tinyhabits.com/quickstart/"
+        },
+        {
+          "label": "章节预览",
+          "url": "https://books.google.com/books/about/Tiny_Habits.html?id=s7OCDwAAQBAJ"
+        }
+      ]
+    },
+    {
+      "book": "procrastination",
+      "basis": "2008 英文修订版和 2009 简体电子版第 1–18 章均已核到关键正文。另读 2021 简体版选页和正式乌译部分章文。乌译第 13 章所指周表已读六幅原图，2021 简体版对应语句与表格待查。 另核 1983 英文初版目录、2009 简体非计划图表及 2008 英文对应图文。",
+      "covered": [
+        "回避和失败担忧",
+        "成功顾虑与自主感",
+        "时间估计",
+        "拖延盘点",
+        "可开始的目标",
+        "承诺管理",
+        "压力下的行动安排",
+        "执行困难的外部辅助",
+        "与经常延期的人协作"
+      ],
+      "excluded": [
+        "自行诊断 ADHD 或给拖延找单一病因",
+        "脑科学作病因或判断依据",
+        "家庭史与跨文化章节的概括性推断"
+      ],
+      "links": [
+        {
+          "label": "高校馆藏章节目录",
+          "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521"
+        },
+        {
+          "label": "原出版方简介",
+          "url": "https://www.hachettebookgroup.com/titles/jane-burka/procrastination/9780738211701/?lens=hachette-books"
+        }
+      ]
+    },
+    {
+      "book": "woop",
+      "basis": "《反惰性》2020 简体版第 1–8 章均已核到关键正文。英文本有授权节选、公开纸页和选摘，正式乌译有第 2、5 章连续正文及书末注释。这两章余下连续英文与英文书后附注待查。",
+      "covered": [
+        "愿望筛选",
+        "体验最重要结果",
+        "辨认自身障碍",
+        "区分可行性",
+        "针对障碍写计划",
+        "不同目标的应用",
+        "跟踪与调整"
+      ],
+      "excluded": [
+        "只靠积极想象实现目标",
+        "用设想替代外部资源或专业帮助",
+        "把有限领域的随机结果外推到所有人"
+      ],
+      "links": [
+        {
+          "label": "原版馆藏目录",
+          "url": "https://catalog.freelibrary.org/Record/1966909/TOC"
+        },
+        {
+          "label": "作者四步练习",
+          "url": "https://woopmylife.org/en/practice"
+        }
+      ]
+    },
+    {
+      "book": "gottman",
+      "basis": "1999 原版西译、2015 英文修订版与 2024 简体升级版均已逐章核到关键正文。第 6 章回应率在不同版次有差异，2024 简体纸本对应段落及可复算的分组数据待查。",
+      "covered": [
+        "更新彼此近况",
+        "具体欣赏",
+        "接住日常连接",
+        "接纳影响",
+        "可解决的分歧",
+        "长期僵局背后的在意点",
+        "共同意义",
+        "暂停与修复"
+      ],
+      "excluded": [
+        "离婚预测个体化",
+        "把互动观察转成诊断工具",
+        "让沟通脚本替代人身安全处理或专业照护",
+        "复制书中完整问卷"
+      ],
+      "links": [
+        {
+          "label": "修订版馆藏目录",
+          "url": "https://librarycatalog.ssw.edu/bib/190923"
+        },
+        {
+          "label": "研究所方法介绍",
+          "url": "https://www.gottman.com/about/the-gottman-method/"
+        }
+      ]
+    },
+    {
+      "book": "miller",
+      "basis": "英文第 9 版、王伟平 2024 简体第 8 版第 1–14 章均已核到关键正文。部分案例、纸本定位和参考文献仍待查。",
+      "covered": [
+        "依恋与社会认知",
+        "吸引中的渐进表达",
+        "证据辨别",
+        "沟通和互相依赖",
+        "友谊与支持",
+        "冲突以及关系维护",
+        "边界与安全",
+        "分离后的调整"
+      ],
+      "excluded": [
+        "量表及章节原文",
+        "性知识、暴力识别或治疗诊断工具",
+        "用群体相关性给伴侣贴标签",
+        "个体化关系预测"
+      ],
+      "links": [
+        {
+          "label": "出版社教材目录",
+          "url": "https://www.mheducation.com/highered/product/intimate-relationships-miller.html"
+        }
+      ]
+    },
+    {
+      "book": "love-languages",
+      "basis": "2004、2010 和 2015 年英文版各章及书后问卷或问答已有可读正文。杜霞 2023 简体版有授权试读前两章和第 3–13 章零散摘引，后半连续正文及问卷全页待查。",
+      "covered": [
+        "肯定",
+        "相处时间",
+        "礼物",
+        "实际协助",
+        "同意的身体接触",
+        "问当下需要",
+        "多方式表达",
+        "修正错配与记分",
+        "检视分型和配对证据"
+      ],
+      "excluded": [
+        "测出唯一主要爱语",
+        "配对分数或按性别评测",
+        "保证爱情或满意度提升",
+        "为取得同意施压"
+      ],
+      "links": [
+        {
+          "label": "高校馆藏目录",
+          "url": "https://library.mru.edu/5-love-languages-secret-love-lasts"
+        },
+        {
+          "label": "对核心主张的研究综述",
+          "url": "https://doi.org/10.1177/09637214231217663"
+        }
+      ]
+    },
+    {
+      "book": "mars-venus",
+      "basis": "英文版、2015 简体升级版与苏晴 1996 简体版第 1–13 章均已核到关键正文。苏晴译 2026 繁中第六版读到第 1–4 章选页，其余连续章文待查。",
+      "covered": [
+        "倾听和建议",
+        "需要与协商",
+        "独处及恢复对话",
+        "困难感受的表达",
+        "请托与拒绝",
+        "误解核对",
+        "关心与长期支持",
+        "对刻板假设的证据检视"
+      ],
+      "excluded": [
+        "火星金星式男女本质二分",
+        "橡皮筋和波浪的生理化解释",
+        "按性别角色给伴侣记分或操控",
+        "用书中话术代替治疗和安全支持"
+      ],
+      "links": [
+        {
+          "label": "授权书目章节预览",
+          "url": "https://books.google.com/books/about/Men_Are_from_Mars_Women_Are_from_Venus.html?id=gOa0hfqT-M8C"
+        },
+        {
+          "label": "与性别二分主张相关的研究综合",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/16173891/"
+        }
+      ]
+    }
+  ]
+}

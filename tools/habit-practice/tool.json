@@ -1,0 +1,14 @@
+{
+  "title": "习惯实验室",
+  "description": "把小习惯接到稳定的日常情境上，记录遇到的阻碍，每周试一个调整。记录保存在本机。",
+  "version": "0.3.0",
+  "category": "productivity",
+  "icon": "check",
+  "icon_style": "solid",
+  "icon_color": "#28614c",
+  "entry": "index.html",
+  "access": "public",
+  "offline": true,
+  "permissions": {"schema": 1},
+  "notes": "试用原型，重新设计行动计划、练习记录与每周复盘的界面。"
+}

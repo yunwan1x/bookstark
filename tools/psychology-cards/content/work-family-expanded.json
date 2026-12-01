@@ -1,0 +1,3141 @@
+{
+  "books": [],
+  "cards": [
+    {
+      "id": "w-courage-comparison-track",
+      "domain": "work",
+      "book": "courage",
+      "model": "比较与自我参照",
+      "title": "同组同事总比你快，怎么找自己的进步？",
+      "short": "一比较就觉得落后",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "同事更优秀 攀比 比较 自卑 落后",
+      "layout": "flow",
+      "diagramTitle": "用同类样本看自己改善在哪",
+      "nodes": [
+        [
+          "最近一次",
+          "同类任务实际用时"
+        ],
+        [
+          "可改一环",
+          "哪一步最耗时"
+        ],
+        [
+          "下回验证",
+          "换一种做法后再记一次"
+        ]
+      ],
+      "action": "选最近两次条件相近的任务，只比一项具体指标，再找一个能向同事请教的问题。",
+      "limit": "任务资源、分工和熟练度会影响速度。比较适合找线索，不能据此评价人的价值。",
+      "source": "岸见一郎、古贺史健《被讨厌的勇气》第二夜 · 人生不是竞争",
+      "kind": "书中思想框架",
+      "evidence": "第二夜的哲人主张用自己想达到的状态作参照。卡片将这个观点转成一次任务复盘，先比较条件相近的两次任务，再向同事请教一个具体做法。",
+      "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969"
+    },
+    {
+      "id": "w-courage-ask-peer",
+      "domain": "work",
+      "book": "courage",
+      "model": "横向关系",
+      "title": "想请教同事，又怕显得自己不够专业？",
+      "short": "不敢开口请教",
+      "tags": [
+        "怕出错",
+        "反馈"
+      ],
+      "keywords": "请教 同事 求助 不专业 怕问问题",
+      "layout": "flow",
+      "diagramTitle": "把请教设计成一次具体的协作",
+      "nodes": [
+        [
+          "先说试过什么",
+          "两种表格结构都试过"
+        ],
+        [
+          "缩小问题",
+          "哪种便于核对缺失值"
+        ],
+        [
+          "留出选择",
+          "对方决定何时有空"
+        ]
+      ],
+      "action": "「我已经按 A、B 两种方式排了。你这周有十分钟帮我看哪种更便于核对吗？」",
+      "limit": "尊重对方时间与知识产权。高风险任务对应请教有权限的人。",
+      "source": "岸见一郎与古贺史健 · 被讨厌的勇气（阅读导引）",
+      "kind": "书中思想框架",
+      "evidence": "出版方的分夜导读可核对书中有关比较、认可、责任、共同体与当下行动的讨论。这里把概念转成职场反思练习。",
+      "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "直接问对方是否有时间，比默认他必须回答更清楚。"
+        }
+      ]
+    },
+    {
+      "id": "w-courage-quiet-contribution",
+      "domain": "work",
+      "book": "courage",
+      "model": "贡献感与共同体",
+      "title": "忙完了没人看到，怎样留下有用的记录？",
+      "short": "做幕后工作没被看见",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "幕后工作 劳动没有被认可 信用 被忽略",
+      "layout": "flow",
+      "diagramTitle": "先看帮助了谁，再确认归属",
+      "nodes": [
+        [
+          "具体帮助",
+          "发现了一处即将重复的工作"
+        ],
+        [
+          "可见记录",
+          "补进共同记录并标明各人贡献"
+        ],
+        [
+          "需要沟通",
+          "明确复盘时如何归属"
+        ]
+      ],
+      "action": "在周报写一条可核对的贡献和团队效果，列清协作者；如归属有争议，请负责人确认。",
+      "limit": "贡献感练习和公平承认是两件可同时推进的事。遇到成果被冒领时需要记录和适当渠道。",
+      "source": "岸见一郎与古贺史健 · 被讨厌的勇气（阅读导引）",
+      "kind": "书中思想框架",
+      "evidence": "出版方的分夜导读可核对书中有关比较、认可、责任、共同体与当下行动的讨论。这里把概念转成职场反思练习。",
+      "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969"
+    },
+    {
+      "id": "w-courage-not-invited",
+      "domain": "work",
+      "book": "courage",
+      "model": "归属感与自我接纳",
+      "title": "没被拉进一个群，心里一直犯嘀咕？",
+      "short": "被遗漏后怀疑不属于团队",
+      "tags": [
+        "委屈",
+        "怕出错"
+      ],
+      "keywords": "没被拉群 被遗漏 群聊 归属 排斥",
+      "layout": "flow",
+      "diagramTitle": "分别核对权限需要和社交感受",
+      "nodes": [
+        [
+          "实际需要",
+          "我是否负责群里的决定"
+        ],
+        [
+          "可提请求",
+          "需要时请补权限"
+        ],
+        [
+          "保留判断",
+          "原因等交流后再确认"
+        ]
+      ],
+      "action": "如果它影响工作，问「我负责 A 的交付，是否需要加入这个群或从哪里同步结果？」",
+      "limit": "一次未邀请不能证明你受到排斥。反复被排除在必要信息之外，应核对沟通和职责流程。",
+      "source": "岸见一郎与古贺史健 · 被讨厌的勇气（阅读导引）",
+      "kind": "书中思想框架",
+      "evidence": "出版方的分夜导读可核对书中有关比较、认可、责任、共同体与当下行动的讨论。这里把概念转成职场反思练习。",
+      "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969",
+      "relatedBooks": [
+        "burns"
+      ],
+      "relatedMethods": [
+        {
+          "book": "burns",
+          "use": "若正在把遗漏直接解释成不受欢迎，先把观察和推断分开。"
+        }
+      ]
+    },
+    {
+      "id": "w-courage-perform-caring",
+      "domain": "work",
+      "book": "courage",
+      "model": "认可与自我决定",
+      "title": "为了显得积极，总答应根本不想参加的活动？",
+      "short": "为了被喜欢而默认参加",
+      "tags": [
+        "拒绝",
+        "委屈"
+      ],
+      "keywords": "团建 加入 聚会 想讨好 认可 不想参加",
+      "layout": "flow",
+      "diagramTitle": "把参加理由分成职责和自主选择",
+      "nodes": [
+        [
+          "职责确认",
+          "活动是否涉及必需工作"
+        ],
+        [
+          "个人理由",
+          "我是否想去或能去"
+        ],
+        [
+          "明确回应",
+          "愿去就确认，不方便就说清"
+        ]
+      ],
+      "action": "先确认活动性质，再选一句符合实际的话。「这次晚间聚会我不参加，明早需要我补同步的话可以发给我。」",
+      "limit": "团队活动可能有实际工作安排。先核对职责、时间和沟通场合。",
+      "source": "岸见一郎与古贺史健 · 被讨厌的勇气（阅读导引）",
+      "kind": "书中思想框架",
+      "evidence": "出版方的分夜导读可核对书中有关比较、认可、责任、共同体与当下行动的讨论。这里把概念转成职场反思练习。",
+      "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969"
+    },
+    {
+      "id": "w-courage-self-accept",
+      "domain": "work",
+      "book": "courage",
+      "model": "自我接纳与行动边界",
+      "title": "发现一项工作不擅长，怎么提支持而不先骂自己？",
+      "short": "承认短处又想继续推进",
+      "tags": [
+        "怕出错",
+        "反馈"
+      ],
+      "keywords": "能力不足 缺点 不擅长 需要帮助 接纳",
+      "layout": "flow",
+      "diagramTitle": "把暂时不足写成资源需求",
+      "nodes": [
+        [
+          "当前表现",
+          "第一次用这套公式还有错"
+        ],
+        [
+          "任务需要",
+          "交付前要做数据校验"
+        ],
+        [
+          "可获帮助",
+          "例子与一次复核"
+        ]
+      ],
+      "action": "把「我就是不行」改写成「我还不熟这个公式，今天需要一个样例和一次复核」。带着现有尝试去求助。",
+      "limit": "这是反思与协作练习。岗位要求和相关训练仍应另行确认。",
+      "source": "岸见一郎与古贺史健 · 被讨厌的勇气（阅读导引）",
+      "kind": "书中思想框架",
+      "evidence": "出版方的分夜导读可核对书中有关比较、认可、责任、共同体与当下行动的讨论。这里把概念转成职场反思练习。",
+      "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969",
+      "relatedBooks": [
+        "mindset"
+      ],
+      "relatedMethods": [
+        {
+          "book": "mindset",
+          "use": "用具体卡点找资源和策略，持续观察变化。"
+        }
+      ]
+    },
+    {
+      "id": "w-courage-rivalry",
+      "domain": "work",
+      "book": "courage",
+      "model": "竞争心与关系目标",
+      "title": "同事提另一个方案，你只想把他辩倒？",
+      "short": "讨论变成争输赢",
+      "tags": [
+        "冲突",
+        "烦躁"
+      ],
+      "keywords": "竞争 争输赢 辩论 互相攻击 提案",
+      "layout": "flow",
+      "diagramTitle": "把赢的目标换成一次公平的比较",
+      "nodes": [
+        [
+          "我在竞争什么",
+          "谁的方案被选"
+        ],
+        [
+          "共同目标",
+          "让用户少等一步"
+        ],
+        [
+          "共同标准",
+          "验证耗时和出错率"
+        ]
+      ],
+      "action": "先请对方一起定两个指标，再分别拿自己的方案做同样的验证。现场只讨论结果与限制。",
+      "limit": "不是每种意见都能实验检验。涉及价值取舍时需明确决策权和相关方。",
+      "source": "岸见一郎与古贺史健 · 被讨厌的勇气（阅读导引）",
+      "kind": "书中思想框架",
+      "evidence": "出版方的分夜导读可核对书中有关比较、认可、责任、共同体与当下行动的讨论。这里把概念转成职场反思练习。",
+      "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "先说双方都希望达成的结果，再问两种方案分别解决什么问题。"
+        }
+      ]
+    },
+    {
+      "id": "w-courage-today-step",
+      "domain": "work",
+      "book": "courage",
+      "model": "具体行动与当下",
+      "title": "一年目标想得很清楚，今天却不知做什么？",
+      "short": "目标太远无法找到下一步",
+      "tags": [
+        "拖延",
+        "太难开始"
+      ],
+      "keywords": "当下 长期目标 不知道该做什么 职业规划",
+      "layout": "flow",
+      "diagramTitle": "把远期愿望接到现在能完成的动作",
+      "nodes": [
+        [
+          "愿望",
+          "独立带一个项目"
+        ],
+        [
+          "本周练习",
+          "先跟一场需求访谈"
+        ],
+        [
+          "今天动作",
+          "约时间和确认听访谈权限"
+        ]
+      ],
+      "action": "把未来目标下面补一行「今天结束前我会完成哪一个具体动作」，做完后再定下一个。",
+      "limit": "短期行动不能替代方向复盘和必要授权。先确认所选动作安全、合理且有价值。",
+      "source": "岸见一郎与古贺史健 · 被讨厌的勇气（阅读导引）",
+      "kind": "书中思想框架",
+      "evidence": "出版方的分夜导读可核对书中有关比较、认可、责任、共同体与当下行动的讨论。这里把概念转成职场反思练习。",
+      "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969",
+      "relatedBooks": [
+        "fogg"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "若动作仍然太大，缩成预约或拟一条消息。"
+        }
+      ]
+    },
+    {
+      "id": "w-burns-filter",
+      "domain": "work",
+      "book": "burns",
+      "model": "心理过滤",
+      "title": "评审夸了三点，你却只记住最后那一句批评？",
+      "short": "被一点负面反馈盖住其他信息",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "负面过滤 心理过滤 只记得批评 评价",
+      "layout": "flow",
+      "diagramTitle": "完整记录一轮反馈",
+      "nodes": [
+        [
+          "保留部分",
+          "复述评审认可的具体做法"
+        ],
+        [
+          "修订部分",
+          "写下批评提到的问题"
+        ],
+        [
+          "安排动作",
+          "先改优先级的一条"
+        ]
+      ],
+      "action": "把收到的反馈原样分两栏，各写一条。若只有批评，就记录尚无其他反馈，等有信息再补。",
+      "limit": "反馈来源可能有局限。完整记录帮助理解本轮信息，不能替代独立验收。",
+      "source": "戴维·D. 伯恩斯 · 作者公开的认知扭曲说明",
+      "kind": "书中认知练习",
+      "evidence": "作者介绍识别自动想法、核查证据及形成较平衡表述的认知练习。这些工作场景是改写。",
+      "url": "https://feelinggood.com/2014/01/06/secrets-of-self-esteem-2-negative-and-positive-distortions/"
+    },
+    {
+      "id": "w-burns-label",
+      "domain": "work",
+      "book": "burns",
+      "model": "贴标签",
+      "title": "一次忘记抄送，就给自己下结论“我很不靠谱”？",
+      "short": "把一次错误当成身份",
+      "tags": [
+        "怕出错",
+        "委屈"
+      ],
+      "keywords": "标签 一次出错 一封邮件 否定自己 羞耻",
+      "layout": "flow",
+      "diagramTitle": "把身份评价改写成可修正的动作",
+      "nodes": [
+        [
+          "标签",
+          "我不靠谱"
+        ],
+        [
+          "具体情况",
+          "这封邮件少抄送了项目经理"
+        ],
+        [
+          "改法",
+          "加发送前的收件人核对"
+        ]
+      ],
+      "action": "用「何时、哪一步、缺什么」写一句实际经过。然后只改变一个检查动作。",
+      "limit": "重复遗漏可能需要系统支持、工作量调整或流程改造。自我反思只是其中一步。",
+      "source": "戴维·D. 伯恩斯 · 作者公开的认知扭曲说明",
+      "kind": "书中认知练习",
+      "evidence": "作者介绍识别自动想法、核查证据及形成较平衡表述的认知练习。这些工作场景是改写。",
+      "url": "https://feelinggood.com/2014/01/06/secrets-of-self-esteem-2-negative-and-positive-distortions/",
+      "relatedBooks": [
+        "atomic"
+      ],
+      "relatedMethods": [
+        {
+          "book": "atomic",
+          "use": "若反复漏一步，可将清单放在发送动作旁。"
+        }
+      ]
+    },
+    {
+      "id": "w-burns-positive-discount",
+      "domain": "work",
+      "book": "burns",
+      "model": "否定正面反馈",
+      "title": "客户说做得好，你觉得他只是在客套？",
+      "short": "习惯抹掉正向信息",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "客套 否定积极 成果 认可 只记坏事",
+      "layout": "flow",
+      "diagramTitle": "让正面证据留在记录里",
+      "nodes": [
+        [
+          "收到的信息",
+          "对方说新增查询很省时间"
+        ],
+        [
+          "可核对指标",
+          "是否少了一个查找步骤"
+        ],
+        [
+          "保留结论",
+          "当前方法在这次场景有帮助"
+        ]
+      ],
+      "action": "把实际赞许和对应的工作证据记下来。把「可能客套」留作一种可能，再观察另一条具体反馈。",
+      "limit": "一条赞许不足以代表总体表现。关键判断仍看多来源与标准。",
+      "source": "戴维·D. 伯恩斯 · 作者公开的认知扭曲说明",
+      "kind": "书中认知练习",
+      "evidence": "作者介绍识别自动想法、核查证据及形成较平衡表述的认知练习。这些工作场景是改写。",
+      "url": "https://feelinggood.com/2014/01/06/secrets-of-self-esteem-2-negative-and-positive-distortions/"
+    },
+    {
+      "id": "w-burns-emotional-reason",
+      "domain": "work",
+      "book": "burns",
+      "model": "情绪化推理",
+      "title": "越紧张越觉得今天一定会讲砸？",
+      "short": "把紧张当成失败的预言",
+      "tags": [
+        "怕出错"
+      ],
+      "keywords": "情绪推理 紧张 演讲 讲砸 焦虑",
+      "layout": "flow",
+      "diagramTitle": "分别看当下感受和准备状态",
+      "nodes": [
+        [
+          "感受",
+          "现在心慌，很怕忘词"
+        ],
+        [
+          "准备",
+          "已演练开场，数据已核对"
+        ],
+        [
+          "下一步",
+          "带一张提示卡，先讲开头"
+        ]
+      ],
+      "action": "准备不足就补一件具体的事；准备已到位，就允许紧张存在，按计划试讲第一句。",
+      "limit": "紧张可能是有用的风险信号。身体症状强烈或持续时可暂停并寻求合适支持。",
+      "source": "戴维·D. 伯恩斯 · 作者公开的认知扭曲说明",
+      "kind": "书中认知练习",
+      "evidence": "作者介绍识别自动想法、核查证据及形成较平衡表述的认知练习。这些工作场景是改写。",
+      "url": "https://feelinggood.com/2014/01/06/secrets-of-self-esteem-2-negative-and-positive-distortions/"
+    },
+    {
+      "id": "w-burns-should-rule",
+      "domain": "work",
+      "book": "burns",
+      "model": "应该化表达",
+      "title": "满脑子“我应该一次就做好”，怎么松一点？",
+      "short": "用过高的应该压住自己",
+      "tags": [
+        "怕出错",
+        "反馈"
+      ],
+      "keywords": "应该 一次做好 完美 规则 压力",
+      "layout": "flow",
+      "diagramTitle": "把额外要求改成合理的标准",
+      "nodes": [
+        [
+          "脑内规定",
+          "第一次就不能出错"
+        ],
+        [
+          "实际标准",
+          "草案可错但需标注假设"
+        ],
+        [
+          "可调整项",
+          "留一次审阅机会"
+        ]
+      ],
+      "action": "用「按本次约定，我先做到……」重写其中一句应该。然后和对方确认验收范围。",
+      "limit": "安全、法律和岗位硬性要求仍需遵守。这里调整的是多加给自己的要求。",
+      "source": "戴维·D. 伯恩斯 · 作者公开的认知扭曲说明",
+      "kind": "书中认知练习",
+      "evidence": "作者介绍识别自动想法、核查证据及形成较平衡表述的认知练习。这些工作场景是改写。",
+      "url": "https://feelinggood.com/2014/01/06/secrets-of-self-esteem-2-negative-and-positive-distortions/"
+    },
+    {
+      "id": "w-burns-anger-expectation",
+      "domain": "work",
+      "book": "burns",
+      "model": "解释与期望",
+      "title": "同事没按约定来，你一开口就想说重话？",
+      "short": "被违约后容易上火",
+      "tags": [
+        "烦躁",
+        "冲突"
+      ],
+      "keywords": "愤怒 迟到 违约 发火 同事 不在乎",
+      "layout": "flow",
+      "diagramTitle": "让合理不满带到可执行的反馈",
+      "nodes": [
+        [
+          "事实",
+          "今天约九点交接，九点半未到"
+        ],
+        [
+          "我的解读",
+          "他根本不在乎"
+        ],
+        [
+          "想解决什么",
+          "延迟时提前通知"
+        ]
+      ],
+      "action": "情绪降到能表述时说「今天交接晚了半小时。下次预计延迟能提前在群里说吗？」",
+      "limit": "确有违约时可以明确指出。涉及骚扰或危险时应优先离开并按正式流程处理。",
+      "source": "戴维·D. 伯恩斯 · Feeling Good（书目与认知练习）",
+      "kind": "书中认知练习",
+      "evidence": "作者介绍识别自动想法、核查证据及形成较平衡表述的认知练习。这些工作场景是改写。",
+      "url": "https://feelinggood.com/books/",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "发出具体、可答的请求，确认对方是否能执行。"
+        }
+      ]
+    },
+    {
+      "id": "w-burns-attribute-success",
+      "domain": "work",
+      "book": "burns",
+      "model": "归因与成就",
+      "title": "项目做成了，你只会说“都是运气”？",
+      "short": "把自己的成功全归给运气",
+      "tags": [
+        "反馈",
+        "委屈"
+      ],
+      "keywords": "都是运气 成就 自信 不敢承认 成功",
+      "layout": "flow",
+      "diagramTitle": "允许运气和技能同时存在",
+      "nodes": [
+        [
+          "外部因素",
+          "同事及时提供材料"
+        ],
+        [
+          "我的做法",
+          "提前发现矛盾并复核"
+        ],
+        [
+          "能复用的准备",
+          "下次也加数据核对"
+        ]
+      ],
+      "action": "写下一项有帮助的外部条件和一项可复用的个人动作。下个项目只保留这一项动作。",
+      "limit": "成绩还受团队、环境与机会影响。归因练习适合复盘，不能替代公平分工与承认。",
+      "source": "戴维·D. 伯恩斯 · Feeling Good（书目与认知练习）",
+      "kind": "书中认知练习",
+      "evidence": "作者介绍识别自动想法、核查证据及形成较平衡表述的认知练习。这些工作场景是改写。",
+      "url": "https://feelinggood.com/books/"
+    },
+    {
+      "id": "w-burns-start-by-timer",
+      "domain": "work",
+      "book": "burns",
+      "model": "行动启动与情绪记录",
+      "title": "等有心情才写文档，结果一上午都没动？",
+      "short": "等状态好了才做",
+      "tags": [
+        "拖延",
+        "太难开始"
+      ],
+      "keywords": "拖延 没有心情 等状态 五分钟 开始",
+      "layout": "flow",
+      "diagramTitle": "先试很短的一段，再观察感受",
+      "nodes": [
+        [
+          "行动前",
+          "写下此刻想回避什么"
+        ],
+        [
+          "试五分钟",
+          "只列待补材料"
+        ],
+        [
+          "结束后",
+          "记下是否更清楚或更累"
+        ]
+      ],
+      "action": "挑一段不会引入风险的小任务，计时五分钟。到点可以停，记录行动前后的差别。",
+      "limit": "这不是治疗流程，也不要求逼着自己继续。疲劳或资源不足时优先调节任务和休息。",
+      "source": "戴维·D. 伯恩斯 · 回顾书中的拖延练习",
+      "kind": "书中认知练习",
+      "evidence": "伯恩斯用书中的拖延练习说明如何把难启动的任务拆小。卡片设置的 5 分钟计时是应用示例。",
+      "url": "https://feelinggood.com/2017/09/18/053-ask-david-i-dont-feel-like-doing-it-quick-cure-for-procrastinators/amp/",
+      "relatedBooks": [
+        "procrastination"
+      ],
+      "relatedMethods": [
+        {
+          "book": "procrastination",
+          "use": "若回避来自害怕评价，先定义一个不交付的试写版本。"
+        }
+      ]
+    },
+    {
+      "id": "w-nvc-feel-vs-verdict",
+      "domain": "work",
+      "book": "nvc",
+      "model": "感受与判断",
+      "title": "想说“你不尊重我”，怎样先说出实际影响？",
+      "short": "把评判当作感受开场",
+      "tags": [
+        "委屈",
+        "冲突"
+      ],
+      "keywords": "被不尊重 感受 判断 不重视 日程",
+      "layout": "compare",
+      "diagramTitle": "说自己的体验和所在意的事",
+      "nodes": [
+        [
+          "评判别人",
+          "你不把我的时间当回事"
+        ],
+        [
+          "我的体验",
+          "我有点着急，希望能提前调整日程"
+        ]
+      ],
+      "action": "「我收到通知时有些着急，因为当天已有安排。下次能提前一天告诉我吗？」",
+      "limit": "存在实际歧视、贬低或威胁时仍应陈述事实并寻求支持，沟通练习不能承担组织的处理责任。",
+      "source": "卢森堡 · 非暴力沟通（出版社资料）",
+      "kind": "书中沟通框架",
+      "evidence": "作者用观察、感受、需要、请求组织沟通，也区分倾听与回应。话术用于示范，未由书中材料验证具体效果。",
+      "url": "https://nonviolentcommunication.com/product/nvc/"
+    },
+    {
+      "id": "w-nvc-need-strategy",
+      "domain": "work",
+      "book": "nvc",
+      "model": "需要与策略",
+      "title": "非要同事开实时进度表，真的只有这一个办法吗？",
+      "short": "为具体解决办法争执",
+      "tags": [
+        "冲突",
+        "反馈"
+      ],
+      "keywords": "需要 策略 替代方案 进度表 争论",
+      "layout": "flow",
+      "diagramTitle": "先确认底层目的，再比较两种办法",
+      "nodes": [
+        [
+          "我提出的策略",
+          "每隔一小时填进度表"
+        ],
+        [
+          "真正需要",
+          "及早看见会延期的事项"
+        ],
+        [
+          "替代选择",
+          "工作日一次同步加异常提醒"
+        ]
+      ],
+      "action": "「我主要想早点知道哪里可能延期。你更方便每天同步一次，还是在发现风险时发提醒？」",
+      "limit": "汇报频率受团队规范和工作负荷约束，安全关键任务须满足正式时限。",
+      "source": "卢森堡 · 非暴力沟通（出版社资料）",
+      "kind": "书中沟通框架",
+      "evidence": "作者用观察、感受、需要、请求组织沟通，也区分倾听与回应。话术用于示范，未由书中材料验证具体效果。",
+      "url": "https://nonviolentcommunication.com/product/nvc/"
+    },
+    {
+      "id": "w-nvc-give-choice",
+      "domain": "work",
+      "book": "nvc",
+      "model": "请求中的真实拒绝空间",
+      "title": "催别人周末帮忙，怎样给对方留个拒绝选项？",
+      "short": "请求听起来像命令",
+      "tags": [
+        "拒绝",
+        "冲突"
+      ],
+      "keywords": "提出请求 强制 命令 周末 帮助 同事",
+      "layout": "flow",
+      "diagramTitle": "给出所需帮助、可拒绝空间和备用路",
+      "nodes": [
+        [
+          "具体请求",
+          "周六核对一页数据"
+        ],
+        [
+          "选择空间",
+          "没空可以直接说"
+        ],
+        [
+          "备用方案",
+          "我会另约周一复核"
+        ]
+      ],
+      "action": "「你周六能抽十五分钟核对这一页吗？没空就直接说，我可以按周一的安排走。」",
+      "limit": "别把明确职责包装成自愿，也别在对方拒绝后惩罚。如果非做不可请说明权限和原因。",
+      "source": "卢森堡 · 非暴力沟通（出版社资料）",
+      "kind": "书中沟通框架",
+      "evidence": "作者用观察、感受、需要、请求组织沟通，也区分倾听与回应。话术用于示范，未由书中材料验证具体效果。",
+      "url": "https://nonviolentcommunication.com/product/nvc/"
+    },
+    {
+      "id": "w-nvc-hear-no",
+      "domain": "work",
+      "book": "nvc",
+      "model": "听到拒绝后澄清",
+      "title": "协作邀请被拒，怎么问清是没时间还是不合适？",
+      "short": "请求被拒之后不会接话",
+      "tags": [
+        "拒绝",
+        "委屈"
+      ],
+      "keywords": "被拒绝 对方拒绝 不方便 怎样回应",
+      "layout": "flow",
+      "diagramTitle": "允许拒绝，再问是否愿意补充",
+      "nodes": [
+        [
+          "接受回应",
+          "知道这次不方便"
+        ],
+        [
+          "可选追问",
+          "你愿不愿说一下卡在哪"
+        ],
+        [
+          "按情况调整",
+          "改时间、改范围或另找人"
+        ]
+      ],
+      "action": "先说「我知道了」，再问「如果方便说，是日期不合适，还是这个任务超出你能帮的范围？」",
+      "limit": "拒绝者可以不解释。对工作职责有争议应和有权分工的人讨论。",
+      "source": "卢森堡 · 非暴力沟通（出版社资料）",
+      "kind": "书中沟通框架",
+      "evidence": "作者用观察、感受、需要、请求组织沟通，也区分倾听与回应。话术用于示范，未由书中材料验证具体效果。",
+      "url": "https://nonviolentcommunication.com/product/nvc/"
+    },
+    {
+      "id": "w-nvc-reflect-heard",
+      "domain": "work",
+      "book": "nvc",
+      "model": "倾听与复述",
+      "title": "同事一直在抱怨流程，你赶着给建议怎么办？",
+      "short": "还没听完就准备给建议",
+      "tags": [
+        "烦躁",
+        "反馈"
+      ],
+      "keywords": "倾听 建议 同事 抱怨 复述 听不下去",
+      "layout": "flow",
+      "diagramTitle": "先确认听到了什么，再问建议时机",
+      "nodes": [
+        [
+          "复述只到事实",
+          "改动三次且没留记录"
+        ],
+        [
+          "请对方校正",
+          "我理解对了吗"
+        ],
+        [
+          "询问偏好",
+          "想说一会儿还是一起找办法"
+        ]
+      ],
+      "action": "等对方停顿时问「你最累的是每次都得重新核对，对吗？你想先聊聊，还是一起看看怎么记录？」",
+      "limit": "对方也可以选择暂时不谈。复述是核对理解，不应假定自己知道他的真实感受。",
+      "source": "卢森堡 · 非暴力沟通（出版社资料）",
+      "kind": "书中沟通框架",
+      "evidence": "作者用观察、感受、需要、请求组织沟通，也区分倾听与回应。话术用于示范，未由书中材料验证具体效果。",
+      "url": "https://nonviolentcommunication.com/product/nvc/",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "若双方记得的经过不同，先各说可核对的事件，再请对方补充。"
+        }
+      ]
+    },
+    {
+      "id": "w-nvc-text-jab",
+      "domain": "work",
+      "book": "nvc",
+      "model": "接收困难消息",
+      "title": "群里来一句“这也要我提醒”，怎么避免立刻回怼？",
+      "short": "收到刺耳工作消息想反击",
+      "tags": [
+        "委屈",
+        "冲突"
+      ],
+      "keywords": "群消息 刺耳 讽刺 回怼 被怼 阴阳怪气",
+      "layout": "flow",
+      "diagramTitle": "先稳住回应，再核对任务信息",
+      "nodes": [
+        [
+          "先暂停",
+          "不立刻发送第一版回复"
+        ],
+        [
+          "看见需求",
+          "可能需要明确谁在跟进"
+        ],
+        [
+          "给下一步",
+          "说清当前进展和时间"
+        ]
+      ],
+      "action": "先把反击留在草稿。回复「我正在核对这一项，三点前更新。你指的是 A 页还是 B 页？」",
+      "limit": "暂停不等于接受无礼。反复针对个人的言语应保存记录并走合适渠道。",
+      "source": "Jim 与 Jori Manske · 回应困难信息的四个方向",
+      "kind": "认证培训师补充材料",
+      "evidence": "两位 CNVC 认证培训师区分向内或向外责备，以及关注自己或他人的感受与需要。卡片用它帮助延缓未经核实的推断。",
+      "url": "https://www.nonviolentcommunication.com/bookshare/Four_Choices_for_Responding_To_a_Difficult_Message.pdf",
+      "relatedBooks": [
+        "burns"
+      ],
+      "relatedMethods": [
+        {
+          "book": "burns",
+          "use": "区分确实说过的话与对对方动机的猜测。"
+        }
+      ]
+    },
+    {
+      "id": "w-nvc-thank-specific",
+      "domain": "work",
+      "book": "nvc",
+      "model": "具体地表达感谢",
+      "title": "想谢同事帮忙，怎么让对方知道哪一点有帮助？",
+      "short": "只会回一句谢谢辛苦",
+      "tags": [
+        "反馈"
+      ],
+      "keywords": "感谢 赞扬 同事 忙 笼统表扬",
+      "layout": "flow",
+      "diagramTitle": "指出行为和它带来的实际帮助",
+      "nodes": [
+        [
+          "对方实际做了什么",
+          "把三条客户问题归组"
+        ],
+        [
+          "它带来的帮助",
+          "我能及时核对缺项"
+        ],
+        [
+          "表达感谢",
+          "当面或用短消息说清"
+        ]
+      ],
+      "action": "「你把问题按客户归好了，我今天核对少查了两遍。谢谢你整理这一步。」",
+      "limit": "称谢用来表达真实感受和影响。勿以称赞换取额外承诺。",
+      "source": "卢森堡 · 表达感谢",
+      "kind": "作者方法资料",
+      "evidence": "出版社把感谢表达归纳为指出行为、你被满足的需要与自己的感受。此处改写成同事间的感谢。",
+      "url": "https://nonviolentcommunication.com/learn-nonviolent-communication/nvc-gratitude/"
+    },
+    {
+      "id": "w-nvc-anger-boundary",
+      "domain": "work",
+      "book": "nvc",
+      "model": "把愤怒译成明确的需要",
+      "title": "别人直接改了你的客户承诺，怎么先把事情拉回来？",
+      "short": "客户承诺被擅自修改",
+      "tags": [
+        "冲突",
+        "烦躁"
+      ],
+      "keywords": "愤怒 口径 承诺 客户 邮件 擅作主张",
+      "layout": "flow",
+      "diagramTitle": "先暂停继续变更，再讨论受影响的需要",
+      "nodes": [
+        [
+          "事实",
+          "外发日期被从周五改到周三"
+        ],
+        [
+          "需要",
+          "统一承诺与对外口径"
+        ],
+        [
+          "请求",
+          "一起确认日期与发件人"
+        ]
+      ],
+      "action": "「我看到邮件把日期提前了。我需要对客户口径一致。我们现在先确定谁确认日期、谁发更正。」",
+      "limit": "越权改动可以直接说明，涉及业务风险先通知授权人员。卡片提供表达方式，不负责认定权责。",
+      "source": "卢森堡 · 愤怒与需要",
+      "kind": "作者方法资料",
+      "evidence": "作者资料建议觉察愤怒中的评判，进一步弄清受影响的需要，并用可执行请求表达。这是沟通框架。",
+      "url": "https://nonviolentcommunication.com/learn-nonviolent-communication/nvc-anger/",
+      "relatedBooks": [
+        "courage"
+      ],
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "把自己能决定的应对与团队审批分开。修改承诺的权限按现有规则确认。"
+        }
+      ]
+    },
+    {
+      "id": "w-crucial-choose-topic",
+      "domain": "work",
+      "book": "crucial",
+      "model": "选对议题",
+      "title": "同一个毛病第三次出现，还只谈这一次吗？",
+      "short": "异常重复发生但每次单独聊",
+      "tags": [
+        "反馈",
+        "冲突"
+      ],
+      "keywords": "选议题 重复错误 第三次 模式 关系",
+      "layout": "flow",
+      "diagramTitle": "决定是在谈一件事、重复模式还是信任影响",
+      "nodes": [
+        [
+          "一次情况",
+          "周一复核没完成"
+        ],
+        [
+          "重复模式",
+          "三周中有两次漏掉"
+        ],
+        [
+          "关系影响",
+          "以后需要换一种托付办法"
+        ]
+      ],
+      "action": "「今天的缺项先补。这个月类似问题出现过两次，我想另约十五分钟看一下流程怎么改。」",
+      "limit": "涉及员工业绩或正式归责时应引用可核对记录，避免基于少数传闻定性。",
+      "source": "格雷尼等《关键对话》简体第 3 版第 3 章第 37–39 页",
+      "kind": "书中沟通框架",
+      "evidence": "书中用反复打断和谈话陷入循环说明选题的重要性，接着区分一次事件、反复模式和关系影响。卡片把这个区分应用在多次漏项的场景。",
+      "url": "https://img12.360buyimg.com/shaidan/jfs/t1/570309/19/5923/2117868/6af40fe6F78fde02e/00a9f2cb301d002e.jpg"
+    },
+    {
+      "id": "w-crucial-silence-check",
+      "domain": "work",
+      "book": "crucial",
+      "model": "识别谈话状态",
+      "title": "会上没人反对，散会又都说有问题？",
+      "short": "现场沉默被理解为共识",
+      "tags": [
+        "冲突",
+        "反馈"
+      ],
+      "keywords": "会议沉默 不敢说 没反对 共识 异议 匿名",
+      "layout": "flow",
+      "diagramTitle": "明确征求异议并给其他回应方式",
+      "nodes": [
+        [
+          "看到的状态",
+          "现场很安静"
+        ],
+        [
+          "邀请不同意见",
+          "各自写一条风险"
+        ],
+        [
+          "允许事后补充",
+          "下午前私发反馈也可以"
+        ]
+      ],
+      "action": "「目前我没听到反对。请大家先写一条最大风险，不方便现场说的可以今天发给我。」",
+      "limit": "沉默可能表示在想、怕风险或没意见。请给具体回应渠道，禁止报复性处理。",
+      "source": "格雷尼等 · 关键对话第三版（公开目录）",
+      "kind": "书中沟通框架",
+      "evidence": "目录和读者资料覆盖选题、谈话目标、事实与解释、恢复安全、表达和倾听立场、落实行动。卡片是工作场景重写。",
+      "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html"
+    },
+    {
+      "id": "w-crucial-tentative-view",
+      "domain": "work",
+      "book": "crucial",
+      "model": "说明立场并邀请纠正",
+      "title": "你怀疑数据口径错了，怎样开场才给别人留余地？",
+      "short": "数据可能错了，怕冒犯他人",
+      "tags": [
+        "怕出错",
+        "反馈"
+      ],
+      "keywords": "数据错误 口径 质疑 提问 留余地",
+      "layout": "flow",
+      "diagramTitle": "先报能查的事实，再说暂时理解",
+      "nodes": [
+        [
+          "可查事实",
+          "分组相加比合计多十条"
+        ],
+        [
+          "我的判断",
+          "可能含了重复项"
+        ],
+        [
+          "邀请核对",
+          "我们能一起看分组规则吗"
+        ]
+      ],
+      "action": "「我重算时看到分组比合计多十条。我猜可能有重复，能一起检查一下吗？」",
+      "limit": "如果错误对客户、安全或合规有影响，还需要按正式流程报告。未知部分留作待查。",
+      "source": "格雷尼等 · 关键对话第三版（公开目录）",
+      "kind": "书中沟通框架",
+      "evidence": "目录和读者资料覆盖选题、谈话目标、事实与解释、恢复安全、表达和倾听立场、落实行动。卡片是工作场景重写。",
+      "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html"
+    },
+    {
+      "id": "w-crucial-listen-path",
+      "domain": "work",
+      "book": "crucial",
+      "model": "探索对方的思考路径",
+      "title": "对方不同意提案，怎样问到真正卡住的地方？",
+      "short": "听见反对却不知道原因",
+      "tags": [
+        "反馈",
+        "冲突"
+      ],
+      "keywords": "听对方 探索不同意见 反对提案 复述",
+      "layout": "flow",
+      "diagramTitle": "询问、复述，再确认主要分歧",
+      "nodes": [
+        [
+          "问开放问题",
+          "这方案哪部分让你担心"
+        ],
+        [
+          "复述",
+          " 先说你听到的条件"
+        ],
+        [
+          "确认先谈哪里",
+          "是交付时间还是成本"
+        ]
+      ],
+      "action": "听完说「我理解你担心现有人手撑不住。先把时间表和人员假设都摆出来，还是我漏听了别的？」",
+      "limit": "复述只代表暂时理解，允许对方纠正。实际担心可能需要机密渠道说明。",
+      "source": "格雷尼等 · 关键对话第三版（公开目录）",
+      "kind": "书中沟通框架",
+      "evidence": "目录和读者资料覆盖选题、谈话目标、事实与解释、恢复安全、表达和倾听立场、落实行动。卡片是工作场景重写。",
+      "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html"
+    },
+    {
+      "id": "w-crucial-repair-motive",
+      "domain": "work",
+      "book": "crucial",
+      "model": "纠正目的误解",
+      "title": "你想核对流程，对方听成了要追责？",
+      "short": "谈流程时被误会为追责",
+      "tags": [
+        "冲突",
+        "怕出错"
+      ],
+      "keywords": "被误会 追责 流程 复盘 澄清意图",
+      "layout": "flow",
+      "diagramTitle": "说清这次谈话要处理的范围",
+      "nodes": [
+        [
+          "已经发生",
+          "缺一份记录"
+        ],
+        [
+          "这轮目的",
+          "把交接补齐和分配以后责任"
+        ],
+        [
+          "确认共识",
+          "是否先一起看遗漏位置"
+        ]
+      ],
+      "action": "「我这次想先把现缺的记录补上，和你定个后续交接办法。如果需要另谈责任，我会按流程约时间。」",
+      "limit": "若正式审查正在进行，应如实说明。不要用虚假的共同目的让人放松警惕。",
+      "source": "格雷尼等 · 关键对话第三版（公开目录）",
+      "kind": "书中沟通框架",
+      "evidence": "目录和读者资料覆盖选题、谈话目标、事实与解释、恢复安全、表达和倾听立场、落实行动。卡片是工作场景重写。",
+      "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "报出能共同核对的事实，再说一个具体请求。"
+        }
+      ]
+    },
+    {
+      "id": "w-crucial-receive-hard",
+      "domain": "work",
+      "book": "crucial",
+      "model": "接住对方提出的难题",
+      "title": "对方一上来就说“这件事我忍你很久了”，怎么接？",
+      "short": "对方先发起难谈的对话",
+      "tags": [
+        "冲突",
+        "委屈"
+      ],
+      "keywords": "对方开口 被指责 开场 很久了 难谈",
+      "layout": "flow",
+      "diagramTitle": "先判断能不能谈，再请对方把题目说清",
+      "nodes": [
+        [
+          "检查当前时机",
+          "现在有无隐私和时间"
+        ],
+        [
+          "确认议题",
+          "对方说的是哪件事"
+        ],
+        [
+          "可继续或改约",
+          "共同定一个具体时段"
+        ]
+      ],
+      "action": "「我想听清，你说的是哪次交接？这里不太适合展开，我们三点找个安静地方讲十分钟行吗？」",
+      "limit": "若有辱骂、威胁或安全风险，可以结束交流或请第三方，而非争取继续。",
+      "source": "格雷尼等 · 关键对话第三版（公开目录）",
+      "kind": "书中沟通框架",
+      "evidence": "目录和读者资料覆盖选题、谈话目标、事实与解释、恢复安全、表达和倾听立场、落实行动。卡片是工作场景重写。",
+      "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html"
+    },
+    {
+      "id": "w-crucial-remote-channel",
+      "domain": "work",
+      "book": "crucial",
+      "model": "按媒介选择谈话方式",
+      "title": "群里几条短消息越聊越僵，要不要换个说法？",
+      "short": "跨时区或文字沟通升级",
+      "tags": [
+        "冲突",
+        "烦躁"
+      ],
+      "keywords": "线上沟通 异步 跨时区 群里吵 换渠道",
+      "layout": "flow",
+      "diagramTitle": "从易误解的碎片切换到可确认的方式",
+      "nodes": [
+        [
+          "发现卡点",
+          "两次短消息都被理解成催促"
+        ],
+        [
+          "主动提议",
+          "约短语音或写一段完整说明"
+        ],
+        [
+          "会后确认",
+          "双方用一行记录结果"
+        ]
+      ],
+      "action": "「文字里这句容易歧义。方便时我们用五分钟语音核对这两项，之后我把结论写进群里。」",
+      "limit": "对方可因时区、听力或留痕要求选择文字。应保留合适的确认记录。",
+      "source": "格雷尼等 · 关键对话第三版（公开目录）",
+      "kind": "书中沟通框架",
+      "evidence": "目录和读者资料覆盖选题、谈话目标、事实与解释、恢复安全、表达和倾听立场、落实行动。卡片是工作场景重写。",
+      "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html"
+    },
+    {
+      "id": "w-crucial-coach-feedback",
+      "domain": "work",
+      "book": "crucial",
+      "model": "接收反馈与保留选择",
+      "title": "突然收到负面反馈，怎样争取时间又不逃掉？",
+      "short": "被临场批评时脑子空白",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "收到反馈 负面 现场 大脑空白 争取时间",
+      "layout": "flow",
+      "diagramTitle": "先确认要点，再约一个能回答的节点",
+      "nodes": [
+        [
+          "听到的点",
+          "复核中发现两项漏填"
+        ],
+        [
+          "现有选择",
+          "现在问清楚，晚点带记录回来"
+        ],
+        [
+          "确认节点",
+          "下午四点给说明与修改计划"
+        ]
+      ],
+      "action": "「我先记下漏填的两项。给我核对一下原因，四点我带着记录和修订时间回来，可以吗？」",
+      "limit": "不要延后需要即时处理的安全问题。这里安排的是补齐事实和后续回应。",
+      "source": "格雷尼等 · 关键对话第三版（公开目录）",
+      "kind": "书中沟通框架",
+      "evidence": "目录和读者资料覆盖选题、谈话目标、事实与解释、恢复安全、表达和倾听立场、落实行动。卡片是工作场景重写。",
+      "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html",
+      "relatedBooks": [
+        "burns"
+      ],
+      "relatedMethods": [
+        {
+          "book": "burns",
+          "use": "回头记录事实与自动想法，避免对自己做全盘判断。"
+        }
+      ]
+    },
+    {
+      "id": "f-discipline-follow-in-place",
+      "domain": "family",
+      "book": "discipline",
+      "model": "跟进约定",
+      "title": "说了四遍还没把鞋收好，怎么做完这一轮？",
+      "short": "规则清楚却一直靠口头催",
+      "tags": [
+        "忘记",
+        "烦躁"
+      ],
+      "keywords": "说好多遍 跟进 提醒 鞋子 门口",
+      "layout": "flow",
+      "diagramTitle": "把追着提醒改成当场的一次跟进",
+      "nodes": [
+        [
+          "对齐约定",
+          "进门鞋放到架子"
+        ],
+        [
+          "提醒一次",
+          "指一指架子"
+        ],
+        [
+          "必要协助",
+          "陪他完成第一只"
+        ]
+      ],
+      "action": "进门时先指鞋架并等一下。若仍卡住，蹲下来一起把第一只鞋放好，再让孩子试第二只。",
+      "limit": "要看约定是否适龄、可见且做得到。反复执行困难时改环境或提供适当协助。",
+      "source": "简·尼尔森 · 正面管教公开课程提纲",
+      "kind": "作者教养框架",
+      "evidence": "课程材料强调尊重、提前练习、给孩子参与机会，以及可持续的跟进。卡片把框架用于具体家庭事务。",
+      "url": "https://www.positivediscipline.com/sites/default/files/eight-week-outline-for-positive-discipline.pdf"
+    },
+    {
+      "id": "f-discipline-practice-before",
+      "domain": "family",
+      "book": "discipline",
+      "model": "低压力下预演",
+      "title": "每次进图书馆都要临场提醒，能提前怎么练？",
+      "short": "公共场合规矩总到现场才讲",
+      "tags": [
+        "忘记",
+        "反馈"
+      ],
+      "keywords": "规矩 图书馆 提前预演 小声 公共场合",
+      "layout": "flow",
+      "diagramTitle": "在出发前预演希望看到的做法",
+      "nodes": [
+        [
+          "先说明目的",
+          "小声，方便其他人阅读"
+        ],
+        [
+          "试一遍",
+          "模拟进门后怎么说话"
+        ],
+        [
+          "约好信号",
+          "轻轻指一指阅读标识"
+        ]
+      ],
+      "action": "出门前练十几秒「我们在阅览区用聊天小声，想大声说就到外面」。请孩子演一次并约一个提醒手势。",
+      "limit": "需按场所、年龄和孩子的调节能力调整。孩子不舒服时先照顾感受和需要。",
+      "source": "简·尼尔森 · 正面管教公开课程提纲",
+      "kind": "作者教养框架",
+      "evidence": "课程材料强调尊重、提前练习、给孩子参与机会，以及可持续的跟进。卡片把框架用于具体家庭事务。",
+      "url": "https://www.positivediscipline.com/sites/default/files/eight-week-outline-for-positive-discipline.pdf"
+    },
+    {
+      "id": "f-discipline-break-disagreement",
+      "domain": "family",
+      "book": "discipline",
+      "model": "和善坚定与大人一致",
+      "title": "两位照料者的规则不一样，孩子该听谁？",
+      "short": "大人当场互相拆台",
+      "tags": [
+        "冲突",
+        "反馈"
+      ],
+      "keywords": "家长不一致 爷爷奶奶 照料者 规则互相冲突",
+      "layout": "flow",
+      "diagramTitle": "先保障当下，私下定可执行的一条规则",
+      "nodes": [
+        [
+          "先接管现场",
+          "不让孩子选边"
+        ],
+        [
+          "单独对齐",
+          "说各自担心什么"
+        ],
+        [
+          "共同告诉孩子",
+          "今天统一执行什么"
+        ]
+      ],
+      "action": "「这会儿你不用裁判。我们晚点商量个都能执行的规则，今晚先按已说清的安排做。」",
+      "limit": "父母仍要承担照料义务。反复难以统一时可请家校或家庭支持协助。",
+      "source": "简·尼尔森 · 正面管教公开课程提纲",
+      "kind": "作者教养框架",
+      "evidence": "课程材料强调尊重、提前练习、给孩子参与机会，以及可持续的跟进。卡片把框架用于具体家庭事务。",
+      "url": "https://www.positivediscipline.com/sites/default/files/eight-week-outline-for-positive-discipline.pdf",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "单独谈时先确认共同目标，再定谁用什么方式提醒。"
+        }
+      ]
+    },
+    {
+      "id": "f-discipline-clothes-contribute",
+      "domain": "family",
+      "book": "discipline",
+      "model": "鼓励贡献而非奖惩",
+      "title": "孩子说晾衣服是大人的事，怎么让他有一个真实角色？",
+      "short": "家务总靠奖励才能启动",
+      "tags": [
+        "反馈",
+        "拒绝"
+      ],
+      "keywords": "家务 角色 贡献 奖励 孩子帮忙",
+      "layout": "flow",
+      "diagramTitle": "让孩子选择一项做得到且有作用的贡献",
+      "nodes": [
+        [
+          "选择角色",
+          "递夹子或把袜子配对"
+        ],
+        [
+          "做一次",
+          "让他试最短的一步"
+        ],
+        [
+          "说影响",
+          "这让两双袜子好找"
+        ]
+      ],
+      "action": "请孩子在两个适龄任务中选一个。做完只说一条真实帮助，并问他下次想保留什么角色。",
+      "limit": "家务任务须适龄。不要因拒绝家务减少基本照料或要求承担成人责任。",
+      "source": "简·尼尔森 · 正面管教公开课程提纲",
+      "kind": "作者教养框架",
+      "evidence": "课程材料强调尊重、提前练习、给孩子参与机会，以及可持续的跟进。卡片把框架用于具体家庭事务。",
+      "url": "https://www.positivediscipline.com/sites/default/files/eight-week-outline-for-positive-discipline.pdf"
+    },
+    {
+      "id": "f-discipline-keep-tool",
+      "domain": "family",
+      "book": "discipline",
+      "model": "共同制定环境提示",
+      "title": "剪纸工具老找不到，孩子总忘了放回哪儿？",
+      "short": "公共工具没固定归位习惯",
+      "tags": [
+        "忘记",
+        "冲突"
+      ],
+      "keywords": "工具 剪纸 收纳 忘记 归位 提示",
+      "layout": "flow",
+      "diagramTitle": "和孩子一起做一个能看见的归位位置",
+      "nodes": [
+        [
+          "找难点",
+          "不知道哪一个抽屉"
+        ],
+        [
+          "共同设计",
+          "画一张剪纸工具标记"
+        ],
+        [
+          "试行",
+          "一周后看还丢几次"
+        ]
+      ],
+      "action": "把工具收纳改为孩子看得到的固定位置，一起贴图示并当场放回一次。",
+      "limit": "锋利工具需依年龄和安全适时管控。归位方式要先征得其他使用者同意。",
+      "source": "简·尼尔森 · 正面管教公开课程提纲",
+      "kind": "作者教养框架",
+      "evidence": "课程材料强调尊重、提前练习、给孩子参与机会，以及可持续的跟进。卡片把框架用于具体家庭事务。",
+      "url": "https://www.positivediscipline.com/sites/default/files/eight-week-outline-for-positive-discipline.pdf",
+      "relatedBooks": [
+        "atomic"
+      ],
+      "relatedMethods": [
+        {
+          "book": "atomic",
+          "use": "把图示放在归位动作发生的位置，减少多一步寻找。"
+        }
+      ]
+    },
+    {
+      "id": "f-discipline-let-check",
+      "domain": "family",
+      "book": "discipline",
+      "model": "允许安全的自然反馈",
+      "title": "搭积木老倒，要马上替孩子修好吗？",
+      "short": "孩子一失败大人立刻接手",
+      "tags": [
+        "反馈",
+        "烦躁"
+      ],
+      "keywords": "积木 自然后果 自己试 倒了 过度包办",
+      "layout": "flow",
+      "diagramTitle": "安全时给他机会看到自己尝试的结果",
+      "nodes": [
+        [
+          "先看安全",
+          "确认积木不会伤人"
+        ],
+        [
+          "观察结果",
+          "底座窄，塔倒下来"
+        ],
+        [
+          "提供选择",
+          "自己试或请帮看一下"
+        ]
+      ],
+      "action": "问「它倒的时候哪儿先动了？你想再试一次，还是想我帮你想一个底座？」孩子拒绝时给停下空间。",
+      "limit": "只有低风险、可逆的情况适合观察自然结果。健康、安全和他人财物风险应由成人及时干预。",
+      "source": "简·尼尔森 · 自然后果",
+      "kind": "作者方法资料",
+      "evidence": "作者将自然发生的结果与成年人施加的结果分开，并提醒勿用孩子的安全、权利或他人的利益来示范后果。",
+      "url": "https://www.positivediscipline.com/articles/natural-consequences/"
+    },
+    {
+      "id": "f-discipline-marker-table",
+      "domain": "family",
+      "book": "discipline",
+      "model": "关联而合理的跟进",
+      "title": "用水彩画到桌上，怎么收尾才不只是处罚？",
+      "short": "涂到不该涂的位置",
+      "tags": [
+        "烦躁",
+        "冲突"
+      ],
+      "keywords": "后果 画桌子 水彩 涂画 惩罚 修复",
+      "layout": "flow",
+      "diagramTitle": "让修复跟实际影响直接相关",
+      "nodes": [
+        [
+          "指出影响",
+          "桌上还有湿颜料"
+        ],
+        [
+          "提出修复",
+          "用适当工具擦拭"
+        ],
+        [
+          "改环境",
+          "下次先垫能洗的垫子"
+        ]
+      ],
+      "action": "「我们先把桌上的颜料擦掉。下次开始前你选一张垫子。」能否一起清理按孩子年龄调整。",
+      "limit": "不要使用不安全的清洁剂作为后果。游戏、休息和照料不能因失误被随意剥夺。",
+      "source": "简·尼尔森 · 逻辑后果与替代方案",
+      "kind": "作者方法资料",
+      "evidence": "作者说明成人的跟进应与行为有关系、尊重且合理，并建议在许多情境优先共同找办法。",
+      "url": "https://www.positivediscipline.com/articles/logical-consequences/"
+    },
+    {
+      "id": "f-discipline-ask-teacher",
+      "domain": "family",
+      "book": "discipline",
+      "model": "集体问题解决",
+      "title": "孩子觉得课堂轮流不公平，家长可以怎么和老师问？",
+      "short": "孩子抱怨课堂轮流规则",
+      "tags": [
+        "委屈",
+        "冲突"
+      ],
+      "keywords": "班级会议 老师 公平 轮流 家校",
+      "layout": "flow",
+      "diagramTitle": "带具体实例咨询老师的班级安排",
+      "nodes": [
+        [
+          "先听孩子",
+          "什么时候没轮到"
+        ],
+        [
+          "和老师核对",
+          "规则是否明确及有无例外"
+        ],
+        [
+          "商量改进",
+          "可否用名册记录轮流"
+        ]
+      ],
+      "action": "把事件写成一句可核对的事实。问教师「孩子说这周两次没轮到发材料，班里怎么轮流？能请你帮忙核对一下吗？」",
+      "limit": "不要求教师或孩子公开评议单个同学。涉及欺凌、歧视或安全时应走学校正式途径。",
+      "source": "正面管教机构 · 班级会议",
+      "kind": "机构方法资料",
+      "evidence": "资料描述在班级会议中轮流发言、提出问题和试行解决办法。此卡提供家校协作问法。",
+      "url": "https://www.positivediscipline.com/articles/class-meetings/"
+    },
+    {
+      "id": "f-how-talk-wish-in-words",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "用语言承接愿望",
+      "title": "店里想买玩具又不能买，第一句怎么说？",
+      "short": "买不到想要的东西开始哭",
+      "tags": [
+        "烦躁",
+        "委屈"
+      ],
+      "keywords": "购物 玩具 不能买 商场 哭 愿望",
+      "layout": "flow",
+      "diagramTitle": "先承认愿望，再说购买安排",
+      "nodes": [
+        [
+          "听见愿望",
+          "原来你很喜欢这辆车"
+        ],
+        [
+          "今天的边界",
+          "这次只买生活用品"
+        ],
+        [
+          "保存愿望",
+          "可以记到想买清单里"
+        ]
+      ],
+      "action": "「你很想把车带回家。今天只买生活用品，你想记进愿望清单，还是再看一眼然后走？」",
+      "limit": "清单不等于承诺购买。若当下已过于激动，先处理环境与安全。",
+      "source": "法伯与玛兹丽施 · 如何说孩子才会听（出版社节选）",
+      "kind": "书中沟通框架",
+      "evidence": "作者将接纳感受、争取合作、替代处罚、促进自主、描述性表扬与减少角色标签组织为可练习的沟通技巧。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877"
+    },
+    {
+      "id": "f-how-talk-one-word-prompt",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "缩短合作提示",
+      "title": "刷完牙水龙头还在流，怎么少说一段？",
+      "short": "重复小事需要一句提醒",
+      "tags": [
+        "忘记",
+        "烦躁"
+      ],
+      "keywords": "短提示 水龙头 忘关 唠叨 刷牙",
+      "layout": "flow",
+      "diagramTitle": "一个明显线索胜过重复长篇抱怨",
+      "nodes": [
+        [
+          "长篇抱怨",
+          "我说过多少次别浪费水"
+        ],
+        [
+          "短提示",
+          "水龙头"
+        ],
+        [
+          "当场核对",
+          "关好没有"
+        ]
+      ],
+      "action": "双方都了解做法时，只说「水龙头」或指一指，然后给孩子时间完成。",
+      "limit": "短提示之前先教会孩子操作，听力、语言理解或动作困难者需要适当协助。",
+      "source": "法伯与玛兹丽施 · 如何说孩子才会听（出版社节选）",
+      "kind": "书中沟通框架",
+      "evidence": "作者将接纳感受、争取合作、替代处罚、促进自主、描述性表扬与减少角色标签组织为可练习的沟通技巧。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877",
+      "relatedBooks": [
+        "fogg"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "想让提醒更及时，可以接在一个看得见的动作之后，例如牙刷放回杯子之后。"
+        }
+      ]
+    },
+    {
+      "id": "f-how-talk-write-note",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "把唠叨改成可回看的提示",
+      "title": "总提醒带饭盒，家长离家后就没人说了？",
+      "short": "提醒只能依赖大人在场",
+      "tags": [
+        "忘记"
+      ],
+      "keywords": "字条 图示 书包 饭盒 忘带 提示",
+      "layout": "flow",
+      "diagramTitle": "让线索留在动作发生的地方",
+      "nodes": [
+        [
+          "要带的物品",
+          "饭盒"
+        ],
+        [
+          "发生的位置",
+          "书包拉链旁"
+        ],
+        [
+          "能读懂的提醒",
+          "贴一个饭盒图标"
+        ]
+      ],
+      "action": "和孩子一起在书包旁放一张饭盒图，只在走前看一眼；下次让孩子决定它放哪儿最明显。",
+      "limit": "无须贴多个提示。还未形成独立准备能力时，适当协助并逐步交接。",
+      "source": "法伯与玛兹丽施 · 如何说孩子才会听（出版社节选）",
+      "kind": "书中沟通框架",
+      "evidence": "作者将接纳感受、争取合作、替代处罚、促进自主、描述性表扬与减少角色标签组织为可练习的沟通技巧。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877",
+      "relatedBooks": [
+        "atomic"
+      ],
+      "relatedMethods": [
+        {
+          "book": "atomic",
+          "use": "把提醒放在出门必经的动作上。"
+        }
+      ]
+    },
+    {
+      "id": "f-how-talk-solve-instead",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "替代处罚的共同修复",
+      "title": "拳头已经挥了，停下来之后怎么谈？",
+      "short": "制止孩子打人后的后续处理",
+      "tags": [
+        "冲突",
+        "烦躁"
+      ],
+      "keywords": "打人 替代处罚 后续处理 修复 同伴暴力",
+      "layout": "flow",
+      "diagramTitle": "保护在前，修复与替代行为在后",
+      "nodes": [
+        [
+          "立即制止",
+          "拉开并照看受伤的人"
+        ],
+        [
+          "稳定后听经过",
+          "请说你当时想要什么"
+        ],
+        [
+          "练好替代",
+          "下回先喊停或离开找人"
+        ]
+      ],
+      "action": "先分开并照顾伤者。能交流后一起练两遍「先喊停、后退、叫大人」，再商量怎么修复影响。",
+      "limit": "同伴反复受伤要和学校、看护方或专业人士建立安全方案。禁止用体罚示范后果。",
+      "source": "法伯与玛兹丽施 · 如何说孩子才会听（出版社节选）",
+      "kind": "书中沟通框架",
+      "evidence": "作者将接纳感受、争取合作、替代处罚、促进自主、描述性表扬与减少角色标签组织为可练习的沟通技巧。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877",
+      "relatedBooks": [
+        "discipline"
+      ],
+      "relatedMethods": [
+        {
+          "book": "discipline",
+          "use": "跟进要与行为造成的影响相关，并确保双方安全。"
+        }
+      ]
+    },
+    {
+      "id": "f-how-talk-learning-owner",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "支持自主的等待",
+      "title": "孩子穿外套笨手笨脚，帮还是等？",
+      "short": "孩子做得慢，大人忍不住代劳",
+      "tags": [
+        "太难开始",
+        "反馈"
+      ],
+      "keywords": "穿衣 代劳 自主 慢 孩子",
+      "layout": "flow",
+      "diagramTitle": "先留尝试，再提供一小段所需帮助",
+      "nodes": [
+        [
+          "给尝试时间",
+          "先让他自己对齐拉链"
+        ],
+        [
+          "询问协助范围",
+          "我扶住底部可以吗"
+        ],
+        [
+          "让孩子完成",
+          "由他把拉链拉上"
+        ]
+      ],
+      "action": "「你想再试一下，还是只让我帮你扶住下面？」等他说需要再碰衣服。",
+      "limit": "赶时间、天气寒冷或具体动作确有困难时可以提供必要协助。自主是渐进练习。",
+      "source": "法伯与玛兹丽施 · 如何说孩子才会听（出版社节选）",
+      "kind": "书中沟通框架",
+      "evidence": "作者将接纳感受、争取合作、替代处罚、促进自主、描述性表扬与减少角色标签组织为可练习的沟通技巧。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877"
+    },
+    {
+      "id": "f-how-talk-tap-resource",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "把问题交给可用资源",
+      "title": "孩子问一件你也不知道的事，怎么一起查？",
+      "short": "大人不知道怎么回答孩子的问题",
+      "tags": [
+        "反馈",
+        "怕出错"
+      ],
+      "keywords": "提问 不知道 自主 找资料 学会求助",
+      "layout": "flow",
+      "diagramTitle": "示范不知道时如何找到可靠线索",
+      "nodes": [
+        [
+          "承认未知",
+          "现在我不知道"
+        ],
+        [
+          "找一个来源",
+          "图书、教师或博物馆"
+        ],
+        [
+          "邀请孩子选",
+          "先查图还是先去问"
+        ]
+      ],
+      "action": "「我也不确定这是什么虫，你愿先画下来问老师，还是我们查一本图鉴？」",
+      "limit": "互联网结果需要确认来源。涉及危险物种时不要为辨认而触碰。",
+      "source": "法伯与玛兹丽施 · 如何说孩子才会听（出版社节选）",
+      "kind": "书中沟通框架",
+      "evidence": "作者将接纳感受、争取合作、替代处罚、促进自主、描述性表扬与减少角色标签组织为可练习的沟通技巧。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877"
+    },
+    {
+      "id": "f-how-talk-change-role",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "减少固定角色标签",
+      "title": "家里总说他是“粗心的那个”，怎样换一种反馈？",
+      "short": "孩子被全家叫粗心鬼",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "粗心 外号 标签 角色 固定 性格",
+      "layout": "flow",
+      "diagramTitle": "用一次实际做法打破角色预设",
+      "nodes": [
+        [
+          "旧角色",
+          "你一向粗心"
+        ],
+        [
+          "看到例外",
+          "今天自行核对了两项"
+        ],
+        [
+          "留下空间",
+          "下一回继续试一种检查方式"
+        ]
+      ],
+      "action": "停用外号。「你刚才出发前回头查了一遍，发现少带了水壶。」只说这一回。",
+      "limit": "不以另一个标签替换旧标签。经常遗忘时提供流程、可视提示或适龄帮助。",
+      "source": "法伯与玛兹丽施 · 如何说孩子才会听（出版社节选）",
+      "kind": "书中沟通框架",
+      "evidence": "作者将接纳感受、争取合作、替代处罚、促进自主、描述性表扬与减少角色标签组织为可练习的沟通技巧。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877",
+      "relatedBooks": [
+        "mindset"
+      ],
+      "relatedMethods": [
+        {
+          "book": "mindset",
+          "use": "把反馈聚焦已经采用的策略，而非能力身份。"
+        }
+      ]
+    },
+    {
+      "id": "f-how-talk-say-what-feel",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "表达成人需要而不怪人",
+      "title": "孩子把音乐开很响，你需要安静怎么说？",
+      "short": "家长有需要又怕指责孩子",
+      "tags": [
+        "烦躁",
+        "冲突"
+      ],
+      "keywords": "噪音 音乐 家长需要 视频会议 提请求",
+      "layout": "flow",
+      "diagramTitle": "说出影响，再提出可做的请求",
+      "nodes": [
+        [
+          "成人体验",
+          "我听不清会议声音"
+        ],
+        [
+          "可做请求",
+          "音量低两格或戴耳机"
+        ],
+        [
+          "确认可行",
+          "你选哪个方便"
+        ]
+      ],
+      "action": "「我在开视频会听不清。你愿把声音调低两格，还是等我结束再播？」",
+      "limit": "若戴耳机存在安全、听力或年龄限制，应给另一个可选办法。不能笼统要求永远安静。",
+      "source": "法伯与玛兹丽施 · 如何说孩子才会听（出版社节选）",
+      "kind": "书中沟通框架",
+      "evidence": "作者将接纳感受、争取合作、替代处罚、促进自主、描述性表扬与减少角色标签组织为可练习的沟通技巧。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "把影响和具体请求分开，让孩子知道能怎么改。"
+        }
+      ]
+    },
+    {
+      "id": "f-whole-brain-shared-plan",
+      "domain": "family",
+      "book": "whole-brain",
+      "model": "共同计划",
+      "title": "手工做坏了，孩子只想把材料扫到地上？",
+      "short": "卡住时先找下一个选择",
+      "tags": [
+        "烦躁",
+        "太难开始"
+      ],
+      "keywords": "手工 做坏了 崩溃 丢材料 共同计划",
+      "layout": "flow",
+      "diagramTitle": "用一个可选的小计划恢复探索",
+      "nodes": [
+        [
+          "指出眼前状态",
+          "这部分脱落了"
+        ],
+        [
+          "邀请想办法",
+          "补一块或先换别的部分"
+        ],
+        [
+          "确认选择",
+          "也可以停到明天"
+        ]
+      ],
+      "action": "「你想先把脱开的地方放好，还是先试另一块？两种都不想做也可以停一会儿。」",
+      "limit": "高度激动时先安顿安全与情绪。孩子不需要当场解决问题。",
+      "source": "西格尔与布赖森 · 全脑教养法作者配套讲义",
+      "kind": "作者教养框架",
+      "evidence": "作者讲义概述 12 项教养策略，包括可选择地叙事、改变活动、观察体验和连接关系。卡片呈现互动动作，实际效果须在合适情境观察。",
+      "url": "https://drdansiegel.com/whole-brain-child-handouts/",
+      "relatedBooks": [
+        "discipline"
+      ],
+      "relatedMethods": [
+        {
+          "book": "discipline",
+          "use": "防止危险后，只安排与眼前问题有关的一步跟进。"
+        }
+      ]
+    },
+    {
+      "id": "f-whole-brain-practice-choice",
+      "domain": "family",
+      "book": "whole-brain",
+      "model": "用小决策练习计划",
+      "title": "孩子周末只说“随便”，怎么让他练一次安排？",
+      "short": "大人总替孩子作决定",
+      "tags": [
+        "反馈",
+        "犹豫"
+      ],
+      "keywords": "选择 周末 计划 练习 决策 儿童",
+      "layout": "flow",
+      "diagramTitle": "提供两个条件，让孩子练一次真实选择",
+      "nodes": [
+        [
+          "列条件",
+          "预算以内，四点到家"
+        ],
+        [
+          "选择办法",
+          "先去公园或先去书店"
+        ],
+        [
+          "一起检查",
+          "选的安排是否满足条件"
+        ]
+      ],
+      "action": "和孩子在两个可行地点中定一个，再请他决定出发时间或准备什么。",
+      "limit": "适龄和自愿优先，成人保留安全及费用责任。不能由此判断自控能力。",
+      "source": "西格尔与布赖森 · 全脑教养法作者配套讲义",
+      "kind": "作者教养框架",
+      "evidence": "作者讲义概述 12 项教养策略，包括可选择地叙事、改变活动、观察体验和连接关系。卡片呈现互动动作，实际效果须在合适情境观察。",
+      "url": "https://drdansiegel.com/whole-brain-child-handouts/"
+    },
+    {
+      "id": "f-whole-brain-move-with-choice",
+      "domain": "family",
+      "book": "whole-brain",
+      "model": "活动转换与调节",
+      "title": "坐着越说越烦，要不要换个位置再聊？",
+      "short": "孩子越谈越烦坐不住",
+      "tags": [
+        "烦躁",
+        "冲突"
+      ],
+      "keywords": "活动转换 情绪 坐不住 走一走 运动",
+      "layout": "flow",
+      "diagramTitle": "问他愿不愿先换一种活动",
+      "nodes": [
+        [
+          "问当前需要",
+          "想坐一会还是走一圈"
+        ],
+        [
+          "给低负担选项",
+          "一起倒水或到门口看看"
+        ],
+        [
+          "约回到话题",
+          "合适时再聊"
+        ]
+      ],
+      "action": "「我们可以先停。你想和我走到门口，还是坐在这里歇一下？稍后再决定谈不谈。」",
+      "limit": "运动或改变位置是选项，不强迫离开、运动或接触。因残障、疲劳或医嘱需要调整。",
+      "source": "西格尔与布赖森 · 全脑教养法作者配套讲义",
+      "kind": "作者教养框架",
+      "evidence": "作者讲义概述 12 项教养策略，包括可选择地叙事、改变活动、观察体验和连接关系。卡片呈现互动动作，实际效果须在合适情境观察。",
+      "url": "https://drdansiegel.com/whole-brain-child-handouts/"
+    },
+    {
+      "id": "f-whole-brain-pause-story",
+      "domain": "family",
+      "book": "whole-brain",
+      "model": "让孩子掌握叙事节奏",
+      "title": "孩子讲到难受的一段突然停下，怎么接？",
+      "short": "聊经历时孩子不想继续",
+      "tags": [
+        "委屈",
+        "烦躁"
+      ],
+      "keywords": "故事 不想讲 暂停 孩子 回忆 讲经历",
+      "layout": "flow",
+      "diagramTitle": "问他想暂停、跳过还是继续",
+      "nodes": [
+        [
+          "允许暂停",
+          "停在这里就可以"
+        ],
+        [
+          "提供选择",
+          "跳到后面或改天再讲"
+        ],
+        [
+          "让孩子控制",
+          "准备好才继续"
+        ]
+      ],
+      "action": "「我们可以停在这里。你想说后面的事吗？不想的话今天就到这儿。」",
+      "limit": "仅用于自愿的普通回顾，不指引创伤重现或要求孩子反复描述。涉及伤害时优先支持与保护。",
+      "source": "西格尔与布赖森《全脑教养法》第 4 章第 6 法",
+      "kind": "作者教养框架",
+      "evidence": "书中用遥控器比喻，让孩子在回顾时决定暂停、跳过还是继续。卡片将这个选择用于孩子愿意谈的普通不愉快经历。",
+      "url": "https://online.fliphtml5.com/aqtdn/deos/#p=94"
+    },
+    {
+      "id": "f-whole-brain-story-cue",
+      "domain": "family",
+      "book": "whole-brain",
+      "model": "用线索回忆具体经历",
+      "title": "放学问“今天过得怎样”，孩子总答“还行”？",
+      "short": "泛泛问学校只收到短答",
+      "tags": [
+        "反馈"
+      ],
+      "keywords": "放学 还行 聊学校 回忆 日常 叙事",
+      "layout": "flow",
+      "diagramTitle": "提供不诱导答案的可选线索",
+      "nodes": [
+        [
+          "更小的范围",
+          "课间或午饭任选一个"
+        ],
+        [
+          "具体线索",
+          "你愿意说哪一幕"
+        ],
+        [
+          "跟着孩子",
+          "听到细节再问要不要说更多"
+        ]
+      ],
+      "action": "「午饭、课间、回家路上，你愿挑一个讲一小段吗？」没话说就先聊别的。",
+      "limit": "别用预设结论的问题代替孩子记忆。孩子可以只说一点或者不说。",
+      "source": "西格尔与布赖森《全脑教养法》第 4 章第 7 法；Reese 与 Newcombe（2007）",
+      "kind": "书中练习与相关干预研究",
+      "evidence": "书中从一天里某个具体场景入手，邀请孩子说自己的经历。相关家长交流训练发现，受训家庭的孩子在随后的对话中能说出更多经历细节。",
+      "url": "https://online.fliphtml5.com/aqtdn/deos/#p=99",
+      "relatedMethods": [
+        {
+          "book": "how-talk",
+          "use": "先听孩子说完他自己选的一段，再问是否愿意继续。"
+        }
+      ]
+    },
+    {
+      "id": "f-whole-brain-notice-shifts",
+      "domain": "family",
+      "book": "whole-brain",
+      "model": "感受会随时间变化",
+      "title": "孩子说“今天全完了”，怎么陪他等感受过去一点？",
+      "short": "一时挫折像占满了一天",
+      "tags": [
+        "委屈",
+        "烦躁"
+      ],
+      "keywords": "难过 挫折 情绪暂时 当下 观察变化",
+      "layout": "flow",
+      "diagramTitle": "承认当下，再给一点可观察的时间",
+      "nodes": [
+        [
+          "说出当下",
+          "现在非常难过"
+        ],
+        [
+          "选择支持",
+          "想喝水、安静坐或找陪伴"
+        ],
+        [
+          "稍后核对",
+          "有没有一点变化，仍难过也可以"
+        ]
+      ],
+      "action": "「现在很不好受。我们先在这里待一会儿。晚一点你愿不愿看看还是这么难，或有没有变一点？」",
+      "limit": "不能保证情绪很快过去。持续强烈 困扰 时可找可信成年人或专业支持。",
+      "source": "西格尔与布赖森 · 全脑教养法作者配套讲义",
+      "kind": "作者教养框架",
+      "evidence": "作者讲义概述 12 项教养策略，包括可选择地叙事、改变活动、观察体验和连接关系。卡片呈现互动动作，实际效果须在合适情境观察。",
+      "url": "https://drdansiegel.com/whole-brain-child-handouts/"
+    },
+    {
+      "id": "f-whole-brain-senses-thoughts",
+      "domain": "family",
+      "book": "whole-brain",
+      "model": "观察感受与想法",
+      "title": "考试前孩子说脑子全乱了，怎么问一个容易回答的问题？",
+      "short": "考试前难以说清自己怎么了",
+      "tags": [
+        "怕出错",
+        "烦躁"
+      ],
+      "keywords": "考试 紧张 SIFT 身体感觉 想法 情绪",
+      "layout": "flow",
+      "diagramTitle": "按身体、感受和想法分开看",
+      "nodes": [
+        [
+          "身体发生什么",
+          "手紧或肚子不舒服"
+        ],
+        [
+          "感受是什么",
+          "有点紧张或说不清"
+        ],
+        [
+          "脑中在想什么",
+          "担心第一题就不会"
+        ]
+      ],
+      "action": "任选一项问「现在是身体不舒服，还是脑子一直在想一件事？」再一起决定是休息、准备或找老师。",
+      "limit": "分类是简化的交流提示，不用来诊断。出现持续身体症状或考试困难时寻求合适支持。",
+      "source": "西格尔与布赖森 · 全脑教养法作者配套讲义",
+      "kind": "作者教养框架",
+      "evidence": "作者讲义概述 12 项教养策略，包括可选择地叙事、改变活动、观察体验和连接关系。卡片呈现互动动作，实际效果须在合适情境观察。",
+      "url": "https://drdansiegel.com/whole-brain-child-handouts/"
+    },
+    {
+      "id": "f-whole-brain-low-pressure-play",
+      "domain": "family",
+      "book": "whole-brain",
+      "model": "增加轻松互动的机会",
+      "title": "亲子交流只剩催和纠正，怎么安排一点轻松时间？",
+      "short": "家庭对话大多只谈任务",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "亲子关系 轻松游戏 连接 催促 玩耍",
+      "layout": "flow",
+      "diagramTitle": "选短、轻松、双方同意的互动",
+      "nodes": [
+        [
+          "一起选",
+          "两人都想玩的小游戏"
+        ],
+        [
+          "留出几分钟",
+          "谁想先试由孩子决定"
+        ],
+        [
+          "结束时确认",
+          "下次愿不愿再来"
+        ]
+      ],
+      "action": "约五分钟，让孩子选一个你也愿意玩的小游戏。期间只玩，结束后再谈各自安排。",
+      "limit": "轻松互动要自愿，不用奖励换亲密表现。困难持续时可以考虑家庭或学校支持。",
+      "source": "西格尔与布赖森 · 全脑教养法作者配套讲义",
+      "kind": "作者教养框架",
+      "evidence": "作者讲义概述 12 项教养策略，包括可选择地叙事、改变活动、观察体验和连接关系。卡片呈现互动动作，实际效果须在合适情境观察。",
+      "url": "https://drdansiegel.com/whole-brain-child-handouts/"
+    },
+    {
+      "id": "f-whole-brain-sibling-repair",
+      "domain": "family",
+      "book": "whole-brain",
+      "model": "通过冲突学习连接",
+      "title": "弟妹吵完后，怎么听见双方而不逼握手？",
+      "short": "兄弟姐妹吵完不愿和好",
+      "tags": [
+        "冲突",
+        "烦躁"
+      ],
+      "keywords": "兄弟姐妹 吵架 和好 修复 逼道歉 矛盾",
+      "layout": "flow",
+      "diagramTitle": "分别听经过，再问实际修复意愿",
+      "nodes": [
+        [
+          "等安全稳定",
+          "各有说话机会"
+        ],
+        [
+          "复述后问一句",
+          "轮流说哪一步让自己不舒服。大人复述，再请当事人纠正。"
+        ],
+        [
+          "选择修复",
+          "归还物品或恢复规则"
+        ]
+      ],
+      "action": "「我们先分开，等你们准备好了，我分别听。你是担心轮不到你，我理解对了吗？现在有哪一步能补上？想不到的话，等会儿再谈。」",
+      "limit": "不强迫道歉、拥抱或和解。出现持续伤害时需要安全安排和额外支持。",
+      "source": "西格尔与布赖森 · 全脑教养法作者序和第 12 法；法伯与玛兹丽施 · 如何说孩子才会听；Siddiqui 与 Ross（2004）",
+      "kind": "作者家庭示例、沟通方法与手足调解研究",
+      "evidence": "纪念版作者序用手足冲突示例介绍反映式倾听。亲子调解试验比较的是完整训练，卡片将它改写成先确保安全、各自讲、复述核对和商量修复。",
+      "url": "https://www.andbooks.com.tw/book_detail/3948",
+      "relatedBooks": [
+        "how-talk"
+      ],
+      "relatedMethods": [
+        {
+          "book": "how-talk",
+          "use": "先复述双方分别想要什么，再讨论是否有共同的解决办法。"
+        }
+      ]
+    },
+    {
+      "id": "f-mindset-first-after-score",
+      "domain": "family",
+      "book": "mindset",
+      "model": "大人怎样回应失利",
+      "title": "看到孩子成绩退步，第一句话能换什么？",
+      "short": "家长看到成绩退步快脱口责问",
+      "tags": [
+        "反馈",
+        "怕出错"
+      ],
+      "keywords": "成绩退步 失败 回应 家长 考差 成长型",
+      "layout": "flow",
+      "diagramTitle": "先了解发生了什么，再决定是否需要调整",
+      "nodes": [
+        [
+          "先问经历",
+          "你觉得哪类题最难"
+        ],
+        [
+          "确认支持",
+          "要讲解、练习还是休息"
+        ],
+        [
+          "下个动作",
+          "约一次复盘，不仓促定性"
+        ]
+      ],
+      "action": "先问「这次哪道题最费力？你想先看看方法，还是晚点再聊？」等孩子愿意再看实际作答。",
+      "limit": "成绩可能受身体、教学和评估影响。避免把结果全部归为孩子的态度。",
+      "source": "Haimovitz 与 Dweck（2016） · 父母如何看待失败",
+      "kind": "多项实证研究",
+      "evidence": "研究检验家长对失败的看法及其回应，和孩子对能力可否发展的看法有什么联系。场景话术是原创应用。",
+      "url": "https://doi.org/10.1177/0956797616639727"
+    },
+    {
+      "id": "f-mindset-adult-model",
+      "domain": "family",
+      "book": "mindset",
+      "model": "示范自己怎样从错误里学习",
+      "title": "大人做砸了，能怎么让孩子看到修正过程？",
+      "short": "家长出错只想躲开话题",
+      "tags": [
+        "反馈",
+        "委屈"
+      ],
+      "keywords": "家长出错 失败 示范 孩子 修正",
+      "layout": "flow",
+      "diagramTitle": "把自己怎样查错和求助讲出来",
+      "nodes": [
+        [
+          "实际错误",
+          "我刚才看错日期"
+        ],
+        [
+          "可改步骤",
+          "下次回看完整时间"
+        ],
+        [
+          "需要协助",
+          "请你帮我确认哪天有空"
+        ]
+      ],
+      "action": "不用把挫折藏起来。对孩子说「我看错了日期，下一次我会对一遍电子日历。现在我先改预约。」",
+      "limit": "不把成人的重担交给孩子，不把每个困难都包装成有益经历。示范只讲孩子能理解的部分。",
+      "source": "Haimovitz 与 Dweck（2016） · 父母如何看待失败",
+      "kind": "多项实证研究",
+      "evidence": "研究检验家长对失败的看法及其回应，和孩子对能力可否发展的看法有什么联系。场景话术是原创应用。",
+      "url": "https://doi.org/10.1177/0956797616639727"
+    },
+    {
+      "id": "f-mindset-practice-feedback",
+      "domain": "family",
+      "book": "mindset",
+      "model": "观察到的过程反馈",
+      "title": "孩子还没拼完，什么时候值得说一句反馈？",
+      "short": "任务没完成也能肯定哪些做法",
+      "tags": [
+        "反馈"
+      ],
+      "keywords": "拼图 任务没完成 过程表扬 观察 策略",
+      "layout": "flow",
+      "diagramTitle": "先说看见的做法，再问需不需要帮忙",
+      "nodes": [
+        [
+          "看见动作",
+          "把边角分开试"
+        ],
+        [
+          "描述影响",
+          "现在更易找外框"
+        ],
+        [
+          "问下一步",
+          "继续自己的办法还是一起查一块"
+        ]
+      ],
+      "action": "「你把有直边的先挑出来，外框就快齐了。接下来想自己试，还是一起看看缺哪一块？」",
+      "limit": "观察研究不能证明一条反馈的因果效应。反馈要真实，别把没完成等同于坚持不够。",
+      "source": "Gunderson 等（2013） · 过程表扬与后续动机",
+      "kind": "长期观察研究",
+      "evidence": "对幼儿期家庭语言的观察发现，过程表扬与之后儿童的动机框架相关。观察设计不能证明某句表扬造成变化。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/23397904/"
+    },
+    {
+      "id": "f-mindset-praise-plus-change",
+      "domain": "family",
+      "book": "mindset",
+      "model": "识别只夸努力的误用",
+      "title": "孩子很努力但没效果，还继续说“加油”吗？",
+      "short": "反复刻苦却没进展",
+      "tags": [
+        "反馈",
+        "烦躁"
+      ],
+      "keywords": "努力 表扬 废话 加油 练习 换资源",
+      "layout": "flow",
+      "diagramTitle": "把鼓励和一个具体的策略调整放在一起",
+      "nodes": [
+        [
+          "接住投入",
+          "你已经认真练了三遍"
+        ],
+        [
+          "找方法问题",
+          "是看不清示范还是步骤太多"
+        ],
+        [
+          "改支持",
+          "慢一点示范或拆开练"
+        ]
+      ],
+      "action": "「我看你花了不少时间。要先看一个慢速示范，还是把这个动作拆成两段一起核对？」",
+      "limit": "需要换资源、减负或停下来时，这些也是合理选项。不能暗示困难都能靠努力克服。",
+      "source": "德韦克（2015） · 重访成长型思维",
+      "kind": "作者实践澄清",
+      "evidence": "作者公开澄清，成长型思维实践要包括新的策略、求助与适当反馈，简单赞美努力不能代替这些条件。",
+      "url": "https://www.edweek.org/leadership/opinion-carol-dweck-revisits-the-growth-mindset/2015/09"
+    },
+    {
+      "id": "f-mindset-support-access",
+      "domain": "family",
+      "book": "mindset",
+      "model": "学习机会与可用支持",
+      "title": "孩子说同学一学就会，自己却没有那个条件？",
+      "short": "与同学进度不同且缺学习条件",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "资源差距 同学比较 机会 支持 成长型",
+      "layout": "flow",
+      "diagramTitle": "先核对孩子真正可获得的学习机会",
+      "nodes": [
+        [
+          "目前差别",
+          "别人之前练过或有器材"
+        ],
+        [
+          "可获得机会",
+          "借器材或请教老师"
+        ],
+        [
+          "复查目标",
+          "先约一次合适训练"
+        ]
+      ],
+      "action": "把「你也能行」落成一项资源，「你愿让我问问学校能否借排练室，还是你想先找老师看一遍动作？」",
+      "limit": "现实资源差异不应归于孩子的心态。安排须合适、安全、孩子愿意。",
+      "source": "德韦克（2015） · 重访成长型思维",
+      "kind": "作者实践澄清",
+      "evidence": "作者公开澄清，成长型思维实践要包括新的策略、求助与适当反馈，简单赞美努力不能代替这些条件。",
+      "url": "https://www.edweek.org/leadership/opinion-carol-dweck-revisits-the-growth-mindset/2015/09"
+    },
+    {
+      "id": "f-mindset-game-coach",
+      "domain": "family",
+      "book": "mindset",
+      "model": "运动中的练习反馈",
+      "title": "比赛后只盯着胜负，怎样选下次练习的一个动作？",
+      "short": "输球后觉得自己没有运动天赋",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "运动 天赋 比赛 输球 教练",
+      "layout": "flow",
+      "diagramTitle": "从整场结果回到一个可以练的动作",
+      "nodes": [
+        [
+          "找到片段",
+          "哪次传球没接稳"
+        ],
+        [
+          "核对技术",
+          "问教练先看脚步还是站位"
+        ],
+        [
+          "下次尝试",
+          "热身后练两分钟这一步"
+        ]
+      ],
+      "action": "问「下一次热身只想改一个动作，你想先练站位还是问一下教练？」不用立刻谈胜负。",
+      "limit": "运动训练要遵循安全要求和教练专业建议。单次技术动作不决定胜负或天赋。",
+      "source": "德韦克 · 终身成长（公开书目）",
+      "kind": "书中能力信念框架",
+      "evidence": "作者用能力信念讨论面对挑战、挫折和改变。场景卡把其中的过程观念具体化，效果取决于支持与教学条件。",
+      "url": "https://www.penguinrandomhouse.com/books/44330/mindset-by-carol-s-dweck-phd/"
+    },
+    {
+      "id": "f-mindset-team-learn",
+      "domain": "family",
+      "book": "mindset",
+      "model": "工作中的团队学习",
+      "title": "家长聊职场出错，怎样示范团队不是靠一个人扛？",
+      "short": "家里聊工作只讲对错",
+      "tags": [
+        "反馈",
+        "怕出错"
+      ],
+      "keywords": "团队学习 家长工作 复盘 合作 能力发展",
+      "layout": "flow",
+      "diagramTitle": "把复盘落到互相核对与补信息",
+      "nodes": [
+        [
+          "团队漏项",
+          "上一次交付漏查格式"
+        ],
+        [
+          "共同支持",
+          "同伴复核一列"
+        ],
+        [
+          "持续观察",
+          "下一次结果是否有改善"
+        ]
+      ],
+      "action": "讲一个不涉及隐私的工作小例子「我们把漏掉的检查做两人复核，再看下一轮有没有少漏」。问孩子在学校有没有类似方法。",
+      "limit": "不向未成年人转移情绪负担。不分享客户、同事或组织机密。此卡只用于解释合作。",
+      "source": "德韦克 · 终身成长（公开书目）",
+      "kind": "书中能力信念框架",
+      "evidence": "作者用能力信念讨论面对挑战、挫折和改变。场景卡把其中的过程观念具体化，效果取决于支持与教学条件。",
+      "url": "https://www.penguinrandomhouse.com/books/44330/mindset-by-carol-s-dweck-phd/"
+    },
+    {
+      "id": "f-mindset-relationship-change",
+      "domain": "family",
+      "book": "mindset",
+      "model": "关系中的改变与练习",
+      "title": "孩子和朋友闹别扭，觉得这段友谊就毁了？",
+      "short": "一次冲突后认为再也做不了朋友",
+      "tags": [
+        "委屈",
+        "冲突"
+      ],
+      "keywords": "朋友闹翻 和好 友谊 固定型 关系改变",
+      "layout": "flow",
+      "diagramTitle": "识别一个可修复的行为，并尊重对方决定",
+      "nodes": [
+        [
+          "澄清这次行为",
+          "我开玩笑让人不舒服"
+        ],
+        [
+          "可尝试修复",
+          "说明影响和下次做法"
+        ],
+        [
+          "交给对方决定",
+          "是否愿意再联系"
+        ]
+      ],
+      "action": "等孩子愿意时问「有没有一件具体的事你想做得不同？如果想道歉，我们先写一句你愿意负责的话。」",
+      "limit": "修复需要对方自愿，也可能无法复原。涉及欺凌、骚扰或持续控制时优先安全和成人支持。",
+      "source": "德韦克 · 终身成长（公开书目）",
+      "kind": "书中能力信念框架",
+      "evidence": "作者用能力信念讨论面对挑战、挫折和改变。场景卡把其中的过程观念具体化，效果取决于支持与教学条件。",
+      "url": "https://www.penguinrandomhouse.com/books/44330/mindset-by-carol-s-dweck-phd/",
+      "relatedBooks": [
+        "how-talk"
+      ],
+      "relatedMethods": [
+        {
+          "book": "how-talk",
+          "use": "先听孩子想说或想要的是什么，再讨论要不要采取行动。"
+        }
+      ]
+    },
+    {
+      "id": "w-courage-trust-scope",
+      "domain": "work",
+      "book": "courage",
+      "model": "同伴关系与协作授权",
+      "title": "接手任务总怕队友做错，你是委托了还是一边交一边盯？",
+      "short": "派活后频繁接管别人步骤",
+      "tags": [
+        "怕出错",
+        "委屈"
+      ],
+      "keywords": "授权 委托 微管理 总盯团队 信任 同伴",
+      "layout": "flow",
+      "diagramTitle": "留出做法选择，同时约定需要透明的节点",
+      "nodes": [
+        [
+          "共同目标",
+          "周五交付一个能跑的版本"
+        ],
+        [
+          "各自决定",
+          "执行者自己选整理方法"
+        ],
+        [
+          "需要确认",
+          "周四核对指标和风险"
+        ]
+      ],
+      "action": "先说清检查点和必须符合的条件，约定在节点之间默认由对方推进。出现风险时按约提醒。",
+      "limit": "书中的信任讨论属于关系思想。卡片采用有范围和检查点的职场协作，不取消专业监控。",
+      "source": "岸见一郎与古贺史健 · 被讨厌的勇气（阅读导引）",
+      "kind": "书中思想框架",
+      "evidence": "出版方的分夜导读可核对书中有关比较、认可、责任、共同体与当下行动的讨论。这里把概念转成职场反思练习。",
+      "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969"
+    },
+    {
+      "id": "w-burns-overgeneralize",
+      "domain": "work",
+      "book": "burns",
+      "model": "过度概括",
+      "title": "一次内部申请没通过，就觉得以后也不用再试了？",
+      "short": "把一次拒绝推成每次都会输",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "过度概括 永远不会 晋升 申请 拒绝",
+      "layout": "flow",
+      "diagramTitle": "把结论范围收窄到已经发生的情况",
+      "nodes": [
+        [
+          "发生一次",
+          "这轮内部申请没通过"
+        ],
+        [
+          "未知条件",
+          "下轮名额、项目与标准可能不同"
+        ],
+        [
+          "可查线索",
+          "申请反馈和下轮开放日期"
+        ]
+      ],
+      "action": "写「本轮我没有拿到这个岗位」，再问一条具体反馈。是否再申请，在知道下轮条件后决定。",
+      "limit": "申请结果可能反映真实的匹配度或资源限制。范围缩小仅用于避免凭一例做永久判断。",
+      "source": "戴维·D. 伯恩斯 · 作者公开的认知扭曲说明",
+      "kind": "作者认知练习",
+      "evidence": "作者列举过度概括、放大与缩小等常见情形。卡片把识别偏差具体化为一次可核查的工作记录。",
+      "url": "https://feelinggood.com/2014/01/06/secrets-of-self-esteem-2-negative-and-positive-distortions/"
+    },
+    {
+      "id": "w-burns-magnify-size",
+      "domain": "work",
+      "book": "burns",
+      "model": "放大与缩小",
+      "title": "客户反馈一个瑕疵，你估的是五分钟修补还是五天危机？",
+      "short": "把未量化的问题想得很大",
+      "tags": [
+        "怕出错",
+        "反馈"
+      ],
+      "keywords": "放大缩小 量级 瑕疵 客户 问题 严重 崩溃",
+      "layout": "flow",
+      "diagramTitle": "按可验证影响和必要处理估一下量级",
+      "nodes": [
+        [
+          "问题位置",
+          "一处内部备注显示不全"
+        ],
+        [
+          "实际覆盖",
+          "哪些页面和用户受到影响"
+        ],
+        [
+          "量级与资源",
+          "多少时间修复、谁需知情"
+        ]
+      ],
+      "action": "沿着影响的用户、交付和安全逐项核对。给出一个处理量级和通知对象，不急着给自己定性。",
+      "limit": "不可用“只是瑕疵”预判严重度。若涉及安全、合规或隐私，走正式的事件处理流程。",
+      "source": "伯恩斯 · 写给读者的认知扭曲说明",
+      "kind": "作者认知练习",
+      "evidence": "作者列举过度概括、放大与缩小等常见情形。卡片把识别偏差具体化为一次可核查的工作记录。",
+      "url": "https://feelinggood.com/2014/01/06/secrets-of-self-esteem-2-negative-and-positive-distortions/"
+    },
+    {
+      "id": "w-burns-agree-part",
+      "domain": "work",
+      "book": "burns",
+      "model": "承认可成立的批评部分",
+      "title": "对方批得很重，你能承认一条事实并保留分歧吗？",
+      "short": "怕一承认细节就等于全盘认错",
+      "tags": [
+        "冲突",
+        "反馈"
+      ],
+      "keywords": "承认批评 对的部分 留分歧 不全盘认错",
+      "layout": "flow",
+      "diagramTitle": "明确同意哪里，哪里还需要核对",
+      "nodes": [
+        [
+          "确实成立",
+          "这轮确实少一张明细表"
+        ],
+        [
+          "尚未确认",
+          "是否导致客户改期"
+        ],
+        [
+          "下一步",
+          "补表并查实际影响"
+        ]
+      ],
+      "action": "「你指出少了一张明细，这个对。客户改期是不是因为这一点，我需要核一下。下午给你两项结果。」",
+      "limit": "不强求接受不实指控，也不应留在威胁或侮辱性场景。可以按适当渠道求助。",
+      "source": "伯恩斯 · 回应可成立部分的沟通练习",
+      "kind": "作者沟通练习",
+      "evidence": "作者示范从批评中挑出确实成立的部分，以具体、真诚的方式回应。此卡转成工作片段，不保证对方停止批评。",
+      "url": "https://feelinggood.com/2018/06/20/solution-to-davids-tuesday-tip-10/"
+    },
+    {
+      "id": "w-nvc-self-empathy",
+      "domain": "work",
+      "book": "nvc",
+      "model": "理解自己的感受和需要",
+      "title": "答应后才发现很不舒服，怎么辨认自己在担心什么？",
+      "short": "对已经同意的安排仍有怨气",
+      "tags": [
+        "委屈",
+        "拒绝"
+      ],
+      "keywords": "自我共情 感受 怨气 加班 同意后后悔",
+      "layout": "flow",
+      "diagramTitle": "先弄清自己的体验，再决定是否重谈",
+      "nodes": [
+        [
+          "感觉",
+          "想到要加班就烦躁"
+        ],
+        [
+          "需要",
+          "休息和可预测的工作边界"
+        ],
+        [
+          "下一步",
+          "通知变更意向或约负责人重排"
+        ]
+      ],
+      "action": "自己写一句「我感到……因为我想保留……」。如果需要变更既有承诺，尽早说明影响和可行的交接。",
+      "limit": "需要和愿望不必与对方相同。已作的承诺若要改变，应按协作流程重谈。",
+      "source": "卢森堡 · 非暴力沟通第三版公开样章目录",
+      "kind": "书中沟通框架",
+      "evidence": "公开目录列出自我关怀及冲突解决与调解。卡片转成可退出、限于日常分歧的沟通练习。",
+      "url": "https://www.nonviolentcommunication.com/wp-content/uploads/2019/06/NVC-3e10p-web-sample-060619.pdf",
+      "relatedBooks": [
+        "courage"
+      ],
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "先确认哪些边界由自己设定，哪些变更必须共同协商。"
+        }
+      ]
+    },
+    {
+      "id": "w-nvc-mediate-scope",
+      "domain": "work",
+      "book": "nvc",
+      "model": "日常争议中的受邀协调",
+      "title": "两个同事互相投诉，要不要当场帮他们调一调？",
+      "short": "第三人被卷进同事分歧",
+      "tags": [
+        "冲突",
+        "反馈"
+      ],
+      "keywords": "第三方调解 两个人吵架 冲突 调停 中立 同意",
+      "layout": "flow",
+      "diagramTitle": "先取得同意，再分别说清需要",
+      "nodes": [
+        [
+          "确认角色",
+          "两位是否希望我帮梳理"
+        ],
+        [
+          "分别复述",
+          "一边需要交付，一边需要复核时间"
+        ],
+        [
+          "找共同行动",
+          "谁能确认范围和时点"
+        ]
+      ],
+      "action": "「如果你们都愿意，我可以先各听两分钟，记下都在意的条件。决定交付范围还是请负责人。」",
+      "limit": "权限不清或存在权力失衡、歧视、骚扰时，应联系正式机制，不承担私下调解。",
+      "source": "卢森堡 · 非暴力沟通第三版公开样章目录",
+      "kind": "书中沟通框架",
+      "evidence": "公开目录列出自我关怀及冲突解决与调解。卡片转成可退出、限于日常分歧的沟通练习。",
+      "url": "https://www.nonviolentcommunication.com/wp-content/uploads/2019/06/NVC-3e10p-web-sample-060619.pdf",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "把双方都在意的条件交给有权决定的人，并确认由谁、用什么方式作决定。"
+        }
+      ]
+    },
+    {
+      "id": "w-crucial-follow-agenda",
+      "domain": "work",
+      "book": "crucial",
+      "model": "在谈话中保留刻意选择",
+      "title": "谈到一半被问“所以你同意了吗”，你还没有决定？",
+      "short": "被要求马上表态",
+      "tags": [
+        "冲突",
+        "拒绝"
+      ],
+      "keywords": "马上表态 当场承诺 压力 同意 还没决定",
+      "layout": "flow",
+      "diagramTitle": "区分你理解了什么、暂时可以承诺什么",
+      "nodes": [
+        [
+          "已听到",
+          "对方希望本周开始"
+        ],
+        [
+          "仍待确认",
+          "人手或风险未核对"
+        ],
+        [
+          "能答复的时间",
+          "明天中午前给决定"
+        ]
+      ],
+      "action": "「我明白你希望本周开始。现在能承诺的是今晚核对人手，明天中午给明确答复。」",
+      "limit": "若确属当事人职责且有即时风险，应按相应流程做必要决定。不能把延期当成回避的固定办法。",
+      "source": "格雷尼等 · 关键对话第三版（公开目录）",
+      "kind": "书中沟通框架",
+      "evidence": "目录和读者资料覆盖选题、谈话目标、事实与解释、恢复安全、表达和倾听立场、落实行动。卡片是工作场景重写。",
+      "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html"
+    },
+    {
+      "id": "f-discipline-attention-in-safe-way",
+      "domain": "family",
+      "book": "discipline",
+      "model": "安排可行的正向连接",
+      "title": "孩子总要等到你接电话才来找你，能给一个确定的回应时点吗？",
+      "short": "家长忙时反复被叫",
+      "tags": [
+        "烦躁",
+        "忘记"
+      ],
+      "keywords": "找关注 电话 打断 什么时候回应 家长忙",
+      "layout": "flow",
+      "diagramTitle": "让孩子知道怎样等以及等到什么时候",
+      "nodes": [
+        [
+          "成人先说明",
+          "电话大约十分钟"
+        ],
+        [
+          "提供等候办法",
+          "画下想告诉我的事或请另一位大人"
+        ],
+        [
+          "按约回到孩子",
+          "挂电话就来听"
+        ]
+      ],
+      "action": "安全可等待时，用可看到的标记约定什么时候会回来，然后兑现关注。「我电话结束就听你说这件事，你想现在画下来吗？」",
+      "limit": "年龄小或有即时需要的孩子不能被要求独自长时间等待。先判断是否需要照料或协助，勿推测动机。",
+      "source": "简·尼尔森 · 正面管教公开课程提纲",
+      "kind": "作者教养框架",
+      "evidence": "课程材料强调尊重、提前练习、给孩子参与机会，以及可持续的跟进。卡片把框架用于具体家庭事务。",
+      "url": "https://www.positivediscipline.com/sites/default/files/eight-week-outline-for-positive-discipline.pdf"
+    },
+    {
+      "id": "f-how-talk-teacher-label",
+      "domain": "family",
+      "book": "how-talk",
+      "model": "脱离固定角色的外部合作",
+      "title": "老师说孩子“总是胆小”，你怎么一起观察他在哪些时候敢开口？",
+      "short": "孩子在学校被标签概括",
+      "tags": [
+        "委屈",
+        "反馈"
+      ],
+      "keywords": "胆小 害羞 角色标签 家校 老师 参与",
+      "layout": "flow",
+      "diagramTitle": "约定一个可观察的问题替代标签",
+      "nodes": [
+        [
+          "原有印象",
+          "课堂上很少举手"
+        ],
+        [
+          "找例外",
+          "小组或熟悉同伴面前的参与"
+        ],
+        [
+          "增加机会",
+          "先在小组发言或交写好的观点"
+        ]
+      ],
+      "action": "「想了解他在哪种方式下比较容易参与。能不能看看小组和全班是否不同，再一起安排一次小组尝试？」",
+      "limit": "场合、语言和安全感都会影响参与方式。尊重孩子是否愿意，也由老师判断课堂可行性。",
+      "source": "法伯与玛兹丽施 · 如何说孩子才会听（出版社节选）",
+      "kind": "书中沟通框架",
+      "evidence": "作者将接纳感受、争取合作、替代处罚、促进自主、描述性表扬与减少角色标签组织为可练习的沟通技巧。",
+      "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877"
+    },
+    {
+      "id": "f-mindset-mixed-belief",
+      "domain": "family",
+      "book": "mindset",
+      "model": "在不同领域察觉不同能力信念",
+      "title": "孩子有时肯迎难而上，有时直接断言学不会？",
+      "short": "把偶尔放弃当成固定心态的孩子",
+      "tags": [
+        "反馈",
+        "太难开始"
+      ],
+      "keywords": "固定心态 混合 触发 学习 学不会 意愿",
+      "layout": "flow",
+      "diagramTitle": "在具体任务里找触发点和已有方法",
+      "nodes": [
+        [
+          "愿意尝试的场合",
+          "画画可以多试几次"
+        ],
+        [
+          "容易放弃的场合",
+          "第一次独自做应用题"
+        ],
+        [
+          "借一种策略",
+          "先向会的人看一次过程"
+        ]
+      ],
+      "action": "「你画画遇到难的，会先试着临摹一小段。做这题时，有没有一个小部分也适合先看别人怎么做？」",
+      "limit": "不同任务确实需要不同知识与支持，不能简单移用。不要据此给孩子划分固定类型。",
+      "source": "德韦克 · 终身成长（公开书目）",
+      "kind": "书中能力信念框架",
+      "evidence": "作者用能力信念讨论面对挑战、挫折和改变。场景卡把其中的过程观念具体化，效果取决于支持与教学条件。",
+      "url": "https://www.penguinrandomhouse.com/books/44330/mindset-by-carol-s-dweck-phd/"
+    }
+  ],
+  "coverage": [
+    {
+      "book": "courage",
+      "basis": "Atria 英译和 2015 简体版的五夜均已核到关键正文，另有日语或俄语选段。日文原书连续正文、部分问答和简体纸本页待查。",
+      "covered": [
+        "课题分离和交付责任",
+        "优越与比较",
+        "自由和认可",
+        "横向关系与鼓励",
+        "共同体和贡献",
+        "活在当下",
+        "有检查点的信任与分工"
+      ],
+      "excluded": [
+        "创伤成因的哲学主张暂不转成指导",
+        "把情绪归咎为当事人有意选择的内容不转卡",
+        "书中无条件信任的讨论不延伸成固定的职业管理规则"
+      ],
+      "links": [
+        {
+          "label": "出版社书目与五夜阅读导引",
+          "url": "https://www.simonandschuster.com/books/The-Courage-to-Be-Disliked/Ichiro-Kishimi/9781668065969"
+        }
+      ]
+    },
+    {
+      "book": "burns",
+      "basis": "Quill 2000 英文再版第 1–20 章及李亚萍 2011 简体版各章均已核关键正文或图表。1980 英文原版第 4–8 章现有原版后印实物补核的选页，连续正文及初印实物待查。",
+      "covered": [
+        "自动想法和常见认知扭曲",
+        "从整体评判改回行为细节",
+        "内疚与自我责备",
+        "愤怒与预期",
+        "认可和成就",
+        "行动启动",
+        "放大、缩小和过度概括",
+        "只承认可成立的批评"
+      ],
+      "excluded": [
+        "临床测验、诊断及危机处理不转卡",
+        "药物内容、处方以及心理治疗疗程不转卡",
+        "需要专业带领的下箭头临床技术仅索引，暂不做用户自助步骤"
+      ],
+      "links": [
+        {
+          "label": "作者公开书目",
+          "url": "https://feelinggood.com/books/"
+        },
+        {
+          "label": "公开图书资料",
+          "url": "https://books.google.com/books/about/Feeling_Good.html?id=ZaqP5ylITGMC"
+        },
+        {
+          "label": "馆藏记录",
+          "url": "https://search.worldcat.org/title/42712412"
+        },
+        {
+          "label": "相关临床书疗试验",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/7673542/"
+        },
+        {
+          "label": "作者说明常见认知扭曲",
+          "url": "https://feelinggood.com/2014/01/06/secrets-of-self-esteem-2-negative-and-positive-distortions/"
+        }
+      ]
+    },
+    {
+      "book": "nvc",
+      "basis": "英文第 2、3 版与阮胤华 2009、2016 简体版各章均已核到关键正文。刘轶单语版、公开汉英对照电子版也核到 14 章关键正文。各纸本练习及图表仍有页码待核。",
+      "covered": [
+        "观察与评价",
+        "感受与想法",
+        "需要与策略",
+        "请求、要求与明确回答",
+        "有边界的倾听",
+        "困难消息",
+        "愤怒",
+        "感谢",
+        "自我关怀和边界复核",
+        "经同意的日常调解"
+      ],
+      "excluded": [
+        "不把非暴力沟通标为单张卡的实验验证",
+        "未经同意的情绪追问与危险现场沟通脚本不转卡",
+        "保护性用力的实施不转卡"
+      ],
+      "links": [
+        {
+          "label": "出版社第三版书目",
+          "url": "https://nonviolentcommunication.com/product/nvc/"
+        },
+        {
+          "label": "作者四要素资料",
+          "url": "https://www.nonviolentcommunication.com/bookshare/4_components_of_NVC_4_rev_6.20.19.pdf"
+        },
+        {
+          "label": "回应困难信息",
+          "url": "https://www.nonviolentcommunication.com/bookshare/Four_Choices_for_Responding_To_a_Difficult_Message.pdf"
+        },
+        {
+          "label": "愤怒与需要",
+          "url": "https://nonviolentcommunication.com/learn-nonviolent-communication/nvc-anger/"
+        },
+        {
+          "label": "感谢表达",
+          "url": "https://nonviolentcommunication.com/learn-nonviolent-communication/nvc-gratitude/"
+        },
+        {
+          "label": "第三版试读和目录",
+          "url": "https://www.nonviolentcommunication.com/wp-content/uploads/2019/06/NVC-3e10p-web-sample-060619.pdf"
+        }
+      ]
+    },
+    {
+      "book": "crucial",
+      "basis": "英文第三版第 1–13 章均已核到关键正文。简体第三版读到部分章文、章末小结及同版摘段，第二版可读连续转录。第三版第 10–12 章仍缺较长的简体纸本连续正文。",
+      "covered": [
+        "选对当前议题",
+        "澄清谈话目的",
+        "事实与解释",
+        "识别沉默和抵触",
+        "修复谈话氛围",
+        "表达立场与探索对方视角",
+        "接住对方提出的难题",
+        "责任与跟进"
+      ],
+      "excluded": [
+        "危险处境下的现场降温脚本不转卡",
+        "课程效果不作为本卡实证结果"
+      ],
+      "links": [
+        {
+          "label": "McGraw Hill 第三版目录",
+          "url": "https://www.mheducation.com/highered/mhp/product/crucial-conversations-3e.html"
+        },
+        {
+          "label": "官方课程主题",
+          "url": "https://cruciallearning.com/solutions/crucial-conversations-for-dialogue/"
+        }
+      ]
+    },
+    {
+      "book": "discipline",
+      "basis": "前版英文第 1–12 章和玉冰译 2009、2017 简体版各章及三份附录均有关键正文。Ballantine 2026 修订版另核引言、完整第 1 章和第 2 章开头，其余章的连续正文及书末资料仍待查。 1987 Ballantine 版另核版权页、目录、指南第 xvii 页和第 44–45 页。",
+      "covered": [
+        "坚定与和善的界线",
+        "流程提示和事先练习",
+        "自然与逻辑后果的条件",
+        "恢复和修复",
+        "积极暂停",
+        "一致跟进",
+        "家庭和班级会议",
+        "鼓励与解决问题"
+      ],
+      "excluded": [
+        "出生顺序不能用来给孩子贴标签",
+        "书中的错误目的表不作测评或动机判定",
+        "儿童基本照料与安全不能充当惩罚"
+      ],
+      "links": [
+        {
+          "label": "出版社书目",
+          "url": "https://www.penguinrandomhouse.com/books/120564/positive-discipline-by-jane-nelsen-edd/"
+        },
+        {
+          "label": "作者课程提纲",
+          "url": "https://www.positivediscipline.com/sites/default/files/eight-week-outline-for-positive-discipline.pdf"
+        },
+        {
+          "label": "自然后果",
+          "url": "https://www.positivediscipline.com/articles/natural-consequences/"
+        },
+        {
+          "label": "逻辑后果",
+          "url": "https://www.positivediscipline.com/articles/logical-consequences/"
+        },
+        {
+          "label": "班级会议",
+          "url": "https://www.positivediscipline.com/articles/class-meetings/"
+        }
+      ]
+    },
+    {
+      "book": "how-talk",
+      "basis": "2012 英文周年版第 1–7 章及书后均已核到关键正文。安燕玲简体版有试读和摘段，马百亮 2026 纪念版已读第 1–5 章部分书影。纪念版第 6、7 章及附录的简体正文待查。 另核 1980 英文首版前置书页，以及早期 Avon 平装与英国 2013 版第 6、7 章关键案例。",
+      "covered": [
+        "接住感受",
+        "替代指责的合作提示",
+        "替代处罚与共同解决",
+        "提供实际选择、促进自主",
+        "描述性表扬",
+        "打破固定角色"
+      ],
+      "excluded": [
+        "不保证某句模板能改变行为",
+        "遇到虐待、持续欺凌或危险时，保护和正式支持优先"
+      ],
+      "links": [
+        {
+          "label": "出版社书目与节选",
+          "url": "https://www.simonandschuster.com/books/How-to-Talk-So-Kids-Will-Listen-Listen-So-Kids-Will-Talk/Adele-Faber/The-How-To-Talk-Series/9781451663877"
+        },
+        {
+          "label": "Richland Library 馆藏",
+          "url": "https://www.richlandlibrary.com/catalog/detail/383456"
+        }
+      ]
+    },
+    {
+      "book": "whole-brain",
+      "basis": "2011 英文版、2012 正式西译、2015 巴西葡译和 2017 繁中电子版均核到六章关键正文、十二种方法。2017 简体第 6、7 法的展开正文与 2023 简体第 7 法起页待查。",
+      "covered": [
+        "先连接再引导",
+        "感受命名",
+        "共同计划",
+        "小步练习",
+        "经同意的活动转换",
+        "自主暂停叙事",
+        "用线索回忆",
+        "留意情绪变化",
+        "观察感受想法身体",
+        "换视角",
+        "家庭轻松互动",
+        "冲突后的连接"
+      ],
+      "excluded": [
+        "左右脑或上下层脑的通俗图示不作为孩子状态判定",
+        "创伤回忆加工不转卡",
+        "作者讲义与相关实验分别标注，相关实验不证明整本书方法",
+        "12 项策略外的付费训练材料不转卡"
+      ],
+      "links": [
+        {
+          "label": "作者 12 项策略讲义",
+          "url": "https://drdansiegel.com/whole-brain-child-handouts/"
+        },
+        {
+          "label": "出版社书目与试读",
+          "url": "https://www.penguinrandomhouse.com/books/200276/the-whole-brain-child-by-daniel-j-siegel-md-and-tina-payne-bryson-phd/"
+        },
+        {
+          "label": "成人情绪词标记的相关实验",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/17576282/"
+        },
+        {
+          "label": "孩子回忆交流的相关研究",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/31634735/"
+        }
+      ]
+    },
+    {
+      "book": "mindset",
+      "basis": "Ballantine 英文和楚祎楠 2017 简体版第 1–8 章均已核到关键正文。中文授权电子试读到第 2 章开头，后续授权段落及第 6–8 章的部分纸本页待查。",
+      "covered": [
+        "能力信念和混合状态",
+        "挑战与失败观",
+        "过程反馈",
+        "教学支持",
+        "运动训练",
+        "家庭示范",
+        "职场与团队学习",
+        "关系中的修复和改变",
+        "识别只夸努力的误用"
+      ],
+      "excluded": [
+        "不能用卡片给个人或孩子划分固定类型",
+        "不同学校或人群效果大小不能外推",
+        "运动、工作及伴侣案例有应用边界，无同场景验证时不承诺收益"
+      ],
+      "links": [
+        {
+          "label": "出版社书目",
+          "url": "https://www.penguinrandomhouse.com/books/44330/mindset-by-carol-s-dweck-phd/"
+        },
+        {
+          "label": "Indiana University 传记与目录",
+          "url": "https://iucat.iu.edu/ius/12157128"
+        },
+        {
+          "label": "作者公开澄清",
+          "url": "https://www.edweek.org/leadership/opinion-carol-dweck-revisits-the-growth-mindset/2015/09"
+        },
+        {
+          "label": "关于学校干预的随机试验",
+          "url": "https://doi.org/10.1038/s41586-019-1466-y"
+        }
+      ]
+    }
+  ]
+}

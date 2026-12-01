@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>眠声 · 离线助眠混音</title>
+  <link rel="stylesheet" href="./app.css">
+  <script src="./sounds.js" defer></script>
+  <script src="./audio.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <strong>眠声</strong>
+    <nav aria-label="工具视图">
+      <button type="button" id="show-player" aria-pressed="true">播放</button>
+      <button type="button" id="show-recipes" aria-pressed="false">我的配方</button>
+    </nav>
+    <span class="offline"><span aria-hidden="true"></span> 离线可用</span>
+  </header>
+
+  <main>
+    <div id="player" class="workspace">
+      <section class="scenes" aria-label="播放和场景">
+        <div id="hero" class="hero art rain">
+          <video id="scene-motion" class="scene-motion" muted loop playsinline aria-hidden="true" hidden></video>
+          <div id="scene-caption" class="hero-caption">
+            <h1 id="scene-name">窗边小雨</h1>
+            <p id="scene-description">细雨落在窗外，叠一层轻柔的底声。</p>
+          </div>
+        </div>
+        <div class="transport">
+          <button type="button" class="primary" id="play">▶　播放</button>
+          <button type="button" id="stop" hidden>停止</button>
+          <span id="remaining" class="remaining">30 分钟</span>
+          <button type="button" id="favorite">收藏配方</button>
+        </div>
+        <section class="preset-section" aria-labelledby="scene-label">
+          <h2 id="scene-label">场景</h2>
+          <div id="scenes" class="scene-grid"></div>
+        </section>
+      </section>
+
+      <section class="controls" aria-label="混音控制">
+        <div class="section-heading">
+          <h2>混音</h2>
+          <button type="button" id="add-sound">＋ 添加声音</button>
+        </div>
+        <div id="tracks" class="tracks"></div>
+        <label class="slider-row master" for="master">
+          <span>总音量</span>
+          <input id="master" type="range" min="0" max="100" value="35">
+          <output id="master-value" for="master">35%</output>
+        </label>
+
+        <section class="timer" aria-labelledby="timer-title">
+          <div class="section-heading">
+            <h2 id="timer-title">睡眠定时</h2>
+            <label class="fade">淡出
+              <select id="fade" aria-label="淡出时长">
+                <option value="0">关闭</option>
+                <option value="1">1 分钟</option>
+                <option value="3" selected>3 分钟</option>
+                <option value="5">5 分钟</option>
+              </select>
+            </label>
+          </div>
+          <div class="time-options" id="timers">
+            <button type="button" data-minutes="15">15 分钟</button>
+            <button type="button" data-minutes="30">30 分钟</button>
+            <button type="button" data-minutes="60">60 分钟</button>
+            <button type="button" data-minutes="0">持续播放</button>
+          </div>
+        </section>
+
+        <section class="recipe-card" aria-labelledby="recipe-title">
+          <div class="section-heading">
+            <h2 id="recipe-title">声音配方</h2>
+            <button type="button" id="copy-recipe">复制</button>
+          </div>
+          <p id="recipe-summary"></p>
+        </section>
+      </section>
+    </div>
+
+    <section id="recipes" class="saved" hidden>
+      <div class="section-heading">
+        <h1>我的配方</h1>
+        <button type="button" id="paste-recipe">粘贴配方</button>
+      </div>
+      <div id="saved-list"></div>
+    </section>
+    <p id="status" class="status" role="status"></p>
+    <details class="credits">
+      <summary>素材来源与许可</summary>
+      <p>录音选自 Blanket 和 Freesound。白／粉／棕噪声、风扇与轻钢琴由设备本地合成。场景短片由实拍视频裁剪、调色和循环处理。</p>
+      <ul id="credits"></ul>
+    </details>
+  </main>
+
+  <dialog id="library" aria-labelledby="library-title">
+    <div class="section-heading">
+      <div><h2 id="library-title">添加声音</h2><p class="muted">离线声音库</p></div>
+      <button type="button" data-close aria-label="关闭声音库">×</button>
+    </div>
+    <div id="library-tabs" class="library-tabs" aria-label="声音分类"></div>
+    <div id="library-list" class="library-list"></div>
+    <div class="import-row">
+      <label for="local-file">导入本地音频</label>
+      <input id="local-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac">
+      <p class="muted" id="import-help">每个文件最多 12 MB、15 分钟。小文件可缓存后断网重播，已保存的文件随工作区同步。</p>
+      <p role="status" id="import-status"></p>
+    </div>
+  </dialog>
+
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <form id="save-form">
+      <div class="section-heading"><h2 id="save-title">收藏配方</h2><button type="button" data-close aria-label="取消">×</button></div>
+      <label>配方名称<input id="recipe-name" required maxlength="60"></label>
+      <label>备注 <span class="muted">（可选）</span><textarea id="recipe-note" rows="2" maxlength="280"></textarea></label>
+      <button class="primary" type="submit">保存到我的配方</button>
+    </form>
+  </dialog>
+
+  <dialog id="text-dialog" aria-labelledby="text-title">
+    <form id="text-form">
+      <div class="section-heading"><h2 id="text-title">粘贴配方</h2><button type="button" data-close aria-label="关闭">×</button></div>
+      <label class="sr-only" for="recipe-text">配方文字</label>
+      <textarea id="recipe-text" rows="4" maxlength="2000" required placeholder="窗边小雨｜雨声 60% + 棕噪声 15%｜30 分钟｜淡出 3 分钟"></textarea>
+      <p id="recipe-error" role="status"></p>
+      <button id="apply-text" class="primary" type="submit">载入配方</button>
+    </form>
+  </dialog>
+</body>
+</html>

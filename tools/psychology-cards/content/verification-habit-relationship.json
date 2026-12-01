@@ -1,0 +1,1159 @@
+{
+  "verification": [
+    {
+      "book": "atomic",
+      "edition": "Avery 英语精装，2018，ISBN 9780735211292",
+      "basis": "2018 Avery 英文版和迩东晨 2019 简体版逐章核到段落。执行意图、习惯自动性和原书脚注交叉回查。 2023 纪念版也已核第 1–20 章关键正文与部分纸本实拍。",
+      "sections": [
+        {
+          "label": "习惯觉察和环境线索",
+          "status": "mapped",
+          "note": "作者公开清单可读，馆藏第 4–7 章涉及觉察、启动提示、环境和自控。已逐一核对现有练习做的是观察真实顺序、挑线索及调整摆放。",
+          "cards": [
+            "atomic-more-audit",
+            "atomic-visible-meal",
+            "atomic-cue-compare",
+            "atomic-more-friction"
+          ]
+        },
+        {
+          "label": "习惯追踪与断过后恢复",
+          "status": "mapped",
+          "note": "出版方公开节选可读，呈现记录和持续实践；具体卡片的页数、时段和复盘方式是本产品设计，可另查目标监测元分析。",
+          "cards": [
+            "atomic-track-reading",
+            "atomic-missed-day",
+            "atomic-more-skill-check"
+          ]
+        },
+        {
+          "label": "追踪指标与原目标",
+          "status": "new",
+          "note": "新卡处理漂亮数字遮住真正进展的场景，与原卡的记录和单漏项核对分别对应不同工作。",
+          "cards": [
+            "atomic-verified-metric-drift"
+          ]
+        },
+        {
+          "label": "适度挑战与习惯进阶",
+          "status": "mapped",
+          "note": "作者公开文章可读，保留按表现调难度及可退回的选项，跳过固定难度比例。",
+          "cards": [
+            "atomic-more-stretch",
+            "atomic-more-review-fit"
+          ]
+        },
+        {
+          "label": "各章节选以外的正文、书后材料与译本差异",
+          "status": "unread",
+          "note": "现有公开选文和其他英译读入口覆盖第 1–20 章。第 9、15、17、18 章新增核对英文翻页本。"
+        },
+        {
+          "label": "销量、复利故事、时间和天赋判断",
+          "status": "excluded",
+          "note": "故事和数值为例证。现有材料不能预测个体达标所需天数、天赋或健康结果。"
+        },
+        {
+          "label": "第 9、20 章｜小组环境和角色转换",
+          "status": "new",
+          "note": "中译 PDF 第 112–113、218–220 页实核。卡片分别用于尝试新群体和角色变化时保留一个做法。",
+          "cards": [
+            "atomic-ver-observe-practice-group",
+            "atomic-ver-identity-after-change"
+          ]
+        },
+        {
+          "label": "2023 纪念版｜从第 6 章环境到第 20 章回顾",
+          "status": "mapped",
+          "note": "对照同 ISBN 重排正文、纸本书影和第 6、16、19 章相关研究。重排页号和印刷页分开标示。",
+          "cards": [
+            "atomic-public-shared-desk-cues",
+            "atomic-visible-meal",
+            "atomic-track-reading",
+            "atomic-more-stretch"
+          ]
+        },
+        {
+          "label": "第 9、15 章｜同伴观察、两批洗手试验和长期随访",
+          "status": "new",
+          "note": "对读英简正文与书末注释，核对相对变化、干预组、两批街区和多年随访的实地观察指标。",
+          "cards": [
+            "atomic-ver-observe-practice-group",
+            "atomic-wash-station-refill"
+          ]
+        },
+        {
+          "label": "第 15、16 章｜等待任务、记录负担及遗漏一次",
+          "status": "new",
+          "note": "对读英简正文及注释，校订 SAT 和子样本的范围，核对长期追踪、食物日记与习惯自动性。",
+          "cards": [
+            "atomic-track-reading",
+            "atomic-missed-day",
+            "atomic-visible-meal",
+            "f-discipline-attention-in-safe-way",
+            "atomic-tracking-overhead"
+          ]
+        },
+        {
+          "label": "第 8 章｜先后搭配与健身房现场试验",
+          "status": "new",
+          "note": "对读英简正文和普雷马克原文，核对首周、假期后、两项后续指标和 StepUp 同源数据。",
+          "cards": [
+            "atomic-workout-bundle",
+            "atomic-bundle-move-reward-after"
+          ]
+        },
+        {
+          "label": "第 8 章｜多巴胺引文、图 9 与想要和喜欢",
+          "status": "new",
+          "note": "对读两版正文、公开图表和原始论文，核对年份、操作、量纲和可外推范围。",
+          "cards": [
+            "atomic-video-rest-check",
+            "w-burns-check-expected-pleasure"
+          ]
+        },
+        {
+          "label": "第 7 章｜返乡随访、住院样本与日常诱惑",
+          "status": "new",
+          "note": "对读英文和简体正文，实读 Robins 1993 年原刊第 1045 页、图 4 和方法讨论。结合 1974 年报告表 3、三年随访和爱尔兰住院研究区分样本和观察时段。日常手机卡另参考体验抽样。",
+          "cards": [
+            "atomic-return-phone-cue",
+            "atomic-more-friction"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "馆藏章目与版次",
+          "url": "https://qcpl.quezoncity.gov.ph/catalog/24763"
+        },
+        {
+          "label": "出版社习惯追踪正版试读",
+          "url": "https://www.penguinrandomhouse.com/articles/atomic-habits-excerpt/"
+        },
+        {
+          "label": "作者习惯清单文章",
+          "url": "https://jamesclear.com/habits-scorecard"
+        },
+        {
+          "label": "作者适度挑战文章",
+          "url": "https://jamesclear.com/goldilocks-rule"
+        },
+        {
+          "label": "作者第 1 章领取入口",
+          "url": "https://jamesclear.com/atomic-habits/chapter-1"
+        },
+        {
+          "label": "第 7 章引证｜Robins（1993）期刊摘要",
+          "url": "https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1360-0443.1993.tb02123.x"
+        }
+      ]
+    },
+    {
+      "book": "fogg",
+      "edition": "Houghton Mifflin Harcourt 英语电子版，2019，ISBN 9780358003991",
+      "basis": "核对 HMH 英文版和徐毅 2021 简体版第 1–8 章关键正文、书后练习及作者工具包。第 8 章家庭作业案例对照文轩书店公开书摘。",
+      "sections": [
+        {
+          "label": "行为构成与调试",
+          "status": "mapped",
+          "note": "作者模型页可读，三个条件用于排查具体行为。卡片只应用于选动作、找阻力和安排常见提示。",
+          "cards": [
+            "fogg-low-effort",
+            "fogg-revise",
+            "fogg-more-ability-chain",
+            "fogg-more-three-prompts"
+          ]
+        },
+        {
+          "label": "锚点、小动作和庆祝",
+          "status": "mapped",
+          "note": "公开工具包的速查页和模板可读，核对了锚点先后顺序、动作尺度、完成回应和迭代。现有卡已覆盖；本轮修正锚点图文不一致。",
+          "cards": [
+            "fogg-anchor",
+            "fogg-celebrate",
+            "fogg-more-starter-step",
+            "fogg-more-natural-feedback"
+          ]
+        },
+        {
+          "label": "行为变大、拆除提示和共同改变",
+          "status": "mapped",
+          "note": "核对英文版正文中保留起步版本、改变旧提示和共同选择提示的案例，场景卡使用原创情境。",
+          "cards": [
+            "fogg-more-grow-reversible",
+            "fogg-more-unwanted-trigger",
+            "fogg-more-together"
+          ]
+        },
+        {
+          "label": "英文第 1–8 章及配方",
+          "status": "mapped",
+          "note": "已核对与场景卡有关的章文和部分配方。完整配方、书后材料及少数章内例待细核。"
+        },
+        {
+          "label": "工具包的医疗级和对外归因建议",
+          "status": "excluded",
+          "note": "工具包有补充剂等示范，未据此生成剂量或治疗卡。情绪与神经的概括未用来预测习惯。"
+        },
+        {
+          "label": "徐毅 2021 简体版｜第 1–8 章与书后配方",
+          "status": "new",
+          "note": "逐章实核与卡片相关的正文。公开转录按章节小标题定位，家庭作业小节另有同版纸书试读。",
+          "cards": [
+            "fogg-revise",
+            "fogg-more-together",
+            "fogg-anchor"
+          ]
+        },
+        {
+          "label": "第 8 章｜孩子与家长分别试行一种作业安排",
+          "status": "mapped",
+          "note": "对照 HMH 英文第 288–291 页及徐毅简体版书店试阅，把共同试行和单次提供选择落实到不同卡片。",
+          "cards": [
+            "fogg-homework-compare-routines",
+            "f-how-talk-homework",
+            "procrastination-time"
+          ]
+        },
+        {
+          "label": "第 8 章｜群体焦点地图与项目卡点填报",
+          "status": "new",
+          "note": "对读 HMH 英文电子翻页与徐毅简体转录图 8-1、8-2、能力链案例和章末练习。",
+          "cards": [
+            "fogg-group-focus-map",
+            "fogg-project-roadblock-options"
+          ]
+        },
+        {
+          "label": "第 4、8 章及附录｜医院案例、独立试验和感谢练习",
+          "status": "new",
+          "note": "回读行为模型的原始论文，标记两个关联试验各自的设计、样本与公开结果，并对读书后感谢配方。",
+          "cards": [
+            "fogg-follow-through-thanks",
+            "fogg-more-natural-feedback",
+            "fogg-more-starter-step"
+          ]
+        },
+        {
+          "label": "劉復苓繁中电子版｜版权页、可读正文与锚点相关试验",
+          "status": "new",
+          "note": "补公开翻页内页定位。第 4–5 章锚点和演练与同类实验分别记录，第 8 章补团队排序段。屏号与纸页分列。",
+          "cards": [
+            "fogg-anchor",
+            "atomic-cue-compare",
+            "fogg-rehearse-put-it-back",
+            "fogg-group-focus-map"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "授权英语章目",
+          "url": "https://books.google.com/books/about/Tiny_Habits.html?id=s7OCDwAAQBAJ"
+        },
+        {
+          "label": "作者发布的实操工具包",
+          "url": "https://tinyhabits.com/wp-content/uploads/2021/02/The-Official-Tiny-Habits-Toolkit-by-BJ-Fogg-Paperback-Edition.pdf"
+        },
+        {
+          "label": "作者行为模型正文",
+          "url": "https://www.behaviormodel.org/"
+        },
+        {
+          "label": "Wake County 图书馆书目与版次",
+          "url": "https://catalog.wake.gov/Record/741351"
+        },
+        {
+          "label": "UniKL MICET 公开翻页本",
+          "url": "https://fliphtml5.com/cflig/btet/Tiny_Habits_The_Small_Changes_That_Change_Everything/5/"
+        }
+      ]
+    },
+    {
+      "book": "procrastination",
+      "edition": "Da Capo Lifelong 25 周年修订版，2008，ISBN 9780738211701",
+      "basis": "2008 Da Capo 英文修订版与 2009 蒋永强、陆正芳简体电子版对照，逐章核到关键正文。简体 PDF 页码单列，书后附录按各版实际编排标注。",
+      "sections": [
+        {
+          "label": "识别拖延、担忧和自主选择",
+          "status": "mapped",
+          "note": "章目和出版社介绍能确认对应主题。卡片基于可观察行为或研究视角，不能视为对作者案例的正文摘读。",
+          "cards": [
+            "procrastination-more-inventory",
+            "procrastination-discomfort",
+            "procrastination-imperfect",
+            "procrastination-more-success-cost",
+            "procrastination-more-own-order"
+          ]
+        },
+        {
+          "label": "目标、估时、承诺协商和外部提示",
+          "status": "mapped",
+          "note": "公开目录显示目标、时间、说是与否等练习主题。现有卡把做法放在具体任务场景，再分别链接实践依据或研究。",
+          "cards": [
+            "procrastination-time",
+            "procrastination-more-one-deliverable",
+            "procrastination-more-commit-capacity",
+            "procrastination-more-externalize",
+            "procrastination-more-shared-checkpoint"
+          ]
+        },
+        {
+          "label": "尚未定位的案例、表格和不同版次纸页",
+          "status": "unread",
+          "note": "2008 英文及 2009 简体版已核第 1–18 章关键段落和附录。2021 简体版与乌译版另有公开正文记录。未见的纸本表格、印次差异及尚未逐段核对的案例继续查。"
+        },
+        {
+          "label": "临床筛查和单因果归因",
+          "status": "excluded",
+          "note": "注意与执行困难有多种来源。这里保留日常辅助，不用拖延表现给自己或他人诊断，也不把童年或文化当作单一原因。"
+        },
+        {
+          "label": "第 13–14 章｜核对真实空档与平行式做事",
+          "status": "new",
+          "note": "中译 PDF第 172–177 页和 190 页实核，卡片中的场景为原创改写。",
+          "cards": [
+            "procrastination-ver-real-open-time",
+            "procrastination-ver-work-alongside"
+          ]
+        },
+        {
+          "label": "第 13 章非计划表｜原文、译文和原始估时实验",
+          "status": "new",
+          "note": "补 1983 英文初版目录。对读 2008 原文与 2009 译文的两种用途、表尾和实做时间；核读两个原始研究的表格和适用范围。",
+          "cards": [
+            "procrastination-ver-real-open-time",
+            "procrastination-time",
+            "mind-estimate-outside"
+          ]
+        },
+        {
+          "label": "乌译第 13 章｜非计划周表六幅原图",
+          "status": "new",
+          "note": "实读空表、已约安排、事后记录的六幅图，逐格复算 4.5 小时，并对照英文术语与 2021 年简体试读范围。",
+          "cards": [
+            "procrastination-ver-real-open-time",
+            "procrastination-public-review-week",
+            "procrastination-time"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "出版社书介",
+          "url": "https://www.hachettebookgroup.com/titles/jane-burka/procrastination/9780738211701/?lens=hachette-books"
+        },
+        {
+          "label": "高校馆藏 25 周年版完整章目",
+          "url": "https://koha.ttu.edu.vn/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=8521"
+        },
+        {
+          "label": "网络认知行为干预随机试验",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/25939016/"
+        },
+        {
+          "label": "Da Capo 2008 英文逐页正文",
+          "url": "https://pdfroom.com/books/procrastination-why-you-do-it-what-to-do-about-it-now/avd94BAO5KD/read/20"
+        }
+      ]
+    },
+    {
+      "book": "woop",
+      "edition": "Current 2014 英文精装（ISBN 9781591846871）及 Penguin 2015 英文平装（ISBN 9781617230233）",
+      "basis": "2015 英文版用于识别原书，2020 授权简体译本的公开转录用于逐章比对，2015 简中与 2016 繁中授权选段并行。相关研究按原文校对数值、样本和可适用范围。",
+      "sections": [
+        {
+          "label": "导论及第 1 章：积极期待与自由幻想",
+          "status": "new",
+          "note": "公开正文明确区分来自过去经验的期待与只想象理想未来。新卡聚焦下一次准备前怎样核对期待和现实，用独立的幻想实验做边界。",
+          "cards": [
+            "woop-verified-forecast-v-fantasy"
+          ]
+        },
+        {
+          "label": "第 2–3 章｜等待、短时想象与实际投入",
+          "status": "new",
+          "note": "第 2 章实读英文纸本第 21–22、29–30、37–38 页。第 3 章对照繁中授权书摘、乌译及实验原文。第 5 章补核英文书影第 90–91 页与作者 2019 英文综述。",
+          "cards": [
+            "woop-public-wait-for-result",
+            "woop-public-check-cost",
+            "woop-verified-forecast-v-fantasy"
+          ]
+        },
+        {
+          "label": "愿望、最好结果和自身障碍",
+          "status": "mapped",
+          "note": "作者四步公开练习可读。核对了挑一个愿望、写出最佳结果和找当下真实障碍，保留原卡。",
+          "cards": [
+            "woop-more-one-wish",
+            "woop-more-best-outcome",
+            "woop-more-internal-trigger"
+          ]
+        },
+        {
+          "label": "条件计划和可行性",
+          "status": "mapped",
+          "note": "对照作者公开练习与执行意图研究。现有卡已覆盖条件与动作的对应、可行性取舍、从错误尝试中迭代。",
+          "cards": [
+            "woop-if-then",
+            "woop-more-obstacle-response",
+            "woop-more-release-goal",
+            "woop-more-failed-result"
+          ]
+        },
+        {
+          "label": "英文原版页码、其余例子与附注",
+          "status": "unread",
+          "note": "2020 正式中译每章关键正文均已找到，英文原版和译文用语、其他章内案例及研究附注继续查。"
+        },
+        {
+          "label": "泛化预测和健康承诺",
+          "status": "excluded",
+          "note": "积极幻想的即时测量并不预测每个人的长期行为，WOOP 练习也不能处理资源不足、疾病或威胁等外部处境。"
+        },
+        {
+          "label": "第 2 章｜用具体想象探索选择",
+          "status": "new",
+          "note": "实核 2020 简体译本第 2 章「探索工具」。卡片添加实际条件核对。",
+          "cards": [
+            "woop-ver-explore-before-choosing"
+          ]
+        },
+        {
+          "label": "英文作者访谈｜提前预防障碍与出现后应对",
+          "status": "mapped",
+          "note": "按访谈问答定位。书中机制、研究指标和场景话术分别可查。",
+          "cards": [
+            "woop-prevent-obstacle",
+            "woop-more-obstacle-response",
+            "woop-if-then",
+            "woop-scale-back"
+          ]
+        },
+        {
+          "label": "2015 乌译附注｜把实验、访谈和书中的统计对回出处",
+          "status": "mapped",
+          "note": "网页第 15–20 页实读注 1–155。与场景有关的统计口径和实验方法已补到书目索引。",
+          "cards": [
+            "woop-public-wait-for-result",
+            "woop-trip-check-inconvenience",
+            "woop-more-obstacle-response",
+            "woop-ranking-ask-for-example",
+            "woop-if-then"
+          ]
+        },
+        {
+          "label": "第 2、5 章｜对应史料、实验与事后问卷",
+          "status": "mapped",
+          "note": "第 2 章补注 42 报道和史料，逐项说明注 43 的不同检验。第 5 章补注 95 原问卷样本。书页定位以当前可见印刷页为准。",
+          "cards": [
+            "woop-ver-explore-before-choosing"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "出版方版次与公开试读",
+          "url": "https://penguinrandomhousehighereducation.com/book/?isbn=9781617230233"
+        },
+        {
+          "label": "作者的 WOOP 四步练习",
+          "url": "https://woopmylife.org/en/practice"
+        },
+        {
+          "label": "积极幻想原始研究",
+          "url": "https://doi.org/10.1016/j.jesp.2011.02.003"
+        }
+      ]
+    },
+    {
+      "book": "gottman",
+      "edition": "Harmony 英语修订版，2015，纸本 ISBN 9780553447712，电子版 ISBN 9781101902912",
+      "basis": "对照 1999 授权书摘、2015 英文修订版、2014 旧译纸本第 135 页及 2024 简体升级版关键正文。第 1、3、6 章的数字按指标和样本逐项查阅，另读两组独立研究。",
+      "sections": [
+        {
+          "label": "第 1 章公开试读：看日常互动",
+          "status": "mapped",
+          "note": "可读节选讲述如何观察伴侣日常生活，帮助理解连接机会和互动模式。读前几节不能用来判断一对伴侣的走向。",
+          "cards": [
+            "gottman-notice-bid",
+            "gottman-more-love-map"
+          ]
+        },
+        {
+          "label": "预测百分比、独立样本与日常回应",
+          "status": "new",
+          "note": "补查 91%、98% 和修复尝试段的来源。第 6 章的 86% 与 33% 是两组平均回应率。2024 转录用词仍待实物确认。",
+          "cards": [
+            "gottman-public-read-prediction",
+            "gottman-notice-bid"
+          ]
+        },
+        {
+          "label": "分歧中的防御与承担自己的部分",
+          "status": "new",
+          "note": "研究所公开正文清楚区分防御反击与承担当事人能确认的一部分。本卡单做这一环，与已经说重话后的修复、道歉复盘各处理不同阶段。",
+          "cards": [
+            "gottman-verified-own-part"
+          ]
+        },
+        {
+          "label": "七原则：了解、欣赏、接近、接纳影响、解决分歧、僵局与共同意义",
+          "status": "mapped",
+          "note": "逐项对照馆藏目录和研究所方法介绍。对应的是已有行动卡的主题。",
+          "cards": [
+            "gottman-more-love-map",
+            "gottman-specific-appreciation",
+            "gottman-notice-bid",
+            "gottman-more-accept-influence",
+            "gottman-more-solvable",
+            "gottman-more-gridlock",
+            "gottman-more-shared-ritual"
+          ]
+        },
+        {
+          "label": "其余练习、印刷页对照及个案差异",
+          "status": "unread",
+          "note": "七项原则和修订版新增相关材料均已找到关键正文。完整练习、逐句修订、个案细节和中文对应页继续核对。"
+        },
+        {
+          "label": "结果预测和用卡替代专业支持",
+          "status": "excluded",
+          "note": "不计算关系是否会结束，不把某个表现当诊断。威胁与暴力场景不使用普通冲突脚本。"
+        },
+        {
+          "label": "2024 简体升级版｜第 1–12 章及后记",
+          "status": "mapped",
+          "note": "补核练习在章内的位置，区分书中实际建议、卡片场景改写及关系研究；第 6 章公开转录中的统计须对照英文。",
+          "cards": [
+            "gottman-more-love-map",
+            "gottman-notice-bid",
+            "gottman-more-past-conflict",
+            "gottman-more-shared-ritual"
+          ]
+        },
+        {
+          "label": "第 6 章｜把数字、日常请求和设备分心对回来源",
+          "status": "new",
+          "note": "读到作者报告的两组人数、2004 年论文实际样本，以及英文章内两个障碍的例子。相关餐厅实验仅用于一次面对面活动的体验。中文重排本第 6 章的段落已核对，重排页标与纸本页码有差别。该数字在中文纸本的页码和措辞仍待查。",
+          "cards": [
+            "gottman-notice-bid",
+            "gottman-public-read-prediction",
+            "miller-verified-technoference",
+            "gottman-clarify-sharp-bid"
+          ]
+        },
+        {
+          "label": "第 6 章｜回应率的引用链与可核范围",
+          "status": "mapped",
+          "note": "核对 2008 手册、2011 著作、编码章与公开期刊论文。两组均值的原始分组表和简体纸本目标页待查。",
+          "cards": [
+            "gottman-notice-bid",
+            "gottman-public-read-prediction"
+          ]
+        },
+        {
+          "label": "前言与第 6 章｜分组回应率和赠书对照试验",
+          "status": "new",
+          "note": "核新专业著作可读选段，英简前言分别对照 2013 论文方法和随访结果。论文记录的是赠书分组，没有记录实际阅读或练习。",
+          "cards": [
+            "gottman-notice-bid",
+            "gottman-repair",
+            "gottman-public-read-prediction"
+          ]
+        },
+        {
+          "label": "前言、第 4 与第 10 章｜首胎后的 67% 与新手父母分工",
+          "status": "new",
+          "note": "公开英语、西语、简体电子正文与原论文对照。67% 是纵向样本中初为母亲的妻子的下降趋势，范围与书中多处转述不同。另核成套工作坊的随机试验。",
+          "cards": [
+            "gottman-more-love-map",
+            "gottman-first-baby-share-load"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "修订纸本馆藏目录",
+          "url": "https://librarycatalog.ssw.edu/bib/190923"
+        },
+        {
+          "label": "出版社电子版第 1 章公开试读",
+          "url": "https://penguinrandomhousehighereducation.com/book/?isbn=9781101902912"
+        },
+        {
+          "label": "研究所的防御与责任说明",
+          "url": "https://www.gottman.com/blog/the-four-horsemen-defensiveness/"
+        },
+        {
+          "label": "研究所的关系方法框架",
+          "url": "https://www.gottman.com/about/the-gottman-method/"
+        },
+        {
+          "label": "感谢表达的原始研究",
+          "url": "https://doi.org/10.1177/1948550616651681"
+        },
+        {
+          "label": "2012 西译公开正文（1999 英文原版）",
+          "url": "https://biblioteca.empresainteligente.com/resources/biblioteca/archivos/siete_reglas_de_oro_para_vivir_en_pareja._un_estudio_exhaustivo_sobre_las_relaciones_y_la_convivencia.pdf"
+        }
+      ]
+    },
+    {
+      "book": "miller",
+      "edition": "McGraw Hill 英语第 9 版，电子版 ISBN 9781264164233。另参照第 8 版官方章节更新说明",
+      "basis": "核对英文第 9 版与王伟平 2024 年简体第 8 版第 1–14 章关键正文。诉求—退避、外部压力和修复另外对照有公开全文的研究。",
+      "sections": [
+        {
+          "label": "第 1 章：关系基础与设备打断",
+          "status": "new",
+          "note": "第 9 版可见章名，第 8 版官方说明明列设备干扰和冷落主题。新卡按交谈打断的发生条件调整一次对话，附 McDaniel 与 Coyne 的调查研究。",
+          "cards": [
+            "miller-verified-technoference"
+          ]
+        },
+        {
+          "label": "第 4 章：社会认知与关系信念",
+          "status": "new",
+          "note": "第 8 版更新说明明列关系命定信念。新卡增加单次分歧之后如何检验相处条件，和原归因卡分别处理关系结论与对具体行为的归责。",
+          "cards": [
+            "miller-verified-destiny-belief",
+            "miller-attribution"
+          ]
+        },
+        {
+          "label": "第 2–3、5–8、10–11、13–14 章主题",
+          "status": "mapped",
+          "note": "出版社目录明确列出方法、吸引、沟通、相互依赖、友谊、爱情、压力、冲突、分离和修复。现有卡属于主题应用，并非教材章内内容复现。",
+          "cards": [
+            "miller-more-claims-check",
+            "miller-more-mutual-disclosure",
+            "miller-more-friendship-maintenance",
+            "miller-demand-withdraw",
+            "miller-more-breakup-adjustment",
+            "miller-more-agreement-repair"
+          ]
+        },
+        {
+          "label": "第 9 版后七章：爱情、边界、冲突与关系变化",
+          "status": "mapped",
+          "note": "第 8–14 章均有实际正文和印刷页。胁迫与控制部分用于识别主题，行动建议引用世卫组织一线支持。"
+        },
+        {
+          "label": "关系类型、暴力诊断或用性别预测个人",
+          "status": "excluded",
+          "note": "教材科目只有经过具体限定的通用沟通提示。无权把调查相关性变成分类、预测或个体治疗。"
+        },
+        {
+          "label": "2024 简体第 8 版｜第 1–7 章正文与纸书定位",
+          "status": "mapped",
+          "note": "补核双维度依恋、研究方法、曝光效应、归因、行为描述、相互依赖和社会支持。再核第 9–10 章补充段落与章末结语。",
+          "cards": [
+            "miller-attribution",
+            "miller-more-claims-check",
+            "w-nvc-confirm-request-understood",
+            "miller-ask-for-support"
+          ]
+        },
+        {
+          "label": "第 7、14 章｜回应需求、实际帮助和成长目标",
+          "status": "new",
+          "note": "英第 9 版和简体第 8 版对读，补核两篇备考日记研究的数据关系及结果，定位第 14 章相关原研究。",
+          "cards": [
+            "miller-deadline-practical-support",
+            "miller-ask-for-support",
+            "miller-more-support-choice"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "第 9 版出版方章目",
+          "url": "https://www.mheducation.com/highered/product/intimate-relationships-miller.html"
+        },
+        {
+          "label": "第 8 版出版方逐章更新说明",
+          "url": "https://www.mheducation.com/unitas/highered/rollover/fall/miller-8e-loc.pdf"
+        },
+        {
+          "label": "设备干扰原始研究",
+          "url": "https://doi.org/10.1037/ppm0000065"
+        },
+        {
+          "label": "关系信念与冲突原始研究",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/15107161/"
+        },
+        {
+          "label": "英文第 9 版可公开阅读的第三方转录",
+          "url": "https://studylib.net/doc/27290004/rowland-miller---intimate-relationships-mcgraw-hill--2021-"
+        },
+        {
+          "label": "McGraw Hill 国际学生版书目",
+          "url": "https://www.mheducation.com.sg/intimate-relationships-ise-9781265639778-asia"
+        }
+      ]
+    },
+    {
+      "book": "love-languages",
+      "edition": "Northfield Publishing 英语电子版，ISBN 9780802492401。另对照图书馆所列的 2015 第 5 版",
+      "basis": "对照 Northfield 2010 原书、较早中译转录及 2018、2023 书摘，同时核对关系研究原文及 2024 年回顾。保留表达关心的谈话练习，证据说明附原文。",
+      "sections": [
+        {
+          "label": "第 1 章公开叙事与表达差异",
+          "status": "mapped",
+          "note": "公开文本把经历解释为伴侣对表达方式的感受可能不同。本产品保留一项可询问的偏好，删除从一个案例推出分类和配对的做法。",
+          "cards": [
+            "love-languages-words",
+            "love-languages-more-changing-context",
+            "love-languages-more-quiz-claim"
+          ]
+        },
+        {
+          "label": "第 4–8 章五种表达主题",
+          "status": "mapped",
+          "note": "已核对 2010 英文翻页副本中有关五种表达方式的关键正文。卡片将它们作为探索偏好的提示。",
+          "cards": [
+            "love-languages-words",
+            "love-languages-time",
+            "love-languages-gift",
+            "love-languages-help",
+            "love-languages-consent"
+          ]
+        },
+        {
+          "label": "2010 英文版其余案例、补充材料和新版差异",
+          "status": "unread",
+          "note": "第 1–13 章已核主要论述和部分练习，书后偏好与计分有正文记录。章内其余案例和新版差异待细核。"
+        },
+        {
+          "label": "主要爱语诊断及配对承诺",
+          "status": "excluded",
+          "note": "原书提出唯一首选及匹配主张，现有研究没有提供一致有力的支持。保留尊重当下偏好、同意和不同做法的延伸。"
+        },
+        {
+          "label": "公开中译正文、印次变化及后续研究",
+          "status": "mapped",
+          "note": "旧译第 1–14 章已逐章核到关键段落，2018 纸书目录和第 6 章、2023 第 1 章有独立书摘。偏好测量与匹配结论另据研究。",
+          "cards": [
+            "love-languages-gift",
+            "love-languages-more-quiz-claim",
+            "love-languages-more-changing-context"
+          ]
+        },
+        {
+          "label": "2015 英文书后常见问题｜异地相处",
+          "status": "mapped",
+          "note": "核到第 16 条的普通短讯、共同阅读和听完一起聊的例子。异步回应时段为工具改写。",
+          "cards": [
+            "love-languages-async-shared-moment"
+          ]
+        },
+        {
+          "label": "第 9 章与书后问卷｜并列、首选与实际反馈",
+          "status": "new",
+          "note": "对照同 ISBN 中文实拍目录、2015 英文评分说明及两项 2025 论文。两篇涉及 499 人的结果不计作两次独立验证。",
+          "cards": [
+            "love-languages-tied-preferences",
+            "love-languages-more-quiz-claim",
+            "love-languages-more-multiple-expressions"
+          ]
+        },
+        {
+          "label": "2004 实物版次、官网伴侣表及 2026 研究",
+          "note": "以版权页核定馆藏扫描的真实版次，核对书后问卷的纸本起页，并对照官网英文表及北塞浦路斯横断面调查。杜霞译本较后章节和中文问卷正文仍待查。",
+          "status": "new",
+          "cards": [
+            "love-languages-more-quiz-claim",
+            "love-languages-tied-preferences",
+            "love-languages-time"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "出版方版次及目录",
+          "url": "https://www.moodypublishers.com/the-5-love-languagesreg?variationCode=978-0-8024-9240-1"
+        },
+        {
+          "label": "署名 Northfield 的第 1 章展示",
+          "url": "https://secure.cbn.com/family/marriage/excerpt_fivelovelanguageschap1.aspx"
+        },
+        {
+          "label": "高校馆藏第 5 版目录",
+          "url": "https://library.mru.edu/5-love-languages-secret-love-lasts"
+        },
+        {
+          "label": "核心匹配主张原始研究",
+          "url": "https://doi.org/10.1111/jmft.12747"
+        }
+      ]
+    },
+    {
+      "book": "mars-venus",
+      "edition": "HarperCollins 英语首版，1992，ISBN 9780060168483。另核对 Zondervan 英语授权预览及德译出版社节选",
+      "basis": "已核英文、苏晴 1996 简体版和何兰兰、周建华 2015 简体版第 1–13 章的关键段落。书中性别观点对照独立综述和伴侣研究。",
+      "sections": [
+        {
+          "label": "第 1 章隐喻及性别差异推断",
+          "status": "mapped",
+          "note": "德译出版社试读显示作品用虚构的星球故事解释男女差异。本产品以性别相似性的证据综合对照故事。",
+          "cards": [
+            "mars-venus-gender-assumption"
+          ]
+        },
+        {
+          "label": "第 2、3、5、8、9、11、12 章所示的沟通主题",
+          "status": "mapped",
+          "note": "英语预览章目涉及建议、压力下空间、沟通理解、情绪需要、分歧和请托。行动卡改写为双方当下可询问的偏好，并以相关研究标示适用范围。",
+          "cards": [
+            "mars-venus-listen-or-solve",
+            "mars-venus-space",
+            "mars-venus-check-meaning",
+            "mars-venus-more-hard-feelings-letter",
+            "mars-venus-more-request-fallback"
+          ]
+        },
+        {
+          "label": "各章未覆盖的个案、译本差异及书后材料",
+          "status": "unread",
+          "note": "主要版本已有逐章正文记录。具体印次的措辞差异、尚未逐段核对的案例和书后材料仍待查。"
+        },
+        {
+          "label": "生理化的性别二分、计分或控制",
+          "status": "excluded",
+          "note": "星球、橡皮筋和波浪的比喻未作为生理机制。用本人回答核对空间需求、回谈时点和需要的帮助。"
+        },
+        {
+          "label": "何兰兰、周建华 2015 简体升级版｜第 1–13 章",
+          "status": "mapped",
+          "note": "按正文核对具体沟通做法和性别归类；请求支持卡采用明确请求及保留拒绝，未采用后续等待改口的做法。",
+          "cards": [
+            "mars-venus-listen-or-solve",
+            "mars-venus-more-hard-feelings-letter",
+            "mars-venus-more-request-fallback",
+            "mars-venus-gender-assumption"
+          ]
+        },
+        {
+          "label": "支持不匹配后的调整与双方的改变意愿",
+          "status": "new",
+          "note": "独立研究有录像观察与纵向关联。两张新卡通过询问对方、交还选择权和简短确认议题来应用。",
+          "cards": [
+            "mars-venus-public-return-control",
+            "mars-venus-public-change-request"
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": "首版高校馆藏",
+          "url": "https://libcatalog.gc.edu/cgi-bin/koha/opac-detail.pl?biblionumber=1433"
+        },
+        {
+          "label": "授权英语预览目录",
+          "url": "https://books.google.com/books/about/Men_Are_from_Mars_Women_Are_from_Venus.html?id=gOa0hfqT-M8C"
+        },
+        {
+          "label": "德译出版社第 1 章节选",
+          "url": "https://content.penguinrandomhouse.de/content/edition/excerpts/1043813.pdf"
+        },
+        {
+          "label": "性别相似性研究综合",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/16173891/"
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "book": "atomic",
+      "id": "atomic-verified-metric-drift",
+      "domain": "habit",
+      "model": "追踪工具与实际目标分开",
+      "title": "每天打卡都有记录，怎么发现自己只在凑次数？",
+      "short": "打卡数字好看但没进展",
+      "tags": [
+        "犹豫",
+        "反馈"
+      ],
+      "keywords": "打卡 指标 凑数 阅读 理解 进度 质量",
+      "layout": "flow",
+      "diagramTitle": "先看要练成什么，再选记录项",
+      "nodes": [
+        [
+          "记录很好看",
+          "本周每天都翻了书"
+        ],
+        [
+          "回到真实目标",
+          "能说出一条新理解吗"
+        ],
+        [
+          "改一个记录项",
+          "每周写一条有用的新理解"
+        ]
+      ],
+      "action": "把一项只记次数的指标和真正想得到的变化摆在一起。保留次数来提醒自己开始，每周另外留一条能体现真实进展的笔记。",
+      "source": "Harkin 等（2016）· 目标进展监测",
+      "kind": "元分析",
+      "evidence": "汇总研究表明，促成进展监测的干预总体有助于目标达成。原书公开节选另介绍了记录使用的练习；本卡具体区分次数和理解。",
+      "limit": "研究未直接比较本卡两种阅读指标。短期理解有波动，可按自己的阅读目标调整。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26479070/",
+      "relatedBooks": [
+        "thinking"
+      ],
+      "relatedMethods": [
+        {
+          "book": "thinking",
+          "use": "若只看到几个极好或极差的记录，先用可比较的多个时点复核。"
+        }
+      ]
+    },
+    {
+      "book": "woop",
+      "id": "woop-verified-forecast-v-fantasy",
+      "domain": "habit",
+      "model": "区分有证据的期待和理想化幻想",
+      "title": "一想到演示成功就很放心，准备真的够了吗？",
+      "short": "想象结果后实际准备不够",
+      "tags": [
+        "犹豫",
+        "太难开始"
+      ],
+      "keywords": "期待 幻想 现实 证据 演示 排练 乐观 积极思考",
+      "layout": "flow",
+      "diagramTitle": "先把希望和当前证据写成两行",
+      "nodes": [
+        [
+          "希望",
+          "演示在时限内说清要点"
+        ],
+        [
+          "现在的证据",
+          "还没完整试讲过"
+        ],
+        [
+          "核对一步",
+          "先计时讲完一遍"
+        ]
+      ],
+      "action": "写一句希望看到的结果，再写一条目前能证实的进度。找到只需十分钟的验证动作，比如计时试讲主线。",
+      "source": "Kappes 与 Oettingen（2011）· 理想化幻想",
+      "kind": "多项实验",
+      "evidence": "在实验条件下，对理想化未来的想象与较低的即时激活指标有关。这些测量提供了区分想象和实际准备的研究线索。",
+      "limit": "短时实验并不表明所有正向想象都妨碍行动，也没有测试这一种演示练习。",
+      "url": "https://doi.org/10.1016/j.jesp.2011.02.003",
+      "relatedBooks": [
+        "thinking"
+      ],
+      "relatedMethods": [
+        {
+          "book": "thinking",
+          "use": "如果要估算耗时，先找之前相近的演示或试讲实际用了多久，再按这次的条件调整。"
+        }
+      ]
+    },
+    {
+      "book": "gottman",
+      "id": "gottman-verified-own-part",
+      "domain": "relationship",
+      "model": "防御时确认自己可承担的部分",
+      "title": "被指出漏做一件事，怎么先回应自己做漏的部分？",
+      "short": "被指出问题想先辩解",
+      "tags": [
+        "冲突",
+        "烦躁"
+      ],
+      "keywords": "防御 承担 自己部分 伴侣 承诺 准时 责怪",
+      "layout": "flow",
+      "diagramTitle": "确认约定、承担自己的动作、说下一步",
+      "nodes": [
+        [
+          "原来约好的事",
+          "下班后确认预约"
+        ],
+        [
+          "能核对的一部分",
+          "这次我还没发确认"
+        ],
+        [
+          "现在能补做的事",
+          "今晚补发并告知结果"
+        ]
+      ],
+      "action": "可以回「我们约好下班前确认预约，我漏发了。我现在补发，晚一点把结果告诉你。」其他分工有争议时，可以另约时间讨论。",
+      "source": "Gottman Institute · 防御与承担自己的部分",
+      "kind": "研究团队提供的实践建议",
+      "evidence": "研究所公开正文建议识别为抵挡责怪而出现的反击，把回复改成承认自己能确认的一部分，再讨论处理。",
+      "limit": "承认自己的实际责任可以与保留异议同时进行。若指控不实或对话有威胁，无需接受不属于自己的责任。",
+      "url": "https://www.gottman.com/blog/the-four-horsemen-defensiveness/",
+      "relatedBooks": [
+        "nvc",
+        "courage"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "核对已发生的事和当时的影响后，再说一个明确的下一步请求。"
+        },
+        {
+          "book": "courage",
+          "use": "把你确实约定要做的部分，与对方期待但没有约定的部分分开谈。"
+        }
+      ]
+    },
+    {
+      "book": "miller",
+      "id": "miller-verified-technoference",
+      "domain": "relationship",
+      "model": "关系互动中的设备干扰",
+      "title": "聊天总被手机提醒打断，能先改哪一次？",
+      "short": "重要谈话被手机打断",
+      "tags": [
+        "烦躁",
+        "反馈"
+      ],
+      "keywords": "手机 提醒 干扰 必须在线 聊天 值班 伴侣",
+      "layout": "flow",
+      "diagramTitle": "针对一次想认真听完的对话",
+      "nodes": [
+        [
+          "识别打断",
+          "说到关键处总去看屏幕"
+        ],
+        [
+          "商量时间",
+          "找双方都能专注的十分钟"
+        ],
+        [
+          "留紧急例外",
+          "有急事先说明并约后续"
+        ]
+      ],
+      "action": "想谈一件重要事时，可以问「我们找十分钟听完彼此，再回普通消息好吗？如果有必须接的电话，先告诉我。」",
+      "source": "McDaniel 与 Coyne（2016）· 设备打断与伴侣体验",
+      "kind": "横断面调查",
+      "evidence": "一项已婚或同居女性调查发现，自报设备打断较多的人也报告更多技术争执和较低关系满意度。",
+      "limit": "这些相关结果不能推断设备造成关系变化，也没验证十分钟安排。安排需双方自愿并照顾紧急联络。",
+      "url": "https://doi.org/10.1037/ppm0000065",
+      "relatedBooks": [
+        "fogg",
+        "gottman"
+      ],
+      "relatedMethods": [
+        {
+          "book": "fogg",
+          "use": "双方同意后，可把留出十分钟这一步接在已经有的共同活动旁。"
+        },
+        {
+          "book": "gottman",
+          "use": "恢复对话时先确认刚才被打断的那条关键信息。"
+        }
+      ]
+    },
+    {
+      "book": "miller",
+      "id": "miller-verified-destiny-belief",
+      "domain": "relationship",
+      "model": "关系信念与冲突后的评估",
+      "title": "第一次为一件事分歧，能说明两个人不合适吗？",
+      "short": "初次分歧后想直接下结论",
+      "tags": [
+        "犹豫",
+        "冲突"
+      ],
+      "keywords": "关系信念 命定 分歧 评估 不合适 共识 暗示",
+      "layout": "flow",
+      "diagramTitle": "分开可验证的分歧和对关系的推断",
+      "nodes": [
+        [
+          "这次的事实",
+          "两个人对约见时间不同意"
+        ],
+        [
+          "当前看到的",
+          "还没认真听完彼此限制"
+        ],
+        [
+          "下一次核对",
+          "试一种能双方表达的安排"
+        ]
+      ],
+      "action": "记一句「在这项安排上，我们现在有不同想法」。在双方安全自愿时，先问各自最需要保留的条件，再看有没有一个可试的安排。",
+      "source": "Knee 等（2004）· 关系信念与冲突",
+      "kind": "多项实证研究",
+      "evidence": "研究考察对关系是否命定和能否成长的看法，及这些信念如何影响冲突与关系承诺之间的联系。",
+      "limit": "单次分歧无法判断关系走向。持续不尊重、威胁或伤害不该被理解成必须共同克服的普通分歧。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/15107161/",
+      "relatedBooks": [
+        "gottman"
+      ],
+      "relatedMethods": [
+        {
+          "book": "gottman",
+          "use": "已经对具体条件了解得很清楚但仍僵持，可以先各自说明背后在意的价值。"
+        }
+      ]
+    }
+  ],
+  "corrections": [
+    {
+      "card": "atomic-track-reading",
+      "changes": {
+        "evidence": "出版社公开节选介绍了记录习惯的用法。另有实验研究汇总发现，促进进展监测的干预整体有助于目标达成。卡片中的页数和时间是应用选项。"
+      }
+    },
+    {
+      "card": "fogg-anchor",
+      "changes": {
+        "nodes": [
+          [
+            "定一个已有动作",
+            "会议结束后关闭记录"
+          ],
+          [
+            "确认有空档",
+            "下一通会前留一点时间"
+          ],
+          [
+            "接一个小动作",
+            "写一个下一步关键词"
+          ]
+        ],
+        "source": "B. J. Fogg · 作者公开微习惯工具包",
+        "evidence": "作者工具包先用一个已有动作当提示，再接上足够小的新动作，并建议实际练习后调整。此处会议记录场景是原创应用。",
+        "url": "https://tinyhabits.com/wp-content/uploads/2021/02/The-Official-Tiny-Habits-Toolkit-by-BJ-Fogg-Paperback-Edition.pdf"
+      }
+    },
+    {
+      "card": "procrastination-more-externalize",
+      "changes": {
+        "limit": "目前参考的是书目中有关执行困难的主题，未核对该章正文。写外部提示是通用辅助，不能用作诊断。"
+      }
+    },
+    {
+      "card": "love-languages-gift",
+      "changes": {
+        "source": "对爱的语言匹配假说的直接检验 · 2024 在线，2025 刊期",
+        "limit": "这项研究考察人们对伴侣表达的满意感，不能用礼物的种类或花费判断关心程度。这里是商量偏好的应用示例。"
+      }
+    },
+    {
+      "card": "mars-venus-more-support-in-stress",
+      "changes": {
+        "evidence": "关联研究关注争议议题中的追问和退避角色随议题变化。约定低负担的联络方式是本产品应用，并未在此研究中检验。"
+      }
+    },
+    {
+      "card": "gottman-specific-appreciation",
+      "changes": {
+        "source": "Algoe、Kurtz 与 Hilaire（2016）· 感谢表达与伴侣回应",
+        "kind": "互动观察研究",
+        "evidence": "研究者录下伴侣彼此表达感谢的对话。更聚焦于肯定对方行动的感谢，和对方更强的被理解感与被回应感有关。",
+        "limit": "研究考察伴侣对话中的关联，未随机比较这句示例话术的效果。感谢应基于自己实际观察到的贡献。",
+        "url": "https://doi.org/10.1177/1948550616651681"
+      }
+    }
+  ]
+}

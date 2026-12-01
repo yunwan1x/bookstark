@@ -1,0 +1,983 @@
+{
+  "books": [
+    {
+      "id": "thinking",
+      "domain": "mind",
+      "title": "思考，快与慢",
+      "original": "Thinking, Fast and Slow",
+      "author": "丹尼尔·卡尼曼（Daniel Kahneman）",
+      "url": "https://academic.macmillan.com/academictrade/9780374275631/thinkingfastandslow/",
+      "topics": [
+        "两种思维方式",
+        "启发式与偏差",
+        "过度自信与外部视角",
+        "风险与框架",
+        "体验与记忆"
+      ],
+      "catalogStatus": "Macmillan 学术版公开试读介绍了全书五部分。此处为主题索引，英文章名与页码因版本而异。"
+    },
+    {
+      "id": "influence",
+      "domain": "mind",
+      "title": "影响力",
+      "original": "Influence: The Psychology of Persuasion",
+      "author": "罗伯特·西奥迪尼（Robert B. Cialdini）",
+      "url": "https://cialdini.com/books/influence",
+      "topics": [
+        "互惠",
+        "承诺与一致",
+        "社会认同",
+        "权威",
+        "喜好",
+        "稀缺",
+        "共同身份（2021 年扩充版）"
+      ],
+      "catalogStatus": "作者机构官网列出原版和 2021 扩充版的原则。本索引按原则编组。"
+    },
+    {
+      "id": "social-psych",
+      "domain": "mind",
+      "title": "社会心理学",
+      "original": "Social Psychology",
+      "author": "戴维·迈尔斯、珍妮·特温格（David G. Myers、Jean M. Twenge）",
+      "url": "https://www.mheducation.com/highered/product/Social-Psychology-Myers.html",
+      "topics": [
+        "社会中的自我",
+        "社会信念与判断",
+        "从众与服从",
+        "群体影响",
+        "助人行为"
+      ],
+      "catalogStatus": "McGraw Hill 出版资料及公开目录。以下是本工具映射的主题。"
+    },
+    {
+      "id": "toads",
+      "domain": "mind",
+      "title": "蛤蟆先生去看心理医生",
+      "original": "Counselling for Toads: A Psychological Adventure",
+      "author": "罗伯特·戴博德（Robert de Board）",
+      "url": "https://www.routledge.com/Counselling-for-Toads-A-Psychological-Adventure/deBoard/p/book/9780415174299",
+      "topics": [
+        "情绪与自我觉察",
+        "父母、成人与儿童自我状态",
+        "互动模式",
+        "选择与沟通"
+      ],
+      "catalogStatus": "Routledge 公开目录可查。这里按虚构咨询故事涉及的沟通主题索引，理论原文另列。"
+    }
+  ],
+  "cards": [
+    {
+      "id": "mind-renewal-loss",
+      "domain": "mind",
+      "book": "thinking",
+      "relatedBooks": [
+        "influence"
+      ],
+      "model": "参照点与损失厌恶",
+      "title": "会员优惠要到期，总觉得错过就亏怎么办？",
+      "short": "怕失去会员优惠",
+      "tags": [
+        "怕亏",
+        "犹豫"
+      ],
+      "keywords": "续费 折扣 优惠 预付 损失厌恶 怕亏 参照点",
+      "layout": "compare",
+      "diagramTitle": "把“错过优惠”换成一笔新支出",
+      "nodes": [
+        [
+          "眼前参照",
+          "少付 30 元像赚到"
+        ],
+        [
+          "实际选择",
+          "今天要不要花这笔钱"
+        ]
+      ],
+      "action": "写下这次续费的总价和你预计会用几次，再问「如果今天第一次见到这个服务，我会买吗？」",
+      "source": "Kahneman 与 Tversky（1979）前景理论",
+      "kind": "原始决策研究",
+      "evidence": "前景理论用参照点解释风险选择实验里的得失评价。一些实验结果与损失对价值判断影响更大相符。",
+      "limit": "实验涉及特定风险任务。优惠的实际价值仍要按需求、价格和条件判断。",
+      "url": "https://doi.org/10.2307/1914185",
+      "relatedMethods": [
+        {
+          "book": "influence",
+          "use": "若倒计时催你当场决定，先查看优惠截止和取消条件。"
+        }
+      ]
+    },
+    {
+      "id": "mind-compare-frame",
+      "domain": "mind",
+      "book": "thinking",
+      "relatedBooks": [
+        "influence"
+      ],
+      "model": "框架效应",
+      "title": "同一件事，怎么换个说法就像变了？",
+      "short": "被文案说法带偏",
+      "tags": [
+        "犹豫",
+        "做决定"
+      ],
+      "keywords": "框架效应 满意率 不满意率 广告 比较 买家评价 正面 负面",
+      "layout": "compare",
+      "diagramTitle": "统一分母，再并排写两种说法",
+      "nodes": [
+        [
+          "正面说法",
+          "每 100 人有 90 人满意"
+        ],
+        [
+          "另一种说法",
+          "每 100 人有 10 人不满意"
+        ]
+      ],
+      "action": "先核对两组说法是否对应同一批人、同一问题和互补分类，再把数字放进同一张表比较。",
+      "source": "Tversky 与 Kahneman（1981）框架效应",
+      "kind": "原始决策研究",
+      "evidence": "原研究在若干选择题中改变描述框架。部分条件下，结果等价的选项得到了不同的偏好。",
+      "limit": "若存在未回答、“一般”或不同样本，满意和不满意未必互补。图中只是满足等价条件的示例。",
+      "url": "https://doi.org/10.1126/science.7455683",
+      "relatedMethods": [
+        {
+          "book": "influence",
+          "use": "广告同时借助热销口碑时，另核对样本来源与评价筛选规则。"
+        }
+      ]
+    },
+    {
+      "id": "mind-headline-salience",
+      "domain": "mind",
+      "book": "thinking",
+      "relatedBooks": [
+        "social-psych"
+      ],
+      "model": "可得性启发式",
+      "title": "刷到几条坏消息，怎么判断到底常不常见？",
+      "short": "显眼的消息像经常发生",
+      "tags": [
+        "担心",
+        "做决定"
+      ],
+      "keywords": "新闻 热搜 频率 高发 可得性 启发式 样本 坏消息",
+      "layout": "flow",
+      "diagramTitle": "把“我见过几次”和“它发生多频繁”分开",
+      "nodes": [
+        [
+          "我看到的",
+          "几条容易记住的消息"
+        ],
+        [
+          "还要查的",
+          "时期、地区和总量"
+        ],
+        [
+          "比较口径",
+          "同类事件用同一标准"
+        ]
+      ],
+      "action": "选定一个地区和时间段，查事件数及对应的总人数或总次数。找不到分母，就先写「频率未知」。",
+      "source": "Tversky 与 Kahneman（1973）可得性启发式",
+      "kind": "原始实验",
+      "evidence": "原研究的判断任务发现，想起例子或构造例子的难易会影响人们对频率和概率的估计。",
+      "limit": "印象能提醒你继续核查，也可能恰好反映真实变化。用可比数据判断趋势。",
+      "url": "https://doi.org/10.1016/0010-0285(73)90033-9",
+      "relatedMethods": [
+        {
+          "book": "social-psych",
+          "use": "群聊观点越来越一致时，补找不同立场使用的原始数据。"
+        }
+      ]
+    },
+    {
+      "id": "mind-project-base-rate",
+      "domain": "mind",
+      "book": "thinking",
+      "relatedBooks": [
+        "social-psych"
+      ],
+      "model": "基础率与个案信息",
+      "title": "一个成功案例挺励志，怎么判断能不能照搬？",
+      "short": "用同类结果校准单个例子",
+      "tags": [
+        "做决定"
+      ],
+      "keywords": "基础率 个案 一般概率 经验贴 成功案例 幸存者偏差 样本",
+      "layout": "flow",
+      "diagramTitle": "先找相近的人，再看这个人的特别之处",
+      "nodes": [
+        [
+          "参考群体",
+          "目标资源都相近"
+        ],
+        [
+          "一般结果",
+          "多少人走到终点"
+        ],
+        [
+          "个案差异",
+          "这个人多了什么条件"
+        ]
+      ],
+      "action": "把与你情况相近的样本范围写下来，找这一组人的结果。再标出单个成功案例有哪些你暂时没有的条件。",
+      "source": "Tversky 与 Kahneman（1974）判断启发式",
+      "kind": "原始研究汇编",
+      "evidence": "作者综述的概率判断任务表明，人在根据个案描述做判断时，有时会给基础率过低的权重。",
+      "limit": "基础率需要一个可比的参考群体，个案线索如果可靠，也可能改变估计。",
+      "url": "https://doi.org/10.1126/science.185.4157.1124",
+      "relatedMethods": [
+        {
+          "book": "social-psych",
+          "use": "若个案的行为解释过于单一，补查资源、规则和所处情境。"
+        }
+      ]
+    },
+    {
+      "id": "mind-estimate-outside",
+      "domain": "mind",
+      "book": "thinking",
+      "relatedBooks": [
+        "woop",
+        "fogg"
+      ],
+      "model": "计划谬误与外部视角",
+      "title": "为什么说两小时做完，回回拖到半天？",
+      "short": "预计耗时总是太短",
+      "tags": [
+        "拖延",
+        "做计划"
+      ],
+      "keywords": "时间估计 乐观 deadline 排期 工期 计划谬误 外部视角",
+      "layout": "flow",
+      "diagramTitle": "用过去的实耗校准今天的时间",
+      "nodes": [
+        [
+          "先记录",
+          "上三次实际多久"
+        ],
+        [
+          "给范围",
+          "通常多久、慢时多久"
+        ],
+        [
+          "留缓冲",
+          "把等待和返工也算上"
+        ]
+      ],
+      "action": "找最近三件相似任务，写下各自实耗和卡住的环节。用当中最接近的一件做初稿，再列这次新加的步骤。",
+      "source": "Buehler、Griffin 与 Ross（1994）计划谬误",
+      "kind": "原始实验与调查",
+      "evidence": "研究记录参与者对任务耗时的预测和实际耗时，并考察了提示他们联想类似往事时的预测变化。",
+      "limit": "相似记录太少或任务条件变化时，给范围比报一个精确时间更有用。",
+      "url": "https://doi.org/10.1037/0022-3514.67.3.366",
+      "relatedMethods": [
+        {
+          "book": "woop",
+          "use": "估好范围后，对最可能的延误写一条如果—那么预案。"
+        },
+        {
+          "book": "fogg",
+          "use": "若困难在迟迟无法开始，再把第一步缩小。"
+        }
+      ]
+    },
+    {
+      "id": "mind-gift-pressure",
+      "domain": "mind",
+      "book": "influence",
+      "relatedBooks": [
+        "courage",
+        "nvc"
+      ],
+      "model": "互惠线索",
+      "title": "收了小礼物，就不好意思拒绝后面的请求？",
+      "short": "礼物让我难以拒绝",
+      "tags": [
+        "难拒绝",
+        "做决定"
+      ],
+      "keywords": "互惠 赠品 招待 礼貌 人情 请求 拒绝",
+      "layout": "compare",
+      "diagramTitle": "把感谢和同意分成两句话",
+      "nodes": [
+        [
+          "回应好意",
+          "谢谢你想到我"
+        ],
+        [
+          "独立决定",
+          "这件事我得另想一想"
+        ]
+      ],
+      "action": "试一句「谢谢这份心意。后面的请求我想先看自己能不能承担，明天答复你。」",
+      "source": "Regan（1971）人情与请求服从",
+      "kind": "原始实验",
+      "evidence": "在原实验的受控情境中，先获得一个人情会改变参与者对后续请求的同意行为。",
+      "limit": "对方可能只是善意，互惠也可以促进合作。图中做法适用于你需要保留独立决定的时候。",
+      "url": "https://doi.org/10.1016/0022-1031(71)90025-4",
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "先分清哪些时间与承诺由你决定。"
+        },
+        {
+          "book": "nvc",
+          "use": "回应时说明实际限制，并提出你愿意帮的范围。"
+        }
+      ]
+    },
+    {
+      "id": "mind-stock-countdown",
+      "domain": "mind",
+      "book": "influence",
+      "relatedBooks": [
+        "thinking"
+      ],
+      "model": "稀缺线索",
+      "title": "看见倒计时，怎么把想买和赶时间分开？",
+      "short": "限时提示让我着急",
+      "tags": [
+        "冲动",
+        "做决定"
+      ],
+      "keywords": "稀缺 限量 倒计时 怕错过 直播间 秒杀 限时 预算",
+      "layout": "flow",
+      "diagramTitle": "先暂停，再核对需求与价格",
+      "nodes": [
+        [
+          "看到倒计时",
+          "我现在有点着急"
+        ],
+        [
+          "回到需求",
+          "买它要解决哪件事"
+        ],
+        [
+          "验证条件",
+          "总价、退换、规格"
+        ]
+      ],
+      "action": "先把商品加入收藏，离开结算页。写下用途和预算，回来时按这两条再决定是否下单。",
+      "source": "Worchel、Lee 与 Adewole（1975）供给与价值判断",
+      "kind": "原始实验",
+      "evidence": "饼干实验发现，供应稀缺及其形成方式会影响物品的价值和吸引力评分。",
+      "limit": "实验测的是评价，不能直接预测某个直播间的真实库存、质量或消费结果。",
+      "url": "https://doi.org/10.1037/0022-3514.32.5.906",
+      "relatedMethods": [
+        {
+          "book": "thinking",
+          "use": "对照预算与同类价格，留意原价是否成了唯一参照。"
+        }
+      ]
+    },
+    {
+      "id": "mind-badge-check",
+      "domain": "mind",
+      "book": "influence",
+      "relatedBooks": [
+        "social-psych",
+        "thinking"
+      ],
+      "model": "权威线索与资格核对",
+      "title": "对方挂着专家头衔，我该核对什么？",
+      "short": "头衔很响，证据在哪",
+      "tags": [
+        "做决定",
+        "担心"
+      ],
+      "keywords": "权威 头衔 资格 认证 专家 机构 领域 证据",
+      "layout": "flow",
+      "diagramTitle": "把头衔、领域和证据分开查",
+      "nodes": [
+        [
+          "看资格",
+          "机构是否能独立核实"
+        ],
+        [
+          "看匹配",
+          "专业领域对得上吗"
+        ],
+        [
+          "看依据",
+          "结论能否追到来源"
+        ]
+      ],
+      "action": "记下对方声称的具体资格，用发证机构官网核对，再找这条主张的公开依据或独立说明。",
+      "source": "Milgram（1963）服从行为",
+      "kind": "原始实验",
+      "evidence": "受控实验展示了特定实验权威情境中，参与者可能按实验者要求继续做自己感到不安的事。",
+      "limit": "服从实验和消费中的资格判断是不同任务。资格核对是本卡的延伸建议。",
+      "url": "https://doi.org/10.1037/h0040525",
+      "relatedMethods": [
+        {
+          "book": "social-psych",
+          "use": "若强势语气让你难以提问，先找可以独立核对的依据。"
+        },
+        {
+          "book": "thinking",
+          "use": "先找一组有分母、条件可比的资料，再决定这个案例能说明什么。"
+        }
+      ]
+    },
+    {
+      "id": "mind-popular-option",
+      "domain": "mind",
+      "book": "influence",
+      "relatedBooks": [
+        "social-psych",
+        "thinking"
+      ],
+      "model": "社会认同与描述性规范",
+      "title": "大家都选同一个，我怎么知道它适合我？",
+      "short": "跟风之前想清需求",
+      "tags": [
+        "从众",
+        "做决定"
+      ],
+      "keywords": "社会认同 热销 销量 大家都选 口碑 从众 商家 评论",
+      "layout": "compare",
+      "diagramTitle": "把多数人的选择跟你的条件分别列出",
+      "nodes": [
+        [
+          "别人的选择",
+          "选的人多，条件不明"
+        ],
+        [
+          "我的条件",
+          "要满足这两个要求"
+        ]
+      ],
+      "action": "先写下你最在意的两个条件，再去看能说明这些条件的具体体验。只知道选的人多时，先保留判断。",
+      "source": "Cialdini、Reno 与 Kallgren（1990）描述性规范",
+      "kind": "现场实验",
+      "evidence": "现场实验考察人们把注意力放在他人实际行为或社会认可规范上时，丢弃垃圾行为如何变化。",
+      "limit": "现场研究没有测试购买。销量与质量的关系还取决于人群、价格、展示方式等因素。",
+      "url": "https://doi.org/10.1037/0022-3514.58.6.1015",
+      "relatedMethods": [
+        {
+          "book": "social-psych",
+          "use": "若是群体压力而非商品质量在左右选择，先写下自己的独立判断。"
+        },
+        {
+          "book": "thinking",
+          "use": "用可比数据验证“选的人多”对应的实际表现。"
+        }
+      ]
+    },
+    {
+      "id": "mind-after-small-yes",
+      "domain": "mind",
+      "book": "influence",
+      "relatedBooks": [
+        "courage",
+        "crucial",
+        "nvc"
+      ],
+      "model": "小请求与后续承诺",
+      "title": "本来只答应帮个小忙，怎么越接越多了？",
+      "short": "先答应的小事慢慢变大",
+      "tags": [
+        "难拒绝",
+        "做决定"
+      ],
+      "keywords": "承诺一致 登门槛 小请求 帮忙 边界 承诺 追加 反悔",
+      "layout": "flow",
+      "diagramTitle": "把每次增加的任务当成一项新请求",
+      "nodes": [
+        [
+          "原先范围",
+          "已答应的那一步"
+        ],
+        [
+          "这次增加",
+          "多出的时间与责任"
+        ],
+        [
+          "重新答复",
+          "决定能接多少"
+        ]
+      ],
+      "action": "试一句「我原来答应的是整理一页。这次新增的两页我做不了，我会按原来的范围交付。」",
+      "source": "Freedman 与 Fraser（1966）小请求与后续同意",
+      "kind": "原始现场实验",
+      "evidence": "现场实验比较了先接到小请求和没有先接到小请求的条件，发现特定条件下大型后续请求更容易得到同意。",
+      "limit": "研究条件有限，连续请求也可能出于正常协作。先核对约定，再说明这次能承担什么。",
+      "url": "https://doi.org/10.1037/h0023552",
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "先整理原来承担的范围与这次新增的责任。"
+        },
+        {
+          "book": "crucial",
+          "use": "如果新增请求反复出现，约时间对照原来的约定，明确接下来由谁做什么。"
+        }
+      ]
+    },
+    {
+      "id": "mind-outfit-after-event",
+      "domain": "mind",
+      "book": "social-psych",
+      "relatedBooks": [
+        "burns"
+      ],
+      "model": "聚光灯效应",
+      "title": "聚会回来还在想衣服不合适，大家真记得吗？",
+      "short": "总回想聚会上不自在的细节",
+      "tags": [
+        "担心",
+        "怕出错"
+      ],
+      "keywords": "聚光灯效应 尴尬 出丑 聚会 穿错衣服 别人盯着 注意",
+      "layout": "compare",
+      "diagramTitle": "分开写你注意到的事和别人真实反馈",
+      "nodes": [
+        [
+          "我的视角",
+          "那件衣服让我不自在"
+        ],
+        [
+          "别人的反馈",
+          "有人明确提过吗"
+        ]
+      ],
+      "action": "把回想限制在一个可改的小点，比如下次提前问场合着装。没有具体反馈时，把“大家还记得”留作猜测。",
+      "source": "Gilovich、Medvec 与 Savitsky（2000）聚光灯效应",
+      "kind": "原始实验",
+      "evidence": "在包含服装与小组讨论等任务的实验中，人们平均高估了他人注意到自己表现或外表的程度。",
+      "limit": "平均差异无法预测某一位旁观者的记忆，也不能用来评估严重社交困扰。",
+      "url": "https://doi.org/10.1037/0022-3514.78.2.211",
+      "relatedMethods": [
+        {
+          "book": "burns",
+          "use": "如果一直在猜别人怎么想，把推测与真实反馈写成两列。"
+        }
+      ]
+    },
+    {
+      "id": "mind-one-missed-reply",
+      "domain": "mind",
+      "book": "social-psych",
+      "relatedBooks": [
+        "nvc",
+        "crucial",
+        "burns"
+      ],
+      "model": "情境约束与态度归因",
+      "title": "同事回得很慢，就能断定他不重视吗？",
+      "short": "从一次慢回复猜人品",
+      "tags": [
+        "委屈",
+        "担心"
+      ],
+      "keywords": "归因偏差 基本归因错误 情境 负面解释 同事 回复 慢",
+      "layout": "flow",
+      "diagramTitle": "先写行为，再补一种可能的情境",
+      "nodes": [
+        [
+          "观察",
+          "消息昨天发出"
+        ],
+        [
+          "解释",
+          "可能没看见或手头在忙"
+        ],
+        [
+          "核对",
+          "问预计能回复的时间"
+        ]
+      ],
+      "action": "需要工作进展时直接问「这条消息关系到周五交付，你今天方便给我一个预计回复时间吗？」",
+      "source": "Jones 与 Harris（1967）态度归因",
+      "kind": "原始实验",
+      "evidence": "原实验中，评价者读过被分配立场的文章后，仍会部分根据文章内容推断写作者真实态度。",
+      "limit": "文章实验和消息回复不同。反复延误可协商流程，单次行为的原因则需要核实。",
+      "url": "https://doi.org/10.1016/0022-1031(67)90034-0",
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "把观察和具体请求分开说。"
+        },
+        {
+          "book": "burns",
+          "use": "若已经把猜测当事实，先写出另一种可核对解释。"
+        }
+      ]
+    },
+    {
+      "id": "mind-quiet-vote",
+      "domain": "mind",
+      "book": "social-psych",
+      "relatedBooks": [
+        "crucial",
+        "influence"
+      ],
+      "model": "从众压力与独立判断",
+      "title": "开会所有人都同意，我有疑问怎么提？",
+      "short": "多数意见面前不敢开口",
+      "tags": [
+        "从众",
+        "怕出错"
+      ],
+      "keywords": "从众 压力 会议 团队 独立判断 表决 多数",
+      "layout": "flow",
+      "diagramTitle": "先形成自己的判断，再提一个可核查的点",
+      "nodes": [
+        [
+          "会前写下",
+          "我支持或担心什么"
+        ],
+        [
+          "对齐目标",
+          "我们都希望按时上线"
+        ],
+        [
+          "抛出问题",
+          "这项依赖确认了吗"
+        ]
+      ],
+      "action": "会前用一句话记下自己最担心的事实。开会时带着它提问：「我同意方向。有一项依赖还没确认，我们能查一下吗？」",
+      "source": "Asch（1956）群体从众",
+      "kind": "原始实验",
+      "evidence": "线段判断实验比较个人回答和多数人一致给出错误答案时的表现，多数压力在部分条件下改变了回答。",
+      "limit": "线段判断和工作讨论差异很大。群体有时掌握更多信息，先提出可核查的问题再决定。",
+      "url": "https://doi.org/10.1037/h0093718",
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "谈得紧张时，先点明共同目标，再提出可核实的疑问。"
+        }
+      ]
+    },
+    {
+      "id": "mind-group-chat-extreme",
+      "domain": "mind",
+      "book": "social-psych",
+      "relatedBooks": [
+        "thinking"
+      ],
+      "model": "群体极化",
+      "title": "群里越聊越气，怎么先停一下判断？",
+      "short": "群聊越说越极端",
+      "tags": [
+        "冲突",
+        "冲动"
+      ],
+      "keywords": "群体极化 信息茧房 群聊 网络争议 极端 立场",
+      "layout": "flow",
+      "diagramTitle": "先把立场和证据分开",
+      "nodes": [
+        [
+          "标出变化",
+          "我现在更确定了吗"
+        ],
+        [
+          "找反向资料",
+          "查看一条可核查原始来源"
+        ],
+        [
+          "再做决定",
+          "暂缓转发也可以"
+        ]
+      ],
+      "action": "想转发前先写「什么发现会让我改变看法」，去查一条能回答它的资料。还没有核实就暂缓转发。",
+      "source": "Moscovici 与 Zavalloni（1969）群体极化",
+      "kind": "原始实验",
+      "evidence": "原实验邀请 140 名男性中学生讨论至达成共识，再单独评分。部分判断在个人重评时也向原有倾向的极端移动。",
+      "limit": "原实验采用面对面讨论。卡片里的查资料和暂缓转发，是把判断练习用到线上群聊。",
+      "url": "https://www.researchgate.net/publication/232574296_The_group_as_a_polarizer_of_attitudes",
+      "relatedMethods": [
+        {
+          "book": "thinking",
+          "use": "搜索同一时间段、同一分母的数据，校准容易想起的极端例子。"
+        }
+      ]
+    },
+    {
+      "id": "mind-handoff-owner",
+      "domain": "mind",
+      "book": "social-psych",
+      "relatedBooks": [
+        "crucial",
+        "nvc"
+      ],
+      "model": "责任分散",
+      "title": "群里都看到了，为什么事情还是没人接？",
+      "short": "群里缺一个明确接手人",
+      "tags": [
+        "做计划",
+        "协作"
+      ],
+      "keywords": "责任分散 旁观者 群聊 分工 没人回应 接手 负责人 交接",
+      "layout": "flow",
+      "diagramTitle": "把公开提醒变成一份明确分工",
+      "nodes": [
+        [
+          "说清问题",
+          "谁需要什么"
+        ],
+        [
+          "指定一人",
+          "你方便负责吗"
+        ],
+        [
+          "约个回音",
+          "几点前答复"
+        ]
+      ],
+      "action": "试一句「小周，方便在三点前确认谁能接这个任务吗？如果你手头满了，回我一声，我另找同事。」",
+      "source": "Darley 与 Latané（1968）；Markey（2000）",
+      "kind": "模拟与聊天室现场实验",
+      "evidence": "在 400 个早期 Yahoo! 聊天室中，指定对象提问平均更快收到首次回应。责任分散的经典模拟另外测量了参与者报告紧急情况的行为。",
+      "limit": "聊天室研究测的是首次回应。问对方是否能接、等对方确认及约定交付，是卡片针对协作场景加上的步骤。",
+      "url": "https://interpersonalresearch.weebly.com/uploads/1/0/4/0/10405979/chb_2000--_bystander_intervention_in_computer_mediated_communication.pdf#page=4",
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "把会后的决定写清为谁做什么、何时回复。"
+        },
+        {
+          "book": "nvc",
+          "use": "把泛泛催促改成一个可以答复的请求。"
+        }
+      ]
+    },
+    {
+      "id": "mind-heard-a-should",
+      "domain": "mind",
+      "book": "toads",
+      "relatedBooks": [
+        "nvc",
+        "crucial"
+      ],
+      "model": "沟通分析中的自我状态",
+      "title": "对方说“你应该”，我怎么问回到具体事情？",
+      "short": "被训斥时想把话说具体",
+      "tags": [
+        "冲突",
+        "委屈"
+      ],
+      "keywords": "蛤蟆 沟通分析 PAC 成人态 父母态 指责 应该 要求",
+      "layout": "compare",
+      "diagramTitle": "先听见评价，再提出能商量的请求",
+      "nodes": [
+        [
+          "带评价的说法",
+          "「你本来就应该懂。」"
+        ],
+        [
+          "我想知道的",
+          "「你希望我具体做哪一步？」"
+        ]
+      ],
+      "action": "先停一下，回到任务：「我想把这件事做好。你希望我下次先确认时间，还是先发一份清单？」",
+      "source": "Eric Berne（1958）沟通分析",
+      "kind": "理论原文／实践视角",
+      "evidence": "Berne 提出自我状态和互动方式的概念。书用虚构角色把这些概念放入咨询对话。",
+      "limit": "本卡用自我状态当作复盘角度。不能靠一句话判断对方的人格或心理状态。",
+      "url": "https://doi.org/10.1176/appi.psychotherapy.1958.12.4.735",
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "用具体观察替代评价，并提出当下可以讨论的请求。"
+        }
+      ]
+    },
+    {
+      "id": "mind-apology-reflex",
+      "domain": "mind",
+      "book": "toads",
+      "relatedBooks": [
+        "courage",
+        "burns"
+      ],
+      "model": "觉察顺从式反应",
+      "title": "遇到催促就先道歉，我能换个回应吗？",
+      "short": "没想清楚就先道歉",
+      "tags": [
+        "难拒绝",
+        "委屈"
+      ],
+      "keywords": "蛤蟆 沟通分析 PAC 儿童态 顺从 道歉 自责 界限",
+      "layout": "flow",
+      "diagramTitle": "给自己留一点核对时间",
+      "nodes": [
+        [
+          "自动反应",
+          "习惯先道歉"
+        ],
+        [
+          "核对事实",
+          "我实际负责哪一段"
+        ],
+        [
+          "选择回应",
+          "说明进度与下一步"
+        ]
+      ],
+      "action": "先回答可核实的进度：「目前已经完成第一步，剩下的我十点前更新。」有具体失误时，再就那件事道歉。",
+      "source": "Eric Berne（1958）沟通分析",
+      "kind": "理论原文／实践视角",
+      "evidence": "自我状态是沟通分析描述不同回应方式的模型。本卡借它观察某类自动反应。",
+      "limit": "快速道歉有时能修复关系。可以按事实判断何时需要承担责任。",
+      "url": "https://doi.org/10.1176/appi.psychotherapy.1958.12.4.735",
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "核对自己实际能负责的范围，再决定是否道歉或承诺。"
+        },
+        {
+          "book": "burns",
+          "use": "若自动想法是“全怪我”，列出支持和反对它的证据。"
+        }
+      ]
+    },
+    {
+      "id": "mind-after-vent",
+      "domain": "mind",
+      "book": "toads",
+      "relatedBooks": [
+        "nvc",
+        "miller",
+        "mars-venus"
+      ],
+      "model": "回应习惯与重新选择",
+      "title": "朋友一吐槽，我就忍不住开始说教？",
+      "short": "朋友想倾诉，我急着给建议",
+      "tags": [
+        "冲突",
+        "沟通"
+      ],
+      "keywords": "蛤蟆 沟通分析 PAC 父母态 吐槽 说教 建议 听",
+      "layout": "flow",
+      "diagramTitle": "先问他这会儿想要什么回应",
+      "nodes": [
+        [
+          "觉察冲动",
+          "我想马上给办法"
+        ],
+        [
+          "问问对方",
+          "想被听见还是想商量"
+        ],
+        [
+          "配合当下",
+          "听一会儿或一起想"
+        ]
+      ],
+      "action": "试一句「听起来你今天真的够累。你想先说说，我听；还是想现在一起想个办法？」",
+      "source": "Eric Berne（1958）沟通分析",
+      "kind": "理论原文／实践视角",
+      "evidence": "沟通分析讨论一段互动里回应如何衔接。本卡把它改成一个可直接问的问题。",
+      "limit": "问法是原创练习。对方可能暂时不知道需要什么，可以先听，再约时间聊。",
+      "url": "https://doi.org/10.1176/appi.psychotherapy.1958.12.4.735",
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "听完先复述听到的感受或需要，确认自己理解是否准确。"
+        },
+        {
+          "book": "miller",
+          "use": "按对方明确表达的需求调整支持方式。"
+        }
+      ]
+    },
+    {
+      "id": "mind-argument-replay",
+      "domain": "mind",
+      "book": "toads",
+      "relatedBooks": [
+        "gottman",
+        "crucial",
+        "nvc"
+      ],
+      "model": "互动顺序复盘",
+      "title": "怎么又吵到同一件事，哪里能换个说法？",
+      "short": "两个人反复吵同一个话题",
+      "tags": [
+        "冲突",
+        "烦躁"
+      ],
+      "keywords": "蛤蟆 沟通分析 互动循环 吵架 争执 重复 成人态 复盘",
+      "layout": "flow",
+      "diagramTitle": "把争执拆成互相接续的三句话",
+      "nodes": [
+        [
+          "第一句",
+          "写一句记得的原话"
+        ],
+        [
+          "接下来的话",
+          "看看话题怎么变了"
+        ],
+        [
+          "下一次",
+          "只改自己的第一句"
+        ]
+      ],
+      "action": "等情绪缓和后，记下一问一答。圈出你能换的一句话，比如把「你每次都这样」改成「今晚这件事我想先说清楚」。",
+      "source": "Eric Berne（1958）沟通分析",
+      "kind": "理论原文／实践视角",
+      "evidence": "Berne 的框架用互动序列讨论何种回应接在何种刺激之后。本卡提出一个观察练习。",
+      "limit": "单方回忆容易漏掉语境。若愿意，可以请对方补充各自记得的事实。",
+      "url": "https://doi.org/10.1176/appi.psychotherapy.1958.12.4.735",
+      "relatedMethods": [
+        {
+          "book": "gottman",
+          "use": "双方都愿意继续聊时，可先尝试一句降温或修复的开场。"
+        },
+        {
+          "book": "crucial",
+          "use": "能谈回议题后，区分发生的事与各自的解释。"
+        }
+      ]
+    },
+    {
+      "id": "mind-recurring-inner-criticism",
+      "domain": "mind",
+      "book": "toads",
+      "relatedBooks": [
+        "burns",
+        "mindset"
+      ],
+      "model": "辨认内心评价并检查事实",
+      "title": "刚出一点差错，脑子里就说自己不行？",
+      "short": "一次做错就开始骂自己",
+      "tags": [
+        "怕出错",
+        "担心"
+      ],
+      "keywords": "蛤蟆 沟通分析 PAC 内在批评 父母状态 自动想法 自我批评 犯错",
+      "layout": "compare",
+      "diagramTitle": "把总评价改写成单个可处理的问题",
+      "nodes": [
+        [
+          "先记下想法",
+          "「我怎么什么都做不好。」"
+        ],
+        [
+          "回到事实",
+          "漏了一个附件，现在补发"
+        ]
+      ],
+      "action": "写下心里的原句，再写下一条别人也能核实的事实。能补一件事，就先补那一件。",
+      "source": "Eric Berne（1958）沟通分析",
+      "kind": "理论原文／实践视角",
+      "evidence": "沟通分析的自我状态提供叙述视角；把笼统判断改写为事实是本卡的原创反思练习。",
+      "limit": "练习没有被该文验证。它能辅助复盘，持续或严重困扰可以寻求专业支持。",
+      "url": "https://doi.org/10.1176/appi.psychotherapy.1958.12.4.735",
+      "relatedMethods": [
+        {
+          "book": "burns",
+          "use": "写下具体事实后，进一步辨认自动想法里的以偏概全。"
+        },
+        {
+          "book": "mindset",
+          "use": "补一步之后定一个可以尝试的改进策略。"
+        }
+      ]
+    }
+  ]
+}

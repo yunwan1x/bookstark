@@ -1,0 +1,24 @@
+{
+  "corrections": [
+    {
+      "card": "miller-more-friendship-maintenance",
+      "changes": {
+        "source": "Oswald、Clark 与 Kelly（2004）· 友谊维持行为",
+        "kind": "问卷与双人数据研究",
+        "evidence": "研究归纳了友谊维持中的积极互动、提供支持、坦诚表达和保持联系等行为，并考察双方的报告。",
+        "limit": "研究没有逐条测试邀请话术。联系的频率和方式可根据双方的意愿与生活变化调整。",
+        "url": "https://doi.org/10.1521/jscp.23.3.413.35460"
+      }
+    },
+    {
+      "card": "miller-more-external-stress",
+      "changes": {
+        "source": "Neff 与 Karney（2009）· 外部压力与伴侣日常互动",
+        "kind": "日记与纵向观察研究",
+        "evidence": "新婚样本的日常记录表明，外部压力较大时，人对关系中的日常事件可能更容易出现强烈反应。",
+        "limit": "研究关注新婚伴侣的日常体验与反应，卡片中的重新分工是应用做法。",
+        "url": "https://doi.org/10.1037/a0015663"
+      }
+    }
+  ]
+}

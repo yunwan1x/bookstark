@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>习惯实验室</title>
+<style>
+:root {
+  color-scheme: light;
+  --canvas: #edf2fa;
+  --surface: #ffffff;
+  --line: #d6deee;
+  --ink: #172743;
+  --muted: #526582;
+  --blue: #284daf;
+  --deep: #203a83;
+  --wash: #e8efff;
+  --mint: #dff3e8;
+  --sand: #fff1d7;
+  --sans: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --serif: "Noto Serif CJK SC", "Songti SC", SimSun, serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.65 var(--sans); }
+header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar, main { width: min(1216px, 100%); margin-inline: auto; padding-inline: 32px; }
+.bar { min-height: 69px; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 11px; font-size: 17px; font-weight: 760; }
+.mark { width: 33px; height: 33px; border-radius: 9px; background: var(--blue); position: relative; display: inline-block; }
+.mark::before, .mark::after {
+  content: ""; position: absolute; top: 12px; width: 8px; height: 8px; border: 1.5px solid white; border-radius: 50%;
+}
+.mark::before { left: 7px; }
+.mark::after { right: 7px; background: white; }
+.privacy { display: inline-flex; align-items: center; gap: 8px; }
+.privacy::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3d8072; }
+body, input, select, textarea, button { font-family: var(--sans); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { border: 1px solid transparent; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 680; cursor: pointer; background: var(--wash); color: #25458d; }
+button:hover:not(:disabled) { border-color: currentColor; }
+button:disabled { opacity: .53; cursor: default; }
+button.primary { background: var(--blue); color: white; }
+button.plain { background: transparent; color: var(--muted); padding-inline: 4px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #9d6a2d; outline-offset: 2px; }
+input, select, textarea { width: 100%; border: 1px solid #b7c5de; border-radius: 8px; background: white; padding: 8px 10px; min-height: 41px; }
+input::placeholder, textarea::placeholder { color: #586984; }
+a { color: #244aae; }
+p, h1, h2, h3 { margin: 0; }
+h1 { font: 740 clamp(27px, 4vw, 42px)/1.25 var(--serif); letter-spacing: .03em; }
+h2 { font-size: 18px; font-weight: 740; }
+h3 { font-size: 15px; font-weight: 720; }
+.meta, .privacy, small { color: var(--muted); font-size: 12px; }
+main { padding-top: 28px; padding-bottom: 32px; }
+.intro { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 19px; }
+.intro p { margin-top: 7px; }
+.page-date { font-size: 13px; font-variant-numeric: tabular-nums; padding-bottom: 3px; text-align: right; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.stack { display: grid; gap: 18px; min-width: 0; }
+.card { min-width: 0; padding: 20px 23px; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; }
+.hero { overflow: hidden; padding: 23px 23px 18px; border-radius: 18px; background: var(--deep); color: white; border-color: var(--deep); }
+.hero .meta { color: #dfe9ff; }
+.hero #edit-plan { background: transparent; color: #eff4ff; border-color: #6f85c2; padding: 5px 10px; }
+.hero .mutedbtn { background: #304e99; border-color: #647bb9; color: #fff; }
+.hero .primary { background: #dce9ff; color: #17346f; }
+.hero .plain { color: #e1ebff; }
+.hero button { min-height: 38px; }
+.hero .split { border-color: #5c73af; }
+.hero .reason-actions { margin-top: 7px; }
+.plan-line { display: grid; grid-template-columns: minmax(0,1fr) 30px minmax(0,1.12fr); align-items: start; gap: 12px; margin: 17px 0 13px; }
+.plan-node { min-width: 0; }
+.plan-node strong { display: block; margin-top: 3px; color: #fff; font: 700 clamp(24px,3vw,34px)/1.3 var(--serif); overflow-wrap: anywhere; }
+.plan-label { color: #d8e4ff; font-size: 12px; }
+.plan-arrow { margin-top: 19px; color: #c8dcff; font-size: 22px; font-weight: 450; text-align: center; }
+#plan-place { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+.hero .today-adjustment { padding: 8px 10px 8px 12px; margin-top: 12px; background: #152d6f; border-left: 3px solid #a0bff9; border-radius: 0 6px 6px 0; font-size: 13px; overflow-wrap: anywhere; }
+.hero .daily-actions { margin-top: 16px; }
+#today-result { margin-top: 7px; min-height: 1em; }
+.head, .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.head { justify-content: space-between; }
+.actions { margin-top: 11px; }
+.fields { display: grid; gap: 12px; margin: 13px 0 0; }
+.field { display: grid; gap: 5px; }
+label, legend { font-weight: 620; }
+.field > span { font-size: 13px; }
+.split { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--line); }
+.demo { margin-bottom: 15px; padding: 7px 10px 7px 13px; background: #e3ebfc; border: 1px solid #d2def7; border-radius: 9px; color: #334f87; font-size: 12px; }
+.demo button { padding: 4px 9px; background: #f7faff; }
+.weeks { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 14px 0 9px; }
+.day { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; min-height: 54px; border-radius: 8px; padding: 4px 2px; background: #eff3fa; color: #33496f; font-size: 12px; font-variant-numeric: tabular-nums; }
+.day br { display: none; }
+.day small { font-weight: 500; font-size: 11px; color: inherit; }
+.day.done { background: var(--mint); color: #225a48; }
+.day.backup { background: var(--sand); color: #704b13; }
+.day.blocked { background: #e8edfa; color: #3d5085; }
+.day.absent { background: #f0f3f9; color: #586580; }
+.day.today { outline: 1px solid var(--blue); outline-offset: 1px; background: white; color: #22449b; }
+.day.today.done { background: var(--mint); }
+.day.today.backup { background: var(--sand); }
+.stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 11px 0 6px; }
+.stat { border: 1px solid var(--line); border-radius: 5px; padding: 3px 8px; color: #425679; font-size: 12px; }
+.review { padding-top: 17px; border-top: 3px solid #657bc4; }
+.suggestion { padding: 10px 12px; margin-top: 11px; background: #eef3ff; border-radius: 8px; font-size: 13px; }
+.suggestion p+p { margin-top: 6px; }
+#use-suggestion { margin-top: 7px; padding: 4px 8px; background: #dee7ff; }
+.summary-list { display: grid; gap: 0; margin-top: 5px; }
+.compare-row { padding: 5px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.comparison-note { margin-top: 7px; }
+.feedback { min-height: 1em; margin-top: 6px; color: #275b55; font-size: 12px; }
+#active-adjustment { border-left: 3px solid #5579d3; background: #f8faff; padding: 12px 16px; border-radius: 3px 9px 9px 3px; }
+#active-adjustment h2 { font-size: 14px; margin-bottom: 3px; }
+.data { white-space: normal; overflow-wrap: anywhere; }
+.foot { margin-top: 17px; padding: 12px 14px; background: transparent; border-width: 1px 0 0; border-radius: 0; }
+.foot ul { padding-left: 19px; margin-block: 8px; }
+details summary { cursor: pointer; font-weight: 650; }
+.more { padding-top: 9px; border-top: 1px solid var(--line); }
+.more .field { margin-top: 9px; }
+dialog { margin: auto; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); color: var(--ink); max-width: min(540px, calc(100vw - 28px)); width: 100%; padding: 20px; }
+dialog::backdrop { background: #15264b99; }
+.error { color: #842220; }
+@media (min-width: 750px) {
+  .hero .daily-actions { flex-wrap: wrap; }
+  .hero .daily-actions button { padding-inline: 11px; }
+}
+@media (max-width: 760px) {
+  .bar, main { padding-inline: 16px; }
+  .layout { grid-template-columns: 1fr; gap: 16px; }
+  .card, .hero { padding: 15px; }
+  .privacy { text-align: right; }
+  .day { font-size: 10px; }
+  .day small { font-size: 9px; }
+}
+@media (max-width: 520px) {
+  .bar { min-height: 59px; }
+  main { padding-top: 20px; }
+  .intro { align-items: start; }
+  .page-date { font-size: 11px; }
+  .demo .head { gap: 4px; }
+  .plan-line { grid-template-columns: minmax(0,1fr) 17px minmax(0,1.15fr); gap: 8px; }
+  .plan-node strong { font-size: clamp(20px,6vw,27px); }
+  .hero .daily-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .weeks { gap: 4px; }
+}
+</style>
+<header><div class="bar"><div class="brand"><span class="mark" aria-hidden="true"></span>习惯实验室</div><span class="privacy">记录保存在本机</span></div></header>
+<main>
+  <div class="intro"><div><h1>今日练习</h1><p class="meta">让下一次更容易开始。</p></div><p id="page-date" class="meta page-date"></p></div>
+  <p id="error" class="error" role="alert" hidden></p>
+  <div id="demo-banner" class="demo" hidden><div class="head"><span>试用示例 · 阅读练习</span><div class="head"><button id="advance-demo" type="button">模拟到下周</button><button id="exit-demo" type="button">退出示例</button></div></div></div>
+  <section id="start" class="card">
+    <h2>先选一个想做的小动作</h2>
+    <p class="meta">比如晚饭收碗后，坐到沙发上读 5 页。也可以先试试已有记录的示例。</p>
+    <div class="actions"><button id="new-plan" class="primary" type="button">建立我的计划</button><button id="demo" type="button">试用阅读示例</button></div>
+  </section>
+  <div id="workspace" class="layout" hidden>
+    <div class="stack">
+      <section class="card hero">
+        <div class="head"><p class="meta">我的行动计划</p><button id="edit-plan" class="mutedbtn" type="button">调整计划</button></div>
+        <div class="plan-line" id="plan-sentence" aria-label="行动计划">
+          <div class="plan-node"><div class="plan-label">触发情境</div><strong id="plan-cue"></strong></div>
+          <div class="plan-arrow" aria-hidden="true">→</div>
+          <div class="plan-node"><div class="plan-label">要做的动作</div><strong id="plan-action"></strong><small id="plan-place" class="meta"></small></div>
+        </div>
+        <p id="backup-sentence" class="meta data"></p>
+        <p id="today-adjustment" class="today-adjustment" hidden></p>
+        <div class="actions daily-actions"><button class="primary" id="done" type="button">按计划做了</button><button class="mutedbtn" id="backup" type="button">做了备用动作</button><button class="mutedbtn" id="blocked" type="button" aria-expanded="false" aria-controls="quick-reasons">遇到阻碍</button><button class="mutedbtn" id="absent" type="button">今天没机会</button></div>
+        <div id="quick-reasons" class="split" hidden>
+          <p class="meta">哪里卡住了？点一下就能记录。</p>
+          <div class="actions reason-actions"><button class="mutedbtn" type="button" data-reason="forgot">忘了</button><button class="mutedbtn" type="button" data-reason="friction">准备麻烦</button><button class="mutedbtn" type="button" data-reason="time">忙或累</button><button class="mutedbtn" type="button" data-reason="">先不填原因</button></div>
+        </div>
+        <div class="head"><p id="today-result" class="meta" aria-live="polite"></p><button id="undo-today" class="plain" type="button" hidden>撤销今天的记录</button></div>
+      </section>
+      <section class="card" aria-labelledby="record-title">
+        <div class="head"><h2 id="record-title">练习记录</h2><div class="head"><button id="prev" type="button" aria-label="前一周">‹</button><span id="week-range" class="meta"></span><button id="next" type="button" aria-label="后一周">›</button></div></div>
+        <div class="weeks" id="week-grid"></div>
+        <div class="stats" id="week-stats"></div><p class="meta">点击日期可补记。没填写的日子保留为「未记录」。</p>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card review">
+        <div class="head"><h2>每周复盘</h2><p id="review-range" class="meta"></p></div>
+        <div class="suggestion">
+          <p id="suggestion"></p>
+          <p id="next-step" hidden></p>
+          <button id="use-suggestion" type="button" hidden>用这个调整</button>
+        </div>
+        <div id="week-comparison" class="summary-list" aria-label="两周的记录"></div>
+        <p id="plan-change" class="meta comparison-note" hidden></p>
+        <form id="review-form">
+          <label class="field split"><span>到了那个时候，我有多容易自然想起并开始？</span>
+            <select name="ease"><option value="">先不评</option><option value="1">1 · 很少自然想起</option><option value="2">2 · 偶尔自然想起</option><option value="3">3 · 有时自然想起</option><option value="4">4 · 经常自然想起</option><option value="5">5 · 几乎总能自然想起</option></select></label>
+          <label class="field split"><span>下一周只试一个调整</span><input name="experiment" maxlength="160" placeholder="可以保持原计划，也可以写一句具体做法"></label>
+          <div class="actions"><button class="primary" type="submit">保存本周复盘</button></div>
+        </form>
+        <p id="compare" class="feedback" aria-live="polite"></p>
+      </section>
+      <section id="active-adjustment" class="card" hidden><h2>下周准备试</h2><p id="adjustment-text" class="data"></p></section>
+    </div>
+  </div>
+  <section class="card foot">
+    <details><summary>这个流程的研究依据</summary>
+    <ul>
+      <li>稳定情境和具体行动计划来自 <a href="https://doi.org/10.3389/fpsyg.2022.883795" target="_blank" rel="noopener">情境稳定性实验</a>及 <a href="https://doi.org/10.1111/bjhp.12504" target="_blank" rel="noopener">触发线索随机对照试验</a>。</li>
+      <li>备用动作借鉴了 <a href="https://pubmed.ncbi.nlm.nih.gov/16480553/" target="_blank" rel="noopener">为障碍提前列应对计划的干预研究</a>。缩小动作、改位置等是可自行尝试的办法。</li>
+      <li>「自然想起并开始」借鉴 <a href="https://doi.org/10.1186/1479-5868-9-102" target="_blank" rel="noopener">行为自动性的测量研究</a>。这里用一道自评观察个人变化，两周结果只用于寻找线索。建议由已填的原因产生，阈值属于工具的显示规则。</li>
+    </ul></details>
+  </section>
+</main>
+<dialog id="plan-dialog">
+  <div class="head"><h2 id="plan-title">制定行动计划</h2><button class="plain" type="button" data-close="plan-dialog">取消</button></div>
+  <form id="plan-form" class="fields">
+    <label class="field"><span>什么时候做</span><input name="cue" placeholder="如晚饭收碗后，或每天晚上 8 点" maxlength="70" required></label>
+    <label class="field"><span>具体做什么</span><input name="action" placeholder="如读 5 页书" maxlength="70" required></label>
+    <details id="plan-options" class="more"><summary>补充地点或备用方案（可选）</summary>
+      <label class="field"><span>在哪里做</span><input name="place" placeholder="如客厅沙发上" maxlength="70"></label>
+      <label class="field"><span>可能遇到的阻碍</span><input name="obstacle" placeholder="如加班太晚" maxlength="70"></label>
+      <label class="field"><span>同一时机的备用动作</span><input name="backup" placeholder="如坐在沙发上读 1 页" maxlength="70"></label>
+    </details>
+    <button type="submit" class="primary">保存计划</button>
+  </form>
+</dialog>
+<dialog id="record-dialog">
+  <div class="head"><h2 id="record-date">记录练习</h2><button class="plain" type="button" data-close="record-dialog">取消</button></div>
+  <form id="record-form" class="fields">
+    <label class="field"><span>这一天的情况</span><select name="status" required>
+      <option value="">选择情况</option><option value="done">按计划做了</option><option value="backup">同一时机做了备用动作</option><option value="blocked">有机会，但是没做</option><option value="absent">当天没有触发情境</option><option value="otherTime">换个时机做了</option>
+    </select></label>
+    <label class="field" id="reason"><span>主要阻碍</span><select name="reason">
+      <option value="">暂不填写</option><option value="forgot">有机会，但忘记了</option><option value="friction">想起来了，但准备起来麻烦</option><option value="time">当时没时间或太累</option><option value="other">其他原因</option>
+    </select></label>
+    <div class="actions"><button type="submit" class="primary">保存记录</button><button id="remove-record" class="plain" type="button">清除当天记录</button></div>
+  </form>
+</dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const key = "habit-lab-v1";
+const DAY = 86400000;
+const statusLabels = {done:"完成", backup:"备用", blocked:"有机会但没做", absent:"无机会", otherTime:"换时机做了"};
+const reasonLabels = {forgot:"忘记了", friction:"准备起来麻烦", time:"没时间或太累", other:"其他", absent:"触发情境没有出现"};
+let demoDay = null;
+const today = () => {
+  if (demoDay!==null) return demoDay;
+  const d = new Date();
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY;
+};
+const dateLabel = day => {
+  const d = new Date(day * DAY);
+  return (d.getUTCMonth()+1)+"月"+d.getUTCDate()+"日";
+};
+const empty = () => ({plan:null, logs:{}, reviews:{}});
+let real = empty();
+try {
+  const loaded = JSON.parse(localStorage.getItem(key));
+  if (loaded && loaded.logs && loaded.reviews) real = loaded;
+} catch {
+  failure("无法读取本机的记录。");
+}
+let state = real;
+let demo = false;
+let weekOffset = 0;
+let selectedDate;
+let savedMessage = "";
+let undoToday = null;
+let suggestedAdjustment = "";
+
+function failure(message) {
+  $("error").textContent = message;
+  $("error").hidden = false;
+}
+function persist() {
+  if (demo) return;
+  try { localStorage.setItem(key, JSON.stringify(state)); }
+  catch { failure("这次改动未写入本机，请在浏览器允许本地存储。"); }
+}
+function example() {
+  const end = today()-7;
+  const logs = {};
+  ["done","blocked","done","blocked","done","blocked","absent","done","backup","blocked","done","blocked","done"]
+    .forEach((status, i) => {
+      logs[today()-13+i] = {status, reason: status==="blocked" ? "friction" : ""};
+    });
+  return {
+    plan:{cue:"晚饭收碗后", place:"客厅沙发上", action:"读 5 页书", obstacle:"加班太晚", backup:"读 1 页", start:today()-13},
+    logs,
+    reviews:{[end]:{ease:"2",experiment:"收碗后先坐到沙发上"}}
+  };
+}
+function week(end) {
+  return Array.from({length:7}, (_, i) => end-6+i);
+}
+function weekIndex() {
+  return Math.max(0,Math.floor((today()-state.plan.start)/7));
+}
+function weekEnd() {
+  return state.plan.start+(weekIndex()+weekOffset)*7+6;
+}
+function summary(end) {
+  const rows = week(end).map(day => state.logs[day]).filter(Boolean);
+  return {
+    done:rows.filter(r => r.status==="done").length,
+    backup:rows.filter(r => r.status==="backup").length,
+    blocked:rows.filter(r => r.status==="blocked").length,
+    absent:rows.filter(r => r.status==="absent").length,
+    otherTime:rows.filter(r => r.status==="otherTime").length,
+    opportunities:rows.filter(r => ["done","backup","blocked"].includes(r.status)).length,
+    eligible:Math.min(7, today()-end+7),
+    rows,
+  };
+}
+function suggest(reason, plan) {
+  switch (reason) {
+    case "forgot": return "在触发情境里放一个看得见的提醒，例如把要用的东西放到眼前。";
+    case "friction": return demo ? "把书提前放到沙发旁。" : "提前把需要的东西放到行动地点，到了就能开始。";
+    case "time": return plan.backup ? "忙或累时，在同一时机先"+plan.backup+"。" : "想一个同一时机也能完成的备用动作。";
+    case "absent": return "选一个更常出现的时间或日常事件，然后在「调整计划」里改触发点。";
+    default: return "";
+  }
+}
+function renderSuggestion(counts, plan) {
+  const reasons = {};
+  for (const entry of counts.rows) {
+    if (entry.status==="blocked" && reasonLabels[entry.reason]) reasons[entry.reason] = (reasons[entry.reason] || 0)+1;
+  }
+  if (counts.absent) reasons.absent = counts.absent;
+  const ranked = Object.entries(reasons).sort((a,b) => b[1]-a[1]);
+  const top = ranked[0];
+  const tied = top ? ranked.filter(([,n]) => n===top[1]) : [];
+  const nextStep = $("next-step");
+  const hint = $("suggestion");
+  suggestedAdjustment = "";
+  nextStep.textContent = "";
+  if (!counts.rows.length) hint.textContent = "先记几次实际发生的情况，周末回看时再挑一处调整。";
+  else if (!top) hint.textContent = counts.blocked ?
+    "如果记得当时的阻碍，可以点日期补充。你也可以先保持原计划。" : "这周暂时没有记录到反复的阻碍，可以保持原计划。";
+  else if (tied.length>1) hint.textContent = tied.map(([reason,n]) => reasonLabels[reason]+" "+n+" 次").join(" · ")+"。可以先选最容易改的一处。";
+  else {
+    const [reason,n] = top;
+    const label = demo && reason==="friction" ? "想起来了，但书不在手边" : reasonLabels[reason];
+    hint.textContent = (n===1 ? "有 1 次记录为「" : "已填写的记录里，「")+label+(n===1 ? "」。" : "」出现最多，记了 "+n+" 次。");
+    const idea = suggest(reason,plan);
+    if (idea) nextStep.textContent = n===1 ? "如果下次也这样，可以试试："+idea : "下周可试："+idea;
+    if (n>=2) suggestedAdjustment = idea;
+  }
+  nextStep.hidden = !nextStep.textContent;
+  $("use-suggestion").hidden = !suggestedAdjustment || weekOffset!==0;
+}
+function periodText(label, counts) {
+  const opportunities = counts.opportunities ?
+    "有机会 "+counts.opportunities+" 次，按计划 "+counts.done+" 次、备用 "+counts.backup+" 次" : "暂未记录有机会的情况";
+  return label+" · "+opportunities+"。已记 "+counts.rows.length+"/"+counts.eligible+" 天。";
+}
+function loggedPlans(counts) {
+  return new Set(counts.rows.filter(row => row.plan)
+    .map(({plan}) => JSON.stringify([plan.cue,plan.place,plan.action,plan.backup,plan.obstacle])));
+}
+function render() {
+  const plan = state.plan;
+  $("page-date").textContent = dateLabel(today());
+  $("demo-banner").hidden = !demo;
+  $("start").hidden = !!plan;
+  $("workspace").hidden = !plan;
+  if (!plan) return;
+  $("plan-cue").textContent = plan.cue;
+  $("plan-action").textContent = plan.action;
+  $("plan-place").textContent = plan.place || "";
+  $("plan-place").hidden = !plan.place;
+  $("backup-sentence").textContent = plan.backup ?
+    (plan.obstacle ? "同一时机，如果"+plan.obstacle+"，就" : "同一时机的备用动作 · ")+plan.backup : "";
+  $("backup").hidden = !plan.backup;
+  const existing = state.logs[today()];
+  $("today-result").textContent = existing ? "今天已记为「"+statusLabels[existing.status]+"」。" : " ";
+  $("undo-today").hidden = !undoToday || undoToday.day!==today();
+  const currentEnd = state.plan.start+weekIndex()*7+6;
+  const currentExperiment = state.reviews[currentEnd-7]?.experiment;
+  $("today-adjustment").hidden = !currentExperiment;
+  $("today-adjustment").textContent = currentExperiment ? "这周试一件事 · "+currentExperiment : "";
+  const end = weekEnd();
+  const range = dateLabel(end-6)+" – "+dateLabel(end);
+  $("week-range").textContent = range;
+  $("review-range").textContent = range;
+  $("next").disabled = weekOffset===0;
+  $("prev").disabled = weekIndex()+weekOffset===0;
+  const grid = $("week-grid");
+  grid.replaceChildren(...week(end).map(day => {
+    const item = state.logs[day];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "day "+(item?.status || "")+(day===today() ? " today" : "");
+    button.disabled = day>today();
+    const status = document.createElement("small");
+    const fullStatus = item ? statusLabels[item.status] : (day>today() ? "未到" : "未记录");
+    button.setAttribute("aria-label",dateLabel(day)+" "+fullStatus);
+    status.textContent = item?.status==="blocked" ? "没做" : fullStatus;
+    button.append(dateLabel(day),document.createElement("br"),status);
+    button.addEventListener("click", () => editRecord(day));
+    return button;
+  }));
+  const counts = summary(end);
+  const statBox = $("week-stats");
+  const labels = [
+    "按计划 "+counts.done, "备用 "+counts.backup, "没做 "+counts.blocked, "无机会 "+counts.absent
+  ];
+  if (counts.otherTime) labels.push("换时机 "+counts.otherTime);
+  statBox.replaceChildren(...labels.map(label => {
+    const span = document.createElement("span");
+    span.className = "stat";
+    span.textContent = label;
+    return span;
+  }));
+  renderSuggestion(counts, plan);
+  const last = state.reviews[end-7];
+  const reviewed = state.reviews[end];
+  const reviewForm = $("review-form");
+  reviewForm.elements.ease.value = reviewed?.ease || "";
+  reviewForm.elements.experiment.value = reviewed?.experiment || "";
+  reviewForm.elements.experiment.disabled = weekOffset!==0;
+  const previous = summary(end-7);
+  const comparison = [periodText("所选周",counts)];
+  if (weekIndex()+weekOffset>0) comparison.push(periodText("前一周",previous));
+  if (last?.ease && reviewed?.ease) comparison.push("自然开始自评 · "+last.ease+" → "+reviewed.ease);
+  $("week-comparison").replaceChildren(...comparison.map(text => {
+    const line = document.createElement("p");
+    line.className = "compare-row meta";
+    line.textContent = text;
+    return line;
+  }));
+  const signatures = new Set([...loggedPlans(counts),...loggedPlans(previous)]);
+  $("plan-change").hidden = signatures.size<2;
+  $("plan-change").textContent = "两周内的计划有过变动，请结合当时的情境看记录。";
+  $("compare").textContent = savedMessage;
+  const upcoming = state.reviews[currentEnd]?.experiment;
+  $("active-adjustment").hidden = !upcoming;
+  $("adjustment-text").textContent = upcoming || "";
+  $("advance-demo").disabled = !upcoming;
+}
+function editPlan() {
+  const form = $("plan-form");
+  for (const name of ["cue","place","action","obstacle","backup"]) form.elements[name].value = state.plan?.[name] || "";
+  $("plan-options").open = Boolean(state.plan?.place || state.plan?.obstacle || state.plan?.backup);
+  $("plan-dialog").showModal();
+}
+$("plan-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const values = Object.fromEntries([...new FormData(event.currentTarget)].map(([k,v]) => [k,v.trim()]));
+  if (!values.cue || !values.action) {
+    const field = event.currentTarget.elements[values.cue ? "action" : "cue"];
+    field.value = "";
+    field.reportValidity();
+    return;
+  }
+  state.plan = {...values,start:state.plan?.start ?? today()};
+  persist();
+  $("plan-dialog").close();
+  render();
+});
+function record(day,status,reason="") {
+  const current = state.logs[day];
+  if (day===today()) undoToday = {day,previous:current};
+  state.logs[day] = {status,reason,plan:current?.plan || {...state.plan}};
+  closeReasons();
+  savedMessage = "";
+  persist();
+  render();
+}
+function closeReasons() {
+  $("quick-reasons").hidden = true;
+  $("blocked").setAttribute("aria-expanded","false");
+}
+function reasonState() {
+  $("reason").hidden = $("record-form").elements.status.value !== "blocked";
+}
+function editRecord(day, defaultStatus="") {
+  selectedDate = day;
+  const existing = state.logs[day];
+  const form = $("record-form");
+  $("record-date").textContent = dateLabel(day)+"的练习";
+  form.elements.status.value = defaultStatus || existing?.status || "";
+  form.elements.reason.value = existing?.reason || "";
+  $("remove-record").hidden = !existing;
+  reasonState();
+  $("record-dialog").showModal();
+}
+$("record-form").elements.status.addEventListener("change", reasonState);
+$("record-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const status = form.elements.status.value;
+  record(selectedDate,status,status==="blocked" ? form.elements.reason.value : "");
+  $("record-dialog").close();
+});
+$("remove-record").addEventListener("click", () => {
+  if (selectedDate===today()) undoToday = {day:selectedDate,previous:state.logs[selectedDate]};
+  delete state.logs[selectedDate];
+  savedMessage = "";
+  persist();
+  $("record-dialog").close();
+  render();
+});
+$("review-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const {ease,experiment} = Object.fromEntries(new FormData(event.currentTarget));
+  const end = weekEnd();
+  const adjustment = experiment?.trim() ?? state.reviews[end]?.experiment ?? "";
+  state.reviews[end] = {ease,experiment:adjustment};
+  savedMessage = adjustment && weekOffset===0 ? "已保存，下周会出现在今日卡。" : "已保存复盘。";
+  persist();
+  render();
+});
+$("use-suggestion").addEventListener("click", () => {
+  const field = $("review-form").elements.experiment;
+  field.value = suggestedAdjustment;
+  field.focus();
+});
+$("new-plan").addEventListener("click", editPlan);
+$("edit-plan").addEventListener("click", editPlan);
+$("done").addEventListener("click", () => record(today(),"done"));
+$("backup").addEventListener("click", () => record(today(),"backup"));
+$("absent").addEventListener("click", () => record(today(),"absent"));
+$("blocked").addEventListener("click", () => {
+  $("quick-reasons").hidden = !$("quick-reasons").hidden;
+  $("blocked").setAttribute("aria-expanded",String(!$("quick-reasons").hidden));
+});
+for (const button of $("quick-reasons").querySelectorAll("[data-reason]")) {
+  button.addEventListener("click", () => {
+    record(today(),"blocked",button.dataset.reason);
+    $("blocked").focus();
+  });
+}
+$("undo-today").addEventListener("click", () => {
+  if (!undoToday || undoToday.day!==today()) return;
+  if (undoToday.previous) state.logs[undoToday.day] = undoToday.previous;
+  else delete state.logs[undoToday.day];
+  undoToday = null;
+  persist();
+  render();
+  $("done").focus();
+});
+$("prev").addEventListener("click", () => {weekOffset--; savedMessage=""; render();});
+$("next").addEventListener("click", () => {weekOffset++; savedMessage=""; render();});
+$("demo").addEventListener("click", () => {demoDay=null; state=example(); demo=true; weekOffset=0; savedMessage=""; undoToday=null; render();});
+$("advance-demo").addEventListener("click", () => {
+  demoDay = state.plan.start+(weekIndex()+1)*7;
+  weekOffset = 0;
+  savedMessage = "";
+  closeReasons();
+  render();
+});
+$("exit-demo").addEventListener("click", () => {state=real; demo=false; demoDay=null; weekOffset=0; savedMessage=""; undoToday=null; closeReasons(); render();});
+for (const button of document.querySelectorAll("[data-close]")) {
+  button.addEventListener("click", () => $(button.dataset.close).close());
+}
+render();
+</script>
+</html>
