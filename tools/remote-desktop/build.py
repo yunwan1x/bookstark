@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +16,7 @@ ROOT = HERE.parents[1]
 SHARED = {
     "static/webfonts/fa-solid-900.woff2": "fa-solid-900.woff2",
     "static/webfonts/fa-brands-400.woff2": "fa-brands-400.woff2",
+    "static/webfonts/fa-regular-400.woff2": "fa-regular-400.woff2",
     "static/webfonts/font-awesome-license.txt": "LICENSE-font-awesome.txt",
 }
 
@@ -165,10 +167,16 @@ def build(output: Path) -> Path:
         for src, name in SHARED.items():
             shutil.copy2(ROOT / src, dist / name)
 
-        css = (ROOT / "static/css/font-awesome.min.css").read_text(encoding="utf-8")
-        (dist / "font-awesome.css").write_text(
-            css.replace("../webfonts/", "./"), encoding="utf-8"
-        )
+        css = "\n".join(
+            (ROOT / "static/css" / name).read_text(encoding="utf-8")
+            for name in ("font-awesome.min.css", "font-awesome-brands.min.css")
+        ).replace("../webfonts/", "./")
+        # The package serves WOFF2. Remove fallback URLs the runtime would prefetch.
+        css = re.sub(r',url\([^)]*\.ttf\) format\("truetype"\)', "", css)
+        for font in re.findall(r"url\(\./([^)]*)\)", css):
+            if not (dist / font).is_file():
+                raise FileNotFoundError(f"Font Awesome references missing asset: {font}")
+        (dist / "font-awesome.css").write_text(css, encoding="utf-8")
 
         build_rdp_wasm(dist)
         build_ssh_wasm(dist)

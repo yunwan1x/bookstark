@@ -1821,7 +1821,16 @@
           btn.className = "vk-key" + (key.mod ? " vk-mod" : "") + (key.accent ? " vk-accent" : "");
           btn.dataset.code = key.code;
           if (key.w) btn.style.flex = String(key.w);
-          if (key.icon) {
+          if (key.shiftLabel) {
+            const shift = document.createElement("span");
+            shift.className = "vk-shift-legend";
+            shift.textContent = key.shiftLabel;
+            const base = document.createElement("span");
+            base.textContent = key.label;
+            btn.classList.add("vk-dual-legend");
+            btn.setAttribute("aria-label", key.label + " / Shift: " + key.shiftLabel);
+            btn.append(shift, base);
+          } else if (key.icon) {
             const icon = document.createElement("i");
             icon.className = "fa " + key.icon;
             icon.setAttribute("aria-hidden", "true");

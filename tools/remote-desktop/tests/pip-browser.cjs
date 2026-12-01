@@ -102,3 +102,42 @@ test('password toggles mask new dialogs and protocol buttons use library icons',
     await browser.close();
   }
 });
+
+test('the full keyboard shows US shifted characters and sends the underlying keys', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 820 } });
+    await openTool(page);
+    await page.evaluate(() => {
+      const app = window.__remoteDesktopApp;
+      const events = [];
+      window.virtualKeyEvents = events;
+      app.sessions.set('keyboard', {
+        id: 'keyboard', protocol: 'vnc', status: 'connected', profile: { name: 'Test keyboard' },
+        sendKeyCode(code, pressed) { events.push([code, pressed]); },
+      });
+      app.activeSessionId = 'keyboard';
+      app.refreshChrome();
+    });
+    await page.locator('#btnVkbd').click();
+    await page.locator('#btnToggleFullKbd').click();
+    const legends = await page.locator('#vkbdGrid .vk-dual-legend').evaluateAll(keys =>
+      keys.map(key => [...key.children].map(legend => legend.textContent).join('')));
+    assert.deepEqual(legends, [
+      '~`', '!1', '@2', '#3', '$4', '%5', '^6', '&7', '*8', '(9', ')0', '_-', '+=',
+      '{[', '}]', '|\\', ':;', '"\'', '<,', '>.', '?/',
+    ]);
+    const one = page.locator('#vkbdGrid [data-code="Digit1"]');
+    const upper = await one.locator('.vk-shift-legend').boundingBox();
+    const lower = await one.locator('span').last().boundingBox();
+    assert.ok(upper && lower && upper.y < lower.y);
+    await page.locator('#vkbdGrid [data-code="ShiftLeft"]').click();
+    await one.click();
+    await page.waitForFunction(() => window.virtualKeyEvents.length === 4);
+    assert.deepEqual(await page.evaluate(() => window.virtualKeyEvents), [
+      ['ShiftLeft', true], ['Digit1', true], ['Digit1', false], ['ShiftLeft', false],
+    ]);
+  } finally {
+    await browser.close();
+  }
+});
