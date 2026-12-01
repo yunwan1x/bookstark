@@ -8,6 +8,14 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(fn,label,timeout=20000){const start=Date.now();let last;while(Date.now()-start<timeout){try{const r=await fn();if(r)return r}catch(e){last=e}await pause(200)}throw Error(label+(last?': '+last.message:''))}
 function nativeNodes(){adb('shell','uiautomator','dump','/sdcard/bookstark-qa-window.xml');const xml=adb('shell','cat','/sdcard/bookstark-qa-window.xml');return [...xml.matchAll(/<node\b[^>]*>/g)].map(([tag])=>Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]])))}
 async function tapNative(predicate,label){const node=await until(()=>nativeNodes().find(predicate),label);const n=node.bounds.match(/\d+/g).map(Number);adb('shell','input','tap',String((n[0]+n[2])/2|0),String((n[1]+n[3])/2|0));return node}
+async function systemBack(){
+ const keyboardShown=()=>adb('shell','dumpsys','input_method').includes('mInputShown=true');
+ if(keyboardShown()){
+  adb('shell','input','keyevent','4');
+  await until(()=>!keyboardShown(),'hide keyboard before system Back');
+ }
+ adb('shell','input','keyevent','4');
+}
 function screenshot(name){const bytes=cp.execFileSync('adb',['-s',serial,'exec-out','screencap','-p']);fs.writeFileSync(path.join(OUT,name+'.png'),bytes)}
 class CDP{
  async connect(){const pid=adb('shell','pidof',PKG).trim();assert(pid);adb('forward','tcp:19331','localabstract:webview_devtools_remote_'+pid);const targets=await(await fetch('http://127.0.0.1:19331/json/list')).json();const target=targets.find(t=>t.type==='page'&&JSON.parse(t.description).attached===true)||targets.find(t=>t.type==='page');this.geometry=JSON.parse(target.description);this.ws=new WebSocket(target.webSocketDebuggerUrl);this.jobs=new Map();this.id=0;this.ws.on('message',buffer=>{const m=JSON.parse(buffer);if(m.id&&this.jobs.has(m.id)){const job=this.jobs.get(m.id);this.jobs.delete(m.id);m.error?job.reject(new Error(JSON.stringify(m.error))):job.resolve(m.result)}});await new Promise(r=>this.ws.once('open',r))}
@@ -51,22 +59,25 @@ const results=[];function pass(name,details){results.push({name,status:'passed',
   if(await client.eval('!!document.querySelector("#confirmPassword")')){await client.eval(`document.querySelector('#password').value='Redroid-GUI-2026!';document.querySelector('#confirmPassword').value='Redroid-GUI-2026!';document.querySelector('form[action="/__bookstark/local"] button').click();true`);await until(()=>client.eval('!!document.querySelector("#passwordValue")'),'create workspace')}
   if(await client.eval(`!!document.querySelector('form[action="/__bookstark/local"]')`)){await client.eval(`document.querySelector('form[action="/__bookstark/local"] button').click();true`);await pause(700)}
   await client.goto(localOrigin+'/shares');
-  assert(await client.eval('window.BookStarkHost?.available && typeof BookStarkNative.request === "function"'));
+  assert(await client.eval('window.BookStarkHost?.available && typeof BookStarkNative.postMessage === "function"'));
   const embedded=await client.eval("fetch('/static/js/native-compat.js?qa='+Date.now(),{cache:'no-store'}).then(r=>r.text())");
   assert.equal(crypto.createHash('sha256').update(embedded).digest('hex'),crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT,'static/js/native-compat.js'))).digest('hex'),'installed APK contains final shared adapter');
   const manifest=await client.eval("fetch('/static/asset-hashes.json?qa='+Date.now(),{cache:'no-store'}).then(r=>r.json())");assert.deepEqual(manifest,JSON.parse(fs.readFileSync(path.join(ROOT,'static/asset-hashes.json'),'utf8')));
   pass('Actual APK loads shared native adapter');
+  await until(()=>client.eval('!!document.querySelector("#bookstark-workspace-switch")'),'Android workspace entry');
+  assert.equal(nativeNodes().some(n=>['native_back','native_forward','switch_workspace'].some(id=>n['resource-id']===PKG+':id/'+id)),false);
+  pass('Workspace is reachable without the native toolbar');
   await client.goto(localOrigin+'/tools?type=markdown');
   await until(()=>client.eval('document.querySelector("#toolsExport") && !document.querySelector("#toolsExport").hidden'),'markdown editor');
   const marker='Redroid Saved '+Date.now();
   await client.renameDraft(marker);
-  await tapNative(n=>n['resource-id']===PKG+':id/native_back','native Back');
+  await systemBack();
   await until(()=>client.eval('location.pathname==="/shares" && typeof BookStarkLocalDrafts!=="undefined"'),'native Back navigated');
   const stored=await client.eval(`BookStarkLocalDrafts.list().then(rows=>rows.find(row=>row.title===${JSON.stringify(marker)}))`);assert(stored?.id);
   pass('Native Back waits for IndexedDB save',{draft:stored.id});
-  await tapNative(n=>n['resource-id']===PKG+':id/native_forward','native Forward');
-  await until(()=>client.eval('location.pathname==="/tools"'),'native Forward navigated');
-  await until(()=>client.eval(`document.querySelector('#toolsCurrentTitle')?.textContent===${JSON.stringify(marker)}`),'draft restored');pass('Native Forward restores draft');
+  await client.eval('history.forward();true');
+  await until(()=>client.eval('location.pathname==="/tools"'),'forward history navigated');
+  await until(()=>client.eval(`document.querySelector('#toolsCurrentTitle')?.textContent===${JSON.stringify(marker)}`),'draft restored');pass('Forward history restores draft');
   const clipboard='Redroid clipboard 中文 '+Date.now();
   await client.eval(`BookStarkCopyText(${JSON.stringify(clipboard)})`);
   await client.eval(`{const ta=document.createElement('textarea');ta.id='nativeClipboardProbe';ta.style.cssText='position:fixed;left:20px;top:20px;width:220px;height:60px;z-index:99999';document.body.append(ta);ta.focus();true}`);
@@ -142,11 +153,11 @@ const results=[];function pass(name,details){results.push({name,status:'passed',
   await client.goto(localOrigin+'/tools?type=markdown');await until(()=>client.eval('document.querySelector("#toolsExport") && !document.querySelector("#toolsExport").hidden'),'unsaved guard editor');
   await client.eval(`window.qaRealSave=BookStarkLocalDrafts.save;BookStarkLocalDrafts.save=()=>Promise.reject(new Error('QA write denied'));true`);
   await client.renameDraft('Uncommitted redroid draft');
-  await tapNative(n=>n['resource-id']===PKG+':id/native_back','Back with failed save');
+  await systemBack();
   await until(()=>client.eval('!!document.querySelector("#bs-confirm-cancel")'),'unsaved confirmation');screenshot('04-unsaved-protection');
   await client.eval('document.querySelector("#bs-confirm-cancel").click();true');await pause(300);assert.equal(await client.eval('location.pathname'),'/tools');
   assert.equal(await client.eval('document.querySelector("#toolsCurrentTitle").textContent'),'Uncommitted redroid draft');
-  await client.eval('BookStarkLocalDrafts.save=qaRealSave;true');await tapNative(n=>n['resource-id']===PKG+':id/native_back','retry Back after restoring save');
+  await client.eval('BookStarkLocalDrafts.save=qaRealSave;true');await systemBack();
   await until(()=>client.eval('location.pathname==="/shares"'),'save retry navigates');pass('Failed save blocks native navigation; cancel retains draft and retry saves');
   // Reset the real WebView history so Android Back takes its Activity-finish path.
   await client.goto(localOrigin+'/tools?type=markdown');await until(()=>client.eval('document.querySelector("#toolsExport") && !document.querySelector("#toolsExport").hidden'),'close test editor');
