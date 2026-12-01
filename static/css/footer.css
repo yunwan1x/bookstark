@@ -18,7 +18,6 @@
 .site-footer:not(:has(.site-footer-group,.site-footer-simple a)) { padding-top: var(--spacing-md); }
 .site-footer:not(:has(.site-footer-group,.site-footer-simple a)) .site-footer-bottom { padding-top: 0; border-top: 0; }
 @media (max-width: 640px) {
-  .home-body > .site-footer { display: block; padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
   .site-footer { padding: var(--spacing-lg) var(--spacing-md); }
   .site-footer-groups { grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--spacing-lg); }
 }

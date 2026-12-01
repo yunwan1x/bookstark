@@ -30,7 +30,7 @@ html[data-theme-style="glass"][data-theme="light"] .bookstark-science-bg { opaci
 html[data-theme-style="glass"][data-theme="light"] .bookstark-science-bg::before,
 html[data-theme-style="glass"][data-theme="light"] .bookstark-science-bg::after { background: none; }
 html[data-theme-style="glass"][data-theme="light"] #personal-background { opacity: .12; }
-html[data-theme-style="glass"][data-theme="light"] :where(body > header,body > footer,.home-bottom-nav,.local-tools-header,#editor-toolbar,#sidebar,.editor-toolbar,.cherry-toolbar) {
+html[data-theme-style="glass"][data-theme="light"] :where(body > header,body > footer,.local-tools-header,#editor-toolbar,#sidebar,.editor-toolbar,.cherry-toolbar) {
   background: var(--glass-panel),#edf1f660 !important;
   border-color: var(--color-border) !important;
   box-shadow: var(--glass-shadow) !important;
@@ -119,8 +119,6 @@ html[data-theme-style="glass"][data-theme="light"] :where(.stat-card,.list-row,.
 html[data-theme-style="glass"][data-theme="light"] :where(.asset-tab.active,.tasks-btn-primary) { background:var(--glass-selected)!important; color:var(--color-on-primary)!important; box-shadow:var(--glass-shadow); }
 /* Selected labels remain readable over the light ribbons. */
 html[data-theme-style="glass"][data-theme="light"] .range-btn.active { background:var(--glass-selected)!important; color:var(--color-on-primary)!important; box-shadow:var(--glass-shadow); }
-html[data-theme-style="glass"][data-theme="light"] .home-date-layout .calendar-day[data-level="4"] { background:#9470d4!important; }
-html[data-theme-style="glass"][data-theme="light"] .home-date-layout .calendar-day[data-level="4"] .calendar-day-num { color:var(--color-on-primary)!important; }
 
 /* Floating surfaces have their own material: page-card alpha is not suitable
    above readable content. Keep layout and stacking owned by each component. */
@@ -208,19 +206,13 @@ html[data-theme-style="glass"][data-theme="light"] .home-recent {
   border:1px solid var(--color-border); border-radius:var(--radius-lg);
   padding:var(--spacing-sm); box-shadow:var(--glass-field-shadow);
 }
-html[data-theme-style="glass"][data-theme="light"] .home-recent .home-recent-row {
-  box-shadow:var(--glass-tab-edge)!important;
-}
 html[data-theme-style="glass"][data-theme="light"] .home-recent .home-recent-row::before { content:none; }
 html[data-theme-style="glass"][data-theme="light"] :where(.home-recent-row,.note-card,.article-card,.task-card,.bk-card,.list-row,.task-item) { border-radius:var(--radius-lg); }
 html[data-theme-style="glass"][data-theme="light"] :where(.cherry,.cherry-previewer,.cherry-editor,.CodeMirror,.cm-editor) { color:var(--color-text)!important; }
 @media (prefers-reduced-transparency:reduce) { html[data-theme-style="glass"][data-theme="light"] { --glass-panel:linear-gradient(#edf0f8,#edf0f8); --glass-control:linear-gradient(#f5f6fa,#e7eaf3); } }
 @media (prefers-reduced-motion:reduce) { html[data-theme-style="glass"][data-theme="light"] *,html[data-theme-style="glass"][data-theme="light"] *::before,html[data-theme-style="glass"][data-theme="light"] *::after { animation:none!important; transition:none!important; } }
 
-/* Match the actual homepage controls and profile sections in the approved frames. */
-html[data-theme-style="glass"][data-theme="light"] .home-filter { background:var(--glass-control)!important; color:var(--color-text)!important; border-radius:14px!important; box-shadow:var(--glass-shadow)!important; }
-html[data-theme-style="glass"][data-theme="light"] .home-filter[aria-pressed="true"] { background:var(--glass-selected)!important; color:#302244!important; }
-html[data-theme-style="glass"][data-theme="light"] .home-toolbar .main-tabs { background:transparent!important; box-shadow:none!important; }
+/* Profile sections and input controls. */
 html[data-theme-style="glass"][data-theme="light"] :where(.profile-panel,.profile-tabs,.music-volume-row,.profile-panel .bg-slate-50) { border-radius:20px!important; box-shadow:var(--glass-shadow)!important; background:var(--glass-panel),var(--color-bg-card)!important; }
 html[data-theme-style="glass"][data-theme="light"] :where(.ai-dlg-btn,.tag-input-container,.tag-input-wrapper) { border-radius:12px; background:var(--glass-control)!important; box-shadow:var(--glass-shadow)!important; }
 html[data-theme-style="glass"][data-theme="light"] :where(.book-cover,.book-cover-title,.book-cover-kicker,.book-cover-foot) { color:#252a39!important; }
@@ -277,7 +269,7 @@ html[data-theme-style="glass"][data-theme="light"] :where(.asset-table-wrap,.dav
   }
 }
 /* Narrow edge reflections on native controls, which cannot host pseudo-elements. */
-html[data-theme-style="glass"][data-theme="light"] :where(.home-filter,.main-tab,.tab-btn,.book-view-btn,.calendar-nav-btn,.bs-btn-cancel,.dialog-btn,.ai-dlg-btn) {
+html[data-theme-style="glass"][data-theme="light"] :where(.main-tab,.tab-btn,.book-view-btn,.calendar-nav-btn,.bs-btn-cancel,.dialog-btn,.ai-dlg-btn) {
   box-shadow:inset 0 1px 0 #fff,inset 1px 0 1px #ffffffcc,inset -1px 0 1px #a5b1ca80,inset 0 -2px 1px #fff,inset 0 -4px 4px #c4f1ff80,0 0 0 1px #b1bdcf73,0 4px 7px #53617c26!important;
 }
 @media (max-width:640px) {
@@ -386,12 +378,6 @@ html[data-theme-style="glass"][data-theme="light"] button.border-slate-300:not(.
   border-radius:var(--glass-tab-radius)!important; box-shadow:var(--glass-tab-edge)!important;
 }
 
-/* Selected heatmap cells must remain readable at every activity level. */
-html[data-theme-style="glass"][data-theme="light"] .home-date-layout .calendar-day.selected {
-  background:var(--glass-selected)!important; color:var(--glass-tab-ink)!important;
-  border-color:var(--color-primary)!important; box-shadow:0 0 0 2px var(--color-focus-ring)!important;
-}
-html[data-theme-style="glass"][data-theme="light"] .home-date-layout .calendar-day.selected :is(.calendar-day-num,small) { color:var(--glass-tab-ink)!important; }
 /* Preference overrides come after material tokens so later paint rules cannot undo them. */
 @media (prefers-reduced-transparency:reduce) {
   html[data-theme-style="glass"][data-theme="light"] {
@@ -416,9 +402,6 @@ html[data-theme-style="glass"][data-theme="light"] .public-search input[type="se
 }
 html[data-theme-style="glass"][data-theme="light"] .public-search input[type="search"]:focus-visible {
   outline:none; /* The enclosing form supplies the visible focus indicator. */
-}
-html[data-theme-style="glass"][data-theme="light"] .home-toolbar .main-tab[data-home-sort] {
-  padding-inline:var(--spacing-md); white-space:nowrap;
 }
 
 /* Public bookmarks share one feed surface; rows are not independent glass cards. */

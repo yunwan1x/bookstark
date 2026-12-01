@@ -275,10 +275,6 @@
     </div>
   </div>
 
-  <button type="button" class="mobile-fab topic-fab" id="topicFabBtn" title="{{call .T "topic.new"}}" aria-label="{{call .T "topic.new"}}">
-    <i class="fa-solid fa-plus" aria-hidden="true"></i>
-  </button>
-
   <div class="asset-modal-backdrop" id="topicCreateModal" aria-hidden="true" data-close-modal="topicCreateModal" data-mobile-sheet data-mobile-sheet-panel=".asset-modal">
     <form class="asset-modal asset-modal-size-md" id="topicCreateForm" role="dialog" aria-modal="true" aria-labelledby="topicCreateTitle">
       <div class="asset-modal-head">
@@ -406,6 +402,9 @@
   </div>
   {{template "resource-create-modal" .}}
 </main>
+<button type="button" class="mobile-fab topic-fab" id="topicFabBtn" title="{{call .T "topic.new"}}" aria-label="{{call .T "topic.new"}}">
+  <i class="fa-solid fa-plus" aria-hidden="true"></i>
+</button>
 {{template "footer" .}}
 <script src="/static/js/marked.min.js?v={{assetVer "/static/js/marked.min.js"}}"></script>
 <script src="/static/js/tag-input.js?v={{assetVer "/static/js/tag-input.js"}}"></script>

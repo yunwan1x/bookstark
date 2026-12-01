@@ -654,10 +654,13 @@ NotesApp.prototype.switchTab = function(tab, opts) {
     if (sidebarTags) sidebarTags.style.display = isTasksTab ? 'none' : '';
     var mobileFilterBtn = document.getElementById('mobileFilterBtn');
     if (mobileFilterBtn) mobileFilterBtn.style.display = '';
-    var noteFab = document.querySelector('.mobile-fab');
-    if (noteFab) noteFab.style.display = isTasksTab ? 'none' : '';
-    var taskFabActions = document.getElementById('tasksFabActions');
-    if (taskFabActions) taskFabActions.style.display = isTasksTab ? '' : 'none';
+    var noteFab = document.getElementById('noteMobileFab');
+    if (noteFab) {
+        noteFab.hidden = isTasksTab;
+        noteFab.setAttribute('aria-label', window.__(tab === 'articles' ? 'note.article.create' : 'note.fab'));
+    }
+    var taskFab = document.getElementById('newTaskFab');
+    if (taskFab) taskFab.hidden = !isTasksTab;
     if (!isTasksTab) {
         // Switch labels by tab
         this.labels = tab === 'notes' ? this.noteLabels : this.articleLabels;

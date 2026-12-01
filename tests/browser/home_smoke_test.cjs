@@ -29,7 +29,7 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN || 'https://books.vs2010wy.top';
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.screenshot({path:'/tmp/bookstark-home-mobile.png'});
-    await page.locator('.home-bottom-nav [data-home-dialog=homeMore]').click();await page.locator('#homeMore').waitFor({state:'visible'});
+    await page.locator('#homeCreateFab').click();await page.locator('#homeCreate').waitFor({state:'visible'});
     await page.screenshot({path:'/tmp/bookstark-home-mobile-menu.png'});
     await page.keyboard.press('Escape');
     await page.evaluate(()=>document.documentElement.setAttribute('data-theme','dark'));

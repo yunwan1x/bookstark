@@ -1849,41 +1849,6 @@ button.asset-window-dot:focus-visible {
   background: rgba(203, 213, 225, 0.58);
 }
 
-.asset-mobile-fab {
-  display: none;
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 30;
-  width: 52px;
-  height: 52px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--color-primary);
-  color: #fff;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
-  cursor: pointer;
-  transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
-}
-
-.asset-mobile-fab:hover {
-  background: var(--color-primary-hover);
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.5);
-  transform: scale(1.05);
-}
-
-.asset-mobile-fab:active {
-  transform: scale(0.95);
-}
-
-.asset-mobile-fab:focus-visible {
-  outline: 3px solid var(--color-primary-ring);
-  outline-offset: 3px;
-}
-
 @media (max-width: 720px) {
   .asset-page {
     width: min(100vw - 24px, 1100px);
@@ -1936,13 +1901,7 @@ button.asset-window-dot:focus-visible {
   .asset-page select { width: 100%; }
   .asset-page .bs-btn,
   .asset-modal .bs-btn { width: 100%; }
-  .asset-panel-action { display: none; }
-  #panel-ssh #addSshBtn,
-  #panel-webdav #addWebdavBtn,
-  #settings-credentials #addCredentialBtn { display: none !important; }
-  .asset-settings-panel .asset-panel-action { display: none; }
   .asset-refresh-button { display: inline-grid; }
-  .asset-create-button { display: none; }
   #panel-docker .asset-prune-button {
     width: 32px;
     min-width: 32px;
@@ -1966,7 +1925,6 @@ button.asset-window-dot:focus-visible {
     text-align: center;
   }
 
-  .asset-mobile-fab { display: flex; }
   #panel-docker .asset-filter-head {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
@@ -2310,6 +2268,11 @@ button.asset-window-dot:focus-visible {
 }
 
 @media (max-width: 640px) {
+  .asset-create-button { display: none; }
+  #panel-ssh #addSshBtn,
+  #panel-webdav #addWebdavBtn,
+  #settings-credentials #addCredentialBtn { display: none; }
+
   .asset-page {
     width: min(100vw - 16px, 1100px);
   }

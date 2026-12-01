@@ -858,11 +858,6 @@
     .notes-drop-zone { transition: none; }
 }
 
-/* Mobile FAB */
-.mobile-fab { display: none; position: fixed; bottom: 20px; right: 20px; width: 52px; height: 52px; border-radius: 50%; background: var(--color-primary, #2563eb); color: #fff; border: none; font-size: 22px; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(37,99,235,0.4); cursor: pointer; z-index: 30; transition: transform 0.15s, box-shadow 0.15s; }
-.mobile-fab:hover { transform: scale(1.05); box-shadow: 0 6px 20px rgba(37,99,235,0.5); }
-.mobile-fab:active { transform: scale(0.95); }
-
 /* Mobile calendar strip */
 .mobile-calendar-strip { display: none; gap: 4px; overflow-x: auto; padding: 6px 0; margin-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .mobile-calendar-strip::-webkit-scrollbar { display: none; }
@@ -1080,7 +1075,6 @@
     .notes-main { padding: 12px; }
     .mobile-calendar-strip { display: flex; }
     .mobile-tags-bar { display: flex; }
-    .mobile-fab { display: flex; bottom: 12px; width: 44px; height: 44px; font-size: 18px; }
 }
 @media (max-width: 640px) {
     .note-card { border: 0; border-bottom: 1px solid var(--color-gray-100, #f1f5f9); border-radius: 0; padding: 10px 12px; margin-bottom: 0; }

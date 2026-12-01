@@ -175,7 +175,7 @@ func TestPersonalHomeEnglishTemplate(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("home response: %d", w.Code)
 	}
-	for _, expected := range []string{`<html lang="en">`, `<h1 class="page-title">A clear space for your ideas.</h1>`, `Recently updated`, `New Note`, `Mobile navigation`, `All sections`, `Capture an idea`, `Date range`, `Per section`, `Latest 10`} {
+	for _, expected := range []string{`<html lang="en">`, `<h1 class="sr-only">Personal Home</h1>`, `My content`, `aria-label="Sort by creation time"`, `title="Recently updated"`, `data-created-label="Recently created"`, `aria-label="Filter by date"`, `All sections`, `Capture an idea`, `Per section`, `Latest 10`} {
 		if !strings.Contains(w.Body.String(), expected) {
 			t.Errorf("missing translation: %s", expected)
 		}

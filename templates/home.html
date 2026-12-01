@@ -22,20 +22,25 @@
     <div class="home-recent-heading"><h2 id="homeRecentTitle">{{call .T "home.recent.title"}}</h2><span class="home-date-hint">{{call .T "home.recent.sync"}}</span><button type="button" class="row-action" id="homeRecentClear" hidden aria-label="{{call .T "home.recent.clear"}}" title="{{call .T "home.recent.clear"}}"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>
     <div id="homeRecentList" aria-live="polite"><div class="skeleton home-skeleton-line" aria-hidden="true"></div><div class="skeleton home-skeleton-line" aria-hidden="true"></div><div class="skeleton home-skeleton-line" aria-hidden="true"></div></div>
   </section>
-  <section class="home-content-panel">
-  <h2 class="home-content-title">{{call .T "home.content"}}</h2>
-  <div class="home-content-controls">
-    <div class="home-date-summary" hidden><span id="homeSelectedDate" role="status"></span><button type="button" class="home-button" id="homeClearDate" hidden>{{call .T "home.all_time"}}</button></div>
-  <div class="home-toolbar"><div class="main-tabs" role="group" aria-label="{{call .T "home.sort"}}"><button type="button" class="main-tab active" data-home-sort="updated" aria-pressed="true"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>{{call .T "home.updated"}}</button><button type="button" class="main-tab" data-home-sort="created" aria-pressed="false"><i class="fa-regular fa-square-plus" aria-hidden="true"></i>{{call .T "home.created"}}</button></div></div>
-    <div class="home-limit-row"><label for="homeLimit">{{call .T "home.per_section"}}</label><select class="dialog-input" id="homeLimit"><option value="5">{{call .T "home.limit5"}}</option><option value="10" selected>{{call .T "home.limit10"}}</option><option value="20">{{call .T "home.limit20"}}</option><option value="50">{{call .T "home.limit50"}}</option></select></div>
+  <section class="home-content-panel" aria-labelledby="homeContentTitle">
+  <div class="home-content-heading">
+    <h2 class="home-content-title" id="homeContentTitle">{{call .T "home.content"}}</h2>
+    <div class="home-content-controls">
+      <button type="button" class="row-action home-calendar-toggle" id="homeCalendarToggle" aria-label="{{call .T "home.calendar.filter"}}" title="{{call .T "home.calendar.filter"}}" aria-haspopup="dialog" aria-controls="homeCalendarDrawer" aria-expanded="false"><i class="fa-regular fa-calendar-days" aria-hidden="true"></i></button>
+      <button type="button" class="row-action home-sort-toggle" id="homeSortToggle" aria-label="{{call .T "home.sort_by_created"}}" aria-describedby="homeSortStatus" aria-pressed="false" title="{{call .T "home.updated"}}" data-home-sort="updated" data-updated-label="{{call .T "home.updated"}}" data-created-label="{{call .T "home.created"}}"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></button>
+      <span id="homeSortStatus" class="sr-only">{{call .T "home.updated"}}</span>
+      <label class="sr-only" for="homeLimit">{{call .T "home.per_section"}}</label>
+      <select class="dialog-input" id="homeLimit"><option value="5">{{call .T "home.limit5"}}</option><option value="10" selected>{{call .T "home.limit10"}}</option><option value="20">{{call .T "home.limit20"}}</option><option value="50">{{call .T "home.limit50"}}</option></select>
+    </div>
   </div>
-  <div id="homeFilters" class="home-filters" role="group" aria-label="{{call .T "home.modules"}}"></div>
+  <div class="home-date-summary" hidden><span id="homeSelectedDate" role="status"></span><button type="button" id="homeClearDate" aria-label="{{call .T "home.calendar.clear"}}" title="{{call .T "home.calendar.clear"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+  <div class="home-filter-strip"><div id="homeFilters" class="main-tabs" role="group" aria-label="{{call .T "home.modules"}}"></div></div>
   <p id="homeStatus" role="status" aria-live="polite">{{call .T "home.loading"}}</p>
   <button id="homeRetry" class="home-button" hidden>{{call .T "home.retry"}}</button>
   <div class="home-grid" id="homeGrid" aria-busy="true"><section class="home-card home-loading-card" data-section="notes" aria-labelledby="home-title-notes"><div class="home-card-head"><span class="home-card-icon"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i></span><div><h2 id="home-title-notes">{{call .T "nav.notes"}}</h2></div><a class="home-card-all" href="/notes">{{call .T "home.view_all"}} →</a></div>{{template "home-loading-lines"}}</section></div>
   <noscript>{{call .T "home.noscript"}}</noscript>
   </section>
-  </div><aside class="home-sidebar"><div class="home-date-layout">
+  </div><aside class="home-sidebar"><div class="home-date-layout" id="homeCalendarSidebar">
   <section class="calendar-card home-calendar" aria-label="{{call .T "home.calendar"}}" id="homeCalendar">
     <div class="calendar-header"><button type="button" class="calendar-nav-btn" id="homePrevMonth" aria-label="{{call .T "calendar.nav.prev"}}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><span class="calendar-title" id="homeMonthTitle"></span><button type="button" class="calendar-nav-btn" id="homeNextMonth" aria-label="{{call .T "calendar.nav.next"}}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button><button type="button" class="home-button" data-home-current title="{{call .T "home.calendar.current_hint"}}">{{call .T "home.calendar.current"}}</button></div>
     <div class="calendar-weekdays" id="homeWeekdays"><span class="calendar-weekday">{{call .T "calendar.mon"}}</span><span class="calendar-weekday">{{call .T "calendar.tue"}}</span><span class="calendar-weekday">{{call .T "calendar.wed"}}</span><span class="calendar-weekday">{{call .T "calendar.thu"}}</span><span class="calendar-weekday">{{call .T "calendar.fri"}}</span><span class="calendar-weekday">{{call .T "calendar.sat"}}</span><span class="calendar-weekday">{{call .T "calendar.sun"}}</span></div>
@@ -45,13 +50,21 @@
       <div class="main-tabs home-calendar-view" role="group" aria-label="{{call .T "home.calendar.view"}}"><button type="button" class="main-tab active" data-home-view="day" aria-pressed="true">{{call .T "home.calendar.day"}}</button><button type="button" class="main-tab" data-home-view="week" aria-pressed="false">{{call .T "home.calendar.week"}}</button><button type="button" class="main-tab" data-home-view="month" aria-pressed="false">{{call .T "home.calendar.month"}}</button></div>
     </div>
     <p class="home-date-hint" id="homeActivityHint">{{call .T "home.activity.updated"}}</p>
+    <button type="button" class="home-button" id="homeActivityRetry" hidden>{{call .T "home.retry"}}</button>
   </section>
 </div>
   <section class="home-quick"><h2>{{call .T "home.quick"}}</h2><a href="/books"><i class="fa-solid fa-book-open" aria-hidden="true"></i>{{call .T "nav.books"}}<span aria-hidden="true">↗</span></a><a href="/topics"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{call .T "nav.topics"}}<span aria-hidden="true">↗</span></a><a href="/bookmarks"><i class="fa-solid fa-bookmark" aria-hidden="true"></i>{{call .T "nav.bookmarks"}}<span aria-hidden="true">↗</span></a><a href="/nav"><i class="fa-solid fa-compass" aria-hidden="true"></i>{{call .T "nav.home"}}<span aria-hidden="true">↗</span></a></section>
   </aside></div>
 </main>
-<nav class="home-bottom-nav" aria-label="{{call .T "home.mobile_nav"}}"><a href="/home" aria-current="page"><i class="fa-solid fa-house" aria-hidden="true"></i><span>{{call .T "home.nav"}}</span></a><a href="/notes"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i><span>{{call .T "nav.notes"}}</span></a><button data-home-dialog="homeCreate"><i class="fa-solid fa-plus home-new-icon" aria-hidden="true"></i><span>{{call .T "home.new"}}</span></button><a href="/notes?tab=tasks"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>{{call .T "nav.todos"}}</span></a><button data-home-dialog="homeMore"><i class="fa-solid fa-bars" aria-hidden="true"></i><span>{{call .T "home.more"}}</span></button></nav>
-<dialog class="home-dialog" id="homeMore" aria-labelledby="homeMoreTitle"><div class="home-dialog-head"><h2 id="homeMoreTitle">{{call .T "home.modules"}}</h2><button data-home-close aria-label="{{call .T "common.close"}}">×</button></div><h3>{{call .T "nav.knowledge"}}</h3><div class="home-menu-grid"><a href="/notes">{{call .T "nav.notes"}}</a><a href="/notes?tab=articles">{{call .T "note.tab.articles"}}</a><a href="/notes?tab=tasks">{{call .T "nav.todos"}}</a><a href="/books">{{call .T "nav.books"}}</a><a href="/bookmarks">{{call .T "nav.bookmarks"}}</a></div><h3>{{call .T "nav.collections"}}</h3><div class="home-menu-grid"><a href="/topics">{{call .T "nav.topics"}}</a>{{if .IsAdmin}}<a href="/labels">{{call .T "user.menu.labels"}}</a>{{end}}</div><h3>{{call .T "nav.assets"}}</h3><div class="home-menu-grid"><a href="/nav">{{call .T "nav.home"}}</a><a href="/shares">{{call .T "nav.shares"}}</a>{{if .IsAdmin}}<a href="/admin/assets">{{call .T "page.assets.title"}}</a>{{end}}<a href="/images">{{call .T "user.menu.images"}}</a></div></dialog>
+<dialog class="home-dialog home-calendar-drawer" id="homeCalendarDrawer" aria-labelledby="homeCalendarDrawerTitle">
+  <div class="home-calendar-handle" aria-hidden="true"></div>
+  <div class="home-dialog-head">
+    <h2 id="homeCalendarDrawerTitle">{{call .T "home.calendar.filter"}}</h2>
+    <button type="button" data-home-close autofocus aria-label="{{call .T "common.close"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+  </div>
+  <div class="home-calendar-drawer-body" id="homeCalendarDrawerBody"></div>
+</dialog>
+<button type="button" class="mobile-fab" id="homeCreateFab" data-home-dialog="homeCreate" aria-label="{{call .T "home.new"}}" title="{{call .T "home.new"}}" aria-haspopup="dialog" aria-controls="homeCreate"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 <dialog class="home-dialog" id="homeCreate" aria-labelledby="homeCreateTitle"><div class="home-dialog-head"><h2 id="homeCreateTitle">{{call .T "home.create_title"}}</h2><button data-home-close aria-label="{{call .T "common.close"}}">×</button></div><p>{{call .T "home.create_hint"}}</p><div class="home-menu-grid"><a href="/notes?command=new-note">{{call .T "nav.create_note"}}</a><a href="/notes?command=new-article">{{call .T "nav.create_article"}}</a><a href="/notes?tab=tasks&command=new-task">{{call .T "nav.create_task"}}</a><a href="/books?command=new-book">{{call .T "nav.create_book"}}</a><a href="/bookmarks?command=new-bookmark">{{call .T "nav.create_bookmark"}}</a><a href="/topics?command=new-topic">{{call .T "nav.create_topic"}}</a></div></dialog>
 
 <script>

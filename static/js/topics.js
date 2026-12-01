@@ -158,7 +158,6 @@
     topicResourcePickerMode: 'search',
     topicModalPreviousFocus: null,
     topicModalFocusHandler: null,
-    topicFabPositionFrame: 0,
 
     init: function() {
       var params = new URLSearchParams(window.location.search);
@@ -355,14 +354,7 @@
       });
       window.addEventListener('scroll', this.updateTopicStickyControls);
       window.addEventListener('resize', this.updateTopicStickyControls);
-      window.addEventListener('scroll', function() { self.scheduleTopicFabPositionUpdate(); }, { passive: true });
-      window.addEventListener('resize', function() { self.scheduleTopicFabPositionUpdate(); });
-      if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', function() { self.scheduleTopicFabPositionUpdate(); });
-        window.visualViewport.addEventListener('scroll', function() { self.scheduleTopicFabPositionUpdate(); });
-      }
       this.closeMobileTopicSheet(false);
-      this.updateTopicFabFooterOffset();
     },
 
     updateTopicStickyControls: function() {
@@ -380,30 +372,6 @@
 
     isMobileTopicLayout: function() {
       return window.matchMedia('(max-width: 980px)').matches;
-    },
-
-    scheduleTopicFabPositionUpdate: function() {
-      if (this.topicFabPositionFrame) return;
-      var self = this;
-      this.topicFabPositionFrame = window.requestAnimationFrame(function() {
-        self.topicFabPositionFrame = 0;
-        self.updateTopicFabFooterOffset();
-      });
-    },
-
-    updateTopicFabFooterOffset: function() {
-      var fab = byId('topicFabBtn');
-      if (!fab) return;
-      var offset = 0;
-      var footer = document.querySelector('body > footer');
-      if (footer && this.isMobileTopicLayout()) {
-        var rect = footer.getBoundingClientRect();
-        var viewport = window.visualViewport;
-        var viewportTop = viewport ? viewport.offsetTop : 0;
-        var viewportBottom = viewportTop + (viewport ? viewport.height : window.innerHeight);
-        offset = Math.max(0, Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop));
-      }
-      fab.style.setProperty('--topic-fab-footer-offset', Math.ceil(offset) + 'px');
     },
 
     openMobileTopicSheet: function() {
@@ -474,11 +442,8 @@
       var icon = fab.querySelector('i');
       var label = t('topic.new', 'New topic');
       var iconClass = 'fa-solid fa-plus';
-      if (this.selectedId && this.activeDetailTab === 'details') {
-        fab.classList.add('hidden');
-        return;
-      }
-      fab.classList.remove('hidden');
+      fab.hidden = Boolean(this.selectedId && this.activeDetailTab === 'details');
+      if (fab.hidden) return;
 
       if (this.selectedId && this.activeDetailTab === 'resources') {
         label = t('topic.item.add', 'Add material');
