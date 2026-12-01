@@ -281,6 +281,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Build BookStark')
     parser.add_argument('--build', action='store_true', dest='build_only',
                         help='Only build, do not kill/restart the process')
+    parser.add_argument('--buildmode', choices=['c-shared'],
+                        help='Build a shared library for the Android host')
     parser.add_argument('--run', action='store_true', dest='run_output',
                         help='Run the selected output without stopping other processes')
     parser.add_argument('--tags', dest='go_tags', default='',
@@ -293,12 +295,14 @@ if __name__ == '__main__':
                         help='Output binary path. Default: bookstark or bookstark-<goos>-<goarch>[.exe]')
     parser.add_argument('--upx', action='store_true', help='Compress the Linux executable using UPX/LZMA')
     args = parser.parse_args()
-    if args.run_output and (args.build_only or args.goos or args.goarch):
+    if args.run_output and (args.build_only or args.buildmode or args.goos or args.goarch):
         parser.error('--run requires a host build and cannot be combined with --build')
     extra = []
     if args.go_tags:
         extra = ['-tags', args.go_tags]
-    main(build_only=args.build_only,
+    if args.buildmode:
+        extra += ['-buildmode', args.buildmode]
+    main(build_only=args.build_only or bool(args.buildmode),
          extra_args=extra if extra else None,
          output=args.output or None,
          goos=args.goos or None,

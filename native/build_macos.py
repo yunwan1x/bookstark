@@ -7,6 +7,7 @@ import platform
 import plistlib
 import struct
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -17,8 +18,8 @@ APP = "BookStark"
 def build_binary(arch, output):
     env = dict(os.environ, GOOS="darwin", GOARCH=arch, CGO_ENABLED="0")
     subprocess.run([
-        "go", "build", "-trimpath", "-tags", "wails,production,purego",
-        "-ldflags=-s -w", "-o", str(output), ".",
+        sys.executable, "build.py", "--build", "--tags", "wails,production,purego",
+        "--output", str(output),
     ], cwd=ROOT, env=env, check=True)
 
 

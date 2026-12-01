@@ -121,6 +121,9 @@ func TestNativeWorkspaces(t *testing.T) {
 		}
 	}
 	chosenPassword := defaultLocalAdminPassword
+	previousBuildTime := buildTime
+	buildTime = "20270102030405"
+	t.Cleanup(func() { buildTime = previousBuildTime })
 	response, err = client.PostForm(base+"/__bookstark/local", url.Values{})
 	if data := read(response, err, http.StatusOK); l.initialPassword != chosenPassword || !strings.Contains(data, chosenPassword) || !strings.Contains(data, `id="copyPassword"`) {
 		t.Fatal("first login screen did not supply initial credentials")
@@ -138,6 +141,10 @@ func TestNativeWorkspaces(t *testing.T) {
 	credentials, _ := json.Marshal(map[string]string{"account": "admin", "password": l.initialPassword})
 	response, err = client.Post(base+"/api/login", "application/json", strings.NewReader(string(credentials)))
 	read(response, err, http.StatusOK)
+	response, err = client.Get(base + "/home")
+	if page := read(response, err, http.StatusOK); !strings.Contains(page, ` · 01-02 03:04</div>`) {
+		t.Fatal("local workspace footer is missing the client build time")
+	}
 	if _, err := os.Stat(filepath.Join(dir, "local", "bookstark.db")); err != nil {
 		t.Fatal("database was not created in the workspace:", err)
 	}
