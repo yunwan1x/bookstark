@@ -5,6 +5,7 @@ import (
 	"bookstark/models"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -24,7 +25,7 @@ func installIdentity(c *gin.Context) (int64, int64, bool) {
 	}
 	return member, id, true
 }
-func toolAPIError(c *gin.Context, err error) {
+func toolErrorStatus(err error) (string, int) {
 	code, status := "storage_failed", 500
 	switch {
 	case errors.Is(err, models.ErrToolPermission):
@@ -48,6 +49,10 @@ func toolAPIError(c *gin.Context, err error) {
 	case errors.Is(err, models.ErrToolCleanupPending):
 		code, status = "cleanup_pending", 503
 	}
+	return code, status
+}
+func toolAPIError(c *gin.Context, err error) {
+	code, status := toolErrorStatus(err)
 	c.JSON(status, gin.H{"error": code})
 }
 func ListToolInstalls(c *gin.Context) {
@@ -134,6 +139,16 @@ func cachedToolContent(hint string) (revision, assets string) {
 	}
 	return revision, "/BookStark/tools/" + instance + "/assets/" + epoch
 }
+
+const toolInstallProgressType = "application/x-ndjson"
+
+type toolInstallProgress struct {
+	Stage     string `json:"stage"`
+	Completed int    `json:"completed,omitempty"`
+	Total     int    `json:"total,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
 func InstallMarketTool(router http.Handler) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		member, id, ok := installIdentity(c)
@@ -182,14 +197,51 @@ func InstallMarketTool(router http.Handler) gin.HandlerFunc {
 				return
 			}
 		}
-		content, resources, err := installToolResources(ctx, member, id, pkg, origin, base, fetch)
+		var report func(completed, total int)
+		var emit func(toolInstallProgress)
+		if c.GetHeader("Accept") == toolInstallProgressType {
+			c.Header("Content-Type", toolInstallProgressType+"; charset=utf-8")
+			c.Header("Cache-Control", "no-store")
+			c.Header("X-Accel-Buffering", "no")
+			encoder := json.NewEncoder(c.Writer)
+			emit = func(event toolInstallProgress) {
+				if encoder.Encode(event) == nil {
+					c.Writer.Flush()
+				}
+			}
+			report = func(completed, total int) {
+				emit(toolInstallProgress{Stage: "resources", Completed: completed, Total: total})
+			}
+			total := 0
+			if pkg.Distribution == "files" {
+				total = len(pkg.Files)
+			}
+			report(0, total)
+		}
+		content, resources, err := installToolResources(ctx, member, id, pkg, origin, base, fetch, report)
 		if err != nil {
-			c.JSON(422, gin.H{"error": "resource_download_failed"})
+			if emit != nil {
+				emit(toolInstallProgress{Stage: "error", Error: "resource_download_failed"})
+			} else {
+				c.JSON(422, gin.H{"error": "resource_download_failed"})
+			}
 			return
+		}
+		if emit != nil {
+			emit(toolInstallProgress{Stage: "saving"})
 		}
 		t := models.InstalledTool{ToolMetadata: pkg.ToolMetadata, ID: id, Title: pkg.Title, Description: pkg.Description, Author: pkg.Author, Source: pkg.Source, Revision: pkg.Revision, Content: content, Resources: resources}
 		if err = models.SaveInstalledTool(member, t, req.Expected, req.Instance); err != nil {
-			toolAPIError(c, err)
+			if emit != nil {
+				code, _ := toolErrorStatus(err)
+				emit(toolInstallProgress{Stage: "error", Error: code})
+			} else {
+				toolAPIError(c, err)
+			}
+			return
+		}
+		if emit != nil {
+			emit(toolInstallProgress{Stage: "done"})
 			return
 		}
 		c.JSON(200, gin.H{"ok": true})
