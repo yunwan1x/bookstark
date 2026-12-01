@@ -4,10 +4,13 @@ import (
 	"bookstark/i18n"
 	"bookstark/middleware"
 	"bookstark/models"
+	"database/sql"
+	"errors"
 	"github.com/gin-gonic/gin"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -15,6 +18,53 @@ func PersonalHomePage(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	data := commonData(c, "home")
 	c.HTML(http.StatusOK, "home.html", data)
+}
+
+func HomeUntagged(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	page, err := strconv.ParseInt(c.DefaultQuery("page", "1"), 10, 32)
+	if err != nil || page < 1 {
+		apiError(c, http.StatusBadRequest, i18n.T(i18n.GetLang(c), "home.invalid_filter"))
+		return
+	}
+	const pageSize = 20
+	items, err := models.ListHomeUntagged(middleware.GetMemberID(c), (page-1)*pageSize, pageSize+1)
+	if err != nil {
+		log.Printf("home untagged: %v", err)
+		apiError(c, http.StatusInternalServerError, i18n.T(i18n.GetLang(c), "home.untagged.load_error"))
+		return
+	}
+	more := len(items) > pageSize
+	if more {
+		items = items[:pageSize]
+	}
+	apiSuccess(c, gin.H{"items": items, "has_more": more})
+}
+
+func AddHomeLabel(c *gin.Context) {
+	id, ok := middleware.ParseID(c, "id")
+	var req struct {
+		Label string `json:"label"`
+	}
+	if !ok || c.ShouldBindJSON(&req) != nil {
+		apiError(c, http.StatusBadRequest, i18n.T(i18n.GetLang(c), "home.untagged.label_invalid"))
+		return
+	}
+	label := strings.TrimSpace(req.Label)
+	if label == "" || len(label) > 100 || strings.ContainsAny(label, ",，\r\n") {
+		apiError(c, http.StatusBadRequest, i18n.T(i18n.GetLang(c), "home.untagged.label_invalid"))
+		return
+	}
+	if err := models.AddHomeLabel(middleware.GetMemberID(c), id, label); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			apiError(c, http.StatusNotFound, i18n.T(i18n.GetLang(c), "home.untagged.missing"))
+			return
+		}
+		log.Printf("home add label: %v", err)
+		apiError(c, http.StatusInternalServerError, i18n.T(i18n.GetLang(c), "home.untagged.save_error"))
+		return
+	}
+	apiSuccess(c, nil)
 }
 
 func HomeSummary(c *gin.Context) {

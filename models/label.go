@@ -680,6 +680,13 @@ func BindLabelsFromNames(resourceID int64, relationType, labelsStr string) error
 	}
 	defer tx.Rollback()
 
+	if err := bindLabelsFromNamesTx(tx, resourceID, relationType, labelsStr); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func bindLabelsFromNamesTx(tx dbTx, resourceID int64, relationType, labelsStr string) error {
 	for _, name := range splitLabelString(labelsStr) {
 		if name == "" {
 			continue
@@ -697,7 +704,7 @@ func BindLabelsFromNames(resourceID int64, relationType, labelsStr string) error
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // RebindLabels 删除旧的标签关联并重新绑定

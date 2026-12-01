@@ -330,6 +330,8 @@ func Setup() *gin.Engine {
 		auth.GET("/home", controllers.PersonalHomePage)
 		auth.GET("/api/home", controllers.HomeSummary)
 		auth.DELETE("/api/home/recent", controllers.ClearHomeRecent)
+		auth.GET("/api/home/untagged", controllers.HomeUntagged)
+		auth.POST("/api/home/untagged/:id/label", controllers.AddHomeLabel)
 		auth.GET("/books", controllers.IndexPage)
 		auth.GET("/books/:identify/edit", controllers.EditorPage)
 		auth.GET("/blogs", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/notes") })
