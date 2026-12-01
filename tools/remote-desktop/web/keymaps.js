@@ -151,7 +151,7 @@
       { label: "0", code: "Digit0" },
       { label: "-", code: "Minus" },
       { label: "=", code: "Equal" },
-      { label: "⌫", code: "Backspace", w: 1.5 },
+      { label: "Backspace", icon: "fa-delete-left", code: "Backspace", w: 1.5 },
     ],
     [
       { label: "Tab", code: "Tab", w: 1.4 },
@@ -182,7 +182,7 @@
       { label: "L", code: "KeyL" },
       { label: ";", code: "Semicolon" },
       { label: "'", code: "Quote" },
-      { label: "Enter ↵", code: "Enter", w: 1.9, accent: true },
+      { label: "Enter", code: "Enter", w: 1.9, accent: true },
     ],
     [
       { label: "Shift", code: "ShiftLeft", mod: true, w: 1.9 },
@@ -196,7 +196,7 @@
       { label: ",", code: "Comma" },
       { label: ".", code: "Period" },
       { label: "/", code: "Slash" },
-      { label: "↑", code: "ArrowUp" },
+      { label: "Arrow Up", icon: "fa-arrow-up", code: "ArrowUp" },
       { label: "Shift", code: "ShiftRight", mod: true, w: 1.5 },
     ],
     [
@@ -205,9 +205,9 @@
       { label: "Alt", code: "AltLeft", mod: true, w: 1.2 },
       { label: "Space", code: "Space", w: 4.8 },
       { label: "Alt", code: "AltRight", mod: true, w: 1.1 },
-      { label: "←", code: "ArrowLeft" },
-      { label: "↓", code: "ArrowDown" },
-      { label: "→", code: "ArrowRight" },
+      { label: "Arrow Left", icon: "fa-arrow-left", code: "ArrowLeft" },
+      { label: "Arrow Down", icon: "fa-arrow-down", code: "ArrowDown" },
+      { label: "Arrow Right", icon: "fa-arrow-right", code: "ArrowRight" },
     ],
   ];
 

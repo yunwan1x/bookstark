@@ -29,7 +29,6 @@ ironrdp-svc = "0.10"
 ironrdp-dvc = "0.10"
 ironrdp-cliprdr = "0.9"
 ironrdp-rdpsnd = "0.11"
-ironrdp-rdpdr = "0.9"
 ironrdp-displaycontrol = "0.10"
 
 [profile.release]

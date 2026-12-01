@@ -139,7 +139,7 @@
             </div>
 
             <!-- RDP-only File Transfer Drawer Toggle -->
-            <button id="btnFiles" class="tb-btn" type="button" title="双向文件传输与虚拟共享盘" hidden>
+            <button id="btnFiles" class="tb-btn" type="button" title="双向文件传输" hidden>
               <i class="fa fa-folder-open"></i><span>文件传输</span><span id="fileBadge" class="count-badge" hidden>0</span>
             </button>
           </div>
@@ -213,7 +213,7 @@
           <div class="drop-box">
             <i class="fa fa-cloud-upload"></i>
             <strong id="dropOverlayTitle">松开鼠标上传文件到远端设备</strong>
-            <span id="dropOverlayDesc">RDP 将自动注入剪贴板与共享盘；Android 将传至手机下载目录，.apk 自动安装</span>
+            <span id="dropOverlayDesc">RDP 将文件加入剪贴板；Android 将传至手机下载目录，.apk 自动安装</span>
           </div>
         </div>
 
@@ -228,14 +228,14 @@
             <div class="welcome-features">
               <span><i class="fa fa-random"></i> 直连 / SOCKS5 / SSH 跳板</span>
               <span><i class="fa fa-shield"></i> 纯 Rust TLS 1.3 + 指纹核对</span>
-              <span><i class="fa fa-mobile"></i> Android 60fps 投屏 &amp; 装 APK</span>
+              <span><i class="fa-brands fa-android"></i> Android 60fps 投屏 &amp; 装 APK</span>
               <span><i class="fa fa-keyboard"></i> 粘滞修饰键 + 中文直传</span>
-              <span><i class="fa fa-volume-up"></i> 音频回传 + 文件/共享盘</span>
+              <span><i class="fa fa-volume-up"></i> 音频回传 + 文件传输</span>
             </div>
             <div class="welcome-actions">
-              <button id="btnWelcomeNewRdp" class="btn btn-pri" type="button"><i class="fa fa-windows"></i> 新建 RDP</button>
+              <button id="btnWelcomeNewRdp" class="btn btn-pri" type="button"><i class="fa-brands fa-windows"></i> 新建 RDP</button>
               <button id="btnWelcomeNewVnc" class="btn btn-sec" type="button"><i class="fa fa-desktop"></i> 新建 VNC</button>
-              <button id="btnWelcomeNewAndroid" class="btn btn-ok" type="button"><i class="fa fa-mobile"></i> 新建 Android 手机</button>
+              <button id="btnWelcomeNewAndroid" class="btn btn-ok" type="button"><i class="fa-brands fa-android"></i> 新建 Android 手机</button>
             </div>
           </div>
         </div>
@@ -246,18 +246,12 @@
         <!-- In-App Interactive Multi-PiP Floating Windows Layer -->
         <div id="pipLayer" class="pip-layer"></div>
 
-        <!-- RDP File Transfer & Virtual Drive Slide-Over Drawer -->
+        <!-- File Transfer Drawer -->
         <aside id="fileDrawer" class="file-drawer" hidden>
           <div class="fd-head">
             <strong><i class="fa fa-folder-open"></i> 双向文件传输</strong>
             <button id="btnCloseFileDrawer" class="icon-btn" type="button" title="关闭"><i class="fa fa-times"></i></button>
           </div>
-          <div class="fd-tabs" id="fdRdpTabs">
-            <button id="fdTabClip" class="fd-tab active" type="button">⚡ 剪贴板快传</button>
-            <button id="fdTabVdrive" class="fd-tab" type="button">💾 虚拟共享盘</button>
-          </div>
-
-          <!-- Tab 1: CLIPRDR Drag & Drop + Remote Copy -->
           <div id="fdPaneClip" class="fd-pane">
             <div id="clipDropArea" class="fd-dropzone">
               <i class="fa fa-upload"></i>
@@ -277,7 +271,7 @@
             </div>
 
             <div class="fd-section-title">
-              <span>本地待粘贴文件（→ 远端）</span>
+              <span>本地待发送文件</span>
               <small id="localFilesCount">0 个</small>
             </div>
             <div id="localFilesList" class="fd-list">
@@ -285,29 +279,9 @@
             </div>
           </div>
 
-          <!-- Tab 2: RDPDR Virtual Shared Drive \\tsclient\BookStark -->
-          <div id="fdPaneVdrive" class="fd-pane" hidden>
-            <div class="vd-banner">
-              <div class="vd-banner-top">
-                <span id="vdriveStatusBadge" class="badge-ok">等待挂载</span>
-                <code class="mono">\\tsclient\BookStark</code>
-              </div>
-              <p>在远端 Windows「此电脑」中直接读写共享盘文件，浏览器端同步管理。</p>
-            </div>
-            <div class="vd-actions">
-              <button id="btnVdriveUpload" class="btn btn-pri btn-sm" type="button"><i class="fa fa-upload"></i> 上传到共享盘</button>
-              <button id="btnVdriveRefresh" class="btn btn-sec btn-sm" type="button"><i class="fa fa-refresh"></i> 刷新</button>
-              <input id="vdriveFileInput" type="file" multiple hidden>
-            </div>
-            <div id="vdriveFilesList" class="fd-list">
-              <div class="fd-empty">共享盘暂无文件。</div>
-            </div>
-          </div>
-
-          <!-- Tab 3 (Android-only): ADB File Browser & One-Click APK Installer -->
           <div id="fdPaneAndroid" class="fd-pane" hidden>
             <div id="androidDropArea" class="fd-dropzone">
-              <i class="fa fa-mobile"></i>
+              <i class="fa-brands fa-android"></i>
               <div>
                 <strong>上传文件到手机 / 拖拽安装 APK</strong>
                 <span>普通文件传至当前目录，.apk 自动执行 pm install 安装</span>
@@ -357,10 +331,10 @@
               <button class="vk-key" data-code="Tab" type="button">Tab</button>
               <button class="vk-key" data-code="Delete" type="button">Del</button>
               <button class="vk-key vk-accent" data-combo="cad" type="button">Ctrl+Alt+Del</button>
-              <button class="vk-key" data-code="ArrowLeft" type="button">←</button>
-              <button class="vk-key" data-code="ArrowUp" type="button">↑</button>
-              <button class="vk-key" data-code="ArrowDown" type="button">↓</button>
-              <button class="vk-key" data-code="ArrowRight" type="button">→</button>
+              <button class="vk-key" data-code="ArrowLeft" type="button" aria-label="向左"><i class="fa fa-arrow-left" aria-hidden="true"></i></button>
+              <button class="vk-key" data-code="ArrowUp" type="button" aria-label="向上"><i class="fa fa-arrow-up" aria-hidden="true"></i></button>
+              <button class="vk-key" data-code="ArrowDown" type="button" aria-label="向下"><i class="fa fa-arrow-down" aria-hidden="true"></i></button>
+              <button class="vk-key" data-code="ArrowRight" type="button" aria-label="向右"><i class="fa fa-arrow-right" aria-hidden="true"></i></button>
             </div>
             <div class="vkbd-strip-ctrl">
               <button id="btnToggleFullKbd" class="vk-ctl-btn" type="button"><i class="fa fa-chevron-up"></i> 全键盘</button>
@@ -372,7 +346,7 @@
           <div id="vkbdFull" class="vkbd-full" hidden>
             <div class="vkbd-ime-bar">
               <input id="vkbdImeInput" class="vkbd-ime-input" type="text" placeholder="直接用本机/手机中文输入法打字，回车发送到远端光标处…" autocomplete="off">
-              <button id="btnVkbdSendText" class="btn btn-ok btn-sm" type="button">发送文本 ↵</button>
+              <button id="btnVkbdSendText" class="btn btn-ok btn-sm" type="button"><i class="fa fa-paper-plane" aria-hidden="true"></i> 发送文本</button>
               <button id="btnVkbdFloatToggle" class="vk-ctl-btn" type="button" title="切换半透明悬浮/底部停靠"><i class="fa fa-window-restore"></i></button>
             </div>
             <div id="vkbdGrid" class="vkbd-grid"></div>
@@ -409,7 +383,7 @@
         <input type="hidden" id="fId">
         <div class="proto-switch proto-switch-3">
           <button type="button" class="proto-opt active" data-proto="rdp">
-            <strong><i class="fa fa-windows"></i> RDP 桌面</strong>
+            <strong><i class="fa-brands fa-windows"></i> RDP 桌面</strong>
             <span>3389 · Windows / xrdp</span>
           </button>
           <button type="button" class="proto-opt" data-proto="vnc">
@@ -417,7 +391,7 @@
             <span>5900 · Linux / macOS / PVE</span>
           </button>
           <button type="button" class="proto-opt" data-proto="android">
-            <strong><i class="fa fa-mobile"></i> Android 手机</strong>
+            <strong><i class="fa-brands fa-android"></i> Android 手机</strong>
             <span>5555 · 无线 ADB / Scrcpy</span>
           </button>
         </div>
@@ -444,7 +418,12 @@
           </div>
           <div class="form-field cred-only" id="fieldPassword">
             <label for="fPassword">密码（留空则连接时询问）</label>
-            <input id="fPassword" type="password" placeholder="••••••••" autocomplete="new-password">
+            <div class="password-field">
+              <input id="fPassword" type="password" placeholder="••••••••" autocomplete="new-password">
+              <button class="icon-btn password-toggle" type="button" aria-controls="fPassword" aria-label="显示密码" title="显示密码">
+                <i class="fa fa-eye" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
 
           <div class="form-field rdp-only">
@@ -507,10 +486,6 @@
             <input id="fRdpAudio" type="checkbox" checked>
             <span>启用 RDP 音频回传（RDPSND）</span>
           </label>
-          <label class="inline-check">
-            <input id="fRdpVdrive" type="checkbox" checked>
-            <span>挂载虚拟共享盘（\\tsclient\BookStark）</span>
-          </label>
         </div>
 
         <div class="rdp-toggles android-only" hidden>
@@ -551,7 +526,12 @@
               </div>
               <div class="form-field">
                 <label for="fProxyPassword">代理密码（可选）</label>
-                <input id="fProxyPassword" type="password" placeholder="无认证请留空" autocomplete="new-password">
+                <div class="password-field">
+                  <input id="fProxyPassword" type="password" placeholder="无认证请留空" autocomplete="new-password">
+                  <button class="icon-btn password-toggle" type="button" aria-controls="fProxyPassword" aria-label="显示密码" title="显示密码">
+                    <i class="fa fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
               </div>
               <div class="form-field" style="justify-content:flex-end;">
                 <div class="pop-tip">兼容 <code>ssh -D 1080</code> 动态转发、企业 SOCKS5 代理（无认证与 RFC 1929 密码认证）。</div>
@@ -584,11 +564,21 @@
               </div>
               <div class="form-field ssh-pass-only">
                 <label for="fSshPassword">SSH 密码（留空则连接时询问）</label>
-                <input id="fSshPassword" type="password" placeholder="••••••••" autocomplete="new-password">
+                <div class="password-field">
+                  <input id="fSshPassword" type="password" placeholder="••••••••" autocomplete="new-password">
+                  <button class="icon-btn password-toggle" type="button" aria-controls="fSshPassword" aria-label="显示密码" title="显示密码">
+                    <i class="fa fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
               </div>
               <div class="form-field ssh-key-only" hidden>
                 <label for="fSshPassphrase">私钥口令（无加密请留空）</label>
-                <input id="fSshPassphrase" type="password" placeholder="私钥 Passphrase（可选）" autocomplete="new-password">
+                <div class="password-field">
+                  <input id="fSshPassphrase" type="password" placeholder="私钥 Passphrase（可选）" autocomplete="new-password">
+                  <button class="icon-btn password-toggle" type="button" aria-controls="fSshPassphrase" aria-label="显示密码" title="显示密码">
+                    <i class="fa fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
               </div>
             </div>
             <div class="form-field ssh-key-only" hidden>
@@ -636,7 +626,7 @@
           <div class="tls-fp-label">SHA-256 指纹：</div>
           <div id="tlsFingerprint" class="tls-fp mono"></div>
           <div id="tlsOldFpWrap" class="tls-old-fp" hidden>
-            <div>⚠️ 警告：该主机之前信任的指纹与此不一致！可能存在证书重签或中间人攻击。</div>
+            <div><i class="fa fa-triangle-exclamation" aria-hidden="true"></i> 警告：该主机之前信任的指纹与此不一致！可能存在证书重签或中间人攻击。</div>
             <div class="mono" id="tlsOldFingerprint"></div>
           </div>
         </div>
@@ -663,7 +653,12 @@
         </div>
         <div class="form-field">
           <label for="authPass">密码</label>
-          <input id="authPass" type="password" required autocomplete="current-password">
+          <div class="password-field">
+            <input id="authPass" type="password" required autocomplete="current-password">
+            <button class="icon-btn password-toggle" type="button" aria-controls="authPass" aria-label="显示密码" title="显示密码">
+              <i class="fa fa-eye" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
         <div class="modal-foot">
           <button id="btnAuthCancel" class="btn btn-sec" type="button">取消</button>

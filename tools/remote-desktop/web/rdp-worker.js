@@ -1,5 +1,5 @@
 /* BookStark Remote Desktop — Rust IronRDP WASM Web Worker
- * Runs all RDP TLS, CredSSP/NLA, bitmap decoding, CLIPRDR, RDPSND, and RDPDR off the UI thread.
+ * Runs all RDP TLS, CredSSP/NLA, bitmap decoding, CLIPRDR and RDPSND off the UI thread.
  */
 importScripts("rdp_wasm.js");
 
@@ -119,39 +119,6 @@ function handleMessage(msg) {
       }
       case "audio_enabled": {
         client.set_audio_enabled(!!msg.enabled);
-        break;
-      }
-      case "vdrive_put": {
-        const bytes = new Uint8Array(msg.data);
-        postEvents(sid, client.vdrive_put_file(String(msg.name || ""), bytes));
-        break;
-      }
-      case "vdrive_get": {
-        const bytes = client.vdrive_get_file(String(msg.name || ""));
-        if (bytes instanceof Uint8Array) {
-          const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-          self.postMessage(
-            { type: "vdrive_file_data", sessionId: sid, reqId: msg.reqId, name: msg.name, data: buf },
-            [buf]
-          );
-        } else {
-          self.postMessage({
-            type: "vdrive_file_data",
-            sessionId: sid,
-            reqId: msg.reqId,
-            name: msg.name,
-            error: "not_found",
-          });
-        }
-        break;
-      }
-      case "vdrive_delete": {
-        postEvents(sid, client.vdrive_delete_file(String(msg.name || "")));
-        break;
-      }
-      case "vdrive_list": {
-        const json = client.vdrive_list_json();
-        self.postMessage({ type: "vdrive_list", sessionId: sid, filesJson: json });
         break;
       }
       case "destroy": {

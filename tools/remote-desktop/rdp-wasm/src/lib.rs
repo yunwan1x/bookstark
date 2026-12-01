@@ -1,7 +1,6 @@
 mod audio;
 mod clipboard;
 mod tls;
-mod vdrive;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
@@ -26,7 +25,6 @@ use ironrdp_pdu::input::fast_path::{FastPathInputEvent, KeyboardFlags};
 use ironrdp_pdu::input::mouse::{MousePdu, PointerFlags};
 use ironrdp_pdu::rdp::capability_sets::{BitmapCodecs, MajorPlatformType, RailSupportLevel};
 use ironrdp_pdu::rdp::client_info::{PerformanceFlags, TimezoneInfo};
-use ironrdp_rdpdr::Rdpdr;
 use ironrdp_rdpsnd::client::{Rdpsnd, RdpsndDvcState};
 use ironrdp_session::image::DecodedImage;
 use ironrdp_session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
@@ -39,9 +37,6 @@ use crate::clipboard::{
     encode_utf16le_nul, BookStarkCliprdrBackend, ClipEvent, ClipPendingAction, SharedClipState,
 };
 use crate::tls::{PeerCertInfo, SansIoTls};
-use crate::vdrive::{BookStarkRdpdrBackend, SharedVDrive};
-
-const VDRIVE_DEVICE_ID: u32 = 1;
 
 #[derive(Debug, Deserialize)]
 pub struct RdpConnectOptions {
@@ -56,8 +51,6 @@ pub struct RdpConnectOptions {
     pub height: u16,
     #[serde(default = "default_true")]
     pub enable_audio: bool,
-    #[serde(default = "default_true")]
-    pub enable_vdrive: bool,
     #[serde(default = "default_true")]
     pub enable_nla: bool,
     #[serde(default)]
@@ -127,10 +120,6 @@ pub enum RdpOutEvent {
         offset: u64,
         length: u32,
     },
-    VDriveState {
-        mounted: bool,
-        files_json: String,
-    },
     Disconnected(String),
     Error(String),
 }
@@ -171,7 +160,6 @@ pub struct RdpCore {
     rx_plain: Vec<u8>,
     audio: Arc<Mutex<SharedAudioState>>,
     clip: Arc<Mutex<SharedClipState>>,
-    vdrive: Arc<Mutex<SharedVDrive>>,
     next_stream_id: u32,
     events: Vec<RdpOutEvent>,
 }
@@ -182,7 +170,6 @@ impl RdpCore {
         let height = opts.height.clamp(480, 2160) & !1;
         let audio = SharedAudioState::new(opts.enable_audio);
         let clip = SharedClipState::new();
-        let vdrive = SharedVDrive::new();
 
         let config = Config {
             desktop_size: DesktopSize { width, height },
@@ -248,21 +235,11 @@ impl RdpCore {
         let clip_backend = BookStarkCliprdrBackend::new(clip.clone());
         connector.attach_static_channel(CliprdrClient::new(Box::new(clip_backend)));
 
-        // 2. RDPSND (static channel — also required by MS-RDPEFS for RDPDR!)
+        // 2. RDPSND (static channel)
         let rdpsnd_static = Rdpsnd::new(Box::new(BookStarkRdpsndHandler::new(audio.clone())));
         connector.attach_static_channel(rdpsnd_static);
 
-        // 3. RDPDR (optional virtual shared drive \\tsclient\BookStark)
-        if opts.enable_vdrive {
-            let rdpdr = Rdpdr::new(
-                Box::new(BookStarkRdpdrBackend::new(vdrive.clone())),
-                "BookStark".to_string(),
-            )
-            .with_drives(Some(vec![(VDRIVE_DEVICE_ID, "BookStark".to_string())]));
-            connector.attach_static_channel(rdpdr);
-        }
-
-        // 4. DRDYNVC: Display Control (dynamic resize) + AUDIO_PLAYBACK_DVC (Win10/11 audio)
+        // 3. DRDYNVC: Display Control (dynamic resize) + AUDIO_PLAYBACK_DVC (Win10/11 audio)
         let mut drdynvc = DrdynvcClient::new().with_dynamic_channel(DisplayControlClient::new(
             |_caps| Ok(Vec::new()),
         ));
@@ -281,7 +258,6 @@ impl RdpCore {
             rx_plain: Vec::new(),
             audio,
             clip,
-            vdrive,
             next_stream_id: 1,
             events: Vec::new(),
         }
@@ -522,35 +498,6 @@ impl RdpCore {
                 st.pending_chunks.clear();
             }
         }
-    }
-
-    pub fn vdrive_put_file(&mut self, name: &str, data: Vec<u8>) -> Vec<RdpOutEvent> {
-        if let Ok(mut st) = self.vdrive.lock() {
-            st.put_file(name, data);
-        }
-        self.flush_side_channels();
-        std::mem::take(&mut self.events)
-    }
-
-    pub fn vdrive_get_file(&self, name: &str) -> Option<Vec<u8>> {
-        self.vdrive.lock().ok().and_then(|st| st.get_file(name))
-    }
-
-    pub fn vdrive_delete_file(&mut self, name: &str) -> Vec<RdpOutEvent> {
-        if let Ok(mut st) = self.vdrive.lock() {
-            st.delete_file(name);
-        }
-        self.flush_side_channels();
-        std::mem::take(&mut self.events)
-    }
-
-    pub fn vdrive_list_json(&self) -> String {
-        let files = self
-            .vdrive
-            .lock()
-            .map(|st| st.list_files())
-            .unwrap_or_default();
-        serde_json::to_string(&files).unwrap_or_else(|_| "[]".to_string())
     }
 
     fn send_fastpath_events(&mut self, events: &[FastPathInputEvent]) {
@@ -1082,17 +1029,6 @@ impl RdpCore {
             }
         }
 
-        if let Ok(mut st) = self.vdrive.lock() {
-            if st.dirty_notify {
-                st.dirty_notify = false;
-                let files_json =
-                    serde_json::to_string(&st.list_files()).unwrap_or_else(|_| "[]".to_string());
-                self.events.push(RdpOutEvent::VDriveState {
-                    mounted: st.mounted,
-                    files_json,
-                });
-            }
-        }
     }
 
     fn fail(&mut self, msg: String) {
@@ -1240,14 +1176,6 @@ fn events_to_js(events: Vec<RdpOutEvent>) -> Array {
                 set("offset", JsValue::from_f64(offset as f64));
                 set("length", JsValue::from_f64(f64::from(length)));
             }
-            RdpOutEvent::VDriveState {
-                mounted,
-                files_json,
-            } => {
-                set("type", JsValue::from_str("vdrive_state"));
-                set("mounted", JsValue::from_bool(mounted));
-                set("files_json", JsValue::from_str(&files_json));
-            }
             RdpOutEvent::Disconnected(reason) => {
                 set("type", JsValue::from_str("disconnected"));
                 set("reason", JsValue::from_str(&reason));
@@ -1361,24 +1289,6 @@ impl RdpWasmClient {
     pub fn set_audio_enabled(&mut self, enabled: bool) {
         self.core.set_audio_enabled(enabled);
     }
-
-    pub fn vdrive_put_file(&mut self, name: &str, data: &[u8]) -> Array {
-        events_to_js(self.core.vdrive_put_file(name, data.to_vec()))
-    }
-
-    pub fn vdrive_get_file(&self, name: &str) -> Option<Uint8Array> {
-        self.core
-            .vdrive_get_file(name)
-            .map(|bytes| Uint8Array::from(bytes.as_slice()))
-    }
-
-    pub fn vdrive_delete_file(&mut self, name: &str) -> Array {
-        events_to_js(self.core.vdrive_delete_file(name))
-    }
-
-    pub fn vdrive_list_json(&self) -> String {
-        self.core.vdrive_list_json()
-    }
 }
 
 #[cfg(test)]
@@ -1405,7 +1315,6 @@ mod tests {
             width: 1024,
             height: 768,
             enable_audio: true,
-            enable_vdrive: true,
             enable_nla: false,
             trusted_fingerprint: None,
         });

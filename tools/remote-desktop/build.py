@@ -14,6 +14,7 @@ ROOT = HERE.parents[1]
 
 SHARED = {
     "static/webfonts/fa-solid-900.woff2": "fa-solid-900.woff2",
+    "static/webfonts/fa-brands-400.woff2": "fa-brands-400.woff2",
     "static/webfonts/font-awesome-license.txt": "LICENSE-font-awesome.txt",
 }
 
