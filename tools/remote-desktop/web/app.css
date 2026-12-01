@@ -360,6 +360,8 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 .vkbd-grid { display: flex; flex-direction: column; gap: 5px; }
 .vkbd-row { display: flex; gap: 5px; }
 .vkbd-row .vk-key { flex: 1; min-width: 0; height: 34px; padding: 0 4px; }
+.vkbd-row .vk-dual-legend { flex-direction: column; gap: 2px; line-height: 1; }
+.vk-shift-legend { color: #cbd5e1; font-size: .9em; }
 
 /* Touchpad Deck (Mobile / Tablet) */
 .touchpad-deck {
