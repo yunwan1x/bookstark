@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
-	"sort"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -30,7 +28,6 @@ type Bookmark struct {
 	MemberID    int64     `json:"member_id"`
 	IsPublic    bool      `json:"is_public"`
 	IsPinned    bool      `json:"is_pinned"`
-	NavVisible  bool      `json:"nav_visible"`
 	CreateTime  time.Time `json:"create_time"`
 	ModifyTime  time.Time `json:"modify_time"`
 }
@@ -48,7 +45,6 @@ type BookmarkWithLabels struct {
 	MemberID    int64     `json:"member_id"`
 	IsPublic    bool      `json:"is_public"`
 	IsPinned    bool      `json:"is_pinned"`
-	NavVisible  bool      `json:"nav_visible"`
 	Account     string    `json:"account"`
 	CreateTime  time.Time `json:"create_time"`
 	ModifyTime  time.Time `json:"modify_time"`
@@ -63,7 +59,6 @@ type BookmarkQuery struct {
 	MemberID       int64      // 用户ID，0=全部
 	IsPublic       *bool      // 公开状态，nil=全部
 	IsPinned       *bool      // 置顶状态，nil=全部
-	NavVisible     *bool      // 导航页可见，nil=全部
 	NoLabel        bool       // 仅无标签书签
 	WithAccount    bool       // 是否关联用户账号
 	StartTime      *time.Time // 时间起始
@@ -110,13 +105,6 @@ func QueryBookmarks(q BookmarkQuery) (*BookmarkQueryResult, error) {
 			where = append(where, "b.is_pinned = 1")
 		} else {
 			where = append(where, "b.is_pinned = 0")
-		}
-	}
-	if q.NavVisible != nil {
-		if *q.NavVisible {
-			where = append(where, "b.nav_visible = 1")
-		} else {
-			where = append(where, "b.nav_visible = 0")
 		}
 	}
 	if q.Keyword != "" {
@@ -179,10 +167,10 @@ func QueryBookmarks(q BookmarkQuery) (*BookmarkQueryResult, error) {
 	}
 
 	// 构建 SELECT 字段
-	selectFields := "b.bookmark_id, b.title, b.url, b.description, b.favicon, b.order_sort, b.label, b.member_id, b.is_public, b.is_pinned, b.nav_visible, b.create_time, b.modify_time"
+	selectFields := "b.bookmark_id, b.title, b.url, b.description, b.favicon, b.order_sort, b.label, b.member_id, b.is_public, b.is_pinned, b.create_time, b.modify_time"
 	fromClause := "FROM md_bookmark b"
 	if q.WithAccount {
-		selectFields = "b.bookmark_id, b.title, b.url, b.description, b.favicon, b.order_sort, b.label, b.member_id, b.is_public, b.is_pinned, b.nav_visible, b.create_time, b.modify_time, m.account"
+		selectFields = "b.bookmark_id, b.title, b.url, b.description, b.favicon, b.order_sort, b.label, b.member_id, b.is_public, b.is_pinned, b.create_time, b.modify_time, m.account"
 		fromClause = "FROM md_bookmark b LEFT JOIN md_members m ON b.member_id = m.member_id"
 	}
 
@@ -211,19 +199,17 @@ func QueryBookmarks(q BookmarkQuery) (*BookmarkQueryResult, error) {
 		var b BookmarkWithLabels
 		var isPublic int
 		var isPinned int
-		var navVisible int
 		if q.WithAccount {
-			if err := rows.Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &navVisible, &b.CreateTime, &b.ModifyTime, &b.Account); err != nil {
+			if err := rows.Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &b.CreateTime, &b.ModifyTime, &b.Account); err != nil {
 				return nil, err
 			}
 		} else {
-			if err := rows.Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &navVisible, &b.CreateTime, &b.ModifyTime); err != nil {
+			if err := rows.Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &b.CreateTime, &b.ModifyTime); err != nil {
 				return nil, err
 			}
 		}
 		b.IsPublic = isPublic == 1
 		b.IsPinned = isPinned == 1
-		b.NavVisible = navVisible == 1
 		bookmarks = append(bookmarks, b)
 	}
 
@@ -274,17 +260,15 @@ func GetBookmarkByID(id int64) (*Bookmark, error) {
 	b := &Bookmark{}
 	var isPublic int
 	var isPinned int
-	var navVisible int
 	err := DB.QueryRow(
-		"SELECT bookmark_id, title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, nav_visible, create_time, modify_time FROM md_bookmark WHERE bookmark_id = ?",
+		"SELECT bookmark_id, title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, create_time, modify_time FROM md_bookmark WHERE bookmark_id = ?",
 		id,
-	).Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &navVisible, &b.CreateTime, &b.ModifyTime)
+	).Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &b.CreateTime, &b.ModifyTime)
 	if err != nil {
 		return nil, err
 	}
 	b.IsPublic = isPublic == 1
 	b.IsPinned = isPinned == 1
-	b.NavVisible = navVisible == 1
 	return b, nil
 }
 
@@ -293,17 +277,15 @@ func GetBookmarkByIDTx(tx *sql.Tx, id int64) (*Bookmark, error) {
 	b := &Bookmark{}
 	var isPublic int
 	var isPinned int
-	var navVisible int
 	err := tx.QueryRow(
-		"SELECT bookmark_id, title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, nav_visible, create_time, modify_time FROM md_bookmark WHERE bookmark_id = ?",
+		"SELECT bookmark_id, title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, create_time, modify_time FROM md_bookmark WHERE bookmark_id = ?",
 		id,
-	).Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &navVisible, &b.CreateTime, &b.ModifyTime)
+	).Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &b.CreateTime, &b.ModifyTime)
 	if err != nil {
 		return nil, err
 	}
 	b.IsPublic = isPublic == 1
 	b.IsPinned = isPinned == 1
-	b.NavVisible = navVisible == 1
 	return b, nil
 }
 
@@ -353,17 +335,17 @@ func (b *Bookmark) insertAt(ct, mt time.Time) error {
 	// Compute the next sort value inside the write statement, avoiding a
 	// deferred read transaction upgrading to a writer with a stale snapshot.
 	const query = `INSERT INTO md_bookmark
-		(title, url, description, favicon, order_sort, label, member_id, is_public, nav_visible, create_time, modify_time)
+		(title, url, description, favicon, order_sort, label, member_id, is_public, create_time, modify_time)
 		SELECT ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE
 			(SELECT COALESCE(MAX(order_sort), 0) + 1 FROM md_bookmark WHERE member_id = ?) END,
-			?, ?, ?, ?, ?, ?
+			?, ?, ?, ?, ?
 		RETURNING bookmark_id, order_sort`
 	for attempt := 0; ; attempt++ {
 		var id int64
 		var order int
 		err := DB.QueryRow(query, b.Title, b.URL, b.Description, b.Favicon,
 			b.OrderSort, b.OrderSort, b.MemberID, b.Label, b.MemberID,
-			b.IsPublic, b.NavVisible, ct, mt).Scan(&id, &order)
+			b.IsPublic, ct, mt).Scan(&id, &order)
 		if err == nil {
 			b.BookmarkID, b.OrderSort = id, order
 			return nil
@@ -387,13 +369,9 @@ func (b *Bookmark) Update() error {
 	if b.IsPublic {
 		isPublic = 1
 	}
-	navVisible := 0
-	if b.NavVisible {
-		navVisible = 1
-	}
 	_, err := DB.Exec(
-		"UPDATE md_bookmark SET title = ?, url = ?, description = ?, favicon = ?, order_sort = ?, label = ?, is_public = ?, nav_visible = ?, modify_time = ? WHERE bookmark_id = ?",
-		b.Title, b.URL, b.Description, b.Favicon, b.OrderSort, b.Label, isPublic, navVisible, time.Now(), b.BookmarkID,
+		"UPDATE md_bookmark SET title = ?, url = ?, description = ?, favicon = ?, order_sort = ?, label = ?, is_public = ?, modify_time = ? WHERE bookmark_id = ?",
+		b.Title, b.URL, b.Description, b.Favicon, b.OrderSort, b.Label, isPublic, time.Now(), b.BookmarkID,
 	)
 	return err
 }
@@ -490,10 +468,8 @@ func ListBookmarkLabels(memberID ...int64) ([]string, error) {
 		JOIN md_bookmark b ON r.resource_id = b.bookmark_id AND r.relation_type = 'bookmark'`
 	var args []interface{}
 	if len(memberID) > 0 && memberID[0] > 0 {
-		query += ` WHERE b.member_id = ? AND b.nav_visible = 1`
+		query += ` WHERE b.member_id = ?`
 		args = append(args, memberID[0])
-	} else {
-		query += ` WHERE b.nav_visible = 1`
 	}
 	query += ` ORDER BY l.label_name LIMIT ` + strconv.Itoa(GetLabelListLimit())
 
@@ -521,7 +497,7 @@ func ListPublicBookmarkLabels() ([]string, error) {
 		FROM md_label l
 		JOIN md_label_relation r ON l.label_id = r.label_id
 		JOIN md_bookmark b ON r.resource_id = b.bookmark_id AND r.relation_type = 'bookmark'
-		WHERE b.is_public = 1 AND b.nav_visible = 1
+		WHERE b.is_public = 1
 		ORDER BY l.label_name LIMIT ` + strconv.Itoa(GetLabelListLimit())
 
 	rows, err := DB.Query(query)
@@ -790,36 +766,15 @@ func BatchSetPinned(ids []int64, isPinned bool) error {
 	return tx.Commit()
 }
 
-// BatchSetNavVisible 批量设置书签导航页可见状态
-func BatchSetNavVisible(ids []int64, navVisible bool) error {
-	nv := 0
-	if navVisible {
-		nv = 1
-	}
-	tx, err := DB.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	for _, id := range ids {
-		if _, err := tx.Exec("UPDATE md_bookmark SET nav_visible = ?, modify_time = ? WHERE bookmark_id = ?", nv, time.Now(), id); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
 // GetBookmarkByURLAndMember 按 URL 和用户查询书签
 func GetBookmarkByURLAndMember(url string, memberID int64) (*BookmarkWithLabels, error) {
 	b := &BookmarkWithLabels{}
 	var isPublic int
 	var isPinned int
-	var navVisible int
 	err := DB.QueryRow(
-		"SELECT bookmark_id, title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, nav_visible, create_time, modify_time FROM md_bookmark WHERE url = ? AND member_id = ?",
+		"SELECT bookmark_id, title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, create_time, modify_time FROM md_bookmark WHERE url = ? AND member_id = ?",
 		url, memberID,
-	).Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &navVisible, &b.CreateTime, &b.ModifyTime)
+	).Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &b.CreateTime, &b.ModifyTime)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -828,7 +783,6 @@ func GetBookmarkByURLAndMember(url string, memberID int64) (*BookmarkWithLabels,
 	}
 	b.IsPublic = isPublic == 1
 	b.IsPinned = isPinned == 1
-	b.NavVisible = navVisible == 1
 	labels, err := GetLabelsByResource(b.BookmarkID, "bookmark")
 	if err != nil {
 		log.Printf("GetBookmarkByURLAndMember: GetLabelsByResource failed: %v", err)
@@ -852,179 +806,6 @@ func ToggleBookmarkPin(id int64) (bool, error) {
 		return false, err
 	}
 	return newVal == 1, nil
-}
-
-// ToggleBookmarkNavVisible 切换书签导航可见性
-func ToggleBookmarkNavVisible(id int64, visible bool) error {
-	v := 0
-	if visible {
-		v = 1
-	}
-	_, err := DB.Exec("UPDATE md_bookmark SET nav_visible = ?, modify_time = ? WHERE bookmark_id = ?", v, time.Now(), id)
-	return err
-}
-
-// BookmarkGroup 分组书签结果
-type BookmarkGroup struct {
-	Name      string               `json:"name"`
-	Bookmarks []BookmarkWithLabels `json:"bookmarks"`
-}
-
-// BookmarksGroupedResult 分组聚合结果
-type BookmarksGroupedResult struct {
-	Groups    []BookmarkGroup      `json:"groups"`
-	Ungrouped []BookmarkWithLabels `json:"ungrouped"`
-	Pinned    []BookmarkWithLabels `json:"pinned"`
-	AllLabels []string             `json:"all_labels"`
-	Total     int                  `json:"total"`
-}
-
-// QueryBookmarksGrouped 查询分组聚合的书签（导航主页用）
-func QueryBookmarksGrouped(memberID int64, isPublic bool, keyword string, groupFilter string, labels []string) (*BookmarksGroupedResult, error) {
-	var where []string
-	var args []interface{}
-
-	where = append(where, "b.nav_visible = 1")
-
-	if memberID > 0 {
-		where = append(where, "b.member_id = ?")
-		args = append(args, memberID)
-	}
-	if isPublic {
-		where = append(where, "b.is_public = 1")
-	}
-	if keyword != "" {
-		kw := "%" + keyword + "%"
-		where = append(where, "(b.title LIKE ? OR b.url LIKE ? OR b.description LIKE ?)")
-		args = append(args, kw, kw, kw)
-	}
-	if len(labels) > 0 {
-		for _, label := range labels {
-			where = append(where, `EXISTS (
-				SELECT 1 FROM md_label_relation r
-				JOIN md_label l ON r.label_id = l.label_id
-				WHERE r.resource_id = b.bookmark_id AND r.relation_type = 'bookmark' AND l.label_name = ?
-			)`)
-			args = append(args, label)
-		}
-	}
-
-	whereClause := "WHERE " + joinStrings(where, " AND ")
-
-	query := "SELECT b.bookmark_id, b.title, b.url, b.description, b.favicon, b.order_sort, b.label, b.member_id, b.is_public, b.is_pinned, b.nav_visible, b.create_time, b.modify_time FROM md_bookmark b " +
-		whereClause +
-		fmt.Sprintf(" ORDER BY b.is_pinned DESC, b.modify_time DESC LIMIT %d", GetNavMaxItems())
-
-	rows, err := DB.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var all []BookmarkWithLabels
-	for rows.Next() {
-		var b BookmarkWithLabels
-		var isPublic int
-		var isPinned int
-		var navVisible int
-		if err := rows.Scan(&b.BookmarkID, &b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &b.MemberID, &isPublic, &isPinned, &navVisible, &b.CreateTime, &b.ModifyTime); err != nil {
-			return nil, err
-		}
-		b.IsPublic = isPublic == 1
-		b.IsPinned = isPinned == 1
-		b.NavVisible = navVisible == 1
-		all = append(all, b)
-	}
-	rows.Close()
-
-	// 批量填充标签
-	if len(all) > 0 {
-		var ids []int64
-		for _, b := range all {
-			ids = append(ids, b.BookmarkID)
-		}
-		labelMap, err := BatchGetLabelsByResources(ids, "bookmark")
-		if err != nil {
-			log.Printf("QueryBookmarksGrouped: BatchGetLabelsByResources failed: %v", err)
-		}
-		for i := range all {
-			if labels, ok := labelMap[all[i].BookmarkID]; ok {
-				all[i].Labels = labels
-			} else {
-				all[i].Labels = []string{}
-			}
-		}
-	}
-
-	// 分组
-	var pinned []BookmarkWithLabels
-	var grouped map[string][]BookmarkWithLabels = make(map[string][]BookmarkWithLabels)
-	var ungrouped []BookmarkWithLabels
-	var groupOrder []string
-
-	for _, b := range all {
-		if b.IsPinned {
-			pinned = append(pinned, b)
-			continue
-		}
-		groupName := ""
-		for _, lbl := range b.Labels {
-			if idx := strings.Index(lbl, "/"); idx > 0 {
-				groupName = lbl[:idx]
-				break
-			}
-		}
-		if groupFilter != "" && groupName != groupFilter {
-			continue
-		}
-		if groupName == "" {
-			ungrouped = append(ungrouped, b)
-		} else {
-			if _, exists := grouped[groupName]; !exists {
-				groupOrder = append(groupOrder, groupName)
-			}
-			grouped[groupName] = append(grouped[groupName], b)
-		}
-	}
-
-	// 按书签数降序排列分组
-	sort.Slice(groupOrder, func(i, j int) bool {
-		return len(grouped[groupOrder[i]]) > len(grouped[groupOrder[j]])
-	})
-
-	var groups []BookmarkGroup
-	for _, name := range groupOrder {
-		groups = append(groups, BookmarkGroup{Name: name, Bookmarks: grouped[name]})
-	}
-
-	// 获取标签列表
-	var allLabels []string
-	if memberID > 0 && !isPublic {
-		allLabels, _ = ListBookmarkLabels(memberID)
-	} else if isPublic {
-		allLabels, _ = ListPublicBookmarkLabels()
-	}
-	if allLabels == nil {
-		allLabels = []string{}
-	}
-
-	if pinned == nil {
-		pinned = []BookmarkWithLabels{}
-	}
-	if ungrouped == nil {
-		ungrouped = []BookmarkWithLabels{}
-	}
-	if groups == nil {
-		groups = []BookmarkGroup{}
-	}
-
-	return &BookmarksGroupedResult{
-		Groups:    groups,
-		Ungrouped: ungrouped,
-		Pinned:    pinned,
-		AllLabels: allLabels,
-		Total:     len(all),
-	}, nil
 }
 
 // ListBookmarkTagNames 获取书签使用的标签名列表（去重）
@@ -1096,13 +877,6 @@ func QueryBookmarkIDsByFilter(q BookmarkQuery) ([]int64, error) {
 			where = append(where, "b.is_pinned = 1")
 		} else {
 			where = append(where, "b.is_pinned = 0")
-		}
-	}
-	if q.NavVisible != nil {
-		if *q.NavVisible {
-			where = append(where, "b.nav_visible = 1")
-		} else {
-			where = append(where, "b.nav_visible = 0")
 		}
 	}
 	if q.Keyword != "" {

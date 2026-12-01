@@ -40,6 +40,10 @@ func TestHomeBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "home_browser_test.cjs")
 }
 
+func TestRetiredWebsiteNavigationBrowser(t *testing.T) {
+	runIsolatedBrowser(t, "retired_website_navigation_browser_test.cjs")
+}
+
 func TestPWAHomeBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "pwa_production_smoke_test.cjs")
 }
@@ -102,7 +106,7 @@ func TestLocalToolsBrowser(t *testing.T) {
 
 func TestNativeToolsNavigationBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "native_tools_navigation_browser_test.cjs", func(t *testing.T) {
-		bookmark := &models.Bookmark{Title: "Native external bookmark", URL: "https://example.com/native-link?q=bookstark", MemberID: 1, IsPublic: true, NavVisible: true}
+		bookmark := &models.Bookmark{Title: "Native external bookmark", URL: "https://example.com/native-link?q=bookstark", MemberID: 1, IsPublic: true}
 		if err := bookmark.Insert(); err != nil {
 			t.Fatal(err)
 		}

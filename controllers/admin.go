@@ -181,6 +181,8 @@ func UpdateSettings(c *gin.Context) {
 		return
 	}
 
+	delete(req, "nav_max_items")
+
 	// Validate settings before applying the batch.
 	for k, v := range req {
 		if k == "guest_default_theme" && !models.IsValidTheme(v) {
@@ -224,13 +226,6 @@ func UpdateSettings(c *gin.Context) {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 10000 {
 				apiError(c, http.StatusBadRequest, "标签列表上限应在1-10000之间")
-				return
-			}
-		}
-		if k == "nav_max_items" {
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 1 || n > 100000 {
-				apiError(c, http.StatusBadRequest, "导航页最多展示书签数应在1-100000之间")
 				return
 			}
 		}

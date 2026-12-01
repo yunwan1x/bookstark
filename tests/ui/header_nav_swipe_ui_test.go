@@ -16,14 +16,17 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile(zh.go) error = %v", err)
 	}
-	if !strings.Contains(string(zh), `"nav.shares":          "分享",`) {
-		t.Fatalf("Chinese shares nav label should be 分享")
+	if !strings.Contains(string(zh), `"nav.shares":          "广场",`) {
+		t.Fatalf("Chinese shares nav label should be 广场")
 	}
-	if !strings.Contains(string(zh), `"nav.collections":     "合集",`) {
-		t.Fatalf("Chinese collections nav label should be 合集")
+	if !strings.Contains(string(zh), `"nav.knowledge":       "内容",`) {
+		t.Fatalf("Chinese content nav label should be 内容")
 	}
-	if !strings.Contains(string(zh), `"nav.assets":          "资源",`) {
-		t.Fatalf("Chinese resources nav label should be 资源")
+	if !strings.Contains(string(zh), `"nav.collections":     "整理",`) {
+		t.Fatalf("Chinese collections nav label should be 整理")
+	}
+	if !strings.Contains(string(zh), `"nav.assets":          "工作台",`) {
+		t.Fatalf("Chinese workbench nav label should be 工作台")
 	}
 	for _, required := range []string{
 		`data-swipe-nav`,
@@ -34,31 +37,25 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 		`header-knowledge-menu`,
 		`header-collections-menu`,
 		`header-assets-menu`,
-		`header-create-menu`,
 		`{{call .T "nav.knowledge"}}`,
 		`{{call .T "nav.todos"}}`,
 		`{{call .T "nav.collections"}}`,
 		`{{call .T "nav.assets"}}`,
-		`{{call .T "nav.create"}}`,
 		`data-nav-idx="0"`,
 		`data-nav-idx="1"`,
-		`href="/shares" class="header-menu-item`,
+		`data-nav-idx="2"`,
+		`data-nav-idx="3"`,
+		`href="/shares" class="nav-link`,
 		`href="/labels" class="header-menu-item`,
-		`/notes?command=new-note`,
-		`/notes?command=new-article`,
-		`/books?command=new-book`,
-		`/bookmarks?command=new-bookmark`,
-		`href="/notes?tab=tasks"`,
-		`href="/notes?tab=articles"`,
-		`/notes?tab=tasks&command=new-task`,
 	} {
 		if !strings.Contains(text, required) {
 			t.Fatalf("mobile header nav index swipe missing %q", required)
 		}
 	}
-	knowledgeMenu := extractBetween(t, text, `id="header-knowledge-menu"`, `id="header-collections-menu"`)
+	knowledgeMenu := extractBetween(t, text, ` id="header-knowledge-menu"`, ` id="header-collections-menu"`)
 	for _, required := range []string{
-		`href="/notes?tab=tasks"`,
+		`href="/notes" class="header-menu-item`,
+		`href="/books" class="header-menu-item`,
 		`href="/notes?tab=articles"`,
 		`{{call .T "note.tab.articles"}}`,
 		`(ne .ActiveKnowledgeTab "articles")`,
@@ -67,27 +64,33 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 			t.Fatalf("knowledge header menu should contain article item marker %q", required)
 		}
 	}
-	collectionsMenu := extractBetween(t, text, `id="header-collections-menu"`, `id="header-assets-menu"`)
+	if strings.Contains(knowledgeMenu, `href="/notes?tab=tasks" class="header-menu-item`) || strings.Contains(knowledgeMenu, `href="/bookmarks" class="header-menu-item`) {
+		t.Fatal("knowledge menu contains a tasks or bookmarks item")
+	}
+	collectionsMenu := extractBetween(t, text, ` id="header-collections-menu"`, ` id="header-assets-menu"`)
 	for _, required := range []string{
 		`href="/topics"`,
 		`href="/labels"`,
+		`href="/bookmarks" class="header-menu-item`,
 	} {
 		if !strings.Contains(collectionsMenu, required) {
 			t.Fatalf("collections header menu should contain %q", required)
 		}
 	}
 	if strings.Contains(collectionsMenu, `href="/shares"`) {
-		t.Fatalf("shares should live under assets, not collections")
+		t.Fatalf("plaza should be a direct header link")
 	}
-	assetsMenu := extractBetween(t, text, `id="header-assets-menu"`, `</nav>`)
+	assetsMenu := extractBetween(t, text, ` id="header-assets-menu"`, `<a href="/shares"`)
 	for _, required := range []string{
-		`href="/nav"`,
-		`href="/shares"`,
+		`href="/notes?tab=tasks" class="header-menu-item`,
 		`href="/admin/assets"`,
 	} {
 		if !strings.Contains(assetsMenu, required) {
 			t.Fatalf("assets header menu should contain %q", required)
 		}
+	}
+	if strings.Contains(text, `href="/nav"`) {
+		t.Fatal("header links to retired website navigation")
 	}
 	if strings.Contains(assetsMenu, `href="/labels"`) {
 		t.Fatalf("labels should live under collections, not assets")

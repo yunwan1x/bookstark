@@ -41,7 +41,7 @@ func TestDefaultHomeRedirectsByProfileSetting(t *testing.T) {
 	}
 }
 
-func TestDefaultHomeNavRendersHomeWithoutLoop(t *testing.T) {
+func TestRetiredWebsiteNavigation(t *testing.T) {
 	router, token := initAssetControllerTest(t)
 	admin, err := models.GetMemberByAccount(conf.App.AdminAccount)
 	if err != nil {
@@ -52,16 +52,60 @@ func TestDefaultHomeNavRendersHomeWithoutLoop(t *testing.T) {
 		"email":        admin.Email,
 		"default_home": "nav",
 	})
-	if w.Code != http.StatusOK {
-		t.Fatalf("PUT /api/profile default_home=nav status=%d body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("PUT /api/profile default_home=nav status=%d, want 400; body=%s", w.Code, w.Body.String())
+	}
+	if _, err := models.DB.Exec("UPDATE md_members SET default_home='nav' WHERE member_id=?", admin.MemberID); err != nil {
+		t.Fatal(err)
 	}
 	w = adminAssetRequest(router, token, http.MethodGet, "/", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET / with nav default status=%d, want 200; location=%q", w.Code, w.Header().Get("Location"))
 	}
-	w = adminAssetRequest(router, token, http.MethodGet, "/nav", nil)
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/nav"},
+		{http.MethodGet, "/api/bookmarks-grouped"},
+		{http.MethodPost, "/api/bookmarks/batch-show-nav"},
+		{http.MethodPost, "/api/bookmarks/batch-hide-nav"},
+		{http.MethodPatch, "/api/bookmarks/1/nav-visible"},
+	} {
+		w = adminAssetRequest(router, token, route.method, route.path, nil)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s %s status=%d, want 404", route.method, route.path, w.Code)
+		}
+	}
+	w = adminAssetRequest(router, token, http.MethodPut, "/api/admin/settings", map[string]string{
+		"nav_max_items": "300",
+	})
+	if _, exists := models.GetSettingValue("nav_max_items"); w.Code != http.StatusOK || exists {
+		t.Fatalf("saving stale settings status=%d, retired setting exists=%v", w.Code, exists)
+	}
+}
+
+func TestBookmarkBatchDeleteRejectsRetiredNavigationFilter(t *testing.T) {
+	router, token := initAssetControllerTest(t)
+	admin, err := models.GetMemberByAccount(conf.App.AdminAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := &models.Bookmark{Title: "Keep this bookmark", URL: "https://example.com/keep", MemberID: admin.MemberID}
+	if err := link.Insert(); err != nil {
+		t.Fatal(err)
+	}
+	w := adminAssetRequest(router, token, http.MethodPost, "/api/bookmarks/batch-delete", map[string]any{
+		"filter": map[string]string{"scope": "mine", "nav_visible": "1"},
+	})
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("stale batch filter status=%d, want 400; body=%s", w.Code, w.Body.String())
+	}
+	if _, err := models.GetBookmarkByID(link.BookmarkID); err != nil {
+		t.Fatalf("bookmark should survive a stale batch request: %v", err)
+	}
+	w = adminAssetRequest(router, token, http.MethodPost, "/api/bookmarks/batch-delete", map[string]any{
+		"filter": map[string]string{"scope": "mine", "keyword": link.Title},
+	})
 	if w.Code != http.StatusOK {
-		t.Fatalf("GET /nav status=%d, want 200", w.Code)
+		t.Fatalf("supported batch filter status=%d, want 200; body=%s", w.Code, w.Body.String())
 	}
 }
 

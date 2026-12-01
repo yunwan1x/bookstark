@@ -69,12 +69,6 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN;
       assert.equal(page.url().split('?')[0], origin + '/bookmarks', 'external link keeps the client open');
       await page.evaluate(() => { const popup = window.open(undefined, '_blank'); popup.opener = null; popup.location = 'https://example.com/deferred'; });
       assert.equal(await page.evaluate(() => window.__nativeMessages.at(-1)), 'bookstark:open-external:https://example.com/deferred');
-      // Another real dynamically-rendered link path, and a generic site link.
-      await page.goto(origin + '/nav');
-      await page.locator('.nav-card-link').filter({hasText: 'Native external bookmark'}).first().click();
-      assert.deepEqual(await page.evaluate(() => window.__nativeMessages), [expected]);
-      await page.locator('.nav-card-link').filter({hasText: 'Native external bookmark'}).first().click({button: 'middle'});
-      assert.deepEqual(await page.evaluate(() => window.__nativeMessages), [expected, expected]);
       await page.evaluate(() => {
         const link = document.createElement('a'); link.href = '/notes'; link.target = '_blank'; link.textContent = 'Open notes'; link.id = 'nativeInternalTest'; document.body.append(link);
       });
@@ -97,6 +91,6 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN;
     await popup.waitForURL(/\/tools\?/);
     assert.equal(page.url(), origin + '/shares', 'browser keeps the plaza open');
     await context.close();
-    console.log('PASS: native tools/drafts; real bookmark title, favicon and JS action; navigation cards; internal link; browser new tab');
+    console.log('PASS: native tools/drafts; real bookmark title, favicon and JS action; internal link; browser new tab');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

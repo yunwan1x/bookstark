@@ -104,17 +104,17 @@ func TestBookmarkAtomicInsertConcurrent(t *testing.T) {
 func TestBookmarkAtomicInsertImportAndConstraints(t *testing.T) {
 	initAssetTestDB(t)
 	ct := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
-	b := &Bookmark{Title: "import", URL: "https://example.com/import", MemberID: 1, OrderSort: 42, CreateTime: ct, ModifyTime: ct.Add(time.Hour), IsPublic: true, NavVisible: true}
+	b := &Bookmark{Title: "import", URL: "https://example.com/import", MemberID: 1, OrderSort: 42, CreateTime: ct, ModifyTime: ct.Add(time.Hour), IsPublic: true}
 	if err := b.InsertWithTime(); err != nil {
 		t.Fatal(err)
 	}
 	var order int
 	var created, modified time.Time
-	var public, visible bool
-	if err := DB.QueryRow("SELECT order_sort, create_time, modify_time, is_public, nav_visible FROM md_bookmark WHERE bookmark_id=?", b.BookmarkID).Scan(&order, &created, &modified, &public, &visible); err != nil {
+	var public bool
+	if err := DB.QueryRow("SELECT order_sort, create_time, modify_time, is_public FROM md_bookmark WHERE bookmark_id=?", b.BookmarkID).Scan(&order, &created, &modified, &public); err != nil {
 		t.Fatal(err)
 	}
-	if order != 42 || !created.Equal(ct) || !modified.Equal(ct.Add(time.Hour)) || !public || !visible {
+	if order != 42 || !created.Equal(ct) || !modified.Equal(ct.Add(time.Hour)) || !public {
 		t.Fatal("import metadata changed")
 	}
 	next := &Bookmark{Title: "next", URL: "https://example.com/next", MemberID: 1}

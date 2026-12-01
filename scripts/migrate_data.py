@@ -867,8 +867,8 @@ def migrate_linkding(target_db: str, linkding_db: str, admin_id: int, dry_run: b
                 cur = tgt.execute(
                     "INSERT OR IGNORE INTO md_bookmark "
                     "(title, url, description, favicon, order_sort, label, "
-                    " member_id, is_public, is_pinned, nav_visible, create_time, modify_time) "
-                    "VALUES (?, ?, ?, ?, ?, '', ?, 0, 0, 0, ?, ?)",
+                    " member_id, is_public, is_pinned, create_time, modify_time) "
+                    "VALUES (?, ?, ?, ?, ?, '', ?, 0, 0, ?, ?)",
                     (title, url, desc, favicon, max_sort, admin_id, create_time, modify_time)
                 )
                 new_id = cur.lastrowid

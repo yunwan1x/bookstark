@@ -1215,12 +1215,6 @@
 .bm-row-swipe-action.pin:hover {
     background: #b45309;
 }
-.bm-row-swipe-action.nav {
-    background: var(--color-info);
-}
-.bm-row-swipe-action.nav:hover {
-    background: var(--color-primary-hover);
-}
 .bm-row-swipe-action.share {
     background: var(--color-indigo);
 }

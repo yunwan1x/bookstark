@@ -85,7 +85,6 @@ python3 scripts/migrate_data.py --no-backup
 | favicon_file | favicon | 为空时从 URL 生成 |
 | date_added | create_time | |
 | date_modified | modify_time | |
-| - | nav_visible | 固定为 0 |
 | - | is_public | 固定为 0 |
 | bookmarks_tag + bookmarks_bookmark_tags | md_label + md_label_relation | relation_type='bookmark' |
 

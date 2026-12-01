@@ -46,6 +46,10 @@ func InitDB(dbPath string) error {
 		return fmt.Errorf("create tables: %w", err)
 	}
 
+	if err := retireWebsiteNavigation(); err != nil {
+		return fmt.Errorf("retire website navigation: %w", err)
+	}
+
 	if err := initToolTables(); err != nil {
 		return fmt.Errorf("tool schema: %w", err)
 	}
@@ -170,7 +174,6 @@ func createTables() error {
 			member_id INTEGER NOT NULL DEFAULT 0,
 			is_public INTEGER NOT NULL DEFAULT 0,
 			is_pinned INTEGER NOT NULL DEFAULT 0,
-			nav_visible INTEGER NOT NULL DEFAULT 1,
 			create_time DATETIME NOT NULL,
 			modify_time DATETIME NOT NULL
 		)`,

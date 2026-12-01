@@ -5,9 +5,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"bookstark/models"
 )
 
-func TestAnonymousHeaderHidesEmptyCollectionsMenu(t *testing.T) {
+func TestAnonymousHeaderKeepsPublicBookmarksUnderCollections(t *testing.T) {
 	router, _ := initAssetControllerTest(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/bookmarks", nil)
@@ -24,22 +26,61 @@ func TestAnonymousHeaderHidesEmptyCollectionsMenu(t *testing.T) {
 	}
 	header := body[headerStart : headerEnd+len("</header>")]
 	for _, forbidden := range []string{
-		`data-header-menu-id="header-collections-menu"`,
-		`id="header-collections-menu"`,
+		`id="header-knowledge-menu"`,
+		`id="header-assets-menu"`,
+		`href="/nav"`,
 		`专题`,
 	} {
 		if strings.Contains(header, forbidden) {
-			t.Fatalf("anonymous header should hide empty collections menu, found %q", forbidden)
+			t.Fatalf("anonymous header shows unavailable menu item %q", forbidden)
 		}
 	}
 	for _, required := range []string{
-		`id="header-knowledge-menu"`,
-		`href="/bookmarks"`,
-		`id="header-assets-menu"`,
+		`id="header-collections-menu"`,
+		`href="/bookmarks" class="header-menu-item`,
 		`href="/shares"`,
 	} {
 		if !strings.Contains(header, required) {
 			t.Fatalf("anonymous header should keep public menu item %q", required)
 		}
+	}
+}
+
+func TestHeaderShowsAdminSubmenusOnlyToAdmins(t *testing.T) {
+	router, adminToken := initAssetControllerTest(t)
+	member := &models.Member{Account: "menu-member", Password: "test-only", Role: 1}
+	if err := member.Insert(); err != nil {
+		t.Fatal(err)
+	}
+	token, err := models.CreateApiToken(member.MemberID, "menu-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []struct {
+		name  string
+		token string
+		admin bool
+	}{
+		{name: "member", token: token.Token},
+		{name: "admin", token: adminToken, admin: true},
+	} {
+		t.Run(role.name, func(t *testing.T) {
+			w := adminAssetRequest(router, role.token, http.MethodGet, "/bookmarks", nil)
+			if w.Code != http.StatusOK {
+				t.Fatalf("bookmarks status = %d", w.Code)
+			}
+			_, header, _ := strings.Cut(w.Body.String(), "<header ")
+			header, _, _ = strings.Cut(header, "</header>")
+			for _, item := range []string{`href="/topics" class="header-menu-item`, `href="/bookmarks" class="header-menu-item`, `href="/notes?tab=tasks" class="header-menu-item`} {
+				if !strings.Contains(header, item) {
+					t.Errorf("missing shared menu item %s", item)
+				}
+			}
+			for _, item := range []string{`href="/labels" class="header-menu-item`, `href="/admin/assets" class="header-menu-item`} {
+				if strings.Contains(header, item) != role.admin {
+					t.Errorf("unexpected visibility for admin menu item %s", item)
+				}
+			}
+		})
 	}
 }

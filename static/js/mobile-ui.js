@@ -102,9 +102,7 @@
       }).sort(function(a, b) { return a.idx - b.idx; });
     }
 
-    function isActive(el) {
-      if (!el) return false;
-      if (el.classList.contains('active') || el.getAttribute('aria-selected') === 'true') return true;
+    function matchesCurrentPath(el) {
       if (el.href) {
         try {
           var url = new URL(el.href, window.location.href);
@@ -115,10 +113,12 @@
     }
 
     function getActivePos(items) {
-      for (var i = 0; i < items.length; i++) {
-        if (isActive(items[i].el)) return i;
-      }
-      return -1;
+      var selected = items.findIndex(function(item) {
+        return item.el.classList.contains('active') || item.el.getAttribute('aria-selected') === 'true';
+      });
+      return selected >= 0 ? selected : items.findIndex(function(item) {
+        return matchesCurrentPath(item.el);
+      });
     }
 
     function activate(el) {

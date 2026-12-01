@@ -41,7 +41,6 @@ var defaultSettings = map[string]struct {
 	"tag_recommend_strategy":                   {"recent", "TagInput 默认推荐策略"},
 	"tag_recommend_manual_labels":              {"", "TagInput 手动精选推荐标签"},
 	"tag_recommend_page_size":                  {"10", "TagInput 默认推荐数量"},
-	"nav_max_items":                            {"1000", "导航页最多显示书签数"},
 	"save_interval":                            {"30", "编辑器自动保存间隔(秒)"},
 	"invite_code_enabled":                      {"0", "注册邀请码开关"},
 	"invite_code":                              {"", "注册邀请码"},
@@ -452,41 +451,6 @@ func GetLabelListLimit() int {
 	}
 	labelListLimitCache = n
 	labelListLimitCacheAt = time.Now()
-	return n
-}
-
-// GetNavMaxItems 返回导航页最多展示的书签数。结果缓存 60 秒。
-var (
-	navMaxItemsCache   int
-	navMaxItemsCacheAt time.Time
-	navMaxItemsMu      sync.RWMutex
-)
-
-func GetNavMaxItems() int {
-	navMaxItemsMu.RLock()
-	if time.Since(navMaxItemsCacheAt) < 60*time.Second {
-		v := navMaxItemsCache
-		navMaxItemsMu.RUnlock()
-		return v
-	}
-	navMaxItemsMu.RUnlock()
-
-	navMaxItemsMu.Lock()
-	defer navMaxItemsMu.Unlock()
-
-	if time.Since(navMaxItemsCacheAt) < 60*time.Second {
-		return navMaxItemsCache
-	}
-
-	val := GetSetting("nav_max_items")
-	n := 1000
-	if val != "" {
-		if parsed, err := strconv.Atoi(val); err == nil && parsed >= 1 && parsed <= 100000 {
-			n = parsed
-		}
-	}
-	navMaxItemsCache = n
-	navMaxItemsCacheAt = time.Now()
 	return n
 }
 

@@ -29,7 +29,6 @@ func TestAdminSettingsPanelUsesAccordionSections(t *testing.T) {
 		`<details class="ai-action-section" open>`,
 		`{{call .T "admin.settings.login"}}`,
 		`{{call .T "admin.settings.pagination"}}`,
-		`{{call .T "admin.settings.nav"}}`,
 		`{{call .T "admin.settings.editor"}}`,
 		`{{call .T "admin.settings.cache"}}`,
 		`{{call .T "admin.settings.media"}}`,
@@ -38,7 +37,6 @@ func TestAdminSettingsPanelUsesAccordionSections(t *testing.T) {
 		`{{call .T "admin.settings.mail"}}`,
 		`{{call .T "admin.settings.invite"}}`,
 		`name="guest_default_theme"`,
-		`name="nav_max_items"`,
 		`name="login_session_days"`,
 		`name="save_interval"`,
 		`name="favicon_cache_days"`,
@@ -61,8 +59,11 @@ func TestAdminSettingsPanelUsesAccordionSections(t *testing.T) {
 		}
 	}
 
-	if count := strings.Count(panel, `class="ai-action-section"`); count != 13 {
-		t.Fatalf("expected 13 settings accordion sections, got %d", count)
+	if strings.Contains(panel, `name="nav_max_items"`) {
+		t.Fatal("admin settings still show the retired navigation limit")
+	}
+	if count := strings.Count(panel, `class="ai-action-section"`); count != 12 {
+		t.Fatalf("expected 12 settings accordion sections, got %d", count)
 	}
 
 	if count := strings.Count(panel, `data-webdav-size-mib`); count != 3 {

@@ -37,18 +37,6 @@ func TestNonBookCardsRestoreOpaqueBackgrounds(t *testing.T) {
 			forbid:   []string{".bm-row:hover {\n    background: transparent;"},
 		},
 		{
-			path: "static/css/nav.css",
-			required: []string{
-				`.nav-card {`,
-				`background: var(--color-bg-card);`,
-				".nav-container.view-list .nav-card:hover {\n    background: var(--color-bg-hover);",
-			},
-			forbid: []string{
-				".nav-card:hover {\n    background: transparent;",
-				".nav-card:hover .nav-card-content {\n    background: transparent;",
-			},
-		},
-		{
 			path: "static/css/assets.css",
 			required: []string{
 				`.asset-table tbody tr:hover td { background: color-mix(in srgb, var(--color-primary) 5%, transparent); }`,

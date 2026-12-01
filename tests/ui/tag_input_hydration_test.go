@@ -46,11 +46,6 @@ func TestExistingTagsUseNonFocusingHydration(t *testing.T) {
 			},
 		},
 		{
-			path:     "static/js/nav.js",
-			required: []string{"tagInput.setTags(b.labels || [])"},
-			forbid:   []string{"(b.labels || []).forEach(function(label) { tagInput.addTag(label); })"},
-		},
-		{
 			path: "static/js/notes.js",
 			required: []string{
 				"self.articleTagInput.setTags(NotesApp._extractTagsFromCard(artCard))",

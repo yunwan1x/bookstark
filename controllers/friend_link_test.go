@@ -86,7 +86,7 @@ func TestFooterAdminSaveAndPublicRendering(t *testing.T) {
 	if w := adminAssetRequest(router, token, http.MethodPut, "/api/admin/friend-links", body); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	for _, page := range []string{"/home", "/profile", "/nav", "/bookmarks", "/shares"} {
+	for _, page := range []string{"/home", "/profile", "/bookmarks", "/shares"} {
 		w := adminAssetRequest(router, token, http.MethodGet, page, nil)
 		if w.Code != 200 {
 			t.Fatalf("%s: %d", page, w.Code)
