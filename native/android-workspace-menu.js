@@ -1,11 +1,12 @@
-(function (token, local) {
+(function (token, local, switchWorkspace) {
   'use strict';
   const bridge = window.BookStarkNative;
   const itemID = 'bookstark-workspace-switch';
-  if (!bridge?.postMessage) return;
+  if (!switchWorkspace && !bridge?.postMessage) return;
   const choose = () => {
     window.BookStarkHeaderMenus?.closeAll();
-    bridge.postMessage(JSON.stringify({id: 'workspace-menu', action: 'workspace-menu', args: {token}}));
+    if (switchWorkspace) switchWorkspace();
+    else bridge.postMessage(JSON.stringify({id: 'workspace-menu', action: 'workspace-menu', args: {token}}));
   };
   const mounted = document.getElementById(itemID);
   if (mounted) {
