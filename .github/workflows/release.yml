@@ -1,11 +1,7 @@
-# 发布流水线：推 v* tag 时发布服务端二进制、GUI 客户端和 Docker 镜像。
-# 也支持手动触发，用 workflow_dispatch 输入 tag 名。
+# 手动输入版本标签，发布服务端二进制、GUI 客户端和 Docker 镜像。
 name: release
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
@@ -17,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -35,7 +31,7 @@ jobs:
           fetch-depth: 0
       - id: meta
         env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag }}
           REPOSITORY: ${{ github.repository }}
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?(-[A-Za-z0-9][A-Za-z0-9.-]*)?$ ]] || (( ${#RELEASE_TAG} > 128 )); then

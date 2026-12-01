@@ -1,12 +1,8 @@
-# 常规 CI：每次 push / PR 跑一次本机编译，捕获语法/类型错误。
-# 不做交叉编译矩阵以省 CI 时间，只确保主分支始终能构建。
+# 手动运行编译与回归检查，验证所选分支可以构建。
 name: ci
 
 on:
-  push:
-    branches: [master, main]
-  pull_request:
-    branches: [master, main]
+  workflow_dispatch:
 
 jobs:
   build:
