@@ -71,7 +71,12 @@ func TestHeaderShowsAdminSubmenusOnlyToAdmins(t *testing.T) {
 			}
 			_, header, _ := strings.Cut(w.Body.String(), "<header ")
 			header, _, _ = strings.Cut(header, "</header>")
-			for _, item := range []string{`href="/topics" class="header-menu-item`, `href="/bookmarks" class="header-menu-item`, `href="/notes?tab=tasks" class="header-menu-item`} {
+			for _, item := range []string{
+				`href="/topics" class="header-menu-item`,
+				`href="/bookmarks" class="header-menu-item`,
+				`href="/notes?tab=tasks" class="header-menu-item`,
+				`href="/books" class="header-menu-item`,
+			} {
 				if !strings.Contains(header, item) {
 					t.Errorf("missing shared menu item %s", item)
 				}

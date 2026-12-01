@@ -28,6 +28,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
    if(r.marketActionsToggle)assert.ok(r.marketActionsToggle.left>=r.marketFilterToggle.right,'actions toggle sits beside filter toggle');
   }else{
    assert.ok(Math.abs(r.marketState.cy-r.marketSort.cy)<2,'state and sorting share a row');
+   assert.ok(Math.abs((r.marketState.right-r.marketState.left)-(r.marketSort.right-r.marketSort.left))<1,'state and sorting have equal widths');
    const actions=[r.marketSettings,r.marketPublish].filter(Boolean);
    if(actions.length){assert.ok(actions[0].left>=r.marketSort.right&&actions[0].left-r.marketSort.right<=12,'action group directly follows sorting');for(const a of actions)assert.ok(Math.abs(a.cy-r.marketSort.cy)<2,'actions remain on the sorting row');}
   }

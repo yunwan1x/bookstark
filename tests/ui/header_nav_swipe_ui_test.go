@@ -25,8 +25,8 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 	if !strings.Contains(string(zh), `"nav.collections":     "整理",`) {
 		t.Fatalf("Chinese collections nav label should be 整理")
 	}
-	if !strings.Contains(string(zh), `"nav.assets":          "工作台",`) {
-		t.Fatalf("Chinese workbench nav label should be 工作台")
+	if !strings.Contains(string(zh), `"nav.assets":          "资产",`) {
+		t.Fatalf("Chinese assets nav label should be 资产")
 	}
 	for _, required := range []string{
 		`data-swipe-nav`,
@@ -55,17 +55,17 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 	knowledgeMenu := extractBetween(t, text, ` id="header-knowledge-menu"`, ` id="header-collections-menu"`)
 	for _, required := range []string{
 		`href="/notes" class="header-menu-item`,
-		`href="/books" class="header-menu-item`,
+		`href="/notes?tab=tasks" class="header-menu-item`,
 		`href="/notes?tab=articles"`,
 		`{{call .T "note.tab.articles"}}`,
 		`(ne .ActiveKnowledgeTab "articles")`,
 	} {
 		if !strings.Contains(knowledgeMenu, required) {
-			t.Fatalf("knowledge header menu should contain article item marker %q", required)
+			t.Fatalf("content header menu should contain %q", required)
 		}
 	}
-	if strings.Contains(knowledgeMenu, `href="/notes?tab=tasks" class="header-menu-item`) || strings.Contains(knowledgeMenu, `href="/bookmarks" class="header-menu-item`) {
-		t.Fatal("knowledge menu contains a tasks or bookmarks item")
+	if strings.Contains(knowledgeMenu, `href="/books" class="header-menu-item`) || strings.Contains(knowledgeMenu, `href="/bookmarks" class="header-menu-item`) {
+		t.Fatal("content menu contains a books or bookmarks item")
 	}
 	collectionsMenu := extractBetween(t, text, ` id="header-collections-menu"`, ` id="header-assets-menu"`)
 	for _, required := range []string{
@@ -82,12 +82,16 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 	}
 	assetsMenu := extractBetween(t, text, ` id="header-assets-menu"`, `<a href="/shares"`)
 	for _, required := range []string{
-		`href="/notes?tab=tasks" class="header-menu-item`,
+		`href="/books" class="header-menu-item`,
 		`href="/admin/assets"`,
+		`{{call .T "page.assets.title"}}`,
 	} {
 		if !strings.Contains(assetsMenu, required) {
 			t.Fatalf("assets header menu should contain %q", required)
 		}
+	}
+	if strings.Contains(assetsMenu, `data-notes-tab="tasks"`) {
+		t.Fatal("assets menu contains a tasks item")
 	}
 	if strings.Contains(text, `href="/nav"`) {
 		t.Fatal("header links to retired website navigation")
