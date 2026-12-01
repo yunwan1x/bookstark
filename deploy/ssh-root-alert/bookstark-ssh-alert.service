@@ -1,0 +1,16 @@
+[Unit]
+Description=Email BookStark administrator on successful root SSH password authentication
+After=systemd-journald.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/bookstark-ssh-alert
+TimeoutStartSec=50s
+StateDirectory=bookstark-ssh-alert
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/bookstark-ssh-alert
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only

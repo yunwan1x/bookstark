@@ -1,0 +1,266 @@
+{
+  "scenes": [
+    {
+      "id": "late-work",
+      "title": "临时加活",
+      "methods": [
+        {
+          "card": "work-priority",
+          "when": "不知道工作该怎么排时，先核对优先级。"
+        },
+        {
+          "card": "w-courage-lastminute",
+          "when": "知道不能帮，只是担心让对方失望时，先说能力边界。"
+        },
+        {
+          "card": "w-nvc-decline-request",
+          "when": "愿意提供一点帮助时，可以给一个具体可行的替代选项。"
+        }
+      ]
+    },
+    {
+      "id": "feedback",
+      "title": "收到负面反馈",
+      "methods": [
+        {
+          "card": "work-feedback",
+          "when": "不知道对方希望改哪里时，追问一个例子。"
+        },
+        {
+          "card": "w-burns-feedback-note",
+          "when": "反复在脑子里重播批评时，先区分评语和对自己的结论。"
+        },
+        {
+          "card": "w-crucial-meaning",
+          "when": "开始猜测对方对自己有意见时，先确认他否掉的是哪一部分。"
+        }
+      ]
+    },
+    {
+      "id": "mistake-in-meeting",
+      "title": "发言后反复回想",
+      "methods": [
+        {
+          "card": "work-spotlight",
+          "when": "担心别人都记住自己的失误时，先看它有没有影响决定。"
+        },
+        {
+          "card": "w-burns-catastrophe",
+          "when": "把一次漏讲想成整个项目要失败时，重新核对证据。"
+        },
+        {
+          "card": "w-courage-after-report",
+          "when": "事情已经交出去时，区分接下来能处理的事和别人的评价。"
+        }
+      ]
+    },
+    {
+      "id": "meeting-followthrough",
+      "title": "会议答应了却没人跟进",
+      "methods": [
+        {
+          "card": "w-crucial-decision",
+          "when": "讨论刚结束时，写清谁做什么、何时回看。"
+        },
+        {
+          "card": "mind-handoff-owner",
+          "when": "消息已经发到群里时，明确请一位负责人确认。"
+        },
+        {
+          "card": "mind-plus-visible-contributions",
+          "when": "任务有人接但进度仍不清楚时，让每个人写下实际交付和还缺什么。"
+        }
+      ]
+    },
+    {
+      "id": "child-start",
+      "title": "孩子不愿开始",
+      "methods": [
+        {
+          "card": "f-how-talk-homework",
+          "when": "孩子愿意做但迈不出第一步时，给两个都可行的起点。"
+        },
+        {
+          "card": "family-why",
+          "when": "一催就进入冲突时，先问卡住的原因。"
+        },
+        {
+          "card": "f-mindset-support",
+          "when": "孩子反复说学不会时，找一个他能尝试的具体环节。"
+        },
+        {
+          "card": "fogg-homework-compare-routines",
+          "when": "孩子愿意尝试，双方对开始方式有不同想法时，各试一种再一起回看。"
+        }
+      ]
+    },
+    {
+      "id": "parent-pause",
+      "title": "亲子情绪升级",
+      "methods": [
+        {
+          "card": "f-discipline-adult-pause",
+          "when": "自己快控制不住音量时，暂停自己的回应。"
+        },
+        {
+          "card": "f-whole-brain-overload",
+          "when": "环境太吵、孩子已明显难受时，先减少刺激。"
+        },
+        {
+          "card": "f-whole-brain-reconnect",
+          "when": "自己刚刚吼过孩子时，等平静后道歉并重开对话。"
+        }
+      ]
+    },
+    {
+      "id": "child-feedback",
+      "title": "孩子做完一项任务",
+      "methods": [
+        {
+          "card": "family-praise",
+          "when": "想鼓励继续尝试时，指出具体有效的策略。"
+        },
+        {
+          "card": "f-how-talk-specific",
+          "when": "想让孩子知道哪件事做对了时，描述可观察的成果。"
+        },
+        {
+          "card": "f-mindset-revision",
+          "when": "还需要改进时，同时说明标准和下一步可做的动作。"
+        }
+      ]
+    },
+    {
+      "id": "task-stuck",
+      "title": "任务迟迟没开始",
+      "methods": [
+        {
+          "card": "habit-start-small",
+          "when": "任务很清楚但第一步太大时，缩小到能立刻完成。"
+        },
+        {
+          "card": "procrastination-imperfect",
+          "when": "被完美要求卡住时，先明确这是草稿。"
+        },
+        {
+          "card": "procrastination-clarify",
+          "when": "交付口径没说清时，先确认结果和边界。"
+        }
+      ]
+    },
+    {
+      "id": "habit-interrupted",
+      "title": "计划断了或遇到阻碍",
+      "methods": [
+        {
+          "card": "atomic-missed-day",
+          "when": "昨天漏做，今天的条件恢复后，直接接回本来的动作。"
+        },
+        {
+          "card": "habit-fallback",
+          "when": "在障碍出现前，给这类常见情况设一个备用动作。"
+        },
+        {
+          "card": "woop-revise-condition",
+          "when": "已有备用动作却总用不上时，回来改触发条件。"
+        }
+      ]
+    },
+    {
+      "id": "missing-reply",
+      "title": "伴侣没回消息",
+      "methods": [
+        {
+          "card": "relationship-reply",
+          "when": "想把自己的请求说清楚时，给对方一个可协商的回复方式。"
+        },
+        {
+          "card": "miller-expectation",
+          "when": "已经开始把没回复理解成不在乎时，先核对自己的推断和期待。"
+        }
+      ]
+    },
+    {
+      "id": "argument-no-end",
+      "title": "伴侣争执难以收住",
+      "methods": [
+        {
+          "card": "gottman-pause-return",
+          "when": "双方音量都升高时，先约好恢复谈话的时间。"
+        },
+        {
+          "card": "gottman-repair",
+          "when": "说重话之后，承认刚才的说法并重新开口。"
+        },
+        {
+          "card": "miller-demand-withdraw",
+          "when": "一方越追问、另一方越想回避时，调整谈话节奏。"
+        }
+      ]
+    },
+    {
+      "id": "venting",
+      "title": "别人来吐槽",
+      "methods": [
+        {
+          "card": "mars-venus-listen-or-solve",
+          "when": "不确定对方要什么时，直接问是想被听见还是一起想办法。"
+        },
+        {
+          "card": "mind-after-vent",
+          "when": "发现自己习惯立刻说教时，先停一下再决定怎么接话。"
+        },
+        {
+          "card": "miller-ask-for-support",
+          "when": "自己是来求助的一方时，直接说此刻希望得到哪种支持。"
+        }
+      ]
+    },
+    {
+      "id": "buy-under-pressure",
+      "title": "优惠页面催你下单",
+      "methods": [
+        {
+          "card": "mind-anchor",
+          "when": "原价数字看起来很有说服力时，找独立的价格参照。"
+        },
+        {
+          "card": "mind-stock-countdown",
+          "when": "倒计时开始让你着急时，先分清是否原本就需要。"
+        },
+        {
+          "card": "mind-default",
+          "when": "已经准备付款时，核对续费和默认勾选。"
+        }
+      ]
+    },
+    {
+      "id": "projections",
+      "title": "总是低估任务耗时",
+      "methods": [
+        {
+          "card": "mind-estimate-outside",
+          "when": "做下一次整体估算时，用过去类似项目的真实时间作参照。"
+        },
+        {
+          "card": "procrastination-time",
+          "when": "某一环节反复拖长时，单独记录它的真实耗时再调整。"
+        }
+      ]
+    },
+    {
+      "id": "price-after-yes",
+      "title": "答应后发现条件变了",
+      "methods": [
+        {
+          "card": "mind-plus-extra-cost-after-yes",
+          "when": "先把新的总价或条款单独算一遍，再决定是否按新条件接受。"
+        },
+        {
+          "card": "mind-sunk-cost",
+          "when": "已经付过一部分时，把无法收回的支出和继续投入的价值分开。"
+        }
+      ]
+    }
+  ]
+}

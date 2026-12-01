@@ -1,0 +1,1224 @@
+{
+  "verification": [
+    {
+      "book": "thinking",
+      "edition": "2011 Farrar, Straus and Giroux 英文首版公开试读；2012 Penguin Books 英文版目录互校",
+      "basis": "核对 FSG 英文和中信 2012 简体第 1–38 章关键正文、结语及附录。按书目目录区分印刷起页与转录位置，并对照原论文和后续复现。",
+      "links": [
+        {
+          "label": "Macmillan 正文试读",
+          "url": "https://academic.macmillan.com/academictrade/9780374275631/thinkingfastandslow/"
+        },
+        {
+          "label": "第 1 章正文节选",
+          "url": "https://campusstore.miamioh.edu/thinking-fast-slow-1st-kahneman-daniel/bk/9780374275631"
+        },
+        {
+          "label": "Macmillan 官方阅读指南",
+          "url": "https://images.macmillan.com/folio-assets/readers-guides/9780374533557RG.pdf"
+        },
+        {
+          "label": "2011 首版馆藏目录",
+          "url": "https://openlibrary.org/books/OL24896701M/Thinking_fast_and_slow"
+        },
+        {
+          "label": "2012 版完整目录",
+          "url": "https://openlibrary.org/books/OL25426844M/Thinking_Fast_and_Slow"
+        },
+        {
+          "label": "早川书房日译下卷第 22–24 章试读",
+          "url": "https://www.hayakawa-online.co.jp/reader/main.html?cid=610359&u2=0000610359"
+        }
+      ],
+      "sections": [
+        {
+          "label": "引言及第 1 章｜两种思维",
+          "status": "mapped",
+          "note": "从可读引言和第一章定位两个功能角色的写法。行动卡以认知反思任务作延伸。",
+          "cards": [
+            "mind-plus-quick-total"
+          ]
+        },
+        {
+          "label": "第 2 章｜注意与努力",
+          "status": "new",
+          "note": "章节标题可查。以可定位的双任务研究综合支持错开任务这个应用，未核对本章全文。",
+          "cards": [
+            "mind-ver-end-call-before-entry"
+          ]
+        },
+        {
+          "label": "第 3 章 pp. 44–51｜自控与信念偏差",
+          "status": "new",
+          "note": "Penguin UK 官方试读覆盖这一段，信念偏差新增卡可回到公开正文复核。",
+          "cards": [
+            "mind-read-plausible-logic"
+          ]
+        },
+        {
+          "label": "第 3 章后段、第 4、6 章｜控制、联想和因果归纳",
+          "status": "mapped",
+          "note": "已逐章核高校英文转换稿关键论述；自我损耗、行为启动另附后续复现。"
+        },
+        {
+          "label": "第 5 章｜认知轻松",
+          "status": "new",
+          "note": "新增重复和熟悉感卡，用书外后续实验支持具体核查动作。",
+          "cards": [
+            "mind-ver-familiar-claim"
+          ]
+        },
+        {
+          "label": "第 7–8 章｜下判断与形成印象",
+          "status": "mapped",
+          "note": "只映射已查原始研究的光环效应和线索可靠性。",
+          "cards": [
+            "mind-plus-shine-dimensions",
+            "mind-plus-confidence-with-holes"
+          ]
+        },
+        {
+          "label": "第 9 章｜用易回答的问题替代难题",
+          "status": "new",
+          "note": "章节标题与可读引言对照，另用作者共同撰写的属性替代论文章节定位理论。",
+          "cards": [
+            "mind-ver-hard-question-first"
+          ]
+        },
+        {
+          "label": "第 10 章｜小数定律",
+          "status": "new",
+          "note": "可读引言介绍研究动机；与 1971 年原始调查文献互核。",
+          "cards": [
+            "mind-ver-first-two-wins"
+          ]
+        },
+        {
+          "label": "第 11–13 章｜锚定、可得性与风险印象",
+          "status": "mapped",
+          "note": "锚定与可得性有原研究支持；第 13 章的具体风险案例仍须另查。",
+          "cards": [
+            "mind-anchor",
+            "mind-headline-salience"
+          ]
+        },
+        {
+          "label": "第 14–16 章｜代表性、合取与基础率",
+          "status": "mapped",
+          "note": "原判定题和日常应用分开，主题对应目录与原始论文。",
+          "cards": [
+            "mind-project-base-rate",
+            "mind-plus-conjunction-shortlist"
+          ]
+        },
+        {
+          "label": "第 17–18 章｜均值回归与直觉预测",
+          "status": "mapped",
+          "note": "复盘卡关注看见重复测量波动与提高线索质量。",
+          "cards": [
+            "mind-plus-outlier-average",
+            "mind-plus-confidence-with-holes"
+          ]
+        },
+        {
+          "label": "第 19–20 章｜事后理解和预测有效性",
+          "status": "mapped",
+          "note": "用原研究区分结果已知后的确信与决策当时掌握的信息。",
+          "cards": [
+            "mind-plus-decision-journal",
+            "mind-plus-confidence-with-holes"
+          ]
+        },
+        {
+          "label": "第 21 章｜按固定规则合并分项评价",
+          "status": "new",
+          "note": "中英正文、作者回顾和独立元分析均可定位。新增活动评审卡，区分原定的汇总规则与新增约束。",
+          "cards": [
+            "mind-public-score-rule",
+            "mind-plus-shine-dimensions"
+          ]
+        },
+        {
+          "label": "第 22 章｜经验能否学到可靠线索",
+          "status": "new",
+          "note": "对照中英日正文及两位作者的期刊论文，新增变化后验小样的卡片，补足线索和反馈两个条件。",
+          "cards": [
+            "mind-public-intuition-feedback",
+            "mind-plus-confidence-with-holes"
+          ]
+        },
+        {
+          "label": "第 23 章｜外部视角",
+          "status": "mapped",
+          "note": "对应按过去可比任务估时的卡片。",
+          "cards": [
+            "mind-estimate-outside"
+          ]
+        },
+        {
+          "label": "第 24–25 章｜过度乐观与效用模型历史",
+          "status": "excluded",
+          "note": "保留书目主题定位，经济模型推导和高风险经济判断不转为日常操作建议。"
+        },
+        {
+          "label": "第 26–28 章｜前景、损失与禀赋",
+          "status": "mapped",
+          "note": "保留参照点及物品禀赋的可检验场景，避免用整本书为现实消费因果背书。",
+          "cards": [
+            "mind-renewal-loss",
+            "mind-plus-owned-unused"
+          ]
+        },
+        {
+          "label": "第 29 章｜确定性效应与得失下的选择模式",
+          "status": "new",
+          "note": "原书和累积前景理论原论文对应。新卡用于比较普通安排，把确定成本和未成时的影响列开。",
+          "cards": [
+            "mind-public-near-certain-option"
+          ]
+        },
+        {
+          "label": "第 30 章｜罕见事件与实际发生率",
+          "status": "new",
+          "note": "双语已定位书中案例并对照糖豆实验。新卡按口径和共同分母比较比率。",
+          "cards": [
+            "mind-headline-salience",
+            "mind-public-compare-event-rates"
+          ]
+        },
+        {
+          "label": "第 31 章｜将重复决定放在一起比较",
+          "status": "new",
+          "note": "核对原始选择题、原书适用条件与后续实验，新卡用可调整的时间安排示例。",
+          "cards": [
+            "mind-public-repeated-choice-cap"
+          ]
+        },
+        {
+          "label": "第 32 章｜心理记账与既有投入",
+          "status": "mapped",
+          "note": "沉没成本作为相关机制引用 Arkes 与 Blumer 的原研究。",
+          "cards": [
+            "mind-sunk-cost"
+          ]
+        },
+        {
+          "label": "第 33 章｜偏好反转",
+          "status": "new",
+          "note": "以 Hsee 的联合和单独评价实验支撑比较方法的原始依据。",
+          "cards": [
+            "mind-ver-compare-with-one-table"
+          ]
+        },
+        {
+          "label": "第 34 章｜选择框架与现实",
+          "status": "mapped",
+          "note": "用于识别真正互补、同口径的描述。",
+          "cards": [
+            "mind-compare-frame"
+          ]
+        },
+        {
+          "label": "第 35–38 章｜体验、故事与幸福感",
+          "status": "mapped",
+          "note": "已核高校英文转换稿第 319–342 页相关论述。卡片按片段重建普通活动，书中幸福感政策可保留为原书主题。",
+          "cards": [
+            "mind-plus-last-minute-review",
+            "mind-plus-rebuild-day"
+          ]
+        },
+        {
+          "label": "附录｜判断与选择论文",
+          "status": "mapped",
+          "note": "两篇附录收录判断启发式与选择框架论文。可得性卡另链接同主题的 1973 年原始研究。",
+          "cards": [
+            "mind-anchor",
+            "mind-compare-frame",
+            "mind-headline-salience"
+          ]
+        },
+        {
+          "label": "2012 简体正文｜第 1–38 章、结语与两篇附录",
+          "status": "mapped",
+          "note": "补核中译版关键段落，记录两处容易误读的研究条件，章节目录位置独立于浏览器重排页。",
+          "cards": [
+            "mind-ver-familiar-claim",
+            "mind-project-base-rate",
+            "mind-headline-salience",
+            "mind-compare-frame"
+          ]
+        },
+        {
+          "label": "第 24 章｜项目事前验尸法",
+          "status": "new",
+          "note": "对照简体正文和 Gary Klein 署名原文。产品补充负责人和回查时间。",
+          "cards": [
+            "mind-ver-before-project-fails"
+          ]
+        }
+      ]
+    },
+    {
+      "book": "influence",
+      "edition": "Harper Business，2021 扩充英文精装版，ISBN 9780062937650",
+      "basis": "以 Harper Business 2021 英文扩充版章序为底，对照 2022 西译、闾佳 2021 简体版正式书目与正文。关键章节、原始实验和纸本识别范围见公开正文核对。",
+      "links": [
+        {
+          "label": "作者机构的版本、ISBN 与章题说明",
+          "url": "https://cialdini.com/books/influence"
+        },
+        {
+          "label": "正规电子书预览与九章目录",
+          "url": "https://www.everand.com/book/501910192/Influence-New-and-Expanded-The-Psychology-of-Persuasion"
+        },
+        {
+          "label": "作者机构公开的原则说明",
+          "url": "https://cialdini.com/principles"
+        },
+        {
+          "label": "HarperCollins Ibérica 西译版目录与正规样章",
+          "url": "https://banrepcultural.overdrive.com/media/8773079"
+        },
+        {
+          "label": "2021 英文扩充版电子书｜美国国会图书馆",
+          "url": "https://lccn.loc.gov/2020058533"
+        }
+      ],
+      "sections": [
+        {
+          "label": "第 1 章｜线索启动与请求中的理由",
+          "status": "new",
+          "note": "可读试读定位线索启动和复印机研究。卡片改为核实一项请求的真实优先级。",
+          "cards": [
+            "mind-ver-ask-what-changes"
+          ]
+        },
+        {
+          "label": "第 2 章｜互惠",
+          "status": "mapped",
+          "note": "分别映射礼物和递减请求的原研究。",
+          "cards": [
+            "mind-gift-pressure",
+            "mind-plus-big-ask-small-ask"
+          ]
+        },
+        {
+          "label": "第 3 章｜喜好",
+          "status": "mapped",
+          "note": "区分偶然相似实验和作者机构概述的主观好感。",
+          "cards": [
+            "mind-plus-similar-background",
+            "mind-plus-pleasant-service"
+          ]
+        },
+        {
+          "label": "第 4 章｜社会认同",
+          "status": "mapped",
+          "note": "群体规范与参照对象分别使用现场研究。",
+          "cards": [
+            "mind-popular-option",
+            "mind-plus-ours-vs-all"
+          ]
+        },
+        {
+          "label": "第 5 章｜权威",
+          "status": "mapped",
+          "note": "服从与制服线索以不同研究定位；核验请求是应用。",
+          "cards": [
+            "mind-badge-check",
+            "mind-plus-uniform-request"
+          ]
+        },
+        {
+          "label": "第 6 章｜稀缺",
+          "status": "mapped",
+          "note": "商品价值判断与时间压力的场景明确属于应用。",
+          "cards": [
+            "mind-stock-countdown"
+          ]
+        },
+        {
+          "label": "第 7 章｜承诺与一致",
+          "status": "mapped",
+          "note": "先小后大与条件改变是不同请求过程，分别配对应实验。",
+          "cards": [
+            "mind-after-small-yes",
+            "mind-plus-extra-cost-after-yes"
+          ]
+        },
+        {
+          "label": "第 8 章｜共同身份",
+          "status": "mapped",
+          "note": "这是扩充版新增主题。卡片以作者框架提示如何保留独立意见。",
+          "cards": [
+            "mind-plus-same-team-pressure"
+          ]
+        },
+        {
+          "label": "第 9 章｜快速同意与信息时代",
+          "status": "mapped",
+          "note": "英语第 9 章的知觉线索论述、电视案例及小结已读，并与西译 PDF 第 468–479 页互核。",
+          "cards": [
+            "mind-stock-countdown",
+            "mind-popular-option",
+            "mind-ver-ask-what-changes"
+          ]
+        },
+        {
+          "label": "第 8 章｜参与制作如何影响后来的评审",
+          "status": "new",
+          "note": "简体版共同创作小节与相关原始实验摘要对照。卡片的统一评分和独立同事意见是场景改写。",
+          "cards": [
+            "mind-ver-rate-our-own-proposal"
+          ]
+        },
+        {
+          "label": "第 8 章｜行动合一和征求建议",
+          "status": "new",
+          "note": "2021 英文转录、2022 正式西译选段及原始研究互核。把游戏选数、立即留下帮忙和餐厅尝试意向逐项标明。",
+          "cards": [
+            "mind-public-synchrony-vote",
+            "mind-public-advice-purchase",
+            "mind-ver-rate-our-own-proposal"
+          ]
+        },
+        {
+          "label": "简体纸本｜社会认同、权威、稀缺、联盟",
+          "status": "new",
+          "note": "见闾佳译本首印版权页和第 135、185、213、263、404–405 页书影。已对照餐厅现场实验、服从原论文、点按及齐步走原论文。",
+          "cards": [
+            "mind-popular-option",
+            "mind-badge-check",
+            "mind-stock-countdown",
+            "mind-public-synchrony-vote"
+          ]
+        },
+        {
+          "label": "简体纸本及正文｜促销赠礼、喜好、拒绝选项和联盟防范",
+          "status": "new",
+          "note": "简体纸本实读第 74–75、129、271、438 页，第 433 页为纸本目录定位。防范内容按纸本、简体重排和英文正文互核。另核英文扩充版第 7 章第 360–361 页实拍及学生问卷原论文。",
+          "cards": [
+            "mind-gift-pressure",
+            "mind-plus-pleasant-service",
+            "mind-public-give-refusal-script",
+            "mind-plus-same-team-pressure",
+            "mind-after-small-yes"
+          ]
+        },
+        {
+          "label": "第 8 章防范｜准则措辞、任务指标与书面复核承诺",
+          "status": "mapped",
+          "note": "核到扩充西译防范小节与注 116，复核三项实验公开注册及安全驾驶小牌原始数据。闾佳简体第 433–437 页纸本继续查。",
+          "cards": [
+            "mind-plus-same-team-pressure",
+            "mind-after-small-yes"
+          ]
+        }
+      ]
+    },
+    {
+      "book": "social-psych",
+      "edition": "McGraw Hill 第 14 版国际版（ISBN 9781266024221），与作者公开章目互校",
+      "basis": "按扫描版权页确认 2016 简体第 11 版并逐章核对关键正文。另对照第 13 版西语教材、第 14 版英文可读选段与实证论文。",
+      "links": [
+        {
+          "label": "McGraw Hill 第 14 版",
+          "url": "https://www.mheducation.com.sg/social-psychology-ise-9781266024221-asia-group"
+        },
+        {
+          "label": "Jean Twenge 的公开章目",
+          "url": "https://www.jeantwenge.com/social-psychology-book-by-dr-jean-twenge/"
+        },
+        {
+          "label": "馆藏与章目",
+          "url": "https://licbansalan.umindanao.edu.ph/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=11147"
+        },
+        {
+          "label": "McGraw Hill 美国站目录（另有再版）",
+          "url": "https://www.mheducation.com/highered/product/social-psychology-myers.html?viewOption=student"
+        },
+        {
+          "label": "第 13 版西译｜国立米拉格罗大学课程附件",
+          "url": "https://sga.unemi.edu.ec/media/archivomateria/2023/06/05/archivomaterial_202365165359.pdf"
+        },
+        {
+          "label": "第 14 版英文 Kindle 试读",
+          "url": "https://read.amazon.com/kp/embed?asin=B09HBJ8MW1&preview=newtab"
+        }
+      ],
+      "sections": [
+        {
+          "label": "第 1 章｜导论与研究方法",
+          "status": "new",
+          "note": "连续可读英文第 1–22 页。把抽样、措辞与分组设计用于读投票和读研究，措辞案例附原研究与独立复核。",
+          "cards": [
+            "mind-public-survey-wording",
+            "mind-default",
+            "miller-more-claims-check"
+          ]
+        },
+        {
+          "label": "第 2 章｜社会中的自我",
+          "status": "mapped",
+          "note": "聚光灯和虚假共识各有实验定位；未覆盖本章所有自我概念。",
+          "cards": [
+            "mind-outfit-after-event",
+            "mind-plus-assumed-average"
+          ]
+        },
+        {
+          "label": "第 3 章｜社会信念与判断",
+          "status": "mapped",
+          "note": "情境归因与标签后的判断，用各自原实验定位。 第 13 英文版公开转录的正文定位见「公开正文核对」。",
+          "cards": [
+            "mind-one-missed-reply",
+            "mind-plus-first-label"
+          ]
+        },
+        {
+          "label": "第 4 章｜行为与态度",
+          "status": "mapped",
+          "note": "认知失调示例用于检查理由变化，区分实验任务与应用。 第 13 英文版公开转录的正文定位见「公开正文核对」。",
+          "cards": [
+            "mind-plus-public-promise-belief"
+          ]
+        },
+        {
+          "label": "第 5 章｜遗传、文化与性别",
+          "status": "new",
+          "note": "增加跨文化优先询问实际偏好的情境。遗传与性别方面的详细讨论仍待正文核查。 第 13 英文版公开转录的正文定位见「公开正文核对」。",
+          "cards": [
+            "mind-ver-preferences-before-culture"
+          ]
+        },
+        {
+          "label": "第 6 章｜从众与服从",
+          "status": "mapped",
+          "note": "从众暂缓与权威服从模式分别查原实验。 第 13 英文版公开转录的正文定位见「公开正文核对」。",
+          "cards": [
+            "mind-quiet-vote",
+            "mind-badge-check"
+          ]
+        },
+        {
+          "label": "第 7 章｜说服",
+          "status": "mapped",
+          "note": "查论证质量以及信息源专业性的实验，本卡用于审视建议。 第 13 英文版公开转录的正文定位见「公开正文核对」。",
+          "cards": [
+            "mind-plus-strong-arguments"
+          ]
+        },
+        {
+          "label": "第 8 章｜群体影响",
+          "status": "mapped",
+          "note": "群体极化、个人贡献与在场表现分别取原资料。 第 13 英文版公开转录的正文定位见「公开正文核对」。",
+          "cards": [
+            "mind-group-chat-extreme",
+            "mind-plus-visible-contributions",
+            "mind-plus-practice-alone-first"
+          ]
+        },
+        {
+          "label": "第 9 章｜偏见",
+          "status": "mapped",
+          "note": "已转写自愿合作及群际接触的场景。 第 13 英文版公开转录的正文定位见「公开正文核对」。 同伴规范另用第 14 版导读定位及 Murrar 等的公开原始研究核对。",
+          "cards": [
+            "mind-plus-first-contact",
+            "mind-verified-welcome-new-member"
+          ]
+        },
+        {
+          "label": "第 10 章｜攻击行为",
+          "status": "mapped",
+          "note": "只转成日常冲突中暂缓回复的情境。 第 13 版正式西译已有对应正文。",
+          "cards": [
+            "mind-plus-pause-angry-thread"
+          ]
+        },
+        {
+          "label": "第 11 章｜吸引与亲密",
+          "status": "mapped",
+          "note": "使用随机座位研究支持增加认识机会；关系的其他章节内容另待正文。 第 13 版正式西译已有对应正文。",
+          "cards": [
+            "mind-plus-repeated-opening"
+          ]
+        },
+        {
+          "label": "第 12 章｜助人",
+          "status": "mapped",
+          "note": "责任分散研究与明确任务交接的应用分开。 第 13 版正式西译已有对应正文。",
+          "cards": [
+            "mind-handoff-owner"
+          ]
+        },
+        {
+          "label": "第 13 章｜冲突与和解",
+          "status": "mapped",
+          "note": "以共同目标的原现场研究对照小组协作。 第 13 版正式西译已有对应正文。",
+          "cards": [
+            "mind-plus-conflict-common-result"
+          ]
+        },
+        {
+          "label": "第 14 章｜临床社会心理",
+          "status": "excluded",
+          "note": "需要临床评估、咨询方法或治疗判断的原内容留给专业场景。 第 13 版正式西译已有对应正文。"
+        },
+        {
+          "label": "第 15 章｜法庭社会心理",
+          "status": "new",
+          "note": "以原研究补提问影响回忆的日常复盘方法；法律证据及司法程序不转卡。 第 13 版正式西译已有对应正文。",
+          "cards": [
+            "mind-ver-neutral-recall"
+          ]
+        },
+        {
+          "label": "第 16 章｜可持续未来",
+          "status": "mapped",
+          "note": "借节能现场证据映射一项行为反馈。其余政策与环境子主题尚待查正文。 第 13 版正式西译已有对应正文。",
+          "cards": [
+            "mind-plus-energy-good-baseline"
+          ]
+        },
+        {
+          "label": "2016 简体第 11 版｜纸书第 1–16 章定位",
+          "status": "mapped",
+          "note": "从聚光灯、归因和从众继续核到帮助行为、司法记忆和节能反馈。卡片同时标注书内例子与跨场景应用。",
+          "cards": [
+            "mind-outfit-after-event",
+            "mind-quiet-vote",
+            "mind-group-chat-extreme",
+            "mind-ver-neutral-recall",
+            "mind-plus-energy-good-baseline"
+          ]
+        },
+        {
+          "label": "第 7、8 章｜论据质量、个人贡献及群体极化",
+          "status": "new",
+          "note": "对照第 12 版英文正文和第 14 版卷首指南与目录，补录对应研究。第 14 版第 7、8 章的连续英文正文尚未获得。",
+          "cards": [
+            "mind-public-check-opposing-source",
+            "mind-plus-strong-arguments",
+            "mind-plus-visible-contributions",
+            "mind-group-chat-extreme"
+          ]
+        },
+        {
+          "label": "第 8、9 章｜讨论前后记忆与具体行为",
+          "status": "new",
+          "note": "核对第 13 版英文第 218 页和西译第 235、295 页、第 14 版卷首及原论文、平台公告。纠正回忆方向，补测试市场限制。",
+          "cards": [
+            "mind-group-chat-extreme",
+            "mind-plus-first-label",
+            "mind-public-verify-neighbor-post"
+          ]
+        },
+        {
+          "label": "第 12 章｜时间压力与相互冲突的责任",
+          "status": "new",
+          "note": "读正式西译第 13 版第 403–405 页、1973 原论文和 1978 期刊摘要。英文第 14 版第 360 页目前只核到目录。",
+          "cards": [
+            "mind-help-before-meeting"
+          ]
+        },
+        {
+          "label": "第 15 章｜从初次观察到之后的把握",
+          "status": "new",
+          "note": "已核第 14 版目录和卷首、原案件文书、第 13 版西译正文和研究。英文第 14 版第 436–440 页仍待正文。",
+          "cards": [
+            "mind-ver-neutral-recall",
+            "mind-check-first-confidence"
+          ]
+        },
+        {
+          "label": "第 12 章｜旁观者人数、沉默和是否报告",
+          "status": "new",
+          "note": "对读第 13 版正式西译第 397、399–401 页，核对两篇原始实验与历史档案研究，记录第 14 版英文正文的查阅缺口。",
+          "cards": [
+            "mind-check-silent-understanding",
+            "mind-handoff-owner"
+          ]
+        },
+        {
+          "label": "第 15 章｜停牌辨认、访谈重判与回忆来源",
+          "status": "new",
+          "note": "对读西译第 13 版和简体第 11 版的题图、百分比与原论文。补核在线复现、事后警示和同一批访谈在不同分类规则下的差别。",
+          "cards": [
+            "mind-ver-neutral-recall"
+          ]
+        },
+        {
+          "label": "第 15 章｜想象的指标、重述与听众判断",
+          "status": "new",
+          "note": "对读两版纸页和公开论文，核对信念、回忆、陈述与归责的区别。",
+          "cards": [
+            "mind-report-tone-check",
+            "mind-ver-neutral-recall",
+            "mind-check-first-confidence"
+          ]
+        },
+        {
+          "label": "第 15 章｜儿童访谈 58% 的统计范围",
+          "status": "new",
+          "note": "用 Ceci 的公开章文与迈尔斯另一教材核对范围，补两篇不同任务的原始论文。1994 年论文的原始计数表仍待查。",
+          "cards": [
+            "f-whole-brain-shared-photo-story",
+            "mind-ver-neutral-recall"
+          ]
+        },
+        {
+          "label": "第 15 章｜两份 1994 报告、两年随访及计数单位",
+          "status": "new",
+          "note": "厘清 58% 与最初研究的归属，核原团队两年随访和另外的儿童访谈实验。后续论文描述原研究为 96 人，58% 的原始计数表仍待查。",
+          "cards": [
+            "f-whole-brain-shared-photo-story",
+            "mind-ver-neutral-recall"
+          ]
+        },
+        {
+          "label": "第 15 章｜按人计的 58% 与按事件判断计的 25%–44%",
+          "status": "mapped",
+          "note": "对照迈尔斯另一书第 74 页和原研究合著者的公开回顾，核对两套提问流程、观察间隔和指标。1994 年原刊的计数表继续查。",
+          "cards": [
+            "f-whole-brain-shared-photo-story",
+            "mind-ver-neutral-recall"
+          ]
+        }
+      ]
+    },
+    {
+      "book": "toads",
+      "edition": "Routledge 英文版公开预览（电子版 DOI 10.4324/9780203136096）",
+      "basis": "Routledge 1998 原作的 2009 英文电子版公开副本和出版社试读已逐章定位，现有中文等译本按自己的页码并列。卡片借用故事中的互动，相关沟通分析模型另列出处。",
+      "links": [
+        {
+          "label": "正版预览的目录与第 1 章正文",
+          "url": "https://api.pageplace.de/preview/DT0400.9781134687169_A24600151/preview-9781134687169_A24600151.pdf"
+        },
+        {
+          "label": "Routledge 出版说明",
+          "url": "https://www.routledge.com/Counselling-for-Toads-A-Psychological-Adventure-1st-Edition/Board/p/book/9780415174299"
+        },
+        {
+          "label": "Berne 沟通分析原文",
+          "url": "https://doi.org/10.1176/appi.psychotherapy.1958.12.4.735"
+        }
+      ],
+      "sections": [
+        {
+          "label": "第 1 章｜察觉困境，也留自主空间",
+          "status": "new",
+          "note": "公开章文描写鼹鼠想按自己的方式尝试，以及拜访时察觉朋友的状态。这里只借鉴反思主题和日常询问。",
+          "cards": [
+            "mind-ver-room-to-try",
+            "mind-plus-offer-a-listen"
+          ]
+        },
+        {
+          "label": "第 2 章｜朋友寻找帮助",
+          "status": "mapped",
+          "note": "只能读到章首，出版说明补有主人公开始寻求支持的叙事方向。未核对章节完整对话。",
+          "cards": [
+            "mind-plus-offer-a-listen"
+          ]
+        },
+        {
+          "label": "第 3 章｜与咨询师初次见面",
+          "status": "mapped",
+          "note": "依据章名及出版简介。卡片仅帮助准备普通支持性对话，源内咨询过程尚待全文核。",
+          "cards": [
+            "mind-plus-start-support-session"
+          ]
+        },
+        {
+          "label": "第 4 章｜小说人物的心理困境",
+          "status": "excluded",
+          "note": "不依小说人物作临床诊断、自测或治疗建议。"
+        },
+        {
+          "label": "第 5 章｜辨认旧经验引发的反应",
+          "status": "mapped",
+          "note": "简体副本第 36–49 页，已核对第 5 章的关键情节。"
+        },
+        {
+          "label": "第 6–7 章｜童年经历与反抗式回应",
+          "status": "mapped",
+          "note": "章目与作者导读可定位；卡片从 Berne 理论延伸当下沟通练习。",
+          "cards": [
+            "mind-plus-old-rule-now",
+            "mind-plus-impulse-vs-proposal"
+          ]
+        },
+        {
+          "label": "第 8–10 章｜暂缓答复、反复的互动与倾听",
+          "status": "mapped",
+          "note": "简体副本补核第 8、10 章关键正文；第 9 章另有韩译第 98–99、108–109 页公开书摘。"
+        },
+        {
+          "label": "第 11 章｜当下的回应选择",
+          "status": "mapped",
+          "note": "已核陈赢 2020 简体第三印公开翻页第 85–88 屏，书中人物的理论说法和卡片实际可选的下一步分别记录。",
+          "cards": [
+            "mind-heard-a-should",
+            "mind-plus-old-rule-now"
+          ]
+        },
+        {
+          "label": "第 12 章｜选择怎样说自己的经历",
+          "status": "mapped",
+          "note": "已核简体公开转录第 12 章叙述与倾听场景。纸本印刷页待核。"
+        },
+        {
+          "label": "第 13–14 章｜熟悉的关系预期与互动模式",
+          "status": "mapped",
+          "note": "已核陈赢 2020 简体第三印翻页第 105–107、120–121 屏，含四种组合以及蛤蟆表达异议的情节。",
+          "cards": [
+            "mind-plus-outside-familiar",
+            "mind-plus-same-story-roles",
+            "mind-argument-replay"
+          ]
+        },
+        {
+          "label": "第 15–16 章｜结束与重新开始",
+          "status": "mapped",
+          "note": "已对照英文本印刷第 65–66、77 页与简体第三印公开翻页第 123–125、144–145 屏。",
+          "cards": [
+            "mind-plus-close-and-continue"
+          ]
+        },
+        {
+          "label": "第 15–16 章｜主观感受回访与给兴趣留位置",
+          "status": "new",
+          "note": "陈赢简体第三印与 Routledge 英文版对读，可定位到末次会谈评分和业余剧团段。",
+          "cards": [
+            "mind-toads-feelings-scale",
+            "mind-toads-room-for-play"
+          ]
+        },
+        {
+          "label": "第 11、13–14 章｜自我状态、人生坐标与猜词示范",
+          "status": "new",
+          "note": "英简原文对照 Berne 1957、1964、1972 和 Ernst 专论，补量表开发、本地横断问卷与治疗试验摘要。卡片分别注明来源。",
+          "cards": [
+            "mind-heard-a-should",
+            "mind-plus-outside-familiar",
+            "mind-plus-same-story-roles",
+            "mind-argument-replay",
+            "mind-toads-ask-for-a-standard"
+          ]
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "id": "mind-ver-end-call-before-entry",
+      "domain": "mind",
+      "book": "thinking",
+      "model": "注意资源与双任务干扰",
+      "title": "一边回语音，一边登记数字总出错？",
+      "short": "把交叠的两件事错开",
+      "tags": [
+        "怕出错",
+        "做计划"
+      ],
+      "keywords": "注意资源 多任务 并行 记数字 语音 打断 录入 很忙",
+      "layout": "flow",
+      "diagramTitle": "把两个需要作判断的动作排成两段",
+      "nodes": [
+        [
+          "先完成",
+          "听完关键数字并记一笔"
+        ],
+        [
+          "停一下",
+          "确认自己听到的内容"
+        ],
+        [
+          "再开始",
+          "结束通话后逐项录入"
+        ]
+      ],
+      "action": "记下要确认的数字，等通话告一段落再录入。若两件事必须交替，切换前标记刚做到哪一步。",
+      "source": "Pashler（1994）双任务干扰",
+      "kind": "实验研究综述",
+      "evidence": "作者整理双任务实验，指出两件都需要选择反应的任务在时间上重叠时，处理速度或表现可能受到干扰。",
+      "limit": "实验多使用简化任务。实际干扰大小会因熟练度、相似性及任务安排而变。",
+      "url": "https://doi.org/10.1037/0033-2909.116.2.220",
+      "relatedBooks": [
+        "woop"
+      ],
+      "relatedMethods": [
+        {
+          "book": "woop",
+          "use": "如果打断经常发生，预设一句恢复指令，例如回到最后标记的一栏。"
+        }
+      ]
+    },
+    {
+      "id": "mind-ver-familiar-claim",
+      "domain": "mind",
+      "book": "thinking",
+      "model": "认知轻松与重复带来的熟悉感",
+      "title": "同一句话看过好多次，是不是看到证据了？",
+      "short": "熟悉的说法先查独立来源",
+      "tags": [
+        "担心",
+        "做决定"
+      ],
+      "keywords": "认知轻松 熟悉感 重复 虚假真实效应 传闻 查证 同一消息",
+      "layout": "flow",
+      "diagramTitle": "记录来源，再数独立证据",
+      "nodes": [
+        [
+          "看到几遍",
+          "先记出现的地方"
+        ],
+        [
+          "追原始出处",
+          "检查是否都转自同一条"
+        ],
+        [
+          "独立验证",
+          "找能解释数据的方法"
+        ]
+      ],
+      "action": "把传播量和独立证据数分开记。几个页面若来自同一次发帖，就算同一个出处。",
+      "source": "Fazio 等（2015）知识与重复陈述的真值判断",
+      "kind": "原始实验",
+      "evidence": "实验中，先前读过的陈述更容易得到较高的真实性评分，这种变化在一些参与者知道相关事实时也出现。",
+      "limit": "实验材料多为知识陈述。现实说法可信度应结合独立原始资料、信息质量和是否可以验证。",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26301795/",
+      "relatedBooks": [
+        "social-psych"
+      ],
+      "relatedMethods": [
+        {
+          "book": "social-psych",
+          "use": "若观点只在一个群体里互相转引，另找独立群体使用的原始资料核对。"
+        }
+      ]
+    },
+    {
+      "id": "mind-ver-hard-question-first",
+      "domain": "mind",
+      "book": "thinking",
+      "model": "属性替代",
+      "title": "问的是活动有没有学到东西，我怎么只记得好不好玩？",
+      "short": "把更容易回答的问题另列",
+      "tags": [
+        "做决定",
+        "做计划"
+      ],
+      "keywords": "属性替代 难回答 评价 学习目标 印象 满意度 好玩",
+      "layout": "flow",
+      "diagramTitle": "把容易想起的体验和真正要判断的问题分开",
+      "nodes": [
+        [
+          "容易回答",
+          "这场活动有趣吗"
+        ],
+        [
+          "原本要问",
+          "现在我能独立做哪一步"
+        ],
+        [
+          "找一条证据",
+          "不用提示完成一个小任务"
+        ]
+      ],
+      "action": "复盘前把目标写成可以观察的表现，例如「能不能独立解释清楚关键概念」。另留一栏记下体验感受。",
+      "source": "Kahneman 与 Frederick（2002）直觉判断中的属性替代",
+      "kind": "理论与研究综合",
+      "evidence": "作者综合研究提出，人在回答难判断的问题时，有时会用更容易形成的评价作为线索，并可能把它当成原答案。",
+      "limit": "好玩也可能是你重视的明确目标。将体验和学习表现分别保留，有助于选择下一次活动。",
+      "url": "https://doi.org/10.1017/CBO9780511808098.004"
+    },
+    {
+      "id": "mind-ver-first-two-wins",
+      "domain": "mind",
+      "book": "thinking",
+      "model": "小样本可靠性",
+      "title": "新方法连赢两次，要马上换掉旧流程吗？",
+      "short": "先记录分母和适用条件",
+      "tags": [
+        "做决定",
+        "做计划"
+      ],
+      "keywords": "小数定律 小样本 两次 成功 分母 波动 代表性 试点",
+      "layout": "flow",
+      "diagramTitle": "把“赢了几次”放回总次数与变化范围",
+      "nodes": [
+        [
+          "列全记录",
+          "几次成功，几次没有"
+        ],
+        [
+          "检查差异",
+          "任务难度或人是否变了"
+        ],
+        [
+          "选较小试点",
+          "再收一些可比结果"
+        ]
+      ],
+      "action": "给试点留一张短表，记录成功数、总次数和每次条件。先约好看哪些指标，再决定是否扩大使用。",
+      "source": "Tversky 与 Kahneman（1971）小数定律信念",
+      "kind": "调查与理论分析",
+      "evidence": "论文报告，受调查的部分研究人员把小样本的结果看得过于稳定，对重复实现原结果的机会估计过于乐观。",
+      "limit": "少量观察可以告诉你哪里值得继续试。做大范围改变之前还要考虑样本、成本及失败后果。",
+      "url": "https://doi.org/10.1037/h0031322",
+      "relatedBooks": [
+        "woop"
+      ],
+      "relatedMethods": [
+        {
+          "book": "woop",
+          "use": "愿意继续试时，给最常见的执行障碍留一个预案。"
+        }
+      ]
+    },
+    {
+      "id": "mind-ver-compare-with-one-table",
+      "domain": "mind",
+      "book": "thinking",
+      "model": "单独与联合评价的可评估性",
+      "title": "两个方案分开看都不错，怎么放在同一张表比较？",
+      "short": "按统一维度并排比较方案",
+      "tags": [
+        "做决定"
+      ],
+      "keywords": "联合评价 单独评价 可评估性 偏好反转 方案 比较 表格",
+      "layout": "compare",
+      "diagramTitle": "使用同一标准，再观察取舍",
+      "nodes": [
+        [
+          "单独看时",
+          "每个方案最显眼的优点"
+        ],
+        [
+          "并排看时",
+          "统一单位、成本和满足条件"
+        ]
+      ],
+      "action": "把两案的关键指标放到同一张表。先写下你最在意的两项，再看各方案是否达标。",
+      "source": "Hsee（1996）联合与单独评价下的偏好变化",
+      "kind": "原始实验",
+      "evidence": "部分实验中，人们分别评价选项和并排比较时，会因某些属性是否容易判断而改变偏好。",
+      "limit": "并排看也可能放大易量化的指标。若有难量化但重要的需求，可以另外写下来。",
+      "url": "https://doi.org/10.1006/obhd.1996.0077"
+    },
+    {
+      "id": "mind-ver-ask-what-changes",
+      "domain": "mind",
+      "book": "influence",
+      "model": "请求形式与理由的检验",
+      "title": "听到“因为很重要”，怎样判断这算具体理由？",
+      "short": "从理由形式回到具体条件",
+      "tags": [
+        "难拒绝",
+        "做决定"
+      ],
+      "keywords": "影响力 形式理由 因为 优先处理 请求 自动反应",
+      "layout": "flow",
+      "diagramTitle": "找能改变决定的具体信息",
+      "nodes": [
+        [
+          "听到理由",
+          "这件事非常重要"
+        ],
+        [
+          "问一个问题",
+          "影响谁，最晚几点处理"
+        ],
+        [
+          "重排条件",
+          "对照现有安排决定"
+        ]
+      ],
+      "action": "试一句「我先了解一下，到几点会影响谁的后续工作？」了解具体情况后再决定如何安排。",
+      "source": "Langer、Blank 与 Chanowitz（1978）请求场景中的理由形式",
+      "kind": "现场实验",
+      "evidence": "研究在复印机排队等场景改变请求形式。低成本请求中，提供理由的形式有时会影响答应的比例；较大请求中的结果不同。",
+      "limit": "实验任务与工作优先级不同。这里提供的是核对实际条件的提问，不把某个词当成通用说服规律。",
+      "url": "https://doi.org/10.1037/0022-3514.36.6.635",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "若两项确实冲突，带着核对过的影响请负责分工的人排优先级。"
+        }
+      ]
+    },
+    {
+      "id": "mind-ver-preferences-before-culture",
+      "domain": "mind",
+      "book": "social-psych",
+      "model": "文化差异中的个体与情境",
+      "title": "新同事的反馈方式和我不同，怎么了解他的偏好？",
+      "short": "直接问各自习惯的反馈方式",
+      "tags": [
+        "沟通",
+        "协作"
+      ],
+      "keywords": "文化 跨文化 沟通 反馈 偏好 个体 差异 自我",
+      "layout": "flow",
+      "diagramTitle": "从实际偏好找同一个合作约定",
+      "nodes": [
+        [
+          "见到的习惯",
+          "对方常在会后发文字"
+        ],
+        [
+          "询问偏好",
+          "当场聊或书面看更方便"
+        ],
+        [
+          "试一个约定",
+          "用两周看看效果"
+        ]
+      ],
+      "action": "问「你更希望我当面说、发文字，还是先发材料再聊？」一起选个方法，并约定遇到急事怎么办。",
+      "source": "Vignoles 等（2016）多国样本中的自我建构",
+      "kind": "跨文化实证研究",
+      "evidence": "研究用多国样本考察多种自我建构维度，结果显示单一的东西方二分不足以概括各地观察到的差异。",
+      "limit": "研究测量文化与自我建构的若干维度。某个人的反馈偏好需要具体询问，不能从国籍推出。",
+      "url": "https://doi.org/10.1037/xge0000175",
+      "relatedBooks": [
+        "nvc"
+      ],
+      "relatedMethods": [
+        {
+          "book": "nvc",
+          "use": "说明哪种反馈最方便自己理解，再把询问留成对方能选择的问题。"
+        }
+      ]
+    },
+    {
+      "id": "mind-ver-neutral-recall",
+      "domain": "mind",
+      "book": "social-psych",
+      "model": "提问措辞对回忆的影响",
+      "title": "小组复盘时，怎么少把自己的猜测带进别人的回忆？",
+      "short": "先问开放问题再对记录",
+      "tags": [
+        "沟通",
+        "协作"
+      ],
+      "keywords": "记忆 重建 目击 提问 措辞 开放问题 复盘 误导暗示 顺序",
+      "layout": "flow",
+      "diagramTitle": "先收各自的叙述，再比对记录",
+      "nodes": [
+        [
+          "开放地问",
+          "你最先看到或听到什么"
+        ],
+        [
+          "独立记录一次",
+          "写下看到或听到的事，标出不确定处。"
+        ],
+        [
+          "核对",
+          "看时间线、日志或书面记录"
+        ]
+      ],
+      "action": "请每个人在听到别人解释前，先写一两句自己看到或听到的经过，并标哪一段不确定。汇总时先看各自记录，再对时间线或日志。",
+      "source": "Loftus 与 Palmer（1974）；Wells 与 Bradfield（1998、1999）及 Wells 等（2003）",
+      "kind": "原始实验与复验",
+      "evidence": "交通影片实验发现，问法会改变速度估计及部分记忆报告。模拟辨认研究发现，事后确认反馈会抬高对自己原先把握的回报。在普通复盘中先各自记录，是根据这些实验设计的应用。",
+      "limit": "本卡用于普通协作复盘。法律调查、创伤或儿童保护中的取证应按专业流程处理。",
+      "url": "https://doi.org/10.1016/S0022-5371(74)80011-3",
+      "relatedBooks": [
+        "crucial"
+      ],
+      "relatedMethods": [
+        {
+          "book": "crucial",
+          "use": "在讨论责任或改进前，将可核实事实与各自的解释清楚分开。"
+        }
+      ]
+    },
+    {
+      "id": "mind-ver-room-to-try",
+      "domain": "mind",
+      "book": "toads",
+      "model": "支持与自主尝试",
+      "title": "别人一直好心替我做，我想自己练一次怎么说？",
+      "short": "和帮助者约一次自己尝试",
+      "tags": [
+        "沟通",
+        "难拒绝"
+      ],
+      "keywords": "蛤蟆先生 第一章 鼹鼠 河鼠 自主 支持 代劳 练习 同意",
+      "layout": "flow",
+      "diagramTitle": "保留支持，把其中一步留给自己",
+      "nodes": [
+        [
+          "谢对方",
+          "前两次你帮我弄清了流程"
+        ],
+        [
+          "选一小步",
+          "这次我想自己做开头"
+        ],
+        [
+          "约好求助",
+          "卡住再问你两分钟"
+        ]
+      ],
+      "action": "试一句「谢谢你之前教我。今天前两步我想自己做，真卡住了再请你提个醒。」",
+      "source": "de Board · 第 1 章公开试读",
+      "kind": "书中叙事主题／原创练习",
+      "evidence": "公开开篇描写，鼹鼠珍惜来自朋友的照料，同时希望有按自己方式尝试和犯错的空间。",
+      "limit": "适合低风险、可逐步练习的日常事项。若任务有权限或安全要求，仍按正式安排操作。",
+      "url": "https://api.pageplace.de/preview/DT0400.9781134687169_A24600151/preview-9781134687169_A24600151.pdf",
+      "relatedBooks": [
+        "courage",
+        "how-talk"
+      ],
+      "relatedMethods": [
+        {
+          "book": "courage",
+          "use": "可以先确认哪些步骤由自己决定，哪些仍需要负责人员同意。"
+        },
+        {
+          "book": "how-talk",
+          "use": "当自己处在帮助者位置时，也可以先给对方适量的尝试空间。"
+        }
+      ]
+    }
+  ],
+  "corrections": [
+    {
+      "card": "mind-plus-offer-a-listen",
+      "changes": {
+        "source": "de Board · 开篇公开试读与出版说明",
+        "evidence": "正版预览的首章可看到鼹鼠留意到朋友的异常状态。出版说明另介绍主人公之后寻求咨询支持；卡片中的询问是原创应用。",
+        "url": "https://api.pageplace.de/preview/DT0400.9781134687169_A24600151/preview-9781134687169_A24600151.pdf"
+      }
+    },
+    {
+      "card": "mind-plus-start-support-session",
+      "changes": {
+        "source": "de Board · 第 3 章目录与出版说明",
+        "evidence": "第 3 章的公开目录标示了第一次咨询，出版简介说明故事由咨询对话展开。卡片中的三项准备是为普通求助场景原创的写法。"
+      }
+    },
+    {
+      "card": "mind-plus-outside-familiar",
+      "changes": {
+        "source": "de Board · 第 13 章公开目录",
+        "evidence": "目录第 13 章的标题定位了熟悉世界不断重现的叙事主题。本卡借主题设计一个低成本核实练习。"
+      }
+    },
+    {
+      "card": "mind-plus-close-and-continue",
+      "changes": {
+        "source": "de Board · 第 15–16 章公开目录",
+        "evidence": "公开目录将尾声分为末次会谈和告别开始新阶段。本卡根据这一主题设计日常反思练习。"
+      }
+    }
+  ]
+}
