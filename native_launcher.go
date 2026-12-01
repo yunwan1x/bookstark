@@ -380,6 +380,7 @@ func (l *launcher) openLocal(password string) error {
 		return err
 	}
 	conf.LoadDefaults()
+	applyBuildMetadata()
 	conf.App.Mode = "release"
 	conf.App.DBPath = filepath.Join(dir, "bookstark.db")
 	conf.App.WebDAVDBPath = filepath.Join(dir, "bookstark-webdav.db")

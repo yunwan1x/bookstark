@@ -15,13 +15,6 @@ import (
 	"bookstark/services"
 )
 
-var (
-	buildTime string
-	gitCommit string
-	goVersion string
-	assetHash string
-)
-
 func main() {
 	// Containers and process supervisors collect application logs from stdout.
 	log.SetOutput(os.Stdout)
@@ -83,20 +76,7 @@ func main() {
 		return
 	}
 
-	// Set asset version for cache busting (content hash from build.py, fallback to commit/timestamp)
-	assetVer := assetHash
-	if assetVer == "" {
-		assetVer = gitCommit
-	}
-	if assetVer == "" {
-		assetVer = buildTime
-	}
-	if assetVer == "" {
-		assetVer = "dev"
-	}
-	conf.App.AssetVersion = assetVer
-	conf.App.BuildTime = buildTime
-	conf.App.GitCommit = gitCommit
+	applyBuildMetadata()
 
 	// Load per-file asset hashes for template ?v= cache busting
 	if EmbedFS.StaticFS != nil {

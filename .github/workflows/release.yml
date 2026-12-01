@@ -95,14 +95,14 @@ jobs:
           BASE="bookstark-client-$VERSION-$TARGET"
           case "$TARGET" in
             linux-amd64)
-              GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
-                -tags wails,production,gtk3,purego -ldflags="-s -w" -o client-stage/BookStark .
+              python3 build.py --build --goos linux --goarch amd64 \
+                --tags wails,production,gtk3,purego --output client-stage/BookStark
               cp native/README.md LICENSE client-stage/
               tar -czf "dist/$BASE.tar.gz" -C client-stage BookStark README.md LICENSE
               ;;
             windows-amd64)
-              GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
-                -tags wails,production -ldflags="-s -w -H windowsgui" -o client-stage/BookStark.exe .
+              python3 build.py --build --goos windows --goarch amd64 \
+                --tags wails,production --output client-stage/BookStark.exe
               cp native/README.md LICENSE client-stage/
               (cd client-stage && zip -q "../dist/$BASE.zip" BookStark.exe README.md LICENSE)
               ;;

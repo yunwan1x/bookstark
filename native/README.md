@@ -47,16 +47,16 @@ node tests/browser/redroid_native_gui_test.cjs
 
 ## 构建
 
-使用 Go 1.26 或更新版。桌面运行时使用系统 WebView。以下命令从仓库根目录执行。
+使用 Go 1.26 或更新版。桌面运行时使用系统 WebView。以下命令从仓库根目录执行，客户端构建时间显示在本地工作区页脚。
 
 ```sh
 mkdir -p artifacts
 
 # Windows x64（可从 Linux 交叉编译）。运行时使用 WebView2。
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags wails,production -trimpath -ldflags="-s -w -H windowsgui" -o artifacts/bookstark-wails-windows-amd64.exe .
+python3 build.py --build --goos windows --goarch amd64 --tags wails,production --output artifacts/bookstark-wails-windows-amd64.exe
 
 # Linux，示例目标为安装 GTK3 和 WebKitGTK 4.1 的环境
-go build -tags wails,production,gtk3,purego -trimpath -ldflags="-s -w" -o artifacts/bookstark-wails-linux .
+python3 build.py --build --tags wails,production,gtk3,purego --output artifacts/bookstark-wails-linux
 
 # macOS Apple Silicon（M 系列芯片）
 python3 native/build_macos.py --arch arm64

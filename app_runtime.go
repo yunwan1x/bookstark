@@ -9,6 +9,29 @@ import (
 	"bookstark/models"
 )
 
+var (
+	buildTime string
+	gitCommit string
+	goVersion string
+	assetHash string
+)
+
+func applyBuildMetadata() {
+	assetVersion := assetHash
+	if assetVersion == "" {
+		assetVersion = gitCommit
+	}
+	if assetVersion == "" {
+		assetVersion = buildTime
+	}
+	if assetVersion == "" {
+		assetVersion = "dev"
+	}
+	conf.App.AssetVersion = assetVersion
+	conf.App.BuildTime = buildTime
+	conf.App.GitCommit = gitCommit
+}
+
 func initDatabases() error {
 	if err := models.InitDB(conf.App.DBPath); err != nil {
 		return fmt.Errorf("init db: %w", err)

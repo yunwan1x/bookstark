@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -149,8 +150,9 @@ def main():
         library = project / "app/src/main/jniLibs" / args.abi / "libwails.so"
         library.parent.mkdir(parents=True)
         build_env = dict(os.environ, GOOS="android", GOARCH=goarch, CGO_ENABLED="1", CC=str(cc))
-        subprocess.run(["go", "build", "-p", "2", "-trimpath", "-tags", "wails,production",
-                        "-buildmode=c-shared", "-ldflags=-s -w", "-o", str(library), "."],
+        build_env.setdefault("GOFLAGS", "-p=2")
+        subprocess.run([sys.executable, "build.py", "--build", "--tags", "wails,production",
+                        "--buildmode", "c-shared", "--output", str(library)],
                        cwd=ROOT, env=build_env, check=True)
         gradle_env = dict(os.environ, ANDROID_HOME=str(sdk))
         mode = ["--offline"] if args.offline else []
