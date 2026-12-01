@@ -53,7 +53,18 @@
     <button type="button" class="home-button" id="homeActivityRetry" hidden>{{call .T "home.retry"}}</button>
   </section>
 </div>
-  <section class="home-quick"><h2>{{call .T "home.quick"}}</h2><a href="/books"><i class="fa-solid fa-book-open" aria-hidden="true"></i>{{call .T "nav.books"}}<span aria-hidden="true">↗</span></a><a href="/topics"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{call .T "nav.topics"}}<span aria-hidden="true">↗</span></a><a href="/bookmarks"><i class="fa-solid fa-bookmark" aria-hidden="true"></i>{{call .T "nav.bookmarks"}}<span aria-hidden="true">↗</span></a><a href="/nav"><i class="fa-solid fa-compass" aria-hidden="true"></i>{{call .T "nav.home"}}<span aria-hidden="true">↗</span></a></section>
+  <section class="home-untagged" aria-labelledby="homeUntaggedTitle" data-empty="{{call .T "home.untagged.empty"}}" data-failed="{{call .T "home.untagged.load_error"}}" data-retry="{{call .T "home.retry"}}" data-add-label="{{call .T "home.untagged.add_label"}}" data-save-error="{{call .T "home.untagged.save_error"}}">
+    <div class="home-content-heading">
+      <h2 id="homeUntaggedTitle" tabindex="-1">{{call .T "home.untagged.title"}}</h2>
+      <button type="button" class="home-untagged-action" id="homeUntaggedAll" hidden aria-haspopup="dialog" aria-controls="homeUntaggedDialog">{{call .T "home.view_all"}} →</button>
+    </div>
+    <p class="home-date-hint">{{call .T "home.untagged.subtitle"}}</p>
+    <div id="homeUntaggedPreview" aria-live="polite" aria-busy="true">
+      <div class="skeleton home-skeleton-line" aria-hidden="true"></div>
+      <div class="skeleton home-skeleton-line" aria-hidden="true"></div>
+      <div class="skeleton home-skeleton-line" aria-hidden="true"></div>
+    </div>
+  </section>
   </aside></div>
 </main>
 <dialog class="home-dialog home-calendar-drawer" id="homeCalendarDrawer" aria-labelledby="homeCalendarDrawerTitle">
@@ -63,6 +74,35 @@
     <button type="button" data-home-close autofocus aria-label="{{call .T "common.close"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
   </div>
   <div class="home-calendar-drawer-body" id="homeCalendarDrawerBody"></div>
+</dialog>
+<dialog class="home-dialog" id="homeUntaggedDialog" aria-labelledby="homeUntaggedDialogTitle">
+  <div class="home-dialog-head">
+    <h2 id="homeUntaggedDialogTitle" tabindex="-1">{{call .T "home.untagged.title"}}</h2>
+    <button type="button" data-home-close aria-label="{{call .T "common.close"}}">×</button>
+  </div>
+  <div id="homeUntaggedList" aria-live="polite"></div>
+  <div class="home-untagged-pages" id="homeUntaggedPages" hidden>
+    <button class="home-button" type="button" id="homeUntaggedPrev">{{call .T "pagination.prev"}}</button>
+    <span id="homeUntaggedPage" aria-live="polite"></span>
+    <button class="home-button" type="button" id="homeUntaggedNext">{{call .T "pagination.next"}}</button>
+  </div>
+</dialog>
+<dialog class="home-dialog" id="homeLabelDialog" aria-labelledby="homeLabelTitle">
+  <div class="home-dialog-head">
+    <h2 id="homeLabelTitle">{{call .T "home.untagged.add_label"}}</h2>
+    <button type="button" data-home-close aria-label="{{call .T "common.close"}}">×</button>
+  </div>
+  <p class="home-label-target" id="homeLabelTarget"></p>
+  <form id="homeLabelForm">
+    <label for="homeLabelName">{{call .T "home.untagged.label_name"}}</label>
+    <input id="homeLabelName" class="dialog-input" type="text" required maxlength="100" list="homeLabelOptions" autocomplete="off" autofocus>
+    <datalist id="homeLabelOptions"></datalist>
+    <p id="homeLabelError" role="alert" hidden></p>
+    <div class="home-label-actions">
+      <button type="button" class="home-button" data-home-close>{{call .T "common.cancel"}}</button>
+      <button type="submit" class="home-button home-label-save">{{call .T "common.save"}}</button>
+    </div>
+  </form>
 </dialog>
 <button type="button" class="mobile-fab" id="homeCreateFab" data-home-dialog="homeCreate" aria-label="{{call .T "home.new"}}" title="{{call .T "home.new"}}" aria-haspopup="dialog" aria-controls="homeCreate"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 <dialog class="home-dialog" id="homeCreate" aria-labelledby="homeCreateTitle"><div class="home-dialog-head"><h2 id="homeCreateTitle">{{call .T "home.create_title"}}</h2><button data-home-close aria-label="{{call .T "common.close"}}">×</button></div><p>{{call .T "home.create_hint"}}</p><div class="home-menu-grid"><a href="/notes?command=new-note">{{call .T "nav.create_note"}}</a><a href="/notes?command=new-article">{{call .T "nav.create_article"}}</a><a href="/notes?tab=tasks&command=new-task">{{call .T "nav.create_task"}}</a><a href="/books?command=new-book">{{call .T "nav.create_book"}}</a><a href="/bookmarks?command=new-bookmark">{{call .T "nav.create_bookmark"}}</a><a href="/topics?command=new-topic">{{call .T "nav.create_topic"}}</a></div></dialog>
@@ -97,6 +137,7 @@
 })();
 </script>
 <script id="homeScript" async src="/static/js/home.js?v={{assetVer "/static/js/home.js"}}"></script>
+<script defer src="/static/js/home-untagged.js?v={{assetVer "/static/js/home-untagged.js"}}"></script>
 {{template "footer" .}}
 </body>
 </html>

@@ -8,6 +8,60 @@ import (
 	"time"
 )
 
+type HomeUntaggedItem struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	Type  string `json:"type"`
+}
+
+func ListHomeUntagged(memberID, offset int64, limit int) ([]HomeUntaggedItem, error) {
+	rows, err := DB.Query(`
+		SELECT b.blog_id, b.blog_title, COALESCE(b.blog_type, 'article')
+		FROM md_blogs b
+		WHERE b.member_id = ? AND COALESCE(b.blog_type, 'article') IN ('note', 'article')
+		  AND NOT EXISTS (
+			SELECT 1 FROM md_label_relation r
+			JOIN md_label l ON l.label_id = r.label_id
+			WHERE r.resource_id = b.blog_id AND r.relation_type = 'blog'
+		  )
+		ORDER BY b.modify_time DESC, b.blog_id DESC
+		LIMIT ? OFFSET ?`, memberID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := []HomeUntaggedItem{}
+	for rows.Next() {
+		var item HomeUntaggedItem
+		if err := rows.Scan(&item.ID, &item.Title, &item.Type); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+// AddHomeLabel appends a label only to the active member's note or article.
+func AddHomeLabel(memberID, blogID int64, label string) error {
+	tx, err := DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var ownedID int64
+	err = tx.QueryRow(`SELECT blog_id FROM md_blogs
+		WHERE blog_id = ? AND member_id = ? AND COALESCE(blog_type, 'article') IN ('note','article')`, blogID, memberID).Scan(&ownedID)
+	if err != nil {
+		return err
+	}
+	if err := bindLabelsFromNamesTx(tx, ownedID, "blog", label); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // HomeItem deliberately contains no content, passwords, tokens or credentials.
 type HomeItem struct {
 	ID    int64  `json:"id"`

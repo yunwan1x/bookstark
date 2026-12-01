@@ -95,6 +95,71 @@ func TestHomeSummaryIsolationOrderAndLinks(t *testing.T) {
 	}
 }
 
+func TestHomeUntaggedQueueAndAppendLabel(t *testing.T) {
+	router, token := initAssetControllerTest(t)
+	admin, err := models.GetMemberByAccount(conf.App.AdminAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := &models.Member{Account: "untagged-other", Password: "test-only", Role: 1}
+	if err := other.Insert(); err != nil {
+		t.Fatal(err)
+	}
+	add := func(title, kind string, owner int64) int64 {
+		t.Helper()
+		blog := &models.Blog{BlogTitle: title, BlogIdentify: title, BlogType: kind, MemberID: owner, BlogContent: "PRIVATE_BODY"}
+		if err := blog.Insert(); err != nil {
+			t.Fatal(err)
+		}
+		return blog.BlogID
+	}
+	for i := range 20 {
+		add(fmt.Sprintf("note-%02d", i), "note", admin.MemberID)
+	}
+	article := add("recent-article", "article", admin.MemberID)
+	private := add("OTHER_PRIVATE", "note", other.MemberID)
+	post := func(id int64, label string) *httptest.ResponseRecorder {
+		return adminAssetRequest(router, token, http.MethodPost, fmt.Sprintf("/api/home/untagged/%d/label", id), map[string]string{"label": label})
+	}
+	first := adminAssetRequest(router, token, http.MethodGet, "/api/home/untagged", nil)
+	var response struct {
+		Data struct {
+			Items   []models.HomeUntaggedItem `json:"items"`
+			HasMore bool                      `json:"has_more"`
+		} `json:"data"`
+	}
+	if first.Code != 200 || !strings.Contains(first.Header().Get("Cache-Control"), "no-store") || strings.Contains(first.Body.String(), "PRIVATE") {
+		t.Fatalf("unsafe or failed queue response: %d %s", first.Code, first.Body.String())
+	}
+	if err := json.Unmarshal(first.Body.Bytes(), &response); err != nil || len(response.Data.Items) != 20 || !response.Data.HasMore ||
+		response.Data.Items[0].ID != article || response.Data.Items[0].Type != "article" {
+		t.Fatalf("unexpected first page: %+v (%v)", response, err)
+	}
+	second := adminAssetRequest(router, token, http.MethodGet, "/api/home/untagged?page=2", nil)
+	if err := json.Unmarshal(second.Body.Bytes(), &response); err != nil || second.Code != 200 || len(response.Data.Items) != 1 || response.Data.HasMore {
+		t.Fatalf("unexpected second page: %d %s (%v)", second.Code, second.Body.String(), err)
+	}
+	if w := post(private, "must stay private"); w.Code != 404 {
+		t.Fatalf("admin could label a different account's note: %d %s", w.Code, w.Body.String())
+	}
+	if w := post(article, "one,two"); w.Code != 400 {
+		t.Fatalf("separated label should fail: %d %s", w.Code, w.Body.String())
+	}
+	for _, name := range []string{"review", "second", "review"} {
+		if w := post(article, name); w.Code != 200 {
+			t.Fatalf("append label failed: %d %s", w.Code, w.Body.String())
+		}
+	}
+	tags, err := models.GetLabelsByResource(article, "blog")
+	if err != nil || len(tags) != 2 {
+		t.Fatalf("append should retain existing labels and be idempotent: %+v (%v)", tags, err)
+	}
+	w := adminAssetRequest(router, token, http.MethodGet, "/api/home/untagged", nil)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "recent-article") {
+		t.Fatalf("labeled article still in queue: %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestHomeAssetsIncludeSSHAndWebDAV(t *testing.T) {
 	router, token := initAssetControllerTest(t)
 	for i := 1; i <= 6; i++ {
