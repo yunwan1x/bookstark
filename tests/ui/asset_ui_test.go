@@ -540,10 +540,14 @@ func TestAdminAssetsWebDAVMobileAddButtonHiddenContract(t *testing.T) {
 	}
 	cssText := string(css)
 
-	if !strings.Contains(cssText, "#panel-webdav #addWebdavBtn,\n  #settings-credentials #addCredentialBtn { display: none !important; }") {
+	if !strings.Contains(cssText, "#panel-webdav #addWebdavBtn,\n  #settings-credentials #addCredentialBtn { display: none; }") {
 		t.Fatalf("WebDAV mobile add button should be hidden by the mobile media rule")
 	}
-	if !strings.Contains(cssText, ".asset-mobile-fab { display: flex; }") {
-		t.Fatalf("mobile FAB should remain available on small screens")
+	html, err := os.ReadFile("templates/admin_assets.html")
+	if err != nil {
+		t.Fatalf("ReadFile(admin_assets.html) error = %v", err)
+	}
+	if !strings.Contains(string(html), `class="mobile-fab asset-hidden" id="assetMobileFab"`) {
+		t.Fatalf("assets should use the shared mobile FAB")
 	}
 }

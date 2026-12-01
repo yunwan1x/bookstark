@@ -14,10 +14,8 @@ func TestBookMobileUsesFabForCreate(t *testing.T) {
 	html := string(data)
 
 	for _, required := range []string{
-		".book-mobile-fab { display: none;",
-		".book-create-inline, .book-empty-create-inline { display: none !important; }",
-		".book-mobile-fab { display: flex; bottom: 12px; width: 44px; height: 44px; font-size: 18px; }",
-		`class="book-mobile-fab" onclick="openBookModal()"`,
+		"@media (max-width: 640px) {\n            .book-create-inline, .book-empty-create-inline { display: none !important; }",
+		`class="mobile-fab" onclick="openBookModal()"`,
 		`class="book-search-row flex gap-2"`,
 		`class="book-create-inline px-4 py-2 `,
 		`class="book-empty-create-inline text-blue-600`,

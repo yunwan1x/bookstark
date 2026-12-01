@@ -27,21 +27,27 @@
         });
     }
     function renderFilters() {
-        var box = document.getElementById('homeFilters'); box.replaceChildren();
+        var box = document.getElementById('homeFilters');
+        var scroll = box.parentElement.scrollLeft;
+        var focused = box.contains(document.activeElement) ? document.activeElement.dataset.homeFilter : '';
+        box.replaceChildren();
         if (!sections.some(function(s) { return s.key === activeFilter; }) && sections.length) activeFilter = sections[0].key;
         sections.forEach(function(section) {
             if (!modules[section.key]) return;
-            var button = el('button','home-filter',moduleName(section.key));
+            var selectedFilter = activeFilter === section.key;
+            var button = el('button','main-tab'+(selectedFilter?' active':''),moduleName(section.key));
             button.type = 'button'; button.dataset.homeFilter = section.key;
-            button.setAttribute('aria-pressed',String(activeFilter === section.key));
+            button.setAttribute('aria-pressed',String(selectedFilter));
             button.onclick = function() {
                 activeFilter = section.key;
                 if (grid.getAttribute('aria-busy') === 'true') { renderFilters(); renderSkeleton(); }
                 else render();
-                document.querySelector('[data-home-filter="' + activeFilter + '"]').focus();
+                box.querySelector('[data-home-filter="' + activeFilter + '"]').focus();
             };
             box.append(button);
         });
+        box.parentElement.scrollLeft = scroll;
+        if (focused) box.querySelector('[data-home-filter="' + focused + '"]')?.focus({preventScroll:true});
     }
 
     var now = new Date();
@@ -49,25 +55,44 @@
     function parseDate(value) { return new Date(value+'T12:00:00'); }
     var selected = '', limit = 10;
     var calendarMonth = new Date(now.getFullYear(),now.getMonth(),1), calendarView = 'day';
-    var activityCounts = {}, activityReady = false, clearingRecent = false;
+    var activityCounts = {}, activityState = 'loading', clearingRecent = false;
+    var calendar = document.getElementById('homeCalendar');
+    var calendarSidebar = document.getElementById('homeCalendarSidebar');
+    var calendarDrawer = document.getElementById('homeCalendarDrawer');
+    var calendarDrawerBody = document.getElementById('homeCalendarDrawerBody');
+    var calendarToggle = document.getElementById('homeCalendarToggle');
+    var activityRetry = document.getElementById('homeActivityRetry');
+    var mobileCalendar = window.matchMedia('(max-width: 640px)');
     function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
-    function selectDay(value) {
+    function moveCalendarToDate(value) {
+        var date = parseDate(value);
+        var month = new Date(date.getFullYear(), date.getMonth(), 1);
+        if (month.getTime() === calendarMonth.getTime()) return false;
+        calendarMonth = month;
+        return true;
+    }
+    function selectCalendarDate(value) {
+        if (calendarView === 'day' && moveCalendarToDate(value)) resetCalendarActivity();
         selected = value;
-        calendarMonth=new Date(parseDate(value).getFullYear(),parseDate(value).getMonth(),1);
-        syncDates(); load();
+        if (calendarDrawer.open) calendarDrawer.close();
+        syncDates();
+        load();
     }
     function dateButton(date, other) {
-        var value=dateKey(date), button=el('button','calendar-day'+(other?' other-month':'')+(value===dateKey(new Date())?' today':'')+(value===selected?' selected':''));
+        var value=dateKey(date), button=el('button','calendar-day'+(other?' other-month':'')+(value===dateKey(new Date())?' today':''));
         button.type='button';button.dataset.date=value;button.setAttribute('aria-pressed',String(value===selected));
         var count=Number(activityCounts[value])||0;
+        var activityReady = activityState === 'ready';
         button.dataset.level=String(activityReady?(count===0?0:count===1?1:count<=3?2:count<=7?3:4):0);
         var known=activityReady&&(!other||Object.prototype.hasOwnProperty.call(activityCounts,value));
-        var description=date.toLocaleDateString(english?'en-US':'zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})+' · '+(known?lt(count+' 条内容',''+count+' items'):lt('点击查看截至该日的内容','View content through this date'));
+        var description=date.toLocaleDateString(english?'en-US':'zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+        if (known) description+=' · '+lt(count+' 条内容', count+' items');
         button.setAttribute('aria-label',description);button.title=description;
         button.append(el('span','calendar-day-num',String(date.getDate())));
-        button.onclick=function(){selectDay(value);};return button;
+        button.onclick=function(){selectCalendarDate(value);};return button;
     }
     function renderCalendar() {
+        var activityReady = activityState === 'ready';
         document.getElementById('homeMonthTitle').textContent=calendarMonth.toLocaleDateString(english?'en-US':'zh-CN',calendarView==='month'?{year:'numeric'}:{year:'numeric',month:'long'});
         document.querySelectorAll('[data-home-view]').forEach(function(b){var active=b.dataset.homeView===calendarView;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
         document.getElementById('homeWeekdays').hidden=calendarView!=='day';
@@ -90,39 +115,73 @@
             }
             var maximum=Math.max.apply(null,periods.map(function(p){return p.count;}));
             periods.forEach(function(period){
-                var value=dateKey(period.end),startValue=dateKey(period.start),button=el('button','calendar-day home-calendar-period'+(selected===value?' selected':'')+(dateKey(now)>=startValue&&dateKey(now)<=value?' today':''));
+                var value=dateKey(period.end),startValue=dateKey(period.start),button=el('button','calendar-day home-calendar-period'+(dateKey(now)>=startValue&&dateKey(now)<=value?' today':''));
                 button.type='button';button.dataset.date=value;button.dataset.periodStart=startValue;
                 button.dataset.level=String(activityReady&&period.count?Math.max(1,Math.ceil(period.count/maximum*4)):0);
                 button.setAttribute('aria-pressed',String(selected===value));
                 var label=calendarView==='month'?period.start.toLocaleDateString(english?'en-US':'zh-CN',{month:'short'}):(period.start.getMonth()+1)+'/'+period.start.getDate()+' – '+(period.end.getMonth()+1)+'/'+period.end.getDate();
-                var countLabel=activityReady?lt(period.count+' 条',''+period.count+' items'):lt('加载中','Loading');
-                button.title=startValue+' – '+value+' · '+countLabel+' · '+lt('查看截至周期末的内容','View content through period end');
+                var countLabel=activityReady?lt(period.count+' 条',period.count+' items'):'';
+                button.title=startValue+' – '+value+(countLabel?' · '+countLabel:'')+' · '+lt('截至周期末','Through period end');
                 button.setAttribute('aria-label',button.title);
-                button.append(el('span','calendar-day-num',label),el('span','home-calendar-count',countLabel));
-                button.onclick=function(){selected=value;syncDates();load();};days.append(button);
+                button.append(el('span','calendar-day-num',label));
+                if (countLabel) button.append(el('span','home-calendar-count',countLabel));
+                button.onclick=function(){selectCalendarDate(value);};days.append(button);
             });
         }
-        document.getElementById('homeCalendar').setAttribute('aria-busy',String(!activityReady));
+        calendar.setAttribute('aria-busy',String(activityState === 'loading'));
+        activityRetry.hidden = activityState !== 'error';
         var periodName=calendarView==='week'?lt('当周','that week'):calendarView==='month'?lt('当月','that month'):lt('当日','that day');
-        document.getElementById('homeActivityHint').textContent=english?'Color shows items '+(sort==='created'?'created ':'last updated ')+periodName+' · Click to filter through period end':'颜色表示'+periodName+(sort==='created'?'创建':'最近更新')+'的内容数 · 点击查看截至'+(calendarView==='day'?'该日':'周期末')+'的内容';
+        var activityHint=english?'Color shows items '+(sort==='created'?'created ':'last updated ')+periodName:'颜色表示'+periodName+(sort==='created'?'创建':'最近更新')+'的内容数';
+        activityHint+=lt(' · 点击查看截至'+(calendarView==='day'?'该日':'周期末')+'的内容',' · Select to filter through period end');
+        document.getElementById('homeActivityHint').textContent=activityState==='error'?lt('活动热力图加载失败。','Could not load the activity heatmap.'):activityHint;
         document.getElementById('homePrevMonth').setAttribute('aria-label',calendarView==='month'?lt('上一年','Previous year'):lt('上一月','Previous month'));
         document.getElementById('homeNextMonth').setAttribute('aria-label',calendarView==='month'?lt('下一年','Next year'):lt('下一月','Next month'));
         if(focused){var target=days.querySelector('[data-date="'+focused+'"]');if(target)target.focus();}
     }
     function syncDates() {
         var dateStatus=document.getElementById('homeSelectedDate');
-        dateStatus.textContent=selected?lt('截至 ','Through ')+selected.replaceAll('-','/'):'';
+        var dateLabel=selected?parseDate(selected).toLocaleDateString(english?'en-US':'zh-CN',{year:'numeric',month:'long',day:'numeric'}):'';
+        dateStatus.textContent=selected?lt('截至 ','Through ')+dateLabel:'';
         dateStatus.parentElement.hidden=!selected;
-        document.getElementById('homeClearDate').hidden=!selected;
+        calendarToggle.dataset.filtered=String(Boolean(selected));
         renderCalendar();
     }
-    document.getElementById('homeClearDate').onclick=function(){selected='';syncDates();load();};
-    function refreshCalendar() {activityCounts={};activityReady=false;renderCalendar();load();}
+    function setCalendarLayout() {
+        if (mobileCalendar.matches) {
+            calendarDrawerBody.append(calendar);
+        } else {
+            if (calendarDrawer.open) calendarDrawer.close();
+            calendarSidebar.append(calendar);
+        }
+    }
+    mobileCalendar.addEventListener('change',setCalendarLayout);
+    setCalendarLayout();
+    calendarToggle.onclick=function() {
+        calendarDrawer.showModal();
+        calendarToggle.setAttribute('aria-expanded','true');
+        renderCalendar();
+    };
+    calendarDrawer.addEventListener('close',function() {
+        if (calendarDrawer.open) return;
+        calendarToggle.setAttribute('aria-expanded','false');
+        renderCalendar();
+        if (mobileCalendar.matches) calendarToggle.focus({preventScroll:true});
+    });
+    document.getElementById('homeClearDate').onclick=function(){
+        selected='';
+        syncDates();
+        var dateContext = mobileCalendar.matches ? calendarToggle : document.getElementById('homeSortToggle');
+        dateContext.focus({preventScroll:true});
+        load();
+    };
+    function resetCalendarActivity() {activityCounts={};activityState='loading';}
+    function refreshCalendar() {resetCalendarActivity();renderCalendar();load(calendarDrawer.open);}
+    activityRetry.onclick=refreshCalendar;
     document.querySelectorAll('[data-home-view]').forEach(function(b){b.onclick=function(){if(calendarView===b.dataset.homeView)return;calendarView=b.dataset.homeView;refreshCalendar();};});
     document.querySelectorAll('[data-home-current]').forEach(function(b){b.onclick=function(){var current=new Date();calendarMonth=new Date(current.getFullYear(),current.getMonth(),1);refreshCalendar();};});
     document.getElementById('homeLimit').onchange=function(){limit=Number(this.value);load();};
     [-1,1].forEach(function(delta){document.getElementById(delta<0?'homePrevMonth':'homeNextMonth').onclick=function(){if(calendarView==='month')calendarMonth.setFullYear(calendarMonth.getFullYear()+delta);else calendarMonth.setMonth(calendarMonth.getMonth()+delta);refreshCalendar();};});
-    document.getElementById('homeCalendar').addEventListener('keydown',function(e){
+    calendar.addEventListener('keydown',function(e){
         var button=e.target.closest('[data-date]');if(!button)return;
         if(calendarView!=='day'){
             var buttons=Array.from(document.querySelectorAll('#homeCalendarDays [data-date]')),columns=calendarView==='month'?3:2;
@@ -130,7 +189,15 @@
             if(step){e.preventDefault();var target=buttons[buttons.indexOf(button)+step];if(target)target.focus();}return;
         }
         var shift={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];
-        if(shift){e.preventDefault();var next=parseDate(button.dataset.date);next.setDate(next.getDate()+shift);selectDay(dateKey(next));var target=this.querySelector('[data-date="'+dateKey(next)+'"]');if(target)target.focus();}
+        if (!shift) return;
+        e.preventDefault();
+        var next=parseDate(button.dataset.date);
+        next.setDate(next.getDate()+shift);
+        var value=dateKey(next);
+        if (!calendarDrawer.open) selectCalendarDate(value);
+        else if (moveCalendarToDate(value)) refreshCalendar();
+        var target=calendar.querySelector('[data-date="'+value+'"]');
+        if (target) target.focus();
     });
     syncDates();
     function renderRecent(items, failed) {
@@ -145,8 +212,7 @@
             var icon=el('span','home-recent-icon'),glyph=el('i','fa-solid fa-'+type[0]);glyph.setAttribute('aria-hidden','true');icon.append(glyph);
             var copy=el('span','home-recent-copy');copy.append(el('strong','home-row-title',item.title||lt('未命名','Untitled')),el('span','home-date-hint',type[1]+(item.context?' · '+item.context:'')));
             var date=new Date(item.visited_at),time=el('time','',date.toLocaleString(english?'en-US':'zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}));time.dateTime=date.toISOString();
-            var arrow=el('i','fa-solid fa-chevron-right');arrow.setAttribute('aria-hidden','true');
-            link.append(icon,copy,time,arrow);box.append(link);
+            link.append(icon,copy,time);box.append(link);
         });
     }
     document.getElementById('homeRecentClear').onclick=async function(){
@@ -159,7 +225,7 @@
     };
     function appendCardHeader(card, sectionKey) {
         var m = modules[sectionKey];
-        card.dataset.section = sectionKey; card.style.setProperty('--home-accent', 'var(--color-primary)');
+        card.dataset.section = sectionKey;
         var head = el('div', 'home-card-head');
         var icon = el('span', 'home-card-icon'), glyph = el('i', 'fa-solid fa-' + m[1]);
         glyph.setAttribute('aria-hidden','true'); icon.append(glyph);
@@ -197,7 +263,10 @@
                     } catch (_) { return; }
                     a.target = '_blank'; a.rel = 'noopener noreferrer';
                 } else if (!item.url.startsWith('/') || item.url.startsWith('//')) return;
-                a.href = item.url; a.title = item.title || lt('未命名','Untitled'); a.append(el('span','home-row-title',a.title));
+                a.href = item.url; a.title = item.title || lt('未命名','Untitled');
+                var icon = el('i', 'fa-solid fa-' + m[1] + ' home-row-icon');
+                icon.setAttribute('aria-hidden', 'true');
+                a.append(icon, el('span','home-row-title',a.title));
                 if (item.badge) a.append(el('span','home-badge',({markdown:'MD',html:'HTML',blog:lt('文章 / 笔记','Article / Note'),book:lt('书籍','Book'),online:lt('在线','Online'),offline:lt('离线','Offline'),ssh:lt('SSH 主机','SSH host'),webdav:'WebDAV','加密':lt('加密','Protected'),'已完成':lt('已完成','Completed'),'待处理':lt('待处理','Pending')})[item.badge] || item.badge));
                 var date = el('time','',item.date ? item.date.slice(5) : ''); date.dateTime = item.date; date.title = item.date; a.append(date); li.append(a); list.append(li);
             });
@@ -208,7 +277,7 @@
         status.hidden = grid.childElementCount > 0;
         if (!grid.childElementCount) status.textContent = lt('暂无可用板块。','No sections available.');
     }
-    async function requestSummary(ticket) {
+    async function requestSummary(ticket, calendarOnly) {
         for (var attempt = 0; attempt < 2; attempt++) {
             var controller = new AbortController(); activeRequest = controller;
             // A cold browser may queue this behind fonts/common assets on slow links.
@@ -221,41 +290,55 @@
             } catch (err) {
                 // Only retry this read-only GET, once; never retry HTTP/business errors.
                 if (ticket !== sequence || attempt || (err.name !== 'AbortError' && err.name !== 'TypeError')) throw err;
-                status.textContent = lt('网络较慢，正在重试加载…','Slow connection. Retrying…');
+                if (!calendarOnly) status.textContent = lt('网络较慢，正在重试加载…','Slow connection. Retrying…');
             } finally { clearTimeout(timeout); }
         }
     }
-    async function load() {
+    async function load(calendarOnly) {
+        // A calendar refresh can replace a pending summary only if it also fills the list.
+        calendarOnly = calendarOnly === true && grid.getAttribute('aria-busy') !== 'true';
         var ticket = ++sequence;
         if (activeRequest) activeRequest.abort();
-        status.hidden = false; status.textContent = lt('正在加载最近的记录…','Loading recent records…'); retry.hidden = true; grid.setAttribute('aria-busy','true');
-        // Remove previous user's/stale records if authentication or loading fails.
-        renderSkeleton();
+        if (!calendarOnly) {
+            status.hidden = false; status.textContent = lt('正在加载最近的记录…','Loading recent records…'); retry.hidden = true; grid.setAttribute('aria-busy','true');
+            // Remove previous user's/stale records if authentication or loading fails.
+            renderSkeleton();
+        }
         try {
-            var result = await requestSummary(ticket);
+            var result = await requestSummary(ticket, calendarOnly);
             var response = result.response, data = result.data;
             if (ticket !== sequence) return;
             if (response.status === 401) { window.location.replace('/login'); return; }
             if (!response.ok || data.code !== 0 || !Array.isArray(data.sections)) throw new Error('home request failed');
+            activityCounts=data.activity||{};activityState='ready';renderCalendar();
+            if (calendarOnly) return;
             sections = data.sections;
             renderStats(data.stats);
-            activityCounts=data.activity||{};activityReady=true;renderCalendar();
             renderRecent(Array.isArray(data.recent)?data.recent:[]);
             render();
         } catch (err) {
             if (ticket !== sequence) return;
             console.warn('Home load failed:',err);
+            activityCounts={};activityState='error';renderCalendar();
+            if (calendarOnly) return;
             grid.replaceChildren();
             renderStats(null); document.getElementById('homeFilters').replaceChildren();
-            activityCounts={};activityReady=false;renderCalendar();renderRecent([],true);
+            renderRecent([],true);
             sections = []; status.hidden = false; status.textContent = err.name === 'AbortError' ? lt('请求超时，请重试','Request timed out. Please retry.') : lt('首页加载失败，请检查网络后重试。','Could not load your home page. Check your connection and retry.'); retry.hidden = false;
-        } finally { if (ticket === sequence) grid.setAttribute('aria-busy','false'); }
+        } finally { if (!calendarOnly && ticket === sequence) grid.setAttribute('aria-busy','false'); }
     }
-    document.querySelectorAll('[data-home-sort]').forEach(function (button) { button.onclick = function () {
-        if (sort === button.dataset.homeSort) return;
-        sort = button.dataset.homeSort;
-        document.querySelectorAll('[data-home-sort]').forEach(function (b) { b.setAttribute('aria-pressed',String(b === button)); b.classList.toggle('active',b === button); }); load();
-    }; });
+    document.getElementById('homeSortToggle').onclick = function () {
+        sort = sort === 'updated' ? 'created' : 'updated';
+        var byCreation = sort === 'created';
+        this.dataset.homeSort = sort;
+        this.setAttribute('aria-pressed', String(byCreation));
+        this.title = byCreation ? this.dataset.createdLabel : this.dataset.updatedLabel;
+        this.querySelector('i').className = 'fa-solid ' + (byCreation ? 'fa-file-circle-plus' : 'fa-clock-rotate-left');
+        document.getElementById('homeSortStatus').textContent = this.title;
+        resetCalendarActivity();
+        renderCalendar();
+        load();
+    };
     document.querySelectorAll('[data-home-dialog]').forEach(function (b) { b.onclick = function () {
         document.getElementById(b.dataset.homeDialog).showModal();
     }; });

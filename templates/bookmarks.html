@@ -97,10 +97,6 @@
             <!-- Pagination -->
             <div id="bm-pagination" class="bm-pagination" style="display:none"></div>
 
-            <!-- Add bookmark FAB (manage mode) -->
-            {{if .IsLoggedIn}}
-            <button id="bm-add-fab" onclick="BM.showBookmarkDialog()" class="bm-fab" aria-label="{{call .T "bookmark.fab"}}"><i class="fa-solid fa-plus"></i></button>
-            {{end}}
         </div>
 
         <!-- Desktop sidebar (≥768px) -->
@@ -130,6 +126,10 @@
         </aside>
         </div>
     </main>
+
+    {{if .IsLoggedIn}}
+    <button type="button" id="bm-add-fab" onclick="BM.showBookmarkDialog()" class="mobile-fab" aria-label="{{call .T "bookmark.fab"}}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+    {{end}}
 
     <!-- Mobile left drawer overlay -->
     <div id="bm-drawer-overlay" class="bm-drawer-overlay" onclick="BM.closeTagDrawer()" style="display:none"></div>
