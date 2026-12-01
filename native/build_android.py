@@ -40,6 +40,9 @@ def configure_host(root, abi, debug=False):
         bookstarkHost.installBridge();
         webView.setDownloadListener(bookstarkHost::download);''')
     shutil.copyfile(ROOT / 'native/BookStarkLinkBridge.java', java.parent / 'BookStarkLinkBridge.java')
+    assets = app / 'src/main/assets'
+    assets.mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / 'native/android-workspace-menu.js', assets / 'bookstark-workspace-menu.js')
     start = ("                // Handle wails.localhost requests\n"
              "                if (request.getUrl().getHost() != null &&")
     replace_once(java, start, '''                if (WAILS_HOST.equals(request.getUrl().getHost()) &&
@@ -49,11 +52,6 @@ def configure_host(root, abi, debug=False):
                 }
                 // Handle wails.localhost requests
                 if (request.getUrl().getHost() != null &&''')
-    replace_once(java, '        webView = findViewById(R.id.webview);',
-                 '''        webView = findViewById(R.id.webview);
-        findViewById(R.id.switch_workspace).setOnClickListener(view -> bookstarkHost.chooseWorkspace());
-        findViewById(R.id.native_back).setOnClickListener(view -> bookstarkHost.navigate(() -> { if (webView.canGoBack()) webView.goBack(); }));
-        findViewById(R.id.native_forward).setOnClickListener(view -> bookstarkHost.navigate(() -> { if (webView.canGoForward()) webView.goForward(); }));''')
     replace_once(java, 'public class MainActivity extends AppCompatActivity {',
                  'public class MainActivity extends AppCompatActivity {\n    private BookStarkLinkBridge bookstarkHost;')
     replace_once(java, 'webView.setWebChromeClient(new WebChromeClient() {',
@@ -78,10 +76,10 @@ def configure_host(root, abi, debug=False):
                  '''        webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 super.onPageStarted(view, url, icon);
-                bookstarkHost.trackWorkspace(url);
+                bookstarkHost.pageStarted(url);
             }''')
     replace_once(java, '                super.onPageFinished(view, url);',
-                 '                super.onPageFinished(view, url);\n                bookstarkHost.trackWorkspace(url);')
+                 '                super.onPageFinished(view, url);\n                bookstarkHost.pageFinished(url);')
     replace_once(java, '        super.onPause();', '''        super.onPause();
         android.webkit.CookieManager.getInstance().flush();
         if (webView != null) webView.evaluateJavascript("window.dispatchEvent(new Event('bookstark:background'))", null);''')
@@ -90,30 +88,6 @@ def configure_host(root, abi, debug=False):
     path_handler = app / "src/main/java/com/wails/app/WailsPathHandler.java"
     replace_once(path_handler, 'headers.put("Access-Control-Allow-Origin", "*");',
                  'headers.put("Content-Security-Policy", "frame-ancestors \'none\'");')
-    layout = app / "src/main/res/layout/activity_main.xml"
-    layout.write_text('''<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/main_container"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-        <Button android:id="@+id/native_back" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bookstark_back" />
-        <Button android:id="@+id/native_forward" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bookstark_forward" />
-        <Button android:id="@+id/switch_workspace" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bookstark_workspace" />
-    </LinearLayout>
-    <WebView android:id="@+id/webview"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-</LinearLayout>
-''', encoding="utf-8")
-    for locale, labels in [('values', ('Back', 'Forward', 'Workspace')), ('values-zh', ('返回', '前进', '工作区'))]:
-        resources = app / 'src/main/res' / locale
-        resources.mkdir(exist_ok=True)
-        (resources / 'bookstark.xml').write_text('<resources>' + ''.join(
-            f'<string name="bookstark_{key}">{label}</string>' for key, label in zip(('back', 'forward', 'workspace'), labels)
-        ) + '</resources>', encoding='utf-8')
 
 
 def android_template():

@@ -28,6 +28,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.HttpURLConnection;
@@ -55,6 +56,8 @@ public final class BookStarkLinkBridge {
     private WebView printView;
     private String workspaceOrigin;
     private String workspaceStartURL;
+    private String workspaceMenuScript;
+    private String workspaceMenuToken;
 
     private static class Transfer {
         File file;
@@ -79,7 +82,7 @@ public final class BookStarkLinkBridge {
                 request(message.getData());
             });
     }
-    public void trackWorkspace(String address) {
+    private void trackWorkspace(String address) {
         try {
             URI uri=new URI(address);
             if ("http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()) && uri.getPath().startsWith("/__bookstark/open/")) {
@@ -88,7 +91,32 @@ public final class BookStarkLinkBridge {
             }
         } catch(Exception ignored) {}
     }
-    public void chooseWorkspace() {
+    public void pageStarted(String address) {
+        workspaceMenuToken = null;
+        trackWorkspace(address);
+    }
+    public void pageFinished(String address) {
+        if (!isWebAddress(address) || !address.equals(webView.getUrl())) return;
+        trackWorkspace(address);
+        if (workspaceStartURL == null || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        if (workspaceMenuScript == null) {
+            try (InputStreamReader reader = new InputStreamReader(
+                    activity.getAssets().open("bookstark-workspace-menu.js"), StandardCharsets.UTF_8)) {
+                StringBuilder script = new StringBuilder();
+                char[] chunk = new char[2048];
+                int length;
+                while ((length = reader.read(chunk)) != -1) script.append(chunk, 0, length);
+                workspaceMenuScript = script.toString().trim();
+            } catch (Exception error) {
+                Log.w("BookStark", "Could not load the workspace menu", error);
+                return;
+            }
+        }
+        if (workspaceMenuToken == null) workspaceMenuToken = UUID.randomUUID().toString();
+        webView.evaluateJavascript(workspaceMenuScript + "(" + JSONObject.quote(workspaceMenuToken) + "," +
+            sameOrigin(workspaceOrigin) + ")", null);
+    }
+    private void chooseWorkspace() {
         if (workspaceStartURL != null) navigate(() -> webView.loadUrl(workspaceStartURL));
     }
     private static String originOf(String address) throws Exception {
@@ -159,6 +187,9 @@ public final class BookStarkLinkBridge {
                 if (args == null) args = new JSONObject();
                 switch (action) {
                     case "client": clientRequest(id,args); break;
+                    case "workspace-menu":
+                        if (workspaceMenuToken != null && workspaceMenuToken.equals(args.optString("token"))) chooseWorkspace();
+                        break;
                     case "open-external": openExternal(args.getString("url")); break;
                     case "finish-navigation": finishNavigation(args.getString("token"),args.optBoolean("allowed")); break;
                     case "clipboard-write":
