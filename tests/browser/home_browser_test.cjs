@@ -189,6 +189,19 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN;
     await page.goto(origin+'/home');await page.locator('[data-home-filter=tasks]').click();await page.waitForSelector('[data-section=tasks] .home-row');
     assert.ok((await page.locator('[data-section=tasks] .home-row').first().getAttribute('href')).includes('task_id='+task.task_id));
     await page.locator('[data-section=tasks] .home-row').first().click();await page.waitForSelector('[data-task-id="'+task.task_id+'"]');
+    const contentMenu=page.locator('[data-header-menu-id=header-knowledge-menu]');
+    const assetMenu=page.locator('[data-header-menu-id=header-assets-menu]');
+    assert.ok(await contentMenu.evaluate(link=>link.classList.contains('active')));
+    for (const tab of ['articles','notes','tasks']) {
+      await page.locator('#mainTabs [data-tab='+tab+']').click();
+      assert.equal(await page.locator('#header-knowledge-menu [data-notes-tab='+tab+'].active').count(),1);
+      assert.ok(await contentMenu.evaluate(link=>link.classList.contains('active')));
+      assert.ok(await assetMenu.evaluate(link=>!link.classList.contains('active')));
+    }
+    await page.goto(origin+'/books');
+    assert.equal(await assetMenu.getAttribute('aria-label'),'资产');
+    assert.ok(await assetMenu.evaluate(link=>link.classList.contains('active')));
+    assert.ok(await contentMenu.evaluate(link=>!link.classList.contains('active')));
     await page.goto(origin+'/home');await page.locator('[data-home-filter=articles]').click();await page.waitForSelector('[data-section=articles] .home-row');await page.locator('[data-section=articles] .home-row').first().click();await page.waitForSelector('.article-card');
     for (const section of ['books','topics','bookmarks']) {
       await page.goto(origin+'/home');await page.locator('[data-home-filter='+section+']').click();await page.waitForSelector('[data-section='+section+'] .home-row');
