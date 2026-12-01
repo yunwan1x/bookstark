@@ -54,8 +54,40 @@ window.BookStarkToolMarket={mount(main){
   try{pkg=await getPackage(id);}catch(err){if(err.message==='market_login_required'||err.status===401){if(!alive)return;if(!await U.marketLogin(marketSource,undefined,{signal:lifecycle.signal}))return;pkg=await getPackage(id);}else throw err;}
   if(!alive)return;
   const old=installed.find(x=>x.id===id);if(old?.revision===pkg.revision){status(t('已经是最新版本','Already up to date'));return;}
-  const p=pkg.permissions||{},d=modal(old?t('确认更新工具','Confirm tool update'):t('确认安装工具','Confirm tool installation'),'<div class="market-form"><h3>'+e(pkg.title)+' · '+e(version(pkg))+'</h3><p>'+t('来源：','Source: ')+e(marketSource)+'</p><div class="market-info">'+t('预计下载大小：','Estimated download size: ')+size(pkg.size)+'</div><h3>'+t('需要使用的能力','Required capabilities')+'</h3>'+BookStarkToolPermissions.list(p)+(old?'<p>'+t('更新保留已有使用数据。','Updates retain your existing data.')+'</p>':'')+'<p data-status role="status"></p><div class="market-actions">'+button(t('取消','Cancel'))+button((old?t('确认更新','Confirm update'):t('确认安装','Confirm installation'))+' · '+size(pkg.size),true)+'</div></div>');
-  const buttons=d.querySelectorAll('.market-actions button');buttons[0].onclick=()=>d.close();buttons[1].onclick=async()=>{buttons[1].disabled=true;d.querySelector('[data-status]').textContent=t('正在安装，请稍候…','Installing…');try{await store.install(pkg,old?.revision,old?.instance);d.close();await load();status(t('安装完成，可通过「已安装」筛选查看。','Installed. Use the Installed filter to find it.'));}catch(err){d.querySelector('[data-status]').textContent=errorText(err);buttons[1].disabled=false;}};
+  const progressMarkup='<div class="market-install-progress" hidden><p data-progress-label role="status"></p><progress aria-label="'+e(t('安装进度','Installation progress'))+'"></progress></div>';
+  const p=pkg.permissions||{},d=modal(old?t('确认更新工具','Confirm tool update'):t('确认安装工具','Confirm tool installation'),'<div class="market-form"><h3>'+e(pkg.title)+' · '+e(version(pkg))+'</h3><p>'+t('来源：','Source: ')+e(marketSource)+'</p><div class="market-info">'+t('预计下载大小：','Estimated download size: ')+size(pkg.size)+'</div><h3>'+t('需要使用的能力','Required capabilities')+'</h3>'+BookStarkToolPermissions.list(p)+(old?'<p>'+t('更新保留已有使用数据。','Updates retain your existing data.')+'</p>':'')+progressMarkup+'<p data-status role="status" hidden></p><div class="market-actions">'+button(t('取消','Cancel'))+button((old?t('确认更新','Confirm update'):t('确认安装','Confirm installation'))+' · '+size(pkg.size),true)+'</div></div>');
+  const [cancel,confirm]=d.querySelectorAll('.market-actions button'),close=d.querySelector('.bs-form-dialog-head button');
+  const progress=d.querySelector('.market-install-progress'),bar=progress.querySelector('progress'),label=progress.querySelector('[data-progress-label]'),error=d.querySelector('[data-status]');
+  let lastAnnouncement=0;
+  function showProgress({stage,completed=0,total=0}){
+   progress.hidden=false;
+   if(stage==='resources'&&total>0){
+    bar.max=total;bar.value=completed;
+    const now=Date.now();
+    if(completed===0||completed===total||now-lastAnnouncement>=250){
+     label.textContent=t('正在获取资源（'+completed+' / '+total+' 个）','Fetching resources ('+completed+' / '+total+')');
+     lastAnnouncement=now;
+    }
+    return;
+   }
+   bar.removeAttribute('value');
+   label.textContent=stage==='saving'?t('正在写入工具…','Saving tool…'):stage==='resources'?t('正在获取资源…','Fetching resources…'):t('正在准备安装…','Preparing installation…');
+  }
+  cancel.onclick=()=>d.close();
+  d.addEventListener('cancel',event=>{if(confirm.disabled)event.preventDefault();});
+  confirm.onclick=async()=>{
+   confirm.disabled=cancel.disabled=close.disabled=true;
+   error.hidden=true;
+   showProgress({stage:'preparing'});
+   try{
+    await store.install(pkg,old?.revision,old?.instance,showProgress);
+    d.close();await load();status(t('安装完成，可通过「已安装」筛选查看。','Installed. Use the Installed filter to find it.'));
+   }catch(err){
+    progress.hidden=true;error.hidden=false;
+    error.textContent=err.message==='install_interrupted'?t('未收到安装结果，请刷新工具列表确认安装状态。','Installation result was interrupted. Refresh the tool list to check its status.'):errorText(err);
+    confirm.disabled=cancel.disabled=close.disabled=false;
+   }
+  };
  }
  main.addEventListener('click',event=>{if(event.target.closest('a[data-tool-open]'))U.rememberMarketPosition();},{signal:lifecycle.signal});
  main.addEventListener('click',async event=>{const b=event.target.closest('[data-market-action]');if(!b||busy)return;const id=Number(b.dataset.id);BSActionDropdown.close(b.closest('.bs-action-dropdown'));if(b.dataset.marketAction==='details'){selected=id;render();return;}busy=true;try{if(['install','update'].includes(b.dataset.marketAction))await install(id);else if(b.dataset.marketAction==='uninstall'){const row=installed.find(x=>x.id===id);const d=modal(t('卸载工具','Uninstall tool'),'<div class="market-form"><p>'+e(row.title)+'</p><p class="market-muted">'+t('来源服务端：','Source server: ')+e(rowServer(row).origin)+'</p>'+U.check('keep',t('保留使用数据，重新安装时恢复','Keep data and restore it on reinstall'),true)+'<p role="status" data-status></p><div class="market-actions">'+button(t('取消','Cancel'))+button(t('确认卸载','Uninstall'),true)+'</div></div>');const buttons=d.querySelectorAll('.market-actions button');buttons[0].onclick=()=>d.close();buttons[1].onclick=async()=>{buttons[1].disabled=true;try{await store.remove(id,row.revision,row.instance,d.querySelector('[name=keep]').checked);d.close();await load();}catch(err){d.querySelector('[data-status]').textContent=errorText(err);buttons[1].disabled=false;}};}}catch(err){status(errorText(err));}finally{busy=false;}},{signal:lifecycle.signal});

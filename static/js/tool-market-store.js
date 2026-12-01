@@ -97,19 +97,45 @@
   const runtimeKey=id=>workspace+':'+String(id);
   const resourceKey=(id,kind,name)=>workspace+':'+String(id)+':'+kind+':'+String(name||'');
 
-  async function request(path,method='GET',body,headers){
+  const installProgressType='application/x-ndjson';
+
+  async function readInstallProgress(response,onProgress){
+    const reader=response.body.getReader(),decoder=new TextDecoder();
+    let pending='';
+    try{
+      for(;;){
+        const {done,value}=await reader.read();
+        if(done)throw Error('install_interrupted');
+        pending+=decoder.decode(value,{stream:true});
+        const lines=pending.split('\n');
+        pending=lines.pop();
+        for(const line of lines){
+          if(!line.trim())continue;
+          const event=JSON.parse(line);
+          if(event.stage==='done')return;
+          if(event.stage==='error')throw Error(event.error||'storage');
+          onProgress(event);
+        }
+      }
+    }finally{reader.releaseLock();}
+  }
+
+  async function request(path,method='GET',body,headers,onProgress){
     if(!authenticated)throw Error('login');
     if(navigator.onLine===false)throw new TypeError('offline');
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),150000);
     try{
       const options={method,cache:'no-store',signal:controller.signal,headers};
-      if(body!==undefined){options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
+      if(body!==undefined){options.headers={...headers,'Content-Type':'application/json'};options.body=JSON.stringify(body);}
       const response=await fetchWithCurrentCSRF('/api/tool-installs'+path,options);
       if(!response.ok){
         const error=await response.json().catch(()=>({}));
         const err=Error(response.status===401?'login':error.error||'storage');
         err.httpStatus=response.status;
         throw err;
+      }
+      if(onProgress&&response.headers.get('Content-Type')?.split(';')[0]===installProgressType){
+        return await readInstallProgress(response,onProgress);
       }
       return await response.json();
     }finally{clearTimeout(timer);}
@@ -293,8 +319,10 @@
     }
   }
 
-  async function install(pkg,expected,instance){
-    await request('/'+pkg.id,'PUT',{revision:pkg.revision,hash:pkg.hash||'',expected:expected||'',instance:instance||''});
+  async function install(pkg,expected,instance,onProgress){
+    const stream=typeof onProgress==='function'&&typeof ReadableStream!=='undefined'&&typeof ReadableStream.prototype.getReader==='function';
+    await request('/'+pkg.id,'PUT',{revision:pkg.revision,hash:pkg.hash||'',expected:expected||'',instance:instance||''},
+      stream?{Accept:installProgressType}:undefined,stream?onProgress:undefined);
     announce();
   }
 

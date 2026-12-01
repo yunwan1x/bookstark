@@ -28,8 +28,17 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
    const socket=await BookStark.sockets.connect({host:'127.0.0.1',port});
    const reader=socket.readable.getReader(),writer=socket.writable.getWriter(),input=new Uint8Array(600000);for(let i=0;i<input.length;i++)input[i]=i%251;
    await writer.write(input);const output=new Uint8Array(input.length);let offset=0;while(offset<output.length){const {value,done}=await reader.read();if(done)throw Error('early EOF');output.set(value,offset);offset+=value.length;}
-   const equal=output.every((byte,index)=>byte===input[index]);socket.close();await socket.closed;return {equal,bytes:offset,closed:socket.readyState};
-  },Number(process.env.BOOKSTARK_SOCKET_TEST_PORT));assert.deepEqual(socketResult,{equal:true,bytes:600000,closed:3});
+   const equal=output.every((byte,index)=>byte===input[index]);
+   const reused=new Uint8Array(6).subarray(1,5),raw=new Uint8Array([7,8]);
+   reused.set([0,32,24,0]);
+   const first=socket.send(reused);
+   reused.set([2,0,0,1]);
+   const second=socket.send(reused),third=socket.send(raw.buffer);
+   reused.fill(254);raw.fill(252);
+   await Promise.all([first,second,third]);
+   const queued=[];while(queued.length<10){const {value,done}=await reader.read();if(done)throw Error('early EOF');queued.push(...value);}
+   socket.close();await socket.closed;return {equal,bytes:offset,queued,closed:socket.readyState};
+  },Number(process.env.BOOKSTARK_SOCKET_TEST_PORT));assert.deepEqual(socketResult,{equal:true,bytes:600000,queued:[0,32,24,0,2,0,0,1,7,8],closed:3});
   await frame.locator('body').evaluate(()=>localStorage.setItem('permission-persistence','saved'));await page.waitForTimeout(400);await page.reload();await frame.locator('#ready').waitFor();assert.equal(await frame.locator('body').evaluate(()=>localStorage.getItem('permission-persistence')),'saved');
   await page.locator('#toolRuntimeMore [data-bs-action-dropdown-toggle]').click();await page.locator('#toolRuntimeInfo').click();await page.locator('dialog[open] .tool-permission-list').waitFor();await page.screenshot({path:out+'/03-runtime-capabilities.png',fullPage:true});await page.locator('dialog[open] button').last().click();
   await page.goto(origin+'/tools/run/9002');await frame.locator('#ready').waitFor();const denied=await frame.locator('body').evaluate(async()=>{let file,camera,socket;try{await BookStark.sockets.connect('127.0.0.1',22)}catch(err){socket=err.code}try{await BookStark.files.list()}catch(err){file=err.code}try{const stream=await navigator.mediaDevices.getUserMedia({video:true});stream.getTracks().forEach(t=>t.stop());camera='allowed'}catch(err){camera=err.name}return {file,camera,socket,cameraPolicy:document.featurePolicy.allowsFeature('camera'),clipboardPolicy:document.featurePolicy.allowsFeature('clipboard-write')}});

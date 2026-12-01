@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-func installToolResources(ctx context.Context, member, id int64, pkg marketTool, origin, base string, fetch toolpackage.Fetch) (string, []toolpackage.Asset, error) {
+func installToolResources(ctx context.Context, member, id int64, pkg marketTool, origin, base string, fetch toolpackage.Fetch, report func(completed, total int)) (string, []toolpackage.Asset, error) {
 	if pkg.Distribution != "files" {
 		return toolpackage.Build(ctx, pkg.Content, base, fetch)
 	}
@@ -63,6 +63,9 @@ func installToolResources(ctx context.Context, member, id int64, pkg marketTool,
 			}
 		}
 		resources = append(resources, toolpackage.Asset{Name: f.Name, MIME: f.MIME, Data: b})
+		if report != nil {
+			report(len(resources), len(pkg.Files))
+		}
 	}
 	if !entry || !(strings.HasSuffix(strings.ToLower(pkg.Entry), ".html") || strings.HasSuffix(strings.ToLower(pkg.Entry), ".htm")) {
 		return "", nil, fmt.Errorf("invalid entry")

@@ -586,9 +586,45 @@ func TestToolPackageWorkflowInstallsRemotePackageWithCompleteVerifiedTree(t *tes
 		t.Fatal("remote catalog or manifest request eagerly downloaded resources")
 	}
 	base := "/api/tool-installs/" + strconv.FormatInt(remoteID, 10)
-	w = adminAssetRequest(router, token, "PUT", base, map[string]any{"revision": manifest.Revision, "hash": manifest.Hash})
-	if w.Code != 200 {
+	body, err := json.Marshal(map[string]string{"revision": manifest.Revision, "hash": manifest.Hash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("PUT", base, bytes.NewReader(body))
+	req.Header.Set("Authorization", "Token "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/x-ndjson")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != 200 || !w.Flushed || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/x-ndjson") {
 		t.Fatalf("remote package installation: %d %s", w.Code, w.Body.String())
+	}
+	decoder := json.NewDecoder(w.Body)
+	for index := 0; index <= len(files)+2; index++ {
+		var event struct {
+			Stage            string
+			Completed, Total int
+		}
+		if err := decoder.Decode(&event); err != nil {
+			t.Fatalf("install progress event %d: %v", index, err)
+		}
+		switch index {
+		case len(files) + 1:
+			if event.Stage != "saving" {
+				t.Fatalf("expected saving stage, got %+v", event)
+			}
+		case len(files) + 2:
+			if event.Stage != "done" {
+				t.Fatalf("expected completed installation, got %+v", event)
+			}
+		default:
+			if event.Stage != "resources" || event.Completed != index || event.Total != len(files) {
+				t.Fatalf("invalid resource progress at %d: %+v", index, event)
+			}
+		}
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		t.Fatalf("unexpected data after completed installation: %v", err)
 	}
 	installed, err := models.GetInstalledTool(1, remoteID)
 	if err != nil || installed.ID != remoteID || installed.Distribution != "files" || installed.Revision != revision {

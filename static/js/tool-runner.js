@@ -121,10 +121,14 @@
     class ToolSocket extends EventTarget {
       constructor(id){super();this.id=id;this.readyState=0;this.binaryType='arraybuffer';this.bufferedAmount=0;this.pending=new Map();this.chain=Promise.resolve();this.closed=new Promise(resolve=>this.finish=resolve);}
       emit(type,event){this.dispatchEvent(event);if(typeof this['on'+type]==='function')this['on'+type](event);}
-      send(value){
+      async send(value){
+        // Protocol clients can reuse their send buffers before the queued write runs.
+        const view=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;
+        if(view&&view.byteLength>1024*1024)throw new DOMException('Socket write exceeds 1 MiB','QuotaExceededError');
+        const snapshot=view?.slice();
         const task=this.chain.then(async()=>{
           if(this.readyState!==1)throw Object.assign(Error('socket_closed'),{code:'socket_closed'});
-          const bytes=typeof value==='string'?new TextEncoder().encode(value):value instanceof Blob?new Uint8Array(await value.arrayBuffer()):value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;
+          const bytes=snapshot??(typeof value==='string'?new TextEncoder().encode(value):value instanceof Blob?new Uint8Array(await value.arrayBuffer()):null);
           if(!bytes)throw TypeError('Expected string, Blob, ArrayBuffer or typed array');
           if(bytes.byteLength>1024*1024)throw new DOMException('Socket write exceeds 1 MiB','QuotaExceededError');
           this.bufferedAmount+=bytes.byteLength;

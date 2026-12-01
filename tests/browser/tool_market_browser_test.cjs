@@ -172,7 +172,26 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   assert.equal((await context.request.get(origin+'/api/tool-market/'+id)).status(),200);
   const guest=await browser.newContext();assert.equal((await guest.request.get(origin+'/api/tool-market/'+id)).status(),401);await guest.close();
   await page.goto(origin+'/market?selected='+id);await page.locator('.market-card').waitFor();await page.locator('#marketDetail .market-install').waitFor();await page.locator('#marketDetail .market-icon .fa-brands.fa-github').waitFor();assert.equal(await page.locator('#marketDetail .market-icon').evaluate(el=>el.style.getPropertyValue('--tool-icon-color')),'#4f46e5');await page.screenshot({path:out+'/03-market-and-detail.png',fullPage:true});
-  await act('install',id).click();await page.locator('dialog[open]').waitFor();assert.match(await page.locator('dialog').textContent(),/需要使用的能力/);await page.getByRole('button',{name:/^确认安装/}).click();await until(async()=>(await api('/api/tool-installs')).tools.length===1);const appearanceInstall=(await api('/api/tool-installs')).tools[0];assert.equal(appearanceInstall.icon,'github');assert.equal(appearanceInstall.icon_style,'brands');assert.equal(appearanceInstall.icon_color,'#4f46e5');
+  await act('install',id).click();
+  const installDialog=page.locator('dialog[open]');
+  await installDialog.waitFor();assert.match(await installDialog.textContent(),/需要使用的能力/);
+  let resumeInstall;
+  const installPending=new Promise(resolve=>{resumeInstall=resolve;});
+  const installURL=origin+'/api/tool-installs/'+id;
+  await page.route(installURL,async route=>{
+   if(route.request().method()!=='PUT')return route.continue();
+   assert.equal(route.request().headers().accept,'application/x-ndjson');
+   await installPending;
+   await route.continue();
+  });
+  await installDialog.getByRole('button',{name:/^确认安装/}).click();
+  const installProgress=installDialog.getByRole('progressbar');
+  await installProgress.waitFor();assert.equal(await installProgress.getAttribute('value'),null);
+  await page.keyboard.press('Escape');assert.equal(await installDialog.isVisible(),true);
+  resumeInstall();
+  await installDialog.waitFor({state:'hidden'});
+  await page.unroute(installURL);
+  const appearanceInstall=(await api('/api/tool-installs')).tools[0];assert.equal(appearanceInstall.icon,'github');assert.equal(appearanceInstall.icon_style,'brands');assert.equal(appearanceInstall.icon_color,'#4f46e5');
   // Loading uses real installed identity before JavaScript, then a small launch state.
   const runtimePath='/tools/run/'+id+'?return='+encodeURIComponent('/market?status=installed&q=PDF');
   for(const [width,lang,theme]of [[1440,'zh','light'],[390,'zh','glass'],[320,'en','hud']]){
