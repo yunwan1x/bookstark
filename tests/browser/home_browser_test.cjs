@@ -34,7 +34,7 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN;
     await page.goto(origin+'/');
     await page.waitForSelector('#homeGrid[aria-busy=false] .home-card');
     assert.equal(await page.locator('.home-card').count(),1);
-    assert.equal(await page.locator('[data-home-filter]').count(),9);
+    assert.equal(await page.locator('[data-home-filter]').count(),8);
     assert.equal(await page.locator('#homeFilters.main-tabs .main-tab.active').getAttribute('data-home-filter'),'notes');
     const sort = page.locator('#homeSortToggle');
     assert.equal(await sort.getAttribute('aria-pressed'),'false');

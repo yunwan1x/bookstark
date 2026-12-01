@@ -105,7 +105,6 @@ type ExportBookmark struct {
 	Label       string `json:"label"`
 	IsPublic    int    `json:"is_public"`
 	IsPinned    int    `json:"is_pinned"`
-	NavVisible  int    `json:"nav_visible"`
 	CreateTime  string `json:"create_time"`
 	ModifyTime  string `json:"modify_time"`
 }
@@ -522,7 +521,7 @@ func exportBlogs(memberID int64) ([]ExportBlog, error) {
 }
 
 func exportBookmarks(memberID int64) ([]ExportBookmark, error) {
-	query := "SELECT title, url, description, favicon, order_sort, label, is_public, is_pinned, nav_visible, create_time, COALESCE(modify_time,'') FROM md_bookmark"
+	query := "SELECT title, url, description, favicon, order_sort, label, is_public, is_pinned, create_time, COALESCE(modify_time,'') FROM md_bookmark"
 	args := []interface{}{}
 	if memberID > 0 {
 		query += " WHERE member_id = ?"
@@ -538,13 +537,12 @@ func exportBookmarks(memberID int64) ([]ExportBookmark, error) {
 	var bookmarks []ExportBookmark
 	for rows.Next() {
 		var b ExportBookmark
-		var isPublic, isPinned, navVisible int
-		if err := rows.Scan(&b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &isPublic, &isPinned, &navVisible, &b.CreateTime, &b.ModifyTime); err != nil {
+		var isPublic, isPinned int
+		if err := rows.Scan(&b.Title, &b.URL, &b.Description, &b.Favicon, &b.OrderSort, &b.Label, &isPublic, &isPinned, &b.CreateTime, &b.ModifyTime); err != nil {
 			return nil, err
 		}
 		b.IsPublic = isPublic
 		b.IsPinned = isPinned
-		b.NavVisible = navVisible
 		bookmarks = append(bookmarks, b)
 	}
 	return bookmarks, rows.Err()
@@ -1759,8 +1757,8 @@ func importBookmarks(data *ExportData, targetMemberID int64, getStrategy func(st
 
 		now := time.Now()
 		res, err := tx.Exec(
-			"INSERT INTO md_bookmark (title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, nav_visible, create_time, modify_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			b.Title, b.URL, b.Description, b.Favicon, b.OrderSort, b.Label, targetMemberID, b.IsPublic, b.IsPinned, b.NavVisible, now, now,
+			"INSERT INTO md_bookmark (title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, create_time, modify_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			b.Title, b.URL, b.Description, b.Favicon, b.OrderSort, b.Label, targetMemberID, b.IsPublic, b.IsPinned, now, now,
 		)
 		if err != nil {
 			log.Printf("importBookmarks: 插入书签失败: %v", err)

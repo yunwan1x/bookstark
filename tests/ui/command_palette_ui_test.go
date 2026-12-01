@@ -33,7 +33,6 @@ func TestCommandPaletteHasCoreActionsAndSearchMappings(t *testing.T) {
 		"command('主机'",
 		"command('系统设置'",
 		"command('访问统计'",
-		"command('导航页', '/nav'",
 		"(data.tasks || []).forEach",
 		"(data.topics || []).forEach",
 		"href: '/topics?id=' + encodeURIComponent",

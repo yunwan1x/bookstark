@@ -635,6 +635,12 @@ NotesApp.prototype.switchTab = function(tab, opts) {
     }
     this.activeTab = tab;
     if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('tab', tab);
+    var isTasksTab = tab === 'tasks';
+    document.querySelector('[data-header-menu-id="header-knowledge-menu"]')?.classList.toggle('active', !isTasksTab);
+    document.querySelector('[data-header-menu-id="header-assets-menu"]')?.classList.toggle('active', isTasksTab);
+    document.querySelectorAll('#main-nav [data-notes-tab]').forEach(function(item) {
+        item.classList.toggle('active', item.dataset.notesTab === tab);
+    });
     // Update tab buttons
     document.querySelectorAll('#mainTabs .main-tab').forEach(function(t) {
         t.classList.toggle('active', t.dataset.tab === tab);
@@ -647,7 +653,6 @@ NotesApp.prototype.switchTab = function(tab, opts) {
     document.querySelectorAll('.tab-search').forEach(function(el) {
         el.style.display = el.dataset.tab === tab ? '' : 'none';
     });
-    var isTasksTab = tab === 'tasks';
     var notesSidebarPanel = document.getElementById('notesSidebarPanel');
     if (notesSidebarPanel) notesSidebarPanel.style.display = '';
     var sidebarTags = document.getElementById('sidebarTags');

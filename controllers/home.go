@@ -110,8 +110,8 @@ func HomeSummary(c *gin.Context) {
 	}
 	activity := map[string]int{}
 	for _, section := range sections {
-		// Navigation and shares reference resources already counted above.
-		if section.Key == "nav" || section.Key == "shares" {
+		// Shares reference resources already counted above.
+		if section.Key == "shares" {
 			continue
 		}
 		for day, count := range section.Activity {

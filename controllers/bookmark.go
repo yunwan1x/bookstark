@@ -17,7 +17,7 @@ import (
 	"bookstark/models"
 )
 
-// BookmarksPage 书签导航页（公开，无需登录，但按用户过滤数据）
+// BookmarksPage 书签页（公开，无需登录，但按用户过滤数据）
 func BookmarksPage(c *gin.Context) {
 	memberID := middleware.GetMemberID(c)
 	isLoggedIn := memberID > 0
@@ -484,11 +484,6 @@ func ListBookmarks(c *gin.Context) {
 		v := isPinnedFilter == "1" || isPinnedFilter == "true"
 		isPinned = &v
 	}
-	var navVisible *bool
-	if navVisibleFilter := c.Query("nav_visible"); navVisibleFilter != "" {
-		v := navVisibleFilter == "1" || navVisibleFilter == "true"
-		navVisible = &v
-	}
 	noLabel := c.Query("no_label") == "1" || c.Query("no_label") == "true"
 
 	if page < 1 {
@@ -498,7 +493,6 @@ func ListBookmarks(c *gin.Context) {
 	result, err := models.QueryBookmarks(models.BookmarkQuery{
 		IsPublic:    isPublic,
 		IsPinned:    isPinned,
-		NavVisible:  navVisible,
 		Labels:      labels,
 		LabelsOr:    labelsOr,
 		Keyword:     keyword,
@@ -840,18 +834,19 @@ func DeleteBookmark(c *gin.Context) {
 
 // BookmarkFilter 批量操作的筛选条件
 type BookmarkFilter struct {
-	Scope      string `json:"scope"`
-	Labels     string `json:"labels"`
-	LabelsOr   string `json:"labels_or"`
-	Keyword    string `json:"keyword"`
-	Site       string `json:"site"`
-	IsPublic   string `json:"is_public"`
-	IsPinned   string `json:"is_pinned"`
-	NavVisible string `json:"nav_visible"`
-	NoLabel    string `json:"no_label"`
-	StartTime  string `json:"start_time"`
-	EndTime    string `json:"end_time"`
-	TimeField  string `json:"time_field"`
+	Scope     string `json:"scope"`
+	Labels    string `json:"labels"`
+	LabelsOr  string `json:"labels_or"`
+	Keyword   string `json:"keyword"`
+	Site      string `json:"site"`
+	IsPublic  string `json:"is_public"`
+	IsPinned  string `json:"is_pinned"`
+	NoLabel   string `json:"no_label"`
+	StartTime string `json:"start_time"`
+	EndTime   string `json:"end_time"`
+	TimeField string `json:"time_field"`
+	// Reject stale batch requests whose selection would expand without this filter.
+	RetiredNavigation string `json:"nav_visible,omitempty" binding:"omitempty,len=0"`
 }
 
 // resolveBookmarkIDs 根据 filter 筛选条件解析出书签ID列表
@@ -881,11 +876,6 @@ func resolveBookmarkIDs(c *gin.Context, filter *BookmarkFilter) ([]int64, error)
 	if filter.IsPinned != "" {
 		v := filter.IsPinned == "1" || filter.IsPinned == "true"
 		isPinned = &v
-	}
-	var navVisible *bool
-	if filter.NavVisible != "" {
-		v := filter.NavVisible == "1" || filter.NavVisible == "true"
-		navVisible = &v
 	}
 
 	var labels []string
@@ -919,23 +909,20 @@ func resolveBookmarkIDs(c *gin.Context, filter *BookmarkFilter) ([]int64, error)
 	noLabel := filter.NoLabel == "1" || filter.NoLabel == "true"
 
 	ids, err := models.QueryBookmarkIDsByFilter(models.BookmarkQuery{
-		MemberID:   qMemberID,
-		IsPublic:   isPublic,
-		IsPinned:   isPinned,
-		NavVisible: navVisible,
-		Labels:     labels,
-		LabelsOr:   labelsOr,
-		Keyword:    filter.Keyword,
-		Site:       filter.Site,
-		NoLabel:    noLabel,
-		StartTime:  startTime,
-		EndTime:    endTime,
-		TimeField:  filter.TimeField,
+		MemberID:  qMemberID,
+		IsPublic:  isPublic,
+		IsPinned:  isPinned,
+		Labels:    labels,
+		LabelsOr:  labelsOr,
+		Keyword:   filter.Keyword,
+		Site:      filter.Site,
+		NoLabel:   noLabel,
+		StartTime: startTime,
+		EndTime:   endTime,
+		TimeField: filter.TimeField,
 	})
 	return ids, err
 }
-
-// BatchDeleteBookmarks 批量删除书签
 
 // resolveBatchIDs 从请求的 IDs 或 Filter 中解析出书签ID列表
 func resolveBatchIDs(c *gin.Context, ids []int64, filter *BookmarkFilter) (resolvedIDs []int64, isFilterMode bool, err error) {
@@ -1210,72 +1197,6 @@ func BatchUnpinBookmarks(c *gin.Context) {
 	apiSuccess(c, gin.H{"message": "取消置顶成功", "count": len(ids)})
 }
 
-// BatchShowNavBookmarks 批量设置书签导航页可见
-func BatchShowNavBookmarks(c *gin.Context) {
-	var req struct {
-		IDs    []int64         `json:"ids"`
-		Filter *BookmarkFilter `json:"filter"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apiError(c, http.StatusBadRequest, "请求参数错误")
-		return
-	}
-	ids, isFilter, err := resolveBatchIDs(c, req.IDs, req.Filter)
-	if err != nil {
-		apiError(c, http.StatusInternalServerError, "查询书签失败")
-		return
-	}
-	if len(ids) == 0 {
-		apiError(c, http.StatusBadRequest, "请选择要设置导航页可见的书签")
-		return
-	}
-	if !isFilter && len(ids) > 200 {
-		apiError(c, http.StatusBadRequest, "批量操作最多200条")
-		return
-	}
-	if !checkBatchPermission(c, ids) {
-		return
-	}
-	if err := models.BatchSetNavVisible(ids, true); err != nil {
-		apiError(c, http.StatusInternalServerError, "批量设置导航页可见失败")
-		return
-	}
-	apiSuccess(c, gin.H{"message": "设置导航页可见成功", "count": len(ids)})
-}
-
-// BatchHideNavBookmarks 批量设置书签导航页隐藏
-func BatchHideNavBookmarks(c *gin.Context) {
-	var req struct {
-		IDs    []int64         `json:"ids"`
-		Filter *BookmarkFilter `json:"filter"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apiError(c, http.StatusBadRequest, "请求参数错误")
-		return
-	}
-	ids, isFilter, err := resolveBatchIDs(c, req.IDs, req.Filter)
-	if err != nil {
-		apiError(c, http.StatusInternalServerError, "查询书签失败")
-		return
-	}
-	if len(ids) == 0 {
-		apiError(c, http.StatusBadRequest, "请选择要设置导航页隐藏的书签")
-		return
-	}
-	if !isFilter && len(ids) > 200 {
-		apiError(c, http.StatusBadRequest, "批量操作最多200条")
-		return
-	}
-	if !checkBatchPermission(c, ids) {
-		return
-	}
-	if err := models.BatchSetNavVisible(ids, false); err != nil {
-		apiError(c, http.StatusInternalServerError, "批量设置导航页隐藏失败")
-		return
-	}
-	apiSuccess(c, gin.H{"message": "设置导航页隐藏成功", "count": len(ids)})
-}
-
 // SortBookmarks 批量更新书签排序
 func SortBookmarks(c *gin.Context) {
 	var req struct {
@@ -1332,85 +1253,6 @@ func ToggleBookmarkPin(c *gin.Context) {
 		return
 	}
 	apiSuccess(c, gin.H{"is_pinned": pinned})
-}
-
-// NavPage 导航主页
-func NavPage(c *gin.Context) {
-	memberID := middleware.GetMemberID(c)
-	isLoggedIn := memberID > 0
-
-	data := commonData(c, "nav")
-	data["IsLoggedIn"] = isLoggedIn
-	data["MemberID"] = memberID
-
-	c.HTML(http.StatusOK, "nav.html", data)
-}
-
-// ListBookmarksGrouped 获取分组聚合的书签（导航主页API）
-func ListBookmarksGrouped(c *gin.Context) {
-	scope := c.DefaultQuery("scope", "mine")
-	keyword := c.Query("keyword")
-	groupFilter := c.Query("group")
-	var labels []string
-	if labelsParam := c.Query("labels"); labelsParam != "" {
-		for _, l := range splitByComma(labelsParam) {
-			if l != "" {
-				labels = append(labels, l)
-			}
-		}
-	}
-
-	var memberID int64
-	var isPublic bool
-	switch scope {
-	case "public":
-		isPublic = true
-	default:
-		memberID = middleware.GetMemberID(c)
-		if memberID == 0 {
-			apiSuccess(c, &models.BookmarksGroupedResult{})
-			return
-		}
-	}
-
-	result, err := models.QueryBookmarksGrouped(memberID, isPublic, keyword, groupFilter, labels)
-	if err != nil {
-		apiError(c, http.StatusInternalServerError, "获取书签失败")
-		return
-	}
-	apiSuccess(c, result)
-}
-
-// ToggleBookmarkNavVisible 切换书签导航可见性
-func ToggleBookmarkNavVisible(c *gin.Context) {
-	id, ok := middleware.ParseID(c, "id")
-	if !ok {
-		apiError(c, http.StatusBadRequest, "无效ID")
-		return
-	}
-	var req struct {
-		NavVisible bool `json:"nav_visible"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apiError(c, http.StatusBadRequest, "请求格式错误")
-		return
-	}
-
-	bookmark, err := models.GetBookmarkByID(id)
-	if err != nil {
-		apiError(c, http.StatusNotFound, "书签不存在")
-		return
-	}
-	if !checkOwnership(c, bookmark.MemberID) {
-		apiError(c, http.StatusForbidden, "无权操作")
-		return
-	}
-
-	if err := models.ToggleBookmarkNavVisible(id, req.NavVisible); err != nil {
-		apiError(c, http.StatusInternalServerError, "更新失败")
-		return
-	}
-	apiSuccessMsg(c, "更新成功")
 }
 
 // CreateBookmarkCompat linkding 兼容的书签创建接口
@@ -1509,7 +1351,6 @@ func CreateBookmarkCompat(c *gin.Context) {
 			Label:       labels,
 			MemberID:    memberID,
 			IsPublic:    isPublic,
-			NavVisible:  existing.NavVisible,
 		}
 		if err := bookmark.Update(); err != nil {
 			logBookmarkCompatFailure(c, memberID, "update_existing", req.URL, err)
@@ -1527,7 +1368,6 @@ func CreateBookmarkCompat(c *gin.Context) {
 			Label:       labels,
 			MemberID:    memberID,
 			IsPublic:    isPublic,
-			NavVisible:  false,
 		}
 		if err := bookmark.Insert(); err != nil {
 			logBookmarkCompatFailure(c, memberID, "insert_new", req.URL, err)

@@ -31,7 +31,7 @@ const switchScript=base.slice(base.indexOf('window.switchLang ='),base.indexOf('
   await page.goto(origin+'/language');
   await page.evaluate(()=>navigator.serviceWorker.ready);
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
-  const paths=['/books','/topics','/labels','/bookmarks','/nav','/shares'];
+  const paths=['/books','/topics','/labels','/bookmarks','/shares'];
   for(const path of paths) {await page.goto(origin+path);assert.equal(await page.locator('h1').innerText(),'zh');}
   for(const lang of ['en','zh']) {
    await Promise.all([page.waitForNavigation(),page.evaluate(lang=>window.switchLang(lang),lang)]);

@@ -90,7 +90,6 @@ type BookmarkSnap struct {
 	MemberID    int64     `json:"member_id"`
 	IsPublic    bool      `json:"is_public"`
 	IsPinned    bool      `json:"is_pinned"`
-	NavVisible  bool      `json:"nav_visible"`
 	CreateTime  time.Time `json:"create_time"`
 	ModifyTime  time.Time `json:"modify_time"`
 }
@@ -580,14 +579,10 @@ func restoreBookmark(tx *sql.Tx, snap TrashSnapshot) error {
 	if b.IsPinned {
 		isPinned = 1
 	}
-	isNavVisible := 0
-	if b.NavVisible {
-		isNavVisible = 1
-	}
 
 	_, err := tx.Exec(
-		"INSERT INTO md_bookmark (bookmark_id, title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, nav_visible, create_time, modify_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		b.BookmarkID, b.Title, b.URL, b.Description, b.Favicon, b.OrderSort, b.Label, b.MemberID, isPublic, isPinned, isNavVisible, b.CreateTime, b.ModifyTime,
+		"INSERT INTO md_bookmark (bookmark_id, title, url, description, favicon, order_sort, label, member_id, is_public, is_pinned, create_time, modify_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		b.BookmarkID, b.Title, b.URL, b.Description, b.Favicon, b.OrderSort, b.Label, b.MemberID, isPublic, isPinned, b.CreateTime, b.ModifyTime,
 	)
 	if err != nil {
 		return fmt.Errorf("恢复书签失败: %w", err)
@@ -1100,7 +1095,6 @@ func SnapshotBookmark(tx *sql.Tx, bookmarkID int64) (*TrashSnapshot, string, err
 		MemberID:    b.MemberID,
 		IsPublic:    b.IsPublic,
 		IsPinned:    b.IsPinned,
-		NavVisible:  b.NavVisible,
 		CreateTime:  b.CreateTime,
 		ModifyTime:  b.ModifyTime,
 	}

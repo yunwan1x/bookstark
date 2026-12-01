@@ -381,16 +381,12 @@ func HomePage(c *gin.Context) {
 
 	member, err := models.GetMemberByID(memberID)
 	if err != nil {
-		NavPage(c)
+		PersonalHomePage(c)
 		return
 	}
 	target := models.DefaultHomeRoute(member.DefaultHome)
 	if target == "/home" {
 		PersonalHomePage(c)
-		return
-	}
-	if target == "/" {
-		NavPage(c)
 		return
 	}
 	c.Redirect(http.StatusFound, target)

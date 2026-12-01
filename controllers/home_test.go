@@ -61,7 +61,7 @@ func TestHomeSummaryIsolationOrderAndLinks(t *testing.T) {
 		if data.Stats.Notes != 12 {
 			t.Fatalf("statistics leaked another owner or respected the item limit: %+v", data.Stats)
 		}
-		if len(data.Sections) != 9 {
+		if len(data.Sections) != 8 {
 			t.Fatalf("admin sections %d", len(data.Sections))
 		}
 		notes := data.Sections[0]
@@ -222,7 +222,7 @@ func TestHomeAssetsIncludeSSHAndWebDAV(t *testing.T) {
 
 func TestPersonalHomeEnglishTemplate(t *testing.T) {
 	router, token := initAssetControllerTest(t)
-	for _, path := range []string{"/books", "/notes", "/topics", "/labels", "/bookmarks", "/nav", "/shares", "/profile"} {
+	for _, path := range []string{"/books", "/notes", "/topics", "/labels", "/bookmarks", "/shares", "/profile"} {
 		req := httptest.NewRequest("GET", path, nil)
 		req.Header.Set("Authorization", "Token "+token)
 		req.AddCookie(&http.Cookie{Name: "lang", Value: "en"})
@@ -383,7 +383,7 @@ func TestHomeActivityWindowCountsAndDeduplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, member := range []int{1, 99} {
-		if _, err := models.DB.Exec(`INSERT INTO md_bookmark(title,url,member_id,nav_visible,create_time,modify_time) VALUES('Activity link','https://example.com',?,1,?,?)`, member, today+" 00:00:00", today+" 00:00:00"); err != nil {
+		if _, err := models.DB.Exec(`INSERT INTO md_bookmark(title,url,member_id,create_time,modify_time) VALUES('Activity link','https://example.com',?,?,?)`, member, today+" 00:00:00", today+" 00:00:00"); err != nil {
 			t.Fatal(err)
 		}
 	}

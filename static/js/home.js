@@ -7,7 +7,6 @@
         books: ['书籍', 'book-open', 'var(--color-indigo)', '/books'],
         bookmarks: ['书签', 'link', 'var(--color-primary)', '/bookmarks'],
         topics: ['专题', 'layer-group', 'var(--color-primary)', '/topics'],
-        nav: ['导航', 'compass', 'var(--color-primary)', '/nav'],
         shares: ['广场', 'users', 'var(--color-success)', '/shares'],
         assets: ['资产', 'server', 'var(--color-warning)', '/admin/assets']
     };
@@ -18,7 +17,7 @@
     var activeFilter = 'notes';
     var english = document.documentElement.lang.indexOf('en') === 0;
     function lt(zh, en) { return english ? en : zh; }
-    var moduleEnglish = {notes:'Notes',articles:'Articles',tasks:'Tasks',books:'Books',bookmarks:'Bookmarks',topics:'Topics',nav:'Navigation',shares:'Community',assets:'Assets'};
+    var moduleEnglish = {notes:'Notes',articles:'Articles',tasks:'Tasks',books:'Books',bookmarks:'Bookmarks',topics:'Topics',shares:'Community',assets:'Assets'};
     function moduleName(key) { return english ? moduleEnglish[key] : modules[key][0]; }
     function renderStats(stats) {
         document.querySelectorAll('[data-home-stat]').forEach(function(node) {

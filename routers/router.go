@@ -213,7 +213,6 @@ func Setup() *gin.Engine {
 
 	// Public pages
 	r.GET("/", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.HomePage)
-	r.GET("/nav", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.NavPage)
 	r.GET("/login", controllers.LoginPage)
 	r.GET("/register", controllers.RegisterPage)
 	r.GET("/forgot-password", controllers.ForgotPasswordPage)
@@ -254,7 +253,6 @@ func Setup() *gin.Engine {
 	r.GET("/api/bookmark-labels", middleware.OptionalAuth(), controllers.ListBookmarkLabels)
 	r.GET("/api/bookmark-labels-with-count", middleware.OptionalAuth(), controllers.ListBookmarkLabelsWithCount)
 	r.GET("/api/bookmarks", middleware.OptionalAuth(), controllers.ListBookmarks)
-	r.GET("/api/bookmarks-grouped", middleware.OptionalAuth(), controllers.ListBookmarksGrouped)
 	// Public share APIs
 	r.GET("/api/news/sources", controllers.PublicNewsSources)
 	r.GET("/api/shares", controllers.ListShares)
@@ -417,13 +415,10 @@ func Setup() *gin.Engine {
 		auth.POST("/api/bookmarks/batch-remove-labels", controllers.BatchRemoveBookmarkLabels)
 		auth.POST("/api/bookmarks/batch-pin", controllers.BatchPinBookmarks)
 		auth.POST("/api/bookmarks/batch-unpin", controllers.BatchUnpinBookmarks)
-		auth.POST("/api/bookmarks/batch-show-nav", controllers.BatchShowNavBookmarks)
-		auth.POST("/api/bookmarks/batch-hide-nav", controllers.BatchHideNavBookmarks)
 		auth.PATCH("/api/bookmarks/sort", controllers.SortBookmarks)
 		auth.PUT("/api/bookmarks/:id", controllers.UpdateBookmark)
 		auth.PATCH("/api/bookmarks/:id/public", controllers.ToggleBookmarkPublic)
 		auth.PATCH("/api/bookmarks/:id/pin", controllers.ToggleBookmarkPin)
-		auth.PATCH("/api/bookmarks/:id/nav-visible", controllers.ToggleBookmarkNavVisible)
 		auth.PATCH("/api/bookmarks/:id/favicon", controllers.RefreshBookmarkFavicon)
 		auth.DELETE("/api/bookmarks/:id", controllers.DeleteBookmark)
 		auth.POST("/api/fetch-meta", controllers.FetchBookmarkMeta)
@@ -656,8 +651,17 @@ func Setup() *gin.Engine {
 		}
 	}
 
-	// NoRoute: redirect to /shares (unauthenticated) or /books (authenticated)
+	// Retired routes return 404 even for clients that follow redirects.
 	r.NoRoute(middleware.OptionalAuth(), func(c *gin.Context) {
+		switch c.Request.URL.Path {
+		case "/nav", "/api/bookmarks-grouped", "/api/bookmarks/batch-show-nav", "/api/bookmarks/batch-hide-nav":
+			c.Status(http.StatusNotFound)
+			return
+		}
+		if strings.HasPrefix(c.Request.URL.Path, "/api/bookmarks/") && strings.HasSuffix(c.Request.URL.Path, "/nav-visible") {
+			c.Status(http.StatusNotFound)
+			return
+		}
 		if middleware.GetMemberID(c) > 0 {
 			c.Redirect(http.StatusFound, "/")
 		} else {

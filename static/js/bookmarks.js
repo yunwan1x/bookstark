@@ -328,7 +328,6 @@
     var advEndDate = '';         // custom end date YYYY-MM-DD
     var advIsPublic = false;
     var advIsPinned = false;
-    var advNavVisible = false;
     var advNoLabel = false;
     var advKeyword = '';         // content search: url, desc, title
     var advLabelsCache = [];     // labels with count from API
@@ -352,7 +351,6 @@
                 advEndDate: advEndDate,
                 advIsPublic: advIsPublic,
                 advIsPinned: advIsPinned,
-                advNavVisible: advNavVisible,
                 advNoLabel: advNoLabel,
                 advKeyword: advKeyword
             };
@@ -402,7 +400,6 @@
             if (typeof state.advEndDate === 'string') advEndDate = state.advEndDate;
             if (typeof state.advIsPublic === 'boolean') advIsPublic = state.advIsPublic;
             if (typeof state.advIsPinned === 'boolean') advIsPinned = state.advIsPinned;
-            if (typeof state.advNavVisible === 'boolean') advNavVisible = state.advNavVisible;
             if (typeof state.advNoLabel === 'boolean') advNoLabel = state.advNoLabel;
             if (typeof state.advKeyword === 'string') advKeyword = state.advKeyword;
 
@@ -484,7 +481,6 @@
         if (advKeyword && !keyword) params.push('keyword=' + encodeURIComponent(advKeyword));
         if (advIsPublic) params.push('is_public=1');
         if (advIsPinned) params.push('is_pinned=1');
-        if (advNavVisible) params.push('nav_visible=1');
         if (advNoLabel) params.push('no_label=1');
         if (advLabels.length > 0 && advLabelLogic === 'or') {
             params.push('labels_or=' + encodeURIComponent(advLabels.join(',')));
@@ -730,7 +726,6 @@
         if (advKeyword && !keyword) f.keyword = advKeyword;
         if (advIsPublic) f.is_public = '1';
         if (advIsPinned) f.is_pinned = '1';
-        if (advNavVisible) f.nav_visible = '1';
         if (advNoLabel) f.no_label = '1';
         if (advLabels.length > 0 && advLabelLogic === 'or') f.labels_or = advLabels.join(',');
         if (advTimeDays > 0) {
@@ -780,14 +775,6 @@
             if (!await BSDialog.confirm2(window.__('bookmark.confirm.unpin_count').replace('{n}', countText))) return;
             url = '/api/bookmarks/batch-unpin';
             body = buildPayload();
-        } else if (currentAction === 'show-nav') {
-            if (!await BSDialog.confirm2(window.__('bookmark.confirm.show_nav_count').replace('{n}', countText))) return;
-            url = '/api/bookmarks/batch-show-nav';
-            body = buildPayload();
-        } else if (currentAction === 'hide-nav') {
-            if (!await BSDialog.confirm2(window.__('bookmark.confirm.hide_nav_count').replace('{n}', countText))) return;
-            url = '/api/bookmarks/batch-hide-nav';
-            body = buildPayload();
         } else if (currentAction === 'add-tag') {
             if (batchTags.length === 0) return;
             if (!await BSDialog.confirm2(window.__('bookmark.confirm.add_tag_count').replace('{n}', countText))) return;
@@ -824,7 +811,6 @@
             var actionMsgs = {
                 'delete': window.__('bookmark.batch.result.deleted'), 'share': window.__('bookmark.batch.result.shared'), 'unshare': window.__('bookmark.batch.result.unshared'),
                 'pin': window.__('bookmark.batch.result.pinned'), 'unpin': window.__('bookmark.batch.result.unpinned'),
-                'show-nav': window.__('bookmark.batch.result.show_nav'), 'hide-nav': window.__('bookmark.batch.result.hide_nav'),
                 'add-tag': window.__('bookmark.batch.result.add_tag'), 'remove-tag': window.__('bookmark.batch.result.remove_tag')
             };
             BSDialog.toast(actionMsgs[currentAction] || window.__('bookmark.batch.result.success'), 'success');
@@ -868,20 +854,6 @@
                     var b = currentBookmarks.find(function(x) { return x.bookmark_id === id; });
                     if (b) {
                         b.is_pinned = pinned;
-                        var row = document.querySelector('#bm-list .bm-row[data-id="' + id + '"]');
-                        if (row) {
-                            var tmp = document.createElement('div');
-                            tmp.innerHTML = renderSingleRow(b);
-                            row.replaceWith(tmp.firstElementChild);
-                        }
-                    }
-                });
-            } else if (currentAction === 'show-nav' || currentAction === 'hide-nav') {
-                var navVis = currentAction === 'show-nav';
-                ids.forEach(function(id) {
-                    var b = currentBookmarks.find(function(x) { return x.bookmark_id === id; });
-                    if (b) {
-                        b.nav_visible = navVis;
                         var row = document.querySelector('#bm-list .bm-row[data-id="' + id + '"]');
                         if (row) {
                             var tmp = document.createElement('div');
@@ -1352,7 +1324,6 @@
             + '</div></div>'
             + '<div class="bm-adv-group"><div class="bm-adv-switches">'
             + '<div class="bm-adv-switch"><span class="bm-adv-switch-text">' + window.__('bookmark.adv.switch_pinned') + '</span><label class="bm-adv-toggle"><input type="checkbox"' + (advIsPinned ? ' checked' : '') + ' onchange="BM.onAdvPinnedToggle(this)"><div class="bm-adv-toggle-track"></div><div class="bm-adv-toggle-thumb"></div></label></div>'
-            + '<div class="bm-adv-switch"><span class="bm-adv-switch-text">' + window.__('bookmark.adv.switch_nav') + '</span><label class="bm-adv-toggle"><input type="checkbox"' + (advNavVisible ? ' checked' : '') + ' onchange="BM.onAdvNavVisibleToggle(this)"><div class="bm-adv-toggle-track"></div><div class="bm-adv-toggle-thumb"></div></label></div>'
             + '<div class="bm-adv-switch"><span class="bm-adv-switch-text">' + window.__('bookmark.adv.switch_public') + '</span><label class="bm-adv-toggle"><input type="checkbox"' + (advIsPublic ? ' checked' : '') + ' onchange="BM.onAdvPublicToggle(this)"><div class="bm-adv-toggle-track"></div><div class="bm-adv-toggle-thumb"></div></label></div>'
             + '<div class="bm-adv-switch"><span class="bm-adv-switch-text">' + window.__('bookmark.adv.switch_no_label') + '</span><label class="bm-adv-toggle"><input type="checkbox"' + (advNoLabel ? ' checked' : '') + ' onchange="BM.onAdvNoLabelToggle(this)"><div class="bm-adv-toggle-track"></div><div class="bm-adv-toggle-thumb"></div></label></div>'
             + '</div></div>'
@@ -1410,7 +1381,6 @@
     function onAdvKeywordInput(el) { advKeyword = el.value.trim(); }
     function onAdvPublicToggle(el) { advIsPublic = el.checked; applyAdvSearch(false); }
     function onAdvPinnedToggle(el) { advIsPinned = el.checked; applyAdvSearch(false); }
-    function onAdvNavVisibleToggle(el) { advNavVisible = el.checked; applyAdvSearch(false); }
     function onAdvNoLabelToggle(el) { advNoLabel = el.checked; applyAdvSearch(false); }
     function onAdvStartDate(el) { advStartDate = el.value; applyAdvSearch(false); }
     function onAdvEndDate(el) { advEndDate = el.value; applyAdvSearch(false); }
@@ -1468,7 +1438,6 @@
         advEndDate = '';
         advIsPublic = false;
         advIsPinned = false;
-        advNavVisible = false;
         advNoLabel = false;
         advKeyword = '';
         siteFilter = '';
@@ -1625,16 +1594,6 @@
         });
     }
 
-    function setBookmarkNavVisible(bid, visible) {
-        updateBookmarkFlag(bid, {
-            lockKey: 'nav',
-            url: '/api/bookmarks/' + bid + '/nav-visible',
-            body: {nav_visible: visible},
-            apply: function(b) { b.nav_visible = visible; },
-            success: visible ? window.__('bookmark.batch.result.show_nav') : window.__('bookmark.batch.result.hide_nav')
-        });
-    }
-
     function setBookmarkPublic(bid, isPublic) {
         updateBookmarkFlag(bid, {
             lockKey: 'public',
@@ -1656,7 +1615,6 @@
             if (isAdmin) {
                 html += '<button type="button" onclick="event.stopPropagation();BM.toggleBookmarkPin(' + b.bookmark_id + ')" class="bm-row-swipe-action pin' + (b.is_pinned ? ' off' : '') + '" title="' + (b.is_pinned ? window.__('bookmark.batch.unpin') : window.__('bookmark.batch.pin')) + '" aria-label="' + (b.is_pinned ? window.__('bookmark.batch.unpin') : window.__('bookmark.batch.pin')) + '"><i class="fa-solid fa-thumbtack"></i></button>';
             }
-            html += '<button type="button" onclick="event.stopPropagation();BM.setBookmarkNavVisible(' + b.bookmark_id + ',' + (!b.nav_visible) + ')" class="bm-row-swipe-action nav' + (b.nav_visible ? ' off' : '') + '" title="' + (b.nav_visible ? window.__('bookmark.batch.hide_nav') : window.__('bookmark.batch.show_nav')) + '" aria-label="' + (b.nav_visible ? window.__('bookmark.batch.hide_nav') : window.__('bookmark.batch.show_nav')) + '"><i class="fa-solid ' + (b.nav_visible ? 'fa-eye-slash' : 'fa-eye') + '"></i></button>';
             html += '<button type="button" onclick="event.stopPropagation();BM.setBookmarkPublic(' + b.bookmark_id + ',' + (!b.is_public) + ')" class="bm-row-swipe-action share' + (b.is_public ? ' off' : '') + '" title="' + (b.is_public ? window.__('bookmark.batch.unshare') : window.__('bookmark.batch.share')) + '" aria-label="' + (b.is_public ? window.__('bookmark.batch.unshare') : window.__('bookmark.batch.share')) + '"><i class="fa-solid ' + (b.is_public ? 'fa-rotate-left' : 'fa-share-nodes') + '"></i></button>';
             html += '<button type="button" onclick="event.stopPropagation();BM.deleteBookmark(' + b.bookmark_id + ')" class="bm-row-swipe-action danger" title="' + window.__('bookmark.batch.delete') + '" aria-label="' + window.__('bookmark.batch.delete') + '"><i class="fa-solid fa-trash-can"></i></button>';
             html += '</div>';
@@ -2133,7 +2091,6 @@
                     labels: data.tag_names || [],
                     is_public: data.shared || false,
                     is_pinned: false,
-                    nav_visible: false,
                     favicon: '',
                     create_time: data.date_added || ''
                 };
@@ -2290,7 +2247,6 @@
         onAdvKeywordInput: onAdvKeywordInput,
         onAdvPublicToggle: onAdvPublicToggle,
         onAdvPinnedToggle: onAdvPinnedToggle,
-        onAdvNavVisibleToggle: onAdvNavVisibleToggle,
         onAdvNoLabelToggle: onAdvNoLabelToggle,
         onAdvStartDate: onAdvStartDate,
         onAdvEndDate: onAdvEndDate,
@@ -2309,7 +2265,6 @@
         editBookmark: editBookmark,
         deleteBookmark: deleteBookmark,
         toggleBookmarkPin: toggleBookmarkPin,
-        setBookmarkNavVisible: setBookmarkNavVisible,
         setBookmarkPublic: setBookmarkPublic,
         searchBySite: searchBySite,
         searchByLabel: searchByLabel,

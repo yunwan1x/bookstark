@@ -407,25 +407,6 @@
                                 {{end}}
                                 </div>
                             </details>
-                            <!-- 导航页设置 -->
-                            <details class="ai-action-section">
-                                <summary class="ai-action-summary">
-                                    <span class="ai-action-summary-title"><i class="fa-solid fa-chevron-right"></i>{{call .T "admin.settings.nav"}}</span>
-                                </summary>
-                                <div class="ai-action-body">
-                                {{$nmi := "1000"}}{{range .Settings}}{{if eq .Key "nav_max_items"}}{{$nmi = .Value}}{{end}}{{end}}
-                                <div class="setting-row">
-                                    <div>
-                                        <div class="text-sm text-slate-700">{{call .T "admin.settings.nav_max_items"}}</div>
-                                        <div class="text-xs text-slate-400 mt-0.5">{{call .T "admin.settings.nav_max_items.hint"}}</div>
-                                    </div>
-                                    <div class="flex items-center gap-1.5">
-                                        <input type="number" name="nav_max_items" value="{{$nmi}}" min="1" max="100000" class="setting-input">
-                                        <span class="text-xs text-slate-500">{{call .T "admin.settings.unit.items"}}</span>
-                                    </div>
-                                </div>
-                                </div>
-                            </details>
                             <!-- 编辑器设置 -->
                             <details class="ai-action-section">
                                 <summary class="ai-action-summary">
