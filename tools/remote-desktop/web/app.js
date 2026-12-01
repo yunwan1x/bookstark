@@ -14,6 +14,38 @@
 
   const $ = (id) => document.getElementById(id);
 
+  const PROTOCOL_ICONS = {
+    rdp: "fa-brands fa-windows",
+    vnc: "fa fa-desktop",
+    android: "fa-brands fa-android",
+  };
+
+  function protocolBadge(protocol) {
+    protocol = protocol === "rdp" || protocol === "android" ? protocol : "vnc";
+    const label = protocol === "android" ? "ADB" : protocol.toUpperCase();
+    return '<span class="proto-tag proto-' + protocol + '"><i class="' + PROTOCOL_ICONS[protocol] +
+      '" aria-hidden="true"></i> ' + label + '</span>';
+  }
+
+  function setPasswordVisibility(button, visible) {
+    $(button.getAttribute("aria-controls")).type = visible ? "text" : "password";
+    const zh = document.documentElement.lang.startsWith("zh");
+    const label = visible ? (zh ? "隐藏密码" : "Hide password") : (zh ? "显示密码" : "Show password");
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.firstElementChild.className = "fa " + (visible ? "fa-eye-slash" : "fa-eye");
+  }
+
+  function maskPasswords(form) {
+    form.querySelectorAll(".password-toggle").forEach(button => setPasswordVisibility(button, false));
+  }
+
+  function canUseSystemPip() {
+    return document.pictureInPictureEnabled === true &&
+      typeof HTMLVideoElement.prototype.requestPictureInPicture === "function" &&
+      typeof HTMLCanvasElement.prototype.captureStream === "function";
+  }
+
   // =========================================================================
   // Storage & Secrets Helpers
   // =========================================================================
@@ -210,11 +242,6 @@
       this.pendingReqCounter = 1;
       this.pendingStreamReq = new Map();
 
-      // Virtual Drive state
-      this.vdriveMounted = false;
-      this.vdriveFiles = [];
-      this.pendingVdriveGet = new Map();
-
       // Virtual pointer pos (for touchpad mode)
       this.cursorX = 640;
       this.cursorY = 400;
@@ -325,7 +352,6 @@
             width: this.width,
             height: this.height,
             enable_audio: this.audioEnabled,
-            enable_vdrive: this.profile.rdpVdrive !== false,
             enable_nla: this.profile.rdpNla !== false,
             trusted_fingerprint: trustedFingerprint,
           },
@@ -348,17 +374,6 @@
         if (fileIndex !== undefined) {
           this.streamToDownload.set(msg.streamId, fileIndex);
         }
-        return;
-      }
-      if (msg.type === "vdrive_list") {
-        try { this.vdriveFiles = JSON.parse(msg.filesJson || "[]"); } catch (_) {}
-        this.app.renderFileDrawer();
-        return;
-      }
-      if (msg.type === "vdrive_file_data") {
-        const cb = this.pendingVdriveGet.get(msg.reqId);
-        this.pendingVdriveGet.delete(msg.reqId);
-        if (cb) cb(msg);
         return;
       }
       if (msg.type !== "events" || !Array.isArray(msg.events)) return;
@@ -461,12 +476,6 @@
           this.handleRemoteUploadRequest(ev);
           break;
         }
-        case "vdrive_state": {
-          this.vdriveMounted = !!ev.mounted;
-          try { this.vdriveFiles = JSON.parse(ev.files_json || "[]"); } catch (_) {}
-          this.app.renderFileDrawer();
-          break;
-        }
         case "disconnected": {
           this.status = "disconnected";
           this.updateOverlay("会话已断开", ev.reason || "远端已关闭会话", false);
@@ -511,7 +520,7 @@
     updateOverlay(title, detail, spinning) {
       this.overlayEl.hidden = false;
       this.overlayEl.innerHTML =
-        (spinning ? '<div class="spinner"></div>' : '<i class="fa fa-plug" style="font-size:28px;color:#64748b;"></i>') +
+        (spinning ? '<i class="fa fa-spinner fa-spin spinner" aria-hidden="true"></i>' : '<i class="fa fa-plug" style="font-size:28px;color:#64748b;"></i>') +
         "<strong>" + escapeHtml(title) + "</strong>" +
         "<span>" + escapeHtml(detail) + "</span>" +
         (!spinning
@@ -698,38 +707,6 @@
       this.downloads.delete(fileIndex);
       toast("已下载文件：" + dl.file.name, "ok");
       this.app.renderFileDrawer();
-    }
-
-    async uploadToVdrive(files) {
-      if (!rdpWorker) return;
-      for (const file of Array.from(files)) {
-        const buf = await file.arrayBuffer();
-        rdpWorker.postMessage({ type: "vdrive_put", sessionId: this.id, name: file.name, data: buf }, [buf]);
-      }
-      toast("已上传 " + files.length + " 个文件到虚拟共享盘", "ok");
-    }
-
-    downloadFromVdrive(name) {
-      if (!rdpWorker) return;
-      const reqId = this.pendingReqCounter++;
-      this.pendingVdriveGet.set(reqId, (msg) => {
-        if (msg.error || !msg.data) {
-          toast("读取共享盘文件失败：" + name, "err");
-          return;
-        }
-        triggerBrowserDownload(new Blob([msg.data]), name);
-      });
-      rdpWorker.postMessage({ type: "vdrive_get", sessionId: this.id, reqId, name });
-    }
-
-    deleteFromVdrive(name) {
-      if (!rdpWorker) return;
-      rdpWorker.postMessage({ type: "vdrive_delete", sessionId: this.id, name });
-    }
-
-    refreshVdrive() {
-      if (!rdpWorker) return;
-      rdpWorker.postMessage({ type: "vdrive_list", sessionId: this.id });
     }
 
     setAudioEnabled(enabled) {
@@ -978,7 +955,7 @@
     updateOverlay(title, detail, spinning) {
       this.overlayEl.hidden = false;
       this.overlayEl.innerHTML =
-        (spinning ? '<div class="spinner"></div>' : '<i class="fa fa-plug" style="font-size:28px;color:#64748b;"></i>') +
+        (spinning ? '<i class="fa fa-spinner fa-spin spinner" aria-hidden="true"></i>' : '<i class="fa fa-plug" style="font-size:28px;color:#64748b;"></i>') +
         "<strong>" + escapeHtml(title) + "</strong>" +
         "<span>" + escapeHtml(detail) + "</span>" +
         (!spinning
@@ -1235,7 +1212,7 @@
     updateOverlay(title, detail, spinning) {
       this.overlayEl.hidden = false;
       this.overlayEl.innerHTML =
-        (spinning ? '<div class="spinner"></div>' : '<i class="fa fa-mobile" style="font-size:32px;color:#64748b;"></i>') +
+        (spinning ? '<i class="fa fa-spinner fa-spin spinner" aria-hidden="true"></i>' : '<i class="fa-brands fa-android" style="font-size:32px;color:#64748b;"></i>') +
         "<strong>" + escapeHtml(title) + "</strong>" +
         "<span>" + escapeHtml(detail) + "</span>" +
         (!spinning
@@ -1463,9 +1440,6 @@
       // Touchpad mode
       this.touchpadEnabled = false;
 
-      // File Drawer tab
-      this.fileDrawerTab = "clip";
-
       // Picture-in-Picture state (In-App multi-PiP + OS-level PiP)
       this.inAppPips = new Map(); // sessionId -> { winEl, bodyEl }
       this.pipZCounter = 40;
@@ -1487,6 +1461,10 @@
     }
 
     initUI() {
+      document.querySelectorAll(".password-toggle").forEach(button => {
+        button.onclick = () => setPasswordVisibility(button, $(button.getAttribute("aria-controls")).type === "password");
+      });
+
       // Sidebar controls
       $("btnNewConn").onclick = () => this.openConnModal(null, "rdp");
       $("btnWelcomeNewRdp").onclick = () => this.openConnModal(null, "rdp");
@@ -1588,9 +1566,18 @@
         e.stopPropagation();
         this.togglePopover("scaleMenu");
       };
-      $("btnPip").onclick = (e) => {
+      const pipButton = $("btnPip");
+      const systemPipAvailable = canUseSystemPip();
+      $("btnPipSystem").hidden = !systemPipAvailable;
+      pipButton.querySelector(".fa-caret-down").hidden = !systemPipAvailable;
+      if (!systemPipAvailable) pipButton.title = "工作台悬浮小窗";
+      pipButton.onclick = (e) => {
         e.stopPropagation();
-        this.togglePopover("pipMenu");
+        if (systemPipAvailable) {
+          this.togglePopover("pipMenu");
+        } else if (this.activeSessionId) {
+          this.openInAppPip(this.activeSessionId);
+        }
       };
       $("btnPipInApp").onclick = () => {
         $("pipMenu").hidden = true;
@@ -1669,7 +1656,6 @@
         $("stage").classList.toggle("drawer-open", !drawer.hidden);
         if (!drawer.hidden) {
           const s = this.activeSession();
-          if (s && s.protocol === "rdp") s.refreshVdrive();
           if (s && s.protocol === "android") s.loadAdbDir(s.adbPath);
           this.renderFileDrawer();
         }
@@ -1679,8 +1665,6 @@
         $("btnFiles").classList.remove("active");
         $("stage").classList.remove("drawer-open");
       };
-      $("fdTabClip").onclick = () => this.setFileDrawerTab("clip");
-      $("fdTabVdrive").onclick = () => this.setFileDrawerTab("vdrive");
       $("clipDropArea").onclick = () => $("clipFileInput").click();
       $("clipFileInput").onchange = (e) => {
         const s = this.activeSession();
@@ -1690,19 +1674,6 @@
         }
         e.target.value = "";
       };
-      $("btnVdriveUpload").onclick = () => $("vdriveFileInput").click();
-      $("vdriveFileInput").onchange = (e) => {
-        const s = this.activeSession();
-        if (s && s.protocol === "rdp" && e.target.files.length) {
-          s.uploadToVdrive(e.target.files);
-        }
-        e.target.value = "";
-      };
-      $("btnVdriveRefresh").onclick = () => {
-        const s = this.activeSession();
-        if (s && s.protocol === "rdp") s.refreshVdrive();
-      };
-
       // Android File Browser & Nav Bar controls
       $("androidDropArea").onclick = () => $("androidFileInput").click();
       $("androidFileInput").onchange = (e) => {
@@ -1770,8 +1741,7 @@
         if (!files || !files.length) return;
         if (s.protocol === "rdp") {
           s.advertiseLocalFiles(files);
-          if (s.profile.rdpVdrive !== false) s.uploadToVdrive(files);
-          toast("已上传 " + files.length + " 个文件（可在远端按 Ctrl+V 或打开 BookStark 共享盘）", "ok");
+          toast("已将 " + files.length + " 个文件加入剪贴板，可在远端按 Ctrl+V 粘贴", "ok");
         } else if (s.protocol === "android") {
           s.handleUploadOrApk(files);
         }
@@ -1851,7 +1821,15 @@
           btn.className = "vk-key" + (key.mod ? " vk-mod" : "") + (key.accent ? " vk-accent" : "");
           btn.dataset.code = key.code;
           if (key.w) btn.style.flex = String(key.w);
-          btn.textContent = key.label;
+          if (key.icon) {
+            const icon = document.createElement("i");
+            icon.className = "fa " + key.icon;
+            icon.setAttribute("aria-hidden", "true");
+            btn.append(icon);
+            btn.setAttribute("aria-label", key.label);
+          } else {
+            btn.textContent = key.label;
+          }
           rowEl.appendChild(btn);
         }
         grid.appendChild(rowEl);
@@ -2075,8 +2053,6 @@
           : activeSess.status === "error"
           ? "err"
           : "busy";
-        const protoBadgeClass = p.protocol === "rdp" ? "proto-rdp" : p.protocol === "android" ? "proto-android" : "proto-vnc";
-        const protoLabel = p.protocol === "android" ? "ADB" : p.protocol.toUpperCase();
         const ch = window.RemoteDesktopTunnel.describeChannel(p);
         const chBadgeHtml = ch.badge
           ? '<span class="channel-tag ' + (ch.type === "socks5" ? "channel-socks5" : "channel-ssh") + '" title="' + escapeHtml(ch.label) + '">' + escapeHtml(ch.badge) + "</span>"
@@ -2085,7 +2061,7 @@
         card.innerHTML =
           '<div class="hc-top">' +
           '<div class="hc-name"><span class="status-dot ' + dotClass + '"></span><span>' + escapeHtml(p.name) + "</span></div>" +
-          '<div class="hc-tags">' + chBadgeHtml + '<span class="proto-tag ' + protoBadgeClass + '">' + protoLabel + "</span></div>" +
+          '<div class="hc-tags">' + chBadgeHtml + protocolBadge(p.protocol) + "</div>" +
           "</div>" +
           '<div class="hc-addr">' + escapeHtml(p.host + ":" + p.port) + (p.username ? " · " + escapeHtml(p.username) : "") + (ch.type !== "direct" ? " · " + escapeHtml(ch.label) : "") + "</div>" +
           '<div class="hc-foot">' +
@@ -2136,7 +2112,6 @@
       $("fVncViewOnly").checked = !!(profile && profile.vncViewOnly);
       $("fRdpNla").checked = profile ? profile.rdpNla !== false : true;
       $("fRdpAudio").checked = profile ? profile.rdpAudio !== false : true;
-      $("fRdpVdrive").checked = profile ? profile.rdpVdrive !== false : true;
       $("fAndroidMaxSize").value = profile ? String(profile.androidMaxSize ?? 1280) : "1280";
       $("fAndroidBitrate").value = profile ? profile.androidBitrate || "4000000:60" : "4000000:60";
       $("fAndroidAudio").checked = profile ? profile.androidAudio !== false : true;
@@ -2166,6 +2141,7 @@
         : true;
       $("fSaveSecret").checked = hasAnySecret;
       this.updateSecretCheckVisibility();
+      maskPasswords($("connForm"));
       $("connModal").hidden = false;
       $("fName").focus();
     }
@@ -2334,7 +2310,6 @@
         vncViewOnly: $("fVncViewOnly").checked,
         rdpNla: $("fRdpNla").checked,
         rdpAudio: $("fRdpAudio").checked,
-        rdpVdrive: $("fRdpVdrive").checked,
         androidMaxSize: Number($("fAndroidMaxSize").value ?? 1280),
         androidBitrate: $("fAndroidBitrate").value || "4000000:60",
         androidAudio: $("fAndroidAudio").checked,
@@ -2536,14 +2511,14 @@
       winEl.style.top = top + "px";
       winEl.style.zIndex = String(++this.pipZCounter);
 
-      const badgeCls = sess.protocol === "rdp" ? "proto-rdp" : sess.protocol === "android" ? "proto-android" : "proto-vnc";
-      const badgeTxt = sess.protocol === "android" ? "ADB" : sess.protocol.toUpperCase();
       winEl.innerHTML =
         '<div class="pip-head">' +
-        '<div class="pip-title"><span class="proto-tag ' + badgeCls + '">' + badgeTxt + "</span><span>" + escapeHtml(sess.profile.name) + "</span></div>" +
+        '<div class="pip-title">' + protocolBadge(sess.protocol) + '<span>' + escapeHtml(sess.profile.name) + "</span></div>" +
         '<div class="pip-actions">' +
         '<button type="button" class="pip-act js-pip-swap" title="与主画面互换"><i class="fa fa-exchange"></i></button>' +
-        '<button type="button" class="pip-act js-pip-os" title="弹出系统桌面画中画"><i class="fa fa-external-link"></i></button>' +
+        (canUseSystemPip()
+          ? '<button type="button" class="pip-act js-pip-os" title="弹出系统桌面画中画"><i class="fa fa-external-link"></i></button>'
+          : "") +
         '<button type="button" class="pip-act js-pip-restore" title="还原为标签页"><i class="fa fa-window-maximize"></i></button>' +
         '<button type="button" class="pip-act close js-pip-close" title="收起小窗"><i class="fa fa-times"></i></button>' +
         "</div></div>" +
@@ -2556,7 +2531,7 @@
             '<button type="button" data-act="power" title="电源"><i class="fa fa-power-off"></i></button>' +
             "</div>"
           : "") +
-        '<div class="pip-resize" title="拖拽缩放大小"></div>';
+        '<div class="pip-resize" title="拖拽缩放大小"><i class="fa fa-up-right-and-down-left-from-center" aria-hidden="true"></i></div>';
 
       const bodyEl = winEl.querySelector(".pip-body");
       sess.viewportEl.classList.add("is-pip");
@@ -2623,7 +2598,7 @@
       });
 
       winEl.querySelector(".js-pip-swap").onclick = () => this.swapPipWithMain(sessionId);
-      winEl.querySelector(".js-pip-os").onclick = () => this.startOsPip(sessionId);
+      winEl.querySelector(".js-pip-os")?.addEventListener("click", () => this.startOsPip(sessionId));
       winEl.querySelector(".js-pip-restore").onclick = () => this.restoreInAppPip(sessionId, true);
       winEl.querySelector(".js-pip-close").onclick = () => this.restoreInAppPip(sessionId, true);
       winEl.querySelectorAll(".pip-android-bar button").forEach((btn) => {
@@ -2677,17 +2652,15 @@
     async startOsPip(sessionId) {
       const sess = this.sessions.get(sessionId);
       if (!sess) return;
+      if (!canUseSystemPip()) {
+        this.openInAppPip(sessionId);
+        return;
+      }
       const srcCanvas = sess.getCanvasForScreenshot();
       if (!srcCanvas || !srcCanvas.width || !srcCanvas.height) {
         toast("当前画面尚未就绪，请等待连接出画后再开启系统画中画", "err");
         return;
       }
-      if (!document.pictureInPictureEnabled || typeof HTMLVideoElement.prototype.requestPictureInPicture !== "function") {
-        toast("当前浏览器不支持系统级画中画，已为你切换为工作台悬浮小窗", "err");
-        this.openInAppPip(sessionId);
-        return;
-      }
-
       try {
         if (this.osPip) await this.stopOsPip();
 
@@ -2770,18 +2743,16 @@
         const tab = document.createElement("div");
         tab.className = "s-tab" + (sess.id === this.activeSessionId ? " active" : "");
         const dotClass = sess.status === "connected" ? "ok" : sess.status === "error" ? "err" : "busy";
-        const badgeCls = sess.protocol === "rdp" ? "proto-rdp" : sess.protocol === "android" ? "proto-android" : "proto-vnc";
-        const badgeTxt = sess.protocol === "android" ? "ADB" : sess.protocol.toUpperCase();
         const isInPip = this.inAppPips.has(sess.id);
         const isOsPip = this.osPip && this.osPip.sessionId === sess.id;
         tab.innerHTML =
           '<span class="status-dot ' + dotClass + '"></span>' +
-          '<span class="proto-tag ' + badgeCls + '">' + badgeTxt + "</span>" +
+          protocolBadge(sess.protocol) +
           '<span class="s-tab-name">' + escapeHtml(sess.profile.name) + "</span>" +
           (isInPip || isOsPip
             ? '<span class="s-tab-pip-badge">' + (isOsPip ? "桌面PiP" : "小窗") + "</span>"
             : '<button type="button" class="s-tab-pip-btn" title="缩为悬浮画中画小窗"><i class="fa fa-clone"></i></button>') +
-          '<button type="button" class="s-tab-close" title="关闭会话">×</button>';
+          '<button type="button" class="s-tab-close" title="关闭会话" aria-label="关闭会话"><i class="fa fa-xmark" aria-hidden="true"></i></button>';
         tab.onclick = (e) => {
           if (e.target.closest(".s-tab-close")) {
             this.closeSession(sess.id);
@@ -2879,27 +2850,16 @@
     }
 
     // =========================================================================
-    // File Transfer & Virtual Drive Drawer
+    // File Transfer Drawer
     // =========================================================================
-    setFileDrawerTab(tab) {
-      this.fileDrawerTab = tab;
-      $("fdTabClip").classList.toggle("active", tab === "clip");
-      $("fdTabVdrive").classList.toggle("active", tab === "vdrive");
-      $("fdPaneClip").hidden = tab !== "clip";
-      $("fdPaneVdrive").hidden = tab !== "vdrive";
-      this.renderFileDrawer();
-    }
-
     renderFileDrawer() {
       const s = this.activeSession();
       if (!s) return;
 
       const isAndroid = s.protocol === "android";
-      $("fdRdpTabs").hidden = isAndroid;
       $("fdPaneAndroid").hidden = !isAndroid;
+      $("fdPaneClip").hidden = s.protocol !== "rdp";
       if (isAndroid) {
-        $("fdPaneClip").hidden = true;
-        $("fdPaneVdrive").hidden = true;
         $("adbPathInput").value = s.adbPath;
         const aList = $("androidFilesList");
         if (s.adbLoading) {
@@ -2913,7 +2873,7 @@
             item.className = "fd-item";
             item.innerHTML =
               '<div class="fd-item-top">' +
-              '<span class="fd-item-name" title="' + escapeHtml(f.name) + '">' + (f.isDir ? "📁 " : "📄 ") + escapeHtml(f.name) + "</span>" +
+              '<span class="fd-item-name" title="' + escapeHtml(f.name) + '">' + (f.isDir ? '<i class="fa fa-folder" aria-hidden="true"></i> ' : '<i class="fa fa-file" aria-hidden="true"></i> ') + escapeHtml(f.name) + "</span>" +
               (f.isDir
                 ? '<button type="button" class="btn btn-sec btn-xs js-adb-open">打开</button>'
                 : '<button type="button" class="btn btn-ok btn-xs js-adb-dl"><i class="fa fa-download"></i> 拉取</button>') +
@@ -2934,8 +2894,6 @@
       }
 
       if (s.protocol !== "rdp") return;
-      $("fdPaneClip").hidden = this.fileDrawerTab !== "clip";
-      $("fdPaneVdrive").hidden = this.fileDrawerTab !== "vdrive";
 
       // Remote copied files (Ctrl+C on Windows)
       $("remoteFilesCount").textContent = s.remoteFiles.length + " 个";
@@ -2951,7 +2909,7 @@
           item.className = "fd-item";
           item.innerHTML =
             '<div class="fd-item-top">' +
-            '<span class="fd-item-name" title="' + escapeHtml(f.name) + '">' + (f.is_dir ? "📁 " : "📄 ") + escapeHtml(f.name) + "</span>" +
+            '<span class="fd-item-name" title="' + escapeHtml(f.name) + '">' + (f.is_dir ? '<i class="fa fa-folder" aria-hidden="true"></i> ' : '<i class="fa fa-file" aria-hidden="true"></i> ') + escapeHtml(f.name) + "</span>" +
             (f.is_dir
               ? '<span class="btn btn-sec btn-xs">文件夹</span>'
               : dl && dl.active
@@ -2977,35 +2935,12 @@
           const item = document.createElement("div");
           item.className = "fd-item";
           item.innerHTML =
-            '<div class="fd-item-top"><span class="fd-item-name">📄 ' + escapeHtml(f.name) + '</span><span class="badge-ok">已就绪</span></div>' +
+            '<div class="fd-item-top"><span class="fd-item-name"><i class="fa fa-file" aria-hidden="true"></i> ' + escapeHtml(f.name) + '</span><span class="badge-ok">已就绪</span></div>' +
             '<div class="fd-item-meta"><span>' + formatBytes(f.size) + "</span><span>远端按 Ctrl+V 粘贴</span></div>";
           lList.appendChild(item);
         }
       }
 
-      // Virtual Drive files (RDPDR \\tsclient\BookStark)
-      $("vdriveStatusBadge").textContent = s.vdriveMounted ? "● 已挂载" : "已注册通道";
-      const vList = $("vdriveFilesList");
-      if (!s.vdriveFiles.length) {
-        vList.innerHTML = '<div class="fd-empty">共享盘暂无文件。</div>';
-      } else {
-        vList.innerHTML = "";
-        for (const f of s.vdriveFiles) {
-          const item = document.createElement("div");
-          item.className = "fd-item";
-          item.innerHTML =
-            '<div class="fd-item-top">' +
-            '<span class="fd-item-name" title="' + escapeHtml(f.name) + '">📄 ' + escapeHtml(f.name) + "</span>" +
-            '<div style="display:flex;gap:4px;">' +
-            '<button type="button" class="btn btn-sec btn-xs js-vdl" title="下载"><i class="fa fa-download"></i></button>' +
-            '<button type="button" class="btn btn-sec btn-xs js-vdel" title="删除"><i class="fa fa-trash"></i></button>' +
-            "</div></div>" +
-            '<div class="fd-item-meta"><span>' + formatBytes(f.size) + "</span><span>\\\\tsclient\\BookStark</span></div>";
-          item.querySelector(".js-vdl").onclick = () => s.downloadFromVdrive(f.name);
-          item.querySelector(".js-vdel").onclick = () => s.deleteFromVdrive(f.name);
-          vList.appendChild(item);
-        }
-      }
     }
 
     // =========================================================================
@@ -3026,7 +2961,7 @@
       $("tlsFingerprint").textContent = ev.fingerprint || "";
       $("tlsAlertBox").classList.toggle("danger", changed);
       $("tlsWarnTitle").textContent = changed
-        ? "⚠️ 远端主机 TLS 证书指纹发生变化！请确认是否可信"
+        ? "远端主机 TLS 证书指纹发生变化！请确认是否可信"
         : "首次连接该主机，请核对服务器 TLS 证书指纹";
       $("tlsOldFpWrap").hidden = !changed;
       if (changed) $("tlsOldFingerprint").textContent = "此前信任指纹：" + saved;
@@ -3047,7 +2982,7 @@
         $("tlsFingerprint").textContent = info.fingerprint || "";
         $("tlsAlertBox").classList.toggle("danger", changed);
         $("tlsWarnTitle").textContent = changed
-          ? "⚠️ SSH 跳板机主机密钥指纹发生变化！请确认是否可信"
+          ? "SSH 跳板机主机密钥指纹发生变化！请确认是否可信"
           : "首次连接该 SSH 跳板机，请核对主机密钥指纹";
         $("tlsOldFpWrap").hidden = !changed;
         if (changed) $("tlsOldFingerprint").textContent = "此前信任指纹：" + (info.previousFingerprint || "");
@@ -3077,6 +3012,7 @@
         $("authUserWrap").hidden = !askUser;
         $("authUser").value = defaultUser || "";
         $("authPass").value = "";
+        maskPasswords($("authForm"));
         $("authModal").hidden = false;
         $("authPass").focus();
       });
@@ -3084,6 +3020,8 @@
 
     closeAuthModal(result) {
       $("authModal").hidden = true;
+      $("authPass").value = "";
+      maskPasswords($("authForm"));
       const r = this.authResolve;
       this.authResolve = null;
       if (r) r(result);

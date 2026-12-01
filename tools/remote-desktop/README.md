@@ -19,7 +19,6 @@
 - **RDP 音频回传 & 双向文件传输**：
   - `ironrdp-rdpsnd`（静态通道 + `AUDIO_PLAYBACK_DVC`）PCM 音频经 Web Audio `AudioWorklet` 环形队列低延迟播放，带立体声电平表与 40/80/160ms 缓冲切换；
   - `ironrdp-cliprdr` 双向剪贴板（文本 + 拖拽/Ctrl+C/V 文件延迟传输）；
-  - `ironrdp-rdpdr` 虚拟共享盘（在远端 Windows 挂载 `\\tsclient\BookStark`）。
 
 ## 构建与测试
 ```bash
