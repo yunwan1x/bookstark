@@ -9,7 +9,11 @@
  let meta=null,frame=null,values=Object.create(null),operations=[],draining=false,failed=false,pendingFiles=0,allowLeave=false,navigating=false,stale=false;
  let loadPhase='loading';
  const slowTimer=setTimeout(()=>{if(loadPhase!=='loading')return;loadPhase='slow';state.dataset.phase='slow';message.textContent=t('run_slow');hint.textContent=t('run_slow_hint');hint.hidden=false;stateActions.hidden=false;},8000);
- function completeLoading(){if(stale||loadPhase==='error')return;clearTimeout(slowTimer);loadPhase='ready';state.dataset.phase='ready';state.hidden=true;host.setAttribute('aria-busy','false');}
+ function completeLoading(){
+  if(stale||loadPhase==='error'||loadPhase==='ready')return;
+  clearTimeout(slowTimer);loadPhase='ready';state.dataset.phase='ready';state.hidden=true;host.setAttribute('aria-busy','false');
+  store.markOpened(id);
+ }
  function updateIdentity(row){
   document.title=row.title+' · BookStark';document.getElementById('toolRuntimeTitle').textContent=row.title;document.getElementById('toolRuntimeIcon').innerHTML=BookStarkToolAppearance.html(row,true);identity.classList.remove('is-pending');
   document.getElementById('toolRuntimeLaunchIcon').innerHTML=BookStarkToolAppearance.html(row);

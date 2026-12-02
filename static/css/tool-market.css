@@ -78,6 +78,13 @@ html[lang="en"] .market-skeleton-action{width:68px}
 .market-card-body{min-width:0;flex:1}
 .market-card-body h2{font-size:14px;font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
 .market-card h2 button{text-align:left}
+.market-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.market-card-pin{flex:none;justify-content:center;width:32px;height:32px;padding:0;font-size:14px}
+.market-card-pin[aria-pressed="true"]{background:var(--color-primary);color:var(--color-on-primary)}
+.market-card-pin[aria-pressed="true"]:hover{background:var(--color-primary-hover)}
+.market-card-pin:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.market-tool-opened{white-space:nowrap}
+@media(max-width:640px){.market-card-pin{width:44px;height:44px}}
 .market-card-body p{font-size:13px;line-height:1.5;min-block-size:3em;margin-bottom:8px;color:var(--color-text-secondary);overflow-wrap:anywhere}
 .market-card-footer{border-top:1px solid var(--color-border);padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
 .market-card-footer>.market-meta{min-width:0;flex-wrap:nowrap;overflow:hidden}

@@ -5,10 +5,15 @@ window.BookStarkToolMarket={mount(main){
  const U=ToolMarketUI,{text:t,esc:e,api,modal:openModal,button,size,errorText}=U,store=BookStarkMarketStore,params=new URLSearchParams(location.search);
  function modal(...args){if(!alive)throw Error('inactive');const d=openModal(...args);dialogs.add(d);d.addEventListener('close',()=>dialogs.delete(d),{once:true});return d;}
  const categories=[['all','全部','All'],['document','文档处理','Documents'],['image','图片处理','Images'],['media','音视频','Media'],['development','开发','Development'],['productivity','效率','Productivity'],['other','其他','Other']];
- let catalog=[],installed=[],rows=[],selected=Number(params.get('selected'))||0,category=params.get('category')||'all',state=params.get('status')||'all',sort=params.get('sort')||'updated',query=params.get('q')||'',layout=params.get('layout')==='list'?'list':'grid',page=Number(params.get('page'))||1,take=[12,24,48].includes(Number(params.get('take')))?Number(params.get('take')):12,config=null,source='',busy=false,loadVersion=0;
- if(!categories.some(c=>c[0]===category))category='all';if(!['all','installed','updates','uninstalled'].includes(state))state='all';if(!['updated','name','size'].includes(sort))sort='updated';
+ const sortOptions=[['recent','最近使用','Recently used'],['updated','最近更新','Recently updated'],['name','名称','Name'],['size','下载大小','Download size']];
+ const defaultSort=sortOptions[0][0];
+ let catalog=[],installed=[],rows=[],selected=Number(params.get('selected'))||0,category=params.get('category')||'all',state=params.get('status')||'all',sort=params.get('sort')||defaultSort,query=params.get('q')||'',layout=params.get('layout')==='list'?'list':'grid',page=Number(params.get('page'))||1,take=[12,24,48].includes(Number(params.get('take')))?Number(params.get('take')):12,config=null,source='',busy=false,loadVersion=0;
+ if(!categories.some(c=>c[0]===category))category='all';if(!['all','installed','updates','uninstalled'].includes(state))state='all';if(!sortOptions.some(([key])=>key===sort))sort=defaultSort;
  const skeletons=$('marketItems').innerHTML;let loading=true;
- const collator=new Intl.Collator(document.documentElement.lang,{numeric:true});
+ const lang=document.documentElement.lang;
+ const collator=new Intl.Collator(lang,{numeric:true});
+ const timeFormat=new Intl.DateTimeFormat(lang,{hour:'numeric',minute:'2-digit'});
+ const dateFormat=new Intl.DateTimeFormat(lang,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
  const version=row=>'v'+row.version;
  function rowServer(row){const raw=row.id<0?(row.source||source||''):'';if(raw){try{const u=new URL(raw);return {host:u.host,origin:u.origin,remote:u.origin!==location.origin};}catch(_){}}return {host:location.host,origin:location.origin,remote:false};}
  function serverBadge(row){const s=rowServer(row),title=(s.remote?t('来源服务端：','Source server: '):t('本站服务端：','Current server: '))+s.origin;return '<span class="tag-badge market-source-badge '+(s.remote?'is-remote':'is-local')+'" data-tool-server="'+e(s.host)+'" title="'+e(title)+'"><i class="fa-solid '+(s.remote?'fa-server':'fa-house')+'" aria-hidden="true"></i><span>'+e(s.host)+'</span></span>';}
@@ -16,7 +21,7 @@ window.BookStarkToolMarket={mount(main){
  const action=(name,id,label,primary=false)=>'<button type="button" class="bs-btn '+(primary?'bs-btn-primary':'bs-btn-cancel')+'" data-market-action="'+name+'" data-id="'+id+'">'+e(label)+'</button>';
  function updateURL(){
   const u=new URL(location.href);u.searchParams.set('type','tool');u.searchParams.delete('tab');
-  for(const [key,value,defaultValue]of [['category',category,'all'],['status',state,'all'],['sort',sort,'updated'],['q',query,''],['layout',layout,'grid'],['page',String(page),'1'],['take',String(take),'12'],['selected',String(selected),'0']]){
+  for(const [key,value,defaultValue]of [['category',category,'all'],['status',state,'all'],['sort',sort,defaultSort],['q',query,''],['layout',layout,'grid'],['page',String(page),'1'],['take',String(take),'12'],['selected',String(selected),'0']]){
    value===defaultValue?u.searchParams.delete(key):u.searchParams.set(key,value);
   }
   window.BookStarkPublicFeed.updateURL(u);
@@ -30,16 +35,60 @@ window.BookStarkToolMarket={mount(main){
   revealActiveTab(main.querySelector('#marketCategories>div'));
  }
  function rowActions(row){const local=row.local,publishItem=row.publish_url?'<a class="bs-action-menu-item" role="menuitem" href="'+e(row.publish_url)+'">'+t('发布设置','Publish settings')+'</a>':'',dropdown=items=>'<div class="bs-action-dropdown market-card-menu"><button type="button" class="bs-action-dd-btn row-action" data-bs-action-dropdown-toggle aria-haspopup="menu" aria-expanded="false" aria-label="'+t('更多操作','More actions')+'"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button><div class="bs-action-dd-menu" role="menu">'+items+'</div></div>';if(!local)return action('install',row.id,t('安装','Install'),true)+(publishItem?dropdown(publishItem):'');const menu=(name,label)=>'<button type="button" class="bs-action-menu-item" role="menuitem" data-market-action="'+name+'" data-id="'+row.id+'">'+e(label)+'</button>';return '<a class="bs-btn '+(row.update?'bs-btn-cancel':'bs-btn-primary')+'" data-tool-open="'+row.id+'" href="'+e(U.toolURL(row.id))+'">'+t('打开','Open')+'</a>'+(row.update?action('update',row.id,t('更新','Update'),true):'')+dropdown(menu('update',t('检查更新','Check for update'))+menu('uninstall',t('卸载','Uninstall'))+publishItem);}
+ function pinButton(row,usage){
+  if(!row.local)return '';
+  const hint=usage.pinned?t('取消置顶','Unpin'):t('置顶','Pin');
+  return '<button type="button" class="row-action market-card-pin" data-tool-pin="'+row.id+'" aria-pressed="'+usage.pinned+'" aria-label="'+e(t('置顶','Pin')+' '+row.title)+'" title="'+e(hint)+'"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></button>';
+ }
+ function lastOpened(usage){
+  if(sort!=='recent'||!usage?.opened)return '';
+  const date=new Date(usage.opened),now=new Date(),yesterday=new Date(now);
+  yesterday.setDate(yesterday.getDate()-1);
+  const day=date.toDateString();
+  let label=dateFormat.format(date);
+  if(day===now.toDateString())label=t('今天','Today')+' '+timeFormat.format(date);
+  if(day===yesterday.toDateString())label=t('昨天','Yesterday')+' '+timeFormat.format(date);
+  return '<time class="market-tool-opened" datetime="'+date.toISOString()+'" aria-label="'+e(t('上次打开：','Last opened: ')+label)+'">'+e(label)+'</time>';
+ }
+ const updatedAt=row=>row.updated||row.local?.installed||0;
+ function compareRows(a,b,usage){
+  const first=usage.get(a.id),second=usage.get(b.id);
+  const pinOrder=Number(second?.pinned||false)-Number(first?.pinned||false);
+  if(pinOrder)return pinOrder;
+  const nameOrder=collator.compare(a.title||'',b.title||'');
+  if(sort==='name')return nameOrder;
+  if(sort==='size')return (a.size||0)-(b.size||0)||nameOrder;
+  const updateOrder=updatedAt(b)-updatedAt(a);
+  if(sort==='updated')return updateOrder||nameOrder;
+  return (second?.opened||0)-(first?.opened||0)||updateOrder||nameOrder;
+ }
+ function card(row,usage){
+  const category=(categories.find(c=>c[0]===row.category)||categories[6])[lang.startsWith('zh')?1:2];
+  return `<article class="market-card${row.id===selected?' is-selected':''}" data-tool-id="${row.id}">
+   <div class="market-card-top">${BookStarkToolAppearance.html(row)}
+    <div class="market-card-body">
+     <div class="market-card-heading"><h2><button data-market-action="details" data-id="${row.id}" type="button">${e(row.title)}</button></h2>${pinButton(row,usage)}</div>
+     <p>${e(row.description)}</p>
+     <div class="market-meta"><span class="tag-badge">${e(category)}</span><span>${e(version(row))}</span><span>${t('约 ','About ')+size(row.size)}</span>${serverBadge(row)}${lastOpened(usage)}</div>
+    </div>
+   </div>
+   <div class="market-card-footer">
+    <div class="market-meta"><span class="tag-badge market-install-state ${row.update?'has-update':row.local?'is-installed':''}">${row.update?t('有更新','Update'):row.local?t('已安装','Installed'):t('未安装','Not installed')}</span></div>
+    <div class="market-actions">${rowActions(row)}</div>
+   </div>
+  </article>`;
+ }
  function render(){
   if(!alive)return;
   const items=$('marketItems');items.classList.toggle('is-list',layout==='list');
   $('marketGridView').setAttribute('aria-pressed',String(layout==='grid'));$('marketListView').setAttribute('aria-pressed',String(layout==='list'));
   if(loading){updateURL();return;}items.setAttribute('aria-busy','false');
   const localMap=new Map(installed.map(x=>[x.id,x])),merged=new Map();for(const row of catalog){const local=localMap.get(row.id);merged.set(row.id,{...row,local,update:!!local&&local.revision!==row.revision});}for(const row of installed)if(!merged.has(row.id))merged.set(row.id,{...row,local:row,update:false});rows=[...merged.values()];
-  let filtered=rows.filter(row=>(category==='all'||row.category===category)&&[row.title,row.description,row.author,rowServer(row).host].some(v=>(v||'').toLocaleLowerCase().includes(query.toLocaleLowerCase()))&&(state==='all'||state==='installed'&&row.local||state==='updates'&&row.update||state==='uninstalled'&&!row.local));
-  filtered.sort((a,b)=>{const name=collator.compare(a.title||'',b.title||'');return (sort==='name'?name:sort==='size'?((a.size||0)-(b.size||0)):((b.updated||b.local?.installed||0)-(a.updated||a.local?.installed||0)))||name;});
+  const filtered=rows.filter(row=>(category==='all'||row.category===category)&&[row.title,row.description,row.author,rowServer(row).host].some(v=>(v||'').toLocaleLowerCase().includes(query.toLocaleLowerCase()))&&(state==='all'||state==='installed'&&row.local||state==='updates'&&row.update||state==='uninstalled'&&!row.local));
+  const usage=new Map(filtered.filter(row=>row.local).map(row=>[row.id,store.toolUsage(row.id)]));
+  filtered.sort((a,b)=>compareRows(a,b,usage));
   page=Math.min(Math.max(1,page),Math.max(1,Math.ceil(filtered.length/take)));$('marketResultCount').textContent=filtered.length+t(' 个结果',filtered.length===1?' result':' results');
-  items.innerHTML=filtered.slice((page-1)*take,page*take).map(row=>'<article class="market-card'+(row.id===selected?' is-selected':'')+'" data-tool-id="'+row.id+'"><div class="market-card-top">'+BookStarkToolAppearance.html(row)+'<div class="market-card-body"><h2><button data-market-action="details" data-id="'+row.id+'" type="button">'+e(row.title)+'</button></h2><p>'+e(row.description)+'</p><div class="market-meta"><span class="tag-badge">'+e((categories.find(c=>c[0]===row.category)||categories[6])[document.documentElement.lang.startsWith('zh')?1:2])+'</span><span>'+e(version(row))+'</span><span>'+t('约 ','About ')+size(row.size)+'</span>'+serverBadge(row)+'</div></div></div><div class="market-card-footer"><div class="market-meta"><span class="tag-badge market-install-state '+(row.update?'has-update':row.local?'is-installed':'')+'">'+(row.update?t('有更新','Update'):row.local?t('已安装','Installed'):t('未安装','Not installed'))+'</span></div><div class="market-actions">'+rowActions(row)+'</div></div></article>').join('')||'<div class="market-empty">'+(rows.length?t('没有符合筛选条件的工具。','No tools match these filters.'):t('暂无工具。','No tools yet.'))+'</div>';
+  items.innerHTML=filtered.slice((page-1)*take,page*take).map(row=>card(row,usage.get(row.id))).join('')||'<div class="market-empty">'+(rows.length?t('没有符合筛选条件的工具。','No tools match these filters.'):t('暂无工具。','No tools yet.'))+'</div>';
   renderPagination('marketPagination',page,Math.ceil(filtered.length/take),value=>{page=value;render();});updateURL();detail();const publish=$('marketPublish');if(publish)publish.href=U.publicationChoiceURL();
  }
  async function load(){if(!alive)return;const token=++loadVersion;loading=true;const host=$('marketItems');host.setAttribute('aria-busy','true');host.innerHTML=skeletons;host.classList.toggle('is-list',layout==='list');$('marketDetail').hidden=true;$('marketPagination').replaceChildren();$('marketResultCount').textContent=t('正在加载…','Loading…');status('');let nextInstalled=[];try{if(store.authenticated){nextInstalled=await store.list();if(!alive||token!==loadVersion)return;installed=nextInstalled;try{config=await U.config();}catch(_){config={url:location.origin+'/market'};}source=params.get('server')||config.url;}else source=location.origin+'/market';const result=source&&new URL(source).origin!==location.origin?await api('/api/tool-sources','POST',{server:source}):await api('/api/tool-market');if(!alive||token!==loadVersion)return;catalog=result.tools;loading=false;status('');render();U.restoreMarketPosition();}catch(err){if(!alive||token!==loadVersion)return;catalog=[];loading=false;status(errorText(err)+(installed.length?t(' 已安装的工具仍可使用。',' Installed tools remain available.'):''));render();U.restoreMarketPosition();}}
@@ -89,11 +138,20 @@ window.BookStarkToolMarket={mount(main){
    }
   };
  }
- main.addEventListener('click',event=>{if(event.target.closest('a[data-tool-open]'))U.rememberMarketPosition();},{signal:lifecycle.signal});
+ main.addEventListener('click',event=>{
+  if(event.target.closest('a[data-tool-open]'))U.rememberMarketPosition();
+  const pin=event.target.closest('[data-tool-pin]');
+  if(!pin)return;
+  const id=Number(pin.dataset.toolPin);
+  const pinned=pin.getAttribute('aria-pressed')!=='true';
+  store.setPinned(id,pinned);
+  if(pinned)page=1;
+  render();
+  (main.querySelector('[data-tool-pin="'+id+'"]')||$('marketQuery')).focus();
+ },{signal:lifecycle.signal});
  main.addEventListener('click',async event=>{const b=event.target.closest('[data-market-action]');if(!b||busy)return;const id=Number(b.dataset.id);BSActionDropdown.close(b.closest('.bs-action-dropdown'));if(b.dataset.marketAction==='details'){selected=id;render();return;}busy=true;try{if(['install','update'].includes(b.dataset.marketAction))await install(id);else if(b.dataset.marketAction==='uninstall'){const row=installed.find(x=>x.id===id);const d=modal(t('卸载工具','Uninstall tool'),'<div class="market-form"><p>'+e(row.title)+'</p><p class="market-muted">'+t('来源服务端：','Source server: ')+e(rowServer(row).origin)+'</p>'+U.check('keep',t('保留使用数据，重新安装时恢复','Keep data and restore it on reinstall'),true)+'<p role="status" data-status></p><div class="market-actions">'+button(t('取消','Cancel'))+button(t('确认卸载','Uninstall'),true)+'</div></div>');const buttons=d.querySelectorAll('.market-actions button');buttons[0].onclick=()=>d.close();buttons[1].onclick=async()=>{buttons[1].disabled=true;try{await store.remove(id,row.revision,row.instance,d.querySelector('[name=keep]').checked);d.close();await load();}catch(err){d.querySelector('[data-status]').textContent=errorText(err);buttons[1].disabled=false;}};}}catch(err){status(errorText(err));}finally{busy=false;}},{signal:lifecycle.signal});
 
  const stateOptions=[['all','全部状态','All statuses','全部','All'],['installed','已安装','Installed','已安装','Installed'],['updates','有更新','Updates available','有更新','Updates'],['uninstalled','未安装','Not installed','未安装','Not installed']];
- const sortOptions=[['updated','最近更新','Recently updated'],['name','名称','Name'],['size','下载大小','Download size']];
  const options=(id,values,value)=>{const select=$(id);select.innerHTML=values.map(([key,zh,en])=>'<option value="'+key+'">'+e(t(zh,en))+'</option>').join('');select.value=value;};
  const categoryHost=main.querySelector('#marketCategories>div');
  categoryHost.innerHTML=categories.map(([key,zh,en])=>'<a href="/market" data-category="'+key+'">'+e(t(zh,en))+'</a>').join('');
@@ -109,13 +167,13 @@ window.BookStarkToolMarket={mount(main){
   filterPanel.innerHTML='<div class="market-filter-head"><span class="market-filter-title">'+e(t('筛选与排序','Filter & sort'))+'</span><button type="button" class="market-filter-reset" data-market-filter-reset hidden>'+e(t('重置','Reset'))+'</button></div><div class="market-filter-section"><div class="market-filter-label">'+e(t('安装状态','Installation status'))+'</div><div class="market-filter-pills">'+stateOptions.map(([key,,,zhShort,enShort])=>'<button type="button" class="market-filter-pill" data-market-state="'+key+'" aria-pressed="false">'+e(t(zhShort,enShort))+'</button>').join('')+'</div></div><div class="market-filter-section"><div class="market-filter-label">'+e(t('排序方式','Sort'))+'</div><div class="market-filter-pills">'+sortOptions.map(([key,zh,en])=>'<button type="button" class="market-filter-pill" data-market-sort="'+key+'" aria-pressed="false">'+e(t(zh,en))+'</button>').join('')+'</div></div>';
   filterPanel.addEventListener('click',event=>{
    const stateBtn=event.target.closest('[data-market-state]'),sortBtn=event.target.closest('[data-market-sort]'),resetBtn=event.target.closest('[data-market-filter-reset]');
-   if(stateBtn){state=stateBtn.dataset.marketState;}else if(sortBtn){sort=sortBtn.dataset.marketSort;}else if(resetBtn){state='all';sort='updated';}else return;
+   if(stateBtn){state=stateBtn.dataset.marketState;}else if(sortBtn){sort=sortBtn.dataset.marketSort;}else if(resetBtn){state='all';sort=defaultSort;}else return;
    page=1;selected=0;syncFilters();render();
   },{signal:lifecycle.signal});
  }
  function syncFilters(){
   $('marketState').value=state;$('marketSort').value=sort;
-  const active=state!=='all'||sort!=='updated';
+  const active=state!=='all'||sort!==defaultSort;
   filterToggle?.classList.toggle('has-active-filter',active);
   if(filterDot)filterDot.hidden=!active;
   const resetBtn=filterPanel?.querySelector('[data-market-filter-reset]');if(resetBtn)resetBtn.hidden=!active;
@@ -131,7 +189,10 @@ window.BookStarkToolMarket={mount(main){
  function revealActiveTab(container){const active=container?.querySelector('[aria-current]');if(!active)return;const nav=container.getBoundingClientRect(),tab=active.getBoundingClientRect();if(tab.right>nav.right)container.scrollLeft+=tab.right-nav.right;else if(tab.left<nav.left)container.scrollLeft-=nav.left-tab.left;}
  const revealFilters=()=>{revealActiveTab(plazaNav);revealActiveTab(categoryHost);if(window.BSActionDropdown){BSActionDropdown.close($('marketFilterControl'));BSActionDropdown.close($('marketActions'));}};revealFilters();window.addEventListener('resize',revealFilters,{signal:lifecycle.signal});
  $('marketSettings')?.addEventListener('click',()=>{window.BSActionDropdown?.close($('marketActions'));U.settings({signal:lifecycle.signal}).catch(err=>status(errorText(err)));},{signal:lifecycle.signal});const publish=$('marketPublish');if(publish){publish.href=U.publicationChoiceURL();publish.addEventListener('click',()=>{window.BSActionDropdown?.close($('marketActions'));publish.href=U.publicationChoiceURL();U.rememberMarketPosition();},{signal:lifecycle.signal});}
- window.addEventListener('tool-market-source-changed',load,{signal:lifecycle.signal});window.addEventListener('tool-market-changed',load,{signal:lifecycle.signal});load();
+ window.addEventListener('tool-market-source-changed',load,{signal:lifecycle.signal});window.addEventListener('tool-market-changed',load,{signal:lifecycle.signal});
+ window.addEventListener('tool-usage-changed',render,{signal:lifecycle.signal});
+ window.addEventListener('pageshow',event=>{if(event.persisted)render();},{signal:lifecycle.signal});
+ load();
  return()=>{alive=false;loadVersion++;lifecycle.abort();for(const d of dialogs)d.close();};
 }};
 })();

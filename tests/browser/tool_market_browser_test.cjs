@@ -234,6 +234,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   await cardMenu(page,1440,'zh');
   await page.goto(origin+'/shares?type=blog');await page.locator('.public-info').waitFor();assert.equal(await page.locator('#marketShortcuts,script[src*="tool-market-shortcuts"]').count(),0,'plaza omits the removed My tools card and script');await page.locator('#publicLocalDrafts,#publicRadioHeading').first().waitFor();await page.locator('.public-info').screenshot({path:out+'/plaza-sidebar-without-my-tools.png',animations:'disabled'});
   await page.goto(origin+'/market?status=installed&layout=list&sort=name&q=PDF');await page.locator('.market-card').waitFor();await page.locator('#marketQuery').fill('PD');assert.equal(new URL(await page.locator('[data-tool-open]').getAttribute('href'),origin).searchParams.get('return'),new URL(page.url()).pathname+new URL(page.url()).search,'open preserves filters changed without reloading');await page.evaluate(()=>scrollTo(0,200));const runtimeReturnURL=page.url(),runtimeReturnY=await page.evaluate(()=>scrollY);const openHref=await page.locator('[data-tool-open]').getAttribute('href');assert.equal(new URL(openHref,origin).pathname,'/tools/run/'+id);await page.locator('[data-tool-open]').evaluate(link=>link.click());await page.waitForURL(url=>url.pathname==='/tools/run/'+id);const frame=page.frameLocator('#marketFrameHost iframe');await frame.locator('#value').waitFor();await frame.locator('#value').fill('keep this');await frame.locator('#save').click();
+  await page.waitForFunction(toolID=>BookStarkMarketStore.toolUsage(toolID).opened>0,id);
   await until(async()=>(await api('/api/tool-installs/'+id+'?part=data')).values.value==='keep this');
   async function runtimeLayout(){assert.equal(await page.locator('#marketMain,.public-info,.site-footer,header,#marketSaveStatus,#marketRunner').count(),0,'runtime is standalone and has no permanent saved indicator');assert.equal(await page.evaluate(()=>{const f=document.querySelector('#marketFrameHost iframe').getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+1&&document.documentElement.scrollHeight<=innerHeight+1&&Math.abs(f.bottom-innerHeight)<2&&f.width>=innerWidth-1;}),true,'iframe fills the viewport below its compact toolbar');}
   await runtimeLayout();assert.equal(await page.locator('#toolRuntimeSaveError').isVisible(),false);
@@ -270,6 +271,63 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   await page.goto(origin+'/market?status=uninstalled&sort=size');await page.locator('#marketItems[aria-busy=false]').waitFor();await page.locator('#marketGridView').click();await page.locator('#marketState').selectOption('all');await page.locator('#marketSort').selectOption('updated');await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:out+'/08-flat-tools-grid.png',fullPage:true});await page.screenshot({path:out+'/plaza-tools-desktop.png',animations:'disabled'});
   await page.evaluate(()=>scrollTo(0,200));const marketPosition=await page.evaluate(()=>scrollY),marketReturnURL=page.url();await page.locator('#marketPublish').evaluate(link=>link.click());await page.locator('#toolPublishSelection').waitFor();await page.locator('[data-return-market]').first().click();await page.waitForURL(marketReturnURL);await page.locator('.market-card').first().waitFor();await until(async()=>Math.abs((await page.evaluate(()=>scrollY))-marketPosition)<3);
   await page.unroute(origin+'/api/tool-market');
+  const usageTools=[
+   {...tool,id:2001,title:'Delta',size:150,updated:250},
+   {...tool,id:2002,title:'Bravo',size:250,updated:450},
+   {...tool,id:2003,title:'Alpha',size:50,updated:600},
+   {...tool,id:2004,title:'Charlie',size:25,updated:650}
+  ];
+  await page.route(origin+'/api/tool-market',route=>route.fulfill({json:{tools:usageTools}}));
+  await page.route(origin+'/api/tool-installs',route=>route.fulfill({json:{tools:usageTools.slice(0,3)}}));
+  await page.goto(origin+'/market');
+  await page.locator('#marketItems[aria-busy=false]').waitFor();
+  const visibleToolIDs=()=>page.locator('.market-card').evaluateAll(cards=>cards.map(card=>Number(card.dataset.toolId)));
+  const pin=toolID=>page.locator('[data-tool-pin="'+toolID+'"]');
+  assert.equal(await page.locator('#marketSort').inputValue(),'recent');
+  assert.equal(await page.locator('#marketState option').count(),4);
+  assert.equal(await pin(2004).count(),0,'pin controls are for installed tools');
+  assert.deepEqual(await visibleToolIDs(),[2004,2003,2002,2001],'recent sort falls back to update time for unopened tools');
+  await page.clock.setFixedTime(new Date('2026-01-03T14:32:00'));
+  await page.evaluate(()=>BookStarkMarketStore.markOpened(2003));
+  await page.clock.setFixedTime(new Date('2026-01-02T20:45:00'));
+  await page.evaluate(()=>BookStarkMarketStore.markOpened(2001));
+  await page.clock.setFixedTime(new Date('2026-01-02T11:08:00'));
+  await page.evaluate(()=>BookStarkMarketStore.markOpened(2002));
+  await page.clock.setFixedTime(new Date('2026-01-03T15:00:00'));
+  await pin(2001).click();
+  await pin(2002).focus();
+  await page.keyboard.press('Space');
+  assert.equal(await pin(2002).getAttribute('aria-pressed'),'true');
+  assert.equal(await pin(2002).evaluate(button=>button===document.activeElement),true);
+  const sorts=[
+   ['recent',[2001,2002,2003,2004]],
+   ['updated',[2002,2001,2004,2003]],
+   ['name',[2002,2001,2003,2004]],
+   ['size',[2001,2002,2004,2003]]
+  ];
+  for(const [sort,order]of sorts){
+   await page.locator('#marketSort').selectOption(sort);
+   assert.deepEqual(await visibleToolIDs(),order,'pin priority applies to '+sort);
+  }
+  await page.goto(origin+'/market');
+  await page.locator('#marketItems[aria-busy=false]').waitFor();
+  assert.deepEqual(await visibleToolIDs(),sorts[0][1],'pins and opening times survive navigation');
+  assert.equal(await page.locator('[data-tool-id="2001"] time').textContent(),'昨天 20:45');
+  await pin(2001).click();
+  assert.deepEqual(await visibleToolIDs(),[2002,2003,2001,2004],'unpinning returns a tool to the ordinary sort');
+  await page.setViewportSize({width:390,height:950});
+  await page.locator('#marketFilterToggle').click();
+  await page.locator('#marketFilterPanel [data-market-sort="name"]').click();
+  await page.locator('#marketFilterPanel [data-market-state="installed"]').click();
+  assert.deepEqual(await visibleToolIDs(),[2002,2003,2001]);
+  await page.locator('#marketFilterPanel [data-market-filter-reset]').click();
+  assert.equal(await page.locator('#marketFilterPanel [data-market-sort="recent"]').getAttribute('aria-pressed'),'true');
+  await page.locator('#marketFilterToggle').click();
+  assert.deepEqual(await pin(2002).evaluate(button=>[button.offsetWidth,button.offsetHeight]),[44,44]);
+  await page.clock.setFixedTime(new Date());
+  await page.setViewportSize({width:1440,height:1050});
+  await page.unroute(origin+'/api/tool-market');
+  await page.unroute(origin+'/api/tool-installs');
   const viewer=await browser.newContext();await viewer.addCookies([{name:'lang',value:'zh',url:origin}]);assert.equal((await viewer.request.post(origin+'/api/login',{data:{account:'tools-viewer',password:'viewer-password-2026'}})).status(),200);
   const viewerPage=await viewer.newPage();await viewerPage.goto(origin+'/market?server='+encodeURIComponent(origin+'/market'));await viewerPage.locator('.market-card').waitFor();assert.equal(await viewerPage.locator('#marketSettings').count(),0,'ordinary members must not see configuration');
   assert.equal(await viewerPage.locator('.market-action-items>.row-action:visible').count(),1,'publishers only see their permitted action');await viewerPage.locator('#marketPublish').waitFor();await toolbarLayout(viewerPage);
@@ -292,7 +350,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
    await api('/api/webdav/files/content','PUT',{path:'/'+name,content,content_type:name.endsWith('.css')?'text/css':'text/javascript'});
    await api('/api/webdav/files/public','POST',{path:'/'+name});
   }
-  await page.goto(origin+'/market?status=installed');await page.locator('.market-card').waitFor();assert.equal(await page.locator('[data-market-action=pin]').count(),0,'removed sidebar no longer offers pin-to-plaza actions');
+  await page.goto(origin+'/market?status=installed');await page.locator('.market-card').waitFor();assert.equal(await pin(id).count(),1,'installed tools offer a pin directly on their card');
   await page.locator(`.market-card[data-tool-id="${id}"] .market-card-menu>.bs-action-dd-btn`).click();await act('uninstall',id).click();await page.locator('dialog input[name="keep"]').waitFor();assert.equal(await page.locator('dialog input[name="keep"]').isChecked(),true);await page.getByRole('button',{name:'确认卸载',exact:true}).click();await until(async()=>(await api('/api/tool-installs')).tools.length===0);
   await page.goto(origin+'/market?selected='+id);await act('install',id).click();await page.getByRole('button',{name:/^确认安装/}).click();await until(async()=>(await api('/api/tool-installs')).tools.length===1);
   await page.goto(origin+'/tools/run/'+id);await frame.locator('#value').waitFor();assert.equal(await frame.locator('#value').inputValue(),'keep this');assert.equal(await frame.locator('body').evaluate(async()=>new TextDecoder().decode(await BookStark.files.read('notes/saved.txt'))),'saved file');
