@@ -4,6 +4,39 @@
   const authenticated=workspace!=='guest';
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('bookstark-market-'+workspace):null;
   const DB_NAME='bookstark-tool-offline-v1',DB_VERSION=1;
+  const usagePrefix='bookstark:tool-usage:'+workspace+':';
+  const temporaryUsage=new Map();
+
+  function readUsage(id,field){
+    const key=usagePrefix+id+':'+field;
+    if(temporaryUsage.has(key))return temporaryUsage.get(key);
+    try{return localStorage.getItem(key);}catch(_){return null;}
+  }
+
+  function writeUsage(id,field,value){
+    const key=usagePrefix+id+':'+field;
+    try{
+      if(value===null)localStorage.removeItem(key);
+      else localStorage.setItem(key,value);
+      temporaryUsage.delete(key);
+    }catch(_){temporaryUsage.set(key,value);}
+  }
+
+  function toolUsage(id){
+    const opened=Number(readUsage(id,'opened'));
+    return {
+      pinned:readUsage(id,'pin')==='1',
+      opened:opened>0&&opened<=8.64e15?opened:0
+    };
+  }
+
+  function setPinned(id,pinned){writeUsage(id,'pin',pinned?'1':null);}
+  function markOpened(id){writeUsage(id,'opened',String(Date.now()));}
+  window.addEventListener('storage',event=>{
+    if(event.key===null||event.key.startsWith(usagePrefix)){
+      window.dispatchEvent(new Event('tool-usage-changed'));
+    }
+  });
 
   function announce(){window.dispatchEvent(new Event('tool-market-changed'));if(channel)channel.postMessage('changed');}
   if(channel)channel.onmessage=()=>window.dispatchEvent(new Event('tool-market-changed'));
@@ -488,6 +521,7 @@
 
   window.BookStarkMarketStore={
     authenticated,list,get,install,remove,patch,writeData,file,fileOperation,
-    snapshot,flushOfflineQueue,pendingCount,warmToolAssets,clearOfflineData
+    snapshot,flushOfflineQueue,pendingCount,warmToolAssets,clearOfflineData,
+    toolUsage,setPinned,markOpened
   };
 })();
