@@ -453,11 +453,17 @@ body { color: var(--color-text); background: var(--color-bg); }
   --logo-grad-start: #3b82f6;
   --logo-grad-end: #1d4ed8;
   --logo-shadow-color: rgba(37, 99, 235, 0.3);
+  --logo-book-outline: #0f3fbd;
+  --logo-book-lines: #0f4fd6;
+  --logo-book-summary: #009b9f;
 }
 [data-theme="dark"] {
   --logo-grad-start: #60a5fa;
   --logo-grad-end: #3b82f6;
   --logo-shadow-color: rgba(96, 165, 250, 0.4);
+  --logo-book-outline: #84b2ff;
+  --logo-book-lines: #84b2ff;
+  --logo-book-summary: #4bded7;
 }
 
 /* NVIDIA — angular engineering surfaces and a single green action accent.

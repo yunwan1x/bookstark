@@ -264,7 +264,18 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
 </header>
 {{end}}
 
-{{define "footer-brand-icon"}}<img src="/static/favicon.svg?v={{assetVer "/static/favicon.svg"}}" width="16" height="16" alt="" class="inline-block align-middle mr-1">{{end}}
+{{define "footer-brand-icon"}}
+<svg class="footer-brand-icon inline-block align-middle mr-1" width="16" height="16" viewBox="83 49 346 385" fill="none" aria-hidden="true" focusable="false">
+    <g stroke="var(--logo-book-outline)" stroke-width="10" stroke-linejoin="round">
+        <path d="M256 150 C216 126 155 124 96 144 V384 C158 374 216 388 256 416 Z"/>
+        <path d="M256 150 C296 126 357 124 416 144 V384 C354 374 296 388 256 416 Z"/>
+        <path d="M256 150 V416" stroke-width="9" stroke-linecap="round"/>
+    </g>
+    <path d="M132 200 C164 190 198 193 228 206 M132 244 C164 234 198 237 228 250 M132 288 C162 279 193 282 220 294" stroke="var(--logo-book-lines)" stroke-width="13" stroke-linecap="round" opacity=".72"/>
+    <path d="M284 250 C314 237 348 234 380 244" stroke="var(--logo-book-summary)" stroke-width="13" stroke-linecap="round"/>
+    <path d="M378 62 L388 94 H421 L394 113 L405 146 L378 126 L351 146 L362 113 L335 94 H368 Z" fill="#fbbf24" stroke="#fde68a" stroke-opacity=".9" stroke-width="5" stroke-linejoin="round"/>
+</svg>
+{{end}}
 
 {{define "footer"}}
 <link rel="stylesheet" href="/static/css/footer.css?v={{assetVer "/static/css/footer.css"}}">
