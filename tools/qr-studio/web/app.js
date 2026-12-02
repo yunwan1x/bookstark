@@ -1,0 +1,683 @@
+/* BookStark QR Studio — 100% Offline QR Generator, Wi-Fi Card, Batch ZIP & Decoder */
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  function toast(msg, kind = "info") {
+    const el = document.createElement("div");
+    el.className = "toast " + (kind === "ok" ? "ok" : kind === "err" ? "err" : "");
+    el.textContent = msg;
+    $("toastRoot").appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transition = "opacity .25s";
+      setTimeout(() => el.remove(), 260);
+    }, 3000);
+  }
+
+  function escapeXml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function escapeWifiField(s) {
+    return String(s || "").replace(/([\\;,:"])/g, "\\$1");
+  }
+
+  function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  // Built-in crisp center SVG icons
+  const BUILTIN_LOGOS = {
+    wifi: '<path d="M12 18.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-4.24-3.18a6 6 0 0 1 8.48 0l-1.41 1.41a4 4 0 0 0-5.66 0l-1.41-1.41zm-3.54-3.54a11 11 0 0 1 15.56 0l-1.42 1.42a9 9 0 0 0-12.72 0l-1.42-1.42zm-3.53-3.53a16 16 0 0 1 22.62 0l-1.41 1.41a14 14 0 0 0-19.8 0L.69 8.25z" fill="#2563eb"/>',
+    star: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" fill="#f59e0b"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" fill="none"/>',
+  };
+
+  class QrStudioApp {
+    constructor() {
+      this.mode = "single"; // single | wifi-card | batch | decode
+      this.contentType = "wifi"; // url | wifi | vcard | text | mail
+      this.dotStyle = "rounded"; // square | rounded | dots
+      this.eccLevel = "H";
+      this.logoMode = "wifi"; // none | wifi | star | link | custom
+      this.customLogoDataUrl = "";
+      this.decodeHistory = [];
+      this.camStream = null;
+      this.camRaf = 0;
+
+      this.initUI();
+      this.render();
+    }
+
+    initUI() {
+      // Top mode buttons
+      document.querySelectorAll(".mode-btn").forEach((btn) => {
+        btn.onclick = () => this.setMode(btn.dataset.mode);
+      });
+
+      // Content type pills
+      document.querySelectorAll(".type-pill").forEach((btn) => {
+        btn.onclick = () => this.setContentType(btn.dataset.type);
+      });
+
+      // Visual style controls
+      document.querySelectorAll(".dot-opt").forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll(".dot-opt").forEach((b) => b.classList.toggle("active", b === btn));
+          this.dotStyle = btn.dataset.dot;
+          this.render();
+        };
+      });
+      document.querySelectorAll(".ecc-opt").forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll(".ecc-opt").forEach((b) => b.classList.toggle("active", b === btn));
+          this.eccLevel = btn.dataset.ecc;
+          this.render();
+        };
+      });
+      document.querySelectorAll(".logo-opt").forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll(".logo-opt").forEach((b) => b.classList.toggle("active", b === btn));
+          this.logoMode = btn.dataset.logo;
+          this.render();
+        };
+      });
+      $("btnUploadLogo").onclick = () => $("inLogoFile").click();
+      $("inLogoFile").onchange = (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          this.customLogoDataUrl = String(r.result || "");
+          this.logoMode = "custom";
+          document.querySelectorAll(".logo-opt").forEach((b) => b.classList.remove("active"));
+          this.render();
+          toast("已嵌入自定义 Logo：" + f.name, "ok");
+        };
+        r.readAsDataURL(f);
+        e.target.value = "";
+      };
+
+      // Wi-Fi password eye
+      $("btnToggleWifiPw").onclick = () => {
+        const inp = $("inWifiPass");
+        inp.type = inp.type === "password" ? "text" : "password";
+      };
+
+      // Live re-render on any input change
+      const liveIds = [
+        "inUrl", "inUrlTitle", "inWifiSsid", "inWifiAuth", "inWifiPass", "inWifiTitle", "inWifiHidden",
+        "inVcName", "inVcTitle", "inVcOrg", "inVcPhone", "inVcEmail", "inVcUrl",
+        "inText", "inMsgKind", "inMsgTo", "inMsgBody",
+        "inFgColor", "inBgColor", "inUseGrad", "inGradColor", "inShowCard",
+      ];
+      for (const id of liveIds) {
+        const el = $(id);
+        if (!el) continue;
+        el.addEventListener("input", () => this.render());
+        el.addEventListener("change", () => this.render());
+      }
+
+      // Export actions
+      $("btnDownloadPng").onclick = () => this.exportPng();
+      $("btnDownloadSvg").onclick = () => this.exportSvg();
+      $("btnCopyPng").onclick = () => this.copyPngToClipboard();
+      $("btnPrintCard").onclick = () => window.print();
+
+      // Quick dropzone & Decode view
+      const wireDrop = (zoneEl, fileInputEl) => {
+        zoneEl.onclick = () => fileInputEl.click();
+        fileInputEl.onchange = (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (f) this.decodeImageFile(f);
+          e.target.value = "";
+        };
+        zoneEl.addEventListener("dragover", (e) => { e.preventDefault(); zoneEl.classList.add("dragover"); });
+        zoneEl.addEventListener("dragleave", () => zoneEl.classList.remove("dragover"));
+        zoneEl.addEventListener("drop", (e) => {
+          e.preventDefault();
+          zoneEl.classList.remove("dragover");
+          const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) this.decodeImageFile(f);
+        });
+      };
+      wireDrop($("quickDropZone"), $("quickDecodeFile"));
+      wireDrop($("decodeDropArea"), $("decodeFileInput"));
+
+      // Global Ctrl+V image paste decode
+      document.addEventListener("paste", (e) => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (const it of items) {
+          if (it.type && it.type.startsWith("image/")) {
+            const file = it.getAsFile();
+            if (file) {
+              e.preventDefault();
+              this.decodeImageFile(file);
+              return;
+            }
+          }
+        }
+      });
+
+      // Batch controls
+      $("btnBatchRender").onclick = () => this.renderBatch();
+      $("btnBatchZip").onclick = () => this.downloadBatchZip();
+
+      // Camera scan controls
+      $("btnStartCam").onclick = () => this.startCamera();
+      $("btnStopCam").onclick = () => this.stopCamera();
+    }
+
+    setMode(mode) {
+      if (this.mode === "decode" && mode !== "decode") this.stopCamera();
+      this.mode = mode;
+      document.querySelectorAll(".mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+      const isStudio = mode === "single" || mode === "wifi-card";
+      $("studioView").hidden = !isStudio;
+      $("batchView").hidden = mode !== "batch";
+      $("decodeView").hidden = mode !== "decode";
+      if (mode === "wifi-card") {
+        this.setContentType("wifi");
+        $("inShowCard").checked = true;
+        this.render();
+      } else if (mode === "batch") {
+        this.renderBatch();
+      }
+    }
+
+    setContentType(type) {
+      this.contentType = type;
+      document.querySelectorAll(".type-pill").forEach((b) => b.classList.toggle("active", b.dataset.type === type));
+      document.querySelectorAll(".type-pane").forEach((el) => (el.hidden = el.dataset.tpane !== type));
+      if (this.logoMode !== "custom") {
+        this.logoMode = type === "wifi" ? "wifi" : "none";
+        document.querySelectorAll(".logo-opt").forEach((b) => b.classList.toggle("active", b.dataset.logo === this.logoMode));
+      }
+      this.render();
+    }
+
+    buildPayload() {
+      switch (this.contentType) {
+        case "url": {
+          const url = $("inUrl").value.trim() || "https://example.com";
+          return {
+            text: url,
+            cardTitle: $("inUrlTitle").value.trim() || "扫码访问链接",
+            mainLabel: url.replace(/^https?:\/\//, "").slice(0, 32),
+            subLabel: "手机相机扫码即刻打开网页",
+          };
+        }
+        case "wifi": {
+          const ssid = $("inWifiSsid").value.trim() || "My_WiFi";
+          const auth = $("inWifiAuth").value;
+          const pass = auth === "nopass" ? "" : $("inWifiPass").value;
+          const hidden = $("inWifiHidden").checked;
+          const text =
+            "WIFI:T:" + auth + ";S:" + escapeWifiField(ssid) +
+            (pass ? ";P:" + escapeWifiField(pass) : "") +
+            (hidden ? ";H:true" : "") + ";;";
+          return {
+            text,
+            cardTitle: $("inWifiTitle").value.trim() || "欢迎连接高速 Wi-Fi",
+            mainLabel: ssid,
+            subLabel: "手机相机扫码即刻连网 · 无需手动输入密码",
+          };
+        }
+        case "vcard": {
+          const name = $("inVcName").value.trim() || "联系人";
+          const org = $("inVcOrg").value.trim();
+          const title = $("inVcTitle").value.trim();
+          const phone = $("inVcPhone").value.trim();
+          const email = $("inVcEmail").value.trim();
+          const url = $("inVcUrl").value.trim();
+          const lines = ["BEGIN:VCARD", "VERSION:3.0", "FN:" + name, "N:;" + name + ";;;"];
+          if (org) lines.push("ORG:" + org);
+          if (title) lines.push("TITLE:" + title);
+          if (phone) lines.push("TEL;TYPE=CELL:" + phone);
+          if (email) lines.push("EMAIL:" + email);
+          if (url) lines.push("URL:" + url);
+          lines.push("END:VCARD");
+          return {
+            text: lines.join("\n"),
+            cardTitle: "电子名片 · 扫码保存联系人",
+            mainLabel: name + (title ? " · " + title : ""),
+            subLabel: [org, phone].filter(Boolean).join(" · ") || "vCard 3.0 标准名片",
+          };
+        }
+        case "mail": {
+          const kind = $("inMsgKind").value;
+          const to = $("inMsgTo").value.trim();
+          const body = $("inMsgBody").value.trim();
+          const text =
+            kind === "mailto"
+              ? "mailto:" + to + (body ? "?subject=" + encodeURIComponent(body) : "")
+              : "SMSTO:" + to + ":" + body;
+          return {
+            text,
+            cardTitle: kind === "mailto" ? "扫码发送邮件" : "扫码发送短信",
+            mainLabel: to || "未填写收件人",
+            subLabel: body || "手机扫码快速发送",
+          };
+        }
+        default: {
+          const t = $("inText").value || "Hello BookStark";
+          return {
+            text: t,
+            cardTitle: "扫码查看文本内容",
+            mainLabel: t.split("\n")[0].slice(0, 26),
+            subLabel: "100% 本地离线生成 · UTF-8",
+          };
+        }
+      }
+    }
+
+    buildQrSvg(text, opts = {}) {
+      const mat = window.QREngine.createMatrix(text, opts.ecc || this.eccLevel);
+      const n = mat.size;
+      const quiet = 4;
+      const total = n + quiet * 2;
+      const fg = opts.fg || $("inFgColor").value || "#1e3a8a";
+      const bg = opts.bg || $("inBgColor").value || "#ffffff";
+      const useGrad = opts.useGrad !== undefined ? opts.useGrad : $("inUseGrad").checked;
+      const grad2 = opts.grad2 || $("inGradColor").value || "#2563eb";
+      const style = opts.style || this.dotStyle;
+      const logoMode = opts.logoMode !== undefined ? opts.logoMode : this.logoMode;
+
+      const fillRef = useGrad ? "url(#qrGrad)" : fg;
+      const defs = useGrad
+        ? `<defs><linearGradient id="qrGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${escapeXml(fg)}"/><stop offset="100%" stop-color="${escapeXml(grad2)}"/></linearGradient></defs>`
+        : "";
+
+      // Clear center region if logo is enabled (~18% width -> ~3.2% area, well within ECC-H 30%)
+      const hasLogo = logoMode !== "none" && (logoMode !== "custom" || Boolean(this.customLogoDataUrl));
+      const logoModules = hasLogo ? Math.max(5, Math.floor(n * 0.18) | 1) : 0;
+      const logoStart = Math.floor((n - logoModules) / 2);
+      const logoEnd = logoStart + logoModules;
+
+      const isFinder = (r, c) =>
+        (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+
+      let shapes = "";
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (!mat.isDark(r, c)) continue;
+          if (hasLogo && r >= logoStart && r < logoEnd && c >= logoStart && c < logoEnd) continue;
+          const x = c + quiet;
+          const y = r + quiet;
+          if (isFinder(r, c)) {
+            shapes += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${fillRef}"/>`;
+          } else if (style === "dots") {
+            shapes += `<circle cx="${(x + 0.5).toFixed(2)}" cy="${(y + 0.5).toFixed(2)}" r="0.46" fill="${fillRef}"/>`;
+          } else if (style === "rounded") {
+            shapes += `<rect x="${x}" y="${y}" width="1.01" height="1.01" rx="0.2" fill="${fillRef}"/>`;
+          } else {
+            shapes += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${fillRef}"/>`;
+          }
+        }
+      }
+
+      let logoSvg = "";
+      if (hasLogo) {
+        const lx = logoStart + quiet;
+        const ly = logoStart + quiet;
+        const lw = logoModules;
+        logoSvg += `<rect x="${(lx - 0.35).toFixed(2)}" y="${(ly - 0.35).toFixed(2)}" width="${(lw + 0.7).toFixed(2)}" height="${(lw + 0.7).toFixed(2)}" rx="${(lw * 0.22).toFixed(2)}" fill="${escapeXml(bg)}"/>`;
+        if (logoMode === "custom" && this.customLogoDataUrl) {
+          logoSvg += `<image href="${this.customLogoDataUrl}" x="${(lx + 0.2).toFixed(2)}" y="${(ly + 0.2).toFixed(2)}" width="${(lw - 0.4).toFixed(2)}" height="${(lw - 0.4).toFixed(2)}" preserveAspectRatio="xMidYMid slice"/>`;
+        } else if (BUILTIN_LOGOS[logoMode]) {
+          const pad = lw * 0.16;
+          logoSvg += `<svg x="${(lx + pad).toFixed(2)}" y="${(ly + pad).toFixed(2)}" width="${(lw - pad * 2).toFixed(2)}" height="${(lw - pad * 2).toFixed(2)}" viewBox="0 0 24 24">${BUILTIN_LOGOS[logoMode]}</svg>`;
+        }
+      }
+
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1120" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges">${defs}<rect width="${total}" height="${total}" fill="${escapeXml(bg)}"/>${shapes}${logoSvg}</svg>`;
+    }
+
+    render() {
+      const payload = this.buildPayload();
+      this.currentPayload = payload;
+      const showCard = $("inShowCard").checked;
+      const frame = $("printCardWrap");
+      frame.classList.toggle("plain-qr", !showCard);
+      $("cardHeader").hidden = !showCard;
+      $("cardFooter").hidden = !showCard;
+      $("cardHeader").textContent = payload.cardTitle;
+      $("cardMainLabel").textContent = payload.mainLabel;
+      $("cardSubLabel").textContent = payload.subLabel;
+
+      try {
+        const svg = this.buildQrSvg(payload.text);
+        this.currentSvg = svg;
+        $("qrSvgHost").innerHTML = svg;
+      } catch (err) {
+        $("qrSvgHost").innerHTML = '<div style="color:#ef4444;font-size:12px;padding:24px;">内容过长或无法编码</div>';
+      }
+    }
+
+    async renderToCanvas(size = 2048) {
+      const showCard = $("inShowCard").checked;
+      const canvas = document.createElement("canvas");
+      const svgBlob = new Blob([this.currentSvg], { type: "image/svg+xml;charset=utf-8" });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = svgUrl;
+      });
+      URL.revokeObjectURL(svgUrl);
+
+      if (!showCard) {
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, size, size);
+        return canvas;
+      }
+
+      // Render high-res print-ready Wi-Fi / Info Card
+      const w = 1400;
+      const h = 1820;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 260);
+      grad.addColorStop(0, "#eff6ff");
+      grad.addColorStop(1, "#ffffff");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, 260);
+
+      ctx.fillStyle = "#1e293b";
+      ctx.font = 'bold 56px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(this.currentPayload.cardTitle, w / 2, 150, w - 120);
+
+      const qrSize = 1120;
+      ctx.drawImage(img, (w - qrSize) / 2, 260, qrSize, qrSize);
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = 'bold 68px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(this.currentPayload.mainLabel, w / 2, 1520, w - 120);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = '40px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(this.currentPayload.subLabel, w / 2, 1620, w - 120);
+
+      return canvas;
+    }
+
+    async exportPng() {
+      const canvas = await this.renderToCanvas(2048);
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const name = (this.currentPayload.mainLabel || "qrcode").replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, "_").slice(0, 32);
+        triggerDownload(blob, "qr-" + name + ".png");
+        toast("已导出高清 PNG", "ok");
+      }, "image/png");
+    }
+
+    exportSvg() {
+      const blob = new Blob([this.currentSvg], { type: "image/svg+xml;charset=utf-8" });
+      triggerDownload(blob, "qrcode.svg");
+      toast("已导出矢量 SVG", "ok");
+    }
+
+    async copyPngToClipboard() {
+      try {
+        const canvas = await this.renderToCanvas(1024);
+        const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
+        if (!navigator.clipboard || typeof ClipboardItem === "undefined") {
+          throw new Error("当前浏览器不支持直接写入图片剪贴板");
+        }
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        toast("已复制二维码图片到剪贴板", "ok");
+      } catch (err) {
+        toast("复制失败：" + ((err && err.message) || err), "err");
+      }
+    }
+
+    // =========================================================================
+    // Batch Generator + Offline ZIP
+    // =========================================================================
+    parseBatchLines() {
+      return $("batchInput")
+        .value.split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((line, i) => {
+          const comma = line.indexOf(",");
+          if (comma > 0 && comma < 32 && !line.slice(0, comma).includes("://")) {
+            return { name: line.slice(0, comma).trim(), content: line.slice(comma + 1).trim() };
+          }
+          return { name: "qr_" + String(i + 1).padStart(2, "0"), content: line };
+        })
+        .filter((x) => x.content);
+    }
+
+    renderBatch() {
+      const items = this.parseBatchLines();
+      const grid = $("batchGrid");
+      grid.innerHTML = "";
+      for (const item of items) {
+        const card = document.createElement("div");
+        card.className = "batch-card";
+        const svg = this.buildQrSvg(item.content, { logoMode: "none" });
+        card.innerHTML =
+          svg +
+          "<strong>" + escapeXml(item.name) + "</strong>" +
+          "<small>" + escapeXml(item.content.slice(0, 48)) + "</small>";
+        grid.appendChild(card);
+      }
+    }
+
+    async downloadBatchZip() {
+      const items = this.parseBatchLines();
+      if (!items.length) {
+        toast("请先输入至少一行内容", "err");
+        return;
+      }
+      const files = {};
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const svg = this.buildQrSvg(item.content, { logoMode: "none" });
+        const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const img = await new Promise((res, rej) => {
+          const im = new Image();
+          im.onload = () => res(im);
+          im.onerror = rej;
+          im.src = url;
+        });
+        URL.revokeObjectURL(url);
+        const c = document.createElement("canvas");
+        c.width = 1024;
+        c.height = 1024;
+        c.getContext("2d").drawImage(img, 0, 0, 1024, 1024);
+        const pngBlob = await new Promise((res) => c.toBlob(res, "image/png"));
+        const safeName = item.name.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, "_") || ("qr_" + (i + 1));
+        files[safeName + ".png"] = new Uint8Array(await pngBlob.arrayBuffer());
+      }
+      const zipped = window.QREngine.zipFiles(files);
+      triggerDownload(new Blob([zipped], { type: "application/zip" }), "qrcodes-batch-" + items.length + ".zip");
+      toast("已打包下载 " + items.length + " 张高清二维码 ZIP", "ok");
+    }
+
+    // =========================================================================
+    // Offline Decoder (Image File / Paste / Camera)
+    // =========================================================================
+    async decodeImageFile(file) {
+      this.setMode("decode");
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((res, rej) => {
+          const im = new Image();
+          im.onload = () => res(im);
+          im.onerror = rej;
+          im.src = url;
+        });
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        let decoded = window.QREngine.decodeRGBA(imgData.data, w, h);
+        if (!decoded || !decoded.data) {
+          // Fallback pass: boost colored/gradient QR modules to high-contrast B&W
+          const d = new Uint8ClampedArray(imgData.data);
+          for (let i = 0; i < d.length; i += 4) {
+            const minCh = Math.min(d[i], d[i + 1], d[i + 2]);
+            const v = minCh < 165 ? 0 : 255;
+            d[i] = d[i + 1] = d[i + 2] = v;
+            d[i + 3] = 255;
+          }
+          decoded = window.QREngine.decodeRGBA(d, w, h);
+        }
+        if (!decoded || !decoded.data) {
+          toast("未能从图片中识别出二维码，请尝试更清晰的图片", "err");
+          $("decodeResultBox").innerHTML = '<div class="decode-empty">未检测到有效二维码</div>';
+          return;
+        }
+        this.showDecodedResult(decoded.data);
+      } catch (err) {
+        toast("解码失败：" + ((err && err.message) || err), "err");
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    showDecodedResult(rawText) {
+      if (!this.decodeHistory.includes(rawText)) {
+        this.decodeHistory.unshift(rawText);
+        if (this.decodeHistory.length > 20) this.decodeHistory.pop();
+      }
+      this.renderDecodeHistory();
+
+      const box = $("decodeResultBox");
+      let kindLabel = "纯文本";
+      let structuredHtml = "";
+      let extraBtn = "";
+
+      if (/^https?:\/\//i.test(rawText)) {
+        kindLabel = "网址链接";
+        extraBtn = '<a class="btn btn-pri btn-xs" href="' + escapeXml(rawText) + '" target="_blank" rel="noopener"><i class="fa fa-external-link"></i> 打开链接</a>';
+      } else if (/^WIFI:/i.test(rawText)) {
+        kindLabel = "Wi-Fi 配置";
+        const getField = (k) => {
+          const m = new RegExp(k + ":((?:\\\\.|[^;])*)", "i").exec(rawText);
+          return m ? m[1].replace(/\\(.)/g, "$1") : "";
+        };
+        const ssid = getField("S");
+        const pass = getField("P");
+        const sec = getField("T") || "WPA";
+        structuredHtml =
+          '<div class="dec-kv">' +
+          "<div><span>网络名称 (SSID)</span><strong>" + escapeXml(ssid) + "</strong></div>" +
+          "<div><span>加密方式</span><strong>" + escapeXml(sec) + "</strong></div>" +
+          "<div><span>Wi-Fi 密码</span><strong class=\"mono\">" + escapeXml(pass || "无密码") + "</strong></div>" +
+          "</div>";
+      } else if (/^BEGIN:VCARD/i.test(rawText)) {
+        kindLabel = "vCard 电子名片";
+      }
+
+      box.innerHTML =
+        '<span class="dec-badge"><i class="fa fa-check-circle"></i> ' + kindLabel + "</span>" +
+        structuredHtml +
+        '<div class="dec-raw">' + escapeXml(rawText) + "</div>" +
+        '<div class="dec-actions">' +
+        '<button type="button" class="btn btn-sec btn-xs js-copy-dec"><i class="fa fa-copy"></i> 复制内容</button>' +
+        extraBtn +
+        "</div>";
+
+      box.querySelector(".js-copy-dec").onclick = () => {
+        navigator.clipboard?.writeText(rawText).then(
+          () => toast("已复制识别结果", "ok"),
+          () => toast("复制失败", "err")
+        );
+      };
+      toast("离线解码成功！", "ok");
+    }
+
+    renderDecodeHistory() {
+      const host = $("decodeHistory");
+      host.innerHTML = "";
+      for (const item of this.decodeHistory) {
+        const el = document.createElement("div");
+        el.className = "hist-item";
+        el.innerHTML = "<span>" + escapeXml(item) + '</span><i class="fa fa-chevron-right"></i>';
+        el.onclick = () => this.showDecodedResult(item);
+        host.appendChild(el);
+      }
+    }
+
+    async startCamera() {
+      try {
+        this.camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" },
+        });
+        const video = $("camVideo");
+        video.srcObject = this.camStream;
+        $("camWrap").hidden = false;
+        $("btnStartCam").hidden = true;
+        $("btnStopCam").hidden = false;
+
+        const c = document.createElement("canvas");
+        const ctx = c.getContext("2d", { willReadFrequently: true });
+        const scan = () => {
+          if (!this.camStream) return;
+          if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
+            c.width = video.videoWidth;
+            c.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0);
+            const imgData = ctx.getImageData(0, 0, c.width, c.height);
+            const res = window.QREngine.decodeRGBA(imgData.data, c.width, c.height);
+            if (res && res.data) {
+              this.showDecodedResult(res.data);
+              this.stopCamera();
+              return;
+            }
+          }
+          this.camRaf = requestAnimationFrame(scan);
+        };
+        this.camRaf = requestAnimationFrame(scan);
+      } catch (err) {
+        toast("无法开启摄像头：" + ((err && err.message) || err), "err");
+      }
+    }
+
+    stopCamera() {
+      if (this.camRaf) cancelAnimationFrame(this.camRaf);
+      this.camRaf = 0;
+      if (this.camStream) {
+        this.camStream.getTracks().forEach((t) => t.stop());
+        this.camStream = null;
+      }
+      $("camWrap").hidden = true;
+      $("btnStartCam").hidden = false;
+      $("btnStopCam").hidden = true;
+    }
+  }
+
+  window.__qrStudioApp = new QrStudioApp();
+})();

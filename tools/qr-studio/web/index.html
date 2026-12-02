@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>二维码工坊 — BookStark 本地离线生成与解码</title>
+  <link rel="stylesheet" href="font-awesome.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Studio Header -->
+    <header class="topbar">
+      <div class="tb-left">
+        <div class="brand">
+          <div class="brand-icon"><i class="fa fa-qrcode"></i></div>
+          <span class="brand-title">二维码工坊</span>
+        </div>
+        <nav class="mode-nav" role="tablist">
+          <button type="button" class="mode-btn active" data-mode="single">生成二维码</button>
+          <button type="button" class="mode-btn" data-mode="wifi-card">Wi-Fi 桌牌卡片</button>
+          <button type="button" class="mode-btn" data-mode="batch">批量生成</button>
+          <button type="button" class="mode-btn" data-mode="decode">离线解码识别</button>
+        </nav>
+      </div>
+      <div class="offline-pill">
+        <span class="dot-ok"></span>
+        <span>100% 本地离线生成与识别</span>
+      </div>
+    </header>
+
+    <!-- Mode 1 & 2: Single QR & Wi-Fi Card Studio -->
+    <main id="studioView" class="studio-view">
+      <!-- Left Config Panel -->
+      <aside class="config-panel">
+        <div class="cfg-section">
+          <div class="cfg-label">内容类型</div>
+          <div class="type-pills" id="typePills">
+            <button type="button" class="type-pill" data-type="url"><i class="fa fa-link"></i> 网址链接</button>
+            <button type="button" class="type-pill active" data-type="wifi"><i class="fa fa-wifi"></i> Wi-Fi 连网</button>
+            <button type="button" class="type-pill" data-type="vcard"><i class="fa fa-address-card"></i> vCard 名片</button>
+            <button type="button" class="type-pill" data-type="text"><i class="fa fa-align-left"></i> 纯文本</button>
+            <button type="button" class="type-pill" data-type="mail"><i class="fa fa-envelope"></i> 邮箱 / 短信</button>
+          </div>
+        </div>
+
+        <!-- Type: URL -->
+        <div class="cfg-section type-pane" data-tpane="url" hidden>
+          <div class="field">
+            <label for="inUrl">目标网址</label>
+            <input id="inUrl" type="text" value="https://cloud.vs2010wy.top/market" placeholder="https://example.com">
+          </div>
+          <div class="field">
+            <label for="inUrlTitle">卡片标题（开启卡片时显示）</label>
+            <input id="inUrlTitle" type="text" value="扫码访问链接" placeholder="扫码打开网页">
+          </div>
+        </div>
+
+        <!-- Type: Wi-Fi -->
+        <div class="cfg-section type-pane" data-tpane="wifi">
+          <div class="field">
+            <label for="inWifiSsid">网络名称 (SSID)</label>
+            <input id="inWifiSsid" type="text" value="BookStark_Studio_5G" placeholder="Wi-Fi 名称">
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="inWifiAuth">加密方式</label>
+              <select id="inWifiAuth">
+                <option value="WPA">WPA / WPA2 / WPA3</option>
+                <option value="WEP">WEP</option>
+                <option value="nopass">无密码（开放）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="inWifiPass">Wi-Fi 密码</label>
+              <div class="pw-wrap">
+                <input id="inWifiPass" type="password" value="BookStark2026" placeholder="输入 Wi-Fi 密码">
+                <button id="btnToggleWifiPw" type="button" class="pw-eye" title="显示/隐藏"><i class="fa fa-eye"></i></button>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="inWifiTitle">卡片标题</label>
+            <input id="inWifiTitle" type="text" value="欢迎连接工作室高速 Wi-Fi" placeholder="欢迎连接 Wi-Fi">
+          </div>
+          <label class="inline-check">
+            <input id="inWifiHidden" type="checkbox">
+            <span>隐藏网络（Hidden SSID）</span>
+          </label>
+        </div>
+
+        <!-- Type: vCard -->
+        <div class="cfg-section type-pane" data-tpane="vcard" hidden>
+          <div class="field-row">
+            <div class="field"><label for="inVcName">姓名</label><input id="inVcName" type="text" value="林知远" placeholder="姓名"></div>
+            <div class="field"><label for="inVcTitle">职位 / 头衔</label><input id="inVcTitle" type="text" value="架构师" placeholder="职位"></div>
+          </div>
+          <div class="field"><label for="inVcOrg">公司 / 组织</label><input id="inVcOrg" type="text" value="BookStark Studio" placeholder="公司名称"></div>
+          <div class="field-row">
+            <div class="field"><label for="inVcPhone">手机号码</label><input id="inVcPhone" type="text" value="13800008888" placeholder="手机号"></div>
+            <div class="field"><label for="inVcEmail">电子邮箱</label><input id="inVcEmail" type="text" value="hello@example.com" placeholder="email"></div>
+          </div>
+          <div class="field"><label for="inVcUrl">个人主页 / 网站</label><input id="inVcUrl" type="text" placeholder="https://..."></div>
+        </div>
+
+        <!-- Type: Text -->
+        <div class="cfg-section type-pane" data-tpane="text" hidden>
+          <div class="field">
+            <label for="inText">文本内容（支持完整 UTF-8 中文）</label>
+            <textarea id="inText" rows="4" placeholder="输入任意文本、口令、备忘…">欢迎使用 BookStark 二维码工坊，100% 本地离线生成与解码。</textarea>
+          </div>
+        </div>
+
+        <!-- Type: Mail / SMS -->
+        <div class="cfg-section type-pane" data-tpane="mail" hidden>
+          <div class="field">
+            <label for="inMsgKind">消息类型</label>
+            <select id="inMsgKind">
+              <option value="mailto">发送邮件 (mailto:)</option>
+              <option value="smsto">发送短信 (SMSTO:)</option>
+            </select>
+          </div>
+          <div class="field"><label for="inMsgTo">收件人 / 手机号</label><input id="inMsgTo" type="text" value="hello@example.com" placeholder="邮箱或手机号"></div>
+          <div class="field"><label for="inMsgBody">主题 / 内容</label><input id="inMsgBody" type="text" value="你好，来自二维码工坊" placeholder="内容"></div>
+        </div>
+
+        <hr class="cfg-divider">
+
+        <!-- Visual Customization -->
+        <div class="cfg-section">
+          <div class="cfg-label">外观定制</div>
+
+          <div class="opt-row">
+            <span class="opt-name">码点样式</span>
+            <div class="seg-group">
+              <button type="button" class="seg-btn dot-opt" data-dot="square">经典方块</button>
+              <button type="button" class="seg-btn dot-opt active" data-dot="rounded">圆润液态</button>
+              <button type="button" class="seg-btn dot-opt" data-dot="dots">精致圆点</button>
+            </div>
+          </div>
+
+          <div class="opt-row">
+            <span class="opt-name">色彩搭配</span>
+            <div class="color-controls">
+              <label class="color-chip" title="前景色">
+                <input id="inFgColor" type="color" value="#0f172a">
+                <span>前景色</span>
+              </label>
+              <label class="color-chip" title="背景色">
+                <input id="inBgColor" type="color" value="#ffffff">
+                <span>背景色</span>
+              </label>
+              <label class="inline-check" style="font-size:11.5px;">
+                <input id="inUseGrad" type="checkbox" checked>
+                <span>渐变色</span>
+              </label>
+              <input id="inGradColor" type="color" value="#1e3a8a" title="渐变终止色" class="mini-color">
+            </div>
+          </div>
+
+          <div class="opt-row">
+            <span class="opt-name">容错等级</span>
+            <div class="seg-group">
+              <button type="button" class="seg-btn ecc-opt" data-ecc="L">L</button>
+              <button type="button" class="seg-btn ecc-opt" data-ecc="M">M</button>
+              <button type="button" class="seg-btn ecc-opt" data-ecc="Q">Q</button>
+              <button type="button" class="seg-btn ecc-opt active" data-ecc="H">H · 嵌 Logo</button>
+            </div>
+          </div>
+
+          <div class="opt-row">
+            <span class="opt-name">中心 Logo</span>
+            <div class="logo-controls">
+              <div class="seg-group">
+                <button type="button" class="seg-btn logo-opt" data-logo="none">无</button>
+                <button type="button" class="seg-btn logo-opt active" data-logo="wifi"><i class="fa fa-wifi"></i></button>
+                <button type="button" class="seg-btn logo-opt" data-logo="star"><i class="fa fa-star"></i></button>
+                <button type="button" class="seg-btn logo-opt" data-logo="link"><i class="fa fa-link"></i></button>
+              </div>
+              <button id="btnUploadLogo" type="button" class="btn btn-sec btn-xs"><i class="fa fa-upload"></i> 自定义</button>
+              <input id="inLogoFile" type="file" accept="image/*" hidden>
+            </div>
+          </div>
+
+          <label class="inline-check">
+            <input id="inShowCard" type="checkbox" checked>
+            <span>启用精致桌牌卡片外框（适合打印与分享）</span>
+          </label>
+        </div>
+      </aside>
+
+      <!-- Right Live Preview Stage -->
+      <section class="preview-stage">
+        <div class="stage-center">
+          <div id="printCardWrap" class="qr-card-frame">
+            <div id="cardHeader" class="qr-card-head">欢迎连接工作室高速 Wi-Fi</div>
+            <div class="qr-svg-box" id="qrSvgHost"></div>
+            <div id="cardFooter" class="qr-card-foot">
+              <strong id="cardMainLabel">BookStark_Studio_5G</strong>
+              <span id="cardSubLabel">手机相机扫码即刻连网 · 无需手动输入密码</span>
+            </div>
+          </div>
+
+          <div class="export-bar">
+            <button id="btnDownloadPng" class="btn btn-pri" type="button"><i class="fa fa-download"></i> 下载高清 PNG (2048px)</button>
+            <button id="btnDownloadSvg" class="btn btn-sec" type="button"><i class="fa fa-code"></i> 导出矢量 SVG</button>
+            <button id="btnCopyPng" class="btn btn-sec" type="button"><i class="fa fa-copy"></i> 复制图片</button>
+            <button id="btnPrintCard" class="btn btn-sec" type="button"><i class="fa fa-print"></i> 打印桌牌</button>
+          </div>
+        </div>
+
+        <div id="quickDropZone" class="quick-drop" title="点击或拖入二维码图片离线解码">
+          <i class="fa fa-upload"></i>
+          <span>拖入二维码图片或 Ctrl+V 立即离线解码</span>
+          <input id="quickDecodeFile" type="file" accept="image/*" hidden>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mode 3: Batch Generator -->
+    <main id="batchView" class="sub-view" hidden>
+      <div class="batch-layout">
+        <div class="batch-left">
+          <div class="cfg-label">批量内容列表（每行一条；支持 <code>名称,内容</code> 格式）</div>
+          <textarea id="batchInput" class="batch-textarea" rows="12" placeholder="桌号01,https://example.com/table/1&#10;桌号02,https://example.com/table/2">BookStark官网,https://cloud.vs2010wy.top/market
+访客WiFi,WIFI:T:WPA;S:Guest_5G;P:Welcome888;;
+工位A01,ASSET-2026-A01
+工位A02,ASSET-2026-A02</textarea>
+          <div class="batch-actions">
+            <button id="btnBatchRender" class="btn btn-sec" type="button"><i class="fa fa-refresh"></i> 预览全部</button>
+            <button id="btnBatchZip" class="btn btn-pri" type="button"><i class="fa fa-file-zipper"></i> 打包下载全部 PNG (ZIP)</button>
+          </div>
+          <div class="pop-tip">批量生成的二维码将自动套用「生成二维码」页中配置的码点样式、颜色与容错等级，100% 本地打包。</div>
+        </div>
+        <div id="batchGrid" class="batch-grid"></div>
+      </div>
+    </main>
+
+    <!-- Mode 4: Offline Decoder -->
+    <main id="decodeView" class="sub-view" hidden>
+      <div class="decode-layout">
+        <div class="decode-left">
+          <div id="decodeDropArea" class="decode-drop">
+            <i class="fa fa-qrcode"></i>
+            <strong>拖入 / 点击选择二维码图片，或直接按 Ctrl+V 粘贴截图</strong>
+            <span>支持 PNG / JPG / WebP / BMP · 100% 浏览器本地识别</span>
+            <input id="decodeFileInput" type="file" accept="image/*" hidden>
+          </div>
+          <div class="cam-controls">
+            <button id="btnStartCam" class="btn btn-pri" type="button"><i class="fa fa-camera"></i> 开启摄像头实时扫码</button>
+            <button id="btnStopCam" class="btn btn-danger" type="button" hidden><i class="fa fa-stop"></i> 关闭摄像头</button>
+          </div>
+          <div id="camWrap" class="cam-wrap" hidden>
+            <video id="camVideo" autoplay playsinline muted></video>
+          </div>
+        </div>
+
+        <div class="decode-right">
+          <div class="cfg-label">离线识别结果</div>
+          <div id="decodeResultBox" class="decode-result">
+            <div class="decode-empty">等待上传图片、粘贴截图或开启摄像头识别…</div>
+          </div>
+          <div class="cfg-label" style="margin-top:8px;">本次识别记录</div>
+          <div id="decodeHistory" class="decode-history"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+  <script src="qr-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
