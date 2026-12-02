@@ -3,6 +3,7 @@
   "use strict";
 
   const SOURCES_KEY = "bookstark.cloudDrive.sources.v1";
+  const VAULTS_KEY = "bookstark.cloudDrive.vaults.v1";
   const FAVS_KEY = "bookstark.cloudDrive.favs.v1";
   const PREVIEW_LIMIT = 4 * 1024 * 1024; // 4 MiB for instant preview
 
@@ -148,7 +149,14 @@
   class CloudDriveApp {
     constructor() {
       this.sources = loadJson(SOURCES_KEY, []);
+      this.vaults = loadJson(VAULTS_KEY, []);
       this.favs = loadJson(FAVS_KEY, []);
+      this.unlockedVaults = new Set();
+      this.vaultRawCipherView = false;
+      this.vaultUnlockTarget = null;
+      this.vaultUnlockMode = "pw"; // "pw" | "qa"
+      this.vaultCreateMode = "create"; // "create" | "attach"
+      this.lastActivityAt = Date.now();
       this.viewMode = "list"; // "list" | "grid"
       this.dualPane = false;
       this.paneA = { sourceId: null, path: "/", entries: [], loading: false, query: "", selected: null };
@@ -169,11 +177,43 @@
 
       this.initWorker();
       this.initUI();
+      this.renderVaults();
       this.renderSources();
       this.renderFavs();
+      this.startAutoLockWatcher();
       if (this.sources.length > 0) {
         this.selectSourceA(this.sources[0].id, "/");
       }
+    }
+
+    isVaultId(id) {
+      return this.vaults.some((v) => v.id === id);
+    }
+
+    getVault(id) {
+      return this.vaults.find((v) => v.id === id) || null;
+    }
+
+    getEntityName(id) {
+      const v = this.getVault(id);
+      if (v) return "🔒 " + v.name;
+      const s = this.sources.find((x) => x.id === id);
+      return s ? s.name : "";
+    }
+
+    startAutoLockWatcher() {
+      const touch = () => { this.lastActivityAt = Date.now(); };
+      document.addEventListener("pointerdown", touch, { passive: true });
+      document.addEventListener("keydown", touch, { passive: true });
+      setInterval(() => {
+        const idleMins = (Date.now() - this.lastActivityAt) / 60000;
+        for (const v of this.vaults) {
+          const limit = Number(v.autoLockMins || 0);
+          if (limit > 0 && this.unlockedVaults.has(v.id) && idleMins >= limit) {
+            this.lockVault(v.id, true);
+          }
+        }
+      }, 20000);
     }
 
     initWorker() {
@@ -406,6 +446,20 @@
     }
 
     async fsCall(sourceId, op, params = {}) {
+      const v = this.getVault(sourceId);
+      if (v) {
+        if (!this.unlockedVaults.has(v.id)) {
+          throw new Error("保险柜已锁定，请先输入主密码解锁");
+        }
+        await this.ensureMounted(v.baseSourceId);
+        return this.sendWorkerReq({
+          type: "vault-fs-req",
+          id: v.id,
+          op,
+          showRaw: op === "list" && this.vaultRawCipherView && this.paneA.sourceId === v.id,
+          ...params,
+        });
+      }
       await this.ensureMounted(sourceId);
       return this.sendWorkerReq({ type: "fs-req", id: sourceId, op, ...params });
     }
@@ -415,6 +469,48 @@
     // =========================================================================
     initUI() {
       $("btnAddSource").onclick = () => this.openSourceModal(null, "webdav");
+      $("btnAddVault").onclick = () => this.openVaultCreateModal();
+      $("btnCloseVaultCreate").onclick = () => ($("vaultCreateModal").hidden = true);
+      $("btnCancelVaultCreate").onclick = () => ($("vaultCreateModal").hidden = true);
+      document.querySelectorAll(".vmode-opt").forEach((b) => {
+        b.onclick = () => this.setVaultCreateMode(b.dataset.vmode || "create");
+      });
+      $("vaultCreateForm").onsubmit = (e) => {
+        e.preventDefault();
+        this.submitVaultCreate();
+      };
+
+      $("btnCloseVaultUnlock").onclick = () => ($("vaultUnlockModal").hidden = true);
+      $("btnCancelVaultUnlock").onclick = () => ($("vaultUnlockModal").hidden = true);
+      $("btnForgotVaultPw").onclick = () => this.switchVaultUnlockToQa();
+      $("btnBackToUnlockPw").onclick = () => this.setVaultUnlockMode("pw");
+      $("vaultUnlockForm").onsubmit = (e) => {
+        e.preventDefault();
+        this.submitVaultUnlockOrReset();
+      };
+
+      $("chkRawCipherView").onchange = (e) => {
+        this.vaultRawCipherView = e.target.checked;
+        if (this.isVaultId(this.paneA.sourceId)) {
+          this.loadDir("A", this.paneA.path);
+        }
+      };
+      $("btnVaultLockNow").onclick = () => {
+        if (this.isVaultId(this.paneA.sourceId)) this.lockVault(this.paneA.sourceId, false);
+      };
+      $("btnVaultChangePw").onclick = () => {
+        if (!this.isVaultId(this.paneA.sourceId)) return;
+        $("vcOldPw").value = "";
+        $("vcNewPw").value = "";
+        $("vaultChangePwModal").hidden = false;
+        $("vcOldPw").focus();
+      };
+      $("btnCloseVaultChPw").onclick = () => ($("vaultChangePwModal").hidden = true);
+      $("btnCancelVaultChPw").onclick = () => ($("vaultChangePwModal").hidden = true);
+      $("vaultChangePwForm").onsubmit = (e) => {
+        e.preventDefault();
+        this.submitVaultChangePassword();
+      };
       $("btnMobileAdd").onclick = () => this.openSourceModal(null, "webdav");
       $("btnMobileMenu").onclick = () => this.toggleMobileSidebar();
       $("sidebarBackdrop").onclick = () => this.toggleMobileSidebar(false);
@@ -646,18 +742,360 @@
         mpills.appendChild(pill);
       }
 
-      // Sync Pane B source selector
+      // Sync Pane B source selector (includes normal sources + unlocked vaults)
       const selB = $("paneBSourceSelect");
       const curB = this.paneB.sourceId;
-      selB.innerHTML = this.sources
-        .map((s) => '<option value="' + escapeHtml(s.id) + '">' + escapeHtml(s.name) + "</option>")
+      const bOptions = [
+        ...this.sources.map((s) => ({ id: s.id, label: s.name })),
+        ...this.vaults
+          .filter((v) => this.unlockedVaults.has(v.id))
+          .map((v) => ({ id: v.id, label: "🔒 " + v.name })),
+      ];
+      selB.innerHTML = bOptions
+        .map((o) => '<option value="' + escapeHtml(o.id) + '">' + escapeHtml(o.label) + "</option>")
         .join("");
-      if (curB && this.sources.some((s) => s.id === curB)) {
+      if (curB && bOptions.some((o) => o.id === curB)) {
         selB.value = curB;
-      } else if (this.sources.length > 0) {
-        this.paneB.sourceId = this.sources[Math.min(1, this.sources.length - 1)].id;
+      } else if (bOptions.length > 0) {
+        this.paneB.sourceId = bOptions[Math.min(1, bOptions.length - 1)].id;
         selB.value = this.paneB.sourceId;
       }
+    }
+
+    // =========================================================================
+    // Zero-Knowledge Encrypted Vaults
+    // =========================================================================
+    renderVaults() {
+      $("vaultCount").textContent = String(this.vaults.length);
+      const list = $("vaultList");
+      list.innerHTML = "";
+      if (!this.vaults.length) {
+        list.innerHTML = '<div style="font-size:11px;color:#64748b;padding:4px 6px;">可将 Alist / 网盘目录加密为零知识保险柜</div>';
+        return;
+      }
+      for (const v of this.vaults) {
+        const unlocked = this.unlockedVaults.has(v.id);
+        const active = this.paneA.sourceId === v.id;
+        const base = this.sources.find((s) => s.id === v.baseSourceId);
+        const baseMeta = base ? DRIVER_META[base.driver] || { badge: base.driver, cls: "drv-webdav" } : { badge: "已删", cls: "drv-webdav" };
+
+        const card = document.createElement("div");
+        card.className = "vault-card" + (active ? " active" : "");
+        card.innerHTML =
+          '<div class="sc-top">' +
+          '<div class="sc-name"><i class="fa ' + (unlocked ? "fa-unlock" : "fa-lock") + '" style="color:' + (unlocked ? "#fbbf24" : "#94a3b8") + ';"></i><span>' + escapeHtml(v.name) + "</span></div>" +
+          '<div class="sc-tags"><span class="proto-tag ' + baseMeta.cls + '">' + baseMeta.badge + '</span><span class="' + (unlocked ? "vault-badge-open" : "vault-badge-lock") + '">' + (unlocked ? "已解锁" : "已锁定") + "</span></div>" +
+          "</div>" +
+          '<div class="sc-foot">' +
+          '<span class="sc-sub">' + escapeHtml((base ? base.name : "未知源") + " · " + v.rootPath) + "</span>" +
+          '<div class="sc-acts">' +
+          (unlocked ? '<button type="button" class="sc-act-btn js-vlock" title="上锁"><i class="fa fa-lock"></i></button>' : "") +
+          '<button type="button" class="sc-act-btn del js-vdel" title="移除保险柜配置"><i class="fa fa-trash"></i></button>' +
+          "</div></div>";
+
+        card.onclick = (e) => {
+          if (e.target.closest(".js-vlock")) {
+            this.lockVault(v.id, false);
+            return;
+          }
+          if (e.target.closest(".js-vdel")) {
+            this.deleteVault(v.id);
+            return;
+          }
+          this.openOrUnlockVault(v);
+          this.toggleMobileSidebar(false);
+        };
+        list.appendChild(card);
+      }
+    }
+
+    setVaultCreateMode(mode) {
+      this.vaultCreateMode = mode === "attach" ? "attach" : "create";
+      document.querySelectorAll(".vmode-opt").forEach((b) => b.classList.toggle("active", b.dataset.vmode === this.vaultCreateMode));
+      $("vCreateOnlyOpts").hidden = this.vaultCreateMode !== "create";
+      $("btnSubmitVaultCreate").textContent =
+        this.vaultCreateMode === "create" ? "创建并初始化保险柜" : "验证口令并挂载";
+    }
+
+    openVaultCreateModal() {
+      if (!this.sources.length) {
+        toast("请先至少添加一个底层云盘存储源（如 Alist / Google Drive / WebDAV）", "err");
+        return;
+      }
+      this.setVaultCreateMode("create");
+      $("vName").value = "";
+      $("vRootPath").value = "/vault";
+      $("vPassword").value = "";
+      $("vA1").value = "";
+      $("vA2").value = "";
+      $("vA3").value = "";
+      $("vEncryptNames").checked = true;
+      $("vRememberPw").checked = false;
+      $("vBaseSource").innerHTML = this.sources
+        .map((s) => '<option value="' + escapeHtml(s.id) + '">' + escapeHtml(s.name + " (" + (DRIVER_META[s.driver]?.badge || s.driver) + ")") + "</option>")
+        .join("");
+      if (this.paneA.sourceId && !this.isVaultId(this.paneA.sourceId)) {
+        $("vBaseSource").value = this.paneA.sourceId;
+      }
+      $("vaultCreateModal").hidden = false;
+      $("vName").focus();
+    }
+
+    async submitVaultCreate() {
+      const btn = $("btnSubmitVaultCreate");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "处理中…";
+      try {
+        const name = $("vName").value.trim() || "加密保险柜";
+        const baseSourceId = $("vBaseSource").value;
+        const rootPath = $("vRootPath").value.trim() || "/vault";
+        const password = $("vPassword").value;
+        const autoLockMins = Number($("vAutoLock").value || 15);
+        const rememberPw = $("vRememberPw").checked;
+        const id = "v_" + uid();
+
+        await this.ensureMounted(baseSourceId);
+
+        if (this.vaultCreateMode === "create") {
+          const encryptNames = $("vEncryptNames").checked;
+          const qaRaw = [
+            [$("vQ1").value.trim(), $("vA1").value.trim()],
+            [$("vQ2").value.trim(), $("vA2").value.trim()],
+            [$("vQ3").value.trim(), $("vA3").value.trim()],
+          ];
+          const filled = qaRaw.filter(([, a]) => a.length > 0);
+          if (filled.length > 0 && filled.length < 3) {
+            throw new Error("如需启用安全问题找回，请完整填写全部 3 个问题的答案（或全部留空）");
+          }
+          const questions = filled.map(([q]) => q);
+          const answers = filled.map(([, a]) => a);
+
+          await this.sendWorkerReq({
+            type: "vault-init",
+            id,
+            baseSourceId,
+            rootPath,
+            password,
+            encryptNames,
+            questions,
+            answers,
+          });
+        } else {
+          await this.sendWorkerReq({
+            type: "vault-unlock",
+            id,
+            baseSourceId,
+            rootPath,
+            password,
+          });
+        }
+
+        if (rememberPw) {
+          await secretSet("cd_vault_pw_" + id, password);
+        }
+
+        const vaultObj = {
+          id,
+          name,
+          baseSourceId,
+          rootPath,
+          autoLockMins,
+          rememberPw,
+          createdAt: Date.now(),
+        };
+        this.vaults.push(vaultObj);
+        saveJson(VAULTS_KEY, this.vaults);
+        this.unlockedVaults.add(id);
+        $("vaultCreateModal").hidden = true;
+        this.renderVaults();
+        this.renderSources();
+        toast("加密保险柜已就绪：" + name, "ok");
+        await this.selectSourceA(id, "/");
+      } catch (err) {
+        toast((err && err.message) || String(err), "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+
+    async openOrUnlockVault(vault) {
+      if (this.unlockedVaults.has(vault.id)) {
+        await this.selectSourceA(vault.id, "/");
+        return;
+      }
+      if (vault.rememberPw) {
+        const savedPw = await secretGet("cd_vault_pw_" + vault.id);
+        if (savedPw) {
+          try {
+            await this.ensureMounted(vault.baseSourceId);
+            await this.sendWorkerReq({
+              type: "vault-unlock",
+              id: vault.id,
+              baseSourceId: vault.baseSourceId,
+              rootPath: vault.rootPath,
+              password: savedPw,
+            });
+            this.unlockedVaults.add(vault.id);
+            this.renderVaults();
+            this.renderSources();
+            await this.selectSourceA(vault.id, "/");
+            return;
+          } catch (_) {}
+        }
+      }
+      this.vaultUnlockTarget = vault;
+      const base = this.sources.find((s) => s.id === vault.baseSourceId);
+      $("vuVaultLabel").textContent = "🔒 " + vault.name + " · 底层：" + (base ? base.name : "") + " (" + vault.rootPath + ")";
+      $("vuPassword").value = "";
+      $("vuNewPassword").value = "";
+      this.setVaultUnlockMode("pw");
+      $("vaultUnlockModal").hidden = false;
+      $("vuPassword").focus();
+    }
+
+    setVaultUnlockMode(mode) {
+      this.vaultUnlockMode = mode === "qa" ? "qa" : "pw";
+      $("vuPasswordPane").hidden = this.vaultUnlockMode !== "pw";
+      $("vuQaPane").hidden = this.vaultUnlockMode !== "qa";
+      $("vaultUnlockTitle").innerHTML =
+        this.vaultUnlockMode === "qa"
+          ? '<i class="fa fa-question-circle" style="color:#60a5fa;"></i> 安全问题重置主密码'
+          : '<i class="fa fa-lock" style="color:#fbbf24;"></i> 解锁加密保险柜';
+      $("btnSubmitVaultUnlock").textContent =
+        this.vaultUnlockMode === "qa" ? "验证答案并重置主密码" : "解锁保险柜";
+    }
+
+    async switchVaultUnlockToQa() {
+      const v = this.vaultUnlockTarget;
+      if (!v) return;
+      try {
+        await this.ensureMounted(v.baseSourceId);
+        const res = await this.sendWorkerReq({
+          type: "vault-probe",
+          id: v.id,
+          baseSourceId: v.baseSourceId,
+          rootPath: v.rootPath,
+        });
+        if (!res.hasQa || !Array.isArray(res.questions) || !res.questions.length) {
+          toast("该保险柜未设置安全问题，无法通过安全问题重置", "err");
+          return;
+        }
+        const host = $("vuQaFields");
+        host.innerHTML = "";
+        res.questions.forEach((q, idx) => {
+          const wrap = document.createElement("div");
+          wrap.className = "form-field";
+          wrap.innerHTML =
+            '<label for="vuAns_' + idx + '">' + escapeHtml((idx + 1) + ". " + q) + "</label>" +
+            '<input id="vuAns_' + idx + '" class="js-vu-ans" type="text" placeholder="请输入答案" autocomplete="off">';
+          host.appendChild(wrap);
+        });
+        this.setVaultUnlockMode("qa");
+      } catch (err) {
+        toast("读取保险柜安全问题失败：" + ((err && err.message) || err), "err");
+      }
+    }
+
+    async submitVaultUnlockOrReset() {
+      const v = this.vaultUnlockTarget;
+      if (!v) return;
+      const btn = $("btnSubmitVaultUnlock");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "验证中…";
+      try {
+        await this.ensureMounted(v.baseSourceId);
+        if (this.vaultUnlockMode === "pw") {
+          const pw = $("vuPassword").value;
+          if (!pw) throw new Error("请输入主密码");
+          await this.sendWorkerReq({
+            type: "vault-unlock",
+            id: v.id,
+            baseSourceId: v.baseSourceId,
+            rootPath: v.rootPath,
+            password: pw,
+          });
+          if (v.rememberPw) await secretSet("cd_vault_pw_" + v.id, pw);
+          toast("保险柜已解锁：" + v.name, "ok");
+        } else {
+          const answers = Array.from(document.querySelectorAll(".js-vu-ans")).map((el) => el.value);
+          const newPassword = $("vuNewPassword").value;
+          if (!newPassword) throw new Error("请输入新的主密码");
+          await this.sendWorkerReq({
+            type: "vault-reset-qa",
+            id: v.id,
+            baseSourceId: v.baseSourceId,
+            rootPath: v.rootPath,
+            answers,
+            newPassword,
+          });
+          if (v.rememberPw) await secretSet("cd_vault_pw_" + v.id, newPassword);
+          toast("安全问题验证通过！主密码已重置，所有历史加密文件无缝保留", "ok");
+        }
+        this.unlockedVaults.add(v.id);
+        $("vaultUnlockModal").hidden = true;
+        this.renderVaults();
+        this.renderSources();
+        await this.selectSourceA(v.id, "/");
+      } catch (err) {
+        toast((err && err.message) || String(err), "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+
+    async submitVaultChangePassword() {
+      const vaultId = this.paneA.sourceId;
+      const v = this.getVault(vaultId);
+      if (!v) return;
+      const oldPassword = $("vcOldPw").value;
+      const newPassword = $("vcNewPw").value;
+      try {
+        await this.ensureMounted(v.baseSourceId);
+        await this.sendWorkerReq({
+          type: "vault-change-password",
+          id: v.id,
+          oldPassword,
+          newPassword,
+        });
+        if (v.rememberPw) await secretSet("cd_vault_pw_" + v.id, newPassword);
+        $("vaultChangePwModal").hidden = true;
+        toast("主密码已更新！已有加密文件无需重加密", "ok");
+      } catch (err) {
+        toast((err && err.message) || String(err), "err");
+      }
+    }
+
+    lockVault(vaultId, isAuto) {
+      if (!this.unlockedVaults.has(vaultId)) return;
+      this.unlockedVaults.delete(vaultId);
+      this.worker.postMessage({ type: "vault-lock", id: vaultId });
+      this.renderVaults();
+      this.renderSources();
+      if (this.paneA.sourceId === vaultId) {
+        this.closeInspector();
+        this.paneA.sourceId = this.sources[0] ? this.sources[0].id : null;
+        if (this.paneA.sourceId) this.selectSourceA(this.paneA.sourceId, "/");
+        else {
+          $("welcomeView").hidden = false;
+          $("explorerStage").hidden = true;
+        }
+      }
+      toast(isAuto ? "保险柜因闲置已自动上锁并清零内存密钥" : "保险柜已上锁并清零内存密钥", "ok");
+    }
+
+    async deleteVault(vaultId) {
+      if (!confirm("仅移除本地保险柜快捷配置，不会删除云端加密文件。确定移除？")) return;
+      this.lockVault(vaultId, false);
+      this.vaults = this.vaults.filter((v) => v.id !== vaultId);
+      saveJson(VAULTS_KEY, this.vaults);
+      await secretRemove("cd_vault_pw_" + vaultId);
+      this.renderVaults();
+      this.renderSources();
+      toast("已移除保险柜配置");
     }
 
     renderFavs() {
@@ -990,10 +1428,23 @@
       $("welcomeView").hidden = true;
       $("explorerStage").hidden = false;
       this.closeInspector();
+      this.renderVaults();
       this.renderSources();
 
-      const src = this.sources.find((s) => s.id === sourceId);
-      if (src) {
+      const v = this.getVault(sourceId);
+      const src = v ? this.sources.find((s) => s.id === v.baseSourceId) : this.sources.find((s) => s.id === sourceId);
+      $("vaultBanner").hidden = !v;
+      if (v) {
+        $("vaultBannerText").textContent =
+          "零知识加密空间 · ChaCha20-Poly1305 · 底层：" + (src ? src.name : "") + " (" + v.rootPath + ")";
+        $("chkRawCipherView").checked = this.vaultRawCipherView;
+        $("mhTitle").textContent = "🔒 " + v.name;
+        const mp = $("mhProto");
+        mp.textContent = "保险柜";
+        mp.className = "vault-badge-open";
+        mp.hidden = false;
+        $("paneChannelBadgeA").innerHTML = '<span class="dot-ok"></span> 仅内存明文 · 零知识';
+      } else if (src) {
         const meta = DRIVER_META[src.driver] || { badge: src.driver, cls: "drv-webdav" };
         $("mhTitle").textContent = src.name;
         const mp = $("mhProto");
@@ -1035,8 +1486,7 @@
     renderBreadcrumb(paneKey) {
       const pane = paneKey === "B" ? this.paneB : this.paneA;
       const el = $(paneKey === "B" ? "breadcrumbB" : "breadcrumbA");
-      const src = this.sources.find((s) => s.id === pane.sourceId);
-      const rootLabel = paneKey === "B" ? "根目录" : (src ? src.name : "根目录");
+      const rootLabel = paneKey === "B" ? "根目录" : (this.getEntityName(pane.sourceId) || "根目录");
       const parts = (pane.path || "/").split("/").filter(Boolean);
       el.innerHTML = "";
 
@@ -1207,10 +1657,15 @@
       $("inspEditorBar").hidden = true;
       $("inspPreviewBox").innerHTML = '<div class="spinner"></div>';
 
-      const src = this.sources.find((s) => s.id === sourceId);
+      const v = this.getVault(sourceId);
+      const src = v ? this.sources.find((s) => s.id === v.baseSourceId) : this.sources.find((s) => s.id === sourceId);
       const drvLabel = src ? (DRIVER_META[src.driver]?.badge || src.driver) : "";
+      $("inspZkCard").hidden = !v;
+      if (v) {
+        $("zkCloudName").textContent = entry.cloudName || entry.name;
+      }
       $("inspMeta").innerHTML =
-        '<div class="meta-row"><span>协议通道</span><strong>' + escapeHtml(drvLabel + " · Rust WASM 直连") + "</strong></div>" +
+        '<div class="meta-row"><span>协议通道</span><strong>' + escapeHtml((v ? "🔒 零知识保险柜 · " : "") + drvLabel + " · Rust WASM") + "</strong></div>" +
         '<div class="meta-row"><span>大小</span><strong class="mono">' + formatBytes(entry.size) + "</strong></div>" +
         '<div class="meta-row"><span>类型</span><strong>' + escapeHtml(entry.mime || "未知文件") + "</strong></div>" +
         '<div class="meta-row"><span>修改时间</span><strong class="mono">' + formatTime(entry.modTime) + "</strong></div>" +
@@ -1369,13 +1824,18 @@
 
     openCopyModal(srcSourceId, entry) {
       this.copyPending = { srcSourceId, entry };
-      const src = this.sources.find((s) => s.id === srcSourceId);
-      $("copySrcLabel").textContent = (src ? src.name : "") + " : " + entry.path;
+      $("copySrcLabel").textContent = this.getEntityName(srcSourceId) + " : " + entry.path;
+      const allTargets = [
+        ...this.sources.map((s) => ({ id: s.id, label: s.name })),
+        ...this.vaults
+          .filter((v) => this.unlockedVaults.has(v.id))
+          .map((v) => ({ id: v.id, label: "🔒 " + v.name + "（自动加密）" })),
+      ];
       const sel = $("copyDstSource");
-      sel.innerHTML = this.sources
-        .map((s) => '<option value="' + escapeHtml(s.id) + '">' + escapeHtml(s.name) + "</option>")
+      sel.innerHTML = allTargets
+        .map((t) => '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.label) + "</option>")
         .join("");
-      const other = this.sources.find((s) => s.id !== srcSourceId);
+      const other = allTargets.find((t) => t.id !== srcSourceId);
       if (other) sel.value = other.id;
       $("copyDstDir").value = "/";
       $("copyModal").hidden = false;
@@ -1391,9 +1851,7 @@
     }
 
     async runCrossSourceCopy(srcSourceId, entry, dstSourceId, dstDir) {
-      const src = this.sources.find((s) => s.id === srcSourceId);
-      const dst = this.sources.find((s) => s.id === dstSourceId);
-      const label = "跨源流式直传：" + (src?.name || "") + " → " + (dst?.name || "") + " (" + entry.name + ")";
+      const label = "跨源流式直传：" + this.getEntityName(srcSourceId) + " → " + this.getEntityName(dstSourceId) + " (" + entry.name + ")";
       const job = this.addQueueJob(label);
       try {
         const t0 = performance.now();

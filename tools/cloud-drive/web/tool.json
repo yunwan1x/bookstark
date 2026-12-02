@@ -1,7 +1,7 @@
 {
   "title": "云盘聚合",
-  "description": "Rust WASM 无服务端多云盘聚合工作台：零网关、零 CORS 直连 WebDAV、S3/R2/OSS/MinIO、SFTP、Google Drive（OAuth2 & Service Account）、OneDrive（国际版/世纪互联）与 Alist 远程节点；支持直连 / SOCKS5 代理 / SSH 跳板三通道、双栏跨源流式直传、音视频/图片/PDF/Markdown/代码在线预览与编辑，所有凭据通过 BookStark.secrets AES-256-GCM 加密托管。",
-  "version": "1.0.0",
+  "description": "Rust WASM 无服务端多云盘聚合工作台：零网关、零 CORS 直连 WebDAV、S3/R2/OSS/MinIO、SFTP、Google Drive、OneDrive 与 Alist；内置零知识加密保险柜（Argon2id + 64KB 分块 ChaCha20-Poly1305 + 文件名混淆 + 修改主密码 + 安全问题重置），支持直连 / SOCKS5 / SSH 跳板、双栏跨源加解密直传与仅内存解密预览。",
+  "version": "1.1.0",
   "category": "productivity",
   "icon": "cloud",
   "icon_style": "solid",
