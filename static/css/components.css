@@ -1,4 +1,6 @@
 /* ===== BookStark Shared Components ===== */
+.footer-brand-icon { vertical-align: baseline; }
+
 /* Shared administration tabs. */
 .admin-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
 .admin-tabs .tab-btn { flex: 1 0 max-content; min-width: max-content; white-space: nowrap; scroll-snap-align: start; }
