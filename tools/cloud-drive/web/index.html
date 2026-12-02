@@ -22,6 +22,12 @@
       </div>
 
       <div class="sb-section-head">
+        <span><i class="fa fa-lock" style="color:#fbbf24;margin-right:4px;"></i>加密保险柜 (<span id="vaultCount">0</span>)</span>
+        <button id="btnAddVault" class="sb-mini-btn" type="button">+ 新建</button>
+      </div>
+      <div id="vaultList" class="vault-list"></div>
+
+      <div class="sb-section-head">
         <span>已挂载存储 (<span id="sourceCount">0</span>)</span>
       </div>
 
@@ -92,6 +98,20 @@
           <!-- Primary Pane -->
           <div class="pane active-pane" id="paneA" data-pane="A">
             <div class="pane-head">
+              <div id="vaultBanner" class="vault-banner" hidden>
+                <div class="vb-left">
+                  <i class="fa fa-shield"></i>
+                  <span id="vaultBannerText">零知识加密空间 · ChaCha20-Poly1305</span>
+                </div>
+                <div class="vb-right">
+                  <label class="vb-toggle">
+                    <input id="chkRawCipherView" type="checkbox">
+                    <span>云端密文视角</span>
+                  </label>
+                  <button id="btnVaultChangePw" class="btn btn-sec btn-xs" type="button"><i class="fa fa-key"></i> 修改主密码</button>
+                  <button id="btnVaultLockNow" class="btn btn-amber btn-xs" type="button"><i class="fa fa-lock"></i> 立即上锁</button>
+                </div>
+              </div>
               <div class="breadcrumb-row">
                 <div id="breadcrumbA" class="breadcrumb"></div>
                 <span id="paneChannelBadgeA" class="wasm-badge"><span class="dot-ok"></span> Rust WASM 零网关直连</span>
@@ -177,6 +197,12 @@
           <button id="btnInspCopy" class="btn btn-sec btn-sm" type="button"><i class="fa fa-exchange"></i> 跨源复制</button>
           <button id="btnInspRename" class="btn btn-sec btn-sm" type="button" title="重命名"><i class="fa fa-pencil"></i></button>
           <button id="btnInspDelete" class="btn btn-danger btn-sm" type="button" title="删除"><i class="fa fa-trash"></i></button>
+        </div>
+        <div id="inspZkCard" class="zk-card" hidden>
+          <div class="zk-title"><i class="fa fa-shield"></i> 云端实际视角（零知识证明）</div>
+          <div class="zk-row"><span>云端文件名</span><code id="zkCloudName"></code></div>
+          <div class="zk-row"><span>云端内容</span><code>ChaCha20-Poly1305 不可读密文</code></div>
+          <div class="zk-row"><span>加密算法</span><code>Argon2id + 64KB 分块 AEAD</code></div>
         </div>
         <div id="inspMeta" class="insp-meta"></div>
       </div>
@@ -501,6 +527,152 @@
           <button id="btnHkSave" class="btn btn-pri" type="button">信任并保存</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Create / Mount Encrypted Vault -->
+  <div id="vaultCreateModal" class="modal-mask" hidden>
+    <div class="modal-card modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3><i class="fa fa-shield" style="color:#fbbf24;"></i> 新建 / 挂载云端加密保险柜</h3>
+        <button id="btnCloseVaultCreate" class="icon-btn" type="button"><i class="fa fa-times"></i></button>
+      </div>
+      <form id="vaultCreateForm" class="modal-body">
+        <div class="vault-flow">
+          <div class="vf-step"><i class="fa fa-file"></i><span>本地明文文件</span></div>
+          <div class="vf-arrow"><i class="fa fa-arrow-right"></i> ChaCha20 加密</div>
+          <div class="vf-step"><i class="fa fa-cloud"></i><span>Alist / 网盘密文</span></div>
+          <div class="vf-arrow"><i class="fa fa-arrow-right"></i> 仅内存解密</div>
+          <div class="vf-step"><i class="fa fa-eye"></i><span>安全预览 / 下载</span></div>
+        </div>
+
+        <div class="channel-switch" style="align-self:flex-start;">
+          <button type="button" class="channel-opt vmode-opt active" data-vmode="create">新建加密保险柜</button>
+          <button type="button" class="channel-opt vmode-opt" data-vmode="attach">挂载已有保险柜</button>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="vName">保险柜名称</label>
+            <input id="vName" type="text" placeholder="如：证件与合同 / 私人备份库" required>
+          </div>
+          <div class="form-field">
+            <label for="vBaseSource">底层承载存储源</label>
+            <select id="vBaseSource" required></select>
+          </div>
+          <div class="form-field">
+            <label for="vRootPath">云端密文存放目录</label>
+            <input id="vRootPath" type="text" value="/vault" placeholder="/vault/personal" required>
+          </div>
+          <div class="form-field">
+            <label for="vAutoLock">闲置自动上锁</label>
+            <select id="vAutoLock">
+              <option value="15">15 分钟自动上锁（推荐）</option>
+              <option value="5">5 分钟自动上锁</option>
+              <option value="30">30 分钟自动上锁</option>
+              <option value="0">不自动上锁</option>
+            </select>
+          </div>
+          <div class="form-field full-span">
+            <label for="vPassword">保险柜主密码</label>
+            <input id="vPassword" type="password" placeholder="设置或输入主密码（仅用于本地 Argon2id 派生密钥，永不上传）" required autocomplete="new-password">
+          </div>
+        </div>
+
+        <div id="vCreateOnlyOpts" style="display:flex;flex-direction:column;gap:10px;">
+          <label class="inline-check">
+            <input id="vEncryptNames" type="checkbox" checked>
+            <span>加密文件名与目录名（云盘仅见 <code>enc_xxx</code> 随机密文，防审查与泄露）</span>
+          </label>
+          <div class="qa-box">
+            <div class="sb-section-head" style="padding:0;">
+              <span><i class="fa fa-question-circle" style="color:#60a5fa;margin-right:4px;"></i>安全问题找回设置（忘记主密码时，3 题全答对可重置主密码）</span>
+            </div>
+            <div class="qa-pair">
+              <input id="vQ1" type="text" value="我第一只宠物的名字？" placeholder="安全问题 1">
+              <input id="vA1" type="text" placeholder="答案 1（留空则不启用安全问题）" autocomplete="off">
+            </div>
+            <div class="qa-pair">
+              <input id="vQ2" type="text" value="我最难忘的一次旅行城市？" placeholder="安全问题 2">
+              <input id="vA2" type="text" placeholder="答案 2" autocomplete="off">
+            </div>
+            <div class="qa-pair">
+              <input id="vQ3" type="text" value="我最喜欢的电影或书籍？" placeholder="安全问题 3">
+              <input id="vA3" type="text" placeholder="答案 3" autocomplete="off">
+            </div>
+            <div class="pop-tip">零知识保护：答案绝不明文存储，仅通过 Argon2id 派生密钥包裹主密钥；全部答对即可重置主密码，无需重加密已有文件。</div>
+          </div>
+        </div>
+
+        <label class="inline-check">
+          <input id="vRememberPw" type="checkbox">
+          <span>将解锁口令加密托管到 BookStark.secrets（勾选后下次免输入）</span>
+        </label>
+
+        <div class="modal-foot">
+          <button id="btnCancelVaultCreate" class="btn btn-sec" type="button">取消</button>
+          <button id="btnSubmitVaultCreate" class="btn btn-pri" type="submit">创建并初始化保险柜</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 6: Unlock Vault / Reset Password via Security Questions -->
+  <div id="vaultUnlockModal" class="modal-mask" hidden>
+    <div class="modal-card modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="vaultUnlockTitle"><i class="fa fa-lock" style="color:#fbbf24;"></i> 解锁加密保险柜</h3>
+        <button id="btnCloseVaultUnlock" class="icon-btn" type="button"><i class="fa fa-times"></i></button>
+      </div>
+      <form id="vaultUnlockForm" class="modal-body">
+        <div id="vuVaultLabel" class="copy-src-box"></div>
+        <div id="vuPasswordPane" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="form-field">
+            <label for="vuPassword">输入主密码</label>
+            <input id="vuPassword" type="password" placeholder="输入保险柜主密码" autocomplete="current-password">
+          </div>
+          <button id="btnForgotVaultPw" class="link-btn" type="button">忘记主密码？通过安全问题重置</button>
+        </div>
+
+        <div id="vuQaPane" style="display:flex;flex-direction:column;gap:10px;" hidden>
+          <div id="vuQaFields" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <div class="form-field">
+            <label for="vuNewPassword">设置新的主密码</label>
+            <input id="vuNewPassword" type="password" placeholder="输入新主密码（所有旧文件自动保留可解）" autocomplete="new-password">
+          </div>
+          <button id="btnBackToUnlockPw" class="link-btn" type="button">← 返回主密码解锁</button>
+        </div>
+
+        <div class="modal-foot">
+          <button id="btnCancelVaultUnlock" class="btn btn-sec" type="button">取消</button>
+          <button id="btnSubmitVaultUnlock" class="btn btn-pri" type="submit">解锁保险柜</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 7: Change Vault Master Password -->
+  <div id="vaultChangePwModal" class="modal-mask" hidden>
+    <div class="modal-card modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3><i class="fa fa-key" style="color:#fbbf24;"></i> 修改保险柜主密码</h3>
+        <button id="btnCloseVaultChPw" class="icon-btn" type="button"><i class="fa fa-times"></i></button>
+      </div>
+      <form id="vaultChangePwForm" class="modal-body">
+        <div class="pop-tip">采用信封加密机制：修改主密码仅重新封装云端 <code>vault.bsvault</code>，已有加密文件无需重新加密，秒级生效。</div>
+        <div class="form-field">
+          <label for="vcOldPw">当前主密码</label>
+          <input id="vcOldPw" type="password" required autocomplete="current-password">
+        </div>
+        <div class="form-field">
+          <label for="vcNewPw">新主密码</label>
+          <input id="vcNewPw" type="password" required autocomplete="new-password">
+        </div>
+        <div class="modal-foot">
+          <button id="btnCancelVaultChPw" class="btn btn-sec" type="button">取消</button>
+          <button class="btn btn-pri" type="submit">确认修改主密码</button>
+        </div>
+      </form>
     </div>
   </div>
 
