@@ -264,6 +264,8 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
 </header>
 {{end}}
 
+{{define "footer-brand-icon"}}<img src="/static/favicon.svg?v={{assetVer "/static/favicon.svg"}}" width="16" height="16" alt="" class="inline-block align-middle mr-1">{{end}}
+
 {{define "footer"}}
 <link rel="stylesheet" href="/static/css/footer.css?v={{assetVer "/static/css/footer.css"}}">
 <footer class="site-footer">
@@ -282,7 +284,7 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
         </section>
         {{end}}
     </div>{{end}}{{end}}
-    <div class="site-footer-bottom">BookStark · {{call .T "footer.tagline"}} · {{buildTime}}</div>
+    <div class="site-footer-bottom">{{template "footer-brand-icon" .}}BookStark · {{call .T "footer.tagline"}} · {{buildTime}}</div>
 </footer>
 <script>
 function logout(e) {

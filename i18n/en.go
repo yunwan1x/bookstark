@@ -567,7 +567,7 @@ var enMessages = map[string]string{
 	"user.menu.logout":    "Logout",
 
 	// --- footer ---
-	"footer.tagline":             "Lightweight Knowledge Hub",
+	"footer.tagline":             "Compression Is Intelligence",
 	"footer.build_time":          "Built",
 	"meta.description":           "Lightweight knowledge management — books, articles, bookmarks",
 	"meta.description.search":    "Search",
@@ -1869,7 +1869,7 @@ var enMessages = map[string]string{
 	"share_view.reader.exit_fullscreen":  "Exit fullscreen",
 	"share_view.reader.restore":          "Restore",
 	"share_view.reader.restore_layout":   "Restore sidebar and header",
-	"share_view.footer.brand":            "BookStark · Lightweight Knowledge Hub",
+	"share_view.footer.brand":            "BookStark · Compression Is Intelligence",
 	"share_view.footer.friend_links":     "Friend Links:",
 	"share_view.pwd.title":               "This content is encrypted",
 	"share_view.pwd.desc":                "Enter password to view content",
