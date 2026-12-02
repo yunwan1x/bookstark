@@ -315,6 +315,23 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   assert.equal(await page.locator('[data-tool-id="2001"] time').textContent(),'昨天 20:45');
   await pin(2001).click();
   assert.deepEqual(await visibleToolIDs(),[2002,2003,2001,2004],'unpinning returns a tool to the ordinary sort');
+  await page.mouse.move(0,0);
+  const originalTheme=await page.evaluate(()=>BookStarkTheme.get());
+  for(const [theme,inactive,active]of [
+   ['light','rgb(100, 116, 139)','rgb(37, 99, 235)'],
+   ['nvidia','rgb(162, 162, 172)','rgb(118, 185, 0)']
+  ]){
+   await page.evaluate(value=>BookStarkTheme.apply(value),theme);
+   await page.waitForFunction(([inactive,active])=>{
+    const unpinned=getComputedStyle(document.querySelector('[data-tool-pin="2001"]'));
+    const pinned=getComputedStyle(document.querySelector('[data-tool-pin="2002"]'));
+    return unpinned.color===inactive&&pinned.color===active;
+   },[inactive,active]);
+   for(const toolID of [2001,2002]){
+    assert.equal(await pin(toolID).evaluate(button=>getComputedStyle(button).backgroundColor),'rgba(0, 0, 0, 0)');
+   }
+  }
+  await page.evaluate(value=>BookStarkTheme.apply(value),originalTheme);
   await page.setViewportSize({width:390,height:950});
   await page.locator('#marketFilterToggle').click();
   await page.locator('#marketFilterPanel [data-market-sort="name"]').click();
