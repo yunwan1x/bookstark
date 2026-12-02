@@ -30,14 +30,15 @@ def configure_host(root, abi, debug=False):
                  'android:allowBackup="false" android:usesCleartextTraffic="true"')
     replace_once(manifest, '<uses-permission android:name="android.permission.CAMERA" />',
                  '<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />')
-    # Use the same artwork as the PWA manifest for both launcher icon variants.
-    launcher = app / "src/main/res/mipmap-nodpi/bookstark_launcher.png"
-    launcher.parent.mkdir(exist_ok=True)
-    shutil.copyfile(ROOT / "static/icon-512.png", launcher)
+    # The square PWA icon and the round crop are generated from the same mark.
+    mipmap = app / "src/main/res/mipmap-nodpi"
+    mipmap.mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "static/icon-512.png", mipmap / "bookstark_launcher.png")
+    shutil.copyfile(ROOT / "static/icon-round-512.png", mipmap / "bookstark_launcher_round.png")
     replace_once(manifest, 'android:icon="@mipmap/ic_launcher"',
                  'android:icon="@mipmap/bookstark_launcher"')
     replace_once(manifest, 'android:roundIcon="@mipmap/ic_launcher_round"',
-                 'android:roundIcon="@mipmap/bookstark_launcher"')
+                 'android:roundIcon="@mipmap/bookstark_launcher_round"')
     strings = app / "src/main/res/values/strings.xml"
     replace_once(strings, '>Wails App<', '>BookStark<')
     java = app / "src/main/java/com/wails/app/MainActivity.java"

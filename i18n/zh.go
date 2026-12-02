@@ -567,7 +567,7 @@ var zhMessages = map[string]string{
 	"user.menu.logout":    "登出",
 
 	// --- footer ---
-	"footer.tagline":             "轻量知识管理",
+	"footer.tagline":             "压缩即智能",
 	"footer.build_time":          "构建时间",
 	"meta.description":           "轻量知识管理平台，管理书籍、博客、书签",
 	"meta.description.search":    "全局搜索",
@@ -1869,7 +1869,7 @@ var zhMessages = map[string]string{
 	"share_view.reader.exit_fullscreen":  "退出全屏",
 	"share_view.reader.restore":          "还原",
 	"share_view.reader.restore_layout":   "还原侧边栏和顶部栏",
-	"share_view.footer.brand":            "BookStark · 轻量知识管理",
+	"share_view.footer.brand":            "BookStark · 压缩即智能",
 	"share_view.footer.friend_links":     "友情链接：",
 	"share_view.pwd.title":               "该内容已加密",
 	"share_view.pwd.desc":                "请输入密码查看内容",
