@@ -118,7 +118,14 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   await other.waitForFunction(()=>document.getElementById('publicRadioFavoriteCount').textContent==='1');await other.close();
   await page.locator('#publicRadioPlay').click();
   await page.waitForFunction(()=>!document.getElementById('publicRadioAudio').paused);
-  await page.locator('#publicRadioDiscoverTab').click();await page.locator('.public-radio-preset').filter({hasText:'Swiss Jazz'}).click();
+  await page.locator('#publicRadioDiscoverTab').click();
+  const presets=page.locator('#publicRadioPresets');
+  await presets.hover();
+  assert.equal(await presets.evaluate(list=>list.scrollHeight-list.clientHeight),0);
+  const pageScrollBeforeWheel=await page.evaluate(()=>window.scrollY);
+  await page.mouse.wheel(0,120);
+  await page.waitForFunction(y=>window.scrollY>y,pageScrollBeforeWheel,{timeout:5000});
+  await page.locator('.public-radio-preset').filter({hasText:'Swiss Jazz'}).click();
   await page.waitForFunction(()=>document.getElementById('publicRadioAudio').src.includes('rsj'));
   await page.locator('#publicRadioVolume').fill('0.25');
   assert.equal(await page.locator('#publicRadioAudio').evaluate(a=>a.volume),.25);
@@ -278,13 +285,29 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   await context.clearCookies();await page.reload();assert.equal(await page.locator('.public-entry').count(),0);
 
   const pwa=await browser.newContext({serviceWorkers:'allow'}),pwaPage=await pwa.newPage();
-  await pwaPage.goto(origin+'/shares?type=article');await pwaPage.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});await pwaPage.reload();
+  const articlePageURL=origin+'/shares?type=article';
+  await pwaPage.goto(articlePageURL);await pwaPage.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});await pwaPage.reload();
   await pwaPage.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
+  await pwaPage.waitForFunction(async url=>Boolean(await caches.match(url)),articlePageURL);
   await pwaPage.locator('.public-nav a').nth(3).click();await pwaPage.locator('.public-book-card').first().waitFor();
   assert.equal(await pwaPage.locator('#publicRadioAudio').count(),1);
-  assert.deepEqual(await pwaPage.evaluate(async()=>{const paths=[];for(const name of await caches.keys()){const cache=await caches.open(name);for(const request of await cache.keys()){if(new URL(request.url).pathname==='/shares')paths.push(request.url);}}return paths;}),[],'service worker must not cache public pages or fragments');
+  const cachedShares=await pwaPage.evaluate(async()=>{
+   const entries=[];
+   for(const name of await caches.keys()){
+    const cache=await caches.open(name);
+    for(const request of await cache.keys()){
+     if(new URL(request.url).pathname==='/shares')entries.push({url:request.url,feed:request.headers.get('X-BookStark-Feed')});
+    }
+   }
+   return entries;
+  });
+  assert.deepEqual(cachedShares,[{url:articlePageURL,feed:null}],'the full plaza page is cached, but the AJAX fragment is not');
   await pwa.setOffline(true);await pwaPage.locator('.public-nav a').nth(1).click();await pwaPage.waitForFunction(()=>document.querySelector('.public-load-status').textContent.includes('加载失败'));
-  assert.equal(await pwaPage.locator('.public-book-card').count(),4);await pwa.close();
+  assert.equal(await pwaPage.locator('.public-book-card').count(),4);
+  await pwaPage.goto(articlePageURL);
+  await pwaPage.locator('.public-items-article .public-entry').first().waitFor();
+  assert.equal(await pwaPage.locator('#publicRadioAudio').count(),1);
+  await pwa.close();
   assert.deepEqual(errors,[]);
   console.log('PASS real server: tabs, pagination, search, category/sort retention, empty state, login return, account menu, note viewer, bookmark domain, pin/unpublish, local radio favorites/persistence/cross-tab sync/storage failures/search/countries, AJAX tabs/search/sort/pages/history/errors/races with uninterrupted native audio, 320–1440px.');
  }finally{await browser.close();}
