@@ -2,9 +2,29 @@ package ui
 
 import (
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+func TestExcalidrawStylesheetResolvesAssistantFonts(t *testing.T) {
+	const cssPath = "static/css/excalidraw.css"
+	css, err := os.ReadFile(cssPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fontURLs := regexp.MustCompile(`url\(["']?([^"'()]*fonts/Assistant/[^"'()]+\.woff2)["']?\)`).FindAllStringSubmatch(string(css), -1)
+	if len(fontURLs) != 4 {
+		t.Fatalf("expected four Assistant font declarations, got %d", len(fontURLs))
+	}
+	for _, fontURL := range fontURLs {
+		fontPath := filepath.Join(filepath.Dir(cssPath), fontURL[1])
+		if info, err := os.Stat(fontPath); err != nil || info.Size() == 0 {
+			t.Errorf("stylesheet font %s does not resolve to a bundled file", fontURL[1])
+		}
+	}
+}
 
 func TestEditorDraftRecoveryAppliesAndDiscardsAllDocTypes(t *testing.T) {
 	editorData, err := os.ReadFile("static/js/editor.js")

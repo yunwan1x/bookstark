@@ -2111,7 +2111,8 @@ const BookStarkEditor = (function() {
     excalidrawLoading = true;
 
     // Load CSS
-    var cssHref = '/static/css/excalidraw.css' + (window.__assetVer__ ? '?v=' + window.__assetVer__ : '');
+    var cssVersion = window.__excalidrawCssVer__ || window.__assetVer__;
+    var cssHref = '/static/css/excalidraw.css' + (cssVersion ? '?v=' + encodeURIComponent(cssVersion) : '');
     var cssLink = document.querySelector('link[data-excalidraw="css"]');
     if (!cssLink) {
       cssLink = document.createElement('link');
