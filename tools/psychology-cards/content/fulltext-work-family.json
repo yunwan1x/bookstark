@@ -39,6 +39,21 @@
           "note": "英文电子 ISBN 9781501197291，用户上传电子副本，许可未注明。使用阅读器页号，和日文纸本或实体英译页号不同。"
         },
         {
+          "label": "渠海霞简体首印｜保留印刷页码的公开识别文字",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1",
+          "note": "版权页文字标 2015 年 4 月第 1 版第 1 次印刷，ISBN 9787111495482。标页文字和同 ISBN 书商目录互核。页面图像另待核验。"
+        },
+        {
+          "label": "渠海霞译本的公开翻页本｜第 174–175 屏",
+          "url": "https://online.fliphtml5.com/etkcj/oknq/#p=174",
+          "note": "已实读信赖段的双页画面。平台题名附带的年份和 ISBN 与内文版权资料不一致。仅用画面复核文字，印刷页次另据首印标页文字。"
+        },
+        {
+          "label": "机械工业出版社数字馆｜同 ISBN 第 105 印目录",
+          "url": "https://ebooks.cmpbook.com/detail?id=27214",
+          "note": "官网标版印次 1-105，公开目录核对第三、四夜的小节次序。当前环境的在线入口未读到目标正文。"
+        },
+        {
           "label": "2015 机械工业出版社简体版公开转录",
           "url": "https://www.scribd.com/document/719163099/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94",
           "note": "版权信息列 ISBN 9787111495482，说明电子版由出版方授权给得到。公开转录可读五夜及书后文字，第三方上传授权未注明。"
@@ -265,6 +280,83 @@
           ]
         },
         {
+          "section": "渠海霞简体首印第 84–86 页｜谁承担后果，以及怎样保留帮助",
+          "scope": "2015 年 4 月一版一印。带原印刷页码的公开识别文字，核版权页、目录及第 84–86 页。与日文第 140–141 页的引句、钻石社公开正文对读。",
+          "findings": "第 84 页用孩子学习引出是谁的课题。第 85 页出现谁最终承担结果的问法，第 86 页接着讨论照料者如何了解情况、支持求助并保留孩子的决定空间。网传扫描的公开文字层保留印刷页序，此处未将重排 PDF 页码当作纸本页码。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=种选择所带来的结果",
+          "cards": [
+            "w-courage-rework",
+            "w-courage-transfer",
+            "w-courage-career-family-choice",
+            "f-how-talk-offer-help-homework"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 87–88 页｜信任与接受帮助各由谁决定",
+          "scope": "同册第三夜，公开识别文字。第 87 页起为「即使父母也得放下孩子的课题」，另对照出版社日文摘录第 2 网页。",
+          "findings": "书中用家人担心孩子的例子讨论如何表明自己愿意帮助，也区分自己愿意信任和对方如何回应。卡片把它用在日常学习或低风险协作。书中情节不用于判断未成年人的安全、长期退缩或照护需求。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=即使父母也得放下孩子的课题",
+          "cards": [
+            "f-how-talk-offer-help-homework",
+            "w-courage-trust-scope",
+            "w-courage-ask-peer"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 90–91 页｜上司的评价与工作安排各自核对",
+          "scope": "同册第三夜「放下别人的课题，烦恼轻轻飞走」，第 89 页起，核第 90–91 页的职场对话文字。",
+          "findings": "青年指出上司的态度确实会影响工作。哲人把迎合评价与自己能做的工作分开。卡片进一步要求核对评审权限、资源和排期，也保留当事人指出实际阻碍的空间。对话中对青年动机的推测不作为判断他人的依据。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=我的上司就是这样的人",
+          "cards": [
+            "w-courage-unpopular",
+            "w-courage-after-report",
+            "w-courage-rework"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 93–94 页｜分清责任后仍然可以协作",
+          "scope": "同册第三夜「砍断格尔迪奥斯绳结」中的连续标页文字。第 93 页对应日文第 153 页的标页转引。",
+          "findings": "青年担心人际界限会变成孤立。第 93 页用距离比喻说明仍需保持对话与援助，第 94 页讨论把好意当作必须偿还的人情。卡片应用于商量怎样协作，以及确认收到帮助时有没有事先约定的义务。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=课题分离并不是人际关系的最终目标",
+          "cards": [
+            "w-courage-rework",
+            "w-courage-transfer",
+            "mind-gift-pressure"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 98 页｜保留对方作决定的空间",
+          "scope": "同册第三夜「对认可的追求，扼杀了自由」末段。对照八巻秀论文中日文原书第 159 页的引句。",
+          "findings": "简体第 98 页用家长替孩子安排人生作例，讨论不要用自己的期待替对方决定。在选择工作卡里，个人的职业选择、对共同开支的承诺和家人自己的评价分别处理。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=分离课题并不是以自我为中心",
+          "cards": [
+            "w-courage-career-family-choice",
+            "w-courage-unpopular"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 103–106 页｜自己的行动和对方是否回应",
+          "scope": "同册第三夜末节「人际关系『王牌』，握在你自己手里」，公开识别文字及连续印刷页标。",
+          "findings": "哲人回顾与父亲的关系，谈到决定自己的下一步，同时承认对方可能不会改变。卡片保留当事人评估接触是否合适的空间，不把一家人的结局当成修复关系的普遍结果。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=我的变化不是",
+          "cards": [
+            "w-courage-career-family-choice",
+            "w-courage-after-report",
+            "w-courage-trust-scope"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 111–114 页｜从区分课题接到共同体感觉",
+          "scope": "同册第四夜，第 111 页末至「人际关系的终极目标」小节。与钻石社授权第四夜书摘对读。",
+          "findings": "第 111 页从分清课题转到怎样建立关系。第 112–114 页提到伙伴、在群体中有位置、贡献和关心他人。卡片把这些主题转成确认谁受影响、能提供哪一项帮助的职场问题。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=人际关系的终极目标",
+          "cards": [
+            "w-courage-verification-stakeholders",
+            "w-courage-quiet-contribution",
+            "w-courage-transfer"
+          ]
+        },
+        {
           "section": "2015 简体版第 3 夜｜在现有职责内行动，留出别人自己的评价",
           "scope": "机械工业出版社电子版公开转录，第三夜「要不要活在别人的期待中」与末段；该网页无稳定纸本页码。",
           "findings": "对话把他人怎么看和自己的下一步分开。卡片在反馈未到时仍按约定的期限和流程跟进。",
@@ -293,6 +385,63 @@
             "w-courage-self-accept",
             "w-courage-today-step",
             "woop-internal-external"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 128–130 页｜援助给对方留下作决定的空间",
+          "scope": "第四夜「有鼓励才有勇气」，简体首印标页文字。核第 128 页末和第 129–130 页的鼓励对话。",
+          "findings": "第 128–129 页区分发指令与提供可接受的帮助。第 130 页把鼓励放在愿意接受双方差异的关系里。卡片把这一思路改成一次具体的同事请教，也向对方确认是否方便。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=援助的大前提",
+          "cards": [
+            "w-courage-ask-peer",
+            "f-how-talk-offer-help-homework"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 131–134 页｜道谢与评价有不同作用",
+          "scope": "第四夜「有价值就有勇气」与相邻小节，简体首印标页文字。对读 Atria 英译第 147–148 个 PDF 屏及日文作者答疑。",
+          "findings": "第 131 页以朋友帮忙为例，谈到用道谢或说出实际帮助来回应。第 134 页接着反驳用一个人的产出来判断其价值。卡片把道谢落实到已经发生的帮助，必要的绩效反馈照常进行。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=当朋友帮助你打扫房间",
+          "cards": [
+            "w-nvc-thank-specific",
+            "w-courage-quiet-contribution"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 148–151 页｜信赖、信用与是否继续合作",
+          "scope": "第五夜「信用和信赖有何区别」，简体首印标页文字。对照钻石社日文原书第 231 页短摘。另核公开电子翻页第 174–175 屏画面，屏号属于重排阅读器。",
+          "findings": "第 148 页用银行贷款说明书中所说的信用。第 149–150 页讨论作者所说的不预设交换条件的信赖，也保留当事人退出关系的选择。卡片里的授权范围、交付标准与检查点是职场改写。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=在这里需要把",
+          "cards": [
+            "w-courage-trust-scope"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 152–154 页｜具体贡献与过度牺牲",
+          "scope": "第五夜「工作的本质是对他人的贡献」，简体首印标页文字。对照日文第 236 页的出版社短摘。",
+          "findings": "书中把工作与家务都列作可能的贡献，并在第 153 页指出贡献无须靠牺牲自己的生活来证明。卡片由此记录具体帮助，同时用工作记录确认谁完成了什么、谁参与了协作。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=为他人牺",
+          "cards": [
+            "w-courage-quiet-contribution"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 159–160 页｜工作表现只是人的一个方面",
+          "scope": "第五夜「工作狂是人生谎言」后半，简体首印标页文字。对照前一夜第 134 页有关表现与存在的争论。",
+          "findings": "第 160 页用退休和受伤后暂时无法工作的例子，区分工作表现与接纳自己。卡片把现在的岗位、已有能力和能改进的行为分别记录，不根据工时给人下判断。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=任何人都有自己不再是生产者",
+          "cards": [
+            "w-courage-self-accept",
+            "w-burns-verification-beyond-role"
+          ]
+        },
+        {
+          "section": "渠海霞简体首印第 176–177 页｜把远期目标落到今天能做的一步",
+          "scope": "第五夜「最重要的是此时此刻」结尾和下一小节开头，简体首印标页文字。对读钻石社日文第五夜短摘。",
+          "findings": "第 176 页收束到当下能做的事。第 177 页的远期考试例子仍保留考试目标，具体到今天解一道题或记一个词。卡片把关系到职业目标的小动作写下来。书中没有规定时长。",
+          "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=每天进步一点点也可以",
+          "cards": [
+            "w-courage-today-step"
           ]
         },
         {
@@ -335,8 +484,8 @@
         },
         {
           "section": "原书两位作者后续对谈｜区分责任以后可以提出协作",
-          "scope": "钻石社 2025 年官方对谈，发言者岸见一郎、古贺史健。为对原书的后续解释。",
-          "findings": "岸见用孩子学习为例，先询问孩子愿不愿一起商量，孩子拒绝时仍可以明确告诉他日后怎样求助。作者随后讨论工作中怎样保留各自负责的部分，同时明确共同事项。",
+          "scope": "钻石社 2025 年官方对谈，与 2026 年官方账号发布的同一对谈对读。属于作者对原书的后续解释。",
+          "findings": "岸见用孩子学习为例，先询问孩子愿不愿一起商量，孩子拒绝时仍可以明确告诉他日后怎样求助。古贺提醒团队明确共同事项。岸见以重复出错为例，建议管理者检查自己提供过哪些指导，再和当事人一起核对卡点。",
           "url": "https://diamond.jp/articles/-/379139",
           "cards": [
             "f-how-talk-offer-help-homework",
@@ -393,14 +542,151 @@
         },
         {
           "section": "课题分离的概念史｜戈登家长训练、STEP 与日本实践",
-          "scope": "向后千春 2024 年刊载于《アドレリアン》37(2)，第 9–12 页，期刊公开摘要。",
-          "findings": "作者将这一表述追溯到 Thomas Gordon 家长训练中的「问题的归属」，经 Dinkmeyer、McKay 的 STEP 与野田俊作的课程，随后进入岸见、古贺的书。将其标为该书引介的一种实践方法，出处与阿德勒本人原著分开。",
-          "url": "https://www.jstage.jst.go.jp/article/adlerian/37/2/37_9/_article/-char/ja",
+          "scope": "向后千春 2024 年刊载于《アドレリアン》37(2)，第 9–12 页公开全文，尤其第 10–11 页的时间线与第 4 节。",
+          "findings": "作者将这一表述追溯到 Thomas Gordon 家长训练中的「问题的归属」，经 Dinkmeyer、McKay 的 STEP 与野田俊作的课程，随后进入岸见、古贺的书。文中列出 1986 年 SMILE 和 1998 年 Passage，并指出 Passage 将区分各自课题、商量共同课题分作相邻两章。",
+          "url": "https://www.jstage.jst.go.jp/article/adlerian/37/2/37_9/_pdf/-char/ja#page=2",
           "cards": [
             "w-courage-career-family-choice",
             "w-courage-rework",
             "w-courage-transfer",
             "w-courage-lastminute"
+          ]
+        },
+        {
+          "section": "2013 日文原书第 140、141、153、159 页｜课题分离的四处页码",
+          "scope": "八巻秀（2021）《個人心理学研究》2(1)，第 34 页引述。原书第 140–141 页的引句与钻石社「読む（7）」公开原文对照。第 153、159 页核到论文的短段引文。",
+          "findings": "第 140–141 页提出辨认是谁的课题，并以谁最终承担后果作为判断线索。第 141 页引文写「結果」，出版社书摘写「結末」，两处都在问谁最终承受后果。第 153 页把分清课题当作人际关系的起点，第 159 页提醒勿用自己的想法替他人作决定。区别原书页码定位与完整页实读。两个后续页的整页仍待查。",
+          "url": "https://s7f8d4d0c63d5b187.jimcontent.com/download/version/1628637713/module/12390694557/name/%E3%80%8C%E8%AA%B2%E9%A1%8C%E3%81%AE%E5%88%86%E9%9B%A2%E3%80%8D%E3%82%92%E5%86%8D%E8%80%83%E3%81%99%E3%82%8B%E3%83%BC%E5%8C%85%E6%8B%AC%E6%A6%82%E5%BF%B5%E3%81%A8%E3%81%97%E3%81%A6%E3%81%AE%E3%80%8C%E8%AA%B2%E9%A1%8C%E3%81%AE%E5%88%86%E6%8B%85%E3%80%8D%E3%81%AE%E6%8F%90%E6%A1%88%E3%83%BC.pdf#page=2",
+          "cards": [
+            "w-courage-rework",
+            "w-courage-transfer",
+            "w-courage-career-family-choice"
+          ]
+        },
+        {
+          "section": "八巻秀（2021）图 1｜用对话确认各自职责和共同事项",
+          "scope": "同刊第 37–42 页，图 1、分担框架、案例和总结。八巻提出的后续框架。",
+          "findings": "图 1 用双向箭头连接区分课题与共同课题。正文讲到先提问、邀请，再讨论双方能接受的办法，也允许对方拒绝参与。论文本身是概念论证和个案说明，不能用来估计话术的效果。",
+          "url": "https://s7f8d4d0c63d5b187.jimcontent.com/download/version/1628637713/module/12390694557/name/%E3%80%8C%E8%AA%B2%E9%A1%8C%E3%81%AE%E5%88%86%E9%9B%A2%E3%80%8D%E3%82%92%E5%86%8D%E8%80%83%E3%81%99%E3%82%8B%E3%83%BC%E5%8C%85%E6%8B%AC%E6%A6%82%E5%BF%B5%E3%81%A8%E3%81%97%E3%81%A6%E3%81%AE%E3%80%8C%E8%AA%B2%E9%A1%8C%E3%81%AE%E5%88%86%E6%8B%85%E3%80%8D%E3%81%AE%E6%8F%90%E6%A1%88%E3%83%BC.pdf#page=6",
+          "cards": [
+            "w-courage-rework",
+            "w-courage-transfer",
+            "w-courage-ask-peer",
+            "w-crucial-goal"
+          ]
+        },
+        {
+          "section": "野田俊作 2016、2017 年自述｜区分日文表述与先前方法",
+          "scope": "野田本人 2016 年 2 月 21 日和 2017 年 2 月 11 日的公开文章，与向后千春 2024 年的概念史对读。",
+          "findings": "2016 年野田说，他把谁的责任改写成谁的课题，便于用日语讨论。2017 年他把区分课题后寻找共同课题的做法联系到 Dreikurs，并承认无法确定最早发表在哪里。这支持分别注明方法脉络和日文用语，不能据回忆确认首出处。",
+          "url": "https://adlerguild.sakura.ne.jp/diary/2017/02/11.html",
+          "cards": [
+            "w-courage-rework",
+            "w-courage-transfer"
+          ]
+        },
+        {
+          "section": "岸见一郎 1997、1998 年论文｜目的论与协作观的性质",
+          "scope": "日本阿德勒心理学会公开原著，1997 年 11(2)《原因論と目的論》开头与第 7 页注释，以及 1998 年 12(1)《実践とは何か》第 1 页。",
+          "findings": "1997 年以哲学论证解释如何从行为想达成的目的来提问。1998 年引野田讨论共同体感、贡献和合作所含的价值判断。两文用于追溯作者的理论解释，不据它们推断人的情绪、经历或临床症状是自己选择的。",
+          "url": "https://japan-adler.org/wp/wp-content/uploads/database/024_01_kishimi.pdf#page=1",
+          "cards": [
+            "w-courage-today-step",
+            "w-courage-quiet-contribution"
+          ]
+        },
+        {
+          "section": "阿德勒 1931 年原著｜工作、社会关系与亲密关系需要协作",
+          "scope": "《What Life Should Mean to You》公开英文转录，第 1 章及第 10 章开头。书档标 Boston: Little, Brown, 1931。",
+          "findings": "第 1 章按工作、与他人相处和爱讨论人生问题。第 10 章开头用工作说明这些问题相互牵连，合作有助于应对。这里讲的是共同体与合作的理论背景。卡片用承担后果辨认责任的具体问法，来自岸见与古贺的第三夜及日本训练教材。",
+          "url": "https://adler.school/archivo/adler/original/1931%20What%20Life%20Should%20Mean%20to%20You#:~:text=The%20three%20ties%20in%20which",
+          "cards": [
+            "w-courage-quiet-contribution",
+            "w-courage-verification-stakeholders"
+          ]
+        },
+        {
+          "section": "鎌田穣（1993）比较 STEP 与 SMILE｜受影响后怎样邀请合作",
+          "scope": "《アドレリアン》6(2)，日本阿德勒心理学会公开重刊 PDF 第 3–6 页。核第 3 节比较表及第 5 节练习。",
+          "findings": "文中引 1986 年 SMILE 第 35 页，以行动后果和责任辨认课题。对家中公共空间等双方受影响的情境，SMILE 的示例会先邀请对方把问题作为共同事项，再约定怎样处理。论文同时列出 STEP 用我信息表达影响等选项。文章比较教材与示例，没有比较哪一种训练更有效。",
+          "url": "https://japan-adler.org/wp/wp-content/uploads/database/011_03_kamata.pdf#page=3",
+          "cards": [
+            "w-courage-rework",
+            "w-courage-transfer",
+            "f-how-talk-offer-help-homework"
+          ]
+        },
+        {
+          "section": "Passage 课程与 1998 年教材第 19-L 页｜从区分责任到共同讨论",
+          "scope": "野田俊作显彰财团公开课程目录，与梅崎一郎 2026 年论文第 8 节、注释 3 对读。1998 年教材仅核到论文中的直接转引。",
+          "findings": "课程第 3 章是区分课题，第 4 章讨论共同课题，第 5 章讨论目标一致。梅崎转引野田第 19-L 页关于个人课题如何成为共同课题的起点。梅崎另提出，共同处境有时本就存在，再在其中识别每个人可承担的部分。两种理解按各自出处呈现，教材原页仍待取得。",
+          "url": "https://www.jstage.jst.go.jp/article/adlerian/39/2/39_3/_pdf/-char/en#page=5",
+          "cards": [
+            "w-courage-rework",
+            "w-courage-transfer",
+            "w-courage-career-family-choice"
+          ]
+        },
+        {
+          "section": "Passage 1.3 教材第 13-L 与 19-L 页｜谁承担后果，怎样约定协作",
+          "scope": "佐佐木素子（2008）《アドレリアン》22(1)，第 10 页讨论中的两段直接引文，第 11 页参考文献确认教材版本和页码。",
+          "findings": "第 13-L 页按处理结果主要落在谁身上辨认孩子的课题，并给孩子尝试的空间。第 19-L 页的三个步骤是明确提出请求、商量要不要一起承担、约定共同处理的部分。两段均含省略，完整教材页待核。",
+          "url": "https://japan-adler.org/wp/wp-content/uploads/database/057_03_sasaki.pdf#page=10",
+          "cards": [
+            "w-courage-rework",
+            "w-courage-transfer",
+            "w-courage-career-family-choice",
+            "f-how-talk-offer-help-homework"
+          ]
+        },
+        {
+          "section": "佐佐木素子（2008）Passage 亲职课程回顾问卷｜40 份回函怎样解读",
+          "scope": "《アドレリアン》22(1)，第 1、3–6 页，问卷第 4、5 题及图 1、图 2。",
+          "findings": "向关西地区课程结业者发出 176 份问卷，由学员自行请一位家人或熟人回顾课前、课后的变化，回收 40 份（22.7%）。七项态度合计得分为正的有 32 人，零分和负分各 4 人。对相处氛围的单独评价是 28 人改善、11 人无变化、1 人变差。研究没有对照组，结果属于受访者回顾，无法估计课程或其中某个步骤造成的变化。",
+          "url": "https://japan-adler.org/wp/wp-content/uploads/database/057_03_sasaki.pdf#page=4",
+          "cards": [
+            "f-how-talk-offer-help-homework",
+            "w-courage-rework"
+          ]
+        },
+        {
+          "section": "野田俊作（2015）Passage Plus 图 11｜把共同目标变成可尝试的行动",
+          "scope": "《エピソード分析のアルゴリズム》公开原文，第 1 页课程沿革、第 3–4 页图 3–4、第 7 页第 9 节及图 11。",
+          "findings": "野田回顾 1998 年着手开发 Passage、2000 年形成实用版，并记录课程因过分强调区分课题而可能走向放任的设计顾虑。续篇先收集具体对话和行为，再思考哪一部分可以协作、能采取什么行动，并可用角色扮演演练。这里核对的是开发者的设计说明。",
+          "url": "https://japan-adler.org/wp/wp-content/uploads/database/076_01_noda.pdf#page=7",
+          "cards": [
+            "w-crucial-goal",
+            "w-courage-rework",
+            "f-how-talk-offer-help-homework"
+          ]
+        },
+        {
+          "section": "Dinkmeyer 与 McKay（1975）STEP 课程原纲｜倾听、共同解题与家庭会议",
+          "scope": "ERIC 公开会议论文，PDF 第 2–5 页，九节课的训练形式和章节概要。",
+          "findings": "第 4 节练习倾听，第 5 节练习表达与共同解题，第 8 节将相关技能带入家庭会议。可与日本课程的分工步骤对照，两个课程各按自己的教材记录。",
+          "url": "https://files.eric.ed.gov/fulltext/ED116068.pdf#page=3",
+          "cards": [
+            "f-how-talk-offer-help-homework",
+            "w-courage-transfer"
+          ]
+        },
+        {
+          "section": "Norington（1983）STEP 亲职课程试点｜家长报告与课程知识",
+          "scope": "堪培拉大学公开硕士论文，印刷第 39–41、51–58、88–90 页。课程组 10 人，对照组 10 人。对照邀请对象从候诊名单抽取，两组按不同方式招募。",
+          "findings": "九节课结束和结束后 14 周均有测量。表 1 的课后配对数据中，课程组 10 人有 9 人对孩子行为的评分上升。论文也报告课程知识问卷有改善。指标来自家长评分及知识题，样本很小，两组未随机分派，无法分辨哪项沟通技巧贡献了变化。",
+          "url": "https://researchsystem.canberra.edu.au/ws/portalfiles/portal/54718222/Norington_Margaret_M_r.pdf#page=61",
+          "cards": [
+            "f-how-talk-offer-help-homework"
+          ]
+        },
+        {
+          "section": "鎌田穣（2002）图 1｜区分行动对象、来谈者和共同目标",
+          "scope": "《アドレリアン》16(2)，日本阿德勒心理学会公开重刊 PDF 第 2–6 页及图 1。",
+          "findings": "论文用虚构来谈情境标出谁和谁在沟通、谁目前愿意参与，以及每个行动指向什么。作者再用图讨论怎样和实际来谈的人确认目标。它是教学示范。卡片将其用于核对交接双方各自能处理什么，以及是否同意接下来的协作目标。",
+          "url": "https://japan-adler.org/wp/wp-content/uploads/database/039_02_kamata.pdf#page=3",
+          "cards": [
+            "w-courage-transfer",
+            "w-crucial-goal"
           ]
         },
         {
@@ -460,11 +746,60 @@
           "cards": [
             "w-nvc-thank-specific"
           ]
+        },
+        {
+          "section": "渠海霞简体第 26 印第三夜｜现实反对与断绝关系的假设",
+          "scope": "公开转录标 2017 年 11 月第 1 版第 26 次印刷，ISBN 9787111495482。对读第三夜第 1 节、第 5 节及 Atria 英译。",
+          "findings": "青年在第一处说自己选了大学图书馆的工作，父母希望他接手印刷厂。第二处他描述的是父母流露不满，断绝关系是哲人为讨论而提出的假设。卡片保留自主决定、听见家人顾虑以及另外处理已共担安排的做法。",
+          "url": "https://doosho.com/yi/5/3/5",
+          "cards": [
+            "w-courage-career-family-choice",
+            "w-courage-unpopular"
+          ]
+        },
+        {
+          "section": "渠海霞简体第 26 印第四夜｜孩子自己面对问题，成人仍可帮忙",
+          "scope": "同版公开转录，第四夜「有鼓励才有勇气」。第三夜第 3、4 节另读孩子学习和接受帮助的对话。",
+          "findings": "青年追问，看到别人苦恼是否应当袖手旁观。哲人的回答谈如何提供帮助，让遇到问题的人保有解决问题的机会。卡片采用有限选择和可撤回的帮助。书中的教育主张属于对话论述。",
+          "url": "https://doosho.com/yi/5/4/7",
+          "cards": [
+            "f-how-talk-offer-help-homework",
+            "w-courage-transfer"
+          ]
+        },
+        {
+          "section": "渠海霞简体第 26 印第四夜｜表达平等与组织职责",
+          "scope": "同版公开转录，第四夜末节「无论在哪里，都可以有平等的关系」。",
+          "findings": "青年用公司新人和社长反问。哲人承认职责不同，同时谈到有空间拒绝或提出更好的做法。卡片将这一段转成说明共同目标、提出具体担心、建议先验证，不把对话当成组织权限或个人法律责任的依据。",
+          "url": "https://doosho.com/yi/5/4/10",
+          "cards": [
+            "w-courage-unpopular"
+          ]
+        },
+        {
+          "section": "日文第三夜授权正文｜不希望被讨厌是自然反应",
+          "scope": "Diamond 出版社《嫌われる勇気を読む》第 8 回第 2 页，「ほんとうの自由とはなにか」。",
+          "findings": "青年描述担心被排斥后反复自责，哲人承认这种担心自然且难受，再用斜坡上的石头说明不要只按他人是否认可来作决定。卡片把可控制的部分落在说明依据和邀请验证。",
+          "url": "https://diamond.jp/articles/-/227235?page=2",
+          "cards": [
+            "w-courage-unpopular",
+            "w-courage-perform-caring"
+          ]
+        },
+        {
+          "section": "向后千春（2025）｜课题分离在正文和读者评论中的出现",
+          "scope": "日本心理学会第 89 回大会报告 1A-003-PA，公开原文方法与表 1。",
+          "findings": "研究在日文 Kindle 本文计得 49 次课题分离，检索 3,266 条 Amazon 日本站书评时有 196 条检出该词。这是词频分析，只能说明词在文本和评论中出现的情况。理论出处仍据向后 2024 年对训练教材的考订。",
+          "url": "https://www.jstage.jst.go.jp/article/pacjpa/89/0/89_162/_pdf#page=1",
+          "cards": [
+            "w-courage-career-family-choice",
+            "w-courage-rework"
+          ]
         }
       ],
       "remaining": [
         "五夜均已有 Atria 英译与中国 2015 简体版的关键正文，第一至第五夜另有日语或俄语选段。日文完整章文、各中译纸本页及未列问答继续核对。",
-        "第三夜的职业选择对话已核英文连续段落，第四夜道谢的写法已核英、简体正文及日语作者答疑。另单列课题分离的概念史与后续理论讨论。日文原书相应连续章文、简体纸本对应页仍待查。"
+        "第三夜的职业选择已对读英文和标为 2017 年第 26 印的渠海霞简体转录，第三夜各小节、第四夜后半可读。第四夜道谢另对读英、简体正文及日语答疑。第三夜补读日文出版社的自由小节选段。课题分离的概念史已核期刊全文，并补查阿德勒英文原著第 1、10 章，鎌田 1993 年教材比较和 2002 年图解，核到 Passage 官方课程目录及 1998 年第 19-L 页转引。八巻秀论文补定 2013 日文原书第 140、141、153、159 页的引句，前两页与出版社原文书摘对照。另核野田两篇自述、岸见 1997 与 1998 年论文及八巻图 1。已核 2015 简体首印版权页文字及第三夜第 84–88、90–91、93–94、98、103–106 页和第四夜第 111–114 页标页识别文字，校对日文标页引句与同 ISBN 目录。补核简体首印第四夜第 128–134 页及第五夜第 148–154、159–160、176–177 页的标页正文。公开重排翻页第 174–175 屏另实读信用与信赖的页面图，版式及屏号不能当作首印书影。Passage 1.3 第 13-L、19-L 页新核到佐佐木论文中的两段直接引文，并补原始问卷、野田课程续篇与 STEP 两份原始资料。首印对应书影、其余简体纸页、日本原书连续章文（含第 153、159 页整页）和 Passage 教材完整原页仍待核。"
       ]
     },
     {
@@ -3261,8 +3596,8 @@
         },
         {
           "section": "英文第 3 版第 10 章：收到难听反馈时的处理",
-          "scope": "McGraw Hill 官方网页公开的章首节选，正文在中途截断。",
-          "findings": "开篇区分具体反馈和带有笼统人身评价的评论，列举遭遇突然批评的情况。章内应对步骤另外已有官方文章，未视为全章正文。",
+          "scope": "McGraw Hill 官方网页公开的章首节选。可读到 Carmen 的回忆和收集类似经历的开头。",
+          "findings": "作者用 Carmen 多年后仍记得一次批评的经历，引出突然遭遇尖锐反馈的感受。随后提到征集数百份类似叙述。章内应对步骤另有公开材料。",
           "url": "https://apn.mhmedical.com/content.aspx?bookid=3237&sectionid=269313056"
         },
         {
@@ -3280,8 +3615,8 @@
         },
         {
           "section": "英文第 3 版第 12 章：棘手案例",
-          "scope": "McGraw Hill 第三版官方试读，印刷起页第 245 页。读到导入和职场冒犯案例的难点部分。",
-          "findings": "案例开端写到言行令人不适，而且当事人不确定能否求助。公开部分未展开作者的处理建议。",
+          "scope": "McGraw Hill 第三版官方试读，印刷起页第 245 页。可读到首个职场骚扰案例的难点和建议开头，话术在中途截断。",
+          "findings": "作者写到当事人对求助和开口犹豫，并给出交谈方案的起手步骤。这是书中的特定案例，没有呈现处置结果。普通反馈卡不将其转写成遇到骚扰时应私下交涉的普遍规则。",
           "url": "https://apn.mhmedical.com/content.aspx?bookid=3237&sectionid=269313205"
         },
         {
@@ -4842,10 +5177,81 @@
           "cards": [
             "w-courage-career-family-choice"
           ]
+        },
+        {
+          "section": "英文第 3 版前言｜逾 13,000 人说法的上下文",
+          "scope": "McGraw Hill 第 3 版，英文公开样章 PDF 第 9 页，印刷前言第 x 页。对照同版法译前言及两份课程方报告。",
+          "findings": "前言在讨论多元、包容和无意识偏见的段落提到有一项研究包括逾 13,000 人。早期视频报告列 4,517 和 7,921 人，即使直接相加也只有 12,438 人。2023 后续报告晚于英文第 3 版。暂不能把任一份报告认定为前言所指的研究。",
+          "url": "https://leadershipresources.my/wp-content/uploads/2023/05/Book-Excerpt-Crucial-Conversations.pdf#page=9",
+          "cards": []
+        },
+        {
+          "section": "合著者 Grenny 2022 年答疑｜尊重可以用不同方式表达",
+          "scope": "合著者在 Crucial Learning 的公开答疑，研究背景及跨文化应用段。与第 7 章的安全原则对照。",
+          "findings": "作者说明早期观察主要在美国工作环境里开展，跨地区培训的做法依实践调整，例如目光接触、语气和是否先征询。答疑没有提供各地区的比较试验。卡片可用提问为发言提供机会，不能替代组织对不同意见的保护。",
+          "url": "https://cruciallearning.com/blog/do-the-crucial-conversations-skills-work-for-everyone-regardless-of-race-gender-or-power/",
+          "cards": [
+            "w-crucial-silence-check",
+            "w-crucial-repair-motive"
+          ]
+        },
+        {
+          "section": "Delisle 等（2016）｜医护学生参加课程后的态度问卷",
+          "scope": "Journal of Interprofessional Care 30(6)，777–786 页，作者公开摘要，DOI 10.1080/13561820.2016.1215971。",
+          "findings": "38 名来自五个专业的志愿者完成 16 小时培训。课程前后问卷中，基线已偏正面的三个分量表报告改善，跨专业互动的得分仍偏负面。这项评估测量态度，未把工作中实际发言作为结局。",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/27715347/",
+          "cards": [
+            "w-crucial-silence-check"
+          ]
+        },
+        {
+          "section": "Som 等（2021）｜医院的课程前后调查无法逐人配对",
+          "scope": "Oklahoma State Medical Proceedings 5(1)，公开原文 PDF 第 4–8 页，方法、结果与限制。",
+          "findings": "住院医师入职培训前后，作者报告两次安全态度调查分别有 330 份和 118 份参与记录。前后作答者重合情况未知。结果衡量受访者对工作环境的看法，没有测量病人安全事件是否下降。",
+          "url": "https://okstatemedicalproceedings.com/index.php/OSMP/article/download/149/433#page=5",
+          "cards": [
+            "w-crucial-silence-check"
+          ]
+        },
+        {
+          "section": "Som 等（2021）表 2｜哪些差异达到校正后的标准",
+          "scope": "同一原文 PDF 第 5、7 页，方法和表 2。按六项比较校正后的阈值约为 0.008。",
+          "findings": "团队氛围、安全氛围及压力识别达到校正后的阈值。工作条件 p＝0.017 未达该阈值，工作满意度和管理感知也未达显著。公开摘要的讨论段把改善范围说得更广，卡片依据采用结果表。",
+          "url": "https://okstatemedicalproceedings.com/index.php/OSMP/article/download/149/433#page=7",
+          "cards": [
+            "w-crucial-silence-check"
+          ]
+        },
+        {
+          "section": "Grenny（2019）｜445 起尖锐反馈经历的来源",
+          "scope": "《哈佛商业评论》作者文章公开开头。这里的数量是作者报告的事件数。",
+          "findings": "在线问卷让受访者回忆自己收到过的最难听的反馈，作者称分析了 445 起事件。公开文字没有给出独立受访者人数或对照结果，事件数无法说明 CURE 改善了回应效果。",
+          "url": "https://hbr.org/2019/06/how-to-be-resilient-in-the-face-of-harsh-criticism",
+          "cards": [
+            "w-crucial-receive-hard"
+          ]
+        },
+        {
+          "section": "The Other Side Academy｜33 次访谈与同伴反馈情境",
+          "scope": "BYU Studies 65(3) 公开原文的个案研究小节，核方法与访谈范围。",
+          "findings": "研究者做了 33 次访谈，涵盖毕业生、工作人员、管理者和中途离开者，并补充现场观察和机构文件。材料说明住宿项目里的同伴反馈怎样运行，无法单独估计该做法的效果，也无法直接外推到职场。",
+          "url": "https://byustudies.byu.edu/article/divine-feedback",
+          "cards": [
+            "w-crucial-receive-hard"
+          ]
+        },
+        {
+          "section": "第 11 章延伸｜征询意见时提前说清谁拍板",
+          "scope": "合著者 Grenny 在 Crucial Learning 的公开问答正文，具体案例为团队征询后由主管拍板。",
+          "findings": "征询时可收集团队意见，再由指定负责人作决定。采用共识时，则需要所有人同意支持决定。卡片把区分落实为会前说明决策方式，讨论结束再确认决定和执行人。",
+          "url": "https://cruciallearning.com/blog/contesting-consensus-decisions/",
+          "cards": [
+            "w-crucial-decision"
+          ]
         }
       ],
       "remaining": [
-        "英文第 1–13 章已有关键正文。简体第 3 版已读第 1–5、7、9、13 章的部分正文或章末小结，第 5 章授权试阅连续至纸本第 73 页。第 6、8–12 章已有同 ISBN 读者摘段。第 13 章纸本表 13-1 也实读到对第 6–11 章方法的回顾，相关连续章文和其他案例待查。 原平装另核第 3 章第 37–39 页和章末小结。第三版前言提到的逾 13,000 人研究缺少可识别报告题名，当前另录同团队不同样本的两份报告。 新补原平装第 5 章第 75、83 页，第 6 章图 6-1，第 9 章第 187 页与第 10 章第 214–215 页。第 8、11、12 章选题已有公开摘段，各章连续纸本正文仍待查。 补核授权英文第 11–12 章开篇实际范围，及第二版第 9 章保留到第三版第 11 章的旅行案例。简体原平装第 10–13 章目录起页与另 ISBN 的出版方记录已核，第三版第 11、12 章连续纸本正文仍待查。 第 11 章的一对一回访另核第三版葡语机译与 2021 英文课程手册，第 12 章的信任案例另核第三版机译与第二版英文公开节选。第三版英、简体连续书页仍分别记录。",
+        "英文第 1–13 章已有关键正文。简体第 3 版已读第 1–5、7、9、13 章的部分正文或章末小结，第 5 章授权试阅连续至纸本第 73 页。第 6、8–12 章已有同 ISBN 读者摘段。第 13 章纸本表 13-1 也实读到对第 6–11 章方法的回顾，相关连续章文和其他案例待查。 原平装另核第 3 章第 37–39 页和章末小结。英文、法译第三版前言的逾 13,000 人说法已对读。公开可核对的两份相关研究与前言无法确立对应，研究题名和统计口径仍待查。 新补原平装第 5 章第 75、83 页，第 6 章图 6-1，第 9 章第 187 页与第 10 章第 214–215 页。第 8、11、12 章选题已有公开摘段，各章连续纸本正文仍待查。 补核授权英文第 11–12 章开篇实际范围，及第二版第 9 章保留到第三版第 11 章的旅行案例。简体原平装第 10–13 章目录起页与另 ISBN 的出版方记录已核，第三版第 11、12 章连续纸本正文仍待查。 第 11 章的一对一回访另核第三版葡语机译与 2021 英文课程手册，第 12 章的信任案例另核第三版机译与第二版英文公开节选。第三版英、简体连续书页仍分别记录。",
         "2012 简体第二版已核对公开连续转录的版权及章文，页次按该转录定位。第三版新增章节与后半部连续正文仍按第三版材料另核。",
         "2023 韩译本新核第 7、9、10 章部分书影，第 11 章第 345 页与第 12 章章首。第 10 章书影第四步只见开头，简体第三版的连续纸本正文仍待核。",
         "英文第三版第 8、10–12 章另见公开读者摘录和笔记。第 10 章章末四个步骤均可对照，第 12 章读到数段案例对话。目标章节未开放的连续正文与纸本页次待查。 第 11 章新增 Kindle 第 238 页团队练习、第 12 章第 250 页受阻案例摘录，可与首版英文和第二版简体连续文本对照。第三版连续英、简体章文仍待查。",
@@ -5831,6 +6237,35 @@
           ]
         },
         {
+          "section": "尼尔森与巴特利特 2014 屏幕使用手册｜一起选设备放置点",
+          "scope": "Positive Discipline Publishing 同作者手册《Help! My Child is Addicted to Screens》，ISBN 9780983605225。核公开转录版权页与 Establish Routines 小节。",
+          "findings": "书中建议在不用屏幕的时段把小设备放在共用篮子里，并让孩子参与决定位置和名字。它能直接支持卡片里一起选位置的做法。把充电点放在卧室外的例子另见 2026 年修订者访谈。",
+          "url": "https://www.scribd.com/document/1009954180/Screen-Time#:~:text=Establish%20Routines",
+          "cards": [
+            "f-discipline-public-park-device"
+          ]
+        },
+        {
+          "section": "尼尔森与巴特利特 2014 屏幕使用手册｜试一周再回看",
+          "scope": "同一手册的 Family Meetings 和 Find Your Own Balance 小节，对照周末看电视的家庭案例。",
+          "findings": "书中让家庭先听各自意见，缩小备选范围，让孩子选一个方案试一周，下次看看对每个人是否可行。案例展示约定遇到新的作息冲突时可再次修改。卡片保留先试再调整的动作，这些段落是实践指导和案例。",
+          "url": "https://www.scribd.com/document/1009954180/Screen-Time#:~:text=Allow%20children%20to%20choose%20a%20solution",
+          "cards": [
+            "f-discipline-public-family-tech-audit",
+            "f-discipline-public-park-device"
+          ]
+        },
+        {
+          "section": "正面管教官网的授权惯例表｜把娱乐屏幕放进待讨论的议程",
+          "scope": "Lois Ingber 经 Jane Nelsen 和 Lynn Lott 许可改编的《Routine Charts for Home Learning》公开 PDF，第 1 页步骤 1–6。",
+          "findings": "大人邀请孩子先列出需要做的事，再排顺序和时间，娱乐屏幕时段留给家人商量。执行时请孩子自己去看表。这份资料把日程表用作帮助记住下一步的工具，卡片把它用于家庭设备安排和晨间惯例。",
+          "url": "https://www.positivediscipline.com/sites/default/files/routine-chart-home-learning.pdf#page=1",
+          "cards": [
+            "f-discipline-public-family-tech-audit",
+            "f-discipline-morning"
+          ]
+        },
+        {
           "section": "Pedersen 等 2022｜家庭随机试验分别测了活动与睡眠",
           "scope": "89 个丹麦家庭、181 名儿童，按家庭随机分配，两周，原论文图 3–4。",
           "findings": "减少娱乐屏幕组的儿童，空闲时间每日非久坐活动增量比对照组多 45.8 分钟。脑电测量的睡眠指标未检出组间差异。研究是短期多设备限制，无法单独验证某一种关屏话术。",
@@ -5945,10 +6380,60 @@
           "cards": [
             "f-discipline-age-is-not-a-turn"
           ]
+        },
+        {
+          "section": "尼尔森 1979 年论文节选｜早期家长和教师学习组教了什么",
+          "scope": "旧金山大学教育学博士论文，正面管教协会公开第 1 章节选，PDF 第 2–4 页。",
+          "findings": "论文介绍 1975–1978 年的小学辅导项目。家长和教师都学习鼓励、自然与逻辑后果、开家庭或班级会议等做法；问题之一是家长和教师观察到的行为是否有变化。公开节选未刊样本、分组和结果，足以定位课程内容。",
+          "url": "https://www.positivediscipline.org/Content/Documents/Document.ashx?DocId=36210#page=3",
+          "cards": [
+            "f-discipline-meeting",
+            "f-discipline-attention-in-safe-way"
+          ]
+        },
+        {
+          "section": "Platt（1979）班会报告｜61 人是整学年，4 人只统计到二月",
+          "scope": "Efficacy of Class Meetings in Elementary Schools，第 IV、V 章，PDF 第 11、16 页。",
+          "findings": "萨克拉门托一所小学记录被停学学生数为 61、54、5、4，最后一项只统计到 1979 年 2 月。同期财物损坏的报告为首学年 24 件、末学年截至 2 月 2 件。学校同时执行针对特定打架事件的停学规则。单校描述未提供对照，不能估算班会本身降低停学的效果。",
+          "url": "https://www.positivediscipline.org/Content/Documents/Document.ashx?DocId=36212#page=11",
+          "cards": [
+            "f-discipline-meeting",
+            "f-discipline-ask-teacher"
+          ]
+        },
+        {
+          "section": "Platt（1979）班会报告｜提到议程、记录决定，也记到早期的投票",
+          "scope": "同一份报告第 III 章，PDF 第 8–10 页。",
+          "findings": "早期版本先问议程提出者问题是否仍需讨论，再听参与学生说明，最后记录决定。报告还描述在部分情况下全班投票决定后果。卡片采用提前写议题、听取在场人意见和记录可试方案，未采用对个人处置的班级投票。",
+          "url": "https://www.positivediscipline.org/Content/Documents/Document.ashx?DocId=36212#page=9",
+          "cards": [
+            "f-discipline-meeting",
+            "f-discipline-chores-revisit"
+          ]
+        },
+        {
+          "section": "尼尔森署名公开章文对照｜没有听见铃声时先想下次怎么提醒",
+          "scope": "尼尔森署名公开文章 No More Logical Consequences，对照带 2008 版权行的英文电子稿第 6 章开头。",
+          "findings": "同一班会例子让学生在考虑迟到的处置后，再为下次想办法，例如靠近铃声或者约同伴提醒。重点是让遇到问题的孩子参与挑选可行办法。卡片的家庭晨间提醒是场景改写，案文本身没有比较不同做法的效果。",
+          "url": "https://www.positivediscipline.com/articles/no-more-logical-consequences-least-hardly-ever-focus-solutions/",
+          "cards": [
+            "f-discipline-morning",
+            "f-discipline-meeting",
+            "f-discipline-chores-revisit"
+          ]
+        },
+        {
+          "section": "Groupe Scolaire Oasis 2017 校方报告｜两学年问卷数量",
+          "scope": "学校第二年度实施报告第 12、19、24、47 页，经正面管教协会提供。",
+          "findings": "报告记录学校安排每周班会，也同时培训成人。问卷由学生、家长、教师及行政人员等填写，两学年汇总为 869 和 1,123 份，表示收回问卷数量。报告把比较实施与未实施学校列为未来研究。家庭开会卡引用的是操作建议。",
+          "url": "https://www.positivediscipline.org/resources/Documents/Research/GSO-PD-Evaluation-Report-July%202017.pdf#page=12",
+          "cards": [
+            "f-discipline-meeting"
+          ]
         }
       ],
       "remaining": [
-        "前版英文第 1–12 章已有关键正文。玉冰译 2009 京华一版一印及 2017 北京联合再印本，第 1–12 章及三份附录均核到关键正文。另读到京华版第 2 章纸本第 34–39 页。该版第 60–61 页定位自正文内部引用，第 190 页家庭娱乐表已见表头转录。相应纸本原页图尚待核。Ballantine 2026 修订版授权试读已有新版引言、第 1 章完整正文（第 3–35 页）、第 2 章第 36–43 页，另核纸本序第 xii 页、序中提到的家长课研究及部分书末资料。第 11 章第 274–295 页已由目录定位，能读到作者与修订者对设备使用记录、约定与共同充电点的公开讲解，已核相关试验和指南。第 2 章第 44 页起和第 3–13 章连续正文、新版附录和纸书注释仍待查。",
+        "前版英文第 1–12 章已有关键正文。玉冰译 2009 京华一版一印及 2017 北京联合再印本，第 1–12 章及三份附录均核到关键正文。另读到京华版第 2 章纸本第 34–39 页。该版第 60–61 页定位自正文内部引用，第 190 页家庭娱乐表已见表头转录。相应纸本原页图尚待核。Ballantine 2026 修订版授权试读已有新版引言、第 1 章完整正文（第 3–35 页）、第 2 章第 36–43 页，另核纸本序第 xii 页、序中提到的家长课研究及部分书末资料。第 11 章第 274–295 页已由目录定位，能读到作者与修订者对设备使用记录、约定与共同充电点的公开讲解，已核相关试验和指南。另核同作者 2014 屏幕手册的共用篮子、家庭会议试行回看，以及经许可改编的惯例表。第 2 章第 44 页起和第 3–13 章连续正文、新版附录和纸书注释仍待查。 已另核带 2008 版权行的第 6 章班会案例、1979 年两份早期研究及 2017 年校方实施报告。",
         "1987 Ballantine 版另核同册版权页、目录、指南第 xvii 页与第 44–45 页。第 3 章较早正文和其余章节仅见目录定位，仍待实读。2026 修订版另按该版已公开正文记录。"
       ]
     },
@@ -7178,6 +7663,16 @@
           "label": "地平线文化 2024 纪念版｜博客来电子书公开试阅",
           "url": "https://appapi-ebook.books.com.tw/V1.7/CMSAPIApp/item/E050230945/trial",
           "note": "同纪念版的公开试阅，含完整《管教的八大基本原则》及作者引言选段。按篇目核对，试阅未标纸本页码。"
+        },
+        {
+          "label": "Эксмо 2014 俄译｜正版试阅及纸本目录",
+          "url": "https://ndc.book24.ru/pim/products/images/e8/a4/019391ba-ca50-715f-a376-a07f31dfe8a4.pdf#page=4",
+          "note": "版权页列 Юлия Рябинина 译、Эксмо 2014 出版。试阅可读到引言，通过印刷目录定位第 6、7 法。"
+        },
+        {
+          "label": "Эксмо 2014 俄译｜公开转录及插图",
+          "url": "https://loveread.me/read_book.php?id=50835&p=23",
+          "note": "第 6、7 法见阅读器第 23–25 页。阅读器页数与纸本不同，副本未标转载授权。"
         }
       ],
       "checked": [
@@ -8558,6 +9053,174 @@
             "f-whole-brain-different-recall",
             "f-whole-brain-shared-photo-story"
           ]
+        },
+        {
+          "section": "Эксмо 2014 俄译本｜第 6、7 法的印刷目录",
+          "scope": "Book24 正版试阅 PDF 第 4、6、9 页，书名页附近的版权页与目录。俄译者为 Юлия Рябинина，ISBN 9785699698158。",
+          "findings": "俄译纸本第 4 章从第 110 页开始，第 6、7 法分别从第 129、135 页开始。试阅本在引言内结束，这三处纸本页码按目录定位。公开电子转录的阅读页另行标记。",
+          "url": "https://ndc.book24.ru/pim/products/images/e8/a4/019391ba-ca50-715f-a376-a07f31dfe8a4.pdf#page=6",
+          "cards": []
+        },
+        {
+          "section": "2014 俄译第 4 章第 6 法｜先允许停下来",
+          "scope": "俄译公开转录阅读页 23–24，原书案例跨两页。对照 2011 英文电子版及 2023 简体第 104–105 页。",
+          "findings": "文字给孩子暂停、倒回、跳过的权利。案例里父亲在孩子准备好时才续讲。卡片用这种可暂停的安排来聊已经结束的日常小事。案例未检验它能否治疗创伤。",
+          "url": "https://loveread.me/read_book.php?id=50835&p=23",
+          "cards": [
+            "f-whole-brain-pause-story",
+            "f-whole-brain-story"
+          ]
+        },
+        {
+          "section": "2014 俄译第 4 章第 6 法插图｜用木工对话对照两种回应",
+          "scope": "俄译公开转录阅读页 24 内嵌三格漫画。对照 2023 简体印刷第 105 页的实拍。",
+          "findings": "上半部分是催孩子别再想，下半部分是邀请他说自己记得的事。两处书影的情景、人物顺序及对比一致。图中以已知的公园事件来说明谈话，卡片保留孩子可以先不谈的选择。",
+          "url": "https://loveread.me/img/book_covers/050/50835/_134.jpg",
+          "cards": [
+            "f-whole-brain-pause-story"
+          ]
+        },
+        {
+          "section": "2014 俄译第 4 章第 7 法｜从小事问起，晚饭时轮流讲",
+          "scope": "俄译公开转录阅读页 24–25，从第 7 法标题到放学、晚餐示例。对照 2011 英文电子版 PDF 第 110–114 页。",
+          "findings": "正文给较小的孩子从当天的一件具体事问起，随后举放学后猜真假的游戏和饭桌上的三项分享。卡片把这些示例改写成一次邀请，允许孩子自己选择讲什么、讲多少。",
+          "url": "https://loveread.me/read_book.php?id=50835&p=25",
+          "cards": [
+            "f-whole-brain-story-cue",
+            "f-whole-brain-dinner-detail",
+            "f-whole-brain-different-recall"
+          ]
+        },
+        {
+          "section": "2014 俄译第 4 章第 7 法｜用照片做回忆册",
+          "scope": "俄译公开转录阅读页 25，第 7 法末段，及随后两幅记忆拼图示意。对照 2011 英文电子版 PDF 第 114 页的夏令营案例。",
+          "findings": "俄译正文和英文都建议由孩子选用夏令营照片、信件等物件，加上自己的文字或小故事。随后的拼图漫画是说明性比喻。照片可以开启对话，画面以外且孩子记不清的细节可以留白。",
+          "url": "https://loveread.me/read_book.php?id=50835&p=25#:~:text=%D1%84%D0%BE%D1%82%D0%BE%D0%B0%D0%BB%D1%8C%D0%B1%D0%BE%D0%BC%D1%8B",
+          "cards": [
+            "f-whole-brain-shared-photo-story",
+            "f-whole-brain-different-recall"
+          ]
+        },
+        {
+          "section": "西格尔公开访谈｜一真一假是口头举例",
+          "scope": "City Arts & Lectures 作者访谈文字稿，第 7 法段落，对照 Delacorte 2011 第 4 章正式正文。",
+          "findings": "主持人举了一真一假的问法，西格尔认同用具体回忆来邀请孩子表达。书里是两真一假，配套练习册沿用书中的数量。卡片只邀请孩子自愿讲一个生活片段。访谈也谈到记忆和大脑，但没有提供这个游戏单独的效果数据。",
+          "url": "https://www.cityarts.net/event/the-whole-brain-child-with-dr-daniel-siegel/#:~:text=Strategy%20number%20seven",
+          "cards": [
+            "f-whole-brain-story-cue",
+            "f-whole-brain-dinner-detail"
+          ]
+        },
+        {
+          "section": "2015 英文练习册第 75–76 页｜用日常时刻、画和纸条回顾",
+          "scope": "Greater Victoria School District 公开 PDF，对照 2020 简体《全脑教养法实战指南》第 7 法的表 4-4 与紧接的两个练习。",
+          "findings": "英、简都先列值得回顾的家庭事件，再给出饭桌或睡前分享、画图或写纸条放进记忆罐的做法。简中开头强调固定时刻，英文允许利用购物、叠衣等日常机会。本工具采用随手选一个合适时刻的做法。",
+          "url": "https://healthyschools.sd61.bc.ca/wp-content/uploads/sites/92/2023/03/Whole-Brain-Child-Workbook.pdf#page=76",
+          "cards": [
+            "f-whole-brain-dinner-detail",
+            "f-whole-brain-shared-photo-story"
+          ]
+        },
+        {
+          "section": "Boland 等（2003）｜在活动当下交谈，之后测回忆",
+          "scope": "Journal of Cognition and Development 4(1)，原文第 43–47、55–58 页及表 3–4。最初筛查 52 名儿童，39 名学龄前儿童参与后续，测量安排在活动后一天和约三周。",
+          "findings": "母亲在模拟露营进行时使用开放提问、联系以往经验、跟随孩子的话和正面回应。两次测量合并分析时，训练组儿童用开放式回答讲出的描述性细节更多，但讲出的活动项目数差异未达到常用统计显著标准（p = 0.08）。访谈员知道分组。这项研究检验活动当下的综合交谈训练，晚饭后的一句提示仍需独立试验。",
+          "url": "https://www.cogdevsoc.org/wp-content/uploads/2016/12/bolandHadenOrnstein2003.pdf#page=18",
+          "cards": [
+            "f-whole-brain-story-cue",
+            "f-whole-brain-dinner-detail"
+          ]
+        },
+        {
+          "section": "Peterson 等（1999）｜开放提问训练与一年后叙述",
+          "scope": "Journal of Child Language 26，原文第 52–54、57–63 页，表 2–3。20 名学龄前儿童随机分组，14 人完成一年后随访。",
+          "findings": "训练包括开放式提问、跟随孩子选择的话题、回应并邀请孩子补充时间和地点。训练结束后，词汇测试有组间变化差异，叙事指标没有显著组间变化差异。一年后的随访显示，时间与地点合计的叙述信息有显著组别与时间交互（p = 0.04）。研究未核对每个回忆细节的准确性。",
+          "url": "https://dogsbody.psych.mun.ca/abstracts/peterson/new/1999%20peterson%20et%20al%202.pdf#page=11",
+          "cards": [
+            "f-whole-brain-story-cue",
+            "f-whole-brain-dinner-detail"
+          ]
+        },
+        {
+          "section": "Wang、Doan 与 Song（2010）｜家庭如何谈过去的感受",
+          "scope": "Cognitive Development 25(4)，公开作者稿的方法与结果，纽约州 131 对约三岁的儿童和母亲。",
+          "findings": "每对母子谈近期共同经历的两件事，一件愉快、一件不愉快。研究把感受、想法、愿望等词语与之后开放访谈的自我描述比较。回顾不愉快事件时的用语与孩子怎样描述自己相关，控制了研究所用的文化组别。此观察未训练家长，也未测记忆准确性。",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2976551/",
+          "cards": [
+            "f-whole-brain-dinner-detail",
+            "f-whole-brain-story-cue"
+          ]
+        },
+        {
+          "section": "Wang 与 Song（2018）｜母子分别讲同一件事会记得不同",
+          "scope": "Child Development，作者公开 PDF 第 4–6、12–13 页。127 对纽约州约六岁儿童和母亲，分别讲述近期共同经历。",
+          "findings": "两类家庭样本中，母子叙述在时间地点、可观察行为等方面重合较多，对感受及个人理解重合较少。孩子单独说出的细节也计入不一致。研究没有独立记录来确认谁更准确，也没有追踪同一个孩子两次讲述的变化。卡片用它说明可以容许不同视角，保留记不清的部分。",
+          "url": "https://static1.squarespace.com/static/5a7df450aeb625eac9a06eec/t/5a9c67d4652deabe1b1f7152/1757953827908/He%2Bsays%2C%2Bshe%2Bsays%2BMothers%2Band%2Bchildren%2Bremembering%2Bthe%2Bsame%2Bevents.pdf#page=13",
+          "cards": [
+            "f-whole-brain-different-recall",
+            "f-whole-brain-shared-photo-story"
+          ]
+        },
+        {
+          "section": "Delacorte 2011 英文分龄附录｜暂停以后是否继续",
+          "scope": "正式电子版 PDF 第 210、216 页。分龄附录 6–9 岁及 9–12 岁第 6 法，分别对照章节正文。",
+          "findings": "两处都先让孩子暂停、跳过不舒服的细节，随后又建议择时讲完，包括难受的部分。卡片采用暂停和跳过的选择，并保留就此结束的选项。作者的分龄建议没有在这些页面提供对照结果。",
+          "url": "https://hmk.am/wp-content/uploads/2021/10/The-Whole-Brain-Child_-12-Revolutionary-Strategies-to-Nurture-Your-Childs-Developing-Mind.pdf#page=210",
+          "cards": [
+            "f-whole-brain-pause-story",
+            "f-whole-brain-story"
+          ]
+        },
+        {
+          "section": "Delacorte 2011 英文分龄附录｜从简单提示到轮流说细节",
+          "scope": "正式电子版 PDF 第 198、204、210、216 页，对照各年龄段的第 7 法。",
+          "findings": "最年幼段落举简单而具体的当天线索，学龄前段落加入轮流说各自印象最深的细节。学龄段还举饭桌、相册和日记。卡片按孩子愿意说的程度选择一种线索，并让大人也能分享自己的部分。",
+          "url": "https://hmk.am/wp-content/uploads/2021/10/The-Whole-Brain-Child_-12-Revolutionary-Strategies-to-Nurture-Your-Childs-Developing-Mind.pdf#page=204",
+          "cards": [
+            "f-whole-brain-story-cue",
+            "f-whole-brain-dinner-detail",
+            "f-whole-brain-shared-photo-story"
+          ]
+        },
+        {
+          "section": "西格尔官网速查第 2 页｜第 6、7 法的公开出处",
+          "scope": "作者官网两页独立速查 PDF。速查将整合记忆标作第 3 章，正式电子版与简体书目录均把它列为第 4 章。",
+          "findings": "速查建议把暂停、倒回和快进的选择交给正在讲述的孩子，也举车上、饭桌等日常回顾时机。可用两法标题与正式书目对应。官网速查未收入第 4 章展开的个案，也没有检验练习效果的数据。",
+          "url": "https://drdansiegel.com/wp-content/uploads/2020/10/WBC-Refrigerator-Sheet.pdf#page=2",
+          "cards": [
+            "f-whole-brain-pause-story",
+            "f-whole-brain-story-cue"
+          ]
+        },
+        {
+          "section": "Cleveland 与 Reese（2005）｜40 与 65 个月亲子回顾的观察对照",
+          "scope": "《Developmental Psychology》41 卷第 376–388 页，重点核第 382–385 页和图 1–3。新西兰达尼丁队列纳入分析 50 对母子，分别在儿童约 40 和 65 个月时观察，区分共同经历、母亲不在场的经历、与研究员单独回顾。",
+          "findings": "40 个月时，在共同回顾中同时得到开放式细节提问和自主支持的孩子报告更多记忆细节，孩子单独与研究员回顾时未见同样的关联。65 个月时，当期开放式细节提问与共同及独立回顾中的更多细节相关。观察研究未操纵提问方式，也未检验报告的准确性。",
+          "url": "https://selfdeterminationtheory.org/SDT/documents/2005_ClevelandReese_DP.pdf#page=9",
+          "cards": [
+            "f-whole-brain-dinner-detail",
+            "f-whole-brain-story-cue"
+          ]
+        },
+        {
+          "section": "Jack 等（2009）｜多年后回忆的时间与细节分别测量",
+          "scope": "《Child Development》80 卷第 496–505 页，重点核第 500–503 页和表 2。记录 24–40 个月时亲子谈话，17 对母子完成儿童 12–13 岁时的随访。",
+          "findings": "幼年回顾时，继续展开细节的开放式提问相对于重复提问的比例越高，孩子青春期报告的最早经历发生得越早。提问比例与最早回忆的叙述细节量和一般记忆测验分数均未见显著关联。事件年龄由家长确认或更正。这是小样本观察研究，未检验卡片话术的因果效果。",
+          "url": "https://www.scribd.com/document/1057630155/Jack-MaternalReminiscingStyle-2009",
+          "cards": [
+            "f-whole-brain-dinner-detail",
+            "f-whole-brain-story-cue"
+          ]
+        },
+        {
+          "section": "Leyva 等（2008）｜讲得更详细和更愿意讲的区别",
+          "scope": "《Journal of Cognition and Development》9 卷第 363–389 页，重点核方法和第 379–383 页。观察 60 对低收入家庭的母亲与约 4 岁儿童，并另外由研究员访谈孩子自己选的一件经历。",
+          "findings": "母亲在回顾共同经历时提供的细节提示，与孩子独立叙述的详细程度相关。回顾母亲未参与的经历时，母亲顺着孩子的表达，与孩子独立访谈时更投入相关。两类结果来自相关分析，适合帮助理解卡片里的追问方式，因果效果需由实验检验。",
+          "url": "https://selfdeterminationtheory.org/wp-content/uploads/2014/04/2008_LeyvaEtAl_AutonomySupportInLowIncomeMothersReminiscing.pdf#page=20",
+          "cards": [
+            "f-whole-brain-dinner-detail",
+            "f-whole-brain-story-cue"
+          ]
         }
       ],
       "remaining": [
@@ -8569,7 +9232,7 @@
         "浙江人民出版社 2013 简体版已核版权页及第 2 章第 22–23 页、第 3 章第 44–45 页选页。第 4 章第 7 法仍待同版正文。",
         "英文第 4 章第 7 法另定位正式版晚餐例子，并补核亲子回顾训练同一队列各次随访及一项小样本实验的数据范围。初版简体第 7 法原页仍待查。",
         "Alba 2012 正式西译电子版已核版权页、六章关键正文、十二法和结语速查。另对读英、简、西的 18 个月概括和三项婴儿记忆研究。2017 简体第 6、7 法的连续正文，以及 2023 简体第 7 法起页仍待查。",
-        "2023 简体第 7 法起页为第 106 页，已再核同版详细目录。第 106 页实际正文书影及 2017 简体第 6、7 法展开正文仍待查。另核英文案例、第 7 法游戏、家庭照片访谈及不同年龄的照片提示实验。"
+        "2023 简体第 7 法起页为第 106 页，已再核同版详细目录。第 106 页实际正文书影及 2017 简体第 6、7 法展开正文仍待查。 豆瓣公开试读及郑州图书馆公开书目未读到目标段落。已补读亲子回顾的随机试验和两项观察研究。另核英文案例、第 7 法游戏、家庭照片访谈及不同年龄的照片提示实验。 已对读西格尔访谈、2015 英文练习册第 75–76 页与 2020 简体对应练习，并核 Boland 等活动当下交谈试验，独立研究仍按实际干预与测量范围引用。 已补对 Delacorte 分龄附录第 198、204、210、216 页及作者官网速查。官网独立速查的章号与正式版不同。2017 简体第 4 章两法及 2023 简体第 106 页的正文缺口继续保留。"
       ]
     },
     {
@@ -9798,6 +10461,25 @@
           ]
         },
         {
+          "section": "柯林斯 1982 年访谈｜四岁开始练的是拼读",
+          "scope": "1982 年 1 月《Reason》刊载的柯林斯本人问答，对读她 1992 年著作的公开试读与 1994 年教师讲义。",
+          "findings": "柯林斯说四岁的孩子开始学习字母在词里怎样发音，举了元音和词尾 y 的课堂例子。她也说，孩子会在日常对话里活用读过的莎士比亚作品，访谈里举的是另外的例子。1992 年书中把圣诞节前学会阅读写成给教师的要求。访谈和书摘均未提供全体四岁学生的测验结果。",
+          "url": "https://reason.com/1982/01/01/interview-with-marva-collins/#:~:text=They%20learn%20that%20when%20they%27re%20four",
+          "cards": [
+            "f-mindset-public-math-comfort",
+            "f-mindset-public-class-participation-choice"
+          ]
+        },
+        {
+          "section": "柯林斯回忆录第 180–181 页｜入学测试和暑期班分数来自不同记录",
+          "scope": "《Marva Collins’ Way》1990 修订版公开文字层第 180–181 页，对读 1982 年 3 月《华盛顿邮报》对施测者 Harvey Gross 的采访。",
+          "findings": "回忆录在第 180–181 页另述加州成就测验及部分学生的年级水平，并提到负责入学测试的 Gross。Gross 在同期采访里说，他重复测过学校送来的 11 名学生，这组人的阅读年级等值分数平均一年增加约 1.3 个年级。选送样本和缺少对照限制了这项数字的解释。德韦克转引第 208 页的 1.1 是暑期班一个学生的起点分数，不能用这组增量代替。该生原测验名与成绩记录仍待核。",
+          "url": "https://www.washingtonpost.com/archive/politics/1982/03/16/defiant-marva-collins-stands-by-fraying-ghetto-success-story/3ea4dc46-5db9-49b1-86c0-821579dad761/#:~:text=He%20has%20tested%2011",
+          "cards": [
+            "f-mindset-public-math-comfort"
+          ]
+        },
+        {
           "section": "Patall 等（2010）｜同一学习内容给两种作业选项",
           "scope": "Journal of Educational Psychology 102(4)，896–915 页，方法与表 5–7，DOI 10.1037/a0019545。",
           "findings": "两所高中 14 个课堂共纳入 207 名学生。两单元交叉比较自选和指派，作业选项围绕相同内容，难度相近。有选择时兴趣、自评胜任及单元测验结果较高，完成率只有边缘差异。缺测更多见于原本表现较低的学生。",
@@ -9910,14 +10592,92 @@
           "cards": [
             "f-mindset-keep-after-progress"
           ]
+        },
+        {
+          "section": "第 6 章案例的同期原始记录｜Bean 学校的全员反欺凌做法",
+          "scope": "缅因州教育部门 2001 年报告 Taking Responsibility，印刷第 40 页，PDF 第 57 页。",
+          "findings": "全校成人都受过培训，包括厨师与校工。造成身体或言语伤害时，成人立即介入，学校实施一致的行为后果，同时保留学生的归属。报告记载了旁观者可以请对方停止、告知老师及关心受害同学。该页描述实施办法，没有给出发生率或调查分母。",
+          "url": "https://files.eric.ed.gov/fulltext/ED475996.pdf#page=57",
+          "cards": [
+            "f-mindset-public-bullying-follow-up",
+            "f-mindset-public-bullying-accountability"
+          ]
+        },
+        {
+          "section": "第 6 章案例的同期原始记录｜反复欺凌中的权力差异",
+          "scope": "缅因州教育部门 2001 年报告 Taking Responsibility，印刷第 46 页，PDF 第 63 页。",
+          "findings": "Davis 区分单一事件与反复伤害同一人的欺凌。报告指出后者存在权力差异，让双方同席或交由同伴调解可能妨碍受害学生发言，成人要提供保护并持续执行校规。卡片将这一原则改写为和学校约定保护与回访。",
+          "url": "https://files.eric.ed.gov/fulltext/ED475996.pdf#page=63",
+          "cards": [
+            "f-mindset-public-bullying-follow-up",
+            "f-mindset-public-bullying-accountability"
+          ]
+        },
+        {
+          "section": "第 2 章引文的同篇实验｜受挫时当场选择辅导还是另一项任务",
+          "scope": "Hong 等 1999，Study 3、图 2，印刷第 594–597 页，PDF 第 7–10 页。",
+          "findings": "60 名香港大学生随机阅读强调智力固定或可变的材料，接着做题并收到预设反馈。反馈不理想时，可变组 11/15 人选择当场辅导，固定组 2/15 人选择。反馈满意时分别为 11/15 和 10/15。实验记录的是现场任务选择，未追踪成绩或日后求助。",
+          "url": "https://citeseerx.ist.psu.edu/document?doi=ffaf15df51c0d4aea035b8cbe9125f8fb4caa0d3&repid=rep1&type=pdf#page=7",
+          "cards": [
+            "f-mindset-support-access"
+          ]
+        },
+        {
+          "section": "第 7 章关联课堂观察｜教师问卷与实际反馈用语分别测量",
+          "scope": "De Kraker-Pauw 等 2017，Study 2、表 2 和图 1，22 位教师的 22 堂录像课。",
+          "findings": "研究编码了 1,824 次口头反馈。教师的成长型思维问卷得分与反馈总次数负相关（r = −0.43，p = 0.05），与研究所定义的成长型反馈占比没有显著相关。这是小样本课堂观察。场景卡建议观察教师具体说了什么以及是否提供了下一步帮助。",
+          "url": "https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2017.01594/full",
+          "cards": [
+            "f-mindset-public-math-comfort",
+            "f-mindset-practice-feedback"
+          ]
+        },
+        {
+          "section": "第 7 章案例的教学档案｜柯林斯怎样带学生练拼读",
+          "scope": "Butler Center 馆藏，1994 年 8 月 30 日至 9 月 1 日教师培训讲义，Phonics Drill 小节。",
+          "findings": "练习把含有相同字母组合的词并排，带学生朗读和辨认不同发音，再观察其他字母怎样影响发音。这是备课材料里的具体练习，未提供暑期班学生的阅读成绩。卡片采用可示范的小步骤，数学画图是场景改写。",
+          "url": "https://crdl.usg.edu/record/bcas_bcmss0837_486#:~:text=This%20phonics%20drill%20is%20designed",
+          "cards": [
+            "f-mindset-public-math-comfort"
+          ]
+        },
+        {
+          "section": "第 7 章案例的教学档案｜先看每个学生能否参与",
+          "scope": "同一 1994 年教师培训讲义，Monitoring Teacher Success in the Classroom 小节，讲义目录第 35 页。",
+          "findings": "观察清单问教师是否只关注学得快的学生、材料能否照顾需要更多时间的人、每个学生是否参与，以及教师有没有在学生练习时及时发现并纠正错误。这份清单用于观察教学，没有报告课堂表现的比较数据。",
+          "url": "https://crdl.usg.edu/record/bcas_bcmss0837_486#:~:text=Are%20the%20same%20methods%20used",
+          "cards": [
+            "f-mindset-public-class-participation-choice",
+            "f-mindset-practice-feedback"
+          ]
+        },
+        {
+          "section": "第 7 章案例的教学档案｜鼓励反馈也要给出改法",
+          "scope": "同一 1994 年教师培训讲义，Caring the Marva Collins Way 和 The Ten Worst Mistakes Made in the Classroom 小节。",
+          "findings": "讲义建议教师指出学生已经做对的一处，再一起检查需要修改的地方，并在批改前给练习和帮助。讲义同样使用对孩子的笼统能力赞语，因此不能把柯林斯的整套教学等同于德韦克研究中的过程反馈。",
+          "url": "https://crdl.usg.edu/record/bcas_bcmss0837_486#:~:text=First%20deal%20on%20the%20things",
+          "cards": [
+            "f-mindset-practice-feedback",
+            "f-mindset-praise-plus-change"
+          ]
+        },
+        {
+          "section": "第 6 章案例的戴维斯访谈｜全校一致执行与保留归属",
+          "scope": "戴维斯 2005 年 8 月 Education World 公开问答，全校行为准则及处理后如何支持学生。",
+          "findings": "戴维斯说明怎样用全校通用的行为准则落实小幅递进、可预期的后果。访谈里三至五周出现改善是他转述学校反馈，没有展示样本量、基线或对照。卡片采用明确行为后果与持续支持的做法。",
+          "url": "https://www.educationworld.com/a_issues/chat/chat149.shtml",
+          "cards": [
+            "f-mindset-public-bullying-follow-up",
+            "f-mindset-public-bullying-accountability"
+          ]
         }
       ],
       "remaining": [
         "Ballantine 英文和楚祎楠 2017 简体版第 1–8 章均已核到关键正文，简体出版后记也可读；用同 ISBN 目录标示印刷小节起页。不同印次逐段对照、纸页与其他研究记录继续查。 已补楚祎楠同 ISBN 授权电子试读的引言、第 1 章和第 2 章开头。第 2 章后续与第 3–8 章授权电子正文及纸本页次继续查。 已实读纸本第 2 章第 46–47 页、第 4 章第 122–123 页及第 5 章一组正文书影。 已核第九印版权页、第 8 章末图及相邻段落，并补核第 7 章的简体电子正文和研究勘误。第 6–7 章连续纸本、授权正文与第 8 章其余纸页继续查。",
         "第 6 章书末注已确认开场访谈合作者为 Israela Silberman，原始完整报告仍待查。Howe 与 Dweck 后续论文的五项研究、期刊两份公开附录已核对相关问卷、图表和情境材料。",
-        "第 6 章已核戴维斯 2003 初版第 5–6 页、2002 年校内反思表及 2005 年本人培训讲义。初版反馈话术第 34 页目前从德韦克转引定位，完整原页、各轮答卷人数与分母仍待核。",
-        "第 7 章可核到柯林斯公开试阅中的教学目标与做法，尚缺全体四岁孩子达标数据。已核迪蕾本人公开访谈和 Sand 第 64 页转引。已核埃斯奎斯出版社第 1 章试读及德韦克所引 Pantheon 2003 初版第 40–41、53–54 页原文。Sand 传记第 64、114 页已有标页转引。第 114 页的音色案例另有迪蕾本人访谈可对照教学方法，两页的完整纸本正文仍待核对。 已核音色案例学生的正式拼写，并补读速度安排和运弓测量两项论文。",
-        "第 7 章盖瑞第一堂课、后续算术课堂参与及作文已核到回忆录公开转录；第 159 页《麦克白》发言已对照标页摘录，仍待清晰原页。与盖瑞分列的暑期班阅读案例，第 208 页精确分数仍待清晰原页。"
+        "第 6 章已核戴维斯 2003 初版第 5–6 页、2002 年校内反思表及 2005 年本人培训讲义。初版反馈话术第 34 页目前从德韦克转引定位，完整原页、各轮答卷人数与分母仍待核。已补 2001 年州教育部门报告的同期做法与适用边界，以及戴维斯 2005 年公开访谈对全校准则的说明。",
+        "第 7 章可核到柯林斯公开试阅中的教学目标与做法，另核她 1982 年访谈所述四岁起学的拼读及莎剧应用。全体四岁孩子达标数据仍缺。已核迪蕾本人公开访谈和 Sand 第 64 页转引。已核埃斯奎斯出版社第 1 章试读及德韦克所引 Pantheon 2003 初版第 40–41、53–54 页原文。Sand 传记第 64、114 页已有标页转引。第 114 页的音色案例另有迪蕾本人访谈可对照教学方法，两页的完整纸本正文仍待核对。 已核音色案例学生的正式拼写，并补读速度安排和运弓测量两项论文。",
+        "第 7 章盖瑞第一堂课、后续算术课堂参与及作文已核到回忆录公开转录；第 159 页《麦克白》发言已对照标页摘录，仍待清晰原页。与盖瑞分列的暑期班阅读案例，第 208 页精确分数仍待清晰原页。已核回忆录第 180–181 页与 Gross 同期采访所称 11 名选送学生复测，和第 208 页暑期班案例分列。已补 1994 年档案馆公开培训讲义的拼读练习、课堂观察及反馈示例。"
       ]
     }
   ],
@@ -11034,7 +11794,7 @@
       "limit": "涉及已有合同、共同出资或照护承诺时，先核对义务和资源，约好可行的过渡安排。",
       "source": "岸见一郎与古贺史健《被讨厌的勇气》第三夜",
       "kind": "书中关系思想／反思练习",
-      "evidence": "第三夜确有青年放弃接手家族生意、选择图书馆工作的情节。共同商量交接的部分借该书的边界视角，以及其他沟通方法改写。",
+      "evidence": "第三夜写到青年选择了大学图书馆的工作，父母原本希望他接手印刷厂。严厉反对是哲人提出的假设。商量交接是本卡结合非暴力沟通与关键对话作出的场景改写。",
       "url": "https://s3.amazonaws.com/kajabi-storefronts-production/file-uploads/sites/2147511916/themes/2149511084/downloads/4d16be-320a-1acc-2cf-38a816041704_The_Courage_to_be_Disliked_How_to_Change_Your_Life_and_Achieve_Real_Happiness_PDFDrive_.pdf#page=104",
       "relatedMethods": [
         {
@@ -11618,6 +12378,38 @@
   ],
   "corrections": [
     {
+      "card": "w-courage-ask-peer",
+      "changes": {
+        "source": "岸见一郎与古贺史健《被讨厌的勇气》，渠海霞简体首印第四夜第 128–130 页",
+        "evidence": "书中用学习场景说明怎样提供帮助又让对方自己决定。卡片把它应用为一次具体请教，留给同事选择答复时间的空间。",
+        "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=援助的大前提"
+      }
+    },
+    {
+      "card": "w-courage-quiet-contribution",
+      "changes": {
+        "source": "岸见一郎与古贺史健《被讨厌的勇气》，渠海霞简体首印第五夜第 152–154 页",
+        "evidence": "书中以工作和家务举例，讨论能为谁提供具体帮助，以及贡献和自我牺牲的界限。卡片另记录各人的实际贡献及归属。",
+        "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=为他人牺"
+      }
+    },
+    {
+      "card": "w-courage-trust-scope",
+      "changes": {
+        "source": "岸见一郎与古贺史健《被讨厌的勇气》，渠海霞简体首印第五夜第 148–151 页",
+        "evidence": "书中用银行贷款区分信用和信赖，也保留退出关系的选择。卡片把工作协作落到交付标准、权限和约好的检查点。",
+        "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=在这里需要把"
+      }
+    },
+    {
+      "card": "w-courage-today-step",
+      "changes": {
+        "source": "岸见一郎与古贺史健《被讨厌的勇气》，渠海霞简体首印第五夜第 176–177 页",
+        "evidence": "书中用远期考试说明，今天仍可以先完成一道题或记一个词。卡片把这一思路用于职业目标，也保留后续方向复盘。",
+        "url": "https://www.scribd.com/document/984712296/%E8%A2%AB%E8%AE%A8%E5%8E%8C%E7%9A%84%E5%8B%87%E6%B0%94-1#:~:text=每天进步一点点也可以"
+      }
+    },
+    {
       "card": "w-courage-rivalry",
       "changes": {
         "source": "岸见一郎与古贺史健 · 出版社第二夜争权节选",
@@ -11628,9 +12420,9 @@
     {
       "card": "w-courage-rework",
       "changes": {
-        "source": "岸见一郎与古贺史健 · 出版社第三夜课题分离节选",
+        "source": "岸见一郎与古贺史健《被讨厌的勇气》第三夜，渠海霞简体首印第 84–86、93 页、日文第 140–141 页引句及作者对谈",
         "url": "https://diamond.jp/articles/-/328158",
-        "evidence": "出版社节选从照料者和孩子的学习场景讨论各自能承担的部分。把交付标准、评审决定与共同行动写开，是职场应用。"
+        "evidence": "第三夜从亲子学习场景讨论各自能承担的部分。两位作者后来举团队为例，建议分清分工后，再把反复出现的工作问题拿出来商量。卡片用交付标准、评审决定和下一步协作来实践这个思路。"
       }
     },
     {
@@ -11728,7 +12520,7 @@
       "changes": {
         "source": "Grenny 等 ·《关键对话》第三版第 10 章及作者公开讲解",
         "kind": "英文正文节选 · 沟通框架",
-        "evidence": "第 10 章 CURE 建议安顿情绪、先询问和倾听、必要时暂缓回应，再选择可核实的信息决定如何回应。卡片的会议场景与话术为具体应用。",
+        "evidence": "第 10 章 CURE 建议先稳住情绪、询问和倾听，必要时约定稍后回应，再挑出可核实的信息。作者公开文章引用的 445 起尖锐反馈来自在线回顾性自述，未提供这种方法的对照效果。会议场景与话术为卡片改写。",
         "url": "https://cruciallearning.com/blog/how-to-respond-effectively-to-fierce-criticism/"
       }
     },
@@ -11907,7 +12699,7 @@
       "card": "w-courage-transfer",
       "changes": {
         "source": "岸见一郎与古贺史健《被讨厌的勇气》第三夜及作者答疑",
-        "evidence": "第三夜用承担后果来讨论是谁的课题。作者后续说明，还可以商量支持与合作。把正式交接权限、责任和过渡安排写清，是职场改写。",
+        "evidence": "第三夜用承担后果来讨论是谁的课题。作者后续用团队案例说明，分工之后还可以一起找卡点。卡片据此把交接权限、责任，以及双方同意的过渡支持写清。",
         "url": "https://diamond.jp/articles/-/328158"
       }
     },
@@ -11970,7 +12762,7 @@
     {
       "card": "f-whole-brain-pause-story",
       "changes": {
-        "evidence": "原书先写父亲对原因的判断，再写孩子可以暂停或快进。卡片从中取可随时停止、跳过的权利，并允许今天结束。相关亲子研究区分对话投入与记忆表现。",
+        "evidence": "原书第 6 法让孩子掌握暂停和跳过的节奏。英文分龄附录还建议部分年龄段以后回头讲完。卡片把做法用在自愿的日常回顾里，孩子也可以决定就此结束。亲子研究分别测量对话投入和记忆表现。",
         "limit": "用于孩子自愿的普通回顾。孩子表示不想说，就接受暂停或结束。涉及伤害时，优先支持与保护。"
       }
     }

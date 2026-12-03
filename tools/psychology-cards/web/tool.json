@@ -1,7 +1,7 @@
 {
   "title": "生活有解 · 心理学场景卡",
   "description": "五大领域的离线场景卡和20本书目索引。按问题找图解、复制行动建议、查看研究依据，收藏常用卡或导出竖版图片。",
-  "version": "1.180.0",
+  "version": "1.388.0",
   "category": "productivity",
   "icon": "book-open",
   "icon_style": "solid",
@@ -15,5 +15,5 @@
     "save_files": false,
     "socket_tcp": false
   },
-  "notes": "补核《全脑教养法》相册卡对应的幼儿访谈和照片提示实验，区分画面辨认与事件回忆。"
+  "notes": "补核《正面管教》同作者的屏幕使用手册和公开惯例表，定位家庭约定、设备放置与试行回看的出处。"
 }
