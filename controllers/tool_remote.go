@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-const publishedToolSelect = `SELECT ts.member_id,ts.blog_id,ts.tool_id,p.title,p.description,COALESCE(m.account,''),CASE WHEN ts.kind='article' THEN COALESCE((SELECT share_identify FROM md_shares WHERE share_type='blog' AND target_id=b.blog_id LIMIT 1),b.blog_identify) ELSE 'market' END,p.revision,v.metadata,v.resource_base,v.created FROM md_tool_releases p JOIN md_tools ts USING(tool_id) LEFT JOIN md_blogs b ON b.blog_id=ts.blog_id JOIN md_tool_versions v ON v.revision=p.revision AND v.status='published' LEFT JOIN md_members m ON m.member_id=ts.member_id WHERE (ts.kind='package' OR (b.editor_type='html' AND COALESCE(b.blog_type,'article')='article'))`
+const publishedToolSelect = `SELECT ts.member_id,ts.blog_id,ts.tool_id,p.title,p.description,COALESCE(m.account,''),CASE WHEN ts.kind='article' THEN COALESCE((SELECT share_identify FROM md_shares WHERE share_type='blog' AND target_id=b.blog_id LIMIT 1),b.blog_identify) ELSE 'market' END,p.revision,v.metadata,v.resource_base,v.created FROM md_tool_releases p JOIN md_tools ts USING(tool_id) LEFT JOIN md_blogs b ON b.blog_id=ts.blog_id JOIN md_tool_versions v ON v.revision=p.revision AND v.status='published' LEFT JOIN md_members m ON m.member_id=ts.member_id WHERE (ts.kind='package' OR (b.editor_type='html' AND COALESCE(b.blog_type,'article')='article' AND b.password=''))`
 
 func loadPublishedTool(id int64) (marketTool, error) {
 	var t marketTool
@@ -31,18 +31,14 @@ func loadPublishedTool(id int64) (marketTool, error) {
 // Read HTML only after checking the installation policy. Metadata requests never
 // load the article body or download any of its referenced resources.
 func loadPublishedToolContent(t *marketTool) error {
-	if err := models.DB.QueryRow("SELECT content FROM md_tool_versions WHERE revision=? AND status='published'", t.Revision).Scan(&t.Content); err != nil {
+	content, files, err := models.ReadToolVersionContent(t.ID, t.Revision, t.ToolMetadata)
+	if err != nil {
 		return err
 	}
-	if t.Distribution == "files" {
-		p, err := models.GetToolPackage(t.Package)
-		if err != nil {
-			return err
-		}
-		t.Files = p.Files
-	}
-	if len(t.Content) > 20<<20 {
-		return fmt.Errorf("invalid tool HTML size")
+	t.Content, t.Files = content, files
+	digest, err := referenceDigest(*t)
+	if err != nil || digest != t.Hash {
+		return fmt.Errorf("reference manifest changed")
 	}
 	return nil
 }

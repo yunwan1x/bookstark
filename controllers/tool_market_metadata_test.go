@@ -22,7 +22,7 @@ func TestToolMarketMetadataDoesNotReadHTMLBeforeAuthorization(t *testing.T) {
 	}
 	// Metadata and permission checks must not load the HTML body. Oversized HTML
 	// makes an accidental body read observable.
-	if _, err := models.DB.Exec("UPDATE md_tool_versions SET content=? WHERE tool_id=?", strings.Repeat("x", (20<<20)+1), b.BlogID); err != nil {
+	if _, err := models.DB.Exec("UPDATE md_blogs SET blog_content=? WHERE blog_id=?", strings.Repeat("x", (20<<20)+1), b.BlogID); err != nil {
 		t.Fatal(err)
 	}
 	path := "/api/tool-market/" + id

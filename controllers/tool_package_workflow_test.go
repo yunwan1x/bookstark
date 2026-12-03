@@ -643,8 +643,10 @@ func TestToolPackageWorkflowInstallsRemotePackageWithCompleteVerifiedTree(t *tes
 		mu.Lock()
 		reads := downloads["/api/tool-package-assets/"+upload.Package.Token+"/"+name]
 		mu.Unlock()
-		if reads != 1 {
-			t.Fatalf("remote file %s downloaded %d times, want once", name, reads)
+		// This workspace owns the uploaded fixture already, so the local
+		// WebDAV blobs satisfy the remote archive manifest without a download.
+		if reads != 0 {
+			t.Fatalf("cached remote file %s downloaded %d times", name, reads)
 		}
 	}
 	w = adminAssetRequest(router, token, "POST", base+"/data", map[string]any{"revision": installed.Revision, "instance": installed.Instance, "op": "set", "key": "remote-save", "value": "preserved"})

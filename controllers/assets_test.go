@@ -40,6 +40,10 @@ func initAssetControllerTest(t *testing.T) (*gin.Engine, string) {
 		assetControllerTestDBMu.Unlock()
 		t.Fatalf("InitDB() error = %v", err)
 	}
+	if err := models.InitWebDAVDB(filepath.Join(t.TempDir(), "asset-controller-webdav.db")); err != nil {
+		assetControllerTestDBMu.Unlock()
+		t.Fatal(err)
+	}
 	admin, err := models.GetMemberByAccount(conf.App.AdminAccount)
 	if err != nil {
 		assetControllerTestDBMu.Unlock()
@@ -63,6 +67,10 @@ func initAssetControllerTest(t *testing.T) (*gin.Engine, string) {
 	}
 	t.Cleanup(func() {
 		_ = os.Chdir(wd)
+		if models.WebDAVDB != nil {
+			_ = models.WebDAVDB.Close()
+			models.WebDAVDB = nil
+		}
 		if models.DB != nil {
 			_ = models.DB.Close()
 			models.DB = nil

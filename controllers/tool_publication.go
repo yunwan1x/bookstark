@@ -280,6 +280,13 @@ func publishToolSource(c *gin.Context, router http.Handler, source models.ToolSo
 		return
 	}
 	defer tx.Rollback()
+	if blog != nil {
+		var version int64
+		if err := tx.QueryRow("SELECT version FROM md_blogs WHERE blog_id=?", blog.BlogID).Scan(&version); err != nil || version != int64(blog.Version) {
+			c.JSON(409, gin.H{"error": "article_changed"})
+			return
+		}
+	}
 	if req.Package != "" {
 		var token string
 		if err = tx.QueryRow("SELECT token FROM md_tool_packages WHERE token=?", req.Package).Scan(&token); err != nil {
@@ -287,9 +294,9 @@ func publishToolSource(c *gin.Context, router http.Handler, source models.ToolSo
 			return
 		}
 	}
-	_, err = tx.Exec("INSERT INTO md_tool_versions(tool_id,version,revision,metadata,status,created,content,resource_base) VALUES(?,?,?,?,?,?,?,?)", id, req.Version, revision, string(metadata), req.Status, time.Now().UnixMilli(), content, resourceBase)
+	_, err = tx.Exec("INSERT INTO md_tool_versions(tool_id,version,revision,metadata,status,created,content,resource_base) VALUES(?,?,?,?,?,?,?,?)", id, req.Version, revision, string(metadata), req.Status, time.Now().UnixMilli(), "", resourceBase)
 	if err == nil && req.Status == "published" {
-		_, err = tx.Exec(`INSERT INTO md_tool_releases(tool_id,title,description,content,revision) VALUES(?,?,?,?,?) ON CONFLICT(tool_id) DO UPDATE SET title=excluded.title,description=excluded.description,content=excluded.content,revision=excluded.revision`, id, req.Title, req.Description, content, revision)
+		_, err = tx.Exec(`INSERT INTO md_tool_releases(tool_id,title,description,revision) VALUES(?,?,?,?) ON CONFLICT(tool_id) DO UPDATE SET title=excluded.title,description=excluded.description,revision=excluded.revision`, id, req.Title, req.Description, revision)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -315,8 +322,8 @@ func updatePublishedToolInfo(c *gin.Context, source models.ToolSource) {
 		c.Status(403)
 		return
 	}
-	var revision, rawMeta, content, resourceBase string
-	err := models.DB.QueryRow(`SELECT r.revision,v.metadata,v.content,v.resource_base FROM md_tool_releases r JOIN md_tool_versions v ON v.revision=r.revision AND v.status='published' WHERE r.tool_id=?`, source.ID).Scan(&revision, &rawMeta, &content, &resourceBase)
+	var revision, rawMeta, resourceBase string
+	err := models.DB.QueryRow(`SELECT r.revision,v.metadata,v.resource_base FROM md_tool_releases r JOIN md_tool_versions v ON v.revision=r.revision AND v.status='published' WHERE r.tool_id=?`, source.ID).Scan(&revision, &rawMeta, &resourceBase)
 	if err != nil {
 		toolAPIError(c, err)
 		return
@@ -385,15 +392,13 @@ func updatePublishedToolInfo(c *gin.Context, source models.ToolSource) {
 		c.JSON(400, gin.H{"error": "invalid_publication"})
 		return
 	}
-	var files []toolpackage.File
+	content, files, err := models.ReadToolVersionContent(source.ID, revision, current)
+	if err != nil {
+		toolAPIError(c, err)
+		return
+	}
 	base := strings.TrimSuffix(settings.PublicURL, "/market")
 	if current.Distribution == "files" {
-		p, e := models.GetToolPackage(current.Package)
-		if e != nil {
-			toolAPIError(c, e)
-			return
-		}
-		files = p.Files
 		resourceBase = base + "/api/tool-package-assets/" + current.Package + "/"
 	} else if u, e := url.Parse(resourceBase); e == nil && u.Path != "" {
 		resourceBase = base + u.Path

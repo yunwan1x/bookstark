@@ -106,7 +106,7 @@ func ExportInstalledTool(ctx context.Context, member, id int64, revision, instan
 			if err != nil {
 				return err
 			}
-			if strings.HasPrefix(node.MIMEType, "text/") || strings.Contains(node.MIMEType, "javascript") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".mjs") || strings.HasSuffix(name, ".css") {
+			if IsToolTextAsset(name, node.MIMEType) {
 				b, readErr := io.ReadAll(io.LimitReader(reader, toolpackage.MaxFile+1))
 				reader.Close()
 				if readErr != nil {
@@ -115,7 +115,7 @@ func ExportInstalledTool(ctx context.Context, member, id int64, revision, instan
 				if len(b) > toolpackage.MaxFile {
 					return ErrDAVFileTooLarge
 				}
-				_, err = io.WriteString(f, strings.ReplaceAll(string(b), t.AssetBase, "/"))
+				_, err = io.WriteString(f, strings.ReplaceAll(strings.ReplaceAll(string(b), t.AssetBase, "/"), toolpackage.Prefix, "/"))
 			} else {
 				_, err = io.Copy(f, reader)
 				reader.Close()
