@@ -14,7 +14,8 @@ type ToolSource struct {
 	BlogID   sql.NullInt64 `json:"-"`
 }
 
-const toolReleaseSchema = `CREATE TABLE IF NOT EXISTS md_tool_releases(tool_id INTEGER PRIMARY KEY REFERENCES md_tools(tool_id) ON DELETE CASCADE,title TEXT NOT NULL,description TEXT NOT NULL,content TEXT NOT NULL,revision TEXT NOT NULL)`
+const legacyToolReleaseSchema = `CREATE TABLE IF NOT EXISTS md_tool_releases(tool_id INTEGER PRIMARY KEY REFERENCES md_tools(tool_id) ON DELETE CASCADE,title TEXT NOT NULL,description TEXT NOT NULL,content TEXT NOT NULL,revision TEXT NOT NULL)`
+const toolReleaseSchema = `CREATE TABLE IF NOT EXISTS md_tool_releases(tool_id INTEGER PRIMARY KEY REFERENCES md_tools(tool_id) ON DELETE CASCADE,title TEXT NOT NULL,description TEXT NOT NULL,revision TEXT NOT NULL)`
 const toolVersionSchema = `CREATE TABLE IF NOT EXISTS md_tool_versions(tool_id INTEGER NOT NULL REFERENCES md_tools(tool_id) ON DELETE CASCADE,version TEXT NOT NULL,revision TEXT NOT NULL UNIQUE,metadata TEXT NOT NULL,content TEXT NOT NULL,resource_base TEXT NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(tool_id,version))`
 
 func initToolSourceTables() error {
@@ -49,7 +50,7 @@ func initToolSourceTables() error {
 		for _, name := range []string{"md_tool_releases", "md_tool_versions"} {
 			var schema string
 			if name == "md_tool_releases" {
-				schema = toolReleaseSchema
+				schema = legacyToolReleaseSchema
 			} else {
 				schema = toolVersionSchema
 			}
@@ -69,6 +70,24 @@ func initToolSourceTables() error {
 	}
 	for _, q := range []string{toolReleaseSchema, toolVersionSchema, `CREATE INDEX IF NOT EXISTS md_tools_owner ON md_tools(member_id,kind)`} {
 		if _, err = tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	var releaseContent int
+	if err = tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('md_tool_releases') WHERE name='content'`).Scan(&releaseContent); err != nil {
+		return err
+	}
+	if releaseContent > 0 {
+		var mismatches int
+		if err = tx.QueryRow(`SELECT count(*) FROM md_tool_releases r
+			LEFT JOIN md_tool_versions v ON v.tool_id=r.tool_id AND v.revision=r.revision AND v.status='published'
+			WHERE v.revision IS NULL OR v.content<>r.content`).Scan(&mismatches); err != nil {
+			return err
+		}
+		if mismatches != 0 {
+			return errors.New("published tools have unmatched version content")
+		}
+		if _, err = tx.Exec(`ALTER TABLE md_tool_releases DROP COLUMN content`); err != nil {
 			return err
 		}
 	}

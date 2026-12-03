@@ -4,13 +4,9 @@ import (
 	"bookstark/internal/toolpackage"
 	"bookstark/middleware"
 	"bookstark/models"
-	"bytes"
-	"compress/gzip"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"html/template"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -154,28 +150,5 @@ func ToolMarketItem(c *gin.Context) {
 }
 
 func decodeMarketContent(raw string) (string, error) {
-	const maxSize = 20 << 20
-	if !models.IsCompressedContent(raw) {
-		if len(raw) > maxSize {
-			return "", fmt.Errorf("package too large")
-		}
-		return raw, nil
-	}
-	data, err := models.CompressedContentGzipBytes(raw)
-	if err != nil {
-		return "", err
-	}
-	reader, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return "", err
-	}
-	defer reader.Close()
-	content, err := io.ReadAll(io.LimitReader(reader, maxSize+1))
-	if err != nil {
-		return "", err
-	}
-	if len(content) > maxSize {
-		return "", fmt.Errorf("package too large")
-	}
-	return string(content), nil
+	return models.DecodeToolHTML(raw)
 }

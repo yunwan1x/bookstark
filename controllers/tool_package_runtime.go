@@ -39,8 +39,8 @@ func serveSandboxToolAsset(c *gin.Context, instance string) {
 		return
 	}
 	var member, id int64
-	var root string
-	if models.DB.QueryRow(`SELECT member_id,tool_id,assets FROM md_tool_installs WHERE instance=?`, instance).Scan(&member, &id, &root) != nil {
+	var root, entry, archive string
+	if models.DB.QueryRow(`SELECT member_id,tool_id,assets,entry_file,archive_files FROM md_tool_installs WHERE instance=?`, instance).Scan(&member, &id, &root, &entry, &archive) != nil {
 		c.Status(404)
 		return
 	}
@@ -78,5 +78,5 @@ func serveSandboxToolAsset(c *gin.Context, instance string) {
 	// Worker scripts enforce their own policy; document CSP is not inherited.
 	c.Header("Content-Security-Policy", toolFramePolicy(metadata.Permissions, "'self'", "'none'"))
 	c.Header("Permissions-Policy", toolFeaturePolicy(metadata.Permissions, "", false))
-	serveInstalledToolAsset(c, node, blob, reader)
+	serveInstalledToolAsset(c, node, blob, reader, name, instance, path.Base(root), entry, archive)
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/url"
 	"strings"
 )
@@ -32,13 +33,16 @@ func installToolResources(ctx context.Context, member, id int64, pkg marketTool,
 		seen[f.Name] = true
 		var b []byte
 		var err error
-		if id > 0 {
+		if f.Name == pkg.Entry {
+			b = []byte(pkg.Content)
+			entry = true
+		} else if id > 0 {
 			var p models.ToolPackage
 			p, err = models.GetToolPackage(pkg.Package)
 			if err == nil {
 				b, _, err = models.ReadToolPackageFile(p, f.Name)
 			}
-		} else {
+		} else if b = cachedToolAsset(ctx, member, f); b == nil {
 			u, _ := url.Parse(toolpackage.AssetURL(expectedBase, f.Name))
 			var status int
 			q := u.Query()
@@ -56,12 +60,6 @@ func installToolResources(ctx context.Context, member, id int64, pkg marketTool,
 		if total > toolpackage.MaxBytes || int64(len(b)) != f.Size || fmt.Sprintf("%x", sha256.Sum256(b)) != f.Hash {
 			return "", nil, fmt.Errorf("package integrity failed")
 		}
-		if f.Name == pkg.Entry {
-			entry = true
-			if string(b) != pkg.Content {
-				return "", nil, fmt.Errorf("entry mismatch")
-			}
-		}
 		resources = append(resources, toolpackage.Asset{Name: f.Name, MIME: f.MIME, Data: b})
 		if report != nil {
 			report(len(resources), len(pkg.Files))
@@ -71,4 +69,29 @@ func installToolResources(ctx context.Context, member, id int64, pkg marketTool,
 		return "", nil, fmt.Errorf("invalid entry")
 	}
 	return pkg.Content, resources, nil
+}
+
+// A remote manifest authorizes the requested resource, but a hash alone never
+// grants access to bytes owned by a different workspace member.
+func cachedToolAsset(ctx context.Context, member int64, file toolpackage.File) []byte {
+	if models.WebDAVDB == nil {
+		return nil
+	}
+	blob, err := models.FindDAVBlob(file.Hash, file.Size)
+	if err != nil {
+		return nil
+	}
+	if owned, err := models.MemberReferencesDAVBlob(member, blob.BlobID); err != nil || !owned {
+		return nil
+	}
+	reader, err := models.OpenDAVBlobContext(ctx, blob)
+	if err != nil {
+		return nil
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(io.LimitReader(reader, file.Size+1))
+	if err != nil || int64(len(data)) != file.Size || fmt.Sprintf("%x", sha256.Sum256(data)) != file.Hash {
+		return nil
+	}
+	return data
 }
