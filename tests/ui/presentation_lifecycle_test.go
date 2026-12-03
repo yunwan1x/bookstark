@@ -107,7 +107,7 @@ func TestPPTistAssetsArePinnedAndExcludedFromPrecache(t *testing.T) {
 		t.Fatal("PPTist bundle must be excluded from install-time PWA precache")
 	}
 	notice, _ := os.ReadFile("static/pptist/BOOKSTARK-INTEGRATION.md")
-	if !strings.Contains(string(notice), "2bfd88fef0d721b24b3a97bd5e3c8a36cabff0c6") {
+	if !strings.Contains(string(notice), "f3b57809f553d80782357639e292a475fe71a9ca") {
 		t.Fatal("PPTist upstream commit is not pinned in integration notice")
 	}
 	bridgePatch, _ := os.ReadFile("tools/pptist-bookstark.patch")

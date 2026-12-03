@@ -72,13 +72,42 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN;
    if(type==='presentation'){await page.waitForFunction(()=>{const f=document.querySelector('#pptist-editor iframe');return f?.contentWindow?.BookStarkPPTistBridge},{timeout:45000});await page.frameLocator('#pptist-editor iframe').getByText('添加幻灯片',{exact:true}).first().click();}
    if(type==='drawing')await page.waitForSelector('.excalidraw');
    if(type==='spreadsheet'){await page.waitForFunction(()=>BookStarkUniverAdapter.running);const bounds=await page.locator('#toolsEditor').boundingBox();await page.mouse.dblclick(bounds.x+80,bounds.y+136);await page.keyboard.type('42');await page.keyboard.press('Enter');await page.waitForFunction(()=>{const w=JSON.parse(BookStarkUniverAdapter.getContent());return String(w.sheets[w.sheetOrder[0]].cellData?.[0]?.[0]?.v)==='42';});}
-   if(type==='mindmap'){await page.locator('me-tpc').first().dblclick();await page.keyboard.press('Control+a');await page.keyboard.type('Local mind map');await page.keyboard.press('Enter');}
+   if(type==='mindmap'){
+    await page.locator('me-tpc').first().dblclick();await page.keyboard.press('Control+a');await page.keyboard.type('Local mind map');
+    await page.keyboard.press('Tab');
+    const topic=page.locator('#input-box:focus');
+    assert.ok((await topic.textContent()).includes('\t'),'Tab should indent without closing the node editor');
+    await page.keyboard.press('Backspace');await page.keyboard.press('Enter');
+   }
    if(type==='richdoc')await page.evaluate(async()=>{
     BookStarkRichDoc.active.command('executeSetRange',0,0);BookStarkRichDoc.active.insertAIText('Local document text',false,false);
     const canvas=document.createElement('canvas');canvas.width=20;canvas.height=20;canvas.getContext('2d').fillRect(0,0,20,20);
     const blob=await new Promise(r=>canvas.toBlob(r));await BookStarkRichDoc.active.insertImageFile(new File([blob],'local.png',{type:'image/png'}));
    });
    if(type==='drawing')await page.evaluate(()=>BookStarkExcalidraw.applySkeleton([{type:'rectangle',x:100,y:100,width:200,height:100}]));
+   const themeMarker = () => page.evaluate(type => {
+    const bg = selector => getComputedStyle(document.querySelector(selector)).backgroundColor;
+    if(type==='mindmap')return getComputedStyle(document.querySelector('#mindmap-el .map-container')).getPropertyValue('--bgcolor');
+    if(type==='richdoc')return bg('.richdoc-toolbar');
+    if(type==='spreadsheet')return !!document.querySelector('.univer-dark');
+    if(type==='drawing')return document.querySelector('#excalidraw-canvas .excalidraw').classList.contains('theme--dark');
+    const frame = document.querySelector('#pptist-editor iframe').contentDocument;
+    return getComputedStyle(frame.querySelector('.editor-header')).backgroundColor;
+   },type);
+   if(type==='presentation'){
+    await page.frameLocator('#pptist-editor iframe').locator('link[href*="pptist-embed-theme.css"]').waitFor({state:'attached'});
+    await page.waitForFunction(()=>Array.from(document.querySelector('#pptist-editor iframe').contentDocument.styleSheets).some(sheet=>sheet.href?.includes('pptist-embed-theme.css')));
+   }
+   const light=await themeMarker();
+   await page.evaluate(()=>BookStarkTheme.set('nvidia'));
+   await page.waitForFunction(({type,light})=>{
+    if(type==='spreadsheet')return !!document.querySelector('.univer-dark')!==light;
+    if(type==='drawing')return document.querySelector('.excalidraw').classList.contains('theme--dark')!==light;
+    if(type==='mindmap')return getComputedStyle(document.querySelector('#mindmap-el .map-container')).getPropertyValue('--bgcolor')!==light;
+    const area=type==='richdoc' ? document.querySelector('.richdoc-toolbar') : document.querySelector('#pptist-editor iframe').contentDocument.querySelector('.editor-header');
+    return getComputedStyle(area).backgroundColor!==light;
+   },{type,light});
+   await page.evaluate(()=>BookStarkTheme.set('light'));
    await renameDraft(page,'Local '+type);await saved();
    const before=await page.evaluate(async()=>BookStarkLocalDrafts.get(new URL(location.href).searchParams.get('draft')));assert.ok(before.content.length>0,type+' has content');if(type==='richdoc'){assert.ok(await page.evaluate(()=>BookStarkRichDoc.active.getText().includes('Local document text')));assert.ok(before.content.includes('data:image/png'));}if(type==='drawing')assert.equal(JSON.parse(before.content).elements.length,1);if(type==='presentation')assert.equal(JSON.parse(before.content).slides.length,2);if(type==='spreadsheet'){const w=JSON.parse(before.content);assert.equal(String(w.sheets[w.sheetOrder[0]].cellData[0][0].v),'42');}
    await page.reload();await ready();assert.equal(await page.locator('#toolsCurrentTitle').textContent(),'Local '+type);

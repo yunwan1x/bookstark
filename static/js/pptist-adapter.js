@@ -8,6 +8,7 @@
   var ready = false;
   var syncTimer = 0;
   var activeUploads = 0;
+  var themeObserver = null;
 
   function translatedText(key, fallback) {
     if (typeof global.__ !== 'function') return fallback;
@@ -183,6 +184,23 @@
     if (!frame || !frame.contentDocument) return;
     var doc = frame.contentDocument;
     if (doc.getElementById('bookstark-pptist-styles')) return;
+    var theme = doc.createElement('link');
+    theme.rel = 'stylesheet';
+    theme.href = '/static/css/pptist-embed-theme.css?v=' + encodeURIComponent(global.__pptistThemeVer__ || '');
+    doc.head.appendChild(theme);
+    var pageRoot = document.documentElement;
+    var frameRoot = doc.documentElement;
+    function syncTheme() {
+      var styles = global.getComputedStyle(pageRoot);
+      frameRoot.dataset.bookstarkTheme = pageRoot.dataset.theme === 'dark' ? 'dark' : 'light';
+      ['--color-bg', '--color-bg-card', '--color-bg-hover', '--color-border',
+        '--color-text', '--color-text-secondary', '--color-primary'].forEach(function(token) {
+        frameRoot.style.setProperty(token, styles.getPropertyValue(token));
+      });
+    }
+    syncTheme();
+    themeObserver = new MutationObserver(syncTheme);
+    themeObserver.observe(pageRoot, {attributes: true, attributeFilter: ['data-theme', 'data-theme-style']});
     var style = doc.createElement('style');
     style.id = 'bookstark-pptist-styles';
     style.textContent =
@@ -195,7 +213,7 @@
         '.bookstark-mobile-right-open .layout-content-right{' +
           'display:flex!important;position:fixed!important;top:40px!important;bottom:0!important;' +
           'z-index:1200!important;width:min(86vw,320px)!important;height:auto!important;' +
-          'background:#fff!important;box-shadow:0 12px 32px rgba(15,23,42,.22)!important' +
+          'background:var(--color-bg-card,#fff)!important;box-shadow:0 12px 32px rgba(15,23,42,.22)!important' +
         '}' +
         '.bookstark-mobile-left-open .layout-content-left{left:0!important}' +
         '.bookstark-mobile-right-open .layout-content-right{right:0!important;left:auto!important}' +
@@ -206,14 +224,14 @@
         '.bookstark-pptist-mobile-backdrop[hidden]{display:none!important}' +
         '.bookstark-pptist-mobile-nav{' +
           'position:fixed;right:12px;bottom:12px;z-index:1300;display:flex;gap:6px;' +
-          'padding:5px;background:rgba(255,255,255,.94);border:1px solid #dbe2ea;' +
+          'padding:5px;background:var(--color-bg-card,#fff);border:1px solid var(--color-border,#dbe2ea);' +
           'border-radius:6px;box-shadow:0 6px 20px rgba(15,23,42,.16)' +
         '}' +
         '.bookstark-pptist-mobile-nav button{' +
           'height:34px;padding:0 10px;border:0;border-radius:4px;background:transparent;' +
-          'color:#475569;font-size:13px;font-weight:600' +
+          'color:var(--color-text-secondary,#475569);font-size:13px;font-weight:600' +
         '}' +
-        '.bookstark-pptist-mobile-nav button.active{background:#2563eb;color:#fff}' +
+        '.bookstark-pptist-mobile-nav button.active{background:var(--color-primary,#2563eb);color:#fff}' +
       '}' +
       '@media(min-width:769px){.bookstark-pptist-mobile-nav{display:none!important}}';
     doc.head.appendChild(style);
@@ -299,6 +317,8 @@
   function destroy() {
     global.removeEventListener('message', handleMessage);
     global.clearTimeout(syncTimer);
+    if (themeObserver) themeObserver.disconnect();
+    themeObserver = null;
     if (frame && frame.parentNode) frame.parentNode.removeChild(frame);
     if (host) {
       host.classList.remove('is-ready');
@@ -333,7 +353,7 @@
     frame.allow = 'clipboard-read; clipboard-write';
     frame.setAttribute('allowfullscreen', '');
     // Go's static server canonicalizes index.html to its directory URL.
-    frame.src = '/static/pptist/app.html?bookstark=1';
+    frame.src = '/static/pptist/app.html?bookstark=1&v=' + encodeURIComponent(global.__pptistAppVer__ || '');
     host.appendChild(frame);
     global.addEventListener('message', handleMessage);
     return frame;

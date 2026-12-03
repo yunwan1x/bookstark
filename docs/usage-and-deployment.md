@@ -110,6 +110,8 @@ python3 build.py --build --tags timetzdata --upx
 
 构建始终使用 `-trimpath` 和 `-ldflags="-s -w"`。启用 `--upx` 后会校验压缩产物，再替换输出文件。Dockerfile 和 deploy.sh 默认启用压缩，直接运行 build.py 时可按需开启。进程启动时要解压，具体耗时取决于机器。
 
+发布构建在临时目录压缩自有 JavaScript 和 CSS，并用处理后的文件生成资源版本和 Service Worker 缓存清单。服务器按客户端支持情况用 Brotli 或 gzip 传输静态文本资源。
+
 需要从磁盘读取模板和静态资源进行开发时：
 
 ```bash

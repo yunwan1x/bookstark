@@ -1,16 +1,4922 @@
-var MindElixir=(function(W){"use strict";const se={name:"Latte",type:"light",palette:["#dd7878","#ea76cb","#8839ef","#e64553","#fe640b","#df8e1d","#40a02b","#209fb5","#1e66f5","#7287fd"],cssVar:{"--node-gap-x":"30px","--node-gap-y":"10px","--main-gap-x":"65px","--main-gap-y":"45px","--root-radius":"30px","--main-radius":"20px","--root-color":"#ffffff","--root-bgcolor":"#4c4f69","--root-border-color":"rgba(0, 0, 0, 0)","--main-color":"#444446","--main-bgcolor":"#ffffff","--main-bgcolor-transparent":"rgba(255, 255, 255, 0.8)","--topic-padding":"3px","--color":"#777777","--bgcolor":"#f6f6f6","--selected":"#4dc4ff","--accent-color":"#e64553","--panel-color":"#444446","--panel-bgcolor":"#ffffff","--panel-border-color":"#eaeaea","--map-padding":"50px 80px"}},ie={name:"Dark",type:"dark",palette:["#848FA0","#748BE9","#D2F9FE","#4145A5","#789AFA","#706CF4","#EF987F","#775DD5","#FCEECF","#DA7FBC"],cssVar:{"--node-gap-x":"30px","--node-gap-y":"10px","--main-gap-x":"65px","--main-gap-y":"45px","--root-radius":"30px","--main-radius":"20px","--root-color":"#ffffff","--root-bgcolor":"#2d3748","--root-border-color":"rgba(255, 255, 255, 0.1)","--main-color":"#ffffff","--main-bgcolor":"#4c4f69","--main-bgcolor-transparent":"rgba(76, 79, 105, 0.8)","--topic-padding":"3px","--color":"#cccccc","--bgcolor":"#252526","--selected":"#4dc4ff","--accent-color":"#789AFA","--panel-color":"#ffffff","--panel-bgcolor":"#2d3748","--panel-border-color":"#696969","--map-padding":"50px 80px"}};function me(e){return e.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;")}const re=function(e,t){if(t.id===e)return t;if(t.children&&t.children.length){for(let n=0;n<t.children.length;n++){const o=re(e,t.children[n]);if(o)return o}return null}else return null},F=(e,t)=>{if(e.parent=t,e.children)for(let n=0;n<e.children.length;n++)F(e.children[n],e)},V=(e,t,n)=>{if(e.expanded=t,e.children)if(n===void 0||n>0){const o=n!==void 0?n-1:void 0;e.children.forEach(s=>{V(s,t,o)})}else e.children.forEach(o=>{V(o,!1)})};function ye(e){if(e.id=X(),e.children)for(let t=0;t<e.children.length;t++)ye(e.children[t])}function le(e,t,n,o){const s=n-e,i=o-t,c=Math.atan2(i,s)*180/Math.PI,r=12,a=30,d=(c+180-a)*Math.PI/180,h=(c+180+a)*Math.PI/180;return{x1:n+Math.cos(d)*r,y1:o+Math.sin(d)*r,x2:n+Math.cos(h)*r,y2:o+Math.sin(h)*r}}function X(){return(new Date().getTime().toString(16)+Math.random().toString(16).substring(2)).substring(2,18)}const gt=function(){const e=X();return{topic:this.newTopicName,id:e}};function be(e){return JSON.parse(JSON.stringify(e,(n,o)=>{if(n!=="parent")return o}))}const $=(e,t)=>{let n=0,o=0;for(;t&&t!==e;)n+=t.offsetLeft,o+=t.offsetTop,t=t.offsetParent;return{offsetLeft:n,offsetTop:o}},A=(e,t)=>{for(const n in t)e.setAttribute(n,t[n])},Q=e=>e?e.tagName==="ME-TPC":!1,ve=e=>e.filter(t=>t.nodeObj.parent).filter((t,n,o)=>{for(let s=0;s<o.length;s++){if(t===o[s])continue;const{parent:i}=t.nodeObj;if(i===o[s].nodeObj)return!1}return!0}),xe=e=>{const t=/translate3d\(([^,]+),\s*([^,]+)/,n=e.match(t);return n?{x:parseFloat(n[1]),y:parseFloat(n[2])}:{x:0,y:0}},Pe=function(e){for(let t=0;t<e.length;t++){const{dom:n,evt:o,func:s}=e[t];n.addEventListener(o,s)}return function(){for(let n=0;n<e.length;n++){const{dom:o,evt:s,func:i}=e[n];o.removeEventListener(s,i)}}},Oe=(e,t)=>{const n=e.x-t.x,o=e.y-t.y;return Math.sqrt(n*n+o*o)},mt=function(e,t){if(!t)return ce(e),e;let n=e.querySelector(".insert-preview");const o=`insert-preview ${t} show`;return n||(n=document.createElement("div"),e.appendChild(n)),n.className=o,e},ce=function(e){if(!e)return;const t=e.querySelectorAll(".insert-preview");for(const n of t||[])n.remove()},$e=function(e,t){for(const n of t){const o=n.parentElement.parentElement.contains(e);if(!(e&&e.tagName==="ME-TPC"&&e!==n&&!o&&e.nodeObj.parent))return!1}return!0},yt=function(e){const t=document.createElement("div");return t.className="mind-elixir-ghost",e.container.appendChild(t),t};class bt{mind;isMoving=!1;interval=null;speed=20;constructor(t){this.mind=t}move(t,n){this.isMoving||(this.isMoving=!0,this.interval=setInterval(()=>{this.mind.move(t*this.speed*this.mind.scaleVal,n*this.speed*this.mind.scaleVal)},100))}stop(){this.isMoving=!1,this.interval&&(clearInterval(this.interval),this.interval=null)}}function vt(e){return{isDragging:!1,insertType:null,meet:null,ghost:yt(e),edgeMoveController:new bt(e),startX:0,startY:0,pointerId:null}}const xt=5;function He(e,t,n,o=!1){if(e.spacePressed)return!1;const s=n.target;return s?.tagName!=="ME-TPC"||!s.nodeObj.parent?!1:(t.startX=n.clientX,t.startY=n.clientY,t.pointerId=n.pointerId,e.dragged=e.currentNodes,o&&Ie(e,t),!0)}function je(e,t,n){e.style.transform=`translate(${t-10}px, ${n-10}px)`,e.style.display="block"}function Ie(e,t){const{dragged:n}=e;if(!n)return;const o=document.activeElement;o&&o.isContentEditable&&o.blur(),t.isDragging=!0,n.length>1?t.ghost.innerHTML=n.length+"":t.ghost.innerHTML=n[0].innerHTML;for(const s of n)s.parentElement.parentElement.style.opacity="0.5";e.panHelper.clear()}function wt(e,t,n){const{dragged:o}=e;if(!o||t.pointerId!==n.pointerId)return;const s=n.clientX-t.startX,i=n.clientY-t.startY,l=Math.sqrt(s*s+i*i);if(!t.isDragging&&l>xt&&Ie(e,t),!t.isDragging)return;const c=e.container.getBoundingClientRect();je(t.ghost,n.clientX-c.x,n.clientY-c.y),n.clientX<c.x+50?t.edgeMoveController.move(1,0):n.clientX>c.x+c.width-50?t.edgeMoveController.move(-1,0):n.clientY<c.y+50?t.edgeMoveController.move(0,1):n.clientY>c.y+c.height-50?t.edgeMoveController.move(0,-1):t.edgeMoveController.stop(),ce(t.meet);const r=12*e.scaleVal,a=document.elementFromPoint(n.clientX,n.clientY-r);if($e(a,o)){t.meet=a;const d=a.getBoundingClientRect(),h=d.y;n.clientY>h+d.height?t.insertType="after":t.insertType="in"}else{const d=document.elementFromPoint(n.clientX,n.clientY+r);if($e(d,o)){t.meet=d;const u=d.getBoundingClientRect().y;n.clientY<u?t.insertType="before":t.insertType="in"}else t.insertType=null,t.meet=null}t.meet&&mt(t.meet,t.insertType)}function Et(e,t,n){const{dragged:o}=e;if(!(!o||t.pointerId!==n.pointerId)){t.edgeMoveController.stop();for(const s of o)s.parentElement.parentElement.style.opacity="1";t.ghost.style.display="none",t.ghost.innerHTML="",t.isDragging&&t.meet&&(ce(t.meet),t.insertType==="before"?e.moveNodeBefore(o,t.meet):t.insertType==="after"?e.moveNodeAfter(o,t.meet):t.insertType==="in"&&e.moveNodeIn(o,t.meet)),e.dragged=null,t.isDragging=!1,t.insertType=null,t.meet=null,t.pointerId=null}}function we(e,t){const{dragged:n}=e;if(n){t.edgeMoveController.stop();for(const o of n)o.parentElement.parentElement.style.opacity="1";t.meet&&ce(t.meet),t.ghost.style.display="none",t.ghost.innerHTML="",e.dragged=null,t.isDragging=!1,t.insertType=null,t.meet=null,t.pointerId=null}}function Ct(e){return()=>{}}const I={LHS:"lhs",RHS:"rhs"},St=function(){this.nodes.innerHTML="";const e=this.createTopic(this.nodeData);Ee.call(this,e,this.nodeData),e.draggable=!1;const t=document.createElement("me-root");t.appendChild(e);const n=this.nodeData.children||[];if(this.direction===2){let o=0,s=0;n.map(i=>{i.direction===0?o+=1:i.direction===1?s+=1:o<=s?(i.direction=0,o+=1):(i.direction=1,s+=1)})}Nt(this,n,t)},Nt=function(e,t,n){const o=document.createElement("me-main");o.className=I.LHS;const s=document.createElement("me-main");s.className=I.RHS;for(let i=0;i<t.length;i++){const l=t[i],{grp:c}=e.createWrapper(l);e.direction===2?l.direction===0?o.appendChild(c):s.appendChild(c):e.direction===0?o.appendChild(c):s.appendChild(c)}e.nodes.appendChild(o),e.nodes.appendChild(n),e.nodes.appendChild(s),e.nodes.appendChild(e.lines),e.nodes.appendChild(e.labelContainer)},Tt=function(e,t){const n=document.createElement("me-children");for(let o=0;o<t.length;o++){const s=t[o],{grp:i}=e.createWrapper(s);n.appendChild(i)}return n},Re=function(e,t){const o=(this?.el?this.el:t||document).querySelector(`[data-nodeid="me${e}"]`);if(!o)throw new Error(`FindEle: Node ${e} not found, maybe it's collapsed.`);return o},Ee=function(e,t){if(e.innerHTML="",t.style){const n=t.style;for(const o in n)e.style[o]=n[o]}if(t.dangerouslySetInnerHTML){e.innerHTML=t.dangerouslySetInnerHTML;return}if(t.image){const n=t.image;if(n.url&&n.width&&n.height){const o=document.createElement("img");o.src=this.imageProxy?this.imageProxy(n.url):n.url,o.style.width=n.width+"px",o.style.height=n.height+"px",n.fit&&(o.style.objectFit=n.fit),e.appendChild(o),e.image=o}}else e.image&&(e.image=void 0);{const n=document.createElement("span");n.className="text",this.markdown?n.innerHTML=this.markdown(t.topic,t):n.textContent=t.topic,e.appendChild(n),e.text=n}if(t.hyperLink){const n=document.createElement("a");n.className="hyper-link",n.target="_blank",n.innerText="🔗",n.href=t.hyperLink,e.appendChild(n),e.link=n}else e.link&&(e.link=void 0);if(t.icons&&t.icons.length){const n=document.createElement("span");n.className="icons",n.innerHTML=t.icons.map(o=>`<span>${me(o)}</span>`).join(""),e.appendChild(n),e.icons=n}else e.icons&&(e.icons=void 0);if(t.tags&&t.tags.length){const n=document.createElement("div");n.className="tags",t.tags.forEach(o=>{const s=document.createElement("span");typeof o=="string"?s.textContent=o:(s.textContent=o.text,o.className&&(s.className=o.className),o.style&&Object.assign(s.style,o.style)),n.appendChild(s)}),e.appendChild(n),e.tags=n}else e.tags&&(e.tags=void 0)},_t=function(e,t){const n=document.createElement("me-wrapper"),{p:o,tpc:s}=this.createParent(e);if(n.appendChild(o),!t&&e.children&&e.children.length>0){const i=Ce(e.expanded);if(o.appendChild(i),e.expanded!==!1){const l=Tt(this,e.children);n.appendChild(l)}}return{grp:n,top:o,tpc:s}},kt=function(e){const t=document.createElement("me-parent"),n=this.createTopic(e);return Ee.call(this,n,e),t.appendChild(n),{p:t,tpc:n}},Lt=function(e){const t=document.createElement("me-children");return t.append(...e),t},Dt=function(e){const t=document.createElement("me-tpc");return t.nodeObj=e,t.dataset.nodeid="me"+e.id,t};function Be(e){const t=document.createRange();t.selectNodeContents(e);const n=window.getSelection();n&&(n.removeAllRanges(),n.addRange(t))}const At=function(e){if(!e)return;const t=document.createElement("div"),n=e.nodeObj,o=n.topic,{offsetLeft:s,offsetTop:i}=$(this.nodes,e);this.nodes.appendChild(t),t.id="input-box",t.textContent=o,t.contentEditable="plaintext-only",t.spellcheck=!1;const l=getComputedStyle(e);t.style.cssText=`
-  left: ${s}px;
-  top: ${i}px;
-  min-width:${e.offsetWidth-8}px;
-  color:${l.color};
-  font-size:${l.fontSize};
-  padding:${l.padding};
-  margin:${l.margin}; 
-  background-color:${l.backgroundColor!=="rgba(0, 0, 0, 0)"&&l.backgroundColor};
-  border: ${l.border};
-  border-radius:${l.borderRadius}; `,this.direction===0&&(t.style.right="0"),Be(t),this.bus.fire("operation",{name:"beginEdit",obj:e.nodeObj}),t.addEventListener("keydown",c=>{c.stopPropagation();const r=c.key;if(r==="Tab"){c.preventDefault();document.execCommand('insertText',false,'\t');return}if(r==="Enter"){if(c.shiftKey)return;c.preventDefault(),t.blur(),this.container.focus()}else r==="Escape"&&(c.preventDefault(),t.textContent=o,t.blur(),this.container.focus())}),t.addEventListener("blur",()=>{if(!t)return;t.remove();const c=t.innerText?.trim()||"";c===o||c===""||(n.topic=c,this.markdown?e.text.innerHTML=this.markdown(n.topic,n):e.text.textContent=c,this.linkDiv(),this.bus.fire("operation",{name:"finishEdit",obj:n,origin:o}))})},Ce=function(e){const t=document.createElement("me-epd");return t.expanded=e!==!1,t.className=e!==!1?"minus":"",t},q=e=>{const t=e.parent?.children,n=t?.indexOf(e)??0;return{siblings:t,index:n}};function Mt(e){const{siblings:t,index:n}=q(e);if(t===void 0)return;const o=t[n];n===0?(t[n]=t[t.length-1],t[t.length-1]=o):(t[n]=t[n-1],t[n-1]=o)}function Pt(e){const{siblings:t,index:n}=q(e);if(t===void 0)return;const o=t[n];n===t.length-1?(t[n]=t[0],t[0]=o):(t[n]=t[n+1],t[n+1]=o)}function We(e){const{siblings:t,index:n}=q(e);return t===void 0?0:(t.splice(n,1),t.length)}function Ot(e,t,n){const{siblings:o,index:s}=q(n);o!==void 0&&(t==="before"?o.splice(s,0,e):o.splice(s+1,0,e))}function $t(e,t){const{siblings:n,index:o}=q(e);n!==void 0&&(n[o]=t,t.children=[e])}function Ht(e,t,n){if(We(t),n.parent?.parent||(t.direction=n.direction),e==="in")n.children?n.children.push(t):n.children=[t];else{t.direction!==void 0&&(t.direction=n.direction);const{siblings:o,index:s}=q(n);if(o===void 0)return;e==="before"?o.splice(s,0,t):o.splice(s+1,0,t)}}const jt=function({map:e,direction:t},n){if(t===0)return 0;if(t===1)return 1;if(t===2){const o=e.querySelector(".lhs")?.childElementCount||0,s=e.querySelector(".rhs")?.childElementCount||0;return o<=s?(n.direction=0,0):(n.direction=1,1)}},Ye=function(e,t,n){const o=n.children[0].children[0],s=t.parentElement;if(s.tagName==="ME-PARENT"){if(ee(o),s.children[1])s.nextSibling.appendChild(n);else{const i=e.createChildren([n]);s.appendChild(Ce(!0)),s.insertAdjacentElement("afterend",i)}e.linkDiv(n.offsetParent)}else s.tagName==="ME-ROOT"&&(jt(e,o.nodeObj)===0?e.container.querySelector(".lhs")?.appendChild(n):e.container.querySelector(".rhs")?.appendChild(n),e.linkDiv())},It=function(e,t){const n=e.parentNode;if(t===0){const o=n.parentNode.parentNode;o.tagName!=="ME-MAIN"&&(o.previousSibling.children[1].remove(),o.remove())}n.parentNode.remove()},Fe={before:"beforebegin",after:"afterend"},ee=function(e){const n=e.parentElement.parentElement.lastElementChild;n?.tagName==="svg"&&n?.remove()},Rt=function(e,t){const n=e.nodeObj,o=be(n);o.style&&t.style&&(t.style=Object.assign(o.style,t.style));const s=Object.assign(n,t);Ee.call(this,e,s),this.linkDiv(),this.bus.fire("operation",{name:"reshapeNode",obj:s,origin:o})},Se=function(e,t,n){if(!t)return null;const o=t.nodeObj;o.expanded===!1&&(e.expandNode(t,!0),t=e.findEle(o.id));const s=n||e.generateNewObj();o.children?o.children.push(s):o.children=[s],F(e.nodeData);const{grp:i,top:l}=e.createWrapper(s);return Ye(e,t,i),{newTop:l,newNodeObj:s}},Bt=function(e,t,n){const o=t||this.currentNode;if(!o)return;const s=o.nodeObj;if(s.parent){if(!s.parent?.parent&&this.direction===2){const a=this.map.querySelector(".lhs")?.childElementCount||0,d=this.map.querySelector(".rhs")?.childElementCount||0;if(!a||!d){this.addChild(this.findEle(s.parent.id),n);return}}}else{this.addChild();return}const i=n||this.generateNewObj();if(!s.parent?.parent){const a=o.closest("me-main").className===I.LHS?0:1;i.direction=a}Ot(i,e,s),F(this.nodeData);const l=o.parentElement,{grp:c,top:r}=this.createWrapper(i);l.parentElement.insertAdjacentElement(Fe[e],c),this.linkDiv(c.offsetParent),n||this.editTopic(r.firstChild),this.bus.fire("operation",{name:"insertSibling",type:e,obj:i}),this.selectNode(r.firstChild,!0)},Wt=function(e,t){const n=e||this.currentNode;if(!n)return;ee(n);const o=n.nodeObj;if(!o.parent)return;const s=t||this.generateNewObj();$t(o,s),F(this.nodeData);const i=n.parentElement.parentElement,{grp:l,top:c}=this.createWrapper(s,!0);c.appendChild(Ce(!0)),i.insertAdjacentElement("afterend",l);const r=this.createChildren([i]);c.insertAdjacentElement("afterend",r),this.linkDiv(),t||this.editTopic(c.firstChild),this.selectNode(c.firstChild,!0),this.bus.fire("operation",{name:"insertParent",obj:s})},Yt=function(e,t){const n=e||this.currentNode;if(!n)return;const o=Se(this,n,t);if(!o)return;const{newTop:s,newNodeObj:i}=o;this.bus.fire("operation",{name:"addChild",obj:i}),t||this.editTopic(s.firstChild),this.selectNode(s.firstChild,!0)},Ft=function(e,t){const n=be(e.nodeObj);ye(n);const o=Se(this,t,n);if(!o)return;const{newNodeObj:s}=o;this.selectNode(this.findEle(s.id)),this.bus.fire("operation",{name:"copyNode",obj:s})},Xt=function(e,t){const n=[];for(let o=0;o<e.length;o++){const s=e[o],i=be(s.nodeObj);ye(i);const l=Se(this,t,i);if(!l)return;const{newNodeObj:c}=l;n.push(c)}this.unselectNodes(this.currentNodes),this.selectNodes(n.map(o=>this.findEle(o.id))),this.bus.fire("operation",{name:"copyNodes",objs:n})},Gt=function(e){const t=e||this.currentNode;if(!t)return;const n=t.nodeObj;Mt(n);const o=t.parentNode.parentNode;o.parentNode.insertBefore(o,o.previousSibling),this.linkDiv(),this.bus.fire("operation",{name:"moveUpNode",obj:n})},zt=function(e){const t=e||this.currentNode;if(!t)return;const n=t.nodeObj;Pt(n);const o=t.parentNode.parentNode;o.nextSibling?o.nextSibling.insertAdjacentElement("afterend",o):o.parentNode.prepend(o),this.linkDiv(),this.bus.fire("operation",{name:"moveDownNode",obj:n})},Kt=function(e){if(e=ve(e),e.length===0)return;for(const n of e){const o=n.nodeObj,s=We(o);It(n,s)}const t=e[e.length-1];this.selectNode(this.findEle(t.nodeObj.parent.id)),this.linkDiv(),this.bus.fire("operation",{name:"removeNodes",objs:e.map(n=>n.nodeObj)})},Ne=(e,t,n,o)=>{e=ve(e);let s=n.nodeObj;t==="in"&&s.expanded===!1&&(o.expandNode(n,!0),n=o.findEle(s.id),s=n.nodeObj),t==="after"&&(e=e.reverse());const i=[];for(const c of e){const r=c.nodeObj;if(Ht(t,r,s),F(o.nodeData),t==="in"){const a=c.parentElement;Ye(o,n,a.parentElement)}else{ee(c);const a=c.parentElement.parentNode;i.includes(a.parentElement)||i.push(a.parentElement),n.parentElement.parentNode.insertAdjacentElement(Fe[t],a)}}for(const c of i)c.childElementCount===0&&c.tagName!=="ME-MAIN"&&(c.previousSibling.children[1].remove(),c.remove());o.linkDiv(),o.scrollIntoView(e[e.length-1]);const l=t==="before"?"moveNodeBefore":t==="after"?"moveNodeAfter":"moveNodeIn";o.bus.fire("operation",{name:l,objs:e.map(c=>c.nodeObj),toObj:s})},Xe=Object.freeze(Object.defineProperty({__proto__:null,addChild:Yt,beginEdit:function(e){const t=e||this.currentNode;t&&(t.nodeObj.dangerouslySetInnerHTML||this.editTopic(t))},copyNode:Ft,copyNodes:Xt,insertParent:Wt,insertSibling:Bt,moveDownNode:zt,moveNodeAfter:function(e,t){Ne(e,"after",t,this)},moveNodeBefore:function(e,t){Ne(e,"before",t,this)},moveNodeIn:function(e,t){Ne(e,"in",t,this)},moveUpNode:Gt,removeNodes:Kt,reshapeNode:Rt,rmSubline:ee,setNodeTopic:function(e,t){e.text.textContent=t,e.nodeObj.topic=t,this.linkDiv()}},Symbol.toStringTag,{value:"Module"}));function Vt(e){return{nodeData:e.isFocusMode?e.nodeDataBackup:e.nodeData,arrows:e.arrows,summaries:e.summaries,direction:e.direction,theme:e.theme}}const qt=function(e){const t=this.container,n=e.getBoundingClientRect(),o=t.getBoundingClientRect();if(n.top>o.bottom-50||n.bottom<o.top+50||n.left>o.right-50||n.right<o.left+50){const i=n.left+n.width/2,l=n.top+n.height/2,c=o.left+o.width/2,r=o.top+o.height/2,a=i-c,d=l-r;this.move(-a,-d,!0)}},Ut=function(e,t,n){this.clearSelection(),this.scrollIntoView(e),this.selection?.select(e),t&&this.bus.fire("selectNewNode",e.nodeObj)},Jt=function(e){this.selection?.select(e)},Zt=function(e){this.selection?.deselect(e)},Qt=function(){this.unselectNodes(this.currentNodes),this.unselectSummary(),this.unselectArrow()},Te=function(e){return JSON.stringify(e,(t,n)=>{if(!(t==="parent"&&typeof n!="string"))return n})},en=function(){const e=Vt(this);return Te(e)},tn=function(){return JSON.parse(this.getDataString())},nn=function(){this.editable=!0},on=function(){this.editable=!1},sn=function(e,t={x:0,y:0}){if(e<this.scaleMin&&e<this.scaleVal||e>this.scaleMax&&e>this.scaleVal)return;const n=this.container.getBoundingClientRect(),o=t.x?t.x-n.left-n.width/2:0,s=t.y?t.y-n.top-n.height/2:0,{dx:i,dy:l}=_e(this),c=this.map.style.transform,{x:r,y:a}=xe(c),d=r-i,h=a-l,u=this.scaleVal,y=(-o+d)*(1-e/u),b=(-s+h)*(1-e/u);this.map.style.transform=`translate3d(${r-y}px, ${a-b}px, 0) scale(${e})`,this.scaleVal=e,this.bus.fire("scale",e)},rn=function(){const e=this.nodes.offsetHeight/this.container.offsetHeight,t=this.nodes.offsetWidth/this.container.offsetWidth,n=1/Math.max(1,Math.max(e,t));this.scaleVal=n;const{dx:o,dy:s}=_e(this,!0);this.map.style.transform=`translate3d(${o}px, ${s}px, 0) scale(${n})`,this.bus.fire("scale",n)},ln=function(e,t,n=!1){const{map:o,scaleVal:s,bus:i,container:l,nodes:c}=this;if(n&&o.style.transition==="transform 0.3s")return;const r=o.style.transform;let{x:a,y:d}=xe(r);const h=l.getBoundingClientRect(),u=c.getBoundingClientRect(),y=u.left<h.right&&u.right>h.left,b=u.top<h.bottom&&u.bottom>h.top;if(y){const p=u.left+e,g=u.right+e;(p>=h.right||g<=h.left)&&(e=0)}if(b){const p=u.top+t,g=u.bottom+t;(p>=h.bottom||g<=h.top)&&(t=0)}a+=e,d+=t,n&&(o.style.transition="transform 0.3s",setTimeout(()=>{o.style.transition="none"},300)),o.style.transform=`translate3d(${a}px, ${d}px, 0) scale(${s})`,i.fire("move",{dx:e,dy:t})},_e=(e,t=!1)=>{const{container:n,map:o,nodes:s}=e;let i,l;if(e.alignment==="nodes"||t)i=(n.offsetWidth-s.offsetWidth)/2,l=(n.offsetHeight-s.offsetHeight)/2,o.style.transformOrigin="50% 50%";else{const c=o.querySelector("me-root"),r=c.offsetTop,a=c.offsetLeft,d=c.offsetWidth,h=c.offsetHeight;i=n.offsetWidth/2-a-d/2,l=n.offsetHeight/2-r-h/2,o.style.transformOrigin=`${a+d/2}px 50%`}return{dx:i,dy:l}},cn=Object.freeze(Object.defineProperty({__proto__:null,cancelFocus:function(){this.isFocusMode=!1,this.tempDirection!==null&&(this.nodeData=this.nodeDataBackup,this.direction=this.tempDirection,this.tempDirection=null,this.refresh(),this.toCenter())},clearSelection:Qt,disableEdit:on,enableEdit:nn,expandNode:function(e,t){const n=e.nodeObj;typeof t=="boolean"?n.expanded=t:n.expanded!==!1?n.expanded=!1:n.expanded=!0;const o=e.getBoundingClientRect(),s={x:o.left,y:o.top},i=e.parentNode,l=i.children[1];if(l.expanded=n.expanded,l.className=n.expanded?"minus":"",ee(e),n.expanded){const h=this.createChildren(n.children.map(u=>this.createWrapper(u).grp));i.parentNode.appendChild(h)}else i.parentNode.children[1].remove();this.linkDiv(e.closest("me-main > me-wrapper"));const c=e.getBoundingClientRect(),r={x:c.left,y:c.top},a=s.x-r.x,d=s.y-r.y;this.move(a,d),this.bus.fire("expandNode",n)},expandNodeAll:function(e,t){const n=e.nodeObj,o=e.getBoundingClientRect(),s={x:o.left,y:o.top};V(n,t??!n.expanded),this.refresh();const i=this.findEle(n.id).getBoundingClientRect(),l={x:i.left,y:i.top},c=s.x-l.x,r=s.y-l.y;this.move(c,r)},focusNode:function(e){e.nodeObj.parent&&(this.clearSelection(),this.tempDirection===null&&(this.tempDirection=this.direction),this.isFocusMode||(this.nodeDataBackup=this.nodeData,this.isFocusMode=!0),this.nodeData=e.nodeObj,this.initRight(),this.toCenter())},getData:tn,getDataString:en,initLeft:function(){this.direction=0,this.refresh(),this.toCenter(),this.bus.fire("changeDirection",this.direction)},initRight:function(){this.direction=1,this.refresh(),this.toCenter(),this.bus.fire("changeDirection",this.direction)},initSide:function(){this.direction=2,this.refresh(),this.toCenter(),this.bus.fire("changeDirection",this.direction)},install:function(e){e(this)},move:ln,refresh:function(e){this.clearSelection(),e&&(e=JSON.parse(JSON.stringify(e)),this.nodeData=e.nodeData,this.arrows=e.arrows||[],this.summaries=e.summaries||[],e.theme&&this.changeTheme(e.theme)),F(this.nodeData),this.layout(),this.linkDiv()},scale:sn,scaleFit:rn,scrollIntoView:qt,selectNode:Ut,selectNodes:Jt,stringifyData:Te,toCenter:function(){const{map:e,container:t}=this,{dx:n,dy:o}=_e(this);t.scrollTop=0,t.scrollLeft=0,e.style.transform=`translate3d(${n}px, ${o}px, 0) scale(${this.scaleVal})`},unselectNodes:Zt},Symbol.toStringTag,{value:"Module"})),Ge="MIND-ELIXIR-WAIT-COPY",an=40,dn=10,hn=({deltaMode:e,deltaY:t,viewportHeight:n})=>e===WheelEvent.DOM_DELTA_LINE?t*an:e===WheelEvent.DOM_DELTA_PAGE?t*n:t,fn=({deltaMode:e,deltaY:t,scaleSensitivity:n,viewportHeight:o})=>{const i=-hn({deltaMode:e,deltaY:t,viewportHeight:o})/dn*n;return Math.max(-n,Math.min(n,i))},ze=(e,t,n)=>{t!==0&&e.scale(e.scaleVal+t,n)},un=(e,t)=>{const n=e.map.querySelectorAll(`.${t}>me-wrapper>me-parent>me-tpc`);n.length!==0&&e.selectNode(n[Math.ceil(n.length/2)-1])},pn=e=>{e.selectNode(e.map.querySelector("me-root>me-tpc"))},gn=function(e,t){const n=t.parentElement.parentElement.parentElement.previousSibling;if(n){const o=n.firstChild;e.selectNode(o)}},mn=function(e,t){const n=t.parentElement.nextSibling;if(n&&n.firstChild){const o=n.firstChild.firstChild.firstChild;e.selectNode(o)}},Ke=function(e,t){const n=e.currentNode||e.currentNodes?.[0];if(!n)return;const o=n.nodeObj,s=n.offsetParent.offsetParent.parentElement;o.parent?s.className===t?mn(e,n):o.parent?.parent?gn(e,n):pn(e):un(e,t)},Ve=function(e,t){const n=e.currentNode;if(!n||!n.nodeObj.parent)return;const s=t+"Sibling",i=n.parentElement.parentElement[s];i?e.selectNode(i.firstChild.firstChild):e.selectNode(n)},qe=function(e,t,n){const o=t==="in"?e.scaleSensitivity:-e.scaleSensitivity;ze(e,o,n)},yn=(e,t)=>{const n=fn({deltaMode:t.deltaMode,deltaY:t.deltaY,scaleSensitivity:e.scaleSensitivity,viewportHeight:e.container.clientHeight||window.innerHeight});ze(e,n,{x:t.clientX,y:t.clientY})};function bn(e,t){t=t===!0?{}:t;const n=()=>{e.currentArrow?e.removeArrow():e.currentSummary?e.removeSummary(e.currentSummary.summaryObj.id):e.currentNodes&&e.removeNodes(e.currentNodes)};let o=!1,s=null;const i=r=>{const a=e.nodeData;if(r.key==="0")for(const d of a.children)V(d,!1);if(r.key==="=")for(const d of a.children)V(d,!0);if(["1","2","3","4","5","6","7","8","9"].includes(r.key))for(const d of a.children)V(d,!0,Number(r.key)-1);e.refresh(),e.toCenter(),o=!1,s&&(clearTimeout(s),s=null,e.container.removeEventListener("keydown",i))},l={Enter:r=>{r.shiftKey?e.insertSibling("before"):r.ctrlKey||r.metaKey?e.insertParent():e.insertSibling("after")},Tab:()=>{e.addChild()},F1:()=>{e.toCenter()},F2:()=>{e.currentSummary?e.editSummary(e.currentSummary):e.currentArrow?e.editArrowLabel(e.currentArrow):e.beginEdit()},ArrowUp:r=>{if(r.altKey)e.moveUpNode();else{if(r.metaKey||r.ctrlKey)return e.initSide();Ve(e,"previous")}},ArrowDown:r=>{r.altKey?e.moveDownNode():Ve(e,"next")},ArrowLeft:r=>{if(r.metaKey||r.ctrlKey)return e.initLeft();Ke(e,I.LHS)},ArrowRight:r=>{if(r.metaKey||r.ctrlKey)return e.initRight();Ke(e,I.RHS)},PageUp:()=>e.moveUpNode(),PageDown:()=>{e.moveDownNode()},"=":r=>{(r.metaKey||r.ctrlKey)&&qe(e,"in")},"-":r=>{(r.metaKey||r.ctrlKey)&&qe(e,"out")},0:r=>{if(r.metaKey||r.ctrlKey){if(o)return;e.scale(1)}},k:r=>{(r.metaKey||r.ctrlKey)&&(o=!0,s&&(clearTimeout(s),e.container.removeEventListener("keydown",i)),s=window.setTimeout(()=>{o=!1,s=null},2e3),e.container.addEventListener("keydown",i))},Delete:n,Backspace:n,...t};e.container.onkeydown=r=>{if((r.ctrlKey||r.metaKey)&&["c","v","x"].includes(r.key)||r.preventDefault(),!e.editable)return;const d=l[r.key];d&&d(r)};const c=r=>{if(r.target instanceof HTMLElement&&r.target.id==="input-box"||e.currentNodes.length===0)return!1;if(r.clipboardData){const a=ve(e.currentNodes).map(h=>h.nodeObj),d=Te({magic:Ge,data:a});return r.clipboardData.setData("text/plain",d),r.preventDefault(),!0}return!1};e.container.addEventListener("copy",c),e.container.addEventListener("cut",r=>{c(r)&&n()}),e.container.addEventListener("paste",r=>{const a=r.clipboardData?.getData("text/plain");if(a)try{const d=JSON.parse(a);if(d&&d.magic===Ge&&Array.isArray(d.data)){const h=d.data,u=h.map(y=>({nodeObj:y}));h.length>0&&e.currentNode&&(e.copyNodes(u,e.currentNode),r.preventDefault());return}}catch{}e.pasteHandler&&e.pasteHandler(r)})}function vn(e){const{panHelper:t}=e;let n=0,o=null;e.spacePressed=!1;let s=null;const i=new Map,l=vt(e);let c=null,r=null,a=null,d=null;const h=500,u=10,y=()=>{c!==null&&(clearTimeout(c),c=null,r=null,a=null,d=null)},b=(f,x)=>{f.hasPointerCapture&&f.hasPointerCapture(x)&&f.releasePointerCapture(x)},p=(f,x)=>{if(f.id==="input-box"||f.closest("#input-box"))return!1;const T=f.closest(".svg-label");if(T){const D=T.dataset.svgId,ne=T.dataset.type,oe=document.getElementById(D);if(oe){if(ne==="arrow")return x?e.editArrowLabel(oe):e.selectArrow(oe),!0;if(ne==="summary")return x?e.editSummary(oe):e.selectSummary(oe),!0}}if(f.closest(".topiclinks")){const D=f.closest("g");if(D)return x?e.editArrowLabel(D):e.selectArrow(D),!0}if(f.closest(".summary")){const D=f.closest("g");if(D)return x?e.editSummary(D):e.selectSummary(D),!0}return!1},g=f=>{if(f.pointerType==="mouse"&&f.button!==0)return;if(e.helper1?.moved){e.helper1.clear();return}if(e.helper2?.moved){e.helper2.clear();return}if(t.moved){t.clear();return}if(l?.isDragging)return;const x=f.target;if(x.tagName==="ME-EPD")f.ctrlKey||f.metaKey?e.expandNodeAll(x.previousSibling):e.expandNode(x.previousSibling);else if(!e.editable)return;p(x,!1)},m=f=>{if(!e.editable)return;const x=f.target;Q(x)&&e.beginEdit(x),p(x,!0)},v=f=>{f.code==="Space"&&(e.spacePressed=!0,e.container.classList.add("space-pressed"))},E=f=>{f.code==="Space"&&(e.spacePressed=!1,e.container.classList.remove("space-pressed"))},k=f=>{if(f.pointerType==="touch"&&(i.set(f.pointerId,{x:f.clientX,y:f.clientY}),i.size===2)){const[D,ne]=Array.from(i.values());s=Oe(D,ne),y()}t.moved=!1;const x=f.target,T=e.mouseSelectionButton===0?2:0;if(e.editable&&(f.button===0||f.pointerType==="touch")&&Q(x)){e.selection?.cancel();const D=e.currentNodes||[];if(f.ctrlKey||f.metaKey)if(D.includes(x)){e.selection?.deselect(x);return}else e.selection?.select(x);else D.includes(x)||e.selectNode(x)}if(e.editable&&(f.button===0||f.pointerType==="touch")){if(f.pointerType==="touch"&&i.size>1)(l.isDragging||l.pointerId!==null)&&we(e,l);else if(f.pointerType==="touch"&&i.size===1)(Q(x)||x.closest("me-tpc"))&&(r={x:f.clientX,y:f.clientY},a=x,d=f.pointerId,c=window.setTimeout(()=>{He(e,l,f,!0)&&(a&&a.setPointerCapture(f.pointerId),je(l.ghost,f.clientX,f.clientY)),c=null,r=null,a=null,d=null},h));else if(f.pointerType==="mouse"&&He(e,l,f,!1)){x.setPointerCapture(f.pointerId);return}}const P=e.spacePressed&&f.button===0&&f.pointerType==="mouse",K=!e.editable||f.button===T&&f.pointerType==="mouse"||f.pointerType==="touch";!P&&!K||(t.x=f.clientX,t.y=f.clientY,x.className!=="circle"&&x.contentEditable!=="plaintext-only"&&(t.mousedown=!0,x.setPointerCapture(f.pointerId)))},_=f=>{if(f.pointerType==="touch"&&i.has(f.pointerId)){if(i.set(f.pointerId,{x:f.clientX,y:f.clientY}),c!==null&&r!==null&&f.pointerId===d){const x=f.clientX-r.x,T=f.clientY-r.y;Math.sqrt(x*x+T*T)>u&&y()}if(i.size>=2){const[x,T]=Array.from(i.values()),P=Oe(x,T);if(s==null)s=P;else{if(s>0){const K=P/s;e.scale(e.scaleVal*K,{x:(x.x+T.x)/2,y:(x.y+T.y)/2})}s=P}return}}if(!(l&&l.pointerId!==null&&(wt(e,l,f),l.isDragging))){if(f.target.contentEditable!=="plaintext-only"||e.spacePressed&&t.mousedown){const x=f.clientX-t.x,T=f.clientY-t.y;t.onMove(x,T)}t.x=f.clientX,t.y=f.clientY}},C=f=>{if(f.pointerType==="touch"&&(i.delete(f.pointerId),i.size<2&&(s=null),y()),l&&l.pointerId!==null){const T=l.isDragging;if(Et(e,l,f),b(f.target,f.pointerId),T)return}if(f.pointerType==="touch"&&i.size===0&&!t.moved){const T=new Date().getTime(),P=T-n;P<300&&P>0&&o===f.target&&m(f),n=T,o=f.target}t.mousedown&&(b(f.target,f.pointerId),t.clear())},w=()=>{y(),t.mousedown&&t.clear(),l&&(l.isDragging||l.pointerId!==null)&&we(e,l)},N=f=>{f.pointerType==="touch"&&(i.delete(f.pointerId),i.size<2&&(s=null),y()),l&&l.pointerId===f.pointerId&&we(e,l),C(f)},S=f=>{if(f.preventDefault(),f.button!==2||!e.editable)return;const x=f.target;Q(x)&&!x.classList.contains("selected")&&e.selectNode(x),setTimeout(()=>{e.panHelper.moved||e.bus.fire("showContextMenu",f)},200)},M=f=>{if(f.stopPropagation(),f.preventDefault(),f.ctrlKey||f.metaKey)return yn(e,f);if(f.shiftKey)return e.move(-f.deltaY,0);e.move(-f.deltaX,-f.deltaY)},{container:L}=e;return Pe([{dom:L,evt:"pointerdown",func:k},{dom:L,evt:"pointermove",func:_},{dom:L,evt:"pointerup",func:C},{dom:L,evt:"pointercancel",func:N},{dom:L,evt:"click",func:g},{dom:L,evt:"dblclick",func:m},{dom:L,evt:"contextmenu",func:S},{dom:L,evt:"wheel",func:typeof e.handleWheel=="function"?e.handleWheel:M},{dom:L,evt:"blur",func:w},{dom:L,evt:"keydown",func:v},{dom:L,evt:"keyup",func:E}])}function xn(){return{handlers:{},addListener:function(e,t){this.handlers[e]===void 0&&(this.handlers[e]=[]),this.handlers[e].push(t)},fire:function(e,...t){if(this.handlers[e]instanceof Array){const n=this.handlers[e];for(let o=0;o<n.length;o++)n[o](...t)}},removeListener:function(e,t){if(!this.handlers[e])return;const n=this.handlers[e];if(!t)n.length=0;else if(n.length)for(let o=0;o<n.length;o++)n[o]===t&&this.handlers[e].splice(o,1)}}}const j="http://www.w3.org/2000/svg",ae=function(e){const t=e.clientWidth,n=e.clientHeight,o=e.dataset,s=Number(o.x),i=Number(o.y),l=o.anchor;let c=s;l==="middle"?c=s-t/2:l==="end"&&(c=s-t),e.style.left=`${c}px`,e.style.top=`${i-n/2}px`,e.style.visibility="visible"},ke=function(e,t,n,o){const{anchor:s="middle",color:i,dataType:l,svgId:c}=o,r=document.createElement("div");r.className="svg-label",r.style.color=i||"#666";const a="label-"+c;return r.id=a,r.innerHTML=e,r.dataset.type=l,r.dataset.svgId=c,r.dataset.x=t.toString(),r.dataset.y=n.toString(),r.dataset.anchor=s,r},Ue=function(e,t,n){const o=document.createElementNS(j,"path");return A(o,{d:e,stroke:t||"#666",fill:"none","stroke-width":n}),o},te=function(e){const t=document.createElementNS(j,"svg");return t.setAttribute("class",e),t.setAttribute("overflow","visible"),t},Je=function(){const e=document.createElementNS(j,"line");return e.setAttribute("stroke","#4dc4ff"),e.setAttribute("fill","none"),e.setAttribute("stroke-width","2"),e.setAttribute("opacity","0.45"),e},wn=function(e,t,n,o){const s=document.createElementNS(j,"g");return[{name:"line",d:e},{name:"arrow1",d:t},{name:"arrow2",d:n}].forEach((l,c)=>{const r=l.d,a=document.createElementNS(j,"path"),d={d:r,stroke:o?.stroke||"rgb(227, 125, 116)",fill:"none","stroke-linecap":o?.strokeLinecap||"cap","stroke-width":String(o?.strokeWidth||"2")};o?.opacity!==void 0&&(d.opacity=String(o.opacity)),A(a,d),c===0&&a.setAttribute("stroke-dasharray",o?.strokeDasharray||"8,2");const h=document.createElementNS(j,"path");A(h,{d:r,stroke:"transparent",fill:"none","stroke-width":"15"}),s.appendChild(h),s.appendChild(a),s[l.name]=a}),s},Ze=function(e,t,n){if(!t)return;const o=n.label,s=t.cloneNode(!0);e.nodes.appendChild(s),s.id="input-box",s.textContent=o,s.contentEditable="plaintext-only",s.spellcheck=!1,s.style.cssText=`
-    left:${t.style.left};
-    top:${t.style.top}; 
+var MindElixir = (function(exports) {
+  "use strict";
+  const LEFT = 0;
+  const RIGHT = 1;
+  const SIDE = 2;
+  const DOWN = 3;
+  const THEME = {
+    name: "Latte",
+    type: "light",
+    palette: ["#dd7878", "#ea76cb", "#8839ef", "#e64553", "#fe640b", "#df8e1d", "#40a02b", "#209fb5", "#1e66f5", "#7287fd"],
+    cssVar: {
+      "--node-gap-x": "30px",
+      "--node-gap-y": "10px",
+      "--main-gap-x": "65px",
+      "--main-gap-y": "45px",
+      "--root-radius": "30px",
+      "--main-radius": "20px",
+      "--root-color": "#ffffff",
+      "--root-bgcolor": "#4c4f69",
+      "--root-border-color": "rgba(0, 0, 0, 0)",
+      "--main-border": "",
+      // you can customize, it will fallback to 2px solid main-color
+      "--main-color": "#444446",
+      "--main-bgcolor": "#ffffff",
+      "--main-bgcolor-transparent": "rgba(255, 255, 255, 0.8)",
+      "--topic-padding": "3px",
+      "--color": "#777777",
+      "--bgcolor": "#f6f6f6",
+      "--selected": "#4dc4ff",
+      "--accent-color": "#e64553",
+      "--panel-color": "#444446",
+      "--panel-bgcolor": "#ffffff",
+      "--panel-border-color": "#eaeaea",
+      "--map-padding": "50px 80px"
+    }
+  };
+  const DARK_THEME = {
+    name: "Dark",
+    type: "dark",
+    palette: ["#848FA0", "#748BE9", "#D2F9FE", "#4145A5", "#789AFA", "#706CF4", "#EF987F", "#775DD5", "#FCEECF", "#DA7FBC"],
+    cssVar: {
+      "--node-gap-x": "30px",
+      "--node-gap-y": "10px",
+      "--main-gap-x": "65px",
+      "--main-gap-y": "45px",
+      "--root-radius": "30px",
+      "--main-radius": "20px",
+      "--root-color": "#ffffff",
+      "--root-bgcolor": "#2d3748",
+      "--root-border-color": "rgba(255, 255, 255, 0.1)",
+      "--main-border": "",
+      "--main-color": "#ffffff",
+      "--main-bgcolor": "#4c4f69",
+      "--main-bgcolor-transparent": "rgba(76, 79, 105, 0.8)",
+      "--topic-padding": "3px",
+      "--color": "#cccccc",
+      "--bgcolor": "#252526",
+      "--selected": "#4dc4ff",
+      "--accent-color": "#789AFA",
+      "--panel-color": "#ffffff",
+      "--panel-bgcolor": "#2d3748",
+      "--panel-border-color": "#696969",
+      "--map-padding": "50px 80px"
+    }
+  };
+  function encodeHTML(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  }
+  const getObjById = function(id, data) {
+    if (data.id === id) {
+      return data;
+    } else if (data.children && data.children.length) {
+      for (let i = 0; i < data.children.length; i++) {
+        const res = getObjById(id, data.children[i]);
+        if (res) return res;
+      }
+      return null;
+    } else {
+      return null;
+    }
+  };
+  const fillParent = (data, parent) => {
+    data.parent = parent;
+    if (data.children) {
+      for (let i = 0; i < data.children.length; i++) {
+        fillParent(data.children[i], data);
+      }
+    }
+  };
+  const setExpand = (node, isExpand, level) => {
+    node.expanded = isExpand;
+    if (node.children) {
+      if (level === void 0 || level > 0) {
+        const nextLevel = level !== void 0 ? level - 1 : void 0;
+        node.children.forEach((child) => {
+          setExpand(child, isExpand, nextLevel);
+        });
+      } else {
+        node.children.forEach((child) => {
+          setExpand(child, false);
+        });
+      }
+    }
+  };
+  function refreshIds(data) {
+    data.id = generateUUID();
+    if (data.children) {
+      for (let i = 0; i < data.children.length; i++) {
+        refreshIds(data.children[i]);
+      }
+    }
+  }
+  function getArrowPoints(p3x, p3y, p4x, p4y) {
+    const deltax = p4x - p3x;
+    const deltay = p4y - p3y;
+    const angleRad = Math.atan2(deltay, deltax);
+    const angleDeg = angleRad * 180 / Math.PI;
+    const arrowLength = 12;
+    const arrowAngle = 30;
+    const a1Rad = (angleDeg + 180 - arrowAngle) * Math.PI / 180;
+    const a2Rad = (angleDeg + 180 + arrowAngle) * Math.PI / 180;
+    return {
+      x1: p4x + Math.cos(a1Rad) * arrowLength,
+      y1: p4y + Math.sin(a1Rad) * arrowLength,
+      x2: p4x + Math.cos(a2Rad) * arrowLength,
+      y2: p4y + Math.sin(a2Rad) * arrowLength
+    };
+  }
+  function generateUUID() {
+    return ((/* @__PURE__ */ new Date()).getTime().toString(16) + Math.random().toString(16).substring(2)).substring(2, 18);
+  }
+  const generateNewObj = function() {
+    const id = generateUUID();
+    return {
+      topic: this.newTopicName,
+      id
+    };
+  };
+  function deepClone(obj) {
+    const deepCloneObj = JSON.parse(
+      JSON.stringify(obj, (k, v) => {
+        if (k === "parent") return void 0;
+        return v;
+      })
+    );
+    return deepCloneObj;
+  }
+  const getOffsetLT = (parent, child) => {
+    let offsetLeft = 0;
+    let offsetTop = 0;
+    while (child && child !== parent) {
+      offsetLeft += child.offsetLeft;
+      offsetTop += child.offsetTop;
+      child = child.offsetParent;
+    }
+    return { offsetLeft, offsetTop };
+  };
+  const setAttributes = (el, attrs) => {
+    for (const key in attrs) {
+      el.setAttribute(key, attrs[key]);
+    }
+  };
+  const isTopic = (target) => {
+    return target ? target.tagName === "ME-TPC" : false;
+  };
+  const unionTopics = (nodes) => {
+    const selected = new Set(nodes.map((node) => node.nodeObj));
+    return nodes.filter((node) => node.nodeObj.parent).filter((node) => {
+      let parent = node.nodeObj.parent;
+      while (parent) {
+        if (selected.has(parent)) return false;
+        parent = parent.parent;
+      }
+      return true;
+    });
+  };
+  const getTranslate = (styleText) => {
+    const regex = /translate3d\(([^,]+),\s*([^,]+)/;
+    const match = styleText.match(regex);
+    return match ? { x: parseFloat(match[1]), y: parseFloat(match[2]) } : { x: 0, y: 0 };
+  };
+  const on$1 = function(list) {
+    for (let i = 0; i < list.length; i++) {
+      const { dom, evt, func } = list[i];
+      dom.addEventListener(evt, func);
+    }
+    return function off2() {
+      for (let i = 0; i < list.length; i++) {
+        const { dom, evt, func } = list[i];
+        dom.removeEventListener(evt, func);
+      }
+    };
+  };
+  const getDistance = (p1, p2) => {
+    const dx = p1.x - p2.x;
+    const dy = p1.y - p2.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  };
+  const insertPreview = function(tpc, insertType) {
+    if (!insertType) {
+      clearPreview(tpc);
+      return tpc;
+    }
+    let el = tpc.querySelector(".insert-preview");
+    const className = `insert-preview ${insertType} show`;
+    if (!el) {
+      el = document.createElement("div");
+      tpc.appendChild(el);
+    }
+    el.className = className;
+    return tpc;
+  };
+  const clearPreview = function(el) {
+    if (!el) return;
+    const query = el.querySelectorAll(".insert-preview");
+    for (const queryElement of query || []) {
+      queryElement.remove();
+    }
+  };
+  const canMove = function(el, dragged) {
+    for (const node of dragged) {
+      const isContain = node.parentElement.parentElement.contains(el);
+      const ok = el && el.tagName === "ME-TPC" && el !== node && !isContain && el.nodeObj.parent;
+      if (!ok) return false;
+    }
+    return true;
+  };
+  const createGhost = function(mei) {
+    const ghost = document.createElement("div");
+    ghost.className = "mind-elixir-ghost";
+    mei.container.appendChild(ghost);
+    return ghost;
+  };
+  class EdgeMoveController {
+    mind;
+    isMoving = false;
+    interval = null;
+    speed = 20;
+    constructor(mind) {
+      this.mind = mind;
+    }
+    move(dx, dy) {
+      if (this.isMoving) return;
+      this.isMoving = true;
+      this.interval = setInterval(() => {
+        this.mind.move(dx * this.speed * this.mind.scaleVal, dy * this.speed * this.mind.scaleVal);
+      }, 100);
+    }
+    stop() {
+      this.isMoving = false;
+      if (this.interval) {
+        clearInterval(this.interval);
+        this.interval = null;
+      }
+    }
+  }
+  function createNodeDragState(mind) {
+    return {
+      isDragging: false,
+      insertType: null,
+      meet: null,
+      ghost: createGhost(mind),
+      edgeMoveController: new EdgeMoveController(mind),
+      startX: 0,
+      startY: 0,
+      pointerId: null
+    };
+  }
+  const DRAG_THRESHOLD = 5;
+  function handleNodeDragStart(mind, state, e, immediate = false) {
+    if (mind.spacePressed) return false;
+    const target = e.target;
+    if (target?.tagName !== "ME-TPC") return false;
+    if (!target.nodeObj.parent) return false;
+    state.startX = e.clientX;
+    state.startY = e.clientY;
+    state.pointerId = e.pointerId;
+    mind.dragged = mind.currentNodes;
+    if (immediate) {
+      showDragGhost(mind, state);
+      const rect = mind.container.getBoundingClientRect();
+      updateGhostPosition(state.ghost, e.clientX - rect.x, e.clientY - rect.y);
+    }
+    return true;
+  }
+  function updateGhostPosition(ghost, x, y) {
+    ghost.style.transform = `translate(${x - 10}px, ${y - 10}px)`;
+    ghost.style.display = "block";
+  }
+  function showDragGhost(mind, state) {
+    const { dragged } = mind;
+    if (!dragged) return;
+    const activeElement = document.activeElement;
+    if (activeElement && activeElement.isContentEditable) {
+      activeElement.blur();
+    }
+    state.isDragging = true;
+    if (dragged.length > 1) {
+      state.ghost.innerHTML = dragged.length + "";
+    } else {
+      state.ghost.innerHTML = dragged[0].innerHTML;
+    }
+    for (const node of dragged) {
+      node.parentElement.parentElement.style.opacity = "0.5";
+    }
+    mind.panHelper.clear();
+  }
+  function handleNodeDragMove(mind, state, e) {
+    const { dragged } = mind;
+    if (!dragged || state.pointerId !== e.pointerId) return;
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    if (!state.isDragging && distance > DRAG_THRESHOLD) {
+      showDragGhost(mind, state);
+    }
+    if (!state.isDragging) return;
+    const rect = mind.container.getBoundingClientRect();
+    updateGhostPosition(state.ghost, e.clientX - rect.x, e.clientY - rect.y);
+    if (e.clientX < rect.x + 50) {
+      state.edgeMoveController.move(1, 0);
+    } else if (e.clientX > rect.x + rect.width - 50) {
+      state.edgeMoveController.move(-1, 0);
+    } else if (e.clientY < rect.y + 50) {
+      state.edgeMoveController.move(0, 1);
+    } else if (e.clientY > rect.y + rect.height - 50) {
+      state.edgeMoveController.move(0, -1);
+    } else {
+      state.edgeMoveController.stop();
+    }
+    clearPreview(state.meet);
+    const threshold = 12 * mind.scaleVal;
+    if (mind.direction === 3) {
+      const leftMeet = document.elementFromPoint(e.clientX - threshold, e.clientY);
+      if (canMove(leftMeet, dragged)) {
+        state.meet = leftMeet;
+        const rect2 = leftMeet.getBoundingClientRect();
+        if (e.clientX > rect2.x + rect2.width) {
+          state.insertType = "after";
+        } else {
+          state.insertType = "in";
+        }
+      } else {
+        const rightMeet = document.elementFromPoint(e.clientX + threshold, e.clientY);
+        if (canMove(rightMeet, dragged)) {
+          state.meet = rightMeet;
+          const rect2 = rightMeet.getBoundingClientRect();
+          if (e.clientX < rect2.x) {
+            state.insertType = "before";
+          } else {
+            state.insertType = "in";
+          }
+        } else {
+          state.insertType = null;
+          state.meet = null;
+        }
+      }
+      if (state.meet) {
+        insertPreview(state.meet, state.insertType);
+      }
+      return;
+    }
+    const topMeet = document.elementFromPoint(e.clientX, e.clientY - threshold);
+    if (canMove(topMeet, dragged)) {
+      state.meet = topMeet;
+      const rect2 = topMeet.getBoundingClientRect();
+      const y = rect2.y;
+      if (e.clientY > y + rect2.height) {
+        state.insertType = "after";
+      } else {
+        state.insertType = "in";
+      }
+    } else {
+      const bottomMeet = document.elementFromPoint(e.clientX, e.clientY + threshold);
+      if (canMove(bottomMeet, dragged)) {
+        state.meet = bottomMeet;
+        const rect2 = bottomMeet.getBoundingClientRect();
+        const y = rect2.y;
+        if (e.clientY < y) {
+          state.insertType = "before";
+        } else {
+          state.insertType = "in";
+        }
+      } else {
+        state.insertType = null;
+        state.meet = null;
+      }
+    }
+    if (state.meet) {
+      insertPreview(state.meet, state.insertType);
+    }
+  }
+  function handleNodeDragEnd(mind, state, e) {
+    const { dragged } = mind;
+    if (!dragged || state.pointerId !== e.pointerId) return;
+    state.edgeMoveController.stop();
+    for (const node of dragged) {
+      node.parentElement.parentElement.style.opacity = "1";
+    }
+    state.ghost.style.display = "none";
+    state.ghost.innerHTML = "";
+    if (state.isDragging && state.meet) {
+      clearPreview(state.meet);
+      if (state.insertType === "before") {
+        mind.moveNodeBefore(dragged, state.meet);
+      } else if (state.insertType === "after") {
+        mind.moveNodeAfter(dragged, state.meet);
+      } else if (state.insertType === "in") {
+        mind.moveNodeIn(dragged, state.meet);
+      }
+    }
+    mind.dragged = null;
+    state.isDragging = false;
+    state.insertType = null;
+    state.meet = null;
+    state.pointerId = null;
+  }
+  function handleNodeDragCancel(mind, state) {
+    const { dragged } = mind;
+    if (!dragged) return;
+    state.edgeMoveController.stop();
+    for (const node of dragged) {
+      node.parentElement.parentElement.style.opacity = "1";
+    }
+    if (state.meet) {
+      clearPreview(state.meet);
+    }
+    state.ghost.style.display = "none";
+    state.ghost.innerHTML = "";
+    mind.dragged = null;
+    state.isDragging = false;
+    state.insertType = null;
+    state.meet = null;
+    state.pointerId = null;
+  }
+  function nodeDraggable(_mind) {
+    return () => {
+    };
+  }
+  const DirectionClass = {
+    LHS: "lhs",
+    RHS: "rhs",
+    DOWN: "down"
+  };
+  const layout = function() {
+    this.nodes.innerHTML = "";
+    this.nodes.className = this.direction === DOWN ? "down" : "";
+    const tpc = this.createTopic(this.nodeData);
+    shapeTpc.call(this, tpc, this.nodeData);
+    tpc.draggable = false;
+    const root = document.createElement("me-root");
+    root.appendChild(tpc);
+    const mainNodes = this.nodeData.children || [];
+    if (this.direction === SIDE) {
+      let lcount = 0;
+      let rcount = 0;
+      mainNodes.map((node) => {
+        if (node.direction === LEFT) {
+          lcount += 1;
+        } else if (node.direction === RIGHT) {
+          rcount += 1;
+        } else {
+          if (lcount <= rcount) {
+            node.direction = LEFT;
+            lcount += 1;
+          } else {
+            node.direction = RIGHT;
+            rcount += 1;
+          }
+        }
+      });
+    }
+    layoutMainNode(this, mainNodes, root);
+  };
+  const layoutMainNode = function(mei, data, root) {
+    if (mei.direction === DOWN) {
+      const downPart = document.createElement("me-main");
+      downPart.className = DirectionClass.DOWN;
+      for (let i = 0; i < data.length; i++) {
+        const { grp: w } = mei.createWrapper(data[i]);
+        downPart.appendChild(w);
+      }
+      mei.nodes.appendChild(root);
+      mei.nodes.appendChild(downPart);
+      mei.nodes.appendChild(mei.lines);
+      mei.nodes.appendChild(mei.labelContainer);
+      return;
+    }
+    const leftPart = document.createElement("me-main");
+    leftPart.className = DirectionClass.LHS;
+    const rightPart = document.createElement("me-main");
+    rightPart.className = DirectionClass.RHS;
+    for (let i = 0; i < data.length; i++) {
+      const nodeObj = data[i];
+      const { grp: w } = mei.createWrapper(nodeObj);
+      if (mei.direction === SIDE) {
+        if (nodeObj.direction === LEFT) {
+          leftPart.appendChild(w);
+        } else {
+          rightPart.appendChild(w);
+        }
+      } else if (mei.direction === LEFT) {
+        leftPart.appendChild(w);
+      } else {
+        rightPart.appendChild(w);
+      }
+    }
+    mei.nodes.appendChild(leftPart);
+    mei.nodes.appendChild(root);
+    mei.nodes.appendChild(rightPart);
+    mei.nodes.appendChild(mei.lines);
+    mei.nodes.appendChild(mei.labelContainer);
+  };
+  const layoutChildren = function(mei, data) {
+    const chldr = document.createElement("me-children");
+    for (let i = 0; i < data.length; i++) {
+      const nodeObj = data[i];
+      const { grp } = mei.createWrapper(nodeObj);
+      chldr.appendChild(grp);
+    }
+    return chldr;
+  };
+  const findEle = function(id, el) {
+    const scope = this?.el ? this.el : el ? el : document;
+    const ele = scope.querySelector(`[data-nodeid="me${id}"]`);
+    if (!ele) throw new Error(`FindEle: Node ${id} not found, maybe it's collapsed.`);
+    return ele;
+  };
+  const shapeTpc = function(tpc, nodeObj) {
+    tpc.innerHTML = "";
+    if (nodeObj.style) {
+      const style = nodeObj.style;
+      for (const key in style) {
+        tpc.style[key] = style[key];
+      }
+    }
+    if (nodeObj.dangerouslySetInnerHTML) {
+      tpc.innerHTML = nodeObj.dangerouslySetInnerHTML;
+      return;
+    }
+    if (nodeObj.image) {
+      const img = nodeObj.image;
+      if (img.url && img.width && img.height) {
+        const imgEl = document.createElement("img");
+        imgEl.src = this.imageProxy ? this.imageProxy(img.url) : img.url;
+        imgEl.style.width = img.width + "px";
+        imgEl.style.height = img.height + "px";
+        if (img.fit) imgEl.style.objectFit = img.fit;
+        tpc.appendChild(imgEl);
+        tpc.image = imgEl;
+      }
+    } else if (tpc.image) {
+      tpc.image = void 0;
+    }
+    {
+      const textEl = document.createElement("span");
+      textEl.className = "text";
+      if (this.markdown) {
+        textEl.innerHTML = this.markdown(nodeObj.topic, nodeObj);
+      } else {
+        textEl.textContent = nodeObj.topic;
+      }
+      tpc.appendChild(textEl);
+      tpc.text = textEl;
+    }
+    if (nodeObj.hyperLink) {
+      const linkEl = document.createElement("a");
+      linkEl.className = "hyper-link";
+      linkEl.target = "_blank";
+      linkEl.innerText = "🔗";
+      linkEl.href = nodeObj.hyperLink;
+      tpc.appendChild(linkEl);
+      tpc.link = linkEl;
+    } else if (tpc.link) {
+      tpc.link = void 0;
+    }
+    if (nodeObj.icons && nodeObj.icons.length) {
+      const iconsEl = document.createElement("span");
+      iconsEl.className = "icons";
+      iconsEl.innerHTML = nodeObj.icons.map((icon) => `<span>${encodeHTML(icon)}</span>`).join("");
+      tpc.appendChild(iconsEl);
+      tpc.icons = iconsEl;
+    } else if (tpc.icons) {
+      tpc.icons = void 0;
+    }
+    if (nodeObj.tags && nodeObj.tags.length) {
+      const tagsEl = document.createElement("div");
+      tagsEl.className = "tags";
+      nodeObj.tags.forEach((tag) => {
+        const span = document.createElement("span");
+        if (typeof tag === "string") {
+          span.textContent = tag;
+        } else {
+          span.textContent = tag.text;
+          if (tag.className) {
+            span.className = tag.className;
+          }
+          if (tag.style) {
+            Object.assign(span.style, tag.style);
+          }
+        }
+        tagsEl.appendChild(span);
+      });
+      tpc.appendChild(tagsEl);
+      tpc.tags = tagsEl;
+    } else if (tpc.tags) {
+      tpc.tags = void 0;
+    }
+  };
+  const createWrapper = function(nodeObj, omitChildren) {
+    const grp = document.createElement("me-wrapper");
+    const { p, tpc } = this.createParent(nodeObj);
+    grp.appendChild(p);
+    if (!omitChildren && nodeObj.children && nodeObj.children.length > 0) {
+      const expander = createExpander(nodeObj.expanded);
+      p.appendChild(expander);
+      if (nodeObj.expanded !== false) {
+        const children = layoutChildren(this, nodeObj.children);
+        grp.appendChild(children);
+      }
+    }
+    return { grp, top: p, tpc };
+  };
+  const createParent = function(nodeObj) {
+    const p = document.createElement("me-parent");
+    const tpc = this.createTopic(nodeObj);
+    shapeTpc.call(this, tpc, nodeObj);
+    p.appendChild(tpc);
+    return { p, tpc };
+  };
+  const createChildren = function(wrappers) {
+    const children = document.createElement("me-children");
+    children.append(...wrappers);
+    return children;
+  };
+  const createTopic = function(nodeObj) {
+    const topic = document.createElement("me-tpc");
+    topic.nodeObj = nodeObj;
+    topic.dataset.nodeid = "me" + nodeObj.id;
+    return topic;
+  };
+  function selectText(div) {
+    const range = document.createRange();
+    range.selectNodeContents(div);
+    const getSelection = window.getSelection();
+    if (getSelection) {
+      getSelection.removeAllRanges();
+      getSelection.addRange(range);
+    }
+  }
+  const editTopic = function(el) {
+    if (!el) return;
+    const div = document.createElement("div");
+    const node = el.nodeObj;
+    const originalContent = node.topic;
+    const { offsetLeft, offsetTop } = getOffsetLT(this.nodes, el);
+    this.nodes.appendChild(div);
+    div.id = "input-box";
+    div.textContent = originalContent;
+    div.contentEditable = "plaintext-only";
+    div.spellcheck = false;
+    const style = getComputedStyle(el);
+    div.style.cssText = `
+  left: ${offsetLeft}px;
+  top: ${offsetTop}px;
+  min-width:${el.offsetWidth - 8}px;
+  color:${style.color};
+  font-size:${style.fontSize};
+  padding:${style.padding};
+  margin:${style.margin}; 
+  background-color:${style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor};
+  border: ${style.border};
+  border-radius:${style.borderRadius}; `;
+    if (this.direction === LEFT) div.style.right = "0";
+    el.style.opacity = "0";
+    selectText(div);
+    this.bus.fire("operation", {
+      name: "beginEdit",
+      obj: el.nodeObj
+    });
+    div.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.isComposing) return;
+      const key = e.key;
+      if (key === "Enter" || key === "Tab") {
+        if (e.shiftKey) return;
+        e.preventDefault();
+        div.blur();
+        this.container.focus();
+      } else if (key === "Escape") {
+        e.preventDefault();
+        div.textContent = originalContent;
+        div.blur();
+        this.container.focus();
+      }
+    });
+    div.addEventListener("blur", () => {
+      if (!div) return;
+      el.style.opacity = "1";
+      const inputContent = div.innerText?.trim() || "";
+      div.remove();
+      if (inputContent === originalContent || inputContent === "") return;
+      node.topic = inputContent;
+      if (this.markdown) {
+        el.text.innerHTML = this.markdown(node.topic, node);
+      } else {
+        el.text.textContent = inputContent;
+      }
+      this.linkDiv();
+      this.bus.fire("operation", {
+        name: "finishEdit",
+        obj: node,
+        origin: originalContent
+      });
+    });
+  };
+  const createExpander = function(expanded) {
+    const expander = document.createElement("me-epd");
+    expander.expanded = expanded !== false;
+    expander.className = expanded !== false ? "minus" : "";
+    return expander;
+  };
+  const getSibling = (obj) => {
+    const siblings = obj.parent?.children;
+    const index = siblings?.indexOf(obj) ?? 0;
+    return { siblings, index };
+  };
+  function removeNodeObj(obj) {
+    const { siblings, index } = getSibling(obj);
+    if (siblings === void 0) return 0;
+    siblings.splice(index, 1);
+    return siblings.length;
+  }
+  function insertNodeObj(newObj, type, obj) {
+    const { siblings, index } = getSibling(obj);
+    if (siblings === void 0) return;
+    if (type === "before") {
+      siblings.splice(index, 0, newObj);
+    } else {
+      siblings.splice(index + 1, 0, newObj);
+    }
+  }
+  function insertParentNodeObj(obj, newObj) {
+    const { siblings, index } = getSibling(obj);
+    if (siblings === void 0) return;
+    siblings[index] = newObj;
+    newObj.children = [obj];
+  }
+  function moveNodeObj(type, from, to) {
+    removeNodeObj(from);
+    if (!to.parent?.parent) {
+      from.direction = to.direction;
+    }
+    if (type === "in") {
+      if (to.children) to.children.push(from);
+      else to.children = [from];
+    } else {
+      if (from.direction !== void 0) from.direction = to.direction;
+      const { siblings, index } = getSibling(to);
+      if (siblings === void 0) return;
+      if (type === "before") {
+        siblings.splice(index, 0, from);
+      } else {
+        siblings.splice(index + 1, 0, from);
+      }
+    }
+  }
+  const judgeDirection = function({ map: map2, direction }, obj) {
+    if (direction === LEFT) {
+      return LEFT;
+    } else if (direction === RIGHT) {
+      return RIGHT;
+    } else if (direction === DOWN) {
+      return DOWN;
+    } else if (direction === SIDE) {
+      const l = map2.querySelector(".lhs")?.childElementCount || 0;
+      const r = map2.querySelector(".rhs")?.childElementCount || 0;
+      if (l <= r) {
+        obj.direction = LEFT;
+        return LEFT;
+      } else {
+        obj.direction = RIGHT;
+        return RIGHT;
+      }
+    }
+  };
+  const addChildDom = function(mei, to, wrapper) {
+    const tpc = wrapper.children[0].children[0];
+    const top = to.parentElement;
+    if (top.tagName === "ME-PARENT") {
+      rmSubline(tpc);
+      if (top.children[1]) {
+        top.nextSibling.appendChild(wrapper);
+      } else {
+        const c = mei.createChildren([wrapper]);
+        top.appendChild(createExpander(true));
+        top.insertAdjacentElement("afterend", c);
+      }
+      mei.linkDiv(wrapper.offsetParent);
+    } else if (top.tagName === "ME-ROOT") {
+      const direction = judgeDirection(mei, tpc.nodeObj);
+      if (direction === DOWN) {
+        mei.container.querySelector("me-main.down")?.appendChild(wrapper);
+      } else if (direction === LEFT) {
+        mei.container.querySelector(".lhs")?.appendChild(wrapper);
+      } else {
+        mei.container.querySelector(".rhs")?.appendChild(wrapper);
+      }
+      mei.linkDiv();
+    }
+  };
+  const removeNodeDom = function(tpc, siblingLength) {
+    const p = tpc.parentNode;
+    if (siblingLength === 0) {
+      const c = p.parentNode.parentNode;
+      if (c.tagName !== "ME-MAIN") {
+        c.previousSibling.children[1].remove();
+        c.remove();
+      }
+    }
+    p.parentNode.remove();
+  };
+  const typeMap = {
+    before: "beforebegin",
+    after: "afterend"
+  };
+  const rmSubline = function(tpc) {
+    const mainNode = tpc.parentElement.parentElement;
+    const lc = mainNode.lastElementChild;
+    if (lc?.tagName === "svg") lc?.remove();
+  };
+  const reshapeNode = function(tpc, patchData) {
+    const nodeObj = tpc.nodeObj;
+    const origin = deepClone(nodeObj);
+    if (origin.style && patchData.style) {
+      patchData.style = Object.assign(origin.style, patchData.style);
+    }
+    const newObj = Object.assign(nodeObj, patchData);
+    shapeTpc.call(this, tpc, newObj);
+    this.linkDiv();
+    this.bus.fire("operation", {
+      name: "reshapeNode",
+      obj: newObj,
+      origin
+    });
+  };
+  const addChildFunc = function(mei, tpc, node) {
+    if (!tpc) return null;
+    const nodeObj = tpc.nodeObj;
+    if (nodeObj.expanded === false) {
+      mei.expandNode(tpc, true);
+      tpc = mei.findEle(nodeObj.id);
+    }
+    const newNodeObj = node || mei.generateNewObj();
+    if (nodeObj.children) nodeObj.children.push(newNodeObj);
+    else nodeObj.children = [newNodeObj];
+    fillParent(mei.nodeData);
+    const { grp, top: newTop } = mei.createWrapper(newNodeObj);
+    addChildDom(mei, tpc, grp);
+    return { newTop, newNodeObj };
+  };
+  const insertSibling = function(type, el, node) {
+    const nodeEle = el || this.currentNode;
+    if (!nodeEle) return;
+    const nodeObj = nodeEle.nodeObj;
+    if (!nodeObj.parent) {
+      this.addChild();
+      return;
+    } else if (!nodeObj.parent?.parent && this.direction === 2) {
+      const l = this.map.querySelector(".lhs")?.childElementCount || 0;
+      const r = this.map.querySelector(".rhs")?.childElementCount || 0;
+      if (!l || !r) {
+        this.addChild(this.findEle(nodeObj.parent.id), node);
+        return;
+      }
+    }
+    const newNodeObj = node || this.generateNewObj();
+    if (!nodeObj.parent?.parent) {
+      const direction = nodeEle.closest("me-main").className === DirectionClass.LHS ? LEFT : RIGHT;
+      newNodeObj.direction = direction;
+    }
+    insertNodeObj(newNodeObj, type, nodeObj);
+    fillParent(this.nodeData);
+    const t = nodeEle.parentElement;
+    const { grp, top } = this.createWrapper(newNodeObj);
+    t.parentElement.insertAdjacentElement(typeMap[type], grp);
+    this.linkDiv(grp.offsetParent);
+    if (!node) {
+      this.editTopic(top.firstChild);
+    }
+    this.bus.fire("operation", {
+      name: "insertSibling",
+      type,
+      obj: newNodeObj
+    });
+    this.selectNode(top.firstChild, true);
+  };
+  const insertParent = function(el, node) {
+    const nodeEle = el || this.currentNode;
+    if (!nodeEle) return;
+    rmSubline(nodeEle);
+    const nodeObj = nodeEle.nodeObj;
+    if (!nodeObj.parent) {
+      return;
+    }
+    const newNodeObj = node || this.generateNewObj();
+    if (!nodeObj.parent?.parent) {
+      const direction = nodeEle.closest("me-main").className === DirectionClass.LHS ? LEFT : RIGHT;
+      newNodeObj.direction = direction;
+    }
+    insertParentNodeObj(nodeObj, newNodeObj);
+    fillParent(this.nodeData);
+    const grp0 = nodeEle.parentElement.parentElement;
+    const { grp, top } = this.createWrapper(newNodeObj, true);
+    top.appendChild(createExpander(true));
+    grp0.insertAdjacentElement("afterend", grp);
+    const c = this.createChildren([grp0]);
+    top.insertAdjacentElement("afterend", c);
+    this.linkDiv();
+    if (!node) {
+      this.editTopic(top.firstChild);
+    }
+    this.bus.fire("operation", {
+      name: "insertParent",
+      obj: newNodeObj
+    });
+    this.selectNode(top.firstChild, true);
+  };
+  const addChild = function(el, node) {
+    const nodeEle = el || this.currentNode;
+    if (!nodeEle) return;
+    const res = addChildFunc(this, nodeEle, node);
+    if (!res) return;
+    const { newTop, newNodeObj } = res;
+    this.bus.fire("operation", {
+      name: "addChild",
+      obj: newNodeObj
+    });
+    if (!node) {
+      this.editTopic(newTop.firstChild);
+    }
+    this.selectNode(newTop.firstChild, true);
+  };
+  const copyNode = function(node, to) {
+    const deepCloneObj = deepClone(node.nodeObj);
+    refreshIds(deepCloneObj);
+    const res = addChildFunc(this, to, deepCloneObj);
+    if (!res) return;
+    const { newNodeObj } = res;
+    this.bus.fire("operation", {
+      name: "copyNode",
+      obj: newNodeObj
+    });
+    this.selectNode(this.findEle(newNodeObj.id));
+  };
+  const copyNodes = function(tpcs, to) {
+    const objs = [];
+    for (let i = 0; i < tpcs.length; i++) {
+      const node = tpcs[i];
+      const deepCloneObj = deepClone(node.nodeObj);
+      refreshIds(deepCloneObj);
+      const res = addChildFunc(this, to, deepCloneObj);
+      if (!res) return;
+      const { newNodeObj } = res;
+      objs.push(newNodeObj);
+    }
+    this.bus.fire("operation", {
+      name: "copyNodes",
+      objs
+    });
+    this.unselectNodes(this.currentNodes);
+    this.selectNodes(objs.map((obj) => this.findEle(obj.id)));
+  };
+  const getMoveTarget = function(mei, obj, delta) {
+    const siblings = obj.parent?.children;
+    if (siblings === void 0) return void 0;
+    const sameSideOnly = mei.direction === SIDE && !obj.parent?.parent;
+    const match = (sibling) => !sameSideOnly || sibling.direction === obj.direction;
+    let prev;
+    let hit = false;
+    for (const sibling of siblings) {
+      if (!match(sibling)) continue;
+      if (sibling === obj) {
+        if (delta === -1) return prev ? { to: prev, type: "before" } : void 0;
+        hit = true;
+        continue;
+      }
+      if (hit) return { to: sibling, type: "after" };
+      prev = sibling;
+    }
+    return void 0;
+  };
+  const moveUpNode = function(el) {
+    const nodeEle = el || this.currentNode;
+    if (!nodeEle) return;
+    const obj = nodeEle.nodeObj;
+    if (!obj.parent) return;
+    const target = getMoveTarget(this, obj, -1);
+    if (!target) return;
+    moveNode([nodeEle], target.type, this.findEle(target.to.id), this);
+  };
+  const moveDownNode = function(el) {
+    const nodeEle = el || this.currentNode;
+    if (!nodeEle) return;
+    const obj = nodeEle.nodeObj;
+    if (!obj.parent) return;
+    const target = getMoveTarget(this, obj, 1);
+    if (!target) return;
+    moveNode([nodeEle], target.type, this.findEle(target.to.id), this);
+  };
+  const removeNodes = function(tpcs) {
+    tpcs = unionTopics(tpcs);
+    if (tpcs.length === 0) return;
+    for (const tpc of tpcs) {
+      const nodeObj = tpc.nodeObj;
+      const siblingLength = removeNodeObj(nodeObj);
+      removeNodeDom(tpc, siblingLength);
+    }
+    const last = tpcs[tpcs.length - 1];
+    this.selectNode(this.findEle(last.nodeObj.parent.id));
+    this.linkDiv();
+    this.bus.fire("operation", {
+      name: "removeNodes",
+      objs: tpcs.map((tpc) => tpc.nodeObj)
+    });
+  };
+  const moveNode = (from, type, to, mei) => {
+    from = unionTopics(from);
+    let toObj = to.nodeObj;
+    if (type === "in" && toObj.expanded === false) {
+      mei.expandNode(to, true);
+      to = mei.findEle(toObj.id);
+      toObj = to.nodeObj;
+    }
+    if (type === "after") {
+      from = from.reverse();
+    }
+    const c = /* @__PURE__ */ new Set();
+    for (const f of from) {
+      const obj = f.nodeObj;
+      moveNodeObj(type, obj, toObj);
+      fillParent(mei.nodeData);
+      if (type === "in") {
+        const fromTop = f.parentElement;
+        const fromWrp = fromTop.parentElement;
+        const fromChildren = fromWrp.parentElement;
+        addChildDom(mei, to, fromWrp);
+        c.add(fromChildren);
+      } else {
+        rmSubline(f);
+        const fromWrp = f.parentElement.parentNode;
+        c.add(fromWrp.parentElement);
+        const toWrp = to.parentElement.parentNode;
+        toWrp.insertAdjacentElement(typeMap[type], fromWrp);
+      }
+    }
+    for (const item of c) {
+      if (item.childElementCount === 0 && item.tagName !== "ME-MAIN") {
+        item.previousSibling.children[1].remove();
+        item.remove();
+      }
+    }
+    mei.linkDiv();
+    mei.scrollIntoView(from[from.length - 1]);
+    const eventName = type === "before" ? "moveNodeBefore" : type === "after" ? "moveNodeAfter" : "moveNodeIn";
+    mei.bus.fire("operation", {
+      name: eventName,
+      objs: from.map((f) => f.nodeObj),
+      toObj
+    });
+  };
+  const moveNodeIn = function(from, to) {
+    moveNode(from, "in", to, this);
+  };
+  const moveNodeBefore = function(from, to) {
+    moveNode(from, "before", to, this);
+  };
+  const moveNodeAfter = function(from, to) {
+    moveNode(from, "after", to, this);
+  };
+  const beginEdit = function(el) {
+    const nodeEle = el || this.currentNode;
+    if (!nodeEle) return;
+    if (nodeEle.nodeObj.dangerouslySetInnerHTML) return;
+    this.editTopic(nodeEle);
+  };
+  const setNodeTopic = function(el, topic) {
+    el.text.textContent = topic;
+    el.nodeObj.topic = topic;
+    this.linkDiv();
+  };
+  const nodeOperation = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+    __proto__: null,
+    addChild,
+    beginEdit,
+    copyNode,
+    copyNodes,
+    insertParent,
+    insertSibling,
+    moveDownNode,
+    moveNodeAfter,
+    moveNodeBefore,
+    moveNodeIn,
+    moveUpNode,
+    removeNodes,
+    reshapeNode,
+    rmSubline,
+    setNodeTopic
+  }, Symbol.toStringTag, { value: "Module" }));
+  function collectData(instance) {
+    return {
+      nodeData: instance.isFocusMode ? instance.nodeDataBackup : instance.nodeData,
+      arrows: instance.arrows,
+      summaries: instance.summaries,
+      direction: instance.direction,
+      theme: instance.theme,
+      compact: instance.compact,
+      meta: instance.meta
+    };
+  }
+  const scrollIntoView = function(el, forceCenter = false) {
+    const container = this.container;
+    const rect = el.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    const isOutOfView = forceCenter || rect.top > containerRect.bottom - 50 || rect.bottom < containerRect.top + 50 || rect.left > containerRect.right - 50 || rect.right < containerRect.left + 50;
+    if (isOutOfView) {
+      const elCenterX = rect.left + rect.width / 2;
+      const elCenterY = rect.top + rect.height / 2;
+      const containerCenterX = containerRect.left + containerRect.width / 2;
+      const containerCenterY = containerRect.top + containerRect.height / 2;
+      const offsetX = elCenterX - containerCenterX;
+      const offsetY = elCenterY - containerCenterY;
+      this.move(-offsetX, -offsetY, true);
+    }
+  };
+  const selectNode = function(tpc, isNewNode, e) {
+    this.clearSelection();
+    this.scrollIntoView(tpc);
+    this.selection?.select(tpc);
+    if (isNewNode) {
+      this.bus.fire("selectNewNode", tpc.nodeObj);
+    }
+  };
+  const selectNodes = function(tpcs) {
+    this.selection?.select(tpcs);
+  };
+  const unselectNodes = function(tpcs) {
+    this.selection?.deselect(tpcs);
+  };
+  const clearSelection = function() {
+    this.unselectNodes(this.currentNodes);
+    this.unselectSummary();
+    this.unselectArrow();
+  };
+  const stringifyData = function(data) {
+    return JSON.stringify(data, (k, v) => {
+      if (k === "parent" && typeof v !== "string") return void 0;
+      return v;
+    });
+  };
+  const getDataString = function() {
+    const data = collectData(this);
+    return stringifyData(data);
+  };
+  const getData = function() {
+    return JSON.parse(this.getDataString());
+  };
+  const enableEdit = function() {
+    this.editable = true;
+  };
+  const disableEdit = function() {
+    this.editable = false;
+  };
+  const scale = function(scaleVal, offset = { x: 0, y: 0 }) {
+    if (scaleVal < this.scaleMin && scaleVal < this.scaleVal || scaleVal > this.scaleMax && scaleVal > this.scaleVal) return;
+    const rect = this.container.getBoundingClientRect();
+    const xc = offset.x ? offset.x - rect.left - rect.width / 2 : 0;
+    const yc = offset.y ? offset.y - rect.top - rect.height / 2 : 0;
+    const { dx, dy } = getCenterDefault(this);
+    const oldTransform = this.map.style.transform;
+    const { x: xCurrent, y: yCurrent } = getTranslate(oldTransform);
+    const xb = xCurrent - dx;
+    const yb = yCurrent - dy;
+    const oldScale = this.scaleVal;
+    const xres = (-xc + xb) * (1 - scaleVal / oldScale);
+    const yres = (-yc + yb) * (1 - scaleVal / oldScale);
+    this.map.style.transform = `translate3d(${xCurrent - xres}px, ${yCurrent - yres}px, 0) scale(${scaleVal})`;
+    this.scaleVal = scaleVal;
+    this.bus.fire("scale", scaleVal);
+  };
+  const scaleFit = function() {
+    const heightPercent = this.nodes.offsetHeight / this.container.offsetHeight;
+    const widthPercent = this.nodes.offsetWidth / this.container.offsetWidth;
+    const scale2 = 1 / Math.max(1, Math.max(heightPercent, widthPercent));
+    this.scaleVal = scale2;
+    const { dx, dy } = getCenterDefault(this, true);
+    this.map.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scale2})`;
+    this.bus.fire("scale", scale2);
+  };
+  const move = function(dx, dy, smooth = false) {
+    const { map: map2, scaleVal, bus, container, nodes } = this;
+    if (smooth && map2.style.transition === "transform 0.3s") {
+      return false;
+    }
+    const transform = map2.style.transform;
+    let { x, y } = getTranslate(transform);
+    const cRect = container.getBoundingClientRect();
+    const nRect = nodes.getBoundingClientRect();
+    const centerX = (cRect.left + cRect.right) / 2;
+    const centerY = (cRect.top + cRect.bottom) / 2;
+    if (dx > 0) {
+      dx = Math.min(dx, Math.max(0, centerX - nRect.left));
+    } else if (dx < 0) {
+      dx = Math.max(dx, Math.min(0, centerX - nRect.right));
+    }
+    if (dy > 0) {
+      dy = Math.min(dy, Math.max(0, centerY - nRect.top));
+    } else if (dy < 0) {
+      dy = Math.max(dy, Math.min(0, centerY - nRect.bottom));
+    }
+    if (dx === 0 && dy === 0) return false;
+    x += dx;
+    y += dy;
+    if (smooth) {
+      map2.style.transition = "transform 0.3s";
+      setTimeout(() => {
+        map2.style.transition = "none";
+      }, 300);
+    }
+    map2.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scaleVal})`;
+    bus.fire("move", { dx, dy });
+    return true;
+  };
+  const getCenterDefault = (mei, forceAlignNodes = false) => {
+    const { container, map: map2, nodes } = mei;
+    let dx, dy;
+    if (mei.alignment === "nodes" || forceAlignNodes || mei.direction === DOWN) {
+      dx = (container.offsetWidth - nodes.offsetWidth) / 2;
+      dy = (container.offsetHeight - nodes.offsetHeight) / 2;
+      map2.style.transformOrigin = `50% 50%`;
+    } else {
+      const root = map2.querySelector("me-root");
+      const pT = root.offsetTop;
+      const pL = root.offsetLeft;
+      const pW = root.offsetWidth;
+      const pH = root.offsetHeight;
+      dx = container.offsetWidth / 2 - pL - pW / 2;
+      dy = container.offsetHeight / 2 - pT - pH / 2;
+      map2.style.transformOrigin = `${pL + pW / 2}px 50%`;
+    }
+    return { dx, dy };
+  };
+  const toCenter = function() {
+    const { map: map2, container } = this;
+    const { dx, dy } = getCenterDefault(this);
+    container.scrollTop = 0;
+    container.scrollLeft = 0;
+    map2.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${this.scaleVal})`;
+  };
+  const install = function(plugin) {
+    plugin(this);
+  };
+  const focusNode = function(el) {
+    if (!el.nodeObj.parent) return;
+    this.clearSelection();
+    if (this.tempDirection === null) {
+      this.tempDirection = this.direction;
+    }
+    if (!this.isFocusMode) {
+      this.nodeDataBackup = this.nodeData;
+      this.isFocusMode = true;
+    }
+    this.nodeData = el.nodeObj;
+    this.initRight();
+    this.toCenter();
+  };
+  const cancelFocus = function() {
+    this.isFocusMode = false;
+    if (this.tempDirection !== null) {
+      this.nodeData = this.nodeDataBackup;
+      this.direction = this.tempDirection;
+      this.tempDirection = null;
+      this.refresh();
+      this.toCenter();
+    }
+  };
+  const initLeft = function() {
+    this.direction = 0;
+    this.refresh();
+    this.toCenter();
+    this.bus.fire("changeDirection", this.direction);
+  };
+  const initRight = function() {
+    this.direction = 1;
+    this.refresh();
+    this.toCenter();
+    this.bus.fire("changeDirection", this.direction);
+  };
+  const initSide = function() {
+    this.direction = 2;
+    this.refresh();
+    this.toCenter();
+    this.bus.fire("changeDirection", this.direction);
+  };
+  const initDown = function() {
+    this.direction = 3;
+    this.refresh();
+    this.toCenter();
+    this.bus.fire("changeDirection", this.direction);
+  };
+  const expandNode = function(el, isExpand) {
+    const node = el.nodeObj;
+    if (typeof isExpand === "boolean") {
+      node.expanded = isExpand;
+    } else if (node.expanded !== false) {
+      node.expanded = false;
+    } else {
+      node.expanded = true;
+    }
+    const expanderRect = el.getBoundingClientRect();
+    const beforePosition = {
+      x: expanderRect.left,
+      y: expanderRect.top
+    };
+    const parent = el.parentNode;
+    const expander = parent.children[1];
+    expander.expanded = node.expanded;
+    expander.className = node.expanded ? "minus" : "";
+    rmSubline(el);
+    if (node.expanded) {
+      const children = this.createChildren(
+        node.children.map((child) => {
+          const wrapper = this.createWrapper(child);
+          return wrapper.grp;
+        })
+      );
+      parent.parentNode.appendChild(children);
+    } else {
+      const children = parent.parentNode.children[1];
+      children.remove();
+    }
+    this.linkDiv(el.closest("me-main > me-wrapper"));
+    const afterRect = el.getBoundingClientRect();
+    const afterPosition = {
+      x: afterRect.left,
+      y: afterRect.top
+    };
+    const driftX = beforePosition.x - afterPosition.x;
+    const driftY = beforePosition.y - afterPosition.y;
+    this.move(driftX, driftY);
+    this.bus.fire("expandNode", node);
+  };
+  const expandNodeAll = function(el, isExpand) {
+    const node = el.nodeObj;
+    const beforeRect = el.getBoundingClientRect();
+    const beforePosition = {
+      x: beforeRect.left,
+      y: beforeRect.top
+    };
+    setExpand(node, isExpand ?? !node.expanded);
+    this.refresh();
+    const afterRect = this.findEle(node.id).getBoundingClientRect();
+    const afterPosition = {
+      x: afterRect.left,
+      y: afterRect.top
+    };
+    const driftX = beforePosition.x - afterPosition.x;
+    const driftY = beforePosition.y - afterPosition.y;
+    this.move(driftX, driftY);
+  };
+  const refresh = function(data) {
+    this.clearSelection();
+    if (data) {
+      data = JSON.parse(JSON.stringify(data));
+      this.nodeData = data.nodeData;
+      this.arrows = data.arrows || [];
+      this.summaries = data.summaries || [];
+      if (data.meta) {
+        this.meta = data.meta;
+      }
+    }
+    fillParent(this.nodeData);
+    this.layout();
+    this.linkDiv();
+  };
+  const interact = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+    __proto__: null,
+    cancelFocus,
+    clearSelection,
+    disableEdit,
+    enableEdit,
+    expandNode,
+    expandNodeAll,
+    focusNode,
+    getData,
+    getDataString,
+    initDown,
+    initLeft,
+    initRight,
+    initSide,
+    install,
+    move,
+    refresh,
+    scale,
+    scaleFit,
+    scrollIntoView,
+    selectNode,
+    selectNodes,
+    stringifyData,
+    toCenter,
+    unselectNodes
+  }, Symbol.toStringTag, { value: "Module" }));
+  const COPY_MAGIC = "MIND-ELIXIR-WAIT-COPY";
+  const WHEEL_ZOOM_LINE_HEIGHT = 40;
+  const WHEEL_ZOOM_PIXEL_STEP = 10;
+  const normalizeWheelDelta = ({ deltaMode, deltaY, viewportHeight }) => {
+    if (deltaMode === WheelEvent.DOM_DELTA_LINE) return deltaY * WHEEL_ZOOM_LINE_HEIGHT;
+    if (deltaMode === WheelEvent.DOM_DELTA_PAGE) return deltaY * viewportHeight;
+    return deltaY;
+  };
+  const getWheelZoomScaleDelta = ({ deltaMode, deltaY, scaleSensitivity, viewportHeight }) => {
+    const normalizedDelta = normalizeWheelDelta({ deltaMode, deltaY, viewportHeight });
+    const rawScaleDelta = -normalizedDelta / WHEEL_ZOOM_PIXEL_STEP * scaleSensitivity;
+    return Math.max(-scaleSensitivity, Math.min(scaleSensitivity, rawScaleDelta));
+  };
+  const applyScaleDelta = (mei, scaleDelta, offset) => {
+    if (scaleDelta === 0) return;
+    mei.scale(mei.scaleVal + scaleDelta, offset);
+  };
+  const selectRootSide = (mei, direction) => {
+    const tpcs = mei.map.querySelectorAll(`.${direction}>me-wrapper>me-parent>me-tpc`);
+    if (tpcs.length === 0) return;
+    mei.selectNode(tpcs[Math.ceil(tpcs.length / 2) - 1]);
+  };
+  const selectRoot = (mei) => {
+    mei.selectNode(mei.map.querySelector("me-root>me-tpc"));
+  };
+  const selectParent = function(mei, currentNode) {
+    const parent = currentNode.parentElement.parentElement.parentElement.previousSibling;
+    if (parent) {
+      const target = parent.firstChild;
+      mei.selectNode(target);
+    }
+  };
+  const selectFirstChild = function(mei, currentNode) {
+    const children = currentNode.parentElement.nextSibling;
+    if (children && children.firstChild) {
+      const target = children.firstChild.firstChild.firstChild;
+      mei.selectNode(target);
+    }
+  };
+  const handleLeftRight = function(mei, direction) {
+    const current = mei.currentNode || mei.currentNodes?.[0];
+    if (!current) return;
+    const nodeObj = current.nodeObj;
+    const main2 = current.offsetParent.offsetParent.parentElement;
+    if (!nodeObj.parent) {
+      selectRootSide(mei, direction);
+    } else if (main2.className === direction) {
+      selectFirstChild(mei, current);
+    } else {
+      if (!nodeObj.parent?.parent) {
+        selectRoot(mei);
+      } else {
+        selectParent(mei, current);
+      }
+    }
+  };
+  const handlePrevNext = function(mei, direction) {
+    const current = mei.currentNode;
+    if (!current) return;
+    const nodeObj = current.nodeObj;
+    if (!nodeObj.parent) return;
+    const s = direction + "Sibling";
+    const sibling = current.parentElement.parentElement[s];
+    if (sibling) {
+      mei.selectNode(sibling.firstChild.firstChild);
+    } else {
+      mei.selectNode(current);
+    }
+  };
+  const selectDownParent = function(mei, current) {
+    const nodeObj = current.nodeObj;
+    if (!nodeObj.parent) return;
+    if (!nodeObj.parent.parent) {
+      selectRoot(mei);
+    } else {
+      selectParent(mei, current);
+    }
+  };
+  const selectDownChild = function(mei, current) {
+    const nodeObj = current.nodeObj;
+    if (!nodeObj.parent) {
+      const tpcs = mei.map.querySelectorAll(".down>me-wrapper>me-parent>me-tpc");
+      if (tpcs.length === 0) return;
+      mei.selectNode(tpcs[Math.ceil(tpcs.length / 2) - 1]);
+    } else {
+      selectFirstChild(mei, current);
+    }
+  };
+  const handleKeypressZoom = function(mei, direction, offset) {
+    const scaleDelta = direction === "in" ? mei.scaleSensitivity : -mei.scaleSensitivity;
+    applyScaleDelta(mei, scaleDelta, offset);
+  };
+  const handleWheelZoom = (mei, e) => {
+    const scaleDelta = getWheelZoomScaleDelta({
+      deltaMode: e.deltaMode,
+      deltaY: e.deltaY,
+      scaleSensitivity: mei.scaleSensitivity,
+      viewportHeight: mei.container.clientHeight || window.innerHeight
+    });
+    applyScaleDelta(mei, scaleDelta, { x: e.clientX, y: e.clientY });
+  };
+  function keypressInit(mind, options) {
+    options = options === true ? {} : options;
+    const handleRemove = () => {
+      if (mind.currentArrow) mind.removeArrow();
+      else if (mind.currentSummary) mind.removeSummary(mind.currentSummary.summaryObj.id);
+      else if (mind.currentNodes) {
+        mind.removeNodes(mind.currentNodes);
+      }
+    };
+    let ctrlKPressed = false;
+    let ctrlKTimeout = null;
+    const cleanupCtrlK = () => {
+      ctrlKPressed = false;
+      if (ctrlKTimeout) {
+        clearTimeout(ctrlKTimeout);
+        ctrlKTimeout = null;
+      }
+      mind.container.removeEventListener("keydown", handleControlKPlusX);
+    };
+    const handleControlKPlusX = (e) => {
+      if (["Control", "Meta", "Shift", "Alt"].includes(e.key)) return;
+      const nodeData = mind.nodeData;
+      if (!nodeData.children?.length) {
+        cleanupCtrlK();
+        return;
+      }
+      let handled = true;
+      if (e.key === "0") {
+        for (const node of nodeData.children) {
+          setExpand(node, false);
+        }
+      } else if (e.key === "=") {
+        for (const node of nodeData.children) {
+          setExpand(node, true);
+        }
+      } else if (["1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(e.key)) {
+        for (const node of nodeData.children) {
+          setExpand(node, true, Number(e.key) - 1);
+        }
+      } else {
+        handled = false;
+      }
+      if (handled) {
+        mind.refresh();
+        mind.toCenter();
+      }
+      cleanupCtrlK();
+    };
+    const key2func = {
+      Enter: (e) => {
+        if (e.shiftKey) {
+          mind.insertSibling("before");
+        } else if (e.ctrlKey || e.metaKey) {
+          mind.insertParent();
+        } else {
+          mind.insertSibling("after");
+        }
+      },
+      Tab: () => {
+        mind.addChild();
+      },
+      F1: () => {
+        mind.toCenter();
+      },
+      F2: () => {
+        if (mind.currentSummary) {
+          mind.editSummary(mind.currentSummary);
+        } else if (mind.currentArrow) {
+          mind.editArrowLabel(mind.currentArrow);
+        } else {
+          mind.beginEdit();
+        }
+      },
+      ArrowUp: (e) => {
+        if (e.altKey) {
+          mind.moveUpNode();
+        } else if (e.metaKey || e.ctrlKey) {
+          return mind.initSide();
+        } else if (mind.direction === 3) {
+          const current = mind.currentNode || mind.currentNodes?.[0];
+          if (current) selectDownParent(mind, current);
+        } else {
+          handlePrevNext(mind, "previous");
+        }
+      },
+      ArrowDown: (e) => {
+        if (e.altKey) {
+          mind.moveDownNode();
+        } else if (mind.direction === 3) {
+          const current = mind.currentNode || mind.currentNodes?.[0];
+          if (current) selectDownChild(mind, current);
+        } else {
+          handlePrevNext(mind, "next");
+        }
+      },
+      ArrowLeft: (e) => {
+        if (e.metaKey || e.ctrlKey) {
+          return mind.initLeft();
+        }
+        if (mind.direction === 3) {
+          handlePrevNext(mind, "previous");
+        } else {
+          handleLeftRight(mind, DirectionClass.LHS);
+        }
+      },
+      ArrowRight: (e) => {
+        if (e.metaKey || e.ctrlKey) {
+          return mind.initRight();
+        }
+        if (mind.direction === 3) {
+          handlePrevNext(mind, "next");
+        } else {
+          handleLeftRight(mind, DirectionClass.RHS);
+        }
+      },
+      PageUp: () => {
+        return mind.moveUpNode();
+      },
+      PageDown: () => {
+        mind.moveDownNode();
+      },
+      "=": (e) => {
+        if (e.metaKey || e.ctrlKey) {
+          handleKeypressZoom(mind, "in");
+        }
+      },
+      "-": (e) => {
+        if (e.metaKey || e.ctrlKey) {
+          handleKeypressZoom(mind, "out");
+        }
+      },
+      "0": (e) => {
+        if (e.metaKey || e.ctrlKey) {
+          if (ctrlKPressed) {
+            return;
+          } else {
+            mind.scale(1);
+          }
+        }
+      },
+      k: (e) => {
+        if (e.metaKey || e.ctrlKey) {
+          cleanupCtrlK();
+          ctrlKPressed = true;
+          ctrlKTimeout = window.setTimeout(() => {
+            ctrlKTimeout = null;
+            cleanupCtrlK();
+          }, 2e3);
+          mind.container.addEventListener("keydown", handleControlKPlusX);
+        }
+      },
+      Delete: handleRemove,
+      Backspace: handleRemove,
+      ...options
+    };
+    mind.container.onkeydown = (e) => {
+      const isCopyCutPaste = (e.ctrlKey || e.metaKey) && ["c", "v", "x"].includes(e.key);
+      if (!isCopyCutPaste) {
+        e.preventDefault();
+      }
+      if (!mind.editable) return;
+      const keyHandler = key2func[e.key];
+      keyHandler && keyHandler(e);
+    };
+    const handleSetNodesClip = (e) => {
+      if (e.target instanceof HTMLElement && e.target.id === "input-box") return false;
+      if (mind.currentNodes.length === 0) return false;
+      if (e.clipboardData) {
+        const nodeObjs = unionTopics(mind.currentNodes).map((node) => node.nodeObj);
+        const data = stringifyData({
+          magic: COPY_MAGIC,
+          data: nodeObjs
+        });
+        e.clipboardData.setData("text/plain", data);
+        e.preventDefault();
+        return true;
+      }
+      return false;
+    };
+    mind.container.addEventListener("copy", handleSetNodesClip);
+    mind.container.addEventListener("cut", (e) => {
+      if (handleSetNodesClip(e)) handleRemove();
+    });
+    mind.container.addEventListener("paste", (e) => {
+      const json = e.clipboardData?.getData("text/plain");
+      if (json) {
+        try {
+          const parsed = JSON.parse(json);
+          if (parsed && parsed.magic === COPY_MAGIC && Array.isArray(parsed.data)) {
+            const data = parsed.data;
+            const tpc = data.map((obj) => ({ nodeObj: obj }));
+            if (data.length > 0 && mind.currentNode) {
+              mind.copyNodes(tpc, mind.currentNode);
+              e.preventDefault();
+            }
+            return;
+          }
+        } catch (error) {
+        }
+      }
+      if (mind.pasteHandler) {
+        mind.pasteHandler(e);
+      }
+    });
+  }
+  function initMouseEvent(mind) {
+    const { panHelper, container } = mind;
+    let nodeToDeselect = null;
+    mind.spacePressed = false;
+    const doubleClickHelper = {
+      lastTap: 0,
+      lastTapTarget: null,
+      DOUBLE_CLICK_THRESHOLD: 300,
+      detect(e, callback) {
+        if (e.button !== 0) {
+          this.clear();
+          return;
+        }
+        const currentTime = (/* @__PURE__ */ new Date()).getTime();
+        const tapLength = currentTime - this.lastTap;
+        const isDoubleClick = tapLength < this.DOUBLE_CLICK_THRESHOLD && tapLength > 0 && this.lastTapTarget === e.target;
+        this.lastTap = currentTime;
+        this.lastTapTarget = e.target;
+        if (isDoubleClick) {
+          callback(e);
+        }
+      },
+      clear() {
+        this.lastTap = 0;
+        this.lastTapTarget = null;
+      }
+    };
+    const State = {
+      Idle: 0,
+      Pinch: 1,
+      DragWait: 2,
+      Drag: 3,
+      Pan: 4,
+      BoxSelect: 5
+    };
+    mind.ptState = State.Idle;
+    const pinchHelper = {
+      lastDistance: null,
+      activePointers: /* @__PURE__ */ new Map(),
+      handlePointerDown(e) {
+        if (e.pointerType !== "touch") return false;
+        this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.activePointers.size >= 2) {
+          const [p1, p2] = Array.from(this.activePointers.values());
+          this.lastDistance = getDistance(p1, p2);
+          return true;
+        }
+        return false;
+      },
+      handlePointerMove(e) {
+        if (e.pointerType !== "touch" || !this.activePointers.has(e.pointerId)) return false;
+        this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.activePointers.size >= 2) {
+          const [p1, p2] = Array.from(this.activePointers.values());
+          const newDistance = getDistance(p1, p2);
+          if (this.lastDistance !== null && this.lastDistance > 0) {
+            const scaleRatio = newDistance / this.lastDistance;
+            mind.scale(mind.scaleVal * scaleRatio, {
+              x: (p1.x + p2.x) / 2,
+              y: (p1.y + p2.y) / 2
+            });
+          }
+          this.lastDistance = newDistance;
+          return true;
+        }
+        return false;
+      },
+      handlePointerUp(e) {
+        if (e.pointerType !== "touch") return;
+        this.activePointers.delete(e.pointerId);
+        if (this.activePointers.size < 2) {
+          this.lastDistance = null;
+        }
+      },
+      clear() {
+        this.activePointers.clear();
+        this.lastDistance = null;
+      }
+    };
+    const nodeDragState = createNodeDragState(mind);
+    const longPressHelper = {
+      timer: null,
+      startPos: null,
+      pointerId: null,
+      DURATION: 500,
+      MOVE_THRESHOLD: 10,
+      clear() {
+        if (this.timer !== null) {
+          clearTimeout(this.timer);
+          this.timer = null;
+          this.startPos = null;
+          this.pointerId = null;
+        }
+      },
+      start(e, cb) {
+        this.timer = window.setTimeout(() => {
+          cb(e);
+          this.timer = null;
+          this.startPos = null;
+          this.pointerId = null;
+        }, this.DURATION);
+        this.startPos = { x: e.clientX, y: e.clientY };
+        this.pointerId = e.pointerId;
+      },
+      handleMove(e) {
+        if (this.timer !== null && this.startPos !== null && e.pointerId === this.pointerId) {
+          const dx = e.clientX - this.startPos.x;
+          const dy = e.clientY - this.startPos.y;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          if (distance > this.MOVE_THRESHOLD) {
+            this.clear();
+          }
+        }
+      }
+    };
+    const handleSvgLabelInteraction = (target, isDoubleClick) => {
+      if (target.closest("#input-box")) return false;
+      const label = target.closest(".svg-label");
+      const container2 = target.closest(".topiclinks, .summary");
+      const interaction = label ? { type: label.dataset.type, element: document.getElementById(label.dataset.svgId) } : container2 ? { type: container2.classList.contains("topiclinks") ? "arrow" : "summary", element: target.closest("g") } : null;
+      if (!interaction?.type || !interaction?.element) return false;
+      const { type, element } = interaction;
+      mind.clearSelection();
+      if (type === "arrow") {
+        isDoubleClick ? mind.editArrowLabel(element) : mind.selectArrow(element);
+      } else {
+        isDoubleClick ? mind.editSummary(element) : mind.selectSummary(element);
+      }
+      return true;
+    };
+    const handleSingleClick = (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (mind.helper1?.moved) {
+        mind.helper1.clear();
+        return;
+      }
+      if (mind.helper2?.moved) {
+        mind.helper2.clear();
+        return;
+      }
+      if (panHelper.moved) {
+        panHelper.clear();
+        return;
+      }
+      if (nodeDragState?.isDragging) {
+        return;
+      }
+      const target = e.target;
+      if (target.tagName === "ME-EPD") {
+        if (e.ctrlKey || e.metaKey) {
+          mind.expandNodeAll(target.previousSibling);
+        } else {
+          mind.expandNode(target.previousSibling);
+        }
+      }
+    };
+    const handleDoubleClick = (e) => {
+      if (!mind.editable) return;
+      const target = e.target;
+      if (isTopic(target)) {
+        mind.selectNode(target);
+        mind.beginEdit(target);
+        return;
+      }
+      handleSvgLabelInteraction(target, true);
+    };
+    const handlePointerDown = (e) => {
+      if (e.pointerType === "touch") {
+        if (pinchHelper.handlePointerDown(e)) {
+          mind.ptState = State.Pinch;
+          longPressHelper.clear();
+          panHelper.clear();
+          if (nodeDragState.isDragging || nodeDragState.pointerId !== null) {
+            handleNodeDragCancel(mind, nodeDragState);
+          }
+          return;
+        }
+      }
+      if (mind.ptState === State.Pinch) return;
+      const target = e.target;
+      if (mind.editable && target.className === "map-container" && e.button === 0 && e.pointerType === "mouse") {
+        mind.ptState = State.BoxSelect;
+        return;
+      }
+      panHelper.handlePointerDown(e);
+      if (panHelper.mousedown) {
+        mind.ptState = State.Pan;
+      }
+      if (e.button === 0 || e.pointerType === "touch") {
+        const isTopicEl = isTopic(target);
+        if (isTopicEl) {
+          mind.selection?.cancel();
+          const nodes = mind.currentNodes || [];
+          const isMulti = e.ctrlKey || e.metaKey || mind.mobileMultiSelect;
+          if (isMulti) {
+            if (nodes.includes(target)) {
+              nodeToDeselect = target;
+            } else {
+              if (mind.currentArrow || mind.currentSummary) {
+                mind.clearSelection();
+              }
+              mind.selection?.select(target);
+            }
+          } else if (!nodes.includes(target)) {
+            mind.selectNode(target);
+          }
+          if (!mind.editable) return;
+          if (e.pointerType === "touch") {
+            mind.ptState = State.DragWait;
+            longPressHelper.start(e, (ev) => {
+              if (handleNodeDragStart(mind, nodeDragState, ev, true)) {
+                mind.ptState = State.Drag;
+                target.setPointerCapture(ev.pointerId);
+              }
+            });
+          } else {
+            if (handleNodeDragStart(mind, nodeDragState, e, false)) {
+              mind.ptState = State.Drag;
+              target.setPointerCapture(e.pointerId);
+            }
+          }
+        } else {
+          handleSvgLabelInteraction(target, false);
+        }
+      }
+    };
+    const handlePointerMove = (e) => {
+      switch (mind.ptState) {
+        case State.Pinch:
+          pinchHelper.handlePointerMove(e);
+          break;
+        case State.DragWait:
+          longPressHelper.handleMove(e);
+          if (longPressHelper.timer === null) {
+            mind.ptState = State.Pan;
+            panHelper.handlePointerMove(e);
+          }
+          break;
+        case State.Drag:
+          handleNodeDragMove(mind, nodeDragState, e);
+          break;
+        case State.Pan:
+          panHelper.handlePointerMove(e);
+          break;
+      }
+    };
+    const suppressContextMenuOnce = (e) => {
+      e.preventDefault();
+      window.removeEventListener("contextmenu", suppressContextMenuOnce, true);
+    };
+    const handlePointerUp = (e) => {
+      if (e.pointerType === "touch") {
+        pinchHelper.handlePointerUp(e);
+      }
+      const isDragging = nodeDragState.isDragging;
+      const isPanning = panHelper.moved;
+      switch (mind.ptState) {
+        case State.DragWait:
+          longPressHelper.clear();
+          break;
+        case State.Drag:
+          handleNodeDragEnd(mind, nodeDragState, e);
+          break;
+        case State.Pan:
+          panHelper.handlePointerUp(e);
+          if (panHelper.moved && e.button === 2 && e.pointerType === "mouse") {
+            window.addEventListener("contextmenu", suppressContextMenuOnce, { capture: true, once: true });
+            setTimeout(() => window.removeEventListener("contextmenu", suppressContextMenuOnce, true), 300);
+          }
+          break;
+      }
+      doubleClickHelper.detect(e, handleDoubleClick);
+      if (mind.ptState !== State.Pinch || pinchHelper.activePointers.size < 2) {
+        mind.ptState = State.Idle;
+      }
+      if (nodeToDeselect) {
+        if (!isDragging && !isPanning) {
+          mind.selection?.deselect(nodeToDeselect);
+        }
+        nodeToDeselect = null;
+      }
+    };
+    const handleInterrupt = () => {
+      pinchHelper.clear();
+      longPressHelper.clear();
+      panHelper.clear();
+      doubleClickHelper.clear();
+      if (nodeDragState.isDragging || nodeDragState.pointerId !== null) {
+        handleNodeDragCancel(mind, nodeDragState);
+      }
+      mind.ptState = State.Idle;
+      nodeToDeselect = null;
+    };
+    const handleContextMenu = (e) => {
+      e.preventDefault();
+      if (e.button !== 2) return;
+      if (!mind.editable) return;
+      setTimeout(() => {
+        if (mind.panHelper.moved) return;
+        if (mind.ptState !== State.Idle && mind.ptState !== State.Pan) return;
+        const target = e.target;
+        if (isTopic(target) && !target.classList.contains("selected")) {
+          mind.selectNode(target);
+        }
+        mind.bus.fire("showContextMenu", e);
+      }, 200);
+    };
+    const handleWheel = (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.stopPropagation();
+        e.preventDefault();
+        return handleWheelZoom(mind, e);
+      }
+      const moved = e.shiftKey ? mind.move(-e.deltaY, 0) : mind.move(-e.deltaX, -e.deltaY);
+      if (moved) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.code === "Space") {
+        mind.spacePressed = true;
+        mind.container.classList.add("space-pressed");
+      }
+    };
+    const handleKeyUp = (e) => {
+      if (e.code === "Space") {
+        mind.spacePressed = false;
+        mind.container.classList.remove("space-pressed");
+      }
+    };
+    const off2 = on$1([
+      { dom: container, evt: "pointerdown", func: handlePointerDown },
+      { dom: container, evt: "pointermove", func: handlePointerMove },
+      { dom: container, evt: "pointerup", func: handlePointerUp },
+      { dom: container, evt: "pointercancel", func: handleInterrupt },
+      { dom: container, evt: "click", func: handleSingleClick },
+      { dom: container, evt: "contextmenu", func: handleContextMenu },
+      { dom: container, evt: "wheel", func: typeof mind.handleWheel === "function" ? mind.handleWheel : handleWheel },
+      { dom: container, evt: "blur", func: handleInterrupt },
+      { dom: container, evt: "keydown", func: handleKeyDown },
+      { dom: container, evt: "keyup", func: handleKeyUp }
+    ]);
+    return off2;
+  }
+  function createBus() {
+    return {
+      handlers: {},
+      addListener: function(type, handler) {
+        if (this.handlers[type] === void 0) this.handlers[type] = [];
+        this.handlers[type].push(handler);
+      },
+      fire: function(type, ...payload) {
+        if (this.handlers[type] instanceof Array) {
+          const handlers = this.handlers[type];
+          for (let i = 0; i < handlers.length; i++) {
+            handlers[i](...payload);
+          }
+        }
+      },
+      removeListener: function(type, handler) {
+        if (!this.handlers[type]) return;
+        const handlers = this.handlers[type];
+        if (!handler) {
+          handlers.length = 0;
+        } else if (handlers.length) {
+          for (let i = 0; i < handlers.length; i++) {
+            if (handlers[i] === handler) {
+              this.handlers[type].splice(i, 1);
+            }
+          }
+        }
+      }
+    };
+  }
+  const svgNS = "http://www.w3.org/2000/svg";
+  const calculatePrecisePosition = function(element) {
+    const actualWidth = element.clientWidth;
+    const actualHeight = element.clientHeight;
+    const data = element.dataset;
+    const x = Number(data.x);
+    const y = Number(data.y);
+    const anchor = data.anchor;
+    let adjustedX = x;
+    if (anchor === "middle") {
+      adjustedX = x - actualWidth / 2;
+    } else if (anchor === "end") {
+      adjustedX = x - actualWidth;
+    }
+    element.style.left = `${adjustedX}px`;
+    element.style.top = `${y - actualHeight / 2}px`;
+    element.style.visibility = "visible";
+  };
+  const createLabel = function(text, x, y, options) {
+    const { anchor = "middle", color, dataType, svgId } = options;
+    const labelDiv = document.createElement("div");
+    labelDiv.className = "svg-label";
+    labelDiv.style.color = color || "#666";
+    const labelId = "label-" + svgId;
+    labelDiv.id = labelId;
+    labelDiv.innerHTML = text;
+    labelDiv.dataset.type = dataType;
+    labelDiv.dataset.svgId = svgId;
+    labelDiv.dataset.x = x.toString();
+    labelDiv.dataset.y = y.toString();
+    labelDiv.dataset.anchor = anchor;
+    return labelDiv;
+  };
+  const createPath$1 = function(d, color, width) {
+    const path = document.createElementNS(svgNS, "path");
+    setAttributes(path, {
+      d,
+      stroke: color || "#666",
+      fill: "none",
+      "stroke-width": width
+    });
+    return path;
+  };
+  const createLinkSvg = function(klass) {
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", klass);
+    svg.setAttribute("overflow", "visible");
+    return svg;
+  };
+  const createLine = function() {
+    const line = document.createElementNS(svgNS, "line");
+    line.setAttribute("stroke", "#4dc4ff");
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke-width", "2");
+    line.setAttribute("opacity", "0.45");
+    return line;
+  };
+  const createArrowGroup = function(d, arrowd1, arrowd2, style) {
+    const g = document.createElementNS(svgNS, "g");
+    const svgs = [
+      {
+        name: "line",
+        d
+      },
+      {
+        name: "arrow1",
+        d: arrowd1
+      },
+      {
+        name: "arrow2",
+        d: arrowd2
+      }
+    ];
+    svgs.forEach((item, i) => {
+      const d2 = item.d;
+      const path = document.createElementNS(svgNS, "path");
+      const attrs = {
+        d: d2,
+        stroke: style?.stroke || "rgb(227, 125, 116)",
+        fill: "none",
+        "stroke-width": String(style?.strokeWidth || "2")
+      };
+      if (style?.opacity !== void 0) {
+        attrs["opacity"] = String(style.opacity);
+      }
+      setAttributes(path, attrs);
+      if (i === 0) {
+        path.setAttribute("stroke-dasharray", style?.strokeDasharray || "8,2");
+      }
+      const hotzone = document.createElementNS(svgNS, "path");
+      const hotzoneAttrs = {
+        d: d2,
+        stroke: "transparent",
+        fill: "none",
+        "stroke-width": "15"
+      };
+      setAttributes(hotzone, hotzoneAttrs);
+      g.appendChild(hotzone);
+      g.appendChild(path);
+      g[item.name] = path;
+    });
+    return g;
+  };
+  const editSvgText = function(mei, textEl, node) {
+    if (!textEl) return;
+    const origin = node.label;
+    textEl.style.opacity = "0";
+    const div = textEl.cloneNode(true);
+    mei.nodes.appendChild(div);
+    div.id = "input-box";
+    div.textContent = origin;
+    div.contentEditable = "plaintext-only";
+    div.spellcheck = false;
+    div.style.cssText = `
+    left:${textEl.style.left};
+    top:${textEl.style.top}; 
     max-width: 200px;
-  `,Be(s),e.scrollIntoView(s),s.addEventListener("keydown",i=>{i.stopPropagation();const l=i.key;if(l==="Tab"){i.preventDefault();return}if(l==="Enter"){if(i.shiftKey)return;i.preventDefault(),s.blur(),e.container.focus()}}),s.addEventListener("blur",()=>{if(!s)return;const i=s.innerText?.trim()||"";i===""?n.label=o:n.label=i,s.remove(),i!==o&&(e.markdown?t.innerHTML=e.markdown(n.label,n):t.textContent=n.label,ae(t),"parent"in n?e.bus.fire("operation",{name:"finishEditSummary",obj:n}):e.bus.fire("operation",{name:"finishEditArrowLabel",obj:n}))})},En=function(e){const t=this.map.querySelector("me-root"),n=t.offsetTop,o=t.offsetLeft,s=t.offsetWidth,i=t.offsetHeight,l=this.map.querySelectorAll("me-main > me-wrapper");this.lines.innerHTML="";for(let c=0;c<l.length;c++){const r=l[c],a=r.querySelector("me-tpc"),{offsetLeft:d,offsetTop:h}=$(this.nodes,a),u=a.offsetWidth,y=a.offsetHeight,b=r.parentNode.className,p=this.generateMainBranch({pT:n,pL:o,pW:s,pH:i,cT:h,cL:d,cW:u,cH:y,direction:b,containerHeight:this.nodes.offsetHeight}),g=this.theme.palette,m=a.nodeObj.branchColor||g[c%g.length];if(a.style.borderColor=m,this.lines.appendChild(Ue(p,m,"3")),e&&e!==r)continue;const v=te("subLines"),E=r.lastChild;E.tagName==="svg"&&E.remove(),r.appendChild(v),Qe(this,v,m,r,b,!0)}this.labelContainer.innerHTML="",this.renderArrow(),this.renderSummary(),this.bus.fire("linkDiv")},Qe=function(e,t,n,o,s,i){const l=o.firstChild,c=o.children[1].children;if(c.length===0)return;const r=l.offsetTop,a=l.offsetLeft,d=l.offsetWidth,h=l.offsetHeight;for(let u=0;u<c.length;u++){const y=c[u],b=y.firstChild,p=b.offsetTop,g=b.offsetLeft,m=b.offsetWidth,v=b.offsetHeight,E=b.firstChild.nodeObj.branchColor||n,k=e.generateSubBranch({pT:r,pL:a,pW:d,pH:h,cT:p,cL:g,cW:m,cH:v,direction:s,isFirst:i});t.appendChild(Ue(k,E,"2"));const _=b.children[1];if(_){if(!_.expanded)continue}else continue;Qe(e,t,E,y,s)}},Cn={addChild:"Add child",addParent:"Add parent",addSibling:"Add sibling",removeNode:"Remove node",focus:"Focus Mode",cancelFocus:"Cancel Focus Mode",moveUp:"Move up",moveDown:"Move down",link:"Link",linkBidirectional:"Bidirectional Link",clickTips:"Please click the target node",summary:"Summary"};function Sn(e,t){const n={focus:!0,link:!0,locale:Cn};t=t===!0?n:Object.assign(n,t);const o=C=>{const w=document.createElement("div");return w.innerText=C,w.className="tips",w},s=(C,w,N)=>{const S=document.createElement("li");return S.id=C,S.innerHTML=`<span>${me(w)}</span><span ${N?'class="key"':""}>${me(N)}</span>`,S},i=t.locale,l=s("cm-add_child",i.addChild,"Tab"),c=s("cm-add_parent",i.addParent,"Ctrl + Enter"),r=s("cm-add_sibling",i.addSibling,"Enter"),a=s("cm-remove_child",i.removeNode,"Delete"),d=s("cm-fucus",i.focus,""),h=s("cm-unfucus",i.cancelFocus,""),u=s("cm-up",i.moveUp,"PgUp"),y=s("cm-down",i.moveDown,"Pgdn"),b=s("cm-link",i.link,""),p=s("cm-link-bidirectional",i.linkBidirectional,""),g=s("cm-summary",i.summary,""),m=document.createElement("ul");if(m.className="menu-list",m.appendChild(l),m.appendChild(c),m.appendChild(r),m.appendChild(a),t.focus&&(m.appendChild(d),m.appendChild(h)),m.appendChild(u),m.appendChild(y),m.appendChild(g),t.link&&(m.appendChild(b),m.appendChild(p)),t&&t.extend)for(let C=0;C<t.extend.length;C++){const w=t.extend[C],N=s(w.name,w.name,w.key||"");m.appendChild(N),N.onclick=S=>{w.onclick(S)}}const v=document.createElement("div");v.className="context-menu",v.appendChild(m),v.hidden=!0,e.container.append(v);let E=!0;const k=C=>{const w=C.target;if(Q(w)){w.parentElement.tagName==="ME-ROOT"?E=!0:E=!1,E?(d.className="disabled",u.className="disabled",y.className="disabled",c.className="disabled",r.className="disabled",a.className="disabled"):(d.className="",u.className="",y.className="",c.className="",r.className="",a.className=""),v.hidden=!1,m.style.top="",m.style.bottom="",m.style.left="",m.style.right="";const N=m.offsetHeight,S=m.offsetWidth,M=m.getBoundingClientRect(),L=C.clientY-M.top,B=C.clientX-M.left;N+L>window.innerHeight?(m.style.top="",m.style.bottom="0px"):(m.style.bottom="",m.style.top=L+15+"px"),S+B>window.innerWidth?(m.style.left="",m.style.right="0px"):(m.style.right="",m.style.left=B+10+"px")}};e.bus.addListener("showContextMenu",k),v.onclick=C=>{C.target===v&&(v.hidden=!0)},l.onclick=()=>{e.addChild(),v.hidden=!0},c.onclick=()=>{e.insertParent(),v.hidden=!0},r.onclick=()=>{E||(e.insertSibling("after"),v.hidden=!0)},a.onclick=()=>{E||(e.removeNodes(e.currentNodes||[]),v.hidden=!0)},d.onclick=()=>{E||(e.focusNode(e.currentNode),v.hidden=!0)},h.onclick=()=>{e.cancelFocus(),v.hidden=!0},u.onclick=()=>{E||(e.moveUpNode(),v.hidden=!0)},y.onclick=()=>{E||(e.moveDownNode(),v.hidden=!0)};const _=C=>{v.hidden=!0;const w=e.currentNode,N=o(i.clickTips);e.container.appendChild(N),e.map.addEventListener("click",S=>{S.preventDefault(),N.remove();const M=S.target;(M.parentElement.tagName==="ME-PARENT"||M.parentElement.tagName==="ME-ROOT")&&e.createArrow(w,M,C)},{once:!0})};return b.onclick=()=>_(),p.onclick=()=>_({bidirectional:!0}),g.onclick=()=>{v.hidden=!0,e.createSummary(),e.unselectNodes(e.currentNodes)},()=>{l.onclick=null,c.onclick=null,r.onclick=null,a.onclick=null,d.onclick=null,h.onclick=null,u.onclick=null,y.onclick=null,b.onclick=null,g.onclick=null,v.onclick=null,e.container.oncontextmenu=null}}const Nn=function(e){return["createSummary","removeSummary","finishEditSummary"].includes(e.name)?{type:"summary",value:e.obj.id}:["createArrow","removeArrow","finishEditArrowLabel"].includes(e.name)?{type:"arrow",value:e.obj.id}:["removeNodes","copyNodes","moveNodeBefore","moveNodeAfter","moveNodeIn"].includes(e.name)?{type:"nodes",value:e.objs.map(t=>t.id)}:{type:"nodes",value:[e.obj.id]}};function Tn(e){let t=[],n=-1,o=e.getData(),s=[];e.undo=function(){if(n>-1){const r=t[n];o=r.prev,e.refresh(r.prev);try{r.currentTarget.type==="nodes"&&(r.operation==="removeNodes"?e.selectNodes(r.currentTarget.value.map(a=>this.findEle(a))):e.selectNodes(r.currentSelected.map(a=>this.findEle(a))))}catch{}finally{n--}}},e.redo=function(){if(n<t.length-1){n++;const r=t[n];o=r.next,e.refresh(r.next);try{r.currentTarget.type==="nodes"&&(r.operation==="removeNodes"?e.selectNodes(r.currentSelected.map(a=>this.findEle(a))):e.selectNodes(r.currentTarget.value.map(a=>this.findEle(a))))}catch{}}},e.clearHistory=function(){t=[],n=-1,o=e.getData(),e.clearSelection()};const i=function(r){if(r.name==="beginEdit")return;t=t.slice(0,n+1);const a=e.getData(),d={prev:o,operation:r.name,currentSelected:s.map(h=>h.id),currentTarget:Nn(r),next:a};t.push(d),o=a,n=t.length-1},l=function(r){(r.metaKey||r.ctrlKey)&&(r.shiftKey&&r.key==="Z"||r.key==="y")?e.redo():(r.metaKey||r.ctrlKey)&&r.key==="z"&&e.undo()},c=function(){s=e.currentNodes.map(r=>r.nodeObj)};return e.bus.addListener("operation",i),e.bus.addListener("selectNodes",c),e.container.addEventListener("keydown",l),()=>{e.bus.removeListener("operation",i),e.bus.removeListener("selectNodes",c),e.container.removeEventListener("keydown",l)}}const _n={side:'<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169394918" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2021" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M851.91168 328.45312c-59.97056 0-108.6208 48.47104-108.91264 108.36992l-137.92768 38.4a109.14304 109.14304 0 0 0-63.46752-46.58688l1.39264-137.11872c47.29344-11.86816 82.31936-54.66624 82.31936-105.64096 0-60.15488-48.76288-108.91776-108.91776-108.91776s-108.91776 48.76288-108.91776 108.91776c0 49.18784 32.60928 90.75712 77.38368 104.27392l-1.41312 138.87488a109.19936 109.19936 0 0 0-63.50336 48.55808l-138.93632-39.48544 0.01024-0.72704c0-60.15488-48.76288-108.91776-108.91776-108.91776s-108.91776 48.75776-108.91776 108.91776c0 60.15488 48.76288 108.91264 108.91776 108.91264 39.3984 0 73.91232-20.92032 93.03552-52.2496l139.19232 39.552-0.00512 0.2304c0 25.8304 9.00096 49.5616 24.02816 68.23424l-90.14272 132.63872a108.7488 108.7488 0 0 0-34.2528-5.504c-60.15488 0-108.91776 48.768-108.91776 108.91776 0 60.16 48.76288 108.91776 108.91776 108.91776 60.16 0 108.92288-48.75776 108.92288-108.91776 0-27.14624-9.9328-51.968-26.36288-71.04l89.04704-131.03104a108.544 108.544 0 0 0 37.6832 6.70208 108.672 108.672 0 0 0 36.48512-6.272l93.13792 132.57216a108.48256 108.48256 0 0 0-24.69888 69.0688c0 60.16 48.768 108.92288 108.91776 108.92288 60.16 0 108.91776-48.76288 108.91776-108.92288 0-60.14976-48.75776-108.91776-108.91776-108.91776a108.80512 108.80512 0 0 0-36.69504 6.3488l-93.07136-132.48a108.48768 108.48768 0 0 0 24.79616-72.22784l136.09984-37.888c18.99008 31.93856 53.84192 53.3504 93.69088 53.3504 60.16 0 108.92288-48.75776 108.92288-108.91264-0.00512-60.15488-48.77312-108.92288-108.92288-108.92288z" p-id="2022"></path></svg>',left:'<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169375313" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="1775" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M639 463.30000001L639 285.1c0-36.90000001-26.4-68.5-61.3-68.5l-150.2 0c-1.5 0-3 0.1-4.5 0.3-10.2-38.7-45.5-67.3-87.5-67.3-50 0-90.5 40.5-90.5 90.5s40.5 90.5 90.5 90.5c42 0 77.3-28.6 87.5-67.39999999 1.4 0.3 2.9 0.4 4.5 0.39999999L577.7 263.6c6.8 0 14.3 8.9 14.3 21.49999999l0 427.00000001c0 12.7-7.40000001 21.5-14.30000001 21.5l-150.19999999 0c-1.5 0-3 0.2-4.5 0.4-10.2-38.8-45.5-67.3-87.5-67.3-50 0-90.5 40.5-90.5 90.4 0 49.9 40.5 90.6 90.5 90.59999999 42 0 77.3-28.6 87.5-67.39999999 1.4 0.2 2.9 0.4 4.49999999 0.4L577.7 780.7c34.80000001 0 61.3-31.6 61.3-68.50000001L639 510.3l79.1 0c10.4 38.5 45.49999999 67 87.4 67 50 0 90.5-40.5 90.5-90.5s-40.5-90.5-90.5-90.5c-41.79999999 0-77.00000001 28.4-87.4 67L639 463.30000001z" fill="currentColor" p-id="1776"></path></svg>',right:'<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169667709" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="3037" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M385 560.69999999L385 738.9c0 36.90000001 26.4 68.5 61.3 68.5l150.2 0c1.5 0 3-0.1 4.5-0.3 10.2 38.7 45.5 67.3 87.5 67.3 50 0 90.5-40.5 90.5-90.5s-40.5-90.5-90.5-90.5c-42 0-77.3 28.6-87.5 67.39999999-1.4-0.3-2.9-0.4-4.5-0.39999999L446.3 760.4c-6.8 0-14.3-8.9-14.3-21.49999999l0-427.00000001c0-12.7 7.40000001-21.5 14.30000001-21.5l150.19999999 0c1.5 0 3-0.2 4.5-0.4 10.2 38.8 45.5 67.3 87.5 67.3 50 0 90.5-40.5 90.5-90.4 0-49.9-40.5-90.6-90.5-90.59999999-42 0-77.3 28.6-87.5 67.39999999-1.4-0.2-2.9-0.4-4.49999999-0.4L446.3 243.3c-34.80000001 0-61.3 31.6-61.3 68.50000001L385 513.7l-79.1 0c-10.4-38.5-45.49999999-67-87.4-67-50 0-90.5 40.5-90.5 90.5s40.5 90.5 90.5 90.5c41.79999999 0 77.00000001-28.4 87.4-67L385 560.69999999z" fill="currentColor" p-id="3038"></path></svg>',full:'<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169402629" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2170" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M639.328 416c8.032 0 16.096-3.008 22.304-9.056l202.624-197.184-0.8 143.808c-0.096 17.696 14.144 32.096 31.808 32.192 0.064 0 0.128 0 0.192 0 17.6 0 31.904-14.208 32-31.808l1.248-222.208c0-0.672-0.352-1.248-0.384-1.92 0.032-0.512 0.288-0.896 0.288-1.408 0.032-17.664-14.272-32-31.968-32.032L671.552 96l-0.032 0c-17.664 0-31.968 14.304-32 31.968C639.488 145.632 653.824 160 671.488 160l151.872 0.224-206.368 200.8c-12.672 12.32-12.928 32.608-0.64 45.248C622.656 412.736 630.976 416 639.328 416z" p-id="2171"></path><path d="M896.032 639.552 896.032 639.552c-17.696 0-32 14.304-32.032 31.968l-0.224 151.872-200.832-206.4c-12.32-12.64-32.576-12.96-45.248-0.64-12.672 12.352-12.928 32.608-0.64 45.248l197.184 202.624-143.808-0.8c-0.064 0-0.128 0-0.192 0-17.6 0-31.904 14.208-32 31.808-0.096 17.696 14.144 32.096 31.808 32.192l222.24 1.248c0.064 0 0.128 0 0.192 0 0.64 0 1.12-0.32 1.76-0.352 0.512 0.032 0.896 0.288 1.408 0.288l0.032 0c17.664 0 31.968-14.304 32-31.968L928 671.584C928.032 653.952 913.728 639.584 896.032 639.552z" p-id="2172"></path><path d="M209.76 159.744l143.808 0.8c0.064 0 0.128 0 0.192 0 17.6 0 31.904-14.208 32-31.808 0.096-17.696-14.144-32.096-31.808-32.192L131.68 95.328c-0.064 0-0.128 0-0.192 0-0.672 0-1.248 0.352-1.888 0.384-0.448 0-0.8-0.256-1.248-0.256 0 0-0.032 0-0.032 0-17.664 0-31.968 14.304-32 31.968L96 352.448c-0.032 17.664 14.272 32 31.968 32.032 0 0 0.032 0 0.032 0 17.664 0 31.968-14.304 32-31.968l0.224-151.936 200.832 206.4c6.272 6.464 14.624 9.696 22.944 9.696 8.032 0 16.096-3.008 22.304-9.056 12.672-12.32 12.96-32.608 0.64-45.248L209.76 159.744z" p-id="2173"></path><path d="M362.368 617.056l-202.624 197.184 0.8-143.808c0.096-17.696-14.144-32.096-31.808-32.192-0.064 0-0.128 0-0.192 0-17.6 0-31.904 14.208-32 31.808l-1.248 222.24c0 0.704 0.352 1.312 0.384 2.016 0 0.448-0.256 0.832-0.256 1.312-0.032 17.664 14.272 32 31.968 32.032L352.448 928c0 0 0.032 0 0.032 0 17.664 0 31.968-14.304 32-31.968s-14.272-32-31.968-32.032l-151.936-0.224 206.4-200.832c12.672-12.352 12.96-32.608 0.64-45.248S375.008 604.704 362.368 617.056z" p-id="2174"></path></svg>',living:'<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169573443" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2883" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M514.133333 488.533333m-106.666666 0a106.666667 106.666667 0 1 0 213.333333 0 106.666667 106.666667 0 1 0-213.333333 0Z" fill="currentColor" p-id="2884"></path><path d="M512 64C264.533333 64 64 264.533333 64 512c0 236.8 183.466667 428.8 416 445.866667v-134.4c-53.333333-59.733333-200.533333-230.4-200.533333-334.933334 0-130.133333 104.533333-234.666667 234.666666-234.666666s234.666667 104.533333 234.666667 234.666666c0 61.866667-49.066667 153.6-145.066667 270.933334l-59.733333 68.266666V960C776.533333 942.933333 960 748.8 960 512c0-247.466667-200.533333-448-448-448z" fill="currentColor" p-id="2885"></path></svg>',zoomin:'<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169419447" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2480" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M863.328 482.56l-317.344-1.12L545.984 162.816c0-17.664-14.336-32-32-32s-32 14.336-32 32l0 318.4L159.616 480.064c-0.032 0-0.064 0-0.096 0-17.632 0-31.936 14.24-32 31.904C127.424 529.632 141.728 544 159.392 544.064l322.592 1.152 0 319.168c0 17.696 14.336 32 32 32s32-14.304 32-32l0-318.944 317.088 1.12c0.064 0 0.096 0 0.128 0 17.632 0 31.936-14.24 32-31.904C895.264 496.992 880.96 482.624 863.328 482.56z" p-id="2481"></path></svg>',zoomout:'<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169426515" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2730" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M863.744 544 163.424 544c-17.664 0-32-14.336-32-32s14.336-32 32-32l700.32 0c17.696 0 32 14.336 32 32S881.44 544 863.744 544z" p-id="2731"></path></svg>'},G=(e,t)=>{const n=document.createElement("span");return n.id=e,n.innerHTML=_n[t],n};function kn(e){const t=document.createElement("div"),n=G("fullscreen","full"),o=G("toCenter","living"),s=G("zoomout","zoomout"),i=G("zoomin","zoomin");t.appendChild(n),t.appendChild(o),t.appendChild(s),t.appendChild(i),t.className="mind-elixir-toolbar rb";let l=null;const c=()=>{const a=e.container.getBoundingClientRect(),d=xe(e.map.style.transform),h=a.width/2,u=a.height/2,y=(h-d.x)/e.scaleVal,b=(u-d.y)/e.scaleVal;l={containerRect:a,currentTransform:d,mapCenterX:y,mapCenterY:b}},r=()=>{if(l){const a=e.container.getBoundingClientRect(),d=a.width/2,h=a.height/2,u=d-l.mapCenterX*e.scaleVal,y=h-l.mapCenterY*e.scaleVal,b=u-l.currentTransform.x,p=y-l.currentTransform.y;e.move(b,p)}};return e.el.addEventListener("fullscreenchange",r),n.onclick=()=>{c(),document.fullscreenElement!==e.el?e.el.requestFullscreen():document.exitFullscreen()},o.onclick=()=>{e.toCenter()},s.onclick=()=>{e.scale(e.scaleVal-e.scaleSensitivity)},i.onclick=()=>{e.scale(e.scaleVal+e.scaleSensitivity)},t}function Ln(e){const t=document.createElement("div"),n=G("tbltl","left"),o=G("tbltr","right"),s=G("tblts","side");return t.appendChild(n),t.appendChild(o),t.appendChild(s),t.className="mind-elixir-toolbar lt",n.onclick=()=>{e.initLeft()},o.onclick=()=>{e.initRight()},s.onclick=()=>{e.initSide()},t}function Dn(e){e.container.append(kn(e)),e.container.append(Ln(e))}class An{_listeners=new Map;addEventListener(t,n){const o=this._listeners.get(t)??new Set;return this._listeners.set(t,o),o.add(n),this}removeEventListener(t,n){return this._listeners.get(t)?.delete(n),this}dispatchEvent(t,...n){let o=!0;for(const s of this._listeners.get(t)??[])o=s(...n)!==!1&&o;return o}unbindAllListeners(){this._listeners.clear()}on=this.addEventListener;off=this.removeEventListener;emit=this.dispatchEvent}const et=(e,t="px")=>typeof e=="number"?e+t:e,Y=({style:e},t,n)=>{if(typeof t=="object")for(const[o,s]of Object.entries(t))s!==void 0&&(e[o]=et(s));else n!==void 0&&(e[t]=et(n))},tt=(e=0,t=0,n=0,o=0)=>{const s={x:e,y:t,width:n,height:o,top:t,left:e,right:e+n,bottom:t+o};return{...s,toJSON:()=>JSON.stringify(s)}},Mn=e=>{let t,n=-1,o=!1;return{next:(...s)=>{t=s,o||(o=!0,n=requestAnimationFrame(()=>{e(...t),o=!1}))},cancel:()=>{cancelAnimationFrame(n),o=!1}}},nt=(e,t,n="touch")=>{switch(n){case"center":{const o=t.left+t.width/2,s=t.top+t.height/2;return o>=e.left&&o<=e.right&&s>=e.top&&s<=e.bottom}case"cover":return t.left>=e.left&&t.top>=e.top&&t.right<=e.right&&t.bottom<=e.bottom;case"touch":return e.right>=t.left&&e.left<=t.right&&e.bottom>=t.top&&e.top<=t.bottom}},Pn=()=>matchMedia("(hover: none), (pointer: coarse)").matches,On=()=>"safari"in window,Le=e=>Array.isArray(e)?e:[e],ot=e=>(t,n,o,s={})=>{(t instanceof HTMLCollection||t instanceof NodeList)&&(t=Array.from(t)),n=Le(n),t=Le(t);for(const i of t)if(i)for(const l of n)i[e](l,o,{capture:!1,...s})},U=ot("addEventListener"),R=ot("removeEventListener"),de=e=>{const{clientX:t,clientY:n,target:o}=e.touches?.[0]??e;return{x:t,y:n,target:o}},J=(e,t=document)=>Le(e).map(n=>typeof n=="string"?Array.from(t.querySelectorAll(n)):n instanceof Element?n:null).flat().filter(Boolean),$n=(e,t)=>t.some(n=>typeof n=="number"?e.button===n:typeof n=="object"?n.button!==e.button?!1:n.modifiers.every(o=>{switch(o){case"alt":return e.altKey;case"ctrl":return e.ctrlKey||e.metaKey;case"shift":return e.shiftKey}}):!1),{abs:z,max:st,min:it,ceil:rt}=Math,lt=(e=[])=>({stored:e,selected:[],touched:[],changed:{added:[],removed:[]}});class Hn extends An{static version="mind-elixir-fork";_options;_selection=lt();_area;_clippingElement;_targetElement;_targetBoundary;_targetBoundaryScrolled=!0;_targetRect;_selectables=[];_latestElement;_areaLocation={y1:0,x2:0,y2:0,x1:0};_areaRect=tt();_singleClick=!0;_frame;_scrollAvailable=!0;_scrollingActive=!1;_scrollSpeed={x:0,y:0};_scrollDelta={x:0,y:0};constructor(t){super(),this._options={selectionAreaClass:"selection-area",selectionContainerClass:void 0,selectables:[],document:window.document,startAreas:["html"],boundaries:["html"],container:"body",mindElixirInstance:void 0,...t,behaviour:{overlap:"invert",intersect:"touch",triggers:[0],...t.behaviour,startThreshold:t.behaviour?.startThreshold?typeof t.behaviour.startThreshold=="number"?t.behaviour.startThreshold:{x:10,y:10,...t.behaviour.startThreshold}:{x:10,y:10},scrolling:{speedDivider:10,...t.behaviour?.scrolling,startScrollMargins:{x:0,y:0,...t.behaviour?.scrolling?.startScrollMargins}}},features:{range:!0,touch:!0,deselectOnBlur:!1,...t.features,singleTap:{allow:!0,intersect:"native",...t.features?.singleTap}}};for(const i of Object.getOwnPropertyNames(Object.getPrototypeOf(this)))typeof this[i]=="function"&&(this[i]=this[i].bind(this));const{document:n,selectionAreaClass:o,selectionContainerClass:s}=this._options;this._area=n.createElement("div"),this._clippingElement=n.createElement("div"),this._clippingElement.appendChild(this._area),this._area.classList.add(o),s&&this._clippingElement.classList.add(s),Y(this._area,{willChange:"top, left, bottom, right, width, height",top:0,left:0,position:"fixed"}),Y(this._clippingElement,{overflow:"hidden",position:"fixed",transform:"translate3d(0, 0, 0)",pointerEvents:"none",zIndex:"1"}),this._frame=Mn(i=>{this._recalculateSelectionAreaRect(),this._updateElementSelection(),this._emitEvent("move",i),this._redrawSelectionArea()}),this.enable()}_toggleStartEvents(t=!0){const{document:n,features:o}=this._options,s=t?U:R;s(n,"mousedown",this._onTapStart),o.touch&&s(n,"touchstart",this._onTapStart,{passive:!1})}_onTapStart(t,n=!1){const{x:o,y:s,target:i}=de(t),{document:l,startAreas:c,boundaries:r,features:a,behaviour:d}=this._options,h=i.getBoundingClientRect();if(t instanceof MouseEvent&&!$n(t,d.triggers))return;const u=J(c,l),y=J(r,l);this._targetElement=y.find(m=>nt(m.getBoundingClientRect(),h));const b=t.composedPath(),p=u.find(m=>b.includes(m));if(this._targetBoundary=y.find(m=>b.includes(m)),!this._targetElement||!p||!this._targetBoundary||!n&&this._emitEvent("beforestart",t)===!1)return;this._areaLocation={x1:o,y1:s,x2:0,y2:0};const g=l.scrollingElement??l.body;this._scrollDelta={x:g.scrollLeft,y:g.scrollTop},this._singleClick=!0,this.clearSelection(!1,!0),U(l,["touchmove","mousemove"],this._delayedTapMove,{passive:!1}),U(l,["mouseup","touchcancel","touchend"],this._onTapStop),U(l,"scroll",this._onScroll),a.deselectOnBlur&&(this._targetBoundaryScrolled=!1,U(this._targetBoundary,"scroll",this._onStartAreaScroll))}_onSingleTap(t){const{singleTap:{intersect:n},range:o}=this._options.features,s=de(t);let i;if(n==="native")i=s.target;else if(n==="touch"){this.resolveSelectables();const{x:c,y:r}=s;i=this._selectables.find(a=>{const{right:d,left:h,top:u,bottom:y}=a.getBoundingClientRect();return c<d&&c>h&&r<y&&r>u})}if(!i)return;for(this.resolveSelectables();!this._selectables.includes(i);)if(i.parentElement)i=i.parentElement;else{this._targetBoundaryScrolled||this.clearSelection();return}const{stored:l}=this._selection;if(this._emitEvent("start",t),t.shiftKey&&o&&this._latestElement){const c=this._latestElement,[r,a]=c.compareDocumentPosition(i)&4?[i,c]:[c,i],d=[...this._selectables.filter(h=>h.compareDocumentPosition(r)&4&&h.compareDocumentPosition(a)&2),r,a];this.select(d),this._latestElement=c}else l.includes(i)&&(l.length===1||t.ctrlKey||l.every(c=>this._selection.stored.includes(c)))?this.deselect(i):(this.select(i),this._latestElement=i)}_delayedTapMove(t){const{container:n,document:o,behaviour:{startThreshold:s}}=this._options,{x1:i,y1:l}=this._areaLocation,{x:c,y:r}=de(t);if(typeof s=="number"&&z(c+r-(i+l))>=s||typeof s=="object"&&z(c-i)>=s.x||z(r-l)>=s.y){if(R(o,["mousemove","touchmove"],this._delayedTapMove,{passive:!1}),this._emitEvent("beforedrag",t)===!1){R(o,["mouseup","touchcancel","touchend"],this._onTapStop);return}U(o,["mousemove","touchmove"],this._onTapMove,{passive:!1}),Y(this._area,"display","block"),J(n,o)[0].appendChild(this._clippingElement),this.resolveSelectables(),this._singleClick=!1,this._targetRect=this._targetElement.getBoundingClientRect(),this._scrollAvailable=this._targetElement.scrollHeight!==this._targetElement.clientHeight||this._targetElement.scrollWidth!==this._targetElement.clientWidth,this._scrollAvailable&&(this._selectables=this._selectables.filter(a=>this._targetElement.contains(a))),this._setupSelectionArea(),this._emitEvent("start",t),this._onTapMove(t)}this._handleMoveEvent(t)}_setupSelectionArea(){const{_clippingElement:t,_targetElement:n,_area:o}=this,s=this._targetRect=n.getBoundingClientRect();this._scrollAvailable?(Y(t,{top:s.top,left:s.left,width:s.width,height:s.height}),Y(o,{marginTop:-s.top,marginLeft:-s.left})):(Y(t,{top:0,left:0,width:"100%",height:"100%"}),Y(o,{marginTop:0,marginLeft:0}))}_onTapMove(t){const{_scrollSpeed:n,_areaLocation:o,_options:s,_frame:i}=this,{speedDivider:l}=s.behaviour.scrolling,{x:c,y:r}=de(t);if(o.x2=c,o.y2=r,this._scrollAvailable&&!this._scrollingActive&&(n.y||n.x)){this._scrollingActive=!0;const a=()=>{if(!n.x&&!n.y){this._scrollingActive=!1;return}const d=this._options.mindElixirInstance;if(d&&d.move){const h=n.x?rt(n.x/l):0,u=n.y?rt(n.y/l):0;(h||u)&&(d.move(-h,-u),o.x1-=h,o.y1-=u)}i.next(t),requestAnimationFrame(a)};requestAnimationFrame(a)}else i.next(t);this._handleMoveEvent(t)}_handleMoveEvent(t){const{features:n}=this._options;(n.touch&&Pn()||this._scrollAvailable&&On())&&t.preventDefault()}_onScroll(){const{_scrollDelta:t,_options:{document:n}}=this,{scrollTop:o,scrollLeft:s}=n.scrollingElement??n.body;this._areaLocation.x1+=t.x-s,this._areaLocation.y1+=t.y-o,t.x=s,t.y=o,this._setupSelectionArea(),this._frame.next(null)}_onStartAreaScroll(){this._targetBoundaryScrolled=!0,R(this._targetElement,"scroll",this._onStartAreaScroll)}_recalculateSelectionAreaRect(){const{_scrollSpeed:t,_areaLocation:n,_targetElement:o,_options:s}=this,i=this._targetRect,{x1:l,y1:c}=n;let{x2:r,y2:a}=n;const{behaviour:{scrolling:{startScrollMargins:d}}}=s;r<i.left+d.x?(t.x=-z(i.left-r+d.x),r=r<i.left?i.left:r):r>i.right-d.x?(t.x=z(i.left+i.width-r-d.x),r=r>i.right?i.right:r):t.x=0,a<i.top+d.y?(t.y=-z(i.top-a+d.y),a=a<i.top?i.top:a):a>i.bottom-d.y?(t.y=z(i.top+i.height-a-d.y),a=a>i.bottom?i.bottom:a):t.y=0;const h=it(l,r),u=it(c,a),y=st(l,r),b=st(c,a);this._areaRect=tt(h,u,y-h,b-u)}_redrawSelectionArea(){const{x:t,y:n,width:o,height:s}=this._areaRect,{style:i}=this._area;i.left=`${t}px`,i.top=`${n}px`,i.width=`${o}px`,i.height=`${s}px`}_onTapStop(t,n){const{document:o,features:s}=this._options,{_singleClick:i}=this;R(this._targetElement,"scroll",this._onStartAreaScroll),R(o,["mousemove","touchmove"],this._delayedTapMove),R(o,["touchmove","mousemove"],this._onTapMove),R(o,["mouseup","touchcancel","touchend"],this._onTapStop),R(o,"scroll",this._onScroll),this._keepSelection(),t&&i&&s.singleTap.allow?this._onSingleTap(t):!i&&!n&&(this._updateElementSelection(),this._emitEvent("stop",t)),this._scrollSpeed.x=0,this._scrollSpeed.y=0,this._clippingElement.remove(),this._frame?.cancel(),Y(this._area,"display","none")}_updateElementSelection(){const{_selectables:t,_options:n,_selection:o,_areaRect:s}=this,{stored:i,selected:l,touched:c}=o,{intersect:r,overlap:a}=n.behaviour,d=a==="invert",h=[],u=[],y=[];for(let p=0;p<t.length;p++){const g=t[p];if(nt(s,g.getBoundingClientRect(),r)){if(l.includes(g))i.includes(g)&&!c.includes(g)&&c.push(g);else if(d&&i.includes(g)){y.push(g);continue}else u.push(g);h.push(g)}}d&&u.push(...i.filter(p=>!l.includes(p)));const b=a==="keep";for(let p=0;p<l.length;p++){const g=l[p];!h.includes(g)&&!(b&&i.includes(g))&&y.push(g)}o.selected=h,o.changed={added:u,removed:y},this._latestElement=void 0}_emitEvent(t,n){return this.emit(t,{event:n,store:this._selection,selection:this})}_keepSelection(){const{_options:t,_selection:n}=this,{selected:o,changed:s,touched:i,stored:l}=n,c=o.filter(r=>!l.includes(r));switch(t.behaviour.overlap){case"drop":{n.stored=[...c,...l.filter(r=>!i.includes(r))];break}case"invert":{n.stored=[...c,...l.filter(r=>!s.removed.includes(r))];break}case"keep":{n.stored=[...l,...o.filter(r=>!l.includes(r))];break}}}trigger(t,n=!0){this._onTapStart(t,n)}resolveSelectables(){this._selectables=J(this._options.selectables,this._options.document)}clearSelection(t=!0,n=!1){const{selected:o,stored:s,changed:i}=this._selection;i.added=[],i.removed.push(...o,...t?s:[]),n||(this._emitEvent("move",null),this._emitEvent("stop",null)),this._selection=lt(t?[]:s)}getSelection(){return this._selection.stored}getSelectionArea(){return this._area}getSelectables(){return this._selectables}setAreaLocation(t){Object.assign(this._areaLocation,t),this._redrawSelectionArea()}getAreaLocation(){return this._areaLocation}cancel(t=!1){this._onTapStop(null,!t)}destroy(){this.cancel(),this.disable(),this._clippingElement.remove(),super.unbindAllListeners()}enable=this._toggleStartEvents;disable=this._toggleStartEvents.bind(this,!1);select(t,n=!1){const{changed:o,selected:s,stored:i}=this._selection,l=J(t,this._options.document).filter(c=>!s.includes(c)&&!i.includes(c));return i.push(...l),s.push(...l),o.added.push(...l),o.removed=[],this._latestElement=void 0,n||(this._emitEvent("move",null),this._emitEvent("stop",null)),l}deselect(t,n=!1){const{selected:o,stored:s,changed:i}=this._selection,l=J(t,this._options.document).filter(c=>o.includes(c)||s.includes(c));this._selection.stored=s.filter(c=>!l.includes(c)),this._selection.selected=o.filter(c=>!l.includes(c)),this._selection.changed.added=[],this._selection.changed.removed.push(...l.filter(c=>!i.removed.includes(c))),this._latestElement=void 0,n||(this._emitEvent("move",null),this._emitEvent("stop",null))}}function jn(e){const t=e.mouseSelectionButton===2?[2]:[0],n=new Hn({selectables:[".map-container me-tpc"],boundaries:[e.container],container:e.selectionContainer,mindElixirInstance:e,features:{touch:!1,singleTap:{allow:!1}},behaviour:{triggers:t,scrolling:{speedDivider:10,startScrollMargins:{x:50,y:50}}}}).on("beforestart",({event:o})=>{if(!e.editable||e.spacePressed)return!1;const s=o.target;if(s.id==="input-box"||s.className==="circle"||e.container.querySelector(".context-menu")?.contains(s))return!1;if(!o.ctrlKey&&!o.metaKey){if(s.tagName==="ME-TPC"&&s.classList.contains("selected"))return!1;e.clearSelection()}const i=n.getSelectionArea();return i.style.background="#4f90f22d",i.style.border="1px solid #4f90f2",i.parentElement&&(i.parentElement.style.zIndex="9999"),!0}).on("move",({store:{changed:{added:o,removed:s}}})=>{if(o.length>0||s.length>0,o.length>0){const i=o.filter(l=>!e.currentNodes?.includes(l));if(i.length>0){for(const l of i)l.className="selected";e.currentNodes=[...e.currentNodes||[],...i],e.bus.fire("selectNodes",i.map(l=>l.nodeObj))}}if(s.length>0){const i=s.filter(l=>e.currentNodes?.includes(l));if(i.length>0){for(const l of i)l.classList.remove("selected");e.currentNodes=(e.currentNodes||[]).filter(l=>!i.includes(l)),e.bus.fire("unselectNodes",i.map(l=>l.nodeObj))}}});e.selection=n}const In=function(e,t=!0){this.theme=e;const o={...(e.type==="dark"?ie:se).cssVar,...e.cssVar},s=Object.keys(o);for(let i=0;i<s.length;i++){const l=s[i];this.container.style.setProperty(l,o[l])}t&&this.refresh()},ct={create:function(e){return{dom:e,moved:!1,pointerdown:!1,lastX:0,lastY:0,handlePointerMove(t){if(this.pointerdown){this.moved=!0;const n=t.clientX-this.lastX,o=t.clientY-this.lastY;this.lastX=t.clientX,this.lastY=t.clientY,this.cb&&this.cb(n,o)}},handlePointerDown(t){t.button===0&&(this.pointerdown=!0,this.lastX=t.clientX,this.lastY=t.clientY,this.dom.setPointerCapture(t.pointerId))},handleClear(t){this.pointerdown=!1,t.pointerId!==void 0&&this.dom.releasePointerCapture(t.pointerId)},cb:null,init(t,n){this.cb=n,this.handleClear=this.handleClear.bind(this),this.handlePointerMove=this.handlePointerMove.bind(this),this.handlePointerDown=this.handlePointerDown.bind(this),this.destroy=Pe([{dom:t,evt:"pointermove",func:this.handlePointerMove},{dom:t,evt:"pointerleave",func:this.handleClear},{dom:t,evt:"pointerup",func:this.handleClear},{dom:this.dom,evt:"pointerdown",func:this.handlePointerDown}])},destroy:null,clear(){this.moved=!1,this.pointerdown=!1}}}},Rn="#4dc4ff";function at(e,t,n,o,s,i,l,c){return{x:e/8+n*3/8+s*3/8+l/8,y:t/8+o*3/8+i*3/8+c/8}}function Bn(e,t,n){e&&(e.dataset.x=t.toString(),e.dataset.y=n.toString(),ae(e))}function he(e,t,n,o,s){A(e,{x1:t+"",y1:n+"",x2:o+"",y2:s+""})}function dt(e,t,n,o,s,i,l,c,r,a){const d=`M ${t} ${n} C ${o} ${s} ${i} ${l} ${c} ${r}`;if(e.line.setAttribute("d",d),a.style){const p=a.style;p.stroke&&e.line.setAttribute("stroke",p.stroke),p.strokeWidth&&e.line.setAttribute("stroke-width",String(p.strokeWidth)),p.strokeDasharray&&e.line.setAttribute("stroke-dasharray",p.strokeDasharray),p.strokeLinecap&&e.line.setAttribute("stroke-linecap",p.strokeLinecap),p.opacity!==void 0&&e.line.setAttribute("opacity",String(p.opacity))}const h=e.querySelectorAll('path[stroke="transparent"]');h.length>0&&h[0].setAttribute("d",d);const u=le(i,l,c,r);if(u){const p=`M ${u.x1} ${u.y1} L ${c} ${r} L ${u.x2} ${u.y2}`;if(e.arrow1.setAttribute("d",p),h.length>1&&h[1].setAttribute("d",p),a.style){const g=a.style;g.stroke&&e.arrow1.setAttribute("stroke",g.stroke),g.strokeWidth&&e.arrow1.setAttribute("stroke-width",String(g.strokeWidth)),g.strokeLinecap&&e.arrow1.setAttribute("stroke-linecap",g.strokeLinecap),g.opacity!==void 0&&e.arrow1.setAttribute("opacity",String(g.opacity))}}if(a.bidirectional){const p=le(o,s,t,n);if(p){const g=`M ${p.x1} ${p.y1} L ${t} ${n} L ${p.x2} ${p.y2}`;if(e.arrow2.setAttribute("d",g),h.length>2&&h[2].setAttribute("d",g),a.style){const m=a.style;m.stroke&&e.arrow2.setAttribute("stroke",m.stroke),m.strokeWidth&&e.arrow2.setAttribute("stroke-width",String(m.strokeWidth)),m.strokeLinecap&&e.arrow2.setAttribute("stroke-linecap",m.strokeLinecap),m.opacity!==void 0&&e.arrow2.setAttribute("opacity",String(m.opacity))}}}const{x:y,y:b}=at(t,n,o,s,i,l,c,r);if(e.labelEl&&Bn(e.labelEl,y,b),a.style?.labelColor){const p=e.labelEl;p&&(p.style.color=a.style.labelColor)}qn(e)}function fe(e,t,n){const{offsetLeft:o,offsetTop:s}=$(e.nodes,t),i=t.offsetWidth,l=t.offsetHeight,c=o+i/2,r=s+l/2,a=c+n.x,d=r+n.y;return{w:i,h:l,cx:c,cy:r,ctrlX:a,ctrlY:d}}function Z(e){let t,n;const o=(e.cy-e.ctrlY)/(e.ctrlX-e.cx);return o>e.h/e.w||o<-e.h/e.w?e.cy-e.ctrlY<0?(t=e.cx-e.h/2/o,n=e.cy+e.h/2):(t=e.cx+e.h/2/o,n=e.cy-e.h/2):e.cx-e.ctrlX<0?(t=e.cx+e.w/2,n=e.cy-e.w*o/2):(t=e.cx-e.w/2,n=e.cy+e.w*o/2),{x:t,y:n}}const Wn=function(e,t,n){const o=$(e.nodes,t),s=$(e.nodes,n),i=o.offsetLeft+t.offsetWidth/2,l=o.offsetTop+t.offsetHeight/2,c=s.offsetLeft+n.offsetWidth/2,r=s.offsetTop+n.offsetHeight/2,a=c-i,d=r-l,h=Math.sqrt(a*a+d*d),u=Math.max(50,Math.min(200,h*.3)),y=Math.abs(a),b=Math.abs(d);let p,g;if(h<150){const v=t.closest("me-main").className==="lhs"?-1:1;p={x:200*v,y:0},g={x:200*v,y:0}}else if(y>b*1.5){const v=a>0?t.offsetWidth/2:-t.offsetWidth/2,E=a>0?-n.offsetWidth/2:n.offsetWidth/2;p={x:v+(a>0?u:-u),y:0},g={x:E+(a>0?-u:u),y:0}}else if(b>y*1.5){const v=d>0?t.offsetHeight/2:-t.offsetHeight/2,E=d>0?-n.offsetHeight/2:n.offsetHeight/2;p={x:0,y:v+(d>0?u:-u)},g={x:0,y:E+(d>0?-u:u)}}else{const v=Math.atan2(d,a),E=t.offsetWidth/2*Math.cos(v),k=t.offsetHeight/2*Math.sin(v),_=-(n.offsetWidth/2)*Math.cos(v),C=-(n.offsetHeight/2)*Math.sin(v),w=u*.7*(a>0?1:-1),N=u*.7*(d>0?1:-1);p={x:E+w,y:k+N},g={x:_-w,y:C-N}}return{delta1:{x:Math.round(p.x),y:Math.round(p.y)},delta2:{x:Math.round(g.x),y:Math.round(g.y)}}},De=function(e,t,n,o,s){if(!t||!n)return;if(!o.delta1||!o.delta2){const S=Wn(e,t,n);o.delta1=S.delta1,o.delta2=S.delta2}const i=fe(e,t,o.delta1),l=fe(e,n,o.delta2),{x:c,y:r}=Z(i),{ctrlX:a,ctrlY:d}=i,{ctrlX:h,ctrlY:u}=l,{x:y,y:b}=Z(l),p=le(h,u,y,b);if(!p)return;const g=`M ${p.x1} ${p.y1} L ${y} ${b} L ${p.x2} ${p.y2}`;let m="";if(o.bidirectional){const S=le(a,d,c,r);if(!S)return;m=`M ${S.x1} ${S.y1} L ${c} ${r} L ${S.x2} ${S.y2}`}const v=wn(`M ${c} ${r} C ${a} ${d} ${h} ${u} ${y} ${b}`,g,m,o.style),{x:E,y:k}=at(c,r,a,d,h,u,y,b),_=o.style?.labelColor||"rgb(235, 95, 82)",C="arrow-"+o.id;v.id=C;const w=e.markdown?e.markdown(o.label,o):o.label,N=ke(w,E,k,{anchor:"middle",color:_,dataType:"arrow",svgId:C});v.labelEl=N,v.arrowObj=o,v.dataset.linkid=o.id,e.labelContainer.appendChild(N),e.linkSvgGroup.appendChild(v),ae(N),s||(e.arrows.push(o),e.currentArrow=v,ht(e,o,i,l))},Yn=function(e,t,n={}){const o={id:X(),label:"Custom Link",from:e.nodeObj.id,to:t.nodeObj.id,...n};De(this,e,t,o),this.bus.fire("operation",{name:"createArrow",obj:o})},Fn=function(e){ue(this);const t={...e,id:X()};De(this,this.findEle(t.from),this.findEle(t.to),t),this.bus.fire("operation",{name:"createArrow",obj:t})},Xn=function(e){let t;if(e?t=e:t=this.currentArrow,!t)return;ue(this);const n=t.arrowObj.id;this.arrows=this.arrows.filter(o=>o.id!==n),t.labelEl?.remove(),t.remove(),this.bus.fire("operation",{name:"removeArrow",obj:{id:n}})},Gn=function(e){this.currentArrow=e;const t=e.arrowObj,n=this.findEle(t.from),o=this.findEle(t.to),s=fe(this,n,t.delta1),i=fe(this,o,t.delta2);ht(this,t,s,i)},zn=function(){ue(this),this.currentArrow=null},Ae=function(e,t){const n=document.createElementNS(j,"path");return A(n,{d:e,stroke:t,fill:"none","stroke-width":"6","stroke-linecap":"round","stroke-linejoin":"round"}),n},Kn=function(e,t){const n=document.createElementNS(j,"g");n.setAttribute("class","arrow-highlight"),n.setAttribute("opacity","0.45");const o=Ae(e.line.getAttribute("d"),t);n.appendChild(o);const s=Ae(e.arrow1.getAttribute("d"),t);if(n.appendChild(s),e.arrow2.getAttribute("d")){const i=Ae(e.arrow2.getAttribute("d"),t);n.appendChild(i)}e.insertBefore(n,e.firstChild)},Vn=function(e){const t=e.querySelector(".arrow-highlight");t&&t.remove()},qn=function(e){const t=e.querySelector(".arrow-highlight");if(!t)return;const n=t.querySelectorAll("path");n.length>=1&&n[0].setAttribute("d",e.line.getAttribute("d")),n.length>=2&&n[1].setAttribute("d",e.arrow1.getAttribute("d")),n.length>=3&&e.arrow2.getAttribute("d")&&n[2].setAttribute("d",e.arrow2.getAttribute("d"))},ue=function(e){e.helper1?.destroy(),e.helper2?.destroy(),e.linkController.style.display="none",e.P2.style.display="none",e.P3.style.display="none",e.currentArrow&&Vn(e.currentArrow)},ht=function(e,t,n,o){const{linkController:s,P2:i,P3:l,line1:c,line2:r,nodes:a,map:d,currentArrow:h,bus:u}=e;if(!h)return;s.style.display="initial",i.style.display="initial",l.style.display="initial",a.appendChild(s),a.appendChild(i),a.appendChild(l),Kn(h,Rn);let{x:y,y:b}=Z(n),{ctrlX:p,ctrlY:g}=n,{ctrlX:m,ctrlY:v}=o,{x:E,y:k}=Z(o);i.style.cssText=`top:${g}px;left:${p}px;`,l.style.cssText=`top:${v}px;left:${m}px;`,he(c,y,b,p,g),he(r,m,v,E,k),e.helper1=ct.create(i),e.helper2=ct.create(l),e.helper1.init(d,(_,C)=>{p=p+_/e.scaleVal,g=g+C/e.scaleVal;const w=Z({...n,ctrlX:p,ctrlY:g});y=w.x,b=w.y,i.style.top=g+"px",i.style.left=p+"px",dt(h,y,b,p,g,m,v,E,k,t),he(c,y,b,p,g),t.delta1.x=Math.round(p-n.cx),t.delta1.y=Math.round(g-n.cy),u.fire("updateArrowDelta",t)}),e.helper2.init(d,(_,C)=>{m=m+_/e.scaleVal,v=v+C/e.scaleVal;const w=Z({...o,ctrlX:m,ctrlY:v});E=w.x,k=w.y,l.style.top=v+"px",l.style.left=m+"px",dt(h,y,b,p,g,m,v,E,k,t),he(r,m,v,E,k),t.delta2.x=Math.round(m-o.cx),t.delta2.y=Math.round(v-o.cy),u.fire("updateArrowDelta",t)})};function Un(){this.linkSvgGroup.innerHTML="",this.labelContainer.querySelectorAll('.svg-label[data-type="arrow"]').forEach(t=>t.remove());for(let t=0;t<this.arrows.length;t++){const n=this.arrows[t];try{De(this,this.findEle(n.from),this.findEle(n.to),n,!0)}catch{}}this.nodes.appendChild(this.linkSvgGroup)}function Jn(e){ue(this),e&&e.labelEl&&Ze(this,e.labelEl,e.arrowObj)}function Zn(){this.arrows=this.arrows.filter(e=>re(e.from,this.nodeData)&&re(e.to,this.nodeData))}const Qn=Object.freeze(Object.defineProperty({__proto__:null,createArrow:Yn,createArrowFrom:Fn,editArrowLabel:Jn,removeArrow:Xn,renderArrow:Un,selectArrow:Gn,tidyArrow:Zn,unselectArrow:zn},Symbol.toStringTag,{value:"Module"})),eo=function(e){if(e.length===0)throw new Error("No selected node.");if(e.length===1){const r=e[0].nodeObj,a=e[0].nodeObj.parent;if(!a)throw new Error("Can not select root node.");const d=a.children.findIndex(h=>r===h);return{parent:a.id,start:d,end:d}}let t=0;const n=e.map(r=>{let a=r.nodeObj;const d=[];for(;a.parent;){const h=a.parent,y=h.children?.indexOf(a);a=h,d.unshift({node:a,index:y})}return d.length>t&&(t=d.length),d});let o=0;e:for(;o<t;o++){const r=n[0][o]?.node;for(let a=1;a<n.length;a++)if(n[a][o]?.node!==r)break e}if(!o)throw new Error("Can not select root node.");const s=n.map(r=>r[o-1].index).sort(),i=s[0]||0,l=s[s.length-1]||0,c=n[0][o-1].node;if(!c.parent)throw new Error("Please select nodes in the same main topic.");return{parent:c.id,start:i,end:l}},to=function(e){const t=document.createElementNS(j,"g");return t.setAttribute("id",e),t},ft=function(e,t){const n=document.createElementNS(j,"path");return A(n,{d:e,stroke:t||"#666",fill:"none","stroke-linecap":"round","stroke-width":"2"}),n},no=e=>e.parentElement.parentElement,oo=function(e,{parent:t,start:n}){const o=e.findEle(t),s=o.nodeObj;let i;return s.parent?i=o.closest("me-main").className:i=e.findEle(s.children[n].id).closest("me-main").className,i},Me=function(e,t){const{id:n,label:o,parent:s,start:i,end:l,style:c}=t,{nodes:r,theme:a,summarySvg:d}=e,u=e.findEle(s).nodeObj,y=oo(e,t);let b=1/0,p=0,g=0,m=0;for(let f=i;f<=l;f++){const x=u.children?.[f];if(!x)return e.removeSummary(n),null;const T=no(e.findEle(x.id)),{offsetLeft:P,offsetTop:K}=$(r,T),D=i===l?10:20;f===i&&(g=K+D),f===l&&(m=K+T.offsetHeight-D),P<b&&(b=P),T.offsetWidth+P>p&&(p=T.offsetWidth+P)}let v,E;const k=u.parent?10:0,_=g+k,C=m+k,w=(_+C)/2,N=c?.stroke||a.cssVar["--color"],S=c?.labelColor||a.cssVar["--color"],M="s-"+n,L=e.markdown?e.markdown(o,t):o;y===I.LHS?(v=ft(`M ${b+10} ${_} c -5 0 -10 5 -10 10 L ${b} ${C-10} c 0 5 5 10 10 10 M ${b} ${w} h -10`,N),E=ke(L,b-20,w,{anchor:"end",color:S,dataType:"summary",svgId:M})):(v=ft(`M ${p-10} ${_} c 5 0 10 5 10 10 L ${p} ${C-10} c 0 5 -5 10 -10 10 M ${p} ${w} h 10`,N),E=ke(L,p+20,w,{anchor:"start",color:S,dataType:"summary",svgId:M}));const B=to(M);return B.appendChild(v),e.labelContainer.appendChild(E),ae(E),B.summaryObj=t,B.labelEl=E,d.appendChild(B),B},so=Object.freeze(Object.defineProperty({__proto__:null,createSummary:function(e={}){if(!this.currentNodes)return;const{currentNodes:t,summaries:n,bus:o}=this,{parent:s,start:i,end:l}=eo(t),c={id:X(),parent:s,start:i,end:l,label:"summary",style:e.style},r=Me(this,c);n.push(c),this.editSummary(r),o.fire("operation",{name:"createSummary",obj:c})},createSummaryFrom:function(e){const t=X(),n={...e,id:t};Me(this,n),this.summaries.push(n),this.bus.fire("operation",{name:"createSummary",obj:n})},editSummary:function(e){e&&e.labelEl&&Ze(this,e.labelEl,e.summaryObj)},removeSummary:function(e){const t=this.summaries.findIndex(n=>n.id===e);t>-1&&(this.summaries.splice(t,1),this.nodes.querySelector("#s-"+e)?.remove(),this.nodes.querySelector("#label-s-"+e)?.remove()),this.bus.fire("operation",{name:"removeSummary",obj:{id:e}})},renderSummary:function(){this.summarySvg.innerHTML="",this.summaries.forEach(e=>{try{Me(this,e)}catch{}}),this.nodes.insertAdjacentElement("beforeend",this.summarySvg)},selectSummary:function(e){const t=e.labelEl;t&&t.classList.add("selected"),this.currentSummary=e},unselectSummary:function(){this.currentSummary?.labelEl?.classList.remove("selected"),this.currentSummary=null}},Symbol.toStringTag,{value:"Module"})),O="http://www.w3.org/2000/svg";function io(e,t){const n=document.createElementNS(O,"svg");return A(n,{version:"1.1",xmlns:O,height:e,width:t}),n}function ro(e,t){return(parseInt(e)-parseInt(t))/2}function lo(e,t,n,o){const s=document.createElementNS(O,"g");let i="";return e.text?i=e.text.textContent:i=e.childNodes[0].textContent,i.split(`
-`).forEach((c,r)=>{const a=document.createElementNS(O,"text");A(a,{x:n+parseInt(t.paddingLeft)+"",y:o+parseInt(t.paddingTop)+ro(t.lineHeight,t.fontSize)*(r+1)+parseFloat(t.fontSize)*(r+1)+"","text-anchor":"start","font-family":t.fontFamily,"font-size":`${t.fontSize}`,"font-weight":`${t.fontWeight}`,fill:`${t.color}`}),a.innerHTML=c,s.appendChild(a)}),s}function co(e,t,n,o){let s="";e.nodeObj?.dangerouslySetInnerHTML?s=e.nodeObj.dangerouslySetInnerHTML:e.text?s=e.text.textContent:s=e.childNodes[0].textContent;const i=document.createElementNS(O,"foreignObject");A(i,{x:n+parseInt(t.paddingLeft)+"",y:o+parseInt(t.paddingTop)+"",width:t.width,height:t.height});const l=document.createElement("div");return A(l,{xmlns:"http://www.w3.org/1999/xhtml",style:`font-family: ${t.fontFamily}; font-size: ${t.fontSize}; font-weight: ${t.fontWeight}; color: ${t.color}; white-space: pre-wrap;`}),l.innerHTML=s,i.appendChild(l),i}function ao(e,t){const n=getComputedStyle(t),{offsetLeft:o,offsetTop:s}=$(e.nodes,t),i=document.createElementNS(O,"rect");return A(i,{x:o+"",y:s+"",rx:n.borderRadius,ry:n.borderRadius,width:n.width,height:n.height,fill:n.backgroundColor,stroke:n.borderColor,"stroke-width":n.borderWidth}),i}function pe(e,t,n=!1){const o=getComputedStyle(t),{offsetLeft:s,offsetTop:i}=$(e.nodes,t),l=document.createElementNS(O,"rect");A(l,{x:s+"",y:i+"",rx:o.borderRadius,ry:o.borderRadius,width:o.width,height:o.height,fill:o.backgroundColor,stroke:o.borderColor,"stroke-width":o.borderWidth});const c=document.createElementNS(O,"g");c.appendChild(l);let r;return n?r=co(t,o,s,i):r=lo(t,o,s,i),c.appendChild(r),c}function ho(e,t){const n=getComputedStyle(t),{offsetLeft:o,offsetTop:s}=$(e.nodes,t),i=document.createElementNS(O,"a"),l=document.createElementNS(O,"text");return A(l,{x:o+"",y:s+parseInt(n.fontSize)+"","text-anchor":"start","font-family":n.fontFamily,"font-size":`${n.fontSize}`,"font-weight":`${n.fontWeight}`,fill:`${n.color}`}),l.innerHTML=t.textContent,i.appendChild(l),i.setAttribute("href",t.href),i}function fo(e,t){const n=getComputedStyle(t),{offsetLeft:o,offsetTop:s}=$(e.nodes,t),i=document.createElementNS(O,"image");return A(i,{x:o+"",y:s+"",width:n.width+"",height:n.height+"",href:t.src}),i}const ge=100,uo='<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">',po=(e,t=!1)=>{const n=e.nodes,o=n.offsetHeight+ge*2,s=n.offsetWidth+ge*2,i=io(o+"px",s+"px"),l=document.createElementNS(O,"svg"),c=document.createElementNS(O,"rect");A(c,{x:"0",y:"0",width:`${s}`,height:`${o}`,fill:e.theme.cssVar["--bgcolor"]}),i.appendChild(c),n.querySelectorAll(".subLines").forEach(h=>{const u=h.cloneNode(!0),{offsetLeft:y,offsetTop:b}=$(n,h.parentElement);u.setAttribute("x",`${y}`),u.setAttribute("y",`${b}`),l.appendChild(u)});const r=n.querySelector(".lines")?.cloneNode(!0);r&&l.appendChild(r);const a=n.querySelector(".topiclinks")?.cloneNode(!0);a&&l.appendChild(a);const d=n.querySelector(".summary")?.cloneNode(!0);return d&&l.appendChild(d),n.querySelectorAll("me-tpc").forEach(h=>{h.nodeObj.dangerouslySetInnerHTML?l.appendChild(pe(e,h,!t)):(l.appendChild(ao(e,h)),l.appendChild(pe(e,h.text,!t)))}),n.querySelectorAll(".tags > span").forEach(h=>{l.appendChild(pe(e,h))}),n.querySelectorAll(".icons > span").forEach(h=>{l.appendChild(pe(e,h))}),n.querySelectorAll(".hyper-link").forEach(h=>{l.appendChild(ho(e,h))}),n.querySelectorAll("img").forEach(h=>{l.appendChild(fo(e,h))}),A(l,{x:ge+"",y:ge+"",overflow:"visible"}),i.appendChild(l),i},go=(e,t)=>(t&&e.insertAdjacentHTML("afterbegin","<style>"+t+"</style>"),uo+e.outerHTML);function mo(e){return new Promise((t,n)=>{const o=new FileReader;o.onload=s=>{t(s.target.result)},o.onerror=s=>{n(s)},o.readAsDataURL(e)})}const yo=Object.freeze(Object.defineProperty({__proto__:null,exportPng:async function(e=!1,t){const n=this.exportSvg(e,t),o=await mo(n);return new Promise((s,i)=>{const l=new Image;l.setAttribute("crossOrigin","anonymous"),l.onload=()=>{const c=document.createElement("canvas");c.width=l.width,c.height=l.height,c.getContext("2d").drawImage(l,0,0),c.toBlob(s,"image/png",1)},l.src=o,l.onerror=i})},exportSvg:function(e=!1,t){const n=po(this,e),o=go(n,t);return new Blob([o],{type:"image/svg+xml"})}},Symbol.toStringTag,{value:"Module"}));function bo(e,t){return async function(...n){const o=this.before[t];o&&!await o.apply(this,n)||e.apply(this,n)}}const ut=Object.keys(Xe),pt={};for(let e=0;e<ut.length;e++){const t=ut[e];pt[t]=bo(Xe[t],t)}const vo={getObjById:re,generateNewObj:gt,layout:St,linkDiv:En,editTopic:At,createWrapper:_t,createParent:kt,createChildren:Lt,createTopic:Dt,findEle:Re,changeTheme:In,...cn,...pt,...Qn,...so,...yo,init(e){if(e=JSON.parse(JSON.stringify(e)),!e||!e.nodeData)return new Error("MindElixir: `data` is required");e.direction!==void 0&&(this.direction=e.direction),this.changeTheme(e.theme||this.theme,!1),this.nodeData=e.nodeData,F(this.nodeData),this.arrows=e.arrows||[],this.summaries=e.summaries||[],this.tidyArrow(),this.toolBar&&Dn(this),this.keypress&&bn(this,this.keypress),jn(this),this.disposable.push(Ct()),this.contextMenu&&this.disposable.push(Sn(this,this.contextMenu)),this.allowUndo&&this.disposable.push(Tn(this)),this.layout(),this.linkDiv(),this.toCenter()},destroy(){this.disposable.forEach(e=>e()),this.el&&(this.el.innerHTML=""),this.el=void 0,this.nodeData=void 0,this.arrows=void 0,this.summaries=void 0,this.currentArrow=void 0,this.currentNodes=void 0,this.currentSummary=void 0,this.theme=void 0,this.direction=void 0,this.bus=void 0,this.container=void 0,this.map=void 0,this.lines=void 0,this.linkController=void 0,this.linkSvgGroup=void 0,this.P2=void 0,this.P3=void 0,this.line1=void 0,this.line2=void 0,this.nodes=void 0,this.selection?.destroy(),this.selection=void 0}};function xo({pT:e,pL:t,pW:n,pH:o,cT:s,cL:i,cW:l,cH:c,direction:r,containerHeight:a}){let d=t+n/2;const h=e+o/2;let u;r===I.LHS?u=i+l:u=i;const y=s+c/2,p=(1-Math.abs(y-h)/a)*.25*(n/2);return r===I.LHS?d=d-n/10-p:d=d+n/10+p,`M ${d} ${h} Q ${d} ${y} ${u} ${y}`}function wo({pT:e,pL:t,pW:n,pH:o,cT:s,cL:i,cW:l,cH:c,direction:r,isFirst:a}){const d=parseInt(this.container.style.getPropertyValue("--node-gap-x"));let h=0,u=0;a?h=e+o/2:h=e+o;const y=s+c;let b=0,p=0,g=0;const m=Math.abs(h-y)/300*d;return r===I.LHS?(g=t,b=g+d,p=g-d,u=i+d,`M ${b} ${h} C ${g} ${h} ${g+m} ${y} ${p} ${y} H ${u}`):(g=t+n,b=g-d,p=g+d,u=i+l-d,`M ${b} ${h} C ${g} ${h} ${g-m} ${y} ${p} ${y} H ${u}`)}const Eo="5.11.0";function Co(e){return{x:0,y:0,moved:!1,mousedown:!1,onMove(t,n){this.mousedown&&(this.moved=!0,e.move(t,n))},clear(){this.mousedown=!1}}}function H({el:e,direction:t,editable:n,contextMenu:o,toolBar:s,keypress:i,mouseSelectionButton:l,selectionContainer:c,before:r,newTopicName:a,allowUndo:d,generateMainBranch:h,generateSubBranch:u,overflowHidden:y,theme:b,alignment:p,scaleSensitivity:g,scaleMax:m,scaleMin:v,handleWheel:E,markdown:k,imageProxy:_,pasteHandler:C}){let w=null;const N=Object.prototype.toString.call(e);if(N==="[object HTMLDivElement]"?w=e:N==="[object String]"&&(w=document.querySelector(e)),!w)throw new Error("MindElixir: el is not a valid element");w.style.position="relative",w.innerHTML="",this.el=w,this.disposable=[],this.before=r||{},this.newTopicName=a||"New Node",this.contextMenu=o??!0,this.toolBar=s??!0,this.keypress=i??!0,this.mouseSelectionButton=l??0,this.direction=t??1,this.editable=n??!0,this.allowUndo=d??!0,this.scaleSensitivity=g??.1,this.scaleMax=m??1.4,this.scaleMin=v??.2,this.generateMainBranch=h||xo,this.generateSubBranch=u||wo,this.overflowHidden=y??!1,this.alignment=p??"root",this.handleWheel=E??!0,this.markdown=k||void 0,this.imageProxy=_||void 0,this.currentNodes=[],this.currentArrow=null,this.scaleVal=1,this.tempDirection=null,this.panHelper=Co(this),this.bus=xn(),this.container=document.createElement("div"),this.selectionContainer=c||this.container,this.container.className="map-container";const S=window.matchMedia("(prefers-color-scheme: dark)");this.theme=b||(S.matches?ie:se);const M=document.createElement("div");M.className="map-canvas",this.map=M,this.container.setAttribute("tabindex","0"),this.container.appendChild(this.map),this.el.appendChild(this.container),this.nodes=document.createElement("me-nodes"),this.lines=te("lines"),this.summarySvg=te("summary"),this.linkController=te("linkcontroller"),this.P2=document.createElement("div"),this.P3=document.createElement("div"),this.P2.className=this.P3.className="circle",this.P2.style.display=this.P3.style.display="none",this.line1=Je(),this.line2=Je(),this.linkController.appendChild(this.line1),this.linkController.appendChild(this.line2),this.linkSvgGroup=te("topiclinks"),this.labelContainer=document.createElement("div"),this.labelContainer.className="label-container",this.map.appendChild(this.nodes),this.overflowHidden?this.container.style.overflow="hidden":this.disposable.push(vn(this)),C&&(this.pasteHandler=C)}return H.prototype=vo,Object.defineProperty(H.prototype,"currentNode",{get(){return this.currentNodes[this.currentNodes.length-1]},enumerable:!0}),H.LEFT=0,H.RIGHT=1,H.SIDE=2,H.THEME=se,H.DARK_THEME=ie,H.version=Eo,H.E=Re,H.new=e=>({nodeData:{id:X(),topic:e||"new topic",children:[]}}),W.DARK_THEME=ie,W.LEFT=0,W.RIGHT=1,W.SIDE=2,W.THEME=se,W.default=H,Object.defineProperties(W,{__esModule:{value:!0},[Symbol.toStringTag]:{value:"Module"}}),W})({});
+  `;
+    selectText(div);
+    mei.scrollIntoView(div);
+    div.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.isComposing) return;
+      const key = e.key;
+      if (key === "Enter" || key === "Tab") {
+        if (e.shiftKey) return;
+        e.preventDefault();
+        div.blur();
+        mei.container.focus();
+      }
+    });
+    div.addEventListener("blur", () => {
+      if (!div) return;
+      const text = div.innerText?.trim() || "";
+      if (text === "") node.label = origin;
+      else node.label = text;
+      textEl.style.opacity = "1";
+      div.remove();
+      if (text === origin) return;
+      if (mei.markdown) {
+        textEl.innerHTML = mei.markdown(node.label, node);
+      } else {
+        textEl.textContent = node.label;
+      }
+      calculatePrecisePosition(textEl);
+      if ("parent" in node) {
+        mei.bus.fire("operation", {
+          name: "finishEditSummary",
+          obj: node
+        });
+      } else {
+        mei.bus.fire("operation", {
+          name: "finishEditArrowLabel",
+          obj: node
+        });
+      }
+    });
+  };
+  const linkDiv = function(mainNode) {
+    const root = this.map.querySelector("me-root");
+    const pT = root.offsetTop;
+    const pL = root.offsetLeft;
+    const pW = root.offsetWidth;
+    const pH = root.offsetHeight;
+    const mainNodeList = this.map.querySelectorAll("me-main > me-wrapper");
+    this.lines.innerHTML = "";
+    for (let i = 0; i < mainNodeList.length; i++) {
+      const el = mainNodeList[i];
+      const tpc = el.querySelector("me-tpc");
+      const { offsetLeft: cL, offsetTop: cT } = getOffsetLT(this.nodes, tpc);
+      const cW = tpc.offsetWidth;
+      const cH = tpc.offsetHeight;
+      const direction = el.parentNode.className;
+      const mainPath = this.generateMainBranch({
+        pT,
+        pL,
+        pW,
+        pH,
+        cT,
+        cL,
+        cW,
+        cH,
+        direction,
+        containerHeight: this.nodes.offsetHeight,
+        containerWidth: this.nodes.offsetWidth
+      });
+      const palette = this.theme.palette;
+      const branchColor = tpc.nodeObj.branchColor || palette[i % palette.length];
+      tpc.style.borderColor = branchColor;
+      this.lines.appendChild(createPath$1(mainPath, branchColor, "3"));
+      if (mainNode && mainNode !== el) {
+        continue;
+      }
+      const svg = createLinkSvg("subLines");
+      const svgLine = el.lastChild;
+      if (svgLine.tagName === "svg") svgLine.remove();
+      el.appendChild(svg);
+      traverseChildren(this, svg, branchColor, el, direction, true);
+    }
+    this.labelContainer.innerHTML = "";
+    this.renderArrow();
+    this.renderSummary();
+    this.bus.fire("linkDiv");
+  };
+  const traverseChildren = function(mei, svgContainer, branchColor, wrapper, direction, isFirst) {
+    const parent = wrapper.firstChild;
+    const children = wrapper.children[1].children;
+    if (children.length === 0) return;
+    const pT = parent.offsetTop;
+    const pL = parent.offsetLeft;
+    const pW = parent.offsetWidth;
+    const pH = parent.offsetHeight;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      const childP = child.firstChild;
+      const cT = childP.offsetTop;
+      const cL = childP.offsetLeft;
+      const cW = childP.offsetWidth;
+      const cH = childP.offsetHeight;
+      const bc = childP.firstChild.nodeObj.branchColor || branchColor;
+      const path = mei.generateSubBranch({ pT, pL, pW, pH, cT, cL, cW, cH, direction, isFirst });
+      svgContainer.appendChild(createPath$1(path, bc, "2"));
+      const expander = childP.children[1];
+      if (expander) {
+        if (!expander.expanded) continue;
+      } else {
+        continue;
+      }
+      traverseChildren(mei, svgContainer, bc, child, direction);
+    }
+  };
+  const en = {
+    addChild: "Add child",
+    addParent: "Add parent",
+    addSibling: "Add sibling",
+    removeNode: "Remove node",
+    focus: "Focus Mode",
+    cancelFocus: "Cancel Focus Mode",
+    moveUp: "Move up",
+    moveDown: "Move down",
+    link: "Link",
+    linkBidirectional: "Bidirectional Link",
+    clickTips: "Please click the target node",
+    summary: "Summary"
+  };
+  function contextMenu(mind, option) {
+    const defaultOption = {
+      focus: true,
+      link: true,
+      locale: en
+    };
+    option = option === true ? defaultOption : Object.assign(defaultOption, option);
+    const createTips = (words) => {
+      const div = document.createElement("div");
+      div.innerText = words;
+      div.className = "tips";
+      return div;
+    };
+    const createLi = (id, name, keyname) => {
+      const li = document.createElement("li");
+      li.id = id;
+      li.innerHTML = `<span>${encodeHTML(name)}</span><span ${keyname ? 'class="key"' : ""}>${encodeHTML(keyname)}</span>`;
+      return li;
+    };
+    const lang = option.locale;
+    const add_child = createLi("cm-add_child", lang.addChild, "Tab");
+    const add_parent = createLi("cm-add_parent", lang.addParent, "Ctrl + Enter");
+    const add_sibling = createLi("cm-add_sibling", lang.addSibling, "Enter");
+    const remove_child = createLi("cm-remove_child", lang.removeNode, "Delete");
+    const focus = createLi("cm-fucus", lang.focus, "");
+    const unfocus = createLi("cm-unfucus", lang.cancelFocus, "");
+    const up = createLi("cm-up", lang.moveUp, "PgUp");
+    const down = createLi("cm-down", lang.moveDown, "Pgdn");
+    const link = createLi("cm-link", lang.link, "");
+    const linkBidirectional = createLi("cm-link-bidirectional", lang.linkBidirectional, "");
+    const summary2 = createLi("cm-summary", lang.summary, "");
+    const menuUl = document.createElement("ul");
+    menuUl.className = "menu-list";
+    menuUl.appendChild(add_child);
+    menuUl.appendChild(add_parent);
+    menuUl.appendChild(add_sibling);
+    menuUl.appendChild(remove_child);
+    if (option.focus) {
+      menuUl.appendChild(focus);
+      menuUl.appendChild(unfocus);
+    }
+    menuUl.appendChild(up);
+    menuUl.appendChild(down);
+    menuUl.appendChild(summary2);
+    if (option.link) {
+      menuUl.appendChild(link);
+      menuUl.appendChild(linkBidirectional);
+    }
+    if (option && option.extend) {
+      for (let i = 0; i < option.extend.length; i++) {
+        const item = option.extend[i];
+        const dom = createLi(item.name, item.name, item.key || "");
+        menuUl.appendChild(dom);
+        dom.onclick = (e) => {
+          item.onclick(e);
+        };
+      }
+    }
+    const menuContainer = document.createElement("div");
+    menuContainer.className = "context-menu";
+    menuContainer.appendChild(menuUl);
+    menuContainer.hidden = true;
+    mind.container.append(menuContainer);
+    let isRoot = true;
+    const showMenu = (e) => {
+      const target = e.target;
+      if (isTopic(target)) {
+        if (target.parentElement.tagName === "ME-ROOT") {
+          isRoot = true;
+        } else {
+          isRoot = false;
+        }
+        if (isRoot) {
+          focus.className = "disabled";
+          up.className = "disabled";
+          down.className = "disabled";
+          add_parent.className = "disabled";
+          add_sibling.className = "disabled";
+          remove_child.className = "disabled";
+        } else {
+          focus.className = "";
+          up.className = "";
+          down.className = "";
+          add_parent.className = "";
+          add_sibling.className = "";
+          remove_child.className = "";
+        }
+        menuContainer.hidden = false;
+        menuUl.style.top = "";
+        menuUl.style.bottom = "";
+        menuUl.style.left = "";
+        menuUl.style.right = "";
+        const height = menuUl.offsetHeight;
+        const width = menuUl.offsetWidth;
+        const rect = menuUl.getBoundingClientRect();
+        const relativeY = e.clientY - rect.top;
+        const relativeX = e.clientX - rect.left;
+        if (height + relativeY > window.innerHeight) {
+          menuUl.style.top = "";
+          menuUl.style.bottom = "0px";
+        } else {
+          menuUl.style.bottom = "";
+          menuUl.style.top = relativeY + 15 + "px";
+        }
+        if (width + relativeX > window.innerWidth) {
+          menuUl.style.left = "";
+          menuUl.style.right = "0px";
+        } else {
+          menuUl.style.right = "";
+          menuUl.style.left = relativeX + 10 + "px";
+        }
+      }
+    };
+    mind.bus.addListener("showContextMenu", showMenu);
+    menuContainer.onclick = (e) => {
+      if (e.target === menuContainer) menuContainer.hidden = true;
+    };
+    add_child.onclick = () => {
+      mind.addChild();
+      menuContainer.hidden = true;
+    };
+    add_parent.onclick = () => {
+      mind.insertParent();
+      menuContainer.hidden = true;
+    };
+    add_sibling.onclick = () => {
+      if (isRoot) return;
+      mind.insertSibling("after");
+      menuContainer.hidden = true;
+    };
+    remove_child.onclick = () => {
+      if (isRoot) return;
+      mind.removeNodes(mind.currentNodes || []);
+      menuContainer.hidden = true;
+    };
+    focus.onclick = () => {
+      if (isRoot) return;
+      mind.focusNode(mind.currentNode);
+      menuContainer.hidden = true;
+    };
+    unfocus.onclick = () => {
+      mind.cancelFocus();
+      menuContainer.hidden = true;
+    };
+    up.onclick = () => {
+      if (isRoot) return;
+      mind.moveUpNode();
+      menuContainer.hidden = true;
+    };
+    down.onclick = () => {
+      if (isRoot) return;
+      mind.moveDownNode();
+      menuContainer.hidden = true;
+    };
+    const linkFunc = (options) => {
+      menuContainer.hidden = true;
+      const from = mind.currentNode;
+      const tips = createTips(lang.clickTips);
+      mind.container.appendChild(tips);
+      mind.map.addEventListener(
+        "click",
+        (e) => {
+          e.preventDefault();
+          tips.remove();
+          const target = e.target;
+          if (target.parentElement.tagName === "ME-PARENT" || target.parentElement.tagName === "ME-ROOT") {
+            mind.createArrow(from, target, options);
+          }
+        },
+        {
+          once: true
+        }
+      );
+    };
+    link.onclick = () => linkFunc();
+    linkBidirectional.onclick = () => linkFunc({ bidirectional: true });
+    summary2.onclick = () => {
+      menuContainer.hidden = true;
+      mind.createSummary();
+      mind.unselectNodes(mind.currentNodes);
+    };
+    return () => {
+      add_child.onclick = null;
+      add_parent.onclick = null;
+      add_sibling.onclick = null;
+      remove_child.onclick = null;
+      focus.onclick = null;
+      unfocus.onclick = null;
+      up.onclick = null;
+      down.onclick = null;
+      link.onclick = null;
+      summary2.onclick = null;
+      menuContainer.onclick = null;
+      mind.container.oncontextmenu = null;
+    };
+  }
+  const calcCurentObject = function(operation) {
+    if (["createSummary", "removeSummary", "finishEditSummary"].includes(operation.name)) {
+      return {
+        type: "summary",
+        value: operation.obj.id
+      };
+    } else if (["createArrow", "removeArrow", "finishEditArrowLabel", "reshapeArrow"].includes(operation.name)) {
+      return {
+        type: "arrow",
+        value: operation.obj.id
+      };
+    } else if (["removeNodes", "copyNodes", "moveNodeBefore", "moveNodeAfter", "moveNodeIn"].includes(operation.name)) {
+      return {
+        type: "nodes",
+        value: operation.objs.map((obj) => obj.id)
+      };
+    } else {
+      return {
+        type: "nodes",
+        value: [operation.obj.id]
+      };
+    }
+  };
+  function operationHistory(mei) {
+    let history = [];
+    let currentIndex = -1;
+    let current = mei.getData();
+    let currentSelectedNodes = [];
+    mei.undo = function() {
+      if (currentIndex > -1) {
+        const h = history[currentIndex];
+        current = h.prev;
+        mei.refresh(h.prev);
+        try {
+          if (h.currentTarget.type === "nodes") {
+            if (h.operation === "removeNodes") {
+              mei.selectNodes(h.currentTarget.value.map((id) => this.findEle(id)));
+            } else {
+              mei.selectNodes(h.currentSelected.map((id) => this.findEle(id)));
+            }
+          }
+        } catch (e) {
+        } finally {
+          currentIndex--;
+        }
+      }
+    };
+    mei.redo = function() {
+      if (currentIndex < history.length - 1) {
+        currentIndex++;
+        const h = history[currentIndex];
+        current = h.next;
+        mei.refresh(h.next);
+        try {
+          if (h.currentTarget.type === "nodes") {
+            if (h.operation === "removeNodes") {
+              mei.selectNodes(h.currentSelected.map((id) => this.findEle(id)));
+            } else {
+              mei.selectNodes(h.currentTarget.value.map((id) => this.findEle(id)));
+            }
+          }
+        } catch (e) {
+        }
+      }
+    };
+    mei.clearHistory = function() {
+      history = [];
+      currentIndex = -1;
+      current = mei.getData();
+      mei.clearSelection();
+    };
+    const handleOperation = function(operation) {
+      if (operation.name === "beginEdit") return;
+      history = history.slice(0, currentIndex + 1);
+      const next = mei.getData();
+      const item = {
+        prev: current,
+        operation: operation.name,
+        currentSelected: currentSelectedNodes.map((n) => n.id),
+        currentTarget: calcCurentObject(operation),
+        next
+      };
+      history.push(item);
+      current = next;
+      currentIndex = history.length - 1;
+    };
+    const handleKeyDown = function(e) {
+      if (!mei.editable) return;
+      if (!e.metaKey && !e.ctrlKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "z") e.shiftKey ? mei.redo() : mei.undo();
+      else if (key === "y") mei.redo();
+    };
+    const handleSelectNodes = function() {
+      currentSelectedNodes = mei.currentNodes.map((n) => n.nodeObj);
+    };
+    mei.bus.addListener("operation", handleOperation);
+    mei.bus.addListener("selectNodes", handleSelectNodes);
+    mei.bus.addListener("unselectNodes", handleSelectNodes);
+    mei.container.addEventListener("keydown", handleKeyDown);
+    return () => {
+      mei.bus.removeListener("operation", handleOperation);
+      mei.bus.removeListener("selectNodes", handleSelectNodes);
+      mei.bus.removeListener("unselectNodes", handleSelectNodes);
+      mei.container.removeEventListener("keydown", handleKeyDown);
+    };
+  }
+  const side = '<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169394918" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2021" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M851.91168 328.45312c-59.97056 0-108.6208 48.47104-108.91264 108.36992l-137.92768 38.4a109.14304 109.14304 0 0 0-63.46752-46.58688l1.39264-137.11872c47.29344-11.86816 82.31936-54.66624 82.31936-105.64096 0-60.15488-48.76288-108.91776-108.91776-108.91776s-108.91776 48.76288-108.91776 108.91776c0 49.18784 32.60928 90.75712 77.38368 104.27392l-1.41312 138.87488a109.19936 109.19936 0 0 0-63.50336 48.55808l-138.93632-39.48544 0.01024-0.72704c0-60.15488-48.76288-108.91776-108.91776-108.91776s-108.91776 48.75776-108.91776 108.91776c0 60.15488 48.76288 108.91264 108.91776 108.91264 39.3984 0 73.91232-20.92032 93.03552-52.2496l139.19232 39.552-0.00512 0.2304c0 25.8304 9.00096 49.5616 24.02816 68.23424l-90.14272 132.63872a108.7488 108.7488 0 0 0-34.2528-5.504c-60.15488 0-108.91776 48.768-108.91776 108.91776 0 60.16 48.76288 108.91776 108.91776 108.91776 60.16 0 108.92288-48.75776 108.92288-108.91776 0-27.14624-9.9328-51.968-26.36288-71.04l89.04704-131.03104a108.544 108.544 0 0 0 37.6832 6.70208 108.672 108.672 0 0 0 36.48512-6.272l93.13792 132.57216a108.48256 108.48256 0 0 0-24.69888 69.0688c0 60.16 48.768 108.92288 108.91776 108.92288 60.16 0 108.91776-48.76288 108.91776-108.92288 0-60.14976-48.75776-108.91776-108.91776-108.91776a108.80512 108.80512 0 0 0-36.69504 6.3488l-93.07136-132.48a108.48768 108.48768 0 0 0 24.79616-72.22784l136.09984-37.888c18.99008 31.93856 53.84192 53.3504 93.69088 53.3504 60.16 0 108.92288-48.75776 108.92288-108.91264-0.00512-60.15488-48.77312-108.92288-108.92288-108.92288z" p-id="2022"></path></svg>';
+  const left = '<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169375313" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="1775" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M639 463.30000001L639 285.1c0-36.90000001-26.4-68.5-61.3-68.5l-150.2 0c-1.5 0-3 0.1-4.5 0.3-10.2-38.7-45.5-67.3-87.5-67.3-50 0-90.5 40.5-90.5 90.5s40.5 90.5 90.5 90.5c42 0 77.3-28.6 87.5-67.39999999 1.4 0.3 2.9 0.4 4.5 0.39999999L577.7 263.6c6.8 0 14.3 8.9 14.3 21.49999999l0 427.00000001c0 12.7-7.40000001 21.5-14.30000001 21.5l-150.19999999 0c-1.5 0-3 0.2-4.5 0.4-10.2-38.8-45.5-67.3-87.5-67.3-50 0-90.5 40.5-90.5 90.4 0 49.9 40.5 90.6 90.5 90.59999999 42 0 77.3-28.6 87.5-67.39999999 1.4 0.2 2.9 0.4 4.49999999 0.4L577.7 780.7c34.80000001 0 61.3-31.6 61.3-68.50000001L639 510.3l79.1 0c10.4 38.5 45.49999999 67 87.4 67 50 0 90.5-40.5 90.5-90.5s-40.5-90.5-90.5-90.5c-41.79999999 0-77.00000001 28.4-87.4 67L639 463.30000001z" fill="currentColor" p-id="1776"></path></svg>';
+  const right = '<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169667709" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="3037" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M385 560.69999999L385 738.9c0 36.90000001 26.4 68.5 61.3 68.5l150.2 0c1.5 0 3-0.1 4.5-0.3 10.2 38.7 45.5 67.3 87.5 67.3 50 0 90.5-40.5 90.5-90.5s-40.5-90.5-90.5-90.5c-42 0-77.3 28.6-87.5 67.39999999-1.4-0.3-2.9-0.4-4.5-0.39999999L446.3 760.4c-6.8 0-14.3-8.9-14.3-21.49999999l0-427.00000001c0-12.7 7.40000001-21.5 14.30000001-21.5l150.19999999 0c1.5 0 3-0.2 4.5-0.4 10.2 38.8 45.5 67.3 87.5 67.3 50 0 90.5-40.5 90.5-90.4 0-49.9-40.5-90.6-90.5-90.59999999-42 0-77.3 28.6-87.5 67.39999999-1.4-0.2-2.9-0.4-4.49999999-0.4L446.3 243.3c-34.80000001 0-61.3 31.6-61.3 68.50000001L385 513.7l-79.1 0c-10.4-38.5-45.49999999-67-87.4-67-50 0-90.5 40.5-90.5 90.5s40.5 90.5 90.5 90.5c41.79999999 0 77.00000001-28.4 87.4-67L385 560.69999999z" fill="currentColor" p-id="3038"></path></svg>';
+  const full = '<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169402629" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2170" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M639.328 416c8.032 0 16.096-3.008 22.304-9.056l202.624-197.184-0.8 143.808c-0.096 17.696 14.144 32.096 31.808 32.192 0.064 0 0.128 0 0.192 0 17.6 0 31.904-14.208 32-31.808l1.248-222.208c0-0.672-0.352-1.248-0.384-1.92 0.032-0.512 0.288-0.896 0.288-1.408 0.032-17.664-14.272-32-31.968-32.032L671.552 96l-0.032 0c-17.664 0-31.968 14.304-32 31.968C639.488 145.632 653.824 160 671.488 160l151.872 0.224-206.368 200.8c-12.672 12.32-12.928 32.608-0.64 45.248C622.656 412.736 630.976 416 639.328 416z" p-id="2171"></path><path d="M896.032 639.552 896.032 639.552c-17.696 0-32 14.304-32.032 31.968l-0.224 151.872-200.832-206.4c-12.32-12.64-32.576-12.96-45.248-0.64-12.672 12.352-12.928 32.608-0.64 45.248l197.184 202.624-143.808-0.8c-0.064 0-0.128 0-0.192 0-17.6 0-31.904 14.208-32 31.808-0.096 17.696 14.144 32.096 31.808 32.192l222.24 1.248c0.064 0 0.128 0 0.192 0 0.64 0 1.12-0.32 1.76-0.352 0.512 0.032 0.896 0.288 1.408 0.288l0.032 0c17.664 0 31.968-14.304 32-31.968L928 671.584C928.032 653.952 913.728 639.584 896.032 639.552z" p-id="2172"></path><path d="M209.76 159.744l143.808 0.8c0.064 0 0.128 0 0.192 0 17.6 0 31.904-14.208 32-31.808 0.096-17.696-14.144-32.096-31.808-32.192L131.68 95.328c-0.064 0-0.128 0-0.192 0-0.672 0-1.248 0.352-1.888 0.384-0.448 0-0.8-0.256-1.248-0.256 0 0-0.032 0-0.032 0-17.664 0-31.968 14.304-32 31.968L96 352.448c-0.032 17.664 14.272 32 31.968 32.032 0 0 0.032 0 0.032 0 17.664 0 31.968-14.304 32-31.968l0.224-151.936 200.832 206.4c6.272 6.464 14.624 9.696 22.944 9.696 8.032 0 16.096-3.008 22.304-9.056 12.672-12.32 12.96-32.608 0.64-45.248L209.76 159.744z" p-id="2173"></path><path d="M362.368 617.056l-202.624 197.184 0.8-143.808c0.096-17.696-14.144-32.096-31.808-32.192-0.064 0-0.128 0-0.192 0-17.6 0-31.904 14.208-32 31.808l-1.248 222.24c0 0.704 0.352 1.312 0.384 2.016 0 0.448-0.256 0.832-0.256 1.312-0.032 17.664 14.272 32 31.968 32.032L352.448 928c0 0 0.032 0 0.032 0 17.664 0 31.968-14.304 32-31.968s-14.272-32-31.968-32.032l-151.936-0.224 206.4-200.832c12.672-12.352 12.96-32.608 0.64-45.248S375.008 604.704 362.368 617.056z" p-id="2174"></path></svg>';
+  const living = '<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169573443" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2883" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M514.133333 488.533333m-106.666666 0a106.666667 106.666667 0 1 0 213.333333 0 106.666667 106.666667 0 1 0-213.333333 0Z" fill="currentColor" p-id="2884"></path><path d="M512 64C264.533333 64 64 264.533333 64 512c0 236.8 183.466667 428.8 416 445.866667v-134.4c-53.333333-59.733333-200.533333-230.4-200.533333-334.933334 0-130.133333 104.533333-234.666667 234.666666-234.666666s234.666667 104.533333 234.666667 234.666666c0 61.866667-49.066667 153.6-145.066667 270.933334l-59.733333 68.266666V960C776.533333 942.933333 960 748.8 960 512c0-247.466667-200.533333-448-448-448z" fill="currentColor" p-id="2885"></path></svg>';
+  const zoomin = '<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169419447" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2480" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M863.328 482.56l-317.344-1.12L545.984 162.816c0-17.664-14.336-32-32-32s-32 14.336-32 32l0 318.4L159.616 480.064c-0.032 0-0.064 0-0.096 0-17.632 0-31.936 14.24-32 31.904C127.424 529.632 141.728 544 159.392 544.064l322.592 1.152 0 319.168c0 17.696 14.336 32 32 32s32-14.304 32-32l0-318.944 317.088 1.12c0.064 0 0.096 0 0.128 0 17.632 0 31.936-14.24 32-31.904C895.264 496.992 880.96 482.624 863.328 482.56z" p-id="2481"></path></svg>';
+  const zoomout = '<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg t="1750169426515" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2730" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200"><path d="M863.744 544 163.424 544c-17.664 0-32-14.336-32-32s14.336-32 32-32l700.32 0c17.696 0 32 14.336 32 32S881.44 544 863.744 544z" p-id="2731"></path></svg>';
+  const map = {
+    side,
+    left,
+    right,
+    full,
+    living,
+    zoomin,
+    zoomout
+  };
+  const createButton = (id, name) => {
+    const button = document.createElement("span");
+    button.id = id;
+    button.innerHTML = map[name];
+    return button;
+  };
+  function createToolBarRBContainer(mind) {
+    const toolBarRBContainer = document.createElement("div");
+    const fc = createButton("fullscreen", "full");
+    const gc = createButton("toCenter", "living");
+    const zo = createButton("zoomout", "zoomout");
+    const zi = createButton("zoomin", "zoomin");
+    toolBarRBContainer.appendChild(fc);
+    toolBarRBContainer.appendChild(gc);
+    toolBarRBContainer.appendChild(zo);
+    toolBarRBContainer.appendChild(zi);
+    toolBarRBContainer.className = "mind-elixir-toolbar rb";
+    let fullscreenChangeData = null;
+    const recordCurrentState = () => {
+      const containerRect = mind.container.getBoundingClientRect();
+      const currentTransform = getTranslate(mind.map.style.transform);
+      const containerCenterX = containerRect.width / 2;
+      const containerCenterY = containerRect.height / 2;
+      const mapCenterX = (containerCenterX - currentTransform.x) / mind.scaleVal;
+      const mapCenterY = (containerCenterY - currentTransform.y) / mind.scaleVal;
+      fullscreenChangeData = {
+        containerRect,
+        currentTransform,
+        mapCenterX,
+        mapCenterY
+      };
+    };
+    const handleFullscreenChange = () => {
+      if (fullscreenChangeData) {
+        const newContainerRect = mind.container.getBoundingClientRect();
+        const newContainerCenterX = newContainerRect.width / 2;
+        const newContainerCenterY = newContainerRect.height / 2;
+        const newTransformX = newContainerCenterX - fullscreenChangeData.mapCenterX * mind.scaleVal;
+        const newTransformY = newContainerCenterY - fullscreenChangeData.mapCenterY * mind.scaleVal;
+        const dx = newTransformX - fullscreenChangeData.currentTransform.x;
+        const dy = newTransformY - fullscreenChangeData.currentTransform.y;
+        mind.move(dx, dy);
+      }
+    };
+    mind.el.addEventListener("fullscreenchange", handleFullscreenChange);
+    fc.onclick = () => {
+      recordCurrentState();
+      if (document.fullscreenElement !== mind.el) {
+        mind.el.requestFullscreen();
+      } else {
+        document.exitFullscreen();
+      }
+    };
+    gc.onclick = () => {
+      mind.toCenter();
+    };
+    zo.onclick = () => {
+      mind.scale(mind.scaleVal - mind.scaleSensitivity);
+    };
+    zi.onclick = () => {
+      mind.scale(mind.scaleVal + mind.scaleSensitivity);
+    };
+    return toolBarRBContainer;
+  }
+  function createToolBarLTContainer(mind) {
+    const toolBarLTContainer = document.createElement("div");
+    const l = createButton("tbltl", "left");
+    const r = createButton("tbltr", "right");
+    const s = createButton("tblts", "side");
+    toolBarLTContainer.appendChild(l);
+    toolBarLTContainer.appendChild(r);
+    toolBarLTContainer.appendChild(s);
+    toolBarLTContainer.className = "mind-elixir-toolbar lt";
+    l.onclick = () => {
+      mind.initLeft();
+    };
+    r.onclick = () => {
+      mind.initRight();
+    };
+    s.onclick = () => {
+      mind.initSide();
+    };
+    return toolBarLTContainer;
+  }
+  function toolBar(mind) {
+    mind.container.append(createToolBarRBContainer(mind));
+    mind.container.append(createToolBarLTContainer(mind));
+  }
+  class EventTarget {
+    _listeners = /* @__PURE__ */ new Map();
+    addEventListener(event, cb) {
+      const set = this._listeners.get(event) ?? /* @__PURE__ */ new Set();
+      this._listeners.set(event, set);
+      set.add(cb);
+      return this;
+    }
+    removeEventListener(event, cb) {
+      this._listeners.get(event)?.delete(cb);
+      return this;
+    }
+    dispatchEvent(event, ...data) {
+      let ok = true;
+      for (const cb of this._listeners.get(event) ?? []) {
+        ok = cb(...data) !== false && ok;
+      }
+      return ok;
+    }
+    unbindAllListeners() {
+      this._listeners.clear();
+    }
+    // Let's also support on, off and emit like node
+    on = this.addEventListener;
+    off = this.removeEventListener;
+    emit = this.dispatchEvent;
+  }
+  const unitify = (val, unit = "px") => {
+    return typeof val === "number" ? val + unit : val;
+  };
+  const css = ({ style }, attr, val) => {
+    if (typeof attr === "object") {
+      for (const [key, value] of Object.entries(attr)) {
+        if (value !== void 0) {
+          style[key] = unitify(value);
+        }
+      }
+    } else if (val !== void 0) {
+      style[attr] = unitify(val);
+    }
+  };
+  const domRect = (x = 0, y = 0, width = 0, height = 0) => {
+    const rect = { x, y, width, height, top: y, left: x, right: x + width, bottom: y + height };
+    const toJSON = () => JSON.stringify(rect);
+    return { ...rect, toJSON };
+  };
+  const frames = (fn) => {
+    let previousArgs;
+    let frameId = -1;
+    let lock = false;
+    return {
+      next: (...args) => {
+        previousArgs = args;
+        if (!lock) {
+          lock = true;
+          frameId = requestAnimationFrame(() => {
+            fn(...previousArgs);
+            lock = false;
+          });
+        }
+      },
+      cancel: () => {
+        cancelAnimationFrame(frameId);
+        lock = false;
+      }
+    };
+  };
+  const intersects = (a, b, mode = "touch") => {
+    switch (mode) {
+      case "center": {
+        const bxc = b.left + b.width / 2;
+        const byc = b.top + b.height / 2;
+        return bxc >= a.left && bxc <= a.right && byc >= a.top && byc <= a.bottom;
+      }
+      case "cover": {
+        return b.left >= a.left && b.top >= a.top && b.right <= a.right && b.bottom <= a.bottom;
+      }
+      case "touch": {
+        return a.right >= b.left && a.left <= b.right && a.bottom >= b.top && a.top <= b.bottom;
+      }
+    }
+  };
+  const isTouchDevice = () => matchMedia("(hover: none), (pointer: coarse)").matches;
+  const isSafariBrowser = () => "safari" in window;
+  const arrayify = (value) => Array.isArray(value) ? value : [value];
+  const eventListener = (method) => (items, events, fn, options = {}) => {
+    if (items instanceof HTMLCollection || items instanceof NodeList) {
+      items = Array.from(items);
+    }
+    events = arrayify(events);
+    items = arrayify(items);
+    for (const el of items) {
+      if (el) {
+        for (const ev of events) {
+          el[method](ev, fn, { capture: false, ...options });
+        }
+      }
+    }
+  };
+  const on = eventListener("addEventListener");
+  const off = eventListener("removeEventListener");
+  const simplifyEvent = (evt) => {
+    const { clientX, clientY, target } = evt.touches?.[0] ?? evt;
+    return { x: clientX, y: clientY, target };
+  };
+  const selectAll = (selector, doc = document) => arrayify(selector).map((item) => typeof item === "string" ? Array.from(doc.querySelectorAll(item)) : item instanceof Element ? item : null).flat().filter(Boolean);
+  const matchesTrigger = (event, triggers) => triggers.some((trigger) => {
+    if (typeof trigger === "number") {
+      return event.button === trigger;
+    }
+    if (typeof trigger === "object") {
+      if (trigger.button !== event.button) {
+        return false;
+      }
+      return trigger.modifiers.every((modifier) => {
+        switch (modifier) {
+          case "alt":
+            return event.altKey;
+          case "ctrl":
+            return event.ctrlKey || event.metaKey;
+          case "shift":
+            return event.shiftKey;
+        }
+      });
+    }
+    return false;
+  });
+  const { abs, max, min, ceil } = Math;
+  const makeSelectionStore = (stored = []) => ({
+    stored,
+    selected: [],
+    touched: [],
+    changed: { added: [], removed: [] }
+  });
+  class SelectionArea extends EventTarget {
+    static version = "mind-elixir-fork";
+    // Options
+    _options;
+    // Selection store
+    _selection = makeSelectionStore();
+    // Area element and clipping element
+    _area;
+    _clippingElement;
+    // Target container (element) and boundary (cached)
+    _targetElement;
+    _targetBoundary;
+    _targetBoundaryScrolled = true;
+    _targetRect;
+    _selectables = [];
+    _latestElement;
+    // Dynamically constructed area rect
+    _areaLocation = { y1: 0, x2: 0, y2: 0, x1: 0 };
+    _areaRect = domRect();
+    // If a single click is being performed, it's a single-click until the user dragged the mouse
+    _singleClick = true;
+    _frame;
+    // Required data for scrolling
+    _scrollAvailable = true;
+    _scrollingActive = false;
+    _scrollSpeed = { x: 0, y: 0 };
+    _scrollDelta = { x: 0, y: 0 };
+    constructor(opt) {
+      super();
+      this._options = {
+        selectionAreaClass: "selection-area",
+        selectionContainerClass: void 0,
+        selectables: [],
+        document: window.document,
+        startAreas: ["html"],
+        boundaries: ["html"],
+        container: "body",
+        mindElixirInstance: void 0,
+        // 添加默认值
+        ...opt,
+        behaviour: {
+          overlap: "invert",
+          intersect: "touch",
+          triggers: [0],
+          ...opt.behaviour,
+          startThreshold: opt.behaviour?.startThreshold ? typeof opt.behaviour.startThreshold === "number" ? opt.behaviour.startThreshold : { x: 10, y: 10, ...opt.behaviour.startThreshold } : { x: 10, y: 10 },
+          scrolling: {
+            speedDivider: 10,
+            ...opt.behaviour?.scrolling,
+            startScrollMargins: {
+              x: 0,
+              y: 0,
+              ...opt.behaviour?.scrolling?.startScrollMargins
+            }
+          }
+        },
+        features: {
+          range: true,
+          touch: true,
+          deselectOnBlur: false,
+          ...opt.features,
+          singleTap: {
+            allow: true,
+            intersect: "native",
+            ...opt.features?.singleTap
+          }
+        }
+      };
+      for (const key of Object.getOwnPropertyNames(Object.getPrototypeOf(this))) {
+        if (typeof this[key] === "function") {
+          this[key] = this[key].bind(this);
+        }
+      }
+      const { document: document2, selectionAreaClass, selectionContainerClass } = this._options;
+      this._area = document2.createElement("div");
+      this._clippingElement = document2.createElement("div");
+      this._clippingElement.appendChild(this._area);
+      this._area.classList.add(selectionAreaClass);
+      if (selectionContainerClass) {
+        this._clippingElement.classList.add(selectionContainerClass);
+      }
+      css(this._area, {
+        willChange: "top, left, bottom, right, width, height",
+        top: 0,
+        left: 0,
+        position: "fixed"
+      });
+      css(this._clippingElement, {
+        overflow: "hidden",
+        position: "fixed",
+        transform: "translate3d(0, 0, 0)",
+        // https://stackoverflow.com/a/38268846
+        pointerEvents: "none",
+        zIndex: "1"
+      });
+      this._frame = frames((evt) => {
+        this._recalculateSelectionAreaRect();
+        this._updateElementSelection();
+        this._emitEvent("move", evt);
+        this._redrawSelectionArea();
+      });
+      this.enable();
+    }
+    _toggleStartEvents(activate = true) {
+      const { document: document2 } = this._options;
+      const fn = activate ? on : off;
+      fn(document2, "pointerdown", this._onTapStart);
+    }
+    _onTapStart(evt, silent = false) {
+      const { x, y, target } = simplifyEvent(evt);
+      const { document: document2, startAreas, boundaries, behaviour, features } = this._options;
+      const targetBoundingClientRect = target.getBoundingClientRect();
+      if (!matchesTrigger(evt, behaviour.triggers)) {
+        return;
+      }
+      const resolvedStartAreas = selectAll(startAreas, document2);
+      const resolvedBoundaries = selectAll(boundaries, document2);
+      this._targetElement = resolvedBoundaries.find((el) => intersects(el.getBoundingClientRect(), targetBoundingClientRect));
+      const evtPath = evt.composedPath();
+      const targetStartArea = resolvedStartAreas.find((el) => evtPath.includes(el));
+      this._targetBoundary = resolvedBoundaries.find((el) => evtPath.includes(el));
+      if (!this._targetElement || !targetStartArea || !this._targetBoundary) {
+        return;
+      }
+      if (!silent && this._emitEvent("beforestart", evt) === false) {
+        return;
+      }
+      this._areaLocation = { x1: x, y1: y, x2: 0, y2: 0 };
+      const scrollElement = document2.scrollingElement ?? document2.body;
+      this._scrollDelta = { x: scrollElement.scrollLeft, y: scrollElement.scrollTop };
+      this._singleClick = true;
+      this.clearSelection(false, true);
+      on(document2, ["pointermove"], this._delayedTapMove, { passive: false });
+      on(document2, ["pointerup", "pointercancel"], this._onTapStop);
+      on(document2, "scroll", this._onScroll);
+      if (features.deselectOnBlur) {
+        this._targetBoundaryScrolled = false;
+        on(this._targetBoundary, "scroll", this._onStartAreaScroll);
+      }
+    }
+    _onSingleTap(evt) {
+      const {
+        singleTap: { intersect },
+        range
+      } = this._options.features;
+      const e = simplifyEvent(evt);
+      let target;
+      if (intersect === "native") {
+        target = e.target;
+      } else if (intersect === "touch") {
+        this.resolveSelectables();
+        const { x, y } = e;
+        target = this._selectables.find((v) => {
+          const { right: right2, left: left2, top, bottom } = v.getBoundingClientRect();
+          return x < right2 && x > left2 && y < bottom && y > top;
+        });
+      }
+      if (!target) {
+        return;
+      }
+      this.resolveSelectables();
+      while (!this._selectables.includes(target)) {
+        if (target.parentElement) {
+          target = target.parentElement;
+        } else {
+          if (!this._targetBoundaryScrolled) {
+            this.clearSelection();
+          }
+          return;
+        }
+      }
+      const { stored } = this._selection;
+      this._emitEvent("start", evt);
+      if (evt.shiftKey && range && this._latestElement) {
+        const reference = this._latestElement;
+        const [preceding, following] = reference.compareDocumentPosition(target) & 4 ? [target, reference] : [reference, target];
+        const rangeItems = [
+          ...this._selectables.filter((el) => el.compareDocumentPosition(preceding) & 4 && el.compareDocumentPosition(following) & 2),
+          preceding,
+          following
+        ];
+        this.select(rangeItems);
+        this._latestElement = reference;
+      } else if (stored.includes(target) && (stored.length === 1 || evt.ctrlKey || stored.every((v) => this._selection.stored.includes(v)))) {
+        this.deselect(target);
+      } else {
+        this.select(target);
+        this._latestElement = target;
+      }
+    }
+    _delayedTapMove(evt) {
+      const {
+        container,
+        document: document2,
+        behaviour: { startThreshold }
+      } = this._options;
+      const { x1, y1 } = this._areaLocation;
+      const { x, y } = simplifyEvent(evt);
+      if (
+        // Single number for both coordinates
+        typeof startThreshold === "number" && abs(x + y - (x1 + y1)) >= startThreshold || // Different x and y threshold
+        typeof startThreshold === "object" && abs(x - x1) >= startThreshold.x || abs(y - y1) >= startThreshold.y
+      ) {
+        off(document2, ["pointermove"], this._delayedTapMove, { passive: false });
+        if (this._emitEvent("beforedrag", evt) === false) {
+          off(document2, ["pointerup", "pointercancel"], this._onTapStop);
+          return;
+        }
+        on(document2, ["pointermove"], this._onTapMove, { passive: false });
+        css(this._area, "display", "block");
+        selectAll(container, document2)[0].appendChild(this._clippingElement);
+        this.resolveSelectables();
+        this._singleClick = false;
+        this._targetRect = this._targetElement.getBoundingClientRect();
+        this._scrollAvailable = this._targetElement.scrollHeight !== this._targetElement.clientHeight || this._targetElement.scrollWidth !== this._targetElement.clientWidth;
+        if (this._scrollAvailable) {
+          this._selectables = this._selectables.filter((s) => this._targetElement.contains(s));
+        }
+        this._setupSelectionArea();
+        this._emitEvent("start", evt);
+        this._onTapMove(evt);
+      }
+      this._handleMoveEvent(evt);
+    }
+    _setupSelectionArea() {
+      const { _clippingElement, _targetElement, _area } = this;
+      const tr = this._targetRect = _targetElement.getBoundingClientRect();
+      if (this._scrollAvailable) {
+        css(_clippingElement, {
+          top: tr.top,
+          left: tr.left,
+          width: tr.width,
+          height: tr.height
+        });
+        css(_area, {
+          marginTop: -tr.top,
+          marginLeft: -tr.left
+        });
+      } else {
+        css(_clippingElement, {
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: "100%"
+        });
+        css(_area, {
+          marginTop: 0,
+          marginLeft: 0
+        });
+      }
+    }
+    _onTapMove(evt) {
+      const { _scrollSpeed, _areaLocation, _options, _frame } = this;
+      const { speedDivider } = _options.behaviour.scrolling;
+      const { x, y } = simplifyEvent(evt);
+      _areaLocation.x2 = x;
+      _areaLocation.y2 = y;
+      if (this._scrollAvailable && !this._scrollingActive && (_scrollSpeed.y || _scrollSpeed.x)) {
+        this._scrollingActive = true;
+        const scroll = () => {
+          if (!_scrollSpeed.x && !_scrollSpeed.y) {
+            this._scrollingActive = false;
+            return;
+          }
+          const mindElixirInstance = this._options.mindElixirInstance;
+          if (mindElixirInstance && mindElixirInstance.move) {
+            const dx = _scrollSpeed.x ? ceil(_scrollSpeed.x / speedDivider) : 0;
+            const dy = _scrollSpeed.y ? ceil(_scrollSpeed.y / speedDivider) : 0;
+            if (dx || dy) {
+              mindElixirInstance.move(-dx, -dy);
+              _areaLocation.x1 -= dx;
+              _areaLocation.y1 -= dy;
+            }
+          }
+          _frame.next(evt);
+          requestAnimationFrame(scroll);
+        };
+        requestAnimationFrame(scroll);
+      } else {
+        _frame.next(evt);
+      }
+      this._handleMoveEvent(evt);
+    }
+    _handleMoveEvent(evt) {
+      const { features } = this._options;
+      if (features.touch && isTouchDevice() || this._scrollAvailable && isSafariBrowser()) {
+        evt.preventDefault();
+      }
+    }
+    _onScroll() {
+      const {
+        _scrollDelta,
+        _options: { document: document2 }
+      } = this;
+      const { scrollTop, scrollLeft } = document2.scrollingElement ?? document2.body;
+      this._areaLocation.x1 += _scrollDelta.x - scrollLeft;
+      this._areaLocation.y1 += _scrollDelta.y - scrollTop;
+      _scrollDelta.x = scrollLeft;
+      _scrollDelta.y = scrollTop;
+      this._setupSelectionArea();
+      this._frame.next(null);
+    }
+    _onStartAreaScroll() {
+      this._targetBoundaryScrolled = true;
+      off(this._targetElement, "scroll", this._onStartAreaScroll);
+    }
+    _recalculateSelectionAreaRect() {
+      const { _scrollSpeed, _areaLocation, _targetElement, _options } = this;
+      const _targetRect = this._targetRect;
+      const { x1, y1 } = _areaLocation;
+      let { x2, y2 } = _areaLocation;
+      const {
+        behaviour: {
+          scrolling: { startScrollMargins }
+        }
+      } = _options;
+      if (x2 < _targetRect.left + startScrollMargins.x) {
+        _scrollSpeed.x = -abs(_targetRect.left - x2 + startScrollMargins.x);
+        x2 = x2 < _targetRect.left ? _targetRect.left : x2;
+      } else if (x2 > _targetRect.right - startScrollMargins.x) {
+        _scrollSpeed.x = abs(_targetRect.left + _targetRect.width - x2 - startScrollMargins.x);
+        x2 = x2 > _targetRect.right ? _targetRect.right : x2;
+      } else {
+        _scrollSpeed.x = 0;
+      }
+      if (y2 < _targetRect.top + startScrollMargins.y) {
+        _scrollSpeed.y = -abs(_targetRect.top - y2 + startScrollMargins.y);
+        y2 = y2 < _targetRect.top ? _targetRect.top : y2;
+      } else if (y2 > _targetRect.bottom - startScrollMargins.y) {
+        _scrollSpeed.y = abs(_targetRect.top + _targetRect.height - y2 - startScrollMargins.y);
+        y2 = y2 > _targetRect.bottom ? _targetRect.bottom : y2;
+      } else {
+        _scrollSpeed.y = 0;
+      }
+      const x3 = min(x1, x2);
+      const y3 = min(y1, y2);
+      const x4 = max(x1, x2);
+      const y4 = max(y1, y2);
+      this._areaRect = domRect(x3, y3, x4 - x3, y4 - y3);
+    }
+    _redrawSelectionArea() {
+      const { x, y, width, height } = this._areaRect;
+      const { style } = this._area;
+      style.left = `${x}px`;
+      style.top = `${y}px`;
+      style.width = `${width}px`;
+      style.height = `${height}px`;
+    }
+    _onTapStop(evt, silent) {
+      const { document: document2, features } = this._options;
+      const { _singleClick } = this;
+      off(this._targetElement, "scroll", this._onStartAreaScroll);
+      off(document2, ["pointermove"], this._delayedTapMove);
+      off(document2, ["pointermove"], this._onTapMove);
+      off(document2, ["pointerup", "pointercancel"], this._onTapStop);
+      off(document2, "scroll", this._onScroll);
+      this._keepSelection();
+      if (evt && _singleClick && features.singleTap.allow) {
+        this._onSingleTap(evt);
+      } else if (!_singleClick && !silent) {
+        this._updateElementSelection();
+        this._emitEvent("stop", evt);
+      }
+      this._scrollSpeed.x = 0;
+      this._scrollSpeed.y = 0;
+      this._clippingElement.remove();
+      this._frame?.cancel();
+      css(this._area, "display", "none");
+    }
+    _updateElementSelection() {
+      const { _selectables, _options, _selection, _areaRect } = this;
+      const { stored, selected, touched } = _selection;
+      const { intersect, overlap } = _options.behaviour;
+      const invert = overlap === "invert";
+      const newlyTouched = [];
+      const added = [];
+      const removed = [];
+      for (let i = 0; i < _selectables.length; i++) {
+        const node = _selectables[i];
+        if (intersects(_areaRect, node.getBoundingClientRect(), intersect)) {
+          if (!selected.includes(node)) {
+            if (invert && stored.includes(node)) {
+              removed.push(node);
+              continue;
+            } else {
+              added.push(node);
+            }
+          } else if (stored.includes(node) && !touched.includes(node)) {
+            touched.push(node);
+          }
+          newlyTouched.push(node);
+        }
+      }
+      if (invert) {
+        added.push(...stored.filter((v) => !selected.includes(v)));
+      }
+      const keep = overlap === "keep";
+      for (let i = 0; i < selected.length; i++) {
+        const node = selected[i];
+        if (!newlyTouched.includes(node) && !// Check if the user wants to keep previously selected elements, e.g.,
+        // not make them part of the current selection as soon as they're touched.
+        (keep && stored.includes(node))) {
+          removed.push(node);
+        }
+      }
+      _selection.selected = newlyTouched;
+      _selection.changed = { added, removed };
+      this._latestElement = void 0;
+    }
+    _emitEvent(name, evt) {
+      return this.emit(name, {
+        event: evt,
+        store: this._selection,
+        selection: this
+      });
+    }
+    _keepSelection() {
+      const { _options, _selection } = this;
+      const { selected, changed, touched, stored } = _selection;
+      const addedElements = selected.filter((el) => !stored.includes(el));
+      switch (_options.behaviour.overlap) {
+        case "drop": {
+          _selection.stored = [
+            ...addedElements,
+            ...stored.filter((el) => !touched.includes(el))
+            // Elements not touched
+          ];
+          break;
+        }
+        case "invert": {
+          _selection.stored = [
+            ...addedElements,
+            ...stored.filter((el) => !changed.removed.includes(el))
+            // Elements not removed from selection
+          ];
+          break;
+        }
+        case "keep": {
+          _selection.stored = [
+            ...stored,
+            ...selected.filter((el) => !stored.includes(el))
+            // Newly added
+          ];
+          break;
+        }
+      }
+    }
+    /**
+     * Manually triggers the start of a selection
+     * @param evt A PointerEvent-like object
+     * @param silent If beforestart should be fired
+     */
+    trigger(evt, silent = true) {
+      this._onTapStart(evt, silent);
+    }
+    /**
+     * Can be used if during a selection elements have been added
+     * Will update everything that can be selected
+     */
+    resolveSelectables() {
+      this._selectables = selectAll(this._options.selectables, this._options.document);
+    }
+    /**
+     * Same as deselecting, but for all elements currently selected
+     * @param includeStored If the store should also get cleared
+     * @param quiet If move / stop events should be fired
+     */
+    clearSelection(includeStored = true, quiet = false) {
+      const { selected, stored, changed } = this._selection;
+      changed.added = [];
+      changed.removed.push(...selected, ...includeStored ? stored : []);
+      if (!quiet) {
+        this._emitEvent("move", null);
+        this._emitEvent("stop", null);
+      }
+      this._selection = makeSelectionStore(includeStored ? [] : stored);
+    }
+    /**
+     * @returns {Array} Selected elements
+     */
+    getSelection() {
+      return this._selection.stored;
+    }
+    /**
+     * @returns {HTMLElement} The selection area element
+     */
+    getSelectionArea() {
+      return this._area;
+    }
+    /**
+     * @returns {Element[]} Available selectable elements for current selection
+     */
+    getSelectables() {
+      return this._selectables;
+    }
+    /**
+     * Set the location of the selection area
+     * @param location A partial AreaLocation object
+     */
+    setAreaLocation(location) {
+      Object.assign(this._areaLocation, location);
+      this._redrawSelectionArea();
+    }
+    /**
+     * @returns {AreaLocation} The current location of the selection area
+     */
+    getAreaLocation() {
+      return this._areaLocation;
+    }
+    /**
+     * Cancel the current selection process, pass true to fire a stop event after cancel
+     * @param keepEvent If a stop event should be fired
+     */
+    cancel(keepEvent = false) {
+      this._onTapStop(null, !keepEvent);
+    }
+    /**
+     * Unbinds all events and removes the area-element.
+     */
+    destroy() {
+      this.cancel();
+      this.disable();
+      this._clippingElement.remove();
+      super.unbindAllListeners();
+    }
+    /**
+     * Enable selecting elements
+     */
+    enable = this._toggleStartEvents;
+    /**
+     * Disable selecting elements
+     */
+    disable = this._toggleStartEvents.bind(this, false);
+    /**
+     * Adds elements to the selection
+     * @param query CSS Query, can be an array of queries
+     * @param quiet If this should not trigger the move event
+     */
+    select(query, quiet = false) {
+      const { changed, selected, stored } = this._selection;
+      const elements = selectAll(query, this._options.document).filter((el) => !selected.includes(el) && !stored.includes(el));
+      stored.push(...elements);
+      selected.push(...elements);
+      changed.added.push(...elements);
+      changed.removed = [];
+      this._latestElement = void 0;
+      if (!quiet) {
+        this._emitEvent("move", null);
+        this._emitEvent("stop", null);
+      }
+      return elements;
+    }
+    /**
+     * Removes a particular element from the selection
+     * @param query CSS Query, can be an array of queries
+     * @param quiet If this should not trigger the move event
+     */
+    deselect(query, quiet = false) {
+      const { selected, stored, changed } = this._selection;
+      const elements = selectAll(query, this._options.document).filter((el) => selected.includes(el) || stored.includes(el));
+      this._selection.stored = stored.filter((el) => !elements.includes(el));
+      this._selection.selected = selected.filter((el) => !elements.includes(el));
+      this._selection.changed.added = [];
+      this._selection.changed.removed.push(...elements.filter((el) => !changed.removed.includes(el)));
+      this._latestElement = void 0;
+      if (!quiet) {
+        this._emitEvent("move", null);
+        this._emitEvent("stop", null);
+      }
+    }
+  }
+  function selection(mei) {
+    const triggers = mei.mouseSelectionButton === 2 ? [2] : [0];
+    const selection2 = new SelectionArea({
+      selectables: [".map-container me-tpc"],
+      boundaries: [mei.container],
+      container: mei.selectionContainer,
+      mindElixirInstance: mei,
+      // 传递 MindElixir 实例
+      features: {
+        touch: false,
+        singleTap: {
+          allow: false
+        }
+      },
+      behaviour: {
+        triggers,
+        // Scroll configuration.
+        scrolling: {
+          // On scrollable areas the number on px per frame is devided by this amount.
+          // Default is 10 to provide a enjoyable scroll experience.
+          speedDivider: 10,
+          startScrollMargins: { x: 50, y: 50 }
+        }
+      }
+    }).on("beforestart", ({ event }) => {
+      if (!mei.editable) return false;
+      if (mei.spacePressed) return false;
+      if (mei.ptState !== 5) return false;
+      const target = event.target;
+      if (target.id === "input-box") return false;
+      if (target.className === "circle") return false;
+      if (target.className !== "map-container") {
+        return false;
+      }
+      if (!event.ctrlKey && !event.metaKey) {
+        mei.clearSelection();
+      }
+      const selectionAreaElement = selection2.getSelectionArea();
+      selectionAreaElement.style.background = "#4f90f22d";
+      selectionAreaElement.style.border = "1px solid #4f90f2";
+      selectionAreaElement.style.borderRadius = "3px";
+      if (selectionAreaElement.parentElement) {
+        selectionAreaElement.parentElement.style.zIndex = "9999";
+      }
+      return true;
+    }).on(
+      "move",
+      ({
+        store: {
+          changed: { added, removed }
+        }
+      }) => {
+        if (added.length > 0 || removed.length > 0) ;
+        if (added.length > 0) {
+          const newNodes = added.filter((el) => !mei.currentNodes?.includes(el));
+          if (newNodes.length > 0) {
+            for (const el of newNodes) {
+              el.className = "selected";
+            }
+            mei.currentNodes = [...mei.currentNodes || [], ...newNodes];
+            mei.bus.fire(
+              "selectNodes",
+              newNodes.map((el) => el.nodeObj)
+            );
+          }
+        }
+        if (removed.length > 0) {
+          const removedNodes = removed.filter((el) => mei.currentNodes?.includes(el));
+          if (removedNodes.length > 0) {
+            for (const el of removedNodes) {
+              el.classList.remove("selected");
+            }
+            mei.currentNodes = (mei.currentNodes || []).filter((el) => !removedNodes.includes(el));
+            mei.bus.fire(
+              "unselectNodes",
+              removedNodes.map((el) => el.nodeObj)
+            );
+          }
+        }
+      }
+    );
+    mei.selection = selection2;
+  }
+  const roundedVertical = function(x1, y1, x2, y2, radius = 8) {
+    if (x1 === x2) return `M ${x1} ${y1} V ${y2}`;
+    const midY = (y1 + y2) / 2;
+    const dir = x2 > x1 ? 1 : -1;
+    const r = Math.min(radius, Math.abs(x2 - x1) / 2, Math.abs(midY - y1), Math.abs(y2 - midY));
+    return `M ${x1} ${y1} V ${midY - r} Q ${x1} ${midY} ${x1 + dir * r} ${midY} H ${x2 - dir * r} Q ${x2} ${midY} ${x2} ${midY + r} V ${y2}`;
+  };
+  function main({ pT, pL, pW, pH, cT, cL, cW, cH, direction, containerHeight, containerWidth }) {
+    if (direction === DirectionClass.DOWN) {
+      const x12 = pL + pW / 2;
+      const x22 = cL + cW / 2;
+      const y12 = pT + pH;
+      const y22 = cT;
+      return roundedVertical(x12, y12, x22, y22);
+    }
+    let x1 = pL + pW / 2;
+    const y1 = pT + pH / 2;
+    let x2;
+    if (direction === DirectionClass.LHS) {
+      x2 = cL + cW;
+    } else {
+      x2 = cL;
+    }
+    const y2 = cT + cH / 2;
+    const pct = Math.abs(y2 - y1) / containerHeight;
+    const offset = (1 - pct) * 0.25 * (pW / 2);
+    if (direction === DirectionClass.LHS) {
+      x1 = x1 - pW / 10 - offset;
+    } else {
+      x1 = x1 + pW / 10 + offset;
+    }
+    return `M ${x1} ${y1} Q ${x1} ${y2} ${x2} ${y2}`;
+  }
+  function sub({ pT, pL, pW, pH, cT, cL, cW, cH, direction, isFirst }) {
+    if (direction === DirectionClass.DOWN) {
+      const x12 = pL + pW / 2;
+      const y12 = pT + pH;
+      const x22 = cL + cW / 2;
+      const y22 = cT;
+      return roundedVertical(x12, y12, x22, y22);
+    }
+    const GAP = parseInt(this.container.style.getPropertyValue("--node-gap-x"));
+    let y1 = 0;
+    let end = 0;
+    if (isFirst) {
+      y1 = pT + pH / 2;
+    } else {
+      y1 = pT + pH;
+    }
+    const y2 = cT + cH;
+    let x1 = 0;
+    let x2 = 0;
+    let xMid = 0;
+    const offset = Math.abs(y1 - y2) / 300 * GAP;
+    if (direction === DirectionClass.LHS) {
+      xMid = pL;
+      x1 = xMid + GAP;
+      x2 = xMid - GAP;
+      end = cL + GAP;
+      return `M ${x1} ${y1} C ${xMid} ${y1} ${xMid + offset} ${y2} ${x2} ${y2} H ${end}`;
+    } else {
+      xMid = pL + pW;
+      x1 = xMid - GAP;
+      x2 = xMid + GAP;
+      end = cL + cW - GAP;
+      return `M ${x1} ${y1} C ${xMid} ${y1} ${xMid - offset} ${y2} ${x2} ${y2} H ${end}`;
+    }
+  }
+  const changeTheme = function(theme, shouldRefresh = true) {
+    this.theme = theme;
+    this.generateMainBranch = this.theme.generateMainBranch || main;
+    this.generateSubBranch = this.theme.generateSubBranch || sub;
+    const base = this.theme.type === "dark" ? DARK_THEME : THEME;
+    const cssVar = {
+      ...base.cssVar,
+      ...this.theme.cssVar
+    };
+    if (this.compact) {
+      cssVar["--node-gap-x"] = "15px";
+      cssVar["--node-gap-y"] = "2px";
+      cssVar["--main-gap-x"] = "30px";
+      cssVar["--main-gap-y"] = "6px";
+    }
+    const keys = Object.keys(cssVar);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      this.container.style.setProperty(key, cssVar[key]);
+    }
+    shouldRefresh && this.refresh();
+  };
+  const changeCompact = function(compact) {
+    this.compact = compact;
+    if (this.theme) {
+      this.changeTheme(this.theme);
+    }
+  };
+  const create = function(dom) {
+    return {
+      dom,
+      moved: false,
+      // differentiate click and move
+      sessionMoved: false,
+      // whether the current drag session actually moved
+      pointerdown: false,
+      lastX: 0,
+      lastY: 0,
+      handlePointerMove(e) {
+        if (this.pointerdown) {
+          this.moved = true;
+          this.sessionMoved = true;
+          const deltaX = e.clientX - this.lastX;
+          const deltaY = e.clientY - this.lastY;
+          this.lastX = e.clientX;
+          this.lastY = e.clientY;
+          this.cb && this.cb(deltaX, deltaY);
+        }
+      },
+      handlePointerDown(e) {
+        if (e.button !== 0) return;
+        this.pointerdown = true;
+        this.sessionMoved = false;
+        this.lastX = e.clientX;
+        this.lastY = e.clientY;
+        this.dom.setPointerCapture(e.pointerId);
+      },
+      handleClear(e) {
+        const isDragEnd = this.pointerdown && this.sessionMoved;
+        this.pointerdown = false;
+        this.sessionMoved = false;
+        if (e.pointerId !== void 0) {
+          this.dom.releasePointerCapture(e.pointerId);
+        }
+        if (isDragEnd) this.onEnd && this.onEnd();
+      },
+      cb: null,
+      onEnd: null,
+      init(map2, cb, onEnd) {
+        this.cb = cb;
+        this.onEnd = onEnd || null;
+        this.handleClear = this.handleClear.bind(this);
+        this.handlePointerMove = this.handlePointerMove.bind(this);
+        this.handlePointerDown = this.handlePointerDown.bind(this);
+        this.destroy = on$1([
+          { dom: map2, evt: "pointermove", func: this.handlePointerMove },
+          { dom: map2, evt: "pointerleave", func: this.handleClear },
+          { dom: map2, evt: "pointerup", func: this.handleClear },
+          { dom: this.dom, evt: "pointerdown", func: this.handlePointerDown }
+        ]);
+      },
+      destroy: null,
+      clear() {
+        this.moved = false;
+        this.pointerdown = false;
+      }
+    };
+  };
+  const LinkPanHelper = {
+    create
+  };
+  const highlightColor = "#4dc4ff";
+  function calcBezierMidPoint(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y) {
+    return {
+      x: p1x / 8 + p2x * 3 / 8 + p3x * 3 / 8 + p4x / 8,
+      y: p1y / 8 + p2y * 3 / 8 + p3y * 3 / 8 + p4y / 8
+    };
+  }
+  function updateArrowLabel(labelEl, x, y) {
+    if (!labelEl) return;
+    labelEl.dataset.x = x.toString();
+    labelEl.dataset.y = y.toString();
+    calculatePrecisePosition(labelEl);
+  }
+  function updateControlLine(line, x1, y1, x2, y2) {
+    setAttributes(line, {
+      x1: x1 + "",
+      y1: y1 + "",
+      x2: x2 + "",
+      y2: y2 + ""
+    });
+  }
+  function updateArrowPath(arrow2, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, linkItem) {
+    const mainPath = `M ${p1x} ${p1y} C ${p2x} ${p2y} ${p3x} ${p3y} ${p4x} ${p4y}`;
+    arrow2.line.setAttribute("d", mainPath);
+    const style = linkItem.style || {};
+    arrow2.line.setAttribute("stroke", style.stroke || "rgb(227, 125, 116)");
+    arrow2.line.setAttribute("stroke-width", String(style.strokeWidth || "2"));
+    arrow2.line.setAttribute("stroke-dasharray", style.strokeDasharray || "8,2");
+    if (style.opacity !== void 0 && style.opacity !== null && style.opacity !== "") {
+      arrow2.line.setAttribute("opacity", String(style.opacity));
+    } else {
+      arrow2.line.removeAttribute("opacity");
+    }
+    const hotzones = arrow2.querySelectorAll('path[stroke="transparent"]');
+    if (hotzones.length > 0) {
+      hotzones[0].setAttribute("d", mainPath);
+    }
+    const arrowPoint = getArrowPoints(p3x, p3y, p4x, p4y);
+    if (arrowPoint) {
+      const arrowPath1 = `M ${arrowPoint.x1} ${arrowPoint.y1} L ${p4x} ${p4y} L ${arrowPoint.x2} ${arrowPoint.y2}`;
+      arrow2.arrow1.setAttribute("d", arrowPath1);
+      if (hotzones.length > 1) {
+        hotzones[1].setAttribute("d", arrowPath1);
+      }
+      arrow2.arrow1.setAttribute("stroke", style.stroke || "rgb(227, 125, 116)");
+      arrow2.arrow1.setAttribute("stroke-width", String(style.strokeWidth || "2"));
+      if (style.opacity !== void 0 && style.opacity !== null && style.opacity !== "") {
+        arrow2.arrow1.setAttribute("opacity", String(style.opacity));
+      } else {
+        arrow2.arrow1.removeAttribute("opacity");
+      }
+    }
+    if (linkItem.bidirectional) {
+      const arrowPointStart = getArrowPoints(p2x, p2y, p1x, p1y);
+      if (arrowPointStart) {
+        const arrowPath2 = `M ${arrowPointStart.x1} ${arrowPointStart.y1} L ${p1x} ${p1y} L ${arrowPointStart.x2} ${arrowPointStart.y2}`;
+        arrow2.arrow2.setAttribute("d", arrowPath2);
+        if (hotzones.length > 2) {
+          hotzones[2].setAttribute("d", arrowPath2);
+        }
+      }
+    } else {
+      arrow2.arrow2.setAttribute("d", "");
+      if (hotzones.length > 2) {
+        hotzones[2].setAttribute("d", "");
+      }
+    }
+    arrow2.arrow2.setAttribute("stroke", style.stroke || "rgb(227, 125, 116)");
+    arrow2.arrow2.setAttribute("stroke-width", String(style.strokeWidth || "2"));
+    if (style.opacity !== void 0 && style.opacity !== null && style.opacity !== "") {
+      arrow2.arrow2.setAttribute("opacity", String(style.opacity));
+    } else {
+      arrow2.arrow2.removeAttribute("opacity");
+    }
+    const { x: halfx, y: halfy } = calcBezierMidPoint(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y);
+    if (arrow2.labelEl) {
+      updateArrowLabel(arrow2.labelEl, halfx, halfy);
+    }
+    const div = arrow2.labelEl;
+    if (div) {
+      div.style.color = style.labelColor || "rgb(235, 95, 82)";
+    }
+    updateArrowHighlight(arrow2);
+  }
+  function calcCtrlP(mei, tpc, delta) {
+    const { offsetLeft: x, offsetTop: y } = getOffsetLT(mei.nodes, tpc);
+    const w = tpc.offsetWidth;
+    const h = tpc.offsetHeight;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const ctrlX = cx + delta.x;
+    const ctrlY = cy + delta.y;
+    return {
+      w,
+      h,
+      cx,
+      cy,
+      ctrlX,
+      ctrlY
+    };
+  }
+  function calcP(data) {
+    const halfW = data.w / 2;
+    const halfH = data.h / 2;
+    const dx = data.ctrlX - data.cx;
+    const dy = data.ctrlY - data.cy;
+    const len = Math.hypot(dx, dy);
+    if (len === 0 || halfW === 0 && halfH === 0) {
+      return { x: data.cx, y: data.cy };
+    }
+    const ux = dx / len;
+    const uy = dy / len;
+    const t = Math.min(halfW / Math.abs(ux), halfH / Math.abs(uy));
+    return { x: data.cx + ux * t, y: data.cy + uy * t };
+  }
+  const calculateDefaultDeltas = function(mei, from, to) {
+    const fromOffset = getOffsetLT(mei.nodes, from);
+    const toOffset = getOffsetLT(mei.nodes, to);
+    const fromCenterX = fromOffset.offsetLeft + from.offsetWidth / 2;
+    const fromCenterY = fromOffset.offsetTop + from.offsetHeight / 2;
+    const toCenterX = toOffset.offsetLeft + to.offsetWidth / 2;
+    const toCenterY = toOffset.offsetTop + to.offsetHeight / 2;
+    const dx = toCenterX - fromCenterX;
+    const dy = toCenterY - fromCenterY;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    const baseOffset = Math.max(50, Math.min(200, distance * 0.3));
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+    let delta1, delta2;
+    const isCloseDistance = distance < 150;
+    if (isCloseDistance) {
+      const fromMain = from.closest("me-main");
+      const xMul = fromMain ? fromMain.className === "lhs" ? -1 : 1 : dx > 0 ? -1 : 1;
+      delta1 = { x: 200 * xMul, y: 0 };
+      delta2 = { x: 200 * xMul, y: 0 };
+    } else if (absDx > absDy * 1.5) {
+      const fromEdgeOffsetX = dx > 0 ? from.offsetWidth / 2 : -from.offsetWidth / 2;
+      const toEdgeOffsetX = dx > 0 ? -to.offsetWidth / 2 : to.offsetWidth / 2;
+      delta1 = { x: fromEdgeOffsetX + (dx > 0 ? baseOffset : -baseOffset), y: 0 };
+      delta2 = { x: toEdgeOffsetX + (dx > 0 ? -baseOffset : baseOffset), y: 0 };
+    } else if (absDy > absDx * 1.5) {
+      const fromEdgeOffsetY = dy > 0 ? from.offsetHeight / 2 : -from.offsetHeight / 2;
+      const toEdgeOffsetY = dy > 0 ? -to.offsetHeight / 2 : to.offsetHeight / 2;
+      delta1 = { x: 0, y: fromEdgeOffsetY + (dy > 0 ? baseOffset : -baseOffset) };
+      delta2 = { x: 0, y: toEdgeOffsetY + (dy > 0 ? -baseOffset : baseOffset) };
+    } else {
+      const angle = Math.atan2(dy, dx);
+      const fromEdgeOffsetX = from.offsetWidth / 2 * Math.cos(angle);
+      const fromEdgeOffsetY = from.offsetHeight / 2 * Math.sin(angle);
+      const toEdgeOffsetX = -(to.offsetWidth / 2) * Math.cos(angle);
+      const toEdgeOffsetY = -(to.offsetHeight / 2) * Math.sin(angle);
+      const offsetX = baseOffset * 0.7 * (dx > 0 ? 1 : -1);
+      const offsetY = baseOffset * 0.7 * (dy > 0 ? 1 : -1);
+      delta1 = { x: fromEdgeOffsetX + offsetX, y: fromEdgeOffsetY + offsetY };
+      delta2 = { x: toEdgeOffsetX - offsetX, y: toEdgeOffsetY - offsetY };
+    }
+    return {
+      delta1: { x: Math.round(delta1.x), y: Math.round(delta1.y) },
+      delta2: { x: Math.round(delta2.x), y: Math.round(delta2.y) }
+    };
+  };
+  const drawArrow = function(mei, from, to, obj, isInitPaint) {
+    if (!from || !to) {
+      return;
+    }
+    if (!obj.delta1 || !obj.delta2) {
+      const defaults = calculateDefaultDeltas(mei, from, to);
+      obj.delta1 = defaults.delta1;
+      obj.delta2 = defaults.delta2;
+    }
+    const fromData = calcCtrlP(mei, from, obj.delta1);
+    const toData = calcCtrlP(mei, to, obj.delta2);
+    const { x: p1x, y: p1y } = calcP(fromData);
+    const { ctrlX: p2x, ctrlY: p2y } = fromData;
+    const { ctrlX: p3x, ctrlY: p3y } = toData;
+    const { x: p4x, y: p4y } = calcP(toData);
+    const arrowT = getArrowPoints(p3x, p3y, p4x, p4y);
+    if (!arrowT) return;
+    const toArrow = `M ${arrowT.x1} ${arrowT.y1} L ${p4x} ${p4y} L ${arrowT.x2} ${arrowT.y2}`;
+    let fromArrow = "";
+    if (obj.bidirectional) {
+      const arrowF = getArrowPoints(p2x, p2y, p1x, p1y);
+      if (!arrowF) return;
+      fromArrow = `M ${arrowF.x1} ${arrowF.y1} L ${p1x} ${p1y} L ${arrowF.x2} ${arrowF.y2}`;
+    }
+    const newSvgGroup = createArrowGroup(`M ${p1x} ${p1y} C ${p2x} ${p2y} ${p3x} ${p3y} ${p4x} ${p4y}`, toArrow, fromArrow, obj.style);
+    const { x: halfx, y: halfy } = calcBezierMidPoint(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y);
+    const labelColor = obj.style?.labelColor || "rgb(235, 95, 82)";
+    const groupId = "a-" + obj.id;
+    newSvgGroup.id = groupId;
+    const renderedLabel = mei.markdown ? mei.markdown(obj.label, obj) : obj.label;
+    const label = createLabel(renderedLabel, halfx, halfy, {
+      anchor: "middle",
+      color: labelColor,
+      dataType: "arrow",
+      svgId: groupId
+    });
+    newSvgGroup.labelEl = label;
+    newSvgGroup.arrowObj = obj;
+    newSvgGroup.dataset.linkid = obj.id;
+    mei.labelContainer.appendChild(label);
+    mei.arrowSvg.appendChild(newSvgGroup);
+    calculatePrecisePosition(label);
+    if (!isInitPaint) {
+      mei.arrows.push(obj);
+      mei.currentArrow = newSvgGroup;
+      showLinkController(mei, obj, fromData, toData);
+    }
+  };
+  const createArrow = function(from, to, options = {}) {
+    const arrowObj = {
+      id: generateUUID(),
+      label: "Custom Link",
+      from: from.nodeObj.id,
+      to: to.nodeObj.id,
+      ...options
+    };
+    drawArrow(this, from, to, arrowObj);
+    this.bus.fire("operation", {
+      name: "createArrow",
+      obj: arrowObj
+    });
+  };
+  const createArrowFrom = function(arrow2) {
+    hideLinkController(this);
+    const arrowObj = { ...arrow2, id: generateUUID() };
+    drawArrow(this, this.findEle(arrowObj.from), this.findEle(arrowObj.to), arrowObj);
+    this.bus.fire("operation", {
+      name: "createArrow",
+      obj: arrowObj
+    });
+  };
+  const removeArrow = function(linkSvg) {
+    let link;
+    if (linkSvg) {
+      link = linkSvg;
+    } else {
+      link = this.currentArrow;
+    }
+    if (!link) return;
+    hideLinkController(this);
+    const id = link.arrowObj.id;
+    this.arrows = this.arrows.filter((arrow2) => arrow2.id !== id);
+    link.labelEl?.remove();
+    link.remove();
+    this.bus.fire("operation", {
+      name: "removeArrow",
+      obj: {
+        id
+      }
+    });
+  };
+  const selectArrow = function(link) {
+    this.currentArrow = link;
+    const obj = link.arrowObj;
+    const from = this.findEle(obj.from);
+    const to = this.findEle(obj.to);
+    const fromData = calcCtrlP(this, from, obj.delta1);
+    const toData = calcCtrlP(this, to, obj.delta2);
+    if (this.editable) {
+      showLinkController(this, obj, fromData, toData);
+    } else {
+      addArrowHighlight(link, highlightColor);
+    }
+    this.bus.fire("selectArrow", obj);
+  };
+  const unselectArrow = function() {
+    hideLinkController(this);
+    this.currentArrow = null;
+    this.bus.fire("unselectArrow");
+  };
+  const createHighlightPath = function(d, highlightColor2) {
+    const path = document.createElementNS(svgNS, "path");
+    setAttributes(path, {
+      d,
+      stroke: highlightColor2,
+      fill: "none",
+      "stroke-width": "6",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
+    });
+    return path;
+  };
+  const addArrowHighlight = function(arrow2, highlightColor2) {
+    const highlightGroup = document.createElementNS(svgNS, "g");
+    highlightGroup.setAttribute("class", "arrow-highlight");
+    highlightGroup.setAttribute("opacity", "0.45");
+    const highlightLine = createHighlightPath(arrow2.line.getAttribute("d"), highlightColor2);
+    highlightGroup.appendChild(highlightLine);
+    const highlightArrow1 = createHighlightPath(arrow2.arrow1.getAttribute("d"), highlightColor2);
+    highlightGroup.appendChild(highlightArrow1);
+    if (arrow2.arrow2.getAttribute("d")) {
+      const highlightArrow2 = createHighlightPath(arrow2.arrow2.getAttribute("d"), highlightColor2);
+      highlightGroup.appendChild(highlightArrow2);
+    }
+    arrow2.insertBefore(highlightGroup, arrow2.firstChild);
+  };
+  const removeArrowHighlight = function(arrow2) {
+    const highlightGroup = arrow2.querySelector(".arrow-highlight");
+    if (highlightGroup) {
+      highlightGroup.remove();
+    }
+  };
+  const updateArrowHighlight = function(arrow2) {
+    const highlightGroup = arrow2.querySelector(".arrow-highlight");
+    if (!highlightGroup) return;
+    const highlightPaths = highlightGroup.querySelectorAll("path");
+    if (highlightPaths.length >= 1) {
+      highlightPaths[0].setAttribute("d", arrow2.line.getAttribute("d"));
+    }
+    if (highlightPaths.length >= 2) {
+      highlightPaths[1].setAttribute("d", arrow2.arrow1.getAttribute("d"));
+    }
+    if (highlightPaths.length >= 3 && arrow2.arrow2.getAttribute("d")) {
+      highlightPaths[2].setAttribute("d", arrow2.arrow2.getAttribute("d"));
+    }
+  };
+  const hideLinkController = function(mei) {
+    mei.helper1?.destroy();
+    mei.helper2?.destroy();
+    mei.linkController.style.display = "none";
+    mei.P2.style.display = "none";
+    mei.P3.style.display = "none";
+    if (mei.currentArrow) {
+      removeArrowHighlight(mei.currentArrow);
+    }
+  };
+  const showLinkController = function(mei, linkItem, fromData, toData) {
+    const { linkController, P2, P3, line1, line2, nodes, map: map2, currentArrow, bus } = mei;
+    if (!currentArrow) return;
+    linkController.style.display = "initial";
+    P2.style.display = "initial";
+    P3.style.display = "initial";
+    nodes.appendChild(linkController);
+    nodes.appendChild(P2);
+    nodes.appendChild(P3);
+    addArrowHighlight(currentArrow, highlightColor);
+    let { x: p1x, y: p1y } = calcP(fromData);
+    let { ctrlX: p2x, ctrlY: p2y } = fromData;
+    let { ctrlX: p3x, ctrlY: p3y } = toData;
+    let { x: p4x, y: p4y } = calcP(toData);
+    P2.style.cssText = `top:${p2y}px;left:${p2x}px;`;
+    P3.style.cssText = `top:${p3y}px;left:${p3x}px;`;
+    updateControlLine(line1, p1x, p1y, p2x, p2y);
+    updateControlLine(line2, p3x, p3y, p4x, p4y);
+    mei.helper1 = LinkPanHelper.create(P2);
+    mei.helper2 = LinkPanHelper.create(P3);
+    let dragOrigin = deepClone(linkItem);
+    const handleDragEnd = () => {
+      bus.fire("operation", {
+        name: "reshapeArrow",
+        obj: linkItem,
+        origin: dragOrigin
+      });
+      dragOrigin = deepClone(linkItem);
+    };
+    mei.helper1.init(
+      map2,
+      (deltaX, deltaY) => {
+        p2x = p2x + deltaX / mei.scaleVal;
+        p2y = p2y + deltaY / mei.scaleVal;
+        const p1 = calcP({ ...fromData, ctrlX: p2x, ctrlY: p2y });
+        p1x = p1.x;
+        p1y = p1.y;
+        P2.style.top = p2y + "px";
+        P2.style.left = p2x + "px";
+        updateArrowPath(currentArrow, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, linkItem);
+        updateControlLine(line1, p1x, p1y, p2x, p2y);
+        linkItem.delta1.x = Math.round(p2x - fromData.cx);
+        linkItem.delta1.y = Math.round(p2y - fromData.cy);
+        bus.fire("updateArrowDelta", linkItem);
+      },
+      handleDragEnd
+    );
+    mei.helper2.init(
+      map2,
+      (deltaX, deltaY) => {
+        p3x = p3x + deltaX / mei.scaleVal;
+        p3y = p3y + deltaY / mei.scaleVal;
+        const p4 = calcP({ ...toData, ctrlX: p3x, ctrlY: p3y });
+        p4x = p4.x;
+        p4y = p4.y;
+        P3.style.top = p3y + "px";
+        P3.style.left = p3x + "px";
+        updateArrowPath(currentArrow, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, linkItem);
+        updateControlLine(line2, p3x, p3y, p4x, p4y);
+        linkItem.delta2.x = Math.round(p3x - toData.cx);
+        linkItem.delta2.y = Math.round(p3y - toData.cy);
+        bus.fire("updateArrowDelta", linkItem);
+      },
+      handleDragEnd
+    );
+  };
+  function renderArrow() {
+    this.arrowSvg.innerHTML = "";
+    const arrowLabels = this.labelContainer.querySelectorAll('.svg-label[data-type="arrow"]');
+    arrowLabels.forEach((label) => label.remove());
+    for (let i = 0; i < this.arrows.length; i++) {
+      const link = this.arrows[i];
+      try {
+        drawArrow(this, this.findEle(link.from), this.findEle(link.to), link, true);
+      } catch (e) {
+      }
+    }
+    this.nodes.appendChild(this.arrowSvg);
+  }
+  function editArrowLabel(el) {
+    hideLinkController(this);
+    if (!el) return;
+    if (!el.labelEl) return;
+    editSvgText(this, el.labelEl, el.arrowObj);
+  }
+  function tidyArrow() {
+    this.arrows = this.arrows.filter((arrow2) => {
+      return getObjById(arrow2.from, this.nodeData) && getObjById(arrow2.to, this.nodeData);
+    });
+  }
+  const reshapeArrow = function(arrow2, patchData) {
+    const origin = deepClone(arrow2);
+    if (origin.style && patchData.style) {
+      patchData.style = Object.assign({}, origin.style, patchData.style);
+    }
+    Object.assign(arrow2, patchData);
+    const el = this.arrowSvg.querySelector(`g[data-linkid="${arrow2.id}"]`);
+    if (el) {
+      if (patchData.label !== void 0 && el.labelEl) {
+        const renderedLabel = this.markdown ? this.markdown(arrow2.label, arrow2) : arrow2.label;
+        el.labelEl.innerHTML = renderedLabel;
+      }
+      const from = this.findEle(arrow2.from);
+      const to = this.findEle(arrow2.to);
+      if (from && to) {
+        if (!arrow2.delta1 || !arrow2.delta2) {
+          const defaults = calculateDefaultDeltas(this, from, to);
+          arrow2.delta1 = arrow2.delta1 || defaults.delta1;
+          arrow2.delta2 = arrow2.delta2 || defaults.delta2;
+        }
+        const fromData = calcCtrlP(this, from, arrow2.delta1);
+        const toData = calcCtrlP(this, to, arrow2.delta2);
+        const { x: p1x, y: p1y } = calcP(fromData);
+        const { ctrlX: p2x, ctrlY: p2y } = fromData;
+        const { ctrlX: p3x, ctrlY: p3y } = toData;
+        const { x: p4x, y: p4y } = calcP(toData);
+        updateArrowPath(el, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, arrow2);
+        if (this.currentArrow?.arrowObj?.id === arrow2.id) {
+          this.P2.style.cssText = `top:${p2y}px;left:${p2x}px;`;
+          this.P3.style.cssText = `top:${p3y}px;left:${p3x}px;`;
+          updateControlLine(this.line1, p1x, p1y, p2x, p2y);
+          updateControlLine(this.line2, p3x, p3y, p4x, p4y);
+        }
+      }
+    }
+    this.bus.fire("operation", {
+      name: "reshapeArrow",
+      obj: arrow2,
+      origin
+    });
+  };
+  const arrow = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+    __proto__: null,
+    createArrow,
+    createArrowFrom,
+    editArrowLabel,
+    removeArrow,
+    renderArrow,
+    reshapeArrow,
+    selectArrow,
+    tidyArrow,
+    unselectArrow
+  }, Symbol.toStringTag, { value: "Module" }));
+  const calcRange = function(nodes) {
+    if (nodes.length === 0) throw new Error("No selected node.");
+    if (nodes.length === 1) {
+      const obj = nodes[0].nodeObj;
+      const parent2 = nodes[0].nodeObj.parent;
+      if (!parent2) throw new Error("Can not select root node.");
+      const i = parent2.children.findIndex((child) => obj === child);
+      return {
+        parent: parent2.id,
+        start: i,
+        end: i
+      };
+    }
+    let maxLen = 0;
+    const parentChains = nodes.map((item) => {
+      let node = item.nodeObj;
+      const parentChain = [];
+      while (node.parent) {
+        const parent2 = node.parent;
+        const siblings = parent2.children;
+        const index2 = siblings?.indexOf(node);
+        node = parent2;
+        parentChain.unshift({ node, index: index2 });
+      }
+      if (parentChain.length > maxLen) maxLen = parentChain.length;
+      return parentChain;
+    });
+    let index = 0;
+    findMcp: for (; index < maxLen; index++) {
+      const base = parentChains[0][index]?.node;
+      for (let i = 1; i < parentChains.length; i++) {
+        const parentChain = parentChains[i];
+        if (parentChain[index]?.node !== base) {
+          break findMcp;
+        }
+      }
+    }
+    if (!index) throw new Error("Can not select root node.");
+    const range = parentChains.map((chain) => chain[index - 1].index).sort((a, b) => a - b);
+    const min2 = range[0] || 0;
+    const max2 = range[range.length - 1] || 0;
+    const parent = parentChains[0][index - 1].node;
+    if (!parent.parent) throw new Error("Please select nodes in the same main topic.");
+    return {
+      parent: parent.id,
+      start: min2,
+      end: max2
+    };
+  };
+  const creatGroup = function(id) {
+    const group = document.createElementNS(svgNS, "g");
+    group.setAttribute("id", id);
+    return group;
+  };
+  const createPath = function(d, color) {
+    const path = document.createElementNS(svgNS, "path");
+    setAttributes(path, {
+      d,
+      stroke: color || "#666",
+      fill: "none",
+      "stroke-linecap": "round",
+      "stroke-width": "2"
+    });
+    return path;
+  };
+  const getWrapper = (tpc) => tpc.parentElement.parentElement;
+  const detachSummary = function(mei, id) {
+    const index = mei.summaries.findIndex((summary2) => summary2.id === id);
+    if (index === -1) return false;
+    mei.summaries.splice(index, 1);
+    mei.nodes.querySelector("#s-" + id)?.remove();
+    mei.nodes.querySelector("#label-s-" + id)?.remove();
+    return true;
+  };
+  const getDirection = function(mei, { parent, start }) {
+    const parentEl = mei.findEle(parent);
+    const parentObj = parentEl.nodeObj;
+    let side2;
+    if (parentObj.parent) {
+      side2 = parentEl.closest("me-main").className;
+    } else {
+      side2 = mei.findEle(parentObj.children[start].id).closest("me-main").className;
+    }
+    return side2;
+  };
+  const drawSummary = function(mei, summary2) {
+    const { id, label: summaryText, parent, start, end, style } = summary2;
+    const { nodes, theme, summarySvg } = mei;
+    const parentEl = mei.findEle(parent);
+    const parentObj = parentEl.nodeObj;
+    const side2 = getDirection(mei, summary2);
+    let left2 = Infinity;
+    let right2 = 0;
+    let startTop = 0;
+    let endBottom = 0;
+    let maxBottom = 0;
+    let startLeft = Infinity;
+    let endRight = 0;
+    for (let i = start; i <= end; i++) {
+      const child = parentObj.children?.[i];
+      if (!child) {
+        return null;
+      }
+      const wrapper = getWrapper(mei.findEle(child.id));
+      const { offsetLeft, offsetTop } = getOffsetLT(nodes, wrapper);
+      const offset = start === end ? 10 : 20;
+      if (i === start) startTop = offsetTop + offset;
+      if (i === end) endBottom = offsetTop + wrapper.offsetHeight - offset;
+      if (i === start) startLeft = offsetLeft + offset;
+      if (i === end) endRight = offsetLeft + wrapper.offsetWidth - offset;
+      if (offsetTop + wrapper.offsetHeight > maxBottom) maxBottom = offsetTop + wrapper.offsetHeight;
+      if (offsetLeft < left2) left2 = offsetLeft;
+      if (wrapper.offsetWidth + offsetLeft > right2) right2 = wrapper.offsetWidth + offsetLeft;
+    }
+    let path;
+    let text;
+    const strokeColor = style?.stroke || theme.cssVar["--color"];
+    const labelColor = style?.labelColor || theme.cssVar["--color"];
+    const groupId = "s-" + id;
+    const renderedLabel = mei.markdown ? mei.markdown(summaryText, summary2) : summaryText;
+    if (side2 === DirectionClass.DOWN) {
+      const y = maxBottom + 10;
+      const mid = (startLeft + endRight) / 2;
+      path = createPath(`M ${startLeft} ${y - 10} c 0 5 5 10 10 10 L ${endRight - 10} ${y} c 5 0 10 -5 10 -10 M ${mid} ${y} v 10`, strokeColor);
+      text = createLabel(renderedLabel, mid, y + 20, { anchor: "middle", color: labelColor, dataType: "summary", svgId: groupId });
+    } else {
+      const offset = !parentObj.parent ? 0 : 10;
+      const top = startTop + offset;
+      const bottom = endBottom + offset;
+      const md = (top + bottom) / 2;
+      if (side2 === DirectionClass.LHS) {
+        path = createPath(`M ${left2 + 10} ${top} c -5 0 -10 5 -10 10 L ${left2} ${bottom - 10} c 0 5 5 10 10 10 M ${left2} ${md} h -10`, strokeColor);
+        text = createLabel(renderedLabel, left2 - 20, md, { anchor: "end", color: labelColor, dataType: "summary", svgId: groupId });
+      } else {
+        path = createPath(`M ${right2 - 10} ${top} c 5 0 10 5 10 10 L ${right2} ${bottom - 10} c 0 5 -5 10 -10 10 M ${right2} ${md} h 10`, strokeColor);
+        text = createLabel(renderedLabel, right2 + 20, md, { anchor: "start", color: labelColor, dataType: "summary", svgId: groupId });
+      }
+    }
+    const group = creatGroup(groupId);
+    group.appendChild(path);
+    mei.labelContainer.appendChild(text);
+    calculatePrecisePosition(text);
+    group.summaryObj = summary2;
+    group.labelEl = text;
+    summarySvg.appendChild(group);
+    return group;
+  };
+  const createSummary = function(options = {}) {
+    if (!this.currentNodes) return;
+    const { currentNodes: nodes, summaries, bus } = this;
+    const { parent, start, end } = calcRange(nodes);
+    const summary2 = { id: generateUUID(), parent, start, end, label: "summary", style: options.style };
+    const g = drawSummary(this, summary2);
+    summaries.push(summary2);
+    this.editSummary(g);
+    bus.fire("operation", {
+      name: "createSummary",
+      obj: summary2
+    });
+  };
+  const createSummaryFrom = function(summary2) {
+    const id = generateUUID();
+    const newSummary = { ...summary2, id };
+    drawSummary(this, newSummary);
+    this.summaries.push(newSummary);
+    this.bus.fire("operation", {
+      name: "createSummary",
+      obj: newSummary
+    });
+  };
+  const removeSummary = function(id) {
+    if (!detachSummary(this, id)) return;
+    this.bus.fire("operation", {
+      name: "removeSummary",
+      obj: { id }
+    });
+  };
+  const selectSummary = function(el) {
+    const label = el.labelEl;
+    if (label) {
+      label.classList.add("selected");
+    }
+    this.currentSummary = el;
+    this.bus.fire("selectSummary", el.summaryObj);
+  };
+  const unselectSummary = function() {
+    this.currentSummary?.labelEl?.classList.remove("selected");
+    this.currentSummary = null;
+    this.bus.fire("unselectSummary");
+  };
+  const renderSummary = function() {
+    this.summarySvg.innerHTML = "";
+    const staleIds = [];
+    this.summaries.forEach((summary2) => {
+      try {
+        if (drawSummary(this, summary2) === null) staleIds.push(summary2.id);
+      } catch (e) {
+      }
+    });
+    staleIds.forEach((id) => detachSummary(this, id));
+    this.nodes.insertAdjacentElement("beforeend", this.summarySvg);
+  };
+  const editSummary = function(el) {
+    if (!el) return;
+    if (!el.labelEl) return;
+    editSvgText(this, el.labelEl, el.summaryObj);
+  };
+  const summary = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+    __proto__: null,
+    createSummary,
+    createSummaryFrom,
+    editSummary,
+    removeSummary,
+    renderSummary,
+    selectSummary,
+    unselectSummary
+  }, Symbol.toStringTag, { value: "Module" }));
+  const ns = "http://www.w3.org/2000/svg";
+  function createSvgDom(height, width) {
+    const svg = document.createElementNS(ns, "svg");
+    setAttributes(svg, {
+      version: "1.1",
+      xmlns: ns,
+      height,
+      width
+    });
+    return svg;
+  }
+  function lineHightToPadding(lineHeight, fontSize) {
+    return (parseInt(lineHeight) - parseInt(fontSize)) / 2;
+  }
+  function generateSvgText(tpc, tpcStyle, x, y) {
+    const g = document.createElementNS(ns, "g");
+    let content = "";
+    if (tpc.text) {
+      content = tpc.text.textContent;
+    } else {
+      content = tpc.childNodes[0].textContent;
+    }
+    const lines = content.split("\n");
+    lines.forEach((line, index) => {
+      const text = document.createElementNS(ns, "text");
+      setAttributes(text, {
+        x: x + parseInt(tpcStyle.paddingLeft) + "",
+        y: y + parseInt(tpcStyle.paddingTop) + lineHightToPadding(tpcStyle.lineHeight, tpcStyle.fontSize) * (index + 1) + parseFloat(tpcStyle.fontSize) * (index + 1) + "",
+        "text-anchor": "start",
+        "font-family": tpcStyle.fontFamily,
+        "font-size": `${tpcStyle.fontSize}`,
+        "font-weight": `${tpcStyle.fontWeight}`,
+        fill: `${tpcStyle.color}`
+      });
+      text.innerHTML = line;
+      g.appendChild(text);
+    });
+    return g;
+  }
+  function generateSvgTextUsingForeignObject(tpc, tpcStyle, x, y) {
+    let content = "";
+    if (tpc.nodeObj?.dangerouslySetInnerHTML) {
+      content = tpc.nodeObj.dangerouslySetInnerHTML;
+    } else if (tpc.text) {
+      content = tpc.text.textContent;
+    } else {
+      content = tpc.childNodes[0].textContent;
+    }
+    const foreignObject = document.createElementNS(ns, "foreignObject");
+    setAttributes(foreignObject, {
+      x: x + parseInt(tpcStyle.paddingLeft) + "",
+      y: y + parseInt(tpcStyle.paddingTop) + "",
+      width: tpcStyle.width,
+      height: tpcStyle.height
+    });
+    const div = document.createElement("div");
+    setAttributes(div, {
+      xmlns: "http://www.w3.org/1999/xhtml",
+      style: `font-family: ${tpcStyle.fontFamily}; font-size: ${tpcStyle.fontSize}; font-weight: ${tpcStyle.fontWeight}; color: ${tpcStyle.color}; white-space: pre-wrap;`
+    });
+    div.innerHTML = content;
+    foreignObject.appendChild(div);
+    return foreignObject;
+  }
+  function createElBox(mei, tpc) {
+    const tpcStyle = getComputedStyle(tpc);
+    const { offsetLeft: x, offsetTop: y } = getOffsetLT(mei.nodes, tpc);
+    const bg = document.createElementNS(ns, "rect");
+    setAttributes(bg, {
+      x: x + "",
+      y: y + "",
+      rx: tpcStyle.borderRadius,
+      ry: tpcStyle.borderRadius,
+      width: tpcStyle.width,
+      height: tpcStyle.height,
+      fill: tpcStyle.backgroundColor,
+      stroke: tpcStyle.borderColor,
+      "stroke-width": tpcStyle.borderWidth
+    });
+    return bg;
+  }
+  function convertDivToSvg(mei, tpc, useForeignObject = false) {
+    const tpcStyle = getComputedStyle(tpc);
+    const { offsetLeft: x, offsetTop: y } = getOffsetLT(mei.nodes, tpc);
+    const bg = document.createElementNS(ns, "rect");
+    setAttributes(bg, {
+      x: x + "",
+      y: y + "",
+      rx: tpcStyle.borderRadius,
+      ry: tpcStyle.borderRadius,
+      width: tpcStyle.width,
+      height: tpcStyle.height,
+      fill: tpcStyle.backgroundColor,
+      stroke: tpcStyle.borderColor,
+      "stroke-width": tpcStyle.borderWidth
+    });
+    const g = document.createElementNS(ns, "g");
+    g.appendChild(bg);
+    let text;
+    if (useForeignObject) {
+      text = generateSvgTextUsingForeignObject(tpc, tpcStyle, x, y);
+    } else text = generateSvgText(tpc, tpcStyle, x, y);
+    g.appendChild(text);
+    return g;
+  }
+  function convertAToSvg(mei, a) {
+    const aStyle = getComputedStyle(a);
+    const { offsetLeft: x, offsetTop: y } = getOffsetLT(mei.nodes, a);
+    const svgA = document.createElementNS(ns, "a");
+    const text = document.createElementNS(ns, "text");
+    setAttributes(text, {
+      x: x + "",
+      y: y + parseInt(aStyle.fontSize) + "",
+      "text-anchor": "start",
+      "font-family": aStyle.fontFamily,
+      "font-size": `${aStyle.fontSize}`,
+      "font-weight": `${aStyle.fontWeight}`,
+      fill: `${aStyle.color}`
+    });
+    text.innerHTML = a.textContent;
+    svgA.appendChild(text);
+    svgA.setAttribute("href", a.href);
+    return svgA;
+  }
+  function convertImgToSvg(mei, a) {
+    const aStyle = getComputedStyle(a);
+    const { offsetLeft: x, offsetTop: y } = getOffsetLT(mei.nodes, a);
+    const svgI = document.createElementNS(ns, "image");
+    setAttributes(svgI, {
+      x: x + "",
+      y: y + "",
+      width: aStyle.width + "",
+      height: aStyle.height + "",
+      href: a.src
+    });
+    return svgI;
+  }
+  const padding = 100;
+  const head = `<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">`;
+  const generateSvg = (mei, noForeignObject = false) => {
+    const mapDiv = mei.nodes;
+    const height = mapDiv.offsetHeight + padding * 2;
+    const width = mapDiv.offsetWidth + padding * 2;
+    const svg = createSvgDom(height + "px", width + "px");
+    const g = document.createElementNS(ns, "svg");
+    const bgColor = document.createElementNS(ns, "rect");
+    setAttributes(bgColor, {
+      x: "0",
+      y: "0",
+      width: `${width}`,
+      height: `${height}`,
+      fill: mei.theme.cssVar["--bgcolor"]
+    });
+    svg.appendChild(bgColor);
+    mapDiv.querySelectorAll(".subLines").forEach((item) => {
+      const clone = item.cloneNode(true);
+      const { offsetLeft, offsetTop } = getOffsetLT(mapDiv, item.parentElement);
+      clone.setAttribute("x", `${offsetLeft}`);
+      clone.setAttribute("y", `${offsetTop}`);
+      g.appendChild(clone);
+    });
+    const mainLine = mapDiv.querySelector(".lines")?.cloneNode(true);
+    mainLine && g.appendChild(mainLine);
+    const topiclinks = mapDiv.querySelector(".topiclinks")?.cloneNode(true);
+    topiclinks && g.appendChild(topiclinks);
+    const summaries = mapDiv.querySelector(".summary")?.cloneNode(true);
+    summaries && g.appendChild(summaries);
+    mapDiv.querySelectorAll("me-tpc").forEach((tpc) => {
+      if (tpc.nodeObj.dangerouslySetInnerHTML) {
+        g.appendChild(convertDivToSvg(mei, tpc, noForeignObject ? false : true));
+      } else {
+        g.appendChild(createElBox(mei, tpc));
+        g.appendChild(convertDivToSvg(mei, tpc.text, noForeignObject ? false : true));
+      }
+    });
+    mapDiv.querySelectorAll(".tags > span").forEach((tag) => {
+      g.appendChild(convertDivToSvg(mei, tag));
+    });
+    mapDiv.querySelectorAll(".icons > span").forEach((icon) => {
+      g.appendChild(convertDivToSvg(mei, icon));
+    });
+    mapDiv.querySelectorAll(".hyper-link").forEach((hl) => {
+      g.appendChild(convertAToSvg(mei, hl));
+    });
+    mapDiv.querySelectorAll("img").forEach((img) => {
+      g.appendChild(convertImgToSvg(mei, img));
+    });
+    setAttributes(g, {
+      x: padding + "",
+      y: padding + "",
+      overflow: "visible"
+    });
+    svg.appendChild(g);
+    return svg;
+  };
+  const generateSvgStr = (svgEl, injectCss) => {
+    if (injectCss) svgEl.insertAdjacentHTML("afterbegin", "<style>" + injectCss + "</style>");
+    return head + svgEl.outerHTML;
+  };
+  function blobToUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        resolve(evt.target.result);
+      };
+      reader.onerror = (err) => {
+        reject(err);
+      };
+      reader.readAsDataURL(blob);
+    });
+  }
+  const exportSvg = function(noForeignObject = false, injectCss) {
+    const svgEl = generateSvg(this, noForeignObject);
+    const svgString = generateSvgStr(svgEl, injectCss);
+    const blob = new Blob([svgString], { type: "image/svg+xml" });
+    return blob;
+  };
+  const exportPng = async function(noForeignObject = false, injectCss) {
+    const blob = this.exportSvg(noForeignObject, injectCss);
+    const url = await blobToUrl(blob);
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.setAttribute("crossOrigin", "anonymous");
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        canvas.toBlob(resolve, "image/png", 1);
+      };
+      img.src = url;
+      img.onerror = reject;
+    });
+  };
+  const exportImage = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+    __proto__: null,
+    exportPng,
+    exportSvg
+  }, Symbol.toStringTag, { value: "Module" }));
+  function beforeHook(fn, fnName) {
+    return async function(...args) {
+      const hook = this.before[fnName];
+      if (hook) {
+        const res = await hook.apply(this, args);
+        if (!res) return;
+      }
+      fn.apply(this, args);
+    };
+  }
+  const operations = Object.keys(nodeOperation);
+  const nodeOperationHooked = {};
+  {
+    for (let i = 0; i < operations.length; i++) {
+      const operation = operations[i];
+      nodeOperationHooked[operation] = beforeHook(nodeOperation[operation], operation);
+    }
+  }
+  const methods = {
+    getObjById,
+    generateNewObj,
+    layout,
+    linkDiv,
+    editTopic,
+    createWrapper,
+    createParent,
+    createChildren,
+    createTopic,
+    findEle,
+    changeTheme,
+    changeCompact,
+    ...interact,
+    ...nodeOperationHooked,
+    ...arrow,
+    ...summary,
+    ...exportImage,
+    init(data) {
+      data = JSON.parse(JSON.stringify(data));
+      if (!data || !data.nodeData) return new Error("MindElixir: `data` is required");
+      if (data.direction !== void 0) {
+        this.direction = data.direction;
+      }
+      if (data.compact !== void 0) {
+        this.compact = data.compact;
+      }
+      this.changeTheme(data.theme || this.theme, false);
+      if (data.meta) {
+        this.meta = data.meta;
+      }
+      this.nodeData = data.nodeData;
+      fillParent(this.nodeData);
+      this.arrows = data.arrows || [];
+      this.summaries = data.summaries || [];
+      this.tidyArrow();
+      this.toolBar && toolBar(this);
+      {
+        this.keypress && keypressInit(this, this.keypress);
+        selection(this);
+        this.disposable.push(nodeDraggable());
+        if (this.contextMenu) {
+          this.disposable.push(contextMenu(this, this.contextMenu));
+        }
+        this.allowUndo && this.disposable.push(operationHistory(this));
+      }
+      this.layout();
+      this.linkDiv();
+      this.toCenter();
+    },
+    destroy() {
+      this.disposable.forEach((fn) => fn());
+      if (this.el) this.el.innerHTML = "";
+      this.el = void 0;
+      this.nodeData = void 0;
+      this.arrows = void 0;
+      this.summaries = void 0;
+      this.currentArrow = void 0;
+      this.currentNodes = void 0;
+      this.currentSummary = void 0;
+      this.theme = void 0;
+      this.direction = void 0;
+      this.bus = void 0;
+      this.container = void 0;
+      this.map = void 0;
+      this.lines = void 0;
+      this.linkController = void 0;
+      this.arrowSvg = void 0;
+      this.P2 = void 0;
+      this.P3 = void 0;
+      this.line1 = void 0;
+      this.line2 = void 0;
+      this.nodes = void 0;
+      this.selection?.destroy();
+      this.selection = void 0;
+    },
+    /**
+     * @public
+     * @param {boolean} enable
+     */
+    enableMobileMultiSelect(enable) {
+      this.mobileMultiSelect = enable;
+    }
+  };
+  const version = "5.15.1";
+  function createPanHelper(mei) {
+    return {
+      x: 0,
+      y: 0,
+      moved: false,
+      // differentiate click and move
+      mousedown: false,
+      handlePointerDown(e) {
+        this.moved = false;
+        const target = e.target;
+        const mouseMoveButton = mei.mouseSelectionButton === 0 ? 2 : 0;
+        const isSpaceDrag = mei.spacePressed && e.button === 0 && e.pointerType === "mouse";
+        const isNormalDrag = !mei.editable || e.button === mouseMoveButton && e.pointerType === "mouse" || e.pointerType === "touch";
+        if (!isSpaceDrag && !isNormalDrag) return;
+        this.x = e.clientX;
+        this.y = e.clientY;
+        if (target.className !== "circle" && target.contentEditable !== "plaintext-only") {
+          this.mousedown = true;
+          target.setPointerCapture(e.pointerId);
+        }
+      },
+      handlePointerMove(e) {
+        if (!this.mousedown) return false;
+        if (e.target.contentEditable === "plaintext-only" && !mei.spacePressed) return false;
+        const movementX = e.clientX - this.x;
+        const movementY = e.clientY - this.y;
+        this.x = e.clientX;
+        this.y = e.clientY;
+        this.moved = true;
+        mei.move(movementX, movementY);
+        return true;
+      },
+      handlePointerUp(e) {
+        if (!this.mousedown) return;
+        const target = e.target;
+        if (target.hasPointerCapture && target.hasPointerCapture(e.pointerId)) {
+          target.releasePointerCapture(e.pointerId);
+        }
+        this.mousedown = false;
+      },
+      clear() {
+        this.mousedown = false;
+        this.moved = false;
+      }
+    };
+  }
+  class MindElixir2 {
+    static LEFT = LEFT;
+    static RIGHT = RIGHT;
+    static SIDE = SIDE;
+    static DOWN = DOWN;
+    static THEME = THEME;
+    static DARK_THEME = DARK_THEME;
+    /**
+     * @memberof MindElixir
+     * @static
+     */
+    static version = version;
+    /**
+     * @function
+     * @memberof MindElixir
+     * @static
+     * @name E
+     * @param {string} id Node id.
+     * @return {TargetElement} Target element.
+     * @example
+     * E('bd4313fbac40284b')
+     */
+    static E = findEle;
+    /**
+     * @function new
+     * @memberof MindElixir
+     * @static
+     * @param {String} topic root topic
+     */
+    static new = (topic) => ({
+      nodeData: {
+        id: generateUUID(),
+        topic: topic || "new topic",
+        children: []
+      }
+    });
+    // #endregion GENERATED
+    get currentNode() {
+      return this.currentNodes[this.currentNodes.length - 1];
+    }
+    constructor({
+      el,
+      direction,
+      editable,
+      contextMenu: contextMenu2,
+      toolBar: toolBar2,
+      keypress,
+      mouseSelectionButton,
+      selectionContainer,
+      before,
+      newTopicName,
+      allowUndo,
+      generateMainBranch,
+      generateSubBranch,
+      overflowHidden,
+      compact,
+      theme,
+      alignment,
+      scaleSensitivity,
+      scaleMax,
+      scaleMin,
+      handleWheel,
+      markdown,
+      imageProxy,
+      pasteHandler,
+      mobileMultiSelect
+    }) {
+      let ele = null;
+      const elType = Object.prototype.toString.call(el);
+      if (elType === "[object HTMLDivElement]") {
+        ele = el;
+      } else if (elType === "[object String]") {
+        ele = document.querySelector(el);
+      }
+      if (!ele) throw new Error("MindElixir: el is not a valid element");
+      ele.style.position = "relative";
+      ele.innerHTML = "";
+      this.el = ele;
+      this.disposable = [];
+      this.before = before || {};
+      this.newTopicName = newTopicName || "New Node";
+      this.contextMenu = contextMenu2 ?? true;
+      this.toolBar = toolBar2 ?? true;
+      this.keypress = keypress ?? true;
+      this.mouseSelectionButton = mouseSelectionButton ?? 0;
+      this.direction = direction ?? 1;
+      this.editable = editable ?? true;
+      this.allowUndo = allowUndo ?? true;
+      this.scaleSensitivity = scaleSensitivity ?? 0.1;
+      this.scaleMax = scaleMax ?? 1.4;
+      this.scaleMin = scaleMin ?? 0.2;
+      this.generateMainBranch = generateMainBranch || main;
+      this.generateSubBranch = generateSubBranch || sub;
+      this.overflowHidden = overflowHidden ?? false;
+      this.compact = compact ?? false;
+      this.alignment = alignment ?? "root";
+      this.handleWheel = handleWheel ?? true;
+      this.markdown = markdown || void 0;
+      this.imageProxy = imageProxy || void 0;
+      this.currentNodes = [];
+      this.currentArrow = null;
+      this.scaleVal = 1;
+      this.tempDirection = null;
+      this.mobileMultiSelect = mobileMultiSelect ?? false;
+      this.panHelper = createPanHelper(this);
+      this.bus = createBus();
+      this.container = document.createElement("div");
+      this.selectionContainer = selectionContainer || this.container;
+      this.container.className = "map-container";
+      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      this.theme = theme || (mediaQuery.matches ? DARK_THEME : THEME);
+      const canvas = document.createElement("div");
+      canvas.className = "map-canvas";
+      this.map = canvas;
+      this.container.setAttribute("tabindex", "0");
+      this.container.appendChild(this.map);
+      this.el.appendChild(this.container);
+      this.nodes = document.createElement("me-nodes");
+      this.lines = createLinkSvg("lines");
+      this.summarySvg = createLinkSvg("summary");
+      this.linkController = createLinkSvg("linkcontroller");
+      this.P2 = document.createElement("div");
+      this.P3 = document.createElement("div");
+      this.P2.className = this.P3.className = "circle";
+      this.P2.style.display = this.P3.style.display = "none";
+      this.line1 = createLine();
+      this.line2 = createLine();
+      this.linkController.appendChild(this.line1);
+      this.linkController.appendChild(this.line2);
+      this.arrowSvg = createLinkSvg("topiclinks");
+      this.labelContainer = document.createElement("div");
+      this.labelContainer.className = "label-container";
+      this.map.appendChild(this.nodes);
+      if (this.overflowHidden) {
+        this.container.style.overflow = "hidden";
+      } else {
+        this.disposable.push(initMouseEvent(this));
+      }
+      if (pasteHandler) {
+        this.pasteHandler = pasteHandler;
+      }
+    }
+  }
+  Object.assign(MindElixir2.prototype, methods);
+  exports.DARK_THEME = DARK_THEME;
+  exports.DOWN = DOWN;
+  exports.LEFT = LEFT;
+  exports.RIGHT = RIGHT;
+  exports.SIDE = SIDE;
+  exports.THEME = THEME;
+  exports.default = MindElixir2;
+  Object.defineProperties(exports, { __esModule: { value: true }, [Symbol.toStringTag]: { value: "Module" } });
+  return exports;
+})({});

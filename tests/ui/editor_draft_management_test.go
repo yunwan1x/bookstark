@@ -15,9 +15,9 @@ func TestEditorDraftRecoveryAppliesAndDiscardsAllDocTypes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile(editor-common.js) error = %v", err)
 	}
-	excalidrawData, err := os.ReadFile("static/js/excalidraw/excalidraw-percentages-BXMCSKIN.js")
+	excalidrawData, err := os.ReadFile("static/js/excalidraw/bookstark-adapter.js")
 	if err != nil {
-		t.Fatalf("ReadFile(excalidraw-percentages-BXMCSKIN.js) error = %v", err)
+		t.Fatalf("ReadFile(bookstark-adapter.js) error = %v", err)
 	}
 	editor := string(editorData)
 	common := string(commonData)

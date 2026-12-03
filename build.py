@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 import datetime
 import argparse
+from contextlib import nullcontext
 import os
 import subprocess
 import re
 import hashlib
+import json
+from pathlib import Path
 import shutil
 import tempfile
 import sys
@@ -66,11 +69,12 @@ def scan_static_assets(static_dir):
 
     for root, dirs, files in os.walk(static_dir):
         # Skip hidden dirs
-        dirs[:] = [d for d in dirs if not d.startswith('.')]
+        dirs[:] = sorted(d for d in dirs if not d.startswith('.'))
         for f in sorted(files):
             if f.startswith('.'):
                 continue
-            rel = os.path.join(root, f).replace(os.sep, '/')
+            filepath = os.path.join(root, f)
+            rel = 'static/' + os.path.relpath(filepath, static_dir).replace(os.sep, '/')
             ext = f.rsplit('.', 1)[-1].lower() if '.' in f else ''
 
             # asset-hashes.json is generated and depends on the hash — exclude to avoid circular dependency
@@ -78,7 +82,7 @@ def scan_static_assets(static_dir):
                 continue
 
             # Compute per-file hash
-            fhash = sw_logic_md5(rel) if rel == 'static/sw.js' else file_md5(rel)
+            fhash = sw_logic_md5(filepath) if rel == 'static/sw.js' else file_md5(filepath)
             file_hashes[rel] = fhash
 
             # Feed into combined hash
@@ -161,7 +165,36 @@ def patch_swjs(sw_path, static_hash, assets):
     return len(assets)
 
 
-def main(build_only=False, extra_args=None, output=None, goos=None, goarch=None, pack=False, run_output=False):
+def stage_release(directory, env):
+    """Prepare an isolated Go module so release-only changes leave the source tree intact."""
+    for path in [*Path('.').glob('*.go'), Path('go.mod'), Path('go.sum')]:
+        shutil.copy2(path, directory)
+    for path in ('conf', 'controllers', 'i18n', 'internal', 'middleware', 'models',
+                 'native', 'routers', 'services', 'static', 'templates'):
+        shutil.copytree(path, Path(directory) / path)
+
+    # The minifier runs here, even when the app targets another OS or architecture.
+    host_os, host_arch = subprocess.check_output(['go', 'env', 'GOHOSTOS', 'GOHOSTARCH'],
+                                                 env=env, text=True).split()
+    host_env = dict(env, GOOS=host_os, GOARCH=host_arch, CGO_ENABLED='0')
+    subprocess.check_call(['go', 'run', './cmd/frontend-assets', str(Path(directory) / 'static')], env=host_env)
+
+
+def prepare_assets(directory):
+    static_dir = Path(directory) / 'static'
+    assets, static_hash, file_hashes = scan_static_assets(static_dir)
+    count = patch_swjs(static_dir / 'sw.js', static_hash, assets)
+    print(f'  sw.js: {count} assets, static hash: {static_hash}')
+
+    short_hashes = {k: v[:8] for k, v in file_hashes.items()}
+    short_hashes['static/sw.js'] = static_hash[:8]
+    with (static_dir / 'asset-hashes.json').open('w', encoding='utf-8') as f:
+        json.dump(short_hashes, f, indent=2)
+    print(f'  asset-hashes.json: {len(short_hashes)} entries')
+    return static_hash
+
+
+def main(build_only=False, extra_args=None, output=None, goos=None, goarch=None, pack=False, run_output=False, dev=False):
     # Version info
     built = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).strftime('%Y%m%d%H%M%S')
     commit = os.environ.get('COMMIT', '').strip()
@@ -208,34 +241,9 @@ def main(build_only=False, extra_args=None, output=None, goos=None, goarch=None,
         print(f'  target: {target_goos or "host"}/{target_goarch or "host"}')
     print(f'  output: {output}')
 
-    # Scan static assets and compute content hashes
-    print('  scanning static/ for assets...')
-    assets, static_hash, file_hashes = scan_static_assets('static')
-    count = patch_swjs('static/sw.js', static_hash, assets)
-    print(f'  sw.js: {count} assets, static hash: {static_hash}')
-
-    # Write asset-hashes.json for Go to load at runtime
-    import json
-    short_hashes = {k: v[:8] for k, v in file_hashes.items()}
-    short_hashes['static/sw.js'] = static_hash[:8]
-    hashes_path = os.path.join('static', 'asset-hashes.json')
-    with open(hashes_path, 'w') as f:
-        json.dump(short_hashes, f, indent=2)
-    print(f'  asset-hashes.json: {len(short_hashes)} entries')
-
     # 输出目录如不存在先创建，便于产物直接落到 dist/
-    out_dir = os.path.dirname(output)
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-
-    # Go build
-    # -s -w 去掉符号表与 DWARF 调试信息，二进制可瘦身约 25%
-    ldflags = f'-s -w -X main.buildTime={built} -X main.gitCommit={commit} -X main.goVersion={go_ver} -X main.assetHash={static_hash}'
-    if (target_goos == 'windows' or (not target_goos and os.name == 'nt')) and any('wails' in str(arg).split(',') for arg in (extra_args or [])):
-        ldflags += ' -H windowsgui'
-    build_cmd = ['go', 'build', '-trimpath', '-ldflags', ldflags] + (extra_args or [])
-
-    print(f'  cmd: {" ".join(build_cmd)} -o {output} .')
+    executable = Path(os.path.abspath(output))
+    executable.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     if target_goos:
         env['GOOS'] = target_goos
@@ -246,19 +254,31 @@ def main(build_only=False, extra_args=None, output=None, goos=None, goarch=None,
     env.setdefault('GOFLAGS', '-p=1')
     env.setdefault('GOMAXPROCS', '1')
     env.setdefault('GOMEMLIMIT', '300MiB')
-    if pack:
-        # Keep the previous artifact intact until the new packed executable passes its check.
-        with tempfile.TemporaryDirectory(dir=out_dir or '.', prefix='.bookstark-build-') as tmp:
-            raw = os.path.join(tmp, 'bookstark')
-            packed = os.path.join(tmp, 'bookstark.upx')
-            subprocess.check_call(build_cmd + ['-o', raw, '.'], env=env)
-            subprocess.check_call([upx, '--lzma', '-o', packed, raw])
-            subprocess.check_call([upx, '-t', packed])
-            before, after = os.path.getsize(raw), os.path.getsize(packed)
-            os.replace(packed, output)
-            print(f'  UPX: {before:,} -> {after:,} bytes ({100 * (1 - after / before):.1f}% smaller)')
-    else:
-        subprocess.check_call(build_cmd + ['-o', output, '.'], env=env)
+
+    with (nullcontext('.') if dev else tempfile.TemporaryDirectory(prefix='bookstark-source-')) as directory:
+        if not dev:
+            stage_release(directory, env)
+        static_hash = prepare_assets(directory)
+
+        # -s -w 去掉符号表与 DWARF 调试信息，二进制可瘦身约 25%
+        ldflags = f'-s -w -X main.buildTime={built} -X main.gitCommit={commit} -X main.goVersion={go_ver} -X main.assetHash={static_hash}'
+        if (target_goos == 'windows' or (not target_goos and os.name == 'nt')) and any('wails' in str(arg).split(',') for arg in (extra_args or [])):
+            ldflags += ' -H windowsgui'
+        build_cmd = ['go', 'build', '-trimpath', '-ldflags', ldflags] + (extra_args or [])
+        print(f'  cmd: {" ".join(build_cmd)} -o {output} .', flush=True)
+        if pack:
+            # Keep the previous artifact intact until the new packed executable passes its check.
+            with tempfile.TemporaryDirectory(dir=executable.parent, prefix='.bookstark-build-') as tmp:
+                raw = Path(tmp) / 'bookstark'
+                packed = Path(tmp) / 'bookstark.upx'
+                subprocess.check_call(build_cmd + ['-o', raw, '.'], cwd=directory, env=env)
+                subprocess.check_call([upx, '--lzma', '-o', packed, raw])
+                subprocess.check_call([upx, '-t', packed])
+                before, after = raw.stat().st_size, packed.stat().st_size
+                os.replace(packed, executable)
+                print(f'  UPX: {before:,} -> {after:,} bytes ({100 * (1 - after / before):.1f}% smaller)')
+        else:
+            subprocess.check_call(build_cmd + ['-o', executable, '.'], cwd=directory, env=env)
     size = os.path.getsize(output)
     if size >= 1024 * 1024:
         size_str = f'{size / 1024 / 1024:.0f}M'
@@ -267,7 +287,6 @@ def main(build_only=False, extra_args=None, output=None, goos=None, goarch=None,
     print(f'Done: {size_str}')
 
     if run_output:
-        executable = os.path.abspath(output)
         sys.stdout.flush()
         sys.stderr.flush()
         os.execv(executable, [executable])
@@ -308,4 +327,5 @@ if __name__ == '__main__':
          goos=args.goos or None,
          goarch=args.goarch or None,
          pack=args.upx,
-         run_output=args.run_output)
+         run_output=args.run_output,
+         dev='dev' in args.go_tags.replace(',', ' ').split())

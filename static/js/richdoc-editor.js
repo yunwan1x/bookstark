@@ -1,12 +1,13 @@
 /**
- * BookStark adapter for @hufe921/canvas-editor 0.9.137.
+ * BookStark adapter for @hufe921/canvas-editor 1.3.0.
  * The upstream package provides the canvas core; this file provides the
  * BookStark toolbar, persistence envelope, upload bridge and lifecycle.
  */
 (function(global) {
   'use strict';
 
-  var SCRIPT_URL = '/static/js/canvas-editor/canvas-editor.umd.js?v=0.9.137';
+  var EDITOR_VERSION = '1.3.0';
+  var SCRIPT_URL = '/static/js/canvas-editor/canvas-editor.umd.js?v=' + EDITOR_VERSION;
   var FONT_PREFERENCES_KEY = 'bookstark:richdoc:font-preferences:v1';
   var FONT_CATALOG = [
     { family: 'Microsoft YaHei', label: '微软雅黑' },
@@ -57,7 +58,7 @@
     return {
       schema: 'bookstark-richdoc',
       schema_version: 1,
-      editor_version: '0.9.137',
+      editor_version: EDITOR_VERSION,
       data: { header: [], main: [{ value: '' }], footer: [], graffiti: [] },
       options: {},
       comments: []
@@ -1872,7 +1873,7 @@
     options.mode = 'edit';
     var payload = {
       schema: 'bookstark-richdoc', schema_version: 1,
-      editor_version: result.version || '0.9.137', data: result.data,
+      editor_version: result.version || EDITOR_VERSION, data: result.data,
       options: options, comments: this.comments
     };
     if (!this.options.localFile && hasEmbeddedImage(payload)) throw new Error('图片尚未上传完成，不能保存内嵌图片');

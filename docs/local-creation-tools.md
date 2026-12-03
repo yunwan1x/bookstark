@@ -29,4 +29,6 @@
 
 ## 回归
 
+[编辑器依赖与 BookStark 改动](editor-dependencies.md)记录了上游版本、定制内容和构建方式。
+
 `BOOKSTARK_BROWSER_TEST=1 go test . -run '^TestLocalToolsBrowser$' -count=1`（Node 可访问 Playwright）覆盖六种真实编辑器、IndexedDB 重载恢复、导入导出、写入失败重试、修订冲突、图文内嵌、窄屏中英文主题与无服务端写请求。另回归 `TestNewsWorkspaceBrowser`、`TestPublicWorkspaceBrowser` 和原编辑器生命周期相关测试。

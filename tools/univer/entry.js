@@ -8,13 +8,8 @@ import sheetsCoreEnUS from '@univerjs/preset-sheets-core/locales/en-US';
 import { UniverSheetsDataValidationPreset } from '@univerjs/preset-sheets-data-validation';
 import sheetsDataValidationZhCN from '@univerjs/preset-sheets-data-validation/locales/zh-CN';
 import sheetsDataValidationEnUS from '@univerjs/preset-sheets-data-validation/locales/en-US';
-import {
-  IImageIoService,
-  ImageIoService,
-  ImageSourceType,
-  ImageUploadStatusType,
-  UniverSheetsDrawingPreset,
-} from '@univerjs/preset-sheets-drawing';
+import { IImageIoService, ImageSourceType, ImageUploadStatusType } from '@univerjs/core';
+import { ImageIoService, UniverSheetsDrawingPreset } from '@univerjs/preset-sheets-drawing';
 import sheetsDrawingZhCN from '@univerjs/preset-sheets-drawing/locales/zh-CN';
 import sheetsDrawingEnUS from '@univerjs/preset-sheets-drawing/locales/en-US';
 import { UniverSheetsFilterPreset } from '@univerjs/preset-sheets-filter';

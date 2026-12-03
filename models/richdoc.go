@@ -10,7 +10,7 @@ const (
 	RichDocumentType          = "richdoc"
 	RichDocumentSchema        = "bookstark-richdoc"
 	RichDocumentSchemaVersion = 1
-	RichDocumentEditorVersion = "0.9.137"
+	RichDocumentEditorVersion = "1.3.0"
 	RichDocumentMaxBytes      = 5 * 1024 * 1024
 )
 
@@ -24,7 +24,7 @@ type RichDocumentEnvelope struct {
 }
 
 func DefaultRichDocument() string {
-	return `{"schema":"bookstark-richdoc","schema_version":1,"editor_version":"0.9.137","data":{"header":[],"main":[{"value":""}],"footer":[],"graffiti":[]},"options":{},"comments":[]}`
+	return `{"schema":"bookstark-richdoc","schema_version":1,"editor_version":"` + RichDocumentEditorVersion + `","data":{"header":[],"main":[{"value":""}],"footer":[],"graffiti":[]},"options":{},"comments":[]}`
 }
 
 func ValidateRichDocument(content string) error {

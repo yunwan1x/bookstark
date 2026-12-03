@@ -15,8 +15,8 @@ func TestDefaultSpreadsheetIsValidUniverWorkbook(t *testing.T) {
 	if err := json.Unmarshal([]byte(DefaultSpreadsheet), &snapshot); err != nil {
 		t.Fatalf("DefaultSpreadsheet is not valid JSON: %v", err)
 	}
-	if snapshot.AppVersion != "0.25.1" {
-		t.Fatalf("AppVersion = %q, want 0.25.1", snapshot.AppVersion)
+	if snapshot.AppVersion != "1.6.2" {
+		t.Fatalf("AppVersion = %q, want 1.6.2", snapshot.AppVersion)
 	}
 	if len(snapshot.SheetOrder) != 1 || snapshot.Sheets[snapshot.SheetOrder[0]] == nil {
 		t.Fatalf("default workbook has invalid sheet order: %#v", snapshot.SheetOrder)

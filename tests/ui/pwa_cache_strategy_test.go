@@ -71,7 +71,7 @@ func TestServiceWorkerLogicParticipatesInBuildHash(t *testing.T) {
 	for _, required := range []string{
 		"def sw_logic_md5(filepath):",
 		"const STATIC_ASSETS = [__ASSETS__];",
-		"fhash = sw_logic_md5(rel) if rel == 'static/sw.js' else file_md5(rel)",
+		"fhash = sw_logic_md5(filepath) if rel == 'static/sw.js' else file_md5(filepath)",
 		"sw.js is appended once below with the combined hash as its version",
 	} {
 		if !strings.Contains(text, required) {
