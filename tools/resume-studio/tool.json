@@ -1,7 +1,7 @@
 {
   "title": "简历排版工作台",
   "description": "按章节编辑简历并实时预览 A4。提供四款现代模板和五款经典模板，支持矢量 PDF、ATS HTML、PNG 和工程 JSON。",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "category": "document",
   "icon": "file-lines",
   "icon_style": "solid",
@@ -15,5 +15,5 @@
     "save_files": false,
     "socket_tcp": false
   },
-  "notes": "独立工具版。按章节编辑并实时预览，新增书刊单栏、蓝灰商务、技术简报和作品集简历。"
+  "notes": "新增四款现代模板和三栏编辑界面。修复独立工具环境中的矢量 PDF 打印。"
 }

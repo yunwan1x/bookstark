@@ -5301,13 +5301,19 @@ function printPdf(){
     return;
   }
   const svg = buildVisualPdfSvg();
-  const win = window.open("", "_blank");
-  if(!win){
+  const title = escapeHtml(state.resume.name || "resume");
+  const content = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${title} - PDF（矢量）</title>
+    <style>@page{size:A4;margin:0}html,body{margin:0;background:#fff}svg{width:210mm;height:auto;display:block;margin:0 auto}</style>
+    <body>${svg}<script>document.fonts.ready.then(()=>window.print())<\/script></body></html>`;
+  const url = URL.createObjectURL(new Blob([content],{type:"text/html;charset=utf-8"}));
+  // A sandboxed tool cannot write to a popup's about:blank document.
+  // Passing a complete document URL avoids accessing the popup's DOM.
+  if(!window.open(url,"_blank")){
+    URL.revokeObjectURL(url);
     toast("浏览器阻止了打印窗口");
     return;
   }
-  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(state.resume.name || "resume")} - PDF（矢量）</title><style>@page{size:A4;margin:0}html,body{margin:0;width:100%;background:#fff}body{display:block}svg{width:210mm;height:auto;display:block;margin:0 auto}</style></head><body>${svg}<script>setTimeout(()=>print(),120)<\/script></body></html>`);
-  win.document.close();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 function buildVisualPdfSvg(){
@@ -5453,11 +5459,13 @@ class SvgCanvasContext{
   strokeRect(x, y, w, h){
     this.elements.push(`<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" fill="none" stroke="${svgAttr(this.strokeStyle)}" stroke-width="${num(this.lineWidth || 1)}"${this.clipAttr()}/>`);
   }
-  fillText(text, x, y){
+  fillText(text, x, y, maxWidth){
     const font = parseCanvasFont(this.font);
+    const stretch = maxWidth > 0 && this.measureText(text).width > maxWidth
+      ? ` textLength="${num(maxWidth)}" lengthAdjust="spacingAndGlyphs"` : "";
     const anchor = this.textAlign === "center" ? "middle" : this.textAlign === "right" || this.textAlign === "end" ? "end" : "start";
     const baseline = this.textBaseline === "middle" ? ' dominant-baseline="middle"' : "";
-    this.elements.push(`<text x="${num(x)}" y="${num(y)}" fill="${svgAttr(this.fillStyle)}" font-family="${svgAttr(font.family)}" font-size="${num(font.size)}" font-weight="${svgAttr(font.weight)}" text-anchor="${anchor}"${baseline}${this.clipAttr()}>${svgText(text)}</text>`);
+    this.elements.push(`<text x="${num(x)}" y="${num(y)}" fill="${svgAttr(this.fillStyle)}" font-family="${svgAttr(font.family)}" font-size="${num(font.size)}" font-weight="${svgAttr(font.weight)}" text-anchor="${anchor}"${baseline}${stretch}${this.clipAttr()}>${svgText(text)}</text>`);
   }
   measureText(text){
     this.measureContext.font = this.font;
