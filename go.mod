@@ -3,10 +3,12 @@ module bookstark
 go 1.26.0
 
 require (
+	github.com/andybalholm/brotli v1.2.7
 	github.com/deepteams/webp v1.2.1
 	github.com/docker/docker v28.5.2+incompatible
 	github.com/docker/go-connections v0.7.0
 	github.com/docker/go-units v0.5.0
+	github.com/evanw/esbuild v0.25.8
 	github.com/gin-gonic/gin v1.12.0
 	github.com/goccy/go-yaml v1.19.2
 	github.com/golang-jwt/jwt/v5 v5.3.1

@@ -20,9 +20,10 @@ func init() {
 }
 
 var allowedCategories = map[string]bool{
-	"editor":  true,
-	"note":    true,
-	"drawing": true,
+	"editor":      true,
+	"note":        true,
+	"drawing":     true,
+	"spreadsheet": true,
 }
 
 // Upload represents an uploaded file record

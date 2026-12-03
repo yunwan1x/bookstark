@@ -179,7 +179,7 @@
     return {
       id: id,
       name: '',
-      appVersion: '0.25.1',
+      appVersion: '1.6.2',
       locale: document.documentElement.lang === 'en' ? 'enUS' : 'zhCN',
       styles: {},
       sheetOrder: [sheetId],
@@ -308,12 +308,8 @@
     dirty = preserveDirty;
     running = true;
 
-    themeObserver = new MutationObserver(function(records) {
-      var changed = records.some(function(record) { return record.attributeName === 'data-theme'; });
-      if (!changed || !running) return;
-      var snapshot = getSnapshot();
-      var wasDirty = isDirty();
-      init(containerId, snapshot, { readonly: lastReadonly, preserveDirty: wasDirty });
+    themeObserver = new MutationObserver(function() {
+      if (running) univerAPI.toggleDarkMode(document.documentElement.getAttribute('data-theme') === 'dark');
     });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     revealWhenRendered(container);

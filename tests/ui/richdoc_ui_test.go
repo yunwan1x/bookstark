@@ -18,7 +18,7 @@ func readRichdocTestFile(t *testing.T, path string) string {
 func TestRichDocumentEditorUsesSystemImageUpload(t *testing.T) {
 	adapter := readRichdocTestFile(t, "static/js/richdoc-editor.js")
 	for _, required := range []string{
-		"@hufe921/canvas-editor 0.9.137",
+		"@hufe921/canvas-editor 1.3.0",
 		"/api/uploads",
 		"computeFileHash",
 		"checkUploadByHash",

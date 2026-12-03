@@ -1,0 +1,36 @@
+/* Color the editing chrome inside the iframe. Slide content keeps its own palette. */
+:root[data-bookstark-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-bookstark-theme] :is(.pptist-editor, .mobile) {
+  color: var(--color-text);
+  background-color: var(--color-bg);
+}
+
+:root[data-bookstark-theme] :is(
+  .layout-header, .layout-content-left, .layout-content-right, .canvas-tool,
+  .popover-content, .popover-menu-item, .contextmenu, .drawer,
+  .mobile-editor-header, .mobile-preview .menu
+) {
+  color: var(--color-text);
+  background-color: var(--color-bg-card);
+  border-color: var(--color-border);
+}
+
+:root[data-bookstark-theme] .layout-content-center :is(.canvas, .remark, .notes) {
+  background-color: var(--color-bg);
+  border-color: var(--color-border);
+}
+
+:root[data-bookstark-theme="dark"] :is(.pptist-editor, .mobile, .popover-content, .drawer)
+  :is(.input, .select, .selector, .textarea, .button:not(.primary), .add-slide) {
+  color: var(--color-text);
+  background-color: var(--color-bg-card);
+  border-color: var(--color-border);
+}
+
+:root[data-bookstark-theme] :is(.editor-header, .canvas-tool, .contextmenu, .popover-content)
+  :is(.handler-item, .popover-menu-item):hover {
+  background-color: var(--color-bg-hover);
+}

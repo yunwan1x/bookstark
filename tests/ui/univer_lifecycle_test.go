@@ -78,17 +78,17 @@ func TestUniverAssetsArePinnedAndBuiltLocally(t *testing.T) {
 	}
 	manifest := string(pkg)
 	for _, required := range []string{
-		`"@univerjs/presets": "0.25.1"`,
-		`"@univerjs/preset-sheets-conditional-formatting": "0.25.1"`,
-		`"@univerjs/preset-sheets-core": "0.25.1"`,
-		`"@univerjs/preset-sheets-data-validation": "0.25.1"`,
-		`"@univerjs/preset-sheets-drawing": "0.25.1"`,
-		`"@univerjs/preset-sheets-filter": "0.25.1"`,
-		`"@univerjs/preset-sheets-find-replace": "0.25.1"`,
-		`"@univerjs/preset-sheets-hyper-link": "0.25.1"`,
-		`"@univerjs/preset-sheets-note": "0.25.1"`,
-		`"@univerjs/preset-sheets-sort": "0.25.1"`,
-		`"@univerjs/preset-sheets-table": "0.25.1"`,
+		`"@univerjs/presets": "1.6.2"`,
+		`"@univerjs/preset-sheets-conditional-formatting": "1.6.2"`,
+		`"@univerjs/preset-sheets-core": "1.6.2"`,
+		`"@univerjs/preset-sheets-data-validation": "1.6.2"`,
+		`"@univerjs/preset-sheets-drawing": "1.6.2"`,
+		`"@univerjs/preset-sheets-filter": "1.6.2"`,
+		`"@univerjs/preset-sheets-find-replace": "1.6.2"`,
+		`"@univerjs/preset-sheets-hyper-link": "1.6.2"`,
+		`"@univerjs/preset-sheets-note": "1.6.2"`,
+		`"@univerjs/preset-sheets-sort": "1.6.2"`,
+		`"@univerjs/preset-sheets-table": "1.6.2"`,
 	} {
 		if !strings.Contains(manifest, required) {
 			t.Fatalf("Univer dependency is not pinned: %q", required)

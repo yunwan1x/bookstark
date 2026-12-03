@@ -2,8 +2,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMMIT="2bfd88fef0d721b24b3a97bd5e3c8a36cabff0c6"
-FONT_PUBLIC_BASE="${PPTIST_FONT_PUBLIC_BASE:-/dav-public/admin/pptist/${COMMIT}/fonts}"
+COMMIT="f3b57809f553d80782357639e292a475fe71a9ca"
+# This commit and the previous bundle have byte-identical font files.
+FONT_SET="2bfd88fef0d721b24b3a97bd5e3c8a36cabff0c6"
+FONT_PUBLIC_BASE="${PPTIST_FONT_PUBLIC_BASE:-/dav-public/admin/pptist/${FONT_SET}/fonts}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/bookstark-pptist.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -21,7 +23,7 @@ fi
 (
   cd "$WORK/src"
   "$BUN_BIN" install
-  "$BUN_BIN" ./node_modules/vite/bin/vite.js build
+  "$BUN_BIN" ./node_modules/vite/bin/vite.js build --minify false
 )
 
 mkdir -p "$ROOT/static/pptist"

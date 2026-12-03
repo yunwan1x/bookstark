@@ -1,7 +1,7 @@
 # PPTist integration
 
 This directory contains a production build of [PPTist](https://github.com/pipipi-pikachu/PPTist)
-at commit `2bfd88fef0d721b24b3a97bd5e3c8a36cabff0c6`.
+at commit `f3b57809f553d80782357639e292a475fe71a9ca`.
 
 PPTist is licensed under AGPL-3.0. The upstream license is included as
 `LICENSE`. BookStark applies the bridge in `tools/pptist-bookstark.patch` so
@@ -24,6 +24,9 @@ fonts are loaded on demand from the `admin` account's versioned, public
 BookStark WebDAV directory:
 
 `/dav-public/admin/pptist/2bfd88fef0d721b24b3a97bd5e3c8a36cabff0c6/fonts/`
+
+All 21 font files have the same SHA-256 as the previous build, so the public
+path identifies the previously published font set.
 
 This keeps roughly 43 MiB of font files out of the BookStark binary and avoids a
 third-party runtime dependency. Browser and system font fallbacks remain

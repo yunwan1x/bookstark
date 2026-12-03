@@ -156,12 +156,14 @@ func Setup() *gin.Engine {
 		r.LoadHTMLGlob("templates/*")
 	}
 
-	// Static files
+	var staticFiles http.FileSystem = gin.Dir("./static", false)
 	if EmbedFS.StaticFS != nil {
-		r.StaticFS("/static", http.FS(EmbedFS.StaticFS))
-	} else {
-		r.Static("/static", "./static")
+		staticFiles = http.FS(EmbedFS.StaticFS)
 	}
+	staticAssets := newStaticAssets(staticFiles, EmbedFS.StaticFS != nil)
+	staticHandler := gin.WrapH(http.StripPrefix("/static", staticAssets))
+	r.GET("/static/*filepath", staticHandler)
+	r.HEAD("/static/*filepath", staticHandler)
 
 	// Favicon
 	r.GET("/favicon.ico", func(c *gin.Context) {
@@ -189,27 +191,23 @@ func Setup() *gin.Engine {
 	r.GET("/upload-files/*filepath", controllers.ServeUploadFile)
 
 	// Manifest (must have correct Content-Type for PWA installability)
-	r.GET("/manifest.json", func(c *gin.Context) {
+	manifest := func(c *gin.Context) {
 		c.Header("Content-Type", "application/json")
 		c.Header("Cache-Control", "no-cache")
-		if EmbedFS.StaticFS != nil {
-			c.FileFromFS("manifest.json", http.FS(EmbedFS.StaticFS))
-		} else {
-			c.File("static/manifest.json")
-		}
-	})
+		staticAssets.ServeHTTP(c.Writer, c.Request)
+	}
+	r.GET("/manifest.json", manifest)
+	r.HEAD("/manifest.json", manifest)
 
 	// Service Worker (must be at root scope)
-	r.GET("/sw.js", func(c *gin.Context) {
+	serviceWorker := func(c *gin.Context) {
 		c.Header("Service-Worker-Allowed", "/")
 		c.Header("Content-Type", "application/javascript")
 		c.Header("Cache-Control", "no-cache")
-		if EmbedFS.StaticFS != nil {
-			c.FileFromFS("sw.js", http.FS(EmbedFS.StaticFS))
-		} else {
-			c.File("static/sw.js")
-		}
-	})
+		staticAssets.ServeHTTP(c.Writer, c.Request)
+	}
+	r.GET("/sw.js", serviceWorker)
+	r.HEAD("/sw.js", serviceWorker)
 
 	// Public pages
 	r.GET("/", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.HomePage)

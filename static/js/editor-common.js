@@ -210,10 +210,6 @@ const BookStarkEditor = (function() {
           inlineMath: {
             engine: 'MathJax',
           },
-          mermaid: {
-            distPath: '/static/js/mermaid.min.js'
-          },
-         
           header: {
             anchorStyle: 'none',
             strict: false
@@ -1383,6 +1379,15 @@ const BookStarkEditor = (function() {
     });
   }
 
+  function keepMindElixirTabInEditor(event) {
+    var input = event.target;
+    if (event.key !== 'Tab' || event.isComposing || input.id !== 'input-box' || !input.isContentEditable) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // Arrow and summary labels keep focus. Node topics also insert a tab.
+    if (!input.classList.contains('svg-label')) document.execCommand('insertText', false, '\t');
+  }
+
   function addMindElixirToolbarExtras(isReadonly) {
     if (isReadonly) {
       var ltToolbar = document.querySelector('#mindmap-el .mind-elixir-toolbar.lt');
@@ -1405,13 +1410,13 @@ const BookStarkEditor = (function() {
       exportBtn.onmouseleave = function() { exportBtn.style.opacity = '0.6'; };
 
       var exportMenu = document.createElement('div');
-      exportMenu.style.cssText = 'display:none;position:absolute;bottom:calc(100% + 6px);right:-4px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.12);z-index:1000;min-width:90px;overflow:hidden;';
+      exportMenu.style.cssText = 'display:none;position:absolute;bottom:calc(100% + 6px);right:-4px;background:var(--panel-bgcolor,#fff);border:1px solid var(--panel-border-color,#e2e8f0);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.12);z-index:1000;min-width:90px;overflow:hidden;';
 
       function makeMenuItem(label, fn) {
         var item = document.createElement('div');
         item.textContent = label;
-        item.style.cssText = 'padding:8px 14px;font-size:13px;cursor:pointer;color:#334155;white-space:nowrap;';
-        item.onmouseenter = function() { item.style.background = '#f1f5f9'; };
+        item.style.cssText = 'padding:8px 14px;font-size:13px;cursor:pointer;color:var(--panel-color,#334155);white-space:nowrap;';
+        item.onmouseenter = function() { item.style.background = 'var(--color-bg-hover,#f1f5f9)'; };
         item.onmouseleave = function() { item.style.background = ''; };
         item.onclick = function(e) { e.stopPropagation(); exportMenu.style.display = 'none'; fn(); };
         return item;
@@ -1999,6 +2004,7 @@ const BookStarkEditor = (function() {
     if (!data || !data.nodeData) data = window.MindElixir.new(window.__('editor.mindmap.new_name'));
     var mind = new window.MindElixir(options);
     mind.init(data);
+    if (!isReadonly) mind.container.addEventListener('keydown', keepMindElixirTabInEditor, true);
     mindElixirInstance = mind;
     applyMindElixirAppTheme(mind);
     refreshMindElixirLayout(mind, { center: true });
