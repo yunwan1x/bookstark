@@ -5,6 +5,7 @@ import (
 	"bookstark/models"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"net"
@@ -159,14 +160,15 @@ func ServeToolAsset(c *gin.Context) {
 		return
 	}
 	var member int64
-	var root string
-	err := models.DB.QueryRow("SELECT member_id,assets FROM md_tool_installs WHERE instance=? AND assets=?", instance, "/BookStark/tools/"+instance+"/assets/"+epoch).Scan(&member, &root)
+	var root, entry, archive string
+	err := models.DB.QueryRow("SELECT member_id,assets,entry_file,archive_files FROM md_tool_installs WHERE instance=? AND assets=?", instance, "/BookStark/tools/"+instance+"/assets/"+epoch).Scan(&member, &root, &entry, &archive)
 	if err != nil {
 		c.Status(404)
 		return
 	}
-	p, err := models.ToolResourcePath(&models.InstalledTool{Assets: root}, "assets", c.Param("filepath"))
-	if err != nil {
+	name := strings.TrimPrefix(c.Param("filepath"), "/")
+	p, err := models.ToolResourcePath(&models.InstalledTool{Assets: root}, "assets", name)
+	if err != nil || (archive == "" && p == root+"/"+entry && strings.HasSuffix(entry, ".bookstark-runtime.html")) {
 		c.Status(404)
 		return
 	}
@@ -180,19 +182,37 @@ func ServeToolAsset(c *gin.Context) {
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Security-Policy", "sandbox allow-scripts")
 	c.Header("Referrer-Policy", "no-referrer")
-	serveInstalledToolAsset(c, node, blob, reader)
+	serveInstalledToolAsset(c, node, blob, reader, name, instance, epoch, entry, archive)
 }
 
-func serveInstalledToolAsset(c *gin.Context, node *models.DAVNode, blob *models.DAVBlob, reader io.Reader) {
+func serveInstalledToolAsset(c *gin.Context, node *models.DAVNode, blob *models.DAVBlob, reader io.Reader, name, instance, epoch, entry, archive string) {
+	hash, size := blob.ContentHash, blob.OriginalSize
+	if entry != "" && models.IsToolTextAsset(name, node.MIMEType) {
+		raw, err := io.ReadAll(io.LimitReader(reader, toolpackage.MaxFile+1))
+		if err != nil || len(raw) > toolpackage.MaxFile {
+			c.Status(500)
+			return
+		}
+		assetBase := "/api/tool-assets/" + instance + "/" + epoch + "/"
+		body, err := models.RewriteInstalledToolAsset(string(raw), assetBase, archive)
+		if err != nil {
+			c.Status(500)
+			return
+		}
+		reader = strings.NewReader(body)
+		if body != string(raw) {
+			hash, size = fmt.Sprintf("%x", sha256.Sum256([]byte(body))), int64(len(body))
+		}
+	}
 	// Revalidate even when the bytes are cached. A removed installation or old
 	// asset epoch must still fail its lookup before any validator is honored.
 	c.Header("Cache-Control", "private, no-cache")
-	c.Header("ETag", `"`+blob.ContentHash+`"`)
-	if requestETagMatches(c.GetHeader("If-None-Match"), blob.ContentHash) {
+	c.Header("ETag", `"`+hash+`"`)
+	if requestETagMatches(c.GetHeader("If-None-Match"), hash) {
 		c.Status(http.StatusNotModified)
 		return
 	}
-	c.DataFromReader(http.StatusOK, blob.OriginalSize, node.MIMEType, reader, nil)
+	c.DataFromReader(http.StatusOK, size, node.MIMEType, reader, nil)
 }
 
 // Bound local reads as well as network reads, including streamed WebDAV files.

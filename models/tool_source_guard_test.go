@@ -53,7 +53,7 @@ func TestToolSourceBulkDeletionPreservesAssociations(t *testing.T) {
 				t.Fatal(err)
 			}
 			if status == "published" {
-				if _, err := DB.Exec("INSERT INTO md_tool_releases(tool_id,title,description,content,revision) VALUES(?,?,?,?,?)", b.BlogID, b.BlogTitle, "", b.BlogContent, "bulk-"+status); err != nil {
+				if _, err := DB.Exec("INSERT INTO md_tool_releases(tool_id,title,description,revision) VALUES(?,?,?,?)", b.BlogID, b.BlogTitle, "", "bulk-"+status); err != nil {
 					t.Fatal(err)
 				}
 			}

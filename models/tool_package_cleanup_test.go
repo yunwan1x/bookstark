@@ -51,7 +51,7 @@ func TestToolPackageCleanupKeepsCurrentHistoryRecentAndOtherOwners(t *testing.T)
 	if _, err := DB.Exec(`INSERT INTO md_tool_versions(tool_id,version,revision,metadata,content,resource_base,status,created) VALUES(?,'1.0.0','cleanup-published',?,'<h1>History</h1>','https://market.test','published',?)`, id, string(metadata), old); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := DB.Exec(`INSERT INTO md_tool_releases(tool_id,title,description,content,revision) VALUES(?,'History','','<h1>History</h1>','cleanup-published')`, id); err != nil {
+	if _, err := DB.Exec(`INSERT INTO md_tool_releases(tool_id,title,description,revision) VALUES(?,'History','','cleanup-published')`, id); err != nil {
 		t.Fatal(err)
 	}
 	for run := 0; run < 2; run++ {

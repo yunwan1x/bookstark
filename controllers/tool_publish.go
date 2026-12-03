@@ -159,8 +159,7 @@ func ToolMarketReviews(c *gin.Context) {
 	}
 	var id int64
 	var raw string
-	var content string
-	err := models.DB.QueryRow("SELECT tool_id,metadata,content FROM md_tool_versions WHERE revision=? AND status='pending'", req.Revision).Scan(&id, &raw, &content)
+	err := models.DB.QueryRow("SELECT tool_id,metadata FROM md_tool_versions WHERE revision=? AND status='pending'", req.Revision).Scan(&id, &raw)
 	if err != nil {
 		c.Status(404)
 		return
@@ -191,7 +190,7 @@ func ToolMarketReviews(c *gin.Context) {
 
 	if err == nil && req.Approve {
 
-		_, err = tx.Exec(`INSERT INTO md_tool_releases(tool_id,title,description,content,revision) VALUES(?,?,?,?,?) ON CONFLICT(tool_id) DO UPDATE SET title=excluded.title,description=excluded.description,content=excluded.content,revision=excluded.revision`, id, m.Title, m.Description, content, req.Revision)
+		_, err = tx.Exec(`INSERT INTO md_tool_releases(tool_id,title,description,revision) VALUES(?,?,?,?) ON CONFLICT(tool_id) DO UPDATE SET title=excluded.title,description=excluded.description,revision=excluded.revision`, id, m.Title, m.Description, req.Revision)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -235,13 +234,18 @@ func ToolVersionManifest(c *gin.Context) {
 	if !mayInstallTool(c, metadata) {
 		return
 	}
-	var resourceBase, content string
-	if models.DB.QueryRow("SELECT content,resource_base FROM md_tool_versions WHERE revision=? AND status='published'", revision).Scan(&content, &resourceBase) != nil {
+	var resourceBase string
+	if models.DB.QueryRow("SELECT resource_base FROM md_tool_versions WHERE revision=? AND status='published'", revision).Scan(&resourceBase) != nil {
+		c.Status(404)
+		return
+	}
+	content, files, err := models.ReadToolVersionContent(id, revision, metadata)
+	if err != nil {
 		c.Status(404)
 		return
 	}
 	c.Header("Cache-Control", "private, no-store")
-	c.JSON(200, marketTool{ToolMetadata: metadata, ID: id, Title: metadata.Title, Description: metadata.Description, Revision: revision, Content: content, ResourceBase: resourceBase})
+	c.JSON(200, marketTool{ToolMetadata: metadata, Files: files, ID: id, Title: metadata.Title, Description: metadata.Description, Revision: revision, Content: content, ResourceBase: resourceBase})
 }
 
 func ToolReleaseHistory(c *gin.Context) {
