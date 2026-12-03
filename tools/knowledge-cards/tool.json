@@ -1,0 +1,22 @@
+{
+  "title": "知识卡片",
+  "description": "从模板画廊开始，制作名言、概念、步骤和长文卡片，实时预览并导出 PNG。",
+  "version": "1.1.0",
+  "category": "image",
+  "icon": "book-open",
+  "icon_style": "solid",
+  "icon_color": "#426448",
+  "entry": "index.html",
+  "access": "public",
+  "offline": true,
+  "permissions": {
+    "schema": 1,
+    "read_files": false,
+    "save_files": false,
+    "network": true,
+    "downloads": true,
+    "forms": true,
+    "fullscreen": true
+  },
+  "notes": "独立工具版。新增模板画廊、实时预览和分步导出。"
+}
