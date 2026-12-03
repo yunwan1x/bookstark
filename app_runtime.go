@@ -39,6 +39,9 @@ func initDatabases() error {
 	if err := models.InitWebDAVDB(conf.App.WebDAVDBPath); err != nil {
 		return fmt.Errorf("init webdav db: %w", err)
 	}
+	if err := models.MigrateToolContent(); err != nil {
+		log.Printf("migrate tool content: %v", err)
+	}
 	if err := models.InitShareCommentDB(); err != nil {
 		return fmt.Errorf("init share comments db: %w", err)
 	}

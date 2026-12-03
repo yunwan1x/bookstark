@@ -50,11 +50,22 @@ func initToolTables() error {
 	}
 	for _, s := range []string{
 		`CREATE TABLE IF NOT EXISTS md_tool_remote_sources(id INTEGER PRIMARY KEY AUTOINCREMENT,member_id INTEGER NOT NULL,origin TEXT NOT NULL,remote_id INTEGER NOT NULL,UNIQUE(member_id,origin,remote_id))`,
-		`CREATE TABLE IF NOT EXISTS md_tool_installs(member_id INTEGER NOT NULL REFERENCES md_members(member_id) ON DELETE CASCADE,tool_id INTEGER NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,author TEXT NOT NULL,source TEXT NOT NULL,revision TEXT NOT NULL,instance TEXT NOT NULL,content TEXT NOT NULL,values_json TEXT NOT NULL DEFAULT '{}',assets TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 1,used INTEGER NOT NULL DEFAULT 0,installed INTEGER NOT NULL,PRIMARY KEY(member_id,tool_id))`,
+		`CREATE TABLE IF NOT EXISTS md_tool_installs(member_id INTEGER NOT NULL REFERENCES md_members(member_id) ON DELETE CASCADE,tool_id INTEGER NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,author TEXT NOT NULL,source TEXT NOT NULL,revision TEXT NOT NULL,instance TEXT NOT NULL,content TEXT NOT NULL,values_json TEXT NOT NULL DEFAULT '{}',assets TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 1,used INTEGER NOT NULL DEFAULT 0,installed INTEGER NOT NULL,entry_file TEXT NOT NULL DEFAULT '',archive_files TEXT NOT NULL DEFAULT '',PRIMARY KEY(member_id,tool_id))`,
 		`CREATE TABLE IF NOT EXISTS md_tool_cleanup(member_id INTEGER NOT NULL REFERENCES md_members(member_id) ON DELETE CASCADE,tool_id INTEGER NOT NULL,path TEXT NOT NULL,PRIMARY KEY(member_id,path))`,
 	} {
 		if _, err := DB.Exec(s); err != nil {
 			return err
+		}
+	}
+	for _, name := range []string{"entry_file", "archive_files"} {
+		var found int
+		if err := DB.QueryRow("SELECT count(*) FROM pragma_table_info('md_tool_installs') WHERE name=?", name).Scan(&found); err != nil {
+			return err
+		}
+		if found == 0 {
+			if _, err := DB.Exec("ALTER TABLE md_tool_installs ADD COLUMN " + name + " TEXT NOT NULL DEFAULT ''"); err != nil {
+				return err
+			}
 		}
 	}
 	return initToolMarketTables()
@@ -97,9 +108,14 @@ func GetInstalledTool(member, id int64) (*InstalledTool, error) {
 	return t, err
 }
 func GetInstalledToolContent(member, id int64) (string, error) {
-	var raw string
-	err := DB.QueryRow("SELECT content FROM md_tool_installs WHERE member_id=? AND tool_id=?", member, id).Scan(&raw)
-	return raw, err
+	var raw, instance, assets, entry, archive string
+	err := DB.QueryRow(`SELECT content,instance,assets,entry_file,archive_files
+		FROM md_tool_installs WHERE member_id=? AND tool_id=?`, member, id).
+		Scan(&raw, &instance, &assets, &entry, &archive)
+	if err != nil {
+		return "", err
+	}
+	return readInstalledToolEntry(member, instance, assets, entry, archive, raw)
 }
 func GetInstalledToolValues(member, id int64) (map[string]string, error) {
 	var raw string
@@ -119,6 +135,10 @@ func toolNonce() (string, error) {
 func toolRoot(instance string) string { return "/BookStark/tools/" + instance }
 
 func SaveInstalledTool(member int64, t InstalledTool, expected, instance string) error {
+	return saveInstalledTool(member, t, expected, instance, false, t.Distribution == "files")
+}
+
+func saveInstalledTool(member int64, t InstalledTool, expected, instance string, migrating, rawArchive bool) error {
 	lock := toolLock(member, t.ID)
 	lock.Lock()
 	defer lock.Unlock()
@@ -139,7 +159,7 @@ func SaveInstalledTool(member int64, t InstalledTool, expected, instance string)
 		if old.Revision != expected || old.Instance != instance {
 			return ErrToolConflict
 		}
-		if old.Revision == t.Revision {
+		if old.Revision == t.Revision && !migrating {
 			return ToolCleanupError(cleanupToolResources(member, t.ID))
 		}
 		t.Instance = old.Instance
@@ -166,34 +186,41 @@ func SaveInstalledTool(member int64, t InstalledTool, expected, instance string)
 			_ = cleanupToolResources(member, t.ID)
 		}
 	}()
-	prefix := "/api/tool-assets/" + t.Instance + "/" + epoch + "/"
-	names := map[string]bool{}
+	names := make(map[string]bool, len(t.Resources))
 	for _, resource := range t.Resources {
 		names[resource.Name] = true
 	}
+	entry, archive := t.Entry, ""
+	if t.Distribution == "files" {
+		if !names[entry] || !toolpackage.ValidName(entry) {
+			return fmt.Errorf("package entry missing")
+		}
+		if rawArchive {
+			encoded, err := json.Marshal(names)
+			if err != nil {
+				return err
+			}
+			archive = string(encoded)
+		}
+	} else {
+		entry = ".bookstark-runtime.html"
+		for names[entry] {
+			entry = "_" + entry
+		}
+	}
 	for _, asset := range t.Resources {
 		data := asset.Data
-		if strings.Contains(asset.MIME, "text/") || strings.Contains(asset.MIME, "javascript") || strings.HasSuffix(asset.Name, ".js") || strings.HasSuffix(asset.Name, ".css") || strings.HasSuffix(asset.Name, ".mjs") {
-			text := string(data)
-			if t.Distribution == "files" {
-				text = toolpackage.RewriteArchiveRoots(text, names)
-			}
-			data = []byte(strings.ReplaceAll(text, toolpackage.Prefix, prefix))
+		if asset.Name == entry && !rawArchive {
+			data = []byte(t.Content)
 		}
 		if err = putToolResourceAt(member, t.Assets+"/"+asset.Name, asset.MIME, bytes.NewReader(data)); err != nil {
 			return err
 		}
 	}
-	if t.Distribution == "files" {
-		t.Content, err = toolpackage.StripArchiveIntegrity(t.Content, t.Entry, names)
-		if err != nil {
+	if t.Distribution != "files" {
+		if err = putToolResourceAt(member, t.Assets+"/"+entry, "text/html; charset=utf-8", strings.NewReader(t.Content)); err != nil {
 			return err
 		}
-		t.Content = toolpackage.RewriteArchiveRoots(t.Content, names)
-	}
-	encoded, err := EncodeHTMLContent(strings.ReplaceAll(t.Content, toolpackage.Prefix, prefix))
-	if err != nil {
-		return err
 	}
 	tx, err := DB.Begin()
 	if err != nil {
@@ -201,12 +228,12 @@ func SaveInstalledTool(member int64, t InstalledTool, expected, instance string)
 	}
 	defer tx.Rollback()
 	if old == nil || old.Instance == "" {
-		_, err = tx.Exec(`INSERT INTO md_tool_installs(member_id,tool_id,title,description,author,source,revision,instance,content,assets,installed,values_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, member, t.ID, t.Title, t.Description, t.Author, t.Source, t.Revision, t.Instance, encoded, t.Assets, time.Now().UnixMilli(), retainedValues)
+		_, err = tx.Exec(`INSERT INTO md_tool_installs(member_id,tool_id,title,description,author,source,revision,instance,content,assets,installed,values_json,entry_file,archive_files) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, member, t.ID, t.Title, t.Description, t.Author, t.Source, t.Revision, t.Instance, "", t.Assets, time.Now().UnixMilli(), retainedValues, entry, archive)
 	} else {
 		if _, err = tx.Exec(`INSERT OR IGNORE INTO md_tool_cleanup(member_id,tool_id,path) VALUES(?,?,?)`, member, t.ID, old.Assets); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE md_tool_installs SET title=?,description=?,author=?,source=?,revision=?,content=?,assets=? WHERE member_id=? AND tool_id=?`, t.Title, t.Description, t.Author, t.Source, t.Revision, encoded, t.Assets, member, t.ID)
+		_, err = tx.Exec(`UPDATE md_tool_installs SET title=?,description=?,author=?,source=?,revision=?,content='',assets=?,entry_file=?,archive_files=? WHERE member_id=? AND tool_id=?`, t.Title, t.Description, t.Author, t.Source, t.Revision, t.Assets, entry, archive, member, t.ID)
 	}
 	if err != nil {
 		return err
@@ -479,18 +506,26 @@ func ToolCleanupError(err error) error {
 func GetInstalledToolRuntime(member, id int64, cachedRevision, cachedAssets string) (*InstalledTool, bool, error) {
 	var t InstalledTool
 	var content sql.NullString
-	var values, metadata string
+	var values, metadata, entry, archive string
+	lock := toolLock(member, id)
+	lock.Lock()
+	defer lock.Unlock()
 	err := DB.QueryRow(`SELECT `+installedToolColumns+`,
 		CASE WHEN assets<>'' AND assets=? AND revision=? THEN NULL ELSE content END,
-		values_json, COALESCE((SELECT metadata FROM md_tool_install_metadata
+		values_json, entry_file, archive_files, COALESCE((SELECT metadata FROM md_tool_install_metadata
 			WHERE member_id=md_tool_installs.member_id AND tool_id=md_tool_installs.tool_id), '{}')
 		FROM md_tool_installs WHERE member_id=? AND tool_id=?`, cachedAssets, cachedRevision, member, id).
-		Scan(&t.ID, &t.Title, &t.Description, &t.Author, &t.Source, &t.Revision, &t.Instance, &t.Pinned, &t.Used, &t.Installed, &t.Assets, &content, &values, &metadata)
+		Scan(&t.ID, &t.Title, &t.Description, &t.Author, &t.Source, &t.Revision, &t.Instance, &t.Pinned, &t.Used, &t.Installed, &t.Assets, &content, &values, &entry, &archive, &metadata)
 	if err != nil {
 		return nil, false, err
 	}
 	_ = json.Unmarshal([]byte(metadata), &t.ToolMetadata)
-	t.Content = content.String
+	if content.Valid {
+		t.Content, err = readInstalledToolEntry(member, t.Instance, t.Assets, entry, archive, content.String)
+		if err != nil {
+			return nil, false, err
+		}
+	}
 	t.AssetBase = "/api/tool-assets/" + t.Instance + "/" + path.Base(t.Assets) + "/"
 	err = json.Unmarshal([]byte(values), &t.Values)
 	return &t, !content.Valid, err

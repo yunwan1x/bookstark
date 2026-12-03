@@ -85,8 +85,8 @@ func TestToolDownloadedResourcesSurviveSourceRemoval(t *testing.T) {
 	}
 	revision := publish()
 	var referencedHTML, resourceBase string
-	if err := models.DB.QueryRow("SELECT content,resource_base FROM md_tool_versions WHERE tool_id=?", b.BlogID).Scan(&referencedHTML, &resourceBase); err != nil || !strings.Contains(referencedHTML, "/dav-public/admin/app.js") || resourceBase == "" {
-		t.Fatalf("publication lost original references: html=%s base=%s err=%v", referencedHTML, resourceBase, err)
+	if err := models.DB.QueryRow("SELECT content,resource_base FROM md_tool_versions WHERE tool_id=?", b.BlogID).Scan(&referencedHTML, &resourceBase); err != nil || referencedHTML != "" || resourceBase == "" {
+		t.Fatalf("publication retained HTML or lost resource base: html=%s base=%s err=%v", referencedHTML, resourceBase, err)
 	}
 	// Installation reads the original resource as it exists at installation time.
 	put("app.js", "text/javascript", `window.loadedFromLocal="changed-after-publication";`)

@@ -417,11 +417,24 @@ func (b *Blog) Update() error {
 			return err
 		}
 	}
-	_, err := DB.Exec(
+	tx, err := DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(
 		"UPDATE md_blogs SET blog_title = ?, blog_content = ?, blog_desc = ?, password = ?, modify_time = ?, modify_at = ?, version = version + 1, blog_type = ?, visibility = ?, is_pinned = ?, pin_order = ?, location_name = ?, latitude = ?, longitude = ?, location_accuracy = ? WHERE blog_id = ?",
 		b.BlogTitle, b.BlogContent, b.BlogDesc, b.Password, now, b.ModifyAt, b.BlogType, b.Visibility, b.IsPinned, b.PinOrder, b.LocationName, b.Latitude, b.Longitude, b.LocationAccuracy, b.BlogID,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if b.EditorType == "html" {
+		if err := refreshArticleToolReferences(tx, b); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func DeleteBlog(id int64) error {
