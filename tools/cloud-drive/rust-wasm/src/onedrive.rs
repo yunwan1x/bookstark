@@ -11,6 +11,8 @@ use crate::types::{
 
 #[derive(Deserialize, Clone)]
 pub struct OneDriveConfig {
+    #[serde(default, rename = "accessToken")]
+    pub access_token: String,
     #[serde(default = "default_region")]
     pub region: String, // "global" | "china"
     #[serde(default = "default_tenant")]
@@ -83,6 +85,7 @@ fn token_url(cfg: &OneDriveConfig) -> String {
 }
 
 async fn get_access_token(session_id: &str, cfg: &OneDriveConfig) -> Result<String, String> {
+    if !cfg.access_token.is_empty() { return Ok(cfg.access_token.clone()); }
     let now = now_unix_secs();
     if let Some(tok) = OD_TOKENS.with(|m| {
         m.borrow()

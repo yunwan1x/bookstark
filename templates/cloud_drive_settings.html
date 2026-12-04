@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="{{.Lang}}"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网盘授权 · BookStark</title>
+<link rel="stylesheet" href="/static/css/tailwind.min.css?v={{assetVer "/static/css/tailwind.min.css"}}">
+{{template "head-assets" .}}
+<link rel="stylesheet" href="/static/css/cloud-drive-admin.css?v={{assetVer "/static/css/cloud-drive-admin.css"}}">
+</head><body>
+{{template "header" .}}
+<main id="cloudAdmin" class="page" lang="zh-CN">
+<a href="/admin/system" class="small">‹ 系统管理</a>
+  <header class="intro">
+    <h1>网盘授权</h1>
+    <p class="muted">配置用户连接网盘时使用的应用凭据。用测试账号验证后，再向用户启用。</p>
+  </header>
+  <div class="layout">
+    <aside class="panel providers" aria-labelledby="providersHeading">
+      <h2 id="providersHeading">网盘服务</h2>
+      <div class="provider-list" id="providerList"></div>
+    </aside>
+    <section class="panel inner" aria-labelledby="providerTitle">
+      <header class="panel-header">
+        <h2 id="providerTitle"></h2> <span class="badge" id="providerState"></span>
+        <a id="portal" target="_blank" rel="noopener noreferrer">开发者平台 ↗</a>
+      </header>
+      <p class="live-note" id="liveNotice" hidden></p>
+      <form id="configuration">
+        <div class="fields">
+          <div class="field" id="tenantRow" hidden><label for="tenant" class="field-label">租户</label><div class="control"><input id="tenant" placeholder="使用默认租户"></div></div>
+          <div class="field" id="regionRow" hidden>
+            <label for="region" class="field-label">服务区域</label>
+            <div class="control"><select id="region"><option value="one">国际版</option><option value="one-cn">世纪互联</option></select></div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="callback">回调地址</label>
+            <div class="control">
+              <div class="row"><input id="callback" type="text" readonly> <button type="button" class="btn" id="copy">复制</button></div>
+              <p>在网盘的开发者后台登记这个地址。</p>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="appID" id="appIDLabel">应用 ID</label>
+            <div class="control"><input id="appID" autocomplete="off" maxlength="170" placeholder="填写开放平台中注册的应用 ID"></div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="credential">应用密钥</label>
+            <div class="control">
+              <div class="row">
+                <input id="credential" type="password" autocomplete="off" maxlength="170" placeholder="输入应用密钥">
+                <button type="button" class="btn quiet" id="replaceSecret" hidden>更换密钥</button>
+              </div>
+              <p id="secretHelp">密钥加密保存，界面只显示保存状态。</p>
+            </div>
+          </div>
+          <div class="field">
+            <span class="field-label">授权方式</span>
+            <div class="methods">
+              <span>浏览器授权</span>
+              <label id="qrRow"><input type="checkbox" id="allowQR"> 同时允许手机扫码</label>
+            </div>
+          </div>
+          <p class="inline" id="formStatus" role="status"></p>
+        </div>
+        <section class="test" aria-labelledby="testHeading">
+          <h3 id="testHeading">连接测试</h3>
+          <p class="small muted">确认授权能回到 BookStark，再验证实际能读到根目录。</p>
+          <dl class="testlist">
+            <div class="testrow"><dt>账号授权</dt><dd><span class="badge" id="authStatus"></span></dd></div>
+            <div class="testrow"><dt>读取根目录</dt><dd><span class="badge" id="folderStatus"></span></dd></div>
+            <div class="testrow" id="qrTestRow" hidden><dt>扫码并读取根目录</dt><dd><span class="badge" id="qrStatus"></span></dd></div>
+          </dl>
+          <p id="testDetail" class="inline" aria-live="polite"></p>
+        </section>
+        <footer class="actions">
+          <button type="submit" class="btn" id="save">保存配置</button>
+          <button type="button" class="btn primary" id="test">开始连接测试</button>
+          <button type="button" class="btn primary enable" id="enable">向用户启用</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+<dialog id="actionDialog" aria-labelledby="dialogTitle">
+  <div class="dialog-body">
+    <h2 id="dialogTitle"></h2>
+    <p id="dialogText" class="muted"></p>
+    <p id="dialogHint" class="small muted" hidden></p>
+    <img id="testQR" class="cloud-qr" alt="网盘授权二维码" hidden>
+  </div>
+  <footer class="dialog-actions">
+    <button type="button" class="btn" id="cancel">取消</button>
+    <button type="button" class="btn quiet" id="testAgain" hidden>开始扫码测试</button>
+    <button type="button" class="btn primary" id="confirm"></button>
+  </footer>
+</dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+</main>
+
+{{template "footer" .}}
+<script src="/static/js/cloud-drive-admin.js?v={{assetVer "/static/js/cloud-drive-admin.js"}}"></script>
+</body></html>
