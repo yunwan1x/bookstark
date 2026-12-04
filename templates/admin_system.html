@@ -222,6 +222,7 @@
 <link rel="stylesheet" href="/static/css/admin-tv.css?v={{assetVer "/static/css/admin-tv.css"}}">
 {{template "head-assets" .}}
 <link rel="stylesheet" href="/static/css/news.css?v={{assetVer "/static/css/news.css"}}">
+<link rel="stylesheet" href="/static/css/cloud-drive-admin.css?v={{assetVer "/static/css/cloud-drive-admin.css"}}">
 </head>
 <body class="bg-slate-50 min-h-screen flex flex-col">
     {{template "header" .}}
@@ -250,7 +251,6 @@
                     </button>
                 </div>
 
-                <div class="flex justify-end pt-3"><a class="bs-btn bs-btn-cancel" href="/admin/cloud-drive"><i class="fa-solid fa-cloud" aria-hidden="true"></i> 网盘授权</a></div>
                 {{template "admin-news" .}}
                 <!-- 用户管理 -->
                 <div id="panel-members" role="tabpanel" aria-labelledby="tab-members" class="bg-white rounded-b-lg shadow-sm p-4 sm:p-5">
@@ -329,6 +329,7 @@
                     </dialog>
                 </section>
                 <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" class="bg-white rounded-b-lg shadow-sm p-4 sm:p-5 hidden">
+                    {{template "admin-cloud-drive" .}}
                     <form id="settingsForm" onsubmit="saveSettings(event)">
                         <div class="ai-action-sections">
                             <details class="ai-action-section" open>
@@ -1134,6 +1135,7 @@
     <script defer src="/static/js/admin-news.js?v={{assetVer "/static/js/admin-news.js"}}"></script>
     <script defer src="/static/js/admin-world-tv.js?v={{assetVer "/static/js/admin-world-tv.js"}}"></script>
     <script defer src="/static/js/admin-tv.js?v={{assetVer "/static/js/admin-tv.js"}}"></script>
+    <script defer src="/static/js/cloud-drive-admin.js?v={{assetVer "/static/js/cloud-drive-admin.js"}}"></script>
     <script src="/static/js/ysp-directory-help.js?v=2" defer></script>
 <script>
     var memberPage = 1;
@@ -1706,6 +1708,10 @@
         var aiTab = window.BookStarkTabURL.get('aiTab', ['base', 'prompts', 'actions'], '');
         if (aiTab && tab !== 'ai') tab = 'ai';
         if (location.hash==='#official-channel-settings') tab='tv';
+        if (location.hash === '#cloud-drive' && (!tab || tab === 'settings')) {
+            tab = 'settings';
+            document.getElementById('cloud-drive').open = true;
+        }
         if (tab) switchTab(tab, { updateUrl: false });
         if (aiTab) switchAITab(aiTab, { updateUrl: false });
     })();

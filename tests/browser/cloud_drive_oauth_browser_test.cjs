@@ -18,8 +18,12 @@ async function adminFlow(context, page) {
   const record = providers.find(provider => provider.id === '115');
   let method = '';
   let browserAttempt = 0;
+  let reads = 0;
   await context.route(origin + '/api/admin/cloud-drive', async route => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { providers } });
+    if (route.request().method() === 'GET') {
+      reads++;
+      return route.fulfill({ json: { providers } });
+    }
     const body = route.request().postDataJSON();
     switch (body.action) {
       case 'save':
@@ -47,31 +51,88 @@ async function adminFlow(context, page) {
     return route.fulfill({ json: record });
   });
   await context.route(origin + '/test-cloud-provider', route => route.fulfill({ body: 'Test provider' }));
+  await page.goto(origin + '/admin/system');
+  assert.equal(await page.getByRole('tab').count(), 7);
+  await page.locator('#tab-settings').click();
+  const group = page.locator('#cloud-drive');
+  await group.locator(':scope > summary').waitFor();
+  assert.equal(await group.evaluate(details => details.parentElement.firstElementChild.id), 'cloud-drive');
+  assert.equal(await group.evaluate(details => details.open), false);
+  assert.equal(await page.locator('#settingsForm #cloud-configuration').count(), 0);
+  assert.equal(reads, 0);
+
   await page.goto(origin + '/admin/cloud-drive');
-  await page.locator('#callback').waitFor({ state: 'visible' });
-  await page.waitForFunction(() => document.querySelector('#callback').value.endsWith('/tools/cloud-drive/oauth/callback'));
-  assert.ok(await page.locator('#enable').isDisabled());
-  await page.locator('#appID').fill('test-115-app');
-  await page.locator('#credential').fill('test-app-secret');
-  await page.locator('#allowQR').check();
-  await page.locator('#save').click();
-  await page.waitForFunction(() => !document.querySelector('#test').disabled);
-  assert.equal(await page.locator('#credential').inputValue(), '');
-  assert.ok(await page.locator('#enable').isDisabled());
-  for (const folderStatus of ['未通过', '已通过']) {
-    await page.locator('#test').click();
-    await page.locator('#confirm').click();
-    await page.waitForFunction(status => document.querySelector('#folderStatus').textContent === status, folderStatus);
-    assert.equal(await page.locator('#authStatus').innerText(), '已通过');
-    assert.ok(await page.locator('#enable').isDisabled());
+  assert.equal(new URL(page.url()).hash, '#cloud-drive');
+  assert.equal(await page.locator('#tab-settings').getAttribute('aria-selected'), 'true');
+  await page.locator('#cloud-callback').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.querySelector('#cloud-callback').value.endsWith('/tools/cloud-drive/oauth/callback'));
+  assert.equal(reads, 1);
+  assert.ok(await page.locator('.admin-tabs').evaluate(el => el.getBoundingClientRect().top >= 0));
+
+  const screenshotDir = process.env.BOOKSTARK_SCREENSHOT_DIR;
+  const guide = group.getByText('配置教程', { exact: true });
+  await guide.click();
+  if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'settings-cloud-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const select = page.locator('#cloud-providerSelect');
+  await select.waitFor();
+  assert.ok(await page.locator('#cloud-providerList').isHidden());
+  const tabs = page.locator('.admin-tabs');
+  assert.ok(await tabs.evaluate(el => el.scrollWidth > el.clientWidth && new Set([...el.children].map(tab => tab.offsetTop)).size === 1));
+  await tabs.hover();
+  const scrollBefore = await tabs.evaluate(el => el.scrollLeft);
+  await page.mouse.wheel(140, 0);
+  await page.waitForFunction(before => document.querySelector('.admin-tabs').scrollLeft > before, scrollBefore);
+  const checks = [
+    ['onedrive', 'learn.microsoft.com'], ['gdrive', 'developers.google.com'], ['115', '115.com'],
+    ['aliyun', 'www.yuque.com'], ['baidu', 'pan.baidu.com'],
+  ];
+  for (const [id, host] of checks) {
+    await select.selectOption(id);
+    const visible = group.locator('[data-cloud-guide]:visible');
+    assert.equal(await visible.getAttribute('data-cloud-guide'), id);
+    assert.equal(new URL(await visible.locator('a').first().getAttribute('href')).hostname, host);
   }
-  await page.locator('#test').click();
-  await page.locator('#testAgain').click();
-  await page.locator('#testQR').waitFor({ state: 'visible' });
-  await page.waitForFunction(() => !document.querySelector('#enable').disabled);
-  await page.locator('#enable').click();
-  await page.locator('#confirm').click();
-  await page.waitForFunction(() => document.querySelector('#providerState').textContent === '已启用');
+  await select.selectOption('onedrive');
+  await page.locator('#cloud-region').selectOption('one-cn');
+  const chinaGuide = group.locator('[data-cloud-guide="onedrive-china"]');
+  await chinaGuide.waitFor();
+  assert.ok((await chinaGuide.innerText()).includes('目录（租户）ID'));
+  assert.equal(await page.locator('#cloud-portal').getAttribute('href'), 'https://portal.azure.cn/');
+
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  assert.ok(await page.evaluate(() => {
+    const cloud = getComputedStyle(document.querySelector('#cloud-tenant'));
+    const settings = getComputedStyle(document.querySelector('#guest-default-theme'));
+    return cloud.fontFamily === settings.fontFamily && cloud.color === settings.color;
+  }));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'settings-cloud-mobile-dark.png') });
+  await select.selectOption('115');
+  await guide.click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.ok(await page.locator('#cloud-enable').isDisabled());
+  await page.locator('#cloud-appID').fill('test-115-app');
+  await page.locator('#cloud-credential').fill('test-app-secret');
+  await page.locator('#cloud-allowQR').check();
+  await page.locator('#cloud-save').click();
+  await page.waitForFunction(() => !document.querySelector('#cloud-test').disabled);
+  assert.equal(await page.locator('#cloud-credential').inputValue(), '');
+  assert.ok(await page.locator('#cloud-enable').isDisabled());
+  for (const folderStatus of ['未通过', '已通过']) {
+    await page.locator('#cloud-test').click();
+    await page.locator('#cloud-confirm').click();
+    await page.waitForFunction(status => document.querySelector('#cloud-folderStatus').textContent === status, folderStatus);
+    assert.equal(await page.locator('#cloud-authStatus').innerText(), '已通过');
+    assert.ok(await page.locator('#cloud-enable').isDisabled());
+  }
+  await page.locator('#cloud-test').click();
+  await page.locator('#cloud-testAgain').click();
+  await page.locator('#cloud-testQR').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => !document.querySelector('#cloud-enable').disabled);
+  await page.locator('#cloud-enable').click();
+  await page.locator('#cloud-confirm').click();
+  await page.waitForFunction(() => document.querySelector('#cloud-providerState').textContent === '已启用');
 }
 
 async function toolFlow(page) {
