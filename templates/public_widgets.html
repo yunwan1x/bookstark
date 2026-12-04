@@ -9,9 +9,17 @@
  <div class="public-radio-player">
  <button id="publicRadioPlay" type="button" aria-label="{{call .T "public.radio_play"}}" aria-pressed="false"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
  <div class="public-radio-current"><strong id="publicRadioCurrent">Swiss Classic</strong><span id="publicRadioStatus" role="status" aria-live="polite">{{call .T "public.radio_idle"}}</span></div>
+ <div class="public-radio-controls">
+ <div id="publicRadioVolumeControl">
+ <button id="publicRadioVolumeToggle" type="button" class="row-action public-radio-volume-toggle" aria-label="{{call .T "public.radio_volume"}}" title="{{call .T "public.radio_volume"}}" aria-controls="publicRadioVolumePanel" aria-expanded="false"><i class="fa-solid fa-volume-high" aria-hidden="true"></i></button>
+ <div id="publicRadioVolumePanel" class="public-radio-volume-panel" hidden>
+ <div class="public-radio-volume-heading"><label for="publicRadioVolume">{{call .T "public.radio_volume"}}</label><span id="publicRadioVolumeValue" aria-hidden="true">50%</span></div>
+ <input id="publicRadioVolume" type="range" min="0" max="1" step="0.05" value="0.5">
+ </div>
+ </div>
  <button id="publicRadioFavorite" type="button" class="row-action public-radio-star" aria-label="{{call .T "public.radio_add_favorite"}}" aria-pressed="false"><i class="fa-regular fa-star" aria-hidden="true"></i></button>
  </div>
- <label class="public-radio-volume"><i class="fa-solid fa-volume-low" aria-hidden="true"></i><span class="sr-only">{{call .T "public.radio_volume"}}</span><input id="publicRadioVolume" type="range" min="0" max="1" step="0.05" value="0.5"></label>
+ </div>
  <div class="public-radio-tabs" role="tablist" aria-label="{{call .T "public.radio_title"}}">
  <button id="publicRadioFavoritesTab" class="bs-btn bs-btn-cancel" type="button" role="tab" aria-selected="true" aria-controls="publicRadioFavoritesPanel">{{call .T "public.radio_favorites"}} <span id="publicRadioFavoriteCount" aria-hidden="true">0</span></button>
  <button id="publicRadioDiscoverTab" class="bs-btn bs-btn-cancel" type="button" role="tab" aria-selected="false" aria-controls="publicRadioDiscoverPanel" tabindex="-1">{{call .T "public.radio_discover_tab"}}</button>
