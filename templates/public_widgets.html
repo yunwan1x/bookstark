@@ -40,6 +40,25 @@
  <div id="publicRadioCountry"></div>
  </details>
  </form>
+ <div class="public-radio-view-switch" role="group" aria-label="{{call .T "public.radio_view"}}">
+ <button id="publicRadioListView" type="button" aria-pressed="true">{{call .T "public.radio_list_view"}}</button>
+ <button id="publicRadioGlobeView" type="button" aria-pressed="false" aria-controls="publicRadioGlobePanel">{{call .T "public.radio_globe_view"}}</button>
+ </div>
+ <div id="publicRadioGlobePanel" class="public-radio-globe" hidden
+     data-module="/static/js/radio-globe.js?v={{assetVer "/static/js/radio-globe.js"}}"
+     data-texture="/static/maps/radio-globe/earth-day-clouds.jpg?v={{assetVer "/static/maps/radio-globe/earth-day-clouds.jpg"}}"
+     data-countries="/static/maps/radio-globe/countries.json?v={{assetVer "/static/maps/radio-globe/countries.json"}}">
+ <p id="publicRadioGlobeStatus" role="status" class="public-widget-caption" hidden></p>
+ <div class="public-radio-globe-surface" hidden>
+ <canvas id="publicRadioGlobe" width="184" height="184" tabindex="0" aria-label="{{call .T "public.radio_globe_view"}}" aria-describedby="publicRadioGlobeHint"></canvas>
+ <span id="publicRadioGlobeMarker" class="public-radio-globe-marker" aria-hidden="true" hidden></span>
+ <span id="publicRadioGlobeHint" class="sr-only">{{call .T "public.radio_globe_hint"}}</span>
+ </div>
+ </div>
+ <div id="publicRadioSelectedCountry" class="public-radio-selected-country" hidden>
+ <span id="publicRadioSelectedCountryName"></span>
+ <button id="publicRadioClearCountry" type="button" class="row-action" aria-label="{{call .T "public.radio_clear_country"}}" title="{{call .T "public.radio_clear_country"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+ </div>
  <div id="publicRadioPresets" class="public-radio-results" aria-label="{{call .T "public.radio_recommended"}}"></div>
  <p id="publicRadioSearchStatus" role="status" class="public-widget-caption">{{call .T "public.radio_search_hint"}}</p>
  <div id="publicRadioResults" class="public-radio-results"></div>

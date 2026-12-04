@@ -1,0 +1,8 @@
+earth-day-clouds.jpg uses the Earth Day Map and Earth Clouds textures from
+Solar System Scope (INOVE), https://www.solarsystemscope.com/textures/.
+The textures were color adjusted, composited, and resized for the Radio globe.
+They are licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+
+countries.json contains simplified country boundaries and label positions
+from Natural Earth 1:110m Admin 0 Countries v5.1.2 (public domain),
+https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/.

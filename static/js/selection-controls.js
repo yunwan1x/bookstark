@@ -205,6 +205,15 @@
   SearchSelect.prototype.choose = function(index, silent) {
     var item = this.items[index];
     if (!item) return;
+    this.setSelected(item);
+    if (!silent) {
+      this.close();
+      this.trigger.focus();
+    }
+    if (typeof this.options.onChange === 'function') this.options.onChange(item, this.value);
+  };
+
+  SearchSelect.prototype.setSelected = function(item) {
     this.selected = item;
     this.value = String(this.options.getValue ? this.options.getValue(item) : item.value);
     var label = this.options.getLabel ? this.options.getLabel(item) : item.label;
@@ -215,11 +224,6 @@
     this.meta.hidden = !meta;
     this.setInvalid(false);
     this.renderItems();
-    if (!silent) {
-      this.close();
-      this.trigger.focus();
-    }
-    if (typeof this.options.onChange === 'function') this.options.onChange(item, this.value);
   };
 
   SearchSelect.prototype.getValue = function() { return this.value; };
