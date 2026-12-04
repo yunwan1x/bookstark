@@ -398,6 +398,7 @@ html, body {
 .key-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pop-tip { font-size: 11px; color: #94a3b8; line-height: 1.45; }
 .pop-tip code { color: #7dd3fc; }
+.credential-guide a { display: inline-block; margin: 5px 12px 0 0; color: var(--pri-hi); text-decoration: underline; text-underline-offset: 2px; }
 
 .channel-section {
   background: #0b1120; border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px;
@@ -470,25 +471,3 @@ html, body {
   .driver-grid { grid-template-columns: repeat(2, 1fr); }
   .form-grid { grid-template-columns: 1fr; }
 }
-
-/* Hosted cloud authorization */
-.oauth-dialog { width: min(460px, calc(100% - 24px)); max-height: 92vh; margin: auto; padding: 19px; border: 1px solid var(--border-hi); border-radius: 13px; color: var(--text); background: var(--panel); }
-.oauth-dialog::backdrop { background: rgb(5 11 22 / .72); }
-.oauth-body { padding: 14px 0; }
-.oauth-providers { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
-.oauth-providers:not(:has(label)) { display: none; }
-.oauth-providers label { display: flex; gap: 11px; align-items: center; padding: 10px; border: 1px solid var(--border-hi); border-radius: 8px; background: var(--surface); cursor: pointer; }
-.oauth-providers label:has(input:checked) { border-color: #82b8ff; background: #153454; }
-.oauth-providers label strong { flex: 1; }
-.oauth-providers i { color: #9dc9fd; }
-.oauth-providers input { accent-color: #77b4ff; }
-.oauth-method { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); }
-.oauth-method select { background: var(--surface); border: 1px solid var(--border-hi); color: var(--text); border-radius: 7px; padding: 6px; }
-#cloudOAuthAdvanced { margin-top: 10px; }
-.oauth-wait { text-align: center; padding: 10px 0; color: #8fc3ff; }
-.oauth-wait i { font-size: 34px; }
-.oauth-wait img { background: #fff; border-radius: 8px; margin: auto; }
-.oauth-status { line-height: 1.55; margin: 7px 0 0; color: var(--muted); }
-.oauth-status:empty { display: none; }
-.oauth-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.oauth-expired { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; color: #ffcf89; }

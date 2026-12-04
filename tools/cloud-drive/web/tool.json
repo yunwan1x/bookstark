@@ -1,7 +1,7 @@
 {
   "title": "云盘聚合",
-  "description": "集中管理多个云盘。站点启用后，可在浏览器登录 OneDrive、Google Drive、115 网盘、阿里云盘和百度网盘，115 网盘与阿里云盘还可扫码。支持手动连接 WebDAV、S3/R2/OSS/MinIO、SFTP 与 Alist，提供加密保险柜和双栏文件传输。",
-  "version": "1.2.0",
+  "description": "Rust WASM 无服务端多云盘聚合工作台：零网关、零 CORS 直连 WebDAV、S3/R2/OSS/MinIO、SFTP、Google Drive、OneDrive 与 Alist；内置零知识加密保险柜（Argon2id + 64KB 分块 ChaCha20-Poly1305 + 文件名混淆 + 修改主密码 + 安全问题重置），支持直连 / SOCKS5 / SSH 跳板、双栏跨源加解密直传与仅内存解密预览。",
+  "version": "1.2.1",
   "category": "productivity",
   "icon": "cloud",
   "icon_style": "solid",

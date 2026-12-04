@@ -90,23 +90,10 @@ func ensureToolDirectory(member int64, value string, recursive bool) error {
 // ExecuteToolFileOperation holds the installation lock across permission and
 // revision validation and the operation, just like file writes and uninstall.
 func ExecuteToolFileOperation(member, id int64, revision, instance string, request ToolFileOperation) (any, error) {
-	if strings.HasPrefix(request.Path, "managed-oauth-") && strings.HasPrefix(request.Op, "secret_") {
+	// Retired cloud OAuth credentials must remain inaccessible to tool scripts.
+	if strings.HasPrefix(request.Op, "secret_") && strings.HasPrefix(request.Path, "managed-oauth-") {
 		return nil, ErrToolPermission
 	}
-	return executeToolFileOperation(member, id, revision, instance, request)
-}
-
-// ExecuteToolManagedOAuthSecret applies the same installation and revision checks as file secrets.
-func ExecuteToolManagedOAuthSecret(member, id int64, revision, instance, op, key, value string) (any, error) {
-	switch op {
-	case "secret_get", "secret_set", "secret_remove":
-		return executeToolFileOperation(member, id, revision, instance, ToolFileOperation{Op: op, Path: "managed-oauth-" + key, Value: value})
-	default:
-		return nil, ErrDAVInvalidPath
-	}
-}
-
-func executeToolFileOperation(member, id int64, revision, instance string, request ToolFileOperation) (any, error) {
 	switch request.Op {
 	case "list", "stat", "exists", "mkdir", "remove", "rename", "move", "copy", "secret_get", "secret_set", "secret_remove":
 	default:

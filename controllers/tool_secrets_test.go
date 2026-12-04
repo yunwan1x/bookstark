@@ -62,6 +62,7 @@ func TestToolSecretsEncryptAuthorizeAndFollowInstallationLifecycle(t *testing.T)
 		t.Fatal("missing protected key", err)
 	}
 	request("secret_set", "../escape", secret, 400)
+	request("secret_get", "managed-oauth-retired", "", 403)
 	request("secret_set", "too-big", strings.Repeat("x", (1<<20)+1), 413)
 	request("secret_get", "ssh-other", "", 200)
 	original := current.Revision

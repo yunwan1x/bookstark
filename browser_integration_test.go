@@ -52,8 +52,11 @@ func TestAssetDropdownBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "asset_dropdown_browser_test.cjs")
 }
 
-func TestCloudDriveOAuthBrowser(t *testing.T) {
-	runIsolatedBrowser(t, "cloud_drive_oauth_browser_test.cjs")
+func TestCloudDriveBrowser(t *testing.T) {
+	if os.Getenv("BOOKSTARK_CLOUD_TEST_PACKAGE") == "" {
+		t.Skip("set BOOKSTARK_CLOUD_TEST_PACKAGE to the built cloud drive package directory")
+	}
+	runIsolatedBrowser(t, "cloud_drive_browser_test.cjs")
 }
 
 func runIsolatedBrowser(t *testing.T, script string, setup ...func(*testing.T)) {

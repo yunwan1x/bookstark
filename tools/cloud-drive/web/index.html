@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>云盘聚合 — BookStark</title>
+  <title>云盘聚合 — BookStark 无服务端多云盘工作台</title>
   <link rel="stylesheet" href="font-awesome.css">
   <link rel="stylesheet" href="app.css">
 </head>
@@ -71,10 +71,12 @@
           <div class="welcome-icon"><i class="fa fa-cloud"></i></div>
           <h2>云盘聚合工作台</h2>
           <p class="welcome-desc">
-            通过浏览器登录或扫码添加已开放授权的云盘。也可以手动连接 WebDAV、S3、SFTP 或 Alist。
+            纯 <strong>Rust WASM</strong> 无服务端多云盘聚合器：零网关、零 CORS 直连
+            <strong>WebDAV</strong>、<strong>S3 / R2 / OSS</strong>、<strong>SFTP</strong>、<strong>Google Drive</strong>、<strong>OneDrive</strong> 与 <strong>Alist</strong>，
+            全协议支持直连 / SOCKS5 / SSH 跳板三通道与跨源流式直传。
           </p>
           <div class="welcome-features">
-            <span><i class="fa fa-cloud"></i> 浏览器登录与扫码</span>
+            <span><i class="fa fa-bolt"></i> Rust WASM 零网关直连</span>
             <span><i class="fa fa-random"></i> 直连 / SOCKS5 / SSH 跳板</span>
             <span><i class="fa fa-columns"></i> 双栏跨源直传</span>
             <span><i class="fa fa-lock"></i> AES-256-GCM 凭据加密</span>
@@ -207,25 +209,6 @@
     </aside>
   </div>
 
-  <dialog id="cloudOAuthDialog" class="oauth-dialog" aria-labelledby="cloudOAuthTitle">
-    <div class="modal-head"><h3 id="cloudOAuthTitle">添加云盘</h3><button id="cloudOAuthClose" class="icon-btn" type="button" aria-label="关闭"><i class="fa fa-times" aria-hidden="true"></i></button></div>
-    <div class="oauth-body">
-      <div id="cloudOAuthChoices">
-        <fieldset id="cloudOAuthProviders" class="oauth-providers"><legend class="oauth-sr">选择网盘</legend></fieldset>
-        <label id="cloudOAuthMethodRow" class="oauth-method" hidden>授权方式
-          <select id="cloudOAuthMethod"><option value="browser">浏览器授权</option><option value="qr">手机扫码</option></select>
-        </label>
-        <button id="cloudOAuthAdvanced" class="btn btn-sec" type="button">高级设置 · 手动连接</button>
-      </div>
-      <div id="cloudOAuthWaiting" class="oauth-wait" hidden>
-        <img id="cloudOAuthQR" width="180" height="180" alt="网盘授权二维码" hidden>
-        <i id="cloudOAuthBrowserIcon" class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i>
-      </div>
-      <p id="cloudOAuthStatus" class="oauth-status" role="status"></p>
-    </div>
-    <div class="modal-foot"><button id="cloudOAuthCancel" class="btn btn-sec" type="button">取消</button><button id="cloudOAuthContinue" class="btn btn-pri" type="button">连接</button></div>
-  </dialog>
-
   <!-- Modal 1: Add / Edit Storage Source -->
   <div id="sourceModal" class="modal-mask" hidden>
     <div class="modal-card modal-lg" role="dialog" aria-modal="true">
@@ -235,6 +218,7 @@
       </div>
       <form id="sourceForm" class="modal-body">
         <input type="hidden" id="sId">
+        <p id="sourceReconnectNote" class="pop-tip" hidden>此存储源原先使用站点托管授权。请填写新的连接信息后保存。</p>
         <div class="driver-grid" role="tablist">
           <button type="button" class="driver-opt active" data-driver="webdav"><strong>WebDAV</strong><span>坚果云 / NAS</span></button>
           <button type="button" class="driver-opt" data-driver="s3"><strong>S3 / R2</strong><span>OSS / COS / MinIO</span></button>
@@ -347,6 +331,13 @@
           </div>
 
           <!-- Google Drive Fields -->
+          <div class="form-field full-span drv-pane gd-oauth-only" data-drv="gdrive" hidden>
+            <div class="pop-tip credential-guide">
+              <p>用自建 OAuth 应用在授权页选择 Google Drive。把同一应用的 Client ID、Client Secret 和返回的 Refresh Token 填到下方。使用 OpenList 提供的应用时，请先在自己的 OpenList 节点挂载，再选择 Alist 连接。</p>
+              <a href="https://api.oplist.org/" target="_blank" rel="noopener noreferrer">打开授权页 <i class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+              <a href="https://doc.oplist.org/guide/drivers/google_drive" target="_blank" rel="noopener noreferrer">Google Drive 配置步骤</a>
+            </div>
+          </div>
           <div class="form-field drv-pane" data-drv="gdrive" hidden>
             <label for="fGdAuthMode">认证模式</label>
             <select id="fGdAuthMode">
@@ -383,6 +374,13 @@
           </div>
 
           <!-- OneDrive Fields -->
+          <div class="form-field full-span drv-pane" data-drv="onedrive" hidden>
+            <div class="pop-tip credential-guide">
+              <p>在授权页选与你账户一致的 OneDrive 区域，用自建应用获取 Refresh Token。下方填写授权时使用的同一组 Client ID 和 Client Secret。使用 OpenList 提供的应用时，请先在自己的 OpenList 节点挂载，再选择 Alist 连接。</p>
+              <a href="https://api.oplist.org/" target="_blank" rel="noopener noreferrer">打开授权页 <i class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+              <a href="https://doc.oplist.org/guide/drivers/onedrive" target="_blank" rel="noopener noreferrer">OneDrive 配置步骤</a>
+            </div>
+          </div>
           <div class="form-field drv-pane" data-drv="onedrive" hidden>
             <label for="fOdRegion">服务区域</label>
             <select id="fOdRegion">
@@ -412,6 +410,13 @@
           </div>
 
           <!-- Alist Fields -->
+          <div class="form-field full-span drv-pane" data-drv="alist" hidden>
+            <div class="pop-tip credential-guide">
+              <p>先在授权页选择网盘并取得令牌，按对应驱动的说明填入自己的 AList 或 OpenList 后台。挂载成功后，在这里填写节点地址、节点登录信息和挂载路径。</p>
+              <a href="https://api.oplist.org/" target="_blank" rel="noopener noreferrer">OpenList 授权页 <i class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+              <a href="https://alistgo.com/tool/" target="_blank" rel="noopener noreferrer">AList 授权工具</a>
+            </div>
+          </div>
           <div class="form-field full-span drv-pane" data-drv="alist" hidden>
             <label for="fAlistUrl">Alist / OpenList 地址</label>
             <input id="fAlistUrl" type="text" placeholder="http://192.168.1.10:5244 或 https://alist.example.com">
@@ -696,7 +701,6 @@
   <div id="toastRoot" class="toast-root" aria-live="polite"></div>
 
   <script src="transport.js"></script>
-  <script src="oauth.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
