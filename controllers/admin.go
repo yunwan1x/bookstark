@@ -35,7 +35,7 @@ func AdminSystemPage(c *gin.Context) {
 func redactAdminSettings(settings []models.Setting) []models.Setting {
 	result := append([]models.Setting(nil), settings...)
 	for i := range result {
-		if result[i].Key == "smtp_password" {
+		if result[i].Key == "smtp_password" || strings.HasPrefix(result[i].Key, cloudSettingPrefix) {
 			result[i].Value = ""
 		}
 	}
@@ -185,6 +185,10 @@ func UpdateSettings(c *gin.Context) {
 
 	// Validate settings before applying the batch.
 	for k, v := range req {
+		if strings.HasPrefix(k, cloudSettingPrefix) {
+			apiError(c, http.StatusBadRequest, "请在网盘授权页保存配置")
+			return
+		}
 		if k == "guest_default_theme" && !models.IsValidTheme(v) {
 			apiError(c, http.StatusBadRequest, "Invalid guest default theme")
 			return

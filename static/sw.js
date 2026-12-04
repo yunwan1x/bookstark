@@ -209,6 +209,11 @@ self.addEventListener('fetch', function(event) {
     return;
   }
 
+  if (url.pathname === '/tools/cloud-drive/oauth/callback' || url.pathname === '/admin/cloud-drive' || url.pathname === '/api/admin/cloud-drive') {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
+
   // Assistant conversations are private and online-only. Never cache or replay
   // confirmations; invalidate cached lists after a successful draft action.
   if (url.pathname.indexOf('/api/ai/assistant') === 0 || url.pathname.indexOf('/api/ai/tts/') === 0) {

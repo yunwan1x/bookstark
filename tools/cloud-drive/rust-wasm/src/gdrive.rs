@@ -14,6 +14,8 @@ use crate::types::{
 
 #[derive(Deserialize, Clone)]
 pub struct GDriveConfig {
+    #[serde(default, rename = "accessToken")]
+    pub access_token: String,
     #[serde(default = "default_gd_auth", rename = "authMode")]
     pub auth_mode: String, // "oauth" | "service_account"
     #[serde(default, rename = "clientId")]
@@ -140,6 +142,7 @@ fn build_sa_jwt(sa_json: &str, token_uri: &str) -> Result<String, String> {
 }
 
 async fn get_access_token(session_id: &str, cfg: &GDriveConfig) -> Result<String, String> {
+    if !cfg.access_token.is_empty() { return Ok(cfg.access_token.clone()); }
     let now = now_unix_secs();
     if let Some(tok) = GD_TOKENS.with(|m| {
         m.borrow()

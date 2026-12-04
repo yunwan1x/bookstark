@@ -2,6 +2,7 @@ mod alist;
 mod bridge;
 mod gdrive;
 mod http_client;
+mod managed_download;
 mod onedrive;
 mod s3;
 mod sftp;
@@ -208,6 +209,18 @@ pub fn dispatch_message(m: JsValue) {
             close_sftp_session(&id);
             SOURCES.with(|map| {
                 map.borrow_mut().remove(&id);
+            });
+        }
+        "managed-download" => {
+            let req_id = get_str(&m, "reqId");
+            let url = get_str(&m, "url");
+            let provider = get_str(&m, "provider");
+            let max = get_u32(&m, "maxBytes") as usize;
+            wasm_bindgen_futures::spawn_local(async move {
+                match managed_download::read(&id, &provider, &url, max).await {
+                    Ok(bytes) => emit_fs_bytes(&id, &req_id, &bytes, bytes.len() as u64, max > 0 && bytes.len() >= max),
+                    Err(err) => emit_fs_err(&id, &req_id, &err),
+                }
             });
         }
         "fs-req" => {

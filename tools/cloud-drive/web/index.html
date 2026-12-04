@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>云盘聚合 — BookStark 无服务端多云盘工作台</title>
+  <title>云盘聚合 — BookStark</title>
   <link rel="stylesheet" href="font-awesome.css">
   <link rel="stylesheet" href="app.css">
 </head>
@@ -71,12 +71,10 @@
           <div class="welcome-icon"><i class="fa fa-cloud"></i></div>
           <h2>云盘聚合工作台</h2>
           <p class="welcome-desc">
-            纯 <strong>Rust WASM</strong> 无服务端多云盘聚合器：零网关、零 CORS 直连
-            <strong>WebDAV</strong>、<strong>S3 / R2 / OSS</strong>、<strong>SFTP</strong>、<strong>Google Drive</strong>、<strong>OneDrive</strong> 与 <strong>Alist</strong>，
-            全协议支持直连 / SOCKS5 / SSH 跳板三通道与跨源流式直传。
+            通过浏览器登录或扫码添加已开放授权的云盘。也可以手动连接 WebDAV、S3、SFTP 或 Alist。
           </p>
           <div class="welcome-features">
-            <span><i class="fa fa-bolt"></i> Rust WASM 零网关直连</span>
+            <span><i class="fa fa-cloud"></i> 浏览器登录与扫码</span>
             <span><i class="fa fa-random"></i> 直连 / SOCKS5 / SSH 跳板</span>
             <span><i class="fa fa-columns"></i> 双栏跨源直传</span>
             <span><i class="fa fa-lock"></i> AES-256-GCM 凭据加密</span>
@@ -208,6 +206,25 @@
       </div>
     </aside>
   </div>
+
+  <dialog id="cloudOAuthDialog" class="oauth-dialog" aria-labelledby="cloudOAuthTitle">
+    <div class="modal-head"><h3 id="cloudOAuthTitle">添加云盘</h3><button id="cloudOAuthClose" class="icon-btn" type="button" aria-label="关闭"><i class="fa fa-times" aria-hidden="true"></i></button></div>
+    <div class="oauth-body">
+      <div id="cloudOAuthChoices">
+        <fieldset id="cloudOAuthProviders" class="oauth-providers"><legend class="oauth-sr">选择网盘</legend></fieldset>
+        <label id="cloudOAuthMethodRow" class="oauth-method" hidden>授权方式
+          <select id="cloudOAuthMethod"><option value="browser">浏览器授权</option><option value="qr">手机扫码</option></select>
+        </label>
+        <button id="cloudOAuthAdvanced" class="btn btn-sec" type="button">高级设置 · 手动连接</button>
+      </div>
+      <div id="cloudOAuthWaiting" class="oauth-wait" hidden>
+        <img id="cloudOAuthQR" width="180" height="180" alt="网盘授权二维码" hidden>
+        <i id="cloudOAuthBrowserIcon" class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i>
+      </div>
+      <p id="cloudOAuthStatus" class="oauth-status" role="status"></p>
+    </div>
+    <div class="modal-foot"><button id="cloudOAuthCancel" class="btn btn-sec" type="button">取消</button><button id="cloudOAuthContinue" class="btn btn-pri" type="button">连接</button></div>
+  </dialog>
 
   <!-- Modal 1: Add / Edit Storage Source -->
   <div id="sourceModal" class="modal-mask" hidden>
@@ -679,6 +696,7 @@
   <div id="toastRoot" class="toast-root" aria-live="polite"></div>
 
   <script src="transport.js"></script>
+  <script src="oauth.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

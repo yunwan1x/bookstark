@@ -109,7 +109,8 @@ func Setup() *gin.Engine {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	r := gin.Default()
+	r := gin.New()
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{controllers.CloudDriveOAuthCallbackPath}}), gin.Recovery())
 	r.RedirectTrailingSlash = false
 	r.MaxMultipartMemory = 8 << 20 // 8MB
 
@@ -219,6 +220,7 @@ func Setup() *gin.Engine {
 	r.GET("/bookmarks", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.BookmarksPage)
 	// Browser-local creation tools (no server persistence).
 	r.GET("/tools", middleware.OptionalAuth(), middleware.CSRFMiddleware(), controllers.LocalToolsPage)
+	r.GET(controllers.CloudDriveOAuthCallbackPath, middleware.OptionalAuth(), controllers.CloudDriveOAuthCallback)
 	r.GET("/market", middleware.OptionalAuth(), middleware.CSRFMiddleware(), controllers.ToolMarketPage)
 	r.GET("/tools/run/:id", middleware.OptionalAuth(), middleware.CSRFMiddleware(), controllers.ToolRuntimePage)
 	r.GET("/api/tool-package-assets/:token/*filepath", middleware.OptionalAuth(), controllers.ServePublishedToolPackage)
@@ -320,6 +322,7 @@ func Setup() *gin.Engine {
 		auth.POST("/api/tool-installs/:id/data", controllers.WriteToolInstallData)
 		auth.GET("/api/tool-installs/:id/socket", controllers.ToolInstallSocket)
 		auth.POST("/api/tool-installs/:id/files", controllers.ToolInstallFileOperation)
+		auth.POST("/api/tool-installs/:id/cloud-oauth", controllers.CloudDriveToolOAuth)
 		auth.GET("/api/tool-installs/:id/files/*filepath", controllers.ToolInstallFile)
 		auth.PUT("/api/tool-installs/:id/files/*filepath", controllers.ToolInstallFile)
 		// Pages
@@ -640,6 +643,9 @@ func Setup() *gin.Engine {
 			adminPages.GET("/admin/assets/ssh-hosts/:id/files", controllers.AssetFilesHostPage)
 			adminPages.GET("/admin/assets/webdav-servers/:id/files", controllers.AssetWebDAVFilesPage)
 			adminPages.GET("/admin/system", controllers.AdminSystemPage)
+			adminPages.GET("/admin/cloud-drive", controllers.CloudDriveSettingsPage)
+			adminPages.GET("/api/admin/cloud-drive", controllers.CloudDriveAdminSettings)
+			adminPages.POST("/api/admin/cloud-drive", controllers.CloudDriveAdminSettings)
 			adminPages.GET("/admin/tool-market", controllers.ToolMarketSettingsPage)
 			adminPages.GET("/api/tool-market/settings", controllers.ToolMarketSettings)
 			adminPages.PUT("/api/tool-market/settings", controllers.ToolMarketSettings)

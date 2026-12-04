@@ -1,0 +1,102 @@
+#cloudAdmin h1, #cloudAdmin h2, #cloudAdmin h3, #cloudAdmin p { margin: 0; }
+#cloudAdmin h1 { font-size: clamp(27px, 4vw, 34px); font-weight: 720; letter-spacing: -.02em; }
+#cloudAdmin h2 { font-size: 23px; font-weight: 690; }
+#cloudAdmin h3 { font-size: 17px; font-weight: 670; }
+#cloudAdmin .small { font-size: 12px; }
+#cloudAdmin .muted { color: var(--color-text-secondary); }
+#cloudAdmin.page { max-width: 1240px; margin: auto; padding: 25px; }
+#cloudAdmin .intro { margin-bottom: 23px; }
+#cloudAdmin .intro p { margin-top: 4px; }
+#cloudAdmin .layout { display: grid; align-items: start; grid-template-columns: minmax(200px, 285px) minmax(0, 1fr); gap: 17px; }
+#cloudAdmin .panel { background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 13px; min-width: 0; }
+#cloudAdmin .providers h2 { padding: 15px 18px; font-size: 16px; border-bottom: 1px solid var(--color-border); }
+#cloudAdmin .provider-list { display: grid; padding: 6px; gap: 3px; }
+#cloudAdmin .provider {
+  display: flex; width: 100%; align-items: center; gap: 9px; padding: 11px 10px;
+  text-align: left; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-text);
+}
+#cloudAdmin .provider:hover { background: var(--color-bg-hover); }
+#cloudAdmin .provider[aria-pressed=true] { background: var(--color-primary-light); border-color: #c9dcf6; }
+#cloudAdmin .provider strong { flex: 1; font-size: 13px; min-width: 0; white-space: nowrap; }
+#cloudAdmin .mark { width: 30px; height: 30px; flex: 0 0 auto; display: grid; place-items: center; color: white; border-radius: 7px; font-weight: 770; }
+#cloudAdmin .mark.one { background: #1576bc; font-size: 21px; }
+#cloudAdmin .mark.google { background: #eaf2fc; }
+#cloudAdmin .mark.google::before {
+  content: ""; width: 20px; height: 17px;
+  background: conic-gradient(from -22deg at 50% 64%, #e9a300 0deg 120deg, #4285f4 120deg 240deg, #26974a 240deg 360deg);
+  clip-path: polygon(50% 0%, 100% 75%, 86% 100%, 14% 100%, 0% 75%, 50% 0%, 50% 33%, 25% 72%, 75% 72%, 50% 33%);
+}
+#cloudAdmin .mark.disk { background: #2261c6; font-size: 11px; }
+#cloudAdmin .mark.ali { background: #5457c4; }
+#cloudAdmin .mark.baidu { background: #1776af; }
+#cloudAdmin .badge { display: inline-flex; align-items: center; border-radius: 20px; background: #eff2f6; color: #465a71; white-space: nowrap; font-size: 12px; font-weight: 650; padding: 2px 8px; }
+#cloudAdmin .badge.ok { color: #176940; background: #e5f6ed; }
+#cloudAdmin .badge.pending { color: #8d4e09; background: #fff1dc; }
+#cloudAdmin .badge.error { color: #9c3a2b; background: #fdece8; }
+#cloudAdmin .inner { padding: 19px 22px; }
+#cloudAdmin .panel-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 13px; border-bottom: 1px solid var(--color-border); }
+#cloudAdmin .panel-header a { margin-left: auto; }
+#cloudAdmin a { color: #2457b2; text-underline-offset: 3px; }
+#cloudAdmin .fields { display: grid; gap: 14px; padding: 16px 0; }
+#cloudAdmin .field { display: grid; grid-template-columns: 108px minmax(0, 1fr); align-items: start; gap: 9px; }
+#cloudAdmin .field-label { padding-top: 6px; font-weight: 620; }
+#cloudAdmin .control { min-width: 0; }
+#cloudAdmin .control p { color: var(--color-text-secondary); margin-top: 4px; font-size: 12px; }
+#cloudAdmin .row { display: flex; gap: 8px; }
+#cloudAdmin input:not([type=checkbox]), #cloudAdmin select {
+  min-height: 39px; padding: 6px 9px; width: 100%; min-width: 0;
+  border: 1px solid #bdcadd; border-radius: 7px; background: var(--color-bg-card); color: var(--color-text);
+}
+#cloudAdmin input[readonly] { background: var(--color-bg-hover); }
+#cloudAdmin input::placeholder { color: #64768b; }
+#cloudAdmin .btn {
+  min-height: 39px; padding: 6px 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  white-space: nowrap; border: 1px solid #c3d0e0; border-radius: 7px;
+  color: var(--color-text); background: var(--color-bg-card); font-weight: 630;
+}
+#cloudAdmin .btn:hover { background: var(--color-bg-hover); }
+#cloudAdmin .btn.primary { color: white; background: var(--color-primary); border-color: var(--color-primary); }
+#cloudAdmin .btn.primary:hover { background: #1d4fb8; }
+#cloudAdmin .btn.quiet { background: transparent; border-color: transparent; color: var(--color-primary); }
+#cloudAdmin .btn.quiet:hover { background: var(--color-primary-light); }
+#cloudAdmin .btn:disabled { cursor: default; background: #edf1f5; color: #63768b; border-color: #e0e7ef; }
+#cloudAdmin .methods { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 15px; min-height: 39px; }
+#cloudAdmin .methods label { display: inline-flex; align-items: center; gap: 5px; }
+#cloudAdmin .methods input { accent-color: var(--color-primary); }
+#cloudAdmin .inline { color: var(--color-text-secondary); min-height: 19px; font-size: 13px; }
+#cloudAdmin .live-note { margin-top: 12px; padding: 8px 11px; border-radius: 8px; color: #385672; background: #eef5fc; font-size: 13px; }
+#cloudAdmin .error-note { color: #9c3a2b; font-size: 13px; }
+#cloudAdmin .test { padding-top: 14px; border-top: 1px solid var(--color-border); }
+#cloudAdmin .test p { margin-top: 4px; }
+#cloudAdmin .testlist { margin: 9px 0 0; }
+#cloudAdmin .testrow { display: flex; margin: 0; align-items: center; gap: 12px; justify-content: space-between; border-bottom: 1px solid #e8edf3; padding: 8px 0; }
+#cloudAdmin .testrow dd { margin: 0; }
+#cloudAdmin .actions { display: flex; flex-wrap: wrap; gap: 7px; padding-top: 14px; }
+#cloudAdmin .actions .enable { margin-left: auto; }
+#cloudAdmin dialog { background: var(--color-bg-card); padding: 0; border-radius: 12px; border: 1px solid var(--color-border); color: var(--color-text); width: min(94vw, 455px); }
+#cloudAdmin dialog::backdrop { background: #1c2e4978; }
+#cloudAdmin .dialog-body { padding: 21px; }
+#cloudAdmin .dialog-body h2 { margin-bottom: 6px; }
+#cloudAdmin .dialog-body p + p { margin-top: 7px; }
+#cloudAdmin .dialog-actions { padding: 13px 21px; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--color-border); }
+#cloudAdmin .toast { position: fixed; right: 19px; bottom: 18px; padding: 9px 13px; border: 1px solid #a4c8b4; border-radius: 8px; color: #176940; background: #eaf7ef; max-width: calc(100vw - 35px); }
+@media (max-width: 760px) {
+  #cloudAdmin .layout { grid-template-columns: 1fr; gap: 12px; }
+  #cloudAdmin .provider-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #cloudAdmin.page { padding-inline: 13px; }
+  #cloudAdmin .inner { padding-inline: 14px; }
+}
+@media (max-width: 480px) {
+  #cloudAdmin .field { grid-template-columns: 1fr; gap: 3px; }
+  #cloudAdmin .fields { gap: 9px; }
+  #cloudAdmin .field-label { padding-top: 0; }
+  #cloudAdmin .provider { padding: 7px 5px; gap: 5px; }
+  #cloudAdmin .provider strong { font-size: 12px; }
+  #cloudAdmin .mark { width: 22px; height: 22px; }
+  #cloudAdmin .mark.google::before { width: 16px; height: 14px; }
+  #cloudAdmin .badge { font-size: 11px; padding-inline: 6px; }
+  #cloudAdmin .actions .enable { margin-left: 0; }
+}
+
+#cloudAdmin [hidden] { display: none !important; }
+#cloudAdmin .cloud-qr { display: block; width: 172px; height: 172px; margin: 12px auto; }
