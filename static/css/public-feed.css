@@ -318,6 +318,17 @@
 .public-radio-discovery summary::-webkit-details-marker { display:none; }
 .public-radio-discovery summary::after { content:'+'; margin-left:auto; }
 .public-radio-discovery[open] summary::after { content:'−'; }
+.public-radio-view-switch { display:flex; gap:var(--spacing-xs); padding:var(--spacing-xs); margin:var(--spacing-sm) 0; border:1px solid var(--color-border); border-radius:var(--radius-lg); }
+.public-radio-view-switch button { flex:1; min-width:0; min-height:36px; padding:var(--spacing-xs) var(--spacing-sm); border:0; border-radius:var(--radius-md); background:transparent; color:var(--color-text-secondary); font-size:13px; cursor:pointer; }
+.public-radio-view-switch button[aria-pressed="true"] { background:var(--color-primary-light); color:var(--color-primary); font-weight:600; }
+.public-radio-globe { text-align:center; margin-bottom:var(--spacing-sm); }
+.public-radio-globe-surface { position:relative; width:min(100%,184px); margin:0 auto; }
+.public-radio-globe-surface::after { position:absolute; inset:1.5%; border-radius:50%; box-shadow:inset 2px 2px 5px #88c9faad, inset 0 0 1px 1px #83beea70; content:''; pointer-events:none; }
+#publicRadioGlobe { display:block; width:100%; height:auto; aspect-ratio:1; border-radius:50%; cursor:grab; touch-action:pan-y pinch-zoom; }
+#publicRadioGlobe:active { cursor:grabbing; }
+.public-radio-globe-marker { position:absolute; z-index:1; width:14px; height:14px; border:2px solid #fff; border-radius:50%; background:radial-gradient(circle,#fff 0 2px,#0c65ff 2.5px); box-shadow:0 1px 4px #0c274c80; transform:translate(-50%,-50%); pointer-events:none; }
+.public-radio-selected-country { display:inline-flex; align-items:center; gap:var(--spacing-xs); padding-inline-start:var(--spacing-sm); margin-bottom:var(--spacing-xs); border-radius:var(--radius-md); background:var(--color-primary-light); color:var(--color-primary); font-size:12px; font-weight:600; }
+.public-radio-selected-country button { min-width:32px; min-height:32px; justify-content:center; color:inherit; }
 #publicRadioSearch { display:flex; flex-direction:column; gap:var(--spacing-sm); margin-top:var(--spacing-md); }
 .public-radio-query { display:flex; border:1px solid var(--color-border); border-radius:var(--radius-lg); overflow:hidden; }
 .public-radio-query input { min-width:0; width:100%; border:0; background:var(--color-bg-card); color:var(--color-text); padding:var(--spacing-sm); font-size:12px; }
@@ -339,6 +350,7 @@
 @media(max-width:640px) {
  .public-radio { --radio-control-size:44px; }
  #publicRadioPlay { width:44px; height:44px; }
+ .public-radio-view-switch button { min-height:44px; }
  .public-radio-station-row > :is(.public-radio-result,.public-radio-preset,.public-radio-favorite-play) { min-height:52px; }
 }
 #publicRadioMore { padding:var(--spacing-sm); border:0; background:var(--color-primary-light); color:var(--color-primary); border-radius:var(--radius-md); font-size:12px; cursor:pointer; }
