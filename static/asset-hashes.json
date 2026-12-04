@@ -17,7 +17,7 @@
   "static/shortcut-notes.svg": "9f8a7250",
   "static/shortcut-search-192.png": "8cf9fce4",
   "static/shortcut-search.svg": "f65f632e",
-  "static/sw.js": "c5918856",
+  "static/sw.js": "d0efe888",
   "static/images/glass-ribbons.svg": "ca095ff7",
   "static/images/hud-active.svg": "71c8e59a",
   "static/images/hud-document.svg": "1166af03",
@@ -95,7 +95,7 @@
   "static/js/tool-permissions.js": "81dbc7a6",
   "static/js/tool-publish-select.js": "cc063799",
   "static/js/tool-publish.js": "794ac6e6",
-  "static/js/tool-runner.js": "a09bb507",
+  "static/js/tool-runner.js": "5c70d9c9",
   "static/js/topics.js": "963143e8",
   "static/js/trash.js": "81cdd09c",
   "static/js/univer-adapter.js": "4240f747",
@@ -571,7 +571,5 @@
   "static/js/cherry-markdown.js": "013d59bf",
   "static/js/excalidraw/bookstark-adapter.js": "0a9ab852",
   "static/pptist/assets/index-Bn3X26ez.js": "ee961d70",
-  "static/pptist/assets/index-DTDnsxGc.css": "bf59e1af",
-  "static/css/cloud-drive-admin.css": "fd2d55c1",
-  "static/js/cloud-drive-admin.js": "6f1f792c"
+  "static/pptist/assets/index-DTDnsxGc.css": "bf59e1af"
 }

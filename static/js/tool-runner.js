@@ -118,7 +118,7 @@
     mkdir:(name,options={})=>fileRequest('mkdir',name,undefined,{recursive:options.recursive===true}),
     remove:(name,options={})=>fileRequest('remove',name,undefined,{recursive:options.recursive===true}),
     rename:(name,to)=>fileRequest('rename',name,undefined,{to}),move:(name,to)=>fileRequest('move',name,undefined,{to}),
-    copy:(name,to)=>fileRequest('copy',name,undefined,{to})},secrets:{get:name=>fileRequest('secret_get',name),set:(name,value)=>typeof value==='string'&&value.length<=1024*1024?fileRequest('secret_set',name,undefined,{value}):Promise.reject(Error('invalid_secret')),remove:name=>fileRequest('secret_remove',name)},cloudOAuth:body=>fileRequest('cloud_oauth','',undefined,{body})};
+    copy:(name,to)=>fileRequest('copy',name,undefined,{to})},secrets:{get:name=>fileRequest('secret_get',name),set:(name,value)=>typeof value==='string'&&value.length<=1024*1024?fileRequest('secret_set',name,undefined,{value}):Promise.reject(Error('invalid_secret')),remove:name=>fileRequest('secret_remove',name)}};
 
     let socketSequence=0;
     const sockets=new Map();
@@ -235,34 +235,6 @@
    }
    if(packageTool&&!isolated){doc.querySelectorAll('base').forEach(el=>el.remove());const base=doc.createElement('base');const baseHref=new URL('./',new URL(meta.entry||'index.html',location.origin+meta.asset_base)).href;base.href=baseHref;doc.head.prepend(base);if(meta._offline)await inlineOfflineAssets(doc,baseHref);}
    const script=doc.createElement('script');script.textContent='('+storageBootstrap.toString()+')('+json(meta.values||{})+','+json(token)+','+json(location.origin)+','+json(location.origin+meta.asset_base)+');';doc.head.insertBefore(script,policy.nextSibling);
-   const cloudLinks=new Map();
-   async function cloudOAuth(body){
-    if(!body||!['providers','start','status','cancel','open','access','list','download','disconnect'].includes(body.action))throw Error('invalid_action');
-    if(body.action==='open'){
-     const link=cloudLinks.get(body.session);
-     if(!link)throw Error('session_not_found');
-     if(window.BookStarkOpenNativeURL?.(link))return {opened:true};
-     const popup=window.open('about:blank','_blank');
-     if(!popup)return {opened:false};
-     popup.opener=null;popup.location.replace(link);
-     return {opened:true};
-    }
-    const response=await fetchWithCurrentCSRF('/api/tool-installs/'+id+'/cloud-oauth',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Tool-Revision':meta.revision,'X-Tool-Instance':meta.instance},body:JSON.stringify(body)});
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw Error(data.error||'cloud_request_failed');
-    if(body.action==='start'){
-     cloudLinks.clear();
-     if(data.authorize_url){
-      const url=new URL(data.authorize_url);
-      if(url.protocol!=='https:'||url.username||url.password)throw Error('cloud_request_failed');
-      cloudLinks.set(data.session,url.href);
-      delete data.authorize_url;
-     }
-    }else if(body.action==='cancel'||body.action==='status'&&!['waiting','scanned'].includes(data.status)){
-     cloudLinks.delete(body.session);
-    }
-    return data;
-   }
    const sockets=new Map(),closeSockets=()=>{for(const record of sockets.values()){clearTimeout(record.timer);record.ws.close();}sockets.clear();};
    window.addEventListener('pagehide',closeSockets,{once:true});
    window.addEventListener('message',event=>{
@@ -272,11 +244,6 @@
     if(item.op==='runtime-ready'){completeLoading();return;}
     if(item.op==='exit-fullscreen'){if(document.body.classList.contains('tool-runtime-fullscreen'))setFullscreen(false);return;}
     if(item.op==='resource-error'){if(loadPhase==='loading'||loadPhase==='slow')showState('run_resource_failed');return;}
-    if(item.file===true&&item.method==='cloud_oauth'&&Number.isSafeInteger(item.request)){
-     const reply=value=>frame.contentWindow?.postMessage({market:token,fileReply:true,request:item.request,...value},targetOrigin);
-     cloudOAuth(item.options?.body).then(result=>reply({result}),error=>reply({error:error.message||'cloud_request_failed'}));
-     return;
-    }
     if(item.socket===true){
      if(!Number.isSafeInteger(item.id)||item.id<1)return;
      const reply=value=>frame.contentWindow?.postMessage({market:token,socket:true,id:item.id,...value},targetOrigin);

@@ -109,8 +109,7 @@ func Setup() *gin.Engine {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	r := gin.New()
-	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{controllers.CloudDriveOAuthCallbackPath}}), gin.Recovery())
+	r := gin.Default()
 	r.RedirectTrailingSlash = false
 	r.MaxMultipartMemory = 8 << 20 // 8MB
 
@@ -220,7 +219,6 @@ func Setup() *gin.Engine {
 	r.GET("/bookmarks", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.BookmarksPage)
 	// Browser-local creation tools (no server persistence).
 	r.GET("/tools", middleware.OptionalAuth(), middleware.CSRFMiddleware(), controllers.LocalToolsPage)
-	r.GET(controllers.CloudDriveOAuthCallbackPath, middleware.OptionalAuth(), controllers.CloudDriveOAuthCallback)
 	r.GET("/market", middleware.OptionalAuth(), middleware.CSRFMiddleware(), controllers.ToolMarketPage)
 	r.GET("/tools/run/:id", middleware.OptionalAuth(), middleware.CSRFMiddleware(), controllers.ToolRuntimePage)
 	r.GET("/api/tool-package-assets/:token/*filepath", middleware.OptionalAuth(), controllers.ServePublishedToolPackage)
@@ -322,7 +320,6 @@ func Setup() *gin.Engine {
 		auth.POST("/api/tool-installs/:id/data", controllers.WriteToolInstallData)
 		auth.GET("/api/tool-installs/:id/socket", controllers.ToolInstallSocket)
 		auth.POST("/api/tool-installs/:id/files", controllers.ToolInstallFileOperation)
-		auth.POST("/api/tool-installs/:id/cloud-oauth", controllers.CloudDriveToolOAuth)
 		auth.GET("/api/tool-installs/:id/files/*filepath", controllers.ToolInstallFile)
 		auth.PUT("/api/tool-installs/:id/files/*filepath", controllers.ToolInstallFile)
 		// Pages
@@ -643,9 +640,6 @@ func Setup() *gin.Engine {
 			adminPages.GET("/admin/assets/ssh-hosts/:id/files", controllers.AssetFilesHostPage)
 			adminPages.GET("/admin/assets/webdav-servers/:id/files", controllers.AssetWebDAVFilesPage)
 			adminPages.GET("/admin/system", controllers.AdminSystemPage)
-			adminPages.GET("/admin/cloud-drive", controllers.CloudDriveSettingsPage)
-			adminPages.GET("/api/admin/cloud-drive", controllers.CloudDriveAdminSettings)
-			adminPages.POST("/api/admin/cloud-drive", controllers.CloudDriveAdminSettings)
 			adminPages.GET("/admin/tool-market", controllers.ToolMarketSettingsPage)
 			adminPages.GET("/api/tool-market/settings", controllers.ToolMarketSettings)
 			adminPages.PUT("/api/tool-market/settings", controllers.ToolMarketSettings)
@@ -658,11 +652,16 @@ func Setup() *gin.Engine {
 	// Retired routes return 404 even for clients that follow redirects.
 	r.NoRoute(middleware.OptionalAuth(), func(c *gin.Context) {
 		switch c.Request.URL.Path {
-		case "/nav", "/api/bookmarks-grouped", "/api/bookmarks/batch-show-nav", "/api/bookmarks/batch-hide-nav":
+		case "/nav", "/api/bookmarks-grouped", "/api/bookmarks/batch-show-nav", "/api/bookmarks/batch-hide-nav",
+			"/admin/cloud-drive", "/api/admin/cloud-drive", "/tools/cloud-drive/oauth/callback":
 			c.Status(http.StatusNotFound)
 			return
 		}
 		if strings.HasPrefix(c.Request.URL.Path, "/api/bookmarks/") && strings.HasSuffix(c.Request.URL.Path, "/nav-visible") {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		if strings.HasPrefix(c.Request.URL.Path, "/api/tool-installs/") && strings.HasSuffix(c.Request.URL.Path, "/cloud-oauth") {
 			c.Status(http.StatusNotFound)
 			return
 		}

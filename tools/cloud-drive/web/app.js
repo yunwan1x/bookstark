@@ -13,9 +13,6 @@
     sftp: { label: "SFTP", badge: "SFTP", cls: "drv-sftp" },
     gdrive: { label: "Google Drive", badge: "GDrive", cls: "drv-gdrive" },
     onedrive: { label: "OneDrive", badge: "OneDrive", cls: "drv-onedrive" },
-    "115": { label: "115 网盘", badge: "115", cls: "drv-onedrive" },
-    aliyun: { label: "阿里云盘", badge: "阿里云盘", cls: "drv-s3" },
-    baidu: { label: "百度网盘", badge: "百度网盘", cls: "drv-webdav" },
     alist: { label: "Alist", badge: "Alist", cls: "drv-alist" },
   };
 
@@ -165,8 +162,6 @@
       this.paneA = { sourceId: null, path: "/", entries: [], loading: false, query: "", selected: null };
       this.paneB = { sourceId: null, path: "/", entries: [], loading: false };
       this.mountedSignatures = new Map();
-      this.cloudAccessExpiry = new Map();
-      this.expiredSources = new Set();
       this.sourceRuntimeProxy = new Map(); // sourceId -> resolved proxyCfg with secrets
       this.queue = []; // { id, label, pct, status, speedText, error }
       this.previewBlobUrl = null;
@@ -179,10 +174,6 @@
       this.reqSeq = 0;
       this.pendingReqs = new Map();
       this.dials = new Map();
-      this.oauth = new window.CloudDriveOAuth(
-        (provider, method, connection, existing) => this.connectAuthorizedSource(provider, method, connection, existing),
-        driver => this.openSourceModal(null, driver),
-      );
 
       this.initWorker();
       this.initUI();
@@ -190,9 +181,8 @@
       this.renderSources();
       this.renderFavs();
       this.startAutoLockWatcher();
-      if (this.sources.length > 0) {
-        this.selectSourceA(this.sources[0].id, "/");
-      }
+      const initialSource = this.sources.find((source) => !source.oauthConnection);
+      if (initialSource) this.selectSourceA(initialSource.id, "/");
     }
 
     isVaultId(id) {
@@ -371,7 +361,6 @@
 
       const drv = source.driver;
       let driverCfg = { driver: drv };
-      if (source.oauthConnection) return { driverCfg: { driver: drv, region: source.region }, proxyCfg };
       if (drv === "webdav") {
         driverCfg = {
           driver: "webdav",
@@ -447,15 +436,10 @@
     async ensureMounted(sourceId, force = false) {
       const source = this.sources.find((s) => s.id === sourceId);
       if (!source) throw new Error("存储源不存在");
+      if (source.oauthConnection) throw new Error("请编辑该存储源并填写连接信息");
       const sig = String(source.updatedAt || 0);
-      if (!force && this.mountedSignatures.get(sourceId) === sig &&
-          (!source.oauthConnection || this.cloudAccessExpiry.get(sourceId) > Date.now() + 60_000)) return;
+      if (!force && this.mountedSignatures.get(sourceId) === sig) return;
       const { driverCfg, proxyCfg } = await this.buildRuntimeConfig(source);
-      if (source.oauthConnection) {
-        const credential = await this.oauth.request({ action: "access", connection: source.oauthConnection });
-        driverCfg.accessToken = credential.access;
-        this.cloudAccessExpiry.set(sourceId, credential.expires_at * 1000);
-      }
       this.sourceRuntimeProxy.set(sourceId, proxyCfg);
       await this.sendWorkerReq({ type: "source-mount", id: sourceId, ...driverCfg });
       this.mountedSignatures.set(sourceId, sig);
@@ -476,55 +460,15 @@
           ...params,
         });
       }
-      const source = this.sources.find(s => s.id === sourceId);
-      if (this.isReadOnlyCloud(sourceId)) {
-        const connection = source.oauthConnection;
-        if (op === "test" || op === "list") return this.oauth.request({ action: "list", connection, path: params.path || "/" });
-        if (op === "read") {
-          const file = await this.oauth.request({ action: "download", connection, path: params.path });
-          return this.sendWorkerReq({ type: "managed-download", id: sourceId, provider: source.oauthProvider, url: file.url, maxBytes: params.maxBytes || 0 });
-        }
-        throw new Error("当前网盘授权仅提供浏览和下载");
-      }
       await this.ensureMounted(sourceId);
       return this.sendWorkerReq({ type: "fs-req", id: sourceId, op, ...params });
-    }
-
-    isReadOnlyCloud(id) {
-      const source = this.sources.find(item => item.id === id);
-      return Boolean(source?.oauthConnection && window.CloudOAuthProviders[source.oauthProvider]?.readOnly);
-    }
-
-    addCloudSource(driver = "webdav") {
-      if (!window.BookStark?.cloudOAuth) return this.openSourceModal(null, driver);
-      this.oauth.open(driver === "gdrive" || driver === "onedrive" ? driver : "", null, driver);
-    }
-
-    async connectAuthorizedSource(provider, method, connection, existing) {
-      const service = window.CloudOAuthProviders[provider];
-      const source = {
-        ...(existing || {}), id: existing?.id || uid(), name: existing?.name || service.name,
-        driver: service.driver, region: service.region || "global", proxyType: "direct",
-        oauthProvider: provider, oauthMethod: method, oauthConnection: connection, updatedAt: Date.now(),
-      };
-      const path = existing && this.paneA.sourceId === existing.id ? this.paneA.path : "/";
-      if (existing) this.sources = this.sources.map(item => item.id === existing.id ? source : item);
-      else this.sources.push(source);
-      saveJson(SOURCES_KEY, this.sources);
-      this.mountedSignatures.delete(source.id);
-      this.cloudAccessExpiry.delete(source.id);
-      this.expiredSources.delete(source.id);
-      if (existing?.oauthConnection) this.oauth.request({ action: "disconnect", connection: existing.oauthConnection }).catch(() => {});
-      this.renderSources();
-      await this.selectSourceA(source.id, path);
-      if (!this.expiredSources.has(source.id)) toast(source.name + " 已连接", "ok");
     }
 
     // =========================================================================
     // UI Wiring
     // =========================================================================
     initUI() {
-      $("btnAddSource").onclick = () => this.addCloudSource();
+      $("btnAddSource").onclick = () => this.openSourceModal(null, "webdav");
       $("btnAddVault").onclick = () => this.openVaultCreateModal();
       $("btnCloseVaultCreate").onclick = () => ($("vaultCreateModal").hidden = true);
       $("btnCancelVaultCreate").onclick = () => ($("vaultCreateModal").hidden = true);
@@ -567,7 +511,7 @@
         e.preventDefault();
         this.submitVaultChangePassword();
       };
-      $("btnMobileAdd").onclick = () => this.addCloudSource();
+      $("btnMobileAdd").onclick = () => this.openSourceModal(null, "webdav");
       $("btnMobileMenu").onclick = () => this.toggleMobileSidebar();
       $("sidebarBackdrop").onclick = () => this.toggleMobileSidebar(false);
       $("btnMobileSearch").onclick = () => {
@@ -575,8 +519,7 @@
       };
 
       document.querySelectorAll(".js-quick-add").forEach((btn) => {
-        btn.onclick = () => ["gdrive", "onedrive"].includes(btn.dataset.driver)
-          ? this.addCloudSource(btn.dataset.driver) : this.openSourceModal(null, btn.dataset.driver);
+        btn.onclick = () => this.openSourceModal(null, btn.dataset.driver);
       });
 
       // Source Modal
@@ -750,7 +693,9 @@
         const card = document.createElement("div");
         card.className = "source-card" + (isActive ? " active" : "");
         const sub =
-          s.driver === "s3"
+          s.oauthConnection
+            ? "需要重新配置"
+            : s.driver === "s3"
             ? s.bucket || s.endpoint
             : s.driver === "sftp"
             ? (s.user ? s.user + "@" : "") + s.host
@@ -772,14 +717,13 @@
           '<div class="sc-foot">' +
           '<span class="sc-sub">' + escapeHtml(sub) + "</span>" +
           '<div class="sc-acts">' +
-          '<button type="button" class="sc-act-btn js-edit" title="' + (s.oauthConnection ? "重新授权" : "编辑") + '"><i class="fa ' + (s.oauthConnection ? "fa-key" : "fa-pencil") + '"></i></button>' +
+          '<button type="button" class="sc-act-btn js-edit" title="编辑"><i class="fa fa-pencil"></i></button>' +
           '<button type="button" class="sc-act-btn del js-del" title="删除"><i class="fa fa-trash"></i></button>' +
           "</div></div>";
 
         card.onclick = (e) => {
           if (e.target.closest(".js-edit")) {
-            if (s.oauthConnection) this.oauth.open(s.oauthProvider, s, s.driver);
-            else this.openSourceModal(s);
+            this.openSourceModal(s);
             return;
           }
           if (e.target.closest(".js-del")) {
@@ -876,8 +820,7 @@
     }
 
     openVaultCreateModal() {
-      const writable = this.sources.filter(source => !this.isReadOnlyCloud(source.id));
-      if (!writable.length) {
+      if (!this.sources.length) {
         toast("请先至少添加一个底层云盘存储源（如 Alist / Google Drive / WebDAV）", "err");
         return;
       }
@@ -890,10 +833,10 @@
       $("vA3").value = "";
       $("vEncryptNames").checked = true;
       $("vRememberPw").checked = false;
-      $("vBaseSource").innerHTML = writable
+      $("vBaseSource").innerHTML = this.sources
         .map((s) => '<option value="' + escapeHtml(s.id) + '">' + escapeHtml(s.name + " (" + (DRIVER_META[s.driver]?.badge || s.driver) + ")") + "</option>")
         .join("");
-      if (writable.some(source => source.id === this.paneA.sourceId)) {
+      if (this.paneA.sourceId && !this.isVaultId(this.paneA.sourceId)) {
         $("vBaseSource").value = this.paneA.sourceId;
       }
       $("vaultCreateModal").hidden = false;
@@ -1241,15 +1184,17 @@
         '<i class="fa fa-cloud"></i> ' + (source ? "编辑云盘存储源" : "添加云盘存储源");
       $("sId").value = source ? source.id : "";
       $("sName").value = source ? source.name : "";
-      const drv = source ? source.driver : defaultDriver;
+      const drv = source ? (Object.hasOwn(DRIVER_META, source.driver) ? source.driver : "alist") : defaultDriver;
       this.setModalDriver(drv);
+      $("sourceReconnectNote").hidden = !source?.oauthConnection;
 
       // Clear secret inputs
       ["fDavPass", "fS3Sk", "fSftpPass", "fSftpKey", "fSftpPassphrase", "fGdClientSecret", "fGdRefreshToken", "fGdSaJson", "fOdClientSecret", "fOdRefreshToken", "fAlistPass", "fProxyPass", "fJumpPass", "fJumpKey", "fJumpPassphrase"].forEach((id) => {
         const el = $(id);
         if (el) {
           el.value = "";
-          if (source) el.placeholder = "已加密保存（留空保持不变）";
+          el.dataset.defaultPlaceholder ??= el.placeholder;
+          el.placeholder = source && !source.oauthConnection ? "已加密保存（留空保持不变）" : el.dataset.defaultPlaceholder;
         }
       });
 
@@ -1457,23 +1402,12 @@
 
     async deleteSource(id) {
       if (!confirm("确定移除该存储源配置及加密凭据？")) return;
-      const source = this.sources.find(item => item.id === id);
-      if (source?.oauthConnection) {
-        try {
-          await this.oauth.request({ action: "disconnect", connection: source.oauthConnection });
-        } catch (_) {
-          toast("无法移除网盘授权，请联网后重试", "err");
-          return;
-        }
-      }
       this.sources = this.sources.filter((s) => s.id !== id);
       this.favs = this.favs.filter((f) => f.sourceId !== id);
       saveJson(SOURCES_KEY, this.sources);
       saveJson(FAVS_KEY, this.favs);
       this.worker.postMessage({ type: "source-unmount", id });
       this.mountedSignatures.delete(id);
-      this.cloudAccessExpiry.delete(id);
-      this.expiredSources.delete(id);
       for (const k of ["pass", "s3_sk", "sftp_key", "sftp_passphrase", "gd_secret", "gd_rt", "gd_sa", "od_secret", "od_rt", "proxy_pw", "jump_pw", "jump_key", "jump_pass"]) {
         await secretRemove("cd_" + id + "_" + k);
       }
@@ -1491,6 +1425,11 @@
     // Directory Listing & Dual Pane
     // =========================================================================
     async selectSourceA(sourceId, path = "/") {
+      const source = this.sources.find((s) => s.id === sourceId);
+      if (source?.oauthConnection) {
+        this.openSourceModal(source);
+        return;
+      }
       this.paneA.sourceId = sourceId;
       this.paneA.query = "";
       $("searchInputA").value = "";
@@ -1502,7 +1441,7 @@
       this.renderSources();
 
       const v = this.getVault(sourceId);
-      const src = v ? this.sources.find((s) => s.id === v.baseSourceId) : this.sources.find((s) => s.id === sourceId);
+      const src = v ? this.sources.find((s) => s.id === v.baseSourceId) : source;
       $("vaultBanner").hidden = !v;
       if (v) {
         $("vaultBannerText").textContent =
@@ -1521,9 +1460,8 @@
         mp.textContent = meta.badge;
         mp.className = "proto-tag " + meta.cls;
         mp.hidden = false;
-        const chTxt = src.oauthConnection
-          ? this.isReadOnlyCloud(src.id) ? "账号授权 · 浏览和下载" : "账号授权"
-          : src.proxyType === "socks5"
+        const chTxt =
+          src.proxyType === "socks5"
             ? "SOCKS5 代理 · Rust WASM"
             : src.proxyType === "ssh"
             ? "SSH 跳板 · Rust WASM"
@@ -1546,9 +1484,7 @@
         pane.entries = Array.isArray(res.entries) ? res.entries : [];
       } catch (err) {
         pane.entries = [];
-        const source = this.sources.find(item => item.id === pane.sourceId);
-        if (source?.oauthConnection && /reauthorize|HTTP 401/.test(err.message || "")) this.expiredSources.add(source.id);
-        else toast("加载目录失败：" + (err.message === "cloud_request_failed" ? "网盘请求失败，请重试" : err.message || err), "err");
+        toast("加载目录失败：" + ((err && err.message) || err), "err");
       } finally {
         pane.loading = false;
         this.renderBreadcrumb(paneKey);
@@ -1605,29 +1541,8 @@
     renderPane(paneKey) {
       const pane = paneKey === "B" ? this.paneB : this.paneA;
       const host = $(paneKey === "B" ? "fileListB" : "fileListA");
-      const readOnly = this.isReadOnlyCloud(pane.sourceId);
-      const expired = this.expiredSources.has(pane.sourceId);
-      if (paneKey === "A") {
-        $("btnUploadA").hidden = $("btnMkdirA").hidden = readOnly || expired;
-      }
       if (pane.loading) {
         host.innerHTML = '<div class="empty-state"><div class="spinner"></div><span>正在读取云盘目录…</span></div>';
-        return;
-      }
-      if (expired) {
-        const row = document.createElement("div");
-        row.className = "oauth-expired";
-        row.append("授权已失效，重新授权后即可访问文件。");
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "btn btn-pri";
-        button.textContent = "重新授权";
-        button.onclick = () => {
-          const source = this.sources.find(item => item.id === pane.sourceId);
-          if (source) this.oauth.open(source.oauthProvider, source, source.driver);
-        };
-        row.append(button);
-        host.replaceChildren(row);
         return;
       }
       const query = paneKey === "A" ? pane.query : "";
@@ -1664,18 +1579,15 @@
       table.innerHTML =
         '<thead><tr><th>名称</th><th>大小</th><th class="col-time">修改时间</th><th class="col-acts" style="text-align:right;">操作</th></tr></thead><tbody></tbody>';
       const tbody = table.querySelector("tbody");
-      const other = paneKey === "A" ? this.paneB : this.paneA;
-      const quickCopy = this.dualPane && other.sourceId && !this.isReadOnlyCloud(other.sourceId);
-      const hasWritableSource = this.sources.some(source => !this.isReadOnlyCloud(source.id));
 
       for (const item of items) {
         const ico = fileIconInfo(item);
         const tr = document.createElement("tr");
         tr.className = "file-row" + (paneKey === "A" && pane.selected && pane.selected.path === item.path ? " selected" : "");
         const copyQuickBtn =
-          !item.isDir && quickCopy
+          !item.isDir && this.dualPane
             ? '<button type="button" class="icon-btn js-copy-other" title="直传到另一栏"><i class="fa fa-exchange"></i></button>'
-            : !item.isDir && hasWritableSource
+            : !item.isDir
             ? '<button type="button" class="icon-btn js-copy" title="跨源复制"><i class="fa fa-exchange"></i></button>'
             : "";
         tr.innerHTML =
@@ -1686,8 +1598,8 @@
           '<td class="col-acts"><div class="row-acts">' +
           (!item.isDir ? '<button type="button" class="icon-btn js-dl" title="下载"><i class="fa fa-download"></i></button>' : "") +
           copyQuickBtn +
-          (readOnly ? "" : '<button type="button" class="icon-btn js-ren" title="重命名"><i class="fa fa-pencil"></i></button>' +
-          '<button type="button" class="icon-btn js-del" title="删除"><i class="fa fa-trash"></i></button>') +
+          '<button type="button" class="icon-btn js-ren" title="重命名"><i class="fa fa-pencil"></i></button>' +
+          '<button type="button" class="icon-btn js-del" title="删除"><i class="fa fa-trash"></i></button>' +
           "</div></td>";
 
         tr.onclick = (e) => {
@@ -1778,7 +1690,7 @@
           const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
           $("inspPreviewBox").innerHTML = '<textarea id="inspTextEditor" class="insp-text-editor"></textarea>';
           $("inspTextEditor").value = text;
-          $("inspEditorBar").hidden = this.isReadOnlyCloud(sourceId);
+          $("inspEditorBar").hidden = false;
           $("inspTruncatedNote").hidden = !res.truncated;
         } else if (mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(entry.name)) {
           this.previewBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
@@ -1923,15 +1835,11 @@
       this.copyPending = { srcSourceId, entry };
       $("copySrcLabel").textContent = this.getEntityName(srcSourceId) + " : " + entry.path;
       const allTargets = [
-        ...this.sources.filter(s => !this.isReadOnlyCloud(s.id)).map((s) => ({ id: s.id, label: s.name })),
+        ...this.sources.map((s) => ({ id: s.id, label: s.name })),
         ...this.vaults
           .filter((v) => this.unlockedVaults.has(v.id))
           .map((v) => ({ id: v.id, label: "🔒 " + v.name + "（自动加密）" })),
       ];
-      if (!allTargets.length) {
-        toast("请添加一个可写入的目标云盘", "err");
-        return;
-      }
       const sel = $("copyDstSource");
       sel.innerHTML = allTargets
         .map((t) => '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.label) + "</option>")

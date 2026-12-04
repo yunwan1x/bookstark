@@ -16,6 +16,9 @@ import (
 	"bookstark/services/cctvlive"
 )
 
+// Keep retired cloud OAuth secrets out of the generic settings API.
+const retiredCloudOAuthSettingPrefix = "cloud_drive_oauth_v1_"
+
 func AdminSystemPage(c *gin.Context) {
 	settings, err := models.GetAllSettingsDetailed()
 	if err != nil {
@@ -35,7 +38,7 @@ func AdminSystemPage(c *gin.Context) {
 func redactAdminSettings(settings []models.Setting) []models.Setting {
 	result := append([]models.Setting(nil), settings...)
 	for i := range result {
-		if result[i].Key == "smtp_password" || strings.HasPrefix(result[i].Key, cloudSettingPrefix) {
+		if result[i].Key == "smtp_password" || strings.HasPrefix(result[i].Key, retiredCloudOAuthSettingPrefix) {
 			result[i].Value = ""
 		}
 	}
@@ -185,8 +188,8 @@ func UpdateSettings(c *gin.Context) {
 
 	// Validate settings before applying the batch.
 	for k, v := range req {
-		if strings.HasPrefix(k, cloudSettingPrefix) {
-			apiError(c, http.StatusBadRequest, "请在网盘授权页保存配置")
+		if strings.HasPrefix(k, retiredCloudOAuthSettingPrefix) {
+			apiError(c, http.StatusBadRequest, "此配置项已停用")
 			return
 		}
 		if k == "guest_default_theme" && !models.IsValidTheme(v) {
