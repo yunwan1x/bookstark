@@ -35,6 +35,8 @@
  window.addEventListener('pageshow',e=>{if(e.persisted)startClock();});
  const audio=document.getElementById('publicRadioAudio'); if(!audio)return;
  const play=document.getElementById('publicRadioPlay'),volume=document.getElementById('publicRadioVolume'),status=document.getElementById('publicRadioStatus');
+ const volumeControl=document.getElementById('publicRadioVolumeControl'),volumeToggle=document.getElementById('publicRadioVolumeToggle'),volumePanel=document.getElementById('publicRadioVolumePanel'),volumeValue=document.getElementById('publicRadioVolumeValue');
+ const volumeIcon=volumeToggle.querySelector('i'),volumeFormat=new Intl.NumberFormat(locale,{style:'percent'});
  const currentName=document.getElementById('publicRadioCurrent'),currentFavorite=document.getElementById('publicRadioFavorite'),favoriteList=document.getElementById('publicRadioFavorites'),cacheNote=document.getElementById('publicRadioCacheNote');
  const favoritesKey='bookstark:radio-favorites:v1';
  const presets=[{id:'rsc_de',name:'Swiss Classic',tags:t('radio_classical')},{id:'rsj',name:'Swiss Jazz',tags:t('radio_jazz')},{id:'rsp',name:'Swiss Pop',tags:t('radio_pop')}].map(station=>({...station,country:'CH',url:'https://stream.srg-ssr.ch/srgssr/'+station.id+'/mp3/128',builtin:true}));
@@ -67,6 +69,30 @@
  }catch(_){}
  try{favorites=parseFavorites(localStorage.getItem(favoritesKey));}catch(_){storageError();}
  function save(){try{localStorage.setItem('bookstark:public-radio',JSON.stringify({station:current.id,selected:current.builtin?null:current,volume:audio.volume}));}catch(_){storageError();}}
+ function renderVolume(){
+  const value=Number(volume.value),label=volumeFormat.format(value);
+  volumeValue.textContent=label;
+  volume.setAttribute('aria-valuetext',label);
+  volumeIcon.className='fa-solid '+(value===0?'fa-volume-xmark':value<0.5?'fa-volume-low':'fa-volume-high');
+ }
+ function setVolumeOpen(open){
+  volumePanel.hidden=!open;
+  volumeToggle.setAttribute('aria-expanded',String(open));
+ }
+ volumeToggle.addEventListener('click',()=>setVolumeOpen(volumePanel.hidden));
+ document.addEventListener('click',event=>{
+  if(!volumePanel.hidden&&!volumeControl.contains(event.target))setVolumeOpen(false);
+ });
+ volumeControl.addEventListener('focusout',event=>{
+  if(event.relatedTarget&&!volumeControl.contains(event.relatedTarget))setVolumeOpen(false);
+ });
+ volumeControl.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||volumePanel.hidden)return;
+  event.preventDefault();
+  volumeToggle.focus();
+  setVolumeOpen(false);
+ });
+ renderVolume();
  function renderStars(){
   currentFavorite.dataset.radioSave=current.url;
   document.querySelectorAll('[data-radio-save]').forEach(button=>{
@@ -134,7 +160,7 @@
  document.getElementById('publicRadioFindStations').addEventListener('click',()=>{setPanel(1);document.getElementById('publicRadioQuery').focus();});
  currentFavorite.addEventListener('click',()=>toggleFavorite(current));
  play.addEventListener('click',()=>active?stop():start());
- volume.addEventListener('input',()=>{audio.volume=Number(volume.value);save();});
+ volume.addEventListener('input',()=>{audio.volume=Number(volume.value);renderVolume();save();});
  audio.addEventListener('playing',()=>{if(active){clearTimeout(timeout);render('playing');}});
  audio.addEventListener('waiting',()=>{if(active)waitForStream();});audio.addEventListener('error',failed);audio.addEventListener('ended',()=>stop());
  window.addEventListener('storage',event=>{if(event.key!==favoritesKey)return;try{favorites=parseFavorites(event.newValue);renderFavorites();}catch(_){storageError();}});
@@ -210,6 +236,6 @@
  form.addEventListener('submit',e=>{e.preventDefault();search();});
  genre.addEventListener('change',()=>search());
  more.addEventListener('click',()=>search(true));
- window.addEventListener('pagehide',()=>{searchVersion++;searchAbort?.abort();stop();});
+ window.addEventListener('pagehide',()=>{searchVersion++;searchAbort?.abort();setVolumeOpen(false);stop();});
  window.addEventListener('pageshow',e=>{if(e.persisted){if(results.getAttribute('aria-busy')==='true'){results.setAttribute('aria-busy','false');searchStatus.textContent=t('radio_search_hint');}}});
 })();
