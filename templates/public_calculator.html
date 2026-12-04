@@ -1,0 +1,47 @@
+{{define "public-calculator"}}
+<section class="public-calculator" aria-labelledby="publicCalculatorHeading">
+ <h2 id="publicCalculatorHeading"><i class="fa-solid fa-calculator" aria-hidden="true"></i>{{call .T "public.calculator_title"}}</h2>
+ <form id="publicCalculator">
+  <div class="public-calculator-modes" role="group" aria-label="{{call .T "public.calculator_angle_mode"}}">
+   <button type="button" data-calc-angle="deg" aria-label="{{call .T "public.calculator_degrees"}}" aria-pressed="true">DEG</button>
+   <button type="button" data-calc-angle="rad" aria-label="{{call .T "public.calculator_radians"}}" aria-pressed="false">RAD</button>
+  </div>
+  <div class="public-calculator-display">
+   <input id="publicCalculatorExpression" type="text" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="{{call .T "public.calculator_expression"}}">
+   <output id="publicCalculatorResult" for="publicCalculatorExpression" aria-live="polite" aria-atomic="true">0</output>
+  </div>
+  <div class="public-calculator-keys">
+   <button type="button" class="is-function" data-calc-key="sin(">sin</button>
+   <button type="button" class="is-function" data-calc-key="cos(">cos</button>
+   <button type="button" class="is-function" data-calc-key="tan(">tan</button>
+   <button type="button" class="is-function" data-calc-key="log(">log</button>
+   <button type="button" class="is-function" data-calc-key="ln(">ln</button>
+   <button type="button" class="is-function" data-calc-key="(">(</button>
+   <button type="button" class="is-function" data-calc-key=")">)</button>
+   <button type="button" class="is-function" data-calc-key="π">π</button>
+   <button type="button" class="is-function" data-calc-key="²" aria-label="{{call .T "public.calculator_square"}}">x²</button>
+   <button type="button" class="is-function" data-calc-key="√" aria-label="{{call .T "public.calculator_root"}}">√</button>
+   <button type="button" data-calc-key="7">7</button>
+   <button type="button" data-calc-key="8">8</button>
+   <button type="button" data-calc-key="9">9</button>
+   <button type="button" class="is-operator" data-calc-key="÷">÷</button>
+   <button type="button" class="is-operator" data-calc-key="clear" aria-label="{{call .T "public.calculator_clear"}}">AC</button>
+   <button type="button" data-calc-key="4">4</button>
+   <button type="button" data-calc-key="5">5</button>
+   <button type="button" data-calc-key="6">6</button>
+   <button type="button" class="is-operator" data-calc-key="×">×</button>
+   <button type="button" class="is-operator" data-calc-key="−">−</button>
+   <button type="button" data-calc-key="1">1</button>
+   <button type="button" data-calc-key="2">2</button>
+   <button type="button" data-calc-key="3">3</button>
+   <button type="button" class="is-operator" data-calc-key="+">+</button>
+   <button type="submit" class="is-equals" aria-label="{{call .T "public.calculator_equals"}}">=</button>
+  </div>
+  <div class="public-calculator-bottom">
+   <button type="button" data-calc-key="0">0</button>
+   <button type="button" data-calc-key=".">.</button>
+   <button type="button" class="is-operator" data-calc-key="backspace" aria-label="{{call .T "public.calculator_backspace"}}"><i class="fa-solid fa-delete-left" aria-hidden="true"></i></button>
+  </div>
+ </form>
+</section>
+{{end}}

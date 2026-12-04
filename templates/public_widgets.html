@@ -79,6 +79,7 @@
  <audio id="publicRadioAudio" preload="none"></audio>
  {{if .RadioURL}}<div class="public-radio-footer"><a href="{{.RadioURL}}" target="_blank" rel="noopener noreferrer">{{call .T "public.radio_full"}} ↗</a></div>{{end}}
  </section>
+ {{template "public-calculator" .}}
  <section class="public-clock"><h2><i class="fa-solid fa-globe" aria-hidden="true"></i>{{call .T "public.world_clock"}}</h2>
  <div class="public-clock-row" data-clock-zone="Asia/Shanghai">{{template "public-clock-dial" .}}<div class="public-clock-details"><div class="public-clock-city"><i aria-hidden="true"></i><span>{{call .T "public.beijing"}}</span></div><time>--:--</time><small><span data-clock-date></span><span data-clock-period></span></small></div></div>
  <div class="public-clock-row" data-clock-zone="Europe/London">{{template "public-clock-dial" .}}<div class="public-clock-details"><div class="public-clock-city"><i aria-hidden="true"></i><span>{{call .T "public.london"}}</span></div><time>--:--</time><small><span data-clock-date></span><span data-clock-period></span></small></div></div>
