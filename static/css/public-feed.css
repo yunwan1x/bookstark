@@ -218,6 +218,125 @@
 .public-visit-chart { display:block; width:100%; margin-top:var(--spacing-lg); color:var(--color-primary); }
 .public-info .public-widget-caption { margin-top:var(--spacing-xs); font-size:11px; }
 .public-info .public-widget-footnote { margin-top:var(--spacing-sm); font-size:10px; }
+
+.public-info .public-calculator {
+ --calc-ink:var(--color-text);
+ --calc-line:var(--color-border);
+ --calc-emphasis-line:var(--color-primary-border);
+ --calc-display:var(--color-bg-hover);
+ --calc-key:var(--color-bg-card);
+ --calc-function:var(--color-bg-hover);
+ --calc-operator:var(--color-primary-light);
+ --calc-blue:var(--color-primary);
+ padding:12px 9px 16px;
+ color:var(--calc-ink);
+ border-color:var(--calc-emphasis-line);
+ border-radius:11px;
+}
+[data-theme-style="light"] .public-info .public-calculator {
+ --calc-ink:#091c43;
+ --calc-line:#dce6f4;
+ --calc-emphasis-line:#b5cae8;
+ --calc-display:#f8fafc;
+ --calc-key:#fcfdff;
+ --calc-function:#f2f5fa;
+ --calc-operator:#deebfc;
+ --calc-blue:#006cef;
+}
+.public-info .public-calculator h2 {
+ gap:10px;
+ margin:0 8px 16px;
+ font-size:20px;
+ font-weight:750;
+ line-height:1.35;
+}
+.public-info .public-calculator h2 i { color:inherit; }
+.public-calculator-modes { display:flex; gap:5px; margin:0 3px 10px; }
+.public-calculator-modes button {
+ min-width:57px;
+ min-height:30px;
+ padding:2px 8px;
+ border:1px solid transparent;
+ border-radius:9px;
+ background:var(--calc-operator);
+ color:var(--calc-ink);
+ font-family:inherit;
+ font-size:14px;
+ font-weight:600;
+ line-height:1.35;
+ cursor:pointer;
+}
+.public-calculator-display {
+ display:flex;
+ flex-direction:column;
+ justify-content:space-between;
+ gap:4px;
+ min-height:86px;
+ margin-bottom:12px;
+ padding:8px 10px 7px;
+ border:1px solid var(--calc-emphasis-line);
+ border-radius:8px;
+ background:var(--calc-display);
+}
+.public-calculator-display:focus-within { border-color:var(--calc-blue); }
+#publicCalculatorExpression {
+ width:100%;
+ min-width:0;
+ min-height:25px;
+ padding:0;
+ border:0;
+ background:transparent!important;
+ box-shadow:none!important;
+ color:inherit;
+ font:inherit;
+ font-size:16px;
+ font-weight:500;
+ font-variant-numeric:tabular-nums;
+}
+#publicCalculatorExpression:focus-visible { outline:none; }
+.public-calculator-display output {
+ display:block;
+ text-align:right;
+ overflow-wrap:anywhere;
+ font-size:35px;
+ font-weight:780;
+ font-variant-numeric:tabular-nums;
+ line-height:1.08;
+}
+.public-calculator-display output.is-long { font-size:19px; }
+.public-calculator-display output.is-error { color:var(--color-danger-hover); font-size:13px; font-weight:600; line-height:1.35; }
+.public-calculator-keys, .public-calculator-bottom { display:grid; gap:4px; }
+.public-calculator-keys { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.public-calculator-bottom { grid-template-columns:minmax(0,2fr) minmax(0,1.08fr) minmax(0,1.48fr); margin-top:6px; }
+.public-calculator :is(.public-calculator-keys,.public-calculator-bottom) button {
+ min-width:0;
+ min-height:36px;
+ padding:0;
+ border:1px solid var(--calc-line);
+ border-radius:7px;
+ background:var(--calc-key);
+ color:var(--calc-ink);
+ font-family:inherit;
+ font-size:16px;
+ font-weight:650;
+ line-height:1;
+ cursor:pointer;
+}
+.public-calculator button.is-function { background:var(--calc-function); }
+.public-calculator button.is-operator { background:var(--calc-operator); }
+.public-calculator button.is-equals,
+.public-calculator-modes button[aria-pressed="true"] {
+ border-color:var(--calc-blue);
+ background:var(--calc-blue);
+ color:var(--color-on-primary);
+}
+.public-calculator button:hover { filter:brightness(.96); }
+.public-calculator button:active { filter:brightness(.9); }
+@media (max-width:640px) {
+ .public-calculator-modes button { min-height:38px; }
+ .public-calculator :is(.public-calculator-keys,.public-calculator-bottom) button { min-height:44px; }
+}
+
 .public-radio { --radio-control-size:36px; --radio-player-padding:var(--spacing-md); }
 .public-radio select { height:36px; font-size:12px; }
 .public-radio [hidden] { display:none!important; }

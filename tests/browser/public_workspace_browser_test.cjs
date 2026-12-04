@@ -56,7 +56,7 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
 
   await page.goto(origin+'/shares?type=book');
   assert.equal(await page.locator('.public-book-card').count(),4);
-  assert.equal(await page.locator('.public-info>section').count(),4);
+  assert.equal(await page.locator('.public-info>section').count(),5);
   assert.equal(await page.locator('#marketShortcuts').count(),0,'removed My tools card stays absent');
   assert.equal(await page.locator('.public-tools-card .local-tool-grid a').count(),6);
   assert.ok(await page.evaluate(()=>document.querySelector('#publicSearch').getBoundingClientRect().top>=document.querySelector('.public-nav').getBoundingClientRect().bottom));
@@ -79,6 +79,41 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   const one=await page.locator('.public-book-card').boundingBox(), grid=await page.locator('.public-items-book').boundingBox();
   assert.ok(one.width<grid.width*.6,'single book must not stretch');
   await navigate(page.locator('.public-nav a').nth(1));assert.equal(new URL(page.url()).searchParams.get('keyword'),null);
+  const calculator=page.locator('.public-calculator');
+  const expression=calculator.locator('#publicCalculatorExpression');
+  const answer=calculator.locator('#publicCalculatorResult');
+  const keys=calculator.locator('.public-calculator-keys button');
+  assert.deepEqual(await keys.allTextContents(),['sin','cos','tan','log','ln','(',')','π','x²','√','7','8','9','÷','AC','4','5','6','×','−','1','2','3','+','=']);
+  assert.equal(await answer.textContent(),'0');
+  const pressCalculatorKey=key=>calculator.locator(`button[data-calc-key="${key}"]`).click();
+  for(const key of ['sin(','3','0',')','²','+','√','8','1'])await pressCalculatorKey(key);
+  await calculator.locator('button[type=submit]').click();
+  assert.equal(await answer.textContent(),'9.25','the reference expression evaluates in degree mode');
+  await pressCalculatorKey('×');await pressCalculatorKey('2');
+  await calculator.locator('button[type=submit]').click();assert.equal(await answer.textContent(),'18.5','operators continue from the previous result');
+  await pressCalculatorKey('clear');assert.equal(await expression.inputValue(),'');
+  for(const [value,wanted] of [
+   ['log(100)+ln(e)','3'],['cos(60)+tan(45)','1.5'],['2(3+4)-3²','5'],['2^3^2','512'],['2^-2','0.25'],
+   ['0.1+0.2','0.3'],['1÷0','除数不能为 0'],['√(-1)','数值超出函数定义域'],
+   ['tan(90)','数值超出函数定义域'],['sin(30','请检查数字、运算符和括号'],['1e500','数值超出计算范围'],
+  ]){
+   await expression.fill(value);await expression.press('Enter');
+   assert.equal(await answer.textContent(),wanted,value);
+  }
+  await calculator.locator('[data-calc-angle=rad]').click();
+  await expression.fill('sin(π/2)');await expression.press('=');
+  assert.equal(await answer.textContent(),'1');
+  await calculator.locator('[data-calc-angle=deg]').click();
+  assert.equal(await answer.textContent(),'0.0274121335920443','switching angle units updates the result');
+  await expression.fill('2+3');await expression.press('Enter');
+  await expression.press('+');await expression.press('4');await expression.press('Enter');
+  assert.equal(await answer.textContent(),'9','hardware keyboard continues from the previous result');
+  await expression.fill('12');await pressCalculatorKey('backspace');assert.equal(await expression.inputValue(),'1');
+  await expression.press('Escape');assert.equal(await answer.textContent(),'0');
+  await page.setViewportSize({width:320,height:850});
+  assert.ok(await keys.evaluateAll(buttons=>buttons.every(button=>button.getBoundingClientRect().height>=44&&button.getBoundingClientRect().width>=44)),'five columns fit 44px touch targets at 320px');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'calculator does not cause mobile overflow');
+  await page.setViewportSize({width:1440,height:1080});
   // Real timezone calculation, including DST and date differences.
   for(const instant of ['2026-11-20T12:30:00Z','2026-07-20T23:30:00Z']){
    await page.clock.install({time:new Date(instant)});
