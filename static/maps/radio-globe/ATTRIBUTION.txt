@@ -6,3 +6,6 @@ They are licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
 countries.json contains simplified country boundaries and label positions
 from Natural Earth 1:110m Admin 0 Countries v5.1.2 (public domain),
 https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/.
+It also uses label positions for countries and regions whose simplified geometry covers less than 15,000 km².
+Other points come from Natural Earth's 1:50m Admin 0 Tiny Countries layer (public domain),
+https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-0-details/.

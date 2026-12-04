@@ -49,10 +49,21 @@
      data-texture="/static/maps/radio-globe/earth-day-clouds.jpg?v={{assetVer "/static/maps/radio-globe/earth-day-clouds.jpg"}}"
      data-countries="/static/maps/radio-globe/countries.json?v={{assetVer "/static/maps/radio-globe/countries.json"}}">
  <p id="publicRadioGlobeStatus" role="status" class="public-widget-caption" hidden></p>
- <div class="public-radio-globe-surface" hidden>
+ <div id="publicRadioGlobeStage" class="public-radio-globe-stage" hidden>
+ <div class="public-radio-globe-surface">
  <canvas id="publicRadioGlobe" width="184" height="184" tabindex="0" aria-label="{{call .T "public.radio_globe_view"}}" aria-describedby="publicRadioGlobeHint"></canvas>
+ <div class="public-radio-globe-points" aria-hidden="true"></div>
  <span id="publicRadioGlobeMarker" class="public-radio-globe-marker" aria-hidden="true" hidden></span>
  <span id="publicRadioGlobeHint" class="sr-only">{{call .T "public.radio_globe_hint"}}</span>
+ </div>
+ <div class="public-radio-globe-zoom">
+ <button id="publicRadioGlobeZoomIn" type="button" aria-label="{{call .T "public.radio_globe_zoom_in"}}" title="{{call .T "public.radio_globe_zoom_in"}}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+ <button id="publicRadioGlobeZoomOut" type="button" aria-label="{{call .T "public.radio_globe_zoom_out"}}" title="{{call .T "public.radio_globe_zoom_out"}}" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+ </div>
+ </div>
+ <div id="publicRadioGlobeChoices" class="public-radio-globe-choices" role="group" aria-label="{{call .T "public.radio_globe_candidates"}}" hidden>
+ <div id="publicRadioGlobeOptions" class="public-radio-globe-options"></div>
+ <button id="publicRadioGlobeDismiss" type="button" class="row-action" aria-label="{{call .T "public.radio_globe_dismiss"}}" title="{{call .T "public.radio_globe_dismiss"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
  </div>
  </div>
  <div id="publicRadioSelectedCountry" class="public-radio-selected-country" hidden>

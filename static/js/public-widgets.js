@@ -152,7 +152,10 @@
  document.getElementById('publicRadioFavoriteQuery').addEventListener('input',renderFavorites);
  document.getElementById('publicRadioFavoriteSearch').addEventListener('submit',event=>{event.preventDefault();renderFavorites();});
  const tabs=[document.getElementById('publicRadioFavoritesTab'),document.getElementById('publicRadioDiscoverTab')];
- function setPanel(index){tabs.forEach((tab,i)=>{tab.setAttribute('aria-selected',String(i===index));tab.tabIndex=i===index?0:-1;document.getElementById(tab.getAttribute('aria-controls')).hidden=i!==index;});}
+ function setPanel(index){
+  tabs.forEach((tab,i)=>{tab.setAttribute('aria-selected',String(i===index));tab.tabIndex=i===index?0:-1;document.getElementById(tab.getAttribute('aria-controls')).hidden=i!==index;});
+  if(index===0)closeGlobeChoices();
+ }
  tabs.forEach((tab,index)=>{
   tab.addEventListener('click',()=>setPanel(index));
   tab.addEventListener('keydown',event=>{let next;if(event.key==='ArrowRight'||event.key==='ArrowLeft')next=1-index;else if(event.key==='Home')next=0;else if(event.key==='End')next=1;else return;event.preventDefault();setPanel(next);tabs[next].focus();});
@@ -178,6 +181,7 @@
  const countryLabel=document.getElementById('publicRadioSelectedCountryName');
  const countryItem=code=>({value:code,label:code?countryNames.of(code):t('radio_all_countries'),meta:code});
  function selectCountry(code,coordinates){
+  closeGlobeChoices();
   countryCode=code;
   countryLabel.textContent=code?countryNames.of(code):'';
   countrySelection.hidden=!code;
@@ -226,12 +230,48 @@
  const listView=document.getElementById('publicRadioListView');
  const globeView=document.getElementById('publicRadioGlobeView');
  const globePanel=document.getElementById('publicRadioGlobePanel');
+ const globeStage=document.getElementById('publicRadioGlobeStage');
  const globeCanvas=document.getElementById('publicRadioGlobe');
  const globeStatus=document.getElementById('publicRadioGlobeStatus');
+ const globeChoices=document.getElementById('publicRadioGlobeChoices');
+ const globeOptions=document.getElementById('publicRadioGlobeOptions');
+ function closeGlobeChoices(restoreFocus=false){
+  if(globeChoices.hidden)return;
+  globeChoices.hidden=true;
+  globeOptions.replaceChildren();
+  if(restoreFocus)globeCanvas.focus();
+ }
+ function pickGlobeCountry(candidates,keyboard){
+  closeGlobeChoices();
+  if(candidates.length===1){
+   selectCountry(candidates[0].code,candidates[0].coordinates);
+   return;
+  }
+  if(!candidates.length)return;
+  for(const {code,coordinates} of candidates){
+   const button=document.createElement('button');
+   button.type='button';
+   button.textContent=countryNames.of(code);
+   button.addEventListener('click',event=>{
+    selectCountry(code,coordinates);
+    if(event.detail===0)globeCanvas.focus();
+   });
+   globeOptions.append(button);
+  }
+  globeChoices.hidden=false;
+  if(keyboard)globeOptions.firstElementChild.focus();
+ }
+ document.getElementById('publicRadioGlobeDismiss').addEventListener('click',event=>closeGlobeChoices(event.detail===0));
+ globePanel.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||globeChoices.hidden)return;
+  event.preventDefault();
+  closeGlobeChoices(true);
+ });
  function setGlobeView(open){
   listView.setAttribute('aria-pressed',String(!open));
   globeView.setAttribute('aria-pressed',String(open));
   globePanel.hidden=!open;
+  if(!open)closeGlobeChoices();
  }
  listView.addEventListener('click',()=>setGlobeView(false));
  globeView.addEventListener('click',async()=>{
@@ -242,10 +282,9 @@
   globeStatus.textContent=t('radio_globe_loading');
   try{
    const {createRadioGlobe}=await import(globePanel.dataset.module);
-   const marker=document.getElementById('publicRadioGlobeMarker');
-   globe=await createRadioGlobe(globeCanvas,marker,globePanel.dataset.texture,globePanel.dataset.countries,selectCountry);
+   globe=await createRadioGlobe(globeStage,globePanel.dataset.texture,globePanel.dataset.countries,{onPick:pickGlobeCountry,onMove:closeGlobeChoices});
    globe.selectCountry(countryCode);
-   globeCanvas.parentElement.hidden=false;
+   globeStage.hidden=false;
    globeStatus.hidden=true;
   }catch(_){
    globeStatus.textContent=t('radio_globe_error');
