@@ -1,14 +1,15 @@
 (() => {
   'use strict';
-  const $ = id => document.getElementById(id);
+  const section = document.getElementById('cloud-drive');
+  const $ = id => document.getElementById('cloud-' + id);
   const endpoint = '/api/admin/cloud-drive';
   const providers = {
-    onedrive: {name:'OneDrive', icon:'one', mark:'☁', label:'Client ID', portal:'https://entra.microsoft.com/'},
-    'onedrive-china': {name:'OneDrive 世纪互联', icon:'one', mark:'☁', label:'Client ID', portal:'https://portal.azure.cn/'},
-    gdrive: {name:'Google Drive', icon:'google', mark:'', label:'Client ID', portal:'https://console.cloud.google.com/'},
-    '115': {name:'115 网盘', icon:'disk', mark:'115', label:'应用 ID', portal:'https://open.115.com/', qr:true},
-    aliyun: {name:'阿里云盘', icon:'ali', mark:'阿', label:'应用 ID', portal:'https://www.alipan.com/developer', qr:true},
-    baidu: {name:'百度网盘', icon:'baidu', mark:'百', label:'App Key', portal:'https://yun.baidu.com/open/platform'},
+    onedrive: {name:'OneDrive', icon:'fa-solid fa-cloud', label:'Client ID', portal:'https://entra.microsoft.com/'},
+    'onedrive-china': {name:'OneDrive 世纪互联', icon:'fa-solid fa-cloud', label:'Client ID', portal:'https://portal.azure.cn/'},
+    gdrive: {name:'Google Drive', icon:'fa-solid fa-folder', label:'Client ID', portal:'https://console.cloud.google.com/auth/overview'},
+    '115': {name:'115 网盘', icon:'fa-solid fa-hard-drive', label:'应用 ID', portal:'https://open.115.com/', qr:true},
+    aliyun: {name:'阿里云盘', icon:'fa-solid fa-cloud', label:'应用 ID', portal:'https://www.alipan.com/developer', qr:true},
+    baidu: {name:'百度网盘', icon:'fa-solid fa-paw', label:'App Key', portal:'https://pan.baidu.com/union/console/applist'},
   };
   const regionIDs = {one:'onedrive', 'one-cn':'onedrive-china'};
   const errors = {
@@ -28,8 +29,10 @@
   let oneRegion = 'onedrive';
   let session = null;
   let pending = false;
+  let loading = false;
   let toastTimer;
   const dialog = $('actionDialog');
+  const guides = section.querySelectorAll('[data-cloud-guide]');
 
   async function request(body) {
     const options = {cache:'no-store'};
@@ -45,7 +48,8 @@
   }
 
   function text(el, value, tone = '') {
-    el.className = 'badge' + (tone ? ' ' + tone : '');
+    const badge = {ok:'badge-green', pending:'badge-amber', error:'badge-red'};
+    el.className = 'badge ' + (badge[tone] || 'badge-gray');
     el.textContent = value;
   }
 
@@ -62,23 +66,29 @@
   }
 
   function drawProviders() {
-    $('providerList').replaceChildren(...[oneRegion,'gdrive','115','aliyun','baidu'].map(id => {
+    const ids = [oneRegion,'gdrive','115','aliyun','baidu'];
+    const list = $('providerList');
+    const restoreFocus = list.contains(document.activeElement);
+    list.replaceChildren(...ids.map(id => {
       const p = providers[id];
       const button = document.createElement('button');
-      button.type = 'button'; button.className = 'provider';
+      button.type = 'button'; button.className = 'cloud-provider';
       button.setAttribute('aria-pressed', String(id === active));
-      const icon = document.createElement('span');
-      icon.className = 'mark ' + p.icon;
+      const icon = document.createElement('i');
+      icon.className = p.icon + ' fa-fw';
       icon.setAttribute('aria-hidden','true');
-      icon.textContent = p.mark;
       const label = document.createElement('strong');
-      label.textContent = p.icon === 'one' ? 'OneDrive' : p.name;
+      label.textContent = id === oneRegion ? 'OneDrive' : p.name;
       const badge = document.createElement('span');
       text(badge,...state(records[id]));
       button.append(icon,label,badge);
       button.onclick = () => selectProvider(id);
       return button;
     }));
+    if (restoreFocus) list.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+    const select = $('providerSelect');
+    select.replaceChildren(...ids.map(id => new Option(providers[id].name, id)));
+    select.value = active;
   }
 
   function dirty() {
@@ -104,8 +114,10 @@
     $('providerTitle').textContent = provider.name;
     text($('providerState'),...state(record));
     $('portal').href = provider.portal;
-    $('regionRow').hidden = provider.icon !== 'one';
-    $('tenantRow').hidden = provider.icon !== 'one';
+    for (const guide of guides) guide.hidden = guide.dataset.cloudGuide !== active;
+    $('fields').disabled = !record;
+    $('regionRow').hidden = active !== oneRegion;
+    $('tenantRow').hidden = active !== oneRegion;
     $('region').value = oneRegion === 'onedrive-china' ? 'one-cn' : 'one';
     $('qrRow').hidden = !provider.qr;
     $('callback').value = record?.callback || '';
@@ -135,7 +147,7 @@
     if (id === active || pending) return;
     if (dirty() && !window.confirm('放弃当前未保存的配置？')) return;
     active = id;
-    if (providers[id].icon === 'one') oneRegion = id;
+    if (id.startsWith('onedrive')) oneRegion = id;
     render();
   }
 
@@ -253,6 +265,11 @@
     event.target.value = oneRegion === 'onedrive-china' ? 'one-cn' : 'one';
     selectProvider(id);
   };
+  $('providerSelect').onchange = event => {
+    const id = event.target.value;
+    event.target.value = active;
+    selectProvider(id);
+  };
   $('test').onclick = () => {
     prepareDialog('测试 ' + providers[active].name + ' 授权','使用测试账号完成授权和根目录验证。');
     $('confirm').textContent = '打开浏览器授权';
@@ -277,9 +294,20 @@
     session = null;
     if (test?.handle) request({action:'cancel',session:test.handle}).catch(() => {});
   });
+  async function loadSettings() {
+    if (!section.open || loading || Object.keys(records).length) return;
+    loading = true;
+    try {
+      const data = await request();
+      records = Object.fromEntries(data.providers.map(item => [item.id,item]));
+      render();
+    } catch (error) {
+      feedback(error.message,true);
+    } finally {
+      loading = false;
+    }
+  }
   render();
-  request().then(data => {
-    records = Object.fromEntries(data.providers.map(item => [item.id,item]));
-    render();
-  }).catch(error => feedback(error.message,true));
+  section.addEventListener('toggle', loadSettings);
+  loadSettings();
 })();

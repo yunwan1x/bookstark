@@ -1,0 +1,50 @@
+{{define "admin-cloud-drive-guides"}}
+<div data-cloud-guide="onedrive" hidden>
+    <ol>
+        <li>登录 Microsoft Entra 管理中心，进入「应用注册 → 新注册」。按要接入的账号选择受支持的账户类型。仅限本组织时，将概览里的「目录（租户）ID」填到本页的「租户」。</li>
+        <li>在「身份验证」中添加 <strong>Web</strong> 平台，粘贴本页的 HTTPS 回调地址。在「证书和密码」中新建客户端密码，复制密码的<strong>值</strong>。</li>
+        <li>在「API 权限」中添加 Microsoft Graph 的<strong>委派权限</strong> <code>Files.ReadWrite.All</code>。如果组织限制用户自行同意，请让租户管理员授予同意。将「应用程序（客户端）ID」和密码值填回本页。</li>
+    </ol>
+    <p class="cloud-guide-links"><a href="https://learn.microsoft.com/zh-cn/graph/auth-register-app-v2" target="_blank" rel="noopener noreferrer">应用注册与密钥</a><a href="https://learn.microsoft.com/zh-cn/graph/permissions-reference#filesreadwriteall" target="_blank" rel="noopener noreferrer">Graph 委派权限</a></p>
+</div>
+<div data-cloud-guide="onedrive-china" hidden>
+    <ol>
+        <li>用世纪互联组织账号登录 Azure 中国门户。在中国租户的 Microsoft Entra「应用注册」中新建应用，记下应用程序（客户端）ID 和目录（租户）ID。</li>
+        <li>添加 <strong>Web</strong> 平台并登记本页的 HTTPS 回调地址。新建客户端密码，复制密码的<strong>值</strong>。</li>
+        <li>在中国云的 Microsoft Graph 中添加<strong>委派权限</strong> <code>Files.ReadWrite.All</code>。如需租户管理员同意，请先在中国租户里完成。将客户端 ID、密码值、租户 ID 填回本页，并选择「世纪互联」。</li>
+    </ol>
+    <p class="cloud-guide-links"><a href="https://learn.microsoft.com/zh-cn/graph/deployments" target="_blank" rel="noopener noreferrer">Microsoft Graph 国家云说明</a><a href="https://learn.microsoft.com/zh-cn/graph/auth-register-app-v2" target="_blank" rel="noopener noreferrer">应用注册步骤</a></p>
+</div>
+<div data-cloud-guide="gdrive" hidden>
+    <ol>
+        <li>在 Google Cloud Console 创建或选择项目，启用 <strong>Google Drive API</strong>，在 Google Auth Platform 配置品牌信息和受众。外部应用处于测试状态时，先把用于联调的 Google 账号加入测试用户。</li>
+        <li>在「数据访问」中声明 <code>https://www.googleapis.com/auth/drive</code> 和 <code>https://www.googleapis.com/auth/userinfo.email</code>。完整 Drive 范围属于受限权限，面向外部用户正式开放时按 Google 要求完成验证。</li>
+        <li>在「客户端」创建类型为 <strong>Web 应用</strong>的 OAuth 客户端，将本页的 HTTPS 回调地址加入已获授权的重定向 URI。将客户端 ID 和客户端密钥填回本页。</li>
+    </ol>
+    <p class="cloud-guide-links"><a href="https://developers.google.com/workspace/guides/configure-oauth-consent?hl=zh-cn" target="_blank" rel="noopener noreferrer">同意屏幕与测试用户</a><a href="https://developers.google.com/identity/protocols/oauth2/web-server?hl=zh-cn" target="_blank" rel="noopener noreferrer">Web 应用 OAuth</a><a href="https://developers.google.com/workspace/drive/api/guides/api-specific-auth?hl=zh-cn" target="_blank" rel="noopener noreferrer">Drive 权限与验证</a></p>
+</div>
+<div data-cloud-guide="115" hidden>
+    <ol>
+        <li>在 115 生活开放平台申请个人或企业开发者入驻。审核通过后，进入「应用管理」创建应用，填入站点域名，按用途申请目录读取、文件下载等权限并提交审核。</li>
+        <li>使用审核通过的应用，按官方授权码模式登记本页的 HTTPS 回调地址。将应用 ID 和应用密钥填回本页。</li>
+        <li>需要扫码时，勾选「同时允许手机扫码」，并确认应用具备官方手机扫码授权能力。</li>
+    </ol>
+    <p class="cloud-guide-links"><a href="https://115.com/115115/T853224.html" target="_blank" rel="noopener noreferrer">115 入驻与创建应用</a><a href="https://www.yuque.com/115yun/open/okr2cq0wywelscpe" target="_blank" rel="noopener noreferrer">授权码模式</a><a href="https://www.yuque.com/115yun/open/shtpzfhewv5nag11" target="_blank" rel="noopener noreferrer">手机扫码授权</a></p>
+</div>
+<div data-cloud-guide="aliyun" hidden>
+    <ol>
+        <li>使用已实名认证的阿里云盘账号登录阿里云盘开发者门户，提交开发者入驻申请。按门户的接入流程申请应用，并等待平台审批。</li>
+        <li>在应用配置中登记本页的 HTTPS 回调地址。BookStark 请求用户基本信息 <code>user:base</code> 和文件读取 <code>file:all:read</code>，申请时确认这些权限已开放。</li>
+        <li>将该应用的 ID 和密钥填回本页。需要阿里云盘 App 扫码授权时，勾选「同时允许手机扫码」。</li>
+    </ol>
+    <p class="cloud-guide-links"><a href="https://www.yuque.com/aliyundrive/zpfszx/btw0tw" target="_blank" rel="noopener noreferrer">阿里云盘接入流程</a><a href="https://terms.alicdn.com/legal-agreement/terms/c_end_product_protocol/20230417091441833/20230417091441833.html" target="_blank" rel="noopener noreferrer">开发者入驻说明</a></p>
+</div>
+<div data-cloud-guide="baidu" hidden>
+    <ol>
+        <li>登录百度网盘开放平台并完成开发者认证，在控制台创建「软件」应用。按平台要求完成应用审核，确认应用具备网盘账号授权及文件读取权限。</li>
+        <li>进入「应用详情 → 安全设置」，把本页的 HTTPS 回调地址加入 OAuth 授权回调地址。平台提示回调地址修改后可能需要最多一小时生效。</li>
+        <li>将应用的 <strong>App Key</strong> 和 <strong>SecretKey</strong> 填回本页。BookStark 使用授权码模式，请求 <code>basic,netdisk</code>，并在连接测试中实际读取根目录。</li>
+    </ol>
+    <p class="cloud-guide-links"><a href="https://pan.baidu.com/union/doc/使用入门/创建应用/" target="_blank" rel="noopener noreferrer">百度网盘创建应用</a><a href="https://pan.baidu.com/union/doc/使用入门/接入授权/授权回调地址/" target="_blank" rel="noopener noreferrer">回调地址设置</a><a href="https://pan.baidu.com/union/doc/使用入门/接入授权/授权码模式/" target="_blank" rel="noopener noreferrer">授权码模式</a></p>
+</div>
+{{end}}

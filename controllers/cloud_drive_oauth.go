@@ -122,7 +122,7 @@ func cloudSummary(c *gin.Context, id string, s cloudAppSetting) cloudTestStatus 
 
 func CloudDriveSettingsPage(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	c.HTML(200, "cloud_drive_settings.html", commonData(c, "admin"))
+	c.Redirect(http.StatusFound, "/admin/system?tab=settings#cloud-drive")
 }
 
 type cloudRequest struct {
