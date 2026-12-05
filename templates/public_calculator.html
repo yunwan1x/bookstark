@@ -2,25 +2,53 @@
 <section class="public-calculator" aria-labelledby="publicCalculatorHeading">
  <h2 id="publicCalculatorHeading"><i class="fa-solid fa-calculator" aria-hidden="true"></i>{{call .T "public.calculator_title"}}</h2>
  <form id="publicCalculator">
-  <div class="public-calculator-modes" role="group" aria-label="{{call .T "public.calculator_angle_mode"}}">
-   <button type="button" data-calc-angle="deg" aria-label="{{call .T "public.calculator_degrees"}}" aria-pressed="true">DEG</button>
-   <button type="button" data-calc-angle="rad" aria-label="{{call .T "public.calculator_radians"}}" aria-pressed="false">RAD</button>
+  <div class="public-calculator-modes">
+   <div class="public-calculator-angles" role="group" aria-label="{{call .T "public.calculator_angle_mode"}}">
+    <button type="button" data-calc-angle="deg" aria-label="{{call .T "public.calculator_degrees"}}" aria-pressed="true">DEG</button>
+    <button type="button" data-calc-angle="rad" aria-label="{{call .T "public.calculator_radians"}}" aria-pressed="false">RAD</button>
+   </div>
+   <button id="publicCalculatorShift" type="button" aria-pressed="false">SHIFT</button>
   </div>
   <div class="public-calculator-display">
    <input id="publicCalculatorExpression" type="text" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="{{call .T "public.calculator_expression"}}">
-   <output id="publicCalculatorResult" for="publicCalculatorExpression" aria-live="polite" aria-atomic="true">0</output>
+   <div id="publicCalculatorOperands" hidden>
+    <div class="public-calculator-operation">
+     <span id="publicCalculatorNotation"></span>
+     <button id="publicCalculatorCloseOperands" type="button" aria-label="{{call .T "public.calculator_close_operands"}}" title="{{call .T "public.calculator_close_operands"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </div>
+    <div class="public-calculator-operands">
+     <label>
+      <span id="publicCalculatorLowerLabel">{{call .T "public.calculator_lower"}}</span>
+      <input id="publicCalculatorLower" type="text" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false">
+     </label>
+     <label id="publicCalculatorUpperField">
+      <span>{{call .T "public.calculator_upper"}}</span>
+      <input id="publicCalculatorUpper" type="text" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false">
+     </label>
+     <div class="public-calculator-function">
+      <div><label for="publicCalculatorFunction">{{call .T "public.calculator_function"}}</label><button type="button" data-calc-key="variable" aria-label="{{call .T "public.calculator_variable"}}">x</button></div>
+      <input id="publicCalculatorFunction" type="text" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false">
+     </div>
+    </div>
+   </div>
+   <output id="publicCalculatorResult" for="publicCalculatorExpression publicCalculatorLower publicCalculatorUpper publicCalculatorFunction" aria-live="polite" aria-atomic="true">0</output>
   </div>
   <div class="public-calculator-keys">
-   <button type="button" class="is-function" data-calc-key="sin(">sin</button>
-   <button type="button" class="is-function" data-calc-key="cos(">cos</button>
-   <button type="button" class="is-function" data-calc-key="tan(">tan</button>
-   <button type="button" class="is-function" data-calc-key="log(">log</button>
-   <button type="button" class="is-function" data-calc-key="ln(">ln</button>
+   <button type="button" class="is-function" data-calc-key="sin(" data-shift-key="sin⁻¹(" data-shift-label="sin⁻¹">sin</button>
+   <button type="button" class="is-function" data-calc-key="cos(" data-shift-key="cos⁻¹(" data-shift-label="cos⁻¹">cos</button>
+   <button type="button" class="is-function" data-calc-key="tan(" data-shift-key="tan⁻¹(" data-shift-label="tan⁻¹">tan</button>
+   <button type="button" class="is-function" data-calc-key="log(" data-shift-key="pow10(" data-shift-label="10ˣ">log</button>
+   <button type="button" class="is-function" data-calc-key="ln(" data-shift-key="exp(" data-shift-label="eˣ">ln</button>
    <button type="button" class="is-function" data-calc-key="(">(</button>
    <button type="button" class="is-function" data-calc-key=")">)</button>
    <button type="button" class="is-function" data-calc-key="π">π</button>
-   <button type="button" class="is-function" data-calc-key="²" aria-label="{{call .T "public.calculator_square"}}">x²</button>
-   <button type="button" class="is-function" data-calc-key="√" aria-label="{{call .T "public.calculator_root"}}">√</button>
+   <button type="button" class="is-function" data-calc-key="²" aria-label="{{call .T "public.calculator_square"}}" data-shift-key="³" data-shift-label="x³" data-shift-description="{{call .T "public.calculator_cube"}}">x²</button>
+   <button type="button" class="is-function" data-calc-key="√" aria-label="{{call .T "public.calculator_root"}}" data-shift-key="∛" data-shift-label="³√" data-shift-description="{{call .T "public.calculator_cube_root"}}">√</button>
+   <button type="button" class="is-function" data-calc-key="^" aria-label="{{call .T "public.calculator_power"}}" data-shift-key="ⁿ√" data-shift-label="ⁿ√x" data-shift-description="{{call .T "public.calculator_nth_root"}}">xʸ</button>
+   <button type="button" class="is-function" data-calc-key="!" aria-label="{{call .T "public.calculator_factorial"}}" data-shift-key="sum" data-shift-label="Σ" data-shift-description="{{call .T "public.calculator_sum"}}">x!</button>
+   <button type="button" class="is-function" data-calc-key="abs(" aria-label="{{call .T "public.calculator_absolute"}}" data-shift-key="⁻¹" data-shift-label="1/x" data-shift-description="{{call .T "public.calculator_reciprocal"}}">|x|</button>
+   <button type="button" class="is-function" data-calc-key="%" aria-label="{{call .T "public.calculator_percent"}}" data-shift-key=" mod " data-shift-label="mod" data-shift-description="{{call .T "public.calculator_modulo"}}">%</button>
+   <button type="button" class="is-function" data-calc-key="integral" aria-label="{{call .T "public.calculator_integral"}}" aria-controls="publicCalculatorOperands" data-shift-key="derivative" data-shift-label="d/dx" data-shift-description="{{call .T "public.calculator_derivative"}}">∫</button>
    <button type="button" data-calc-key="7">7</button>
    <button type="button" data-calc-key="8">8</button>
    <button type="button" data-calc-key="9">9</button>
