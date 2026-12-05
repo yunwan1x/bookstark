@@ -83,7 +83,7 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   const expression=calculator.locator('#publicCalculatorExpression');
   const answer=calculator.locator('#publicCalculatorResult');
   const keys=calculator.locator('.public-calculator-keys button');
-  assert.deepEqual(await keys.allTextContents(),['sin','cos','tan','log','ln','(',')','π','x²','√','7','8','9','÷','AC','4','5','6','×','−','1','2','3','+','=']);
+  assert.deepEqual(await keys.allTextContents(),['sin','cos','tan','log','ln','(',')','π','x²','√','xʸ','x!','|x|','%','∫','7','8','9','÷','AC','4','5','6','×','−','1','2','3','+','=']);
   assert.equal(await answer.textContent(),'0');
   const pressCalculatorKey=key=>calculator.locator(`button[data-calc-key="${key}"]`).click();
   for(const key of ['sin(','3','0',')','²','+','√','8','1'])await pressCalculatorKey(key);
@@ -96,6 +96,8 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
    ['log(100)+ln(e)','3'],['cos(60)+tan(45)','1.5'],['2(3+4)-3²','5'],['2^3^2','512'],['2^-2','0.25'],
    ['0.1+0.2','0.3'],['1÷0','除数不能为 0'],['√(-1)','数值超出函数定义域'],
    ['tan(90)','数值超出函数定义域'],['sin(30','请检查数字、运算符和括号'],['1e500','数值超出计算范围'],
+   ['5!+abs(-4)+50%×20','134'],['∛(-8)+3³','25'],['3ⁿ√(-8)','-2'],['4⁻¹+2 mod 5','2.25'],
+   ['acos(0)+atan(1)','135'],['pow10(2)+exp(0)','101'],['171!','数值超出计算范围'],
   ]){
    await expression.fill(value);await expression.press('Enter');
    assert.equal(await answer.textContent(),wanted,value);
@@ -110,9 +112,50 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   assert.equal(await answer.textContent(),'9','hardware keyboard continues from the previous result');
   await expression.fill('12');await pressCalculatorKey('backspace');assert.equal(await expression.inputValue(),'1');
   await expression.press('Escape');assert.equal(await answer.textContent(),'0');
+  const shift=calculator.locator('#publicCalculatorShift');
+  const equals=calculator.locator('button[type=submit]');
+  await shift.click();
+  assert.deepEqual((await keys.allTextContents()).slice(0,15),['sin⁻¹','cos⁻¹','tan⁻¹','10ˣ','eˣ','(',')','π','x³','³√','ⁿ√x','Σ','1/x','mod','d/dx']);
+  await pressCalculatorKey('sin(');
+  assert.equal(await shift.getAttribute('aria-pressed'),'false','SHIFT is consumed by an alternate key');
+  assert.equal(await expression.inputValue(),'sin⁻¹(');
+  for(const key of ['0','.','5',')'])await pressCalculatorKey(key);
+  assert.equal(await expression.inputValue(),'sin⁻¹(0.5)');
+  await equals.click();assert.equal(await answer.textContent(),'30');
+  const operands=calculator.locator('#publicCalculatorOperands');
+  const lower=calculator.locator('#publicCalculatorLower');
+  const upper=calculator.locator('#publicCalculatorUpper');
+  const fn=calculator.locator('#publicCalculatorFunction');
+  await pressCalculatorKey('integral');
+  await operands.waitFor();
+  assert.equal(await expression.isVisible(),false,'expanded operands stay inside the display');
+  await lower.fill('0');await upper.fill('1');
+  await pressCalculatorKey('variable');await pressCalculatorKey('²');
+  assert.equal(await fn.inputValue(),'x²','touch keypad can enter the integration variable');
+  await equals.click();
+  assert.equal(await answer.textContent(),'≈ 0.3333333333');
+  await lower.fill('1');await upper.fill('0');await equals.click();
+  assert.equal(await answer.textContent(),'≈ -0.3333333333');
+  await calculator.locator('#publicCalculatorCloseOperands').click();
+  await operands.waitFor({state:'hidden'});
+  assert.ok(Number(await expression.inputValue())<0,'a completed result can continue in the regular expression');
+  await shift.click();await pressCalculatorKey('integral');
+  assert.equal(await upper.isVisible(),false,'the derivative needs one evaluation point');
+  await lower.fill('2');await fn.fill('x^3');await fn.press('Enter');
+  assert.ok(Math.abs(Number((await answer.textContent()).replace('≈ ',''))-12)<0.00001,'differentiate at the chosen point');
+  await lower.fill('0');await fn.fill('abs(x)');await equals.click();
+  assert.ok((await answer.textContent()).includes('无法稳定求值'),'report a cusp as non-differentiable');
+  await shift.click();await pressCalculatorKey('!');
+  await lower.fill('1');await upper.fill('4');await fn.fill('x²');await equals.click();
+  assert.equal(await answer.textContent(),'30');
+  await upper.fill('10001');await equals.click();
+  assert.ok((await answer.textContent()).includes('10000'),'sums are bounded');
   await page.setViewportSize({width:320,height:850});
   assert.ok(await keys.evaluateAll(buttons=>buttons.every(button=>button.getBoundingClientRect().height>=44&&button.getBoundingClientRect().width>=44)),'five columns fit 44px touch targets at 320px');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'calculator does not cause mobile overflow');
+  await page.setViewportSize({width:768,height:850});
+  assert.ok(await calculator.evaluate(card=>card.scrollWidth<=card.clientWidth),'the extended operator display fits the compact desktop card');
+  await pressCalculatorKey('clear');
   await page.setViewportSize({width:1440,height:1080});
   // Real timezone calculation, including DST and date differences.
   for(const instant of ['2026-11-20T12:30:00Z','2026-07-20T23:30:00Z']){
