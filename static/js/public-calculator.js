@@ -274,6 +274,13 @@
   function placeCaret(field, offset) {
     field.setSelectionRange(offset, offset);
     editorSelections.set(field, [offset, offset]);
+    followTail(field, offset);
+  }
+
+  function followTail(field, offset) {
+    if (offset !== field.value.length) return;
+    if (field === input) field.scrollTop = field.scrollHeight;
+    else field.scrollLeft = field.scrollWidth;
   }
 
   function updateNotation() {
@@ -455,13 +462,19 @@
     field.addEventListener('focus', () => activateEditor(field));
     field.addEventListener('input', () => {
       rememberSelection(field);
+      followTail(field, field.selectionEnd);
       edited();
     });
   }
   input.addEventListener('beforeinput', event => {
-    if (event.inputType === 'insertText' && event.data) prepareInsertion(event.data);
+    if (event.isComposing) return;
+    if (event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph') {
+      event.preventDefault();
+      calculate();
+    } else if (event.inputType === 'insertText' && event.data) prepareInsertion(event.data);
   });
   form.addEventListener('keydown', event => {
+    if (event.isComposing) return;
     if (event.key === 'Escape') clear(editors.includes(event.target));
     else if (editors.includes(event.target) && (event.key === '=' || event.key === 'Enter')) {
       event.preventDefault();

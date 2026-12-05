@@ -156,6 +156,38 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   await page.setViewportSize({width:768,height:850});
   assert.ok(await calculator.evaluate(card=>card.scrollWidth<=card.clientWidth),'the extended operator display fits the compact desktop card');
   await pressCalculatorKey('clear');
+  await page.setViewportSize({width:320,height:850});
+  const expressionViewport=()=>expression.evaluate(el=>({
+   top:el.scrollTop, height:el.clientHeight, line:Number.parseFloat(getComputedStyle(el).lineHeight),
+   bottom:el.scrollHeight-el.clientHeight, horizontal:el.scrollWidth-el.clientWidth,
+  }));
+  await expression.fill('1234567890'.repeat(3));
+  const twoLines=await expressionViewport();
+  assert.ok(Math.abs(twoLines.height-2*twoLines.line)<1,'the expression viewport is two lines high');
+  assert.equal(twoLines.bottom,0,'two lines fit without scrolling');
+  assert.equal(twoLines.horizontal,0,'long runs of digits wrap');
+  const longDigits='1234567890'.repeat(9);
+  await expression.fill(longDigits);
+  await expression.evaluate(el=>{el.scrollTop=0;});
+  await pressCalculatorKey('7');
+  assert.equal(await expression.inputValue(),longDigits+'7');
+  const tail=await expressionViewport();
+  assert.ok(tail.bottom>0 && Math.abs(tail.top-tail.bottom)<1,'screen keys keep the new digits visible');
+  await expression.press('Control+Home');
+  await pressCalculatorKey('9');
+  assert.equal(await expression.inputValue(),'9'+longDigits+'7');
+  assert.equal((await expressionViewport()).top,0,'editing the beginning keeps it in view');
+  await expression.press('Control+End');
+  await expression.press('8');
+  const typedTail=await expressionViewport();
+  assert.ok(Math.abs(typedTail.top-typedTail.bottom)<1,'the hardware keyboard follows the last line');
+  const longSum=Array(40).fill('1').join('+');
+  await expression.fill(longSum);
+  await expression.press('Enter');
+  assert.equal(await answer.textContent(),'40');
+  assert.equal(await expression.inputValue(),longSum,'Enter calculates without adding a new line');
+  await pressCalculatorKey('clear');
+  assert.equal((await expressionViewport()).top,0,'clear resets the scroll');
   await page.setViewportSize({width:1440,height:1080});
   // Real timezone calculation, including DST and date differences.
   for(const instant of ['2026-11-20T12:30:00Z','2026-07-20T23:30:00Z']){

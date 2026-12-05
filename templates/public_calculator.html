@@ -10,7 +10,7 @@
    <button id="publicCalculatorShift" type="button" aria-pressed="false">SHIFT</button>
   </div>
   <div class="public-calculator-display">
-   <input id="publicCalculatorExpression" type="text" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="{{call .T "public.calculator_expression"}}">
+   <textarea id="publicCalculatorExpression" rows="2" wrap="soft" enterkeyhint="done" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="{{call .T "public.calculator_expression"}}"></textarea>
    <div id="publicCalculatorOperands" hidden>
     <div class="public-calculator-operation">
      <span id="publicCalculatorNotation"></span>

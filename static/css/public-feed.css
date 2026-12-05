@@ -283,17 +283,23 @@
 }
 .public-calculator-display:focus-within { border-color:var(--calc-blue); }
 #publicCalculatorExpression {
+ display:block;
  width:100%;
  min-width:0;
- min-height:25px;
+ height:2.9em;
  padding:0;
  border:0;
+ overflow-x:hidden;
+ overflow-y:auto;
+ overflow-wrap:anywhere;
+ resize:none;
  background:transparent!important;
  box-shadow:none!important;
  color:inherit;
  font:inherit;
  font-size:16px;
  font-weight:500;
+ line-height:1.45;
  font-variant-numeric:tabular-nums;
 }
 #publicCalculatorExpression:focus-visible { outline:none; }
