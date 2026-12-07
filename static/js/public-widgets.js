@@ -151,16 +151,6 @@
  }
  document.getElementById('publicRadioFavoriteQuery').addEventListener('input',renderFavorites);
  document.getElementById('publicRadioFavoriteSearch').addEventListener('submit',event=>{event.preventDefault();renderFavorites();});
- const tabs=[document.getElementById('publicRadioFavoritesTab'),document.getElementById('publicRadioDiscoverTab')];
- function setPanel(index){
-  tabs.forEach((tab,i)=>{tab.setAttribute('aria-selected',String(i===index));tab.tabIndex=i===index?0:-1;document.getElementById(tab.getAttribute('aria-controls')).hidden=i!==index;});
-  if(index===0)closeGlobeChoices();
- }
- tabs.forEach((tab,index)=>{
-  tab.addEventListener('click',()=>setPanel(index));
-  tab.addEventListener('keydown',event=>{let next;if(event.key==='ArrowRight'||event.key==='ArrowLeft')next=1-index;else if(event.key==='Home')next=0;else if(event.key==='End')next=1;else return;event.preventDefault();setPanel(next);tabs[next].focus();});
- });
- document.getElementById('publicRadioFindStations').addEventListener('click',()=>{setPanel(1);document.getElementById('publicRadioQuery').focus();});
  currentFavorite.addEventListener('click',()=>toggleFavorite(current));
  play.addEventListener('click',()=>active?stop():start());
  volume.addEventListener('input',()=>{audio.volume=Number(volume.value);renderVolume();save();});
@@ -171,9 +161,18 @@
  renderFavorites();render('idle');
 
  // Use the same directory mirrors as the full Radio page; fetch only on intent.
- const form=document.getElementById('publicRadioSearch'),query=document.getElementById('publicRadioQuery'),genre=document.getElementById('publicRadioGenre'),results=document.getElementById('publicRadioResults'),searchStatus=document.getElementById('publicRadioSearchStatus'),more=document.getElementById('publicRadioMore');
+ const form=document.getElementById('publicRadioSearch'),query=document.getElementById('publicRadioQuery'),genre=document.getElementById('publicRadioGenre');
+ const namePresets=document.getElementById('publicRadioPresets');
  const mirrors=['https://de1.api.radio-browser.info','https://de2.api.radio-browser.info'];
- let searchVersion=0,searchAbort,offset=0,preferred=0,lastQuery,lastGenre,lastCountry,countryCode='';
+ let preferred=0,countryCode='';
+ function searchState(resultsId,statusId,moreId){
+  return {
+   results:document.getElementById(resultsId),status:document.getElementById(statusId),
+   more:document.getElementById(moreId),params:null,seen:new Set(),offset:0,version:0,abort:null,
+  };
+ }
+ const nameSearch=searchState('publicRadioResults','publicRadioSearchStatus','publicRadioMore');
+ const browseSearch=searchState('publicRadioBrowseResults','publicRadioBrowseStatus','publicRadioBrowseMore');
 
  let countryPicker,countryPromise,globe,globeLoading=false;
  const countryNames=new Intl.DisplayNames([locale],{type:'region'}),englishNames=new Intl.DisplayNames(['en'],{type:'region'}),chineseNames=new Intl.DisplayNames(['zh'],{type:'region'});
@@ -191,7 +190,7 @@
   countryPicker?.setSelected(countryItem(code));
   globe?.selectCountry(code,coordinates);
   if(regionDialog.open)regionDialog.close();
-  search();
+  searchBrowse();
  }
  clearCountry.addEventListener('click',()=>{
   selectCountry('');
@@ -246,6 +245,9 @@
  });
  regionDialog.addEventListener('close',()=>{
   closeGlobeChoices();
+  pendingGlobeCountry=null;
+  globeApply.hidden=true;
+  globe?.selectCountry(countryCode);
   if(countryPicker.search.value){
    countryPicker.search.value='';
    countryPicker.clearButton.hidden=true;
@@ -261,6 +263,18 @@
  const globeStatus=document.getElementById('publicRadioGlobeStatus');
  const globeChoices=document.getElementById('publicRadioGlobeChoices');
  const globeOptions=document.getElementById('publicRadioGlobeOptions');
+ const globeApply=document.getElementById('publicRadioGlobeApply');
+ let pendingGlobeCountry=null;
+ function previewGlobeCountry(candidate,keyboard){
+  pendingGlobeCountry=candidate;
+  globe.selectCountry(candidate.code,candidate.coordinates);
+  globeApply.textContent=t('radio_globe_apply').replace('{country}',countryNames.of(candidate.code));
+  globeApply.hidden=false;
+  if(keyboard)globeApply.focus();
+ }
+ globeApply.addEventListener('click',()=>{
+  if(pendingGlobeCountry)selectCountry(pendingGlobeCountry.code,pendingGlobeCountry.coordinates);
+ });
  function closeGlobeChoices(restoreFocus=false){
   if(globeChoices.hidden)return;
   globeChoices.hidden=true;
@@ -270,7 +284,7 @@
  function pickGlobeCountry(candidates,keyboard){
   closeGlobeChoices();
   if(candidates.length===1){
-   selectCountry(candidates[0].code,candidates[0].coordinates);
+   previewGlobeCountry(candidates[0],keyboard);
    return;
   }
   if(!candidates.length)return;
@@ -278,7 +292,10 @@
    const button=document.createElement('button');
    button.type='button';
    button.textContent=countryNames.of(code);
-   button.addEventListener('click',()=>selectCountry(code,coordinates));
+   button.addEventListener('click',event=>{
+    closeGlobeChoices();
+    previewGlobeCountry({code,coordinates},event.detail===0);
+   });
    globeOptions.append(button);
   }
   globeChoices.hidden=false;
@@ -297,7 +314,9 @@
   globeStatus.textContent=t('radio_globe_loading');
   try{
    const {createRadioGlobe}=await import(globePanel.dataset.module);
-   globe=await createRadioGlobe(globeStage,globePanel.dataset.texture,globePanel.dataset.countries,{onPick:pickGlobeCountry,onMove:closeGlobeChoices});
+   globe=await createRadioGlobe(globeStage,globePanel.dataset.countries,{
+    onPick:pickGlobeCountry,onMove:closeGlobeChoices,regionName:code=>countryNames.of(code),
+   });
    globe.selectCountry(countryCode);
    globeStage.hidden=false;
    globeStatus.hidden=true;
@@ -305,37 +324,93 @@
    globeStatus.textContent=t('radio_globe_error');
   }finally{globeLoading=false;}
  }
- const seen=new Set();
- async function search(append=false) {
-  const version=++searchVersion;searchAbort?.abort();
-  if(!append){document.getElementById('publicRadioPresets').hidden=true;offset=0;seen.clear();results.replaceChildren();lastQuery=query.value.trim();lastGenre=genre.value;lastCountry=countryCode;}
-  const params=new URLSearchParams({name:lastQuery,tag:lastGenre,countrycode:lastCountry,hidebroken:'true',order:'votes',reverse:'true',limit:'40',offset:String(offset)});
-  results.setAttribute('aria-busy','true');searchStatus.textContent=t('radio_searching');more.hidden=true;
+ async function search(state,filters) {
+  const {results,status,more,seen}=state;
+  const version=++state.version;
+  state.abort?.abort();
+  const append=filters===undefined;
+  if(!append){
+   state.params=filters;
+   state.offset=0;
+   seen.clear();
+   results.replaceChildren();
+  }
+  const params=new URLSearchParams({
+   hidebroken:'true',order:'votes',reverse:'true',limit:'40',offset:String(state.offset),
+  });
+  for(const [key,value] of Object.entries(state.params)){
+   if(value)params.set(key,value);
+  }
+  results.setAttribute('aria-busy','true');
+  status.textContent=t('radio_searching');
+  status.hidden=false;
+  more.hidden=true;
   let rows;
+  const firstMirror=preferred;
   for(let i=0;i<mirrors.length;i++){
-   const controller=new AbortController();searchAbort=controller;
+   const controller=new AbortController();state.abort=controller;
+   const mirror=(firstMirror+i)%mirrors.length;
    const timer=setTimeout(()=>controller.abort(),7000);
    try {
-    const response=await fetch(mirrors[(preferred+i)%mirrors.length]+'/json/stations/search?'+params,{signal:controller.signal,credentials:'omit'});
+    const response=await fetch(mirrors[mirror]+'/json/stations/search?'+params,{signal:controller.signal,credentials:'omit'});
     if(!response.ok)throw Error('directory');
-    rows=await response.json();if(!Array.isArray(rows))throw Error('directory');
-    preferred=(preferred+i)%mirrors.length;break;
-   }catch(_){if(version!==searchVersion)return;}finally{clearTimeout(timer);}
+    const entries=await response.json();
+    if(version!==state.version)return;
+    if(!Array.isArray(entries))throw Error('directory');
+    rows=entries;preferred=mirror;break;
+   }catch(_){if(version!==state.version)return;}finally{clearTimeout(timer);}
   }
-  if(version!==searchVersion)return;
+  if(version!==state.version)return;
   results.setAttribute('aria-busy','false');
-  if(!Array.isArray(rows)){searchStatus.textContent=t('radio_search_error');more.hidden=!append;return;}
-  offset+=rows.length;
+  if(!rows){status.textContent=t('radio_search_error');more.hidden=!append;return;}
+  state.offset+=rows.length;
   rows.forEach(raw=>{
    const station=normalizeStation(raw);if(!station||seen.has(station.url))return;seen.add(station.url);
    results.append(stationRow(station,'result'));
   });
   renderRows();renderStars();
-  searchStatus.textContent=seen.size?seen.size+' '+t('radio_results'):t('radio_no_results');more.hidden=rows.length<40;
+  status.textContent=seen.size?seen.size+' '+t('radio_results'):t('radio_no_results');
+  more.hidden=rows.length<40;
  }
- form.addEventListener('submit',e=>{e.preventDefault();search();});
- genre.addEventListener('change',()=>search());
- more.addEventListener('click',()=>search(true));
- window.addEventListener('pagehide',()=>{searchVersion++;searchAbort?.abort();setVolumeOpen(false);stop();});
- window.addEventListener('pageshow',e=>{if(e.persisted){if(results.getAttribute('aria-busy')==='true'){results.setAttribute('aria-busy','false');searchStatus.textContent=t('radio_search_hint');}}});
+ function searchBrowse(){search(browseSearch,{tag:genre.value,countrycode:countryCode});}
+ form.addEventListener('submit',event=>{
+  event.preventDefault();
+  namePresets.hidden=true;
+  search(nameSearch,{name:query.value.trim()});
+ });
+ genre.addEventListener('change',searchBrowse);
+ for(const state of [nameSearch,browseSearch]){
+  state.more.addEventListener('click',()=>search(state));
+ }
+ const tabs=['Favorites','Name','Browse'].map(name=>document.getElementById('publicRadio'+name+'Tab'));
+ function setPanel(index){
+  tabs.forEach((tab,i)=>{
+   tab.setAttribute('aria-selected',String(i===index));tab.tabIndex=i===index?0:-1;
+   document.getElementById(tab.getAttribute('aria-controls')).hidden=i!==index;
+  });
+  if(index===2&&!browseSearch.params)searchBrowse();
+ }
+ tabs.forEach((tab,index)=>{
+  tab.addEventListener('click',()=>setPanel(index));
+  tab.addEventListener('keydown',event=>{
+   let next;
+   if(event.key==='ArrowRight')next=(index+1)%tabs.length;
+   else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;
+   else if(event.key==='Home')next=0;
+   else if(event.key==='End')next=tabs.length-1;
+   else return;
+   event.preventDefault();setPanel(next);tabs[next].focus();
+  });
+ });
+ document.getElementById('publicRadioFindStations').addEventListener('click',()=>{setPanel(1);query.focus();});
+ window.addEventListener('pagehide',()=>{
+  for(const state of [nameSearch,browseSearch]){state.version++;state.abort?.abort();}
+  setVolumeOpen(false);stop();
+ });
+ window.addEventListener('pageshow',event=>{
+  if(!event.persisted)return;
+  for(const state of [nameSearch,browseSearch]){
+   if(state.results.getAttribute('aria-busy')==='true')search(state,state.params);
+  }
+ });
 })();

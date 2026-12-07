@@ -1,6 +1,6 @@
 import {
-  AmbientLight, CanvasTexture, DirectionalLight, MathUtils, Mesh,
-  MeshLambertMaterial, OrthographicCamera, Raycaster, Scene, SphereGeometry,
+  CanvasTexture, MathUtils, Mesh, MeshBasicMaterial, OrthographicCamera,
+  Raycaster, Scene, SphereGeometry,
   SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from '../vendor/three/0.185.1/three.module.min.js';
 
@@ -11,7 +11,7 @@ function globePosition(longitude, latitude) {
   return new Vector3(horizontal * Math.cos(lon), Math.sin(lat), -horizontal * Math.sin(lon));
 }
 
-// The equirectangular image and the country rings use the same longitude and latitude.
+// Draw country rings in the equirectangular coordinates of the sphere texture.
 function tracePolygons(ctx, polygons, width, height) {
   for (const polygon of polygons) {
     for (const ring of polygon) {
@@ -48,15 +48,13 @@ function countryAt(countries, lon, lat) {
   return '';
 }
 
-export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, onMove}) {
+export async function createRadioGlobe(stage, countriesURL, {onPick, onMove, regionName}) {
   const canvas = stage.querySelector('canvas');
   const marker = stage.querySelector('#publicRadioGlobeMarker');
   const pointsLayer = stage.querySelector('.public-radio-globe-points');
   const zoomIn = stage.querySelector('#publicRadioGlobeZoomIn');
   const zoomOut = stage.querySelector('#publicRadioGlobeZoomOut');
-  const image = new Image();
-  image.src = imageURL;
-  const [response] = await Promise.all([fetch(countriesURL), image.decode()]);
+  const response = await fetch(countriesURL);
   if (!response.ok) throw new Error('Country geometry could not load');
   const {countries, labels, tiny} = await response.json();
   const tinyPoints = Object.entries(tiny).map(([code, coordinates]) => {
@@ -64,47 +62,61 @@ export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, o
     pointsLayer.append(dot);
     return {code, coordinates, dot, position:globePosition(...coordinates)};
   });
-  const width = image.naturalWidth;
-  const height = image.naturalHeight;
+  const width = 2048;
+  const height = width / 2;
+  const paths = new Map();
+  const borders = new Path2D();
+  for (const [code, polygons] of Object.entries(countries)) {
+    const path = new Path2D();
+    tracePolygons(path, polygons, width, height);
+    paths.set(code, path);
+    borders.addPath(path);
+  }
+
   const surface = document.createElement('canvas');
   surface.width = width;
   surface.height = height;
-  const ctx = surface.getContext('2d');
-  ctx.drawImage(image, 0, 0);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
-  ctx.lineWidth = 0.8;
-  ctx.beginPath();
-  for (const polygons of Object.values(countries)) tracePolygons(ctx, polygons, width, height);
-  ctx.stroke();
-
-  const highlighted = document.createElement('canvas');
-  highlighted.width = width;
-  highlighted.height = height;
-  const paint = highlighted.getContext('2d');
-  const texture = new CanvasTexture(highlighted);
+  const paint = surface.getContext('2d');
+  const texture = new CanvasTexture(surface);
   texture.colorSpace = SRGBColorSpace;
+  const probe = document.createElement('span');
+  probe.hidden = true;
+  stage.append(probe);
+  function themeColor(property) {
+    probe.style.color = `var(--${property})`;
+    return getComputedStyle(probe).color;
+  }
 
   const renderer = new WebGLRenderer({canvas, alpha:true, antialias:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new Scene();
   const camera = new OrthographicCamera(-1.03, 1.03, 1.03, -1.03, 0.1, 10);
-  const globe = new Mesh(new SphereGeometry(1, 56, 32), new MeshLambertMaterial({map:texture}));
-  const light = new DirectionalLight(0xfff3df, 2.8);
-  light.position.set(-3, 4, 4);
-  camera.add(light);
-  scene.add(globe, camera, new AmbientLight(0xc4dbff, 0.94));
+  const globe = new Mesh(new SphereGeometry(1, 64, 40), new MeshBasicMaterial({map:texture}));
+  scene.add(globe);
+
+  const level = stage.querySelector('#publicRadioGlobeLevel');
+  const labelLayer = stage.querySelector('.public-radio-globe-labels');
+  const mapLabels = ['CA','US','MX','BR','AR','GB','FR','DE','ES','IT','PL','DZ','EG','ZA','TR','SA','IN','CN','JP','ID','AU','RU']
+    .filter(code => labels[code])
+    .map(code => {
+      const element = document.createElement('span');
+      element.textContent = regionName(code);
+      labelLayer.append(element);
+      return {code, element, position:globePosition(...labels[code])};
+    });
 
   let longitude = 12;
   let latitude = 27;
   let frame = 0;
   let canvasWidth = 0;
+  let canvasHeight = 0;
   let selected;
   let markerPosition;
   const screenPosition = new Vector3();
   function projectVisible(position) {
     if (!position || position.dot(camera.position) < 0.65) return null;
     screenPosition.copy(position).project(camera);
-    return screenPosition.x ** 2 + screenPosition.y ** 2 < 0.96 ? screenPosition : null;
+    return Math.abs(screenPosition.x) < 0.97 && Math.abs(screenPosition.y) < 0.97 ? screenPosition : null;
   }
 
   function placeMarker(element, position) {
@@ -118,16 +130,35 @@ export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, o
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const size = canvas.clientWidth;
-      if (!size) return;
-      if (canvasWidth !== size) {
-        renderer.setSize(size, size, false);
-        canvasWidth = size;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!width || !height) return;
+      if (canvasWidth !== width || canvasHeight !== height) {
+        renderer.setSize(width, height, false);
+        camera.left = -camera.top * width / height;
+        camera.right = -camera.left;
+        camera.updateProjectionMatrix();
+        canvasWidth = width;
+        canvasHeight = height;
       }
       renderer.render(scene, camera);
       placeMarker(marker, projectVisible(markerPosition));
       for (const point of tinyPoints) {
         placeMarker(point.dot, point.code !== selected && projectVisible(point.position));
+      }
+      const occupied = [];
+      for (const {code, element, position} of mapLabels) {
+        const screen = code === selected ? null : projectVisible(position);
+        const x = screen ? screen.x * width / 2 : 0;
+        const y = screen ? screen.y * height / 2 : 0;
+        const labelWidth = Math.max(23, element.textContent.length * 10);
+        const overlaps = occupied.some(label => Math.abs(x-label.x) < (label.width+labelWidth)/2+6 && Math.abs(y-label.y) < 17);
+        if (screen && !overlaps && Math.abs(x) + labelWidth / 2 + 6 < width / 2) {
+          placeMarker(element, screen);
+          occupied.push({x, y, width:labelWidth});
+        } else {
+          placeMarker(element, null);
+        }
       }
     });
   }
@@ -139,23 +170,32 @@ export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, o
     draw();
   }
 
-  function selectCountry(code, coordinates = tiny[code] ?? labels[code]) {
-    markerPosition = coordinates ? globePosition(...coordinates) : null;
-    draw();
-    if (selected === code) return;
-    selected = code;
-    paint.clearRect(0, 0, width, height);
-    paint.drawImage(surface, 0, 0);
-    if (countries[code]) {
-      paint.beginPath();
-      tracePolygons(paint, countries[code], width, height);
-      paint.fillStyle = 'rgba(37, 99, 235, 0.35)';
-      paint.strokeStyle = '#dbeafe';
-      paint.lineWidth = 1.5;
-      paint.fill('evenodd');
-      paint.stroke();
+  function paintMap() {
+    paint.fillStyle = themeColor('radio-map-water');
+    paint.fillRect(0, 0, width, height);
+    paint.fillStyle = themeColor('radio-map-land');
+    paint.fill(borders, 'evenodd');
+    paint.strokeStyle = themeColor('radio-map-border');
+    paint.lineWidth = 3.5 / camera.zoom;
+    paint.stroke(borders);
+    if (paths.has(selected)) {
+      const outline = paths.get(selected);
+      paint.fillStyle = themeColor('color-primary');
+      paint.fill(outline, 'evenodd');
+      paint.stroke(outline);
     }
     texture.needsUpdate = true;
+    draw();
+  }
+
+  function selectCountry(code, coordinates = tiny[code] ?? labels[code]) {
+    markerPosition = coordinates ? globePosition(...coordinates) : null;
+    if (selected === code) {
+      draw();
+      return;
+    }
+    selected = code;
+    paintMap();
   }
 
   const zoomLevels = [1, 1.6, 2.5, 4];
@@ -169,15 +209,31 @@ export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, o
     stage.classList.toggle('is-zoomed', next > 0);
     zoomIn.disabled = next === zoomLevels.length - 1;
     zoomOut.disabled = next === 0;
+    level.textContent = camera.zoom + '×';
     onMove();
-    draw();
+    paintMap();
   }
   zoomIn.addEventListener('click', () => changeZoom(1));
   zoomOut.addEventListener('click', () => changeZoom(-1));
+  let wheelDelta = 0;
+  let previousWheelTime = 0;
+  canvas.addEventListener('wheel', event => {
+    if (event.ctrlKey || !event.deltaY) return;
+    event.preventDefault();
+    if (event.timeStamp - previousWheelTime > 180) wheelDelta = 0;
+    previousWheelTime = event.timeStamp;
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1);
+    if (Math.sign(wheelDelta) !== Math.sign(delta)) wheelDelta = 0;
+    wheelDelta += delta;
+    if (Math.abs(wheelDelta) >= 24) {
+      changeZoom(wheelDelta < 0 ? 1 : -1);
+      wheelDelta = 0;
+    }
+  }, {passive:false});
 
   const ray = new Raycaster();
   function countryOnSurface(x, y) {
-    if (x * x + y * y > 1) return null;
+    if (Math.abs(x) > 1 || Math.abs(y) > 1) return null;
     ray.setFromCamera(new Vector2(x, y), camera);
     const hit = ray.intersectObject(globe)[0];
     if (!hit) return null;
@@ -189,12 +245,13 @@ export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, o
 
   function pick(x, y, pointerType) {
     const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
     const radius = pointerType === 'touch' ? 14 : 9;
     const nearby = [];
     for (const point of tinyPoints) {
       const position = projectVisible(point.position);
       if (!position) continue;
-      const distance = Math.hypot(position.x - x, position.y - y) * width / 2;
+      const distance = Math.hypot((position.x - x) * width, (position.y - y) * height) / 2;
       if (distance <= radius) nearby.push({code:point.code, coordinates:point.coordinates, distance});
     }
     nearby.sort((a, b) => a.distance - b.distance);
@@ -208,8 +265,10 @@ export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, o
     }
     if (exact && !candidates.has(exact.code)) candidates.set(exact.code, exact);
     if (nearby.length) {
-      const step = (pointerType === 'touch' ? 12 : 8) / width;
-      for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+      const step = pointerType === 'touch' ? 12 : 8;
+      const dxStep = step / width;
+      const dyStep = step / height;
+      for (const [dx, dy] of [[dxStep, 0], [-dxStep, 0], [0, dyStep], [0, -dyStep]]) {
         const neighbor = countryOnSurface(x + dx, y + dy);
         if (neighbor && !candidates.has(neighbor.code)) candidates.set(neighbor.code, neighbor);
         if (candidates.size === 6) break;
@@ -231,7 +290,7 @@ export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, o
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
     if (!drag.moved) onMove();
     drag.moved = true;
-    const scale = 135 / (canvas.clientWidth * camera.zoom);
+    const scale = 135 / (canvas.clientHeight * camera.zoom);
     longitude = drag.lon - dx * scale;
     latitude = MathUtils.clamp(drag.lat + dy * scale, -85, 85);
     moveCamera();
@@ -251,6 +310,11 @@ export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, o
       pick(0, 0, 'keyboard');
       return;
     }
+    if (event.key === '+' || event.key === '=' || event.key === '-') {
+      event.preventDefault();
+      changeZoom(event.key === '-' ? -1 : 1);
+      return;
+    }
     const step = 8 / camera.zoom;
     if (event.key === 'ArrowLeft') longitude -= step;
     else if (event.key === 'ArrowRight') longitude += step;
@@ -263,6 +327,7 @@ export async function createRadioGlobe(stage, imageURL, countriesURL, {onPick, o
   });
 
   new ResizeObserver(draw).observe(canvas);
+  new MutationObserver(paintMap).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-theme-style']});
   canvas.addEventListener('webglcontextrestored', draw);
   selectCountry('');
   moveCamera();
