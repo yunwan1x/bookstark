@@ -21,43 +21,52 @@
  </div>
  </div>
  <div class="public-radio-tabs" role="tablist" aria-label="{{call .T "public.radio_title"}}">
- <button id="publicRadioFavoritesTab" class="bs-btn bs-btn-cancel" type="button" role="tab" aria-selected="true" aria-controls="publicRadioFavoritesPanel">{{call .T "public.radio_favorites"}} <span id="publicRadioFavoriteCount" aria-hidden="true">0</span></button>
- <button id="publicRadioDiscoverTab" class="bs-btn bs-btn-cancel" type="button" role="tab" aria-selected="false" aria-controls="publicRadioDiscoverPanel" tabindex="-1">{{call .T "public.radio_discover_tab"}}</button>
+ <button id="publicRadioFavoritesTab" class="bs-btn bs-btn-cancel" type="button" role="tab" aria-selected="true" aria-controls="publicRadioFavoritesPanel">{{call .T "public.radio_favorites_tab"}} <span id="publicRadioFavoriteCount" aria-hidden="true">0</span></button>
+ <button id="publicRadioNameTab" class="bs-btn bs-btn-cancel" type="button" role="tab" aria-selected="false" aria-controls="publicRadioNamePanel" tabindex="-1">{{call .T "public.radio_name_tab"}}</button>
+ <button id="publicRadioBrowseTab" class="bs-btn bs-btn-cancel" type="button" role="tab" aria-selected="false" aria-controls="publicRadioBrowsePanel" tabindex="-1">{{call .T "public.radio_browse_tab"}}</button>
  </div>
  <div id="publicRadioFavoritesPanel" role="tabpanel" aria-labelledby="publicRadioFavoritesTab">
  <form id="publicRadioFavoriteSearch" class="public-radio-favorite-search" role="search" aria-label="{{call .T "public.radio_search_favorites"}}"><div class="public-radio-query"><input id="publicRadioFavoriteQuery" type="search" maxlength="100" placeholder="{{call .T "public.radio_search_favorites"}}" aria-label="{{call .T "public.radio_search_favorites"}}"><button type="submit" aria-label="{{call .T "public.search_action"}}"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button></div></form>
  <div id="publicRadioFavorites" class="public-radio-results"></div>
  <p id="publicRadioFavoritesNoResults" class="public-widget-caption" role="status" hidden>{{call .T "public.radio_no_favorites_match"}}</p>
- <div id="publicRadioFavoritesEmpty" class="public-radio-empty"><i class="fa-regular fa-star" aria-hidden="true"></i><p>{{call .T "public.radio_empty_favorites"}}</p><small>{{call .T "public.radio_empty_hint"}}</small><button id="publicRadioFindStations" class="bs-btn bs-btn-cancel" type="button">{{call .T "public.radio_discover_tab"}}</button></div>
+ <div id="publicRadioFavoritesEmpty" class="public-radio-empty"><i class="fa-regular fa-star" aria-hidden="true"></i><p>{{call .T "public.radio_empty_favorites"}}</p><small>{{call .T "public.radio_empty_hint"}}</small><button id="publicRadioFindStations" class="bs-btn bs-btn-cancel" type="button">{{call .T "public.radio_name_tab"}}</button></div>
  </div>
- <div id="publicRadioDiscoverPanel" role="tabpanel" aria-labelledby="publicRadioDiscoverTab" hidden>
- <form id="publicRadioSearch" role="search" aria-label="{{call .T "public.radio_discover"}}">
+ <div id="publicRadioNamePanel" role="tabpanel" aria-labelledby="publicRadioNameTab" hidden>
+ <form id="publicRadioSearch" role="search" aria-label="{{call .T "public.radio_search_name"}}">
  <div class="public-radio-query"><input id="publicRadioQuery" type="search" maxlength="100" placeholder="{{call .T "public.radio_search_name"}}" aria-label="{{call .T "public.radio_search_name"}}"><button type="submit" aria-label="{{call .T "public.search_action"}}"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button></div>
+ </form>
+ <div id="publicRadioPresets" class="public-radio-results" aria-label="{{call .T "public.radio_recommended"}}"></div>
+ <p id="publicRadioSearchStatus" role="status" class="public-widget-caption" hidden></p>
+ <div id="publicRadioResults" class="public-radio-results"></div>
+ <button id="publicRadioMore" class="public-radio-more" type="button" hidden>{{call .T "public.radio_more"}}</button>
+ </div>
+ <div id="publicRadioBrowsePanel" role="tabpanel" aria-labelledby="publicRadioBrowseTab" hidden>
  <div class="public-radio-filters">
- <div class="public-radio-region-filter">
- <button id="publicRadioRegionOpen" type="button" aria-haspopup="dialog" aria-controls="publicRadioRegionDialog" aria-label="{{call .T "public.radio_country_filter"}}"><i class="fa-solid fa-globe" aria-hidden="true"></i><span id="publicRadioSelectedCountryName">{{call .T "public.radio_by_region"}}</span></button>
+ <div class="public-radio-filter-control public-radio-region-filter dialog-input">
+ <button id="publicRadioRegionOpen" type="button" aria-haspopup="dialog" aria-controls="publicRadioRegionDialog" aria-label="{{call .T "public.radio_country_filter"}}"><span id="publicRadioSelectedCountryName">{{call .T "public.radio_by_region"}}</span></button>
  <button id="publicRadioClearCountry" type="button" class="row-action" aria-label="{{call .T "public.radio_clear_country"}}" title="{{call .T "public.radio_clear_country"}}" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
  </div>
  <label class="sr-only" for="publicRadioGenre">{{call .T "public.radio_genre"}}</label>
+ <div class="public-radio-filter-control">
  <select id="publicRadioGenre"><option value="">{{call .T "public.radio_by_genre"}}</option>
  <option value="classical">{{call .T "public.radio_classical"}}</option><option value="jazz">{{call .T "public.radio_jazz"}}</option><option value="pop">{{call .T "public.radio_pop"}}</option><option value="rock">{{call .T "public.radio_rock"}}</option><option value="electronic">{{call .T "public.radio_electronic"}}</option><option value="ambient">{{call .T "public.radio_ambient"}}</option><option value="news">{{call .T "public.radio_news"}}</option><option value="talk">{{call .T "public.radio_talk"}}</option><option value="folk">{{call .T "public.radio_folk"}}</option><option value="country">{{call .T "public.radio_country"}}</option></select>
  </div>
- </form>
+ </div>
  <dialog id="publicRadioRegionDialog" class="public-radio-region-dialog" aria-labelledby="publicRadioRegionTitle">
  <div class="public-radio-region-heading"><h3 id="publicRadioRegionTitle">{{call .T "public.radio_country_filter"}}</h3><button id="publicRadioRegionClose" type="button" class="row-action" aria-label="{{call .T "common.close"}}" autofocus><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
  <div id="publicRadioCountry"></div>
  <div id="publicRadioGlobePanel" class="public-radio-globe" hidden
      data-module="/static/js/radio-globe.js?v={{assetVer "/static/js/radio-globe.js"}}"
-     data-texture="/static/maps/radio-globe/earth-day-clouds.jpg?v={{assetVer "/static/maps/radio-globe/earth-day-clouds.jpg"}}"
      data-countries="/static/maps/radio-globe/countries.json?v={{assetVer "/static/maps/radio-globe/countries.json"}}">
  <p id="publicRadioGlobeStatus" role="status" class="public-widget-caption" hidden></p>
  <div id="publicRadioGlobeStage" class="public-radio-globe-stage" hidden>
  <div class="public-radio-globe-surface">
- <canvas id="publicRadioGlobe" width="184" height="184" tabindex="0" aria-label="{{call .T "public.radio_globe_view"}}" aria-describedby="publicRadioGlobeHint"></canvas>
+ <canvas id="publicRadioGlobe" width="360" height="270" tabindex="0" aria-label="{{call .T "public.radio_globe_view"}}" aria-describedby="publicRadioGlobeHint"></canvas>
+ <div class="public-radio-globe-labels" aria-hidden="true"></div>
  <div class="public-radio-globe-points" aria-hidden="true"></div>
  <span id="publicRadioGlobeMarker" class="public-radio-globe-marker" aria-hidden="true" hidden></span>
- <span id="publicRadioGlobeHint" class="sr-only">{{call .T "public.radio_globe_hint"}}</span>
  </div>
+ <span id="publicRadioGlobeLevel" class="public-radio-globe-level" aria-hidden="true">1×</span>
  <div class="public-radio-globe-zoom">
  <button id="publicRadioGlobeZoomIn" type="button" aria-label="{{call .T "public.radio_globe_zoom_in"}}" title="{{call .T "public.radio_globe_zoom_in"}}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
  <button id="publicRadioGlobeZoomOut" type="button" aria-label="{{call .T "public.radio_globe_zoom_out"}}" title="{{call .T "public.radio_globe_zoom_out"}}" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
@@ -67,12 +76,15 @@
  <div id="publicRadioGlobeOptions" class="public-radio-globe-options"></div>
  <button id="publicRadioGlobeDismiss" type="button" class="row-action" aria-label="{{call .T "public.radio_globe_dismiss"}}" title="{{call .T "public.radio_globe_dismiss"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
  </div>
+ <div class="public-radio-globe-footer">
+ <span id="publicRadioGlobeHint">{{call .T "public.radio_globe_hint"}}</span>
+ <button id="publicRadioGlobeApply" type="button" hidden></button>
+ </div>
  </div>
  </dialog>
- <div id="publicRadioPresets" class="public-radio-results" aria-label="{{call .T "public.radio_recommended"}}"></div>
- <p id="publicRadioSearchStatus" role="status" class="public-widget-caption">{{call .T "public.radio_search_hint"}}</p>
- <div id="publicRadioResults" class="public-radio-results"></div>
- <button id="publicRadioMore" type="button" hidden>{{call .T "public.radio_more"}}</button>
+ <p id="publicRadioBrowseStatus" role="status" class="public-widget-caption" hidden></p>
+ <div id="publicRadioBrowseResults" class="public-radio-results"></div>
+ <button id="publicRadioBrowseMore" class="public-radio-more" type="button" hidden>{{call .T "public.radio_more"}}</button>
  </div>
  <p id="publicRadioCacheNote" class="public-radio-cache-note" role="alert" hidden></p>
  <audio id="publicRadioAudio" preload="none"></audio>
