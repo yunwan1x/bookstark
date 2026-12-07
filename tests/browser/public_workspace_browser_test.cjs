@@ -157,6 +157,24 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   assert.ok(await calculator.evaluate(card=>card.scrollWidth<=card.clientWidth),'the extended operator display fits the compact desktop card');
   await pressCalculatorKey('clear');
   await page.setViewportSize({width:320,height:850});
+  const shortResultHeight=(await answer.boundingBox()).height;
+  await expression.fill('sin(30)² + √81 + 123456789 ÷ 7');
+  await expression.press('Enter');
+  assert.equal(await answer.textContent(),'17636693.3928571');
+  assert.equal((await answer.boundingBox()).height,shortResultHeight,'long results stay on one line');
+  const resultLayout=await answer.evaluate(el=>{
+   const style=getComputedStyle(el);
+   return {fontSize:style.fontSize,align:style.textAlign,divider:style.borderTopWidth,
+    fits:el.scrollWidth<=el.clientWidth};
+  });
+  assert.deepEqual(resultLayout,{fontSize:'18px',align:'left',divider:'1px',fits:true});
+  assert.equal(await expression.evaluate(el=>getComputedStyle(el).fontSize),resultLayout.fontSize);
+  const scientificResult='-1.23456789012345e-200';
+  await expression.fill(scientificResult);
+  await expression.press('Enter');
+  assert.equal(await answer.textContent(),scientificResult);
+  assert.equal((await answer.boundingBox()).height,shortResultHeight,'scientific notation stays on one line');
+  assert.equal(await answer.evaluate(el=>getComputedStyle(el).overflowX),'auto','oversized results can scroll horizontally');
   const expressionViewport=()=>expression.evaluate(el=>({
    top:el.scrollTop, height:el.clientHeight, line:Number.parseFloat(getComputedStyle(el).lineHeight),
    bottom:el.scrollHeight-el.clientHeight, horizontal:el.scrollWidth-el.clientWidth,

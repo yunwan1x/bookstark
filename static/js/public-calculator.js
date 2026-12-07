@@ -324,8 +324,8 @@
     const display = approximate ? '≈ ' + number : number;
     editors.forEach(field => field.removeAttribute('aria-invalid'));
     output.classList.remove('is-error');
-    output.classList.toggle('is-long', display.length > 10);
     output.textContent = display;
+    output.scrollLeft = 0;
   }
 
   function setOperation(next, focus = false) {
@@ -385,6 +385,7 @@
       target.setAttribute('aria-invalid', 'true');
       output.classList.add('is-error');
       output.textContent = t(error.message);
+      output.scrollLeft = 0;
     }
   }
 
