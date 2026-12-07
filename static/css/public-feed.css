@@ -498,8 +498,7 @@
  background:color-mix(in srgb,var(--color-primary) 8%,var(--color-bg-card));
 }
 .public-radio-globe-surface { position:relative; overflow:hidden; border-radius:inherit; }
-#publicRadioGlobe { display:block; width:100%; height:auto; aspect-ratio:4/3; cursor:grab; touch-action:pan-y pinch-zoom; }
-.public-radio-globe-stage.is-zoomed #publicRadioGlobe { touch-action:pinch-zoom; }
+#publicRadioGlobe { display:block; width:100%; height:auto; aspect-ratio:4/3; cursor:grab; touch-action:pinch-zoom; }
 #publicRadioGlobe:active { cursor:grabbing; }
 .public-radio-globe-labels,.public-radio-globe-points { position:absolute; inset:0; pointer-events:none; }
 .public-radio-globe-labels span { position:absolute; color:var(--color-text); text-shadow:0 0 3px var(--radio-map-land); font-size:10px; font-weight:650; line-height:1; white-space:nowrap; transform:translate(-50%,-50%); }

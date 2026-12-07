@@ -460,7 +460,6 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   await page.waitForFunction(()=>document.getElementById('publicRadioGlobeLevel').textContent==='1.6×');
   assert.equal(await regionDialog.evaluate(el=>el.scrollTop),beforeScroll,'the wheel zooms without scrolling the region dialog');
   assert.equal(await page.evaluate(()=>window.scrollY),pageBeforeZoom,'zooming leaves the background in place');
-  assert.ok(await page.locator('#publicRadioGlobeStage').evaluate(stage=>stage.classList.contains('is-zoomed')));
   assert.equal(await globeChoices.isVisible(),false,'moving the map dismisses the stale choices');
   await page.mouse.wheel(0,120);
   await page.waitForFunction(()=>document.getElementById('publicRadioGlobeLevel').textContent==='1×');
@@ -518,6 +517,22 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   await browseResults.locator('.public-radio-result').waitFor();
   assert.equal(requested.searchParams.get('countrycode'),'LI','a microstate without a polygon filters stations on mobile');
   await regionDialog.waitFor({state:'hidden'});
+  await regionOpen.press('Enter');await globe.waitFor();
+  await globe.evaluate(canvas=>{
+   canvas.addEventListener('pointerup',()=>{canvas.dataset.testDragEnd='up';},{once:true});
+   canvas.addEventListener('pointercancel',()=>{canvas.dataset.testDragEnd='cancel';},{once:true});
+  });
+  const dragBox=await globe.boundingBox();
+  const dragStart={x:dragBox.x+dragBox.width/2,y:dragBox.y+dragBox.height/3};
+  const dialogBeforeDrag=await regionDialog.evaluate(el=>el.scrollTop);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[dragStart]});
+  for(const dy of [12,24,36,48,60]){
+   await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:dragStart.x,y:dragStart.y+dy}]});
+  }
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.equal(await globe.getAttribute('data-test-drag-end'),'up','vertical drags reach the globe through touch end at 1×');
+  assert.equal(await regionDialog.evaluate(el=>el.scrollTop),dialogBeforeDrag);
+  await page.locator('#publicRadioRegionClose').click();await regionDialog.waitFor({state:'hidden'});
   await touch.send('Emulation.setTouchEmulationEnabled',{enabled:false});
   await touch.detach();
   await page.setViewportSize({width:1440,height:1080});

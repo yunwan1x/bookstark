@@ -206,7 +206,6 @@ export async function createRadioGlobe(stage, countriesURL, {onPick, onMove, reg
     zoomIndex = next;
     camera.zoom = zoomLevels[next];
     camera.updateProjectionMatrix();
-    stage.classList.toggle('is-zoomed', next > 0);
     zoomIn.disabled = next === zoomLevels.length - 1;
     zoomOut.disabled = next === 0;
     level.textContent = camera.zoom + '×';
