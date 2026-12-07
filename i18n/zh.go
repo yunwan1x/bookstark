@@ -357,6 +357,8 @@ var zhMessages = map[string]string{
 	"public.trend":                       "近 7 天访问趋势",
 	"public.unavailable":                 "暂时无法加载",
 	"public.radio_station":               "选择电台",
+	"public.radio_by_region":             "按地区",
+	"public.radio_by_genre":              "按分类",
 	"public.radio_country_filter":        "国家 / 地区筛选",
 	"public.radio_all_countries":         "全部国家 / 地区",
 	"public.radio_country_search":        "搜索国家名称或代码…",

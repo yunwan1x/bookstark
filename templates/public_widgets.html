@@ -33,17 +33,19 @@
  <div id="publicRadioDiscoverPanel" role="tabpanel" aria-labelledby="publicRadioDiscoverTab" hidden>
  <form id="publicRadioSearch" role="search" aria-label="{{call .T "public.radio_discover"}}">
  <div class="public-radio-query"><input id="publicRadioQuery" type="search" maxlength="100" placeholder="{{call .T "public.radio_search_name"}}" aria-label="{{call .T "public.radio_search_name"}}"><button type="submit" aria-label="{{call .T "public.search_action"}}"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button></div>
- <details class="public-radio-discovery" id="publicRadioDiscovery"><summary><i class="fa-solid fa-sliders" aria-hidden="true"></i>{{call .T "public.radio_filters"}}</summary>
- <label class="sr-only" for="publicRadioGenre">{{call .T "public.radio_genre"}}</label>
- <select id="publicRadioGenre"><option value="">{{call .T "public.radio_all_genres"}}</option>
- <option value="classical">{{call .T "public.radio_classical"}}</option><option value="jazz">{{call .T "public.radio_jazz"}}</option><option value="pop">{{call .T "public.radio_pop"}}</option><option value="rock">{{call .T "public.radio_rock"}}</option><option value="electronic">{{call .T "public.radio_electronic"}}</option><option value="ambient">{{call .T "public.radio_ambient"}}</option><option value="news">{{call .T "public.radio_news"}}</option><option value="talk">{{call .T "public.radio_talk"}}</option><option value="folk">{{call .T "public.radio_folk"}}</option><option value="country">{{call .T "public.radio_country"}}</option></select>
- <div id="publicRadioCountry"></div>
- </details>
- </form>
- <div class="public-radio-view-switch" role="group" aria-label="{{call .T "public.radio_view"}}">
- <button id="publicRadioListView" type="button" aria-pressed="true">{{call .T "public.radio_list_view"}}</button>
- <button id="publicRadioGlobeView" type="button" aria-pressed="false" aria-controls="publicRadioGlobePanel">{{call .T "public.radio_globe_view"}}</button>
+ <div class="public-radio-filters">
+ <div class="public-radio-region-filter">
+ <button id="publicRadioRegionOpen" type="button" aria-haspopup="dialog" aria-controls="publicRadioRegionDialog" aria-label="{{call .T "public.radio_country_filter"}}"><i class="fa-solid fa-globe" aria-hidden="true"></i><span id="publicRadioSelectedCountryName">{{call .T "public.radio_by_region"}}</span></button>
+ <button id="publicRadioClearCountry" type="button" class="row-action" aria-label="{{call .T "public.radio_clear_country"}}" title="{{call .T "public.radio_clear_country"}}" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
  </div>
+ <label class="sr-only" for="publicRadioGenre">{{call .T "public.radio_genre"}}</label>
+ <select id="publicRadioGenre"><option value="">{{call .T "public.radio_by_genre"}}</option>
+ <option value="classical">{{call .T "public.radio_classical"}}</option><option value="jazz">{{call .T "public.radio_jazz"}}</option><option value="pop">{{call .T "public.radio_pop"}}</option><option value="rock">{{call .T "public.radio_rock"}}</option><option value="electronic">{{call .T "public.radio_electronic"}}</option><option value="ambient">{{call .T "public.radio_ambient"}}</option><option value="news">{{call .T "public.radio_news"}}</option><option value="talk">{{call .T "public.radio_talk"}}</option><option value="folk">{{call .T "public.radio_folk"}}</option><option value="country">{{call .T "public.radio_country"}}</option></select>
+ </div>
+ </form>
+ <dialog id="publicRadioRegionDialog" class="public-radio-region-dialog" aria-labelledby="publicRadioRegionTitle">
+ <div class="public-radio-region-heading"><h3 id="publicRadioRegionTitle">{{call .T "public.radio_country_filter"}}</h3><button id="publicRadioRegionClose" type="button" class="row-action" aria-label="{{call .T "common.close"}}" autofocus><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+ <div id="publicRadioCountry"></div>
  <div id="publicRadioGlobePanel" class="public-radio-globe" hidden
      data-module="/static/js/radio-globe.js?v={{assetVer "/static/js/radio-globe.js"}}"
      data-texture="/static/maps/radio-globe/earth-day-clouds.jpg?v={{assetVer "/static/maps/radio-globe/earth-day-clouds.jpg"}}"
@@ -66,10 +68,7 @@
  <button id="publicRadioGlobeDismiss" type="button" class="row-action" aria-label="{{call .T "public.radio_globe_dismiss"}}" title="{{call .T "public.radio_globe_dismiss"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
  </div>
  </div>
- <div id="publicRadioSelectedCountry" class="public-radio-selected-country" hidden>
- <span id="publicRadioSelectedCountryName"></span>
- <button id="publicRadioClearCountry" type="button" class="row-action" aria-label="{{call .T "public.radio_clear_country"}}" title="{{call .T "public.radio_clear_country"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
- </div>
+ </dialog>
  <div id="publicRadioPresets" class="public-radio-results" aria-label="{{call .T "public.radio_recommended"}}"></div>
  <p id="publicRadioSearchStatus" role="status" class="public-widget-caption">{{call .T "public.radio_search_hint"}}</p>
  <div id="publicRadioResults" class="public-radio-results"></div>

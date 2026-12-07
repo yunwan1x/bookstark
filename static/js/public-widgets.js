@@ -111,7 +111,7 @@
   });
  }
  function render(state){
-  currentName.textContent=current.name;status.textContent=t('radio_'+state);
+  currentName.textContent=currentName.title=current.name;status.textContent=t('radio_'+state);
   play.setAttribute('aria-label',t(active?'radio_pause':'radio_play'));play.setAttribute('aria-pressed',String(active));
   play.querySelector('i').className='fa-solid '+(active?'fa-pause':'fa-play');renderRows();renderStars();
  }
@@ -177,21 +177,25 @@
 
  let countryPicker,countryPromise,globe,globeLoading=false;
  const countryNames=new Intl.DisplayNames([locale],{type:'region'}),englishNames=new Intl.DisplayNames(['en'],{type:'region'}),chineseNames=new Intl.DisplayNames(['zh'],{type:'region'});
- const countrySelection=document.getElementById('publicRadioSelectedCountry');
+ const countryAliases={US:'USA',GB:'UK'};
+ const regionDialog=document.getElementById('publicRadioRegionDialog');
+ const regionOpen=document.getElementById('publicRadioRegionOpen');
+ const clearCountry=document.getElementById('publicRadioClearCountry');
  const countryLabel=document.getElementById('publicRadioSelectedCountryName');
  const countryItem=code=>({value:code,label:code?countryNames.of(code):t('radio_all_countries'),meta:code});
  function selectCountry(code,coordinates){
   closeGlobeChoices();
   countryCode=code;
-  countryLabel.textContent=code?countryNames.of(code):'';
-  countrySelection.hidden=!code;
+  countryLabel.textContent=code?countryNames.of(code):t('radio_by_region');
+  clearCountry.hidden=!code;
   countryPicker?.setSelected(countryItem(code));
   globe?.selectCountry(code,coordinates);
+  if(regionDialog.open)regionDialog.close();
   search();
  }
- document.getElementById('publicRadioClearCountry').addEventListener('click',event=>{
+ clearCountry.addEventListener('click',()=>{
   selectCountry('');
-  if(event.detail===0)query.focus();
+  regionOpen.focus();
  });
  async function loadCountries() {
   for(const mirror of mirrors){
@@ -200,35 +204,57 @@
     const response=await fetch(mirror+'/json/countrycodes?hidebroken=true',{signal:controller.signal,credentials:'omit'});
     if(!response.ok)throw Error();
     const rows=await response.json();if(!Array.isArray(rows))throw Error();
-    return [...new Set(rows.map(row=>String(row.name||'').toUpperCase()).filter(code=>/^[A-Z]{2}$/.test(code)))].map(code=>({...countryItem(code),keywords:[code,englishNames.of(code),chineseNames.of(code)].join(' ').toLowerCase()})).sort((a,b)=>a.label.localeCompare(b.label,locale));
+    return [...new Set(rows.map(row=>String(row.name||'').toUpperCase()).filter(code=>/^[A-Z]{2}$/.test(code)))].map(code=>({...countryItem(code),keywords:[code,englishNames.of(code),chineseNames.of(code),countryAliases[code]].join(' ').toLowerCase()})).sort((a,b)=>a.label.localeCompare(b.label,locale));
    }catch(_){}finally{clearTimeout(timer);}
   }
   throw Error(t('radio_countries_error'));
  }
  const countryHost=document.getElementById('publicRadioCountry');
- const discovery=document.getElementById('publicRadioDiscovery');
- discovery.addEventListener('toggle',event=>{
-  if(!event.target.open){countryPicker?.close();return;}
-  if(countryPicker)return;
+ function createCountryPicker(){
   countryPicker=window.BookStarkSearchSelect.create(countryHost,{
-   icon:'fa-globe',optionIcon:'fa-globe',placeholder:t('radio_all_countries'),searchPlaceholder:t('radio_country_search'),clearLabel:t('radio_clear_search'),loadingText:t('radio_searching'),emptyText:t('radio_country_empty'),errorText:t('radio_countries_error'),
+   inline:true,optionIcon:'fa-globe',searchPlaceholder:t('radio_country_search'),clearLabel:t('radio_clear_search'),loadingText:t('radio_searching'),emptyText:t('radio_country_empty'),errorText:t('radio_countries_error'),
    load:async text=>{
     if(!countryPromise)countryPromise=loadCountries().catch(error=>{countryPromise=null;throw error;});
     const countries=await countryPromise,needle=text.trim().toLowerCase();
-    return [{value:'',label:t('radio_all_countries')},...countries].filter(item=>!needle||(item.label+' '+(item.keywords||'')).toLowerCase().includes(needle));
+    return [countryItem(''),...countries].filter(item=>!needle||(item.label+' '+(item.keywords||'')).toLowerCase().includes(needle));
    },
    onChange:(_,value)=>selectCountry(value)
   });
   if(countryCode)countryPicker.setSelected(countryItem(countryCode));
-  countryPicker.trigger.setAttribute('aria-label',t('radio_country_filter'));
-  // Do not select the previous highlighted country while search is debouncing.
-  countryPicker.search.addEventListener('input',()=>{countryPicker.activeIndex=-1;});
+  countryPicker.search.addEventListener('input',()=>{
+   // A previous result must not be selected while the search is debouncing.
+   countryPicker.activeIndex=-1;
+   updateRegionGlobe();
+  });
+  countryPicker.clearButton.addEventListener('click',updateRegionGlobe);
+ }
+ function updateRegionGlobe(){
+  globePanel.hidden=Boolean(countryPicker.search.value.trim());
+  if(globePanel.hidden)closeGlobeChoices();
+ }
+ regionOpen.addEventListener('click',()=>{
+  if(!countryPicker)createCountryPicker();
+  updateRegionGlobe();
+  regionDialog.showModal();
+  loadGlobe();
  });
- // Enter within the dropdown chooses a country, never submits the outer search.
- countryHost.addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault();});
+ document.getElementById('publicRadioRegionClose').addEventListener('click',()=>regionDialog.close());
+ regionDialog.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.defaultPrevented||event.isComposing)return;
+  event.preventDefault();
+  regionDialog.close();
+ });
+ regionDialog.addEventListener('close',()=>{
+  closeGlobeChoices();
+  if(countryPicker.search.value){
+   countryPicker.search.value='';
+   countryPicker.clearButton.hidden=true;
+   countryPicker.load('');
+  }
+  updateRegionGlobe();
+  regionOpen.focus();
+ });
 
- const listView=document.getElementById('publicRadioListView');
- const globeView=document.getElementById('publicRadioGlobeView');
  const globePanel=document.getElementById('publicRadioGlobePanel');
  const globeStage=document.getElementById('publicRadioGlobeStage');
  const globeCanvas=document.getElementById('publicRadioGlobe');
@@ -252,10 +278,7 @@
    const button=document.createElement('button');
    button.type='button';
    button.textContent=countryNames.of(code);
-   button.addEventListener('click',event=>{
-    selectCountry(code,coordinates);
-    if(event.detail===0)globeCanvas.focus();
-   });
+   button.addEventListener('click',()=>selectCountry(code,coordinates));
    globeOptions.append(button);
   }
   globeChoices.hidden=false;
@@ -267,15 +290,7 @@
   event.preventDefault();
   closeGlobeChoices(true);
  });
- function setGlobeView(open){
-  listView.setAttribute('aria-pressed',String(!open));
-  globeView.setAttribute('aria-pressed',String(open));
-  globePanel.hidden=!open;
-  if(!open)closeGlobeChoices();
- }
- listView.addEventListener('click',()=>setGlobeView(false));
- globeView.addEventListener('click',async()=>{
-  setGlobeView(true);
+ async function loadGlobe(){
   if(globe||globeLoading)return;
   globeLoading=true;
   globeStatus.hidden=false;
@@ -288,9 +303,8 @@
    globeStatus.hidden=true;
   }catch(_){
    globeStatus.textContent=t('radio_globe_error');
-   if(!globePanel.hidden)discovery.open=true;
   }finally{globeLoading=false;}
- });
+ }
  const seen=new Set();
  async function search(append=false) {
   const version=++searchVersion;searchAbort?.abort();
