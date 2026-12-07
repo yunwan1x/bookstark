@@ -6,6 +6,32 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  const page=await context.newPage(),errors=[];page.on('pageerror',err=>errors.push(err.message));page.on('console',msg=>{if(msg.type()==='error')console.log('browser console:',msg.text());});
  async function api(path,method='GET',data){const csrf=(await(await context.request.get(origin+'/api/csrf-token')).json()).csrf_token;const r=await context.request.fetch(origin+path,{method,headers:{'X-CSRF-Token':csrf},data});assert.ok(r.ok(),await r.text());return r.json();}
  try {
+  const lanOrigin=new URL(origin);
+  lanOrigin.hostname='bookstark-lan.test';
+  const lan=await browser.newPage({serviceWorkers:'block'});
+  try{
+   await lan.route(lanOrigin.origin+'/**',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    const response=await route.fetch({
+     url:origin+url.pathname+url.search,
+     headers:{...await request.allHeaders(),host:lanOrigin.host},
+     maxRedirects:0,
+    });
+    await route.fulfill({response});
+   });
+   await lan.goto(new URL('/login',lanOrigin).href);
+   assert.deepEqual(await lan.evaluate(()=>({
+    secure:isSecureContext,uuid:typeof crypto.randomUUID,random:typeof crypto.getRandomValues,
+   })),{secure:false,uuid:'undefined',random:'function'});
+   const loginStatus=await lan.evaluate(async password=>(await fetch('/api/login',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account:'admin',password}),
+   })).status,process.env.BOOKSTARK_TEST_PASSWORD);
+   assert.equal(loginStatus,200);
+   await lan.goto(new URL('/tools/run/9002',lanOrigin).href);
+   const lanFrame=lan.frameLocator('#marketFrameHost iframe');
+   await lanFrame.locator('#ready').waitFor();
+   await lan.locator('#toolRuntimeState').waitFor({state:'hidden'});
+  }finally{await lan.context().close();}
   assert.equal((await context.request.post(origin+'/api/login',{data:{account:'admin',password:process.env.BOOKSTARK_TEST_PASSWORD}})).status(),200);
   await page.goto(origin+'/tools/run/9001');const frame=page.frameLocator('#marketFrameHost iframe');await frame.locator('#ready').waitFor();await page.locator('#toolRuntimeState').waitFor({state:'hidden'});
   const frameOrigin=await frame.locator('body').evaluate(()=>location.origin);assert.notEqual(frameOrigin,origin);assert.match(frameOrigin,/^http:\/\/tool-[a-f0-9]{32}\.localhost:/);
