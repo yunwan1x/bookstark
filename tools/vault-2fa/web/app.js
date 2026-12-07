@@ -53,6 +53,10 @@
       clipClearLabel: '复制敏感内容后自动清空剪贴板',
       clipClearText: '剪贴板将在 {s}s 后自动清空',
       clipCleared: '已清空剪贴板',
+      clipClearFailed: '浏览器未能清空剪贴板，请手动清除或复制其他内容覆盖。',
+      copyFailed: '浏览器未能访问剪贴板，请手动选择并复制内容。',
+      vaultNeedsSecureContext: '当前页面不在安全上下文，浏览器未提供密码箱所需的 Web Crypto。请通过 HTTPS 打开工作区以创建、解锁或恢复密码箱。',
+      vaultCryptoUnavailable: '当前浏览器未提供密码箱所需的 Web Crypto 加密功能。请在支持 Web Crypto 的浏览器中打开。',
       issueWeak: '弱密码',
       issueReused: '重复密码',
       issueExpired: '已过期',
@@ -167,7 +171,14 @@
       errSaveFailed: '保存失败，请检查工作区权限或网络。',
       errInvalidSecret: '2FA 密钥格式无效（需为 Base32 或 otpauth:// 链接）。',
       errNoQrFound: '未在图片中识别到二维码，请确保截图清晰完整。',
-      errCameraDenied: '无法打开摄像头，请检查浏览器授权或改用截图粘贴。',
+      errCameraDenied: '浏览器或系统未授权访问摄像头。',
+      errCameraSecureContext: '摄像头要求安全上下文，请通过 HTTPS 打开工作区。',
+      errCameraUnsupported: '当前浏览器未提供摄像头 API。',
+      errCameraPolicy: '当前工具框架的权限策略禁用了摄像头。',
+      errCameraMissing: '没有检测到可用的摄像头。',
+      errCameraUnreadable: '摄像头可能被占用或无法读取。',
+      errCameraStart: '摄像头启动失败。',
+      cameraImageFallback: '可上传二维码图片、粘贴截图或直接粘贴 2FA 链接。',
       errNoEntriesParsed: '未解析到可导入的有效条目，请检查内容格式。',
       errSelectBackup: '请先选择 .bsvault.json 加密备份文件并输入其主密码。',
       msgSaved: '已加密保存',
@@ -232,6 +243,10 @@
       clipClearLabel: 'Auto-clear clipboard after copying secrets',
       clipClearText: 'Clipboard clears in {s}s',
       clipCleared: 'Clipboard cleared',
+      clipClearFailed: 'The browser could not clear the clipboard. Clear it manually or copy something else to overwrite it.',
+      copyFailed: 'The browser could not access the clipboard. Select and copy the content manually.',
+      vaultNeedsSecureContext: 'This page is not in a secure context, so the browser does not provide Web Crypto. Open the workspace over HTTPS to create, unlock, or restore a vault.',
+      vaultCryptoUnavailable: 'This browser does not provide the Web Crypto features required by the vault. Open it in a browser that supports Web Crypto.',
       issueWeak: 'Weak password',
       issueReused: 'Reused password',
       issueExpired: 'Expired',
@@ -346,7 +361,14 @@
       errSaveFailed: 'Failed to save vault. Check workspace permissions or connection.',
       errInvalidSecret: 'Invalid 2FA secret (expected Base32 or otpauth:// URI).',
       errNoQrFound: 'No QR code detected in the image. Try a clearer crop.',
-      errCameraDenied: 'Could not access camera. Check permissions or paste a screenshot instead.',
+      errCameraDenied: 'The browser or system did not grant camera access.',
+      errCameraSecureContext: 'Camera access requires a secure context. Open the workspace over HTTPS.',
+      errCameraUnsupported: 'This browser does not provide a camera API.',
+      errCameraPolicy: 'The tool frame’s permissions policy blocks camera access.',
+      errCameraMissing: 'No usable camera was found.',
+      errCameraUnreadable: 'The camera may be in use or could not be read.',
+      errCameraStart: 'The camera could not start.',
+      cameraImageFallback: 'You can upload a QR image, paste a screenshot, or paste a 2FA link.',
       errNoEntriesParsed: 'No valid entries found in the input.',
       errSelectBackup: 'Select a .bsvault.json file and enter its master password.',
       msgSaved: 'Encrypted & saved',
@@ -510,15 +532,17 @@
   }
 
   async function clearClipboardNow(notify) {
+    const wasScheduled = state.clipClearDeadline > 0;
     state.clipClearDeadline = 0;
     const banner = $('clipClearBanner');
     if (banner) banner.hidden = true;
+    if (!notify && !wasScheduled) return;
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText('');
-      }
-    } catch (_) {}
-    if (notify) showToast(t('clipCleared'));
+      await navigator.clipboard.writeText('');
+      if (notify) showToast(t('clipCleared'));
+    } catch (_) {
+      showToast(t('clipClearFailed'), true);
+    }
   }
 
   async function copyText(text, isSensitive) {
@@ -539,13 +563,12 @@
       document.body.appendChild(ta);
       ta.select();
       try {
-        document.execCommand('copy');
-        ok = true;
+        ok = document.execCommand('copy');
       } catch (_) {}
       ta.remove();
     }
     if (!ok) {
-      showToast(t('errSaveFailed'), true);
+      showToast(t('copyFailed'), true);
       return;
     }
     showToast(t('copied'));
@@ -579,7 +602,24 @@
     applyI18n();
   }
 
+  function vaultCryptoError() {
+    if (window.isSecureContext === false) return 'vaultNeedsSecureContext';
+    if (!globalThis.crypto?.subtle) return 'vaultCryptoUnavailable';
+    return '';
+  }
+
   function renderLockModeUI() {
+    const cryptoError = vaultCryptoError();
+    $('vaultCryptoNotice').hidden = !cryptoError;
+    $('vaultCryptoNotice').textContent = cryptoError ? t(cryptoError) : '';
+    $('lockForm').hidden = Boolean(cryptoError);
+    $('restoreBackupFromLock').hidden = Boolean(cryptoError);
+    if (cryptoError) {
+      $('lockTitle').textContent = t('appTitle');
+      $('lockSubtitle').hidden = true;
+      return;
+    }
+    $('lockSubtitle').hidden = false;
     const isSetup = state.mode === 'setup';
     $('lockTitle').textContent = isSetup ? t('setupTitle') : t('unlockTitle');
     $('lockSubtitle').textContent = isSetup ? t('setupSubtitle') : t('unlockSubtitle');
@@ -1713,11 +1753,16 @@
   }
 
   async function startCameraScan() {
-    $('importError').hidden = true;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      $('importError').textContent = t('errCameraDenied');
-      $('importError').hidden = false;
-      return;
+    const errorBox = $('importError');
+    const showCameraError = function (key) {
+      errorBox.textContent = t(key) + ' ' + t('cameraImageFallback');
+      errorBox.hidden = false;
+    };
+    errorBox.hidden = true;
+    if (window.isSecureContext === false) return showCameraError('errCameraSecureContext');
+    if (typeof navigator.mediaDevices?.getUserMedia !== 'function') return showCameraError('errCameraUnsupported');
+    if ((document.permissionsPolicy || document.featurePolicy)?.allowsFeature('camera') === false) {
+      return showCameraError('errCameraPolicy');
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -1754,9 +1799,14 @@
         state.cameraRaf = requestAnimationFrame(scanFrame);
       };
       state.cameraRaf = requestAnimationFrame(scanFrame);
-    } catch (_) {
-      $('importError').textContent = t('errCameraDenied');
-      $('importError').hidden = false;
+    } catch (err) {
+      stopCamera();
+      const reasons = {
+        NotAllowedError: 'errCameraDenied',
+        NotFoundError: 'errCameraMissing',
+        NotReadableError: 'errCameraUnreadable',
+      };
+      showCameraError(reasons[err?.name] || 'errCameraStart');
     }
   }
 
@@ -2004,6 +2054,7 @@
   // Unlock / Setup submit
   async function handleLockSubmit(event) {
     event.preventDefault();
+    if (vaultCryptoError()) return;
     const pwd = $('masterPassword').value;
     const errEl = $('lockError');
     errEl.hidden = true;
@@ -2126,7 +2177,7 @@
     $('lockBackupFileInput').onchange = async function () {
       const file = this.files && this.files[0];
       this.value = '';
-      if (!file) return;
+      if (!file || vaultCryptoError()) return;
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
@@ -2519,6 +2570,10 @@
   async function init() {
     bindEvents();
     applyI18n();
+    if (vaultCryptoError()) {
+      $('lockScreen').hidden = false;
+      return;
+    }
 
     try {
       state.rawEnvelope = await loadEncryptedEnvelope();

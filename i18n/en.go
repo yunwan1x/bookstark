@@ -3237,4 +3237,8 @@ var enMessages = map[string]string{
 	// Login password visibility.
 	"auth.field.password.show": "Show password",
 	"auth.field.password.hide": "Hide password",
+
+	"market.run_offline_title":             "Offline launch",
+	"market.run_offline_secure_context":    "This page is not in a secure context. The browser cannot cache tool resources for offline launch. Online use is still available. Open the workspace over HTTPS for full offline launch support.",
+	"market.run_offline_cache_unavailable": "The browser does not provide Cache Storage, which is needed to cache tool resources for offline launch.",
 }

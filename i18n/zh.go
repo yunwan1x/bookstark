@@ -3237,4 +3237,8 @@ var zhMessages = map[string]string{
 	// Login password visibility.
 	"auth.field.password.show": "显示密码",
 	"auth.field.password.hide": "隐藏密码",
+
+	"market.run_offline_title":             "离线启动",
+	"market.run_offline_secure_context":    "当前页面不在安全上下文，浏览器无法缓存工具资源供离线启动。在线使用不受此限制，完整离线启动需通过 HTTPS 打开工作区。",
+	"market.run_offline_cache_unavailable": "浏览器未提供 Cache Storage，无法缓存工具资源供离线启动。",
 }
