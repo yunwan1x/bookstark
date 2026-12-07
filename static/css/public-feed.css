@@ -481,7 +481,8 @@
 #publicRadioSelectedCountryName { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #publicRadioClearCountry { position:absolute; inset-block:0; inset-inline-end:calc(var(--spacing-md) + 10px); width:30px; justify-content:center; color:inherit; }
 .public-radio-region-filter:has(#publicRadioClearCountry:not([hidden])) #publicRadioRegionOpen { padding-inline-end:calc(var(--spacing-md) + 42px); }
-.public-radio-region-dialog { box-sizing:border-box; width:min(400px,calc(100% - 24px)); max-width:none; max-height:calc(100dvh - 24px); padding:var(--spacing-md); border:1px solid var(--color-border); border-radius:var(--radius-xl); background:var(--color-bg-card); color:var(--color-text); box-shadow:var(--surface-shadow-hover); }
+:root:has(.public-radio-region-dialog[open]) { overflow:hidden; overscroll-behavior:none; }
+.public-radio-region-dialog { box-sizing:border-box; width:min(400px,calc(100% - 24px)); max-width:none; max-height:calc(100dvh - 24px); overflow-y:auto; overscroll-behavior:contain; padding:var(--spacing-md); border:1px solid var(--color-border); border-radius:var(--radius-xl); background:var(--color-bg-card); color:var(--color-text); box-shadow:var(--surface-shadow-hover); }
 .public-radio-region-dialog::backdrop { background:color-mix(in srgb,var(--color-text) 40%,transparent); }
 .public-radio-region-heading { display:flex; align-items:center; justify-content:space-between; gap:var(--spacing-sm); margin-bottom:var(--spacing-xs); }
 .public-radio-region-heading h3 { margin:0; font-size:16px; }

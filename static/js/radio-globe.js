@@ -217,7 +217,7 @@ export async function createRadioGlobe(stage, countriesURL, {onPick, onMove, reg
   zoomOut.addEventListener('click', () => changeZoom(-1));
   let wheelDelta = 0;
   let previousWheelTime = 0;
-  canvas.addEventListener('wheel', event => {
+  stage.addEventListener('wheel', event => {
     if (event.ctrlKey || !event.deltaY) return;
     event.preventDefault();
     if (event.timeStamp - previousWheelTime > 180) wheelDelta = 0;
