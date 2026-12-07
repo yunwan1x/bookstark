@@ -7,7 +7,7 @@ window.BookStarkToolMarket={mount(main){
  const categories=[['all','全部','All'],['document','文档处理','Documents'],['image','图片处理','Images'],['media','音视频','Media'],['development','开发','Development'],['productivity','效率','Productivity'],['other','其他','Other']];
  const sortOptions=[['recent','最近使用','Recently used'],['updated','最近更新','Recently updated'],['name','名称','Name'],['size','下载大小','Download size']];
  const defaultSort=sortOptions[0][0];
- let catalog=[],installed=[],rows=[],selected=Number(params.get('selected'))||0,category=params.get('category')||'all',state=params.get('status')||'all',sort=params.get('sort')||defaultSort,query=params.get('q')||'',layout=params.get('layout')==='list'?'list':'grid',page=Number(params.get('page'))||1,take=[12,24,48].includes(Number(params.get('take')))?Number(params.get('take')):12,config=null,source='',busy=false,loadVersion=0;
+ let catalog=[],installed=[],rows=[],selected=Number(params.get('selected'))||0,category=params.get('category')||'all',state=params.get('status')||'all',sort=params.get('sort')||defaultSort,query=params.get('q')||'',layout=params.get('layout')==='list'?'list':'grid',page=Number(params.get('page'))||1,take=[12,24,48].includes(Number(params.get('take')))?Number(params.get('take')):12,source='',externalOrigin='',busy=false,loadVersion=0;
  if(!categories.some(c=>c[0]===category))category='all';if(!['all','installed','updates','uninstalled'].includes(state))state='all';if(!sortOptions.some(([key])=>key===sort))sort=defaultSort;
  const skeletons=$('marketItems').innerHTML;let loading=true;
  const lang=document.documentElement.lang;
@@ -73,7 +73,7 @@ window.BookStarkToolMarket={mount(main){
     </div>
    </div>
    <div class="market-card-footer">
-    <div class="market-meta"><span class="tag-badge market-install-state ${row.update?'has-update':row.local?'is-installed':''}">${row.update?t('有更新','Update'):row.local?t('已安装','Installed'):t('未安装','Not installed')}</span></div>
+    <div class="market-meta"><span class="tag-badge market-install-state ${row.update?'has-update':row.local?'is-installed':''}">${row.update?t('有更新','Update'):row.otherSource?t('其他来源已安装','Installed from another source'):row.local?t('已安装','Installed'):t('未安装','Not installed')}</span></div>
     <div class="market-actions">${rowActions(row)}</div>
    </div>
   </article>`;
@@ -83,7 +83,13 @@ window.BookStarkToolMarket={mount(main){
   const items=$('marketItems');items.classList.toggle('is-list',layout==='list');
   $('marketGridView').setAttribute('aria-pressed',String(layout==='grid'));$('marketListView').setAttribute('aria-pressed',String(layout==='list'));
   if(loading){updateURL();return;}items.setAttribute('aria-busy','false');
-  const localMap=new Map(installed.map(x=>[x.id,x])),merged=new Map();for(const row of catalog){const local=localMap.get(row.id);merged.set(row.id,{...row,local,update:!!local&&local.revision!==row.revision});}for(const row of installed)if(!merged.has(row.id))merged.set(row.id,{...row,local:row,update:false});rows=[...merged.values()];
+  const localMap=new Map(installed.map(x=>[x.id,x])),merged=new Map();for(const row of catalog){const local=localMap.get(row.id);merged.set(row.id,{...row,local,update:!!local&&local.revision!==row.revision});}for(const row of installed){
+   if(!merged.has(row.id)){
+    const otherSource=!!externalOrigin&&rowServer(row).origin!==externalOrigin;
+    merged.set(row.id,{...row,local:row,update:false,otherSource});
+   }
+  }
+  rows=[...merged.values()];
   const filtered=rows.filter(row=>(category==='all'||row.category===category)&&[row.title,row.description,row.author,rowServer(row).host].some(v=>(v||'').toLocaleLowerCase().includes(query.toLocaleLowerCase()))&&(state==='all'||state==='installed'&&row.local||state==='updates'&&row.update||state==='uninstalled'&&!row.local));
   const usage=new Map(filtered.filter(row=>row.local).map(row=>[row.id,store.toolUsage(row.id)]));
   filtered.sort((a,b)=>compareRows(a,b,usage));
@@ -91,7 +97,36 @@ window.BookStarkToolMarket={mount(main){
   items.innerHTML=filtered.slice((page-1)*take,page*take).map(row=>card(row,usage.get(row.id))).join('')||'<div class="market-empty">'+(rows.length?t('没有符合筛选条件的工具。','No tools match these filters.'):t('暂无工具。','No tools yet.'))+'</div>';
   renderPagination('marketPagination',page,Math.ceil(filtered.length/take),value=>{page=value;render();});updateURL();detail();const publish=$('marketPublish');if(publish)publish.href=U.publicationChoiceURL();
  }
- async function load(){if(!alive)return;const token=++loadVersion;loading=true;const host=$('marketItems');host.setAttribute('aria-busy','true');host.innerHTML=skeletons;host.classList.toggle('is-list',layout==='list');$('marketDetail').hidden=true;$('marketPagination').replaceChildren();$('marketResultCount').textContent=t('正在加载…','Loading…');status('');let nextInstalled=[];try{if(store.authenticated){nextInstalled=await store.list();if(!alive||token!==loadVersion)return;installed=nextInstalled;try{config=await U.config();}catch(_){config={url:location.origin+'/market'};}source=params.get('server')||config.url;}else source=location.origin+'/market';const result=source&&new URL(source).origin!==location.origin?await api('/api/tool-sources','POST',{server:source}):await api('/api/tool-market');if(!alive||token!==loadVersion)return;catalog=result.tools;loading=false;status('');render();U.restoreMarketPosition();}catch(err){if(!alive||token!==loadVersion)return;catalog=[];loading=false;status(errorText(err)+(installed.length?t(' 已安装的工具仍可使用。',' Installed tools remain available.'):''));render();U.restoreMarketPosition();}}
+ async function load(){
+  if(!alive)return;
+  const token=++loadVersion,host=$('marketItems');
+  loading=true;host.setAttribute('aria-busy','true');host.innerHTML=skeletons;host.classList.toggle('is-list',layout==='list');
+  $('marketDetail').hidden=true;$('marketPagination').replaceChildren();$('marketResultCount').textContent=t('正在加载…','Loading…');status('');
+  let requestedSource=location.origin+'/market',publicMarketOrigin='';
+  externalOrigin='';
+  try{
+   if(store.authenticated){
+    const nextInstalled=await store.list();
+    if(!alive||token!==loadVersion)return;
+    installed=nextInstalled;
+    let config;
+    try{config=await U.config();}catch(_){config={url:requestedSource};}
+    if(!alive||token!==loadVersion)return;
+    requestedSource=params.get('server')||config.url;
+    publicMarketOrigin=config.public_market_origin;
+   }
+   source=requestedSource;
+   const origin=new URL(source).origin;
+   externalOrigin=origin===location.origin||origin===publicMarketOrigin?'':origin;
+   const result=externalOrigin?await api('/api/tool-sources','POST',{server:source}):await api('/api/tool-market');
+   if(!alive||token!==loadVersion)return;
+   catalog=result.tools;loading=false;status('');render();U.restoreMarketPosition();
+  }catch(err){
+   if(!alive||token!==loadVersion)return;
+   catalog=[];loading=false;status(errorText(err)+(installed.length?t(' 已安装的工具仍可使用。',' Installed tools remain available.'):''));render();U.restoreMarketPosition();
+  }
+ }
+
  function detail(){const host=$('marketDetail'),row=rows.find(x=>x.id===selected);host.hidden=!row;if(!row)return;const p=row.permissions||{},srv=rowServer(row);
  host.innerHTML='<div class="market-detail-title">'+BookStarkToolAppearance.html(row)+'<div><h2>'+e(row.title)+'</h2><p class="market-muted">'+e(row.author)+' · '+e(version(row))+'</p></div><button type="button" data-close aria-label="'+t('关闭详情','Close details')+'">✕</button></div><p class="market-muted">'+e(row.description)+'</p><dl><dt>'+t('来源服务端','Source server')+'</dt><dd>'+e(srv.origin)+(srv.remote?'':t('（本站）',' (this server)'))+'</dd><dt>'+t('预计下载大小','Estimated download size')+'</dt><dd>'+size(row.size)+'</dd><dt>'+t('资源数量','Resources')+'</dt><dd>'+String(row.asset_count||0)+'</dd><dt>'+t('安装权限','Installation access')+'</dt><dd>'+e(({public:t('公开工具','Public tool'),members:t('指定成员','Selected members'),login:t('需登录此市场','Marketplace sign-in required')})[row.access]||t('跟随市场设置','Marketplace policy'))+'</dd></dl><h3>'+t('使用权限','Required capabilities')+'</h3>'+BookStarkToolPermissions.list(p)+'<button type="button" class="bs-btn bs-btn-primary market-install" data-market-action="'+(installed.some(x=>x.id===row.id)?'update':'install')+'" data-id="'+row.id+'">'+(installed.some(x=>x.id===row.id)?t('检查更新','Check for update'):(window.BookStarkHost?.available?t('安装到此设备','Install on this device'):t('安装到当前工作区','Install to this workspace')))+' · '+size(row.size)+'</button>'+(row.notes?'<h3>'+t('更新说明','Release notes')+'</h3><p class="market-muted">'+e(row.notes)+'</p>':'');
  const history=document.createElement('button');history.type='button';history.className='bs-btn bs-btn-cancel';history.textContent=t('更新记录','Release history');history.onclick=async()=>{const d=modal(t('更新记录','Release history'),'<p role="status">'+t('正在读取…','Loading…')+'</p>');try{const result=await api((row.id<0?'/api/tool-sources/':'/api/tool-market/')+row.id+'/history');d.querySelector('p').outerHTML='<div class="market-form">'+(result.versions.length?result.versions.map(v=>'<div class="market-review"><strong>v'+e(v.version)+'</strong><p>'+e(v.notes||t('未填写更新说明','No release notes'))+'</p><p class="market-muted">'+size(v.size)+'</p></div>').join(''):'<p>'+t('暂无更新记录','No release history')+'</p>')+'</div>';}catch(_){d.querySelector('p').textContent=t('此市场暂未提供更新记录。','Release history is unavailable from this marketplace.');}};host.append(history);

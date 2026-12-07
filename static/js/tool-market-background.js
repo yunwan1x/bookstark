@@ -12,7 +12,8 @@
    const last=Number(sessionStorage.getItem(key)||0);if(Date.now()-last<15*60*1000)return;
    sessionStorage.setItem(key,String(Date.now()));
    const installed=(await request('/api/tool-installs')).tools;if(!installed.length)return;
-   const own=new URL(config.url).origin===location.origin;
+   const origin=new URL(config.url).origin;
+   const own=origin===location.origin||origin===config.public_market_origin;
    const catalog=(own?await request('/api/tool-market'):await request('/api/tool-sources','POST',{server:config.url})).tools;
    const updates=installed.filter(old=>catalog.some(next=>next.id===old.id&&next.revision!==old.revision));
    window.dispatchEvent(new CustomEvent('tool-market-updates',{detail:{count:updates.length}}));

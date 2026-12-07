@@ -553,6 +553,11 @@ func TestToolPackageWorkflowInstallsRemotePackageWithCompleteVerifiedTree(t *tes
 	upload := packageWorkflowUploadOK(t, router, token, files, 0)
 	publication := packageWorkflowPublish(t, router, token, upload, "1.0.0", "public")
 	revision = publication.Revision
+	// The catalog client simulates a different workspace. Keep the origin
+	// embedded at publication time while clearing the client's public alias.
+	if err := models.BatchUpdateSettings(map[string]string{"tool_market_public_url": ""}); err != nil {
+		t.Fatal(err)
+	}
 	w := adminAssetRequest(router, token, "POST", "/api/tool-sources", map[string]any{"server": market.URL + "/market"})
 	var catalog struct {
 		Tools []struct {
@@ -729,6 +734,9 @@ func TestToolPublicationPatchUpdatesMetadataWithoutVersionBump(t *testing.T) {
 	}
 
 	// After PATCH: remote client without market login can fetch catalog, manifest (verifies referenceDigest!), and install completely.
+	if err := models.BatchUpdateSettings(map[string]string{"tool_market_public_url": ""}); err != nil {
+		t.Fatal(err)
+	}
 	w = adminAssetRequest(router, token, "POST", "/api/tool-sources", map[string]any{"server": market.URL + "/market"})
 	var catalog struct {
 		Tools []struct {

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -71,7 +72,34 @@ func normalizeMarketURL(raw string) (string, error) {
 	return u.Scheme + "://" + u.Host, nil
 }
 func ownMarketplace(c *gin.Context, origin string) bool {
-	return origin == requestToolOrigin(c) || origin == strings.TrimSuffix(readMarketSettings(c).PublicURL, "/market")
+	origin = canonicalMarketOrigin(origin)
+	return origin != "" && (origin == canonicalMarketOrigin(toolParentOrigin(c)) || origin == publicMarketOrigin())
+}
+
+func canonicalMarketOrigin(raw string) string {
+	origin, err := normalizeMarketURL(raw)
+	if err != nil {
+		return ""
+	}
+	u, _ := url.Parse(origin)
+	host, port := strings.ToLower(u.Hostname()), u.Port()
+	if port != "" {
+		port = strings.TrimLeft(port, "0")
+		if port == "" {
+			port = "0"
+		}
+		if !(u.Scheme == "https" && port == "443" || u.Scheme == "http" && port == "80") {
+			return u.Scheme + "://" + net.JoinHostPort(host, port)
+		}
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return u.Scheme + "://" + host
+}
+
+func publicMarketOrigin() string {
+	return canonicalMarketOrigin(models.GetSetting("tool_market_public_url"))
 }
 func clientMarketToken(member int64, origin string) string {
 	var stored string
@@ -134,11 +162,12 @@ func MarketClientSettings(c *gin.Context) {
 		}
 		data, _ := json.Marshal(gin.H{"protocol": 1, "name": readMarketSettings(c).Name})
 		status, err := 200, error(nil)
-		if ownMarketplace(c, origin) && !readMarketSettings(c).Enabled {
+		own := ownMarketplace(c, origin)
+		if own && !readMarketSettings(c).Enabled {
 			c.JSON(503, gin.H{"error": "market_disabled"})
 			return
 		}
-		if !ownMarketplace(c, origin) {
+		if !own {
 			data, status, err = requestMarket(c.Request.Context(), origin, "/market/index.json", "GET", nil, "")
 		}
 		if err != nil || status != 200 {
@@ -182,7 +211,7 @@ func MarketClientSettings(c *gin.Context) {
 	}
 	_ = models.DB.QueryRow("SELECT account FROM md_tool_market_credentials WHERE member_id=? AND url=?", member, accountURL).Scan(&account)
 	c.Header("Cache-Control", "private, no-store")
-	c.JSON(200, gin.H{"url": address, "configured": configured, "account": account, "check_updates": check, "auto_update": auto, "can_configure": isAdmin(c), "workspace_account": middleware.GetAccount(c)})
+	c.JSON(200, gin.H{"url": address, "public_market_origin": publicMarketOrigin(), "configured": configured, "account": account, "check_updates": check, "auto_update": auto, "can_configure": isAdmin(c), "workspace_account": middleware.GetAccount(c)})
 }
 func MarketClientLogin(c *gin.Context) {
 	var p struct {
