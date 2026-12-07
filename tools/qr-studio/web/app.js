@@ -423,14 +423,21 @@
       return canvas;
     }
 
-    async exportPng() {
-      const canvas = await this.renderToCanvas(2048);
-      canvas.toBlob((blob) => {
-        if (!blob) return;
+    async renderPng(size) {
+      const canvas = await this.renderToCanvas(size);
+      return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("无法生成 PNG")), "image/png");
+      });
+    }
+
+    async exportPng(message = "已导出高清 PNG") {
+      try {
         const name = (this.currentPayload.mainLabel || "qrcode").replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, "_").slice(0, 32);
-        triggerDownload(blob, "qr-" + name + ".png");
-        toast("已导出高清 PNG", "ok");
-      }, "image/png");
+        triggerDownload(await this.renderPng(2048), "qr-" + name + ".png");
+        toast(message, "ok");
+      } catch (err) {
+        toast("PNG 导出失败：" + err.message, "err");
+      }
     }
 
     exportSvg() {
@@ -440,16 +447,19 @@
     }
 
     async copyPngToClipboard() {
+      if (window.isSecureContext === false) {
+        return this.exportPng("当前页面不在安全上下文，无法复制图片，已改为下载 PNG");
+      }
+      if (typeof navigator.clipboard?.write !== "function" || typeof ClipboardItem === "undefined") {
+        return this.exportPng("当前浏览器不支持写入图片剪贴板，已改为下载 PNG");
+      }
       try {
-        const canvas = await this.renderToCanvas(1024);
-        const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
-        if (!navigator.clipboard || typeof ClipboardItem === "undefined") {
-          throw new Error("当前浏览器不支持直接写入图片剪贴板");
-        }
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        const png = this.renderPng(1024);
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
         toast("已复制二维码图片到剪贴板", "ok");
       } catch (err) {
-        toast("复制失败：" + ((err && err.message) || err), "err");
+        const reason = err?.name === "NotAllowedError" ? "浏览器未允许写入图片剪贴板" : "图片复制失败";
+        return this.exportPng(reason + "，已改为下载 PNG");
       }
     }
 
@@ -610,11 +620,29 @@
         extraBtn +
         "</div>";
 
-      box.querySelector(".js-copy-dec").onclick = () => {
-        navigator.clipboard?.writeText(rawText).then(
-          () => toast("已复制识别结果", "ok"),
-          () => toast("复制失败", "err")
-        );
+      box.querySelector(".js-copy-dec").onclick = async () => {
+        try {
+          if (typeof navigator.clipboard?.writeText === "function") {
+            await navigator.clipboard.writeText(rawText);
+            toast("已复制识别结果", "ok");
+            return;
+          }
+        } catch (_) {}
+        const raw = box.querySelector(".dec-raw");
+        const range = document.createRange();
+        range.selectNodeContents(raw);
+        const selection = window.getSelection();
+        if (selection) {
+          selection.removeAllRanges();
+          selection.addRange(range);
+          try {
+            if (document.execCommand("copy")) {
+              toast("已复制识别结果", "ok");
+              return;
+            }
+          } catch (_) {}
+        }
+        toast("无法自动复制，请手动选择并复制识别结果", "err");
       };
       toast("离线解码成功！", "ok");
     }
@@ -632,6 +660,19 @@
     }
 
     async startCamera() {
+      const suggestImage = (reason) => toast(reason + "。可以选择二维码图片或粘贴截图识别。", "err");
+      if (window.isSecureContext === false) {
+        suggestImage("摄像头要求安全上下文，请通过 HTTPS 打开工作区");
+        return;
+      }
+      if (typeof navigator.mediaDevices?.getUserMedia !== "function") {
+        suggestImage("当前浏览器未提供摄像头 API");
+        return;
+      }
+      if ((document.permissionsPolicy || document.featurePolicy)?.allowsFeature("camera") === false) {
+        suggestImage("当前工具框架的权限策略禁用了摄像头");
+        return;
+      }
       try {
         this.camStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "environment" },
@@ -662,7 +703,12 @@
         };
         this.camRaf = requestAnimationFrame(scan);
       } catch (err) {
-        toast("无法开启摄像头：" + ((err && err.message) || err), "err");
+        const reasons = {
+          NotAllowedError: "浏览器或系统未授权访问摄像头",
+          NotFoundError: "没有检测到可用的摄像头",
+          NotReadableError: "摄像头可能被占用或无法读取",
+        };
+        suggestImage(reasons[err?.name] || "摄像头启动失败");
       }
     }
 

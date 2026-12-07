@@ -17,6 +17,11 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
      headers:{...await request.allHeaders(),host:lanOrigin.host},
      maxRedirects:0,
     });
+    if(url.pathname==='/api/tool-installs/9002'&&url.searchParams.get('part')==='runtime'&&response.ok()){
+     const snapshot=await response.json();
+     await route.fulfill({response,json:{...snapshot,distribution:'files'}});
+     return;
+    }
     await route.fulfill({response});
    });
    await lan.goto(new URL('/login',lanOrigin).href);
@@ -31,6 +36,9 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
    const lanFrame=lan.frameLocator('#marketFrameHost iframe');
    await lanFrame.locator('#ready').waitFor();
    await lan.locator('#toolRuntimeState').waitFor({state:'hidden'});
+   await lan.locator('#toolRuntimeMore [data-bs-action-dropdown-toggle]').click();
+   await lan.locator('#toolRuntimeInfo').click();
+   await lan.locator('dialog[open]').getByText(/offline launch.*HTTPS|离线启动需通过 HTTPS/).waitFor();
   }finally{await lan.context().close();}
   assert.equal((await context.request.post(origin+'/api/login',{data:{account:'admin',password:process.env.BOOKSTARK_TEST_PASSWORD}})).status(),200);
   await page.goto(origin+'/tools/run/9001');const frame=page.frameLocator('#marketFrameHost iframe');await frame.locator('#ready').waitFor();await page.locator('#toolRuntimeState').waitFor({state:'hidden'});

@@ -8,6 +8,11 @@
  const hint=document.getElementById('toolRuntimeHint'),stateActions=document.getElementById('toolRuntimeStateActions'),stateBack=document.getElementById('toolRuntimeStateBack'),identity=document.getElementById('toolRuntimeIdentity');stateBack.href=back.href;
  let meta=null,frame=null,values=Object.create(null),operations=[],draining=false,failed=false,pendingFiles=0,allowLeave=false,navigating=false,stale=false;
  let loadPhase='loading';
+ function offlineCacheLimitation(){
+  if(window.isSecureContext===false)return 'run_offline_secure_context';
+  if(typeof caches==='undefined')return 'run_offline_cache_unavailable';
+  return '';
+ }
  const slowTimer=setTimeout(()=>{if(loadPhase!=='loading')return;loadPhase='slow';state.dataset.phase='slow';message.textContent=t('run_slow');hint.textContent=t('run_slow_hint');hint.hidden=false;stateActions.hidden=false;},8000);
  function completeLoading(){
   if(stale||loadPhase==='error'||loadPhase==='ready')return;
@@ -56,7 +61,9 @@
  info.onclick=()=>{
   if(!meta)return;BSActionDropdown.close(more);
   const p=meta.permissions||{},rawSource=meta.source||'',displaySource=/^https?:\/\//i.test(rawSource)?rawSource:rawSource&&rawSource!=='market'?location.origin+'/shares/'+encodeURIComponent(rawSource):location.origin+'/market';
-  U.modal(t('run_info'),'<dl class="tool-runtime-info"><dt>'+t('run_name')+'</dt><dd>'+e(meta.title)+'</dd><dt>'+t('run_version')+'</dt><dd>v'+e(meta.version)+'</dd><dt>'+t('run_source')+'</dt><dd>'+e(displaySource)+'</dd><dt>'+t('run_permissions')+'</dt><dd>'+permissionsUI.list(p)+'</dd></dl>');
+  const offlineLimitation=meta.distribution==='files'?offlineCacheLimitation():'';
+  const offlineInfo=offlineLimitation?'<dt>'+t('run_offline_title')+'</dt><dd>'+t(offlineLimitation)+'</dd>':'';
+  U.modal(t('run_info'),'<dl class="tool-runtime-info"><dt>'+t('run_name')+'</dt><dd>'+e(meta.title)+'</dd><dt>'+t('run_version')+'</dt><dd>v'+e(meta.version)+'</dd><dt>'+t('run_source')+'</dt><dd>'+e(displaySource)+'</dd><dt>'+t('run_permissions')+'</dt><dd>'+permissionsUI.list(p)+'</dd>'+offlineInfo+'</dl>');
  };
  async function drain(){
   if(draining)return;draining=true;failed=false;retrySave.disabled=true;
@@ -199,7 +206,7 @@
     return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result||''));r.onerror=()=>reject(r.error);r.readAsDataURL(blob);});
    }
    async function inlineOfflineAssets(doc,baseHref){
-    if(typeof caches==='undefined')return;
+    if(offlineCacheLimitation())return;
     const cache=await caches.open('bookstark-tools-v1');
     const resolveAsset=raw=>{
      if(!raw||raw.startsWith('data:')||raw.startsWith('blob:')||raw.startsWith('#'))return null;
@@ -246,7 +253,7 @@
     if(item.market!==token)return;
     if(item.op==='runtime-ready'){completeLoading();return;}
     if(item.op==='exit-fullscreen'){if(document.body.classList.contains('tool-runtime-fullscreen'))setFullscreen(false);return;}
-    if(item.op==='resource-error'){if(loadPhase==='loading'||loadPhase==='slow')showState('run_resource_failed');return;}
+    if(item.op==='resource-error'){if(loadPhase==='loading'||loadPhase==='slow')showState(meta._offline&&packageTool&&offlineCacheLimitation()||'run_resource_failed');return;}
     if(item.socket===true){
      if(!Number.isSafeInteger(item.id)||item.id<1)return;
      const reply=value=>frame.contentWindow?.postMessage({market:token,socket:true,id:item.id,...value},targetOrigin);
@@ -329,9 +336,11 @@
     const parts=notices.slice();
     const pending=store.pendingCount?await store.pendingCount(id):0;
     if(meta._offline||navigator.onLine===false){
+     const offlineLimitation=packageTool?offlineCacheLimitation():'';
+     if(offlineLimitation)parts.push(t(offlineLimitation));
      parts.push(pending>0
-      ?ToolMarketUI.text('离线模式 · 已从本机缓存运行（'+pending+' 项更改待联网同步）','Offline mode · Running from local cache ('+pending+' change(s) pending sync)')
-      :ToolMarketUI.text('离线模式 · 已从本机缓存运行，联网后自动同步更改','Offline mode · Running from local cache; changes sync automatically when online'));
+      ?ToolMarketUI.text('当前离线 · '+pending+' 项更改待联网同步','Offline · '+pending+' change(s) pending sync')
+      :ToolMarketUI.text('当前离线 · 联网后自动同步更改','Offline · Changes sync automatically when online'));
     }else if(pending>0){
      parts.push(ToolMarketUI.text('正在同步 '+pending+' 项离线更改…','Syncing '+pending+' offline change(s)…'));
     }
@@ -350,7 +359,7 @@
     if(store.flushOfflineQueue)await store.flushOfflineQueue(id).catch(()=>{});
     refreshOfflineBanner();
    });
-   if(!meta._offline&&store.warmToolAssets)store.warmToolAssets(meta);
+   if(!meta._offline&&!offlineCacheLimitation()&&store.warmToolAssets)store.warmToolAssets(meta);
    const check=async()=>{if(stale||navigator.onLine===false||meta._offline)return;try{const current=await store.get('tools',id);if(!current||current.revision!==meta.revision||current.instance!==meta.instance){stale=true;closeSockets();frame.remove();showState('stale');}}catch(_){}};
    window.addEventListener('tool-market-changed',check);const timer=setInterval(()=>{if(!document.hidden&&navigator.onLine!==false)check();},15000);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
    if(!meta._offline)store.patch(id,{used:Date.now()}).catch(()=>{});
