@@ -357,6 +357,8 @@ var enMessages = map[string]string{
 	"public.trend":                       "Views over 7 days",
 	"public.unavailable":                 "Temporarily unavailable",
 	"public.radio_station":               "Choose station",
+	"public.radio_by_region":             "By region",
+	"public.radio_by_genre":              "By genre",
 	"public.radio_country_filter":        "Country / region filter",
 	"public.radio_all_countries":         "All countries / regions",
 	"public.radio_country_search":        "Search country name or code…",

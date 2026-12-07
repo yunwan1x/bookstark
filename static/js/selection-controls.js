@@ -43,7 +43,7 @@
   SearchSelect.prototype.render = function() {
     this.host.classList.add('bs-selection-control', 'bs-search-select');
     this.host.innerHTML =
-      '<button class="bs-selection-trigger" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="' + this.id + '-list">' +
+      '<button class="bs-selection-trigger" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="' + this.id + '-list"' + (this.options.inline ? ' hidden' : '') + '>' +
         '<span class="bs-selection-trigger-icon"><i class="fa-solid ' + esc(this.options.icon || 'fa-book') + '"></i></span>' +
         '<span class="bs-selection-trigger-copy">' +
           '<span class="bs-selection-trigger-label is-placeholder">' + esc(this.options.placeholder || '请选择') + '</span>' +
@@ -51,7 +51,7 @@
         '</span>' +
         '<i class="fa-solid fa-chevron-down bs-selection-chevron" aria-hidden="true"></i>' +
       '</button>' +
-      '<div class="bs-selection-popover" hidden>' +
+      '<div class="bs-selection-popover"' + (this.options.inline ? '' : ' hidden') + '>' +
         '<div class="bs-selection-search">' +
           '<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>' +
           '<input class="bs-selection-search-input" type="search" autocomplete="off" placeholder="' + esc(this.options.searchPlaceholder || '搜索...') + '" aria-label="' + esc(this.options.searchPlaceholder || '搜索') + '">' +
@@ -130,7 +130,8 @@
   };
 
   SearchSelect.prototype.handleKeys = function(event) {
-    if (event.key === 'Escape') {
+    if (event.isComposing) return;
+    if (event.key === 'Escape' && !this.options.inline) {
       event.preventDefault();
       this.close();
       this.trigger.focus();
@@ -206,7 +207,7 @@
     var item = this.items[index];
     if (!item) return;
     this.setSelected(item);
-    if (!silent) {
+    if (!silent && !this.options.inline) {
       this.close();
       this.trigger.focus();
     }
