@@ -3,9 +3,49 @@ package controllers_test
 import (
 	"bookstark/models"
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestToolCatalogRecognizesWorkspaceMarketOrigins(t *testing.T) {
+	router, token := initPackageWorkflow(t)
+	if err := models.BatchUpdateSettings(map[string]string{"tool_market_public_url": "https://Public-Market.invalid:443"}); err != nil {
+		t.Fatal(err)
+	}
+	upload := packageWorkflowUploadOK(t, router, token, packageWorkflowFiles("index.html", "1.0.0"), 0)
+	packageWorkflowPublish(t, router, token, upload, "1.0.0", "public")
+	settings := adminAssetRequest(router, token, "GET", "/api/tool-market/client", nil)
+	var config struct {
+		PublicMarketOrigin string `json:"public_market_origin"`
+	}
+	if settings.Code != 200 || json.Unmarshal(settings.Body.Bytes(), &config) != nil || config.PublicMarketOrigin != "https://public-market.invalid" {
+		t.Fatalf("client settings should expose the canonical public origin: %d %s", settings.Code, settings.Body.String())
+	}
+	for _, tc := range []struct{ market, forwardedScheme string }{
+		{"http://example.com:80/market", ""},
+		{"https://EXAMPLE.COM:443/market", "https"},
+		{"https://public-market.invalid/market", ""},
+	} {
+		request := httptest.NewRequest("POST", "/api/tool-sources", strings.NewReader(`{"server":"`+tc.market+`"}`))
+		request.Header.Set("Authorization", "Token "+token)
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-Forwarded-Proto", tc.forwardedScheme)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		var catalog struct {
+			Tools []struct{ ID int64 } `json:"tools"`
+		}
+		if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &catalog) != nil ||
+			len(catalog.Tools) != 1 || catalog.Tools[0].ID != upload.ID {
+			t.Fatalf("%s should resolve to the local catalog: %d %s", tc.market, response.Code, response.Body.String())
+		}
+	}
+	var mappings int
+	if err := models.DB.QueryRow("SELECT COUNT(*) FROM md_tool_remote_sources").Scan(&mappings); err != nil || mappings != 0 {
+		t.Fatalf("local catalogs created remote mappings: %d, %v", mappings, err)
+	}
+}
 
 func TestToolMarketConfigurationRequiresWorkspaceAdministrator(t *testing.T) {
 	router, admin := initAssetControllerTest(t)

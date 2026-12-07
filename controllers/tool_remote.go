@@ -113,6 +113,10 @@ func RemoteToolCatalog(c *gin.Context) {
 		c.Status(400)
 		return
 	}
+	if ownMarketplace(c, origin) {
+		ToolMarketCatalog(c)
+		return
+	}
 	member := middleware.GetMemberID(c)
 	data, status, err := requestMarket(c.Request.Context(), origin, "/api/tool-market", "GET", nil, clientMarketToken(member, origin))
 	if err != nil || status != 200 {

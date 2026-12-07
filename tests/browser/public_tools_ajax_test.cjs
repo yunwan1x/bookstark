@@ -68,6 +68,29 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  await page.goBack();await page.locator('.public-content:not(#marketMain)').waitFor();assert.equal(await page.locator('dialog[open]').count(),0,'unmount closes market login');
  // BFCache-like remount on the same DOM must abort all earlier handlers.
  await navigate(tools());await ready();await page.evaluate(()=>{window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))});await ready();await page.locator('[data-market-action=install][data-id="1025"]').click();await page.locator('dialog[open]').waitFor();assert.equal(metadataRequests,2);await page.keyboard.press('Escape');
+ // The public alias is the same catalog even when the browser uses a LAN address.
+ await context.addCookies([{name:'lang',value:'zh',url:origin}]);
+ const publicMarket='https://public-market.invalid',externalMarket='https://external-market.invalid';
+ let externalRequests=0,localRequests=0;
+ await context.route('**/api/tool-market',r=>{
+  localRequests++;
+  return r.fulfill({json:{tools:fixtures}});
+ });
+ await context.route('**/api/tool-sources',async route=>{
+  externalRequests++;
+  assert.equal(route.request().postDataJSON().server,externalMarket+'/market');
+  await route.fulfill({json:{tools:[{...fixtures[1],id:-1,source:externalMarket+'/market'}]}});
+ });
+ await context.route('**/api/tool-market/client',r=>r.fulfill({json:{url:publicMarket+'/market',public_market_origin:publicMarket,configured:true}}));
+ await context.route('**/api/tool-installs',r=>r.fulfill({json:{tools:[fixtures[0]]}}));
+ await page.goto(origin+'/shares?type=tool&q=AJAX+Tool+0');await ready();
+ assert.equal(externalRequests,0);
+ assert.equal(localRequests,1);
+ assert.equal(await page.locator('[data-tool-id="1000"] .market-install-state').textContent(),'已安装');
+ await page.goto(origin+'/shares?type=tool&server='+encodeURIComponent(externalMarket+'/market'));await ready();
+ assert.equal(externalRequests,1);
+ assert.equal(await page.locator('[data-tool-id="-1"] .market-install-state').textContent(),'未安装');
+ assert.equal(await page.locator('[data-tool-id="1000"] .market-install-state').textContent(),'其他来源已安装');
  assert.deepEqual(errors,[]);fs.writeFileSync(out+'/result.json',JSON.stringify({sharedShell:true,audioRetained:true,historyRestoresFilters:true,staleCatalogGuard:true,fragmentFailure:true,accountGuard:true,compatRedirect:true,responsive320:true,guestAndAdminPermissions:true,noDuplicateListeners:true,loginDialogCleanup:true,bfcacheRemount:true,errors},null,2));console.log('PUBLIC TOOLS AJAX REGRESSION PASSED');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
