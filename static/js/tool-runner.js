@@ -65,14 +65,6 @@
   if(v<1073741824)return (v/1048576).toFixed(2)+' MB';
   return (v/1073741824).toFixed(2)+' GB';
  }
- function copyTextValue(text){
-  if(typeof window.BookStarkCopyText==='function')return window.BookStarkCopyText(text);
-  if(navigator.clipboard?.writeText)return navigator.clipboard.writeText(text);
-  return new Promise((resolve,reject)=>{
-   try{const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();if(ok)resolve();else reject(Error('copy_failed'));}
-   catch(err){reject(err);}
-  });
- }
  function webdavBrowseURL(davPath){
   return '/webdav?path='+encodeURIComponent(String(davPath||'').replace(/^\/+|\/+$/g,''));
  }
@@ -92,20 +84,13 @@
    +offlineInfo
    +'<dt>'+t('run_storage')+'</dt><dd data-info-storage>'+initialNote+'</dd>'
    +'<dt>'+t('run_install_path')+'</dt><dd data-info-install-path>'+initialNote+'</dd>'
-   +'<dt>'+t('run_webdav_url')+'</dt><dd data-info-webdav-url>'+initialNote+'</dd>'
    +'</dl>'
   );
-  dialog.addEventListener('click',event=>{
-   const btn=event.target.closest('[data-copy-value]');
-   if(!btn)return;
-   copyTextValue(btn.dataset.copyValue||'').then(()=>BSDialog.toast(t('run_copied'),'success')).catch(()=>BSDialog.toast(t('failed'),'error'));
-  });
   if(offlineMode)return;
   store.storage(id).then(data=>{
    if(!dialog.open)return;
    const storageEl=dialog.querySelector('[data-info-storage]');
    const installEl=dialog.querySelector('[data-info-install-path]');
-   const webdavEl=dialog.querySelector('[data-info-webdav-url]');
    const totalText=formatBytes(data.total_logical_bytes);
    const actualNote=data.total_stored_bytes!==data.total_logical_bytes
     ?' <span class="tool-runtime-info-muted">('+e(t('run_storage_actual').replace('%s',formatBytes(data.total_stored_bytes)))+')</span>':'';
@@ -122,26 +107,11 @@
     installHTML+='<div class="tool-runtime-webdav-meta">'+e(t('run_data_path'))+': <a class="tool-runtime-webdav-link" href="'+escAttr(dataHref)+'" target="_blank" rel="noopener noreferrer"><code>'+e(data.data_path)+'</code><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></div>';
    }
    installEl.innerHTML=installHTML;
-   const copyLabel=t('run_copy');
-   let webdavHTML='<div class="tool-runtime-copy-row">'
-    +'<a class="tool-runtime-webdav-link" href="'+escAttr(installHref)+'" target="_blank" rel="noopener noreferrer" title="'+escAttr(t('run_webdav_open'))+'"><code>'+e(data.webdav_install_url)+'</code></a>'
-    +'<button type="button" class="bs-btn bs-btn-cancel tool-runtime-copy-btn" data-copy-value="'+escAttr(data.webdav_install_url)+'">'+e(copyLabel)+'</button>'
-    +'</div>';
-   webdavHTML+='<div class="tool-runtime-copy-row tool-runtime-webdav-meta">'
-    +'<span>'+e(t('run_webdav_root'))+': <code>'+e(data.webdav_endpoint)+'</code></span>'
-    +'<button type="button" class="bs-btn bs-btn-cancel tool-runtime-copy-btn" data-copy-value="'+escAttr(data.webdav_endpoint)+'">'+e(copyLabel)+'</button>'
-    +'</div>';
-   const metaParts=[];
-   if(data.webdav_account)metaParts.push(e(t('run_webdav_account').replace('%s',data.webdav_account)));
-   if(!data.has_webdav_password)metaParts.push('<a href="/webdav" target="_blank" rel="noopener noreferrer">'+e(t('run_webdav_no_pass'))+'</a>');
-   if(metaParts.length)webdavHTML+='<div class="tool-runtime-webdav-meta">'+metaParts.join(' · ')+'</div>';
-   webdavEl.innerHTML=webdavHTML;
   }).catch(()=>{
    if(!dialog.open)return;
    const failedText=t('run_storage_failed');
    dialog.querySelector('[data-info-storage]').textContent=failedText;
    dialog.querySelector('[data-info-install-path]').textContent=failedText;
-   dialog.querySelector('[data-info-webdav-url]').textContent=failedText;
   });
  };
  clearDataButton.onclick=async()=>{
