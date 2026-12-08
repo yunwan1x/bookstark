@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>收音机 · BookStark Hi-Fi Tuner</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Hidden dual audio engines: CORS WebAudio EQ path + Direct non-CORS fallback path -->
+    <audio id="audio-cors" crossorigin="anonymous" preload="none"></audio>
+    <audio id="audio-direct" preload="none"></audio>
+
+    <!-- ==================== MAIN STUDIO VIEW ==================== -->
+    <div id="view-main" class="view-main">
+      <!-- MOBILE SLIM TOPBAR -->
+      <header class="mobile-topbar mobile-only">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M16.24 7.76a6 6 0 0 1 0 8.48M7.76 16.24a6 6 0 0 1 0-8.48M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+          </span>
+          <span class="brand-title">收音机</span>
+        </div>
+        <div class="mobile-topbar-actions">
+          <button type="button" class="icon-btn" id="btn-m-search" aria-label="搜索电台" title="搜索电台">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="btn-m-sleep" aria-label="睡眠定时" title="睡眠定时">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="btn-m-manage" aria-label="管理电台源" title="管理电台源">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- LEFT MULTI-SOURCE NAVIGATION RAIL (DESKTOP) -->
+      <aside class="nav-rail desktop-only" aria-label="电台源导航">
+        <div class="rail-brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M16.24 7.76a6 6 0 0 1 0 8.48M7.76 16.24a6 6 0 0 1 0-8.48M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+          </span>
+          <div>
+            <div class="brand-title">收音机</div>
+            <div class="brand-sub">HI-FI TUNER</div>
+          </div>
+        </div>
+
+        <div class="rail-scroll">
+          <div class="rail-group-label">电台源</div>
+          <nav class="rail-nav" id="rail-sources" role="tablist">
+            <button type="button" role="tab" class="rail-item active" data-view="chinese" aria-selected="true">
+              <div class="rail-item-text">
+                <strong>中文电台</strong>
+                <small>央广 · 华语活台</small>
+              </div>
+              <span class="rail-badge" id="badge-chinese">—</span>
+            </button>
+            <button type="button" role="tab" class="rail-item" data-view="global" aria-selected="false">
+              <div class="rail-item-text">
+                <strong>全球电台</strong>
+                <small>Radio Browser</small>
+              </div>
+              <span class="rail-badge" id="badge-global">40K+</span>
+            </button>
+            <button type="button" role="tab" class="rail-item" data-view="somafm" aria-selected="false">
+              <div class="rail-item-text">
+                <strong>SomaFM</strong>
+                <small>无广告独立音乐</small>
+              </div>
+              <span class="rail-badge" id="badge-somafm">—</span>
+            </button>
+            <button type="button" role="tab" class="rail-item" data-view="curated" aria-selected="false">
+              <div class="rail-item-text">
+                <strong>品质精选</strong>
+                <small>NTS · FIP · 古典</small>
+              </div>
+              <span class="rail-badge" id="badge-curated">—</span>
+            </button>
+            <button type="button" role="tab" class="rail-item" data-view="custom" aria-selected="false">
+              <div class="rail-item-text">
+                <strong>自定义与订阅</strong>
+                <small>M3U / PLS / 手动</small>
+              </div>
+              <span class="rail-badge" id="badge-custom">0</span>
+            </button>
+          </nav>
+
+          <div class="rail-group-label" style="margin-top:18px">我的电台</div>
+          <nav class="rail-nav" id="rail-personal">
+            <button type="button" class="rail-item" data-view="favorites">
+              <div class="rail-item-text"><strong>我的收藏</strong></div>
+              <span class="rail-badge" id="badge-favorites">0</span>
+            </button>
+            <button type="button" class="rail-item" data-view="recent">
+              <div class="rail-item-text"><strong>最近收听</strong></div>
+              <span class="rail-badge" id="badge-recent">0</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="rail-footer">
+          <button type="button" class="rail-btn" id="btn-open-focus" title="专注桌搭模式 (D)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h4"/></svg>
+            <span>专注桌搭模式</span>
+          </button>
+          <button type="button" class="rail-btn rail-btn-primary" id="btn-open-manage" title="管理电台源与均衡器 (S)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>管理电台源</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- RIGHT MAIN WORKSPACE -->
+      <main class="studio-main">
+        <!-- HERO HI-FI TUNER CONSOLE -->
+        <section class="tuner-console" id="tuner-console" aria-label="Hi-Fi 调谐播放器">
+          <div class="tuner-top">
+            <div class="tuner-identity">
+              <div class="station-art" id="tuner-art">
+                <img id="tuner-art-img" alt="" hidden>
+                <span id="tuner-art-text">FM</span>
+              </div>
+              <div class="tuner-meta">
+                <div class="tuner-title-row">
+                  <h1 id="tuner-name">选择一个电台开始收听</h1>
+                  <span class="on-air-pill" id="tuner-status-pill" data-state="idle">
+                    <i class="amber-dot"></i>
+                    <span id="tuner-status-text">待机</span>
+                  </span>
+                </div>
+                <p class="tuner-now-playing" id="tuner-now-playing">支持中文 FM、Radio Browser 全球库、SomaFM 与 NTS/FIP</p>
+                <div class="tuner-tags">
+                  <span class="tech-pill" id="tuner-codec">—</span>
+                  <span class="tech-pill" id="tuner-region">—</span>
+                  <span class="tech-pill desktop-only" id="tuner-mode-pill">待机</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="tuner-side-tools desktop-only">
+              <div class="tuner-tool-row">
+                <button type="button" class="tool-pill" id="btn-sleep-pill" title="睡眠定时关闭">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                  <span id="sleep-pill-label">睡眠定时</span>
+                </button>
+                <button type="button" class="icon-btn" id="btn-focus-top" title="进入专注桌搭模式 (D)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h4"/></svg>
+                </button>
+              </div>
+              <div class="tuner-tool-row">
+                <button type="button" class="tool-pill" id="btn-eq-pill" title="5 段均衡器">
+                  <span id="eq-pill-label">均衡器 · 原声</span>
+                </button>
+                <button type="button" class="icon-btn" id="btn-fav-main" aria-label="收藏当前电台" title="收藏电台">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                </button>
+              </div>
+              <div class="volume-row">
+                <button type="button" class="icon-btn" id="btn-mute" aria-label="静音 (M)" title="静音 (M)">
+                  <svg id="icon-vol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                </button>
+                <input type="range" id="volume-slider" class="amber-slider" min="0" max="1" step="0.02" value="0.85" aria-label="音量">
+              </div>
+            </div>
+          </div>
+
+          <!-- ANALOG-DIGITAL FREQUENCY DIAL + LIVE SPECTRUM -->
+          <div class="dial-window" id="dial-window">
+            <div class="dial-scale-wrap">
+              <div class="dial-ticks" id="dial-ticks" aria-hidden="true"></div>
+              <div class="dial-needle" id="dial-needle" style="left: 50%"></div>
+              <div class="dial-labels" aria-hidden="true">
+                <span>88</span><span>92</span><span>96</span><span>100</span><span>104</span><span>108 MHz</span>
+              </div>
+            </div>
+            <canvas id="spectrum-canvas" class="spectrum-canvas" width="220" height="46" aria-hidden="true"></canvas>
+          </div>
+
+          <!-- PLAYBACK CONTROLS + 1-6 CAR-RADIO PRESET BANK -->
+          <div class="tuner-bottom">
+            <div class="transport-group">
+              <button type="button" class="icon-btn mobile-only" id="btn-fav-mobile" aria-label="收藏">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              </button>
+              <button type="button" class="transport-btn" id="btn-prev" aria-label="上一台" title="上一台 (↑)">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+              </button>
+              <button type="button" class="play-btn" id="btn-play" aria-label="播放或暂停" title="播放/暂停 (Space)">
+                <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg>
+              </button>
+              <button type="button" class="transport-btn" id="btn-next" aria-label="下一台" title="下一台 (↓)">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+              </button>
+              <button type="button" class="icon-btn mobile-only" id="btn-eq-mobile" aria-label="均衡器">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+              </button>
+              <span class="stream-pill desktop-only" id="stream-health-pill">
+                <i class="health-dot" id="stream-health-dot"></i>
+                <span id="stream-health-text">就绪</span>
+              </span>
+            </div>
+
+            <div class="preset-bank" id="preset-bank" aria-label="1-6 快捷预设台位"></div>
+          </div>
+        </section>
+
+        <!-- MOBILE SOURCE PILLS + SEARCH -->
+        <div class="mobile-sources mobile-only" id="mobile-sources" role="tablist">
+          <button type="button" class="m-src-btn active" data-view="chinese">中文</button>
+          <button type="button" class="m-src-btn" data-view="global">全球</button>
+          <button type="button" class="m-src-btn" data-view="somafm">SomaFM</button>
+          <button type="button" class="m-src-btn" data-view="curated">精选</button>
+          <button type="button" class="m-src-btn" data-view="favorites">收藏</button>
+          <button type="button" class="m-src-btn" data-view="custom">订阅</button>
+        </div>
+
+        <div class="mobile-search-wrap mobile-only" id="mobile-search-wrap" hidden>
+          <input id="m-search-input" type="search" placeholder="搜索电台名称、国家或流派…" autocomplete="off">
+        </div>
+
+        <!-- STATION DISCOVERY AREA -->
+        <section class="discovery-section">
+          <div class="discovery-toolbar desktop-only">
+            <label class="search-field">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="search-input" type="search" placeholder="搜索台名、国家、流派或语言…" autocomplete="off">
+            </label>
+            <select id="filter-country" class="filter-select" aria-label="按国家或地区筛选" hidden>
+              <option value="">国家/地区：全部</option>
+              <option value="CN">中国大陆 (CN)</option>
+              <option value="HK">中国香港 (HK)</option>
+              <option value="TW">中国台湾 (TW)</option>
+              <option value="US">美国 (US)</option>
+              <option value="GB">英国 (GB)</option>
+              <option value="JP">日本 (JP)</option>
+              <option value="FR">法国 (FR)</option>
+              <option value="DE">德国 (DE)</option>
+              <option value="KR">韩国 (KR)</option>
+              <option value="CA">加拿大 (CA)</option>
+              <option value="AU">澳大利亚 (AU)</option>
+              <option value="SG">新加坡 (SG)</option>
+            </select>
+            <select id="filter-lang" class="filter-select" aria-label="按语种筛选" hidden>
+              <option value="">语种：全部</option>
+              <option value="chinese">中文</option>
+              <option value="english">英语</option>
+              <option value="japanese">日语</option>
+              <option value="french">法语</option>
+              <option value="german">德语</option>
+              <option value="korean">韩语</option>
+              <option value="cantonese">粤语</option>
+            </select>
+            <button type="button" class="ghost-btn" id="btn-refresh-source" title="重新拉取当前电台源">刷新源</button>
+          </div>
+
+          <div class="genre-bar desktop-only" id="genre-bar"></div>
+
+          <div class="station-grid-wrap" id="station-grid-wrap">
+            <div class="station-grid" id="station-grid" role="listbox" aria-label="电台列表"></div>
+            <div class="load-more-wrap" id="load-more-wrap" hidden>
+              <button type="button" class="outline-btn" id="btn-load-more">加载更多全球电台</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ==================== FOCUS TABLETOP MODE ==================== -->
+    <div id="view-focus" class="view-focus" hidden>
+      <div class="tabletop-card">
+        <div class="tabletop-top">
+          <div class="tabletop-status">
+            <span class="on-air-pill" id="focus-status-pill" data-state="idle">
+              <i class="amber-dot"></i>
+              <span id="focus-status-text">待机</span>
+            </span>
+            <span class="tabletop-tech" id="focus-tech">HI-FI STEREO</span>
+          </div>
+          <div class="tabletop-right-bar">
+            <span class="tabletop-timer" id="focus-timer" hidden>定时 30:00</span>
+            <button type="button" class="ghost-btn" id="btn-exit-focus">展开电台列表</button>
+          </div>
+        </div>
+
+        <div class="tabletop-dial-window">
+          <div class="tabletop-vu-side"><canvas id="focus-vu-left" width="60" height="72"></canvas></div>
+          <div class="tabletop-dial-center">
+            <div class="dial-ticks" id="focus-dial-ticks"></div>
+            <div class="dial-needle" id="focus-dial-needle" style="left: 50%"></div>
+            <div class="dial-labels">
+              <span>88</span><span>92</span><span>96</span><span>100</span><span>104</span><span>108 MHz</span>
+            </div>
+          </div>
+          <div class="tabletop-vu-side"><canvas id="focus-vu-right" width="60" height="72"></canvas></div>
+        </div>
+
+        <div class="tabletop-info">
+          <h2 id="focus-name">收音机 · 专注桌搭模式</h2>
+          <p id="focus-now">请选择任意电台开始收听</p>
+        </div>
+
+        <div class="tabletop-deck">
+          <div class="tabletop-presets" id="focus-presets"></div>
+          <div class="tabletop-transport">
+            <button type="button" class="transport-btn" id="btn-focus-prev" aria-label="上一台">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+            </button>
+            <button type="button" class="play-btn play-btn-lg" id="btn-focus-play" aria-label="播放或暂停">
+              <svg id="icon-focus-play" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg>
+            </button>
+            <button type="button" class="transport-btn" id="btn-focus-next" aria-label="下一台">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+            </button>
+          </div>
+          <div class="tabletop-vol">
+            <input type="range" id="focus-volume-slider" class="amber-slider" min="0" max="1" step="0.02" value="0.85" aria-label="音量">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== BUILT-IN SOURCE & AUDIO STUDIO ==================== -->
+    <div id="view-manage" class="view-manage" hidden>
+      <header class="manage-header">
+        <div class="manage-header-left">
+          <button type="button" class="ghost-btn" id="btn-manage-back">← 返回收听</button>
+          <div class="manage-title-group">
+            <h2>电台源与音质管理</h2>
+            <span class="private-badge">私有配置 · 本地生效</span>
+          </div>
+        </div>
+        <nav class="manage-tabs" id="manage-tabs" role="tablist">
+          <button type="button" role="tab" class="manage-tab active" data-tab="sources" aria-selected="true">多源目录管理</button>
+          <button type="button" role="tab" class="manage-tab" data-tab="custom" aria-selected="false">M3U / PLS 订阅与手动电台</button>
+          <button type="button" role="tab" class="manage-tab" data-tab="audio" aria-selected="false">均衡器与定时设置</button>
+        </nav>
+        <div class="manage-header-right">
+          <button type="button" class="outline-btn" id="btn-export-json">导出备份 JSON</button>
+          <label class="outline-btn file-btn">
+            导入
+            <input type="file" id="input-import-json" accept=".json,application/json" hidden>
+          </label>
+        </div>
+      </header>
+
+      <!-- TAB 1: MULTI-SOURCE + QUICK EQ/TIMER OVERVIEW -->
+      <section class="manage-panel" id="mpanel-sources" role="tabpanel">
+        <div class="sources-grid">
+          <div class="sources-col">
+            <div class="col-head">
+              <div>
+                <h3>内置在线电台源</h3>
+                <p>实时拉取活台并自动本地缓存，可自由开关或切换镜像节点</p>
+              </div>
+              <button type="button" class="outline-btn" id="btn-refresh-all-sources">刷新全部源</button>
+            </div>
+
+            <div class="source-card">
+              <div class="source-card-top">
+                <div class="source-card-title">
+                  <strong>中文电台（央广官方 + 实时华语活台）</strong>
+                  <span class="status-pill ok" id="st-pill-chinese">● 就绪</span>
+                </div>
+                <label class="switch-label"><input type="checkbox" id="src-toggle-chinese" checked><span class="switch-track"></span></label>
+              </div>
+              <p class="source-card-desc">内置央广官方常青 HLS 频道（中国之声 / 经济 / 音乐 / 文艺 / 老年之声）并实时聚合 CN / HK / TW 在线活台。</p>
+            </div>
+
+            <div class="source-card">
+              <div class="source-card-top">
+                <div class="source-card-title">
+                  <strong>Radio Browser 全球开源库</strong>
+                  <span class="status-pill ok" id="st-pill-global">● 40,000+ 电台</span>
+                </div>
+                <label class="switch-label"><input type="checkbox" id="src-toggle-global" checked><span class="switch-track"></span></label>
+              </div>
+              <p class="source-card-desc">全球最大免费开源电台索引，自动过滤失效流（hidebroken），支持国家 / 语种 / 流派实时搜索。</p>
+              <div class="source-card-foot">
+                <label class="inline-select">
+                  <span>API 镜像节点：</span>
+                  <select id="rb-mirror-select">
+                    <option value="auto">自动优选（de1 / de2 容灾）</option>
+                    <option value="de1">de1.api.radio-browser.info</option>
+                    <option value="de2">de2.api.radio-browser.info</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="source-card">
+              <div class="source-card-top">
+                <div class="source-card-title">
+                  <strong>SomaFM 独立无广告音乐台</strong>
+                  <span class="status-pill ok" id="st-pill-somafm">● 51 频道 · 含实时曲目</span>
+                </div>
+                <label class="switch-label"><input type="checkbox" id="src-toggle-somafm" checked><span class="switch-track"></span></label>
+              </div>
+              <p class="source-card-desc">官方实时 API，氛围 / 电子 / 爵士 / 独立摇滚，原生支持 WebAudio 均衡器与实时曲目（Now Playing）。</p>
+            </div>
+
+            <div class="source-card">
+              <div class="source-card-top">
+                <div class="source-card-title">
+                  <strong>NTS Radio &amp; Radio France (FIP)</strong>
+                  <span class="status-pill ok" id="st-pill-curated">● 29 频道 · 含实时节目</span>
+                </div>
+                <label class="switch-label"><input type="checkbox" id="src-toggle-curated" checked><span class="switch-track"></span></label>
+              </div>
+              <p class="source-card-desc">伦敦 NTS Live 1/2 + 无限 Mixtapes，以及法国国宝级 FIP（主台 / 爵士 / 摇滚 / 电子 / 古典等），192k AAC 全程零广告。</p>
+            </div>
+          </div>
+
+          <!-- Quick EQ & Timer Side Panel (matches Prototype 2) -->
+          <div class="sources-col">
+            <div class="eq-card">
+              <div class="source-card-top">
+                <div>
+                  <h3>5 段 Hi-Fi 均衡器（WebAudio 实时调音）</h3>
+                  <p class="source-card-desc" id="eq-cors-note">支持 SomaFM / NTS / FIP 等 CORS 音频流；直通流自动保声播放</p>
+                </div>
+                <label class="switch-label"><input type="checkbox" id="eq-enable-toggle" checked><span class="switch-track"></span></label>
+              </div>
+              <div class="eq-presets" id="eq-presets"></div>
+              <div class="eq-sliders" id="eq-sliders"></div>
+            </div>
+
+            <div class="timer-card">
+              <h3>睡眠定时器 &amp; 播放偏好</h3>
+              <div class="sleep-pills" id="sleep-pills">
+                <button type="button" class="seg-btn active" data-mins="0">关闭</button>
+                <button type="button" class="seg-btn" data-mins="15">15 分钟</button>
+                <button type="button" class="seg-btn" data-mins="30">30 分钟</button>
+                <button type="button" class="seg-btn" data-mins="45">45 分钟</button>
+                <button type="button" class="seg-btn" data-mins="60">60 分钟</button>
+              </div>
+              <label class="pref-row">
+                <div><strong>结束前 30 秒音量渐弱淡出</strong><span>自然入睡，避免突然静音惊醒</span></div>
+                <span class="switch-label"><input type="checkbox" id="pref-fadeout" checked><span class="switch-track"></span></span>
+              </label>
+              <label class="pref-row">
+                <div><strong>断流自动重连与切换备用线路</strong><span>音频流异常中断时自动尝试备用地址或重连</span></div>
+                <span class="switch-label"><input type="checkbox" id="pref-reconnect" checked><span class="switch-track"></span></span>
+              </label>
+              <label class="pref-row">
+                <div><strong>启动自动恢复上次收听电台</strong><span>打开收音机时定位至上次收听的电台</span></div>
+                <span class="switch-label"><input type="checkbox" id="pref-restore" checked><span class="switch-track"></span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CUSTOM M3U / PLS SUBSCRIPTIONS & MANUAL STATIONS -->
+      <section class="manage-panel" id="mpanel-custom" role="tabpanel" hidden>
+        <div class="custom-grid">
+          <div class="custom-card">
+            <h3>M3U / PLS 订阅源</h3>
+            <p class="source-card-desc">添加任意公网 HTTPS <code>.m3u</code> / <code>.m3u8</code> / <code>.pls</code> 电台列表地址，或直接导入本地文件。</p>
+            <form id="sub-form" class="sub-form">
+              <input id="sub-name-input" type="text" placeholder="订阅名称（如：个人爵士电台源）" required>
+              <input id="sub-url-input" type="url" placeholder="https://example.com/radio.m3u" required>
+              <div class="form-actions">
+                <button type="submit" class="primary-btn" id="btn-add-sub">+ 添加并拉取订阅</button>
+                <label class="outline-btn file-btn">
+                  导入本地 .m3u / .pls
+                  <input type="file" id="input-import-playlist" accept=".m3u,.m3u8,.pls,text/plain" hidden>
+                </label>
+              </div>
+            </form>
+            <div class="saved-list" id="sub-list"></div>
+          </div>
+
+          <div class="custom-card">
+            <h3>手动添加单个电台</h3>
+            <p class="source-card-desc">直接填入 Icecast / Shoutcast / HLS (<code>.m3u8</code>) / MP3 / AAC 音频流地址。</p>
+            <form id="manual-form" class="sub-form">
+              <input id="manual-name" type="text" placeholder="电台名称（如：复古黑胶 FM）" required>
+              <input id="manual-url" type="url" placeholder="https://stream.example.com/live.aac" required>
+              <div class="field-pair">
+                <input id="manual-genre" type="text" placeholder="流派（可选，如 爵士）">
+                <input id="manual-country" type="text" placeholder="地区（可选，如 中国）">
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="primary-btn">+ 添加电台</button>
+                <button type="button" class="outline-btn" id="btn-test-manual">试听验证</button>
+              </div>
+            </form>
+            <div class="saved-list" id="manual-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: AUDIO, SHORTCUTS & RESET -->
+      <section class="manage-panel" id="mpanel-audio" role="tabpanel" hidden>
+        <div class="custom-grid">
+          <div class="custom-card">
+            <h3>键盘快捷键</h3>
+            <div class="shortcut-list">
+              <div><kbd>Space</kbd><span>播放 / 暂停</span></div>
+              <div><kbd>1</kbd>–<kbd>6</kbd><span>一键切换 1～6 快捷台位</span></div>
+              <div><kbd>↑</kbd> / <kbd>↓</kbd><span>上一台 / 下一台</span></div>
+              <div><kbd>M</kbd><span>静音切换</span></div>
+              <div><kbd>D</kbd><span>专注桌搭模式</span></div>
+              <div><kbd>S</kbd><span>打开 / 关闭电台源管理</span></div>
+              <div><kbd>Esc</kbd><span>返回主界面</span></div>
+            </div>
+          </div>
+
+          <div class="custom-card">
+            <h3>数据与重置</h3>
+            <p class="source-card-desc">所有快捷台位、收藏、最近收听、M3U/PLS 订阅、手动电台与均衡器参数均保存在当前工具私有空间中。</p>
+            <div class="form-actions">
+              <button type="button" class="outline-btn" id="btn-export-json-2">导出全部配置 JSON</button>
+              <button type="button" class="danger-btn" id="btn-reset-all">重置全部自定义配置</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- SLEEP TIMER QUICK DIALOG (mobile/quick click) -->
+    <dialog id="modal-sleep" class="app-dialog" aria-labelledby="sleep-dialog-title">
+      <div class="dialog-head">
+        <h3 id="sleep-dialog-title">睡眠定时器</h3>
+        <button type="button" class="icon-btn" id="btn-sleep-close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p class="source-card-desc" id="sleep-dialog-status">定时结束后自动淡出并停止播放。</p>
+        <div class="sleep-pills" id="modal-sleep-pills" style="margin-top:12px">
+          <button type="button" class="seg-btn" data-mins="0">关闭</button>
+          <button type="button" class="seg-btn" data-mins="15">15 分钟</button>
+          <button type="button" class="seg-btn" data-mins="30">30 分钟</button>
+          <button type="button" class="seg-btn" data-mins="45">45 分钟</button>
+          <button type="button" class="seg-btn" data-mins="60">60 分钟</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  </div>
+
+  <script src="lib/hls.min.js"></script>
+  <script src="sources.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
