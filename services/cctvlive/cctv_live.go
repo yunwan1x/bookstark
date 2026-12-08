@@ -390,13 +390,26 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	q, e := url.ParseQuery(r.URL.RawQuery)
 	channel := q.Get("channel")
 	_, ok := channels[channel]
-	if e != nil || !ok || len(q) != 1 || len(q["channel"]) != 1 {
+	if e != nil || !ok || len(q["channel"]) != 1 {
 		reply(w, 400, map[string]string{"error": "UNSUPPORTED_CHANNEL"})
 		return
 	}
-	ids, err := h.lookup(channel)
-	if err != nil || !ids.Valid() {
-		reply(w, 500, map[string]string{"error": "INVALID_CHANNEL_MAPPING"})
+	var ids OfficialIDs
+	if len(q) == 1 {
+		var err error
+		ids, err = h.lookup(channel)
+		if err != nil || !ids.Valid() {
+			reply(w, 500, map[string]string{"error": "INVALID_CHANNEL_MAPPING"})
+			return
+		}
+	} else if len(q) == 3 && len(q["pid"]) == 1 && len(q["streamId"]) == 1 {
+		ids = OfficialIDs{PID: q.Get("pid"), StreamID: q.Get("streamId")}
+		if !ids.Valid() {
+			reply(w, 400, map[string]string{"error": "INVALID_IDS"})
+			return
+		}
+	} else {
+		reply(w, 400, map[string]string{"error": "UNSUPPORTED_CHANNEL"})
 		return
 	}
 	key := lookupKey{channel, ids}

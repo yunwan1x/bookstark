@@ -176,6 +176,7 @@ func Setup() *gin.Engine {
 
 	// Anonymous CCTV metadata only; playlists and video stay browser-direct.
 	r.GET("/api/cctv-live/channels", controllers.LiveChannelCatalog)
+	r.GET("/api/cctv-live/official-directory", controllers.TVOfficialDirectory)
 	cctvLive := cctvlive.NewHandler(models.LookupLiveIDs)
 	r.Any("/api/cctv-live/resolve", gin.WrapH(cctvLive))
 
@@ -530,19 +531,10 @@ func Setup() *gin.Engine {
 			admin.GET("/friend-links", controllers.ListFriendLinks)
 			admin.PUT("/friend-links", controllers.ReplaceFriendLinks)
 			admin.GET("/settings", controllers.GetSettings)
-			admin.GET("/tv/channels", controllers.AdminTVChannels)
 			admin.GET("/news", controllers.AdminNews)
 			admin.PUT("/news/config", controllers.SaveNewsConfiguration)
 			admin.PATCH("/news/sources", controllers.UpdateNewsSources)
 			admin.POST("/news/run", controllers.RunNewsJob)
-			admin.GET("/tv/world", controllers.AdminWorldTV)
-			admin.PUT("/tv/world", controllers.SaveWorldTV)
-			admin.POST("/tv/world/pull", controllers.PullWorldTV)
-			admin.GET("/tv/official-directory", controllers.TVOfficialDirectory)
-			admin.PUT("/tv/channels/:id", controllers.SaveTVChannel)
-			admin.POST("/tv/channels/:id/preview", controllers.PreviewTVChannel)
-			admin.PUT("/settings/live-channel-ids/:key", controllers.AdminLiveIDs)
-			admin.DELETE("/settings/live-channel-ids/:key", controllers.AdminLiveIDs)
 			admin.PUT("/settings", controllers.UpdateSettings)
 			admin.POST("/settings/ai/reset", controllers.ResetAISetting)
 			admin.POST("/settings/ai/test", controllers.TestAIConnection)

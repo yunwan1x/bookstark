@@ -5,7 +5,6 @@ import (
 	"bookstark/models"
 	"bookstark/routers"
 	"bookstark/services"
-	"bookstark/services/worldtv"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -190,24 +189,6 @@ func TestPublicWorkspaceBrowser(t *testing.T) {
 		bookmark := &models.Bookmark{Title: "Workspace bookmark", URL: "https://example.com/docs", Description: "Reference documentation", MemberID: 1, IsPublic: true}
 		if err := bookmark.Insert(); err != nil {
 			t.Fatal(err)
-		}
-	})
-}
-
-func TestWorldTVBrowser(t *testing.T) {
-	runIsolatedBrowser(t, "world_tv_browser_test.cjs", func(t *testing.T) {
-		path := filepath.Join(models.UploadBaseDir, "worldtv", "channels.json")
-		if e := os.MkdirAll(filepath.Dir(path), 0755); e != nil {
-			t.Fatal(e)
-		}
-		c := worldtv.Catalog{Schema: 1, Source: worldtv.DefaultSource, CheckedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), Channels: []worldtv.Channel{
-			{ID: "nhk", Name: "NHK WORLD-JAPAN", Country: "JP", Group: "Japan", URL: "https://media.example/nhk.m3u8", Language: "en"},
-			{ID: "france", Name: "France 24", Country: "FR", Group: "France", URL: "https://media.example/france.m3u8", Language: "fr"},
-			{ID: "video", Name: "<img src=x onerror=alert(1)>", Country: "JP", Group: "Japan", URL: "https://www.youtube.com/@test/live", External: true},
-		}}
-		b, _ := json.Marshal(c)
-		if e := os.WriteFile(path, b, 0644); e != nil {
-			t.Fatal(e)
 		}
 	})
 }
