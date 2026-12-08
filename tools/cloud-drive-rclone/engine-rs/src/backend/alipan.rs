@@ -438,17 +438,31 @@ impl AlipanBackend {
     }
 
     async fn api_post(&mut self, uri: &str, body: &serde_json::Value, cancel: &CancelToken) -> Result<serde_json::Value> {
+        self.api_post_opts(uri, body, false, cancel).await
+    }
+
+    async fn api_post_read(&mut self, uri: &str, body: &serde_json::Value, cancel: &CancelToken) -> Result<serde_json::Value> {
+        self.api_post_opts(uri, body, true, cancel).await
+    }
+
+    async fn api_post_opts(
+        &mut self,
+        uri: &str,
+        body: &serde_json::Value,
+        idempotent: bool,
+        cancel: &CancelToken,
+    ) -> Result<serde_json::Value> {
         let payload = serde_json::to_vec(body).unwrap();
         let url = format!("{API_URL}{uri}");
         for attempt in 0..2 {
-            let resp = http::send(
-                HttpRequest::new("POST", &url)
-                    .header("Authorization", format!("Bearer {}", self.access_token))
-                    .header("Content-Type", "application/json")
-                    .body(&payload),
-                cancel,
-            )
-            .await?;
+            let mut req = HttpRequest::new("POST", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token))
+                .header("Content-Type", "application/json")
+                .body(&payload);
+            if idempotent {
+                req = req.idempotent();
+            }
+            let resp = http::send(req, cancel).await?;
             let parsed: serde_json::Value = serde_json::from_slice(&resp.body).unwrap_or(serde_json::Value::Null);
             let err_code = parsed.get("code").and_then(|c| c.as_str()).unwrap_or("");
             if resp.status == 401
@@ -477,7 +491,7 @@ impl AlipanBackend {
 
     async fn init_drive_id(&mut self, cancel: &CancelToken) -> Result<()> {
         let v = self
-            .api_post("/adrive/v1.0/user/getDriveInfo", &serde_json::json!({}), cancel)
+            .api_post_read("/adrive/v1.0/user/getDriveInfo", &serde_json::json!({}), cancel)
             .await?;
         let key = format!("{}_drive_id", self.drive_type);
         let id = v
@@ -493,33 +507,73 @@ impl AlipanBackend {
         Ok(())
     }
 
+    async fn list_page(
+        &mut self,
+        parent_id: &str,
+        marker: &str,
+        cancel: &CancelToken,
+    ) -> Result<(Vec<AliFile>, String)> {
+        let v = self
+            .api_post_read(
+                "/adrive/v1.0/openFile/list",
+                &serde_json::json!({
+                    "drive_id": self.drive_id,
+                    "parent_file_id": parent_id,
+                    "limit": 200,
+                    "marker": marker,
+                    "order_by": "name",
+                    "order_direction": "ASC"
+                }),
+                cancel,
+            )
+            .await?;
+        let parsed: AliListResp = serde_json::from_value(v)
+            .map_err(|e| EngineError::internal(format!("alipan list parse: {e}")))?;
+        Ok((parsed.items, parsed.next_marker))
+    }
+
     async fn list_by_id(&mut self, parent_id: &str, cancel: &CancelToken) -> Result<Vec<AliFile>> {
         let mut marker = String::new();
         let mut out = Vec::new();
         for _page in 0..25 {
-            let v = self
-                .api_post(
-                    "/adrive/v1.0/openFile/list",
-                    &serde_json::json!({
-                        "drive_id": self.drive_id,
-                        "parent_file_id": parent_id,
-                        "limit": 200,
-                        "marker": marker,
-                        "order_by": "name",
-                        "order_direction": "ASC"
-                    }),
-                    cancel,
-                )
-                .await?;
-            let parsed: AliListResp = serde_json::from_value(v)
-                .map_err(|e| EngineError::internal(format!("alipan list parse: {e}")))?;
-            out.extend(parsed.items);
-            if parsed.next_marker.is_empty() {
+            let (items, next_marker) = self.list_page(parent_id, &marker, cancel).await?;
+            out.extend(items);
+            if next_marker.is_empty() {
                 break;
             }
-            marker = parsed.next_marker;
+            marker = next_marker;
         }
         Ok(out)
+    }
+
+    async fn find_child_in_id(
+        &mut self,
+        parent_id: &str,
+        name: &str,
+        want_dir: Option<bool>,
+        cancel: &CancelToken,
+    ) -> Result<Option<AliFile>> {
+        let mut marker = String::new();
+        for _page in 0..25 {
+            let (items, next_marker) = self.list_page(parent_id, &marker, cancel).await?;
+            if let Some(found) = items.into_iter().find(|f| {
+                if f.name != name {
+                    return false;
+                }
+                let is_dir = f.kind == "folder";
+                match want_dir {
+                    Some(wd) => is_dir == wd,
+                    None => true,
+                }
+            }) {
+                return Ok(Some(found));
+            }
+            if next_marker.is_empty() {
+                break;
+            }
+            marker = next_marker;
+        }
+        Ok(None)
     }
 
     async fn resolve_path(&mut self, rel: &str, want_dir: Option<bool>, cancel: &CancelToken) -> Result<String> {
@@ -531,21 +585,8 @@ impl AlipanBackend {
         let mut cur = "root".to_string();
         for (i, part) in parts.iter().enumerate() {
             let is_last = i + 1 == parts.len();
-            let list = self.list_by_id(&cur, cancel).await?;
-            let found = list.into_iter().find(|f| {
-                if f.name != *part {
-                    return false;
-                }
-                let is_dir = f.kind == "folder";
-                if !is_last {
-                    is_dir
-                } else if let Some(wd) = want_dir {
-                    is_dir == wd
-                } else {
-                    true
-                }
-            });
-            let Some(item) = found else {
+            let target_dir = if !is_last { Some(true) } else { want_dir };
+            let Some(item) = self.find_child_in_id(&cur, part, target_dir, cancel).await? else {
                 return Err(EngineError::NotFound);
             };
             cur = item.file_id;
@@ -557,8 +598,7 @@ impl AlipanBackend {
         let full = join_path(&self.root_prefix, rel);
         let mut cur = "root".to_string();
         for part in full.split('/').filter(|s| !s.is_empty()) {
-            let list = self.list_by_id(&cur, cancel).await?;
-            if let Some(dir) = list.into_iter().find(|f| f.kind == "folder" && f.name == part) {
+            if let Some(dir) = self.find_child_in_id(&cur, part, Some(true), cancel).await? {
                 cur = dir.file_id;
                 continue;
             }
@@ -613,8 +653,7 @@ impl AlipanBackend {
         let parent_dir = parent_path(path);
         let name = base_name(path);
         let parent_id = self.ensure_dir_id(parent_dir, cancel).await?;
-        let existing = self.list_by_id(&parent_id, cancel).await?;
-        if existing.iter().any(|f| f.name == name) {
+        if self.find_child_in_id(&parent_id, name, None, cancel).await?.is_some() {
             return Err(EngineError::public("目标文件已存在"));
         }
 
@@ -696,7 +735,7 @@ impl AlipanBackend {
     pub async fn download(&mut self, path: &str, cancel: &CancelToken) -> Result<Vec<u8>> {
         let file_id = self.resolve_path(path, Some(false), cancel).await?;
         let v = self
-            .api_post(
+            .api_post_read(
                 "/adrive/v1.0/openFile/getDownloadUrl",
                 &serde_json::json!({
                     "drive_id": self.drive_id,
@@ -786,7 +825,7 @@ impl AlipanBackend {
     pub async fn direct_link(&mut self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
         let file_id = self.resolve_path(path, Some(false), cancel).await?;
         let v = self
-            .api_post(
+            .api_post_read(
                 "/adrive/v1.0/openFile/getDownloadUrl",
                 &serde_json::json!({
                     "drive_id": self.drive_id,
@@ -810,7 +849,7 @@ impl AlipanBackend {
 
     pub async fn about(&mut self, cancel: &CancelToken) -> Result<Option<QuotaInfo>> {
         let v = match self
-            .api_post("/adrive/v1.0/user/getSpaceInfo", &serde_json::json!({}), cancel)
+            .api_post_read("/adrive/v1.0/user/getSpaceInfo", &serde_json::json!({}), cancel)
             .await
         {
             Ok(v) => v,

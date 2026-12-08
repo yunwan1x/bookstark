@@ -203,6 +203,27 @@ impl Pan123Backend {
         json_body: Option<&serde_json::Value>,
         cancel: &CancelToken,
     ) -> Result<serde_json::Value> {
+        self.web_api_opts(method, raw_url, json_body, false, cancel).await
+    }
+
+    async fn web_api_read(
+        &mut self,
+        method: &str,
+        raw_url: &str,
+        json_body: Option<&serde_json::Value>,
+        cancel: &CancelToken,
+    ) -> Result<serde_json::Value> {
+        self.web_api_opts(method, raw_url, json_body, true, cancel).await
+    }
+
+    async fn web_api_opts(
+        &mut self,
+        method: &str,
+        raw_url: &str,
+        json_body: Option<&serde_json::Value>,
+        idempotent: bool,
+        cancel: &CancelToken,
+    ) -> Result<serde_json::Value> {
         let body_bytes = json_body.map(|v| serde_json::to_vec(v).unwrap());
         for attempt in 0..2 {
             let signed_url = sign_123_url(raw_url)?;
@@ -215,6 +236,9 @@ impl Pan123Backend {
                 .header("app-version", "3");
             if let Some(ref b) = body_bytes {
                 req = req.header("Content-Type", "application/json").body(b);
+            }
+            if idempotent {
+                req = req.idempotent();
             }
             let resp = http::send(req, cancel).await?;
             let v: serde_json::Value = serde_json::from_slice(&resp.body)
@@ -272,80 +296,123 @@ impl Pan123Backend {
         Err(EngineError::internal("401 123open auth failed"))
     }
 
-    async fn list_by_id(&mut self, parent_id: i64, cancel: &CancelToken) -> Result<Vec<File123>> {
+    async fn list_page(
+        &mut self,
+        parent_id: i64,
+        cursor: i64,
+        cancel: &CancelToken,
+    ) -> Result<(Vec<File123>, Option<i64>)> {
         let mut out = Vec::new();
         if self.is_open {
-            let mut last_id = 0i64;
-            for _page in 0..20 {
-                let url = format!(
-                    "{OPEN_API}/api/v2/file/list?parentFileId={parent_id}&limit=100&lastFileId={last_id}&trashed=false"
-                );
-                let v = self.open_api("GET", &url, None, cancel).await?;
-                let list = v
-                    .pointer("/data/fileList")
-                    .and_then(|a| a.as_array())
-                    .cloned()
-                    .unwrap_or_default();
-                for item in list {
-                    if item.get("trashed").and_then(|x| x.as_i64()).unwrap_or(0) != 0 {
-                        continue;
-                    }
-                    let ftype = item.get("type").and_then(|x| x.as_i64()).unwrap_or(0);
-                    let is_dir = ftype == 1;
-                    out.push(File123 {
-                        id: item.get("fileId").and_then(|x| x.as_i64()).unwrap_or(0),
-                        name: item.get("filename").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        is_dir,
-                        size: if is_dir { -1 } else { item.get("size").and_then(|x| x.as_i64()).unwrap_or(0) },
-                        etag: item.get("etag").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        s3_key_flag: String::new(),
-                        file_type: ftype,
-                        updated_at: item.get("updateAt").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    });
+            let url = format!(
+                "{OPEN_API}/api/v2/file/list?parentFileId={parent_id}&limit=100&lastFileId={cursor}&trashed=false"
+            );
+            let v = self.open_api("GET", &url, None, cancel).await?;
+            let list = v
+                .pointer("/data/fileList")
+                .and_then(|a| a.as_array())
+                .cloned()
+                .unwrap_or_default();
+            for item in list {
+                if item.get("trashed").and_then(|x| x.as_i64()).unwrap_or(0) != 0 {
+                    continue;
                 }
-                last_id = v.pointer("/data/lastFileId").and_then(|x| x.as_i64()).unwrap_or(-1);
-                if last_id == -1 {
-                    break;
-                }
+                let ftype = item.get("type").and_then(|x| x.as_i64()).unwrap_or(0);
+                let is_dir = ftype == 1;
+                out.push(File123 {
+                    id: item.get("fileId").and_then(|x| x.as_i64()).unwrap_or(0),
+                    name: item.get("filename").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    is_dir,
+                    size: if is_dir { -1 } else { item.get("size").and_then(|x| x.as_i64()).unwrap_or(0) },
+                    etag: item.get("etag").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    s3_key_flag: String::new(),
+                    file_type: ftype,
+                    updated_at: item.get("updateAt").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                });
             }
+            let last_id = v.pointer("/data/lastFileId").and_then(|x| x.as_i64()).unwrap_or(-1);
+            let next_cursor = if last_id == -1 { None } else { Some(last_id) };
+            Ok((out, next_cursor))
         } else {
-            let mut page = 1usize;
-            for _ in 0..20 {
-                let url = format!(
-                    "{WEB_MAIN_API}/file/list/new?driveId=0&limit=100&next=0&orderBy=file_name&orderDirection=asc&parentFileId={parent_id}&trashed=false&SearchData=&Page={page}&OnlyLookAbnormalFile=0"
-                );
-                let v = self.web_api("GET", &url, None, cancel).await?;
-                let list = v
-                    .pointer("/data/InfoList")
-                    .and_then(|a| a.as_array())
-                    .cloned()
-                    .unwrap_or_default();
-                let count = list.len();
-                for item in list {
-                    if item.get("Trashed").and_then(|x| x.as_i64()).unwrap_or(0) != 0 {
-                        continue;
-                    }
-                    let ftype = item.get("Type").and_then(|x| x.as_i64()).unwrap_or(0);
-                    let is_dir = ftype == 1;
-                    out.push(File123 {
-                        id: item.get("FileId").and_then(|x| x.as_i64()).unwrap_or(0),
-                        name: item.get("FileName").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        is_dir,
-                        size: if is_dir { -1 } else { item.get("Size").and_then(|x| x.as_i64()).unwrap_or(0) },
-                        etag: item.get("Etag").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        s3_key_flag: item.get("S3KeyFlag").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        file_type: ftype,
-                        updated_at: item.get("UpdateAt").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    });
+            let page = cursor.max(1);
+            let url = format!(
+                "{WEB_MAIN_API}/file/list/new?driveId=0&limit=100&next=0&orderBy=file_name&orderDirection=asc&parentFileId={parent_id}&trashed=false&SearchData=&Page={page}&OnlyLookAbnormalFile=0"
+            );
+            let v = self.web_api("GET", &url, None, cancel).await?;
+            let list = v
+                .pointer("/data/InfoList")
+                .and_then(|a| a.as_array())
+                .cloned()
+                .unwrap_or_default();
+            let count = list.len();
+            for item in list {
+                if item.get("Trashed").and_then(|x| x.as_i64()).unwrap_or(0) != 0 {
+                    continue;
                 }
-                let next = v.pointer("/data/Next").and_then(|x| x.as_str()).unwrap_or("-1");
-                if next == "-1" || count < 100 {
-                    break;
-                }
-                page += 1;
+                let ftype = item.get("Type").and_then(|x| x.as_i64()).unwrap_or(0);
+                let is_dir = ftype == 1;
+                out.push(File123 {
+                    id: item.get("FileId").and_then(|x| x.as_i64()).unwrap_or(0),
+                    name: item.get("FileName").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    is_dir,
+                    size: if is_dir { -1 } else { item.get("Size").and_then(|x| x.as_i64()).unwrap_or(0) },
+                    etag: item.get("Etag").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    s3_key_flag: item.get("S3KeyFlag").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    file_type: ftype,
+                    updated_at: item.get("UpdateAt").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                });
             }
+            let next = v.pointer("/data/Next").and_then(|x| x.as_str()).unwrap_or("-1");
+            let next_cursor = if next == "-1" || count < 100 {
+                None
+            } else {
+                Some(page + 1)
+            };
+            Ok((out, next_cursor))
+        }
+    }
+
+    async fn list_by_id(&mut self, parent_id: i64, cancel: &CancelToken) -> Result<Vec<File123>> {
+        let mut out = Vec::new();
+        let mut cursor = if self.is_open { 0i64 } else { 1i64 };
+        for _page in 0..20 {
+            let (items, next_cursor) = self.list_page(parent_id, cursor, cancel).await?;
+            out.extend(items);
+            let Some(nc) = next_cursor else {
+                break;
+            };
+            cursor = nc;
         }
         Ok(out)
+    }
+
+    async fn find_child_in_id(
+        &mut self,
+        parent_id: i64,
+        name: &str,
+        want_dir: Option<bool>,
+        cancel: &CancelToken,
+    ) -> Result<Option<File123>> {
+        let mut cursor = if self.is_open { 0i64 } else { 1i64 };
+        for _page in 0..20 {
+            let (items, next_cursor) = self.list_page(parent_id, cursor, cancel).await?;
+            if let Some(found) = items.into_iter().find(|e| {
+                if e.name != name {
+                    return false;
+                }
+                match want_dir {
+                    Some(wd) => e.is_dir == wd,
+                    None => true,
+                }
+            }) {
+                return Ok(Some(found));
+            }
+            let Some(nc) = next_cursor else {
+                break;
+            };
+            cursor = nc;
+        }
+        Ok(None)
     }
 
     async fn resolve_entry(&mut self, rel: &str, want_dir: Option<bool>, cancel: &CancelToken) -> Result<File123> {
@@ -366,20 +433,8 @@ impl Pan123Backend {
         let mut cur_id = self.root_id;
         for (i, part) in parts.iter().enumerate() {
             let is_last = i + 1 == parts.len();
-            let list = self.list_by_id(cur_id, cancel).await?;
-            let found = list.into_iter().find(|e| {
-                if e.name != *part {
-                    return false;
-                }
-                if !is_last {
-                    e.is_dir
-                } else if let Some(wd) = want_dir {
-                    e.is_dir == wd
-                } else {
-                    true
-                }
-            });
-            let Some(entry) = found else {
+            let target_dir = if !is_last { Some(true) } else { want_dir };
+            let Some(entry) = self.find_child_in_id(cur_id, part, target_dir, cancel).await? else {
                 return Err(EngineError::NotFound);
             };
             if is_last {
@@ -394,8 +449,7 @@ impl Pan123Backend {
         let full = join_path(&self.root_prefix, rel);
         let mut cur_id = self.root_id;
         for part in full.split('/').filter(|s| !s.is_empty()) {
-            let list = self.list_by_id(cur_id, cancel).await?;
-            if let Some(dir) = list.into_iter().find(|e| e.is_dir && e.name == part) {
+            if let Some(dir) = self.find_child_in_id(cur_id, part, Some(true), cancel).await? {
                 cur_id = dir.id;
                 continue;
             }
@@ -466,8 +520,7 @@ impl Pan123Backend {
         let parent_dir = parent_path(path);
         let fname = base_name(path);
         let pid = self.ensure_dir_id(parent_dir, cancel).await?;
-        let existing = self.list_by_id(pid, cancel).await?;
-        if existing.iter().any(|e| e.name == fname) {
+        if self.find_child_in_id(pid, fname, None, cancel).await?.is_some() {
             return Err(EngineError::public("目标文件已存在"));
         }
 
@@ -652,7 +705,7 @@ impl Pan123Backend {
                 .to_string()
         } else {
             let v = self
-                .web_api(
+                .web_api_read(
                     "POST",
                     &format!("{WEB_MAIN_API}/file/download_info"),
                     Some(&serde_json::json!({
@@ -788,7 +841,7 @@ impl Pan123Backend {
                 .to_string()
         } else {
             let v = self
-                .web_api(
+                .web_api_read(
                     "POST",
                     &format!("{WEB_MAIN_API}/file/download_info"),
                     Some(&serde_json::json!({

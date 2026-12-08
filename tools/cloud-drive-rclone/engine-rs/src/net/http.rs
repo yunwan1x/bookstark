@@ -23,6 +23,7 @@ pub struct HttpRequest<'a> {
     pub headers: Vec<(String, String)>,
     pub body: Option<&'a [u8]>,
     pub follow_redirects: bool,
+    pub idempotent: bool,
 }
 
 impl<'a> HttpRequest<'a> {
@@ -33,6 +34,7 @@ impl<'a> HttpRequest<'a> {
             headers: Vec::new(),
             body: None,
             follow_redirects: true,
+            idempotent: false,
         }
     }
 
@@ -43,6 +45,11 @@ impl<'a> HttpRequest<'a> {
 
     pub fn body(mut self, b: &'a [u8]) -> Self {
         self.body = Some(b);
+        self
+    }
+
+    pub fn idempotent(mut self) -> Self {
+        self.idempotent = true;
         self
     }
 }
@@ -325,7 +332,10 @@ fn is_transient_retryable(err: &EngineError) -> bool {
 }
 
 pub async fn send(req: HttpRequest<'_>, cancel: &CancelToken) -> Result<HttpResponse> {
-    let can_retry = req.method.eq_ignore_ascii_case("GET") || req.method.eq_ignore_ascii_case("HEAD");
+    let can_retry = req.idempotent
+        || req.method.eq_ignore_ascii_case("GET")
+        || req.method.eq_ignore_ascii_case("HEAD")
+        || req.method.eq_ignore_ascii_case("PROPFIND");
     let max_attempts = if can_retry { 3 } else { 1 };
     for attempt in 0..max_attempts {
         let req_try = HttpRequest {
@@ -334,6 +344,7 @@ pub async fn send(req: HttpRequest<'_>, cancel: &CancelToken) -> Result<HttpResp
             headers: req.headers.clone(),
             body: req.body,
             follow_redirects: req.follow_redirects,
+            idempotent: req.idempotent,
         };
         match send_once(req_try, cancel).await {
             Ok(resp) => return Ok(resp),
