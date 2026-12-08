@@ -26,9 +26,20 @@
     { id: 'electronic', label: '氛围电子', rbTag: 'electronic', match: /电子|electro|electronic|techno|house|synth|space/i }
   ];
 
+  const LANG_FILTERS = [
+    { id: '', label: '全部语种' },
+    { id: 'en', label: '英语' },
+    { id: 'ja', label: '日语' },
+    { id: 'ko', label: '韩语' },
+    { id: 'fr', label: '法语' },
+    { id: 'de', label: '德语' },
+    { id: 'es', label: '西班牙语' },
+    { id: 'yue', label: '粤语' }
+  ];
+
   const state = {
     // Persisted user settings
-    enabledSources: { chinese: true, global: true, somafm: true, curated: true },
+    enabledSources: { chinese: true, global: true, somafm: true, curated: true, language: true },
     rbMirror: 'auto',
     favorites: [], // full station snapshots so favorites work offline
     recent: [],    // up to 30 recent station snapshots
@@ -50,21 +61,24 @@
       chinese: RS.CNR_EVERGREEN.slice(),
       global: [],
       somafm: [],
-      curated: []
+      curated: [],
+      language: RS.LANGUAGE_EVERGREEN.slice()
     },
     sourceMeta: {
       chinese: { loaded: false, loading: false, latencyMs: 0, error: '' },
       global: { loaded: false, loading: false, latencyMs: 0, mirror: '', hasMore: true, offset: 0, error: '' },
       somafm: { loaded: false, loading: false, latencyMs: 0, error: '' },
-      curated: { loaded: false, loading: false, latencyMs: 0, error: '' }
+      curated: { loaded: false, loading: false, latencyMs: 0, error: '' },
+      language: { loaded: false, loading: false, latencyMs: 0, error: '' }
     },
 
     // UI state
-    activeView: 'chinese', // chinese | global | somafm | curated | custom | favorites | recent
+    activeView: 'chinese', // chinese | global | somafm | curated | language | custom | favorites | recent
     searchQuery: '',
     countryFilter: '',
     langFilter: '',
     genreFilter: '',
+    langTabFilter: '',
     manageOpen: false,
     manageTab: 'sources',
     focusOpen: false,
@@ -159,6 +173,7 @@
         if (Array.isArray(c.chinese) && c.chinese.length) state.catalogs.chinese = c.chinese;
         if (Array.isArray(c.somafm) && c.somafm.length) state.catalogs.somafm = c.somafm;
         if (Array.isArray(c.curated) && c.curated.length) state.catalogs.curated = c.curated;
+        if (Array.isArray(c.language) && c.language.length) state.catalogs.language = c.language;
       }
     } catch {}
 
@@ -190,7 +205,8 @@
       localStorage.setItem(CACHE_KEY, JSON.stringify({
         chinese: state.catalogs.chinese.slice(0, 120),
         somafm: state.catalogs.somafm.slice(0, 80),
-        curated: state.catalogs.curated.slice(0, 60)
+        curated: state.catalogs.curated.slice(0, 60),
+        language: state.catalogs.language.slice(0, 100)
       }));
     } catch {}
   }
@@ -681,6 +697,12 @@
         meta.latencyMs = res.latencyMs;
         meta.loaded = true;
         saveCache();
+      } else if (srcId === 'language') {
+        const res = await RS.fetchLanguageLearning(state.rbMirror);
+        state.catalogs.language = res.stations;
+        meta.latencyMs = res.latencyMs;
+        meta.loaded = true;
+        saveCache();
       } else if (srcId === 'global') {
         const genreObj = GENRE_FILTERS.find(g => g.id === state.genreFilter);
         const offset = force ? 0 : meta.offset;
@@ -717,6 +739,7 @@
     else if (state.activeView === 'global') base = state.catalogs.global;
     else if (state.activeView === 'somafm') base = state.catalogs.somafm;
     else if (state.activeView === 'curated') base = state.catalogs.curated;
+    else if (state.activeView === 'language') base = state.catalogs.language;
     else if (state.activeView === 'custom') base = customStationsAll();
     else if (state.activeView === 'favorites') base = state.favorites;
     else if (state.activeView === 'recent') base = state.recent;
@@ -727,11 +750,14 @@
     const q = state.searchQuery.trim().toLowerCase();
     const gObj = GENRE_FILTERS.find(g => g.id === state.genreFilter);
     return base.filter(st => {
+      if (state.activeView === 'language' && state.langTabFilter && st.langKey !== state.langTabFilter) {
+        return false;
+      }
       if (q) {
-        const hay = `${st.name} ${st.subtitle || ''} ${st.country || ''} ${st.genre || ''} ${st.nowPlaying || ''}`.toLowerCase();
+        const hay = `${st.name} ${st.subtitle || ''} ${st.country || ''} ${st.language || ''} ${st.genre || ''} ${st.nowPlaying || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      if (gObj && gObj.match) {
+      if (state.activeView !== 'language' && gObj && gObj.match) {
         const text = `${st.name} ${st.subtitle || ''} ${st.genre || ''} ${(st.tags || []).join(' ')}`;
         if (!gObj.match.test(text)) return false;
       }
@@ -742,6 +768,19 @@
   function renderGenreBar() {
     const host = $('genre-bar');
     host.replaceChildren();
+    if (state.activeView === 'language') {
+      for (const lf of LANG_FILTERS) {
+        const b = el('button', lf.label, 'genre-pill' + (state.langTabFilter === lf.id ? ' active' : ''));
+        b.type = 'button';
+        b.onclick = () => {
+          state.langTabFilter = lf.id;
+          renderGenreBar();
+          renderStationGrid();
+        };
+        host.appendChild(b);
+      }
+      return;
+    }
     for (const g of GENRE_FILTERS) {
       const b = el('button', g.label, 'genre-pill' + (state.genreFilter === g.id ? ' active' : ''));
       b.type = 'button';
@@ -803,8 +842,14 @@
 
   function renderStationGrid() {
     const isGlobal = state.activeView === 'global';
+    const isLang = state.activeView === 'language';
     $('filter-country').hidden = !isGlobal;
     $('filter-lang').hidden = !isGlobal;
+    const vb = $('btn-vocal-boost');
+    vb.hidden = !isLang;
+    vb.classList.toggle('active', state.eq.enabled && state.eq.preset === 'vocal');
+    vb.style.borderColor = (state.eq.enabled && state.eq.preset === 'vocal') ? 'var(--amber)' : '';
+    vb.style.color = (state.eq.enabled && state.eq.preset === 'vocal') ? '#fcd34d' : '';
 
     const host = $('station-grid');
     host.replaceChildren();
@@ -878,12 +923,13 @@
     $('badge-chinese').textContent = state.catalogs.chinese.length ? String(state.catalogs.chinese.length) : '—';
     $('badge-somafm').textContent = state.catalogs.somafm.length ? String(state.catalogs.somafm.length) : '51';
     $('badge-curated').textContent = state.catalogs.curated.length ? String(state.catalogs.curated.length) : '29';
+    $('badge-language').textContent = state.catalogs.language.length ? String(state.catalogs.language.length) : '16';
     $('badge-custom').textContent = String(customStationsAll().length);
     $('badge-favorites').textContent = String(state.favorites.length);
     $('badge-recent').textContent = String(state.recent.length);
 
     // Show/hide disabled sources in nav
-    for (const src of ['chinese', 'global', 'somafm', 'curated']) {
+    for (const src of ['chinese', 'global', 'somafm', 'curated', 'language']) {
       const enabled = state.enabledSources[src] !== false;
       document.querySelectorAll(`[data-view="${src}"]`).forEach(btn => { btn.hidden = !enabled; });
     }
@@ -900,7 +946,7 @@
       b.classList.toggle('active', b.dataset.view === viewName);
     });
 
-    if (['chinese', 'global', 'somafm', 'curated'].includes(viewName)) {
+    if (['chinese', 'global', 'somafm', 'curated', 'language'].includes(viewName)) {
       if (viewName === 'global' && !state.catalogs.global.length) {
         state.sourceMeta.global.offset = 0;
         loadSource('global', true);
@@ -908,6 +954,7 @@
         loadSource(viewName, false);
       }
     }
+    renderGenreBar();
     renderStationGrid();
   }
 
@@ -953,7 +1000,7 @@
   }
 
   function updateManageSourcePills() {
-    for (const src of ['chinese', 'global', 'somafm', 'curated']) {
+    for (const src of ['chinese', 'global', 'somafm', 'curated', 'language']) {
       const toggle = $(`src-toggle-${src}`);
       if (toggle) toggle.checked = state.enabledSources[src] !== false;
       const pill = $(`st-pill-${src}`);
@@ -1134,8 +1181,23 @@
       state.sourceMeta.global.offset = 0;
       loadSource('global', true);
     };
+    $('btn-vocal-boost').onclick = () => {
+      if (state.eq.enabled && state.eq.preset === 'vocal') {
+        state.eq.preset = 'flat';
+        state.eq.gains = EQ_PRESETS.flat.gains.slice();
+        toast('已恢复原声均衡器', '');
+      } else {
+        state.eq.enabled = true;
+        state.eq.preset = 'vocal';
+        state.eq.gains = EQ_PRESETS.vocal.gains.slice();
+        toast('已开启「人声清晰 EQ」增强播音人声', 'ok');
+      }
+      applyEqGains();
+      saveStorage();
+      renderStationGrid();
+    };
     $('btn-refresh-source').onclick = () => {
-      if (['chinese', 'global', 'somafm', 'curated'].includes(state.activeView)) {
+      if (['chinese', 'global', 'somafm', 'curated', 'language'].includes(state.activeView)) {
         if (state.activeView === 'global') state.sourceMeta.global.offset = 0;
         loadSource(state.activeView, true);
         toast('正在刷新当前电台源…', '');
@@ -1233,7 +1295,7 @@
     });
 
     // Source toggles & mirror
-    for (const src of ['chinese', 'global', 'somafm', 'curated']) {
+    for (const src of ['chinese', 'global', 'somafm', 'curated', 'language']) {
       $(`src-toggle-${src}`).onchange = e => {
         state.enabledSources[src] = e.target.checked;
         saveStorage();
@@ -1247,7 +1309,7 @@
     };
     $('btn-refresh-all-sources').onclick = async () => {
       toast('正在刷新全部已启用电台源…', '');
-      await Promise.allSettled(['chinese', 'somafm', 'curated'].filter(s => state.enabledSources[s]).map(s => loadSource(s, true)));
+      await Promise.allSettled(['chinese', 'somafm', 'curated', 'language'].filter(s => state.enabledSources[s]).map(s => loadSource(s, true)));
       toast('全部在线源刷新完成', 'ok');
     };
 
@@ -1463,9 +1525,10 @@
     }
 
     setView('chinese');
-    // Quietly pre-warm SomaFM & Curated in background so switching tabs is instant!
+    // Quietly pre-warm SomaFM, Curated & Language Learning in background so switching tabs is instant!
     if (state.enabledSources.somafm) loadSource('somafm', false);
     if (state.enabledSources.curated) loadSource('curated', false);
+    if (state.enabledSources.language) loadSource('language', false);
   }
 
   boot();

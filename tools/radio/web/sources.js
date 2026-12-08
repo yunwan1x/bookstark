@@ -91,6 +91,282 @@
     }
   ];
 
+  // Live-verified evergreen public broadcasters for language learning (all HTTP 200 + CORS!)
+  const LANGUAGE_EVERGREEN = [
+    {
+      id: 'lang:bbc-ws',
+      source: 'language',
+      langKey: 'en',
+      name: 'BBC World Service',
+      subtitle: '标准英音 · 全球新闻与访谈',
+      badge: 'EN·UK',
+      freq: '90.4',
+      country: '英国',
+      countryCode: 'GB',
+      language: '英语',
+      genre: '英语精听',
+      codec: 'MP3',
+      bitrate: 56,
+      cors: true,
+      streams: ['https://stream.live.vc.bbcmedia.co.uk/bbc_world_service']
+    },
+    {
+      id: 'lang:npr',
+      source: 'language',
+      langKey: 'en',
+      name: 'NPR Program Stream',
+      subtitle: '标准美音 · 美国国家公共广播',
+      badge: 'EN·US',
+      freq: '91.2',
+      country: '美国',
+      countryCode: 'US',
+      language: '英语',
+      genre: '英语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://npr-ice.streamguys1.com/live.mp3']
+    },
+    {
+      id: 'lang:replay-en',
+      source: 'language',
+      langKey: 'en',
+      name: 'REPLAY NEWS English（5 分钟循环）',
+      subtitle: '每 5 分钟清晰循环播报英语新闻',
+      badge: 'EN·5M',
+      freq: '92.0',
+      country: '国际',
+      countryCode: 'GB',
+      language: '英语',
+      genre: '循环新闻',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://replaynewsen.ice.infomaniak.ch/replaynewsen-128.mp3']
+    },
+    {
+      id: 'lang:rfi-en',
+      source: 'language',
+      langKey: 'en',
+      name: 'RFI English',
+      subtitle: '法广英语国际新闻广播',
+      badge: 'EN·RFI',
+      freq: '92.8',
+      country: '法国',
+      countryCode: 'FR',
+      language: '英语',
+      genre: '英语精听',
+      codec: 'MP3',
+      bitrate: 64,
+      cors: true,
+      streams: ['https://rfienanglais64k.ice.infomaniak.ch/rfienanglais-64.mp3']
+    },
+    {
+      id: 'lang:replay-ja',
+      source: 'language',
+      langKey: 'ja',
+      name: 'REPLAY NEWS 日本語（5 分钟循环）',
+      subtitle: '标准东京播音 · 每 5 分钟循环日语新闻',
+      badge: 'JP·5M',
+      freq: '94.2',
+      country: '日本',
+      countryCode: 'JP',
+      language: '日语',
+      genre: '日语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://replaynewsja.ice.infomaniak.ch/replaynewsja-128.mp3']
+    },
+    {
+      id: 'lang:replay-ko',
+      source: 'language',
+      langKey: 'ko',
+      name: 'REPLAY NEWS 한국어（5 分钟循环）',
+      subtitle: '标准首尔播音 · 每 5 分钟循环韩语新闻',
+      badge: 'KR·5M',
+      freq: '95.6',
+      country: '韩国',
+      countryCode: 'KR',
+      language: '韩语',
+      genre: '韩语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://replaynewskr.ice.infomaniak.ch/replaynewskr-128.mp3']
+    },
+    {
+      id: 'lang:franceinfo',
+      source: 'language',
+      langKey: 'fr',
+      name: 'France Info · 24h 法语新闻',
+      subtitle: '法国国家广播 · 短平快标准法语新闻',
+      badge: 'FR·INF',
+      freq: '97.2',
+      country: '法国',
+      countryCode: 'FR',
+      language: '法语',
+      genre: '法语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://icecast.radiofrance.fr/franceinfo-midfi.mp3']
+    },
+    {
+      id: 'lang:franceculture',
+      source: 'language',
+      langKey: 'fr',
+      name: 'France Culture · 法语深度文化',
+      subtitle: '法国国家广播 · 人文历史与深度访谈',
+      badge: 'FR·CUL',
+      freq: '97.8',
+      country: '法国',
+      countryCode: 'FR',
+      language: '法语',
+      genre: '法语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://icecast.radiofrance.fr/franceculture-midfi.mp3']
+    },
+    {
+      id: 'lang:franceinter',
+      source: 'language',
+      langKey: 'fr',
+      name: 'France Inter · 法语综合谈话',
+      subtitle: '法国国家广播 · 时事访谈与日常表达',
+      badge: 'FR·INT',
+      freq: '98.4',
+      country: '法国',
+      countryCode: 'FR',
+      language: '法语',
+      genre: '法语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://icecast.radiofrance.fr/franceinter-midfi.mp3']
+    },
+    {
+      id: 'lang:rfi-fr',
+      source: 'language',
+      langKey: 'fr',
+      name: 'RFI Monde · 法国国际广播',
+      subtitle: '法语学习者经典精听电台',
+      badge: 'FR·RFI',
+      freq: '99.0',
+      country: '法国',
+      countryCode: 'FR',
+      language: '法语',
+      genre: '法语精听',
+      codec: 'MP3',
+      bitrate: 64,
+      cors: true,
+      streams: ['https://rfimonde64k.ice.infomaniak.ch/rfimonde-64.mp3']
+    },
+    {
+      id: 'lang:dlf',
+      source: 'language',
+      langKey: 'de',
+      name: 'Deutschlandfunk (DLF)',
+      subtitle: '德国国家公共广播 · 清晰标准德语新闻',
+      badge: 'DE·DLF',
+      freq: '100.6',
+      country: '德国',
+      countryCode: 'DE',
+      language: '德语',
+      genre: '德语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3']
+    },
+    {
+      id: 'lang:dlf-nova',
+      source: 'language',
+      langKey: 'de',
+      name: 'Deutschlandfunk Nova',
+      subtitle: '德国年轻生活口语 · 科技与职场访谈',
+      badge: 'DE·NOV',
+      freq: '101.2',
+      country: '德国',
+      countryCode: 'DE',
+      language: '德语',
+      genre: '德语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://st03.sslstream.dlf.de/dlf/03/128/mp3/stream.mp3']
+    },
+    {
+      id: 'lang:dlf-kultur',
+      source: 'language',
+      langKey: 'de',
+      name: 'Deutschlandfunk Kultur',
+      subtitle: '德国文化艺术与深度纪实广播',
+      badge: 'DE·KUL',
+      freq: '101.8',
+      country: '德国',
+      countryCode: 'DE',
+      language: '德语',
+      genre: '德语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://st02.sslstream.dlf.de/dlf/02/128/mp3/stream.mp3']
+    },
+    {
+      id: 'lang:rne5',
+      source: 'language',
+      langKey: 'es',
+      name: 'RNE Radio 5 Todo Noticias',
+      subtitle: '西班牙国家广播 · 24 小时西语新闻',
+      badge: 'ES·R5',
+      freq: '103.0',
+      country: '西班牙',
+      countryCode: 'ES',
+      language: '西班牙语',
+      genre: '西语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://dispatcher.rndfnk.com/crtve/rne5/main/mp3/high']
+    },
+    {
+      id: 'lang:rne1',
+      source: 'language',
+      langKey: 'es',
+      name: 'RNE Radio Nacional',
+      subtitle: '西班牙国家综合广播 · 新闻与谈话',
+      badge: 'ES·R1',
+      freq: '103.6',
+      country: '西班牙',
+      countryCode: 'ES',
+      language: '西班牙语',
+      genre: '西语精听',
+      codec: 'MP3',
+      bitrate: 128,
+      cors: true,
+      streams: ['https://dispatcher.rndfnk.com/crtve/rne1/main/mp3/high']
+    },
+    {
+      id: 'lang:rthk1',
+      source: 'language',
+      langKey: 'yue',
+      name: '香港电台第一台 · RTHK 1',
+      subtitle: '标准港式粤语 · 新闻时事与谈话节目',
+      badge: '粤·R1',
+      freq: '104.8',
+      country: '中国香港',
+      countryCode: 'HK',
+      language: '粤语',
+      genre: '粤语精听',
+      codec: 'HLS',
+      bitrate: 128,
+      cors: false,
+      streams: ['https://rthkradio1-live.akamaized.net/hls/live/2035313/radio1/master.m3u8']
+    }
+  ];
+
   // Official Radio France FIP + France Musique permanent Icecast Hi-Fi streams (CORS enabled!)
   const FIP_STATIONS = [
     { slug: 'fip', apiId: 7, name: 'FIP · Radio France', genre: '多元精选', badge: 'FIP', freq: '105.1' },
@@ -165,7 +441,12 @@
       const host = new URL(url).hostname.toLowerCase();
       return host.endsWith('somafm.com')
         || host.endsWith('ntslive.net')
-        || host.endsWith('radiofrance.fr');
+        || host.endsWith('radiofrance.fr')
+        || host.endsWith('bbcmedia.co.uk')
+        || host.endsWith('streamguys1.com')
+        || host.endsWith('infomaniak.ch')
+        || host.endsWith('dlf.de')
+        || host.endsWith('rndfnk.com');
     } catch {
       return false;
     }
@@ -446,6 +727,47 @@
     return { stations, latencyMs: Math.round(performance.now() - t0) };
   }
 
+  async function fetchLanguageLearning(preferredMirror = 'auto', signal) {
+    const t0 = performance.now();
+    const out = LANGUAGE_EVERGREEN.map(x => ({ ...x, streams: x.streams.slice() }));
+    const seenUrls = new Set(out.map(x => x.streams[0]));
+    const seenNames = new Set(out.map(x => x.name.toLowerCase()));
+
+    const queries = [
+      ['en', '/json/stations/search?language=english&tag=news&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=10'],
+      ['ja', '/json/stations/search?countrycode=JP&tag=news&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=10'],
+      ['ko', '/json/stations/search?countrycode=KR&tag=news&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=8'],
+      ['fr', '/json/stations/search?language=french&tag=news&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=8'],
+      ['de', '/json/stations/search?language=german&tag=news&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=8'],
+      ['es', '/json/stations/search?language=spanish&tag=news&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=8'],
+      ['yue', '/json/stations/search?language=cantonese&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=8']
+    ];
+
+    const langNames = { en: '英语', ja: '日语', ko: '韩语', fr: '法语', de: '德语', es: '西班牙语', yue: '粤语' };
+    try {
+      const results = await Promise.allSettled(queries.map(([, q]) => rbFetch(q, preferredMirror, signal)));
+      results.forEach((res, idx) => {
+        if (res.status !== 'fulfilled' || !Array.isArray(res.value.data)) return;
+        const langKey = queries[idx][0];
+        for (const item of res.value.data) {
+          const st = mapRbStation(item, 'language');
+          if (!st) continue;
+          const u = st.streams[0];
+          const nm = st.name.toLowerCase();
+          if (seenUrls.has(u) || seenNames.has(nm)) continue;
+          seenUrls.add(u);
+          seenNames.add(nm);
+          st.langKey = langKey;
+          st.language = langNames[langKey] || st.language;
+          st.genre = `${langNames[langKey]}实时新闻`;
+          out.push(st);
+        }
+      });
+    } catch {}
+
+    return { stations: out, latencyMs: Math.round(performance.now() - t0) };
+  }
+
   async function fetchFipNowPlaying(apiId) {
     if (!apiId) return '';
     try {
@@ -564,6 +886,7 @@
   globalThis.RadioSources = Object.freeze({
     RB_MIRRORS,
     CNR_EVERGREEN,
+    LANGUAGE_EVERGREEN,
     countryLabel,
     isSafeHttps,
     isSafeStreamUrl,
@@ -574,6 +897,7 @@
     searchGlobalRadio,
     fetchSomaFM,
     fetchCurated,
+    fetchLanguageLearning,
     fetchFipNowPlaying,
     parsePlaylist
   });

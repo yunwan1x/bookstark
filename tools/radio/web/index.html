@@ -78,6 +78,13 @@
               </div>
               <span class="rail-badge" id="badge-curated">—</span>
             </button>
+            <button type="button" role="tab" class="rail-item" data-view="language" aria-selected="false">
+              <div class="rail-item-text">
+                <strong>语言学习</strong>
+                <small>英/日/韩/法/德/西/粤</small>
+              </div>
+              <span class="rail-badge" id="badge-language">—</span>
+            </button>
             <button type="button" role="tab" class="rail-item" data-view="custom" aria-selected="false">
               <div class="rail-item-text">
                 <strong>自定义与订阅</strong>
@@ -209,6 +216,7 @@
         <!-- MOBILE SOURCE PILLS + SEARCH -->
         <div class="mobile-sources mobile-only" id="mobile-sources" role="tablist">
           <button type="button" class="m-src-btn active" data-view="chinese">中文</button>
+          <button type="button" class="m-src-btn" data-view="language">语言学习</button>
           <button type="button" class="m-src-btn" data-view="global">全球</button>
           <button type="button" class="m-src-btn" data-view="somafm">SomaFM</button>
           <button type="button" class="m-src-btn" data-view="curated">精选</button>
@@ -252,10 +260,11 @@
               <option value="korean">韩语</option>
               <option value="cantonese">粤语</option>
             </select>
+            <button type="button" class="ghost-btn" id="btn-vocal-boost" hidden title="一键开启人声清晰均衡器增强播音人声">人声清晰 EQ</button>
             <button type="button" class="ghost-btn" id="btn-refresh-source" title="重新拉取当前电台源">刷新源</button>
           </div>
 
-          <div class="genre-bar desktop-only" id="genre-bar"></div>
+          <div class="genre-bar" id="genre-bar"></div>
 
           <div class="station-grid-wrap" id="station-grid-wrap">
             <div class="station-grid" id="station-grid" role="listbox" aria-label="电台列表"></div>
@@ -409,6 +418,17 @@
                 <label class="switch-label"><input type="checkbox" id="src-toggle-curated" checked><span class="switch-track"></span></label>
               </div>
               <p class="source-card-desc">伦敦 NTS Live 1/2 + 无限 Mixtapes，以及法国国宝级 FIP（主台 / 爵士 / 摇滚 / 电子 / 古典等），192k AAC 全程零广告。</p>
+            </div>
+
+            <div class="source-card">
+              <div class="source-card-top">
+                <div class="source-card-title">
+                  <strong>语言学习精选与多语新闻台</strong>
+                  <span class="status-pill ok" id="st-pill-language">● 就绪</span>
+                </div>
+                <label class="switch-label"><input type="checkbox" id="src-toggle-language" checked><span class="switch-track"></span></label>
+              </div>
+              <p class="source-card-desc">整合 BBC World Service、NPR、REPLAY NEWS 5 分钟循环新闻（英/日/韩）、France Info/Culture、DLF、RNE、RTHK 粤语及分语种实时新闻活台。</p>
             </div>
           </div>
 
