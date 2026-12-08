@@ -1,7 +1,7 @@
 {
   "title": "收音机",
-  "description": "暖黑 Hi-Fi 多源云端收音机工作台：实时聚合中文电台（央广官方直连 + 实时华语活台）、Radio Browser 全球 40,000+ 开源电台、SomaFM 50+ 无广告独立音乐台（实时曲目）、NTS & Radio France FIP 品质广播，以及自定义 M3U/PLS 订阅源；内置 1-6 快捷预设台位、模拟频率调谐盘、5 段 WebAudio 实时均衡器、睡眠渐弱定时与复古专注桌搭模式。",
-  "version": "1.0.0",
+  "description": "暖黑 Hi-Fi 多源云端收音机工作台：实时聚合中文电台、语言学习专区（BBC/NPR/REPLAY NEWS/法广/DLF/RNE/RTHK 与分语种实时新闻台）、Radio Browser 全球 40,000+ 开源电台、SomaFM 50+ 无广告独立音乐台、NTS & Radio France FIP 以及自定义 M3U/PLS 订阅源；内置 1-6 快捷预设台位、5 段 WebAudio 实时均衡器、睡眠渐弱定时与复古专注桌搭模式。",
+  "version": "1.1.0",
   "category": "media",
   "icon": "radio",
   "icon_style": "solid",
