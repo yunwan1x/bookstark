@@ -1,0 +1,402 @@
+use crate::error::{EngineError, Result};
+use crate::net::{BookStarkTcp, CancelToken, DataSource, Transport, MAX_BROWSER_DOWNLOAD};
+use url::Url;
+
+pub struct HttpResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+impl HttpResponse {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+pub struct HttpRequest<'a> {
+    pub method: &'a str,
+    pub url: &'a str,
+    pub headers: Vec<(String, String)>,
+    pub body: Option<&'a [u8]>,
+    pub follow_redirects: bool,
+}
+
+impl<'a> HttpRequest<'a> {
+    pub fn new(method: &'a str, url: &'a str) -> Self {
+        Self {
+            method,
+            url,
+            headers: Vec::new(),
+            body: None,
+            follow_redirects: true,
+        }
+    }
+
+    pub fn header(mut self, k: impl Into<String>, v: impl Into<String>) -> Self {
+        self.headers.push((k.into(), v.into()));
+        self
+    }
+
+    pub fn body(mut self, b: &'a [u8]) -> Self {
+        self.body = Some(b);
+        self
+    }
+}
+
+async fn open_transport(url: &Url, cancel: &CancelToken) -> Result<(Transport, String)> {
+    let scheme = url.scheme();
+    let host = url
+        .host_str()
+        .ok_or_else(|| EngineError::public("请求地址缺少主机名"))?;
+    let default_port = match scheme {
+        "https" => 443,
+        "http" => 80,
+        _ => return Err(EngineError::public("仅支持 http 或 https 协议")),
+    };
+    let port = url.port().unwrap_or(default_port);
+    let host_header = if url.port().is_some() && port != default_port {
+        format!("{host}:{port}")
+    } else {
+        host.to_string()
+    };
+    let transport = if scheme == "https" {
+        Transport::Tls(Box::new(crate::net::tls::TlsStream::connect(host, port, cancel).await?))
+    } else {
+        Transport::Plain(BookStarkTcp::connect(host, port, cancel).await?)
+    };
+    Ok((transport, host_header))
+}
+
+fn build_request_head(
+    method: &str,
+    url: &Url,
+    host_header: &str,
+    headers: &[(String, String)],
+    content_length: Option<u64>,
+) -> Vec<u8> {
+    let mut path = url.path().to_string();
+    if path.is_empty() {
+        path.push('/');
+    }
+    if let Some(q) = url.query() {
+        path.push('?');
+        path.push_str(q);
+    }
+    let mut head = format!("{method} {path} HTTP/1.1\r\n");
+    let has_host = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host"));
+    if !has_host {
+        head.push_str(&format!("Host: {host_header}\r\n"));
+    }
+    let has_ua = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("user-agent"));
+    if !has_ua {
+        head.push_str("User-Agent: BookStark-CloudDrive/3.0\r\n");
+    }
+    let has_conn = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("connection"));
+    if !has_conn {
+        head.push_str("Connection: close\r\n");
+    }
+    let has_cl = headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("content-length"));
+    if !has_cl {
+        if let Some(cl) = content_length {
+            head.push_str(&format!("Content-Length: {cl}\r\n"));
+        }
+    }
+    for (k, v) in headers {
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    head.push_str("\r\n");
+    head.into_bytes()
+}
+
+struct RespReader<'a> {
+    transport: &'a mut Transport,
+    buf: Vec<u8>,
+    pos: usize,
+}
+
+impl<'a> RespReader<'a> {
+    fn new(transport: &'a mut Transport) -> Self {
+        Self {
+            transport,
+            buf: Vec::with_capacity(8192),
+            pos: 0,
+        }
+    }
+
+    async fn read_more(&mut self, cancel: &CancelToken) -> Result<usize> {
+        let mut tmp = [0u8; 16 * 1024];
+        let n = self.transport.read(&mut tmp, cancel).await?;
+        if n > 0 {
+            self.buf.extend_from_slice(&tmp[..n]);
+        }
+        Ok(n)
+    }
+
+    fn available(&self) -> &[u8] {
+        &self.buf[self.pos..]
+    }
+
+    fn consume(&mut self, n: usize) {
+        self.pos += n;
+        if self.pos >= 64 * 1024 && self.pos == self.buf.len() {
+            self.buf.clear();
+            self.pos = 0;
+        }
+    }
+
+    async fn read_head(&mut self, cancel: &CancelToken) -> Result<(u16, Vec<(String, String)>)> {
+        loop {
+            if let Some(idx) = find_subslice(self.available(), b"\r\n\r\n") {
+                let raw = self.available()[..idx].to_vec();
+                self.consume(idx + 4);
+                return parse_head(&raw);
+            }
+            if self.available().len() > 128 * 1024 {
+                return Err(EngineError::internal("http response headers too large"));
+            }
+            let n = self.read_more(cancel).await?;
+            if n == 0 {
+                return Err(EngineError::internal("http response eof before headers"));
+            }
+        }
+    }
+
+    async fn read_line(&mut self, cancel: &CancelToken) -> Result<String> {
+        loop {
+            if let Some(idx) = find_subslice(self.available(), b"\r\n") {
+                let line = String::from_utf8_lossy(&self.available()[..idx]).to_string();
+                self.consume(idx + 2);
+                return Ok(line);
+            }
+            let n = self.read_more(cancel).await?;
+            if n == 0 {
+                return Err(EngineError::internal("http unexpected eof in chunked line"));
+            }
+        }
+    }
+
+    async fn read_exact_to(
+        &mut self,
+        mut remaining: usize,
+        out: &mut Vec<u8>,
+        max_bytes: usize,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        if out.len() + remaining > max_bytes {
+            return Err(EngineError::public("响应体积超过 128 MiB 上限"));
+        }
+        while remaining > 0 {
+            if !self.available().is_empty() {
+                let take = remaining.min(self.available().len());
+                out.extend_from_slice(&self.available()[..take]);
+                self.consume(take);
+                remaining -= take;
+                continue;
+            }
+            let n = self.read_more(cancel).await?;
+            if n == 0 {
+                return Err(EngineError::internal("http body truncated"));
+            }
+        }
+        Ok(())
+    }
+
+    async fn read_body(
+        &mut self,
+        method: &str,
+        status: u16,
+        headers: &[(String, String)],
+        max_bytes: usize,
+        cancel: &CancelToken,
+    ) -> Result<Vec<u8>> {
+        if method.eq_ignore_ascii_case("HEAD")
+            || status == 204
+            || status == 304
+            || (100..200).contains(&status)
+        {
+            return Ok(Vec::new());
+        }
+        let is_chunked = headers.iter().any(|(k, v)| {
+            k.eq_ignore_ascii_case("transfer-encoding") && v.to_lowercase().contains("chunked")
+        });
+        let content_len = headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+            .and_then(|(_, v)| v.trim().parse::<usize>().ok());
+
+        let mut body = Vec::new();
+        if is_chunked {
+            loop {
+                let line = self.read_line(cancel).await?;
+                let size_str = line.split(';').next().unwrap_or("").trim();
+                let chunk_len = usize::from_str_radix(size_str, 16)
+                    .map_err(|_| EngineError::internal("invalid http chunk length"))?;
+                if chunk_len == 0 {
+                    // consume trailing CRLF / trailers
+                    let _ = self.read_line(cancel).await;
+                    break;
+                }
+                self.read_exact_to(chunk_len, &mut body, max_bytes, cancel)
+                    .await?;
+                let _ = self.read_line(cancel).await?;
+            }
+            return Ok(body);
+        }
+        if let Some(cl) = content_len {
+            if cl > max_bytes {
+                return Err(EngineError::public("响应体积超过 128 MiB 上限"));
+            }
+            body.reserve(cl.min(1024 * 1024));
+            self.read_exact_to(cl, &mut body, max_bytes, cancel).await?;
+            return Ok(body);
+        }
+        // Read until EOF
+        loop {
+            if !self.available().is_empty() {
+                if body.len() + self.available().len() > max_bytes {
+                    return Err(EngineError::public("响应体积超过 128 MiB 上限"));
+                }
+                body.extend_from_slice(self.available());
+                let len = self.available().len();
+                self.consume(len);
+            }
+            let n = self.read_more(cancel).await?;
+            if n == 0 {
+                break;
+            }
+        }
+        Ok(body)
+    }
+}
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+fn parse_head(raw: &[u8]) -> Result<(u16, Vec<(String, String)>)> {
+    let text = String::from_utf8_lossy(raw);
+    let mut lines = text.split("\r\n");
+    let status_line = lines
+        .next()
+        .ok_or_else(|| EngineError::internal("empty http status line"))?;
+    let mut parts = status_line.split_whitespace();
+    let _proto = parts.next();
+    let status: u16 = parts
+        .next()
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| EngineError::internal(format!("invalid http status line: {status_line}")))?;
+    let mut headers = Vec::new();
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            headers.push((k.trim().to_string(), v.trim().to_string()));
+        }
+    }
+    Ok((status, headers))
+}
+
+pub async fn send(req: HttpRequest<'_>, cancel: &CancelToken) -> Result<HttpResponse> {
+    let mut current_url =
+        Url::parse(req.url).map_err(|_| EngineError::public("无效的请求地址"))?;
+    let mut method = req.method.to_string();
+    let mut headers = req.headers;
+    let mut body = req.body;
+
+    for _redirect in 0..8 {
+        cancel.check()?;
+        let (mut transport, host_header) = open_transport(&current_url, cancel).await?;
+        let cl = body.map(|b| b.len() as u64).or_else(|| {
+            if matches!(method.as_str(), "POST" | "PUT" | "PATCH") {
+                Some(0)
+            } else {
+                None
+            }
+        });
+        let head = build_request_head(&method, &current_url, &host_header, &headers, cl);
+        transport.write_all(&head, cancel).await?;
+        if let Some(b) = body {
+            if !b.is_empty() {
+                transport.write_all(b, cancel).await?;
+            }
+        }
+        let mut reader = RespReader::new(&mut transport);
+        let (status, resp_headers) = reader.read_head(cancel).await?;
+
+        if req.follow_redirects && matches!(status, 301 | 302 | 303 | 307 | 308) {
+            if let Some(loc) = resp_headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+                .map(|(_, v)| v.clone())
+            {
+                transport.close();
+                let next_url = current_url
+                    .join(&loc)
+                    .map_err(|_| EngineError::internal("invalid redirect url"))?;
+                if next_url.host_str() != current_url.host_str()
+                    || next_url.port_or_known_default() != current_url.port_or_known_default()
+                {
+                    headers.retain(|(k, _)| !k.eq_ignore_ascii_case("authorization"));
+                }
+                if status == 303 || ((status == 301 || status == 302) && method == "POST") {
+                    method = "GET".to_string();
+                    body = None;
+                }
+                current_url = next_url;
+                continue;
+            }
+        }
+
+        let resp_body = reader
+            .read_body(&method, status, &resp_headers, MAX_BROWSER_DOWNLOAD, cancel)
+            .await?;
+        transport.close();
+        return Ok(HttpResponse {
+            status,
+            headers: resp_headers,
+            body: resp_body,
+        });
+    }
+    Err(EngineError::internal("too many http redirects"))
+}
+
+/// Stream a `DataSource` directly into an HTTP request body (PUT/POST) without loading entire file into RAM.
+pub async fn send_streaming(
+    method: &str,
+    url_str: &str,
+    headers: Vec<(String, String)>,
+    source: &mut DataSource,
+    cancel: &CancelToken,
+) -> Result<HttpResponse> {
+    cancel.check()?;
+    let url = Url::parse(url_str).map_err(|_| EngineError::public("无效的请求地址"))?;
+    let (mut transport, host_header) = open_transport(&url, cancel).await?;
+    let total = source.len();
+    let head = build_request_head(method, &url, &host_header, &headers, Some(total));
+    transport.write_all(&head, cancel).await?;
+    source.reset();
+    let mut sent = 0u64;
+    while sent < total {
+        let chunk = source.read_chunk(256 * 1024, cancel).await?;
+        if chunk.is_empty() {
+            break;
+        }
+        transport.write_all(&chunk, cancel).await?;
+        sent += chunk.len() as u64;
+    }
+    let mut reader = RespReader::new(&mut transport);
+    let (status, resp_headers) = reader.read_head(cancel).await?;
+    let resp_body = reader
+        .read_body(method, status, &resp_headers, 16 * 1024 * 1024, cancel)
+        .await?;
+    transport.close();
+    Ok(HttpResponse {
+        status,
+        headers: resp_headers,
+        body: resp_body,
+    })
+}
