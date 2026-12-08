@@ -1,0 +1,64 @@
+[package]
+name = "cloud-drive-engine"
+version = "3.0.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "Blob",
+    "BlobPropertyBag",
+    "Crypto",
+    "Window",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+url = "2"
+percent-encoding = "2"
+
+# TLS (100% pure Rust, wasm32-compatible)
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-pki-types = { version = "1", features = ["web"] }
+rustls-rustcrypto = { version = "0.0.2-alpha", default-features = false, features = ["std", "tls12"] }
+rustls-pemfile = "2"
+
+# Crypto primitives shared by rclone.conf, S3 SigV4, SFTP, SMB NTLMv2
+getrandom = { version = "0.2", features = ["js"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+ctr = "0.9"
+aes-gcm = "0.10"
+chacha20 = "0.9"
+chacha20poly1305 = "0.10"
+poly1305 = "0.8"
+sha2 = "0.10"
+sha1 = "0.10"
+hmac = "0.12"
+md-5 = "0.10"
+cmac = "0.7"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["rand_core"] }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pkcs8"] }
+rsa = { version = "0.9", default-features = false, features = ["sha2"] }
+ssh-key = { version = "0.6", default-features = false, features = ["alloc", "encryption", "ed25519", "rsa", "ecdsa", "p256", "std"] }
+crypto_secretbox = { version = "0.1", default-features = false, features = ["alloc", "salsa20"] }
+signature = "2"
+
+# Compact XML parsing for WebDAV & S3 + Offline QR matrix
+quick-xml = "0.37"
+qrcode = { version = "0.14", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

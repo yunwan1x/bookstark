@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>云盘聚合</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="网盘导航">
+      <div class="sidebar-head">
+        <a class="brand" href="#" aria-label="云盘聚合工作台">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none">
+              <rect width="28" height="28" rx="8" fill="url(#brandGrad)"/>
+              <path d="M9.6 19.2h9.2a3.3 3.3 0 0 0 .45-6.57 4.7 4.7 0 0 0-9.02-1.26A3.45 3.45 0 0 0 9.6 19.2Z" fill="#FFFFFF"/>
+              <defs>
+                <linearGradient id="brandGrad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#3B82F6"/>
+                  <stop offset="1" stop-color="#1D4ED8"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <span class="brand-title">云盘聚合</span>
+          <span class="brand-badge">Rust</span>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="sidebar-group">
+          <div class="sidebar-label">浏览</div>
+          <div id="all-drives-nav"></div>
+        </div>
+        <div class="sidebar-group">
+          <div class="sidebar-label">我的网盘</div>
+          <div id="drives" class="drive-list"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" id="import" class="sidebar-util" disabled>
+          <span class="btn-icon" data-ui-icon="importConf"></span>
+          <span>导入 rclone.conf</span>
+        </button>
+        <button type="button" id="export" class="sidebar-util" disabled>
+          <span class="btn-icon" data-ui-icon="exportConf"></span>
+          <span>导出 rclone.conf</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <nav aria-label="工作台视图" class="segmented">
+          <button type="button" id="browse-tab" aria-pressed="true">全部文件</button>
+          <button type="button" id="transfer-tab" aria-pressed="false">双栏跨盘</button>
+        </nav>
+
+        <form id="search-form" class="search-pill" role="search">
+          <span class="search-icon" data-ui-icon="search"></span>
+          <input id="query" type="search" aria-label="搜索文件或文件夹" placeholder="搜索所有网盘中的文件或文件夹…">
+          <span class="search-divider" aria-hidden="true"></span>
+          <select id="search-drive" aria-label="搜索范围"></select>
+          <button type="submit" class="search-submit" aria-label="搜索" disabled>搜索</button>
+        </form>
+
+        <button class="btn-primary" id="add" type="button" disabled>
+          <span class="btn-icon" data-ui-icon="plus"></span>
+          <span>接入网盘</span>
+        </button>
+      </header>
+
+      <main class="content">
+        <section id="browse" class="view-section" aria-labelledby="browse-title">
+          <header class="section-heading">
+            <div class="heading-left">
+              <div class="title-row">
+                <button id="browse-back" class="btn-icon-only" type="button" hidden title="返回上级" aria-label="返回上级">
+                  <span data-ui-icon="arrowLeft"></span>
+                </button>
+                <h1 id="browse-title">全部文件</h1>
+              </div>
+              <div class="subtitle-row">
+                <span id="browse-meta" class="meta-text">正在初始化引擎…</span>
+                <nav class="crumbs" id="browse-path" aria-label="当前路径" hidden></nav>
+              </div>
+            </div>
+            <div class="toolbar">
+              <button id="single-upload" class="btn-secondary" type="button" disabled>
+                <span class="btn-icon" data-ui-icon="upload"></span>
+                <span>上传文件</span>
+              </button>
+              <button id="single-folder" class="btn-secondary" type="button" disabled>
+                <span class="btn-icon" data-ui-icon="folderUp"></span>
+                <span>上传文件夹</span>
+              </button>
+              <button id="single-mkdir" class="btn-secondary" type="button" disabled>
+                <span class="btn-icon" data-ui-icon="folderPlus"></span>
+                <span>新建文件夹</span>
+              </button>
+              <button id="single-refresh" class="btn-icon-only" type="button" disabled title="刷新" aria-label="刷新">
+                <span data-ui-icon="refresh"></span>
+              </button>
+            </div>
+          </header>
+
+          <div id="browse-files" class="file-card"></div>
+        </section>
+
+        <section id="transfer" class="view-section" aria-labelledby="transfer-title" hidden>
+          <header class="section-heading">
+            <div class="heading-left">
+              <h1 id="transfer-title">双栏跨盘工作台</h1>
+              <p class="meta-text">勾选左侧源网盘文件，一键跨盘复制到右侧目标目录</p>
+            </div>
+          </header>
+
+          <div class="split">
+            <section id="left-pane" class="pane-card" aria-label="源网盘"></section>
+            <div class="copy-bridge">
+              <button id="copy" class="btn-primary btn-copy" type="button" disabled>
+                <span>复制到右侧</span>
+                <span class="btn-icon" data-ui-icon="arrowRight"></span>
+              </button>
+              <span id="copy-count" class="selected-pill" hidden>已选 0 项</span>
+            </div>
+            <section id="right-pane" class="pane-card" aria-label="目标网盘"></section>
+          </div>
+        </section>
+      </main>
+
+      <div class="dock-wrap">
+        <section id="jobs" class="jobs-popover" hidden aria-label="传输记录">
+          <header class="jobs-head">
+            <h2>传输记录</h2>
+            <button type="button" id="jobs-close" class="btn-ghost-sm" aria-label="收起传输记录">
+              <span data-ui-icon="close"></span>
+            </button>
+          </header>
+          <ul id="job-list"></ul>
+        </section>
+
+        <footer class="status-dock">
+          <div class="dock-left">
+            <span id="status-dot" class="status-dot" data-state="busy" aria-hidden="true"></span>
+            <span id="status-label" class="dock-engine">rclone 引擎加载中</span>
+          </div>
+          <div class="dock-center">
+            <div class="dock-status-line">
+              <span id="status" tabindex="-1" role="status" aria-live="polite">正在加载 rclone 引擎…</span>
+              <span id="progress-route" class="route-pill" hidden></span>
+              <span id="progress-pct" class="progress-pct" hidden></span>
+            </div>
+            <div id="progress-track" class="progress-track" hidden>
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+          <div class="dock-right">
+            <button id="jobs-toggle" type="button" class="dock-link">传输记录 (0)</button>
+            <button id="cancel" type="button" class="dock-cancel" hidden>取消</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </div>
+
+  <input id="pick-files" type="file" multiple hidden>
+  <input id="pick-directory" type="file" webkitdirectory multiple hidden>
+
+  <dialog id="connect-dialog" class="modal modal-connect" aria-labelledby="connect-title">
+    <header class="modal-head">
+      <h2 id="connect-title">接入网盘</h2>
+      <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+    </header>
+    <form id="connect-form" class="modal-body">
+      <div class="field-block">
+        <span class="field-label">选择网盘类型</span>
+        <div id="provider-grid" class="provider-grid" role="radiogroup" aria-label="选择网盘类型"></div>
+        <select id="provider" name="type" class="sr-only" required aria-hidden="true" tabindex="-1"></select>
+      </div>
+
+      <label class="field-block">
+        <span class="field-label">连接名称</span>
+        <input id="connection-name" name="name" type="text" maxlength="120" placeholder="例如：公司 OneDrive" required>
+      </label>
+
+      <div id="auth-modes" class="auth-modes" hidden></div>
+
+      <div id="fields" class="fields-grid"></div>
+
+      <div id="qr-card" class="qr-card" hidden>
+        <div id="qr-box" class="qr-box">
+          <span class="qr-placeholder">点击右侧按钮<br>生成登录二维码</span>
+        </div>
+        <div class="qr-info">
+          <div id="qr-title" class="qr-title">手机 App 扫码登录</div>
+          <p id="qr-hint" class="qr-hint">生成后使用官方手机 App 扫描二维码并确认授权，确认后将自动完成连接。</p>
+          <div class="qr-actions">
+            <button type="button" id="qr-generate" class="btn-primary btn-sm">生成二维码</button>
+            <span id="qr-badge" class="qr-badge" hidden>等待扫码</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="oauth-card" class="oauth-card" hidden>
+        <div class="oauth-step">
+          <span class="step-badge">1</span>
+          <div class="step-body">
+            <div class="step-title">生成并在新标签页打开授权链接</div>
+            <div class="step-inline" id="oauth-generate-row">
+              <button type="button" id="oauth-generate" class="btn-secondary btn-sm">生成授权链接</button>
+              <span id="oauth-client-hint" class="step-hint">使用内置桌面客户端</span>
+            </div>
+            <div class="step-inline" id="oauth-link-row" hidden>
+              <input id="auth-link" type="url" readonly aria-label="授权链接">
+              <button type="button" id="copy-link" class="btn-secondary btn-sm">复制链接</button>
+              <a id="open-link" class="btn-secondary btn-sm" href="#" target="_blank" rel="noopener noreferrer" title="在新标签页打开">打开</a>
+            </div>
+          </div>
+        </div>
+        <div class="oauth-step" id="oauth-step-2">
+          <span class="step-badge">2</span>
+          <div class="step-body">
+            <label id="oauth-step2-label" class="step-title" for="callback">完成登录后，粘贴浏览器回调地址</label>
+            <input id="callback" type="password" autocomplete="off" spellcheck="false" placeholder="http://localhost:53682/?code=…">
+            <p id="oauth-step2-hint" class="step-hint">即使浏览器显示无法连接本地端口，也请直接复制地址栏里的完整 URL</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="credentials" class="advanced-box" hidden>
+        <details>
+          <summary>高级选项：使用自有 OAuth 客户端</summary>
+          <div class="fields-grid compact">
+            <label class="field-block">
+              <span class="field-label">Client ID</span>
+              <input name="client_id" autocomplete="off" placeholder="留空使用默认客户端">
+            </label>
+            <label class="field-block">
+              <span class="field-label">Client Secret</span>
+              <input name="client_secret" type="password" autocomplete="off" placeholder="留空使用默认客户端">
+            </label>
+          </div>
+        </details>
+      </div>
+
+      <p id="connect-status" class="dialog-status" role="status" aria-live="polite"></p>
+      <footer class="modal-foot">
+        <button type="button" class="btn-secondary" data-close>取消</button>
+        <button class="btn-primary" type="submit" id="connect-submit">连接</button>
+        <button class="btn-primary" type="button" id="oauth-verify" hidden>验证并连接</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="import-dialog" class="modal" aria-labelledby="import-title">
+    <header class="modal-head">
+      <h2 id="import-title">导入 rclone.conf</h2>
+      <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+    </header>
+    <form id="import-form" class="modal-body">
+      <label class="field-block">
+        <span class="field-label">配置文件</span>
+        <input id="config-file" type="file" accept=".conf,.ini,.txt" required>
+      </label>
+      <label class="field-block">
+        <span class="field-label">配置密码</span>
+        <input id="config-password" type="password" autocomplete="off" placeholder="仅加密配置需要">
+      </label>
+      <ul id="import-preview" class="preview-list"></ul>
+      <p id="import-status" class="dialog-status" role="status" aria-live="polite"></p>
+      <footer class="modal-foot">
+        <button data-close type="button" class="btn-secondary">取消</button>
+        <button type="submit" id="preview-import" class="btn-secondary">读取配置</button>
+        <button id="apply-import" type="button" class="btn-primary" disabled>导入连接</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="folder-dialog" class="modal modal-sm" aria-labelledby="folder-title">
+    <header class="modal-head">
+      <h2 id="folder-title">新建文件夹</h2>
+      <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+    </header>
+    <form id="folder-form" class="modal-body">
+      <label class="field-block">
+        <span class="field-label">文件夹名称</span>
+        <input id="folder-name" type="text" required maxlength="240" placeholder="输入文件夹名称">
+      </label>
+      <p id="folder-status" class="dialog-status" role="status"></p>
+      <footer class="modal-foot">
+        <button data-close type="button" class="btn-secondary">取消</button>
+        <button class="btn-primary" type="submit">创建</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="manage-dialog" class="modal modal-sm" aria-labelledby="manage-title">
+    <header class="modal-head">
+      <h2 id="manage-title">管理连接</h2>
+      <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+    </header>
+    <div class="modal-body">
+      <div id="manage-card" class="manage-summary"></div>
+      <p class="helper-text">移除连接只会清理工具里的连接设置，远端网盘文件会完整保留。</p>
+      <footer class="modal-foot">
+        <button data-close type="button" class="btn-secondary">取消</button>
+        <button id="disconnect" type="button" class="btn-danger">移除连接</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog id="export-dialog" class="modal modal-sm" aria-labelledby="export-title">
+    <header class="modal-head">
+      <h2 id="export-title">导出 rclone.conf</h2>
+      <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+    </header>
+    <div class="modal-body">
+      <p class="helper-text">导出的配置文件包含已连接网盘的访问凭据与令牌，请妥善保存在安全位置。</p>
+      <footer class="modal-foot">
+        <button data-close type="button" class="btn-secondary">取消</button>
+        <button id="save-config" class="btn-primary" type="button">下载配置</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <script src="fzstd.js"></script>
+  <script src="engine.js"></script>
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

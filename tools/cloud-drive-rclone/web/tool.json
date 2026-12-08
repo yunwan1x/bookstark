@@ -1,0 +1,12 @@
+{
+  "title": "云盘聚合",
+  "description": "纯 Rust WASM 10 协议多云盘工作台（仅 700 KB）：直连 OneDrive、Google Drive、阿里云盘、百度网盘、115、123 云盘、WebDAV、S3、SFTP、SMB。内置二维码扫码与 OAuth 授权、自动刷新令牌、文件夹上传、全盘搜索、双栏跨盘复制及 rclone.conf 导入导出。",
+  "version": "3.1.0",
+  "category": "productivity",
+  "icon": "cloud",
+  "icon_style": "solid",
+  "icon_color": "#2563eb",
+  "entry": "index.html",
+  "access": "inherit",
+  "permissions": {"schema": 1, "read_files": true, "save_files": true, "socket_tcp": true}
+}
