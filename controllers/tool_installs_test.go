@@ -217,3 +217,161 @@ func TestToolInstallDatabaseLifecycle(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 }
+
+func TestToolInstallStorageAndClearData(t *testing.T) {
+	router, adminToken := initAssetControllerTest(t)
+	models.BatchUpdateSettings(map[string]string{"tool_market_login_required": "0"})
+	davPath := filepath.Join(t.TempDir(), "files.db")
+	if err := models.InitWebDAVDB(davPath); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { models.WebDAVDB.Close(); models.WebDAVDB = nil })
+
+	blog := &models.Blog{BlogTitle: "Storage tool", BlogIdentify: "storage-tool", MemberID: 1, BlogType: "article", EditorType: "html", Visibility: 1, BlogContent: "<h1>storage</h1>"}
+	if err := blog.Insert(); err != nil {
+		t.Fatal(err)
+	}
+	id := blog.BlogID
+	base := "/api/tool-installs/" + strconv.FormatInt(id, 10)
+	if w := adminAssetRequest(router, adminToken, "POST", "/api/blogs/"+strconv.FormatInt(id, 10)+"/tool", nil); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/api/tool-market/"+strconv.FormatInt(id, 10), nil))
+	var pkg map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &pkg); err != nil {
+		t.Fatal(err)
+	}
+	revision := pkg["revision"].(string)
+
+	// Install for admin and for a normal user.
+	if w := adminAssetRequest(router, adminToken, "PUT", base, map[string]any{"revision": revision}); w.Code != 200 {
+		t.Fatalf("admin install %d: %s", w.Code, w.Body.String())
+	}
+	other := &models.Member{Account: "normal-user", Password: "test-password", Email: "normal-user@example.test", Status: 1, Role: 1}
+	if err := other.Insert(); err != nil {
+		t.Fatal(err)
+	}
+	otherToken, err := models.CreateApiToken(other.MemberID, "normal-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := adminAssetRequest(router, otherToken.Token, "PUT", base, map[string]any{"revision": revision}); w.Code != 200 {
+		t.Fatalf("other install %d: %s", w.Code, w.Body.String())
+	}
+
+	adminInst, err := models.GetInstalledTool(1, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherInst, err := models.GetInstalledTool(other.MemberID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Write values, files, and encrypted secret for admin; values and file for normal user.
+	if w := adminAssetRequest(router, adminToken, "POST", base+"/data", map[string]any{"revision": adminInst.Revision, "instance": adminInst.Instance, "op": "set", "key": "theme", "value": "dark"}); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	if err := models.PutToolResource(1, id, adminInst.Revision, adminInst.Instance, "data", "notes/a.txt", "text/plain", strings.NewReader("admin-note-payload")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := models.ExecuteToolFileOperation(1, id, adminInst.Revision, adminInst.Instance, models.ToolFileOperation{Op: "secret_set", Path: "ssh_key", Value: "super-secret-value"}); err != nil {
+		t.Fatal(err)
+	}
+	if w := adminAssetRequest(router, otherToken.Token, "POST", base+"/data", map[string]any{"revision": otherInst.Revision, "instance": otherInst.Instance, "op": "set", "key": "theme", "value": "light"}); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	if err := models.PutToolResource(other.MemberID, id, otherInst.Revision, otherInst.Instance, "data", "user.txt", "text/plain", strings.NewReader("other-user-file")); err != nil {
+		t.Fatal(err)
+	}
+
+	readStorage := func(bearer string) map[string]any {
+		t.Helper()
+		resp := adminAssetRequest(router, bearer, "GET", base+"/storage", nil)
+		if resp.Code != 200 || resp.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("storage %d: %s", resp.Code, resp.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(resp.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	adminStorage := readStorage(adminToken)
+	if adminStorage["install_path"] != "/BookStark/tools/"+adminInst.Instance {
+		t.Fatalf("unexpected install_path: %v", adminStorage["install_path"])
+	}
+	if adminStorage["data_path"] != "/BookStark/tools/"+adminInst.Instance+"/data" {
+		t.Fatalf("unexpected data_path: %v", adminStorage["data_path"])
+	}
+	if adminStorage["webdav_endpoint"] != "http://example.com/dav" {
+		t.Fatalf("unexpected webdav_endpoint: %v", adminStorage["webdav_endpoint"])
+	}
+	if adminStorage["webdav_install_url"] != "http://example.com/dav/BookStark/tools/"+adminInst.Instance {
+		t.Fatalf("unexpected webdav_install_url: %v", adminStorage["webdav_install_url"])
+	}
+	if int(adminStorage["values_key_count"].(float64)) != 1 || int64(adminStorage["values_bytes"].(float64)) <= 0 {
+		t.Fatalf("unexpected values storage: %v", adminStorage)
+	}
+	if int64(adminStorage["data_file_count"].(float64)) != 2 || int64(adminStorage["data_logical_bytes"].(float64)) <= 0 {
+		t.Fatalf("expected 2 data files (note + secret): %v", adminStorage)
+	}
+	if int64(adminStorage["asset_file_count"].(float64)) < 1 || int64(adminStorage["asset_logical_bytes"].(float64)) <= 0 {
+		t.Fatalf("expected asset files: %v", adminStorage)
+	}
+
+	// Normal user sees only their own storage and clearing only wipes their own data.
+	otherStorage := readStorage(otherToken.Token)
+	if otherStorage["webdav_account"] != "normal-user" || otherStorage["install_path"] != "/BookStark/tools/"+otherInst.Instance {
+		t.Fatalf("other user storage leaked or mismatched: %v", otherStorage)
+	}
+	if int64(otherStorage["data_file_count"].(float64)) != 1 {
+		t.Fatalf("expected 1 data file for normal user: %v", otherStorage)
+	}
+
+	// Conflict when revision/instance mismatches.
+	if w := adminAssetRequest(router, adminToken, "DELETE", base+"/data", map[string]any{"revision": adminInst.Revision, "instance": otherInst.Instance}); w.Code != 409 {
+		t.Fatalf("expected 409 on wrong instance: %d", w.Code)
+	}
+
+	// Normal user clears their own data.
+	if w := adminAssetRequest(router, otherToken.Token, "DELETE", base+"/data", map[string]any{"revision": otherInst.Revision, "instance": otherInst.Instance}); w.Code != 200 {
+		t.Fatalf("other clear data %d: %s", w.Code, w.Body.String())
+	}
+	otherAfter := readStorage(otherToken.Token)
+	if int64(otherAfter["values_bytes"].(float64)) != 0 || int64(otherAfter["data_file_count"].(float64)) != 0 || int64(otherAfter["asset_file_count"].(float64)) < 1 {
+		t.Fatalf("other user data not cleared or assets removed: %v", otherAfter)
+	}
+
+	// Admin data must remain completely untouched after normal user clears their data.
+	adminValues, err := models.GetInstalledToolValues(1, id)
+	if err != nil || adminValues["theme"] != "dark" {
+		t.Fatalf("admin values affected by other user clear: %v %v", adminValues, err)
+	}
+	secretVal, err := models.ExecuteToolFileOperation(1, id, adminInst.Revision, adminInst.Instance, models.ToolFileOperation{Op: "secret_get", Path: "ssh_key"})
+	if err != nil || secretVal != "super-secret-value" {
+		t.Fatalf("admin secret affected: %v %v", secretVal, err)
+	}
+
+	// Admin clears admin's own data.
+	if w := adminAssetRequest(router, adminToken, "DELETE", base+"/data", map[string]any{"revision": adminInst.Revision, "instance": adminInst.Instance}); w.Code != 200 {
+		t.Fatalf("admin clear data %d: %s", w.Code, w.Body.String())
+	}
+	adminAfter := readStorage(adminToken)
+	if int64(adminAfter["values_bytes"].(float64)) != 0 || int(adminAfter["values_key_count"].(float64)) != 0 || int64(adminAfter["data_file_count"].(float64)) != 0 || int64(adminAfter["data_logical_bytes"].(float64)) != 0 {
+		t.Fatalf("admin data not cleared: %v", adminAfter)
+	}
+	if int64(adminAfter["asset_file_count"].(float64)) < 1 {
+		t.Fatalf("admin assets damaged on clear: %v", adminAfter)
+	}
+	secretAfter, err := models.ExecuteToolFileOperation(1, id, adminInst.Revision, adminInst.Instance, models.ToolFileOperation{Op: "secret_get", Path: "ssh_key"})
+	if err != nil || secretAfter != nil {
+		t.Fatalf("admin secret survived clear: %v %v", secretAfter, err)
+	}
+	// Idempotent second clear when already empty.
+	if w := adminAssetRequest(router, adminToken, "DELETE", base+"/data", map[string]any{"revision": adminInst.Revision, "instance": adminInst.Instance}); w.Code != 200 {
+		t.Fatalf("second clear failed %d: %s", w.Code, w.Body.String())
+	}
+}

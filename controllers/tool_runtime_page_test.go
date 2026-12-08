@@ -25,7 +25,7 @@ func TestInstalledToolRuntimeUsesPrivateStandalonePage(t *testing.T) {
 			t.Fatal(response.Code, response.Body.String())
 		}
 		body := response.Body.String()
-		for _, want := range []string{`class="tool-runtime-body"`, `id="toolRuntime"`, `id="toolRuntimeBack"`, `id="toolRuntimeFullscreen"`, `id="toolRuntimeSaveError"`, `id="toolRuntimeNewTab"`, `/static/css/html-frame.css`, `/static/js/tool-runner.js`, `/static/js/i18n.js`, `window.__I18N_MESSAGES`, `data-bs-action-dropdown-toggle`} {
+		for _, want := range []string{`class="tool-runtime-body"`, `id="toolRuntime"`, `id="toolRuntimeBack"`, `id="toolRuntimeFullscreen"`, `id="toolRuntimeSaveError"`, `id="toolRuntimeNewTab"`, `id="toolRuntimeClearData"`, `/static/css/html-frame.css`, `/static/js/tool-runner.js`, `/static/js/i18n.js`, `window.__I18N_MESSAGES`, `data-bs-action-dropdown-toggle`} {
 			if !strings.Contains(body, want) {
 				t.Fatalf("missing runtime %s", want)
 			}

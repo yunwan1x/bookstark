@@ -433,6 +433,114 @@ func WriteInstalledToolValue(member, id int64, revision, instance, op, key, valu
 	}
 	return tx.Commit()
 }
+
+type ToolStorageUsage struct {
+	ValuesBytes       int64  `json:"values_bytes"`
+	ValuesKeyCount    int    `json:"values_key_count"`
+	DataFileCount     int64  `json:"data_file_count"`
+	DataLogicalBytes  int64  `json:"data_logical_bytes"`
+	DataStoredBytes   int64  `json:"data_stored_bytes"`
+	AssetFileCount    int64  `json:"asset_file_count"`
+	AssetLogicalBytes int64  `json:"asset_logical_bytes"`
+	AssetStoredBytes  int64  `json:"asset_stored_bytes"`
+	TotalLogicalBytes int64  `json:"total_logical_bytes"`
+	TotalStoredBytes  int64  `json:"total_stored_bytes"`
+	InstallPath       string `json:"install_path"`
+	DataPath          string `json:"data_path"`
+}
+
+func toolDataRoot(t *InstalledTool) string {
+	if t.DataRoot != "" {
+		return t.DataRoot
+	}
+	return toolRoot(t.Instance) + "/data"
+}
+
+func GetInstalledToolStorage(member, id int64) (*ToolStorageUsage, error) {
+	lock := toolLock(member, id)
+	lock.Lock()
+	defer lock.Unlock()
+
+	t, err := GetInstalledTool(member, id)
+	if err != nil {
+		return nil, err
+	}
+	var raw string
+	if err = DB.QueryRow("SELECT values_json FROM md_tool_installs WHERE member_id=? AND tool_id=?", member, id).Scan(&raw); err != nil {
+		return nil, err
+	}
+	values := map[string]string{}
+	_ = json.Unmarshal([]byte(raw), &values)
+
+	installRoot := toolRoot(t.Instance)
+	dataRoot := toolDataRoot(t)
+	usage := &ToolStorageUsage{
+		ValuesKeyCount: len(values),
+		InstallPath:    installRoot,
+		DataPath:       dataRoot,
+	}
+	if len(values) > 0 {
+		usage.ValuesBytes = int64(len(raw))
+	}
+	dataUsage, err := GetDAVSubtreeUsage(member, dataRoot)
+	if err != nil {
+		return nil, err
+	}
+	usage.DataFileCount = dataUsage.FileCount
+	usage.DataLogicalBytes = dataUsage.LogicalBytes
+	usage.DataStoredBytes = dataUsage.StoredBytes
+
+	if t.Assets != "" {
+		assetUsage, err := GetDAVSubtreeUsage(member, t.Assets)
+		if err != nil {
+			return nil, err
+		}
+		usage.AssetFileCount = assetUsage.FileCount
+		usage.AssetLogicalBytes = assetUsage.LogicalBytes
+		usage.AssetStoredBytes = assetUsage.StoredBytes
+	}
+	usage.TotalLogicalBytes = usage.ValuesBytes + usage.DataLogicalBytes + usage.AssetLogicalBytes
+	usage.TotalStoredBytes = usage.ValuesBytes + usage.DataStoredBytes + usage.AssetStoredBytes
+	return usage, nil
+}
+
+func ClearInstalledToolData(member, id int64, revision, instance string) error {
+	lock := toolLock(member, id)
+	lock.Lock()
+	defer lock.Unlock()
+
+	t, err := GetInstalledTool(member, id)
+	if err != nil {
+		return err
+	}
+	if t.Revision != revision || t.Instance != instance {
+		return ErrToolConflict
+	}
+	dataRoot := toolDataRoot(t)
+	if WebDAVDB != nil {
+		if err = DeleteDAVNode(member, dataRoot, true); err != nil && !errors.Is(err, ErrDAVNotFound) {
+			return err
+		}
+	}
+	tx, err := DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec("UPDATE md_tool_installs SET values_json='{}' WHERE member_id=? AND tool_id=? AND revision=? AND instance=?", member, id, revision, instance)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrToolConflict
+	}
+	if _, err = tx.Exec("DELETE FROM md_tool_retained WHERE member_id=? AND tool_id=?", member, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 func ToolResourcePath(t *InstalledTool, area, name string) (string, error) {
 	if area != "assets" && area != "data" {
 		return "", ErrDAVInvalidPath

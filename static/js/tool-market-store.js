@@ -387,6 +387,29 @@
     }
   }
 
+  function storage(id){
+    return request('/'+id+'/storage','GET');
+  }
+
+  async function clearData(id,revision,instance){
+    const res=await request('/'+id+'/data','DELETE',{revision,instance});
+    await updateCachedRuntimeValues(id,'clear');
+    const resources=await idbGetAll('resources');
+    for(const item of resources){
+      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)){
+        await idbDelete('resources',item.key);
+      }
+    }
+    const queue=await idbGetAll('queue');
+    for(const item of queue){
+      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)){
+        await idbDelete('queue',item.seq);
+      }
+    }
+    notifyOfflineQueue(id,0,0);
+    return res;
+  }
+
   async function file(id,revision,instance,method,name,content){
     try{
       const result=await sendFileDirect(id,revision,instance,method,name,content);
@@ -520,7 +543,7 @@
   });
 
   window.BookStarkMarketStore={
-    authenticated,list,get,install,remove,patch,writeData,file,fileOperation,
+    authenticated,list,get,install,remove,patch,writeData,storage,clearData,file,fileOperation,
     snapshot,flushOfflineQueue,pendingCount,warmToolAssets,clearOfflineData,
     toolUsage,setPinned,markOpened
   };

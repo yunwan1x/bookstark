@@ -577,5 +577,35 @@
   window.addEventListener('scroll', syncToolbarStuck, { passive: true });
   window.addEventListener('resize', syncToolbarStuck);
   requestAnimationFrame(syncToolbarStuck);
-  Promise.all([loadProfile(), loadFiles('')]).catch(function (error) { toast(error.message); });
+  function loadInitialFiles() {
+    var rawPath = new URLSearchParams(window.location.search).get('path') || '';
+    var target = rawPath.replace(/^\/+|\/+$/g, '');
+    if (!target) return loadFiles('');
+    function tryPath(candidate) {
+      state.path = candidate;
+      $('#davLoading').hidden = false;
+      $('#davEmpty').hidden = true;
+      $('#davLoadError').hidden = true;
+      list.innerHTML = '';
+      renderBreadcrumbs();
+      return request('/api/webdav/files?path=' + encodeURIComponent(state.path)).then(function (files) {
+        state.files = files || [];
+        renderFiles();
+        $('#davLoading').hidden = true;
+      }).catch(function (error) {
+        if (candidate) {
+          var slash = candidate.lastIndexOf('/');
+          var parent = slash > 0 ? candidate.slice(0, slash) : '';
+          return tryPath(parent);
+        }
+        toast(error.message);
+        $('#davLoadErrorMessage').textContent = error.message;
+        $('#davLoadError').hidden = false;
+        $('#davEmpty').hidden = true;
+        $('#davLoading').hidden = true;
+      });
+    }
+    return tryPath(target);
+  }
+  Promise.all([loadProfile(), loadInitialFiles()]).catch(function (error) { toast(error.message); });
 }());
