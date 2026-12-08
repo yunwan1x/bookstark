@@ -161,6 +161,7 @@
   let previewItem = null;
   let previewBlobUrl = null;
   let previewReqSeq = 0;
+  let ctxOpenedAt = 0;
   let authName;
   let currentAuthMode = '';
   let qrPollTimer = null;
@@ -542,12 +543,22 @@
     }
   }
 
+  function syncSheetBackdrop() {
+    const bd = $('sheet-backdrop');
+    if (!bd) return;
+    const isNarrow = window.innerWidth <= 960;
+    const menuOpen = !$('context-menu').hidden;
+    const insOpen = !$('inspector').hidden;
+    bd.hidden = !(isNarrow && (menuOpen || insOpen));
+  }
+
   function closeContextMenu() {
     const menu = $('context-menu');
     if (menu) {
       menu.hidden = true;
       menu.replaceChildren();
     }
+    syncSheetBackdrop();
   }
 
   function openContextMenu(item, x, y) {
@@ -571,7 +582,8 @@
     entries.push({ sep: true });
     entries.push({ icon: 'trash', label: '删除', kbd: 'Del', danger: true, action: () => openDelete([item]) });
 
-    menu.replaceChildren(...entries.map(entry => {
+    const header = element('div', item.name, { class: 'ctx-mobile-head' });
+    menu.replaceChildren(header, ...entries.map(entry => {
       if (entry.sep) return element('div', undefined, { class: 'ctx-sep' });
       const btn = button(undefined, () => {
         closeContextMenu();
@@ -582,12 +594,19 @@
       return btn;
     }));
 
+    ctxOpenedAt = Date.now();
     menu.hidden = false;
-    const rect = menu.getBoundingClientRect();
-    const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
-    const top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
+    if (window.innerWidth > 640) {
+      const rect = menu.getBoundingClientRect();
+      const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
+      const top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+    } else {
+      menu.style.left = '';
+      menu.style.top = '';
+    }
+    syncSheetBackdrop();
   }
 
   function renderBatchBar() {
@@ -614,10 +633,12 @@
     if (!item || state.view !== 'browse') {
       drawer.hidden = true;
       ws.classList.remove('with-inspector');
+      syncSheetBackdrop();
       return;
     }
     drawer.hidden = false;
     ws.classList.add('with-inspector');
+    syncSheetBackdrop();
 
     const info = remoteByName(item.remote);
     const pType = info?.type || 'unknown';
@@ -855,7 +876,17 @@
           onOpen(item);
         }
       }, { class: 'file-open', title: item.name });
-      nameBtn.append(Icons.file(item.name, item.dir, 'icon-file'), element('span', item.name, { class: 'file-label' }));
+      const stack = element('span', undefined, { class: 'file-name-stack' });
+      stack.append(element('span', item.name, { class: 'file-label' }));
+      if (!compact) {
+        const subParts = [];
+        if (global) subParts.push(item.remote);
+        subParts.push(item.dir ? '文件夹' : size(item.size));
+        const tStr = formatTime(item.time);
+        if (tStr !== '—') subParts.push(tStr);
+        stack.append(element('span', subParts.join(' · '), { class: 'file-sub-mobile' }));
+      }
+      nameBtn.append(Icons.file(item.name, item.dir, 'icon-file'), stack);
       row.insertCell().append(nameBtn);
 
       if (global) {
@@ -881,25 +912,25 @@
         const actions = element('div', undefined, { class: 'row-actions' });
         if (!item.dir) {
           const pv = button(undefined, e => { e.stopPropagation(); openPreview(item); }, {
-            class: 'row-act', title: '预览 (Space)', 'aria-label': `预览 ${item.name}`
+            class: 'row-act row-act-desktop', title: '预览 (Space)', 'aria-label': `预览 ${item.name}`
           });
           pv.append(Icons.ui('eye'));
           const dl = button(undefined, e => { e.stopPropagation(); downloadFile(item); }, {
-            class: 'row-act', title: '下载到本地', 'aria-label': `下载 ${item.name}`
+            class: 'row-act row-act-desktop', title: '下载到本地', 'aria-label': `下载 ${item.name}`
           });
           dl.append(Icons.ui('download'));
           actions.append(pv, dl);
         }
         const rn = button(undefined, e => { e.stopPropagation(); openRename(item); }, {
-          class: 'row-act', title: '重命名 (F2)', 'aria-label': `重命名 ${item.name}`
+          class: 'row-act row-act-desktop', title: '重命名 (F2)', 'aria-label': `重命名 ${item.name}`
         });
         rn.append(Icons.ui('rename'));
         const more = button(undefined, e => {
           e.stopPropagation();
-          focusItem(item);
+          if (window.innerWidth > 960) focusItem(item);
           const r = more.getBoundingClientRect();
           openContextMenu(item, r.right - 210, r.bottom + 6);
-        }, { class: 'row-act', title: '更多操作', 'aria-label': `更多操作 ${item.name}` });
+        }, { class: 'row-act row-act-more', title: '更多操作', 'aria-label': `更多操作 ${item.name}` });
         more.append(Icons.ui('more'));
         actions.append(rn, more);
         actionCell.append(actions);
@@ -2225,11 +2256,21 @@
   });
 
   /* Global click outside context menu & keyboard shortcuts */
+  $('sheet-backdrop').addEventListener('click', () => {
+    if (!$('context-menu').hidden) {
+      closeContextMenu();
+      return;
+    }
+    if (state.focused) focusItem(null);
+  });
   document.addEventListener('click', event => {
     const menu = $('context-menu');
     if (!menu.hidden && !menu.contains(event.target)) closeContextMenu();
   });
-  window.addEventListener('scroll', closeContextMenu, true);
+  window.addEventListener('scroll', () => {
+    if (window.innerWidth > 640 && Date.now() - ctxOpenedAt > 200) closeContextMenu();
+  }, true);
+  window.addEventListener('resize', syncSheetBackdrop);
   document.addEventListener('keydown', event => {
     const tag = event.target?.tagName;
     const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable;
