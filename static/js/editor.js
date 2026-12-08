@@ -115,14 +115,26 @@
           if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
           if (!db.objectStoreNames.contains('encrypted_shares')) db.createObjectStore('encrypted_shares', { keyPath: 'id' });
         };
-        req.onsuccess = function() { resolve(req.result); };
+        req.onsuccess = function() {
+          var db = req.result;
+          db.onversionchange = function() { db.close(); };
+          resolve(db);
+        };
         req.onerror = function() { reject(req.error || new Error('打开本地缓存失败')); };
       });
     }
 
-    function txStore(mode) {
+    function withStore(mode, fn) {
       return openDB().then(function(db) {
-        return db.transaction(STORE, mode).objectStore(STORE);
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(STORE, mode);
+          var req = fn(tx.objectStore(STORE));
+          var result;
+          req.onsuccess = function() { result = req.result; };
+          req.onerror = function() { reject(req.error || new Error('本地缓存操作失败')); };
+          tx.oncomplete = function() { db.close(); resolve(result); };
+          tx.onerror = tx.onabort = function() { db.close(); reject(tx.error || req.error || new Error('本地缓存操作失败')); };
+        });
       });
     }
 
@@ -156,23 +168,15 @@
     }
 
     function put(record) {
-      return txStore('readwrite').then(function(store) {
-        return new Promise(function(resolve, reject) {
-          var req = store.put(record);
-          req.onsuccess = function() { resolve(); };
-          req.onerror = function() { reject(req.error || new Error('写入本地缓存失败')); };
-        });
-      });
+      return withStore('readwrite', function(store) {
+        return store.put(record);
+      }).then(function() {});
     }
 
     function get(id) {
-      return txStore('readonly').then(function(store) {
-        return new Promise(function(resolve, reject) {
-          var req = store.get(String(id));
-          req.onsuccess = function() { resolve(req.result || null); };
-          req.onerror = function() { reject(req.error || new Error('读取本地缓存失败')); };
-        });
-      });
+      return withStore('readonly', function(store) {
+        return store.get(String(id));
+      }).then(function(res) { return res || null; });
     }
 
     function save(id, password, content) {

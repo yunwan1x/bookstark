@@ -32,7 +32,11 @@ const BookStarkEditor = (function() {
           db.createObjectStore(DRAFT_STORE_NAME, { keyPath: 'key' });
         }
       };
-      request.onsuccess = function(event) { resolve(event.target.result); };
+      request.onsuccess = function(event) {
+        var db = event.target.result;
+        db.onversionchange = function() { db.close(); };
+        resolve(db);
+      };
       request.onerror = function() { reject(request.error || new Error('Draft database unavailable')); };
     });
   }
@@ -40,9 +44,11 @@ const BookStarkEditor = (function() {
   function readIndexedDraft(key) {
     return openDraftDB().then(function(db) {
       return new Promise(function(resolve, reject) {
-        var request = db.transaction(DRAFT_STORE_NAME, 'readonly').objectStore(DRAFT_STORE_NAME).get(key);
+        var tx = db.transaction(DRAFT_STORE_NAME, 'readonly');
+        var request = tx.objectStore(DRAFT_STORE_NAME).get(key);
         request.onsuccess = function() { resolve(request.result ? request.result.content : null); };
         request.onerror = function() { reject(request.error); };
+        tx.oncomplete = tx.onerror = tx.onabort = function() { db.close(); };
       });
     }).catch(function() { return null; });
   }
@@ -52,8 +58,8 @@ const BookStarkEditor = (function() {
       return new Promise(function(resolve, reject) {
         var tx = db.transaction(DRAFT_STORE_NAME, 'readwrite');
         tx.objectStore(DRAFT_STORE_NAME).put({ key: key, content: content, updatedAt: Date.now() });
-        tx.oncomplete = function() { resolve(); };
-        tx.onerror = function() { reject(tx.error); };
+        tx.oncomplete = function() { db.close(); resolve(); };
+        tx.onerror = tx.onabort = function() { db.close(); reject(tx.error); };
       });
     });
   }
@@ -63,8 +69,8 @@ const BookStarkEditor = (function() {
       return new Promise(function(resolve, reject) {
         var tx = db.transaction(DRAFT_STORE_NAME, 'readwrite');
         tx.objectStore(DRAFT_STORE_NAME).delete(key);
-        tx.oncomplete = function() { resolve(); };
-        tx.onerror = function() { reject(tx.error); };
+        tx.oncomplete = function() { db.close(); resolve(); };
+        tx.onerror = tx.onabort = function() { db.close(); reject(tx.error); };
       });
     }).catch(function() {});
   }

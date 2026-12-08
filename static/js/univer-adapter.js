@@ -33,7 +33,7 @@
       formData.append('file', file);
       formData.append('category', 'spreadsheet');
       var fetcher = typeof window.csrfFetch === 'function' ? window.csrfFetch : window.fetch.bind(window);
-      return fetcher('/api/uploads', { method: 'POST', body: formData }).then(function(response) {
+      return fetcher('/api/uploads', { method: 'POST', body: formData, offlinePolicy: 'reject' }).then(function(response) {
         return response.json().catch(function() { return null; }).then(function(payload) {
           if (!response.ok || !payload || payload.code !== 0 || !payload.data || !payload.data.url) {
             throw new Error((payload && payload.message) || 'HTTP ' + response.status);

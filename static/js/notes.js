@@ -3647,7 +3647,8 @@ NotesApp.prototype.uploadImageFile = function(file, composer) {
         formData.append('category', 'note');
         csrfFetch('/api/uploads', {
             method: 'POST',
-            body: formData
+            body: formData,
+            offlinePolicy: 'reject'
         }).then(function(r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();

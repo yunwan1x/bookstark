@@ -75,13 +75,17 @@
             });
             const data = await res.json();
             if (res.ok) {
-                try {
-                    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-                        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_API_CACHE' });
+                if (window.BookStarkPWA && window.BookStarkPWA.clearSessionCache) {
+                    await window.BookStarkPWA.clearSessionCache().catch(function() {});
+                } else {
+                    try {
+                        if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                            navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_API_CACHE', scope: 'session', includeTools: true });
+                        }
+                    } catch (_) {}
+                    if (window.BookStarkPWA && window.BookStarkPWA.clearPageCache) {
+                        await window.BookStarkPWA.clearPageCache({ includeTools: true }).catch(function() {});
                     }
-                } catch (_) {}
-                if (window.BookStarkPWA && window.BookStarkPWA.clearPageCache) {
-                    await window.BookStarkPWA.clearPageCache().catch(function() {});
                 }
                 if (window.BookStarkClient && await window.BookStarkClient.ready) {
                     try {

@@ -7,6 +7,22 @@
   var STORE_NAME = 'requests';
   var db = null;
 
+  function closeDB() {
+    if (db) {
+      try { db.close(); } catch (_) {}
+      db = null;
+    }
+  }
+
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      var idbCloseChannel = new BroadcastChannel('bookstark-idb-close');
+      idbCloseChannel.onmessage = function(ev) {
+        if (ev && ev.data && (ev.data.db === DB_NAME || ev.data.db === '*')) closeDB();
+      };
+    }
+  } catch (_) {}
+
   function emit(name, detail) {
     try {
       window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
@@ -25,6 +41,8 @@
       };
       req.onsuccess = function(e) {
         db = e.target.result;
+        db.onversionchange = function() { closeDB(); };
+        db.onclose = function() { db = null; };
         resolve(db);
       };
       req.onerror = function(e) {
@@ -112,8 +130,10 @@
       if (!records || records.length === 0) return { success: 0, failed: 0 };
       var success = 0;
       var failed = 0;
+      var stopped = false;
       return records.reduce(function(chain, record) {
         return chain.then(function() {
+          if (stopped) return;
           var opts = {
             method: record.method,
             headers: new Headers(record.headers || {}),
@@ -132,13 +152,20 @@
                 notifySWMutationSuccess(record.url, record.method);
               });
             } else if (res.status === 408 || res.status === 429 || res.status >= 500) {
-              // Retry transient server/rate-limit failures later.
+              // Retry transient server/rate-limit failures later without breaking FIFO order.
+              stopped = true;
               return;
             } else {
-              if (res.status === 401) return;
+              if (res.status === 401) {
+                stopped = true;
+                return;
+              }
               if (res.status === 403) {
                 return res.clone().json().catch(function() { return {}; }).then(function(body) {
-                  if (body.csrf_error === true) return;
+                  if (body.csrf_error === true) {
+                    stopped = true;
+                    return;
+                  }
                   return removeFromQueue(record.id).then(function() { failed++; });
                 });
               }
@@ -146,7 +173,8 @@
               return removeFromQueue(record.id).then(function() { failed++; });
             }
           }).catch(function() {
-            // Network error — keep in queue for next attempt
+            // Network error — preserve FIFO order for next attempt.
+            stopped = true;
           });
         });
       }, Promise.resolve()).then(function() {
@@ -197,10 +225,12 @@
     }
   }
 
-  // Expose for SW and csrfFetch
+  // Expose for SW, logout/login cleanup, and csrfFetch
   window.BSOfflineQueue = {
     addToQueue: addToQueue,
     getAllFromQueue: getAllFromQueue,
+    clearQueue: clearQueue,
+    closeDB: closeDB,
     replayQueue: replayQueue,
     getQueueCount: getQueueCount,
     registerSync: registerSync,
@@ -208,6 +238,14 @@
     notifySWCacheInvalidation: notifySWCacheInvalidation,
     notifySWMutationSuccess: notifySWMutationSuccess
   };
+
+  // Keep UI synchronized when the Service Worker enqueues or replays mutations
+  if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
+    navigator.serviceWorker.addEventListener('message', function(event) {
+      if (!event.data || event.data.type !== 'OFFLINE_QUEUE_CHANGED') return;
+      emit('bs:offline-queue-change', event.data);
+    });
+  }
 
   // Auto-replay on online event (with delay for network stabilization)
   window.addEventListener('online', function() {

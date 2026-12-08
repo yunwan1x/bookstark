@@ -137,7 +137,7 @@
   finally{draining=false;retrySave.disabled=false;if(!failed)banner.hidden=true;settled();}
  }
  retrySave.onclick=drain;
-  function storageBootstrap(initial,token,parentOrigin,assetBase) {
+  function storageBootstrap(initial,token,parentOrigin,assetBase,offlinePackage) {
     const values=Object.assign(Object.create(null),initial);
     window.addEventListener('load',()=>parent.postMessage({market:token,op:'runtime-ready'},parentOrigin),{once:true});
     const send=(op,key,value)=>parent.postMessage({market:token,op,key,value},parentOrigin);
@@ -244,6 +244,37 @@
       parent.postMessage({market:token,socket:true,id:socket.id,op:'connect',host,port},parentOrigin);
     })};
 
+    if(offlinePackage&&assetBase&&typeof window.fetch==='function'){
+      const nativeFetch=window.fetch.bind(window),allowedAssetBase=new URL(assetBase,parentOrigin).href;
+      let assetSeq=0;
+      const assetPending=new Map();
+      window.addEventListener('message',event=>{
+        const msg=event.data;if(event.source!==parent||event.origin!==parentOrigin||!msg||msg.market!==token||!msg.assetReply)return;
+        const job=assetPending.get(msg.request);if(!job)return;assetPending.delete(msg.request);clearTimeout(job.timer);
+        if(msg.ok){
+          job.resolve(new Response(msg.body||new ArrayBuffer(0),{status:msg.status||200,statusText:msg.statusText||'OK',headers:{'Content-Type':msg.contentType||'application/octet-stream'}}));
+        }else{
+          job.reject(new TypeError('offline_asset_miss'));
+        }
+      });
+      window.fetch=function(input,init){
+        try{
+          const method=String((init&&init.method)||(input&&typeof input==='object'&&input.method)||'GET').toUpperCase();
+          const rawUrl=typeof input==='string'||input instanceof URL?String(input):(input&&typeof input.url==='string'?input.url:'');
+          if((method==='GET'||method==='HEAD')&&rawUrl){
+            const resolved=new URL(rawUrl,document.baseURI);
+            if(resolved.href.startsWith(allowedAssetBase)){
+              return new Promise((resolve,reject)=>{
+                const request=++assetSeq,timer=setTimeout(()=>{assetPending.delete(request);reject(new TypeError('offline_asset_timeout'));},15000);
+                assetPending.set(request,{resolve,reject,timer});
+                parent.postMessage({market:token,assetFetch:true,request,url:resolved.href},parentOrigin);
+              }).catch(()=>nativeFetch(input,init));
+            }
+          }
+        }catch(_){}
+        return nativeFetch(input,init);
+      };
+    }
     let session=Object.create(null);
     Object.defineProperty(window,'sessionStorage',{value:{getItem:k=>session[String(k)]??null,setItem:(k,v)=>{session[String(k)]=String(v);},removeItem:k=>{delete session[String(k)];},clear:()=>{session=Object.create(null);},key:i=>Object.keys(session)[i]??null,get length(){return Object.keys(session).length;}}});
   }
@@ -293,6 +324,8 @@
      const style=doc.createElement('style');style.textContent=css;link.replaceWith(style);
     }
     // 2. Inline <script src="..."> directly (opaque srcdoc iframes cannot always load parent-origin blob: URLs)
+    // Preserve `defer` execution order by moving deferred non-module scripts to the end of <body>.
+    const deferredInlineScripts=[];
     for(const el of Array.from(doc.querySelectorAll('script[src]'))){
      const href=resolveAsset(el.getAttribute('src'));if(!href)continue;
      const resp=await cache.match(href);if(!resp)continue;
@@ -300,8 +333,15 @@
      const inline=doc.createElement('script');
      if(el.type)inline.type=el.type;
      inline.textContent=code;
-     el.replaceWith(inline);
+     const isDeferred=el.hasAttribute('defer')&&String(el.type||'').toLowerCase()!=='module';
+     if(isDeferred&&doc.body){
+      el.remove();
+      deferredInlineScripts.push(inline);
+     }else{
+      el.replaceWith(inline);
+     }
     }
+    for(const inline of deferredInlineScripts)doc.body.appendChild(inline);
     // 3. Rewrite <img src="..."> to data: URIs
     for(const img of Array.from(doc.querySelectorAll('img[src]'))){
      const href=resolveAsset(img.getAttribute('src'));if(!href)continue;
@@ -310,13 +350,29 @@
     }
    }
    if(packageTool&&!isolated){doc.querySelectorAll('base').forEach(el=>el.remove());const base=doc.createElement('base');const baseHref=new URL('./',new URL(meta.entry||'index.html',location.origin+meta.asset_base)).href;base.href=baseHref;doc.head.prepend(base);if(meta._offline)await inlineOfflineAssets(doc,baseHref);}
-   const script=doc.createElement('script');script.textContent='('+storageBootstrap.toString()+')('+json(meta.values||{})+','+json(token)+','+json(location.origin)+','+json(location.origin+meta.asset_base)+');';doc.head.insertBefore(script,policy.nextSibling);
+   const script=doc.createElement('script');script.textContent='('+storageBootstrap.toString()+')('+json(meta.values||{})+','+json(token)+','+json(location.origin)+','+json(location.origin+meta.asset_base)+','+json(Boolean(meta._offline&&packageTool))+');';doc.head.insertBefore(script,policy.nextSibling);
    const sockets=new Map(),closeSockets=()=>{for(const record of sockets.values()){clearTimeout(record.timer);record.ws.close();}sockets.clear();};activeCloseSockets=closeSockets;
    window.addEventListener('pagehide',closeSockets,{once:true});
    window.addEventListener('message',event=>{
     const item=event.data;if(stale||event.source!==frame.contentWindow||event.origin!==(isolated?runtime.origin:'null')||!item)return;
     if(isolated&&item.toolFrame===runtime.nonce&&item.ready===true){frame.contentWindow.postMessage({toolFrame:runtime.nonce,html:'<!doctype html>'+doc.documentElement.outerHTML},runtime.origin);return;}
     if(item.market!==token)return;
+    if(item.assetFetch===true&&typeof item.url==='string'&&Number.isSafeInteger(item.request)){
+     const reply=(payload,transfer)=>frame.contentWindow?.postMessage({market:token,assetReply:true,request:item.request,...payload},targetOrigin,transfer);
+     (async()=>{
+      try{
+       if(offlineCacheLimitation()||!packageTool||!meta.asset_base){reply({ok:false});return;}
+       const u=new URL(item.url);
+       if(u.origin!==location.origin||!u.pathname.startsWith(meta.asset_base)){reply({ok:false});return;}
+       const cache=await caches.open('bookstark-tools-v1');
+       const resp=await cache.match(u.href);
+       if(!resp){reply({ok:false});return;}
+       const body=await resp.arrayBuffer();
+       reply({ok:true,status:resp.status,statusText:resp.statusText,contentType:resp.headers.get('Content-Type')||'application/octet-stream',body},[body]);
+      }catch(_){reply({ok:false});}
+     })();
+     return;
+    }
     if(item.op==='runtime-ready'){completeLoading();return;}
     if(item.op==='exit-fullscreen'){if(document.body.classList.contains('tool-runtime-fullscreen'))setFullscreen(false);return;}
     if(item.op==='resource-error'){if(loadPhase==='loading'||loadPhase==='slow')showState(meta._offline&&packageTool&&offlineCacheLimitation()||'run_resource_failed');return;}

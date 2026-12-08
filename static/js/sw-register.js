@@ -73,13 +73,148 @@
     return 'other';
   }
 
-  function clearToolOfflineDB() {
+  function broadcastCloseDB(dbName) {
+    try {
+      if (typeof BroadcastChannel === 'function') {
+        var ch = new BroadcastChannel('bookstark-idb-close');
+        ch.postMessage({ db: dbName });
+        ch.close();
+      }
+    } catch (_) {}
+  }
+
+  function deleteIndexedDB(dbName) {
     return new Promise(function(resolve) {
+      if (typeof indexedDB === 'undefined') { resolve(true); return; }
+      broadcastCloseDB(dbName);
+      var attempts = 0;
+      function run() {
+        attempts++;
+        var settled = false;
+        var timer = setTimeout(function() {
+          if (!settled) { settled = true; resolve(false); }
+        }, 1500);
+        function done(ok) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(ok);
+        }
+        try {
+          var req = indexedDB.deleteDatabase(dbName);
+          req.onsuccess = function() { done(true); };
+          req.onerror = function() { done(false); };
+          req.onblocked = function() {
+            if (attempts < 2) {
+              clearTimeout(timer);
+              settled = true;
+              broadcastCloseDB(dbName);
+              setTimeout(run, 250);
+            } else {
+              done(false);
+            }
+          };
+        } catch (_) {
+          done(false);
+        }
+      }
+      run();
+    });
+  }
+
+  function clearToolOfflineDB(options) {
+    var preserveQueue = !!(options && options.preserveQueue);
+    if (!preserveQueue) {
+      return deleteIndexedDB('bookstark-tool-offline-v1');
+    }
+    return new Promise(function(resolve) {
+      if (typeof indexedDB === 'undefined') { resolve(); return; }
       try {
-        var req = indexedDB.deleteDatabase('bookstark-tool-offline-v1');
-        req.onsuccess = req.onerror = req.onblocked = function() { resolve(); };
+        var req = indexedDB.open('bookstark-tool-offline-v1', 1);
+        req.onupgradeneeded = function(e) {
+          var db = e.target.result;
+          ['lists', 'runtimes', 'resources'].forEach(function(name) {
+            if (!db.objectStoreNames.contains(name)) {
+              db.createObjectStore(name, { keyPath: name === 'lists' ? 'workspace' : 'key' });
+            }
+          });
+          if (!db.objectStoreNames.contains('queue')) {
+            db.createObjectStore('queue', { keyPath: 'seq', autoIncrement: true });
+          }
+        };
+        req.onsuccess = function(e) {
+          var db = e.target.result;
+          var targets = ['lists', 'runtimes', 'resources'].filter(function(name) {
+            return db.objectStoreNames.contains(name);
+          });
+          if (!targets.length) { db.close(); resolve(); return; }
+          try {
+            var tx = db.transaction(targets, 'readwrite');
+            targets.forEach(function(name) { tx.objectStore(name).clear(); });
+            tx.oncomplete = tx.onerror = tx.onabort = function() { db.close(); resolve(); };
+          } catch (_) {
+            db.close();
+            resolve();
+          }
+        };
+        req.onerror = req.onblocked = function() { resolve(); };
       } catch (_) {
         resolve();
+      }
+    });
+  }
+
+  function clearOfflineQueueData() {
+    var tasks = [];
+    if (window.BSOfflineQueue && window.BSOfflineQueue.clearQueue) {
+      tasks.push(window.BSOfflineQueue.clearQueue().catch(function() {}));
+    }
+    if (window.BSOfflineQueue && window.BSOfflineQueue.closeDB) {
+      try { window.BSOfflineQueue.closeDB(); } catch (_) {}
+    }
+    return Promise.all(tasks).then(function() {
+      return deleteIndexedDB('bookstark-offline-queue');
+    });
+  }
+
+  function clearLocalSessionStorage() {
+    try {
+      if (!window.localStorage) return;
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (!k) continue;
+        if (k.indexOf('bookstark_draft_') === 0 || k.indexOf('bookstark:blog-password:v1:') === 0) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function postSWMessageWithAck(message, timeoutMs) {
+    return new Promise(function(resolve) {
+      try {
+        if (!navigator.serviceWorker || !navigator.serviceWorker.controller) {
+          resolve(false);
+          return;
+        }
+        var settled = false;
+        var timer = setTimeout(function() {
+          if (!settled) { settled = true; resolve(false); }
+        }, timeoutMs || 1500);
+        if (typeof MessageChannel !== 'undefined') {
+          var ch = new MessageChannel();
+          ch.port1.onmessage = function() {
+            if (!settled) { settled = true; clearTimeout(timer); resolve(true); }
+          };
+          navigator.serviceWorker.controller.postMessage(message, [ch.port2]);
+        } else {
+          navigator.serviceWorker.controller.postMessage(message);
+          settled = true;
+          clearTimeout(timer);
+          resolve(true);
+        }
+      } catch (_) {
+        resolve(false);
       }
     });
   }
@@ -113,7 +248,10 @@
       });
       return Promise.all(filtered.map(function(key) { return caches.delete(key); })).then(function(results) {
         var count = results.filter(Boolean).length;
-        var extra = (scope === 'all' || scope === 'dynamic') ? clearToolOfflineDB() : Promise.resolve();
+        // Preserve unsynced tool queue items when clearing dynamic caches; full clear deletes all.
+        var extra = scope === 'all'
+          ? clearToolOfflineDB({ preserveQueue: false })
+          : (scope === 'dynamic' ? clearToolOfflineDB({ preserveQueue: true }) : Promise.resolve());
         return extra.then(function() {
           dispatchPWAChange();
           return count;
@@ -136,32 +274,78 @@
   }
 
   function clearPageCache() {
+    var options = arguments[0] || {};
+    var includeTools = options.includeTools === true;
+    var clearLangBundle = options.clearLangBundle === true;
     if (!('caches' in window)) return Promise.resolve(0);
     return caches.keys().then(function(keys) {
       var dynamicKeys = keys.filter(function(key) {
         return cacheModuleName(key) === 'dynamic';
       });
-      return Promise.all([
+      var tasks = [
         Promise.all(dynamicKeys.map(function(key) {
           if (key.indexOf('bookstark-tools') === 0) {
+            if (!includeTools) return Promise.resolve(0);
             return caches.delete(key).then(function(ok) { return ok ? 1 : 0; });
           }
           return caches.open(key).then(function(cache) {
             return cache.keys().then(function(requests) {
-              var pages = requests.filter(isCachedPageRequest);
-              return Promise.all(pages.map(function(request) {
+              var toDelete = requests.filter(function(req) {
+                if (isCachedPageRequest(req)) return true;
+                if (clearLangBundle) {
+                  try { return new URL(req.url).pathname === '/api/lang/bundle'; } catch (_) {}
+                }
+                return false;
+              });
+              return Promise.all(toDelete.map(function(request) {
                 return cache.delete(request);
               })).then(function(results) {
                 return results.filter(Boolean).length;
               });
             });
           });
-        })),
-        clearToolOfflineDB()
-      ]).then(function(parts) {
+        }))
+      ];
+      if (includeTools) {
+        tasks.push(clearToolOfflineDB({ preserveQueue: false }));
+      }
+      return Promise.all(tasks).then(function(parts) {
         return parts[0].reduce(function(total, count) { return total + count; }, 0);
       });
     });
+  }
+
+  function clearDirectApiCache() {
+    if (!('caches' in window)) return Promise.resolve();
+    return caches.keys().then(function(keys) {
+      var dynamicKeys = keys.filter(function(key) { return key.indexOf('bookstark-dynamic') === 0; });
+      return Promise.all(dynamicKeys.map(function(key) {
+        return caches.open(key).then(function(cache) {
+          return cache.keys().then(function(requests) {
+            return Promise.all(requests.map(function(req) {
+              try {
+                var p = new URL(req.url).pathname;
+                if (p.indexOf('/api/') === 0 || p === '/__bookstark_api_cache_meta__') {
+                  return cache.delete(req);
+                }
+              } catch (_) {}
+            }));
+          });
+        });
+      }));
+    }).catch(function() {});
+  }
+
+  function clearSessionCache() {
+    clearLocalSessionStorage();
+    return Promise.all([
+      postSWMessageWithAck({ type: 'CLEAR_API_CACHE', scope: 'session', includeTools: true }, 1500),
+      clearDirectApiCache(),
+      clearPageCache({ includeTools: true }),
+      clearOfflineQueueData(),
+      deleteIndexedDB('bookstark-editor-drafts'),
+      deleteIndexedDB('bookstark-offline-vault')
+    ]).catch(function() {});
   }
 
   window.BookStarkPWA = {
@@ -169,6 +353,7 @@
     promptInstall: promptInstall,
     clearCaches: clearCaches,
     clearPageCache: clearPageCache,
+    clearSessionCache: clearSessionCache,
     getCacheDetails: getCacheDetails,
     isStandalone: isStandalone
   };

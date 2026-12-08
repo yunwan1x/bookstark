@@ -722,7 +722,8 @@
       formData.append('category', 'topic');
       csrfFetch('/api/uploads', {
         method: 'POST',
-        body: formData
+        body: formData,
+        offlinePolicy: 'reject'
       }).then(function(res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
@@ -749,7 +750,8 @@
       formData.append('category', 'topic');
       csrfFetch('/api/uploads', {
         method: 'POST',
-        body: formData
+        body: formData,
+        offlinePolicy: 'reject'
       }).then(function(res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
@@ -774,7 +776,7 @@
       var formData = new FormData();
       formData.append('file', file);
       formData.append('category', 'topic');
-      csrfFetch('/api/uploads', { method: 'POST', body: formData })
+      csrfFetch('/api/uploads', { method: 'POST', body: formData, offlinePolicy: 'reject' })
         .then(function(res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.json();
