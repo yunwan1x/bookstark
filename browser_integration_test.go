@@ -111,6 +111,10 @@ func TestLocalToolsBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "local_tools_browser_test.cjs")
 }
 
+func TestLocalToolsHTTPBrowser(t *testing.T) {
+	runIsolatedBrowser(t, "local_tools_http_browser_test.cjs")
+}
+
 func TestNativeToolsNavigationBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "native_tools_navigation_browser_test.cjs", func(t *testing.T) {
 		bookmark := &models.Bookmark{Title: "Native external bookmark", URL: "https://example.com/native-link?q=bookstark", MemberID: 1, IsPublic: true}
