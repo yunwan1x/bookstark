@@ -1,6 +1,6 @@
 /* Optional update checks run after page startup, never block workspace loading. */
 (function(){'use strict';let running=false;
- async function request(path,method='GET',data){const response=await fetchWithCurrentCSRF(path,{method,cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),offlinePolicy:'reject'});if(!response.ok)throw Error('market unavailable');return response.json();}
+ async function request(path,method='GET',data){const headers=data===undefined?{}:{'Content-Type':'application/json'};if(method!=='GET'&&method!=='HEAD')headers['X-BookStark-Offline-Policy']='reject';const response=await fetchWithCurrentCSRF(path,{method,cache:'no-store',headers,body:data===undefined?undefined:JSON.stringify(data)});if(!response.ok)throw Error('market unavailable');return response.json();}
  async function check(){
   if(running||!document.getElementById('user-menu-trigger')||typeof fetchWithCurrentCSRF!=='function')return;
   running=true;

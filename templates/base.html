@@ -304,21 +304,26 @@ function logout(e) {
         // 兜底清理非 HttpOnly cookie（HttpOnly 的 token 由服务端清）
         document.cookie = 'token=; path=/; max-age=0';
         document.cookie = 'csrf_token=; path=/; max-age=0';
-        // 清空 API 和页面缓存，避免下次登录短暂显示旧用户页面
-        try {
-            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-                navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_API_CACHE' });
-            }
-        } catch (_) {}
-        var clearPages = window.BookStarkPWA && window.BookStarkPWA.clearPageCache
-            ? window.BookStarkPWA.clearPageCache()
-            : Promise.resolve();
-        Promise.resolve(clearPages).catch(function() {}).then(function() {
+        // 等待完整清空 API、页面、工具与离线写队列，避免跨账号串数据或重放
+        var clearSession;
+        if (window.BookStarkPWA && window.BookStarkPWA.clearSessionCache) {
+            clearSession = window.BookStarkPWA.clearSessionCache();
+        } else {
+            try {
+                if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                    navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_API_CACHE', scope: 'session', includeTools: true });
+                }
+            } catch (_) {}
+            clearSession = window.BookStarkPWA && window.BookStarkPWA.clearPageCache
+                ? window.BookStarkPWA.clearPageCache({ includeTools: true })
+                : Promise.resolve();
+        }
+        Promise.resolve(clearSession).catch(function() {}).then(function() {
             // 用 replace 避免返回键回到已登出页
             window.location.replace('/shares');
         });
     }
-    csrfFetch('/api/logout', {method: 'POST'}).then(done).catch(done);
+    csrfFetch('/api/logout', {method: 'POST', offlinePolicy: 'reject'}).then(done).catch(done);
 }
 function closeHeaderDropdowns() {
     var user = document.getElementById('user-menu-dropdown');
@@ -670,7 +675,7 @@ window.switchLang = function(lang) {
     xhr.onload = function() {
         if (xhr.status === 200) {
             var clearPages = window.BookStarkPWA && window.BookStarkPWA.clearPageCache
-                ? window.BookStarkPWA.clearPageCache() : Promise.resolve();
+                ? window.BookStarkPWA.clearPageCache({ includeTools: false, clearLangBundle: true }) : Promise.resolve();
             clearPages.catch(function(err) { console.warn('Language page cache cleanup failed:', err); })
                 .then(function() { window.location.reload(); });
         }

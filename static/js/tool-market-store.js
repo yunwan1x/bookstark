@@ -50,6 +50,17 @@
   }
 
   let dbPromise=null;
+  let dbInstance=null;
+  function closeDB(){
+    if(dbInstance){try{dbInstance.close();}catch(_){}dbInstance=null;}
+    dbPromise=null;
+  }
+  try{
+    if(typeof BroadcastChannel==='function'){
+      const idbCloseCh=new BroadcastChannel('bookstark-idb-close');
+      idbCloseCh.onmessage=ev=>{if(ev&&ev.data&&(ev.data.db===DB_NAME||ev.data.db==='*'))closeDB();};
+    }
+  }catch(_){}
   function openDB(){
     if(typeof indexedDB==='undefined')return Promise.resolve(null);
     if(dbPromise)return dbPromise;
@@ -65,11 +76,13 @@
         };
         req.onsuccess=e=>{
           const db=e.target.result;
-          db.onversionchange=()=>{db.close();dbPromise=null;};
+          dbInstance=db;
+          db.onversionchange=()=>{closeDB();};
+          db.onclose=()=>{if(dbInstance===db){dbInstance=null;dbPromise=null;}};
           resolve(db);
         };
-        req.onerror=()=>{dbPromise=null;resolve(null);};
-      }catch(_){dbPromise=null;resolve(null);}
+        req.onerror=()=>{dbPromise=null;dbInstance=null;resolve(null);};
+      }catch(_){dbPromise=null;dbInstance=null;resolve(null);}
     });
     return dbPromise;
   }
@@ -233,60 +246,119 @@
     return data.result;
   }
 
-  let flushing=false;
-  async function flushOfflineQueue(targetToolId){
-    if(!authenticated||flushing||navigator.onLine===false)return 0;
-    flushing=true;
+  let flushPromise=null;
+  async function flushOfflineQueueUnlocked(targetToolId){
+    if(!authenticated||navigator.onLine===false)return 0;
     let synced=0;
-    try{
-      const all=await idbGetAll('queue');
-      const items=all
-        .filter(item=>item.workspace===workspace&&(targetToolId==null||String(item.toolId)===String(targetToolId)))
-        .sort((a,b)=>a.seq-b.seq);
-      if(!items.length)return 0;
+    const all=await idbGetAll('queue');
+    const items=all
+      .filter(item=>item.workspace===workspace&&(targetToolId==null||String(item.toolId)===String(targetToolId)))
+      .sort((a,b)=>a.seq-b.seq);
+    if(!items.length)return 0;
 
-      const latestMeta=new Map();
-      async function resolveTarget(item){
-        if(latestMeta.has(item.toolId))return latestMeta.get(item.toolId);
-        let rev=item.revision,inst=item.instance;
-        try{
-          const live=await request('/'+item.toolId);
-          if(live&&live.revision&&live.instance){rev=live.revision;inst=live.instance;}
-        }catch(_){}
-        const pair={revision:rev,instance:inst};
-        latestMeta.set(item.toolId,pair);
-        return pair;
-      }
+    const latestMeta=new Map();
+    async function resolveTarget(item){
+      if(latestMeta.has(item.toolId))return latestMeta.get(item.toolId);
+      let rev=item.revision,inst=item.instance;
+      try{
+        const live=await request('/'+item.toolId);
+        if(live&&live.revision&&live.instance){rev=live.revision;inst=live.instance;}
+      }catch(_){}
+      const pair={revision:rev,instance:inst};
+      latestMeta.set(item.toolId,pair);
+      return pair;
+    }
 
-      for(const item of items){
-        try{
-          const target=await resolveTarget(item);
-          if(item.kind==='data'){
-            await request('/'+item.toolId+'/data','POST',{revision:target.revision,instance:target.instance,op:item.op,key:item.key,value:item.value});
-          }else if(item.kind==='file_put'){
-            await sendFileDirect(item.toolId,target.revision,target.instance,'PUT',item.name,item.content);
-          }else if(item.kind==='file_op'){
-            await sendFileOpDirect(item.toolId,target.revision,target.instance,item.operation);
-          }
+    for(const item of items){
+      try{
+        const target=await resolveTarget(item);
+        if(item.kind==='data'){
+          await request('/'+item.toolId+'/data','POST',{revision:target.revision,instance:target.instance,op:item.op,key:item.key,value:item.value});
+        }else if(item.kind==='file_put'){
+          await sendFileDirect(item.toolId,target.revision,target.instance,'PUT',item.name,item.content);
+        }else if(item.kind==='file_op'){
+          await sendFileOpDirect(item.toolId,target.revision,target.instance,item.operation);
+        }
+        await idbDelete('queue',item.seq);
+        synced++;
+      }catch(err){
+        if(isNetworkFailure(err))break;
+        // Drop permanent 4xx errors (except 401/409 which may recover after re-auth/reload)
+        if(err.httpStatus&&err.httpStatus>=400&&err.httpStatus<500&&err.httpStatus!==401&&err.httpStatus!==409){
           await idbDelete('queue',item.seq);
-          synced++;
-        }catch(err){
-          if(isNetworkFailure(err))break;
-          // Drop permanent 4xx errors (except 401/409 which may recover after re-auth)
-          if(err.httpStatus&&err.httpStatus>=400&&err.httpStatus<500&&err.httpStatus!==401&&err.httpStatus!==409){
-            await idbDelete('queue',item.seq);
-          }else{
-            break;
-          }
+        }else{
+          break;
         }
       }
-      if(synced>0){
-        const remaining=await pendingCount(targetToolId);
-        notifyOfflineQueue(targetToolId??0,remaining,synced);
+    }
+    if(synced>0){
+      const remaining=await pendingCount(targetToolId);
+      notifyOfflineQueue(targetToolId??0,remaining,synced);
+    }
+    return synced;
+  }
+
+  async function flushOfflineQueue(targetToolId){
+    if(!authenticated||navigator.onLine===false)return 0;
+    if(navigator.locks&&typeof navigator.locks.request==='function'){
+      return navigator.locks.request('bookstark-tool-offline-flush:'+workspace,()=>flushOfflineQueueUnlocked(targetToolId));
+    }
+    if(flushPromise)return flushPromise;
+    flushPromise=flushOfflineQueueUnlocked(targetToolId).finally(()=>{flushPromise=null;});
+    return flushPromise;
+  }
+
+  async function applyPendingDataOps(id,values){
+    let next=Object.assign(Object.create(null),values||{});
+    const allQ=await idbGetAll('queue');
+    allQ
+      .filter(q=>q.workspace===workspace&&String(q.toolId)===String(id)&&q.kind==='data')
+      .sort((a,b)=>a.seq-b.seq)
+      .forEach(q=>{next=applyValueOp(next,q.op,q.key,q.value);});
+    return next;
+  }
+
+  function normalizeRelPath(name){
+    return String(name||'').replace(/^\/+|\/+$/g,'');
+  }
+
+  async function syncCachedFileWrite(id,name,size){
+    const clean=normalizeRelPath(name);
+    if(!clean)return;
+    const nowIso=new Date().toISOString();
+    const parts=clean.split('/');
+    const baseName=parts[parts.length-1];
+    const parentDir=parts.slice(0,-1).join('/');
+    const fileInfo={name:baseName,path:clean,is_directory:false,size:Number(size||0),mime_type:'application/octet-stream',modified:nowIso};
+    await idbPut('resources',{key:resourceKey(id,'exists',clean),workspace,toolId:Number(id),kind:'exists',name:clean,value:true,updatedAt:Date.now()});
+    await idbPut('resources',{key:resourceKey(id,'stat',clean),workspace,toolId:Number(id),kind:'stat',name:clean,value:fileInfo,updatedAt:Date.now()});
+    // Mark ancestor directories as existing and keep cached directory listings coherent
+    let dirPrefix='';
+    for(let i=0;i<parts.length-1;i++){
+      const prevDir=dirPrefix;
+      dirPrefix=dirPrefix?dirPrefix+'/'+parts[i]:parts[i];
+      await idbPut('resources',{key:resourceKey(id,'exists',dirPrefix),workspace,toolId:Number(id),kind:'exists',name:dirPrefix,value:true,updatedAt:Date.now()});
+      const cachedParentList=await idbGet('resources',resourceKey(id,'list',prevDir));
+      if(cachedParentList&&Array.isArray(cachedParentList.value)){
+        const filtered=cachedParentList.value.filter(entry=>entry&&entry.path!==dirPrefix);
+        filtered.push({name:parts[i],path:dirPrefix,is_directory:true,size:0,modified:nowIso});
+        await idbPut('resources',{key:resourceKey(id,'list',prevDir),workspace,toolId:Number(id),kind:'list',name:prevDir,value:filtered,updatedAt:Date.now()});
       }
-      return synced;
-    }finally{
-      flushing=false;
+    }
+    const cachedList=await idbGet('resources',resourceKey(id,'list',parentDir));
+    if(cachedList&&Array.isArray(cachedList.value)){
+      const filtered=cachedList.value.filter(entry=>entry&&entry.path!==clean);
+      filtered.push(fileInfo);
+      await idbPut('resources',{key:resourceKey(id,'list',parentDir),workspace,toolId:Number(id),kind:'list',name:parentDir,value:filtered,updatedAt:Date.now()});
+    }
+  }
+
+  async function invalidateToolFileMeta(id){
+    const all=await idbGetAll('resources');
+    for(const item of all){
+      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)&&item.kind!=='secret'){
+        await idbDelete('resources',item.key);
+      }
     }
   }
 
@@ -336,16 +408,14 @@
         }
       }
       data.content=data.content??'';
+      // Preserve any still-unsynced local data ops if flushOfflineQueue could not drain them.
+      data.values=await applyPendingDataOps(id,data.values);
       await idbPut('runtimes',{key:runtimeKey(id),workspace,toolId:Number(id),data,updatedAt:Date.now()});
       return data;
     }catch(err){
       if(!isNetworkFailure(err))throw err;
       if(cached){
-        const copy=Object.assign({},cached,{_offline:true,values:Object.assign(Object.create(null),cached.values||{})});
-        const allQ=await idbGetAll('queue');
-        allQ.filter(q=>q.workspace===workspace&&String(q.toolId)===String(id)&&q.kind==='data').sort((a,b)=>a.seq-b.seq).forEach(q=>{
-          copy.values=applyValueOp(copy.values,q.op,q.key,q.value);
-        });
+        const copy=Object.assign({},cached,{_offline:true,values:await applyPendingDataOps(id,cached.values)});
         return copy;
       }
       throw err;
@@ -362,6 +432,33 @@
   async function remove(id,revision,instance,keep_data=false){
     await request('/'+id,'DELETE',{revision,instance,keep_data});
     await idbDelete('runtimes',runtimeKey(id));
+    const resources=await idbGetAll('resources');
+    for(const item of resources){
+      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)){
+        await idbDelete('resources',item.key);
+      }
+    }
+    const queue=await idbGetAll('queue');
+    for(const item of queue){
+      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)){
+        await idbDelete('queue',item.seq);
+      }
+    }
+    const cachedList=await idbGet('lists',workspace);
+    if(cachedList&&Array.isArray(cachedList.tools)){
+      await idbPut('lists',{workspace,tools:cachedList.tools.filter(t=>String(t.id)!==String(id)),updatedAt:Date.now()});
+    }
+    if(instance&&typeof caches!=='undefined'){
+      try{
+        const cache=await caches.open('bookstark-tools-v1');
+        const prefix='/api/tool-assets/'+instance+'/';
+        const keys=await cache.keys();
+        await Promise.all(keys.filter(req=>{
+          try{return new URL(req.url).pathname.startsWith(prefix);}catch(_){return false;}
+        }).map(req=>cache.delete(req)));
+      }catch(_){}
+    }
+    notifyOfflineQueue(id,0,0);
     announce();
   }
 
@@ -417,6 +514,7 @@
         await idbPut('resources',{key:resourceKey(id,'file',name),workspace,toolId:Number(id),kind:'file',name,value:result.slice(0),updatedAt:Date.now()});
       }else if(method==='PUT'&&content instanceof ArrayBuffer){
         await idbPut('resources',{key:resourceKey(id,'file',name),workspace,toolId:Number(id),kind:'file',name,value:content.slice(0),updatedAt:Date.now()});
+        await syncCachedFileWrite(id,name,content.byteLength);
       }
       return result;
     }catch(err){
@@ -429,6 +527,7 @@
       if(method==='PUT'){
         const copy=content instanceof ArrayBuffer?content.slice(0):new ArrayBuffer(0);
         await idbPut('resources',{key:resourceKey(id,'file',name),workspace,toolId:Number(id),kind:'file',name,value:copy,updatedAt:Date.now()});
+        await syncCachedFileWrite(id,name,copy.byteLength);
         await enqueueOp({toolId:Number(id),kind:'file_put',revision,instance,name,content:copy});
         return {offlineQueued:true};
       }
@@ -437,7 +536,7 @@
   }
 
   async function fileOperation(id,revision,instance,operation){
-    const op=operation&&operation.op,name=operation&&operation.path||'';
+    const op=operation&&operation.op,name=normalizeRelPath(operation&&operation.path||'');
     try{
       const result=await sendFileOpDirect(id,revision,instance,operation);
       if(op==='secret_get'){
@@ -448,6 +547,8 @@
         await idbDelete('resources',resourceKey(id,'secret',name));
       }else if(op==='list'||op==='exists'||op==='stat'){
         await idbPut('resources',{key:resourceKey(id,op,name),workspace,toolId:Number(id),kind:op,name,value:result,updatedAt:Date.now()});
+      }else if(op==='remove'||op==='rename'||op==='move'||op==='copy'||op==='mkdir'){
+        await invalidateToolFileMeta(id);
       }
       return result;
     }catch(err){
@@ -466,10 +567,33 @@
         await enqueueOp({toolId:Number(id),kind:'file_op',revision,instance,operation});
         return true;
       }
-      if(op==='list'||op==='exists'||op==='stat'){
+      if(op==='list'){
+        const cached=await idbGet('resources',resourceKey(id,'list',name));
+        if(cached&&Array.isArray(cached.value))return cached.value;
+        // Synthesize directory entries from locally cached/written files if list wasn't primed online
+        const allRes=await idbGetAll('resources');
+        const seen=new Map();
+        const prefix=name?name+'/':'';
+        for(const item of allRes){
+          if(!item||item.workspace!==workspace||String(item.toolId)!==String(id)||item.kind!=='file')continue;
+          const rel=normalizeRelPath(item.name);
+          if(!rel||(prefix&&!rel.startsWith(prefix)))continue;
+          const rest=rel.slice(prefix.length);
+          const slash=rest.indexOf('/');
+          if(slash===-1){
+            seen.set(rel,{name:rest,path:rel,is_directory:false,size:item.value instanceof ArrayBuffer?item.value.byteLength:0,mime_type:'application/octet-stream',modified:new Date(item.updatedAt||Date.now()).toISOString()});
+          }else{
+            const dirName=rest.slice(0,slash);
+            const dirPath=prefix+dirName;
+            if(!seen.has(dirPath))seen.set(dirPath,{name:dirName,path:dirPath,is_directory:true,size:0,modified:new Date(item.updatedAt||Date.now()).toISOString()});
+          }
+        }
+        return Array.from(seen.values());
+      }
+      if(op==='exists'||op==='stat'){
         const cached=await idbGet('resources',resourceKey(id,op,name));
         if(cached)return cached.value;
-        return op==='list'?[]:op==='exists'?false:null;
+        return op==='exists'?false:null;
       }
       throw Object.assign(Error('offline_unavailable'),{code:'offline_unavailable'});
     }
@@ -478,7 +602,8 @@
   async function warmToolAssets(meta){
     if(!meta||meta._offline||meta.distribution!=='files'||!meta.asset_base||typeof caches==='undefined')return;
     try{
-      const base=new URL('./',new URL(meta.entry||'index.html',location.origin+meta.asset_base)).href;
+      const assetBaseUrl=new URL(meta.asset_base,location.origin).href;
+      const base=new URL('./',new URL(meta.entry||'index.html',assetBaseUrl)).href;
       const doc=new DOMParser().parseFromString(meta.content||'','text/html');
       const urls=new Set();
       doc.querySelectorAll('script[src],link[href],img[src]').forEach(el=>{
@@ -489,9 +614,30 @@
           if(resolved.origin===location.origin&&resolved.pathname.startsWith('/api/tool-assets/'))urls.add(resolved.href);
         }catch(_){}
       });
+      // Also warm declared package assets (e.g. runtime JSON/WASM/module files loaded via fetch/import)
+      if(Array.isArray(meta.package_files)){
+        for(const rel of meta.package_files){
+          if(!rel||typeof rel!=='string')continue;
+          try{
+            const encoded=rel.split('/').map(encodeURIComponent).join('/');
+            const resolved=new URL(encoded,assetBaseUrl);
+            if(resolved.origin===location.origin&&resolved.pathname.startsWith('/api/tool-assets/'))urls.add(resolved.href);
+          }catch(_){}
+        }
+      }
       const cache=await caches.open('bookstark-tools-v1');
       const cssUrls=[];
-      await Promise.all(Array.from(urls).map(async href=>{
+      async function runBatch(list,worker,concurrency=4){
+        let idx=0;
+        const runners=Array.from({length:Math.min(concurrency,list.length)},async()=>{
+          while(idx<list.length){
+            const item=list[idx++];
+            await worker(item);
+          }
+        });
+        await Promise.all(runners);
+      }
+      await runBatch(Array.from(urls),async href=>{
         try{
           let resp=await cache.match(href);
           if(!resp){
@@ -500,7 +646,7 @@
           }
           if(resp&&resp.ok&&href.toLowerCase().includes('.css'))cssUrls.push({href,resp});
         }catch(_){}
-      }));
+      },4);
       // Also warm font/image url(...) references declared inside tool CSS files (e.g. fa-solid-900.woff2)
       const subUrls=new Set();
       for(const item of cssUrls){
@@ -518,23 +664,43 @@
           }
         }catch(_){}
       }
-      await Promise.all(Array.from(subUrls).map(async href=>{
+      await runBatch(Array.from(subUrls),async href=>{
         try{
           if(await cache.match(href))return;
           const resp=await fetch(href,{credentials:'same-origin'});
           if(resp.ok&&resp.status===200)await cache.put(href,resp.clone());
         }catch(_){}
-      }));
+      },4);
     }catch(_){}
   }
 
   function clearOfflineData(){
-    dbPromise=null;
+    closeDB();
+    try{
+      if(typeof BroadcastChannel==='function'){
+        const ch=new BroadcastChannel('bookstark-idb-close');
+        ch.postMessage({db:DB_NAME});
+        ch.close();
+      }
+    }catch(_){}
     return new Promise(resolve=>{
-      try{
-        const req=indexedDB.deleteDatabase(DB_NAME);
-        req.onsuccess=req.onerror=req.onblocked=()=>resolve();
-      }catch(_){resolve();}
+      let attempts=0;
+      function run(){
+        attempts++;
+        let settled=false;
+        const timer=setTimeout(()=>{if(!settled){settled=true;resolve();}},1500);
+        const done=()=>{if(settled)return;settled=true;clearTimeout(timer);resolve();};
+        try{
+          const req=indexedDB.deleteDatabase(DB_NAME);
+          req.onsuccess=done;
+          req.onerror=done;
+          req.onblocked=()=>{
+            if(attempts<2){clearTimeout(timer);settled=true;setTimeout(run,250);}
+            else done();
+          };
+        }catch(_){done();}
+      }
+      run();
     });
   }
 

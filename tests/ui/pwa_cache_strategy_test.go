@@ -114,12 +114,13 @@ func TestCachedPWANavigationPaintsImmediately(t *testing.T) {
 	text := string(sw)
 	for _, required := range []string{
 		"const HTML_FIRST_LOAD_TIMEOUT_MS = 5000",
-		"caches.match(event.request).then(function(cached)",
-		"event.waitUntil(backgroundRefresh.then(function() {}))",
-		"return cached;",
+		"fetch(event.request, { signal: controller.signal, cache: 'no-store' })",
+		"event.waitUntil(cacheHtmlResponse(event.request, clone))",
+		"matchCachedHTML(event.request)",
+		"finish(response)",
 	} {
 		if !strings.Contains(text, required) {
-			t.Fatalf("service worker fast cached navigation missing %q", required)
+			t.Fatalf("service worker streaming navigation missing %q", required)
 		}
 	}
 	for _, forbidden := range []string{
@@ -127,7 +128,113 @@ func TestCachedPWANavigationPaintsImmediately(t *testing.T) {
 		"resolve(cached)",
 	} {
 		if strings.Contains(text, forbidden) {
-			t.Fatalf("cached navigation must not wait before painting, found %q", forbidden)
+			t.Fatalf("navigation must not use obsolete cached-start timeout, found %q", forbidden)
+		}
+	}
+}
+
+func TestOfflineCacheHardeningContracts(t *testing.T) {
+	read := func(path string) string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("ReadFile(%s) error = %v", path, err)
+		}
+		return string(data)
+	}
+	sw := read("static/sw.js")
+	for _, required := range []string{
+		"function hasNoStoreHeader(response)",
+		"path === '/api/admin' || path.indexOf('/api/admin/') === 0",
+		"path === '/api/api-tokens' || path.indexOf('/api/api-tokens/') === 0",
+		"function carryOverStaticAssets(oldStaticKeys)",
+		"event.waitUntil(clearApiDataCache())",
+		"event.waitUntil(onMutationQueuedInSW(event.request.url, event.request.method))",
+		"ct.indexOf('multipart/form-data') === 0",
+		"finalUrl.pathname === '/login' || finalUrl.pathname === '/register'",
+		"function isValidCachedHtmlResponse(res)",
+		"function trimDynamicCache(cache)",
+		"if (event.ports && event.ports[0])",
+		"if (stopped) return;",
+	} {
+		if !strings.Contains(sw, required) {
+			t.Fatalf("static/sw.js missing hardening contract %q", required)
+		}
+	}
+
+	queue := read("static/js/offline-queue.js")
+	for _, required := range []string{
+		"clearQueue: clearQueue",
+		"db.onversionchange",
+		"OFFLINE_QUEUE_CHANGED",
+		"if (stopped) return;",
+	} {
+		if !strings.Contains(queue, required) {
+			t.Fatalf("static/js/offline-queue.js missing hardening contract %q", required)
+		}
+	}
+
+	utils := read("static/js/utils.js")
+	for _, required := range []string{
+		"isBinaryOrFormBody",
+		"response.headers.get('X-Offline-Queued') === 'true'",
+		"/^(POST|PUT|PATCH|DELETE)$/.test(method)",
+	} {
+		if !strings.Contains(utils, required) {
+			t.Fatalf("static/js/utils.js missing hardening contract %q", required)
+		}
+	}
+
+	swReg := read("static/js/sw-register.js")
+	for _, required := range []string{
+		"function clearSessionCache()",
+		"clearSessionCache: clearSessionCache",
+		"preserveQueue: true",
+		"postSWMessageWithAck",
+		"bookstark-offline-queue",
+		"bookstark-editor-drafts",
+		"bookstark-offline-vault",
+	} {
+		if !strings.Contains(swReg, required) {
+			t.Fatalf("static/js/sw-register.js missing hardening contract %q", required)
+		}
+	}
+
+	base := read("templates/base.html")
+	for _, required := range []string{
+		"BookStarkPWA.clearSessionCache",
+		"clearPageCache({ includeTools: false, clearLangBundle: true })",
+	} {
+		if !strings.Contains(base, required) {
+			t.Fatalf("templates/base.html missing hardening contract %q", required)
+		}
+	}
+
+	login := read("templates/login.html")
+	if !strings.Contains(login, "BookStarkPWA.clearSessionCache") {
+		t.Fatal("templates/login.html must call BookStarkPWA.clearSessionCache on login")
+	}
+
+	store := read("static/js/tool-market-store.js")
+	for _, required := range []string{
+		"bookstark-tool-offline-flush:",
+		"async function applyPendingDataOps(",
+		"async function syncCachedFileWrite(",
+		"async function invalidateToolFileMeta(",
+		"meta.package_files",
+	} {
+		if !strings.Contains(store, required) {
+			t.Fatalf("static/js/tool-market-store.js missing hardening contract %q", required)
+		}
+	}
+
+	runner := read("static/js/tool-runner.js")
+	for _, required := range []string{
+		"deferredInlineScripts",
+		"item.assetFetch===true",
+		"assetReply:true",
+	} {
+		if !strings.Contains(runner, required) {
+			t.Fatalf("static/js/tool-runner.js missing hardening contract %q", required)
 		}
 	}
 }

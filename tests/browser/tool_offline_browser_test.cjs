@@ -169,7 +169,7 @@ async function main() {
     // 3b. Launch /tools/run/:id completely offline!
     await page.goto(origin + '/tools/run/' + toolId, { waitUntil: 'domcontentloaded' });
     await page.locator('#marketFrameHost iframe').waitFor({ state: 'visible', timeout: 15000 });
-    await waitForMatch(page.locator('#toolRuntimeCapabilities'), /离线模式/, 10000);
+    await waitForMatch(page.locator('#toolRuntimeCapabilities'), /当前离线|离线模式/, 10000);
 
     const frameOffline = page.frameLocator('#marketFrameHost iframe');
     await frameOffline.locator('#lockScreen').waitFor({ state: 'visible', timeout: 15000 });

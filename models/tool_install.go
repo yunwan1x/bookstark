@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -37,11 +38,12 @@ type InstalledTool struct {
 	Pinned      bool                `json:"pinned"`
 	Used        int64               `json:"used"`
 	Installed   int64               `json:"installed"`
-	Content     string              `json:"content,omitempty"`
-	Values      map[string]string   `json:"values,omitempty"`
-	AssetBase   string              `json:"asset_base,omitempty"`
-	Assets      string              `json:"-"`
-	Resources   []toolpackage.Asset `json:"-"`
+	Content      string              `json:"content,omitempty"`
+	Values       map[string]string   `json:"values,omitempty"`
+	AssetBase    string              `json:"asset_base,omitempty"`
+	PackageFiles []string            `json:"package_files,omitempty"`
+	Assets       string              `json:"-"`
+	Resources    []toolpackage.Asset `json:"-"`
 }
 
 func initToolTables() error {
@@ -635,6 +637,21 @@ func GetInstalledToolRuntime(member, id int64, cachedRevision, cachedAssets stri
 		}
 	}
 	t.AssetBase = "/api/tool-assets/" + t.Instance + "/" + path.Base(t.Assets) + "/"
+	if archive != "" {
+		var archiveMap map[string]bool
+		if json.Unmarshal([]byte(archive), &archiveMap) == nil && len(archiveMap) > 0 {
+			files := make([]string, 0, len(archiveMap))
+			for name, ok := range archiveMap {
+				if ok && name != "" && name != entry {
+					files = append(files, name)
+				}
+			}
+			sort.Strings(files)
+			if len(files) > 0 {
+				t.PackageFiles = files
+			}
+		}
+	}
 	err = json.Unmarshal([]byte(values), &t.Values)
 	return &t, !content.Valid, err
 }

@@ -2862,7 +2862,8 @@
     form.append('file', file);
     csrfFetch(base + '/upload?path=' + encodeURIComponent(state.filePath || '.'), {
       method: 'POST',
-      body: form
+      body: form,
+      offlinePolicy: 'reject'
     }).then(function(res) {
       return res.json().then(function(data) {
         if (!res.ok || data.code !== 0) throw new Error(data.message || t('asset.error.upload'));

@@ -310,6 +310,13 @@ function csrfFetch(url, options) {
     options = options || {};
     var method = (options.method || 'GET').toUpperCase();
     var offlinePolicy = options.offlinePolicy || 'queue';
+    var isBinaryOrFormBody = !!(options.body && (
+        (typeof FormData !== 'undefined' && options.body instanceof FormData) ||
+        (typeof Blob !== 'undefined' && options.body instanceof Blob) ||
+        (typeof ArrayBuffer !== 'undefined' && (options.body instanceof ArrayBuffer || ArrayBuffer.isView(options.body))) ||
+        (typeof ReadableStream !== 'undefined' && options.body instanceof ReadableStream)
+    ));
+    if (isBinaryOrFormBody) offlinePolicy = 'reject';
     if (options.lockKey && window.BookStarkRequestLock) {
         var lockedOptions = {};
         for (var optKey in options) {
@@ -365,9 +372,18 @@ function csrfFetch(url, options) {
             fetchOptions[fetchKey] = options[fetchKey];
         }
     }
-    return fetchWithCurrentCSRF(url, fetchOptions).catch(function(err) {
+    return fetchWithCurrentCSRF(url, fetchOptions).then(function(response) {
+        // When the Service Worker intercepts an offline mutation and returns 202,
+        // still notify the user, register Background Sync, and refresh queue UI.
+        if (response && response.headers && response.headers.get('X-Offline-Queued') === 'true' && window.BSOfflineQueue) {
+            window.BSOfflineQueue.showOfflineToast('网络不可用，操作已保存，恢复后将自动提交');
+            window.BSOfflineQueue.registerSync();
+            try { window.dispatchEvent(new CustomEvent('bs:offline-queue-change', { detail: { action: 'add', source: 'sw' } })); } catch (_) {}
+        }
+        return response;
+    }).catch(function(err) {
         // Network error (offline) — queue mutation requests for later
-        if (method !== 'GET' && offlinePolicy !== 'reject' && window.BSOfflineQueue) {
+        if (/^(POST|PUT|PATCH|DELETE)$/.test(method) && offlinePolicy !== 'reject' && window.BSOfflineQueue) {
           var headers = {};
           new Headers(options.headers || {}).forEach(function(value, key) { headers[key] = value; });
           return window.BSOfflineQueue.addToQueue(url, method, headers, options.body || null).then(function() {

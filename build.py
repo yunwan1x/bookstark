@@ -48,6 +48,9 @@ def should_precache(rel):
         'static/js/i18n.js',
         'static/js/sw-register.js',
         'static/js/bs-dialog.js',
+        'static/js/utils.js',
+        'static/js/offline-queue.js',
+        'static/js/offline-status.js',
     }
 
 

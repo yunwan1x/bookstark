@@ -450,7 +450,8 @@ var ImagesPage = (function() {
 
             return csrfFetch('/api/uploads', {
                 method: 'POST',
-                body: formData
+                body: formData,
+                offlinePolicy: 'reject'
             }).then(function(r) {
                 return r.json();
             }).then(function(res) {
