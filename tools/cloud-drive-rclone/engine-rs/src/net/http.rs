@@ -300,7 +300,54 @@ fn parse_head(raw: &[u8]) -> Result<(u16, Vec<(String, String)>)> {
     Ok((status, headers))
 }
 
+fn is_transient_retryable(err: &EngineError) -> bool {
+    match err {
+        EngineError::Internal(raw) => {
+            let l = raw.to_lowercase();
+            // Never retry real certificate verification errors
+            if l.contains("invalidcertificate")
+                || l.contains("invalid certificate")
+                || l.contains("unknownissuer")
+                || l.contains("notvalidforname")
+                || l.contains("certificate")
+                || l.contains("x509")
+            {
+                return false;
+            }
+            l.contains("tls handshake eof")
+                || l.contains("http response eof before headers")
+                || l.contains("http body truncated")
+                || l.contains("unexpected eof")
+                || l.contains("tls stream")
+        }
+        _ => false,
+    }
+}
+
 pub async fn send(req: HttpRequest<'_>, cancel: &CancelToken) -> Result<HttpResponse> {
+    let can_retry = req.method.eq_ignore_ascii_case("GET") || req.method.eq_ignore_ascii_case("HEAD");
+    let max_attempts = if can_retry { 3 } else { 1 };
+    for attempt in 0..max_attempts {
+        let req_try = HttpRequest {
+            method: req.method,
+            url: req.url,
+            headers: req.headers.clone(),
+            body: req.body,
+            follow_redirects: req.follow_redirects,
+        };
+        match send_once(req_try, cancel).await {
+            Ok(resp) => return Ok(resp),
+            Err(err) if attempt + 1 < max_attempts && is_transient_retryable(&err) => {
+                cancel.check()?;
+                continue;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    unreachable!()
+}
+
+async fn send_once(req: HttpRequest<'_>, cancel: &CancelToken) -> Result<HttpResponse> {
     let mut current_url =
         Url::parse(req.url).map_err(|_| EngineError::public("无效的请求地址"))?;
     let mut method = req.method.to_string();

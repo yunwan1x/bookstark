@@ -90,11 +90,33 @@ impl TlsStream {
         Ok(())
     }
 
+    fn drain_plaintext(&mut self) -> Result<usize> {
+        let mut total = 0usize;
+        let mut plain = [0u8; 16 * 1024];
+        loop {
+            match self.conn.reader().read(&mut plain) {
+                Ok(0) => break,
+                Ok(k) => {
+                    self.plain_buf.extend(&plain[..k]);
+                    total += k;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    self.eof = true;
+                    break;
+                }
+                Err(e) => return Err(EngineError::internal(format!("tls decrypt: {e}"))),
+            }
+        }
+        Ok(total)
+    }
+
     async fn feed_tls_in(&mut self, cancel: &CancelToken) -> Result<usize> {
         let mut raw = [0u8; 16 * 1024];
         let n = self.tcp.read(&mut raw, cancel).await?;
         if n == 0 {
             self.eof = true;
+            self.drain_plaintext()?;
             return Ok(0);
         }
         let mut slice = &raw[..n];
@@ -103,24 +125,21 @@ impl TlsStream {
                 .conn
                 .read_tls(&mut slice)
                 .map_err(|e| EngineError::internal(format!("tls read_tls: {e}")))?;
-            if consumed == 0 {
-                break;
+            let handshaking = self.conn.is_handshaking();
+            let io_state = self.conn.process_new_packets().map_err(|e| {
+                let tag = if handshaking { "tls handshake" } else { "tls stream" };
+                EngineError::internal(format!("{tag}: {e}"))
+            })?;
+            let drained = self.drain_plaintext()?;
+            if io_state.peer_has_closed() {
+                self.eof = true;
             }
-            self.conn
-                .process_new_packets()
-                .map_err(|e| EngineError::internal(format!("tls certificate/handshake: {e}")))?;
-        }
-        let mut plain = [0u8; 16 * 1024];
-        loop {
-            match self.conn.reader().read(&mut plain) {
-                Ok(0) => break,
-                Ok(k) => self.plain_buf.extend(&plain[..k]),
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
-                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                    self.eof = true;
+            if consumed == 0 && drained == 0 {
+                if self.conn.wants_write() {
+                    self.flush_tls_out(cancel).await?;
+                } else {
                     break;
                 }
-                Err(e) => return Err(EngineError::internal(format!("tls decrypt: {e}"))),
             }
         }
         Ok(n)
