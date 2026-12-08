@@ -11,11 +11,20 @@
   const DEFAULT_ITERATIONS = 600000;
   const MIN_ITERATIONS = 100000;
 
-  function getCrypto() {
-    if (typeof globalThis !== 'undefined' && globalThis.crypto && globalThis.crypto.subtle) {
-      return globalThis.crypto;
+  function nativeCrypto() {
+    return globalThis.crypto?.subtle;
+  }
+
+  function isAvailable() {
+    return typeof globalThis.crypto?.getRandomValues === 'function' &&
+      Boolean(nativeCrypto() || globalThis.VaultCryptoCompat);
+  }
+
+  function randomBytes(bytes) {
+    if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+      throw new Error('secure_random_unavailable');
     }
-    throw new Error('webcrypto_unavailable');
+    return globalThis.crypto.getRandomValues(bytes);
   }
 
   function bytesToBase64(bytes) {
@@ -113,15 +122,20 @@
     view.setUint32(0, Math.floor(counter / 0x100000000), false);
     view.setUint32(4, counter >>> 0, false);
 
-    const cryptoObj = getCrypto();
-    const cryptoKey = await cryptoObj.subtle.importKey(
-      'raw',
-      keyBytes,
-      { name: 'HMAC', hash: { name: algorithm } },
-      false,
-      ['sign']
-    );
-    const sig = new Uint8Array(await cryptoObj.subtle.sign('HMAC', cryptoKey, counterBuf));
+    const subtle = nativeCrypto();
+    let sig;
+    if (subtle) {
+      const cryptoKey = await subtle.importKey(
+        'raw',
+        keyBytes,
+        { name: 'HMAC', hash: { name: algorithm } },
+        false,
+        ['sign']
+      );
+      sig = new Uint8Array(await subtle.sign('HMAC', cryptoKey, counterBuf));
+    } else {
+      sig = globalThis.VaultCryptoCompat.sign(algorithm, keyBytes, counterBuf);
+    }
     const offset = sig[sig.length - 1] & 0x0f;
     const binary =
       ((sig[offset] & 0x7f) << 24) |
@@ -143,15 +157,17 @@
     const pwd = String(masterPassword || '');
     if (!pwd) throw new Error('empty_password');
     const iters = Math.max(MIN_ITERATIONS, Number(iterations) || DEFAULT_ITERATIONS);
-    const cryptoObj = getCrypto();
-    const baseKey = await cryptoObj.subtle.importKey(
+    const passwordBytes = new TextEncoder().encode(pwd);
+    const subtle = nativeCrypto();
+    if (!subtle) return globalThis.VaultCryptoCompat.deriveKey(passwordBytes, saltBytes, iters);
+    const baseKey = await subtle.importKey(
       'raw',
-      new TextEncoder().encode(pwd),
+      passwordBytes,
       { name: 'PBKDF2' },
       false,
       ['deriveKey']
     );
-    return cryptoObj.subtle.deriveKey(
+    return subtle.deriveKey(
       {
         name: 'PBKDF2',
         salt: saltBytes,
@@ -166,14 +182,12 @@
   }
 
   async function encryptVaultWithKey(plaintextObj, cryptoKey, meta) {
-    const cryptoObj = getCrypto();
-    const iv = cryptoObj.getRandomValues(new Uint8Array(12));
+    const iv = randomBytes(new Uint8Array(12));
     const encoded = new TextEncoder().encode(JSON.stringify(plaintextObj));
-    const cipherBuf = await cryptoObj.subtle.encrypt(
-      { name: 'AES-GCM', iv: iv },
-      cryptoKey,
-      encoded
-    );
+    const subtle = nativeCrypto();
+    const cipherBuf = subtle
+      ? await subtle.encrypt({ name: 'AES-GCM', iv: iv }, cryptoKey, encoded)
+      : globalThis.VaultCryptoCompat.encrypt(cryptoKey, iv, encoded);
     return {
       v: 1,
       kdf: 'PBKDF2-SHA256',
@@ -186,12 +200,11 @@
   }
 
   async function encryptVault(plaintextObj, masterPassword, options) {
-    const cryptoObj = getCrypto();
     const iterations = Math.max(
       MIN_ITERATIONS,
       Number((options && options.iterations) || DEFAULT_ITERATIONS)
     );
-    const saltBytes = cryptoObj.getRandomValues(new Uint8Array(16));
+    const saltBytes = randomBytes(new Uint8Array(16));
     const salt = bytesToBase64(saltBytes);
     const key = await deriveVaultKey(masterPassword, saltBytes, iterations);
     const meta = { iterations: iterations, salt: salt };
@@ -227,14 +240,12 @@
     const ivBytes = base64ToBytes(envelope.iv);
     const ctBytes = base64ToBytes(envelope.ct);
     const key = await deriveVaultKey(masterPassword, saltBytes, iterations);
-    const cryptoObj = getCrypto();
+    const subtle = nativeCrypto();
     let plainBuf;
     try {
-      plainBuf = await cryptoObj.subtle.decrypt(
-        { name: 'AES-GCM', iv: ivBytes },
-        key,
-        ctBytes
-      );
+      plainBuf = subtle
+        ? await subtle.decrypt({ name: 'AES-GCM', iv: ivBytes }, key, ctBytes)
+        : globalThis.VaultCryptoCompat.decrypt(key, ivBytes, ctBytes);
     } catch (_) {
       throw new Error('wrong_password');
     }
@@ -252,12 +263,11 @@
   }
 
   function randomInt(max) {
-    const cryptoObj = getCrypto();
     if (max <= 1) return 0;
     const limit = Math.floor(0x100000000 / max) * max;
     const buf = new Uint32Array(1);
     while (true) {
-      cryptoObj.getRandomValues(buf);
+      randomBytes(buf);
       if (buf[0] < limit) return buf[0] % max;
     }
   }
@@ -384,6 +394,7 @@
 
   return {
     DEFAULT_ITERATIONS: DEFAULT_ITERATIONS,
+    isAvailable: isAvailable,
     bytesToBase64: bytesToBase64,
     base64ToBytes: base64ToBytes,
     normalizeBase32: normalizeBase32,

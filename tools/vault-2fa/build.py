@@ -17,6 +17,9 @@ SHARED = {
 }
 
 VENDOR = {
+    "vendor/vault-crypto-compat.js": "vault-crypto-compat.js",
+    "vendor/LICENSE-noble-ciphers.txt": "LICENSE-noble-ciphers.txt",
+    "vendor/LICENSE-noble-hashes.txt": "LICENSE-noble-hashes.txt",
     "vendor/jsQR.js": "jsQR.js",
     "vendor/LICENSE-jsQR.txt": "LICENSE-jsQR.txt",
     "vendor/qrcode.js": "qrcode.js",
