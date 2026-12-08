@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use url::Url;
 
-use super::Item;
+use super::{DirectLink, Item};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -430,17 +430,179 @@ impl S3Backend {
         Ok(resp.body)
     }
 
-    pub async fn remove(&self, path: &str, cancel: &CancelToken) -> Result<()> {
-        let Some((bucket, key)) = self.split_bucket_key(path) else {
-            return Err(EngineError::NotFound);
-        };
-        let (url, host, uri, cquery) = self.build_url_and_host(Some(&bucket), &key, &[]);
+    async fn remove_key(&self, bucket: &str, key: &str, cancel: &CancelToken) -> Result<()> {
+        let (url, host, uri, cquery) = self.build_url_and_host(Some(bucket), key, &[]);
         let empty_hash = hex_encode(&Sha256::digest(b""));
         let headers = self.sign_headers("DELETE", &host, &uri, &cquery, &empty_hash, &[]);
         let mut req = HttpRequest::new("DELETE", &url);
         req.headers = headers;
         let resp = http::send(req, cancel).await?;
+        if resp.status == 404 {
+            return Ok(());
+        }
         Self::check_status(resp.status)
+    }
+
+    async fn list_all_keys(&self, bucket: &str, prefix: &str, cancel: &CancelToken) -> Result<Vec<String>> {
+        let mut keys = Vec::new();
+        let mut token: Option<String> = None;
+        for _ in 0..200 {
+            cancel.check()?;
+            let mut q: Vec<(&str, String)> = vec![
+                ("list-type", "2".to_string()),
+                ("max-keys", "1000".to_string()),
+            ];
+            if !prefix.is_empty() {
+                q.push(("prefix", prefix.to_string()));
+            }
+            if let Some(ref t) = token {
+                q.push(("continuation-token", t.clone()));
+            }
+            let q_refs: Vec<(&str, &str)> = q.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            let (url, host, uri, cquery) = self.build_url_and_host(Some(bucket), "", &q_refs);
+            let empty_hash = hex_encode(&Sha256::digest(b""));
+            let headers = self.sign_headers("GET", &host, &uri, &cquery, &empty_hash, &[]);
+            let mut req = HttpRequest::new("GET", &url);
+            req.headers = headers;
+            let resp = http::send(req, cancel).await?;
+            Self::check_status(resp.status)?;
+            let parsed = parse_list_objects_v2(&resp.body);
+            for obj in parsed.contents {
+                keys.push(obj.key);
+            }
+            if parsed.is_truncated && parsed.next_token.is_some() {
+                token = parsed.next_token;
+            } else {
+                break;
+            }
+        }
+        Ok(keys)
+    }
+
+    async fn copy_single_object(
+        &self,
+        src_bucket: &str,
+        src_key: &str,
+        dst_bucket: &str,
+        dst_key: &str,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        let copy_src = format!(
+            "/{}/{}",
+            url_encode_path_segment(src_bucket),
+            url_encode_path(src_key)
+        );
+        let (url, host, uri, cquery) = self.build_url_and_host(Some(dst_bucket), dst_key, &[]);
+        let empty_hash = hex_encode(&Sha256::digest(b""));
+        let headers = self.sign_headers(
+            "PUT",
+            &host,
+            &uri,
+            &cquery,
+            &empty_hash,
+            &[("x-amz-copy-source".to_string(), copy_src)],
+        );
+        let mut req = HttpRequest::new("PUT", &url);
+        req.headers = headers;
+        let resp = http::send(req, cancel).await?;
+        Self::check_status(resp.status)
+    }
+
+    pub async fn remove_any(&self, path: &str, dir: bool, cancel: &CancelToken) -> Result<()> {
+        let Some((bucket, key)) = self.split_bucket_key(path) else {
+            return Err(EngineError::NotFound);
+        };
+        if key.is_empty() {
+            return Err(EngineError::public("不能直接删除存储桶"));
+        }
+        if !dir {
+            return self.remove_key(&bucket, &key, cancel).await;
+        }
+        let prefix = format!("{}/", key.trim_end_matches('/'));
+        let keys = self.list_all_keys(&bucket, &prefix, cancel).await?;
+        for k in keys {
+            cancel.check()?;
+            self.remove_key(&bucket, &k, cancel).await?;
+        }
+        let _ = self.remove_key(&bucket, &prefix, cancel).await;
+        Ok(())
+    }
+
+    pub async fn copy_path(&self, src: &str, dest: &str, dir: bool, cancel: &CancelToken) -> Result<()> {
+        let (Some((sb, sk)), Some((db, dk))) = (self.split_bucket_key(src), self.split_bucket_key(dest)) else {
+            return Err(EngineError::public("请在存储桶内执行复制"));
+        };
+        if sk.is_empty() || dk.is_empty() {
+            return Err(EngineError::public("存储桶层级不支持此操作"));
+        }
+        if !dir {
+            if self.exists(dest, cancel).await? {
+                return Err(EngineError::public("目标文件已存在"));
+            }
+            return self.copy_single_object(&sb, &sk, &db, &dk, cancel).await;
+        }
+        let src_prefix = format!("{}/", sk.trim_end_matches('/'));
+        let dst_prefix = format!("{}/", dk.trim_end_matches('/'));
+        let keys = self.list_all_keys(&sb, &src_prefix, cancel).await?;
+        if keys.is_empty() {
+            // Copy empty directory marker
+            self.mkdir(dest, cancel).await?;
+            return Ok(());
+        }
+        for k in keys {
+            cancel.check()?;
+            let suffix = k.strip_prefix(&src_prefix).unwrap_or(&k);
+            let new_key = format!("{dst_prefix}{suffix}");
+            self.copy_single_object(&sb, &k, &db, &new_key, cancel).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn move_path(&self, src: &str, dest: &str, dir: bool, cancel: &CancelToken) -> Result<()> {
+        self.copy_path(src, dest, dir, cancel).await?;
+        self.remove_any(src, dir, cancel).await
+    }
+
+    pub fn direct_link(&self, path: &str) -> Result<DirectLink> {
+        let Some((bucket, key)) = self.split_bucket_key(path) else {
+            return Err(EngineError::NotFound);
+        };
+        if key.is_empty() {
+            return Err(EngineError::public("请选择具体文件获取直链"));
+        }
+        let expires = 3600i64;
+        let (date_stamp, amz_date) = aws_date_parts();
+        let scope = format!("{date_stamp}/{}/s3/aws4_request", self.region);
+        let credential = format!("{}/{scope}", self.access_key);
+        let mut q: Vec<(&str, String)> = vec![
+            ("X-Amz-Algorithm", "AWS4-HMAC-SHA256".to_string()),
+            ("X-Amz-Credential", credential),
+            ("X-Amz-Date", amz_date.clone()),
+            ("X-Amz-Expires", expires.to_string()),
+            ("X-Amz-SignedHeaders", "host".to_string()),
+        ];
+        if !self.session_token.is_empty() {
+            q.push(("X-Amz-Security-Token", self.session_token.clone()));
+        }
+        let q_refs: Vec<(&str, &str)> = q.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let (_, host, uri, cquery) = self.build_url_and_host(Some(&bucket), &key, &q_refs);
+        let canonical_req = format!(
+            "GET\n{uri}\n{cquery}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD"
+        );
+        let req_hash = hex_encode(&Sha256::digest(canonical_req.as_bytes()));
+        let string_to_sign = format!("AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{req_hash}");
+        let k_date = hmac_sha256(format!("AWS4{}", self.secret_key).as_bytes(), date_stamp.as_bytes());
+        let k_region = hmac_sha256(&k_date, self.region.as_bytes());
+        let k_service = hmac_sha256(&k_region, b"s3");
+        let k_signing = hmac_sha256(&k_service, b"aws4_request");
+        let sig = hex_encode(&hmac_sha256(&k_signing, string_to_sign.as_bytes()));
+        let scheme = self.endpoint.scheme();
+        let url = format!("{scheme}://{host}{uri}?{cquery}&X-Amz-Signature={sig}");
+        Ok(DirectLink {
+            url,
+            headers: BTreeMap::new(),
+            expires_in: expires,
+        })
     }
 }
 

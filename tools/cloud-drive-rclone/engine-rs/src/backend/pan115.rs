@@ -11,7 +11,7 @@ use sha1::{Digest as _, Sha1};
 use sha2::Sha256;
 use std::collections::BTreeMap;
 
-use super::Item;
+use super::{DirectLink, Item, QuotaInfo};
 
 const OPEN_BASE: &str = "https://proapi.115.com";
 const PASSPORT_BASE: &str = "https://passportapi.115.com";
@@ -725,6 +725,130 @@ impl Pan115Backend {
                 .await?;
         }
         Ok(())
+    }
+
+    pub async fn rename(&mut self, path: &str, new_name: &str, cancel: &CancelToken) -> Result<()> {
+        let entry = self.resolve_entry(path, None, cancel).await?;
+        if self.is_open {
+            let form = form_encode(&[("file_id", &entry.fid), ("file_name", new_name)]);
+            self.open_request("POST", &format!("{OPEN_BASE}/open/ufile/update"), Some(&form), cancel)
+                .await?;
+        } else {
+            let k = format!("files_new_name[{}]", entry.fid);
+            let form = form_encode(&[(k.as_str(), new_name)]);
+            self.web_request("POST", &format!("{WEB_BASE}/files/batch_rename"), Some(&form), cancel)
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn move_item(&mut self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let entry = self.resolve_entry(src, None, cancel).await?;
+        let to_cid = self.ensure_dir_cid(dest_dir, cancel).await?;
+        if self.is_open {
+            let form = form_encode(&[("file_ids", &entry.fid), ("to_cid", &to_cid)]);
+            self.open_request("POST", &format!("{OPEN_BASE}/open/ufile/move"), Some(&form), cancel)
+                .await?;
+        } else {
+            let form = form_encode(&[("pid", &to_cid), ("fid[0]", &entry.fid)]);
+            self.web_request("POST", &format!("{WEB_BASE}/files/move"), Some(&form), cancel)
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn copy_item(&mut self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let entry = self.resolve_entry(src, None, cancel).await?;
+        let to_cid = self.ensure_dir_cid(dest_dir, cancel).await?;
+        if self.is_open {
+            let form = form_encode(&[("file_id", &entry.fid), ("pid", &to_cid)]);
+            self.open_request("POST", &format!("{OPEN_BASE}/open/ufile/copy"), Some(&form), cancel)
+                .await?;
+        } else {
+            let form = form_encode(&[("pid", &to_cid), ("fid[0]", &entry.fid)]);
+            self.web_request("POST", &format!("{WEB_BASE}/files/copy"), Some(&form), cancel)
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn direct_link(&mut self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
+        let entry = self.resolve_entry(path, Some(false), cancel).await?;
+        let dl_url = if self.is_open {
+            let form = form_encode(&[("pick_code", &entry.pick_code)]);
+            let v = self
+                .open_request("POST", &format!("{OPEN_BASE}/open/ufile/downurl"), Some(&form), cancel)
+                .await?;
+            let data = v
+                .get("data")
+                .and_then(|d| d.as_object())
+                .ok_or_else(|| EngineError::public("无法获取 115 下载链接"))?;
+            data.values()
+                .find_map(|item| item.pointer("/url/url").and_then(|u| u.as_str()))
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| EngineError::public("115 未返回有效下载地址"))?
+                .to_string()
+        } else {
+            let url = format!(
+                "{WEB_BASE}/files/download?pickcode={}",
+                url_encode_path_segment(&entry.pick_code)
+            );
+            let v = self.web_request("GET", &url, None, cancel).await?;
+            v.get("file_url")
+                .and_then(|s| s.as_str())
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| EngineError::public("115 Web 接口未返回直链，建议使用 115 开放平台模式"))?
+                .to_string()
+        };
+        let mut headers = BTreeMap::new();
+        headers.insert("User-Agent".to_string(), UA_115.to_string());
+        Ok(DirectLink {
+            url: dl_url,
+            headers,
+            expires_in: 3600,
+        })
+    }
+
+    pub async fn about(&mut self, cancel: &CancelToken) -> Result<Option<QuotaInfo>> {
+        let v = if self.is_open {
+            match self
+                .open_request("GET", &format!("{OPEN_BASE}/open/user/info"), None, cancel)
+                .await
+            {
+                Ok(v) => v,
+                Err(_) => return Ok(None),
+            }
+        } else {
+            match self
+                .web_request("GET", &format!("{WEB_BASE}/files/index_info"), None, cancel)
+                .await
+            {
+                Ok(v) => v,
+                Err(_) => return Ok(None),
+            }
+        };
+        let base_ptr = if self.is_open {
+            "/data/rt_space_info"
+        } else {
+            "/data/space_info"
+        };
+        let total = v
+            .pointer(&format!("{base_ptr}/all_total/size"))
+            .and_then(|x| x.as_i64().or_else(|| x.as_f64().map(|f| f as i64)))
+            .unwrap_or(0);
+        let used = v
+            .pointer(&format!("{base_ptr}/all_use/size"))
+            .and_then(|x| x.as_i64().or_else(|| x.as_f64().map(|f| f as i64)))
+            .unwrap_or(0);
+        let free = v
+            .pointer(&format!("{base_ptr}/all_remain/size"))
+            .and_then(|x| x.as_i64().or_else(|| x.as_f64().map(|f| f as i64)))
+            .unwrap_or((total - used).max(0));
+        if total > 0 {
+            Ok(Some(QuotaInfo { used, total, free }))
+        } else {
+            Ok(None)
+        }
     }
 }
 
