@@ -4,7 +4,9 @@
   const el = id => document.getElementById(id), t = key => __('tools.' + key);
   let draft = null, revision = 0, ready = false, lastContent = '', lastTitle = '', dirty = false;
   let timer, saving = null, failed = false, adapter = null, mind = null, sheet = null;
-  const uuid = () => crypto.randomUUID();
+  const uuid = () => typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
   const statusNode = el('toolsStatus');
   let currentTitleNode = null, listUnavailable = false, listVersion = 0;
   function updateDocumentContext() {
