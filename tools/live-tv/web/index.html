@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>直播电视 · BookStark</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ==================== WATCH VIEW ==================== -->
+    <div id="view-watch" class="view-watch">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn mobile-only" id="btn-mobile-search" aria-label="搜索频道" title="搜索频道">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="14" rx="3"/><path d="m8 2 4 4 4-4"/></svg>
+            </span>
+            <span class="brand-title">直播电视</span>
+            <span class="brand-pill desktop-only">影院观看</span>
+          </div>
+        </div>
+
+        <nav class="scope-tabs desktop-only" id="desktop-scope-tabs" role="tablist" aria-label="频道范围">
+          <button type="button" role="tab" class="scope-tab" data-scope="all" aria-selected="false">全部</button>
+          <button type="button" role="tab" class="scope-tab active" data-scope="cctv" aria-selected="true">央视</button>
+          <button type="button" role="tab" class="scope-tab" data-scope="satellite" aria-selected="false">卫视</button>
+          <button type="button" role="tab" class="scope-tab" data-scope="world" aria-selected="false">全球</button>
+          <button type="button" role="tab" class="scope-tab" data-scope="fav" aria-selected="false">收藏</button>
+        </nav>
+
+        <div class="topbar-right">
+          <button type="button" class="top-btn desktop-only" id="btn-theater" aria-pressed="false" title="剧场模式 (T)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14"/></svg>
+            <span>剧场模式</span>
+          </button>
+          <button type="button" class="top-btn desktop-only active" id="btn-epg-toggle" aria-pressed="true" title="节目单 EPG (E)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+            <span>节目单 EPG</span>
+          </button>
+          <button type="button" class="top-btn top-btn-accent" id="btn-open-manage" title="频道与源管理 (S)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="desktop-only">频道与源管理</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace" id="workspace">
+        <!-- LEFT SIDEBAR: CHANNEL LIST -->
+        <aside class="channel-sidebar" id="channel-sidebar" aria-label="频道列表">
+          <div class="sidebar-controls">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="channel-search" type="search" placeholder="搜索频道名 / 拼音 / 国家…" autocomplete="off">
+            </label>
+            <div class="country-filter-wrap" id="watch-country-wrap" hidden>
+              <select id="watch-country-filter" aria-label="按国家或地区筛选">
+                <option value="">全部国家 / 地区</option>
+              </select>
+              <button type="button" class="mini-btn" id="btn-watch-pull-world" title="立即刷新全球订阅源">刷新源</button>
+            </div>
+          </div>
+
+          <div class="channel-list" id="channel-list" role="listbox" aria-label="电视频道"></div>
+
+          <div class="sidebar-footer">
+            <span id="channel-count-label">正在加载频道…</span>
+            <button type="button" class="link-btn" id="btn-sidebar-manage">管理源</button>
+          </div>
+        </aside>
+
+        <!-- CENTER STAGE: VIDEO PLAYER -->
+        <main class="stage-main">
+          <div class="player-shell" id="player-shell">
+            <div class="video-stage" id="video-stage">
+              <video id="video-el" playsinline autoplay></video>
+
+              <!-- Top-left OSD watermark -->
+              <div class="video-osd" id="video-osd">
+                <span class="osd-name" id="osd-channel-name">CCTV-1 综合</span>
+                <span class="osd-live-pill" id="osd-live-pill"><i class="live-dot"></i>LIVE</span>
+              </div>
+
+              <!-- Center state overlay (loading / error / external) -->
+              <div class="video-overlay" id="video-overlay" hidden>
+                <div class="overlay-card" id="overlay-card">
+                  <div class="spinner" id="overlay-spinner" hidden></div>
+                  <h3 id="overlay-title">正在连接直播流…</h3>
+                  <p id="overlay-desc">浏览器直连官方或订阅视频流</p>
+                  <div class="overlay-actions" id="overlay-actions"></div>
+                </div>
+              </div>
+
+              <!-- Bottom floating frosted-glass HUD -->
+              <div class="player-hud" id="player-hud">
+                <div class="hud-left">
+                  <button type="button" class="hud-btn" id="btn-play-pause" aria-label="播放或暂停" title="播放/暂停 (Space)">
+                    <svg id="icon-play-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+                  </button>
+                  <button type="button" class="hud-btn" id="btn-reload" aria-label="重新连接" title="刷新重连">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                  </button>
+                  <div class="volume-wrap">
+                    <button type="button" class="hud-btn" id="btn-mute" aria-label="静音" title="静音 (M)">
+                      <svg id="icon-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                    </button>
+                    <input type="range" id="volume-slider" class="volume-slider" min="0" max="1" step="0.02" value="1" aria-label="音量">
+                  </div>
+                  <span class="hud-telemetry" id="hud-telemetry">
+                    <i class="live-dot"></i>
+                    <span id="telemetry-text">LIVE</span>
+                  </span>
+                </div>
+
+                <div class="hud-right">
+                  <div class="hud-popover-wrap">
+                    <button type="button" class="hud-pill" id="btn-line-picker" aria-haspopup="menu" aria-expanded="false">
+                      <i class="health-dot" id="line-health-dot"></i>
+                      <span id="current-line-label">线路 1</span>
+                      <span class="caret">▾</span>
+                    </button>
+                    <div class="hud-menu" id="line-menu" role="menu" hidden></div>
+                  </div>
+
+                  <div class="hud-popover-wrap" id="quality-wrap" hidden>
+                    <button type="button" class="hud-pill" id="btn-quality-picker" aria-haspopup="menu" aria-expanded="false">
+                      <span id="current-quality-label">自动</span>
+                      <span class="caret">▾</span>
+                    </button>
+                    <div class="hud-menu" id="quality-menu" role="menu" hidden></div>
+                  </div>
+
+                  <button type="button" class="hud-btn" id="btn-fav" aria-label="收藏频道" title="收藏频道">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  </button>
+                  <button type="button" class="hud-btn desktop-only" id="btn-pip" aria-label="画中画" title="画中画">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="6" rx="1" fill="currentColor" stroke="none"/></svg>
+                  </button>
+                  <button type="button" class="hud-btn" id="btn-fullscreen" aria-label="全屏" title="全屏 (F)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cinema Footer Strip below video -->
+            <div class="stage-footer">
+              <div class="now-playing">
+                <div class="now-title-row">
+                  <h2 id="stage-channel-name">请选择频道</h2>
+                  <span class="stage-badge" id="stage-channel-badge">央视</span>
+                </div>
+                <p class="now-epg" id="stage-now-program">正在连接节目单…</p>
+                <p class="next-epg desktop-only" id="stage-next-program"></p>
+              </div>
+              <div class="stage-actions">
+                <button type="button" class="ghost-btn mobile-only" id="btn-mobile-line">线路</button>
+                <button type="button" class="ghost-btn" id="btn-prev-channel" title="上一台 (↑)">上一台</button>
+                <button type="button" class="ghost-btn" id="btn-next-channel" title="下一台 (↓)">下一台</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mobile segmented tabs (shown <= 860px) -->
+          <div class="mobile-tabs mobile-only" id="mobile-tabs" role="tablist">
+            <button type="button" role="tab" class="mobile-tab active" data-mtab="cctv">央视</button>
+            <button type="button" role="tab" class="mobile-tab" data-mtab="satellite">卫视</button>
+            <button type="button" role="tab" class="mobile-tab" data-mtab="world">全球</button>
+            <button type="button" role="tab" class="mobile-tab" data-mtab="fav">收藏</button>
+            <button type="button" role="tab" class="mobile-tab" data-mtab="epg">节目单</button>
+          </div>
+
+          <!-- Mobile search bar (toggleable) -->
+          <div class="mobile-search-bar mobile-only" id="mobile-search-bar" hidden>
+            <input id="mobile-channel-search" type="search" placeholder="搜索频道名 / 拼音 / 国家…" autocomplete="off">
+          </div>
+        </main>
+
+        <!-- RIGHT DRAWER: EPG PROGRAM GUIDE / WORLD CHANNEL INFO -->
+        <aside class="epg-drawer" id="epg-drawer" aria-label="节目单">
+          <div class="epg-header">
+            <div class="epg-title-wrap">
+              <h3 id="epg-heading">节目单</h3>
+              <span class="epg-sub" id="epg-sub">今天</span>
+            </div>
+            <button type="button" class="icon-btn desktop-only" id="btn-epg-close" aria-label="收起节目单">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <div class="epg-dates" id="epg-dates" role="tablist">
+            <button type="button" role="tab" class="epg-date-btn" data-offset="-1">昨天</button>
+            <button type="button" role="tab" class="epg-date-btn active" data-offset="0">今天</button>
+            <button type="button" role="tab" class="epg-date-btn" data-offset="1">明天</button>
+          </div>
+          <div class="epg-body" id="epg-body">
+            <p class="empty-tip">选择频道查看节目单</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- ==================== BUILT-IN MANAGEMENT STUDIO ==================== -->
+    <div id="view-manage" class="view-manage" hidden>
+      <header class="manage-header">
+        <div class="manage-header-left">
+          <button type="button" class="ghost-btn" id="btn-manage-back">← 返回观看</button>
+          <div class="manage-title-group">
+            <h2>频道与源管理</h2>
+            <span class="private-badge">私有配置 · 本地生效</span>
+          </div>
+        </div>
+        <nav class="manage-tabs" id="manage-tabs" role="tablist">
+          <button type="button" role="tab" class="manage-tab active" data-tab="domestic" aria-selected="true">央视 / 卫视线路</button>
+          <button type="button" role="tab" class="manage-tab" data-tab="world" aria-selected="false">全球电视 M3U 订阅</button>
+          <button type="button" role="tab" class="manage-tab" data-tab="prefs" aria-selected="false">播放与偏好设置</button>
+        </nav>
+        <div class="manage-header-right">
+          <button type="button" class="ghost-btn" id="btn-open-help">配置帮助</button>
+        </div>
+      </header>
+
+      <!-- TAB 1: DOMESTIC CHANNEL & STREAM LINE MANAGEMENT -->
+      <section class="manage-panel" id="panel-domestic" role="tabpanel">
+        <div class="domestic-layout">
+          <aside class="manage-side">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="mgr-dom-search" type="search" placeholder="搜索频道名称或拼音…" autocomplete="off">
+            </label>
+            <div class="pill-filters" id="mgr-dom-filters">
+              <button type="button" class="pill-filter active" data-filter="all">全部</button>
+              <button type="button" class="pill-filter" data-filter="cctv">央视</button>
+              <button type="button" class="pill-filter" data-filter="satellite">卫视</button>
+            </div>
+            <div class="mgr-channel-list" id="mgr-dom-list"></div>
+          </aside>
+
+          <div class="domestic-main">
+            <div class="domestic-main-scroll">
+              <div class="editor-head">
+                <div>
+                  <h3 id="mgr-ch-name">请选择频道</h3>
+                  <p class="muted-sub" id="mgr-ch-meta"></p>
+                </div>
+                <div class="editor-head-actions">
+                  <button type="button" class="outline-btn" id="btn-add-line">+ 添加 HTTPS 直链</button>
+                  <button type="button" class="ghost-btn" id="btn-reset-ch">恢复默认</button>
+                </div>
+              </div>
+
+              <div class="editor-grid">
+                <div class="lines-column">
+                  <div class="lines-stack" id="mgr-lines-list"></div>
+                  <div class="omitted-lines" id="mgr-omitted-lines" hidden></div>
+                </div>
+
+                <!-- Inline Live Verification Card -->
+                <div class="verify-card">
+                  <div class="verify-card-head">
+                    <h4>线路实时试播验证</h4>
+                    <span class="verify-badge" id="dom-verify-badge">就绪</span>
+                  </div>
+                  <div class="mini-player-box" id="dom-preview-box">
+                    <video id="dom-preview-video" playsinline muted controls hidden></video>
+                    <div class="mini-player-placeholder" id="dom-preview-placeholder">
+                      <strong>点击线路上的「验证此线路」</strong>
+                      <span>无需离开编辑页，直接核对画面与延迟</span>
+                    </div>
+                  </div>
+                  <ul class="verify-steps" id="dom-verify-steps">
+                    <li data-step="resolve"><span class="step-dot"></span><span>等待发起线路取址</span></li>
+                    <li data-step="manifest"><span class="step-dot"></span><span>等待 HLS 清单解析</span></li>
+                    <li data-step="frame"><span class="step-dot"></span><span>等待首帧画面输出</span></li>
+                  </ul>
+                  <div class="verify-card-actions">
+                    <button type="button" class="primary-btn" id="btn-verify-active">验证当前线路</button>
+                    <button type="button" class="ghost-btn" id="btn-stop-dom-preview" hidden>关闭试播</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <footer class="sticky-savebar">
+              <div class="dirty-indicator" id="mgr-dirty-status">所有修改已保存</div>
+              <div class="savebar-actions">
+                <button type="button" class="ghost-btn" id="btn-discard-ch" disabled>放弃修改</button>
+                <button type="button" class="primary-btn" id="btn-save-ch" disabled>保存并应用</button>
+              </div>
+            </footer>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: WORLD TV M3U SUBSCRIPTION MANAGEMENT -->
+      <section class="manage-panel" id="panel-world" role="tabpanel" hidden>
+        <div class="world-layout">
+          <div class="world-status-banner" id="world-status-banner" data-state="idle">
+            <div class="status-left">
+              <i class="status-dot"></i>
+              <span id="world-status-main">尚未拉取全球订阅列表</span>
+            </div>
+            <div class="status-right">
+              <span id="world-status-last">上次成功：—</span>
+              <span id="world-status-next">下次自动刷新：—</span>
+            </div>
+          </div>
+
+          <form class="world-config-card" id="world-config-form">
+            <div class="field-label-row">
+              <label for="world-source-input">公网 HTTPS M3U / M3U8 订阅地址</label>
+              <div class="preset-row" id="world-presets"></div>
+            </div>
+            <div class="source-input-row">
+              <input id="world-source-input" type="url" required placeholder="https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8">
+              <button type="button" class="primary-btn" id="btn-world-pull">立即拉取</button>
+              <label class="outline-btn file-btn">
+                导入本地 .m3u
+                <input type="file" id="world-file-import" accept=".m3u,.m3u8,text/plain" hidden>
+              </label>
+            </div>
+            <div class="schedule-bar">
+              <label class="switch-label">
+                <input type="checkbox" id="world-auto-toggle">
+                <span class="switch-track"></span>
+                <span>打开工具时按周期自动刷新</span>
+              </label>
+              <div class="seg-group" id="world-interval-group" role="group" aria-label="刷新周期">
+                <button type="button" class="seg-btn active" data-hours="6">每 6 小时</button>
+                <button type="button" class="seg-btn" data-hours="12">每 12 小时</button>
+                <button type="button" class="seg-btn" data-hours="24">每 24 小时</button>
+              </div>
+              <span class="muted-hint">拉取失败时自动保留上次成功列表</span>
+              <button type="submit" class="outline-btn" id="btn-world-save" style="margin-left:auto">保存订阅配置</button>
+            </div>
+            <p class="form-error" id="world-error" role="alert" hidden></p>
+          </form>
+
+          <div class="world-browser">
+            <aside class="world-side">
+              <div class="world-filters">
+                <label class="search-box">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input id="mgr-world-search" type="search" placeholder="搜索全球频道…" autocomplete="off">
+                </label>
+                <select id="mgr-world-country" aria-label="按国家或地区筛选">
+                  <option value="">全部国家 / 地区</option>
+                </select>
+              </div>
+              <div class="list-meta-bar" id="mgr-world-count">共 0 个频道</div>
+              <div class="world-channel-list" id="mgr-world-list"></div>
+            </aside>
+
+            <div class="world-detail" id="mgr-world-detail">
+              <div class="world-detail-head">
+                <div>
+                  <h3 id="wd-name">请选择频道</h3>
+                  <div class="wd-tags" id="wd-tags"></div>
+                </div>
+                <span class="proto-badge" id="wd-proto"></span>
+              </div>
+              <div class="url-box" id="wd-url"></div>
+              <div class="wd-actions">
+                <button type="button" class="primary-btn" id="btn-wd-watch" disabled>在主播放器观看</button>
+                <button type="button" class="outline-btn" id="btn-wd-preview" disabled>小窗试播</button>
+                <button type="button" class="ghost-btn" id="btn-wd-copy" disabled>复制地址</button>
+                <a class="ghost-btn" id="btn-wd-open" hidden target="_blank" rel="noopener noreferrer">打开来源 ↗</a>
+              </div>
+              <div class="mini-player-box world-preview-box" id="wd-preview-box">
+                <video id="wd-preview-video" playsinline muted controls hidden></video>
+                <div class="mini-player-placeholder" id="wd-preview-placeholder">
+                  <strong>选择频道后可小窗试播</strong>
+                  <span>视频由浏览器直连来源，部分频道可能受跨域或地区限制</span>
+                </div>
+              </div>
+              <p class="wd-preview-status" id="wd-preview-status"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: PREFERENCES & DATA BACKUP -->
+      <section class="manage-panel" id="panel-prefs" role="tabpanel" hidden>
+        <div class="prefs-grid">
+          <div class="pref-card">
+            <h3>播放行为</h3>
+            <label class="pref-row">
+              <div>
+                <strong>播放失败自动切换备用线路</strong>
+                <span>当前线路取址失败或断流时，自动尝试下一条备用源</span>
+              </div>
+              <span class="switch-label"><input type="checkbox" id="pref-failover"><span class="switch-track"></span></span>
+            </label>
+            <label class="pref-row">
+              <div>
+                <strong>低延迟直播模式（LL-HLS）</strong>
+                <span>缩短与实时播出的缓冲延迟，弱网下可关闭以减少卡顿</span>
+              </div>
+              <span class="switch-label"><input type="checkbox" id="pref-lowlatency"><span class="switch-track"></span></span>
+            </label>
+            <label class="pref-row">
+              <div>
+                <strong>自动隐藏播放器控制栏</strong>
+                <span>观看时鼠标静止 3 秒后自动隐藏底部浮层</span>
+              </div>
+              <span class="switch-label"><input type="checkbox" id="pref-autohide"><span class="switch-track"></span></span>
+            </label>
+            <label class="pref-row">
+              <div>
+                <strong>默认进入剧场模式</strong>
+                <span>打开工具时自动收起两侧抽屉，画面居中铺满</span>
+              </div>
+              <span class="switch-label"><input type="checkbox" id="pref-theater"><span class="switch-track"></span></span>
+            </label>
+          </div>
+
+          <div class="pref-card">
+            <h3>央视频取流解析接口</h3>
+            <p class="pref-desc">卫视官方取流线路（<code>cctv-live</code>）与「官方目录选台」需要连接 BookStark 匿名元数据接口；留空时自动跟随当前 BookStark 站点。</p>
+            <label class="field-group">
+              <span>服务地址（可选，默认自动检测）</span>
+              <input id="pref-api-base" type="url" placeholder="例如：https://cloud.vs2010wy.top">
+            </label>
+            <div class="pref-actions">
+              <button type="button" class="primary-btn" id="btn-save-prefs">保存偏好</button>
+              <span class="muted-hint" id="pref-save-hint"></span>
+            </div>
+          </div>
+
+          <div class="pref-card">
+            <h3>配置备份与恢复</h3>
+            <p class="pref-desc">你的自定义线路、PID/streamId、全球 M3U 订阅地址、收藏频道与播放偏好均保存在当前工具私有空间中，可随时导出 JSON 备份。</p>
+            <div class="pref-actions">
+              <button type="button" class="outline-btn" id="btn-export-config">导出配置 JSON</button>
+              <label class="outline-btn file-btn">
+                导入配置 JSON
+                <input type="file" id="input-import-config" accept=".json,application/json" hidden>
+              </label>
+              <button type="button" class="danger-btn" id="btn-reset-all">重置全部自定义配置</button>
+            </div>
+          </div>
+
+          <div class="pref-card">
+            <h3>键盘快捷键</h3>
+            <div class="shortcut-list">
+              <div><kbd>↑</kbd> / <kbd>↓</kbd><span>上一台 / 下一台</span></div>
+              <div><kbd>Space</kbd><span>播放 / 暂停</span></div>
+              <div><kbd>M</kbd><span>静音切换</span></div>
+              <div><kbd>F</kbd><span>全屏切换</span></div>
+              <div><kbd>T</kbd><span>剧场模式</span></div>
+              <div><kbd>E</kbd><span>展开 / 收起节目单</span></div>
+              <div><kbd>S</kbd><span>打开 / 关闭频道与源管理</span></div>
+              <div><kbd>Esc</kbd><span>返回观看 / 关闭弹窗</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== DIALOG: OFFICIAL DIRECTORY PICKER ==================== -->
+    <dialog id="modal-directory" class="app-dialog" aria-labelledby="dir-title">
+      <div class="dialog-head">
+        <h3 id="dir-title">从央视频官方目录选择</h3>
+        <button type="button" class="icon-btn" id="btn-dir-close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <div class="dir-toolbar">
+          <input id="dir-search" type="search" placeholder="搜索官方台名（如 浙江、湖南、CCTV）…" autocomplete="off">
+          <label class="outline-btn file-btn">
+            导入本地 PG00000004
+            <input type="file" id="dir-file-input" hidden>
+          </label>
+        </div>
+        <p class="muted-sub" id="dir-status">正在读取官方目录…</p>
+        <div class="dir-table-wrap" id="dir-table-wrap" hidden>
+          <table class="dir-table">
+            <thead>
+              <tr><th>频道名称</th><th>PID</th><th>streamId</th><th>操作</th></tr>
+            </thead>
+            <tbody id="dir-rows"></tbody>
+          </table>
+        </div>
+        <p class="muted-hint" style="margin-top:10px">如在线读取受网络限制，可浏览器打开 <a href="https://capi.yangshipin.cn/api/oms/pc/page/PG00000004" target="_blank" rel="noopener noreferrer">官方目录原文件</a> 保存后点击上方「导入本地」。</p>
+      </div>
+    </dialog>
+
+    <!-- ==================== DIALOG: CONFIG HELP ==================== -->
+    <dialog id="modal-help" class="app-dialog" aria-labelledby="help-title">
+      <div class="dialog-head">
+        <h3 id="help-title">频道与源管理帮助</h3>
+        <button type="button" class="icon-btn" id="btn-help-close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="dialog-body help-content">
+        <h4>1. 央视 / 卫视线路优先级</h4>
+        <p>排在第 1 位的是首选线路，其余按顺序作为备用线路。播放失败时（若开启自动切备），播放器会自动无缝切到下一条可用线路。</p>
+        <h4>2. 更新央视频编号（PID &amp; streamId）</h4>
+        <p>展开央视频取流线路，可点击「从官方目录选择」一键填入最新的 PID 与 streamId，或手动填写 1～19 位正整数编号，然后点击「验证当前线路」即时试播确认画面与台标。</p>
+        <h4>3. 添加自定义 HTTPS 直链</h4>
+        <p>点击「+ 添加 HTTPS 直链」可为任意频道补充自定义 <code>.m3u8</code> 源，并可设为首选或调整顺序。</p>
+        <h4>4. 全球电视 M3U 订阅</h4>
+        <p>在「全球电视 M3U 订阅」页可配置任意公网 HTTPS M3U/M3U8 列表或导入本地 <code>.m3u</code> 文件。解析与缓存均保存在你的私有工具空间中，拉取失败时自动保留上次成功频道列表。</p>
+      </div>
+    </dialog>
+
+    <!-- Toast container -->
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  </div>
+
+  <script src="lib/hls.min.js"></script>
+  <script src="lib/ysp-ts.js"></script>
+  <script src="lib/live-transform-loader.js"></script>
+  <script src="lib/cctv-resolver.js"></script>
+  <script src="lib/resolvers.js"></script>
+  <script src="m3u.js"></script>
+  <script src="ysp-directory.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

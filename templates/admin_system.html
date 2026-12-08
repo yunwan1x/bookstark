@@ -219,7 +219,6 @@
         box-shadow: 0 0 0 2px var(--color-focus-ring);
     }
     </style>
-<link rel="stylesheet" href="/static/css/admin-tv.css?v={{assetVer "/static/css/admin-tv.css"}}">
 {{template "head-assets" .}}
 <link rel="stylesheet" href="/static/css/news.css?v={{assetVer "/static/css/news.css"}}">
 </head>
@@ -240,7 +239,6 @@
                     <button role="tab" aria-selected="false" aria-controls="panel-settings" id="tab-settings" onclick="switchTab('settings')" class="tab-btn flex-1">
                         <i class="fa-solid fa-sliders" style="margin-right:4px"></i>{{call .T "admin.tab.settings"}}
                     </button>
-                    <button role="tab" aria-selected="false" aria-controls="panel-tv" id="tab-tv" onclick="switchTab('tv')" class="tab-btn flex-1"><i class="fa-solid fa-tv"></i> 电视直播</button>
                     <button role="tab" aria-selected="false" aria-controls="panel-news" id="tab-news" onclick="switchTab('news')" class="tab-btn flex-1"><i class="fa-solid fa-rss"></i> {{call .T "news.sources"}}</button>
                     <button role="tab" aria-selected="false" aria-controls="panel-ai" id="tab-ai" onclick="switchTab('ai')" class="tab-btn flex-1">
                         <i class="fa-solid fa-wand-magic-sparkles" style="margin-right:4px"></i>{{call .T "admin.tab.ai"}}
@@ -286,47 +284,6 @@
                 </div>
 
                 <!-- 系统参数 -->
-                <section id="panel-tv" role="tabpanel" aria-labelledby="tab-tv" class="hidden">
-                    <div class="tv-page-head"><h2>电视直播</h2><button type="button" class="tv-link" id="tv-help"><i class="fa-solid fa-book-open"></i> 配置帮助</button></div>
-                    <div class="tv-subtabs" role="tablist" aria-label="直播类型">
-                        <button id="tv-domestic-tab" role="tab" aria-selected="true" aria-controls="tv-domestic" class="chosen">央视 / 卫视</button>
-                        <button id="tv-world-tab" role="tab" aria-selected="false" aria-controls="tv-world" tabindex="-1">世界电视</button>
-                    </div>
-                    <div id="tv-domestic" role="tabpanel" aria-labelledby="tv-domestic-tab">
-                    <div class="tv-work">
-                        <aside class="tv-side">
-                            <label class="tv-search"><i class="fa-solid fa-magnifying-glass"></i><input id="tv-search" type="search" placeholder="搜索频道" aria-label="搜索频道名称或拼音"></label>
-                            <div id="tv-filters" aria-label="频道分类"></div><div id="tv-list" aria-label="频道列表"></div>
-                        </aside>
-                        <section class="tv-editor">
-                            <header class="tv-title"><i class="fa-solid fa-tv" aria-hidden="true"></i><h3 id="tv-name">频道设置</h3></header>
-                            <div class="tv-section"><div class="tv-heading"><h4>播放线路</h4><button type="button" class="tv-link" id="tv-add" disabled>＋ 添加线路</button></div><div id="tv-lines"></div></div>
-                            <div class="tv-validation"><div id="tv-preview"></div><p id="tv-status" role="status" aria-live="polite">正在读取频道…</p><button type="button" id="tv-verify" disabled>验证线路</button></div>
-                        </section>
-                        <footer class="tv-footer"><button type="button" id="tv-reset" disabled>恢复该频道默认设置</button><small id="tv-dirty"></small><button type="button" class="tv-primary" id="tv-save" disabled>保存更改</button></footer>
-                    </div>
-                    </div>
-                    {{template "admin-world-tv" .}}
-                    <dialog id="tv-help-dialog" aria-labelledby="tv-help-title"><div class="tv-heading"><h3 id="tv-help-title">配置帮助</h3><form method="dialog"><button aria-label="关闭">×</button></form></div>
-                        <p>选择频道，展开要更新的线路。排在第一位的是首选，其余按顺序备用。</p>
-                        <h4>世界电视</h4><p>在世界电视子页保存公网 HTTPS 订阅地址和拉取周期，然后点「立即拉取」。左侧可搜索频道、按国家或地区筛选，右侧查看来源并试播。关闭页面不影响服务器定时执行。拉取失败保留已有列表。</p>
-                        <h4>更新央视频频道编号</h4><p>在央视频线路点「从官方列表选择」，按台名找到频道，点「选用」同时填入 PID 和 streamId。你也可以手动输入两个编号。</p>
-                        <h4>添加播放地址</h4><p>点「添加线路」，填写浏览器可直接播放的 HTTPS 地址。在「线路操作」里可以调整顺序或移除线路。</p>
-                        <h4>核对并保存</h4><p>点「验证线路」核对画面和台标，再点「保存更改」。保存只影响当前频道。</p>
-                        <details class="mt-2">
-                                            <summary class="cursor-pointer">列表链接变了，或想在浏览器里直接查编号？</summary>
-                                            <p>在电脑 Chrome 或 Edge 打开央视频「电视」，按 F12，点「网络（Network）」并刷新。导航请求 <code>GET /api/oms/pc/navigation/home_top_nav</code> 给出「电视」的页面 ID。筛选 <code>/api/oms/pc/page/</code>，找打开「电视」时加载的频道列表请求（本次为 <code>GET /api/oms/pc/page/PG00000004</code>），右键在新标签页打开并保存，再回到上面读取。</p>
-                                            <p class="mt-2">也可以在「网络」筛选 <code>get_live_info</code>，再点击目标台播放。点最新的 <code>POST /v1/player/get_live_info</code>，进入「载荷（Payload）」：<code>livepid</code> 对应本页 PID，<code>cnlid</code> 对应 streamId。如果没看到请求，保持网络面板打开，切到别台再切回来。</p>
-                                            <p class="mt-2">频道列表提供的是编号。播放时 BookStark 用这两个编号取当前地址，播放器再连接视频 CDN。响应里的 <code>playurl</code> 可能过期，这里的两个框只填数字。</p>
-                                        </details>
-                    </dialog>
-                    <dialog id="tv-directory" aria-labelledby="tv-directory-title"><div class="tv-heading"><h3 id="tv-directory-title">从官方列表选择</h3><form method="dialog"><button aria-label="关闭">×</button></form></div>
-                        <input id="ysp-list-filter" type="search" placeholder="搜索官方台名" aria-label="搜索官方台名">
-                        <p id="ysp-list-result" role="status"></p>
-                        <div id="ysp-list-box" hidden><table><thead><tr><th>频道</th><th>PID</th><th>streamId</th><th></th></tr></thead><tbody id="ysp-list-rows"></tbody></table></div>
-                        <details><summary>手动导入官方列表</summary><p><a href="https://capi.yangshipin.cn/api/oms/pc/page/PG00000004" target="_blank" rel="noopener">下载官方列表</a>后选择原文件。</p><input type="file" id="ysp-list-file" aria-label="官方频道列表文件"></details>
-                    </dialog>
-                </section>
                 <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" class="bg-white rounded-b-lg shadow-sm p-4 sm:p-5 hidden">
                     <form id="settingsForm" onsubmit="saveSettings(event)">
                         <div class="ai-action-sections">
@@ -1131,9 +1088,6 @@
     </main>
     {{template "footer" .}}
     <script defer src="/static/js/admin-news.js?v={{assetVer "/static/js/admin-news.js"}}"></script>
-    <script defer src="/static/js/admin-world-tv.js?v={{assetVer "/static/js/admin-world-tv.js"}}"></script>
-    <script defer src="/static/js/admin-tv.js?v={{assetVer "/static/js/admin-tv.js"}}"></script>
-    <script src="/static/js/ysp-directory-help.js?v=2" defer></script>
 <script>
     var memberPage = 1;
     var memberPageSize = 20;
@@ -1145,7 +1099,7 @@
     function switchTab(tab, opts) {
         opts = opts || {};
         if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('tab', tab);
-        var tabs = ['members', 'comments', 'settings', 'tv', 'news', 'ai', 'data'];
+        var tabs = ['members', 'comments', 'settings', 'news', 'ai', 'data'];
         tabs.forEach(function(t) {
             var panel = document.getElementById('panel-' + t);
             var btn = document.getElementById('tab-' + t);
@@ -1158,7 +1112,7 @@
                 }
             }
         });
-        document.querySelector('.admin-system-content').style.setProperty('--admin-content-width',(tab==='tv'||tab==='news')?'1220px':'960px');
+        document.querySelector('.admin-system-content').style.setProperty('--admin-content-width',(tab==='news')?'1220px':'960px');
         window.dispatchEvent(new CustomEvent('admin-tab',{detail:tab}));
         if (tab === 'data') {
             loadApprovedMembers();
@@ -1701,10 +1655,9 @@
     // Initial load
     (function() {
         if (!window.BookStarkTabURL) return;
-        var tab = window.BookStarkTabURL.get('tab', ['members', 'comments', 'settings', 'tv', 'news', 'ai', 'data'], '');
+        var tab = window.BookStarkTabURL.get('tab', ['members', 'comments', 'settings', 'news', 'ai', 'data'], '');
         var aiTab = window.BookStarkTabURL.get('aiTab', ['base', 'prompts', 'actions'], '');
         if (aiTab && tab !== 'ai') tab = 'ai';
-        if (location.hash==='#official-channel-settings') tab='tv';
         if (tab) switchTab(tab, { updateUrl: false });
         if (aiTab) switchAITab(aiTab, { updateUrl: false });
     })();

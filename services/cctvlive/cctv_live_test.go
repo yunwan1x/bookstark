@@ -99,7 +99,7 @@ func TestValidationAndCache(t *testing.T) {
 		calls.Add(1)
 		return Result{"https://cdn.test/live.m3u8", "ysp-tea"}, nil
 	}, time.Second)
-	for _, q := range []string{"", "?channel=other", "?channel=cctv8k&url=http://localhost", "?channel=cctv8k&channel=cctv164k", "?channel=cctv8k&bad=%zz"} {
+	for _, q := range []string{"", "?channel=other", "?channel=cctv8k&url=http://localhost", "?channel=cctv8k&channel=cctv164k", "?channel=cctv8k&bad=%zz", "?channel=cctv8k&pid=abc&streamId=123", "?channel=cctv8k&pid=123"} {
 		if w := req(h, "/api/cctv-live/resolve"+q); w.Code != 400 {
 			t.Fatal(w.Code)
 		}
@@ -115,6 +115,12 @@ func TestValidationAndCache(t *testing.T) {
 	}
 	if calls.Load() != 1 {
 		t.Fatal("cache miss")
+	}
+	if w := req(h, "/api/cctv-live/resolve?channel=zjws&pid=600002520&streamId=2024054703"); w.Code != 200 {
+		t.Fatalf("custom pid/streamId expected 200, got %d", w.Code)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("expected 2 upstream calls, got %d", calls.Load())
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("POST", "/api/cctv-live/resolve", nil))

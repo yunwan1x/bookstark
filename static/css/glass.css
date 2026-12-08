@@ -482,7 +482,7 @@ html[data-theme-style="glass"][data-theme="light"] :is(.preview-ai-panel,.home-a
 
 /* Floating drawers and native dialogs must not inherit translucent page-card
    paint. State selectors keep ordinary desktop sidebars unchanged. */
-html[data-theme-style="glass"][data-theme="light"] :is(.mobile-drawer,.task-mobile-drawer,.bm-drawer,#sidebar.drawer-open,.local-tools-sidebar.is-open,body.topic-mobile-topic-open .topic-rail,.share-comments-panel,#panel-tv dialog) {
+html[data-theme-style="glass"][data-theme="light"] :is(.mobile-drawer,.task-mobile-drawer,.bm-drawer,#sidebar.drawer-open,.local-tools-sidebar.is-open,body.topic-mobile-topic-open .topic-rail,.share-comments-panel) {
   background:var(--glass-floating-fill),var(--glass-floating-base)!important;
   color:var(--color-text); border-color:var(--glass-floating-rim)!important;
   box-shadow:var(--glass-floating-shadow)!important;

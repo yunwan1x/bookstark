@@ -90,8 +90,6 @@ func main() {
 	defer notificationService.Stop()
 	stopNews := services.StartNewsScheduler()
 	defer stopNews()
-	stopWorldTV := services.WorldTV().Start(func(err error) { log.Printf("world television sync: %v", err) })
-	defer stopWorldTV()
 
 	addr := fmt.Sprintf(":%s", conf.App.Port)
 	log.Printf("BookStark %s (commit: %s, go: %s, built: %s)", "dev", gitCommit, goVersion, buildTime)
