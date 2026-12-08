@@ -371,77 +371,121 @@ impl Pan115Backend {
         Ok(v)
     }
 
+    async fn list_page(
+        &mut self,
+        cid: &str,
+        offset: i64,
+        limit: i64,
+        cancel: &CancelToken,
+    ) -> Result<(Vec<Entry115>, i64)> {
+        let mut page_items = Vec::new();
+        if self.is_open {
+            let url = format!(
+                "{OPEN_BASE}/open/ufile/files?cid={}&limit={limit}&offset={offset}&show_dir=1&cur=1",
+                url_encode_path_segment(cid)
+            );
+            let v = self.open_request("GET", &url, None, cancel).await?;
+            let arr = v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();
+            let count = arr.len() as i64;
+            for item in arr {
+                let fc = item.get("fc").and_then(|x| x.as_str()).unwrap_or("1");
+                let is_dir = fc == "0";
+                let name = item.get("fn").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                if name.is_empty() {
+                    continue;
+                }
+                page_items.push(Entry115 {
+                    fid: item.get("fid").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    name,
+                    is_dir,
+                    size: if is_dir { -1 } else { item.get("fs").and_then(|x| x.as_i64()).unwrap_or(0) },
+                    pick_code: item.get("pc").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    mtime: item.get("upt").and_then(|x| x.as_i64()).unwrap_or(0),
+                });
+            }
+            Ok((page_items, count))
+        } else {
+            let query = format!(
+                "aid=1&cid={}&o=file_name&asc=1&offset={offset}&show_dir=1&limit={limit}&snap=0&natsort=1&format=json",
+                url_encode_path_segment(cid)
+            );
+            let url = format!("{WEB_BASE}/files?{query}");
+            let mut v = self.web_request("GET", &url, None, cancel).await?;
+            let err_no = v
+                .get("errNo")
+                .or_else(|| v.get("errno"))
+                .and_then(|x| x.as_i64())
+                .unwrap_or(0);
+            if err_no == 20130827 {
+                let alt_url = format!("https://aps.115.com/natsort/files.php?{query}");
+                v = self.web_request("GET", &alt_url, None, cancel).await?;
+            }
+            let arr = v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();
+            let count = arr.len() as i64;
+            for item in arr {
+                let name = item.get("n").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                if name.is_empty() {
+                    continue;
+                }
+                let fid_opt = item.get("fid").and_then(|x| x.as_str()).filter(|s| !s.is_empty());
+                let is_dir = fid_opt.is_none();
+                let id = fid_opt
+                    .or_else(|| item.get("cid").and_then(|x| x.as_str()))
+                    .unwrap_or("")
+                    .to_string();
+                page_items.push(Entry115 {
+                    fid: id,
+                    name,
+                    is_dir,
+                    size: if is_dir { -1 } else { item.get("s").and_then(|x| x.as_i64()).unwrap_or(0) },
+                    pick_code: item.get("pc").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    mtime: item
+                        .get("te")
+                        .and_then(|x| x.as_str().and_then(|s| s.parse().ok()).or_else(|| x.as_i64()))
+                        .unwrap_or(0),
+                });
+            }
+            Ok((page_items, count))
+        }
+    }
+
     async fn list_by_cid(&mut self, cid: &str, cancel: &CancelToken) -> Result<Vec<Entry115>> {
         let mut out = Vec::new();
         let mut offset = 0i64;
-        let limit = 200i64;
+        let limit = if self.is_open { 200i64 } else { 1000i64 };
         for _page in 0..20 {
-            if self.is_open {
-                let url = format!(
-                    "{OPEN_BASE}/open/ufile/files?cid={}&limit={limit}&offset={offset}&show_dir=1&cur=1",
-                    url_encode_path_segment(cid)
-                );
-                let v = self.open_request("GET", &url, None, cancel).await?;
-                let arr = v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();
-                let count = arr.len() as i64;
-                for item in arr {
-                    let fc = item.get("fc").and_then(|x| x.as_str()).unwrap_or("1");
-                    let is_dir = fc == "0";
-                    let name = item.get("fn").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    if name.is_empty() {
-                        continue;
-                    }
-                    out.push(Entry115 {
-                        fid: item.get("fid").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        name,
-                        is_dir,
-                        size: if is_dir { -1 } else { item.get("fs").and_then(|x| x.as_i64()).unwrap_or(0) },
-                        pick_code: item.get("pc").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        mtime: item.get("upt").and_then(|x| x.as_i64()).unwrap_or(0),
-                    });
-                }
-                if count < limit {
-                    break;
-                }
-                offset += limit;
-            } else {
-                let url = format!(
-                    "{WEB_BASE}/files?aid=1&cid={}&o=file_name&asc=1&offset={offset}&show_dir=1&limit={limit}&snap=0&natsort=1&format=json",
-                    url_encode_path_segment(cid)
-                );
-                let v = self.web_request("GET", &url, None, cancel).await?;
-                let arr = v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();
-                let count = arr.len() as i64;
-                for item in arr {
-                    let name = item.get("n").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    if name.is_empty() {
-                        continue;
-                    }
-                    let fid_opt = item.get("fid").and_then(|x| x.as_str()).filter(|s| !s.is_empty());
-                    let is_dir = fid_opt.is_none();
-                    let id = fid_opt
-                        .or_else(|| item.get("cid").and_then(|x| x.as_str()))
-                        .unwrap_or("")
-                        .to_string();
-                    out.push(Entry115 {
-                        fid: id,
-                        name,
-                        is_dir,
-                        size: if is_dir { -1 } else { item.get("s").and_then(|x| x.as_i64()).unwrap_or(0) },
-                        pick_code: item.get("pc").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        mtime: item
-                            .get("te")
-                            .and_then(|x| x.as_str().and_then(|s| s.parse().ok()).or_else(|| x.as_i64()))
-                            .unwrap_or(0),
-                    });
-                }
-                if count < limit {
-                    break;
-                }
-                offset += limit;
+            let (page_items, count) = self.list_page(cid, offset, limit, cancel).await?;
+            out.extend(page_items);
+            if count < limit {
+                break;
             }
+            offset += limit;
         }
         Ok(out)
+    }
+
+    async fn find_child_in_cid(
+        &mut self,
+        cid: &str,
+        name: &str,
+        want_dir: Option<bool>,
+        cancel: &CancelToken,
+    ) -> Result<Option<Entry115>> {
+        let mut offset = 0i64;
+        let limit = if self.is_open { 200i64 } else { 1000i64 };
+        for _page in 0..20 {
+            let (page_items, count) = self.list_page(cid, offset, limit, cancel).await?;
+            if let Some(found) = page_items.into_iter().find(|e| {
+                e.name == name && want_dir.map(|wd| e.is_dir == wd).unwrap_or(true)
+            }) {
+                return Ok(Some(found));
+            }
+            if count < limit {
+                break;
+            }
+            offset += limit;
+        }
+        Ok(None)
     }
 
     async fn resolve_entry(&mut self, rel: &str, want_dir: Option<bool>, cancel: &CancelToken) -> Result<Entry115> {
@@ -460,20 +504,8 @@ impl Pan115Backend {
         let mut cur_cid = self.root_cid.clone();
         for (i, part) in parts.iter().enumerate() {
             let is_last = i + 1 == parts.len();
-            let list = self.list_by_cid(&cur_cid, cancel).await?;
-            let found = list.into_iter().find(|e| {
-                if e.name != *part {
-                    return false;
-                }
-                if !is_last {
-                    e.is_dir
-                } else if let Some(wd) = want_dir {
-                    e.is_dir == wd
-                } else {
-                    true
-                }
-            });
-            let Some(entry) = found else {
+            let dir_filter = if !is_last { Some(true) } else { want_dir };
+            let Some(entry) = self.find_child_in_cid(&cur_cid, part, dir_filter, cancel).await? else {
                 return Err(EngineError::NotFound);
             };
             if is_last {
@@ -488,8 +520,7 @@ impl Pan115Backend {
         let full = join_path(&self.root_prefix, rel);
         let mut cur_cid = self.root_cid.clone();
         for part in full.split('/').filter(|s| !s.is_empty()) {
-            let list = self.list_by_cid(&cur_cid, cancel).await?;
-            if let Some(dir) = list.into_iter().find(|e| e.is_dir && e.name == part) {
+            if let Some(dir) = self.find_child_in_cid(&cur_cid, part, Some(true), cancel).await? {
                 cur_cid = dir.fid;
                 continue;
             }

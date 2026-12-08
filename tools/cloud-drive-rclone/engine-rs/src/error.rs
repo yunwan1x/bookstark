@@ -28,12 +28,17 @@ impl EngineError {
                     "BookStark TCP 桥接连接失败，请检查桥接权限及远端地址".to_string()
                 } else if lower.contains("timeout") || lower.contains("timed out") {
                     "连接超时，请检查网络或远端地址".to_string()
-                } else if lower.contains("certificate")
-                    || lower.contains("tls")
+                } else if lower.contains("invalidcertificate")
+                    || lower.contains("invalid certificate")
+                    || lower.contains("unknownissuer")
+                    || lower.contains("unknown issuer")
+                    || lower.contains("notvalidforname")
+                    || lower.contains("certificate")
                     || lower.contains("x509")
-                    || lower.contains("invalidcert")
                 {
                     "无法验证远端的 TLS 证书".to_string()
+                } else if lower.contains("tls handshake") || lower.contains("tls stream") || lower.contains("tls decrypt") {
+                    format!("TLS 安全连接异常：{raw}")
                 } else if lower.contains("host key") {
                     "SFTP 主机公钥校验失败".to_string()
                 } else if lower.contains("invalid_grant") {
