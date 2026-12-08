@@ -5,12 +5,15 @@
 ## 安全模型（双层加密）
 
 1. **前端主密码锁（零知识端到端加密）**：
-   - 使用浏览器原生 Web Crypto API：`PBKDF2-HMAC-SHA256`（600,000 次迭代 + 随机 16 字节 Salt）派生 256 位密钥，每次写入使用新的随机 12 字节 IV 进行 `AES-256-GCM` 认证加密。
+   - `PBKDF2-HMAC-SHA256` 使用随机 16 字节盐和 600,000 次迭代派生 256 位密钥，每次写入使用新的随机 12 字节 IV 进行 `AES-256-GCM` 认证加密。
+   - 安全上下文优先使用原生 Web Crypto。局域网 HTTP 使用随包提供的 Noble Ciphers 和 Noble Hashes，盐和 IV 仍由浏览器的 `crypto.getRandomValues` 生成。
    - 主密码与派生密钥仅存在于当前页面内存中，绝不写入 `localStorage`、数据库或网络日志。
    - 支持手动「立即锁定」（`Ctrl/Cmd + Shift + L`）、可配置空闲自动锁定，以及重新生成 Salt/IV 更换主密码。
 2. **工作区加密存储与备份**：
    - 密文信封通过 `BookStark.secrets` 存入当前工作区加密凭据目录（服务端额外执行 AES-256-GCM 加密，多端自动同步）。
    - 支持通过 `BookStark.files` 在 `backups/` 保存加密快照，以及导出/恢复 `.bsvault.json` 加密文件（始终保留前端主密码密文）。
+
+普通 HTTP 可被网络中的其他设备篡改。页面在非安全上下文中会提示仅在受信任的内网使用。工具中的摄像头访问仍取决于浏览器的安全上下文和授权，选图和粘贴导入继续可用。
 
 ## 核心功能
 
@@ -31,4 +34,11 @@ node --test tools/vault-2fa/tests/vault_core_test.cjs
 
 # 构建可上传到 BookStark 工具市场的 ZIP 包
 python3 tools/vault-2fa/build.py --output ../artifacts/vault-2fa
+```
+
+如需更新随包提供的加密兼容脚本，使用锁定的 npm 依赖重新生成，再运行核心测试。常规打包直接使用仓库中的产物。
+
+```bash
+npm --prefix tools/vault-2fa/compat ci
+npm --prefix tools/vault-2fa/compat run build
 ```

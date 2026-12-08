@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const VaultCrypto = require('../web/vault-crypto.js');
 const VaultImport = require('../web/vault-import.js');
 
@@ -71,6 +74,55 @@ test('Frontend master password PBKDF2 + AES-256-GCM encrypt/decrypt and wrong pa
   assert.notEqual(env2.iv, envelope.iv);
   const decrypted2 = await VaultCrypto.decryptVault(env2, 'MyMaster#2026');
   assert.deepEqual(decrypted2.data, payload);
+});
+
+test('HTTP crypto matches native vaults and all supported TOTP algorithms', async () => {
+  const context = vm.createContext({
+    atob, btoa, TextEncoder, TextDecoder, Uint8Array, setTimeout,
+    crypto: { getRandomValues: crypto.getRandomValues.bind(crypto) },
+  });
+  for (const relative of ['../vendor/vault-crypto-compat.js', '../web/vault-crypto.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, relative), 'utf8'), context);
+  }
+  const httpCrypto = context.VaultCrypto;
+  assert.equal(httpCrypto.isAvailable(), true);
+
+  const password = '测试兼容#2026';
+  const payload = { v: 1, entries: [{ id: 'old', title: '原有凭据', password: 'only-in-ciphertext' }] };
+  const native = await VaultCrypto.encryptVault(payload, password, { iterations: 100000 });
+  const unlocked = await httpCrypto.decryptVault(JSON.stringify(native.envelope), password);
+  assert.equal(JSON.stringify(unlocked.data), JSON.stringify(payload));
+
+  unlocked.data.entries[0].title = '内网修改';
+  const saved = await httpCrypto.encryptVaultWithKey(unlocked.data, unlocked.key, unlocked.meta);
+  assert.notEqual(saved.iv, native.envelope.iv);
+  assert.equal(saved.salt, native.envelope.salt);
+  assert.equal(JSON.stringify(saved).includes('only-in-ciphertext'), false);
+  assert.equal((await VaultCrypto.decryptVault(saved, password)).data.entries[0].title, '内网修改');
+
+  const newVault = await httpCrypto.encryptVault(payload, password, { iterations: 100000 });
+  assert.deepEqual((await VaultCrypto.decryptVault(newVault.envelope, password)).data, payload);
+  await assert.rejects(httpCrypto.decryptVault(saved, 'Incorrect'), /wrong_password/);
+  const tampered = VaultCrypto.base64ToBytes(saved.ct);
+  tampered[tampered.length - 1] ^= 1;
+  await assert.rejects(
+    httpCrypto.decryptVault({ ...saved, ct: VaultCrypto.bytesToBase64(tampered) }, password),
+    /wrong_password/
+  );
+
+  const vectors = [
+    ['SHA-1', '12345678901234567890', '94287082'],
+    ['SHA-256', '12345678901234567890123456789012', '46119246'],
+    ['SHA-512', '1234567890123456789012345678901234567890123456789012345678901234', '90693936'],
+  ];
+  for (const [algorithm, secret, expected] of vectors) {
+    const encoded = VaultCrypto.base32Encode(new TextEncoder().encode(secret));
+    assert.equal(await httpCrypto.generateTOTP(encoded, { algorithm, digits: 8, timestamp: 59000 }), expected);
+  }
+
+  context.crypto = {};
+  assert.equal(httpCrypto.isAvailable(), false);
+  await assert.rejects(httpCrypto.encryptVault(payload, password), /secure_random_unavailable/);
 });
 
 test('Strong password generator respects constraints', () => {

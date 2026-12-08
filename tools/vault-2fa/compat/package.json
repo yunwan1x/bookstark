@@ -1,0 +1,14 @@
+{
+  "name": "bookstark-vault-crypto-compat",
+  "private": true,
+  "scripts": {
+    "build": "esbuild crypto.js --bundle --platform=browser --format=iife --global-name=VaultCryptoCompat --target=es2020 --minify --legal-comments=none --banner:js='/* Generated from compat/crypto.js. See LICENSE-noble-ciphers.txt and LICENSE-noble-hashes.txt. */' --outfile=../vendor/vault-crypto-compat.js"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "2.5.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

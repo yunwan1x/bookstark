@@ -55,8 +55,8 @@
       clipCleared: '已清空剪贴板',
       clipClearFailed: '浏览器未能清空剪贴板，请手动清除或复制其他内容覆盖。',
       copyFailed: '浏览器未能访问剪贴板，请手动选择并复制内容。',
-      vaultNeedsSecureContext: '当前页面不在安全上下文，浏览器未提供密码箱所需的 Web Crypto。请通过 HTTPS 打开工作区以创建、解锁或恢复密码箱。',
-      vaultCryptoUnavailable: '当前浏览器未提供密码箱所需的 Web Crypto 加密功能。请在支持 Web Crypto 的浏览器中打开。',
+      vaultHttpNotice: '当前通过 HTTP 访问。密码库仍在本机加密，HTTP 传输可被篡改。请仅在受信任的内网使用。',
+      vaultCryptoUnavailable: '密码箱所需的加密功能或安全随机数不可用。请重新加载，或使用支持 Web Crypto 的浏览器打开。',
       issueWeak: '弱密码',
       issueReused: '重复密码',
       issueExpired: '已过期',
@@ -245,8 +245,8 @@
       clipCleared: 'Clipboard cleared',
       clipClearFailed: 'The browser could not clear the clipboard. Clear it manually or copy something else to overwrite it.',
       copyFailed: 'The browser could not access the clipboard. Select and copy the content manually.',
-      vaultNeedsSecureContext: 'This page is not in a secure context, so the browser does not provide Web Crypto. Open the workspace over HTTPS to create, unlock, or restore a vault.',
-      vaultCryptoUnavailable: 'This browser does not provide the Web Crypto features required by the vault. Open it in a browser that supports Web Crypto.',
+      vaultHttpNotice: 'You are accessing the workspace over HTTP. Vault data is still encrypted locally. HTTP traffic can be tampered with. Use this mode only on a trusted local network.',
+      vaultCryptoUnavailable: 'The encryption features or secure random generator required by the vault are unavailable. Reload or open it in a browser that supports Web Crypto.',
       issueWeak: 'Weak password',
       issueReused: 'Reused password',
       issueExpired: 'Expired',
@@ -603,13 +603,13 @@
   }
 
   function vaultCryptoError() {
-    if (window.isSecureContext === false) return 'vaultNeedsSecureContext';
-    if (!globalThis.crypto?.subtle) return 'vaultCryptoUnavailable';
+    if (!VaultCrypto.isAvailable()) return 'vaultCryptoUnavailable';
     return '';
   }
 
   function renderLockModeUI() {
     const cryptoError = vaultCryptoError();
+    $('vaultHttpNotice').hidden = Boolean(cryptoError) || window.isSecureContext !== false;
     $('vaultCryptoNotice').hidden = !cryptoError;
     $('vaultCryptoNotice').textContent = cryptoError ? t(cryptoError) : '';
     $('lockForm').hidden = Boolean(cryptoError);
@@ -663,6 +663,7 @@
     stopCamera();
     closeAllModals();
     clearClipboardNow(false);
+    state.derivedKey?.fill?.(0);
     state.derivedKey = null;
     state.cryptoMeta = null;
     state.vault = null;
@@ -2145,6 +2146,7 @@
       await VaultCrypto.decryptVault(state.rawEnvelope, oldPwd);
       const next = await VaultCrypto.encryptVault(state.vault, newPwd);
       await saveEncryptedEnvelope(next.envelope);
+      state.derivedKey?.fill?.(0);
       state.derivedKey = next.key;
       state.cryptoMeta = next.meta;
       $('oldMasterInput').value = '';

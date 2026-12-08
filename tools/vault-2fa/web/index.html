@@ -31,6 +31,10 @@
           密码箱在浏览器本地使用 PBKDF2-SHA256 与 AES-256-GCM 加密后同步至当前工作区，服务端不保存明文与主密码。
         </p>
 
+        <div id="vaultHttpNotice" class="warn-box" role="status" hidden>
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+          <span data-i18n="vaultHttpNotice"></span>
+        </div>
         <p id="vaultCryptoNotice" class="form-error" role="alert" hidden></p>
         <form id="lockForm" autocomplete="off">
           <div class="field">
@@ -699,6 +703,7 @@
 
     <script src="jsQR.js"></script>
     <script src="qrcode.js"></script>
+    <script src="vault-crypto-compat.js"></script>
     <script src="vault-crypto.js"></script>
     <script src="vault-import.js"></script>
     <script src="app.js"></script>
