@@ -23,6 +23,8 @@
 <button type="button" class="bs-action-menu-item" id="toolRuntimeExport" role="menuitem" disabled><i class="fa-solid fa-download" aria-hidden="true"></i>{{call .T "market.export"}}</button>
 <button type="button" class="bs-action-menu-item" id="toolRuntimeExportPackage" role="menuitem" hidden><i class="fa-solid fa-file-zipper" aria-hidden="true"></i>{{call .T "market.export_package"}}</button>
 <a class="bs-action-menu-item" id="toolRuntimeNewTab" role="menuitem" href="/tools/run/{{.ToolID}}" target="_blank" rel="noopener noreferrer" hidden><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>{{call .T "market.run_new_tab"}}</a>
+<div class="bs-action-menu-sep" role="separator"></div>
+<button type="button" class="bs-action-menu-item bs-action-menu-item-danger" id="toolRuntimeClearData" role="menuitem" disabled><i class="fa-solid fa-trash-can" aria-hidden="true"></i>{{call .T "market.run_clear_data"}}</button>
 </div></div>
 </div>
 <div class="tool-runtime-save-error" id="toolRuntimeSaveError" role="alert" hidden><span>{{call .T "market.run_save_error"}}</span><button class="bs-btn bs-btn-cancel" id="toolRuntimeRetrySave" type="button">{{call .T "tools.retry"}}</button><button class="bs-btn bs-btn-cancel" id="toolRuntimeExportError" type="button">{{call .T "market.export"}}</button></div>

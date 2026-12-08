@@ -311,6 +311,69 @@ func WriteToolInstallData(c *gin.Context) {
 	}
 	c.JSON(200, gin.H{"ok": true})
 }
+func GetToolInstallStorage(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	member, id, ok := installIdentity(c)
+	if !ok {
+		return
+	}
+	usage, err := models.GetInstalledToolStorage(member, id)
+	if err != nil {
+		toolAPIError(c, err)
+		return
+	}
+	account := ""
+	if m, err := models.GetMemberByID(member); err == nil && m != nil {
+		account = m.Account
+	}
+	hasPassword := false
+	if models.WebDAVDB != nil {
+		hasPassword, _ = models.HasDAVAppPassword(member)
+	}
+	webdavEndpoint := absoluteRequestURL(c, "/dav")
+	webdavInstallURL := absoluteRequestURL(c, "/dav"+usage.InstallPath)
+	webdavDataURL := absoluteRequestURL(c, "/dav"+usage.DataPath)
+	c.JSON(200, gin.H{
+		"id":                  id,
+		"values_bytes":        usage.ValuesBytes,
+		"values_key_count":    usage.ValuesKeyCount,
+		"data_file_count":     usage.DataFileCount,
+		"data_logical_bytes":  usage.DataLogicalBytes,
+		"data_stored_bytes":   usage.DataStoredBytes,
+		"asset_file_count":    usage.AssetFileCount,
+		"asset_logical_bytes": usage.AssetLogicalBytes,
+		"asset_stored_bytes":  usage.AssetStoredBytes,
+		"total_logical_bytes": usage.TotalLogicalBytes,
+		"total_stored_bytes":  usage.TotalStoredBytes,
+		"install_path":        usage.InstallPath,
+		"data_path":           usage.DataPath,
+		"webdav_endpoint":     webdavEndpoint,
+		"webdav_install_url":  webdavInstallURL,
+		"webdav_data_url":     webdavDataURL,
+		"webdav_account":      account,
+		"has_webdav_password": hasPassword,
+	})
+}
+func ClearToolInstallData(c *gin.Context) {
+	member, id, ok := installIdentity(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Revision string `json:"revision"`
+		Instance string `json:"instance"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
+	if c.ShouldBindJSON(&req) != nil {
+		c.Status(400)
+		return
+	}
+	if err := models.ClearInstalledToolData(member, id, req.Revision, req.Instance); err != nil {
+		toolAPIError(c, err)
+		return
+	}
+	c.JSON(200, gin.H{"ok": true})
+}
 func ToolInstallFile(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	member, id, ok := installIdentity(c)

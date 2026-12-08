@@ -1681,6 +1681,50 @@ func GetDAVUsage(memberID, quotaBytes int64) (DAVUsage, error) {
 	return usage, err
 }
 
+type DAVSubtreeUsage struct {
+	FileCount    int64 `json:"file_count"`
+	LogicalBytes int64 `json:"logical_bytes"`
+	StoredBytes  int64 `json:"stored_bytes"`
+}
+
+func GetDAVSubtreeUsage(memberID int64, value string) (DAVSubtreeUsage, error) {
+	var usage DAVSubtreeUsage
+	if WebDAVDB == nil {
+		return usage, nil
+	}
+	normalized, err := NormalizeDAVPath(value)
+	if err != nil || normalized == "" {
+		return usage, ErrDAVInvalidPath
+	}
+	node, err := resolveDAVNode(WebDAVDB, memberID, normalized)
+	if errors.Is(err, ErrDAVNotFound) {
+		return usage, nil
+	}
+	if err != nil {
+		return usage, err
+	}
+	err = WebDAVDB.QueryRow(`
+		WITH RECURSIVE subtree(node_id, is_dir, blob_id) AS (
+			SELECT node_id, is_dir, blob_id FROM dav_nodes WHERE member_id=? AND node_id=?
+			UNION ALL
+			SELECT n.node_id, n.is_dir, n.blob_id
+			FROM dav_nodes n
+			JOIN subtree s ON n.parent_id=s.node_id
+			WHERE n.member_id=?
+		),
+		distinct_blobs AS (
+			SELECT DISTINCT b.blob_id, b.stored_size
+			FROM subtree s
+			JOIN dav_blobs b ON b.blob_id=s.blob_id
+		)
+		SELECT
+			COALESCE((SELECT COUNT(*) FROM subtree WHERE is_dir=0), 0),
+			COALESCE((SELECT SUM(b.original_size) FROM subtree s JOIN dav_blobs b ON b.blob_id=s.blob_id WHERE s.is_dir=0), 0),
+			COALESCE((SELECT SUM(stored_size) FROM distinct_blobs), 0)`,
+		memberID, node.NodeID, memberID).Scan(&usage.FileCount, &usage.LogicalBytes, &usage.StoredBytes)
+	return usage, err
+}
+
 func CreateOrUpdateDAVPublicAsset(memberID, nodeID int64, publicPath string) (*DAVPublicAsset, error) {
 	publicPath, err := NormalizeDAVPublicPath(publicPath)
 	if err != nil {
