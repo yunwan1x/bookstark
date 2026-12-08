@@ -6,7 +6,7 @@ use crate::util::{base_name, join_path, parent_path, url_encode_path_segment};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-use super::Item;
+use super::{Item, QuotaInfo};
 
 const DRIVE_API: &str = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3";
@@ -267,15 +267,107 @@ impl GDriveBackend {
         Ok(resp.body)
     }
 
-    pub async fn remove(&self, path: &str, cancel: &CancelToken) -> Result<()> {
-        let file_id = self.resolve_path(path, false, cancel).await?;
+    pub async fn remove_any(&self, path: &str, dir: bool, cancel: &CancelToken) -> Result<()> {
+        let file_id = self.resolve_path(path, dir, cancel).await?;
         let url = format!("{DRIVE_API}/files/{file_id}?supportsAllDrives=true");
+        let body = br#"{"trashed":true}"#;
         let resp = http::send(
-            HttpRequest::new("DELETE", &url)
-                .header("Authorization", format!("Bearer {}", self.access_token)),
+            HttpRequest::new("PATCH", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token))
+                .header("Content-Type", "application/json")
+                .body(body),
             cancel,
         )
         .await?;
         Self::check_status(resp.status)
+    }
+
+    pub async fn rename(&self, path: &str, new_name: &str, dir: bool, cancel: &CancelToken) -> Result<()> {
+        let file_id = self.resolve_path(path, dir, cancel).await?;
+        let url = format!("{DRIVE_API}/files/{file_id}?supportsAllDrives=true");
+        let body = serde_json::to_vec(&serde_json::json!({ "name": new_name })).unwrap();
+        let resp = http::send(
+            HttpRequest::new("PATCH", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token))
+                .header("Content-Type", "application/json")
+                .body(&body),
+            cancel,
+        )
+        .await?;
+        Self::check_status(resp.status)
+    }
+
+    pub async fn move_item(&self, src: &str, dest_dir: &str, dir: bool, cancel: &CancelToken) -> Result<()> {
+        let file_id = self.resolve_path(src, dir, cancel).await?;
+        let old_parent = self.resolve_path(parent_path(src), true, cancel).await?;
+        let new_parent = self.ensure_dir_id(dest_dir, cancel).await?;
+        let url = format!(
+            "{DRIVE_API}/files/{file_id}?addParents={}&removeParents={}&supportsAllDrives=true",
+            url_encode_path_segment(&new_parent),
+            url_encode_path_segment(&old_parent)
+        );
+        let resp = http::send(
+            HttpRequest::new("PATCH", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token))
+                .header("Content-Type", "application/json")
+                .body(b"{}"),
+            cancel,
+        )
+        .await?;
+        Self::check_status(resp.status)
+    }
+
+    pub async fn copy_file(&self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let file_id = self.resolve_path(src, false, cancel).await?;
+        let new_parent = self.ensure_dir_id(dest_dir, cancel).await?;
+        let url = format!("{DRIVE_API}/files/{file_id}/copy?supportsAllDrives=true");
+        let body = serde_json::to_vec(&serde_json::json!({
+            "name": base_name(src),
+            "parents": [new_parent]
+        }))
+        .unwrap();
+        let resp = http::send(
+            HttpRequest::new("POST", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token))
+                .header("Content-Type", "application/json")
+                .body(&body),
+            cancel,
+        )
+        .await?;
+        Self::check_status(resp.status)
+    }
+
+    pub async fn about(&self, cancel: &CancelToken) -> Result<Option<QuotaInfo>> {
+        let url = format!("{DRIVE_API}/about?fields=storageQuota");
+        let resp = http::send(
+            HttpRequest::new("GET", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token)),
+            cancel,
+        )
+        .await?;
+        if resp.status >= 400 {
+            return Ok(None);
+        }
+        let v: serde_json::Value = match serde_json::from_slice(&resp.body) {
+            Ok(v) => v,
+            Err(_) => return Ok(None),
+        };
+        let used = v
+            .pointer("/storageQuota/usage")
+            .and_then(|x| x.as_str().and_then(|s| s.parse::<i64>().ok()).or_else(|| x.as_i64()))
+            .unwrap_or(0);
+        let total = v
+            .pointer("/storageQuota/limit")
+            .and_then(|x| x.as_str().and_then(|s| s.parse::<i64>().ok()).or_else(|| x.as_i64()))
+            .unwrap_or(0);
+        if total > 0 {
+            Ok(Some(QuotaInfo {
+                used,
+                total,
+                free: (total - used).max(0),
+            }))
+        } else {
+            Ok(None)
+        }
     }
 }

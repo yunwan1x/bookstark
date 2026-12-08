@@ -8,7 +8,7 @@ use md5::{Digest as _, Md5};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-use super::Item;
+use super::{DirectLink, Item, QuotaInfo};
 
 const BAIDU_API: &str = "https://pan.baidu.com/rest/2.0";
 const BAIDU_UPLOAD: &str = "https://d.pcs.baidu.com/rest/2.0/pcs/superfile2";
@@ -471,5 +471,157 @@ impl BaiduBackend {
         )
         .await?;
         Ok(())
+    }
+
+    pub async fn rename(&mut self, path: &str, new_name: &str, cancel: &CancelToken) -> Result<()> {
+        let remote_file = self.remote_path(path);
+        let filelist = serde_json::to_string(&[serde_json::json!({
+            "path": remote_file,
+            "newname": new_name
+        })])
+        .unwrap();
+        self.api_request(
+            "/xpan/file",
+            "POST",
+            &[
+                ("method", "filemanager".to_string()),
+                ("opera", "rename".to_string()),
+            ],
+            Some(&[
+                ("async", "0".to_string()),
+                ("filelist", filelist),
+                ("ondup", "fail".to_string()),
+            ]),
+            cancel,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn move_item(&mut self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let remote_src = self.remote_path(src);
+        let remote_dest = self.remote_path(dest_dir);
+        let filelist = serde_json::to_string(&[serde_json::json!({
+            "path": remote_src,
+            "dest": remote_dest,
+            "newname": base_name(src),
+            "ondup": "fail"
+        })])
+        .unwrap();
+        self.api_request(
+            "/xpan/file",
+            "POST",
+            &[
+                ("method", "filemanager".to_string()),
+                ("opera", "move".to_string()),
+            ],
+            Some(&[
+                ("async", "0".to_string()),
+                ("filelist", filelist),
+                ("ondup", "fail".to_string()),
+            ]),
+            cancel,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn copy_item(&mut self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let remote_src = self.remote_path(src);
+        let remote_dest = self.remote_path(dest_dir);
+        let filelist = serde_json::to_string(&[serde_json::json!({
+            "path": remote_src,
+            "dest": remote_dest,
+            "newname": base_name(src),
+            "ondup": "newcopy"
+        })])
+        .unwrap();
+        self.api_request(
+            "/xpan/file",
+            "POST",
+            &[
+                ("method", "filemanager".to_string()),
+                ("opera", "copy".to_string()),
+            ],
+            Some(&[
+                ("async", "0".to_string()),
+                ("filelist", filelist),
+                ("ondup", "newcopy".to_string()),
+            ]),
+            cancel,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn direct_link(&mut self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
+        let parent = parent_path(path);
+        let fname = base_name(path);
+        let files = self.list_raw(parent, cancel).await?;
+        let target = files
+            .into_iter()
+            .find(|f| f.server_filename == fname && f.isdir == 0)
+            .ok_or(EngineError::NotFound)?;
+        let meta_body = self
+            .api_request(
+                "/xpan/multimedia",
+                "GET",
+                &[
+                    ("method", "filemetas".to_string()),
+                    ("fsids", format!("[{}]", target.fs_id)),
+                    ("dlink", "1".to_string()),
+                ],
+                None,
+                cancel,
+            )
+            .await?;
+        let meta: serde_json::Value = serde_json::from_slice(&meta_body)
+            .map_err(|_| EngineError::internal("baidu filemetas parse"))?;
+        let dlink = meta
+            .pointer("/list/0/dlink")
+            .and_then(|s| s.as_str())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| EngineError::public("无法获取百度网盘下载链接"))?;
+        let dl_url = format!(
+            "{dlink}&access_token={}",
+            url_encode_path_segment(&self.access_token)
+        );
+        let mut headers = BTreeMap::new();
+        headers.insert("User-Agent".to_string(), BAIDU_UA.to_string());
+        Ok(DirectLink {
+            url: dl_url,
+            headers,
+            expires_in: 28800,
+        })
+    }
+
+    pub async fn about(&mut self, cancel: &CancelToken) -> Result<Option<QuotaInfo>> {
+        let url = format!(
+            "https://pan.baidu.com/api/quota?checkfree=1&checkexpire=1&access_token={}",
+            url_encode_path_segment(&self.access_token)
+        );
+        let resp = http::send(
+            HttpRequest::new("GET", &url).header("User-Agent", BAIDU_UA),
+            cancel,
+        )
+        .await?;
+        if resp.status >= 400 {
+            return Ok(None);
+        }
+        let v: serde_json::Value = match serde_json::from_slice(&resp.body) {
+            Ok(v) => v,
+            Err(_) => return Ok(None),
+        };
+        let total = v.get("total").and_then(|x| x.as_i64()).unwrap_or(0);
+        let used = v.get("used").and_then(|x| x.as_i64()).unwrap_or(0);
+        let free = v
+            .get("free")
+            .and_then(|x| x.as_i64())
+            .unwrap_or((total - used).max(0));
+        if total > 0 {
+            Ok(Some(QuotaInfo { used, total, free }))
+        } else {
+            Ok(None)
+        }
     }
 }

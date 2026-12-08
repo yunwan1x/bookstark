@@ -40,6 +40,18 @@
         </div>
       </div>
 
+      <div id="quota-card" class="quota-card" hidden>
+        <div class="quota-head">
+          <strong id="quota-title">存储空间</strong>
+          <span id="quota-pct"></span>
+        </div>
+        <div class="quota-bar"><div id="quota-fill" class="quota-fill"></div></div>
+        <div class="quota-sub">
+          <span id="quota-used"></span>
+          <span id="quota-total"></span>
+        </div>
+      </div>
+
       <div class="sidebar-footer">
         <button type="button" id="import" class="sidebar-util" disabled>
           <span class="btn-icon" data-ui-icon="importConf"></span>
@@ -89,6 +101,22 @@
               </div>
             </div>
             <div class="toolbar">
+              <div class="view-group" role="group" aria-label="视图切换">
+                <button id="view-list" type="button" aria-pressed="true" title="列表视图">
+                  <span data-ui-icon="list"></span>
+                </button>
+                <button id="view-grid" type="button" aria-pressed="false" title="网格视图">
+                  <span data-ui-icon="grid"></span>
+                </button>
+              </div>
+              <select id="sort-by" class="sort-select" aria-label="排序方式">
+                <option value="name:asc">名称 ↑</option>
+                <option value="name:desc">名称 ↓</option>
+                <option value="time:desc">修改时间 ↓</option>
+                <option value="time:asc">修改时间 ↑</option>
+                <option value="size:desc">文件大小 ↓</option>
+                <option value="size:asc">文件大小 ↑</option>
+              </select>
               <button id="single-upload" class="btn-secondary" type="button" disabled>
                 <span class="btn-icon" data-ui-icon="upload"></span>
                 <span>上传文件</span>
@@ -107,7 +135,41 @@
             </div>
           </header>
 
-          <div id="browse-files" class="file-card"></div>
+          <div id="batch-bar" class="batch-bar" hidden>
+            <span id="batch-count" class="batch-count">已选 0 项</span>
+            <button id="batch-download" class="batch-btn" type="button">
+              <span class="btn-icon" data-ui-icon="download"></span><span>下载</span>
+            </button>
+            <button id="batch-move" class="batch-btn" type="button">
+              <span class="btn-icon" data-ui-icon="move"></span><span>移动到…</span>
+            </button>
+            <button id="batch-copy" class="batch-btn" type="button">
+              <span class="btn-icon" data-ui-icon="copy"></span><span>复制到…</span>
+            </button>
+            <button id="batch-rename" class="batch-btn" type="button">
+              <span class="btn-icon" data-ui-icon="rename"></span><span>重命名</span>
+            </button>
+            <button id="batch-delete" class="batch-btn danger" type="button">
+              <span class="btn-icon" data-ui-icon="trash"></span><span>删除</span>
+            </button>
+            <button id="batch-clear" class="batch-cancel" type="button">取消选择</button>
+          </div>
+
+          <div class="browse-workspace" id="browse-workspace">
+            <div id="browse-files" class="file-card"></div>
+            <aside id="inspector" class="inspector-drawer" hidden aria-label="文件详情">
+              <header class="ins-head">
+                <div class="ins-head-title">
+                  <h3>文件详情</h3>
+                  <span class="ins-tip">单击不下载</span>
+                </div>
+                <button id="inspector-close" type="button" class="btn-icon-only btn-icon-sm" aria-label="关闭详情">
+                  <span data-ui-icon="close"></span>
+                </button>
+              </header>
+              <div id="inspector-body" class="ins-body"></div>
+            </aside>
+          </div>
         </section>
 
         <section id="transfer" class="view-section" aria-labelledby="transfer-title" hidden>
@@ -323,6 +385,106 @@
       <footer class="modal-foot">
         <button data-close type="button" class="btn-secondary">取消</button>
         <button id="save-config" class="btn-primary" type="button">下载配置</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <div id="context-menu" class="ctx-menu" role="menu" hidden></div>
+
+  <dialog id="preview-dialog" class="modal modal-preview" aria-labelledby="preview-title">
+    <header class="modal-head preview-head">
+      <div class="preview-title-wrap">
+        <span id="preview-icon"></span>
+        <h2 id="preview-title">文件预览</h2>
+        <span id="preview-remote-pill"></span>
+      </div>
+      <div class="preview-head-actions">
+        <button id="preview-prev" type="button" class="btn-secondary btn-sm">上一项</button>
+        <button id="preview-next" type="button" class="btn-secondary btn-sm">下一项</button>
+        <button id="preview-link" type="button" class="btn-secondary btn-sm">
+          <span class="btn-icon" data-ui-icon="link"></span><span>直链</span>
+        </button>
+        <button id="preview-download" type="button" class="btn-primary btn-sm">
+          <span class="btn-icon" data-ui-icon="download"></span><span>下载</span>
+        </button>
+        <button id="preview-rename" type="button" class="btn-icon-only btn-icon-sm" title="重命名 (F2)" aria-label="重命名">
+          <span data-ui-icon="rename"></span>
+        </button>
+        <button id="preview-delete" type="button" class="btn-icon-only btn-icon-sm btn-icon-danger" title="删除 (Del)" aria-label="删除">
+          <span data-ui-icon="trash"></span>
+        </button>
+        <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+      </div>
+    </header>
+    <div id="preview-stage" class="preview-stage"></div>
+    <footer class="preview-foot">
+      <span id="preview-meta" class="meta-text"></span>
+      <span class="preview-shortcuts">← / → 切换 · Space 关闭 · Esc 退出</span>
+    </footer>
+  </dialog>
+
+  <dialog id="rename-dialog" class="modal modal-sm" aria-labelledby="rename-title">
+    <header class="modal-head">
+      <h2 id="rename-title">重命名</h2>
+      <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+    </header>
+    <form id="rename-form" class="modal-body">
+      <label class="field-block">
+        <span class="field-label">新名称</span>
+        <input id="rename-input" type="text" required maxlength="240" placeholder="输入新的文件或文件夹名称">
+      </label>
+      <p class="helper-text">同盘通过网盘原生接口直接改名，不会重新上传文件。</p>
+      <p id="rename-status" class="dialog-status" role="status"></p>
+      <footer class="modal-foot">
+        <button data-close type="button" class="btn-secondary">取消</button>
+        <button class="btn-primary" type="submit">确认重命名</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="transfer-dialog" class="modal modal-transfer" aria-labelledby="transfer-dialog-title">
+    <header class="modal-head">
+      <div class="transfer-head-title">
+        <h2 id="transfer-dialog-title">移动到…</h2>
+        <span id="transfer-mode-badge" class="ins-tip">同盘秒级服务端移动</span>
+      </div>
+      <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+    </header>
+    <div class="modal-body">
+      <p id="transfer-summary" class="helper-text"></p>
+      <label class="field-block">
+        <span class="field-label">目标网盘</span>
+        <select id="transfer-remote"></select>
+      </label>
+      <div class="transfer-nav">
+        <nav id="transfer-crumbs" class="crumbs" aria-label="目标目录"></nav>
+      </div>
+      <div id="transfer-list" class="transfer-tree"></div>
+      <p id="transfer-status" class="dialog-status" role="status"></p>
+      <footer class="modal-foot transfer-foot">
+        <button id="transfer-mkdir" type="button" class="btn-secondary btn-sm">
+          <span class="btn-icon" data-ui-icon="folderPlus"></span><span>新建文件夹</span>
+        </button>
+        <div class="transfer-foot-right">
+          <button data-close type="button" class="btn-secondary">取消</button>
+          <button id="transfer-confirm" type="button" class="btn-primary">移动到此处</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog id="delete-dialog" class="modal modal-sm" aria-labelledby="delete-title">
+    <header class="modal-head">
+      <h2 id="delete-title" class="danger-title">确认删除？</h2>
+      <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+    </header>
+    <div class="modal-body">
+      <ul id="delete-list" class="delete-list"></ul>
+      <div id="delete-hint" class="delete-callout"></div>
+      <p id="delete-status" class="dialog-status" role="status"></p>
+      <footer class="modal-foot">
+        <button data-close type="button" class="btn-secondary">取消</button>
+        <button id="delete-confirm" type="button" class="btn-danger">确认删除</button>
       </footer>
     </div>
   </dialog>

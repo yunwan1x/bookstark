@@ -65,8 +65,10 @@ const SSH_FXP_OPENDIR: u8 = 11;
 const SSH_FXP_READDIR: u8 = 12;
 const SSH_FXP_REMOVE: u8 = 13;
 const SSH_FXP_MKDIR: u8 = 14;
+const SSH_FXP_RMDIR: u8 = 15;
 const SSH_FXP_REALPATH: u8 = 16;
 const SSH_FXP_STAT: u8 = 17;
+const SSH_FXP_RENAME: u8 = 18;
 const SSH_FXP_STATUS: u8 = 101;
 const SSH_FXP_HANDLE: u8 = 102;
 const SSH_FXP_DATA: u8 = 103;
@@ -991,6 +993,41 @@ impl SftpBackend {
         w.write_u8(SSH_FXP_REMOVE);
         w.write_u32(id);
         w.write_str(&target);
+        self.sftp_send(&w.into_bytes(), cancel).await?;
+        let r = self.sftp_recv(cancel).await?;
+        if status_code(&r) != SSH_FX_OK {
+            return Err(parse_sftp_status(&r));
+        }
+        Ok(())
+    }
+
+    pub async fn rmdir(&mut self, path: &str, cancel: &CancelToken) -> Result<()> {
+        let target = self.remote_path(path);
+        let id = self.next_id();
+        let mut w = SshWriter::new();
+        w.write_u8(SSH_FXP_RMDIR);
+        w.write_u32(id);
+        w.write_str(&target);
+        self.sftp_send(&w.into_bytes(), cancel).await?;
+        let r = self.sftp_recv(cancel).await?;
+        if status_code(&r) != SSH_FX_OK {
+            return Err(parse_sftp_status(&r));
+        }
+        Ok(())
+    }
+
+    pub async fn rename_path(&mut self, old_path: &str, new_path: &str, cancel: &CancelToken) -> Result<()> {
+        if self.stat_exists(new_path, cancel).await? {
+            return Err(EngineError::public("目标已存在同名文件或文件夹"));
+        }
+        let old_target = self.remote_path(old_path);
+        let new_target = self.remote_path(new_path);
+        let id = self.next_id();
+        let mut w = SshWriter::new();
+        w.write_u8(SSH_FXP_RENAME);
+        w.write_u32(id);
+        w.write_str(&old_target);
+        w.write_str(&new_target);
         self.sftp_send(&w.into_bytes(), cancel).await?;
         let r = self.sftp_recv(cancel).await?;
         if status_code(&r) != SSH_FX_OK {

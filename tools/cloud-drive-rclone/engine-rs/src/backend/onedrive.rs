@@ -6,7 +6,7 @@ use crate::util::{base_name, join_path, parent_path, url_encode_path};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-use super::Item;
+use super::{DirectLink, Item, QuotaInfo};
 
 const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 
@@ -266,5 +266,135 @@ impl OneDriveBackend {
         )
         .await?;
         Self::check_status(resp.status)
+    }
+
+    async fn resolve_item_id(&self, path: &str, cancel: &CancelToken) -> Result<String> {
+        let url = format!("{}?$select=id", self.item_endpoint(path, ""));
+        let resp = http::send(
+            HttpRequest::new("GET", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token)),
+            cancel,
+        )
+        .await?;
+        Self::check_status(resp.status)?;
+        let v: serde_json::Value = serde_json::from_slice(&resp.body)
+            .map_err(|_| EngineError::internal("onedrive item id parse"))?;
+        v.get("id")
+            .and_then(|s| s.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .ok_or(EngineError::NotFound)
+    }
+
+    pub async fn rename(&self, path: &str, new_name: &str, cancel: &CancelToken) -> Result<()> {
+        let url = self.item_endpoint(path, "");
+        let body = serde_json::to_vec(&serde_json::json!({ "name": new_name })).unwrap();
+        let resp = http::send(
+            HttpRequest::new("PATCH", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token))
+                .header("Content-Type", "application/json")
+                .body(&body),
+            cancel,
+        )
+        .await?;
+        if resp.status == 409 {
+            return Err(EngineError::public("目标已存在同名文件或文件夹"));
+        }
+        Self::check_status(resp.status)
+    }
+
+    pub async fn move_item(&self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let dest_id = self.resolve_item_id(dest_dir, cancel).await?;
+        let url = self.item_endpoint(src, "");
+        let body = serde_json::to_vec(&serde_json::json!({
+            "parentReference": { "id": dest_id },
+            "name": base_name(src)
+        }))
+        .unwrap();
+        let resp = http::send(
+            HttpRequest::new("PATCH", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token))
+                .header("Content-Type", "application/json")
+                .body(&body),
+            cancel,
+        )
+        .await?;
+        if resp.status == 409 {
+            return Err(EngineError::public("目标目录已存在同名文件或文件夹"));
+        }
+        Self::check_status(resp.status)
+    }
+
+    pub async fn copy_item(&self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let dest_id = self.resolve_item_id(dest_dir, cancel).await?;
+        let url = self.item_endpoint(src, "/copy");
+        let body = serde_json::to_vec(&serde_json::json!({
+            "parentReference": { "id": dest_id },
+            "name": base_name(src)
+        }))
+        .unwrap();
+        let resp = http::send(
+            HttpRequest::new("POST", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token))
+                .header("Content-Type", "application/json")
+                .body(&body),
+            cancel,
+        )
+        .await?;
+        if resp.status == 409 {
+            return Err(EngineError::public("目标目录已存在同名文件或文件夹"));
+        }
+        Self::check_status(resp.status)
+    }
+
+    pub async fn direct_link(&self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
+        let url = format!("{}?$select=@microsoft.graph.downloadUrl", self.item_endpoint(path, ""));
+        let resp = http::send(
+            HttpRequest::new("GET", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token)),
+            cancel,
+        )
+        .await?;
+        Self::check_status(resp.status)?;
+        let v: serde_json::Value = serde_json::from_slice(&resp.body)
+            .map_err(|_| EngineError::internal("onedrive link parse"))?;
+        let dl = v
+            .get("@microsoft.graph.downloadUrl")
+            .and_then(|s| s.as_str())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| EngineError::public("无法获取 OneDrive 直链"))?;
+        Ok(DirectLink {
+            url: dl.to_string(),
+            headers: BTreeMap::new(),
+            expires_in: 3600,
+        })
+    }
+
+    pub async fn about(&self, cancel: &CancelToken) -> Result<Option<QuotaInfo>> {
+        let url = format!("{}?$select=quota", self.drive_root());
+        let resp = http::send(
+            HttpRequest::new("GET", &url)
+                .header("Authorization", format!("Bearer {}", self.access_token)),
+            cancel,
+        )
+        .await?;
+        if resp.status >= 400 {
+            return Ok(None);
+        }
+        let v: serde_json::Value = match serde_json::from_slice(&resp.body) {
+            Ok(v) => v,
+            Err(_) => return Ok(None),
+        };
+        let total = v.pointer("/quota/total").and_then(|x| x.as_i64()).unwrap_or(0);
+        let used = v.pointer("/quota/used").and_then(|x| x.as_i64()).unwrap_or(0);
+        let free = v
+            .pointer("/quota/remaining")
+            .and_then(|x| x.as_i64())
+            .unwrap_or((total - used).max(0));
+        if total > 0 {
+            Ok(Some(QuotaInfo { used, total, free }))
+        } else {
+            Ok(None)
+        }
     }
 }

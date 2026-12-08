@@ -542,10 +542,26 @@ impl SmbBackend {
     }
 
     pub async fn remove(&mut self, path: &str, cancel: &CancelToken) -> Result<()> {
+        self.delete_with_opts(path, FILE_ATTRIBUTE_NORMAL, 0, cancel).await
+    }
+
+    pub async fn remove_dir(&mut self, path: &str, cancel: &CancelToken) -> Result<()> {
+        // FILE_DIRECTORY_FILE = 0x0000_0001
+        self.delete_with_opts(path, FILE_ATTRIBUTE_DIRECTORY, 0x0000_0001, cancel)
+            .await
+    }
+
+    async fn delete_with_opts(
+        &mut self,
+        path: &str,
+        attrs: u32,
+        create_opts: u32,
+        cancel: &CancelToken,
+    ) -> Result<()> {
         let p = self.smb_path(path);
         // DELETE (0x00010000) | SYNCHRONIZE (0x00100000)
         let fid = self
-            .smb_create(&p, 0x0011_0000, FILE_ATTRIBUTE_NORMAL, 0x07, 1, 0, cancel)
+            .smb_create(&p, 0x0011_0000, attrs, 0x07, 1, create_opts, cancel)
             .await?;
 
         let mut body = vec![0u8; 33];
@@ -556,6 +572,43 @@ impl SmbBackend {
         body[8..10].copy_from_slice(&(64u16 + 32).to_le_bytes()); // BufferOffset
         body[16..32].copy_from_slice(&fid);
         body[32] = 1; // DeletePending = true
+
+        let (status, _, _, _) = self.exchange(SMB2_SET_INFO, &body, true, cancel).await?;
+        self.smb_close(fid, cancel).await;
+        check_ntstatus(status)
+    }
+
+    pub async fn rename_path(
+        &mut self,
+        old_path: &str,
+        new_path: &str,
+        dir: bool,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        let old_p = self.smb_path(old_path);
+        let new_p = self.smb_path(new_path);
+        let (attrs, create_opts) = if dir {
+            (FILE_ATTRIBUTE_DIRECTORY, 0x0000_0001)
+        } else {
+            (FILE_ATTRIBUTE_NORMAL, 0)
+        };
+        let fid = self
+            .smb_create(&old_p, 0x0011_0000, attrs, 0x07, 1, create_opts, cancel)
+            .await?;
+
+        let name_utf16 = encode_utf16le(&new_p);
+        let info_len = 20 + name_utf16.len();
+        let mut body = vec![0u8; 32 + info_len];
+        body[0..2].copy_from_slice(&33u16.to_le_bytes());
+        body[2] = 0x01; // SMB2_0_INFO_FILE
+        body[3] = 10; // FileRenameInformation
+        body[4..8].copy_from_slice(&(info_len as u32).to_le_bytes());
+        body[8..10].copy_from_slice(&(64u16 + 32).to_le_bytes());
+        body[16..32].copy_from_slice(&fid);
+        // FILE_RENAME_INFORMATION_TYPE_2:
+        // ReplaceIfExists (1B = 0), Reserved (7B = 0), RootDirectory (8B = 0), FileNameLength (4B), FileName
+        body[32 + 16..32 + 20].copy_from_slice(&(name_utf16.len() as u32).to_le_bytes());
+        body[32 + 20..].copy_from_slice(&name_utf16);
 
         let (status, _, _, _) = self.exchange(SMB2_SET_INFO, &body, true, cancel).await?;
         self.smb_close(fid, cancel).await;

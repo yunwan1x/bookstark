@@ -10,7 +10,7 @@ use quick_xml::Reader;
 use std::collections::BTreeMap;
 use url::Url;
 
-use super::Item;
+use super::{Item, QuotaInfo};
 
 const PROPFIND_BODY: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?>
 <D:propfind xmlns:D="DAV:">
@@ -241,11 +241,91 @@ impl WebDavBackend {
         Ok(resp.body)
     }
 
-    pub async fn remove(&self, path: &str, cancel: &CancelToken) -> Result<()> {
-        let url = self.target_url(path, false);
+    pub async fn remove_any(&self, path: &str, dir: bool, cancel: &CancelToken) -> Result<()> {
+        let url = self.target_url(path, dir);
         let req = self.add_auth(HttpRequest::new("DELETE", &url));
         let resp = http::send(req, cancel).await?;
         Self::check_status(resp.status)
+    }
+
+    pub async fn move_path(&self, src: &str, dest: &str, dir: bool, cancel: &CancelToken) -> Result<()> {
+        let src_url = self.target_url(src, dir);
+        let dest_url = self.target_url(dest, dir);
+        let req = self
+            .add_auth(HttpRequest::new("MOVE", &src_url))
+            .header("Destination", dest_url)
+            .header("Overwrite", "F");
+        let resp = http::send(req, cancel).await?;
+        if resp.status == 412 {
+            return Err(EngineError::public("目标已存在同名文件或文件夹"));
+        }
+        Self::check_status(resp.status)
+    }
+
+    pub async fn copy_path(&self, src: &str, dest: &str, dir: bool, cancel: &CancelToken) -> Result<()> {
+        let src_url = self.target_url(src, dir);
+        let dest_url = self.target_url(dest, dir);
+        let req = self
+            .add_auth(HttpRequest::new("COPY", &src_url))
+            .header("Destination", dest_url)
+            .header("Overwrite", "F")
+            .header("Depth", "infinity");
+        let resp = http::send(req, cancel).await?;
+        if resp.status == 412 {
+            return Err(EngineError::public("目标已存在同名文件或文件夹"));
+        }
+        Self::check_status(resp.status)
+    }
+
+    pub async fn about(&self, cancel: &CancelToken) -> Result<Option<QuotaInfo>> {
+        let url = self.target_url("", true);
+        let body = br#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:quota-used-bytes/><d:quota-available-bytes/></d:prop></d:propfind>"#;
+        let req = self
+            .add_auth(HttpRequest::new("PROPFIND", &url))
+            .header("Depth", "0")
+            .header("Content-Type", "application/xml; charset=utf-8")
+            .body(body);
+        let resp = http::send(req, cancel).await?;
+        if resp.status >= 400 {
+            return Ok(None);
+        }
+        Ok(parse_quota_xml(&resp.body))
+    }
+}
+
+fn parse_quota_xml(xml: &[u8]) -> Option<QuotaInfo> {
+    let mut reader = Reader::from_reader(xml);
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
+    let mut tag = String::new();
+    let mut used: Option<i64> = None;
+    let mut avail: Option<i64> = None;
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                tag = String::from_utf8_lossy(local_name(e.name().as_ref())).to_ascii_lowercase();
+            }
+            Ok(Event::Text(t)) => {
+                let val = t.unescape().unwrap_or_default();
+                if tag == "quota-used-bytes" {
+                    used = val.trim().parse::<i64>().ok();
+                } else if tag == "quota-available-bytes" {
+                    avail = val.trim().parse::<i64>().ok();
+                }
+            }
+            Ok(Event::End(_)) => tag.clear(),
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    match (used, avail) {
+        (Some(u), Some(a)) if u >= 0 && a >= 0 && u + a > 0 => Some(QuotaInfo {
+            used: u,
+            free: a,
+            total: u + a,
+        }),
+        _ => None,
     }
 }
 

@@ -16,7 +16,7 @@ use oauth::{begin_oauth, complete_oauth, OAuthAttempt};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
-use util::safe_path;
+use util::{base_name, join_path, parent_path, safe_path};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
@@ -61,6 +61,12 @@ struct Request {
     target: String,
     #[serde(default, rename = "targetPath")]
     target_path: String,
+    #[serde(default, rename = "targetDir")]
+    target_dir: String,
+    #[serde(default, rename = "newName")]
+    new_name: String,
+    #[serde(default)]
+    dir: bool,
     #[serde(default)]
     query: String,
     #[serde(default)]
@@ -527,7 +533,7 @@ async fn handle(req: Request, binary: JsValue, cancel: &CancelToken) -> Result<O
         "qr_start" => handle_qr_start(req, cancel).await,
         "qr_poll" => handle_qr_poll(req, cancel).await,
         "search" => search_all(&req.name, &req.query, cancel).await,
-        "list" | "mkdir" | "upload" | "download" | "copy" | "remove" => {
+        "list" | "mkdir" | "upload" | "download" | "copy" | "move" | "rename" | "remove" | "delete" | "link" | "about" => {
             let target = safe_path(&req.path)?;
             let mut backend = open_and_persist_updates(&req.name, cancel).await?;
             let out = match req.op.as_str() {
@@ -535,6 +541,16 @@ async fn handle(req: Request, binary: JsValue, cancel: &CancelToken) -> Result<O
                     let items = backend.list(&target, cancel).await;
                     close_and_flush(&req.name, &mut backend, cancel).await;
                     to_json(&items?)
+                }
+                "about" => {
+                    let quota = backend.about(cancel).await;
+                    close_and_flush(&req.name, &mut backend, cancel).await;
+                    to_json(&quota?)
+                }
+                "link" => {
+                    let link = backend.direct_link(&target, cancel).await;
+                    close_and_flush(&req.name, &mut backend, cancel).await;
+                    to_json(&link?)
                 }
                 "mkdir" => {
                     if target.is_empty() {
@@ -566,31 +582,95 @@ async fn handle(req: Request, binary: JsValue, cancel: &CancelToken) -> Result<O
                     let bytes = data?;
                     Ok(OpOutput::Blob(bytes_to_blob(&[bytes])?))
                 }
-                "remove" => {
-                    let r = backend.remove(&target, cancel).await;
+                "remove" | "delete" => {
+                    let r = backend.remove_any(&target, req.dir, cancel).await;
                     close_and_flush(&req.name, &mut backend, cancel).await;
                     r?;
                     to_json(&serde_json::Value::Null)
                 }
-                "copy" => {
-                    let dest_path = safe_path(&req.target_path)?;
-                    if dest_path.is_empty() {
+                "rename" => {
+                    let r = backend.rename(&target, &req.new_name, req.dir, cancel).await;
+                    close_and_flush(&req.name, &mut backend, cancel).await;
+                    r?;
+                    to_json(&serde_json::Value::Null)
+                }
+                "move" => {
+                    let dest_remote = if req.target.is_empty() {
+                        req.name.clone()
+                    } else {
+                        req.target.clone()
+                    };
+                    let dest_dir = safe_path(&req.target_dir)?;
+                    if dest_remote == req.name {
+                        let r = backend.move_item(&target, &dest_dir, req.dir, cancel).await;
                         close_and_flush(&req.name, &mut backend, cancel).await;
-                        return Err(EngineError::public("复制目标路径无效"));
+                        r?;
+                        to_json(&serde_json::Value::Null)
+                    } else {
+                        let dest_full = join_path(&dest_dir, base_name(&target));
+                        let mut dest = open_and_persist_updates(&dest_remote, cancel).await?;
+                        let r = copy_cross_drive(&mut backend, &mut dest, &target, &dest_full, req.dir, cancel).await;
+                        close_and_flush(&dest_remote, &mut dest, cancel).await;
+                        if let Err(e) = r {
+                            close_and_flush(&req.name, &mut backend, cancel).await;
+                            return Err(e);
+                        }
+                        let del = backend.remove_any(&target, req.dir, cancel).await;
+                        close_and_flush(&req.name, &mut backend, cancel).await;
+                        del?;
+                        to_json(&serde_json::Value::Null)
                     }
-                    if req.name == req.target && target == dest_path {
+                }
+                "copy" => {
+                    let dest_remote = if req.target.is_empty() {
+                        req.name.clone()
+                    } else {
+                        req.target.clone()
+                    };
+                    let (dest_dir, dest_full) = if !req.target_path.is_empty() {
+                        let full = safe_path(&req.target_path)?;
+                        if full.is_empty() {
+                            close_and_flush(&req.name, &mut backend, cancel).await;
+                            return Err(EngineError::public("复制目标路径无效"));
+                        }
+                        (parent_path(&full).to_string(), full)
+                    } else {
+                        let d = safe_path(&req.target_dir)?;
+                        let full = join_path(&d, base_name(&target));
+                        (d, full)
+                    };
+                    if dest_remote == req.name && target == dest_full {
                         close_and_flush(&req.name, &mut backend, cancel).await;
                         return Err(EngineError::public("源文件和目标文件相同"));
                     }
-                    let data = backend.download(&target, cancel).await;
-                    close_and_flush(&req.name, &mut backend, cancel).await;
-                    let bytes = data?;
-                    let mut dest = open_and_persist_updates(&req.target, cancel).await?;
-                    let mut src = DataSource::from_bytes(bytes);
-                    let r = dest.upload(&dest_path, &mut src, cancel).await;
-                    close_and_flush(&req.target, &mut dest, cancel).await;
-                    r?;
-                    to_json(&serde_json::Value::Null)
+                    if dest_remote == req.name && base_name(&dest_full) == base_name(&target) {
+                        let r = backend.copy_same(&target, &dest_dir, req.dir, cancel).await;
+                        close_and_flush(&req.name, &mut backend, cancel).await;
+                        r?;
+                        to_json(&serde_json::Value::Null)
+                    } else if dest_remote == req.name {
+                        // Same drive with a custom destination filename
+                        let data = backend.download(&target, cancel).await;
+                        let bytes = match data {
+                            Ok(b) => b,
+                            Err(e) => {
+                                close_and_flush(&req.name, &mut backend, cancel).await;
+                                return Err(e);
+                            }
+                        };
+                        let mut src = DataSource::from_bytes(bytes);
+                        let r = backend.upload(&dest_full, &mut src, cancel).await;
+                        close_and_flush(&req.name, &mut backend, cancel).await;
+                        r?;
+                        to_json(&serde_json::Value::Null)
+                    } else {
+                        let mut dest = open_and_persist_updates(&dest_remote, cancel).await?;
+                        let r = copy_cross_drive(&mut backend, &mut dest, &target, &dest_full, req.dir, cancel).await;
+                        close_and_flush(&dest_remote, &mut dest, cancel).await;
+                        close_and_flush(&req.name, &mut backend, cancel).await;
+                        r?;
+                        to_json(&serde_json::Value::Null)
+                    }
                 }
                 _ => unreachable!(),
             };
@@ -598,4 +678,38 @@ async fn handle(req: Request, binary: JsValue, cancel: &CancelToken) -> Result<O
         }
         _ => Err(EngineError::internal("unknown_operation")),
     }
+}
+
+async fn copy_cross_drive(
+    src_backend: &mut Backend,
+    dst_backend: &mut Backend,
+    src_path: &str,
+    dst_path: &str,
+    dir: bool,
+    cancel: &CancelToken,
+) -> Result<()> {
+    if !dir {
+        let bytes = src_backend.download(src_path, cancel).await?;
+        let mut src = DataSource::from_bytes(bytes);
+        return dst_backend.upload(dst_path, &mut src, cancel).await;
+    }
+    dst_backend.mkdir(dst_path, cancel).await?;
+    let mut queue = VecDeque::new();
+    queue.push_back((src_path.to_string(), dst_path.to_string()));
+    while let Some((cur_src, cur_dst)) = queue.pop_front() {
+        cancel.check()?;
+        let entries = src_backend.list(&cur_src, cancel).await?;
+        for entry in entries {
+            let next_dst = join_path(&cur_dst, &entry.name);
+            if entry.dir {
+                dst_backend.mkdir(&next_dst, cancel).await?;
+                queue.push_back((entry.path, next_dst));
+            } else {
+                let bytes = src_backend.download(&entry.path, cancel).await?;
+                let mut src = DataSource::from_bytes(bytes);
+                dst_backend.upload(&next_dst, &mut src, cancel).await?;
+            }
+        }
+    }
+    Ok(())
 }

@@ -11,7 +11,7 @@ use serde::Deserialize;
 use sha2::Sha256;
 use std::collections::{BTreeMap, HashSet};
 
-use super::Item;
+use super::{DirectLink, Item, QuotaInfo};
 
 type Aes256CbcEnc = cbc::Encryptor<Aes256>;
 type Aes256CbcDec = cbc::Decryptor<Aes256>;
@@ -730,5 +730,108 @@ impl AlipanBackend {
         )
         .await?;
         Ok(())
+    }
+
+    pub async fn rename(&mut self, path: &str, new_name: &str, cancel: &CancelToken) -> Result<()> {
+        let file_id = self.resolve_path(path, None, cancel).await?;
+        self.api_post(
+            "/adrive/v1.0/openFile/update",
+            &serde_json::json!({
+                "drive_id": self.drive_id,
+                "file_id": file_id,
+                "name": new_name,
+                "check_name_mode": "refuse"
+            }),
+            cancel,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn move_item(&mut self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let file_id = self.resolve_path(src, None, cancel).await?;
+        let to_parent_id = self.ensure_dir_id(dest_dir, cancel).await?;
+        self.api_post(
+            "/adrive/v1.0/openFile/move",
+            &serde_json::json!({
+                "drive_id": self.drive_id,
+                "file_id": file_id,
+                "to_parent_file_id": to_parent_id,
+                "check_name_mode": "refuse"
+            }),
+            cancel,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn copy_item(&mut self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let file_id = self.resolve_path(src, None, cancel).await?;
+        let to_parent_id = self.ensure_dir_id(dest_dir, cancel).await?;
+        self.api_post(
+            "/adrive/v1.0/openFile/copy",
+            &serde_json::json!({
+                "drive_id": self.drive_id,
+                "file_id": file_id,
+                "to_drive_id": self.drive_id,
+                "to_parent_file_id": to_parent_id,
+                "auto_rename": true
+            }),
+            cancel,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn direct_link(&mut self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
+        let file_id = self.resolve_path(path, Some(false), cancel).await?;
+        let v = self
+            .api_post(
+                "/adrive/v1.0/openFile/getDownloadUrl",
+                &serde_json::json!({
+                    "drive_id": self.drive_id,
+                    "file_id": file_id,
+                    "expire_sec": 3600
+                }),
+                cancel,
+            )
+            .await?;
+        let url = v
+            .get("url")
+            .and_then(|s| s.as_str())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| EngineError::public("无法获取阿里云盘下载链接"))?;
+        Ok(DirectLink {
+            url: url.to_string(),
+            headers: BTreeMap::new(),
+            expires_in: 3600,
+        })
+    }
+
+    pub async fn about(&mut self, cancel: &CancelToken) -> Result<Option<QuotaInfo>> {
+        let v = match self
+            .api_post("/adrive/v1.0/user/getSpaceInfo", &serde_json::json!({}), cancel)
+            .await
+        {
+            Ok(v) => v,
+            Err(_) => return Ok(None),
+        };
+        let used = v
+            .pointer("/personal_space_info/used_size")
+            .and_then(|x| x.as_i64())
+            .unwrap_or(0);
+        let total = v
+            .pointer("/personal_space_info/total_size")
+            .and_then(|x| x.as_i64())
+            .unwrap_or(0);
+        if total > 0 {
+            Ok(Some(QuotaInfo {
+                used,
+                total,
+                free: (total - used).max(0),
+            }))
+        } else {
+            Ok(None)
+        }
     }
 }

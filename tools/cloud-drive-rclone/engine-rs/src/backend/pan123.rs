@@ -12,7 +12,7 @@ use md5::{Digest as _, Md5};
 use std::collections::BTreeMap;
 use url::Url;
 
-use super::Item;
+use super::{DirectLink, Item, QuotaInfo};
 
 const LOGIN_API: &str = "https://login.123pan.com/api/user/sign_in";
 const WEB_MAIN_API: &str = "https://yun.123pan.com/b/api";
@@ -710,6 +710,150 @@ impl Pan123Backend {
             .await?;
         }
         Ok(())
+    }
+
+    pub async fn rename(&mut self, path: &str, new_name: &str, cancel: &CancelToken) -> Result<()> {
+        let entry = self.resolve_entry(path, None, cancel).await?;
+        if self.is_open {
+            self.open_api(
+                "PUT",
+                &format!("{OPEN_API}/api/v1/file/name"),
+                Some(&serde_json::json!({
+                    "fileId": entry.id,
+                    "fileName": new_name
+                })),
+                cancel,
+            )
+            .await?;
+        } else {
+            self.web_api(
+                "POST",
+                &format!("{WEB_MAIN_API}/file/rename"),
+                Some(&serde_json::json!({
+                    "driveId": 0,
+                    "fileId": entry.id,
+                    "fileName": new_name
+                })),
+                cancel,
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn move_item(&mut self, src: &str, dest_dir: &str, cancel: &CancelToken) -> Result<()> {
+        let entry = self.resolve_entry(src, None, cancel).await?;
+        let to_id = self.ensure_dir_id(dest_dir, cancel).await?;
+        if self.is_open {
+            self.open_api(
+                "POST",
+                &format!("{OPEN_API}/api/v1/file/move"),
+                Some(&serde_json::json!({
+                    "fileIDs": [entry.id],
+                    "toParentFileID": to_id
+                })),
+                cancel,
+            )
+            .await?;
+        } else {
+            self.web_api(
+                "POST",
+                &format!("{WEB_MAIN_API}/file/mod_pid"),
+                Some(&serde_json::json!({
+                    "fileIdList": [{ "FileId": entry.id }],
+                    "parentFileId": to_id
+                })),
+                cancel,
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn direct_link(&mut self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
+        let entry = self.resolve_entry(path, Some(false), cancel).await?;
+        let dl_url = if self.is_open {
+            let v = self
+                .open_api(
+                    "GET",
+                    &format!("{OPEN_API}/api/v1/file/download_info?fileId={}", entry.id),
+                    None,
+                    cancel,
+                )
+                .await?;
+            v.pointer("/data/downloadUrl")
+                .and_then(|s| s.as_str())
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| EngineError::public("无法获取 123 开放平台下载链接"))?
+                .to_string()
+        } else {
+            let v = self
+                .web_api(
+                    "POST",
+                    &format!("{WEB_MAIN_API}/file/download_info"),
+                    Some(&serde_json::json!({
+                        "driveId": 0,
+                        "etag": entry.etag,
+                        "fileId": entry.id,
+                        "fileName": entry.name,
+                        "s3keyFlag": entry.s3_key_flag,
+                        "size": entry.size,
+                        "type": entry.file_type
+                    })),
+                    cancel,
+                )
+                .await?;
+            let raw = v
+                .pointer("/data/DownloadUrl")
+                .and_then(|s| s.as_str())
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| EngineError::public("无法获取 123 云盘下载链接"))?;
+            resolve_123_download_url(raw, cancel).await?
+        };
+        Ok(DirectLink {
+            url: dl_url,
+            headers: BTreeMap::new(),
+            expires_in: 3600,
+        })
+    }
+
+    pub async fn about(&mut self, cancel: &CancelToken) -> Result<Option<QuotaInfo>> {
+        let v = if self.is_open {
+            match self
+                .open_api("GET", &format!("{OPEN_API}/api/v1/user/info"), None, cancel)
+                .await
+            {
+                Ok(v) => v,
+                Err(_) => return Ok(None),
+            }
+        } else {
+            match self
+                .web_api("GET", &format!("{WEB_MAIN_API}/user/info"), None, cancel)
+                .await
+            {
+                Ok(v) => v,
+                Err(_) => return Ok(None),
+            }
+        };
+        let used = v
+            .pointer("/data/spaceUsed")
+            .or_else(|| v.pointer("/data/SpaceUsed"))
+            .and_then(|x| x.as_i64())
+            .unwrap_or(0);
+        let total = v
+            .pointer("/data/spacePermanent")
+            .or_else(|| v.pointer("/data/SpacePermanent"))
+            .and_then(|x| x.as_i64())
+            .unwrap_or(0);
+        if total > 0 {
+            Ok(Some(QuotaInfo {
+                used,
+                total,
+                free: (total - used).max(0),
+            }))
+        } else {
+            Ok(None)
+        }
     }
 }
 
