@@ -193,11 +193,11 @@ async function run() {
     assert.deepEqual(presetTexts, [
       'CNR 中国之声',
       'CNR 音乐之声',
+      'CNR 经典音乐广播',
       'CNR 经济之声',
+      'CNR 文艺之声',
       'CRI 环球资讯',
-      'Swiss Classic',
-      'Swiss Jazz',
-      'Swiss Pop'
+      'CRI 英语环球'
     ]);
 
     // 2. Click Play on default Chinese HLS station -> lazy loads hls.min.js and plays!
