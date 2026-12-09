@@ -474,6 +474,58 @@
     </div>
   </dialog>
 
+  <dialog id="link-dialog" class="modal modal-link" aria-labelledby="link-title">
+    <header class="modal-head">
+      <div class="link-head-title">
+        <h2 id="link-title">文件直链</h2>
+        <span id="link-remote-pill"></span>
+      </div>
+      <button type="button" class="modal-close" data-close aria-label="关闭"><span data-ui-icon="close"></span></button>
+    </header>
+    <div class="modal-body">
+      <p id="link-file-name" class="link-file-name"></p>
+      <div id="link-mode-banner" class="link-banner"></div>
+
+      <div class="field-block">
+        <div class="link-field-head">
+          <span class="field-label">下载地址</span>
+          <span id="link-expire" class="meta-text"></span>
+        </div>
+        <div class="link-input-row">
+          <input id="link-url-input" type="text" readonly spellcheck="false" autocomplete="off">
+          <button id="link-copy-url" type="button" class="btn-primary btn-sm">复制直链</button>
+          <a id="link-open-btn" class="btn-secondary btn-sm link-open-btn" target="_blank" rel="noopener noreferrer" hidden>新窗口打开</a>
+        </div>
+      </div>
+
+      <div id="link-headers-section" class="link-extra" hidden>
+        <div class="field-block">
+          <span class="field-label">必需请求头</span>
+          <ul id="link-headers-list" class="link-headers-list"></ul>
+        </div>
+        <div class="field-block">
+          <div class="link-field-head">
+            <span class="field-label">curl 下载命令</span>
+            <button id="link-copy-curl" type="button" class="btn-secondary btn-sm">复制 curl</button>
+          </div>
+          <pre id="link-curl-code" class="link-cmd-code"></pre>
+        </div>
+        <div class="field-block">
+          <div class="link-field-head">
+            <span class="field-label">aria2c 下载命令</span>
+            <button id="link-copy-aria2" type="button" class="btn-secondary btn-sm">复制 aria2c</button>
+          </div>
+          <pre id="link-aria2-code" class="link-cmd-code"></pre>
+        </div>
+      </div>
+
+      <p id="link-status" class="dialog-status" role="status"></p>
+      <footer class="modal-foot">
+        <button data-close type="button" class="btn-secondary">关闭</button>
+      </footer>
+    </div>
+  </dialog>
+
   <dialog id="delete-dialog" class="modal modal-sm" aria-labelledby="delete-title">
     <header class="modal-head">
       <h2 id="delete-title" class="danger-title">确认删除？</h2>

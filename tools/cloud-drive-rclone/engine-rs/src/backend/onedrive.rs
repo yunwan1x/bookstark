@@ -367,6 +367,7 @@ impl OneDriveBackend {
             url: dl.to_string(),
             headers: BTreeMap::new(),
             expires_in: 3600,
+            browser_direct: true,
         })
     }
 

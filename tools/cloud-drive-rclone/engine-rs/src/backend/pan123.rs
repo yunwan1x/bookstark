@@ -877,6 +877,7 @@ impl Pan123Backend {
             url: dl_url,
             headers,
             expires_in: 3600,
+            browser_direct: self.is_open,
         })
     }
 

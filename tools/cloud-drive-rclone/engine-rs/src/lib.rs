@@ -73,6 +73,8 @@ struct Request {
     raw: String,
     #[serde(default)]
     password: String,
+    #[serde(default, alias = "userAgent")]
+    user_agent: String,
     #[serde(default)]
     values: BTreeMap<String, String>,
 }
@@ -548,7 +550,8 @@ async fn handle(req: Request, binary: JsValue, cancel: &CancelToken) -> Result<O
                     to_json(&quota?)
                 }
                 "link" => {
-                    let link = backend.direct_link(&target, cancel).await;
+                    let client_ua = (!req.user_agent.trim().is_empty()).then_some(req.user_agent.trim());
+                    let link = backend.direct_link(&target, client_ua, cancel).await;
                     close_and_flush(&req.name, &mut backend, cancel).await;
                     to_json(&link?)
                 }

@@ -38,6 +38,7 @@ pub struct DirectLink {
     pub url: String,
     pub headers: BTreeMap<String, String>,
     pub expires_in: i64,
+    pub browser_direct: bool,
 }
 
 pub enum Backend {
@@ -391,14 +392,19 @@ impl Backend {
         }
     }
 
-    pub async fn direct_link(&mut self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
+    pub async fn direct_link(
+        &mut self,
+        path: &str,
+        client_ua: Option<&str>,
+        cancel: &CancelToken,
+    ) -> Result<DirectLink> {
         if path.trim().is_empty() {
             return Err(EngineError::public("请选择具体文件获取直链"));
         }
         match self {
             Self::Alipan(b) => b.direct_link(path, cancel).await,
             Self::Baidu(b) => b.direct_link(path, cancel).await,
-            Self::Pan115(b) => b.direct_link(path, cancel).await,
+            Self::Pan115(b) => b.direct_link(path, client_ua, cancel).await,
             Self::Pan123(b) => b.direct_link(path, cancel).await,
             Self::OneDrive(b) => b.direct_link(path, cancel).await,
             Self::S3(b) => b.direct_link(path),

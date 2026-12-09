@@ -610,6 +610,7 @@ impl BaiduBackend {
             url: final_url,
             headers,
             expires_in: 3600,
+            browser_direct: false,
         })
     }
 
