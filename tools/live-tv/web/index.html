@@ -33,17 +33,33 @@
         </nav>
 
         <div class="topbar-right">
+          <div class="layout-controls" id="layout-controls" role="group" aria-label="画面数量">
+            <button type="button" class="layout-btn" data-layout="1" aria-pressed="true" title="单画面 (1)">1<span class="layout-unit">画面</span></button>
+            <button type="button" class="layout-btn" data-layout="2" aria-pressed="false" title="双画面同看 (2)">2<span class="layout-unit">画面</span></button>
+            <button type="button" class="layout-btn" data-layout="4" aria-pressed="false" title="四宫格同看 (4)">4<span class="layout-unit">画面</span></button>
+          </div>
+
+          <button type="button" class="top-btn audio-mode-btn" id="btn-multi-audio" aria-pressed="false" title="声音模式：仅聚焦画面有声 / 全部画面同时有声 (A)" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <span class="audio-count" id="multi-audio-count">1</span>
+          </button>
+
+          <button type="button" class="top-btn pip-top-btn" id="btn-pip-top" aria-pressed="false" aria-label="画中画" title="画中画 (P)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="6" rx="1" fill="currentColor" stroke="none"/></svg>
+            <span class="desktop-wide-only">画中画</span>
+          </button>
+
           <button type="button" class="top-btn desktop-only" id="btn-theater" aria-pressed="false" title="剧场模式 (T)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14"/></svg>
-            <span>剧场模式</span>
+            <span class="desktop-wide-only">剧场</span>
           </button>
           <button type="button" class="top-btn desktop-only active" id="btn-epg-toggle" aria-pressed="true" title="节目单 EPG (E)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
-            <span>节目单 EPG</span>
+            <span class="desktop-wide-only">节目单</span>
           </button>
           <button type="button" class="top-btn top-btn-accent" id="btn-open-manage" title="频道与源管理 (S)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            <span class="desktop-only">频道与源管理</span>
+            <span class="desktop-only">管理源</span>
           </button>
         </div>
       </header>
@@ -75,16 +91,16 @@
         <!-- CENTER STAGE: VIDEO PLAYER -->
         <main class="stage-main">
           <div class="player-shell" id="player-shell">
-            <div class="video-stage" id="video-stage">
-              <video id="video-el" playsinline autoplay></video>
+            <div class="video-stage" id="video-stage" data-layout="1">
+              <div class="player-grid" id="player-grid" data-layout="1"></div>
 
-              <!-- Top-left OSD watermark -->
+              <!-- Top-left OSD watermark (shown in 1-view mode) -->
               <div class="video-osd" id="video-osd">
                 <span class="osd-name" id="osd-channel-name">CCTV-1 综合</span>
                 <span class="osd-live-pill" id="osd-live-pill"><i class="live-dot"></i>LIVE</span>
               </div>
 
-              <!-- Center state overlay (loading / error / external) -->
+              <!-- Global fallback overlay (boot error etc.) -->
               <div class="video-overlay" id="video-overlay" hidden>
                 <div class="overlay-card" id="overlay-card">
                   <div class="spinner" id="overlay-spinner" hidden></div>
@@ -94,9 +110,10 @@
                 </div>
               </div>
 
-              <!-- Bottom floating frosted-glass HUD -->
+              <!-- Bottom floating frosted-glass HUD (controls focused slot) -->
               <div class="player-hud" id="player-hud">
                 <div class="hud-left">
+                  <span class="hud-slot-tag" id="hud-slot-tag" hidden>画面 1</span>
                   <button type="button" class="hud-btn" id="btn-play-pause" aria-label="播放或暂停" title="播放/暂停 (Space)">
                     <svg id="icon-play-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
                   </button>
@@ -136,7 +153,7 @@
                   <button type="button" class="hud-btn" id="btn-fav" aria-label="收藏频道" title="收藏频道">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                   </button>
-                  <button type="button" class="hud-btn desktop-only" id="btn-pip" aria-label="画中画" title="画中画">
+                  <button type="button" class="hud-btn" id="btn-pip" aria-label="画中画" aria-pressed="false" title="画中画 (P)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="6" rx="1" fill="currentColor" stroke="none"/></svg>
                   </button>
                   <button type="button" class="hud-btn" id="btn-fullscreen" aria-label="全屏" title="全屏 (F)">
@@ -445,6 +462,9 @@
           <div class="pref-card">
             <h3>键盘快捷键</h3>
             <div class="shortcut-list">
+              <div><kbd>1</kbd> / <kbd>2</kbd> / <kbd>4</kbd><span>切换 1 / 2 / 4 画面</span></div>
+              <div><kbd>P</kbd><span>画中画开关</span></div>
+              <div><kbd>A</kbd><span>多画面单声 / 全声切换</span></div>
               <div><kbd>↑</kbd> / <kbd>↓</kbd><span>上一台 / 下一台</span></div>
               <div><kbd>Space</kbd><span>播放 / 暂停</span></div>
               <div><kbd>M</kbd><span>静音切换</span></div>

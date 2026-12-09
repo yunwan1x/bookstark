@@ -53,15 +53,18 @@
     epgDayOffset: 0,
     epgCache: new Map(), // `${epgCode}:${ymd}` -> { items, fetchedAt }
 
-    // Active playback
+    // Active multi-view playback
+    layout: 1, // 1 | 2 | 4
+    activeSlot: 0,
+    multiSound: false,
+    slots: [], // TileSlot[]
     activeChannelId: '',
     activeLineIndex: 0,
-    playRunId: 0,
-    playAbort: null,
-    hls: null,
     hudTimer: null,
     telemetryTimer: null,
     worldPulling: false,
+    pipWindow: null,
+    pipPlaceholder: null,
 
     // Built-in Management Studio
     manageOpen: false,
@@ -373,12 +376,13 @@
     throw new Error('无效的播放地址或协议');
   }
 
-  function createHlsInstance(transformName, lowLatency) {
+  function createHlsInstance(transformName, lowLatency, multiView = false) {
     const config = {
       enableWorker: true,
       lowLatencyMode: Boolean(lowLatency),
-      backBufferLength: 30,
-      maxBufferLength: lowLatency ? 15 : 30
+      backBufferLength: multiView ? 8 : 30,
+      maxBufferLength: multiView ? 12 : (lowLatency ? 15 : 30),
+      maxMaxBufferLength: multiView ? 20 : 60
     };
     if (transformName && window.SuperliveTransforms?.supported(transformName)) {
       config.fLoader = window.SuperliveTransforms.createFragmentLoader(transformName, window.Hls);
@@ -386,19 +390,140 @@
     return new window.Hls(config);
   }
 
-  /* ==================== MAIN PLAYER ==================== */
-  function destroyMainHls() {
-    if (state.hls) {
-      try { state.hls.destroy(); } catch {}
-      state.hls = null;
-    }
-    const video = $('video-el');
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
+  /* ==================== MULTI-VIEW SLOT ENGINE ==================== */
+  let playerGridEl = null;
+
+  function getPlayerGrid() {
+    if (!playerGridEl) playerGridEl = $('player-grid');
+    return playerGridEl;
   }
 
-  function showOverlay(title, desc, opts = {}) {
+  function activeSlotObj() {
+    return state.slots[state.activeSlot] || state.slots[0] || null;
+  }
+
+  function syncActiveMirror() {
+    const slot = activeSlotObj();
+    state.activeChannelId = slot?.channelId || '';
+    state.activeLineIndex = slot?.lineIndex || 0;
+  }
+
+  function speakerSvgMarkup(muted) {
+    if (muted) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6m0-6 6 6"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+  }
+
+  function createTileSlot(index) {
+    const tile = el('div', '', 'player-tile');
+    tile.dataset.slot = String(index);
+
+    const video = document.createElement('video');
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.autoplay = true;
+
+    const badge = el('div', '', 'tile-badge');
+    const indexEl = el('span', String(index + 1), 'tile-index');
+    const badgeNameEl = el('span', '未选择频道', 'tile-name');
+    const audioBtn = el('button', '', 'tile-audio-btn');
+    audioBtn.type = 'button';
+    audioBtn.setAttribute('aria-label', '切换该画面声音');
+    audioBtn.title = '切换该画面声音';
+    audioBtn.innerHTML = speakerSvgMarkup(true);
+    badge.append(indexEl, badgeNameEl, audioBtn);
+
+    const overlayEl = el('div', '', 'tile-overlay');
+    overlayEl.hidden = true;
+    const card = el('div', '', 'tile-overlay-card');
+    const spinnerEl = el('div', '', 'spinner');
+    spinnerEl.hidden = true;
+    const overlayTitleEl = el('h4', '');
+    const overlayDescEl = el('p', '');
+    const overlayActionsEl = el('div', '', 'tile-overlay-actions');
+    card.append(spinnerEl, overlayTitleEl, overlayDescEl, overlayActionsEl);
+    overlayEl.appendChild(card);
+
+    tile.append(video, badge, overlayEl);
+
+    const slot = {
+      index,
+      el: tile,
+      video,
+      indexEl,
+      badgeNameEl,
+      audioBtn,
+      overlayEl,
+      spinnerEl,
+      overlayTitleEl,
+      overlayDescEl,
+      overlayActionsEl,
+      channelId: '',
+      lineIndex: 0,
+      playRunId: 0,
+      playAbort: null,
+      hls: null,
+      levels: [],
+      currentLevel: -1,
+      health: 'loading',
+      telemetry: 'LIVE',
+      userMuted: false
+    };
+
+    tile.addEventListener('click', () => {
+      if (state.activeSlot !== slot.index) {
+        selectSlot(slot.index);
+      }
+      resetHudHideTimer();
+    });
+
+    audioBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      toggleSlotAudio(slot.index);
+    });
+
+    video.addEventListener('play', () => {
+      if (slot.index === state.activeSlot) updatePlayPauseIcon();
+    });
+    video.addEventListener('pause', () => {
+      if (slot.index === state.activeSlot) updatePlayPauseIcon();
+    });
+    video.addEventListener('enterpictureinpicture', syncPipUI);
+    video.addEventListener('leavepictureinpicture', syncPipUI);
+    video.addEventListener('webkitpresentationmodechanged', syncPipUI);
+
+    return slot;
+  }
+
+  function destroySlotHls(slot) {
+    if (!slot) return;
+    slot.playAbort?.abort();
+    slot.playAbort = null;
+    if (slot.hls) {
+      try { slot.hls.destroy(); } catch {}
+      slot.hls = null;
+    }
+    slot.levels = [];
+    slot.currentLevel = -1;
+    try {
+      slot.video.pause();
+      slot.video.removeAttribute('src');
+      slot.video.load();
+    } catch {}
+  }
+
+  function destroySlot(slot) {
+    if (!slot) return;
+    slot.playRunId++;
+    if (document.pictureInPictureElement === slot.video) {
+      document.exitPictureInPicture().catch(() => {});
+    }
+    destroySlotHls(slot);
+    slot.el.remove();
+  }
+
+  function showGlobalOverlay(title, desc, opts = {}) {
     $('video-overlay').hidden = false;
     $('overlay-spinner').hidden = !opts.loading;
     $('overlay-title').textContent = title;
@@ -423,41 +548,310 @@
     }
   }
 
-  function hideOverlay() {
-    $('video-overlay').hidden = true;
+  function showSlotOverlay(slot, title, desc, opts = {}) {
+    if (!slot) return;
+    slot.overlayEl.hidden = false;
+    slot.spinnerEl.hidden = !opts.loading;
+    slot.overlayTitleEl.textContent = title;
+    slot.overlayDescEl.textContent = desc;
+    slot.overlayActionsEl.replaceChildren();
+    if (Array.isArray(opts.actions)) {
+      for (const act of opts.actions) {
+        if (act.href) {
+          const a = el('a', act.label, act.primary ? 'primary-btn' : 'outline-btn');
+          a.href = act.href;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.addEventListener('click', e => e.stopPropagation());
+          slot.overlayActionsEl.appendChild(a);
+        } else {
+          const b = el('button', act.label, act.primary ? 'primary-btn' : 'outline-btn');
+          b.type = 'button';
+          b.onclick = e => {
+            e.stopPropagation();
+            act.onClick?.();
+          };
+          slot.overlayActionsEl.appendChild(b);
+        }
+      }
+    }
+  }
+
+  function hideSlotOverlay(slot) {
+    if (!slot) return;
+    slot.overlayEl.hidden = true;
   }
 
   function setLineHealth(healthState) {
     $('line-health-dot').dataset.state = healthState;
   }
 
-  async function selectChannel(channelId, lineIndex = 0) {
+  function syncLayoutUI() {
+    const stage = $('video-stage');
+    const grid = getPlayerGrid();
+    stage.dataset.layout = String(state.layout);
+    grid.dataset.layout = String(state.layout);
+
+    document.querySelectorAll('#layout-controls .layout-btn').forEach(btn => {
+      const on = Number(btn.dataset.layout) === state.layout;
+      btn.setAttribute('aria-pressed', String(on));
+    });
+
+    const multiBtn = $('btn-multi-audio');
+    multiBtn.hidden = state.layout <= 1;
+    multiBtn.classList.toggle('active', state.multiSound);
+    multiBtn.setAttribute('aria-pressed', String(state.multiSound));
+    $('multi-audio-count').textContent = state.multiSound ? '+' : '1';
+
+    const slotTag = $('hud-slot-tag');
+    slotTag.hidden = state.layout <= 1;
+    slotTag.textContent = `画面 ${state.activeSlot + 1}`;
+
+    if (state.pipPlaceholder) {
+      const h3 = state.pipPlaceholder.querySelector('h3');
+      if (h3) h3.textContent = `画中画浮动窗口播放中（${state.layout} 画面）`;
+    }
+
+    state.slots.forEach((s, idx) => {
+      s.index = idx;
+      s.el.dataset.slot = String(idx);
+      s.indexEl.textContent = String(idx + 1);
+      s.el.classList.toggle('is-active', idx === state.activeSlot);
+    });
+  }
+
+  function applyAudioRouting() {
+    const vol = Math.max(0, Math.min(1, Number(state.prefs.volume ?? 1)));
+    state.slots.forEach((slot, idx) => {
+      let muted = false;
+      if (state.layout === 1) {
+        muted = Boolean(state.prefs.muted) || vol === 0;
+      } else if (state.multiSound) {
+        muted = Boolean(slot.userMuted) || vol === 0;
+      } else {
+        muted = idx !== state.activeSlot || Boolean(state.prefs.muted) || vol === 0;
+      }
+      slot.video.volume = vol;
+      slot.video.muted = muted;
+      slot.audioBtn.classList.toggle('unmuted', !muted);
+      slot.audioBtn.innerHTML = speakerSvgMarkup(muted);
+      slot.audioBtn.title = muted ? '开启该画面声音' : '静音该画面';
+    });
+
+    const multiBtn = $('btn-multi-audio');
+    multiBtn.classList.toggle('active', state.multiSound);
+    multiBtn.setAttribute('aria-pressed', String(state.multiSound));
+    $('multi-audio-count').textContent = state.multiSound ? '+' : '1';
+    syncVolumeUI();
+  }
+
+  function toggleMultiSound() {
+    if (state.layout <= 1) return;
+    state.multiSound = !state.multiSound;
+    if (state.multiSound) {
+      state.slots.forEach(s => { s.userMuted = false; });
+      if (state.prefs.volume === 0) state.prefs.volume = 0.8;
+      toast('已开启多画面同时有声', 'ok');
+    } else {
+      toast(`已切换为仅聚焦画面（画面 ${state.activeSlot + 1}）有声`, '');
+    }
+    applyAudioRouting();
+  }
+
+  function toggleSlotAudio(slotIndex) {
+    const slot = state.slots[slotIndex];
+    if (!slot) return;
+    if (state.layout > 1 && state.multiSound) {
+      slot.userMuted = !slot.userMuted;
+      applyAudioRouting();
+      return;
+    }
+    if (slotIndex !== state.activeSlot) {
+      state.prefs.muted = false;
+      selectSlot(slotIndex);
+      saveStorage();
+      return;
+    }
+    state.prefs.muted = !state.prefs.muted;
+    applyAudioRouting();
+    saveStorage();
+  }
+
+  function pickDefaultChannelForNewSlot() {
+    const used = new Set(state.slots.map(s => s.channelId).filter(Boolean));
+    const all = allChannels();
+    const visible = visibleChannels();
+
+    const preferredIds = ['10001', '10002', '10005', '10013', '10006', '10008', '10004', '10003'];
+    if (state.scope === 'world' || state.scope === 'fav') {
+      const fromVisible = visible.find(c => !c.externalOnly && !used.has(c.id));
+      if (fromVisible) return fromVisible;
+    }
+    for (const id of preferredIds) {
+      if (used.has(id)) continue;
+      const hit = all.find(c => c.id === id && !c.externalOnly);
+      if (hit) return hit;
+    }
+    const nextVisible = visible.find(c => !c.externalOnly && !used.has(c.id));
+    if (nextVisible) return nextVisible;
+    const nextAny = all.find(c => !c.externalOnly && !used.has(c.id));
+    if (nextAny) return nextAny;
+    return all[0] || null;
+  }
+
+  function syncFocusedSlotUI() {
+    syncActiveMirror();
+    syncLayoutUI();
+    applyAudioRouting();
+
+    const slot = activeSlotObj();
+    const ch = slot ? findChannelById(slot.channelId) : null;
+    if (ch) {
+      updateStageIdentity(ch, slot);
+      renderLineMenu(ch, slot);
+      renderQualityMenu(slot.levels, slot.currentLevel, slot);
+      setLineHealth(slot.health || 'ok');
+      $('telemetry-text').textContent = slot.telemetry || 'LIVE';
+      renderEpgPanel(ch);
+    } else {
+      $('quality-wrap').hidden = true;
+    }
+    updatePlayPauseIcon();
+    renderChannelList();
+  }
+
+  function selectSlot(slotIndex) {
+    if (slotIndex < 0 || slotIndex >= state.slots.length) return;
+    state.activeSlot = slotIndex;
+    const slot = activeSlotObj();
+    if (slot?.channelId) {
+      state.prefs.lastChannelId = slot.channelId;
+      saveStorage();
+    }
+    syncFocusedSlotUI();
+    resetHudHideTimer();
+  }
+
+  async function setLayout(nextLayout) {
+    const target = [1, 2, 4].includes(Number(nextLayout)) ? Number(nextLayout) : 1;
+    const grid = getPlayerGrid();
+
+    if (state.slots.length === 0) {
+      state.layout = target;
+      for (let i = 0; i < target; i++) {
+        const slot = createTileSlot(i);
+        state.slots.push(slot);
+        grid.appendChild(slot.el);
+      }
+      state.activeSlot = 0;
+      syncLayoutUI();
+      applyAudioRouting();
+      return;
+    }
+
+    if (target === state.layout && state.slots.length === target) return;
+
+    const prev = state.slots.length;
+    state.layout = target;
+
+    if (target < prev) {
+      // Preserve currently focused slot without rebuffering when shrinking
+      let keepIndices = [];
+      if (state.activeSlot < target) {
+        for (let i = 0; i < target; i++) keepIndices.push(i);
+      } else {
+        keepIndices.push(state.activeSlot);
+        for (let i = 0; i < prev && keepIndices.length < target; i++) {
+          if (i !== state.activeSlot) keepIndices.push(i);
+        }
+      }
+      const keepSet = new Set(keepIndices);
+      const nextSlots = [];
+      for (const idx of keepIndices) nextSlots.push(state.slots[idx]);
+      state.slots.forEach((s, idx) => {
+        if (!keepSet.has(idx)) destroySlot(s);
+      });
+      state.slots = nextSlots;
+      state.slots.forEach((s, i) => {
+        s.index = i;
+        grid.appendChild(s.el);
+      });
+      state.activeSlot = state.activeSlot < target ? state.activeSlot : 0;
+      if (target === 1) state.multiSound = false;
+      syncFocusedSlotUI();
+      return;
+    }
+
+    // Expanding from prev -> target
+    const newSlots = [];
+    for (let i = prev; i < target; i++) {
+      const slot = createTileSlot(i);
+      const ch = pickDefaultChannelForNewSlot();
+      if (ch) {
+        slot.channelId = ch.id;
+        slot.lineIndex = 0;
+        slot.badgeNameEl.textContent = ch.name;
+      }
+      state.slots.push(slot);
+      grid.appendChild(slot.el);
+      newSlots.push(slot);
+    }
+
+    syncLayoutUI();
+    applyAudioRouting();
+    const focused = activeSlotObj();
+    const focusedCh = focused ? findChannelById(focused.channelId) : null;
+    if (focused && focusedCh) updateStageIdentity(focusedCh, focused);
+    renderChannelList();
+
+    for (const slot of newSlots) {
+      if (slot.channelId) {
+        playSlotLine(slot, 0);
+      }
+    }
+  }
+
+  async function selectChannel(channelId, lineIndex = 0, targetSlotIndex = state.activeSlot) {
     const ch = findChannelById(channelId);
     if (!ch) return;
 
-    state.activeChannelId = ch.id;
-    state.activeLineIndex = Math.max(0, Math.min(lineIndex, Math.max(0, ch.lines.length - 1)));
-    state.prefs.lastChannelId = ch.id;
-    saveStorage();
+    if (!state.slots.length) {
+      await setLayout(1);
+    }
 
-    renderChannelList();
-    updateStageIdentity(ch);
-    renderLineMenu(ch);
-    renderEpgPanel(ch);
-    await playCurrentLine();
+    const idx = Math.max(0, Math.min(targetSlotIndex, state.slots.length - 1));
+    const slot = state.slots[idx];
+    slot.channelId = ch.id;
+    slot.lineIndex = Math.max(0, Math.min(lineIndex, Math.max(0, ch.lines.length - 1)));
+    slot.badgeNameEl.textContent = ch.name;
+
+    if (idx === state.activeSlot) {
+      state.prefs.lastChannelId = ch.id;
+      saveStorage();
+      syncActiveMirror();
+      renderChannelList();
+      updateStageIdentity(ch, slot);
+      renderLineMenu(ch, slot);
+      renderEpgPanel(ch);
+    } else {
+      renderChannelList();
+    }
+
+    await playSlotLine(slot, 0);
   }
 
-  function updateStageIdentity(ch) {
+  function updateStageIdentity(ch, slot = activeSlotObj()) {
+    const lineIdx = slot ? slot.lineIndex : 0;
     $('osd-channel-name').textContent = ch.name;
-    $('stage-channel-name').textContent = ch.name;
+    $('stage-channel-name').textContent = state.layout > 1 ? `[画面 ${state.activeSlot + 1}] ${ch.name}` : ch.name;
     const badge = ch.kind === 'world'
       ? (ch.countryLabel || '全球')
       : (ch.uhd ? '超高清' : ch.kind === 'satellite' ? '卫视' : '央视');
     $('stage-channel-badge').textContent = badge;
 
-    const line = ch.lines[state.activeLineIndex];
+    const line = ch.lines[lineIdx];
     $('current-line-label').textContent = line
-      ? `线路 ${state.activeLineIndex + 1} · ${line.label}`
+      ? `线路 ${lineIdx + 1} · ${line.label}`
       : '无可用线路';
 
     const fav = state.favorites.has(ch.id);
@@ -472,11 +866,12 @@
     }
   }
 
-  function renderLineMenu(ch) {
+  function renderLineMenu(ch, slot = activeSlotObj()) {
     const menu = $('line-menu');
     menu.replaceChildren();
+    const curLineIdx = slot ? slot.lineIndex : 0;
     ch.lines.forEach((line, idx) => {
-      const btn = el('button', '', 'hud-menu-item' + (idx === state.activeLineIndex ? ' active' : ''));
+      const btn = el('button', '', 'hud-menu-item' + (idx === curLineIdx ? ' active' : ''));
       btn.type = 'button';
       btn.setAttribute('role', 'menuitem');
       const left = el('span', `线路 ${idx + 1} · ${line.label}`);
@@ -485,16 +880,19 @@
       btn.onclick = () => {
         menu.hidden = true;
         $('btn-line-picker').setAttribute('aria-expanded', 'false');
-        state.activeLineIndex = idx;
-        updateStageIdentity(ch);
-        renderLineMenu(ch);
-        playCurrentLine();
+        const active = activeSlotObj();
+        if (!active) return;
+        active.lineIndex = idx;
+        syncActiveMirror();
+        updateStageIdentity(ch, active);
+        renderLineMenu(ch, active);
+        playSlotLine(active, 0);
       };
       menu.appendChild(btn);
     });
   }
 
-  function renderQualityMenu(levels, currentLevel) {
+  function renderQualityMenu(levels, currentLevel, slot = activeSlotObj()) {
     const wrap = $('quality-wrap');
     const menu = $('quality-menu');
     if (!levels || levels.length <= 1) {
@@ -508,11 +906,14 @@
       const btn = el('button', label, 'hud-menu-item' + (idx === currentLevel ? ' active' : ''));
       btn.type = 'button';
       btn.onclick = () => {
-        if (state.hls) state.hls.currentLevel = idx;
+        if (slot) {
+          slot.currentLevel = idx;
+          if (slot.hls) slot.hls.currentLevel = idx;
+        }
         $('current-quality-label').textContent = label;
         menu.hidden = true;
         $('btn-quality-picker').setAttribute('aria-expanded', 'false');
-        renderQualityMenu(levels, idx);
+        renderQualityMenu(levels, idx, slot);
       };
       return btn;
     };
@@ -524,41 +925,61 @@
     });
     if (currentLevel === -1) {
       $('current-quality-label').textContent = '自动';
+    } else if (levels[currentLevel]) {
+      const lv = levels[currentLevel];
+      $('current-quality-label').textContent = lv.height ? `${lv.height}P` : `${Math.round((lv.bitrate || 0) / 1000)}k`;
     }
   }
 
-  async function playCurrentLine(failoverDepth = 0) {
-    const ch = findChannelById(state.activeChannelId);
+  async function playSlotLine(slot, failoverDepth = 0) {
+    if (!slot) return;
+    const ch = findChannelById(slot.channelId);
+    const isFocused = () => slot.index === state.activeSlot;
+
     if (!ch || !ch.lines.length) {
-      destroyMainHls();
-      showOverlay('暂无可用线路', '请前往「频道与源管理」为该频道添加播放线路。', {
+      destroySlotHls(slot);
+      slot.health = 'error';
+      slot.telemetry = '无可用线路';
+      if (isFocused()) {
+        setLineHealth('error');
+        $('telemetry-text').textContent = slot.telemetry;
+      }
+      showSlotOverlay(slot, '暂无可用线路', '请前往「频道与源管理」为该频道添加播放线路。', {
         actions: [{ label: '打开频道与源管理', primary: true, onClick: () => openManage('domestic', ch?.id) }]
       });
       return;
     }
 
-    const line = ch.lines[state.activeLineIndex] || ch.lines[0];
-    const runId = ++state.playRunId;
-    state.playAbort?.abort();
+    slot.badgeNameEl.textContent = ch.name;
+    const line = ch.lines[slot.lineIndex] || ch.lines[0];
+    const runId = ++slot.playRunId;
+    destroySlotHls(slot);
     const ac = new AbortController();
-    state.playAbort = ac;
-
-    destroyMainHls();
-    $('quality-wrap').hidden = true;
-    setLineHealth('loading');
-    $('telemetry-text').textContent = '连接中…';
-    showOverlay(`正在连接 ${ch.name}`, `线路 ${state.activeLineIndex + 1}：${line.label}`, { loading: true });
+    slot.playAbort = ac;
+    slot.health = 'loading';
+    slot.telemetry = '连接中…';
+    if (isFocused()) {
+      $('quality-wrap').hidden = true;
+      setLineHealth('loading');
+      $('telemetry-text').textContent = '连接中…';
+    }
+    showSlotOverlay(slot, `正在连接 ${ch.name}`, `线路 ${slot.lineIndex + 1}：${line.label}`, { loading: true });
 
     try {
       const resolved = await resolveStreamLine(ch, line, ch.ids, ac.signal);
-      if (runId !== state.playRunId) return;
+      if (runId !== slot.playRunId) return;
 
       if (resolved.external) {
-        setLineHealth('ok');
+        slot.health = 'ok';
+        slot.telemetry = '外部入口';
+        if (isFocused()) {
+          setLineHealth('ok');
+          $('telemetry-text').textContent = '外部入口';
+        }
         const reason = resolved.httpBlocked
           ? '该源仅提供 HTTP 地址，受浏览器 HTTPS 安全策略限制，请在新标签页打开观看。'
           : '该频道提供官方网页或外部平台入口，请在新标签页中观看。';
-        showOverlay(ch.name, reason, {
+        showSlotOverlay(slot, ch.name, reason, {
           actions: [
             { label: '在新窗口打开来源 ↗', href: resolved.url, primary: true },
             { label: '管理此频道线路', onClick: () => openManage(ch.kind === 'world' ? 'world' : 'domestic', ch.id) }
@@ -567,97 +988,131 @@
         return;
       }
 
-      const video = $('video-el');
-      video.volume = state.prefs.volume;
-      video.muted = state.prefs.muted;
+      const video = slot.video;
+      applyAudioRouting();
+
+      let markedPlaying = false;
+      const onPlaying = () => {
+        if (markedPlaying || runId !== slot.playRunId) return;
+        markedPlaying = true;
+        hideSlotOverlay(slot);
+        slot.health = 'ok';
+        slot.telemetry = 'LIVE';
+        if (isFocused()) {
+          setLineHealth('ok');
+          $('telemetry-text').textContent = 'LIVE';
+          updatePlayPauseIcon();
+        }
+      };
+      const onError = () => {
+        if (runId !== slot.playRunId) return;
+        handleSlotFailure(slot, ch, '视频源无法解码或已断流', failoverDepth, runId);
+      };
+      const attemptPlay = () => {
+        video.play().then(() => {
+          if (!video.paused && video.readyState >= 2) onPlaying();
+        }).catch(() => {
+          // Autoplay blocked -> mute gracefully and retry
+          if (!state.multiSound && slot.index === state.activeSlot) {
+            state.prefs.muted = true;
+          } else {
+            slot.userMuted = true;
+          }
+          applyAudioRouting();
+          video.play().then(() => {
+            if (!video.paused && video.readyState >= 2) onPlaying();
+          }).catch(() => {});
+        });
+      };
+
+      video.addEventListener('playing', onPlaying, { once: true, signal: ac.signal });
+      video.addEventListener('loadeddata', () => {
+        if (!video.paused && video.readyState >= 2) onPlaying();
+      }, { once: true, signal: ac.signal });
+      video.addEventListener('error', onError, { once: true, signal: ac.signal });
 
       const isHlsUrl = /\.m3u8(\?|$)/i.test(resolved.url) || Boolean(resolved.transform) || !video.canPlayType('application/vnd.apple.mpegurl');
 
       if (window.Hls?.isSupported() && isHlsUrl) {
-        const hls = createHlsInstance(resolved.transform, state.prefs.lowLatency);
-        state.hls = hls;
+        const hls = createHlsInstance(resolved.transform, state.prefs.lowLatency, state.layout > 1);
+        slot.hls = hls;
 
         hls.on(window.Hls.Events.MANIFEST_PARSED, (_e, data) => {
-          if (runId !== state.playRunId) return;
-          renderQualityMenu(data.levels || [], -1);
-          video.play().catch(() => {
-            // Autoplay blocked -> allow one-click muted play
-            video.muted = true;
-            syncVolumeUI();
-            video.play().catch(() => {});
-          });
+          if (runId !== slot.playRunId) return;
+          slot.levels = data.levels || [];
+          slot.currentLevel = -1;
+          if (isFocused()) renderQualityMenu(slot.levels, -1, slot);
+          attemptPlay();
         });
 
         hls.on(window.Hls.Events.LEVEL_SWITCHED, (_e, data) => {
-          if (runId !== state.playRunId || !hls.levels) return;
+          if (runId !== slot.playRunId || !hls.levels) return;
           const lv = hls.levels[data.level];
-          if (lv?.height && hls.autoLevelEnabled) {
+          if (lv?.height && hls.autoLevelEnabled && isFocused()) {
             $('current-quality-label').textContent = `自动 (${lv.height}P)`;
           }
         });
 
         hls.on(window.Hls.Events.ERROR, (_e, data) => {
-          if (runId !== state.playRunId) return;
+          if (runId !== slot.playRunId) return;
           if (!data.fatal) return;
           if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
             hls.recoverMediaError();
             return;
           }
-          handlePlaybackFailure(ch, `流媒体播放失败（${data.details || data.type}）`, failoverDepth, runId);
+          handleSlotFailure(slot, ch, `流媒体播放失败（${data.details || data.type}）`, failoverDepth, runId);
         });
 
         hls.loadSource(resolved.url);
         hls.attachMedia(video);
       } else {
         video.src = resolved.url;
-        video.play().catch(() => {});
+        attemptPlay();
       }
-
-      const onPlaying = () => {
-        if (runId !== state.playRunId) return;
-        hideOverlay();
-        setLineHealth('ok');
-        updatePlayPauseIcon();
-      };
-      const onError = () => {
-        if (runId !== state.playRunId) return;
-        handlePlaybackFailure(ch, '视频源无法解码或已断流', failoverDepth, runId);
-      };
-      video.addEventListener('playing', onPlaying, { once: true });
-      video.addEventListener('error', onError, { once: true });
     } catch (err) {
-      if (runId !== state.playRunId || ac.signal.aborted) return;
-      handlePlaybackFailure(ch, err?.message || '连接失败', failoverDepth, runId);
+      if (runId !== slot.playRunId || ac.signal.aborted) return;
+      handleSlotFailure(slot, ch, err?.message || '连接失败', failoverDepth, runId);
     }
   }
 
-  function handlePlaybackFailure(ch, reason, failoverDepth, runId) {
-    if (runId !== state.playRunId) return;
-    destroyMainHls();
-    setLineHealth('error');
-    $('telemetry-text').textContent = '连接异常';
+  function handleSlotFailure(slot, ch, reason, failoverDepth, runId) {
+    if (!slot || runId !== slot.playRunId) return;
+    const isFocused = slot.index === state.activeSlot;
+    destroySlotHls(slot);
+    slot.health = 'error';
+    slot.telemetry = '连接异常';
+    if (isFocused) {
+      setLineHealth('error');
+      $('telemetry-text').textContent = '连接异常';
+    }
 
     if (state.prefs.autoFailover && ch.lines.length > 1 && failoverDepth + 1 < ch.lines.length) {
-      const nextIdx = (state.activeLineIndex + 1) % ch.lines.length;
-      state.activeLineIndex = nextIdx;
-      updateStageIdentity(ch);
-      renderLineMenu(ch);
-      toast(`线路异常，已自动切换至线路 ${nextIdx + 1}：${ch.lines[nextIdx].label}`, '');
-      playCurrentLine(failoverDepth + 1);
+      const nextIdx = (slot.lineIndex + 1) % ch.lines.length;
+      slot.lineIndex = nextIdx;
+      if (isFocused) {
+        syncActiveMirror();
+        updateStageIdentity(ch, slot);
+        renderLineMenu(ch, slot);
+        toast(`线路异常，已自动切换至线路 ${nextIdx + 1}：${ch.lines[nextIdx].label}`, '');
+      }
+      playSlotLine(slot, failoverDepth + 1);
       return;
     }
 
     const actions = [
-      { label: '重新连接', primary: true, onClick: () => playCurrentLine(0) }
+      { label: '重新连接', primary: true, onClick: () => playSlotLine(slot, 0) }
     ];
     if (ch.lines.length > 1) {
       actions.push({
         label: '切换下一线路',
         onClick: () => {
-          state.activeLineIndex = (state.activeLineIndex + 1) % ch.lines.length;
-          updateStageIdentity(ch);
-          renderLineMenu(ch);
-          playCurrentLine(0);
+          slot.lineIndex = (slot.lineIndex + 1) % ch.lines.length;
+          if (slot.index === state.activeSlot) {
+            syncActiveMirror();
+            updateStageIdentity(ch, slot);
+            renderLineMenu(ch, slot);
+          }
+          playSlotLine(slot, 0);
         }
       });
     }
@@ -665,28 +1120,32 @@
       label: '编辑线路 / 试播',
       onClick: () => openManage(ch.kind === 'world' ? 'world' : 'domestic', ch.id)
     });
-    showOverlay('播放暂时不可用', reason, { actions });
+    showSlotOverlay(slot, '播放暂时不可用', reason, { actions });
   }
 
   function startTelemetryLoop() {
     clearInterval(state.telemetryTimer);
     state.telemetryTimer = setInterval(() => {
-      const video = $('video-el');
-      if (!state.activeChannelId || video.readyState < 2) return;
+      const slot = activeSlotObj();
+      if (!slot || !slot.channelId) return;
+      const video = slot.video;
+      if (video.readyState < 2) return;
       const parts = ['LIVE'];
       if (video.videoHeight) parts.push(`${video.videoHeight}P`);
       if (video.buffered && video.buffered.length) {
         const ahead = Math.max(0, video.buffered.end(video.buffered.length - 1) - video.currentTime);
         parts.push(`缓冲 ${ahead.toFixed(1)}s`);
       }
-      $('telemetry-text').textContent = parts.join(' · ');
+      slot.telemetry = parts.join(' · ');
+      $('telemetry-text').textContent = slot.telemetry;
     }, 1500);
   }
 
   function updatePlayPauseIcon() {
-    const video = $('video-el');
+    const slot = activeSlotObj();
+    const paused = !slot || slot.video.paused;
     const svg = $('icon-play-pause');
-    if (video.paused) {
+    if (paused) {
       svg.innerHTML = '<polygon points="6 4 20 12 6 20 6 4"/>';
     } else {
       svg.innerHTML = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
@@ -694,10 +1153,12 @@
   }
 
   function syncVolumeUI() {
-    const video = $('video-el');
-    $('volume-slider').value = video.muted ? '0' : String(video.volume);
+    const slot = activeSlotObj();
+    const video = slot?.video;
+    const muted = !video || video.muted || video.volume === 0;
+    $('volume-slider').value = muted ? '0' : String(video.volume);
     const svg = $('icon-volume');
-    if (video.muted || video.volume === 0) {
+    if (muted) {
       svg.innerHTML = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6m0-6 6 6"/>';
     } else {
       svg.innerHTML = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>';
@@ -710,11 +1171,210 @@
     clearTimeout(state.hudTimer);
     if (!state.prefs.autoHideHud) return;
     state.hudTimer = setTimeout(() => {
-      const video = $('video-el');
-      if (!video.paused && $('video-overlay').hidden && $('line-menu').hidden && $('quality-menu').hidden) {
+      const slot = activeSlotObj();
+      const overlayVisible = Boolean(slot && !slot.overlayEl.hidden) || !$('video-overlay').hidden || Boolean(state.pipWindow);
+      if (slot && !slot.video.paused && !overlayVisible && $('line-menu').hidden && $('quality-menu').hidden) {
         stage.classList.add('hud-hidden');
       }
     }, 3200);
+  }
+
+  /* ==================== PICTURE-IN-PICTURE (DOCUMENT + VIDEO PIP) ==================== */
+  function isPipActive() {
+    return Boolean(
+      state.pipWindow ||
+      document.pictureInPictureElement ||
+      state.slots.some(s => s.video.webkitPresentationMode === 'picture-in-picture')
+    );
+  }
+
+  function syncPipUI() {
+    const active = isPipActive();
+    for (const id of ['btn-pip', 'btn-pip-top']) {
+      const btn = $(id);
+      if (!btn) continue;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+      btn.title = active ? '退出画中画 (P)' : '画中画 (P)';
+    }
+  }
+
+  function queueMoveResume(wasPlayingMap) {
+    const resume = () => {
+      state.slots.forEach(s => {
+        if (wasPlayingMap.get(s) && s.video.paused) {
+          s.video.play().catch(() => {});
+        }
+      });
+    };
+    requestAnimationFrame(resume);
+    setTimeout(resume, 140);
+  }
+
+  function closeDocumentPip() {
+    const pipWin = state.pipWindow;
+    const grid = getPlayerGrid();
+    const stage = $('video-stage');
+    state.pipWindow = null;
+
+    const wasPlaying = new Map(state.slots.map(s => [s, !s.video.paused]));
+
+    if (state.pipPlaceholder) {
+      state.pipPlaceholder.remove();
+      state.pipPlaceholder = null;
+    }
+    if (grid && grid.parentElement !== stage) {
+      stage.insertBefore(grid, stage.firstChild);
+      queueMoveResume(wasPlaying);
+    }
+    if (pipWin && !pipWin.closed) {
+      try { pipWin.close(); } catch {}
+    }
+    syncPipUI();
+    updatePlayPauseIcon();
+  }
+
+  async function openDocumentPip() {
+    if (window.self !== window.top) return false;
+    const dpip = window.documentPictureInPicture;
+    if (!dpip || typeof dpip.requestWindow !== 'function') return false;
+
+    const dims = state.layout === 1
+      ? { width: 520, height: 300 }
+      : state.layout === 2
+        ? { width: 680, height: 220 }
+        : { width: 680, height: 400 };
+
+    const pipWin = await dpip.requestWindow(dims);
+    const pipDoc = pipWin.document;
+    pipDoc.title = '直播电视 · 画中画';
+
+    const style = pipDoc.createElement('style');
+    style.textContent = `
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; color: #f3f5f9; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; overflow: hidden; }
+      .player-grid { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr; gap: 0; background: #05070b; }
+      .player-grid[data-layout="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr; gap: 2px; }
+      .player-grid[data-layout="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; }
+      .player-tile { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+      .player-tile video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+      .player-grid:not([data-layout="1"]) .player-tile::after { content: ""; position: absolute; inset: 0; border: 1px solid rgba(255,255,255,.12); pointer-events: none; z-index: 4; }
+      .player-grid:not([data-layout="1"]) .player-tile.is-active::after { border: 2px solid #3b82f6; }
+      .tile-badge { position: absolute; top: 6px; left: 6px; max-width: calc(100% - 12px); display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px 3px 4px; border-radius: 999px; background: rgba(11,13,18,.76); border: 1px solid rgba(255,255,255,.14); z-index: 5; }
+      .player-grid[data-layout="1"] .tile-badge { display: none; }
+      .tile-index { width: 16px; height: 16px; border-radius: 999px; background: rgba(255,255,255,.14); color: #e5e7eb; font-size: 10.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .player-tile.is-active .tile-index { background: #3b82f6; color: #fff; }
+      .tile-name { font-size: 11px; font-weight: 600; color: #f3f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tile-audio-btn { width: 18px; height: 18px; border: 0; background: transparent; color: #9aa4b8; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex-shrink: 0; }
+      .tile-audio-btn.unmuted { color: #60a5fa; }
+      .tile-audio-btn svg { width: 12px; height: 12px; }
+      .tile-overlay { position: absolute; inset: 0; background: rgba(7,9,13,.78); display: flex; align-items: center; justify-content: center; padding: 10px; z-index: 6; }
+      .tile-overlay[hidden] { display: none !important; }
+      .tile-overlay-card { background: rgba(22,27,40,.94); border: 1px solid #313b54; border-radius: 10px; padding: 10px 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .tile-overlay-card h4 { margin: 0; font-size: 12.5px; }
+      .tile-overlay-card p { margin: 0; font-size: 11px; color: #9aa4b8; }
+      .pip-return-btn { position: fixed; top: 8px; right: 8px; z-index: 20; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(14,17,24,.82); color: #f3f5f9; font-size: 11.5px; font-weight: 600; cursor: pointer; opacity: 0; transition: opacity .18s; }
+      body:hover .pip-return-btn, .pip-return-btn:focus-visible { opacity: 1; }
+    `;
+    pipDoc.head.appendChild(style);
+
+    const grid = getPlayerGrid();
+    const stage = $('video-stage');
+    const wasPlaying = new Map(state.slots.map(s => [s, !s.video.paused]));
+
+    const placeholder = el('div', '', 'pip-placeholder');
+    placeholder.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="6" rx="1" fill="currentColor" stroke="none"/></svg>';
+    placeholder.append(
+      el('h3', `画中画浮动窗口播放中（${state.layout} 画面）`),
+      el('p', '可继续在主界面切台或查看节目单，双击浮动窗口可随时返回')
+    );
+    const backBtn = el('button', '返回主窗口', 'primary-btn');
+    backBtn.type = 'button';
+    backBtn.onclick = closeDocumentPip;
+    placeholder.appendChild(backBtn);
+
+    stage.insertBefore(placeholder, stage.firstChild);
+    state.pipPlaceholder = placeholder;
+    state.pipWindow = pipWin;
+
+    pipDoc.body.appendChild(grid);
+    const returnBtn = pipDoc.createElement('button');
+    returnBtn.type = 'button';
+    returnBtn.className = 'pip-return-btn';
+    returnBtn.textContent = '返回主窗口';
+    returnBtn.onclick = closeDocumentPip;
+    pipDoc.body.appendChild(returnBtn);
+
+    pipDoc.body.addEventListener('dblclick', closeDocumentPip);
+    pipWin.addEventListener('pagehide', closeDocumentPip, { once: true });
+
+    queueMoveResume(wasPlaying);
+    syncPipUI();
+    return true;
+  }
+
+  async function openVideoPip(slot) {
+    const video = slot?.video;
+    if (!video) return false;
+    const ch = findChannelById(slot.channelId);
+
+    if (typeof video.requestPictureInPicture === 'function' && document.pictureInPictureEnabled) {
+      if (video.readyState < 1) {
+        toast('请等待当前视频加载出画面后再开启画中画', '');
+        return false;
+      }
+      await video.requestPictureInPicture();
+      if (state.layout > 1 && ch) {
+        toast(`已将聚焦画面「${ch.name}」切入画中画`, 'ok');
+      }
+      syncPipUI();
+      return true;
+    }
+
+    if (typeof video.webkitSupportsPresentationMode === 'function' &&
+        video.webkitSupportsPresentationMode('picture-in-picture')) {
+      video.webkitSetPresentationMode('picture-in-picture');
+      syncPipUI();
+      return true;
+    }
+
+    toast('当前浏览器环境暂不支持画中画', '');
+    return false;
+  }
+
+  async function togglePip() {
+    try {
+      if (state.pipWindow) {
+        closeDocumentPip();
+        return;
+      }
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+        syncPipUI();
+        return;
+      }
+      const webkitPipSlot = state.slots.find(s => s.video.webkitPresentationMode === 'picture-in-picture');
+      if (webkitPipSlot) {
+        webkitPipSlot.video.webkitSetPresentationMode('inline');
+        syncPipUI();
+        return;
+      }
+
+      // Priority 1: Document PiP (supports full 1/2/4 multi-view wall in top-level contexts)
+      try {
+        const openedDocPip = await openDocumentPip();
+        if (openedDocPip) return;
+      } catch {
+        // Clean fallthrough to native Video PiP (e.g. inside iframe or unsupported browser)
+        closeDocumentPip();
+      }
+
+      // Priority 2: Standard / Safari Video PiP on focused slot
+      await openVideoPip(activeSlotObj());
+    } catch {
+      toast('开启画中画失败，请确认当前视频已出画面或浏览器允许画中画', '');
+      syncPipUI();
+    }
   }
 
   /* ==================== EPG PROGRAM GUIDE ==================== */
@@ -942,6 +1602,13 @@
       }
 
       const right = el('div', '', 'ch-right');
+      if (state.layout > 1) {
+        state.slots.forEach((s, slotIdx) => {
+          if (s.channelId === ch.id) {
+            right.appendChild(el('span', String(slotIdx + 1), 'ch-slot-pill' + (slotIdx === state.activeSlot ? ' focused' : '')));
+          }
+        });
+      }
       if (active) right.appendChild(el('i', '', 'live-dot'));
       if (state.favorites.has(ch.id)) right.appendChild(el('span', '★', 'star-mark'));
 
@@ -1100,9 +1767,10 @@
     state.manageTab = tab;
     $('view-manage').hidden = false;
 
-    // Pause main player audio cleanly while managing / previewing
-    const mainVideo = $('video-el');
-    if (mainVideo && !mainVideo.paused) mainVideo.pause();
+    // Pause all mounted player slots cleanly while managing / previewing
+    state.slots.forEach(s => {
+      if (s.video && !s.video.paused) s.video.pause();
+    });
     updatePlayPauseIcon();
 
     switchManageTab(tab);
@@ -1131,10 +1799,13 @@
     state.manageOpen = false;
     $('view-manage').hidden = true;
     renderChannelList();
-    const activeCh = findChannelById(state.activeChannelId);
-    if (activeCh) {
-      updateStageIdentity(activeCh);
-      renderLineMenu(activeCh);
+    const activeSlot = activeSlotObj();
+    const activeCh = activeSlot ? findChannelById(activeSlot.channelId) : null;
+    if (activeCh && activeSlot) {
+      activeSlot.lineIndex = Math.min(activeSlot.lineIndex, Math.max(0, activeCh.lines.length - 1));
+      syncActiveMirror();
+      updateStageIdentity(activeCh, activeSlot);
+      renderLineMenu(activeCh, activeSlot);
     }
   }
 
@@ -1831,7 +2502,13 @@
     };
     $('btn-watch-pull-world').onclick = () => pullWorldChannels(true);
 
-    // Topbar actions
+    // Topbar actions: Multi-view layout, multi-audio & PiP
+    document.querySelectorAll('#layout-controls .layout-btn').forEach(btn => {
+      btn.onclick = () => setLayout(Number(btn.dataset.layout));
+    });
+    $('btn-multi-audio').onclick = toggleMultiSound;
+    $('btn-pip-top').onclick = togglePip;
+
     $('btn-theater').onclick = () => {
       state.theater = !state.theater;
       $('workspace').classList.toggle('theater-mode', state.theater);
@@ -1866,36 +2543,48 @@
       };
     });
 
-    // Player HUD
-    const video = $('video-el');
+    // Player HUD (operates on currently focused slot)
     $('btn-play-pause').onclick = () => {
-      if (video.paused) video.play().catch(() => {});
-      else video.pause();
+      const slot = activeSlotObj();
+      if (!slot) return;
+      if (slot.video.paused) slot.video.play().catch(() => {});
+      else slot.video.pause();
       updatePlayPauseIcon();
     };
-    video.addEventListener('play', updatePlayPauseIcon);
-    video.addEventListener('pause', updatePlayPauseIcon);
 
-    $('btn-reload').onclick = () => playCurrentLine(0);
+    $('btn-reload').onclick = () => {
+      const slot = activeSlotObj();
+      if (slot) playSlotLine(slot, 0);
+    };
 
     $('btn-mute').onclick = () => {
-      video.muted = !video.muted;
-      state.prefs.muted = video.muted;
-      syncVolumeUI();
+      const slot = activeSlotObj();
+      if (!slot) return;
+      if (state.layout > 1 && state.multiSound) {
+        slot.userMuted = !slot.userMuted;
+        applyAudioRouting();
+        return;
+      }
+      state.prefs.muted = !state.prefs.muted;
+      applyAudioRouting();
       saveStorage();
     };
     $('volume-slider').oninput = e => {
       const val = Number(e.target.value);
-      video.volume = val;
-      video.muted = val === 0;
       state.prefs.volume = val;
-      state.prefs.muted = video.muted;
-      syncVolumeUI();
+      if (state.layout > 1 && state.multiSound) {
+        const slot = activeSlotObj();
+        if (slot) slot.userMuted = val === 0;
+      } else {
+        state.prefs.muted = val === 0;
+      }
+      applyAudioRouting();
       saveStorage();
     };
 
     $('btn-fav').onclick = () => {
-      const ch = findChannelById(state.activeChannelId);
+      const slot = activeSlotObj();
+      const ch = slot ? findChannelById(slot.channelId) : null;
       if (!ch) return;
       if (state.favorites.has(ch.id)) {
         state.favorites.delete(ch.id);
@@ -1905,24 +2594,24 @@
         toast(`已收藏「${ch.name}」`, 'ok');
       }
       saveStorage();
-      updateStageIdentity(ch);
+      updateStageIdentity(ch, slot);
       renderChannelList();
     };
 
-    $('btn-pip').onclick = async () => {
-      try {
-        if (document.pictureInPictureElement) await document.exitPictureInPicture();
-        else if (document.pictureInPictureEnabled && video.readyState >= 2) await video.requestPictureInPicture();
-      } catch {
-        toast('当前环境不支持画中画', '');
-      }
-    };
+    $('btn-pip').onclick = togglePip;
 
     $('btn-fullscreen').onclick = () => {
       const stage = $('video-stage');
+      const slot = activeSlotObj();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else stage.requestFullscreen?.().catch(() => video.webkitEnterFullscreen?.());
+      else stage.requestFullscreen?.().catch(() => slot?.video?.webkitEnterFullscreen?.());
     };
+
+    window.addEventListener('beforeunload', () => {
+      if (state.pipWindow && !state.pipWindow.closed) {
+        try { state.pipWindow.close(); } catch {}
+      }
+    });
 
     // Popover menus (Line & Quality)
     const toggleMenu = (btnId, menuId, otherMenuId) => {
@@ -2194,7 +2883,12 @@
 
       if (state.manageOpen) return;
 
-      if (e.key === 'ArrowUp') { e.preventDefault(); stepChannel(-1); }
+      if (e.key === '1') { setLayout(1); }
+      else if (e.key === '2') { setLayout(2); }
+      else if (e.key === '4') { setLayout(4); }
+      else if (e.key.toLowerCase() === 'p') { togglePip(); }
+      else if (e.key.toLowerCase() === 'a') { toggleMultiSound(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); stepChannel(-1); }
       else if (e.key === 'ArrowDown') { e.preventDefault(); stepChannel(1); }
       else if (e.key === ' ') { e.preventDefault(); $('btn-play-pause').click(); }
       else if (e.key.toLowerCase() === 'm') { $('btn-mute').click(); }
@@ -2206,8 +2900,31 @@
   }
 
   /* ==================== BOOT ==================== */
+  window.LiveTVWall = {
+    getState: () => ({
+      layout: state.layout,
+      activeSlot: state.activeSlot,
+      multiSound: state.multiSound,
+      pipActive: isPipActive(),
+      docPipOpen: Boolean(state.pipWindow),
+      slots: state.slots.map(s => ({
+        index: s.index,
+        channelId: s.channelId,
+        lineIndex: s.lineIndex,
+        muted: s.video.muted,
+        paused: s.video.paused,
+        health: s.health
+      }))
+    }),
+    setLayout,
+    selectSlot,
+    toggleMultiSound,
+    togglePip
+  };
+
   async function boot() {
     loadStorage();
+    getPlayerGrid();
     bindEvents();
 
     const [catResp, idsResp] = await Promise.all([
@@ -2225,7 +2942,8 @@
 
     populateWatchCountryFilter();
     populateManageWorldCountries();
-    syncVolumeUI();
+    await setLayout(1);
+    syncPipUI();
     startTelemetryLoop();
 
     // Pick initial channel (restore last watched or default CCTV-1)
@@ -2237,7 +2955,7 @@
     if (initialCh) {
       const initialScope = initialCh.kind === 'world' ? 'world' : initialCh.kind;
       setScope(initialScope);
-      await selectChannel(initialCh.id, 0);
+      await selectChannel(initialCh.id, 0, 0);
     } else {
       renderChannelList();
     }
@@ -2249,6 +2967,6 @@
   }
 
   boot().catch(err => {
-    showOverlay('初始化失败', err?.message || '无法加载内置频道数据');
+    showGlobalOverlay('初始化失败', err?.message || '无法加载内置频道数据');
   });
 })();
