@@ -1523,62 +1523,83 @@
       return;
     }
 
-    await work(async () => {
-      const canStreamDirect = (kind === 'video' || kind === 'audio')
-        && item.size > 16 * 1024 * 1024
-        && ['alipan', 'onedrive', 'pan123', 's3'].includes(info?.type);
-      let mediaSrc = null;
-      let blob = null;
-      if (canStreamDirect) {
-        try {
-          const link = await call('link', { name: item.remote, path: item.path });
-          if (link?.url) mediaSrc = link.url;
-        } catch (_) {}
-      }
-      if (!mediaSrc) {
-        const rawBlob = await call('download', { name: item.remote, path: item.path });
-        blob = new Blob([rawBlob], { type: mimeForName(item.name) });
-      }
-      await persist();
-      if (reqId !== previewReqSeq || !$('preview-dialog').open) return;
+    let previewError = '';
+    const ok = await work(async () => {
+      try {
+        const canStreamDirect = (kind === 'video' || kind === 'audio')
+          && item.size > 16 * 1024 * 1024
+          && ['alipan', 'onedrive', 'pan123', 's3'].includes(info?.type);
+        let mediaSrc = null;
+        let blob = null;
+        if (canStreamDirect) {
+          try {
+            const link = await call('link', { name: item.remote, path: item.path });
+            if (link?.url) mediaSrc = link.url;
+          } catch (_) {}
+        }
+        if (!mediaSrc) {
+          const rawBlob = await call('download', { name: item.remote, path: item.path });
+          blob = new Blob([rawBlob], { type: mimeForName(item.name) });
+        }
+        await persist();
+        if (reqId !== previewReqSeq || !$('preview-dialog').open) return;
 
-      if (kind === 'image') {
-        previewBlobUrl = URL.createObjectURL(blob);
-        stage.replaceChildren(element('img', undefined, { src: previewBlobUrl, alt: item.name, class: 'preview-img' }));
-      } else if (kind === 'pdf') {
-        previewBlobUrl = URL.createObjectURL(blob);
-        stage.replaceChildren(element('iframe', undefined, { src: previewBlobUrl, title: item.name, class: 'preview-frame' }));
-      } else if (kind === 'video') {
-        if (!mediaSrc) {
+        if (kind === 'image') {
           previewBlobUrl = URL.createObjectURL(blob);
-          mediaSrc = previewBlobUrl;
-        }
-        const vid = element('video', undefined, { src: mediaSrc, controls: '', class: 'preview-video' });
-        stage.replaceChildren(vid);
-      } else if (kind === 'audio') {
-        if (!mediaSrc) {
+          stage.replaceChildren(element('img', undefined, { src: previewBlobUrl, alt: item.name, class: 'preview-img' }));
+        } else if (kind === 'pdf') {
           previewBlobUrl = URL.createObjectURL(blob);
-          mediaSrc = previewBlobUrl;
+          stage.replaceChildren(element('iframe', undefined, { src: previewBlobUrl, title: item.name, class: 'preview-frame' }));
+        } else if (kind === 'video') {
+          if (!mediaSrc) {
+            previewBlobUrl = URL.createObjectURL(blob);
+            mediaSrc = previewBlobUrl;
+          }
+          const vid = element('video', undefined, { src: mediaSrc, controls: '', class: 'preview-video' });
+          stage.replaceChildren(vid);
+        } else if (kind === 'audio') {
+          if (!mediaSrc) {
+            previewBlobUrl = URL.createObjectURL(blob);
+            mediaSrc = previewBlobUrl;
+          }
+          const card = element('div', undefined, { class: 'preview-audio-card' });
+          card.append(
+            Icons.file(item.name, false, 'icon-file'),
+            element('strong', item.name),
+            element('audio', undefined, { src: mediaSrc, controls: '' })
+          );
+          stage.replaceChildren(card);
+        } else if (kind === 'text') {
+          const maxBytes = 2 * 1024 * 1024;
+          const slice = blob.size > maxBytes ? blob.slice(0, maxBytes) : blob;
+          const text = await slice.text();
+          const wrap = element('div', undefined, { class: 'preview-code-wrap' });
+          const pre = element('pre', undefined, { class: 'preview-code' });
+          pre.textContent = text + (blob.size > maxBytes ? '\n\n…（文件超过 2 MiB，仅展示前 2 MiB 内容，请下载查看完整文件）' : '');
+          wrap.append(pre);
+          stage.replaceChildren(wrap);
         }
-        const card = element('div', undefined, { class: 'preview-audio-card' });
-        card.append(
-          Icons.file(item.name, false, 'icon-file'),
-          element('strong', item.name),
-          element('audio', undefined, { src: mediaSrc, controls: '' })
-        );
-        stage.replaceChildren(card);
-      } else if (kind === 'text') {
-        const maxBytes = 2 * 1024 * 1024;
-        const slice = blob.size > maxBytes ? blob.slice(0, maxBytes) : blob;
-        const text = await slice.text();
-        const wrap = element('div', undefined, { class: 'preview-code-wrap' });
-        const pre = element('pre', undefined, { class: 'preview-code' });
-        pre.textContent = text + (blob.size > maxBytes ? '\n\n…（文件超过 2 MiB，仅展示前 2 MiB 内容，请下载查看完整文件）' : '');
-        wrap.append(pre);
-        stage.replaceChildren(wrap);
+        report('status', `正在预览 ${item.name}`);
+      } catch (err) {
+        previewError = err?.message || String(err || '预览加载失败');
+        throw err;
       }
-      report('status', `正在预览 ${item.name}`);
     });
+    if (!ok && reqId === previewReqSeq && $('preview-dialog').open) {
+      const box = element('div', undefined, { class: 'preview-fallback preview-error' });
+      const actions = element('div', undefined, { class: 'preview-error-actions' });
+      actions.append(
+        button('重试预览', () => openPreview(item), { class: 'btn-primary' }),
+        button('下载到本地', () => downloadFile(item), { class: 'btn-secondary' })
+      );
+      box.append(
+        Icons.file(item.name, false, 'icon-file'),
+        element('strong', '预览加载失败'),
+        element('p', previewError || '无法读取远端文件内容，请稍后重试。', { class: 'helper-text preview-error-msg' }),
+        actions
+      );
+      stage.replaceChildren(box);
+    }
   }
 
   /* ---------- Rename Dialog ---------- */
