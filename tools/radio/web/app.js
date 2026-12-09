@@ -91,6 +91,7 @@
     usingCorsAudio: false,
     playRunId: 0,
     hls: null,
+    audioAbort: null,
     audioCtx: null,
     mediaSource: null,
     eqNodes: [],
@@ -156,13 +157,18 @@
         const d = JSON.parse(raw);
         if (d.enabledSources) state.enabledSources = { ...state.enabledSources, ...d.enabledSources };
         if (d.rbMirror) state.rbMirror = d.rbMirror;
-        if (Array.isArray(d.favorites)) state.favorites = d.favorites;
-        if (Array.isArray(d.recent)) state.recent = d.recent;
-        if (Array.isArray(d.presets) && d.presets.length === 6) state.presets = d.presets;
-        if (Array.isArray(d.subscriptions)) state.subscriptions = d.subscriptions;
-        if (Array.isArray(d.manualStations)) state.manualStations = d.manualStations;
+        if (Array.isArray(d.favorites)) state.favorites = d.favorites.map(RS.migrateStation);
+        if (Array.isArray(d.recent)) state.recent = d.recent.map(RS.migrateStation);
+        if (Array.isArray(d.presets) && d.presets.length === 6) state.presets = d.presets.map(p => p ? RS.migrateStation(p) : null);
+        if (Array.isArray(d.subscriptions)) {
+          state.subscriptions = d.subscriptions.map(sub => Array.isArray(sub?.stations) ? { ...sub, stations: sub.stations.map(RS.migrateStation) } : sub);
+        }
+        if (Array.isArray(d.manualStations)) state.manualStations = d.manualStations.map(RS.migrateStation);
         if (d.eq) state.eq = { ...state.eq, ...d.eq };
-        if (d.prefs) state.prefs = { ...state.prefs, ...d.prefs };
+        if (d.prefs) {
+          state.prefs = { ...state.prefs, ...d.prefs };
+          if (state.prefs.lastStation) state.prefs.lastStation = RS.migrateStation(state.prefs.lastStation);
+        }
       }
     } catch {}
 
@@ -170,7 +176,12 @@
       const craw = localStorage.getItem(CACHE_KEY);
       if (craw) {
         const c = JSON.parse(craw);
-        if (Array.isArray(c.chinese) && c.chinese.length) state.catalogs.chinese = c.chinese;
+        if (Array.isArray(c.chinese) && c.chinese.length) {
+          state.catalogs.chinese = c.chinese
+            .map(RS.migrateStation)
+            .filter(st => !(st?.streams?.[0] && RS.isKnownBlockedHlsUrl(st.streams[0])));
+          if (!state.catalogs.chinese.length) state.catalogs.chinese = RS.CNR_EVERGREEN.slice();
+        }
         if (Array.isArray(c.somafm) && c.somafm.length) state.catalogs.somafm = c.somafm;
         if (Array.isArray(c.curated) && c.curated.length) state.catalogs.curated = c.curated;
         if (Array.isArray(c.language) && c.language.length) state.catalogs.language = c.language;
@@ -349,6 +360,10 @@
   }
 
   function stopAudioInternal() {
+    if (state.audioAbort) {
+      try { state.audioAbort.abort(); } catch {}
+      state.audioAbort = null;
+    }
     if (state.hls) {
       try { state.hls.destroy(); } catch {}
       state.hls = null;
@@ -451,7 +466,7 @@
     updateRailBadges();
   }
 
-  async function playStation(station, streamIdx = 0, forceDirect = false) {
+  async function playStation(station, streamIdx = 0, forceDirect = false, preferNativeHls = false) {
     if (!station || !Array.isArray(station.streams) || !station.streams.length) {
       toast('该电台缺少有效播放地址', 'error');
       return;
@@ -459,13 +474,16 @@
 
     const runId = ++state.playRunId;
     stopAudioInternal();
+    const abort = new AbortController();
+    state.audioAbort = abort;
     state.currentStation = station;
     state.currentStreamIdx = streamIdx;
     state.isLoading = true;
 
-    const url = station.streams[streamIdx] || station.streams[0];
-    const isHls = /\.m3u8(\?|$)/i.test(url);
-    // Use WebAudio CORS path when station supports CORS (not HLS via fallback) and not forced direct
+    const rawUrl = station.streams[streamIdx] || station.streams[0];
+    const url = RS.normalizeStreamUrl ? RS.normalizeStreamUrl(rawUrl) : rawUrl;
+    const isHls = Boolean(station.hls) || /\.m3u8(\?|$)/i.test(url) || String(station.codec || '').toUpperCase() === 'HLS';
+    // Use WebAudio CORS path when station supports CORS (not HLS) and not forced direct
     const tryCors = !forceDirect && Boolean(station.cors) && !isHls;
     state.usingCorsAudio = tryCors;
     if (tryCors) ensureWebAudio();
@@ -492,13 +510,13 @@
       if (runId !== state.playRunId) return;
       // Step 1: If CORS mode failed (e.g. server dropped CORS header), immediately retry Direct mode
       if (tryCors) {
-        playStation(station, streamIdx, true);
+        playStation(station, streamIdx, true, false);
         return;
       }
       // Step 2: If backup stream exists & autoReconnect enabled, try next stream
       if (state.prefs.autoReconnect && streamIdx + 1 < station.streams.length) {
         toast(`线路 ${streamIdx + 1} 异常，自动切换备用线路`, '');
-        playStation(station, streamIdx + 1, false);
+        playStation(station, streamIdx + 1, false, false);
         return;
       }
       state.isLoading = false;
@@ -508,13 +526,25 @@
       toast(`「${station.name}」暂时无法播放：${reason || '流连接失败'}`, 'error');
     };
 
-    audio.addEventListener('playing', onPlaying, { once: true });
-    audio.addEventListener('error', () => onFail('音频源无响应或格式受限'), { once: true });
+    audio.addEventListener('playing', onPlaying, { once: true, signal: abort.signal });
+    audio.addEventListener('error', () => onFail('音频源无响应或格式受限'), { once: true, signal: abort.signal });
+
+    const supportsNativeHls = Boolean(audio.canPlayType && (
+      audio.canPlayType('application/vnd.apple.mpegurl') || audio.canPlayType('application/x-mpegURL')
+    ));
 
     try {
-      if (isHls && window.Hls?.isSupported()) {
-        const hls = new window.Hls({ enableWorker: true, lowLatencyMode: true });
+      if (isHls && !preferNativeHls && window.Hls?.isSupported()) {
+        const hls = new window.Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          backBufferLength: 30,
+          maxBufferLength: 30
+        });
         state.hls = hls;
+        let mediaRecoveries = 0;
+        let networkRetries = 0;
+
         hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
           if (runId !== state.playRunId) return;
           audio.play().catch(e => {
@@ -525,8 +555,27 @@
         });
         hls.on(window.Hls.Events.ERROR, (_e, data) => {
           if (runId !== state.playRunId || !data.fatal) return;
-          if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
-          onFail(`HLS 错误 (${data.details || data.type})`);
+          if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+            mediaRecoveries++;
+            hls.recoverMediaError();
+            return;
+          }
+          const httpStatus = Number(data?.response?.code || 0);
+          const isCorsManifestBlock = data.details === 'manifestLoadError' && httpStatus === 0;
+          // On Safari/WebKit, native <audio src> plays HLS without requiring CORS headers.
+          if (isCorsManifestBlock && supportsNativeHls) {
+            playStation(station, streamIdx, true, true);
+            return;
+          }
+          if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !isCorsManifestBlock && httpStatus !== 403 && httpStatus !== 404 && networkRetries < 1) {
+            networkRetries++;
+            hls.startLoad();
+            return;
+          }
+          const reason = isCorsManifestBlock
+            ? '电台源拒绝浏览器跨域访问 (CORS)'
+            : `HLS 错误 (${data.details || data.type})`;
+          onFail(reason);
         });
         hls.loadSource(url);
         hls.attachMedia(audio);
