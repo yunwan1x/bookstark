@@ -39,18 +39,52 @@
  const volumeIcon=volumeToggle.querySelector('i'),volumeFormat=new Intl.NumberFormat(locale,{style:'percent'});
  const currentName=document.getElementById('publicRadioCurrent'),currentFavorite=document.getElementById('publicRadioFavorite'),favoriteList=document.getElementById('publicRadioFavorites'),cacheNote=document.getElementById('publicRadioCacheNote');
  const favoritesKey='bookstark:radio-favorites:v1';
- const presets=[{id:'rsc_de',name:'Swiss Classic',tags:t('radio_classical')},{id:'rsj',name:'Swiss Jazz',tags:t('radio_jazz')},{id:'rsp',name:'Swiss Pop',tags:t('radio_pop')}].map(station=>({...station,country:'CH',url:'https://stream.srg-ssr.ch/srgssr/'+station.id+'/mp3/128',builtin:true}));
+ const mirrors=['https://de1.api.radio-browser.info','https://de2.api.radio-browser.info'];
+ let preferred=0,countryCode='';
+ const cnrSatSlugs=new Set(['zgzs','jjzs','yyzs','szzs','hxzs','wyzs','lnzs','xgzs','xczs']);
+ const presets=[
+  {id:'cnr_zgzs',name:'CNR 中国之声',country:'CN',tags:t('radio_news'),url:'https://satellitepull.cnr.cn/live/wxzgzs/playlist.m3u8',hls:true,codec:'HLS',builtin:true},
+  {id:'cnr_yyzs',name:'CNR 音乐之声',country:'CN',tags:t('radio_pop'),url:'https://satellitepull.cnr.cn/live/wxyyzs/playlist.m3u8',hls:true,codec:'HLS',builtin:true},
+  {id:'cnr_jjzs',name:'CNR 经济之声',country:'CN',tags:t('radio_news'),url:'https://satellitepull.cnr.cn/live/wxjjzs/playlist.m3u8',hls:true,codec:'HLS',builtin:true},
+  {id:'cri_905',name:'CRI 环球资讯',country:'CN',tags:t('radio_news'),url:'https://sk.cri.cn/905.m3u8',hls:true,codec:'HLS',builtin:true},
+  {id:'rsc_de',name:'Swiss Classic',country:'CH',tags:t('radio_classical'),url:'https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128',hls:false,codec:'MP3',builtin:true},
+  {id:'rsj',name:'Swiss Jazz',country:'CH',tags:t('radio_jazz'),url:'https://stream.srg-ssr.ch/srgssr/rsj/mp3/128',hls:false,codec:'MP3',builtin:true},
+  {id:'rsp',name:'Swiss Pop',country:'CH',tags:t('radio_pop'),url:'https://stream.srg-ssr.ch/srgssr/rsp/mp3/128',hls:false,codec:'MP3',builtin:true},
+ ];
  const regionNames=new Intl.DisplayNames([locale],{type:'region'});
  function httpsURL(raw) {
   try { const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''; } catch(_){return '';}
  }
+ function normalizeStreamUrl(raw) {
+  const url=httpsURL(raw);
+  if(!url)return '';
+  const m=/^https:\/\/ngcdn\d*\.cnr\.cn\/live\/([a-z0-9_-]+)\/index\.m3u8(?:\?.*)?$/i.exec(url);
+  if(m&&cnrSatSlugs.has(m[1].toLowerCase()))return 'https://satellitepull.cnr.cn/live/wx'+m[1].toLowerCase()+'/playlist.m3u8';
+  return url;
+ }
+ function isBlockedHlsHost(url) {
+  try {
+   const h=new URL(url).hostname.toLowerCase();
+   return /^ngcdn\d*\.cnr\.cn$/.test(h)||h==='live.xmcdn.com'||h==='live.ximalaya.com';
+  } catch(_){return false;}
+ }
+ function isHlsStation(station) {
+  return Boolean(station&&(station.hls||/\.m3u8(?:$|\?)/i.test(station.url||'')));
+ }
  function normalizeStation(raw) {
   if(!raw||typeof raw!=='object'||typeof raw.name!=='string')return null;
-  const url=httpsURL(raw.url_resolved||raw.url),name=raw.name.trim().slice(0,120);
-  if(!url||!name||(raw.hls&&!audio.canPlayType('application/vnd.apple.mpegurl')))return null;
-  const codec=String(raw.codec||'').toUpperCase(),types={MP3:'audio/mpeg',AAC:'audio/aac','AAC+':'audio/aac',OGG:'audio/ogg',OPUS:'audio/ogg; codecs="opus"',FLAC:'audio/flac'};
-  if(types[codec]&&!audio.canPlayType(types[codec]))return null;
-  return presets.find(station=>station.url===url)||{id:'catalog:'+url,name,url,country:String(raw.countrycode||raw.country||'').toUpperCase().slice(0,2),tags:String(raw.tags||'').slice(0,100)};
+  const primary=normalizeStreamUrl(raw.url_resolved||raw.url);
+  const alt=normalizeStreamUrl(raw.fallbackUrl||raw.url);
+  const url=primary||alt,name=raw.name.trim().slice(0,120);
+  if(!url||!name||isBlockedHlsHost(url))return null;
+  const isHls=Boolean(raw.hls===1||raw.hls===true||/\.m3u8(?:$|\?)/i.test(url));
+  const codec=String(raw.codec||(isHls?'HLS':'')).toUpperCase(),types={MP3:'audio/mpeg',AAC:'audio/aac','AAC+':'audio/aac',OGG:'audio/ogg',OPUS:'audio/ogg; codecs="opus"',FLAC:'audio/flac'};
+  if(!isHls&&types[codec]&&!audio.canPlayType(types[codec]))return null;
+  const builtin=presets.find(station=>station.url===url||(raw.id&&station.id===raw.id));
+  if(builtin)return builtin;
+  const uuid=String(raw.stationuuid||raw.uuid||'').trim().slice(0,64);
+  const fallbackUrl=alt&&alt!==url&&!isBlockedHlsHost(alt)?alt:'';
+  return {id:'catalog:'+url,uuid,name,url,fallbackUrl,hls:isHls,codec,country:String(raw.countrycode||raw.country||'').toUpperCase().slice(0,2),tags:String(raw.tags||'').slice(0,100)};
  }
  function parseFavorites(raw) {
   const data=JSON.parse(raw||'null'),saved=new Map();
@@ -59,7 +93,7 @@
   data.stations.forEach(raw=>{const station=normalizeStation(raw);if(station)saved.set(station.url,station);});
   return saved;
  }
- let current=presets[0],favorites=new Map(),active=false,generation=0,timeout;
+ let current=presets[0],favorites=new Map(),active=false,generation=0,timeout,hlsInstance=null,hlsPromise=null,attemptRefreshed=false,refreshing=false,refreshAbort=null;
  function storageError(){cacheNote.hidden=false;cacheNote.textContent=t('radio_storage_error');cacheNote.dataset.state='error';}
  audio.volume=0.5;
  try {
@@ -115,12 +149,172 @@
   play.setAttribute('aria-label',t(active?'radio_pause':'radio_play'));play.setAttribute('aria-pressed',String(active));
   play.querySelector('i').className='fa-solid '+(active?'fa-pause':'fa-play');renderRows();renderStars();
  }
- function stop(state='idle'){active=false;generation++;clearTimeout(timeout);audio.pause();audio.removeAttribute('src');audio.load();render(state);}
- function failed(){if(active)stop('error');}
- function waitForStream(){clearTimeout(timeout);timeout=setTimeout(failed,15000);render('loading');}
- async function start(){
-  active=true;const request=++generation;audio.src=current.url;waitForStream();
-  try{await audio.play();}catch(_){if(request===generation&&active)failed();}
+ function destroyHls(){
+  if(hlsInstance){try{hlsInstance.destroy();}catch(_){}hlsInstance=null;}
+ }
+ function ensureHls(){
+  if(window.Hls)return Promise.resolve(window.Hls);
+  if(hlsPromise)return hlsPromise;
+  const src=audio.dataset.hlsSrc||'/static/tv-preview/hls.min.js';
+  hlsPromise=new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src=src;script.async=true;
+   script.onload=()=>window.Hls?resolve(window.Hls):reject(Error('hls'));
+   script.onerror=()=>reject(Error('hls'));
+   document.head.appendChild(script);
+  }).catch(err=>{hlsPromise=null;throw err;});
+  return hlsPromise;
+ }
+ function persistFavorites(next){
+  try{localStorage.setItem(favoritesKey,JSON.stringify({version:1,stations:[...next.values()]}));return true;}
+  catch(_){storageError();return false;}
+ }
+ function replaceStationReference(oldUrl,updated){
+  current=updated;
+  save();
+  if(favorites.has(oldUrl)){
+   const next=new Map();
+   favorites.forEach((st,key)=>{
+    if(key===oldUrl)next.set(updated.url,updated);
+    else if(key!==updated.url)next.set(key,st);
+   });
+   if(persistFavorites(next)){favorites=next;renderFavorites();}
+  }
+  document.querySelectorAll('[data-radio-play]').forEach(btn=>{
+   if(btn.dataset.radioPlay===oldUrl)btn.dataset.radioPlay=updated.url;
+  });
+  document.querySelectorAll('[data-radio-save]').forEach(btn=>{
+   if(btn.dataset.radioSave===oldUrl)btn.dataset.radioSave=updated.url;
+  });
+  renderRows();renderStars();
+ }
+ async function fetchRadioDirectory(pathAndQuery,signal){
+  const firstMirror=preferred;
+  for(let i=0;i<mirrors.length;i++){
+   const mirror=(firstMirror+i)%mirrors.length;
+   const controller=new AbortController();
+   const timer=setTimeout(()=>controller.abort(),6000);
+   const onAbort=()=>controller.abort();
+   signal?.addEventListener('abort',onAbort,{once:true});
+   try{
+    const response=await fetch(mirrors[mirror]+pathAndQuery,{signal:controller.signal,credentials:'omit',cache:'no-store'});
+    if(!response.ok)throw Error('directory');
+    const rows=await response.json();
+    if(!Array.isArray(rows))throw Error('directory');
+    preferred=mirror;
+    return rows;
+   }catch(_){if(signal?.aborted)return null;}
+   finally{clearTimeout(timer);signal?.removeEventListener('abort',onAbort);}
+  }
+  return null;
+ }
+ async function refreshStationUrl(station,signal){
+  const fallbackCandidate=station.fallbackUrl&&station.fallbackUrl!==station.url&&!isBlockedHlsHost(station.fallbackUrl)
+   ?{...station,id:'catalog:'+station.fallbackUrl,url:station.fallbackUrl,fallbackUrl:'',hls:/\.m3u8(?:$|\?)/i.test(station.fallbackUrl)||station.hls}
+   :null;
+  let rows=null;
+  if(station.uuid){
+   rows=await fetchRadioDirectory('/json/stations/byuuid?uuids='+encodeURIComponent(station.uuid),signal);
+  }else if(station.name){
+   const exact=new URLSearchParams({name:station.name,nameExact:'true',hidebroken:'true',limit:'5'});
+   if(station.country)exact.set('countrycode',station.country);
+   rows=await fetchRadioDirectory('/json/stations/search?'+exact,signal);
+   if((!rows||!rows.length)&&!signal?.aborted){
+    const loose=new URLSearchParams({name:station.name,hidebroken:'true',order:'votes',reverse:'true',limit:'8'});
+    if(station.country)loose.set('countrycode',station.country);
+    rows=await fetchRadioDirectory('/json/stations/search?'+loose,signal);
+   }
+  }
+  if(signal?.aborted)return null;
+  if(Array.isArray(rows)){
+   const targetName=station.name.trim().toLowerCase();
+   const candidates=rows.map(normalizeStation).filter(Boolean);
+   const matched=candidates.find(c=>c.url!==station.url&&(station.uuid?c.uuid===station.uuid||true:c.name.trim().toLowerCase()===targetName))
+    ||candidates.find(c=>c.url!==station.url);
+   if(matched)return matched;
+  }
+  return fallbackCandidate;
+ }
+ function stop(state='idle'){
+  active=false;generation++;attemptRefreshed=false;refreshing=false;
+  clearTimeout(timeout);refreshAbort?.abort();refreshAbort=null;
+  destroyHls();
+  audio.pause();audio.removeAttribute('src');audio.load();
+  render(state);
+ }
+ async function handleFailure(request){
+  if(request!==generation||!active||refreshing)return;
+  clearTimeout(timeout);
+  destroyHls();
+  if(!current.builtin&&!attemptRefreshed){
+   attemptRefreshed=true;
+   refreshing=true;
+   render('refreshing');
+   refreshAbort?.abort();
+   const ac=new AbortController();
+   refreshAbort=ac;
+   const oldUrl=current.url;
+   let updated=null;
+   try{
+    updated=await refreshStationUrl(current,ac.signal);
+   }finally{
+    if(refreshAbort===ac)refreshAbort=null;
+    refreshing=false;
+   }
+   if(request!==generation||!active||ac.signal.aborted)return;
+   if(updated&&updated.url&&updated.url!==oldUrl){
+    replaceStationReference(oldUrl,updated);
+    start(true);
+    return;
+   }
+  }
+  if(request===generation&&active)stop('error');
+ }
+ function failed(){handleFailure(generation);}
+ function waitForStream(){clearTimeout(timeout);const req=generation;timeout=setTimeout(()=>handleFailure(req),15000);render('loading');}
+ async function start(isRetry=false){
+  active=true;
+  if(!isRetry)attemptRefreshed=false;
+  const request=++generation;
+  refreshAbort?.abort();refreshAbort=null;
+  destroyHls();
+  waitForStream();
+  try{
+   const mseSupported=typeof window.MediaSource!=='undefined'||typeof window.ManagedMediaSource!=='undefined';
+   if(isHlsStation(current)&&(mseSupported||!audio.canPlayType('application/vnd.apple.mpegurl'))){
+    const HlsCtor=await ensureHls();
+    if(request!==generation||!active)return;
+    if(HlsCtor&&typeof HlsCtor.isSupported==='function'&&HlsCtor.isSupported()){
+     const hls=new HlsCtor({enableWorker:true,lowLatencyMode:false,backBufferLength:15,maxBufferLength:20,manifestLoadingMaxRetry:2,levelLoadingMaxRetry:2,fragLoadingMaxRetry:3});
+     hlsInstance=hls;
+     let mediaRecovered=false;
+     hls.on(HlsCtor.Events.MANIFEST_PARSED,()=>{
+      if(request!==generation||!active)return;
+      audio.play().catch(()=>{if(request===generation&&active)handleFailure(request);});
+     });
+     hls.on(HlsCtor.Events.ERROR,(_ev,data)=>{
+      if(request!==generation||!active||!data||!data.fatal)return;
+      if(data.type===HlsCtor.ErrorTypes.MEDIA_ERROR&&!mediaRecovered){
+       mediaRecovered=true;
+       hls.recoverMediaError();
+       return;
+      }
+      handleFailure(request);
+     });
+     if(audio.getAttribute('src')){audio.removeAttribute('src');audio.load();}
+     hls.loadSource(current.url);
+     hls.attachMedia(audio);
+    }else if(audio.canPlayType('application/vnd.apple.mpegurl')){
+     audio.src=current.url;
+     await audio.play();
+    }else{
+     handleFailure(request);
+    }
+   }else{
+    audio.src=current.url;
+    await audio.play();
+   }
+  }catch(_){if(request===generation&&active)handleFailure(request);}
  }
  function chooseStation(station){if(station.url===current.url&&active){stop();return;}stop();current=station;save();start();}
  function stationRow(station,kind){
@@ -163,8 +357,6 @@
  // Use the same directory mirrors as the full Radio page; fetch only on intent.
  const form=document.getElementById('publicRadioSearch'),query=document.getElementById('publicRadioQuery'),genre=document.getElementById('publicRadioGenre');
  const namePresets=document.getElementById('publicRadioPresets');
- const mirrors=['https://de1.api.radio-browser.info','https://de2.api.radio-browser.info'];
- let preferred=0,countryCode='';
  function searchState(resultsId,statusId,moreId){
   return {
    results:document.getElementById(resultsId),status:document.getElementById(statusId),

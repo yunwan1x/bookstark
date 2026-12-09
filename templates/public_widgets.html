@@ -8,7 +8,7 @@
  <h2 id="publicRadioHeading"><i class="fa-solid fa-headphones" aria-hidden="true"></i>{{call .T "public.radio_title"}}</h2>
  <div class="public-radio-player">
  <button id="publicRadioPlay" type="button" aria-label="{{call .T "public.radio_play"}}" aria-pressed="false"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
- <div class="public-radio-current"><strong id="publicRadioCurrent">Swiss Classic</strong><span id="publicRadioStatus" role="status" aria-live="polite">{{call .T "public.radio_idle"}}</span></div>
+ <div class="public-radio-current"><strong id="publicRadioCurrent">CNR 中国之声</strong><span id="publicRadioStatus" role="status" aria-live="polite">{{call .T "public.radio_idle"}}</span></div>
  <div class="public-radio-controls">
  <div id="publicRadioVolumeControl">
  <button id="publicRadioVolumeToggle" type="button" class="row-action public-radio-volume-toggle" aria-label="{{call .T "public.radio_volume"}}" title="{{call .T "public.radio_volume"}}" aria-controls="publicRadioVolumePanel" aria-expanded="false"><i class="fa-solid fa-volume-high" aria-hidden="true"></i></button>
@@ -87,8 +87,7 @@
  <button id="publicRadioBrowseMore" class="public-radio-more" type="button" hidden>{{call .T "public.radio_more"}}</button>
  </div>
  <p id="publicRadioCacheNote" class="public-radio-cache-note" role="alert" hidden></p>
- <audio id="publicRadioAudio" preload="none"></audio>
- {{if .RadioURL}}<div class="public-radio-footer"><a href="{{.RadioURL}}" target="_blank" rel="noopener noreferrer">{{call .T "public.radio_full"}} ↗</a></div>{{end}}
+ <audio id="publicRadioAudio" preload="none" data-hls-src="/static/tv-preview/hls.min.js?v={{assetVer "/static/tv-preview/hls.min.js"}}"></audio>
  </section>
  {{template "public-calculator" .}}
  <section class="public-clock"><h2><i class="fa-solid fa-globe" aria-hidden="true"></i>{{call .T "public.world_clock"}}</h2>
