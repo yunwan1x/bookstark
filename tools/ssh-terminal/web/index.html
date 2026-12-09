@@ -31,11 +31,10 @@
         <div class="wide sidebar-body">
           <label class="sr-only" for="hostSearch" data-i18n="searchHosts"
             >搜索连接</label
-          ><input id="hostSearch" type="search" placeholder="搜索 SSH / WebDAV 连接" />
-          <div class="proto-filter" id="protoFilter" role="tablist" aria-label="协议筛选">
-            <button type="button" class="proto-pill active" data-filter="all" data-i18n="filterAll">全部</button>
-            <button type="button" class="proto-pill" data-filter="ssh">SSH</button>
-            <button type="button" class="proto-pill" data-filter="webdav">WebDAV</button>
+          >
+          <div class="sidebar-search">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input id="hostSearch" type="search" placeholder="搜索 SSH 主机…" />
           </div>
           <div id="hostList" class="host-list"></div>
         </div>
@@ -44,7 +43,19 @@
         </button>
         <div class="sidebar-foot wide">
           <span class="dot"></span
-          ><span data-i18n="savedLocally">配置保存到当前工具</span>
+          ><span class="sidebar-foot-label" data-i18n="savedLocally">配置保存到当前工具</span>
+          <button
+            type="button"
+            class="icon sidebar-theme-btn"
+            id="sidebarThemeBtn"
+            title="终端主题"
+            aria-label="终端主题"
+            aria-haspopup="menu"
+            aria-controls="terminalThemeOptions"
+            aria-expanded="false"
+          >
+            <i class="fa-solid fa-palette" aria-hidden="true"></i>
+          </button>
         </div>
       </aside>
       <button
@@ -130,7 +141,7 @@
             </button>
             <button
               type="button"
-              class="icon ssh-only-btn terminal-theme-trigger mobile-theme-trigger"
+              class="icon terminal-theme-trigger mobile-theme-trigger"
               id="mobileTerminalThemeButton"
               title="终端主题"
               aria-label="终端主题"
@@ -186,7 +197,7 @@
                 </button>
                 <button
                   type="button"
-                  class="icon ssh-only-btn terminal-theme-trigger desktop-theme-trigger"
+                  class="icon terminal-theme-trigger desktop-theme-trigger"
                   id="terminalThemeButton"
                   title="终端主题"
                   aria-label="终端主题"
@@ -240,22 +251,16 @@
             <div class="form-heading">
               <div class="form-heading-top">
                 <div class="app-mark" id="formMark" aria-hidden="true">›_</div>
-                <div class="proto-switch" id="protoSwitch" role="tablist" aria-label="连接协议">
-                  <button type="button" class="proto-tab active" data-proto="ssh" id="protoSSH">
-                    <i class="fa-solid fa-terminal" aria-hidden="true"></i>
-                    <span>SSH + SFTP</span>
-                  </button>
-                  <button type="button" class="proto-tab" data-proto="webdav" id="protoDAV">
-                    <i class="fa-solid fa-cloud" aria-hidden="true"></i>
-                    <span>WebDAV</span>
-                  </button>
+                <div class="form-cap-pills" aria-hidden="true">
+                  <span class="cap-pill"><i class="fa-solid fa-terminal"></i>SSH</span>
+                  <span class="cap-pill"><i class="fa-solid fa-folder-open"></i>SFTP</span>
+                  <span class="cap-pill"><i class="fa-solid fa-cubes"></i>Docker</span>
                 </div>
               </div>
               <h1 id="formTitle" data-i18n="newConnection">新建连接</h1>
-              <p id="formHint" data-i18n="connectHint">连接你的服务器，开始终端与 SFTP 会话。</p>
+              <p id="formHint" data-i18n="connectHint">连接你的服务器，开始终端、SFTP 与 Docker 会话。</p>
             </div>
             <input type="hidden" id="hostID" />
-            <input type="hidden" id="protocol" value="ssh" />
             <div class="field">
               <label for="hostName" data-i18n="name">连接名称</label
               ><input
@@ -331,49 +336,6 @@
               </div>
             </div>
 
-            <!-- WebDAV Fields -->
-            <div id="davFields" hidden>
-              <div class="field">
-                <label for="davUrl" data-i18n="davUrl">WebDAV 地址 (URL)</label>
-                <input
-                  id="davUrl"
-                  maxlength="1024"
-                  placeholder="https://nas.local:5244/dav"
-                  autocapitalize="off"
-                  spellcheck="false"
-                />
-                <p class="hint" data-i18n="davUrlHint">
-                  支持 Alist / Nextcloud / OwnCloud / 群晖 / 坚果云；通过 BookStark TCP 直连无跨域限制。
-                </p>
-              </div>
-              <div class="host-port dav-user-grid">
-                <div class="field">
-                  <label for="davUser" data-i18n="user">用户名</label>
-                  <input
-                    id="davUser"
-                    maxlength="128"
-                    placeholder="admin"
-                    autocapitalize="off"
-                    spellcheck="false"
-                  />
-                </div>
-                <div class="field">
-                  <label for="davBasePath" data-i18n="davBasePath">初始路径（可选）</label>
-                  <input
-                    id="davBasePath"
-                    maxlength="512"
-                    placeholder="/"
-                    autocapitalize="off"
-                    spellcheck="false"
-                  />
-                </div>
-              </div>
-              <label class="remember-credentials" for="davInsecure">
-                <input type="checkbox" id="davInsecure" />
-                <span data-i18n="davInsecure">允许自签名 HTTPS 证书（适合内网 NAS / PVE）</span>
-              </label>
-            </div>
-
             <fieldset>
               <legend data-i18n="authentication">登录凭据</legend>
               <div class="segments" id="authSegments">
@@ -440,16 +402,9 @@
                 id="deleteHost"
                 type="button"
                 hidden
-                data-i18n="delete"
               >
-                删除连接</button
-              ><button
-                id="testDav"
-                type="button"
-                hidden
-                data-i18n="testConnection"
-              >
-                测试连接</button
+                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                <span data-i18n="delete">删除连接</span></button
               ><span class="spacer"></span
               ><button id="saveHost" type="button" data-i18n="save">
                 保存连接</button
@@ -516,7 +471,7 @@
 
             <div class="split-handle" id="splitHandle" hidden role="separator" aria-label="调整分屏比例"></div>
 
-            <!-- Unified SFTP / WebDAV File Workbench -->
+            <!-- Multiplexed SFTP File Workbench -->
             <div class="file-workbench" id="fileWorkbench" hidden>
               <div class="files-main" id="filesMain">
                 <div class="files-bar">
@@ -712,7 +667,7 @@
                       </div>
                       <div class="dk-qcard">
                         <div><div class="ql">容器总内存</div><div class="qv" id="dkSumMem">0 B</div></div>
-                        <span class="dk-qico" style="background:rgba(59,130,246,0.14);color:#60a5fa"><i class="fa-solid fa-memory" aria-hidden="true"></i></span>
+                        <span class="dk-qico" style="background:var(--dk-blue-bg);color:var(--dk-blue)"><i class="fa-solid fa-memory" aria-hidden="true"></i></span>
                       </div>
                       <div class="dk-qcard">
                         <div><div class="ql">可清理缓存</div><div class="qv" id="dkSumReclaim">—</div></div>
@@ -778,7 +733,7 @@
                     </div>
                     <div class="dk-stack-list" id="dkStackList"></div>
                     <div class="dk-stack-tip">
-                      <strong style="color:#fff;display:block;margin-bottom:2px"><i class="fa-solid fa-shield-halved" style="color:var(--dk-green);margin-right:4px" aria-hidden="true"></i>安全保存机制</strong>
+                      <strong class="dk-tip-title"><i class="fa-solid fa-shield-halved" style="color:var(--dk-green);margin-right:4px" aria-hidden="true"></i>安全保存机制</strong>
                       通过同连接 SFTP 读写 YAML 与 .env，保存前自动留 <code>.bak</code> 备份。
                     </div>
                   </aside>
@@ -806,7 +761,7 @@
                     <div class="dk-exec-box" id="dkComposeExecBox" hidden>
                       <div class="dk-exec-head">
                         <span id="dkComposeExecCmd" class="dk-mono">就绪</span>
-                        <span id="dkComposeExecStatus" style="color:#4ade80;font-weight:600"></span>
+                        <span id="dkComposeExecStatus" style="color:var(--dk-green);font-weight:600"></span>
                       </div>
                       <div class="dk-exec-out" id="dkComposeExecOut"></div>
                     </div>
@@ -837,7 +792,7 @@
                 <!-- Volumes & Networks View -->
                 <div class="dk-view" id="dkViewStorage" hidden>
                   <section class="dk-list-pane" style="overflow:auto">
-                    <div style="font-size:12.5px;font-weight:600;color:#fff">数据卷 (Volumes)</div>
+                    <div class="dk-sec-title">数据卷 (Volumes)</div>
                     <div class="dk-table-card" style="flex:0 0 auto;max-height:46%">
                       <div class="dk-tbl-scroll">
                         <table class="dk-simple-table">
@@ -846,7 +801,7 @@
                         </table>
                       </div>
                     </div>
-                    <div style="font-size:12.5px;font-weight:600;color:#fff;margin-top:4px">网络 (Networks)</div>
+                    <div class="dk-sec-title" style="margin-top:4px">网络 (Networks)</div>
                     <div class="dk-table-card" style="flex:0 0 auto;max-height:46%">
                       <div class="dk-tbl-scroll">
                         <table class="dk-simple-table">
@@ -923,6 +878,20 @@
             ><span class="host-label" id="sessionHost"></span
             ><span class="status-badge" id="statusProtoBadge" hidden></span
             ><span class="spacer"></span
+            ><button
+              type="button"
+              class="status-theme-chip"
+              id="statusThemeChip"
+              title="切换工作台主题"
+              aria-label="终端主题"
+              aria-haspopup="menu"
+              aria-controls="terminalThemeOptions"
+              aria-expanded="false"
+            >
+              <span class="status-theme-dots" id="statusThemeDots" aria-hidden="true"><span></span><span></span><span></span></span>
+              <span id="statusThemeName">BookStark 默认</span>
+            </button
+            ><span class="status-sep status-sep-right">·</span
             ><span id="dimensions">80 × 24</span><span class="status-meta" id="statusMeta">SSH · UTF-8</span>
           </footer>
         </section>
