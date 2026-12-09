@@ -128,6 +128,27 @@ async function run() {
           }
           return;
         }
+        if (req.op === 'link') {
+          window.__lastLinkReq = req;
+          if (window.__linkHeaderMode) {
+            return setTimeout(() => cb(JSON.stringify({
+              url: 'https://cdnfhnfile.115cdn.net/Q4.pdf?k=abc',
+              headers: {
+                'User-Agent': 'Mozilla/5.0 115Browser/36.0.1',
+                'Cookie': 'UID=u1; CID=c1; acw_tc=secret_token',
+                'Referer': 'https://115.com/'
+              },
+              expires_in: 3600,
+              browser_direct: false
+            }), null), 20);
+          }
+          return setTimeout(() => cb(JSON.stringify({
+            url: 'https://oss.aliyundrive.net/Q4.pdf?sig=ok',
+            headers: {},
+            expires_in: 3600,
+            browser_direct: true
+          }), null), 20);
+        }
         if (req.op === 'download') {
           if (window.__downloadErrorNext) {
             window.__downloadErrorNext = false;
@@ -207,6 +228,54 @@ async function run() {
     await page.click('#preview-stage .preview-error .btn-primary');
     await page.waitForSelector('#preview-stage iframe.preview-frame');
     await page.click('#preview-dialog .modal-close');
+
+    // 2c. Direct Link Modal: both browser-direct (Aliyun/115 Open) & header-required (115 Cookie/Baidu)
+    let sawWindowPrompt = false;
+    page.on('dialog', async d => { sawWindowPrompt = true; await d.dismiss(); });
+
+    // Case A: browser_direct = true -> shows green banner + "新窗口打开", hides curl/aria2 section
+    await page.evaluate(() => { window.__linkHeaderMode = false; });
+    await page.click('#inspector .ins-qbtn:has-text("直链")');
+    await page.waitForSelector('#link-dialog[open]');
+    const directState = await page.evaluate(() => ({
+      reqUA: window.__lastLinkReq?.user_agent || '',
+      url: document.getElementById('link-url-input').value,
+      isDirectBanner: document.getElementById('link-mode-banner').classList.contains('is-direct'),
+      openBtnHidden: document.getElementById('link-open-btn').hidden,
+      extraHidden: document.getElementById('link-headers-section').hidden
+    }));
+    assert.ok(directState.reqUA.length > 0, 'Must pass browser navigator.userAgent to link op');
+    assert.equal(directState.url, 'https://oss.aliyundrive.net/Q4.pdf?sig=ok');
+    assert.equal(directState.isDirectBanner, true);
+    assert.equal(directState.openBtnHidden, false);
+    assert.equal(directState.extraHidden, true);
+    await page.click('#link-copy-url');
+    await page.waitForFunction(() => document.getElementById('link-copy-url').textContent.includes('已复制'));
+    await page.click('#link-dialog .modal-close');
+
+    // Case B: browser_direct = false (115 Cookie) -> shows amber banner, masks Cookie on screen, hides open btn, provides curl & aria2c
+    await page.evaluate(() => { window.__linkHeaderMode = true; });
+    await page.click('#inspector .ins-qbtn:has-text("直链")');
+    await page.waitForSelector('#link-dialog[open]');
+    const headerState = await page.evaluate(() => ({
+      isHeadersBanner: document.getElementById('link-mode-banner').classList.contains('is-headers'),
+      openBtnHidden: document.getElementById('link-open-btn').hidden,
+      extraHidden: document.getElementById('link-headers-section').hidden,
+      headersText: document.getElementById('link-headers-list').textContent,
+      curlDisplay: document.getElementById('link-curl-code').textContent,
+      aria2Display: document.getElementById('link-aria2-code').textContent
+    }));
+    assert.equal(headerState.isHeadersBanner, true);
+    assert.equal(headerState.openBtnHidden, true);
+    assert.equal(headerState.extraHidden, false);
+    assert.ok(!headerState.headersText.includes('secret_token'), 'Cookie secret must be masked on screen');
+    assert.ok(!headerState.curlDisplay.includes('secret_token'), 'curl display must mask Cookie secret');
+    assert.ok(headerState.curlDisplay.includes('curl -L') && headerState.aria2Display.includes('aria2c'));
+    await page.click('#link-copy-curl');
+    await page.waitForFunction(() => document.getElementById('link-copy-curl').textContent.includes('已复制'));
+    await page.screenshot({ path: path.join(OUT_DIR, '05_direct_link_modal_headers.png') });
+    await page.click('#link-dialog .modal-close');
+    assert.equal(sawWindowPrompt, false, 'Direct link must NEVER fall back to blocked window.prompt');
 
     // 3. Switch to Grid view and navigate back to root -> verify grid skeleton cards
     await page.click('#view-grid');

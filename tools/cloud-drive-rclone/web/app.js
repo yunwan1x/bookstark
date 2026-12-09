@@ -1437,25 +1437,154 @@
     });
   }
 
+  let activeLinkData = null;
+
+  function shellQuote(val) {
+    return `'${String(val).replace(/'/g, `'\\''`)}'`;
+  }
+
+  function sanitizeDownloadName(name) {
+    return String(name || 'download.bin').replace(/[\r\n/\\]/g, '_');
+  }
+
+  function maskHeaderForDisplay(key, value) {
+    if (key.toLowerCase() === 'cookie') {
+      const names = String(value)
+        .split(';')
+        .map(s => s.trim().split('=')[0])
+        .filter(Boolean);
+      return names.length ? `${names.join(', ')}（敏感凭据已脱敏展示，复制命令时自动带入完整值）` : '（已脱敏，复制命令时自动带入）';
+    }
+    return String(value);
+  }
+
+  function buildCurlCommand(url, headers, fileName, maskSecret = false) {
+    const parts = ['curl', '-L', '-o', shellQuote(sanitizeDownloadName(fileName))];
+    for (const [k, v] of Object.entries(headers || {})) {
+      const shown = maskSecret && k.toLowerCase() === 'cookie' ? '<SESSION_COOKIE>' : v;
+      parts.push('-H', shellQuote(`${k}: ${shown}`));
+    }
+    parts.push(shellQuote(url));
+    return parts.join(' ');
+  }
+
+  function buildAria2Command(url, headers, fileName, maskSecret = false) {
+    const parts = ['aria2c', '-o', shellQuote(sanitizeDownloadName(fileName))];
+    for (const [k, v] of Object.entries(headers || {})) {
+      const shown = maskSecret && k.toLowerCase() === 'cookie' ? '<SESSION_COOKIE>' : v;
+      parts.push(`--header=${shellQuote(`${k}: ${shown}`)}`);
+    }
+    parts.push(shellQuote(url));
+    return parts.join(' ');
+  }
+
+  async function copyTextInContainer(text, containerEl) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {}
+    }
+    // Fallback works reliably inside open <dialog> modals where document.body is inert.
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '0';
+      (containerEl || document.body).append(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function flashCopyButton(btn, defaultLabel) {
+    btn.textContent = '已复制 ✓';
+    clearTimeout(btn.__copyTimer);
+    btn.__copyTimer = setTimeout(() => { btn.textContent = defaultLabel; }, 1600);
+  }
+
+  function openLinkDialog(item, res) {
+    const dlg = $('link-dialog');
+    const headers = res.headers || {};
+    const headerEntries = Object.entries(headers);
+    const hasHeaders = headerEntries.length > 0;
+    const browserDirect = res.browser_direct === true || (!hasHeaders && res.browser_direct !== false);
+    const curlFull = buildCurlCommand(res.url, headers, item.name, false);
+    const aria2Full = buildAria2Command(res.url, headers, item.name, false);
+    const curlDisplay = buildCurlCommand(res.url, headers, item.name, true);
+    const aria2Display = buildAria2Command(res.url, headers, item.name, true);
+
+    activeLinkData = { item, url: res.url, headers, browserDirect, curlFull, aria2Full };
+
+    $('link-remote-pill').replaceChildren(sourcePill(item.remote));
+    $('link-file-name').textContent = `${item.name} · ${size(item.size)}`;
+
+    const banner = $('link-mode-banner');
+    banner.className = 'link-banner ' + (browserDirect ? 'is-direct' : 'is-headers');
+    if (browserDirect) {
+      banner.textContent = hasHeaders
+        ? '✓ 已绑定当前浏览器 UA，可直接在当前浏览器打开；若在其他工具/终端下载，请使用下方带请求头的命令。'
+        : '✓ 预签名直链，可直接粘贴到浏览器打开或交给下载器下载。';
+    } else {
+      banner.textContent = '⚠ 该网盘 CDN 强校验请求头，直接粘进浏览器地址栏通常会 403。请使用下方 curl / aria2c 命令，或在 PotPlayer / IDM / Aria2 中填入对应请求头。';
+    }
+
+    const mins = Math.max(1, Math.round((Number(res.expires_in) || 3600) / 60));
+    $('link-expire').textContent = `有效期约 ${mins} 分钟`;
+    $('link-url-input').value = res.url;
+
+    const openBtn = $('link-open-btn');
+    if (browserDirect) {
+      openBtn.href = res.url;
+      openBtn.hidden = false;
+    } else {
+      openBtn.removeAttribute('href');
+      openBtn.hidden = true;
+    }
+
+    const extra = $('link-headers-section');
+    extra.hidden = !hasHeaders;
+    if (hasHeaders) {
+      const list = $('link-headers-list');
+      list.replaceChildren(...headerEntries.map(([k, v]) => {
+        const li = element('li');
+        li.append(
+          element('code', k, { class: 'link-hdr-key' }),
+          element('span', maskHeaderForDisplay(k, v), { class: 'link-hdr-val' })
+        );
+        return li;
+      }));
+      $('link-curl-code').textContent = curlDisplay;
+      $('link-aria2-code').textContent = aria2Display;
+    }
+
+    report('link-status', '');
+    if (!dlg.open) dlg.showModal();
+  }
+
   async function copyDirectLink(item) {
     if (item.dir) return;
     await work(async () => {
       report('status', `正在获取 ${item.name} 的直链…`);
       setProgress({ route: item.remote });
-      const res = await call('link', { name: item.remote, path: item.path });
+      const res = await call('link', {
+        name: item.remote,
+        path: item.path,
+        user_agent: navigator.userAgent || ''
+      });
       await persist();
       if (!res || !res.url) throw new Error('未能获取有效直链');
-      try {
-        await navigator.clipboard.writeText(res.url);
-        const headerHint = res.headers && Object.keys(res.headers).length
-          ? `（下载需带请求头：${Object.entries(res.headers).map(([k, v]) => `${k}: ${v}`).join(', ')}）`
-          : '';
-        report('status', `已复制 ${item.name} 的直链${headerHint}`);
-      } catch (_) {
-        window.prompt('请复制直链：', res.url);
-        report('status', `已生成 ${item.name} 的直链`);
-      }
-      updateJobs(`复制直链 · ${item.name} (${item.remote})`);
+      openLinkDialog(item, res);
+      report('status', `已生成 ${item.name} 的直链`);
+      updateJobs(`获取直链 · ${item.name} (${item.remote})`);
     });
   }
 
@@ -1533,8 +1662,12 @@
         let blob = null;
         if (canStreamDirect) {
           try {
-            const link = await call('link', { name: item.remote, path: item.path });
-            if (link?.url) mediaSrc = link.url;
+            const link = await call('link', {
+              name: item.remote,
+              path: item.path,
+              user_agent: navigator.userAgent || ''
+            });
+            if (link?.url && link.browser_direct !== false) mediaSrc = link.url;
           } catch (_) {}
         }
         if (!mediaSrc) {
@@ -2434,6 +2567,45 @@
   $('preview-link').addEventListener('click', () => { if (previewItem && !busy) copyDirectLink(previewItem); });
   $('preview-rename').addEventListener('click', () => { if (previewItem && !busy) openRename(previewItem); });
   $('preview-delete').addEventListener('click', () => { if (previewItem && !busy) openDelete([previewItem]); });
+
+  /* Direct link modal actions */
+  $('link-dialog').addEventListener('close', () => { activeLinkData = null; });
+  $('link-url-input').addEventListener('focus', event => event.target.select());
+  $('link-url-input').addEventListener('click', event => event.target.select());
+  $('link-copy-url').addEventListener('click', async () => {
+    if (!activeLinkData) return;
+    const ok = await copyTextInContainer(activeLinkData.url, $('link-dialog'));
+    if (ok) {
+      flashCopyButton($('link-copy-url'), '复制直链');
+      report('link-status', activeLinkData.browserDirect
+        ? '已复制直链，可直接粘贴到浏览器打开。'
+        : '已复制纯直链 URL（注意：该网盘需配合下方请求头或 curl/aria2c 使用）。');
+    } else {
+      $('link-url-input').focus();
+      $('link-url-input').select();
+      report('link-status', '浏览器限制了自动剪贴板，已选中直链，请按 Ctrl+C / Cmd+C 复制。', true);
+    }
+  });
+  $('link-copy-curl').addEventListener('click', async () => {
+    if (!activeLinkData) return;
+    const ok = await copyTextInContainer(activeLinkData.curlFull, $('link-dialog'));
+    if (ok) {
+      flashCopyButton($('link-copy-curl'), '复制 curl');
+      report('link-status', '已复制完整 curl 下载命令（已包含必需请求头），可直接粘贴到终端运行。');
+    } else {
+      report('link-status', '复制失败，请手动选中命令复制。', true);
+    }
+  });
+  $('link-copy-aria2').addEventListener('click', async () => {
+    if (!activeLinkData) return;
+    const ok = await copyTextInContainer(activeLinkData.aria2Full, $('link-dialog'));
+    if (ok) {
+      flashCopyButton($('link-copy-aria2'), '复制 aria2c');
+      report('link-status', '已复制完整 aria2c 下载命令（已包含必需请求头）。');
+    } else {
+      report('link-status', '复制失败，请手动选中命令复制。', true);
+    }
+  });
 
   /* Drag & Drop upload onto browse area */
   const dropZone = $('browse-files');

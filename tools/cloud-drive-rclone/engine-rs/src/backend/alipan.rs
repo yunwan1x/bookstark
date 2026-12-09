@@ -859,6 +859,7 @@ impl AlipanBackend {
             url,
             headers: BTreeMap::new(),
             expires_in: 3600,
+            browser_direct: true,
         })
     }
 

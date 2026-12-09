@@ -602,6 +602,7 @@ impl S3Backend {
             url,
             headers: BTreeMap::new(),
             expires_in: expires,
+            browser_direct: true,
         })
     }
 }

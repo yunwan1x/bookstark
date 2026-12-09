@@ -311,17 +311,18 @@ impl Pan115Backend {
         Ok(())
     }
 
-    async fn open_request_with_headers(
+    async fn open_request_with_ua_and_headers(
         &mut self,
         method: &str,
         url: &str,
         form_body: Option<&str>,
+        user_agent: &str,
         cancel: &CancelToken,
     ) -> Result<(serde_json::Value, Vec<(String, String)>)> {
         for attempt in 0..2 {
             let mut req = HttpRequest::new(method, url)
                 .header("Authorization", format!("Bearer {}", self.access_token))
-                .header("User-Agent", UA_115_OPEN);
+                .header("User-Agent", user_agent);
             if let Some(b) = form_body {
                 req = req
                     .header("Content-Type", "application/x-www-form-urlencoded")
@@ -346,6 +347,17 @@ impl Pan115Backend {
             return Ok((v, resp.headers));
         }
         Err(EngineError::internal("401 115 auth failed"))
+    }
+
+    async fn open_request_with_headers(
+        &mut self,
+        method: &str,
+        url: &str,
+        form_body: Option<&str>,
+        cancel: &CancelToken,
+    ) -> Result<(serde_json::Value, Vec<(String, String)>)> {
+        self.open_request_with_ua_and_headers(method, url, form_body, UA_115_OPEN, cancel)
+            .await
     }
 
     async fn open_request(
@@ -740,14 +752,16 @@ impl Pan115Backend {
     async fn fetch_open_download(
         &mut self,
         entry: &Entry115,
+        user_agent: &str,
         cancel: &CancelToken,
     ) -> Result<DownloadTarget> {
         let form = form_encode(&[("pick_code", &entry.pick_code)]);
         let (v, resp_headers) = self
-            .open_request_with_headers(
+            .open_request_with_ua_and_headers(
                 "POST",
                 &format!("{OPEN_BASE}/open/ufile/downurl"),
                 Some(&form),
+                user_agent,
                 cancel,
             )
             .await?;
@@ -764,7 +778,7 @@ impl Pan115Backend {
         };
         Ok(DownloadTarget {
             url,
-            user_agent: UA_115_OPEN.to_string(),
+            user_agent: user_agent.to_string(),
             cookie,
             referer: None,
         })
@@ -915,7 +929,7 @@ impl Pan115Backend {
         }
 
         if self.is_open {
-            let target = self.fetch_open_download(&entry, cancel).await?;
+            let target = self.fetch_open_download(&entry, UA_115_OPEN, cancel).await?;
             // 115 Open API CDN binds download URL strictly to User-Agent (without Cookie).
             let clean_target = DownloadTarget {
                 url: target.url.clone(),
@@ -1032,13 +1046,24 @@ impl Pan115Backend {
         Ok(())
     }
 
-    pub async fn direct_link(&mut self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
+    pub async fn direct_link(
+        &mut self,
+        path: &str,
+        client_ua: Option<&str>,
+        cancel: &CancelToken,
+    ) -> Result<DirectLink> {
         let entry = self.resolve_entry(path, Some(false), cancel).await?;
         if entry.pick_code.is_empty() {
             return Err(EngineError::public("115 文件缺少 pickcode，无法获取直链"));
         }
-        let target = if self.is_open {
-            self.fetch_open_download(&entry, cancel).await?
+        let sanitized_ua = client_ua.and_then(sanitize_header_value);
+        let (target, browser_direct) = if self.is_open {
+            let bound_to_browser = sanitized_ua.is_some();
+            let ua = sanitized_ua.as_deref().unwrap_or(UA_115_OPEN);
+            (
+                self.fetch_open_download(&entry, ua, cancel).await?,
+                bound_to_browser,
+            )
         } else {
             let mut found = None;
             for step in 0..3 {
@@ -1057,9 +1082,10 @@ impl Pan115Backend {
                     Err(_) => continue,
                 }
             }
-            found.ok_or_else(|| {
+            let t = found.ok_or_else(|| {
                 EngineError::public("无法获取 115 下载直链，请检查登录 Cookie 或改用 115 开放平台模式")
-            })?
+            })?;
+            (t, false)
         };
         let mut headers = BTreeMap::new();
         headers.insert("User-Agent".to_string(), target.user_agent);
@@ -1079,6 +1105,7 @@ impl Pan115Backend {
             url: target.url,
             headers,
             expires_in: 3600,
+            browser_direct,
         })
     }
 
@@ -1196,6 +1223,20 @@ fn format_115_download_http_error(status: u16, body: &[u8]) -> EngineError {
         }
     } else {
         EngineError::internal(format!("115 download http {status}"))
+    }
+}
+
+fn sanitize_header_value(raw: &str) -> Option<String> {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .filter(|&c| !matches!(c, '\r' | '\n' | '\0'))
+        .take(512)
+        .collect();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
     }
 }
 
@@ -1615,5 +1656,18 @@ mod tests {
         let msg = err.display_message();
         assert!(msg.contains("HTTP 403"));
         assert!(msg.contains("no cookie value"));
+    }
+
+    #[test]
+    fn sanitize_header_value_strips_crlf_and_rejects_empty() {
+        assert_eq!(sanitize_header_value("   \r\n "), None);
+        assert_eq!(
+            sanitize_header_value("Mozilla/5.0\r\nX-Injected: 1"),
+            Some("Mozilla/5.0X-Injected: 1".to_string())
+        );
+        assert_eq!(
+            sanitize_header_value("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"),
+            Some("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)".to_string())
+        );
     }
 }
