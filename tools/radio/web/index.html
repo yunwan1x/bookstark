@@ -235,21 +235,20 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
               <input id="search-input" type="search" placeholder="搜索台名、国家、流派或语言…" autocomplete="off">
             </label>
-            <select id="filter-country" class="filter-select" aria-label="按国家或地区筛选" hidden>
-              <option value="">国家/地区：全部</option>
-              <option value="CN">中国大陆 (CN)</option>
-              <option value="HK">中国香港 (HK)</option>
-              <option value="TW">中国台湾 (TW)</option>
-              <option value="US">美国 (US)</option>
-              <option value="GB">英国 (GB)</option>
-              <option value="JP">日本 (JP)</option>
-              <option value="FR">法国 (FR)</option>
-              <option value="DE">德国 (DE)</option>
-              <option value="KR">韩国 (KR)</option>
-              <option value="CA">加拿大 (CA)</option>
-              <option value="AU">澳大利亚 (AU)</option>
-              <option value="SG">新加坡 (SG)</option>
-            </select>
+            <div class="country-picker" id="filter-country" hidden>
+              <button type="button" class="country-picker-trigger filter-select" id="country-picker-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="country-picker-list" aria-label="按国家或地区筛选">
+                <span class="country-picker-label" id="country-picker-label">国家/地区：全部</span>
+                <span class="country-picker-clear" id="country-picker-clear" role="button" tabindex="-1" title="清除国家筛选" aria-label="清除国家筛选" hidden>&times;</span>
+                <svg class="country-picker-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="country-picker-popover" id="country-picker-popover" hidden>
+                <div class="country-picker-search">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input type="search" id="country-picker-input" placeholder="搜索国家/地区、英文或代码…" autocomplete="off" spellcheck="false" aria-label="搜索国家或地区" />
+                </div>
+                <div class="country-picker-list" id="country-picker-list" role="listbox" aria-label="国家或地区列表"></div>
+              </div>
+            </div>
             <select id="filter-lang" class="filter-select" aria-label="按语种筛选" hidden>
               <option value="">语种：全部</option>
               <option value="chinese">中文</option>
