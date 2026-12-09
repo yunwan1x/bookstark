@@ -38,38 +38,18 @@
       "请输入 Shell 程序名或绝对路径，不要附加参数。",
       "Choose a shell program or enter an absolute path without arguments.",
     ],
-    connections: ["连接", "Connections"],
-    searchHosts: ["搜索连接", "Search connections"],
-    savedLocally: ["配置保存到当前工具", "Saved in this tool"],
+    connections: ["SSH 连接", "SSH Connections"],
+    searchHosts: ["搜索 SSH 主机…", "Search SSH hosts…"],
+    savedLocally: ["加密保存于当前工具", "Saved locally"],
     newConnection: ["新建连接", "New connection"],
     editConnection: ["编辑连接", "Edit connection"],
     connectHint: [
-      "连接你的服务器，开始终端与 SFTP 会话。",
-      "Connect to your server for terminal and SFTP.",
+      "连接你的服务器，同连接复用终端、SFTP 文件与 Docker 面板。",
+      "Connect to your server for multiplexed terminal, SFTP files, and Docker.",
     ],
-    davConnectHint: [
-      "通过 BookStark TCP 直连 WebDAV（无跨域限制），支持在线浏览、编辑与上传下载。",
-      "Connect directly to WebDAV via BookStark TCP sockets (no CORS) to browse, edit, and transfer files.",
-    ],
-    filterAll: ["全部", "All"],
     modeTerminal: ["终端", "Terminal"],
     modeSplit: ["分屏", "Split"],
     modeFiles: ["文件", "Files"],
-    davUrl: ["WebDAV 地址 (URL)", "WebDAV URL"],
-    davUrlHint: [
-      "支持 Alist / Nextcloud / OwnCloud / 群晖 / 坚果云；通过 BookStark TCP 直连无跨域限制。",
-      "Works with Alist, Nextcloud, OwnCloud, Synology & more via direct TCP without CORS.",
-    ],
-    davBasePath: ["初始路径（可选）", "Initial path (optional)"],
-    davInsecure: [
-      "允许自签名 HTTPS 证书（适合内网 NAS / PVE）",
-      "Allow self-signed HTTPS certificates (for LAN NAS / homelab)",
-    ],
-    testConnection: ["测试连接", "Test connection"],
-    invalidDavUrl: [
-      "请输入有效的 http:// 或 https:// WebDAV 地址。",
-      "Enter a valid http:// or https:// WebDAV URL.",
-    ],
     upload: ["上传", "Upload"],
     mkdir: ["新建", "New folder"],
     newFile: ["新文件", "New file"],
@@ -127,6 +107,9 @@
     connected: ["已连接", "Connected"],
     closed: ["已断开", "Disconnected"],
     saved: ["连接已保存", "Connection saved"],
+    deleted: ["连接已删除", "Connection deleted"],
+    editHost: ["编辑", "Edit"],
+    deleteHostShort: ["删除", "Delete"],
     noHosts: ["暂无连接，点击 ＋ 新建", "No connections. Select + to add one."],
     noMatches: ["未找到连接", "No matching connections"],
     cancel: ["取消", "Cancel"],
@@ -235,7 +218,7 @@
   let hosts = read("ssh.hosts", []);
   if (!Array.isArray(hosts)) hosts = [];
   hosts = hosts
-    .filter((h) => h && (typeof h.host === "string" || typeof h.url === "string"))
+    .filter((h) => h && h.protocol !== "webdav" && typeof h.host === "string" && h.host.trim())
     .slice(0, 100);
   let known = read("ssh.known-hosts", {});
   if (!known || typeof known !== "object" || Array.isArray(known)) known = {};
@@ -245,7 +228,6 @@
   if (!terminalThemes.has(terminalTheme)) terminalTheme = "default";
   let active = null,
     editorMode = true,
-    hostFilter = "all",
     reconnectTarget = null,
     keyText = "",
     keyName = "",
@@ -288,44 +270,6 @@
       filesWB.loadDir(s, dirPath);
     },
   });
-  function setFormProtocol(proto) {
-    const isDav = proto === "webdav";
-    $("protocol").value = isDav ? "webdav" : "ssh";
-    $("protoSSH").classList.toggle("active", !isDav);
-    $("protoDAV").classList.toggle("active", isDav);
-    $("sshFields").hidden = isDav;
-    $("davFields").hidden = !isDav;
-    $("authSegments").hidden = isDav;
-    $("testDav").hidden = !isDav;
-    $("host").required = !isDav;
-    $("port").required = !isDav;
-    $("username").required = !isDav;
-    $("davUrl").required = isDav;
-    $("formMark").className = isDav ? "app-mark dav" : "app-mark";
-    $("formMark").innerHTML = isDav ? '<i class="fa-solid fa-cloud" aria-hidden="true"></i>' : "›_";
-    $("formHint").textContent = t(isDav ? "davConnectHint" : "connectHint");
-    if (isDav) {
-      document.querySelector('[name=auth][value="password"]').checked = true;
-      authFields();
-    }
-    $("formError").hidden = true;
-  }
-  $("protoSSH").onclick = () => {
-    clearRestoredCredentials();
-    setFormProtocol("ssh");
-  };
-  $("protoDAV").onclick = () => {
-    clearRestoredCredentials();
-    setFormProtocol("webdav");
-  };
-  for (const pill of $("protoFilter").querySelectorAll(".proto-pill")) {
-    pill.onclick = () => {
-      hostFilter = pill.dataset.filter;
-      for (const p of $("protoFilter").querySelectorAll(".proto-pill"))
-        p.classList.toggle("active", p === pill);
-      renderHosts();
-    };
-  }
   function persist(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
@@ -351,6 +295,8 @@
       ["largerFont", "增大字号", "Larger font"],
       ["terminalThemeButton", "终端主题", "Terminal theme"],
       ["mobileTerminalThemeButton", "终端主题", "Terminal theme"],
+      ["sidebarThemeBtn", "切换工作台主题", "Switch workbench theme"],
+      ["statusThemeChip", "切换工作台主题", "Switch workbench theme"],
       ["zenToggle", "专注模式（最大化终端）", "Focus mode (maximize terminal)"],
       ["zenExit", "退出专注模式", "Exit focus mode"],
       ["mobileMore", "更多操作", "More actions"],
@@ -376,6 +322,7 @@
     renderHosts();
     renderTabs();
     updateSession();
+    syncThemeChipLabel();
     filesWB.onLanguageChange();
   }
   $("language").onclick = () => {
@@ -410,23 +357,6 @@
     }
   });
   function hostConfig() {
-    const proto = $("protocol").value === "webdav" ? "webdav" : "ssh";
-    if (proto === "webdav") {
-      const url = $("davUrl").value.trim();
-      let hostname = url;
-      try { hostname = new URL(url).hostname; } catch (_) {}
-      return {
-        id: $("hostID").value || crypto.randomUUID?.() || "dav-" + Date.now(),
-        protocol: "webdav",
-        name: $("hostName").value.trim(),
-        host: hostname,
-        url,
-        user: $("davUser").value.trim(),
-        basePath: $("davBasePath").value.trim(),
-        insecureSkipVerify: $("davInsecure").checked,
-        auth: "password",
-      };
-    }
     return {
       id: $("hostID").value || crypto.randomUUID?.() || "host-" + Date.now(),
       protocol: "ssh",
@@ -445,16 +375,6 @@
   }
   function validConfig(cfg) {
     if (!$("connectionForm").reportValidity()) return false;
-    if (cfg.protocol === "webdav") {
-      try {
-        const u = new URL(cfg.url);
-        if (u.protocol !== "http:" && u.protocol !== "https:") throw Error("bad");
-      } catch (_) {
-        showError(t("invalidDavUrl"));
-        return false;
-      }
-      return true;
-    }
     if (
       cfg.shell &&
       !["sh", "bash", "zsh", "fish"].includes(cfg.shell) &&
@@ -528,29 +448,20 @@
     $("showPassword").setAttribute("aria-pressed", "false");
     $("hostID").value = cfg?.id || "";
     $("hostName").value = cfg?.name || "";
-    const isDav = cfg?.protocol === "webdav";
-    setFormProtocol(isDav ? "webdav" : "ssh");
-    if (isDav) {
-      $("davUrl").value = cfg?.url || "";
-      $("davUser").value = cfg?.user || "";
-      $("davBasePath").value = cfg?.basePath || "";
-      $("davInsecure").checked = cfg?.insecureSkipVerify === true;
-    } else {
-      $("host").value = cfg?.host || "";
-      $("port").value = cfg?.port || 22;
-      $("username").value = cfg?.user || "";
-      document.querySelector(
-        '[name=auth][value="' + (cfg?.auth === "key" ? "key" : "password") + '"]',
-      ).checked = true;
-      $("shell").value = cfg?.shell
-        ? ["sh", "bash", "zsh", "fish"].includes(cfg.shell)
-          ? cfg.shell
-          : "custom"
-        : "";
-      $("customShell").value = $("shell").value === "custom" ? cfg.shell : "";
-      shellFields();
-      authFields();
-    }
+    $("host").value = cfg?.host || "";
+    $("port").value = cfg?.port || 22;
+    $("username").value = cfg?.user || "";
+    document.querySelector(
+      '[name=auth][value="' + (cfg?.auth === "key" ? "key" : "password") + '"]',
+    ).checked = true;
+    $("shell").value = cfg?.shell
+      ? ["sh", "bash", "zsh", "fish"].includes(cfg.shell)
+        ? cfg.shell
+        : "custom"
+      : "";
+    $("customShell").value = $("shell").value === "custom" ? cfg.shell : "";
+    shellFields();
+    authFields();
     $("deleteHost").hidden = !hosts.some((h) => h.id === cfg?.id);
     $("formTitle").textContent = t(cfg ? "editConnection" : "newConnection");
     $("formError").hidden = true;
@@ -559,7 +470,7 @@
     $("terminalActions").hidden = true;
     $("viewModeSwitch").hidden = true;
     $("mobileModeGroup").hidden = true;
-    $("app").classList.remove("in-terminal", "zen-mode", "is-webdav", "in-files");
+    $("app").classList.remove("in-terminal", "zen-mode", "in-files", "in-docker");
     $("zenExit").hidden = true;
     $("zenToggle").setAttribute("aria-pressed", "false");
     $("moreWrap").classList.remove("open");
@@ -567,7 +478,7 @@
     mobile(false);
     renderTabs();
     renderHosts();
-    if (!isTouchDevice()) $(isDav ? "davUrl" : "host").focus();
+    if (!isTouchDevice()) $("host").focus();
     if (cfg?.remember) {
       secretLoading = true;
       setSecretBusy(true);
@@ -591,15 +502,13 @@
   }
   function secretName(id) { return "ssh-" + id; }
   function credentialTarget(cfg) {
-    if (cfg.protocol === "webdav")
-      return JSON.stringify(["webdav", cfg.url, cfg.user || ""]);
     return JSON.stringify([cfg.host, cfg.port, cfg.user, cfg.auth]);
   }
   function setSecretBusy(busy) {
-    for (const id of ["saveHost", "connect", "deleteHost", "testDav", "rememberCredentials", "password", "privateKey", "passphrase", ...(secretSaving ? ["host", "port", "username", "hostName", "shell", "customShell", "davUrl", "davUser", "davBasePath", "davInsecure"] : [])])
+    for (const id of ["saveHost", "connect", "deleteHost", "rememberCredentials", "password", "privateKey", "passphrase", ...(secretSaving ? ["host", "port", "username", "hostName", "shell", "customShell"] : [])])
       $(id).disabled = busy;
     document.querySelectorAll("[name=auth]").forEach(input => input.disabled = busy && secretSaving);
-    if (!busy) for (const id of ["host", "port", "username", "hostName", "shell", "customShell", "davUrl", "davUser", "davBasePath", "davInsecure"]) $(id).disabled = false;
+    if (!busy) for (const id of ["host", "port", "username", "hostName", "shell", "customShell"]) $(id).disabled = false;
   }
   function clearRestoredCredentials() {
     ++editorVersion;
@@ -611,7 +520,7 @@
     keyText = keyName = "";
     $("keyName").textContent = "";
   }
-  for (const id of ["host", "port", "username", "davUrl", "davUser"])
+  for (const id of ["host", "port", "username"])
     $(id).addEventListener("input", clearRestoredCredentials);
   document.querySelectorAll("[name=auth]").forEach(input => input.addEventListener("change", clearRestoredCredentials));
   async function saveCredentials(cfg) {
@@ -629,30 +538,17 @@
   for (const id of ["addHost", "railAdd", "newConnection"])
     $(id).onclick = () => openEditor();
   function saveHost(cfg) {
-    cfg = cfg.protocol === "webdav"
-      ? {
-          id: cfg.id,
-          protocol: "webdav",
-          name: cfg.name || cfg.host || cfg.url,
-          host: cfg.host || cfg.url,
-          url: cfg.url,
-          user: cfg.user || "",
-          basePath: cfg.basePath || "",
-          insecureSkipVerify: cfg.insecureSkipVerify === true,
-          auth: "password",
-          remember: cfg.remember === true,
-        }
-      : {
-          id: cfg.id,
-          protocol: "ssh",
-          name: cfg.name || cfg.host,
-          host: cfg.host,
-          port: cfg.port,
-          user: cfg.user,
-          auth: cfg.auth,
-          shell: cfg.shell,
-          remember: cfg.remember === true,
-        };
+    cfg = {
+      id: cfg.id,
+      protocol: "ssh",
+      name: cfg.name || cfg.host,
+      host: cfg.host,
+      port: cfg.port,
+      user: cfg.user,
+      auth: cfg.auth,
+      shell: cfg.shell,
+      remember: cfg.remember === true,
+    };
     const list = hosts.filter((h) => h.id !== cfg.id);
     if (list.length >= 100) {
       showError(
@@ -681,19 +577,37 @@
     } catch (_) { showError(t("secretFailed")); }
     finally {secretSaving = false;setSecretBusy(false);}
   };
-  $("deleteHost").onclick = async () => {
-    if (secretLoading || secretSaving) return;
-    const id = $("hostID").value, version = editorVersion;
-    if (!(await BSDialog.confirm2(t("confirmDelete"))) || version !== editorVersion) return;
+  async function deleteHostById(id, fromEditor = false) {
+    if (!id || secretLoading || secretSaving) return;
+    const version = editorVersion;
+    const target = hosts.find((h) => h.id === id);
+    if (!target) return;
+    if (!(await BSDialog.confirm2(t("confirmDelete")))) return;
+    if (fromEditor && version !== editorVersion) return;
     secretSaving = true;
     setSecretBusy(true);
     try {
-      if (hosts.find(h => h.id === id)?.remember) await secretAPI().remove(secretName(id));
-      const list = hosts.filter(h => h.id !== id);
-      if (persist("ssh.hosts", list)) {hosts = list;secretSaving = false;openEditor();}
-    } catch (_) {showError(t("secretFailed"));}
-    finally {secretSaving = false;setSecretBusy(false);}
-  };
+      if (target.remember) await secretAPI().remove(secretName(id));
+      const list = hosts.filter((h) => h.id !== id);
+      if (persist("ssh.hosts", list)) {
+        hosts = list;
+        secretSaving = false;
+        setSecretBusy(false);
+        BSDialog.toast(t("deleted"), "success");
+        if (editorMode && $("hostID").value === id) {
+          openEditor();
+        } else {
+          renderHosts();
+        }
+      }
+    } catch (_) {
+      showError(t("secretFailed"));
+    } finally {
+      secretSaving = false;
+      setSecretBusy(false);
+    }
+  }
+  $("deleteHost").onclick = () => deleteHostById($("hostID").value, true);
   $("rememberCredentials").onchange = async () => {
     const cfg = hosts.find(h => h.id === $("hostID").value);
     if ($("rememberCredentials").checked || !cfg?.remember) return;
@@ -705,68 +619,68 @@
     } catch (_) {$("rememberCredentials").checked = true;showError(t("secretFailed"));}
     finally {secretSaving = false;setSecretBusy(false);}
   };
-  $("testDav").onclick = async () => {
-    const cfg = hostConfig();
-    if (!validConfig(cfg)) return;
-    if (!window.BookStark?.sockets?.connect) {
-      showError(t("bridgeMissing"));
-      return;
-    }
-    $("formError").hidden = true;
-    $("testDav").disabled = true;
-    try {
-      const res = await filesWB.testWebDAV({
-        url: cfg.url,
-        user: cfg.user,
-        password: $("password").value,
-        basePath: cfg.basePath,
-        insecureSkipVerify: cfg.insecureSkipVerify,
-      });
-      if (res.ok) {
-        BSDialog.toast(
-          (lang === "zh" ? "WebDAV 连接正常 (" : "WebDAV OK (") + res.ms + "ms · " + res.count + (lang === "zh" ? " 项)" : " items)"),
-          "success",
-        );
-      } else {
-        showError(res.error || t("connectFailed"));
-      }
-    } catch (err) {
-      showError(err.message || t("connectFailed"));
-    } finally {
-      $("testDav").disabled = false;
-    }
-  };
   function renderHosts() {
     const q = $("hostSearch").value.trim().toLowerCase();
     $("hostList").replaceChildren();
-    const items = hosts.filter((h) => {
-      const proto = h.protocol === "webdav" ? "webdav" : "ssh";
-      if (hostFilter !== "all" && proto !== hostFilter) return false;
-      return [h.name, h.host, h.url, h.user].join(" ").toLowerCase().includes(q);
-    });
+    const items = hosts.filter((h) =>
+      [h.name, h.host, h.user].join(" ").toLowerCase().includes(q),
+    );
+    const liveIds = new Set(
+      [...sessions.values()]
+        .filter((s) => s.state === "connected" && s.cfg?.id)
+        .map((s) => s.cfg.id),
+    );
     for (const cfg of items) {
-      const isDav = cfg.protocol === "webdav";
+      const wrap = document.createElement("div");
+      const isSelected = editorMode && $("hostID").value === cfg.id;
+      const isLive = liveIds.has(cfg.id);
+      wrap.className = "host-item" + (isSelected ? " selected" : "") + (isLive ? " is-live" : "");
+      wrap.dataset.hostId = cfg.id;
+
       const b = document.createElement("button");
       b.type = "button";
-      b.className =
-        "host-row" +
-        (editorMode && $("hostID").value === cfg.id ? " selected" : "");
-      const sub = isDav
-        ? e(cfg.url || cfg.host)
-        : e(cfg.user) + "@" + e(cfg.host) + ":" + e(cfg.port);
+      b.className = "host-row" + (isSelected ? " selected" : "");
+      const sub = e(cfg.user) + "@" + e(cfg.host) + ":" + e(cfg.port);
       b.innerHTML =
-        '<span class="host-glyph' + (isDav ? " dav" : "") + '" aria-hidden="true">' +
-        (isDav ? '<i class="fa-solid fa-cloud"></i>' : "›_") +
-        '</span><span class="host-text"><strong>' +
-        e(cfg.name || cfg.host) +
-        '<span class="proto-badge' + (isDav ? " dav" : "") + '">' + (isDav ? "DAV" : "SSH") + "</span>" +
+        '<span class="host-glyph" aria-hidden="true">›_</span>' +
+        '<span class="host-text"><strong>' +
+        '<span class="host-name-text">' + e(cfg.name || cfg.host) + "</span>" +
+        (isLive ? '<span class="dot online host-live-dot" aria-hidden="true"></span>' : "") +
         "</strong><small>" + sub + "</small></span>";
       b.onclick = () => openEditor(cfg);
-      $("hostList").appendChild(b);
+
+      const acts = document.createElement("div");
+      acts.className = "host-row-actions";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "host-row-act";
+      editBtn.title = t("editHost");
+      editBtn.setAttribute("aria-label", t("editConnection"));
+      editBtn.innerHTML = '<i class="fa-solid fa-pen" aria-hidden="true"></i>';
+      editBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        openEditor(cfg);
+      };
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "host-row-act danger";
+      delBtn.title = t("delete");
+      delBtn.setAttribute("aria-label", t("delete"));
+      delBtn.innerHTML = '<i class="fa-solid fa-trash-can" aria-hidden="true"></i>';
+      delBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        deleteHostById(cfg.id, false);
+      };
+
+      acts.append(editBtn, delBtn);
+      wrap.append(b, acts);
+      $("hostList").appendChild(wrap);
     }
     if (!items.length) {
       const p = document.createElement("p");
-      p.className = "hint";
+      p.className = "hint sidebar-empty";
       p.textContent = t(hosts.length ? "noMatches" : "noHosts");
       $("hostList").appendChild(p);
     }
@@ -776,14 +690,10 @@
     const container = $("sessions");
     container.replaceChildren();
     for (const s of sessions.values()) {
-      const isDav = s.cfg.protocol === "webdav";
       const el = document.createElement("div");
       el.className = "tab" + (!editorMode && active === s.id ? " active" : "");
-      el.title = isDav
-        ? s.cfg.url
-        : s.cfg.user + "@" + s.cfg.host + ":" + s.cfg.port;
-      const dotClass =
-        s.state === "connected" ? (isDav ? "dav-online" : "online") : "";
+      el.title = s.cfg.user + "@" + s.cfg.host + ":" + s.cfg.port;
+      const dotClass = s.state === "connected" ? "online" : s.state === "connecting" ? "connecting" : "";
       el.innerHTML =
         '<span class="dot ' +
         dotClass +
@@ -791,11 +701,7 @@
         (!editorMode && active === s.id) +
         '">' +
         e(s.cfg.name || s.cfg.host) +
-        '</button><span class="tab-proto' +
-        (isDav ? " dav" : "") +
-        '">' +
-        (isDav ? "DAV" : "SSH") +
-        '</span><button type="button" class="close-tab" aria-label="' +
+        '</button><button type="button" class="close-tab" aria-label="' +
         e(t("close")) +
         '">×</button>';
       el.querySelector("[role=tab]").onclick = () => activate(s.id);
@@ -827,7 +733,7 @@
     syncScrollBottom(cur);
     requestAnimationFrame(() => {
       fitActive();
-      if (cur?.cfg.protocol !== "webdav" && cur?.viewMode !== "files" && cur?.viewMode !== "docker") {
+      if (cur?.viewMode !== "files" && cur?.viewMode !== "docker") {
         if (isTouchDevice()) {
           lockTerminalKeyboard(cur.term, true);
           if (document.activeElement === cur.term?.textarea)
@@ -867,39 +773,29 @@
   function updateSession() {
     const s = sessions.get(active);
     if (!s) return;
-    const isDav = s.cfg.protocol === "webdav";
-    $("sessionHost").textContent = isDav
-      ? s.cfg.url + (s.cfg.user ? " · " + s.cfg.user : "")
-      : s.cfg.user +
-        "@" +
-        s.cfg.host +
-        ":" +
-        s.cfg.port +
-        " · " +
-        (s.cfg.shell || t("defaultShell"));
+    $("sessionHost").textContent =
+      s.cfg.user +
+      "@" +
+      s.cfg.host +
+      ":" +
+      s.cfg.port +
+      " · " +
+      (s.cfg.shell || t("defaultShell"));
     $("sessionStatus").textContent = t(s.state);
-    $("statusDot").classList.toggle("online", !isDav && s.state === "connected");
-    $("statusDot").classList.toggle("dav-online", isDav && s.state === "connected");
+    $("statusDot").classList.toggle("online", s.state === "connected");
+    $("statusDot").classList.toggle("connecting", s.state === "connecting");
     const badge = $("statusProtoBadge");
-    if (isDav) {
-      badge.hidden = false;
-      badge.className = "status-badge dav";
-      badge.textContent = lang === "zh" ? "WASM Socket · 无 CORS" : "WASM Socket · No CORS";
-      $("dimensions").textContent = (s.fs?.entries?.length || 0) + (lang === "zh" ? " 项" : " items");
-      $("statusMeta").textContent = "WebDAV · UTF-8";
-    } else {
-      badge.hidden = s.viewMode === "terminal";
-      badge.className = "status-badge";
-      badge.textContent = s.viewMode === "docker"
-        ? (lang === "zh" ? "SSH Exec + SFTP 复用" : "SSH Exec + SFTP")
-        : (lang === "zh" ? "SFTP 通道已复用" : "SFTP Multiplexed");
-      $("dimensions").textContent = s.term ? s.term.cols + " × " + s.term.rows : "";
-      $("statusMeta").textContent = s.viewMode === "docker"
-        ? "SSH + Docker · UTF-8"
-        : s.viewMode === "terminal"
-          ? "SSH · UTF-8"
-          : "SSH + SFTP · UTF-8";
-    }
+    badge.hidden = s.viewMode === "terminal";
+    badge.className = "status-badge";
+    badge.textContent = s.viewMode === "docker"
+      ? (lang === "zh" ? "SSH Exec + SFTP 复用" : "SSH Exec + SFTP")
+      : (lang === "zh" ? "SFTP 通道已复用" : "SFTP Multiplexed");
+    $("dimensions").textContent = s.term ? s.term.cols + " × " + s.term.rows : "";
+    $("statusMeta").textContent = s.viewMode === "docker"
+      ? "SSH + Docker · UTF-8"
+      : s.viewMode === "terminal"
+        ? "SSH · UTF-8"
+        : "SSH + SFTP · UTF-8";
     $("disconnect").disabled = s.state === "closed";
     $("connectionBanner").hidden = s.state === "connected";
     $("connectionMessage").textContent =
@@ -937,12 +833,13 @@
     s.inputAck = null;
     if (worker) {
       worker.postMessage({
-        type: s.cfg.protocol === "webdav" ? "dav-close" : "close",
+        type: "close",
         id: s.run,
       });
     }
     updateSession();
     renderTabs();
+    renderHosts();
   }
   function ensureEngine() {
     if (engine) return engine;
@@ -970,6 +867,7 @@
     s.inputAck?.();
     s.inputAck = null;
     renderTabs();
+    renderHosts();
     updateSession();
   }
   function onWorker(event) {
@@ -990,27 +888,6 @@
     const s = [...sessions.values()].find((item) => item.run === m.id);
     if (!s) return;
     switch (m.type) {
-      case "dav-connected":
-        s.state = "connected";
-        s.reason = "";
-        s.fs.cwd = m.cwd || "/";
-        s.fs.entries = JSON.parse(m.entries || "[]");
-        s.fs.loaded = true;
-        s.fs.loading = false;
-        s.fs.error = "";
-        renderTabs();
-        if (active === s.id) {
-          filesWB.applyViewMode(s);
-          filesWB.renderSessionFiles(s);
-          updateSession();
-        }
-        break;
-      case "dav-error":
-        s.fs.loading = false;
-        s.fs.error = m.reason || t("connectFailed");
-        finish(s, m.reason);
-        if (active === s.id) filesWB.renderSessionFiles(s);
-        break;
       case "transport-write": {
         const socket = s.socket;
         Promise.resolve()
@@ -1034,6 +911,7 @@
         s.state = "connected";
         s.reason = "";
         renderTabs();
+        renderHosts();
         updateSession();
         dockerWB?.onConnected(s);
         fitActive();
@@ -1147,28 +1025,7 @@
     });
   }
   function createSession(cfg) {
-    const isDav = cfg.protocol === "webdav";
-    const id = (isDav ? "dav-" : "ssh-") + Date.now() + "-" + Math.random().toString(36).slice(2);
-    if (isDav) {
-      const s = {
-        id,
-        run: id + "-run-1",
-        cfg,
-        term: null,
-        fit: null,
-        el: null,
-        viewMode: "files",
-        fs: { cwd: "/", entries: [], loaded: false, loading: true, error: "" },
-        state: "connecting",
-        reason: "",
-        socket: null,
-        readAck: null,
-        inputAck: null,
-        inputChain: Promise.resolve(),
-      };
-      sessions.set(id, s);
-      return s;
-    }
+    const id = "ssh-" + Date.now() + "-" + Math.random().toString(36).slice(2);
     const el = document.createElement("div");
     el.className = "terminal-panel";
     const mount = document.createElement("div");
@@ -1335,7 +1192,7 @@
       const current = sessions.get(id);
       if (current?.state === "connected")
         worker.postMessage({ type: "resize", id: current.run, cols, rows });
-      if (active === id && current?.cfg.protocol !== "webdav")
+      if (active === id)
         $("dimensions").textContent = cols + " × " + rows;
     });
     return s;
@@ -1460,7 +1317,7 @@
         ...previous,
         cfg,
         run: previous.id + "-run-" + Date.now(),
-        fs: { cwd: cfg.protocol === "webdav" ? "/" : "", entries: [], loaded: false, loading: cfg.protocol === "webdav", error: "", cwdTimer: null },
+        fs: { cwd: "", entries: [], loaded: false, loading: false, error: "", cwdTimer: null },
         state: "connecting",
         reason: "",
         socket: null,
@@ -1478,19 +1335,6 @@
     try {
       await ensureEngine();
       if (!current()) return;
-      if (cfg.protocol === "webdav") {
-        worker.postMessage({
-          type: "dav-connect",
-          id: s.run,
-          url: cfg.url,
-          user: cfg.user,
-          password: credentials.password,
-          basePath: cfg.basePath,
-          insecureSkipVerify: cfg.insecureSkipVerify,
-        });
-        credentials.password = "";
-        return;
-      }
       const transport = await BookStark.sockets.connect({
         host: cfg.host,
         port: cfg.port,
@@ -1633,9 +1477,29 @@
       $("terminal-theme-" + group).append(option);
     }
   }
+  function syncThemeChipLabel() {
+    const entry = terminalThemes.get(terminalTheme);
+    if (!entry) return;
+    const nameEl = $("statusThemeName");
+    if (nameEl) nameEl.textContent = t(entry.label);
+  }
   function applyTerminalTheme() {
     const { colors } = terminalThemes.get(terminalTheme);
+    const chrome = window.sshTerminalThemeChrome(terminalTheme);
+    const root = document.documentElement;
+    root.dataset.theme = terminalTheme;
+    root.dataset.themeMode = chrome.isLight ? "light" : "dark";
+    for (const [prop, val] of Object.entries(chrome.vars)) {
+      root.style.setProperty(prop, val);
+    }
     $("terminalStack").style.setProperty("--terminal-bg", colors.background);
+    const dots = $("statusThemeDots")?.querySelectorAll("span");
+    if (dots) {
+      chrome.swatches.slice(0, dots.length).forEach((color, idx) => {
+        dots[idx].style.backgroundColor = color;
+      });
+    }
+    syncThemeChipLabel();
     for (const option of themeOptions.querySelectorAll("[data-theme]")) {
       option.setAttribute("aria-checked", String(option.dataset.theme === terminalTheme));
     }
@@ -1648,6 +1512,7 @@
     const button = themeTrigger;
     themeTrigger = null;
     themeMenu.hidden = true;
+    themeMenu.classList.remove("from-bottom");
     button.setAttribute("aria-expanded", "false");
     if (restoreFocus) button.focus({ preventScroll: true });
   }
@@ -1661,14 +1526,35 @@
     const inset = 8;
     const width = themeMenu.offsetWidth;
     const maxLeft = window.innerWidth - width - inset;
+    const isBottomTrigger =
+      themeTrigger.id === "statusThemeChip" || themeTrigger.id === "sidebarThemeBtn";
+    themeMenu.classList.toggle("from-bottom", isBottomTrigger);
+
+    if (isBottomTrigger) {
+      const left =
+        themeTrigger.id === "sidebarThemeBtn"
+          ? Math.min(Math.max(inset, anchor.left - width + anchor.width), maxLeft)
+          : Math.max(inset, Math.min(anchor.right - width, maxLeft));
+      const maxH = Math.max(120, anchor.top - inset * 2 - 7);
+      themeMenu.style.maxHeight = `${Math.min(460, maxH)}px`;
+      const menuH = themeMenu.offsetHeight;
+      const top = Math.max(inset, anchor.top - menuH - 7);
+      themeMenu.style.left = `${left}px`;
+      themeMenu.style.top = `${top}px`;
+      themeMenu.style.setProperty("--theme-menu-caret", `${Math.max(14, Math.min(width - 14, anchor.left + anchor.width / 2 - left))}px`);
+      return;
+    }
+
     const isMobile = themeTrigger.id === "mobileTerminalThemeButton";
     const left = Math.max(inset, isMobile ? maxLeft : Math.min(anchor.right - width, maxLeft));
     const top = anchor.bottom + 7;
-    const bottom = $("terminalStack").getBoundingClientRect().bottom;
+    const termRect = $("terminalStack").getBoundingClientRect();
+    const splitRect = $("workspaceSplit").getBoundingClientRect();
+    const bottom = termRect.height > 0 ? termRect.bottom : (splitRect.bottom || window.innerHeight - 28);
     themeMenu.style.left = `${left}px`;
     themeMenu.style.top = `${top}px`;
     themeMenu.style.maxHeight = `${Math.max(0, bottom - top - inset)}px`;
-    themeMenu.style.setProperty("--theme-menu-caret", `${anchor.left + anchor.width / 2 - left}px`);
+    themeMenu.style.setProperty("--theme-menu-caret", `${Math.max(14, Math.min(width - 14, anchor.left + anchor.width / 2 - left))}px`);
   }
   function openTerminalThemeMenu(button) {
     if (themeTrigger === button) return;
@@ -1679,7 +1565,11 @@
     positionTerminalThemeMenu();
     themeOptions.querySelector('[aria-checked="true"]')?.focus();
   }
-  for (const button of $("terminalActions").querySelectorAll(".terminal-theme-trigger")) {
+  for (const button of [
+    ...$("terminalActions").querySelectorAll(".terminal-theme-trigger"),
+    $("statusThemeChip"),
+    $("sidebarThemeBtn"),
+  ].filter(Boolean)) {
     button.onclick = () => {
       if (themeTrigger === button) closeTerminalThemeMenu(true);
       else openTerminalThemeMenu(button);
@@ -1742,7 +1632,7 @@
   function syncScrollBottom(s) {
     const btn = $("scrollBottomBtn");
     if (!btn) return;
-    if (!s?.term || s.cfg.protocol === "webdav" || s.viewMode === "files" || s.viewMode === "docker") {
+    if (!s?.term || s.viewMode === "files" || s.viewMode === "docker") {
       btn.hidden = true;
       return;
     }

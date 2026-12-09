@@ -199,7 +199,7 @@
 
     // ---------------- Data Loading ----------------
     async function refreshAll(s, silent = false) {
-      if (!s || s.state !== "connected" || s.cfg.protocol === "webdav") return;
+      if (!s || s.state !== "connected") return;
       const st = stateOf(s);
       if (st.loading) return;
       st.loading = true;
@@ -1053,7 +1053,7 @@
         const tr = document.createElement("tr");
         const ref = (im.Repository || "<none>") + ":" + (im.Tag || "<none>");
         tr.innerHTML =
-          '<td><strong style="color:#fff">' + e(ref) + '</strong><div class="dk-mono">' + e(String(im.ID || "").slice(0, 12)) + "</div></td>" +
+          '<td><strong style="color:var(--dk-text-strong)">' + e(ref) + '</strong><div class="dk-mono">' + e(String(im.ID || "").slice(0, 12)) + "</div></td>" +
           '<td class="dk-mono">' + e(im.Size || "—") + "</td>" +
           '<td class="dk-mono">' + e(im.CreatedSince || im.CreatedAt || "—") + "</td>" +
           '<td style="text-align:right"><button type="button" class="dk-sq del" title="' + e(L("删除镜像", "Remove image")) + '"><i class="fa-solid fa-trash"></i></button></td>';
@@ -1082,7 +1082,7 @@
         for (const v of st.volumes) {
           const tr = document.createElement("tr");
           tr.innerHTML =
-            '<td><strong style="color:#fff">' + e(v.Name || "") + "</strong></td>" +
+            '<td><strong style="color:var(--dk-text-strong)">' + e(v.Name || "") + "</strong></td>" +
             '<td class="dk-mono">' + e(v.Driver || "local") + "</td>" +
             '<td style="text-align:right"><button type="button" class="dk-sq del" title="' + e(L("删除卷", "Remove volume")) + '"><i class="fa-solid fa-trash"></i></button></td>';
           tr.querySelector("button").onclick = async () => {
@@ -1104,7 +1104,7 @@
           const builtin = ["bridge", "host", "none"].includes(n.Name);
           const tr = document.createElement("tr");
           tr.innerHTML =
-            '<td><strong style="color:#fff">' + e(n.Name || "") + '</strong><div class="dk-mono">' + e(String(n.ID || "").slice(0, 12)) + "</div></td>" +
+            '<td><strong style="color:var(--dk-text-strong)">' + e(n.Name || "") + '</strong><div class="dk-mono">' + e(String(n.ID || "").slice(0, 12)) + "</div></td>" +
             '<td class="dk-mono">' + e((n.Driver || "") + " · " + (n.Scope || "")) + "</td>" +
             '<td style="text-align:right">' + (builtin ? '<span class="dk-mono">' + e(L("内置", "Built-in")) + "</span>" : '<button type="button" class="dk-sq del"><i class="fa-solid fa-trash"></i></button>') + "</td>";
           const b = tr.querySelector("button");
@@ -1323,7 +1323,7 @@
     return {
       handleWorkerMessage,
       onShow(s) {
-        if (!s || s.cfg.protocol === "webdav") return;
+        if (!s) return;
         const st = stateOf(s);
         render(s);
         if (!st.loaded && s.state === "connected") {

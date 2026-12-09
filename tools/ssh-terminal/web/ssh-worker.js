@@ -1,4 +1,4 @@
-/* Rust SSH + SFTP + WebDAV engine runs off the UI thread. Only the parent owns the authenticated bridge. */
+/* Rust SSH + SFTP engine runs off the UI thread. Only the parent owns the authenticated bridge. */
 importScripts("ssh_wasm.js");
 const pending = [];
 let ready = false;

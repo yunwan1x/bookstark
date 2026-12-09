@@ -1,4 +1,4 @@
-/* Unified SFTP & WebDAV File Workbench, Remote Editor, Transfer Queue, and Dial Bridge */
+/* Multiplexed SFTP File Workbench, Remote Editor, and Transfer Queue */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -85,7 +85,6 @@
   window.createFileWorkbench = function createFileWorkbench(host) {
     let seq = 1;
     const pendingRPC = new Map();
-    const dialSockets = new Map();
     const transfers = [];
     let currentBlobUrl = null;
     let editorFile = null; // { sessionId, path, name, originalText, dirty, isNew }
@@ -106,91 +105,8 @@
       return isZh() ? zh : en;
     }
 
-    // ---------------- Dial Bridge for WebDAV TCP Sockets ----------------
-    async function handleDialSocket(m) {
-      const { dialId, host: h, port } = m;
-      const w = host.getWorker();
-      if (!window.BookStark?.sockets?.connect) {
-        w?.postMessage({ type: "dial-open", dialId, ok: false, error: L("缺少 TCP 桥接权限", "TCP socket bridge missing") });
-        return;
-      }
-      try {
-        const sock = await BookStark.sockets.connect({ host: h, port });
-        const entry = { sock, readAck: null, closed: false };
-        dialSockets.set(dialId, entry);
-        w?.postMessage({ type: "dial-open", dialId, ok: true });
-        sock.closed.then(() => {
-          entry.closed = true;
-          entry.readAck?.();
-          dialSockets.delete(dialId);
-          host.getWorker()?.postMessage({ type: "dial-close", dialId });
-        });
-        const reader = sock.readable.getReader();
-        (async () => {
-          try {
-            while (!entry.closed) {
-              const { value, done } = await reader.read();
-              if (done || entry.closed) break;
-              await new Promise((resolve) => {
-                entry.readAck = resolve;
-                host.getWorker()?.postMessage({ type: "dial-data", dialId, data: value });
-              });
-            }
-          } catch (_) {
-            if (!entry.closed) {
-              entry.closed = true;
-              host.getWorker()?.postMessage({ type: "dial-close", dialId });
-            }
-          } finally {
-            reader.releaseLock();
-          }
-        })();
-      } catch (err) {
-        host.getWorker()?.postMessage({
-          type: "dial-open",
-          dialId,
-          ok: false,
-          error: err?.message || L("无法建立 TCP 连接", "TCP connection failed"),
-        });
-      }
-    }
-
     function handleWorkerMessage(m) {
       switch (m.type) {
-        case "dial-socket":
-          handleDialSocket(m);
-          return true;
-        case "dial-write": {
-          const entry = dialSockets.get(m.dialId);
-          if (!entry || entry.closed) {
-            host.getWorker()?.postMessage({ type: "dial-write-ack", dialId: m.dialId, ok: false });
-            return true;
-          }
-          Promise.resolve()
-            .then(() => entry.sock.send(m.data))
-            .then(() => host.getWorker()?.postMessage({ type: "dial-write-ack", dialId: m.dialId, ok: true }))
-            .catch(() => host.getWorker()?.postMessage({ type: "dial-write-ack", dialId: m.dialId, ok: false }));
-          return true;
-        }
-        case "dial-read-ack": {
-          const entry = dialSockets.get(m.dialId);
-          if (entry?.readAck) {
-            const fn = entry.readAck;
-            entry.readAck = null;
-            fn();
-          }
-          return true;
-        }
-        case "dial-close": {
-          const entry = dialSockets.get(m.dialId);
-          if (entry) {
-            entry.closed = true;
-            entry.readAck?.();
-            entry.sock.close();
-            dialSockets.delete(m.dialId);
-          }
-          return true;
-        }
         case "fs-progress": {
           const p = pendingRPC.get(m.reqId);
           if (p?.onProgress) p.onProgress(m.done, m.total);
@@ -205,14 +121,6 @@
           }
           return true;
         }
-        case "dav-test-res": {
-          const p = pendingRPC.get(m.reqId);
-          if (p) {
-            pendingRPC.delete(m.reqId);
-            p.resolve(m);
-          }
-          return true;
-        }
       }
       return false;
     }
@@ -224,21 +132,6 @@
         const reqId = "fs-" + seq++;
         pendingRPC.set(reqId, { resolve, reject, onProgress });
         w.postMessage({ type: "fs-req", id: sessionRunId, reqId, op, ...params });
-      });
-    }
-
-    async function testWebDAV(cfg) {
-      await host.ensureEngine();
-      return new Promise((resolve, reject) => {
-        const reqId = "davtest-" + seq++;
-        pendingRPC.set(reqId, { resolve, reject });
-        host.getWorker().postMessage({ type: "dav-test", reqId, ...cfg });
-        setTimeout(() => {
-          if (pendingRPC.has(reqId)) {
-            pendingRPC.delete(reqId);
-            reject(new Error(L("测试连接超时", "Connection test timed out")));
-          }
-        }, 25000);
       });
     }
 
@@ -322,51 +215,47 @@
         if (mobGroup) mobGroup.hidden = true;
         return;
       }
-      const isDav = s.cfg.protocol === "webdav";
-      let mode = isDav ? "files" : (s.viewMode || "terminal");
-      if (!isDav && mode === "split" && matchMedia("(max-width:640px)").matches) {
+      let mode = s.viewMode || "terminal";
+      if (mode === "split" && matchMedia("(max-width:640px)").matches) {
         mode = "terminal";
       }
       split.dataset.view = mode;
       split.dataset.orient = splitOrient;
 
       // Header controls visibility
-      modeSwitch.hidden = isDav;
-      if (mobGroup) mobGroup.hidden = isDav;
-      $("app").classList.toggle("is-webdav", isDav);
+      modeSwitch.hidden = false;
+      if (mobGroup) mobGroup.hidden = false;
       $("app").classList.toggle("in-files", mode === "files");
       $("app").classList.toggle("in-docker", mode === "docker");
 
-      if (!isDav) {
-        for (const btn of modeSwitch.querySelectorAll(".mode-btn")) {
-          btn.classList.toggle("active", btn.dataset.mode === mode);
-        }
-        const mobIcon = mobToggle.querySelector("i");
-        if (mode === "files") {
-          mobIcon.className = "fa-solid fa-terminal";
-          $("mobileViewLabel").textContent = L("终端", "Term");
-          mobToggle.classList.add("is-active");
-        } else {
-          mobIcon.className = "fa-solid fa-folder-open";
-          $("mobileViewLabel").textContent = L("文件", "Files");
-          mobToggle.classList.remove("is-active");
-        }
-        if (mobDocker) {
-          mobDocker.classList.toggle("is-active", mode === "docker");
-        }
+      for (const btn of modeSwitch.querySelectorAll(".mode-btn")) {
+        btn.classList.toggle("active", btn.dataset.mode === mode);
+      }
+      const mobIcon = mobToggle.querySelector("i");
+      if (mode === "files") {
+        mobIcon.className = "fa-solid fa-terminal";
+        $("mobileViewLabel").textContent = L("终端", "Term");
+        mobToggle.classList.add("is-active");
+      } else {
+        mobIcon.className = "fa-solid fa-folder-open";
+        $("mobileViewLabel").textContent = L("文件", "Files");
+        mobToggle.classList.remove("is-active");
+      }
+      if (mobDocker) {
+        mobDocker.classList.toggle("is-active", mode === "docker");
       }
 
-      const showTerm = !isDav && (mode === "terminal" || mode === "split");
-      const showFiles = isDav || mode === "files" || mode === "split";
-      const showDocker = !isDav && mode === "docker";
-      const showHandle = !isDav && mode === "split";
+      const showTerm = mode === "terminal" || mode === "split";
+      const showFiles = mode === "files" || mode === "split";
+      const showDocker = mode === "docker";
+      const showHandle = mode === "split";
       $("terminalStack").hidden = !showTerm;
       $("splitHandle").hidden = !showHandle;
       $("fileWorkbench").hidden = !showFiles;
       if ($("dockerWorkbench")) $("dockerWorkbench").hidden = !showDocker;
       $("fsSplitOrient").hidden = !showHandle;
-      $("fsFollowCwd").hidden = isDav;
-      $("fsColMode").hidden = isDav;
+      $("fsFollowCwd").hidden = false;
+      $("fsColMode").hidden = false;
       $("extraKeys").classList.toggle("files-hidden", !showTerm);
 
       if (showHandle) {
@@ -379,7 +268,7 @@
       if (showFiles) {
         renderSessionFiles(s);
         if (s.state === "connected" && !s.fs.loaded && !s.fs.loading) {
-          loadDir(s, s.fs.cwd || (isDav ? "/" : ""));
+          loadDir(s, s.fs.cwd || "");
         }
       }
       if (showDocker) {
@@ -402,7 +291,7 @@
 
     function setViewMode(mode) {
       const s = activeSession();
-      if (!s || s.cfg.protocol === "webdav") return;
+      if (!s) return;
       s.viewMode = mode;
       applyViewMode(s);
     }
@@ -412,13 +301,13 @@
     }
     $("mobileViewToggle").onclick = () => {
       const s = activeSession();
-      if (!s || s.cfg.protocol === "webdav") return;
+      if (!s) return;
       setViewMode(s.viewMode === "files" ? "terminal" : "files");
     };
     if ($("mobileDockerToggle")) {
       $("mobileDockerToggle").onclick = () => {
         const s = activeSession();
-        if (!s || s.cfg.protocol === "webdav") return;
+        if (!s) return;
         setViewMode(s.viewMode === "docker" ? "terminal" : "docker");
       };
     }
@@ -489,9 +378,8 @@
     function renderBreadcrumbs(s) {
       const crumb = $("fsBreadcrumb");
       crumb.replaceChildren();
-      const isDav = s.cfg.protocol === "webdav";
       const rootIcon = document.createElement("i");
-      rootIcon.className = isDav ? "fa-solid fa-cloud crumb-ic dav" : "fa-solid fa-hard-drive crumb-ic";
+      rootIcon.className = "fa-solid fa-hard-drive crumb-ic";
       crumb.appendChild(rootIcon);
 
       const cwd = s.fs.cwd || "/";
@@ -539,7 +427,6 @@
 
     function renderSessionFiles(s) {
       if (!s) return;
-      const isDav = s.cfg.protocol === "webdav";
       renderBreadcrumbs(s);
       $("fsLoading").hidden = !s.fs.loading;
       $("fsError").hidden = !s.fs.error;
@@ -596,16 +483,13 @@
 
         const tdMode = document.createElement("td");
         tdMode.className = "col-mode mono";
-        tdMode.hidden = isDav;
-        if (!isDav) {
-          const mBtn = document.createElement("button");
-          mBtn.type = "button";
-          mBtn.className = "mode-pill";
-          mBtn.textContent = item.mode || "—";
-          mBtn.title = L("修改权限 (chmod)", "Change permissions");
-          mBtn.onclick = (ev) => { ev.stopPropagation(); promptChmod(s, item); };
-          tdMode.appendChild(mBtn);
-        }
+        const mBtn = document.createElement("button");
+        mBtn.type = "button";
+        mBtn.className = "mode-pill";
+        mBtn.textContent = item.mode || "—";
+        mBtn.title = L("修改权限 (chmod)", "Change permissions");
+        mBtn.onclick = (ev) => { ev.stopPropagation(); promptChmod(s, item); };
+        tdMode.appendChild(mBtn);
 
         const tdTime = document.createElement("td");
         tdTime.className = "col-time mono";
@@ -616,7 +500,7 @@
         const acts = document.createElement("div");
         acts.className = "row-actions";
 
-        if (item.isDir && !isDav) {
+        if (item.isDir) {
           acts.appendChild(makeRowBtn("fa-terminal", L("在终端 cd 到此目录", "cd in terminal"), () => {
             host.sendTerminalCommand("cd " + shellQuote(item.path) + "\r");
             BSDialog.toast(L("已切换到 ", "cd ") + item.path, "success");
@@ -1081,12 +965,11 @@
     $("mobileSheetClose").onclick = closeMobileSheet;
 
     function openMobileSheet(s, item) {
-      const isDav = s.cfg.protocol === "webdav";
       $("mobileSheetTitle").textContent = item.name + (item.isDir ? "/" : " · " + fmtSize(item.size));
       const box = $("mobileSheetActions");
       box.replaceChildren();
       const defs = [];
-      if (item.isDir && !isDav) {
+      if (item.isDir) {
         defs.push(["fa-terminal", L("终端 cd", "cd Here"), "blue", () => {
           host.sendTerminalCommand("cd " + shellQuote(item.path) + "\r");
           setViewMode("terminal");
@@ -1101,9 +984,7 @@
         navigator.clipboard?.writeText(item.path).then(() => BSDialog.toast(L("路径已复制", "Path copied"), "success")).catch(() => {});
       }]);
       defs.push(["fa-i-cursor", L("重命名", "Rename"), "slate", () => promptRename(s, item)]);
-      if (!isDav) {
-        defs.push(["fa-shield-halved", "chmod", "slate", () => promptChmod(s, item)]);
-      }
+      defs.push(["fa-shield-halved", "chmod", "slate", () => promptChmod(s, item)]);
       defs.push(["fa-trash", L("删除", "Delete"), "red", () => confirmDelete(s, [item])]);
 
       for (const [ic, label, tone, fn] of defs) {
@@ -1121,7 +1002,7 @@
     // ---------------- Terminal CWD Sync (OSC 7 + prompt detection) ----------------
     const cwdDecoder = new TextDecoder("utf-8", { fatal: false });
     function onTerminalOutput(s, bytes) {
-      if (!followCwd || !s || s.cfg.protocol === "webdav" || s.viewMode === "terminal") return;
+      if (!followCwd || !s || s.viewMode === "terminal") return;
       const chunk = cwdDecoder.decode(bytes);
       let nextPath = null;
       // OSC 7: \x1b]7;file://host/path\x07 or \x1b\\
@@ -1146,7 +1027,6 @@
 
     return {
       handleWorkerMessage,
-      testWebDAV,
       applyViewMode,
       setViewMode,
       rpc,
