@@ -45,6 +45,7 @@ const assert=require('node:assert/strict');
    await context.addCookies([{name:'lang',value:lang,url:origin}]);await page.setViewportSize({width,height:1000});await page.goto(origin+'/profile');
    const saveButton=page.locator('#profile-save'),reset=page.locator('#background-reset');
    assert.equal(await saveButton.textContent(),lang==='zh'?'保存':'Save');assert.equal(await reset.textContent(),lang==='zh'?'恢复默认':'Restore default');
+   assert.equal(await page.locator('#profile-theme option[value="hud-light"]').textContent(),lang==='zh'?'冰川蓝':'Glacier Blue');
    await reset.scrollIntoViewIfNeeded();const left=await reset.boundingBox(),right=await saveButton.boundingBox();assert(Math.abs(left.y-right.y)<2);assert(left.x+left.width<=right.x);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.locator('#profile-settings').screenshot({path:'/tmp/bookstark-profile-unified-'+lang+'-'+width+'.png'});

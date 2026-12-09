@@ -21,7 +21,8 @@
                 if (enabled && !sheet) {
                     sheet = doc.createElement('link');
                     sheet.id = 'bookstark-' + theme + '-tool'; sheet.rel = 'stylesheet';
-                    sheet.href = '/static/css/' + theme + '-tools.css?v=hud-light-01-v1';
+                    var version = theme === 'hud' ? 'glacier-blue' : 'hud-light-01-v1';
+                    sheet.href = '/static/css/' + theme + '-tools.css?v=' + version;
                     doc.head.appendChild(sheet);
                 }
                 if (sheet) sheet.disabled = !enabled;

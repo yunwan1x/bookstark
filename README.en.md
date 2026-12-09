@@ -23,7 +23,7 @@ Turn an idea into a note, ask AI to build a tool, and bring your content and too
 
 </div>
 
-![BookStark Glacier Cyan HUD home: overview, recent visits, personal content, and calendar](docs/screenshots/theme-hud-light.png)
+![BookStark light HUD home: overview, recent visits, personal content, and calendar](docs/screenshots/theme-hud-light.png)
 
 > All screenshots show running interfaces. Knowledge management screenshots use isolated demo data; HTML examples were captured from public tools. Click an image to view it at full size. Screenshots currently show the Chinese interface.
 
@@ -332,7 +332,7 @@ Choose a clean interface, glass surfaces, or a science-fiction control panel und
 
 <table>
   <tr>
-    <td width="50%"><strong>Glacier Cyan HUD · Light</strong><br><img src="docs/screenshots/theme-hud-light.png" alt="Glacier Cyan HUD · Light — actual interface" width="100%"></td>
+    <td width="50%"><strong>Glacier Blue · Light</strong><br><img src="docs/screenshots/theme-hud-light.png" alt="Light HUD interface screenshot" width="100%"></td>
     <td width="50%"><strong>Aviation Cyan HUD · Dark</strong><br><img src="docs/screenshots/theme-hud.png" alt="Aviation Cyan HUD · Dark — actual interface" width="100%"></td>
   </tr>
   <tr>
@@ -345,7 +345,7 @@ Choose a clean interface, glass surfaces, or a science-fiction control panel und
   </tr>
 </table>
 
-Glacier Cyan HUD uses an icy background, dark blue text, cyan lines, and cut-corner panels. Aviation Cyan HUD pairs deep blue with instrument-style hierarchy. Glass emphasizes layered surfaces; NVIDIA uses dark surfaces and green accents; Apple uses neutral grays and blue; Default offers a familiar light workspace.
+Glacier Blue uses an icy blue background, dark blue text, blue lines, and cut-corner panels. Aviation Cyan HUD pairs deep blue with instrument-style hierarchy. Glass emphasizes layered surfaces; NVIDIA uses dark surfaces and green accents; Apple uses neutral grays and blue; Default offers a familiar light workspace.
 
 Theme preferences persist in the browser and synchronize between tabs in that browser. Administrators can set a **default theme for signed-out visitors** under System Settings → System Parameters → Appearance. An existing visitor browser preference takes priority; signed-in users are unaffected by that default.
 

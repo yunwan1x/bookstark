@@ -5,6 +5,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  const browser=await chromium.launch({args:['--no-sandbox']}),context=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block'}),page=await context.newPage(),errors=[];
  const fixtures=Array.from({length:26},(_,i)=>({id:1000+i,title:'AJAX Tool '+i,description:'Plaza tool',version:'1.0.0',category:i%2?'image':'development',author:'QA',size:2000+i,permissions:{read_files:true,save_files:true,socket_tcp:true},updated:i}));
  page.on('pageerror',e=>errors.push(e.message));
+ await context.addCookies([{name:'lang',value:'zh',url:origin}]);
  await context.route('**/api/tool-market',r=>r.fulfill({json:{tools:fixtures}}));
  const tools=()=>page.locator('.public-nav a[href="/shares?type=tool"]');
  async function navigate(link){await link.click();await page.waitForFunction(()=>!document.querySelector('.public-content').hasAttribute('aria-busy'));}
@@ -26,7 +27,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  await tabSkeleton.waitFor();assert.equal(await tabSkeleton.locator('.market-card-placeholder').count(),6);
  releaseTab();await ready();await tabSkeleton.waitFor({state:'detached'});await page.unroute('**/shares?type=tool');
  assert.equal(new URL(page.url()).searchParams.get('type'),'tool');await sameShell();assert.equal(await page.locator('#marketSettings,#marketPublish').count(),0);assert.equal(await page.locator('.market-card').count(),12);
+ const pager=page.locator('#marketPagination'),position=page.locator('#marketPagePosition');
+ assert.equal(await position.textContent(),'第 1 页 / 共 3 页');
+ await pager.getByRole('button',{name:'第2页',exact:true}).click();
+ assert.equal(await pager.locator('[aria-current="page"]').textContent(),'2');
+ assert.equal(await position.textContent(),'第 2 页 / 共 3 页');
  await page.locator('#marketCategories [data-category=image]').click();await page.locator('#marketQuery').fill('Tool 1');await page.locator('#marketSort').selectOption('name');const filteredURL=page.url(),count=await page.locator('.market-card').count();assert.ok(count>0&&count<12);assert.equal(new URL(filteredURL).searchParams.get('type'),'tool');
+ assert.equal(await position.isVisible(),false,'single-page results omit page position');
  await navigate(page.locator('.public-nav a[href*="type=news"]'));await sameShell();await page.goBack();await page.locator('#marketQuery').waitFor();await ready();assert.equal(page.url(),filteredURL);assert.equal(await page.locator('#marketQuery').inputValue(),'Tool 1');assert.equal(await page.locator('#marketSort').inputValue(),'name');assert.equal(await page.locator('.market-card').count(),count);
  await page.goForward();await page.locator('.public-news-feed').waitFor();await sameShell();
  // Old catalog requests must be harmless after tab replacement.

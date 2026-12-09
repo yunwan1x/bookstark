@@ -28,7 +28,10 @@
 <p id="marketStatus" role="status" aria-live="polite" hidden></p>
 <section class="public-feed market-feed"><div class="market-layout"><section id="marketItems" class="market-grid{{if .MarketListLayout}} is-list{{end}}" aria-label="{{call .T "market.tools"}}" aria-busy="true">{{template "market-list-skeleton" .}}</section><aside id="marketDetail" class="market-detail" hidden></aside></div>
 <div class="market-results">
- <span id="marketResultCount" role="status">{{call .T "public.loading"}}</span>
+ <div class="market-result-meta">
+  <span id="marketResultCount" role="status">{{call .T "public.loading"}}</span>
+  <span id="marketPagePosition" class="market-page-position" aria-live="polite" aria-atomic="true" hidden></span>
+ </div>
  <div class="market-actions">
   <div class="market-view-actions"><button type="button" id="marketGridView" class="row-action" aria-label="{{call .T "market.grid_view"}}" aria-pressed="{{not .MarketListLayout}}"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button><button type="button" id="marketListView" class="row-action" aria-label="{{call .T "market.list_view"}}" aria-pressed="{{.MarketListLayout}}"><i class="fa-solid fa-list" aria-hidden="true"></i></button><button type="button" id="marketCheck" class="row-action" aria-label="{{call .T "market.check"}}"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div>
   <nav id="marketPagination" class="market-pagination" aria-label="{{call .T "market.pagination"}}"></nav>

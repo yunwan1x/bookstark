@@ -223,31 +223,31 @@ html:is([data-theme-style="hud"][data-theme="dark"],[data-theme-style="hud-light
   html:is([data-theme-style="hud"][data-theme="dark"],[data-theme-style="hud-light"][data-theme="light"]) .home-sidebar { display:flex; align-items:stretch; }
 }
 
-/* 01 / Glacier Cyan: the same HUD geometry with opaque ice-white surfaces. */
+/* Glacier Blue HUD. */
 html[data-theme-style="hud-light"][data-theme="light"] {
   color-scheme:light;
-  --color-primary:#007b8e; --color-primary-hover:#005c70; --color-on-primary:#ffffff;
-  --color-primary-light:#d9f8fc; --color-primary-lighter:#effcfe; --color-primary-bg:#e5fafd;
-  --color-primary-text:#00677b; --color-primary-border:#00a9bd; --color-primary-ring:#009eb52b;
-  --color-focus:#00899f; --color-focus-ring:#009eb52b;
-  --color-bg:#f3fbff; --color-bg-card:#fbfdff; --color-bg-hover:#e7f5fb; --color-white:#fbfdff;
+  --color-primary:#245cba; --color-primary-hover:#194792; --color-on-primary:#ffffff;
+  --color-primary-light:#dceaff; --color-primary-lighter:#f0f6ff; --color-primary-bg:#e8f1ff;
+  --color-primary-text:#174889; --color-primary-border:#326dc6; --color-primary-ring:#326dc62e;
+  --color-focus:#285fbd; --color-focus-ring:#366bd52e;
+  --color-bg:#f1f6fd; --color-bg-card:#fbfdff; --color-bg-hover:#e7effc; --color-white:#fbfdff;
   --color-text:#0c1936; --color-text-secondary:#304562; --color-text-muted:#526886; --color-text-placeholder:#526886;
-  --color-gray-50:#f3fbff; --color-gray-100:#eaf5fb; --color-gray-200:#d7e7f1; --color-gray-300:#a9c3d6;
+  --color-gray-50:#f1f6fd; --color-gray-100:#ebf2fc; --color-gray-200:#dce8f7; --color-gray-300:#afc5e0;
   --color-gray-400:#708ba5; --color-gray-500:#526886; --color-gray-600:#405776; --color-gray-700:#304562; --color-gray-800:#1b2e4c; --color-gray-900:#0c1936;
-  --color-border:#8eacc5; --color-border-light:#c3d9e8; --color-border-hover:#00a9bd;
+  --color-border:#759bcd; --color-border-light:#bdd2eb; --color-border-hover:#326dc6;
   --color-danger:#bb2542; --color-danger-hover:#981c34; --color-danger-light:#fff0f3;
   --color-success:#08705c; --color-success-hover:#055846; --color-success-light:#e0faf1;
-  --color-warning:#946000; --color-warning-light:#fff4da; --color-info:#007b8e; --color-indigo:#5656ab;
+  --color-warning:#946000; --color-warning-light:#fff4da; --color-info:#245cba; --color-indigo:#5656ab;
   --color-heat-0:#f3f8fc; --color-heat-1:#e5edf6; --color-heat-2:#dedfff; --color-heat-3:#d0ccff; --color-heat-4:#bdb7f4;
-  --hud-panel:#fbfdff; --hud-field:#f8fcff; --hud-selected:#d9f9fc; --hud-scrim:#19304c55;
-  --hud-shadow:0 12px 40px #304e6b26; --hud-glow:inset 0 0 14px #00afc00d,0 0 8px #00afc010;
-  --hud-sheen:#dff5ff40; --hud-grid:#99cbd759;
-  --hud-frame:url('/static/images/hud-light-frame.svg'); --hud-active:url('/static/images/hud-light-active.svg');
-  --hud-tab:url('/static/images/hud-light-tab.svg'); --hud-tab-active:url('/static/images/hud-light-tab-active.svg');
+  --hud-panel:#fbfdff; --hud-field:#f7faff; --hud-selected:#e1edff; --hud-scrim:#19304c55;
+  --hud-shadow:0 12px 40px #304e6b26; --hud-glow:inset 0 0 14px #3e76cb10,0 0 8px #3e76cb12;
+  --hud-sheen:#dbeafe50; --hud-grid:#6a9ed84a;
+  --hud-frame:url('/static/images/hud-light-frame.svg?v=glacier-blue'); --hud-active:url('/static/images/hud-light-active.svg?v=glacier-blue');
+  --hud-tab:url('/static/images/hud-light-tab.svg?v=glacier-blue'); --hud-tab-active:url('/static/images/hud-light-tab-active.svg?v=glacier-blue');
   --hud-fill:radial-gradient(ellipse at 18% 0,var(--hud-sheen),transparent 65%),repeating-linear-gradient(90deg,var(--hud-grid) 0 1px,transparent 1px 10px) bottom / calc(100% - 28px) 4px no-repeat,linear-gradient(135deg,transparent 8px,var(--hud-panel) 0) top left / 50.1% 50.1% no-repeat,linear-gradient(225deg,transparent 8px,var(--hud-panel) 0) top right / 50.1% 50.1% no-repeat,linear-gradient(45deg,transparent 8px,var(--hud-panel) 0) bottom left / 50.1% 50.1% no-repeat,linear-gradient(315deg,transparent 8px,var(--hud-panel) 0) bottom right / 50.1% 50.1% no-repeat;
   --radius-sm:2px; --radius-md:3px; --radius-lg:3px; --radius-xl:3px;
   --surface-radius:3px; --surface-border:var(--color-border); --surface-shadow-hover:var(--hud-glow);
-  --chart-fill-start:#00a9bd33; --chart-fill-end:#00a9bd03;
+  --chart-fill-start:#326dc62b; --chart-fill-end:#326dc603;
 }
 html[data-theme-style="hud-light"][data-theme="light"] #user-menu-trigger > .bg-blue-600 {
   background:var(--color-gray-200)!important; border:0!important; border-image:none!important; border-radius:50%!important;

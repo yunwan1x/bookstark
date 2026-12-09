@@ -23,7 +23,7 @@
 
 </div>
 
-![BookStark 冰川青蓝 HUD 首页：统计、最近访问、个人内容与日历](docs/screenshots/theme-hud-light.png)
+![BookStark 浅色 HUD 首页：统计、最近访问、个人内容与日历](docs/screenshots/theme-hud-light.png)
 
 > 上图及下方界面图均来自实际运行的 BookStark，知识管理界面使用独立演示数据，HTML 扩展案例拍摄自公开工具页面。点击图片可查看大图。
 
@@ -332,7 +332,7 @@ BookStark 的 HTML 文章和文档可以承载 HTML、CSS 与 JavaScript，运�
 
 <table>
   <tr>
-    <td width="50%"><strong>冰川青蓝 HUD · 浅色</strong><br>冰白底色、深蓝文字、青色细线与切角面板。<br><img src="docs/screenshots/theme-hud-light.png" alt="冰川青蓝 HUD 浅色主题" width="100%"></td>
+    <td width="50%"><strong>冰川蓝 · 浅色</strong><br>冰蓝底色、深蓝文字、蓝色细线与切角面板。<br><img src="docs/screenshots/theme-hud-light.png" alt="浅色 HUD 界面截图" width="100%"></td>
     <td width="50%"><strong>青蓝航空 HUD · 深色</strong><br>深海蓝底色、青蓝线框与仪表式信息层级。<br><img src="docs/screenshots/theme-hud.png" alt="青蓝航空 HUD 深色主题" width="100%"></td>
   </tr>
   <tr>
