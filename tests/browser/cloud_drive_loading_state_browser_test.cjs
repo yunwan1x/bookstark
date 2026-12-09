@@ -1,0 +1,260 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const WEB_DIR = path.resolve(__dirname, '../../tools/cloud-drive-rclone/web');
+const OUT_DIR = path.resolve(__dirname, '../../../artifacts/cloud-drive-rclone/e2e');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.pem': 'text/plain; charset=utf-8',
+  '.zst': 'application/octet-stream'
+};
+
+function startServer() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = (req.url || '/').split('?')[0];
+      if (urlPath === '/fzstd.js') {
+        res.writeHead(200, { 'Content-Type': MIME['.js'] });
+        res.end('window.fzstd = { decompress: (u) => u };');
+        return;
+      }
+      if (urlPath === '/engine.js') {
+        res.writeHead(200, { 'Content-Type': MIME['.js'] });
+        res.end('window.wasm_bindgen = async () => {};');
+        return;
+      }
+      if (urlPath === '/engine.wasm.zst') {
+        res.writeHead(200, { 'Content-Type': MIME['.zst'] });
+        res.end(Buffer.from([0x28, 0xb5, 0x2f, 0xfd]));
+        return;
+      }
+      if (urlPath === '/roots.pem') {
+        res.writeHead(200, { 'Content-Type': MIME['.pem'] });
+        res.end('');
+        return;
+      }
+      const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+      const full = path.resolve(WEB_DIR, rel);
+      if (!full.startsWith(WEB_DIR) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream' });
+      fs.createReadStream(full).pipe(res);
+    });
+    server.listen(0, '127.0.0.1', () => {
+      resolve({ server, baseUrl: `http://127.0.0.1:${server.address().port}` });
+    });
+  });
+}
+
+async function run() {
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const { server, baseUrl } = await startServer();
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+
+  try {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 860 }, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+
+    await page.addInitScript(() => {
+      window.BookStark = {
+        sockets: {},
+        secrets: {
+          get: async () => '[alipan]\ntype = alipan\n',
+          set: async () => {}
+        }
+      };
+      // Stub fzstd so boot completes instantaneously
+      window.fzstd = { decompress: (u) => u };
+      window.__listGate = null;
+      window.__listErrorNext = false;
+
+      const fsTree = {
+        '': [
+          { remote: '阿里云盘', path: '工作文档', name: '工作文档', dir: true, size: -1, time: '2026-12-08T10:00:00Z' },
+          { remote: '阿里云盘', path: '空文件夹', name: '空文件夹', dir: true, size: -1, time: '2026-12-08T09:00:00Z' },
+          { remote: '阿里云盘', path: '会议纪要.md', name: '会议纪要.md', dir: false, size: 12480, time: '2026-12-09T08:00:00Z' }
+        ],
+        '工作文档': [
+          { remote: '阿里云盘', path: '工作文档/Q4规划.pdf', name: 'Q4规划.pdf', dir: false, size: 2450120, time: '2026-12-09T07:30:00Z' },
+          { remote: '阿里云盘', path: '工作文档/设计方案.pptx', name: '设计方案.pptx', dir: false, size: 8120300, time: '2026-12-08T16:20:00Z' }
+        ],
+        '空文件夹': []
+      };
+
+      window.__releaseList = () => {
+        if (window.__listGate) {
+          const fn = window.__listGate;
+          window.__listGate = null;
+          fn();
+        }
+      };
+
+      window.runCloudDrive = (raw, _file, cb) => {
+        const req = JSON.parse(raw);
+        if (req.op === 'load') {
+          return setTimeout(() => cb(JSON.stringify([{ name: '阿里云盘', type: 'alipan', supported: true }]), null), 10);
+        }
+        if (req.op === 'persist') {
+          return setTimeout(() => cb(JSON.stringify('[alipan]\ntype = alipan\n'), null), 5);
+        }
+        if (req.op === 'about') {
+          return setTimeout(() => cb(JSON.stringify({ used: 320 * 1024 ** 3, total: 1024 * 1024 ** 3 }), null), 10);
+        }
+        if (req.op === 'list') {
+          const finish = () => {
+            if (window.__listErrorNext) {
+              window.__listErrorNext = false;
+              cb(null, '网盘访问令牌已过期，请刷新授权');
+              return;
+            }
+            cb(JSON.stringify(fsTree[req.path || ''] || []), null);
+          };
+          if (window.__holdList) {
+            window.__listGate = finish;
+          } else {
+            setTimeout(finish, 20);
+          }
+          return;
+        }
+        if (req.op === 'search') {
+          return setTimeout(() => cb(JSON.stringify({ items: fsTree[''], limited: false, failed: [] }), null), 20);
+        }
+        cb(JSON.stringify({}), null);
+      };
+    });
+
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.drive-btn');
+
+    // Track ANY flash of "当前目录为空" during folder transitions via MutationObserver
+    await page.evaluate(() => {
+      window.__sawEmptyFlash = false;
+      const host = document.getElementById('browse-files');
+      new MutationObserver(() => {
+        if (host.textContent.includes('当前目录为空')) window.__sawEmptyFlash = true;
+      }).observe(host, { childList: true, subtree: true, characterData: true });
+    });
+
+    // 1. Click drive while holding list response -> must show loading spinner + skeletons, NEVER "当前目录为空"
+    await page.evaluate(() => { window.__holdList = true; window.__sawEmptyFlash = false; });
+    await page.click('.drive-btn');
+    await page.waitForSelector('#browse-files .loading-state .loading-spinner');
+
+    const driveLoading = await page.evaluate(() => ({
+      sawEmptyFlash: window.__sawEmptyFlash,
+      text: document.querySelector('#browse-files .loading-banner')?.textContent || '',
+      skeletons: document.querySelectorAll('#browse-files .skeleton-row').length,
+      meta: document.getElementById('browse-meta').textContent,
+      refreshSpinning: document.getElementById('single-refresh').classList.contains('is-spinning')
+    }));
+    assert.equal(driveLoading.sawEmptyFlash, false, 'Clicking drive must NEVER flash "当前目录为空"');
+    assert.ok(driveLoading.text.includes('正在读取「阿里云盘」'), `Unexpected banner text: ${driveLoading.text}`);
+    assert.equal(driveLoading.skeletons, 5);
+    assert.ok(driveLoading.meta.includes('正在加载'));
+    assert.equal(driveLoading.refreshSpinning, true);
+
+    await page.evaluate(() => window.__releaseList());
+    await page.waitForSelector('.file-open[title="工作文档"]');
+
+    // 2. Click into non-empty folder "工作文档" -> must show loading animation immediately & NEVER flash empty
+    await page.evaluate(() => { window.__sawEmptyFlash = false; });
+    await page.click('.file-open[title="工作文档"]');
+    await page.waitForSelector('#browse-files .loading-state .loading-spinner');
+
+    const folderLoading = await page.evaluate(() => ({
+      sawEmptyFlash: window.__sawEmptyFlash,
+      text: document.querySelector('#browse-files .loading-banner')?.textContent || '',
+      skeletons: document.querySelectorAll('#browse-files .skeleton-row').length,
+      crumbs: document.getElementById('browse-path').textContent
+    }));
+    assert.equal(folderLoading.sawEmptyFlash, false, 'Entering folder must NEVER flash "当前目录为空"');
+    assert.ok(folderLoading.text.includes('正在打开「工作文档」'));
+    assert.equal(folderLoading.skeletons, 5);
+    assert.ok(folderLoading.crumbs.includes('工作文档'));
+
+    await page.screenshot({ path: path.join(OUT_DIR, '01_list_loading_folder.png') });
+
+    await page.evaluate(() => window.__releaseList());
+    await page.waitForSelector('.file-open[title="Q4规划.pdf"]');
+    assert.equal(await page.evaluate(() => window.__sawEmptyFlash), false, 'Zero empty flash throughout folder open');
+
+    // 3. Switch to Grid view and navigate back to root -> verify grid skeleton cards
+    await page.click('#view-grid');
+    await page.click('.crumb-btn:has-text("根目录")');
+    await page.waitForSelector('#browse-files .loading-state .skeleton-card');
+    const gridSkeletonCount = await page.locator('#browse-files .skeleton-card').count();
+    assert.equal(gridSkeletonCount, 6);
+    await page.screenshot({ path: path.join(OUT_DIR, '02_grid_loading_folder.png') });
+    await page.evaluate(() => window.__releaseList());
+    await page.waitForSelector('.grid-item .grid-name:has-text("空文件夹")');
+
+    // 4. Enter genuinely empty folder -> loading animation first, THEN "当前目录为空" ONLY after completion
+    await page.click('#view-list');
+    await page.evaluate(() => { window.__sawEmptyFlash = false; });
+    await page.click('.file-open[title="空文件夹"]');
+    await page.waitForSelector('#browse-files .loading-state .loading-spinner');
+    assert.equal(await page.evaluate(() => window.__sawEmptyFlash), false, 'Empty folder must show spinner while loading');
+    await page.evaluate(() => window.__releaseList());
+    await page.waitForSelector('#browse-files .empty-state .empty-title');
+    assert.equal(await page.locator('#browse-files .empty-title').textContent(), '当前目录为空');
+
+    // 5. Simulate directory load error -> must show error card with Retry, NOT "当前目录为空"
+    await page.evaluate(() => { window.__listErrorNext = true; });
+    await page.click('#single-refresh');
+    await page.waitForSelector('#browse-files .loading-state');
+    await page.evaluate(() => window.__releaseList());
+    await page.waitForSelector('#browse-files .empty-icon.is-error');
+    assert.equal(await page.locator('#browse-files .empty-title').textContent(), '目录加载失败');
+    await page.click('#browse-files .btn-primary');
+    await page.waitForSelector('#browse-files .loading-state');
+    await page.evaluate(() => window.__releaseList());
+    await page.waitForSelector('#browse-files .empty-title:has-text("当前目录为空")');
+
+    // 6. Dual-pane transfer mode: selecting drive + clicking folder must show compact loading animation
+    await page.click('#transfer-tab');
+    await page.selectOption('#left-pane select', '阿里云盘');
+    await page.waitForSelector('#left-pane .loading-state.is-compact .loading-spinner');
+    assert.equal(await page.locator('#left-pane .empty-title').count(), 0, 'Dual pane must not flash empty while loading');
+    await page.screenshot({ path: path.join(OUT_DIR, '03_dual_pane_loading.png') });
+    await page.evaluate(() => window.__releaseList());
+    await page.waitForSelector('#left-pane .file-open[title="工作文档"]');
+    await page.click('#left-pane .file-open[title="工作文档"]');
+    await page.waitForSelector('#left-pane .loading-state.is-compact .loading-spinner');
+    await page.evaluate(() => window.__releaseList());
+    await page.waitForSelector('#left-pane .file-open[title="Q4规划.pdf"]');
+
+    // 7. Mobile 390px check
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click('#browse-tab');
+    await page.click('#single-refresh');
+    await page.waitForSelector('#browse-files .loading-state');
+    const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(mobileOverflow, false, 'Mobile loading state has zero horizontal overflow');
+    await page.screenshot({ path: path.join(OUT_DIR, '04_mobile_loading_folder.png') });
+    await page.evaluate(() => window.__releaseList());
+
+    assert.deepEqual(errors, [], `Uncaught errors: ${errors.join('; ')}`);
+    await context.close();
+    console.log('ALL CLOUD-DRIVE LOADING STATE BROWSER TESTS PASSED!');
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+run().catch(err => {
+  console.error(err);
+  process.exit(1);
+});

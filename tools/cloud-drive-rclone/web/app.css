@@ -745,10 +745,132 @@ button, input, select, textarea { font: inherit; color: inherit; }
   justify-content: center;
   margin-bottom: 4px;
 }
+.empty-icon.is-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
 .empty-icon svg { width: 26px; height: 26px; }
 .empty-title { font-size: 15px; font-weight: 600; color: var(--ink); }
 .empty-desc { font-size: 13px; color: var(--muted); max-width: 360px; }
 .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+
+/* Directory Loading State (Spinner + Shimmer Skeleton) */
+.loading-state {
+  padding: 20px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.loading-state.is-compact {
+  padding: 16px 12px 20px;
+  gap: 12px;
+}
+.loading-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.loading-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(37, 99, 235, 0.22);
+  border-top-color: var(--primary);
+  flex-shrink: 0;
+  animation: cdSpin 0.72s linear infinite;
+}
+.loading-spinner.sm {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+}
+@keyframes cdSpin {
+  to { transform: rotate(360deg); }
+}
+
+.skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.skeleton-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1.8fr) minmax(0, 0.7fr) 72px;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+.loading-state.is-compact .skeleton-row {
+  grid-template-columns: 20px minmax(0, 1fr) 54px;
+  height: 40px;
+  padding: 0 10px;
+  gap: 10px;
+}
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+  gap: 12px;
+}
+.skeleton-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+.skel {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #EEF2F7 25%, #E2E8F0 50%, #EEF2F7 75%);
+  background-size: 200% 100%;
+  animation: cdShimmer 1.35s ease-in-out infinite;
+}
+.skel-icon { width: 22px; height: 22px; border-radius: 6px; }
+.skel-icon-lg { width: 42px; height: 42px; border-radius: 10px; }
+.skel-bar { height: 12px; }
+.skel-bar.sm { height: 10px; }
+@keyframes cdShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.btn-icon-only.is-spinning svg,
+.pane-btn.is-spinning svg {
+  animation: cdSpin 0.85s linear infinite;
+}
+
+.transfer-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 16px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner,
+  .skel,
+  .btn-icon-only.is-spinning svg,
+  .pane-btn.is-spinning svg {
+    animation: none;
+  }
+}
 
 /* Dual Pane Transfer Workspace */
 .split {
