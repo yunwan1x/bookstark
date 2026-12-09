@@ -41,15 +41,15 @@
  const favoritesKey='bookstark:radio-favorites:v1';
  const mirrors=['https://de1.api.radio-browser.info','https://de2.api.radio-browser.info'];
  let preferred=0,countryCode='';
- const cnrSatSlugs=new Set(['zgzs','jjzs','yyzs','szzs','hxzs','wyzs','lnzs','xgzs','xczs']);
+ const cnrSatSlugs=new Set(['zgzs','jjzs','yyzs','dszs','szzs','hxzs','wyzs','lnzs','xgzs','xczs','hitfm']);
  const presets=[
   {id:'cnr_zgzs',name:'CNR 中国之声',country:'CN',tags:t('radio_news'),url:'https://satellitepull.cnr.cn/live/wxzgzs/playlist.m3u8',hls:true,codec:'HLS',builtin:true},
   {id:'cnr_yyzs',name:'CNR 音乐之声',country:'CN',tags:t('radio_pop'),url:'https://satellitepull.cnr.cn/live/wxyyzs/playlist.m3u8',hls:true,codec:'HLS',builtin:true},
+  {id:'cnr_dszs',name:'CNR 经典音乐广播',country:'CN',tags:t('radio_classical'),url:'https://satellitepull.cnr.cn/live/wxdszs/playlist.m3u8',hls:true,codec:'HLS',builtin:true},
   {id:'cnr_jjzs',name:'CNR 经济之声',country:'CN',tags:t('radio_news'),url:'https://satellitepull.cnr.cn/live/wxjjzs/playlist.m3u8',hls:true,codec:'HLS',builtin:true},
+  {id:'cnr_wyzs',name:'CNR 文艺之声',country:'CN',tags:t('radio_talk'),url:'https://satellitepull.cnr.cn/live/wxwyzs/playlist.m3u8',hls:true,codec:'HLS',builtin:true},
   {id:'cri_905',name:'CRI 环球资讯',country:'CN',tags:t('radio_news'),url:'https://sk.cri.cn/905.m3u8',hls:true,codec:'HLS',builtin:true},
-  {id:'rsc_de',name:'Swiss Classic',country:'CH',tags:t('radio_classical'),url:'https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128',hls:false,codec:'MP3',builtin:true},
-  {id:'rsj',name:'Swiss Jazz',country:'CH',tags:t('radio_jazz'),url:'https://stream.srg-ssr.ch/srgssr/rsj/mp3/128',hls:false,codec:'MP3',builtin:true},
-  {id:'rsp',name:'Swiss Pop',country:'CH',tags:t('radio_pop'),url:'https://stream.srg-ssr.ch/srgssr/rsp/mp3/128',hls:false,codec:'MP3',builtin:true},
+  {id:'cri_am846',name:'CRI 英语环球',country:'CN',tags:t('radio_news'),url:'https://sk.cri.cn/am846.m3u8',hls:true,codec:'HLS',builtin:true},
  ];
  const regionNames=new Intl.DisplayNames([locale],{type:'region'});
  function httpsURL(raw) {

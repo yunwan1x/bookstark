@@ -226,8 +226,30 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   await page.clock.resume();
   const wav=Buffer.alloc(44+16000*2);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
   let requests=0, fail=false;
-  await page.route('https://stream.srg-ssr.ch/**',route=>{requests++;return fail?route.abort():route.fulfill({contentType:'audio/wav',body:wav});});
-  await page.route('https://satellitepull.cnr.cn/**',route=>{requests++;return route.abort();});
+  await page.route('**/static/tv-preview/hls.min.js*',route=>route.fulfill({
+   contentType:'application/javascript; charset=utf-8',
+   body:`window.Hls=class MockHls{
+    static isSupported(){return true;}
+    static Events={MANIFEST_PARSED:'m',ERROR:'e'};
+    static ErrorTypes={MEDIA_ERROR:'media',NETWORK_ERROR:'net'};
+    constructor(){this._h={};this._url='';}
+    on(ev,fn){(this._h[ev]=this._h[ev]||[]).push(fn);}
+    loadSource(u){this._url=u;window.__hlsLastUrl=u;}
+    attachMedia(el){
+     this._el=el;
+     fetch(this._url).then(r=>r.blob()).then(b=>{
+      el.src=URL.createObjectURL(b);
+      (this._h.m||[]).forEach(fn=>fn());
+     }).catch(()=>{
+      (this._h.e||[]).forEach(fn=>fn('e',{fatal:true,type:'net'}));
+     });
+    }
+    recoverMediaError(){}
+    destroy(){}
+   };`
+  }));
+  await page.route('https://satellitepull.cnr.cn/**',route=>{requests++;return fail?route.abort():route.fulfill({contentType:'audio/wav',body:wav});});
+  await page.route('https://sk.cri.cn/**',route=>{requests++;return fail?route.abort():route.fulfill({contentType:'audio/wav',body:wav});});
   await page.reload();assert.equal(requests,0,'radio must not preload/autoplay');
   assert.equal(await page.locator('.public-radio-footer').count(),0,'full radio link is removed');
   assert.equal(await page.locator('#publicRadioStation').count(),0,'preset dropdown is removed');
@@ -253,10 +275,10 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   const pageScrollBeforeWheel=await page.evaluate(()=>window.scrollY);
   await page.mouse.wheel(0,120);
   await page.waitForFunction(y=>window.scrollY>y,pageScrollBeforeWheel,{timeout:5000});
-  await page.locator('.public-radio-preset').filter({hasText:'Swiss Classic'}).click();
+  await page.locator('.public-radio-preset').filter({hasText:'CNR 经典音乐广播'}).click();
   await page.waitForFunction(()=>!document.getElementById('publicRadioAudio').paused);
-  await page.locator('.public-radio-preset').filter({hasText:'Swiss Jazz'}).click();
-  await page.waitForFunction(()=>document.getElementById('publicRadioAudio').src.includes('rsj'));
+  await page.locator('.public-radio-preset').filter({hasText:'CNR 文艺之声'}).click();
+  await page.waitForFunction(()=>String(window.__hlsLastUrl||'').includes('wxwyzs'));
   const volume=page.locator('#publicRadioVolume'),volumeToggle=page.locator('#publicRadioVolumeToggle'),volumePanel=page.locator('#publicRadioVolumePanel');
   const volumeTabs=page.locator('.public-radio-tabs');
   const tabTop=await volumeTabs.evaluate(el=>el.offsetTop);
@@ -283,7 +305,7 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   await page.locator('#publicRadioHeading').click();await volumePanel.waitFor({state:'hidden'});
   await page.setViewportSize({width:1440,height:1080});
   await page.locator('#publicRadioPlay').click();assert.equal(await page.locator('#publicRadioPlay').getAttribute('aria-pressed'),'false');
-  await page.reload();assert.equal(await page.locator('#publicRadioCurrent').textContent(),'Swiss Jazz');
+  await page.reload();assert.equal(await page.locator('#publicRadioCurrent').textContent(),'CNR 文艺之声');
   await volume.waitFor({state:'hidden'});await volumeToggle.click();
   assert.equal(await volume.inputValue(),'0.25');
   assert.equal(await page.locator('#publicRadioVolumeValue').textContent(),'25%');
@@ -580,8 +602,8 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   }
   await page.setViewportSize({width:1440,height:1050});
   const longWav=Buffer.alloc(44+8000*2*120);wav.copy(longWav,0,0,44);longWav.writeUInt32LE(longWav.length-8,4);longWav.writeUInt32LE(longWav.length-44,40);
-  await page.route('https://stream.srg-ssr.ch/**',route=>route.fulfill({contentType:'audio/wav',body:longWav}));
-  await page.locator('#publicRadioNameTab').click();await page.locator('.public-radio-preset').filter({hasText:'Swiss Jazz'}).click();await page.waitForFunction(()=>!document.getElementById('publicRadioAudio').paused);
+  await page.route('https://satellitepull.cnr.cn/**',route=>route.fulfill({contentType:'audio/wav',body:longWav}));
+  await page.locator('#publicRadioNameTab').click();await page.locator('.public-radio-preset').filter({hasText:'CNR 文艺之声'}).click();await page.waitForFunction(()=>!document.getElementById('publicRadioAudio').paused);
   await page.evaluate(()=>{window.keptAudio=document.getElementById('publicRadioAudio');window.keptSidebar=document.querySelector('.public-info');window.pauseEvents=0;window.keptAudio.addEventListener('pause',()=>window.pauseEvents++);window.audioStart=window.keptAudio.currentTime;});
   let documentRequests=0;const recordNavigation=r=>{if(r.isNavigationRequest()&&r.frame()===page.mainFrame())documentRequests++;};page.on('request',recordNavigation);
   await navigate(page.locator('.public-pagination a').last());assert.equal(await page.locator('.public-entry').count(),2);
