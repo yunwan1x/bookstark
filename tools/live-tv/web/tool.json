@@ -1,7 +1,7 @@
 {
   "title": "直播电视",
-  "description": "统一影院级直播电视工作台：融合央视、全国卫视与全球 M3U 电视直播，内置 EPG 节目单、多线路故障自动切备、画质切换、收藏与剧场模式；完整内置频道线路编排（支持央视频 PID/streamId、官方目录选台与内联实时试播验证）及全球电视 M3U 订阅拉取管理，所有配置保存在个人私有空间。",
-  "version": "1.0.0",
+  "description": "统一影院级直播电视工作台：融合央视、全国卫视与全球 M3U 电视直播，支持 1/2/4 画面多宫格同看、单声/多声切换、画中画（文档画中画与视频画中画）、EPG 节目单、多线路故障自动切备、画质切换、收藏与剧场模式；完整内置频道线路编排（支持央视频 PID/streamId、官方目录选台与内联实时试播验证）及全球电视 M3U 订阅拉取管理，所有配置保存在个人私有空间。",
+  "version": "1.1.0",
   "category": "media",
   "icon": "tv",
   "icon_style": "solid",
@@ -17,6 +17,9 @@
     "downloads": true,
     "forms": true,
     "fullscreen": true,
+    "autoplay": true,
+    "picture_in_picture": true,
+    "popups": true,
     "clipboard_write": true
   }
 }
