@@ -76,6 +76,14 @@
     activeView: 'chinese', // chinese | global | somafm | curated | language | custom | favorites | recent
     searchQuery: '',
     countryFilter: '',
+    countries: RS.FALLBACK_COUNTRIES.slice(),
+    countriesLoaded: false,
+    countriesLoading: false,
+    countriesAt: 0,
+    countryPickerOpen: false,
+    countryPickerQuery: '',
+    countryPickerActiveIdx: 0,
+    countryPickerOptions: [],
     langFilter: '',
     genreFilter: '',
     langTabFilter: '',
@@ -185,6 +193,14 @@
         if (Array.isArray(c.somafm) && c.somafm.length) state.catalogs.somafm = c.somafm;
         if (Array.isArray(c.curated) && c.curated.length) state.catalogs.curated = c.curated;
         if (Array.isArray(c.language) && c.language.length) state.catalogs.language = c.language;
+        if (Array.isArray(c.countries) && c.countries.length) {
+          state.countries = c.countries
+            .filter(item => item && typeof item.code === 'string' && /^[A-Z]{2}$/.test(item.code))
+            .map(item => RS.makeCountryEntry(item.code, item.count));
+          if (!state.countries.length) state.countries = RS.FALLBACK_COUNTRIES.slice();
+          state.countriesAt = Number(c.countriesAt || 0);
+          state.countriesLoaded = state.countries.length > RS.FALLBACK_COUNTRIES.length && (Date.now() - state.countriesAt) < 24 * 3600 * 1000;
+        }
       }
     } catch {}
 
@@ -217,7 +233,9 @@
         chinese: state.catalogs.chinese.slice(0, 120),
         somafm: state.catalogs.somafm.slice(0, 80),
         curated: state.catalogs.curated.slice(0, 60),
-        language: state.catalogs.language.slice(0, 100)
+        language: state.catalogs.language.slice(0, 100),
+        countries: state.countries.map(c => ({ code: c.code, count: c.count })),
+        countriesAt: state.countriesAt
       }));
     } catch {}
   }
@@ -889,10 +907,235 @@
     toast(`已将「${state.currentStation.name}」存入快捷位 ${idx + 1}`, 'ok');
   }
 
+  /* ==================== GLOBAL COUNTRY SEARCHABLE PICKER ==================== */
+  async function loadGlobalCountries(force = false) {
+    if (state.countriesLoading) return;
+    if (state.countriesLoaded && !force) return;
+    state.countriesLoading = true;
+    if (state.countryPickerOpen) renderCountryPickerList();
+    try {
+      const res = await RS.fetchGlobalCountries(state.rbMirror);
+      if (res.countries && res.countries.length) {
+        state.countries = res.countries;
+        state.countriesAt = Date.now();
+        state.countriesLoaded = true;
+        saveCache();
+      }
+    } catch {}
+    finally {
+      state.countriesLoading = false;
+      updateCountryPickerTrigger();
+      if (state.countryPickerOpen) renderCountryPickerList();
+    }
+  }
+
+  function findCountryEntry(code) {
+    if (!code) return null;
+    const upper = String(code).toUpperCase();
+    return state.countries.find(c => c.code === upper) || RS.makeCountryEntry(upper, 0);
+  }
+
+  function updateCountryPickerTrigger() {
+    const btn = $('country-picker-btn');
+    const label = $('country-picker-label');
+    const clearBtn = $('country-picker-clear');
+    if (!btn || !label || !clearBtn) return;
+    if (!state.countryFilter) {
+      label.textContent = '国家/地区：全部';
+      btn.classList.remove('has-value');
+      clearBtn.hidden = true;
+      return;
+    }
+    const entry = findCountryEntry(state.countryFilter);
+    label.textContent = `${entry.nameZh} (${entry.code})`;
+    btn.classList.add('has-value');
+    clearBtn.hidden = false;
+  }
+
+  function buildCountryPickerGroups(query) {
+    const q = String(query || '').trim().toLowerCase();
+    const byCode = new Map(state.countries.map(c => [c.code, c]));
+    const allItem = {
+      code: '',
+      nameZh: '全部国家/地区',
+      nameEn: state.countriesLoading ? '正在加载全球国家列表…' : `共 ${state.countries.length} 个国家/地区`,
+      count: 0
+    };
+
+    if (!q) {
+      const popularSet = new Set(RS.POPULAR_COUNTRY_CODES);
+      const popular = RS.POPULAR_COUNTRY_CODES
+        .map(code => byCode.get(code) || RS.makeCountryEntry(code, 0));
+      const rest = state.countries.filter(c => !popularSet.has(c.code));
+      const groups = [
+        { title: '', items: [allItem] },
+        { title: '常用国家/地区', items: popular }
+      ];
+      if (rest.length) {
+        groups.push({ title: `更多国家/地区（${rest.length}）`, items: rest });
+      }
+      return groups;
+    }
+
+    const matches = state.countries
+      .filter(c => c.search.includes(q))
+      .sort((a, b) => {
+        const aExact = a.code.toLowerCase() === q ? 0 : 1;
+        const bExact = b.code.toLowerCase() === q ? 0 : 1;
+        if (aExact !== bExact) return aExact - bExact;
+        const aPre = (a.code.toLowerCase().startsWith(q) || a.nameZh.toLowerCase().startsWith(q) || a.nameEn.toLowerCase().startsWith(q)) ? 0 : 1;
+        const bPre = (b.code.toLowerCase().startsWith(q) || b.nameZh.toLowerCase().startsWith(q) || b.nameEn.toLowerCase().startsWith(q)) ? 0 : 1;
+        if (aPre !== bPre) return aPre - bPre;
+        return b.count - a.count || a.code.localeCompare(b.code);
+      });
+    const groups = [];
+    if ('全部国家/地区 all'.includes(q)) {
+      groups.push({ title: '', items: [allItem] });
+    }
+    if (matches.length) {
+      groups.push({ title: `匹配结果（${matches.length}）`, items: matches });
+    }
+    return groups;
+  }
+
+  function renderCountryPickerList() {
+    const list = $('country-picker-list');
+    if (!list) return;
+    const groups = buildCountryPickerGroups(state.countryPickerQuery);
+    const flat = [];
+    const frag = document.createDocumentFragment();
+    for (const g of groups) {
+      if (g.title) {
+        const header = document.createElement('div');
+        header.className = 'country-picker-group';
+        header.textContent = g.title;
+        frag.appendChild(header);
+      }
+      for (const item of g.items) {
+        const idx = flat.length;
+        flat.push(item);
+        const selected = item.code === state.countryFilter;
+        const showEn = item.nameEn && item.nameEn.toLowerCase() !== item.nameZh.toLowerCase();
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'country-picker-option' + (selected ? ' is-selected' : '');
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', String(selected));
+        btn.dataset.idx = String(idx);
+        btn.dataset.code = item.code;
+
+        const main = document.createElement('span');
+        main.className = 'country-picker-opt-main';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'country-picker-opt-name';
+        nameSpan.textContent = item.nameZh;
+        main.appendChild(nameSpan);
+        if (showEn) {
+          const enSpan = document.createElement('span');
+          enSpan.className = 'country-picker-opt-en';
+          enSpan.textContent = item.nameEn;
+          main.appendChild(enSpan);
+        }
+        btn.appendChild(main);
+
+        const meta = document.createElement('span');
+        meta.className = 'country-picker-opt-meta';
+        if (item.code) {
+          const codeSpan = document.createElement('span');
+          codeSpan.className = 'country-picker-opt-code';
+          codeSpan.textContent = item.code;
+          meta.appendChild(codeSpan);
+        }
+        if (item.count > 0) {
+          const countSpan = document.createElement('span');
+          countSpan.className = 'country-picker-opt-count';
+          countSpan.textContent = item.count.toLocaleString();
+          meta.appendChild(countSpan);
+        }
+        btn.appendChild(meta);
+        frag.appendChild(btn);
+      }
+    }
+    state.countryPickerOptions = flat;
+    list.replaceChildren();
+    if (!flat.length) {
+      const empty = document.createElement('div');
+      empty.className = 'country-picker-empty';
+      empty.textContent = state.countriesLoading ? '正在加载全球国家列表…' : '未找到匹配的国家或地区';
+      list.appendChild(empty);
+      state.countryPickerActiveIdx = -1;
+      return;
+    }
+    list.appendChild(frag);
+    if (state.countryPickerActiveIdx < 0 || state.countryPickerActiveIdx >= flat.length) {
+      const selIdx = flat.findIndex(item => item.code === state.countryFilter);
+      state.countryPickerActiveIdx = selIdx >= 0 ? selIdx : 0;
+    }
+    highlightCountryPickerOption(state.countryPickerActiveIdx, false);
+  }
+
+  function highlightCountryPickerOption(idx, scroll = true) {
+    const list = $('country-picker-list');
+    if (!list || !state.countryPickerOptions.length) return;
+    const clamped = Math.max(0, Math.min(idx, state.countryPickerOptions.length - 1));
+    state.countryPickerActiveIdx = clamped;
+    list.querySelectorAll('.country-picker-option').forEach((el, i) => {
+      const active = i === clamped;
+      el.classList.toggle('is-active', active);
+      if (active && scroll) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function openCountryPicker() {
+    if (state.countryPickerOpen) return;
+    state.countryPickerOpen = true;
+    state.countryPickerQuery = '';
+    const btn = $('country-picker-btn');
+    const pop = $('country-picker-popover');
+    const input = $('country-picker-input');
+    if (!btn || !pop || !input) return;
+    btn.setAttribute('aria-expanded', 'true');
+    pop.hidden = false;
+    input.value = '';
+    state.countryPickerActiveIdx = -1;
+    renderCountryPickerList();
+    if (!state.countriesLoaded) loadGlobalCountries(false);
+    requestAnimationFrame(() => {
+      input.focus();
+      const selEl = $('country-picker-list')?.querySelector('.country-picker-option.is-selected');
+      if (selEl) selEl.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function closeCountryPicker(restoreFocus = false) {
+    if (!state.countryPickerOpen) return;
+    state.countryPickerOpen = false;
+    const btn = $('country-picker-btn');
+    const pop = $('country-picker-popover');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    if (pop) pop.hidden = true;
+    if (restoreFocus && btn) btn.focus();
+  }
+
+  function selectCountryFilter(code) {
+    const next = String(code || '').toUpperCase();
+    const changed = next !== state.countryFilter;
+    state.countryFilter = next;
+    updateCountryPickerTrigger();
+    closeCountryPicker(true);
+    if (changed) {
+      state.sourceMeta.global.offset = 0;
+      loadSource('global', true);
+    }
+  }
+
   function renderStationGrid() {
     const isGlobal = state.activeView === 'global';
     const isLang = state.activeView === 'language';
     $('filter-country').hidden = !isGlobal;
+    if (!isGlobal) closeCountryPicker(false);
+    updateCountryPickerTrigger();
     $('filter-lang').hidden = !isGlobal;
     const vb = $('btn-vocal-boost');
     vb.hidden = !isLang;
@@ -996,9 +1239,14 @@
     });
 
     if (['chinese', 'global', 'somafm', 'curated', 'language'].includes(viewName)) {
-      if (viewName === 'global' && !state.catalogs.global.length) {
-        state.sourceMeta.global.offset = 0;
-        loadSource('global', true);
+      if (viewName === 'global') {
+        if (!state.countriesLoaded) loadGlobalCountries(false);
+        if (!state.catalogs.global.length) {
+          state.sourceMeta.global.offset = 0;
+          loadSource('global', true);
+        } else {
+          loadSource(viewName, false);
+        }
       } else {
         loadSource(viewName, false);
       }
@@ -1220,11 +1468,46 @@
       if (!w.hidden) $('m-search-input').focus();
     };
 
-    $('filter-country').onchange = e => {
-      state.countryFilter = e.target.value;
-      state.sourceMeta.global.offset = 0;
-      loadSource('global', true);
+    $('country-picker-btn').onclick = () => {
+      if (state.countryPickerOpen) closeCountryPicker(false);
+      else openCountryPicker();
     };
+    $('country-picker-clear').onclick = e => {
+      e.stopPropagation();
+      selectCountryFilter('');
+    };
+    $('country-picker-input').oninput = e => {
+      state.countryPickerQuery = e.target.value;
+      state.countryPickerActiveIdx = 0;
+      renderCountryPickerList();
+    };
+    $('country-picker-input').onkeydown = e => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        highlightCountryPickerOption(state.countryPickerActiveIdx + 1, true);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        highlightCountryPickerOption(state.countryPickerActiveIdx - 1, true);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const opt = state.countryPickerOptions[state.countryPickerActiveIdx];
+        if (opt) selectCountryFilter(opt.code);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCountryPicker(true);
+      }
+    };
+    $('country-picker-list').onclick = e => {
+      const btn = e.target.closest('.country-picker-option');
+      if (!btn) return;
+      selectCountryFilter(btn.dataset.code || '');
+    };
+    document.addEventListener('click', e => {
+      if (state.countryPickerOpen && !e.target.closest('#filter-country')) {
+        closeCountryPicker(false);
+      }
+    });
+    updateCountryPickerTrigger();
     $('filter-lang').onchange = e => {
       state.langFilter = e.target.value;
       state.sourceMeta.global.offset = 0;
@@ -1247,7 +1530,10 @@
     };
     $('btn-refresh-source').onclick = () => {
       if (['chinese', 'global', 'somafm', 'curated', 'language'].includes(state.activeView)) {
-        if (state.activeView === 'global') state.sourceMeta.global.offset = 0;
+        if (state.activeView === 'global') {
+          state.sourceMeta.global.offset = 0;
+          loadGlobalCountries(true);
+        }
         loadSource(state.activeView, true);
         toast('正在刷新当前电台源…', '');
       }

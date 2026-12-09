@@ -695,6 +695,70 @@
     return out;
   }
 
+  const COUNTRY_ZH_OVERRIDES = {
+    CN: '中国大陆',
+    HK: '中国香港',
+    TW: '中国台湾',
+    MO: '中国澳门',
+    XK: '科索沃'
+  };
+  const COUNTRY_EN_OVERRIDES = {
+    XK: 'Kosovo'
+  };
+
+  let regionZhNames = null;
+  let regionEnNames = null;
+  function getRegionName(code, lang) {
+    const upper = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(upper)) return upper;
+    if (lang === 'zh' && COUNTRY_ZH_OVERRIDES[upper]) return COUNTRY_ZH_OVERRIDES[upper];
+    if (lang === 'en' && COUNTRY_EN_OVERRIDES[upper]) return COUNTRY_EN_OVERRIDES[upper];
+    try {
+      if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+        if (lang === 'zh') {
+          if (!regionZhNames) regionZhNames = new Intl.DisplayNames(['zh-CN'], { type: 'region' });
+          return regionZhNames.of(upper) || upper;
+        }
+        if (!regionEnNames) regionEnNames = new Intl.DisplayNames(['en'], { type: 'region' });
+        return regionEnNames.of(upper) || upper;
+      }
+    } catch {}
+    return upper;
+  }
+
+  function makeCountryEntry(code, count = 0) {
+    const upper = String(code || '').trim().toUpperCase();
+    const nameZh = getRegionName(upper, 'zh');
+    const nameEn = getRegionName(upper, 'en');
+    return {
+      code: upper,
+      nameZh,
+      nameEn,
+      count: Math.max(0, Number(count) || 0),
+      search: `${upper} ${nameZh} ${nameEn}`.toLowerCase()
+    };
+  }
+
+  const POPULAR_COUNTRY_CODES = ['CN', 'HK', 'TW', 'US', 'GB', 'JP', 'FR', 'DE', 'KR', 'CA', 'AU', 'SG'];
+  const FALLBACK_COUNTRIES = POPULAR_COUNTRY_CODES.map(code => makeCountryEntry(code, 0));
+
+  async function fetchGlobalCountries(preferredMirror = 'auto', signal) {
+    const res = await rbFetch('/json/countrycodes?hidebroken=true&order=stationcount&reverse=true', preferredMirror, signal);
+    const byCode = new Map();
+    for (const item of (res.data || [])) {
+      const code = String(item?.name || '').trim().toUpperCase();
+      if (!/^[A-Z]{2}$/.test(code)) continue;
+      const count = Number(item?.stationcount || 0);
+      if (count <= 0) continue;
+      const prev = byCode.get(code);
+      if (!prev || count > prev.count) {
+        byCode.set(code, makeCountryEntry(code, count));
+      }
+    }
+    const countries = [...byCode.values()].sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+    return { countries, mirror: res.mirror, latencyMs: res.latencyMs };
+  }
+
   async function searchGlobalRadio({ query = '', countryCode = '', tag = '', language = '', offset = 0, limit = 60, mirror = 'auto' }, signal) {
     const params = new URLSearchParams({
       hidebroken: 'true',
@@ -1057,6 +1121,10 @@
     hashId,
     inferCorsSafe,
     fetchChineseLive,
+    POPULAR_COUNTRY_CODES,
+    FALLBACK_COUNTRIES,
+    makeCountryEntry,
+    fetchGlobalCountries,
     searchGlobalRadio,
     fetchSomaFM,
     fetchCurated,
