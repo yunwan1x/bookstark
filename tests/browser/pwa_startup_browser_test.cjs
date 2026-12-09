@@ -8,12 +8,20 @@ const path = require('node:path');
 
 (async () => {
   let mode = 'online';
+  let summaryBodyStalled = false;
   const requests = [];
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (mode === 'offline') { req.socket.destroy(); return; }
     requests.push(url.pathname);
-    if (url.pathname === '/' || url.pathname === '/home') {
+    if (url.pathname === '/' || url.pathname === '/home' || url.pathname === '/cold-page') {
+      if (mode === 'stalled-body') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.flushHeaders();
+        const timer = setTimeout(() => res.end('<h1>Too late</h1>'), 15000);
+        res.on('close', () => clearTimeout(timer));
+        return;
+      }
       if (mode === 'stream') {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.write('<!doctype html><h1>Streaming dashboard</h1>' + ' '.repeat(2048));
@@ -24,7 +32,8 @@ const path = require('node:path');
       if (mode === 'slow') { const timer = setTimeout(() => res.end('too late'), 15000); res.on('close', () => clearTimeout(timer)); return; }
       if (mode === 'error') { res.writeHead(503); res.end('server error'); return; }
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.end('<!doctype html><meta charset="utf-8"><h1>Personal dashboard</h1><script src="/static/js/sw-register.js"></script>');
+      const heading = mode === 'updated' ? 'Updated dashboard' : 'Personal dashboard';
+      res.end(`<!doctype html><meta charset="utf-8"><h1>${heading}</h1><script src="/static/js/sw-register.js"></script>`);
       return;
     }
     if (url.pathname === '/shares') {
@@ -42,7 +51,18 @@ const path = require('node:path');
       res.end(`<!doctype html><meta charset="utf-8"><h1>Page ${url.pathname}${url.search}</h1><script src="/static/js/sw-register.js"></script>`);
       return;
     }
-    if (url.pathname === '/api/home') { res.setHeader('Content-Type', 'application/json'); res.end('{"ok":true,"source":"home"}'); return; }
+    if (url.pathname === '/api/home') {
+      res.setHeader('Content-Type', 'application/json');
+      if (url.searchParams.has('private')) res.setHeader('Cache-Control', 'private, no-store');
+      if (summaryBodyStalled) {
+        res.flushHeaders();
+        const timer = setTimeout(() => res.end('{"ok":true,"source":"late"}'), 15000);
+        res.on('close', () => clearTimeout(timer));
+        return;
+      }
+      res.end('{"ok":true,"source":"home"}');
+      return;
+    }
     const rel = url.pathname === '/sw.js' ? 'static/sw.js' : url.pathname.slice(1);
     if (!rel.startsWith('static/') || rel.includes('..')) { res.writeHead(404); res.end(); return; }
     const file = path.join(REPO_ROOT, rel);
@@ -93,7 +113,7 @@ const path = require('node:path');
     // Streaming HTML first paint must not wait for the full body
     mode = 'stream';
     let streamStart = Date.now();
-    await page.goto(origin + '/home', {waitUntil:'commit'});
+    await page.goto(origin + '/cold-page', {waitUntil:'commit'});
     await page.getByRole('heading', {name:'Streaming dashboard'}).waitFor();
     assert.ok(Date.now() - streamStart < 4000, 'first paint must not wait for the full HTML body');
     mode = 'online';
@@ -117,22 +137,44 @@ const path = require('node:path');
     await page.getByRole('heading', {name: '暂时无法连接 BookStark'}).waitFor();
     await page.locator('#cachedList a[href="/books"]').waitFor({state: 'visible'});
 
-    // Stalled / 503 network falls back to cached / within deadline
+    // A warm launch allows three seconds for headers and the body before falling back.
     await context.setOffline(false);
-    mode = 'slow';
-    let start = Date.now();
-    await page.goto(origin + '/');
-    assert.equal(await page.locator('h1').textContent(), 'Personal dashboard', 'stalled / falls back to cached dashboard');
-    assert.ok(Date.now() - start < 7500, 'stalled navigation must be bounded');
+    for (const weakNetwork of ['slow', 'stalled-body']) {
+      mode = weakNetwork;
+      const start = performance.now();
+      await page.goto(origin + '/', {timeout: 4500});
+      assert.ok(performance.now() - start >= 2900, `${weakNetwork}: fallback must allow about 3 seconds`);
+      assert.equal(await page.locator('h1').textContent(), 'Personal dashboard', weakNetwork);
+    }
     mode = 'error';
-    await page.reload();
+    await page.goto(origin + '/');
     assert.equal(await page.locator('h1').textContent(), 'Personal dashboard', '503 falls back to cached dashboard');
+    mode = 'updated';
+    await page.reload();
+    assert.equal(await page.locator('h1').textContent(), 'Updated dashboard', 'fast network displays fresh HTML');
+
+    // Summary responses must finish within the API deadline, even after headers arrive.
+    assert.equal(await page.evaluate(() => fetch('/api/home?private=1').then(r => r.status)), 200);
+    summaryBodyStalled = true;
+    const summaries = await page.evaluate(() => {
+      const signal = AbortSignal.timeout(7000);
+      return Promise.all([
+        fetch('/api/home', {signal}).then(r => r.json()),
+        fetch('/api/home?private=1', {signal}).then(r => r.status),
+      ]);
+    });
+    assert.equal(summaries[0].source, 'home', 'stalled summary falls back to cache when available');
+    assert.equal(summaries[1], 503, 'stalled no-store summary returns a bounded failure');
+    summaryBodyStalled = false;
 
     // Clearing page cache (logout/login) wipes cached HTML so offline shows offline.html (no cross-account leak!)
     mode = 'online';
     await context.setOffline(false);
     await page.goto(origin + '/books');
     await page.evaluate(() => window.BookStarkPWA.clearPageCache());
+    mode = 'stalled-body';
+    await page.goto(origin + '/', {timeout: 8000});
+    await page.getByRole('heading', {name: '暂时无法连接 BookStark'}).waitFor();
     mode = 'offline';
     await context.setOffline(true);
     await page.goto(origin + '/');
@@ -145,7 +187,7 @@ const path = require('node:path');
     await page.getByRole('heading', {name: '暂时无法连接 BookStark'}).waitFor();
     assert.equal(await page.getByRole('button', {name: '重试'}).count(), 1);
 
-    console.log('PASS actual SW: offline /, /home, /shares, /notes query-fallback, /api/home, offline hub links, logout clear, static fallback.');
+    console.log('PASS actual SW: warm weak-network fallback, cold startup and summary timeouts, fresh HTML, offline navigation, session clearing, static fallback.');
   } finally {
     await browser.close();
     server.closeAllConnections();

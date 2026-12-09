@@ -4,6 +4,7 @@ const DYNAMIC_CACHE = 'bookstark-dynamic-v1';
 const TOOLS_CACHE = 'bookstark-tools-v1';
 const API_CACHE_META_URL = '/__bookstark_api_cache_meta__';
 const HTML_FIRST_LOAD_TIMEOUT_MS = 5000;
+const HTML_CACHED_HOME_TIMEOUT_MS = 3000;
 const MAX_DYNAMIC_ENTRIES = 200;
 const MAX_STALE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_CARRIED_STATIC_ENTRIES = 60;
@@ -380,49 +381,60 @@ self.addEventListener('fetch', function(event) {
   }
 
   // HTML depends on the language cookie and current session. Always prefer the
-  // live server render online (streaming immediately without waiting for cache.put),
-  // and fall back to the session's cached page when offline or timed out.
+  // live server render online and fall back to the session's cached page when
+  // offline or timed out. Home startup uses a shorter deadline when cached.
   // Login/logout/language-switch clear DYNAMIC_CACHE HTML+API to prevent session leaks.
   if (event.request.headers.get('accept') && event.request.headers.get('accept').includes('text/html')) {
+    var isHomeNavigation = event.request.mode === 'navigate' &&
+      (url.pathname === '/' || url.pathname === '/home');
     event.respondWith(
-      new Promise(function(resolve) {
-        var controller = new AbortController();
-        var settled = false;
-        function finish(res) {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeoutId);
-          resolve(res);
-        }
-        function fallbackToCache(serverErrorResponse) {
-          matchCachedHTML(event.request).then(function(cached) {
-            if (cached) { finish(cached); return; }
-            matchOfflinePage().then(function(offlinePage) {
-              finish(offlinePage || serverErrorResponse || new Response(
-                '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>BookStark</title><h1>暂时无法连接 BookStark</h1><p>连接超时或网络不可用，请检查网络后重试。</p><button onclick="location.reload()">重试</button>',
-                { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
-              ));
+      (isHomeNavigation ? matchCachedHTML(event.request) : Promise.resolve()).then(function(cachedHome) {
+        return new Promise(function(resolve) {
+          var controller = new AbortController();
+          var settled = false;
+          function finish(res) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeoutId);
+            resolve(res);
+          }
+          function fallbackToCache(serverErrorResponse) {
+            matchCachedHTML(event.request).then(function(cached) {
+              if (cached) { finish(cached); return; }
+              matchOfflinePage().then(function(offlinePage) {
+                finish(offlinePage || serverErrorResponse || new Response(
+                  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>BookStark</title><h1>暂时无法连接 BookStark</h1><p>连接超时或网络不可用，请检查网络后重试。</p><button onclick="location.reload()">重试</button>',
+                  { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
+                ));
+              });
             });
-          });
-        }
-        var timeoutId = setTimeout(function() {
-          controller.abort();
-          fallbackToCache();
-        }, HTML_FIRST_LOAD_TIMEOUT_MS);
+          }
+          var timeoutId = setTimeout(function() {
+            controller.abort();
+            fallbackToCache();
+          }, cachedHome ? HTML_CACHED_HOME_TIMEOUT_MS : HTML_FIRST_LOAD_TIMEOUT_MS);
 
-        fetch(event.request, { signal: controller.signal, cache: 'no-store' }).then(function(response) {
-          if (response.status >= 500) {
-            fallbackToCache(response);
-            return;
-          }
-          var ct = response.headers.get('content-type') || '';
-          if (response.ok && response.status === 200 && ct.indexOf('text/html') !== -1) {
-            var clone = response.clone();
-            event.waitUntil(cacheHtmlResponse(event.request, clone));
-          }
-          finish(response);
-        }).catch(function() {
-          fallbackToCache();
+          fetch(event.request, { signal: controller.signal, cache: 'no-store' }).then(async function(response) {
+            if (response.status >= 500) {
+              fallbackToCache(response);
+              return;
+            }
+            var ct = response.headers.get('content-type') || '';
+            // Once a navigation is committed, a stalled body can no longer be
+            // replaced with the offline page. Finish downloading startup HTML
+            // while the deadline is still active.
+            if (isHomeNavigation && ct.indexOf('text/html') !== -1) {
+              await response.clone().arrayBuffer();
+              if (controller.signal.aborted) return;
+            }
+            if (response.ok && response.status === 200 && ct.indexOf('text/html') !== -1) {
+              var clone = response.clone();
+              event.waitUntil(cacheHtmlResponse(event.request, clone));
+            }
+            finish(response);
+          }).catch(function() {
+            if (!controller.signal.aborted) fallbackToCache();
+          });
         });
       })
     );
@@ -438,7 +450,9 @@ self.addEventListener('fetch', function(event) {
           controller.abort();
         }, 5000);
 
-        fetch(event.request, { signal: controller.signal }).then(function(response) {
+        fetch(event.request, { signal: controller.signal }).then(async function(response) {
+          // Keep the deadline active while the dashboard reads its summary.
+          if (url.pathname === '/api/home') await response.clone().arrayBuffer();
           clearTimeout(timeoutId);
           if (response.ok) {
             if (hasNoStoreHeader(response)) {
