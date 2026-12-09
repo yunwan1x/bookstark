@@ -689,7 +689,56 @@ impl Pan123Backend {
 
     pub async fn download(&mut self, path: &str, cancel: &CancelToken) -> Result<Vec<u8>> {
         let entry = self.resolve_entry(path, Some(false), cancel).await?;
-        let dl_url = if self.is_open {
+        let (dl_url, referer) = self.fetch_download_target(&entry, cancel).await?;
+
+        let mut req = HttpRequest::new("GET", &dl_url)
+            .header("User-Agent", http::BROWSER_UA)
+            .header("Accept", "*/*");
+        if let Some(ref r) = referer {
+            req = req.header("Referer", r.clone());
+        }
+        let mut resp = http::send(req, cancel).await?;
+
+        // Fallback Referer strategies if CDN node rejects initial Referer policy.
+        if resp.status == 403 {
+            if referer.as_deref() != Some("https://yun.123pan.com/") {
+                resp = http::send(
+                    HttpRequest::new("GET", &dl_url)
+                        .header("User-Agent", http::BROWSER_UA)
+                        .header("Accept", "*/*")
+                        .header("Referer", "https://yun.123pan.com/"),
+                    cancel,
+                )
+                .await?;
+            }
+            if resp.status == 403 && referer.is_some() {
+                resp = http::send(
+                    HttpRequest::new("GET", &dl_url)
+                        .header("User-Agent", http::BROWSER_UA)
+                        .header("Accept", "*/*"),
+                    cancel,
+                )
+                .await?;
+            }
+        }
+
+        if resp.status >= 400 {
+            return Err(http::download_http_error(
+                "123 云盘",
+                resp.status,
+                &resp.body,
+                "请检查账号登录状态、直链流量或开放平台授权",
+            ));
+        }
+        Ok(resp.body)
+    }
+
+    async fn fetch_download_target(
+        &mut self,
+        entry: &File123,
+        cancel: &CancelToken,
+    ) -> Result<(String, Option<String>)> {
+        if self.is_open {
             let v = self
                 .open_api(
                     "GET",
@@ -698,11 +747,13 @@ impl Pan123Backend {
                     cancel,
                 )
                 .await?;
-            v.pointer("/data/downloadUrl")
+            let url = v
+                .pointer("/data/downloadUrl")
                 .and_then(|s| s.as_str())
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| EngineError::public("无法获取 123 开放平台下载链接"))?
-                .to_string()
+                .to_string();
+            Ok((url, None))
         } else {
             let v = self
                 .web_api_read(
@@ -725,18 +776,9 @@ impl Pan123Backend {
                 .and_then(|s| s.as_str())
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| EngineError::public("无法获取 123 云盘下载链接"))?;
-            resolve_123_download_url(raw, cancel).await?
-        };
-
-        let resp = http::send(
-            HttpRequest::new("GET", &dl_url).header("Referer", "https://yun.123pan.com/"),
-            cancel,
-        )
-        .await?;
-        if resp.status >= 400 {
-            return Err(EngineError::internal(format!("123 download http {}", resp.status)));
+            let (resolved, referer) = resolve_123_download_url(raw, cancel).await?;
+            Ok((resolved, Some(referer)))
         }
-        Ok(resp.body)
     }
 
     pub async fn remove(&mut self, path: &str, cancel: &CancelToken) -> Result<()> {
@@ -825,47 +867,15 @@ impl Pan123Backend {
 
     pub async fn direct_link(&mut self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
         let entry = self.resolve_entry(path, Some(false), cancel).await?;
-        let dl_url = if self.is_open {
-            let v = self
-                .open_api(
-                    "GET",
-                    &format!("{OPEN_API}/api/v1/file/download_info?fileId={}", entry.id),
-                    None,
-                    cancel,
-                )
-                .await?;
-            v.pointer("/data/downloadUrl")
-                .and_then(|s| s.as_str())
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| EngineError::public("无法获取 123 开放平台下载链接"))?
-                .to_string()
-        } else {
-            let v = self
-                .web_api_read(
-                    "POST",
-                    &format!("{WEB_MAIN_API}/file/download_info"),
-                    Some(&serde_json::json!({
-                        "driveId": 0,
-                        "etag": entry.etag,
-                        "fileId": entry.id,
-                        "fileName": entry.name,
-                        "s3keyFlag": entry.s3_key_flag,
-                        "size": entry.size,
-                        "type": entry.file_type
-                    })),
-                    cancel,
-                )
-                .await?;
-            let raw = v
-                .pointer("/data/DownloadUrl")
-                .and_then(|s| s.as_str())
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| EngineError::public("无法获取 123 云盘下载链接"))?;
-            resolve_123_download_url(raw, cancel).await?
-        };
+        let (dl_url, referer) = self.fetch_download_target(&entry, cancel).await?;
+        let mut headers = BTreeMap::new();
+        headers.insert("User-Agent".to_string(), http::BROWSER_UA.to_string());
+        if let Some(r) = referer {
+            headers.insert("Referer".to_string(), r);
+        }
         Ok(DirectLink {
             url: dl_url,
-            headers: BTreeMap::new(),
+            headers,
             expires_in: 3600,
         })
     }
@@ -910,37 +920,54 @@ impl Pan123Backend {
     }
 }
 
-async fn resolve_123_download_url(raw: &str, cancel: &CancelToken) -> Result<String> {
-    let mut target = raw.to_string();
+fn derive_123_referer(raw: &str) -> String {
+    if let Ok(parsed) = Url::parse(raw) {
+        if let Some(host) = parsed.host_str() {
+            return format!("{}://{host}/", parsed.scheme());
+        }
+    }
+    "https://yun.123pan.com/".to_string()
+}
+
+fn decode_123_params_target(raw: &str) -> String {
     if let Ok(parsed) = Url::parse(raw) {
         if let Some((_, params_b64)) = parsed.query_pairs().find(|(k, _)| k == "params") {
             if let Ok(decoded) = STANDARD.decode(params_b64.as_bytes()) {
                 if let Ok(s) = String::from_utf8(decoded) {
-                    if s.starts_with("http") {
-                        target = s;
+                    if s.starts_with("http://") || s.starts_with("https://") {
+                        return s;
                     }
                 }
             }
         }
     }
-    let mut req = HttpRequest::new("GET", &target).header("Referer", "https://yun.123pan.com/");
+    raw.to_string()
+}
+
+async fn resolve_123_download_url(raw: &str, cancel: &CancelToken) -> Result<(String, String)> {
+    let referer = derive_123_referer(raw);
+    let target = decode_123_params_target(raw);
+    let mut req = HttpRequest::new("GET", &target)
+        .header("User-Agent", http::BROWSER_UA)
+        .header("Referer", "https://yun.123pan.com/")
+        .header("Accept", "*/*");
     req.follow_redirects = false;
     let resp = http::send(req, cancel).await?;
     if matches!(resp.status, 301 | 302 | 303 | 307 | 308) {
         if let Some(loc) = resp.header("location") {
-            return Ok(loc.to_string());
+            return Ok((loc.to_string(), referer));
         }
     }
     if resp.status < 300 {
         if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&resp.body) {
             if let Some(u) = v.pointer("/data/redirect_url").and_then(|s| s.as_str()) {
                 if !u.is_empty() {
-                    return Ok(u.to_string());
+                    return Ok((u.to_string(), referer));
                 }
             }
         }
     }
-    Ok(target)
+    Ok((target, referer))
 }
 
 /* ---------- 123 Cloud CRC32 URL Signature (ported from OpenList drivers/123/util.go) ---------- */
@@ -988,4 +1015,28 @@ fn sign_123_url(raw_url: &str) -> Result<String> {
     let val = format!("{ts}-{rnd_num}-{data_sign}");
     u.query_pairs_mut().append_pair(&time_sign, &val);
     Ok(u.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn derive_123_referer_uses_origin_host_with_fallback() {
+        assert_eq!(
+            derive_123_referer("https://download-cdn.123pan.cn/dl?params=abc"),
+            "https://download-cdn.123pan.cn/"
+        );
+        assert_eq!(derive_123_referer("not a url"), "https://yun.123pan.com/");
+    }
+
+    #[test]
+    fn decode_123_params_target_unwraps_base64_url() {
+        let inner = "https://d1.123pan.cn/file/book.pdf?auth=1";
+        let raw = format!(
+            "https://download-cdn.123pan.cn/dl?params={}",
+            url_encode_path_segment(&STANDARD.encode(inner.as_bytes()))
+        );
+        assert_eq!(decode_123_params_target(&raw), inner);
+    }
 }

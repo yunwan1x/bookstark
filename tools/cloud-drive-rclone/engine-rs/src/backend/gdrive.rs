@@ -254,16 +254,56 @@ impl GDriveBackend {
         Self::check_status(resp.status)
     }
 
+    async fn resolve_file(&self, rel: &str, cancel: &CancelToken) -> Result<DriveFile> {
+        let full = join_path(&self.root_prefix, rel);
+        let parts: Vec<&str> = full.split('/').filter(|s| !s.is_empty()).collect();
+        if parts.is_empty() {
+            return Err(EngineError::NotFound);
+        }
+        let mut cur_id = self.root_folder_id.clone();
+        for (i, part) in parts.iter().enumerate() {
+            let is_last = i + 1 == parts.len();
+            let want_dir = if !is_last { Some(true) } else { Some(false) };
+            let child = self
+                .find_child(&cur_id, part, want_dir, cancel)
+                .await?
+                .ok_or(EngineError::NotFound)?;
+            if is_last {
+                return Ok(child);
+            }
+            cur_id = child.id;
+        }
+        Err(EngineError::NotFound)
+    }
+
     pub async fn download(&self, path: &str, cancel: &CancelToken) -> Result<Vec<u8>> {
-        let file_id = self.resolve_path(path, false, cancel).await?;
-        let url = format!("{DRIVE_API}/files/{file_id}?alt=media&supportsAllDrives=true");
+        let file = self.resolve_file(path, cancel).await?;
+        let url = if let Some(export_mime) = google_workspace_export_mime(&file.mime_type) {
+            format!(
+                "{DRIVE_API}/files/{}/export?mimeType={}",
+                file.id,
+                url_encode_path_segment(export_mime)
+            )
+        } else {
+            format!(
+                "{DRIVE_API}/files/{}?alt=media&supportsAllDrives=true",
+                file.id
+            )
+        };
         let resp = http::send(
             HttpRequest::new("GET", &url)
                 .header("Authorization", format!("Bearer {}", self.access_token)),
             cancel,
         )
         .await?;
-        Self::check_status(resp.status)?;
+        if resp.status >= 400 {
+            return Err(http::download_http_error(
+                "Google Drive",
+                resp.status,
+                &resp.body,
+                "请检查文件共享权限或 OAuth 授权范围",
+            ));
+        }
         Ok(resp.body)
     }
 
@@ -369,5 +409,36 @@ impl GDriveBackend {
         } else {
             Ok(None)
         }
+    }
+}
+
+fn google_workspace_export_mime(mime_type: &str) -> Option<&'static str> {
+    match mime_type {
+        "application/vnd.google-apps.document"
+        | "application/vnd.google-apps.presentation"
+        | "application/vnd.google-apps.drawing" => Some("application/pdf"),
+        "application/vnd.google-apps.spreadsheet" => {
+            Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        }
+        "application/vnd.google-apps.script" => Some("application/vnd.google-apps.script+json"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workspace_export_mime_maps_google_docs_and_leaves_binary_alone() {
+        assert_eq!(
+            google_workspace_export_mime("application/vnd.google-apps.document"),
+            Some("application/pdf")
+        );
+        assert_eq!(
+            google_workspace_export_mime("application/vnd.google-apps.spreadsheet"),
+            Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        );
+        assert_eq!(google_workspace_export_mime("application/pdf"), None);
     }
 }

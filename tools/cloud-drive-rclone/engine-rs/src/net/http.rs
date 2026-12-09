@@ -2,6 +2,64 @@ use crate::error::{EngineError, Result};
 use crate::net::{BookStarkTcp, CancelToken, DataSource, Transport, MAX_BROWSER_DOWNLOAD};
 use url::Url;
 
+pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
+
+pub fn extract_error_hint(body: &[u8]) -> Option<String> {
+    if body.is_empty() {
+        return None;
+    }
+    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(body) {
+        for ptr in [
+            "/message",
+            "/msg",
+            "/error_msg",
+            "/errmsg",
+            "/error/message",
+            "/error",
+        ] {
+            if let Some(s) = v.pointer(ptr).and_then(|x| x.as_str()).map(str::trim) {
+                if !s.is_empty() {
+                    return Some(s.chars().take(120).collect());
+                }
+            }
+        }
+    }
+    let text = String::from_utf8_lossy(body);
+    if let Some(start) = text.find("<Message>") {
+        let rest = &text[start + "<Message>".len()..];
+        if let Some(end) = rest.find("</Message>") {
+            let msg = rest[..end].trim();
+            if !msg.is_empty() {
+                return Some(msg.chars().take(120).collect());
+            }
+        }
+    }
+    let compact: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if compact.is_empty() || compact.starts_with('<') {
+        return None;
+    }
+    Some(compact.chars().take(120).collect())
+}
+
+pub fn download_http_error(provider: &str, status: u16, body: &[u8], advice: &str) -> EngineError {
+    let hint = extract_error_hint(body);
+    if status == 403 {
+        match hint {
+            Some(h) => EngineError::public(format!("{provider} 下载被拒绝 (HTTP 403: {h})，{advice}")),
+            None => EngineError::public(format!("{provider} 下载被拒绝 (HTTP 403)，{advice}")),
+        }
+    } else if status == 401 {
+        EngineError::internal(format!("401 {provider} download unauthorized"))
+    } else if status == 404 {
+        EngineError::NotFound
+    } else {
+        match hint {
+            Some(h) => EngineError::public(format!("{provider} 下载失败 (HTTP {status}: {h})")),
+            None => EngineError::internal(format!("{provider} download http {status}")),
+        }
+    }
+}
+
 pub struct HttpResponse {
     pub status: u16,
     pub headers: Vec<(String, String)>,
@@ -538,4 +596,40 @@ pub async fn send_streaming(
         headers: resp_headers,
         body: resp_body,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_error_hint_reads_json_nested_xml_and_plain() {
+        assert_eq!(
+            extract_error_hint(br#"{"error":{"message":"File not downloadable"}}"#).as_deref(),
+            Some("File not downloadable")
+        );
+        assert_eq!(
+            extract_error_hint(b"<Error><Code>AccessDenied</Code><Message>Request has expired.</Message></Error>").as_deref(),
+            Some("Request has expired.")
+        );
+        assert_eq!(
+            extract_error_hint(br#"{"status":403,"message":"invalid referer"}"#).as_deref(),
+            Some("invalid referer")
+        );
+        assert_eq!(extract_error_hint(b"<html><body>403 Forbidden</body></html>"), None);
+    }
+
+    #[test]
+    fn download_http_error_formats_403_with_provider_and_hint() {
+        let err = download_http_error(
+            "123 云盘",
+            403,
+            br#"{"message":"forbidden ua"}"#,
+            "请检查账号状态",
+        );
+        let msg = err.display_message();
+        assert!(msg.contains("123 云盘"));
+        assert!(msg.contains("HTTP 403: forbidden ua"));
+        assert!(msg.contains("请检查账号状态"));
+    }
 }
