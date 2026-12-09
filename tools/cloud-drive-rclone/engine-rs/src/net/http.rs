@@ -358,6 +358,71 @@ pub async fn send(req: HttpRequest<'_>, cancel: &CancelToken) -> Result<HttpResp
     unreachable!()
 }
 
+pub fn extract_set_cookies(headers: &[(String, String)]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (k, v) in headers {
+        if !k.eq_ignore_ascii_case("set-cookie") {
+            continue;
+        }
+        let pair = v.split(';').next().unwrap_or("").trim();
+        if let Some((name, val)) = pair.split_once('=') {
+            let name = name.trim();
+            if !name.is_empty() {
+                out.push((name.to_string(), val.trim().to_string()));
+            }
+        }
+    }
+    out
+}
+
+pub fn merge_cookie_header(existing: &str, set_cookies: &[(String, String)]) -> String {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for raw in existing.split(';') {
+        let part = raw.trim();
+        if let Some((name, val)) = part.split_once('=') {
+            let name = name.trim();
+            if name.is_empty() {
+                continue;
+            }
+            if let Some(slot) = pairs.iter_mut().find(|(k, _)| k == name) {
+                slot.1 = val.trim().to_string();
+            } else {
+                pairs.push((name.to_string(), val.trim().to_string()));
+            }
+        }
+    }
+    for (name, val) in set_cookies {
+        if name.is_empty() {
+            continue;
+        }
+        if let Some(slot) = pairs.iter_mut().find(|(k, _)| k == name) {
+            slot.1 = val.clone();
+        } else {
+            pairs.push((name.clone(), val.clone()));
+        }
+    }
+    pairs
+        .into_iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn same_cookie_scope(a: Option<&str>, b: Option<&str>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
+        return false;
+    };
+    if a.eq_ignore_ascii_case(b) {
+        return true;
+    }
+    let a_parts: Vec<&str> = a.rsplit('.').collect();
+    let b_parts: Vec<&str> = b.rsplit('.').collect();
+    a_parts.len() >= 2
+        && b_parts.len() >= 2
+        && a_parts[0].eq_ignore_ascii_case(b_parts[0])
+        && a_parts[1].eq_ignore_ascii_case(b_parts[1])
+}
+
 async fn send_once(req: HttpRequest<'_>, cancel: &CancelToken) -> Result<HttpResponse> {
     let mut current_url =
         Url::parse(req.url).map_err(|_| EngineError::public("无效的请求地址"))?;
@@ -399,6 +464,22 @@ async fn send_once(req: HttpRequest<'_>, cancel: &CancelToken) -> Result<HttpRes
                     || next_url.port_or_known_default() != current_url.port_or_known_default()
                 {
                     headers.retain(|(k, _)| !k.eq_ignore_ascii_case("authorization"));
+                }
+                let set_cookies = extract_set_cookies(&resp_headers);
+                let has_cookie = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("cookie"));
+                if !set_cookies.is_empty()
+                    && (has_cookie || same_cookie_scope(current_url.host_str(), next_url.host_str()))
+                {
+                    let existing = headers
+                        .iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case("cookie"))
+                        .map(|(_, v)| v.as_str())
+                        .unwrap_or("");
+                    let merged = merge_cookie_header(existing, &set_cookies);
+                    headers.retain(|(k, _)| !k.eq_ignore_ascii_case("cookie"));
+                    if !merged.is_empty() {
+                        headers.push(("Cookie".to_string(), merged));
+                    }
                 }
                 if status == 303 || ((status == 301 || status == 302) && method == "POST") {
                     method = "GET".to_string();

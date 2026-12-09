@@ -128,6 +128,13 @@ async function run() {
           }
           return;
         }
+        if (req.op === 'download') {
+          if (window.__downloadErrorNext) {
+            window.__downloadErrorNext = false;
+            return setTimeout(() => cb(null, '115 下载被 CDN 拒绝 (HTTP 403: no cookie value)，请检查 115 登录状态或重新扫码授权'), 20);
+          }
+          return setTimeout(() => cb(new Blob(['%PDF-1.4\n%mock\n'], { type: 'application/pdf' }), null), 20);
+        }
         if (req.op === 'search') {
           return setTimeout(() => cb(JSON.stringify({ items: fsTree[''], limited: false, failed: [] }), null), 20);
         }
@@ -189,6 +196,17 @@ async function run() {
     await page.evaluate(() => window.__releaseList());
     await page.waitForSelector('.file-open[title="Q4规划.pdf"]');
     assert.equal(await page.evaluate(() => window.__sawEmptyFlash), false, 'Zero empty flash throughout folder open');
+
+    // 2b. Preview error state & retry recovery: must NOT stay stuck on "正在加载…"!
+    await page.evaluate(() => { window.__downloadErrorNext = true; });
+    await page.click('.file-open[title="Q4规划.pdf"]');
+    await page.click('#inspector .btn-primary');
+    await page.waitForSelector('#preview-stage .preview-error .preview-error-msg');
+    const previewErrText = await page.locator('#preview-stage .preview-error-msg').textContent();
+    assert.ok(previewErrText.includes('HTTP 403'), `Expected preview error detail, got: ${previewErrText}`);
+    await page.click('#preview-stage .preview-error .btn-primary');
+    await page.waitForSelector('#preview-stage iframe.preview-frame');
+    await page.click('#preview-dialog .modal-close');
 
     // 3. Switch to Grid view and navigate back to root -> verify grid skeleton cards
     await page.click('#view-grid');

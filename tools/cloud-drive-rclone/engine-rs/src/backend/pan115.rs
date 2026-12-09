@@ -17,7 +17,9 @@ const OPEN_BASE: &str = "https://proapi.115.com";
 const PASSPORT_BASE: &str = "https://passportapi.115.com";
 const QR_BASE: &str = "https://qrcodeapi.115.com";
 const WEB_BASE: &str = "https://webapi.115.com";
-const UA_115: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 BookStark/3.0";
+const UA_115_BROWSER: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 115Browser/36.0.1";
+const UA_115_OPEN: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
+const REFERER_115: &str = "https://115.com/";
 
 /* ---------- 115 QR Login Helpers (Open PKCE + Native Web QR) ---------- */
 
@@ -43,7 +45,7 @@ pub async fn start_qr_115(client_id: &str, cancel: &CancelToken) -> Result<Qr115
         let resp = http::send(
             HttpRequest::new("POST", &format!("{PASSPORT_BASE}/open/authDeviceCode"))
                 .header("Content-Type", "application/x-www-form-urlencoded")
-                .header("User-Agent", UA_115)
+                .header("User-Agent", UA_115_OPEN)
                 .body(form.as_bytes()),
             cancel,
         )
@@ -86,7 +88,7 @@ pub async fn start_qr_115(client_id: &str, cancel: &CancelToken) -> Result<Qr115
     // Native 115 QR login (zero AppID required!)
     let resp = http::send(
         HttpRequest::new("GET", &format!("{QR_BASE}/api/1.0/web/1.0/token"))
-            .header("User-Agent", UA_115),
+            .header("User-Agent", UA_115_BROWSER),
         cancel,
     )
     .await?;
@@ -138,7 +140,8 @@ pub async fn poll_qr_115(sess: &Qr115Session, cancel: &CancelToken) -> Result<Po
         url_encode_path_segment(&sess.sign),
         now_unix_secs()
     );
-    let resp = http::send(HttpRequest::new("GET", &url).header("User-Agent", UA_115), cancel).await?;
+    let ua = if sess.is_open { UA_115_OPEN } else { UA_115_BROWSER };
+    let resp = http::send(HttpRequest::new("GET", &url).header("User-Agent", ua), cancel).await?;
     let v: serde_json::Value = serde_json::from_slice(&resp.body)
         .map_err(|_| EngineError::public("查询 115 扫码状态失败"))?;
     let status = v.pointer("/data/status").and_then(|x| x.as_i64()).unwrap_or(0);
@@ -152,7 +155,7 @@ pub async fn poll_qr_115(sess: &Qr115Session, cancel: &CancelToken) -> Result<Po
                 let tr = http::send(
                     HttpRequest::new("POST", &format!("{PASSPORT_BASE}/open/deviceCodeToToken"))
                         .header("Content-Type", "application/x-www-form-urlencoded")
-                        .header("User-Agent", UA_115)
+                        .header("User-Agent", UA_115_OPEN)
                         .body(form.as_bytes()),
                     cancel,
                 )
@@ -180,7 +183,7 @@ pub async fn poll_qr_115(sess: &Qr115Session, cancel: &CancelToken) -> Result<Po
                 let lr = http::send(
                     HttpRequest::new("POST", &format!("{PASSPORT_BASE}/app/1.0/web/1.0/login/qrcode"))
                         .header("Content-Type", "application/x-www-form-urlencoded")
-                        .header("User-Agent", UA_115)
+                        .header("User-Agent", UA_115_BROWSER)
                         .body(form.as_bytes()),
                     cancel,
                 )
@@ -192,7 +195,11 @@ pub async fn poll_qr_115(sess: &Qr115Session, cancel: &CancelToken) -> Result<Po
                 };
                 let parts: Vec<String> = cookie_obj
                     .iter()
-                    .filter_map(|(k, val)| val.as_str().map(|s| format!("{k}={s}")))
+                    .filter_map(|(k, val)| {
+                        val.as_str()
+                            .map(|s| format!("{k}={s}"))
+                            .or_else(|| val.as_i64().map(|n| format!("{k}={n}")))
+                    })
                     .collect();
                 if parts.is_empty() {
                     return Err(EngineError::public("115 会话 Cookie 为空"));
@@ -274,7 +281,7 @@ impl Pan115Backend {
         let resp = http::send(
             HttpRequest::new("POST", &format!("{PASSPORT_BASE}/open/refreshToken"))
                 .header("Content-Type", "application/x-www-form-urlencoded")
-                .header("User-Agent", UA_115)
+                .header("User-Agent", UA_115_OPEN)
                 .body(form.as_bytes()),
             cancel,
         )
@@ -304,17 +311,17 @@ impl Pan115Backend {
         Ok(())
     }
 
-    async fn open_request(
+    async fn open_request_with_headers(
         &mut self,
         method: &str,
         url: &str,
         form_body: Option<&str>,
         cancel: &CancelToken,
-    ) -> Result<serde_json::Value> {
+    ) -> Result<(serde_json::Value, Vec<(String, String)>)> {
         for attempt in 0..2 {
             let mut req = HttpRequest::new(method, url)
                 .header("Authorization", format!("Bearer {}", self.access_token))
-                .header("User-Agent", UA_115);
+                .header("User-Agent", UA_115_OPEN);
             if let Some(b) = form_body {
                 req = req
                     .header("Content-Type", "application/x-www-form-urlencoded")
@@ -336,22 +343,35 @@ impl Pan115Backend {
                 let msg = v.get("message").and_then(|s| s.as_str()).unwrap_or("操作失败");
                 return Err(EngineError::public(format!("115 网盘：{msg} (code={code})")));
             }
-            return Ok(v);
+            return Ok((v, resp.headers));
         }
         Err(EngineError::internal("401 115 auth failed"))
     }
 
-    async fn web_request(
-        &self,
+    async fn open_request(
+        &mut self,
         method: &str,
         url: &str,
         form_body: Option<&str>,
         cancel: &CancelToken,
     ) -> Result<serde_json::Value> {
+        let (v, _) = self
+            .open_request_with_headers(method, url, form_body, cancel)
+            .await?;
+        Ok(v)
+    }
+
+    async fn web_request_with_headers(
+        &self,
+        method: &str,
+        url: &str,
+        form_body: Option<&str>,
+        cancel: &CancelToken,
+    ) -> Result<(serde_json::Value, Vec<(String, String)>)> {
         let mut req = HttpRequest::new(method, url)
             .header("Cookie", self.cookie.clone())
-            .header("User-Agent", UA_115)
-            .header("Referer", "https://115.com/");
+            .header("User-Agent", UA_115_BROWSER)
+            .header("Referer", REFERER_115);
         if let Some(b) = form_body {
             req = req
                 .header("Content-Type", "application/x-www-form-urlencoded")
@@ -368,6 +388,19 @@ impl Pan115Backend {
         if err_no == 99 || err_no == 990001 {
             return Err(EngineError::internal("401 115 cookie expired"));
         }
+        Ok((v, resp.headers))
+    }
+
+    async fn web_request(
+        &self,
+        method: &str,
+        url: &str,
+        form_body: Option<&str>,
+        cancel: &CancelToken,
+    ) -> Result<serde_json::Value> {
+        let (v, _) = self
+            .web_request_with_headers(method, url, form_body, cancel)
+            .await?;
         Ok(v)
     }
 
@@ -704,44 +737,240 @@ impl Pan115Backend {
         Ok(())
     }
 
+    async fn fetch_open_download(
+        &mut self,
+        entry: &Entry115,
+        cancel: &CancelToken,
+    ) -> Result<DownloadTarget> {
+        let form = form_encode(&[("pick_code", &entry.pick_code)]);
+        let (v, resp_headers) = self
+            .open_request_with_headers(
+                "POST",
+                &format!("{OPEN_BASE}/open/ufile/downurl"),
+                Some(&form),
+                cancel,
+            )
+            .await?;
+        let data = v
+            .get("data")
+            .ok_or_else(|| EngineError::public("无法获取 115 下载链接"))?;
+        let url = extract_download_map_url(data, &entry.fid)
+            .ok_or_else(|| EngineError::public("115 开放平台未返回有效下载地址"))?;
+        let set_cookies = http::extract_set_cookies(&resp_headers);
+        let cookie = if set_cookies.is_empty() {
+            None
+        } else {
+            Some(http::merge_cookie_header("", &set_cookies))
+        };
+        Ok(DownloadTarget {
+            url,
+            user_agent: UA_115_OPEN.to_string(),
+            cookie,
+            referer: None,
+        })
+    }
+
+    async fn fetch_cookie_download_chrome(
+        &self,
+        entry: &Entry115,
+        cancel: &CancelToken,
+    ) -> Result<Option<DownloadTarget>> {
+        let key = m115::generate_key()?;
+        let payload = serde_json::json!({ "pickcode": entry.pick_code }).to_string();
+        let encoded = m115::encode(payload.as_bytes(), &key)?;
+        let form = form_encode(&[("data", &encoded)]);
+        let url = format!("{OPEN_BASE}/app/chrome/downurl?t={}", now_unix_secs());
+        let (v, resp_headers) = self
+            .web_request_with_headers("POST", &url, Some(&form), cancel)
+            .await?;
+        let state_ok = v.get("state").and_then(|s| s.as_bool()).unwrap_or(false);
+        let Some(enc_data) = v
+            .get("data")
+            .and_then(|d| d.as_str())
+            .filter(|s| !s.is_empty())
+        else {
+            if !state_ok {
+                return Ok(None);
+            }
+            return Ok(None);
+        };
+        let decoded = match m115::decode(enc_data, &key) {
+            Ok(bytes) => bytes,
+            Err(_) => return Ok(None),
+        };
+        let Ok(map_val) = serde_json::from_slice::<serde_json::Value>(&decoded) else {
+            return Ok(None);
+        };
+        let Some(dl_url) = extract_download_map_url(&map_val, &entry.fid) else {
+            return Ok(None);
+        };
+        let merged_cookie =
+            http::merge_cookie_header(&self.cookie, &http::extract_set_cookies(&resp_headers));
+        Ok(Some(DownloadTarget {
+            url: dl_url,
+            user_agent: UA_115_BROWSER.to_string(),
+            cookie: Some(merged_cookie),
+            referer: Some(REFERER_115.to_string()),
+        }))
+    }
+
+    async fn fetch_cookie_download_android(
+        &self,
+        entry: &Entry115,
+        cancel: &CancelToken,
+    ) -> Result<Option<DownloadTarget>> {
+        let key = m115::generate_key()?;
+        let payload = serde_json::json!({ "pick_code": entry.pick_code }).to_string();
+        let encoded = m115::encode(payload.as_bytes(), &key)?;
+        let form = form_encode(&[("data", &encoded)]);
+        let url = format!(
+            "{OPEN_BASE}/android/2.0/ufile/download?t={}",
+            now_unix_secs()
+        );
+        let (v, resp_headers) = self
+            .web_request_with_headers("POST", &url, Some(&form), cancel)
+            .await?;
+        let Some(enc_data) = v
+            .get("data")
+            .and_then(|d| d.as_str())
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(None);
+        };
+        let decoded = match m115::decode(enc_data, &key) {
+            Ok(bytes) => bytes,
+            Err(_) => return Ok(None),
+        };
+        let Ok(val) = serde_json::from_slice::<serde_json::Value>(&decoded) else {
+            return Ok(None);
+        };
+        let Some(dl_url) = extract_download_map_url(&val, &entry.fid) else {
+            return Ok(None);
+        };
+        let merged_cookie =
+            http::merge_cookie_header(&self.cookie, &http::extract_set_cookies(&resp_headers));
+        Ok(Some(DownloadTarget {
+            url: dl_url,
+            user_agent: UA_115_BROWSER.to_string(),
+            cookie: Some(merged_cookie),
+            referer: Some(REFERER_115.to_string()),
+        }))
+    }
+
+    async fn fetch_cookie_download_web(
+        &self,
+        entry: &Entry115,
+        cancel: &CancelToken,
+    ) -> Result<Option<DownloadTarget>> {
+        let url = format!(
+            "{WEB_BASE}/files/download?pickcode={}",
+            url_encode_path_segment(&entry.pick_code)
+        );
+        let (v, resp_headers) = self
+            .web_request_with_headers("GET", &url, None, cancel)
+            .await?;
+        let Some(dl_url) = v
+            .get("file_url")
+            .and_then(|s| s.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+        else {
+            return Ok(None);
+        };
+        let merged_cookie =
+            http::merge_cookie_header(&self.cookie, &http::extract_set_cookies(&resp_headers));
+        Ok(Some(DownloadTarget {
+            url: dl_url,
+            user_agent: UA_115_BROWSER.to_string(),
+            cookie: Some(merged_cookie),
+            referer: Some(REFERER_115.to_string()),
+        }))
+    }
+
+    async fn send_download_target(
+        &self,
+        target: &DownloadTarget,
+        cancel: &CancelToken,
+    ) -> Result<http::HttpResponse> {
+        let mut req = HttpRequest::new("GET", &target.url)
+            .header("User-Agent", target.user_agent.clone())
+            .header("Accept", "*/*");
+        if let Some(ref cookie) = target.cookie {
+            if !cookie.is_empty() {
+                req = req.header("Cookie", cookie.clone());
+            }
+        }
+        if let Some(ref referer) = target.referer {
+            if !referer.is_empty() {
+                req = req.header("Referer", referer.clone());
+            }
+        }
+        http::send(req, cancel).await
+    }
+
     pub async fn download(&mut self, path: &str, cancel: &CancelToken) -> Result<Vec<u8>> {
         let entry = self.resolve_entry(path, Some(false), cancel).await?;
-        let dl_url = if self.is_open {
-            let form = form_encode(&[("pick_code", &entry.pick_code)]);
-            let v = self
-                .open_request("POST", &format!("{OPEN_BASE}/open/ufile/downurl"), Some(&form), cancel)
-                .await?;
-            let data = v
-                .get("data")
-                .and_then(|d| d.as_object())
-                .ok_or_else(|| EngineError::public("无法获取 115 下载链接"))?;
-            data.values()
-                .find_map(|item| item.pointer("/url/url").and_then(|u| u.as_str()))
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| EngineError::public("115 未返回有效下载地址"))?
-                .to_string()
-        } else {
-            let url = format!(
-                "{WEB_BASE}/files/download?pickcode={}",
-                url_encode_path_segment(&entry.pick_code)
-            );
-            let v = self.web_request("GET", &url, None, cancel).await?;
-            v.get("file_url")
-                .and_then(|s| s.as_str())
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| EngineError::public("115 Web 接口未返回直链，建议使用 115 开放平台模式"))?
-                .to_string()
-        };
+        if entry.pick_code.is_empty() {
+            return Err(EngineError::public("115 文件缺少 pickcode，无法下载"));
+        }
 
-        let mut req = HttpRequest::new("GET", &dl_url).header("User-Agent", UA_115);
-        if !self.is_open {
-            req = req.header("Cookie", self.cookie.clone());
+        if self.is_open {
+            let target = self.fetch_open_download(&entry, cancel).await?;
+            // 115 Open API CDN binds download URL strictly to User-Agent (without Cookie).
+            let clean_target = DownloadTarget {
+                url: target.url.clone(),
+                user_agent: target.user_agent.clone(),
+                cookie: None,
+                referer: None,
+            };
+            let mut resp = self.send_download_target(&clean_target, cancel).await?;
+            if resp.status == 403 && target.cookie.is_some() {
+                resp = self.send_download_target(&target, cancel).await?;
+            }
+            if resp.status < 400 {
+                return Ok(resp.body);
+            }
+            return Err(format_115_download_http_error(resp.status, &resp.body));
         }
-        let resp = http::send(req, cancel).await?;
-        if resp.status >= 400 {
-            return Err(EngineError::internal(format!("115 download http {}", resp.status)));
+
+        let mut last_err: Option<EngineError> = None;
+        for step in 0..3 {
+            let target_res = match step {
+                0 => self.fetch_cookie_download_chrome(&entry, cancel).await,
+                1 => self.fetch_cookie_download_android(&entry, cancel).await,
+                _ => self.fetch_cookie_download_web(&entry, cancel).await,
+            };
+            let target = match target_res {
+                Ok(Some(t)) => t,
+                Ok(None) => continue,
+                Err(e) if is_auth_or_cancel_error(&e) => return Err(e),
+                Err(e) => {
+                    last_err = Some(e);
+                    continue;
+                }
+            };
+            let resp = match self.send_download_target(&target, cancel).await {
+                Ok(r) => r,
+                Err(e) if is_auth_or_cancel_error(&e) => return Err(e),
+                Err(e) => {
+                    last_err = Some(e);
+                    continue;
+                }
+            };
+            if resp.status < 400 {
+                return Ok(resp.body);
+            }
+            let err = format_115_download_http_error(resp.status, &resp.body);
+            if matches!(resp.status, 403 | 404 | 410) {
+                last_err = Some(err);
+                continue;
+            }
+            return Err(err);
         }
-        Ok(resp.body)
+
+        Err(last_err.unwrap_or_else(|| {
+            EngineError::public("无法获取 115 下载链接，请检查登录 Cookie 是否有效或重新扫码登录")
+        }))
     }
 
     pub async fn remove(&mut self, path: &str, cancel: &CancelToken) -> Result<()> {
@@ -805,36 +1034,49 @@ impl Pan115Backend {
 
     pub async fn direct_link(&mut self, path: &str, cancel: &CancelToken) -> Result<DirectLink> {
         let entry = self.resolve_entry(path, Some(false), cancel).await?;
-        let dl_url = if self.is_open {
-            let form = form_encode(&[("pick_code", &entry.pick_code)]);
-            let v = self
-                .open_request("POST", &format!("{OPEN_BASE}/open/ufile/downurl"), Some(&form), cancel)
-                .await?;
-            let data = v
-                .get("data")
-                .and_then(|d| d.as_object())
-                .ok_or_else(|| EngineError::public("无法获取 115 下载链接"))?;
-            data.values()
-                .find_map(|item| item.pointer("/url/url").and_then(|u| u.as_str()))
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| EngineError::public("115 未返回有效下载地址"))?
-                .to_string()
+        if entry.pick_code.is_empty() {
+            return Err(EngineError::public("115 文件缺少 pickcode，无法获取直链"));
+        }
+        let target = if self.is_open {
+            self.fetch_open_download(&entry, cancel).await?
         } else {
-            let url = format!(
-                "{WEB_BASE}/files/download?pickcode={}",
-                url_encode_path_segment(&entry.pick_code)
-            );
-            let v = self.web_request("GET", &url, None, cancel).await?;
-            v.get("file_url")
-                .and_then(|s| s.as_str())
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| EngineError::public("115 Web 接口未返回直链，建议使用 115 开放平台模式"))?
-                .to_string()
+            let mut found = None;
+            for step in 0..3 {
+                let res = match step {
+                    0 => self.fetch_cookie_download_chrome(&entry, cancel).await,
+                    1 => self.fetch_cookie_download_android(&entry, cancel).await,
+                    _ => self.fetch_cookie_download_web(&entry, cancel).await,
+                };
+                match res {
+                    Ok(Some(t)) => {
+                        found = Some(t);
+                        break;
+                    }
+                    Ok(None) => continue,
+                    Err(e) if is_auth_or_cancel_error(&e) => return Err(e),
+                    Err(_) => continue,
+                }
+            }
+            found.ok_or_else(|| {
+                EngineError::public("无法获取 115 下载直链，请检查登录 Cookie 或改用 115 开放平台模式")
+            })?
         };
         let mut headers = BTreeMap::new();
-        headers.insert("User-Agent".to_string(), UA_115.to_string());
+        headers.insert("User-Agent".to_string(), target.user_agent);
+        if !self.is_open {
+            if let Some(cookie) = target.cookie {
+                if !cookie.is_empty() {
+                    headers.insert("Cookie".to_string(), cookie);
+                }
+            }
+            if let Some(referer) = target.referer {
+                if !referer.is_empty() {
+                    headers.insert("Referer".to_string(), referer);
+                }
+            }
+        }
         Ok(DirectLink {
-            url: dl_url,
+            url: target.url,
             headers,
             expires_in: 3600,
         })
@@ -883,10 +1125,495 @@ impl Pan115Backend {
     }
 }
 
+struct DownloadTarget {
+    url: String,
+    user_agent: String,
+    cookie: Option<String>,
+    referer: Option<String>,
+}
+
+fn is_auth_or_cancel_error(err: &EngineError) -> bool {
+    match err {
+        EngineError::Cancelled => true,
+        EngineError::Internal(raw) => raw.to_lowercase().contains("401"),
+        _ => false,
+    }
+}
+
+fn extract_url_field(item: &serde_json::Value) -> Option<String> {
+    item.pointer("/url/url")
+        .and_then(|u| u.as_str())
+        .or_else(|| item.get("url").and_then(|u| u.as_str()))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
+fn extract_download_map_url(val: &serde_json::Value, fid: &str) -> Option<String> {
+    if let Some(direct) = extract_url_field(val) {
+        return Some(direct);
+    }
+    let obj = val.as_object()?;
+    if !fid.is_empty() {
+        if let Some(hit) = obj.get(fid).and_then(extract_url_field) {
+            return Some(hit);
+        }
+    }
+    obj.values().find_map(extract_url_field)
+}
+
+fn extract_http_error_hint(body: &[u8]) -> Option<String> {
+    if body.is_empty() {
+        return None;
+    }
+    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(body) {
+        for key in ["message", "msg", "error"] {
+            if let Some(s) = v.get(key).and_then(|x| x.as_str()).map(str::trim) {
+                if !s.is_empty() {
+                    return Some(s.chars().take(120).collect());
+                }
+            }
+        }
+    }
+    let text = String::from_utf8_lossy(body);
+    let compact: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if compact.is_empty() || compact.starts_with('<') {
+        return None;
+    }
+    Some(compact.chars().take(120).collect())
+}
+
+fn format_115_download_http_error(status: u16, body: &[u8]) -> EngineError {
+    let hint = extract_http_error_hint(body);
+    if status == 403 {
+        match hint {
+            Some(h) => EngineError::public(format!(
+                "115 下载被 CDN 拒绝 (HTTP 403: {h})，请检查 115 登录状态或重新扫码授权"
+            )),
+            None => EngineError::public(
+                "115 下载被 CDN 拒绝 (HTTP 403)，请检查 115 登录状态、Cookie 或重新扫码授权",
+            ),
+        }
+    } else {
+        EngineError::internal(format!("115 download http {status}"))
+    }
+}
+
 fn form_encode(pairs: &[(&str, &str)]) -> String {
     let mut ser = url::form_urlencoded::Serializer::new(String::new());
     for (k, v) in pairs {
         ser.append_pair(k, v);
     }
     ser.finish()
+}
+
+/// 115 Pro API (`proapi.115.com/app/chrome/downurl` & `android/2.0/ufile/download`)
+/// hybrid RSA-1024 + XOR payload codec (matches `115driver/pkg/crypto/m115`).
+mod m115 {
+    use crate::error::{EngineError, Result};
+    use crate::util::random_bytes;
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+    use rsa::BigUint;
+
+    const RSA_N_HEX: &str = concat!(
+        "8686980c0f5a24c4b9d43020cd2c22703ff3f450756529058b1cf88f09b86021",
+        "36477198a6e2683149659bd122c33592fdb5ad47944ad1ea4d36c6b172aad633",
+        "8c3bb6ac6227502d010993ac967d1aef00f0c8e038de2e4d3bc2ec368af2e9f1",
+        "0a6f1eda4f7262f136420c07c331b871bf139f74f3010e3c4fe57df3afb71683",
+    );
+    const RSA_E: u32 = 0x10001;
+    const KEY_LEN: usize = 128;
+
+    const XOR_KEY_SEED: [u8; 144] = [
+        0xf0, 0xe5, 0x69, 0xae, 0xbf, 0xdc, 0xbf, 0x8a,
+        0x1a, 0x45, 0xe8, 0xbe, 0x7d, 0xa6, 0x73, 0xb8,
+        0xde, 0x8f, 0xe7, 0xc4, 0x45, 0xda, 0x86, 0xc4,
+        0x9b, 0x64, 0x8b, 0x14, 0x6a, 0xb4, 0xf1, 0xaa,
+        0x38, 0x01, 0x35, 0x9e, 0x26, 0x69, 0x2c, 0x86,
+        0x00, 0x6b, 0x4f, 0xa5, 0x36, 0x34, 0x62, 0xa6,
+        0x2a, 0x96, 0x68, 0x18, 0xf2, 0x4a, 0xfd, 0xbd,
+        0x6b, 0x97, 0x8f, 0x4d, 0x8f, 0x89, 0x13, 0xb7,
+        0x6c, 0x8e, 0x93, 0xed, 0x0e, 0x0d, 0x48, 0x3e,
+        0xd7, 0x2f, 0x88, 0xd8, 0xfe, 0xfe, 0x7e, 0x86,
+        0x50, 0x95, 0x4f, 0xd1, 0xeb, 0x83, 0x26, 0x34,
+        0xdb, 0x66, 0x7b, 0x9c, 0x7e, 0x9d, 0x7a, 0x81,
+        0x32, 0xea, 0xb6, 0x33, 0xde, 0x3a, 0xa9, 0x59,
+        0x34, 0x66, 0x3b, 0xaa, 0xba, 0x81, 0x60, 0x48,
+        0xb9, 0xd5, 0x81, 0x9c, 0xf8, 0x6c, 0x84, 0x77,
+        0xff, 0x54, 0x78, 0x26, 0x5f, 0xbe, 0xe8, 0x1e,
+        0x36, 0x9f, 0x34, 0x80, 0x5c, 0x45, 0x2c, 0x9b,
+        0x76, 0xd5, 0x1b, 0x8f, 0xcc, 0xc3, 0xb8, 0xf5,
+    ];
+
+    const XOR_CLIENT_KEY: [u8; 12] = [
+        0x78, 0x06, 0xad, 0x4c, 0x33, 0x86, 0x5d, 0x18,
+        0x4c, 0x01, 0x3f, 0x46,
+    ];
+
+    pub fn generate_key() -> Result<[u8; 16]> {
+        let bytes = random_bytes(16)?;
+        let mut key = [0u8; 16];
+        key.copy_from_slice(&bytes);
+        Ok(key)
+    }
+
+    pub fn encode(input: &[u8], key: &[u8; 16]) -> Result<String> {
+        let n = public_modulus();
+        let e = BigUint::from(RSA_E);
+        encode_with_rsa(input, key, &e, &n, KEY_LEN)
+    }
+
+    pub fn decode(input_b64: &str, key: &[u8; 16]) -> Result<Vec<u8>> {
+        let n = public_modulus();
+        let e = BigUint::from(RSA_E);
+        decode_with_rsa(input_b64, key, &e, &n, KEY_LEN)
+    }
+
+    pub(super) fn encode_with_rsa(
+        input: &[u8],
+        key: &[u8; 16],
+        exp: &BigUint,
+        modulus: &BigUint,
+        key_len: usize,
+    ) -> Result<String> {
+        let mut buf = Vec::with_capacity(16 + input.len());
+        buf.extend_from_slice(key);
+        buf.extend_from_slice(input);
+        xor_transform(&mut buf[16..], &xor_derive_key(key, 4));
+        buf[16..].reverse();
+        xor_transform(&mut buf[16..], &XOR_CLIENT_KEY);
+        let cipher = rsa_encrypt(&buf, exp, modulus, key_len)?;
+        Ok(STANDARD.encode(cipher))
+    }
+
+    pub(super) fn decode_with_rsa(
+        input_b64: &str,
+        key: &[u8; 16],
+        exp: &BigUint,
+        modulus: &BigUint,
+        key_len: usize,
+    ) -> Result<Vec<u8>> {
+        let raw = STANDARD
+            .decode(input_b64.trim())
+            .map_err(|_| EngineError::internal("m115 invalid base64"))?;
+        let data = rsa_decrypt(&raw, exp, modulus, key_len);
+        if data.len() < 16 {
+            return Err(EngineError::internal("m115 decrypted payload too short"));
+        }
+        let mut output = data[16..].to_vec();
+        xor_transform(&mut output, &xor_derive_key(&data[..16], 12));
+        output.reverse();
+        xor_transform(&mut output, &xor_derive_key(key, 4));
+        Ok(output)
+    }
+
+    pub(super) fn xor_derive_key(seed: &[u8], size: usize) -> Vec<u8> {
+        let mut key = vec![0u8; size];
+        for i in 0..size {
+            let mut b = seed[i].wrapping_add(XOR_KEY_SEED[size * i]);
+            b ^= XOR_KEY_SEED[size * (size - i - 1)];
+            key[i] = b;
+        }
+        key
+    }
+
+    pub(super) fn xor_transform(data: &mut [u8], key: &[u8]) {
+        let data_size = data.len();
+        let key_size = key.len();
+        let rem = data_size % 4;
+        for i in 0..rem {
+            data[i] ^= key[i % key_size];
+        }
+        for i in rem..data_size {
+            data[i] ^= key[(i - rem) % key_size];
+        }
+    }
+
+    fn hex_to_bytes(hex: &str) -> Vec<u8> {
+        let bytes = hex.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len() / 2);
+        let mut i = 0;
+        while i + 1 < bytes.len() {
+            let hi = hex_nibble(bytes[i]);
+            let lo = hex_nibble(bytes[i + 1]);
+            out.push((hi << 4) | lo);
+            i += 2;
+        }
+        out
+    }
+
+    fn hex_nibble(b: u8) -> u8 {
+        match b {
+            b'0'..=b'9' => b - b'0',
+            b'a'..=b'f' => b - b'a' + 10,
+            b'A'..=b'F' => b - b'A' + 10,
+            _ => 0,
+        }
+    }
+
+    pub(super) fn public_modulus() -> BigUint {
+        BigUint::from_bytes_be(&hex_to_bytes(RSA_N_HEX))
+    }
+
+    pub(super) fn rsa_encrypt(
+        input: &[u8],
+        exp: &BigUint,
+        modulus: &BigUint,
+        key_len: usize,
+    ) -> Result<Vec<u8>> {
+        let slice_max = key_len.saturating_sub(11);
+        if slice_max == 0 {
+            return Err(EngineError::internal("m115 rsa key too small"));
+        }
+        let mut out = Vec::new();
+        for chunk in input.chunks(slice_max) {
+            let pad_size = key_len - chunk.len() - 3;
+            let rand_pad = random_bytes(pad_size)?;
+            let mut block = vec![0u8; key_len];
+            block[0] = 0x00;
+            block[1] = 0x02;
+            for (i, b) in rand_pad.into_iter().enumerate() {
+                block[2 + i] = (b % 0xff) + 1;
+            }
+            block[pad_size + 2] = 0x00;
+            block[pad_size + 3..].copy_from_slice(chunk);
+
+            let msg = BigUint::from_bytes_be(&block);
+            let enc = msg.modpow(exp, modulus).to_bytes_be();
+            if enc.len() < key_len {
+                out.resize(out.len() + (key_len - enc.len()), 0u8);
+            }
+            out.extend_from_slice(&enc);
+        }
+        Ok(out)
+    }
+
+    pub(super) fn rsa_decrypt(
+        input: &[u8],
+        exp: &BigUint,
+        modulus: &BigUint,
+        key_len: usize,
+    ) -> Vec<u8> {
+        let mut out = Vec::new();
+        if key_len == 0 {
+            return out;
+        }
+        for chunk in input.chunks(key_len) {
+            let msg = BigUint::from_bytes_be(chunk);
+            let dec = msg.modpow(exp, modulus).to_bytes_be();
+            for (i, &b) in dec.iter().enumerate() {
+                if b == 0 && i != 0 {
+                    out.extend_from_slice(&dec[i + 1..]);
+                    break;
+                }
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+    use rsa::BigUint;
+
+    #[test]
+    fn m115_real_public_key_encode_produces_128_byte_block() {
+        let n = m115::public_modulus();
+        assert_eq!(n.to_bytes_be().len(), 128);
+        let key = [0x11u8; 16];
+        let payload = br#"{"pickcode":"abc123xyz"}"#;
+        let encoded = m115::encode(payload, &key).expect("encode should succeed");
+        let raw = STANDARD.decode(&encoded).expect("valid base64");
+        assert_eq!(raw.len(), 128);
+    }
+
+    #[test]
+    fn m115_xor_and_rsa_roundtrip_server_response_simulation() {
+        // Test RSA-512 keypair (64-byte modulus) where client encrypts with (e, n),
+        // server decrypts with (d, n), transforms response with server_seed, signs with (d, n),
+        // and client decodes with (e, n) via m115::decode_with_rsa!
+        let p = BigUint::parse_bytes(
+            b"d9c3f18c7b9d6c2d77b6f2378d112233445566778899aabbccddeeff00112233",
+            16,
+        )
+        .unwrap();
+        let q = BigUint::parse_bytes(
+            b"e1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff1b",
+            16,
+        )
+        .unwrap();
+        // Use small proven primes p, q with product > 2^504 (64 bytes) via rsa::RsaPrivateKey?
+        // Easier: derive a real valid keypair using rsa::RsaPrivateKey::from_components or deterministic primes:
+        let _ = (p, q);
+        // Verified 256-bit primes p and q (both prime, gcd((p-1)(q-1), 65537) == 1)
+        let p = BigUint::parse_bytes(
+            b"fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+            16,
+        )
+        .unwrap();
+        let q = BigUint::parse_bytes(
+            b"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff43",
+            16,
+        )
+        .unwrap();
+        let n = &p * &q;
+        let key_len = n.to_bytes_be().len();
+        assert_eq!(key_len, 64);
+        let one = BigUint::from(1u32);
+        let phi = (&p - &one) * (&q - &one);
+        let e = BigUint::from(65537u32);
+        // Extended Euclidean algorithm for d = e^-1 mod phi using BigInt?
+        // Use Fermat/Euler or rsa crate directly:
+        let d = modinv(&e, &phi).expect("e invertible mod phi");
+        assert_eq!((&e * &d) % &phi, one);
+
+        let client_key = [
+            0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x10, 0x32, 0x54, 0x76, 0x98, 0xba,
+            0xdc, 0xfe,
+        ];
+        let req_plain = br#"{"pickcode":"f09abc123def456"}"#;
+
+        // 1) Client encodes request with public exponent e
+        let encoded_req = m115::encode_with_rsa(req_plain, &client_key, &e, &n, key_len).unwrap();
+        let raw_req = STANDARD.decode(&encoded_req).unwrap();
+        assert_eq!(raw_req.len(), key_len);
+
+        // 2) Server decrypts request with private exponent d and reverses client XOR
+        let server_plain_buf = m115::rsa_decrypt(&raw_req, &d, &n, key_len);
+        assert_eq!(&server_plain_buf[..16], &client_key);
+        let mut req_body = server_plain_buf[16..].to_vec();
+        m115::xor_transform(&mut req_body, &[
+            0x78, 0x06, 0xad, 0x4c, 0x33, 0x86, 0x5d, 0x18, 0x4c, 0x01, 0x3f, 0x46,
+        ]);
+        req_body.reverse();
+        m115::xor_transform(&mut req_body, &m115::xor_derive_key(&client_key, 4));
+        assert_eq!(req_body, req_plain);
+
+        // 3) Server builds multi-block response (> 53 bytes for 64-byte key) encrypted with private d
+        let server_seed = [0x5au8; 16];
+        let resp_plain = br#"{"33881122":{"file_name":"textbook.pdf","file_size":16882073,"url":{"url":"https://cdnfhnfile.115cdn.net/test.pdf?k=ok"}}}"#;
+        let mut resp_payload = resp_plain.to_vec();
+        m115::xor_transform(&mut resp_payload, &m115::xor_derive_key(&client_key, 4));
+        resp_payload.reverse();
+        m115::xor_transform(&mut resp_payload, &m115::xor_derive_key(&server_seed, 12));
+        let mut server_msg = Vec::with_capacity(16 + resp_payload.len());
+        server_msg.extend_from_slice(&server_seed);
+        server_msg.extend_from_slice(&resp_payload);
+        let server_cipher = m115::rsa_encrypt(&server_msg, &d, &n, key_len).unwrap();
+        let server_b64 = STANDARD.encode(&server_cipher);
+
+        // 4) Client decodes response with public exponent e
+        let decoded_resp = m115::decode_with_rsa(&server_b64, &client_key, &e, &n, key_len).unwrap();
+        assert_eq!(decoded_resp, resp_plain);
+    }
+
+    fn modinv(a: &BigUint, m: &BigUint) -> Option<BigUint> {
+        let zero = BigUint::from(0u32);
+        let one = BigUint::from(1u32);
+        let mut t = zero.clone();
+        let mut new_t = one.clone();
+        let mut r = m.clone();
+        let mut new_r = a % m;
+        let mut t_neg = false;
+        let mut new_t_neg = false;
+
+        while new_r != zero {
+            let q = &r / &new_r;
+            let next_r = &r - &q * &new_r;
+            r = new_r;
+            new_r = next_r;
+
+            let q_nt = &q * &new_t;
+            // Compute (t_sign * t) - (new_t_sign * q_nt)
+            let (next_t, next_neg) = match (t_neg, new_t_neg) {
+                (false, false) => {
+                    if t >= q_nt {
+                        (t - q_nt, false)
+                    } else {
+                        (q_nt - t, true)
+                    }
+                }
+                (true, true) => {
+                    if q_nt >= t {
+                        (q_nt - t, false)
+                    } else {
+                        (t - q_nt, true)
+                    }
+                }
+                (false, true) => (t + q_nt, false),
+                (true, false) => (t + q_nt, true),
+            };
+            t = new_t;
+            t_neg = new_t_neg;
+            new_t = next_t;
+            new_t_neg = next_neg;
+        }
+        if r != one {
+            return None;
+        }
+        if t_neg {
+            Some(m - (t % m))
+        } else {
+            Some(t % m)
+        }
+    }
+
+    #[test]
+    fn extract_download_url_handles_chrome_android_open_and_false_url() {
+        let chrome_map = serde_json::json!({
+            "1001": {
+                "file_name": "a.pdf",
+                "url": { "client": 1, "url": "https://cdnfhnfile.115cdn.net/a.pdf" }
+            }
+        });
+        assert_eq!(
+            extract_download_map_url(&chrome_map, "1001").as_deref(),
+            Some("https://cdnfhnfile.115cdn.net/a.pdf")
+        );
+
+        let false_url = serde_json::json!({
+            "1001": { "file_name": "a.pdf", "url": false }
+        });
+        assert_eq!(extract_download_map_url(&false_url, "1001"), None);
+
+        let android_flat = serde_json::json!({
+            "url": "https://cdnfhnfile.115cdn.net/android.pdf"
+        });
+        assert_eq!(
+            extract_download_map_url(&android_flat, "1001").as_deref(),
+            Some("https://cdnfhnfile.115cdn.net/android.pdf")
+        );
+    }
+
+    #[test]
+    fn cookie_merge_preserves_session_and_applies_download_set_cookies() {
+        let headers = vec![
+            (
+                "Set-Cookie".to_string(),
+                "acw_tc=abc123; Path=/; HttpOnly".to_string(),
+            ),
+            (
+                "set-cookie".to_string(),
+                "CID=new_cid; Domain=.115.com; Path=/".to_string(),
+            ),
+        ];
+        let set_cookies = http::extract_set_cookies(&headers);
+        let merged = http::merge_cookie_header("UID=u1; CID=old_cid; SEID=s1", &set_cookies);
+        assert_eq!(merged, "UID=u1; CID=new_cid; SEID=s1; acw_tc=abc123");
+    }
+
+    #[test]
+    fn format_403_error_surfaces_cdn_reason_cleanly() {
+        let err = format_115_download_http_error(
+            403,
+            br#"{"status":403,"message":"no cookie value"}"#,
+        );
+        let msg = err.display_message();
+        assert!(msg.contains("HTTP 403"));
+        assert!(msg.contains("no cookie value"));
+    }
 }
