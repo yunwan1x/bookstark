@@ -400,6 +400,7 @@ var enMessages = map[string]string{
 	"public.radio_more":                  "Load more",
 	"public.radio_idle":                  "Ready to play",
 	"public.radio_loading":               "Connecting…",
+	"public.radio_refreshing":            "Refreshing stream…",
 	"public.radio_playing":               "Playing",
 	"public.radio_error":                 "Connection failed. Retry or change station.",
 	"public.radio_play":                  "Play",

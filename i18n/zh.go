@@ -400,6 +400,7 @@ var zhMessages = map[string]string{
 	"public.radio_more":                  "加载更多",
 	"public.radio_idle":                  "待播放",
 	"public.radio_loading":               "连接中…",
+	"public.radio_refreshing":            "地址失效，正在刷新…",
 	"public.radio_playing":               "正在播放",
 	"public.radio_error":                 "连接失败，请重试或切换电台",
 	"public.radio_play":                  "播放",
