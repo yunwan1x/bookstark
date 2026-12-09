@@ -7,9 +7,9 @@ window.BookStarkToolMarket={mount(main){
  const categories=[['all','全部','All'],['document','文档处理','Documents'],['image','图片处理','Images'],['media','音视频','Media'],['development','开发','Development'],['productivity','效率','Productivity'],['other','其他','Other']];
  const sortOptions=[['recent','最近使用','Recently used'],['updated','最近更新','Recently updated'],['name','名称','Name'],['size','下载大小','Download size']];
  const defaultSort=sortOptions[0][0];
- let catalog=[],installed=[],rows=[],selected=Number(params.get('selected'))||0,category=params.get('category')||'all',state=params.get('status')||'all',sort=params.get('sort')||defaultSort,query=params.get('q')||'',layout=params.get('layout')==='list'?'list':'grid',page=Number(params.get('page'))||1,take=[12,24,48].includes(Number(params.get('take')))?Number(params.get('take')):12,source='',externalOrigin='',busy=false,loadVersion=0;
+ let catalog=[],installed=[],rows=[],selected=Number(params.get('selected'))||0,category=params.get('category')||'all',state=params.get('status')||'all',sort=params.get('sort')||defaultSort,query=params.get('q')||'',layout=params.get('layout')==='list'?'list':'grid',page=Math.trunc(Number(params.get('page')))||1,take=[12,24,48].includes(Number(params.get('take')))?Number(params.get('take')):12,source='',externalOrigin='',busy=false,loadVersion=0;
  if(!categories.some(c=>c[0]===category))category='all';if(!['all','installed','updates','uninstalled'].includes(state))state='all';if(!sortOptions.some(([key])=>key===sort))sort=defaultSort;
- const skeletons=$('marketItems').innerHTML;let loading=true;
+ const skeletons=$('marketItems').innerHTML,pagePosition=$('marketPagePosition');let loading=true;
  const lang=document.documentElement.lang;
  const collator=new Intl.Collator(lang,{numeric:true});
  const timeFormat=new Intl.DateTimeFormat(lang,{hour:'numeric',minute:'2-digit'});
@@ -93,15 +93,29 @@ window.BookStarkToolMarket={mount(main){
   const filtered=rows.filter(row=>(category==='all'||row.category===category)&&[row.title,row.description,row.author,rowServer(row).host].some(v=>(v||'').toLocaleLowerCase().includes(query.toLocaleLowerCase()))&&(state==='all'||state==='installed'&&row.local||state==='updates'&&row.update||state==='uninstalled'&&!row.local));
   const usage=new Map(filtered.filter(row=>row.local).map(row=>[row.id,store.toolUsage(row.id)]));
   filtered.sort((a,b)=>compareRows(a,b,usage));
-  page=Math.min(Math.max(1,page),Math.max(1,Math.ceil(filtered.length/take)));$('marketResultCount').textContent=filtered.length+t(' 个结果',filtered.length===1?' result':' results');
+  const totalPages=Math.ceil(filtered.length/take);
+  page=Math.min(Math.max(1,page),Math.max(1,totalPages));
+  $('marketResultCount').textContent=filtered.length+t(' 个结果',filtered.length===1?' result':' results');
+  if(pagePosition){
+   pagePosition.hidden=totalPages<=1;
+   const number='<strong>'+page+'</strong>';
+   const label=totalPages>1?t('第 '+number+' 页<span> / 共 '+totalPages+' 页</span>','Page '+number+'<span> of '+totalPages+'</span>'):'';
+   if(pagePosition.innerHTML!==label)pagePosition.innerHTML=label;
+  }
   items.innerHTML=filtered.slice((page-1)*take,page*take).map(row=>card(row,usage.get(row.id))).join('')||'<div class="market-empty">'+(rows.length?t('没有符合筛选条件的工具。','No tools match these filters.'):t('暂无工具。','No tools yet.'))+'</div>';
-  renderPagination('marketPagination',page,Math.ceil(filtered.length/take),value=>{page=value;render();});updateURL();detail();const publish=$('marketPublish');if(publish)publish.href=U.publicationChoiceURL();
+  renderPagination('marketPagination',page,totalPages,value=>{
+   page=value;
+   render();
+   $('marketPagination').querySelector('[aria-current="page"]')?.focus({preventScroll:true});
+  });
+  updateURL();detail();const publish=$('marketPublish');if(publish)publish.href=U.publicationChoiceURL();
  }
  async function load(){
   if(!alive)return;
   const token=++loadVersion,host=$('marketItems');
   loading=true;host.setAttribute('aria-busy','true');host.innerHTML=skeletons;host.classList.toggle('is-list',layout==='list');
   $('marketDetail').hidden=true;$('marketPagination').replaceChildren();$('marketResultCount').textContent=t('正在加载…','Loading…');status('');
+  if(pagePosition)pagePosition.hidden=true;
   let requestedSource=location.origin+'/market',publicMarketOrigin='';
   externalOrigin='';
   try{

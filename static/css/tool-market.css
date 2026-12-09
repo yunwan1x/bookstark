@@ -54,6 +54,25 @@ html[lang="en"] .market-toolbar{--market-select-width:160px}
 .market-results .market-pagination{margin-top:0}
 .market-results .market-pagination:empty{display:none}
 .market-pagination{display:flex;justify-content:flex-end;gap:4px;flex-wrap:wrap;margin-top:24px}
+.market-result-meta{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;min-width:0}
+.market-page-position{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap;padding-inline-start:12px;border-inline-start:1px solid var(--color-border-light);color:var(--color-primary);font-variant-numeric:tabular-nums;font-weight:600}
+.market-page-position[hidden]{display:none}
+.market-page-position strong{font-size:15px;font-weight:750}
+.market-page-position span{margin-inline-start:3px;color:var(--color-text-secondary);font-weight:400}
+#marketPagination{align-items:center;gap:5px}
+#marketPagination .page-btn{height:36px;min-width:36px;font-variant-numeric:tabular-nums}
+#marketPagination .page-btn[aria-current="page"]{
+ background:var(--color-primary)!important;color:var(--color-on-primary)!important;
+ border-color:var(--color-primary)!important;border-image:none!important;
+ font-size:15px;font-weight:750;
+}
+html:is([data-theme-style="hud"],[data-theme-style="hud-light"]) #marketPagination .page-btn[aria-current="page"]{
+ clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);
+}
+html:is([data-theme-style="hud"],[data-theme-style="hud-light"]) #marketPagination .page-btn[aria-current="page"]:focus-visible{
+ box-shadow:inset 0 0 0 3px var(--color-on-primary)!important;
+}
+html[data-theme-style="hud-light"] .market-page-position{color:var(--color-primary-text)}
 #marketStatus{margin-bottom:16px;font-size:13px;overflow-wrap:anywhere}
 .market-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
 .market-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0}
@@ -87,6 +106,7 @@ html[lang="en"] .market-skeleton-action{width:68px}
 @media(max-width:640px){.market-card-pin{width:44px;height:44px}}
 .market-card-body p{font-size:13px;line-height:1.5;min-block-size:3em;margin-bottom:8px;color:var(--color-text-secondary);overflow-wrap:anywhere}
 .market-card-footer{border-top:1px solid var(--color-border);padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+html[data-theme-style="hud-light"] .market-card-footer{border-top-color:var(--color-border-light)}
 .market-card-footer>.market-meta{min-width:0;flex-wrap:nowrap;overflow:hidden}
 .market-card-footer .market-actions{margin-left:auto;gap:6px;flex-wrap:nowrap;flex-shrink:0}
 .market-card-footer .bs-btn{white-space:nowrap;flex-shrink:0}
@@ -206,6 +226,12 @@ html[lang="en"] .market-skeleton-action{width:68px}
 }
 @media(max-width:768px){.market-page{padding:16px}.market-admin-layout{grid-template-columns:1fr}.market-form-row{grid-template-columns:1fr}.market-grid.is-list :is(.market-card,.market-card-placeholder){flex-direction:column;align-items:stretch}.market-grid.is-list .market-card-footer{justify-content:space-between;border-top:1px solid var(--color-border);padding-top:12px}}
 @media(max-width:640px){.market-toolbar select{font-size:12px;padding:8px 4px}.market-results{padding:10px 14px;gap:10px 12px}.market-results>.market-actions{display:contents}.market-results .market-view-actions{margin-left:auto}.market-results #marketPagination{order:1;flex:0 0 100%;justify-content:center;padding-top:10px;border-top:1px solid var(--color-border)}.market-card,.market-card-placeholder{padding:16px}.market-heading .market-actions{gap:8px}.market-settings-address{flex-wrap:wrap}.market-settings-address label{flex-basis:100%}}
+@media(max-width:640px){#marketPagination .page-btn{height:42px;min-width:40px}}
+@media(max-width:365px){
+ #marketPagination .page-btn:not(:first-child):not(:last-child):not([aria-current="page"]){display:none}
+ .market-page-position{padding-inline-start:8px}
+ .market-result-meta{gap:7px 8px}
+}
 .market-connection-success{color:var(--color-success)!important}
 .market-card-menu>.bs-action-dd-menu{top:auto;bottom:calc(100% + var(--spacing-xs));margin-top:0}
 .market-card-body>p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

@@ -37,11 +37,13 @@ const html = `<!doctype html><html><head><script>${bootstrap};window.firstPaintS
   assert.equal(await page.evaluate(() => BookStarkTheme.get()),theme);
   assert.equal(await page.evaluate(() => window.firstPaintScheme),scheme);
   assert.match(await page.locator('.home-card').evaluate(e=>getComputedStyle(e).borderImageSource),/hud-(?:light-)?frame/);
-  assert.equal(await page.locator('.home-card .home-row').evaluate(e=>getComputedStyle(e,'::before').content),'\"\"');
+  assert.equal(await page.locator('.home-card .home-row').evaluate(e=>getComputedStyle(e,'::before').content),'none');
   assert.match(await page.locator('.bm-row-content').evaluate(e=>getComputedStyle(e,'::after').borderImageSource),/hud-(?:light-)?frame/);
   if (light) assert.equal(await page.locator('.book-cover').evaluate(e=>getComputedStyle(e).color),'rgb(12, 25, 54)');
   const surface = await page.locator('dialog').evaluate(e=>({bg:getComputedStyle(e).backgroundColor,blur:getComputedStyle(e).backdropFilter}));
   assert.equal(surface.bg,surfaceColor); assert.equal(surface.blur,'none');
+  const accent = await page.locator('html').evaluate(el=>getComputedStyle(el).getPropertyValue('--color-primary').trim());
+  assert.equal(accent,light?'#245cba':'#46eafa');
   assert.equal(await page.locator('.bm-row-swipe-actions').evaluate(e=>getComputedStyle(e).visibility),'hidden');
   await page.locator('.bm-row').evaluate(e=>e.classList.add('bm-row-swipe-open'));
   assert.equal(await page.locator('.bm-row-swipe-actions').evaluate(e=>getComputedStyle(e).visibility),'visible');
@@ -50,7 +52,11 @@ const html = `<!doctype html><html><head><script>${bootstrap};window.firstPaintS
   assert.equal(await page.locator('input').evaluate(e=>getComputedStyle(e).outlineStyle),'solid');
   await page.waitForFunction(()=>document.querySelector('iframe').contentDocument.documentElement.dataset.bookstarkHud==='meeting');
   assert.equal(await page.locator('iframe').evaluate(e=>e.contentDocument.documentElement.hasAttribute('data-bookstark-hud-light')),light);
-  if (light) assert.equal(await page.locator('iframe').evaluate(e=>e.contentDocument.defaultView.getComputedStyle(e.contentDocument.body).backgroundColor),'rgb(243, 251, 255)');
+  if (light) await page.waitForFunction(()=>{
+   const doc=document.querySelector('iframe').contentDocument;
+   const styles=doc.defaultView.getComputedStyle(doc.body);
+   return styles.backgroundColor==='rgb(241, 246, 253)'&&styles.getPropertyValue('--accent').trim()==='#245cba';
+  });
   const second = await context.newPage(); await second.goto('http://hud.test/home');
   await page.evaluate(()=>BookStarkTheme.set('glass'));
   await second.waitForFunction(()=>BookStarkTheme.get()==='glass');
