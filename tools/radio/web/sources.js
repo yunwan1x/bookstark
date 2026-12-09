@@ -6,8 +6,51 @@
     { id: 'de1', label: 'de1.api.radio-browser.info', base: 'https://de1.api.radio-browser.info' },
     { id: 'de2', label: 'de2.api.radio-browser.info', base: 'https://de2.api.radio-browser.info' }
   ];
+  let rbMirrorCursor = 0;
 
-  // Live-verified evergreen CNR official HLS channels (instant first paint for Chinese FM)
+  // Map legacy ngcdn001.cnr.cn slugs (which send Access-Control-Allow-Origin: http://app.cctv.com
+  // and fail CORS in browsers) to official CORS-enabled (ACAO: *) satellitepull.cnr.cn HLS endpoints.
+  const CNR_SATPULL_SLUGS = new Set([
+    'zgzs', 'jjzs', 'yyzs', 'szzs', 'hxzs', 'wyzs', 'lnzs', 'xgzs', 'xczs'
+  ]);
+
+  function normalizeStreamUrl(raw) {
+    const url = String(raw || '').trim();
+    if (!url) return url;
+    const m = /^https?:\/\/ngcdn\d*\.cnr\.cn\/live\/([a-z0-9_-]+)\/index\.m3u8(?:\?.*)?$/i.exec(url);
+    if (m) {
+      const slug = m[1].toLowerCase();
+      if (CNR_SATPULL_SLUGS.has(slug)) {
+        return `https://satellitepull.cnr.cn/live/wx${slug}/playlist.m3u8`;
+      }
+    }
+    return url;
+  }
+
+  function isKnownBlockedHlsUrl(raw) {
+    try {
+      const u = new URL(raw);
+      const host = u.hostname.toLowerCase();
+      // ngcdn*.cnr.cn hardcodes ACAO: http://app.cctv.com (any unmapped slug fails CORS in hls.js)
+      if (/^ngcdn\d*\.cnr\.cn$/.test(host)) return true;
+      // Ximalaya live HLS endpoints enforce hotlink 403 in browsers
+      if (host === 'live.xmcdn.com' || host === 'live.ximalaya.com') return true;
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  function migrateStation(st) {
+    if (!st || typeof st !== 'object') return st;
+    if (!Array.isArray(st.streams)) return st;
+    const migratedStreams = st.streams.map(normalizeStreamUrl);
+    const changed = migratedStreams.some((u, i) => u !== st.streams[i]);
+    if (!changed) return st;
+    return { ...st, streams: migratedStreams };
+  }
+
+  // Live-verified evergreen CNR & CRI official HLS channels (all HTTP 200 + CORS in sandbox iframe)
   const CNR_EVERGREEN = [
     {
       id: 'cnr:zgzs',
@@ -21,9 +64,10 @@
       language: '中文',
       genre: '新闻资讯',
       codec: 'HLS',
+      hls: true,
       bitrate: 128,
       cors: false,
-      streams: ['https://ngcdn001.cnr.cn/live/zgzs/index.m3u8']
+      streams: ['https://satellitepull.cnr.cn/live/wxzgzs/playlist.m3u8']
     },
     {
       id: 'cnr:jjzs',
@@ -37,9 +81,10 @@
       language: '中文',
       genre: '财经新闻',
       codec: 'HLS',
+      hls: true,
       bitrate: 128,
       cors: false,
-      streams: ['https://ngcdn001.cnr.cn/live/jjzs/index.m3u8']
+      streams: ['https://satellitepull.cnr.cn/live/wxjjzs/playlist.m3u8']
     },
     {
       id: 'cnr:yyzs',
@@ -53,9 +98,10 @@
       language: '中文',
       genre: '流行金曲',
       codec: 'HLS',
+      hls: true,
       bitrate: 128,
       cors: false,
-      streams: ['https://ngcdn001.cnr.cn/live/yyzs/index.m3u8']
+      streams: ['https://satellitepull.cnr.cn/live/wxyyzs/playlist.m3u8']
     },
     {
       id: 'cnr:wyzs',
@@ -69,9 +115,10 @@
       language: '中文',
       genre: '曲艺文艺',
       codec: 'HLS',
+      hls: true,
       bitrate: 128,
       cors: false,
-      streams: ['https://ngcdn001.cnr.cn/live/wyzs/index.m3u8']
+      streams: ['https://satellitepull.cnr.cn/live/wxwyzs/playlist.m3u8']
     },
     {
       id: 'cnr:lnzs',
@@ -85,9 +132,112 @@
       language: '中文',
       genre: '曲艺文艺',
       codec: 'HLS',
+      hls: true,
       bitrate: 128,
       cors: false,
-      streams: ['https://ngcdn001.cnr.cn/live/lnzs/index.m3u8']
+      streams: ['https://satellitepull.cnr.cn/live/wxlnzs/playlist.m3u8']
+    },
+    {
+      id: 'cnr:hxzs',
+      source: 'chinese',
+      name: 'CNR 大湾区之声',
+      subtitle: '粤港澳资讯 · 央广官方',
+      badge: 'CNR-7',
+      freq: '101.2',
+      country: '中国',
+      countryCode: 'CN',
+      language: '中文',
+      genre: '新闻资讯',
+      codec: 'HLS',
+      hls: true,
+      bitrate: 128,
+      cors: false,
+      streams: ['https://satellitepull.cnr.cn/live/wxhxzs/playlist.m3u8']
+    },
+    {
+      id: 'cnr:szzs',
+      source: 'chinese',
+      name: 'CNR 神州之声',
+      subtitle: '文化交流 · 央广官方',
+      badge: 'CNR-6',
+      freq: '102.3',
+      country: '中国',
+      countryCode: 'CN',
+      language: '中文',
+      genre: '曲艺文艺',
+      codec: 'HLS',
+      hls: true,
+      bitrate: 128,
+      cors: false,
+      streams: ['https://satellitepull.cnr.cn/live/wxszzs/playlist.m3u8']
+    },
+    {
+      id: 'cnr:xgzs',
+      source: 'chinese',
+      name: 'CNR 香港之声',
+      subtitle: '粤语普通话 · 央广官方',
+      badge: 'CNR-14',
+      freq: '87.8',
+      country: '中国香港',
+      countryCode: 'HK',
+      language: '中文',
+      genre: '新闻资讯',
+      codec: 'HLS',
+      hls: true,
+      bitrate: 128,
+      cors: false,
+      streams: ['https://satellitepull.cnr.cn/live/wxxgzs/playlist.m3u8']
+    },
+    {
+      id: 'cnr:xczs',
+      source: 'chinese',
+      name: 'CNR 乡村之声',
+      subtitle: '三农服务 · 央广官方',
+      badge: 'CNR-16',
+      freq: '99.4',
+      country: '中国',
+      countryCode: 'CN',
+      language: '中文',
+      genre: '综合广播',
+      codec: 'HLS',
+      hls: true,
+      bitrate: 128,
+      cors: false,
+      streams: ['https://satellitepull.cnr.cn/live/wxxczs/playlist.m3u8']
+    },
+    {
+      id: 'cri:905',
+      source: 'chinese',
+      name: 'CRI 环球资讯广播',
+      subtitle: '国际新闻 · 总台国广官方',
+      badge: 'CRI',
+      freq: '90.5',
+      country: '中国',
+      countryCode: 'CN',
+      language: '中文',
+      genre: '新闻资讯',
+      codec: 'HLS',
+      hls: true,
+      bitrate: 128,
+      cors: false,
+      streams: ['https://sk.cri.cn/905.m3u8']
+    },
+    {
+      id: 'cri:hyhq',
+      source: 'chinese',
+      name: 'CRI 劲曲调频 · 华语音乐',
+      subtitle: '流行金曲 · 总台国广官方',
+      badge: 'CRI',
+      freq: '91.5',
+      country: '中国',
+      countryCode: 'CN',
+      language: '中文',
+      genre: '流行金曲',
+      codec: 'HLS',
+      hls: true,
+      bitrate: 128,
+      cors: false,
+      streams: ['https://sk.cri.cn/hyhq.m3u8']
     }
   ];
 
@@ -454,9 +604,13 @@
 
   /* ---- RADIO BROWSER API (auto-failover mirrors) ---- */
   async function rbFetch(pathAndQuery, preferredMirror = 'auto', signal) {
-    const ordered = preferredMirror && preferredMirror !== 'auto'
-      ? [...RB_MIRRORS.filter(m => m.id === preferredMirror), ...RB_MIRRORS.filter(m => m.id !== preferredMirror)]
-      : RB_MIRRORS;
+    let ordered;
+    if (preferredMirror && preferredMirror !== 'auto') {
+      ordered = [...RB_MIRRORS.filter(m => m.id === preferredMirror), ...RB_MIRRORS.filter(m => m.id !== preferredMirror)];
+    } else {
+      const start = (rbMirrorCursor++) % RB_MIRRORS.length;
+      ordered = [...RB_MIRRORS.slice(start), ...RB_MIRRORS.slice(0, start)];
+    }
 
     let lastErr = null;
     for (const m of ordered) {
@@ -480,13 +634,15 @@
   }
 
   function mapRbStation(raw, sourceId) {
-    const url = String(raw.url_resolved || raw.url || '').trim();
-    if (!isSafeHttps(url)) return null;
+    const rawUrl = String(raw.url_resolved || raw.url || '').trim();
+    const url = normalizeStreamUrl(rawUrl);
+    if (!isSafeHttps(url) || isKnownBlockedHlsUrl(url)) return null;
     const name = String(raw.name || '').replace(/\s+/g, ' ').trim();
     if (!name) return null;
     const cc = String(raw.countrycode || '').toUpperCase();
     const tags = String(raw.tags || '').split(',').map(t => t.trim()).filter(Boolean);
     const favicon = isSafeHttps(raw.favicon) ? raw.favicon : '';
+    const isHls = Boolean(raw.hls === 1 || raw.hls === true || /\.m3u8(\?|$)/i.test(url));
     return {
       id: `rb:${raw.stationuuid || hashId('rb', url)}`,
       source: sourceId,
@@ -499,7 +655,8 @@
       language: String(raw.language || '').split(',')[0].trim() || '',
       genre: tags[0] || '综合',
       tags,
-      codec: String(raw.codec || (url.includes('.m3u8') ? 'HLS' : 'MP3')).toUpperCase(),
+      codec: String(raw.codec || (isHls ? 'HLS' : 'MP3')).toUpperCase(),
+      hls: isHls,
       bitrate: Number(raw.bitrate || 0),
       favicon,
       clicks: Number(raw.clickcount || 0),
@@ -806,7 +963,7 @@
         if (mt) titles[mt[1]] = mt[2].trim();
       }
       for (const key of Object.keys(files).sort((a, b) => Number(a) - Number(b))) {
-        const url = files[key];
+        const url = normalizeStreamUrl(files[key]);
         if (!isSafeStreamUrl(url) || seen.has(url)) continue;
         seen.add(url);
         const name = titles[key] || `电台 #${key}`;
@@ -821,7 +978,8 @@
           countryCode: '',
           language: '',
           genre: '自定义',
-          codec: url.includes('.m3u8') ? 'HLS' : 'AUDIO',
+          codec: /\.m3u8(\?|$)/i.test(url) ? 'HLS' : 'AUDIO',
+          hls: /\.m3u8(\?|$)/i.test(url),
           bitrate: 0,
           cors: inferCorsSafe(url),
           streams: [url]
@@ -852,25 +1010,27 @@
         pendingGroup = (attrs['group-title'] || '').trim();
         pendingLogo = isSafeHttps(attrs['tvg-logo']) ? attrs['tvg-logo'] : '';
       } else if (!line.startsWith('#')) {
-        if (isSafeStreamUrl(line) && !seen.has(line)) {
-          seen.add(line);
-          const name = pendingName || new URL(line).pathname.split('/').pop() || '未命名电台';
+        const normUrl = normalizeStreamUrl(line);
+        if (isSafeStreamUrl(normUrl) && !seen.has(normUrl)) {
+          seen.add(normUrl);
+          const name = pendingName || new URL(normUrl).pathname.split('/').pop() || '未命名电台';
           out.push({
-            id: hashId('sub', line),
+            id: hashId('sub', normUrl),
             source: 'custom',
             name,
             subtitle: pendingGroup || originLabel,
             badge: 'M3U',
-            freq: stableFreq(line),
+            freq: stableFreq(normUrl),
             country: '自定义',
             countryCode: '',
             language: '',
             genre: pendingGroup || '自定义',
-            codec: line.includes('.m3u8') ? 'HLS' : 'AUDIO',
+            codec: /\.m3u8(\?|$)/i.test(normUrl) ? 'HLS' : 'AUDIO',
+            hls: /\.m3u8(\?|$)/i.test(normUrl),
             bitrate: 0,
             favicon: pendingLogo,
-            cors: inferCorsSafe(line),
-            streams: [line]
+            cors: inferCorsSafe(normUrl),
+            streams: [normUrl]
           });
         }
         pendingName = '';
@@ -890,6 +1050,9 @@
     countryLabel,
     isSafeHttps,
     isSafeStreamUrl,
+    normalizeStreamUrl,
+    isKnownBlockedHlsUrl,
+    migrateStation,
     stableFreq,
     hashId,
     inferCorsSafe,
