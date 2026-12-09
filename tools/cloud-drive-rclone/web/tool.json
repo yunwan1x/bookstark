@@ -1,7 +1,7 @@
 {
   "title": "云盘聚合",
   "description": "纯 Rust WASM 驱动的十协议统一网盘工作台：支持 OneDrive、Google Drive、阿里云盘（免密钥扫码）、百度网盘、115 网盘（原生/PKCE 扫码）、123 云盘、WebDAV、SFTP、SMB 与 S3；支持全功能文件管理（预览、下载、重命名、同盘秒级移动/复制、安全删除、直链获取、空间配额）、双栏跨盘传输、全盘搜索与 rclone.conf 导入导出。",
-  "version": "4.0.3",
+  "version": "4.0.4",
   "category": "utilities",
   "icon": "cloud",
   "icon_style": "solid",

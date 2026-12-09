@@ -142,9 +142,12 @@
     focused: null,
     viewMode: 'list',
     sortBy: 'name:asc',
+    browseLoading: false,
+    browseLoadingText: '',
+    browseError: '',
     quotas: new Map(),
-    left: { remote: '', path: '', items: [], chosen: new Set() },
-    right: { remote: '', path: '', items: [], chosen: new Set() },
+    left: { remote: '', path: '', items: [], chosen: new Set(), loading: false, loadingText: '', error: '' },
+    right: { remote: '', path: '', items: [], chosen: new Set(), loading: false, loadingText: '', error: '' },
     jobs: [],
     jobsOpen: false
   };
@@ -308,9 +311,10 @@
   }
 
   async function task(options, status = 'status') {
-    if (!options.remote) return;
-    await work(async () => {
-      report(status, `正在读取 ${options.remote}…`);
+    if (!options.remote) return false;
+    return await work(async () => {
+      const targetLabel = options.path ? `${options.remote} / ${base(options.path)}` : options.remote;
+      report(status, `正在读取 ${targetLabel}…`);
       setProgress({});
       const items = await call('list', { name: options.remote, path: options.path });
       options.set(items);
@@ -331,40 +335,89 @@
 
   async function reloadBrowse() {
     if (!state.active) return search(false);
-    const targetRemote = state.active;
-    await task({
-      remote: state.active,
-      path: state.path,
-      set(items) {
-        state.results = items;
-        // Reconcile selection & focused item with refreshed listing
-        const byKey = new Map(items.map(it => [itemKey(it), it]));
-        for (const k of [...state.selected.keys()]) {
-          if (byKey.has(k)) state.selected.set(k, byKey.get(k));
-          else state.selected.delete(k);
-        }
-        if (state.focused) {
-          state.focused = byKey.get(itemKey(state.focused)) || null;
-        }
+    if (busy || !state.ready) {
+      if (state.browseLoading) {
+        state.browseLoading = false;
+        state.browseLoadingText = '';
         renderBrowse();
       }
-    });
+      return;
+    }
+    const targetRemote = state.active;
+    state.browseLoading = true;
+    state.browseLoadingText = state.path ? `正在打开「${base(state.path)}」…` : `正在读取「${state.active}」…`;
+    state.browseError = '';
+    renderBrowse();
+    try {
+      const ok = await task({
+        remote: state.active,
+        path: state.path,
+        set(items) {
+          state.results = items;
+          state.browseError = '';
+          // Reconcile selection & focused item with refreshed listing
+          const byKey = new Map(items.map(it => [itemKey(it), it]));
+          for (const k of [...state.selected.keys()]) {
+            if (byKey.has(k)) state.selected.set(k, byKey.get(k));
+            else state.selected.delete(k);
+          }
+          if (state.focused) {
+            state.focused = byKey.get(itemKey(state.focused)) || null;
+          }
+        }
+      });
+      if (!ok && !cancelled) {
+        state.browseError = $('status').textContent || '读取目录失败，请稍后重试。';
+      }
+    } finally {
+      state.browseLoading = false;
+      state.browseLoadingText = '';
+      renderBrowse();
+    }
     if (state.active === targetRemote && !state.quotas.has(targetRemote)) {
       loadQuotaIfNeeded(targetRemote);
     }
   }
 
-  function reloadPane(side) {
+  async function reloadPane(side) {
     const pane = state[side];
-    return task({
-      remote: pane.remote,
-      path: pane.path,
-      set(items) {
-        pane.items = items;
-        pane.chosen.clear();
+    if (!pane.remote) {
+      pane.loading = false;
+      pane.loadingText = '';
+      pane.error = '';
+      renderPane(side);
+      return;
+    }
+    if (busy || !state.ready) {
+      if (pane.loading) {
+        pane.loading = false;
+        pane.loadingText = '';
         renderPane(side);
       }
-    });
+      return;
+    }
+    pane.loading = true;
+    pane.loadingText = pane.path ? `正在打开「${base(pane.path)}」…` : `正在读取「${pane.remote}」…`;
+    pane.error = '';
+    renderPane(side);
+    try {
+      const ok = await task({
+        remote: pane.remote,
+        path: pane.path,
+        set(items) {
+          pane.items = items;
+          pane.chosen.clear();
+          pane.error = '';
+        }
+      });
+      if (!ok && !cancelled) {
+        pane.error = $('status').textContent || '读取目录失败，请稍后重试。';
+      }
+    } finally {
+      pane.loading = false;
+      pane.loadingText = '';
+      renderPane(side);
+    }
   }
 
   function itemKey(item) {
@@ -391,13 +444,19 @@
   }
 
   function selectRemote(name, path = '') {
-    if (busy) return;
+    if (busy || !state.ready) return;
     closeContextMenu();
     state.active = name;
     state.path = path;
     state.results = [];
     state.selected.clear();
     state.focused = null;
+    state.browseError = '';
+    const willLoad = Boolean(name || available().length);
+    state.browseLoading = willLoad;
+    state.browseLoadingText = name
+      ? (path ? `正在打开「${base(path)}」…` : `正在读取「${name}」…`)
+      : '正在读取全部网盘…';
     $('query').value = '';
     setView('browse');
     $('search-drive').value = name;
@@ -465,6 +524,68 @@
     const text = tag && !remoteName.toLowerCase().includes(tag.toLowerCase()) ? `${remoteName} · ${tag}` : remoteName;
     pill.append(element('span', text));
     return pill;
+  }
+
+  function loadingState(text = '正在读取目录…', options = {}) {
+    const { compact = false, grid = false } = options;
+    const box = element('div', undefined, {
+      class: 'loading-state' + (compact ? ' is-compact' : ''),
+      role: 'status',
+      'aria-live': 'polite'
+    });
+    const banner = element('div', undefined, { class: 'loading-banner' });
+    banner.append(element('span', undefined, { class: 'loading-spinner', 'aria-hidden': 'true' }), element('span', text));
+    box.append(banner);
+
+    if (grid && !compact) {
+      const skGrid = element('div', undefined, { class: 'skeleton-grid', 'aria-hidden': 'true' });
+      for (let i = 0; i < 6; i++) {
+        const card = element('div', undefined, { class: 'skeleton-card' });
+        card.append(
+          element('span', undefined, { class: 'skel skel-icon-lg' }),
+          element('span', undefined, { class: 'skel skel-bar', style: `width:${60 + (i % 3) * 14}%` }),
+          element('span', undefined, { class: 'skel skel-bar sm', style: 'width:44%' })
+        );
+        skGrid.append(card);
+      }
+      box.append(skGrid);
+    } else {
+      const skList = element('div', undefined, { class: 'skeleton-list', 'aria-hidden': 'true' });
+      const widths = [58, 74, 46, 68, 52];
+      const count = compact ? 4 : 5;
+      for (let i = 0; i < count; i++) {
+        const row = element('div', undefined, { class: 'skeleton-row' });
+        row.append(
+          element('span', undefined, { class: 'skel skel-icon' }),
+          element('span', undefined, { class: 'skel skel-bar', style: `width:${widths[i % widths.length]}%` })
+        );
+        if (!compact) row.append(element('span', undefined, { class: 'skel skel-bar sm', style: 'width:76%' }));
+        row.append(element('span', undefined, { class: 'skel skel-bar sm', style: 'width:100%' }));
+        skList.append(row);
+      }
+      box.append(skList);
+    }
+    return box;
+  }
+
+  function errorState(message, onRetry, compact = false) {
+    const box = element('div', undefined, { class: 'empty-state', role: 'alert' });
+    const iconWrap = element('div', undefined, { class: 'empty-icon is-error' });
+    iconWrap.append(Icons.ui('refresh'));
+    box.append(iconWrap);
+    box.append(element('div', '目录加载失败', { class: 'empty-title' }));
+    box.append(element('p', message || '无法读取当前目录，请检查网络或网盘授权状态后重试。', { class: 'empty-desc' }));
+    if (onRetry && !compact) {
+      const actions = element('div', undefined, { class: 'empty-actions' });
+      const retryBtn = button(undefined, onRetry, { class: 'btn-primary' });
+      retryBtn.append(Icons.ui('refresh'), element('span', '重新加载'));
+      actions.append(retryBtn);
+      box.append(actions);
+    } else if (onRetry) {
+      const retryBtn = button('重新加载', onRetry, { class: 'btn-secondary btn-sm' });
+      box.append(retryBtn);
+    }
+    return box;
   }
 
   function emptyState(compact = false) {
@@ -987,7 +1108,11 @@
     $('browse-back').hidden = !state.active;
 
     const meta = $('browse-meta');
-    if (state.active) {
+    if (state.browseLoading) {
+      meta.textContent = state.active
+        ? `${providerLabel(activeInfo?.type)} · 正在加载…`
+        : '正在加载网盘内容…';
+    } else if (state.active) {
       meta.textContent = `${providerLabel(activeInfo?.type)} · ${state.results.length} 项`;
     } else {
       const count = available().length;
@@ -998,13 +1123,24 @@
     $('view-list').setAttribute('aria-pressed', String(state.viewMode === 'list'));
     $('view-grid').setAttribute('aria-pressed', String(state.viewMode === 'grid'));
     $('sort-by').value = state.sortBy;
+    $('single-refresh').classList.toggle('is-spinning', state.browseLoading);
 
-    const contentNode = state.viewMode === 'grid'
-      ? fileGrid(state.results, { global: !state.active })
-      : fileTable(state.results, item => {
-        if (item.dir) selectRemote(item.remote, item.path);
-        else focusItem(item);
-      }, { global: !state.active, browseMode: true });
+    let contentNode;
+    if (state.browseLoading) {
+      contentNode = loadingState(state.browseLoadingText || '正在读取目录…', {
+        compact: false,
+        grid: state.viewMode === 'grid'
+      });
+    } else if (state.browseError && !state.results.length) {
+      contentNode = errorState(state.browseError, () => reloadBrowse(), false);
+    } else {
+      contentNode = state.viewMode === 'grid'
+        ? fileGrid(state.results, { global: !state.active })
+        : fileTable(state.results, item => {
+          if (item.dir) selectRemote(item.remote, item.path);
+          else focusItem(item);
+        }, { global: !state.active, browseMode: true });
+    }
     $('browse-files').replaceChildren(contentNode);
     renderBatchBar();
     renderInspector();
@@ -1030,6 +1166,9 @@
       pane.path = '';
       pane.items = [];
       pane.chosen.clear();
+      pane.error = '';
+      pane.loading = Boolean(pane.remote && state.ready);
+      pane.loadingText = pane.remote ? `正在读取「${pane.remote}」…` : '';
       renderPane(side);
       reloadPane(side);
     });
@@ -1044,13 +1183,16 @@
 
     const actions = element('div', undefined, { class: 'pane-actions' });
     for (const [iconName, label, action] of [
-      ['arrowLeft', '上级', () => { pane.path = parent(pane.path); reloadPane(side); }],
+      ['arrowLeft', '上级', () => { pane.path = parent(pane.path); pane.items = []; pane.chosen.clear(); reloadPane(side); }],
       ['upload', '上传文件', () => selectUpload(pane, false)],
       ['folderUp', '上传目录', () => selectUpload(pane, true)],
       ['folderPlus', '新建', () => openFolder(pane)],
       ['refresh', '刷新', () => reloadPane(side)]
     ]) {
-      const ctrl = button(undefined, () => { if (!busy) action(); }, { class: 'pane-btn', 'data-pane-action': '' });
+      const ctrl = button(undefined, () => { if (!busy) action(); }, {
+        class: 'pane-btn' + (iconName === 'refresh' && pane.loading ? ' is-spinning' : ''),
+        'data-pane-action': ''
+      });
       ctrl.append(Icons.ui(iconName), element('span', label));
       ctrl.disabled = !pane.remote;
       actions.append(ctrl);
@@ -1058,21 +1200,29 @@
     header.append(actions);
 
     const body = element('div', undefined, { class: 'pane-body' });
-    body.append(fileTable(pane.items, item => {
-      if (busy) return;
-      if (!item.dir) {
-        if (side === 'left') {
-          if (pane.chosen.has(item.path)) pane.chosen.delete(item.path);
-          else pane.chosen.add(item.path);
-          renderPane('left');
-        } else {
-          openPreview(item);
+    if (pane.loading) {
+      body.append(loadingState(pane.loadingText || '正在读取目录…', { compact: true }));
+    } else if (pane.error && !pane.items.length) {
+      body.append(errorState(pane.error, () => reloadPane(side), true));
+    } else {
+      body.append(fileTable(pane.items, item => {
+        if (busy) return;
+        if (!item.dir) {
+          if (side === 'left') {
+            if (pane.chosen.has(item.path)) pane.chosen.delete(item.path);
+            else pane.chosen.add(item.path);
+            renderPane('left');
+          } else {
+            openPreview(item);
+          }
+          return;
         }
-        return;
-      }
-      pane.path = item.path;
-      reloadPane(side);
-    }, { selection: side === 'left' ? pane.chosen : null, compact: true }));
+        pane.path = item.path;
+        pane.items = [];
+        pane.chosen.clear();
+        reloadPane(side);
+      }, { selection: side === 'left' ? pane.chosen : null, compact: true }));
+    }
 
     container.replaceChildren(header, body);
     renderControls();
@@ -1204,20 +1354,45 @@
   async function search(recursive) {
     const scope = $('search-drive').value;
     const query = recursive ? $('query').value.trim() : '';
-    if (!available().length) { renderBrowse(); return; }
-    await work(async () => {
-      report('status', query ? `正在搜索「${query}」…` : '正在读取全部网盘…');
-      setProgress({});
-      const { items, limited, failed } = await call('search', { name: scope, query });
-      state.active = '';
-      state.path = '';
-      state.results = items || [];
+    if (!available().length) {
+      state.browseLoading = false;
+      state.browseLoadingText = '';
+      renderBrowse();
+      return;
+    }
+    if (busy || !state.ready) {
+      if (state.browseLoading) {
+        state.browseLoading = false;
+        state.browseLoadingText = '';
+        renderBrowse();
+      }
+      return;
+    }
+    state.browseLoading = true;
+    state.browseLoadingText = query ? `正在搜索「${query}」…` : '正在读取全部网盘…';
+    state.browseError = '';
+    renderBrowse();
+    try {
+      const ok = await work(async () => {
+        report('status', query ? `正在搜索「${query}」…` : '正在读取全部网盘…');
+        setProgress({});
+        const { items, limited, failed } = await call('search', { name: scope, query });
+        state.active = '';
+        state.path = '';
+        state.results = items || [];
+        await persist();
+        const errors = failed?.length ? ` · 无法读取 ${failed.join('、')}` : '';
+        report('status', `已找到 ${state.results.length} 项${limited ? '（达到单次上限）' : ''}${errors}`, !!errors);
+      });
+      if (!ok && !cancelled) {
+        state.browseError = $('status').textContent || '搜索失败，请稍后重试。';
+      }
+    } finally {
+      state.browseLoading = false;
+      state.browseLoadingText = '';
       renderBrowse();
       renderRemotes();
-      await persist();
-      const errors = failed?.length ? ` · 无法读取 ${failed.join('、')}` : '';
-      report('status', `已找到 ${state.results.length} 项${limited ? '（达到单次上限）' : ''}${errors}`, !!errors);
-    });
+    }
   }
 
   function saveFile(blob, name) {
@@ -1482,7 +1657,9 @@
     transferCtx.folders = [];
     renderTransferHeader();
     renderTransferCrumbs();
-    $('transfer-list').replaceChildren(element('div', '正在读取目录…', { class: 'transfer-empty' }));
+    const loadBox = element('div', undefined, { class: 'transfer-loading', role: 'status', 'aria-live': 'polite' });
+    loadBox.append(element('span', undefined, { class: 'loading-spinner sm', 'aria-hidden': 'true' }), element('span', path ? `正在打开「${base(path)}」…` : '正在读取目录…'));
+    $('transfer-list').replaceChildren(loadBox);
     if (!remoteName) return;
     await work(async () => {
       const items = await call('list', { name: remoteName, path });
@@ -2404,6 +2581,7 @@
     }
     report('status', '正在加载云盘引擎…');
     setProgress({});
+    $('browse-files').replaceChildren(loadingState('正在加载云盘引擎…', { compact: false }));
 
     const [roots, defaults] = await Promise.all([asset('roots.pem'), asset('oauth-defaults.json')]);
     window.cloudDriveRootCAs = await roots.text();
@@ -2422,6 +2600,9 @@
 
   start().catch(error => {
     setProgress(null);
-    report('status', error.message || 'rclone 引擎启动失败', true);
+    const msg = error.message || 'rclone 引擎启动失败';
+    report('status', msg, true);
+    $('browse-meta').textContent = '引擎未就绪';
+    $('browse-files').replaceChildren(errorState(msg, null, false));
   });
 })();
