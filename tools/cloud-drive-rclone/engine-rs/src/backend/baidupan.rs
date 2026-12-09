@@ -442,12 +442,19 @@ impl BaiduBackend {
         );
         // Must send User-Agent: pan.baidu.com across redirects!
         let resp = http::send(
-            HttpRequest::new("GET", &dl_url).header("User-Agent", BAIDU_UA),
+            HttpRequest::new("GET", &dl_url)
+                .header("User-Agent", BAIDU_UA)
+                .header("Accept", "*/*"),
             cancel,
         )
         .await?;
         if resp.status >= 400 {
-            return Err(EngineError::internal(format!("baidu download http {}", resp.status)));
+            return Err(http::download_http_error(
+                "百度网盘",
+                resp.status,
+                &resp.body,
+                "请检查授权令牌或百度网盘单文件下载限制",
+            ));
         }
         Ok(resp.body)
     }
@@ -586,12 +593,23 @@ impl BaiduBackend {
             "{dlink}&access_token={}",
             url_encode_path_segment(&self.access_token)
         );
+        // Resolve the 302 CDN target via HEAD so the returned direct link does not expose access_token.
+        let mut head_req = HttpRequest::new("HEAD", &dl_url).header("User-Agent", BAIDU_UA);
+        head_req.follow_redirects = false;
+        let final_url = match http::send(head_req, cancel).await {
+            Ok(resp) if matches!(resp.status, 301 | 302 | 303 | 307 | 308) => resp
+                .header("location")
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .unwrap_or(dl_url),
+            _ => dl_url,
+        };
         let mut headers = BTreeMap::new();
         headers.insert("User-Agent".to_string(), BAIDU_UA.to_string());
         Ok(DirectLink {
-            url: dl_url,
+            url: final_url,
             headers,
-            expires_in: 28800,
+            expires_in: 3600,
         })
     }
 

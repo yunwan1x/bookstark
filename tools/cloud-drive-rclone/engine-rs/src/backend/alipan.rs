@@ -745,14 +745,32 @@ impl AlipanBackend {
                 cancel,
             )
             .await?;
-        let url = v
-            .get("url")
-            .and_then(|s| s.as_str())
-            .filter(|s| !s.is_empty())
+        let url = extract_alipan_download_url(&v)
             .ok_or_else(|| EngineError::public("无法获取阿里云盘下载链接"))?;
-        let resp = http::send(HttpRequest::new("GET", url), cancel).await?;
+        let mut resp = http::send(
+            HttpRequest::new("GET", &url)
+                .header("User-Agent", http::BROWSER_UA)
+                .header("Accept", "*/*"),
+            cancel,
+        )
+        .await?;
+        if resp.status == 403 {
+            resp = http::send(
+                HttpRequest::new("GET", &url)
+                    .header("User-Agent", http::BROWSER_UA)
+                    .header("Referer", "https://www.alipan.com/")
+                    .header("Accept", "*/*"),
+                cancel,
+            )
+            .await?;
+        }
         if resp.status >= 400 {
-            return Err(EngineError::internal(format!("alipan download http {}", resp.status)));
+            return Err(http::download_http_error(
+                "阿里云盘",
+                resp.status,
+                &resp.body,
+                "请检查授权状态或三方应用权益限制",
+            ));
         }
         Ok(resp.body)
     }
@@ -835,13 +853,10 @@ impl AlipanBackend {
                 cancel,
             )
             .await?;
-        let url = v
-            .get("url")
-            .and_then(|s| s.as_str())
-            .filter(|s| !s.is_empty())
+        let url = extract_alipan_download_url(&v)
             .ok_or_else(|| EngineError::public("无法获取阿里云盘下载链接"))?;
         Ok(DirectLink {
-            url: url.to_string(),
+            url,
             headers: BTreeMap::new(),
             expires_in: 3600,
         })
@@ -872,5 +887,64 @@ impl AlipanBackend {
         } else {
             Ok(None)
         }
+    }
+}
+
+fn extract_alipan_download_url(v: &serde_json::Value) -> Option<String> {
+    if let Some(u) = v
+        .get("url")
+        .and_then(|s| s.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(u.to_string());
+    }
+    // Live Photo (.livp) files return download URLs under streams_url / streamsUrl.
+    for key in ["streams_url", "streamsUrl"] {
+        if let Some(obj) = v.get(key).and_then(|x| x.as_object()) {
+            for pref in ["mov", "heic", "jpeg", "jpg"] {
+                if let Some(u) = obj
+                    .get(pref)
+                    .and_then(|s| s.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    return Some(u.to_string());
+                }
+            }
+            if let Some(u) = obj
+                .values()
+                .find_map(|s| s.as_str().map(str::trim).filter(|x| !x.is_empty()))
+            {
+                return Some(u.to_string());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_alipan_download_url_supports_regular_and_livp_streams() {
+        let regular = serde_json::json!({ "url": "https://cn-beijing-data.aliyundrive.net/file.pdf" });
+        assert_eq!(
+            extract_alipan_download_url(&regular).as_deref(),
+            Some("https://cn-beijing-data.aliyundrive.net/file.pdf")
+        );
+
+        let livp = serde_json::json!({
+            "url": "",
+            "streamsUrl": {
+                "jpeg": "https://oss.example/photo.jpg",
+                "mov": "https://oss.example/photo.mov"
+            }
+        });
+        assert_eq!(
+            extract_alipan_download_url(&livp).as_deref(),
+            Some("https://oss.example/photo.mov")
+        );
     }
 }
