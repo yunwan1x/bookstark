@@ -1,4 +1,4 @@
-import {core,front,worldDoor,doors,insideHall,height} from './terminal-plan.js';
+import {core,front,curbs,frontLabel,curbDoors,outsideDoorAt,doors,insideHall,height} from './terminal-plan.js';
 import {terminalShell} from './terminal-shell.js';
 import {thresholdExtension,runwayHalfWidth} from './airport-flight.js';
 import {landmarkKit} from './landmark-kit.js';
@@ -65,13 +65,14 @@ function hall(ctx,root,k,plan,H,solid){
  }
  for(const [j,offset] of doors.map(x=>-x).entries()){
   const z=d+offset;
-  for(const y of [0,14.2]){
+  for(const f of curbs){
+   const y=f.y;
    k.box(land-1,y+2.5,z,2,5,14,'#182f3f');
    for(let a=-2;a<=2;a++){
     k.finishBox(glass,land-2.03,y+1.98,z+a*2.54,.10,3.86,2.49,white);
     k.box(land-2.12,y+1.21,z+a*2.54,.05,.104,2.46,'#b4e3e1');
    }
-   k.face(land-2.14,y+4.39,z,12,1.14,panel((j+1)+' 号门    '+(y?'国内出发    DEPARTURES':'到达大厅    ARRIVALS'),'',y?'#145176':'#146559'),-pi/2,true,512);
+   k.face(land-2.14,y+4.39,z,12,1.14,panel((j+1)+' 号门    '+frontLabel(f),y?'DEPARTURES':'ARRIVALS',y?'#145176':'#146559'),-pi/2,true,512);
   }
  }
  k.box(land-3.1,23.8,d,2.81,6,88,charcoal);
@@ -222,13 +223,8 @@ export function airportWorld(ctx,world,ground,map,solid){
   fleet(i?'van':'shuttle',80+i,circle(land-15.6,land-9.1,1119,1341),5.22,114*i);
   service.at(-1).upper=true;
  }
- const entry=[];
- const views={};
- for(const [j,u] of doors.map(x=>-x).entries()){
-  const z=center+u,[x,Z]=at(...worldDoor(j,center)),name='骆岗机场 T2 · '+(j+1)+' 号门',key=j===2?'airportT2':'airportT2Door'+j;
-  entry.push({name,key,x,z:Z,kind:'hubAir',exitYaw:axis.yaw-pi/2,index:j});
-  views[key]={label:name+(j===2?' · 3F 国内出发':' · 1F 到达大厅'),pose:[x,Z,axis.yaw+pi/2,j===2?14.18:0]};
- }
+ const entry=curbDoors(plan),views={};
+ for(const e of entry)views[e.key]={label:e.name,pose:[e.x,e.z,axis.yaw+pi/2,e.curb]};
  for(const [key,name,x,z,turn] of [['airportT2Square','T2 交通中心 · 航站楼全景',land-48,center,pi/2],['airportTower','西区塔台',-145,906,-1.23],['airportTarmac','T2 机坪 · 登机廊桥',-119,1160,-1.28],['airportCargo','航空货站 · 远机位',-90,1890,-2.55],['airportTaxiway','滑行道观景点',-44,661,-1.63]]){
   views[key]={label:'骆岗机场 · '+name,pose:[...at(x,z),axis.yaw+turn]};
  }
@@ -309,9 +305,7 @@ export function airportWorld(ctx,world,ground,map,solid){
   stat.people=n;
  }
  return {views,plan,jets,service,entry,root,stat,update,threshold:land-3.2,door(x,z,level=0){
-   if(Math.abs(level)>.65&&Math.abs(level-14.18)>.7)return;
-   const found=entry.find(e=>Math.hypot(x-e.x,z-e.z)<4.05);
-   return found?{...found,upper:level>13}:undefined;
+   return outsideDoorAt(entry,x,z,level);
   },
   deck(x,z,y,reach=.65){
    const [along,u]=axis.locate(x,z),d=Math.abs(along-center);

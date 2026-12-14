@@ -327,7 +327,12 @@ function __mzUseStreet(target=__mzStreetTarget()){
   else if(target.door.key==='visit-swanTheatre')S9=hefeiTheatre(__mzTHREE,materials,target.door,__mzPerson,__mzAudio);
   else if(target.door.key==='visit-swanTV')S9=broadcastCentre(__mzTHREE,materials,target.door,__mzPerson,__mzAudio);
   else if(target.door.kind==='regional')S9=__mzRegional.enter(target.door,__mzAudio,__mzRailWindow);
-  else if(target.door.kind==='hubAir')S9=terminalTwo(__mzTHREE,materials,target.door,__mzPerson,__mzAudio,{...__mzLuogang.map,city:__mzFlyover});
+  else if(target.door.kind==='hubAir')S9=terminalTwo(__mzTHREE,materials,target.door,__mzPerson,__mzAudio,{...__mzLuogang.map,city:__mzFlyover},door=>{
+    // Return to the curb the passenger actually selected, not their original entrance.
+    qbt();__mzBusExit(door.x,door.z,door.exitYaw);a9=door.curb;
+    w9=door.key;H('place').value=w9;H('status').textContent='已到达 '+door.name;
+    return true;
+  });
   else if(target.door.key==='visit-luogangTerminalDoor')S9=luogangTerminal(__mzTHREE,materials,target.door,__mzPerson,__mzAudio,{...__mzLuogang.map,city:__mzFlyover},__mzMealWallet);
   else if(target.door.kind==='rail')S9=southConcourse(__mzTHREE,materials,target.door,__mzPerson,__mzAudio,
     ()=>clockText(day.minute),__mzEnterSouthMetro,__mzLeaveSouthTransfer,__mzRailWindow());

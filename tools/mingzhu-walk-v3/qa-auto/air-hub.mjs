@@ -21,5 +21,15 @@ await shot('t2-board');await action();console.log('jet',await state());assert.eq
 await page.evaluate(()=>hubs.quick('lounge'));await board();await shot('t2-schedule');
 assert.equal(await page.locator('[data-gate]').count(),17);
 await tap('[data-gate="B03"]');await tick(3,true);assert.equal((await state()).airport.pass,"B03");await action();assert.equal((await state()).airport.gate,"B03");assert.equal((await state()).airport.model,'C919');
-await page.evaluate(()=>hubs.quick('lounge'));await place(0,-159,0,0,6.8);await action();assert.ok(!(await state()).interior);
+await page.evaluate(()=>hubs.quick('lounge'));await place(0,-159,0,0,6.8);
+assert.equal((await state()).prompt,''); // No outside sidewalk on 2F.
+if(!touch)await action();
+assert.ok((await state()).interior);assert.equal((await state()).airport.floor,2);
+await place(11,-136,0,0,6.8);await action();await lift(1);
+await place(45,-159,0,0,0);assert.match((await state()).prompt,/2 号门/);
+await action();assert.ok(!(await state()).interior);assert.ok(Math.abs((await state()).level)<.65);
+await action();assert.equal((await state()).airport.floor,1);assert.equal((await state()).pos[0],45);
+await place(11,-136,0,0,0);await action();await lift(3);
+await place(0,-159,0,0,14.2);await action();assert.ok(!(await state()).interior);
+assert.ok(Math.abs((await state()).level-14.18)<.7);
 assert.deepEqual(errors,[]);console.log('T2 OK',device);

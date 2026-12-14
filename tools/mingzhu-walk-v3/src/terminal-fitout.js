@@ -2,12 +2,12 @@ import {hubFinish,panel,pivot,cloud,steel,charcoal} from './hub-kit.js';
 import {interiorFinish} from './interior-finishes.js';
 import {suitcase} from './airport-boarding.js';
 import {timetable} from './hub-interior.js';
-import {levels,front,fingers,xy,walkway} from './terminal-plan.js';
+import {levels,front,fingers,xy,walkway,terminalFloors} from './terminal-plan.js';
 import {airlineEmblem} from './airport-aircraft.js';
 
 const pi=Math.PI,blue='#103554',gold='#ffc85f',green='#127061',brass='#ae8151',Y=levels[1],Z=levels[2];
 const colors=[green,blue,'#86442d'];
-export const floors=['到达与行李','登机与中转','出发与值机'];
+export const floors=terminalFloors.map(f=>f.label);
 export const lifts=[[-30,-59],[30,-59],[11,-132],[-69,-96],[69,-96]];
 export const claims=[-89,-34,34,89];
 export const stores=['云端咖啡','庐州茶馆','徽州伴手礼','空港书店','旅行便利','贵宾休息室'];
@@ -82,7 +82,7 @@ export function fittings(v,plan,gates){
    for(const u of [-11,11])k.box(u,y+.007,z,.2,.023,3.61,brass);
    k.box(0,y+.006,z,z< -80?174:98,.018,.031,'#c3b7a8');
   }
-  for(const x of [-90,-45,0,45,90])sign(x,y+4.86,-149,13.7,(levels.indexOf(y)+1)+'F    '+floors[levels.indexOf(y)],'↑  中央大厅    |    ↓  地面交通',colors[levels.indexOf(y)]);
+  for(const x of [-90,-45,0,45,90])sign(x,y+4.86,-149,13.7,(levels.indexOf(y)+1)+'F    '+floors[levels.indexOf(y)],y===Y?'↑  中央大厅    |    电梯至 1F 地面交通':y===Z?'↑  国内值机    |    ↓  出发高架':'↑  中央大厅    |    ↓  地面交通',colors[levels.indexOf(y)]);
   for(const [x,z]of lifts){
    k.finishBox(glass,x,y+3.03,z,5.4,6.05,4.6,steel);
    k.finishBox(metal,x,y+2.09,z-2.31,3.72,4.18,.071,'#bec7c2');k.box(x,y+1.9,z-2.36,.09,3.8,.12,charcoal);

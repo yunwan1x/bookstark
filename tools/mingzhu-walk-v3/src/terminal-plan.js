@@ -1,7 +1,33 @@
 // Terminal coordinates use +z towards the runway, x along the departure frontage.
 // All dimensions, including the walkable interior, use metres.
 const pi=Math.PI,abs=Math.abs;
-export const core=-401,front=-162,doors=[90,45,0,-45,-90],levels=[0,6.8,14.2];
+export const core=-401,front=-162,doors=[90,45,0,-45,-90];
+// Fictional Luogang T2. Only modelled levels belong in the lift. A curb
+// needs BOTH an outside landing and an inside door; 2F has neither here.
+// The prototype's separate 4F check-in frontage is not this 3F deck.
+export const terminalFloors=[
+ {y:0,label:'到达与行李',curb:0,exit:'地面交通'},
+ {y:6.8,label:'登机与中转'},
+ {y:14.2,label:'国内出发与值机',curb:14.18,exit:'出发高架'}
+];
+export const levels=terminalFloors.map(f=>f.y);
+export const curbs=terminalFloors.filter(f=>f.curb!=null);
+export const frontLabel=f=>(levels.indexOf(f.y)+1)+'F '+f.label;
+export function curbDoors({at,center,axis}){
+ return curbs.flatMap(f=>doors.map((_,index)=>{
+  const [x,z]=at(...worldDoor(index,center));
+  // Keep all legacy place IDs, in particular airportT2 on the upper deck.
+  const primary=index===2,key=primary&&f.curb?'airportT2':'airportT2Door'+index+(f.curb?'Upper':'');
+  return {key,kind:'hubAir',index,x,z,exitYaw:axis.yaw-Math.PI/2,y:f.y,curb:f.curb,
+   name:'骆岗机场 T2 · '+frontLabel(f)+' · '+(index+1)+' 号门'};
+ }));
+}
+export function outsideDoorAt(entry,x,z,level){
+ return entry.find(e=>Math.abs(level-e.curb)<=(e.curb ? .7 : .65)&&Math.hypot(x-e.x,z-e.z)<4.05);
+}
+export function insideDoorAt(entry,p){
+ return entry.find(e=>e.y===p.y&&Math.hypot(p.x-doors[e.index],p.z-front-2.4)<4);
+}
 export const fingers=[-104,-52,0,52,104].map((deg,i)=>({
  i,a:deg*pi/180,length:[239,218,188,218,239][i],width:21,label:['云','风','星','月','霞'][i]+'廊'
 }));

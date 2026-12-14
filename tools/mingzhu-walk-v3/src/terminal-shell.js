@@ -1,7 +1,7 @@
 import {applyFinish} from './interior-finishes.js';
 import {landmarkKit} from './landmark-kit.js';
 import {hubFinish,panel,cloud,steel,charcoal} from './hub-kit.js';
-import {rim,forecourt,height,xy,doors,front,fingers,levels} from './terminal-plan.js';
+import {rim,forecourt,height,xy,doors,front,fingers,levels,curbs} from './terminal-plan.js';
 const pi=Math.PI,tau=2*pi,ivory='#f7f1df',bronze='#ba8660';
 const daylight='#fffcf2',ice='#a8dce8';
 const N=432,outline=Array.from({length:N+1},(_,i)=>{
@@ -146,9 +146,11 @@ export function terminalShell(ctx,root,v=null){
   const ring=y+.003;
   for(let i=0;i<112;i++)k.rod(...polar(i*tau/112,r,ring),...polar((i+1)*tau/112,r,ring),.085,bronze);
  }
- for(const y of levels)for(const x of doors){
+ for(const {y,exit} of curbs)for(const [i,x] of doors.entries()){
   k.box(x,y+2.13,front+.22,12,4.36,.4,charcoal);
   k.finishBox(glass,x,y+1.94,front+.49,10.41,3.74,.21,steel);
-  k.face(x,y+4.41,front+.58,11.5,1.07,panel('↓  出口   ·   地面交通     EXIT','',charcoal),0,true,448);
+  k.face(x,y+4.41,front+.58,11.5,1.07,panel((i+1)+' 号门    '+exit+'     EXIT','',charcoal),0,true,448);
  }
+ // No physical 2F bridge yet; point back into the hall instead of drawing a door.
+ for(const x of doors)k.face(x,levels[1]+4.41,front+.58,11.5,1.07,panel('⇅  乘电梯至 1F 地面交通','',charcoal),0,true,448);
 }
