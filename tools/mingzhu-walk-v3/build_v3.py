@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.97"
+VERSION = "3.138.100"
 
 
 def replace_once(content, before, after):
@@ -1719,7 +1719,20 @@ if(e===`mingzhuPrimaryHallPreview`){Kbt();return}""")
   }''')
     game = replace_once(game, 'let r=e.getContext(`2d`),i=n.getContext(`2d`),a=(e,t,n,i,a)=>',
         'let r=e.getContext(`2d`,{willReadFrequently:true}),i=n.getContext(`2d`,{willReadFrequently:true}),a=(e,t,n,i,a)=>')
-    game = replace_once(game, 'function F7(e){P7.add(e)', 'function F7(e){e.userData.surveyMesh=true;P7.add(e)')
+    # Shangze Mingzhu A: keep both independent roof ranges and flight meshes.
+    # Only suppress the caps when the existing upper glass is distance-culled.
+    game = replace_once(game, 'i.set(d,[323,220]),t(Yv($v),119.13',
+        'shangzeUpper=d,i.set(d,[323,220]),t(Yv($v),119.13')
+    game = replace_once(game, 'function F7(e){P7.add(e)', '''let shangzeUpper;
+const shangzeCaps=[];
+function syncShangzeCaps(){
+  if(shangzeUpper?.visible===false)for(const cap of shangzeCaps)cap.visible=false;
+}
+function F7(e){e.userData.surveyMesh=true;P7.add(e)''')
+    game = replace_once(game, 'F7(a),r.forEach(e=>e.dispose())', '''if(t==='shangze-mingzhu-roof:11777969'||t==='shangze-mingzhu-roof:9739679')shangzeCaps.push(a);
+        F7(a),r.forEach(e=>e.dispose())''')
+    game = replace_once(game, 'for(let e of N7)xbt(e,viewX,viewZ,overview);',
+        'for(let e of N7)xbt(e,viewX,viewZ,overview);\n    syncShangzeCaps();')
     # Separate registration from visual work. Triangles used as collision
     # shapes (holes, solid roofs) and water shaders stay on the startup path.
     game = replace_once(game, 'l=style;R(i,e,a),t-n>.5&&J7.set(e,t);', '''
@@ -1739,6 +1752,7 @@ const __mzSurvey=surveyStream(e9[H('place').value]??e9.mall??[0,0],(rows,phase)=
   q7.clear();
   Sbt();
   for(let i=first;i<N7.length;i++)xbt(N7[i]);
+  syncShangzeCaps();
 });
 async function hxt(){''')
     game = replace_once(game, 'function $bt(e,t,n){', 'async function $bt(e,t,n){')

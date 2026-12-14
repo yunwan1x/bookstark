@@ -280,7 +280,7 @@ function stationForecourt(ctx,parent,ground,frame,south,solid,furniture){
     rows:[['↑','青色 · 站房约 215 米'],['P3','地下停车场未模拟']]});
   transitBoard(k,group,...go(1.8,10.7),yaw+Math.PI,{title:'南广场 · 出站步行',color:'#905735',
     rows:[['↗','赭色 · 回到南广场'],['◇','广场东侧 · 等候棚']]});
-  transitBoard(k,group,...at(-12.9,-127.2),yaw+Math.PI,{title:'合肥南站 · 北广场',rows:[['↑','铁路进站'],['↖','地铁 4 号线']]});
+  transitBoard(k,group,...at(-12.9,-127.2),yaw+Math.PI,{title:'合肥南站 · 北广场',rows:[['↑','铁路进站'],['→','地铁 4 号线']]});
   k.finish();
   const people=arrivingPeople(ctx,group,ground,routes,8);
   return (p,t)=>{

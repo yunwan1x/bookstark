@@ -163,6 +163,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   if(p.y<0)return transfer.use(walker,lift=>board(toast,lift),toast,()=>audio.playDoorChime());
   if(waitingBus){waitingBus=0;request=null;return true;}
   const [label,kind,s]=here()??[];
+  if(!kind&&p.y===F&&p.z<front+4)toast('4F 没有室外平台。','请乘前厅电梯到 1F 地面或 3F 高架。');
   if(kind==='exit')return leave?.(s)??false;
   if(kind==='lift'||kind==='list')board(toast,s);
   if(kind==='stairs')walker.place(...s);
