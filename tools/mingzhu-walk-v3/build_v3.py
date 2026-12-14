@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.25"
+VERSION = "3.138.26"
 
 
 def replace_once(content, before, after):
@@ -117,6 +117,7 @@ def install_view_controls(game):
 def build_game():
     game = (PREVIOUS / "game.js").read_text()
     imports = """import { createModelLoader, createVehicleDetails } from './models.js';
+import { finishChapel } from './chapel.js';
 import { advanceGait, createCharacterFactory } from './characters.js';
 import { followSpeed, crossingMargin, indicator, routeTurn, yieldCycle } from './traffic-flow.js';
 import { createGameplay as __mzCreateGameplay, makePlateTexture } from './gameplay.js';
@@ -562,18 +563,9 @@ function ip(style=0,child=false,role){
   const [x,z]=entry.geometry.coordinates;
   Z.push([[-8,-13],[8,-13],[8,10],[-8,10],[-8,-13]].map(([a,b])=>nbt(x,z,a,b)));
   e9.chapel=[...nbt(x,z,0,52),h7+Math.PI];
-  const colors={"Aged cornice":14666157,"Carved limestone":15917509,"Courtyard LED":16048044,
-    "Dark granite":7892840,"Dark oak":6703936,"Dusty rose render":13473930,
-    "Evergreen interior":4479556,"Evergreen tips":7574621,"Lead glass":7968417,
-    "Patinated bronze":7826775,Paving:13616052,"Paving accent":10590094,
-    "Planted soil":8548443,"Recess shadows":6841182,"Roof tile":8611681,"Spire tile":5793652};
   const chapel=await __mzLoadAsset('chapel');
   chapel.name='欧风街 · 婚礼堂';
-  chapel.traverse(part=>{
-    if(!part.isMesh)return;
-    part.material.color.setHex(colors[part.material.name]??14340033);
-    part.receiveShadow=part.castShadow=true;
-  });
+  chapel.traverse(finishChapel);
   chapel.rotation.y=h7;
   const box=new Vn().setFromObject(chapel), center=box.getCenter(new N());
   chapel.position.set(x-center.x,K(x,z)-box.min.y,z-center.z);
@@ -2606,7 +2598,7 @@ informed the hand-shaped head, body, footwear, clothes and hair mesh designs.
 The wardrobe sheet supplies the fabric grains. The distant figures are rendered
 from the same stylized 3D meshes and share one lightweight texture.
 """, encoding="utf-8")
-    for name in ("models", "characters", "cartoon-mesh", "cartoon-faces", "cartoon-population", "trees", "traffic-flow", "texture-image", "commercial", "fleet-art", "vehicle-markings", "atmosphere", "district", "journal", "rain", "touch", "retail", "interior-finishes", "indoor-activities", "sams-north-plaza", "warehouse-shopping", "swan-lake", "swan-shore-life", "swan-theatre-plaza", "swan-mobility", "swan-streets", "swan-traffic", "city-surfaces", "transit-frontage",
+    for name in ("models", "chapel", "characters", "cartoon-mesh", "cartoon-faces", "cartoon-population", "trees", "traffic-flow", "texture-image", "commercial", "fleet-art", "vehicle-markings", "atmosphere", "district", "journal", "rain", "touch", "retail", "interior-finishes", "indoor-activities", "sams-north-plaza", "warehouse-shopping", "swan-lake", "swan-shore-life", "swan-theatre-plaza", "swan-mobility", "swan-streets", "swan-traffic", "city-surfaces", "transit-frontage",
                  "ground-finishes", "venue-walk", "venue-cues", "hefei-theatre", "theatre-foyer", "broadcast-centre", "aquarium-room", "aquarium-fauna", "aquatics-room", "runyuan-study", "olympic-stadium", "stadium-approach", "hechai-walk", "hechai-exhibitions",
                  "culture-park", "museum-collection", "museum-models", "museum-interiors", "museum-room",
                  "feicui-lake", "feicui-terrain", "feicui-streets", "player-bike",

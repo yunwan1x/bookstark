@@ -35,6 +35,9 @@ export const WALKS = [
     ['oldTownStreet','淮河路步行街东段'],['oldTownMingjiao','明教寺'],['oldTownLi','李府门楼'],
     ['oldTownNorthOil','北油坊巷'],['oldTownGate','逍遥津南门'],['oldTownPavilion','逍遥阁'],
   ] },
+  { id:'d1-oufeng',name:'从 D1 走到欧风街',radius:3.5,stops:[
+    ['mingzhuD1Guide','明珠广场站 D1 导览'],['oufengDTower','欧风街 · D 区红顶圆塔'],
+  ] },
   { id: 'arcade', name: '欧风街慢走', stops: [
     ['oufengWestPlaza', '欧风街西入口'],
     ['oufengCLink', 'C 区内街'],
@@ -79,30 +82,45 @@ export const SEASON_WALKS = [
     stops:[['oldTownStreet','淮河路步行街东段'],['oldTownMingjiao','明教寺外'],['oldTownGate','逍遥津南门','photo']]},
 ];
 
-// Optional turns on the first game walk, not additional journal stops or
-// street directions. Stay outside the D1 glass, cross on the existing painted
-// band (she, south end of 欧风东街), then go round the north side of the block.
-const fountainTurns=[
+// Both walks share the path round the D1 canopy and across the painted
+// south end of 欧风东街. These are in-game turns, not surveyed directions.
+const d1Turns=[
   [316.8,253.2],[311,253.7,'沿站口向西'],[306.5,250,'绕过站口西端'],
   [305.7,245.6,'接入人行道'],[290,245.6,'沿人行道向西'],
   [240.8,243.08,'欧风东街南口'],[215.3,243.78,'观察来车，走斑马线'],
   [214.4,239,'过街后右转'],[221.7,223.5,'接入西侧步道'],[223.1,141.5,'沿西侧人行道向北'],
+];
+const fountainTurns=[...d1Turns,
   [161,141,'左转绕过楼北侧'],[103,112,'向西北进广场'],[74,100,'绕到观景台南侧'],
   [70.6,89.4]
 ];
+// Do not aim straight at the tower from the end of the original walk:
+// keep west of the street furniture and cross 北海路 on the west arm.
+const oufengTurns=[...d1Turns,
+  [228.3,134,'沿步道右转'],[233.25,126,'顺着弯道向北'],
+  [233.35,114.5,'沿步道直行'],[234.25,108,'沿步道直行'],
+  [239.5,73,'沿欧风东街向北'],[241.25,66,'沿步道稍向右'],
+  [244.4,35,'沿欧风东街向北'],[241.4,16,'靠左走向北海路'],
+  [233,8,'从左侧绕行'],[235,-13,'向北到路边'],
+  [257.28,-17.2,'右转到北海路斑马线'],[257.82,-28,'观察来车，过北海路'],
+  [229.64,-37.34],
+];
 
-export function fountainApproach(x,z){
+export const fountainApproach=(x,z)=>approach(fountainTurns,x,z);
+export const oufengApproach=(x,z)=>approach(oufengTurns,x,z);
+
+function approach(turns,x,z){
   // Project onto the nearest leg so the arrow also works when backtracking.
   // Off this short route, keep the usual destination and its real distance.
   let best=8*8,next;
-  for(let i=1;i<fountainTurns.length;i++){
-    const [a,b]=fountainTurns[i-1],[u,v]=fountainTurns[i];
+  for(let i=1;i<turns.length;i++){
+    const [a,b]=turns[i-1],[u,v]=turns[i];
     const dx=u-a,dz=v-b,len2=dx*dx+dz*dz;
     const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/len2));
     const d=(x-a-t*dx)**2+(z-b-t*dz)**2;
     if(d<best){
       best=d;
-      next=fountainTurns[i+((1-t)**2*len2<.75**2?1:0)];
+      next=turns[i+((1-t)**2*len2<.75**2?1:0)];
     }
   }
   return next?.[2]?next:null;

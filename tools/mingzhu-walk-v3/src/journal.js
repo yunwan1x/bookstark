@@ -1,4 +1,4 @@
-import { WALKS, SEASON_WALKS, walkCheckpoint, fountainApproach } from './district.js';
+import { WALKS, SEASON_WALKS, walkCheckpoint, fountainApproach, oufengApproach } from './district.js';
 import { museumExhibits } from './museum-collection.js';
 
 const STORAGE = 'mingzhu.v3.journal';
@@ -280,7 +280,8 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
     }
 
     const target = track?.route?.stops[track.index];
-    const via=track?.route?.id==='station-square'&&track.index===1 ? fountainApproach(x,z) : null;
+    const leg=track?.index===1 ? track.route?.id : null;
+    const via=leg==='station-square' ? fountainApproach(x,z) : leg==='d1-oufeng' ? oufengApproach(x,z) : null;
     const goal = via ?? (target ? places[target[0]] : track?.site ? [track.site.x, track.site.z] : null);
     walkHud.hidden = !goal || inside;
     halo.visible = Boolean(goal && !inside && !overview);
