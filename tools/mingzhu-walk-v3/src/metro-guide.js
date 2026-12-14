@@ -153,6 +153,7 @@ export function metroControls(system,current,choose,reset){
    const line=node('span',access);if(extra)line.append(node('small',extra));
    if(p.key==='metroC'&&!lift)line.append(node('small','2026 年 7 月接驳公告列此口'));
    if((p.key==='metro'||p.key==='metroD1')&&!lift)line.append(node('small','运营方导引：D1 口前往欧风街'));
+   if(p.key==='tianduStationNortheast')line.append(node('small','游戏导引：沿站棚南侧向西'),node('small','转入山姆南门步道'));
    const ground=metroWalks(state.name).find(w=>w.key===p.key&&w.exit===p.label);
    if(ground&&!lift)line.append(node('small','现实导引：往'+ground.to));
    btn.append(name,line,node('i',chosen?'✓':'›'));

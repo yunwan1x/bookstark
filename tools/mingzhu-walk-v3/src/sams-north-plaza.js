@@ -131,7 +131,9 @@ export function samsNorthPlaza(ctx,scene,ground,solid){
   }
   transitBoard(k,root,1197.15,4.3,Math.PI,{title:'山姆 · 北海路广场',rows:[['↑','开放式环廊'],['↗','经东侧步道至卖场南门']],width:2.24,height:1.17,level:1.49,color:'#3f625a'});
   transitBoard(k,root,1235.6,43.75,-1.30,{title:'步行导览',rows:[['↑','卖场南门 / 天都路站'],['←','北海路 / 环廊']],width:1.87,height:.91,level:1.44,color:'#3d6169'});
-  transitBoard(k,root,1188.0,238.6,.64,{title:'天都路站 · 山姆方向',rows:[['↗','会员商店南门'],['↑','停车场 / 商店入口']],width:1.71,height:.86,level:1.37,color:'#315974'});
+  // Keep the entire sign beside the game's station walk, not across its centre.
+  // Match the post depth to its width so the uprights stay behind the arrow and text.
+  transitBoard(k,root,1190.1,238.6,.39,{title:'山姆经开店 · 游戏示意',rows:[['↑','步行至会员商店南门'],['P','右侧地库车行入口']],width:1.71,height:.86,level:1.37,postDepth:.11,color:'#315974'});
   k.finish();
 
   const people=arrivingPeople(ctx,root,ground,[
