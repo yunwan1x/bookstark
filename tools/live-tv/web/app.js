@@ -931,7 +931,7 @@
     }
   }
 
-  async function playSlotLine(slot, failoverDepth = 0) {
+  async function playSlotLine(slot, failoverDepth = 0, reconnecting = false) {
     if (!slot) return;
     const ch = findChannelById(slot.channelId);
     const isFocused = () => slot.index === state.activeSlot;
@@ -967,7 +967,7 @@
 
     try {
       const resolved = await resolveStreamLine(ch, line, ch.ids, ac.signal);
-      if (runId !== slot.playRunId) return;
+      if (ac.signal.aborted || runId !== slot.playRunId) return;
 
       if (resolved.external) {
         slot.health = 'ok';
@@ -992,9 +992,17 @@
       applyAudioRouting();
 
       let markedPlaying = false;
+      const isCurrent = () => !ac.signal.aborted && runId === slot.playRunId;
+      const playback = LiveTVPlaybackWatch.watch(video, ac.signal, () => {
+        onFailure('直播画面停止更新');
+      });
+      const startupTimer = setTimeout(() => onFailure('直播连接超时'), 25000);
+      ac.signal.addEventListener('abort', () => clearTimeout(startupTimer), { once: true });
+
       const onPlaying = () => {
-        if (markedPlaying || runId !== slot.playRunId) return;
+        if (markedPlaying || !isCurrent()) return;
         markedPlaying = true;
+        clearTimeout(startupTimer);
         hideSlotOverlay(slot);
         slot.health = 'ok';
         slot.telemetry = 'LIVE';
@@ -1004,14 +1012,21 @@
           updatePlayPauseIcon();
         }
       };
-      const onError = () => {
-        if (runId !== slot.playRunId) return;
-        handleSlotFailure(slot, ch, '视频源无法解码或已断流', failoverDepth, runId);
+      const onFailure = (reason) => {
+        if (!isCurrent()) return;
+        const depth = playback.stable ? 0 : failoverDepth;
+        if (playback.started && (!reconnecting || playback.stable)) {
+          playSlotLine(slot, depth, true);
+          return;
+        }
+        handleSlotFailure(slot, ch, reason, depth, runId);
       };
       const attemptPlay = () => {
         video.play().then(() => {
           if (!video.paused && video.readyState >= 2) onPlaying();
-        }).catch(() => {
+        }).catch(error => {
+          if (!isCurrent() || error?.name !== 'NotAllowedError') return;
+          clearTimeout(startupTimer);
           // Autoplay blocked -> mute gracefully and retry
           if (!state.multiSound && slot.index === state.activeSlot) {
             state.prefs.muted = true;
@@ -1021,7 +1036,12 @@
           applyAudioRouting();
           video.play().then(() => {
             if (!video.paused && video.readyState >= 2) onPlaying();
-          }).catch(() => {});
+          }).catch(retryError => {
+            if (!isCurrent() || retryError?.name !== 'NotAllowedError') return;
+            showSlotOverlay(slot, '点击继续播放', '浏览器需要手动开启直播。', {
+              actions: [{ label: '播放', primary: true, onClick: attemptPlay }]
+            });
+          });
         });
       };
 
@@ -1029,16 +1049,30 @@
       video.addEventListener('loadeddata', () => {
         if (!video.paused && video.readyState >= 2) onPlaying();
       }, { once: true, signal: ac.signal });
-      video.addEventListener('error', onError, { once: true, signal: ac.signal });
+      video.addEventListener('error', () => {
+        if (video.error?.code !== MediaError.MEDIA_ERR_ABORTED) onFailure('视频源无法解码或已断流');
+      }, { signal: ac.signal });
 
-      const isHlsUrl = /\.m3u8(\?|$)/i.test(resolved.url) || Boolean(resolved.transform) || !video.canPlayType('application/vnd.apple.mpegurl');
+      const directVideo = /\.(?:mp4|m4v|webm|ogv)(?:[?#]|$)/i.test(resolved.url);
+      const nativeHls = video.canPlayType('application/vnd.apple.mpegurl');
+      const useHls = window.Hls?.isSupported() && !directVideo &&
+        (/\.m3u8(?:[?#]|$)/i.test(resolved.url) || Boolean(resolved.transform) || !nativeHls);
+      let liveStream = false;
+      if (!useHls && !directVideo) {
+        video.addEventListener('durationchange', () => {
+          liveStream ||= video.duration === Infinity;
+        }, { signal: ac.signal });
+      }
+      video.addEventListener('ended', () => {
+        if (liveStream) onFailure('直播流已结束');
+      }, { signal: ac.signal });
 
-      if (window.Hls?.isSupported() && isHlsUrl) {
+      if (useHls) {
         const hls = createHlsInstance(resolved.transform, state.prefs.lowLatency, state.layout > 1);
         slot.hls = hls;
 
         hls.on(window.Hls.Events.MANIFEST_PARSED, (_e, data) => {
-          if (runId !== slot.playRunId) return;
+          if (!isCurrent()) return;
           slot.levels = data.levels || [];
           slot.currentLevel = -1;
           if (isFocused()) renderQualityMenu(slot.levels, -1, slot);
@@ -1046,21 +1080,18 @@
         });
 
         hls.on(window.Hls.Events.LEVEL_SWITCHED, (_e, data) => {
-          if (runId !== slot.playRunId || !hls.levels) return;
+          if (!isCurrent() || !hls.levels) return;
           const lv = hls.levels[data.level];
           if (lv?.height && hls.autoLevelEnabled && isFocused()) {
             $('current-quality-label').textContent = `自动 (${lv.height}P)`;
           }
         });
 
+        hls.on(window.Hls.Events.LEVEL_LOADED, (_e, data) => {
+          liveStream ||= Boolean(data.details?.live);
+        });
         hls.on(window.Hls.Events.ERROR, (_e, data) => {
-          if (runId !== slot.playRunId) return;
-          if (!data.fatal) return;
-          if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError();
-            return;
-          }
-          handleSlotFailure(slot, ch, `流媒体播放失败（${data.details || data.type}）`, failoverDepth, runId);
+          if (data.fatal) onFailure(`流媒体播放失败（${data.details || data.type}）`);
         });
 
         hls.loadSource(resolved.url);
