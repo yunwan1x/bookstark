@@ -258,23 +258,44 @@ function tactileTile(k,x,z,yaw,kind='bar'){
     for(const u of [-.089,0,.089])k.box(x+cs*u,.237,z-sn*u,.023,.017,.267,'#c1a762',yaw);
   }
 }
-function d1Corner(k){
+export function d1Corner(k){
   const steel='#676e68',sand='#c4bda6';
-  k.box(0,1.47,0,1.71,2.38,.15,steel);k.box(0,.23,0,1.87,.26,.54,sand);
-  k.solid(0,0,.92,.27,2.68);
-  k.face(0,1.46,.079,1.61,2.25,(g,w,h)=>{
+  // Mount the game guide on the OUTSIDE of the existing glass pavilion.
+  // Match its long edge (13.92,-7), not a claimed real-world sign position.
+  // Side wall at 2.12 m; stay flush and off the tactile strip farther out.
+  const x=-.34,z=1.89,yaw=Math.atan2(7,13.92)-.32;
+  const face=(y,w,h,paint)=>k.face(x+.03*Math.sin(yaw),y,z+.03*Math.cos(yaw),w,h,paint,yaw);
+  k.box(x,1.47,z,1.71,2.38,.045,steel,yaw);k.box(x,.23,z,1.87,.26,.05,sand,yaw);
+  k.solid(x,z,.935,.03,2.85,yaw);
+  face(1.46,1.61,2.25,(g,w,h)=>{
     g.save();g.scale(w/512,h/720);
     g.fillStyle='#eae9df';g.fillRect(0,0,512,720);g.fillStyle='#253d43';g.fillRect(0,0,512,146);
     g.fillStyle='#f5ca54';g.font='bold 68px sans-serif';g.fillText('D1',23,86);
     g.fillStyle='#eef1e6';g.font='bold 40px sans-serif';g.fillText('明珠广场站',145,74);g.font='18px sans-serif';g.fillText('MINGZHU GUANGCHANG',149,109);
-    g.fillStyle='#749980';g.fillRect(35,210,238,242);g.fillStyle='#d6cdba';g.fillRect(35,478,238,98);
-    g.fillStyle='#c7c5b5';g.fillRect(313,210,165,154);g.fillRect(313,378,165,76);g.fillRect(313,479,165,97);
-    g.fillStyle='#eee9ce';g.fillRect(275,198,34,390);g.fillRect(25,453,461,25);
-    g.fillStyle='#87a8a3';g.beginPath();g.arc(143,328,28,0,Math.PI*2);g.fill();
-    g.fillStyle='#24483c';g.font='bold 28px sans-serif';g.fillText('明珠广场',63,274);g.font='21px sans-serif';g.fillText('音乐喷泉',101,383);
-    g.fillStyle='#534f46';g.fillText('欧风街',60,540);g.fillText('莲花路',320,432);g.fillText('繁华大道',343,474);
-    g.fillStyle='#25616c';g.beginPath();g.arc(259,439,12,0,Math.PI*2);g.fill();g.fillText('D1',212,442);
-    g.font='600 27px sans-serif';g.fillText('街区方位示意',26,188);
+    // North-up game sketch, not a field survey or a promise of a shortcut.
+    // 欧风街 is north of the park: https://www.peopleapp.com/column/30037443575-500002482562
+    // Approximate panel anchors from site-map.json: (145 + .63*x, 339 + .63*z).
+    g.fillStyle='#253d43';g.font='600 26px sans-serif';
+    g.fillText('街区方位 · 游戏示意',26,187);g.fillText('↑ 北',429,187);
+    g.fillStyle='#d5d4c9';g.fillRect(25,206,462,375);
+    g.fillStyle='#fcf8e8';g.fillRect(375,206,34,375);g.fillRect(25,512,462,35);
+    g.fillStyle='#e7c596';g.fillRect(105,211,186,45);
+    g.fillStyle='#a8c8a7';g.fillRect(47,265,211,177);
+    g.fillStyle='#344d41';g.font='bold 27px sans-serif';g.fillText('明珠广场',102,348);
+    g.fillStyle='#276f82';g.beginPath();g.arc(174,383,18,0,Math.PI*2);g.fill();
+    g.fillStyle='#24483c';g.font='bold 21px sans-serif';g.fillText('音乐喷泉',132,430);
+    g.fillStyle='#695439';g.fillRect(59,286,12,12);
+    g.font='600 20px sans-serif';g.fillText('金寨路石门',83,300);
+    g.fillStyle='#534738';g.font='bold 24px sans-serif';g.fillText('欧风街',162,242);
+    g.font='600 21px sans-serif';g.fillText('瑞士酒店',165,483);
+    g.fillText('繁华大道',170,537);g.fillText('莲花路',418,363);
+    g.fillStyle='#184d51';g.fillRect(268,405,98,63);
+    g.fillStyle='#fff';g.font='bold 25px sans-serif';g.fillText('D1',301,432);
+    g.font='bold 19px sans-serif';g.fillText('您在这里',279,457);
+    g.fillStyle='#184d51';g.fillRect(341,468,5,25);
+    for(const [r,c] of [[14,'#184d51'],[8,'#ffce56']]){
+      g.fillStyle=c;g.beginPath();g.arc(344,493,r,0,Math.PI*2);g.fill();
+    }
     g.fillStyle='#315151';g.fillRect(0,603,512,117);g.fillStyle='#eeeedb';g.font='bold 31px sans-serif';g.fillText('7 号线　进站 ↓',28,657);
     g.font='19px sans-serif';g.fillText('LINE 7   /   CONCOURSE B1',29,693);g.restore();
   });
@@ -285,7 +306,7 @@ function d1Corner(k){
   // A small stainless inset at the joint where exit paving meets the forecourt.
   k.box(.86,.227,3.73,2.45,.018,.096,'#6d7471');
   for(let i=0;i<20;i++)k.box(-.25+i*.116,.239,3.73,.034,.008,.064,'#4e5653');
-  k.face(0,2.74,.008,1.60,.22,(g,w,h)=>{
+  face(2.74,1.60,.22,(g,w,h)=>{
     g.fillStyle='#dee2dc';g.fillRect(0,0,w,h);
     g.fillStyle='#254047';g.fillRect(0,h*.78,w,h*.22);
     g.font='bold '+Math.round(h*.54)+'px "Noto Sans CJK SC",sans-serif';
@@ -298,6 +319,155 @@ function d1Corner(k){
     k.solid(x,.03,.27,.05,.84);
   }
 }
+
+// Reuse the v2 stone gate's metre frame (survey/mingzhu-west-gate).
+// The photo shows the park face. Do not mirror its features across the road.
+const gateYaw=Math.atan2(55,43),gateCos=Math.cos(gateYaw),gateSin=Math.sin(gateYaw);
+function westPoint(u,v){
+  return [-132.45+u*gateCos+v*gateSin,-78.6-u*gateSin+v*gateCos];
+}
+const avenueLamps=[[-6.38,13.62],[2.04,14.23],[-6.43,26.9],[1.12,27.38],[-6.71,48.3],[.09,49]];
+function westArcade(k,{T}){
+  // The second shafts are set on the garden side only. Keep the centre
+  // clear: no speculative steps, fence or grade change across the route.
+  const limestone='#e1d3ba',light='#eee1c9',reveal='#b6a487';
+  for(const side of [-1,1]){
+    const x=-2.02+side*3.7,z=8.14;
+    k.box(x,.26,z,.94,.43,.94,limestone);
+    for(const [y,w,h,c] of [[.51,.91,.10,light],[.608,.79,.11,reveal],[2.28,.70,3.28,limestone],
+        [3.84,.78,.083,reveal],[3.96,.86,.16,light],[4.095,.95,.13,limestone]]){
+      k.cyl(x,y,z,w,h,w,c);
+    }
+    k.box(x,4.185,z,1.05,.083,1.05,light);
+    k.solid(x,z,.47,.47,4.22);
+    // Thin arrises and drip courses catch the light without repeating the beam.
+    const outer=-2.02+side*5.08;
+    k.cyl(outer,3.94,z,1.01,.074,1.01,reveal);
+    k.cyl(outer,.622,z,1.10,.10,1.10,light);
+  }
+  for(const [height,span,depth,h,color] of [[4.41,11.08,9.113,.07,reveal],[4.47,11.12,9.14,.055,light],
+      [4.76,11.04,9.11,.041,reveal],[4.815,11.29,9.16,.062,light],[5.014,8.80,8.42,.071,reveal],
+      [5.078,8.87,8.46,.066,light],[5.995,8.80,8.42,.055,reveal]]){
+    k.box(-2.02,height,depth,span,h,.15,color);
+  }
+  // Both faces reuse a single transparent text sprite instead of projecting
+  // the base glyphs into uneven geometry. A small air gap clears the stone.
+  const plate=document.createElement('canvas');plate.width=768;plate.height=128;
+  const ink=plate.getContext('2d');
+  ink.textAlign='center';ink.textBaseline='middle';ink.fillStyle='#66533b';
+  ink.font='700 56px "Noto Sans CJK SC",sans-serif';
+  ink.fillText('明　珠　广　场',384,37,710);
+  ink.font='700 37px serif';ink.fillText('MINGZHU GARDEN',384,96,710);
+  const glyphs=new T.CanvasTexture(plate);glyphs.colorSpace=T.SRGBColorSpace;
+  glyphs.anisotropy=4;
+  const inscription=new T.MeshStandardMaterial({map:glyphs,alphaTest:.42,roughness:.82});
+  for(const side of [-1,1])k.plant(inscription,-2.02,5.63,6.58+side*1.97,6.2,.72,1,'#ffffff',side<0?Math.PI:0);
+  // Each side of the avenue already has three registered lights in v2.
+  // Sleeve those exact posts, with one atlas and one material for all panels.
+  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=512;
+  const g=canvas.getContext('2d');
+  g.fillStyle='#373b3b';g.fillRect(0,0,64,512);
+  g.fillStyle='#ebd393';g.fillRect(6,351,52,155);
+  for(let row=0;row<20;row++)for(let col=0;col<3;col++){
+    const a=col*17+10+row%2*8,b=12+row*17;
+    g.beginPath();g.arc(a,b,(row+col)%3===1?7.2:5.1,0,Math.PI*2);g.fill();
+  }
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  const shade=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffcf87,emissiveIntensity:.04,roughness:.68});
+  for(const [x,z] of avenueLamps){
+    k.box(x,2.02,z,.38,3.87,.32,'#424744');
+    k.box(x,.34,z,.41,.46,.35,'#4e514f');
+    k.box(x,3.91,z,.393,.21,.345,'#404443');
+    for(const side of [-1,1])k.plant(shade,x,2.16,z+side*.164,.345,3.08,1,'#ffffff',side<0?Math.PI:0);
+  }
+  return {update(time,dt,near,weather){shade.emissiveIntensity=weather==='night'?.98:weather==='dusk'?.55:.04;}};
+}
+const [westX,westZ]=westPoint(0,0);
+export const westArcadeSite={key:'mingzhuWestArcade',name:'明珠广场 · 金寨路石门林荫道',
+  x:westX,z:westZ,yaw:gateYaw,spawn:[...westPoint(-2.02,22),gateYaw+Math.PI],build:westArcade};
+
+// Rebuilt Expo Anhui Pavilion, not the original Shanghai footprint.
+// https://ah.sina.com.cn/news/2017-07-28/detail-ifyinvyk1596172.shtml
+// Exterior photo: https://you.ctrip.com/travels/hefei196/4008236.html
+// OSM way/333027581 nodes 0–3 bound the game's entry edge. The orientation,
+// proportions and seal lettering are interpretations, not a measured survey.
+function anhuiWall(k,{T,floor,materials}){
+  const box=(x,y,z,...parts)=>k.box(x,y-floor(x,z),z,...parts);
+  // The three other walls follow the skewed footprint, not an axis-aligned
+  // bounding box. Match each collision strip to its own edge, inside the lot.
+  const corners=[[-19.99,0],[-19.01,-36.11],[21.96,-34.60],[19.99,0]];
+  for(let i=0;i<3;i++){
+    const [x,z]=corners[i],[X,Z]=corners[i+1],yaw=Math.atan2(z-Z,X-x);
+    const u=(x+X)/2+.16*Math.sin(yaw),v=(z+Z)/2+.16*Math.cos(yaw),w=Math.hypot(X-x,Z-z);
+    box(u,5.6,v,w,12.6,.32,'#eae9e3',yaw);
+    box(u,11.87,v,w+.42,.24,.92,'#494e51',yaw);
+    box(u,.11,v,w,.8,.38,'#99958c',yaw);
+    k.solid(u,v,w/2,.16,11.9,yaw);
+  }
+  const roof=new T.BufferGeometry();
+  roof.setAttribute('position',new T.Float32BufferAttribute(corners.flatMap(([x,z])=>[x,11.89,z]),3));
+  roof.setIndex([0,2,1,0,3,2]);roof.computeVertexNormals();
+  k.part(roof,materials.shape,0,0,0,1,1,1,'#606565');
+  box(0,7.05,-.17,40,15.5,.34,'#eeede7');
+  box(0,9.12,.21,40,11.36,.42,'#eeede7');
+  for(const s of [-1,1])box(s*12.14,1.37,.21,15.72,4.14,.42,'#eeede7');
+  k.solid(0,-.17,20,.17,14.8);
+  for(const s of [-1,1])k.solid(s*12.14,.21,7.86,.21,14.8);
+  // A single cut-out plaster skin leaves the working building-life portal intact.
+  const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=380;
+  const g=canvas.getContext('2d');
+  const white=g.createLinearGradient(0,0,0,380);
+  for(const [p,c] of [[0,'#c4c1b6'],[.09,'#f4f2ea'],[.79,'#efede7'],[1,'#c6c2b8']])white.addColorStop(p,c);
+  g.fillStyle=white;g.fillRect(0,0,1000,380);
+  let seed=581;
+  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+  for(let i=0;i<550;i++){
+    g.fillStyle='rgba(92,82,60,.024)';g.fillRect(rand()*1000,rand()*230,1+rand()*6,rand()*149);
+  }
+  for(let i=0;i<6000;i++){
+    g.fillStyle=i%2?'#4e494310':'#ffffff40';g.fillRect(rand()*1000,rand()*380,1.5,1);
+  }
+  g.fillStyle='#6b655e';g.fillRect(0,357,1000,23);
+  for(let i=0;i<29;i++){
+    g.fillStyle=i%3?'#96928b':'#a09d96';g.fillRect(i*35,358,34,21);
+  }
+  // A red seal on the right and a recessed dark wood lattice under the eaves.
+  g.strokeStyle=g.fillStyle='#ad6352';g.lineWidth=1.7;g.strokeRect(905,166,32,87);
+  g.font='bold 25px serif';[...'安徽馆'].forEach((ch,i)=>g.fillText(ch,908,191+i*27));
+  g.fillStyle='#452a24';g.fillRect(698,153,125,205);
+  for(let i=0;i<4;i++){
+    const u=701+i*30;
+    g.fillStyle='#823c2b';g.fillRect(u,157,27,194);
+    g.fillStyle='#382d2c';g.fillRect(u+2,160,23,143);
+    g.fillStyle='#9b563a';
+    for(let a=1;a<4;a++)g.fillRect(u+2+a*5.7,160,1.3,143);
+    for(let a=1;a<16;a++)g.fillRect(u+2,160+a*9,23,1.3);
+  }
+  g.clearRect(393,289,214,91);
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  k.plant(new T.MeshStandardMaterial({map,alphaTest:.5,roughness:.95}),0,7.2-floor(0,.43),.43,40,15.2,1,'#ffffff');
+  const tile='#383e43',stone='#92938f';
+  function eave(x,y,w){
+    box(x,y,.32,w,.22,.99,tile);
+    box(x,y+.17,.30,w+.11,.12,1.14,'#5e6262');
+    box(x,y+.29,.28,w,.14,.48,tile);
+    for(const s of [-1,1])box(x+s*(w/2-.04),y+.33,.28,.12,.53,.54,tile,0,0,-s*.37);
+  }
+  for(const [a,b,top] of [[-20,-11,16],[-11,-2,14.8],[-2,3,15.9],[3,14,17.55],[14,20,16.36]]){
+    if(top>14.8)box((a+b)/2,(14.8+top)/2,.08,b-a,top-14.8,.7,'#eeede7');
+    eave((a+b)/2,top,b-a);
+  }
+  for(const [x,y,w,h] of [[10.42,5.1,5,8.2],[0,4.75,8.56,2.62],[13.25,13.58,1.76,1.8]]){
+    for(const s of [-1,1])box(x+s*(w+.27)/2,y,.48,.27,h+.54,.21,stone);
+    box(x,y+h/2+.14,.48,w,.28,.21,stone);
+    if(x===13.25){
+      box(x,y,.45,w,h,.03,'#668395');box(x,y-h/2-.14,.48,w,.28,.21,stone);
+    }else eave(x,y+h/2+.47,w+1.22);
+  }
+  box(0,4.39,.45,4.25,1.9,.03,'#35434a');
+}
+export const huiyuanAnhuiSite={key:'huiyuanAnhuiWall',name:'徽园 · 世博安徽馆（立面推演）',
+  x:-572.2,z:-307.75,yaw:-Math.atan2(23.7,32.2),spawn:[-584.05,-291.65,2.5066],distance:420,build:anhuiWall};
 
 function overlook(k,ctx){
   const {T,root,seated,floor,materials}=ctx;
@@ -414,7 +584,9 @@ export function lotusLanding(T,materials,scene,ground,sites,clear,survey){
 }
 
 const locations=[
-  {key:'arenaHallDoor',name:'奥体中心体育馆 · 连桥观众入口',x:341.10,z:-1967.8,yaw:.194,level:5,spawn:[342.2,-1962.3,-2.948,5],build:arenaPortal},
+  westArcadeSite,
+  huiyuanAnhuiSite,
+  {key:'arenaHallDoor',name:'合肥体育中心综合体育馆 · 连桥观众入口',x:341.10,z:-1967.8,yaw:.194,level:5,spawn:[342.2,-1962.3,-2.948,5],build:arenaPortal},
   {key:'mingzhuFanClass',name:'明珠广场 · 广场扇舞',x:83,z:97,yaw:0,spawn:[83.8,104.7,-3.02],build:fanExercise},
   {key:'mingzhuPigeons',name:'明珠广场 · 池畔鸽群',x:77,z:85.6,yaw:0,spawn:[78.25,91.1,-2.94],build:plazaPigeons},
   {key:'runyuanParcels',name:'华地润园 · 南门快递柜（游戏布置）',x:615,z:-42.5,yaw:.06,spawn:[615.6,-38.25,-3.01],build:parcelLockers},
@@ -433,7 +605,7 @@ export function createLandmarks({runyuanBlocks,estatePaths,T,scene,ground,regist
     root.name=def.name;root.position.set(def.x,base+(def.level??0),def.z);root.rotation.y=def.yaw;
     const world=(x,z)=>[def.x+cs*x+sn*z,def.z-sn*x+cs*z];
     const floor=(x,z)=>ground(...world(x,z))-base;
-    const solid=(x,z,hw,hd,h)=>register(...world(x,z),hw,hd,h,def.level??0,def.yaw);
+    const solid=(x,z,hw,hd,h,angle=0)=>register(...world(x,z),hw,hd,h,def.level??0,def.yaw+angle);
     const k=landmarkKit(T,materials,root,floor,solid);
     const behavior=def.build(k,{T,root,seated,load,makePlate,floor,materials,coachPlayer,enterArena,media,headlights,audio,sit:(x,z,yaw)=>sit(...world(x,z),yaw+def.yaw)})??{};
     k.finish();scene.add(root);root.visible=false;

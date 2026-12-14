@@ -13,6 +13,9 @@ const lines={
  4:['wave','#da763c','#75b9c5','steel'],
  7:['fan','#d6a436','#edce88','powderCoat']
 };
+// Lines without a researched theme reuse a neutral shell, not another
+// line's architectural identity. Line-colour wayfinding remains separate.
+const neutral=['grid','#667a78','#c6d3d0','acoustic'];
 const special={
  '天鹅湖':['lake','#24568b','#8accdc','steel'],
  '明珠广场':['prism','#2c7589','#ffc684','powderCoat'],
@@ -21,8 +24,8 @@ const special={
  '合肥南站':['arch','#405a6f','#aac4ce','steel']
 };
 export function stationProfile(line,name){
- const seed=seedOf(line+'/'+name),[mode,base,accent,finish]=special[name]??lines[line]??lines[1];
- return {seed,mode,base,accent,finish,line,name,color:metroColors[line],pitch:2.1+seed%4*.18,slats:3+(seed>>>4)%3};
+ const seed=seedOf(line+'/'+name),[mode,base,accent,finish]=special[name]??lines[line]??neutral;
+ return {seed,mode,base,accent,finish,line,name,color:metroColors[line]??'#53636a',pitch:2.1+seed%4*.18,slats:3+(seed>>>4)%3};
 }
 function exitName(title){
  const text=title.replace(/\s/g,'');
@@ -39,6 +42,7 @@ function positionText(door,site){
 function accessPlan(p,doors){
  const {sin,cos,station}=p,dx=station.coords[0]-p.x,dz=station.coords[1]-p.z;
  const seed=seedOf(p.name+'/'+p.key),cross=dx*cos-dz*sin,along=dx*sin+dz*cos;
+ // This is a game-layout choice, not a real accessibility or exit claim.
  const lift=doors.length>2&&doors.at(-1)===p;
  const width=lift?6.14:station.lines.length>1||seed%3===0?5.8:4.24;
  const length=Math.min(9,Math.max(5.7,p.span-p.depth||6.1+seed%3));

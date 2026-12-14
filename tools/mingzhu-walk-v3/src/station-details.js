@@ -2,12 +2,15 @@ import {exitDiagram,doorSignals,platformWayfinding} from './station-wayfinding.j
 import {platformPassengers} from './platform-passengers.js';
 import {stationCirculation} from './station-circulation.js';
 import {stationHall} from './station-hall.js';
+import {stationRestroom} from './station-restroom.js';
 import {stationLift} from './station-lift.js';
 import {landmarkKit,printBoard} from './landmark-kit.js';
 import {interiorContact,interiorFinish} from './interior-finishes.js';
 import {line4Colors,metroLevels} from './metro-ride.js';
 
-const lineColors={1:'#a5424b',2:'#2368a5',3:'#4c8367',4:line4Colors.sign,7:'#986900'};
+import {metroColors,metroLineTitle} from './drive-metro.js';
+
+const lineColors={...metroColors,1:'#a5424b',2:'#2368a5',3:'#4c8367',4:line4Colors.sign,7:'#986900'};
 const museumExit={label:'A',east:true,destination:'文博园西门',hint:'出站后在街区手记开启双馆步行线',detail:'从 A 口出站后向东北走，可到安徽文化博物园西门。街区手记的双馆步行线会接着指路。'};
 const stationName=name=>name.endsWith('站')?name:name+'站';
 
@@ -15,7 +18,7 @@ function routePrint(stops,index,line,hint,[hall,platform]=metroLevels(stops[inde
   return (g,w,h)=>{
     g.save();g.scale(w/800,h/400);
     g.fillStyle='#eaece3';g.fillRect(0,0,800,400);g.fillStyle='#325552';g.fillRect(0,0,800,94);
-    g.fillStyle='#f7f3e9';g.font='bold 44px sans-serif';g.fillText(line+' 号线　游戏停靠图',27,62);
+    g.fillStyle='#f7f3e9';g.font='bold 44px sans-serif';g.fillText(metroLineTitle(line)+'　游戏停靠图',27,62);
     g.font='20px sans-serif';g.textAlign='right';g.fillText('LINE  '+line,768,59);
     const current=stops[index],start=Math.max(0,Math.min(index-2,stops.length-5)),span=stops.slice(start,start+5);
     const gap=665/Math.max(1,span.length-1);
@@ -126,9 +129,10 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     };
   });
   platform.finish();
+  const restroom=stationRestroom(T,materials,root,(x,z,hw,hd,h,active)=>blocked.push({x,z,y:-13,hw,hd,h,active}));
   const crowd=new T.Group();crowd.name='地铁客流';parent.add(crowd);
   const passengers=platformPassengers(T,crowd,materials,makePerson,doors);
-  const concourse=stationHall(T,materials,root,makePerson,playGate,(x,z,hw,hd,h)=>blocked.push({x,z,y:-7,hw,hd,h}));
+  const concourse=stationHall(T,materials,root,makePerson,playGate,(x,z,hw,hd,h,active)=>blocked.push({x,z,y:-7,hw,hd,h,active}));
   const circulation=stationCirculation(T,materials,root,makePerson);
   const lift=stationLift(T,materials,parent,makePerson,playChime);
   const transferSigns=new Map();
@@ -136,17 +140,17 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     const key=station+':'+target;
     if(target&&!transferSigns.has(key)){
         const color=lineColors[target],group=new T.Group(),[hallFloor]=metroLevels(activeStops[activeIndex],activeLine);
-        group.name=`${stationName(station)} · 换乘 ${target} 号线`;parent.add(group);
+        group.name=`${stationName(station)} · 换乘 ${metroLineTitle(target)}`;parent.add(group);
         const signs=landmarkKit(T,materials,group,()=>-7);
-        const heading=printBoard({tag:stationName(station)+'　'+hallFloor,title:`换乘 ${target} 号线`,sub:'换乘通道　/　Transfer',color});
+        const heading=printBoard({tag:stationName(station)+'　'+hallFloor,title:`换乘 ${metroLineTitle(target)}`,sub:'换乘通道　/　Transfer',color});
         signs.box(-14.8,2.40,-3.94,3.8,.80,.13,'#36413d');
         signs.face(-14.8,2.40,-3.865,3.72,.73,heading,0,true,384);
         for(const x of [-16.65,-12.95])signs.box(x,1.29,-3.94,.115,2.57,.21,'#697b72');
         signs.box(-14.8,.021,-2.90,2.94,.026,1.64,color);
-        signs.face(-21.1,2.7,-3.25,3.15,.78,printBoard({tag:hallFloor+' 站厅',title:`换乘 ${target} 号线 →`,color}),-Math.PI/2,true,384);
+        signs.face(-21.1,2.7,-3.25,3.15,.78,printBoard({tag:hallFloor+' 站厅',title:`换乘 ${metroLineTitle(target)} →`,color}),-Math.PI/2,true,384);
         signs.finish();transferSigns.set(key,group);
     }
-    for(const [name,signs] of transferSigns)signs.visible=target>0&&name===key;
+    for(const [name,signs] of transferSigns)signs.visible=!!target&&name===key;
   }
   const showSignal=doorSignals(T,root,materials.unit,doors,playChime);
   function station(line,route,index){
@@ -157,11 +161,12 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     const floors=metroLevels(stop,line),[hallFloor,platformFloor]=floors;
     const isNanyanNorth=stop.surface==='nanyanNorthStationB';
     northHall.visible=isNanyanNorth;
+    restroom.visible=stop.name==='图书馆'&&(line==3||line==4);
     activeExits=stop.exits??(isMingzhu?exits:isMuseum?[museumExit]:[{label:'地面',destination:name+'出口',hint:'按站厅出口标识返回街面'}]);
     activeExits=system?.guide(stop.name,activeExits)??activeExits;
     root.name=name+' · 乘客服务';
     directionBoards(line,name,route,index,lineColors[line]??lineColors[7],floors);
-    concourse.setFloor(hallFloor);circulation.setFloors(floors);lift.setFloors(floors);
+    concourse.setFloor(hallFloor);concourse.setSecurity(isMingzhu);circulation.setFloors(floors);lift.setFloors(floors);
     const streetExit=stop.exits?.find(item=>item.key===stop.surface);
     const brief=isMingzhu?'D1  明珠广场、欧风街':isMuseum?'A 口前往文博园西门':
       streetExit?streetExit.label+' 口  '+streetExit.destination:'随站厅标识出站';
@@ -187,7 +192,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
   const near=(x,y,z)=>Math.abs(y+7)<.25&&x>=-23.35&&x<=-20.44&&z>=-6.48&&z<-4.70;
   const label=x=>x<-21.86?'查询出口':'查询线路';
   const transferNear=(x,y,z)=>Math.abs(y+7)<.25&&Math.abs(x+14.8)<1.9&&z>-4.4&&z<-1.9;
-  return {root,crowd,lift,near,train,label,transfer,station,transferNear,seatClaims:passengers.seats,hall:concourse.update,circulation:circulation.update,blocks:(x,y,z)=>blocked.some(b=>Math.abs(b.y-y)<.3&&Math.abs(b.x-x)<b.hw+.18&&Math.abs(b.z-z)<b.hd+.18),
+  return {root,crowd,lift,near,train,label,transfer,station,transferNear,seatClaims:passengers.seats,hall:concourse.update,circulation:circulation.update,blocks:(x,y,z)=>blocked.some(b=>(!b.active||b.active())&&Math.abs(b.y-y)<.3&&Math.abs(b.x-x)<b.hw+.18&&Math.abs(b.z-z)<b.hd+.18),
     consult(x,toast){if(label(x)==='查询出口'){
       exitPage=(exitPage+1)%activeExits.length;const stop=activeExits[exitPage];drawExit(exitDiagram(stop));
       const title=(stop.label==='地面'?'地面出口':stop.label+(/^[A-Z0-9]+$/.test(stop.label)?' 口':''))+' · '+stop.destination;
@@ -199,5 +204,6 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     const [hallFloor,platformFloor]=metroLevels(stop,activeLine);
     const detail=stop.surface==='metro'?'D1 口通往明珠广场、欧风街。去 B2 站台可从中部下楼，也可在站厅东侧搭乘无障碍电梯。':
       stations+'。从 '+hallFloor+' 站厅可下到 '+platformFloor+' 站台。'+(stop.surface==='museumStationA'?'去文博园从 A 口出站。':'');
-    toast(stationName(stop.name)+' · '+activeLine+' 号线',detail);}};
+    toast(stationName(stop.name)+' · '+activeLine+' 号线',detail+
+      (restroom.visible?'游戏示意：从中间楼梯下到站台，沿原方向走到尽头可进入无障碍卫生间。':''));}};
 }

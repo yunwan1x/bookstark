@@ -1,9 +1,26 @@
 import {landmarkKit} from './landmark-kit.js';
 import {interiorFinish} from './interior-finishes.js';
-import {metroReference,metroColors} from './drive-metro.js';
+import {metroReference,metroColors,metroTerminals} from './drive-metro.js';
+import {strapY,strapZ} from './platform-passengers.js';
 
-export const line4Colors={sign:'#8a491d',display:'#eca267',paint:0xc36a29};
-const standardLevels=['B1','B2'],southLevels={1:['B2','B3'],4:['B2','B4']};
+export const line4Colors={sign:'#8a491d',display:'#eca267',paint:0xe96a24};
+// One reusable fleet factory for every enabled service. Keep line colour
+// separate from evidence about the actual vehicle and lazily allocate shells.
+export function metroFleetRegistry(make, palette={}){
+ const caches=new Map();
+ function activate(line){
+  const id=String(line);
+  if(!caches.has(id)){
+   const fallback=metroColors[id];
+   const paint=Object.hasOwn(palette,id)?palette[id]:fallback?parseInt(fallback.slice(1),16):undefined;
+   caches.set(id,make(paint));
+  }
+  for(const fleet of caches.values())for(const car of fleet)car.root.visible=false;
+  return caches.get(id);
+ }
+ return {activate,get:line=>caches.get(String(line))??[]};
+}
+const standardLevels=['B1','B2'],southLevels={1:['B2','B3'],4:['B2','B4'],5:['B2','B3']};
 export const metroLevels=(stop,line)=>stop?.surface==='southRailMetro'?(southLevels[line]??standardLevels):standardLevels;
 
 const pitch=17.6,inner=.91;
@@ -85,6 +102,58 @@ function lineSevenFurniture({box,cyl},x,side){
     box(end,1.124,edge*.795,.074,1.989,.107,'#eef0e7');
     for(let i=0;i<4;i++)box(end+side*(.069+.046*i),1.133,edge*.724,.026,2.083,.048,'#5b6368');
   }
+}
+
+// Line 4: six-car B2, orange/white exterior and interior photograph (CRRC).
+// https://www.crrcgc.cc/pz/2024-06/12/article_2024061216501381819.html
+// First delivery: 6 priority places per car; USB at the ends (China News).
+// https://www.apdnews.com/post/bcdf3d7
+// The exact seats, sockets and dimensions are fitted to the game's shorter
+// shells, not a surveyed vehicle. One static batch for the whole formation.
+function lineFourCabin(T,materials,root){
+  const group=new T.Group();group.name='4号线 · 活力橙 · 爱心座与车端充电';root.add(group);
+  const {box,finish}=landmarkKit(T,materials,group,()=>0);
+  const orange='#ef732d',silver='#a8b3b9',white='#f3f4ee',doors=[-6,-2,2,6];
+  for(let i=0;i<6;i++)for(const side of [-1,1]){
+    const x=(i-2.5)*pitch;
+    // Mirror the aisle-facing end seats across the centreline. Align each
+    // coloured seat with an actual metroSeat() slot, not with a gangway.
+    for(const [lo,hi] of benches.slice(1,-1)){
+      const step=(hi-lo)/Math.floor((hi-lo)/.48);
+      const seat=x+(side>0?lo+step/2:hi-step/2);
+      box(seat,.577,side*.935,step-.028,.017,.38,orange);
+      box(seat,.507,side*.746,step-.028,.147,.018,orange);
+      box(seat,.785,side*1.083,step-.028,.406,.022,orange);
+    }
+    for(const door of doors)for(const edge of [-1,1]){
+      const at=x+door+edge*.738;
+      box(at,.739,side*.974,.058,.574,.466,orange);
+      box(at,1.058,side*1.061,.052,.092,.292,white);
+      box(at,1.326,side*.759,.035,1.135,.036,silver);
+      box(at,1.874,side*1.012,.034,.042,.53,silver);
+    }
+    // Match the existing loop supports exactly, leaving their grip points free.
+    for(let u=-7.5;u<8;u+=.63)if(doors.every(d=>Math.abs(u-d)>=.78)){
+      box(x+u,(2.32+strapY+.095)/2,side*strapZ,.035,2.32-strapY-.116,.045,orange);
+    }
+    for(const mid of [-7.64,-4,0,4,7.64]){
+      box(x+mid,.675,side*1.408,Math.abs(mid)>6?1.97:2.69,.034,.014,orange);
+    }
+    // Ports sit on the existing gangway wall, not across the central aisle.
+    const end=x+side*(i===(side>0?5:0)?8.708:8.588);
+    box(end,1.146,.964,.036,.196,.17,white);
+    box(end-side*.021,1.146,.964,.016,.12,.117,'#303d42');
+    for(const z of [.94,.988])box(end-side*.031,1.146,z,.008,.015,.032,silver);
+  }
+  finish();
+  // Seat materials are cached across fleets. Replace the two references on
+  // this train only, never recolour the shared material used on Lines 1–3.
+  const seats=root.children.filter(o=>o.material?.userData?.finish==='seatWeave');
+  const originals=seats.map(o=>o.material),shell=interiorFinish(T,'powderCoat',0xcdd3d1);
+  return visible=>{
+    group.visible=visible;
+    seats.forEach((o,i)=>{o.material=visible?shell:originals[i];});
+  };
 }
 
 function cabinFixtures(T,materials,root,lineSeven){
@@ -234,17 +303,25 @@ export function metroDisplay(T,materials,root){
     pose.updateMatrix();panel.setMatrixAt(index++,pose.matrix);
   }
   panel.computeBoundingSphere();
-  return (line,stops,current,next,moving,open)=>{
-    const key=[line,current,next,moving,open].join(',');
+  let showFour;
+  return (line,stops,current,next,moving,open,direction=Math.sign(next-current)||1)=>{
+    const key=[line,current,next,moving,open,direction].join(',');
     if(key===last)return;last=key;
+    if(line===4&&!showFour)showFour=lineFourCabin(T,materials,root);
+    showFour?.(line===4);
     const lineColor=metroColors[line]??'#4e7b63';
     ctx.fillStyle='#1b292e';ctx.fillRect(0,0,512,128);
     ctx.fillStyle=lineColor;ctx.fillRect(0,0,127,128);
-    ctx.fillStyle='#f3eee0';ctx.font='bold 26px sans-serif';ctx.fillText(line+' 号线',14,70,107);
-    const station=open?stops[current]:stops[next]??stops[current];
+    ctx.fillStyle='#f3eee0';ctx.font='bold 26px sans-serif';ctx.fillText(line+' 号线',14,line===4?55:70,107);
+    if(line===4){
+      const destination=metroTerminals(line,stops,[]).at(direction>0?-1:0);
+      ctx.font='20px sans-serif';ctx.fillText(destination?'往 '+destination:'区间车',12,94,104);
+    }
+    const upcoming=next===current?current+direction:next;
+    const station=open?stops[current]:stops[upcoming]??stops[current];
     ctx.fillStyle='#f6e4ad';ctx.font='bold 35px sans-serif';ctx.fillText(station.name,151,93,343);
     ctx.fillStyle='#b5ccbf';ctx.font='22px sans-serif';
-    ctx.fillText(open?'已到站　站台侧开门':moving?'下一站':next===current?'请留意到站提示':'即将发车　下一站',151,39,344);
+    ctx.fillText(open?'已到站　站台侧开门':!stops[upcoming]?'本段终点':moving?'下一站':'即将发车　下一站',151,39,344);
     texture.needsUpdate=true;
   };
 }

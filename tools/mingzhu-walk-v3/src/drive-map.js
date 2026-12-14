@@ -9,11 +9,64 @@ import {driveCanvas,iconFor,featured} from './drive-map-canvas.js';
 const metres=d=>d>=1000?(d/1000).toFixed(2)+' 公里':Math.round(d)+' 米';
 // Indoor shortcuts share the outside entrance for routing only. Teleportation
 // and favorites must retain the original room or floor key.
+const mallRooms=['mallInterior','mallBasement','mallSecond','mallThird','mallFourth','mallFifth','mallSixth','mallCinema','greenParty'];
 const entrances=new Map([
- ...['mallInterior','mallBasement','mallSecond','mallThird','mallFourth','mallFifth','mallSixth','mallCinema','greenParty'].map(key=>[key,'mallGateOne']),
+ ...mallRooms.map(key=>[key,'mallGateOne']),
  ['greenHome','runyuanBlock3'],['airportHall','airportT2'],
  ['olympicHallInside','arenaHallDoor'],['mingzhuPrimaryHallPreview','mingzhuPrimaryEntry']
 ]);
+// Fact cards document the real place without implying that an in-game doorway is surveyed.
+const mallReality={
+ title:'正大广场 · 现实位置',
+ fact:'合肥正大广场位于金寨路与芙蓉路交口。开业资料记载了玻璃栈道和屋顶摩天轮。',
+ scope:'游戏里，金寨路一号门、芙蓉路二号门和三号门都通一楼。门位、商户和动线为模拟。',
+ source:'正大集团 · 2019 年开业公告',
+ url:'https://www.cpgroup.cn/cmscontent/%E9%90%A9%E6%B6%98%E3%81%87%E5%AF%AE%E2%82%AC%E6%B6%93%E6%AE%80%E9%8D%9A%E5%A0%A3%E5%81%89%E5%A7%9D%EF%BD%85%E3%81%87%E9%AA%9E%E5%9E%AE%E6%BA%80%E9%8D%97%E5%BA%A1%E5%83%B5%E7%BC%81%E8%8A%A5%E6%96%81-%E9%8F%84%E5%BA%A3%E5%BD%94%E9%AA%9E%E5%9E%AE%E6%BA%80%E9%8D%9F%E5%97%97%E6%B9%80%E5%A7%9D%E3%83%A5%E5%8F%86%E9%8F%83%E8%B7%BA%E7%9A%BB%E9%8F%82%E6%8B%8C%E7%B9%98%E9%97%83%EF%BF%BD-1034.html'
+};
+// The rooftop is a distinct elevated destination, not another ground entrance.
+const mallFloorGuide={
+ ...mallReality,
+ scope:'游戏里，从一楼乘扶梯下 B1，或乘观光电梯上七楼，经影城到摩天轮露台。门位、商户和动线为模拟。'
+};
+const gymReality={
+ title:'合肥体育中心 · 综合体育馆',
+ fact:'合肥体育中心位于政务新区南部。综合体育馆设计规模约 8000 人，和主体育场、游泳跳水馆分属“一场两馆”。',
+ scope:'游戏从连桥进馆。小地图上黄色条带是看台楼梯，西南侧可回连桥。门位、看台和篮球训练场为模拟，不代表现场开放情况。',
+ source:'国家体育总局 · 合肥奥体中心',url:'https://www.sport.gov.cn/n14471/n14483/n14520/c685235/content.html'
+};
+const hfutReality={
+ title:'合肥工业大学翡翠湖校区 · 现实位置',
+ fact:'校区地址为翡翠路420号，西侧毗邻翡翠湖公园，周边有丹霞路、翡翠路和环湖路。',
+ scope:'校门站位和可进入的室内是游戏示意，不代表现实开放。',
+ source:'合肥工业大学 · 翡翠湖校区',
+ url:'https://fchzhb.hfut.edu.cn/2204/'
+};
+const hfuuReality={
+ title:'合肥大学南艳湖校区 · 现实位置',
+ fact:'学校章程所载校址为锦绣大道99号；学校2026年招生章程另列158号。',
+ scope:'同名地铁站的游戏出入口不是校门，校内通行以学校规定为准。',
+ source:'合肥大学 · 2026年招生章程',
+ url:'https://www.hfuu.edu.cn/zs/66/99/c12158a157337/page.htm'
+};
+const placeRealityCards = new Map([
+ ['nanyanSpringField',{
+  title:'南艳湖西岸 · 春日花田',
+  fact:'2026年3月实景报道记录了阳光大草坪湖边约五亩油菜花。',
+  scope:'游戏按已有岸线和园路做写实推演，边界并非实测，仅春季近景显示。',
+  source:'合新闻 · 西岸油菜花',url:'https://k.sina.cn/article_1856446532_6ea7204402701ynay.html'
+ }],
+ ...[
+  'mall','mallGateOne','mallFurong2','mallFurong3','mallWalk','mallFurongWalk','mallTreeWalk','mallAcrossJinzhai',
+  'mallBuxian','mallHotel','mallHotelTower','mallHotelEscalator','mallEuroRoad','mallEuroFront','mallShopWalk','mallSouthShops',
+  'mallCornerView','mallWheel','mallOfficeView','mediaMallScreen','dailyMall','courier-station-sports-park',
+  'parkingMallB','taxiMall','dailyBus2','sharedCycles15'
+ ].map(key=>[key,mallReality]),
+ ...[...mallRooms,'mallTerrace'].map(key=>[key,mallFloorGuide]),
+ ...['arenaHallDoor','olympicHallInside'].map(key=>[key,gymReality]),
+ ...['feicuiLakeCampus','visit-campusLibrary','hfutStationA','hfutStationB','hfutStationC','hfutStationD'].map(key=>[key,hfutReality])
+]);
+export const placeReality = key => placeRealityCards.get(key)
+ ?? (/^nanyanUniversity(?:[A-Z][0-9]?)?$/.test(key)?hfuuReality:undefined);
 const compact=()=>matchMedia('(max-width:740px) and (orientation:portrait)').matches;
 export function driveMap({simulation,nav,auto,places,city,routes,portals,buildings,shops,select,inside,prepare,go,transfer,ride}){
  const el=id=>document.getElementById('drive-'+id);
@@ -253,6 +306,16 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   const p=local?auto.preview(start,item.entrance??item,start.mode):index&&auto.preview(start,item,'car',index);
   el('choice').hidden=true;el('hint').hidden=true;
   el('destination').textContent=item.text;exitChoices(item);
+  const about=el('reality'),fact=placeReality(item.key);
+  about.hidden=!fact;
+  if(!update)about.open=false;
+  if(fact){
+   about.setAttribute('aria-label',fact.title);
+   el('reality-fact').textContent=fact.fact;
+   el('reality-scope').textContent=fact.scope;
+   const source=el('reality-source');
+   source.textContent=fact.source;source.href=fact.url;
+  }
   const stats=el('stats'),launch=el('start');
   const car=start.mode==='own'||start.mode==='car';
   const action={home:'出门步行',own:'上车并出发',car:'自动驾驶',bike:'自动骑行',foot:'自动步行',preview:'仅预览'}[start.mode];

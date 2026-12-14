@@ -94,7 +94,7 @@ function tvPlaza(ctx,root,ground,solid,paintShore,{x,z,yaw,width},benches,lights
   const [px,pz]=at(-8.82,16.1);
   furnishing.plant(rubber,px,.121,pz,1.76,1.22,1,'#ffffff',yaw,-Math.PI/2);
   furnishing.box(px,1.20,pz,1.56,2.37,.198,'#445b50',yaw);
-  furnishing.face(px+sn*.104,1.73,pz+cs*.104,1.45,1.07,printBoard({tag:'安徽广电中心',title:'参观入口',sub:'接待大厅　↑　湖畔步道',color:'#355b57'}),yaw,true,288);
+  furnishing.face(px+sn*.104,1.73,pz+cs*.104,1.45,1.07,printBoard({tag:'安徽广电新中心',title:'模拟展厅',sub:'游戏场景 · 非实地导览',color:'#355b57'}),yaw,true,288);
   furnishing.solid(px,pz,.83,.18,2.38);furnishing.finish();
   const promenade=[at(-18,22.8),at(-4.5,22.3),at(0,14.2),at(0,8.9)];
   return {at,promenade};

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.10"
+VERSION = "3.138.32"
 
 
 def replace_once(content, before, after):
@@ -117,6 +117,7 @@ def install_view_controls(game):
 def build_game():
     game = (PREVIOUS / "game.js").read_text()
     imports = """import { createModelLoader, createVehicleDetails } from './models.js';
+import { finishChapel } from './chapel.js';
 import { advanceGait, createCharacterFactory } from './characters.js';
 import { followSpeed, crossingMargin, indicator, routeTurn, yieldCycle } from './traffic-flow.js';
 import { createGameplay as __mzCreateGameplay, makePlateTexture } from './gameplay.js';
@@ -260,7 +261,8 @@ import { createCyclists } from './cyclists.js';
 import { createSharedCycles } from './shared-cycles.js';
 import { stationDetails } from './station-details.js';
 import { stationSlabAroundLift } from './station-lift.js';
-import { line4Colors,metroLevels,metroDisplay,metroPassenger,metroSeat } from './metro-ride.js';
+import { line4Colors,metroLevels,metroDisplay,metroPassenger,metroSeat,metroFleetRegistry } from './metro-ride.js';
+import { metroInfillSurface,metroInfillStops,metroInfillTimings,metroConcourseTransfer,metroPortalOrder,metroLineTitle } from './drive-metro.js';
 import { applyFinish,interiorFinish } from './interior-finishes.js';
 import { strapY } from './platform-passengers.js';
 import { gateFence, gateTrees } from './runyuan-gates.js';
@@ -280,6 +282,10 @@ import {busDriver,busPreset} from './bus-driver.js';
     game = replace_once(game,'return n.json()}async function mxt','return loadMap(await n.json())}async function mxt')
     game = "import {loadMap} from './map-paths.js';\n" + game
     game = externalize_textures(game)
+    # The west gate uses the atlas face in landmarks.js. Suppress the old
+    # projected lettering so it cannot clip into or double up on the stone.
+    game = replace_once(game, 'for(let e of[-1,1]){let[t,i]=zl(-2.02,6.58+e*1.84)',
+                              'if(false)for(let e of[-1,1]){let[t,i]=zl(-2.02,6.58+e*1.84)')
     # Keep cheap, merged distant proxies. Detailed bodies share the existing plate,
     # lamp, wheel and articulated door contracts with the traffic actors.
     game = replace_once(game,'function wfe(e=3311710)', '''function commercialKit(){
@@ -557,18 +563,9 @@ function ip(style=0,child=false,role){
   const [x,z]=entry.geometry.coordinates;
   Z.push([[-8,-13],[8,-13],[8,10],[-8,10],[-8,-13]].map(([a,b])=>nbt(x,z,a,b)));
   e9.chapel=[...nbt(x,z,0,52),h7+Math.PI];
-  const colors={"Aged cornice":14666157,"Carved limestone":15917509,"Courtyard LED":16048044,
-    "Dark granite":7892840,"Dark oak":6703936,"Dusty rose render":13473930,
-    "Evergreen interior":4479556,"Evergreen tips":7574621,"Lead glass":7968417,
-    "Patinated bronze":7826775,Paving:13616052,"Paving accent":10590094,
-    "Planted soil":8548443,"Recess shadows":6841182,"Roof tile":8611681,"Spire tile":5793652};
   const chapel=await __mzLoadAsset('chapel');
   chapel.name='欧风街 · 婚礼堂';
-  chapel.traverse(part=>{
-    if(!part.isMesh)return;
-    part.material.color.setHex(colors[part.material.name]??14340033);
-    part.receiveShadow=part.castShadow=true;
-  });
+  chapel.traverse(finishChapel);
   chapel.rotation.y=h7;
   const box=new Vn().setFromObject(chapel), center=box.getCenter(new N());
   chapel.position.set(x-center.x,K(x,z)-box.min.y,z-center.z);
@@ -798,17 +795,20 @@ function K(x,z){
     game = replace_once(game,'a=f9?2600:i<16?(x7?240:420):(x7?460:860)+i;return t.visible=',
         'a=f9?2600:s9< -3260&&t.userData.lakeSkyline?1320+i:i<16?(x7?240:420):(x7?460:860)+i;return t.visible=')
     game = replace_once(game,'keys:[`museumStationA`,`museumStationB`,`museumStationC`]}],Nge=',
-        'keys:[`museumStationA`,`museumStationB`,`museumStationC`]},swanMetroStops[0],{name:"合肥大剧院",surface:"swanTheatreMetro",keys:["swanTheatreMetro"]}],Nge=')
+        'keys:[`museumStationA`,`museumStationB`,`museumStationC`]},swanMetroStops[0],{name:"合肥大剧院",surface:"swanTheatreMetro",keys:["swanTheatreMetro"]},...metroInfillStops(3)],Nge=')
     game = replace_once(game,'Eb=[{name:`工大翡翠湖校区`','Eb=[qingyuanMetro,{name:`工大翡翠湖校区`')
     game = replace_once(game,
         '{name:`南艳湖北`,surface:`nanyanNorthStationD`,keys:[`nanyanNorthStationA`,`nanyanNorthStationB`,`nanyanNorthStationC`,`nanyanNorthStationD`]}',
         'nanyanNorthMetro')
     game = replace_once(game,'keys:[`school168StationA`,`school168StationD`]}],Eb=',
-        'keys:[`school168StationA`,`school168StationD`]},...nanyanMetro],Eb=')
+        '''keys:[`school168StationA`,`school168StationD`]},...nanyanMetro,
+        ...metroInfillStops(7)],Eb=''')
     game = replace_once(game,'7:{stops:Tb,times:[16,15,15,13,16,13],terminal:',
-        '7:{stops:Tb,times:[16,15,15,13,16,13,17,15],terminal:')
+        '7:{stops:Tb,times:[16,15,15,13,16,13,17,15,...metroInfillTimings(7)],terminal:')
     game = replace_once(game,'3:{stops:Eb,times:[16,13,14,17],terminal:',
-        '1:{stops:oldTownMetroStops,times:[18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:swanMetroStops,times:[15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},3:{stops:Eb,times:[15,16,13,14,17,15,14],terminal:')
+        '1:{stops:[...metroInfillStops(1),...oldTownMetroStops],times:[...metroInfillTimings(1),18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:[...botanicMetroStops,...metroInfillStops(2)],times:[20,17,15,18,...metroInfillTimings(2)],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:[...metroInfillStops(4),...swanMetroStops],times:[...metroInfillTimings(4),15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},5:{stops:[...metroInfillStops(5),{name:"合肥南站",surface:"southRailMetro",keys:["southRailMetro"]}],times:metroInfillTimings(5),terminal:["汲桥路","贵阳路"],color:"#407b3b"},6:{stops:metroInfillStops(6),times:metroInfillTimings(6).slice(1),terminal:["青龙岗","龙塘"],color:"#7c518a"},8:{stops:metroInfillStops(8),times:metroInfillTimings(8).slice(1),terminal:["一里井","北城高铁站"],color:"#476c90"},S1:{stops:metroInfillStops("S1"),times:metroInfillTimings("S1").slice(1),terminal:["省中医院西区","新桥2号航站楼"],color:"#855d4c"},3:{stops:Eb,times:[15,16,13,14,17,15,14,...metroInfillTimings(3)],terminal:')
+    game = replace_once(game,'se()[ue].name+`站  ·  `+ae+` 号线`','se()[ue].name+`站  ·  `+metroLineTitle(String(ae))')
+    game = replace_once(game,'ae+` 号线   →   站台 / Platform`','metroLineTitle(String(ae))+`   →   站台 / Platform`')
     # PuZhen Line 7 train reference: yellow triangular grab handles.
     game = replace_once(game,'color:14473936,roughness:.36','color:o?0xf1b833:14473936,roughness:.36')
     game = replace_once(game,'let r=Hge(n,t);return r.root.visible=!1',
@@ -855,11 +855,12 @@ let a=Bb(r,finishStation),o=a.box;''')
         "n.add(new I(Ss(C),applyFinish(__mzTHREE,Py(12699336,.28,!0),'steel')))")
     game = replace_once(game,'n.add(new I(Ss(S),Vge(s)))',
         "n.add(new I(Ss(S),applyFinish(__mzTHREE,Vge(s),'rubberDeck')))")
-    game = replace_once(game,'let re=ne(),ie,ae=7','let re=ne(),ie,swanCars,westCars,oldTownCars,ae=7')
+    game = replace_once(game,'let re=ne(),ie,ae=7',
+        'const fleets=metroFleetRegistry(ne,{1:0xbd454e,2:0x2979b9,3:Nge,4:line4Colors.paint,7:undefined});fleets.activate(7);let ae=7')
     game = replace_once(game,'ae===3&&!ie&&(ie=ne(Nge));for(let e of ae===3?re:ie??[])e.root.visible=!1',
-        'ae===3&&!ie&&(ie=ne(Nge));if(ae===4&&!swanCars)swanCars=ne(line4Colors.paint);if(ae===2&&!westCars)westCars=ne(0x2979b9);if(ae===1&&!oldTownCars)oldTownCars=ne(0xbd454e);for(const fleet of [re,ie,swanCars,westCars,oldTownCars])for(const train of fleet??[])train.root.visible=false')
+        'fleets.activate(ae)')
     game = replace_once(game,'(ae===7?re:ie).entries()',' metroFleet().entries()')
-    game = replace_once(game,'for(let e of[7,3]){let t=e===7?Tb:Eb;', 'for(let e of[7,3,4,2,1]){let t=Pge[e].stops;')
+    game = replace_once(game,'for(let e of[7,3]){let t=e===7?Tb:Eb;', 'for(let e of metroPortalOrder(Pge)){let t=Pge[e].stops;')
     game = replace_once(game,'(je()?`B3 下行厅`:`B1 站厅`)', '(je()?`B3 下行厅`:metroLevels(se()[ue],ae)[0]+` 站厅`)')
     game = replace_once(game,'je()?`← B3 下行厅 / 换乘`:`←  B1 站厅 / 出站`',
         'je()?(ae===7?`← 上至 B1 站厅换乘 3 号线`:`← 经 B1 站厅换乘 7 号线`):`←  `+metroLevels(se()[ue],ae)[0]+` 站厅 / 出站`')
@@ -875,17 +876,16 @@ let a=Bb(r,finishStation),o=a.box;''')
     game = replace_once(game, '0,3.72,-9.25,5.25', '0,3.98,-9.30,4.30')
     game = replace_once(game, 'function Ie(){let t=je(),n=Ae(),a=Me();',
         '''const transferLine=()=>{
-  const active=se()[ue]?.surface;
-  if(active==='swanLibrary')return ae===3?4:3;
-  if(active==='southRailMetro')return ae===1?4:1;
-  return 0;
+  const name=se()[ue]?.name;
+  const next=metroConcourseTransfer(Pge,name,ae,__mzStations?.controls?.preferredTransfer(name,ae));
+  return next==='S1'?next:(Number(next)||0);
 };
-const canTransfer=()=>!ye&&transferLine()>0&&services?.transferNear(pe,me,he);
+const canTransfer=()=>!ye&&!!transferLine()&&services?.transferNear(pe,me,he);
 const hasPassengerServices=()=>!je()&&!Me();
 const liftAvailable=()=>!(ae===3&&je());
 const liftPrompt=()=>liftAvailable()&&!ye?services?.lift.prompt(pe,me,he):'';
 const trip=metroPassenger((title,text)=>__mzGame.showToast(title,text),()=>__mzAudio.playDoorChime());
-const metroFleet=()=>ae===1?oldTownCars:ae===2?westCars:ae===4?swanCars:ae===7?re:ie;
+const metroFleet=()=>fleets.get(ae);
 let passengerSeat=null,services,unloadingTrain;
 function standMetro(){
   he=ye.direction*jb+Math.sign(passengerSeat.z)*.39;passengerSeat=null;
@@ -904,7 +904,7 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
         if(liftPrompt()&&services.lift.interact(pe,me,he))return;
         if(canTransfer()){
           const stop=se()[ue];ae=transferLine();ue=se().findIndex(s=>s.surface===stop.surface);me=kb;pe=-11.4;he=-2.05;ge=Math.PI/2;ve=_e=0;fe=0;We();
-          __mzGame.showToast(stop.name+' · '+ae+' 号线','沿站厅标识前往站台。');return;
+          __mzGame.showToast(stop.name+' · '+metroLineTitle(String(ae)),'沿站厅标识前往站台。');return;
         }if(!ye&&hasPassengerServices()&&services.near(pe,me,he)){services.consult(pe,__mzGame.showToast);return}if(ye){if(Ze())''')
     game = replace_once(game,'function Qe(e){let t=fe+19-Ke(e)', 'function Qe(e){passengerSeat=null;trip.reset();let t=fe+19-Ke(e)')
     game = replace_once(game,'let Ze=()=>ye&&fe>=ye.arrive+.7;',
@@ -2220,7 +2220,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="复核明珠广场、繁华大道和合肥南站乘客动线；修正站台换乘导向、标识色和游戏内外边界。",
+        notes="合肥体育中心综合体育馆：更新连桥门楣与检索名称，馆内小地图标出看台楼梯和连桥出口。门位、看台和场地均为游戏模拟。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"
@@ -2286,6 +2286,12 @@ def main():
         source = (PREVIOUS / "assets" / (name + ".json")).read_bytes()
         if name == "district":
             district = json.loads(source)
+            # A purpose-built Pavilion replaces the generic extrusion, but keeps
+            # its site-map POI and nearby buildings. The scene owns its collider.
+            pavilion = lambda row: row[0] == "building" and str(row[1]) == "333027581"
+            if sum(pavilion(row) for row in district["features"]) != 1:
+                raise ValueError("Missing or duplicate Huiyuan Expo Pavilion footprint")
+            district["features"] = [row for row in district["features"] if not pavilion(row)]
             swan = json.loads((SOURCE / "assets/swan-map.json").read_text())
             district["features"].extend(swan["features"])
             district["roadDetails"].update(swan["roadDetails"])
@@ -2388,6 +2394,8 @@ def main():
                 transit["access"].update(outer.pop("access"))
                 fill["outer"] = outer
             compile_sections(district,report=os.getenv("MZ_ROAD_REPORT"))
+            from pack_swan_in77 import split_swan_in77
+            split_swan_in77(district)
             shutil.copyfile(ROOT / "infill/flight.bin", RELEASE / "assets/hefei-air.bin")
             source = json.dumps(district, ensure_ascii=False, separators=(",", ":")).encode()
         if name == "site-map":
@@ -2592,7 +2600,7 @@ informed the hand-shaped head, body, footwear, clothes and hair mesh designs.
 The wardrobe sheet supplies the fabric grains. The distant figures are rendered
 from the same stylized 3D meshes and share one lightweight texture.
 """, encoding="utf-8")
-    for name in ("models", "characters", "cartoon-mesh", "cartoon-faces", "cartoon-population", "trees", "traffic-flow", "texture-image", "commercial", "fleet-art", "vehicle-markings", "atmosphere", "district", "journal", "rain", "touch", "retail", "interior-finishes", "indoor-activities", "sams-north-plaza", "warehouse-shopping", "swan-lake", "swan-shore-life", "swan-theatre-plaza", "swan-mobility", "swan-streets", "swan-traffic", "city-surfaces", "transit-frontage",
+    for name in ("models", "chapel", "characters", "cartoon-mesh", "cartoon-faces", "cartoon-population", "trees", "traffic-flow", "texture-image", "commercial", "fleet-art", "vehicle-markings", "atmosphere", "district", "journal", "rain", "touch", "retail", "interior-finishes", "indoor-activities", "sams-north-plaza", "warehouse-shopping", "swan-lake", "swan-shore-life", "swan-theatre-plaza", "swan-mobility", "swan-streets", "swan-traffic", "city-surfaces", "transit-frontage",
                  "ground-finishes", "venue-walk", "venue-cues", "hefei-theatre", "theatre-foyer", "broadcast-centre", "aquarium-room", "aquarium-fauna", "aquatics-room", "runyuan-study", "olympic-stadium", "stadium-approach", "hechai-walk", "hechai-exhibitions",
                  "culture-park", "museum-collection", "museum-models", "museum-interiors", "museum-room",
                  "feicui-lake", "feicui-terrain", "feicui-streets", "player-bike",
@@ -2607,7 +2615,7 @@ from the same stylized 3D meshes and share one lightweight texture.
                  "old-town", "old-town-terrain", "old-town-metro", "heritage-architecture", "old-town-venues", "reading-room", "render-budget", "roof-profile",
                  "taxi", "taxi-network", "taxi-world", "roadside", "roadside-sites",
                  "market-mix","frontage-plan","trip-legs","behavior-mods","street-detail-plan","street-details","street-detail-art","city-simulation","land-cover","expressway-kit","toll-plaza","elevated-guide","elevated-signs","district-mods","precinct-kits","estate-kit","home-kit","decor-styles","decor-details","museum-art","museum-catalog","facility-plan","facility-parts","facility-annex","room-surfaces","interior-parts","tenants","shop-counter","city-dispatch","city-race","motor-pool","dispatch-world","city-contracts","toy-catalog","toy-models","toy-shows","home-television","green-party","driver-cabin","car-radio","drive-impact","auto-travel","drive-map","drive-map-canvas","drive-metro","camera-modes","city-kit","building-life","campus","venue-style","special-venue","venue-parts","venue-activities","city-props","city-rooms","building-plan","room-furniture","metro-art","metro-kit","connection-bays","mobility-kit","roaming-traffic","street-navigation","block-activities","street-sound","road-water","parking-garages","intersection-life","daily-life","community-bus","bus-driver","neighborhood-scenes","bridge-weather", "shop-layout", "retail-streets", "shop-signs", "shop-life", "shop-materials", "interiors", "indoor-prints", "fresh-market", "cinema-service",
-                 "neighborhoods", "community-traffic", "community-street", "community-sites", "walk-signal", "landmarks", "landmark-kit", "runyuan-porch", "runyuan-gates", "runyuan-grade", "station-details", "station-lift", "station-hall", "station-circulation", "metro-ride", "bus-cabin", "cycle-bays", "shared-cycles", "sams-worksite", "cyclists", "rider-districts", "rider-routes", "parcel-lockers", "gate-residents", "chess-garden", "platform-passengers", "station-wayfinding", "plaza-pigeons", "plaza-exercise", "construction-lift", "map-paths", "area-atlas", "world-finish", "view-light", "olympic-hall", "street-equipment", "street-equipment-sites", "regional-audio", "bridge-details", "shoreline", "ad-art", "city-media", "venue-room", "venue-doors", "food-menu", "food-orders", "meal-service", "street-locations", "stall-market", "road-furniture", "junction-sites", "junction-signals", "civic-life", "civic-sites", "civic-catalog", "civic-art", "civic-models", "civic-activity", "courier", "courier-streets", "street-families", "place-markers", "order-stops", "street-life", "street-animals", "district-markers", "home-furniture","home-north","home-details","runyuan-home", "runyuan-square", "runyuan-tower", "runyuan-gardens"):
+                 "neighborhoods", "community-traffic", "community-street", "community-sites", "walk-signal", "landmarks", "landmark-kit", "runyuan-porch", "runyuan-gates", "runyuan-grade", "station-details", "station-restroom", "station-lift", "station-hall", "station-security", "station-circulation", "metro-ride", "bus-cabin", "cycle-bays", "shared-cycles", "sams-worksite", "cyclists", "rider-districts", "rider-routes", "parcel-lockers", "gate-residents", "chess-garden", "platform-passengers", "station-wayfinding", "plaza-pigeons", "plaza-exercise", "construction-lift", "map-paths", "area-atlas", "world-finish", "view-light", "olympic-hall", "street-equipment", "street-equipment-sites", "regional-audio", "bridge-details", "shoreline", "ad-art", "city-media", "venue-room", "venue-doors", "food-menu", "food-orders", "meal-service", "street-locations", "stall-market", "road-furniture", "junction-sites", "junction-signals", "civic-life", "civic-sites", "civic-catalog", "civic-art", "civic-models", "civic-activity", "courier", "courier-streets", "street-families", "place-markers", "order-stops", "street-life", "street-animals", "district-markers", "home-furniture","home-north","home-details","runyuan-home", "runyuan-square", "runyuan-tower", "runyuan-gardens"):
         shutil.copyfile(SOURCE / (name + ".js"), RELEASE / (name + ".js"))
     shutil.copyfile(SOURCE / "assets" / "interior-photos.webp", RELEASE / "assets" / "interior-photos.webp")
     shutil.copyfile(SOURCE / "assets" / "street-campaigns.webp", RELEASE / "assets" / "street-campaigns.webp")
@@ -2639,7 +2647,7 @@ from the same stylized 3D meshes and share one lightweight texture.
                         *["./"+p.name for p in modules]],cwd=SOURCE,stdout=subprocess.DEVNULL,check=True)
         # Keep the new catalogs inside the consumer modules. Share the
         # renderer, clock, map and material caches across bundle boundaries.
-        for entry, embedded in (("district-mods","precinct-kits"),("tenants","market-mix"),("building-life","frontage-plan"),("metro-art", "metro-kit"), ("shared-cycles", "mobility-kit"), ("cyclists", "rider-districts"), ("roof-profile", "estate-kit"), ("building-plan", "home-kit"), ("room-furniture", "interior-parts"), ("city-rooms", "facility-annex"), ("cycle-bays", "connection-bays")):
+        for entry, embedded in (("station-details","station-restroom"),("station-hall","station-security"),("district-mods","precinct-kits"),("tenants","market-mix"),("building-life","frontage-plan"),("metro-art", "metro-kit"), ("shared-cycles", "mobility-kit"), ("cyclists", "rider-districts"), ("roof-profile", "estate-kit"), ("building-plan", "home-kit"), ("room-furniture", "interior-parts"), ("city-rooms", "facility-annex"), ("cycle-bays", "connection-bays")):
             files = [SOURCE / (n + ".js") for n in (entry, embedded)]
             extras = {"building-plan":["facility-plan","decor-styles"],
                       "room-furniture":["facility-parts","decor-details"],

@@ -3,7 +3,7 @@ import {airportCabin} from './airport-cabin.js';
 import {airliner} from './airport-aircraft.js';
 import {hallPeople} from './hub-interior.js';
 import {hubFinish,pivot,hubVehicle,cloud} from './hub-kit.js';
-import {core,front,levels,insideHall,doors,xy,rim} from './terminal-plan.js';
+import {core,front,levels,insideHall,doors,xy,rim,walkwayAt,carryOnWalkway} from './terminal-plan.js';
 import {terminalShell,voidRadius,upperEdge} from './terminal-shell.js';
 import {floors,lifts,claims,fittings} from './terminal-fitout.js';
 
@@ -44,6 +44,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map){
  function free(x,z,y){
   if(!insideHall(x,z,1.07)||Math.hypot(x,z)<voidRadius(y)+(y?.45:0))return null;
   if(y===Z&&Math.hypot(x,z)>upperEdge(Math.atan2(x,z))-.52)return null;
+  if(walkwayAt(x,z,y)===null)return null;
   if(blocks.some(b=>b.y===y&&Math.abs(x-b.x)<b.w&&Math.abs(z-b.z)<b.d))return null;
   if(Math.abs(Math.hypot(x,z)-51.5)<5.62)for(let i=0;i<8;i++){
    const [u,d]=xy((i+.5)*pi/4,51.5);if(Math.hypot(x-u,z-d)<3.81)return null;
@@ -190,15 +191,11 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map){
    if(waitingBus){
     waitingBus=Math.max(0,waitingBus-dt);
     if(!waitingBus){enter(request,toast);return;}
-   }else if(!dialog?.open)walker.step(keys,dt);
-   for(const repaint of panels)repaint(time);
-   if(p.y===Y&&Math.hypot(p.x,p.z)>82&&Math.hypot(p.x,p.z)<138){
-    const f=Math.round(Math.atan2(p.x,p.z)/(52*pi/180))*52*pi/180;
-    if(Math.abs(p.x*Math.cos(f)-p.z*Math.sin(f))<1.8&&!p.seated){
-     const dir=Math.cos(p.yaw-f)>0?1:-1;
-     p.x+=Math.sin(f)*dir*dt*1.65;p.z+=Math.cos(f)*dir*dt*1.65;
-    }
+   }else if(!dialog?.open){
+    walker.step(keys,dt);
+    carryOnWalkway(p,dt,free);
    }
+   for(const repaint of panels)repaint(time);
    people=crowd(p,time);
    if(!p.y)for(const {b,x,j} of belts){
     const a=time*.143+j*2*pi/9;b.position.set(x+10.37*Math.cos(a),.93,-94+2.22*Math.sin(a));b.rotation.y=a;

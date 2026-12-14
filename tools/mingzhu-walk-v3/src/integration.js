@@ -1,3 +1,4 @@
+import {alignFanhua} from './street-navigation.js';
 let __mzDistrict,__mzBus,__mzJourney,__mzSwanStreets,__mzTraffic,__mzShelter,__mzRoofSound='',__mzBusLook=0;
 let __mzTaxi,__mzTaxiMap,__mzTaxiLook=0,__mzRoadside;
 let __mzBusDriver,__mzBusHull,__mzRadio;
@@ -516,6 +517,9 @@ function __mzDispatchPlayer(){
 }
 const __mzLookDir=new N();
 async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,swanMap,cultureMap,feicuiMap,qingyuanMap,nanyanMap,luogangMap,southMap,leijieMap,dashuMap,botanicMap,oldMap,buildingLevels,footprints) {
+  // Match route planning to the already constructed B2 roadway, not the
+  // generic surface profiles. Retain the original OSM map as evidence.
+  alignFanhua(roadDetails,S4);
   const sharedRoadDecks=new Set(features.filter(([kind,id,_name,type,level,points])=>
     kind==='road'&&level===1&&!type.startsWith('trunk')&&!type.startsWith('motorway')&&
     points.some(([x,z])=>x>4410||dashuBounds(x,z))&&roadDetails[id]?.bridge==='yes').map(row=>row[1]));
@@ -618,7 +622,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   __mzFlyover.regional=__mzRegional;
   for(const [key,spot] of Object.entries(__mzRegional.views))e9[key]=spot.pose;
   __mzElevated=elevatedSigns(ctx,U,K,__mzNavigation,features,roadDetails,__mzFill.transport,
-    __mzFill.guidance,Sl,__mzExistingToll,(x,z)=>__mzAtlas.waterAt(x,z)||__mzFill.blocked(x,z,0,true));
+    __mzFill.guidance,Sl,__mzExistingToll,(x,z)=>__mzAtlas.waterAt(x,z)||__mzFill.blocked(x,z,0,true),S4);
   Object.assign(__mzFill.transit.stats,__mzElevated.stats);
   await nextWorldTask();
   __mzLoadPct(71,'正在布置湖畔与校园…');
@@ -642,6 +646,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
     parkRoad:features.find(row=>row[1]==='nanyan-road-1305650558-0')[5],
     aimView(x,z,yaw){o9=x;s9=z;u9=a9=0;Q=-.064;H('game-toast').hidden=true;m9.clear();__mzResetView(yaw,Q);}});
   for(const [key,spot] of Object.entries(__mzNanyan.views))e9[key]=spot.pose;
+  for(const [key,,,pose] of metroInfillSurface())e9[key]=pose.slice();
   const gatewayRoads=new Set(['luogang-road-1256891254-0','89905563','1256891255']);
   __mzLuogang=luogangPark(ctx,U,luogangMap,K,{mapFill:R,solid:(...box)=>G.push(box),toast:(...args)=>__mzGame.showToast(...args),
     approachRoads:features.filter(row=>row[0]==='road'&&gatewayRoads.has(row[1])),roadDetails,airportLink});
@@ -1029,6 +1034,8 @@ function __mzInitV3() {
   for(const [key,spot] of Object.entries(__mzQingyuan.views))qingyuanPlaces.append(new Option(spot.label,key));
   const nanyanPlaces=document.createElement('optgroup');nanyanPlaces.label='南艳湖与李宁体育园';
   for(const [key,spot] of Object.entries(__mzNanyan.views))nanyanPlaces.append(new Option(spot.label,key));
+  const binhuPlaces=document.createElement('optgroup');binhuPlaces.label='滨湖新区 · 地铁 7 号线';
+  for(const [key,name] of metroInfillSurface())binhuPlaces.append(new Option(name+'站（非真实口号） · 游戏示意入口',key));
   const luogangPlaces=document.createElement('optgroup');luogangPlaces.label='骆岗公园与原机场';
   for(const [key,spot] of Object.entries(__mzLuogang.views))luogangPlaces.append(new Option(spot.label,key));
   const regionalPlaces=[];
@@ -1067,7 +1074,9 @@ function __mzInitV3() {
   for(const shift of courierShifts) courierPlaces.append(new Option(courierSites[shift.from].name+' · 取餐点','courier-station-'+shift.key));
   const residential=document.createElement('optgroup');residential.label='华地润园 · 楼栋与中庭';
   for(const s of __mzLandmarks.sites){
-    (s.key.startsWith('runyuan')?residential:landmarks).append(new Option(s.name,s.key));
+    const option=new Option(s.name,s.key);
+    if(s.key==='arenaHallDoor')option.dataset.alias='奥体中心体育馆 奥体中心综合体育馆 奥体综合体育馆';
+    (s.key.startsWith('runyuan')?residential:landmarks).append(option);
     if(s.key==='runyuanDoor2')residential.append(new Option('华地润园 · 3 栋北门（201 室）',runyuanEntry.key));
   }
   for(const s of __mzGaragePortals)landmarks.append(new Option(s.name+" · 地下车库取票口",s.key));
@@ -1085,7 +1094,8 @@ function __mzInitV3() {
   const cycles=document.createElement('optgroup');cycles.label='共享单车与电瓶车';
   for(const hub of __mzCycles.hubs)cycles.append(new Option(hub.name+' · 停车区',hub.key));
   place.options[0].after(residential,landmarks,cycles,gardens,shopPlaces);
-  landmarks.append(new Option('奥体中心体育馆 · 篮球训练场','olympicHallInside'));
+  const gymHall=new Option('合肥体育中心综合体育馆 · 篮球训练场','olympicHallInside');
+  gymHall.dataset.alias='奥体中心体育馆 奥体中心综合体育馆 奥体综合体育馆';landmarks.append(gymHall);
   const screens=document.createElement('optgroup');screens.label='街头广告';
   const walkBall=new H9.Ball(.45);
   function walkable(x,z){return Math.abs(Il(x,z,0))<.45&&!B9.intersectionWithShape({x,y:1,z},{x:0,y:0,z:0,w:1},walkBall);}
@@ -1164,8 +1174,18 @@ function __mzInitV3() {
   }
   const {features,roadDetails,footEdges}=__mzWalkLayout;
   const arrivals=[...Object.values(e9),...__mzDoors.shops.map(door=>door.arrival)].filter(p=>!p[3]||Math.abs(p[3])<.65);
+  // Target the rendered pedestrian band instead of crossing the cycle
+  // track to a generic kerb anchor. Only the walkway planner sees these
+  // short guides; they do not modify the road graph or add real exits.
+  const footSites=[],binhuGuides=[];
+  for(const [key,name,street] of metroInfillSurface()){
+    const pose=e9[key],[x,z,yaw]=pose,s=Math.sin(yaw),c=Math.cos(yaw);
+    const strip=[-5,5].map(t=>[x-7.01*s+t*c,z-7.01*c-t*s]);
+    binhuGuides.push(['road',key+'-guide',street+'人行道','footway',0,strip]);
+    footSites.push({key,kind:'transit',name:name+'站（示意）',pose,metro:true,priority:true});
+  }
   __mzWalkLinks=pedestrianLinks({T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson},
-    U,features,roadDetails,footEdges,pedestrianLinkSites(e9,__mzDoors,__mzBus.tour),{
+    U,features.concat(binhuGuides),roadDetails,footEdges,footSites.concat(pedestrianLinkSites(e9,__mzDoors,__mzBus.tour)),{
       ground:K,
       open:(x,z)=>cityBounds(x,z,.48)&&footEdges.free(x,z,.12)&&!__mzAtlas.waterAt(x,z)&&__mzDoorClear(x,z,0),
       fixtureClear(x,z,radius){
@@ -1244,7 +1264,7 @@ function __mzInitV3() {
     const key='infillStreet'+i;
     e9[key]=[x,z,yaw];streets.append(new Option(name+' · 街边',key));
   });
-  place.append(streets,feicuiPlaces,qingyuanPlaces,swanPlaces,culturePlaces,hechaiPlaces,nanyanPlaces,luogangPlaces,southPlaces,...regionalPlaces,leijiePlaces,oldPlaces,oldMetro,dashuPlaces,zooPlaces,botanicPlaces,poolPlaces,westMetroPlaces,taxiPlaces,roadsidePlaces,courierPlaces,racing,motorGroup);place.value=selectedPlace;
+  place.append(streets,feicuiPlaces,qingyuanPlaces,swanPlaces,culturePlaces,hechaiPlaces,nanyanPlaces,binhuPlaces,luogangPlaces,southPlaces,...regionalPlaces,leijiePlaces,oldPlaces,oldMetro,dashuPlaces,zooPlaces,botanicPlaces,poolPlaces,westMetroPlaces,taxiPlaces,roadsidePlaces,courierPlaces,racing,motorGroup);place.value=selectedPlace;
   if(__mzDispatch.state.parked){d9=false;__mzArriveMotorPool('motorPool-home');}
   const fun=document.createElement('optgroup');fun.label='玩具与小家';
   fun.append(new Option('正大广场 1F · 绿光派对玩具店','greenParty'),new Option('华地润园 · 3 栋 201 家中','greenHome'));
@@ -2593,10 +2613,10 @@ function __mzInitAccess(select){
   for(const [key,x,z] of [['metro',324.24,244.92],['metroA',459.48,246],['metroB',459,299.88],['metroC',314.76,299.64]])roofs.set(key,[x,z]);
   const stationLines=new Map();
   for(const [id,route] of Object.entries(Pge))for(const stop of route.stops){
-    const list=stationLines.get(stop.name)??[];list.push(id+'号线');stationLines.set(stop.name,list);
+    const list=stationLines.get(stop.name)??[];list.push(metroLineTitle(id));stationLines.set(stop.name,list);
   }
   const seen=new Set();
-  for(const line of [7,3,4,2,1])for(const [index,stop] of Pge[line].stops.entries()){
+  for(const line of metroPortalOrder(Pge))for(const [index,stop] of Pge[line].stops.entries()){
     for(const key of new Set([stop.surface,...stop.keys,...(stop.exits??[]).map(e=>e.key)])){
       if(seen.has(key)||!e9[key]||key==='metroD1')continue;
       seen.add(key);
@@ -2649,7 +2669,7 @@ function __mzRunLift(entry,up){
   m9.clear();__mzAudio.playDoorChime();
   const label=metroLevels(Pge[entry.line].stops[entry.index],entry.line)[0];
   const panel=H('entry-lift');
-  panel.querySelector('strong').textContent=entry.name+'  ·  '+entry.line+' 号线';
+  panel.querySelector('strong').textContent=entry.name+'  ·  '+metroLineTitle(entry.line);
   panel.querySelector('small').textContent=up?'↑  返回地面':'↓  前往 '+label+' 站厅';
   panel.querySelector('b').textContent=up?label:'1F';
   const passage=entry.viaLift?null:metroPassage(__mzTHREE,__mzNeighborhoods.materials,entry,up,

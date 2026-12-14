@@ -15,6 +15,37 @@ const hasSeat=index=>Math.abs(index)<=15&&index%8!==0;
 export const arenaEntry={x:-8.6,z:10.5,yaw:Math.atan2(8.6,12.43-10.5)};
 export function arenaExitAt(x,z){return x> -10.03&&x< -8.32&&Math.abs(z-arenaEntry.z)<1.52;}
 
+// Game wayfinding only. Keep the floor, stair edges and return point aligned
+// with the playable hall, not a real venue seating chart or exit plan.
+export function drawArenaMap(g,x,z,yaw){
+  const px=v=>98+5*v;
+  g.save();
+  g.fillStyle='#20383e';g.fillRect(0,0,196,196);
+  g.fillStyle='#415a5a';g.fillRect(10,px(-maxZ),176,10*maxZ);
+  g.fillStyle='#956a44';g.fillRect(px(-7.5),px(-14),75,140);
+  g.lineWidth=1.3;g.strokeStyle='#f5e8cd';g.strokeRect(px(-7.5),px(-14),75,140);
+  g.beginPath();g.moveTo(px(-7.5),98);g.lineTo(px(7.5),98);g.stroke();g.beginPath();g.arc(98,98,9,0,Math.PI*2);g.stroke();
+  for(const side of [-1,1])g.strokeRect(px(-2.45),px(side*14),24.5,-side*29);
+  g.textAlign='center';g.textBaseline='middle';g.font='bold 12px sans-serif';
+  for(const side of [-1,1]){
+    const left=px(side<0?-end:start),width=5*(end-start);
+    g.fillStyle='#2b5064';g.fillRect(left,px(-maxZ),width,10*maxZ);
+    for(const [i,aisle] of aisles.entries()){
+      g.fillStyle='#e3bd65';g.fillRect(left,px(aisle-halfAisle),width,10*halfAisle);
+      g.fillStyle='#fff';g.fillText((side<0?'A':'B')+(i+1),left+width/2,px(aisle)-12);
+    }
+  }
+  g.fillStyle='#f4f4e8';g.fillText('综合体育馆 · 游戏导览',98,15,134);
+  const ex=px(arenaEntry.x),ez=px(arenaEntry.z);
+  g.fillStyle='#86ebca';g.fillRect(ex-5,ez-7,6,14);g.fillRect(ex-4,ez,3,180-ez);
+  g.fillRect(ex-4,179,11,3);g.fillText('连桥出口',ex+35,181,54);
+  const u=px(x),v=px(z);
+  g.translate(u,v);g.rotate(-yaw);
+  g.beginPath();g.moveTo(0,9);g.lineTo(-5,-5);g.lineTo(0,-3);g.lineTo(5,-5);g.closePath();
+  g.fillStyle='#fff283';g.strokeStyle='#152733';g.lineWidth=1.6;g.fill();g.stroke();
+  g.restore();
+}
+
 export function standsFloor(x,z){
   const d=Math.abs(x);
   if(d>17.54||Math.abs(z)>maxZ)return null;

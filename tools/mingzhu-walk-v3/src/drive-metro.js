@@ -6,6 +6,13 @@ export const metroColors={1:'#c5364e',2:'#166bc1',3:'#08795c',4:'#bd510b',5:'#40
 export const metroVerifiedDate='2026-12-14';
 export const metroLineIds=Object.freeze(['1','2','3','4','5','6','7','8','S1']);
 export const metroLineTitle=id=>id==='S1'?'S1线':id+'号线';
+// Existing portal priority stays stable; added lines take their normal ID
+// and share the same ground interaction, including alphanumeric services.
+export function metroPortalOrder(routes){
+ const fallback=['7','3','4','2','1',...metroLineIds];
+ return [...new Set([...fallback,...Object.keys(routes)])].filter(id=>routes[id])
+  .map(id=>/^\d+$/.test(id)?Number(id):id);
+}
 export const metroReference=Object.freeze(Object.fromEntries(Object.entries({
   1:'九联圩|丙子铺|万年埠|万达城|云谷路|金斗公园|塘西河公园|紫庐|滨湖会展中心|高王|骆岗|南站南广场|合肥南站|望湖城|葛大店|秋浦河路|朱岗|合工大南区|包公园|大东门|明光路|长淮|合肥火车站|瑶海公园|兴华苑|张洼',
   2:'南岗|桂庄|汽车西站|振兴路|蜀山西|大蜀山|天柱路|科学大道|十里庙|西七里塘|五里墩|三里庵|安农大|三孝口|四牌楼|大东门|三里街|东五里井|东七里|漕冲|东二十埠|龙岗|王岗|三十埠|三十埠东|祥和|桂王|对河|店埠河|排头|肥东站|和睦湖|马桥|南沙河|撮镇',
@@ -17,6 +24,137 @@ export const metroReference=Object.freeze(Object.fromEntries(Object.entries({
   8:'一里井|杏林|庐阳经开区|六中菱湖校区|荷塘路|双凤|金梅路|梅冲湖|北城世纪城|双墩|省立医院北区|北城高铁站',
   S1:'省中医院西区|合肥西站|庐州公园|大杨|岗集|未来大科学城|长兴湖|未来湖|迎宾大道|新桥2号航站楼',
 }).map(([key,text])=>[key,Object.freeze(text.split('|'))])));
+
+// key, public name, approach street, game pose, station-area label, simulated travel seconds.
+// The road-facing game pose is shared by the ground marker, exit and walking apron.
+// OSM station centres are not real exit coordinates; see qa-auto/metro-binhu-surface.mjs.
+const demoPortal=(key,name,street,x,z,yaw,t=18,destination=street)=>Object.freeze([key,name,street,
+ Object.freeze([x,z,yaw]),destination,t]);
+const northYanLakePortal=demoPortal('northYanLakeMetro','北雁湖','习友路',-6600.70,-4672.15,3.139683);
+const honggangPortal=demoPortal('honggangMetro','洪岗','望江西路',370.84,-5939.48,3.022123);
+const xiqilitangPortal=demoPortal('xiqilitangMetro','西七里塘','潜山路',305.44,-8131.59,-1.534013);
+const sanxiaokouPortal=demoPortal('sanxiaokouMetro','三孝口','金寨路',4570.44,-9101.09,1.694618);
+const thirdHospitalPortal=demoPortal('thirdHospitalMetro','市第三医院','宿松路',4055.17,-5483.90,-1.680077);
+const hefeiWestPortal=demoPortal('hefeiWestMetro','合肥西站','潜山路',887.12,-10279.52,-2.178763,18,'潜山路 · 合肥西站片区');
+const haitangPortal=demoPortal("haitangMetro","海棠","蒙城路",4782.66,-12018.93,-1.551834,18,"蒙城路 · 临泉路");
+const yilijingPortal=demoPortal("yilijingMetro","一里井","阜阳路",5676.2,-12077.66,1.668278,18,"阜阳北路 · 临泉路");
+const linghuCampusPortal=demoPortal("linghuCampusMetro","六中菱湖校区","清河路",4063.43,-16779.88,-2.950724,18,"清河路 · 太和路");
+const ziluPortal=Object.freeze(['ziluMetro','紫庐','紫云路',Object.freeze([7143.96,4164.81,-3.139847]),'紫云路 · 庐州大道',17]);
+export const metroInfillPortals=Object.freeze({
+ '1':Object.freeze([
+  ziluPortal,
+  Object.freeze(['binhuExpoMetro','滨湖会展中心','庐州大道',Object.freeze([7066.11,2669.84,-1.571142]),'庐州大道 · 滨湖会展中心',18]),
+  Object.freeze(['gaowangMetro','高王','青海路',Object.freeze([6049.66,685.67,-1.567071]),'青海路 · 高王',18]),
+  Object.freeze(['luogangMetro','骆岗','青海路',Object.freeze([6046.51,-457.31,-1.567971]),'青海路 · 骆岗',17]),
+  Object.freeze(['southSquareMetro','南站南广场','站旁支路',Object.freeze([6089.75,-1588.74,-1.615583]),'南站南广场 · 站旁支路',16])
+ ]),
+ '2':Object.freeze([
+  xiqilitangPortal,
+  demoPortal('wulidunMetro','五里墩','青阳路',1315.73,-7972.05,-1.574188,17,'青阳路 · 长江西路'),
+  demoPortal('sanlianMetro','三里庵','官亭路',2724.52,-8476.61,-1.351081,20,'官亭路 · 三里庵商圈'),
+  demoPortal('annongdaMetro','安农大','霍山路',3555.11,-8879.14,1.930051,17,'霍山路 · 安徽农业大学方向'),
+  sanxiaokouPortal
+ ]),
+ '3':Object.freeze([
+  demoPortal('adminCentreMetro','市政务中心','潜山路',457.52,-4704.31,1.599834),honggangPortal,
+  demoPortal('nudtMetro','国防科技大学','潜山路',344.27,-6855.45,-1.543559),
+  xiqilitangPortal,
+  demoPortal('nanxinzhuangMetro','南新庄','潜山路',278.18,-9209.56,-1.544585),hefeiWestPortal,
+  demoPortal("xinghuacunMetro","杏花村","临泉路",1733.31,-11350.24,-2.249039),
+  demoPortal("siquanqiaoMetro","四泉桥","临泉路",2770.77,-11980.74,-3.121742),
+  demoPortal("zhengheMetro","郑河","临泉路",3843.14,-11947.7,0.020188),
+  haitangPortal,
+  yilijingPortal,
+ ]),
+ '4':Object.freeze([
+  northYanLakePortal,
+  demoPortal('yulanRoadMetro','玉兰大道','习友路',-4899.34,-4679.01,3.084116),
+  demoPortal('jinguiMetro','金桂','习友路',-3766.99,-4114.26,-.420025),
+  demoPortal('liushutangMetro','柳树塘','习友路',-2718.14,-3654.02,2.647858)
+ ]),
+ '5':Object.freeze([
+  demoPortal("jiqiaoRoadMetro","汲桥路","汲桥路",3399.36,-17959.52,0.185753),
+  linghuCampusPortal,
+  demoPortal("linghuParkMetro","菱湖公园","丽水路",4160.75,-15335.54,-1.357816),
+  demoPortal("beiwulijingMetro","北五里井","蒙城路",4520.47,-13182.45,-1.352127),
+  haitangPortal,
+  demoPortal("baishuibaMetro","白水坝","蒙城路",4797.79,-11201.64,-1.553689),
+  demoPortal("xinghuaParkMetro","杏花公园","阜南路",4854.71,-10212.53,-.082119),
+  sanxiaokouPortal,
+  demoPortal("daoxianglouMetro","稻香楼","芜湖路",4386.12,-7809.01,-0.121484),
+  demoPortal("ustcEastMetro","中国科大东区","宿松路",4340.37,-6967.24,1.629026),
+  thirdHospitalPortal,
+  demoPortal('xiuningRoadMetro','休宁路','休宁路',3967.21,-4388.77,-.172615),
+  demoPortal('lingdatangMetro','凌大塘','南二环路辅路',4656.05,-3968.92,3.079506),
+  demoPortal('wanghuWestMetro','望湖城西','庐州大道',5770.22,-3358.61,-.923264)
+ ]),
+ '6':Object.freeze([
+  northYanLakePortal,
+  demoPortal('kaifuTempleMetro','开福寺','望江西路',-4031.55,-5877.21,3.138608),
+  demoPortal('mengchengMetro','梦城','望江西路',-2349.71,-5981.44,-3.075024),
+  demoPortal('songyinqiaoMetro','松荫桥','怀宁路',-529.86,-6055.91,-1.539117),
+  honggangPortal,
+  demoPortal('lujunBingzhongMetro','陆军兵种大学','望江西路',1807.27,-5772.78,3.007393,18,'望江西路 · 东至路'),
+  demoPortal('nanqiliMetro','南七里','肥西路',2884.94,-5640.75,1.316472,18,'望江西路 · 肥西路'),
+  thirdHospitalPortal
+ ]),
+ '7':Object.freeze([
+  Object.freeze(['yaosuMarketMetro','要素大市场','南京路',Object.freeze([5540.47,3190.64,-.07255]),'南京路 · 徽州大道',18]),
+  Object.freeze(['binhuHospitalMetro','滨湖医院','紫云路',Object.freeze([6060.93,4228.04,-.003296]),'紫云路 · 广西路',18]),
+  ziluPortal,
+  Object.freeze(['songshanRoadMetro','嵩山路','紫云路',Object.freeze([8302,4164.36,-3.141593]),'紫云路 · 嵩山路',18]),
+  Object.freeze(['heritageHallMetro','省文化和非遗馆','紫云路',Object.freeze([9186.97,4232.99,-.001343]),'紫云路 · 滨湖文化片区',17])
+ ]),
+ 8:Object.freeze([
+  yilijingPortal,
+  demoPortal("xinglinMetro","杏林","阜阳路",5324.48,-13826.7,-1.421354,18,"阜阳北路 · 灵璧路"),
+  demoPortal("luyangZoneMetro","庐阳经开区","阜阳路",4945.55,-16012.76,-1.326853,18,"阜阳北路 · 耀远路"),
+  linghuCampusPortal,
+ ]),
+ S1:Object.freeze([
+  demoPortal('tcmWestMetro','省中医院西区','青阳路',1357.84,-9344.39,1.570052),
+  hefeiWestPortal,
+  demoPortal('luzhouParkMetro','庐州公园','黄桂路',-414.60,-12386.61,1.619967,20,'黄桂路 · 庐州公园'),
+  demoPortal('dayangMetro','大杨','站旁支路',-1440.15,-15644.10,2.235571,24,'四里河路片区 · 站旁支路'),
+  demoPortal('gangjiMetro','岗集','站旁支路',-3528.38,-18353.88,2.394096,24,'合淮路片区 · 站旁支路')
+ ])
+});
+// A transfer can reference one shared surface entrance from several lines.
+// Install and draw that entrance once per key, not once per line.
+export const metroInfillSurface=()=>[...new Map(Object.values(metroInfillPortals).flat().map(row=>[row[0],row])).values()];
+export const metroInfillTimings=id=>(metroInfillPortals[id]??[]).map(row=>row[5]);
+export function metroInfillStops(id){
+ return (metroInfillPortals[id]??[]).map(([key,name,street,_,destination])=>({
+  name,surface:key,keys:[key],exits:[{key,label:'示意入口',destination:destination??street,east:false,z:0,
+   hint:'游戏示意出入口',detail:'游戏乘降入口；不是现实口号或实测门位。'}]
+ }));
+}
+
+// Stations supported by the shared concourse transfer interaction. A pair is
+// not enabled until both physical in-game lines actually serve that name.
+export const metroConcoursePairs=Object.freeze({
+ '图书馆':Object.freeze(['3','4']),
+ '合肥南站':Object.freeze(['1','4','5']),
+ '紫庐':Object.freeze(['1','7']),
+ '北雁湖':Object.freeze(['4','6']),
+ '洪岗':Object.freeze(['3','6']),
+ '合肥西站':Object.freeze(['3','S1']),
+ '西七里塘':Object.freeze(['2','3']),
+ '三孝口':Object.freeze(['2','5']),
+ '市第三医院':Object.freeze(['5','6']),
+ '海棠':Object.freeze(['3','5']),
+ '一里井':Object.freeze(['3','8']),
+ '六中菱湖校区':Object.freeze(['5','8'])
+});
+export function metroTransferOptions(name,current,serves){
+ const ids=metroConcoursePairs[name],line=String(current);
+ return ids?.includes(line)?ids.filter(id=>id!==line&&serves(id,name)):[];
+}
+export function metroConcourseTransfer(routes,name,current,preferred){
+ const options=metroTransferOptions(name,current,(id,stop)=>routes[id]?.stops?.some(s=>s.name===stop));
+ const next=options.includes(String(preferred))?String(preferred):options[0];
+ return next??0;
+}
 
 export function metroOperatingStations(operating=metroReference){
  const stations=new Map();
@@ -68,9 +206,38 @@ export function metroOperatingStopCount(line,from,to){
  const a=stations?.indexOf(from)??-1,b=stations?.indexOf(to)??-1;
  return a>=0&&b>=0?Math.abs(a-b):null;
 }
+// Public walking references, not extra destinations in the rail graph. The
+// campus has two adjacent stations; never infer a letter from an old number.
+const hfutGuide=new Map([
+ ['大学城北',[
+  {key:'universityNorthStationC',exit:'C',to:'合工大翡翠湖校区北门',short:'合工大北门',
+   source:'https://jjxy.hfut.edu.cn/2024/0702/c9048a305174/page.htm',sourceName:'合工大经院 · 开放日交通'},
+  {key:'universityNorthStationA',exit:'A',to:'铜冠广场2号楼 · 合肥经开富茂国际酒店',short:'铜冠广场',
+   source:'https://ci.hfut.edu.cn/info/1063/16614.htm',sourceName:'合工大计算机与信息学院 · 酒店交通'}
+ ]],
+ ['工大翡翠湖校区',[
+  {key:'hfutStationC',exit:'C',to:'合工大翡翠湖校区东南门',short:'合工大东南门',
+   source:'https://www.amap.com/place/B0FFH4AAQF',sourceName:'高德地图 · 校区东南门'}
+ ]]
+]);
+export function metroWalks(name,term=''){
+ const walks=hfutGuide.get(name);
+ if(!walks)return [];
+ const q=term.replace(/\s/g,'').replace('合肥工业大学','合工大');
+ if(hfutGuide.has(q)&&q!==name)return [];
+ return q?walks.filter(w=>w.to.includes(q)||w.short.includes(q)):walks;
+}
 // Keep published circulation separate from the game's simplified rooms.
 export function auditedStationFlow(name,line){
  const id=String(line);
+ const walks=metroWalks(name);
+ if(id==='3'&&walks.length){
+  const north=name==='大学城北';
+  return {title:name+'站 · '+walks[0].short+'方向',steps:[name+'站下车','按站内导向从 C 口出站','步行往'+walks[0].to],
+   verified:north?'校方交通指引把北门与大学城北站对应。开放日指引从 C 口步行到校；A 口是另一路线，往铜冠广场 2 号楼。':'校方指引从本站去东南门。高德公开门址标注从本站 C 口步行前往。',
+   limit:'只核对地面去向，不代表校门开放。游戏通道长度和直梯位置均为模拟。',
+   source:'https://wlxy.hfut.edu.cn/info/1047/3927.htm',sourceName:'合工大物理学院 · 两站与校门',references:walks};
+ }
  if(name==='繁华大道'&&(id==='3'||id==='7')){
   const other=id==='7'?'3':'7';
   return {title:'3 / 7 号线 · 经站厅换乘',steps:[id+' 号线站台','上行回站厅换乘层',other+' 号线方向通道',other+' 号线站台'],
@@ -84,6 +251,13 @@ export function auditedStationFlow(name,line){
    limit:'游戏目前只做了 1 / 4 号线换乘。5 号线站台与同台换乘只展示已核实的运营资料，不生成传送口。',
    source:'https://m.thepaper.cn/newsDetail_forward_16424685',sourceName:'合肥发布 · 合肥南站换乘指南'};
  }
+ if(name==='图书馆'&&(id==='3'||id==='4')){
+  return {title:'图书馆站 · 3 / 4 号线换乘',
+   steps:id==='3'?['3 号线站台','上至共用站厅','跟随 4 号线方向标识下行']:['4 号线站台','按 3 号线专用换乘通道标识上行','需无障碍通行时走共用站厅直梯'],
+   verified:'合肥轨道的换乘导引确认共用站厅；无障碍换乘经共用站厅乘直梯到对应站台。',
+   limit:'游戏为简化厅。专用通道、闸机、客服及电梯门位没有按实站测绘，不把导引文字当成可走的独立通道。',
+   source:'https://www.thepaper.cn/newsDetail_forward_16036483',sourceName:'合肥轨道 · 4 号线换乘导引'};
+ }
  if(name==='明珠广场'&&id==='7'){
   return {title:'明珠广场站 · 站厅与站台',steps:['街面出入口','站厅：安检、验票','下行至站台','按银杏黄 7 号线方向候车'],
    verified:'官方图可辨虹彩横拱与站台线性灯。开通资料确认无障碍电梯、无障碍卫生间。',
@@ -95,6 +269,18 @@ export function auditedStationFlow(name,line){
    verified:'合肥轨道的游玩导引推荐在合肥大学站从 B 口出站去南艳湖公园。',
    limit:'不把它和南艳湖北站 B 口混为一处；未核公园门位、过街信号和完整无障碍路线。',
    source:'https://weibo.com/2/detail/5348786827954077',sourceName:'合肥轨道交通 · 南艳湖公园导引'};
+ }
+ if(name==='紫庐'&&(id==='1'||id==='7')){
+  return {title:'紫庐站 · 1 / 7 号线换乘',steps:[id+' 号线站台','沿目标线路换乘标识','前往 '+(id==='1'?'7':'1')+' 号线站台'],
+   verified:'已运营 1、7 号线换乘；施工资料记载 7 号线下穿既有 1 号线，呈十字交叉。',
+   limit:'真实的换乘楼梯、电梯连续动线和必经层还未核实。游戏的换乘节点是示意，并非实站路径。',
+   source:'https://stock.10jqka.com.cn/20260703/c677940212.shtml',sourceName:'中国建筑 · 紫庐站施工及运营资料'};
+ }
+ if(name==='要素大市场'&&id==='7'){
+  return {title:'要素大市场 · 地面与乘降',steps:['徽州大道与南京路口附近思路定位','从游戏示意入口进站','沿站厅导引到 7 号线站台'],
+   verified:'施工方记录了本站与 BRT 出入口的附属连接工程，资料位置为徽州大道与南京路交叉口。',
+   limit:'本作仅实现 7 号线模拟乘降。游戏入口不是现实出口编号，未核实 BRT 现行通行条件，未加入 8 号线换乘。',
+   source:'https://5b2.cscec.com/xwzx/dtxw/202404/3781310.html',sourceName:'中建五局 · 要素大市场站附属工程'};
  }
  if(name==='南艳湖北'&&id==='7'){
   return {title:'南艳湖北站 · 地面接驳区分',steps:['选择站内出口','出站后核对地面公交站名','公告接驳站名：南艳湖北站东'],
@@ -109,6 +295,33 @@ export function metroCoverage(network,line){
  const playable=new Set((network.lines.get(line)??[]).map(s=>s.name));
  return {operating:reference.length,playable:reference.filter(s=>playable.has(s)).length,
   unbuilt:reference.filter(s=>!playable.has(s))};
+}
+// Count executable portal/line pairs, not the presence of a station name.
+// Fully modeled connections, photo evidence and play testing are separate.
+export function metroStationReadiness(network,name){
+ const reference=activeStations.get(name);
+ if(!reference)return null;
+ const model=network.stations.get(name);
+ const lines=(model?.keys?.length?model.lines:[]).map(String)
+   .filter(id=>reference.includes(id)&&network.lines.get(id)?.some(s=>s.name===name));
+ const missing=reference.filter(id=>!lines.includes(id));
+ return {name,lines,missing,operating:reference,partial:lines.length>0&&missing.length>0};
+}
+export function metroDistrictReadiness(network){
+ const stations=[...activeStations.keys()].map(name=>metroStationReadiness(network,name));
+ const lines=metroLineIds.map(id=>{
+  const lineStops=metroReference[id],ready=new Set(stations.filter(x=>x.lines.includes(id)).map(x=>x.name));
+  const pending=lineStops.filter(name=>!ready.has(name)), gaps=[];
+  for(const name of lineStops){
+   if(ready.has(name))continue;
+   const ix=lineStops.indexOf(name),prev=lineStops[ix-1];
+   if(!prev||ready.has(prev))gaps.push([]);
+   gaps.at(-1).push(name);
+  }
+  return {id,operating:lineStops.length,playable:lineStops.length-pending.length,pending,gaps};
+ });
+ return {stations,lines,playable:stations.filter(s=>s.lines.length).length,
+  referenceOnly:stations.filter(s=>!s.lines.length).length,partialTransfers:stations.filter(s=>s.partial).length};
 }
 export function metroNetwork(routes,portals){
  const stations=new Map(),lines=new Map(),terminals=new Map();
@@ -145,7 +358,8 @@ export function metroEntries(network,byKey){
    const text=item.text.replace(/\s/g,'');
    const exit=text.match(/([A-E]\d*|\d+)号?口/)?.[1];
    const label=exit?exit+'口':text.split('·').at(-1).replace(/繁华大道|翡翠路|\d+号线/g,'')||'进站口';
-   byKey.set(key,{...item,station,label,kind:'rail',text:station.title+' · '+label});
+   const walk=metroWalks(station.name).find(w=>w.key===key&&w.exit===exit);
+   byKey.set(key,{...item,station,label,kind:'rail',text:station.title+' · '+label+(walk?' · 往'+walk.short:'')});
   }
  }
 }

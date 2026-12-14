@@ -21,6 +21,7 @@
       <p id="metro-exit-info"></p>
       <p id="metro-simulation">站厅、车次和出口通道为游戏模拟，不作现实导航。</p>
       <details id="metro-audit" hidden></details>
+      <div id="metro-transfer-choice" hidden></div>
       <div id="metro-facilities"></div>
       <div id="metro-exits"></div>
     </div>
@@ -32,6 +33,11 @@
   </header>
   <div class="metro-live-body">
     <p id="metro-live-summary"></p>
+    <details id="metro-live-coverage">
+      <summary>全部站点可玩度</summary>
+      <p>按能从街面进入且在游戏运行线路中停靠的站点计。不是实景测绘验收；同一站的部分换乘仍可能未建。</p>
+      <ul id="metro-live-coverage-list"></ul>
+    </details>
     <div id="metro-live-lines" aria-label="选择现实线路"></div>
     <div class="metro-live-journey">
       <button type="button" data-pick="from"><small>起点</small><b>请选择</b></button>
@@ -236,6 +242,12 @@
       </div>
       <div id="drive-exits" hidden aria-label="进站口"></div>
       <div id="drive-stats"></div>
+      <details id="drive-reality" hidden>
+        <summary>现实位置与资料</summary>
+        <p id="drive-reality-fact"></p>
+        <p id="drive-reality-scope"></p>
+        <a id="drive-reality-source" target="_blank" rel="noopener noreferrer"></a>
+      </details>
       <button type="button" id="drive-transfer" hidden></button>
       <div id="drive-actions">
         <button id="drive-start">自动驾驶</button>

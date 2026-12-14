@@ -703,6 +703,10 @@ body:has(#entry-lift:not([hidden])) :is(.game-toast,#touch-stick,#touch-pace,#ar
 #drive-stats em{font-style:normal;color:#ffda9c}
 #drive-stats .district-cue{padding-inline-start:8px;border-inline-start:3px solid var(--district-accent);line-height:1.25;margin:5px 0 2px}
 #drive-stats .drive-section{display:block;color:var(--mint);font-variant-numeric:tabular-nums;line-height:1.5;white-space:normal;text-wrap:balance}
+#drive-reality{padding:6px 9px;margin:0 0 10px;border-radius:8px;background:#203a39;color:#deece5;font-size:13px;line-height:1.45}
+#drive-reality summary{cursor:pointer;font-weight:600;color:var(--mint)}
+#drive-reality p{margin:5px 0}
+#drive-reality a{display:inline-block;color:#adf1d2;text-decoration:underline;margin:2px 0}
 #drive-actions{gap:8px}
 #drive-map #drive-actions button{background:#294448;border:1px solid #ffffff24;flex:1;min-height:44px;font-weight:600}
 #drive-map #drive-actions #drive-start{flex:1.85;background:var(--mint);color:var(--ink)}
@@ -1092,6 +1096,12 @@ body:has(dialog[open],.dock.open,#journal:not([hidden])) #car-radio,.photo-mode 
 .metro-live-body{padding:12px 15px 15px}
 #metro-live-summary,#metro-live-note{font-size:13px;color:#365853;margin:0 0 8px}
 #metro-live-note{margin:9px 0 0}
+#metro-live-coverage{margin:0 0 8px;padding:6px 9px;background:#e5eee9;border-radius:7px;font-size:12px}
+#metro-live-coverage summary{cursor:pointer;font-weight:650}
+#metro-live-coverage p{margin:6px 0;color:#365853}
+#metro-live-coverage-list{list-style:none;padding:0;margin:5px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:4px}
+#metro-live-coverage-list li{display:flex;align-items:center;gap:6px;min-height:23px}
+#metro-live-coverage-list li span:last-child{color:#365853}
 #metro-live-lines{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 10px}
 #metro-live-lines button{font-size:13px;min-height:33px;border-bottom:3px solid var(--metro-color,#385f58)}
 .metro-live-journey,.metro-live-stations-head{display:flex;gap:6px;align-items:center}
@@ -1122,3 +1132,8 @@ body:has(dialog[open],.dock.open,#journal:not([hidden])) #car-radio,.photo-mode 
 #metro-board #metro-audit p{margin:5px 0;color:#435c53}
 #metro-audit ol{margin:5px 0;padding-left:20px}
 #metro-audit a{color:#176157;text-decoration:underline}
+
+#metro-transfer-choice{margin:8px 0;padding:7px;border-radius:7px;background:#dcebe5}
+#metro-transfer-choice small{display:block;margin-bottom:6px}
+#metro-transfer-choice button{margin:0 5px 3px 0}
+#metro-transfer-choice button[aria-pressed=true]{background:#276658;color:#fff}

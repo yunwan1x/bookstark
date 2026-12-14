@@ -2,7 +2,7 @@ import {hubFinish,panel,pivot,cloud,steel,charcoal} from './hub-kit.js';
 import {interiorFinish} from './interior-finishes.js';
 import {suitcase} from './airport-boarding.js';
 import {timetable} from './hub-interior.js';
-import {levels,front,fingers,xy} from './terminal-plan.js';
+import {levels,front,fingers,xy,walkway} from './terminal-plan.js';
 import {airlineEmblem} from './airport-aircraft.js';
 
 const pi=Math.PI,blue='#103554',gold='#ffc85f',green='#127061',brass='#ae8151',Y=levels[1],Z=levels[2];
@@ -11,6 +11,45 @@ export const floors=['到达与行李','登机与中转','出发与值机'];
 export const lifts=[[-30,-59],[30,-59],[11,-132],[-69,-96],[69,-96]];
 export const claims=[-89,-34,34,89];
 export const stores=['云端咖啡','庐州茶馆','徽州伴手礼','空港书店','旅行便利','贵宾休息室'];
+// Public reference: Beijing Daxing, CAAC AC-158-CA-2025-01, photo A.7.
+// Adapt the twin glass-sided belts to the existing game footprint. All
+// fixtures use batched boxes; direction symbols need no sign textures.
+export function fitWalkway(k,a,glass,conveyor){
+ const {start,end,width,speed}=walkway,length=end-start,mid=(start+end)/2;
+ for(const u of [-width,0,width]){
+  const [x,z]=xy(a,mid,u);
+  k.finishBox(glass,x,Y+.51,z,.098,.78,length,cloud,a);
+  k.box(x,Y+.086,z,.154,.16,length,steel,a);
+  k.box(x,Y+.934,z,.139,.103,length,charcoal,a);
+ }
+ for(const side of [-1,1]){
+  const [x,z]=xy(a,mid,side*width/2);
+  k.finishBox(conveyor,x,Y+.012,z,width-.14,.052,length,'#4b5458',a);
+  for(const endSide of [-1,1]){
+   const d=endSide<0?start:end;
+   const [X,Z]=xy(a,d-endSide*.175,side*width);
+   k.box(X,Y+.46,Z,.39,.884,.35,charcoal,a);
+   // Up-arrow versus no-entry bar: readable without relying on colour.
+   const entry=side===endSide;
+   const mark=(du,h,w,t,color,roll=0,layer=.025)=>{
+    const [u,v]=xy(a,d+endSide*layer,side*width+du);
+    k.box(u,Y+h,v,w,t,.018,color,a,0,roll);
+   };
+   mark(0,.64,.342,.342,entry?'#148750':'#c23a32',0,.005);
+   if(entry){
+    mark(0,.615,.045,.18,cloud);
+    for(const b of [-1,1])mark(.048*b,.695,.046,.14,cloud,b*pi/4);
+   }else mark(0,.64,.234,.047,cloud);
+   const [U,V]=xy(a,d+endSide*.31,side*width/2);
+   k.box(U,Y+.019,V,width-.28,.024,.17,gold,a);
+  }
+ }
+ return {x:Math.sin(a)*mid,level:Y,count:6,pose(t,i){
+  const fwd=i%2===0,distance=(t*(speed+.76)+i*11)%(length+4);
+  const [x,z]=xy(a,fwd?start-2+distance:end+2-distance,(fwd?-1:1)*width/2);
+  return {x,z,h:a+(fwd?0:pi),s:.76,y:Y};
+ }};
+}
 export function fittings(v,plan,gates){
  const {T}=v,k=v.kit(),glass=hubFinish(T,'glass'),marble=interiorFinish(T,'polishedLobbyStone');
  const metal=interiorFinish(T,'steel'),upholstery=interiorFinish(T,'seatVinyl');
@@ -127,22 +166,18 @@ export function fittings(v,plan,gates){
    return {x,z,h:a+dir*pi/2,s:.84,y:Z};
   }});
  }
+ // The facade glass has an opaque skyline print. Use one shared transparent
+ // pane material for all five piers; venueScene disposes it on exit.
+ const railPane=v.material({color:'#b3d6d8',transparent:true,opacity:.28,depthWrite:false,roughness:.26});
  for(const f of fingers){
   const a=f.a,seq=gates.filter(g=>g.wing===f.i);
   const [x,z]=xy(a,79);sign(x,Y+5.3,z,14,f.label+'    '+seq[0].gate+' – '+seq.at(-1).gate,'↑    BOARDING    登机口',blue,a+pi);
-  const [u,w]=xy(a,113);
-  k.finishBox(conveyor,u,Y+.085,w,4,.152,58,'#58646a',a);
+  lanes.push(fitWalkway(k,a,railPane,conveyor));
   for(const b of [-1,1]){
-   const [X,W]=xy(a,113,b*2.02);
-   k.box(X,Y+.45,W,.16,.86,58,steel,a);
    for(let j=0;j<5;j++){
     const [l,r]=xy(a,103+j*9,b*10.62);bench(l,r,a+b*pi/2,Y,f.i%2?blue:green);
    }
   }
-  lanes.push({x:u,level:Y,count:6,pose(t,i){
-   const fwd=i%2===0,[x,z]=xy(a,75+(fwd?1:-1)*(((t*1.75+i*14)%70)-35),fwd?-1:1);
-   return {x,z,h:a+(fwd?0:pi),s:.76,y:Y};
-  }});
  }
  for(const s of gates.filter(s=>!s.remote)){
   const [x,z]=s.gatePoint,angle=s.angle??0;

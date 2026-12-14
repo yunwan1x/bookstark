@@ -457,6 +457,13 @@ export async function cityBuildings(T,m,world,ground,regions=[],strips=[],outer=
  const pavers=groundFinish(new T.MeshStandardMaterial({roughness:.91}),'pavers');
  photo.src=new URL('./assets/shop-windows.webp',import.meta.url).href;
  const bays=assignFronts(rows,strips,palette,'__MZ_SHOP_CODES__');
+ // 916230736 is now four Xindi parts. Discard only its legacy inferred
+ // office lobby AFTER the eight west-side bays have taken their stable IDs.
+ const xindi=rows.findIndex(([seed])=>seed===2745318977);
+ if(xindi!==-1){
+  facilities.delete(rows[xindi][0]);
+  rows.splice(xindi,1);
+ }
  for(const row of rows)if(row[13]<0||row[13]&&row[10]==='mall'){
   const d=entry(row),suites=[];
   const {perFloor}=buildingCapacity(d);

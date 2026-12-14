@@ -11,6 +11,17 @@ export class MinHeap {
       if(this.items[c][0]>=tail[0])break;this.items[i]=this.items[c];i=c;}this.items[i]=tail;return root;
   }
 }
+// 合肥市重点局 · 2023-01-17 https://www.thepaper.cn/newsDetail_forward_21601670
+// B2 has two three-lane motor carriageways. Surface links remain available;
+// the B1 walking ring has no surveyed portals in this graph. Do not snap
+// pedestrians, bicycles or roadside pickup pins onto the B2 fast lanes.
+export function alignFanhua(details,tunnels){
+  for(const id of ['1209430390','1209430392']){
+    const deck=tunnels.get(id),tags=details[id];
+    if(deck?.site!==0||deck.lanes!==3||tags?.tunnel!=='yes'||tags.oneway!=='yes')continue;
+    details[id]={...tags,lanes:String(deck.lanes),width:deck.width,foot:'no',bicycle:'no',noCurb:true};
+  }
+}
 export function streetNavigation(features,details={},bridges=new Set(),profile='car'){
   const ids=new Map(),nodes=[],segments=[],grid=new Map(),cell=96;
   const bicycle=profile==='bicycle',foot=profile==='foot';
@@ -170,7 +181,7 @@ export function streetNavigation(features,details={},bridges=new Set(),profile='
       }
     }
     pickup=segments.filter(s=>flags[s.a]===3&&flags[s.b]===3&&s.len>=3.5&&
-      !nodes[s.a].elevation&&!nodes[s.b].elevation&&!s.way.startsWith('deck-')&&
+      !nodes[s.a].elevation&&!nodes[s.b].elevation&&!details[s.way]?.noCurb&&!s.way.startsWith('deck-')&&
       !s.type.endsWith('_link')&&!/^(motorway|trunk)$/.test(s.type));
     return pickup;
   }

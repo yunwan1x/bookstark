@@ -3,12 +3,12 @@ import {actor,model,rollingCase,walk} from './daily-life.js';
 import {pathLine} from './feicui-lake.js';
 import {landmarkKit} from './landmark-kit.js';
 
-export function transitBoard(kit,root,x,z,yaw,{title,rows,color='#304a63',width=2.7,height=1.62,level=1.92}){
+export function transitBoard(kit,root,x,z,yaw,{title,rows,color='#304a63',width=2.7,height=1.62,level=1.92,postDepth=.16}){
   const c=Math.cos(yaw),s=Math.sin(yaw);
   const panel=(d)=>[x+s*d,z+c*d];
   for(const side of [-1,1]){
     const X=x+c*side*(width*.45),Z=z-s*side*(width*.45);
-    kit.box(X,level*.54,Z,.11,level*1.10,.16,'#637277',yaw);
+    kit.box(X,level*.54,Z,.11,level*1.10,postDepth,'#637277',yaw);
     kit.box(X,.062,Z,.25,.12,.26,'#8d9190',yaw);
     kit.solid(X,Z,.085,.10,level*1.12,0,yaw);
   }
