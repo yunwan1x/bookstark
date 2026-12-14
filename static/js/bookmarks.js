@@ -511,7 +511,7 @@
                 updateBmCount();
                 renderBookmarkList();
                 isLoading = false;
-                renderPagination();
+                renderBookmarkPages();
                 saveSearchState();
                 // In selectAllMode, auto-select all rows on current page
                 if (selectAllMode && editMode) {
@@ -847,7 +847,7 @@
                     if (row) row.remove();
                 });
                 if (currentBookmarks.length === 0) renderBookmarkList();
-                renderPagination();
+                renderBookmarkPages();
             } else if (currentAction === 'share' || currentAction === 'unshare') {
                 var isPublic = currentAction === 'share';
                 ids.forEach(function(id) {
@@ -1972,7 +1972,7 @@
                 if (row) row.remove();
                 updateBmCount();
                 if (currentBookmarks.length === 0) renderBookmarkList();
-                renderPagination();
+                renderBookmarkPages();
                 BSDialog.toast(window.__('bookmark.toast.deleted'), 'success');
             } else {
                 r.json().then(function(d) { BSDialog.alert2(d.message || window.__('bookmark.toast.delete_failed')); }).catch(function() { BSDialog.alert2(window.__('bookmark.toast.delete_failed')); });
@@ -1980,60 +1980,21 @@
         }).catch(function() { BSDialog.toast(window.__('bookmark.toast.network_error'), 'error'); });
     }
 
-    // --- Pagination (desktop) ---
-    function renderPagination() {
-        var el = document.getElementById('bm-pagination');
+    function renderBookmarkPages() {
+        const el = document.getElementById('bm-pagination');
         if (!el) return;
-        if (totalBookmarks === 0) {
-            el.style.display = 'none';
-            return;
-        }
-        var totalPages = Math.ceil(totalBookmarks / PAGE_SIZE);
-        if (totalPages <= 1) {
-            el.style.display = 'none';
-            return;
-        }
-        el.style.display = '';
-
-        var html = '';
-        // Prev
-        html += '<button class="bm-page-btn" onclick="BM.goToPage(' + (currentPage - 1) + ')" aria-label="' + window.__('bookmark.pagination.prev') + '"' + (currentPage <= 1 ? ' disabled' : '') + '><i class="fa-solid fa-chevron-left" style="font-size:11px"></i></button>';
-
-        // Page numbers: show up to 7 pages with ellipsis
-        var pages = getPageRange(currentPage, totalPages);
-        for (var i = 0; i < pages.length; i++) {
-            if (pages[i] === '...') {
-                html += '<span class="bm-page-info">...</span>';
-            } else {
-                html += '<button class="bm-page-btn' + (pages[i] === currentPage ? ' active' : '') + '" onclick="BM.goToPage(' + pages[i] + ')" aria-label="' + window.__('bookmark.pagination.page').replace('{n}', pages[i]) + '"' + (pages[i] === currentPage ? ' aria-current="page"' : '') + '>' + pages[i] + '</button>';
-            }
-        }
-
-        // Next
-        html += '<button class="bm-page-btn" onclick="BM.goToPage(' + (currentPage + 1) + ')" aria-label="' + window.__('bookmark.pagination.next') + '"' + (currentPage >= totalPages ? ' disabled' : '') + '><i class="fa-solid fa-chevron-right" style="font-size:11px"></i></button>';
-
-        // Info
-        html += '<span class="bm-page-info">' + window.__('bookmark.pagination.total').replace('{n}', totalBookmarks) + '</span>';
-
-        el.innerHTML = html;
-    }
-
-    function getPageRange(current, total) {
-        if (total <= 7) {
-            var arr = [];
-            for (var i = 1; i <= total; i++) arr.push(i);
-            return arr;
-        }
-        if (current <= 3) return [1, 2, 3, 4, '...', total];
-        if (current >= total - 2) return [1, '...', total - 3, total - 2, total - 1, total];
-        return [1, '...', current - 1, current, current + 1, '...', total];
+        const pages = Math.ceil(totalBookmarks / PAGE_SIZE);
+        el.style.display = pages > 1 ? '' : 'none';
+        renderPagination('bm-pagination', currentPage, pages, goToPage, {
+            showCount: true, totalItems: totalBookmarks
+        });
     }
 
     function goToPage(page) {
         var totalPages = Math.ceil(totalBookmarks / PAGE_SIZE);
         if (page < 1 || page > totalPages) return;
         fetchBookmarks(false, page);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
 
     // --- Search ---

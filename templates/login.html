@@ -32,41 +32,48 @@
                 <div class="text-xl font-bold">BookStark</div>
                 <div class="text-sm text-slate-500 mt-1">{{call .T "footer.tagline"}}</div>
             </div>
-            <div id="error" class="hidden mb-4 p-3 bg-red-50 text-red-600 text-sm rounded"></div>
-            <div class="mb-4">
-                <label for="account" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.account.label"}}</label>
-                <input id="account" name="username" autocomplete="username" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.account.placeholder"}}">
-            </div>
-            <div class="mb-5">
-                <label for="password" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.password.label"}}</label>
-                <div class="auth-password-field">
-                <input id="password" name="password" autocomplete="current-password" type="password" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.password.placeholder"}}">
-                    <button id="passwordToggle" class="row-action auth-password-toggle" type="button" aria-controls="password" aria-pressed="false" aria-label="{{call .T "auth.field.password.show"}}" title="{{call .T "auth.field.password.show"}}" data-show-label="{{call .T "auth.field.password.show"}}" data-hide-label="{{call .T "auth.field.password.hide"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path data-password-slash d="m3 3 18 18" hidden/></svg></button>
+            <form id="login-form" data-auth-form method="post" novalidate onsubmit="event.preventDefault(); doLogin()">
+                <div id="error" role="alert" tabindex="-1" class="hidden mb-4 p-3 bg-red-50 text-red-600 text-sm rounded"></div>
+                <div class="mb-4">
+                    <label for="account" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.account.label"}}</label>
+                    <input id="account" name="username" autocomplete="username" required type="text" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.account.placeholder"}}">
                 </div>
-            </div>
-            <div id="remember-client-credentials" hidden class="mb-4 text-sm text-slate-500">
-                <label><input id="client-remember-password" type="checkbox" checked> {{call .T "native.login.remember"}}</label>
-                <p id="client-login-status" role="status" aria-live="polite"></p>
-            </div>
-            <button onclick="doLogin()" class="w-full bg-blue-600 text-white py-2.5 rounded-md text-sm font-medium hover:bg-blue-700">{{call .T "auth.login.submit"}}</button>
+                <div class="mb-5">
+                    <label for="password" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.password.label"}}</label>
+                    <div class="auth-password-field">
+                    <input id="password" name="password" autocomplete="current-password" required type="password" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.password.placeholder"}}">
+                        <button id="passwordToggle" class="row-action auth-password-toggle" type="button" aria-controls="password" aria-pressed="false" aria-label="{{call .T "auth.field.password.show"}}" title="{{call .T "auth.field.password.show"}}" data-show-label="{{call .T "auth.field.password.show"}}" data-hide-label="{{call .T "auth.field.password.hide"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path data-password-slash d="m3 3 18 18" hidden/></svg></button>
+                    </div>
+                </div>
+                <div id="remember-client-credentials" hidden class="mb-4 text-sm text-slate-500">
+                    <label><input id="client-remember-password" type="checkbox" checked> {{call .T "native.login.remember"}}</label>
+                    <p id="client-login-status" role="status" aria-live="polite"></p>
+                </div>
+                <button id="login-submit" type="submit" class="bs-btn bs-btn-primary w-full">{{call .T "auth.login.submit"}}</button>
+            </form>
             <div class="text-center mt-4 text-sm text-slate-500">
                 {{call .T "auth.login.no_account"}}<a href="/register" class="text-blue-600 hover:underline">{{call .T "auth.login.register_link"}}</a>
-                <span class="mx-2 text-slate-300">|</span>
-                {{if .PasswordResetAvailable}}<a href="/forgot-password" class="text-blue-600 hover:underline">{{call .T "auth.login.forgot_link"}}</a>{{else}}<span class="text-slate-400">{{call .T "auth.login.forgot_hint"}}</span>{{end}}
+                {{if .PasswordResetAvailable}}
+                <span class="mx-2 text-slate-300" aria-hidden="true">|</span>
+                <a href="/forgot-password" class="text-blue-600 hover:underline">{{call .T "auth.login.forgot_link"}}</a>
+                {{else}}
+                <span class="block mt-1 text-slate-400">{{call .T "auth.login.forgot_hint"}}</span>
+                {{end}}
             </div>
         </div>
     </main>
+    {{template "auth-feedback" .}}
     <script>
     async function doLogin() {
-        const errEl = document.getElementById('error');
-        errEl.classList.add('hidden');
+        if (authFeedback.pending()) return;
+        authFeedback.clear();
         const account = document.getElementById('account').value.trim();
         const password = document.getElementById('password').value;
         if (!account || !password) {
-            errEl.textContent = window.__('auth.login.error.empty');
-            errEl.classList.remove('hidden');
+            authFeedback.report(window.__('auth.login.error.empty'), !account ? 'account' : 'password');
             return;
         }
+        authFeedback.busy(true);
         try {
             const res = await fetch('/api/login', {
                 method: 'POST',
@@ -98,12 +105,12 @@
                 }
                 window.location.href = {{jsonJS .LoginReturn}};
             } else {
-                errEl.textContent = data.message || window.__('auth.login.error.default');
-                errEl.classList.remove('hidden');
+                authFeedback.report(data.message || window.__('auth.login.error.default'));
             }
         } catch(e) {
-            errEl.textContent = window.__('auth.error.network');
-            errEl.classList.remove('hidden');
+            authFeedback.report(window.__('auth.error.network'));
+        } finally {
+            authFeedback.busy(false);
         }
     }
     document.getElementById('passwordToggle').addEventListener('click', function() {
@@ -115,7 +122,6 @@
         this.setAttribute('aria-label', label); this.title = label;
         this.querySelector('[data-password-slash]').toggleAttribute('hidden', !visible);
     });
-    document.getElementById('password').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
     </script>
 <script src="/static/js/i18n.js?v={{assetVer "/static/js/i18n.js"}}"></script>
 <script>

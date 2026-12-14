@@ -20,6 +20,10 @@
   }
 
   function readAbsoluteTop(el) {
+    // A stuck toolbar's own rect no longer describes its in-flow position
+    // after a resize. Opt in via an empty sibling, never by moving the toolbar.
+    var anchor = el.previousElementSibling;
+    if (anchor && anchor.hasAttribute('data-sticky-anchor')) el = anchor;
     return el.getBoundingClientRect().top + window.scrollY;
   }
 

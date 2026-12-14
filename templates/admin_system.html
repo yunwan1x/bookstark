@@ -229,21 +229,21 @@
             <div class="mx-auto" style="width:100%;max-width:var(--admin-content-width,960px);">
 
                 <!-- Tabs -->
-<div role="tablist" class="admin-tabs flex bg-slate-100 rounded-t-lg p-1 gap-1">
-                    <button role="tab" aria-selected="true" aria-controls="panel-members" id="tab-members" onclick="switchTab('members')" class="tab-btn active flex-1">
+<div role="tablist" class="admin-tabs flex bg-slate-100 rounded-t-lg p-1 gap-1" data-panel-tabs aria-label="{{call .T "page.admin.title"}}">
+                    <button type="button" role="tab" aria-selected="true" aria-controls="panel-members" id="tab-members" onclick="switchTab('members')" class="tab-btn active flex-1">
                         <i class="fa-solid fa-users-gear" style="margin-right:4px"></i>{{call .T "admin.tab.members"}}
                     </button>
-                    <button role="tab" aria-selected="false" aria-controls="panel-comments" id="tab-comments" onclick="switchTab('comments')" class="tab-btn flex-1">
+                    <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-comments" id="tab-comments" onclick="switchTab('comments')" class="tab-btn flex-1">
                         <i class="fa-solid fa-comments" style="margin-right:4px"></i>{{call .T "admin.tab.comments"}}
                     </button>
-                    <button role="tab" aria-selected="false" aria-controls="panel-settings" id="tab-settings" onclick="switchTab('settings')" class="tab-btn flex-1">
+                    <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-settings" id="tab-settings" onclick="switchTab('settings')" class="tab-btn flex-1">
                         <i class="fa-solid fa-sliders" style="margin-right:4px"></i>{{call .T "admin.tab.settings"}}
                     </button>
-                    <button role="tab" aria-selected="false" aria-controls="panel-news" id="tab-news" onclick="switchTab('news')" class="tab-btn flex-1"><i class="fa-solid fa-rss"></i> {{call .T "news.sources"}}</button>
-                    <button role="tab" aria-selected="false" aria-controls="panel-ai" id="tab-ai" onclick="switchTab('ai')" class="tab-btn flex-1">
+                    <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-news" id="tab-news" onclick="switchTab('news')" class="tab-btn flex-1"><i class="fa-solid fa-rss"></i> {{call .T "news.sources"}}</button>
+                    <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-ai" id="tab-ai" onclick="switchTab('ai')" class="tab-btn flex-1">
                         <i class="fa-solid fa-wand-magic-sparkles" style="margin-right:4px"></i>{{call .T "admin.tab.ai"}}
                     </button>
-                    <button role="tab" aria-selected="false" aria-controls="panel-data" id="tab-data" onclick="switchTab('data')" class="tab-btn flex-1">
+                    <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-data" id="tab-data" onclick="switchTab('data')" class="tab-btn flex-1">
                         <i class="fa-solid fa-database" style="margin-right:4px"></i>{{call .T "admin.tab.data"}}
                     </button>
                 </div>
@@ -703,10 +703,10 @@
                     {{$aie := "0"}}{{$aipv := "openai"}}{{$aibu := "https://api.deepseek.com/v1"}}{{$aiak := ""}}{{$aim := "deepseek-chat"}}{{$ait := "0.7"}}{{$aimt := "2048"}}{{$aispm := ""}}{{$aisph := ""}}{{$aispd := ""}}{{$aiasel := ""}}{{$aiahtml := ""}}{{$aiabook := ""}}{{$aiaart := ""}}{{$aianote := ""}}{{$aiatask := ""}}{{$aiaempty := ""}}{{$tpt := "0"}}{{$tct := "0"}}{{$treq := "0"}}{{range .Settings}}{{if eq .Key "ai_enabled"}}{{$aie = .Value}}{{else if eq .Key "ai_provider"}}{{$aipv = .Value}}{{else if eq .Key "ai_base_url"}}{{$aibu = .Value}}{{else if eq .Key "ai_api_key"}}{{$aiak = .Value}}{{else if eq .Key "ai_model"}}{{$aim = .Value}}{{else if eq .Key "ai_temperature"}}{{$ait = .Value}}{{else if eq .Key "ai_max_tokens"}}{{$aimt = .Value}}{{else if eq .Key "ai_system_prompt_md"}}{{$aispm = .Value}}{{else if eq .Key "ai_system_prompt_html"}}{{$aisph = .Value}}{{else if eq .Key "ai_system_prompt_drawing"}}{{$aispd = .Value}}{{else if eq .Key "ai_actions_selection"}}{{$aiasel = .Value}}{{else if eq .Key "ai_actions_html"}}{{$aiahtml = .Value}}{{else if eq .Key "ai_actions_book"}}{{$aiabook = .Value}}{{else if eq .Key "ai_actions_article"}}{{$aiaart = .Value}}{{else if eq .Key "ai_actions_note"}}{{$aianote = .Value}}{{else if eq .Key "ai_actions_task"}}{{$aiatask = .Value}}{{else if eq .Key "ai_actions_empty"}}{{$aiaempty = .Value}}{{else if eq .Key "ai_total_prompt_tokens"}}{{$tpt = .Value}}{{else if eq .Key "ai_total_completion_tokens"}}{{$tct = .Value}}{{else if eq .Key "ai_total_requests"}}{{$treq = .Value}}{{end}}{{end}}
                     <form id="aiSettingsForm" onsubmit="saveAISettings(event)">
                         <!-- AI 配置子 Tab -->
-                        <div role="tablist" class="ai-subtabs" aria-label="{{call .T "admin.settings.ai.tabs.aria"}}">
-                            <button type="button" role="tab" aria-selected="true" id="aitab-base" data-aitab="base" onclick="switchAITab('base')" class="ai-subtab active"><i class="fa-solid fa-plug" style="font-size:11px;margin-right:5px"></i>{{call .T "admin.settings.ai.tab.base"}}</button>
-                            <button type="button" role="tab" aria-selected="false" id="aitab-prompts" data-aitab="prompts" onclick="switchAITab('prompts')" class="ai-subtab"><i class="fa-solid fa-message" style="font-size:11px;margin-right:5px"></i>{{call .T "admin.settings.ai.tab.prompts"}}</button>
-                            <button type="button" role="tab" aria-selected="false" id="aitab-actions" data-aitab="actions" onclick="switchAITab('actions')" class="ai-subtab"><i class="fa-solid fa-bolt" style="font-size:11px;margin-right:5px"></i>{{call .T "admin.settings.ai.tab.actions"}}</button>
+                        <div role="tablist" class="ai-subtabs" data-panel-tabs aria-label="{{call .T "admin.settings.ai.tabs.aria"}}">
+                            <button type="button" role="tab" aria-selected="true" id="aitab-base" aria-controls="ai-subpanel-base" data-aitab="base" onclick="switchAITab('base')" class="ai-subtab active"><i class="fa-solid fa-plug" style="font-size:11px;margin-right:5px"></i>{{call .T "admin.settings.ai.tab.base"}}</button>
+                            <button type="button" role="tab" aria-selected="false" tabindex="-1" id="aitab-prompts" aria-controls="ai-subpanel-prompts" data-aitab="prompts" onclick="switchAITab('prompts')" class="ai-subtab"><i class="fa-solid fa-message" style="font-size:11px;margin-right:5px"></i>{{call .T "admin.settings.ai.tab.prompts"}}</button>
+                            <button type="button" role="tab" aria-selected="false" tabindex="-1" id="aitab-actions" aria-controls="ai-subpanel-actions" data-aitab="actions" onclick="switchAITab('actions')" class="ai-subtab"><i class="fa-solid fa-bolt" style="font-size:11px;margin-right:5px"></i>{{call .T "admin.settings.ai.tab.actions"}}</button>
                         </div>
                         <!-- 子 Panel: 基础（用量 + 模型连接） -->
                         <div id="ai-subpanel-base" role="tabpanel" aria-labelledby="aitab-base">
@@ -1105,8 +1105,7 @@
             var btn = document.getElementById('tab-' + t);
             if (panel) panel.classList.toggle('hidden', t !== tab);
             if (btn) {
-                btn.className = 'tab-btn flex-1 ' + (t === tab ? 'active' : '');
-                btn.setAttribute('aria-selected', t === tab);
+                BookStarkTabs.setSelected(btn, t === tab);
                 if (t === tab && btn.scrollIntoView) {
                     btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
                 }
@@ -1314,8 +1313,7 @@
             var btn = document.getElementById('aitab-' + n);
             if (panel) panel.classList.toggle('hidden', n !== name);
             if (btn) {
-                btn.classList.toggle('active', n === name);
-                btn.setAttribute('aria-selected', n === name);
+                BookStarkTabs.setSelected(btn, n === name);
             }
         });
     }

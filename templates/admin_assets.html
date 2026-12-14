@@ -27,19 +27,19 @@
                 </a>
             </div>
 
-            <div class="asset-tabs{{if or (eq .AssetPageMode "docker-host") (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files")}} asset-hidden{{end}}" role="tablist" aria-label="{{call .T "asset.tabs.aria"}}" data-swipe-nav data-swipe-item=".asset-tab" data-swipe-mode="click">
-                <button class="asset-tab active" role="tab" aria-selected="true" data-tab="ssh" data-swipe-idx="0">
+            <div class="asset-tabs{{if or (eq .AssetPageMode "docker-host") (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files")}} asset-hidden{{end}}" role="tablist" data-panel-tabs aria-label="{{call .T "asset.tabs.aria"}}" data-swipe-nav data-swipe-item=".asset-tab" data-swipe-mode="click">
+                <button type="button" class="asset-tab active" role="tab" aria-selected="true" id="asset-tab-panel-ssh" aria-controls="panel-ssh" data-tab="ssh" data-swipe-idx="0">
                     <i class="fa-solid fa-server"></i> {{call .T "asset.tab.ssh"}}
                 </button>
-                <button class="asset-tab" role="tab" aria-selected="false" data-tab="webdav" data-swipe-idx="1">
+                <button type="button" class="asset-tab" role="tab" aria-selected="false" id="asset-tab-panel-webdav" aria-controls="panel-webdav" tabindex="-1" data-tab="webdav" data-swipe-idx="1">
                     <i class="fa-solid fa-cloud"></i> {{call .T "asset.tab.webdav"}}
                 </button>
-                <button class="asset-tab" role="tab" aria-selected="false" data-tab="settings" data-swipe-idx="2">
+                <button type="button" class="asset-tab" role="tab" aria-selected="false" id="asset-tab-panel-settings" aria-controls="panel-settings" tabindex="-1" data-tab="settings" data-swipe-idx="2">
                     <i class="fa-solid fa-sliders"></i> {{call .T "asset.tab.settings"}}
                 </button>
             </div>
 
-            <section class="asset-panel asset-tab-panel{{if and (ne .AssetPageMode "docker-host") (ne .AssetPageMode "files-host") (ne .AssetPageMode "webdav-files")}} active{{end}}{{if or (eq .AssetPageMode "docker-host") (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files")}} asset-hidden{{end}}" id="panel-ssh">
+            <section class="asset-panel asset-tab-panel{{if and (ne .AssetPageMode "docker-host") (ne .AssetPageMode "files-host") (ne .AssetPageMode "webdav-files")}} active{{end}}{{if or (eq .AssetPageMode "docker-host") (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files")}} asset-hidden{{end}}" id="panel-ssh" role="tabpanel" aria-labelledby="asset-tab-panel-ssh">
                 <div class="asset-panel-head asset-filter-head asset-search-row">
                     <div class="asset-toolbar asset-search-row">
                         <input id="sshSearch" class="search-input asset-search-input" type="search" placeholder="{{call .T "asset.ssh.search.placeholder"}}" aria-label="{{call .T "asset.ssh.search.aria"}}">
@@ -64,11 +64,11 @@
             </section>
 
             <section class="asset-panel asset-tab-panel{{if eq .AssetPageMode "docker-host"}} active{{end}}{{if or (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files")}} asset-hidden{{end}}" id="panel-docker">
-                <div class="asset-docker-subtabs" role="tablist" aria-label="{{call .T "asset.docker.tabs.aria"}}">
-                    <button type="button" class="asset-docker-subtab active" data-docker-resource-tab="containers"><i class="fa-solid fa-cube"></i>{{call .T "asset.docker.tab.containers"}} <span id="dockerCount">0</span></button>
-                    <button type="button" class="asset-docker-subtab" data-docker-resource-tab="networks"><i class="fa-solid fa-network-wired"></i>{{call .T "asset.docker.tab.networks"}} <span id="dockerNetworkCount">0</span></button>
-                    <button type="button" class="asset-docker-subtab" data-docker-resource-tab="volumes"><i class="fa-solid fa-hard-drive"></i>{{call .T "asset.docker.tab.volumes"}} <span id="dockerVolumeCount">0</span></button>
-                    <button type="button" class="asset-docker-subtab" data-docker-resource-tab="images"><i class="fa-solid fa-layer-group"></i>{{call .T "asset.docker.tab.images"}} <span id="dockerImageCount">0</span></button>
+                <div class="asset-docker-subtabs" role="tablist" data-panel-tabs aria-label="{{call .T "asset.docker.tabs.aria"}}">
+                    <button type="button" class="asset-docker-subtab active" id="asset-tab-docker-resource-containers" aria-controls="docker-resource-containers" role="tab" aria-selected="true" data-docker-resource-tab="containers"><i class="fa-solid fa-cube"></i>{{call .T "asset.docker.tab.containers"}} <span id="dockerCount">0</span></button>
+                    <button type="button" class="asset-docker-subtab" id="asset-tab-docker-resource-networks" aria-controls="docker-resource-networks" tabindex="-1" role="tab" aria-selected="false" data-docker-resource-tab="networks"><i class="fa-solid fa-network-wired"></i>{{call .T "asset.docker.tab.networks"}} <span id="dockerNetworkCount">0</span></button>
+                    <button type="button" class="asset-docker-subtab" id="asset-tab-docker-resource-volumes" aria-controls="docker-resource-volumes" tabindex="-1" role="tab" aria-selected="false" data-docker-resource-tab="volumes"><i class="fa-solid fa-hard-drive"></i>{{call .T "asset.docker.tab.volumes"}} <span id="dockerVolumeCount">0</span></button>
+                    <button type="button" class="asset-docker-subtab" id="asset-tab-docker-resource-images" aria-controls="docker-resource-images" tabindex="-1" role="tab" aria-selected="false" data-docker-resource-tab="images"><i class="fa-solid fa-layer-group"></i>{{call .T "asset.docker.tab.images"}} <span id="dockerImageCount">0</span></button>
                 </div>
                 <div class="asset-panel-head asset-filter-head">
                     <div class="asset-toolbar">
@@ -88,7 +88,7 @@
                         <button class="asset-refresh-button" id="refreshDockerBtn" type="button" title="{{call .T "asset.action.refresh"}}" aria-label="{{call .T "asset.action.refresh"}}"><i class="fa-solid fa-rotate-right"></i></button>
                     </div>
                 </div>
-                <div class="asset-table-wrap asset-docker-resource-panel active" id="docker-resource-containers">
+                <div class="asset-table-wrap asset-docker-resource-panel active" id="docker-resource-containers" role="tabpanel" aria-labelledby="asset-tab-docker-resource-containers">
                     <table class="asset-table">
                         <thead>
                             <tr>
@@ -102,7 +102,7 @@
                         <tbody id="dockerRows"></tbody>
                     </table>
                 </div>
-                <div class="asset-table-wrap asset-docker-resource-panel" id="docker-resource-networks">
+                <div class="asset-table-wrap asset-docker-resource-panel" id="docker-resource-networks" role="tabpanel" aria-labelledby="asset-tab-docker-resource-networks">
                     <table class="asset-table">
                         <thead>
                             <tr>
@@ -116,7 +116,7 @@
                         <tbody id="dockerNetworkRows"></tbody>
                     </table>
                 </div>
-                <div class="asset-table-wrap asset-docker-resource-panel" id="docker-resource-volumes">
+                <div class="asset-table-wrap asset-docker-resource-panel" id="docker-resource-volumes" role="tabpanel" aria-labelledby="asset-tab-docker-resource-volumes">
                     <table class="asset-table">
                         <thead>
                             <tr>
@@ -130,7 +130,7 @@
                         <tbody id="dockerVolumeRows"></tbody>
                     </table>
                 </div>
-                <div class="asset-table-wrap asset-docker-resource-panel" id="docker-resource-images">
+                <div class="asset-table-wrap asset-docker-resource-panel" id="docker-resource-images" role="tabpanel" aria-labelledby="asset-tab-docker-resource-images">
                     <table class="asset-table">
                         <thead>
                             <tr>
@@ -146,7 +146,7 @@
                 </div>
             </section>
 
-            <section class="asset-panel asset-tab-panel{{if or (eq .AssetPageMode "docker-host") (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files")}} asset-hidden{{end}}" id="panel-webdav">
+            <section class="asset-panel asset-tab-panel{{if or (eq .AssetPageMode "docker-host") (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files")}} asset-hidden{{end}}" id="panel-webdav" role="tabpanel" aria-labelledby="asset-tab-panel-webdav">
                 <div class="asset-panel-head asset-filter-head asset-search-row">
                     <div class="asset-toolbar asset-search-row">
                         <input id="webdavSearch" class="search-input asset-search-input" type="search" placeholder="{{call .T "asset.webdav.search.placeholder"}}" aria-label="{{call .T "asset.webdav.search.aria"}}">
@@ -170,18 +170,18 @@
                 </div>
             </section>
 
-            <section class="asset-panel asset-tab-panel{{if or (eq .AssetPageMode "docker-host") (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files")}} asset-hidden{{end}}" id="panel-settings">
+            <section class="asset-panel asset-tab-panel{{if or (eq .AssetPageMode "docker-host") (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files")}} asset-hidden{{end}}" id="panel-settings" role="tabpanel" aria-labelledby="asset-tab-panel-settings">
                 <div class="asset-panel-head">
                     <div>
                         <h2>{{call .T "asset.settings.title"}}</h2>
                         <p>{{call .T "asset.settings.subtitle"}}</p>
                     </div>
                 </div>
-                <div class="asset-settings-tabs" role="tablist" aria-label="{{call .T "asset.settings.tabs.aria"}}">
-                    <button type="button" class="asset-settings-tab active" data-settings-tab="credentials">{{call .T "asset.settings.tab.credentials"}}</button>
-                    <button type="button" class="asset-settings-tab" data-settings-tab="base">{{call .T "asset.settings.tab.base"}}</button>
+                <div class="asset-settings-tabs" role="tablist" data-panel-tabs aria-label="{{call .T "asset.settings.tabs.aria"}}">
+                    <button type="button" class="asset-settings-tab active" id="asset-tab-settings-credentials" aria-controls="settings-credentials" role="tab" aria-selected="true" data-settings-tab="credentials">{{call .T "asset.settings.tab.credentials"}}</button>
+                    <button type="button" class="asset-settings-tab" id="asset-tab-settings-base" aria-controls="settings-base" tabindex="-1" role="tab" aria-selected="false" data-settings-tab="base">{{call .T "asset.settings.tab.base"}}</button>
                 </div>
-                <div class="asset-settings-panel active" id="settings-credentials">
+                <div class="asset-settings-panel active" id="settings-credentials" role="tabpanel" aria-labelledby="asset-tab-settings-credentials">
                     <div class="asset-panel-head asset-filter-head">
                         <div class="asset-sub">{{call .T "asset.credentials.subtitle"}}</div>
                         <button class="bs-btn bs-btn-primary asset-panel-action" id="addCredentialBtn"><i class="fa-solid fa-plus"></i>{{call .T "asset.credentials.add"}}</button>
@@ -200,7 +200,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="asset-settings-panel" id="settings-base">
+                <div class="asset-settings-panel" id="settings-base" role="tabpanel" aria-labelledby="asset-tab-settings-base">
                     <div class="asset-settings-grid">
                         <label>{{call .T "asset.settings.idle_timeout"}}<input id="settingIdle" class="dialog-input" type="number" min="1" max="86400" step="1" value="1800"></label>
                         <label>{{call .T "asset.settings.scrollback_lines"}}<input id="settingScrollback" class="dialog-input" type="number" min="500" max="50000" step="100" value="5000"></label>
@@ -352,13 +352,13 @@
                 <h2 id="dockerCreateTitle">{{call .T "asset.docker.create.title"}}</h2>
                 <button class="row-action asset-icon-btn" type="button" data-close-modal aria-label="{{call .T "asset.action.close"}}"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div class="asset-docker-create-tabs" role="tablist" aria-label="{{call .T "asset.docker.create.title"}}">
-                <button type="button" class="asset-docker-create-tab active" data-docker-create-tab="base">{{call .T "asset.docker.create.tab.base"}}</button>
-                <button type="button" class="asset-docker-create-tab" data-docker-create-tab="ports">{{call .T "asset.docker.create.tab.ports"}}</button>
-                <button type="button" class="asset-docker-create-tab" data-docker-create-tab="volumes">{{call .T "asset.docker.create.tab.volumes"}}</button>
-                <button type="button" class="asset-docker-create-tab" data-docker-create-tab="env">{{call .T "asset.docker.create.tab.env"}}</button>
+            <div class="asset-docker-create-tabs" role="tablist" data-panel-tabs aria-label="{{call .T "asset.docker.create.title"}}">
+                <button type="button" class="asset-docker-create-tab active" id="asset-tab-docker-create-base" aria-controls="docker-create-base" role="tab" aria-selected="true" data-docker-create-tab="base">{{call .T "asset.docker.create.tab.base"}}</button>
+                <button type="button" class="asset-docker-create-tab" id="asset-tab-docker-create-ports" aria-controls="docker-create-ports" tabindex="-1" role="tab" aria-selected="false" data-docker-create-tab="ports">{{call .T "asset.docker.create.tab.ports"}}</button>
+                <button type="button" class="asset-docker-create-tab" id="asset-tab-docker-create-volumes" aria-controls="docker-create-volumes" tabindex="-1" role="tab" aria-selected="false" data-docker-create-tab="volumes">{{call .T "asset.docker.create.tab.volumes"}}</button>
+                <button type="button" class="asset-docker-create-tab" id="asset-tab-docker-create-env" aria-controls="docker-create-env" tabindex="-1" role="tab" aria-selected="false" data-docker-create-tab="env">{{call .T "asset.docker.create.tab.env"}}</button>
             </div>
-            <div class="asset-docker-create-panel active" id="docker-create-base">
+            <div class="asset-docker-create-panel active" id="docker-create-base" role="tabpanel" aria-labelledby="asset-tab-docker-create-base">
                 <div class="asset-form-grid">
                     <label>{{call .T "asset.field.image"}}
                         <span class="asset-autocomplete">
@@ -389,7 +389,7 @@
                     <label class="asset-check-row"><input id="dockerCreatePrivileged" type="checkbox">{{call .T "asset.docker.create.privileged"}}</label>
                 </div>
             </div>
-            <div class="asset-docker-create-panel" id="docker-create-ports">
+            <div class="asset-docker-create-panel" id="docker-create-ports" role="tabpanel" aria-labelledby="asset-tab-docker-create-ports">
                 <div class="asset-repeat-section">
                 <div class="asset-repeat-head">
                     <strong>{{call .T "asset.docker.create.ports"}}</strong>
@@ -398,7 +398,7 @@
                 <div id="dockerCreatePorts" class="asset-repeat-list"></div>
                 </div>
             </div>
-            <div class="asset-docker-create-panel" id="docker-create-volumes">
+            <div class="asset-docker-create-panel" id="docker-create-volumes" role="tabpanel" aria-labelledby="asset-tab-docker-create-volumes">
                 <div class="asset-repeat-section">
                 <div class="asset-repeat-head">
                     <strong>{{call .T "asset.docker.create.volumes"}}</strong>
@@ -407,7 +407,7 @@
                 <div id="dockerCreateVolumes" class="asset-repeat-list"></div>
                 </div>
             </div>
-            <div class="asset-docker-create-panel" id="docker-create-env">
+            <div class="asset-docker-create-panel" id="docker-create-env" role="tabpanel" aria-labelledby="asset-tab-docker-create-env">
                 <div class="asset-repeat-section">
                 <div class="asset-repeat-head">
                     <strong>{{call .T "asset.docker.create.env"}}</strong>

@@ -17,12 +17,13 @@
     <main class="flex-1" role="main">
         <div class="bm-layout" id="bm-layout">
         <div class="bm-layout-main">
-            <h1 class="bm-page-title">{{call .T "nav.bookmarks"}}</h1>
+            <h1 class="page-title bm-page-title">{{call .T "nav.bookmarks"}}</h1>
+            <div data-sticky-anchor aria-hidden="true"></div>
             <div class="page-sticky-header">
             <!-- Search bar -->
             <div class="bm-search-row flex gap-2" role="search">
                 <input id="bm-search" type="text" class="search-input" placeholder="{{call .T "bookmark.search.placeholder"}}" aria-label="{{call .T "bookmark.search.aria"}}" onkeydown="if(event.key==='Enter'){event.preventDefault();BM.doSearch()}">
-                <button onclick="BM.doSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" title="{{call .T "bookmark.search.btn"}}" aria-label="{{call .T "bookmark.search.btn"}}"><i class="fa-solid fa-magnifying-glass text-xs" aria-hidden="true"></i><span class="bm-tool-label">{{call .T "bookmark.search.btn"}}</span></button>
+                <button onclick="BM.doSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" title="{{call .T "bookmark.search.btn"}}" aria-label="{{call .T "bookmark.search.btn"}}" type="button" data-search-submit><i class="fa-solid fa-magnifying-glass text-xs" aria-hidden="true"></i><span class="bm-tool-label">{{call .T "bookmark.search.btn"}}</span></button>
                 <button type="button" aria-expanded="false" aria-controls="bm-sidebar" id="bm-tag-btn" onclick="BM.openTagDrawer()" class="bm-tool-btn" title="{{call .T "bookmark.tag_filter"}}" aria-label="{{call .T "bookmark.tag_filter"}}">
                     <i class="fa-solid fa-sliders text-xs"></i>
                 </button>
@@ -93,7 +94,7 @@
             </div>
 
             <!-- Pagination -->
-            <div id="bm-pagination" class="bm-pagination" style="display:none"></div>
+            <div id="bm-pagination" class="pagination" style="display:none"></div>
 
         </div>
 

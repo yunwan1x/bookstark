@@ -14,7 +14,7 @@
  function updateURL(){
   const current=new URL(location.href),url=new URL('/market/publish',location.origin);url.searchParams.set('return',returnTo);for(const key of ['source','tool'])if(current.searchParams.has(key))url.searchParams.set(key,current.searchParams.get(key));
   for(const [key,value,fallback]of [['q',query.value,''],['status',state.value,'all'],['sort',sort.value,'updated'],['page',String(page),'1'],['take',take,'10'],['selected',String(selectedID),'0']])if(value!==fallback)url.searchParams.set(key,value);
-  history.replaceState(null,'',url.pathname+url.search);
+  history.replaceState(null,'',url.pathname+url.search+current.hash);
  }
  function selection(){
   document.getElementById('publishSourceSelected').textContent=selected?t('已选择：','Selected: ')+selected.title:t('尚未选择文章','No article selected');

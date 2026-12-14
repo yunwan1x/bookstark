@@ -238,9 +238,9 @@ a.home-stat:hover strong, a.home-stat:focus-visible strong { color: var(--color-
 .home-untagged-list a:hover, .home-untagged-action:hover { text-decoration: underline; }
 .home-untagged-action { flex-shrink: 0; color: var(--color-primary); cursor: pointer; padding: 6px 2px; font-size: 13px; }
 .home-untagged-status { color: var(--color-text-secondary); margin: 10px 0; font-size: 13px; }
-.home-untagged-pages, .home-label-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.home-untagged-pages { justify-content: space-between; font-size: 12px; color: var(--color-text-secondary); }
-.home-untagged-pages button:disabled, .home-label-save:disabled { opacity: .5; cursor: default; }
+.home-label-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.home-untagged-pages { margin-top: var(--spacing-md); }
+.home-label-save:disabled { opacity: .5; cursor: default; }
 .home-label-target { overflow-wrap: anywhere; }
 #homeLabelForm > label { display: block; margin-bottom: 6px; font-size: 13px; }
 #homeLabelForm .dialog-input { width: 100%; }

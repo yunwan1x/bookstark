@@ -4,7 +4,14 @@
  const input=document.getElementById('publishPackageFile'),choose=document.getElementById('publishPackageChoose'),drop=document.getElementById('publishPackageDrop'),status=document.getElementById('publishPackageStatus'),next=document.getElementById('publishPackageNext'),progress=document.getElementById('publishPackageProgress'),bar=document.getElementById('publishPackageProgressBar'),checked=document.getElementById('publishPackageCheck'),entry=document.getElementById('publishPackageEntry');
  let xhr=null,uploadVersion=0,selected=null,tool=Number(params.get('tool'))||0;
  const draftKey='bookstark:tool-package:'+U.workspace()+':'+tool;
- function source(kind){article.hidden=kind==='package';panel.hidden=kind!=='package';for(const [id,value]of [['publishArticleTab','article'],['publishPackageTab','package']]){const b=document.getElementById(id);b.setAttribute('aria-pressed',String(value===kind));b.classList.toggle('active',value===kind)}const url=new URL(location.href);url.searchParams.set('source',kind);history.replaceState(null,'',url.pathname+url.search)}
+ function source(kind){
+  article.hidden=kind==='package';panel.hidden=kind!=='package';
+  for(const [id,value]of [['publishArticleTab','article'],['publishPackageTab','package']]){
+   BookStarkTabs.setSelected(document.getElementById(id),value===kind);
+  }
+  const url=new URL(location.href);url.searchParams.set('source',kind);
+  history.replaceState(null,'',url.pathname+url.search+url.hash);
+ }
  document.getElementById('publishArticleTab').onclick=()=>source('article');document.getElementById('publishPackageTab').onclick=()=>source('package');
  function message(text,error=false){status.textContent=text;status.className=error?'market-error':'market-muted';status.setAttribute('role',error?'alert':'status')}
  function persist(){if(selected)try{sessionStorage.setItem(draftKey,JSON.stringify({id:tool,token:selected.token,entry:entry.value}));sessionStorage.setItem('bookstark:tool-package:'+U.workspace()+':'+tool,JSON.stringify({id:tool,token:selected.token,entry:entry.value}))}catch(_){}}

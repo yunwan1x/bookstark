@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="/static/css/variables.css?v={{assetVer "/static/css/variables.css"}}">
 <link rel="stylesheet" href="/static/css/glass.css?v={{assetVer "/static/css/glass.css"}}">
 <link rel="stylesheet" href="/static/css/hud.css?v={{assetVer "/static/css/hud.css"}}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{assetVer "/static/css/components.css"}}">
     <script src="/static/js/theme.js?v={{assetVer "/static/js/theme.js"}}"></script>
     </head>
 <body class="bg-slate-50">
@@ -24,74 +25,75 @@
                 <div class="text-xl font-bold">{{call .T "auth.register.heading"}}</div>
                 <div id="reg-notice" class="text-sm text-amber-600 mt-2 bg-amber-50 p-2 rounded">{{call .T "auth.register.notice.approval"}}</div>
             </div>
-            <div id="error" class="hidden mb-4 p-3 bg-red-50 text-red-600 text-sm rounded"></div>
-            <div id="success" class="hidden mb-4 p-3 bg-green-50 text-green-600 text-sm rounded"></div>
-            <div id="invite-code-wrap" class="mb-4" style="display:none">
-                <label for="reg-invite-code" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.invite.label"}}</label>
-                <input id="reg-invite-code" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.invite.placeholder"}}">
-            </div>
-            <div class="mb-4">
-                <label for="reg-account" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.account.label"}} *</label>
-                <input id="reg-account" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.account.placeholder"}}">
-            </div>
-            <div class="mb-4">
-                <label for="reg-email" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.email.label"}}</label>
-                <input id="reg-email" type="email" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.email.placeholder"}}">
-            </div>
-            <div class="mb-4">
-                <label for="reg-password" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.password.label"}} *</label>
-                <input id="reg-password" type="password" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.password.min"}}">
-            </div>
-            <div class="mb-5">
-                <label for="reg-password-confirm" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.password.confirm.label"}}</label>
-                <input id="reg-password-confirm" type="password" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.password.confirm.placeholder"}}">
-            </div>
-            <button onclick="doRegister()" class="w-full bg-blue-600 text-white py-2.5 rounded-md text-sm font-medium hover:bg-blue-700">{{call .T "auth.register.submit"}}</button>
+            <div id="error" role="alert" tabindex="-1" class="hidden mb-4 p-3 bg-red-50 text-red-600 text-sm rounded"></div>
+            <div id="success" role="status" tabindex="-1" class="hidden mb-4 p-3 bg-green-50 text-green-600 text-sm rounded"></div>
+            <form id="register-form" data-auth-form method="post" novalidate onsubmit="event.preventDefault(); doRegister()">
+                <div id="invite-code-wrap" class="mb-4" style="display:none">
+                    <label for="reg-invite-code" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.invite.label"}}</label>
+                    <input id="reg-invite-code" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.invite.placeholder"}}">
+                </div>
+                <div class="mb-4">
+                    <label for="reg-account" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.account.label"}} *</label>
+                    <input id="reg-account" name="username" autocomplete="username" required type="text" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.account.placeholder"}}">
+                </div>
+                <div class="mb-4">
+                    <label for="reg-email" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.email.label"}}</label>
+                    <input id="reg-email" name="email" autocomplete="email" required type="email" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.email.placeholder"}}">
+                </div>
+                <div class="mb-4">
+                    <label for="reg-password" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.password.label"}} *</label>
+                    <input id="reg-password" name="password" autocomplete="new-password" required type="password" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.password.min"}}">
+                </div>
+                <div class="mb-5">
+                    <label for="reg-password-confirm" class="block text-sm font-medium mb-1.5">{{call .T "auth.field.password.confirm.label"}}</label>
+                    <input id="reg-password-confirm" name="confirm_password" autocomplete="new-password" required type="password" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" placeholder="{{call .T "auth.field.password.confirm.placeholder"}}">
+                </div>
+                <button id="register-submit" type="submit" class="bs-btn bs-btn-primary w-full">{{call .T "auth.register.submit"}}</button>
+            </form>
             <div class="text-center mt-4 text-sm text-slate-500">
                 {{call .T "auth.register.has_account"}}<a href="/login" class="text-blue-600 hover:underline">{{call .T "auth.register.login_link"}}</a>
             </div>
         </div>
     </main>
+    {{template "auth-feedback" .}}
     <script>
     var inviteCodeEnabled = false;
-    (async function() {
+    async function initInviteCode() {
         try {
             var r = await fetch('/api/register-config');
             var d = await r.json();
             inviteCodeEnabled = !!(d.data && d.data.invite_code_enabled);
+            document.getElementById('reg-invite-code').required = inviteCodeEnabled;
             if (inviteCodeEnabled) {
                 document.getElementById('invite-code-wrap').style.display = '';
                 document.getElementById('reg-notice').textContent = window.__('auth.register.notice.invite');
                 document.getElementById('reg-notice').className = 'text-sm text-blue-600 mt-2 bg-blue-50 p-2 rounded';
             }
         } catch(e) {}
-    })();
+    }
 
     async function doRegister() {
-        const errEl = document.getElementById('error');
+        if (authFeedback.pending()) return;
+        authFeedback.clear();
         const sucEl = document.getElementById('success');
-        errEl.classList.add('hidden');
-        sucEl.classList.add('hidden');
         const account = document.getElementById('reg-account').value.trim();
         const email = document.getElementById('reg-email').value.trim();
         const password = document.getElementById('reg-password').value;
         const confirm_password = document.getElementById('reg-password-confirm').value;
         const invite_code = document.getElementById('reg-invite-code').value.trim();
         if (!account || !email || !password || !confirm_password) {
-            errEl.textContent = window.__('auth.register.error.empty');
-            errEl.classList.remove('hidden');
+            authFeedback.report(window.__('auth.register.error.empty'), !account ? 'reg-account' : !email ? 'reg-email' : !password ? 'reg-password' : 'reg-password-confirm');
             return;
         }
         if (inviteCodeEnabled && !invite_code) {
-            errEl.textContent = window.__('auth.register.error.no_invite');
-            errEl.classList.remove('hidden');
+            authFeedback.report(window.__('auth.register.error.no_invite'), 'reg-invite-code');
             return;
         }
         if (password !== confirm_password) {
-            errEl.textContent = window.__('auth.register.error.mismatch');
-            errEl.classList.remove('hidden');
+            authFeedback.report(window.__('auth.register.error.mismatch'), 'reg-password-confirm');
             return;
         }
+        authFeedback.busy(true);
         try {
             var body = {account, email, password, confirm_password, invite_code};
             const res = await fetch('/api/register', {
@@ -103,13 +105,14 @@
             if (res.ok) {
                 sucEl.textContent = data.message;
                 sucEl.classList.remove('hidden');
+                if (document.activeElement === document.body) sucEl.focus();
             } else {
-                errEl.textContent = data.message || window.__('auth.register.error.default');
-                errEl.classList.remove('hidden');
+                authFeedback.report(data.message || window.__('auth.register.error.default'));
             }
         } catch(e) {
-            errEl.textContent = window.__('auth.error.network');
-            errEl.classList.remove('hidden');
+            authFeedback.report(window.__('auth.error.network'));
+        } finally {
+            authFeedback.busy(false);
         }
     }
     </script>
@@ -117,6 +120,7 @@
 <script>
 window.__I18N_MESSAGES = {{.JSBundle}};
 window.__currentLang = "{{.Lang}}";
+initInviteCode();
 </script>
 <script src="/static/js/sw-register.js?v={{assetVer "/static/js/sw-register.js"}}"></script>
 </body>

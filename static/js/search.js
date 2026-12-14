@@ -42,7 +42,7 @@
         input.value = currentKeyword;
 
         input.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
                 e.preventDefault();
                 var q = input.value.trim();
                 if (q) {
@@ -50,9 +50,7 @@
                     resetTabUI();
                     doSearch(q);
                 } else {
-                    currentKeyword = '';
-                    updateURL();
-                    showEmpty();
+                    doSearch('');
                 }
             }
         });
@@ -69,11 +67,15 @@
                 resetTabUI();
                 doSearch(q);
             } else {
-                currentKeyword = '';
-                updateURL();
-                showEmpty();
+                doSearch('');
             }
         });
+    }
+
+    function syncFilter(button) {
+        const active = button.dataset.tab === currentTab;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
     }
 
     function initTabs() {
@@ -81,7 +83,7 @@
         var activeTab = null;
         tabs.forEach(function(tb) {
             var isActive = tb.getAttribute('data-tab') === currentTab;
-            tb.classList.toggle('active', isActive);
+            syncFilter(tb);
             if (isActive) activeTab = tb;
         });
         scrollTabIntoView(activeTab, false);
@@ -90,8 +92,7 @@
                 var t = this.getAttribute('data-tab');
                 if (t === currentTab) return;
                 currentTab = t;
-                tabs.forEach(function(tb) { tb.classList.remove('active'); });
-                this.classList.add('active');
+                tabs.forEach(syncFilter);
                 scrollTabIntoView(this, true);
                 updateURL();
                 renderResults();
@@ -103,7 +104,7 @@
         if (!tab || typeof tab.scrollIntoView !== 'function') return;
         try {
             tab.scrollIntoView({
-                behavior: smooth ? 'smooth' : 'auto',
+                behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto',
                 block: 'nearest',
                 inline: 'center'
             });
@@ -114,10 +115,9 @@
 
     function resetTabUI() {
         var tabs = document.querySelectorAll('.search-tab');
-        tabs.forEach(function(tb) { tb.classList.remove('active'); });
+        tabs.forEach(syncFilter);
         var allTab = document.querySelector('.search-tab[data-tab="all"]');
         if (allTab) {
-            allTab.classList.add('active');
             scrollTabIntoView(allTab, true);
         }
     }
@@ -130,13 +130,10 @@
         history.replaceState(null, '', url);
     }
 
-    function doSearch(keyword) {
-        if (abortController) {
-            abortController.abort();
-        }
-        abortController = new AbortController();
-
-        currentKeyword = keyword.trim();
+    function doSearch(keyword, retry) {
+        keyword = keyword.trim();
+        var duplicate = abortController && !retry && keyword === currentKeyword;
+        currentKeyword = keyword;
 
         var input = document.getElementById('search-page-input');
         if (input && input.value.trim() !== currentKeyword) {
@@ -144,6 +141,19 @@
         }
 
         updateURL();
+        // Only the active request owns this view and its loading timer.
+        if (duplicate) return;
+        if (abortController) abortController.abort();
+        abortController = null;
+        if (window._searchData) updateCounts({}, []);
+        window._searchData = null;
+        if (!currentKeyword) {
+            if (window.BookStarkState) BookStarkState.clear('search:results');
+            showEmpty();
+            return;
+        }
+        var request = new AbortController();
+        abortController = request;
         showSkeleton();
         if (window.BookStarkState) {
             BookStarkState.loadingTimeout('search:results', document.getElementById('search-results'), {
@@ -151,19 +161,21 @@
                 title: '搜索超时',
                 message: '搜索服务暂时没有响应',
                 actionText: '重试',
-                onAction: function() { doSearch(currentKeyword); }
+                onAction: function() { if (abortController === request) doSearch(currentKeyword, true); }
             });
         }
 
         fetch('/api/search?q=' + encodeURIComponent(currentKeyword), {
             credentials: 'same-origin',
-            signal: abortController.signal
+            signal: request.signal
         })
         .then(function(res) {
+            if (abortController !== request) return;
             if (!res.ok) throw new Error('HTTP ' + res.status);
             return res.json();
         })
         .then(function(json) {
+            if (abortController !== request) return;
             if (window.BookStarkState) BookStarkState.clear('search:results');
             if (json.code !== 0 && json.code !== undefined) {
                 throw new Error(json.message || '搜索失败');
@@ -174,10 +186,13 @@
             renderResults();
         })
         .catch(function(err) {
-            if (err.name === 'AbortError') return;
+            if (abortController !== request) return;
             if (window.BookStarkState) BookStarkState.clear('search:results');
             console.error('Search failed:', err);
             showError();
+        })
+        .finally(function() {
+            if (abortController === request) abortController = null;
         });
     }
 
@@ -221,7 +236,7 @@
         var tasks = data.tasks || [];
         var topics = data.topics || [];
         var labels = data.labels || [];
-        var kw = currentKeyword;
+        var kw = currentKeyword ? new RegExp(currentKeyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null;
 
         // Split blogs by type
         var notes = [], articles = [];
@@ -414,10 +429,8 @@
         return html;
     }
 
-    function highlight(text, keyword) {
-        if (!keyword) return text;
-        var k = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return text.replace(new RegExp(k, 'gi'), '<mark>$&</mark>');
+    function highlight(text, pattern) {
+        return pattern ? text.replace(pattern, '<mark>$&</mark>') : text;
     }
 
     function firstLine(str) {

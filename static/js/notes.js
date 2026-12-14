@@ -627,6 +627,11 @@ NotesApp.prototype.updateEditorPreview = function() {
 
 // ── Tab switching ──
 
+function setFilterState(button, active) {
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(Boolean(active)));
+}
+
 NotesApp.prototype.switchTab = function(tab, opts) {
     opts = opts || {};
     if (this.activeTab === tab) {
@@ -637,11 +642,14 @@ NotesApp.prototype.switchTab = function(tab, opts) {
     if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('tab', tab);
     var isTasksTab = tab === 'tasks';
     document.querySelectorAll('#main-nav [data-notes-tab]').forEach(function(item) {
-        item.classList.toggle('active', item.dataset.notesTab === tab);
+        const active = item.dataset.notesTab === tab;
+        item.classList.toggle('active', active);
+        if (active) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
     });
     // Update tab buttons
     document.querySelectorAll('#mainTabs .main-tab').forEach(function(t) {
-        t.classList.toggle('active', t.dataset.tab === tab);
+        BookStarkTabs.setSelected(t, t.dataset.tab === tab);
     });
     // Toggle tab content
     document.querySelectorAll('.tab-content').forEach(function(el) {
@@ -756,10 +764,10 @@ NotesApp.prototype.updateFilterUI = function() {
     var chipVis = document.getElementById('chipVis');
     var chipCode = document.getElementById('chipCode');
     var hasFilter = this.filterPinned !== null || this.filterVis !== null || this.filterCode || this.filterLabel !== null || this.selectedDate !== null;
-    if (chipAll) chipAll.classList.toggle('active', !hasFilter);
+    if (chipAll) setFilterState(chipAll, !hasFilter);
     if (chipPinned) {
         var isPinnedActive = this.filterPinned !== null;
-        chipPinned.classList.toggle('active', isPinnedActive);
+        setFilterState(chipPinned, isPinnedActive);
         if (this.filterPinned === 'pinned') {
             chipPinned.innerHTML = NotesApp.pinIconHtml(true, true) + ' ' + window.__('note.filter.pinned');
         } else if (this.filterPinned === 'unpinned') {
@@ -770,7 +778,7 @@ NotesApp.prototype.updateFilterUI = function() {
     }
     if (chipVis) {
         var isVisActive = this.filterVis !== null;
-        chipVis.classList.toggle('active', isVisActive);
+        setFilterState(chipVis, isVisActive);
         if (this.filterVis === 'public') {
             chipVis.innerHTML = '<i class="fa-solid fa-eye" style="font-size:10px;"></i> ' + window.__('note.filter.public');
         } else if (this.filterVis === 'private') {
@@ -780,7 +788,7 @@ NotesApp.prototype.updateFilterUI = function() {
         }
     }
     if (chipCode) {
-        chipCode.classList.toggle('active', !!this.filterCode);
+        setFilterState(chipCode, !!this.filterCode);
         chipCode.innerHTML = '<i class="fa-solid fa-code" style="font-size:10px;"></i> ' + window.__('note.filter.code');
     }
 };
@@ -854,9 +862,9 @@ NotesApp.prototype.updateArticleFilterUI = function() {
     var chipVis = document.getElementById('articleChipVis');
     var chipType = document.getElementById('articleChipType');
     var hasFilter = this.hasArticleFilter();
-    if (chipAll) chipAll.classList.toggle('active', !hasFilter);
+    if (chipAll) setFilterState(chipAll, !hasFilter);
     if (chipPinned) {
-        chipPinned.classList.toggle('active', this.articleFilterPinned !== null);
+        setFilterState(chipPinned, this.articleFilterPinned !== null);
         if (this.articleFilterPinned === 'pinned') {
             chipPinned.innerHTML = NotesApp.pinIconHtml(true, true) + ' ' + window.__('note.filter.pinned');
         } else if (this.articleFilterPinned === 'unpinned') {
@@ -866,7 +874,7 @@ NotesApp.prototype.updateArticleFilterUI = function() {
         }
     }
     if (chipEncrypted) {
-        chipEncrypted.classList.toggle('active', this.articleFilterEncrypted !== null);
+        setFilterState(chipEncrypted, this.articleFilterEncrypted !== null);
         if (this.articleFilterEncrypted === 'encrypted') {
             chipEncrypted.innerHTML = '<i class="fa-solid fa-lock" style="font-size:10px;"></i> ' + window.__('note.filter.encrypted');
         } else if (this.articleFilterEncrypted === 'plain') {
@@ -876,7 +884,7 @@ NotesApp.prototype.updateArticleFilterUI = function() {
         }
     }
     if (chipVis) {
-        chipVis.classList.toggle('active', this.articleFilterVis !== null);
+        setFilterState(chipVis, this.articleFilterVis !== null);
         if (this.articleFilterVis === 'public') {
             chipVis.innerHTML = '<i class="fa-solid fa-eye" style="font-size:10px;"></i> ' + window.__('note.filter.public');
         } else if (this.articleFilterVis === 'private') {
@@ -886,7 +894,7 @@ NotesApp.prototype.updateArticleFilterUI = function() {
         }
     }
     if (chipType) {
-        chipType.classList.toggle('active', this.articleFilterType !== null);
+        setFilterState(chipType, this.articleFilterType !== null);
         if (this.articleFilterType) {
             var icon = this._editorTypeIcons[this.articleFilterType] || 'fa-file';
             var label = this._editorTypeLabels[this.articleFilterType] || this.articleFilterType;

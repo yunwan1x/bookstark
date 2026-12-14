@@ -138,7 +138,7 @@
 .public-info section { padding:20px; border:1px solid var(--color-border); border-radius:12px; background:var(--color-bg-card); }
 .public-info h2 { font-size:15px; font-weight:600; margin:0 0 16px; }
 .public-info p { font-size:13px; line-height:1.7; margin:12px 0 0; color:var(--color-text-secondary); }
-.public-pagination { display:flex; align-items:center; justify-content:center; gap:14px; padding:20px 0; font-size:13px; color:var(--color-text-muted); }
+.public-pagination { padding:20px 0; }
 .public-empty { grid-column:1/-1; display:grid; justify-items:center; gap:var(--spacing-md); padding:52px var(--spacing-lg); text-align:center; color:var(--color-text-secondary); font-size:14px; }
 .public-empty>i { width:44px; height:44px; display:grid; place-items:center; font-size:18px; color:var(--color-primary); background:var(--color-primary-light); border-radius:var(--radius-full); }
 .public-empty .public-pagination { padding:0; }

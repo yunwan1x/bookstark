@@ -90,6 +90,34 @@ func (r *rateLimiter) reset(key string) {
 	delete(r.attempts, key)
 }
 
+// Only login and registration use this inline bundle. Keep Go template
+// translations and the full /api/lang/bundle response independent of it.
+// The translation catalogs are static, so encode the subset once per language.
+var authPageBundles = func() map[string]template.JS {
+	bundles := make(map[string]template.JS, len(i18n.SupportedLangs))
+	for _, lang := range i18n.SupportedLangs {
+		messages := make(map[string]string)
+		for key, value := range i18n.JSBundle(lang) {
+			if strings.HasPrefix(key, "auth.") || strings.HasPrefix(key, "native.login.") || key == "tools.discard" {
+				messages[key] = value
+			}
+		}
+		data, err := json.Marshal(messages)
+		if err != nil {
+			panic(err)
+		}
+		bundles[lang] = template.JS(data)
+	}
+	return bundles
+}()
+
+func authPageBundle(lang string) template.JS {
+	if bundle, ok := authPageBundles[lang]; ok {
+		return bundle
+	}
+	return authPageBundles[i18n.DefaultLang]
+}
+
 func LoginPage(c *gin.Context) {
 	loginReturn := "/"
 	if next, err := url.Parse(c.Query("next")); err == nil && next.Scheme == "" && next.Host == "" && !strings.ContainsAny(next.Path, "\\\r\n") && (next.Path == "/shares" || strings.HasPrefix(next.Path, "/shares/") || next.Path == "/market" || strings.HasPrefix(next.Path, "/market/")) {
@@ -97,12 +125,11 @@ func LoginPage(c *gin.Context) {
 	}
 	lang := middleware.GetLang(c)
 	t := i18n.MakeT(lang)
-	bundleJSON, _ := json.Marshal(i18n.JSBundle(lang))
 	c.HTML(http.StatusOK, "login.html", gin.H{
 		"DefaultTheme":           defaultThemeForVisitor(c),
 		"Lang":                   lang,
 		"T":                      t,
-		"JSBundle":               template.JS(bundleJSON),
+		"JSBundle":               authPageBundle(lang),
 		"PasswordResetAvailable": models.GetMailSettings().PasswordResetReady(),
 		"LoginReturn":            loginReturn,
 	})
@@ -116,27 +143,27 @@ func RegisterConfig(c *gin.Context) {
 func RegisterPage(c *gin.Context) {
 	lang := middleware.GetLang(c)
 	t := i18n.MakeT(lang)
-	bundleJSON, _ := json.Marshal(i18n.JSBundle(lang))
 	c.HTML(http.StatusOK, "register.html", gin.H{
 		"DefaultTheme": defaultThemeForVisitor(c),
 		"Lang":         lang,
 		"T":            t,
-		"JSBundle":     template.JS(bundleJSON),
+		"JSBundle":     authPageBundle(lang),
 	})
 }
 
 func Login(c *gin.Context) {
+	t := i18n.MakeAuthT(middleware.GetLang(c))
 	var req struct {
 		Account  string `json:"account" binding:"required"`
 		Password string `json:"password" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apiError(c, http.StatusBadRequest, "请输入账号和密码")
+		apiError(c, http.StatusBadRequest, t("error.login_input_required"))
 		return
 	}
 
 	if len(req.Password) > 72 {
-		apiError(c, http.StatusBadRequest, "密码长度不能超过72个字符")
+		apiError(c, http.StatusBadRequest, t("error.password_max_72"))
 		return
 	}
 
@@ -144,29 +171,29 @@ func Login(c *gin.Context) {
 	clientIP := c.ClientIP()
 	rateKey := clientIP
 	if !loginLimiter.check(rateKey, 10, 5*time.Minute) {
-		apiError(c, http.StatusTooManyRequests, "登录尝试过于频繁，请5分钟后再试")
+		apiError(c, http.StatusTooManyRequests, t("error.login_rate_limit"))
 		return
 	}
 
 	member, err := models.GetMemberByAccount(req.Account)
 	if err != nil {
-		apiError(c, http.StatusUnauthorized, "账号或密码错误")
+		apiError(c, http.StatusUnauthorized, t("error.login_failed"))
 		return
 	}
 
 	if member.Status != 1 {
-		apiError(c, http.StatusForbidden, "账号未通过审批")
+		apiError(c, http.StatusForbidden, t("error.account_not_approved"))
 		return
 	}
 
 	if !member.VerifyPassword(req.Password) {
-		apiError(c, http.StatusUnauthorized, "账号或密码错误")
+		apiError(c, http.StatusUnauthorized, t("error.login_failed"))
 		return
 	}
 
 	token, err := middleware.GenerateToken(member.MemberID, member.Account, member.Role)
 	if err != nil {
-		apiError(c, http.StatusInternalServerError, "生成令牌失败")
+		apiError(c, http.StatusInternalServerError, t("error.token_generate_failed"))
 		return
 	}
 
@@ -186,6 +213,7 @@ func Login(c *gin.Context) {
 }
 
 func Register(c *gin.Context) {
+	t := i18n.MakeAuthT(middleware.GetLang(c))
 	var req struct {
 		Account         string `json:"account" binding:"required"`
 		Email           string `json:"email" binding:"required,email"`
@@ -194,30 +222,30 @@ func Register(c *gin.Context) {
 		InviteCode      string `json:"invite_code"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apiError(c, http.StatusBadRequest, "请填写完整信息")
+		apiError(c, http.StatusBadRequest, t("error.login_input_required_full"))
 		return
 	}
 
 	// 输入长度校验
 	if len(req.Account) > 50 {
-		apiError(c, http.StatusBadRequest, "账号长度不能超过50个字符")
+		apiError(c, http.StatusBadRequest, t("error.account_too_long"))
 		return
 	}
 	if len(req.Email) > 200 {
-		apiError(c, http.StatusBadRequest, "邮箱长度不能超过200个字符")
+		apiError(c, http.StatusBadRequest, t("error.email_too_long"))
 		return
 	}
 	if len(req.Password) > 72 {
-		apiError(c, http.StatusBadRequest, "密码长度不能超过72个字符")
+		apiError(c, http.StatusBadRequest, t("error.password_max_72"))
 		return
 	}
 	if strings.Contains(req.Account, " ") {
-		apiError(c, http.StatusBadRequest, "账号不能包含空格")
+		apiError(c, http.StatusBadRequest, t("error.account_no_spaces"))
 		return
 	}
 
 	if req.Password != req.ConfirmPassword {
-		apiError(c, http.StatusBadRequest, "两次密码不一致")
+		apiError(c, http.StatusBadRequest, t("error.password_mismatch"))
 		return
 	}
 
@@ -226,11 +254,11 @@ func Register(c *gin.Context) {
 	if inviteEnabled == "1" {
 		inviteCode := models.GetSettingWithDefault("invite_code", "")
 		if req.InviteCode == "" {
-			apiError(c, http.StatusBadRequest, "请输入邀请码")
+			apiError(c, http.StatusBadRequest, t("error.invite_code_required"))
 			return
 		}
 		if inviteCode == "" || req.InviteCode != inviteCode {
-			apiError(c, http.StatusBadRequest, "邀请码错误")
+			apiError(c, http.StatusBadRequest, t("error.invite_code_invalid"))
 			return
 		}
 	}
@@ -251,14 +279,14 @@ func Register(c *gin.Context) {
 	}
 
 	if err := member.Insert(); err != nil {
-		apiError(c, http.StatusBadRequest, "注册失败，账号或邮箱可能已存在")
+		apiError(c, http.StatusBadRequest, t("error.register_failed"))
 		return
 	}
 
 	if status == 1 {
-		apiSuccessMsg(c, "注册成功，请登录")
+		apiSuccessMsg(c, t("api.register.ready"))
 	} else {
-		apiSuccessMsg(c, "注册成功，请等待管理员审批")
+		apiSuccessMsg(c, t("api.register.pending"))
 	}
 }
 

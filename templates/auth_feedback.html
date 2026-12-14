@@ -1,0 +1,38 @@
+{{define "auth-feedback"}}
+<script>
+/* Login and registration use native submit, including Enter and password managers.
+   Mark only fields rejected by local validation; server errors stay form-wide. */
+const authFeedback = (() => {
+    const form = document.querySelector('[data-auth-form]');
+    const submit = form.querySelector('button[type="submit"]');
+    const error = document.getElementById('error');
+    const success = document.getElementById('success');
+    function clear() {
+        error.classList.add('hidden');
+        if (success) success.classList.add('hidden');
+        form.querySelectorAll('[aria-invalid="true"]').forEach(field => {
+            field.removeAttribute('aria-invalid');
+            field.removeAttribute('aria-describedby');
+        });
+    }
+    form.addEventListener('input', clear);
+    function busy(value) {
+        submit.disabled = value;
+        submit.setAttribute('aria-busy', String(value));
+    }
+    function report(message, fieldId) {
+        error.textContent = message;
+        error.classList.remove('hidden');
+        const field = fieldId && document.getElementById(fieldId);
+        if (field) {
+            field.setAttribute('aria-invalid', 'true');
+            field.setAttribute('aria-describedby', error.id);
+            field.focus();
+        } else if (document.activeElement === document.body) {
+            error.focus();
+        }
+    }
+    return {clear, busy, report, pending: () => submit.disabled};
+})();
+</script>
+{{end}}

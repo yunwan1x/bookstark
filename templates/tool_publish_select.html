@@ -10,8 +10,8 @@
 <main role="main" class="market-page publish-selection-page" id="toolPublishSelection" aria-busy="true">
 <nav class="publish-breadcrumb" aria-label="{{call .T "editor.breadcrumb.aria"}}"><a href="/market" data-return-market>{{call .T "market.tools"}}</a><span aria-hidden="true"> / </span><span>{{call .T "market.publish_tool"}}</span></nav>
 <div class="market-heading"><h1 class="page-title">{{call .T "market.publish_tool"}}</h1></div>
-<nav class="publish-source-tabs" aria-label="{{if eq .Lang "en"}}Tool source{{else}}工具来源{{end}}"><button type="button" class="tab-btn active" id="publishArticleTab" aria-pressed="true">{{if eq .Lang "en"}}Source article{{else}}来源文章{{end}}</button><button type="button" class="tab-btn" id="publishPackageTab" aria-pressed="false">{{if eq .Lang "en"}}Upload package{{else}}上传工具包{{end}}</button></nav>
-<section id="publishArticlePanel">
+<div class="publish-source-tabs" role="tablist" data-panel-tabs aria-label="{{if eq .Lang "en"}}Tool source{{else}}工具来源{{end}}"><button type="button" class="tab-btn active" id="publishArticleTab" role="tab" aria-controls="publishArticlePanel" aria-selected="true" tabindex="0">{{if eq .Lang "en"}}Source article{{else}}来源文章{{end}}</button><button type="button" class="tab-btn" id="publishPackageTab" role="tab" aria-controls="publishPackagePanel" aria-selected="false" tabindex="-1">{{if eq .Lang "en"}}Upload package{{else}}上传工具包{{end}}</button></div>
+<section id="publishArticlePanel" role="tabpanel" aria-labelledby="publishArticleTab">
 <form class="publish-selection-filters" id="publishSourceSearch" role="search">
 <div class="market-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><label class="sr-only" for="publishSourceQuery">{{call .T "market.search_articles"}}</label><input class="search-input" id="publishSourceQuery" type="search" maxlength="200" placeholder="{{call .T "market.search_articles"}}"></div>
 <label class="sr-only" for="publishSourceState">{{call .T "market.publication_status"}}</label><select class="dialog-input" id="publishSourceState"><option value="all">{{call .T "market.status_all"}}</option><option value="unpublished">{{call .T "market.status_unpublished"}}</option><option value="published">{{call .T "market.status_published"}}</option></select>
@@ -27,7 +27,7 @@
 <nav class="market-pagination" id="publishSourcePagination" aria-label="{{call .T "market.source_pagination"}}"></nav>
 <div class="publish-selection-actions"><p id="publishSourceSelected" aria-live="polite">{{call .T "market.source_none"}}</p><div class="market-actions"><a class="bs-btn bs-btn-cancel" href="/market" data-return-market>{{call .T "market.back_tools"}}</a><button type="button" class="bs-btn bs-btn-primary" id="publishSourceNext" disabled>{{call .T "market.next_settings"}}</button></div></div>
 </section>
-<section id="publishPackagePanel" hidden>
+<section id="publishPackagePanel" role="tabpanel" aria-labelledby="publishPackageTab" hidden>
  <input type="file" id="publishPackageFile" accept=".zip,application/zip" class="sr-only" aria-label="{{if eq .Lang "en"}}Choose ZIP package{{else}}选择 ZIP 工具包{{end}}">
  <div class="publish-package-drop" id="publishPackageDrop"><i class="fa-solid fa-file-zipper" aria-hidden="true"></i><h2>{{if eq .Lang "en"}}Drop your tool package here{{else}}拖拽工具包到这里{{end}}</h2><p class="market-muted">{{if eq .Lang "en"}}ZIP · up to 64 MiB compressed, 256 MiB extracted{{else}}ZIP 格式 · 压缩包最大 64 MiB，解压后最大 256 MiB{{end}}</p><button type="button" class="bs-btn bs-btn-cancel" id="publishPackageChoose">{{if eq .Lang "en"}}Choose file{{else}}选择文件{{end}}</button></div>
  <details class="publish-package-help"><summary>{{if eq .Lang "en"}}Package format{{else}}工具包格式说明{{end}}</summary><p class="market-muted">{{if eq .Lang "en"}}Include an HTML entry and all JS, CSS, WASM and Worker resources. Add tool.json to prefill publishing settings, or fill them manually.{{else}}包含 HTML 入口及完整的 JS、CSS、WASM、Worker 等资源。可用 tool.json 自动填写发布设置，也可以手动补齐。{{end}}</p><pre>tool.json
@@ -45,7 +45,6 @@ wasm/</pre><pre>{"title":"My tool","version":"1.0.0","entry":"index.html","categ
  <div class="publish-selection-actions"><span></span><div class="market-actions"><a class="bs-btn bs-btn-cancel" href="/market" data-return-market>{{call .T "market.back_tools"}}</a><button type="button" class="bs-btn bs-btn-primary" id="publishPackageNext" disabled>{{call .T "market.next_settings"}}</button></div></div>
 </section></main>
 {{template "footer" .}}
-<script src="/static/js/pagination.js?v={{assetVer "/static/js/pagination.js"}}"></script>
 <script src="/static/js/tool-market-ui.js?v={{assetVer "/static/js/tool-market-ui.js"}}"></script>
 <script src="/static/js/tool-publish-select.js?v={{assetVer "/static/js/tool-publish-select.js"}}"></script>
 <script src="/static/js/tool-package-upload.js?v={{assetVer "/static/js/tool-package-upload.js"}}"></script>

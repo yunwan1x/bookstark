@@ -3,6 +3,36 @@
   'use strict';
   let content = document.querySelector('.public-content'),unmountMarket;
   if(!content)return;
+  // Direct entries already have their scripts. Only trust the original shell's
+  // versioned URLs, never a URL from a query string or an incoming fragment.
+  const assets=document.currentScript.dataset, scripts=new Map();
+  function loadScript(src) {
+    if(!scripts.has(src)) {
+      scripts.set(src,new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src=src;
+        script.onload=()=>resolve();
+        script.onerror=()=>{scripts.delete(src);script.remove();reject(Error('Script unavailable'));};
+        document.head.append(script);
+      }));
+    }
+    return scripts.get(src);
+  }
+  async function prepareTab(kind, signal) {
+    if(signal.aborted)throw Error('Aborted');
+    let ready;
+    if(kind==='note'&&assets.markedSrc) {
+      // Reader configures marked at evaluation time. Comments are independent.
+      ready=Promise.all([loadScript(assets.markedSrc).then(()=>loadScript(assets.readerSrc)),loadScript(assets.commentsSrc)]);
+    } else if(kind==='tool'&&assets.marketSrc) {
+      ready=Promise.all([assets.appearanceSrc,assets.marketUiSrc,assets.marketSrc].map(loadScript));
+    } else return;
+    // Reuse downloads across rapid tab switches, but still honor the navigation timeout.
+    const aborted=new Promise((_,reject)=>{
+      signal.addEventListener('abort',()=>reject(Error('Aborted')),{once:true});
+    });
+    await Promise.race([ready,aborted]);
+  }
   function readState(root) { return JSON.parse(root.querySelector('.public-feed-state').textContent); }
   function hydrate(root, state) {
     window.__PUBLIC_NOTES__ = state.notes || {};
@@ -10,7 +40,7 @@
     window.__SHARE_COMMENT_ACCOUNT__ = state.account || '';
     window.__SHARE_COMMENT_GUEST_NAME__ = state.guestName || '';
     window.__SHARE_COMMENT_MAX_LENGTH__ = state.commentMaxLength;
-    resetShareNoteStore();
+    window.resetShareNoteStore?.();
     if(state.kind==='tool')unmountMarket=BookStarkToolMarket.mount(root);
     const login=document.querySelector('.public-login');if(login)login.href=root.dataset.loginUrl;
 
@@ -101,7 +131,9 @@
       const state=readState(next);
       if((state.account||'')!==(document.body.dataset.publicAccount||''))throw Error(window.__('public.session_changed'));
       if(id!==requestID)return;
-      closeShareNoteViewer();closeShareImageLightbox();
+      await prepareTab(state.kind,controller.signal);
+      if(id!==requestID)return;
+      window.closeShareNoteViewer?.();window.closeShareImageLightbox?.();
       unmountMarket?.();unmountMarket=null;
       content.replaceWith(next);content=next;
       renderedURL=url.pathname+url.search+url.hash;

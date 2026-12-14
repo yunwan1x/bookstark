@@ -87,11 +87,11 @@
     <button type="button" data-home-close aria-label="{{call .T "common.close"}}">×</button>
   </div>
   <div id="homeUntaggedList" aria-live="polite"></div>
-  <div class="home-untagged-pages" id="homeUntaggedPages" hidden>
-    <button class="home-button" type="button" id="homeUntaggedPrev">{{call .T "pagination.prev"}}</button>
-    <span id="homeUntaggedPage" aria-live="polite"></span>
-    <button class="home-button" type="button" id="homeUntaggedNext">{{call .T "pagination.next"}}</button>
-  </div>
+  <nav class="bs-pager home-untagged-pages" id="homeUntaggedPages" aria-label="{{call .T "public.pagination"}}" hidden>
+    <button class="page-btn" type="button" id="homeUntaggedPrev" aria-label="{{call .T "pagination.prev"}}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+    <span class="page-btn" id="homeUntaggedPage" aria-current="page" aria-live="polite"></span>
+    <button class="page-btn" type="button" id="homeUntaggedNext" aria-label="{{call .T "pagination.next"}}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+  </nav>
 </dialog>
 <dialog class="home-dialog" id="homeLabelDialog" aria-labelledby="homeLabelTitle">
   <div class="home-dialog-head">

@@ -81,40 +81,58 @@
         container.replaceChildren(rows);
     }
 
-    async function load(container, requestedPage = 1) {
+    function readPage(number, request = new AbortController()) {
+        const timeout = setTimeout(() => request.abort(), 15000);
+        return fetchJSON('/api/home/untagged?page=' + number, request.signal)
+            .finally(() => clearTimeout(timeout));
+    }
+
+    async function load(container, requestedPage = 1, firstPage) {
         const isPreview = container === preview;
+        const origin = document.activeElement;
+        const fromPager = !isPreview && (pages.contains(origin) || list.contains(origin));
         requests.get(container)?.abort();
         const request = new AbortController();
         requests.set(container, request);
-        const timeout = setTimeout(() => request.abort(), 15000);
         container.setAttribute('aria-busy', 'true');
-        if (!isPreview) pages.hidden = true;
+        if (!isPreview) pages.setAttribute('aria-busy', 'true');
         try {
-            const {data} = await fetchJSON('/api/home/untagged?page=' + requestedPage, request.signal);
+            const {data} = await (requestedPage === 1 && firstPage ? firstPage : readPage(requestedPage, request));
             if (requests.get(container) !== request) return;
             if (isPreview) {
                 all.hidden = data.items.length === 0;
                 renderItems(container, data.items.slice(0, 3));
             } else {
-                if (!data.items.length && requestedPage > 1) return load(list, requestedPage - 1);
+                if (!data.items.length && requestedPage > 1) return load(list, requestedPage - 1, firstPage);
                 page = requestedPage;
+                const retain = fromPager && document.activeElement === origin;
                 previous.disabled = page === 1;
                 next.disabled = !data.has_more;
                 pages.hidden = previous.disabled && next.disabled;
-                pageLabel.textContent = document.documentElement.lang.startsWith('en') ? 'Page ' + page : '第 ' + page + ' 页';
+                pageLabel.textContent = page;
+                pageLabel.setAttribute('aria-label', document.documentElement.lang.startsWith('en') ? 'Page ' + page : '第 ' + page + ' 页');
                 renderItems(container, data.items);
+                if (retain && queue.open) {
+                    const fallback = previous.disabled ? next : previous;
+                    const target = pages.hidden ? document.getElementById('homeUntaggedDialogTitle')
+                        : pages.contains(origin) && !origin.disabled ? origin : fallback;
+                    target.focus({preventScroll: true});
+                }
             }
         } catch (_) {
             if (requests.get(container) !== request) return;
+            const retain = fromPager && document.activeElement === origin;
             if (isPreview) all.hidden = true;
+            else pages.hidden = true;
             const error = textElement('p', 'home-untagged-status', messages.failed);
             const retry = textElement('button', 'home-untagged-action', messages.retry);
             retry.type = 'button';
             retry.onclick = () => load(container, requestedPage);
             container.replaceChildren(error, retry);
+            if (retain && queue.open) retry.focus({preventScroll: true});
         } finally {
-            clearTimeout(timeout);
             if (requests.get(container) === request) {
+                if (!isPreview) pages.removeAttribute('aria-busy');
                 requests.delete(container);
                 container.setAttribute('aria-busy', 'false');
             }
@@ -125,8 +143,8 @@
         queue.showModal();
         load(list);
     };
-    previous.onclick = () => load(list, page - 1);
-    next.onclick = () => load(list, page + 1);
+    previous.onclick = () => { if (!requests.has(list)) load(list, page - 1); };
+    next.onclick = () => { if (!requests.has(list)) load(list, page + 1); };
     labelForm.onsubmit = async (event) => {
         event.preventDefault();
         if (save.disabled || !activeItem) return;
@@ -142,8 +160,11 @@
             const data = await response.json();
             if (!response.ok || data.code !== 0 || data.offlineQueued) throw new Error(data.msg || data.message);
             if (labelDialog.open) labelDialog.close();
-            const refreshes = [load(preview)];
-            if (queue.open) refreshes.push(load(list, page));
+            // One fresh read per save, also used if an empty second page falls back to page 1.
+            // A newer request in one view must not cancel the other view's read.
+            const firstPage = queue.open ? readPage(1) : null;
+            const refreshes = [load(preview, 1, firstPage)];
+            if (queue.open) refreshes.push(load(list, page, firstPage));
             await Promise.all(refreshes);
             if (document.activeElement === document.body) {
                 const heading = document.getElementById(queue.open ? 'homeUntaggedDialogTitle' : 'homeUntaggedTitle');

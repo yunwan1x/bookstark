@@ -122,7 +122,6 @@ html, body, * { scrollbar-width: thin; }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--color-focus); box-shadow: 0 0 0 2px var(--color-focus-ring); }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 4px; }
-.page-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 .row-action:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; border-radius: 4px; }
 :focus:not(:focus-visible) { outline: none; }
 .search-trigger { width: 32px; height: 32px; border: none; background: none; cursor: pointer; border-radius: var(--radius-md); color: var(--color-gray-500); font-size: 14px; display: flex; align-items: center; justify-content: center; transition: background 0.15s ease, color 0.15s ease; flex-shrink: 0; }
@@ -189,7 +188,7 @@ header.search-expanded .header-search-bar { display: flex; }
 .page-sticky-header.is-stuck { background: var(--color-bg); border-bottom: 1px solid var(--color-border); box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04); }
 @media (max-width: 640px) { .page-sticky-header { top: 48px; } }
 /* 页面标题统一样式 */
-.page-title { font-size: clamp(20px, 1.6vw, 24px); font-weight: 700; color: var(--color-text); line-height: 1.35; letter-spacing: -.02em; }
+.page-title { font-family: var(--ui-font); font-size: var(--ui-title); font-weight: var(--ui-heading); color: var(--color-text); line-height: 1.35; letter-spacing: -.02em; }
 
 /* Keep rows stable as results load. Feedback belongs on active controls. */
 button, .page-btn, a.bg-blue-600 {
@@ -243,9 +242,9 @@ button, .page-btn, a.bg-blue-600 {
             </a>
             <div id="header-knowledge-menu" class="header-dropdown hidden" role="menu">
                 <div class="header-dropdown-panel">
-                    <a href="/notes" class="header-menu-item {{if and (eq .Nav "notes") (ne .ActiveKnowledgeTab "tasks") (ne .ActiveKnowledgeTab "articles")}}active{{end}}" data-notes-tab="notes" role="menuitem"><i class="fa-solid fa-note-sticky menu-icon"></i>{{call .T "nav.notes"}}</a>
-                    <a href="/notes?tab=articles" class="header-menu-item {{if eq .ActiveKnowledgeTab "articles"}}active{{end}}" data-notes-tab="articles" role="menuitem"><i class="fa-solid fa-pen-nib menu-icon"></i>{{call .T "note.tab.articles"}}</a>
-                    <a href="/notes?tab=tasks" class="header-menu-item {{if or (eq .Nav "tasks") (eq .ActiveKnowledgeTab "tasks")}}active{{end}}" data-notes-tab="tasks" role="menuitem"><i class="fa-solid fa-list-check menu-icon"></i>{{call .T "nav.todos"}}</a>
+                    <a href="/notes" class="header-menu-item {{if and (eq .Nav "notes") (ne .ActiveKnowledgeTab "tasks") (ne .ActiveKnowledgeTab "articles")}}active{{end}}"{{if and (eq .Nav "notes") (ne .ActiveKnowledgeTab "tasks") (ne .ActiveKnowledgeTab "articles")}} aria-current="page"{{end}} data-notes-tab="notes" role="menuitem"><i class="fa-solid fa-note-sticky menu-icon"></i>{{call .T "nav.notes"}}</a>
+                    <a href="/notes?tab=articles" class="header-menu-item {{if eq .ActiveKnowledgeTab "articles"}}active{{end}}"{{if eq .ActiveKnowledgeTab "articles"}} aria-current="page"{{end}} data-notes-tab="articles" role="menuitem"><i class="fa-solid fa-pen-nib menu-icon"></i>{{call .T "note.tab.articles"}}</a>
+                    <a href="/notes?tab=tasks" class="header-menu-item {{if or (eq .Nav "tasks") (eq .ActiveKnowledgeTab "tasks")}}active{{end}}"{{if or (eq .Nav "tasks") (eq .ActiveKnowledgeTab "tasks")}} aria-current="page"{{end}} data-notes-tab="tasks" role="menuitem"><i class="fa-solid fa-list-check menu-icon"></i>{{call .T "nav.todos"}}</a>
                 </div>
             </div>
         </div>
@@ -256,9 +255,9 @@ button, .page-btn, a.bg-blue-600 {
             </a>
             <div id="header-collections-menu" class="header-dropdown hidden" role="menu">
                 <div class="header-dropdown-panel">
-                    {{if .Account}}<a href="/topics" class="header-menu-item {{if eq .Nav "topics"}}active{{end}}" role="menuitem"><i class="fa-solid fa-diagram-project menu-icon"></i>{{call .T "nav.topics"}}</a>{{end}}
-                    <a href="/bookmarks" class="header-menu-item {{if eq .Nav "bookmarks"}}active{{end}}" role="menuitem"><i class="fa-solid fa-bookmark menu-icon"></i>{{call .T "nav.bookmarks"}}</a>
-                    {{if .IsAdmin}}<a href="/labels" class="header-menu-item {{if eq .Nav "labels"}}active{{end}}" role="menuitem"><i class="fa-solid fa-tags menu-icon"></i>{{call .T "user.menu.labels"}}</a>{{end}}
+                    {{if .Account}}<a href="/topics" class="header-menu-item {{if eq .Nav "topics"}}active{{end}}"{{if eq .Nav "topics"}} aria-current="page"{{end}} role="menuitem"><i class="fa-solid fa-diagram-project menu-icon"></i>{{call .T "nav.topics"}}</a>{{end}}
+                    <a href="/bookmarks" class="header-menu-item {{if eq .Nav "bookmarks"}}active{{end}}"{{if eq .Nav "bookmarks"}} aria-current="page"{{end}} role="menuitem"><i class="fa-solid fa-bookmark menu-icon"></i>{{call .T "nav.bookmarks"}}</a>
+                    {{if .IsAdmin}}<a href="/labels" class="header-menu-item {{if eq .Nav "labels"}}active{{end}}"{{if eq .Nav "labels"}} aria-current="page"{{end}} role="menuitem"><i class="fa-solid fa-tags menu-icon"></i>{{call .T "user.menu.labels"}}</a>{{end}}
                 </div>
             </div>
         </div>
@@ -269,8 +268,8 @@ button, .page-btn, a.bg-blue-600 {
             </a>
             <div id="header-assets-menu" class="header-dropdown hidden" role="menu">
                 <div class="header-dropdown-panel">
-                    <a href="/books" class="header-menu-item {{if eq .Nav "books"}}active{{end}}" role="menuitem"><i class="fa-solid fa-book menu-icon"></i>{{call .T "nav.books"}}</a>
-                    {{if .IsAdmin}}<a href="/admin/assets" class="header-menu-item {{if eq .Nav "assets"}}active{{end}}" role="menuitem"><i class="fa-solid fa-server menu-icon"></i>{{call .T "page.assets.title"}}</a>{{end}}
+                    <a href="/books" class="header-menu-item {{if eq .Nav "books"}}active{{end}}"{{if eq .Nav "books"}} aria-current="page"{{end}} role="menuitem"><i class="fa-solid fa-book menu-icon"></i>{{call .T "nav.books"}}</a>
+                    {{if .IsAdmin}}<a href="/admin/assets" class="header-menu-item {{if eq .Nav "assets"}}active{{end}}"{{if eq .Nav "assets"}} aria-current="page"{{end}} role="menuitem"><i class="fa-solid fa-server menu-icon"></i>{{call .T "page.assets.title"}}</a>{{end}}
                 </div>
             </div>
         </div>
@@ -780,17 +779,6 @@ window.addEventListener('pageshow', function(event) {
 .bs-dialog-overlay.active { display: flex; }
 .bs-dialog-box { background: var(--color-bg-card); border-radius: var(--radius-xl); box-shadow: 0 8px 30px rgba(0,0,0,0.15); padding: var(--spacing-xl) 28px 20px; min-width: 320px; max-width: 420px; width: 420px; word-break: break-word; overflow-wrap: break-word; animation: bs-dialog-in 0.15s ease-out; }
 @keyframes bs-dialog-in { from { opacity: 0; transform: scale(0.95) translateY(-8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
-.bs-dialog-title { font-size: 14px; color: var(--color-text); line-height: 1.6; margin-bottom: 20px; overflow-wrap: anywhere; }
-.bs-dialog-input-wrap { margin-bottom: 20px; }
-.bs-dialog-input { width: 100%; border: 1px solid var(--color-gray-300); border-radius: var(--radius-md); padding: 8px 12px; font-size: 14px; box-sizing: border-box; background: var(--color-white); color: var(--color-text); outline: none; transition: border-color 0.15s; }
-.bs-dialog-input:focus { border-color: var(--color-focus); box-shadow: 0 0 0 2px var(--color-focus-ring); }
-[data-theme="dark"] .bs-dialog-input { background: var(--color-gray-100); border-color: var(--color-gray-300); color: var(--color-text); }
-.bs-dialog-actions { display: flex; justify-content: flex-end; gap: var(--spacing-sm); }
-.bs-btn { padding: 6px 16px; border-radius: var(--radius-md); font-size: 13px; cursor: pointer; border: none; transition: background 0.15s; }
-.bs-btn-cancel { background: var(--color-gray-100); color: var(--color-gray-700); }
-.bs-btn-cancel:hover { background: var(--color-border); }
-.bs-btn-primary { background: var(--color-primary); color: white; }
-.bs-btn-primary:hover { background: var(--color-primary-hover); }
 @media (max-width: 640px) {
     .bs-dialog-overlay.active { align-items: flex-start; }
     .bs-dialog-box { width: 100% !important; min-width: 0; max-width: none !important; max-height: calc(var(--bs-vvh, 100dvh) - 8px) !important; overflow-y: auto; border-radius: 0 0 var(--radius-xl) var(--radius-xl); padding: 16px 20px 20px; animation: bs-dialog-slide-down 0.2s ease-out; }

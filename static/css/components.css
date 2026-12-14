@@ -10,22 +10,89 @@
 [data-theme-style="light"] body { font-family: var(--theme-font); }
 .footer-brand-icon { vertical-align: baseline; }
 
+/* Sizing and typography never own a theme colour. Theme fonts and existing
+ * spacing/radii come from variables.css and the selected appearance. */
+:root {
+    --ui-font: var(--theme-font, system-ui, sans-serif);
+    --ui-caption: 12px;
+    --ui-label: 13px;
+    --ui-body: 14px;
+    --ui-title: clamp(20px, 1.6vw, 24px);
+    --ui-medium: 500;
+    --ui-strong: 600;
+    --ui-heading: 700;
+    --ui-line: 1.4;
+    --ui-dense: 28px;
+    --ui-control: 36px;
+    --ui-touch: 40px;
+    --ui-focus: 2px solid var(--color-focus);
+}
+
+/* Shared actions. Base, editor and stand-alone book dialogs all load this sheet.
+ * Panel-specific layout and destructive choices stay local to the owning view. */
+.bs-btn {
+    box-sizing: border-box;
+    min-height: var(--ui-control);
+    padding: 6px var(--spacing-lg);
+    border: 0;
+    border-radius: var(--radius-md);
+    font-family: var(--ui-font);
+    font-size: var(--ui-label);
+    font-weight: var(--ui-medium);
+    line-height: var(--ui-line);
+    cursor: pointer;
+    transition: background-color .15s, color .15s;
+}
+.bs-btn-cancel { background: var(--color-gray-100); color: var(--color-gray-700); }
+.bs-btn-primary { background: var(--color-primary); color: var(--color-on-primary); font-weight: var(--ui-strong); }
+@media (hover: hover) {
+    .bs-btn-cancel:hover:not(:disabled,[aria-disabled="true"],[aria-busy="true"]) { background: var(--color-border); }
+    .bs-btn-primary:hover:not(:disabled,[aria-disabled="true"],[aria-busy="true"]) { background: var(--color-primary-hover); }
+}
+.bs-btn:focus-visible { outline: var(--ui-focus); outline-offset: 2px; }
+.bs-btn:is(:disabled,[aria-disabled="true"]) { opacity: .55; cursor: not-allowed; }
+.bs-btn:is(.is-submitting,[aria-busy="true"]) { opacity: .7; cursor: progress; }
+@media (max-width: 768px) {
+    .bs-btn { min-height: var(--ui-touch); }
+}
+@media (prefers-reduced-motion: reduce) {
+    button.bs-btn, .bs-pager .page-btn { transition: none; }
+}
+.bs-dialog-title { font-size: var(--ui-body); color: var(--color-text); line-height: 1.6; margin-bottom: 20px; overflow-wrap: anywhere; }
+.bs-dialog-input-wrap { margin-bottom: 20px; }
+[data-auth-form] .bs-btn { min-height: var(--ui-touch); }
+[data-auth-form] input:not([type="checkbox"]) { font-family: var(--ui-font); font-size: var(--ui-body); }
+[data-auth-form] input[aria-invalid="true"] { border-color: var(--color-danger); }
+.bs-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--spacing-sm); }
+
 /* Shared administration tabs. */
 .admin-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
 .admin-tabs .tab-btn { flex: 1 0 max-content; min-width: max-content; white-space: nowrap; scroll-snap-align: start; }
-.admin-tabs .tab-btn { position: relative; padding: 8px 16px; font-size: 13px; font-weight: 500; border-radius: var(--radius-lg) var(--radius-lg) 0 0; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease; }
+.admin-tabs .tab-btn { position: relative; padding: var(--spacing-sm) var(--spacing-lg); font-size: var(--ui-label); font-weight: var(--ui-medium); border-radius: var(--radius-lg) var(--radius-lg) 0 0; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease; }
 .admin-tabs .tab-btn.active { background: var(--color-bg-card); color: var(--color-primary); box-shadow: var(--surface-shadow-hover); }
 .admin-tabs .tab-btn:not(.active) { background: transparent; color: var(--color-text-secondary); }
 .admin-tabs .tab-btn:not(.active):hover { color: var(--color-text); background: var(--color-bg-hover); }
 .admin-tabs .tab-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 /* Shared segmented switch, used by notes and personal home. */
 .main-tabs { display: inline-flex; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-card); overflow: hidden; }
-.main-tab { padding: 6px 14px; font-size: 13px; font-weight: 500; border: 0; background: var(--color-bg-card); color: var(--color-text-secondary); cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; display: flex; align-items: center; justify-content: center; gap: var(--spacing-xs); }
-.main-tab.active { background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
+.main-tab { padding: 6px 14px; font-size: var(--ui-label); font-weight: var(--ui-medium); border: 0; background: var(--color-bg-card); color: var(--color-text-secondary); cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; display: flex; align-items: center; justify-content: center; gap: var(--spacing-xs); }
+.main-tab.active { background: var(--color-primary); color: var(--color-on-primary); font-weight: var(--ui-strong); }
 .main-tab:hover:not(.active) { background: var(--color-bg-hover); color: var(--color-text); }
 .main-tab:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -3px; }
 .main-tab.active:focus-visible { outline-color: var(--color-on-primary); }
-@media (prefers-reduced-motion: reduce) { .main-tab { transition: none; } }
+[data-panel-tabs] > [role="tab"] {
+    font-family: var(--ui-font);
+    line-height: var(--ui-line);
+    min-height: var(--ui-control);
+}
+[data-panel-tabs] > [role="tab"]:focus-visible { outline: var(--ui-focus); outline-offset: -3px; }
+[data-panel-tabs] > .main-tab.active:focus-visible { outline-color: var(--color-on-primary); }
+@media (max-width: 768px) {
+    [data-panel-tabs] > [role="tab"] { min-height: var(--ui-touch); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .admin-tabs .tab-btn, .main-tab, [data-panel-tabs] > [role="tab"] { transition: none; }
+}
 /* Extracted & unified from bookmarks.css design system */
 
 button.is-submitting {
@@ -117,68 +184,129 @@ button.is-submitting {
     color: var(--color-primary);
 }
 
-/* --- Pagination --- */
-.pagination { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 16px 0; }
+/* --- Pagination: in-place buttons or genuine URL links, same visual parts. --- */
+.pagination { padding: var(--spacing-lg) 0; }
+.bs-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+    min-width: 0;
+    font-family: var(--ui-font);
+    font-size: var(--ui-label);
+    line-height: var(--ui-line);
+    font-variant-numeric: tabular-nums;
+}
+.bs-pager:empty, .bs-pager[hidden] { display: none; }
+.bs-pager[aria-busy="true"] .page-btn { opacity: .65; cursor: progress; }
 .page-btn {
-    min-width: 32px;
-    height: 32px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-bg-card);
-    color: var(--color-gray-600);
-    font-size: 13px;
-    cursor: pointer;
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-    padding: 0 8px;
+    min-width: var(--ui-control);
+    min-height: var(--ui-control);
+    padding: 0 var(--spacing-sm);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-card);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    font: inherit;
+    font-weight: var(--ui-medium);
+    text-decoration: none;
+    transition: border-color .15s, color .15s, background-color .15s;
 }
-.page-btn:hover { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-light); }
-.page-btn.active { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); cursor: default; }
-.page-btn:disabled { color: var(--color-gray-300); border-color: var(--color-gray-100); cursor: not-allowed; background: var(--color-bg-card); }
-.page-btn:disabled:hover { border-color: var(--color-gray-100); color: var(--color-gray-300); background: var(--color-bg-card); }
-@media (max-width: 640px) { .page-btn { padding: 0 6px; min-width: 28px; height: 28px; font-size: 12px; } }
-.page-btn-compact { min-width: 28px; height: 28px; font-size: 12px; padding: 0 4px; }
-.page-btn-info { font-size: 12px; color: var(--color-gray-500); margin: 0 8px; }
-@media (max-width: 768px) { .page-ellipsis, .page-btn-info { display: none; } }
+.page-btn-compact { min-width: var(--ui-dense); min-height: var(--ui-dense); padding: 0 var(--spacing-xs); font-size: var(--ui-caption); }
+.page-btn-info, .page-ellipsis { color: var(--color-text-muted); font-size: var(--ui-caption); }
+.page-btn-info { margin-inline: var(--spacing-xs); }
+@media (hover: hover) {
+    .page-btn:hover:not(:disabled,[aria-disabled="true"],[aria-current]) {
+        border-color: var(--color-primary);
+        color: var(--color-primary);
+        background: var(--color-primary-light);
+    }
+}
+.page-btn:is(:disabled,[aria-disabled="true"]) { opacity: .55; cursor: not-allowed; }
+.bs-pager .page-btn:focus-visible { outline: var(--ui-focus); outline-offset: 1px; }
+.bs-pager .page-btn[aria-current="page"] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    border-color: var(--color-primary);
+    font-weight: var(--ui-heading);
+    cursor: default;
+}
+html:is([data-theme-style="hud"],[data-theme-style="hud-light"]) .bs-pager .page-btn[aria-current="page"] {
+    background: var(--color-primary) !important;
+    color: var(--color-on-primary) !important;
+    border-color: var(--color-primary) !important;
+    border-image: none !important;
+    clip-path: polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);
+}
+html:is([data-theme-style="hud"],[data-theme-style="hud-light"]) .bs-pager .page-btn[aria-current="page"]:focus-visible {
+    box-shadow: inset 0 0 0 3px var(--color-on-primary) !important;
+}
+@media (max-width: 768px) {
+    .page-ellipsis, .page-btn-info { display: none; }
+    .page-btn { min-width: var(--ui-touch); min-height: var(--ui-touch); padding-inline: var(--spacing-xs); }
+}
+@media (max-width: 379px) {
+    .bs-pager [data-page]:not([data-step],[aria-current]) { display: none; }
+}
 
 /* --- Search Input --- */
+button[data-search-submit] {
+    font-family: var(--ui-font);
+    font-size: var(--ui-label);
+    font-weight: var(--ui-strong);
+    line-height: var(--ui-line);
+    min-width: var(--ui-touch);
+    min-height: var(--ui-touch);
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.search-input, .dialog-input, .bs-dialog-input {
+    font-family: var(--ui-font);
+    font-size: var(--ui-body);
+    line-height: var(--ui-line);
+}
+:is(.search-input,.dialog-input,.bs-dialog-input):disabled { cursor: not-allowed; opacity: .6; }
+:is(.search-input,.dialog-input,.bs-dialog-input)[aria-invalid="true"] { border-color: var(--color-danger); }
+
 .search-input {
     flex: 1;
     min-width: 0;
-    padding: 8px 12px;
+    padding: var(--spacing-sm) var(--spacing-md);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-bg-card);
     color: var(--color-text);
-    font-size: 14px;
     transition: border-color .15s ease, box-shadow .15s ease;
 }
 .search-input::placeholder { color: var(--color-text-placeholder); }
 .search-input:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--color-focus-ring); }
 
 /* --- Dialog Input (unified style for all modal/popup inputs) --- */
-.dialog-input {
+.dialog-input, .bs-dialog-input {
     width: 100%;
-    padding: 8px 12px;
+    padding: var(--spacing-sm) var(--spacing-md);
     border: 1px solid var(--color-gray-300);
     border-radius: var(--radius-md);
-    font-size: 14px;
     box-sizing: border-box;
     background: var(--color-bg-card);
     color: var(--color-text);
     outline: none;
     transition: border-color 0.15s;
 }
-.dialog-input:focus {
+.dialog-input:focus, .bs-dialog-input:focus {
     border-color: var(--color-focus);
     box-shadow: 0 0 0 2px var(--color-focus-ring);
 }
-.dialog-input::placeholder {
+.dialog-input::placeholder, .bs-dialog-input::placeholder {
     color: var(--color-text-placeholder);
 }
-[data-theme="dark"] .dialog-input {
+[data-theme="dark"] .dialog-input, [data-theme="dark"] .bs-dialog-input {
     background: var(--color-gray-100);
     border-color: var(--color-gray-300);
     color: var(--color-text);

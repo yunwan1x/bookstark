@@ -141,7 +141,9 @@ func TestNotesCodeFilterChipWiresHasCodeQuery(t *testing.T) {
 		`this.filterCode = false;`,
 		`NotesApp.prototype.toggleCodeFilter = function()`,
 		`var chipCode = document.getElementById('chipCode');`,
-		`chipCode.classList.toggle('active', !!this.filterCode);`,
+		`setFilterState(chipCode, !!this.filterCode);`,
+		`button.classList.toggle('active', active);`,
+		`button.setAttribute('aria-pressed', String(Boolean(active)));`,
 		`params.set('has_code', '1');`,
 	} {
 		if !strings.Contains(jsText, required) {

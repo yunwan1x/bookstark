@@ -77,10 +77,10 @@
 <div class="notes-main">
     <div class="page-sticky-header notes-page-header">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-            <div class="main-tabs" id="mainTabs" data-swipe-nav data-swipe-item=".main-tab" data-swipe-mode="click">
-                <button class="main-tab active" data-tab="notes" data-swipe-idx="0" onclick="notesApp.switchTab('notes')"><i class="fa-solid fa-note-sticky"></i> {{call .T "note.tab.notes"}}</button>
-                <button class="main-tab" data-tab="articles" data-swipe-idx="1" onclick="notesApp.switchTab('articles')"><i class="fa-solid fa-pen-nib"></i> {{call .T "note.tab.articles"}}</button>
-                <button class="main-tab" data-tab="tasks" data-swipe-idx="2" onclick="notesApp.switchTab('tasks')"><i class="fa-solid fa-list-check"></i> {{call .T "nav.todos"}}</button>
+            <div class="main-tabs" id="mainTabs" role="tablist" data-panel-tabs aria-label="{{call .T "nav.knowledge"}}" data-swipe-nav data-swipe-item=".main-tab" data-swipe-mode="click">
+                <button type="button" class="main-tab active" role="tab" id="note-tab-notes" aria-selected="true" aria-controls="note-panel-notes" data-tab="notes" data-swipe-idx="0" onclick="notesApp.switchTab('notes')"><i class="fa-solid fa-note-sticky"></i> {{call .T "note.tab.notes"}}</button>
+                <button type="button" class="main-tab" role="tab" id="note-tab-articles" aria-selected="false" tabindex="-1" aria-controls="note-panel-articles" data-tab="articles" data-swipe-idx="1" onclick="notesApp.switchTab('articles')"><i class="fa-solid fa-pen-nib"></i> {{call .T "note.tab.articles"}}</button>
+                <button type="button" class="main-tab" role="tab" id="note-tab-tasks" aria-selected="false" tabindex="-1" aria-controls="note-panel-tasks" data-tab="tasks" data-swipe-idx="2" onclick="notesApp.switchTab('tasks')"><i class="fa-solid fa-list-check"></i> {{call .T "nav.todos"}}</button>
             </div>
 
             <span style="font-size:12px;color:var(--color-gray-400);" id="totalCount">共 {{.Total}} 条</span>
@@ -89,28 +89,28 @@
 
         <!-- Notes tab search -->
         <div class="tab-search" data-tab="notes">
-            <div style="display:flex;gap:8px;"><input type="text" class="search-input" id="noteSearchInput" placeholder="{{call .T "note.search.placeholder"}}" aria-label="{{call .T "note.search.aria"}}" autocomplete="off" data-form-type="other" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-dashlane-disabled="true" data-protonpass-ignore="true" data-keeper-ignore="true" data-autofill-shield="true" readonly style="flex:1;"><button type="button" onclick="notesApp.doNoteSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" title="{{call .T "note.search.aria"}}" aria-label="{{call .T "note.search.aria"}}"><i class="fa-solid fa-magnifying-glass text-xs"></i></button></div>
+            <div style="display:flex;gap:8px;"><input type="text" class="search-input" id="noteSearchInput" placeholder="{{call .T "note.search.placeholder"}}" aria-label="{{call .T "note.search.aria"}}" autocomplete="off" data-form-type="other" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-dashlane-disabled="true" data-protonpass-ignore="true" data-keeper-ignore="true" data-autofill-shield="true" readonly style="flex:1;"><button type="button" onclick="notesApp.doNoteSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" title="{{call .T "note.search.aria"}}" aria-label="{{call .T "note.search.aria"}}" data-search-submit><i class="fa-solid fa-magnifying-glass text-xs"></i></button></div>
             <div class="filter-chips" id="filterChips">
-                <span class="filter-chip active" id="chipAll" onclick="notesApp.clearFilters()">{{call .T "note.filter.all"}}</span>
-                <span class="filter-chip" id="chipPinned" onclick="notesApp.togglePinnedFilter()"><i class="fa-solid fa-thumbtack" style="font-size:10px;"></i> {{call .T "note.filter.pinned"}}</span>
-                <span class="filter-chip" id="chipVis" onclick="notesApp.toggleVisFilter()"><i class="fa-solid fa-eye" style="font-size:10px;"></i> {{call .T "note.filter.public"}}</span>
-                <span class="filter-chip" id="chipCode" onclick="notesApp.toggleCodeFilter()"><i class="fa-solid fa-code" style="font-size:10px;"></i> {{call .T "note.filter.code"}}</span>
-                <span class="filter-chip" id="chipDate" style="display:none" onclick="notesApp.clearDateFilter()"><i class="fa-regular fa-calendar" style="font-size:10px;"></i> <span id="chipDateText"></span></span>
+                <button type="button" aria-pressed="true" class="filter-chip active" id="chipAll" onclick="notesApp.clearFilters()">{{call .T "note.filter.all"}}</button>
+                <button type="button" aria-pressed="false" class="filter-chip" id="chipPinned" onclick="notesApp.togglePinnedFilter()"><i class="fa-solid fa-thumbtack" style="font-size:10px;"></i> {{call .T "note.filter.pinned"}}</button>
+                <button type="button" aria-pressed="false" class="filter-chip" id="chipVis" onclick="notesApp.toggleVisFilter()"><i class="fa-solid fa-eye" style="font-size:10px;"></i> {{call .T "note.filter.public"}}</button>
+                <button type="button" aria-pressed="false" class="filter-chip" id="chipCode" onclick="notesApp.toggleCodeFilter()"><i class="fa-solid fa-code" style="font-size:10px;"></i> {{call .T "note.filter.code"}}</button>
+                <button type="button" class="filter-chip" id="chipDate" style="display:none" onclick="notesApp.clearDateFilter()"><i class="fa-regular fa-calendar" style="font-size:10px;"></i> <span id="chipDateText"></span></button>
             </div>
         </div>
 
         <!-- Articles tab search -->
         <div class="tab-search" data-tab="articles" style="display:none;">
             <div style="display:flex;gap:8px;">
-                <input type="text" class="search-input" id="articleSearchInput" placeholder="{{call .T "note.article.search.placeholder"}}" aria-label="{{call .T "note.article.search.aria"}}" style="flex:1;"><button onclick="notesApp.doArticleSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" title="{{call .T "note.article.search.aria"}}" aria-label="{{call .T "note.article.search.aria"}}"><i class="fa-solid fa-magnifying-glass text-xs"></i></button>
+                <input type="text" class="search-input" id="articleSearchInput" placeholder="{{call .T "note.article.search.placeholder"}}" aria-label="{{call .T "note.article.search.aria"}}" style="flex:1;"><button type="button" onclick="notesApp.doArticleSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" title="{{call .T "note.article.search.aria"}}" aria-label="{{call .T "note.article.search.aria"}}" data-search-submit><i class="fa-solid fa-magnifying-glass text-xs"></i></button>
                 <button class="article-create-btn" onclick="notesApp.createArticle()"><i class="fa-solid fa-plus"></i> {{call .T "note.article.create"}}</button>
             </div>
             <div class="filter-chips" id="articleFilterChips">
-                <span class="filter-chip active" id="articleChipAll" onclick="notesApp.clearArticleFilters()">{{call .T "note.filter.all"}}</span>
-                <span class="filter-chip" id="articleChipPinned" onclick="notesApp.toggleArticlePinnedFilter()"><i class="fa-solid fa-thumbtack" style="font-size:10px;"></i> {{call .T "note.filter.pinned"}}</span>
-                <span class="filter-chip" id="articleChipEncrypted" onclick="notesApp.toggleEncryptedFilter()"><i class="fa-solid fa-lock" style="font-size:10px;"></i> {{call .T "note.filter.encrypted"}}</span>
-                <span class="filter-chip" id="articleChipVis" onclick="notesApp.toggleArticleVisFilter()"><i class="fa-solid fa-eye" style="font-size:10px;"></i> {{call .T "note.filter.public"}}</span>
-                <span class="filter-chip" id="articleChipType" onclick="notesApp.toggleArticleTypeFilter()"><i class="fa-solid fa-file" style="font-size:10px;"></i> {{call .T "note.filter.type"}}</span>
+                <button type="button" aria-pressed="true" class="filter-chip active" id="articleChipAll" onclick="notesApp.clearArticleFilters()">{{call .T "note.filter.all"}}</button>
+                <button type="button" aria-pressed="false" class="filter-chip" id="articleChipPinned" onclick="notesApp.toggleArticlePinnedFilter()"><i class="fa-solid fa-thumbtack" style="font-size:10px;"></i> {{call .T "note.filter.pinned"}}</button>
+                <button type="button" aria-pressed="false" class="filter-chip" id="articleChipEncrypted" onclick="notesApp.toggleEncryptedFilter()"><i class="fa-solid fa-lock" style="font-size:10px;"></i> {{call .T "note.filter.encrypted"}}</button>
+                <button type="button" aria-pressed="false" class="filter-chip" id="articleChipVis" onclick="notesApp.toggleArticleVisFilter()"><i class="fa-solid fa-eye" style="font-size:10px;"></i> {{call .T "note.filter.public"}}</button>
+                <button type="button" aria-pressed="false" class="filter-chip" id="articleChipType" onclick="notesApp.toggleArticleTypeFilter()"><i class="fa-solid fa-file" style="font-size:10px;"></i> {{call .T "note.filter.type"}}</button>
             </div>
         </div>
 
@@ -133,7 +133,7 @@
     </div>
 
     <!-- Notes tab content -->
-    <div class="tab-content active" data-tab="notes">
+    <div class="tab-content active" data-tab="notes" role="tabpanel" id="note-panel-notes" aria-labelledby="note-tab-notes">
         <div class="compose-card notes-drop-zone" id="composeCard">
             <input type="file" id="composeFileInput" accept="image/*" class="hidden" aria-hidden="true">
             <div class="compose-toolbar">
@@ -164,7 +164,7 @@
     </div>
 
     <!-- Articles tab content -->
-    <div class="tab-content" data-tab="articles">
+    <div class="tab-content" data-tab="articles" role="tabpanel" id="note-panel-articles" aria-labelledby="note-tab-articles">
         <div id="articlesList"></div>
         <div id="articlesLoading" style="display:none">
             <div class="skeleton-article"><div class="skeleton-article-header"><div class="skeleton skeleton-article-title"></div><div class="skeleton skeleton-article-badge"></div></div><div class="skeleton skeleton-article-excerpt" style="width:95%"></div><div class="skeleton skeleton-article-excerpt" style="width:70%"></div><div class="skeleton-article-footer"><div class="skeleton skeleton-article-meta"></div></div></div>
@@ -175,7 +175,7 @@
     </div>
 
     <!-- Tasks tab content -->
-    <div class="tab-content" data-tab="tasks">
+    <div class="tab-content" data-tab="tasks" role="tabpanel" id="note-panel-tasks" aria-labelledby="note-tab-tasks">
         <section class="tasks-board" id="bookstarkTasksRoot">
             <form class="compose-card task-compose-card" id="taskQuickCreate">
                 <input type="file" id="taskQuickFileInput" accept="image/*" class="hidden" aria-hidden="true">

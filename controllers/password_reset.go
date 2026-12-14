@@ -18,8 +18,6 @@ import (
 	"bookstark/models"
 )
 
-const passwordResetGenericMessage = "如果账号存在，重置密码邮件将发送到注册邮箱"
-
 var passwordResetIPLimiter = &rateLimiter{attempts: make(map[string]*attemptInfo), maxIPs: 5000}
 var passwordResetIdentityLimiter = &rateLimiter{attempts: make(map[string]*attemptInfo), maxIPs: 5000}
 var passwordResetCompleteLimiter = &rateLimiter{attempts: make(map[string]*attemptInfo), maxIPs: 5000}
@@ -53,38 +51,39 @@ func RequestPasswordReset(c *gin.Context) {
 		}
 	}()
 
+	t := i18n.MakeAuthT(middleware.GetLang(c))
 	cfg := models.GetMailSettings()
 	if !cfg.PasswordResetReady() {
-		apiError(c, http.StatusServiceUnavailable, "找回密码服务暂不可用，请联系管理员")
+		apiError(c, http.StatusServiceUnavailable, t("api.forgot.unavailable"))
 		return
 	}
 	var req struct {
 		Identity string `json:"identity" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apiError(c, http.StatusBadRequest, "请输入账号或注册邮箱")
+		apiError(c, http.StatusBadRequest, t("auth.forgot.error.empty"))
 		return
 	}
 	identity := strings.TrimSpace(req.Identity)
 	if identity == "" || len(identity) > 200 {
-		apiError(c, http.StatusBadRequest, "请输入有效的账号或注册邮箱")
+		apiError(c, http.StatusBadRequest, t("api.forgot.invalid"))
 		return
 	}
 	if !passwordResetIPLimiter.check("ip:"+c.ClientIP(), 5, 15*time.Minute) ||
 		!passwordResetIdentityLimiter.check("identity:"+strings.ToLower(identity), 3, 15*time.Minute) {
-		apiError(c, http.StatusTooManyRequests, "请求过于频繁，请稍后再试")
+		apiError(c, http.StatusTooManyRequests, t("api.forgot.rate_limit"))
 		return
 	}
 
 	member, err := models.GetActiveMemberByAccountOrEmail(identity)
 	if err != nil {
-		apiSuccessMsg(c, passwordResetGenericMessage)
+		apiSuccessMsg(c, t("api.forgot.sent"))
 		return
 	}
 	rawToken, expiresAt, err := models.CreatePasswordResetToken(member.MemberID, c.ClientIP(), cfg.PasswordResetExpiry)
 	if err != nil {
 		log.Printf("create password reset token for member %d: %v", member.MemberID, err)
-		apiSuccessMsg(c, passwordResetGenericMessage)
+		apiSuccessMsg(c, t("api.forgot.sent"))
 		return
 	}
 	resetURL := cfg.PublicURL + "/reset-password#token=" + rawToken
@@ -103,13 +102,14 @@ func RequestPasswordReset(c *gin.Context) {
 	if queueErr != nil || !created {
 		log.Printf("queue password reset mail for member %d: created=%v err=%v", member.MemberID, created, queueErr)
 	}
-	apiSuccessMsg(c, passwordResetGenericMessage)
+	apiSuccessMsg(c, t("api.forgot.sent"))
 }
 
 func CompletePasswordReset(c *gin.Context) {
+	t := i18n.MakeAuthT(middleware.GetLang(c))
 	cfg := models.GetMailSettings()
 	if !cfg.PasswordResetReady() {
-		apiError(c, http.StatusServiceUnavailable, "找回密码服务暂不可用，请联系管理员")
+		apiError(c, http.StatusServiceUnavailable, t("api.forgot.unavailable"))
 		return
 	}
 	var req struct {
@@ -118,39 +118,39 @@ func CompletePasswordReset(c *gin.Context) {
 		ConfirmPassword string `json:"confirm_password" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apiError(c, http.StatusBadRequest, "请填写完整信息")
+		apiError(c, http.StatusBadRequest, t("error.login_input_required_full"))
 		return
 	}
 	req.Token = strings.TrimSpace(req.Token)
 	if len(req.Token) < 40 || len(req.Token) > 100 {
-		apiError(c, http.StatusBadRequest, "重置链接无效或已过期")
+		apiError(c, http.StatusBadRequest, t("api.reset.invalid"))
 		return
 	}
 	if req.NewPassword != req.ConfirmPassword {
-		apiError(c, http.StatusBadRequest, "两次密码不一致")
+		apiError(c, http.StatusBadRequest, t("error.password_mismatch"))
 		return
 	}
 	if len(req.NewPassword) < 6 {
-		apiError(c, http.StatusBadRequest, "密码长度不能少于6位")
+		apiError(c, http.StatusBadRequest, t("error.password_min_6"))
 		return
 	}
 	if len(req.NewPassword) > 72 {
-		apiError(c, http.StatusBadRequest, "密码长度不能超过72位")
+		apiError(c, http.StatusBadRequest, t("api.reset.too_long"))
 		return
 	}
 	if !passwordResetCompleteLimiter.check("ip:"+c.ClientIP(), 10, 15*time.Minute) {
-		apiError(c, http.StatusTooManyRequests, "重置尝试过于频繁，请稍后再试")
+		apiError(c, http.StatusTooManyRequests, t("api.reset.rate_limit"))
 		return
 	}
 	if err := models.ResetPasswordWithToken(req.Token, req.NewPassword); err != nil {
 		if errors.Is(err, models.ErrPasswordResetTokenInvalid) {
-			apiError(c, http.StatusBadRequest, "重置链接无效或已过期")
+			apiError(c, http.StatusBadRequest, t("api.reset.invalid"))
 			return
 		}
 		log.Printf("complete password reset: %v", err)
-		apiError(c, http.StatusInternalServerError, "重置密码失败，请稍后再试")
+		apiError(c, http.StatusInternalServerError, t("api.reset.failed"))
 		return
 	}
 	c.SetCookie("token", "", -1, "/", "", false, true)
-	apiSuccessMsg(c, "密码已重置，请使用新密码登录")
+	apiSuccessMsg(c, t("api.reset.done"))
 }

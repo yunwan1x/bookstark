@@ -18,8 +18,17 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    metaTop:el.querySelector('.market-card-body>.market-meta')?.getBoundingClientRect().top-box.top,
    footerTop:el.querySelector('.market-card-footer').getBoundingClientRect().top-box.top};
  });}
+ const noteFiles=['marked.min.js','share-note-reader.js','share-comments.js'];
+ const toolFiles=['tool-appearance.js','tool-market-ui.js','tool-market.js'];
+ const downloads=[];
+ const record=req=>{
+  const name=new URL(req.url()).pathname.split('/').pop();
+  if([...noteFiles,...toolFiles].includes(name))downloads.push(name);
+ };
+ page.on('request',record);
  try{
  await page.goto(origin+'/shares?type=bookmark');await page.evaluate(()=>{window.__plazaDocument=document;window.__plazaSidebar=document.querySelector('.public-info');window.__plazaAudio=document.querySelector('.public-info audio');window.__plazaAudio.volume=.25});
+ assert.deepEqual(downloads,[],'bookmark entry must not load reader or market UI');
  let releaseTab;const tabGate=new Promise(resolve=>releaseTab=resolve);
  await page.route('**/shares?type=tool',async route=>{await tabGate;await route.continue();});
  await tools().click();
@@ -27,6 +36,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  await tabSkeleton.waitFor();assert.equal(await tabSkeleton.locator('.market-card-placeholder').count(),6);
  releaseTab();await ready();await tabSkeleton.waitFor({state:'detached'});await page.unroute('**/shares?type=tool');
  assert.equal(new URL(page.url()).searchParams.get('type'),'tool');await sameShell();assert.equal(await page.locator('#marketSettings,#marketPublish').count(),0);assert.equal(await page.locator('.market-card').count(),12);
+ assert.deepEqual(downloads.slice().sort(),toolFiles.slice().sort(),'first market navigation loads only market UI');
  const pager=page.locator('#marketPagination'),position=page.locator('#marketPagePosition');
  assert.equal(await position.textContent(),'第 1 页 / 共 3 页');
  await pager.getByRole('button',{name:'第2页',exact:true}).click();
@@ -43,6 +53,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  await page.route('**/shares?type=tool',r=>r.fulfill({status:503,body:'temporary error'}));const previous=page.url();await tools().click();await page.locator('.public-load-status:not([hidden])').waitFor();assert.equal(page.url(),previous);await sameShell();await page.unroute('**/shares?type=tool');
  // A response belonging to another account must never replace this workspace.
  await page.route('**/shares?type=tool',async r=>{const response=await r.fetch();const html=await response.text();await r.fulfill({response,body:html.replace('"account":""','"account":"another-user"')})});await tools().click();await page.locator('.public-load-status:not([hidden])').waitFor();assert.equal(page.url(),previous);assert.equal(await page.locator('#marketMain').count(),0);await page.unroute('**/shares?type=tool');
+ // A missing reader dependency leaves the old tab usable. Retry only the failed script.
+ const notes=page.locator('.public-nav a[href*="type=note"]');
+ await page.route('**/static/js/marked.min.js*',r=>r.abort(),{times:1});
+ await notes.press('Enter');await page.locator('.public-load-status:not([hidden])').waitFor();
+ assert.equal(page.url(),previous);await sameShell();
+ await navigate(notes);await page.locator('.public-items-note').waitFor({state:'attached'});
+ assert.ok(await page.evaluate(()=>typeof openShareNoteViewer==='function'&&Boolean(window.BookStarkShareComments)));
+ await navigate(tools());await ready();await navigate(notes);await sameShell();
+ assert.deepEqual(downloads.slice().sort(),[...toolFiles,...noteFiles,'marked.min.js'].sort());
+ page.off('request',record);
  // Direct entry and the old URL both use the same shell.
  await page.goto(origin+'/market?category=image&layout=list');await ready();assert.equal(new URL(page.url()).pathname,'/shares');assert.equal(await page.locator('#marketCategories [aria-current]').getAttribute('data-category'),'image');assert.equal(await page.locator('#marketItems').evaluate(el=>el.classList.contains('is-list')),true);
  await context.addCookies([{name:'lang',value:'zh',url:origin}]);

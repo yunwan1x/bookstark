@@ -13,15 +13,9 @@
     padding: 24px 16px 16px;
 }
 
-.bm-page-title {
-    margin: 0 0 16px;
-    font-size: clamp(20px, 2vw, 25px);
-    font-weight: 650;
-    line-height: 1.25;
-    color: var(--color-text);
-}
+.bm-page-title { margin: 0 0 var(--spacing-lg); }
 .bm-search-row > :is(input, button) {
-    min-height: 40px;
+    min-height: var(--ui-touch);
     border-radius: var(--radius-lg);
 }
 .bm-search-row > button { flex-shrink: 0; }
@@ -1361,56 +1355,6 @@
 
 /* --- Tag input in form (uses shared TagInput component --- */
 
-/* --- Pagination (desktop) --- */
-.bm-pagination {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 16px 0;
-}
-.bm-page-btn {
-    min-width: 32px;
-    height: 32px;
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    background: var(--color-bg-card);
-    color: var(--color-gray-600);
-    font-size: 13px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-    padding: 0 8px;
-}
-.bm-page-btn:hover {
-    border-color: var(--color-primary);
-    color: var(--color-primary);
-    background: var(--color-primary-light);
-}
-.bm-page-btn.active {
-    background: var(--color-primary);
-    color: var(--color-white);
-    border-color: var(--color-primary);
-}
-.bm-page-btn:disabled {
-    color: var(--color-gray-300);
-    border-color: var(--color-gray-100);
-    cursor: not-allowed;
-    background: var(--color-bg-card);
-}
-.bm-page-info {
-    font-size: 12px;
-    color: var(--color-gray-500);
-    margin: 0 8px;
-}
-@media (max-width: 768px) {
-    .bm-page-info {
-        display: none;
-    }
-}
-
 /* --- Responsive --- */
 @media (max-width: 640px) {
     #bm-add-btn { display: none; }
@@ -1445,6 +1389,10 @@
     .bm-row.bm-row-swipe-open .bm-row-content {
         transform: translateX(calc(-1 * var(--bm-swipe-width, 96px)));
     }
+    /* Keep the action tray measurable while closed. Hidden actions must not
+       bleed through fractional-pixel rows or precede the link in tab order. */
+    #bm-list .bm-row-swipe-actions { visibility: hidden; pointer-events: none; }
+    #bm-list :is(.bm-row-swiping, .bm-row-swipe-open) .bm-row-swipe-actions { visibility: visible; pointer-events: auto; }
     .bm-row-swipe-actions {
         position: absolute;
         top: 0;

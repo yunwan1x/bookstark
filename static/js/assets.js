@@ -670,8 +670,7 @@
     state.tab = tab;
     $$('.asset-tab').forEach(function(btn) {
       var active = btn.dataset.tab === tab;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      BookStarkTabs.setSelected(btn, active);
     });
     $$('.asset-tab-panel').forEach(function(panel) {
       panel.classList.toggle('active', panel.id === 'panel-' + tab);
@@ -1001,8 +1000,7 @@
     });
     $$('.asset-docker-subtab').forEach(function(btn) {
       var active = btn.dataset.dockerResourceTab === state.dockerResourceTab;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      BookStarkTabs.setSelected(btn, active);
     });
     var dockerCount = $('#dockerCount');
     if (state.loadingDocker) {
@@ -1396,7 +1394,7 @@
     if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('settingsTab', tab);
     state.settingsTab = tab;
     $$('.asset-settings-tab').forEach(function(btn) {
-      btn.classList.toggle('active', btn.dataset.settingsTab === tab);
+      BookStarkTabs.setSelected(btn, btn.dataset.settingsTab === tab);
     });
     $$('.asset-settings-panel').forEach(function(panel) {
       panel.classList.toggle('active', panel.id === 'settings-' + tab);
@@ -1407,8 +1405,7 @@
   function setDockerCreateTab(tab) {
     $$('.asset-docker-create-tab').forEach(function(btn) {
       var active = btn.dataset.dockerCreateTab === tab;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      BookStarkTabs.setSelected(btn, active);
     });
     $$('.asset-docker-create-panel').forEach(function(panel) {
       panel.classList.toggle('active', panel.id === 'docker-create-' + tab);

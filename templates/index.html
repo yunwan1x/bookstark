@@ -12,15 +12,9 @@
     <link href="/static/css/books.css?v={{assetVer "/static/css/books.css"}}" rel="stylesheet">
     <style>
         #book-pagination[hidden] { display: none !important; }
-        .book-page-title {
-            margin: 0 0 16px;
-            font-size: clamp(20px, 2vw, 25px);
-            font-weight: 650;
-            line-height: 1.25;
-            color: var(--color-text);
-        }
+        .book-page-title { margin: 0 0 var(--spacing-lg); }
         .book-page-shell .book-search-row > :is(input, button, .book-view-switch) {
-            min-height: 40px;
+            min-height: var(--ui-touch);
             border-radius: var(--radius-lg);
         }
         .book-page-shell .book-view-btn.active {
@@ -46,12 +40,6 @@
         @media (max-width: 640px) {
             .book-create-inline, .book-empty-create-inline { display: none !important; }
         }
-        /* Dialog buttons */
-        .bs-btn { padding: 6px 16px; border-radius: var(--radius-md, 6px); font-size: 13px; cursor: pointer; border: none; transition: background 0.15s; }
-        .bs-btn-cancel { background: var(--color-gray-100, #f1f5f9); color: var(--color-gray-700, #334155); }
-        .bs-btn-cancel:hover { background: var(--color-border, #e2e8f0); }
-        .bs-btn-primary { background: var(--color-primary, #2563eb); color: white; }
-        .bs-btn-primary:hover { background: var(--color-primary-hover, #1d4ed8); }
 
     </style>
 {{template "head-assets" .}}
@@ -61,16 +49,16 @@
     <main class="flex-1" role="main">
         <div class="px-4 sm:px-6 md:px-8 py-6">
             <div class="book-page-shell mx-auto">
-                <h1 class="book-page-title">{{call .T "nav.books"}}</h1>
+                <h1 class="page-title book-page-title">{{call .T "nav.books"}}</h1>
                 <div class="page-sticky-header">
                     <div class="book-search-row flex gap-2" role="search">
                         <input id="book-search" type="text" class="search-input" placeholder="{{call .T "book.search.placeholder"}}" aria-label="{{call .T "book.search.aria"}}" value="">
-                        <button onclick="doBookSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" aria-label="{{call .T "book.search.aria"}}"><i class="fa-solid fa-magnifying-glass nav-icon"></i>{{call .T "book.search.aria"}}</button>
+                        <button onclick="doBookSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" aria-label="{{call .T "book.search.aria"}}" type="button" data-search-submit><i class="fa-solid fa-magnifying-glass nav-icon"></i>{{call .T "book.search.aria"}}</button>
                         <div class="book-view-switch" role="group" aria-label="{{call .T "book.view.aria"}}">
                             <button type="button" class="book-view-btn active" id="bookViewShelf" data-book-view="shelf" aria-pressed="true" onclick="switchBookView('shelf')"><i class="fa-solid fa-book-open"></i>{{call .T "book.view.shelf"}}</button>
                             <button type="button" class="book-view-btn" id="bookViewCompact" data-book-view="compact" aria-pressed="false" onclick="switchBookView('compact')"><i class="fa-solid fa-list"></i>{{call .T "book.view.compact"}}</button>
                         </div>
-                        <button onclick="openBookModal()" class="book-create-inline px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-600 hover:bg-slate-50 whitespace-nowrap"><i class="fa-solid fa-plus nav-icon"></i>{{call .T "book.create"}}</button>
+                        <button type="button" onclick="openBookModal()" class="book-create-inline px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-600 hover:bg-slate-50 whitespace-nowrap"><i class="fa-solid fa-plus nav-icon"></i>{{call .T "book.create"}}</button>
                     </div>
                 </div>
                 <div id="book-list" class="book-list book-view-shelf">
@@ -85,14 +73,14 @@
         <div class="book-modal asset-modal">
             <div class="book-modal-header asset-modal-head">
                 <span class="book-modal-title asset-modal-title" id="bookModalTitle">{{call .T "book.modal.new"}}</span>
-                <button class="book-modal-close" onclick="closeBookModal()" aria-label="{{call .T "book.modal.close"}}">&times;</button>
+                <button type="button" class="book-modal-close" onclick="closeBookModal()" aria-label="{{call .T "book.modal.close"}}">&times;</button>
             </div>
             <div class="book-modal-body asset-modal-body">
-                <div id="bookModalError" class="book-modal-error"></div>
+                <div id="bookModalError" role="alert" class="book-modal-error"></div>
                 <input type="hidden" id="_bookId" value="">
                 <div style="margin-bottom:16px;">
                     <label for="bookNameInput">{{call .T "book.field.name"}}</label>
-                    <input type="text" id="bookNameInput" class="dialog-input" placeholder="{{call .T "book.field.name.placeholder"}}">
+                    <input type="text" id="bookNameInput" class="dialog-input" required aria-describedby="bookModalError" placeholder="{{call .T "book.field.name.placeholder"}}">
                 </div>
                 <div style="margin-bottom:16px;">
                     <label for="bookDescInput">{{call .T "book.field.desc"}}</label>
@@ -104,8 +92,8 @@
                 </div>
             </div>
             <div class="book-modal-footer asset-modal-foot">
-                <button class="bs-btn bs-btn-cancel" onclick="closeBookModal()">{{call .T "book.modal.cancel"}}</button>
-                <button class="bs-btn bs-btn-primary" id="bookModalSaveBtn" onclick="saveBookModal()">{{call .T "book.modal.save"}}</button>
+                <button type="button" class="bs-btn bs-btn-cancel" onclick="closeBookModal()">{{call .T "book.modal.cancel"}}</button>
+                <button type="button" class="bs-btn bs-btn-primary" id="bookModalSaveBtn" onclick="saveBookModal()">{{call .T "book.modal.save"}}</button>
             </div>
         </div>
     </div>
@@ -126,9 +114,8 @@
             keyword: bookKeyword
         }));
     }
-    function goBookEdit(identify) {
-        saveBookListState();
-        location.href = '/books/' + identify + '/edit?from=' + encodeURIComponent(location.pathname + location.search);
+    function bookEditURL(identify) {
+        return '/books/' + encodeURIComponent(identify) + '/edit?from=' + encodeURIComponent(location.pathname + location.search);
     }
 
     // ── Book modal ──
@@ -151,10 +138,12 @@
                 }
             }).catch(function() { BSDialog.toast(window.__('book.fetch_error'), 'error'); });
         }
+        // Capture the invoking control before the dialog takes focus or hides the mobile FAB.
+        _trapBookModal(true);
+        document.getElementById('bookNameInput').removeAttribute('aria-invalid');
         document.getElementById('bookModalOverlay').classList.add('active');
         if (window.BookStarkScrollLock) BookStarkScrollLock.lock('book-modal');
         document.getElementById('bookNameInput').focus();
-        _trapBookModal(true);
     }
 
     function closeBookModal() {
@@ -168,7 +157,9 @@
     var _bookModalTrapHandler = null;
     function _trapBookModal(on) {
         if (on) {
-            _bookModalPrevFocus = document.activeElement;
+            const trigger = document.activeElement;
+            const shelf = trigger.closest('.book-shelf-actions');
+            _bookModalPrevFocus = shelf ? shelf.parentElement.querySelector('.book-shelf-more') : trigger;
             _bookModalTrapHandler = function(e) {
                 if (e.key === 'Escape') { e.preventDefault(); closeBookModal(); return; }
                 if (e.key !== 'Tab') return;
@@ -183,15 +174,33 @@
             document.addEventListener('keydown', _bookModalTrapHandler);
         } else {
             if (_bookModalTrapHandler) { document.removeEventListener('keydown', _bookModalTrapHandler); _bookModalTrapHandler = null; }
-            if (_bookModalPrevFocus && typeof _bookModalPrevFocus.focus === 'function') { try { _bookModalPrevFocus.focus(); } catch(e) {} _bookModalPrevFocus = null; }
+            const trigger = _bookModalPrevFocus;
+            _bookModalPrevFocus = null;
+            const canFocus = trigger && trigger !== document.body && trigger.isConnected &&
+                !trigger.disabled && trigger.getClientRects().length && getComputedStyle(trigger).visibility === 'visible';
+            (canFocus ? trigger : document.getElementById('book-search')).focus({preventScroll: true});
         }
     }
+
+    document.getElementById('bookNameInput').addEventListener('input', function() {
+        if (this.hasAttribute('aria-invalid') && this.value.trim()) {
+            this.removeAttribute('aria-invalid');
+            document.getElementById('bookModalError').style.display = 'none';
+        }
+    });
 
     async function saveBookModal() {
         var errEl = document.getElementById('bookModalError');
         errEl.style.display = 'none';
-        var name = document.getElementById('bookNameInput').value.trim();
-        if (!name) { errEl.textContent = window.__('book.error.no_name'); errEl.style.display = 'block'; return; }
+        const input = document.getElementById('bookNameInput');
+        var name = input.value.trim();
+        if (!name) {
+            errEl.textContent = window.__('book.error.no_name');
+            errEl.style.display = 'block';
+            input.setAttribute('aria-invalid', 'true');
+            input.focus();
+            return;
+        }
         var bookId = document.getElementById('_bookId').value;
         var labels = bookTagInput ? bookTagInput.getTags() : '';
         var body = { book_name: name, description: document.getElementById('bookDescInput').value.trim(), labels: labels };
@@ -213,7 +222,11 @@
                     var identify = d.data.Identify || d.data.identify;
 	                    if (identify) { location.href = '/books/' + identify + '/edit?from=' + encodeURIComponent(location.pathname + location.search); return; }
                 }
+                const replacingTrigger = document.getElementById('book-list').contains(document.activeElement);
                 loadBooks();
+                if (replacingTrigger && document.activeElement === document.body) {
+                    document.getElementById('book-search').focus({preventScroll: true});
+                }
                 BSDialog.toast(window.__('book.save.success'), 'success');
             } else {
                 errEl.textContent = d.message || window.__('book.save.failed');
@@ -342,7 +355,7 @@
         var coverLabel = getBookCoverLabel(book);
         var coverDate = getBookCoverDate(book);
         return '<article class="book-shelf-item" style="--book-cover:' + theme.cover + ';--book-ink:' + theme.ink + '">' +
-            '<a href="javascript:void(0)" onclick="goBookEdit(\'' + escAttr(escJs(book.identify)) + '\')" class="book-cover-link" title="' + escAttr(book.book_name) + '" aria-label="' + escAttr(window.__('book.action.open').replace('{name}', book.book_name)) + '">' +
+            '<a href="' + escAttr(bookEditURL(book.identify)) + '" onclick="saveBookListState()" class="book-cover-link" title="' + escAttr(book.book_name) + '" aria-label="' + escAttr(window.__('book.action.open').replace('{name}', book.book_name)) + '">' +
                 '<span class="book-object"><span class="book-pages"></span><span class="book-edge"></span><span class="book-cover"><span class="book-cover-content">' +
                     '<span class="book-cover-kicker">' + escHtml(coverLabel) + '</span><span class="book-cover-rule"></span>' +
                     '<span class="book-cover-title' + titleClass + '"' + titleLang + '>' + escHtml(book.book_name) + '</span>' +
@@ -361,7 +374,7 @@
         var description = book.description ? escHtml(book.description) : '<span style="font-style:italic">' + window.__('book.no_desc') + '</span>';
         var time = book.modify_time && book.modify_time.indexOf('0001') < 0 ? book.modify_time.substring(0, 10) : '—';
         return '<article class="book-compact-row" style="--book-cover:' + theme.cover + ';--book-ink:' + theme.ink + '">' +
-            '<a href="javascript:void(0)" onclick="goBookEdit(\'' + escAttr(escJs(book.identify)) + '\')" class="book-compact-main" aria-label="' + escAttr(window.__('book.action.open').replace('{name}', book.book_name)) + '">' +
+            '<a href="' + escAttr(bookEditURL(book.identify)) + '" onclick="saveBookListState()" class="book-compact-main" aria-label="' + escAttr(window.__('book.action.open').replace('{name}', book.book_name)) + '">' +
                 '<span class="book-compact-cover"><span>' + escHtml(book.book_name) + '</span></span>' +
                 '<span class="book-compact-copy"><span class="book-compact-title">' + escHtml(book.book_name) + '</span><span class="book-compact-desc">' + description + '</span></span>' +
             '</a>' +
