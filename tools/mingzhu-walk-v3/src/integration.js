@@ -1224,7 +1224,7 @@ function __mzInitV3() {
   const driveways=laneReservations();
   __mzCampusRoads?.reserve(driveways);
   __mzReserveCycleBays(driveways);
-  __mzGardens=roadGardens(__mzTHREE,U,footEdges,features,arrivals.concat(__mzBus.tour.map(stop=>stop.spawn)),__mzAtlas.waterAt,K,__mzTrees(),__mzU.dark,__mzReserveLanes(),__mzRoadSigns.obscures);
+  __mzGardens=roadGardens(__mzTHREE,U,footEdges,features,arrivals.concat(__mzBus.tour.map(stop=>stop.spawn)),__mzAtlas.waterAt,K,__mzTrees(),__mzU.dark,__mzReserveLanes(),__mzRoadSigns.obscures,[__mzOldTown.parkWalk]);
   __mzSections=streetSections(__mzTHREE,U,K,footEdges,__mzGardens.plan,(x,z)=>__mzAtlas.waterAt(x,z)||__mzFill.blocked(x,z,0,false),__mzTrees(),driveways,__mzCycles.sites,__mzFill.districts.walks.concat(__mzFill.outer?.walks??[]));
   __mzDetails=streetDetails({T:__mzTHREE,world:U,materials:__mzNeighborhoods.materials,ground:K,
     person:__mzPerson,city:__mzCity,layout:footEdges,plan:__mzGardens.plan,trees:__mzTrees(),

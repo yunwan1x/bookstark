@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.49"
+VERSION = "3.138.56"
 
 
 def replace_once(content, before, after):
@@ -2214,15 +2214,19 @@ def bundle_scenes():
     entry.write_text(game)
 
 
-def bundle(version):
+def write_manifest(version):
     manifest = json.loads((PREVIOUS / "tool.json").read_text())
     manifest['permissions']['network']=True
     manifest.update(
         version=version,
-        description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="骆岗 T2 星廊 B07：首航 A320neo 的 02A 座位现在能正对舷窗，更新了座垫、头靠和内衬，并修正候机厅窗外静态客机的轮胎悬空。机位和内饰为游戏设计。",
+        description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，从合肥西站东广场步行进站，也能在骆岗登机观景和驾驶客机。",
+        notes="调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+
+
+def bundle(version):
+    write_manifest(version)
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"
     # Keep the previous archive readable while assembling and compressing its replacement.
     with tempfile.TemporaryDirectory(dir=ROOT, prefix=".package-") as tmp:
@@ -2262,10 +2266,80 @@ def bundle(version):
     print(f"{delivered.name} ({delivered.stat().st_size:,} bytes)")
 
 
+def compile_scripts(only=None, embedded_inputs=None):
+    """Common Bun pipeline for a full build or selected pre-merge output names."""
+    if shutil.which("bun"):
+        modules = [p for p in sorted(SOURCE.glob("*.js")) if p.name != "integration.js" and
+                   ((RELEASE / p.name).is_file() if only is None else p.name in only)]
+        if modules:
+            subprocess.run(["bun","build","--target=browser","--minify","--external","./*","--outdir",str(RELEASE),
+                            *["./"+p.name for p in modules]],cwd=SOURCE,stdout=subprocess.DEVNULL,check=True)
+
+        def combine(name, external):
+            if only is not None and name not in only:
+                return
+            # For a preview seed record actual transitive inputs, not just the
+            # named helper: some (e.g. metro-kit) import other inline modules.
+            cmd = ["bun", "build", "./"+name, "--target=browser", "--minify",
+                   *["--external="+p for p in external], "--outfile", str(RELEASE/name)]
+            with tempfile.TemporaryDirectory() as temp:
+                meta = Path(temp) / "inputs.json"
+                if embedded_inputs is not None:
+                    cmd.append("--metafile="+str(meta))
+                subprocess.run(cmd, cwd=SOURCE, stdout=subprocess.DEVNULL, check=True)
+                if embedded_inputs is not None:
+                    embedded_inputs[name] = sorted(json.loads(meta.read_text())["inputs"])
+
+        # Keep the new catalogs inside the consumer modules. Share the
+        # renderer, clock, map and material caches across bundle boundaries.
+        for entry, embedded in (("station-details","station-restroom"),("station-hall","station-security"),("district-mods","precinct-kits"),("tenants","market-mix"),("building-life","frontage-plan"),("metro-art", "metro-kit"), ("shared-cycles", "mobility-kit"), ("cyclists", "rider-districts"), ("roof-profile", "estate-kit"), ("building-plan", "home-kit"), ("room-furniture", "interior-parts"), ("city-rooms", "facility-annex"), ("cycle-bays", "connection-bays")):
+            files = [SOURCE / (n + ".js") for n in (entry, embedded)]
+            extras = {"building-plan":["facility-plan","decor-styles"],
+                      "room-furniture":["facility-parts","decor-details"],
+                      "city-rooms":["room-surfaces","museum-art","museum-catalog"]}
+            files.extend(SOURCE / (name+".js") for name in extras.get(entry,()))
+            if only is not None and files[0].name not in only:
+                continue
+            deps = set(re.findall(r"from '(\./[\w-]+\.js)'", "\n".join(f.read_text() for f in files)))
+            deps.difference_update("./"+p.name for p in files[1:])
+            if entry == "shared-cycles":
+                deps.discard("./two-wheel.js")
+            if entry == "metro-art":
+                deps -= {"./metro-passage.js", "./metro-guide.js"}
+                deps.add('./daily-life.js')
+            combine(files[0].name, sorted(deps))
+            for part in files[1:]:
+                (RELEASE / part.name).unlink(missing_ok=only is not None)
+        # Keep a single shared fleet identity and shader cache across renderers.
+        combine("fleet-art.js", ["./city-kit.js", "./texture-image.js"])
+        # Inline only the pure controller. Keep the shared pedestrian and
+        # traffic modules external to avoid duplicate clocks or asset state.
+        deps = re.findall(r"from '(\./[\w-]+\.js)'", (SOURCE/"junction-signals.js").read_text())
+        combine("junction-signals.js", [p for p in deps if p != "./signal-plan.js"])
+    for file, name, scales in (
+        ("street-equipment-sites.js", "equipmentSites", [10, 10, 1000, 0]),
+        ("street-locations.js", "roadSigns", [10, 10, 1000, 0, 0, 0]),
+        ("street-families.js", "familyPaths", [100, 100, 100000, 100, 0]),
+        ("civic-sites.js", "civicSites", [10, 10, 1000, 0, 0]),
+        ("retail-streets.js", "retailStreets", [100, 100, 10000, 100]),
+        ("courier-streets.js", "courierStreets", [100, 100, 100000, 100, 100]),
+        ("order-stops.js", "orderStops", [100, 100, 100000, 0, 1]),
+    ):
+        if only is not None and file not in only:
+            continue
+        (RELEASE / file).write_text(pack_placements((SOURCE / file).read_text(), name, scales))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-deps", type=Path, help="Folder containing installed glTF Transform 4.2 and meshoptimizer dependencies")
+    parser.add_argument("--no-zip", action="store_true", help="Prepare a reusable world for preview_v3.py; do not write or optimize a ZIP")
     args = parser.parse_args()
+    if args.no_zip:
+        from preview_v3 import fingerprints, save_cache
+        if args.model_deps or os.getenv("MZ_DRIVE_CORE") or not shutil.which("bun"):
+            parser.error("--no-zip requires Bun, prebuilt models and the complete world")
+        prepared = fingerprints()
     (RELEASE / "assets").mkdir(parents=True, exist_ok=True)
     # The repository ships the five optimized GLBs and decoder so that
     # a clean build needs neither a previous release nor an asset download.
@@ -2641,50 +2715,8 @@ from the same stylized 3D meshes and share one lightweight texture.
     (RELEASE / "assets" / "airport-materials.webp").unlink(missing_ok=True)
     (RELEASE / "assets" / "interior-finishes.webp").unlink(missing_ok=True)
     (RELEASE / "assets" / "tree-atlas.webp").unlink(missing_ok=True)
-    if shutil.which("bun"):
-        modules = [p for p in sorted(SOURCE.glob("*.js")) if p.name != "integration.js" and (RELEASE / p.name).is_file()]
-        subprocess.run(["bun","build","--target=browser","--minify","--external","./*","--outdir",str(RELEASE),
-                        *["./"+p.name for p in modules]],cwd=SOURCE,stdout=subprocess.DEVNULL,check=True)
-        # Keep the new catalogs inside the consumer modules. Share the
-        # renderer, clock, map and material caches across bundle boundaries.
-        for entry, embedded in (("station-details","station-restroom"),("station-hall","station-security"),("district-mods","precinct-kits"),("tenants","market-mix"),("building-life","frontage-plan"),("metro-art", "metro-kit"), ("shared-cycles", "mobility-kit"), ("cyclists", "rider-districts"), ("roof-profile", "estate-kit"), ("building-plan", "home-kit"), ("room-furniture", "interior-parts"), ("city-rooms", "facility-annex"), ("cycle-bays", "connection-bays")):
-            files = [SOURCE / (n + ".js") for n in (entry, embedded)]
-            extras = {"building-plan":["facility-plan","decor-styles"],
-                      "room-furniture":["facility-parts","decor-details"],
-                      "city-rooms":["room-surfaces","museum-art","museum-catalog"]}
-            files.extend(SOURCE / (name+".js") for name in extras.get(entry,()))
-            deps = set(re.findall(r"from '(\./[\w-]+\.js)'", "\n".join(f.read_text() for f in files)))
-            deps.difference_update("./"+p.name for p in files[1:])
-            if entry == "shared-cycles":
-                deps.discard("./two-wheel.js")
-            if entry == "metro-art":
-                deps -= {"./metro-passage.js", "./metro-guide.js"}
-                deps.add('./daily-life.js')
-            subprocess.run(["bun", "build", f"./{entry}.js", "--target=browser", "--minify",
-                            *["--external="+p for p in sorted(deps)],
-                            "--outfile", str(RELEASE / files[0].name)], cwd=SOURCE, check=True, stdout=subprocess.DEVNULL)
-            for part in files[1:]:
-                (RELEASE / part.name).unlink()
-        # Keep a single shared fleet identity and shader cache across renderers.
-        subprocess.run(["bun","build","./fleet-art.js","--target=browser","--minify",
-                        "--external=./city-kit.js","--external=./texture-image.js",
-                        "--outfile",str(RELEASE/"fleet-art.js")],cwd=SOURCE,stdout=subprocess.DEVNULL,check=True)
-        # Inline only the pure controller. Keep the shared pedestrian and
-        # traffic modules external to avoid duplicate clocks or asset state.
-        deps = re.findall(r"from '(\./[\w-]+\.js)'", (SOURCE/"junction-signals.js").read_text())
-        subprocess.run(["bun","build","./junction-signals.js","--target=browser","--minify",
-                        *["--external="+p for p in deps if p!="./signal-plan.js"],
-                        "--outfile",str(RELEASE/"junction-signals.js")],cwd=SOURCE,stdout=subprocess.DEVNULL,check=True)
-    for file, name, scales in (
-        ("street-equipment-sites.js", "equipmentSites", [10, 10, 1000, 0]),
-        ("street-locations.js", "roadSigns", [10, 10, 1000, 0, 0, 0]),
-        ("street-families.js", "familyPaths", [100, 100, 100000, 100, 0]),
-        ("civic-sites.js", "civicSites", [10, 10, 1000, 0, 0]),
-        ("retail-streets.js", "retailStreets", [100, 100, 10000, 100]),
-        ("courier-streets.js", "courierStreets", [100, 100, 100000, 100, 100]),
-        ("order-stops.js", "orderStops", [100, 100, 100000, 0, 1]),
-    ):
-        (RELEASE / file).write_text(pack_placements((SOURCE / file).read_text(), name, scales))
+    embedded_inputs = {} if args.no_zip else None
+    compile_scripts(embedded_inputs=embedded_inputs)
     build_game()
     engine_assets()
     build_gameplay()
@@ -2696,8 +2728,14 @@ from the same stylized 3D meshes and share one lightweight texture.
     from pack_tv import pack_tv
     pack_tv(RELEASE)
     subprocess.run(['node','--no-warnings','infill/retail-profiles.mjs','--pack'],cwd=ROOT,check=True)
-    bundle_scenes()
-    bundle(VERSION)
+    if args.no_zip:
+        loose = {p.name:p.read_bytes() for p in RELEASE.glob("*.js") if p.name != "scenes.js"}
+        bundle_scenes()
+        write_manifest(VERSION)
+        save_cache(prepared, loose, embedded_inputs)
+    else:
+        bundle_scenes()
+        bundle(VERSION)
 
 
 if __name__ == "__main__":

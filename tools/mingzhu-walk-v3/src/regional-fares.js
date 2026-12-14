@@ -67,15 +67,44 @@ function p4Waiting(k,solid){
   k.box(0,.143,-.85,2.28,.009,.068,'#ebe7c4');
 }
 
+// P4 material study, not a survey of the indoor hall. Preserve both bench colliders.
+function p4Seat(k,T,u){
+  const chrome=interiorFinish(T,'steel'),seat=interiorFinish(T,'perforatedSeat');
+  const x=Math.sign(u)*1.91;
+  for(const side of [-1,1]){
+    const leg=x+side*.87;
+    k.finishBox(chrome,leg,.325,-2.68,.094,.41,.148,'#899499');
+    k.finishBox(chrome,leg,.143,-2.68,.133,.047,.436,'#abb6b8');
+  }
+  k.finishBox(chrome,x,.50,-2.68,2.30,.10,.10,'#697984');
+  for(let i=-2;i<=2;i++){
+    const a=x+i*.46;
+    k.finishBox(seat,a,.59,-2.68,.445,.076,.44,'#c7d1d1');
+    k.finishBox(seat,a,.831,-2.868,.445,.447,.063,'#bfced2',0,-.10);
+    k.finishBox(chrome,a,.580,-2.464,.442,.035,.024,'#6b858e');
+  }
+}
+
 function canopy(ctx,group,site,ground,register){
   const {T,materials}=ctx,[x,z,yaw]=transferPose(site),s=Math.sin(yaw),c=Math.cos(yaw);
   const root=new T.Group();root.position.set(x,ground(x,z),z);root.rotation.y=yaw;group.add(root);
   const k=landmarkKit(T,materials,root,()=>0),steel=interiorFinish(T,'powderCoat');
-  const finish=interiorFinish(T,'outdoorPavers'),frame='#6f8685';
+  const p4=site===regionalSites.southP4;
+  const finish=interiorFinish(T,'outdoorPavers'),frame=p4?'#dee3df':'#6f8685';
   const solid=(u,v,w,d,h)=>register(x+u*c+v*s,z-u*s+v*c,w,d,h,0,yaw);
   k.finishBox(finish,0,.055,-1.57,8.9,.13,5.05,'#d3d7cd');
   k.finishBox(steel,0,2.75,-2.05,8.3,.17,3.29,'#b6c8bf');
-  k.box(0,2.51,-.46,8.3,.25,.12,'#36575e');
+  if(p4){
+    const edge=interiorFinish(T,'soffitMetal');
+    k.finishBox(steel,0,2.51,-.46,8.3,.25,.12,'#2468a1');
+    k.finishBox(edge,0,2.69,-.407,8.3,.066,.028,'#d0dada');
+    for(const x of [-2.61,2.61])k.finishBox(edge,x,2.406,-.40,2.95,.034,.021,'#f5f4e8');
+    for(const y of [1.251,2.55])k.finishBox(edge,0,y,-3.247,7.82,.067,.085,'#acbcc2');
+    for(const u of [-1.305,1.305]){
+      k.box(u,1.90,-3.222,.103,1.25,.023,'#3c4b51');
+      k.finishBox(edge,u,1.90,-3.205,.056,1.25,.014,'#b9c8cc');
+    }
+  }else k.box(0,2.51,-.46,8.3,.25,.12,'#36575e');
   k.box(0,2.35,-.374,2.11,.64,.093,'#284c59');
   k.face(0,2.35,-.325,2.02,.59,printBoard({tag:site.place,title:'旅客接驳点',sub:site.directions,color:'#36575e'}),0,true,416);
   for(const u of [-3.92,3.92]){
@@ -90,12 +119,12 @@ function canopy(ctx,group,site,ground,register){
     k.finishBox(steel,u-1.30,1.90,-3.27,.047,1.43,.078,'#778b84');
   }
   for(const u of [-2.12,1.98]){
-    k.bench(u,-2.60,2.71);solid(u,-2.60,1.41,.34,1.06);
+    if(p4)p4Seat(k,T,u);else k.bench(u,-2.60,2.71);
+    solid(u,-2.60,1.41,.34,1.06);
     k.plant(interiorContact(T),u,.126,-2.60,2.99,.92,1,'#ffffff',0,-Math.PI/2);
   }
   for(const u of [-3.17,3.17])k.planter(u,-3.93,1.37,.59,Math.round(x+u));
   k.box(-2.75,1.56,-.612,1.74,1.42,.075,'#40616a');
-  const p4=site===regionalSites.southP4;
   if(p4)p4Waiting(k,solid);
   const guide=i=>printBoard({tag:'东侧 P4 · 游戏示意',title:'蓝区 6 号',
     sub:['先到棚下候车 · 互动查看接驳单','乘客已到 · 请沿箭头停稳接客','已接乘客 · 前往骆岗公园北门','到站送客 · 停稳后卸行李'][i],color:'#215c81'});
@@ -107,15 +136,21 @@ function canopy(ctx,group,site,ground,register){
   return (t,job)=>{
     if(p4){const next=p4Status(job);if(next!==shown){screen(guide(next));shown=next;}}
     waiting??=[-1,1].map((side,i)=>({
-      passenger:actor(ctx,root,i+1),bag:model(ctx,root,'候车旅客的行李箱',k=>rollingCase(k,i?'#977460':'#4e6374')),side
+      passenger:actor(ctx,root,i+1),bag:model(ctx,root,'候车旅客的行李箱',k=>{
+        const tint=i?'#977460':'#4e6374';
+        rollingCase(p4?{...k,box:(...a)=>k.finishBox(steel,...a)}:k,tint);
+        if(p4)for(const x of [-.036,.036])k.finishBox(steel,x,.325,.136,.017,.40,.011,'#9ca8ad');
+      }),side
     }));
     for(const {passenger,bag,side} of waiting){
       const phase=(t+53+23*side)%53,walking=phase<4||phase>49;
       const extent=Math.max(0,Math.min(1,Math.max(4-phase,phase-49)/4));
-      const u=side*(1.91+1.89*extent),v=-2.53+1.36*extent;
+      // Background travellers only: keep the cases off the P4 front posts.
+      const reach=extent*(p4 ? .63 : 1);
+      const u=side*(1.91+1.89*reach),v=-2.53+1.36*reach;
       if(walking)walk(passenger,t,u,.11,v,Math.atan2(-side*1.89,-1.36)+(phase>49?Math.PI:0),.61);
       else seatActor(passenger,t,u,v,0,.70-passenger.rig.thighL.position.y);
-      bag.position.set(u+side*.52,.111,v+.29);
+      bag.position.set(u+side*(p4 ? .62 : .52),p4 ? .120 : .111,v+(p4 ? .33 : .29));
       bag.rotation.y=walking?-side*Math.PI/2:.15*side;
     }
   };

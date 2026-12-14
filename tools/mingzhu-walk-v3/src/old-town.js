@@ -269,11 +269,29 @@ function grove(k,x,z,height,seed,riverside=false){
   k.tree(x,z,height,chooseTree(habitat,rnd(seed+208)),seed);
 }
 
-function streetSign(k,[x,z,yaw],title,sub){
+// Original line emblem for the oil-mill lane; not a copy of the ironwork mural.
+function oilLaneMark(g){
+  g.save();g.translate(609,159);g.scale(.68,1);
+  g.lineCap=g.lineJoin='round';
+  // Raised eaves above an oil millstone, in two offset strokes like a metal inlay.
+  for(const [offset,color] of [[4,'#1a352e'],[0,'#e7d5aa']]){
+    g.save();g.translate(0,offset);g.strokeStyle=color;g.lineWidth=8;
+    g.beginPath();g.moveTo(-153,-87);g.quadraticCurveTo(-112,-53,-55,-93);
+    g.lineTo(55,-93);g.quadraticCurveTo(112,-53,153,-87);
+    g.lineTo(119,-53);g.lineTo(-119,-53);g.closePath();g.stroke();
+    g.fillStyle=color;for(const x of [-105,105])g.fillRect(x-4,-54,8,130);
+    for(const r of [56,15]){g.beginPath();g.arc(0,15,r,0,PI*2);g.stroke();}
+    g.beginPath();g.moveTo(-133,79);g.lineTo(133,79);g.stroke();g.restore();
+  }
+  g.restore();
+}
+
+function streetSign(k,[x,z,yaw],title,sub,back){
   const color='#496759';
   k.cyl(x,.95,z,.108,1.91,.108,'#616b64');
   k.box(x,1.87,z,1.93,.58,.103,color,yaw);
   k.face(x+.058*sin(yaw),1.87,z+.058*cos(yaw),1.84,.52,printBoard({tag:'老城步行',title,sub,color}),yaw,false,320);
+  if(back)k.face(x-.058*sin(yaw),1.87,z-.058*cos(yaw),1.84,.52,back,yaw+PI,false,448);
 }
 
 function offsetWalk(path,run,offset) {
@@ -498,18 +516,24 @@ export function oldTown(ctx,scene,map,ground,{mapFill,solid,streetEdge}){
   const museumWalk=[[6226.5,-10267],[6215.05,-10258.3],[6210.2,-10254],[6194.65,-10253.04]];
   pathStrip(T,root,'逍遥津北园 · 三国馆石板步道',pathLine(museumWalk),1.45,(x,z)=>ground(x,z)+.083,pavement);
   const galleryPaving=batch(6213,-10258).k;
-  for(const [x,z,yaw,title,sub] of [
+  for(const [x,z,yaw,title,sub,back] of [
     [6232.2,-10265.2,-.32,'三国合肥历史文化馆','沿左前方石板路进馆'],
     [6394.8,-9691.1,.04,'逍遥津 · 湖畔导览','东园 · 逍遥阁　北园 · 三国馆'],
-    [6384.8,-9635.2,Math.PI,'寿春路 · 人行横道','过街前往逍遥津南门'],
-  ])streetSign(batch(x,z).k,[x,z,yaw],title,sub);
+    // South curb: the park face must look south. Reverse directions follow
+    // the game path to the east end of lane 303050370, not the west mission pin.
+    [6384.8,-9635.2,0,'寿春路 · 人行横道','过街前往逍遥津南门',
+      printBoard({tag:'逍遥津路 · 直行往淮河路',title:'北油坊巷东口',sub:'前行约 45 米后右转',
+        color:'#344e46',accent:'#ebdab1',art:oilLaneMark})],
+  ])streetSign(batch(x,z).k,[x,z,yaw],title,sub,back);
   galleryPaving.bench(6211.8,-10257.9,2.27,Math.PI);
   benches.push({x:6211.8,z:-10257.9,yaw:Math.PI});
   galleryPaving.cyl(6214.1,1.52,-10256.8,.096,3.03,.096,'#61655c');
   galleryPaving.box(6214.1,3.09,-10256.8,.37,.162,.345,'#a49d75');
   lightSites.push({x:6214.1,z:-10256.8,y:ground(6214.1,-10256.8)+3.07,kind:'path'});
-  const crossing=batch(6380.5,-9650.8).k;
-  for(let i=0;i<17;i++)crossing.box(6380.6,.093,-9640.7-i*1.11,4.40,.014,.55,'#ddd9bf',.016);
+  // This hand-painted crossing is independent of the road network's generated ones.
+  const crossing=batch(6380.5,-9650.8).k,step=1.11;
+  const parkWalk={x:6380.6,z:-9640.7,dx:0,dz:-1,length:16*step,half:2.20};
+  for(let i=0;i<17;i++)crossing.box(parkWalk.x,.093,parkWalk.z-i*step,parkWalk.half*2,.014,.55,'#ddd9bf',.016);
   const guideRoute={museumWalk,streetGate:[[6365.5,-9538],[6373.1,-9590.8],[6378.3,-9631.8],[6380.65,-9645],gate.at(0,12.6),gate.at(0,0),gate.at(0,-11.7)],
     templeSteps:[templeFront.at(0,7.85),templeFront.at(0,1.9)]};
   for(let n=15;n<main.length-12;n+=19){
@@ -622,7 +646,7 @@ export function oldTown(ctx,scene,map,ground,{mapFill,solid,streetEdge}){
     pathLine([[6539,-10050],[6580,-10040],[6622,-10023],[6671,-10010],[6701,-10002]]),
     pathLine([[6501,-9864],[6543,-9855],[6600,-9851],[6661,-9850],[6703,-9838]]),
   ];
-  return {views,entryPlaces,guideRoute,benches,lightSites,stalls,mapTrails:[...Object.values(map.lanes),museumWalk],paths,cross,street,parkDecks,
+  return {views,entryPlaces,guideRoute,parkWalk,benches,lightSites,stalls,mapTrails:[...Object.values(map.lanes),museumWalk],paths,cross,street,parkDecks,
     eastExitYaw:direction(...start,...point),
     deckLevel(x,z,level,reach){
       if(x<5920||x>6920||z< -10480||z> -9440)return null;

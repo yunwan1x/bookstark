@@ -16,7 +16,7 @@ const metroDoors=[
 ];
 const links=[
   {key:'southNorthSquare',x:5.7,z:-22.99,angle:0,title:'北广场',sub:'返回地面广场'},
-  {key:'southSouthSquare',x:-10.8,z:22.80,angle:Math.PI,title:'南广场',sub:'接站等候 / 旅客落客'},
+  {key:'southSouthSquare',x:-10.8,z:22.80,angle:Math.PI,title:'南广场',sub:'地面步行 / 接站等候'},
   {key:'southRideHub',x:29.10,z:-7.54,angle:-Math.PI/2,title:'P4 网约车区',sub:'前往接驳上车点'},
 ];
 const waypoints=[

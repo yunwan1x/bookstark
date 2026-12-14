@@ -188,12 +188,14 @@ function plaza(ctx,scene,ground,frame,south,solid){
     solid(x,z,1.14,1.20,.62,0,yaw);
     kit.tree(x,z,h,side<0?(i?'ginkgo':'magnolia'):(i?'osmanthus':'goldenrain'),i+side*62,.46,.87,'pit');
   }
-  for(const [v,angle,title] of [[-9,Math.PI,'北广场　／　公交、地铁'],[south+13,0,'南广场　／　旅客落客']]){
+  for(const [v,angle,title] of [[-9,Math.PI,'北广场　／　公交、地铁'],[south+13,0,'南广场　／　景观步行']]){
     for(const u of [-14,14]){
       const [x,z]=at(u,v);
       box(u,1.25,v,1.9,2.50,.18,'#3f5261');
       kit.face(x+Math.sin(yaw+angle)*.105,1.31,z+Math.cos(yaw+angle)*.105,1.71,1.77,
-        sign(title,'铁路出发层 →','#364956','铁路站内导向'),yaw+angle,true,288);
+        v<0?sign(title,'铁路出发层 →','#364956','铁路站内导向'):
+        u<0?sign(title,'南门 · 游戏入口示意','#315e5a','地面接站等候'):
+        sign('P3 地下停车场','经东或西换乘厅往北换乘厅','#354e63','公开指引 · 地下未模拟'),yaw+angle,true,288);
     }
     for(let u=-29.9;u<-25;u+=1.0)luggageCart(u,v);
   }
@@ -211,7 +213,7 @@ function stationForecourt(ctx,parent,ground,frame,south,solid,furniture){
     const title=north?'北广场 · 换乘':'南广场 · 接站等候';
     const board=at(u-4.65,v+side*1.58);
     transitBoard(k,group,...board,face,{title,rows:north?[['↑','北进站口'],['↙','地铁 4 号线']]:
-      [['↑','南进站口'],['→','等候座椅']]});
+      [['↖','南门 · 游戏入口'],['→','等候座椅']]});
     const box=(x,y,z,w,h,d,col)=>{const [X,Z]=at(u+x,v+z);k.box(X,y,Z,w,h,d,col,yaw);};
     const [x,z]=at(u,v);
     k.finishBox(paving,x,.057,z,6.38,.072,3.13,'#a6b0ae',yaw);
@@ -233,7 +235,8 @@ function stationForecourt(ctx,parent,ground,frame,south,solid,furniture){
     for(let j=0;j<4;j++){
       routes.push({name:north?'北广场 · 换乘旅客':'南广场 · 接站旅客',
         waitingName:north?'北广场 · 查看换乘导视':'南广场 · 等候接站',case:j%3!==1,
-        points:[at(u-11+j*.88,v+side*(8.5+j*2)),at(u-6.5+j*.84,v+side*(3.25+j*.55)),
+        // Begin on the shelter side of the south walking line.
+        points:[at(u-(north?11:6.75)+j*.88,v+side*(8.5+j*2)),at(u-6.5+j*.84,v+side*(3.25+j*.55)),
           at(u-3.95+j*1.51,v+side*(2.7-j*.19))],
         facing:j<2?yaw+Math.PI*.44:face,pace:.90+j*.07,wait:6+j*1.92,offset:j*5.42+3.1+i*4.3,
       });
@@ -257,6 +260,26 @@ function stationForecourt(ctx,parent,ground,frame,south,solid,furniture){
     rows:[['↑','龙川路'],['↗','共享单车停放点']]});
   tactileStrip(k,[at(11.6,-125.5),at(11.6,-101.8),at(10.9,-81.3),at(10.9,-52.3),at(10.8,-21.3)],.047);
   tactileStrip(k,[at(-6.7,south+79),at(-6.7,south+48),at(-7.35,south+19.5)],.047);
+  // Ground only. P3 is below the plaza; the cited guide describes
+  // travel via either transfer hall to the north. This door is a game abstraction.
+  const go=(u,d)=>at(u,south+d);
+  const walk=[go(9,205),go(9,53),go(-6.7,48),go(-7.35,19.5),go(-4,10.4),go(-2,4.45)];
+  // Sparse colour inlays flank the original strip; no claim of a tactile route.
+  for(let i=1;i<walk.length;i++){
+    const run=pathLine(walk.slice(i-1,i+1)),n=Math.ceil(run.length/8);
+    for(let j=0;j<n;j++){
+      const [x,z,a]=run.at(run.length*(j+.5)/n);
+      for(const dir of [-1,1])for(const side of [-1,1]){
+        const w=dir*.82+side*.18;
+        k.box(x+Math.cos(a)*w,.078,z-Math.sin(a)*w,.55,.012,.115,
+          dir===1?'#236a66':'#905735',a+side*dir*Math.PI/4);
+      }
+    }
+  }
+  transitBoard(k,group,...go(5.55,197.8),yaw,{title:'南广场 · 游戏步行线',color:'#236a66',
+    rows:[['↑','青色 · 站房约 215 米'],['P3','地下停车场未模拟']]});
+  transitBoard(k,group,...go(1.8,10.7),yaw+Math.PI,{title:'南广场 · 出站步行',color:'#905735',
+    rows:[['↗','赭色 · 回到南广场'],['◇','广场东侧 · 等候棚']]});
   transitBoard(k,group,...at(-12.9,-127.2),yaw+Math.PI,{title:'合肥南站 · 北广场',rows:[['↑','铁路进站'],['↖','地铁 4 号线']]});
   k.finish();
   const people=arrivingPeople(ctx,group,ground,routes,8);
@@ -346,8 +369,11 @@ function subwayPortals(map,frame){
 function walkWithLuggage(ctx,root,ground,frame,south){
   const actors=Array.from({length:26},(_,i)=>{
     const north=i<17,v=north?0:south,direction=north?-1:1,side=i%2?-1:1;
+    // Keep south-west foot traffic and rolling cases outside the last bend.
+    const west=!north&&side<0;
+    const mid=Math.max(west?9.9:0,5+noise(i+29)*19),end=Math.max(west?6.45:0,2.20+noise(i+57)*8.6);
     const path=pathLine([[side*(12+noise(i)*45),v+direction*(27+noise(i+50)*63)],
-      [side*(5+noise(i+29)*19),v+direction*22],[side*(2.20+noise(i+57)*8.6),v+direction*4.9]].map(p=>frame.at(...p)));
+      [side*mid,v+direction*22],[side*end,v+direction*4.9]].map(p=>frame.at(...p)));
     const person=actor(ctx,root,i%4);person.group.name='拖行李的旅客';
     const luggage=model(ctx,root,'拉杆箱',k=>rollingCase(k,['#557079','#a96a63','#839580','#555967','#bd9862'][i%5]));
     return {person,luggage,path,offset:noise(i+32)*117,speed:.80+noise(i+50)*.50};
@@ -518,6 +544,10 @@ export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill}){
     surface(T,root,ring,(x,z)=>ground(x,z)+.021,stoneTiles,'合肥南站 · '+(side==='north'?'北广场':'南广场'));
     mapFill('paved-area',ring,[]);
   }
+  // Bridge just the missing game forecourt up to the existing door.
+  const apron=[[-5.75,.78],[.2,.78],[.2,9.25],[-5.75,9.25],[-5.75,.78]].map(([u,d])=>frame.at(u,south+d));
+  surface(T,root,apron,(x,z)=>ground(x,z)+.039,stoneTiles,'合肥南站 · 南门步行接续');
+  mapFill('paved-area',apron,[]);
   surface(T,root,map.park,(x,z)=>ground(x,z)-.037,grass,'望湖公园');
   for(const ring of map.ponds){surface(T,root,ring,(x,z)=>ground(x,z)+.077,water,'望湖公园 · 水面');mapFill('lake-water',ring,[]);}
   for(const points of map.streams)pathStrip(T,root,'十五里河',pathLine(points),4.8,(x,z)=>ground(x,z)+.012,water);
@@ -532,6 +562,7 @@ export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill}){
   Object.assign(views,{
     southLongchuanWalk:spot('合肥南站 · 龙川路步行起点',11.6,-185),
     southNorthSquare:spot('合肥南站 · 北广场',4,-96),
+    southGardenWalk:spot('合肥南站 · 南广场步行起点',9,south+205,frame.yaw+Math.PI),
     southSouthSquare:spot('合肥南站 · 南广场',9,south+53,frame.yaw+Math.PI),
     southWanghu:{label:'望湖公园 · 湖畔步道',pose:[6630,-3060,1.15]},
     southRailParking:{label:'合肥南站 · P4 停车场步行起点',pose:[...p4Approach()[0],Math.atan2(13,2)]},

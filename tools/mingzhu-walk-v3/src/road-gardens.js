@@ -16,7 +16,30 @@ function point(s,d,w){
   return [s.x+s.dx*d+s.dz*w,s.z+s.dz*d-s.dx*w];
 }
 
-export function roadsidePlan(layout,features,arrivals,water,lanes){
+// Clip only a median rail crossing a hand-painted walk. Keep both usable
+// ends; the same resulting pieces feed the mesh and the collision index.
+function addMedianRail(items,p,s,c,walks){
+  const half=p.length*.5;
+  for(const walk of walks){
+    const x=p.x-walk.x,z=p.z-walk.z,across=s*walk.dz-c*walk.dx;
+    if(Math.abs(across)<.95)continue;
+    const mid=(z*walk.dx-x*walk.dz)/across;
+    // Allow for the visible foot of the end post, not just the rail centre.
+    const gap=(walk.half+.08)/Math.abs(across);
+    if(Math.abs(mid)>=half+gap)continue;
+    const along=(x+s*mid)*walk.dx+(z+c*mid)*walk.dz;
+    if(along<0||along>walk.length)continue;
+    for(const [lo,hi] of [[-half,mid-gap],[mid+gap,half]]){
+      if(hi-lo<.32)continue;
+      const d=(lo+hi)*.5;
+      items.push({...p,x:p.x+s*d,z:p.z+c*d,length:hi-lo});
+    }
+    return;
+  }
+  items.push(p);
+}
+
+export function roadsidePlan(layout,features,arrivals,water,lanes,walks=[]){
   const {around,distance,free}=layout,keep=new Map();
   function reserve(x,z,r){
     const id=key(x,z);let list=keep.get(id);
@@ -112,7 +135,11 @@ export function roadsidePlan(layout,features,arrivals,water,lanes){
             if(!part&&lanes?.occupied(...point(s,d,sign*offset),s.dx,s.dz,width,step))
               part=section(s,d,step-.035,sign*(offset+2.32),width,kind,seed+sign,false);
           }
-          if(part){part.style=style;sections.push(part);}
+          if(part){
+            part.style=style;
+            if(part.median&&part.kind==='rail'&&walks.length)addMedianRail(sections,part,s.dx,s.dz,walks);
+            else sections.push(part);
+          }
         }
       }
     }
@@ -259,8 +286,8 @@ function hedgeWind(material,spray){
       diffuseColor.rgb*=mix(vec3(1.),vergeSeason,.36+.59*growth);`);
   };
 }
-export function roadGardens(T,scene,layout,features,arrivals,water,ground,trees,dark,lanes,obscures){
-  const plan=roadsidePlan(layout,features,arrivals,water,lanes),barriers=gardenBarriers();
+export function roadGardens(T,scene,layout,features,arrivals,water,ground,trees,dark,lanes,obscures,walks){
+  const plan=roadsidePlan(layout,features,arrivals,water,lanes,walks),barriers=gardenBarriers();
   const group=new T.Group();group.name='合肥 · 道路绿带与分隔栏';group.userData.treeVisibility=true;scene.add(group);
   const cache=new Map(),pose=new T.Object3D(),color=new T.Color();
   const material=cityFinish(new T.MeshStandardMaterial({roughness:.55,metalness:.28}),'galvanized');

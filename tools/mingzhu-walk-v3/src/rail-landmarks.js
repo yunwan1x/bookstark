@@ -189,20 +189,39 @@ export function westPlaza(T,k,x,z){
  const edge=interiorLight(T).clone(),paving=edge.clone();
  edge.name='西站 · 东檐金线';paving.name='西站 · 铺地呼吸灯';
  k.finishBox(floor,x+43,.021,z,66,.137,155,'#c6c5bd');
- k.finishBox(floor,x+49,.035,z,14,.136,9.6,'#788187');
- // Symmetric inlays on the pedestrian apron only. Exact spacing and
- // breathing cycle are illustrative, not a measured light plot.
- for(const side of [-1,1])for(let i=0;i<12;i++){
-  k.plant(paving,x+29.45+i*3.72,.111,z+side*5.73,1.34,.156,1,'#fff1c9',0,-pi/2);
+ // Continue the existing tiled walk to the zebra. This is the game's
+ // forecourt layout, not a surveyed path from the underground station.
+ k.finishBox(floor,x+50.6,.055,z,50.7,.136,9.6,'#d3d4cf');
+ for(const side of [-1,1]){
+  const Z=z+side*5.73;
+  k.finishBox(floor,x+50.6,.054,Z,50.7,.13,.79,'#828d90');
+  k.finishBox(floor,x+50.6,.053,z+side*4.96,50.7,.13,.176,'#616d72');
+  // Recess the same twelve luminous strips per side into a steel bezel.
+  // Rail, bezel and lens reuse batches already present at this station.
+  for(let i=0;i<12;i++){
+   const X=x+29.45+i*3.72;
+   k.finishBox(metal,X,.108,Z,1.53,.039,.312,'#c2c9c8');
+   k.box(X,.119,Z,1.418,.031,.218,'#334047');
+   k.plant(paving,X,.142,Z,1.34,.156,1,'#fff1c9',0,-pi/2);
+  }
  }
  k.box(x+19.3,.156,z,11.62,.074,155,'#505b64');
- for(const d of [-7.12,-6.54,6.54,7.12])k.box(x+43.54,.151,z+d,37.04,.086,.116,ink);
- for(let i=-11;i<=11;i++)k.box(x+19.3,.212,z+i*6.9,.144,.023,3.126,cloud);
+ // The lane divider should not run through the pedestrian stripes.
+ for(let i=-11;i<=11;i++)if(Math.abs(i)>1)k.box(x+19.3,.212,z+i*6.9,.144,.023,3.126,cloud);
  for(let i=-6;i<=6;i++)k.box(x+19.3,.235,z+i*.991,11.28,.023,.484,cloud);
  for(const s of [-1,1]){
   const v=z+s*40.8;
   k.finishBox(floor,x+41.6,.352,v,20.4,.54,49.22,'#abb5b3');
   k.box(x+41.6,.629,v,19.86,.089,48.43,'#598658');
+  // Soft landscape posts face the pedestrian apron. Keep their entire
+  // footprint inside the existing planting beds; no new light sources.
+  for(const j of [-1,1]){
+   const X=x+41.6+j*4.5,Z=v-s*23.17;
+   k.finishBox(metal,X,.738,Z,.36,.154,.36,'#646e74');
+   k.finishBox(metal,X,1.378,Z,.218,1.16,.24,'#526470');
+   k.finishBox(metal,X,1.977,Z,.248,.056,.27,'#a3afb5');
+   k.plant(edge,X,1.402,Z-s*.126,.109,.842,1,'#ffe1b7',s>0?pi:0);
+  }
   for(let i=-3;i<=3;i++)for(const a of [-1,1]){
    const X=x+41.6+a*(5.26+1.53*Math.cos(i)),Z=v+i*6.9;
    k.cyl(X,2.1,Z,.171,3.02,.171,'#635142');

@@ -6,9 +6,11 @@ function outsideDistance([l,n,r,s],x,z){
   return Math.hypot(Math.max(l-x,0,x-r),Math.max(n-z,0,z-s));
 }
 
-function shorelineDistance(outline,x,z){
+function shorelineDistance(outline,x,z,edges){
   let inside=false,closest=Infinity;
-  for(let i=1;i<outline.length;i++){
+  const count=edges?edges.length:outline.length-1;
+  for(let j=0;j<count;j++){
+    const i=edges?edges[j]:j+1;
     const [a,b]=outline[i-1],[c,d]=outline[i],dx=c-a,dz=d-b;
     if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)inside=!inside;
     const q=clamp(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1),0,1);
@@ -60,9 +62,33 @@ function reflectionBuildings(T,features,levels,bounds,ground,skip){
   return {mesh,light};
 }
 
-function lightsInWater(T,sites,surfaces){
-  const positions=sites.filter(s=>nightLamp[s.kind]&&surfaces.some(
-    body=>outsideDistance(body.bounds,s.x,s.z)<58&&shorelineDistance(body.outline,s.x,s.z)<58));
+// Only the fixed lamp test uses this transient index. A segment beyond
+// the padded z band can neither cross the horizontal ray nor be in reach.
+function lampSites(sites,surfaces,[left,top,right,bottom]){
+  const reach=58,band=z=>Math.floor(z/128);
+  const tests=surfaces.map(({outline,bounds})=>{
+    const bins=new Map();
+    for(let i=1;i<outline.length;i++){
+      const a=outline[i-1][1],b=outline[i][1];
+      for(let k=band(Math.min(a,b)-reach);k<=band(Math.max(a,b)+reach);k++){
+        if(!bins.has(k))bins.set(k,[]);
+        bins.get(k).push(i);
+      }
+    }
+    return (x,z)=>outsideDistance(bounds,x,z)<reach&&
+      shorelineDistance(outline,x,z,bins.get(band(z))??[])<reach;
+  });
+  // Snapshot before later traffic-sign work appends combined poles.
+  const positions=[];
+  for(const site of sites){
+    const {x,z}=site;
+    if(x<left-reach||x>right+reach||z<top-reach||z>bottom+reach||!nightLamp[site.kind])continue;
+    if(tests.some(test=>test(x,z)))positions.push({x,y:site.y,z,kind:site.kind});
+  }
+  return positions;
+}
+
+function lightsInWater(T,positions){
   const material=new T.MeshBasicMaterial({color:0xffffff});
   const lamps=new T.InstancedMesh(new T.SphereGeometry(1,6,4),material,positions.length);
   const pose=new T.Object3D(),colour=new T.Color();
@@ -93,7 +119,7 @@ export function lakeReflections(T,sky,areas,features,levels,ground,sites,plantin
     group.add(city.mesh);
     const treeline=trees.length?planting.reflection(trees,ground):null;
     if(treeline)group.add(treeline.root);
-    const bulbs=lightsInWater(T,sites,bodies);group.add(bulbs.lamps);
+    const positions=lampSites(sites,bodies,bounds);
     for(const object of mirrorObjects){
       if(!object.isMesh)continue;
       object.updateWorldMatrix(true,false);
@@ -108,7 +134,7 @@ export function lakeReflections(T,sky,areas,features,levels,ground,sites,plantin
       body.uniforms.mirrorProjection.value=projection;
       body.group=group;
     }
-    return {bodies,group,city,treeline,bulbs};
+    return {bodies,group,city,treeline,positions,bulbs:null};
   });
   const waters=groups.flatMap(group=>group.bodies);
   function choose(view){
@@ -170,8 +196,17 @@ export function lakeReflections(T,sky,areas,features,levels,ground,sites,plantin
       row.group.visible=true;
       row.city.light.value=urban;
       if(row.treeline)row.treeline.material.color.setScalar(1-dark*.82);
-      row.bulbs.lamps.visible=dark>.31;
-      row.bulbs.material.color.setScalar(clamp(dark*1.48,0,1));
+      // Nothing from the daytime mirror is deferred. On the first night
+      // view build the local lamp instances before this same render pass.
+      if(dark>.31&&!row.bulbs&&row.positions?.length){
+        row.bulbs=lightsInWater(T,row.positions);
+        row.group.add(row.bulbs.lamps);
+        row.positions=null;
+      }
+      if(row.bulbs){
+        row.bulbs.lamps.visible=dark>.31;
+        row.bulbs.material.color.setScalar(clamp(dark*1.48,0,1));
+      }
       mirror(view,active.level);
       const previous=renderer.getRenderTarget();
       try{renderer.setRenderTarget(texture);renderer.render(scene,camera);views++;}

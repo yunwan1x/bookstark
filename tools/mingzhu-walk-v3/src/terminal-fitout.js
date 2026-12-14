@@ -216,7 +216,12 @@ export function fittings(v,plan,gates){
    for(const u of y===F?[-7,7]:[-11,11])k.box(u,y+.007,z,.2,.023,3.61,brass);
    k.box(0,y+.006,z,z< -80?174:98,.018,.031,'#c3b7a8');
   }
-  if(y!==F)for(const x of [-90,-45,0,45,90])sign(x,y+4.86,-149,13.7,(levels.indexOf(y)+1)+'F    '+floors[levels.indexOf(y)],y===Y?'↑  中央大厅    |    电梯至 1F 地面交通':y===Z?'↑  国内值机    |    ↓  出发高架':'↑  中央大厅    |    ↓  地面交通',colors[levels.indexOf(y)]);
+  if(y!==F)for(const x of [-90,-45,0,45,90]){
+   // Viewed from the curb, +x is left. Only the front lift serves 4F.
+   const guide=y===Y?'↑  中央大厅    |    电梯至 1F 地面交通':y===Z?
+    '↑ 国内值机  |  '+(x<lifts[2][0]?'↖':'↗')+' 4F 前厅电梯  |  ↓ 出发高架':'↑  中央大厅    |    ↓  地面交通';
+   sign(x,y+4.86,-149,13.7,(levels.indexOf(y)+1)+'F    '+floors[levels.indexOf(y)],guide,colors[levels.indexOf(y)]);
+  }
   for(const [x,z]of liftsAt(y)){
    k.finishBox(glass,x,y+3.03,z,5.4,6.05,4.6,steel);
    k.finishBox(metal,x,y+2.09,z-2.31,3.72,4.18,.071,'#bec7c2');k.box(x,y+1.9,z-2.36,.09,3.8,.12,charcoal);

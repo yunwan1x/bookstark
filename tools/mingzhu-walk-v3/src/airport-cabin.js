@@ -1,7 +1,7 @@
 import {airliner,airlines} from './airport-aircraft.js';
 import {bagCart} from './airport-ground.js';
 import {cockpitModel} from './airport-cockpit.js';
-import {interiorFinish,interiorLight} from './interior-finishes.js';
+import {applyFinish,interiorFinish,interiorLight} from './interior-finishes.js';
 import {airportTrainer} from './airport-trainer.js';
 import {actor,seatActor,walk} from './daily-life.js';
 import {pathLine} from './feicui-lake.js';
@@ -34,9 +34,28 @@ function cabinShell(v,k,airline){
   const ribs=roof.flatMap(([x,y])=>[x,y,-12.70,x,y,11.99]),skin=[];
   for(let i=2;i<ribs.length/3;i+=2)skin.push(i-2,i-1,i,i,i-1,i+1);
   v.mesh(v.root,v.geometry(ribs,skin),v.material({color:0xc9d3cf,roughness:.79,side:v.T.DoubleSide}),'客舱 · 弧形内顶板');
-  const trimPos=[],trimIdx=[],sealPos=[],sealIdx=[];
+  const trimPos=[],trimIdx=[],sealPos=[],sealIdx=[],windows=[];
   function surround(x,z){
     const center=1.311;
+    if(sample){
+      // An uninterrupted rolled lip, flared reveal and inset dark gasket.
+      // Use the existing two batches, sharing the boundary at each ring.
+      windows.push([x,z]);
+      if(windows.length>1)return;
+      for(let j=0;j<=32;j++){
+        const cos=Math.cos(j*PI/16),sin=Math.sin(j*PI/16);
+        const edge=Math.min(.36/Math.max(.0001,Math.abs(cos)),.238/Math.max(.0001,Math.abs(sin)));
+        const point=(depth,h,w)=>[depth,center+h*cos,w*sin];
+        const lip=point(-.012,.269,.170),rim=point(.002,.259,.156);
+        trimPos.push(...point(0,edge,edge),...lip);
+        sealPos.push(...lip,...rim,...point(.005,.252,.150));
+        if(!j)continue;
+        const t=trimPos.length/3,s=sealPos.length/3;
+        trimIdx.push(t-4,t-2,t-3,t-3,t-2,t-1);
+        for(const n of [s-1,s])sealIdx.push(n-5,n-2,n-4,n-4,n-2,n-1);
+      }
+      return;
+    }
     for(let j=0;j<=24;j++){
       const cos=Math.cos(j*PI/12),sin=Math.sin(j*PI/12);
       const edge=Math.min(.36/Math.max(.0001,Math.abs(cos)),.238/Math.max(.0001,Math.abs(sin)));
@@ -100,7 +119,19 @@ function cabinShell(v,k,airline){
     k.box(side*1.798,.056,-.27,.051,.084,24.4,'#f2e2a5');
   }
   for(const [positions,indices,color,name] of [[trimPos,trimIdx,0xc9d1cc,'机窗面板'],[sealPos,sealIdx,0xa3b4b4,'机窗内衬']]){
-    v.mesh(v.root,v.geometry(positions,indices),v.material({color,roughness:.77,side:v.T.DoubleSide}),name);
+    const geo=v.geometry(positions,indices),reveal=sample&&positions===sealPos;
+    if(reveal){
+      // Baked contact tint rather than a transparent or overlapping trim layer.
+      const tint=[];
+      for(let i=0;i<positions.length/9;i++)tint.push(.94,.96,.97,.54,.60,.63,.12,.15,.17);
+      geo.setAttribute('color',new v.T.Float32BufferAttribute(tint,3));
+    }
+    const paint=v.material({color:reveal?0xffffff:color,vertexColors:reveal,roughness:reveal?.52:.77,side:v.T.DoubleSide});
+    if(sample){
+      const part=new v.T.InstancedMesh(geo,paint,windows.length),pose=new v.T.Matrix4();
+      windows.forEach(([x,z],i)=>part.setMatrixAt(i,pose.makeRotationY(x<0?PI:0).setPosition(x,0,z)));
+      part.name=name;v.root.add(part);
+    }else v.mesh(v.root,geo,paint,name);
   }
   k.box(0,2.21,11.58,.833,.237,.184,frame);
   k.box(0,2.223,8.79,3.23,.15,.080,'#c0cbc4');
@@ -147,11 +178,61 @@ function cushion(v){
   return geo;
 }
 
+// A thin cloth over the head cushion, not a rectangular second cushion.
+// Follow the bevel and measure UV along the actual fold in local metres.
+function headCloth(v){
+  const points=[],uv=[],tri=[];
+  let arc=0,y0=.036,z0=.069;
+  for(const [y,z] of [[y0,z0],[.070,.069],[.094,.052],[.094,-.052],[.070,-.069],[.047,-.069]]){
+    arc+=Math.hypot(y-y0,z-z0);y0=y;z0=z;
+    const i=points.length/3;
+    for(const x of [-.133,.133]){points.push(x,y,z);uv.push(x,arc);}
+    if(i)tri.push(i-2,i-1,i,i,i-1,i+1);
+  }
+  return v.geometry(points,tri,uv);
+}
+
+// Scene-owned materials; the atlas/relief pair remains shared across visits.
+function seatCloth(v,color,cover=false){
+  const m=applyFinish(v.T,v.material({color}),cover?'fabric':'seatWeave');
+  const finish=m.onBeforeCompile,key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>key+'/B07-cloth';
+  if(cover)m.bumpScale=.0005;
+  m.onBeforeCompile=function(shader,renderer){
+    finish.call(this,shader,renderer);
+    if(cover){
+      shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',
+        '#include <color_vertex>\nvMapUv=vBumpMapUv=vRoughnessMapUv=uv/.14;');
+      return;
+    }
+    // All 216 seat and back pads use this one instanced material. The two
+    // seams are 26 cm apart; 5 mm stitch detail fades before it can alias.
+    shader.vertexShader='varying vec2 vTailor;\n'+shader.vertexShader.replace('#include <color_vertex>',`
+      #include <color_vertex>
+      vTailor=position.xy;
+      #ifdef USE_INSTANCING
+        vec3 localPad=position*vec3(length(finishX),length(finishY),length(finishZ));
+        vTailor=vec2(localPad.x,length(finishY)>.2?localPad.y:localPad.z);
+      #endif`);
+    shader.fragmentShader='varying vec2 vTailor;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float edge=abs(vTailor.x)-.13;
+      float footprint=max(.0002,fwidth(vTailor.x));
+      float seam=1.-smoothstep(.0006,.0018+footprint,abs(edge));
+      float thread=1.-smoothstep(.0003,.0009+footprint,abs(edge-.003));
+      thread*=1.-smoothstep(.0008,.0023,max(footprint,fwidth(vTailor.y)));
+      thread*=smoothstep(.10,.32,abs(fract(vTailor.y*200.)-.5));
+      diffuseColor.rgb*=1.-.23*smoothstep(-.003,.004,edge)
+        -.43*seam*(1.-smoothstep(.001,.006,footprint))+.74*thread;`);
+  };
+  return m;
+}
+
 function seatCushions(v,k,airline){
   const sample=b07(airline),padShape=sample?cushion(v):v.materials.unit;
-  const cover=sample?interiorFinish(v.T,'fabric'):null;
+  const cloth=sample?headCloth(v):null,cover=sample?seatCloth(v,0xffffff,true):null;
   const tint=sample?0xb0c5d4:new v.T.Color(airline.stripe).lerp(new v.T.Color('#b9c7cb'),.51).getHex();
-  const fabric=interiorFinish(v.T,'seatWeave',tint),shade=venueContactShadow(v);
+  const fabric=sample?seatCloth(v,tint):interiorFinish(v.T,'seatWeave',tint),shade=venueContactShadow(v);
   const headrest=interiorFinish(v.T,'seatVinyl'),tray=interiorFinish(v.T,'powderCoat');
   const shell=new v.T.InstancedMesh(padShape,fabric,18*6*2),pose=new v.T.Object3D();
   shell.name='客舱 · 织物座垫与靠背';v.root.add(shell);
@@ -173,7 +254,7 @@ function seatCushions(v,k,airline){
         pad(x,.819,z-.21,.420,.65,.091,-.132);
         if(sample){
           k.part(padShape,headrest,x,1.099,z-.236,.358,.183,.135,'#8fa4b0',0,-.132);
-          k.finishBox(cover,x,1.163,z-.243,.274,.079,.171,'#e6dfd0',0,-.132);
+          k.part(cloth,cover,x,1.099,z-.236,1,1,1,'#ece9de',0,-.132);
         }else k.finishBox(headrest,x,1.077,z-.248,.346,.166,.112,airline.ink,0,0);
         k.finishBox(tray,x,.809,z-.381,.333,.242,.025,'#a7adac');
         k.box(x,.966,z-.380,.080,.027,.027,'#606b6b');
@@ -182,9 +263,14 @@ function seatCushions(v,k,airline){
         k.box(x+.068,.555,z+.063,.044,.026,.063,'#a0a8a3');
         if((i*3+j+(side+1)*2)%7<2&&!(side<0&&i<2))travelers.push({x,z:z+.012,row:i});
       }
-      for(const x of seatsPerSide.map(x=>x-.238).concat(1.742)){
-        k.box(side*x,.642,z+.028,.044,.213,.041,'#69757a');
-        k.box(side*x,.742,z+.003,.063,.064,.49,dark);
+      for(const x of seatsPerSide.map(x=>x-.238).concat(sample?1.718:1.742)){
+        if(sample){
+          k.finishBox(tray,side*x,.634,z+.028,.040,.207,.058,'#a3b0b5',0,-.24);
+          k.part(padShape,headrest,side*x,.748,z+.003,.053,.052,.468,'#70808a');
+        }else{
+          k.box(side*x,.642,z+.028,.044,.213,.041,'#69757a');
+          k.box(side*x,.742,z+.003,.063,.064,.49,dark);
+        }
       }
       for(const x of [.548,1.512]){
         k.box(side*x,.220,z-.18,.048,.376,.063,aluminum);

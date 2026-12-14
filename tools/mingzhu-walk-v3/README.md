@@ -62,3 +62,14 @@ node --no-warnings qa-auto/district-rules.mjs
 MZ_WAIT_PLAN=1 MZ_UI_ONLY=1 node qa_auto.mjs identity
 MZ_WAIT_PLAN=1 ARCADE=1 MZ_NEW_SHOP=1 node qa_auto.mjs identity,bay-shop,estates mobile
 ```
+
+## 本地开发预览（不打 ZIP）
+
+在本目录运行，依赖与正式构建相同（Python、Node、Bun 及现有游戏资源）：
+
+```sh
+python3 build_v3.py --no-zip
+python3 preview_v3.py --port 8008
+```
+
+打开 `http://127.0.0.1:8008/`。保存已有场景脚本或界面样式后刷新，预览只重编受影响部分；同规格的已有 WebP 也可热更新。第一次仍要准备游戏世界。地图、资源结构或构建规则变更时停止预览，重跑 `--no-zip` 再开服务。不要同时构建和预览同一目录；`.preview-v3/` 是本地缓存，不发布。正式发布仍用 `python3 build_v3.py`，保留 ZIP 完整性和实机验收。

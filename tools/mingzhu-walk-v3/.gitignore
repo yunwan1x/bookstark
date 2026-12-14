@@ -11,3 +11,4 @@
 !/qa-auto/stations.json
 !/qa-auto/shop-views.json
 /.venv/
+/.preview-v3/

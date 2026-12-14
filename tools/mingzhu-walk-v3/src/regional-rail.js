@@ -162,7 +162,8 @@ function stationExterior(ctx,parent,s,ground){
  k.box(face+sign*4,5.66,d,8,.27,23,steel);
  k.finishBox(interiorFinish(T,'outdoorPavers'),u+sign*9,.052,d,28,.123,V+12,cloud);
  for(let i=-4;i<=4;i++){
-  k.cyl(face+sign*9,.45,d+2.16*i,.25,.88,.25,steel);
+  // Align the walk-through gap with the east plaza's existing crossing.
+  if(!high||i!==0)k.cyl(face+sign*9,.45,d+2.16*i,.25,.88,.25,steel);
   if(i%2)k.box(u+sign*14,.133,d+2.16*i,10,.029,1.08,cloud);
  }
  for(const a of [-1,1])for(let i=0;i<3;i++)k.bench(u+sign*4,d+a*(12+i*3),2.38,sign*pi/2);

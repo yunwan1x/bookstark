@@ -107,15 +107,28 @@ export function cockpitModel(v,root,trace,airline){
     matte=(...a)=>k.finishBox(grain,...a);
   }
   function display(x,y,z,w,h,type){
-    coated(x,y,z,w+.055,h+.056,.106,sample?'#3e5163':bezel);
+    // The side-by-side frames are .452 apart. Leave a slim reveal between painted rims.
+    coated(x,y,z,w+(sample?.047:.055),h+.056,.106,sample?'#3e5163':bezel);
     matte(x,y,z-.052,w+.014,h+.014,.034,sample?'#343e46':'#202931');
+    // Catch a trace of sky along the glass edge, without a layer over the live face.
+    // The four returns fit the .007 matte margin and stay behind z-.074.
+    if(sample)for(const s of [-1,1]){
+      coated(x,y+s*(h/2+.0034),z-.071,w,.007,.0015,s>0?'#88a3b5':'#425668',0,s*.62);
+      coated(x+s*(w/2+.0034),y,z-.071,.007,h+.014,.0015,s>0?'#627a8c':'#4c6375',-s*.62);
+    }
     const draw=(g,w,h,p)=>type==='pfd'?pfd(g,w,h,p):type==='nav'?navigation(g,w,h,p,trace):engines(g,w,h,p,type==='sys');
     const repaint=k.face(x,y,z-.074,w,h,(g,w,h)=>draw(g,w,h,cockpitStill),Math.PI,true,192);
     screens.push({repaint,draw});
   }
   // A shallow glareshield, six avionics screens and a central throttle quadrant.
   coated(0,.53,1.59,2.76,1.06,.62,sample?'#7890a5':panel);
-  matte(0,1.153,1.51,2.95,.133,.81,sample?'#4e5661':'#282f37');
+  if(sample){
+    // An 18 mm chamfer inside the original hood bounds. Reuse the vinyl grain.
+    const r=.018,edge=r*Math.SQRT2;
+    matte(0,1.153-r/2,1.51,2.95,.133-r,.81,'#414b56');
+    matte(0,1.2195-r/2,1.51+r/2,2.95,r,.81-r,'#515e6a');
+    matte(0,1.2195-r,1.105+r,2.948,edge,edge,'#657381',0,Math.PI/4);
+  }else k.box(0,1.153,1.51,2.95,.133,.81,'#282f37');
   coated(0,1.245,1.30,1.60,.111,.23,sample?'#536a81':'#38454f');
   k.box(0,1.24,1.16,1.48,.042,.039,'#84969e');
   function control(name,x,y,z){
@@ -152,8 +165,8 @@ export function cockpitModel(v,root,trace,airline){
     k.box(i*.159,1.266,1.229,.105,.043,.046,'#a5bcab');
     k.cyl(i*.16,1.261,1.146,.05,.035,.05,i%2?'#9ea8ab':'#687780');
   }
-  k.box(0,.276,.523,.504,.547,1.506,panel);
-  k.box(0,.568,.578,.479,.051,1.379,'#293640');
+  coated(0,.276,.523,.504,.547,1.506,sample?'#72899e':panel);
+  matte(0,.568,.578,.479,.051,1.379,sample?'#4c5b68':'#293640');
   for(const side of [-1,1]){
     k.box(side*.12,.60,.997,.195,.062,.37,'#101f23');
     for(let r=0;r<5;r++)for(let c=0;c<4;c++)k.box(side*.12+(c-1.5)*.038,.636,.88+r*.044,.025,.017,.021,'#758a89');
@@ -173,11 +186,11 @@ export function cockpitModel(v,root,trace,airline){
     k.rod(side*1.43,1.181,1.15,side*.074,1.265,1.86,.107,'#5c6970');
     k.rod(side*1.49,1.103,-.24,side*1.43,1.18,1.15,.105,frame);
     k.box(side*1.53,.558,.49,.24,1.10,2.32,'#73818c');
-    k.box(side*1.39,1.02,.92,.32,.124,1.12,'#65737c');
+    coated(side*1.39,1.02,.92,.32,.124,1.12,sample?'#849cac':'#65737c');
     k.box(side*1.45,1.74,-.773,.19,1.15,.70,'#8b989f');
   }
   k.box(0,2.238,.302,2.903,.213,3.48,'#78838b');
-  k.box(0,2.132,.925,1.076,.168,1.52,'#4c5a63',0,-.11);
+  coated(0,2.132,.925,1.076,.168,1.52,sample?'#617889':'#4c5a63',0,-.11);
   for(let i=0;i<11;i++){
     k.box(0,2.049,.36+i*.099,1.046,.054,.007,'#7a898d');
     for(let j=0;j<6;j++){
