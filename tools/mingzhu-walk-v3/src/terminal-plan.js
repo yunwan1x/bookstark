@@ -6,6 +6,34 @@ export const fingers=[-104,-52,0,52,104].map((deg,i)=>({
  i,a:deg*pi/180,length:[239,218,188,218,239][i],width:21,label:['云','风','星','月','霞'][i]+'廊'
 }));
 export const xy=(a,d,u=0)=>[d*Math.sin(a)+u*Math.cos(a),d*Math.cos(a)-u*Math.sin(a)];
+// Fictional Luogang T2. Each pier has a pair of opposed, fixed-direction
+// travelators. d runs from the atrium to the gates; u is the lateral offset.
+export const walkway={start:84,end:142,width:2,speed:1.65};
+const axes=fingers.map(({a})=>{
+ const x=Math.sin(a),z=Math.cos(a);
+ return {x,z,back:{x:-x,z:-z}};
+});
+// A rail blocks walking (null); ordinary floor (undefined) never carries
+// anyone. Return shared unit vectors so looking around cannot reverse a belt.
+export function walkwayAt(x,z,y){
+ if(y!==levels[1])return;
+ const {start,end,width}=walkway,clearance=.3;
+ for(const axis of axes){
+  const d=x*axis.x+z*axis.z;
+  if(d<start||d>end)continue;
+  const u=x*axis.z-z*axis.x;
+  if(abs(u)>width+clearance)continue;
+  if(abs(u)<clearance||abs(u)>width-clearance)return null;
+  return u<0?axis:axis.back;
+ }
+}
+export function carryOnWalkway(p,dt,free){
+ if(p.seated||dt<=0)return;
+ const dir=walkwayAt(p.x,p.z,p.y);
+ if(!dir)return;
+ const x=p.x+dir.x*walkway.speed*dt,z=p.z+dir.z*walkway.speed*dt;
+ if(free(x,z,p.y)!==null){p.x=x;p.z=z;}
+}
 const smoothMax=(a,b,r)=>Math.max(a,b)+Math.max(0,r-abs(a-b))**2/(4*r);
 // Round the two landside corners, leaving a straight glazed facade at all five doors.
 export function forecourt(a){
