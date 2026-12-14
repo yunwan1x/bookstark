@@ -25,6 +25,8 @@ window.railProbe={
  view(x,y,z,yaw,pitch){E9.qaSetView(x,y,z,yaw,pitch);},
  orange(){return E9.qaOrange();},
  state(){return E9?.station??null;},
+ lifting(){return !!__mzLiftRide;},
+ line7(){return Pge[7].stops.map(s=>s.name);},
  place(){return document.getElementById('place').value;},
  viewHall(){E9.qaForVisual(Math.PI*.5,.31);},
  viewCar(){E9.qaForVisual(Math.PI,.21);},
@@ -42,6 +44,16 @@ window.railProbe={
   }finally{v7.render=render;visualFreeze=false;visualNextFrame();}
  },
  alignExit(){E9.qaLeaveAlign();},
+ // Invoke the same interaction method as F, immediately after the door
+ // condition in the same frame. Avoid headless keyboard timing skidding past it.
+ boardReal(dir){
+  if(this.waitTrain(dir)!==dir)return false;
+  E9.interact();return !!E9.station?.aboard;
+ },
+ alightReal(name){
+  if(!this.waitArrival(name))return false;
+  E9.interact();return E9.station?.name===name&&!E9.station.aboard;
+ },
  pilotLink(){return __mzWalkLinks.links.find(l=>l.key==='yaosuMarketMetro')?.target.segment.name;},
  waitTrain(dir){
   E9.qaPositionDoor(dir);visualFreeze=true;cancelAnimationFrame(visualFrame);
@@ -100,7 +112,8 @@ try{
   const actual=await page.evaluate(()=>railProbe.state().name);
   assert.equal(actual,name);
  }
- if(process.env.MZ_PILOT_ONLY!=='1'){
+ const full=process.env.MZ_FULL_LINE7==='1';
+ if(process.env.MZ_PILOT_ONLY!=='1'&&!full){
  await warp('metroA');
  await press('KeyL');
  await wait('#drive-map[open]');
@@ -133,7 +146,7 @@ try{
  }
  const pilot=await page.locator('#place option[value="yaosuMarketMetro"]').count();
  if(process.env.MZ_PILOT_ONLY==='1')assert(pilot,'missing playable pilot');
- if(pilot){
+ if(pilot&&!full){
   assert.equal(await page.evaluate(()=>railProbe.pilotLink()),'南京路人行道');
   // Actions and clocks are the released game. The probe only places the
   // tester beside doors and advances real train simulation frames.
@@ -156,8 +169,31 @@ try{
   assert(await page.evaluate(()=>railProbe.waitArrival('南艳湖南')));
   await press('KeyF');assert(!await page.evaluate(()=>railProbe.aboard()));
  }
+ if(full){
+  const pairs=[['binhuHospitalMetro','滨湖医院'],['ziluMetro','紫庐'],['songshanRoadMetro','嵩山路'],['heritageHallMetro','省文化和非遗馆']];
+  const names=await page.evaluate(()=>railProbe.line7());
+  assert.equal(names.length,14);
+  assert.deepEqual(names.slice(-4),pairs.map(([,name])=>name));
+  let previous=['yaosuMarketMetro','要素大市场'];
+  for(const current of pairs){
+   let [key,name]=current;
+   await enter(previous[0],previous[1]);
+   assert(await page.evaluate(()=>railProbe.boardReal(1)),previous[1]+' board through vehicle action');
+   assert(await page.evaluate(name=>railProbe.alightReal(name),name),name+' arrival with doors open and alighting');
+   await page.evaluate(()=>railProbe.alignExit());
+   await press('KeyF');
+   await page.waitForFunction(key=>!railProbe.state()&&railProbe.place()===key,key,{timeout:38000});
+   if(await page.evaluate(()=>railProbe.lifting()))await press('KeyF');
+   await page.waitForFunction(()=>!railProbe.lifting(),null,{timeout:38000});
+   previous=current;
+   console.log('Boarded, arrived, alighted, street exit '+name);
+  }
+  await enter(previous[0],previous[1]);
+  assert(await page.evaluate(()=>railProbe.boardReal(-1)),'terminal return boarding');
+  assert(await page.evaluate(()=>railProbe.alightReal('嵩山路')),'terminal return alighting');
+ }
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'metro-district',library:process.env.MZ_PILOT_ONLY!=='1',line4Boarded:process.env.MZ_PILOT_ONLY!=='1',pilotRoundTrip:!!pilot,pageErrors:errors}));
+ console.log(JSON.stringify({test:'metro-district',library:process.env.MZ_PILOT_ONLY!=='1'&&!full,line4Boarded:process.env.MZ_PILOT_ONLY!=='1'&&!full,pilotRoundTrip:!!pilot&&!full,fullLine7:full,pageErrors:errors}));
 }finally{
  await browser?.close();
  server.close();

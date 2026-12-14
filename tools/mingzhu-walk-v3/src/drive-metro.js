@@ -18,6 +18,26 @@ export const metroReference=Object.freeze(Object.fromEntries(Object.entries({
   S1:'省中医院西区|合肥西站|庐州公园|大杨|岗集|未来大科学城|长兴湖|未来湖|迎宾大道|新桥2号航站楼',
 }).map(([key,text])=>[key,Object.freeze(text.split('|'))])));
 
+// key, public name, approach street, game pose, station-area label, simulated travel seconds.
+// The road-facing game pose is shared by the ground marker, exit and walking apron.
+// OSM station centres are not real exit coordinates; see qa-auto/metro-binhu-surface.mjs.
+export const metroInfillPortals=Object.freeze({
+ '7':Object.freeze([
+  Object.freeze(['yaosuMarketMetro','要素大市场','南京路',Object.freeze([5540.47,3190.64,-.07255]),'南京路 · 徽州大道',18]),
+  Object.freeze(['binhuHospitalMetro','滨湖医院','紫云路',Object.freeze([6060.93,4228.04,-.003296]),'紫云路 · 广西路',18]),
+  Object.freeze(['ziluMetro','紫庐','紫云路',Object.freeze([7143.96,4164.81,-3.139847]),'紫云路 · 庐州大道',17]),
+  Object.freeze(['songshanRoadMetro','嵩山路','紫云路',Object.freeze([8302,4164.36,-3.141593]),'紫云路 · 嵩山路',18]),
+  Object.freeze(['heritageHallMetro','省文化和非遗馆','紫云路',Object.freeze([9186.97,4232.99,-.001343]),'紫云路 · 滨湖文化片区',17])
+ ])
+});
+export const metroInfillTimings=id=>(metroInfillPortals[id]??[]).map(row=>row[5]);
+export function metroInfillStops(id){
+ return (metroInfillPortals[id]??[]).map(([key,name,street,_,destination])=>({
+  name,surface:key,keys:[key],exits:[{key,label:'示意入口',destination:destination??street,east:false,z:0,
+   hint:'游戏示意出入口',detail:'游戏乘降入口；不是现实口号或实测门位。'}]
+ }));
+}
+
 export function metroOperatingStations(operating=metroReference){
  const stations=new Map();
  for(const [id,stops] of Object.entries(operating))for(const name of stops){
