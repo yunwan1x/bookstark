@@ -85,6 +85,42 @@ function gardens(T,root,k,ground){
   }
 }
 
+// Opening-day Hefei photo: a deep blue folded fascia with a white entrance label.
+// Fit it to the existing *game* south recess; the photo does not establish a door ID.
+function southEntryTrim(T,k,ground){
+  const base=ground(1210.2,215.8-134.4/2);
+  const coat=interiorFinish(T,'powderCoat'),steel=interiorFinish(T,'steel');
+  const fit=(material,u,y,z,w,h,d,color)=>{
+    const x=1180+u;
+    k.finishBox(material,x,base+y-ground(x,z),z,w,h,d,color);
+  };
+  // Retain the 17 m canopy, its underside lights and the full clear height.
+  fit(coat,0,4.43,220.30,17,.80,.069,'#0b2b49');
+  for(const side of [-1,1]){
+    for(let i=0;i<3;i++)
+      fit(coat,side*(2.55+i*2.38),4.43,220.345,2.365,.776,.027,'#155393');
+    fit(coat,side*8.49,4.43,218.08,.068,.795,4.51,'#144a7a');
+  }
+  fit(coat,0,4.86,220.29,17.06,.068,.192,'#376897');
+  fit(coat,0,4.047,220.346,17.02,.044,.069,'#133d62');
+  k.face(1180,base+4.43-ground(1180,220.361),220.361,2.69,.762,(g,w,h)=>{
+    const blue=g.createLinearGradient(0,0,0,h);
+    blue.addColorStop(0,'#175893');blue.addColorStop(1,'#0c427b');
+    g.fillStyle=blue;g.fillRect(0,0,w,h);
+    g.textAlign='center';g.textBaseline='middle';g.fillStyle='#f4f8ff';
+    g.shadowColor='#052a55';g.shadowOffsetY=3;g.shadowBlur=2;
+    g.font='bold 81px sans-serif';g.fillText('入口',w*.275,h*.55,w*.335);
+    g.font='bold 39px sans-serif';g.fillText('Entrance',w*.698,h*.56,w*.403);
+  },0,true,384);
+  // Satin covers follow the four existing glass leaves, behind the walk-in trigger.
+  for(let i=-2;i<=2;i++){
+    fit(steel,i*1.21,1.96,211.961,.027,3.488,.032,'#9ba8ad');
+    if(i<2)fit(steel,(i+.5)*1.21,.315,211.932,1.15,.155,.038,'#aab4b6');
+  }
+  fit(steel,0,3.692,211.968,4.908,.063,.036,'#a6b0b2');
+}
+
+
 export function samsNorthPlaza(ctx,scene,ground,solid){
   const {T,materials}=ctx;
   const root=new T.Group();root.name='山姆 · 北海路环廊与绿地';scene.add(root);
@@ -98,6 +134,7 @@ export function samsNorthPlaza(ctx,scene,ground,solid){
     pathStrip(T,root,name,path,width,(x,z)=>ground(x,z)+.218,paved);
   }
   tactileStrip(k,north.slice(0,3).map(([x,z])=>[x-.94,z]),.234);
+  southEntryTrim(T,k,ground);
   canopy(T,root,k,ground,lightSites,lamp);
   gardens(T,root,k,ground);
 

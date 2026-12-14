@@ -3,6 +3,21 @@ import {actor,model,shoppingCart,visitAt,walk} from './daily-life.js';
 
 const cream='#ede5cd', ink='#244452', dark='#35464a', steel='#9ba9a9', blue='#235673';
 
+// Reuse the existing plinth. Three transparent hoods share one instanced
+// batch; the two opaque rails at the far corners leave the front sightline open.
+function exhibitHood(d,x,z){
+  const rail='#c38e51';
+  d.finishBox('glass',x,1.463,z,1.56,.548,.96,'#d6efed');
+  for(const side of [-1,1]){
+    d.finishBox('steel',x,1.16,z+side*.482,1.614,.058,.043,rail);
+    d.finishBox('steel',x+side*.785,1.16,z,.044,.058,.921,rail);
+    d.finishBox('steel',x+side*.759,1.446,z-.458,.027,.53,.026,rail);
+    d.finishBox('steel',x,1.703,z+side*.461,1.55,.029,.021,rail);
+    d.box(x+side*.779,1.732,z,.012,.012,.964,'#769c98');
+  }
+  d.box(x,1.732,z+.48,1.56,.012,.012,'#77a39d');
+}
+
 export function atriumExhibit(d,ctx,block){
   const x=-8.55,z=-55.1;
   const stones=[
@@ -16,18 +31,25 @@ export function atriumExhibit(d,ctx,block){
   d.finishBox('laminate',x,.317,z,9.53,.041,3.61,'#a89577');
   d.finishBox('lamp',x,.241,z+1.828,9.35,.027,.016,'#ffdba0');
   block(0,x,z,9.55,3.65);
-  d.finishBox('powderCoat',x,1.57,z-1.61,8.99,2.48,.18,ink);
-  d.box(x,2.865,z-1.48,9.20,.13,.28,'#b87f50');
-  d.finishBox('lamp',x,2.773,z-1.327,8.76,.028,.033,'#ffdfac');
+  // Folded, pale display panels inspired by the 2023 atrium event. The
+  // mineral specimens and their labels belong to this game's exhibit.
+  const panel='#c1dfe1';
+  d.finishBox('powderCoat',x,1.57,z-1.61,5.88,2.48,.18,panel);
+  d.box(x,2.865,z-1.54,5.89,.13,.25,'#b87f50');
+  d.finishBox('lamp',x,2.773,z-1.421,5.79,.028,.033,'#ffdfac');
   d.print(x,2.16,z-1.513,5.60,1.03,0,'wideLabel','合肥自然观察','ROCKS AND THE CITY','中庭小展  /  身边的岩石与晶体',ink);
   for(const side of [-1,1]){
-    const bx=x+side*3.83;
-    d.box(bx,1.56,z-1.477,.41,2.13,.07,'#be8863');
-    for(let i=0;i<7;i++)d.box(bx+side*(i%2)*.07,.78+i*.24,z-1.429,.29,.040,.022,'#e2bd86',0,0,side*.22);
+    const yaw=-side*.22,c=Math.cos(yaw),s=Math.sin(yaw);
+    const bx=x+side*(2.94+.75*c),bz=z-1.61-side*.75*s;
+    d.finishBox('powderCoat',bx,1.57,bz,1.50,2.48,.18,panel,yaw);
+    d.box(bx+.07*s,2.865,bz+.07*c,1.50,.13,.25,'#b87f50',yaw);
+    for(const [i,tint]of ['#427e6c','#7dad75','#b0bd6d'].entries())
+      d.box(bx+.10*s,.58+i*.19,bz+.10*c,1.46,.19,.012,tint,yaw);
   }
   for(const [index,stone] of stones.entries()){
     const px=stone.x;
-    d.finishBox('laminate',px,.72,z+.51,1.58,.76,.98,stone.base);
+    d.finishBox('powderCoat',px,.72,z+.51,1.58,.76,.98,panel);
+    exhibitHood(d,px,z+.51);
     d.finishBox('stone',px,1.12,z+.51,1.62,.084,1.01,cream);
     d.finishBox('lamp',px,1.09,z+1.023,1.38,.020,.012,'#ffe3ac');
     d.print(px,.82,z+1.003,1.43,.42,0,'label',stone.name,stone.english,'岩石标本',stone.base);
@@ -48,8 +70,9 @@ export function atriumExhibit(d,ctx,block){
       [24,-9.16,-51.24,Math.PI,'看展'],[34,-9.16,-51.24],[42,-14.9,-47.1],[46,-16.3,-47]]},
     {name:'正大广场 · 看展的孩子',style:1,child:true,shift:2,route:[[0,-16.9,-46.6],[5,-13.7,-50],[9,-12.33,-51.05,Math.PI,'看展'],[20,-12.33,-51.05],
       [24,-9.98,-51.01,Math.PI,'看展'],[34,-9.98,-51.01],[42,-15.5,-46.7],[46,-16.9,-46.6]]},
-    {name:'正大广场 · 拍照的访客',style:3,shift:4,route:[[0,1.9,-47.0],[7,-5.67,-50.76,Math.PI,'拍照'],[17,-5.67,-50.76],
-      [23,-1.03,-47],[26,1.9,-47],[43,1.9,-47]]},
+    // Walk behind the slide enclosure (back rail at z=-49.25).
+    {name:'正大广场 · 拍照的访客',style:3,shift:4,route:[[0,1.9,-50.26],[7,-5.67,-50.76,Math.PI,'拍照'],[17,-5.67,-50.76],
+      [23,-1.03,-50.28],[26,1.9,-50.26],[43,1.9,-50.26]]},
   ].map(({name,style,child,shift,route})=>{
     const person=actor(ctx,d.root,style,child);
     person.group.name=name;

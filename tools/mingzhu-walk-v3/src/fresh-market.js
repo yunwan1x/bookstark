@@ -150,7 +150,29 @@ const shoppers=[
   ['小吃窗口的顾客',3,false,5,[[0,27.61,-47.43],[4,25.36,-50.66],[7,23.53,-51.71,Math.PI,'等候打包'],[16,23.53,-51.71,Math.PI,'接餐'],[20,20.56,-51.10],[25,20,-49.14],[32,27.61,-47.43]]],
 ];
 
+// Materials from the 2026 public storefront photo, not a new outside door.
+// Mount around the existing B1 sign; no extra text tiles, lights or floor props.
+function marketFascia(d){
+  const x=-12, rim='#a88964', trim='#454348';
+  d.finishBox('steel',x,4.10,-41.96,13.76,1.56,.56,'#676362');
+  d.finishBox('steel',x,3.29,-41.91,13.79,.066,.601,rim);
+  d.finishBox('lamp',x,3.252,-41.77,13.65,.013,.034,'#ffdfaf');
+  for(const s of [-1,1]){
+    d.finishBox('steel',x+s*3.025,4.10,-41.668,.032,1.54,.031,trim);
+    d.finishBox('steel',x+s*6.884,4.10,-41.939,.039,1.56,.634,trim);
+  }
+  d.finishBox('steel',x,4.913,-41.94,13.77,.082,.58,trim);
+  d.finishBox('steel',x,4.986,-41.35,13.80,.083,1.78,trim);
+  d.finishBox('steel',x,5.189,-40.45,13.81,.442,.062,'#57555a');
+  for(let i=-42;i<=42;i++)d.finishBox('wood',x+i*.16,4.91,-41.063,.113,.08,1.126,'#b48050');
+  for(const s of [-1,1]){
+    d.finishBox('steel',x+s*4.38,4.842,-40.84,.35,.069,.29,trim);
+    d.finishBox('lamp',x+s*4.38,4.802,-40.84,.24,.018,.18,'#ffedcd');
+  }
+}
+
 export function freshMarketCounters(d,ctx,loaf){
+  marketFascia(d);
   const samples=bakeryCounter(d,ctx,loaf), updateTanks=fishCounter(d,ctx);
   hotFood(d);
   d.box(8.4,3.47,-42.28,9.9,.65,.101,'#315655');

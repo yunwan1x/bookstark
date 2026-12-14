@@ -307,6 +307,13 @@ export function planStorefronts({ mapped, additional = [], buildings, roads, fea
       chosen.push(shop);
     }
     shop.theme = SHOP_THEMES[shop.themeId];
+    // The surveyed row already has a wash bay and two glass awnings. Keep each
+    // simulated tenant and order key in place; the north bay also has a period sign.
+    if(shop.type==='huadi'&&shop.sin>.99&&Math.abs(shop.x-806.59)<.025){
+      const bay=[-217.72,-210.45,-207.46].findIndex(z=>Math.abs(z-shop.z)<.025);
+      if(bay>=0)shop.fozhangBay=bay+1;
+      if(bay===0)shop.theme={...shop.theme,caption:'佛掌路 · 淮南牛肉汤为旧招，店铺为游戏布置'};
+    }
     shop.floor = shop.base + shop.sill;
     shop.portalWidth = shop.width * (shop.type === 'arcade' ? .45 : .48);
     shop.doorWidth = Math.min(1.92, Math.max(1.06, shop.width * .39));

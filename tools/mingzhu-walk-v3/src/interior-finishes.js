@@ -45,8 +45,14 @@ const finishes = {
   railGranite: {...granite, roughness: .47,
     light: {height: 11.81, rows: [6, .19, -30.0, 36.4], bars: [5.9, 8.6, 0], strength: .135},
     daylight: {z: -34.94, y: [4.86, 10.28], x: [0, 30.5], mullions: [3.22, -27.43], strength: .20}},
+  // Ten horizontal courses on the 11.36 m through-piers; no vertical
+  // splice across the .84/.85 m visible faces in this hall.
+  railLiner: {tile:'powderCoat', metres:[.336,.336], joints:[32,1.136,.0022], roughness:.39, bump:.00028},
   platformGranite: granite,
   polishedLobbyStone: {tile: 'stone', metres: [1.36, 1.36], joints: [1.36, 1.36, .0017], roughness: .31, bump: .0014},
+  // Light floor and fine straight joints seen beside the Hefei atrium. The
+  // floor module is retained; only the material parameters are site-specific.
+  mallAtriumStone: {tile:'stone', metres:[2.7,2.7], roughness:.42, bump:.00125},
   outdoorPavers: {...granite, metres: [1.16, 1.16], joints: [.64, .39, .0042], roughness: .88,
     bump: .0045, stagger: true},
   porcelain,
@@ -79,6 +85,9 @@ const finishes = {
   coachCarpet: {tile: 'coachCarpet', metres: [.29, .29], roughness: .96, bump: .0022},
   tactile: {tile: 'tactile', metres: [.048, .048], roughness: .82, bump: .0065},
 };
+// Preserve the station's actual fixture and glazing alignment, but give
+// the waiting deck its own polished finish. Grain and slab pitch are independent.
+finishes.railPolished = {...finishes.railGranite, metres:[.315,.315], joints:[.9,.9,.0025], roughness:.33, bump:.00052};
 const catalog = new WeakMap();
 const atlases = new Map();
 
@@ -265,6 +274,12 @@ export function applyFinish(T, material, kind) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\n' + jointsShader(metres, joints, stagger))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = min(1., roughnessFactor + .24 * joint);');
+    }
+    if (kind === 'railPolished') {
+      // Reduce the contrast of the cached granite sample in linear light,
+      // before the physical joints and per-instance floor/strip colours.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb = mix(.49 * diffuse, diffuseColor.rgb, .32);');
     }
     if (ambient) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ' + gl(ambient) + ';');

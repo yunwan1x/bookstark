@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.56"
+VERSION = "3.138.63"
 
 
 def replace_once(content, before, after):
@@ -271,6 +271,7 @@ import { createLandmarks, lotusLanding, runyuanServiceLane, runyuanServicePath }
 import { carPool, createNeighborhoods, plateNumber } from './neighborhoods.js';
 import { walkDisplay, secondsUntilChange } from './walk-signal.js';
 import {counter as storeCounter} from './shop-counter.js';
+import {plazaTenant} from './tenants.js';
 import { mallInterior, cinemaLobby, freshMarket, warehouseFloor } from './interiors.js';
 import { warehouseShopping } from './warehouse-shopping.js';
 import { samsNorthPlaza } from './sams-north-plaza.js';
@@ -414,6 +415,11 @@ function __mzRenewLegacyTrees(){
                         'let a=__mzRoadSigns?.junctions.survey.get(i)?.clock.read(t,n).state??(i===`lotusMetroSignals`?ry(t,n):i===`jinzhaiFurongSignals`?_y(t,n):z_e(t+r,n));')
     game = replace_once(game, '||bhe(e,n,t.position)||', '||__mzRoadSigns?.junctions.stopsTraffic(e,n,t.position)||__mzNeighborhoods?.stopsTraffic(n,t.position)||bhe(e,n,t.position)||')
     game = replace_once(game,'i=r||e===`huadiSouthGate`','i=r||e===\'runyuanBlock3\'||e.startsWith(\'dailyBus\')||e.startsWith(\'visit-\')||e.startsWith(\'marketCart\')||e.startsWith(\'roadSignSpot\')||e.startsWith(\'townMark\')||e.startsWith(\'lifeTour\')||e.startsWith(\'foodRack\')||e.startsWith(\'civicSpot\')||Object.hasOwn(__mzMediaViews,e)||Object.hasOwn(__mzNeighborhoods?.spots??{},e)||__mzLandmarks?.sites.some(s=>s.key===e)||__mzCycles?.hubs.some(s=>s.key===e)||e===`huadiSouthGate`')
+    # Preserve the other three plaza fronts, retail candidates and original footprint.
+    shangze_slab = "f(c*.54,.98,4.54,c*.44,.17,1.84,9149337),f(c*.54,1.94,4.55,c*.44,.19,.12,11384494)"
+    game = replace_once(game, shangze_slab,
+        "(mYe.some(row=>row.key==='southeast'&&row.base[3]===r&&row.base[0]===i)"
+        "?__mzShangzePorch(e,t,n,r,i):(" + shangze_slab + "))")
     game = replace_once(game, "let D=Ztt(U,q,K);", "__mzPrepareRetail();let D=Ztt(U,q,K);")
     game = replace_once(game, "add:u,finish:d,setDusk:",
                         "add:(...bay)=>{__mzRetail.register(...bay);u(...bay)},finish:d,setDusk:")
@@ -958,9 +964,24 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
     game = replace_once(game,'return{mode:O?`地铁站台`', 'return{mode:liftAvailable()&&services.lift.aboard(pe,me,he)?`无障碍电梯`:O?`地铁站台`')
     game = replace_once(game,'button:D?`返回地面 F`','button:liftPrompt()||(canTransfer()?`换乘 ${transferLine()} 号线 F`:hasPassengerServices()&&services.near(pe,me,he)?services.label(pe)+` F`:D?`返回地面 F`')
     game = replace_once(game,'A?`上地铁 F`:`地铁内步行`,status:D&&Me()', 'A?`上地铁 F`:`地铁内步行`),status:D&&Me()')
-    game = replace_once(game, 'm=Cyt(),h=new L', "m=applyFinish(__mzTHREE,Cyt(),'stone'),h=new L")
+    # Hefei CP Mall opening photo, atrium view from the escalator: ivory
+    # balcony fronts, warm slit coves, large light-grey honed stone.
+    game = replace_once(game, 'm=Cyt(),h=new L({color:14273469,roughness:.74,side:1})',
+        "m=applyFinish(__mzTHREE,Cyt(),'mallAtriumStone'),h=new L({color:15329754,emissive:16445677,emissiveIntensity:.085,roughness:.78,side:1}),atriumFascia=new L({color:15460071,emissive:16445677,emissiveIntensity:.14,roughness:.60})")
+    game = replace_once(game, 'C(r,i,t-.19,.35,.4,o),C(r,i,t-.34,.18,.047,f)',
+        'C(r,i,t-.19,.35,.4,atriumFascia),C(r,i,t-.36,.158,.032,f)')
+    # Feed the two first-bay headers from the same fictional tenants as
+    # their F counters. Reuse the existing sign canvases, including subtitles.
+    game = replace_once(game, 'te(e,n,-13-t*12.2,re[(t+ +(n===1))%re.length][e])',
+        'te(e,n,-13-t*12.2,e===0&&t===0?plazaTenant(e,n).name:re[(t+ +(n===1))%re.length][e])')
     game = replace_once(game, 'ee.finish();let ae=', 'ee.finish();const mallDetails=mallInterior(__mzTHREE,e,w,__mzMedia,__mzNeighborhoods.materials,__mzPerson);let ae=')
-    game = replace_once(game, 'ue.update(t,ye);for(let{person:', 'ue.update(t,ye);mallDetails.update(fe,t,ye);for(let{person:')
+    game = replace_once(game, 'ue.update(t,ye);for(let{person:', 'ue.update(t,ye);mallDetails.update(fe,t,ye);let groundGuest=0;for(let{person:')
+    game = replace_once(game, 'let a=(ye*.022+i)%2,o=-12-Math.min(a,2-a)*54;',
+        'if(!n){mallDetails.guest(groundGuest++,e,t,ye,i);continue;}let a=(ye*.022+i)%2,o=-12-Math.min(a,2-a)*54;')
+    # B1: keep the name canvas; its dark fascia is batched by freshMarketCounters.
+    game = replace_once(game,
+        'u(-12,4.31,-42,10.1,.5,.61,C5),f(`永辉超市`,`B1 · FRESH MARKET`,-12,4.31,-41.66,8.6,`#b13429`)',
+        'f(`永辉超市`,`B1 · FRESH MARKET`,-12,4.10,-41.66,6,`#514d4c`,`#faf7f2`)')
     # Keep the surveyed layout and existing fish tanks. Use their counter positions for the staffed displays.
     game = replace_once(game, 'function p(e,t,n,r,s,l,f=!1){u(e,.38,t,',
         'function p(e,t,n,r,s,l,f=!1,stock=!0){u(e,.38,t,')
@@ -1232,6 +1253,19 @@ async function hxt(){''')
         'l||(l=finish?bridgeMaterial(__mzTHREE,finish):a?z(B(16777215,`wall`,!0),a):o?B(16777215,`wall`,!0,s):new Oa({color:16777215,side:2,vertexColors:s}),e.set(c,l));')
     game = replace_once(game,'u.castShadow=u.receiveShadow=t!==Wd&&Math.hypot(r-S7,i-C7)<530,u.updateMatrix(),',
         'u.castShadow=finish===`concrete`||t!==Wd&&Math.hypot(r-S7,i-C7)<530,u.receiveShadow=!!finish||u.castShadow,finish&&(u.name=l.name),u.updateMatrix(),')
+    # Weimar Group's public Anlan display courtyard, not the housing layout.
+    # Fit half-round grey tile crests to the existing strips beside the steps.
+    # Three closed segments keep the old box's 12 triangles and material.
+    game = replace_once(game, 'let v=[],y=Yl;for(let e of au)', '''
+        const crest=new Ci(.5,.465,1,3,1,false,Math.PI/2,Math.PI);
+        crest.userData.anlanCrest=true;
+        const ash=[0x46474a,0x515253,0x4b4b4d,0x434446];
+        let v=[],y=Yl;for(let e of au)''')
+    game = replace_once(game, 't((n+r)/2,a+.09,o,r-n,.047,.062,4540740)',
+        '''t((n+r)/2,a+.037,o,.146,r-n-.012,.157,
+           ash[(Math.round(n*89)^Math.trunc(n*o*100))&3],Math.PI/2,crest,Math.PI/2)''')
+    game = replace_once(game, 'o=t===O7&&Rs(r,i)', 'o=(t===O7||t.userData.anlanCrest)&&Rs(r,i)')
+    game = replace_once(game, '皖投安澜府 · 东庭阶梯', '皖投安澜府 · 东庭阶梯（展示区示意）')
     game = replace_once(game, 'kbt(),__mzPrepareDistrict(',
         'kbt();bridgePlaques(__mzTHREE,U,K);__mzLoadPct(68,`正在布置街区、车站与公园…`);await nextWorldTask();await __mzPrepareDistrict(')
     game = replace_once(game,'let v={value:1};g(Ule(v)',"""for(const x of [-6.8,-5.3]){
@@ -2220,7 +2254,7 @@ def write_manifest(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，从合肥西站东广场步行进站，也能在骆岗登机观景和驾驶客机。",
-        notes="调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。",
+        notes="正大一楼首对门头与游戏店名统一；B1按公开照片改暗灰门楣、暖灯和木条饰面，保留原进出路线。合肥正大一楼按实拍细化暖白裙边、窄灯槽、保留原分缝的浅石铺面与运动和服饰橱窗，重排原有访客动线。时代天街北海路侧补浅石铺地、安澜府东庭加弧瓦、尚泽沿街玻璃雨棚加分肋，按公开照片和已有场景拟合。修复山姆与正大在同一局连续进入时室内标签图集填满导致无法进店，保留价签、包装、海报和导览材质分辨率。明珠广场西石门柱灯采用小花镂纹与暖灰灯片；佛掌路安澜府按公开展示区资料细化门廊材质，不改变原过街或入口。正大广场一楼展台改透明罩并修正访客绕滑梯的走位，保留店铺与室内通行。经开山姆既有入口按开业照片风格细化蓝檐与金属包边。参照公开老照片调整华地润园中庭石钵、花草和拼砖，改善佛掌路旧招遮挡，并补时代天街北海路侧立面细节。铺面与植栽位置为游戏拟合。细化合肥南站二层候车厅地面颗粒与柱面板缝，保留窗带和灯光倒影。调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 

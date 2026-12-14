@@ -15,17 +15,20 @@ export function indoorPrints(T) {
   texture.anisotropy = 4;
   const sheet = textureImage();
   const records = new Map();
+  // All retail scenes share the same map. Keep prices, posters, packs and
+  // directories at 256²; shorter labels still exceed their logical heights.
+  const tops = Array(GRID).fill(0);
   const text = (str, x, y, size, color, bold = false, max = 226) => {
     ctx.fillStyle = color;
     ctx.font = (bold ? '700 ' : '500 ') + size + 'px "PingFang SC","Microsoft YaHei",sans-serif';
     ctx.fillText(str, x, y, max);
   };
-  function paint({ index, style, title, sub, detail, tint, photo }) {
+  function paint({ x, y, height, style, title, sub, detail, tint, photo }) {
     const h = style === 'directory' ? 470 : style === 'poster' ? 365 : style === 'pack' ? 245 :
       style === 'marquee' ? 39 : style === 'wideLabel' ? 48 : 142;
     ctx.save();
-    ctx.translate((index % GRID) * TILE, Math.floor(index / GRID) * TILE);
-    ctx.scale(1, TILE / h);
+    ctx.translate(x, y);
+    ctx.scale(1, height / h);
     ctx.beginPath(); ctx.rect(0, 0, TILE, h); ctx.clip();
     ctx.fillStyle = tint; ctx.fillRect(0, 0, TILE, h);
     if (style === 'directory') {
@@ -132,13 +135,16 @@ export function indoorPrints(T) {
     uv(style, title, sub, detail, tint, photo = -1) {
       const key = [style, title, sub, detail, tint, photo].join('/');
       if (!records.has(key)) {
-        if (records.size >= GRID * ROWS) throw Error('室内图集已满');
-        const row = { index: records.size, style, title, sub, detail, tint, photo };
+        const height = style === 'label' ? 192 : style === 'wideLabel' || style === 'marquee' ? 64 : TILE;
+        const y = Math.min(...tops), column = tops.indexOf(y);
+        if (y + height > canvas.height) throw Error('室内图集已满');
+        tops[column] += height;
+        const row = { x: column * TILE, y, height, style, title, sub, detail, tint, photo };
         records.set(key, row); paint(row); texture.needsUpdate = true;
       }
-      const i = records.get(key).index;
-      return [(i % GRID + .007) / GRID, 1 - (Math.floor(i / GRID) + .993) / ROWS,
-        (i % GRID + .993) / GRID, 1 - (Math.floor(i / GRID) + .007) / ROWS];
+      const { x, y, height } = records.get(key), pad = TILE * .007;
+      return [(x + pad) / canvas.width, 1 - (y + height - pad) / canvas.height,
+        (x + TILE - pad) / canvas.width, 1 - (y + pad) / canvas.height];
     },
   };
   return shared;

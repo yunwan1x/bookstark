@@ -187,15 +187,19 @@ export function createRetail({ THREE, scene, ground, camera, makePerson, glowTex
     const { portalWidth, base, floor, height, theme } = shop;
     const high = base + height - floor;
     const edge = entryFrame(shop);
-    support(boxes, shop, 0, high + .26, -.043, portalWidth * 2 + .11, .66, .16, theme.board);
-    support(boxes, shop, 0, high + .012, .026, portalWidth * 2 + .07, .077, .144, edge);
+    if(shop.fozhangBay===1){
+      // A small transom insert below the original fascia, not a second sign over it.
+      support(finishes.ribbedMetal,shop,0,high-.296,.087,1.62,.395,.072,'#343e42');
+    }else support(boxes, shop, 0, high + .26, -.043, portalWidth * 2 + .11, .66, .16, theme.board);
+    const head=shop.fozhangBay===1?high-.136:high;
+    support(boxes, shop, 0, head + .012, .026, portalWidth * 2 + .07, .077, .144, edge);
     support(finishes.ribbedMetal, shop, 0, -.016, .043, shop.doorWidth + .065, .057, .204, '#92918a');
     for (const s of [-1, 1]) {
       const span = portalWidth - shop.doorWidth / 2;
-      support(finishes.outdoorPavers, shop, s * (portalWidth - span / 2), .105, .027, span, .30, .164, '#8d8a80');
+      support(finishes.outdoorPavers, shop, s * (portalWidth - span / 2), .105, .027, span, .30, .164, shop.fozhangBay?'#575957':'#8d8a80');
       support(boxes, shop, s * (portalWidth - span / 2), .258, .045, span, .041, .125, edge);
       support(boxes, shop, s * (portalWidth + .009), high / 2, .027, .083, high, .125, edge);
-      support(boxes, shop, s * (shop.doorWidth / 2 + .023), high / 2, .024, .064, high, .088, edge);
+      support(boxes, shop, s * (shop.doorWidth / 2 + .023), head / 2, .024, .064, head, .088, edge);
       support(boxes, shop, s * (portalWidth + .08), high / 2, -.12, .082, high, .32, trim);
     }
     if(shop.refit){
@@ -227,7 +231,16 @@ export function createRetail({ THREE, scene, ground, camera, makePerson, glowTex
     }
     const y = high * .81;
     support(boxes, shop, 0, y, .027, portalWidth * 2 - .031, .042, .092, edge);
-    if (shop.market || ['cafe','flowers'].includes(theme.category) || shop.seed % 7 === 0) {
+    if(shop.fozhangBay===1||shop.fozhangBay===2){
+      // The two canopy panes and outriggers are already fitted. Preserve the
+      // reveal below them and wrap the narrow jambs instead of adding box lights.
+      for(const side of [-1,1]){
+        const u=side*(portalWidth+.008);
+        support(finishes.ribbedMetal,shop,u,high*.5,.091,.077,high,.052,'#343e42');
+        support(finishes.outdoorPavers,shop,u,.346,.107,.104,.734,.078,'#575957');
+        support(boxes,shop,u,.731,.109,.11,.036,.088,'#928873');
+      }
+    }else if (shop.market || ['cafe','flowers'].includes(theme.category) || shop.seed % 7 === 0) {
       const extension = Math.min(shop.access-.31,shop.market?.93:.72);
       const width=portalWidth*2+.06, hem=high-.19;
       support(boxes,shop,0,high-.077,extension*.51,width,.076,extension,theme.board,0,.23);

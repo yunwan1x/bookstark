@@ -85,6 +85,7 @@ function stairsModel(k,stone,steel,[x0,z0,x1,z1],bottom,top,stepStart){
 export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMetro,leaveTransfer,railView){
   const v=venueScene(T,materials,entry,0xc1d5df),k=v.kit(),crowd={T,materials,seated:makePerson};
   const floor=interiorFinish(T,'railGranite'),stone=interiorFinish(T,'platformGranite');
+  const waitingFloor=interiorFinish(T,'railPolished'),liner=interiorFinish(T,'railLiner');
   const steel=interiorFinish(T,'steel'),fabric=interiorFinish(T,'seatVinyl');
   const platformSeat=interiorFinish(T,'perforatedSeat'),ribs=interiorFinish(T,'ribbedMetal');
   const acoustic=interiorFinish(T,'acoustic'),tactile=interiorFinish(T,'tactile'),lamp=interiorLight(T);
@@ -119,8 +120,8 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
     k.finishBox(floor,x,-.027,z,w,.078,d,'#c4c7c5');
     k.box(x,-.19,z,w,.32,d,colors.tile);
   }
-  k.finishBox(floor,0,upper-.038,-12.88,61.8,.076,43.76,'#d0d2ce');
-  for(const x of [-3.64,3.64])k.finishBox(floor,x,upper-.006,-12.88,.21,.016,43.76,'#929fa3');
+  k.finishBox(waitingFloor,0,upper-.038,-12.88,61.8,.076,43.76,'#c3cbd3');
+  for(const x of [-3.64,3.64])k.finishBox(waitingFloor,x,upper-.006,-12.88,.21,.016,43.76,'#929fa3');
   const [stairLeft,stairTop,stairRight,stairBottom]=arrivalStair;
   for(const [x,z,X,Z] of [[-31.75,-66.75,31.75,stairTop],[-31.75,stairTop,stairLeft,-49.35],[stairRight,stairTop,31.75,-49.35]]){
     k.finishBox(stone,(x+X)*.5,platform-.095,(z+Z)*.5,X-x,.190,Z-z,'#b9c3c0');
@@ -145,8 +146,8 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
     }
   }
   for(const x of [-18,-7.0,7.0,18])for(const z of [-27,-8,6.5,28.7]){
-    solid(z>8.95?0:1,x,5.68,z,.84,11.36,.85,'#bdc5be',stone);
     const level=z>8.95?0:upper;
+    solid(level?1:0,x,5.68,z,.84,11.36,.85,level?'#cdd3d9':'#bdc5be',level?liner:stone);
     k.finishBox(steel,x,level+.145,z,.869,.29,.88,'#a9b6b7');
   }
   for(const z of [40.55,-34.94]){

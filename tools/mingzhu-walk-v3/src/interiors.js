@@ -116,6 +116,63 @@ function atrium(d) {
   }
 }
 
+// Two existing 1F bays. The window dressings suggest the in-game categories,
+// not surveyed leases. The original panes, door posts and signage stay in place.
+function galleryWindows(d, block) {
+  for(const side of [-1,1])for(const wing of [-1,1]){
+    const sport=side<0, near=wing>0, z=-25.2+wing*4.01;
+    const trim=sport?'#59666c':'#c5a779', light=sport?'#fff9ec':'#ffe7bd';
+    // Depth from the glass and offset along it; head-on and shop-side views.
+    const part=(kind,u,y,v,w,h,l,c,tilt=0)=>
+      d.finishBox(kind,side*(24+u),y,z+v,w,h,l,c,0,tilt);
+    block(0,side*24.485,z,.91,3.44);
+    part('steel',.49,.124,0,.83,.108,3.34,trim);
+    part('stone',.485,.215,0,.9,.075,3.43,'#ecdfc6');
+    for(const edge of [-1,1])part('steel',.082,1.72,edge*1.686,.085,2.94,.056,trim);
+    part('steel',.48,3.24,0,.88,.11,3.43,trim);
+    part('lamp',.103,3.163,0,.067,.047,3.33,light);
+    // A partial return, not an opaque backing across the whole store.
+    const panel=near?.53:-.53;
+    part(sport?'powderCoat':'wood',.895,1.72,panel,.069,2.94,2.12,sport?'#a6b0b5':'#e6cdad');
+    part('lamp',.846,1.72,panel*2.88,.03,2.81,.033,light);
+    for(let i=0;i<5;i++)part('steel',.844,1.72,wing*(1.205+i*.062),.029,2.92,.021,trim);
+
+    // Half-form on a metal stand, tailored shoulders, zip or lapels and cuffs.
+    function form(v,tone,belt,top) {
+      part('steel',.49,.278,v,.38,.051,.43,trim);
+      part('steel',.49,.83,v,.043,1.07,.043,trim);
+      part('bulb',.49,top-.19,v,.253,.43,.433,tone);
+      part('fabric',.49,top-.41,v,.202,.44,.373,tone);
+      part('bulb',.49,top,v,.147,.206,.149,ivory);
+      part('fabric',.49,top-.077,v,.185,.077,.198,belt);
+      part('fabric',.49,top-.627,v,.22,.051,.4,belt);
+      for(const s of [-1,1]){
+        part('fabric',.49,top-.35,v+s*.261,.166,.565,.14,tone,-s*.245);
+        part('fabric',.49,top-.62,v+s*.33,.17,.066,.143,belt,-s*.245);
+        if(!sport)part('fabric',.358,top-.236,v+s*.052,.034,.305,.071,belt,s*.34);
+      }
+      if(sport)part('steel',.359,top-.365,v,.019,.547,.018,'#edf3eb');
+      else part('fabric',.49,top-.864,v,.217,.453,.441,tone);
+    }
+    form(panel,sport?(near?'#ca5229':'#204355'):(near?'#f1dec0':'#894334'),
+      sport?'#253544':near?'#765339':'#ebcba1',near?1.94:1.78);
+    if(!sport&&near)form(-.533,'#314d58','#cfac7c',1.81);
+    else for(let i=0;i<3;i++){
+      const v=-wing*(.18+i*.54), y=.60+(near?i:2-i)*.245;
+      part('steel',.49,(y+.25)/2,v,.041,y-.25,.041,trim);
+      part('stone',.49,y,v,.46,.049,.478,ivory);
+      const hue=[jade,'#bb552f','#293744'][i];
+      if(sport){
+        part('bulb',.44,y+.052,v,.142,.063,.338,ivory);
+        part('bulb',.44,y+.097,v,.132,.092,.315,hue);
+        part('bulb',.44,y+.134,v+wing*.071,.138,.107,.181,hue);
+        part('bulb',.44,y+.171,v+wing*.081,.082,.043,.109,charcoal);
+      } else for(let j=0;j<3;j++)
+        part('fabric',.48,y+.06+j*.07,v,.335,.067,.39-j*.011,j===1?ivory:hue);
+    }
+  }
+}
+
 function atriumStalls(d, block) {
   for (const side of [-1, 1]) {
     const x=side*11.3, z=-25.8, cafe=side<0, paint=cafe?'#54695b':'#946e6b';
@@ -157,6 +214,60 @@ function atriumStalls(d, block) {
   }
   for(const dx of [-1.65,1.65])d.round(dx,5.61,-9.4,.042,.62,.042,brass);
   d.box(0,4.56,-9.40,4.57,2.35,.14,charcoal);
+}
+
+// Nine existing 1F passers-by, in roster order. Stagger companions' paths
+// and pauses; these are fictional visits, not a measured crowd or tenant map.
+const hallPair=b=>[
+  [0,-29.6,-4.35-b],[13,-14.8,-4.76-b],[23,-3.76+b,-5.04-b],
+  [27,-3.93+b,-8-b,b?-.68:2.46,'等同伴'],[29+b,-3.93+b,-8-b],
+  [38,-13.3,-9.82-b],[46,-22.21-b*.61,-8.35-b,-Math.PI/2,'看海报'],
+  [51+b*.14,-22.21-b*.61,-8.35-b],[54.4,-22.43-b*.9,-5.13-b*.80],[60,-29.6,-4.35-b],
+];
+const windowPair=b=>[
+  [0,21.32+b*.36,-13.38-b],[4,21.13+b*.06,-17.03-b],
+  [8,22.84-b*.18,-20.71-b,Math.PI/2,'看橱窗'],[14-b*.21,22.84-b*.18,-20.71-b],
+  [21,22.80+b*.1,-28.76-b,Math.PI/2,'看橱窗'],[26-b*.12,22.80+b*.1,-28.76-b],
+  [32,21.96+b*1.02,-34.69-b*.38],[39,22.21+b*.28,-27.36-b],
+  [48,21.41+b*.23,-17.56-b],[53,21.48+b*.12,-11.71-b],
+  [56,21.94+b,-8.46-b*.58,Math.PI/2,'看海报'],[58,21.94+b,-8.46-b*.58],[62,21.32+b*.36,-13.38-b],
+];
+const hallVisits=[
+  [14,hallPair(0)],[14.19,hallPair(.94)],
+  [9,windowPair(0)],[9.16,windowPair(.99)],
+  [16,[
+    [0,-21.63,-12.49],[5,-21.29,-17.82],[9,-22.83,-21.2,-Math.PI/2,'看橱窗'],[13,-22.83,-21.2],
+    [17,-22.64,-25.04],[21,-26.68,-24.56,-1.14,'进店浏览'],[26,-26.68,-24.56],
+    [30,-22.83,-25.32],[34,-22.9,-29.2,-Math.PI/2,'看橱窗'],[41,-22.9,-29.2],
+    [52,-21.38,-17.66],[57,-21.63,-12.49],
+  ]],
+  [17,[
+    [0,30.32,-4.27],[10,18.06,-4.44],[20,6.58,-6.45],[24,6.23,-10.26],
+    [28,9.41,-12.44],[35,17.05,-11.97],[40,18.24,-6.2],[51,30.32,-4.27],
+  ]],
+  [6,[
+    [0,.17,-7.89],[6,-3.96,-13.51],[11,-.55,-18.05],[24,-1.2,-32.21],[28,2.56,-35.42,Math.PI,'看滑梯'],
+    [33,2.56,-35.42],[39,6.58,-30.78],[50,7.62,-18.83],[53,7.41,-15.92,-2.19,'看导览'],
+    [57,7.41,-15.92],[63,4.87,-9.86],[68,.17,-7.89],
+  ]],
+  [11,[
+    [0,-16,-36.84],[7,-22.52,-41.33,-Math.PI/2,'看橱窗'],[12,-22.52,-41.33],
+    [28,-21.52,-59.47],[34,-16.66,-63.68],[40,-15.35,-57.17],
+    [47,-17.96,-50.69],[53,-18.3,-43.85],[60,-16,-36.84],
+  ]],
+  [5,[
+    [0,15.67,-32.08],[10,13.45,-43.47],[18,10.62,-52.23],[26,14.66,-60.55],
+    [34,22.32,-57.35],[38,22.8,-53.52,Math.PI/2,'看橱窗'],[43,22.8,-53.52],
+    [51,21.56,-45.15],[57,16.23,-42.05],[66,15.67,-32.08],
+  ]],
+];
+function mallGuest(slot,person,camera,time,phase){
+  const [offset,route]=hallVisits[slot];
+  const {x,z,yaw,moving,activity}=visitAt(route,(time+offset)%route.at(-1)[0]);
+  person.name||='正大广场 · 逛街 '+(slot+1);
+  person.position.set(x,.02,z);
+  person.userData.face(camera,yaw,time+phase,moving);
+  person.userData.activity=activity??'步行';
 }
 
 function mallService(d,ctx,block){
@@ -293,6 +404,7 @@ export function mallInterior(T, scene, block, media,materials,seated) {
       }
     }
     if(!level) {
+      galleryWindows(d,block);
       atriumStalls(d,block);shop=toyShop(T,materials,d.root,block);
       const x=-4.7,z=-20.4;
       d.round(x,.50,z,5.6,.96,1.64,'#5c4d3d');
@@ -324,6 +436,7 @@ export function mallInterior(T, scene, block, media,materials,seated) {
   }
   const install=workshop(T,scene,'玉兰花瓣吊饰');atrium(install);install.finish();
   return {
+    guest:mallGuest,
     kiosk:(f,x,z)=>kiosks.find(k=>k.level===f&&Math.hypot(k.x-x,k.z-z)<2.18)?.shop,
     shop,inspectExhibit:exhibit.inspect,
     update(floor,camera,time){

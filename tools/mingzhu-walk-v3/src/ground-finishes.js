@@ -11,9 +11,50 @@ export function taggedGround(key){
   if(/^(beihai-walk-pavers|central-path|metro-forecourts-stone|oufeng-manxin-paving|oufeng-d-courtyard|campus-paving:huadi|sams-.*(?:paving|apron)):/.test(key))return 'pavers';
 }
 
+// Reuse the ground atlas and the normal ground mesh batch. Cut inset bands
+// into the same plane, rather than overlapping decals or one mesh per tile.
+function shopApron(put,at,end,left,span,bays){
+  const strip=(a,b,d,e,edge=false)=>put([a(e),a(d),b(d),b(e)],edge);
+  const line=x=>d=>at(x,d);
+  const start=line(left);
+  strip(start,end,0,.36,true);
+  let from=start;
+  for(let i=1;i<=bays;i++){
+    const x=left+span*i/bays;
+    const stop=i===bays?end:line(x-.058);
+    strip(from,stop,.36,3.56);
+    if(i<bays){
+      from=line(x+.058);
+      strip(stop,from,.36,3.56,true);
+    }
+  }
+  strip(start,end,3.56,3.76,true);
+}
+
+function timesNorthPaving(path,groundPolygon){
+  // Surveyed game anchors: times-street-tower-1 and Beihai's south
+  // verge. Stone, seam pitch and bed setback are illustrative only.
+  const a=path.find(([x,z])=>Math.abs(x-421.8)<.01&&Math.abs(z+22.6)<.01);
+  const b=path.find(([x,z])=>Math.abs(x-543.5)<.01&&Math.abs(z+22.9)<.01);
+  if(!a||!b)return;
+  const slope=(b[1]-a[1])/(b[0]-a[0]);
+  // This stretch is drawn at 13.4 m (Jc width), not the raw 7 m.
+  const kerb=(x,inset)=>[x,a[1]+(x-a[0])*slope+(6.7+inset)*Math.hypot(1,slope)];
+  const left=487.4,span=43,wall=x=>-.3+(x-left)*.6/span;
+  const at=(x,d)=>[x,wall(x)-d];
+  // Fold the east side around the existing planted triangle and tree.
+  const end=d=>at(530.25-(530.25-527.58)*d/(wall(527.58)+4.2),d);
+  const put=(ring,edge=false)=>groundPolygon([...ring,ring[0]],.078,.078,
+    edge?0x949593:0xbebdb8,edge?'beihai-walk-edge':'beihai-walk-pavers',[],0,true);
+  shopApron(put,at,end,left,span,7);
+  put([at(left,3.76),end(3.76),[527.58,-4.2],[518.78,-14.2],kerb(518.78,.52),kerb(left,.52)]);
+  put([kerb(left,.52),kerb(518.78,.52),kerb(518.78,.02),kerb(left,.02)],true);
+}
+
 export function beihaiWalk(features,groundPolygon){
   const path=features.find(row=>row[0]==='road'&&row[1]==='88779522')?.[5];
   if(!path)return;
+  timesNorthPaving(path,groundPolygon);
   // The straight part of Beihai Road west of Lianhua Road has a clear shoulder.
   for(let i=1;i<path.length;i++){
     const [a,b]=path[i-1][0]<path[i][0]?[path[i-1],path[i]]:[path[i],path[i-1]];

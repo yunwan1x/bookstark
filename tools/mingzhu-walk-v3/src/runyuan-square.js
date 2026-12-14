@@ -117,13 +117,15 @@ function lamp(k,x,z){
  }
  k.solid(x,z,.14,.14,3.9);
 }
-function urn(k,sc,x,z,y,size=1){
+// AJK community photo e57f037de44db1d0664f6bfa34a7fa3f: fluted bowls and clipped planting.
+function urn(k,sc,x,z,y,plant){
  const profile=[[.02,.02],[.29,.02],[.31,.09],[.18,.15],[.15,.25],[.24,.28],[.35,.34],[.44,.52],[.46,.63],[.49,.65],[.49,.70],[.40,.71],[.37,.59]];
- sc.turn(x,z,profile.map(([r,h])=>[r*size,y+h*size]),stone,48,.030);
- k.cyl(x,y+.61*size,z,.72*size,.045,.72*size,'#615747');
- for(let j=0;j<7;j++){
-  const a=j*2.4,r=.24*Math.sqrt(j/6)*size;
-  k.leaves(x+r*Math.sin(a),y+(.73+.079*Math.cos(j))*size,z+r*Math.cos(a),.43*size,.31*size,a);
+ sc.turn(x,z,profile.map(([r,h])=>[r,y+h]),stone,36,.030);
+ k.cyl(x,y+.61,z,.72,.045,.72,'#615747');
+ for(let j=0;j<5;j++){
+  const a=j*2.4+x+z,r=.22*Math.sqrt(j/4);
+  for(let i=0;i<3;i++)k.plant(plant,x+r*Math.sin(a),y+.78-.26*r,z+r*Math.cos(a),.43,.32,1,
+    i===0?'#849146':i===1?'#bac665':'#a4ae51',a+i*Math.PI/3);
  }
 }
 function brickWalk(k,c){
@@ -143,16 +145,37 @@ function brickWalk(k,c){
   if(herringbone)tex.rotation=Math.PI/4;
   return tex;
  }
- const ashlar=tileTexture(false),bricks=tileTexture(true);
- function paving(x,z,w,d,y,color,map=ashlar){
-  const geo=new T.PlaneGeometry(w,d);const uv=geo.attributes.uv;
-  for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/3.2,uv.getY(i)*d/3.2);
-  const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({map,color,roughness:.89}));
-  mesh.position.set(x,c.floor(x,z)+y,z);mesh.rotation.x=-Math.PI/2;mesh.receiveShadow=true;root.add(mesh);
+ // Water-table apron, ashlar edges and red insets share two batches.
+ const plazaY=c.floor(0,6.5);
+ function paving(map){
+  const points=[],uv=[],colors=[],index=[],tint=new T.Color();
+  return {
+   pad(x,z,w,d,y,color){
+    const base=points.length/3;tint.set(color);
+    for(const v of [1,-1])for(const u of [-1,1]){
+     const X=x+u*w/2,Z=z+v*d/2;
+     points.push(X,plazaY+y,Z);uv.push(X/3.2,-Z/3.2);colors.push(tint.r,tint.g,tint.b);
+    }
+    index.push(base,base+1,base+2,base+2,base+1,base+3);
+   },
+   finish(){
+    const geo=new T.BufferGeometry();
+    for(const [key,data,size] of [['position',points,3],['uv',uv,2],['color',colors,3]])geo.setAttribute(key,new T.Float32BufferAttribute(data,size));
+    geo.setIndex(index);geo.computeVertexNormals();geo.computeBoundingSphere();
+    const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({map,vertexColors:true,roughness:.89}));
+    mesh.receiveShadow=true;root.add(mesh);
+   }
+  };
  }
- paving(0,6.5,13.9,24.2,.109,'#dfcaab');
- paving(0,13.77,3.82,9.66,.116,'#988079');paving(0,13.77,3.60,9.66,.125,'#bb8274',bricks);
- for(const x of [-5.43,5.43])paving(x,7.0,1.64,19.7,.115,'#bca990');
+ const stone=paving(tileTexture(false)),red=paving(tileTexture(true));
+ stone.pad(0,6.5,13.9,24.2,.109,'#e2c9a2');
+ stone.pad(0,13.77,3.95,9.66,.116,'#a6b3bf');red.pad(0,13.77,3.60,9.66,.125,'#c38079');
+ for(const side of [-1,1]){
+  // The transverse band runs between the forward pair of plinths on each bank.
+  stone.pad(side*4.44,12.77,4.92,2.73,.116,'#a6b3bf');
+  red.pad(side*4.44,12.77,4.64,2.43,.125,'#bd8077');
+ }
+ stone.finish();red.finish();
 }
 function spillWater(k,c,x,z,width,length,y){
  const {T,root}=c;
@@ -185,17 +208,27 @@ function pavilion(k,c){
  // The long dark-granite water table shares the centre line of the herringbone-coloured brick walk.
  k.box(0,.13,8.22,3.53,.20,7.17,'#a9a392');
  k.box(0,.19,8.22,3.32,.12,6.97,'#39423f');
- k.box(0,.35,7.99,3.11,.30,6.39,'#343c38');
+ k.box(0,.35,7.99,3.11,.30,6.39,'#292d2d');
+ for(const x of [-1.704,1.704])k.box(x,.231,8.22,.116,.096,7.17,'#b9b6a9');
  k.box(0,.39,11.22,3.11,.22,.13,'#48524b');
  const water=spillWater(k,c,0,7.99,3.10,6.61,.507);k.solid(0,8.22,1.72,3.54,.76);
  for(const side of [-1,1]){
   const x=side*5.30;
-  for(const z of [3.1,8.9,14.7]){
+  // Four per bank in the plaza photo. Retain both ends of the old run; spacing is fitted.
+  for(const z of [3.1,6.97,10.83,14.7]){
    k.box(x,.40,z,.85,.71,.84,'#b7a388');k.box(x,.79,z,.97,.09,.94,ivory);
    k.box(x,.45,z+.425,.55,.42,.026,'#a59279');k.box(x,.45,z+.442,.46,.33,.022,'#c6b397');
-   urn(k,sc,x,z,.84);k.solid(x,z,.48,.47,1.56);
+   k.box(x-side*.43,.45,z,.026,.42,.55,'#a59279');k.box(x-side*.446,.45,z,.022,.33,.46,'#c6b397');
+   urn(k,sc,x,z,.84,c.materials.plant);k.solid(x,z,.49,.49,1.56);
   }
-  for(const z of [6,11.8])hedge(k,x+side*.99,z,1.17,4.46);
+  hedge(k,x+side*.99,6,1.17,4.46);
+  // A low grass border rather than a second tall hedge at the front of the lawn.
+  k.box(x+side*.99,.153,11.8,1.08,.078,4.37,'#798751');
+  k.box(x+side*.49,.201,11.8,.086,.142,4.37,'#b5a28c');
+  for(let i=0;i<29;i++){
+   const X=x+side*(.67+.65*(i*.618034%1)),Z=9.79+4.01*(i*.414214%1),h=.128+.042*Math.sin(i*2.7);
+   for(const a of [0,1.57])k.plant(c.materials.grass,X,.18+h/2,Z,.36,h,1,i%3?'#97aa65':'#809251',i*2.4+a);
+  }
   hedge(k,x,-2.42,1.29,3.12,'maple');
  }
  for(const [r,h] of steps)sc.turn(0,0,[[r,.02],[r,h],[.005,h]],h===.3?'#d7ccba':'#b7afa2',48);

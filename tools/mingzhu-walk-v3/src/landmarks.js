@@ -14,6 +14,53 @@ import {activitySites} from './block-activities.js';
 import {dailySites} from './daily-life.js';
 import {matchSite,southRain} from './neighborhood-scenes.js';
 
+// Public display area only. Follow the base game's west screen and fixed
+// roof datum, not the hillside. This decorative pass does not place a gate,
+// a second map pin, or a new collision surface. No project photo is shipped.
+function anlanPorchFinish(T,materials,scene,ground){
+  const root=new T.Group(),k=landmarkKit(T,materials,root,()=>0);
+  root.name='皖投·安澜府 · 按公开设计／展示区参照';
+  root.position.set(847.1,ground(853,80),79.6);
+  const dark='#302b28',bronze='#765943',rim='#b09269';
+  // Thin flutes over the existing opaque pier. Leave both openings clear.
+  k.box(-1.057,2.68,0,.04,5.10,6.02,dark);
+  for(const side of [-1,1]){
+    for(let i=0;i<15;i++)k.box(-1.097,2.69,side*(1.825+i*.081),.038,5.04,.039,i%3?bronze:'#8e6d50');
+    k.box(-1.092,2.69,side*1.746,.041,5.07,.043,rim);
+    k.box(-1.09,2.69+side*1.52,0,.039,.038,3.46,rim);
+  }
+  k.face(-1.109,2.69,0,3.42,2.96,(g,w,h)=>{
+    const stone=g.createLinearGradient(0,0,w*.45,h);
+    ['#ac9376','#eddbc2','#cfb595','#a89178'].forEach((c,i)=>stone.addColorStop(i/3,c));
+    g.fillStyle=stone;g.fillRect(0,0,w,h);
+    for(let i=0;i<60;i++){
+      const x=w*(1.6*(i*.618%1)-.6);
+      g.strokeStyle=i%3?'#664b3314':'#fff4cb23';g.lineWidth=1+i%3;
+      g.beginPath();g.moveTo(x,0);g.lineTo(x+w*.28,h*.57);g.lineTo(x+w*(.43+.09*Math.sin(i)),h);g.stroke();
+    }
+    g.fillStyle='#645343';for(const v of [.206,.793]){
+      g.fillRect(0,h*v,w,1);g.fillRect(w*v,0,1,h);
+    }
+    g.textBaseline='middle';g.textAlign='center';g.fillStyle='#403327';
+    g.font='bold '+h*.103+'px serif';g.fillText('皖投·安澜府',w*.5,h*.485,w*.56);
+    g.font='500 '+h*.047+'px sans-serif';g.fillText('按公开设计／展示区参照',w*.5,h*.65,w*.55);
+  },-Math.PI/2,false,384);
+  // Clipped diamond soffit with bronze reveals and inset warm accents.
+  // These are passive finishes, not point lights or an emissive panel.
+  k.box(0,5.307,0,5.34,.05,17.66,'#504135');
+  for(const side of [-1,1]){
+    k.box(side*2.66,5.25,0,.052,.088,17.65,bronze);
+    k.box(0,5.25,side*8.82,5.27,.088,.053,bronze);
+    for(let i=-6;i<=6;i++){
+      const z=i*1.76,a=Math.max(-2.64,-8.8-z),b=Math.min(2.64,8.8-z),c=(a+b)/2;
+      k.box(side*c,5.26+side*.009,c+z,(b-a)*Math.SQRT2,.038,.049,dark,-side*Math.PI/4);
+    }
+  }
+  for(let i=-2;i<=2;i++)for(let j=-9;j<=9;j++)if((i+j)%2===0)
+    k.box(i*.88,5.218,j*.88,.088,.026,.088,'#ffdfac',Math.PI/4);
+  k.finish();scene.add(root);return root;
+}
+
 function gate(k,context) {
   const {T,root,materials,floor,seated}=context,metal='#505959',lime='#b8d49d',frame='#5b635f';
   southElevation(k,context);
@@ -366,11 +413,21 @@ function westArcade(k,{T}){
   // Sleeve those exact posts, with one atlas and one material for all panels.
   const canvas=document.createElement('canvas');canvas.width=64;canvas.height=512;
   const g=canvas.getContext('2d');
-  g.fillStyle='#373b3b';g.fillRect(0,0,64,512);
-  g.fillStyle='#ebd393';g.fillRect(6,351,52,155);
-  for(let row=0;row<20;row++)for(let col=0;col<3;col++){
-    const a=col*17+10+row%2*8,b=12+row*17;
-    g.beginPath();g.arc(a,b,(row+col)%3===1?7.2:5.1,0,Math.PI*2);g.fill();
+  // The park-side photo shows a dense floral grille and one uninterrupted
+  // warm diffuser below. Keep both in the original shared 64×512 atlas.
+  g.fillStyle='#383b37';g.fillRect(0,0,64,512);
+  g.fillStyle='#4b4b40';g.fillRect(4,8,56,344);
+  g.fillStyle='#a79869';g.fillRect(7,365,50,136);
+  g.fillStyle='#ddcf9a';g.fillRect(9,367,46,132);
+  const grilleTones=['#bfb181','#cbbf90','#a89c71'];
+  for(let row=0;row<27;row++)for(let col=0;col<4;col++){
+    const x=10+col*13+(row%2?3:0),y=15+row*12.6;
+    g.fillStyle=grilleTones[(col+2*row)%3];
+    g.beginPath();g.arc(x,y,2.25,0,2*Math.PI);g.fill();
+    for(let petal=0;petal<4;petal++){
+      const t=petal*Math.PI/2+((row+col)%2?.78:.24);
+      g.beginPath();g.arc(x+3.12*Math.cos(t),y+3.12*Math.sin(t),2.1,0,2*Math.PI);g.fill();
+    }
   }
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
   const shade=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffcf87,emissiveIntensity:.04,roughness:.68});
@@ -583,6 +640,37 @@ export function lotusLanding(T,materials,scene,ground,sites,clear,survey){
   }};
 }
 
+// North edge of the existing times-street-tower-1 survey ring, not a
+// building number. The seven shop bays follow the base mesh. Frame depths,
+// finishes and the public orientation panel are game art, not a tenant list.
+function timesBeihai(k){
+  const bay=Math.hypot(43,.6)/7,steel='#384247',silver='#9b9f98';
+  for(let i=-3;i<=3;i++){
+    const x=i*bay,w=bay-.72,tint=['#525b5c','#6a5650','#4e605e'][Math.abs(i)%3];
+    // Keep the base glazing; overlap only its opaque transom and reveal.
+    for(const side of [-1,1]){
+      k.box(x+side*w*.49,1.98,.205,.10,3.32,.095,steel);
+      k.box(x+side*w*.24,1.98,.19,.057,3.32,.052,silver);
+      // Set the centre pair outside the panel's projected edges at oblique street angles.
+      k.box(x+side*(i?w*.45:bay*.558),3.80,.47,.066,.44,.73,steel,0,-.34);
+    }
+    k.box(x,.44,.207,w-.21,.19,.10,steel);
+    k.box(x,2.85,.203,w-.21,.085,.087,steel);
+    k.box(x,3.98,.28,w+.24,.88,.084,i?tint:'#293b3b');
+    k.box(x,4.56,.58,bay-.06,.145,.72,steel);
+    k.box(x,4.566,.958,bay-.06,.108,.049,silver);
+    k.box(x,4.46,.64,w-.15,.045,.17,'#e2d2b2');
+    if(i)for(const off of [-.17,0,.17])k.box(x,3.98+off,.339,w-.18,.034,.026,'#444b4b');
+  }
+  k.face(0,3.98,.34,5.49,.81,(g,w,h)=>{
+    g.fillStyle='#293b3b';g.fillRect(0,0,w,h);
+    g.fillStyle='#c8ad7e';g.fillRect(w*.696,h*.2,w*.004,h*.6);
+    g.textAlign='center';g.textBaseline='middle';g.fillStyle='#f1e7d5';
+    g.font='600 '+Math.round(h*.46)+'px sans-serif';g.fillText('金大地 · 时代天街',w*.345,h*.51,w*.625);
+    g.font='500 '+Math.round(h*.28)+'px sans-serif';g.fillText('北海路侧',w*.85,h*.51,w*.247);
+  },0,false,512);
+}
+
 const locations=[
   westArcadeSite,
   huiyuanAnhuiSite,
@@ -594,6 +682,7 @@ const locations=[
   {key:'mingzhuWaterWalk',name:'明珠广场 · 喷泉观景步道',x:66.8,z:85.8,yaw:.89,spawn:[70.6,89.4,-2.32],build:overlook},
   {key:'mingzhuD1Guide',name:'明珠广场站 · D1 出口导览',x:316.2,z:249.3,yaw:.32,spawn:[316.8,253.2,-2.99],build:d1Corner},
   {key:'runyuanCharge',name:'华地润园 · 东院充电位（游戏布置）',x:762.6,z:-238.2,yaw:0,spawn:[764.1,-231.1,-2.93],build:charging},
+  {key:'timesBeihai',name:'金大地·时代天街 · 北海路街面（立面拟合）',x:508.9,z:0,yaw:Math.PI-Math.atan2(.6,43),spawn:[509.08,-12.9,-.014],distance:158,build:timesBeihai},
   {key:'runyuanBooks',name:'华地润园 · 北海路公共街面（邻里书架为场景布置）',x:519.1,z:-47.7,yaw:.04,spawn:[519.15,-43.7,3.14],build:bookCorner},
   {key:'runyuanCourt',name:'华地润园 · 紫藤棋廊（游戏布置）',x:612.4,z:-182.1,yaw:-1.05,spawn:[607.9,-178.8,2.21],build:court},
   {key:'runyuanGate',name:'华地润园 · 南门门岗（北海路）',x:629.4,z:-35.0,yaw:0,spawn:[630.4,-18.6,-3.08],build:gate},
@@ -611,7 +700,7 @@ export function createLandmarks({runyuanBlocks,estatePaths,T,scene,ground,regist
     k.finish();scene.add(root);root.visible=false;
     return {...def,root,behavior,cs,sn};
   });
-  let current;
+  let current,porch;
   return {sites,blocks(x,z,heading,car){
     return sites.some(s=>s.behavior.blocks&&Math.abs(x-s.x)<16&&Math.abs(z-s.z)<16&&s.behavior.blocks((x-s.x)*s.cs-(z-s.z)*s.sn,(x-s.x)*s.sn+(z-s.z)*s.cs,heading-s.yaw,car));
   },get prompt(){return current?.behavior.label()??'';},
@@ -622,6 +711,10 @@ export function createLandmarks({runyuanBlocks,estatePaths,T,scene,ground,regist
       current.behavior.use(toast);return true;
     },
     update(x,z,time,dt,driving,overview,weather,elevation=0){
+      // The same porch is reached from the road or the existing anlanPorch pin.
+      const porchNear=!overview&&(x-847.1)**2+(z-79.6)**2<126**2;
+      if(porchNear&&!porch)porch=anlanPorchFinish(T,materials,scene,ground);
+      if(porch)porch.visible=porchNear;
       current=undefined;
       for(const s of sites){
         const dx=x-s.x,dz=z-s.z,near=Math.hypot(dx,dz);

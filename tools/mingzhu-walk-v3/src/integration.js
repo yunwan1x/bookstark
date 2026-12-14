@@ -509,6 +509,39 @@ function __mzSetOutfit(index) {
   P9 = next;
 }
 
+// 尚泽时代广场 / 石门路: adapt the public-facing canopy detail to the
+// existing SE podium, not a surveyed doorway or a current tenant. Reuse
+// the original box batch, flat facade datum and full two-metre envelope.
+function __mzShangzePorch(box,ground,datum,from,to) {
+  const dx=to[0]-from[0], dz=to[1]-from[1], span=Math.hypot(dx,dz);
+  const yaw=-Math.atan2(dz,dx), pitch=Math.atan2(.81,1.51);
+  function add(u,v,y,w,h,d,color,tilt=0){
+    const x=from[0]+(dx*u-dz*v)/span, z=from[1]+(dz*u+dx*v)/span;
+    box(x,datum+y-ground(x,z),z,w,h,d,color,yaw,undefined,tilt);
+  }
+  const mid=.54*span,width=.44*span,step=(width-.08)/12;
+  const dark=0x39464b,edge=0x748080,stone=0xd0ccc2;
+  // Opaque, colour-varied glass proxies; no transparent sorting or texture.
+  for(let i=0;i<12;i++){
+    const u=mid+(i-5.5)*step;
+    add(u,1.08,4.55,step-.073,.044,1.66,i%3===0?0x8da9ac:0xa1babc);
+    add(u,.235,5.15,step-.075,1.06,.057,i%4===2?0x8ca3ae:0x849da7);
+  }
+  for(let i=0;i<=12;i++){
+    const u=mid+(i-6)*step;
+    add(u,1.08,4.53,.08,.144,1.74,dark);
+    add(u,.293,5.15,.068,1.14,.052,dark);
+    if(i%2){
+      add(u,.316,5.41,.134,.144,.08,edge);
+      add(u,1.095,5.015,.04,.04,Math.hypot(.81,1.51),dark,pitch);
+    }
+  }
+  for(const side of [-1,1])add(mid+side*(width/2-.12),.36,5.19,.24,1.12,.083,stone);
+  add(mid,.30,4.54,width,.17,.14,dark);
+  add(mid,1.933,4.55,width,.19,.10,edge);
+  add(mid,1.99,4.50,width,.026,.02,dark);
+}
+
 function __mzPrepareRetail() {
   __mzGlow ??= contactTexture(__mzTHREE);
   __mzMedia=cityMedia(__mzTHREE,U,K);
