@@ -1,0 +1,88 @@
+/* Only the enlarged mirror gives up space to the editor. Keep the driver's
+   normal field of view at its actual aspect ratio while moving the seat. */
+#app.adjusting{
+  --seat-width:clamp(282px,24vw,330px);
+  --seat-edge:clamp(10px,1.55vw,22px);
+  touch-action:pan-y;
+}
+#app.adjusting[data-zoomed] #viewport{
+  inset:0 calc(var(--seat-width) + 2 * var(--seat-edge)) 0 0;
+  width:auto;height:auto;
+}
+#app #adjustSeat{
+  inset:50% var(--seat-edge) auto auto;transform:translateY(-50%);z-index:15;
+  width:var(--seat-width);max-width:calc(100% - 2 * var(--seat-edge));
+  max-height:calc(100dvh - 2 * var(--seat-edge));
+  display:flex;flex-direction:column;align-items:stretch;gap:10px;
+  font-size:14px;padding:14px;overflow:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#fff4 transparent;
+  background:#101a20ed;border:1px solid #fff2;backdrop-filter:blur(18px);
+  border-radius:22px;box-shadow:0 10px 36px #07101544;
+}
+#adjustSeat>*{flex:none}
+#app #adjustSeat button{min-height:39px;padding:0 .6em}
+#adjustSeat .seatPicker{background:#080e126b}
+#adjustSeat .seatPicker button{color:#dae4e6}
+#adjustSeat .seatPicker .active{color:#0f2520}
+#adjustSeat #seatApply{flex:1.6}
+#adjustSeat #seatCancel{flex:1}
+#app #adjustSeat :is(.seatSmall,.seatAux){display:flex;gap:6px}
+#app #adjustSeat :is(.seatSmall,.seatAux) button{
+  flex:1 auto;background:#d4e6ea10;border-radius:10px;
+  min-height:36px;padding:0 .36em;font-size:.94em;
+}
+#app #adjustSeat :is(.seatSmall,.seatAux) button[aria-pressed=true],
+#app #adjustSeat .seatSmall button[aria-expanded=true]{background:#84f1cb20;color:var(--mint)}
+#app #adjustSeat .seatAux button{color:#dbefe9}
+#app #adjustSeat #seatTip{padding:0;text-align:center;justify-content:center}
+#seatHint{color:#bfced1;text-wrap:pretty}
+#adjustSeat:has(.fitting) #seatHint{font-size:.92em;text-align:left}
+#seatPad{
+  --line:#aecdd327;position:relative;cursor:grab;touch-action:none;
+  height:146px;border-radius:15px;box-shadow:inset 0 0 0 1px #dcf6ff15;
+  background:linear-gradient(var(--line),var(--line)) center / calc(100% - 92px) 1px no-repeat,
+    linear-gradient(var(--line),var(--line)) center / 1px calc(100% - 55px) no-repeat,
+    radial-gradient(#c4e3e61f 1px,transparent 1px) center / 15px 15px,#040b0e73;
+}
+#seatPad:focus-visible{outline:2px solid var(--mint)}
+#seatPad>*{position:absolute;pointer-events:none}
+#seatPad span{color:#b2c7cd;font-size:12px;line-height:1}
+#seatPad span:nth-child(1){top:7px;left:50%;transform:translateX(-50%)}
+#seatPad span:nth-child(2){left:8px;top:50%;transform:translateY(-50%)}
+#seatPad span:nth-child(3){right:8px;top:50%;transform:translateY(-50%)}
+#seatPad span:nth-child(4){bottom:7px;left:50%;transform:translateX(-50%)}
+#seatPad svg{
+  left:calc(49px + (100% - 98px) * var(--x));top:calc(29px + (100% - 58px) * var(--y));
+  transform:translate(-50%,-50%);width:36px;height:36px;padding:4px;
+  border-radius:50%;background:var(--mint);color:#0d3227;box-shadow:0 0 0 5px #84f1cb1a,0 3px 10px #0005;
+}
+#app[data-seat-drag] :is(#seatPad,#world){cursor:grabbing}
+#app[data-seat-drag] #seatPad svg{box-shadow:0 0 0 8px #84f1cb2a}
+#seatDirect label{gap:12px;margin-top:6px;font-size:.93em;white-space:nowrap}
+#seatDirect output{min-width:4.4em;text-align:right;color:var(--mint)}
+#seatLean{flex:1;min-width:0;width:100%;touch-action:none}
+#app #adjustSeat .seatAxes{flex-direction:column;gap:8px}
+#app #adjustSeat .seatAxes>div{gap:3px 10px}
+#app #adjustSeat [data-nudge]{min-width:50px;border-radius:10px;border:0;background:#d7eeec13}
+#app #adjustSeat .seatAxes.fitting{grid-template-columns:minmax(0,1fr)}
+#app #adjustSeat .fitAxis{gap:1px}
+#app #adjustSeat .fitAxis>div{padding-block:6px}
+#app #adjustSeat .fitAxis #fitFollow{grid-area:3/1/4/-1;position:static;margin-top:6px}
+#app #adjustSeat .fitAxis label{font-size:.93em}
+@media(max-aspect-ratio:6/5){
+  #app.adjusting{--seat-width:420px;--seat-room:min(61cqw,48dvh)}
+  #app.adjusting #viewport,#app.adjusting[data-zoomed] #viewport{
+    inset:0 0 auto;width:100%;height:var(--seat-room);
+  }
+  #app #adjustSeat{
+    inset:auto 0 max(var(--seat-edge),env(safe-area-inset-bottom));transform:none;margin:auto;
+    max-height:calc(100dvh - var(--seat-room) - var(--seat-edge) - max(var(--seat-edge),env(safe-area-inset-bottom)));
+  }
+}
+@media(max-height:755px) and (max-aspect-ratio:6/5),(max-height:475px){
+  #app.adjusting{--seat-edge:7px}
+  #app #adjustSeat{gap:6px;padding:9px;font-size:13px;border-radius:17px}
+  #app #adjustSeat button,#app #adjustSeat :is(.seatSmall,.seatAux) button{min-height:33px}
+  #seatPad{height:clamp(100px,calc(100dvh - 241px),134px)}
+  #seatDirect label{margin-top:0}
+}

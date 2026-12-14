@@ -1,0 +1,107 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {fleet} from './fleet.js'
+import {cars,scenes,makeLayout} from './layout.js'
+import {driverCars,parkedOnly,baseDriver,defaultEye,driverPreferences,profileFor,restoreDriver} from './drivers.js'
+import {courseProblem} from './landmark.js'
+
+const prefs={modsOnly:true,creep:false,camera:false,extraTracks:true,assist:false,coach:true}
+const eyes={...defaultEye(),height:7,seat:9,side:3,mirror:[[-1,5],[2,3],[.5,-.5]]}
+const custom=c=>({...c,custom:true,l:c.l+.02,steeringMap:{left:[[180,12],[c.lock,4.8]],right:[[180,11],[c.lock,4.9]]}})
+const roundtrip=x=>JSON.parse(JSON.stringify(x))
+
+test('驾驶车只选四款，全部场景默认各保留完整七车，MOD 筛选保留轩逸',()=>{
+  assert.deepEqual(driverCars.map(c=>c.id),['su7','golf','seal','l6'])
+  assert.deepEqual(parkedOnly.map(c=>c.id),['b17','et5','m03'])
+  for(const driver of driverCars)for(const i of scenes.keys()){
+    const ids=mods=>new Set(makeLayout(i,driver,mods).parked.map(c=>c.id))
+    if(scenes[i].outdoor){
+      for(const id of ids(false))assert.ok(fleet.some(c=>c.id===id))
+      for(const id of ids(true))assert.ok(['su7','golf','b17'].includes(id))
+    }else{
+      assert.deepEqual(ids(false),new Set(fleet.map(c=>c.id)))
+      assert.deepEqual(ids(true),new Set(['su7','golf','b17']))
+    }
+  }
+})
+
+test('旧存档继续用原索引读写，新增稳定车型标识，校准与坐姿分车保存',()=>{
+  for(const [slot,id] of [[3,'su7'],[4,'golf'],[6,'seal'],[8,'l6']]){
+    const c=driverCars.find(c=>c.id===id)
+    assert.equal(restoreDriver({vehicle:slot}).car,c)
+    const previous={vehicle:slot,...prefs,...eyes,customCar:custom(c)}
+    const restored=restoreDriver(roundtrip(previous))
+    assert.deepEqual(restored.car,previous.customCar)
+    assert.equal(restored.retired,null)
+    assert.equal(restored.migrate,true)
+    assert.deepEqual(restored.settings,{...prefs,...eyes})
+    const save=roundtrip(driverPreferences(restored.car,restored.settings,restored.profiles))
+    assert.equal(save.vehicleId,id)
+    assert.equal(save.vehicle,slot)
+    assert.equal(restoreDriver(save).migrate,false)
+    assert.deepEqual(restoreDriver({...save,vehicle:9}).car,previous.customCar)
+    const other=driverCars.find(o=>o!==c)
+    assert.deepEqual(profileFor(other,save.profiles),{car:other,eyes:defaultEye()})
+    const active=profileFor(c,save.profiles)
+    active.eyes.mirror[0][0]=3
+    assert.deepEqual(save.profiles[id].eyes,eyes)
+  }
+})
+
+test('旧驾驶车降为邻车后，保留原参数和镜面，自动恢复小米自身的座椅与转向曲线',()=>{
+  for(const slot of [0,1,2,5,7,9]){
+    const c=[...cars,...fleet][slot],su7=driverCars[0]
+    assert.equal(baseDriver(c),undefined)
+    assert.equal(restoreDriver({vehicle:slot}).retired,c.name)
+    assert.throws(()=>driverPreferences(c,{},{}),/场景/)
+    const su7Profile={customCar:custom(su7),eyes:{...defaultEye(),height:-2,seat:-8}}
+    const previous={vehicle:slot,...prefs,...eyes,customCar:custom(c),profiles:{su7:su7Profile}}
+    const restored=restoreDriver(roundtrip(previous))
+    assert.equal(restored.retired,c.name)
+    assert.equal(restored.migrate,true)
+    assert.deepEqual(restored.car,su7Profile.customCar)
+    assert.deepEqual(restored.settings,{...prefs,...su7Profile.eyes})
+    const saved=roundtrip(driverPreferences(restored.car,restored.settings,restored.profiles))
+    assert.equal(saved.vehicle,3)
+    assert.deepEqual(saved.profiles[c.id||c.name],{customCar:previous.customCar,eyes})
+    assert.equal(restoreDriver(saved).retired,null)
+    assert.match(courseProblem({vehicle:c.name},{}),/暂停试驾/)
+  }
+})
+
+test('不会因车型名相同而把邻车自填数据当成驾驶车，也不会让旧车座椅值覆盖默认坐姿',()=>{
+  const su7=driverCars[0],b17=parkedOnly[0]
+  const conflict={...custom(b17),name:su7.name}
+  assert.equal(profileFor(su7,{su7:{customCar:conflict}}).car,su7)
+  const stale=restoreDriver({vehicle:5,...eyes,customCar:custom(b17)})
+  assert.equal(stale.car,su7)
+  assert.deepEqual(stale.settings,defaultEye())
+  assert.equal(restoreDriver({vehicleId:'m03',vehicle:4}).car,su7)
+  assert.equal(restoreDriver({vehicleId:'unavailable'}).car,su7)
+})
+
+test('旧版自动保存的引导线和后摄不会复开，新版显式开关分别保留，坐姿不变',()=>{
+  const old=restoreDriver({vehicleId:'su7',...eyes,assist:true,camera:true,coach:true})
+  assert.equal(old.settings.assist,false)
+  assert.equal(old.settings.camera,false)
+  assert.equal(old.settings.seat,eyes.seat)
+  for(const assist of [false,true])for(const camera of [false,true]){
+    const save=driverPreferences(old.car,{...old.settings,assist,camera},old.profiles)
+    const current=restoreDriver(roundtrip(save))
+    assert.equal(current.settings.assist,assist)
+    assert.equal(current.settings.camera,camera)
+    assert.deepEqual(current.settings.mirror,eyes.mirror)
+  }
+})
+
+test('三面镜放大级别单独保存且不改变镜面几何',()=>{
+  for(const mirrorSize of [0,1,2]){
+    const saved=driverPreferences(driverCars[0],{...eyes,mirrorSize},{})
+    const restored=restoreDriver(roundtrip(saved))
+    assert.equal(restored.settings.mirrorSize,mirrorSize)
+    assert.deepEqual(restored.settings.mirror,eyes.mirror)
+    assert.equal(restored.settings.fov,eyes.fov)
+    assert.equal(restored.settings.radius,eyes.radius)
+  }
+  assert.equal(restoreDriver({mirrorSize:9}).settings.mirrorSize,undefined)
+})

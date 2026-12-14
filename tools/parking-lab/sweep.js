@@ -1,0 +1,80 @@
+import {corners} from './physics.js'
+
+// A rigid rectangle moves with constant angular velocity k. At t = 0 its
+// reference point (x,z) has velocity (vx,vz). For driving, t measures rear
+// axle travel in metres. For turning a stationary tyre, it is turn fraction.
+// The first contact of two disjoint rectangles must be a vertex on an edge.
+// Test vertices of each in the other's rest frame (the inverse motion has
+// opposite velocities). The caller limits each rotation to less than pi.
+export function firstContact(a,b,{x,z,vx,vz,k},limit) {
+  let first = Infinity
+  function vertices(src,dest,sign) {
+    const c = Math.cos(dest.yaw||0), s = Math.sin(dest.yaw||0)
+    const h = sign*k/2
+    function test(px,pz,u,v,halfWidth,halfLength) {
+      // q = tan(k*t/2)/(k/2) tends to t for straight travel. Solving the
+      // quadratic in q avoids subtracting distant turn centres near zero lock.
+      function root(q) {
+        if (!(q>=0)) return
+        const t = h ? Math.atan(h*q)/h : q
+        if (t>limit+1e-12 || t>=first) return
+        const along = pz + q*(v+h*q*u)/(1+(h*q)**2)
+        if (Math.abs(along)<=halfLength+1e-11) first = Math.min(t,limit)
+      }
+      for (const edge of [-halfWidth,halfWidth]) {
+        const d = px-edge, A = h*(d*h-v)
+        if (!A) {
+          if (u) root(-d/u)
+          continue
+        }
+        const disc = u*u - 4*A*d
+        // A tangency is a double root. Rounding of the segment's starting
+        // pose can put the extremum just outside the edge. Its distance in
+        // the quadratic is |disc/(4*A)|, an upper bound in metres after
+        // undoing the half-angle denominator. Keep this below clearance EPS.
+        if (disc < -4*Math.abs(A)*1e-12) continue
+        const q = -.5*(u+(u<0?-1:1)*Math.sqrt(Math.max(0,disc)))
+        root(q/A)
+        if (q && disc>0) root(d/q)
+      }
+    }
+    for (const p of corners(src)) {
+      const dx=p.x-dest.x, dz=p.z-dest.z
+      const px=c*dx+s*dz, pz=c*dz-s*dx
+      const ux=vx-k*(p.z-z), uz=vz+k*(p.x-x)
+      const u=sign*(c*ux+s*uz), v=sign*(c*uz-s*ux)
+      test(px,pz,u,v,dest.w/2,dest.l/2)
+      test(pz,-px,v,-u,dest.l/2,dest.w/2)
+    }
+  }
+  vertices(a,b,1)
+  vertices(b,a,-1)
+  return first
+}
+
+// When faces meet in parallel, report the centre of the touching interval.
+function atContact(a,b) {
+  let gap=Infinity,pts=[]
+  for(const [src,dest] of [[a,b],[b,a]]){
+    const c=Math.cos(dest.yaw||0),s=Math.sin(dest.yaw||0)
+    for(const p of corners(src)){
+      const dx=p.x-dest.x,dz=p.z-dest.z
+      const x=Math.max(-dest.w/2,Math.min(dest.w/2,dx*c+dz*s))
+      const z=Math.max(-dest.l/2,Math.min(dest.l/2,dz*c-dx*s))
+      const dist=Math.hypot(dx-x*c+z*s,dz-z*c-x*s)
+      if(dist+1e-7<gap){gap=dist;pts=[]}
+      if(dist<=gap+1e-7)pts.push(p)
+    }
+  }
+  return {x:pts.reduce((v,p)=>v+p.x,0)/pts.length,z:pts.reduce((v,p)=>v+p.z,0)/pts.length}
+}
+
+export function contactInfo(report,layout,car) {
+  const {a,b,pose,obstacle}=report,pt=atContact(a,b)
+  const c=Math.cos(pose.yaw||0),u=Math.sin(pose.yaw||0)
+  const x=(pt.x-pose.x)*c+(pt.z-pose.z)*u,f=(pt.x-pose.x)*u-(pt.z-pose.z)*c
+  const side=Math.abs(x)<car.w*.28?'':x>0?'右':'左'
+  const part=a.part || (Math.abs(f)<car.l*.36?side+'侧车身':side?side+(f>0?'前角':'后角'):(f>0?'车头':'车尾'))
+  const name=obstacle.name || (layout.parked?.includes(obstacle)?'邻车':layout.pillars?.includes(obstacle)?'立柱':'墙面')
+  return {...report,pt,part,name}
+}

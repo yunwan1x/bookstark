@@ -1,0 +1,86 @@
+/* Outdoor extreme scenarios: scene menu tabs + compact collapsible mnemonic card */
+.sceneTabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:#0f161b;border:1px solid #ffffff1c;margin-bottom:12px}
+.sceneTabs button{min-height:38px;border-radius:10px;font-size:13.5px;font-weight:650;color:#a7b8c0;background:transparent;padding:0 8px}
+.sceneTabs button.active{background:var(--mint);color:#09211b}
+.sceneMenu h4{margin:12px 0 6px;font-size:12px;font-weight:700;color:#8ba1aa;letter-spacing:.04em}
+.outdoorList{display:flex;flex-direction:column;gap:6px}
+.sceneMenu .outdoorChoice{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:8px;padding:10px 12px!important;text-align:left;min-height:56px}
+.sceneMenu .outdoorChoice .ocTitle{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.sceneMenu .outdoorChoice .ocTitle b{font-size:14px;font-weight:650;color:#f3f7f8;line-height:1.25}
+.sceneMenu .outdoorChoice .ocTitle small{font-size:11.5px;color:#9bb0b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;margin:0}
+.sceneMenu .outdoorChoice .ocMeta{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none}
+.sceneMenu .outdoorChoice .ocBadge{font-style:normal;font-size:11px;font-weight:650;padding:2px 8px;border-radius:99px;background:#ffffff14;color:#d6e5ea;white-space:nowrap}
+.sceneMenu .outdoorChoice .ocDots{display:flex;gap:3px}
+.sceneMenu .outdoorChoice .ocDots i{display:block;width:5px;height:5px;border-radius:50%;background:#ffffff24}
+.sceneMenu .outdoorChoice .ocDots i.on{background:var(--mint)}
+.sceneMenu .outdoorChoice.active{color:#081c16}
+.sceneMenu .outdoorChoice.active .ocTitle b{color:#061913;font-weight:750}
+.sceneMenu .outdoorChoice.active .ocTitle small{color:#11362b;opacity:.92}
+.sceneMenu .outdoorChoice.active .ocBadge{background:#08201a22;color:#061a14}
+.sceneMenu .outdoorChoice.active .ocDots i{background:#08201a30}
+.sceneMenu .outdoorChoice.active .ocDots i.on{background:#061c15}
+.carPhysicsStrip{margin:6px 0 10px;padding:8px 10px;border-radius:11px;background:#84f1cb14;border:1px solid #84f1cb38;font-size:12.5px;line-height:1.55;color:#d4ede6}
+.carPhysicsStrip b{color:var(--mint)}
+
+/* Compact collapsible mnemonic & physics micro-card in driving view */
+#outdoorCard{
+  position:absolute;z-index:2;
+  left:max(var(--pad),env(safe-area-inset-left));
+  top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + 6px);
+  width:min(312px,calc(100cqw - 2 * var(--pad)));
+  max-height:calc(54% - 88px);
+  overflow:auto;
+  padding:8px 11px;border-radius:15px;
+  background:var(--glass);box-shadow:var(--edge),0 8px 28px #0004;
+  backdrop-filter:blur(14px);color:#f3f8f7;
+  pointer-events:auto;
+}
+#outdoorCard.collapsed{width:auto;padding:4px 6px;border-radius:99px}
+#outdoorCard .ocPillBtn{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 8px;font-size:12.5px;color:#e7f2f0;background:transparent}
+#outdoorCard .ocPillBtn b{color:#09221b;background:var(--mint);padding:1px 7px;border-radius:99px;font-size:11px}
+#outdoorCard .ocHead{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+#outdoorCard .ocStage{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;background:var(--mint);color:#08221b;font-size:11px;font-weight:750;white-space:nowrap}
+#outdoorCard .ocHeadBtns{display:flex;gap:4px}
+#outdoorCard .ocHeadBtns button{min-height:23px;padding:0 8px;border-radius:8px;font-size:11px;font-weight:600;color:#bfd1d7;background:#ffffff12}
+#outdoorCard .ocHeadBtns button:hover{background:#ffffff24;color:#fff}
+#outdoorCard .ocKoujue{font-size:14px;font-weight:750;line-height:1.34;color:#fff;margin-bottom:3px}
+#outdoorCard .ocSub{font-size:11px;color:#a8bec5;line-height:1.36;font-variant-numeric:tabular-nums}
+#outdoorCard .ocSub em{font-style:normal;color:var(--mint);font-weight:650}
+#outdoorCard .ocSub em.warn{color:#ffba54}
+#outdoorCard .ocSub em.bad{color:#ff7272}
+#outdoorCard .ocDetail{margin-top:6px;padding-top:6px;border-top:1px solid #ffffff1c;display:flex;flex-direction:column;gap:4px}
+#outdoorCard .ocDetail p{margin:0;font-size:11.5px;line-height:1.42;color:#d2e2e7}
+#outdoorCard .ocDetail b{color:var(--mint)}
+#outdoorCard .ocDetail b.ocAmber{color:#ffbd59}
+#outdoorCard .ocDetail b.ocCoral{color:#ff8585}
+#outdoorCard .ocActions{display:flex;gap:6px;margin-top:3px}
+#outdoorCard .ocActions button{flex:1;min-height:29px;border-radius:9px;font-size:11.5px;font-weight:650;background:#ffffff12;color:#eef6f5}
+#outdoorCard .ocActions button.active{background:var(--mint);color:#09211b}
+
+/* Keep clear of side mirrors & portrait mobile screens */
+@media(max-width:780px),(max-height:560px){
+  #outdoorCard{width:min(260px,calc(100cqw - 2 * var(--pad)));padding:7px 10px}
+  #outdoorCard .ocKoujue{font-size:13px}
+  #outdoorCard .ocSub{font-size:10.5px}
+}
+@media(max-aspect-ratio:6/5){
+  /* Portrait phone: dock cleanly in the dark cockpit-below band above 0° pill (zero mirror overlap!) */
+  #app:not(.mini) #outdoorCard{
+    top:auto;
+    bottom:calc(var(--bottom) + 114px);
+    left:var(--pad);right:var(--pad);
+    width:auto;max-width:none;max-height:220px;
+  }
+  #app:not(.mini) #outdoorCard.collapsed{left:var(--pad);right:auto;width:auto}
+  #app:not(.mini):has(#quickSteer:not([hidden])) #outdoorCard,
+  #app.free-looking #outdoorCard{
+    top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + 6px);
+    bottom:auto;left:var(--pad);right:auto;
+    width:min(238px,calc(100cqw - 2 * var(--pad)));max-height:160px;
+  }
+  #app.mini #outdoorCard{
+    max-width:min(256px,calc(100cqw - 2 * var(--pad)));
+  }
+}
+#drivingAids{flex-wrap:wrap}
+#drivingAids label{min-width:45%}

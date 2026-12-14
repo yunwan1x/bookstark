@@ -1,0 +1,114 @@
+#fieldLegend{position:absolute;top:calc(2 * var(--pad) + var(--btn));left:var(--pad);padding:.77em 1.15em;gap:1.3em;font-size:.88em;pointer-events:none}
+#fieldLegend span{white-space:nowrap}
+#fieldLegend span:before{content:"";width:.85em;height:.85em;border-radius:3px;background:#25d790;display:inline-block;vertical-align:-.02em;margin-right:.43em}
+#fieldLegend span:nth-child(2):before{background:#459aff}
+#fieldLegend span:nth-child(3):before{background:#ffca35}
+#fieldLegend span:nth-child(4):before{background:#fa5b67}
+#fieldControls{position:absolute;right:var(--pad);width:min(322px,29cqw);top:calc(2 * var(--pad) + var(--btn));filter:drop-shadow(0 5px 18px #0005);font-size:clamp(12px,1cqw,15px)}
+#directPreview{width:100%;position:relative;height:clamp(90px,19vh,175px);border:1px solid #ffffff55;cursor:ew-resize;touch-action:none}
+#directPreview span{position:absolute;inset:auto auto 7px 8px;background:#10191cd9;border-radius:5px;font-size:12px;padding:3px 7px;pointer-events:none}
+#fieldBody{background:#121a20f7;padding:1.05em 1.2em 1.2em;border-radius:0 0 17px 17px}
+#fieldTitle,.labSwitch,#cases,.vision-slider{display:flex;align-items:center;justify-content:space-between;gap:.66em}
+#fieldTitle b{font-size:1.15em}
+#fieldHeight{color:var(--mint);font-size:.94em}
+#fieldControls .seg{margin:.8em 0 .5em}
+#fieldControls .seg button{font-size:1em}
+#placeHint{color:#c2ced4;font-size:.95em;line-height:1.6;min-height:3.3em}
+#fieldBody label{margin:0;white-space:nowrap}
+#fieldBody input[type=checkbox]{width:1.1em;height:1.1em;margin:0 .3em 0 0}
+#fieldBody input{min-width:0;flex:auto}
+.labSwitch{border-top:1px solid #ffffff27;margin-top:.7em;padding-top:.9em}
+.labSwitch button,.vision-slider button{color:var(--mint)}
+.labSwitch button:disabled{color:#717e86;cursor:default}
+.vision-slider{margin:5px 0}
+.vision-slider button{min-width:4.7em;font-size:.93em;justify-content:flex-end}
+#cases{margin-top:1em}
+#cases button,#moreField{background:#ffffff17;padding:.7em .8em;border-radius:10px;font-size:1em;flex:auto}
+#cases button:hover{background:#ffffff28}
+#moreField{display:none}
+#hazard{position:absolute;left:50%;transform:translateX(-50%);top:22%;font-size:.92em;line-height:1.6;padding:.68em 1.2em;background:#211e1af2;color:#ffd68d;box-shadow:0 0 0 1px #ffc05b82,0 5px 14px #0003;border-radius:14px;text-align:left;white-space:normal;max-width:90%;width:max-content}
+#hazard.risk{background:#33171bed;color:#ffd3c7;box-shadow:0 0 0 1px #ff8e7682,0 5px 14px #0003}
+#hazard strong{display:block;font-size:1.02em;color:white}
+#hazard b{font-weight:500}
+#app.vision #world{cursor:crosshair}
+#app.vision #hazard{left:var(--pad);top:calc(2 * var(--pad) + var(--btn) + 4em);transform:none;font-size:.85em}
+#app.vision #stats{font-size:clamp(12px,.97cqw,15px)}
+#app.vision #lessonTip{max-width:24%}
+#app.vision #notice{left:37%}
+#app.vision #lessonTip:not([hidden])~#hazard{display:none}
+#app.vision #fieldControls.rewinding #cases{display:none}
+@media(max-height:865px),(max-width:1050px){
+ #fieldBody{padding:.7em .9em}#fieldControls{font-size:12px}
+ #fieldControls .seg{margin:.4em 0}
+ #directPreview{height:min(17vh,152px)}
+ #cases{margin-top:.65em}.labSwitch{margin-top:.2em;padding-top:.6em}
+ .vision-slider{margin:0}#fieldBody input[type=range]{margin:12px 0}
+}
+@media(max-height:650px),(max-width:900px){
+ #directPreview{display:none}
+ #fieldBody{border-radius:14px}
+ #fieldControls{width:min(325px,36cqw)}
+ #app.vision #stats{display:none}
+ #fieldLegend{font-size:12px;gap:.8em}
+ #fieldBody{max-height:calc(100dvh - var(--dock) - var(--btn) - 3 * var(--pad));overflow:auto}
+}
+@media(max-width:700px){
+ #views button{padding:0 .45em}
+ #scenePick i{display:none}
+ #scenePick{font-size:12px}
+}
+@media(max-aspect-ratio:6/5){
+ #fieldLegend{top:58px;left:50%;transform:translateX(-50%);gap:1.25em;font-size:12px}
+ #fieldControls{top:auto;bottom:calc(var(--dock) + 53px);left:50%;transform:translateX(-50%);width:min(96%,500px)}
+ #directPreview{display:none}
+ #app.vision #stats{display:none}
+ #fieldBody{padding:8px 12px;border-radius:16px;max-height:42vh;overflow:auto}
+ #moreField{display:block;flex:none;padding:3px 14px}
+ #fieldTitle{gap:1em}
+ #fieldHeight{margin-right:auto}
+ #fieldDetails{display:none}#fieldControls.expanded #fieldDetails{display:block}
+ #placeHint{min-height:0}
+ #app.vision #hazard{left:50%;transform:translateX(-50%);top:106px;font-size:12px}
+ #app.vision #notice{left:50%;bottom:auto;top:106px}
+ #app.vision #lessonTip{max-width:92%;bottom:calc(var(--dock) + 200px)}
+ #hazard{top:calc(61cqw + 78px);font-size:13px}
+ #app:has(#hazard:not([hidden])) #smallInfo{padding-top:82px}
+ #cases{margin-top:6px}#cases button{padding:6px}
+}
+@media(max-width:374px){
+ #scenePick b{display:none}
+ #views button{padding:0 .35em;font-size:12px}
+ #fieldLegend{gap:.7em}
+ #fieldControls{bottom:calc(var(--dock) + 48px)}
+}
+@container(max-width:890px){
+ #app.vision #stats{display:none}
+ #fieldControls{font-size:12px;width:265px}
+}
+@container(max-width:640px){
+ #fieldControls{width:min(96%,500px)}
+ #fieldLegend{font-size:12px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #fieldBody{max-height:calc(100dvh - var(--dock) - 72px)}
+ #fieldControls{width:255px}
+ #fieldDetails{display:none}#fieldControls.expanded #fieldDetails{display:block}
+ #moreField{display:block;flex:none;padding:3px 14px}
+ #fieldHeight{margin-right:auto}
+ #fieldTitle{font-size:12px}
+ #app.vision #stats{display:none}
+ #hazard{font-size:11px}
+}
+@media(max-aspect-ratio:6/5){
+ body.precision #app #hazard{top:102px;left:50%;transform:translateX(-50%);padding:.4em .75em;font-size:12px}
+ #app:not(.out):has(#taskBar:not([hidden])) #hazard,#app:not(.out):has(#turnCoach:not([hidden])) #hazard{top:calc(61cqw + 124px)}
+ #app:not(.out):has(#hazard:not([hidden])) #smallInfo{padding-top:110px}
+}
+#app:has(#hazard:not([hidden])) #turnCoach{display:none}
+
+#app.narrowLane #hazard span{display:block;margin-top:.28em;font-size:.95em;color:var(--mint)}
+@media(max-aspect-ratio:6/5){
+ #app.narrowLane.planView #hazard{top:98px;font-size:12px;padding:.52em 1em}
+ #app.narrowLane.planView:has(#taskBar:not([hidden])) #hazard{top:141px}
+ #app.narrowLane:not(.out):has(#hazard:not([hidden]) span) #smallInfo{padding-top:135px}
+}

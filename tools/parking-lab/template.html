@@ -1,0 +1,133 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>停车练习室 · B2</title><style>/*CSS*/</style></head>
+<body>
+<main id="app">
+ <div id="viewport">
+  <canvas id="world"></canvas>
+  <img hidden id="floorTex" src="@floor" alt=""><img hidden id="concreteTex" src="@concrete" alt=""><img hidden id="wallTex" src="@wall" alt=""><img hidden id="brickTex" src="@brick" alt=""><img hidden id="asphaltTex" src="@asphalt" alt=""><img hidden id="leatherTex" src="@leather" alt=""><img hidden id="handSkinTex" src="@handSkin" alt=""><img hidden id="sleeveKnitTex" src="@sleeveKnit" alt="">
+
+  <section id="interior">
+   <button class="glass left" data-expand="0" aria-label="放大左后视镜"></button>
+   <button class="glass center" data-expand="1" aria-label="放大车内后视镜"></button>
+   <button class="glass right" data-expand="2" aria-label="放大右后视镜"></button>
+   <button id="monitor" data-expand="3" aria-label="放大泊车影像"></button>
+   <div id="cluster" class="instrumentText"><div id="velocity"></div><div id="distance"></div></div>
+   <img id="rim" src="@wheel" draggable="false" alt="沿圆周拖动方向盘">
+  </section>
+  <div id="glance" hidden aria-label="后视镜放大画面">
+   <button data-peek="0" aria-label="查看左外镜" title="左外镜 · 点按放大，长按松开返回"></button>
+   <button data-peek="1" aria-label="查看内后视镜" title="内后视镜 · 点按放大，长按松开返回"></button>
+   <button data-peek="2" aria-label="查看右外镜" title="右外镜 · 点按放大，长按松开返回"></button>
+  </div>
+  <div id="zoomActions"><button id="sensorCheck" hidden>同帧核对</button><button id="mirrorAdjust" hidden>调镜</button><button hidden id="shrink"><i data-icon="close"></i> 收起</button></div>
+ </div>
+ <section hidden id="adjustSeat" aria-label="座椅与后视镜"></section>
+ <header>
+  <nav aria-label="练习">
+   <button id="scenePick" class="pill"><b>P</b><span></span><i data-icon="down"></i></button>
+   <button class="pill round" id="reset" title="重新开始 (T)" aria-label="重新开始"><i data-icon="reset"></i></button>
+  </nav>
+  <button id="faceFront" class="pill" hidden title="回正视线 (0)"><i data-icon="home"></i>看前方</button>
+  <nav aria-label="驾驶">
+   <button id="viewToggle" class="pill" aria-expanded="false" aria-controls="viewMenu" title="切换视角 (V)"><i data-icon="eye"></i><span>视角</span><i data-icon="down"></i></button>
+   <button id="seatAdjust" class="pill" title="座椅和后视镜" aria-label="座椅和后视镜"><i data-icon="seat"></i><span>座椅</span></button>
+   <button id="moreToggle" class="pill round" aria-expanded="false" aria-controls="moreMenu" aria-label="更多工具" title="更多工具"><i data-icon="more"></i></button>
+  </nav>
+ </header>
+ <div hidden id="menuShade"></div>
+ <section hidden class="fly" id="viewMenu" aria-label="视角">
+    <div id="views" class="pill"><button data-view="0">驾驶位</button><button data-view="1">俯视</button><button data-view="2">车外</button><button data-view="3" title="盲区透视 (B)">盲区</button></div>
+ <div id="headBar" hidden>
+   <div class="pill"><button id="headToggle" aria-label="转头视角" aria-expanded="false" aria-controls="headBox">转头</button><span id="mirrorShortcuts"><button data-focus-mirror="0" title="看左后视镜 (J)">左镜</button><button data-focus-mirror="1" title="看车内镜 (K)">内镜</button><button data-focus-mirror="2" title="看右后视镜 (L)">右镜</button></span></div>
+   <section id="headBox" hidden aria-label="转头视角设置">
+    <div class="headRow"><b>转头视角</b><button class="primary" id="headOK">保持视角</button></div>
+    <div class="headRow presets"><button data-yaw="-135">左后</button><button data-yaw="-90">左看</button><button data-yaw="0">正视</button><button data-yaw="90">右看</button><button data-yaw="135">右后</button></div>
+    <label for="headYaw">左右转头 <output id="yawRead"></output></label><input id="headYaw" type="range" min="-180" max="180" step="1">
+    <label for="headTilt">低头 / 抬头 <output id="tiltRead"></output></label><input id="headTilt" type="range" min="-40" max="35" step="1">
+    <small>调整后保持当前方向。按 0 回正视线。</small>
+   </section>
+ </div>
+ </section>
+ <section hidden class="fly" id="moreMenu" aria-label="更多工具">
+  <div id="tools">
+   <button id="fleetBtn" title="选择车辆"><span>换车</span><strong></strong><i data-icon="right"></i></button>
+   <button id="demo"><i data-icon="play"></i>示范</button>
+   <button id="review"><i data-icon="film"></i>复盘</button>
+   <button id="measure" title="测量模式 (M)" aria-label="测量模式"><i data-icon="ruler"></i>测量</button>
+   <button id="mark"><i data-icon="home"></i>记点</button>
+   <button id="precise"><i data-icon="wheel"></i>精确转向</button>
+   <button id="tune"><i data-icon="tune"></i>驾驶设置</button>
+   <div id="mirrorSizes" role="group" aria-label="三镜显示"><span>后视镜</span><button data-size="0">原车</button><button data-size="1">大</button><button data-size="2">加大</button></div>
+   <div id="drivingAids">
+    <label>引导线<input type="checkbox" id="quickGuides" aria-label="转向引导线"></label>
+    <label>倒车影像<input type="checkbox" id="quickCamera"></label>
+    <label>原理透视<input type="checkbox" id="quickXray" aria-label="物理原理透视"></label>
+   </div>
+   <button id="guide"><i data-icon="help"></i>操作说明</button>
+  </div>
+ </section>
+ <button id="heightView" hidden class="pill" aria-pressed="false" title="切换车外观察高度">低机位</button>
+ <div id="taskBar" hidden class="pill"><b id="taskTitle"></b><button id="blocked">会挡路</button><button id="clearWay">不会</button><button id="another">下一题</button><button id="taskSubmit">提交</button><button id="quitTask">退出</button></div>
+ <div id="turnCoach" hidden class="pill"></div>
+ <section id="outdoorCard" hidden aria-label="老手口诀与结构原理"></section>
+ <div id="vehicleName"></div>
+ <div id="lesson" class="pill" hidden></div><div id="lessonTip" class="pill" hidden></div><div id="stats" class="pill"></div>
+ <div id="fieldLegend" class="pill" hidden><span>直视</span><span>后视镜</span><span>仅后摄</span><span>盲区</span></div>
+ <section hidden id="fieldControls">
+    <div id="directPreview" title="拖动观察方向"><span>眼点视野</span></div>
+    <div id="fieldBody">
+      <div id="fieldTitle"><b>盲区透视</b><small id="fieldHeight"></small><button id="moreField">更多</button></div>
+      <div id="cuts" class="seg"><button data-h="0">地面</button><button data-h=".3">30 cm</button><button data-h=".8">80 cm</button><button data-h="1.7">1.7 m</button></div>
+      <div id="placeHint"></div>
+      <div id="fieldDetails">
+        <div class="vision-slider"><label for="lookRange">转头</label><input id="lookRange" type="range" min="-180" max="180"><button id="straighten" title="点按回正视线"></button></div>
+        <div class="vision-slider"><label for="tiltRange">俯仰</label><input id="tiltRange" type="range" min="-40" max="35"><button id="untilt" title="点按回正俯仰"></button></div>
+        <div class="vision-slider"><label for="leanRange">探身</label><input id="leanRange" type="range" min="-10" max="10"><button id="unlean" title="点按回到中央"></button></div>
+        <div class="vision-slider"><label for="eyeRange">眼高</label><input id="eyeRange" type="range" min="-10" max="12"><button id="eyeReset" title="点按恢复预设眼高"></button></div>
+        <div class="labSwitch"><label><input id="rearOption" type="checkbox">后摄</label><label><input id="coachOption" type="checkbox">练习提示</label><button id="clearProp">清除障碍</button></div>
+      </div>
+      <div id="cases"><button id="tailCase">车尾矮桩</button><button id="swingCase">车头外摆</button></div>
+    </div>
+ </section>
+ <button id="hazard" aria-live="polite" hidden></button>
+ <div id="notice" role="status" hidden></div>
+ <div id="driverFrame" aria-hidden="true"></div>
+ <section id="quickSteer" hidden aria-label="快捷转向">
+  <div class="quickHead">
+   <div id="turnSide" role="group" aria-label="打角方向"><button data-side="-1">左转</button><button data-side="1">右转</button></div>
+   <output id="turnActual" aria-label="实际方向盘转角" aria-live="off"></output>
+   <button id="quickClose" aria-label="收起快捷转向"><i data-icon="close"></i></button>
+  </div>
+  <div class="quickAmounts" role="group" aria-label="目标转角">
+   <button data-turn="180" title="180° (1)">半圈</button>
+   <button data-turn="360" title="360° (2)">一圈</button>
+   <button data-turn="lock">打满</button>
+   <button data-turn="0" title="回正 (C)">回正</button>
+  </div>
+  <div class="quickEnd"><span id="turnState"></span>
+   <button id="releaseTurn" hidden>松手</button>
+   <button id="openPrecise">精确转向<i data-icon="right"></i></button>
+  </div>
+ </section>
+ <footer id="drive">
+  <div id="steering">
+   <div id="miniWheel" hidden aria-label="沿圆周拖动方向盘" title="沿圆周拖动方向盘"></div>
+   <div id="wheelValue" class="pill">
+    <button id="angle" aria-controls="quickSteer" aria-expanded="false" title="快捷转向 · 选择方向、圈数或打满"></button>
+    <button id="centerWheel" hidden title="方向盘回正 (C)">回正</button>
+   </div>
+  </div>
+  <div id="gears"><button>P</button><button>R</button><button>N</button><button>D</button></div>
+  <div id="pedals"><button class="soft" data-action="brake">刹车</button><button class="soft" data-action="gas">油门</button></div>
+ </footer>
+ <footer id="film" hidden>
+  <button id="playing" aria-label="播放或暂停"></button>
+  <b id="time"></b><input aria-label="进度" id="seek" type="range" min="0" step="any"><span id="duration"></span>
+  <button id="rate">1×</button><button id="takeover" class="primary">从这里重练</button><button id="leave" title="退出回放" aria-label="退出回放"><i data-icon="close"></i></button>
+ </footer>
+</main>
+<aside id="panel" hidden><div class="panelTitle"><h2></h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div><section id="options"></section></aside>
+<div id="loading">正在载入停车场…</div>
+<script>/*JS*/</script>
+</body></html>

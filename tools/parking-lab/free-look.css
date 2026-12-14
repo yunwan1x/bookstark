@@ -1,0 +1,37 @@
+#viewMenu #headBar #freeLookToggle{width:100%;display:flex;flex:none;margin:0 0 7px;justify-content:flex-start;background:#84f1cb12;padding:0 12px;gap:8px}
+#viewMenu #headBar #freeLookToggle span{color:var(--mint);font-weight:600}
+#freeLookToggle small{color:#b5c2ca;font-size:12px}
+#freeLookToggle kbd{font:500 12px Arial,sans-serif;border:1px solid #fff4;border-radius:5px;padding:2px 5px;margin-left:auto}
+#lookControls{position:absolute;inset:0;z-index:1;pointer-events:none}
+#lookPresets{position:absolute;display:flex;left:50%;bottom:var(--bottom);gap:clamp(3px,.5cqw,9px);transform:translateX(-50%);pointer-events:auto}
+#lookPresets button,#lookPad{background:linear-gradient(145deg,#1a2429e8,#10171cd9);box-shadow:var(--edge);backdrop-filter:blur(10px);touch-action:none;-webkit-touch-callout:none}
+#lookPresets button{width:clamp(62px,6.5cqw,100px);height:clamp(38px,3.1cqw,48px);font-size:clamp(14px,1.13cqw,18px)}
+#lookPresets button[aria-pressed=true]{color:#12211f;background:var(--mint)}
+#app.free-looking:not(.mini) #drive #steering{bottom:calc(var(--bottom) + clamp(38px,3.1cqw,48px) + 6px)}
+#app.mini #lookPresets{left:calc(50% + var(--dial)/2)}
+#lookPad{position:absolute;box-sizing:border-box;width:clamp(88px,min(11.8cqw,24dvh),174px);aspect-ratio:1;right:max(5.5cqw,env(safe-area-inset-right));bottom:calc(var(--bottom) + var(--gear) + 7dvh);border-radius:50%;border:1px solid #d1f3ec96;pointer-events:auto;cursor:move;display:grid;place-items:center}
+#lookPad svg{width:100%;height:100%;fill:none;stroke:#eef3f4;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#lookPad i{position:absolute;display:block;border-radius:50%;width:24%;height:24%;background:var(--mint);box-shadow:0 2px 8px #0004;pointer-events:none}
+#lookPad output{position:absolute;bottom:calc(100% + 8px);font-size:clamp(12px,1.06cqw,17px);font-weight:600;color:white;white-space:nowrap;background:#10171eae;border-radius:3em;padding:4px 10px;pointer-events:none;font-variant-numeric:tabular-nums}
+#lookPad.deflected{border-color:var(--mint)}
+#app.free-looking #world{cursor:move}
+#app.free-looking #viewToggle{color:var(--mint)}
+@container(max-width:960px){
+ #lookPresets button{width:6.5cqw;min-width:41px;height:36px;font-size:13px}
+ #app.mini #lookPresets{left:calc(50% + var(--dial)/2 + 7px)}
+}
+@container(max-width:880px){
+ #app.mini #lookPresets{bottom:calc(var(--bottom) + 58px);left:calc(50% + var(--dial)/2 + 18px)}
+ #lookPad{bottom:calc(var(--bottom) + 118px)}
+}
+@container(max-width:640px){
+ #app.mini #lookPresets{left:calc(50% + 18px)}
+ #app.free-looking:not(.mini) #lookPresets{bottom:calc(var(--bottom) + 58px)}
+ #app.free-looking:not(.mini) #drive #steering{bottom:calc(var(--bottom) + 102px)}
+}
+@media(max-aspect-ratio:6/5){
+ #app.free-looking:not(.mini) #drive #steering{bottom:calc(var(--bottom) + 65px)}
+ #app.free-looking:not(.mini) #lookPresets,#app.free-looking #lookPresets{left:50%;bottom:calc(var(--bottom) + var(--dial) + 2 * var(--pad));gap:5px}
+ #lookPresets button{width:min(17.5cqw,75px);height:38px;font-size:14px}
+ #lookPad{right:max(24px,env(safe-area-inset-right));bottom:calc(var(--bottom) + var(--dial) + 18dvh)}
+}

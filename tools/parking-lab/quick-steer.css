@@ -1,0 +1,54 @@
+/* Compact steering commands are transient. Keep the steering wheel and
+   throttle live while the angle is changing. */
+#quickSteer{
+ position:absolute;right:max(var(--pad),env(safe-area-inset-right));bottom:calc(var(--bottom) + var(--gear) + 26px);
+ width:min(29cqw,436px);min-width:min(314px,100cqw - 2 * var(--pad));z-index:2;
+ color:#f5f8f8;background:linear-gradient(145deg,#1d262bf7,#101719f5);
+ border-radius:20px;box-shadow:var(--edge),0 8px 26px #0005;backdrop-filter:blur(14px);
+ font-size:clamp(14px,1.07cqw,17px);padding:10px 12px;
+}
+#quickSteer button{min-height:37px;border-radius:12px;font-size:inherit}
+#quickSteer [aria-pressed=true]{background:var(--mint);color:#10211e;font-weight:600}
+#quickSteer .quickHead{display:flex;align-items:center;gap:6px}
+#quickSteer #turnSide{width:47%;padding:2px;border:1px solid #ffffff35;border-radius:15px;display:flex;gap:2px}
+#quickSteer [data-side]{flex:1;min-height:32px}
+#quickSteer output{flex:1;text-align:center;font-size:1.15em;font-variant-numeric:tabular-nums;white-space:nowrap}
+#quickSteer #quickClose{width:32px;color:#ccd3d7}
+#quickSteer .quickAmounts{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:9px}
+#quickSteer [data-turn]:not([aria-pressed=true]){background:#ffffff0c;box-shadow:inset 0 0 0 1px #ffffff26}
+#quickSteer .quickEnd{margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:5px}
+#quickSteer .quickEnd button{padding:0 8px;min-height:32px;color:var(--mint);font-size:.92em}
+#quickSteer #releaseTurn{padding-inline:14px;background:#84f1cb18}
+#quickSteer #turnState{color:#b8c7cc;font-size:.87em;padding-left:4px}
+#app #angle[aria-expanded=true]{color:var(--mint)}
+#app #angle[aria-expanded=true]:after{transform:rotate(225deg);margin-top:-2px}
+#app #angle.fixed:before{content:"";width:6px;height:6px;border-radius:100%;background:#f9c472}
+#fovButtons{margin:6px 0 10px}
+#fovButtons button{font-size:13px;min-height:36px}
+@media (max-aspect-ratio:6/5) {
+ #quickSteer{left:50%;transform:translateX(-50%);width:min(400px,100cqw - 2 * var(--pad));right:auto;
+   bottom:calc(var(--bottom) + max(124px,var(--dial)) + var(--pad))}
+}
+@media (max-height:570px) and (orientation:landscape){
+ #quickSteer{min-width:0;width:min(284px,45cqw);padding:7px 9px;bottom:calc(var(--bottom) + 56px);border-radius:15px;font-size:13px}
+ #quickSteer button{min-height:33px}
+ #quickSteer .quickAmounts{margin-top:6px;gap:5px}
+ #quickSteer .quickEnd{margin-top:3px}
+ #quickSteer [data-side]{min-height:28px}
+}
+@media(max-width:360px){#quickSteer{font-size:13px;padding:8px 9px}}
+/* On a short or ultrawide display, leave the right mirror clear. The
+   centred strip fits between the two side panes below the centre mirror. */
+@media(min-aspect-ratio:6/5) and (max-height:808px), (min-aspect-ratio:9/5){
+ #app:has(#glance:not([hidden])) #quickSteer{
+   left:50%;right:auto;bottom:auto;top:calc(var(--pad) + var(--btn) + 8.2cqw + 14px);transform:translateX(-50%)}
+}
+@media(min-aspect-ratio:6/5) and (max-height:970px){
+ #app:has(#glance[data-size="2"]:not([hidden])) #quickSteer{
+   left:50%;right:auto;bottom:auto;top:calc(var(--pad) + var(--btn) + 8.2cqw + 14px);transform:translateX(-50%)}
+}
+@media(max-aspect-ratio:6/5){
+ #app:not(.mini) #quickSteer{bottom:calc(var(--bottom) + 116px)}
+ #app:has(#glance[data-size="2"]:not([hidden])) #quickSteer{
+   bottom:auto;top:calc(var(--pad) + var(--btn) + 16cqw + 4dvh + 15px)}
+}

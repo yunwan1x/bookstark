@@ -1,0 +1,187 @@
+/* The physical controls float over the lower corners. The entire area
+   between them belongs to the car, including the projected steering rim. */
+#app{--pad:clamp(10px,1.45vw,24px);--btn:clamp(40px,3.25vw,52px);--bottom:max(var(--pad),env(safe-area-inset-bottom));--gear:clamp(42px,4cqw,62px);--dial:min(182px,22cqw,32dvh);--ink:#111a1fee;--glass:linear-gradient(135deg,#192328f0,#10161be8);--edge:0 2px 10px #0002,inset 0 0 0 1px #ffffff2c}
+#interior #rim{pointer-events:none}
+#app header{inset:max(var(--pad),env(safe-area-inset-top)) max(var(--pad),env(safe-area-inset-right)) auto max(var(--pad),env(safe-area-inset-left));flex-wrap:nowrap;gap:6px;font-size:clamp(14px,1.12cqw,18px);z-index:2}
+#app header nav{gap:8px;min-width:0}
+#app header .pill,#drive .pill,#app #gears{background:var(--glass);box-shadow:var(--edge);color:#f7f9fa;backdrop-filter:blur(14px)}
+#app header button.pill{height:var(--btn);min-height:var(--btn);font-size:1em;padding:0 1em;gap:.5em}
+#app header button.round{padding:0;flex:none}
+#app header #scenePick{min-width:0}
+#app header #scenePick span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#app header #scenePick b{display:block}
+#viewToggle i:last-child{font-size:.76em}
+#app header #faceFront{position:absolute;left:50%;transform:translateX(-50%);color:var(--mint)}
+#app header button[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--mint);color:var(--mint)}
+#app #menuShade{position:absolute;inset:0;background:#04090d21;z-index:3}
+#app:has(.fly:not([hidden])) header{z-index:4}
+.fly{position:absolute;z-index:4;right:max(var(--pad),env(safe-area-inset-right));top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + 9px);padding:9px;width:min(340px,100cqw - 2 * var(--pad));max-height:calc(100% - var(--btn) - 3 * var(--pad) - 10px);background:#131d22f7;box-shadow:var(--edge),0 12px 40px #0004;backdrop-filter:blur(15px);border-radius:21px;font-size:15px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+#moreMenu #tools{position:static;transform:none;display:grid;grid-template-columns:1fr 1fr;padding:0;gap:5px}
+#moreMenu #tools button{font-size:1em;min-height:46px;border-radius:13px;padding:0 1em;justify-content:flex-start;gap:.66em;background:#ffffff0b;color:inherit}
+#moreMenu #tools button:is(:hover,:focus-visible),#viewMenu button:not(.active,.primary):hover{background:#ffffff1a}
+#moreMenu #tools i{display:inline-flex;color:var(--mint)}
+#moreMenu #tools #fleetBtn,#moreMenu #tools #guide{grid-column:1/-1}
+#moreMenu #tools #fleetBtn{min-height:53px}
+#moreMenu #tools #fleetBtn span{display:inline;font-size:1em}
+#moreMenu #tools #fleetBtn strong{display:block;font-size:.95em;font-weight:500;color:var(--mint);margin-left:auto}
+#moreMenu #tools #guide{justify-content:center;color:#b5c2ca;background:transparent}
+#viewMenu #views,#viewMenu #headBar>.pill{position:static;visibility:visible;width:100%;background:none;box-shadow:none;padding:0;gap:4px;height:auto}
+#viewMenu #views button,#viewMenu #headBar button{flex:1;padding:0 .55em;min-height:42px;border-radius:12px;font-size:14px}
+#viewMenu #headBar{position:static;font-size:14px;margin-top:8px;padding-top:8px;border-top:1px solid #fff2}
+#viewMenu #headBox{position:static;transform:none;max-height:none;width:100%;padding:8px;background:none;box-shadow:none;font-size:14px}
+#viewMenu #headBox .headRow button{flex:0 1 auto;min-height:35px}
+#viewMenu #headBox .headRow{justify-content:space-between}
+#viewMenu #mirrorShortcuts{display:flex;gap:2px;flex:auto}
+#viewMenu #headToggle{min-width:6em}
+#viewMenu #headBox small{display:none}
+#app #zoomActions{top:calc(var(--pad) + var(--btn) + 8px);white-space:nowrap}
+#app #zoomActions button{height:40px}
+#app #drive{position:absolute;inset:auto 0 0;display:block;pointer-events:none;width:auto;height:var(--dock);background:none;backdrop-filter:none;border:0;border-radius:0;padding:0;box-shadow:none}
+#app #drive>div{position:absolute;bottom:var(--bottom);width:auto;gap:0;border:0;pointer-events:auto}
+#app #gears{left:max(var(--pad),env(safe-area-inset-left));border-radius:18px;padding:5px}
+#app #drive #gears button{width:var(--gear);min-height:var(--gear);height:var(--gear);border-radius:13px;font:500 clamp(17px,1.42cqw,22px) Arial,sans-serif;color:#e4e9ec}
+#app #drive #gears .active{color:#10211e;font-weight:700}
+#app #drive #pedals{right:max(var(--pad),env(safe-area-inset-right));gap:10px}
+#app #drive #pedals button{min-height:calc(var(--gear) + 10px);height:auto;width:clamp(81px,8.5cqw,138px);border-radius:18px;font-size:clamp(15px,1.26cqw,20px);background:var(--glass);box-shadow:var(--edge);backdrop-filter:blur(12px);font-weight:600;gap:.75em}
+#app #drive #pedals button:before{content:'';display:block;width:13px;height:18px;border-radius:3px;background:repeating-linear-gradient(90deg,#b5c2ca 0 2px,transparent 2px 5px)}
+#app #drive #pedals [data-action=brake]:before{transform:rotate(90deg)}
+#app #drive #pedals [data-action=gas]{background:linear-gradient(135deg,#1a413bee,#102622f2);color:var(--mint)}
+#app #drive #pedals [data-action=gas]:before{background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 5px)}
+#app #drive #pedals .pressed[data-action=gas]{background:var(--mint);color:#10211e}
+#app #drive #pedals .pressed[data-action=brake]{background:#ffc264;color:#2c1b06}
+#app #drive #pedals .pressed:before{filter:brightness(.2)}
+#app #drive #steering{left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 5px);pointer-events:none}
+#app #wheelValue{pointer-events:auto;gap:0;padding:3px}
+#app #wheelValue button{min-height:38px;min-width:58px;font-size:clamp(14px,1.08cqw,18px);padding:0 .75em;gap:.36em}
+#app #angle:after{content:'';width:5px;height:5px;transform:rotate(45deg);border:solid var(--mint);border-width:1.5px 0 0 1.5px;margin-top:3px}
+#app #centerWheel{background:#84f1cb1c;color:var(--mint)}
+#letGo{margin:3px 0 3px 8px;min-height:32px;color:var(--mint);background:#84f1cb1c;padding:3px 15px}
+#returnMode button{min-height:39px}
+#miniWheel,#dial{touch-action:none;cursor:grab;border-radius:50%;user-select:none;position:relative}
+#world.turning,#miniWheel.turning,#dial.turning{cursor:grabbing}
+#miniWheel{pointer-events:auto;width:var(--dial);height:var(--dial);background:#06090c6e;box-shadow:0 7px 22px #0004,inset 0 0 0 1px #ffffff30}
+#dial:after{display:none}
+.wheelFace,.wheelFace img{width:100%;height:100%;pointer-events:none;display:block}
+.wheelFace:after{content:'';position:absolute;inset:1% 48% auto;height:8%;border-radius:3px;background:var(--mint)}
+#app.mini #drive #steering{left:max(var(--pad),env(safe-area-inset-left));transform:none;bottom:var(--bottom)}
+#app.mini #drive #wheelValue{position:absolute;left:calc(100% + 12px);bottom:calc(var(--gear) + 19px)}
+#app.mini #drive #gears{left:calc(max(var(--pad),env(safe-area-inset-left)) + var(--dial) + 12px)}
+#app.mini:not(.vision) #heightView{top:calc(var(--btn) + 2 * var(--pad))}
+#app:not(.vision) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
+#app:not(.vision) #taskBar,#app:not(.vision) #turnCoach{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
+#app:not(.vision):has(#taskBar:not([hidden]),#shrink:not([hidden])) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 54px)!important}
+#app:not(.out):not(.adjusting):not(.measuring):not(.mark-mode) #viewport{inset:0;height:auto}
+@container(max-width:830px){
+ #app header nav{gap:5px}
+ #app header button.pill{padding:0 .78em}
+ #app header #faceFront{top:calc(100% + 6px)}
+ #app #drive #pedals{gap:6px}
+ #app #drive #pedals button{width:clamp(63px,10cqw,83px);gap:.46em}
+ #app #drive #pedals button:before{display:none}
+ #app #drive #gears button{width:clamp(34px,6cqw,42px)}
+}
+@container(max-width:640px){
+ #app header #seatAdjust span,#app header #viewToggle i:first-child,#app header #scenePick b{display:none!important}
+ #app header #scenePick{padding-inline:.7em}
+ #app header #seatAdjust{width:var(--btn);padding:0}
+ #app header nav:last-child{flex:none}
+ #app header #scenePick span{display:block;font-size:13px}
+ #app header #faceFront{left:0;transform:none}
+ #app #drive #gears button{width:clamp(32px,8.9cqw,42px);min-height:40px;height:40px}
+ #app #drive #pedals button{min-height:50px}
+ #app.mini #drive #gears{left:50%;transform:translateX(-50%)}
+ #app.mini #drive #wheelValue{bottom:calc(100% + 5px);left:0}
+ #app #wheelValue button{min-width:48px;min-height:34px;font-size:13px}
+ #app #pedals{flex-direction:column-reverse}
+ #app #drive #pedals button{width:clamp(67px,19cqw,97px)}
+}
+@media(max-aspect-ratio:6/5){
+ #app{--dial:clamp(108px,min(40cqw,23dvh),220px);--btn:40px;--gear:42px}
+ #app.mini #drive #steering{bottom:var(--bottom);left:var(--pad)}
+ #app.mini #drive #gears{left:calc(var(--pad) + var(--dial) + 12px);transform:none;bottom:calc(var(--bottom) + var(--dial) - 52px)}
+ #app.mini #drive #gears button{width:min(11.4cqw,52px);height:42px}
+ #app.mini #drive #pedals{flex-direction:row}
+ #app.mini #drive #pedals button{width:min(23cqw,106px);min-height:clamp(48px,8vh,72px)}
+ #app.mini.out:not(.vision):not(.measuring):not(.mark-mode) #viewport{bottom:calc(var(--dial) + 2 * var(--pad) + var(--bottom))}
+ #app.mini:not(.out) #zoomActions{top:8px}
+ #app #notice{bottom:calc(var(--dial) + var(--pad) + var(--bottom) + 8px);font-size:13px}
+ #app header #faceFront{top:calc(100% + 10px)}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #app{--btn:36px;--pad:8px;--gear:36px;--dial:min(21cqw,32dvh)}
+ #app #drive #pedals button{min-height:46px}
+ #app #wheelValue button{min-height:32px}
+ #app #drive #steering{bottom:var(--bottom)}
+ #app header #scenePick b{display:none!important}
+ #app .fly{font-size:14px}
+ #app #moreMenu #tools button{min-height:38px}
+}
+#app{isolation:isolate}
+#drivingAids{display:flex;grid-column:1/-1;margin-top:4px;border-block:1px solid #fff2}
+#drivingAids label{flex:auto;justify-content:space-between;gap:9px;border-radius:12px;padding:12px;margin:0;font-size:14px;cursor:pointer}
+#drivingAids input{appearance:none;position:relative;border-radius:22px;width:36px;height:22px;background:#4b585e;margin:0}
+#drivingAids input:before{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;background:#e7edf0;border-radius:50%}
+#drivingAids input:checked{background:var(--mint)}
+#drivingAids input:checked:before{left:17px;background:#10211e}
+@media(min-aspect-ratio:6/5) and (min-width:820px){
+ #app:not(.out):has(#interior:not([hidden])) header nav:last-child{margin-right:12cqw}
+ #app:not(.out):has(#interior:not([hidden])) .fly{right:calc(var(--pad) + 12cqw)}
+}
+@media(max-aspect-ratio:6/5){
+ #app:not(.mini) #drive #gears{left:var(--pad);bottom:var(--bottom)}
+ #app:not(.mini) #drive #pedals{flex-direction:row}
+ #app:not(.mini) #drive #pedals button{width:min(21cqw,110px);min-height:52px}
+ #app:not(.mini) #drive #steering{bottom:calc(var(--bottom) + 65px)}
+ #app.mini #drive #wheelValue{left:50%;transform:translateX(-50%);bottom:calc(50% - 19px)}
+ #app.mini #drive #wheelValue button{font-size:12px;min-width:40px;padding:0 .68em}
+ #app.mini #drive #gears,#app.mini #drive #pedals{left:auto;right:var(--pad)}
+ #app.mini #drive #gears button{width:min(11.4cqw,50px)}
+ #app.mini #drive #pedals button{width:min(23.3cqw,103px)}
+}
+@media(max-width:360px){
+ #app:not(.mini) #drive #pedals button{width:20cqw}
+ #app #drivingAids label{font-size:13px;padding-inline:8px}
+}
+/* One live source per mirror. Only presentation size changes here. */
+#driverFrame{position:absolute;inset:0;pointer-events:none;visibility:hidden}
+#glance{position:absolute;inset:0;pointer-events:none;--side-glass:min(23cqw,43dvh);--inside-glass:28cqw}
+#glance[data-size="2"]{--side-glass:min(29.5cqw,51dvh);--inside-glass:34cqw}
+#glance button{position:absolute;pointer-events:auto;touch-action:none;cursor:zoom-in;padding:0;min-height:0;background:none;border-radius:22% / 29%;width:var(--side-glass);aspect-ratio:179/118;top:56%;transform:translateY(-50%);-webkit-touch-callout:none}
+#glance [data-peek="0"]{left:0}
+#glance [data-peek="2"]{right:0}
+#glance.withCamera [data-peek="2"]{top:39%}
+#glance [data-peek="1"]{width:var(--inside-glass);aspect-ratio:276/65;left:48%;top:12px;transform:translateX(-50%)}
+#mirrorSizes{grid-column:1/-1;display:flex;align-items:center;margin-top:4px;padding:3px 4px 3px 12px;gap:4px}
+#mirrorSizes span{margin-right:auto;font-size:14px}
+#moreMenu #tools #mirrorSizes button{flex:0 1 22%;padding:0 .55em;min-height:36px;justify-content:center;font-size:14px}
+#moreMenu #tools #mirrorSizes button[aria-pressed=true]{background:#84f1cb23;box-shadow:inset 0 0 0 1px #84f1cb6e;color:var(--mint)}
+#app:has(#glance:not([hidden])) :is(#notice,#turnCoach,#taskBar,#hazard){z-index:1}
+#app:has(#glance:not([hidden])) #hazard{top:calc(10cqw + 14px)!important}
+@container(min-width:951px) and (max-width:1150px){
+ #glance [data-peek="1"]{left:43%;width:23cqw}
+ #glance[data-size="2"] [data-peek="1"]{width:28cqw}
+}
+@container(max-width:950px){
+ #glance [data-peek="1"]{left:50%;width:var(--inside-glass);top:calc(var(--btn) + var(--pad) + 6px)}
+ #app:has(#glance:not([hidden])) #hazard{top:calc(10cqw + var(--btn) + var(--pad) + 10px)!important}
+}
+@media(max-aspect-ratio:6/5){
+ #app:not(.out):not(.adjusting):not(.measuring):not(.mark-mode) #viewport,#app #driverFrame{inset:calc(var(--btn) + var(--pad) + 8px) 0 calc(var(--dial) + 2 * var(--pad) + var(--bottom));height:auto}
+ #app #glance{--side-glass:31cqw;--inside-glass:54cqw}
+ #app #glance[data-size="2"]{--side-glass:39cqw;--inside-glass:68cqw}
+ #app #glance [data-peek="1"]{top:3%;left:50%}
+ #app #glance button:not([data-peek="1"]){top:56%}
+ #app #glance[data-size="2"] button:not([data-peek="1"]){top:73%}
+ #app #glance.withCamera[data-size] button[data-peek="2"]{top:39%}
+ #app.vision #fieldControls{bottom:max(calc(var(--dial) + 2 * var(--pad)),calc(var(--dock) + 48px))}
+}
+@media(max-height:430px) and (orientation:landscape){
+ #app .fly{scrollbar-width:thin;scrollbar-color:#ffffff4a transparent}
+ #app #moreMenu #tools{row-gap:3px}
+ #app #moreMenu #tools #fleetBtn,#app #moreMenu #tools #guide{min-height:33px}
+ #app #moreMenu #drivingAids label{padding-block:8px}
+}
+/* On tall phones the lower corners clear the projected rim completely. */
+@media(max-aspect-ratio:3/5){
+ #app #glance[data-size="2"] button:not([data-peek="1"]){top:87.5%}
+}
