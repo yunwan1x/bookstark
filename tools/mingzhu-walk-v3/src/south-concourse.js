@@ -38,7 +38,7 @@ function boardArt(state,minute){
     g.fillStyle='#9fb3b2';g.font='18px sans-serif';g.fillText('合肥南站　游戏时间 '+minute,24,350);g.restore();
   };
 }
-function chair(k,fabric,shade,x,z,length,yaw=0){
+function chair(k,fabric,shade,x,z,length,yaw=0,openSeats){
   const c=Math.cos(yaw),s=Math.sin(yaw);
   const b=(u,y,v,...rest)=>k.box(x+c*u+s*v,y,z-s*u+c*v,...rest,yaw);
   const pad=(u,y,v,...rest)=>k.finishBox(fabric,x+c*u+s*v,y,z-s*u+c*v,...rest,yaw);
@@ -47,8 +47,9 @@ function chair(k,fabric,shade,x,z,length,yaw=0){
   for(const dx of [-length*.39,length*.39])b(dx,.21,0,.13,.42,.57,'#78868b');
   for(let i=0;i<Math.floor(length/.54);i++){
     const u=(i+.5-Math.floor(length/.54)*.5)*.54;
-    pad(u,.46,0,.49,.084,.54,'#687f8a');pad(u,.795,-.245,.49,.59,.091,'#7e959e');
-    b(u-.249,.65,-.035,.036,.028,.43,'#a8b2ad');
+    pad(u,.46,0,.49,.084,.54,openSeats?'#20558c':'#687f8a');pad(u,.795,-.245,.49,.59,.091,openSeats?'#28649e':'#7e959e');
+    if(openSeats)openSeats.push({x:x+c*u,z:z-s*u,yaw});
+    else b(u-.249,.65,-.035,.036,.028,.43,'#a8b2ad');
   }
 }
 function baggage(ctx,root,index){
@@ -192,7 +193,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
   const clockCanvas=k.face(0,10.11,2.192,10.92,4.15,boardArt(railShift(10),clock()),0,true,768);
   guide(17.55,upper+2.89,-26.9,8.5,1.05,'12A　检票口','右侧下行至站台','2F','#38536b');
   guide(-19,upper+2.2,-28.14,7.3,.98,'10A　11A','饮水处 · 10A旁母婴室','2F','#506678');
-  guide(1.2,upper+1.87,-6.23,6.9,.66,'服务台','检票 · 候车 · 换乘','2F','#56736e');
+  guide(0,upper+2.15,-6.23,4.54,.48,'服务台','检票 · 候车 · 换乘','2F','#56736e');
   guide(-18,2.1,23.12,6.9,.66,'自助售票','查询站内动线','1F','#566e70');
   guide(25.26,platform+2.15,-50.02,5.5,.77,'返回候车厅','扶梯及楼梯','1F 站台','#496b67',Math.PI);
   for(const x of [-18,-16.33,-14.66]){
@@ -200,7 +201,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
     k.box(x,1.43,21.43,.71,.58,.045,'#607e88');k.box(x,.85,21.43,.28,.12,.03,'#5b6767');
   }
   const waitingDeck=new T.Group();waitingDeck.position.y=upper;v.root.add(waitingDeck);
-  const waitingSeats=v.kit(waitingDeck);
+  const waitingSeats=v.kit(waitingDeck),restRow=[];
   for(const s of [-1,1]){
     solid(0,s*4.6,.53,18.72,1.18,1.06,3.42,'#93a7a7');
     k.box(s*4.6,1.062,18.72,1.23,.11,3.38,'#4b5e63');
@@ -211,12 +212,30 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
     for(const x of [3.0,6.8,11.8])k.box(s*x,1.09,21.12,.098,1.20,.102,'#829596');
     k.box(s*6.75,1.28,21.12,8.10,.050,.10,'#677b81');
     for(const [x,z] of [[6,-17],[18,-17],[6,-25.8],[18,-25.8],[23,-7.6],[23,-2.31]]){
-      chair(waitingSeats,fabric,shade,s*x,z,4.26,z< -8?0:Math.PI);
+      // Empty east row faces -Z; use the actual cushion centres, not the aisle or an occupied row.
+      chair(waitingSeats,fabric,shade,s*x,z,4.26,z< -8?0:Math.PI,s*x===23&&z===-7.6?restRow:null);
       physical[1].push([s*x-2.13,z-.31,s*x+2.13,z+.34]);
     }
   }
-  solid(1,0,upper+.55,-7.08,5.8,1.10,1.68,'#839a98');
+  // Keep the blue vinyl; all eight shared armrests and seatback caps
+  // join the existing brushed steel batch, within the original east row.
+  const arm=(x,z)=>{
+    k.finishBox(steel,x,upper+.65,z+.035,.038,.028,.43,'#c5cdd0');
+    k.finishBox(steel,x,upper+.47,z+.11,.032,.34,.047,'#adbcc1');
+  };
+  for(const [i,{x,z}] of restRow.entries()){
+    arm(x-.27,z);
+    if(!i)arm(x+.27,z);
+    k.finishBox(steel,x,upper+.364,z,.24,.112,.14,'#81929c');
+    k.finishBox(steel,x,upper+1.086,z+.245,.49,.024,.096,'#c5cdd0');
+  }
+  solid(1,0,upper+.55,-7.08,5.8,1.10,1.68,'#285a7a');
   k.finishBox(quartz,0,upper+1.1,-7.08,5.94,.10,1.82,'#e5ebdf');
+  // 2F inquiry canopy, compressed to the game desk. Public photo: ctdsb.net/c1716_202301/1632712.html
+  for(const x of [-1.95,1.95])k.cyl(x,upper+1.77,-7.08,.18,1.25,.18,'#a5b1b7');
+  k.cyl(0,upper+2.44,-7.08,5.80,.10,1.68,'#e2e7e4');
+  k.cyl(0,upper+2.51,-7.08,5.78,.055,1.66,'#e3ac54');
+  k.cyl(0,upper+2.83,-7.08,5.76,.60,1.64,'#116571');
   for(const x of [-17.5,17.5]){
     solid(1,x,upper+.65,-32.15,8.65,1.30,.9,'#8a9b9d');
     for(let j=-2;j<=2;j++)k.box(x+j*1.57,upper+1.07,-32.12,.95,.23,.89,'#becac4');
@@ -299,6 +318,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
   }),p=walker.p;
   let cabin=null,insideTrain=false,returnedUntil=0,stationTime=0;
   const near=(x,z,d)=>Math.hypot(x-p.x,z-p.z)<d;
+  const openSeat=()=>p.y===upper&&restRow.find(s=>Math.abs(s.x-p.x)<=.27&&s.z-p.z>.53&&s.z-p.z<1.6);
   const boardingCar=()=>surface==='platform'&&p.y>.8&&p.y<1.6&&p.z< -64.94
     ?boardingDoors.findIndex(x=>Math.abs(p.x-x)<1.42):-1;
   const returned=()=>stationTime<returnedUntil;
@@ -341,6 +361,9 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
         }
         return true;
       }
+      if(p.y===upper&&p.seated){walker.place(p.x,p.z-1,p.yaw,p.pitch,upper);return true;}
+      const seat=openSeat();
+      if(seat){walker.place(seat.x,seat.z,seat.yaw,0,upper,true);return true;}
       const arrival=arrivalAction();
       if(arrival){
         if(arrival.key==='exitGate'){
@@ -368,7 +391,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
         cabin.board(boardingCar(),returned()?35:shift.t);insideTrain=true;audio.playDoorChime();
         toast('已登上站场观景车','两节车厢可走动和入座，列车沿站场东侧折返。');
       }
-      if(key==='up'){walker.place(17.6,-26.0,0,0,upper);setSurface('waiting');}
+      if(key==='up'){walker.place(21.6,-26.5,0,0,upper);setSurface('waiting');}
       return true;
     },
     get position(){return insideTrain?cabin.position:walker.position;},
@@ -377,12 +400,15 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
     get compassYaw(){return insideTrain?cabin.compassYaw:p.yaw;},
     get prompt(){
       if(insideTrain)return cabin.prompt;
+      if(p.y===upper&&p.seated)return '起身';
+      if(openSeat())return '坐下候车';
       const arrival=arrivalAction();if(arrival)return arrival.label;
       const key=target();return key==='board'?(canBoard()?'登上 '+String(boardingCar()+1).padStart(2,'0')+' 车':'查看开门状态'):prompts[key]??'';
     },
     get mode(){return insideTrain?cabin.mode:surface==='platform'?'合肥南站 · 1F 站台':p.y>3?'合肥南站 · 2F 候车厅':inArrival()?'合肥南站 · B1 到达层':'合肥南站 · '+orientation;},
     get detail(){
       if(insideTrain)return cabin.detail;
+      if(p.y===upper&&p.seated)return '已入座 · 拖动环顾，按 F 起身。';
       if(surface==='platform')return (returned()?'观景车已回站':shift.phase)+'。01、02 车门可登车。西侧下楼出站，东侧返回候车厅。';
       if(p.y>3)return '查看出发大屏，12A 开始检票时可下到站台。';
       if(inArrival())return '沿到达层导视，前往地铁、南北广场或 P4 网约车区。';
