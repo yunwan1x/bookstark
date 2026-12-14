@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.4"
+VERSION = "3.138.10"
 
 
 def replace_once(content, before, after):
@@ -808,7 +808,9 @@ function K(x,z){
     game = replace_once(game,'7:{stops:Tb,times:[16,15,15,13,16,13],terminal:',
         '7:{stops:Tb,times:[16,15,15,13,16,13,17,15],terminal:')
     game = replace_once(game,'3:{stops:Eb,times:[16,13,14,17],terminal:',
-        '1:{stops:oldTownMetroStops,times:[18,17,15,16,21,17,17],terminal:["合肥南站","大东门"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:swanMetroStops,times:[15,13,19,18,21,16,14,20],terminal:["青龙岗","综保区"],color:line4Colors.display},3:{stops:Eb,times:[15,16,13,14,17,15,14],terminal:')
+        '1:{stops:oldTownMetroStops,times:[18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:swanMetroStops,times:[15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},3:{stops:Eb,times:[15,16,13,14,17,15,14],terminal:')
+    # PuZhen Line 7 train reference: yellow triangular grab handles.
+    game = replace_once(game,'color:14473936,roughness:.36','color:o?0xf1b833:14473936,roughness:.36')
     game = replace_once(game,'let r=Hge(n,t);return r.root.visible=!1',
                         'let r=Hge(n,t);r.passengerInfo=metroDisplay(__mzTHREE,__mzNeighborhoods.materials,r.root);return r.root.visible=!1')
     game = replace_once(game, 'e.add(s);let u=``;return function(e){let{current:t,next:r,direction:a,moving:o,openSide:s}=e',
@@ -860,7 +862,9 @@ let a=Bb(r,finishStation),o=a.box;''')
     game = replace_once(game,'for(let e of[7,3]){let t=e===7?Tb:Eb;', 'for(let e of[7,3,4,2,1]){let t=Pge[e].stops;')
     game = replace_once(game,'(je()?`B3 下行厅`:`B1 站厅`)', '(je()?`B3 下行厅`:metroLevels(se()[ue],ae)[0]+` 站厅`)')
     game = replace_once(game,'je()?`← B3 下行厅 / 换乘`:`←  B1 站厅 / 出站`',
-        'je()?`← B3 下行厅 / 换乘`:`←  `+metroLevels(se()[ue],ae)[0]+` 站厅 / 出站`')
+        'je()?(ae===7?`← 上至 B1 站厅换乘 3 号线`:`← 经 B1 站厅换乘 7 号线`):`←  `+metroLevels(se()[ue],ae)[0]+` 站厅 / 出站`')
+    game = replace_once(game, '繁华大道 · 靠近开放车门可上车，沿楼梯可换乘 7 号线',
+        '繁华大道 · 靠近开放车门上车；换乘 7 号线请上至 B1 站厅')
     game = replace_once(game,'Math.hypot(o9-r[0],s9-r[1])<12)return{index:n,key:t,line:e}',
         'Math.hypot(o9-r[0],s9-r[1])<(e===1?4.5:12))return{index:n,key:t,line:e}')
     game = replace_once(game, "kbt(),mxt(i.find(e=>e.source===`amap/B02270I3Q4`)).catch(()=>{})",
@@ -931,7 +935,7 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
     game = replace_once(game,'Ze()&&Math.abs(v-e*jb)>.98', '!passengerSeat&&Ze()&&Math.abs(v-e*jb)>.98')
     game = replace_once(game,'t.display?.({current:ue,next:ce(e)?e:-1,direction:n,moving:y,openSide:c>.87?n===1?-1:1:0})',
       '''t.display?.({current:ue,next:ce(e)?e:-1,direction:n,moving:y,openSide:c>.87?n===1?-1:1:0});
-      t.passengerInfo(ae,se(),ue,e,y,c>.87&&!y);''')
+      t.passengerInfo(ae,se(),ue,e,y,c>.87&&!y,n);''')
     game = replace_once(game,'T=(b?_b.y:ye?Ob:me)+1.67+r.position.y;',
       'seatEye=passengerSeat?1.24:1.67,T=(b?_b.y:ye?Ob:me)+seatEye+r.position.y;')
     game = replace_once(game,'T-1.67,b?_b.x', 'T-seatEye,b?_b.x')
@@ -1866,6 +1870,13 @@ async function hxt(){''')
     game = install_view_controls(game)
     game_file = RELEASE / "game.js"
     subprocess.run(["node", "--check", "--input-type=module"], input=game, text=True, check=True)
+    # Exterior branding follows the published green/blue design study; the
+    # existing roof shell and surveyed plaza remain untouched.
+    game = replace_once(game, 'D(`#99c654`', 'D(`#bfd650`')
+    game = replace_once(game, 'D(`#1978a3`', 'D(`#279cd4`')
+    game = replace_once(game, 'D(`#d3ded1`', 'D(`#c5e6ec`')
+    game = replace_once(game, 'E.fillText(`活力玩家`,253,254),E.fillText(`社交盒子`,253,292)',
+        'E.fillText(`城市更新`,253,254),E.fillText(`方案模拟`,253,292)')
     game_file.write_text(game)
     if node := shutil.which("node"):
         subprocess.run([node, "--check", str(game_file)], check=True)
@@ -2183,9 +2194,9 @@ def bundle_scenes():
         if name not in roots:
             external.update(deps)
     leaves = {name for name in shared - external if dependencies.get(name) == set()}
-    # Both building-life and street-details consume this helper. Its district
-    # dependency stays shared, so season/clock state has a single owner.
-    leaves.update(n for n in {"street-detail-art.js"} & (shared - external)
+    # Inline small consumer-only helpers while their shared dependencies
+    # (district state and official metro data) keep a single owner.
+    leaves.update(n for n in {"street-detail-art.js","station-wayfinding.js"} & (shared - external)
                   if dependencies[n] <= shared)
     shared.difference_update(leaves)
     combined = RELEASE / "scenes.js"
@@ -2209,7 +2220,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="完善明珠广场站 D1、繁华大道与莲花路过街点、北海路华地润园南门的地面与导览细节。保留全图街边设施、道路服务站、四季寻访和省资源档。",
+        notes="复核明珠广场、繁华大道和合肥南站乘客动线；修正站台换乘导向、标识色和游戏内外边界。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"

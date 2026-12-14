@@ -9,11 +9,11 @@ export const nanyanNorthMetro={name:'南艳湖北',surface:'nanyanNorthStationB'
   keys:['nanyanNorthStationA','nanyanNorthStationB','nanyanNorthStationC','nanyanNorthStationD'],
   exits:[
     ['A','皖投云锦台',true,'始信路东侧 · 石门路北侧 · 无障碍电梯'],
-    ['B','南艳湖公园',true,'石门路步行道 · 公交接驳'],
+    ['B','南艳湖公园',true,'石门路侧 · 游戏步行示意'],
     ['C','佳通轮胎',false,'始信路西侧 · 无障碍电梯'],
     ['D','佳元工业纤维',false,'始信路西侧 · 石门路北侧'],
   ].map(([label,destination,east,hint])=>({key:'nanyanNorthStation'+label,label,destination,east,hint,
-    detail:label==='B'?'出站后沿石门路往东，过清潭路后进入公园。接驳站在石门路步行道旁。':hint+'。再次查询可切换出口。'})),
+    detail:label==='B'?'游戏内可沿石门路步行；公告接驳站名为南艳湖北站东，未核实与 B 口的对应。':hint+'。再次查询可切换出口。'})),
 };
 
 const access=[
@@ -122,7 +122,7 @@ export function nanyanAccess(ctx,parent,ground,solid){
   };
   const pedestrians=cross.map(()=>actor(ctx,root,0));
   return {root,paths,cross,lightSites,seats,
-    views:{nanyanNorthStationB:{label:'南艳湖北站 B 口 · 公园方向',pose:[2211.8,953.4,Math.atan2(2207-2211.8,973.1-953.4)]},
+    views:{nanyanNorthStationB:{label:'南艳湖北站 B 口 · 游戏步行点',pose:[2211.8,953.4,Math.atan2(2207-2211.8,973.1-953.4)]},
       nanyanNorthBus:{label:'南艳湖北站东 · 公交接驳',pose:[2256.5,914.5,1.06]},
       nanyanNorthCross:{label:'清潭路 · 南艳湖人行横道',pose:[2521.2,938.0,Math.PI/2]},
       nanyanNorthPark:{label:'南艳湖 · 清潭路步行入口',pose:[2601.8,929.7,1.54]}},

@@ -10,7 +10,7 @@ export function stationHall(T,materials,parent,makePerson,beep,addBarrier){
   const root=new T.Group();root.name='B1 闸机与候车队列';parent.add(root);
   let floorLabel='B1';
   const floorSigns=[];
-  const gateSign=label=>printBoard({tag:floorLabel+'  ·  站厅',title:label,sub:'乘车码　／　交通卡',color:'#365d59'});
+  const gateSign=label=>printBoard({tag:floorLabel+'  ·  站厅',title:label,sub:'进站先安检，再验票 · 游戏示意',color:'#365d59'});
   const k=landmarkKit(T,materials,root,()=>floor,addBarrier);
   const steel=interiorFinish(T,'steel'),shade=interiorContact(T);
   const wingSteel=interiorFinish(T,'steel',0x62928f);

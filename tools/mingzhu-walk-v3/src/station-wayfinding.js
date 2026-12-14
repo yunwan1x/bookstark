@@ -1,3 +1,4 @@
+import {metroTerminals} from './drive-metro.js';
 export function exitDiagram(exit){
   return (g,w,h)=>{
     g.save();g.scale(w/480,h/320);g.fillStyle='#253e43';g.fillRect(0,0,480,320);
@@ -27,6 +28,12 @@ export function doorSignals(T,root,geometry,doors,playChime){
     if(audible&&head.prev!==null&&t>=16.95&&head.prev<16.95&&t-head.prev<.5&&available)playChime();
     head.prev=t;
   };
+}
+
+export function platformTravelSign(line,route,index,side){
+ const step=route[index+side];
+ const terminal=metroTerminals(line,route,[route[0]?.name,route.at(-1)?.name])?.[side>0?1:0];
+ return {direction:terminal??'',next:step?.name??'',playable:Boolean(step)};
 }
 
 export function platformWayfinding(T,root,geometry,doors){
@@ -73,16 +80,16 @@ export function platformWayfinding(T,root,geometry,doors){
     }
     boards.computeBoundingSphere();
     return (line,name,route,index,color,[hall,platform])=>{
-      const next=route[index+side],end=route[side>0?route.length-1:0];
+      const {next,direction,playable}=platformTravelSign(line,route,index,side);
       g.fillStyle='#e8ece3';g.fillRect(0,0,248,512);
       g.fillStyle=color;g.fillRect(0,0,248,110);
       g.textAlign='left';g.fillStyle='#f7f8ed';g.font='bold 40px sans-serif';g.fillText(line+' 号线',19,53,210);
       g.font='24px sans-serif';g.fillText(platform+' · '+(side>0?'②':'①')+' 站台',19,91);
       g.fillStyle='#304342';g.font='bold 42px sans-serif';g.fillText(name,18,169,212);
       g.fillStyle='#aaaeb1';g.fillRect(18,207,212,2);
-      g.fillStyle='#3b5550';g.font='24px sans-serif';g.fillText(next?'开往':'本方向',18,253);
-      g.font='bold 36px sans-serif';g.fillText(next?end.name:'区间终点',18,302,212);
-      g.font='25px sans-serif';g.fillText(next?'下一站 '+next.name:'请前往对面站台',18,362,212);
+      g.fillStyle='#3b5550';g.font='24px sans-serif';g.fillText(playable?'开往':'本方向 · 游戏',18,253);
+      g.font='bold 36px sans-serif';g.fillText(playable?direction:'游戏区间终点',18,302,212);
+      g.font='25px sans-serif';g.fillText(playable?'游戏下一站 '+next:'现实方向 '+direction,18,362,212);
       g.fillStyle='#405d58';g.fillRect(0,424,248,88);
       g.fillStyle='#e9f1dd';g.font='bold 27px sans-serif';g.fillText(hall+' 上楼换乘',18,480,212);
       texture.needsUpdate=true;

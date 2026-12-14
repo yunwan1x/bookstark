@@ -26,15 +26,15 @@ function gate(k,context) {
     for(let j=0;j<7;j++)k.box(-4.13,.234,v-.126+j*.04,.41,.007,.012,'#777e77');
   }
   k.box(-5.97,.228,4.30,2.68,.014,.055,'#959282');
-  // This is public-area wayfinding, not a replica door or floor assignment.
+  // Fictional game wayfinding; no real building entrance or tenancy claim.
   k.face(-7.79,1.72,.97,.34,.76,(g,w,h)=>{
     g.fillStyle='#334943';g.fillRect(0,0,w,h);
     g.strokeStyle='#8c9e90';g.lineWidth=w*.035;g.strokeRect(w*.05,h*.03,w*.90,h*.94);
     g.fillStyle='#e1e6d7';g.textAlign='center';g.textBaseline='middle';
     g.font='bold '+Math.round(w*.26)+'px "Noto Sans CJK SC",sans-serif';
-    for(const [i,t] of ['社区','阅读','空间'].entries())g.fillText(t,w*.5,h*(.21+i*.18));
-    g.font='600 '+Math.round(w*.165)+'px "Noto Sans CJK SC",sans-serif';
-    g.fillText('默墨书房',w*.5,h*.82,w*.87);
+    for(const [i,t] of ['莲花','社区','北海路'].entries())g.fillText(t,w*.5,h*(.21+i*.19));
+    g.font='600 '+Math.round(w*.145)+'px "Noto Sans CJK SC",sans-serif';
+    g.fillText('游戏导览',w*.5,h*.82,w*.87);
   },0,false,256);
   const guard=seated(0),staff=guard.group;staff.rotation.y=.13;
   staff.position.set(-.45,floor(0,-1.85)+.39,-1.97);root.add(staff);
@@ -166,6 +166,15 @@ function bookCorner(k,{T,root,materials,floor}) {
   }
   k.face(0,2.14,.477,2.26,.32,printBoard({tag:'COMMUNITY LIBRARY',title:'邻里共享书架',sub:'借一本　还一本',color:'#485c50'}));
   k.bench(-2.70,0,1.92);k.planter(2.13,0,1.2,.92,3);
+  // The library directory confirms the street corner, not this model's door.
+  k.face(0,2.68,.52,2.62,.28,(g,w,h)=>{
+    g.fillStyle='#31413c';g.fillRect(0,0,w,h);
+    g.font='700 '+Math.round(h*.39)+'px "Noto Sans CJK SC",sans-serif';g.fillStyle='#dedbd0';
+    g.textAlign='center';g.textBaseline='middle';
+    g.fillText('北海路 · 默墨书房所在街段',w*.5,h*.34,w*.93);
+    g.font='500 '+Math.round(h*.23)+'px "Noto Sans CJK SC",sans-serif';
+    g.fillText('游戏导览  /  不指示真实入口',w*.5,h*.77,w*.91);
+  },0,false,384);
   // The reading corner also holds a children's print display under its eave.
   k.box(0,2.48,.16,2.84,.085,1.03,'#697868',0,-.09);
   k.face(-1.22,1.43,.25,.46,.62,(g,w,h)=>{g.fillStyle='#eee4c9';g.fillRect(0,0,w,h);
@@ -408,13 +417,13 @@ const locations=[
   {key:'arenaHallDoor',name:'奥体中心体育馆 · 连桥观众入口',x:341.10,z:-1967.8,yaw:.194,level:5,spawn:[342.2,-1962.3,-2.948,5],build:arenaPortal},
   {key:'mingzhuFanClass',name:'明珠广场 · 广场扇舞',x:83,z:97,yaw:0,spawn:[83.8,104.7,-3.02],build:fanExercise},
   {key:'mingzhuPigeons',name:'明珠广场 · 池畔鸽群',x:77,z:85.6,yaw:0,spawn:[78.25,91.1,-2.94],build:plazaPigeons},
-  {key:'runyuanParcels',name:'华地润园 · 南门快递柜',x:615,z:-42.5,yaw:.06,spawn:[615.6,-38.25,-3.01],build:parcelLockers},
+  {key:'runyuanParcels',name:'华地润园 · 南门快递柜（游戏布置）',x:615,z:-42.5,yaw:.06,spawn:[615.6,-38.25,-3.01],build:parcelLockers},
   {key:'samsConstruction',name:'山姆西侧 · 住宅建设工地',x:1094,z:122,yaw:Math.PI/2,spawn:[1149.5,139,-1.86],distance:340,build:samsWorksite},
   {key:'mingzhuWaterWalk',name:'明珠广场 · 喷泉观景步道',x:66.8,z:85.8,yaw:.89,spawn:[70.6,89.4,-2.32],build:overlook},
   {key:'mingzhuD1Guide',name:'明珠广场站 · D1 出口导览',x:316.2,z:249.3,yaw:.32,spawn:[316.8,253.2,-2.99],build:d1Corner},
-  {key:'runyuanCharge',name:'华地润园 · 东院充电位',x:762.6,z:-238.2,yaw:0,spawn:[764.1,-231.1,-2.93],build:charging},
-  {key:'runyuanBooks',name:'华地润园 · 邻里共享书架',x:519.1,z:-47.7,yaw:.04,spawn:[519.15,-43.7,3.14],build:bookCorner},
-  {key:'runyuanCourt',name:'华地润园 · 紫藤棋廊',x:612.4,z:-182.1,yaw:-1.05,spawn:[607.9,-178.8,2.21],build:court},
+  {key:'runyuanCharge',name:'华地润园 · 东院充电位（游戏布置）',x:762.6,z:-238.2,yaw:0,spawn:[764.1,-231.1,-2.93],build:charging},
+  {key:'runyuanBooks',name:'华地润园 · 北海路公共街面（邻里书架为场景布置）',x:519.1,z:-47.7,yaw:.04,spawn:[519.15,-43.7,3.14],build:bookCorner},
+  {key:'runyuanCourt',name:'华地润园 · 紫藤棋廊（游戏布置）',x:612.4,z:-182.1,yaw:-1.05,spawn:[607.9,-178.8,2.21],build:court},
   {key:'runyuanGate',name:'华地润园 · 南门门岗（北海路）',x:629.4,z:-35.0,yaw:0,spawn:[630.4,-18.6,-3.08],build:gate},
 ];
 

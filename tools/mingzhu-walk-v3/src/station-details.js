@@ -7,7 +7,7 @@ import {landmarkKit,printBoard} from './landmark-kit.js';
 import {interiorContact,interiorFinish} from './interior-finishes.js';
 import {line4Colors,metroLevels} from './metro-ride.js';
 
-const lineColors={1:'#a5424b',2:'#2368a5',3:'#4c8367',4:line4Colors.sign,7:'#658d69'};
+const lineColors={1:'#a5424b',2:'#2368a5',3:'#4c8367',4:line4Colors.sign,7:'#986900'};
 const museumExit={label:'A',east:true,destination:'文博园西门',hint:'出站后在街区手记开启双馆步行线',detail:'从 A 口出站后向东北走，可到安徽文化博物园西门。街区手记的双馆步行线会接着指路。'};
 const stationName=name=>name.endsWith('站')?name:name+'站';
 
@@ -15,7 +15,7 @@ function routePrint(stops,index,line,hint,[hall,platform]=metroLevels(stops[inde
   return (g,w,h)=>{
     g.save();g.scale(w/800,h/400);
     g.fillStyle='#eaece3';g.fillRect(0,0,800,400);g.fillStyle='#325552';g.fillRect(0,0,800,94);
-    g.fillStyle='#f7f3e9';g.font='bold 44px sans-serif';g.fillText(line+' 号线　乘车指南',27,62);
+    g.fillStyle='#f7f3e9';g.font='bold 44px sans-serif';g.fillText(line+' 号线　游戏停靠图',27,62);
     g.font='20px sans-serif';g.textAlign='right';g.fillText('LINE  '+line,768,59);
     const current=stops[index],start=Math.max(0,Math.min(index-2,stops.length-5)),span=stops.slice(start,start+5);
     const gap=665/Math.max(1,span.length-1);
@@ -77,11 +77,11 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     signs.push([x,hall.face(x,2.91,-.16,5.39,.55,printBoard({tag:'明珠广场站 · B1',title:x<0?'← D1　明珠广场　／　去站台 →':'← 去站台　／　A、B 出口 →',color:'#314943'}),0,true,384)]);
   }
   hall.finish();
-  const northHall=new T.Group();northHall.name='南艳湖北站 · B 口地面接驳图';northHall.visible=false;root.add(northHall);
+  const northHall=new T.Group();northHall.name='南艳湖北站 · 游戏步行示意';northHall.visible=false;root.add(northHall);
   const northKit=landmarkKit(T,materials,northHall,()=>-7);
   northKit.box(-10.4,1.84,-7.24,4.8,1.63,.104,'#62746d');
   northKit.face(-10.4,1.84,-7.177,4.68,1.51,printBoard({tag:'地铁 7 号线 · 南艳湖北站',title:'B 口去南艳湖公园',
-    sub:'石门路公交接驳  →  清潭路过街  →  北岸湿地',color:'#345447',accent:'#e3c769'}),0,true,512);
+    sub:'游戏步行示意 · 公交接驳以实际导向为准',color:'#345447',accent:'#e3c769'}),0,true,512);
   northKit.finish();
   const platform=kit(-13);
   for(const x of [-36,-24,24,39]){

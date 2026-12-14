@@ -1,4 +1,5 @@
-import {metroColors} from './drive-metro.js';
+import {metroFacilities} from './metro-facilities.js';
+import {metroColors,metroCoverage,metroLineIds,metroLineTitle,metroOperatingPath,metroOperatingStations,metroOperatingStopCount,metroReference,metroVerifiedDate,auditedStationFlow} from './drive-metro.js';
 
 // Search (line, stop) pairs. Transfers cost more than traversing the whole
 // playable network, giving a lexicographic order of changes then stops.
@@ -9,7 +10,7 @@ export function metroPath(network,state,target){
   const {line,i,cost,path}=queue.shift(),key=line+'/'+i;
   if(seen.has(key))continue;
   seen.add(key);
-  const list=network.lines.get(line),station=list[i];
+  const list=network.lines.get(line),station=list?.[i];if(!station)continue;
   if(station.name===target)return path;
   for(const id of station.lines)if(id!==line){
    queue.push({line:id,i:network.lines.get(id).indexOf(station),cost:cost+100,path});
@@ -17,7 +18,8 @@ export function metroPath(network,state,target){
   for(const d of [-1,1]){
    const stop=list[i+d];if(!stop)continue;
    const legs=path.slice(),last=legs.at(-1);
-   const segment=last?.line===line?legs.pop():{line,direction:d,from:station.name,towards:list.at(d===1?-1:0).name,count:0};
+   const towards=network.terminals?.get(line)?.[d===1?1:0]??list.at(d===1?-1:0).name;
+   const segment=last?.line===line&&last.direction===d?legs.pop():{line,direction:d,from:station.name,towards,count:0};
    legs.push({...segment,to:stop.name,count:segment.count+1});
    queue.push({line,i:i+d,cost:cost+1,path:legs});
   }
@@ -37,6 +39,7 @@ function badge(line){
 export function metroControls(system,current,choose,reset){
  const el=id=>document.getElementById('metro-'+id);
  const {network,halls,byKey}=system;
+ metroOperatingControls(network);
  const dialog=el('board'),pill=el('open'),input=el('search'),stops=el('stops'),result=el('route'),exits=el('exits');
  let destination='',last='',hidden=true,filter='';
  function showPlan(state){
@@ -54,8 +57,10 @@ export function metroControls(system,current,choose,reset){
   }
   path.forEach((leg,i)=>{
    const row=node('div','','metro-leg');
+   const real=metroOperatingStopCount(leg.line,leg.from,leg.to);
    row.append(badge(leg.line),node('span',(i||state.line!=leg.line?'换乘，':'')+'往 '+leg.towards+' 方向'),node('b',leg.count+' 站 · '+leg.to));
    result.append(row);
+   if(real!==null&&real!==leg.count)result.append(node('p','游戏停靠 '+leg.count+' 站；现实同线 '+real+' 站。'));
   });
  }
  function list(){
@@ -76,6 +81,13 @@ export function metroControls(system,current,choose,reset){
   if(!stops.childElementCount)stops.append(node('p','未找到车站，可换个站名或线路。'));
  }
  function tabs(){
+  const coverage=metroCoverage(network,filter);
+  const view=el('reference');
+  view.hidden=!coverage;
+  if(coverage){
+   view.querySelector('summary').textContent='现实运营 '+coverage.operating+' 站 · 游戏可乘 '+coverage.playable+' 站';
+   view.querySelector('p').textContent=coverage.unbuilt.length?'游戏未建：'+coverage.unbuilt.join('、')+'。不提供游戏乘降或出口。':'';
+  }
   el('lines').replaceChildren();
   for(const id of ['',...network.lines.keys()]){
    const btn=node('button',id?id+' 号线':'全部');
@@ -100,16 +112,27 @@ export function metroControls(system,current,choose,reset){
    const chosen=p.key===state.exit&&state.viaLift===lift;
    btn.disabled=state.aboard;btn.setAttribute('aria-pressed',String(chosen));
    const name=node('b',label(p));
-   const access=lift?'无障碍直梯':'扶梯 · 通道 '+walk+' m';
+   const access=lift?'游戏无障碍直梯':'扶梯 · 游戏通道 '+walk+' m';
    const bus=p.bus?'公交 '+Math.round(Math.hypot(p.bus.spawn[0]-p.x,p.bus.spawn[1]-p.z))+' m':'';
    const extra=[p.local?'骑行 '+p.distance+' m':'',bus].filter(Boolean).join('　');
    const line=node('span',access);if(extra)line.append(node('small',extra));
+   if(p.key==='metroC'&&!lift)line.append(node('small','2026 年 7 月接驳公告列此口'));
+   if((p.key==='metro'||p.key==='metroD1')&&!lift)line.append(node('small','运营方导引：D1 口前往欧风街'));
    btn.append(name,line,node('i',chosen?'✓':'›'));
    btn.onclick=()=>{if(choose(p.key,lift)){last='';dialog.close();}};
    exits.append(btn);
    }
   }
   el('exit-info').textContent=state.aboard?'下车后可选择出口':'选好后，回站厅出口按 F 或点出站';
+  el('facilities').replaceChildren(metroFacilities(state.name,state.line));
+  const detail=el('audit'),audit=auditedStationFlow(state.name,state.line);
+  detail.replaceChildren();detail.hidden=!audit;detail.open=false;
+  if(audit){
+   const steps=node('ol','');
+   for(const step of audit.steps)steps.append(node('li',step));
+   const link=node('a',audit.sourceName);link.href=audit.source;link.target='_blank';link.rel='noopener noreferrer';
+   detail.append(node('summary',audit.title),steps,node('p',audit.verified),node('p',audit.limit),link);
+  }
   input.value='';filter='';tabs();list();showPlan(state);
   dialog.showModal();dialog.scrollTop=0;stops.scrollTop=0;
  }
@@ -141,6 +164,7 @@ export function metroControls(system,current,choose,reset){
  dialog.onclick=e=>{if(e.target===dialog&&!dialog.matches(':hover'))dialog.close();};
  dialog.onclose=()=>{reset();pill.blur();};
  window.addEventListener('keydown',e=>{
+  if(el('live-board').open||document.getElementById('metro-wc-preview')?.open)return;
   if(dialog.open){
    if(e.key==='Escape'){e.preventDefault();dialog.close();}
    if(e.target===input&&e.key==='Enter'&&!e.isComposing){e.preventDefault();stops.querySelector('button')?.click();}
@@ -150,4 +174,92 @@ export function metroControls(system,current,choose,reset){
   e.preventDefault();e.stopImmediatePropagation();open();
  },true);
  return {update,path:(state,target)=>metroPath(network,state,target)};
+}
+
+// Read-only network explorer. The official station sequence is a separate
+// graph: it cannot issue a gameplay travel command or create a portal.
+export function metroOperatingControls(playable){
+ const el=id=>document.getElementById('metro-live-'+id);
+ const board=el('board'),lines=el('lines'),search=el('search'),list=el('list'),route=el('route');
+ const stations=metroOperatingStations(),transfers=[...stations.values()].filter(x=>x.length>1).length;
+ let line='',from='',to='',pick='from',visible=48,sorted=[];
+ const badge=id=>{
+  const s=node('span',id,'live-line');s.style.background=metroColors[id];s.setAttribute('aria-label',metroLineTitle(id));return s;
+ };
+ const fields=()=>[...board.querySelectorAll('[data-pick]')];
+ el('date').textContent=metroVerifiedDate;
+ el('summary').textContent=metroLineIds.length+' 条运营线路 · '+stations.size+' 座站 · '+transfers+' 座换乘站。游戏中可乘 '+playable.stations.size+' 站。';
+ for(const id of ['',...metroLineIds]){
+  const button=node('button',id?metroLineTitle(id):'全网');
+  button.type='button';button.dataset.liveLine=id;button.style.setProperty('--metro-color',metroColors[id]??'#365e55');
+  button.onclick=()=>{line=id;visible=48;search.value='';render();};
+  lines.append(button);
+ }
+ function drawPath(){
+  route.replaceChildren();const path=metroOperatingPath(from,to);
+  route.hidden=!from||!to;if(route.hidden)return;
+  if(!path?.length){route.append(node('p',path?'起点和终点是同一站。':'当前快照没有可以核实的连接。'));return;}
+  const changes=path.length-1,hops=path.reduce((sum,x)=>sum+x.count,0);
+  route.append(node('p','少换乘方案：'+hops+' 站 · '+changes+' 次换乘。仅按站序，不是时刻表。'));
+  for(const [i,leg] of path.entries()){
+   const part=document.createElement('details'),title=document.createElement('summary');
+   const matches=playable.lines.get(leg.line)?.map(s=>s.name)??[];
+   const isModeled=[leg.from,...leg.via].every(s=>matches.includes(s));
+   title.append(badge(leg.line),document.createTextNode((i?'在 '+leg.from+' 换乘':'从 '+leg.from+' 出发')+
+    ' → '+leg.towards+' 方向 · '+leg.count+' 站至 '+leg.to+(isModeled?'':'（含资料站）')));
+   part.append(title,node('p',[leg.from,...leg.via].join(' → ')));route.append(part);
+  }
+ }
+ function select(name){
+  if(pick==='from'){from=name;pick='to';}
+  else{to=name;}
+  render();el('route').scrollIntoView({block:'nearest'});
+ }
+ function render(){
+  for(const b of lines.children)b.setAttribute('aria-pressed',String((b.dataset.liveLine??'')===line));
+  for(const b of fields()){
+   b.querySelector('b').textContent=(b.dataset.pick==='from'?from:to)||'请选择';
+   b.setAttribute('aria-pressed',String(b.dataset.pick===pick));
+  }
+  drawPath();
+  const term=search.value.trim().toLowerCase().replace(/\s/g,'');
+  sorted=(line?metroReference[line]:[...stations.keys()]).filter(name=>{
+   const ids=stations.get(name);
+   const full=(name.endsWith('站')?name:name+'站').toLowerCase();
+   return !term||full.includes(term)||(name==='明珠广场'&&/^莲花路站?$/.test(term))||
+    ids.some(id=>metroLineTitle(id).toLowerCase().includes(term));
+  });
+  el('count').textContent=sorted.length+' 站 · 选'+(pick==='from'?'起点':'终点');
+  list.replaceChildren();
+  for(const name of sorted.slice(0,visible)){
+   const item=node('li',''),button=node('button','');
+   button.type='button';button.dataset.liveStation=name;
+   const here=playable.stations.get(name);
+   const playableLines=(here?.lines??[]).filter(id=>stations.get(name).includes(id));
+   const canPlay=line?playableLines.includes(line):playableLines.length>0;
+   button.append(node('b',name),...stations.get(name).map(badge),node('small',canPlay?'游戏可乘':'仅查资料'));
+   button.onclick=()=>select(name);item.append(button);list.append(item);
+  }
+  if(!sorted.length)list.append(node('li','没有匹配的站点。可清空筛选再试。'));
+  if(sorted.length>visible){
+   const item=node('li',''),more=node('button','继续显示 '+Math.min(48,sorted.length-visible)+' 站');
+   more.type='button';more.onclick=()=>{const top=list.scrollTop;visible+=48;render();list.scrollTop=top;};item.append(more);list.append(item);
+  }
+ }
+ function open(origin=''){
+  if(board.open)return;
+  line='';from=stations.has(origin)?origin:'';to='';pick=from?'to':'from';visible=48;search.value='';
+  render();board.showModal();list.scrollTop=0;
+ }
+ for(const b of fields())b.onclick=()=>{pick=b.dataset.pick;render();search.focus();};
+ search.oninput=()=>{visible=48;render();list.scrollTop=0;};
+ search.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&sorted[0]){e.preventDefault();select(sorted[0]);}};
+ el('reset').onclick=()=>{from=to='';pick='from';render();};
+ el('close').onclick=()=>board.close();
+ document.getElementById('metro-live-station').onclick=()=>{
+  const title=document.getElementById('metro-name').textContent;
+  open(stations.has(title)?title:title.replace(/站$/,''));
+ };
+ document.getElementById('drive-metro-real').onclick=()=>open();
+ return {open};
 }

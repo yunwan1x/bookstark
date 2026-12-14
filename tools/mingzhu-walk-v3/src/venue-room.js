@@ -30,7 +30,7 @@ export const venues=[
  ['eastCampusGym','翡翠湖初中东校区体育馆','gym','校园运动场','羽毛球训练'],
  ['swanCampusHall','天鹅湖校区体育馆','gym','校园球馆','羽毛球场地'],
  ['chapelNorth','欧风街婚礼堂','chapel','花窗礼堂','中央步廊'],
- ['expoEast','原安徽国际会展中心','expo','城市生活展','产品与设计'],
+ ['expoEast','徽园·OKK盒子','okk','徽园·OKK盒子','原安徽国际会展中心 · 方案模拟',true],
  ['mixcEastDoor','合肥万象城','arcade','商业中庭','精品与休闲'],
  ['mingzhuSwissFront','明珠瑞士酒店','hotel','酒店大堂','前台与会客区'],
  ['manxinHotel','欧风街漫心酒店','hotel','会客厅','街区休息室'],
@@ -60,7 +60,7 @@ const palettes={
  heritage:['#61483c','#ddc8a8','#938066'],geology:['#495a62','#d7d3c2','#647b7d'],art:['#914e42','#e4dfcf','#afa696'],factory:['#566460','#c9ab86','#888777'],
  library:['#596b4f','#ddcbb0','#aa9276'],stadium:['#315c59','#c0c9b9','#848f83'],
  chapel:['#88585a','#efe0c3','#b99e86'],hotel:['#745b47','#e5d3b7','#ad9580'],office:['#465f6e','#cdd4d1','#a2a8a6'],gym:['#43725f','#e3d7b2','#b49c77'],
- expo:['#a05e3e','#e0d6be','#999587'],arcade:['#94664d','#e4d9c8','#b9aa96'],market:['#5f7659','#dfd9b6','#a19c85']
+ expo:['#a05e3e','#e0d6be','#999587'],okk:['#285975','#ece4d7','#c9c2b4'],arcade:['#94664d','#e4d9c8','#b9aa96'],market:['#5f7659','#dfd9b6','#a19c85']
 };
 const stock=['#a5604d','#71988b','#d6b37c','#62748b','#ad8e73','#c7bf9d'];
 const smallKinds={dining:'dining',food:'dining',cafe:'cafe',grocery:'grocery',pharmacy:'pharmacy',flowers:'flowers',books:'books',service:'service',salon:'salon'};
@@ -74,8 +74,93 @@ function wallArt(index){
    g.moveTo(0,h*(.38+.11*j));g.bezierCurveTo(w*.34,h*(.15+.09*j),w*.58,h*(.75+.055*j),w,h*(.31+.10*j));
    g.lineTo(w,h);g.lineTo(0,h);g.fill();}g.fillStyle='#f0d6a2';g.beginPath();g.arc(w*(.28+.12*(index%4)),h*.23,h*.10,0,2*Math.PI);g.fill();};
 }
+// AICO's published design-process image shows an exposed high-bay truss,
+// hanging canopies, stepped shop fronts and planted public seating.
+// Build an original, traversable sample bay, not a floor-plan or an image decal.
+function okkPublicBay({T,root,k,board,solid,wood,stone,glass,light,cloth,wide,deep,high,geometry}){
+ const {box:b,rod}=k,frame='#d4d2c7',beam='#dcd9cf',bronze='#b99670';
+ const top=high-.86,net=high-1.62;
+ for(let z=-deep+2;z<deep-1;z+=4.15){
+  rod(-wide+.17,top,z,wide-.17,top,z,.105,beam);
+  rod(-wide+.17,net,z,wide-.17,net,z,.082,frame);
+  for(let j=0;j<12;j++){
+   const x=-wide+.21+j*(wide*2-.42)/12,x2=-wide+.21+(j+1)*(wide*2-.42)/12;
+   rod(x,j%2?top:net,z,x2,j%2?net:top,z,.049,frame);
+  }
+  for(const x of [-wide+1.21,-wide*.61,0,wide*.61,wide-1.21])
+   b(x,top+.132,z,1.25,.055,3.69,'#f7f5e9');
+ }
+ for(const x of [-wide+.44,-wide*.64,-wide*.28,wide*.28,wide*.64,wide-.44]){
+  b(x,top+.19,0,.078,.09,deep*2-.45,beam);
+  if(Math.abs(x)<wide*.45)k.finishBox(light,x,net-.10,0,.046,.042,deep*1.83,'#faf7e8');
+ }
+ // One fabric strip is a small mesh, not a packaged texture. Each fold is a
+ // sampled profile with a nearly horizontal leading edge over a shop window.
+ function canopy(side,z,w,depth,offset=0){
+  const vertices=[],faces=[];
+  for(let i=0;i<=18;i++){
+   const t=i/18,x=side*(wide-.41-depth*t);
+   for(let j=0;j<=6;j++){
+    const across=j/6,y=7.55+offset-2.51*Math.sin(t*Math.PI*.5)+.088*Math.cos(across*Math.PI*6)*Math.sin(Math.PI*t);
+    vertices.push(x,y,z+w*(across-.5));
+    if(i&&j){const a=i*7+j;faces.push(a-8,a-7,a,a-8,a,a-1);}
+   }
+  }
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  g.setIndex(faces);g.computeVertexNormals();geometry.push(g);root.add(new T.Mesh(g,cloth));
+ }
+ for(const side of [-1,1]){
+  for(const [i,z] of [-13,-5.4,2.2,9.8,16.4].entries()){
+   const x=side*(wide-1.29), edge=x-side*.96, warm=i%2?'#e0c5a4':'#f2dfc3';
+   k.finishBox(wood,x+side*.93,2.74,z,.17,5.48,6.76,warm);
+   k.finishBox(wood,x,4.65,z,2.45,1.59,6.76,warm);
+   for(const off of [-3.13,3.13])k.finishBox(wood,x,2.05,z+off,2.25,4.10,.47,warm);
+   for(const off of [-1.91,.56,1.87]){
+    k.finishBox(wood,x+side*.33,.51,z+off,.78,1.02,.71,'#b48c66');
+    b(x+side*.35,1.07,z+off,.84,.08,.77,'#dcc6a3');
+   }
+   // Stepped display/window edge, not a necessary walking path or a claimed
+   // real accessibility feature. The entire main aisle stays at grade.
+   for(let step=0;step<3;step++){
+    k.finishBox(stone,edge-side*(.43-step*.35),.062+step*.072,z,.36,.124+step*.144,6.10,'#c9bdac');
+   }
+   k.finishBox(glass,edge-side*.012,1.73,z,.037,2.93,5.39,'#d7bb95');
+   b(edge-side*.043,3.36,z,.10,.125,5.57,bronze);
+   for(const off of [-2.7,-.91,.92,2.7]){
+    b(edge-side*.044,1.77,z+off,.092,3.13,.06,bronze);
+    b(edge+side*.40,2.88,z+off*.76,.55,.06,.07,'#f8e4bb');
+   }
+   k.finishBox(light,edge-side*.073,3.67,z,.055,.052,5.25,'#fff1d1');
+   const label=['城市展演','文化体验','沿街餐饮','创意零售','社群活动'][side===1?i:(i+2)%5];
+   if(i!==4)board(edge-side*.084,4.01,z,2.45,.57,printBoard({tag:'方案业态',title:label,color:i%2?'#356756':'#294b66'}),-side*Math.PI/2);
+   if(side===1||i%2===0)canopy(side,z,6.17,3.70,i%2?.17:0);
+   solid(x-side*.24,z,3.18,6.78);
+  }
+ }
+ // Preserve the long, column-free sightline with planting and seating at its
+ // sides. The abstract graphic is drawn for the game; no source art is loaded.
+ for(const [i,x,z] of [[0,-4.25,-13],[1,4.35,-10],[2,-4.4,-3],[3,4.38,2.5],[4,-4.27,9.1],[5,4.4,14.4]]){
+  k.planter(x,z,2.24,1.37,413+i);
+  for(const dx of [-.64,.51]){
+   b(x+dx,.98,z,.060,1.17,.060,'#847064');
+   k.leaves(x+dx,1.58,z,1.14,1.04,i*.37+dx);
+  }
+  k.bench(x,z+1.36,2.15);
+ }
+ const mural=(g,w,h)=>{
+  g.fillStyle='#dfd1bd';g.fillRect(0,0,w,h);
+  for(let i=0;i<5;i++){
+   const x=w*(.13+i*.18),y=h*(.43+.11*Math.sin(i*7));
+   g.fillStyle=['#bfd451','#3da5d4','#ded9c5','#689c89','#cca682'][i];g.strokeStyle='#695e50';g.lineWidth=w*.009;
+   g.beginPath();g.moveTo(x-w*.062,y);g.lineTo(x,y-h*.18);g.lineTo(x+w*.062,y);g.lineTo(x+w*.019,y+h*.134);g.lineTo(x-w*.019,y+h*.134);g.closePath();g.fill();g.stroke();
+  }
+ };
+ board(0,5.03,-deep+.27,16.9,2.78,mural);
+ board(0,2.83,-deep+.28,7.80,1.31,printBoard({tag:'原安徽国际会展中心 · 公开改造方案',title:'徽园·OKK盒子',sub:'高跨公共厅 · 示意布局，非开放或竣工指引',color:'#164666',accent:'#b6d448'}));
+}
+
 export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
- const {kind,name,title,subtitle,theme}=entry,shop=!!entry.shop;
+ const {kind,name,title,subtitle,theme}=entry,shop=!!entry.shop,okk=kind==='okk';
  const seed=entry.seed||0,menu=entry.shop?.themeId;
  const kitchen=foodAccess&&restaurantMenu(menu)?mealService({
   wallet:foodAccess.wallet,key:foodSite(entry.shop),menu,name,serving:foodAccess.serving,
@@ -92,14 +177,14 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
   return trays.get(kind);
  }
  const [accent,wall,tile]=palettes[kind]??[theme?.board??'#756451','#e0d4bc','#ad9d88'];
- const wide=shop?4.0:9.2,deep=shop?5.7:13,high=shop?3.45:6.1;
+ const wide=okk?12:shop?4.0:9.2,deep=okk?21:shop?5.7:13,high=okk?10.4:shop?3.45:6.1;
  const scene=new T.Scene();scene.background=new T.Color(wall);
  const camera=new T.PerspectiveCamera(66,1,.055,130),root=new T.Group();scene.add(root);
  const sky=new T.HemisphereLight(0xfff1df,0x887d71,1.75);
  const sun=new T.DirectionalLight(0xfff1d4,1.75);sun.position.set(-5,10,6);scene.add(sky,sun);
  const blocks=[],ownMaterials=new Set(),k=landmarkKit(T,materials,root,()=>0,(x,z,hw,hd)=>blocks.push([x,z,hw,hd]));
  const b=k.box,ball=k.ball,cyl=k.cyl;
- const wood=shop?interiorFinish(T,'laminate'):null;
+ const wood=shop||okk?interiorFinish(T,'laminate'):null;
  const fabric=shop?interiorFinish(T,kind==='dining'?'seatVinyl':'seatWeave'):null;
  const wallTile=shop?interiorFinish(T,'wallTile'):null;
  const kitchenTile=kitchen?interiorFinish(T,'glazedCeramic'):wallTile;
@@ -139,10 +224,10 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  }
  const dark='#454e4c',metal='#7c8682';
  const floorKind=shopFloorFinish(kind);
- const floor=shop?interiorFinish(T,floorKind):null;
+ const floor=okk?interiorFinish(T,'terminalTerrazzo'):shop?interiorFinish(T,floorKind):null;
  const floorColor=floorKind==='ceramics'?'#c4bfb3':floorKind==='warehouseResin'?'#bdc6bf':tile;
  textured(floor,0,-.12,0,wide*2+.18,.22,deep*2+.2,shop?floorColor:tile);
- if(!shop){
+ if(!shop&&!okk){
   const step=2.25;
   for(let n=-Math.floor(wide/step);n<=wide/step;n++)b(n*step,.001,0,.014,.009,deep*2,'#8e8e82');
   for(let n=-Math.floor(deep/step);n<=deep/step;n++)b(0,.001,n*step,wide*2,.009,.014,'#8e8e82');
@@ -211,13 +296,13 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  }
  {
   textured(acoustic,0,high+.05,0,wide*2,.19,deep*2,'#dedbd0');
-  for(let j=-deep+1.55;j<deep;j+=shop?3.5:4.4){
+  if(!okk)for(let j=-deep+1.55;j<deep;j+=shop?3.5:4.4){
    b(0,high-.11,j,wide*2,.19,.20,kind==='factory'||kind==='chapel'?accent:'#a4a59a');
    for(const s of [-1,1])textured(lamp,s*wide*.47,high-.24,j,wide*.55,.07,.20,'#fff3db');
   }
  }
  const panelW=shop?4.55:8.3,panelH=shop?.92:1.63;
- if(!kitchen)board(0,shop?2.46:high-1.15,-deep+.13,panelW,panelH,printBoard({tag:shop?'街区门店':'明珠街区　·　参观导览',title,sub:subtitle,color:accent,accent:'#f0dbaf'}));
+ if(!kitchen&&!okk)board(0,shop?2.46:high-1.15,-deep+.13,panelW,panelH,printBoard({tag:shop?'街区门店':'明珠街区　·　参观导览',title,sub:subtitle,color:accent,accent:'#f0dbaf'}));
  const localGeometry=[];
  function illustrate(ad,x,y,z,w,h){
   const [l,b,r,t]=adUV(ad,h>w);
@@ -226,7 +311,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
   geo.setAttribute('adCycle',new T.Float32BufferAttribute(Array.from({length:4},()=>[0,0,.70,0]).flat(),4));
   const m=new T.Mesh(geo,media.art.material);m.position.set(x,y,z);root.add(m);localGeometry.push(geo);
  }
- if(!shop){
+ if(!shop&&!okk){
   for(const side of [-1,1])for(const z of [-.69,0,.68]){
    const x=side*(wide-.13),cz=z*deep,wz=Math.min(4.25,deep*.31),h=1.17,cy=high-1.63;
    b(x,cy,cz,.10,h+.13,wz+.14,'#6e7d7c');b(x-side*.064,cy,cz,.035,h,wz,'#9eb8b9');
@@ -236,7 +321,14 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  }
  if(shop){const image=campaignForShop(entry.shop);illustrate(image,-wide*.59,1.86,-deep+.18,1.25,.91);illustrate(image,wide*.62,1.86,-deep+.18,1.25,.91);}
  let feature='展廊导览';
- if(kind==='chapel'){
+ if(okk){
+  feature='设计方案说明';root.name='徽园·OKK盒子 · 高跨公共厅';
+  const glass=new T.MeshPhysicalMaterial({color:0xffffff,roughness:.19,metalness:.20,transparent:true,opacity:.47});
+  const cloth=new T.MeshStandardMaterial({color:'#f2e5d0',side:T.DoubleSide,roughness:.76});
+  ownMaterials.add(glass);ownMaterials.add(cloth);
+  okkPublicBay({T,root,k,board,solid,wood,stone:interiorFinish(T,'terminalTerrazzo'),glass,
+   light:interiorLight(T),cloth,wide,deep,high,geometry:localGeometry});
+ }else if(kind==='chapel'){
   feature='花窗与中殿';for(let j=0;j<6;j++)for(const sign of [-1,1]){const x=sign*4.2,z=7-j*2.3;k.bench(x,z,4.1);}
   for(let i=0;i<5;i++)for(const sign of [-1,1]){let z=-9+i*4.5;
    k.rod(sign*8.7,.0,z,sign*8.7,4.9,z,.28,'#bca58b');k.rod(sign*8.7,4.9,z,0,6.02,z,.22,'#cfb291');}
@@ -453,7 +545,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
   g.fillStyle='#223b3e';g.fillRect(0,0,196,196);g.fillStyle=tile;g.fillRect(98-wide*scale,98-deep*scale,wide*2*scale,deep*2*scale);
   g.fillStyle=accent;for(const [px,pz,w,h] of blocks)g.fillRect(98+(px-w)*scale,98+(pz-h)*scale,2*w*scale,2*h*scale);
   g.fillStyle='#176454';g.fillRect(94,94+exit.z*scale,8,8);g.fillStyle='#ffdd74';g.beginPath();g.arc(98+x*scale,98+z*scale,4,0,Math.PI*2);g.fill();}
- return {visit:entry,frame,drawMap,clear,get position(){return [x,z,yaw];},get exits(){return {exit,info,pickup,chairs};},
+ return {visit:entry,mode:okk?name+' · 方案模拟':entry.simulated?name+' · 模拟展厅':undefined,frame,drawMap,clear,get position(){return [x,z,yaw];},get exits(){return {exit,info,pickup,chairs};},
   get shopping(){return !!kitchen?.active;},
   get dining(){return kitchen?{sitting:!!chair,eating:kitchen.eating,order:kitchen.current}:null;},
   get detail(){return kitchen?(chair?(kitchen.current?.served?'F 用餐 · W 起身':'W 起身。') : kitchen.detail):'';},

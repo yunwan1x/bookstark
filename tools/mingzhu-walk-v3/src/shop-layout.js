@@ -63,7 +63,7 @@ const regionalThemes = {
   leiCoffee: ['南巷咖啡', '手冲 · 夜间咖啡座', 'cafe', '#54424f', '#f7e9d9', '#d2a48e', 'ribbon'],
   leiRice: ['老城米香', '糯米糕 · 甜米酒酿', 'food', '#826648', '#fef0d0', '#dfb578', 'paper'],
   leiPottery: ['小窑手作', '陶杯 · 地方手作', 'books', '#48646a', '#f3ebda', '#a4bbaf', 'paper'],
-  runyuanStudy: ['默墨书房', '悦·书房　华地润园 1 号楼 3 层', 'books', '#483837', '#f6ead8', '#c0a176', 'paper'],
+  runyuanStudy: ['默墨书房', '悦·书房　华地润园片区 · 室内为场景示意', 'books', '#483837', '#f6ead8', '#c0a176', 'paper'],
 };
 export const districtShopThemes = Object.fromEntries(
   Object.keys(regionalThemes).map((key,index)=>[key,index+standardThemes.length]));

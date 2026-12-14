@@ -190,7 +190,8 @@ function __mzDoorAction(door){
     const open=trading(phase);
     const lifting=open&&door.shop&&door.shop.service===phase&&vxt/1000-door.shop.lastSample<.3&&door.shop.shutter>.16;
     const ready=open&&!lifting;
-    return {door,ready,phase,prompt:ready?'进入'+door.name:door.name+' · '+(lifting?'开门中':signage[phase])};
+    const label=door.name+(door.kind==='okk'?' · 改造方案':door.simulated?' · 模拟展厅':'');
+    return {door,ready,phase,prompt:ready?'进入'+label:label+' · '+(lifting?'开门中':signage[phase])};
   }
 function __mzStreetTarget(collect){
   const site=Math.abs(a9)<.65&&__mzRegional?.door(o9,s9);
@@ -1114,7 +1115,7 @@ function __mzInitV3() {
     const key=entry.shop?'visit-'+entry.key:entry.key;
     e9[key]=__mzDoors.destinations.get(key);
     const group=key==='visit-runyuanStudy'?residential:key.startsWith('visit-qingyuan')?qingyuanPlaces:key.startsWith('visit-culture')?culturePlaces:key.startsWith('visit-hechai')?hechaiPlaces:key.startsWith('visit-nanyan')?nanyanPlaces:key.startsWith('visit-luogang')?luogangPlaces:key.startsWith('visit-south')?southPlaces:key.startsWith('visit-oldTown')?oldPlaces:venuesGroup;
-    group.append(new Option(entry.name+' · 步行入口',key));
+    group.append(new Option(entry.name+(entry.kind==='okk'?' · 改造方案入口':entry.simulated?' · 游戏展厅入口':' · 步行入口'),key));
   }
   const oldShops=__mzDoors.shops.filter(p=>p.x>5850&&p.x<6700&&p.z< -9447&&p.z> -9690);
   for(const s of oldShops.filter((s,i)=>i%6===0).slice(0,6)){
@@ -1221,7 +1222,7 @@ function __mzInitV3() {
     (x,z)=>footEdges.free(x,z,.18)&&cityBounds(x,z,1)&&__mzDoorClear(x,z,0)&&!__mzAtlas.waterAt(x,z),nhe);
   if(__mzLotusLanding){
     e9.lotusWalkCrossing=__mzLotusLanding.spawn;
-    approachGroup.append(new Option('繁华大道 × 莲花路 · 过街等候区','lotusWalkCrossing'));
+    approachGroup.append(new Option('繁华大道 × 莲花路 · 游戏过街等候区','lotusWalkCrossing'));
   }
   for(const link of __mzWalkLinks.links.filter(link=>link.priority)){
     const key='walk-link-'+link.key,[x,z,yaw]=link.path.at(link.path.length-.19);
@@ -1236,7 +1237,7 @@ function __mzInitV3() {
   for(const [i,site] of __mzDetails.plan.forecourts.entries()){
     const key='hefei-forecourt-'+i,u=6.65,v=9.5,cs=Math.cos(site.yaw),sn=Math.sin(site.yaw);
     e9[key]=[site.x+cs*u+sn*v,site.z-sn*u+cs*v,site.yaw+Math.PI+Math.atan2(u,v)];
-    motorGroup.append(new Option(i===0?'明珠片区 · 路边服务站（样板）':(site.street||'第 '+(i+1)+' 处')+' · 路边服务站',key));
+    motorGroup.append(new Option((i===0?'明珠片区':site.street||'第 '+(i+1)+' 处')+' · 路边服务站（游戏点位）',key));
   }
   const streets=document.createElement('optgroup');streets.label='合肥街巷';
   __mzFill.sites.forEach(([x,z,yaw,name],i)=>{

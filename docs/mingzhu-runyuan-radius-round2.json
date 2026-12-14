@@ -1,0 +1,17 @@
+[
+ {"id":"mallFurongWalk","level":"强","known":"正大集团确认商场在金寨路与芙蓉路交口。","unknown":"仅能定位商场，不证明芙蓉路各门编号、现况及步道接线。","url":"https://www.cpgroup.cn/cmscontent/%E9%90%A9%E6%B6%98%E3%81%87%E5%AF%AE%E2%82%AC%E6%B6%93%E6%AE%80%E9%8D%9A%E5%A0%A3%E5%81%89%E5%A7%9D%EF%BD%85%E3%81%87%E9%AA%9E%E5%9E%AE%E6%BA%80%E9%8D%97%E5%BA%A1%E5%83%B5%E7%BC%81%E8%8A%A5%E6%96%81-%E9%8F%84%E5%BA%A3%E5%BD%94%E9%AA%9E%E5%9E%AE%E6%BA%80%E9%8D%9F%E5%97%97%E6%B9%80%E5%A7%9D%E3%83%A5%E5%8F%86%E9%8F%83%E8%B7%BA%E7%9A%BB%E9%8F%82%E6%8B%8C%E7%B9%98%E9%97%83%EF%BF%BD-1034.html"},
+ {"id":"lotusMetroSignals","level":"限","known":"线路环评确认繁华大道与莲花路交口；游戏使用该路口已有过街模型。","unknown":"现行信号配时、每条横道和无障碍坡道不能从环评确认。","url":"https://m.thepaper.cn/newsDetail_forward_9520138"},
+ {"id":"mingzhuD1Walk","level":"限","known":"公开地图车站资料将D1放在西北侧；有工程站位资料支持路口。","unknown":"D1到欧风街实际连续步道与入口精确落点未逐段核实。","url":"https://zh.wikipedia.org/wiki/%E6%98%8E%E7%8F%A0%E5%B9%BF%E5%9C%BA%E7%AB%99_%28%E5%90%88%E8%82%A5%E5%B8%82%29"},
+ {"id":"node/11164390523","level":"强","known":"运营名为明珠广场站，7号线已开通；公交集团开线消息以C口为接驳环线起终点。","unknown":"工程旧名莲花路不作为现站名；不引用7月试运营班次作当前班次。","url":"https://i.ifeng.com/c/8uNkksEWD32"},
+ {"id":"sams","level":"限","known":"现行地图把山姆合肥经开店标在繁华大道与天都路交口西北角。","unknown":"不能由商场地点点位推断门洞朝向、实时无障碍通道或车库规则。","url":"https://www.amap.com/place/B0JU6ZUKVZ"},
+ {"id":"expoEast","level":"强","known":"经开区确认旧会展中心改造项目定名徽园·OKK盒子；这是金寨路与繁华大道交口西北角的旧馆。","unknown":"未见可确认的正式开业或入口布置；室内展陈和入口保留为游戏模拟。","url":"https://ahsbszb.ahnews.com.cn/pc/con/202608/06/c1148722.html"},
+ {"id":"huiyuanSouth1","level":"强","known":"公开报道可证徽园2024年拆墙透绿后免费开放；不是所有游客只能走原检票门。","unknown":"南1门的具体门柱坐标、夜间通行与园内分馆规则不由此证明。","url":"https://www.thepaper.cn/newsDetail_forward_27248104"},
+ {"id":"mingzhuWorksite","level":"强","known":"总包方披露明珠文体中心中标；2026年12月7日配套工程仍有招标计划。","unknown":"不推断落成、对公众开放、临建位置或工程进度百分比。","url":"https://www.ceec.net.cn/art/2026/2/6/art_11019_2538586.html"},
+ {"id":"way/868838990","level":"限","known":"合肥海洋世界与现行地图的繁华大道321号一致。","unknown":"园区轮廓不等于馆体边界或游客入口，营业安排不作实景标注。","url":"https://www.amap.com/place/B0FFIOZ910"},
+ {"id":"nanyanNorthStationB","level":"强","known":"南艳湖北为7号线运营站；开线资料提及该站公交接驳。","unknown":"不能进一步确认B口精确落点，也不能把南艳湖北站写成南艳湖南站。","url":"https://m.thepaper.cn/newsDetail_forward_33484806"},
+ {"id":"fanhuaXiyou","level":"强","known":"政府采购公告确认繁华大道与习友南路交口东北角有运动场项目。","unknown":"只证路口和项目范围；公告不证明现实车道、过街划线或项目验收。","url":"https://www.ccgp.gov.cn/cggg/dfgg/jzxcs/202609/t20260911_27314037.htm"},
+ {"id":"xiyouSports","level":"待","known":"现有地图标为习友广场南侧篮球场，附近有海恒社区运动场采购项目。","unknown":"未能将招标项目精确对应此地图多边形，也未证实开放。","url":"https://www.ccgp.gov.cn/cggg/dfgg/jzxcs/202609/t20260911_27314037.htm"},
+ {"id":"node/11164390526","level":"强","known":"一六八中学是7号线现有运营站名。","unknown":"站名只证明轨道地标，不证明校门可进，也不校准站口坐标。","url":"https://m.thepaper.cn/newsDetail_forward_33484806"},
+ {"id":"survey/greenway-skate","level":"限","known":"2019年改造报道可证绿轴公园设有滑板、跑酷及球场设施。","unknown":"缺少近期影像，尚未复核滑板场边线、设施数量、现状开放。","url":"https://www.cnr.cn/ah/ygkx/20190506/t20190506_524602826.shtml"},
+ {"id":"lotusSquareAccess","level":"待","known":"在线地点资料可辨莲花路上的莲花广场，仓库有耕耘路绕行线。","unknown":"缺少可靠路口资料核实现实接线、门口与过街。","url":"https://hf.sydc.anjuke.com/cf-zu/dt12115-vi1-kbhp1/"}
+]

@@ -9,16 +9,42 @@
   <div class="metro-body">
     <div class="metro-column">
       <h3>从本站出发<button type="button" hidden id="metro-clear">清除路线</button></h3>
+      <button type="button" id="metro-live-station">查看现实全线网</button>
       <div id="metro-route" aria-live="polite" hidden></div>
       <input type="search" id="metro-search" placeholder="搜索目的站" autocomplete="off" aria-label="搜索目的站">
       <div id="metro-lines" aria-label="筛选线路"></div>
+      <details id="metro-reference" hidden><summary></summary><p></p></details>
       <div id="metro-stops"></div>
     </div>
     <div class="metro-column">
       <h3>本站出口</h3>
       <p id="metro-exit-info"></p>
+      <p id="metro-simulation">站厅、车次和出口通道为游戏模拟，不作现实导航。</p>
+      <details id="metro-audit" hidden></details>
+      <div id="metro-facilities"></div>
       <div id="metro-exits"></div>
     </div>
+  </div>
+</dialog>
+<dialog id="metro-live-board" aria-labelledby="metro-live-title">
+  <header><div><small>核对日期 <time id="metro-live-date"></time></small><h2 id="metro-live-title">合肥轨道 · 现实全线网</h2></div>
+    <button type="button" id="metro-live-close" aria-label="关闭现实线网" autofocus>×</button>
+  </header>
+  <div class="metro-live-body">
+    <p id="metro-live-summary"></p>
+    <div id="metro-live-lines" aria-label="选择现实线路"></div>
+    <div class="metro-live-journey">
+      <button type="button" data-pick="from"><small>起点</small><b>请选择</b></button>
+      <button type="button" data-pick="to"><small>终点</small><b>请选择</b></button>
+      <button type="button" id="metro-live-reset" aria-label="清除起点和终点">清除</button>
+    </div>
+    <div id="metro-live-route" aria-live="polite" hidden></div>
+    <div class="metro-live-stations-head">
+      <input type="search" id="metro-live-search" autocomplete="off" placeholder="搜索现实站名，例如紫庐、合肥西站" aria-label="搜索现实车站">
+      <small id="metro-live-count"></small>
+    </div>
+    <ol id="metro-live-list" aria-label="现实站点与游戏覆盖状态"></ol>
+    <p id="metro-live-note">仅查看公布站序和换乘。不预测时刻、票价或临时封站；资料站不能在游戏里传送、上车或出站。 <a href="https://amap.com/ssr/subway/hefei-3401" target="_blank" rel="noopener noreferrer">线网资料</a></p>
   </div>
 </dialog>
 <div id="entry-lift" hidden aria-live="polite">
@@ -187,6 +213,7 @@
     </div>
     <div id="drive-venues" hidden aria-label="按场馆类型筛选"></div>
     <div id="drive-lines" hidden aria-label="地铁线路"></div>
+    <button type="button" id="drive-metro-real" hidden>查看现实全线网</button>
     <div class="drive-results">
       <small id="drive-count" aria-live="polite"></small>
       <div id="drive-list" aria-label="地点列表"></div>

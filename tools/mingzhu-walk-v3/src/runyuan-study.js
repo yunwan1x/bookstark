@@ -54,7 +54,7 @@ export function runyuanStudy(T,materials,entry,seated,chime){
   for(const x of [-18.52,-12.82])b(x,y+1.38,7.08,2.07,2.76,.11,white);
   b(-16.24,y+2.55,7.08,2.55,.43,.11,white);
   block(glass,-16.25,y+1.11,7.08,2.46,2.22,.038,'#d4dfd9');
-  sign(-12.96,y+1.76,2.99,1.50,.48,n?'2F　继续上楼':'默墨书房　3F','沿左侧楼梯',-Math.PI/2);
+  sign(-12.96,y+1.76,2.99,1.50,.48,n?'场景导览　继续上楼':'默墨书房 · 场景示意','游戏内沿左侧楼梯',-Math.PI/2);
   const count=9,length=front-rear;
   floor(west,rear-1.27,east,rear+.02,y+half,'#b9b2a5');
   for(const side of [0,1]){
@@ -115,7 +115,7 @@ export function runyuanStudy(T,materials,entry,seated,chime){
  for(const [x,z] of [[-6.6,-4.8],[9.3,6.36]]){
   const glow=new T.PointLight(0xffead3,17,10,2);glow.position.set(x,upper+2.53,z);v.root.add(glow);
  }
- sign(-12.00,upper+2.50,2.54,2.40,.57,'默墨书房','借还服务　→　阅览区',-Math.PI/2);
+ sign(-12.00,upper+2.50,2.54,2.40,.57,'默墨书房 · 场景示意','借还服务　→　阅览区',-Math.PI/2);
  sign(6.90,upper+2.33,-12.76,3.46,.76,'静音阅览区','城市与自然　·　文学　·　儿童绘本');
 
  function shelf(x,z,length,index){
@@ -243,7 +243,7 @@ export function runyuanStudy(T,materials,entry,seated,chime){
   }
   walker.look(renderer,aspect,dt);
  }
- const visit={...entry,get name(){return '默墨书房 · '+(p.y>upper-.09?'3F 阅览区':level()+'F 楼梯间');}};
+ const visit={...entry,get name(){return '默墨书房 · 游戏'+(p.y>upper-.09?'阅览区':'楼梯间');}};
  return {visit,scene:v.scene,frame,use,get prompt(){return target()?.label??'';},get position(){return walker.position;},
   get location(){return {floor:level(),elevation:p.y,selected:held?.id,loan:borrowed?.id,seated:p.seated};},
   drawMap(g){venueMap(g,p,p.y>upper-.09?[[-19.5,-12.8,19.5,14,'#7a7464',''],[-13,-10,6,2,'#917960','书架'],

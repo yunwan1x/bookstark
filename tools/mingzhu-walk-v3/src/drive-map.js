@@ -4,7 +4,7 @@ import {streetTenant,plazaTenant} from './tenants.js';
 import {shopStatus} from './shop-counter.js';
 import {catalog,types} from './venue-data.js';
 import {buildingCapacity} from './building-plan.js';
-import {metroNetwork,metroEntries,metroColors,metroPins} from './drive-metro.js';
+import {metroNetwork,metroEntries,metroColors,metroPins,metroCoverage} from './drive-metro.js';
 import {driveCanvas,iconFor,featured} from './drive-map-canvas.js';
 const metres=d=>d>=1000?(d/1000).toFixed(2)+' 公里':Math.round(d)+' 米';
 // Indoor shortcuts share the outside entrance for routing only. Teleportation
@@ -222,8 +222,11 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   filter.classList.toggle('on',filter.value!=='all');
   el('count').textContent=nearby?'此处有 '+rows.length+' 个地点，选择具体入口':!rows.length?(mode==='saved'?'没有匹配的收藏地点':'没有匹配地点，请更换关键词或筛选条件'):
    (q||mode==='saved'||filter.value!=='all'?'找到 '+rows.length+' 个地点':'常用地点与街区')+(allReady?'  ·  '+rows.filter(i=>!plans.get(i.key)?.error).length+' 个可自驾至附近':'  ·  正在计算路线');
-  if(mode==='metro'&&!nearby)el('count').textContent=rows.length?
-   (line?line+'号线':'地铁')+' · '+rows.length+' 站　点选车站可切换入口':'本线路没有匹配站点';
+  if(mode==='metro'&&!nearby){
+   const coverage=metroCoverage(network,line);
+   el('count').textContent=rows.length?(line?line+'号线':'地铁')+' · 游戏地图 '+rows.length+' 站'+
+    (coverage?' / 现实运营 '+coverage.operating+' 站':'')+'　点选车站可切换入口':'本线路没有匹配站点';
+  }
   if(mode==='shops'&&!nearby)el('count').textContent=rows.length+' 处匹配 · 优先显示附近门店 · 可搜街区风格、店名或商品';
   if(mode==='blocks'&&!nearby)el('count').textContent=!buildings()?'正在加载楼宇…':rows.length?'按距离显示 '+rows.length+' 栋 · 可搜路名、楼名或用途':'没有匹配的楼宇';
   if(mode==='venues'&&!nearby){
@@ -316,7 +319,7 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   nearby=rows;refresh();browse(true);
  }
  function tab(next){
-  mode=next;line='';category='';venueBar.hidden=mode!=='venues';lineBar.hidden=mode!=='metro';filter.hidden=mode==='metro'||mode==='blocks'||mode==='shops'||mode==='venues';
+  mode=next;line='';category='';venueBar.hidden=mode!=='venues';lineBar.hidden=mode!=='metro';el('metro-real').hidden=mode!=='metro';filter.hidden=mode==='metro'||mode==='blocks'||mode==='shops'||mode==='venues';
   query.placeholder=mode==='shops'?'搜店名、商品或路名':mode==='venues'?'搜场馆、用途、路名':mode==='blocks'?'搜索路名、楼名或用途':'搜地点、路名或地铁站';
   if(filter.hidden)filter.value='all';
   for(const b of el('quick').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
@@ -343,7 +346,7 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
  dialog.addEventListener('close',()=>{if(dialog.open)return;cancelAnimationFrame(job);index=null;plans.clear();canvas.close();list.replaceChildren();});
  dialog.addEventListener('keydown',e=>{
   e.stopPropagation();
-  if(e.isComposing)return;
+  if(e.isComposing||document.getElementById('metro-live-board').open)return;
   if(e.key==='Escape'&&dialog.classList.contains('browse')&&(compact()||nearby)){
    e.preventDefault();el('back').click();query.blur();return;
   }

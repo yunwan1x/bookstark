@@ -18,10 +18,17 @@ export function venueDoors(T,scene,places,shops,ground,materials,clear,arrivalCl
    const a=yaw+offset,px=x+Math.sin(a)*r,pz=z+Math.cos(a)*r;
    if(accept(px,pz,level))return [px,pz];}
  }
- const markerRoot=new T.Group();const k=landmarkKit(T,materials,markerRoot,()=>0);
- k.box(0,.63,0,.10,1.25,.10,'#525f59');k.box(0,.1,0,.48,.19,.38,'#88887c');
- k.box(0,1.32,0,.77,.75,.094,'#53675f');k.face(0,1.32,.051,.74,.72,printBoard({tag:'VISIT',title:'入口',sub:'入馆参观',color:'#32665a'}),0,true);k.finish();
- for(const [outside,name,kind,title,subtitle] of venues){
+ function makeMarker(simulated=false){
+  const root=new T.Group(),k=landmarkKit(T,materials,root,()=>0);
+  k.box(0,.63,0,.10,1.25,.10,'#525f59');k.box(0,.1,0,.48,.19,.38,'#88887c');
+  k.box(0,1.32,0,.77,.75,.094,'#53675f');
+  k.face(0,1.32,.051,.74,.72,printBoard(simulated?
+   {tag:'游戏场景',title:'改造方案',sub:'游戏入口 · 非现实导航',color:'#715036'}:
+   {tag:'VISIT',title:'入口',sub:'入馆参观',color:'#32665a'}),0,true);
+  k.finish();return root;
+ }
+ const markerRoot=makeMarker();
+ for(const [outside,name,kind,title,subtitle,simulated=false] of venues){
   const p=places[outside];if(!p)continue;const [x,z,yaw,level=0]=p,dx=Math.sin(yaw),dz=Math.cos(yaw);
   const approach=find(x,z,yaw,level,[0,1,2,3.5,5,8,12]);if(!approach)continue;
   let far=2.1;for(let n=.65;n<=9;n+=.65)if(!clear(approach[0]+dx*n,approach[1]+dz*n,level)){far=Math.max(0,n-.85);break;}
@@ -30,10 +37,10 @@ export function venueDoors(T,scene,places,shops,ground,materials,clear,arrivalCl
   let gatePos=find(px,pz,yaw+Math.PI,level,offsets,arrivalClear);
   if(!gatePos){[px,pz]=approach;gatePos=find(px,pz,yaw+Math.PI,level,offsets,arrivalClear);}
   if(!gatePos)continue;
-  const entry={x:px,z:pz,level,yaw,exitYaw:yaw+Math.PI,key:'visit-'+outside,name,title,subtitle,kind,seed:gates.length};
+  const entry={x:px,z:pz,level,yaw,exitYaw:yaw+Math.PI,key:'visit-'+outside,name,title,subtitle,kind,simulated,seed:gates.length};
   if(outside!=='swanTheatre'){
    const labelPos=find(px,pz,yaw+Math.PI*.5,level,[1.50,1.2,1.8,.75])??dest;
-   const marker=markerRoot.clone();marker.rotation.y=yaw+Math.PI;marker.position.set(labelPos[0],ground(...labelPos)+level+.05,labelPos[1]);marker.visible=false;scene.add(marker);entry.marker=marker;
+   const marker=simulated?makeMarker(true):markerRoot.clone();marker.rotation.y=yaw+Math.PI;marker.position.set(labelPos[0],ground(...labelPos)+level+.05,labelPos[1]);marker.visible=false;scene.add(marker);entry.marker=marker;
   }
   index(entry);gates.push(entry);destinations.set(entry.key,[gatePos[0],gatePos[1],Math.atan2(px-gatePos[0],pz-gatePos[1]),level]);
  }

@@ -1048,6 +1048,10 @@ body:has(dialog[open],.dock.open,#journal:not([hidden])) #car-radio,.photo-mode 
 #metro-lines{display:flex;justify-content:space-between;gap:2px;margin:9px 0}
 #metro-board #metro-lines button{flex:1;color:var(--line);white-space:nowrap;font-size:13px;min-height:35px;font-weight:650}
 #metro-board #metro-lines [aria-pressed=true]{background:var(--line);color:white}
+#metro-reference,#metro-simulation{font-size:12px;color:#38615d;line-height:1.45}
+#metro-reference{margin:0 0 8px;padding:5px 8px;border-left:2px solid #976604;background:#fff9e7}
+#metro-reference summary{cursor:pointer}
+#metro-reference p{margin:5px 0 0}
 #metro-board :is(#metro-stops,#metro-exits){max-height:clamp(146px,34dvh,322px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-color:#9cbcb8 transparent}
 #metro-board #metro-stops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
 #metro-board :is(.metro-stop,.metro-exit){display:flex;align-items:center;gap:5px;width:100%;min-height:44px;padding:8px 9px;background:white;text-align:left}
@@ -1075,3 +1079,46 @@ body:has(dialog[open],.dock.open,#journal:not([hidden])) #car-radio,.photo-mode 
 .facility-floors .facility-annex{grid-column:1/-1;background:#224444;color:#fae0a6}
 .facility-floors .facility-annex::after{content:'↗';font-size:17px}
 @media(max-width:370px){.facility-floors button{padding:8px}.facility-floors span{font-size:12px}}
+
+/* The current operating network is a reference panel, separate from play. */
+#metro-live-board{width:min(820px,calc(100vw - 18px));max-height:calc(100dvh - 24px);padding:0;border:0;border-radius:14px;color:#183a3c;background:#f3f6f3;font:inherit;overflow:auto}
+#metro-live-board::backdrop{background:#0f2931a8}
+#metro-live-board header{display:flex;justify-content:space-between;align-items:center;background:#113039;color:#f8fff9;padding:12px 16px;border-bottom:3px solid #deb65e}
+#metro-live-board header small{color:#c1e2d3}
+#metro-live-board h2{margin:2px 0;font-size:clamp(19px,4vw,25px)}
+#metro-live-board button{border:0;border-radius:7px;min-height:37px;background:#e3ece8;color:#153c3a;padding:6px 10px;cursor:pointer;font:inherit}
+#metro-live-board button[aria-pressed=true]{background:var(--metro-color,#1b5b54);color:#fff}
+#metro-live-board #metro-live-close{background:#25454c;color:white;font-size:21px;line-height:1}
+.metro-live-body{padding:12px 15px 15px}
+#metro-live-summary,#metro-live-note{font-size:13px;color:#365853;margin:0 0 8px}
+#metro-live-note{margin:9px 0 0}
+#metro-live-lines{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 10px}
+#metro-live-lines button{font-size:13px;min-height:33px;border-bottom:3px solid var(--metro-color,#385f58)}
+.metro-live-journey,.metro-live-stations-head{display:flex;gap:6px;align-items:center}
+.metro-live-journey button:nth-child(-n+2){flex:1;text-align:left}
+.metro-live-journey small{display:block;font-size:10px;opacity:.89}
+.metro-live-stations-head{margin-top:10px}
+#metro-live-search{flex:1;min-width:0;padding:8px;border:1px solid #acbfba;border-radius:6px;font:inherit;color:#123739;background:#fff;user-select:text}
+#metro-live-count{white-space:nowrap;color:#385952}
+#metro-live-route{margin-top:7px;padding:5px 9px;border-left:3px solid #356e5f;background:#e2eee7}
+#metro-live-route p{margin:3px 0;color:#294b46;font-size:13px}
+#metro-live-route details{margin:6px 0;font-size:13px}
+#metro-live-list{display:block;max-height:min(30dvh,258px);overflow:auto;list-style:none;margin:7px 0 0;padding:0;overscroll-behavior:contain}
+#metro-live-list li{margin:0 0 2px}
+#metro-live-list button{display:flex;align-items:center;gap:5px;width:100%;text-align:left;background:white;padding:6px;min-height:36px}
+#metro-live-list button:hover{background:#e2ece8}
+#metro-live-list button b{margin-right:auto}
+#metro-live-list small{font-size:11px;color:#496761}
+#metro-live-board .live-line{display:inline-flex;justify-content:center;align-items:center;min-width:21px;height:19px;margin-right:3px;padding:0 3px;border-radius:4px;font-size:12px;font-weight:700;color:white}
+#drive-metro-real,#metro-live-station{font-size:13px;min-height:30px}
+#metro-live-station{margin:0 0 6px}
+@media(max-width:560px){#metro-live-board .metro-live-body{padding:10px}#metro-live-board #metro-live-count{white-space:normal;text-align:right;font-size:11px}#metro-live-board #metro-live-list{max-height:26dvh}}
+#metro-board #metro-live-station{width:100%;margin:0 0 7px;padding:6px 9px;min-height:31px;background:#dcebe5;color:#21564a;text-align:left}
+#drive-map #drive-metro-real{border:1px solid #ffffff30;color:#c8f6df;background:#244743;text-align:left;flex-shrink:0}
+#metro-live-note a{color:#15554f;text-decoration:underline}
+
+#metro-audit{margin:6px 0 9px;padding:7px 9px;border-left:3px solid #967333;background:#f1e9d5;color:#24463e;font-size:12px;line-height:1.5}
+#metro-audit summary{cursor:pointer;font-weight:700}
+#metro-board #metro-audit p{margin:5px 0;color:#435c53}
+#metro-audit ol{margin:5px 0;padding-left:20px}
+#metro-audit a{color:#176157;text-decoration:underline}

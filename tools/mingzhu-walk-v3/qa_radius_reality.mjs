@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import {createReadStream, mkdirSync} from 'node:fs';
+import {createServer} from 'node:http';
+import {extname,resolve,sep} from 'node:path';
+const {chromium}=await import(process.env.MZ_PLAYWRIGHT??'playwright');
+const root=resolve(process.argv[2]??'release'),out=resolve(process.argv[3]??'qa-radius-reality');
+mkdirSync(out,{recursive:true});
+const content={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.wasm':'application/wasm','.webp':'image/webp'};
+const server=createServer((req,res)=>{
+ const name=new URL(req.url,'http://localhost').pathname;
+ const file=resolve(root,'.'+(name==='/'?'/index.html':name));
+ if(!file.startsWith(root+sep))return res.writeHead(403).end();
+ const stream=createReadStream(file);
+ stream.once('error',()=>res.writeHead(404).end());
+ stream.once('open',()=>{res.setHeader('Content-Type',content[extname(file)]??'application/octet-stream');stream.pipe(res);});
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;
+try{
+ const args=['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'];
+ if(process.env.MZ_BROWSER_SINGLE==='1')args.push('--single-process','--no-zygote');
+ browser=await chromium.launch({executablePath:process.env.MZ_CHROMIUM,args});
+ const page=await browser.newPage({viewport:{width:960,height:600}});
+ const errors=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.stack);});
+ const origin='http://127.0.0.1:'+server.address().port;
+ await page.addInitScript(()=>localStorage.setItem('mz-render-economy','1'));
+ await page.goto(origin,{waitUntil:'commit'});
+ await page.waitForSelector('#loading-screen.done',{state:'attached',timeout:Number(process.env.MZ_LOAD_TIMEOUT??240000)});
+ console.log('Game loaded');
+ const warp=key=>page.evaluate(key=>{
+  const place=document.getElementById('place');place.value=key;
+  if(place.value!==key)throw Error('Unregistered destination '+key);
+  document.getElementById('go').click();
+ },key);
+ const shot=name=>page.screenshot({path:resolve(out,name+'.png'),timeout:50000});
+ const press=key=>page.keyboard.press(key);
+ const wait=sel=>page.waitForSelector(sel,{timeout:35000});
+ const exp='visit-expoEast';
+ assert.match(await page.locator('#place option[value="'+exp+'"]').textContent(),/徽园·OKK盒子.*改造方案入口/);
+ assert.match(await page.locator('#place option[value="lotusWalkCrossing"]').textContent(),/繁华大道 × 莲花路.*游戏过街等候区/);
+ await warp('expoWest');
+ await shot('01-旧会展中心外观与改造标识');
+ await warp(exp);
+ await page.waitForFunction(()=>document.querySelector('#ride').textContent.includes('徽园·OKK盒子 · 改造方案'),null,{timeout:25000});
+ await shot('02-徽园OKK盒子-游戏方案入口');
+ await press('KeyF');
+ await page.waitForFunction(()=>document.querySelector('#mode').textContent==='徽园·OKK盒子 · 方案模拟',null,{timeout:30000});
+ await shot('03-徽园OKK盒子-高跨公共厅');
+ await page.keyboard.down('KeyW');
+ try{await page.waitForTimeout(2400);}finally{await page.keyboard.up('KeyW');}
+ assert.match(await page.locator('#mode').textContent(),/徽园·OKK盒子.*方案模拟/);
+ await shot('04-两侧铺面与公共步行空间');
+ await warp('metroA');
+ await press('KeyF');
+ await page.waitForTimeout(600);
+ const pill=page.locator('#metro-open');
+ if(!await pill.isVisible())await press('KeyF');
+ await wait('#metro-open:visible');
+ await pill.click({timeout:30000});
+ await wait('#metro-board[open]');
+ const c=page.locator('#metro-exits button[data-exit="metroC"]:not([data-direct])');
+ assert.match(await c.textContent(),/2026 年 7 月接驳公告列此口/);
+ assert.equal(await page.getByText('2026 年 7 月接驳公告列此口',{exact:true}).count(),1);
+ await c.scrollIntoViewIfNeeded();
+ await shot('05-明珠广场站C口接驳依据');
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({test:'runyuan-radius-2',okkDesignPlayable:true,simCrossingLabel:true,cNoticeOnly:true,pageErrors:errors}));
+}finally{
+ await browser?.close();
+ server.close();
+}
