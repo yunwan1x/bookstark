@@ -1,3 +1,4 @@
+import {stationSecurity} from './station-security.js';
 import {advanceGait,characterReach} from './characters.js';
 import {landmarkKit,printBoard} from './landmark-kit.js';
 import {interiorContact,interiorFinish} from './interior-finishes.js';
@@ -90,6 +91,10 @@ export function stationHall(T,materials,parent,makePerson,beep,addBarrier){
     }
   }
   k.finish();
+  // One reusable model in the reused scene. Only verified game layouts opt in.
+  let securityEnabled=false;
+  const security=stationSecurity(T,materials,root,(x,z,hw,hd,h)=>addBarrier(x,z,hw,hd,h,()=>securityEnabled));
+  security.visible=false;
 
   function body(actor,t,x,z,heading,moving,scan,lane){
     actor.group.visible=true;actor.group.position.set(x,floor+.013,z);actor.group.rotation.y=heading;
@@ -153,7 +158,7 @@ export function stationHall(T,materials,parent,makePerson,beep,addBarrier){
       }
     }
   }
-  return {update,setFloor(next){
+  return {update,setSecurity(enabled){securityEnabled=security.visible=!!enabled;},setFloor(next){
     if(floorLabel===next)return;
     floorLabel=next;root.name=next+' 闸机与候车队列';
     for(const {label,repaint} of floorSigns)repaint(gateSign(label));

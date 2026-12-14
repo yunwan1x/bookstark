@@ -32,7 +32,12 @@ const demoPortal=(key,name,street,x,z,yaw,t=18,destination=street)=>Object.freez
  Object.freeze([x,z,yaw]),destination,t]);
 const northYanLakePortal=demoPortal('northYanLakeMetro','北雁湖','习友路',-6600.70,-4672.15,3.139683);
 const honggangPortal=demoPortal('honggangMetro','洪岗','望江西路',370.84,-5939.48,3.022123);
+const xiqilitangPortal=demoPortal('xiqilitangMetro','西七里塘','潜山路',305.44,-8131.59,-1.534013);
+const thirdHospitalPortal=demoPortal('thirdHospitalMetro','市第三医院','宿松路',4099.82,-5595.52,-2.136831);
 const hefeiWestPortal=demoPortal('hefeiWestMetro','合肥西站','潜山路',887.12,-10279.52,-2.178763,18,'潜山路 · 合肥西站片区');
+const haitangPortal=demoPortal("haitangMetro","海棠","蒙城路",4782.66,-12018.93,-1.551834,18,"蒙城路 · 临泉路");
+const yilijingPortal=demoPortal("yilijingMetro","一里井","阜阳路",5676.2,-12077.66,1.668278,18,"阜阳北路 · 临泉路");
+const linghuCampusPortal=demoPortal("linghuCampusMetro","六中菱湖校区","清河路",4063.43,-16779.88,-2.950724,18,"清河路 · 太和路");
 const ziluPortal=Object.freeze(['ziluMetro','紫庐','紫云路',Object.freeze([7143.96,4164.81,-3.139847]),'紫云路 · 庐州大道',17]);
 export const metroInfillPortals=Object.freeze({
  '1':Object.freeze([
@@ -42,11 +47,17 @@ export const metroInfillPortals=Object.freeze({
   Object.freeze(['luogangMetro','骆岗','青海路',Object.freeze([6046.51,-457.31,-1.567971]),'青海路 · 骆岗',17]),
   Object.freeze(['southSquareMetro','南站南广场','站旁支路',Object.freeze([6089.75,-1588.74,-1.615583]),'南站南广场 · 站旁支路',16])
  ]),
+ '2':Object.freeze([xiqilitangPortal]),
  '3':Object.freeze([
   demoPortal('adminCentreMetro','市政务中心','潜山路',457.52,-4704.31,1.599834),honggangPortal,
   demoPortal('nudtMetro','国防科技大学','潜山路',344.27,-6855.45,-1.543559),
-  demoPortal('xiqilitangMetro','西七里塘','潜山路',305.44,-8131.59,-1.534013),
-  demoPortal('nanxinzhuangMetro','南新庄','史河路',279.19,-9199.83,-3.042136),hefeiWestPortal
+  xiqilitangPortal,
+  demoPortal('nanxinzhuangMetro','南新庄','史河路',279.19,-9199.83,-3.042136),hefeiWestPortal,
+  demoPortal("xinghuacunMetro","杏花村","临泉路",1733.31,-11350.24,-2.249039),
+  demoPortal("siquanqiaoMetro","四泉桥","临泉路",2770.77,-11980.74,-3.121742),
+  demoPortal("zhengheMetro","郑河","临泉路",3843.14,-11947.7,0.020188),
+  haitangPortal,
+  yilijingPortal,
  ]),
  '4':Object.freeze([
   northYanLakePortal,
@@ -55,7 +66,17 @@ export const metroInfillPortals=Object.freeze({
   demoPortal('liushutangMetro','柳树塘','习友路',-2718.14,-3654.02,2.647858)
  ]),
  '5':Object.freeze([
-  demoPortal('thirdHospitalMetro','市第三医院','宿松路',4099.82,-5595.52,-2.136831),
+  demoPortal("jiqiaoRoadMetro","汲桥路","汲桥路",3399.36,-17959.52,0.185753),
+  linghuCampusPortal,
+  demoPortal("linghuParkMetro","菱湖公园","丽水路",4160.75,-15335.54,-1.357816),
+  demoPortal("beiwulijingMetro","北五里井","蒙城路",4520.47,-13182.45,-1.352127),
+  haitangPortal,
+  demoPortal("baishuibaMetro","白水坝","蒙城路",4797.79,-11201.64,-1.553689),
+  demoPortal("xinghuaParkMetro","杏花公园","蒙城路",4810.09,-10215.67,-1.734936),
+  demoPortal("sanxiaokouMetro","三孝口","金寨路",4569.79,-9106.31,1.694618),
+  demoPortal("daoxianglouMetro","稻香楼","芜湖路",4386.12,-7809.01,-0.121484),
+  demoPortal("ustcEastMetro","中国科大东区","宿松路",4340.37,-6967.24,1.629026),
+  thirdHospitalPortal,
   demoPortal('xiuningRoadMetro','休宁路','休宁路',3914.04,-4397.55,-.163476),
   demoPortal('lingdatangMetro','凌大塘','南二环路辅路',4656.05,-3968.92,3.079506),
   demoPortal('wanghuWestMetro','望湖城西','庐州大道',5770.22,-3358.61,-.923264)
@@ -65,7 +86,10 @@ export const metroInfillPortals=Object.freeze({
   demoPortal('kaifuTempleMetro','开福寺','望江西路',-4031.55,-5877.21,3.138608),
   demoPortal('mengchengMetro','梦城','望江西路',-2349.71,-5981.44,-3.075024),
   demoPortal('songyinqiaoMetro','松荫桥','怀宁路',-472.06,-6057.96,1.609871),
-  honggangPortal
+  honggangPortal,
+  demoPortal('lujunBingzhongMetro','陆军兵种大学','望江西路',1803.80,-5773.25,3.007393,18,'望江西路 · 东至路'),
+  demoPortal('nanqiliMetro','南七里','望江西路',2897.58,-5699.33,3.033996,18,'望江西路 · 肥西路'),
+  thirdHospitalPortal
  ]),
  '7':Object.freeze([
   Object.freeze(['yaosuMarketMetro','要素大市场','南京路',Object.freeze([5540.47,3190.64,-.07255]),'南京路 · 徽州大道',18]),
@@ -73,6 +97,12 @@ export const metroInfillPortals=Object.freeze({
   ziluPortal,
   Object.freeze(['songshanRoadMetro','嵩山路','紫云路',Object.freeze([8302,4164.36,-3.141593]),'紫云路 · 嵩山路',18]),
   Object.freeze(['heritageHallMetro','省文化和非遗馆','紫云路',Object.freeze([9186.97,4232.99,-.001343]),'紫云路 · 滨湖文化片区',17])
+ ]),
+ 8:Object.freeze([
+  yilijingPortal,
+  demoPortal("xinglinMetro","杏林","阜阳路",5324.48,-13826.7,-1.421354,18,"阜阳北路 · 灵璧路"),
+  demoPortal("luyangZoneMetro","庐阳经开区","阜阳路",4945.55,-16012.76,-1.326853,18,"阜阳北路 · 耀远路"),
+  linghuCampusPortal,
  ]),
  S1:Object.freeze([
   demoPortal('tcmWestMetro','省中医院西区','青阳路',1357.84,-9344.39,1.570052),
@@ -101,7 +131,12 @@ export const metroConcoursePairs=Object.freeze({
  '紫庐':Object.freeze(['1','7']),
  '北雁湖':Object.freeze(['4','6']),
  '洪岗':Object.freeze(['3','6']),
- '合肥西站':Object.freeze(['3','S1'])
+ '合肥西站':Object.freeze(['3','S1']),
+ '西七里塘':Object.freeze(['2','3']),
+ '市第三医院':Object.freeze(['5','6']),
+ '海棠':Object.freeze(['3','5']),
+ '一里井':Object.freeze(['3','8']),
+ '六中菱湖校区':Object.freeze(['5','8'])
 });
 export function metroTransferOptions(name,current,serves){
  const ids=metroConcoursePairs[name],line=String(current);

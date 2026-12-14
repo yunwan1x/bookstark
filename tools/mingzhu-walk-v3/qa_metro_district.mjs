@@ -18,6 +18,9 @@ const instrumented=orig.replace(token,`qaForVisual(yaw,pitch){ve=yaw;_e=pitch;if
  qaLeaveAlign(){pe=-25.6;he=0;me=kb;},
  qaConcourseMark(){pe=-14.8;he=-3.12;me=kb;ve=_e=0;},
  qaName(){return se()[ue]?.name;},
+ qaCheckpoint(name){const group=services?.root.getObjectByName(name);return group?{visible:group.visible,meshes:group.children.map(g=>g.name),clear:Array.from({length:43},(_,i)=>-25.6+i*.25).every(x=>[-.65,0,.65].every(z=>!services.blocks(x,kb,z))),casesBlock:[-1.72,1.72].every(z=>services.blocks(-18.85,kb,z))}:null;},
+ qaCheckpointView(){pe=-24.35;me=kb;he=-2.85;ge=0;ve=1.04;_e=-.075;},
+
  qaOrange(){return metroFleet()?.some(car=>car.root.getObjectByName('4号线 · 活力橙 · 爱心座与车端充电'))??false;},
  get station(){return Ge?`).replaceAll('requestAnimationFrame(q9)','visualNextFrame()')+`
 let visualFrame,visualFreeze=false,visualTimeOffset=0;
@@ -33,6 +36,8 @@ function visualNextFrame(){
 window.railProbe={
  view(x,y,z,yaw,pitch){E9.qaSetView(x,y,z,yaw,pitch);},
  orange(){return E9.qaOrange();},
+ checkpoint(name){return E9.qaCheckpoint(name);},
+ checkpointView(){E9.qaCheckpointView();},
  state(){return E9?.station??null;},
  lifting(){return !!__mzLiftRide;},
  line7(){return Pge[7].stops.map(s=>s.name);},
@@ -55,6 +60,7 @@ window.railProbe={
   }finally{v7.render=render;visualFreeze=false;visualNextFrame();}
  },
  alignExit(){E9.qaLeaveAlign();},
+ resetStationForVisualCheck(){E9.close();},
  // Invoke the same interaction method as F, immediately after the door
  // condition in the same frame. Avoid headless keyboard timing skidding past it.
  boardReal(dir){
@@ -128,7 +134,10 @@ try{
  const five=process.env.MZ_LINE5==='1';
  const six=process.env.MZ_LINE6==='1';
  const s1=process.env.MZ_S1_SOUTH==='1';
- const defaults=process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross&&!five&&!six&&!s1;
+ const grid=process.env.MZ_GRID_CROSS==='1';
+ const security=process.env.MZ_SECURITY_PILOT==='1';
+ const triad=process.env.MZ_NORTH_TRIAD==='1';
+ const defaults=process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross&&!five&&!six&&!s1&&!grid&&!security&&!triad;
  if(defaults){
  await warp('metroA');
  await press('KeyL');
@@ -162,7 +171,7 @@ try{
  }
  const pilot=await page.locator('#place option[value="yaosuMarketMetro"]').count();
  if(process.env.MZ_PILOT_ONLY==='1')assert(pilot,'missing playable pilot');
- const pilotRoundTrip=!!pilot&&!full&&!cross&&!five&&!six&&!s1;
+ const pilotRoundTrip=!!pilot&&!full&&!cross&&!five&&!six&&!s1&&!grid&&!security&&!triad;
  if(pilotRoundTrip){
   assert.equal(await page.evaluate(()=>railProbe.pilotLink()),'南京路人行道');
   // Actions and clocks are the released game. The probe only places the
@@ -229,7 +238,7 @@ try{
   const names=await page.evaluate(()=>railProbe.line(5));
   const stretch=['市第三医院','休宁路','凌大塘','望湖城西','合肥南站'];
   const segment=names.length===5?stretch:stretch.slice(1);
-  assert.deepEqual(names,segment);
+  assert.deepEqual(names.slice(-segment.length),segment);
   await enter('southRailMetro','合肥南站');
   await click('#metro-open');
   await page.getByRole('button',{name:'换乘 5号线',exact:true}).click();
@@ -249,7 +258,7 @@ try{
  if(six){
   const names=await page.evaluate(()=>railProbe.line(6));
   const segment=['北雁湖','开福寺','梦城','松荫桥','洪岗'];
-  assert.deepEqual(names,segment);
+  assert.deepEqual(names.slice(0,segment.length),segment);
   await enter('honggangMetro','洪岗');
   assert.equal(await page.evaluate(()=>railProbe.state().line),3);
   assert.equal(await page.evaluate(()=>railProbe.cross()),6);
@@ -269,7 +278,8 @@ try{
  if(s1){
   const via=['国防科技大学','西七里塘','南新庄','合肥西站'];
   const north=['庐州公园','大杨','岗集'];
-  assert.deepEqual((await page.evaluate(()=>railProbe.line(3))).slice(-4),via);
+  const line3=await page.evaluate(()=>railProbe.line(3));
+  assert.deepEqual(line3.slice(line3.indexOf('洪岗')+1,line3.indexOf('洪岗')+5),via);
   assert.deepEqual(await page.evaluate(()=>railProbe.line('S1')),['省中医院西区','合肥西站',...north]);
   await enter('honggangMetro','洪岗');
   for(const name of via){
@@ -291,8 +301,79 @@ try{
   await press('KeyF');
   await page.waitForFunction(()=>!railProbe.state()&&!railProbe.lifting()&&railProbe.place()==='gangjiMetro',null,{timeout:50000});
  }
+ if(grid){
+  const towards5=['陆军兵种大学','南七里','市第三医院'];
+  const east=await page.evaluate(()=>railProbe.line(6));
+  assert.deepEqual(east.slice(east.indexOf('洪岗')+1,east.indexOf('洪岗')+4),towards5);
+  assert.deepEqual((await page.evaluate(()=>railProbe.line(2))).slice(-2),['十里庙','西七里塘']);
+  await enter('honggangMetro','洪岗');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),6);
+  for(const name of towards5){
+   assert(await page.evaluate(()=>railProbe.boardReal(1)),'Line 6 east boarding towards '+name);
+   assert(await page.evaluate(name=>railProbe.alightReal(name),name),name+' Line 6 arrival');
+   console.log('Line 6 east: '+name);
+  }
+  assert.equal(await page.evaluate(()=>railProbe.cross()),5);
+  assert.equal(await page.evaluate(()=>railProbe.cross()),6);
+  assert.equal(await page.evaluate(()=>railProbe.cross()),5);
+  assert(await page.evaluate(()=>railProbe.boardReal(1)));
+  assert(await page.evaluate(()=>railProbe.alightReal('休宁路')));
+  await page.evaluate(()=>railProbe.alignExit());
+  await press('KeyF');
+  await page.waitForFunction(()=>!railProbe.state()&&!railProbe.lifting(),null,{timeout:45000});
+  await enter('xiqilitangMetro','西七里塘');
+  assert.equal(await page.evaluate(()=>railProbe.state().line),3);
+  assert.equal(await page.evaluate(()=>railProbe.cross()),2);
+  assert(await page.evaluate(()=>railProbe.boardReal(-1)));
+  assert(await page.evaluate(()=>railProbe.alightReal('十里庙')));
+  assert(await page.evaluate(()=>railProbe.boardReal(1)));
+  assert(await page.evaluate(()=>railProbe.alightReal('西七里塘')));
+  assert.equal(await page.evaluate(()=>railProbe.cross()),3);
+  console.log('Line 2 → Line 3 reverse accepted');
+ }
+ if(security){
+  const label='安检区 · 游戏示意';
+  await enter('metroA','明珠广场');
+  const on=await page.evaluate(label=>railProbe.checkpoint(label),label);
+  assert(on?.visible&&on?.clear&&on?.casesBlock,'checkpoint visible, cabinets solid and floor passage not obstructed');
+  assert(on.meshes.includes('安检区 · 传送带与托盘')&&on.meshes.includes('安检区 · 排队栏柱'));
+  await page.evaluate(()=>railProbe.checkpointView());
+  await page.waitForTimeout(350);
+  if(process.env.MZ_SECURITY_SHOT==='1')await shot('明珠广场站-安检样板');
+  console.log('Mingzhu security is visible; central route is clear and cabinets are solid');
+  // This is a visual and collider-isolation test, not a station exit test.
+  await page.evaluate(()=>railProbe.resetStationForVisualCheck());
+  await enter('swanLibrary','图书馆');
+  const off=await page.evaluate(label=>railProbe.checkpoint(label),label);
+  assert(off&&!off.visible&&off.clear,'not duplicated at non-pilot stations');
+  console.log('Checkpoint pilot visible at Mingzhu only, passable and separate from fare gates');
+ }
+ if(triad){
+  const l3=['杏花村','四泉桥','郑河','海棠','一里井'];
+  const l8=['杏林','庐阳经开区','六中菱湖校区'];
+  const l5=['六中菱湖校区','菱湖公园','北五里井','海棠','白水坝','杏花公园','三孝口','稻香楼','中国科大东区','市第三医院'];
+  const rideTo=async (direction,names,label)=>{
+   for(const name of names){
+    assert(await page.evaluate(direction=>railProbe.boardReal(direction),direction),label+' boarding to '+name);
+    assert(await page.evaluate(name=>railProbe.alightReal(name),name),label+' arriving and alighting at '+name);
+    console.log(label+': '+name);
+   }
+  };
+  await page.evaluate(()=>railProbe.resetStationForVisualCheck());
+  await enter('hefeiWestMetro','合肥西站');
+  await rideTo(1,l3,'Line 3 north');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),8);
+  await rideTo(1,l8,'Line 8 north');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),5);
+  await rideTo(-1,['汲桥路'],'Line 5 northern terminus');
+  await rideTo(1,l5.slice(0,4),'Line 5 south');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),3);
+  assert.equal(await page.evaluate(()=>railProbe.cross()),5);
+  await rideTo(1,l5.slice(4),'Line 5 south');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),6,'existing Line 6 connection at 市第三医院');
+ }
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'metro-district',library:defaults,line4Boarded:defaults||six,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,s1South:s1,pageErrors:errors}));
+ console.log(JSON.stringify({test:'metro-district',library:defaults,line4Boarded:defaults||six,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,s1South:s1,gridCross:grid,securityPilot:security,northTriad:triad,pageErrors:errors}));
 }finally{
  await browser?.close();
  server.close();

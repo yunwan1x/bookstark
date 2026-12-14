@@ -130,7 +130,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
   platform.finish();
   const crowd=new T.Group();crowd.name='地铁客流';parent.add(crowd);
   const passengers=platformPassengers(T,crowd,materials,makePerson,doors);
-  const concourse=stationHall(T,materials,root,makePerson,playGate,(x,z,hw,hd,h)=>blocked.push({x,z,y:-7,hw,hd,h}));
+  const concourse=stationHall(T,materials,root,makePerson,playGate,(x,z,hw,hd,h,active)=>blocked.push({x,z,y:-7,hw,hd,h,active}));
   const circulation=stationCirculation(T,materials,root,makePerson);
   const lift=stationLift(T,materials,parent,makePerson,playChime);
   const transferSigns=new Map();
@@ -148,7 +148,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
         signs.face(-21.1,2.7,-3.25,3.15,.78,printBoard({tag:hallFloor+' 站厅',title:`换乘 ${metroLineTitle(target)} →`,color}),-Math.PI/2,true,384);
         signs.finish();transferSigns.set(key,group);
     }
-    for(const [name,signs] of transferSigns)signs.visible=target>0&&name===key;
+    for(const [name,signs] of transferSigns)signs.visible=!!target&&name===key;
   }
   const showSignal=doorSignals(T,root,materials.unit,doors,playChime);
   function station(line,route,index){
@@ -163,7 +163,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     activeExits=system?.guide(stop.name,activeExits)??activeExits;
     root.name=name+' · 乘客服务';
     directionBoards(line,name,route,index,lineColors[line]??lineColors[7],floors);
-    concourse.setFloor(hallFloor);circulation.setFloors(floors);lift.setFloors(floors);
+    concourse.setFloor(hallFloor);concourse.setSecurity(isMingzhu);circulation.setFloors(floors);lift.setFloors(floors);
     const streetExit=stop.exits?.find(item=>item.key===stop.surface);
     const brief=isMingzhu?'D1  明珠广场、欧风街':isMuseum?'A 口前往文博园西门':
       streetExit?streetExit.label+' 口  '+streetExit.destination:'随站厅标识出站';
@@ -189,7 +189,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
   const near=(x,y,z)=>Math.abs(y+7)<.25&&x>=-23.35&&x<=-20.44&&z>=-6.48&&z<-4.70;
   const label=x=>x<-21.86?'查询出口':'查询线路';
   const transferNear=(x,y,z)=>Math.abs(y+7)<.25&&Math.abs(x+14.8)<1.9&&z>-4.4&&z<-1.9;
-  return {root,crowd,lift,near,train,label,transfer,station,transferNear,seatClaims:passengers.seats,hall:concourse.update,circulation:circulation.update,blocks:(x,y,z)=>blocked.some(b=>Math.abs(b.y-y)<.3&&Math.abs(b.x-x)<b.hw+.18&&Math.abs(b.z-z)<b.hd+.18),
+  return {root,crowd,lift,near,train,label,transfer,station,transferNear,seatClaims:passengers.seats,hall:concourse.update,circulation:circulation.update,blocks:(x,y,z)=>blocked.some(b=>(!b.active||b.active())&&Math.abs(b.y-y)<.3&&Math.abs(b.x-x)<b.hw+.18&&Math.abs(b.z-z)<b.hd+.18),
     consult(x,toast){if(label(x)==='查询出口'){
       exitPage=(exitPage+1)%activeExits.length;const stop=activeExits[exitPage];drawExit(exitDiagram(stop));
       const title=(stop.label==='地面'?'地面出口':stop.label+(/^[A-Z0-9]+$/.test(stop.label)?' 口':''))+' · '+stop.destination;

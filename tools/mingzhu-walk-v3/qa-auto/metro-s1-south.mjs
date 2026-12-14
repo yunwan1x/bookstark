@@ -17,14 +17,14 @@ const stations={
 };
 const westName='合肥西站';
 const routes={3:{stops:metroInfillStops(3)},S1:{stops:metroInfillStops('S1')}};
-assert.deepEqual(routes[3].stops.map(x=>x.name).slice(1),metroReference[3].slice(17,22));
+assert.deepEqual(routes[3].stops.map(x=>x.name).slice(1,6),metroReference[3].slice(17,22));
 assert.deepEqual(routes.S1.stops.map(x=>x.name),metroReference.S1.slice(0,5));
 assert.deepEqual(metroPortalOrder(routes),[3,'S1']);
 assert.equal(metroInfillTimings('S1').slice(1).length,routes.S1.stops.length-1);
-assert.equal(metroInfillPortals[3].at(-1),metroInfillPortals.S1[1],westName+' uses one portal');
+assert.equal(metroInfillPortals[3].find(row=>row[1]===westName),metroInfillPortals.S1[1],westName+' uses one portal');
 assert.equal(metroConcourseTransfer(routes,westName,3),'S1');
 assert.equal(metroConcourseTransfer(routes,westName,'S1'),'3');
-assert.equal(metroConcourseTransfer(routes,'西七里塘',3),0,'No partial Line 2 transfer');
+assert.equal(metroConcourseTransfer(routes,'西七里塘',3),0,'Still require an actual Line 2 stop before transfer');
 const entries=metroInfillSurface().filter(row=>Object.hasOwn(stations,row[1]));
 assert.deepEqual(entries.map(row=>row[1]).sort(),Object.keys(stations).sort());
 await auditMetroSurface(entries,stations);
