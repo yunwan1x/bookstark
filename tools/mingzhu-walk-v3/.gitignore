@@ -1,0 +1,13 @@
+/release/
+/.package-*/
+/bookstark-mingzhu-walk-*.zip
+/qa-stroll/
+/qa-auto/*.jpg
+/qa-auto/*.log
+/qa-auto/*.json
+!/qa-auto/building-survey.json
+!/qa-auto/retail-survey.json
+!/qa-auto/campus.json
+!/qa-auto/stations.json
+!/qa-auto/shop-views.json
+/.venv/

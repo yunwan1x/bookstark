@@ -1,0 +1,221 @@
+<button type="button" id="metro-open" hidden aria-haspopup="dialog" aria-controls="metro-board">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14M8 18l-3 4m11-4 3 4M8 14h2m4 0h2M12 3v8"/></svg>
+  <span>乘车指南</span><kbd>N</kbd>
+</button>
+<dialog id="metro-board" aria-labelledby="metro-name">
+  <header><div><small id="metro-desc"></small><h2 id="metro-name"></h2></div>
+    <button type="button" id="metro-close" aria-label="关闭乘车指南" autofocus>×</button>
+  </header>
+  <div class="metro-body">
+    <div class="metro-column">
+      <h3>从本站出发<button type="button" hidden id="metro-clear">清除路线</button></h3>
+      <div id="metro-route" aria-live="polite" hidden></div>
+      <input type="search" id="metro-search" placeholder="搜索目的站" autocomplete="off" aria-label="搜索目的站">
+      <div id="metro-lines" aria-label="筛选线路"></div>
+      <div id="metro-stops"></div>
+    </div>
+    <div class="metro-column">
+      <h3>本站出口</h3>
+      <p id="metro-exit-info"></p>
+      <div id="metro-exits"></div>
+    </div>
+  </div>
+</dialog>
+<div id="entry-lift" hidden aria-live="polite">
+  <div class="lift-leaf"></div><div class="lift-leaf"></div>
+  <div class="lift-board"><strong></strong><b></b><small></small></div>
+</div>
+<div id="air-links" hidden role="group" aria-label="骆岗机场快捷通道">
+  <button type="button" data-air="lounge">候机厅</button><button type="button" data-air="passenger">乘机观景</button><button type="button" data-air="pilot">驾驶飞机</button><button type="button" id="t2-flights" data-air="board" hidden>航班与楼层</button>
+</div>
+<div id="travel-hud" hidden><span><strong id="travel-place"></strong><small id="travel-progress"></small></span><button id="travel-stop" type="button">停止</button></div>
+<div class="hud-pill" id="campus-timing" hidden></div>
+<div id="bus-journey" hidden>
+  <button class="dock-toggle" type="button" id="bus-journey-toggle" aria-controls="bus-journey-stops" aria-expanded="false"></button>
+  <button class="dock-toggle" type="button" id="bus-seat" hidden title="坐下或起身（X）">坐下</button>
+  <div id="bus-journey-stops" aria-label="选择下车站点" hidden></div>
+</div>
+<div id="nanyan-kicks" class="hud-pill" hidden>
+  <span id="nanyan-kicks-label" role="status"></span>
+  <div id="nanyan-power" aria-label="射门力度" hidden><span id="nanyan-power-fill"></span></div>
+</div>
+<div id="nanyan-aim" aria-hidden="true"></div>
+<div class="spot-prompt" id="street-prompt" aria-live="polite">
+  <select id="mallElevator" aria-label="正大广场电梯选层" hidden>
+    <option value="" selected disabled>观光电梯 · 选择楼层</option>
+    <option value="0">1F　中庭礼宾</option><option value="1">2F　玻璃栈道</option>
+    <option value="2">3F　亲子零售</option><option value="3">4F　游乐美食</option>
+    <option value="4">5F　风味餐厅</option><option value="5">6F　特色餐饮</option>
+    <option value="6">7F　中影影城</option>
+  </select>
+  <button id="indoor-prompt" type="button" hidden></button>
+  <button id="hail" type="button" hidden>拦车 G</button>
+  <button id="nearby-prompt" type="button" title="按 Tab 切换附近目标" hidden></button>
+  <span id="arrival-hint" hidden>WASD 移动 · 拖动看街景 · F 上车</span>
+</div>
+<div id="street-target" aria-hidden="true" hidden></div>
+
+<section class="journal" id="journal" aria-label="街区手记" hidden>
+  <div class="journal-heading">
+    <b>街区手记</b>
+    <span class="journal-count"></span>
+    <button type="button" id="journal-close" aria-label="收起街区手记">×</button>
+  </div>
+  <div class="journal-tabs" id="journal-tabs" aria-label="手记分类">
+    <button type="button" data-tab="places" aria-pressed="true">街角</button>
+    <button type="button" data-tab="walks" aria-pressed="false">步行线</button>
+    <button type="button" data-tab="exhibits" aria-pressed="false">馆藏</button>
+    <button type="button" data-tab="photos" aria-pressed="false">相册</button>
+  </div>
+  <div id="journal-list" class="journal-list"></div>
+</section>
+
+<div class="photo-tools" id="photo-tools" aria-label="相机">
+  <button id="photo-view" type="button">视角</button>
+  <button id="photo-exit" type="button">退出</button>
+  <button id="photo-capture" type="button">拍摄</button>
+  <button id="photo-gallery" type="button">相册</button>
+  <span id="photo-ready" role="status">按 Enter 拍摄</span>
+</div>
+<div id="photo-preview" class="photo-preview" role="dialog" aria-modal="true" aria-label="街景照片" hidden>
+  <img id="preview-image" alt="">
+  <div>
+    <span id="preview-caption"></span>
+    <button type="button" id="preview-back">返回相册</button>
+    <button type="button" id="preview-remove">移除</button>
+  </div>
+</div>
+
+<div class="touch-controls" id="touch-controls" aria-label="触屏操作">
+  <div id="touch-stick" class="touch-pad" role="group" aria-label="拖动摇杆移动">
+    <span data-key="KeyW">▲</span><span data-key="KeyA">◀</span>
+    <span data-key="KeyS">▼</span><span data-key="KeyD">▶</span>
+    <i aria-hidden="true"></i>
+  </div>
+  <div class="touch-actions">
+    <button type="button" id="touch-ride">上车</button>
+    <button type="button" id="touch-view">视角</button>
+    <button type="button" id="touch-pace" data-key="ShiftLeft">跑</button>
+  </div>
+</div>
+
+<button id="dispatch-hud" type="button" title="打开城市委托" hidden>
+  <span id="dispatch-arrow" aria-hidden="true">▲</span><span><strong id="dispatch-hud-title"></strong><small id="dispatch-hud-next"></small></span>
+</button>
+<aside id="bus-duty-hud" aria-label="公交班次" hidden>
+  <i aria-hidden="true">▲</i><span><strong></strong><small></small></span>
+  <button type="button" title="结束当前班次">结束</button>
+</aside>
+<dialog id="dispatch-phone" aria-labelledby="dispatch-title">
+  <div class="dispatch-top">
+    <header><h2 id="dispatch-title">任务中心</h2><b id="dispatch-money"></b><button type="button" id="dispatch-close" aria-label="关闭任务中心">×</button></header>
+    <nav aria-label="任务中心"><button aria-controls="task-list">任务大厅</button><button aria-controls="task-now">进行中</button><button aria-controls="task-me">我的</button></nav>
+  </div>
+  <section id="task-list">
+    <button id="task-busy" hidden>已有任务，查看进度 →</button>
+  <div id="dispatch-orders">
+    <article id="dispatch-story"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg>街区故事</span><strong></strong><p></p><button type="button"></button></article>
+    <article id="dispatch-fare"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17V11L6 5H18L21 11V17H3M4 11H20M6 14H8M16 14H18M6 17V20M18 17V20"/></svg>市内接送</span><strong></strong><p></p><button type="button"></button></article>
+    <article id="dispatch-regional">
+      <label for="dispatch-regional-route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7A3 3 0 1 1 3 7A3 3 0 1 1 9 7M6 10V13Q6 17 10 17H15M15 17L19 13M15 17L19 21M19 4V9M16.5 6.5H21.5"/></svg>跨区预约接送</label>
+      <select id="dispatch-regional-route"></select>
+      <strong></strong><p></p><button type="button"></button>
+    </article>
+    <article id="dispatch-courier">
+      <label for="dispatch-courier-route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7L12 2L22 7L12 12ZM2 7V17L12 22L22 17V7M12 12V22M7 5L17 10"/></svg>骑手配送</label>
+      <select id="dispatch-courier-route"></select>
+      <strong></strong><p></p><button type="button"></button>
+    </article>
+    <article id="dispatch-race">
+      <label for="dispatch-race-course"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3Q9 1 13 4T21 4V14Q17 17 13 14T5 13"/></svg>道路计时赛</label>
+      <select id="dispatch-race-course"></select>
+      <strong></strong><p></p><button type="button"></button>
+    </article>
+  <article id="dispatch-bus">
+    <label for="dispatch-bus-route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18V5Q5 3 12 3T19 5V18ZM5 12H19M8 15H9M15 15H16M7 18V21M17 18V21"/></svg>公交驾驶</label>
+    <select id="dispatch-bus-route"></select>
+    <strong></strong><p></p><button type="button"></button>
+  </article>
+  </div>
+  </section>
+  <section id="task-now" hidden>
+    <div id="task-empty">还没有进行中的任务<button>去任务大厅</button></div>
+    <div id="task-bus" hidden>公交班次进行中，请按驾驶提示停靠。</div>
+  <section id="dispatch-map-wrap" hidden><small>下一步</small><div id="dispatch-map-title"></div><p id="task-hint"></p><canvas width="552" height="220" id="dispatch-map" aria-label="当前位置与委托路线"></canvas><button id="task-auto">自动前往</button><button type="button" id="dispatch-end-route" hidden>结束地点导航</button></section>
+  <article id="dispatch-current" hidden><strong></strong><p></p><button type="button"></button></article>
+  <article id="dispatch-race-current" hidden><strong></strong><p></p><button type="button"></button></article>
+  </section>
+  <section id="task-me" hidden>
+    <strong>完成记录</strong><p id="dispatch-count"></p>
+  <div class="dispatch-stations"><strong id="dispatch-condition"></strong><div><button type="button" id="dispatch-service"></button><button type="button" id="dispatch-home"></button></div></div>
+  <article id="dispatch-kit"><strong></strong><p></p><button type="button"></button></article>
+  <details id="dispatch-market"><summary id="dispatch-receipts"></summary><ul id="dispatch-receipt-items"></ul></details>
+  <details id="dispatch-meal-receipts" hidden><summary>餐饮小票</summary><ul id="dispatch-meal-records"></ul></details>
+  </section>
+</dialog>
+<button id="taxi-hud" type="button" aria-label="打开叫车" hidden>
+  <strong id="taxi-hud-title"></strong><small id="taxi-hud-next"></small>
+</button>
+<dialog id="taxi-phone" aria-labelledby="taxi-title">
+  <header><h2 id="taxi-title">街区叫车</h2><button id="taxi-close" type="button" aria-label="收起叫车">×</button></header>
+  <div class="taxi-origin"><span>上车点</span><strong id="taxi-origin"></strong></div>
+  <label for="taxi-destination">目的地</label><select id="taxi-destination"></select>
+  <p id="taxi-summary" role="status"></p>
+  <button id="taxi-call" type="button">呼叫出租车</button>
+  <button id="taxi-cancel" type="button" hidden>取消叫车</button>
+</dialog>
+
+<dialog id="drive-map" aria-labelledby="drive-title">
+  <header>
+    <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m2 5 6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17m8-14v17"/></svg>
+    <strong id="drive-title">地点地图</strong>
+    <span id="drive-origin"></span>
+    <button id="drive-close" aria-label="关闭地点地图">×</button>
+  </header>
+  <aside class="drive-find">
+    <div class="drive-inputs">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input type="search" id="drive-search" aria-label="搜索地点" placeholder="搜索地点、地铁站或线路" autocomplete="off" enterkeyhint="search">
+      <button id="drive-back" hidden>收起</button>
+    </div>
+    <div id="drive-quick" aria-label="筛选地点">
+      <button data-mode="all" aria-pressed="true">全部</button><button data-mode="metro" aria-pressed="false">地铁</button><button data-mode="shops">商铺</button><button data-mode="venues">场馆</button><button data-mode="blocks">楼宇</button><button data-mode="saved">收藏</button>
+      <select id="drive-filter" aria-label="按自驾停车距离筛选">
+        <option value="all">自驾筛选</option><option value="near">停车 30 米内</option><option value="far">超 30 米</option><option value="none">未连通</option>
+      </select>
+    </div>
+    <div id="drive-venues" hidden aria-label="按场馆类型筛选"></div>
+    <div id="drive-lines" hidden aria-label="地铁线路"></div>
+    <div class="drive-results">
+      <small id="drive-count" aria-live="polite"></small>
+      <div id="drive-list" aria-label="地点列表"></div>
+    </div>
+  </aside>
+  <section id="drive-view">
+    <canvas id="drive-canvas" aria-label="点选地点，拖动或双指缩放"></canvas>
+    <button id="drive-road" aria-pressed="false" title="忽略地点图标，选择最近的可达道路">选路</button>
+    <button id="drive-layer" aria-pressed="false">卫星图</button>
+    <div class="drive-controls">
+      <button id="drive-plus" aria-label="放大">＋</button><button id="drive-minus" aria-label="缩小">−</button>
+      <button id="drive-extent" aria-label="查看全区地图">全区</button><button id="drive-fit">全程</button><button id="drive-locate" aria-label="回到当前位置"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/><circle cx="12" cy="12" r="2"/></svg></button>
+    </div>
+    <div id="drive-hint">点击地图上的地点，查看路线和操作</div>
+    <section id="drive-choice" hidden>
+      <div class="drive-title-row">
+        <strong id="drive-destination"></strong>
+        <button id="drive-star" aria-label="收藏地点" aria-pressed="false">☆</button>
+        <button id="drive-clear" aria-label="取消选点">×</button>
+      </div>
+      <div id="drive-exits" hidden aria-label="进站口"></div>
+      <div id="drive-stats"></div>
+      <button type="button" id="drive-transfer" hidden></button>
+      <div id="drive-actions">
+        <button id="drive-start">自动驾驶</button>
+        <button id="drive-taxi" hidden>叫车</button>
+        <button id="drive-guide">导航</button>
+        <button id="drive-go">传送</button>
+      </div>
+    </section>
+    <small class="drive-source">© OpenStreetMap 贡献者 · ESA WorldCover<span hidden> · Sentinel-2</span></small>
+  </section>
+</dialog>

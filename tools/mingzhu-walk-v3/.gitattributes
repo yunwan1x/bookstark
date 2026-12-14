@@ -1,0 +1,3 @@
+# Keep the compiled JS baseline byte-for-byte for build_v3.py.
+/base/game.js -text -diff linguist-generated
+/base/engine.js -text -diff linguist-generated

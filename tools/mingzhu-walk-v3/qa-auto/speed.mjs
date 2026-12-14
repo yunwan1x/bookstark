@@ -1,0 +1,15 @@
+await press('f');await tick(3);await press('v');await tick(4,true);
+const guided=await page.evaluate(()=>speedCheck.guide());console.log('guide',guided);await shot('console-nav');
+assert.ok(guided.guide);
+const nav=await page.evaluate(()=>{drive.start('southNorthSquare');qa.tick(13,true);return speedCheck.read()});console.log('automatic',nav);await shot('console-auto');assert.ok(nav.auto);
+await press('Escape');await tick(2);
+const road=await page.evaluate(()=>speedCheck.road());console.log('straight',road);
+assert.notEqual(road[0],'none');
+await page.keyboard.down('Shift');await page.keyboard.down('w');
+const speed=await page.evaluate(()=>speedCheck.run());console.log('speed',speed);
+await shot('road-200');
+assert.deepEqual(speed.errors,[]);assert.equal(speed.max,200);assert.match(speed.end.cluster,/^200\./);
+await page.keyboard.up('w');await page.keyboard.up('Shift');
+await page.keyboard.down('Space');await tick(22,true);await page.keyboard.up('Space');
+const stopped=await page.evaluate(()=>speedCheck.read());assert.equal(stopped.digital,0);
+assert.deepEqual(errors,[]);console.log('SPEED OK');

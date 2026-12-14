@@ -1,0 +1,1999 @@
+{
+  "list": [
+    {
+      "line": "1",
+      "index": 0,
+      "key": "southRailMetro",
+      "name": "合肥南站",
+      "pose": [
+        5870.094007069819,
+        -2489.251093177873,
+        6.355846608746653
+      ],
+      "listed": false,
+      "label": "合肥南站 · 4 号线 A 口",
+      "match": "southRailMetro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 1,
+      "key": "oldMetro-wanghu-A",
+      "name": "望湖城",
+      "pose": [
+        6137.68558733346,
+        -2953.531693804161,
+        2.6532587025333876
+      ],
+      "listed": true,
+      "label": "望湖城站 · A口",
+      "match": "oldMetro-wanghu-A",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 2,
+      "key": "oldMetro-gedadian-A",
+      "name": "葛大店",
+      "pose": [
+        7190.851979027408,
+        -4031.3021790535577,
+        0.2239045001303528
+      ],
+      "listed": true,
+      "label": "葛大店站 · A口",
+      "match": "oldMetro-gedadian-A",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 2,
+      "key": "oldMetro-gedadian-B",
+      "name": "葛大店",
+      "pose": [
+        7238.8217922546655,
+        -3900.2837934552444,
+        3.6078342904946346
+      ],
+      "listed": true,
+      "label": "葛大店站 · B口",
+      "match": "oldMetro-gedadian-B",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 3,
+      "key": "oldMetro-qiupu-A",
+      "name": "秋浦河路",
+      "pose": [
+        7079.118029102881,
+        -5015.479363207531,
+        6.151869868196502
+      ],
+      "listed": true,
+      "label": "秋浦河路站 · A口",
+      "match": "oldMetro-qiupu-A",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 3,
+      "key": "oldMetro-qiupu-D",
+      "name": "秋浦河路",
+      "pose": [
+        7008.465831977448,
+        -4997.252736016191,
+        0.9481255380378291
+      ],
+      "listed": true,
+      "label": "秋浦河路站 · D口",
+      "match": "oldMetro-qiupu-D",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 4,
+      "key": "oldMetro-zhugang-A",
+      "name": "朱岗",
+      "pose": [
+        7095.0581289247275,
+        -5942.150318190087,
+        5.047058712615044
+      ],
+      "listed": true,
+      "label": "朱岗站 · A口",
+      "match": "oldMetro-zhugang-A",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 4,
+      "key": "oldMetro-zhugang-D",
+      "name": "朱岗",
+      "pose": [
+        6960.666419550886,
+        -5988.538661034973,
+        0.81460334026547
+      ],
+      "listed": true,
+      "label": "朱岗站 · D口",
+      "match": "oldMetro-zhugang-D",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 5,
+      "key": "oldMetro-hegongda-A",
+      "name": "合工大南区",
+      "pose": [
+        6952.800100936572,
+        -7652.075877856079,
+        5.798281701342118
+      ],
+      "listed": true,
+      "label": "合工大南区站 · A口",
+      "match": "oldMetro-hegongda-A",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 5,
+      "key": "oldMetro-hegongda-D",
+      "name": "合工大南区",
+      "pose": [
+        6865.497304829061,
+        -7649.94942412683,
+        0.868379318450379
+      ],
+      "listed": true,
+      "label": "合工大南区站 · D口",
+      "match": "oldMetro-hegongda-D",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 6,
+      "key": "oldMetro-baogong-A",
+      "name": "包公园",
+      "pose": [
+        7027.615049167505,
+        -8665.155359110922,
+        5.746066124959489
+      ],
+      "listed": true,
+      "label": "包公园站 · A口",
+      "match": "oldMetro-baogong-A",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 6,
+      "key": "oldMetro-baogong-D",
+      "name": "包公园",
+      "pose": [
+        6966.041741299943,
+        -8670.958695498075,
+        0.1613471751188582
+      ],
+      "listed": true,
+      "label": "包公园站 · D口",
+      "match": "oldMetro-baogong-D",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 7,
+      "key": "oldMetro-dadongmen-A",
+      "name": "大东门",
+      "pose": [
+        6888.383927298319,
+        -9486.607494746939,
+        1.611592653589793
+      ],
+      "listed": true,
+      "label": "大东门站 · A口",
+      "match": "oldMetro-dadongmen-A",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 7,
+      "key": "oldMetro-dadongmen-B",
+      "name": "大东门",
+      "pose": [
+        6872.190086804551,
+        -9396.244226028306,
+        2.3031157042447643
+      ],
+      "listed": true,
+      "label": "大东门站 · B口",
+      "match": "oldMetro-dadongmen-B",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "1",
+      "index": 7,
+      "key": "oldMetro-dadongmen-E",
+      "name": "大东门",
+      "pose": [
+        7046.118827293404,
+        -9436.694790803533,
+        4.690097050177864
+      ],
+      "listed": true,
+      "label": "大东门站 · E口",
+      "match": "oldMetro-dadongmen-E",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 0,
+      "key": "botMetro-west-0",
+      "name": "蜀山西",
+      "pose": [
+        -5656.586425308722,
+        -8049.74572914615,
+        1.2774618940917335
+      ],
+      "listed": true,
+      "label": "蜀山西站 · D口",
+      "match": "botMetro-west-0",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 0,
+      "key": "botMetro-west-1",
+      "name": "蜀山西",
+      "pose": [
+        -5761.221586129568,
+        -7972.054817815233,
+        1.9060793396409812
+      ],
+      "listed": true,
+      "label": "蜀山西站 · C口",
+      "match": "botMetro-west-1",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 0,
+      "key": "botMetro-west-2",
+      "name": "蜀山西",
+      "pose": [
+        -5476.7138907447115,
+        -8073.943668560107,
+        5.068608635780835
+      ],
+      "listed": true,
+      "label": "蜀山西站 · A口",
+      "match": "botMetro-west-2",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 1,
+      "key": "botMetro-dashu-0",
+      "name": "大蜀山",
+      "pose": [
+        -3909.854600252912,
+        -8146.5865247906095,
+        5.9899196931912115
+      ],
+      "listed": true,
+      "label": "大蜀山站 · A1口",
+      "match": "botMetro-dashu-0",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 1,
+      "key": "botMetro-dashu-1",
+      "name": "大蜀山",
+      "pose": [
+        -3938.1957193454286,
+        -8037.480885561991,
+        2.9614764797818065
+      ],
+      "listed": true,
+      "label": "大蜀山站 · C口",
+      "match": "botMetro-dashu-1",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 1,
+      "key": "botMetro-dashu-2",
+      "name": "大蜀山",
+      "pose": [
+        -3784.73064604479,
+        -8019.811946969197,
+        4.346680935861403
+      ],
+      "listed": true,
+      "label": "大蜀山站 · B口",
+      "match": "botMetro-dashu-2",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 1,
+      "key": "botMetro-dashu-3",
+      "name": "大蜀山",
+      "pose": [
+        -3847.083966084543,
+        -8193.061618667958,
+        5.660514518422522
+      ],
+      "listed": true,
+      "label": "大蜀山站 · A2口",
+      "match": "botMetro-dashu-3",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 2,
+      "key": "botMetro-tianzhu-0",
+      "name": "天柱路",
+      "pose": [
+        -2687.520616956697,
+        -8319.80838600379,
+        4.492293501954844
+      ],
+      "listed": true,
+      "label": "天柱路站 · B口",
+      "match": "botMetro-tianzhu-0",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 2,
+      "key": "botMetro-tianzhu-1",
+      "name": "天柱路",
+      "pose": [
+        -2765.500766112762,
+        -8266.870315386861,
+        2.617816942789559
+      ],
+      "listed": true,
+      "label": "天柱路站 · C口",
+      "match": "botMetro-tianzhu-1",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 2,
+      "key": "botMetro-tianzhu-2",
+      "name": "天柱路",
+      "pose": [
+        -2701.3810829295435,
+        -8385.980670377794,
+        5.823369097055361
+      ],
+      "listed": true,
+      "label": "天柱路站 · A口",
+      "match": "botMetro-tianzhu-2",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 2,
+      "key": "botMetro-tianzhu-3",
+      "name": "天柱路",
+      "pose": [
+        -2826.9701787175945,
+        -8349.724952818355,
+        1.253939697438166
+      ],
+      "listed": true,
+      "label": "天柱路站 · D口",
+      "match": "botMetro-tianzhu-3",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 3,
+      "key": "botMetro-science-0",
+      "name": "科学大道",
+      "pose": [
+        -1708.5457337698283,
+        -8512.936348114454,
+        4.2869393430147
+      ],
+      "listed": true,
+      "label": "科学大道站 · A口",
+      "match": "botMetro-science-0",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 3,
+      "key": "botMetro-science-1",
+      "name": "科学大道",
+      "pose": [
+        -1805.3950647375625,
+        -8448.331543886998,
+        2.3099886158452225
+      ],
+      "listed": true,
+      "label": "科学大道站 · B口",
+      "match": "botMetro-science-1",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 3,
+      "key": "botMetro-science-2",
+      "name": "科学大道",
+      "pose": [
+        -1827.7800702656305,
+        -8567.991230278249,
+        4.891592653589793
+      ],
+      "listed": true,
+      "label": "科学大道站 · C口",
+      "match": "botMetro-science-2",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 4,
+      "key": "botMetro-shilimiao-0",
+      "name": "十里庙",
+      "pose": [
+        -404.801033966586,
+        -8369.881856265718,
+        2.9603959712605583
+      ],
+      "listed": true,
+      "label": "十里庙站 · B口",
+      "match": "botMetro-shilimiao-0",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 4,
+      "key": "botMetro-shilimiao-1",
+      "name": "十里庙",
+      "pose": [
+        -498.49557088465,
+        -8352.611429137292,
+        2.023851111674107
+      ],
+      "listed": true,
+      "label": "十里庙站 · C口",
+      "match": "botMetro-shilimiao-1",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "2",
+      "index": 4,
+      "key": "botMetro-shilimiao-2",
+      "name": "十里庙",
+      "pose": [
+        -477.49339740381043,
+        -8495.447364425336,
+        0.6927809059256917
+      ],
+      "listed": true,
+      "label": "十里庙站 · D口",
+      "match": "botMetro-shilimiao-2",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 0,
+      "key": "qingyuanExit3",
+      "name": "安大磬苑校区",
+      "pose": [
+        -3347.833169491069,
+        2138.7583063540483,
+        2.4215926535897934
+      ],
+      "listed": true,
+      "label": "安大磬苑校区站 3 口",
+      "match": "qingyuanExit3",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 0,
+      "key": "qingyuanExit1",
+      "name": "安大磬苑校区",
+      "pose": [
+        -3237.697355377617,
+        2148.6965438285847,
+        2.541592653589793
+      ],
+      "listed": true,
+      "label": "安大磬苑校区站 1 口",
+      "match": "qingyuanExit1",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 0,
+      "key": "qingyuanExit2",
+      "name": "安大磬苑校区",
+      "pose": [
+        -3339.473878414094,
+        2224.970532162744,
+        5.6215926535897935
+      ],
+      "listed": true,
+      "label": "安大磬苑校区站 2 口",
+      "match": "qingyuanExit2",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 1,
+      "key": "hfutStationA",
+      "name": "工大翡翠湖校区",
+      "pose": [
+        -2027,
+        1478.8,
+        2.6380601045358256
+      ],
+      "listed": true,
+      "label": "工大翡翠湖校区站 · A口",
+      "match": "hfutStationA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 1,
+      "key": "hfutStationB",
+      "name": "工大翡翠湖校区",
+      "pose": [
+        -2120.6,
+        1578.4,
+        -1.766602062864998
+      ],
+      "listed": true,
+      "label": "工大翡翠湖校区站 · B口",
+      "match": "hfutStationB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 1,
+      "key": "hfutStationC",
+      "name": "工大翡翠湖校区",
+      "pose": [
+        -2097,
+        1440.8,
+        2.000777904133691
+      ],
+      "listed": true,
+      "label": "工大翡翠湖校区站 · C口",
+      "match": "hfutStationC",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 2,
+      "key": "universityNorthStationA",
+      "name": "大学城北",
+      "pose": [
+        -1629.6,
+        387,
+        2.585936237343092
+      ],
+      "listed": true,
+      "label": "大学城北站 · A口",
+      "match": "universityNorthStationA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 2,
+      "key": "universityNorthStationB",
+      "name": "大学城北",
+      "pose": [
+        -1628.1,
+        482.5,
+        0.44211983478584516
+      ],
+      "listed": true,
+      "label": "大学城北站 · B口",
+      "match": "universityNorthStationB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 2,
+      "key": "universityNorthStationC",
+      "name": "大学城北",
+      "pose": [
+        -1706.1,
+        440.2,
+        0.8164992428394243
+      ],
+      "listed": true,
+      "label": "大学城北站 · C口",
+      "match": "universityNorthStationC",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 2,
+      "key": "universityNorthStationD",
+      "name": "大学城北",
+      "pose": [
+        -1713.3,
+        397.1,
+        -1.2184040250210755
+      ],
+      "listed": true,
+      "label": "大学城北站 · D口",
+      "match": "universityNorthStationD",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 3,
+      "key": "fanhuaStationSoutheast",
+      "name": "繁华大道",
+      "pose": [
+        -1577.3,
+        -332.3,
+        -2.65
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 繁华大道东南侧",
+      "match": "fanhuaStationSoutheast",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 3,
+      "key": "fanhuaStationWest",
+      "name": "繁华大道",
+      "pose": [
+        -1708.6,
+        -330.7,
+        -2.05
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 商场侧出入口",
+      "match": "fanhuaStationWest",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 3,
+      "key": "fanhuaStationNortheast",
+      "name": "繁华大道",
+      "pose": [
+        -1610.1,
+        -410.7,
+        -2.48
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 繁华大道东北侧",
+      "match": "fanhuaStationNortheast",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 3,
+      "key": "fanhuaStationEast",
+      "name": "繁华大道",
+      "pose": [
+        -1624.1,
+        -273.8,
+        -2.53
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 翡翠路东侧",
+      "match": "fanhuaStationEast",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 3,
+      "key": "fanhuaStationNorthwest",
+      "name": "繁华大道",
+      "pose": [
+        -1697.8,
+        -489,
+        2.55
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 翡翠路西北侧",
+      "match": "fanhuaStationNorthwest",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 4,
+      "key": "hospitalStationA",
+      "name": "安医大二附院",
+      "pose": [
+        -1607.8,
+        -1317.3,
+        -0.8742723382105537
+      ],
+      "listed": true,
+      "label": "安医大二附院站 · A 口",
+      "match": "hospitalStationA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 4,
+      "key": "hospitalStationB",
+      "name": "安医大二附院",
+      "pose": [
+        -1610.3,
+        -1175.6,
+        -0.7328151017865111
+      ],
+      "listed": true,
+      "label": "安医大二附院站 · B 口",
+      "match": "hospitalStationB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 4,
+      "key": "hospitalStationC",
+      "name": "安医大二附院",
+      "pose": [
+        -1699.8,
+        -1175.7,
+        0.8281072191624523
+      ],
+      "listed": true,
+      "label": "安医大二附院站 · C 口",
+      "match": "hospitalStationC",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 4,
+      "key": "hospitalStationD",
+      "name": "安医大二附院",
+      "pose": [
+        -1673.6,
+        -1343.9,
+        -0.7319511711159096
+      ],
+      "listed": true,
+      "label": "安医大二附院站 · D 口",
+      "match": "hospitalStationD",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 5,
+      "key": "museumStationA",
+      "name": "省博物院",
+      "pose": [
+        -1054.5,
+        -2421,
+        -1.817687033480766
+      ],
+      "listed": true,
+      "label": "省博物院站 · A 口",
+      "match": "museumStationA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 5,
+      "key": "museumStationB",
+      "name": "省博物院",
+      "pose": [
+        -1071.8,
+        -2355,
+        -1.8607727374541134
+      ],
+      "listed": true,
+      "label": "省博物院站 · B 口（棚位估计）",
+      "match": "museumStationB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 5,
+      "key": "museumStationC",
+      "name": "省博物院",
+      "pose": [
+        -1188.5,
+        -2431.5,
+        -2.445160898910369
+      ],
+      "listed": true,
+      "label": "省博物院站 · C 口",
+      "match": "museumStationC",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 6,
+      "key": "swanLibrary",
+      "name": "图书馆",
+      "pose": [
+        -1128.58,
+        -3350.6,
+        1.5707963267948966
+      ],
+      "listed": true,
+      "label": "图书馆站 · 湖西入口",
+      "match": "swanLibrary",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "3",
+      "index": 7,
+      "key": "swanTheatreMetro",
+      "name": "合肥大剧院",
+      "pose": [
+        -261.7,
+        -3978.88,
+        6.283185307179586
+      ],
+      "listed": true,
+      "label": "合肥大剧院站 · 1 号口",
+      "match": "swanTheatreMetro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 0,
+      "key": "swanLibrary",
+      "name": "图书馆",
+      "pose": [
+        -1128.58,
+        -3350.6,
+        1.5707963267948966
+      ],
+      "listed": true,
+      "label": "图书馆站 · 湖西入口",
+      "match": "swanLibrary",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 1,
+      "key": "swanA",
+      "name": "天鹅湖",
+      "pose": [
+        49.4,
+        -3301.9199999999996,
+        3.141592653589793
+      ],
+      "listed": true,
+      "label": "天鹅湖站 · A 口",
+      "match": "swanA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 1,
+      "key": "swanB",
+      "name": "天鹅湖",
+      "pose": [
+        98.3,
+        -3231.02,
+        3.141592653589793
+      ],
+      "listed": true,
+      "label": "天鹅湖站 · B 口",
+      "match": "swanB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 1,
+      "key": "swanC",
+      "name": "天鹅湖",
+      "pose": [
+        -48,
+        -3229.5800000000004,
+        6.283185307179586
+      ],
+      "listed": true,
+      "label": "天鹅湖站 · C 口",
+      "match": "swanC",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 2,
+      "key": "swanEastMetro",
+      "name": "天鹅湖东",
+      "pose": [
+        975.6,
+        -3345.78,
+        6.283185307179586
+      ],
+      "listed": true,
+      "label": "天鹅湖东站 · C 口",
+      "match": "swanEastMetro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 3,
+      "key": "southYaoMetro",
+      "name": "姚公庙",
+      "pose": [
+        2137.0535436594278,
+        -3279.3572521450983,
+        3.391592653589793
+      ],
+      "listed": true,
+      "label": "姚公庙 · 4 号线 2 口",
+      "match": "southYaoMetro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 4,
+      "key": "southNanpingMetro",
+      "name": "南屏路",
+      "pose": [
+        2918.106875822354,
+        -3267.7562081372234,
+        3.201592653589793
+      ],
+      "listed": true,
+      "label": "南屏路 · 4 号线 2 口",
+      "match": "southNanpingMetro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 5,
+      "key": "southXueMetro",
+      "name": "薛河",
+      "pose": [
+        3884.223057124235,
+        -3189.8932727299675,
+        6.101592653589793
+      ],
+      "listed": true,
+      "label": "薛河 · 4 号线 3 口",
+      "match": "southXueMetro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 6,
+      "key": "southZhuxiMetro",
+      "name": "竹西",
+      "pose": [
+        4672.381423745523,
+        -2698.083754813066,
+        3.2815926535897932
+      ],
+      "listed": true,
+      "label": "竹西 · 4 号线 2 口",
+      "match": "southZhuxiMetro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 7,
+      "key": "southFeinanMetro",
+      "name": "淝南",
+      "pose": [
+        5085.558257984449,
+        -2339.2385621478566,
+        1.5015926535897932
+      ],
+      "listed": true,
+      "label": "淝南 · 4 号线",
+      "match": "southFeinanMetro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "4",
+      "index": 8,
+      "key": "southRailMetro",
+      "name": "合肥南站",
+      "pose": [
+        5870.094007069819,
+        -2489.251093177873,
+        6.355846608746653
+      ],
+      "listed": true,
+      "label": "合肥南站 · 4 号线 A 口",
+      "match": "southRailMetro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 0,
+      "key": "feicuiParkStationB",
+      "name": "翡翠公园",
+      "pose": [
+        -2917.5,
+        -345.8,
+        1.2860658882721854
+      ],
+      "listed": true,
+      "label": "翡翠公园站 · B口",
+      "match": "feicuiParkStationB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 0,
+      "key": "feicuiParkStationA",
+      "name": "翡翠公园",
+      "pose": [
+        -2919.3,
+        -405.9,
+        1.8271013663967839
+      ],
+      "listed": true,
+      "label": "翡翠公园站 · A口",
+      "match": "feicuiParkStationA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 1,
+      "key": "fanhuaStationSoutheast",
+      "name": "繁华大道",
+      "pose": [
+        -1577.3,
+        -332.3,
+        -2.65
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 繁华大道东南侧",
+      "match": "fanhuaStationSoutheast",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 1,
+      "key": "fanhuaStationWest",
+      "name": "繁华大道",
+      "pose": [
+        -1708.6,
+        -330.7,
+        -2.05
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 商场侧出入口",
+      "match": "fanhuaStationWest",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 1,
+      "key": "fanhuaStationNortheast",
+      "name": "繁华大道",
+      "pose": [
+        -1610.1,
+        -410.7,
+        -2.48
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 繁华大道东北侧",
+      "match": "fanhuaStationNortheast",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 1,
+      "key": "fanhuaStationEast",
+      "name": "繁华大道",
+      "pose": [
+        -1624.1,
+        -273.8,
+        -2.53
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 翡翠路东侧",
+      "match": "fanhuaStationEast",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 1,
+      "key": "fanhuaStationNorthwest",
+      "name": "繁华大道",
+      "pose": [
+        -1697.8,
+        -489,
+        2.55
+      ],
+      "listed": true,
+      "label": "繁华大道站 · 翡翠路西北侧",
+      "match": "fanhuaStationNorthwest",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 2,
+      "key": "huiyuanStationD",
+      "name": "徽园",
+      "pose": [
+        -578.1,
+        -282.9,
+        -2.177099715595705
+      ],
+      "listed": true,
+      "label": "徽园站 · D口",
+      "match": "huiyuanStationD",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 2,
+      "key": "huiyuanStationA",
+      "name": "徽园",
+      "pose": [
+        -489.4,
+        -206.5,
+        1.0616166599545798
+      ],
+      "listed": true,
+      "label": "徽园站 · A口",
+      "match": "huiyuanStationA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 2,
+      "key": "huiyuanStationB",
+      "name": "徽园",
+      "pose": [
+        -513.1,
+        -142,
+        -2.007423486608438
+      ],
+      "listed": true,
+      "label": "徽园站 · B口",
+      "match": "huiyuanStationB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 2,
+      "key": "huiyuanStationC",
+      "name": "徽园",
+      "pose": [
+        -638.1,
+        -229.4,
+        1.518213265183954
+      ],
+      "listed": true,
+      "label": "徽园站 · C口",
+      "match": "huiyuanStationC",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 3,
+      "key": "metro",
+      "name": "明珠广场",
+      "pose": [
+        310.32,
+        251.92,
+        2.0367401430114933
+      ],
+      "listed": true,
+      "label": "明珠广场站 D1 口",
+      "match": "metro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 3,
+      "key": "metroD1",
+      "name": "明珠广场",
+      "pose": [
+        310.32,
+        251.92,
+        2.0367401430114933
+      ],
+      "listed": true,
+      "match": "metro",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 3,
+      "key": "metroA",
+      "name": "明珠广场",
+      "pose": [
+        445.68,
+        253,
+        2.0402242182393646
+      ],
+      "listed": true,
+      "label": "明珠广场站 · A 口",
+      "match": "metroA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 3,
+      "key": "metroB",
+      "name": "明珠广场",
+      "pose": [
+        445.2,
+        292.88,
+        1.1013684353504287
+      ],
+      "listed": true,
+      "label": "明珠广场站 · B 口",
+      "match": "metroB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 3,
+      "key": "metroC",
+      "name": "明珠广场",
+      "pose": [
+        300.96,
+        292.64,
+        1.1013684353504287
+      ],
+      "listed": true,
+      "label": "明珠广场站 · C 口",
+      "match": "metroC",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 4,
+      "key": "tianduStationNorthwest",
+      "name": "天都路",
+      "pose": [
+        1100.8,
+        254.4,
+        -2.0919344702790177
+      ],
+      "listed": true,
+      "label": "天都路站 · 西北侧入口",
+      "match": "tianduStationNorthwest",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 4,
+      "key": "tianduStationNortheast",
+      "name": "天都路",
+      "pose": [
+        1211.1,
+        253.7,
+        -2.206778780275884
+      ],
+      "listed": true,
+      "label": "天都路站 · 东北侧入口",
+      "match": "tianduStationNortheast",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 4,
+      "key": "tianduStationSouthwest",
+      "name": "天都路",
+      "pose": [
+        1100.1,
+        314.6,
+        -2.137525544318403
+      ],
+      "listed": true,
+      "label": "天都路站 · 西南侧入口",
+      "match": "tianduStationSouthwest",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 4,
+      "key": "tianduStationSoutheast",
+      "name": "天都路",
+      "pose": [
+        1172.1,
+        315.2,
+        -2.211271726213421
+      ],
+      "listed": true,
+      "label": "天都路站 · 东南侧入口",
+      "match": "tianduStationSoutheast",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 5,
+      "key": "nanyanNorthStationB",
+      "name": "南艳湖北",
+      "pose": [
+        2211.8,
+        953.4,
+        -0.2389978731945229
+      ],
+      "listed": true,
+      "label": "南艳湖北站 B 口 · 公园方向",
+      "match": "nanyanNorthStationB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 5,
+      "key": "nanyanNorthStationA",
+      "name": "南艳湖北",
+      "pose": [
+        2201.2,
+        857.9,
+        2.6139300667546346
+      ],
+      "listed": true,
+      "label": "南艳湖北站 · A口",
+      "match": "nanyanNorthStationA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 5,
+      "key": "nanyanNorthStationC",
+      "name": "南艳湖北",
+      "pose": [
+        2145.3,
+        956.6,
+        0.43016730135075343
+      ],
+      "listed": true,
+      "label": "南艳湖北站 · C口",
+      "match": "nanyanNorthStationC",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 5,
+      "key": "nanyanNorthStationD",
+      "name": "南艳湖北",
+      "pose": [
+        2144.9,
+        859.2,
+        2.6974073071081874
+      ],
+      "listed": true,
+      "label": "南艳湖北站 · D口",
+      "match": "nanyanNorthStationD",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 6,
+      "key": "school168StationA",
+      "name": "一六八中学",
+      "pose": [
+        2201.1,
+        2007,
+        0.5892161951847721
+      ],
+      "listed": true,
+      "label": "一六八中学站 · A口",
+      "match": "school168StationA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 6,
+      "key": "school168StationD",
+      "name": "一六八中学",
+      "pose": [
+        2157.6,
+        2028.6,
+        -2.7376745768314654
+      ],
+      "listed": true,
+      "label": "一六八中学站 · D口",
+      "match": "school168StationD",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 7,
+      "key": "nanyanUniversityB",
+      "name": "合肥大学",
+      "pose": [
+        3178.2316387694214,
+        2698.425755401536,
+        3.661592653589793
+      ],
+      "listed": true,
+      "label": "合肥大学站 B 口",
+      "match": "nanyanUniversityB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 7,
+      "key": "nanyanUniversityA",
+      "name": "合肥大学",
+      "pose": [
+        3011.7761753324644,
+        2761.443448285253,
+        2.0115926535897932
+      ],
+      "listed": true,
+      "label": "合肥大学站 A 口",
+      "match": "nanyanUniversityA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 7,
+      "key": "nanyanUniversityD1",
+      "name": "合肥大学",
+      "pose": [
+        3017.5,
+        2827.32,
+        6.283185307179586
+      ],
+      "listed": true,
+      "label": "合肥大学站 D1 口",
+      "match": "nanyanUniversityD1",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 7,
+      "key": "nanyanUniversityD2",
+      "name": "合肥大学",
+      "pose": [
+        3085.948088445407,
+        2826.8933033091967,
+        5.9215926535897925
+      ],
+      "listed": true,
+      "label": "合肥大学站 D2 口",
+      "match": "nanyanUniversityD2",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 7,
+      "key": "nanyanUniversityE",
+      "name": "合肥大学",
+      "pose": [
+        3139.2691293576663,
+        2734.698637286224,
+        3.5115926535897932
+      ],
+      "listed": true,
+      "label": "合肥大学站 E 口",
+      "match": "nanyanUniversityE",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 8,
+      "key": "nanyanSouthD",
+      "name": "南艳湖南",
+      "pose": [
+        4011.6405291763317,
+        2475.128352835531,
+        2.3215926535897933
+      ],
+      "listed": true,
+      "label": "南艳湖南站 D 口",
+      "match": "nanyanSouthD",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 8,
+      "key": "nanyanSouthA",
+      "name": "南艳湖南",
+      "pose": [
+        4175.502677652828,
+        2466.339115823202,
+        4.471592653589793
+      ],
+      "listed": true,
+      "label": "南艳湖南站 A 口",
+      "match": "nanyanSouthA",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 8,
+      "key": "nanyanSouthB",
+      "name": "南艳湖南",
+      "pose": [
+        4176.7997557834215,
+        2540.1239464630253,
+        5.2515926535897925
+      ],
+      "listed": true,
+      "label": "南艳湖南站 B 口",
+      "match": "nanyanSouthB",
+      "clear": true,
+      "level": 0
+    },
+    {
+      "line": "7",
+      "index": 8,
+      "key": "nanyanSouthC",
+      "name": "南艳湖南",
+      "pose": [
+        4012.089758676123,
+        2543.4237848423495,
+        0.7415926535897932
+      ],
+      "listed": true,
+      "label": "南艳湖南站 C 口",
+      "match": "nanyanSouthC",
+      "clear": true,
+      "level": 0
+    }
+  ],
+  "rest": [
+    [
+      "visit-shop-266",
+      "蜂巢驿站 · 步行入口",
+      [
+        112.56067021099241,
+        -140.469944290454,
+        -2.2858880260737133,
+        0
+      ]
+    ],
+    [
+      "walk-link-swanA",
+      "天鹅湖站 A 口 · 步行连接",
+      [
+        50.54261447573756,
+        -3318.0984720924503,
+        6.2126767723526655
+      ]
+    ],
+    [
+      "walk-link-feicuiParkStationB",
+      "翡翠公园站 B 口 · 步行连接",
+      [
+        -2917.5318633611764,
+        -358.64269082720125,
+        6.114687215417352
+      ]
+    ],
+    [
+      "walk-link-nanyanUniversityB",
+      "合肥大学站 B 口 · 步行连接",
+      [
+        3165.9358561343174,
+        2707.954226693373,
+        2.230067765202473
+      ]
+    ],
+    [
+      "mingzhuD1Guide",
+      "明珠广场站 · D1 出口导览",
+      [
+        316.8,
+        253.2,
+        -2.99
+      ]
+    ],
+    [
+      "dailyBus4",
+      "社区接驳 · 明珠广场地铁换乘",
+      [
+        364.99675805232476,
+        242.36267618545168,
+        1.3272796509305045
+      ]
+    ],
+    [
+      "sharedCycles213",
+      "明珠广场站 · D1 口 · 停车区",
+      [
+        295.4,
+        247.4,
+        2.333975924865624
+      ]
+    ],
+    [
+      "samsStationWalk",
+      "天都路站 · 山姆南门步行线",
+      [
+        1191.4,
+        245.53,
+        -2.56
+      ]
+    ],
+    [
+      "metroJunction",
+      "明珠广场站 · 莲花路口",
+      [
+        350,
+        298,
+        2.34
+      ]
+    ],
+    [
+      "lotusMetroSignals",
+      "明珠广场站 · 繁华大道莲花路交通设施",
+      [
+        349.6,
+        302.9,
+        1.88
+      ]
+    ],
+    [
+      "feicuiStationWalk",
+      "翡翠路西侧 · 森林海至匡河路",
+      [
+        -1243.5,
+        -2215,
+        -0.5797
+      ]
+    ],
+    [
+      "xiyouFeicuiJunction",
+      "习友路与翡翠路 · 省博物院站交口",
+      [
+        -1143,
+        -2402.5,
+        2.0956
+      ]
+    ],
+    [
+      "mingzhuStationRows",
+      "明珠广场站 B 口南侧 · 三栋楼院路",
+      [
+        434.3,
+        401,
+        0.18
+      ]
+    ],
+    [
+      "luogangTerminal",
+      "骆岗机场 · 航站楼出发入口",
+      [
+        7616.49,
+        -43.46,
+        3.2285926535897933
+      ]
+    ],
+    [
+      "visit-southRailNorthDoor",
+      "合肥南站北进站口 · 步行入口",
+      [
+        5942.593259356482,
+        -2374.812382865869,
+        0.0726613015673233,
+        0
+      ]
+    ],
+    [
+      "visit-southRailSouthDoor",
+      "合肥南站南进站口 · 步行入口",
+      [
+        5965.958582293635,
+        -1984.9406090275688,
+        -3.06893135202247,
+        0
+      ]
+    ],
+    [
+      "dashuBus0",
+      "大蜀山游园接驳 · 大蜀山站 C 口",
+      [
+        -3941.4715438756675,
+        -8078.044215696019,
+        3.6691762105588595
+      ]
+    ],
+    [
+      "poolBus0",
+      "2002 路 · 科学大道站 C 口",
+      [
+        -1819.4698207173344,
+        -8561.589812815913,
+        0.5412742299841824
+      ]
+    ]
+  ],
+  "airport": [
+    7615.587530388842,
+    -53.792057561589516,
+    3.2285926535897933,
+    [
+      7615.700487767178,
+      -52.496974309176956,
+      -3.05459265359006,
+      0
+    ]
+  ],
+  "all": {
+    "0": [
+      true,
+      null
+    ],
+    "1": [
+      true,
+      null
+    ],
+    "2": [
+      true,
+      null
+    ],
+    "3": [
+      true,
+      null
+    ],
+    "4": [
+      true,
+      null
+    ],
+    "5": [
+      true,
+      null
+    ],
+    "6": [
+      true,
+      null
+    ],
+    "7": [
+      true,
+      null
+    ],
+    "8": [
+      true,
+      null
+    ],
+    "9": [
+      false,
+      null
+    ],
+    "10": [
+      true,
+      null
+    ],
+    "-35": [
+      true,
+      null
+    ],
+    "-34": [
+      true,
+      null
+    ],
+    "-33": [
+      true,
+      null
+    ],
+    "-32": [
+      true,
+      null
+    ],
+    "-31": [
+      true,
+      null
+    ],
+    "-30": [
+      true,
+      null
+    ],
+    "-29": [
+      false,
+      null
+    ],
+    "-28": [
+      false,
+      null
+    ],
+    "-27": [
+      true,
+      null
+    ],
+    "-26": [
+      true,
+      null
+    ],
+    "-25": [
+      true,
+      null
+    ],
+    "-24": [
+      true,
+      null
+    ],
+    "-23": [
+      true,
+      "骆岗机场候机大厅"
+    ],
+    "-22": [
+      true,
+      "骆岗机场候机大厅"
+    ],
+    "-21": [
+      true,
+      "骆岗机场候机大厅"
+    ],
+    "-20": [
+      true,
+      "骆岗机场候机大厅"
+    ],
+    "-19": [
+      true,
+      "骆岗机场候机大厅"
+    ],
+    "-18": [
+      true,
+      null
+    ],
+    "-17": [
+      true,
+      null
+    ],
+    "-16": [
+      true,
+      null
+    ],
+    "-15": [
+      true,
+      null
+    ],
+    "-14": [
+      true,
+      null
+    ],
+    "-13": [
+      true,
+      null
+    ],
+    "-12": [
+      true,
+      null
+    ],
+    "-11": [
+      true,
+      null
+    ],
+    "-10": [
+      true,
+      null
+    ],
+    "-9": [
+      true,
+      null
+    ],
+    "-8": [
+      true,
+      null
+    ],
+    "-7": [
+      true,
+      null
+    ],
+    "-6": [
+      true,
+      null
+    ],
+    "-5": [
+      true,
+      null
+    ],
+    "-4": [
+      true,
+      null
+    ],
+    "-3": [
+      true,
+      null
+    ],
+    "-2": [
+      true,
+      null
+    ],
+    "-1": [
+      true,
+      null
+    ]
+  }
+}

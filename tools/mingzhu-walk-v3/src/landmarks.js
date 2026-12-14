@@ -1,0 +1,328 @@
+import {southElevation,perimeterEntries} from './runyuan-gates.js';
+import {runyuanSites} from './runyuan-gardens.js';
+import {arenaPortal} from './olympic-hall.js';
+import {parkCourtSites} from './basketball-activity.js';
+import {fanExercise} from './plaza-exercise.js';
+import {plazaPigeons} from './plaza-pigeons.js';
+import {gardenDetails} from './chess-garden.js';
+import {gateResidents} from './gate-residents.js';
+import {parcelLockers} from './parcel-lockers.js';
+import {samsWorksite} from './sams-worksite.js';
+import {landmarkKit,printBoard} from './landmark-kit.js';
+
+import {activitySites} from './block-activities.js';
+import {dailySites} from './daily-life.js';
+import {matchSite,southRain} from './neighborhood-scenes.js';
+
+function gate(k,context) {
+  const {T,root,materials,floor,seated}=context,metal='#505959',lime='#b8d49d',frame='#5b635f';
+  southElevation(k,context);
+  const guard=seated(0),staff=guard.group;staff.rotation.y=.13;
+  staff.position.set(-.45,floor(0,-1.85)+.39,-1.97);root.add(staff);
+  const rainfall=southRain(context);
+  const moving=[],residents=gateResidents({T,root,materials,seated,floor});
+  function leaf(x,z,y,length,car,sign){
+    const pivot=new T.Group();pivot.position.set(x,floor(x,z)+y,z);root.add(pivot);
+    function part(dx,dy,dz,w,h,d,color){
+      const mesh=new T.Mesh(materials.unit,new T.MeshStandardMaterial({color,roughness:.60}));
+      mesh.position.set(sign*dx,dy,dz);mesh.scale.set(w,h,d);pivot.add(mesh);
+    }
+    if(car){
+      part(length/2,0,0,length,.135,.102,'#e1dcc9');
+      for(let a=.23;a<length-.12;a+=.52)part(a,0,0,.245,.139,.108,'#b24937');
+    }else{
+      part(length/2,0,0,length,.53,.052,'#95b4ae');part(length/2,.27,0,length,.04,.064,metal);
+    }
+    pivot.name=car?'车行抬杆':moving.length?'东侧人闸':'西侧人闸';
+    moving.push({x,z,car,sign,length,pivot,open:0});
+  }
+  // The two openings in the existing fence have separate pedestrian and vehicle approaches.
+  const crossingZ=.34;
+  for(const [x,width] of [[-7.82,.25],[-6.30,.30],[-4.67,.25]]){
+    k.box(x,.68,crossingZ,width,1.04,1.22,metal);k.box(x,1.22,crossingZ,width+.03,.07,1.19,'#9b9f95');
+    k.box(x,1.264,crossingZ+.35,.14,.012,.20,'#263a38');
+    k.box(x,1.12,crossingZ+.616,.103,.095,.014,lime);k.solid(x,crossingZ,width/2,.61,1.26);
+  }
+  leaf(-7.66,crossingZ,.84,1.17,false,1);leaf(-6.12,crossingZ,.84,1.24,false,1);
+  k.box(3.08,.79,crossingZ,.45,1.34,.48,'#63675c');k.solid(3.08,crossingZ,.23,.24,1.47);
+  k.box(3.08,1.47,crossingZ,.46,.055,.49,'#c3b68e');leaf(3.27,crossingZ,1.09,3.47,true,1);
+  k.cyl(7.09,.76,crossingZ,.12,1.24,.12,metal);k.solid(7.09,crossingZ,.065,.065,1.40);
+  for(const x of [-8.22,7.43]){
+    for(let z=-5;z<=3;z+=2){k.cyl(x,.58,z,.063,.96,.063,frame);k.solid(x,z,.045,.045,.99);}
+    for(let z=-5;z<3;z+=2)k.rod(x,1.05,z,x,1.05+floor(x,z+2)-floor(x,z),z+2,.055,frame);
+  }
+  return {update(time,dt,near,weather,x,z,driving){
+    staff.visible=near<40;if(staff.visible){guard.pose({time,stride:0,walk:0});guard.rig.head.rotation.y=Math.sin(time*.53)*.27;guard.rig.forearmR.rotation.x=-.66;}
+    const lamps=context.headlights();rainfall(time,weather==='rain',lamps&&{x:lamps.x-629.4,z:lamps.z+35,yaw:lamps.yaw});
+    for(const resident of residents)resident.update(dt,time,near,x,z,moving,weather==='rain');
+    for(const m of moving){
+      const cx=m.x+m.length*.5;
+      const wide=m.car?(driving?2.55:1.92):.76;
+      const sensed=Math.abs(x-cx)<wide&&Math.abs(z-m.z)<(m.car?7:2.7)&&(!driving||m.car);
+      const residentNear=!m.car&&near<55&&residents.some(r=>{const p=r.position;return Math.abs(p.x-cx)<.76&&Math.abs(p.z-m.z)<2.25;});
+      m.open=Math.max(0,Math.min(1,m.open+(sensed||residentNear?1:-1)*dt*(m.car?1.38:2.8)));
+      if(m.car)m.pivot.rotation.z=m.sign*m.open*1.49;else m.pivot.rotation.y=m.sign*m.open*1.48;
+    }
+  },blocks(x,z,heading,car){
+    for(const m of moving){
+      if(m.open>.87&&(!car||m.car))continue;
+      const rx=car?1.02*Math.abs(Math.cos(heading))+2.15*Math.abs(Math.sin(heading)):.40;
+      const rz=car?2.15*Math.abs(Math.cos(heading))+1.02*Math.abs(Math.sin(heading)):.40;
+      if(Math.abs(z-m.z)<rz+.06&&x>m.x-rx&&x<m.x+m.length+rx)return true;
+    }
+    return false;
+  }};
+}
+export const runyuanServicePath=[[698,-47.64],[701.6,-46.8],[703.7,-44],[703.2,-41.45],[700,-39.4],[651,-39.4],[648,-40.65],[646.8,-43.5],[647.8,-46.1],[650,-48.6]];
+export function runyuanServiceLane(draw){
+  for(const apron of [
+    [[612.4,-23.4],[646.3,-23.4],[642.7,-27.8],[637.2,-31.5],[636.9,-37.3],[632.4,-37.3],[631.9,-30.4],[626.3,-30.4],[625.6,-37.3],[621.2,-37.3],[621.1,-31.5],[616.3,-27.5]],
+    [[438,-164],[446,-166],[457,-166],[462,-161.5],[462,-155.2],[454,-152.2],[445,-152.2],[438,-154.2]],
+    [[639.7,-318.2],[655.5,-318.2],[655,-311.5],[654.1,-303],[651.7,-299],[644,-297],[640.8,-302],[640,-310]],
+    [[644,-299],[651.7,-299],[650,-295.2],[641,-294],[637,-289.8],[634,-291.5],[639,-297]]
+  ])draw([...apron,apron[0]],.174,.174,0x888781,'runyuan-asphalt',[],0,true);
+  const route=runyuanServicePath;
+  // Each bend has a round asphalt join, so a turning car stays on the service lane.
+  for(let j=0;j<route.length;j++){
+    const [x,z]=route[j],round=[];
+    for(let i=0;i<12;i++){const a=i*Math.PI/6;round.push([x+2.28*Math.sin(a),z+2.28*Math.cos(a)]);}
+    draw([...round,round[0]],.094,.094,0x8b8981,'runyuan-asphalt',[],0,true);
+    if(!j)continue;
+    const [ax,az]=route[j-1],d=Math.hypot(x-ax,z-az),dx=(z-az)*2.28/d,dz=(ax-x)*2.28/d;
+    const p=[[ax+dx,az+dz],[x+dx,z+dz],[x-dx,z-dz],[ax-dx,az-dz]];
+    draw([...p,p[0]],.095,.095,0x8b8981,'runyuan-asphalt',[],0,true);
+  }
+}
+function court(k,context) {
+  const {root,seated,floor}=context;
+  const wood='#99744e',post='#645e4d';
+  for(const x of [-2.82,2.82])for(const z of [-1.17,1.17]){
+    k.box(x,1.57,z,.16,2.82,.16,post);k.box(x,.30,z,.33,.36,.33,'#918974');k.solid(x,z,.15,.15,3);
+  }
+  for(const z of [-1.17,1.17])k.box(0,2.93,z,6.35,.22,.16,wood);
+  for(let i=-8;i<=8;i++)k.box(i*.37,3.09,0,.092,.19,3.05,i%2?wood:'#b79569');
+  for(let i=-2;i<=2;i++)k.rod(i*1.12,2.98,-1.45,i*1.12,3.17,1.44,.03,'#8c8a6a');
+  k.bench(-1.38,-.60,2.08);k.bench(1.38,-.60,2.08);
+  k.planter(3.54,0,1.01,3.45,12);k.planter(-3.54,.12,1.01,3.18,4);
+  // Train vines up the trellis, leaving gaps in the canopy for dappled shade.
+  for(const side of [-1,1])for(let i=0;i<27;i++){
+    const t=i/26,x=side*(2.88+.13*Math.sin(i*.65)),y=.47+2.65*t,z=-1.05+.16*Math.cos(i*.69);
+    k.rod(x,y,z,x-.10*side,y+.16,z+.06,.027,'#79694c');
+    k.leaves(x+.10*side,y+.15,z,.37,.4,i*.73);
+    if(i>12){const m=(i-12)*.18;const fx=side*(2.88-m),fz=.88*Math.sin(i*.85);
+        k.leaves(fx,3.23,fz,.64,.48,i*.91);
+        if(i%2===0)for(let flower=0;flower<5;flower++){
+          const size=.105-flower*.011;k.ball(fx+.035*Math.sin(flower),3.03-flower*.068,fz,size,size*.84,size,i%3?'#b29bbd':'#cab9cc');}}
+  }
+  // A nesting box and a ceramic rain chain hang from the pergola above the planting bed.
+  k.box(2.79,2.31,-1.04,.41,.49,.37,'#be9666');k.box(2.79,2.59,-1.04,.50,.075,.48,'#705a43',0,0,.11);
+  k.cyl(2.79,2.38,-.844,.115,.022,.115,'#4f493c',0,Math.PI/2);
+  for(let i=0;i<10;i++){const y=2.84-i*.223;k.cyl(-2.96,y,1.13,.012,.23,.012,'#84775c');k.ball(-2.96,y-.088,1.13,.11,.096,.11,'#927b58');}
+  k.ball(-3.01,.56,1.10,.54,.22,.51,'#858477');
+  const reader=seated(2);reader.group.position.set(-1.42,floor(-1.42,-.54)-.26,-.54);root.add(reader.group);
+  const chess=seated(3);chess.group.position.set(1.26,floor(1.26,-.54)-.26,-.54);root.add(chess.group);
+  const garden=gardenDetails(k,context);
+  return {update(time,dt,near,weather){garden(time,near,weather);for(const [i,a] of [reader,chess].entries()){
+    a.group.visible=near<53;if(!a.group.visible)continue;
+    a.pose({time,stride:0,walk:0});
+    for(const side of ['L','R']){a.rig['thigh'+side].rotation.x=-1.43;a.rig['shin'+side].rotation.x=1.45;
+      a.rig['arm'+side].rotation.x=-.57;a.rig['forearm'+side].rotation.x=-.83;}
+    a.rig.head.rotation.x=.14+.085*Math.sin(time*.48+i);a.rig.head.rotation.y=.18*Math.sin(time*.36+i);
+    if(i){const p=Math.max(0,1-Math.abs(time%4.6-1.86)/.87);a.rig.armR.rotation.x-=.68*p;}
+  }}};
+}
+
+function bookCorner(k,{T,root,materials,floor}) {
+  const oak='#a98358',trim='#55655c',back='#5c5b49';
+  k.box(0,1.30,0,2.45,1.88,.52,back);k.solid(0,0,1.26,.32,2.57);
+  k.box(0,2.32,0,2.63,.15,.71,trim);k.box(0,.30,0,2.51,.38,.62,'#aca28a');
+  for(const x of [-1.16,-.31,1.16])k.box(x,1.35,.27,.075,1.81,.37,oak);
+  for(const y of [.57,1.00,1.44,1.89])k.box(0,y,.29,2.37,.06,.39,oak);
+  const palette=['#748682','#903f35','#c5a363','#526477','#aca183','#81717d','#688459'];
+  for(let r=0;r<3;r++)for(let i=0;i<13;i++){
+    if(i===4||i>9&&r===2)continue;
+    const x=-1.015+i*.167,h=.24+((i*5+r*3)%6)*.023;
+    k.box(x,.615+r*.438+h/2,.40,.12,h,.19,palette[(i*3+r)%7],0,0,i%5===0?.11:0);
+    k.box(x,.674+r*.438,.503,.075,.016,.006,'#d2c4a0');
+  }
+  k.face(0,2.14,.477,2.26,.32,printBoard({tag:'COMMUNITY LIBRARY',title:'邻里共享书架',sub:'借一本　还一本',color:'#485c50'}));
+  k.bench(-2.70,0,1.92);k.planter(2.13,0,1.2,.92,3);
+  // The reading corner also holds a children's print display under its eave.
+  k.box(0,2.48,.16,2.84,.085,1.03,'#697868',0,-.09);
+  k.face(-1.22,1.43,.25,.46,.62,(g,w,h)=>{g.fillStyle='#eee4c9';g.fillRect(0,0,w,h);
+    g.fillStyle='#daa053';g.beginPath();g.arc(.75*w,.22*h,.105*w,0,7);g.fill();
+    for(let j=0;j<4;j++){const x=w*(.12+j*.23);g.fillStyle='#789373';g.fillRect(x,h*.55,w*.027,h*.25);g.fillStyle=['#bd776b','#a891ad','#d3a367','#8da09b'][j];g.beginPath();g.arc(x,h*(.52+(j%2)*.08),w*.098,0,7);g.fill();}
+    g.fillStyle='#666958';g.font='bold '+h*.075+'px sans-serif';g.fillText('儿童画角',w*.09,h*.93);});
+  k.box(-3.08,.659,-.02,.45,.052,.31,'#74897c',.15);k.box(-3.07,.698,-.02,.40,.024,.27,'#d7ccb2',.15);
+  const book=new T.Group();book.name='可借阅的邮绿色封面书';book.position.set(.77,floor(.77,.41)+1.67,.41);root.add(book);
+  for(const [z,c,w,h] of [[.13,0x305e51,.32,.39],[.112,0xe1dbc5,.30,.37],[-.03,0x305e51,.32,.39]]){
+    const part=new T.Mesh(materials.unit,new T.MeshStandardMaterial({color:c,roughness:.79}));
+    part.scale.set(w,h,z===.112?.031:.018);part.position.z=z;book.add(part);
+  }
+  let borrowed=false;
+  return {near:(x,z)=>Math.abs(x)<1.6&&z>.38&&z<2.55,label:()=>borrowed?'归还图书':'借阅图书',
+    use(toast){borrowed=!borrowed;book.visible=!borrowed;toast(borrowed?'借到《四季草木》':'图书已归架',borrowed?'回到共享书架可以归还这本书。':'邮绿色的书回到了上层书格。');}};
+}
+
+function charging(k,{T,root,load,makePlate,floor}) {
+  for(const [i,x] of [[0,-1.54],[1,1.54]]){
+    const ink=i?'#5d8278':'#657e73';
+    k.box(x,.151,.12,2.83,.034,5.90,ink);
+    for(const s of [-1,1]){
+      k.box(x+s*1.37,.183,.12,.077,.018,5.78,'#ddd7ba');
+      k.box(x+s*.76,.252,-2.06,.49,.15,.19,'#636961');
+    }
+    k.box(x,.19,2.95,2.76,.013,.071,'#dfd9c0');
+    k.box(x,1.01,-3.04,.62,1.56,.36,'#d2d2c5');k.box(x,1.05,-2.844,.53,1.37,.045,'#334f53');
+    k.box(x,1.67,-2.815,.40,.044,.02,i?'#96cdaa':'#80c7d1');
+    k.face(x,1.27,-2.81,.46,.40,printBoard({tag:'EV  /  0'+(i+1),title:i?'空闲':'充电中',sub:i?'READY':'64 %',color:'#203f44',accent:'#c1e7c7'}),0,true);
+    k.box(x,.40,-3.04,.82,.24,.53,'#8f9388');k.solid(x,-3.04,.4,.27,1.85);
+    for(const dir of [-1,1]){
+      k.cyl(x+dir*.50,.46,-2.81,.064,.58,.064,'#ac9357');k.cyl(x+dir*.50,.63,-2.81,.068,.071,.068,'#575c54');
+    }
+    const cord=i?[[.22,1.10,-2.83],[.39,.87,-2.80],[.39,.48,-2.78],[.27,.41,-2.75],[.14,.55,-2.72],[.16,.88,-2.73]]:
+      [[.22,1.10,-2.83],[.68,.65,-2.73],[.84,.24,-2.29],[.98,.22,-1.99],[1,.38,-1.73],[.88,.78,-1.65]];
+    for(let j=1;j<cord.length;j++){
+      const [ax,ay,az]=cord[j-1],[bx,by,bz]=cord[j];k.rod(x+ax,ay,az,x+bx,by,bz,.047,'#333a39');
+    }
+  }
+  // Fit the overhead canopy and tyre service tools behind the existing charging pedestals.
+  for(const x of [-1.54,1.54]){k.box(x,1.68,-3.08,.095,3.18,.095,'#586358');k.rod(x,2.63,-3.03,x,3.17,-2.04,.061,'#647268');}
+  k.box(0,3.24,-2.33,5.26,.13,2.22,'#667365',0,-.045);for(let i=0;i<11;i++)k.box(-2.45+i*.49,3.18,-2.35,.042,.059,2.14,'#adb19b');
+  k.box(1.54,2.23,-2.99,.56,.71,.055,'#829085');for(const [i,c] of ['#d0b693','#b0bdba','#d4bd8c'].entries()){
+    k.rod(1.38+i*.15,2.04,-2.951,1.38+i*.15,2.33,-2.951,.027,c);k.ball(1.38+i*.15,2.34,-2.951,.069,.075,.030,c);}
+  const holder=new T.Group();holder.name='充电中的银色轿车';holder.position.set(-1.54,floor(-1.54,0)+.176,0);root.add(holder);
+  load('car-sedan').then(asset=>{
+    const car=asset.clone(true);car.traverse(m=>{
+      if(!m.isMesh)return;m.castShadow=m.receiveShadow=true;
+      if(m.material.name==='car_paint'){m.material=m.material.clone();m.material.color.setHex(0x92aba4);}
+    });holder.add(car);
+    const plate=new T.Mesh(new T.PlaneGeometry(.47,.145),new T.MeshStandardMaterial({map:makePlate(T,'皖A·D6037','#4e866d','#f3f1d6')}));
+    plate.position.set(0,.51,2.245);holder.add(plate);
+  }).catch(console.warn);
+  k.solid(-1.54,0,.94,2.22,1.54);
+  k.rod(2.99,.18,2.63,2.99,2.32,2.63,.072,'#687069');
+  k.face(2.99,2.18,2.64,.74,.57,printBoard({tag:'P  /  EV',title:'充电位',sub:'即充即走',color:'#396558'}));
+}
+
+function d1Corner(k){
+  const steel='#676e68',sand='#c4bda6';
+  k.box(0,1.47,0,1.71,2.38,.15,steel);k.box(0,.23,0,1.87,.26,.54,sand);
+  k.solid(0,0,.92,.27,2.68);
+  k.face(0,1.46,.079,1.61,2.25,(g,w,h)=>{
+    g.save();g.scale(w/512,h/720);
+    g.fillStyle='#eae9df';g.fillRect(0,0,512,720);g.fillStyle='#253d43';g.fillRect(0,0,512,146);
+    g.fillStyle='#f5ca54';g.font='bold 68px sans-serif';g.fillText('D1',23,86);
+    g.fillStyle='#eef1e6';g.font='bold 40px sans-serif';g.fillText('明珠广场站',145,74);g.font='18px sans-serif';g.fillText('MINGZHU GUANGCHANG',149,109);
+    g.fillStyle='#749980';g.fillRect(35,210,238,242);g.fillStyle='#d6cdba';g.fillRect(35,478,238,98);
+    g.fillStyle='#c7c5b5';g.fillRect(313,210,165,154);g.fillRect(313,378,165,76);g.fillRect(313,479,165,97);
+    g.fillStyle='#eee9ce';g.fillRect(275,198,34,390);g.fillRect(25,453,461,25);
+    g.fillStyle='#87a8a3';g.beginPath();g.arc(143,328,28,0,Math.PI*2);g.fill();
+    g.fillStyle='#24483c';g.font='bold 28px sans-serif';g.fillText('明珠广场',63,274);g.font='21px sans-serif';g.fillText('音乐喷泉',101,383);
+    g.fillStyle='#534f46';g.fillText('欧风街',60,540);g.fillText('莲花路',320,432);g.fillText('繁华大道',343,474);
+    g.fillStyle='#25616c';g.beginPath();g.arc(259,439,12,0,Math.PI*2);g.fill();g.fillText('D1',212,442);
+    g.font='600 27px sans-serif';g.fillText('街区方位示意',26,188);
+    g.fillStyle='#315151';g.fillRect(0,603,512,117);g.fillStyle='#eeeedb';g.font='bold 31px sans-serif';g.fillText('7 号线　进站 ↓',28,657);
+    g.font='19px sans-serif';g.fillText('LINE 7   /   CONCOURSE B1',29,693);g.restore();
+  });
+  k.planter(2.02,0,1.95,.82,28);
+  for(let i=0;i<3;i++){
+    const x=-1.59-i*.77;
+    k.rod(x-.24,.17,.03,x-.24,.81,.03,.055,steel);k.rod(x+.24,.17,.03,x+.24,.81,.03,.055,steel);
+    k.rod(x-.24,.81,.03,x+.24,.81,.03,.061,steel);
+    k.solid(x,.03,.27,.05,.84);
+  }
+}
+
+function overlook(k,ctx){
+  const {T,root,seated,floor,materials}=ctx;
+  const metal='#686e62';
+  k.planter(-3.75,.10,1.11,3.15,32);k.planter(3.85,1.15,.92,2.52,41);k.bench(2.1,1.85,2.05);
+  for(const x of [-1.18,1.18]){
+    k.box(x,.72,0,.093,1.18,.093,metal);k.box(x,.23,0,.23,.13,.24,'#a8a18d');
+  }
+  k.box(0,1.34,0,2.85,.85,.13,metal);k.solid(0,0,1.43,.09,1.78);
+  k.face(0,1.34,.071,2.76,.78,(g,w,h)=>{
+    g.save();g.scale(w/800,h/260);g.fillStyle='#2c4c51';g.fillRect(0,0,800,260);
+    g.fillStyle='#e0c78d';g.font='bold 20px sans-serif';g.fillText('MINGZHU SQUARE    /    WATER GARDEN',24,39);
+    g.fillStyle='#f5f0dc';g.font='bold 55px sans-serif';g.fillText('音乐喷泉',24,118);g.font='24px sans-serif';g.fillText('临水步道　·　观景台',26,171);
+    g.strokeStyle='#87b6b0';g.lineWidth=2;g.beginPath();g.ellipse(585,184,157,25,0,0,Math.PI*2);g.stroke();
+    for(let i=-4;i<=4;i++){
+      const x=585+i*32;g.strokeStyle=i%2?'#adcdd0':'#d9c698';g.beginPath();g.moveTo(x,179);
+      g.quadraticCurveTo(x+i*6,33+Math.abs(i)*18,x+i*5+11,175);g.stroke();
+    }
+    g.fillStyle='#cfc8aa';g.fillRect(25,205,747,1);g.font='17px sans-serif';g.fillText('外圈水拱　／　中央高喷　／　落水涟漪',25,237);g.restore();
+  });
+  const lamps=[];
+  for(const x of [-3.48,3.55]){
+    k.cyl(x,.49,2.84,.17,.66,.17,metal);k.cyl(x,.86,2.84,.20,.07,.20,'#515a52');k.solid(x,2.84,.09,.09,.9);
+    const glass=new T.Mesh(materials.round,new T.MeshBasicMaterial({color:0xb6b4a2}));
+    glass.scale.set(.155,.14,.155);glass.position.set(x,floor(x,2.84)+.75,2.84);root.add(glass);lamps.push(glass);
+  }
+  const guest=seated(1);guest.group.position.set(-2.54,floor(-2.54,1.58)+.14,1.58);
+  guest.group.rotation.y=Math.PI+.14;root.add(guest.group);
+  const phone=new T.Mesh(materials.unit,new T.MeshStandardMaterial({color:0x343e3f,roughness:.42}));
+  phone.scale.set(.15,.077,.016);phone.position.set(.19,1.47,.37);guest.group.add(phone);
+  let atNight;
+  return {update(time,dt,near,weather){
+    guest.group.visible=near<51;
+    if(guest.group.visible){
+      guest.pose({time,walk:0,stride:0});const lift=.5+.5*Math.sin(time*.55);
+      guest.rig.armR.rotation.x=-.87-lift*.68;guest.rig.forearmR.rotation.x=-.67;
+      guest.rig.head.rotation.x=-.07-lift*.12;phone.position.y=1.29+.18*lift;phone.position.z=.42-.05*lift;
+    }
+    const night=weather==='night'||weather==='dusk';
+    if(atNight!==night){atNight=night;for(const glass of lamps)glass.material.color.setHex(night?0xffdb96:0xbbb9a6);}
+  }};
+}
+
+const locations=[
+  {key:'arenaHallDoor',name:'奥体中心体育馆 · 连桥观众入口',x:341.10,z:-1967.8,yaw:.194,level:5,spawn:[342.2,-1962.3,-2.948,5],build:arenaPortal},
+  {key:'mingzhuFanClass',name:'明珠广场 · 广场扇舞',x:83,z:97,yaw:0,spawn:[83.8,104.7,-3.02],build:fanExercise},
+  {key:'mingzhuPigeons',name:'明珠广场 · 池畔鸽群',x:77,z:85.6,yaw:0,spawn:[78.25,91.1,-2.94],build:plazaPigeons},
+  {key:'runyuanParcels',name:'华地润园 · 南门快递柜',x:615,z:-42.5,yaw:.06,spawn:[615.6,-38.25,-3.01],build:parcelLockers},
+  {key:'samsConstruction',name:'山姆西侧 · 住宅建设工地',x:1094,z:122,yaw:Math.PI/2,spawn:[1149.5,139,-1.86],distance:340,build:samsWorksite},
+  {key:'mingzhuWaterWalk',name:'明珠广场 · 喷泉观景步道',x:66.8,z:85.8,yaw:.89,spawn:[70.6,89.4,-2.32],build:overlook},
+  {key:'mingzhuD1Guide',name:'明珠广场站 · D1 出口导览',x:316.2,z:249.3,yaw:.32,spawn:[316.8,253.2,-2.99],build:d1Corner},
+  {key:'runyuanCharge',name:'华地润园 · 东院充电位',x:762.6,z:-238.2,yaw:0,spawn:[764.1,-231.1,-2.93],build:charging},
+  {key:'runyuanBooks',name:'华地润园 · 邻里共享书架',x:519.1,z:-47.7,yaw:.04,spawn:[519.15,-43.7,3.14],build:bookCorner},
+  {key:'runyuanCourt',name:'华地润园 · 紫藤棋廊',x:612.4,z:-182.1,yaw:-1.05,spawn:[607.9,-178.8,2.21],build:court},
+  {key:'runyuanGate',name:'华地润园 · 南门门岗（北海路）',x:629.4,z:-35.0,yaw:0,spawn:[630.4,-18.6,-3.08],build:gate},
+];
+
+export function createLandmarks({runyuanBlocks,estatePaths,T,scene,ground,register,materials,seated,load,makePlate,coachPlayer,enterArena,media,headlights,audio,sit}){
+  const sites=locations.concat(parkCourtSites,dailySites,activitySites,matchSite,perimeterEntries,runyuanSites(runyuanBlocks,estatePaths)).map(def=>{
+    const root=new T.Group(),base=ground(def.x,def.z),cs=Math.cos(def.yaw),sn=Math.sin(def.yaw);
+    root.name=def.name;root.position.set(def.x,base+(def.level??0),def.z);root.rotation.y=def.yaw;
+    const world=(x,z)=>[def.x+cs*x+sn*z,def.z-sn*x+cs*z];
+    const floor=(x,z)=>ground(...world(x,z))-base;
+    const solid=(x,z,hw,hd,h)=>register(...world(x,z),hw,hd,h,def.level??0,def.yaw);
+    const k=landmarkKit(T,materials,root,floor,solid);
+    const behavior=def.build(k,{T,root,seated,load,makePlate,floor,materials,coachPlayer,enterArena,media,headlights,audio,sit:(x,z,yaw)=>sit(...world(x,z),yaw+def.yaw)})??{};
+    k.finish();scene.add(root);root.visible=false;
+    return {...def,root,behavior,cs,sn};
+  });
+  let current;
+  return {sites,blocks(x,z,heading,car){
+    return sites.some(s=>s.behavior.blocks&&Math.abs(x-s.x)<16&&Math.abs(z-s.z)<16&&s.behavior.blocks((x-s.x)*s.cs-(z-s.z)*s.sn,(x-s.x)*s.sn+(z-s.z)*s.cs,heading-s.yaw,car));
+  },get prompt(){return current?.behavior.label()??'';},
+    interact(x,z,toast){
+      if(!current)return false;
+      const dx=x-current.x,dz=z-current.z;
+      if(!current.behavior.near(dx*current.cs-dz*current.sn,dx*current.sn+dz*current.cs))return false;
+      current.behavior.use(toast);return true;
+    },
+    update(x,z,time,dt,driving,overview,weather,elevation=0){
+      current=undefined;
+      for(const s of sites){
+        const dx=x-s.x,dz=z-s.z,near=Math.hypot(dx,dz);
+        const visible=!overview&&near<(s.distance??122);
+        if(s.root.visible&&!visible)s.behavior.leave?.();
+        s.root.visible=visible;
+        if(!s.root.visible)continue;
+        s.behavior.update?.(time,dt,near,weather,dx*s.cs-dz*s.sn,dx*s.sn+dz*s.cs,driving);
+        if(!driving&&(s.level===undefined||Math.abs(elevation-s.level)<.85)&&s.behavior.near?.(dx*s.cs-dz*s.sn,dx*s.sn+dz*s.cs))current=s;
+      }
+    }
+  };
+}

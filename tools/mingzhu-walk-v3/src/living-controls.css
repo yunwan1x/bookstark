@@ -1,0 +1,20 @@
+.video-stage.maximized{
+ position:fixed!important;inset:0!important;z-index:10000;border:0;border-radius:0;
+ width:100vw!important;height:100dvh!important;max-height:none!important;max-width:none!important;aspect-ratio:auto!important
+}
+.video-stage:is(.maximized,:fullscreen) video{object-fit:contain}
+.tv-remote{display:none;position:absolute;right:12px;top:12px;gap:5px;z-index:50}
+.video-stage:is(.maximized,:fullscreen) .tv-remote{display:flex}
+.tv-remote button{padding:8px 12px;color:#fff;background:#081625df;border:1px solid #ffffff40;border-radius:8px;font-size:14px}
+.tv-remote button:hover{background:#235fa2}
+@media(max-width:620px){
+ .video-stage .player-hud{flex-wrap:wrap;overflow:visible;justify-content:space-between}
+ .tv-remote{right:5px;top:5px}
+ .tv-remote button{font-size:12px;padding:7px}
+ .video-stage:is(.maximized,:fullscreen) .volume-slider{display:block;width:62px}
+}
+.tv-remote{top:max(8px,env(safe-area-inset-top));right:max(9px,env(safe-area-inset-right));pointer-events:auto}
+.tv-remote button:nth-child(3){background:#15584e}
+.tv-remote button:last-child{background:#142b3f}
+.video-stage.hud-hidden .tv-remote button:nth-child(-n+2):not(:focus){visibility:hidden}
+@media(max-width:360px){.tv-remote{gap:3px}.tv-remote button{padding:7px 5px}}

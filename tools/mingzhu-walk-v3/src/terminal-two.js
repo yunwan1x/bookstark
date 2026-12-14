@@ -1,0 +1,247 @@
+import {venueScene,venueWalker} from './venue-walk.js';
+import {airportCabin} from './airport-cabin.js';
+import {airliner} from './airport-aircraft.js';
+import {hallPeople} from './hub-interior.js';
+import {hubFinish,pivot,hubVehicle,cloud} from './hub-kit.js';
+import {core,front,levels,insideHall,doors,xy,rim} from './terminal-plan.js';
+import {terminalShell,voidRadius,upperEdge} from './terminal-shell.js';
+import {floors,lifts,claims,fittings} from './terminal-fitout.js';
+
+const pi=Math.PI,Y=levels[1],Z=levels[2];
+function gateList(g,s){return [s.gate,s.flight,s.airline.short,s.model,s.destination,g.stage];}
+export function terminalTwo(T,materials,entry,makePerson,audio,map){
+ const site=map.city.airfield,{plan}=site;
+ const v=venueScene(T,materials,entry,0xbad6de);
+ v.camera.far=875;v.camera.updateProjectionMatrix();v.scene.fog=new T.Fog(0xdbe9ef,203,581);
+ v.sky.intensity=2.17;v.key.intensity=1.06;
+ terminalShell({T,materials},v.root,v);
+ const gates=plan.slots.filter(s=>!s.cargo).map(s=>({...s,gatePoint:s.gatePoint??[16*s.id-8,43],level:s.remote?0:Y}));
+ const {seats,lanes,blocks,belts,panels,counters,shops,security}=fittings(v,plan,gates);
+ const crowd=hallPeople(v,makePerson,Y,lanes,seats,35);
+ const k=v.kit(),deck=hubFinish(T,'deck'),apron=[];
+ for(let i=-12;i<=12;i++)for(let j=-6;j<=14;j++){
+  k.finishBox(deck,i*29,-.18,j*29,29,.34,29,'#dae0df');
+ }
+ for(let i=-22;i< -12;i++)for(let j=6;j<=13;j++)k.finishBox(deck,i*29,-.18,j*29,29,.34,29,cloud);
+ k.box(-521,.03,241,168,.13,11.7,'#596871');
+ for(let i=0;i<17;i++)k.box(-441-10*i,.11,241,5.1,.018,.26,cloud);
+ for(const s of plan.slots.filter(s=>s.remote))apron.push({s});
+ for(const s of gates.filter(s=>!s.remote)){
+  const [x,z]=s.face,a=s.angle,len=s.port?36:54;
+  const mount=pivot(T,v.root,'登机廊桥 '+s.gate,x,0,z,a);
+  const b=v.kit(mount);
+  const d=len*(s.wide?.47:.59);
+  b.box(-3.91,Y-.16,d*.5,3.45,.39,d,cloud,0,.084);
+  b.finishBox(hubFinish(T,'glass'),-3.91,Y+.97,d*.5,3.24,2.65,d,cloud,0,.084);
+  b.cyl(-3.91,3.01,d,.98,6.1,1.12,'#999fa1');
+  const bridge=pivot(T,mount,'伸缩段',-3.91,Y-d*.084,d);
+  const c=v.kit(bridge);c.box(0,.64,3.85,2.58,2.48,7.77,'#aac2ca',0,.23);
+  apron.push({s,bridge});
+ }
+ const shuttle=hubVehicle({T,materials},v.root,'shuttle',25);
+ let bag,pass,cabin,elapsed=0,selected,request,waitingBus=0,people=0,onSeat,scanned,dialog;
+ const floor=(entry.upper??(entry.index===2))?Z:0;
+ function free(x,z,y){
+  if(!insideHall(x,z,1.07)||Math.hypot(x,z)<voidRadius(y)+(y?.45:0))return null;
+  if(y===Z&&Math.hypot(x,z)>upperEdge(Math.atan2(x,z))-.52)return null;
+  if(blocks.some(b=>b.y===y&&Math.abs(x-b.x)<b.w&&Math.abs(z-b.z)<b.d))return null;
+  if(Math.abs(Math.hypot(x,z)-51.5)<5.62)for(let i=0;i<8;i++){
+   const [u,d]=xy((i+.5)*pi/4,51.5);if(Math.hypot(x-u,z-d)<3.81)return null;
+  }
+  return y;
+ }
+ const walker=venueWalker(v,[doors[entry.index??2],front+4,0,floor,.067],free),p=walker.p;
+ const near=(x,z,r=2.34)=>Math.hypot(x-p.x,z-p.z)<r;
+ const docked=s=>plan.state(s,elapsed).docked;
+ const nearest=()=>gates.filter(s=>docked(s)&&!s.remote).sort((a,b)=>
+  Math.hypot(a.gatePoint[0]-p.x,a.gatePoint[1]-p.z)-Math.hypot(b.gatePoint[0]-p.x,b.gatePoint[1]-p.z))[0];
+ const here=()=>{
+  if(p.seated)return ['起身','stand'];
+  if(doors.some(x=>near(x,front+2.4,4)))return ['离开 T2 航站楼','exit'];
+  const lift=lifts.find(([x,z])=>near(x,z-3.35,2.75));
+  if(lift)return ['乘电梯 · 选择楼层','lift',lift];
+  for(const sign of [-1,1])for(let i=0;i<2;i++){
+   const x=sign*(i?43:36);
+   if(p.y===levels[i]&&near(x,-10,3.16))return ['上扶梯 · '+floors[i+1],'stairs',[x,11.76,0,0,levels[i+1]]];
+   if(p.y===levels[i+1]&&near(x,10,3.16))return ['下扶梯 · '+floors[i],'stairs',[x,-11.76,pi,0,levels[i]]];
+  }
+  const s=gates.find(s=>s.level===p.y&&near(...s.gatePoint,3.49));
+  if(s)return [(s.remote?'乘摆渡车 ':'登机 ')+s.gate+' · '+s.destination,'gate',s];
+  if(!p.y&&claims.some(x=>Math.abs(x-p.x)<11.73&&near(p.x,-98,2.36)))return ['提取托运行李','bag'];
+  const counter=p.y===Z&&counters.find(s=>near(s.x,s.z,2.6))?.s;
+  if(counter)return [pass===counter&&!bag?'托运行李':'值机 '+counter.flight+' · '+counter.destination,'check',counter];
+  if(p.y&&[-70,0,70].some(x=>near(x,-106.7,4.14)))return ['自助值机 · 选择航班','list'];
+  if(p.y===Z&&security.some(([x,z])=>near(x,z,3.82)))return ['安检 · 前往登机口','security'];
+  const store=p.y===Z&&shops.find(({x,z})=>near(x,z,5));
+  if(store)return [store.name+' · 休息','shop',store];
+  const seat=p.y===Y&&seats.find(s=>near(s.x,s.z,1.48));
+  if(seat)return ['坐下候机','sit',seat];
+ };
+ function leaveCabin(){cabin?.dispose();cabin=null;selected=null;waitingBus=0;request=null;}
+ function toGate(s){
+  const [x,z]=s.gatePoint;
+  walker.place(x,z,s.angle??0,-.02,s.level);
+ }
+ function check(s,toast,hold=false){
+  if(hold&&pass===s&&!bag){bag={tag:s.flight+'-01',arrived:false};toast('已托运 '+bag.tag,'乘机返回后请到一楼提取。');return;}
+  if(pass!==s){bag=null;scanned=false;}
+  pass=s;toast('电子登机牌   '+s.flight,s.airline.name+' · '+s.model+' · '+s.gate+' → '+s.destination);
+ }
+ function enter(s,toast){
+  if(pass!==s)bag=null;
+  pass=selected=s;request=null;
+  cabin=airportCabin(T,materials,entry,map,s.airline,makePerson,audio,flown=>{
+   leaveCabin();
+   if(bag&&flown)bag.arrived=true;
+   toGate(s);
+   toast('已返回候机大厅',bag?.arrived?'乘电梯去一楼提取行李。':'沿出口指示返回。');
+  });audio.playDoorChime();toast(s.flight+' · '+s.destination,s.remote?'客梯已对接，请进入客舱。':'沿廊桥进入客舱。');
+ }
+ function board(toast,lift){
+  if(!dialog){
+   dialog=document.createElement('dialog');dialog.className='t2-board';dialog.setAttribute('aria-label','骆岗 T2 楼层和航班');
+   dialog.addEventListener('keydown',e=>e.stopPropagation());document.body.append(dialog);
+  }
+  dialog.replaceChildren();
+  function row(parent,tag,text,fn){
+   const el=document.createElement(tag);el.textContent=text;parent.append(el);
+   if(fn)el.onclick=()=>{dialog.close();fn();};return el;
+  }
+  const head=row(dialog,'header','');
+  row(head,'b','合肥骆岗   T2   /   '+(lift?'楼层选择':'航班与楼层'));row(head,'button','关闭',()=>{});
+  const links=row(dialog,'nav','');
+  for(const [i,y]of levels.entries()){
+   const button=row(links,'button',(i+1)+'F  '+floors[i],()=>{
+    leaveCabin();const [x,z]=lift??lifts[2];
+    walker.place(x,z-4.21,0,0,y);audio.playDoorChime();toast((i+1)+'F   '+floors[i],['行李提取 · 远机位摆渡车','五条指廊 · B01 至 B15','自助值机 · 托运行李 · 安检'][i]);
+   });
+   button.dataset.floor=i+1;button.setAttribute('aria-pressed',String(y===p.y));
+  }
+  if(!lift){
+   row(dialog,'p',pass?'已值机  '+pass.flight+'  ·  '+pass.destination+'  ·  '+pass.gate+(bag?'  ·  托运 '+bag.tag:''):'选择已靠泊的模拟航班，可快捷值机并前往登机口。');
+   const list=row(dialog,'section','');
+   for(const s of gates){
+    const q=plan.state(s,elapsed);
+    const btn=row(list,'button','',()=>{
+     if(!docked(s)){toast('飞机已离港','请重新选择航班。');return;}
+     leaveCabin();check(s,toast);toGate(s);
+    });
+    btn.dataset.gate=s.gate;btn.disabled=!q.docked;
+    const [gate,flight,airline,model,dest,stage]=gateList(q,s);
+    row(btn,'b',gate);row(btn,'strong',dest);row(btn,'span',airline+'  '+flight);row(btn,'small',model);row(btn,'em',q.docked?'去登机口':stage);
+   }
+  }
+  dialog.showModal();
+ }
+ function use(toast){
+  if(cabin)return cabin.use(toast);
+  if(waitingBus){waitingBus=0;request=null;return true;}
+  const [label,kind,s]=here()??[];
+  if(kind==='exit')return false;
+  if(kind==='lift'||kind==='list')board(toast,s);
+  if(kind==='stairs')walker.place(...s);
+  if(kind==='check')check(s,toast,true);
+  if(kind==='security'){
+   if(!pass)board(toast);
+   else{scanned=true;audio.playGateScan();toGate(pass);toast('安检完成',pass.gate+'   '+pass.flight+'    '+pass.destination);}
+  }
+  if(kind==='gate'){
+   if(!docked(s)){toast('当前机位未靠机','可前往 '+nearest().gate+' 或等候下一班。');return true;}
+   if(s.remote){request=s;waitingBus=6.8;toast('摆渡车发车',s.gate+' · 驶向远机位');}
+   else enter(s,toast);
+  }
+  if(kind==='bag'){
+   toast(bag?.arrived?'已提取 '+bag.tag:'等待行李','完成托运并乘机后，可在这里提取。');if(bag?.arrived)bag=null;
+  }
+  if(kind==='stand')walker.place(...onSeat);
+  if(kind==='sit'||kind==='shop'){
+   onSeat=walker.position;onSeat.splice(3,0,0);
+   walker.place(s.x,s.z,s.angle??Math.atan2(-s.x,-s.z),.04,p.y,true);
+  }
+  return true;
+ }
+ function quick(where,toast){
+  if(cabin?.flying||dialog?.open)return;
+  if(where==='board'){board(toast);return;}
+  const s=selected??(pass&&docked(pass)?pass:nearest());
+  waitingBus=0;request=null;
+  if(where==='atrium'){leaveCabin();walker.place(0,-68,0,.265,Z);return;}
+  if(where==='lounge'){
+   leaveCabin();toGate(s);toast(s.gate+'  ·  '+s.flight,s.destination+'    F 登机');return;
+  }
+  if(!cabin)enter(s,toast);
+  if(where==='passenger'){cabin.positionAt(0,6.01,pi);cabin.use(toast);cabin.use(toast);}
+  if(where==='pilot'){cabin.positionAt(0,12.04,0);cabin.use(toast);}
+ }
+ v.finish();
+ return {visit:entry,use,quick,terminal:true,orbit(...args){(cabin??walker).orbit(...args);},
+  get airport(){return {stage:waitingBus?'bus':['arrivals','gates','departures'][levels.indexOf(p.y)],floor:levels.indexOf(p.y)+1,pass:pass?.gate,gate:selected?.gate,model:selected?.model,tag:bag?.tag,scanned,people,slots:gates.length,...cabin?.status};},
+  get prompt(){return cabin?.prompt??(waitingBus?'取消摆渡':here()?.[0]??'');},
+  get detail(){return cabin?.detail??(waitingBus?'前往 '+request.gate+' 远机位 · '+Math.ceil(waitingBus)+' 秒':
+   pass?pass.flight+'   '+pass.gate+'   '+pass.destination+(bag?'  ·  '+bag.tag:''):['C 区摆渡车   |   行李提取   |   电梯至 2F 和 3F','五条指廊   |   B 区登机   |   3F 值机','直行值机与安检   |   2F 登机   |   1F 行李'][levels.indexOf(p.y)]);},
+  get mode(){return cabin?.mode??(waitingBus?'机坪摆渡车':'T2   '+(levels.indexOf(p.y)+1)+'F  ·  '+floors[levels.indexOf(p.y)]);},
+  get flightCamera(){return cabin?.flightCamera;},get flying(){return !!cabin?.flying;},get flightSound(){return cabin?.flightSound;},
+  get soundRoom(){return cabin?'cabin':'airport';},flightKey:(...a)=>cabin?.flightKey(...a),
+  get position(){return cabin?.position??walker.position;},
+  positionAt(...a){if(cabin)cabin.positionAt(...a);else walker.place(...a);},
+  frame(renderer,aspect,keys,dt,time,toast){
+   elapsed=time;
+   if(cabin){cabin.frame(renderer,aspect,keys,dt,time);return;}
+   if(waitingBus){
+    waitingBus=Math.max(0,waitingBus-dt);
+    if(!waitingBus){enter(request,toast);return;}
+   }else if(!dialog?.open)walker.step(keys,dt);
+   for(const repaint of panels)repaint(time);
+   if(p.y===Y&&Math.hypot(p.x,p.z)>82&&Math.hypot(p.x,p.z)<138){
+    const f=Math.round(Math.atan2(p.x,p.z)/(52*pi/180))*52*pi/180;
+    if(Math.abs(p.x*Math.cos(f)-p.z*Math.sin(f))<1.8&&!p.seated){
+     const dir=Math.cos(p.yaw-f)>0?1:-1;
+     p.x+=Math.sin(f)*dir*dt*1.65;p.z+=Math.cos(f)*dir*dt*1.65;
+    }
+   }
+   people=crowd(p,time);
+   if(!p.y)for(const {b,x,j} of belts){
+    const a=time*.143+j*2*pi/9;b.position.set(x+10.37*Math.cos(a),.93,-94+2.22*Math.sin(a));b.rotation.y=a;
+   }
+   for(const row of apron){
+    const a=plan.state(row.s,time);
+    if(row.bridge)row.bridge.scale.z=.47+.53*a.bridge;
+    const visible=(waitingBus?row.s.remote:Math.hypot(p.x-plan.center+a.z,p.z+core-a.x)<136)&&a.alt<80;
+    if(visible&&!row.jet){
+     row.jet=pivot(T,v.root,'窗外 · '+row.s.gate);airliner(T,materials,row.jet,row.s.airline,false);
+     row.jet.scale.set(row.s.span/34.1,row.s.high/12,row.s.length/37.57);
+    }
+    if(row.jet){
+     row.jet.visible=visible;row.jet.position.set(plan.center-a.z,a.alt+.15,a.x-core);
+     row.jet.rotation.set(a.pitch,a.yaw-pi/2,0,'YXZ');row.jet.userData.gear.visible=a.gear;
+    }
+   }
+   shuttle.visible=waitingBus>0;
+   if(waitingBus){
+    const x=plan.center-request.z+waitingBus*10;
+    shuttle.position.set(x,.15,244);shuttle.rotation.y=-pi/2;
+    v.camera.aspect=aspect;v.camera.updateProjectionMatrix();v.camera.position.set(x+13,5.6,227);
+    v.camera.lookAt(x-5,2.33,250);renderer.render(v.scene,v.camera);
+   }else walker.look(renderer,aspect,dt);
+  },
+  drawMap(g){
+   if(cabin){cabin.drawMap(g);return;}
+   const pt=(x,z)=>[98+x*.355,100+z*.355];
+   g.fillStyle='#102832';g.fillRect(0,0,196,196);g.beginPath();
+   for(let i=0;i<=300;i++){
+    const a=i*2*pi/300;g.lineTo(...pt(...xy(a,p.y===Z?upperEdge(a):rim(a))));
+   }
+   g.fillStyle='#347488';g.fill();g.fillStyle='#102832';g.beginPath();g.arc(98,100,voidRadius(p.y)*.355,0,2*pi);g.fill();
+   for(const s of gates)if(s.level===p.y){
+    const [x,z]=pt(...s.gatePoint);g.fillStyle=pass===s?'#ffc354':'#fffde6';g.fillRect(x-2,z-2,4,4);
+   }
+   g.fillStyle='#93e2cd';for(const [x,z]of lifts)g.fillRect(...pt(x,z),3,3);
+   g.save();g.translate(...pt(p.x,p.z));g.rotate(-p.yaw);g.fillStyle='#ffcb6d';g.beginPath();g.moveTo(0,6);g.lineTo(-4,-4);g.lineTo(4,-4);g.fill();g.restore();
+   g.fillStyle='#fff9ec';g.font='bold 12px sans-serif';g.fillText(this.mode,9,16);
+  },
+  dispose(){
+   // hubVehicle's labels are per-vehicle. Its instanced materials are shared.
+   shuttle.traverse(o=>{if(o.material?.map?.isCanvasTexture&&!o.isInstancedMesh&&o.material.toneMapped===false){o.material.map.dispose();o.material.dispose();}});
+   dialog?.remove();leaveCabin();v.dispose();
+  }};
+}

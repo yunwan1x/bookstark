@@ -1,0 +1,24 @@
+{
+  "sites": 508,
+  "communities": 65,
+  "lots": 8900,
+  "tiles": 4648,
+  "doors": {
+    "protected": 1776,
+    "park": 143,
+    "frontages": 223,
+    "mixed": 522,
+    "home": 13646,
+    "lake": 571,
+    "business": 2620,
+    "school": 2067,
+    "industry": 1211,
+    "hospital": 295,
+    "works": 96,
+    "old": 790
+  },
+  "parking": 97,
+  "spaces": 740,
+  "extraSignals": 3,
+  "mappedSignals": 0
+}

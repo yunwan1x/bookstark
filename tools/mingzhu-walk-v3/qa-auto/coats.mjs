@@ -1,0 +1,12 @@
+await tick(4,true);
+const report=await page.evaluate(()=>printCheck.paintAudit());
+console.log('FLEET',JSON.stringify(report));
+assert.equal(report.gl,0);assert.equal(report.lost,false);
+assert.equal(report.wrong,0);assert.ok(report.drift<.00001);assert.equal(report.doors,40);
+assert.ok(report.ads>=24);
+assert.equal(report.ready,process.env.MZ_BLOCK_PRINTS?0:1);
+assert.ok(report.variants['翡翠银翼']>0);
+assert.ok(report.duties['接送']>0&&report.duties['送货']>0);
+assert.equal(report.approaches.rail,7);assert.equal(report.approaches.airport,1);
+assert.deepEqual(errors,[]);
+writeFileSync('../mingzhu-fleet-31300/qa/'+device+'-coats'+(process.env.MZ_BLOCK_PRINTS?'-fallback':'')+'.json',JSON.stringify(report,null,2));

@@ -1,0 +1,49 @@
+// Terminal coordinates use +z towards the runway, x along the departure frontage.
+// All dimensions, including the walkable interior, use metres.
+const pi=Math.PI,abs=Math.abs;
+export const core=-401,front=-162,doors=[90,45,0,-45,-90],levels=[0,6.8,14.2];
+export const fingers=[-104,-52,0,52,104].map((deg,i)=>({
+ i,a:deg*pi/180,length:[239,218,188,218,239][i],width:21,label:['云','风','星','月','霞'][i]+'廊'
+}));
+export const xy=(a,d,u=0)=>[d*Math.sin(a)+u*Math.cos(a),d*Math.cos(a)-u*Math.sin(a)];
+const smoothMax=(a,b,r)=>Math.max(a,b)+Math.max(0,r-abs(a-b))**2/(4*r);
+// Round the two landside corners, leaving a straight glazed facade at all five doors.
+export function forecourt(a){
+ const c=-Math.cos(a),s=abs(Math.sin(a));
+ if(c<=0)return 0;
+ const w=119,h=-front,r=28;
+ if(s*h<(w-r)*c)return h/c;
+ const shoulder=w-43*Math.max(0,1-c/.36)**2;
+ if(c*w<(h-r)*s)return shoulder/s;
+ const u=(w-r)*s+(h-r)*c;
+ return u+Math.sqrt(Math.max(0,r*r-((w-r)*c-(h-r)*s)**2));
+}
+export function rim(a){
+ const cos=Math.cos(a);
+ let radius=88;
+ // A broad landside lobe joins the five glass fingers without sharp valleys.
+ if(cos<0)radius=smoothMax(radius,forecourt(a),8);
+ for(const f of fingers){
+  const delta=a-f.a,c=Math.cos(delta),s=abs(Math.sin(delta));
+  if(c<.5)continue;
+  const d=f.length-f.width,w=f.width;
+  const span=d*s<w*c?d*c+Math.sqrt(Math.max(0,w*w-d*d*s*s)):w/s;
+  radius=smoothMax(radius,span,42);
+ }
+ return radius;
+}
+export const insideHall=(x,z,pad=.54)=>Math.hypot(x,z)<rim(Math.atan2(x,z))-pad;
+export const height=(x,z)=>30.3+17.6*Math.exp(-(x*x+z*z)/7500)+1.47*Math.cos(6*Math.atan2(x,z))*Math.min(1,Math.hypot(x,z)/66)-2.4*Math.min(1,Math.hypot(x,z)/185);
+export const wingGates=fingers.flatMap(f=>{
+ const row=[];
+ for(const side of [-1,0,1]){
+  const end=f.length,along=end-31;
+  const [x,z]=xy(f.a,side?along:end,side*f.width);
+  const angle=side?f.a+side*pi/2:f.i===0||f.i===4?f.a:0;
+  const [X,Z]=xy(angle,side?36:54);
+  const [A,B]=xy(f.a,side?along:end-6,side*15);
+  row.push({wing:f.i,port:side,angle,face:[x,z],stand:[x+X,z+Z],gatePoint:[A,B],label:f.label});
+ }
+ return row;
+});
+export const worldDoor=(index,center)=>[core+front-6,center-doors[index]];

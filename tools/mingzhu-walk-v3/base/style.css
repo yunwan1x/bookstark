@@ -1,0 +1,307 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #142228;
+  color: #fff;
+  font: 13px/1.4 "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+#world canvas {
+  width: 100vw;
+  height: 100dvh;
+  display: block;
+  touch-action: none;
+}
+.dock, .top-hud, .speed-hud, .game-toast, .photo-hint {
+  position: fixed;
+  z-index: 3;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+[hidden] { display: none !important; }
+
+/* Loading screen */
+#loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 40%, #1d3a44, #0f1d24 72%);
+  transition: opacity 0.35s ease;
+}
+#loading-screen.done { opacity: 0; pointer-events: none; }
+.load-box {
+  width: min(86vw, 360px);
+  padding: 24px 22px;
+  border-radius: 16px;
+  background: rgba(16, 36, 42, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+.load-box h2 { margin: 0 0 6px; font: 600 22px serif; letter-spacing: 0.14em; }
+.load-box p { margin: 0 0 14px; font-size: 12px; color: #b7d3dc; }
+.load-bar { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.load-fill { height: 100%; width: 12%; background: linear-gradient(90deg, #56c2a8, #f7cf78); transition: width 0.2s ease; }
+
+/* Shared pill & drawer styling */
+.dock-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(16, 40, 44, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+.dock-toggle:hover {
+  background: rgba(34, 68, 72, 0.94);
+  border-color: rgba(255, 224, 152, 0.65);
+}
+.dock-toggle .chev {
+  font-size: 10px;
+  opacity: 0.8;
+  transition: transform 0.18s ease;
+}
+.dock.open .dock-toggle .chev { transform: rotate(180deg); }
+
+.dock-panel {
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: 13px;
+  background: rgba(15, 38, 42, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.dock.open .dock-panel { display: flex; }
+
+/* Top-left collapsible main menu */
+#menu-dock {
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+#menu-dock .dock-panel {
+  width: min(88vw, 296px);
+}
+.menu-brand {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.menu-brand strong { font: 600 15px serif; letter-spacing: 0.12em; color: #fff6dc; }
+.menu-brand small { font-size: 10px; color: #9fc4cc; letter-spacing: 0.08em; }
+.menu-sec-label {
+  font-size: 11px;
+  color: #a4c9cf;
+  margin-bottom: 4px;
+}
+.place-row {
+  display: flex;
+  gap: 5px;
+}
+.place-row select { flex: 1; min-width: 0; }
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.menu-grid button { width: 100%; text-align: center; }
+.menu-tips {
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b7d3d9;
+}
+.menu-tips a { color: #ffe6a3; }
+
+/* Top-right collapsible map & mission panel */
+#map-dock {
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+#map-dock .dock-panel {
+  width: 176px;
+  text-align: center;
+}
+#map-dock .dock-panel:has(.estate-map) { width: 220px; }
+#map-dock canvas { width: 100%; border-radius: 8px; display: block; }
+#map-dock .map-status { color: #f8dfa8; font-size: 11px; display: block; }
+#map-dock .map-actions { display: flex; flex-direction: column; gap: 5px; }
+#mode { font-weight: 600; color: #ffe9b3; }
+
+button, select {
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 7px;
+  background: #28484c;
+  color: #fff;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button:hover, select:hover { background: #3b6364; border-color: rgba(255, 232, 168, 0.6); }
+button[aria-pressed="true"] { background: #477463; border-color: #f4d282; }
+button:focus-visible, select:focus-visible { outline: 2px solid #f7cf78; outline-offset: 2px; }
+
+/* Top center slim compass & mission pill */
+.top-hud {
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.hud-pill {
+  height: 34px;
+  background: rgba(16, 40, 44, 0.82);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 0 12px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
+}
+#compass-dir { color: #ffe49c; font-weight: 600; font-variant-numeric: tabular-nums; }
+#landmark-count { color: #c7e7df; }
+#delivery-count { color: #82f0b5; font-weight: 600; }
+.mission-pill {
+  background: rgba(15, 58, 45, 0.92);
+  border-color: rgba(82, 232, 152, 0.55);
+  color: #e9fff3;
+}
+#mission-arrow {
+  display: inline-block;
+  font-size: 14px;
+  color: #5cf2a4;
+  transition: transform 0.1s linear;
+}
+#mission-meta { color: #9cf5c5; font-variant-numeric: tabular-nums; }
+
+/* Digital Car Speedometer HUD (compact bottom-right when driving) */
+.speed-hud {
+  right: 16px;
+  bottom: 16px;
+  min-width: 136px;
+  padding: 9px 13px;
+  border-radius: 14px;
+  background: rgba(14, 28, 34, 0.86);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 224, 152, 0.35);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.speed-row { display: flex; align-items: baseline; gap: 6px; }
+#speed-val { font: 700 30px/1 ui-monospace, SFMono-Regular, monospace; color: #fff6dc; font-variant-numeric: tabular-nums; }
+.speed-unit { font-size: 11px; color: #9fc0ca; }
+.gear-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+#gear-val {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #e2b45a;
+  color: #161c1f;
+  font-weight: 700;
+}
+.turn-ind { color: rgba(255, 255, 255, 0.22); font-size: 14px; font-weight: 700; }
+.turn-ind.on { color: #54f58f; text-shadow: 0 0 8px #54f58f; }
+.horn-mini { margin-top: 2px; padding: 3px 10px; font-size: 11px; background: #31535a; }
+
+/* Toast banner */
+.game-toast {
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 16px;
+  border-radius: 12px;
+  background: rgba(18, 42, 46, 0.94);
+  border: 1.5px solid #f2c873;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  text-align: center;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.game-toast strong { color: #ffe6a3; font-size: 13px; }
+.game-toast span { color: #d8ece8; font-size: 12px; }
+.game-toast.pop { animation: toast-in 0.24s ease-out; }
+@keyframes toast-in {
+  0% { opacity: 0; transform: translate(-50%, -8px) scale(0.96); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+/* Photo mode */
+.photo-hint {
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  color: #fff;
+  display: none;
+  cursor: pointer;
+}
+body.photo-mode .dock,
+body.photo-mode .top-hud,
+body.photo-mode .speed-hud {
+  opacity: 0;
+  pointer-events: none;
+}
+body.photo-mode .photo-hint { display: block; }
+
+@media (max-width: 720px) {
+  #menu-dock { top: 10px; left: 10px; }
+  #map-dock { top: 10px; right: 10px; }
+  .dock-toggle { height: 32px; padding: 0 10px; font-size: 11px; }
+  .top-hud {
+    top: 48px;
+    left: 10px;
+    transform: none;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+  }
+  .hud-pill { height: 28px; padding: 0 9px; font-size: 11px; }
+  .speed-hud { bottom: 12px; right: 12px; min-width: 108px; padding: 7px 10px; }
+  #speed-val { font-size: 24px; }
+}

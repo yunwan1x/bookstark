@@ -1,0 +1,33 @@
+const tap=selector=>touch?page.locator(selector).first().tap():page.locator(selector).first().click();
+const cab=()=>page.evaluate(()=>cityCheck.cab());
+await tick(3);
+if(touch){await tap('#map-toggle');await tap('#drive-open');}else await press('l');
+await page.waitForFunction(()=>document.querySelector('#drive-count')?.textContent.includes('可自驾'));
+await tap('#drive-search');await page.fill('#drive-search','201');await page.waitForTimeout(300);
+console.log('search',await page.locator('#drive-list [data-key]').evaluateAll(nodes=>nodes.slice(0,12).map(n=>n.dataset.key)));
+await tap('#drive-list [data-key="greenHome"]');
+console.log('choice',await page.locator('#drive-choice').innerText());await tap('#drive-taxi');
+console.log('call',await cab(),await page.locator('#taxi-summary').textContent());
+assert.ok(await page.locator('#taxi-phone').isVisible());
+await shot('taxi-map');
+await tap('#taxi-call');
+console.log('car',await cab());
+assert.ok((await cab()).stage);
+await page.evaluate(()=>{
+ for(let i=0;i<2400&&(cityCheck.cab().stage==='approach'||cityCheck.cab().auto);i++)window.qa.tick(1);
+});console.log('arrive',await cab());
+assert.equal((await cab()).item,'greenHome');
+assert.equal((await cab()).stage,'waiting');
+assert.match((await cab()).prompt,/上出租车/);
+if(touch)await act('#touch-ride');else await press('f');
+await tick(3);assert.equal((await cab()).stage,'riding');
+console.log('seated',await cab());
+const end=await page.evaluate(()=>{
+ for(let i=0;i<4800&&cityCheck.cab().stage==='riding';i++)window.qa.tick(1);
+ const drop=cityCheck.cab();
+ for(let i=0;i<1200&&cityCheck.cab().auto;i++)window.qa.tick(1);
+ return {drop,walk:cityCheck.cab()};
+});
+console.log('done',end);
+assert.notEqual(end.drop.stage,'riding');assert.ok(end.drop.auto);assert.equal(end.walk.auto,false);assert.match(end.walk.prompt,/华地润园 3 栋/);
+assert.deepEqual(errors,[]);

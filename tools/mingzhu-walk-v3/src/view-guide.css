@@ -1,0 +1,45 @@
+#world canvas { touch-action:none; -webkit-touch-callout:none }
+#menu-panel #guide-open { width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 11px; color:var(--hud-mint); background:#a3e0c712; text-align:left }
+#guide-open span { font-size:12px; color:#bfd3cc }
+#view-guide { width:min(518px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); padding:0; color:#ebf5f0; background:#102323; border:1px solid #3c5753; border-radius:20px; box-shadow:0 18px 64px #030f13a6; color-scheme:dark; font:14px/1.6 system-ui,sans-serif; overflow:hidden; overscroll-behavior:contain }
+#view-guide[open] { display:flex;flex-direction:column }
+#view-guide::backdrop { background:#041319a6 }
+#view-guide header,#guide-options label { display:flex; align-items:center; justify-content:space-between }
+#view-guide header { padding:18px 22px 12px; background:linear-gradient(115deg,#1f403b,#112727) }
+#view-guide header small { font-size:12px; color:var(--hud-mint); letter-spacing:.08em }
+#view-guide h2 { margin:1px 0 0; font-size:22px; line-height:1.4; color:#fff6dc }
+#view-guide button { color:inherit; font-size:14px; border-radius:10px; border:1px solid #d6ebd930; background:transparent; min-height:42px; cursor:pointer; padding:4px 10px }
+#view-guide button:focus-visible,#view-guide input:focus-visible { outline:2px solid var(--hud-copper);outline-offset:2px }
+#view-guide #guide-close { font:26px/1 system-ui; width:42px; border-radius:50% }
+#view-guide nav { display:flex; gap:4px; padding:8px 14px; border-bottom:1px solid #d4efe219; background:#132a29 }
+#view-guide nav button { flex:1; white-space:nowrap; color:#bdd4cd; border:0; padding:0 6px }
+#view-guide nav button:last-child { flex:1.4 }
+#view-guide nav button[aria-pressed=true],#touch-controls #touch-glance[aria-pressed=true] { background:var(--hud-mint);color:#102823; font-weight:650 }
+#guide-body { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:16px 22px 22px; height:min(516px,68dvh); text-align:left; user-select:text }
+#guide-body h3 { margin:0; font-size:17px; color:#f5d6a4 }
+#guide-body p,#guide-options small { display:block; color:#b8cec8; margin:6px 0 14px; font-size:13px }
+#guide-body dl { display:grid; grid-template-columns: minmax(98px,27%) 1fr; margin:0 }
+#guide-body dt,#guide-body dd { padding:11px 0; margin:0; border-top:1px solid #d4efe21f }
+#guide-body dt { color:var(--hud-mint); font-weight:600; font-size:13px }
+#guide-options label { min-height:44px; border-top:1px solid #d4efe21f; font-weight:600; cursor:pointer }
+#guide-options input { accent-color:var(--hud-mint);cursor:pointer }
+#guide-options input[type=checkbox] { width:21px; height:21px }
+#look-speed { width:100%; margin:4px 0 15px }
+#look-value { color:var(--hud-mint);font-variant-numeric:tabular-nums }
+#touch-controls [hidden] { display:none }
+#touch-controls .view-pair { display:flex;gap:6px;pointer-events:none }
+body:has(#view-guide[open]) #touch-controls { visibility:hidden }
+@media(max-width:480px){
+ #guide-body { padding:14px; font-size:13px }
+ #view-guide header { padding:11px 15px }
+ #guide-body { height:min(550px,69dvh) }
+ #view-guide nav { padding:6px 8px }
+ #view-guide nav button { font-size:13px }
+}
+@media(max-height:460px){
+ #view-guide header { padding:5px 14px }
+ #view-guide h2 { font-size:17px }
+ #view-guide header small { display:none }
+ #view-guide nav { padding:4px 10px }
+ #guide-body { padding:11px 15px }
+}

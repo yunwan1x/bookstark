@@ -1,0 +1,99 @@
+// Static pieces of one location share geometry and materials. Keep the furniture in local metres.
+export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
+  const batches = new Map(), pose = new T.Object3D();
+  const m = materials;
+  function item(geometry, material, x, y, z, w, h, d, color, yaw=0, pitch=0, roll=0) {
+    const key = geometry.id + '/' + material.id;
+    if (!batches.has(key)) batches.set(key, {geometry, material, parts:[]});
+    pose.position.set(x, floor(x,z)+y, z);
+    pose.rotation.set(pitch,yaw,roll,'YXZ'); pose.scale.set(w,h,d); pose.updateMatrix();
+    batches.get(key).parts.push([pose.matrix.clone(),color]);
+  }
+  const box=(...v)=>item(m.unit,m.shape,...v), cyl=(...v)=>item(m.round,m.shape,...v);
+  const finishBox=(material,...parts)=>item(m.unit,material,...parts);
+  const ball=(...v)=>item(m.ball,m.shape,...v);
+  function rod(x,y,z,X,Y,Z,width,color) {
+    const dx=X-x,dy=Y-y,dz=Z-z,len=Math.hypot(dx,dy,dz);
+    cyl((x+X)/2,(y+Y)/2,(z+Z)/2,width,len,width,color,Math.atan2(dx,dz),Math.acos(dy/len));
+  }
+  function face(x,y,z,w,h,draw,angle=0,lit=false,resolution=768) {
+    const canvas=document.createElement('canvas');canvas.width=resolution;canvas.height=Math.max(128,Math.round(resolution*h/w));
+    const ctx=canvas.getContext('2d');draw(ctx,canvas.width,canvas.height);
+    const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+    const mat=lit?new T.MeshBasicMaterial({map:texture,toneMapped:false}):new T.MeshStandardMaterial({map:texture,roughness:.76});
+    const panel=new T.Mesh(m.panel,mat);panel.scale.set(w,h,1);
+    panel.position.set(x,floor(x,z)+y,z);panel.rotation.y=angle;root.add(panel);
+    return function repaint(next){next(ctx,canvas.width,canvas.height);texture.needsUpdate=true;};
+  }
+  function bench(x,z,w=2.2,yaw=0,elevation=0) {
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    const piece=(u,y,v,...part)=>box(x+c*u+s*v,y+elevation,z-s*u+c*v,...part,yaw);
+    for(const dx of [-.37,.37]) {
+      piece(dx*w,.37,0,.115,.48,.48,'#535852');
+      piece(dx*w,.62,-.22,.08,.82,.076,'#535852');
+    }
+    for(let i=0;i<5;i++)piece(0,.595,-.20+i*.109,w,.062,.093,i%2?'#9b7256':'#af8662');
+    for(let i=0;i<3;i++)piece(0,.78+i*.11,-.24,w,.086,.06,i===1?'#9c7151':'#b08865');
+    for(const dx of [-1,1]){piece(dx*w*.46,.72,0,.047,.23,.047,'#565b52');piece(dx*w*.46,.82,0,.06,.045,.4,'#6e7267');}
+    if(yaw)addBarrier(x,z,w/2,.29,1.08,0,yaw);
+    else addBarrier(x,z,w/2,.29,1.08);
+  }
+  function planter(x,z,w,d,seed=0) {
+    box(x,.28,z,w,.32,d,'#a89d88');box(x,.45,z,w-.10,.04,d-.10,'#574e3e');
+    addBarrier(x,z,w/2,d/2,.69);
+    const count=Math.ceil(w*d*9);
+    const sample=n=>{const a=Math.sin(n*17.853+seed*23.17)*43758.545;return a-Math.floor(a);};
+    for(let i=0;i<count;i++){
+      const px=x+(sample(i*5+1)-.5)*(w-.16),pz=z+(sample(i*5+2)-.5)*(d-.16),h=.31+.33*sample(i*5+3);
+      for(let j=0;j<3;j++)item(m.panel,i%4?m.plant:m.grass,px,.46+h/2,pz,h*1.35,h,1,
+        i%3?'#849565':'#a6b77a',j*Math.PI/3+sample(i*5));
+      if(i%4===0)for(let j=0;j<3;j++)ball(px+.052*j,.47+h-.038*j,pz+.029*j,.075,.075,.072,i%3?'#dbb7bb':'#ecdc9e');
+    }
+  }
+  function leaves(x,y,z,w,h,angle){
+    for(let i=0;i<3;i++)item(m.panel,m.plant,x,y,z,w,h,1,i===1?'#839879':'#9aa77d',angle+i*Math.PI/3);
+  }
+  // Most ground textures sit .43 m below the height used for walking.
+  function tree(x,z,height,kind,seed,soilLevel=-.43,width=1,site='soil'){
+    const planted=root.localToWorld(pose.position.set(x,floor(x,z)+soilLevel,z));
+    m.treeCover.add(planted.x,planted.y,planted.z,height,kind,seed,width,site);
+  }
+  function shrub(x,z,width,height,depth,kind,seed,soilLevel=.05){
+    const planted=root.localToWorld(pose.position.set(x,floor(x,z)+soilLevel,z));
+    m.treeCover.shrub(planted.x,planted.y,planted.z,width,height,depth,kind,seed);
+  }
+  function finish(){
+    for(const {geometry,material,parts} of batches.values()){
+      const mesh=new T.InstancedMesh(geometry,material,parts.length);
+      parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color));});
+      mesh.castShadow=material===m.shape;mesh.receiveShadow=true;mesh.computeBoundingSphere();root.add(mesh);
+    }
+  }
+  const plant=(material,...parts)=>item(m.panel,material,...parts);
+  return {box,finishBox,part:item,cyl,ball,rod,face,bench,planter,leaves,tree,shrub,plant,finish,solid:addBarrier};
+}
+
+export function printBoard({tag,title,sub='',color='#284e48',accent='#d6b682',art}){
+  return (g,w,h)=>{
+    g.save();g.scale(w/768,h/320);g.fillStyle=color;g.fillRect(0,0,768,320);
+    g.fillStyle=accent;g.fillRect(24,26,6,39);g.font='600 24px sans-serif';g.fillText(tag,47,55,670);
+    g.fillStyle='#f6f1df';g.font='bold 82px "Noto Sans CJK SC",sans-serif';g.fillText(title,28,174,art?450:704);
+    g.fillStyle=accent;g.fillRect(29,214,art?440:706,2);
+    g.font='500 31px "Noto Sans CJK SC",sans-serif';g.fillText(sub,29,272,art?445:705);
+    art?.(g);g.restore();
+  };
+}
+
+export function printMarquee({tag,title,sub,color,accent='#e2d7ab'},aspect){
+  return (g,w,h)=>{
+    const width=120*aspect;
+    g.save();g.scale(w/width,h/120);
+    g.fillStyle=color;g.fillRect(0,0,width,120);
+    g.fillStyle=accent;g.fillRect(0,110,width,4);
+    g.fillStyle='#f5f4e9';g.textBaseline='middle';g.textAlign='center';
+    g.font='700 71px "Noto Sans CJK SC",sans-serif';g.fillText(title,width/2,57,width*.54);
+    g.font='600 34px "Noto Sans CJK SC",sans-serif';g.textAlign='left';
+    g.fillText(tag,24,57,width*.19);g.textAlign='right';
+    g.fillText(sub,width-24,57,width*.19);g.restore();
+  };
+}

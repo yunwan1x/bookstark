@@ -1,0 +1,220 @@
+import {actor,model,visitAt,walk} from './daily-life.js';
+import {cartVisitor} from './indoor-activities.js';
+import {fishBody,fishDetails} from './aquarium-fauna.js';
+
+const steel='#aeb8b6', dark='#3a4f50', paper='#eee4ce', amber='#a8724a';
+const bakery={x:-20,z:-49.48}, seafood={x:22.7,z:-60.08}, cooked={x:23,z:-51.86};
+const near=(camera,x,z,r)=>Math.hypot(camera.position.x-x,camera.position.z-z)<r;
+
+function bakeryCounter(d,ctx,loaf){
+  const x=-20;
+  for(const z of [-51.6,-58.7]){
+    d.finishBox('wood',x,.47,z+1.137,4.78,.55,.032,amber);
+    d.finishBox('steel',x,.91,z,4.75,.038,2.08,steel);
+    for(const side of [-1,1]){
+      d.finishBox('glass',x+side*2.28,1.18,z,.035,.51,1.61,'#b3dfd8');
+      d.finishBox('steel',x+side*2.27,1.452,z,.064,.035,1.67,steel);
+    }
+    d.finishBox('glass',x,1.27,z+.798,4.57,.31,.029,'#c1dfd9');
+    d.finishBox('glass',x,1.437,z,4.54,.027,1.57,'#c1dfd9');
+    d.finishBox('lamp',x,1.408,z-.69,4.42,.018,.031,'#ffdb9b');
+    for(let tray=0;tray<4;tray++){
+      const px=x-1.64+tray*1.08;
+      d.finishBox('steel',px,.963,z-.03,.91,.054,1.38,'#807e75');
+      d.finishBox('porcelain',px,.998,z-.03,.86,.038,1.32,paper);
+      d.print(px,1.073,z+.826,.60,.16,0,'label',tray%2?'黄油可颂':'现烤麻薯','今日出炉','', '#6d5038');
+      for(let i=0;i<6;i++){
+        const bx=px+(i%2-.5)*.37,bz=z-.47+Math.floor(i/2)*.39;
+        if(tray%2)loaf(d,bx,1.087,bz,i,.63);
+        else{
+          d.bulb(bx,1.074,bz,.26,.131,.234,i%2?'#cc9c64':'#dcaf76',i*.62);
+          for(let j=0;j<5;j++)d.bulb(bx+Math.cos(j*2.4)*.063,1.125,bz+Math.sin(j*2.4)*.065,.018,.010,.025,'#8e613f',j);
+        }
+      }
+    }
+  }
+  for(let i=0;i<6;i++){
+    const z=-58.2+i*.21;
+    d.box(-22.02,1.10,z,.49,.28,.045,'#c7a57d',.07,.09);
+    d.box(-22.02,1.16,z+.021,.32,.12,.015,'#e1c59c',.07,.09);
+  }
+  const samples=model(ctx,d.root,'永辉 · 麻薯试吃盘',k=>{
+    k.cyl(0,.017,0,.39,.034,.39,paper);
+    for(let i=0;i<4;i++)k.ball((i%2-.5)*.125,.055,(Math.floor(i/2)-.5)*.117,.091,.062,.087,'#c99458');
+  });
+  samples.position.set(-20.12,.842,-50.55);
+  d.print(-20.12,1.14,-50.37,.57,.31,0,'label','麻薯试吃','BAKERY','', '#725137');
+  return samples;
+}
+
+function freshwaterFish(d,T){
+  function geometry(positions,indices){
+    const shape=new T.BufferGeometry();
+    shape.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    shape.setIndex(indices);shape.computeVertexNormals();return shape;
+  }
+  const back=new T.Color('#738274'),belly=new T.Color('#d3cfaa'),mark=new T.Color('#526953'),shade=new T.Color();
+  const fishContext={T,geometry};
+  const body=fishBody(fishContext,[[-.42,.009,.027],[-.34,.026,.049],[-.24,.055,.099],[-.12,.084,.149],
+    [.01,.099,.173],[.12,.095,.146],[.22,.080,.102],[.30,.068,.068],[.373,.038,.042],[.405,.004,.009]],(y,z)=>{
+    const mottling=Math.max(0,Math.sin(z*35+y*4)*Math.cos(z*12-y*6))**2;
+    return shade.copy(belly).lerp(back,.5+.5*y).lerp(mark,mottling*.42*Math.max(0,y+.55));
+  },16,add=>fishDetails(fishContext,add));
+  const tail=geometry([0,0,.017,0,.131,-.198,.024,.011,-.129,0,-.116,-.195], [0,1,2,0,2,3]);
+  const bodies=new T.InstancedMesh(body,new T.MeshStandardMaterial({
+    vertexColors:true,side:T.DoubleSide,metalness:.13,roughness:.38,
+  }),16);
+  const tails=new T.InstancedMesh(tail,new T.MeshStandardMaterial({color:'#839989',side:T.DoubleSide,roughness:.47}),16);
+  bodies.name='永辉 · 鲜活鱼群';bodies.frustumCulled=tails.frustumCulled=false;d.root.add(bodies,tails);
+  const pose=new T.Object3D();
+  return (time,visible)=>{
+    bodies.visible=tails.visible=visible;
+    if(!visible)return;
+    for(let i=0;i<bodies.count;i++){
+      const a=i*2.399+time*(.53+(i%4)*.037),kick=Math.sin(time*7.6+i*.64);
+      const size=.72+(i%5)*.052,tank=i<8?-62.5:-69.4;
+      pose.position.set(23+2.53*Math.cos(a),1.35+.22*Math.sin(i+a*.64),tank+.78*Math.sin(a));
+      pose.rotation.set(0,Math.atan2(-2.53*Math.sin(a),.78*Math.cos(a))+kick*.068,.065*kick);
+      pose.scale.setScalar(size);pose.updateMatrix();bodies.setMatrixAt(i,pose.matrix);
+      pose.translateZ(-.42*size);pose.rotation.y+=.51*kick;
+      pose.updateMatrix();tails.setMatrixAt(i,pose.matrix);
+    }
+    bodies.instanceMatrix.needsUpdate=tails.instanceMatrix.needsUpdate=true;
+  };
+}
+
+function fishCounter(d,{T}){
+  for(const z of [-62.5,-69.4]){
+    for(const side of [-1,1]){
+      d.finishBox('steel',23,.51,z+side*1.357,6.60,.77,.086,steel);
+      d.finishBox('steel',23+side*3.38,.52,z,.075,.77,2.64,steel);
+      d.finishBox('steel',23,1.016,z+side*1.301,6.70,.10,.079,'#778e8e');
+    }
+    for(let i=0;i<21;i++)d.box(20.13+i*.117,.30,z+1.407,.056,.084,.024,'#435d60');
+    d.print(23.95,.633,z+1.411,1.44,.37,0,'wideLabel',z===-62.5?'桂花鱼':'鲜活淡水鱼','LIVE TANK','称重请找店员','#35565b');
+    d.finishBox('lamp',23,1.883,z+.33,6.42,.015,.042,'#d0f7f6');
+    for(const x of [20.22,25.83]){
+      d.finishBox('steel',x,1.47,z-1.14,.055,1.05,.057,'#789da1');
+      d.round(x,1.767,z-1.07,.080,.072,.080,'#579599');
+    }
+  }
+  const bubbles=new T.InstancedMesh(new T.SphereGeometry(1,7,5),new T.MeshBasicMaterial({
+    color:'#b5e5e1',transparent:true,opacity:.37,depthWrite:false,
+  }),32);
+  bubbles.name='永辉 · 鱼缸增氧气泡';bubbles.frustumCulled=false;d.root.add(bubbles);
+  const temp=new T.Object3D(),school=freshwaterFish(d,T);
+  return (camera,time)=>{
+    bubbles.visible=near(camera,23,-65,24);
+    school(time,bubbles.visible);
+    if(!bubbles.visible)return;
+    for(let i=0;i<bubbles.count;i++){
+      const h=(time*(.46+.036*(i%7))+i*.391)%1;
+      const x=i%2?20.21:25.82,z=i<16?-62.5:-69.4;
+      temp.position.set(x+Math.sin(h*8+i)*.10,1.05+h*.752,z-.86+Math.sin(i*6.8)*.10);
+      temp.scale.setScalar(.016+(i%6)*.0034);temp.updateMatrix();bubbles.setMatrixAt(i,temp.matrix);
+    }
+    bubbles.instanceMatrix.needsUpdate=true;
+  };
+}
+
+function hotFood(d){
+  for(const [row,z] of [-53.5,-56.5].entries()){
+    d.finishBox('glazedCeramic',23,.57,z+.834,7.12,.49,.055,'#7c5043');
+    for(let i=0;i<8;i++){
+      const x=20.09+i*.83;
+      d.finishBox('steel',x,.973,z,.74,.071,1.12,'#a59c8e');
+      d.finishBox('porcelain',x,1.012,z,.68,.039,1.06,'#d0bd9d');
+      for(let j=0;j<8;j++){
+        const sx=x+(j%2-.5)*.27,sz=z-.406+Math.floor(j/2)*.25;
+        const color=['#b78241','#a7684a','#cfb386','#787a46'][(i+row)%4];
+        d.bulb(sx,1.063,sz,.178,.087+(j%3)*.021,.182,color,j*1.8);
+      }
+      d.print(x,1.066,z+.655,.51,.184,0,'label',['油炸麻圆','符离集烧鸡','鲜肉包点','蒙城椒麻鸡'][(i+row)%4],'今日热卖','','#6e4935');
+    }
+    d.finishBox('glass',23,1.36,z+.765,7.14,.295,.029,'#f1dbb0');
+    d.finishBox('lamp',23,1.514,z+.712,7.03,.021,.041,'#ffd496');
+  }
+  for(const x of [17,21,25]){
+    d.finishBox('steel',x,.992,-45.82,1.012,.025,1.48,'#878f8a');
+    d.finishBox('conveyorRubber',x,1.013,-45.76,.81,.026,1.11,'#51585a');
+    d.box(x+.33,1.023,-45.35,.112,.019,.32,'#ba7e4c');
+    d.print(x,2.68,-45.4,.70,.50,0,'label','收银 '+String((x-13)/4).padStart(2,'0'),'CHECKOUT','','#6d4840');
+    for(const a of [-.69,.69])d.box(x+a,.016,-48.5,.048,.014,1.78,'#b39151');
+  }
+}
+
+const shoppers=[
+  ['等候现烤的顾客',1,false,4,[[0,-15.3,-45.2],[4,-19.9,-47.8],[7,-20.16,-49.24,Math.PI,'等候试吃'],[14,-20.16,-49.24,Math.PI,'取试吃'],[18,-22.8,-47.6],[25,-16.8,-45.2],[29,-15.3,-45.2]]],
+  ['看鱼的家长',2,false,6,[[0,16.3,-54.8],[5,17.04,-60.0],[8,21.82,-59.98,Math.PI,'挑选鲜鱼'],[18,21.82,-59.98],[23,17.6,-59.94],[31,16.3,-54.8]]],
+  ['水族缸前的孩子',0,true,6,[[0,16.48,-54.2],[5,17.69,-59.4],[8,22.55,-60.34,Math.PI,'指水里的鱼'],[18,22.55,-60.34],[23,18.04,-59.53],[31,16.48,-54.2]]],
+  ['小吃窗口的顾客',3,false,5,[[0,27.61,-47.43],[4,25.36,-50.66],[7,23.53,-51.71,Math.PI,'等候打包'],[16,23.53,-51.71,Math.PI,'接餐'],[20,20.56,-51.10],[25,20,-49.14],[32,27.61,-47.43]]],
+];
+
+export function freshMarketCounters(d,ctx,loaf){
+  const samples=bakeryCounter(d,ctx,loaf), updateTanks=fishCounter(d,ctx);
+  hotFood(d);
+  d.box(8.4,3.47,-42.28,9.9,.65,.101,'#315655');
+  d.print(8.4,3.47,-42.222,9.65,.54,0,'wideLabel','← 现烤与果蔬　　熟食与水产 →','B1 MARKET','沿主通道前行','#315655');
+
+  const guests=shoppers.map(([name,style,child,shift,route])=>{
+    const who=actor(ctx,d.root,style,child);
+    who.group.name='永辉 · '+name;
+    if(child)who.group.scale.setScalar(.76);
+    return {who,shift,route};
+  });
+  const staff=[
+    ['烘焙店员',0,-20.43,-53.37,0,'分装现烤'],
+    ['水产店员',2,27.18,-63.3,-Math.PI*.5,'照看水产'],
+    ['熟食店员',3,23.26,-55,0,'熟食打包'],
+    ['收银员',1,25.96,-45.65,-Math.PI*.5,'收银扫码'],
+  ].map(([name,style,x,z,yaw,activity])=>{
+    const who=actor(ctx,d.root,style,false,'staff');who.group.name='永辉 · '+name;
+    return {who,x,z,yaw,activity};
+  });
+  const cart=cartVisitor(ctx,d.root,'永辉 · 推车排队的顾客',1);
+  const queue=[[0,14.93,-49.51],[6,21.9,-49.29],[11,24.2,-48.49,.26,'排队'],[17,24.2,-48.49,0,'结账'],[24,24.2,-48.49],
+    [29,26.96,-48.53],[35,26.96,-42.67],[40,15.02,-43.25],[47,14.93,-49.51]];
+  const details=[
+    {...bakery,label:'领取麻薯试吃',title:'现烤烘焙馆'},
+    {...seafood,label:'查看鲜活水产',title:'鲜活水族馆',note:'淡水鱼在增氧缸里暂养。水产店员可协助挑选、称重和处理。'},
+    {...cooked,label:'查看市井小吃',title:'市井小吃街',note:'热柜里有符离集烧鸡、蒙城椒麻鸡、麻圆和鲜肉包点。熟食窗口在前方打包。'},
+  ];
+  const target=(x,z)=>details.find(p=>Math.abs(p.x-x)<1.23&&Math.abs(p.z-z)<.76);
+  let refillAt=-1;
+  return {
+    prompt(x,z){return target(x,z)?.label;},
+    use(x,z,time,toast,chime){
+      const point=target(x,z);
+      if(!point)return false;
+      if(point.note)toast(point.title,point.note);
+      else if(time<refillAt)toast(point.title,'店员正在准备下一盘，请稍等。');
+      else{
+        refillAt=time+18;samples.visible=false;
+        toast(point.title,'尝到一块刚出炉的麻薯。');chime?.();
+      }
+      return true;
+    },
+    reset(){refillAt=-1;samples.visible=true;},
+    update(camera,time){
+      samples.visible=time>=refillAt;updateTanks(camera,time);
+      for(const {who,shift,route} of guests){
+        const {x,z,yaw,moving,activity}=visitAt(route,(time+shift)%route.at(-1)[0]);
+        who.group.visible=near(camera,x,z,26);
+        if(!who.group.visible)continue;
+        walk(who,time,x,.02,z,yaw,moving?.75:0);who.group.userData.activity=activity??'逛超市';
+        if(activity){
+          who.rig.head.rotation.x=.22+.11*Math.sin(time*1.8);
+          who.rig.forearmR.rotation.x=-.70-.41*Math.sin(time*2.5);
+        }
+      }
+      for(const {who,x,z,yaw,activity} of staff){
+        who.group.visible=near(camera,x,z,21);
+        if(!who.group.visible)continue;
+        walk(who,time,x,.02,z,yaw,0);who.group.userData.activity=activity;
+        who.rig.head.rotation.x=.28+.11*Math.sin(time*1.2);
+        who.rig.forearmL.rotation.x=-.84;who.rig.forearmR.rotation.x=-.85-.29*Math.sin(time*2.8+x);
+      }
+      cart(camera,time,[24.2,-48.49],queue,9.2);
+    },
+  };
+}

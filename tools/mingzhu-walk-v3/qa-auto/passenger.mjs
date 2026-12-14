@@ -1,0 +1,13 @@
+const hail=()=>touch?act('#hail'):press('g'),view=()=>touch?act('#touch-view'):press('v');
+const info=()=>page.evaluate(()=>passTest.get());
+const use=()=>touch?act('#touch-ride'):press('f');
+await tick(2);const initial=await page.evaluate(()=>prepFleet('main'));console.log('near',initial);
+await hail();await tick(2,true);const a=await info();console.log('aboard',a);
+assert.ok(a.first&&a.id&&!a.driver&&!a.visible&&a.offset<.01);assert.match(a.prompt,/下车/);await shot('riding-inside');
+await view();if(!touch)await page.keyboard.down('w');await tick(66,true);if(!touch)await page.keyboard.up('w');
+const b=await info();console.log('riding',b);await shot('riding');
+assert.equal(a.id,b.id);assert.ok(!b.first&&b.offset<.01&&distance(a,b)>1);
+await view();await tick(1);assert.ok((await info()).first);
+await use();await tick(2,true);const c=await info();console.log('alighted',c);await shot('alighted');
+assert.ok(!c.id&&c.visible===initial.visible&&c.first===initial.first&&c.safe&&distance(b,c)>1.9&&distance(b,c)<11);
+assert.deepEqual(errors,[]);console.log('Hail, ride, passenger view, alight OK');

@@ -1,0 +1,24 @@
+const tap=selector=>touch?page.locator(selector).first().tap({timeout:7000}):page.locator(selector).first().click({timeout:7000});
+const openTasks=async()=>{
+ if(touch){await tap('#menu-toggle');await tap('#dispatch-btn');}else await press('j');
+ await tick(3,true);
+ assert.ok(await page.isVisible('#dispatch-phone'));
+};
+await openTasks();
+await shot('tasks');
+assert.equal(await page.locator('#dispatch-orders article:visible').count(),6);
+assert.ok(await page.locator('#dispatch-phone').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+await tap('[aria-controls="task-me"]');await tap('#dispatch-receipts');
+await tap('[aria-controls="task-now"]');await tap('[aria-controls="task-list"]');
+await page.selectOption('#dispatch-regional-route',{index:1});
+await tap('#dispatch-fare button');
+await tick(4,true);await openTasks();
+await shot('task-now');
+assert.ok(await page.isVisible('#dispatch-current'));
+await tap('#task-auto');await tick(5,true);
+assert.ok(await page.isVisible('#travel-hud'));
+await tap('#travel-stop');await openTasks();
+await tap('#dispatch-current button');await tick(9,true);
+assert.ok(!await page.isVisible('#dispatch-current'));
+await tap('#dispatch-close');
+assert.deepEqual(errors,[]);console.log('TASKS OK');

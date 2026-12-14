@@ -1,0 +1,131 @@
+import {actor,model,rollingCase,seatActor,walk} from './daily-life.js';
+import {landmarkKit,printBoard} from './landmark-kit.js';
+import {interiorContact,interiorFinish} from './interior-finishes.js';
+import {windowGlass} from './shop-materials.js';
+
+// Waiting points sit beside the drivable carriageway along the mapped roads.
+export const regionalSites={
+  feicui:{name:'翡翠公园站 · 繁华大道',curb:[-2904.6,-382.4],person:[-2904.6,-388.1],yaw:-Math.PI/2},
+  qingyuan:{name:'安大磬苑站 · 校园南门',curb:[-3348.4,2177.8],person:[-3353.6,2173.2],yaw:-.72},
+  campusWest:{name:'合工大西门 · 环翠路',curb:[-2869.2,1046.8],person:[-2864.8,1045.5],yaw:-2.73},
+  cultureWest:{name:'安徽文化博物园 · 西侧街口',curb:[-750.2,-2642.7],person:[-754.2,-2639.3],yaw:-.82},
+  southP4:{name:'合肥南站 · P4 旅客接驳',curb:[6505.4,-2036.1],person:[6501,-2041.75],yaw:-1.394,
+    pin:'southRideHub',route:'rail-airfield',place:'合肥南站',directions:'南广场　／　P4'},
+  luogangGate:{name:'骆岗公园 · 北门接驳',curb:[7072.6,-704.8],person:[7065.8,-701.6],yaw:.008,
+    pin:'luogangRideHub',route:'airfield-rail',place:'骆岗公园',directions:'大连路　／　园区北门'},
+};
+const fares=[
+  {key:'lake-to-qingyuan',from:'feicui',to:'qingyuan',name:'湖畔返校',client:'返校的小许',
+    pay:112,bonus:24,text:'我在翡翠公园站旁边等着，带我去安大磬苑南门。'},
+  {key:'campus-training',from:'campusWest',to:'qingyuan',name:'训练前的碰头',client:'校队领队阿楠',
+    pay:80,bonus:18,text:'来工大西门接我，送到磬苑南门。我从南门换校园巴士去体育场。'},
+  {key:'campus-to-mall',from:'qingyuan',to:'mall',name:'周末采购',client:'宿舍管理员陈老师',
+    pay:164,bonus:28,text:'请在磬苑南门接我，送到正大广场北边。我去给宿舍买些日用品。'},
+  {key:'museum-to-lake',from:'cultureWest',to:'feicui',name:'展览结束后',client:'文博园志愿者小唐',
+    pay:134,bonus:26,text:'展厅收了馆，我在文博园西边。想去翡翠公园站附近见朋友。'},
+  {key:'rail-airfield',from:'southP4',to:'luogangGate',name:'南站接站 · 前往骆岗',client:'带行李的许青',
+    pay:86,bonus:22,luggage:true,text:'刚到合肥南站，我在 P4 候车棚边。请带我和这只箱子去骆岗公园北门。'},
+  {key:'airfield-rail',from:'luogangGate',to:'southP4',name:'骆岗接客 · 前往南站',client:'要赶高铁的周宁',
+    pay:86,bonus:22,luggage:true,text:'我在大连路候车棚边，帮我带上行李去合肥南站 P4。'},
+];
+export const regionalFares=fares.map((fare,index)=>({...fare,type:'ride',index}));
+const byKey=new Map(regionalFares.map(fare=>[fare.key,fare]));
+export function regionalFare(key,premium=false){
+  const fare=byKey.get(key);
+  return fare&&{...fare,pay:fare.pay+(premium?18:0)};
+}
+
+export function transferPose(site){
+  const [x,z]=site.person;
+  return [x,z,Math.atan2(site.curb[0]-x,site.curb[1]-z)];
+}
+
+export function transferAt(x,z){
+  return Object.values(regionalSites).find(s=>s.route&&Math.hypot(x-s.person[0],z-s.person[1])<3.08);
+}
+
+function canopy(ctx,group,site,ground,register){
+  const {T,materials}=ctx,[x,z,yaw]=transferPose(site),s=Math.sin(yaw),c=Math.cos(yaw);
+  const root=new T.Group();root.position.set(x,ground(x,z),z);root.rotation.y=yaw;group.add(root);
+  const k=landmarkKit(T,materials,root,()=>0),steel=interiorFinish(T,'powderCoat');
+  const finish=interiorFinish(T,'outdoorPavers'),frame='#6f8685';
+  const solid=(u,v,w,d,h)=>register(x+u*c+v*s,z-u*s+v*c,w,d,h,0,yaw);
+  k.finishBox(finish,0,.055,-1.57,8.9,.13,5.05,'#d3d7cd');
+  k.finishBox(steel,0,2.75,-2.05,8.3,.17,3.29,'#b6c8bf');
+  k.box(0,2.51,-.46,8.3,.25,.12,'#36575e');
+  k.box(0,2.35,-.374,2.11,.64,.093,'#284c59');
+  k.face(0,2.35,-.325,2.02,.59,printBoard({tag:site.place,title:'旅客接驳点',sub:site.directions,color:'#36575e'}),0,true,416);
+  for(const u of [-3.92,3.92]){
+    k.finishBox(steel,u,1.31,-3.14,.15,2.63,.15,frame);
+    k.finishBox(steel,u,1.31,-.92,.15,2.63,.15,frame);
+    for(const v of [-3.14,-.92])solid(u,v,.12,.12,2.65);
+  }
+  k.finishBox(steel,0,1.022,-3.27,7.82,.44,.108,'#a6b3aa');
+  const glazing=windowGlass(T,{value:0},0xaabfbd);
+  for(const u of [-2.61,0,2.61]){
+    k.plant(glazing,u,1.90,-3.258,2.56,1.29,1,'#ffffff');
+    k.finishBox(steel,u-1.30,1.90,-3.27,.047,1.43,.078,'#778b84');
+  }
+  for(const u of [-2.12,1.98]){
+    k.bench(u,-2.60,2.71);solid(u,-2.60,1.41,.34,1.06);
+    k.plant(interiorContact(T),u,.126,-2.60,2.99,.92,1,'#ffffff',0,-Math.PI/2);
+  }
+  for(const u of [-3.17,3.17])k.planter(u,-3.93,1.37,.59,Math.round(x+u));
+  k.box(-2.75,1.56,-.612,1.74,1.42,.075,'#40616a');
+  k.face(-2.75,1.56,-.569,1.68,1.34,printBoard({tag:'上车前确认车牌',title:site.directions,
+    sub:'靠近候车棚　互动查看接驳单',color:'#456974'}),0,true,288);
+  solid(-2.75,-.61,.89,.09,2.28);
+  k.finish();
+  let waiting;
+  return t=>{
+    waiting??=[-1,1].map((side,i)=>({
+      passenger:actor(ctx,root,i+1),bag:model(ctx,root,'候车旅客的行李箱',k=>rollingCase(k,i?'#977460':'#4e6374')),side
+    }));
+    for(const {passenger,bag,side} of waiting){
+      const phase=(t+53+23*side)%53,walking=phase<4||phase>49;
+      const extent=Math.max(0,Math.min(1,Math.max(4-phase,phase-49)/4));
+      const u=side*(1.91+1.89*extent),v=-2.53+1.36*extent;
+      if(walking)walk(passenger,t,u,.11,v,Math.atan2(-side*1.89,-1.36)+(phase>49?Math.PI:0),.61);
+      else seatActor(passenger,t,u,v,0,.70-passenger.rig.thighL.position.y);
+      bag.position.set(u+side*.52,.111,v+.29);
+      bag.rotation.y=walking?-side*Math.PI/2:.15*side;
+    }
+  };
+}
+
+export function regionalWaitingAreas(T,scene,ground,materials,register,seated){
+  const root=new T.Group();root.name='跨区接送 · 候车点';scene.add(root);
+  const points=[];
+  for(const site of Object.values(regionalSites)){
+    const [x,z]=site.curb,[px,pz]=site.person;
+    const yaw=site.yaw,c=Math.cos(yaw),s=Math.sin(yaw);
+    const group=new T.Group();group.name=site.name;root.add(group);
+    const kit=landmarkKit(T,materials,group,ground,(...box)=>register(...box));
+    const edge=[px-s*1.75,pz-c*1.75];
+    if(!site.route){
+      kit.cyl(edge[0],1.12,edge[1],.084,2.19,.084,'#74827b');
+      kit.box(edge[0],1.93,edge[1],1.04,.69,.084,'#33636a',yaw);
+      kit.face(edge[0]+s*.054,1.93,edge[1]+c*.054,.995,.65,
+        printBoard({tag:'沿街短停',title:'接送点',sub:'靠边停车',color:'#335760',accent:'#e5ba72'}),yaw,true,256);
+      kit.solid(edge[0],edge[1],.14,.14,2.23);
+    }
+    for(const side of [-1,1])for(let i=-2;i<=2;i++){
+      kit.box(x+side*c*1.35+i*s*1.40,.196,z-side*s*1.35+i*c*1.40,.061,.018,.64,'#d8c172',yaw);
+    }
+    for(const side of [-1,1])kit.box(x+s*side*3.05,.198,z+c*side*3.05,2.70,.018,.057,'#d8c172',yaw);
+    if(site.route){
+      const arrow=(u,v,w,d,turn=0)=>kit.box(x+c*u+s*v,.206,z-s*u+c*v,w,.015,d,'#e8d9a3',yaw+turn);
+      arrow(0,3.86,.078,1.12);
+      for(const side of [-1,1])arrow(side*.19,4.25,.077,.52,-side*.78);
+    }
+    kit.finish();
+    group.visible=false;
+    points.push({group,x:px,z:pz,animate:site.route?canopy({T,materials,seated},group,site,ground,register):null});
+  }
+  return (x,z,overview,t)=>{
+    for(const spot of points){
+      spot.group.visible=!overview&&Math.hypot(x-spot.x,z-spot.z)<145;
+      if(spot.group.visible)spot.animate?.(t);
+    }
+  };
+}

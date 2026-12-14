@@ -1,0 +1,17 @@
+await page.waitForFunction(()=>houses.count()>20000);
+const {rooms,art}=await page.evaluate(()=>({rooms:houses.check(),art:printCheck.audit()}));
+console.log('generated rooms',rooms);
+console.log('vehicle brands',art.brands,'mismatched',art.mismatched);
+assert.equal(rooms.length,7);
+assert.ok(art.brands.length>=36);
+assert.equal(art.mismatched,0);
+assert.deepEqual(errors,[]);
+const fleet=await page.evaluate(()=>fleetQA());
+console.log('district fleet',JSON.stringify(fleet));
+assert.ok(fleet.variants.taxi>0&&fleet.roles.electric>0&&fleet.variants.truck>0);
+assert.deepEqual(fleet.bounds,[1.1,3.3]);
+await tick(4,true);
+const trucks=await page.evaluate(()=>truckQA());
+console.log('rendered',trucks);
+assert.ok(trucks.length&&Number.isInteger(trucks[0][1]));
+assert.deepEqual(errors,[]);

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readCareer,transact} from '../src/city-contracts.js';
+const restore=s=>readCareer(JSON.stringify(s));
+let s=readCareer(null);
+assert.equal(s.cash,1000);
+const action=(service,data={})=>transact(s,{kind:'building',service,...data});
+s=restore(action('buy',{item:1}));assert.equal(s.cash,986);assert.equal(s.cityLife.goods,2);
+assert.equal(action('buy',{item:1}),null);
+s=restore(action('hotel',{seed:3812789362}));assert.equal(s.cash,918);assert.equal(s.cityLife.hotel,3812789362);
+assert.equal(action('hotel',{seed:3812789362}),null);
+s=restore(action('shift'));assert.equal(s.cash,948);assert.equal(action('shift'),null);
+s.cash=7;assert.equal(action('buy',{item:0}),null);
+assert.equal(action('hotel',{seed:999}),null);assert.equal(action('buy',{item:-1}),null);
+console.log('Career, balances, duplicate payments, save and cooldown OK');

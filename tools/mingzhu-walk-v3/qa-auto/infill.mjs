@@ -1,0 +1,18 @@
+const report=await page.evaluate(()=>mzInfillCheck());
+console.log('infill',report.roads,report.houses,report.signs,report.water,'failures',Object.entries(report.failures).length,report.extras);
+writeFileSync('/tmp/mz3103/'+device+'-infill.json',JSON.stringify(report));
+assert.ok(report.houses>10000&&report.signs>100&&report.roads>500);
+console.log('obstacles',Object.keys(report.obstacles).length,'unmatched decks',report.decks.filter(d=>d[2]).length);
+assert.deepEqual(report.failures,{});
+assert.ok(report.decks.length>50&&report.decks.every(d=>!d[2]));
+assert.ok(report.sites.length===8&&report.sites.every(d=>!d[1]&&!d[2]));
+await search('望江西路');
+await act('.place-result button');await tick(3,true);
+console.log('街巷', (await state()).key);assert.ok((await state()).key.startsWith('infillStreet'));
+await shot('roadname');
+await page.evaluate(()=>infillPose(1412,-5803,1.45));
+await tick(2,true);await shot('infill');
+console.log('checked',errors.length);assert.deepEqual(errors,[]);
+const transit=await page.evaluate(()=>transitAudit());
+console.log('traffic',JSON.stringify(transit));
+assert.ok(transit.train>20&&transit.ship>3&&transit.grade[0]===transit.grade[1]&&transit.links.every(Boolean));

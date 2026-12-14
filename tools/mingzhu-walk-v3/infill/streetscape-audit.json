@@ -1,0 +1,41 @@
+{
+  "blocks": 4258,
+  "bays": 19885,
+  "zones": {
+    "mixed": 508,
+    "otherUnits": 3091,
+    "home": 13510,
+    "homeUnits": 16794,
+    "lake": 480,
+    "business": 4188,
+    "old": 1199
+  },
+  "crossings": 754,
+  "rows": 9182,
+  "arcades": 25460,
+  "longWalls": 1067,
+  "maxWall": 73,
+  "prior": 14939,
+  "added": 4946,
+  "candidates": 19917,
+  "rejected": 32,
+  "bodies": 9203,
+  "arcadeCandidates": 25753,
+  "byZone": {
+    "cluster": 3156,
+    "commercial": 8313,
+    "residential": 13991
+  },
+  "omitted": 293,
+  "reasons": {
+    "object": 29,
+    "door": 186,
+    "canopy": 56,
+    "bike": 1,
+    "site": 182,
+    "tree": 2
+  },
+  "total": 45345,
+  "shared": 131,
+  "refit": 397
+}

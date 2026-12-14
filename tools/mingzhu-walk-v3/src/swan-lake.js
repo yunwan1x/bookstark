@@ -1,0 +1,526 @@
+import {textureImage,paintTexture} from './texture-image.js';
+import {chooseTree} from './trees.js';
+import {openWater} from './water-surface.js';
+import {actor,walk} from './daily-life.js';
+import {landmarkKit,printBoard} from './landmark-kit.js';
+import {feicuiBounds} from './feicui-terrain.js';
+import {qingyuanBounds} from './qingyuan-terrain.js';
+import {nanyanBounds} from './nanyan-terrain.js';
+import {luogangBounds} from './luogang-terrain.js';
+import {southBounds,southMetroStops} from './south-terrain.js';
+import {dashuBounds} from './dashu-terrain.js';
+import {botanicBounds} from './botanic-terrain.js';
+import {oldTownBounds} from './old-town-terrain.js';
+import {applyFinish} from './interior-finishes.js';
+import {groundFinish} from './ground-finishes.js';
+import {swanShoreLife} from './swan-shore-life.js';
+import {theatreEntrance,theatrePlaza} from './swan-theatre-plaza.js';
+import {line4Colors} from './metro-ride.js';
+
+import {infillBounds} from './infill.js';
+export const cityMapScale=.00635;
+export const cityMapCentreX=997.37;
+export const cityMapCentreZ=-3837.09;
+export const swanMetroStops=[
+  {name:'图书馆',surface:'swanLibrary',keys:['swanLibrary']},
+  {name:'天鹅湖',surface:'swanA',keys:['swanA','swanB','swanC']},
+  {name:'天鹅湖东',surface:'swanEastMetro',keys:['swanEastMetro']},
+  ...southMetroStops,
+];
+export function cityBounds(x,z,inset=0,core=false){
+  return infillBounds(x,z,inset,core)||Math.hypot(x,z)<3000-inset||
+    x>-1870+inset&&x<1455-inset&&z>-4740+inset&&z<-2500-inset||
+    feicuiBounds(x,z,inset)||qingyuanBounds(x,z,inset)||nanyanBounds(x,z,inset)||luogangBounds(x,z,inset)||southBounds(x,z,inset)||dashuBounds(x,z,inset)||botanicBounds(x,z,inset)||oldTownBounds(x,z,inset);
+}
+export function lakeDistrictGround(x,z,original){
+  if(z>=-3000)return original;
+  const f=Math.min(1,(-z-3000)/338),blend=f*f*(3-2*f);
+  return original*(1-blend)+.18*blend;
+}
+
+const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const average=points=>points.reduce(([x,z],[X,Z])=>[x+X/points.length,z+Z/points.length],[0,0]);
+const yawTo=(x,z,tx,tz)=>Math.atan2(tx-x,tz-z);
+const boxFor=points=>points.reduce(([left,right,top,bottom],[x,z])=>
+  [Math.min(x,left),Math.max(x,right),Math.min(z,top),Math.max(z,bottom)],[Infinity,-Infinity,Infinity,-Infinity]);
+function inside(points,x,z){
+  let hit=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+    const [a,b]=points[i],[c,d]=points[j];
+    if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit;
+  }
+  return hit;
+}
+export function ringMesh(T,ring,holes,height){
+  const rings=[ring,...holes].map(points=>points.slice(0,-1)),flat=rings.flat();
+  const offsets=[];
+  let count=rings[0].length;
+  for(const hole of rings.slice(1)){offsets.push(count);count+=hole.length;}
+  const buffer=new T.BufferGeometry();
+  buffer.setAttribute('position',new T.Float32BufferAttribute(flat.flatMap(([x,z])=>[x,height(x,z),z]),3));
+  buffer.setIndex(T.triangulate(flat.flat(),offsets));buffer.computeVertexNormals();
+  return buffer;
+}
+function plankRing(points,sideOffset){
+  const border=points.map(([x,z],i)=>[x,z+sideOffset(i)]);
+  return [...points,...border.reverse(),points[0]];
+}
+export function shoreMaterial(T,kind){
+  if(kind==='stone')return applyFinish(T,new T.MeshStandardMaterial({color:0xcdccc1,side:T.DoubleSide,envMapIntensity:.42}),'outdoorPavers');
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+  const g=canvas.getContext('2d'),image=g.createImageData(128,128);
+  const base={sand:[205,184,140],wood:[157,133,102],grass:[120,141,95]}[kind];
+  let seed=4931;
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+    seed=(seed*16807)%2147483647;
+    const noise=(seed/2147483647-.5)*(kind==='grass'?48:26);
+    const slow=Math.sin(x*.049+y*.098)*4+Math.sin(x*.153-y*.099)*3;
+    const joint=kind==='wood'? (x%16===0||y===((x>>4)%2)*64?-35:Math.sin(x*1.88)*6):0;
+    const i=(y*128+x)*4;
+    for(let channel=0;channel<3;channel++)image.data[i+channel]=base[channel]+noise+slow+joint;
+    image.data[i+3]=255;
+  }
+  g.putImageData(image,0,0);
+  const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=1000;texture.anisotropy=4;
+  return new T.MeshStandardMaterial({map:texture,roughness:.93,side:T.DoubleSide});
+}
+function paintShore(T,parent,ground,kind,rings,offset,material=shoreMaterial(T,kind)){
+  const geometry=ringMesh(T,rings[0],rings.slice(1),(x,z)=>ground(x,z)+offset);
+  const positions=geometry.attributes.position,uv=[];
+  for(let i=0;i<positions.count;i++)uv.push(positions.getX(i)/2.8,positions.getZ(i)/(kind==='wood'?4.8:2.8));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  const surface=new T.Mesh(geometry,material);surface.name='天鹅湖 · '+kind;surface.receiveShadow=true;parent.add(surface);
+  return surface;
+}
+function glassTexture(T){
+  const size=256,canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+  const g=canvas.getContext('2d');let seed=18;
+  const rand=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+  for(let row=0;row<8;row++)for(let col=0;col<10;col++){
+    const x=col*25.6,y=row*32,bias=Math.round(rand()*17)+Math.round(Math.sin(col*.88)*4);
+    const shade=g.createLinearGradient(x,y,x+25.6,y+32);
+    shade.addColorStop(0,`rgb(${42+bias},${78+bias},${93+bias})`);
+    shade.addColorStop(1,`rgb(${38+bias},${68+bias},${84+bias})`);
+    g.fillStyle=shade;g.fillRect(x,y,26.4,32);
+    g.fillStyle='rgba(121,151,156,.42)';g.fillRect(x,y,1.3,32);g.fillRect(x,y,26.4,.86);
+    if(rand()>.86){g.fillStyle='rgba(179,182,158,.38)';g.fillRect(x+3,y+25,18,1.7);}
+  }
+  const texture=new T.CanvasTexture(canvas);
+  texture.name='广电新中心 · 分格玻璃';texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=1000;texture.anisotropy=4;
+  return texture;
+}
+function sealScreen(T){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=2;
+  const paint=canvas.getContext('2d');paint.fillStyle='#d1d5d6';paint.fillRect(0,0,2,2);
+  const texture=new T.CanvasTexture(canvas),image=textureImage();
+  texture.name='广电新中心 · 小篆镂空铝板';texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=1000;texture.anisotropy=4;
+  image.onload=()=>paintTexture(texture,image);
+  image.src=new URL('./assets/tv-seal-screen.webp',import.meta.url).href;
+  return texture;
+}
+function shell(T,scene,name,ring,bottom,top,wall,cap,scaleU=21,scaleV=24,entry){
+  const points=ring.slice(0,-1),verts=[],uvs=[];
+  let along=0;
+  for(let i=0;i<points.length;i++){
+    const a=points[i],b=points[(i+1)%points.length],next=along+distance(a,b);
+    const pushWall=(left,right,lower=bottom)=>{
+      const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+      const p=at(left),q=at(right),u=along+(next-along)*left,v=along+(next-along)*right;
+      const corners=[[p,lower(...p),u],[q,lower(...q),v],[q,top(...q),v],[p,top(...p),u]];
+      for(const j of [0,1,2,0,2,3]){
+        const [[x,z],y,w]=corners[j];verts.push(x,y,z);uvs.push(w/scaleU,y/scaleV);
+      }
+    };
+    if(entry?.segment===i){
+      pushWall(0,entry.start);pushWall(entry.end,1);pushWall(entry.start,entry.end,entry.lintel);
+    }else{
+      pushWall(0,1);
+    }
+    along=next;
+  }
+  const walls=verts.length/3;
+  for(const i of cap?T.triangulate(points.flat()):[]){
+    const [x,z]=points[i];verts.push(x,top(x,z),z);uvs.push(x/25,z/25);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
+  if(cap){geo.addGroup(0,walls,0);geo.addGroup(walls,verts.length/3-walls,1);}geo.computeVertexNormals();
+  const object=new T.Mesh(geo,cap?[wall,cap]:wall);object.name=name;object.receiveShadow=true;scene.add(object);
+  return object;
+}
+function theatre(T,scene,ground,rock,glass,footprint,entry){
+  const ring=footprint.slice(0,-1),[cx,cz]=average(ring),base=ground(cx,cz);
+  shell(T,scene,'合肥大剧院 · 玻璃基座',footprint,()=>base,()=>base+6.3,glass,rock,21,24,
+    {...entry.opening,lintel:(x,z)=>ground(x,z)+entry.landing+3.19});
+  const [,,north,south]=boxFor(ring),columns=64;
+  const edges=[.002,.314,.552,.789,.998],leading=[40.9,33.9,26.0,7.15],trailing=[6.4,28.0,21.6,13.35];
+  const roofCanvas=document.createElement('canvas');roofCanvas.width=128;roofCanvas.height=64;
+  const paint=roofCanvas.getContext('2d');
+  paint.fillStyle='#e8dfce';paint.fillRect(0,0,128,64);
+  for(let i=0;i<4;i++){
+    const x=i*32;paint.fillStyle='#aaa298';paint.fillRect(x,0,1,64);
+    paint.fillStyle='#f8ecda';paint.fillRect(x+1,0,2,64);
+    paint.fillStyle='#d9cfc0';paint.fillRect(x+3,i%2?17:43,29,1);
+  }
+  const skin=new T.CanvasTexture(roofCanvas);skin.colorSpace=T.SRGBColorSpace;
+  skin.wrapS=skin.wrapT=1000;skin.anisotropy=4;
+  const roof=new T.MeshStandardMaterial({map:skin,vertexColors:true,metalness:.41,roughness:.43,side:T.DoubleSide});
+  roof.emissive.set(0xffe4bd);roof.emissiveMap=skin;
+  const trim=glass.clone();trim.color.set('#6c858e');trim.roughness=.34;trim.metalness=.49;
+  trim.emissive.set(0xc4e2ff);
+  const edgeLight=new T.MeshBasicMaterial({color:0xffdcab,side:T.DoubleSide,transparent:true,opacity:0,depthWrite:false});
+  function footprintSpan(z){
+    const crossings=[];
+    for(let j=0;j<ring.length;j++){
+      const [x,a]=ring[j],[X,b]=ring[(j+1)%ring.length];
+      if((a<=z&&z<b)||(b<=z&&z<a))crossings.push(x+(X-x)*(z-a)/(b-a));
+    }
+    return [Math.min(...crossings),Math.max(...crossings)];
+  }
+  function profile(band,t,u){
+    const s=edges[band]+(edges[band+1]-edges[band])*t;
+    const arch=Math.max(0,1-u*u)**.72;
+    const z=north+(south-north)*s+7.1*Math.sin(s*Math.PI)*arch;
+    const [l,r]=footprintSpan(z),x=l+(r-l)*(u+1)/2;
+    const rise=trailing[band]+(leading[band]-trailing[band])*(.5-.5*Math.cos(Math.PI*t));
+    const curl=band===3?8.6*Math.sin(Math.PI*t):2.45*Math.sin(Math.PI*t);
+    return [x,base+6.3+arch*(rise+curl-6.3)+(x-cx)*.004*arch,z];
+  }
+  function panel(rows,sample,material,name){
+    const points=[],uv=[],colors=[],indices=[],tint=new T.Color();
+    for(let j=0;j<=rows;j++)for(let i=0;i<=columns;i++){
+      const u=2*i/columns-1,t=j/rows,[x,y,z]=sample(t,u);points.push(x,y,z);
+      uv.push(material===roof?x/15:x/12,material===roof?z/8:y/10);
+      tint.set(i%9===0?'#edf0ef':'#ffffff');colors.push(tint.r,tint.g,tint.b);
+      if(j&&i){
+        const c=j*(columns+1)+i,a=c-columns-2,b=a+1,d=c-1;indices.push(a,d,b,d,c,b);
+      }
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    geometry.setIndex(indices);geometry.computeVertexNormals();
+    const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.receiveShadow=true;scene.add(mesh);
+  }
+  for(let i=0;i<edges.length-1;i++){
+    panel(16,(t,u)=>profile(i,t,u),roof,'合肥大剧院 · 珍珠白拱壳 '+(i+1));
+    panel(1,(t,u)=>{
+      const [x,y,z]=profile(i,0,u);
+      return [x,y+.027+t*.13,z-.13];
+    },edgeLight,'合肥大剧院 · 拱壳沿线灯 '+(i+1));
+    if(i){
+      panel(2,(t,u)=>{
+        const [x,top,z]=profile(i-1,1,u),[,low]=profile(i,0,u);
+        return [x,low+(top-low)*t,z+.025];
+      },trim,'合肥大剧院 · 拱壳玻璃采光带 '+i);
+    }
+  }
+  return power=>{
+    roof.emissiveIntensity=power*.24;
+    trim.emissiveIntensity=power*.094;
+    edgeLight.opacity=power*.82;
+  };
+}
+
+function theatreApproach(T,root,map,ground,props){
+  const access=map.features.find(f=>f[0]==='road'&&f[1]==='290169192')?.[5];
+  if(!access?.length)return;
+  const [a,b]=access,[x,z]=a,len=distance(a,b),dx=(b[0]-x)/len,dz=(b[1]-z)/len;
+  const at=(along,side)=>[x+dx*along+dz*side,z+dz*along-dx*side];
+  const pavement=shoreMaterial(T,'stone'),yaw=Math.atan2(dx,dz);
+  const plaza=[[-291.4,-4011],[-267,-4012.3],[-261,-3996],[-267,-3989],
+    [-291,-3993],[-293,-4001],[-291.4,-4011]];
+  const pits=[],soil=groundFinish(new T.MeshStandardMaterial({color:0x625947,roughness:.98,side:T.DoubleSide}),'earth');
+  for(const dir of [-1,1]){
+    const kerb=at(0,dir*3.35),path=[kerb,at(len-8,dir*3.35),at(len-8,dir*7.50),at(0,dir*7.50),kerb];
+    paintShore(T,root,ground,'stone',[path],.079,pavement);
+    for(let t=7;t<len-12;t+=19){
+      const [X,Z]=at(t,dir*7.32);
+      props.cyl(X,2.61,Z,.105,5.23,.105,'#596362');
+      props.box(X,5.18,Z,.23,.10,.63,'#e1d6b8',yaw);
+      props.box(X,5.25,Z,.24,.05,.66,'#6e7875',yaw);
+      props.solid(X,Z,.10,.10,5.28);
+      const [tx,tz]=at(t+6.2,dir*10.5);
+      const kind=dir>0?'camphor':'plane';
+      const paved=inside(plaza,tx,tz);
+      if(paved){
+        const half=.65,ring=[[-half,-half],[half,-half],[half,half],[-half,half]]
+          .map(([u,v])=>[tx+u,tz+v]);
+        if(ring.every(([u,v])=>inside(plaza,u,v))){
+          ring.push(ring[0]);pits.push(ring);
+          paintShore(T,root,ground,'soil',[ring],.069,soil).name='合肥大剧院 · 树池泥土';
+          for(const sign of [-1,1]){
+            props.box(tx+half*sign,.094,tz,.075,.067,1.38,'#aaa397');
+            props.box(tx,.094,tz+half*sign,1.24,.067,.075,'#aaa397');
+          }
+        }
+      }
+      props.tree(tx,tz,5.72+(t%7)*.14,kind,tx*29+tz*31,paved?.153:-.36,.91,paved?'pit':'street');
+    }
+  }
+  paintShore(T,root,ground,'stone',[plaza,...pits],.085,pavement).name='合肥大剧院 · 广场铺装';
+}
+
+const sights=[
+  ['swanBeach','黄金海岸 · 南岸沙滩',-106,-3338,-275,-4060,-.062],
+  ['swanNorth','天鹅湖 · 北岸对望广电中心',-54,-4010.6,-173,-3081,.041],
+  ['swanWest','天鹅湖 · 西岸观景台',-1073.5,-3797.8,-1058,-3781,-.037],
+  ['swanFish','天鹅湖 · 东北岸鱼水情',398,-3831,397,-3841,.14],
+  ['swanTV','安徽广电新中心 · 湖侧入口',-252.6,-3201.8,-251.5,-3192.2,.075],
+  ['swanCivic','市民广场 · 湖畔中轴',1,-4285,0,-3990,-.044],
+  ['swanTVView','安徽广电新中心 · 湖侧广场',-353,-3289,-175,-3082,.385],
+];
+
+export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Set()}){
+  const {T,materials}=ctx,root=new T.Group();root.name='天鹅湖及政务区';scene.add(root);
+  const shoreBounds=boxFor(map.outer),[west,east,north,south]=shoreBounds;
+  const water=(x,z)=>x>west&&x<east&&z>north&&z<south&&inside(map.outer,x,z)&&!map.islands.some(ring=>inside(ring,x,z));
+  const buildings=Object.values(map.parts).map(part=>({ring:part.points,bounds:boxFor(part.points)}));
+  let shoreLife,theatreCampus;
+  function blocked(x,z,height,vehicle){
+    if(z>-2950)return false;
+    if(height<.55&&water(x,z))return true;
+    if(theatreCampus?.blocked(x,z,height,vehicle))return true;
+    const deck=shoreLife?.terraceRise(x,z);
+    if(deck!=null&&(vehicle||Math.abs(deck-height)>.21))return true;
+    return buildings.some(({ring,bounds:[w,e,n,s]})=>x>w&&x<e&&z>n&&z<s&&inside(ring,x,z));
+  }
+  mapFill('lake-water',map.outer,map.islands);
+  const updateWater=openWater(T,root,map,ringMesh,{level:.24,name:'天鹅湖 · OSM 岸线与湖中岛',palette:'city'});
+  const meadow=shoreMaterial(T,'grass');
+  for(const ring of map.shoreParks)paintShore(T,root,ground,'grass',[ring],.019,meadow);
+  for(const island of map.islands)paintShore(T,root,ground,'grass',[island],.085,meadow);
+  const beach=map.outer.slice(103,119);
+  const sand=plankRing(beach,i=>15.5+2.3*Math.sin(i*.64));
+  const dryEdge=beach.map(([x,z],i)=>[x,z+15.5+2.3*Math.sin(i*.64)]);
+  const boardwalk=plankRing(dryEdge,()=>5.4);
+  const sandSurface=paintShore(T,root,ground,'sand',[sand],.075);
+  paintShore(T,root,ground,'wood',[boardwalk],.088);
+  paintShore(T,root,ground,'grass',[plankRing(dryEdge.map(([x,z])=>[x,z+5.4]),()=>18)],.028,meadow);
+  mapFill('footway',boardwalk,[]);
+  const northBank=map.outer.slice(234,270).map(([x,z])=>[x,z-1.65]);
+  const promenadePaving=plankRing(northBank,()=>-4.8);
+  paintShore(T,root,ground,'stone',[promenadePaving],.091);
+  paintShore(T,root,ground,'grass',[plankRing(northBank,()=>-24)],.034,meadow);
+  mapFill('footway',promenadePaving,[]);
+  const sandSteps=[[-213,-3326],[-116,-3324],[38,-3330],[160,-3324],[260,-3321]];
+
+  const glass=new T.MeshStandardMaterial({map:glassTexture(T),color:0xc4dce3,roughness:.25,metalness:.37,side:T.DoubleSide,emissive:0x26343a,emissiveIntensity:.04});
+  const towerGlass=glass.clone();
+  towerGlass.emissiveMap=towerGlass.map;towerGlass.emissive.set(0x9dc6f5);towerGlass.emissiveIntensity=0;
+  const steel=new T.MeshStandardMaterial({color:0x9aaeb0,roughness:.41,metalness:.33,side:T.DoubleSide});
+  const screen=new T.MeshStandardMaterial({map:sealScreen(T),alphaTest:.43,metalness:.22,roughness:.51,side:T.DoubleSide});
+  screen.emissiveMap=screen.map;screen.emissive.set(0xffbe76);screen.emissiveIntensity=0;
+  const backing=glass.clone();backing.emissive.set(0xf1ae68);backing.emissiveIntensity=0;
+  const plinth=applyFinish(T,new T.MeshStandardMaterial({color:0x8e9b9a,roughness:.62,side:T.DoubleSide}),'outdoorPavers');
+  const fromNorth=map.parts['776678659'].points,centre=average(fromNorth.slice(0,-1)),base=ground(...centre);
+  const crown=(x,z)=>base+229.4+(x-centre[0])*.055+(z-centre[1])*.069;
+  shell(T,root,'安徽广电新中心 · 弧形玻璃主塔',fromNorth,(x,z)=>ground(x,z)-.28,crown,towerGlass,steel);
+  const mast=landmarkKit(T,materials,root,ground);
+  const [tx,tz]=[centre[0]+6,centre[1]-3];
+  mast.box(tx,232.2,tz,12.3,6.8,10.8,'#8b9da1');
+  mast.cyl(tx,236,tz,5.1,3.5,6.9,'#afc0c0');
+  for(let i=0;i<8;i++){
+    const y=237.5+i*6.3,reach=3.8-i*.405,next=Math.max(.21,reach-.41);
+    for(const x of [-1,1])for(const z of [-1,1]){
+      mast.rod(tx+x*reach,y,tz+z*reach,tx+x*next,y+6.3,tz+z*next,.29,'#bac8c7');
+      mast.rod(tx+x*reach,y,tz+z*reach,tx-x*next,y+6.3,tz+z*next,.11,'#7d9395');
+    }
+  }
+  mast.rod(tx,288,tz,tx,301.7,tz,.40,'#b8c6c6');
+  mast.ball(tx,301.4,tz,.53,.58,.53,'#994730');
+  mast.finish();
+  const rising=(x,z)=>base+25+74*Math.pow(Math.max(0,Math.min(1,(x+313+(z+3155)*.43)/174)),2.16);
+  const doorPart=map.parts['776678664'].points,doorEdge=5,[doorA,doorB]=doorPart.slice(doorEdge,doorEdge+2);
+  const doorT=.68,doorWidth=9.10,doorHalf=doorWidth/2/distance(doorA,doorB);
+  const doorX=doorA[0]+doorT*(doorB[0]-doorA[0]),doorZ=doorA[1]+doorT*(doorB[1]-doorA[1]);
+  const doorYaw=Math.atan2(doorA[1]-doorB[1],doorB[0]-doorA[0]);
+  const entrance={x:doorX,z:doorZ,yaw:doorYaw,width:doorWidth};
+  const opening={segment:doorEdge,start:doorT-doorHalf,end:doorT+doorHalf,lintel:()=>ground(doorX,doorZ)+4.22};
+  for(const [id,part] of Object.entries(map.parts)){
+    if(!id.startsWith('776678')||id==='776678659')continue;
+    const outer=part.points,lower=id==='776678675'||id==='776678673';
+    const entry=id==='776678664'?opening:undefined,top=lower?()=>base+27.4:rising;
+    const mid=average(outer.slice(0,-1));
+    const inset=outer.map(([x,z])=>{
+      const span=Math.max(.72,Math.hypot(x-mid[0],z-mid[1]));
+      return [x+(mid[0]-x)*.72/span,z+(mid[1]-z)*.72/span];
+    });
+    shell(T,root,'安徽广电新中心 · 花岗岩台基',outer,(x,z)=>ground(x,z)-.31,(x,z)=>ground(x,z)+.24,
+      plinth,null,14,14,entry&&{...entry,lintel:(x,z)=>ground(x,z)+.24});
+    shell(T,root,'安徽广电新中心 · '+(lower?'演播与连廊':'上扬书卷幕墙'),outer,(x,z)=>ground(x,z)+.24,()=>base+9.5,glass,steel,21,24,entry);
+    shell(T,root,'安徽广电新中心 · 幕墙内层玻璃',inset,()=>base+9.48,(x,z)=>top(x,z)-.19,backing,null);
+    shell(T,root,'安徽广电新中心 · 镂空篆书幕墙',outer,()=>base+9.5,top,screen,steel,18,12);
+  }
+  const theatreFootprint=map.parts['88785654'].points,theatreDoor=theatreEntrance(theatreFootprint);
+  const theatreLight=theatre(T,root,ground,steel,glass,theatreFootprint,theatreDoor);
+  theatreCampus=theatrePlaza(ctx,root,map,ground,solid,theatreDoor,{inside,ringMesh,shoreMaterial,mapFill});
+  const localStation=map.parts['308690228'].points;
+  const studioGround=ground(...average(localStation));
+  shell(T,root,'合肥广电中心 · 北岸市级广播电视楼',localStation,()=>studioGround,()=>studioGround+20.5,glass,steel);
+
+  const props=landmarkKit(T,materials,root,ground,solid);
+  const streets=new T.Group();streets.name='政务区 · OSM 过街与公交站';root.add(streets);
+  const streetKit=landmarkKit(T,materials,streets,ground,solid);
+  for(const [x,z,yaw,width] of map.street.crossings){
+    const count=Math.max(3,Math.round(width/.81)),spacing=(width-.28)/count;
+    for(let i=0;i<count;i++){
+      const offset=(i-(count-1)/2)*spacing;
+      streetKit.box(x+Math.cos(yaw)*offset,.104,z-Math.sin(yaw)*offset,spacing*.48,.016,2.61,'#deddd1',yaw);
+    }
+  }
+  for(const [x,z,yaw,label,id] of map.street.busStops){
+    if(serviceStops.has(id))continue;
+    const sn=Math.sin(yaw),cs=Math.cos(yaw);
+    streetKit.cyl(x,1.64,z,.081,3.2,.081,'#68817c');
+    streetKit.box(x,2.68,z,.79,.88,.10,'#3d6664',yaw);
+    streetKit.face(x+sn*.055,2.68,z+cs*.055,.72,.80,printBoard({tag:'合肥公交',title:label,sub:'公交停靠站',color:'#316c69'}),yaw,true,224);
+    streetKit.solid(x,z,.14,.14,3.15);
+  }
+  streetKit.finish();
+  const fish=[397,-3841];
+  props.cyl(fish[0],.31,fish[1],7.1,.57,7.1,'#b5b8ad');
+  for(const [i,tint] of ['#a6b2b6','#c19a77'].entries()){
+    const direction=i?1:-1;
+    for(let j=0;j<15;j++){
+      const a=(j-7)*.126;
+      props.ball(fish[0]+direction*(.43+1.68*Math.cos(a*1.21)),1.17+(j/14)*3.37,fish[1]+direction*1.33*Math.sin(a),.47+.23*Math.sin(j/14*Math.PI),.57,.69,tint);
+    }
+    props.ball(fish[0]+direction*1.48,4.61,fish[1]+direction*1.13,.71,.94,.76,tint);
+    for(const s of [-1,1])props.rod(fish[0]+direction*1.44,.99,fish[1]-direction*.99,
+      fish[0]+direction*(1.53+s*.58),.62,fish[1]-direction*1.86,.22,tint);
+  }
+  theatreApproach(T,root,map,ground,props);
+  const stationPoses={};
+  const stationDoors=[
+    ['swanA','天鹅湖站 · A 口','4 号线　黄金海岸',0],
+    ['swanB','天鹅湖站 · B 口','4 号线　绿轴公园 · 万象城',0],
+    ['swanC','天鹅湖站 · C 口','4 号线　3 号口 · 绿轴公园',Math.PI],
+    ['swanLibrary','图书馆站 · 湖西入口','3 / 4 号线',-Math.PI/2],
+    ['swanEastMetro','天鹅湖东站 · C 口','4 号线',Math.PI],
+    ['swanTheatreMetro','合肥大剧院站 · 1 号口','3 号线　合肥大剧院',Math.PI],
+  ];
+  for(const [key,label,sub,yaw] of stationDoors){
+    const [x,z]=map.stations[key],s=Math.sin(yaw),c=Math.cos(yaw);
+    stationPoses[key]={label,pose:[x+s*3.28,z+c*3.28,yaw+Math.PI]};
+  }
+  const nearbyRoads=map.features.filter(f=>f[0]==='road'&&!['path','footway','steps','cycleway'].includes(f[3]))
+    .map(f=>f[5]);
+  const inRoad=(x,z)=>nearbyRoads.some(line=>line.some(w=>Math.abs(w[0]-x)<9&&Math.abs(w[1]-z)<9));
+  const trees=[],lightSites=[],benches=[];
+  let planted=0,run=0;
+  for(let i=1;i<map.outer.length;i++){
+    const a=map.outer[i-1],[x,z]=a,[X,Z]=map.outer[i],len=distance(a,[X,Z]);
+    if(len<.05)continue;
+    for(;run<len;run+=23){
+      const f=run/len,dx=(X-x)/len,dz=(Z-z)/len;
+      const px=x+f*(X-x),pz=z+f*(Z-z),offset=px>-285&&px<308&&pz>-3385?25:8+3*Math.sin(i);
+      const direction=water(px-dz*2,pz+dx*2)?-1:1;
+      const xx=px-dz*direction*offset,zz=pz+dx*direction*offset;
+      if(water(xx,zz)||inRoad(xx,zz)||blocked(xx,zz,0)||sights.some(([, ,sx,sz])=>Math.hypot(sx-xx,sz-zz)<14))continue;
+      const kind=chooseTree('shore',.5+.49*Math.sin(i*3.31+(planted+1)*1.83));
+      const size=1+.27*Math.sin(planted++*1.43);
+      const h=(kind==='redwood'?11.4:kind==='wingnut'?9.1:7.65)*size;
+      trees.push({x:xx,z:zz,h,kind});
+      props.tree(xx,zz,h,kind,planted);
+      if(planted%3===0){
+        const bx=xx-dz*direction*5,bz=zz+dx*direction*5;
+        if(!water(bx,bz)&&!inRoad(bx,bz)){
+          props.cyl(bx,2.33,bz,.104,4.65,.104,'#495d59');
+          props.box(bx,4.56,bz,.49,.17,.25,'#cfceaa');
+          lightSites.push({x:bx,z:bz,y:ground(bx,bz)+4.475,kind:'path'});
+        }
+      }
+    }
+    run-=len;
+  }
+  for(const [x,z] of sandSteps){
+    for(let i=0;i<4;i++)props.box(x,.13-i*.029,z-i*.48,3.2,.16,.55,'#baa38a');
+    props.rod(x-1.55,.15,z-1.8,x-1.55,.96,z,.045,'#646c64');
+  }
+  const shades=[[-111,-3342.8],[-63,-3337],[102,-3335],[182,-3328]];
+  const canopy=new T.InstancedMesh(new T.CylinderGeometry(.045,1.29,.48,12),new T.MeshStandardMaterial({roughness:.93}),shades.length);
+  const canopyPose=new T.Object3D();canopy.name='黄金海岸 · 遮阳伞';canopy.castShadow=true;root.add(canopy);
+  for(const [i,[x,z]] of shades.entries()){
+    props.cyl(x,1.17,z,.069,2.32,.055,'#857266');
+    canopyPose.position.set(x,ground(x,z)+2.33,z);canopyPose.updateMatrix();
+    canopy.setMatrixAt(i,canopyPose.matrix);canopy.setColorAt(i,new T.Color(i%2?'#d3c3a8':'#d7b98e'));
+    props.bench(x+1.2,z+.88,1.6);
+  }
+  canopy.computeBoundingSphere();
+  for(const [x,z] of [[-70,-4005],[-62,-4007],[-38,-4014],[-21,-4009],[-148,-3324],[-62,-3326],[39,-3325]]){
+    for(let j=0;j<8;j++){
+      const sx=x+Math.sin(j*2.4)*.83,sz=z+Math.cos(j*2.4)*.63;
+      if(water(sx,sz))continue;
+      props.leaves(sx,.28,sz,.46+.20*Math.sin(j),.62,j*.83);
+    }
+  }
+  for(const [key,label,x,z,tx,tz] of sights){
+    props.box(x+2.5,.92,z,.094,1.77,.11,'#576761');
+    const yaw=yawTo(x,z,tx,tz),sn=Math.sin(yaw),cs=Math.cos(yaw);
+    props.face(x+2.5,1.53,z,1.84,.63,printBoard({tag:'天鹅湖公园',title:label.split(' · ').at(-1),sub:'环湖步道',color:'#375852'}),yaw,true,384);
+    const bx=x-cs*3.7-sn*.80,bz=z+sn*3.7-cs*.80;
+    if(!water(bx+sn*.62,bz+cs*.62)&&!inRoad(bx,bz)&&!blocked(bx,bz,0)){
+      props.bench(bx,bz,2.18,yaw);
+      benches.push({key,x:bx+sn*.58,z:bz+cs*.58,yaw});
+    }
+    const lx=x+cs*3.65-sn*2.55,lz=z-sn*3.65-cs*2.55;
+    if(!blocked(lx,lz,0)&&!inRoad(lx,lz)){
+      props.cyl(lx,2.16,lz,.094,4.32,.104,'#56635e');
+      props.box(lx,4.26,lz,.37,.13,.30,'#d3caac');
+      lightSites.push({x:lx,z:lz,y:ground(lx,lz)+4.197,kind:'path'});
+    }
+  }
+  props.finish();
+  shoreLife=swanShoreLife(ctx,root,ground,solid,{water,beach,entrance,paintShore,sandBase:sandSurface.material});
+  lightSites.push(...shoreLife.lights,...theatreCampus.emitters);benches.push(...shoreLife.benches);
+
+  const promenade=map.features.filter(f=>f[0]==='road'&&['pedestrian','footway','path'].includes(f[3])&&f[5].length>=3)
+    .map(f=>f[5].filter(([x,z])=>!water(x,z)));
+  const walkers=sights.flatMap(([key,label,x,z],i)=>{
+    const path=promenade.filter(row=>row.length>2).sort((a,b)=>Math.min(...a.map(p=>distance(p,[x,z])))-Math.min(...b.map(p=>distance(p,[x,z]))))[0];
+    if(!path)return [];
+    const segments=path.slice(1).map(([px,pz],j)=>({from:path[j],to:[px,pz],length:distance(path[j],[px,pz])})).filter(s=>s.length>1);
+    const length=segments.reduce((sum,segment)=>sum+segment.length,0);
+    return Array.from({length:3},(_,j)=>{
+      const walker=actor(ctx,root,(i+j)%4);walker.group.name='天鹅湖 · 湖边行人';
+      return {path:segments,length,walker,x,z,offset:i*12+j*27,speed:j===2?2.12:.81+j*.17};
+    });
+  });
+  const poses={...Object.fromEntries(sights.map(([key,label,x,z,tx,tz,pitch])=>[key,{label,pose:[x,z,yawTo(x,z,tx,tz)],pitch}])),...stationPoses,
+    swanTheatre:{label:'合肥大剧院 · 观众入口',pose:theatreCampus.entryPose,pitch:.105},...theatreCampus.poses};
+  function update(x,z,t,dark,wet,overview){
+    root.visible=z< -2130||overview;
+    if(!root.visible)return;
+    updateWater(t,dark,wet);
+    glass.emissiveIntensity=.06+dark*.26;
+    const power=Math.min(1,Math.max(0,(dark-.20)/.80));
+    screen.emissiveIntensity=power*.23;
+    backing.emissiveIntensity=power*1.08;
+    towerGlass.emissiveIntensity=power*.32;
+    theatreLight(power);
+    theatreCampus.update(x,z,t,dark,wet,overview);
+    shoreLife.update(x,z,t,dark,overview);
+    for(const {path,length,walker,x:wx,z:wz,offset,speed} of walkers){
+      const visible=length>0&&!overview&&Math.hypot(x-wx,z-wz)<127;
+      walker.group.visible=visible;if(!visible)continue;
+      const along=(t*speed+offset)%(length*2),out=along>length;
+      let remain=out?2*length-along:along,part=path[0];
+      for(const segment of path){part=segment;if(remain<=segment.length)break;remain-=segment.length;}
+      const f=Math.min(1,remain/part.length),[px,pz]=part.from,[tx,tz]=part.to;
+      const ax=px+(tx-px)*f,az=pz+(tz-pz)*f;
+      if(water(ax,az)){walker.group.visible=false;continue;}
+      walk(walker,t,ax,ground(ax,az)+.09,az,yawTo(px,pz,tx,tz)+(out?Math.PI:0),speed*.68);
+    }
+  }
+  const mirrorObjects=root.children.filter(o=>o.isMesh&&/^(安徽广电新中心|合肥大剧院 ·)/.test(o.name));
+  return {poses,blocked,water,update,street:map.street,lightSites,benches,shoreLife,theatreCampus,
+    footDestination:key=>key==='swanTheatre'||Object.hasOwn(theatreCampus.poses,key)||sights.some(([id])=>id===key),
+    deckLevel(x,z,level,reach){
+      const deck=theatreCampus.level(x,z)??shoreLife.terraceRise(x,z);
+      return deck!=null&&Math.abs(deck-level)<reach?deck:null;
+    },
+    rest(x,z){return benches.find(p=>Math.hypot(x-p.x,z-p.z)<1.35);},
+    reflections:{water:updateWater,trees,mirrorObjects,skip:new Set(Object.keys(map.parts))}};
+}

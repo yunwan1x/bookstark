@@ -1,0 +1,75 @@
+<dialog id="view-guide" aria-labelledby="view-guide-title">
+  <header>
+    <div><small>明珠漫步　 /　帮助</small><h2 id="view-guide-title">操作手册</h2></div>
+    <button type="button" id="guide-close" aria-label="关闭帮助" autofocus>×</button>
+  </header>
+  <nav aria-label="手册章节">
+    <button type="button" aria-controls="guide-mouse">键鼠</button>
+    <button type="button" aria-controls="guide-finger">触屏</button>
+    <button type="button" aria-controls="guide-ride">出行</button>
+    <button type="button" aria-controls="guide-options">视角设置</button>
+  </nav>
+  <div id="guide-body" tabindex="0">
+    <section id="guide-mouse">
+      <h3>一边走，一边看</h3>
+      <p>在街上按住 W，右键按住向旁边拖，就能边走边看店铺。松开右键，视线回到行进方向。</p>
+      <dl>
+        <dt>移动鼠标</dt><dd>单击空白画面锁定鼠标，左右转头，上移抬头，下移低头。按 Esc 释放鼠标。</dd>
+        <dt>左键拖动</dt><dd>直接转向，松开后保留朝向。浏览器不允许锁定鼠标时也可用。</dd>
+        <dt>W A S D</dt><dd>前进、左移、后退、右移。按住 Shift 跑步。</dd>
+        <dt>Q / E</dt><dd>向左或向右看。步行也可用 ← / →。</dd>
+        <dt>PgUp / PgDn</dt><dd>抬头或低头。切到第一人称可仰望楼顶、低头看脚下。</dd>
+        <dt>V　滚轮</dt><dd>V 切换视角，滚轮拉近或拉远第三人称镜头。</dd>
+        <dt>R / Home</dt><dd>回正镜头。飞行时用 Home，驾驶飞机时 R 会重置飞机。</dd>
+        <dt>Tab　F　G</dt><dd>Tab 切换附近目标，F 执行提示的操作，G 在路边拦车。</dd>
+        <dt>逛店</dt><dd>在地图的商铺页搜店名、品类或商品。营业时按 F 进店，在货架或收银台选购。</dd>
+        <dt>街区风格</dt><dd>在「环境与设置」查看周围街区。地图的商铺搜索可输入「庐州老巷」「滨湖水岸」「翡翠书院」等风格名，再选店导航。风格分区为游戏模拟。</dd>
+        <dt>街区活动</dt><dd>在「环境与设置」查看附近活动。早场 07:00–14:00，晚场 16:00–21:00。到活动棚前按 F 收集当日印章，同一主题每天一枚。</dd>
+        <dt>四季</dt><dd>在「环境与设置」切换季节。自动模式每七个游戏日换季，固定模式只改变景色和穿着。</dd>
+        <dt>L　J　?</dt><dd>L 打开地图，J 打开任务，Shift + / 打开帮助。</dd>
+      </dl>
+    </section>
+    <section id="guide-finger" hidden>
+      <h3>左手移动，右手看风景</h3>
+      <p>用左手推住摇杆，同时用右手在空白画面上滑动。摇杆和操作按钮不会被算进缩放手势。</p>
+      <dl>
+        <dt>左侧摇杆</dt><dd>控制移动方向和速度，按住「跑」加速。</dd>
+        <dt>单指滑动</dt><dd>左右转头，上滑抬头，下滑低头。松手后保留视线。</dd>
+        <dt>环视</dt><dd>步行时点亮「环视」再滑动，只转头，走路方向不变。再点一次恢复。</dd>
+        <dt>双指开合</dt><dd>第三人称下，两指在画面上分开拉近，捏合拉远。</dd>
+        <dt>逛店</dt><dd>打开地图，按商铺名、业态或商品搜索。靠近营业中的店铺，轻点右下角进店、选购。</dd>
+        <dt>街区风格</dt><dd>在「环境与设置」查看周围街区。地图的商铺搜索可输入「庐州老巷」「滨湖水岸」「翡翠书院」等风格名，再选店导航。风格分区为游戏模拟。</dd>
+        <dt>四季与活动</dt><dd>在「环境与设置」切换季节或查看街区活动。早场 07:00–14:00，晚场 16:00–21:00。到活动棚前点「参加」收集当天的印章。</dd>
+        <dt>双击空白处</dt><dd>镜头回正并退出环视。飞行时也能用，不改变飞机姿态。</dd>
+        <dt>视角</dt><dd>轻点切换第一、第三人称或载具内外视角。</dd>
+        <dt>互动</dt><dd>靠近入口或车辆后，点右下角显示的动作。点左上角「地点与菜单」打开帮助。</dd>
+      </dl>
+    </section>
+    <section id="guide-ride" hidden>
+      <h3>看向哪里，车都按原路线走</h3>
+      <p>自动前往时可拖动环视，用 Q / E 或翻页键观察。手动操作方向、油门或刹车会接管行程。</p>
+      <dl>
+        <dt>开车与骑行</dt><dd>W 加速，S 减速，汽车停稳后继续按 S 可倒车。A / D 转向，空格刹车。手机用摇杆和「刹车」。V 切换视角，拖动可查看仪表和两侧。</dd>
+        <dt>乘客</dt><dd>上车后拖动看窗外，F 或「下车」离开搭乘的车辆。骑行后座保留开阔视野。</dd>
+        <dt>公交与地铁</dt><dd>拖动环视车厢，按 V 切换视角。乘公交时 X 坐下或起身。</dd>
+        <dt>地铁进出站</dt><dd>走上扶梯或按 F 进站。通道自动前进，按住 W 加速、S 暂停，手机向前或向后推摇杆。按 F 或点「跳过进出站」可跳过。部分出口在扶梯旁另有直梯，靠近直梯门再进站。</dd>
+        <dt>乘车指南</dt><dd>进站后按 N 或点「乘车指南」，查询目的站和换乘方向。下车后可选本站出口，在站厅出口按 F 或点「出站」。</dd>
+        <dt>火车与轮船</dt><dd>V 切换舱内和外部跟随，支持线路前视的列车可再按一次看前方。</dd>
+        <dt>驾驶飞机</dt><dd>拖动只看风景。W / S 调油门，↓ 抬机头，↑ 压机头，A / D 倾斜，Q / E 控制方向。V 切换座舱、跟随和俯瞰。</dd>
+        <dt>回正视线</dt><dd>Home 或双击空白处。行驶中可在「视角设置」里关闭自动回正，持续看向侧面。</dd>
+      </dl>
+    </section>
+    <section id="guide-options" hidden>
+      <h3>调整视角</h3>
+      <p>设置即时生效。关闭帮助后，试着抬头看楼顶或低头看脚下。</p>
+      <label for="look-speed">转动灵敏度 <output id="look-value" for="look-speed"></output></label>
+      <input type="range" id="look-speed" min="40" max="200" step="5" value="100">
+      <label>上下反转<input type="checkbox" id="look-invert"></label>
+      <label>行驶时自动回正<input type="checkbox" id="look-return" checked></label>
+      <small>开车或骑行时，停止观察两秒后视线逐渐回到前方。停车、乘客和自动前往时保留视线。</small>
+      <label>单击锁定鼠标<input type="checkbox" id="look-lock" checked></label>
+      <small>关闭后仍可按住鼠标拖动。按 Esc 随时释放鼠标。</small>
+      <button type="button" id="look-defaults">恢复默认设置</button>
+    </section>
+  </div>
+</dialog>

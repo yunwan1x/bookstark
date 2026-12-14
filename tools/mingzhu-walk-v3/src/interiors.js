@@ -1,0 +1,652 @@
+import {plazaTenant} from './tenants.js';
+import {toyShop} from './toy-models.js';
+import {storeLiftMarker} from './parking-garages.js';
+import { indoorPrints } from './indoor-prints.js';
+import {interiorFinish} from './interior-finishes.js';
+import {characterReach} from './characters.js';
+import {actor,model,seatActor,shoppingCart,visitAt,walk,warehouseDelivery} from './daily-life.js';
+import {atriumExhibit,freezerAisle,memberEntrance,selfCheckout} from './indoor-activities.js';
+import {freshMarketCounters} from './fresh-market.js';
+import {cinemaService} from './cinema-service.js';
+
+const TAU = Math.PI * 2;
+const brass = '#b89559', oak = '#966647', ivory = '#e8dfc8', charcoal = '#303e40', jade = '#456b60';
+const steel = '#87969c', navy = '#215575', orange = '#cb7837';
+const bread = ['#ba783d', '#e3ad63', '#d59950', '#bf8241'];
+const workshopFinishes=new Set(['wood','steel','stone','conveyorRubber','laminate','powderCoat','porcelain','glazedCeramic','fabric']);
+
+function workshop(T, parent, name, y = 0) {
+  const root = new T.Group();
+  root.name = name; root.position.y = y; parent.add(root);
+  const shapes = new Map(), vertices = [], uvs = [], shadows = [], matrix = new T.Object3D();
+  const prints = indoorPrints(T);
+  function put(kind, x, h, z, w, height, d, color, yaw = 0, pitch = 0, roll = 0) {
+    if (!shapes.has(kind)) shapes.set(kind, []);
+    matrix.position.set(x,h,z); matrix.scale.set(w,height,d);
+    matrix.rotation.set(pitch,yaw,roll,'YXZ'); matrix.updateMatrix();
+    shapes.get(kind).push([matrix.matrix.clone(),color]);
+  }
+  const box = (...args) => put('box', ...args);
+  const round = (...args) => put('round', ...args);
+  const bulb = (...args) => put('bulb', ...args);
+  function print(x,y,z,w,h,yaw,...data) {
+    const [left,bottom,right,top] = prints.uv(...data);
+    const dx=Math.cos(yaw)*w*.5, dz=-Math.sin(yaw)*w*.5;
+    for (const [a,b,u,v] of [[-1,-1,left,bottom],[1,-1,right,bottom],[1,1,right,top],
+      [-1,-1,left,bottom],[1,1,right,top],[-1,1,left,top]]) {
+      vertices.push(x+a*dx,y+b*h*.5,z+a*dz); uvs.push(u,v);
+    }
+  }
+  function finish() {
+    const mat = new T.MeshStandardMaterial({ roughness:.60, metalness:.08 });
+    const color = new T.Color();
+    for (const [kind, items] of shapes) {
+      const cylindrical=kind==='round'||kind.endsWith('Round');
+      const geometry = cylindrical ? new T.CylinderGeometry(.5,.5,1,kind==='stoneRound'?32:24) :
+        kind === 'bulb' ? new T.SphereGeometry(.5,12,8) : new T.BoxGeometry(1,1,1);
+      const finish = kind.endsWith('Round') ? kind.slice(0,-5) : kind;
+      const material = finish==='lamp' ? new T.MeshBasicMaterial({toneMapped:false}) :
+        finish==='glass' ? new T.MeshPhysicalMaterial({transparent:true,opacity:.23,depthWrite:false,roughness:.17,metalness:.08}) :
+        workshopFinishes.has(finish) ? interiorFinish(T,finish) : mat;
+      const mesh = new T.InstancedMesh(geometry,material,items.length);
+      items.forEach(([m,c],i) => { mesh.setMatrixAt(i,m); mesh.setColorAt(i,color.set(c)); });
+      root.add(mesh);
+    }
+    if (vertices.length) {
+      const geom = new T.BufferGeometry();
+      geom.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+      geom.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
+      root.add(new T.Mesh(geom,prints.material));
+    }
+    if (shadows.length) {
+      const points=[], colors=[], indices=[];
+      for(const [x,z,w,depth] of shadows){
+        const first=points.length/3;
+        for(const [radius,alpha] of [[0,.42],[.54,.36],[.79,.15],[1,0]]) {
+          for(let i=0;i<24;i++){
+            const angle=TAU*i/24;
+            points.push(x+Math.cos(angle)*w*.60*radius,.023,z+Math.sin(angle)*depth*.62*radius);
+            colors.push(.026,.022,.017,alpha);
+          }
+        }
+        for(let ring=0;ring<3;ring++)for(let i=0;i<24;i++){
+          const a=first+ring*24+i,b=first+ring*24+(i+1)%24;
+          indices.push(a,a+24,b,b,a+24,b+24);
+        }
+      }
+      const geom=new T.BufferGeometry();geom.setIndex(indices);
+      geom.setAttribute('position',new T.Float32BufferAttribute(points,3));
+      geom.setAttribute('color',new T.Float32BufferAttribute(colors,4));
+      root.add(new T.Mesh(geom,new T.MeshBasicMaterial({vertexColors:true,transparent:true,side:T.DoubleSide,depthWrite:false})));
+    }
+  }
+  return { root, box, finishBox:put, round, bulb, print, finish, shadow:(...rect)=>shadows.push(rect) };
+}
+
+function planter(d,x,z,r=.53) {
+  d.shadow(x,z,r*2.2,r*2.2);
+  d.round(x,.33,z,r*1.6,.66,r*1.6,oak);
+  d.round(x,.64,z,r*1.65,.07,r*1.65,brass);
+  d.round(x,.685,z,r*1.49,.035,r*1.49,'#524337');
+  for (let i=0;i<13;i++) {
+    const a=i*2.399, spread=r*(.25+(i%4)*.13);
+    d.bulb(x+Math.sin(a)*spread,.88+(i%3)*.13,z+Math.cos(a)*spread,
+      .14,.72+(i%3)*.1,.28,i%2?'#53745c':'#789074',a,.65);
+  }
+}
+
+const department = [
+  ['中庭礼宾','GUEST SERVICES','咨询 · 寄存 · 失物招领'],['桥畔茶座','TEA ROOM','手冲咖啡 · 单品茶'],
+  ['绘本角','LITTLE READERS','亲子阅读 · 图画书'],['街机俱乐部','GAME CLUB','节奏 · 竞速 · 双人游戏'],
+  ['庐州菜馆','LOCAL KITCHEN','蒸点 · 家常菜'],['围炉餐厅','HOT POT','锅底 · 蘸料 · 时蔬'],
+];
+function atrium(d) {
+  // Suspended above the ground floor, behind the glass bridge and clear of its deck.
+  for (let i=0;i<29;i++) {
+    const angle=i*2.399, r=1.2+Math.sqrt(i/28)*3.5;
+    const x=-3.4+Math.cos(angle)*r,z=-33.4+Math.sin(angle)*r;
+    const y=4.65+i*.64+Math.sin(i)*.7;
+    d.round(x,(34.5+y)/2,z,.026,34.5-y,.026,brass);
+    for (let j=0;j<5;j++) {
+      const a=angle+j*TAU/5;
+      d.bulb(x+.45*Math.sin(a),y+.18,z+.45*Math.cos(a),.49,.21,1.2,
+        ['#d4ab67','#e2c889','#c0d6c1','#98b8a7','#ead9b3'][(i+j)%5],a,-.38);
+    }
+    d.bulb(x,y+.17,z,.38,.29,.38,'#f6d388');
+  }
+}
+
+function atriumStalls(d, block) {
+  for (const side of [-1, 1]) {
+    const x=side*11.3, z=-25.8, cafe=side<0, paint=cafe?'#54695b':'#946e6b';
+    d.box(x,.53,z,4.4,1.04,1.68,paint);
+    for(let i=0;i<30;i++)d.box(x-2.11+i*.146,.51,z+.844,.038,.95,.032,cafe?oak:'#b0857f');
+    d.finishBox('stone',x,1.08,z,4.52,.13,1.77,ivory);
+    d.box(x,.14,z+.87,4.39,.07,.04,brass);
+    for(const dx of [-2.05,2.05])d.round(x+dx,1.95,z-.58,.091,3.88,.091,brass);
+    d.box(x,3.56,z-.3,4.71,.45,1.34,paint);
+    d.box(x,3.315,z+.33,4.5,.041,.048,'#f8d8a0');
+    d.print(x,3.57,z+.38,3.35,.42,0,'marquee',cafe?'栈桥咖啡':'花木集',cafe?'BRIDGE COFFEE':'FLOWER STUDIO',
+      cafe?'手冲  /  意式浓缩':'鲜切花  /  当日花束',paint);
+    if(cafe){
+      d.box(x-1.14,1.35,z,.92,.42,.58,'#606d69');
+      d.finishBox('steel',x-1.14,1.62,z,.97,.17,.60,'#c3c7bd');
+      for(const dx of [-1.36,-.96]){
+        d.round(x+dx,1.30,z+.29,.17,.21,.17,ivory);
+        d.box(x+dx,1.51,z+.29,.054,.12,.053,charcoal);
+      }
+      for(const dx of [.04,1.62])for(const dz of [-.34,.34])
+        d.round(x+dx,1.43,z+dz,.032,.6,.032,brass);
+      d.box(x+.83,1.73,z,1.72,.04,.78,brass);
+      d.finishBox('wood',x+.83,1.17,z,1.73,.048,.78,oak);
+      for(let i=0;i<8;i++)loaf(d,x+.23+(i%4)*.40,1.27,z-.19+Math.floor(i/4)*.36,i,.90);
+    }else{
+      for(let b=0;b<7;b++){
+        const bx=x-1.6+(b%4)*.93,bz=z-.32+Math.floor(b/4)*.66;
+        d.round(bx,1.34,bz,.35,.40,.35,b%2?'#d5c0a1':'#8caaa1');
+        for(let j=0;j<9;j++){
+          const a=j*2.4,r=.11+(j%3)*.042,h=1.75+(j%4)*.08;
+          const tx=bx+r*Math.sin(a),tz=bz+r*Math.cos(a);
+          d.round(tx,(1.43+h)/2,tz,.019,h-1.43,.019,'#607b5c');
+          d.bulb(tx,h,tz,.15,.12,.16,['#e0ab9d','#f5e4c6','#eac1c5','#b48eae'][(b+j%2)%4],a);
+        }
+      }
+    }
+    block(0,x,z,4.53,1.78);
+    d.shadow(x,z,5.5,2.75);
+  }
+  for(const dx of [-1.65,1.65])d.round(dx,5.61,-9.4,.042,.62,.042,brass);
+  d.box(0,4.56,-9.40,4.57,2.35,.14,charcoal);
+}
+
+function mallService(d,ctx,block){
+  const {root}=d, desk=actor(ctx,root,2), barista=actor(ctx,root,0), seatedGuest=actor(ctx,root,3);
+  desk.group.name='正大广场 · 礼宾员';
+  barista.group.name='正大广场 · 咖啡师';
+  seatedGuest.group.name='正大广场 · 长椅休息';
+  const guests=[
+    {name:'正大广场 · 到服务台咨询',style:1,offset:6,route:[
+      [0,-8.1,-13.3],[6,-6.10,-18.73,Math.PI,'咨询'],[16,-6.10,-18.73],
+      [21,-9.85,-18.6],[27,-9.85,-22.72],[33,-13.65,-22.1],[38,-14.7,-18.9],
+      [45,-14.7,-13.3],[51,-8.1,-13.3],
+    ]},
+    {name:'正大广场 · 等候咖啡',style:0,offset:10,route:[
+      [0,-15.5,-19],[6,-13.4,-22.75],[9,-11.92,-24.28,Math.PI,'取餐'],
+      [20,-11.92,-24.28],[24,-14.5,-23.0],[29,-15.5,-19,0],[40,-15.5,-19],
+    ]},
+  ].map(g=>{
+    const person=actor(ctx,root,g.style);person.group.name=g.name;
+    return {...g,person};
+  });
+
+  d.finishBox('steel',-6.51,1.13,-19.99,.58,.025,.41,brass);
+  for(let i=0;i<4;i++)d.box(-6.56+i*.036,1.149+i*.012,-19.98,.27,.018,.32,i%2?'#c6ac7a':'#e9e3ca',i*.10);
+  d.box(-3.42,1.32,-19.79,.61,.36,.05,jade,-.14);
+  d.print(-3.424,1.32,-19.759,.57,.32,-.14,'label','楼层指南','DIRECTORY','咨询  /  失物招领',jade);
+  d.box(-5.67,1.14,-20.08,.23,.029,.235,charcoal);
+  for(let i=0;i<8;i++)d.box(-5.75+.023*i,1.16,-20.04,.011,.009,.072,'#bdbfb0');
+  for(const x of [-10.74,10.74]){
+    d.finishBox('steel',x,.42,-32.57,.64,.82,.49,'#838e83');
+    d.box(x,.72,-32.32,.44,.15,.018,charcoal);
+    d.box(x,.52,-32.31,.44,.07,.019,jade);
+    d.shadow(x,-32.57,.85,.73);
+    block(0,x,-32.57,.64,.50);
+  }
+  // Cups beside the machine and a paper bag beside the waiting seat.
+  for(let i=0;i<5;i++){
+    const x=-10.93+i*.143;
+    d.round(x,1.23,-25.24,.117,.183,.117,i%2?'#aa8561':ivory);
+    d.round(x,1.325,-25.24,.122,.029,.122,'#e9dfc3');
+  }
+  d.box(8.90,.659,-32.58,.30,.265,.21,'#ae8860',-.10);
+  for(const x of [8.83,8.96])d.box(x,.813,-32.56,.028,.096,.12,'#706047');
+
+  return (camera,t,visible)=>{
+    const near=(x,z,range=25)=>visible&&Math.hypot(camera.position.x-x,camera.position.z-z)<range;
+    desk.group.visible=near(-4.7,-20);
+    barista.group.visible=near(-11.3,-26);
+    seatedGuest.group.visible=near(9.56,-32.5);
+    for(const guest of guests){
+      guest.person.group.visible=near(guest.route[1][1],guest.route[1][2]);
+      if(!guest.person.group.visible)continue;
+      const {x,z,yaw,moving,activity}=visitAt(guest.route,(t+guest.offset)%guest.route.at(-1)[0]);
+      walk(guest.person,t,x,.02,z,yaw,moving?.78:0);
+      guest.person.group.userData.activity=activity??'步行';
+      if(activity){
+        guest.person.rig.forearmR.rotation.x=-.68-.20*Math.sin(t*2.4);
+        guest.person.rig.head.rotation.x=.05+.14*Math.sin(t*1.25);
+      }
+    }
+    if(desk.group.visible){
+      walk(desk,t,-5.56,.02,-21.58,.20);
+      desk.rig.head.rotation.y=-.43+.15*Math.sin(t*.88);
+      desk.rig.armR.rotation.x=-.42-.22*Math.sin(t*2.0);
+      desk.rig.forearmR.rotation.x=-.62;
+    }
+    if(barista.group.visible){
+      walk(barista,t,-11.77,.02,-27.08,.36);
+      barista.rig.armR.rotation.x=-.53-.24*Math.sin(t*2.8);
+      barista.rig.forearmR.rotation.x=-.76;
+      barista.rig.head.rotation.x=.20;
+    }
+    if(seatedGuest.group.visible){
+      seatActor(seatedGuest,t,9.58,-32.43,.09,-.311);
+      seatedGuest.rig.forearmL.rotation.x=-.54-.18*Math.sin(t*1.1);
+    }
+  };
+}
+
+export function mallInterior(T, scene, block, media,materials,seated) {
+  const levels=[],kiosks=[];
+  let services,exhibit,shop;
+  for(let level=0;level<6;level++){
+    const d=workshop(T,scene,'正大室内 · '+department[level][0],level*5.8);
+    levels.push(d.root);if(level===0){storeLiftMarker(T,materials,d.root,3.5,-5.9);block(0,3.5,-5.9,1,.17); }
+    for(const side of [-1,1]){
+      const x=side*23.75,z=level<2?-9.4:-17.4;
+      d.box(x,2.01,z,.09,2.10,1.46,'#6a685e');
+      media.indoor(d.root,x-side*.062,2.01,z,-side*Math.PI/2,1.35,1.99,[2,7,28,42,3,35][level],.78);
+    }
+    const dirX=6.1, dirZ=-16.9, id=(level+1)+'F';
+    d.box(dirX,.09,dirZ,1.5,.18,.75,charcoal);
+    d.box(dirX,1.29,dirZ,1.26,2.42,.26,brass);
+    d.print(dirX,1.32,dirZ+.14,1.14,2.13,0,'directory',id,'','','#20383b');
+    block(level,dirX,dirZ,1.5,.77);
+    d.shadow(dirX,dirZ,1.90,1.14);
+    // The reverse of the floor directory holds the floor number in profile and an emergency call point.
+    for(const side of [-1,1]){
+      d.box(dirX+side*.62,1.18,dirZ,.072,.63,.30,'#913f36');
+      d.box(dirX+side*.663,1.26,dirZ,.014,.18,.19,'#e8dcc2');
+    }
+    d.box(dirX,1.78,dirZ-.14,1.16,.92,.035,'#33534f');
+    d.print(dirX,1.78,dirZ-.164,1.07,.84,Math.PI,'label',id+'　'+department[level][0],department[level][1],'中庭　／　观光电梯','#33534f');
+    // Decorate the existing benches and use the shop counters already in the floor plan.
+    for(const side of [-1,1]){
+      const z=level<2?-13:-21, x=23.76*side, face=-side*Math.PI/2;
+      const shop=plazaTenant(level,side);
+      kiosks.push({shop,level,x:x-side*1.23,z:z-4});
+      d.print(x-side*.16,1.06,z-4,1.36,.68,face,'label',shop.name,'F   选购',shop.items[0].name+' · ¥'+shop.items[0].price,shop.tone);
+      d.box(x,1.62,z-4,.15,2.34,1.52,brass);
+      d.print(x-side*.09,1.62,z-4,1.38,2.19,face,'poster',department[level][0],department[level][1],
+        department[level][2],['#39534c','#62483d','#57746c','#514862','#7b4830','#6c3830'][level],[2,0,2,3,0,1][level]);
+      const tableX=29.55*side;
+      if(level>=4 || level===1) {
+        for(const center of (level===1?[-13,-25.2,-37.4,-49.6,-61.8]:[-21,-38.6,-56.2])){
+          for(const off of (level===1?[-3.6,2.8]:[-3.62,.03,3.56])){
+            const z=center+off, h=level===1?.82:.85;
+            for(const end of [-1,1]){
+              const tx=tableX+end*.42;
+              d.round(tx,h,z,.37,.034,.37,ivory);
+              d.round(tx,h+.057,z,.20,.085,.20,'#cba775');
+              d.round(tx,h+.083,z+.37,.112,.155,.112,'#eee3c8');
+              for(const a of [-.019,.019])d.box(tx+.23+a,h+.018,z,.012,.018,.33,oak);
+            }
+            if(level===5)d.bulb(tableX,h+.17,z,.37,.10,.37,'#b85536');
+          }
+        }
+      } else if(level===2 || level===3) {
+        for(let i=0;i<5;i++) {
+          const bx=side*(27.9+i*.55);
+          d.box(bx,2.72,z-5.83,.44,.70,.074,['#da985b','#64839d','#9fa764'][i%3]);
+          d.box(bx,2.70,z-5.77,.25,.035,.032,ivory);
+        }
+      }
+    }
+    if(!level) {
+      atriumStalls(d,block);shop=toyShop(T,materials,d.root,block);
+      const x=-4.7,z=-20.4;
+      d.round(x,.50,z,5.6,.96,1.64,'#5c4d3d');
+      for(let i=0;i<50;i++){
+        const a=TAU*i/50;
+        d.round(x+2.76*Math.cos(a),.52,z+.80*Math.sin(a),.083,.82,.083,oak);
+      }
+      d.finishBox('stoneRound',x,1.052,z,5.8,.105,1.78,ivory);
+      d.box(x,.64,z+.82,2.15,.56,.079,jade);
+      d.print(x,.64,z+.865,2.04,.49,0,'label','中庭服务台','INFORMATION','会员服务  ·  楼层咨询','#34564f');
+      for(const dx of [-1,.92]){
+        d.box(x+dx,1.14,z,.29,.20,.19,charcoal);
+        d.box(x+dx,1.42,z,.69,.42,.078,charcoal);
+        d.box(x+dx,1.42,z+.044,.60,.33,.015,'#85a7a1');
+      }
+      block(level,x,z,5.82,1.80);
+      d.shadow(x,z,7.0,2.76);
+      planter(d,x-3.7,z,.57); block(level,x-3.7,z,1.05,1.05);
+      for(const px of [-9,9]){
+        planter(d,px,-31,.78);block(level,px,-31,1.40,1.40);
+        d.box(px,.48,-32.55,2.65,.14,.81,oak);
+        for(const dx of [-1,1])d.box(px+dx,.23,-32.55,.19,.45,.58,charcoal);
+        block(level,px,-32.55,2.65,.81);
+      }
+      services=mallService(d,{T,materials,seated},block);
+      exhibit=atriumExhibit(d,{T,materials,seated},block);
+    }
+    d.finish();
+  }
+  const install=workshop(T,scene,'玉兰花瓣吊饰');atrium(install);install.finish();
+  return {
+    kiosk:(f,x,z)=>kiosks.find(k=>k.level===f&&Math.hypot(k.x-x,k.z-z)<2.18)?.shop,
+    shop,inspectExhibit:exhibit.inspect,
+    update(floor,camera,time){
+      levels.forEach((level,i)=>{level.visible=floor>=0 && Math.abs(i-floor)<=1;});
+      install.root.visible=floor>=0;
+      services(camera,time,levels[0].visible);
+      exhibit.update(camera,time,levels[0].visible);
+    },
+  };
+}
+
+export function freshMarket(T, root, materials, seated) {
+  const d=workshop(T,root,'永辉 · 生鲜果陈');
+  for(const [j,z] of [-50.2,-55.8,-61.4].entries()){
+    for(let i=0;i<40;i++){
+      const x=-11.52+(i%10)*.55, p=z-.85+Math.floor(i/10)*.54;
+      d.bulb(x,1.06,p,.37,.28+(j%2)*.06,.35,['#e59b36','#a2af60','#c05a42'][j],i);
+      if(i%4===0)d.bulb(x+.055,1.23,p,.13,.033,.09,'#6b8144',i*.7);
+    }
+    for(const end of [-1,1]){
+      const xx=-9+end*2.72;
+      for(let j=0;j<3;j++)d.box(xx,.65+j*.12,z,.065,.071,2.65,'#b78f65');
+    }
+    d.box(-9,1.02,z+1.5,1.15,.50,.07,charcoal);
+    d.print(-9,1.02,z+1.54,1.08,.44,0,'label',['当季甜橙','清甜香梨','脆甜红苹果'][j],'FRESH MARKET','散称水果 · 今日到货','#406550');
+  }
+  const service=freshMarketCounters(d,{T,materials,seated},loaf);
+  d.finish();return service;
+}
+
+export function cinemaLobby(T,parent,hall,media,materials,seated,block,levelAt) {
+  const d=workshop(T,parent,'影城 · 灯箱与卖品柜');
+  d.box(12.7,3.24,-22.24,3.23,1.13,.12,'#513d40');
+  media.indoor(d.root,12.7,3.24,-22.16,0,3.15,1.05,15,.92,17);
+  const films=[['翡翠湖畔','湖畔纪事',2],['芙蓉街巷','街头影像',3],['黄昏列车','城市漫游',-2],['明珠夜色','夜场放映',-3]];
+  films.forEach(([name,sub,photo],i)=>{
+    d.print(-23.58,2.82,[-9.2,-14.65,-20.1,-25.5][i],2.75,3.30,Math.PI/2,'poster',name,'HEFEI  /  CINEMA',sub,'#35363d',photo);
+  });
+  d.box(12.7,1.81,-22.18,1.16,.94,.76,'#c59a65');
+  d.box(12.7,1.87,-21.78,.97,.68,.035,'#986f40');
+  for(let i=0;i<48;i++){
+    const x=12.27+(i%10)*.096,y=1.64+Math.floor(i/10)*.085;
+    d.bulb(x,y,-21.746,.108,.098,.09,i%4?'#f3cc87':'#e2aa61',i);
+  }
+  d.box(12.7,2.33,-22.18,1.24,.16,.83,'#934837');
+  for(let j=0;j<6;j++) {
+    d.round(16.55+(j%3)*.24,1.35,-22.08+Math.floor(j/3)*.23,.20,.33,.20,'#a04738');
+    d.round(16.55+(j%3)*.24,1.51,-22.08+Math.floor(j/3)*.23,.216,.037,.216,ivory);
+  }
+  d.print(15,2.07,-28.44,2.92,1.03,0,'label','焦糖爆米花','CINEMA BAR','现制小食  /  冷饮','#704b39');
+  const service=cinemaService(d,hall,{T,materials,seated},block,levelAt);
+  d.finish();return service;
+}
+
+const goods = [
+  ['黄油可颂','6 个装','32.80',0],['鲜榨橙汁','1 L × 2','39.90',1],['原味腰果','净含量 1 kg','79.90',-1],
+  ['全麦吐司','2 条装','24.80',0],['脐橙礼盒','整箱 3 kg','49.90',1],['燕麦脆片','家庭分享装','46.80',-1],
+  ['棉柔纸巾','整件 24 包','69.90',-1],['苏打气泡水','330 mL × 12','39.80',1],
+];
+const shelfGoods = [
+  ['小青柠果汁','1 L × 2','39.90'],['鲜牛乳','2 L 装','29.90'],['海盐薯片','家庭分享装','28.90'],
+  ['每日坚果','30 袋装','79.90'],['瑞士卷','家庭分享装','48.80'],['深烘咖啡豆','整袋 1 kg','89.90'],
+  ['青柠气泡水','整箱 12 罐','39.80'],['洗衣液','家庭装 4 L','59.90'],['棉柔纸巾','整件 24 包','69.90'],
+  ['早餐谷物','家庭分享装','46.80'],['精选鲜果','整箱 3 kg','49.90'],['意大利面','500 g × 4','32.90'],
+  ['冷藏牛排','家庭分享装','119.00'],['厨房小家电','单件','199.00'],['全价猫粮','整袋 5 kg','139.00'],
+];
+function shelfTicket(d,x,y,z,item,yaw=0,w=1.02) {
+  d.print(x,y,z,w,w*.55,yaw,'price',item[0],item[1],item[2],'#1e5676');
+}
+function loaf(d,x,y,z,i,size=1) {
+  for(let k=-3;k<=3;k++){
+    const a=Math.abs(k)/3, px=x+k*.071*size, pz=z+a*a*.128*size;
+    d.bulb(px,y-a*.048*size,pz,(.145-a*.038)*size,(.22-a*.13)*size,(.26-a*.15)*size,
+      bread[(i+Math.abs(k)%2)%4],k*-.22);
+    if(Math.abs(k)<3)d.bulb(px+.023*size,y+(.089-a*.08)*size,pz,.021*size,.025*size,(.17-a*.08)*size,'#e7b47b',k*-.22);
+  }
+}
+function demoCounter(d,x,z) {
+  d.shadow(x,z,3.3,1.99);
+  d.box(x,.53,z,2.48,1.03,1.18,navy);
+  d.finishBox('stone',x,1.09,z,2.65,.11,1.31,ivory);
+  d.print(x,.64,z+.597,1.83,.68,0,'label','会员试吃','TASTING TABLE','今日供应  ·  黄油可颂','#194f6b');
+  d.finishBox('wood',x-.37,1.17,z+.02,1.27,.06,.69,oak);
+  for(let i=0;i<6;i++)loaf(d,x-.77+(i%3)*.4,1.27,z-.16+Math.floor(i/3)*.35,i,.83);
+  for(let i=0;i<5;i++)d.round(x+.68,1.18+i*.032,z+.27,.29,.027,.29,ivory);
+  d.box(x+.80,1.50,z-.15,.50,.69,.06,orange);
+  d.print(x+.80,1.50,z-.113,.45,.61,0,'poster','黄油可颂','BAKERY','现烤  ·  到台试吃','#70503c',0);
+}
+function warehouseCheckout(d,ctx,lanes){
+  const {T,materials}=ctx, root=new T.Group();
+  root.name='山姆二楼 · 排队与扫码';
+  d.root.add(root);
+  const reach=characterReach(T), target=new T.Vector3();
+  const clamp=n=>Math.max(0,Math.min(n,1)), cycle=55;
+  const stations=lanes.map((x,lane)=>{
+    const number=String(9+lane*2).padStart(2,'0');
+    const cashier=actor(ctx,root,'checkout');
+    cashier.group.name='山姆 · 收银员 '+number;
+    const itemRack=workshop(T,root,'传送带上的商品 '+number);
+    for(let i=0;i<3;i++){
+      const px=x+i%2*.16-.16,z=-8.79+i*.31;
+      const item=goods[[2,4,6][i]], color=['#456449','#365963','#776140'][i];
+      itemRack.box(px,1.14+i%2*.045,z,.46,.22+i%2*.09,.26,'#b49b73');
+      itemRack.print(px,1.14+i%2*.045,z+.133,.405,.19,0,'pack',item[0],'FRESH SELECTION',item[1],color,item[3]);
+      itemRack.box(px,1.265+i%2*.084,z,.035,.013,.26,'#d3b488');
+    }
+    itemRack.finish();
+    const route=[
+      [0,x+2.14,-13.36],[4,x-1.40,-13.36],[6.6,x-1.40,-11.34,0,'排队'],
+      [15,x-1.40,-11.34],[20,x-1.40,-8.12,0,'扫码'],
+      [30,x-1.40,-8.12],[36.2,x-1.40,-3.70],
+      [40.8,x+2.14,-3.70],[53,x+2.14,-13.36,-Math.PI/2],[cycle,x+2.14,-13.36],
+    ];
+    const shoppers=Array.from({length:2},(_,i)=>{
+      const shopper=actor(ctx,root,(lane*2+i)%4);
+      shopper.group.name='山姆 · 推车顾客 '+number+'-'+(i+1);
+      const cart=model(ctx,root,'结账购物车 '+number+'-'+(i+1),k=>{
+        shoppingCart(k);
+        k.box(.067,.617,.153,.36,.27,.32,['#d2a661','#878e77','#ba935d'][lane]);
+        k.box(.067,.748,.153,.042,.010,.32,'#d6c4a3');
+        k.box(.067,.623,.316,.211,.135,.012,'#f2e4ca');
+        for(let j=0;j<7;j++)k.box(.013+j*.016,.611,.324,.006,.037,.006,navy);
+        k.cyl(-.18,.643,-.14,.13,.32,.13,i?'#b2923a':'#99b9a4');
+        k.cyl(-.18,.815,-.14,.075,.034,.075,ivory);
+        k.box(.063,.552,-.17,.23,.143,.25, i?'#e1d9b3':'#99704c');
+      });
+      return {shopper,cart,offset:12+lane*6.1+i*cycle*.5};
+    });
+    d.finishBox('conveyorRubber',x,1.027,-8.14,1.10,.025,1.84,'#454c50');
+    d.finishBox('steel',x,.90,-9.195,1.35,.057,.078,'#a5acb0');
+    d.finishBox('steel',x+.53,1.152,-7.63,.075,.174,.095,'#606b6c');
+    d.box(x+.572,1.17,-7.63,.009,.021,.049,'#98c484');
+    d.box(x+.29,1.089,-6.13,.34,.014,.18,ivory);
+    d.box(x-1.40,.019,-10.30,1.09,.019,.044,'#dbb83f');
+    for(const side of [-1,1])d.box(x-1.40+side*.55,.019,-11.77,.045,.018,2.98,'#dbb83f');
+    d.box(x-1.40,.022,-12.87,.069,.023,.40,'#e7e2d3');
+    for(const side of [-1,1])d.box(x-1.40+side*.105,.022,-12.716,.056,.018,.28,'#e7e2d3',side*.75);
+    return {x,cashier,itemRack,shoppers,route};
+  });
+  return {update(camera,t){
+    for(const {x,cashier,itemRack,shoppers,route} of stations){
+      const near=Math.hypot(camera.position.x-x,camera.position.z+8.1)<30;
+      cashier.group.visible=near;
+      let belt=-1;
+      for(const {shopper,cart,offset} of shoppers){
+        shopper.group.visible=cart.visible=near;
+        if(!near)continue;
+        const {x:px,z,yaw,moving,activity,progress}=visitAt(route,(t+offset)%cycle);
+        walk(shopper,t,px,.015,z,yaw,moving?.65:0);
+        shopper.group.userData.activity=activity??'推车';
+        cart.position.set(px+.87*Math.sin(yaw),.012,z+.87*Math.cos(yaw));
+        cart.rotation.y=yaw;
+        for(const [side,handX] of [['L',-.20],['R',.20]]){
+          cart.localToWorld(target.set(handX,1.01,-.482));
+          reach(shopper.rig,side,target);
+        }
+        if(activity==='扫码'){
+          belt=clamp(progress*1.13);
+          shopper.rig.head.rotation.y=.48;
+        }
+      }
+      itemRack.root.visible=belt>=0;
+      if(belt>=0)itemRack.root.position.z=.56*belt;
+      if(!near)continue;
+      walk(cashier,t,x+1.03,.02,-7.12,-Math.PI/2);
+      if(belt>=0){
+        cashier.rig.head.rotation.x=.27;
+        cashier.rig.armL.rotation.x=-.77-.27*Math.sin(t*4.4);
+        cashier.rig.forearmL.rotation.x=-.57+.15*Math.sin(t*4.4);
+        cashier.rig.armR.rotation.x=-.45;
+      }
+    }
+  }};
+}
+
+export function warehouseFloor(T, root, level, block, makePerson,media,materials,seated,lanes,entry) {
+  if(level===0){storeLiftMarker(T,materials,root,-24,-5.9);block(-24,-5.9,1,.17);}
+  const d=workshop(T,root,level?'山姆 · 生鲜与餐吧':'山姆 · 会员试吃与量贩陈列');
+  for(const [i,x] of [-23.5,7.3,23.7].entries()){
+    d.box(x,3.55,-25.9,3.34,1.28,.13,navy);
+    for(const side of [-1,1])d.round(x+side*1.29,4.48,-25.9,.045,1.16,.045,steel);
+    media.indoor(d.root,x,3.55,-25.82,0,3.23,1.17,(level?[10,34,4]:[9,6,36])[i],.62);
+  }
+  const xs=[-29,-23.25,-17.5,-8,-2.25,3.5,13,18.75,24.5,30.25];
+  for(const [i,x] of xs.entries()){
+    const item=goods[(i+(level?0:3))%goods.length], z=-46+(x>=22?-4.05:0)+10.05;
+    d.box(x,2.62,z+.11,2.17,2.68,.11,navy);
+    d.print(x,2.77,z+.17,2.02,2.17,0,'pack',item[0],level?'FRESH SELECTION':'CLUB SELECTION',item[1],['#365963','#776140','#456449','#79513c'][i%4],item[3]);
+    // Rack-end uprights have impact guards and a high-contrast address visible down the aisle.
+    for(const side of [-1,1]){
+      d.finishBox('steel',x+side*.98,.30,z+.39,.11,.55,.79,'#c68d42');
+      d.box(x+side*.98,.48,z+.39,.117,.070,.795,charcoal);
+    }
+    d.box(x,2.92,z,1.26,.38,.065,navy);
+    d.print(x,2.92,z+.036,1.20,.33,0,'label',(level?'B':'A')+String(i+1).padStart(2,'0'),'AISLE',item[0],navy);
+    shelfTicket(d,x,1.42,z+.179,item,0,1.30);
+    d.finishBox('wood',x,.43,z+.32,2.05,.10,.82,'#a48261');
+    for(let k=0;k<6;k++){
+      const px=x-.80+(k%3)*.70,py=.66+Math.floor(k/3)*.39;
+      if(item[3]===1 && (item===goods[1] || item===goods[7])){
+        for(let b=0;b<2;b++){
+          const bx=px+.24*b;
+          d.round(bx,py+.02,z+.42,.18,.34,.18,item===goods[1]?'#e6a745':'#8ca99c');
+          d.round(bx,py+.20,z+.42,.11,.045,.11,ivory);
+          d.round(bx,py-.006,z+.42,.183,.10,.183,navy);
+        }
+      }else{
+        d.box(px,py,z+.39,.61,.37,.54,['#ad834d','#9baf82','#c5ae86'][i%3]);
+        d.print(px,py,z+.667,.52,.31,0,'pack',item[0],level?'FRESH SELECTION':'CLUB SELECTION',item[1],['#365963','#776140','#456449','#79513c'][i%4],item[3]);
+      }
+    }
+    block(x,z+.39,2.06,.82);
+    for(const [row,centerZ] of [-46,-75,-103].entries()){
+      if(level && row===2 && (i===7||i===8))continue;
+      for(const side of [-1,1]){
+        for(let bay=0;bay<6;bay++){
+          const cz=centerZ+(row===0 && x>=22?-4.05:0)+(bay-2.5)*3.35;
+          shelfTicket(d,x+side*1.27,1.58,cz,shelfGoods[((i*3+row*2+level*4)%15+bay%3)%15],side*Math.PI/2,.70);
+        }
+      }
+    }
+  }
+  const ctx={T,materials,seated};
+  let attendant,portion,checkout,selfService,coldRoom,entrance,readyAt=0;
+  if(!level){
+    entrance=memberEntrance(d,ctx,block,entry);
+    demoCounter(d,-26.0,-15.1);block(-26,-15.1,2.66,1.32);
+    const tasting = workshop(T,root,'可领取的试吃份');
+    loaf(tasting,-25.32,1.40,-14.83,2,.49); tasting.finish(); portion=tasting.root;
+    attendant = makePerson(1); attendant.position.set(-26,0,-16.28); root.add(attendant);
+    d.box(-34.42,2.28,-12.3,1.85,2.62,.10,navy);
+    d.print(-34.42,2.28,-12.24,1.76,2.51,0,'poster','当季鲜橙','FRESH ARRIVALS','鲜果与家庭装饮品','#34583e',1);
+    for (const [i,z] of [-18.7,-36.7].entries()){
+      d.print(-35.72,3.5,z,5.15,5.75,Math.PI/2,'poster',i?'每日烘焙':'当季鲜橙',i?'BAKERY':'FRESH ARRIVALS',
+        i?'黄油可颂 · 全麦吐司':'鲜果与家庭装饮品',i?'#71513b':'#34583e',i?0:1);
+    }
+    // Keep the cart bay against the entrance wall and the main aisle clear.
+    for(let i=0;i<5;i++){
+      const x=-34.55,z=-5.1-i*.53;
+      for(const side of [-1,1]){
+        for(let h=0;h<4;h++)d.box(x+side*.35,.44+h*.13,z,.023,.022,.85,steel);
+        d.box(x+side*.35,.54,z-.36,.035,.75,.037,steel);
+        d.box(x+side*.35,.54,z+.37,.035,.75,.037,steel);
+        for(const end of [-.35,.35])d.bulb(x+side*.32,.10,z+end,.11,.17,.18,charcoal);
+      }
+      for(let h=0;h<4;h++)d.box(x,.44+h*.13,z-.40,.7,.023,.02,steel);
+      d.box(x,.99,z+.44,.8,.073,.077,navy);
+    }
+    block(-34.55,-6.15,.89,3.21);
+    d.print(-35.76,2.45,-7.6,2.63,1.20,Math.PI/2,'label','取车处','SHOPPING CARTS','购物完毕请归还','#215575');
+    for(const [i,z] of [-14,-23,-29.5].entries()){
+      d.round(-34.42,1.04,z,.07,2.08,.07,steel);
+      d.box(-34.42,2.12,z,1.91,.77,.11,navy);
+      shelfTicket(d,-34.42,2.12,z+.061,goods[(i+5)%8],0,1.33);
+    }
+  }else{
+    checkout=warehouseCheckout(d,ctx,lanes.filter((_,i)=>i%2===0));
+    // The east end of the staffed checkout bank shares its footprint with the café.
+    selfService=selfCheckout(d,ctx,block,[-21.62,lanes[1],lanes[3]]);
+    coldRoom=freezerAisle(d,ctx);
+    for(const [j,x] of [-26,-15,7,28].entries()){
+      const item=x<0?shelfGoods[12]:goods[j%2?3:0];
+      d.box(x,1.58,-116.16,1.68,.81,.10,oak);
+      shelfTicket(d,x,1.58,-116.10,item,0,1.41);
+      if(x>0) for(let k=0;k<20;k++)loaf(d,x-2.6+(k%10)*.56,1.10,-117.3-Math.floor(k/10)*.54,k,1.2);
+    }
+    for(const [j,px] of [8.15,9.23].entries()){
+      d.round(px,1.63,-9.55,.87,.038,.87,steel);
+      d.round(px,1.67,-9.55,.80,.070,.80,'#bd8043');
+      d.round(px,1.711,-9.55,.73,.028,.73,'#e5b263');
+      for(let k=0;k<14;k++){
+        const a=k*2.399, r=.17+.11*Math.sin(k);
+        d.round(px+Math.cos(a)*r,1.735,-9.55+Math.sin(a)*r,.089,.024,.089,k%3===j?'#71835c':'#b75236');
+      }
+    }
+    d.box(12.51,1.99,-9.67,.90,.73,.47,'#627579');
+    d.box(12.51,2.29,-9.64,.99,.22,.56,navy);
+    for(let i=0;i<3;i++){
+      const x=12.23+i*.27;
+      d.box(x,2.11,-9.41,.17,.19,.038,['#cb7647','#a8ac72','#a15b53'][i]);
+      d.round(x,1.95,-9.39,.069,.12,.069,charcoal);
+    }
+    for(let i=0;i<9;i++){
+      const x=13.13+(i%3)*.22,z=-9.39-Math.floor(i/3)*.21;
+      d.round(x,1.79,z,.151,.32,.151,ivory);
+      d.round(x,1.942,z,.161,.032,.161,'#cf9966');
+    }
+    for(let i=0;i<4;i++){
+      const x=16.48+i*.46;
+      d.box(x,1.66,-9.49,.42,.048,.61,ivory);
+      for(const dx of [-.074,.074])d.bulb(x+dx,1.735,-9.5,.13,.14,.42,'#deae6e');
+      d.bulb(x,1.78,-9.5,.087,.092,.46,'#aa5e41');
+      for(let k=0;k<6;k++)d.bulb(x+.018*Math.cos(k),1.824,-9.65+k*.058,.048,.018,.064,'#dcb354',k*.91);
+    }
+    for(const [i,x] of [8.6,13,17.4].entries()) {
+      d.box(x,3.02,-11.05,2.79,1.22,.10,navy);
+      d.print(x,3.02,-10.98,2.69,1.13,0,'label',['热食出餐','冷饮甜点','取餐口'][i],'MEMBER CAFÉ',['披萨  /  热狗','冰淇淋  /  果汁','凭小票领取'][i],'#215575');
+    }
+    for(const [i,x] of lanes.filter((_,index)=>index%2===0).entries()){
+      const item=goods[i];d.box(x,1.17,-8.12,.53,.32,.34,i%2?oak:jade);
+      d.print(x,1.17,-7.943,.48,.28,0,'pack',item[0],'CLUB SELECTION',item[1],jade,item[3]);
+      d.box(x-.28,1.031,-8.67,.51,.035,.17,orange);
+    }
+  }
+  d.finish();
+  if(level)return {update(camera,time){
+    checkout.update(camera,time);
+    selfService(camera,time);
+    coldRoom(camera,time);
+  }};
+  const replenish=warehouseDelivery({...ctx,root});
+  return {
+    update(camera,time) {
+      if(!root.visible) return;
+      replenish();portion.visible=time>=readyAt;
+      attendant.userData.face(camera,.16*Math.sin(time*.81),time,false);
+      entrance(camera,time);
+    },
+    serve(time,toast) {
+      if(time<readyAt){toast('试吃员正在分装下一份');return;}
+      readyAt=time+8; portion.visible=false;
+      toast('尝了一块黄油可颂','外层酥脆，内里带着黄油香。');
+    },
+    reset(){readyAt=0;portion.visible=true;},
+  };
+}

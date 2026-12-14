@@ -1,0 +1,18 @@
+{
+  "title": "明珠散步 · 合肥开放街区",
+  "description": "探索合肥明珠广场周边三公里的 3D 开放街区小游戏。2.0 全面升级：多文件分包加速与高帧率分距裁剪；流线轿跑/SUV/超跑三车切换、清漆车漆与驾驶舱内饰、速度随动真实转向与数字仪表盘；更流畅的 3D 关节人物与四套穿搭、随风摇曳的真叶行道树；晴日/黄昏/夜景/小雨/清晨五种天气与 GPU 立体雨幕；10 大合肥地标打卡、极速送单挑战、全离线 Web Audio 音效及拍照模式。",
+  "version": "2.0.1",
+  "category": "other",
+  "icon": "car-side",
+  "icon_style": "solid",
+  "icon_color": "#2b6f63",
+  "entry": "index.html",
+  "access": "public",
+  "permissions": {
+    "schema": 1,
+    "read_files": false,
+    "save_files": false,
+    "socket_tcp": false
+  },
+  "notes": "2.0.1 体验打磨：1) 主菜单移至左上角并默认折叠为极简按钮，右侧地图/任务面板也可自由折叠，彻底释放全屏 3D 视野；2) 修复步行旋转视角后按 W 偏斜的问题——镜头与移动方向 1:1 零延迟对齐，人物快速回正且松手沿原向滑行不跑偏。"
+}

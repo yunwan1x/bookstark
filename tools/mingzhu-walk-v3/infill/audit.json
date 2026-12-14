@@ -1,0 +1,31 @@
+{
+  "checks": {
+    "duplicate": 0,
+    "invalid": 0,
+    "oldBuildings": 0,
+    "oldRoads": 0,
+    "newRoads": 0,
+    "airRoads": 0,
+    "decks": 0,
+    "rail": 0,
+    "water": 0,
+    "roadOldBuilding": 0
+  },
+  "houses": 69815,
+  "ground": 18882,
+  "urban": 3646,
+  "km": 740.1715,
+  "air": 11934,
+  "outerKm": 5887.2,
+  "signs": 605,
+  "transport": {
+    "piers": 1081,
+    "rail": 997,
+    "decks": 1419,
+    "access": 103,
+    "ships": 4,
+    "train": 7,
+    "rivers": 74,
+    "pads": 5
+  }
+}

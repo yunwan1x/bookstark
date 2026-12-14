@@ -1,0 +1,14 @@
+const dir='../mingzhu-body-31242/';
+const s=JSON.parse(readFileSync('../mingzhu-camera-31241/survey-3.124.0.json')).scenes['outer-car'];
+const r=await page.evaluate(s=>bodyRecovery(s),s);
+console.log('retreat',JSON.stringify(r));
+assert.ok(r.retreat&&!r.deeper&&r.solidRetreat&&!r.solidDeeper&&r.removed);
+assert.ok(r.landing&&r.landing[1]<r.base.z-1.44);
+if(touch)await act('#touch-ride');else await press('f');
+await tick(3);
+r.exit=await page.evaluate(()=>drive.status());
+assert.equal(r.exit.mode,'foot');assert.ok(r.exit.z<r.base.z-1.44);
+await page.evaluate(()=>bodyQA.gate(false));
+writeFileSync(dir+'retreat-'+version+'.json',JSON.stringify(r,null,2)+'\n');
+assert.deepEqual(errors,[]);
+console.log('exit OK',r.exit.z);

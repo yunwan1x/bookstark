@@ -1,0 +1,30 @@
+await tick(32,true);
+const c=await page.evaluate(()=>cityCheck.state());console.log('City',JSON.stringify(c));
+const report=await page.evaluate(()=>cityCheck.scan());
+console.log('Detail',JSON.stringify(report));
+for(const key of ['kiosk','locker']){
+ if(!report.examples[key])continue;
+ console.log(key,await page.evaluate(p=>cityCheck.view(p),report.examples[key]));
+ await shot('district-'+key);
+}
+for(const kind of ['rail','airport','stadium','metro','dock','freight'])assert.ok(c.hubs.some(h=>h.kind===kind),kind);
+assert.equal(c.hubs.filter(h=>h.kind==='rail').length,7);
+assert.ok(c.hubs.some(h=>h.kind==='metro'&&h.approach));assert.equal(Object.keys(c.zones).length,10);assert.ok(c.tiles>=c.landTiles);
+assert.ok(report.actors>100&&Object.keys(report.areas).length===Object.keys(c.zones).length);
+const sum=object=>Object.values(object).reduce((a,b)=>a+b,0);
+const {cover,drain,repair,stud,...vertical}=report.counts;
+assert.ok(report.tiles>0&&report.tiles<=c.tiles);
+assert.equal(sum(vertical),sum(report.areas));
+assert.ok(report.actors<=sum(vertical));
+assert.equal(report.overlap,0);assert.equal(report.guarded,0);assert.equal(c.profiles,c.tiles);assert.ok(c.passable>0);
+assert.deepEqual(errors,[]);
+const detail=async p=>page.evaluate(q=>cityCheck.detailUse(q),p);
+const use=async()=>{if(touch)await act('#touch-ride');else await press('f');await tick(2);return detail();};
+const stall=await detail(report.examples.kiosk);console.log('stall',stall);
+assert.match(stall.text,/看摊/);
+const offer=await use();console.log('offer',offer);assert.equal(offer.cash,stall.cash);
+const paid=await use();console.log('paid',paid);assert.ok([8,12].includes(stall.cash-paid.cash));
+const bench=await detail(report.examples.bench);console.log('bench',bench);
+assert.match(bench.text,/长椅/);
+assert.ok((await use()).sitting);assert.ok(!(await use()).sitting);
+assert.deepEqual(errors,[]);
