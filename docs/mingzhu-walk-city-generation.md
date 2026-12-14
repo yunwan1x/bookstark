@@ -17,7 +17,7 @@
 3. **验收时**同时检查改动地点和一个未精修的对照地点。比较更新前后的保护对象，包含共享 MOD 变化产生的间接影响，未指定部位应保持原样。按改动选择通行、视觉、性能或输入方式检查，记录失败、未测项和覆盖范围。仅更新文字时检查引用、术语、名录与版本即可。
 4. **交付时**把长期规则写回对应章节，把具体操作和测试命令写入游戏目录的实施说明。记录实测版本、数据范围、例外和回退办法。只完成设计、只在本地通过和已经发布要分开标注。
 
-在 BookStark 工作区，游戏开发目录为 `artifacts/mingzhu-walk-v3/`。其中 `CITY-GENERATION-PLAN.md` 是实施入口，`DISTRICT-GENERATION.md` 记录街区生成与验证步骤，`infill/README.md` 记录既有地图来源和增量构建。本文保存在 BookStark 源码仓库的 `docs/mingzhu-walk-city-generation.md`，设计规则只在这里维护。
+Git 仓库中的[游戏源码和构建说明](../tools/mingzhu-walk-v3/README.md)位于 `tools/mingzhu-walk-v3/`。在原 BookStark 工作区，开发目录为 `artifacts/mingzhu-walk-v3/`。在该目录开发时，提交前同步已改的源码和数据，并从仓库单独构建校验。其中 `CITY-GENERATION-PLAN.md` 是实施入口，`DISTRICT-GENERATION.md` 记录街区生成与验证步骤，`infill/README.md` 记录既有地图来源和增量构建。本文保存在 BookStark 源码仓库的 `docs/mingzhu-walk-city-generation.md`，设计规则只在这里维护。
 
 ## 先让一座城市可用，再让它有地方特色
 
@@ -124,7 +124,7 @@
 
 ## 3.138.0 街区辨识度与基础部件
 
-**2026 年 12 月 14 日，本地构建。** 保留原 11 类用地与经营规则，增设独立的地域风格。游戏内风格名称和覆盖范围用于场景辨认，不能用作真实街区边界或地点核验依据。[实施和抽验记录](../tools/mingzhu-walk-v3/CITY-GENERATION-PLAN.md#v31380)
+**2026 年 12 月 14 日，已随[工具 295](https://cloud.vs2010wy.top/shares?type=tool&selected=295)上架。** 保留原 11 类用地与经营规则，增设独立的地域风格。游戏内风格名称和覆盖范围用于场景辨认，不能用作真实街区边界或地点核验依据。[实施和抽验记录](../tools/mingzhu-walk-v3/CITY-GENERATION-PLAN.md#v31380)
 
 | 生成次序 | 共用规则 |
 | --- | --- |
@@ -138,7 +138,7 @@
 
 ## 3.137.0 街区、季节与居民生活
 
-**2026 年 12 月 14 日，本地构建。** 本节记录游戏模拟。线上版及开放画库见下方的 3.136.0 发布记录。各项数字的检查方法见[实施入口](../tools/mingzhu-walk-v3/CITY-GENERATION-PLAN.md#v31370)。
+**2026 年 12 月 14 日，随 3.138.0 一起上线。** 本节记录游戏模拟。开放画库见下方的 3.136.0 发布记录。各项数字的检查方法见[实施入口](../tools/mingzhu-walk-v3/CITY-GENERATION-PLAN.md#v31370)。
 
 普通区域按五步组合。保留来源明确的空间、名称和专项资产。缺失信息按用途分组，在同组里选部件、材质和行为。新增区域要先重新烘焙底商表、校验保护边界和停车位，再查运行时的街边活动。
 
