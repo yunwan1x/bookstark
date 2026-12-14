@@ -52,6 +52,53 @@ export function fitWalkway(k,a,glass,conveyor){
   return {x,z,h:a+(fwd?0:pi),s:.76,y:Y};
  }};
 }
+// Keep the half extents (10.37, 2.22) and lap period. Fold the path onto
+// one quadrant, then reflect it back with unwrapped, tangent-facing yaw.
+export function claimPose(a){
+ const pi=Math.PI,q=pi/2,r=.65,X=10.37-r,Z=2.22-r;
+ const half=Math.floor(a/pi),side=half%2?-1:1,t=a-half*pi;
+ const d=Math.min(t,pi-t)*(Z+q*r+X)/q;
+ let x=X+r,z=d,turn=0;
+ if(d>=Z+q*r){
+  turn=q;x=X-(d-Z-q*r);z=Z+r;
+ }else if(d>Z){
+  turn=(d-Z)/r;x=X+r*Math.cos(turn);z=Z+r*Math.sin(turn);
+ }
+ return [side*(t>q?-x:x),side*z,-half*pi-(t>q?pi-turn:turn)];
+}
+// One game-scale charging bay between the first two star-pier benches.
+// CAAC AC-158-CA-2025-01, photo A.15-2: stepped wood top, open lower bay.
+// Face the travelator (-X); all pieces share the existing furniture batches.
+function chargingBay(k,block,counter,metal,upholstery){
+ const x=10.62,z=107.5,wood='#ce9966';
+ for(const [u,w,h] of [[-.73,1.18,.76],[.59,1.46,1.06]]){
+  k.finishBox(counter,x,Y+h-.03,z+u,.66,.06,w,wood);
+  k.finishBox(counter,x+.27,Y+h+.095,z+u,.12,.19,w,wood);
+  for(const b of [-1,1]){
+   k.finishBox(metal,x+.02,Y+(h-.06)/2,z+u+b*(w/2-.06),.49,h-.06,.095,steel);
+   const port=z+u+b*w/4;
+   k.box(x+.195,Y+h+.075,port,.034,.11,.26,charcoal);
+   k.box(x+.176,Y+h+.075,port,.012,.028,.092,cloud);
+  }
+ }
+ block(x,z,.66,2.64,Y);
+ // Two high stools only. Keep the lower side free of stools and footrails.
+ for(const d of [.225,.955]){
+  k.finishBox(metal,x-.84,Y+.035,z+d,.39,.07,.39,steel);
+  k.finishBox(metal,x-.84,Y+.37,z+d,.073,.65,.073,steel);
+  k.finishBox(metal,x-.75,Y+.245,z+d,.23,.042,.31,steel);
+  k.finishBox(upholstery,x-.84,Y+.73,z+d,.43,.104,.43,cloud);
+ }
+ block(x-.84,z+.59,.43,1.16,Y);
+ // Battery pictogram and gold bolt: no additional sign canvas or light.
+ const mark=(dx,dy,dz,h,w,tint,pitch=0)=>k.box(x+dx,Y+1.45+dy,z+1+dz,.022,h,w,tint,0,pitch);
+ mark(.27,0,0,.42,.55,blue);
+ mark(.251,0,0,.235,.371,cloud);
+ mark(.251,0,.20,.079,.052,cloud);
+ mark(.232,0,0,.18,.32,blue);
+ mark(.213,0,0,.032,.14,gold);
+ for(const b of [-1,1])mark(.213,b*.037,-b*.033,.106,.034,gold,.66);
+}
 export function fittings(v,plan,gates){
  const {T}=v,k=v.kit(),glass=hubFinish(T,'glass'),marble=interiorFinish(T,'polishedLobbyStone');
  const metal=interiorFinish(T,'steel'),upholstery=interiorFinish(T,'seatVinyl');
@@ -204,6 +251,7 @@ export function fittings(v,plan,gates){
    }
   }
  }
+ chargingBay(k,block,counter,metal,upholstery);
  for(const s of gates.filter(s=>!s.remote)){
   const [x,z]=s.gatePoint,angle=s.angle??0;
   const [u,d]=xy(angle,2.55);

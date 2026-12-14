@@ -8,7 +8,7 @@ import {hallPeople} from './hub-interior.js';
 import {hubFinish,pivot,hubVehicle,cloud,panel} from './hub-kit.js';
 import {core,front,levels,insideHall,doors,checkHall,onCheckHall,insideDoorAt,xy,rim,walkwayAt,carryOnWalkway} from './terminal-plan.js';
 import {terminalShell,voidRadius,upperEdge} from './terminal-shell.js';
-import {floors,lifts,liftsAt,claims,fittings} from './terminal-fitout.js';
+import {floors,lifts,liftsAt,claims,claimPose,fittings} from './terminal-fitout.js';
 
 const pi=Math.PI,Y=levels[1],Z=levels[2],F=checkHall.y;
 function gateList(g,s){return [s.gate,s.flight,s.airline.short,s.model,s.destination,g.stage];}
@@ -235,8 +235,12 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
    }
    for(const repaint of panels)repaint(time);
    people=crowd(p,time);
-   if(!p.y)for(const {b,x,j} of belts){
-    const a=time*.143+j*2*pi/9;b.position.set(x+10.37*Math.cos(a),.93,-94+2.22*Math.sin(a));b.rotation.y=a;
+   if(!p.y){
+    const poses=[]; // Reuse each phase on all four claim belts.
+    for(const {b,x,j} of belts){
+     const [u,w,yaw]=poses[j]??=claimPose(time*.143+j*2*pi/9);
+     b.position.set(x+u,.93,-94+w);b.rotation.y=yaw;
+    }
    }
    for(const row of apron){
     const a=plan.state(row.s,time);
