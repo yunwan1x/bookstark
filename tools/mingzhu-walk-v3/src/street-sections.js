@@ -104,7 +104,14 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
   }
   const nearby=bays.filter(p=>Math.abs(p.x-cx)<70&&Math.abs(p.z-cz)<70);
   for(const s of layout.around(cx,cz)){
-   const r=s.road;if(!r||(!tiers.has(r.type)&&!r.tags.frontage)||s.len<4||!plan.eligible(r))continue;
+   const r=s.road;
+   if(!r||(!tiers.has(r.type)&&!r.tags.frontage)||s.len<4)continue;
+   // A short game landing on the east side of Huoshan Rd. Neither widen
+   // the 3.25 m carriageway nor enable cycle lanes on other narrow roads.
+   const campusWalk=r.id==='fill-305869156-620'&&s.x===3547.8&&s.z===-8857&&
+    r.width===3.25&&r.tags.oneway==='yes'&&r.tags.bridge!=='yes'&&
+    r.tags.tunnel!=='yes'&&r.tags.junction!=='roundabout';
+   if(!campusWalk&&!plan.eligible(r))continue;
    const {cycle:preferred,verge,walk:fullWalk}=roadsideWidths(r),track=streetProfile(r).cycle,theme=city.pick(r.name||r.id,'sidewalk',themes);
    const a=s.dx,b=s.dz,point=(d,u)=>[s.x+a*d+b*u,s.z+b*d-a*u];
    const n=Math.ceil(s.len/5.5),len=s.len/n,at=(cx-s.x)*a+(cz-s.z)*b;
@@ -140,6 +147,7 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
    }
    for(let k=Math.max(0,Math.floor((at-35)/len));k<Math.min(n,Math.ceil((at+35)/len));k++){
     const d=(k+.5)*len,[x,z]=point(d,0);
+    if(campusWalk&&(z< -8882||z> -8865))continue;
     if(Math.floor(x/step)!==i||Math.floor(z/step)!==j)continue;
     const pair=plan.opposite(s,x,z),one=plan.directed(r);
     for(const sign of [-1,1]){
@@ -170,6 +178,14 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
       }
       return true;
      };
+     if(campusWalk){
+      const v=sign*(r.width*.5+verge+.57+preferred+walk*.5);
+      if(sign===-1&&clear(v,walk)){
+       register('walk',v,walk);
+       strip(d,v,walk,len,theme.color,.123,theme.joint==='pavers'?1:2);
+      }
+      continue;
+     }
      let u=sign*(edge+bike*.5);
      const fits=()=>clear(u,bike)&&![-.38,0,.38].some(t=>trees.nearPlant(...point(d+t*len,u+bend(d+t*len)),bike*.54));
      if(!fits()){

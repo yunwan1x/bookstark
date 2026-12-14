@@ -72,6 +72,23 @@ window.railProbe={
   E9.interact();return E9.station?.name===name&&!E9.station.aboard;
  },
  pilotLink(){return __mzWalkLinks.links.find(l=>l.key==='yaosuMarketMetro')?.target.segment.name;},
+ landing(key){
+  const t=__mzWalkLinks.links.find(l=>l.key===key)?.target;
+  return t&&{street:t.segment.name,distance:t.distance,surface:__mzSections.surface(t.x,t.z)};
+ },
+ checkPortals(keys){
+  if(!__mzFill.arcadeBodies)return 'missing retail geometry';
+  for(const key of keys){
+   const [x,z,a]=e9[key],sn=Math.sin(a),cs=Math.cos(a);
+   if(!this.landing(key))return key+' missing approach';
+   for(let i=0;i<=82;i++)for(let j=-13;j<=13;j++){
+    const d=-7.02+i*.22,u=j*.24;
+    if(__mzFill.blocked(x+sn*d+cs*u,z+cs*d-sn*u,0,false,walkingBody,a))
+     return key+' blocked at '+i+','+j;
+   }
+  }
+  return 'clear';
+ },
  waitTrain(dir){
   E9.qaPositionDoor(dir);visualFreeze=true;cancelAnimationFrame(visualFrame);
   const render=v7.render;
@@ -137,7 +154,9 @@ try{
  const grid=process.env.MZ_GRID_CROSS==='1';
  const security=process.env.MZ_SECURITY_PILOT==='1';
  const triad=process.env.MZ_NORTH_TRIAD==='1';
- const defaults=process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross&&!five&&!six&&!s1&&!grid&&!security&&!triad;
+ const line2East=process.env.MZ_L2_EAST==='1';
+ const dedicated=full||cross||five||six||s1||grid||security||triad||line2East;
+ const defaults=process.env.MZ_PILOT_ONLY!=='1'&&!dedicated;
  if(defaults){
  await warp('metroA');
  await press('KeyL');
@@ -171,7 +190,7 @@ try{
  }
  const pilot=await page.locator('#place option[value="yaosuMarketMetro"]').count();
  if(process.env.MZ_PILOT_ONLY==='1')assert(pilot,'missing playable pilot');
- const pilotRoundTrip=!!pilot&&!full&&!cross&&!five&&!six&&!s1&&!grid&&!security&&!triad;
+ const pilotRoundTrip=!!pilot&&!dedicated;
  if(pilotRoundTrip){
   assert.equal(await page.evaluate(()=>railProbe.pilotLink()),'南京路人行道');
   // Actions and clocks are the released game. The probe only places the
@@ -305,7 +324,8 @@ try{
   const towards5=['陆军兵种大学','南七里','市第三医院'];
   const east=await page.evaluate(()=>railProbe.line(6));
   assert.deepEqual(east.slice(east.indexOf('洪岗')+1,east.indexOf('洪岗')+4),towards5);
-  assert.deepEqual((await page.evaluate(()=>railProbe.line(2))).slice(-2),['十里庙','西七里塘']);
+  const line2=await page.evaluate(()=>railProbe.line(2)),west=line2.indexOf('十里庙');
+  assert.deepEqual(line2.slice(west,west+2),['十里庙','西七里塘']);
   await enter('honggangMetro','洪岗');
   assert.equal(await page.evaluate(()=>railProbe.cross()),6);
   for(const name of towards5){
@@ -372,8 +392,41 @@ try{
   await rideTo(1,l5.slice(4),'Line 5 south');
   assert.equal(await page.evaluate(()=>railProbe.cross()),6,'existing Line 6 connection at 市第三医院');
  }
+ if(line2East){
+  const segment=[['wulidunMetro','五里墩','青阳路'],['sanlianMetro','三里庵','官亭路'],['annongdaMetro','安农大','霍山路']];
+  const names=await page.evaluate(()=>railProbe.line(2)),start=names.indexOf('西七里塘');
+  assert.deepEqual(names.slice(start-1,start+5),['十里庙','西七里塘',...segment.map(s=>s[1]),'三孝口']);
+  const keys=['xiqilitangMetro',...segment.map(s=>s[0]),'sanxiaokouMetro'];
+  assert.equal(await page.evaluate(keys=>railProbe.checkPortals(keys),keys),'clear');
+  console.log('Line 2 east: 11,205 samples clear of runtime shops and obstacles');
+  if(await page.evaluate(()=>!!railProbe.state()))await page.evaluate(()=>railProbe.resetStationForVisualCheck());
+  await enter('xiqilitangMetro','西七里塘');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),2);
+  for(const [key,name,street] of segment){
+   assert(await page.evaluate(()=>railProbe.boardReal(1)),'boarding towards '+name);
+   assert(await page.evaluate(name=>railProbe.alightReal(name),name),'alighting at '+name);
+   await page.evaluate(()=>railProbe.alignExit());
+   await press('KeyF');
+   await page.waitForFunction(key=>!railProbe.state()&&!railProbe.lifting()&&railProbe.place()===key,key,{timeout:45000});
+   await page.waitForFunction(key=>railProbe.landing(key)?.surface==='walk',key,{timeout:25000});
+   const landing=await page.evaluate(key=>railProbe.landing(key),key);
+   assert.equal(landing.street,street+'人行道');
+   assert(Math.abs(landing.distance-7.01)<.02);
+   console.log(name+' street exit: '+landing.street+' '+landing.surface);
+   if(process.env.MZ_L2_SHOT==='1'&&name==='安农大')await shot('安农大-霍山路接驳');
+   await enter(key,name);
+   assert.equal(await page.evaluate(()=>railProbe.state().line),2);
+  }
+  assert(await page.evaluate(()=>railProbe.boardReal(1)));
+  assert(await page.evaluate(()=>railProbe.alightReal('三孝口')));
+  assert.equal(await page.evaluate(()=>railProbe.cross()),5);
+  assert.equal(await page.evaluate(()=>railProbe.cross()),2);
+  assert(await page.evaluate(()=>railProbe.boardReal(-1)));
+  assert(await page.evaluate(()=>railProbe.alightReal('安农大')));
+  console.log('Line 2 east: shared 3 and 5 interchanges, three street exits, return boarding');
+ }
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'metro-district',library:defaults,line4Boarded:defaults||six,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,s1South:s1,gridCross:grid,securityPilot:security,northTriad:triad,pageErrors:errors}));
+ console.log(JSON.stringify({test:'metro-district',library:defaults,line4Boarded:defaults||six,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,s1South:s1,gridCross:grid,securityPilot:security,northTriad:triad,line2East,pageErrors:errors}));
 }finally{
  await browser?.close();
  server.close();

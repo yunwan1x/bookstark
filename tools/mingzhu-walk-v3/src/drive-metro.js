@@ -33,6 +33,7 @@ const demoPortal=(key,name,street,x,z,yaw,t=18,destination=street)=>Object.freez
 const northYanLakePortal=demoPortal('northYanLakeMetro','北雁湖','习友路',-6600.70,-4672.15,3.139683);
 const honggangPortal=demoPortal('honggangMetro','洪岗','望江西路',370.84,-5939.48,3.022123);
 const xiqilitangPortal=demoPortal('xiqilitangMetro','西七里塘','潜山路',305.44,-8131.59,-1.534013);
+const sanxiaokouPortal=demoPortal('sanxiaokouMetro','三孝口','金寨路',4570.44,-9101.09,1.694618);
 const thirdHospitalPortal=demoPortal('thirdHospitalMetro','市第三医院','宿松路',4099.82,-5595.52,-2.136831);
 const hefeiWestPortal=demoPortal('hefeiWestMetro','合肥西站','潜山路',887.12,-10279.52,-2.178763,18,'潜山路 · 合肥西站片区');
 const haitangPortal=demoPortal("haitangMetro","海棠","蒙城路",4782.66,-12018.93,-1.551834,18,"蒙城路 · 临泉路");
@@ -47,7 +48,13 @@ export const metroInfillPortals=Object.freeze({
   Object.freeze(['luogangMetro','骆岗','青海路',Object.freeze([6046.51,-457.31,-1.567971]),'青海路 · 骆岗',17]),
   Object.freeze(['southSquareMetro','南站南广场','站旁支路',Object.freeze([6089.75,-1588.74,-1.615583]),'南站南广场 · 站旁支路',16])
  ]),
- '2':Object.freeze([xiqilitangPortal]),
+ '2':Object.freeze([
+  xiqilitangPortal,
+  demoPortal('wulidunMetro','五里墩','青阳路',1315.73,-7972.05,-1.574188,17,'青阳路 · 长江西路'),
+  demoPortal('sanlianMetro','三里庵','官亭路',2724.52,-8476.61,-1.351081,20,'官亭路 · 三里庵商圈'),
+  demoPortal('annongdaMetro','安农大','霍山路',3555.11,-8879.14,1.930051,17,'霍山路 · 安徽农业大学方向'),
+  sanxiaokouPortal
+ ]),
  '3':Object.freeze([
   demoPortal('adminCentreMetro','市政务中心','潜山路',457.52,-4704.31,1.599834),honggangPortal,
   demoPortal('nudtMetro','国防科技大学','潜山路',344.27,-6855.45,-1.543559),
@@ -73,7 +80,7 @@ export const metroInfillPortals=Object.freeze({
   haitangPortal,
   demoPortal("baishuibaMetro","白水坝","蒙城路",4797.79,-11201.64,-1.553689),
   demoPortal("xinghuaParkMetro","杏花公园","蒙城路",4810.09,-10215.67,-1.734936),
-  demoPortal("sanxiaokouMetro","三孝口","金寨路",4569.79,-9106.31,1.694618),
+  sanxiaokouPortal,
   demoPortal("daoxianglouMetro","稻香楼","芜湖路",4386.12,-7809.01,-0.121484),
   demoPortal("ustcEastMetro","中国科大东区","宿松路",4340.37,-6967.24,1.629026),
   thirdHospitalPortal,
@@ -133,6 +140,7 @@ export const metroConcoursePairs=Object.freeze({
  '洪岗':Object.freeze(['3','6']),
  '合肥西站':Object.freeze(['3','S1']),
  '西七里塘':Object.freeze(['2','3']),
+ '三孝口':Object.freeze(['2','5']),
  '市第三医院':Object.freeze(['5','6']),
  '海棠':Object.freeze(['3','5']),
  '一里井':Object.freeze(['3','8']),
