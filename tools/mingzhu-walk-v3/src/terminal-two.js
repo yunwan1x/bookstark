@@ -1,8 +1,10 @@
-import {venueScene,venueWalker} from './venue-walk.js';
+import {venueScene,venueWalker,venueMap} from './venue-walk.js';
+import {createTerminalTransfer} from './terminal-transfer.js';
+import {interiorFinish,interiorLight} from './interior-finishes.js';
 import {airportCabin} from './airport-cabin.js';
 import {airliner} from './airport-aircraft.js';
 import {hallPeople} from './hub-interior.js';
-import {hubFinish,pivot,hubVehicle,cloud} from './hub-kit.js';
+import {hubFinish,pivot,hubVehicle,cloud,panel} from './hub-kit.js';
 import {core,front,levels,insideHall,doors,checkHall,onCheckHall,insideDoorAt,xy,rim,walkwayAt,carryOnWalkway} from './terminal-plan.js';
 import {terminalShell,voidRadius,upperEdge} from './terminal-shell.js';
 import {floors,lifts,liftsAt,claims,fittings} from './terminal-fitout.js';
@@ -15,6 +17,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  v.camera.far=875;v.camera.updateProjectionMatrix();v.scene.fog=new T.Fog(0xdbe9ef,203,581);
  v.sky.intensity=2.17;v.key.intensity=1.06;
  terminalShell({T,materials},v.root,v);
+ const transfer=createTerminalTransfer(v,lifts,{interiorFinish,interiorLight,panel,venueMap});
  const gates=plan.slots.filter(s=>!s.cargo).map(s=>({...s,gatePoint:s.gatePoint??[16*s.id-8,43],level:s.remote?0:Y}));
  const {seats,lanes,blocks,belts,panels,counters,shops,security}=fittings(v,plan,gates);
  const crowd=hallPeople(v,makePerson,Y,lanes,seats,35);
@@ -42,6 +45,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  let bag,pass,cabin,elapsed=0,selected,request,waitingBus=0,people=0,onSeat,scanned,dialog;
  const floor=entry.y??((entry.upper??(entry.index===2))?Z:0);
  function free(x,z,y){
+  if(y<0)return transfer.free(x,z,y);
   if(!insideHall(x,z,1.07)||Math.hypot(x,z)<voidRadius(y)+(y?.45:0))return null;
   if(y===F&&!onCheckHall(x,z))return null;
   if(y===Z&&Math.hypot(x,z)>upperEdge(Math.atan2(x,z))-.52)return null;
@@ -58,6 +62,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  const nearest=()=>gates.filter(s=>docked(s)&&!s.remote).sort((a,b)=>
   Math.hypot(a.gatePoint[0]-p.x,a.gatePoint[1]-p.z)-Math.hypot(b.gatePoint[0]-p.x,b.gatePoint[1]-p.z))[0];
  const here=()=>{
+  if(p.y<0)return transfer.here(p);
   if(p.seated)return ['起身','stand'];
   const door=insideDoorAt(site.entry,p);
   if(door)return ['离开 T2 · '+(door.index+1)+' 号门','exit',door];
@@ -121,6 +126,14 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
    });
    button.dataset.floor=i+1;button.setAttribute('aria-pressed',String(y===p.y));
   }
+  // The flight list never offers a route below ground. Walk to a lift first.
+  if(lift&&p.y>=0){
+   const {key,label,detail}=transfer.b1;
+   const button=row(links,'button',key+'  '+label,()=>{
+    walker.place(...transfer.landing(lift));audio.playDoorChime();toast(key+'  '+label,detail);
+   });
+   button.dataset.floor=key;
+  }
   if(lift&&!liftsAt(F).includes(lift))row(dialog,'p','4F 值机厅请乘前厅电梯。');
   if(!lift){
    row(dialog,'p',pass?'已值机  '+pass.flight+'  ·  '+pass.destination+'  ·  '+pass.gate+(bag?'  ·  托运 '+bag.tag:''):'选择已靠泊的模拟航班，可快捷值机并前往登机口。');
@@ -140,6 +153,8 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  }
  function use(toast){
   if(cabin)return cabin.use(toast);
+  // Unhandled interactions normally go back outdoors; neither deck has a street exit.
+  if(p.y<0)return transfer.use(walker,lift=>board(toast,lift),toast,()=>audio.playDoorChime());
   if(waitingBus){waitingBus=0;request=null;return true;}
   const [label,kind,s]=here()??[];
   if(kind==='exit')return leave?.(s)??false;
@@ -166,7 +181,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   return true;
  }
  function quick(where,toast){
-  if(cabin?.flying||dialog?.open)return;
+  if(p.y<0||cabin?.flying||dialog?.open)return;
   if(where==='board'){board(toast);return;}
   const s=selected??(pass&&docked(pass)?pass:nearest());
   waitingBus=0;request=null;
@@ -179,13 +194,19 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   if(where==='pilot'){cabin.positionAt(0,12.04,0);cabin.use(toast);}
  }
  v.finish();
- return {visit:entry,use,quick,terminal:true,orbit(...args){(cabin??walker).orbit(...args);},
-  get airport(){return {stage:waitingBus?'bus':['arrivals','gates','departures','checkin'][levels.indexOf(p.y)],floor:levels.indexOf(p.y)+1,pass:pass?.gate,gate:selected?.gate,model:selected?.model,tag:bag?.tag,scanned,people,slots:gates.length,...cabin?.status};},
+ return {visit:entry,use,get quick(){return p.y<0?undefined:quick;},terminal:true,orbit(...args){(cabin??walker).orbit(...args);},
+  get airport(){
+   const deck=transfer.level(p.y);
+   return {stage:deck?.stage??(waitingBus?'bus':['arrivals','gates','departures','checkin'][levels.indexOf(p.y)]),
+    floor:deck?.floor??(levels.indexOf(p.y)+1),pass:pass?.gate,gate:selected?.gate,model:selected?.model,tag:bag?.tag,scanned,people,slots:gates.length,...cabin?.status};},
   get prompt(){return cabin?.prompt??(waitingBus?'取消摆渡':here()?.[0]??'');},
-  get detail(){return cabin?.detail??(waitingBus?'前往 '+request.gate+' 远机位 · '+Math.ceil(waitingBus)+' 秒':
+  get detail(){return transfer.level(p.y)?.detail??cabin?.detail??(waitingBus?'前往 '+request.gate+' 远机位 · '+Math.ceil(waitingBus)+' 秒':
    p.y===F?(pass?pass.flight+(bag?' · 已托运':' · 已值机')+'    乘前厅电梯至 3F':'4F 值机与托运    |    出口请乘前厅电梯至 1F 或 3F'):
    pass?pass.flight+'   '+pass.gate+'   '+pass.destination+(bag?'  ·  '+bag.tag:''):['C 区摆渡车   |   行李提取   |   电梯至 2F 和 3F','五条指廊   |   3F 值机   |   电梯至 1F 地面交通','直行值机与安检   |   2F 登机   |   1F 行李'][levels.indexOf(p.y)]);},
-  get mode(){return cabin?.mode??(waitingBus?'机坪摆渡车':'T2   '+(levels.indexOf(p.y)+1)+'F  ·  '+floors[levels.indexOf(p.y)]);},
+  get mode(){
+   const deck=transfer.level(p.y);
+   if(deck)return 'T2   '+deck.key+'  ·  '+deck.label;
+   return cabin?.mode??(waitingBus?'机坪摆渡车':'T2   '+(levels.indexOf(p.y)+1)+'F  ·  '+floors[levels.indexOf(p.y)]);},
   get flightCamera(){return cabin?.flightCamera;},get flying(){return !!cabin?.flying;},get flightSound(){return cabin?.flightSound;},
   get soundRoom(){return cabin?'cabin':'airport';},flightKey:(...a)=>cabin?.flightKey(...a),
   get position(){return cabin?.position??walker.position;},
@@ -193,6 +214,10 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   frame(renderer,aspect,keys,dt,time,toast){
    elapsed=time;
    if(cabin){cabin.frame(renderer,aspect,keys,dt,time);return;}
+   if(transfer.show(p.y)){
+    if(!dialog?.open)walker.step(keys,dt);
+    people=0;walker.look(renderer,aspect,dt);return;
+   }
    if(waitingBus){
     waitingBus=Math.max(0,waitingBus-dt);
     if(!waitingBus){enter(request,toast);return;}
@@ -228,6 +253,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   },
   drawMap(g){
    if(cabin){cabin.drawMap(g);return;}
+   if(p.y<0){transfer.drawMap(g,p);return;}
    const upper=p.y===F,{half,start,end}=checkHall;
    const pt=upper?(x,z)=>[98+x*.94,100+(z-(start+end)/2)*.94]:(x,z)=>[98+x*.355,100+z*.355];
    g.fillStyle='#102832';g.fillRect(0,0,196,196);g.beginPath();
