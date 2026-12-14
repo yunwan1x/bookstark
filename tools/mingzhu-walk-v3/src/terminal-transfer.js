@@ -1,10 +1,10 @@
 // Fictional Luogang T2, not the old terminal. Public spatial cues from Beijing Daxing:
 // https://www.beijing.gov.cn/ywdt/gqrd/202409/t20240911_3864508.html
-// Keep this import-free leaf in the terminal scene bundle. No rail or curb connection.
+// Keep this import-free leaf in the terminal scene bundle. A local shuttle only, not a metro or street connection.
 const b1={key:'B1',y:-7,floor:-1,stage:'transfer',label:'公共换乘厅',
  detail:'航站楼电梯  ·  中央站台电梯通往 B2',bounds:[-78,-145,78,-48]};
-const b2={key:'B2',y:-13,floor:-2,stage:'platform',label:'轨道站台展示',
- detail:'站台展示，暂无乘车  ·  乘电梯返回 B1',bounds:[2,-141,20,-68]};
+const b2={key:'B2',y:-13,floor:-2,stage:'platform',label:'游戏短驳月台',
+ detail:'右侧乘游戏短驳  ·  乘电梯返回 B1',bounds:[2,-141,20,-68]};
 const level=y=>y===b1.y?b1:y===b2.y?b2:null;
 const platformLift=[11,-77],pi=Math.PI;
 const grid=(xs,zs)=>xs.flatMap(x=>zs.map(z=>[x,z]));
@@ -23,20 +23,26 @@ function fixtures(lifts,hall){
 }
 
 export function createTerminalTransfer(v,lifts,kit){
+ const ride=kit?.ride;
  const hall=fixtures(lifts,true),platform=fixtures(lifts,false);
  const items=f=>f===b1?hall:platform;
  function free(x,z,y){
   const f=level(y);
   if(!f)return null;
+  if(f===b2&&ride?.remote)return ride.free(x,z);
   const [l,n,r,s]=f.bounds;
   if(x<l+.72||x>r-.72||z<n+.55||z>s-.55)return null;
   for(const {at:[a,b],w,d} of items(f))if(Math.abs(x-a)<w/2+.24&&Math.abs(z-b)<d/2+.24)return null;
   return y;
  }
  function here(p){
+  if(p.y===b2.y&&ride){
+   const action=ride.hint(p);
+   if(action||ride.aboard||ride.remote)return action?[action,'shuttle']:undefined;
+  }
   if(free(p.x,p.z,p.y)===null)return;
   const near=([x,z])=>Math.hypot(x-p.x,z-3.35-p.z)<2.75;
-  if(near(platformLift))return [p.y===b1.y?'乘电梯 · B2 站台展示':'乘电梯 · 返回 B1','platformLift'];
+  if(near(platformLift))return [p.y===b1.y?'乘电梯 · B2 短驳站台':'乘电梯 · 返回 B1','platformLift'];
   if(p.y===b1.y){
    const shaft=lifts.find(near);
    if(shaft)return ['乘电梯 · 返回航站楼','lift',shaft];
@@ -48,6 +54,7 @@ export function createTerminalTransfer(v,lifts,kit){
  function use(walker,chooseLift,toast,chime){
   const p=walker.p;
   if(!(p.y<0))return false;
+  if(p.y===b2.y&&ride?.use(walker,toast))return true;
   const [,kind,shaft]=here(p)??[];
   if(kind==='lift')chooseLift(shaft);
   if(kind==='platformLift'){
@@ -61,7 +68,9 @@ export function createTerminalTransfer(v,lifts,kit){
  function drawMap(g,p){
   const f=level(p.y);
   if(!f)return;
+  if(f===b2&&ride?.drawMap(g,p,kit.venueMap))return;
   const marks=items(f).map(({at,kind})=>[...at,kind==='platform'?'#ffd477':kind==='lift'?'#adf4ea':'#476170']);
+  if(f===b2&&ride)marks.push([19,-105,'#f2985e']);
   kit.venueMap(g,p,[[...f.bounds,'#356375','']],f.bounds,'T2  '+f.key+'  '+f.label,marks);
  }
  // Only allocate a deck when visited. venueScene owns the kits, signs and disposal.
@@ -82,7 +91,7 @@ export function createTerminalTransfer(v,lifts,kit){
  return {b1,b2,level,landing,free,here,use,drawMap,show};
 }
 
-function drawDeck(v,{interiorFinish,interiorLight,panel},f,items){
+function drawDeck(v,{interiorFinish,interiorLight,panel,ride},f,items){
  const group=new v.T.Group();group.name='骆岗 T2 · '+f.key+' '+f.label;
  group.position.y=f.y;v.scene.add(group);
  const k=v.kit(group),hall=f===b1;
@@ -92,7 +101,12 @@ function drawDeck(v,{interiorFinish,interiorLight,panel},f,items){
  k.finishBox(stone,cx,-.11,cz,w+.2,.22,d+.2,hall?'#deded9':'#bac4c7');
  k.box(cx,h+.1,cz,w+.2,.2,d+.2,'#c3c8ca');
  for(const z of [n,s])k.finishBox(metal,cx,h/2,z,w,h,.28,steel);
- for(const x of [l,r])k.finishBox(metal,x,h/2,cz,.28,h,d,steel);
+ // Leave the boarding bay open through the shell as well as the decorative surface.
+ for(const x of [l,r]){
+  if(!hall&&x===r){
+   for(const [a,b] of [[n,-113],[-97,s]])k.finishBox(metal,x,h/2,(a+b)/2,.28,h,b-a,steel);
+  }else k.finishBox(metal,x,h/2,cz,.28,h,d,steel);
+ }
  const plates=new Map();
  function sign(x,y,z,width,title,sub,yaw=pi){
   const height=Math.min(1.45,width*.24),front=z+Math.cos(yaw)*.061,key=title+'|'+sub;
@@ -128,7 +142,7 @@ function drawDeck(v,{interiorFinish,interiorLight,panel},f,items){
    k.box(x+2.25,1.44,front-.037,.31,.66,.07,steel);
    k.finishBox(light,x+2.25,1.51,front-.081,.19,.16,.025,gold);
    sign(x,2.17,front-.07,2.8,kind==='lift'?'⇅ 航站楼电梯':hall?'↓ B2 轨道站台':'↑ B1 公共换乘',
-    kind==='lift'?'B1  公共换乘':hall?'展示区域 · 暂无乘车':'返回换乘厅');
+    kind==='lift'?'B1  公共换乘':hall?'游戏短驳 · 未接地铁':'返回换乘厅');
    k.finishBox(light,x,3.32,front-.09,3.74,.061,.061,ice);
   }
  }
@@ -148,12 +162,15 @@ function drawDeck(v,{interiorFinish,interiorLight,panel},f,items){
   for(const x of [-27,46])k.box(x,.009,-116,65,.016,.12,gold);
   hanging(11,-93,9.6,'航站楼电梯','B1  公共换乘','↑ 轨道站台电梯  B2');
  }else{
-  // Closed platform display. No through door, rail state or exterior scene.
+  // The recessed bay has a gate but cannot be crossed on foot.
   for(const side of [-1,1]){
    const x=cx+side*(w/2-.23);
-   k.box(x,1.8,cz,.14,3.56,d,ink);
-   k.box(x,3.47,cz,.19,.21,d,blue);
+   for(const [a,b] of side>0?[[n,-113],[-97,s]]:[[n,s]]){
+    k.box(x,1.8,(a+b)/2,.14,3.56,b-a,ink);
+    k.box(x,3.47,(a+b)/2,.19,.21,b-a,blue);
+   }
    for(let z=n+2;z<s-1;z+=4){
+    if(side>0&&Math.abs(z+105)<8)continue;
     k.box(x-side*.095,1.91,z,.062,2.27,3.85,'#315061');
     k.finishBox(metal,x-side*.133,1.86,z,.064,3.02,.08,steel);
     k.finishBox(light,x-side*.142,3.13,z,.03,.07,3.73,ice);
@@ -162,8 +179,10 @@ function drawDeck(v,{interiorFinish,interiorLight,panel},f,items){
    k.finishBox(light,cx+side*2.35,h-.095,cz,.49,.14,d-.42,ice);
    for(let z=n+1;z<s;z+=2)k.box(cx+side*5.75,h-.13,z,6.4,.19,.09,'#657784');
   }
-  hanging(cx,-95,8.32,'B2  轨道站台','展示区域 · 暂无乘车','↑ B1 换乘电梯');
-  sign(cx,3.27,n+.25,10.4,'骆岗 T2  ·  站台展示','暂无乘车  |  请原路返回电梯',0);
+  hanging(cx,-95,8.32,'B2  短驳乘车  →','折返月台 · 未接地铁','↑ B1 换乘电梯');
+  sign(cx,3.27,n+.25,10.4,'骆岗 T2  ·  游戏短驳','沿原路返回乘车点及电梯',0);
+  for(let i=0;i<8;i++)k.box(cx+i,.014,-105,.72,.022,.11,gold);
+  ride.draw(v,group,{interiorFinish,interiorLight,panel});
  }
  return group;
 }

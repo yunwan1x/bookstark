@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.40"
+VERSION = "3.138.41"
 
 
 def replace_once(content, before, after):
@@ -2610,7 +2610,7 @@ from the same stylized 3D meshes and share one lightweight texture.
                  "junction-surface", "vehicle-surfaces", "facade-finishes", "pedestrian-links", "dashu-shuttle", "dashu-frontage", "zoo-entry", "zoo-parking",
                  "nanyan-lake", "nanyan-access", "nanyan-greenway", "nanyan-terrain", "nanyan-football", "nanyan-streets", "arena-stands", "basketball-activity",
                  "luogang-park", "luogang-terrain", "luogang-terminal", "luogang-transit", "luogang-airport",
-                 "rail-landmarks", "rail-yard", "transport-profiles", "vehicle-shell", "ship-model", "regional-park", "ride-window", "harbour", "rolling-stock", "regional-system", "regional-rail", "terminal-fitout", "terminal-plan", "terminal-shell", "airport-fleet", "airport-plan", "airfield", "hub-interior", "hub-kit", "terminal-two", "terminal-transfer", "airport-aircraft", "airport-boarding", "airport-arrivals", "airport-ground", "airport-cabin", "airport-cockpit", "airport-flight", "infill", "outer-city", "infill-transport", "flight-city", "airport-trainer",
+                 "rail-landmarks", "rail-yard", "transport-profiles", "vehicle-shell", "ship-model", "regional-park", "ride-window", "harbour", "rolling-stock", "regional-system", "regional-rail", "terminal-fitout", "terminal-plan", "terminal-shell", "airport-fleet", "airport-plan", "airfield", "hub-interior", "hub-kit", "terminal-two", "terminal-transfer", "terminal-shuttle", "airport-aircraft", "airport-boarding", "airport-arrivals", "airport-ground", "airport-cabin", "airport-cockpit", "airport-flight", "infill", "outer-city", "infill-transport", "flight-city", "airport-trainer",
                  "hefei-south", "south-terrain", "south-mobility", "south-rail", "south-arrivals", "south-concourse", "rail-cabin", "leijie", "dashu-terrain", "dashu-park", "wildlife-park", "zoo-observations", "zoo-animals", "botanic-terrain", "botanic-transit", "botanic-garden", "pool-transit", "pool-streets",
                  "old-town", "old-town-terrain", "old-town-metro", "heritage-architecture", "old-town-venues", "reading-room", "render-budget", "roof-profile",
                  "taxi", "taxi-network", "taxi-world", "roadside", "roadside-sites",

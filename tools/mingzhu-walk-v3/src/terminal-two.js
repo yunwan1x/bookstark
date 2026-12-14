@@ -1,4 +1,5 @@
 import {venueScene,venueWalker,venueMap} from './venue-walk.js';
+import {createTerminalShuttle} from './terminal-shuttle.js';
 import {createTerminalTransfer} from './terminal-transfer.js';
 import {interiorFinish,interiorLight} from './interior-finishes.js';
 import {airportCabin} from './airport-cabin.js';
@@ -17,7 +18,8 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  v.camera.far=875;v.camera.updateProjectionMatrix();v.scene.fog=new T.Fog(0xdbe9ef,203,581);
  v.sky.intensity=2.17;v.key.intensity=1.06;
  terminalShell({T,materials},v.root,v);
- const transfer=createTerminalTransfer(v,lifts,{interiorFinish,interiorLight,panel,venueMap});
+ const ride=createTerminalShuttle();
+ const transfer=createTerminalTransfer(v,lifts,{interiorFinish,interiorLight,panel,venueMap,ride});
  const gates=plan.slots.filter(s=>!s.cargo).map(s=>({...s,gatePoint:s.gatePoint??[16*s.id-8,43],level:s.remote?0:Y}));
  const {seats,lanes,blocks,belts,panels,counters,shops,security}=fittings(v,plan,gates);
  const crowd=hallPeople(v,makePerson,Y,lanes,seats,35);
@@ -197,14 +199,15 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  return {visit:entry,use,get quick(){return p.y<0?undefined:quick;},terminal:true,orbit(...args){(cabin??walker).orbit(...args);},
   get airport(){
    const deck=transfer.level(p.y);
-   return {stage:deck?.stage??(waitingBus?'bus':['arrivals','gates','departures','checkin'][levels.indexOf(p.y)]),
+   return {shuttle:deck===transfer.b2?ride.status:null,stage:ride.aboard?'shuttle':deck?.stage??(waitingBus?'bus':['arrivals','gates','departures','checkin'][levels.indexOf(p.y)]),
     floor:deck?.floor??(levels.indexOf(p.y)+1),pass:pass?.gate,gate:selected?.gate,model:selected?.model,tag:bag?.tag,scanned,people,slots:gates.length,...cabin?.status};},
   get prompt(){return cabin?.prompt??(waitingBus?'取消摆渡':here()?.[0]??'');},
-  get detail(){return transfer.level(p.y)?.detail??cabin?.detail??(waitingBus?'前往 '+request.gate+' 远机位 · '+Math.ceil(waitingBus)+' 秒':
+  get detail(){return p.y===transfer.b2.y?ride.detail():transfer.level(p.y)?.detail??cabin?.detail??(waitingBus?'前往 '+request.gate+' 远机位 · '+Math.ceil(waitingBus)+' 秒':
    p.y===F?(pass?pass.flight+(bag?' · 已托运':' · 已值机')+'    乘前厅电梯至 3F':'4F 值机与托运    |    出口请乘前厅电梯至 1F 或 3F'):
    pass?pass.flight+'   '+pass.gate+'   '+pass.destination+(bag?'  ·  '+bag.tag:''):['C 区摆渡车   |   行李提取   |   电梯至 2F 和 3F','五条指廊   |   3F 值机   |   电梯至 1F 地面交通','直行值机与安检   |   2F 登机   |   1F 行李'][levels.indexOf(p.y)]);},
   get mode(){
    const deck=transfer.level(p.y);
+   if(deck===transfer.b2)return ride.mode();
    if(deck)return 'T2   '+deck.key+'  ·  '+deck.label;
    return cabin?.mode??(waitingBus?'机坪摆渡车':'T2   '+(levels.indexOf(p.y)+1)+'F  ·  '+floors[levels.indexOf(p.y)]);},
   get flightCamera(){return cabin?.flightCamera;},get flying(){return !!cabin?.flying;},get flightSound(){return cabin?.flightSound;},
@@ -215,7 +218,8 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
    elapsed=time;
    if(cabin){cabin.frame(renderer,aspect,keys,dt,time);return;}
    if(transfer.show(p.y)){
-    if(!dialog?.open)walker.step(keys,dt);
+    if(p.y===transfer.b2.y)ride.update(walker,keys,dt,toast,()=>audio.playDoorChime());
+    else if(!dialog?.open)walker.step(keys,dt);
     people=0;walker.look(renderer,aspect,dt);return;
    }
    if(waitingBus){
