@@ -191,7 +191,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
   k.box(0,10.12,1.98,11.26,4.34,.40,'#657781');
   const clockCanvas=k.face(0,10.11,2.192,10.92,4.15,boardArt(railShift(10),clock()),0,true,768);
   guide(17.55,upper+2.89,-26.9,8.5,1.05,'12A　检票口','右侧下行至站台','2F','#38536b');
-  guide(-19,upper+2.2,-28.14,7.3,.98,'10A　11A','候车区 · 饮水处','2F','#506678');
+  guide(-19,upper+2.2,-28.14,7.3,.98,'10A　11A','饮水处 · 10A旁母婴室','2F','#506678');
   guide(1.2,upper+1.87,-6.23,6.9,.66,'服务台','检票 · 候车 · 换乘','2F','#56736e');
   guide(-18,2.1,23.12,6.9,.66,'自助售票','查询站内动线','1F','#566e70');
   guide(25.26,platform+2.15,-50.02,5.5,.77,'返回候车厅','扶梯及楼梯','1F 站台','#496b67',Math.PI);
@@ -307,6 +307,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
   const arrivalAction=()=>p.y< -3.0?arrivals.target(p.x,p.z,fromPlatform&&!arrivalExited,openLane):null;
   function target(){
     if(p.y>4&&near(17.5,-29.6,4.0))return 'gate';
+    if(p.y>4&&Math.abs(p.x-waterX)<.95&&p.z>waterZ+.65&&p.z<waterZ+2.1)return 'water';
     if(p.y>4&&near(0,-4.65,3.1))return 'help';
     if(surface==='platform'&&near(25.4,-52.08,3.2))return 'up';
     if(boardingCar()>=0)return 'board';
@@ -314,7 +315,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
     if(p.y<.22&&p.y>-.2&&p.z>37.7&&Math.abs(p.x)<8.0)return 'outside';
     return '';
   }
-  const prompts={gate:'12A · 前往站台',help:'咨询候车厅服务台',up:'返回二层候车厅',entry:'通过检票安检口',outside:'返回广场'};
+  const prompts={water:'查看饮水服务',gate:'12A · 前往站台',help:'咨询候车厅服务台',up:'返回二层候车厅',entry:'通过检票安检口',outside:'返回广场'};
   function setSurface(next){
     surface=next;
     if(next==='platform'){
@@ -344,6 +345,8 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
       if(arrival){
         if(arrival.key==='exitGate'){
           openLane=arrival.lane;audio.playGateScan();toast('出站票已核对','请穿过亮绿灯的通道。');
+        }else if(arrival.key==='arrivalMap'){
+          toast('到达大厅 · 交通指引','东侧公交、客运中心，西侧出租车，仅作方位指引。游戏可去南北广场、P4 或地铁。');
         }else if(arrival.key==='arrivalHelp'){
           toast('到达厅服务台','从这里进入 1、4 号线。要坐 5 号线，请在地铁站厅换乘。');
         }else if(arrival.line)enterMetro(arrival.line,arrivalExited);
@@ -353,6 +356,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
       const key=target();
       if(key==='outside')return false;
       if(key==='entry'){screened=true;audio.playDoorChime();toast('安检已通过','从两侧楼梯上到二层候车厅。');}
+      if(key==='water')toast('候车厅饮水处','这里有热水和常温水。母婴室在 10A 检票口旁，仅提供指引。');
       if(key==='help')toast('候车厅服务台','检票口在大厅北侧。返回地面后可步行前往北广场、公交站和地铁入口。');
       if(key==='gate'){
         if(shift.door<.90){toast('12A 检票口',shift.phase+'。车门开启后下站台。');}

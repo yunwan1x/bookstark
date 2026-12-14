@@ -15,7 +15,7 @@ const metroDoors=[
   {key:'metro4',line:4,x:22.90,z:8.42,mark:line4Colors.sign,title:'4 号线',sub:'B4　天鹅湖 / 图书馆'},
 ];
 const links=[
-  {key:'southNorthSquare',x:5.7,z:-22.99,angle:0,title:'北广场',sub:'公交 / 客运中心'},
+  {key:'southNorthSquare',x:5.7,z:-22.99,angle:0,title:'北广场',sub:'返回地面广场'},
   {key:'southSouthSquare',x:-10.8,z:22.80,angle:Math.PI,title:'南广场',sub:'接站等候 / 旅客落客'},
   {key:'southRideHub',x:29.10,z:-7.54,angle:-Math.PI/2,title:'P4 网约车区',sub:'前往接驳上车点'},
 ];
@@ -147,7 +147,7 @@ export function southArrivals(v,makePerson,platform,doors){
   k.finishBox(tactile,-19.20,h+.016,-21.45,10.79,.036,.36,'#d2b278');
   k.finishBox(tactile,-13.78,h+.018,-8.11,.36,.040,27.0,'#d4b16f');
   k.finishBox(tactile,4.45,h+.02,4.66,35.4,.038,.37,'#ceab68');
-  for(const [x,heading,code,col] of [[-23.1,'←　北广场','公交','#528276'],[-11.9,'→　南广场','接站','#538176'],[3.5,'↑　地铁','1 · 4','#4b635e'],[19.0,'↑　P4','网约车','#596f86']]){
+  for(const [x,heading,code,col] of [[-23.1,'←　北广场','地面','#528276'],[-11.9,'→　南广场','接站','#538176'],[3.5,'↑　地铁','1 · 4','#4b635e'],[19.0,'↑　P4','网约车','#596f86']]){
     k.face(x,h+.018,-17.5,3.68,.53,(g,W,H)=>{
       g.fillStyle=col;g.fillRect(0,0,W,H);g.fillStyle='#f4efe1';g.font=`700 ${Math.round(H*.53)}px sans-serif`;
       g.textBaseline='middle';g.fillText(heading,W*.073,H*.53,W*.64);g.font=`500 ${Math.round(H*.33)}px sans-serif`;g.fillText(code,W*.75,H*.53,W*.23);
@@ -185,7 +185,7 @@ export function southArrivals(v,makePerson,platform,doors){
   k.finishBox(slate,desk.x,h+.52,desk.z,4.96,1.04,1.50,'#53776f');
   k.finishBox(interiorFinish(T,'quartz'),desk.x,h+1.08,desk.z,5.09,.092,1.61,'#e4e6d7');
   k.box(desk.x+.95,h+1.26,desk.z-.19,.60,.313,.065,'#314a57');
-  sign(k,desk.x,h+2.27,desk.z,4.83,.54,'问询与接站','换乘导览',{badge:'B1',color:'#416960'});
+  sign(k,desk.x,h+2.27,desk.z,4.83,.54,'问询与接站','东侧公交 / 西侧出租',{badge:'B1',color:'#416960'});
   raisedMap(k,-6.57,h+1.40,-5.8);colliders.push([desk.x-2.55,desk.z-.83,desk.x+2.55,desk.z+.83],[-8.05,-5.95,-5.08,-5.66]);
   for(const x of [-6.32,-15.84,14.55]){
     const z=17.10;
@@ -257,6 +257,7 @@ export function southArrivals(v,makePerson,platform,doors){
     if(link)return {...link,label:'前往'+link.title};
     const metro=metroDoors.find(spot=>nearby(x,z,spot,2.57));
     if(metro&&z>metro.z-.26)return {...metro,label:'前往 '+metro.line+' 号线'};
+    if(Math.abs(x+6.57)<1.44&&z> -5.66&&z< -3.66)return {key:'arrivalMap',label:'查看到达层换乘图'};
     if(z>desk.z+.73&&nearby(x,z,desk,2.64))return {key:'arrivalHelp',label:'咨询到达厅服务台'};
     return null;
   }

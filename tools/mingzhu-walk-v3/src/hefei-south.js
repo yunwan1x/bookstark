@@ -238,6 +238,22 @@ function stationForecourt(ctx,parent,ground,frame,south,solid,furniture){
       });
     }
   }
+  // Game-scale approach from the Longchuan Rd footway, not a surveyed
+  // tactile route. Keep the original middle strip; bridge its two gaps
+  // with sparse coloured inlays instead of thousands of new studs.
+  // Bend around the two street trees without changing their collisions.
+  for(const leg of [[at(11.6,-185),at(9.65,-164),at(11.6,-125.5)],[at(10.8,-21.3),at(3,-4.45)]]){
+    const route=pathLine(leg);
+    for(let d=3;d<route.length-1;d+=5.4){
+      const [x,z,a]=route.at(d);
+      for(const side of [-1,1])k.box(x+side*.20*Math.cos(a),.067,z-side*.20*Math.sin(a),
+        .63,.017,.13,'#b17c37',a+side*Math.PI/4);
+    }
+  }
+  transitBoard(k,group,...at(14.8,-178.2),yaw+Math.PI,{title:'龙川路 · 北广场',
+    rows:[['↑','铁路北进站口'],['约','180 米 · 游戏步行线']]});
+  transitBoard(k,group,...at(6.8,-28.35),yaw,{title:'北广场 · 出站步行',
+    rows:[['↑','龙川路'],['↗','共享单车停放点']]});
   tactileStrip(k,[at(11.6,-125.5),at(11.6,-101.8),at(10.9,-81.3),at(10.9,-52.3),at(10.8,-21.3)],.047);
   tactileStrip(k,[at(-6.7,south+79),at(-6.7,south+48),at(-7.35,south+19.5)],.047);
   transitBoard(k,group,...at(-12.9,-127.2),yaw+Math.PI,{title:'合肥南站 · 北广场',rows:[['↑','铁路进站'],['↖','地铁 4 号线']]});
@@ -489,6 +505,7 @@ export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill}){
   const rail=railYard(ctx,root,ground,map,frame),views=subwayPortals(map,frame);
   const spot=(label,u,v,yaw=frame.yaw)=>({label,pose:[...frame.at(u,v),yaw]});
   Object.assign(views,{
+    southLongchuanWalk:spot('合肥南站 · 龙川路步行起点',11.6,-185),
     southNorthSquare:spot('合肥南站 · 北广场',4,-96),
     southSouthSquare:spot('合肥南站 · 南广场',9,south+53,frame.yaw+Math.PI),
     southWanghu:{label:'望湖公园 · 湖畔步道',pose:[6630,-3060,1.15]},
