@@ -2,6 +2,7 @@ import {exitDiagram,doorSignals,platformWayfinding} from './station-wayfinding.j
 import {platformPassengers} from './platform-passengers.js';
 import {stationCirculation} from './station-circulation.js';
 import {stationHall} from './station-hall.js';
+import {stationRestroom} from './station-restroom.js';
 import {stationLift} from './station-lift.js';
 import {landmarkKit,printBoard} from './landmark-kit.js';
 import {interiorContact,interiorFinish} from './interior-finishes.js';
@@ -128,6 +129,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     };
   });
   platform.finish();
+  const restroom=stationRestroom(T,materials,root,(x,z,hw,hd,h,active)=>blocked.push({x,z,y:-13,hw,hd,h,active}));
   const crowd=new T.Group();crowd.name='地铁客流';parent.add(crowd);
   const passengers=platformPassengers(T,crowd,materials,makePerson,doors);
   const concourse=stationHall(T,materials,root,makePerson,playGate,(x,z,hw,hd,h,active)=>blocked.push({x,z,y:-7,hw,hd,h,active}));
@@ -159,6 +161,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     const floors=metroLevels(stop,line),[hallFloor,platformFloor]=floors;
     const isNanyanNorth=stop.surface==='nanyanNorthStationB';
     northHall.visible=isNanyanNorth;
+    restroom.visible=stop.name==='图书馆'&&(line==3||line==4);
     activeExits=stop.exits??(isMingzhu?exits:isMuseum?[museumExit]:[{label:'地面',destination:name+'出口',hint:'按站厅出口标识返回街面'}]);
     activeExits=system?.guide(stop.name,activeExits)??activeExits;
     root.name=name+' · 乘客服务';
@@ -201,5 +204,6 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     const [hallFloor,platformFloor]=metroLevels(stop,activeLine);
     const detail=stop.surface==='metro'?'D1 口通往明珠广场、欧风街。去 B2 站台可从中部下楼，也可在站厅东侧搭乘无障碍电梯。':
       stations+'。从 '+hallFloor+' 站厅可下到 '+platformFloor+' 站台。'+(stop.surface==='museumStationA'?'去文博园从 A 口出站。':'');
-    toast(stationName(stop.name)+' · '+activeLine+' 号线',detail);}};
+    toast(stationName(stop.name)+' · '+activeLine+' 号线',detail+
+      (restroom.visible?'游戏示意：从中间楼梯下到站台，沿原方向走到尽头可进入无障碍卫生间。':''));}};
 }

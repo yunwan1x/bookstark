@@ -20,6 +20,17 @@ const instrumented=orig.replace(token,`qaForVisual(yaw,pitch){ve=yaw;_e=pitch;if
  qaName(){return se()[ue]?.name;},
  qaCheckpoint(name){const group=services?.root.getObjectByName(name);return group?{visible:group.visible,meshes:group.children.map(g=>g.name),clear:Array.from({length:43},(_,i)=>-25.6+i*.25).every(x=>[-.65,0,.65].every(z=>!services.blocks(x,kb,z))),casesBlock:[-1.72,1.72].every(z=>services.blocks(-18.85,kb,z))}:null;},
  qaCheckpointView(){pe=-24.35;me=kb;he=-2.85;ge=0;ve=1.04;_e=-.075;},
+ qaRestroom(){
+  const room=services?.root.getObjectByName('图书馆站 · 无障碍卫生间 · 游戏示意');
+  if(!room)return null;
+  const clear=(x,z)=>!services.blocks(x,Ob,z);
+  return {visible:room.visible&&services.root.visible,parts:room.children.map(o=>o.name),
+   passage:Array.from({length:81},(_,i)=>50+i*.11).every(x=>[-2.2,2.2].every(z=>clear(x,z))),
+   entry:[-.61,.61].every(z=>clear(55.3,z)),
+   blocked:[[55.3,-.63],[55.3,.63],[57.24,-1.3],[58.095,1.015],[58.54,0]].filter(([x,z])=>!clear(x,z)).length};
+ },
+ qaApproach(x,z){pe=x;he=z;me=Ob;ge=Math.PI/2;ve=0;_e=-.045;},
+ qaPosition(){return {x:pe,y:me,z:he,heading:ge};},
 
  qaOrange(){return metroFleet()?.some(car=>car.root.getObjectByName('4号线 · 活力橙 · 爱心座与车端充电'))??false;},
  get station(){return Ge?`).replaceAll('requestAnimationFrame(q9)','visualNextFrame()')+`
@@ -38,6 +49,22 @@ window.railProbe={
  orange(){return E9.qaOrange();},
  checkpoint(name){return E9.qaCheckpoint(name);},
  checkpointView(){E9.qaCheckpointView();},
+ restroom(){return E9.qaRestroom();},
+ approach(x,z){
+  visualFreeze=true;cancelAnimationFrame(visualFrame);
+  E9.qaApproach(x,z);q9(vxt+50);
+ },
+ // Keep the real keyboard, game clock, collision and motion controller;
+ // skip only the intermediate GPU draws while the test holds a key.
+ walkSteps(count){
+  const render=v7.render;
+  try{
+   v7.render=()=>{};
+   for(let i=0;i<count;i++)q9(vxt+50);
+   return E9.qaPosition();
+  }finally{v7.render=render;}
+ },
+ resume(){visualFreeze=false;visualNextFrame();},
  state(){return E9?.station??null;},
  lifting(){return !!__mzLiftRide;},
  line7(){return Pge[7].stops.map(s=>s.name);},
@@ -155,7 +182,8 @@ try{
  const security=process.env.MZ_SECURITY_PILOT==='1';
  const triad=process.env.MZ_NORTH_TRIAD==='1';
  const line2East=process.env.MZ_L2_EAST==='1';
- const dedicated=full||cross||five||six||s1||grid||security||triad||line2East;
+ const restroom=process.env.MZ_RESTROOM_PILOT==='1';
+ const dedicated=full||cross||five||six||s1||grid||security||triad||line2East||restroom;
  const defaults=process.env.MZ_PILOT_ONLY!=='1'&&!dedicated;
  if(defaults){
  await warp('metroA');
@@ -368,6 +396,44 @@ try{
   assert(off&&!off.visible&&off.clear,'not duplicated at non-pilot stations');
   console.log('Checkpoint pilot visible at Mingzhu only, passable and separate from fare gates');
  }
+ if(restroom){
+  const steps=async(key,count)=>{
+   await page.keyboard.down(key);
+   try{return await page.evaluate(n=>railProbe.walkSteps(n),count);}
+   finally{await page.keyboard.up(key);}
+  };
+  const checkRoom=async visible=>{
+   const room=await page.evaluate(()=>railProbe.restroom());
+   assert(room&&room.visible===visible&&room.entry&&room.passage,JSON.stringify(room));
+   assert.equal(room.blocked,visible?5:0);
+   assert(room.parts.includes('无障碍卫生间 · 坐便器与扶手')&&room.parts.includes('无障碍卫生间 · 门楣与洗手台'));
+  };
+  await enter('swanLibrary','图书馆');
+  await checkRoom(true);
+  await page.evaluate(()=>railProbe.approach(51.85,0));
+  if(process.env.MZ_RESTROOM_SHOT==='1')await shot('图书馆站-站台无障碍卫生间');
+  const inside=await steps('KeyW',26);
+  assert(inside.x>56.5&&inside.x<56.9&&Math.abs(inside.z)<.05&&inside.y===-13,JSON.stringify(inside));
+  const turned=await steps('KeyD',33);
+  assert(Math.sin(turned.heading)<-.99,'turn to face the platform');
+  const outside=await steps('KeyW',26);
+  assert(outside.x<52.1&&Math.abs(outside.z)<.1&&outside.y===-13,JSON.stringify(outside));
+  await page.evaluate(()=>railProbe.approach(53,1.15));
+  const wall=await steps('KeyW',24);
+  assert(wall.x>54.7&&wall.x<55.03,JSON.stringify(wall));
+  await page.evaluate(()=>railProbe.resume());
+  const other=await page.evaluate(()=>railProbe.cross());
+  assert([3,4].includes(other));await checkRoom(true);
+  if(other===3)assert.equal(await page.evaluate(()=>railProbe.cross()),4);
+  assert(await page.evaluate(()=>railProbe.boardReal(1)));
+  assert(await page.evaluate(()=>railProbe.alightReal('天鹅湖')));
+  await checkRoom(false);
+  await page.evaluate(()=>railProbe.approach(53,1.15));
+  const free=await steps('KeyW',24);
+  assert(free.x>57.3&&free.y===-13,JSON.stringify(free));
+  await page.evaluate(()=>railProbe.resume());
+  console.log('Library platform: W in, D turn, W out, solid wall, clear at Swan Lake',{inside,turned,outside,wall,free});
+ }
  if(triad){
   const l3=['杏花村','四泉桥','郑河','海棠','一里井'];
   const l8=['杏林','庐阳经开区','六中菱湖校区'];
@@ -426,7 +492,7 @@ try{
   console.log('Line 2 east: shared 3 and 5 interchanges, three street exits, return boarding');
  }
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'metro-district',library:defaults,line4Boarded:defaults||six,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,s1South:s1,gridCross:grid,securityPilot:security,northTriad:triad,line2East,pageErrors:errors}));
+ console.log(JSON.stringify({test:'metro-district',library:defaults||restroom,line4Boarded:defaults||six||restroom,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,s1South:s1,gridCross:grid,securityPilot:security,northTriad:triad,line2East,restroom,pageErrors:errors}));
 }finally{
  await browser?.close();
  server.close();
