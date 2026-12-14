@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.11"
+VERSION = "3.138.12"
 
 
 def replace_once(content, before, after):
@@ -2224,7 +2224,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="全图实景化第一轮：核实明珠广场西石门、繁华大道下穿和南艳湖西岸，增加商场与大学的现实资料。",
+        notes="全图实景化第二轮：徽园外立面、翡翠湖东岸铺装和繁华大道西段路面材质样板。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"
@@ -2290,6 +2290,12 @@ def main():
         source = (PREVIOUS / "assets" / (name + ".json")).read_bytes()
         if name == "district":
             district = json.loads(source)
+            # A purpose-built Pavilion replaces the generic extrusion, but keeps
+            # its site-map POI and nearby buildings. The scene owns its collider.
+            pavilion = lambda row: row[0] == "building" and str(row[1]) == "333027581"
+            if sum(pavilion(row) for row in district["features"]) != 1:
+                raise ValueError("Missing or duplicate Huiyuan Expo Pavilion footprint")
+            district["features"] = [row for row in district["features"] if not pavilion(row)]
             swan = json.loads((SOURCE / "assets/swan-map.json").read_text())
             district["features"].extend(swan["features"])
             district["roadDetails"].update(swan["roadDetails"])

@@ -9,6 +9,26 @@ export const atmosphere = {
   time: { value: 0 },
 };
 
+// A local surface trial between the western Mingzhu stop and Huiyuan.
+// Uses the existing aggregate noise and no additional material/texture fetch.
+export const westFanhuaSurface=Object.freeze({x:-345,z:45,radius:116,fade:34});
+export function westFanhuaWear(x,z){
+  const {x:a,z:b,radius,fade}=westFanhuaSurface;
+  const t=Math.min(1,Math.max(0,(Math.hypot(x-a,z-b)-radius+fade)/fade));
+  return 1-t*t*(3-2*t);
+}
+function westFanhuaAsphalt(){
+  const {x,z,radius,fade}=westFanhuaSurface;
+  return `
+          float westFanhuaBlend = (1. - smoothstep(${(radius-fade).toFixed(1)}, ${radius.toFixed(1)},
+            length(tileWorld.xz-vec2(${x.toFixed(1)},${z.toFixed(1)})))) * tileDetail * tileFace.y;
+          // Sidewalk-facing edges and repair tones are material inference, not a road survey.
+          // Use the existing PBR sample; never add a fake lane or sharp painted rectangle.
+          float binder = .31 * stains + .12 * clamp(tar,0.,1.);
+          diffuseColor.rgb *= mix(vec3(1.), vec3(.88,.885,.887) + vec3(binder),westFanhuaBlend);
+ `;
+}
+
 export function asphaltWeather(material, surfaceType) {
   const landscape={
     soil:`float groundMix=.5+.5*sin(tileWorld.x*.84+sin(tileWorld.z*.73))*sin(tileWorld.z*.39);
@@ -73,7 +93,8 @@ export function asphaltWeather(material, surfaceType) {
         ${surfaceType==='asphalt'?`
           float seam=abs(fract((tileWorld.x+tileWorld.z*.32+sin(tileWorld.z*.61)*.073)/7.35)-.47)*7.35;
           float tar=(1.-smoothstep(.008,.036+fwidth(seam),seam))*smoothstep(.22,.57,sin(tileWorld.z*.21));
-          diffuseColor.rgb*=1.-.33*tar*tileDetail*tileFace.y;` : `
+          diffuseColor.rgb*=1.-.33*tar*tileDetail*tileFace.y;
+          ${westFanhuaAsphalt()}` : `
           {
             vec2 slabs=tileWorld.xz/${surfaceType==='pavers'?'vec2(.62,.38)':'vec2(1.18,.76)'};
             ${surfaceType==='pavers'?'slabs.x+=mod(floor(slabs.y),2.)*.5;':''}

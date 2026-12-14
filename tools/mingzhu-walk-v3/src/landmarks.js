@@ -365,6 +365,89 @@ const [westX,westZ]=westPoint(0,0);
 export const westArcadeSite={key:'mingzhuWestArcade',name:'明珠广场 · 金寨路石门林荫道',
   x:westX,z:westZ,yaw:gateYaw,spawn:[...westPoint(-2.02,22),gateYaw+Math.PI],build:westArcade};
 
+// Rebuilt Expo Anhui Pavilion, not the original Shanghai footprint.
+// https://ah.sina.com.cn/news/2017-07-28/detail-ifyinvyk1596172.shtml
+// Exterior photo: https://you.ctrip.com/travels/hefei196/4008236.html
+// OSM way/333027581 nodes 0–3 bound the game's entry edge. The orientation,
+// proportions and seal lettering are interpretations, not a measured survey.
+function anhuiWall(k,{T,floor,materials}){
+  const box=(x,y,z,...parts)=>k.box(x,y-floor(x,z),z,...parts);
+  // The three other walls follow the skewed footprint, not an axis-aligned
+  // bounding box. Match each collision strip to its own edge, inside the lot.
+  const corners=[[-19.99,0],[-19.01,-36.11],[21.96,-34.60],[19.99,0]];
+  for(let i=0;i<3;i++){
+    const [x,z]=corners[i],[X,Z]=corners[i+1],yaw=Math.atan2(z-Z,X-x);
+    const u=(x+X)/2+.16*Math.sin(yaw),v=(z+Z)/2+.16*Math.cos(yaw),w=Math.hypot(X-x,Z-z);
+    box(u,5.6,v,w,12.6,.32,'#eae9e3',yaw);
+    box(u,11.87,v,w+.42,.24,.92,'#494e51',yaw);
+    box(u,.11,v,w,.8,.38,'#99958c',yaw);
+    k.solid(u,v,w/2,.16,11.9,yaw);
+  }
+  const roof=new T.BufferGeometry();
+  roof.setAttribute('position',new T.Float32BufferAttribute(corners.flatMap(([x,z])=>[x,11.89,z]),3));
+  roof.setIndex([0,2,1,0,3,2]);roof.computeVertexNormals();
+  k.part(roof,materials.shape,0,0,0,1,1,1,'#606565');
+  box(0,7.05,-.17,40,15.5,.34,'#eeede7');
+  box(0,9.12,.21,40,11.36,.42,'#eeede7');
+  for(const s of [-1,1])box(s*12.14,1.37,.21,15.72,4.14,.42,'#eeede7');
+  k.solid(0,-.17,20,.17,14.8);
+  for(const s of [-1,1])k.solid(s*12.14,.21,7.86,.21,14.8);
+  // A single cut-out plaster skin leaves the working building-life portal intact.
+  const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=380;
+  const g=canvas.getContext('2d');
+  const white=g.createLinearGradient(0,0,0,380);
+  for(const [p,c] of [[0,'#c4c1b6'],[.09,'#f4f2ea'],[.79,'#efede7'],[1,'#c6c2b8']])white.addColorStop(p,c);
+  g.fillStyle=white;g.fillRect(0,0,1000,380);
+  let seed=581;
+  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+  for(let i=0;i<550;i++){
+    g.fillStyle='rgba(92,82,60,.024)';g.fillRect(rand()*1000,rand()*230,1+rand()*6,rand()*149);
+  }
+  for(let i=0;i<6000;i++){
+    g.fillStyle=i%2?'#4e494310':'#ffffff40';g.fillRect(rand()*1000,rand()*380,1.5,1);
+  }
+  g.fillStyle='#6b655e';g.fillRect(0,357,1000,23);
+  for(let i=0;i<29;i++){
+    g.fillStyle=i%3?'#96928b':'#a09d96';g.fillRect(i*35,358,34,21);
+  }
+  // A red seal on the right and a recessed dark wood lattice under the eaves.
+  g.strokeStyle=g.fillStyle='#ad6352';g.lineWidth=1.7;g.strokeRect(905,166,32,87);
+  g.font='bold 25px serif';[...'安徽馆'].forEach((ch,i)=>g.fillText(ch,908,191+i*27));
+  g.fillStyle='#452a24';g.fillRect(698,153,125,205);
+  for(let i=0;i<4;i++){
+    const u=701+i*30;
+    g.fillStyle='#823c2b';g.fillRect(u,157,27,194);
+    g.fillStyle='#382d2c';g.fillRect(u+2,160,23,143);
+    g.fillStyle='#9b563a';
+    for(let a=1;a<4;a++)g.fillRect(u+2+a*5.7,160,1.3,143);
+    for(let a=1;a<16;a++)g.fillRect(u+2,160+a*9,23,1.3);
+  }
+  g.clearRect(393,289,214,91);
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  k.plant(new T.MeshStandardMaterial({map,alphaTest:.5,roughness:.95}),0,7.2-floor(0,.43),.43,40,15.2,1,'#ffffff');
+  const tile='#383e43',stone='#92938f';
+  function eave(x,y,w){
+    box(x,y,.32,w,.22,.99,tile);
+    box(x,y+.17,.30,w+.11,.12,1.14,'#5e6262');
+    box(x,y+.29,.28,w,.14,.48,tile);
+    for(const s of [-1,1])box(x+s*(w/2-.04),y+.33,.28,.12,.53,.54,tile,0,0,-s*.37);
+  }
+  for(const [a,b,top] of [[-20,-11,16],[-11,-2,14.8],[-2,3,15.9],[3,14,17.55],[14,20,16.36]]){
+    if(top>14.8)box((a+b)/2,(14.8+top)/2,.08,b-a,top-14.8,.7,'#eeede7');
+    eave((a+b)/2,top,b-a);
+  }
+  for(const [x,y,w,h] of [[10.42,5.1,5,8.2],[0,4.75,8.56,2.62],[13.25,13.58,1.76,1.8]]){
+    for(const s of [-1,1])box(x+s*(w+.27)/2,y,.48,.27,h+.54,.21,stone);
+    box(x,y+h/2+.14,.48,w,.28,.21,stone);
+    if(x===13.25){
+      box(x,y,.45,w,h,.03,'#668395');box(x,y-h/2-.14,.48,w,.28,.21,stone);
+    }else eave(x,y+h/2+.47,w+1.22);
+  }
+  box(0,4.39,.45,4.25,1.9,.03,'#35434a');
+}
+export const huiyuanAnhuiSite={key:'huiyuanAnhuiWall',name:'徽园 · 世博安徽馆（立面推演）',
+  x:-572.2,z:-307.75,yaw:-Math.atan2(23.7,32.2),spawn:[-584.05,-291.65,2.5066],distance:420,build:anhuiWall};
+
 function overlook(k,ctx){
   const {T,root,seated,floor,materials}=ctx;
   const metal='#686e62';
@@ -481,6 +564,7 @@ export function lotusLanding(T,materials,scene,ground,sites,clear,survey){
 
 const locations=[
   westArcadeSite,
+  huiyuanAnhuiSite,
   {key:'arenaHallDoor',name:'奥体中心体育馆 · 连桥观众入口',x:341.10,z:-1967.8,yaw:.194,level:5,spawn:[342.2,-1962.3,-2.948,5],build:arenaPortal},
   {key:'mingzhuFanClass',name:'明珠广场 · 广场扇舞',x:83,z:97,yaw:0,spawn:[83.8,104.7,-3.02],build:fanExercise},
   {key:'mingzhuPigeons',name:'明珠广场 · 池畔鸽群',x:77,z:85.6,yaw:0,spawn:[78.25,91.1,-2.94],build:plazaPigeons},
@@ -500,7 +584,7 @@ export function createLandmarks({runyuanBlocks,estatePaths,T,scene,ground,regist
     root.name=def.name;root.position.set(def.x,base+(def.level??0),def.z);root.rotation.y=def.yaw;
     const world=(x,z)=>[def.x+cs*x+sn*z,def.z-sn*x+cs*z];
     const floor=(x,z)=>ground(...world(x,z))-base;
-    const solid=(x,z,hw,hd,h)=>register(...world(x,z),hw,hd,h,def.level??0,def.yaw);
+    const solid=(x,z,hw,hd,h,angle=0)=>register(...world(x,z),hw,hd,h,def.level??0,def.yaw+angle);
     const k=landmarkKit(T,materials,root,floor,solid);
     const behavior=def.build(k,{T,root,seated,load,makePlate,floor,materials,coachPlayer,enterArena,media,headlights,audio,sit:(x,z,yaw)=>sit(...world(x,z),yaw+def.yaw)})??{};
     k.finish();scene.add(root);root.visible=false;

@@ -57,7 +57,7 @@ export const WALKS = [
   ] },
   { id:'feicui-island',name:'翡翠湖跨岛步行线',radius:8.5,stops:[
     ['feicuiLakePlaza','东岸临水广场'],['feicuiLakeBridge','东岸步行桥'],
-    ['feicuiLakeIsland','湖心岛步道'],['feicuiLakeWest','西岸步行桥'],
+    ['feicuiLakeIsland','琴岛步道'],['feicuiLakeWest','西岸步行桥'],
   ] },
   { id:'qingyuan-campus',name:'从安大地铁站走进磬苑',radius:8.5,stops:[
     ['qingyuanExit3','安大磬苑校区站 3 口'],['qingyuanSouth','磬苑南门'],

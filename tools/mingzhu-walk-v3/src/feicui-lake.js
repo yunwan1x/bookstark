@@ -197,17 +197,43 @@ function pavilion(kit,x,z) {
   kit.bench(x,z-1.6,3.6);
 }
 
-function buildPlaza(T,root,kit,ground,material,mapFill) {
-  const x=-3071,z=1036,rim=radius=>Array.from({length:65},(_,i)=>[x+radius*Math.cos(i*Math.PI/32),z+radius*Math.sin(i*Math.PI/32)]);
-  const outer=rim(13.7),plaza=ringMesh(T,outer,[],(X,Z)=>ground(X,Z)+.107),uv=outer.slice(0,-1).flatMap(([X,Z])=>[X/3.1,Z/3.1]);
-  plaza.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  const mesh=new T.Mesh(plaza,material);
-  mesh.receiveShadow=true;mesh.name='翡翠湖 · 东岸临水圆形广场';root.add(mesh);mapFill('footway',outer,[]);
-  const inlay=new T.MeshStandardMaterial({color:0x7b827e,roughness:.88,side:T.DoubleSide});
-  for(const r of [6.9,12.95]){
-    const band=new T.Mesh(ringMesh(T,rim(r),[rim(r-.19)],(X,Z)=>ground(X,Z)+.113),inlay);
-    band.receiveShadow=true;root.add(band);
+// The game plaza slopes down to the lake. Keep its original 64-sided outline,
+// but follow the bank inside it too. Inlays replace paving instead of hovering
+// above a second triangulation. Stone colours and coursing are an art study.
+export function eastPlazaPaving(ground){
+  const x=-3071,z=1036,positions=[],colors=[],indices=[];
+  const rim=r=>Array.from({length:64},(_,i)=>{
+    const a=i*Math.PI/32,X=x+r*Math.cos(a),Z=z+r*Math.sin(a);
+    return [X,ground(X,Z)+.107,Z];
+  });
+  const stone=[1,.995,.965],border=[.36,.414,.417],trim=[.82,.84,.812];
+  let inner;
+  for(const [radius,tint] of [[2.65,trim],[4.71,stone],[6.71,stone],[6.90,border],
+    [7.1,trim],[9.04,stone],[11,stone],[12.76,stone],[12.95,border],[13.5,trim],[13.7,border]]){
+    const outer=rim(radius),first=positions.length/3;
+    for(const pt of inner?[...inner,...outer]:[[x,ground(x,z)+.107,z],...outer]){
+      positions.push(...pt);colors.push(...tint);
+    }
+    for(let i=0;i<64;i++){
+      const a=first+i,b=first+(i+1)%64;
+      if(inner)indices.push(a,b+64,a+64,a,b,b+64);
+      else indices.push(first,b+1,a+1);
+    }
+    inner=outer;
   }
+  const outer=inner.map(([X,,Z])=>[X,Z]);outer.push(outer[0]);
+  return {x,z,positions,colors,indices,outer};
+}
+
+function buildPlaza(T,root,kit,ground,material,mapFill) {
+  const {x,z,positions:floor,colors,indices:tiles,outer}=eastPlazaPaving(ground);
+  const plaza=new T.BufferGeometry();
+  plaza.setAttribute('position',new T.Float32BufferAttribute(floor,3));
+  plaza.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  plaza.setIndex(tiles);plaza.computeVertexNormals();
+  const paving=shoreMaterial(T,'stone');paving.vertexColors=true;
+  const mesh=new T.Mesh(plaza,paving);
+  mesh.receiveShadow=true;mesh.name='翡翠湖 · 东岸临水圆形广场';root.add(mesh);mapFill('footway',outer,[]);
   kit.cyl(x,.27,z,2.51,.49,2.51,'#8a8579');
   const positions=[],indices=[],base=ground(x,z),segments=56,sides=9;
   for(let i=0;i<=segments;i++){
@@ -232,7 +258,8 @@ function buildPlaza(T,root,kit,ground,material,mapFill) {
   }
   for(let i=-6;i<=6;i++){
     const q=i*.124,X=x-12.75*Math.cos(q),Z=z+12.75*Math.sin(q);
-    kit.box(X,.36,Z,1.60,.65,.83,i%2?'#a3a493':'#b4b09d',q+Math.PI/2);
+    kit.finishBox(material,X,.315,Z,1.56,.56,.78,i%2?'#909c98':'#9ea49e',q+Math.PI/2);
+    kit.finishBox(material,X,.64,Z,1.577,.09,.83,'#e5dfcd',q+Math.PI/2);
     if(i%3===0){kit.cyl(X,.75,Z,.19,.34,.19,'#899184');kit.solid(X,Z,.52,.73,.91);}
   }
   const access=line([[x+11,z],[-3051,1037],[-3023,1039],[-3000,1043],[-2984,1043]]);
@@ -347,8 +374,10 @@ export function feicuiLake(ctx,scene,data,ground,{mapFill,solid}) {
   const wayside=danxiaWayside(ctx,root,ground,solid);
   const trees=[];
   shorePlants(kit,data,trees);playground(kit);campusGate(kit,data.campusGate);
-  boards(kit,-3002,1182,-Math.PI/2,'湖心岛','步行连桥 · 环翠路');
-  boards(kit,-3376,1352,-.48,'西岸步道','步行连桥 · 湖心岛');
+  // Park management confirms the name, not the material or exact bridge names.
+  // https://www.ctdsb.net/c1716_202306/1796596.html
+  boards(kit,-3002,1182,-Math.PI/2,'琴岛','步行连桥 · 环翠路');
+  boards(kit,-3376,1352,-.48,'西岸步道','步行连桥 · 琴岛');
   boards(kit,-2795,325,-.82,'翡翠公园','儿童活动区 · 环湖漫步');
   boards(kit,-3212,1931,Math.PI,'环翠路','湖岸步行道 · 共享单车');
   pavilion(kit,-3240,1273);pavilion(kit,-3218,1914);
@@ -379,7 +408,7 @@ export function feicuiLake(ctx,scene,data,ground,{mapFill,solid}) {
     feicuiLakeNorth:{label:'翡翠公园 · 儿童活动区',pose:[-2782,309.5,2.28]},
     feicuiLakePlaza:{label:'翡翠湖 · 东岸临水广场',pose:[-3056,1045,-2.00]},
     feicuiLakeBridge:{label:'翡翠湖 · 东岸步行桥',pose:[-3007,1178,-1.76]},
-    feicuiLakeIsland:{label:'翡翠湖 · 湖心岛步道',pose:[-3252.3,1285.1,2.36]},
+    feicuiLakeIsland:{label:'翡翠湖 · 琴岛（湖心岛步道）',pose:[-3252.3,1285.1,2.36]},
     feicuiLakeWest:{label:'翡翠湖 · 西岸步行桥',pose:[-3375,1349,1.75]},
     feicuiLakeSouth:{label:'翡翠湖 · 南岸休息亭',pose:[-3209,1924,2.94]},
     feicuiLakeCampus:{label:'合肥工业大学翡翠湖校区 · 西门外',pose:[-2856,1043.7,Math.PI/2]},
