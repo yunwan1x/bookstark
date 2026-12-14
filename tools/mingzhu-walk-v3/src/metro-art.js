@@ -48,6 +48,86 @@ function fanhuaBoard(g,w,h){
  }
 }
 
+// 图书馆站, common hall for 3 and 4. Captioned site photos (图书馆站 and
+// 《开卷有益》): https://www.ahjjw.com.cn/detail/82548.html . The designer
+// calls the stop 祁门路: https://m.thepaper.cn/newsDetail_forward_5336112 .
+// Adapt the timber grid, luminous centre bays and white column wraps to the
+// existing game shell, not a survey. No new gates, openings or blockers.
+function libraryHall(k,wood,lamp){
+ const b=k.finishBox,oak='#c89f73',walnut='#693e2e',paper='#fff9e9';
+ // Line 3 has no underlying ceiling at this stop. Close the full hall,
+ // including the reveals between the slats; keep the lift shaft clear.
+ b(wood,-1,-3.02,0,57.8,.10,14.94,'#493b37');
+ for(let i=0;i<19;i++){
+  const x=-28+i*3;
+  b(wood,x,-3.17,0,2.98,.16,3.42,walnut);
+  b(lamp,x,-3.254,0,1.68,.025,3.21,paper);
+  for(const s of [-1,1]){
+   b(wood,x+s*.91,-3.261,0,.056,.067,3.3,oak);
+   b(wood,x,-3.42,s*3.54,.12,.14,3.86,walnut);
+  }
+ }
+ for(const s of [-1,1]){
+  for(let i=0;i<24;i++){
+   const z=1.82+i*.235,outer=z>5.45;
+   b(wood,-1,outer?-3.91:-3.29,s*z,57.6,.15,.142,i%4===0?'#ae8057':oak);
+  }
+  b(lamp,-1,-3.385,s*1.87,56.8,.04,.096,paper);
+  b(lamp,-1,-4.01,s*6.68,56.8,.038,.135,paper);
+  for(const x of [-23,-15,-7,1,9,17,25]){
+   k.box(x,-5.58,s*4.72,1.018,2.78,.838,'#fffdf6');
+   k.box(x,-4.26,s*4.72,1.04,.065,.86,'#87817c');
+   k.box(x,-6.91,s*4.72,1.037,.17,.86,'#453a32');
+  }
+ }
+}
+
+// Original book-and-landscape motif, not the source artwork or a photo.
+function libraryPrint(g,w,h){
+ g.scale(w/896,h/230);
+ const wash=g.createLinearGradient(0,0,0,230);
+ wash.addColorStop(0,'#edd6ad');wash.addColorStop(1,'#f5e8ca');
+ g.fillStyle=wash;g.fillRect(0,0,896,230);
+ g.fillStyle='#d67a47';g.beginPath();g.arc(701,60,29,0,Math.PI*2);g.fill();
+ for(let i=0;i<4;i++){
+  g.fillStyle=['#d8b37d','#c49360','#906746','#5d4737'][i];
+  g.beginPath();g.moveTo(0,230);
+  for(let x=0;x<=896;x+=7){
+   const hills=25*Math.sin(x/67+i*1.75)+10*Math.cos(x/27+i)+4*Math.sin(x/10);
+   g.lineTo(x,135+i*21+Math.min(1,x/340)*(hills-58*Math.exp(-(((x-548)/138)**2))));
+  }
+  g.lineTo(896,230);g.fill();
+ }
+ for(const s of [-1,1]){
+  g.save();g.translate(531,205);g.scale(s,1);
+  for(let j=0;j<6;j++){
+   const y=-32-11*j;
+   g.fillStyle=j%2?'#fff2d0':'#ce9959';
+   g.beginPath();g.moveTo(0,0);g.bezierCurveTo(48,y,135,y+18,220-14*j,y-10);
+   g.lineTo(219-14*j,y-18);g.bezierCurveTo(135,y+7,48,y-15,0,-4);g.fill();
+  }
+  g.restore();
+ }
+ g.fillStyle='#59372a';g.font='bold 53px serif';g.fillText('开卷有益',51,99);
+ g.fillStyle='#9c462f';g.font='21px sans-serif';g.fillText('图书馆站  ·  主题意绘',55,133);
+}
+
+// https://www.thepaper.cn/newsDetail_forward_16036483 : the two directions
+// do not use the same route. Show the documented relationship, not arrows
+// pointing to fictitious passage mouths in this simplified level.
+function libraryLines(g,w,h){
+ g.scale(w/896,h/230);g.fillStyle='#f8f6ec';g.fillRect(0,0,896,230);
+ g.fillStyle='#312d2a';g.font='bold 64px sans-serif';g.fillText('图书馆',48,108);
+ g.font='23px sans-serif';g.fillText('3 / 4 号线共用站厅',49,155);
+ for(const [i,color] of ['#237a53','#bb5725'].entries()){
+  const y=27+87*i;
+  g.fillStyle=color;g.fillRect(306,y,134,73);
+  g.fillStyle='#ffffff';g.font='bold 35px sans-serif';g.fillText(i?'4 转 3':'3 转 4',325,y+49);
+  g.fillStyle='#312d2a';g.font='bold 36px sans-serif';g.fillText(i?'经换乘专用通道上行':'经共用站厅换乘',468,y+49);
+ }
+ g.fillStyle='#594637';g.fillRect(0,214,896,16);
+}
+
 // The concourse geometry stays in place while the service and station change.
 export function stationArt(T,m,hall){
  let group,last;
@@ -69,13 +149,15 @@ export function stationArt(T,m,hall){
   // Keep the lift, landings and the level-change openings clear. The rails
   // follow the station axis. Only the finish and rib profiles change.
   const prism=mode==='prism',fanhua=name==='繁华大道'&&(line==3||line==7);
+  const library=name==='图书馆'&&(line==3||line==4);
   if(prism)mingzhuVault(k.finishBox,panel,lamp);
+  if(library)libraryHall(k,panel,lamp);
   const rise=(x,z)=>mode==='lake'?.32*Math.cos(.89*z+.15*x):
    mode==='wave'?.25*Math.sin(.64*z+.17*x):
    mode==='book'?.16*(Math.abs(z)%2):mode==='grid'?.02:mode==='arch'?-.011*z*z:
    mode==='fan'?.21*Math.cos(.45*x+.6*Math.abs(z)):.13*Math.cos(x*.38);
   for(const side of [-1,1]){
-   if(!prism)for(let i=0;i<6;i++){
+   if(!prism&&!library)for(let i=0;i<6;i++){
     const z=(i+.48)*side;
     const paint=i%3===0?base:accent;
     for(let j=0;j<Math.ceil(44/pitch);j++){
@@ -116,14 +198,18 @@ export function stationArt(T,m,hall){
    g.fillStyle='#fff';g.font='bold '+h*.30+'px sans-serif';g.fillText(name,w*.05,h*.59,w*.48);
   };
   for(const side of [-1,1]){
-   for(const x of [-23,-15,-7,1,9,17,25]){
+   if(!library)for(const x of [-23,-15,-7,1,9,17,25]){
     k.box(x,-4.48,side*4.72,1.04,.35,.88,prism?'#f3f3ec':color);
     k.box(x,-4.73,side*4.72,1.05,.06,.89,prism?'#e6d3ae':accent);
    }
-   for(const x of [-17,11]){
-    k.face(x,-5.48,side*7.36,8,2.05,fanhua?fanhuaBoard:mural,side>0?Math.PI:0,true,896);
+   // Centre the library displays between the existing columns. Leave the
+   // negative-X ticket kiosk on the opposite wall unobstructed.
+   for(const x of library?[-19,13]:[-17,11]){
+    if(library&&x<0&&side<0)continue;
+    const print=library?(x>0&&side>0?libraryPrint:libraryLines):fanhua?fanhuaBoard:mural;
+    k.face(x,-5.48,side*7.36,8,2.05,print,side>0?Math.PI:0,true,896);
    }
-   if(mode==='grid'||mode==='book')for(let x=-23;x<20;x+=pitch*2)
+   if(!library&&(mode==='grid'||mode==='book'))for(let x=-23;x<20;x+=pitch*2)
     k.finishBox(panel,x,-3.19,side*3,.116,.085,6,mode==='book'?base:'#d0d9e2');
    k.box(0,-9.99,side*3.6,48,.11,.14,color);
    k.box(0,-10.06,side*3.6,48,.04,.14,accent);

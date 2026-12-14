@@ -646,6 +646,10 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
     parkRoad:features.find(row=>row[1]==='nanyan-road-1305650558-0')[5],
     aimView(x,z,yaw){o9=x;s9=z;u9=a9=0;Q=-.064;H('game-toast').hidden=true;m9.clear();__mzResetView(yaw,Q);}});
   for(const [key,spot] of Object.entries(__mzNanyan.views))e9[key]=spot.pose;
+  // OSM node 11164390529 v2 (117.2805106,31.7520769), UTM 50N → (5564.19,3172.86),
+  // is a station centre, NOT an entrance. Fit one game-only shelter behind
+  // the south sidewalk on 南京路 west of 徽州大道 (rim-89905561-38).
+  e9.yaosuMarketMetro=[5540.47,3190.64,-.07255];
   const gatewayRoads=new Set(['luogang-road-1256891254-0','89905563','1256891255']);
   __mzLuogang=luogangPark(ctx,U,luogangMap,K,{mapFill:R,solid:(...box)=>G.push(box),toast:(...args)=>__mzGame.showToast(...args),
     approachRoads:features.filter(row=>row[0]==='road'&&gatewayRoads.has(row[1])),roadDetails,airportLink});
@@ -1033,6 +1037,7 @@ function __mzInitV3() {
   for(const [key,spot] of Object.entries(__mzQingyuan.views))qingyuanPlaces.append(new Option(spot.label,key));
   const nanyanPlaces=document.createElement('optgroup');nanyanPlaces.label='南艳湖与李宁体育园';
   for(const [key,spot] of Object.entries(__mzNanyan.views))nanyanPlaces.append(new Option(spot.label,key));
+  nanyanPlaces.append(new Option('要素大市场站（非真实口号） · 游戏示意入口','yaosuMarketMetro'));
   const luogangPlaces=document.createElement('optgroup');luogangPlaces.label='骆岗公园与原机场';
   for(const [key,spot] of Object.entries(__mzLuogang.views))luogangPlaces.append(new Option(spot.label,key));
   const regionalPlaces=[];
@@ -1168,8 +1173,14 @@ function __mzInitV3() {
   }
   const {features,roadDetails,footEdges}=__mzWalkLayout;
   const arrivals=[...Object.values(e9),...__mzDoors.shops.map(door=>door.arrival)].filter(p=>!p[3]||Math.abs(p[3])<.65);
+  // Target the rendered pedestrian band (8.79 m from this carriageway
+  // centre), not the generic kerb anchor which would cross the cycle track.
+  // Only the short approach planner sees this guide, not the road/OSM graph.
+  const yaosuWalk=['road','yaosu-sidewalk-guide','南京路人行道','footway',0,[[5536,3183.29],[5546,3184.02]]];
+  const footSites=pedestrianLinkSites(e9,__mzDoors,__mzBus.tour);
+  footSites.unshift({key:'yaosuMarketMetro',kind:'transit',name:'要素大市场站（示意）',pose:e9.yaosuMarketMetro,metro:true,priority:true});
   __mzWalkLinks=pedestrianLinks({T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson},
-    U,features,roadDetails,footEdges,pedestrianLinkSites(e9,__mzDoors,__mzBus.tour),{
+    U,features.concat([yaosuWalk]),roadDetails,footEdges,footSites,{
       ground:K,
       open:(x,z)=>cityBounds(x,z,.48)&&footEdges.free(x,z,.12)&&!__mzAtlas.waterAt(x,z)&&__mzDoorClear(x,z,0),
       fixtureClear(x,z,radius){

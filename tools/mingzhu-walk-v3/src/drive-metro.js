@@ -68,9 +68,38 @@ export function metroOperatingStopCount(line,from,to){
  const a=stations?.indexOf(from)??-1,b=stations?.indexOf(to)??-1;
  return a>=0&&b>=0?Math.abs(a-b):null;
 }
+// Public walking references, not extra destinations in the rail graph. The
+// campus has two adjacent stations; never infer a letter from an old number.
+const hfutGuide=new Map([
+ ['大学城北',[
+  {key:'universityNorthStationC',exit:'C',to:'合工大翡翠湖校区北门',short:'合工大北门',
+   source:'https://jjxy.hfut.edu.cn/2024/0702/c9048a305174/page.htm',sourceName:'合工大经院 · 开放日交通'},
+  {key:'universityNorthStationA',exit:'A',to:'铜冠广场2号楼 · 合肥经开富茂国际酒店',short:'铜冠广场',
+   source:'https://ci.hfut.edu.cn/info/1063/16614.htm',sourceName:'合工大计算机与信息学院 · 酒店交通'}
+ ]],
+ ['工大翡翠湖校区',[
+  {key:'hfutStationC',exit:'C',to:'合工大翡翠湖校区东南门',short:'合工大东南门',
+   source:'https://www.amap.com/place/B0FFH4AAQF',sourceName:'高德地图 · 校区东南门'}
+ ]]
+]);
+export function metroWalks(name,term=''){
+ const walks=hfutGuide.get(name);
+ if(!walks)return [];
+ const q=term.replace(/\s/g,'').replace('合肥工业大学','合工大');
+ if(hfutGuide.has(q)&&q!==name)return [];
+ return q?walks.filter(w=>w.to.includes(q)||w.short.includes(q)):walks;
+}
 // Keep published circulation separate from the game's simplified rooms.
 export function auditedStationFlow(name,line){
  const id=String(line);
+ const walks=metroWalks(name);
+ if(id==='3'&&walks.length){
+  const north=name==='大学城北';
+  return {title:name+'站 · '+walks[0].short+'方向',steps:[name+'站下车','按站内导向从 C 口出站','步行往'+walks[0].to],
+   verified:north?'校方交通指引把北门与大学城北站对应。开放日指引从 C 口步行到校；A 口是另一路线，往铜冠广场 2 号楼。':'校方指引从本站去东南门。高德公开门址标注从本站 C 口步行前往。',
+   limit:'只核对地面去向，不代表校门开放。游戏通道长度和直梯位置均为模拟。',
+   source:'https://wlxy.hfut.edu.cn/info/1047/3927.htm',sourceName:'合工大物理学院 · 两站与校门',references:walks};
+ }
  if(name==='繁华大道'&&(id==='3'||id==='7')){
   const other=id==='7'?'3':'7';
   return {title:'3 / 7 号线 · 经站厅换乘',steps:[id+' 号线站台','上行回站厅换乘层',other+' 号线方向通道',other+' 号线站台'],
@@ -84,6 +113,13 @@ export function auditedStationFlow(name,line){
    limit:'游戏目前只做了 1 / 4 号线换乘。5 号线站台与同台换乘只展示已核实的运营资料，不生成传送口。',
    source:'https://m.thepaper.cn/newsDetail_forward_16424685',sourceName:'合肥发布 · 合肥南站换乘指南'};
  }
+ if(name==='图书馆'&&(id==='3'||id==='4')){
+  return {title:'图书馆站 · 3 / 4 号线换乘',
+   steps:id==='3'?['3 号线站台','上至共用站厅','跟随 4 号线方向标识下行']:['4 号线站台','按 3 号线专用换乘通道标识上行','需无障碍通行时走共用站厅直梯'],
+   verified:'合肥轨道的换乘导引确认共用站厅；无障碍换乘经共用站厅乘直梯到对应站台。',
+   limit:'游戏为简化厅。专用通道、闸机、客服及电梯门位没有按实站测绘，不把导引文字当成可走的独立通道。',
+   source:'https://www.thepaper.cn/newsDetail_forward_16036483',sourceName:'合肥轨道 · 4 号线换乘导引'};
+ }
  if(name==='明珠广场'&&id==='7'){
   return {title:'明珠广场站 · 站厅与站台',steps:['街面出入口','站厅：安检、验票','下行至站台','按银杏黄 7 号线方向候车'],
    verified:'官方图可辨虹彩横拱与站台线性灯。开通资料确认无障碍电梯、无障碍卫生间。',
@@ -95,6 +131,12 @@ export function auditedStationFlow(name,line){
    verified:'合肥轨道的游玩导引推荐在合肥大学站从 B 口出站去南艳湖公园。',
    limit:'不把它和南艳湖北站 B 口混为一处；未核公园门位、过街信号和完整无障碍路线。',
    source:'https://weibo.com/2/detail/5348786827954077',sourceName:'合肥轨道交通 · 南艳湖公园导引'};
+ }
+ if(name==='要素大市场'&&id==='7'){
+  return {title:'要素大市场 · 地面与乘降',steps:['徽州大道与南京路口附近思路定位','从游戏示意入口进站','沿站厅导引到 7 号线站台'],
+   verified:'施工方记录了本站与 BRT 出入口的附属连接工程，资料位置为徽州大道与南京路交叉口。',
+   limit:'本作仅实现 7 号线模拟乘降。游戏入口不是现实出口编号，未核实 BRT 现行通行条件，未加入 8 号线换乘。',
+   source:'https://5b2.cscec.com/xwzx/dtxw/202404/3781310.html',sourceName:'中建五局 · 要素大市场站附属工程'};
  }
  if(name==='南艳湖北'&&id==='7'){
   return {title:'南艳湖北站 · 地面接驳区分',steps:['选择站内出口','出站后核对地面公交站名','公告接驳站名：南艳湖北站东'],
@@ -109,6 +151,33 @@ export function metroCoverage(network,line){
  const playable=new Set((network.lines.get(line)??[]).map(s=>s.name));
  return {operating:reference.length,playable:reference.filter(s=>playable.has(s)).length,
   unbuilt:reference.filter(s=>!playable.has(s))};
+}
+// Count executable portal/line pairs, not the presence of a station name.
+// Fully modeled connections, photo evidence and play testing are separate.
+export function metroStationReadiness(network,name){
+ const reference=activeStations.get(name);
+ if(!reference)return null;
+ const model=network.stations.get(name);
+ const lines=(model?.keys?.length?model.lines:[]).map(String)
+   .filter(id=>reference.includes(id)&&network.lines.get(id)?.some(s=>s.name===name));
+ const missing=reference.filter(id=>!lines.includes(id));
+ return {name,lines,missing,operating:reference,partial:lines.length>0&&missing.length>0};
+}
+export function metroDistrictReadiness(network){
+ const stations=[...activeStations.keys()].map(name=>metroStationReadiness(network,name));
+ const lines=metroLineIds.map(id=>{
+  const lineStops=metroReference[id],ready=new Set(stations.filter(x=>x.lines.includes(id)).map(x=>x.name));
+  const pending=lineStops.filter(name=>!ready.has(name)), gaps=[];
+  for(const name of lineStops){
+   if(ready.has(name))continue;
+   const ix=lineStops.indexOf(name),prev=lineStops[ix-1];
+   if(!prev||ready.has(prev))gaps.push([]);
+   gaps.at(-1).push(name);
+  }
+  return {id,operating:lineStops.length,playable:lineStops.length-pending.length,pending,gaps};
+ });
+ return {stations,lines,playable:stations.filter(s=>s.lines.length).length,
+  referenceOnly:stations.filter(s=>!s.lines.length).length,partialTransfers:stations.filter(s=>s.partial).length};
 }
 export function metroNetwork(routes,portals){
  const stations=new Map(),lines=new Map(),terminals=new Map();
@@ -145,7 +214,8 @@ export function metroEntries(network,byKey){
    const text=item.text.replace(/\s/g,'');
    const exit=text.match(/([A-E]\d*|\d+)号?口/)?.[1];
    const label=exit?exit+'口':text.split('·').at(-1).replace(/繁华大道|翡翠路|\d+号线/g,'')||'进站口';
-   byKey.set(key,{...item,station,label,kind:'rail',text:station.title+' · '+label});
+   const walk=metroWalks(station.name).find(w=>w.key===key&&w.exit===exit);
+   byKey.set(key,{...item,station,label,kind:'rail',text:station.title+' · '+label+(walk?' · 往'+walk.short:'')});
   }
  }
 }

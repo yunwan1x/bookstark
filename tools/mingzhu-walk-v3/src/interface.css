@@ -1096,6 +1096,12 @@ body:has(dialog[open],.dock.open,#journal:not([hidden])) #car-radio,.photo-mode 
 .metro-live-body{padding:12px 15px 15px}
 #metro-live-summary,#metro-live-note{font-size:13px;color:#365853;margin:0 0 8px}
 #metro-live-note{margin:9px 0 0}
+#metro-live-coverage{margin:0 0 8px;padding:6px 9px;background:#e5eee9;border-radius:7px;font-size:12px}
+#metro-live-coverage summary{cursor:pointer;font-weight:650}
+#metro-live-coverage p{margin:6px 0;color:#365853}
+#metro-live-coverage-list{list-style:none;padding:0;margin:5px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:4px}
+#metro-live-coverage-list li{display:flex;align-items:center;gap:6px;min-height:23px}
+#metro-live-coverage-list li span:last-child{color:#365853}
 #metro-live-lines{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 10px}
 #metro-live-lines button{font-size:13px;min-height:33px;border-bottom:3px solid var(--metro-color,#385f58)}
 .metro-live-journey,.metro-live-stations-head{display:flex;gap:6px;align-items:center}

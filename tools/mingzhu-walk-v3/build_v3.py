@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.12"
+VERSION = "3.138.13"
 
 
 def replace_once(content, before, after):
@@ -808,9 +808,12 @@ function K(x,z){
         '{name:`南艳湖北`,surface:`nanyanNorthStationD`,keys:[`nanyanNorthStationA`,`nanyanNorthStationB`,`nanyanNorthStationC`,`nanyanNorthStationD`]}',
         'nanyanNorthMetro')
     game = replace_once(game,'keys:[`school168StationA`,`school168StationD`]}],Eb=',
-        'keys:[`school168StationA`,`school168StationD`]},...nanyanMetro],Eb=')
+        '''keys:[`school168StationA`,`school168StationD`]},...nanyanMetro,
+        {name:'要素大市场',surface:'yaosuMarketMetro',keys:['yaosuMarketMetro'],
+         exits:[{key:'yaosuMarketMetro',label:'示意入口',destination:'南京路 · 徽州大道',
+           east:false,z:0,hint:'游戏示意出入口',detail:'游戏乘降入口；不是现实口号或实测门位。'}]}],Eb=''')
     game = replace_once(game,'7:{stops:Tb,times:[16,15,15,13,16,13],terminal:',
-        '7:{stops:Tb,times:[16,15,15,13,16,13,17,15],terminal:')
+        '7:{stops:Tb,times:[16,15,15,13,16,13,17,15,18],terminal:')
     game = replace_once(game,'3:{stops:Eb,times:[16,13,14,17],terminal:',
         '1:{stops:oldTownMetroStops,times:[18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:swanMetroStops,times:[15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},3:{stops:Eb,times:[15,16,13,14,17,15,14],terminal:')
     # PuZhen Line 7 train reference: yellow triangular grab handles.
@@ -2224,7 +2227,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="全图实景化第二轮：徽园外立面、翡翠湖东岸铺装和繁华大道西段路面材质样板。",
+        notes="地铁优先：大学城校门导引、站内真实感及全站可玩验收。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"
