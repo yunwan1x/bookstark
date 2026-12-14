@@ -5,12 +5,18 @@ export const core=-401,front=-162,doors=[90,45,0,-45,-90];
 // Fictional Luogang T2. Only modelled levels belong in the lift. A curb
 // needs BOTH an outside landing and an inside door; 2F has neither here.
 // The prototype's separate 4F check-in frontage is not this 3F deck.
+// The game-scale 4F balcony sits only above the check-in frontage.
+// Keep it off the curb list until a separate 4F landing exists outside.
+export const checkHall={y:21,label:'值机与托运',half:94,start:front+.5,end:-110};
+export const onCheckHall=(x,z,pad=.6)=>Math.abs(x)<checkHall.half-pad&&z>checkHall.start+pad&&z<checkHall.end-pad;
 export const terminalFloors=[
  {y:0,label:'到达与行李',curb:0,exit:'地面交通'},
  {y:6.8,label:'登机与中转'},
- {y:14.2,label:'国内出发与值机',curb:14.18,exit:'出发高架'}
+ {y:14.2,label:'国内出发与值机',curb:14.18,exit:'出发高架'},
+ checkHall
 ];
 export const levels=terminalFloors.map(f=>f.y);
+export const atriumLevels=levels.filter(y=>y!==checkHall.y);
 export const curbs=terminalFloors.filter(f=>f.curb!=null);
 export const frontLabel=f=>(levels.indexOf(f.y)+1)+'F '+f.label;
 export function curbDoors({at,center,axis}){

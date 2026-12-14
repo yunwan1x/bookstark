@@ -40,7 +40,7 @@ export function eastHall(T,k){
 function hall(ctx,root,k,plan,H,solid){
  const {T}=ctx,{center:d,spans,at,yaw}=plan,land=core+front;
  const glass=hubFinish(T,'glass'),base=H(core,d);
- const shell=pivot(T,root,'凤凰翼 · 三层航站楼',core,base,d,pi/2);
+ const shell=pivot(T,root,'凤凰翼 · 骆岗 T2',core,base,d,pi/2);
  terminalShell(ctx,shell);
  // Each pier has its own collision envelope via insideHall. Only the
  // deep centre and front block need static physics bodies.

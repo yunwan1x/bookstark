@@ -1,7 +1,7 @@
 import {applyFinish} from './interior-finishes.js';
 import {landmarkKit} from './landmark-kit.js';
 import {hubFinish,panel,cloud,steel,charcoal} from './hub-kit.js';
-import {rim,forecourt,height,xy,doors,front,fingers,levels,curbs} from './terminal-plan.js';
+import {rim,forecourt,height,xy,doors,front,fingers,levels,curbs,atriumLevels} from './terminal-plan.js';
 const pi=Math.PI,tau=2*pi,ivory='#f7f1df',bronze='#ba8660';
 const daylight='#fffcf2',ice='#a8dce8';
 const N=432,outline=Array.from({length:N+1},(_,i)=>{
@@ -127,7 +127,7 @@ export function terminalShell(ctx,root,v=null){
   }
  }
  if(!inside){k.finish();return;}
- for(const y of levels){
+ for(const y of atriumLevels){
   const r=voidRadius(y),edge=a=>y===levels[2]?upperEdge(a):rim(a);
   sheet('旅客楼板',N,1,(_,t,i)=>{const a=outline[i].angle;return polar(a,r+t*(edge(a)-r),y-.035);},y?'#faf8ed':'#f3f0e8');
   if(!y)continue;
@@ -142,7 +142,7 @@ export function terminalShell(ctx,root,v=null){
    }
   }
  }
- for(const y of levels)for(const r of [33,42,63,71]){
+ for(const y of atriumLevels)for(const r of [33,42,63,71]){
   const ring=y+.003;
   for(let i=0;i<112;i++)k.rod(...polar(i*tau/112,r,ring),...polar((i+1)*tau/112,r,ring),.085,bronze);
  }

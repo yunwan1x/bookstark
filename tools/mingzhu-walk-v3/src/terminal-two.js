@@ -3,11 +3,11 @@ import {airportCabin} from './airport-cabin.js';
 import {airliner} from './airport-aircraft.js';
 import {hallPeople} from './hub-interior.js';
 import {hubFinish,pivot,hubVehicle,cloud} from './hub-kit.js';
-import {core,front,levels,insideHall,doors,insideDoorAt,xy,rim,walkwayAt,carryOnWalkway} from './terminal-plan.js';
+import {core,front,levels,insideHall,doors,checkHall,onCheckHall,insideDoorAt,xy,rim,walkwayAt,carryOnWalkway} from './terminal-plan.js';
 import {terminalShell,voidRadius,upperEdge} from './terminal-shell.js';
-import {floors,lifts,claims,fittings} from './terminal-fitout.js';
+import {floors,lifts,liftsAt,claims,fittings} from './terminal-fitout.js';
 
-const pi=Math.PI,Y=levels[1],Z=levels[2];
+const pi=Math.PI,Y=levels[1],Z=levels[2],F=checkHall.y;
 function gateList(g,s){return [s.gate,s.flight,s.airline.short,s.model,s.destination,g.stage];}
 export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  const site=map.city.airfield,{plan}=site;
@@ -43,6 +43,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  const floor=entry.y??((entry.upper??(entry.index===2))?Z:0);
  function free(x,z,y){
   if(!insideHall(x,z,1.07)||Math.hypot(x,z)<voidRadius(y)+(y?.45:0))return null;
+  if(y===F&&!onCheckHall(x,z))return null;
   if(y===Z&&Math.hypot(x,z)>upperEdge(Math.atan2(x,z))-.52)return null;
   if(walkwayAt(x,z,y)===null)return null;
   if(blocks.some(b=>b.y===y&&Math.abs(x-b.x)<b.w&&Math.abs(z-b.z)<b.d))return null;
@@ -60,7 +61,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   if(p.seated)return ['起身','stand'];
   const door=insideDoorAt(site.entry,p);
   if(door)return ['离开 T2 · '+(door.index+1)+' 号门','exit',door];
-  const lift=lifts.find(([x,z])=>near(x,z-3.35,2.75));
+  const lift=liftsAt(p.y).find(([x,z])=>near(x,z-3.35,2.75));
   if(lift)return ['乘电梯 · 选择楼层','lift',lift];
   for(const sign of [-1,1])for(let i=0;i<2;i++){
    const x=sign*(i?43:36);
@@ -70,9 +71,9 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   const s=gates.find(s=>s.level===p.y&&near(...s.gatePoint,3.49));
   if(s)return [(s.remote?'乘摆渡车 ':'登机 ')+s.gate+' · '+s.destination,'gate',s];
   if(!p.y&&claims.some(x=>Math.abs(x-p.x)<11.73&&near(p.x,-98,2.36)))return ['提取托运行李','bag'];
-  const counter=p.y===Z&&counters.find(s=>near(s.x,s.z,2.6))?.s;
+  const counter=counters.find(s=>s.y===p.y&&near(s.x,s.z,2.6))?.s;
   if(counter)return [pass===counter&&!bag?'托运行李':'值机 '+counter.flight+' · '+counter.destination,'check',counter];
-  if(p.y&&[-70,0,70].some(x=>near(x,-106.7,4.14)))return ['自助值机 · 选择航班','list'];
+  if((p.y===Y||p.y===Z)&&[-70,0,70].some(x=>near(x,-106.7,4.14)))return ['自助值机 · 选择航班','list'];
   if(p.y===Z&&security.some(([x,z])=>near(x,z,3.82)))return ['安检 · 前往登机口','security'];
   const store=p.y===Z&&shops.find(({x,z})=>near(x,z,5));
   if(store)return [store.name+' · 休息','shop',store];
@@ -113,12 +114,14 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   row(head,'b','合肥骆岗   T2   /   '+(lift?'楼层选择':'航班与楼层'));row(head,'button','关闭',()=>{});
   const links=row(dialog,'nav','');
   for(const [i,y]of levels.entries()){
+   if(lift&&!liftsAt(y).includes(lift))continue;
    const button=row(links,'button',(i+1)+'F  '+floors[i],()=>{
     leaveCabin();const [x,z]=lift??lifts[2];
-    walker.place(x,z-4.21,0,0,y);audio.playDoorChime();toast((i+1)+'F   '+floors[i],['行李提取 · 远机位摆渡车','五条指廊 · B01 至 B15','自助值机 · 托运行李 · 安检'][i]);
+    walker.place(x,z-4.21,y===F?pi/2:0,0,y);audio.playDoorChime();toast((i+1)+'F   '+floors[i],['行李提取 · 远机位摆渡车','五条指廊 · B01 至 B15','自助值机 · 托运行李 · 安检','在柜台值机托运，乘电梯至 3F 继续'][i]);
    });
    button.dataset.floor=i+1;button.setAttribute('aria-pressed',String(y===p.y));
   }
+  if(lift&&!liftsAt(F).includes(lift))row(dialog,'p','4F 值机厅请乘前厅电梯。');
   if(!lift){
    row(dialog,'p',pass?'已值机  '+pass.flight+'  ·  '+pass.destination+'  ·  '+pass.gate+(bag?'  ·  托运 '+bag.tag:''):'选择已靠泊的模拟航班，可快捷值机并前往登机口。');
    const list=row(dialog,'section','');
@@ -177,9 +180,10 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  }
  v.finish();
  return {visit:entry,use,quick,terminal:true,orbit(...args){(cabin??walker).orbit(...args);},
-  get airport(){return {stage:waitingBus?'bus':['arrivals','gates','departures'][levels.indexOf(p.y)],floor:levels.indexOf(p.y)+1,pass:pass?.gate,gate:selected?.gate,model:selected?.model,tag:bag?.tag,scanned,people,slots:gates.length,...cabin?.status};},
+  get airport(){return {stage:waitingBus?'bus':['arrivals','gates','departures','checkin'][levels.indexOf(p.y)],floor:levels.indexOf(p.y)+1,pass:pass?.gate,gate:selected?.gate,model:selected?.model,tag:bag?.tag,scanned,people,slots:gates.length,...cabin?.status};},
   get prompt(){return cabin?.prompt??(waitingBus?'取消摆渡':here()?.[0]??'');},
   get detail(){return cabin?.detail??(waitingBus?'前往 '+request.gate+' 远机位 · '+Math.ceil(waitingBus)+' 秒':
+   p.y===F?(pass?pass.flight+(bag?' · 已托运':' · 已值机')+'    乘前厅电梯至 3F':'4F 值机与托运    |    出口请乘前厅电梯至 1F 或 3F'):
    pass?pass.flight+'   '+pass.gate+'   '+pass.destination+(bag?'  ·  '+bag.tag:''):['C 区摆渡车   |   行李提取   |   电梯至 2F 和 3F','五条指廊   |   3F 值机   |   电梯至 1F 地面交通','直行值机与安检   |   2F 登机   |   1F 行李'][levels.indexOf(p.y)]);},
   get mode(){return cabin?.mode??(waitingBus?'机坪摆渡车':'T2   '+(levels.indexOf(p.y)+1)+'F  ·  '+floors[levels.indexOf(p.y)]);},
   get flightCamera(){return cabin?.flightCamera;},get flying(){return !!cabin?.flying;},get flightSound(){return cabin?.flightSound;},
@@ -224,16 +228,25 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   },
   drawMap(g){
    if(cabin){cabin.drawMap(g);return;}
-   const pt=(x,z)=>[98+x*.355,100+z*.355];
+   const upper=p.y===F,{half,start,end}=checkHall;
+   const pt=upper?(x,z)=>[98+x*.94,100+(z-(start+end)/2)*.94]:(x,z)=>[98+x*.355,100+z*.355];
    g.fillStyle='#102832';g.fillRect(0,0,196,196);g.beginPath();
-   for(let i=0;i<=300;i++){
-    const a=i*2*pi/300;g.lineTo(...pt(...xy(a,p.y===Z?upperEdge(a):rim(a))));
+   if(upper){
+    g.fillStyle='#347488';g.fillRect(...pt(-half,start),2*half*.94,(end-start)*.94);
+    for(const c of counters)if(c.y===F){
+     g.fillStyle=pass===c.s?'#ffc354':'#fffde6';g.fillRect(...pt(c.x-3,c.z),6,3);
+    }
+    g.fillStyle='#dfefe8';g.font='12px sans-serif';g.fillText('值机柜台 · 绿色为前厅电梯',12,168);
+   }else{
+    for(let i=0;i<=300;i++){
+     const a=i*2*pi/300;g.lineTo(...pt(...xy(a,p.y===Z?upperEdge(a):rim(a))));
+    }
+    g.fillStyle='#347488';g.fill();g.fillStyle='#102832';g.beginPath();g.arc(98,100,voidRadius(p.y)*.355,0,2*pi);g.fill();
+    for(const s of gates)if(s.level===p.y){
+     const [x,z]=pt(...s.gatePoint);g.fillStyle=pass===s?'#ffc354':'#fffde6';g.fillRect(x-2,z-2,4,4);
+    }
    }
-   g.fillStyle='#347488';g.fill();g.fillStyle='#102832';g.beginPath();g.arc(98,100,voidRadius(p.y)*.355,0,2*pi);g.fill();
-   for(const s of gates)if(s.level===p.y){
-    const [x,z]=pt(...s.gatePoint);g.fillStyle=pass===s?'#ffc354':'#fffde6';g.fillRect(x-2,z-2,4,4);
-   }
-   g.fillStyle='#93e2cd';for(const [x,z]of lifts)g.fillRect(...pt(x,z),3,3);
+   g.fillStyle='#93e2cd';for(const [x,z]of liftsAt(p.y))g.fillRect(...pt(x,z),upper?5:3,upper?5:3);
    g.save();g.translate(...pt(p.x,p.z));g.rotate(-p.yaw);g.fillStyle='#ffcb6d';g.beginPath();g.moveTo(0,6);g.lineTo(-4,-4);g.lineTo(4,-4);g.fill();g.restore();
    g.fillStyle='#fff9ec';g.font='bold 12px sans-serif';g.fillText(this.mode,9,16);
   },

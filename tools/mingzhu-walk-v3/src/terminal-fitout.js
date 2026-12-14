@@ -2,13 +2,15 @@ import {hubFinish,panel,pivot,cloud,steel,charcoal} from './hub-kit.js';
 import {interiorFinish} from './interior-finishes.js';
 import {suitcase} from './airport-boarding.js';
 import {timetable} from './hub-interior.js';
-import {levels,front,fingers,xy,walkway,terminalFloors} from './terminal-plan.js';
+import {levels,front,fingers,xy,walkway,terminalFloors,checkHall,atriumLevels} from './terminal-plan.js';
 import {airlineEmblem} from './airport-aircraft.js';
 
 const pi=Math.PI,blue='#103554',gold='#ffc85f',green='#127061',brass='#ae8151',Y=levels[1],Z=levels[2];
-const colors=[green,blue,'#86442d'];
+const F=checkHall.y,colors=[green,blue,'#86442d','#66462c'];
 export const floors=terminalFloors.map(f=>f.label);
 export const lifts=[[-30,-59],[30,-59],[11,-132],[-69,-96],[69,-96]];
+const frontLifts=[lifts[2]];
+export const liftsAt=y=>y===F?frontLifts:lifts;
 export const claims=[-89,-34,34,89];
 export const stores=['云端咖啡','庐州茶馆','徽州伴手礼','空港书店','旅行便利','贵宾休息室'];
 // Public reference: Beijing Daxing, CAAC AC-158-CA-2025-01, photo A.7.
@@ -77,19 +79,41 @@ export function fittings(v,plan,gates){
   const a=i*pi/12,[x,z]=xy(a,7.19);
   k.box(x,.043,z,i%6?.18:.61,.035,i%6?7:10,gold,a);
  }
+ // White check-in island fascias, smaller than the terminal they reference.
+ // The short slab cannot cover the atrium or hang over the piers.
+ const {half,start,end}=checkHall,depth=end-start,mid=(start+end)/2;
+ const railPane=v.material({color:'#b3d6d8',transparent:true,opacity:.28,depthWrite:false,roughness:.26});
+ k.finishBox(marble,0,F-.25,mid,2*half,.5,depth,cloud);
+ for(const x of [-half,0,half]){
+  const z=x?mid:end,w=x ? .12 : 2*half,d=x?depth:.12;
+  k.finishBox(railPane,x,F+.57,z,w,1.16,d,cloud);
+  k.box(x,F+1.17,z,w,.105,d,brass);
+  k.box(x,F-.27,z,w+.02,.54,d+.02,cloud);
+ }
+ // Fill the short gap between the 3F shaft and the new soffit.
+ k.box(lifts[2][0],F-.625,lifts[2][1],5.38,.25,4.58,steel);
+ for(const x of [-63.3,-20.3,20.3,63.3]){
+  k.box(x,F+3.89,-117.5,17.24,1.46,1.02,cloud);
+  k.box(x,F+3.19,-118.03,17.18,.08,.06,gold);
+ }
+ // Low sill along the glazed frontage; no exterior platform here yet.
+ k.box(0,F+.29,start+.05,2*half,.58,.22,steel);
+ k.box(0,F+.61,start+.05,2*half,.07,.24,brass);
+ sign(0,F+4.2,start,19,'4F   值机与托运','出口请乘前厅电梯至 1F 或 3F',colors[3],0);
  for(const y of levels){
-  for(let z=-156;z< -34;z+=4){
-   for(const u of [-11,11])k.box(u,y+.007,z,.2,.023,3.61,brass);
+  for(let z=-156;z<(y===F?end-1:-34);z+=4){
+   for(const u of y===F?[-7,7]:[-11,11])k.box(u,y+.007,z,.2,.023,3.61,brass);
    k.box(0,y+.006,z,z< -80?174:98,.018,.031,'#c3b7a8');
   }
-  for(const x of [-90,-45,0,45,90])sign(x,y+4.86,-149,13.7,(levels.indexOf(y)+1)+'F    '+floors[levels.indexOf(y)],y===Y?'↑  中央大厅    |    电梯至 1F 地面交通':y===Z?'↑  国内值机    |    ↓  出发高架':'↑  中央大厅    |    ↓  地面交通',colors[levels.indexOf(y)]);
-  for(const [x,z]of lifts){
+  if(y!==F)for(const x of [-90,-45,0,45,90])sign(x,y+4.86,-149,13.7,(levels.indexOf(y)+1)+'F    '+floors[levels.indexOf(y)],y===Y?'↑  中央大厅    |    电梯至 1F 地面交通':y===Z?'↑  国内值机    |    ↓  出发高架':'↑  中央大厅    |    ↓  地面交通',colors[levels.indexOf(y)]);
+  for(const [x,z]of liftsAt(y)){
    k.finishBox(glass,x,y+3.03,z,5.4,6.05,4.6,steel);
    k.finishBox(metal,x,y+2.09,z-2.31,3.72,4.18,.071,'#bec7c2');k.box(x,y+1.9,z-2.36,.09,3.8,.12,charcoal);
    k.box(x+2.24,y+1.54,z-2.37,.31,.71,.12,blue);
-   sign(x,y+4.76,z-2.51,5.5,'⇅  电梯    '+(levels.indexOf(y)+1)+'F','1 到达   2 登机   3 出发',colors[levels.indexOf(y)]);
+   sign(x,y+4.76,z-2.51,5.5,'⇅  电梯    '+(levels.indexOf(y)+1)+'F',x===lifts[2][0]?'1 到达  2 登机  3 出发  4 值机':'1 到达   2 登机   3 出发',colors[levels.indexOf(y)]);
    block(x,z,5.4,4.61,y);
   }
+  if(y===F)continue;
   for(const side of [-1,1]){
    const x=side*18;
    sign(x,y+4.36,-44,13,y===Z?'↓ 安检后到 2F':y?'←  B01 — B15  →':'↑  C01 / C02','中央庭院  ·  CENTRAL COURT',colors[levels.indexOf(y)]);
@@ -122,19 +146,23 @@ export function fittings(v,plan,gates){
    }
   }
  }
- for(const [j,s] of gates.entries()){
+ function desk(j,s,y){
   const x=(j<9?-1:1)*(16+8.6*(j%9)),z=-118;
-  counters.push({x,z:z-1.68,s});
-  k.finishBox(counter,x,Z+.58,z,4.56,1.16,1.16,s.accent);k.finishBox(marble,x,Z+1.23,z,4.66,.11,1.27,cloud);
-  k.finishBox(conveyor,x-2.85,Z+.275,z,1.33,.55,2.4,charcoal);
-  k.box(x+.86,Z+1.52,z-.19,.81,.52,.108,charcoal);
-  k.box(x,Z+2.36,z+.53,.151,4.73,.146,steel);
-  k.face(x,Z+3.17,z+.425,5.78,1.78,(g,w,h)=>{
+  counters.push({x,z:z-1.68,s,y});
+  k.finishBox(counter,x,y+.58,z,4.56,1.16,1.16,s.accent);k.finishBox(marble,x,y+1.23,z,4.66,.11,1.27,cloud);
+  k.finishBox(conveyor,x-2.85,y+.275,z,1.33,.55,2.4,charcoal);
+  k.box(x+.86,y+1.52,z-.19,.81,.52,.108,charcoal);
+  k.box(x,y+2.36,z+.53,.151,4.73,.146,steel);
+  k.face(x,y+(y===F?3.88:3.17),z+(y===F?-.035:.425),5.78,y===F?1.27:1.78,(g,w,h)=>{
    panel(s.gate+'    '+s.airline.short,s.flight+'  /  '+s.destination,s.airline.stripe)(g,w,h);
    airlineEmblem(g,s.airline,w*.12,h*.32,h*.45);
   },pi,true,384);
-  block(x-.51,z,5.91,1.34,Z);
-  lanes.push({x,count:3,level:Z,pose:(t,i)=>({x:x+.56,z:z-2.37-1.35*i,h:0,s:0,y:Z})});
+  block(x-.51,z,y===F?6.18:5.91,y===F?2.4:1.34,y);
+  lanes.push({x,count:3,level:y,pose:(t,i)=>({x:x+.56,z:z-2.37-1.35*i,h:0,s:0,y})});
+ }
+ for(const [j,s] of gates.entries()){
+  desk(j,s,Z);
+  if([0,1,5,6].includes(j%9))desk(j,s,F);
  }
  for(const side of [-1,1]){
   for(let j=0;j<5;j++){
@@ -166,9 +194,6 @@ export function fittings(v,plan,gates){
    return {x,z,h:a+dir*pi/2,s:.84,y:Z};
   }});
  }
- // The facade glass has an opaque skyline print. Use one shared transparent
- // pane material for all five piers; venueScene disposes it on exit.
- const railPane=v.material({color:'#b3d6d8',transparent:true,opacity:.28,depthWrite:false,roughness:.26});
  for(const f of fingers){
   const a=f.a,seq=gates.filter(g=>g.wing===f.i);
   const [x,z]=xy(a,79);sign(x,Y+5.3,z,14,f.label+'    '+seq[0].gate+' – '+seq.at(-1).gate,'↑    BOARDING    登机口',blue,a+pi);
@@ -199,7 +224,7 @@ export function fittings(v,plan,gates){
    const b=pivot(T,v.root,'行李箱');suitcase(v.kit(b),0,0,0,['#337283','#b45343','#236754','#464451'][j%4]);belts.push({b,x,j});
   }
  }
- for(const y of levels)for(const x of [-91,-51,-5,5,51,91]){
+ for(const y of atriumLevels)for(const x of [-91,-51,-5,5,51,91]){
   lanes.push({x,level:y,count:5,pose(t,j){
    const forward=j%2===0,z=((t*1.24+8.6*j)%43);
    return {x:x+(forward?.73:-.98),z:forward?z-159:-117-z,h:forward?0:pi,s:1,y};
