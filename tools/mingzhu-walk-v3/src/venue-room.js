@@ -47,7 +47,7 @@ export const venues=[
   ['qingyuanGym','安徽大学磬苑体育馆','gym','训练大厅','球场与运动器材'],
   ['nanyanLibrary','南艳湖悦书房','reading','湖畔阅览室','文学馆、绘本馆与亲子共读'],
   ['nanyanPool','李宁体育园游泳馆','pool','标准池与戏水池','50 米泳道 · 家庭等候区'],
-  ['luogangTerminalDoor','骆岗机场候机大厅','airport','国内出发','值机 · 乘机观景 · 驾驶飞机'],
+  ['luogangTerminalDoor','骆岗旧航站楼','airport','城市建设馆','航空科普展陈 · 模拟乘机与驾驶'],
   ['southRailNorthDoor','合肥南站北进站口','rail','铁路站房','候车厅、站台、地铁换乘'],
   ['southRailSouthDoor','合肥南站南进站口','rail','铁路站房','候车厅、站台、地铁换乘'],
   ['oldTownLi','李鸿章故居','oldTownVisit','江淮民居展','前厅、福寿堂、走马楼与东院展陈'],

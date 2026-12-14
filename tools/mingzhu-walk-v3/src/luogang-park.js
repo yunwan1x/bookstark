@@ -7,7 +7,7 @@ import {actor,walk} from './daily-life.js';
 import {pathLine,pathStrip} from './feicui-lake.js';
 import {extendedRunway} from './airport-flight.js';
 import {airportWorld,eastHall} from './airfield.js';
-import {landmarkKit,printBoard} from './landmark-kit.js';
+import {landmarkKit,printBoard,printMarquee} from './landmark-kit.js';
 import {inLuogangPark,luogangShore,luogangWater} from './luogang-terrain.js';
 import {ringMesh} from './swan-lake.js';
 
@@ -20,7 +20,7 @@ const launch={x:7473.6,z:201.5,yaw:.82};
 const landscape=[
   [6451,-963,.78,'梦想大草坪','沿跑道向东南　航站楼 · 信标台'],
   [6820,-896,-2.6,'环翠湖','园博展园 · 湖畔步道'],
-  [7619,-25,-3.05,'旧航站楼','国内出发 · 航空展厅'],
+  [7619,-25,-3.05,'旧航站楼','城市建设馆 · 航空科普馆'],
   [7459,513,-1.59,'全向信标台','沿步道通往草坪与南入口'],
   [7855,-279,1.15,'海棠湾','园博小镇 · 临水步道'],
   [8367,1090,-2.34,'南入口','沿中轴向西北　信标台 · 航站楼'],
@@ -133,19 +133,19 @@ function places(ctx,scene,ground,map,solid){
   entrance.box(0,12.01,-27.67,15.34,2.25,.26,'#d3d0bd');
   entrance.face(0,12.01,-27.525,15.2,2.18,(g,w,h)=>{
     g.fillStyle='#d3d0bd';g.fillRect(0,0,w,h);g.font=`bold ${Math.round(h*.85)}px sans-serif`;
-    g.fillStyle='#52605f';g.textAlign='center';g.textBaseline='middle';g.fillText('合　肥',w/2,h*.51);
+    g.fillStyle='#52605f';g.textAlign='center';g.textBaseline='middle';g.fillText('合　肥',w/2,h*.51,w*.365);
   },0,false,384);
-  entrance.face(0,4.53,-20.27,14,.79,printBoard({tag:'骆岗机场',title:'国内出发　·　候机大厅',color:'#355857'}),0,true,512);
+  entrance.face(0,4.53,-20.27,14,.79,printMarquee({tag:'骆岗公园',title:'合肥城市建设馆',sub:'旧航站楼',color:'#355857'},14/.79),0,true,512);
   for(const x of [-10,-6.6,-3.3,0,3.3,6.6,10])entrance.box(x,4.14,-23,.54,.022,.14,'#eedcaf');
   for(let i=-11;i<=11;i++)if(Math.abs(i)>1)entrance.cyl(i*3.35,.51,-12.2,.18,.91,.18,'#737e79');
   for(const x of [-38,46]){entrance.bench(x,-12.5,3.73);entrance.planter(x,-16,8.4,2.3,x);}
-  // Visible departure doors beneath the portico, aligned to the walk-through trigger.
+  // Museum doors beneath the portico, aligned to the walk-through trigger.
   entrance.box(0,2.01,-25.1,13.6,4,.34,'#354959');
   for(let i=-3;i<=3;i++){
     entrance.box(i*1.86,1.61,-24.91,1.79,3.08,.08,i?'#627e8a':'#1b3344');
     entrance.box(i*1.86,1.21,-24.858,1.79,.096,.016,'#b4d9dc');
   }
-  entrance.face(0,3.55,-24.88,6.8,.74,printBoard({tag:'出发',title:'候机厅　↑　A01 – A03',color:'#184862'}),0,true,512);
+  entrance.face(0,3.55,-24.88,6.8,.74,printMarquee({tag:'展陈',title:'航空科普馆',sub:'模拟候机',color:'#184862'},6.8/.74),0,true,512);
   for(let i=0;i<9;i++)for(const d of [-1,1])entrance.box(d*.19,.184,-6.5-1.94*i,.12,.022,.53,'#f7df92',-d*.78);
   eastHall(T,entrance);entrance.finish();
 
@@ -431,7 +431,7 @@ export function luogangPark(ctx,scene,map,ground,{mapFill,solid,toast,approachRo
     ...airfield.views,...entrance.views,...runwayViews,
     luogangApron:apronShow.views.luogangApronCZ,...apronShow.views,luogangHangar:hangar.view,
     luogangLawn:{label:'梦想大草坪 · 老跑道北端',pose:[6443,-949,.80]},
-    luogangTerminal:{label:'骆岗机场 · 航站楼出发入口',pose:[7616.49,-43.46,.087+Math.PI]},
+    luogangTerminal:{label:'骆岗公园 · 旧航站楼门廊',pose:[7616.49,-43.46,.087+Math.PI]},
     luogangBeacon:{label:'全向信标台 · 塔前广场',pose:[7528,568,-2.09]},
     luogangKites:{label:'梦想大草坪 · 放风筝',pose:[launch.x-1.05,launch.z,2.32]},
     luogangBegonia:{label:'海棠湾 · 湖边步道',pose:bay.pose},

@@ -24,7 +24,7 @@ function arcRoof(k,T,x,z,width,depth,base,yaw=0,panels=24){
   if(i%3===1)k.finishBox(hubFinish(T,'glass'),x+c*u,y+.41,z-s*u,w*.46,.17,depth*.72,steel,yaw,0,slope);
  }
 }
-// Original public entrance, now the museum and east concourse of T1.
+// Keep the original hall’s “合肥” lettering clear of the game concourse.
 export function eastHall(T,k){
  const glass=hubFinish(T,'glass');
  for(let i=-14;i<=14;i++){
@@ -32,11 +32,10 @@ export function eastHall(T,k){
   k.finishBox(glass,x,14.75,-29.1,6.21,8.6,.4,cloud);
   k.box(x-3.09,14.5,-28.8,.19,9.43,.48,steel);
   if(Math.abs(i)>2)k.finishBox(glass,x,5.47,-29.38,6.16,10.7,.27,cloud);
-  if(i%4===0)for(const side of [-1,1])k.rod(x,5,-24,x+side*5,17.7,-24,.27,cloud);
+  if(i!==0&&i%4===0)for(const side of [-1,1])k.rod(x,5,-24,x+side*5,17.7,-24,.27,cloud);
  }
  k.box(0,18.98,-29,187,.42,1.25,cloud);
  arcRoof(k,T,0,-51,201,70,20.4,0,32);
- k.face(0,15.05,-27.35,53,4.87,panel('合肥骆岗    T1','HEFEI LUOGANG    •    东航站楼    A01 — A03','#164562'),0,true,1024);
 }
 function hall(ctx,root,k,plan,H,solid){
  const {T}=ctx,{center:d,spans,at,yaw}=plan,land=core+front;

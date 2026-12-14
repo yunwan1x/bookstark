@@ -12,12 +12,14 @@ import {arrivingPeople,tactileStrip,transitBoard} from './transit-frontage.js';
 const bounds=[-20.2,-18.6,20.2,21.0];
 const displays=[
   {x:-12.6,z:8.0,label:'切换机场与公园地图'},
-  {x:0,z:-3.05,label:'聆听航站楼故事'},
+  {x:0,z:.40,label:'聆听航站楼故事'}, // In front of the model plinth, not inside its collision box.
   {x:13.4,z:-2.7,label:'翻阅旧航班牌'},
 ];
 
+// Old hall exhibit, not the fictional terminal: https://www.ctnews.com.cn/chanye/m/content/2026-03/26/content_185397.html
 function airportMap(g,w,h,map,modern){
   g.fillStyle='#1d383f';g.fillRect(0,0,w,h);
+  const runway=map.originalRunway??map.runway; // Shared flight map extends the runway for gameplay.
   const scale=Math.min((w-85)/2640,(h-77)/2690),ox=w*.49-7440*scale,oz=h*.52-(-140)*scale;
   function trace(points,fill,width=0){
     g.beginPath();points.forEach(([x,z],i)=>g[i?'lineTo':'moveTo'](x*scale+ox,z*scale+oz));
@@ -30,21 +32,21 @@ function airportMap(g,w,h,map,modern){
     for(const ring of Object.values(map.water))trace(ring,'#79afb5');
     for(const [,type,path] of Object.values(map.trails))if(type!=='steps')trace(path,'#c3c2a3',.58);
   }else{
-    trace(map.runway,'#b6b5a4',12);
-    trace(map.runway,'#ece0b4',1.25);
+    trace(runway,'#b6b5a4',12);
+    trace(runway,'#ece0b4',1.25);
   }
   trace(map.terminal,'#e0c787');
   g.fillStyle='#eee8d7';g.font='bold '+Math.round(w*.042)+'px sans-serif';
-  g.fillText(modern?'园博公园 · 2023':'机场与航站楼',w*.045,h*.13);
+  g.fillText(modern?'骆岗公园 · 园博园':'原骆岗机场',w*.045,h*.13);
   g.font=Math.round(w*.026)+'px sans-serif';g.fillText('旧航站楼',7610*scale+ox+10,(-102)*scale+oz-12);
   if(modern){
     trace(map.hangar,'#e0c787');
     g.fillText('大机库',map.hangar[4][0]*scale+ox-16,map.hangar[4][1]*scale+oz+21);
     g.fillText('全向信标台',map.beacon[0]*scale+ox-63,map.beacon[1]*scale+oz+19);
   }else{
-    for(const [i,p] of map.runway.entries())g.fillText(i?'32':'14',p[0]*scale+ox+11,p[1]*scale+oz+2);
+    for(const [i,p] of runway.entries())g.fillText(i?'32':'14',p[0]*scale+ox+11,p[1]*scale+oz+2);
   }
-  g.fillText(modern?'保留老跑道的公园中轴':'按遗留中轴复原的机场示意',w*.045,h*.945);
+  g.fillText(modern?'公园示意 · 梦想大草坪与健身步道':'旧机场示意 · 原跑道与航站楼',w*.045,h*.945);
 }
 
 export function luogangTerminal(T,materials,entry,makePerson,audio,map,wallet){
@@ -208,8 +210,8 @@ export function luogangTerminal(T,materials,entry,makePerson,audio,map,wallet){
     if(!item)return !outside();
     if(item===displays[0]){
       modern=!modern;showMap((g,w,h)=>airportMap(g,w,h,map,modern));
-      toast(modern?'园博公园':'机场时期',modern?'跑道成为草坪，园路通往展园和海棠湾。':'长直线是机场跑道，东侧是旧航站楼。');
-    }else if(item===displays[1])toast('机场的最后一班','2013 年骆岗机场关闭，十年后公园开放。老跑道成了公园里的梦想大草坪。');
+      toast(modern?'骆岗公园':'机场时期',modern?'沿老跑道可以走健身步道，原停机坪改成了生态草坪。':'图中长直线是原跑道，东侧是旧航站楼。');
+    }else if(item===displays[1])toast('从机场到公园','2013 年老机场停航，2023 年公园开放。旧航站楼保留了“合肥”二字，楼内有城市建设馆和航空科普馆。');
     else{page=(page+1)%flightPages.length;showFlights(departures(flightPages[page]));toast('旧航班牌','已翻到下一页。');}
     audio.playDoorChime();return true;
   }
@@ -227,7 +229,7 @@ export function luogangTerminal(T,materials,entry,makePerson,audio,map,wallet){
       if(cabin){cabin.dispose();cabin=null;activeGate=null;}
       loungeSeat=null;
       walker.place(gate.x,gate.z-.99,0);
-      toast('国内候机厅 · '+gate.airline.gate,'沿候机厅步行可换登机口，或选择乘机、驾驶。');
+      toast('模拟候机厅 · '+gate.airline.gate,'沿候机厅步行可换登机口，或选择乘机、驾驶。');
       return;
     }
     if(!cabin){
@@ -250,10 +252,10 @@ export function luogangTerminal(T,materials,entry,makePerson,audio,map,wallet){
     orbit(...args){(cabin??walker).orbit(...args);},
     positionAt(...args){if(cabin)cabin.positionAt(...args);else{loungeSeat=null;walker.place(...args);}},
     get position(){return cabin?cabin.position:walker.position;},get prompt(){return prompt();},
-    get mode(){return cabin?.mode??(inArrivals()?'旧航站楼 · 模拟到达':inLounge()?'旧航站楼 · 国内候机厅':'旧航站楼 · 国内出发');},
+    get mode(){return cabin?.mode??(inArrivals()?'旧航站楼 · 模拟到达':inLounge()?'旧航站楼 · 模拟候机':'旧航站楼 · 城市建设馆');},
     get detail(){return cabin?.detail??(inArrivals()?'01 行李转盘。沿黄色等候线核对行李牌。':cafeRegister()||cafePickup()?boarding.cafe.detail:loungeSeat?'F 离座，W 起身。':inLounge()?
       'A01 南航　·　A02 东航　·　A03 国航。靠近登机口按 F。':
-      (pass?pass.flight+'　'+pass.destination+'　登机口 '+pass.airline.gate+'　→':'可在正前方值机，沿右侧通道前往 A01–A03。'));},
+      (pass?pass.flight+'　'+pass.destination+'　登机口 '+pass.airline.gate+'　→':'左侧看新旧地图，右侧可体验模拟值机与候机。'));},
     get status(){return {modern,page};},
     get airport(){return {gate:activeGate?.airline.gate??null,code:activeGate?.airline.code??null,pass:pass?.airline.gate??null,
       stage:inArrivals()?'arrivals':inLounge()?'lounge':'terminal',seat:!!loungeSeat,terminal:boarding.status,

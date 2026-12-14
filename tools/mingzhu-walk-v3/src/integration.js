@@ -1130,7 +1130,9 @@ function __mzInitV3() {
     const key=entry.shop?'visit-'+entry.key:entry.key;
     e9[key]=__mzDoors.destinations.get(key);
     const group=key==='visit-runyuanStudy'?residential:key.startsWith('visit-qingyuan')?qingyuanPlaces:key.startsWith('visit-culture')?culturePlaces:key.startsWith('visit-hechai')?hechaiPlaces:key.startsWith('visit-nanyan')?nanyanPlaces:key.startsWith('visit-luogang')?luogangPlaces:key.startsWith('visit-south')?southPlaces:key.startsWith('visit-oldTown')?oldPlaces:venuesGroup;
-    group.append(new Option(entry.name+(entry.kind==='okk'?' · 改造方案入口':entry.simulated?' · 游戏展厅入口':' · 步行入口'),key));
+    const option=new Option(entry.name+(entry.kind==='okk'?' · 改造方案入口':entry.simulated?' · 游戏展厅入口':' · 步行入口'),key);
+    if(key==='visit-luogangTerminalDoor')option.dataset.alias='骆岗机场候机大厅 合肥城市建设馆 航空科普馆';
+    group.append(option);
   }
   const oldShops=__mzDoors.shops.filter(p=>p.x>5850&&p.x<6700&&p.z< -9447&&p.z> -9690);
   for(const s of oldShops.filter((s,i)=>i%6===0).slice(0,6)){
@@ -1987,7 +1989,7 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
   H('air-links').hidden=true;
   __mzHailButton();
   const entry=__mzMetroDoor();
-  __mzShowAction(__mzHitch?'下车':entry?(entry.viaLift?'直梯进站 · ':'扶梯进站 · ')+entry.name:__mzAccessOnFoot()&&__mzAtTerminal()?'进入候机大厅':actionPrompt);
+  __mzShowAction(__mzHitch?'下车':entry?(entry.viaLift?'直梯进站 · ':'扶梯进站 · ')+entry.name:__mzAccessOnFoot()&&__mzAtTerminal()?'进入'+__mzTerminalDoor.name:actionPrompt);
   if(__mzHitch){P9.visible=false;__mzShadow.visible=false;}
   H('touch-controls').toggleAttribute('data-taxi-passenger',__mzTaxi.aboard||!!__mzHitch);
   if (!__mzAmbientSite || time >= __mzAmbientSite.at || __mzAmbientSite.key !== w9) {
