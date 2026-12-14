@@ -280,9 +280,10 @@ import {busDriver,busPreset} from './bus-driver.js';
     game = replace_once(game,'return n.json()}async function mxt','return loadMap(await n.json())}async function mxt')
     game = "import {loadMap} from './map-paths.js';\n" + game
     game = externalize_textures(game)
-    # The west gate's photographed English lintel differs from the square's map name.
-    game = replace_once(game, 'n(`MINGZHU SQUARE`,t,a+5.43,i,6.06,.32,o',
-                              'n(`MINGZHU GARDEN`,t,a+5.43,i,6.06,.32,o')
+    # The west gate uses the atlas face in landmarks.js. Suppress the old
+    # projected lettering so it cannot clip into or double up on the stone.
+    game = replace_once(game, 'for(let e of[-1,1]){let[t,i]=zl(-2.02,6.58+e*1.84)',
+                              'if(false)for(let e of[-1,1]){let[t,i]=zl(-2.02,6.58+e*1.84)')
     # Keep cheap, merged distant proxies. Detailed bodies share the existing plate,
     # lamp, wheel and articulated door contracts with the traffic actors.
     game = replace_once(game,'function wfe(e=3311710)', '''function commercialKit(){

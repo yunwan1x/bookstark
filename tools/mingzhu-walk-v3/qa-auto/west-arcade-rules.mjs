@@ -23,7 +23,8 @@ test('park view reuses the surveyed gate frame and faces the existing opening',(
 
 test('park-side pair preserves a 6 m clear passage; six existing lights share one atlas',()=>{
   const solids=[],panels=[],parts=[],canvases=[];
-  const g={fillRect(){},beginPath(){},arc(){},fill(){}};
+  const text=[];
+  const g={fillText(v){text.push(v);},fillRect(){},beginPath(){},arc(){},fill(){}};
   const T={CanvasTexture:class{constructor(canvas){this.image=canvas;}},MeshStandardMaterial:class{constructor(spec){Object.assign(this,spec);}}};
   const k={solid:(...args)=>solids.push(args),box:(...args)=>parts.push(args),cyl:(...args)=>parts.push(args),plant:(...args)=>panels.push(args)};
   const previous=globalThis.document;
@@ -31,15 +32,18 @@ test('park-side pair preserves a 6 m clear passage; six existing lights share on
     globalThis.document={createElement:type=>{assert.equal(type,'canvas');const canvas={getContext:()=>g};canvases.push(canvas);return canvas;}};
     const behavior=site.build(k,{T});
     assert.equal(solids.length,2);assert(solids.every(([x,z,hx])=>Math.abs(x+2.02)-hx>3&&z>6.58));
-    assert.equal(panels.length,12);assert.equal(canvases.length,1);
-    assert(canvases[0].width*canvases[0].height<=32768);
-    assert.equal(new Set(panels.map(([m])=>m)).size,1);
+    assert.equal(panels.length,14);assert.equal(canvases.length,2);
+    assert(canvases[0].width*canvases[0].height<=98304);
+    assert(canvases[1].width*canvases[1].height<=32768);
+    assert.deepEqual(text,['明　珠　广　场','MINGZHU GARDEN']);
+    assert.equal(new Set(panels.slice(0,2).map(([m])=>m)).size,1);
+    assert.equal(new Set(panels.slice(2).map(([m])=>m)).size,1);
     assert(parts.length<60);
     const posts=[[-6.38,13.62],[2.04,14.23],[-6.43,26.9],[1.12,27.38],[-6.71,48.3],[.09,49]];
     for(const [x,z] of posts){
       assert.equal(panels.filter(([,px,,pz])=>px===x&&Math.abs(Math.abs(pz-z)-.164)<1e-7).length,2);
     }
-    const shade=panels[0][0];
+    const shade=panels[2][0];
     behavior.update(0,0,10,'night');const night=shade.emissiveIntensity;
     behavior.update(0,0,10,'day');assert(shade.emissiveIntensity<night);
   }finally{

@@ -59,7 +59,7 @@ try{
  if(process.env.MZ_RING_SCENES==='1'){
   for(const [key,label] of [
    ['mingzhuWestArcade','03-明珠广场西石门'],
-   ['under-1209430390','04-繁华大道向西下穿金寨路'],
+   ['under-1209430390','04-繁华大道下穿地面接近段'],
    ['nanyanSpringField','05-南艳湖西岸春季花田'],
   ]){
    if(key==='nanyanSpringField'){

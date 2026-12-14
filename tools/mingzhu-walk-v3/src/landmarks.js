@@ -329,6 +329,18 @@ function westArcade(k,{T}){
       [5.078,8.87,8.46,.066,light],[5.995,8.80,8.42,.055,reveal]]){
     k.box(-2.02,height,depth,span,h,.15,color);
   }
+  // Both faces reuse a single transparent text sprite instead of projecting
+  // the base glyphs into uneven geometry. A small air gap clears the stone.
+  const plate=document.createElement('canvas');plate.width=768;plate.height=128;
+  const ink=plate.getContext('2d');
+  ink.textAlign='center';ink.textBaseline='middle';ink.fillStyle='#66533b';
+  ink.font='700 56px "Noto Sans CJK SC",sans-serif';
+  ink.fillText('明　珠　广　场',384,37,710);
+  ink.font='700 37px serif';ink.fillText('MINGZHU GARDEN',384,96,710);
+  const glyphs=new T.CanvasTexture(plate);glyphs.colorSpace=T.SRGBColorSpace;
+  glyphs.anisotropy=4;
+  const inscription=new T.MeshStandardMaterial({map:glyphs,alphaTest:.42,roughness:.82});
+  for(const side of [-1,1])k.plant(inscription,-2.02,5.63,6.58+side*1.97,6.2,.72,1,'#ffffff',side<0?Math.PI:0);
   // Each side of the avenue already has three registered lights in v2.
   // Sleeve those exact posts, with one atlas and one material for all panels.
   const canvas=document.createElement('canvas');canvas.width=64;canvas.height=512;
