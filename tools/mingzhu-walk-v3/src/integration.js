@@ -1904,7 +1904,7 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
   __mzRememberStroll(time);
   if(__mzBus.aboard)__mzBus.movePassenger(m9,__mzWalkYaw-__mzBusLook,dt);
   __mzJourney.update();
-  __mzRegionalWaiting(o9,s9,f9,time);
+  __mzRegionalWaiting(o9,s9,f9,time,__mzDispatch?.state.job);
   __mzCourierStations(o9,s9,f9);
   const westVisibility=It.smoothstep(-o9,2630,2990)*It.smoothstep(s9,355,770);
   const lakeVisibility=Math.round(Math.max(It.smoothstep(-s9,2750,3350),westVisibility*.83)*12)/12;

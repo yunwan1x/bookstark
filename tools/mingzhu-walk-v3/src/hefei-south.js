@@ -10,6 +10,7 @@ import {interiorFinish} from './interior-finishes.js';
 import {hubFinish,linePose,pivot} from './hub-kit.js';
 import {coachSpacing,coachFloor,railShift,southTrack,southTrain} from './south-rail.js';
 import {southMetroStops} from './south-terrain.js';
+import {regionalSites,transferPose} from './regional-fares.js';
 import {cityFinish} from './city-surfaces.js';
 import {arrivingPeople,tactileStrip,transitBoard} from './transit-frontage.js';
 
@@ -265,10 +266,32 @@ function stationForecourt(ctx,parent,ground,frame,south,solid,furniture){
   };
 }
 
+// A sample walking line, not the surveyed P4 lanes. End on the pedestrian
+// side of the existing transfer shelter and keep its drop-off lane clear.
+function p4Approach(){
+  const [x,z,a]=transferPose(regionalSites.southP4),s=Math.sin(a),c=Math.cos(a);
+  const at=u=>[x+c*u+s*.65,z-s*u+c*.65];
+  return [[6347,-2055],[6360,-2053],[6436,-2053],[6485,-2048],at(-7.2),at(0),[x,z]];
+}
+function p4Walk(T,group,ground,kit){
+  const path=pathLine(p4Approach().slice(0,-1));
+  const raised=d=>.073+Math.max(0,Math.min(1,(d-path.length+12)/4))*.077;
+  pathStrip(T,group,'P4 · 蓝区候车步行示意',path,.80,(x,z,d)=>ground(x,z)+raised(d),
+    new T.MeshStandardMaterial({color:0x327e9b,roughness:.94,side:T.DoubleSide}));
+  for(let d=2;d<path.length-1.4;d+=4.6){
+    const [x,z,a]=path.at(d),c=Math.cos(a),s=Math.sin(a);
+    for(const side of [-1,1]){
+      kit.box(x+c*side*.708,raised(d)+.012,z-s*side*.708,.078,.014,1.25,'#dbeadf',a);
+      kit.box(x+c*side*.16,raised(d)+.017,z-s*side*.16,.418,.017,.094,'#f1ecd4',a+side*.725);
+    }
+  }
+}
+
 function parkingCourt(ctx,root,ground,ring,solid){
   const {T,materials}=ctx,group=new T.Group();
-  group.name='合肥南站 · P4 网约车停靠';root.add(group);
+  group.name='合肥南站 · P4 停车与接驳';root.add(group);
   const kit=landmarkKit(T,materials,group,ground);
+  p4Walk(T,group,ground,kit);
   const paint=['#e3e5de','#637487','#434954','#dad7c8','#9da9aa','#a77570'];
   const outer=[6284,6290,6299,6308,6322,6331,6342,6352,6363,6375,6387,6400,6416,6426,6435];
   for(const [j,z] of [-2081,-2043].entries())for(const [i,x] of outer.entries()){
@@ -292,12 +315,14 @@ function parkingCourt(ctx,root,ground,ring,solid){
   }
   kit.box(6354,2.55,-2068,.14,5.10,.20,metal);
   kit.box(6354,4.2,-2067.87,3.64,1.04,.15,'#526f87');
-  kit.face(6354,4.2,-2067.78,3.57,1,sign('P4 网约车','停车场　·　南站东侧','#305c82'),0,true,512);
+  kit.face(6354,4.2,-2067.78,3.57,1,sign('P4 停车场','东侧　·　网约车接驳','#305c82'),0,true,512);
   const east=-Math.PI/2;
   for(const [x,z,metres] of [[6048,-1969,460],[6162,-2003,345],[6258,-2030,250],[6353,-2049,150],[6447,-2042,55]]){
     kit.cyl(x,1.44,z,.104,2.86,.104,metal);
     kit.box(x,2.38,z,.11,.68,1.86,'#375d76');
-    kit.face(x-.061,2.38,z,1.77,.63,sign('P4 接驳',`前方 ${metres} 米`,'#375d76'),east,true,256);
+    if(x===6353||x===6447){
+      kit.face(x-.061,2.38,z,1.77,.63,sign('蓝区 6 号','沿蓝线候车 · 人先到，车后到','#215c81',`P4 游戏示意 · 前方约 ${metres} 米`),east,true,320);
+    }else kit.face(x-.061,2.38,z,1.77,.63,sign('P4 接驳',`前方 ${metres} 米`,'#375d76'),east,true,256);
     solid(x,z,.09,.09,2.81);
   }
   kit.finish();
@@ -498,7 +523,7 @@ export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill}){
   for(const points of map.streams)pathStrip(T,root,'十五里河',pathLine(points),4.8,(x,z)=>ground(x,z)+.012,water);
   for(const [width,points] of Object.values(map.walks))
     pathStrip(T,root,'OSM 人行步道',pathLine(points),width*.52,(x,z)=>ground(x,z)+.085,pathMat);
-  surface(T,root,map.parking,(x,z)=>ground(x,z)+.030,parkingMat,'合肥南站 · P4 网约车区');
+  surface(T,root,map.parking,(x,z)=>ground(x,z)+.030,parkingMat,'合肥南站 · P4 停车场');
   const showParking=parkingCourt(ctx,root,ground,map.parking,solid);
   const furniture=plaza(ctx,root,ground,frame,south,solid),updateWalkers=walkWithLuggage(ctx,root,ground,frame,south);
   const forecourt=stationForecourt(ctx,root,ground,frame,south,solid,furniture);
@@ -509,7 +534,7 @@ export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill}){
     southNorthSquare:spot('合肥南站 · 北广场',4,-96),
     southSouthSquare:spot('合肥南站 · 南广场',9,south+53,frame.yaw+Math.PI),
     southWanghu:{label:'望湖公园 · 湖畔步道',pose:[6630,-3060,1.15]},
-    southRailParking:{label:'合肥南站 · P4 网约车区',pose:[6347,-2055,2.62]},
+    southRailParking:{label:'合肥南站 · P4 停车场步行起点',pose:[...p4Approach()[0],Math.atan2(13,2)]},
   });
   const docks=[{key:'southRailBike',name:'合肥南站北广场共享单车',x:5993,z:-2532,yaw:frame.yaw}];
   for(const dock of docks)views[dock.key]={label:dock.name,pose:[dock.x+1.03,dock.z,dock.yaw]};

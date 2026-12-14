@@ -10,7 +10,7 @@ export const regionalSites={
   campusWest:{name:'合工大西门 · 环翠路',curb:[-2869.2,1046.8],person:[-2864.8,1045.5],yaw:-2.73},
   cultureWest:{name:'安徽文化博物园 · 西侧街口',curb:[-750.2,-2642.7],person:[-754.2,-2639.3],yaw:-.82},
   southP4:{name:'合肥南站 · P4 旅客接驳',curb:[6505.4,-2036.1],person:[6501,-2041.75],yaw:-1.394,
-    pin:'southRideHub',route:'rail-airfield',place:'合肥南站',directions:'南广场　／　P4'},
+    pin:'southRideHub',route:'rail-airfield',place:'合肥南站',directions:'东侧 P4 · 网约车'},
   luogangGate:{name:'骆岗公园 · 北门接驳',curb:[7072.6,-704.8],person:[7065.8,-701.6],yaw:.008,
     pin:'luogangRideHub',route:'airfield-rail',place:'骆岗公园',directions:'大连路　／　园区北门'},
 };
@@ -24,7 +24,7 @@ const fares=[
   {key:'museum-to-lake',from:'cultureWest',to:'feicui',name:'展览结束后',client:'文博园志愿者小唐',
     pay:134,bonus:26,text:'展厅收了馆，我在文博园西边。想去翡翠公园站附近见朋友。'},
   {key:'rail-airfield',from:'southP4',to:'luogangGate',name:'南站接站 · 前往骆岗',client:'带行李的许青',
-    pay:86,bonus:22,luggage:true,text:'刚到合肥南站，我在 P4 候车棚边。请带我和这只箱子去骆岗公园北门。'},
+    pay:86,bonus:22,luggage:true,text:'刚到合肥南站，我在 P4 蓝区 6 号候车（游戏示意）。请带我和这只箱子去骆岗公园北门。'},
   {key:'airfield-rail',from:'luogangGate',to:'southP4',name:'骆岗接客 · 前往南站',client:'要赶高铁的周宁',
     pay:86,bonus:22,luggage:true,text:'我在大连路候车棚边，帮我带上行李去合肥南站 P4。'},
 ];
@@ -42,6 +42,29 @@ export function transferPose(site){
 
 export function transferAt(x,z){
   return Object.values(regionalSites).find(s=>s.route&&Math.hypot(x-s.person[0],z-s.person[1])<3.08);
+}
+
+// The example colour/number is not a real reservation. Read the existing
+// luggage job, never complete a pickup or invent an arriving car here.
+function p4Status(job){
+  if(job?.mode!=='regional')return 0;
+  if(job.route==='rail-airfield')return job.step==='pickup'?1:2;
+  return job.route==='airfield-rail'&&job.step==='dropoff'?3:0;
+}
+function p4Waiting(k,solid){
+  // Flank the boarding route; the traveller and the rolling case need the
+  // full central opening for all accepted curb alignments.
+  for(const u of [-2.05,4.58]){
+    for(const end of [-.63,.63]){
+      k.box(u+end,.52,1.90,.106,.96,.106,'#486878');
+      k.box(u+end,.88,1.90,.114,.116,.114,'#f5d577');
+    }
+    for(const y of [.47,1])k.box(u,y,1.90,1.36,.074,.08,'#72939b');
+    solid(u,1.90,.70,.068,1.04);
+  }
+  k.box(0,.13,0,2.45,.016,1.84,'#327e9b');
+  for(const side of [-1,1])k.box(side*1.16,.143,0,.068,.009,1.75,'#ebe7c4');
+  k.box(0,.143,-.85,2.28,.009,.068,'#ebe7c4');
 }
 
 function canopy(ctx,group,site,ground,register){
@@ -72,12 +95,17 @@ function canopy(ctx,group,site,ground,register){
   }
   for(const u of [-3.17,3.17])k.planter(u,-3.93,1.37,.59,Math.round(x+u));
   k.box(-2.75,1.56,-.612,1.74,1.42,.075,'#40616a');
-  k.face(-2.75,1.56,-.569,1.68,1.34,printBoard({tag:'上车前确认车牌',title:site.directions,
+  const p4=site===regionalSites.southP4;
+  if(p4)p4Waiting(k,solid);
+  const guide=i=>printBoard({tag:'东侧 P4 · 游戏示意',title:'蓝区 6 号',
+    sub:['先到棚下候车 · 互动查看接驳单','乘客已到 · 请沿箭头停稳接客','已接乘客 · 前往骆岗公园北门','到站送客 · 停稳后卸行李'][i],color:'#215c81'});
+  const screen=k.face(-2.75,1.56,-.569,1.68,1.34,p4?guide(0):printBoard({tag:'上车前确认车牌',title:site.directions,
     sub:'靠近候车棚　互动查看接驳单',color:'#456974'}),0,true,288);
   solid(-2.75,-.61,.89,.09,2.28);
   k.finish();
-  let waiting;
-  return t=>{
+  let waiting,shown=0;
+  return (t,job)=>{
+    if(p4){const next=p4Status(job);if(next!==shown){screen(guide(next));shown=next;}}
     waiting??=[-1,1].map((side,i)=>({
       passenger:actor(ctx,root,i+1),bag:model(ctx,root,'候车旅客的行李箱',k=>rollingCase(k,i?'#977460':'#4e6374')),side
     }));
@@ -122,10 +150,10 @@ export function regionalWaitingAreas(T,scene,ground,materials,register,seated){
     group.visible=false;
     points.push({group,x:px,z:pz,animate:site.route?canopy({T,materials,seated},group,site,ground,register):null});
   }
-  return (x,z,overview,t)=>{
+  return (x,z,overview,t,job)=>{
     for(const spot of points){
       spot.group.visible=!overview&&Math.hypot(x-spot.x,z-spot.z)<145;
-      if(spot.group.visible)spot.animate?.(t);
+      if(spot.group.visible)spot.animate?.(t,job);
     }
   };
 }
