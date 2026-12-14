@@ -198,6 +198,6 @@ export function westPlaza(T,k,x,z){
   k.finishBox(glass,x+61,2.79,v,6.21,5.08,20,steel);
   k.finishBox(metal,x+61,5.419,v,7.41,.326,21.32,cloud);
   for(let j=-4;j<=4;j++)k.box(x+57.78,2.67,v+j*2.46,.151,5.16,.148,cloud);
-  k.face(x+57.64,4.53,v,12,1.116,panel('站前广场　·　候车区','WEST PLAZA','#344e69'),-pi/2,true,384);
+  k.face(x+57.54,4.45,v,8.8,1.44,panel('合肥西站 · 东广场','EAST PLAZA','#344e69'),-pi/2,true,640);
  }
 }

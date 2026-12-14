@@ -3,7 +3,7 @@ import {actor,walk,seatActor} from './daily-life.js';
 import {hubFinish,panel,pivot,steel,cloud,charcoal,ocean} from './hub-kit.js';
 import {suitcase} from './airport-boarding.js';
 
-export function concourse(v,{width,depth,y=0,rise=15,color=ocean,doors=[0],title,custom=false}){
+export function concourse(v,{width,depth,y=0,rise=15,color=ocean,doors=[0],title,custom=false,exitBoard}){
  const {T}=v,k=v.kit(),glass=hubFinish(T,'glass'),floor=interiorFinish(T,'railGranite');
  const upholstery=interiorFinish(T,'perforatedSeat'),ceiling=interiorFinish(T,'acoustic'),metal=interiorFinish(T,'steel');
  const bounds=[],seats=[],D=depth/2,W=width/2;
@@ -50,7 +50,7 @@ export function concourse(v,{width,depth,y=0,rise=15,color=ocean,doors=[0],title
  for(const x of doors){
   k.box(x,y+2.42,-D+.3,10,4.86,.65,charcoal);
   for(let i=-2;i<=2;i++)k.finishBox(glass,x+i*1.83,y+1.99,-D+.682,1.74,3.86,.058,cloud);
-  k.face(x,y+4.37,-D+.68,8,.88,panel('↓  出口   EXIT     地面交通  ･  出租车','',color),0,true,512);
+  k.face(x,y+4.37,-D+.68,8,.88,exitBoard??panel('↓  出口   EXIT     地面交通  ･  出租车','',color),0,true,512);
   k.box(x,y+.016,-D+3,.34,.02,6,'#d0a04d');
  }
  k.face(0,y+rise*.54,-D+.49,24,2.92,panel(title,'TRANSPORT   ·   EXIT',color),0,true,768);

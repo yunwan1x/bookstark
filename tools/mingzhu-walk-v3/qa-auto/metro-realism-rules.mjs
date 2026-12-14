@@ -66,6 +66,13 @@ assert.match(auditedStationFlow('繁华大道',7).steps.join(' '),/7 号线站�
 assert.match(auditedStationFlow('繁华大道',3).steps.join(' '),/3 号线站台.*站厅.*7 号线方向通道/);
 assert.match(auditedStationFlow('合肥南站',4).verified,/1、5 号线同方向同站台/);
 assert.match(auditedStationFlow('合肥南站',1).limit,/B1 可进入 1、4 号线.*站厅可换乘 5 号线.*未还原 1、5 号线同台换乘/);
+for(const line of [3,'S1']){
+ const west=auditedStationFlow('合肥西站',line);
+ assert.match(west.steps.join(' '),/出闸.*C 口.*上行至东广场/);
+ assert.match(west.verified,/东广场.*C 口.*下行/);
+ assert.match(west.limit,/不是实测 C 口.*通道尚未还原/);
+}
+assert.equal(auditedStationFlow('合肥西站',10),null);
 assert.match(auditedStationFlow('合肥大学',7).verified,/B 口/);
 assert.match(auditedStationFlow('南艳湖北',7).limit,/没有将接驳站绑定到 B 口/);
 assert.equal(auditedStationFlow('南艳湖南',7),null);

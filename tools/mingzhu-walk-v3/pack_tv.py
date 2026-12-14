@@ -22,16 +22,20 @@ def pack_tv(release):
     for fn in ('getElementById','querySelector','addEventListener'):
         patch('document.'+fn,'root.'+fn)
     patch("window.addEventListener('beforeunload'", "lifetime.addEventListener('abort'")
-    app=app.replace("if (!data.fatal) return;", """if (line.protocol==='cctv' && data.response?.code===403 && Date.now()-(slot.lastRefresh||0)>30000) {
+    # Prepend the embedded receiver's special cases, preserving the player's
+    # own fatal-error / reconnect branch and per-stream startupTimer.
+    error_hook='if (data.fatal) onFailure('
+    patch(error_hook,"""if (!isCurrent()) return;
+          if (line.protocol==='cctv' && data.response?.code===403 && Date.now()-(slot.lastRefresh||0)>30000) {
             slot.lastRefresh=Date.now();playSlotLine(slot,failoverDepth);return;
           }
-          if (startupTimer && line.protocol==='cctv' && data.response?.code===403 && isFocused()){
+          if (backupTimer && line.protocol==='cctv' && data.response?.code===403 && isFocused()){
             startBackup();return;
           }
           if (data.details === 'bufferAddCodecError') {
             handleSlotFailure(slot,ch,'当前线路的编码不受支持',failoverDepth,runId);return;
           }
-          if (!data.fatal) return;""",1)
+          """+error_hook)
     patch('enableWorker: true','enableWorker: false')
     patch('if (location.origin &&', 'if (location.hostname==="cloud.vs2010wy.top" &&')
     patch("    bindEvents();","""
@@ -46,8 +50,8 @@ def pack_tv(release):
     patch("if (document.pictureInPictureElement === slot.video)", "if (root.pictureInPictureElement === slot.video)")
     # A fresh TV can try a second station. Never override the viewer's choice.
     patch('  async function selectChannel(channelId, lineIndex = 0, targetSlotIndex = state.activeSlot) {',"""
-  let startupTimer=0,startBackup;
-  function cancelStartup(){clearTimeout(startupTimer);startupTimer=0;startBackup=null;}
+  let backupTimer=0,startBackup;
+  function cancelStartup(){clearTimeout(backupTimer);backupTimer=0;startBackup=null;}
   lifetime.addEventListener('abort',cancelStartup,{once:true});
   async function selectChannel(channelId, lineIndex = 0, targetSlotIndex = state.activeSlot, startup=false) {
     cancelStartup();
@@ -60,19 +64,20 @@ def pack_tv(release):
         setScope('satellite');
         selectChannel('10023');
       };
-      startupTimer=setTimeout(startBackup,8500);
+      backupTimer=setTimeout(startBackup,8500);
     }""")
     patch('      state.prefs.lastChannelId = ch.id;', '      if(!startup)state.prefs.lastChannelId = ch.id;')
     patch('      await selectChannel(initialCh.id, 0, 0);', """      await selectChannel(initialCh.id,0,0,
         !state.prefs.lastChannelId && state.prefs.autoFailover && initialCh.id==='10002');""")
     patch('        markedPlaying = true;',"""        markedPlaying = true;
-        if(startupTimer&&isFocused()){
+        if(backupTimer&&isFocused()){
           cancelStartup();state.prefs.lastChannelId=ch.id;saveStorage();
         }""")
     patch("    $('btn-play-pause').onclick = () => {","    $('btn-play-pause').onclick = () => { cancelStartup();")
     patch("        active.lineIndex = idx;", "        cancelStartup();active.lineIndex = idx;")
     patch('window.LiveTVWall = {','host.wall = {activeVideo:()=>activeSlotObj()?.video,')
-    patch('async function playSlotLine(slot, failoverDepth = 0) {','async function playSlotLine(slot, failoverDepth = 0) { if(lifetime.aborted)return;')
+    play='async function playSlotLine(slot, failoverDepth = 0, reconnecting = false) {'
+    patch(play,play+' if(lifetime.aborted)return;')
     start=app.index('    const [catResp, idsResp]')
     end=app.index('    if (state.prefs.defaultTheater)',start)
     catalog=json.loads(read('lib/default-channels.json'))
@@ -95,7 +100,7 @@ def pack_tv(release):
     assert read('lib/hls.min.js')==(radio/'lib/hls.min.js').read_text()
     (release/'stream-hls.js').write_text(read('lib/hls.min.js').split('//# sourceMappingURL=')[0])
     (release/'radio-sources.js').write_text((radio/'sources.js').read_text()+'\nexport const sources=globalThis.RadioSources;\n')
-    libraries=['lib/ysp-ts.js','lib/live-transform-loader.js','lib/cctv-resolver.js','lib/resolvers.js','m3u.js','ysp-directory.js']
+    libraries=['lib/ysp-ts.js','lib/live-transform-loader.js','lib/cctv-resolver.js','lib/resolvers.js','lib/playback-watch.js','m3u.js','ysp-directory.js']
     prefix="import './stream-hls.js';\n"+'\n;'.join(read(k).split('//# sourceMappingURL=')[0] for k in libraries)
     template=json.dumps('<style>'+css+'</style>'+html,ensure_ascii=False)
     (release/'living-tv.js').write_text(prefix+'\nexport function mount(host,lifetime){\nconst root=host.attachShadow({mode:"open"});root.innerHTML='+template+""";

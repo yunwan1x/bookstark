@@ -54,7 +54,7 @@ export function railwaySites(data,rail,ground){
   const sidings=s.key==='railWest'?rail.filter(([id])=>['1186643436','1452637779'].includes(String(id)))
    .map(([id,,,pts])=>({id,path:linePose(pts)})).filter(q=>q.path.length>530):[];
   return {...s,x,z,yaw,at,sign,color,track,sidings,stockId:s.name.includes('港')?'port/'+s.id:s.id,group:'rail',range:s.major?425:231,
-   title:s.name+' · '+stationLabel[s.kind]+' · '+s.line+(s.kind==='freight'?' · 机车体验':' · 进站乘车'),
+   title:s.name+' · '+stationLabel[s.kind]+' · '+s.line+(s.kind==='freight'?' · 机车体验':s.key==='railWest'?' · 东广场 · 东进站口':' · 进站乘车'),
    sourceDoor:s.door,door:[...door,yaw-sign*pi/2],build:stationExterior,enter:stationHall};
  });
 }
@@ -154,7 +154,12 @@ function stationExterior(ctx,parent,s,ground){
   k.finishBox(glass,front+.31*sign,2.04,d+2.44*i,.095,3.96,2.32,cloud);
   k.box(front+.4*sign,1.26,d+2.44*i,.042,.13,2.3,ochre);
  }
- k.face(front+.38*sign,4.64,d,17,1.09,panel(s.kind==='freight'?'货运调度中心    ·    机车体验':'进站口   |   候车大厅   ENTRANCE','',s.color),sign*pi/2,true,640);
+ if(high){
+  // The sloping mullions hide a wall-mounted sign from the zebra crossing.
+  // Hang it on the outer edge of the existing east canopy instead.
+  k.box(face+7.89,4.8,d,.24,1.64,11,s.color);
+  k.face(face+8.035,4.8,d,10.8,1.58,panel('东进站口','EAST ENTRANCE',s.color),pi/2,true,768);
+ }else k.face(front+.38*sign,4.64,d,17,1.09,panel(s.kind==='freight'?'货运调度中心    ·    机车体验':'进站口   |   候车大厅   ENTRANCE','',s.color),sign*pi/2,true,640);
  if(!high)k.face(front+sign*.42,roof*.714,d,s.major?49:22,s.major?6.25:2.73,panel(s.name,s.line+'    |    '+s.track.label,s.color),sign*pi/2,true,864);
  k.box(face+sign*4,5.66,d,8,.27,23,steel);
  k.finishBox(interiorFinish(T,'outdoorPavers'),u+sign*9,.052,d,28,.123,V+12,cloud);
@@ -262,8 +267,10 @@ function locomotive(ctx,entry,audio,view){
 function stationHall(ctx,entry,s,audio,windowFor){
  const {T,materials,seated}=ctx,v=venueScene(T,materials,entry,0xc5dae6);
  const {track,color}=s,freight=s.kind==='freight',Y=8.4,W=s.major?77:41;
- const h=concourse(v,{width:2*W,depth:44,rise:s.major?16:11,y:Y,title:s.name,color,custom:s.key==="railWest"});
- if(s.key==="railWest"){
+ const west=s.key==='railWest';
+ const h=concourse(v,{width:2*W,depth:44,rise:s.major?16:11,y:Y,title:s.name,color,custom:west,
+  exitBoard:west?panel('↓  东广场','地铁 3 / S1',color):undefined});
+ if(west){
   westHall(v,h,Y,2*W,44,16);v.sky.intensity=2.36;v.key.intensity=1.24;v.camera.far=240;v.camera.updateProjectionMatrix();
  }
  const {k}=h;
@@ -279,13 +286,13 @@ function stationHall(ctx,entry,s,audio,windowFor){
  const board=timetable(k,0,Y+5.26,1,14.4,4.3,s.name+'    站台信息',t=>[
   [track.number,s.line,track.platform,track.shift(t).phase],
   [track.label,'本站往返','',Math.ceil(track.shift(t).next)+' 秒'],
-  ['出站','原路返回','↓','大厅南侧']]);
+  west?['出站','东广场','↓','原路返回']:['出站','原路返回','↓','大厅南侧']]);
  const people=hallPeople(v,seated,Y,[-1,1].flatMap(a=>[
   {x:6*a,count:4,pose:(t,i)=>({x:6*a,z:(i*6.42+t*.84)%30-16,h:0,s:.84})},
   {x:-5,level:1.58,count:6,pose:(t,i)=>({x:-4.8+a*.68,z:((i*9.26+t*.73)%48-24)*a,h:a>0?0:pi,s:.73})}
  ]),h.seats,freight?6:18);
  const train=rollingStock(ctx,v.root,s.kind,s.stockId),window=windowFor(track);
- const walker=venueWalker(v,[0,-18.35,0,Y,s.key==="railWest"?.206:.054],(x,z,y)=>y>2?h.free(x,z,y)?Y:null:x> -13.72&&x<-2.12&&Math.abs(z)<192&&yard?.free(x,z)?1.58:null);
+ const walker=venueWalker(v,[0,-18.35,0,Y,west?.206:.054],(x,z,y)=>y>2?h.free(x,z,y)?Y:null:x> -13.72&&x<-2.12&&Math.abs(z)<192&&yard?.free(x,z)?1.58:null);
  const p=walker.p;
  let phase='hall',ticket=false,t=0,cabin,shift=track.shift(t),count=0,returned=false;
  const prompt=()=>phase==='cabin'?cabin.prompt:phase==='hall'?
@@ -321,7 +328,8 @@ function stationHall(ctx,entry,s,audio,windowFor){
   get transportView(){return phase==='cabin'?cabin.transportView:null;},
   get railway(){return {...(phase==='cabin'?cabin.status:{}),phase,ticket,number:track.number,shift,count};},
   get mode(){return phase==='cabin'?cabin.mode:s.name+' · '+(phase==='hall'?(freight?'货运调度中心':'候车大厅'):track.platform+(freight?'':' 站台'));},
-  get detail(){return phase==='cabin'?cabin.detail:phase==='hall'?track.number+'   '+s.line+'  ·  直行检票进站':(returned?'本站停车':shift.phase)+'    |    出口在站台导向牌下方';},
+  get detail(){return phase==='cabin'?cabin.detail:phase==='hall'?
+   (west&&p.z<-17&&Math.abs(p.x)<6?'出站至东广场 · 地铁 3 / S1 换乘通道尚未还原。':track.number+'   '+s.line+'  ·  直行检票进站'):(returned?'本站停车':shift.phase)+'    |    出口在站台导向牌下方';},
   get soundRoom(){return phase==='cabin'?'rail':'station';},get sound(){return phase==='cabin'?cabin.sound:null;},
   get position(){return phase==='cabin'?cabin.position:walker.position;},
   positionAt(...a){walker.place(...a);},orbit(...a){(phase==='cabin'?cabin:walker).orbit(...a);},

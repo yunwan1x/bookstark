@@ -282,6 +282,13 @@ export function auditedStationFlow(name,line){
    limit:'本作仅实现 7 号线模拟乘降。游戏入口不是现实出口编号，未核实 BRT 现行通行条件，未加入 8 号线换乘。',
    source:'https://5b2.cscec.com/xwzx/dtxw/202404/3781310.html',sourceName:'中建五局 · 要素大市场站附属工程'};
  }
+ if(name==='合肥西站'&&(id==='3'||id==='S1')){
+  return {title:'合肥西站 · 地铁转高铁（现实指引）',steps:['地铁出闸，往 C 口','乘扶梯上行至东广场','按现场导向进入高铁站'],
+   verified:'高铁转地铁：出站后往东广场，从地铁 C 口乘扶梯下行。',
+   limit:'游戏中，3 号线和 S1 线可在站厅换乘。地面示意入口不是实测 C 口，通往国铁站的换乘通道尚未还原。',
+   source:'https://finance.sina.com.cn/roll/2026-11-17/doc-iniyzhhi5536333.shtml',sourceName:'合肥轨道交通、安徽交通广播 · 换乘提示',
+   references:[{source:'https://weibo.com/2/detail/5366664751484325',sourceName:'铁路合肥站 · 2026 年 11 月进站口调整'}]};
+ }
  if(name==='南艳湖北'&&id==='7'){
   return {title:'南艳湖北站 · 地面接驳区分',steps:['选择站内出口','出站后核对地面公交站名','公告接驳站名：南艳湖北站东'],
    verified:'开线消息列出的接驳起终点叫“南艳湖北站东”。',
