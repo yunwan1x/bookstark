@@ -266,14 +266,20 @@ function theatreApproach(T,root,map,ground,props){
 // An outdoor game viewpoint, not a surveyed entrance or an indoor link.
 const in77Yaw=Math.atan2(28.7,198.2);
 const in77Front=d=>[305.7-Math.sin(in77Yaw)*d,-3238.05-Math.cos(in77Yaw)*d];
+// Park-side lookout on the existing wooden strip, not a visitor entrance.
+// Keep its furniture off both carriageways of Qimen Rd and out of the sand.
+export const tvLookout={
+  sight:['swanTVView','安徽广电新中心 · 南岸远眺',-232,-3327.5,-175,-3082,.385],
+  sign:[2.5,2.15],lamp:[4.6,2.15],
+};
 const sights=[
   ['swanBeach','黄金海岸 · 南岸沙滩',-106,-3338,-275,-4060,-.062],
   ['swanNorth','天鹅湖 · 北岸对望广电中心',-54,-4010.6,-173,-3081,.041],
   ['swanWest','天鹅湖 · 西岸观景台',-1073.5,-3797.8,-1058,-3781,-.037],
   ['swanFish','天鹅湖 · 东北岸鱼水情',398,-3831,397,-3841,.14],
-  ['swanTV','安徽广电新中心 · 湖侧入口',-252.6,-3201.8,-251.5,-3192.2,.075],
+  ['swanTV','安徽广电新中心 · 湖侧前场',-252.6,-3201.8,-251.5,-3192.2,.075],
   ['swanCivic','市民广场 · 湖畔中轴',1,-4285,0,-3990,-.044],
-  ['swanTVView','安徽广电新中心 · 湖侧广场',-353,-3289,-175,-3082,.385],
+  tvLookout.sight,
 ];
 
 export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Set()}){
@@ -422,7 +428,8 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
       const px=x+f*(X-x),pz=z+f*(Z-z),offset=px>-285&&px<308&&pz>-3385?25:8+3*Math.sin(i);
       const direction=water(px-dz*2,pz+dx*2)?-1:1;
       const xx=px-dz*direction*offset,zz=pz+dx*direction*offset;
-      if(water(xx,zz)||inRoad(xx,zz)||blocked(xx,zz,0)||sights.some(([, ,sx,sz])=>Math.hypot(sx-xx,sz-zz)<14))continue;
+      // Moving this lookout must not reseed the trees and lights around the lake.
+      if(water(xx,zz)||inRoad(xx,zz)||blocked(xx,zz,0)||sights.some(([key,,sx,sz])=>key!=='swanTVView'&&Math.hypot(sx-xx,sz-zz)<14))continue;
       const kind=chooseTree('shore',.5+.49*Math.sin(i*3.31+(planted+1)*1.83));
       const size=1+.27*Math.sin(planted++*1.43);
       const h=(kind==='redwood'?11.4:kind==='wingnut'?9.1:7.65)*size;
@@ -461,15 +468,22 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
     }
   }
   for(const [key,label,x,z,tx,tz] of sights){
-    props.box(x+2.5,.92,z,.094,1.77,.11,'#576761');
     const yaw=yawTo(x,z,tx,tz),sn=Math.sin(yaw),cs=Math.cos(yaw);
-    props.face(x+2.5,1.53,z,1.84,.63,printBoard({tag:'天鹅湖公园',title:label.split(' · ').at(-1),sub:'环湖步道',color:'#375852'}),yaw,true,384);
+    if(key==='swanTVView'){
+      const [u,v]=tvLookout.sign,angle=Math.atan2(-u,-v);
+      props.box(x+u,.92,z+v,.094,1.77,.11,'#576761',angle);
+      props.face(x+u+.07*Math.sin(angle),1.53,z+v+.07*Math.cos(angle),1.84,.69,
+        printBoard({tag:'天鹅湖 · 南岸栈道',title:'安徽广电新中心',sub:'隔祁门路向南眺望',color:'#375852'}),angle,true,384);
+    }else{
+      props.box(x+2.5,.92,z,.094,1.77,.11,'#576761');
+      props.face(x+2.5,1.53,z,1.84,.63,printBoard({tag:'天鹅湖公园',title:label.split(' · ').at(-1),sub:'环湖步道',color:'#375852'}),yaw,true,384);
+    }
     const bx=x-cs*3.7-sn*.80,bz=z+sn*3.7-cs*.80;
     if(!water(bx+sn*.62,bz+cs*.62)&&!inRoad(bx,bz)&&!blocked(bx,bz,0)){
       props.bench(bx,bz,2.18,yaw);
       benches.push({key,x:bx+sn*.58,z:bz+cs*.58,yaw});
     }
-    const lx=x+cs*3.65-sn*2.55,lz=z-sn*3.65-cs*2.55;
+    const [lx,lz]=key==='swanTVView'?[x+tvLookout.lamp[0],z+tvLookout.lamp[1]]:[x+cs*3.65-sn*2.55,z-sn*3.65-cs*2.55];
     if(!blocked(lx,lz,0)&&!inRoad(lx,lz)){
       props.cyl(lx,2.16,lz,.094,4.32,.104,'#56635e');
       props.box(lx,4.26,lz,.37,.13,.30,'#d3caac');
