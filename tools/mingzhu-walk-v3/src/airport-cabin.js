@@ -16,11 +16,15 @@ const seatsPerSide=[.574,1.045,1.51];
 const firstRow=6.83,pitch=1.02;
 const seatRow=i=>firstRow-i*pitch,boardStart=[-11.28,8.81,PI/2];
 const windowSeat={x:-1.495,z:seatRow(1)+.246,yaw:-PI/2};
+// One game-aircraft sample only; the old terminal and shuffled gates keep their layouts.
+const b07=a=>a.gate==='B07'&&a.code==='JD'&&a.model==='A320neo';
 const zones=[[...bridge,'#82949a','廊桥'],[...front,'#88938d','前舱'],[-1.82,-11.11,1.82,7.69,'#627a8b','客舱'],
   [...rear,'#848f88',''],[-1.49,11.36,1.49,14.06,'#6e8f87','驾驶舱']];
 
 function cabinShell(v,k,airline){
-  const carpet=interiorFinish(v.T,'terminalCarpet');
+  const carpet=interiorFinish(v.T,'terminalCarpet'),sample=b07(airline);
+  const lining=sample?interiorFinish(v.T,'paintedWall'):null;
+  const panel=sample?(...args)=>k.finishBox(lining,...args):k.box;
   const rubber=interiorFinish(v.T,'rubberDeck'),lamp=interiorLight(v.T);
   k.finishBox(rubber,0,-.012,-.18,3.65,.028,25.1,'#8a9193');
   k.finishBox(carpet,0,.003,-.93,.81,.004,17.38,'#8898a5');
@@ -47,25 +51,41 @@ function cabinShell(v,k,airline){
   }
   k.box(0,1.15,-12.68,3.68,2.32,.18,wall);
   for(const side of [-1,1]){
+    if(sample){
+      // 02A faces -X, so the view through the inset aperture is centred on
+      // the seated Z, not on a divider. Cap the two ends up to the original jambs.
+      const center=i=>windowSeat.z+(1-i)*pitch;
+      const infill=(a,b)=>panel(side*1.811,1.308,(a+b)/2,.149,.702,b-a,'#dce3e6');
+      for(let i=0;i<18;i++){
+        surround(side*1.735,center(i));
+        if(i)infill(center(i)+.2,center(i-1)-.2);
+      }
+      infill(-12.695,center(17)-.2);
+      infill(center(0)+.2,side<0?7.725:12.61);
+    }
     for(const [y,h] of [[.484,.969],[1.994,.69]]){
       if(side<0){
-        for(const [z,d] of [[-2.485,20.42],[11.26,2.67]])k.box(side*1.824,y,z,.15,h,d,wall);
-      }else k.box(side*1.824,y,-.032,.15,h,25.29,wall);
+        for(const [z,d] of [[-2.485,20.42],[11.26,2.67]])panel(side*1.824,y,z,.15,h,d,wall);
+      }else panel(side*1.824,y,-.032,.15,h,25.29,wall);
     }
     for(let i=0;i<19;i++){
       const z=seatRow(i)+.742;
-      k.box(side*1.820,1.294,z-.46,.149,.697,.60,wall);
-      surround(side*1.735,z+.050);
-      k.box(side*1.60,1.989,z-.466,.453,.362,.994,'#d2d8d2',0,0,side*.12);
-      k.box(side*1.402,1.906,z-.48,.091,.153,.917,'#d7dcd5',0,0,side*.13);
+      if(!sample){
+        k.box(side*1.820,1.294,z-.46,.149,.697,.60,wall);
+        surround(side*1.735,z+.050);
+      }
+      panel(side*1.60,1.989,z-.466,.453,.362,.994,sample?'#e1e7ec':'#d2d8d2',0,0,side*.12);
+      panel(side*1.402,1.906,z-.48,.091,.153,.917,sample?'#c2cdd5':'#d7dcd5',0,0,side*.13);
       k.box(side*1.358,1.882,z-.49,.027,.022,.205,'#838e8b');
       k.box(side*1.205,2.124,z-.34,.322,.049,1.013,'#c1d1cd');
       k.finishBox(lamp,side*1.262,2.096,z-.35,.091,.026,.75,'#fff3e2');
       for(const dx of [-.139,0,.139])k.cyl(side*1.218,2.093,z+dx,.042,.027,.041,'#7e8b8c');
     }
-    k.box(side*1.818,1.3,-12.019,.147,.70,1.3,wall);
-    if(side>0)k.box(side*1.818,1.3,10.0,.147,.70,4.5,wall);
-    else k.box(side*1.818,1.3,11.26,.148,.70,2.68,wall);
+    if(!sample){
+      k.box(side*1.818,1.3,-12.019,.147,.70,1.3,wall);
+      if(side>0)k.box(side*1.818,1.3,10.0,.147,.70,4.5,wall);
+      else k.box(side*1.818,1.3,11.26,.148,.70,2.68,wall);
+    }
     const x=side*1.247;
     k.box(x,.66,10.53,1.11,1.32,1.48,'#aebcbd');
     k.box(x,1.38,10.53,1.145,.12,1.52,'#e0dfd4');
@@ -101,11 +121,39 @@ function cabinShell(v,k,airline){
   for(const x of [-.92,.92])k.box(x,.10,8.67,.036,.023,.46,'#f2dfad');
 }
 
+// One low-poly, chamfered cushion shared by the sample's cloth and vinyl.
+// The original nominal width and seat pitch remain unchanged.
+function cushion(v){
+  // Three vertices per corner, one for each normal. Six broad faces,
+  // twelve bevels and eight corner triangles: 44 triangles instead of 108.
+  const points=[],normals=[],tri=[],stride=axis=>3*(1<<axis);
+  const quad=(a,b,c,d,flip)=>flip?tri.push(a,d,c,a,c,b):tri.push(a,b,c,a,c,d);
+  for(let corner=0;corner<8;corner++){
+    const i=corner*3,sign=j=>(corner&(1<<j))?1:-1;
+    if(sign(0)*sign(1)*sign(2)>0)tri.push(i,i+1,i+2);else tri.push(i,i+2,i+1);
+    for(let axis=0;axis<3;axis++){
+      for(let j=0;j<3;j++){
+        points.push(sign(j)*(j===axis?.5:.38));normals.push(j===axis?sign(j):0);
+      }
+      const a=(axis+1)%3,b=(axis+2)%3,start=i+axis;
+      if(sign(a)<0&&sign(b)<0)
+        quad(start,start+stride(a),start+stride(a)+stride(b),start+stride(b),sign(axis)<0);
+      if(sign(axis)<0)
+        quad(i+a,i+b,i+b+stride(axis),i+a+stride(axis),sign(a)!==sign(b));
+    }
+  }
+  const geo=v.geometry(points,tri,Array(48).fill(0));
+  geo.setAttribute('normal',new v.T.Float32BufferAttribute(normals,3));
+  return geo;
+}
+
 function seatCushions(v,k,airline){
-  const tint=new v.T.Color(airline.stripe).lerp(new v.T.Color('#b9c7cb'),.51).getHex();
+  const sample=b07(airline),padShape=sample?cushion(v):v.materials.unit;
+  const cover=sample?interiorFinish(v.T,'fabric'):null;
+  const tint=sample?0xb0c5d4:new v.T.Color(airline.stripe).lerp(new v.T.Color('#b9c7cb'),.51).getHex();
   const fabric=interiorFinish(v.T,'seatWeave',tint),shade=venueContactShadow(v);
   const headrest=interiorFinish(v.T,'seatVinyl'),tray=interiorFinish(v.T,'powderCoat');
-  const shell=new v.T.InstancedMesh(v.materials.unit,fabric,18*6*2),pose=new v.T.Object3D();
+  const shell=new v.T.InstancedMesh(padShape,fabric,18*6*2),pose=new v.T.Object3D();
   shell.name='客舱 · 织物座垫与靠背';v.root.add(shell);
   let index=0;
   const pad=(x,y,z,w,h,d,p)=>{
@@ -123,7 +171,10 @@ function seatCushions(v,k,airline){
         pad(x,.490,z+.013,.435,.097,.552,0);
         k.box(x,.824,z-.283,.452,.671,.129,'#657478',-.132);
         pad(x,.819,z-.21,.420,.65,.091,-.132);
-        k.finishBox(headrest,x,1.077,z-.248,.346,.166,.112,airline.ink,0,0);
+        if(sample){
+          k.part(padShape,headrest,x,1.099,z-.236,.358,.183,.135,'#8fa4b0',0,-.132);
+          k.finishBox(cover,x,1.163,z-.243,.274,.079,.171,'#e6dfd0',0,-.132);
+        }else k.finishBox(headrest,x,1.077,z-.248,.346,.166,.112,airline.ink,0,0);
         k.finishBox(tray,x,.809,z-.381,.333,.242,.025,'#a7adac');
         k.box(x,.966,z-.380,.080,.027,.027,'#606b6b');
         k.box(x,.584,z-.362,.33,.096,.034,'#4b595d');

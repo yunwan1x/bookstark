@@ -249,9 +249,12 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
     if(visible&&!row.jet){
      row.jet=pivot(T,v.root,'窗外 · '+row.s.gate);airliner(T,materials,row.jet,row.s.airline,false);
      row.jet.scale.set(row.s.span/34.1,row.s.high/12,row.s.length/37.57);
+     // Fixed B07 only: the hall's apron is at -.18 + .34/2, not the outdoor datum.
+     const {offset,gate,model,airline}=row.s;
+     row.base=offset<0&&gate==='B07'&&airline.code==='JD'&&model==='A320neo'?-.01:.15;
     }
     if(row.jet){
-     row.jet.visible=visible;row.jet.position.set(plan.center-a.z,a.alt+.15,a.x-core);
+     row.jet.visible=visible;row.jet.position.set(plan.center-a.z,a.alt+row.base,a.x-core);
      row.jet.rotation.set(a.pitch,a.yaw-pi/2,0,'YXZ');row.jet.userData.gear.visible=a.gear;
     }
    }
