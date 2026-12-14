@@ -258,23 +258,44 @@ function tactileTile(k,x,z,yaw,kind='bar'){
     for(const u of [-.089,0,.089])k.box(x+cs*u,.237,z-sn*u,.023,.017,.267,'#c1a762',yaw);
   }
 }
-function d1Corner(k){
+export function d1Corner(k){
   const steel='#676e68',sand='#c4bda6';
-  k.box(0,1.47,0,1.71,2.38,.15,steel);k.box(0,.23,0,1.87,.26,.54,sand);
-  k.solid(0,0,.92,.27,2.68);
-  k.face(0,1.46,.079,1.61,2.25,(g,w,h)=>{
+  // Mount the game guide on the OUTSIDE of the existing glass pavilion.
+  // Match its long edge (13.92,-7), not a claimed real-world sign position.
+  // Side wall at 2.12 m; stay flush and off the tactile strip farther out.
+  const x=-.34,z=1.89,yaw=Math.atan2(7,13.92)-.32;
+  const face=(y,w,h,paint)=>k.face(x+.03*Math.sin(yaw),y,z+.03*Math.cos(yaw),w,h,paint,yaw);
+  k.box(x,1.47,z,1.71,2.38,.045,steel,yaw);k.box(x,.23,z,1.87,.26,.05,sand,yaw);
+  k.solid(x,z,.935,.03,2.85,yaw);
+  face(1.46,1.61,2.25,(g,w,h)=>{
     g.save();g.scale(w/512,h/720);
     g.fillStyle='#eae9df';g.fillRect(0,0,512,720);g.fillStyle='#253d43';g.fillRect(0,0,512,146);
     g.fillStyle='#f5ca54';g.font='bold 68px sans-serif';g.fillText('D1',23,86);
     g.fillStyle='#eef1e6';g.font='bold 40px sans-serif';g.fillText('明珠广场站',145,74);g.font='18px sans-serif';g.fillText('MINGZHU GUANGCHANG',149,109);
-    g.fillStyle='#749980';g.fillRect(35,210,238,242);g.fillStyle='#d6cdba';g.fillRect(35,478,238,98);
-    g.fillStyle='#c7c5b5';g.fillRect(313,210,165,154);g.fillRect(313,378,165,76);g.fillRect(313,479,165,97);
-    g.fillStyle='#eee9ce';g.fillRect(275,198,34,390);g.fillRect(25,453,461,25);
-    g.fillStyle='#87a8a3';g.beginPath();g.arc(143,328,28,0,Math.PI*2);g.fill();
-    g.fillStyle='#24483c';g.font='bold 28px sans-serif';g.fillText('明珠广场',63,274);g.font='21px sans-serif';g.fillText('音乐喷泉',101,383);
-    g.fillStyle='#534f46';g.fillText('欧风街',60,540);g.fillText('莲花路',320,432);g.fillText('繁华大道',343,474);
-    g.fillStyle='#25616c';g.beginPath();g.arc(259,439,12,0,Math.PI*2);g.fill();g.fillText('D1',212,442);
-    g.font='600 27px sans-serif';g.fillText('街区方位示意',26,188);
+    // North-up game sketch, not a field survey or a promise of a shortcut.
+    // 欧风街 is north of the park: https://www.peopleapp.com/column/30037443575-500002482562
+    // Approximate panel anchors from site-map.json: (145 + .63*x, 339 + .63*z).
+    g.fillStyle='#253d43';g.font='600 26px sans-serif';
+    g.fillText('街区方位 · 游戏示意',26,187);g.fillText('↑ 北',429,187);
+    g.fillStyle='#d5d4c9';g.fillRect(25,206,462,375);
+    g.fillStyle='#fcf8e8';g.fillRect(375,206,34,375);g.fillRect(25,512,462,35);
+    g.fillStyle='#e7c596';g.fillRect(105,211,186,45);
+    g.fillStyle='#a8c8a7';g.fillRect(47,265,211,177);
+    g.fillStyle='#344d41';g.font='bold 27px sans-serif';g.fillText('明珠广场',102,348);
+    g.fillStyle='#276f82';g.beginPath();g.arc(174,383,18,0,Math.PI*2);g.fill();
+    g.fillStyle='#24483c';g.font='bold 21px sans-serif';g.fillText('音乐喷泉',132,430);
+    g.fillStyle='#695439';g.fillRect(59,286,12,12);
+    g.font='600 20px sans-serif';g.fillText('金寨路石门',83,300);
+    g.fillStyle='#534738';g.font='bold 24px sans-serif';g.fillText('欧风街',162,242);
+    g.font='600 21px sans-serif';g.fillText('瑞士酒店',165,483);
+    g.fillText('繁华大道',170,537);g.fillText('莲花路',418,363);
+    g.fillStyle='#184d51';g.fillRect(268,405,98,63);
+    g.fillStyle='#fff';g.font='bold 25px sans-serif';g.fillText('D1',301,432);
+    g.font='bold 19px sans-serif';g.fillText('您在这里',279,457);
+    g.fillStyle='#184d51';g.fillRect(341,468,5,25);
+    for(const [r,c] of [[14,'#184d51'],[8,'#ffce56']]){
+      g.fillStyle=c;g.beginPath();g.arc(344,493,r,0,Math.PI*2);g.fill();
+    }
     g.fillStyle='#315151';g.fillRect(0,603,512,117);g.fillStyle='#eeeedb';g.font='bold 31px sans-serif';g.fillText('7 号线　进站 ↓',28,657);
     g.font='19px sans-serif';g.fillText('LINE 7   /   CONCOURSE B1',29,693);g.restore();
   });
@@ -285,7 +306,7 @@ function d1Corner(k){
   // A small stainless inset at the joint where exit paving meets the forecourt.
   k.box(.86,.227,3.73,2.45,.018,.096,'#6d7471');
   for(let i=0;i<20;i++)k.box(-.25+i*.116,.239,3.73,.034,.008,.064,'#4e5653');
-  k.face(0,2.74,.008,1.60,.22,(g,w,h)=>{
+  face(2.74,1.60,.22,(g,w,h)=>{
     g.fillStyle='#dee2dc';g.fillRect(0,0,w,h);
     g.fillStyle='#254047';g.fillRect(0,h*.78,w,h*.22);
     g.font='bold '+Math.round(h*.54)+'px "Noto Sans CJK SC",sans-serif';
