@@ -1,6 +1,6 @@
 import {landmarkKit} from './landmark-kit.js';
 import {gardenBarriers} from './road-clearance.js';
-import {detailPlan} from './street-detail-plan.js';
+import {detailPlan,forecourtSolids,onForecourt} from './street-detail-plan.js';
 import {fixture,signLibrary} from './street-detail-art.js';
 import {climate,occasion} from './district-mods.js';
 import {neighborhoodBehavior} from './behavior-mods.js';
@@ -9,7 +9,7 @@ import {streetGoods,trading,servicePhase} from './city-commerce.js';
 import {impacts} from './drive-impact.js';
 
 export function streetDetails({T,world,materials:m,ground,person,city,...options}){
- const plan=detailPlan({city,...options}),root=new T.Group(),barriers=gardenBarriers();
+ const plan=detailPlan({city,ground,...options}),root=new T.Group(),barriers=gardenBarriers();
  root.name='合肥 · 街边设施与邻里活动';world.add(root);
  const signs=signLibrary(T,m);
  const live=new Map(),attended=new Set(),pool=[],lamp=new T.MeshBasicMaterial({color:'#969696'}),queue=[];
@@ -167,6 +167,11 @@ export function streetDetails({T,world,materials:m,ground,person,city,...options
     // Collision belongs to the visible mesh, with clear gaps between posts.
     if(p.kind==='bollards'){
      for(const a of [-1.13,0,1.13])barriers.add({x:p.x+Math.cos(p.yaw)*a,z:p.z-Math.sin(p.yaw)*a,heading:p.yaw,width:.14,length:.14});
+    }else if(p.kind==='forecourt'){
+     for(const [u,v,width,length] of forecourtSolids){
+      const [x,z]=onForecourt(p,u,v);
+      barriers.add({x,z,width,length,heading:p.yaw});
+     }
     }else barriers.add({...p,heading:p.yaw});
     if(p.kind==='kiosk'){
      const kind=(p.seed>>6)&1?2:3;

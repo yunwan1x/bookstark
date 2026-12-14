@@ -157,7 +157,7 @@ const __mzMediaViews={};
 let __mzCampusRoads,__mzBuildings,__mzStreetLife, __mzTown, __mzCivic, __mzLandmarks, __mzRoadSigns, __mzMarkets, __mzDoors, __mzGuests, __mzStreetLighting, __mzLakeReflections;
 let __mzRunyuanCourt,__mzRunyuanEntries,__mzSwan,__mzCulture,__mzFeicui,__mzBike,__mzQingyuan,__mzNanyan,__mzLuogang,__mzSouth,__mzLeijie,__mzDashu,__mzBotanic,__mzBotanicSurvey,__mzBotanicTransit;
 let __mzRegionalWaiting,__mzPool,__mzZoo,__mzOldTown,__mzOldMetro,__mzSamsNorth;
-let __mzElevated,__mzExistingToll,__mzSections,__mzGardens,__mzStreetGrid,__mzWalkLayout,__mzWalkLinks,__mzAquatics;
+let __mzLotusLanding,__mzElevated,__mzExistingToll,__mzSections,__mzGardens,__mzStreetGrid,__mzWalkLayout,__mzWalkLinks,__mzAquatics;
 let __mzStadium,__mzStadiumApproach;
 let __mzHechai;
 let __mzFill,__mzRegional;
@@ -1191,7 +1191,8 @@ function __mzInitV3() {
   __mzSections=streetSections(__mzTHREE,U,K,footEdges,__mzGardens.plan,(x,z)=>__mzAtlas.waterAt(x,z)||__mzFill.blocked(x,z,0,false),__mzTrees(),driveways,__mzCycles.sites,__mzFill.districts.walks.concat(__mzFill.outer?.walks??[]));
   __mzDetails=streetDetails({T:__mzTHREE,world:U,materials:__mzNeighborhoods.materials,ground:K,
     person:__mzPerson,city:__mzCity,layout:footEdges,plan:__mzGardens.plan,trees:__mzTrees(),
-    clear:(x,z)=>cityBounds(x,z,1)&&__mzDoorClear(x,z,0),water:__mzAtlas.waterAt,obscures:__mzRoadSigns.obscures});
+    clear:(x,z)=>cityBounds(x,z,1)&&__mzDoorClear(x,z,0),water:__mzAtlas.waterAt,obscures:__mzRoadSigns.obscures,
+    streetscape:new URLSearchParams(location.search).get('streetscape')==='sample'?'sample':'all'});
   __mzNavigation.setTraffic(__mzCity);
   const flightPlan=__mzLuogang.airfield.plan;
   function airportLoad(t){
@@ -1216,6 +1217,12 @@ function __mzInitV3() {
   }
   __mzWalkLayout=null;
   const approachGroup=document.createElement('optgroup');approachGroup.label='步行连接';
+  __mzLotusLanding=lotusLanding(__mzTHREE,__mzNeighborhoods.materials,U,K,__mzRoadSigns.junctions.sites,
+    (x,z)=>footEdges.free(x,z,.18)&&cityBounds(x,z,1)&&__mzDoorClear(x,z,0)&&!__mzAtlas.waterAt(x,z),nhe);
+  if(__mzLotusLanding){
+    e9.lotusWalkCrossing=__mzLotusLanding.spawn;
+    approachGroup.append(new Option('繁华大道 × 莲花路 · 过街等候区','lotusWalkCrossing'));
+  }
   for(const link of __mzWalkLinks.links.filter(link=>link.priority)){
     const key='walk-link-'+link.key,[x,z,yaw]=link.path.at(link.path.length-.19);
     e9[key]=[x,z,yaw+Math.PI];approachGroup.append(new Option(link.name+' · 步行连接',key));
@@ -1225,6 +1232,11 @@ function __mzInitV3() {
   for(const site of facilities){
     const key='motorPool-'+site.id;e9[key]=[site.x,site.z,site.yaw];
     motorGroup.append(new Option(site.name,key));
+  }
+  for(const [i,site] of __mzDetails.plan.forecourts.entries()){
+    const key='hefei-forecourt-'+i,u=6.65,v=9.5,cs=Math.cos(site.yaw),sn=Math.sin(site.yaw);
+    e9[key]=[site.x+cs*u+sn*v,site.z-sn*u+cs*v,site.yaw+Math.PI+Math.atan2(u,v)];
+    motorGroup.append(new Option(i===0?'明珠片区 · 路边服务站（样板）':(site.street||'第 '+(i+1)+' 处')+' · 路边服务站',key));
   }
   const streets=document.createElement('optgroup');streets.label='合肥街巷';
   __mzFill.sites.forEach(([x,z,yaw,name],i)=>{
@@ -1901,6 +1913,7 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
   __mzOldTown.update(penalty,time,__mzU.dark.value,wet,day.minute,x7);
   __mzBike.update(o9,s9,height,c9,u9,__mzSteer,dt,time,closeView,f9,__mzWrap(__mzCamYaw-c9),__mzCamPitch);
   __mzSwanStreets.update(o9,s9,time,__mzU.dark.value,f9,x7);
+  __mzLotusLanding?.update(o9,s9,f9);
   __mzCross(o9,s9,time,f9,{rain:__mzGame.weather==='rain',smooth:x7,y:height,yaw:__mzCamYaw,
     listen:!d9&&!__mzBike.riding&&!__mzBus.aboard&&!__mzTaxi.aboard});
   __mzRoadWater(o9,s9,height,__mzCamYaw,time,__mzTraffic.samples.length?dxt.concat(__mzTraffic.samples):dxt,__mzBus.bus,d9&&!__mzBusDriver.active?{x:o9,z:s9,y:height,speed:Math.abs(u9),heading:c9}:null,f9);

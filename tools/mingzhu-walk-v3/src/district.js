@@ -24,6 +24,9 @@ export const PLACES = [
 ];
 
 export const WALKS = [
+  {id:'mingzhu-lotus-runyuan',name:'出地铁走到华地润园',radius:9,stops:[
+    ['mingzhuD1Guide','明珠广场站 D1 导览'],['lotusWalkCrossing','莲花路过街等候区'],['runyuanGate','华地润园南门'],
+  ]},
   { id:'huaihe-old-town',name:'沿淮河路走进逍遥津',radius:8.5,stops:[
     ['oldTownStreet','淮河路步行街东段'],['oldTownMingjiao','明教寺'],['oldTownLi','李府门楼'],
     ['oldTownNorthOil','北油坊巷'],['oldTownGate','逍遥津南门'],['oldTownPavilion','逍遥阁'],

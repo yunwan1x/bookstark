@@ -17,6 +17,25 @@ import {matchSite,southRain} from './neighborhood-scenes.js';
 function gate(k,context) {
   const {T,root,materials,floor,seated}=context,metal='#505959',lime='#b8d49d',frame='#5b635f';
   southElevation(k,context);
+  // Reuse the location's existing pavement and physical openings. Add only
+  // flush inlays outside the two turnstile leaves, never a new barrier.
+  corridorPaving(k,{x:-6.21,z:2.70,width:2.85,length:3.27});
+  for(let i=0;i<7;i++)tactileTile(k,-6.36,.97+i*.36,0,i===0?'dot':'bar');
+  for(const v of [2.77,3.22]){
+    k.box(-4.13,.226,v,.49,.012,.34,'#555b56');
+    for(let j=0;j<7;j++)k.box(-4.13,.234,v-.126+j*.04,.41,.007,.012,'#777e77');
+  }
+  k.box(-5.97,.228,4.30,2.68,.014,.055,'#959282');
+  // This is public-area wayfinding, not a replica door or floor assignment.
+  k.face(-7.79,1.72,.97,.34,.76,(g,w,h)=>{
+    g.fillStyle='#334943';g.fillRect(0,0,w,h);
+    g.strokeStyle='#8c9e90';g.lineWidth=w*.035;g.strokeRect(w*.05,h*.03,w*.90,h*.94);
+    g.fillStyle='#e1e6d7';g.textAlign='center';g.textBaseline='middle';
+    g.font='bold '+Math.round(w*.26)+'px "Noto Sans CJK SC",sans-serif';
+    for(const [i,t] of ['社区','阅读','空间'].entries())g.fillText(t,w*.5,h*(.21+i*.18));
+    g.font='600 '+Math.round(w*.165)+'px "Noto Sans CJK SC",sans-serif';
+    g.fillText('默墨书房',w*.5,h*.82,w*.87);
+  },0,false,256);
   const guard=seated(0),staff=guard.group;staff.rotation.y=.13;
   staff.position.set(-.45,floor(0,-1.85)+.39,-1.97);root.add(staff);
   const rainfall=southRain(context);
@@ -205,6 +224,31 @@ function charging(k,{T,root,load,makePlate,floor}) {
   k.face(2.99,2.18,2.64,.74,.57,printBoard({tag:'P  /  EV',title:'充电位',sub:'即充即走',color:'#396558'}));
 }
 
+// Low surfaces follow the existing floor. Use a stable tint per slab so the
+// same material reads as paving rather than one unbroken flat grey plane.
+function corridorPaving(k,{x=0,z=0,width=2.8,length=2.8,yaw=0,weathered=true}={}){
+  const cs=Math.cos(yaw),sn=Math.sin(yaw),tones=['#b4b6ad','#a9ada5','#bfc0b5','#a1a59d','#b0b2a9'];
+  const at=(u,v)=>[x+cs*u+sn*v,z-sn*u+cs*v],rows=Math.ceil(length/.54),cols=Math.ceil(width/.55);
+  const w=width/cols,d=length/rows;
+  for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
+    const [X,Z]=at((j+.5-cols/2+(i%2?.045:0))*w,(i+.5-rows/2)*d);
+    k.box(X,.195,Z,w-.028,.046,d-.023,tones[(i*17+j*13)%tones.length],yaw);
+  }
+  if(weathered){
+    const [X,Z]=at(width*.32,-length*.23);
+    k.box(X,.224,Z,.26,.005,.53,'#81857f',yaw+.07);
+  }
+}
+function tactileTile(k,x,z,yaw,kind='bar'){
+  const cs=Math.cos(yaw),sn=Math.sin(yaw);
+  k.box(x,.218,z,.34,.024,.34,'#aa8d4d',yaw);
+  if(kind==='dot'){
+    for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)
+      k.cyl(x+cs*u*.084+sn*v*.084,.239,z-sn*u*.084+cs*v*.084,.034,.021,.034,'#c6ac66',yaw);
+  }else{
+    for(const u of [-.089,0,.089])k.box(x+cs*u,.237,z-sn*u,.023,.017,.267,'#c1a762',yaw);
+  }
+}
 function d1Corner(k){
   const steel='#676e68',sand='#c4bda6';
   k.box(0,1.47,0,1.71,2.38,.15,steel);k.box(0,.23,0,1.87,.26,.54,sand);
@@ -226,6 +270,18 @@ function d1Corner(k){
     g.font='19px sans-serif';g.fillText('LINE 7   /   CONCOURSE B1',29,693);g.restore();
   });
   k.planter(2.02,0,1.95,.82,28);
+  corridorPaving(k,{x:.92,z:2.09,width:2.65,length:3.51});
+  // Guide along the glass frontage, never toward the closed wall.
+  for(let i=0;i<7;i++)tactileTile(k,-.14+i*.35,2.79,Math.PI/2,i===6?'dot':'bar');
+  // A small stainless inset at the joint where exit paving meets the forecourt.
+  k.box(.86,.227,3.73,2.45,.018,.096,'#6d7471');
+  for(let i=0;i<20;i++)k.box(-.25+i*.116,.239,3.73,.034,.008,.064,'#4e5653');
+  k.face(0,2.74,.008,1.60,.22,(g,w,h)=>{
+    g.fillStyle='#dee2dc';g.fillRect(0,0,w,h);
+    g.fillStyle='#254047';g.fillRect(0,h*.78,w,h*.22);
+    g.font='bold '+Math.round(h*.54)+'px "Noto Sans CJK SC",sans-serif';
+    g.fillText('7 号线  ·  LINE 7',w*.056,h*.64);
+  },0,false,384);
   for(let i=0;i<3;i++){
     const x=-1.59-i*.77;
     k.rod(x-.24,.17,.03,x-.24,.81,.03,.055,steel);k.rod(x+.24,.17,.03,x+.24,.81,.03,.055,steel);
@@ -273,6 +329,78 @@ function overlook(k,ctx){
     }
     const night=weather==='night'||weather==='dusk';
     if(atNight!==night){atNight=night;for(const glass of lamps)glass.material.color.setHex(night?0xffdb96:0xbbb9a6);}
+  }};
+}
+
+// For this tour use the compiled crossing rather than inventing a new zebra
+// or shifting the signals. The dry clearance probe rejects road, walls and water.
+export function pickLotusLanding(sites,clear,ground,survey=[]){
+  const center=[379,273],preferred=[316.2,249.3],choices=[];
+  for(const site of sites){
+    const target=site.fixture==='lotusMetroSignals'||
+     Math.hypot(site.x-center[0],site.z-center[1])<63&&
+     ['繁华大道','莲花路'].every(n=>site.arms.some(a=>a.roadName===n));
+    if(!target)continue;
+    for(const arm of site.arms){
+      if(!(arm.paint&1)||!arm.at)continue;
+      for(const side of [-1,1])for(const depth of [2.11,2.72,3.31,3.86]){
+        const edge=(arm.inbound-arm.width+side*arm.width)*.5;
+        const u=edge+side*depth,v=-3.14;
+        const [x,z]=arm.at(u,v),y=ground(x,z);
+        if(!Number.isFinite(y)||
+          ![-.59,0,.59].every(a=>[-.64,0,.64].every(b=>{
+            const [X,Z]=arm.at(u+a,v+b);
+            return clear(X,Z)&&Math.abs(ground(X,Z)-y)<.30;
+          })))continue;
+        const [a,b]=arm.at(edge,v);
+        choices.push({x,z,yaw:Math.atan2(a-x,b-z),road:arm.roadName,
+          rank:Math.hypot(x-preferred[0],z-preferred[1])+depth*.4});
+        break;
+      }
+    }
+  }
+  // The shipped D1 junction can use its older authored zebra crossings
+  // (not re-emitted by the generated signal renderer). Accept only the
+  // original paired pedestrian signal ends from that scene.
+  if(!choices.length)for(const {ends} of survey){
+    if(!ends||ends.length!==2)continue;
+    for(const [i,[A,B]] of ends.entries()){
+      const [C,D]=ends[1-i],dx=C-A,dz=D-B,length=Math.hypot(dx,dz);
+      if(length<3)continue;
+      const sn=dx/length,cs=dz/length,yaw=Math.atan2(sn,cs);
+      for(const step of [1.35,2.15,2.95,4.15])for(const side of [0,-1.2,1.2,-2,2]){
+        const x=A-sn*step+cs*side,z=B-cs*step-sn*side,y=ground(x,z);
+        if(!Number.isFinite(y)||![-.59,0,.59].every(u=>[-.64,0,.64].every(v=>{
+          const a=x+cs*u+sn*v,b=z-sn*u+cs*v;
+          return clear(a,b)&&Math.abs(ground(a,b)-y)<.30;
+        })))continue;
+        choices.push({x,z,yaw,road:'繁华大道 × 莲花路',
+          rank:Math.hypot(x-preferred[0],z-preferred[1])+step*.7+Math.abs(side)*.5});
+      }
+    }
+  }
+  return choices.sort((a,b)=>a.rank-b.rank)[0]??null;
+}
+
+export function lotusLanding(T,materials,scene,ground,sites,clear,survey){
+  const loc=pickLotusLanding(sites,clear,ground,survey);
+  if(!loc)return null;
+  const {x,z,yaw}=loc,sn=Math.sin(yaw),cs=Math.cos(yaw),base=ground(x,z),root=new T.Group();
+  root.name='明珠广场站 · 莲花路过街等候区';
+  const at=(u,v)=>[x+cs*u+sn*v,z-sn*u+cs*v];
+  root.position.set(x,base,z);root.rotation.y=yaw;scene.add(root);
+  const k=landmarkKit(T,materials,root,(u,v)=>ground(...at(u,v))-base);
+  corridorPaving(k,{width:1.10,length:1.15,weathered:false});
+  for(const u of [-.35,0,.35])tactileTile(k,u,.37,0,'dot');
+  for(const v of [-.39,-.04])tactileTile(k,0,v,0);
+  // Do not infer an accessible ramp from these decorations; collision
+  // and road elevations are still those of the surveyed crossing.
+  k.finish();root.visible=false;
+  const front=at(0,-.25),back=at(0,-.72);
+  const spawn=clear(...back)?back:front;
+  return {...loc,spawn:[...spawn,yaw],update(PX,PZ,overview){
+    const shown=!overview&&(x-PX)**2+(z-PZ)**2<96**2;
+    if(root.visible!==shown)root.visible=shown;
   }};
 }
 

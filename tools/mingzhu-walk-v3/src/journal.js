@@ -105,12 +105,12 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
 
   function render() {
     list.replaceChildren();
-    const routes=selected==='seasons'?SEASON_WALKS:WALKS;
+    const routes=(selected==='seasons'?SEASON_WALKS:WALKS).filter(route=>route.stops.every(([key])=>places[key]));
     const completed=routes.filter(route=>saved.walks.includes(route.id)).length;
     panel.querySelector('.journal-count').textContent = selected === 'places'
       ? `${saved.notes.length} / ${sites.length} 已记录`
-      : selected === 'walks' ? `${completed} / ${WALKS.length} 已走完`
-      : selected === 'seasons' ? `${completed} / ${SEASON_WALKS.length} 枚寻访印章`
+      : selected === 'walks' ? `${completed} / ${routes.length} 已走完`
+      : selected === 'seasons' ? `${completed} / ${routes.length} 枚寻访印章`
       : selected === 'exhibits' ? `${saved.exhibits.length} / ${museumExhibits.length} 枚印章` : `${saved.photos.length} / ${MAX_PHOTOS} 张`;
     if (selected === 'places') {
       const order = [...sites].sort((a, b) => {

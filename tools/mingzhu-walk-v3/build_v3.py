@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.2"
+VERSION = "3.138.4"
 
 
 def replace_once(content, before, after):
@@ -265,7 +265,7 @@ import { applyFinish,interiorFinish } from './interior-finishes.js';
 import { strapY } from './platform-passengers.js';
 import { gateFence, gateTrees } from './runyuan-gates.js';
 import { runyuanRise, nearGrade, splitGrade } from './runyuan-grade.js';
-import { createLandmarks, runyuanServiceLane, runyuanServicePath } from './landmarks.js';
+import { createLandmarks, lotusLanding, runyuanServiceLane, runyuanServicePath } from './landmarks.js';
 import { carPool, createNeighborhoods, plateNumber } from './neighborhoods.js';
 import { walkDisplay, secondsUntilChange } from './walk-signal.js';
 import {counter as storeCounter} from './shop-counter.js';
@@ -2209,7 +2209,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="街区手记新增四季寻访：明珠花市、南艳湖寻鹭和庐州灯市。依序抵达并在终点拍照即可收集印章。沿用省资源模式。",
+        notes="完善明珠广场站 D1、繁华大道与莲花路过街点、北海路华地润园南门的地面与导览细节。保留全图街边设施、道路服务站、四季寻访和省资源档。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"

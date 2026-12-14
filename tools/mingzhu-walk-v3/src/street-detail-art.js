@@ -106,6 +106,91 @@ export function fixture(k,p,ground,lamp,near,signs){
   }else for(let i=-1;i<=1;i++)light(0,.156,i*2.9,.10,.029,.15,'#f6d990');
   return;
  }
+ if(kind==='forecourt'){
+  // A low-key grey/blue exterior, with original fictional signage.
+  const petrol='#293d44',offwhite='#d4dbd8',rubber='#3b4142',accent='#b1473a';
+  box(0,.091,0,18,.084,12,'#a3a6a1');
+  for(let j=-2;j<=2;j++)box(j*3.2,.139,0,.023,.009,11.65,'#777c78');
+  for(const u of [-7.15,6.65]){
+   // Separate, grade-following apron segments run to the road shoulder.
+   // Keep their top lower than existing painted or raised walkways.
+   for(let j=0;j<4;j++){
+    const v=7.1+j*2.36,[a,,b]=point(u,0,v-1.18),[c,,d]=point(u,0,v+1.18);
+    const [gx,,gz]=point(u,0,v),lo=ground(a,b),hi=ground(c,d);
+    k.box(gx,(lo+hi)*.5+.084,gz,3.12,.067,Math.hypot(2.36,hi-lo)+.02,
+      j%2?'#929793':'#9c9e97',yaw,-Math.atan2(hi-lo,2.36));
+   }
+   if(near)for(let j=0;j<3;j++)box(u,.143,4.25+j*.43,.12,.008,.24,'#c4c6bc');
+  }
+  box(0,4.82,-.1,14.7,.49,6.4,offwhite);
+  box(0,4.82,3.13,14.72,.48,.095,petrol);
+  box(0,4.64,3.19,14.72,.09,.067,accent);
+  box(0,4.53,-.1,14.3,.083,6.02,'#aab7b3');
+  signs(k,'fuelCanopy',0,point(0,4.86,3.198),4.43,.30,yaw,'庐州路边服务站');
+  for(const u of [-4.75,0,4.75]){
+   box(u,.247,0,.72,.225,2.36,'#aeb6aa');
+   box(u,2.52,0,.31,4.52,.31,offwhite);
+   box(u,.44,0,.37,.62,.37,'#736f55');
+   box(u,.84,.65,.53,1.18,.54,'#bfc8c4');
+   box(u,1.08,.934,.37,.49,.022,petrol);
+   box(u,1.16,.948,.226,.112,.013,'#94aea2');
+   box(u,.55,.942,.48,.075,.024,accent);
+   if(near){
+    box(u-.245,.86,.91,.03,.64,.029,rubber);
+    box(u-.245,.56,1.01,.035,.025,.196,rubber);
+    for(const t of [-1.02,1.03])cyl(u,.53,t,.09,.67,.09,'#bd952e');
+   }
+   light(u,4.47,1.31,1.42,.038,.11,'#f4f0e2');
+  }
+  box(-3.7,1.33,-4.75,7.3,2.53,2.1,'#bbb7ab');
+  box(-3.70,2.66,-4.75,7.55,.19,2.34,petrol);
+  box(-4.11,1.27,-3.665,4.37,1.53,.04,'#536768');
+  if(near)for(const u of [-6.32,-5.2,-4.1,-3,-1.94])box(u,1.27,-3.607,.041,1.57,.076,'#9a9c93');
+  signs(k,'fuelShop',0,point(-3.7,2.33,-3.59),4.2,.27,yaw,'便民服务 · 便利店');
+  box(7.5,.235,4.0,.62,.29,.64,'#a3a6a0');
+  box(8.55,1.71,4.0,.59,2.74,.31,petrol);
+  signs(k,'fuelPrice',0,point(8.55,1.74,4.163),.55,2.42,yaw,'油品');
+  if(near)for(let i=0;i<5;i++)box(-.61+i*.22,.140,3.88,.117,.009,.59,'#e5daba');
+  return;
+ }
+ if(['sortedWaste','marketCrates','utility','cycleMarker'].includes(kind)){
+  box(0,.085,0,p.width+.15,.109,p.length+.13,'#999e97');
+  if(kind==='sortedWaste'){
+   for(const [n,col] of ['#365a50','#40576a','#574f49'].entries()){
+    const u=(n-1)*.51;
+    box(u,.57,.01,.45,.85,.48,col);box(u,1.015,.01,.48,.09,.50,'#2d3433');
+    box(u,.83,.254,.22,.065,.016,'#252d2f');box(u,.445,.254,.09,.07,.017,'#cecec0');
+   }
+   signs(k,'waste',0,point(0,1.075,.234),1.50,.13,yaw,'生活垃圾分类投放点');
+  }else if(kind==='marketCrates'){
+   box(0,.53,-.095,1.43,.065,.44,'#737972');
+   for(const u of [-.61,.61])box(u,.315,-.10,.052,.44,.38,'#5d6660');
+   for(const [n,col] of ['#86593d','#4d6760','#796940'].entries()){
+    const u=(n-1)*.445;
+    box(u,.623,-.09,.40,.14,.38,col);
+    if(near)for(let j=0;j<5;j++){
+     box(u-.16+j*.075,.62,.103,.035,.09,.018,'#b0aa92');
+     cyl(u-.14+j*.066,.715,-.089,.045,.055,.054,j%2?'#9b7258':'#80915c');
+    }
+   }
+   signs(k,'stallDetail',0,point(0,.48,.145),1.08,.13,yaw,'早市 · 时令菜蔬');
+  }else if(kind==='utility'){
+   box(0,.83,0,1.14,1.42,.54,'#858f85');
+   box(0,1.56,0,1.173,.066,.567,'#a2a8a1');
+   for(const u of [-.277,.277]){
+    box(u,.844,.279,.528,1.304,.018,'#a1a99c');
+    if(near)for(let j=0;j<6;j++)box(u,.493+j*.047,.295,.369,.019,.014,'#616f6c');
+    box(u+.182,.917,.295,.018,.13,.025,'#777b75');
+   }
+   signs(k,'utility',0,point(.278,1.204,.297),.27,.16,yaw,'配电设施');
+  }else{
+   cyl(0,.176,0,.26,.087,.258,'#737975');
+   cyl(0,.72,0,.061,1.18,.061,'#929e98');
+   box(0,1.28,0,.386,.221,.027,'#314955');
+   signs(k,'cycleMarker',0,point(0,1.281,.018),.36,.19,yaw,'非机动车停放');
+  }
+  return;
+ }
  // Narrow apron behind the through-path, with graded concrete edging.
  box(0,.083,0,p.width+.41,.129,p.length+.36,style?.stone??q.stone);
  if(style&&near)box(0,.15,p.length*.5+.075,p.width+.22,.013,.056,edge);
@@ -559,6 +644,28 @@ export function signLibrary(T,m){
     text(local.name,20,75,53,paper);
     g.fillStyle=local.trim;g.fillRect(259,23,6,67);
     text(kind==='guard'?'门卫值班室':'候车亭',290,73,38,paper);
+   }else if(kind==='fuelPrice'){
+    canvas.width=128;canvas.height=512;
+    const g=canvas.getContext('2d');
+    g.fillStyle='#34494d';g.fillRect(0,0,128,512);
+    g.fillStyle='#d5ddd2';g.fillRect(5,7,118,68);
+    g.fillStyle='#283939';g.font='bold 29px sans-serif';g.textAlign='center';g.fillText('油品',64,54);
+    for(const [j,title] of ['92','95','98','0 柴油'].entries()){
+     const top=92+j*90;g.fillStyle='#bfcac2';g.fillRect(7,top,114,69);
+     g.fillStyle='#313d3e';g.font='bold 30px sans-serif';g.fillText(title,64,top+43);
+    }
+    g.fillStyle='#c8d4ca';g.font='26px sans-serif';g.fillText('进站 →',64,492);
+   }else if(['fuelCanopy','fuelShop','waste','stallDetail','utility','cycleMarker'].includes(kind)){
+    const commercial=kind==='fuelCanopy'||kind==='fuelShop';
+    g.fillStyle=commercial?'#25383b':kind==='utility'?'#c6a34f':'#4a675b';g.fillRect(0,0,W,H);
+    g.strokeStyle='rgba(224,228,216,.55)';g.lineWidth=4;g.strokeRect(7,7,W-14,H-14);
+    g.fillStyle=kind==='utility'?'#30322d':'#e2e6d9';g.font='700 51px "Noto Sans CJK SC", sans-serif';
+    g.textAlign='center';g.textBaseline='middle';g.fillText(title,W/2,H/2,W-26);
+    // Baked powder-coat grain: constant-cost sampled texture, not a layer per prop.
+    for(let i=0;i<180;i++){
+     const x=(i*103+71)%W,y=(i*53+19)%H;
+     g.fillStyle=i%2?'rgba(240,234,216,.10)':'rgba(8,19,14,.12)';g.fillRect(x,y,i%9===0?5:1,1);
+    }
    }else if(title||kind==='guard'||kind==='stop'){
     text(title||(kind==='guard'?(variant?'门卫值班室':'访客登记处'):(variant?'社区候车亭':'园区接驳点')),25,76,52,paper);
     g.fillStyle=yellow;g.fillRect(W-66,23,29,67);

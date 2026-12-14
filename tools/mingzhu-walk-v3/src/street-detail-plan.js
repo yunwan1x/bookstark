@@ -23,14 +23,96 @@ const amenities={
  hospital:['stop','water','rack','board'],park:['water','bed','square','board'],lake:['stop','bed','water','square'],
  mixed:['rack','stop','water','bed','square','charge','board']
 };
-export const sizes={charge:[.86,.57],stop:[2.98,.84],guard:[1.74,1.21],board:[2.15,.36],
+// These models replace a candidate furnishing, not an additional obstacle.
+const streetKits={
+ home:['sortedWaste','utility'],old:['marketCrates','utility'],village:['marketCrates','utility'],
+ school:['cycleMarker','utility'],business:['cycleMarker','utility'],dense:['cycleMarker','sortedWaste'],
+ hospital:['utility','sortedWaste'],industry:['utility','sortedWaste'],works:['utility','sortedWaste'],
+ lake:['cycleMarker','sortedWaste'],park:['cycleMarker','sortedWaste'],mixed:['utility','sortedWaste','cycleMarker']
+};
+export function hefeiProp(zone,base,seed,sample=false){
+ if(!['cabinet','bin','bollards'].includes(base)||(!sample&&roll(seed,'hefei-streetscape',100)>=54))return base;
+ const options=streetKits[zone]??streetKits.mixed;
+ return options[roll(seed,'hefei-prop',options.length)];
+}
+
+// Bounded, fictional roadside forecourts on the actual game road network.
+// Local +z faces the road. Drives at each end avoid the pump/column island.
+export const forecourtSolids=[
+ [-4.75,0,.65,2.35],[0,0,.65,2.35],[4.75,0,.65,2.35],
+ [-3.7,-4.75,7.3,2.1],[8.55,4.0,.62,.64],
+];
+export function onForecourt(site,u,v){
+ const c=Math.cos(site.yaw),s=Math.sin(site.yaw);
+ return [site.x+c*u+s*v,site.z-s*u+c*v];
+}
+export function fitForecourt(anchors,{layout,plan,city,trees,clear,water,obscures,ground}){
+ if(!ground)return null;
+ const tried=new Set();
+ for(const [X,Z] of anchors){
+  const roads=[];
+  for(let x=X-96;x<=X+96;x+=48)for(let z=Z-96;z<=Z+96;z+=48)
+   for(const s of layout.around(x,z)){
+    const r=s.road;
+    if(!r||tried.has(s)||s.len<62||!['primary','secondary','tertiary','residential','unclassified','service'].includes(r.type)||
+       r.tags.bridge==='yes'||r.tags.tunnel==='yes'||r.tags.access==='private'||r.tags.motor_vehicle==='no'||r.tags.junction==='roundabout')continue;
+    tried.add(s);roads.push(s);
+   }
+  roads.sort((a,b)=>layout.distance(a,X,Z)-layout.distance(b,X,Z));
+  for(const s of roads.slice(0,22)){
+   const off=s.road.width*.5,base=Math.max(24,Math.min(s.len-24,(X-s.x)*s.dx+(Z-s.z)*s.dz));
+   for(const d of [base,base-13,base+13].filter(d=>d>=23&&d<=s.len-23))for(const side of [1,-1]){
+    const roadX=s.x+s.dx*d,roadZ=s.z+s.dz*d,offset=off+15.4;
+    const site={kind:'forecourt',x:roadX+s.dz*offset*side,z:roadZ-s.dx*offset*side,
+      yaw:s.yaw-side*Math.PI/2,seed:seedOf(s.road.id+'/'+d+'/'+side),width:18,length:12,street:s.road.name};
+    const baseline=ground(site.x,site.z);
+    if(!Number.isFinite(baseline))continue;
+    const valid=(u,v,lot)=>{
+      const [x,z]=onForecourt(site,u,v);
+      return !city.protectedAt(x,z)&&!heldPlot(x-.35,z-.35,x+.35,z+.35)&&!water(x,z)&&
+       clear(x,z)&&!trees.nearPlant(x,z,lot?.9:.55)&&!obscures(x,z,.7)&&
+       (!lot||layout.free(x,z,.7)&&!plan.reserved(x,z))&&Math.abs(ground(x,z)-baseline)<(lot?.46:.72);
+    };
+    // A grid rather than only four corners: thin obstructions may cross a lot.
+    if(![-9,-6,-3,0,3,6,9].every(u=>[-6,-3,0,3,6].every(v=>valid(u,v,true))))continue;
+    if(![-7.15,6.65].every(exit=>[-1.3,0,1.3].every(w=>[6,8,10,12,14].every(v=>valid(exit+w,v,false)))))continue;
+    if(layout.around(roadX,roadZ).some(b=>b.road&&b!==s&&Math.abs(b.dx*s.dx+b.dz*s.dz)<.88&&layout.distance(b,roadX,roadZ)<26))continue;
+    return site;
+   }
+  }
+ }
+ return null;
+}
+export const sizes={sortedWaste:[1.80,.66],marketCrates:[1.50,.64],utility:[1.16,.57],cycleMarker:[.48,.40],charge:[.86,.57],stop:[2.98,.84],guard:[1.74,1.21],board:[2.15,.36],
  rack:[2.43,.70],bed:[2.14,.82],water:[.68,.77],square:[2.69,.98],locker:[1.92,.54],fitness:[1.66,.88],bench:[2.05,.6],bin:[1.06,.56],
  hydrant:[.46,.42],cabinet:[1.16,.58],site:[2.65,.62],advert:[1.27,.35],kiosk:[2.2,.87],bollards:[2.45,.2]};
 const tile=48;
-export function detailPlan({layout,plan,city,trees,clear,water,obscures}){
+export function detailPlan({layout,plan,city,trees,clear,water,obscures,ground,streetscape="all"}){
  const {distance,free,around}=layout;
+ const centered=(x,z)=>Math.hypot(x-570,z+20)<1000;
+ const forecourts=[];
+ if(streetscape!=='off'){
+  const pilots=[[560,75],[1220,266],[340,-520],[-230,-720],[840,410],[326,-1150]];
+  const primary=fitForecourt(pilots,{layout,plan,city,trees,clear,water,obscures,ground});
+  if(primary)forecourts.push(primary);
+  if(streetscape==='all'){
+   const areas=[
+    [[-2480,320],[-2680,590],[-3200,1190]],
+    [[-650,-4030],[-290,-4450],[1250,-3860]],
+    [[3150,1620],[3390,2670],[2980,3100]],
+    [[6450,-1500],[6900,-2420],[6940,-690]],
+    [[7100,-4850],[6450,-4080],[5600,-4260]],
+    [[-4850,-3960],[-5570,-4210],[-4700,-5060]],
+    [[5000,4550],[5800,3800],[5400,6400]]
+   ];
+   for(const nodes of areas){
+    const site=fitForecourt(nodes,{layout,plan,city,trees,clear,water,obscures,ground});
+    if(site&&forecourts.every(p=>Math.hypot(p.x-site.x,p.z-site.z)>600))forecourts.push(site);
+   }
+  }
+ }
  function cell(i,j){
-  const X=i*tile+24,Z=j*tile+24,items=[];
+  const X=i*tile+24,Z=j*tile+24,items=forecourts.filter(p=>Math.floor(p.x/tile)===i&&Math.floor(p.z/tile)===j);
   for(const s of around(X,Z)){
    const r=s.road;
    if(!r||s.len<13||r.tags.bridge==='yes'||r.tags.tunnel==='yes'||r.tags.access==='private'||
@@ -68,7 +150,14 @@ export function detailPlan({layout,plan,city,trees,clear,water,obscures}){
      const q=quarter(X,Z,district);
      const special=amenities[q.key]??amenities.mixed;
      const upgrade=roll(id,'upgrade',100)<43&&!heldPlot(X-2,Z-2,X+2,Z+2);
-     const prop=upgrade?special[roll(id,'site',special.length)]:catalog[(id>>>5)%catalog.length],[w,b]=sizes[prop];
+     const base=upgrade?special[roll(id,'site',special.length)]:catalog[(id>>>5)%catalog.length];
+     const prop=streetscape==='all'||streetscape==='sample'&&centered(X,Z)?hefeiProp(district,base,id,centered(X,Z)):base;
+     const [w,b]=sizes[prop];
+     // Preserve the pump bays, driveways and roadside price pylon clearance.
+     if(forecourts.some(p=>{
+      const dx=X-p.x,dz=Z-p.z;return Math.abs(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw))<10.3&&
+       dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw)>-7.4&&dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw)<15.8;
+     }))continue;
      if(plan.shifted(X,Z,s,b+.8,w+.7)||obscures(X,Z,1.1))continue;
      const ok=(a,c,m)=>!city.protectedAt(a,c)&&free(a,c,m)&&!water(a,c)&&!plan.reserved(a,c)&&!trees.nearPlant(a,c,m)&&clear(a,c);
      if(![-.5,0,.5].every(t=>ok(X+s.dx*w*t,Z+s.dz*w*t,b*.5+.3)))continue;
@@ -97,7 +186,7 @@ export function detailPlan({layout,plan,city,trees,clear,water,obscures}){
   return items;
  }
  function* district(){
-  const tiles=new Set();
+  const tiles=new Set(forecourts.map(p=>Math.floor(p.x/tile)*10000+Math.floor(p.z/tile)));
   for(const r of layout.ways)for(const s of r.segments){
    const n=Math.max(1,Math.floor(s.len/37));
    for(let k=0;k<n;k++){
@@ -107,5 +196,5 @@ export function detailPlan({layout,plan,city,trees,clear,water,obscures}){
   }
   for(const k of tiles){const i=Math.round(k/10000);yield* cell(i,k-i*10000);}
  }
- return {cell,district};
+ return {cell,district,forecourts};
 }
