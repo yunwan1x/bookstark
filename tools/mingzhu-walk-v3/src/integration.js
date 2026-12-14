@@ -344,8 +344,13 @@ function __mzUseStreet(target=__mzStreetTarget()){
   H('tourStatus').textContent='';H('status').textContent='沿通道自由参观，回到出口按 F 返回街道。';return true;
 }
 function __mzEnterSouthMetro(line,fromRail){
-  const key='southRailMetro',stops=line===1?oldTownMetroStops:swanMetroStops;
-  const index=stops.findIndex(stop=>stop.surface===key);
+  // E9.enter expects the index in the active route, including added stops.
+  if(line==='1'||line==='4')line=Number(line);
+  const key='southRailMetro',stops=[1,4].includes(line)?Pge[line]?.stops:null;
+  const index=Array.isArray(stops)?stops.findIndex(stop=>stop?.surface===key&&stop.name==='合肥南站'):-1;
+  if(index<0||!Array.isArray(e9[key])||![0,1,2].every(i=>Number.isFinite(e9[key][i]))){
+    __mzGame.showToast('合肥南站 · 暂无法换乘','请留在到达厅，选择其他出口。');return;
+  }
   qbt();__mzBusExit(...e9[key]);w9=key;H('place').value=key;
   E9??=Uge();E9.enter(index,key,line);D9(true);N9.disabled=true;m9.clear();
   __mzGame.showToast('合肥南站 · 地铁 '+line+' 号线',fromRail?'国铁到达 · 走安检互信通道换乘。沿站厅导向下楼候车。':'向站厅中部下楼，到站台候车。');

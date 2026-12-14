@@ -65,7 +65,7 @@ console.log('Every operational terminus can be reached from every other terminus
 assert.match(auditedStationFlow('繁华大道',7).steps.join(' '),/7 号线站台.*站厅.*3 号线方向通道/);
 assert.match(auditedStationFlow('繁华大道',3).steps.join(' '),/3 号线站台.*站厅.*7 号线方向通道/);
 assert.match(auditedStationFlow('合肥南站',4).verified,/1、5 号线同方向同站台/);
-assert.match(auditedStationFlow('合肥南站',1).limit,/游戏目前只做了 1 \/ 4/);
+assert.match(auditedStationFlow('合肥南站',1).limit,/B1 可进入 1、4 号线.*站厅可换乘 5 号线.*未还原 1、5 号线同台换乘/);
 assert.match(auditedStationFlow('合肥大学',7).verified,/B 口/);
 assert.match(auditedStationFlow('南艳湖北',7).limit,/没有将接驳站绑定到 B 口/);
 assert.equal(auditedStationFlow('南艳湖南',7),null);

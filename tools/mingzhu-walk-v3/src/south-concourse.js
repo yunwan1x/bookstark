@@ -345,7 +345,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
         if(arrival.key==='exitGate'){
           openLane=arrival.lane;audio.playGateScan();toast('出站票已核对','请穿过亮绿灯的通道。');
         }else if(arrival.key==='arrivalHelp'){
-          toast('到达厅服务台','现实接地铁 1、4、5 号线；游戏可进入 1、4 号线。');
+          toast('到达厅服务台','从这里进入 1、4 号线。要坐 5 号线，请在地铁站厅换乘。');
         }else if(arrival.line)enterMetro(arrival.line,arrivalExited);
         else leaveTransfer(arrival.key,arrival.title);
         return true;

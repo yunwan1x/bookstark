@@ -29,6 +29,8 @@
 
 沿用合肥南站的独立地图和出入口。`hefei-south.js` 查找并行轨道之间能连续放下站台的空隙，补充雨棚、盲道、站台和错峰车次。`south-concourse.js` 负责站厅、安检、12A、到达层及换乘。`rail-landmarks.js` 将两座车站分开处理。
 
+3.138.33 修正国铁 B1 换乘后误到紫庐或南屏路的问题。按 F 前往 1、4 号线都会进入地铁合肥南站。要乘 5 号线，在地铁站厅打开乘车指南，选择「换乘 5号线」，再到换乘点按 F。游戏没有设置国铁 B1 直达 5 号线的单独入口，也未还原现实中 1、5 号线的同向同台换乘。
+
 | 专项地点 | 实景依据 | 游戏表达 |
 |---|---|---|
 | 合肥西站 | [站房外观](https://www.thepaper.cn/newsDetail_forward_32288285)、[柱帽设计](https://www.ahnews.com.cn/hefei/pad/con/2025-12/22/565_1635053.html)、[候车厅](https://orientalhefei.zainanjing365.com/siteapp/gdmm/jsp?appscheme=gdmm-heyi&id=103555&method_name=shareJsp&service_name=gdmmArticle) | 银色起伏屋面、倾斜玻璃分格、红站名、站前铺地和绿岛。室内用交织的水滴形采光带、连续曲面柱帽、蓝色导向牌和成排座椅 |
