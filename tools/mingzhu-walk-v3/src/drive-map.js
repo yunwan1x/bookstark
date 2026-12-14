@@ -37,6 +37,12 @@ const hfuuReality={
  url:'https://www.hfuu.edu.cn/zs/66/99/c12158a157337/page.htm'
 };
 const placeRealityCards = new Map([
+ ['nanyanSpringField',{
+  title:'南艳湖西岸 · 春日花田',
+  fact:'2026年3月实景报道记录了阳光大草坪湖边约五亩油菜花。',
+  scope:'游戏按已有岸线和园路做写实推演，边界并非实测，仅春季近景显示。',
+  source:'合新闻 · 西岸油菜花',url:'https://k.sina.cn/article_1856446532_6ea7204402701ynay.html'
+ }],
  ...['mall','mallGateOne','mallGateTwo','mallInterior','mallBasement','mallSecond','mallThird','mallFourth','mallFifth','mallSixth','mallCinema','greenParty'].map(key=>[key,mallReality]),
  ...['feicuiLakeCampus','visit-campusLibrary','hfutStationA','hfutStationB','hfutStationC','hfutStationD'].map(key=>[key,hfutReality])
 ]);

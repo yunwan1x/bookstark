@@ -164,12 +164,52 @@ function mount(T,materials,p,message,ground){
   return {group,change:led?value=>refresh(draw(p,null,value)):null};
 }
 
-export function elevatedSigns({T,materials},world,ground,nav,features,details,transport,guidance,widthOf,existing,blocked){
+// Fanhua at Jinzhai: the municipal opening photo shows twin pale box
+// portals with a continuous coping and a dark balustrade. Keep the game's
+// existing portal chainages, deck levels and skylights; details are scaled,
+// not surveyed. https://imagepphcloud.thepaper.cn/pph/image/234/522/711.jpg
+export function fanhuaFrames(k,ground,tunnels){
+  let count=0;
+  for(const id of ['1209430390','1209430392']){
+    const section=tunnels?.get(id);
+    if(section?.site!==0)continue;
+    const {line,enter,exit,width}=section;
+    for(const station of [enter,exit]){
+      const i=line.findIndex(p=>p.s===station),p=line[i],q=line[i+(station===enter?-1:1)];
+      if(!p||!q)continue;
+      const yaw=Math.atan2(q.x-p.x,q.z-p.z),c=Math.cos(yaw),s=Math.sin(yaw),y=ground(p.x,p.z);
+      const piece=(u,h,v,w,t,d,color)=>k.box(p.x+c*u+s*v,y+h,p.z-s*u+c*v,w,t,d,color,yaw);
+      // Place all details outside the original 5.2 m vertical opening.
+      const top=p.rise+5.2;
+      piece(0,top+.23,.14,width+.24,.42,.28,'#dce1df');
+      piece(0,top+.48,.16,width+.25,.07,.29,'#65797b');
+      piece(0,.46,.04,width+.14,.18,.5,'#ccd3d1');
+      for(const h of [.66,1.02,1.39])piece(0,h,0,width,.05,.06,'#46585b');
+      for(let j=0;j<=16;j++)piece(width*(j/16-.5),.99,0,.05,.86,.05,'#57676a');
+      for(const side of [-1,1]){
+        const u=side*(width/2+.13);
+        piece(u,top/2,.09,.21,-top,.34,'#c7d3d5');
+        piece(u,top-2.55,.09,.21,5.1,.31,'#adbabb');
+        for(let j=0;j<4;j++)piece(u,top-4.6+j*.24,.257,.19,.12,.02,j%2?'#f1ce5e':'#343e46');
+      }
+      count++;
+    }
+  }
+  return count;
+}
+export function elevatedSigns({T,materials},world,ground,nav,features,details,transport,guidance,widthOf,existing,blocked,tunnels){
   const {plans,forks,plazas}=elevatedPlan(nav,features,details,transport,ground,undefined,guidance,widthOf,existing,blocked);
   const stats={guideSites:plans.length,diverges:forks.length,rampSigns:0};
   stats.tolls=plans.filter(p=>p.kind==='toll').length;
   for(const p of plans)if(rampKinds.has(p.kind))stats.rampSigns++;
   const root=new T.Group();root.name='城市快速路 · 指路标志';world.add(root);
+  // One instanced draw for all four frontages; no new texture or asset.
+  const portals=new T.Group(),kit=landmarkKit(T,materials,portals,()=>0);
+  stats.fanhuaFrames=fanhuaFrames(kit,ground,tunnels);
+  if(stats.fanhuaFrames){
+    portals.name='繁华大道下穿金寨路 · 双孔洞门';
+    kit.finish();for(const mesh of portals.children)mesh.castShadow=false;root.add(portals);
+  }
   let lastX=Infinity,lastZ=Infinity,message='',queue=[];
   const active=new Map();
   function update(x,z,dark,wet){

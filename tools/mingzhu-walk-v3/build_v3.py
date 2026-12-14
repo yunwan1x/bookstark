@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.10"
+VERSION = "3.138.11"
 
 
 def replace_once(content, before, after):
@@ -280,6 +280,9 @@ import {busDriver,busPreset} from './bus-driver.js';
     game = replace_once(game,'return n.json()}async function mxt','return loadMap(await n.json())}async function mxt')
     game = "import {loadMap} from './map-paths.js';\n" + game
     game = externalize_textures(game)
+    # The west gate's photographed English lintel differs from the square's map name.
+    game = replace_once(game, 'n(`MINGZHU SQUARE`,t,a+5.43,i,6.06,.32,o',
+                              'n(`MINGZHU GARDEN`,t,a+5.43,i,6.06,.32,o')
     # Keep cheap, merged distant proxies. Detailed bodies share the existing plate,
     # lamp, wheel and articulated door contracts with the traffic actors.
     game = replace_once(game,'function wfe(e=3311710)', '''function commercialKit(){
@@ -2220,7 +2223,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="复核明珠广场、繁华大道和合肥南站乘客动线；修正站台换乘导向、标识色和游戏内外边界。",
+        notes="全图实景化第一轮：核实明珠广场西石门、繁华大道下穿和南艳湖西岸，增加商场与大学的现实资料。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"

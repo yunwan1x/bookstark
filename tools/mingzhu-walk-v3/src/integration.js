@@ -1,3 +1,4 @@
+import {alignFanhua} from './street-navigation.js';
 let __mzDistrict,__mzBus,__mzJourney,__mzSwanStreets,__mzTraffic,__mzShelter,__mzRoofSound='',__mzBusLook=0;
 let __mzTaxi,__mzTaxiMap,__mzTaxiLook=0,__mzRoadside;
 let __mzBusDriver,__mzBusHull,__mzRadio;
@@ -516,6 +517,9 @@ function __mzDispatchPlayer(){
 }
 const __mzLookDir=new N();
 async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,swanMap,cultureMap,feicuiMap,qingyuanMap,nanyanMap,luogangMap,southMap,leijieMap,dashuMap,botanicMap,oldMap,buildingLevels,footprints) {
+  // Match route planning to the already constructed B2 roadway, not the
+  // generic surface profiles. Retain the original OSM map as evidence.
+  alignFanhua(roadDetails,S4);
   const sharedRoadDecks=new Set(features.filter(([kind,id,_name,type,level,points])=>
     kind==='road'&&level===1&&!type.startsWith('trunk')&&!type.startsWith('motorway')&&
     points.some(([x,z])=>x>4410||dashuBounds(x,z))&&roadDetails[id]?.bridge==='yes').map(row=>row[1]));
@@ -618,7 +622,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   __mzFlyover.regional=__mzRegional;
   for(const [key,spot] of Object.entries(__mzRegional.views))e9[key]=spot.pose;
   __mzElevated=elevatedSigns(ctx,U,K,__mzNavigation,features,roadDetails,__mzFill.transport,
-    __mzFill.guidance,Sl,__mzExistingToll,(x,z)=>__mzAtlas.waterAt(x,z)||__mzFill.blocked(x,z,0,true));
+    __mzFill.guidance,Sl,__mzExistingToll,(x,z)=>__mzAtlas.waterAt(x,z)||__mzFill.blocked(x,z,0,true),S4);
   Object.assign(__mzFill.transit.stats,__mzElevated.stats);
   await nextWorldTask();
   __mzLoadPct(71,'正在布置湖畔与校园…');

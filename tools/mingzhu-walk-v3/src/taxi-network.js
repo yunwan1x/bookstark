@@ -120,7 +120,7 @@ export function taxiNetwork(nav,details,bridges,widthFor,valid,clear,curb=clear)
   // with the local index, never snap a passenger to an elevated road.
   function curbs(x,z,name){
     const choices=[],seen=new Set();
-    for(const {s} of nav.nearby({x,z},s=>allowed.has(s)&&s.len>14&&!bridges.has(s.way)&&
+    for(const {s} of nav.nearby({x,z},s=>allowed.has(s)&&!details[s.way]?.noCurb&&s.len>14&&!bridges.has(s.way)&&
        !/^(motorway|trunk)|link/.test(s.type)&&laneWidths.get(s.way)>5.5,undefined,14)){
       if(seen.has(s))continue;seen.add(s);
       for(const direction of [1,-1]){
@@ -158,7 +158,7 @@ export function taxiNetwork(nav,details,bridges,widthFor,valid,clear,curb=clear)
   }
   // Only use paved, same-level streets for a local manoeuvre.
   function onSurface(p){
-    return nav.nearby(p,s=>allowed.has(s)&&!bridges.has(s.way)&&s.width>=5.4,null,4)
+    return nav.nearby(p,s=>allowed.has(s)&&!details[s.way]?.noCurb&&!bridges.has(s.way)&&s.width>=5.4,null,4)
       .some(({gap,s})=>gap+safety<=s.width*.5);
   }
   const safety=1.06;

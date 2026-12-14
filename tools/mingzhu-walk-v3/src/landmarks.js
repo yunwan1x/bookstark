@@ -299,6 +299,60 @@ function d1Corner(k){
   }
 }
 
+// Reuse the v2 stone gate's metre frame (survey/mingzhu-west-gate).
+// The photo shows the park face. Do not mirror its features across the road.
+const gateYaw=Math.atan2(55,43),gateCos=Math.cos(gateYaw),gateSin=Math.sin(gateYaw);
+function westPoint(u,v){
+  return [-132.45+u*gateCos+v*gateSin,-78.6-u*gateSin+v*gateCos];
+}
+const avenueLamps=[[-6.38,13.62],[2.04,14.23],[-6.43,26.9],[1.12,27.38],[-6.71,48.3],[.09,49]];
+function westArcade(k,{T}){
+  // The second shafts are set on the garden side only. Keep the centre
+  // clear: no speculative steps, fence or grade change across the route.
+  const limestone='#e1d3ba',light='#eee1c9',reveal='#b6a487';
+  for(const side of [-1,1]){
+    const x=-2.02+side*3.7,z=8.14;
+    k.box(x,.26,z,.94,.43,.94,limestone);
+    for(const [y,w,h,c] of [[.51,.91,.10,light],[.608,.79,.11,reveal],[2.28,.70,3.28,limestone],
+        [3.84,.78,.083,reveal],[3.96,.86,.16,light],[4.095,.95,.13,limestone]]){
+      k.cyl(x,y,z,w,h,w,c);
+    }
+    k.box(x,4.185,z,1.05,.083,1.05,light);
+    k.solid(x,z,.47,.47,4.22);
+    // Thin arrises and drip courses catch the light without repeating the beam.
+    const outer=-2.02+side*5.08;
+    k.cyl(outer,3.94,z,1.01,.074,1.01,reveal);
+    k.cyl(outer,.622,z,1.10,.10,1.10,light);
+  }
+  for(const [height,span,depth,h,color] of [[4.41,11.08,9.113,.07,reveal],[4.47,11.12,9.14,.055,light],
+      [4.76,11.04,9.11,.041,reveal],[4.815,11.29,9.16,.062,light],[5.014,8.80,8.42,.071,reveal],
+      [5.078,8.87,8.46,.066,light],[5.995,8.80,8.42,.055,reveal]]){
+    k.box(-2.02,height,depth,span,h,.15,color);
+  }
+  // Each side of the avenue already has three registered lights in v2.
+  // Sleeve those exact posts, with one atlas and one material for all panels.
+  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=512;
+  const g=canvas.getContext('2d');
+  g.fillStyle='#373b3b';g.fillRect(0,0,64,512);
+  g.fillStyle='#ebd393';g.fillRect(6,351,52,155);
+  for(let row=0;row<20;row++)for(let col=0;col<3;col++){
+    const a=col*17+10+row%2*8,b=12+row*17;
+    g.beginPath();g.arc(a,b,(row+col)%3===1?7.2:5.1,0,Math.PI*2);g.fill();
+  }
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  const shade=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffcf87,emissiveIntensity:.04,roughness:.68});
+  for(const [x,z] of avenueLamps){
+    k.box(x,2.02,z,.38,3.87,.32,'#424744');
+    k.box(x,.34,z,.41,.46,.35,'#4e514f');
+    k.box(x,3.91,z,.393,.21,.345,'#404443');
+    for(const side of [-1,1])k.plant(shade,x,2.16,z+side*.164,.345,3.08,1,'#ffffff',side<0?Math.PI:0);
+  }
+  return {update(time,dt,near,weather){shade.emissiveIntensity=weather==='night'?.98:weather==='dusk'?.55:.04;}};
+}
+const [westX,westZ]=westPoint(0,0);
+export const westArcadeSite={key:'mingzhuWestArcade',name:'明珠广场 · 金寨路石门林荫道',
+  x:westX,z:westZ,yaw:gateYaw,spawn:[...westPoint(-2.02,22),gateYaw+Math.PI],build:westArcade};
+
 function overlook(k,ctx){
   const {T,root,seated,floor,materials}=ctx;
   const metal='#686e62';
@@ -414,6 +468,7 @@ export function lotusLanding(T,materials,scene,ground,sites,clear,survey){
 }
 
 const locations=[
+  westArcadeSite,
   {key:'arenaHallDoor',name:'奥体中心体育馆 · 连桥观众入口',x:341.10,z:-1967.8,yaw:.194,level:5,spawn:[342.2,-1962.3,-2.948,5],build:arenaPortal},
   {key:'mingzhuFanClass',name:'明珠广场 · 广场扇舞',x:83,z:97,yaw:0,spawn:[83.8,104.7,-3.02],build:fanExercise},
   {key:'mingzhuPigeons',name:'明珠广场 · 池畔鸽群',x:77,z:85.6,yaw:0,spawn:[78.25,91.1,-2.94],build:plazaPigeons},

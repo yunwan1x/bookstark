@@ -1,4 +1,5 @@
 import {chooseTree} from './trees.js';
+import {climate} from './district-mods.js';
 import {openWater} from './water-surface.js';
 import {actor,visitAt,walk} from './daily-life.js';
 import {landmarkKit,printBoard} from './landmark-kit.js';
@@ -34,6 +35,71 @@ const angle=(x,z,X,Z)=>Math.atan2(X-x,Z-z);
 const rand=n=>{const v=Math.sin(n*13.127+1.37)*43758.5453;return v-Math.floor(v);};
 const greenways=new Set(greenwayIds);
 const point=(path,s,dy)=>{const [x,z,az]=path.at(s);return [x+Math.cos(az)*dy,z-Math.sin(az)*dy];};
+
+// 大皖新闻 2022-10-23: https://www.ctdsb.net/c1677_202210/1543445.html
+// 合新闻 2026-03-10: https://k.sina.cn/article_1856446532_6ea7204402701ynay.html
+// West bank beside 阳光大草坪, roughly five mu. This is a game fit to the
+// dry pocket between paths 1524525782 / 1305654390 and the lake, not a survey.
+export const nanyanFlowerBed={
+  ring:[[3009,1425],[3022,1426],[3022,1441],[3043,1470],[3075,1485],[3077,1499],
+    [3067,1514],[3056,1509],[3024,1519],[3014,1501],[3011,1465],[3005,1437],[3001,1430],[3009,1425]],
+  pose:[3004.9,1487,1.84],
+};
+
+// A single small cutout shared by all the sprays. Staggered buds, four
+// petals per floret and orange accents reproduce the mixed spring planting.
+function fieldTexture(T){
+  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=192;
+  const g=canvas.getContext('2d');
+  function oval(x,y,w,h,a,fill){
+    g.fillStyle=fill;g.beginPath();g.ellipse(x,y,w,h,a,0,Math.PI*2);g.fill();
+  }
+  for(let i=0;i<37;i++){
+    const seed=i*73,x=9+rand(seed)*238,y=12+rand(seed+1)*54,lean=rand(seed+2)*23-11;
+    const green=i%2?'#719237':'#4c7b41',bloom=i%7?'#ffdf45':'#ffac36';
+    g.strokeStyle=green;g.lineWidth=1.9;g.beginPath();g.moveTo(x+lean,192);g.lineTo(x,y);g.stroke();
+    for(let j=1;j<8;j++){
+      const s=j%2?1:-1,v=25+j*16;
+      oval(x+lean*v/(192-y)+s*7,y+v,12,4,s*-.61,green);
+    }
+    for(let j=0;j<10;j++){
+      const u=x+(j%2?1:-1)*(2+rand(seed+j+3)*6),v=y+j*2.5;
+      g.lineWidth=1;g.beginPath();g.moveTo(x,v+6);g.lineTo(u,v);g.stroke();
+      for(let p=0;p<4;p++)oval(u+Math.cos(p*1.571)*1.8,v+Math.sin(p*1.571)*1.8,2.1,1.8,p*1.571,bloom);
+      oval(u,v,1.2,1,0,'#e99a20');
+    }
+    for(let j=0;j<4;j++)oval(x+j*1.5-2,y-4+rand(seed+j)*3,1.04,2,.4,green);
+  }
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  return map;
+}
+
+export function flowerClumps(emit){
+  for(let i=0;i<68;i++)for(let j=0;j<58;j++){
+    const seed=(i*61+j)*5,x=3001+1.35*j+.6*rand(seed),z=1425+1.41*i+.6*rand(seed+1);
+    if(!insideRing(nanyanFlowerBed.ring,x,z))continue;
+    emit(x,z,1.12+.35*rand(seed+2),rand(seed+3)*Math.PI,rand(seed+4)<.65?'#fffbf0':'#ffdfa2');
+  }
+}
+
+function springField({T,materials},parent,ground){
+  let patch;
+  return player=>{
+    const near=!player.overview&&climate.index===0&&(player.x-3037)**2+(player.z-1479)**2<235**2;
+    if(patch){patch.visible=near;return;}
+    if(!near)return;
+    patch=new T.Group();patch.name='南艳湖 · 西岸油菜花田（春季示意）';parent.add(patch);
+    const k=landmarkKit(T,materials,patch,()=>0);
+    const mat=new T.MeshStandardMaterial({map:fieldTexture(T),roughness:1,side:T.DoubleSide,alphaTest:.31});
+    // Sample the underlying terrain once per clump. Both crossed cards use
+    // the same base; there is no per-frame plant loop or new collision.
+    flowerClumps((x,z,h,yaw,tint)=>{
+      const y=ground(x,z)-.55+h*.5;
+      for(const angle of [yaw,yaw+Math.PI/2])k.plant(mat,x,y,z,2.28,h,1,tint,angle);
+    });
+    k.finish();
+  };
+}
 
 function lamppost(kit,x,z){
   kit.cyl(x,1.94,z,.092,3.86,.092,'#536962');
@@ -272,6 +338,7 @@ export function nanyanLake(ctx,scene,data,ground,services){
   const views={
     nanyanWetland:{label:'南艳湖 · 北岸湿地',pose:[2855.1,792.8,.8]},
     nanyanWestGate:{label:'南艳湖 · 西岸绿道',pose:[2719.6,1900.8,1.1]},
+    nanyanSpringField:{label:'南艳湖 · 西岸花田（春季示意）',pose:nanyanFlowerBed.pose},
     nanyanCauseway:{label:'南艳湖 · 中堤春晓',pose:[3441.4,1760,2.62]},
     nanyanEgret:{label:'南艳湖 · 白鹭洲观鸟台',pose:[3849,1724,-.42]},
     nanyanLibrary:{label:'南艳湖悦书房 · 湖畔入口',pose:libraryFront.pose},
@@ -333,7 +400,7 @@ export function nanyanLake(ctx,scene,data,ground,services){
   const parkRun=nanyanGreenway(ctx,root,data,ground,solid,trees),access=nanyanAccess(ctx,root,ground,solid);
   Object.assign(views,access.views,parkRun.view);
   const people=parkWalkers(ctx,root,ground,['1305660132','1305660087','1305660090'].map(id=>paths.get(id)));
-  const birds=egrets(ctx,root,ground);
+  const birds=egrets(ctx,root,ground),blossoms=springField(ctx,root,ground);
   function deck(x,z){
     if(x<3380||x>3510||z<1650||z>1860)return null;
     for(const b of bridges){
@@ -361,6 +428,7 @@ export function nanyanLake(ctx,scene,data,ground,services){
       root.visible=p.overview||p.x>1920&&p.z> -350&&p.z<3450;
       football.update(p);
       if(!root.visible)return;
+      blossoms(p);
       water(t,dark,wet);
       access.update(p,t);parkRun.update(p,t);libraryFront.update(p,t);
       if(!p.overview){people(p.x,p.z,t);birds(p.x,p.z,t);}
