@@ -129,7 +129,9 @@ export function terminalShell(ctx,root,v=null){
  if(!inside){k.finish();return;}
  for(const y of atriumLevels){
   const r=voidRadius(y),edge=a=>y===levels[2]?upperEdge(a):rim(a);
-  sheet('旅客楼板',N,1,(_,t,i)=>{const a=outline[i].angle;return polar(a,r+t*(edge(a)-r),y-.035);},y?'#faf8ed':'#f3f0e8');
+  // The outdoor apron reaches -.010 m under the arrivals hall. Only the
+  // ground-floor finish must clear it. No change to the walking planes.
+  sheet('旅客楼板',N,1,(_,t,i)=>{const a=outline[i].angle;return polar(a,r+t*(edge(a)-r),y?y-.035:0);},'#b9c5cf');
   if(!y)continue;
   sheet('楼板底面',N,1,(_,t,i)=>{const a=outline[i].angle;return polar(a,r+t*(edge(a)-r),y-.63);},'#d6cdbf');
   for(const radius of [()=>r,...(y===levels[2]?[edge]:[])]){

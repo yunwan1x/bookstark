@@ -31,7 +31,9 @@ const finishes = {
     light: {height: -3.43, rows: [3.96, -5.82, -5.9, 5.9], bars: [26.5, 0, -1], strength: .12}},
   metroPlatform: {...granite, roughness: .67, joints: [.90, .60, .0035],
     light: {height: -9.96, rows: [5.28, -2.64, -2.70, 2.70], bars: [58.7, 0, 0], strength: .089}},
-  terminalCourt: {...terrazzo, roughness:.34, joints:[1.42,1.42,.004],metres:[1.54,1.54]},
+  terminalCourt: {tile:'stone', roughness:.29, joints:[1.20,.90,.005],metres:[1.20,.90],bump:.00085},
+  terminalAsh: {tile:'wood', metres:[1.92,.48], roughness:.47, bump:.0012},
+  terminalSatin: {tile:'steel', metres:[1.24,.26], roughness:.31, metalness:.54, bump:.00075},
   rollingEnamel: {tile:'powderCoat',metres:[.57,.52],joints:[3.21,1.34,.002],roughness:.32,metalness:.17,bump:.00053},
   soffitMetal: {tile:'steel',metres:[2.1,.84],joints:[2.1,.84,.0034],roughness:.69,metalness:.07,bump:.0011,ambient:.55},
   canopyMetal: {tile:'steel',metres:[2.1,.84],joints:[2.1,.84,.0034],roughness:.45,metalness:.26,bump:.0011},
@@ -275,7 +277,21 @@ export function applyFinish(T, material, kind) {
           diffuseColor.rgb *= 1. - .30 * wetPatch;
         `).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor,.36,wetPatch);');
     }
+    if(kind==='terminalSatin'){
+      // Broad, view-dependent environment bands: these interiors have no
+      // environment cube. Keep the brushed map, normals and surface roughness.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
+        vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+        float sky=smoothstep(-.28,.36,r.y);
+        float rim=1.-smoothstep(.015,.16,abs(r.y+.24));
+        outgoingLight+=mix(vec3(.045,.052,.057),vec3(.34,.40,.46),sky)
+          +vec3(.22,.25,.26)*rim*(1.-roughnessFactor);
+        #include <opaque_fragment>`);
+    }
     if(kind==='terminalCourt'){
+      // Crisp, antialiased grout near the camera, using the existing distance fade.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
+        'diffuseColor.rgb*=1.-.33*joint;\n#include <color_fragment>');
       // Reflect the actual six light strips and centre light on polished stone.
       // Fade the highlight with view angle and distance, without another render pass.
       shader.vertexShader='varying vec3 hallPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',
@@ -288,7 +304,19 @@ export function applyFinish(T, material, kind) {
           float a=abs(atan(p.x,p.y));
           float strip=min(min(a,3.14159-a),min(abs(a-.90757),abs(a-1.81514)));
           float gleam=max(1.-smoothstep(16.,28.,r), (1.-smoothstep(.1,7.6,strip*r))*(1.-smoothstep(112.,168.,r)));
-          outgoingLight+=vec3(.118,.151,.168)*gleam*(1.-smoothstep(18.,69.,length(fromEye)));
+          // The lower baggage hall has a solid overhead slab. In the star
+          // pier, add a soft, grazing reflection of its two glazed side walls.
+          float pier=smoothstep(83.,99.,hallPoint.z)*(1.-smoothstep(150.,169.,hallPoint.z));
+          if(pier>0.&&abs(hallPoint.x)<21.&&abs(fromEye.x)>.15){
+            float t=(21.-sign(fromEye.x)*hallPoint.x)/abs(fromEye.x);
+            float glassY=hallPoint.y-fromEye.y*t;
+            float glassZ=hallPoint.z+fromEye.z*t;
+            float pane=smoothstep(.02,.19,abs(fract(glassZ/3.6)-.5));
+            float glow=pier*(1.-smoothstep(19.,30.,glassY))*(.33+.67*pane);
+            outgoingLight+=vec3(.104,.158,.191)*glow*(1.-joint);
+          }
+          if(hallPoint.y>1.||length(hallPoint.xz)<16.)
+            outgoingLight+=vec3(.118,.151,.168)*gleam*(1.-smoothstep(18.,69.,length(fromEye)))*(1.-joint);
         }
         #include <opaque_fragment>`);
     }

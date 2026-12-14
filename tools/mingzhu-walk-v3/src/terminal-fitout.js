@@ -1,5 +1,5 @@
 import {hubFinish,panel,pivot,cloud,steel,charcoal} from './hub-kit.js';
-import {interiorFinish} from './interior-finishes.js';
+import {interiorFinish,interiorContact} from './interior-finishes.js';
 import {suitcase} from './airport-boarding.js';
 import {timetable} from './hub-interior.js';
 import {levels,front,fingers,xy,walkway,terminalFloors,checkHall,atriumLevels} from './terminal-plan.js';
@@ -66,28 +66,63 @@ export function claimPose(a){
  }
  return [side*(t>q?-x:x),side*z,-half*pi-(t>q?pi-turn:turn)];
 }
+// A few shared, instanced fillets. The per-axis radii are fractions of
+// each scaled part. Register geometry with this visit for normal disposal.
+function fillet(v,rx,ry,rz){
+ const b=new v.T.BoxGeometry(1,1,1,5,5,5),{position,normal,uv}=b.attributes;
+ const point=position.array,r=[rx,ry,rz];
+ for(let i=0;i<point.length;i+=3){
+  const n=[0,1,2].map(j=>Math.round(point[i+j]*5-.5*Math.sign(point[i+j])));
+  const len=Math.hypot(...n);
+  for(let j=0;j<3;j++){
+   point[i+j]=Math.sign(point[i+j])*(.5-r[j])+r[j]*n[j]/len;
+   n[j]/=r[j];
+  }
+  const scale=Math.hypot(...n);
+  normal.setXYZ(i/3,n[0]/scale,n[1]/scale,n[2]/scale);
+ }
+ const geo=v.geometry(point,b.index,uv.array);
+ geo.setAttribute('normal',normal);
+ b.dispose();
+ return geo;
+}
 // One game-scale charging bay between the first two star-pier benches.
 // CAAC AC-158-CA-2025-01, photo A.15-2: stepped wood top, open lower bay.
-// Face the travelator (-X); all pieces share the existing furniture batches.
-function chargingBay(k,block,counter,metal,upholstery){
- const x=10.62,z=107.5,wood='#ce9966';
+// The long axis of the timber runs across the bay, not through its depth.
+function chargingBay(v,k,block,satin,upholstery,shadow){
+ const x=10.62,z=107.5,wood='#dbb78c',ash=interiorFinish(v.T,'terminalAsh');
+ const top=fillet(v,.027,.32,.052),pad=fillet(v,.135,.33,.135);
+ const rail=(d,h,u,w,t,depth)=>k.finishBox(ash,x+d,Y+h,z+u,w,t,depth,wood,-pi/2);
  for(const [u,w,h] of [[-.73,1.18,.76],[.59,1.46,1.06]]){
-  k.finishBox(counter,x,Y+h-.03,z+u,.66,.06,w,wood);
-  k.finishBox(counter,x+.27,Y+h+.095,z+u,.12,.19,w,wood);
+  k.part(top,ash,x,Y+h-.03,z+u,w,.06,.66,wood,-pi/2);
+  // Raised rear lip with actual cut-outs. Inset four satin bezels with
+  // dark liners and paired sockets, rather than painting a flat white dash.
+  rail(.29,h+.095,u,w,.19,.08);
+  for(const edge of [.017,.173])rail(.23,h+edge,u,w,.034,.04);
+  rail(.23,h+.095,u,w/2-.26,.122,.04);
   for(const b of [-1,1]){
-   k.finishBox(metal,x+.02,Y+(h-.06)/2,z+u+b*(w/2-.06),.49,h-.06,.095,steel);
-   const port=z+u+b*w/4;
-   k.box(x+.195,Y+h+.075,port,.034,.11,.26,charcoal);
-   k.box(x+.176,Y+h+.075,port,.012,.028,.092,cloud);
+   const leg=z+u+b*(w/2-.06),port=z+u+b*w/4;
+   rail(.23,h+.095,u+b*(3*w/8+.065),w/4-.13,.122,.04);
+   k.finishBox(satin,x+.234,Y+h+.095,port,.032,.122,.26,steel);
+   k.box(x+.216,Y+h+.095,port,.006,.098,.234,'#384753');
+   for(const a of [-1,1]){
+    k.finishBox(satin,x+.211,Y+h+.095,port+a*.053,.006,.039,.069,cloud);
+    k.box(x+.206,Y+h+.095,port+a*.053,.006,.023,.052,'#0c1821');
+   }
+   k.finishBox(satin,x+.02,Y+(h-.095)/2,leg,.49,h-.025,.095,steel);
+   shadow(x+.02,Y-.032,leg,1.16,.42);
   }
  }
  block(x,z,.66,2.64,Y);
  // Two high stools only. Keep the lower side free of stools and footrails.
  for(const d of [.225,.955]){
-  k.finishBox(metal,x-.84,Y+.035,z+d,.39,.07,.39,steel);
-  k.finishBox(metal,x-.84,Y+.37,z+d,.073,.65,.073,steel);
-  k.finishBox(metal,x-.75,Y+.245,z+d,.23,.042,.31,steel);
-  k.finishBox(upholstery,x-.84,Y+.73,z+d,.43,.104,.43,cloud);
+  const cx=x-.84,cz=z+d;
+  shadow(cx,Y-.032,cz,.88,.88);
+  k.part(pad,satin,cx,Y-.002,cz,.39,.066,.39,steel);
+  k.part(v.materials.round,satin,cx,Y+.35,cz,.076,.69,.076,steel);
+  k.part(pad,satin,x-.75,Y+.245,cz,.23,.042,.31,steel);
+  k.part(pad,satin,cx,Y+.674,cz,.402,.044,.402,steel);
+  k.part(pad,upholstery,cx,Y+.73,cz,.43,.104,.43,'#82b3b6');
  }
  block(x-.84,z+.59,.43,1.16,Y);
  // Battery pictogram and gold bolt: no additional sign canvas or light.
@@ -98,6 +133,35 @@ function chargingBay(k,block,counter,metal,upholstery){
  mark(.232,0,0,.18,.32,blue);
  mark(.213,0,0,.032,.14,gold);
  for(const b of [-1,1])mark(.213,b*.037,-b*.033,.106,.034,gold,.66);
+}
+// 1F: the same four collision envelopes and the same moving suitcase groups.
+// The dark belt sits on a narrower plinth, with a brushed skirt and rubber
+// rub rail. The top seams turn with the existing rounded-rectangle path.
+function claimFinish(v,k,satin,conveyor,shadow){
+ const edge=fillet(v,.042,.16,.164),island=fillet(v,.021,.14,.13);
+ const bumper=interiorFinish(v.T,'rubberDeck');
+ return (x,z)=>{
+  const wrap=(m,y,h,w,d,c)=>k.part(edge,m,x,y,z,w,h,d,c);
+  wrap(bumper,.063,.126,21.76,5.42,'#87949a');
+  wrap(satin,.425,.61,21.92,5.58,'#d9dfe1');
+  wrap(bumper,.762,.086,22,5.66,'#737e86');
+  wrap(satin,.84,.072,21.97,5.64,cloud);
+  wrap(conveyor,.9,.058,21.77,5.45,'#f1f6ff');
+  k.part(island,satin,x,.981,z,19,.208,3.16,steel);
+  for(let j=0;j<120;j++){
+   const [u,d,a]=claimPose(2*pi*j/120);
+   k.finishBox(bumper,x+u,.929,z+d,1,.004,.015,'#39444a',a);
+  }
+  for(const b of [-1,1]){
+   for(let j=-5;j<=5;j++){
+    const u=x+j*1.8;
+    shadow(u,.003,z+b*2.68,3.18,.82);
+    k.finishBox(bumper,u,.426,z+b*2.79,.011,.55,.009,'#95989d');
+   }
+   for(let j=-1;j<=1;j++)shadow(x+b*10.77,.003,z+j*1.53,.91,2.96);
+   k.finishBox(satin,x+b*4.14,5.785,z,.067,.79,.067,steel);
+  }
+ };
 }
 export function fittings(v,plan,gates){
  const {T}=v,k=v.kit(),glass=hubFinish(T,'glass'),marble=interiorFinish(T,'polishedLobbyStone');
@@ -251,7 +315,9 @@ export function fittings(v,plan,gates){
    }
   }
  }
- chargingBay(k,block,counter,metal,upholstery);
+ const satin=interiorFinish(T,'terminalSatin'),contact=interiorContact(T);
+ const shadow=(x,y,z,w,d)=>k.plant(contact,x,y,z,w,d,1,'#fff',0,-pi/2);
+ chargingBay(v,k,block,satin,upholstery,shadow);
  for(const s of gates.filter(s=>!s.remote)){
   const [x,z]=s.gatePoint,angle=s.angle??0;
   const [u,d]=xy(angle,2.55);
@@ -262,11 +328,11 @@ export function fittings(v,plan,gates){
   k.finishBox(glass,x,2.16,46,6.74,4.38,.29,steel);
   sign(x,4.58,45,9,x<0?'C01   机坪摆渡':'C02   机坪摆渡','SHUTTLE BUS',green);
  }
+ const carousel=claimFinish(v,k,satin,conveyor,shadow);
  for(const [i,x]of claims.entries()){
   const z=-94;
   block(x,z,22,5.66,0);
-  k.finishBox(conveyor,x,.45,z,22,.84,5.66,charcoal);k.finishBox(metal,x,.92,z,19,.33,3.16,steel);
-  for(let j=-21;j<22;j++)k.box(x+j*.51,.882,z,.037,.025,5.47,'#b5bbbe');
+  carousel(x,z);
   sign(x,4.48,z,11,'0'+(i+1)+'   行李提取','BAGGAGE CLAIM',green);
   for(let j=0;j<9;j++){
    const b=pivot(T,v.root,'行李箱');suitcase(v.kit(b),0,0,0,['#337283','#b45343','#236754','#464451'][j%4]);belts.push({b,x,j});
