@@ -30,12 +30,11 @@
       ],
       "sources": [
         {
-          "id": "10001-official-volc",
-          "label": "央视网官方线路",
-          "protocol": "https",
-          "original": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv1_1/index.m3u8?b=200-2100",
-          "url": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv1_1/index.m3u8?b=200-2100",
-          "capability": "direct",
+          "id": "10001-3",
+          "label": "央视网",
+          "protocol": "cctv",
+          "original": "cctv://cctv1",
+          "capability": "resolver",
           "verified": true
         },
         {
@@ -47,15 +46,16 @@
           "url": "https://ldncctvwbcdcnc.v.wscdns.com/ldncctvwbcd/cdrmldcctv1_1_720P/playlist.m3u8?wsApp=HLS"
         },
         {
-          "id": "10001-3",
-          "label": "央视网",
-          "protocol": "cctv",
-          "original": "cctv://cctv1",
-          "capability": "resolver",
+          "id": "10001-official-volc",
+          "label": "央视网官方线路",
+          "protocol": "https",
+          "original": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv1_1/index.m3u8?b=200-2100",
+          "url": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv1_1/index.m3u8?b=200-2100",
+          "capability": "direct",
           "verified": true
         }
       ],
-      "preferredSourceId": "10001-official-volc",
+      "preferredSourceId": "10001-3",
       "shortCode": "CCTV-1",
       "displayName": "综合",
       "epgCode": "cctv1"
@@ -71,12 +71,12 @@
       ],
       "sources": [
         {
-          "id": "10002-official-volc",
-          "label": "央视网官方线路",
-          "protocol": "https",
-          "url": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv2_1/index.m3u8?b=200-2100",
-          "original": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv2_1/index.m3u8?b=200-2100",
-          "capability": "direct"
+          "id": "10002-3",
+          "label": "央视网",
+          "protocol": "cctv",
+          "original": "cctv://cctv2",
+          "capability": "resolver",
+          "verified": true
         },
         {
           "id": "10002-2",
@@ -85,20 +85,12 @@
           "original": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv2_1/index.m3u8?BR=td",
           "capability": "direct",
           "url": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv2_1/index.m3u8?BR=td"
-        },
-        {
-          "id": "10002-3",
-          "label": "央视网",
-          "protocol": "cctv",
-          "original": "cctv://cctv2",
-          "capability": "resolver",
-          "verified": true
         }
       ],
       "shortCode": "CCTV-2",
       "displayName": "财经",
       "epgCode": "cctv2",
-      "preferredSourceId": "10002-2"
+      "preferredSourceId": "10002-3"
     },
     {
       "id": "10003",
@@ -428,12 +420,12 @@
       ],
       "sources": [
         {
-          "id": "10013-official-volc",
-          "label": "央视网官方线路",
-          "protocol": "https",
-          "url": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv13_1/index.m3u8?b=200-2100",
-          "original": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv13_1/index.m3u8?b=200-2100",
-          "capability": "direct"
+          "id": "10013-3",
+          "label": "央视网",
+          "protocol": "cctv",
+          "original": "cctv://cctv13",
+          "capability": "resolver",
+          "verified": true
         },
         {
           "id": "10013-2",
@@ -444,18 +436,18 @@
           "url": "https://ldncctvwbcdks.v.kcdnvip.com/ldncctvwbcd/cdrmldcctv13_1/index.m3u8?BR=td"
         },
         {
-          "id": "10013-3",
-          "label": "央视网",
-          "protocol": "cctv",
-          "original": "cctv://cctv13",
-          "capability": "resolver",
-          "verified": true
+          "id": "10013-official-volc",
+          "label": "央视网官方线路",
+          "protocol": "https",
+          "url": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv13_1/index.m3u8?b=200-2100",
+          "original": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv13_1/index.m3u8?b=200-2100",
+          "capability": "direct"
         }
       ],
       "shortCode": "CCTV-13",
       "displayName": "新闻",
       "epgCode": "cctv13",
-      "preferredSourceId": "10013-official-volc"
+      "preferredSourceId": "10013-3"
     },
     {
       "id": "10014",
