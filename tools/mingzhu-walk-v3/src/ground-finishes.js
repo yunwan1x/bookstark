@@ -2,9 +2,10 @@ import {seasonUniform} from './district-mods.js';
 import {citySurfaceUniforms} from './city-surfaces.js';
 import {waterState} from './road-water.js';
 
-const profiles={earth:0,turf:1,concrete:2,pavers:3,arcade:4};
+const profiles={earth:0,turf:1,concrete:2,pavers:3,arcade:4,pool:5};
 
 export function taggedGround(key){
+  if(key==='central-path:13876898')return 'pool';
   if(/^mingzhu-west-gate-(?:walk|landing):/.test(key))return 'arcade';
   if(/^(runyuan-soil|west-work-soil|lianhua-market-earth|mingzhu-(site-earth|earth-august|pit-floor)|eco-vegetation:penglai-field):/.test(key))return 'earth';
   if(/^(school-lawn|eco-park|eco-vegetation|central-woods|central-trim|surveyed-garden-grass|road-verge):/.test(key))return 'turf';
@@ -87,6 +88,7 @@ export function applyGroundFinish(shader,material){
   // Invert westPoint for both existing meshes. Fit broad slabs between the
   // original 3.1 m cross-bands; the module size is illustrative, not surveyed.
   const arcade=profile===profiles.arcade;
+  const pool=profile===profiles.pool,pavers=pool||profile===profiles.pavers;
   Object.assign(shader.uniforms,citySurfaceUniforms,{groundMoisture:waterState.open,mzSeason:seasonUniform});
   const color='#include <color_fragment>',roughness='#include <roughnessmap_fragment>';
   shader.fragmentShader=`
@@ -123,9 +125,30 @@ export function applyGroundFinish(shader,material){
       granules=(textureGrad(mzCityAtlas,tile,du*vec2(.2325,.465),dv*vec2(.2325,.465)).r-.5)*groundDetail;
     }
     ${paved?`
-      vec2 panel=${arcade?'vec2(1.55,.775)':profile===profiles.pavers?'vec2(.60,.40)':'vec2(2.75,3.12)'};
+      vec2 panel=${arcade?'vec2(1.55,.775)':pavers?'vec2(.60,.40)':'vec2(2.75,3.12)'};
       vec2 brick=(metres+${arcade?'vec2(2.5+.03*max(0.,metres.y-16.),-11.)':'.117'})/panel;
-      ${profile===profiles.pavers?'brick.x+=mod(floor(brick.y),2.)*.5;':''}
+      ${pavers?'brick.x+=mod(floor(brick.y),2.)*.5;':''}${pool?`
+      // Y0 fountain centre and canal axis. Course sizes, inlays and colour
+      // are an interpretation of the pale rose apron, not surveyed stone.
+      vec2 offsetPool=metres-vec2(45.71578947,69.21052632);
+      vec2 canalAxis=vec2(.764775345,.644297037);
+      float alongPool=dot(offsetPool,canalAxis);
+      float sidePool=dot(offsetPool,vec2(-canalAxis.y,canalAxis.x));
+      float radiusPool=length(offsetPool);
+      float edgePool=min(radiusPool-14.86,18.90-radiusPool);
+      if(alongPool<0.)edgePool=min(edgePool,abs(sidePool)-2.95);
+      if(edgePool>.0001){
+        // Keep the angle discontinuity in the open canal, not on the walk.
+        float arc=atan(sidePool,alongPool)*28.64788976;
+        float row=(radiusPool-14.86)/.505;
+        float feather=smoothstep(.0001,.035+groundSpan,edgePool)*groundPatches;
+        float border=1.-smoothstep(.42,.58+groundSpan,min(row,8.-row));
+        float spoke=1.-smoothstep(.10,.18+groundSpan,abs(fract(arc/15.+.5)-.5)*15.);
+        vec3 rose=mix(vec3(1.09,.91,.98),vec3(.76,.64,.70),max(border,spoke));
+        diffuseColor.rgb*=mix(vec3(1.),rose,feather);
+        panel=vec2(.59,.505);
+        brick=vec2(arc+mod(floor(row),2.)*.5,row);
+      }`:''}
       vec2 seam=abs(fract(brick+.5)-.5)*panel;
       vec2 groove=1.-smoothstep(vec2(.007),vec2(.016)+groundPixel,seam);
       float joints=max(groove.x,groove.y)*(1.-smoothstep(.020,.13,groundSpan));

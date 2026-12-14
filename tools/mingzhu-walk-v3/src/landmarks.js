@@ -403,12 +403,14 @@ function westArcade(k,{T}){
   const ink=plate.getContext('2d');
   ink.textAlign='center';ink.textBaseline='middle';ink.fillStyle='#66533b';
   ink.font='700 56px "Noto Sans CJK SC",sans-serif';
-  ink.fillText('明　珠　广　场',384,37,710);
-  ink.font='700 37px serif';ink.fillText('MINGZHU GARDEN',384,96,710);
+  ink.fillText('明　珠　广　场',384,41,710);
+  ink.font='700 43px "Noto Sans CJK SC",sans-serif';ink.fillText('MINGZHU GARDEN',384,95,710);
   const glyphs=new T.CanvasTexture(plate);glyphs.colorSpace=T.SRGBColorSpace;
   glyphs.anisotropy=4;
-  const inscription=new T.MeshStandardMaterial({map:glyphs,alphaTest:.42,roughness:.82});
-  for(const side of [-1,1])k.plant(inscription,-2.02,5.63,6.58+side*1.97,6.2,.72,1,'#ffffff',side<0?Math.PI:0);
+  // Mipmapped letters are only a few pixels tall in economy mode. Preserve
+  // partial stroke coverage over the stone; nearer foliage still depth-tests.
+  const inscription=new T.MeshStandardMaterial({map:glyphs,transparent:true,depthWrite:false,roughness:.82});
+  for(const side of [-1,1])k.plant(inscription,-2.02,5.60,6.58+side*1.97,6.2,.78,1,'#ffffff',side<0?Math.PI:0);
   // Each side of the avenue already has three registered lights in v2.
   // Sleeve those exact posts, with one atlas and one material for all panels.
   const canvas=document.createElement('canvas');canvas.width=64;canvas.height=512;

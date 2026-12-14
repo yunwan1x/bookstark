@@ -366,7 +366,14 @@ export function parkSites(ctx,rows,ground){
  return rows.map(p=>{
   const [x,z]=p.center,theme=p.kind==='theme',r=p.r,rng=randomStream(p.key);
   const habitat=p.kind==='wetland'?'shore':p.kind==='garden'?'garden':'park';
-  const tree=(u,v)=>{if(!ctx.materials.treeCover.nearPlant(u,v,3.1))ctx.materials.treeCover.add(u,ground(u,v)+.09,v,4.12+rng()*6.86,chooseTree(habitat,rng()),rng()*617);};
+  const tree=(u,v)=>{
+   if(ctx.materials.treeCover.nearPlant(u,v,3.1))return;
+   const height=4.12+rng()*6.86,kind=chooseTree(habitat,rng()),seed=rng()*617;
+   // This sampled point is inside Mingzhu's upper fountain bowl. Keep its
+   // three draws above so later species, heights and perimeter positions stay stable.
+   if(p.id===846493528&&u===46.3&&v===68.6)return;
+   ctx.materials.treeCover.add(u,ground(u,v)+.09,v,height,kind,seed);
+  };
   for(const pt of p.trees)tree(...pt);
   for(let j=0;j<Math.floor(r*.57);j++){
    const u=tau*j/Math.floor(r*.57),rad=r*(.91+rng()*.045);if(r>24)tree(x+Math.sin(u)*rad,z+Math.cos(u)*rad);

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.84"
+VERSION = "3.138.90"
 
 
 def replace_once(content, before, after):
@@ -396,6 +396,10 @@ function __mzRenewLegacyTrees(){
     game = replace_once(game,'let blocked=d9?z9.blocksVehicle','if(__mzLandmarks?.blocks(nx,nz,nh,d9))return null;let blocked=d9?z9.blocksVehicle')
     game = replace_once(game,'let t=Xbt();if(t)', 'if(!f9&&!d9&&__mzLandmarks?.interact(o9,s9,__mzGame.showToast))return;let t=Xbt();if(!t&&!d9&&!f9&&__mzUseStreet())return;if(t)')
 
+    # Mingzhu's outer basin + canal and three shallow bowls, not the jets or lakes.
+    quiet_water = 't.startsWith(`outdoor-pool-water:danxia:`)||t.startsWith(`eco-water:jiuxi:`)?.24'
+    game = replace_once(game, quiet_water,
+        't===`mingzhu-fountain-water:4484455`||t===`mingzhu-fountain-water:5471857`||' + quiet_water)
     game = replace_once(game,'return .89+.08*sin(waterClock*.87+phase)+.03*sin(waterClock*2.2+phase*2.);',
         """float bar=waterClock*.2945243;
    float sweep=.5+.5*cos(bar-phase*.72);
@@ -451,6 +455,13 @@ function __mzRenewLegacyTrees(){
         '''function Tbt(e,t,n){
         const ground=taggedGround(e);
         if(ground)return groundFinish(new L({color:t,roughness:.94,envMapIntensity:.26,side:2}),ground);
+        // Oufeng west entrance: keep Qnt's tints and use unjointed grain under the existing radial inlays.
+        if(e==='oufeng-west-apron:13287077'||e==='oufeng-west-walk:13879475'||
+           e==='oufeng-c-walk:13352872')
+          return z(new L({color:t,side:2,roughness:.94}),'pavers');
+        if(e==='oufeng-west-circle:14801606'||e==='oufeng-west-paving-inlay:12629143'||
+           e==='oufeng-west-paving-inlay:13089697'||e==='oufeng-west-paving-inlay:12826524')
+          return z(new L({color:t,side:2,roughness:.94}),'granite');
         ''')
     game = replace_once(game, 'if(!(t instanceof L)||t.userData.pbrTile)return;',
         'if(!(t instanceof L)||t.userData.pbrTile||t.userData.groundFinish)return;')
@@ -596,8 +607,27 @@ function K(x,z){
   if(cache){cache[i]=x;cache[i+1]=z;cache[i+2]=height;}
   return height;
 }''')
+    # Oufeng C, the two upper faces overlooking the chapel square only.
+    # Photo references: sohu.com/a/743431851_120510459 (1), weibo.com/2/detail/5338270042161404 (6).
+    game = replace_once(game, 'function yrt(e,t,n,r,i,a,o,s){', '''var oufengCArch;
+function yrt(e,t,n,r,i,a,o,s){
+  const corner=e==='d53a6ac0-293c-454d-a26b-c54474e1b891'&&t.length===7&&
+    t[4][0]===99.9&&t[4][1]===-143.4&&t[5][0]===107&&t[5][1]===-137.3&&
+    t[6][0]===120.2&&t[6][1]===-152.5;
+  if(corner&&!oufengCArch){
+    // Keep the entire old unit box below the spring and the original sill at -.5.
+    const outline=new Gi;
+    outline.moveTo(-.5,-.5);outline.lineTo(.5,-.5);outline.lineTo(.5,1);
+    outline.absellipse(0,1,.5,.5,0,Math.PI,false,0);outline.closePath();
+    oufengCArch=new da(outline,{depth:1,curveSegments:4,bevelEnabled:false}).translate(0,0,-.5);
+  }
+''')
+    game = replace_once(game, 'C=Math.max(2,Math.round(g/3.85));',
+        'C=Math.max(2,Math.round(g/3.85)),upper=corner&&e>=5?oufengCArch:void 0;')
+    game = replace_once(game, 'r(a,l+5.6,c,1.68,1.66,.35,p,S),r(a+b*.22,l+5.6,c+x*.22,1.26,1.32,.13,f,S)',
+        'r(a,l+5.6,c,1.68,1.66,.35,p,S,upper),r(a+b*.22,l+5.6,c+x*.22,1.26,1.32,.13,f,S,upper)')
     game = replace_once(game, 'let u=[Math.floor(e/360),Math.floor(n/360),c.uuid].join(`:`),d=M7.get(u);d||(d={g:c,items:[],x:e,z:n},M7.set(u,d)),',
-        '''const detail=c===O7&&t>5.5&&Math.min(r,i,a)<.28&&Math.max(r,i,a)<7.5;
+        '''const detail=(c===O7||c===oufengCArch)&&t>5.5&&Math.min(r,i,a)<.28&&Math.max(r,i,a)<7.5;
       const size=detail?144:360,gx=Math.floor(e/size),gz=Math.floor(n/size);
       let u=[gx,gz,c.uuid,+detail].join(`:`),d=M7.get(u);
       if(!d){d={g:c,items:[],x:e,z:n,detail,gx:(gx+.5)*size,gz:(gz+.5)*size};M7.set(u,d);}
@@ -1331,7 +1361,7 @@ async function hxt(){''')
     game = replace_once(game, 't((n+r)/2,a+.09,o,r-n,.047,.062,4540740)',
         '''t((n+r)/2,a+.037,o,.146,r-n-.012,.157,
            ash[(Math.round(n*89)^Math.trunc(n*o*100))&3],Math.PI/2,crest,Math.PI/2)''')
-    game = replace_once(game, 'o=t===O7&&Rs(r,i)', 'o=(t===O7||t.userData.anlanCrest)&&Rs(r,i)')
+    game = replace_once(game, 'o=t===O7&&Rs(r,i)', 'o=(t===O7||t===oufengCArch||t.userData.anlanCrest)&&Rs(r,i)')
     game = replace_once(game, '皖投安澜府 · 东庭阶梯', '皖投安澜府 · 东庭阶梯（展示区示意）')
     game = replace_once(game, 'kbt(),__mzPrepareDistrict(',
         'kbt();bridgePlaques(__mzTHREE,U,K);__mzLoadPct(68,`正在布置街区、车站与公园…`);await nextWorldTask();await __mzPrepareDistrict(')
@@ -2321,7 +2351,7 @@ def write_manifest(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，从合肥西站东广场步行进站，也能在骆岗登机观景和驾驶客机。",
-        notes="参考明珠广场西石门公开照片，将原有步道和落脚平台改为沿门轴铺设的浅石材质，原横向分带、碰撞与通行保持。参考尚泽时代广场公开照片的材质，在石门路既有雨棚下细化固定玻璃、环境反光图案和石材分格，保留步道，不新增入口。按合肥银泰in77公开照片的材质关系，细化祁门路侧原导览牌后局部深玻璃、竖肋和檐带，保留原导览与通行。按安徽广电新中心公开外观资料，在既有主塔南弧补原创镂空饰面；保留北面玻璃和公共步道，不复刻实物文字。参照合肥体育中心综合体育馆公开赛场照片，给既有场边看台做暖红低区和蓝灰后区；不改坐席和训练。根据湖畔公开外观照片，调整合肥大剧院弧壳材料的分缝走向与疏密；不改建筑体量和玻璃。调整大剧院缓坡访客的回转路径，绕开落地花池，不改玩家路线。调整大剧院东侧现有步道牌至南木桥西端三岔口，按游戏步行方向分别提示观众入口、北桥和南桥；不改现实指引。按合肥经开山姆开业照片的雨棚风格，细化原南门底板分缝和暖白筒灯，不改步行和进店触发。把正大一楼原超市方向牌做成有金属背板和吊件的公共导视，保留原字、商铺、扶梯和通道。给正大B1鲜蔬区原有两张展示台补茶灰木托板，货箱落到台面，不改商品、互动和通行。修正正大B1鲜蔬区88盒误用意面包装的商品，换成净菜示意，保留原鲜果、货位、冷藏和通行。修正正大B1原切肉铺两座冷柜误用家电图案的货盒，以现有货位加封膜肉托和窄黑框玻璃，保留原通道和其余商品。用同商场历史实拍参考细化一楼原生活选物的玻璃首饰窗，加入窄铜边、浅木层格和灯线，不推定真实租户铺位。细化正大四楼既有两台静态展示卡丁车的轮胎、护边和座椅，保持原挡框和邻铺互动，外观为游戏示意。按永辉同店卖场的深框浅木与暖灯参考细化地下一层烘焙，校正玻璃框和麻薯试吃陈列，保留原交互。参考高德同名门面在四楼细化卡丁车入口牌与两悬屏，保留原通行；一楼两个原顾客改织物衣料及帆布包，未增加人群。正大一楼使用浅石、暖白涂料、木皮、拉丝金属专用贴图并露出暖灯槽，校正照地反亮。正大一楼首对门头与游戏店名统一；B1按公开照片改暗灰门楣、暖灯和木条饰面，保留原进出路线。合肥正大一楼按实拍细化暖白裙边、窄灯槽、保留原分缝的浅石铺面与运动和服饰橱窗，重排原有访客动线。时代天街北海路侧补浅石铺地、安澜府东庭加弧瓦、尚泽沿街玻璃雨棚加分肋，按公开照片和已有场景拟合。修复山姆与正大在同一局连续进入时室内标签图集填满导致无法进店，保留价签、包装、海报和导览材质分辨率。明珠广场西石门柱灯采用小花镂纹与暖灰灯片；佛掌路安澜府按公开展示区资料细化门廊材质，不改变原过街或入口。正大广场一楼展台改透明罩并修正访客绕滑梯的走位，保留店铺与室内通行。经开山姆既有入口按开业照片风格细化蓝檐与金属包边。参照公开老照片调整华地润园中庭石钵、花草和拼砖，改善佛掌路旧招遮挡，并补时代天街北海路侧立面细节。铺面与植栽位置为游戏拟合。细化合肥南站二层候车厅地面颗粒与柱面板缝，保留窗带和灯光倒影。调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。",
+        notes="依据公开照片，将欧风街礼堂前灰瓦楼原有两个外立面的二层窗改成拱窗，保留一楼、屋顶和通行。把欧风街 C01 东北临街的一段灰砖硬铺从泥地改回既有石砖，保留原边界、分缝和动线，内街暂不改。减弱明珠广场主池与长渠的大片水面高光，保留小水波、喷流与平面。移除误入明珠广场池心的一株树，保留周边植被；欧风街西入口原硬铺面改用既有石材，保持原圆环分缝和通行。保留明珠广场西石门两行原题字，微调显示抗锯齿以提高小尺寸辨认度，不复刻未核实字体。依据公开实景照片在明珠广场主池外围模拟浅暖色步道与放射铺装，原池水、长渠和玩家路线不变。参考明珠广场西石门公开照片，将原有步道和落脚平台改为沿门轴铺设的浅石材质，原横向分带、碰撞与通行保持。参考尚泽时代广场公开照片的材质，在石门路既有雨棚下细化固定玻璃、环境反光图案和石材分格，保留步道，不新增入口。按合肥银泰in77公开照片的材质关系，细化祁门路侧原导览牌后局部深玻璃、竖肋和檐带，保留原导览与通行。按安徽广电新中心公开外观资料，在既有主塔南弧补原创镂空饰面；保留北面玻璃和公共步道，不复刻实物文字。参照合肥体育中心综合体育馆公开赛场照片，给既有场边看台做暖红低区和蓝灰后区；不改坐席和训练。根据湖畔公开外观照片，调整合肥大剧院弧壳材料的分缝走向与疏密；不改建筑体量和玻璃。调整大剧院缓坡访客的回转路径，绕开落地花池，不改玩家路线。调整大剧院东侧现有步道牌至南木桥西端三岔口，按游戏步行方向分别提示观众入口、北桥和南桥；不改现实指引。按合肥经开山姆开业照片的雨棚风格，细化原南门底板分缝和暖白筒灯，不改步行和进店触发。把正大一楼原超市方向牌做成有金属背板和吊件的公共导视，保留原字、商铺、扶梯和通道。给正大B1鲜蔬区原有两张展示台补茶灰木托板，货箱落到台面，不改商品、互动和通行。修正正大B1鲜蔬区88盒误用意面包装的商品，换成净菜示意，保留原鲜果、货位、冷藏和通行。修正正大B1原切肉铺两座冷柜误用家电图案的货盒，以现有货位加封膜肉托和窄黑框玻璃，保留原通道和其余商品。用同商场历史实拍参考细化一楼原生活选物的玻璃首饰窗，加入窄铜边、浅木层格和灯线，不推定真实租户铺位。细化正大四楼既有两台静态展示卡丁车的轮胎、护边和座椅，保持原挡框和邻铺互动，外观为游戏示意。按永辉同店卖场的深框浅木与暖灯参考细化地下一层烘焙，校正玻璃框和麻薯试吃陈列，保留原交互。参考高德同名门面在四楼细化卡丁车入口牌与两悬屏，保留原通行；一楼两个原顾客改织物衣料及帆布包，未增加人群。正大一楼使用浅石、暖白涂料、木皮、拉丝金属专用贴图并露出暖灯槽，校正照地反亮。正大一楼首对门头与游戏店名统一；B1按公开照片改暗灰门楣、暖灯和木条饰面，保留原进出路线。合肥正大一楼按实拍细化暖白裙边、窄灯槽、保留原分缝的浅石铺面与运动和服饰橱窗，重排原有访客动线。时代天街北海路侧补浅石铺地、安澜府东庭加弧瓦、尚泽沿街玻璃雨棚加分肋，按公开照片和已有场景拟合。修复山姆与正大在同一局连续进入时室内标签图集填满导致无法进店，保留价签、包装、海报和导览材质分辨率。明珠广场西石门柱灯采用小花镂纹与暖灰灯片；佛掌路安澜府按公开展示区资料细化门廊材质，不改变原过街或入口。正大广场一楼展台改透明罩并修正访客绕滑梯的走位，保留店铺与室内通行。经开山姆既有入口按开业照片风格细化蓝檐与金属包边。参照公开老照片调整华地润园中庭石钵、花草和拼砖，改善佛掌路旧招遮挡，并补时代天街北海路侧立面细节。铺面与植栽位置为游戏拟合。细化合肥南站二层候车厅地面颗粒与柱面板缝，保留窗带和灯光倒影。调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 
