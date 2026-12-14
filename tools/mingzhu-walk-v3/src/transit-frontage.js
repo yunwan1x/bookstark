@@ -3,7 +3,7 @@ import {actor,model,rollingCase,walk} from './daily-life.js';
 import {pathLine} from './feicui-lake.js';
 import {landmarkKit} from './landmark-kit.js';
 
-export function transitBoard(kit,root,x,z,yaw,{title,rows,color='#304a63',width=2.7,height=1.62,level=1.92,postDepth=.16}){
+export function transitBoard(kit,root,x,z,yaw,{title,rows,color='#304a63',width=2.7,height=1.62,level=1.92,postDepth=.16,vectorArrows=false}){
   const c=Math.cos(yaw),s=Math.sin(yaw);
   const panel=(d)=>[x+s*d,z+c*d];
   for(const side of [-1,1]){
@@ -23,7 +23,17 @@ export function transitBoard(kit,root,x,z,yaw,{title,rows,color='#304a63',width=
       const line=h*.38+i*spacing;
       g.fillStyle=i%2?'#ffffff10':'#ffffff1c';g.fillRect(w*.039,line-spacing*.41,w*.922,spacing*.82);
       g.fillStyle='#edead5';g.font=`bold ${Math.round(spacing*.54)}px sans-serif`;
-      g.fillText(arrow,w*.069,line,w*.16);g.fillText(label,w*.236,line,w*.70);
+      // Some mobile fonts have CJK text but no diagonal arrow glyphs.
+      const turn=vectorArrows?{'↖':-.25,'↗':.25,'↓':1}[arrow]:undefined;
+      if(typeof turn==='number'){
+        const r=Math.min(w*.042,spacing*.31);
+        g.save();g.translate(w*.12,line);g.rotate(turn*Math.PI);g.scale(r,r);
+        g.beginPath();g.moveTo(0,-1);
+        g.lineTo(.78,-.22);g.lineTo(.52,.04);g.lineTo(.19,-.29);g.lineTo(.19,.92);
+        g.lineTo(-.19,.92);g.lineTo(-.19,-.29);g.lineTo(-.52,.04);g.lineTo(-.78,-.22);
+        g.closePath();g.fill();g.restore();
+      }else g.fillText(arrow,w*.069,line,w*.16);
+      g.fillText(label,w*.236,line,w*.70);
     }
     g.fillStyle='#f1ede224';g.fillRect(w*.039,h*.275,w*.922,Math.max(1,h*.012));
   },yaw,true,384);

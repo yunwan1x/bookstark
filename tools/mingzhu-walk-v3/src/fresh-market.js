@@ -340,6 +340,9 @@ export function freshMarketCounters(d,ctx,loaf){
   const samples=bakeryCounter(d,ctx,loaf), updateTanks=fishCounter(d,ctx);
   coldIslands(d,ctx.T);
   hotFood(d);
+  // Seat both produce rows on the existing .835 m deck, leaving its oak rim exposed.
+  for(const [z,depth] of [[-68,2.7],[-72.8,2.4]])
+    d.finishBox('wood',-9,.8685,z,6.8,.067,depth,'#656160');
   d.box(8.4,3.47,-42.28,9.9,.65,.101,'#315655');
   d.print(8.4,3.47,-42.222,9.65,.54,0,'wideLabel','← 现烤与果蔬　　熟食与水产 →','B1 MARKET','沿主通道前行','#315655');
 

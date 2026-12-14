@@ -1,6 +1,6 @@
 import {actor,seatActor} from './daily-life.js';
 import {pathLine,pathStrip} from './feicui-lake.js';
-import {interiorFinish} from './interior-finishes.js';
+import {interiorFinish,interiorLight} from './interior-finishes.js';
 import {landmarkKit} from './landmark-kit.js';
 import {ringMesh,shoreMaterial} from './swan-lake.js';
 import {arrivingPeople,tactileStrip,transitBoard} from './transit-frontage.js';
@@ -121,6 +121,24 @@ function southEntryTrim(T,k,ground){
 }
 
 
+// Fit the receding lights seen in the Hefei opening photo to the game's canopy.
+// Keep the original row at z=219.65 in a clear channel; no new light sources.
+function southSoffit(T,materials,k,ground){
+  const base=ground(1210.2,215.8-134.4/2),finish=interiorLight(T);
+  const bands=[[216.35,217.64],[217.67,218.96],[218.99,219.54],[219.76,220.19]];
+  for(let i=-4;i<=4;i++){
+    const x=1180+i*1.82;
+    // Dim blue reflected fill is baked into the panels, even in canopy shadow.
+    const tile=(y,z,w,d,tint)=>k.part(materials.panel,finish,x,base+y-ground(x,z),z,w,d,1,tint,0,Math.PI/2);
+    for(const [a,b] of bands)tile(4.014,(a+b)/2,1.79,b-a,i%2?'#13233b':'#15263e');
+    for(const z of [216.995,218.315]){
+      tile(4.009,z,.19,.19,'#60778b');
+      tile(4.005,z,.162,.162,'#0b1624');
+      k.part(materials.round,finish,x,base+4.005-ground(x,z),z,.111,.008,.111,'#e5eaed');
+    }
+  }
+}
+
 export function samsNorthPlaza(ctx,scene,ground,solid){
   const {T,materials}=ctx;
   const root=new T.Group();root.name='山姆 · 北海路环廊与绿地';scene.add(root);
@@ -135,6 +153,7 @@ export function samsNorthPlaza(ctx,scene,ground,solid){
   }
   tactileStrip(k,north.slice(0,3).map(([x,z])=>[x-.94,z]),.234);
   southEntryTrim(T,k,ground);
+  southSoffit(T,materials,k,ground);
   canopy(T,root,k,ground,lightSites,lamp);
   gardens(T,root,k,ground);
 

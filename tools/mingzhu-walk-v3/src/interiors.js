@@ -227,6 +227,22 @@ function jewelWindow(d, block) {
   }
 }
 
+// Back the existing +Z wayfinding face; keep the old ink and footprint.
+// The hangers land on the gallery soffit, clear of the side lighting beam.
+function hungGuide(d,x,y,z,w,ceiling){
+  const h=w/8,top=y+h,drop=ceiling-top,metal='mallSatinTrim',trim='#c39d71';
+  d.finishBox('powderCoat',x,y,z-.023,w-.26,2*h,.04,'#514643');
+  for(const s of [-1,1]){
+    const post=x+s*w/4;
+    d.finishBox(metal,post,ceiling-.02,z-.023,.154,.04,.112,trim);
+    d.finishBox(metal,post,top+.04,z-.023,.104,.08,.066,trim);
+    d.finishBox(metal,post,top+drop/2+.02,z-.023,.041,drop-.12,.037,'#705a46');
+    d.finishBox(metal,x+s*(w/2-.035),y,z+.01,.07,2*h-.12,.014,trim);
+    d.finishBox(metal,x,y+s*(h-.03),z+.01,w,.06,.014,trim);
+  }
+  d.finishBox('lamp',x,y-h+.088,z+.01,w-.22,.034,.014,'#ffe6bc');
+}
+
 function atriumStalls(d, block) {
   for (const side of [-1, 1]) {
     const x=side*11.3, z=-25.8, cafe=side<0, paint=cafe?'#54695b':'#946e6b';
@@ -628,6 +644,7 @@ export function mallInterior(T, scene, block, media,materials,seated) {
       services=mallService(d,{T,materials,seated},block);
       exhibit=atriumExhibit(d,{T,materials,seated},block);
       jewelWindow(d,block);
+      hungGuide(d,-19,3.25,-20.1,4.8,5.8-.39);
     }
     d.finish();
   }

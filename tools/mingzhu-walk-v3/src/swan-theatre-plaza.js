@@ -205,12 +205,14 @@ export function theatrePlaza(ctx,parent,map,ground,solid,entry,{inside,ringMesh,
   ];
   for(const [points,half] of paths)
     pathStrip(T,root,'合肥大剧院 · 花岗岩步道',pathLine(points),half,(x,z)=>ground(x,z)+.114,stone);
+  // Face arrivals from the south footbridge, off both branches at its west landing.
+  const forkYaw=1.31,boardX=walkEnd[0]-3.9*Math.sin(forkYaw),boardZ=walkEnd[1]-3.9*Math.cos(forkYaw);
   const boards=[
     [-269.65,-3986.3,.18,'合肥大剧院',[['↑','观众入口'],['↗','东侧木桥']]],
-    [-177.5,-4074.5,1.04,'剧院东侧步道',[['↗','南侧木桥'],['↑','北侧木桥'],['←','观众入口']]],
+    [boardX,boardZ,forkYaw,'剧院东侧步道',[['↖','观众入口'],['↗','北侧木桥'],['↓','南侧木桥']],.11,true],
     [-101.8,-4078.0,Math.PI/2,'市民广场西侧',[['↑','木桥 · 合肥大剧院'],['←','天鹅湖步道']]],
   ];
-  for(const [x,z,yaw,title,rows] of boards)transitBoard(kit,root,x,z,yaw,{title,rows,color:'#435953',width:1.63,height:1.12,level:1.60});
+  for(const [x,z,yaw,title,rows,postDepth,vectorArrows] of boards)transitBoard(kit,root,x,z,yaw,{title,rows,color:'#435953',width:1.63,height:1.12,level:1.60,postDepth,vectorArrows});
   for(const [x,z,yaw] of [[-248.3,-4020.1,.39],[-201.8,-4046.6,.51],[-170.2,-4099.9,0],[-107.2,-4096.6,Math.PI/2]]){
     kit.bench(x,z,2.36,yaw);
     kit.planter(x+1.87,z,.78,.78,Math.abs(x));
@@ -243,7 +245,11 @@ export function theatrePlaza(ctx,parent,map,ground,solid,entry,{inside,ringMesh,
   const animate=arrivingPeople(ctx,root,ground,[
     {name:'剧院 · 到场的观众',waitingName:'剧院 · 等同伴的观众',
       points:[fromStation,[-266.7,-3984.7],[-269.4,-3989.6],forecourt,entry.at(-1.2,8.8),entry.at(-1.2,3.5)],offset:7.3},
-    {name:'剧院 · 走缓坡的访客',points:[entry.at(6.1,19),rampAt,entry.at(7.74,6.1),entry.at(5.9,1.5)],offset:9.2,pace:.93},
+    // Round the planter on the landing, through the gap beside the last rail.
+    {name:'剧院 · 走缓坡的访客',points:[entry.at(6.1,19),rampAt,entry.at(7.74,6.1),
+      entry.at(7.66,5.77),entry.at(7.43,5.47),entry.at(7.1,5.28),entry.at(6.68,5.21),
+      entry.at(6.1,5.18),entry.at(5.7,5.10),entry.at(5.5,4.97),entry.at(5.38,4.79),
+      entry.at(5.33,4.54),entry.at(5.39,3.3),entry.at(5.9,1.5)],offset:9.2,pace:.93},
     {name:'剧院 · 木桥散步',points:south.points,offset:11.2,pace:1.05},
     {name:'剧院 · 从市民广场来的观众',points:[...south.points].reverse(),offset:15.4,pace:1.04},
     {name:'剧院 · 看夜景的访客',waitingName:'剧院 · 凭栏看水',points:[...north.points].reverse().slice(0,2).concat([north.path.at(north.path.length*.56).slice(0,2)]),offset:14.1},
