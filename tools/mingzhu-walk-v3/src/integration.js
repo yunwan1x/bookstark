@@ -540,6 +540,102 @@ function __mzShangzePorch(box,ground,datum,from,to) {
   add(mid,.30,4.54,width,.17,.14,dark);
   add(mid,1.933,4.55,width,.19,.10,edge);
   add(mid,1.99,4.50,width,.026,.02,dark);
+  // Three fixed bays beneath the canopy. Side strips and stone joints are
+  // illustrative, not a surveyed doorway or additional access.
+  const bay=span/Math.round(span/4.9),pane=(bay-.38)/4;
+  const panes=[];
+  for(let i=3;i<6;i++){
+    const u=(i+.5)*bay;
+    for(let j=0;j<4;j++){
+      const x=u+(j-1.5)*pane,shade=(i+j*2)%3;
+      add(x,.20,1.4,pane-.018,1.7,.04,[0x415b61,0x344c54,0x3c555b][shade]);
+      add(x,.20,3.3,pane-.018,2.1,.04,[0x65828a,0x57747c,0x607d84][shade]);
+      panes.push([x,1.4,pane-.018,1.7],[x,3.3,pane-.018,2.1]);
+      if(i!==4)add(x,.236,1.41,pane-.09,.18,.016,0x92a8aa);
+    }
+    for(let j=-2;j<=2;j++)add(u+j*pane,.234,2.46,.084,3.8,.066,0x27373d);
+    for(const y of [.55,2.25,4.35])add(u,.25,y,pane*4+.084,.112,.056,dark);
+  }
+  for(const side of [-1,1])for(let i=0;i<4;i++)
+    add((4.5+side*1.5)*bay+side*.21,.19,.99+i*.97,.124,.944,.144,i%2?stone:0xc6c3bb);
+  // A near-only skin for the existing solid panes. Keep the original
+  // instance batch at distance, the frosted strips and all collision.
+  if(__mzShangzePorch.skin?.parent!==U){
+    const mid=4.5*bay,glazing=__mzGlazing(__mzTHREE,panes,mid,3*bay);
+    glazing.position.set(from[0]+dx*mid/span,datum,from[1]+dz*mid/span);
+    glazing.rotation.y=yaw;
+    glazing.name='尚泽时代广场 · 石门路前场窗景';
+    U.add(glazing);
+    W.set(glazing,[glazing.position.x,glazing.position.z,50]);
+    __mzShangzePorch.skin=glazing;
+  }
+}
+
+// Baked suggestion of the facing street, not a live reflection or an interior.
+function __mzGlazing(T,panes,mid,width){
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=128;
+  const g=canvas.getContext('2d');
+  let seed=763;
+  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+  const fill=(color,x,y,w,h)=>{g.fillStyle=color;g.fillRect(x,y,w,h)};
+  const sky=g.createLinearGradient(0,0,0,128);
+  for(const [p,c] of [[0,'#334955'],[.14,'#6b919f'],[.57,'#b6ced0'],[.71,'#779198'],[.76,'#47717c'],[1,'#1c333a']])sky.addColorStop(p,c);
+  fill(sky,0,0,512,128);
+  for(let x=-4;x<512;){
+    const y=13+rand()*52,w=19+rand()*37;
+    fill('#26475399',x,y,w,91-y);
+    fill('#203c4c77',x,y,w*.22,91-y);
+    for(let j=y+2;j<87;j+=5){
+      fill('#c6d7d233',x,j,w,1);
+      for(let i=x+w*.25;i<x+w-2;i+=5)
+        fill(rand()<.73?'#183d4c55':'#a4bdc033',i,j+1,3,2);
+    }
+    x+=w+2+rand()*13;
+  }
+  for(let i=0;i<23;i++){
+    const x=rand()*512,y=63+rand()*17;
+    fill('#20363588',x,y,1.7,92-y);
+    for(let j=0;j<95;j++){
+      g.fillStyle=j%3?'#1a373a9e':'#4b645c77';
+      g.beginPath();
+      const a=rand()*Math.PI*2,r=rand()*13;
+      g.arc(x+Math.sin(a)*r,y+Math.cos(a)*r,.6+rand()*3.6,0,Math.PI*2);g.fill();
+    }
+  }
+  for(let i=0;i<90;i++)fill(i%2?'#1c353c48':'#c6ba9355',rand()*512-24,91+rand()*33,rand()*80,.7);
+  g.filter='blur(1.2px)';g.globalAlpha=.74;g.drawImage(canvas,0,0);
+  g.filter='none';g.globalAlpha=1;
+  const sheen=g.createLinearGradient(0,0,3,112);
+  for(const [p,c] of [[0,'#eaf6f900'],[.3,'#dff1fa23'],[.7,'#d3e8ef00'],[1,'#152e382e']])sheen.addColorStop(p,c);
+  fill(sheen,0,0,512,128);
+  // Recessed ceiling lines and slight variation at the insulated glass edges.
+  for(const [x,y] of [[26,21],[181,26],[219,21],[337,24],[399,29]]){
+    fill('#fff2cc2b',x-3,y-2,44,5);
+    fill('#fff0cd99',x,y,38,1.4);
+  }
+  const pos=[],uv=[],idx=[];
+  for(const [x,y,w,h] of panes){
+    const u=(x-mid)/width+.5, n=pos.length/3;
+    const left=512*(u-w/width/2),sx=w/width*512;
+    if(y<2){
+      fill('rgba(19,40,47,'+(.04+rand()*.17)+')',left,0,sx,128);
+      fill('#1d363da8',left,0,3,128);
+      fill('#d3e8e39c',left+sx-2.2,0,1.3,128);
+    }
+    for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
+      // 4 mm in front of the pane, 4 mm behind the frost backing.
+      pos.push(x-mid+a*w/2,y+b*h/2,.224);
+      uv.push(u+a*w/width/2,(y+b*h/2-.55)/3.8);
+    }
+    idx.push(n,n+1,n+2,n+2,n+1,n+3);
+  }
+  const map=new T.CanvasTexture(canvas),geo=new T.BufferGeometry();
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=2;
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx);geo.computeVertexNormals();
+  return new T.Mesh(geo,new T.MeshStandardMaterial({map,roughness:.57,metalness:.04}));
 }
 
 function __mzPrepareRetail() {

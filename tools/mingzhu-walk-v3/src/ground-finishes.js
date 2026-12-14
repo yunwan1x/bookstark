@@ -2,9 +2,10 @@ import {seasonUniform} from './district-mods.js';
 import {citySurfaceUniforms} from './city-surfaces.js';
 import {waterState} from './road-water.js';
 
-const profiles={earth:0,turf:1,concrete:2,pavers:3};
+const profiles={earth:0,turf:1,concrete:2,pavers:3,arcade:4};
 
 export function taggedGround(key){
+  if(/^mingzhu-west-gate-(?:walk|landing):/.test(key))return 'arcade';
   if(/^(runyuan-soil|west-work-soil|lianhua-market-earth|mingzhu-(site-earth|earth-august|pit-floor)|eco-vegetation:penglai-field):/.test(key))return 'earth';
   if(/^(school-lawn|eco-park|eco-vegetation|central-woods|central-trim|surveyed-garden-grass|road-verge):/.test(key))return 'turf';
   if(/^(beihai-walk-edge|power-yard-paving|kurz-yard-concrete|dadi-courtyard-concrete|hitachi-shixin-concrete|midea-south-concrete|lianhua-market-concrete):/.test(key))return 'concrete';
@@ -83,6 +84,9 @@ export function applyGroundFinish(shader,material){
   const profile=material.defines?.MZ_GROUND_FINISH;
   if(profile===undefined)return;
   const paved=profile>=profiles.concrete;
+  // Invert westPoint for both existing meshes. Fit broad slabs between the
+  // original 3.1 m cross-bands; the module size is illustrative, not surveyed.
+  const arcade=profile===profiles.arcade;
   Object.assign(shader.uniforms,citySurfaceUniforms,{groundMoisture:waterState.open,mzSeason:seasonUniform});
   const color='#include <color_fragment>',roughness='#include <roughnessmap_fragment>';
   shader.fragmentShader=`
@@ -100,7 +104,8 @@ export function applyGroundFinish(shader,material){
         mix(groundSeed(cell+vec2(0.,1.)),groundSeed(cell+1.),a.x),a.y);
     }
   `+shader.fragmentShader.replace(color,color+`
-    vec2 metres=districtSurfacePosition.xz;
+    vec2 metres=districtSurfacePosition.xz;${arcade?`
+    metres=mat2(43.,55.,-55.,43.)*(metres+vec2(132.45,78.6))/length(vec2(43.,55.));`:''}
     vec2 groundPixel=max(fwidth(metres),vec2(.001));
     float groundSpan=max(groundPixel.x,groundPixel.y);
     float groundDistance=distance(cameraPosition,districtSurfacePosition);
@@ -110,16 +115,16 @@ export function applyGroundFinish(shader,material){
     float broad=groundPatch(metres*.047+vec2(8.,32.))-.5;
     float patchContrast=1.-smoothstep(1.7,9.,groundSpan);
     float granules=0.;
-    vec2 uv=mat2(.894,.448,-.448,.894)*metres/${paved?'1.84':'1.13'};
+    vec2 uv=${arcade?'metres/2.24':`mat2(.894,.448,-.448,.894)*metres/${paved?'1.84':'1.13'}`};
     vec2 du=dFdx(uv),dv=dFdy(uv);
     if(mzCityAtlasReady>.5&&groundDetail>.012){
       vec2 mirrored=1.-abs(2.*fract(uv*.5)-1.);
-      vec2 tile=vec2(${paved?'.75':'.50'},.5)+vec2(.035+.93*mirrored)*vec2(.25,.5);
+      vec2 tile=vec2(${paved&&!arcade?'.75':'.50'},.5)+vec2(.035+.93*mirrored)*vec2(.25,.5);
       granules=(textureGrad(mzCityAtlas,tile,du*vec2(.2325,.465),dv*vec2(.2325,.465)).r-.5)*groundDetail;
     }
     ${paved?`
-      vec2 panel=${profile===profiles.pavers?'vec2(.60,.40)':'vec2(2.75,3.12)'};
-      vec2 brick=(metres+.117)/panel;
+      vec2 panel=${arcade?'vec2(1.55,.775)':profile===profiles.pavers?'vec2(.60,.40)':'vec2(2.75,3.12)'};
+      vec2 brick=(metres+${arcade?'vec2(2.5+.03*max(0.,metres.y-16.),-11.)':'.117'})/panel;
       ${profile===profiles.pavers?'brick.x+=mod(floor(brick.y),2.)*.5;':''}
       vec2 seam=abs(fract(brick+.5)-.5)*panel;
       vec2 groove=1.-smoothstep(vec2(.007),vec2(.016)+groundPixel,seam);

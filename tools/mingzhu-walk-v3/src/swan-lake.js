@@ -156,11 +156,12 @@ function theatre(T,scene,ground,rock,glass,footprint,entry){
   const edges=[.002,.314,.552,.789,.998],leading=[40.9,33.9,26.0,7.15],trailing=[6.4,28.0,21.6,13.35];
   const roofCanvas=document.createElement('canvas');roofCanvas.width=128;roofCanvas.height=64;
   const paint=roofCanvas.getContext('2d');
-  paint.fillStyle='#e8dfce';paint.fillRect(0,0,128,64);
-  for(let i=0;i<4;i++){
-    const x=i*32;paint.fillStyle='#aaa298';paint.fillRect(x,0,1,64);
-    paint.fillStyle='#f8ecda';paint.fillRect(x+1,0,2,64);
-    paint.fillStyle='#d9cfc0';paint.fillRect(x+3,i%2?17:43,29,1);
+  // Run the stronger ribs along the shell, crossing the finer panel joints.
+  paint.fillStyle='#dce1e4';paint.fillRect(0,0,128,64);
+  paint.fillStyle='#a3acb2';paint.fillRect(0,0,128,2);
+  for(let x=0;x<128;x+=32){
+    paint.fillStyle='#64717b';paint.fillRect(x,0,1,64);
+    paint.fillStyle='#f5f8fa';paint.fillRect(x+1,0,1,64);
   }
   const skin=new T.CanvasTexture(roofCanvas);skin.colorSpace=T.SRGBColorSpace;
   skin.wrapS=skin.wrapT=1000;skin.anisotropy=4;
@@ -190,7 +191,7 @@ function theatre(T,scene,ground,rock,glass,footprint,entry){
     const points=[],uv=[],colors=[],indices=[],tint=new T.Color();
     for(let j=0;j<=rows;j++)for(let i=0;i<=columns;i++){
       const u=2*i/columns-1,t=j/rows,[x,y,z]=sample(t,u);points.push(x,y,z);
-      uv.push(material===roof?x/15:x/12,material===roof?z/8:y/10);
+      uv.push(material===roof?t*4:x/12,material===roof?u*48:y/10);
       tint.set(i%9===0?'#edf0ef':'#ffffff');colors.push(tint.r,tint.g,tint.b);
       if(j&&i){
         const c=j*(columns+1)+i,a=c-columns-2,b=a+1,d=c-1;indices.push(a,d,b,d,c,b);
@@ -266,6 +267,31 @@ function theatreApproach(T,root,map,ground,props){
 // An outdoor game viewpoint, not a surveyed entrance or an indoor link.
 const in77Yaw=Math.atan2(28.7,198.2);
 const in77Front=d=>[305.7-Math.sin(in77Yaw)*d,-3238.05-Math.cos(in77Yaw)*d];
+
+// A local rhythm from the Xindi exterior, not a surveyed doorway. Keep the
+// existing wayfinding face in front; glass uses the lake district day/night map.
+function in77Cladding(k,materials,glass,ground){
+  const [x,z]=in77Front(.07),y=ground(...in77Front(.22)),c=Math.cos(in77Yaw),s=Math.sin(in77Yaw);
+  k.part(materials.panel,glass,x,y-ground(x,z)+9,z,40,18.6,1,'#f2f6f5',in77Yaw+Math.PI);
+  const rail=(u,lift,d,w,height,depth,color)=>{
+    const [a,b]=in77Front(d),X=a+c*u,Z=b-s*u;
+    k.box(X,y-ground(X,Z)+lift,Z,w,height,depth,color,in77Yaw);
+  };
+  const trim='#c6c7c1',ink='#303941';
+  rail(0,.1,.1,40,.52,.13,ink);
+  rail(0,3.33,.10,40,.29,.13,ink);
+  rail(0,3.5,.115,40,.05,.12,trim);
+  rail(0,6.3,.10,14.86,5.56,.09,'#171f27');
+  rail(0,18.19,.11,40,.22,.12,trim);
+  for(const side of [-1,1]){
+    rail(side*19.66,9.22,.10,.64,17.72,.12,'#697178');
+    for(let i=0;i<10;i++){
+      rail(side*(i*2+1),1.77,.1,.085,2.82,.1,'#92958e');
+      rail(side*(7.93+i*1.14),10.8,.11,i%3 ? .32 : .48,14.54,.13,i%3 ? trim : '#989fa1');
+    }
+  }
+}
+
 // Park-side lookout on the existing wooden strip, not a visitor entrance.
 // Keep its furniture off both carriageways of Qimen Rd and out of the sand.
 export const tvLookout={
@@ -281,6 +307,34 @@ const sights=[
   ['swanCivic','市民广场 · 湖畔中轴',1,-4285,0,-3990,-.044],
   tvLookout.sight,
 ];
+
+function southScreen(T,tower,fromNorth,base,screen){
+  // 776678659, west to east on the south convex arc only. Reuse the game's
+  // seal motifs, not a transcription. Keep the lakeside reflection glass.
+  const arc=fromNorth.slice(11,20).reverse(),panel=[],uv=[],faces=[];
+  const normals=arc.slice(1).map(([x,z],i)=>{
+    const [X,Z]=arc[i],span=Math.hypot(x-X,z-Z);
+    return [(Z-z)/span,(x-X)/span];
+  });
+  let run=0;
+  for(const [i,[x,z]] of arc.entries()){
+    const [a,b]=normals[i-1]??normals[0],[c,d]=normals[i]??normals[i-1];
+    const offset=.8/(1+a*c+b*d),u=x+offset*(a+c),v=z+offset*(b+d),j=2*i;
+    if(i){
+      run+=Math.hypot(u-panel.at(-3),v-panel.at(-1));
+      faces.push(j-2,j,j+1,j-2,j+1,j-1);
+    }
+    panel.push(u,base+17.7,v,u,base+208.8,v);
+    uv.push(run,0,run,17/4);
+  }
+  for(let i=0;i<uv.length;i+=2)uv[i]/=run;
+  const skin=new T.BufferGeometry();
+  skin.setAttribute('position',new T.Float32BufferAttribute(panel,3));
+  skin.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  skin.setIndex(faces);skin.computeVertexNormals();
+  const relief=new T.Mesh(skin,screen);
+  relief.name='安徽广电新中心 · 南弧篆纹屏';relief.receiveShadow=true;tower.add(relief);
+}
 
 export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Set()}){
   const {T,materials}=ctx,root=new T.Group();root.name='天鹅湖及政务区';scene.add(root);
@@ -326,7 +380,8 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   const plinth=applyFinish(T,new T.MeshStandardMaterial({color:0x8e9b9a,roughness:.62,side:T.DoubleSide}),'outdoorPavers');
   const fromNorth=map.parts['776678659'].points,centre=average(fromNorth.slice(0,-1)),base=ground(...centre);
   const crown=(x,z)=>base+229.4+(x-centre[0])*.055+(z-centre[1])*.069;
-  shell(T,root,'安徽广电新中心 · 弧形玻璃主塔',fromNorth,(x,z)=>ground(x,z)-.28,crown,towerGlass,steel);
+  const tower=shell(T,root,'安徽广电新中心 · 弧形玻璃主塔',fromNorth,(x,z)=>ground(x,z)-.28,crown,towerGlass,steel);
+  southScreen(T,tower,fromNorth,base,screen);
   const mast=landmarkKit(T,materials,root,ground);
   const [tx,tz]=[centre[0]+6,centre[1]-3];
   mast.box(tx,232.2,tz,12.3,6.8,10.8,'#8b9da1');
@@ -492,6 +547,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   }
   // One original, procedural wayfinding plaque; don't add shoreline actors,
   // benches, a fake metro passage or new collision boxes to the mall frontage.
+  in77Cladding(props,materials,glass,ground);
   const [shopX,shopZ]=in77Front(.22);
   props.face(shopX,6.3,shopZ,14.4,5.4,printBoard({
     tag:'新地中心',title:'合肥银泰in77',sub:'祁门路 333 号',color:'#202328',accent:'#e5cba0'

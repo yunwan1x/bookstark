@@ -6,7 +6,7 @@ import {matchFrame} from './neighborhood-scenes.js';
 const start=10.054,width=1.05,rows=6,end=start+rows*width;
 const seatPitch=1.09,aisles=[-8.72,0,8.72],halfAisle=.67;
 const tread=.218,maxZ=17.73;
-const teal='#496f78',gray='#9b9e97',metal='#768b8e',cream='#e4d4b4';
+const gray='#9b9e97',metal='#768b8e',cream='#e4d4b4';
 const riser=row=>.30+.65*row;
 const rowAt=x=>Math.min(rows-1,Math.floor((Math.abs(x)-start)/width));
 const aisleAt=z=>aisles.some(a=>Math.abs(a-z)<halfAisle);
@@ -85,9 +85,11 @@ export function arenaStands(T,k){
         step(side*(x+(low+high)*.5),aisle,high-low,halfAisle*2,yy,'#9ca39e');
         k.finishBox(rubber,side*(x+low+.04),yy+.002,aisle,.080,.027,halfAisle*1.95,'#d0b374');
       }
+      // Compress the courtside bands into six playable rows.
+      const colour=row<4?'#df6059':'#6c9fc8';
       for(let seat=-15;seat<=15;seat++){
         if(!hasSeat(seat))continue;
-        const z=seat*seatPitch,sx=side*(x+.79),colour=(seat+row)%5?teal:'#8a9e95';
+        const z=seat*seatPitch,sx=side*(x+.79);
         k.box(sx,top+.16,z,.12,.29,.54,'#5b6768');
         k.finishBox(coat,sx,top+.31,z,.39,.105,.57,colour);
         k.finishBox(coat,sx+side*.17,top+.54,z,.074,.41,.56,colour,0,0,side*.105);
