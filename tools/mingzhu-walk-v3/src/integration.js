@@ -646,7 +646,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
     parkRoad:features.find(row=>row[1]==='nanyan-road-1305650558-0')[5],
     aimView(x,z,yaw){o9=x;s9=z;u9=a9=0;Q=-.064;H('game-toast').hidden=true;m9.clear();__mzResetView(yaw,Q);}});
   for(const [key,spot] of Object.entries(__mzNanyan.views))e9[key]=spot.pose;
-  for(const [key,,,pose] of metroInfillPortals['7'])e9[key]=pose.slice();
+  for(const [key,,,pose] of metroInfillSurface())e9[key]=pose.slice();
   const gatewayRoads=new Set(['luogang-road-1256891254-0','89905563','1256891255']);
   __mzLuogang=luogangPark(ctx,U,luogangMap,K,{mapFill:R,solid:(...box)=>G.push(box),toast:(...args)=>__mzGame.showToast(...args),
     approachRoads:features.filter(row=>row[0]==='road'&&gatewayRoads.has(row[1])),roadDetails,airportLink});
@@ -1035,7 +1035,7 @@ function __mzInitV3() {
   const nanyanPlaces=document.createElement('optgroup');nanyanPlaces.label='南艳湖与李宁体育园';
   for(const [key,spot] of Object.entries(__mzNanyan.views))nanyanPlaces.append(new Option(spot.label,key));
   const binhuPlaces=document.createElement('optgroup');binhuPlaces.label='滨湖新区 · 地铁 7 号线';
-  for(const [key,name] of metroInfillPortals['7'])binhuPlaces.append(new Option(name+'站（非真实口号） · 游戏示意入口',key));
+  for(const [key,name] of metroInfillSurface())binhuPlaces.append(new Option(name+'站（非真实口号） · 游戏示意入口',key));
   const luogangPlaces=document.createElement('optgroup');luogangPlaces.label='骆岗公园与原机场';
   for(const [key,spot] of Object.entries(__mzLuogang.views))luogangPlaces.append(new Option(spot.label,key));
   const regionalPlaces=[];
@@ -1175,7 +1175,7 @@ function __mzInitV3() {
   // track to a generic kerb anchor. Only the walkway planner sees these
   // short guides; they do not modify the road graph or add real exits.
   const footSites=[],binhuGuides=[];
-  for(const [key,name,street] of metroInfillPortals['7']){
+  for(const [key,name,street] of metroInfillSurface()){
     const pose=e9[key],[x,z,yaw]=pose,s=Math.sin(yaw),c=Math.cos(yaw);
     const strip=[-5,5].map(t=>[x-7.01*s+t*c,z-7.01*c-t*s]);
     binhuGuides.push(['road',key+'-guide',street+'人行道','footway',0,strip]);

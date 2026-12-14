@@ -21,21 +21,46 @@ export const metroReference=Object.freeze(Object.fromEntries(Object.entries({
 // key, public name, approach street, game pose, station-area label, simulated travel seconds.
 // The road-facing game pose is shared by the ground marker, exit and walking apron.
 // OSM station centres are not real exit coordinates; see qa-auto/metro-binhu-surface.mjs.
+const ziluPortal=Object.freeze(['ziluMetro','紫庐','紫云路',Object.freeze([7143.96,4164.81,-3.139847]),'紫云路 · 庐州大道',17]);
 export const metroInfillPortals=Object.freeze({
+ '1':Object.freeze([
+  ziluPortal,
+  Object.freeze(['binhuExpoMetro','滨湖会展中心','庐州大道',Object.freeze([7128.19,2670.61,1.571142]),'庐州大道 · 滨湖会展中心',18]),
+  Object.freeze(['gaowangMetro','高王','青海路',Object.freeze([6049.66,685.67,-1.567071]),'青海路 · 高王',18]),
+  Object.freeze(['luogangMetro','骆岗','青海路',Object.freeze([6046.51,-457.31,-1.567971]),'青海路 · 骆岗',17]),
+  Object.freeze(['southSquareMetro','南站南广场','站旁支路',Object.freeze([6089.75,-1588.74,-1.615583]),'南站南广场 · 站旁支路',16])
+ ]),
  '7':Object.freeze([
   Object.freeze(['yaosuMarketMetro','要素大市场','南京路',Object.freeze([5540.47,3190.64,-.07255]),'南京路 · 徽州大道',18]),
   Object.freeze(['binhuHospitalMetro','滨湖医院','紫云路',Object.freeze([6060.93,4228.04,-.003296]),'紫云路 · 广西路',18]),
-  Object.freeze(['ziluMetro','紫庐','紫云路',Object.freeze([7143.96,4164.81,-3.139847]),'紫云路 · 庐州大道',17]),
+  ziluPortal,
   Object.freeze(['songshanRoadMetro','嵩山路','紫云路',Object.freeze([8302,4164.36,-3.141593]),'紫云路 · 嵩山路',18]),
   Object.freeze(['heritageHallMetro','省文化和非遗馆','紫云路',Object.freeze([9186.97,4232.99,-.001343]),'紫云路 · 滨湖文化片区',17])
  ])
 });
+// A transfer can reference one shared surface entrance from several lines.
+// Install and draw that entrance once per key, not once per line.
+export const metroInfillSurface=()=>[...new Map(Object.values(metroInfillPortals).flat().map(row=>[row[0],row])).values()];
 export const metroInfillTimings=id=>(metroInfillPortals[id]??[]).map(row=>row[5]);
 export function metroInfillStops(id){
  return (metroInfillPortals[id]??[]).map(([key,name,street,_,destination])=>({
   name,surface:key,keys:[key],exits:[{key,label:'示意入口',destination:destination??street,east:false,z:0,
    hint:'游戏示意出入口',detail:'游戏乘降入口；不是现实口号或实测门位。'}]
  }));
+}
+
+// Stations supported by the shared concourse transfer interaction. A pair is
+// not enabled until both physical in-game lines actually serve that name.
+export const metroConcoursePairs=Object.freeze({
+ '图书馆':Object.freeze(['3','4']),
+ '合肥南站':Object.freeze(['1','4']),
+ '紫庐':Object.freeze(['1','7'])
+});
+export function metroConcourseTransfer(routes,name,current){
+ const ids=metroConcoursePairs[name],line=String(current);
+ if(!ids?.includes(line))return 0;
+ const other=ids.find(id=>id!==line);
+ return routes[other]?.stops?.some(s=>s.name===name)?Number(other):0;
 }
 
 export function metroOperatingStations(operating=metroReference){
@@ -151,6 +176,12 @@ export function auditedStationFlow(name,line){
    verified:'合肥轨道的游玩导引推荐在合肥大学站从 B 口出站去南艳湖公园。',
    limit:'不把它和南艳湖北站 B 口混为一处；未核公园门位、过街信号和完整无障碍路线。',
    source:'https://weibo.com/2/detail/5348786827954077',sourceName:'合肥轨道交通 · 南艳湖公园导引'};
+ }
+ if(name==='紫庐'&&(id==='1'||id==='7')){
+  return {title:'紫庐站 · 1 / 7 号线换乘',steps:[id+' 号线站台','沿目标线路换乘标识','前往 '+(id==='1'?'7':'1')+' 号线站台'],
+   verified:'已运营 1、7 号线换乘；施工资料记载 7 号线下穿既有 1 号线，呈十字交叉。',
+   limit:'真实的换乘楼梯、电梯连续动线和必经层还未核实。游戏的换乘节点是示意，并非实站路径。',
+   source:'https://stock.10jqka.com.cn/20260703/c677940212.shtml',sourceName:'中国建筑 · 紫庐站施工及运营资料'};
  }
  if(name==='要素大市场'&&id==='7'){
   return {title:'要素大市场 · 地面与乘降',steps:['徽州大道与南京路口附近思路定位','从游戏示意入口进站','沿站厅导引到 7 号线站台'],

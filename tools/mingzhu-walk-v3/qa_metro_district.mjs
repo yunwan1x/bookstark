@@ -16,6 +16,7 @@ const instrumented=orig.replace(token,`qaForVisual(yaw,pitch){ve=yaw;_e=pitch;if
  qaDoorsOpen(){return !!Ze();},
  qaSetView(x,y,z,yaw,pitch){pe=x;me=y;he=z;ve=yaw;_e=pitch;},
  qaLeaveAlign(){pe=-25.6;he=0;me=kb;},
+ qaConcourseMark(){pe=-14.8;he=-3.12;me=kb;ve=_e=0;},
  qaName(){return se()[ue]?.name;},
  qaOrange(){return metroFleet()?.some(car=>car.root.getObjectByName('4号线 · 活力橙 · 爱心座与车端充电'))??false;},
  get station(){return Ge?`).replaceAll('requestAnimationFrame(q9)','visualNextFrame()')+`
@@ -27,6 +28,8 @@ window.railProbe={
  state(){return E9?.station??null;},
  lifting(){return !!__mzLiftRide;},
  line7(){return Pge[7].stops.map(s=>s.name);},
+ line(id){return Pge[id]?.stops.map(s=>s.name)??[];},
+ cross(){E9.qaConcourseMark();E9.interact();return E9.station?.line;},
  place(){return document.getElementById('place').value;},
  viewHall(){E9.qaForVisual(Math.PI*.5,.31);},
  viewCar(){E9.qaForVisual(Math.PI,.21);},
@@ -113,7 +116,8 @@ try{
   assert.equal(actual,name);
  }
  const full=process.env.MZ_FULL_LINE7==='1';
- if(process.env.MZ_PILOT_ONLY!=='1'&&!full){
+ const cross=process.env.MZ_ZILU_CROSS==='1';
+ if(process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross){
  await warp('metroA');
  await press('KeyL');
  await wait('#drive-map[open]');
@@ -146,7 +150,7 @@ try{
  }
  const pilot=await page.locator('#place option[value="yaosuMarketMetro"]').count();
  if(process.env.MZ_PILOT_ONLY==='1')assert(pilot,'missing playable pilot');
- if(pilot&&!full){
+ if(pilot&&!full&&!cross){
   assert.equal(await page.evaluate(()=>railProbe.pilotLink()),'南京路人行道');
   // Actions and clocks are the released game. The probe only places the
   // tester beside doors and advances real train simulation frames.
@@ -192,8 +196,24 @@ try{
   assert(await page.evaluate(()=>railProbe.boardReal(-1)),'terminal return boarding');
   assert(await page.evaluate(()=>railProbe.alightReal('嵩山路')),'terminal return alighting');
  }
+ if(cross){
+  const names=await page.evaluate(()=>railProbe.line(1));
+  const south=['紫庐','滨湖会展中心','高王','骆岗','南站南广场','合肥南站'];
+  assert.deepEqual(names.slice(0,south.length),south,'must follow actual Line 1 stop order');
+  await enter('ziluMetro','紫庐');
+  assert.equal(await page.evaluate(()=>railProbe.state().line),7);
+  assert.equal(await page.evaluate(()=>railProbe.cross()),1,'paid-area transfer must switch to the real game Line 1');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),7,'reverse paid-area transfer must also work');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),1);
+  for(const name of south.slice(1)){
+   assert(await page.evaluate(()=>railProbe.boardReal(1)),'boarding Line 1 towards '+name);
+   assert(await page.evaluate(name=>railProbe.alightReal(name),name),name+' open-door arrival and alighting');
+   console.log('Line 1 after interchange: '+name);
+  }
+  assert.equal(await page.evaluate(()=>railProbe.cross()),4,'existing Hefei South interchange still works');
+ }
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'metro-district',library:process.env.MZ_PILOT_ONLY!=='1'&&!full,line4Boarded:process.env.MZ_PILOT_ONLY!=='1'&&!full,pilotRoundTrip:!!pilot&&!full,fullLine7:full,pageErrors:errors}));
+ console.log(JSON.stringify({test:'metro-district',library:process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross,line4Boarded:process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross,pilotRoundTrip:!!pilot&&!full&&!cross,fullLine7:full,ziluCross:cross,pageErrors:errors}));
 }finally{
  await browser?.close();
  server.close();

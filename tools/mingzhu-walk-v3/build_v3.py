@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.14"
+VERSION = "3.138.15"
 
 
 def replace_once(content, before, after):
@@ -261,7 +261,7 @@ import { createSharedCycles } from './shared-cycles.js';
 import { stationDetails } from './station-details.js';
 import { stationSlabAroundLift } from './station-lift.js';
 import { line4Colors,metroLevels,metroDisplay,metroPassenger,metroSeat } from './metro-ride.js';
-import { metroInfillPortals,metroInfillStops,metroInfillTimings } from './drive-metro.js';
+import { metroInfillSurface,metroInfillStops,metroInfillTimings,metroConcourseTransfer } from './drive-metro.js';
 import { applyFinish,interiorFinish } from './interior-finishes.js';
 import { strapY } from './platform-passengers.js';
 import { gateFence, gateTrees } from './runyuan-gates.js';
@@ -814,7 +814,7 @@ function K(x,z){
     game = replace_once(game,'7:{stops:Tb,times:[16,15,15,13,16,13],terminal:',
         '7:{stops:Tb,times:[16,15,15,13,16,13,17,15,...metroInfillTimings(7)],terminal:')
     game = replace_once(game,'3:{stops:Eb,times:[16,13,14,17],terminal:',
-        '1:{stops:oldTownMetroStops,times:[18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:swanMetroStops,times:[15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},3:{stops:Eb,times:[15,16,13,14,17,15,14],terminal:')
+        '1:{stops:[...metroInfillStops(1),...oldTownMetroStops],times:[...metroInfillTimings(1),18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:swanMetroStops,times:[15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},3:{stops:Eb,times:[15,16,13,14,17,15,14],terminal:')
     # PuZhen Line 7 train reference: yellow triangular grab handles.
     game = replace_once(game,'color:14473936,roughness:.36','color:o?0xf1b833:14473936,roughness:.36')
     game = replace_once(game,'let r=Hge(n,t);return r.root.visible=!1',
@@ -881,10 +881,7 @@ let a=Bb(r,finishStation),o=a.box;''')
     game = replace_once(game, '0,3.72,-9.25,5.25', '0,3.98,-9.30,4.30')
     game = replace_once(game, 'function Ie(){let t=je(),n=Ae(),a=Me();',
         '''const transferLine=()=>{
-  const active=se()[ue]?.surface;
-  if(active==='swanLibrary')return ae===3?4:3;
-  if(active==='southRailMetro')return ae===1?4:1;
-  return 0;
+  return metroConcourseTransfer(Pge,se()[ue]?.name,ae);
 };
 const canTransfer=()=>!ye&&transferLine()>0&&services?.transferNear(pe,me,he);
 const hasPassengerServices=()=>!je()&&!Me();
@@ -2226,7 +2223,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="7号线向东补齐滨湖医院、紫庐、嵩山路及省文化和非遗馆的可玩示意站。",
+        notes="复用换乘站厅，推进合肥南站至紫庐的1号线接入。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"
