@@ -28,10 +28,11 @@ export const metroReference=Object.freeze(Object.fromEntries(Object.entries({
 // key, public name, approach street, game pose, station-area label, simulated travel seconds.
 // The road-facing game pose is shared by the ground marker, exit and walking apron.
 // OSM station centres are not real exit coordinates; see qa-auto/metro-binhu-surface.mjs.
-const demoPortal=(key,name,street,x,z,yaw,t=18)=>Object.freeze([key,name,street,
- Object.freeze([x,z,yaw]),street,t]);
+const demoPortal=(key,name,street,x,z,yaw,t=18,destination=street)=>Object.freeze([key,name,street,
+ Object.freeze([x,z,yaw]),destination,t]);
 const northYanLakePortal=demoPortal('northYanLakeMetro','北雁湖','习友路',-6600.70,-4672.15,3.139683);
 const honggangPortal=demoPortal('honggangMetro','洪岗','望江西路',370.84,-5939.48,3.022123);
+const hefeiWestPortal=demoPortal('hefeiWestMetro','合肥西站','潜山路',887.12,-10279.52,-2.178763,18,'潜山路 · 合肥西站片区');
 const ziluPortal=Object.freeze(['ziluMetro','紫庐','紫云路',Object.freeze([7143.96,4164.81,-3.139847]),'紫云路 · 庐州大道',17]);
 export const metroInfillPortals=Object.freeze({
  '1':Object.freeze([
@@ -42,7 +43,10 @@ export const metroInfillPortals=Object.freeze({
   Object.freeze(['southSquareMetro','南站南广场','站旁支路',Object.freeze([6089.75,-1588.74,-1.615583]),'南站南广场 · 站旁支路',16])
  ]),
  '3':Object.freeze([
-  demoPortal('adminCentreMetro','市政务中心','潜山路',457.52,-4704.31,1.599834),honggangPortal
+  demoPortal('adminCentreMetro','市政务中心','潜山路',457.52,-4704.31,1.599834),honggangPortal,
+  demoPortal('nudtMetro','国防科技大学','潜山路',344.27,-6855.45,-1.543559),
+  demoPortal('xiqilitangMetro','西七里塘','潜山路',305.44,-8131.59,-1.534013),
+  demoPortal('nanxinzhuangMetro','南新庄','史河路',279.19,-9199.83,-3.042136),hefeiWestPortal
  ]),
  '4':Object.freeze([
   northYanLakePortal,
@@ -69,6 +73,13 @@ export const metroInfillPortals=Object.freeze({
   ziluPortal,
   Object.freeze(['songshanRoadMetro','嵩山路','紫云路',Object.freeze([8302,4164.36,-3.141593]),'紫云路 · 嵩山路',18]),
   Object.freeze(['heritageHallMetro','省文化和非遗馆','紫云路',Object.freeze([9186.97,4232.99,-.001343]),'紫云路 · 滨湖文化片区',17])
+ ]),
+ S1:Object.freeze([
+  demoPortal('tcmWestMetro','省中医院西区','青阳路',1357.84,-9344.39,1.570052),
+  hefeiWestPortal,
+  demoPortal('luzhouParkMetro','庐州公园','黄桂路',-414.60,-12386.61,1.619967,20,'黄桂路 · 庐州公园'),
+  demoPortal('dayangMetro','大杨','站旁支路',-1440.15,-15644.10,2.235571,24,'四里河路片区 · 站旁支路'),
+  demoPortal('gangjiMetro','岗集','站旁支路',-3528.38,-18353.88,2.394096,24,'合淮路片区 · 站旁支路')
  ])
 });
 // A transfer can reference one shared surface entrance from several lines.
@@ -89,7 +100,8 @@ export const metroConcoursePairs=Object.freeze({
  '合肥南站':Object.freeze(['1','4','5']),
  '紫庐':Object.freeze(['1','7']),
  '北雁湖':Object.freeze(['4','6']),
- '洪岗':Object.freeze(['3','6'])
+ '洪岗':Object.freeze(['3','6']),
+ '合肥西站':Object.freeze(['3','S1'])
 });
 export function metroTransferOptions(name,current,serves){
  const ids=metroConcoursePairs[name],line=String(current);

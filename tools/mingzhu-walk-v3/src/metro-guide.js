@@ -194,8 +194,8 @@ export function metroControls(system,current,choose,reset){
   if(legs){
    const first=legs[0];
    text=!first?(state.aboard?'到站请下车':'已到 '+destination+' · '+(p?label(p):'出站')):
-    state.aboard&&(first.line!=state.line||first.direction!==state.direction)?'请下车换乘 · '+first.line+' 号线':
-    (state.line!=first.line?'换乘 ':'往 ')+(state.line!=first.line?first.line+' 号线':first.towards)+' · '+first.count+' 站到 '+first.to;
+    state.aboard&&(first.line!=state.line||first.direction!==state.direction)?'请下车换乘 · '+metroLineTitle(String(first.line)):
+    (state.line!=first.line?'换乘 ':'往 ')+(state.line!=first.line?metroLineTitle(String(first.line)):first.towards)+' · '+first.count+' 站到 '+first.to;
   }
   pill.querySelector('span').textContent=text;
  }

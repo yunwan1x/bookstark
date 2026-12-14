@@ -1,13 +1,7 @@
 // node qa-auto/metro-line6-surface.mjs
 // Offline ground-clearance check against the existing release; not a ride test.
 import assert from 'node:assert/strict';
-import {readFileSync as read} from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {outerFootprints} from '../src/flight-city.js';
-import {areaAtlas} from '../src/area-atlas.js';
-import {roadLayout} from '../src/swan-streets.js';
-import {roadsideWidths} from '../src/city-kit.js';
-import {footprint,beyondWall,walkingBody} from '../src/road-clearance.js';
+import {auditMetroSurface} from './metro-surface-shared.mjs';
 import {metroReference,metroInfillPortals,metroInfillStops,metroInfillTimings,
  metroInfillSurface,metroConcourseTransfer} from '../src/drive-metro.js';
 
@@ -61,55 +55,7 @@ for(const [name,a,b] of [['洪岗',3,6],['北雁湖',4,6]]){
 const entries=metroInfillSurface().filter(row=>Object.hasOwn(stations,row[1]));
 assert.deepEqual(entries.map(row=>row[1]).sort(),Object.keys(stations).sort());
 
-const asset=name=>read(new URL('../release/assets/'+name,import.meta.url));
-const raw=JSON.parse(asset('district.json'));
-const {infill,features,roadDetails,luogangMap}=expandMap(raw,asset(raw.pathFile));
-const {roads,tags}=infill.outer;
-const layout=roadLayout(features.concat(roads),{...roadDetails,...tags,...infill.transport.access});
-const water=[...infill.water,...infill.regional.water.map(w=>w[2]),...Object.values(luogangMap.water)];
-const atlas=areaAtlas(features.filter(row=>row[0]==='water').concat(water.map((ring,i)=>['water',i,'','lake',0,ring])));
-// Read the same exterior building rings as the game, without a web server.
-const fetchBefore=globalThis.fetch;
-let houses;
-try{
- globalThis.fetch=async url=>{
-  assert.equal(url.pathname.split('/').at(-1),'hefei-air.bin');
-  return new Response(asset('hefei-air.bin'));
- };
- houses=await outerFootprints();
-}finally{globalThis.fetch=fetchBefore;}
-assert.equal(houses.length,infill.outer.entrance.length);
-const rings=houses.concat(infill.houses).map(row=>row[2])
- .concat(features.filter(row=>row[0]==='building').map(row=>row[5]));
-let minimum=Infinity;
-for(const [key,name,street,[x,z,yaw]] of entries){
- const [osm,,,cx,cz,id,radius=45]=stations[name];
- const offset=Math.hypot(x-cx,z-cz);
- assert(offset<radius,name+' displaced from station node '+osm);
- if(name==='市政务中心')assert(Math.hypot(x-448.48,z+4704.39)<10,key+' wrong side of 潜山路');
- const sn=Math.sin(yaw),cs=Math.cos(yaw);
- const at=(d,u)=>[x+sn*d+cs*u,z+cs*d-sn*u];
- const road=layout.ways.find(r=>r.id===id);
- assert(road&&Number(road.tags.width)>0,key+' missing mapped width');
- assert.equal(road.name,street);
- const {verge,cycle,walk}=roadsideWidths(road);
- const walkCentre=road.width/2+verge+.57+cycle+walk/2;
- const gap=(a,b)=>Math.min(...road.segments.map(s=>layout.distance(s,a,b)));
- for(const side of [-5,0,5])
-  assert(Math.abs(gap(...at(-7.01,side))-walkCentre)<.05,key+' misses footway');
- const walls=rings.filter(ring=>!ring.every(([u])=>u<x-15)&&!ring.every(([u])=>u>x+15)&&
-   !ring.every(([,v])=>v<z-15)&&!ring.every(([,v])=>v>z+15));
- // Same 83 × 27 body samples as metro-binhu-surface: approach and canopy.
- let clearance=Infinity;
- for(let i=0;i<=82;i++)for(let j=0;j<=26;j++){
-  const [u,v]=at(-7.02+i*.22,(j-13)*.24);
-  const body=footprint(u,v,yaw,walkingBody);
-  assert(!atlas.waterAt(u,v)&&!walls.some(ring=>beyondWall(body,ring)),key+' obstructed at '+i+','+j);
-  for(const s of layout.around(u,v))if(s.road)
-   clearance=Math.min(clearance,layout.distance(s,u,v)-s.road.width/2);
- }
- assert(clearance>5&&Number.isFinite(clearance),key+' lane clearance '+clearance);
- minimum=Math.min(minimum,clearance);
- console.log(name,street,'station offset',offset.toFixed(2),'m; lane clearance',clearance.toFixed(2),'m');
-}
-console.log(entries.length,'surface portals;',entries.length*83*27,'samples; min lane clearance',minimum.toFixed(2),'m');
+
+await auditMetroSurface(entries,stations,(name,x,z)=>{
+ if(name==='市政务中心')assert(Math.hypot(x-448.48,z+4704.39)<10,name+' wrong side of 潜山路');
+});

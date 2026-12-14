@@ -127,7 +127,8 @@ try{
  const cross=process.env.MZ_ZILU_CROSS==='1';
  const five=process.env.MZ_LINE5==='1';
  const six=process.env.MZ_LINE6==='1';
- const defaults=process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross&&!five&&!six;
+ const s1=process.env.MZ_S1_SOUTH==='1';
+ const defaults=process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross&&!five&&!six&&!s1;
  if(defaults){
  await warp('metroA');
  await press('KeyL');
@@ -161,7 +162,7 @@ try{
  }
  const pilot=await page.locator('#place option[value="yaosuMarketMetro"]').count();
  if(process.env.MZ_PILOT_ONLY==='1')assert(pilot,'missing playable pilot');
- const pilotRoundTrip=!!pilot&&!full&&!cross&&!five&&!six;
+ const pilotRoundTrip=!!pilot&&!full&&!cross&&!five&&!six&&!s1;
  if(pilotRoundTrip){
   assert.equal(await page.evaluate(()=>railProbe.pilotLink()),'南京路人行道');
   // Actions and clocks are the released game. The probe only places the
@@ -265,8 +266,33 @@ try{
   }
   assert.equal(await page.evaluate(()=>railProbe.cross()),3,'existing library transfer after shared fleet conversion');
  }
+ if(s1){
+  const via=['国防科技大学','西七里塘','南新庄','合肥西站'];
+  const north=['庐州公园','大杨','岗集'];
+  assert.deepEqual((await page.evaluate(()=>railProbe.line(3))).slice(-4),via);
+  assert.deepEqual(await page.evaluate(()=>railProbe.line('S1')),['省中医院西区','合肥西站',...north]);
+  await enter('honggangMetro','洪岗');
+  for(const name of via){
+   assert(await page.evaluate(()=>railProbe.boardReal(1)),'Line 3 boarding towards '+name);
+   assert(await page.evaluate(name=>railProbe.alightReal(name),name),name+' Line 3 arrival');
+   console.log('Line 3 north: '+name);
+  }
+  assert.equal(await page.evaluate(()=>railProbe.cross()),'S1');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),3,'reverse S1 to 3');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),'S1');
+  assert(await page.evaluate(()=>railProbe.boardReal(-1)),'ride to S1 south terminus');
+  assert(await page.evaluate(()=>railProbe.alightReal('省中医院西区')));
+  for(const name of ['合肥西站',...north]){
+   assert(await page.evaluate(()=>railProbe.boardReal(1)),'S1 boarding towards '+name);
+   assert(await page.evaluate(name=>railProbe.alightReal(name),name),name+' S1 arrival');
+   console.log('S1 north: '+name);
+  }
+  await page.evaluate(()=>railProbe.alignExit());
+  await press('KeyF');
+  await page.waitForFunction(()=>!railProbe.state()&&!railProbe.lifting()&&railProbe.place()==='gangjiMetro',null,{timeout:50000});
+ }
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'metro-district',library:defaults,line4Boarded:defaults||six,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,pageErrors:errors}));
+ console.log(JSON.stringify({test:'metro-district',library:defaults,line4Boarded:defaults||six,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,s1South:s1,pageErrors:errors}));
 }finally{
  await browser?.close();
  server.close();

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.16"
+VERSION = "3.138.17"
 
 
 def replace_once(content, before, after):
@@ -814,7 +814,9 @@ function K(x,z){
     game = replace_once(game,'7:{stops:Tb,times:[16,15,15,13,16,13],terminal:',
         '7:{stops:Tb,times:[16,15,15,13,16,13,17,15,...metroInfillTimings(7)],terminal:')
     game = replace_once(game,'3:{stops:Eb,times:[16,13,14,17],terminal:',
-        '1:{stops:[...metroInfillStops(1),...oldTownMetroStops],times:[...metroInfillTimings(1),18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:[...metroInfillStops(4),...swanMetroStops],times:[...metroInfillTimings(4),15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},5:{stops:[...metroInfillStops(5),{name:"合肥南站",surface:"southRailMetro",keys:["southRailMetro"]}],times:metroInfillTimings(5),terminal:["汲桥路","贵阳路"],color:"#407b3b"},6:{stops:metroInfillStops(6),times:metroInfillTimings(6).slice(1),terminal:["青龙岗","龙塘"],color:"#7c518a"},3:{stops:Eb,times:[15,16,13,14,17,15,14,...metroInfillTimings(3)],terminal:')
+        '1:{stops:[...metroInfillStops(1),...oldTownMetroStops],times:[...metroInfillTimings(1),18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:[...metroInfillStops(4),...swanMetroStops],times:[...metroInfillTimings(4),15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},5:{stops:[...metroInfillStops(5),{name:"合肥南站",surface:"southRailMetro",keys:["southRailMetro"]}],times:metroInfillTimings(5),terminal:["汲桥路","贵阳路"],color:"#407b3b"},6:{stops:metroInfillStops(6),times:metroInfillTimings(6).slice(1),terminal:["青龙岗","龙塘"],color:"#7c518a"},S1:{stops:metroInfillStops("S1"),times:metroInfillTimings("S1").slice(1),terminal:["省中医院西区","新桥2号航站楼"],color:"#855d4c"},3:{stops:Eb,times:[15,16,13,14,17,15,14,...metroInfillTimings(3)],terminal:')
+    game = replace_once(game,'se()[ue].name+`站  ·  `+ae+` 号线`','se()[ue].name+`站  ·  `+metroLineTitle(String(ae))')
+    game = replace_once(game,'ae+` 号线   →   站台 / Platform`','metroLineTitle(String(ae))+`   →   站台 / Platform`')
     # PuZhen Line 7 train reference: yellow triangular grab handles.
     game = replace_once(game,'color:14473936,roughness:.36','color:o?0xf1b833:14473936,roughness:.36')
     game = replace_once(game,'let r=Hge(n,t);return r.root.visible=!1',
@@ -910,7 +912,7 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
         if(liftPrompt()&&services.lift.interact(pe,me,he))return;
         if(canTransfer()){
           const stop=se()[ue];ae=transferLine();ue=se().findIndex(s=>s.surface===stop.surface);me=kb;pe=-11.4;he=-2.05;ge=Math.PI/2;ve=_e=0;fe=0;We();
-          __mzGame.showToast(stop.name+' · '+ae+' 号线','沿站厅标识前往站台。');return;
+          __mzGame.showToast(stop.name+' · '+metroLineTitle(String(ae)),'沿站厅标识前往站台。');return;
         }if(!ye&&hasPassengerServices()&&services.near(pe,me,he)){services.consult(pe,__mzGame.showToast);return}if(ye){if(Ze())''')
     game = replace_once(game,'function Qe(e){let t=fe+19-Ke(e)', 'function Qe(e){passengerSeat=null;trip.reset();let t=fe+19-Ke(e)')
     game = replace_once(game,'let Ze=()=>ye&&fe>=ye.arrive+.7;',
