@@ -269,6 +269,12 @@ export function createCharacterFactory(T){
     const look=select(wardrobe,child,role),{design}=look;
     const variant=faceOrder[design];
     faceOrder[design]=(variant+1)%residentFaceVariants;
+    // Consume the same draw and face rotation as a random visitor. Pin only
+    // the two featured adults, not the next people drawn from the city pool.
+    if(role==='adult'&&Number.isInteger(style?.catalogue)){
+      const pinned=residentProfiles[style.catalogue];
+      if(pinned?.age==='adult')return create(pinned);
+    }
     return create(looks[design][variant]);
   };
   avatar.fromDesign=(index,variant=0)=>create(looks[index][Number(variant)]);

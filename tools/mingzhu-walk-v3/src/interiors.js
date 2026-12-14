@@ -13,7 +13,7 @@ const TAU = Math.PI * 2;
 const brass = '#b89559', oak = '#966647', ivory = '#e8dfc8', charcoal = '#303e40', jade = '#456b60';
 const steel = '#87969c', navy = '#215575', orange = '#cb7837';
 const bread = ['#ba783d', '#e3ad63', '#d59950', '#bf8241'];
-const workshopFinishes=new Set(['wood','steel','stone','conveyorRubber','laminate','powderCoat','porcelain','glazedCeramic','fabric']);
+const workshopFinishes=new Set(['wood','steel','stone','conveyorRubber','laminate','powderCoat','porcelain','glazedCeramic','fabric','mallMillwork','mallSatinTrim']);
 
 function workshop(T, parent, name, y = 0) {
   const root = new T.Group();
@@ -173,11 +173,65 @@ function galleryWindows(d, block) {
   }
 }
 
+// Jewellery vignette behind the existing 1F lifestyle shop pane.
+// The curved trim references early Hefei mall photos, not a surveyed tenant.
+function jewelWindow(d, block) {
+  const z=-37.4+4.01, bronze='#b88055', gold='#e6bf77', dark='#303039', glow='#ffe5b8';
+  const put=(k,x,y,v,...args)=>d.finishBox(k,24+x,y,z+v,...args);
+  const trim=(...args)=>put('mallSatinTrim',...args);
+  block(0,24.425,z,.77,3.36);
+  put('powderCoat',.43,.139,0,.61,.138,3.14,dark);
+  put('mallMillwork',.425,.505,0,.699,.594,3.29,'#e2c4a2');
+  trim(.425,.814,0,.743,.024,3.34,bronze);
+  put('stone',.425,.858,0,.751,.064,3.35,'#ede2d3');
+  for(const s of [-1,1]){
+    put('powderCoat',.26,2.07,s*1.608,.162,2.36,.084,dark);
+    trim(.168,2.07,s*1.608,.023,2.36,.053,bronze);
+  }
+  // Shallow bowed fascia in plan; warm strip under the satin lip.
+  for(let i=-2;i<=2;i++){
+    const x=.117+i*i*.023, yaw=Math.atan2(.046*i,.648), span=.66/Math.cos(yaw);
+    put('powderCoat',x,3.176,i*.648,.109,.22,span,'#71323a',yaw);
+    trim(x,3.051,i*.648,.128,.03,span,bronze,yaw);
+    put('lamp',x,3.018,i*.648,.063,.036,span,glow,yaw);
+  }
+  // A single stack of lit cubbies leaves most of the sightline into the shop open.
+  put('mallMillwork',.759,1.97,-1.105,.07,2.16,.81,'#dab697');
+  for(const v of [-1.489,-.721])put('powderCoat',.584,1.97,v,.359,2.16,.042,ivory);
+  for(let i=0;i<3;i++){
+    const y=1.592+i*.72;
+    put('powderCoat',.577,y,-1.105,.383,.036,.73,'#f7efe4');
+    put('lamp',.429,y-.032,-1.105,.043,.028,.718,glow);
+    for(const s of [-1,1]){
+      const v=-1.105+s*.145;
+      put('fabric',.568,y-.614,v,.214,.176,.223,s<0?'#754237':jade);
+      trim(.568,y-.55,v,.22,.014,.228,gold);
+    }
+  }
+  // Two different drops on raised velvet pads with a faceted, inset pendant.
+  for(const [v,rise,tone,metal,gem] of [[-.201,.32,'#204345',gold,'#e3f3e9'],[.836,.1,'#efe0c7',bronze,'#1c6c63']]){
+    const h=.89+rise;
+    put('stone',.428,h-rise/2,v,.495,rise,.731,'#c8b7a6');
+    trim(.428,h+.02,v,.342,.04,.559,metal);
+    put('fabric',.428,h+.36,v,.119,.64,.473,tone);
+    const slope=rise>.2?.372:.278;
+    for(const s of [-1,1]){
+      const points=[[0,0],[.084,.048],[.148,slope*.56],[.181,slope]];
+      for(let i=1;i<points.length;i++){
+        const [a,b]=points[i-1],[c,e]=points[i];
+        trim(.358,h+.625-slope+(b+e)/2,v+s*(a+c)/2,.022,.019,Math.hypot(e-b,c-a)+.006,metal,0,-s*Math.atan2(e-b,c-a));
+      }
+    }
+    trim(.35,h+.575-slope,v,.039,.093,.093,metal,0,Math.PI/4);
+    trim(.326,h+.575-slope,v,.018,.064,.064,gem,0,Math.PI/4);
+  }
+}
+
 function atriumStalls(d, block) {
   for (const side of [-1, 1]) {
     const x=side*11.3, z=-25.8, cafe=side<0, paint=cafe?'#54695b':'#946e6b';
     d.box(x,.53,z,4.4,1.04,1.68,paint);
-    for(let i=0;i<30;i++)d.box(x-2.11+i*.146,.51,z+.844,.038,.95,.032,cafe?oak:'#b0857f');
+    for(let i=0;i<30;i++)d.finishBox(cafe?'mallMillwork':'box',x-2.11+i*.146,.51,z+.844,.038,.95,.032,cafe?'#f1e4d2':'#b0857f');
     d.finishBox('stone',x,1.08,z,4.52,.13,1.77,ivory);
     d.box(x,.14,z+.87,4.39,.07,.04,brass);
     for(const dx of [-2.05,2.05])d.round(x+dx,1.95,z-.58,.091,3.88,.091,brass);
@@ -187,7 +241,7 @@ function atriumStalls(d, block) {
       cafe?'手冲  /  意式浓缩':'鲜切花  /  当日花束',paint);
     if(cafe){
       d.box(x-1.14,1.35,z,.92,.42,.58,'#606d69');
-      d.finishBox('steel',x-1.14,1.62,z,.97,.17,.60,'#c3c7bd');
+      d.finishBox('mallSatinTrim',x-1.14,1.62,z,.97,.17,.60,'#e4e2d9');
       for(const dx of [-1.36,-.96]){
         d.round(x+dx,1.30,z+.29,.17,.21,.17,ivory);
         d.box(x+dx,1.51,z+.29,.054,.12,.053,charcoal);
@@ -195,7 +249,7 @@ function atriumStalls(d, block) {
       for(const dx of [.04,1.62])for(const dz of [-.34,.34])
         d.round(x+dx,1.43,z+dz,.032,.6,.032,brass);
       d.box(x+.83,1.73,z,1.72,.04,.78,brass);
-      d.finishBox('wood',x+.83,1.17,z,1.73,.048,.78,oak);
+      d.finishBox('mallMillwork',x+.83,1.17,z,1.73,.048,.78,'#f1e4d2');
       for(let i=0;i<8;i++)loaf(d,x+.23+(i%4)*.40,1.27,z-.19+Math.floor(i/4)*.36,i,.90);
     }else{
       for(let b=0;b<7;b++){
@@ -270,23 +324,54 @@ function mallGuest(slot,person,camera,time,phase){
   person.userData.activity=activity??'步行';
 }
 
+// One local fabric batch follows this guest's torso through steps and turns.
+// Dimensions in the knit cardigan's hip frame, not a generic child's fit.
+function canvasDaypack(ctx,person){
+  const cloth=interiorFinish(ctx.T,'fabric'), canvas='#a78c66', web='#625341';
+  return model(ctx,person.rig.torso,'逛街 · 帆布小包',k=>{
+    const band=(...v)=>k.finishBox(cloth,...v);
+    band(0,.232,-.153,.214,.254,.092,canvas);
+    band(0,.233,-.154,.195,.278,.087,canvas);
+    band(0,.249,-.207,.188,.211,.019,'#947958');
+    band(0,.158,-.219,.165,.089,.031,'#b19b7c');
+    band(0,.198,-.236,.166,.007,.005,web);
+    band(.058,.186,-.239,.009,.027,.006,'#c59958');
+    band(0,.291,-.218,.054,.026,.005,'#78543c');
+    // Fold the webbing over the shoulders, then turn it in below the arms.
+    const strap=[[.347,-.124],[.452,-.09],[.494,-.064],[.524,-.027],[.524,.028],
+      [.492,.075],[.415,.110],[.368,.121],[.265,.111],[.166,.104]];
+    const returnBand=[[.092,.104],[.134,.070],[.153,.018],[.15,-.045],[.095,-.129]];
+    for(const side of [-1,1]){
+      for(let i=1;i<strap.length;i++){
+        const [y,z]=strap[i-1],[Y,Z]=strap[i];
+        band(side*.092,(y+Y)/2,(z+Z)/2,.023,Math.hypot(Y-y,Z-z)+.003,.011,web,0,Math.atan2(Z-z,Y-y));
+      }
+      for(let i=1;i<returnBand.length;i++){
+        const [x,z]=returnBand[i-1],[X,Z]=returnBand[i];
+        band(side*(x+X)/2,.166,(z+Z)/2,.009,.019,Math.hypot(X-x,Z-z)+.003,web,Math.atan2(side*(X-x),Z-z));
+      }
+    }
+  });
+}
+
 function mallService(d,ctx,block){
   const {root}=d, desk=actor(ctx,root,2), barista=actor(ctx,root,0), seatedGuest=actor(ctx,root,3);
   desk.group.name='正大广场 · 礼宾员';
   barista.group.name='正大广场 · 咖啡师';
   seatedGuest.group.name='正大广场 · 长椅休息';
   const guests=[
-    {name:'正大广场 · 到服务台咨询',style:1,offset:6,route:[
+    {name:'正大广场 · 到服务台咨询',catalogue:24,daypack:true,offset:6,route:[
       [0,-8.1,-13.3],[6,-6.10,-18.73,Math.PI,'咨询'],[16,-6.10,-18.73],
       [21,-9.85,-18.6],[27,-9.85,-22.72],[33,-13.65,-22.1],[38,-14.7,-18.9],
       [45,-14.7,-13.3],[51,-8.1,-13.3],
     ]},
-    {name:'正大广场 · 等候咖啡',style:0,offset:10,route:[
+    {name:'正大广场 · 等候咖啡',catalogue:27,offset:10,route:[
       [0,-15.5,-19],[6,-13.4,-22.75],[9,-11.92,-24.28,Math.PI,'取餐'],
       [20,-11.92,-24.28],[24,-14.5,-23.0],[29,-15.5,-19,0],[40,-15.5,-19],
     ]},
   ].map(g=>{
-    const person=actor(ctx,root,g.style);person.group.name=g.name;
+    const person=actor(ctx,root,{catalogue:g.catalogue},false,'adult');person.group.name=g.name;
+    if(g.daypack)canvasDaypack(ctx,person);
     return {...g,person};
   });
 
@@ -347,11 +432,122 @@ function mallService(d,ctx,block){
   };
 }
 
+// Reuse this bay's existing 512x128 canvas and draw call. The Hefei 4017
+// reference shows a navy fascia and two suspended displays. Placement and
+// screen graphics are illustrative; they do not represent live race results.
+export function kartFascia(T,sign,title,floor) {
+  const map=sign.material.map,c=map.image.getContext('2d');
+  const rect=(x,y,w,h,tint)=>{c.fillStyle=tint;c.fillRect(x,y,w,h);};
+  rect(0,0,512,128,'#101926');
+  const blue=c.createLinearGradient(0,0,0,56);
+  blue.addColorStop(0,'#193e64');blue.addColorStop(1,'#102849');
+  rect(0,0,512,56,blue);
+  const trim=c.createLinearGradient(0,0,512,0);
+  ['#8ed2dc','#59e5bd','#8baccf','#f2a8a2','#aa83e2','#73e1cc'].forEach((color,i)=>trim.addColorStop(i/5,color));
+  for(const y of [1,53])rect(0,y,512,2,trim);
+  c.save();c.textAlign='center';c.textBaseline='middle';
+  c.shadowColor='#85baff';c.shadowBlur=4;c.fillStyle='#fcfeff';
+  c.font='bold 32px sans-serif';
+  Array.from(title).forEach((letter,i)=>c.fillText(letter,41+45*i,29));
+  c.font='bold 20px sans-serif';c.fillText('‹‹‹   '+floor+'   ›››',414,29);
+  c.restore();
+
+  // A timing grid and a stylized bend, below the sign's UV crop.
+  rect(9,70,94,4,'#ebc268');
+  for(let i=0;i<5;i++){
+    const y=80+i*8;
+    rect(10,y,4,3,i?'#8eacc0':'#ffe18d');
+    rect(22,y,29-i*3,2,'#658297');
+    for(let j=0;j<3;j++)rect(60+j*15,y,9,2,'#a6bac6');
+  }
+  rect(121,69,94,49,'#23483f');
+  for(const [w,color] of [[31,'#c46449'],[25,'#344557'],[1.5,'#ffe8b3']]){
+    c.beginPath();c.moveTo(144,118);c.bezierCurveTo(143,82,191,107,191,69);
+    c.lineWidth=w;c.strokeStyle=color;c.stroke();
+  }
+  for(let i=0;i<5;i++)for(let j=0;j<3;j++)
+    rect(125+i*4,73+j*4,4,4,(i+j)%2?'#22313e':'#f4f2e4');
+  map.needsUpdate=true;
+
+  // Local +Z faces the arcade. Put both monitors behind the threshold;
+  // the brackets meet the ceiling and the lower edge is 2.60 m above 4F.
+  const unit=new T.BoxGeometry(),{position,normal,uv}=unit.attributes;
+  const points=[],coords=[],index=[];
+  function casework(x,y,z,w,h,d,left=0,top=0,width=0,height=0) {
+    const start=points.length/3;
+    for(let i=0;i<position.count;i++){
+      points.push(x+w*position.getX(i),y+h*position.getY(i),z+d*position.getZ(i));
+      if(width&&normal.getZ(i)>0)coords.push((left+width*uv.getX(i))/512,1-(top+height*(1-uv.getY(i)))/128);
+      else coords.push(.75,.25);
+    }
+    for(const i of unit.index.array)index.push(start+i);
+  }
+  casework(0,0,-.01,9.42,1.02,.02,.5,.5,511,55);
+  for(const side of [-1,1]){
+    casework(side*.76,-1.25,-1.82,1.4,.78,.084,side<0?1:113,63,110,61);
+    casework(side*.76,-.53,-1.82,.071,.66,.067);
+  }
+  const body=new T.BufferGeometry();
+  body.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  body.setAttribute('uv',new T.Float32BufferAttribute(coords,2));
+  body.setIndex(index);unit.dispose();sign.geometry.dispose();
+  sign.geometry=body;sign.name='正大广场 · 4F 卡丁车双屏门头';
+}
+
+// Decorative karts in the two original 4F blocker rectangles. Only the
+// header has a store photo reference; the shells and liveries are invented.
+function parkedKarts(d){
+  const black='#30353b',rubber='#282c30',rim='#b7bdc0',trim='#f1e7d0';
+  for(const row of [-1,1]){
+    const z=-21+row*2.8,paint=row<0?'#cd703e':'#477e98';
+    const panel=(x,h,v,...part)=>d.box(30.5+x,h,z+v,...part);
+    // The driving mat is .092 above the shop floor. Keep the tire tread on it.
+    const disc=(kind,x,v,diameter,width,tint)=>
+      d.finishBox(kind,30.5+x,.272,z+v,diameter,width,diameter,tint,0,0,Math.PI/2);
+    panel(0,.219,0,.82,.098,1.91,black);
+    for(const side of [-1,1]){
+      for(const axle of [-.69,.68]){
+        disc('conveyorRubberRound',side*.513,axle,.36,.232,rubber);
+        disc('steelRound',side*.638,axle,.193,.026,rim);
+        for(const tilt of [0,Math.PI/4])
+          panel(side*.654,.272,axle,.017+tilt*.004,.072,.072,black,0,tilt);
+      }
+      // Side pods and their low rubbing strips leave the wheels visible.
+      panel(side*.494,.309,0,.282,.15,.879,paint);
+      panel(side*.538,.215,0,.259,.062,.959,black);
+      panel(side*.639,.324,-.051,.014,.046,.57,trim);
+      panel(side*.64,.320,.297,.016,.138,.066,trim,0,.37);
+      panel(side*.231,.44,-.242,.073,.224,.393,'#48515a',0,-.19);
+      for(const end of [-1,1])
+        panel(side*.478,.232,end*.985,.322,.111,.111,black,side*end*.56);
+    }
+    for(const end of [-1,1]){
+      panel(0,.23,end*1.067,.72,.11,.129,black);
+      panel(0,.237,end*1.135,.654,.063,.02,paint);
+    }
+    // Seat pad, inclined back with contrasting rim, and the low nose.
+    panel(0,.321,-.22,.464,.123,.524,'#41474b');
+    panel(0,.568,-.465,.465,.493,.119,black,0,-.24);
+    panel(0,.784,-.517,.483,.059,.141,paint,0,-.24);
+    panel(0,.572,-.393,.357,.346,.054,'#535c61',0,-.24);
+    panel(0,.388,.683,.498,.167,.762,paint,0,.228);
+    panel(0,.47,.698,.132,.018,.68,trim,0,.228);
+    panel(0,.478,.41,.055,.51,.054,rim,0,-.68);
+    panel(0,.675,.251,.275,.029,.034,black,0,.84);
+    for(let i=0;i<10;i++){
+      const a=TAU*i/10;
+      panel(.135*Math.cos(a),.675+.09*Math.sin(a),.251+.101*Math.sin(a),
+        .029,.093,.029,black,0,.84,a);
+    }
+  }
+}
+
 export function mallInterior(T, scene, block, media,materials,seated) {
   const levels=[],kiosks=[];
   let services,exhibit,shop;
   for(let level=0;level<6;level++){
     const d=workshop(T,scene,'正大室内 · '+department[level][0],level*5.8);
+    if(level===3)parkedKarts(d);
     levels.push(d.root);if(level===0){storeLiftMarker(T,materials,d.root,3.5,-5.9);block(0,3.5,-5.9,1,.17); }
     for(const side of [-1,1]){
       const x=side*23.75,z=level<2?-9.4:-17.4;
@@ -431,6 +627,7 @@ export function mallInterior(T, scene, block, media,materials,seated) {
       }
       services=mallService(d,{T,materials,seated},block);
       exhibit=atriumExhibit(d,{T,materials,seated},block);
+      jewelWindow(d,block);
     }
     d.finish();
   }

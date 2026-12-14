@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.63"
+VERSION = "3.138.70"
 
 
 def replace_once(content, before, after):
@@ -272,7 +272,8 @@ import { carPool, createNeighborhoods, plateNumber } from './neighborhoods.js';
 import { walkDisplay, secondsUntilChange } from './walk-signal.js';
 import {counter as storeCounter} from './shop-counter.js';
 import {plazaTenant} from './tenants.js';
-import { mallInterior, cinemaLobby, freshMarket, warehouseFloor } from './interiors.js';
+import { mallInterior, kartFascia, cinemaLobby, freshMarket, warehouseFloor } from './interiors.js';
+import { producePacks } from './fresh-market.js';
 import { warehouseShopping } from './warehouse-shopping.js';
 import { samsNorthPlaza } from './sams-north-plaza.js';
 import { createJournal } from './journal.js';
@@ -967,13 +968,69 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
     # Hefei CP Mall opening photo, atrium view from the escalator: ivory
     # balcony fronts, warm slit coves, large light-grey honed stone.
     game = replace_once(game, 'm=Cyt(),h=new L({color:14273469,roughness:.74,side:1})',
-        "m=applyFinish(__mzTHREE,Cyt(),'mallAtriumStone'),h=new L({color:15329754,emissive:16445677,emissiveIntensity:.085,roughness:.78,side:1}),atriumFascia=new L({color:15460071,emissive:16445677,emissiveIntensity:.14,roughness:.60})")
+        "m=applyFinish(__mzTHREE,Cyt(),'mallAtriumStone'),h=applyFinish(__mzTHREE,new L({color:16119285,emissive:16445677,emissiveIntensity:.07,side:1}),'mallAtriumPaint'),atriumFascia=applyFinish(__mzTHREE,new L({color:16316153,emissive:16445677,emissiveIntensity:.11}),'mallAtriumPaint')")
     game = replace_once(game, 'C(r,i,t-.19,.35,.4,o),C(r,i,t-.34,.18,.047,f)',
-        'C(r,i,t-.19,.35,.4,atriumFascia),C(r,i,t-.36,.158,.032,f)')
+        'C(r,i,t-.19,.35,.4,atriumFascia),C(r,i,t-.406,.158,.032,f)')
+    # Warm narrow coves and recessed white downlights in public CP Hefei
+    # atrium photos. Fitted to the game slab, not surveyed lamp positions.
+    # The 32 mm diffuser was entirely inside the 400 mm skirt. Expose the lens
+    # below it; retain the existing batch, endpoints and light count.
+    # The underside is a rotated ShapeGeometry; local XY maps to world X/-Z.
+    # An unlit inset rim + small lens and local falloff, not a new light map.
+    game = replace_once(game,'b.position.set(-10,32,-38);',r'''b.position.set(-10,32,-38);
+    const finishSoffit=h.onBeforeCompile,soffitProgram=h.customProgramCacheKey();
+    h.customProgramCacheKey=()=>soffitProgram+'/cp-gallery-soffit';
+    h.onBeforeCompile=(s,renderer)=>{
+      finishSoffit.call(h,s,renderer);
+      const varying='varying vec2 cpSoffit;\n';
+      s.vertexShader=varying+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ncpSoffit=position.xy;');
+      s.fragmentShader=varying+s.fragmentShader.replace('#include <opaque_fragment>',`
+        vec2 cp=vec2(abs(cpSoffit.x),cpSoffit.y);
+        float lip=(length((cp-vec2(0.,40.))/vec2(15.2,21.8))-1.)*18.;
+        float bleed=1.-smoothstep(.14,1.22,lip);
+        vec2 pair=vec2(cp.x-17.18,abs(mod(cp.y-2.,4.8)-2.4)-.25);
+        float lamp=length(pair), aa=clamp(fwidth(lamp)*.55,.003,.15);
+        float lens=1.-smoothstep(.079-aa,.079+aa,lamp);
+        float trim=1.-smoothstep(.114-aa,.114+aa,lamp);
+        outgoingLight+=vec3(.31,.206,.091)*bleed*bleed
+           +vec3(.14,.13,.11)*(1.-smoothstep(.03,.64,lamp));
+        outgoingLight=mix(outgoingLight,vec3(.12,.1,.08),trim);
+        outgoingLight+=vec3(1.,.925,.811)*lens;
+        #include <opaque_fragment>`);
+    };''')
+    # Replace the unbounded 5.6 m stripes with the actual ring and two
+    # side bars. Keep the original slab seam, tint and bump inputs intact.
+    game = replace_once(game,'''vec2 roof=plan+ray.xz*(4.5/max(.06,ray.y));
+   float strip=exp(-abs(fract((roof.x+2.8)/5.6)-.5)*24.);
+   float fresnel=pow(1.-max(0.,dot(geometryNormal,geometryViewDir)),3.);
+   totalEmissiveRadiance+=vec3(1.,.79,.55)*strip*fresnel*.11*smoothstep(.08,.25,ray.y);''',
+    '''float cpLevel=cameraPosition.y-dot(viewMatrix[1].xyz,vViewPosition);
+   if(cpLevel<28. && ray.y>.08) {
+     vec2 cpR=ray.xz/max(.08,ray.y);
+     vec2 cpRing=plan+cpR*5.378;
+     float cpEdge=abs(length((cpRing+vec2(0.,40.))/vec2(15.2,21.8))-1.)*18.;
+     vec2 cpBar=plan+cpR*5.217;
+     float cpD=abs(abs(cpBar.x)-21.);
+     float cpEnd=1.-smoothstep(34.5,35.55,abs(cpBar.y+37.));
+     float cpBlur=.34+.39*(1.-ray.y);
+     float cpRim=1.-smoothstep(.025,cpBlur,cpEdge);
+     float cpLine=1.-smoothstep(.02,cpBlur*.75,cpD);
+     float cpSheen=(1.-smoothstep(.35,.98,ray.y))*smoothstep(.08,.2,ray.y);
+     totalEmissiveRadiance+=(vec3(.191,.14,.080)*cpRim*cpRim
+       +vec3(.128,.115,.095)*cpLine*cpLine*cpEnd)*cpSheen*(1.-.8*seam);
+   }''')
     # Feed the two first-bay headers from the same fictional tenants as
     # their F counters. Reuse the existing sign canvases, including subtitles.
     game = replace_once(game, 'te(e,n,-13-t*12.2,re[(t+ +(n===1))%re.length][e])',
         'te(e,n,-13-t*12.2,e===0&&t===0?plazaTenant(e,n).name:re[(t+ +(n===1))%re.length][e])')
+    # Replace only the old display meshes. Keep the same two 4F barriers and floor markings.
+    game = replace_once(game,
+        'for(let[e,t]of[-2.8,2.8].entries()){c(30.5,t,.28,1.32,.24,2.28,N5[+!!e]),c(30.5,t-.14,.56,.62,.4,.64,M5),c(30.5,t+.54,.47,.51,.14,.62,N5[+!!e]);for(let e of[29.89,31.1])for(let n of[-.69,.68])c(e,t+n,.19,.23,.35,.38,M5);l(30.5,t,1.43,2.35)}',
+        'for(let t of[-2.8,2.8])l(30.5,t,1.43,2.35);')
+    # One existing 4F kart bay. Dress only its own header mesh, not the adjacent F kiosk.
+    game = replace_once(game, 'Syt(t,n,c));l.position.set(r,i,a),l.rotation.y=s,e.add(l)',
+        "Syt(t,n,c));if(t==='卡丁车探险乐园'&&n==='4F')kartFascia(__mzTHREE,l,t,n);l.position.set(r,i,a),l.rotation.y=s,e.add(l)")
     game = replace_once(game, 'ee.finish();let ae=', 'ee.finish();const mallDetails=mallInterior(__mzTHREE,e,w,__mzMedia,__mzNeighborhoods.materials,__mzPerson);let ae=')
     game = replace_once(game, 'ue.update(t,ye);for(let{person:', 'ue.update(t,ye);mallDetails.update(fe,t,ye);let groundGuest=0;for(let{person:')
     game = replace_once(game, 'let a=(ye*.022+i)%2,o=-12-Math.min(a,2-a)*54;',
@@ -987,9 +1044,19 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
         'function p(e,t,n,r,s,l,f=!1,stock=!0){u(e,.38,t,')
     game = replace_once(game, 'd(e,t,n+.12,r+.12);let p=Math.ceil(n/.45)',
         'd(e,t,n+.12,r+.12);if(!stock)return;let p=Math.ceil(n/.45)')
-    for old in ('p(-9,e,6.1,2.9,[13580335,10373436],10)', 'p(-20,e,4.9,2.25,[10580301,12686176],4)',
+    # The legacy next generic SKU after chilled steak is an appliance.
+    # Only the two original cut-meat islands get dedicated trays.
+    for old in ('p(-23,e,8.5,2.7,[12212561,10437174,14057849],12,!0)',
+                'p(-9,e,6.1,2.9,[13580335,10373436],10)', 'p(-20,e,4.9,2.25,[10580301,12686176],4)',
                 'p(23,e,7.2,1.65,[14725478,13338721],4,!0)'):
         game = replace_once(game, old, old[:-1] + (',!1)' if old.endswith('!0)') else ',!1,!1)'))
+    # The two B1 produce tables use generic fruit/pasta cartons. Keep the fruit
+    # slots and send only the alternating pasta transforms to a local batch.
+    game = replace_once(game, 'i.add(c,.94,d,n/p*.88,.076,r/m*.86,l+(a+o)%2)',
+        '(stock!==!0&&(a+o)%2?stock:i).add(c,.94,d,n/p*.88,.076,r/m*.86,l+(a+o)%2)')
+    produce = 'p(-9,-68,6.8,2.7,[7970890,5536832,9149006],10),p(-9,-72.8,6.8,2.4,[9281108,5531201],10)'
+    game = replace_once(game, produce, 'const greens=producePacks(__mzTHREE,e);' +
+                        produce.replace(',10)', ',10,!1,greens)') + ',greens.finish()')
     game = replace_once(game, 'let y=[],b=new _a(1,9,6),x=new wi(.135,.23,3),S=4412753;', 'let S=4412753;')
     game = replace_span(game, 'for(let n=0;n<8;n++){let r=new yn,i=l([7569536', 'd(23,t,6.8,2.7)', '')
     game = replace_span(game, 'let ie=[[[-17,-41]', 'function dyt(){',
@@ -2254,7 +2321,7 @@ def write_manifest(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，从合肥西站东广场步行进站，也能在骆岗登机观景和驾驶客机。",
-        notes="正大一楼首对门头与游戏店名统一；B1按公开照片改暗灰门楣、暖灯和木条饰面，保留原进出路线。合肥正大一楼按实拍细化暖白裙边、窄灯槽、保留原分缝的浅石铺面与运动和服饰橱窗，重排原有访客动线。时代天街北海路侧补浅石铺地、安澜府东庭加弧瓦、尚泽沿街玻璃雨棚加分肋，按公开照片和已有场景拟合。修复山姆与正大在同一局连续进入时室内标签图集填满导致无法进店，保留价签、包装、海报和导览材质分辨率。明珠广场西石门柱灯采用小花镂纹与暖灰灯片；佛掌路安澜府按公开展示区资料细化门廊材质，不改变原过街或入口。正大广场一楼展台改透明罩并修正访客绕滑梯的走位，保留店铺与室内通行。经开山姆既有入口按开业照片风格细化蓝檐与金属包边。参照公开老照片调整华地润园中庭石钵、花草和拼砖，改善佛掌路旧招遮挡，并补时代天街北海路侧立面细节。铺面与植栽位置为游戏拟合。细化合肥南站二层候车厅地面颗粒与柱面板缝，保留窗带和灯光倒影。调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。",
+        notes="修正正大B1鲜蔬区88盒误用意面包装的商品，换成净菜示意，保留原鲜果、货位、冷藏和通行。修正正大B1原切肉铺两座冷柜误用家电图案的货盒，以现有货位加封膜肉托和窄黑框玻璃，保留原通道和其余商品。用同商场历史实拍参考细化一楼原生活选物的玻璃首饰窗，加入窄铜边、浅木层格和灯线，不推定真实租户铺位。细化正大四楼既有两台静态展示卡丁车的轮胎、护边和座椅，保持原挡框和邻铺互动，外观为游戏示意。按永辉同店卖场的深框浅木与暖灯参考细化地下一层烘焙，校正玻璃框和麻薯试吃陈列，保留原交互。参考高德同名门面在四楼细化卡丁车入口牌与两悬屏，保留原通行；一楼两个原顾客改织物衣料及帆布包，未增加人群。正大一楼使用浅石、暖白涂料、木皮、拉丝金属专用贴图并露出暖灯槽，校正照地反亮。正大一楼首对门头与游戏店名统一；B1按公开照片改暗灰门楣、暖灯和木条饰面，保留原进出路线。合肥正大一楼按实拍细化暖白裙边、窄灯槽、保留原分缝的浅石铺面与运动和服饰橱窗，重排原有访客动线。时代天街北海路侧补浅石铺地、安澜府东庭加弧瓦、尚泽沿街玻璃雨棚加分肋，按公开照片和已有场景拟合。修复山姆与正大在同一局连续进入时室内标签图集填满导致无法进店，保留价签、包装、海报和导览材质分辨率。明珠广场西石门柱灯采用小花镂纹与暖灰灯片；佛掌路安澜府按公开展示区资料细化门廊材质，不改变原过街或入口。正大广场一楼展台改透明罩并修正访客绕滑梯的走位，保留店铺与室内通行。经开山姆既有入口按开业照片风格细化蓝檐与金属包边。参照公开老照片调整华地润园中庭石钵、花草和拼砖，改善佛掌路旧招遮挡，并补时代天街北海路侧立面细节。铺面与植栽位置为游戏拟合。细化合肥南站二层候车厅地面颗粒与柱面板缝，保留窗带和灯光倒影。调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 

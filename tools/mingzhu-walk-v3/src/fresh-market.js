@@ -6,12 +6,34 @@ const steel='#aeb8b6', dark='#3a4f50', paper='#eee4ce', amber='#a8724a';
 const bakery={x:-20,z:-49.48}, seafood={x:22.7,z:-60.08}, cooked={x:23,z:-51.86};
 const near=(camera,x,z,r)=>Math.hypot(camera.position.x-x,camera.position.z-z)<r;
 
+// Same shop's photographed island counters: a wood lip, dark profiles and
+// warm inset lighting. Fitted to the existing bakery sign, not a surveyed bay.
+function islandCrown(d,x,z,w){
+  const rim='#494442',lip='#c29b6c',warm='#ffebc6';
+  d.finishBox('steel',x,3.52,z-.178,w+.16,1.76,.32,rim);
+  d.finishBox('wood',x,2.59,z-1.356,w+.23,.174,2.68,lip);
+  d.finishBox('steel',x,2.491,z-1.356,w-.08,.027,2.51,rim);
+  for(const s of [-1,1]){
+    d.finishBox('steel',x+s*(w/2-.47),4.905,z-.19,.048,1.01,.048,rim);
+    d.finishBox('lamp',x,2.471,z-1.356+s*1.126,w-.33,.019,.042,warm);
+    d.finishBox('lamp',x+s*(w/2-.186),2.471,z-1.356,.042,.019,2.212,warm);
+  }
+  d.finishBox('lamp',x,4.35,z-.009,w+.01,.019,.024,warm);
+}
+
 function bakeryCounter(d,ctx,loaf){
   const x=-20;
+  islandCrown(d,x,-49.8,6.5);
   for(const z of [-51.6,-58.7]){
     d.finishBox('wood',x,.47,z+1.137,4.78,.55,.032,amber);
-    d.finishBox('steel',x,.91,z,4.75,.038,2.08,steel);
+    // Tie the steel shelf to the existing plinth and frame its glass hood.
+    d.finishBox('steel',x,.863,z,4.88,.056,2.30,'#474240');
+    d.finishBox('steel',x,.91,z+.065,4.75,.038,2.21,steel);
+    d.finishBox('steel',x,1.444,z+.791,4.48,.038,.05,'#534f4a');
+    d.finishBox('steel',x,1.420,z-.69,4.45,.016,.061,'#57504d');
     for(const side of [-1,1]){
+      for(const edge of [-1,1])
+        d.finishBox('steel',x+side*2.28,1.181,z+edge*.793,.047,.504,.046,'#534f4a');
       d.finishBox('glass',x+side*2.28,1.18,z,.035,.51,1.61,'#b3dfd8');
       d.finishBox('steel',x+side*2.27,1.452,z,.064,.035,1.67,steel);
     }
@@ -42,8 +64,11 @@ function bakeryCounter(d,ctx,loaf){
     k.cyl(0,.017,0,.39,.034,.39,paper);
     for(let i=0;i<4;i++)k.ball((i%2-.5)*.125,.055,(Math.floor(i/2)-.5)*.117,.091,.062,.087,'#c99458');
   });
-  samples.position.set(-20.12,.842,-50.55);
-  d.print(-20.12,1.14,-50.37,.57,.31,0,'label','麻薯试吃','BAKERY','', '#725137');
+  // The original samples clipped into the shelf. Seat the tray on the steel
+  // and move the same label to its left edge, outside the sightline to food.
+  samples.position.set(-20.12,.929,-50.63);
+  d.finishBox('steel',-20.56,.927,-50.462,.608,.34,.066,'#52433a');
+  d.print(-20.56,.927,-50.421,.57,.31,0,'label','麻薯试吃','BAKERY','', '#725137');
   return samples;
 }
 
@@ -117,6 +142,145 @@ function fishCounter(d,{T}){
   };
 }
 
+// The original chilled islands alternated the shared steak and appliance
+// cartons. Keep their stock footprint, but give the lids a local four-cut
+// sheet. No new price, product name, brand or full-size shop label.
+function coldLids(T){
+  const sheet=document.createElement('canvas');
+  sheet.width=sheet.height=128;
+  const c=sheet.getContext('2d');
+  for(let i=0;i<4;i++){
+    c.save();c.translate(i%2*64,Math.floor(i/2)*64);
+    const oval=(x,y,w,h,fill)=>{
+      c.fillStyle=fill;c.beginPath();c.ellipse(x,y,w,h,0,0,Math.PI*2);c.fill();
+    };
+    c.fillStyle='#332a27';c.fillRect(0,0,64,64);
+    oval(32,32,31,30,'#9e8967');oval(32,32,30,29,'#e9dbbd');
+    oval(32,32,28,27,'#af835d');
+    oval(32,32,26,25,['#bc6460','#954848','#c56f65','#b94e48'][i]);c.clip();
+    c.translate(32,32);c.rotate([-.43,.31,.76,-.21][i]);
+    let seed=1741*(i+7);const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+    // Deterministic mottling and branching fat grain, baked only once.
+    for(let j=0;j<350;j++){
+      c.fillStyle=j%3?'#fbddd03d':'#661d284b';
+      c.fillRect(rnd()*54-27,rnd()*52-26,.36+rnd()*2,.34+rnd()*1.45);
+    }
+    for(let j=-3;j<=3;j++){
+      const y=j*(i%2?7:9)+rnd()*3;
+      for(let n=0;n<5;n++){
+        const dx=rnd()*49-24;
+        c.beginPath();c.moveTo(dx,y-dx*.14);
+        c.quadraticCurveTo(dx+1,y-1.6,dx+rnd()*9,y+rnd()*7-5);
+        c.lineWidth=.26+rnd()*.86;c.strokeStyle='#ffe3d4a4';c.stroke();
+      }
+      c.beginPath();c.moveTo(-29,y);
+      c.bezierCurveTo(-12,y+13-rnd()*10,12,y-16+rnd()*12,29,y+2);
+      c.lineWidth=(j+i)%3?.58:1+rnd()*2;c.strokeStyle='#f8cfb6';c.stroke();
+      c.beginPath();c.moveTo(-19,y+2);c.lineTo(j+9,y-.9);
+      c.lineWidth=.65;c.strokeStyle='#7c3b39';c.stroke();
+      c.fillStyle='#e4a58e';c.fillRect(-9+j%3*4,y+2,5,.9);
+    }
+    c.restore();
+    // Film highlights and a paper tab, without imitating a real price.
+    const x=i%2*64,y=Math.floor(i/2)*64;
+    c.fillStyle='#fff9e9';c.fillRect(x+41,y+41,14,11);
+    c.fillStyle='#922f32';c.fillRect(x+41,y+41,14,3);
+    c.fillStyle='#847c70';c.fillRect(x+44,y+46,8,1);c.fillRect(x+44,y+49,5,1);
+    c.fillStyle='rgba(255,255,255,.25)';c.fillRect(x+14,y+13,31,1.05);c.fillRect(x+11,y+15,12,1);
+  }
+  const map=new T.CanvasTexture(sheet);map.colorSpace=T.SRGBColorSpace;map.anisotropy=2;
+  return map;
+}
+
+function coldIslands(d,T){
+  const positions=[],uv=[],frame='#332e2b';
+  for(const z of [-64.4,-70.8]){
+    const x=-23;
+    for(const side of [-1,1]){
+      d.finishBox('glass',x+side*4.235,.95,z,.026,.23,2.57,'#ccdfdf');
+      d.finishBox('steel',x+side*4.251,.823,z,.095,.11,2.68,frame);
+      d.finishBox('steel',x,.819,z+side*1.362,8.58,.127,.089,frame);
+      for(const u of [-4.228,-2.12,0,2.12,4.228])
+        d.finishBox('steel',x+u,.975,z+side*1.335,.04,.278,.038,frame);
+    }
+    for(let a=0;a<19;a++)for(let r=0;r<6;r++){
+      if((a+3*r)%8===0)continue;
+      const px=x+(a-9)*8.5/19,pz=z+(r-2.5)*.45;
+      const i=Math.floor(a/5),u=.5*(i%2),v=i<2?.5:0;
+      d.box(px,.882,pz,.396,.094,.31,'#443938');
+      for(const [s,t] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
+        positions.push(px+(s-.5)*.396,.931,pz+(.5-t)*.31);
+        uv.push(u+.009+s*.482,v+.009+t*.482);
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  const lids=new T.Mesh(g,new T.MeshStandardMaterial({map:coldLids(T),roughness:.29}));
+  lids.name='原切肉铺 · 冷藏托盒';d.root.add(lids);
+}
+
+// The renovated shop lists prepared greens. Model a generic leaf pack,
+// not a surveyed product, price or brand. Retain the legacy stock transforms.
+export function producePacks(T,root){
+  const packs=[];
+  return {
+    add(x,y,z,w,h,d){packs.push([x,y,z,w,h,d]);},
+    finish(){
+      if(!packs.length)return;
+      const sheet=document.createElement('canvas');
+      sheet.width=sheet.height=128;
+      const c=sheet.getContext('2d');
+      const band=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+      band(0,0,128,128,'#768269');
+      band(2,2,124,124,'#cad2ba');
+      band(4,4,120,120,'#20381e');
+      c.save();c.beginPath();c.rect(5,5,118,118);c.clip();
+      let seed=1831;
+      const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+      // Overlap crinkled leaves, alternating paler cores and darker edges.
+      for(let j=0;j<35;j++){
+        c.save();c.translate(12+j%6*20+rnd()*8,20+Math.floor(j/6)*21);
+        c.rotate((rnd()-.5)*2.2);
+        const leaf=c.createLinearGradient(-15,0,14,1);
+        leaf.addColorStop(0,'#203e1a');
+        leaf.addColorStop(.49,['#91be4d','#638d38','#aec36a','#527d31'][j%4]);
+        leaf.addColorStop(1,'#30451c');
+        c.fillStyle=leaf;c.beginPath();
+        for(let k=0;k<36;k++){
+          const a=k*Math.PI/18,r=.82+rnd()*.28;
+          c.lineTo(Math.cos(a)*15*r,Math.sin(a)*21*r);
+        }
+        c.fill();c.strokeStyle='#eaf6a58c';c.lineWidth=1.2;
+        c.beginPath();c.moveTo(1,20);c.quadraticCurveTo(-3,5,1,-15);c.stroke();
+        for(let k=-1;k<=1;k++)for(const s of [-1,1]){
+          c.beginPath();c.moveTo(-1,k*7+4);c.lineTo(s*(7+rnd()*4),k*7-5);
+          c.lineWidth=.6;c.stroke();
+        }
+        c.restore();
+      }
+      c.restore();
+      // Green and white paper band and a glint from the sealed film.
+      band(3,87,122,20,'#e7ead8');band(3,90,122,13,'#326347');
+      band(12,11,91,2,'#ffffff66');band(13,14,35,1,'#ffffff77');
+      band(10,17,2,58,'#ffffff30');band(22,117,88,1,'#ffffff77');
+      const map=new T.CanvasTexture(sheet);map.colorSpace=T.SRGBColorSpace;map.anisotropy=2;
+      const box=new T.BoxGeometry(),{normal,uv}=box.attributes;
+      // The side walls sample only the sealed edge, not the full top image.
+      for(let j=0;j<uv.count;j++)if(normal.getY(j)<.9)uv.setY(j,.005+uv.getY(j)*.065);
+      const tray=new T.InstancedMesh(box,new T.MeshStandardMaterial({map,roughness:.38}),packs.length);
+      const pose=new T.Object3D(),color=new T.Color();
+      packs.forEach(([x,y,z,w,h,d],i)=>{
+        pose.position.set(x,y,z);pose.scale.set(w,h,d);pose.updateMatrix();
+        tray.setMatrixAt(i,pose.matrix);
+        tray.setColorAt(i,color.set([0xffffff,0xdff1e0,0xf7eed7,0xe9efdb][i%4]));
+      });
+      tray.name='健康鲜蔬园 · 净菜';root.add(tray);
+    },
+  };
+}
+
 function hotFood(d){
   for(const [row,z] of [-53.5,-56.5].entries()){
     d.finishBox('glazedCeramic',23,.57,z+.834,7.12,.49,.055,'#7c5043');
@@ -174,6 +338,7 @@ function marketFascia(d){
 export function freshMarketCounters(d,ctx,loaf){
   marketFascia(d);
   const samples=bakeryCounter(d,ctx,loaf), updateTanks=fishCounter(d,ctx);
+  coldIslands(d,ctx.T);
   hotFood(d);
   d.box(8.4,3.47,-42.28,9.9,.65,.101,'#315655');
   d.print(8.4,3.47,-42.222,9.65,.54,0,'wideLabel','← 现烤与果蔬　　熟食与水产 →','B1 MARKET','沿主通道前行','#315655');

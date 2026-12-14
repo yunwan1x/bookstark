@@ -1,4 +1,5 @@
 import {textureImage} from './texture-image.js';
+import {indoorPhotos} from './indoor-prints.js';
 import {waterState} from './road-water.js';
 
 const tiles = {
@@ -7,6 +8,7 @@ const tiles = {
   rubber: [0, 2], seatWeave: [1, 2], ribs: [2, 2], perforations: [3, 2],
   brick: [0, 3], whitewashedBrick: [0, 3], greyBrick: [0, 3], laminate: [1, 3], resin: [2, 3], vinyl: [3, 3],
 };
+const zhengdaTiles = {mallStone:[0,0],mallPaint:[1,0],mallVeneer:[0,1],mallSatin:[1,1]};
 const detailTiles = {
   concrete: [0, 0], powderCoat: [1, 0], glazedCeramic: [2, 0], quartz: [3, 0],
   terminalCarpet: [0, 1], conveyorRubber: [1, 1], coachMoquette: [2, 1], coachCarpet: [3, 1],
@@ -52,7 +54,10 @@ const finishes = {
   polishedLobbyStone: {tile: 'stone', metres: [1.36, 1.36], joints: [1.36, 1.36, .0017], roughness: .31, bump: .0014},
   // Light floor and fine straight joints seen beside the Hefei atrium. The
   // floor module is retained; only the material parameters are site-specific.
-  mallAtriumStone: {tile:'stone', metres:[2.7,2.7], roughness:.42, bump:.00125},
+  mallAtriumStone: {tile:'mallStone', metres:[1.64,1.64], roughness:.40, bump:.00065},
+  mallAtriumPaint: {tile:'mallPaint', metres:[1.04,1.04], roughness:.84, bump:.00027},
+  mallMillwork: {tile:'mallVeneer', metres:[.41,.85], roughness:.57, bump:.00066},
+  mallSatinTrim: {tile:'mallSatin', metres:[.68,.22], roughness:.37, metalness:.32, bump:.00034},
   outdoorPavers: {...granite, metres: [1.16, 1.16], joints: [.64, .39, .0042], roughness: .88,
     bump: .0045, stagger: true},
   porcelain,
@@ -99,7 +104,8 @@ function materialsFor(T) {
 function finishMaps(T, tile) {
   const {maps} = materialsFor(T);
   if (maps.has(tile)) return maps.get(tile);
-  const size = tile === 'tactile' ? 48 : 112;
+  const localMall = Object.hasOwn(zhengdaTiles, tile);
+  const size = tile === 'tactile' ? 48 : localMall ? 192 : 112;
   function canvas(fill, readback = false) {
     const image = document.createElement('canvas');
     image.width = image.height = size;
@@ -141,17 +147,18 @@ function finishMaps(T, tile) {
     color.fillRect(0, 0, size, size);
     update(index => 128 + 125 * Math.max(0, Math.min(1, (14 - Math.hypot(index % size + .5 - 24, Math.floor(index / size) + .5 - 24)) / 4)));
   } else {
-    const positions = detailTiles[tile] ?? tiles[tile];
-    const file = detailTiles[tile] ? 'venue-finish-details.webp' : 'venue-surfaces.webp';
+    const positions = localMall ? zhengdaTiles[tile] : detailTiles[tile] ?? tiles[tile];
+    const file = localMall ? 'interior-photos.webp' : detailTiles[tile] ? 'venue-finish-details.webp' : 'venue-surfaces.webp';
     if (!atlases.has(file)) {
-      const image = textureImage();
-      image.src = new URL('./assets/' + file, import.meta.url);
+      const image = localMall ? indoorPhotos() : textureImage();
+      if (!localMall) image.src = new URL('./assets/' + file, import.meta.url);
       atlases.set(file, image.decode().then(() => image));
     }
     atlases.get(file).then(image => {
       const [column, row] = positions;
-      const side = image.width / 4;
-      color.drawImage(image, column * side, row * side, side, side, 0, 0, size, size);
+      const side = localMall ? 192 : image.width / 4;
+      const startY = localMall ? 512 : 0;
+      color.drawImage(image, column * side, startY + row * side, side, side, 0, 0, size, size);
       if (tile === 'whitewashedBrick' || tile === 'greyBrick') {
         const washed = color.getImageData(0, 0, size, size);
         const rgb = washed.data;
@@ -166,7 +173,7 @@ function finishMaps(T, tile) {
         }
         color.putImageData(washed, 0, 0);
       }
-      update((_, luma) => 128 + (luma - .5) * 178);
+      update((_, luma) => 128 + (luma - .5) * (localMall ? 82 : 178));
     }).catch(() => {});
   }
   const pair = {map, relief};

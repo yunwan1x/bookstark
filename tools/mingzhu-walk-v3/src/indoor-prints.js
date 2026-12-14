@@ -3,7 +3,16 @@ import {textureImage} from './texture-image.js';
 const TILE = 256;
 const GRID = 8, ROWS = 16;
 const floors = ['B1  鲜食超市', '1F  中庭服务', '2F  玻璃栈道', '3F  亲子零售', '4F  游乐美食', '5F  风味餐厅', '6F  特色餐饮', '7F  中影影城'];
-let shared;
+let shared, photoSheet;
+// One shared image request for existing in-store photographs and the
+// Zhengda albedo tiles below them. No request before an indoor reel uses it.
+export function indoorPhotos() {
+  if (!photoSheet) {
+    photoSheet = textureImage();
+    photoSheet.src = new URL('./assets/interior-photos.webp', import.meta.url).href;
+  }
+  return photoSheet;
+}
 
 export function indoorPrints(T) {
   if (shared) return shared;
@@ -13,7 +22,7 @@ export function indoorPrints(T) {
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
-  const sheet = textureImage();
+  const sheet = indoorPhotos();
   const records = new Map();
   // All retail scenes share the same map. Keep prices, posters, packs and
   // directories at 256²; shorter labels still exceed their logical heights.
@@ -52,7 +61,7 @@ export function indoorPrints(T) {
     } else if (style === 'poster' || style === 'pack') {
       const imageH = h * (style === 'poster' ? .69 : .53);
       if (photo >= 0 && sheet.complete && sheet.naturalWidth) {
-        const w = sheet.naturalWidth / 2, sh = sheet.naturalHeight / 2;
+        const w = sheet.naturalWidth / 2, sh = Math.min(sheet.naturalHeight, sheet.naturalWidth) / 2;
         const crop = Math.min(w / TILE, sh / imageH);
         const cw = TILE * crop, ch = imageH * crop;
         ctx.drawImage(sheet, (photo % 2) * w + (w - cw) / 2, Math.floor(photo / 2) * sh + (sh - ch) / 2,
@@ -129,7 +138,6 @@ export function indoorPrints(T) {
     ctx.restore();
   }
   sheet.onload = () => { for (const row of records.values()) paint(row); texture.needsUpdate = true; };
-  sheet.src = new URL('./assets/interior-photos.webp', import.meta.url).href;
   shared = {
     material: new T.MeshBasicMaterial({ map: texture, toneMapped: false }),
     uv(style, title, sub, detail, tint, photo = -1) {
