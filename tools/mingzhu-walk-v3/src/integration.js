@@ -407,7 +407,7 @@ function __mzTrackSun(time,moving,viewX=o9,viewZ=s9,viewLevel=a9,overview=f9){
   const x=Math.round(viewX/44)*44,z=Math.round(viewZ/44)*44;
   const y=Math.round((K(x,z)+Math.max(0,viewLevel))/6)*6;
   const target=y7.target.position;
-  const camera=y7.shadow.camera,extent=x7&&renderScale.constrained&&!__mzPhotoRender?57:78;
+  const camera=y7.shadow.camera,extent=__mzLowDetail()?57:78;
   const resized=camera.right!==extent;
   if(resized){
     camera.left=camera.bottom=-extent;camera.right=camera.top=extent;camera.updateProjectionMatrix();
@@ -1793,7 +1793,7 @@ function __mzRenderCabin(garage,dt,braking){
   const s=garage??{heading:c9,speed:__mzActualSpeed,look:__mzWrap(__mzCamYaw-c9),pitch:__mzCamPitch,steer:__mzSteer};
   __mzCabin.draw(v7,_7.aspect,{time:vxt/1000,garage:!!garage,look:It.clamp(s.look,__mzHitch?-2.356:-1.92,__mzHitch?2.356:1.92),
     pitch:It.clamp(s.pitch-.015,-1.14,1.05),steer:__mzHitch?.steer??s.steer,speed:__mzHitch?.speed??s.speed,passenger:!!__mzHitch,braking:__mzHitch?.braking??braking,
-    vehicle:F9,world:garage?__mzGarage.scene:U,low:renderScale.constrained,wet:atmosphere.wet.value,
+    vehicle:F9,world:garage?__mzGarage.scene:U,low:renderScale.constrained||__mzEconomy,wet:atmosphere.wet.value,
     high:!!__mzRadio?.high,lamps:!!garage||__mzGame.weatherCfg.lamps,auto:!!__mzAuto?.active,sport:!__mzHitch&&(m9.has('ShiftLeft')||m9.has('ShiftRight')),
     road:__mzHitch?.road,paint:__mzHitch?.actor?.streetVehicle?.userData.paintCode??__mzHitch?.actor?.colour,
     profile:__mzHitch?__mzHitch.actor?.profile:F9.userData.profile,
@@ -1815,7 +1815,7 @@ function __mzRenderStreet(dt,braking){
     __mzSunOffset,__mzSunShade,!v7.shadowMap.enabled);
   const lights=__mzStreetLighting.update(dt,_7,o9,K(o9,s9)+a9,s9,__mzU.dark.value,atmosphere.wet.value,
     f9,x7,player,dxt,__mzTraffic.visible,__mzBus.lines);
-  __mzLakeReflections.update(v7,_7,atmosphere.time.value,__mzU.dark.value,atmosphere.wet.value,f9,x7,x7&&renderScale.constrained&&!fullResolution);
+  __mzLakeReflections.update(v7,_7,atmosphere.time.value,__mzU.dark.value,atmosphere.wet.value,f9,x7,__mzLowDetail());
   if(x7||f9||fullResolution||__mzHitch||(__mzCabinOn&&__mzDrivingCar()))__mzStreetPass?.release();
   if(!f9&&__mzHitch&&__mzFirstPerson&&!__mzHitch.line&&__mzHitch.model!=='taxi'&&!__mzHitch.openSeat){
     // Hide only this frame's occupied mesh, keeping nearby cars and foliage.

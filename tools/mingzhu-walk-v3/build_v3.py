@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.0"
+VERSION = "3.138.1"
 
 
 def replace_once(content, before, after):
@@ -1113,6 +1113,7 @@ function T(n){let o=n*d7''')
     # browser may provide fewer samples than requested, so report the actual count.
     game = replace_span(game, 'function $9(){let cap=x7?1.25', '_7.updateProjectionMatrix()}addEventListener(`resize`,$9)',
         """const renderScale=createRenderScale($9,v7);
+    const __mzLowDetail=()=>x7&&(__mzEconomy||renderScale.constrained)&&!__mzPhotoRender;
     const displayGL=v7.getContext(),displaySamples=displayGL.getParameter(displayGL.SAMPLES);
     function $9(){
       const mobile=matchMedia('(pointer: coarse)').matches;
@@ -1121,11 +1122,11 @@ function T(n){let o=n*d7''')
       const canvas=v7.domElement;
       const w=canvas.clientWidth||document.documentElement.clientWidth||innerWidth;
       const h=canvas.clientHeight||document.documentElement.clientHeight||innerHeight;
-      const ratio=pixelRatio(w,h,devicePixelRatio,mobile,x7&&!__mzPhotoRender,renderScale.value);
+      const ratio=pixelRatio(w,h,devicePixelRatio,mobile,x7&&!__mzPhotoRender,renderScale.value,__mzEconomy);
       if(v7.getPixelRatio()!==ratio||canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))
         v7.setDrawingBufferSize(w,h,ratio);
       projectionHeight.value=canvas.height;
-      H('render-status').textContent=(x7&&!__mzPhotoRender?'自适应':'固定清晰度')+' · '+canvas.width+' × '+canvas.height+
+      H('render-status').textContent=(x7&&!__mzPhotoRender?(__mzEconomy?'省资源':'自适应'):'固定清晰度')+' · '+canvas.width+' × '+canvas.height+
         (displaySamples>1?' · '+displaySamples+'× 抗锯齿':' · 单采样');
       _7.aspect=w/h;
       """)
@@ -1134,7 +1135,7 @@ function T(n){let o=n*d7''')
           a.userData.roadPaint=true;roadPaint(a.material);a.renderOrder=1;
         }
         F7(a)""")
-    game = replace_once(game, 'function q9(e){', 'function q9(e){\n  __mzRadio?.update(h9&&(__mzGarageActive?__mzGarage.pose().driving:d9&&!C9&&!__mzBike?.riding));\n  if(__mzDriveMap?.open||document.querySelector("#home-tv[open]")){vxt=e;requestAnimationFrame(q9);return;}\n  renderScale.frame(e,x7&&!__mzPhotoRender,document.hidden);')
+    game = replace_once(game, 'function q9(e){', 'function q9(e){\n  __mzRadio?.update(h9&&(__mzGarageActive?__mzGarage.pose().driving:d9&&!C9&&!__mzBike?.riding));\n  if(__mzDriveMap?.open||document.querySelector("#home-tv[open]")){vxt=e;requestAnimationFrame(q9);return;}\n  renderScale.frame(e,x7&&!__mzPhotoRender&&!__mzEconomy,document.hidden);')
     game = replace_once(game, 'BufferGeometry: _r, Float32BufferAttribute: F, InstancedBufferAttribute: Zr,',
                         'BufferGeometry: _r, Float32BufferAttribute: F, InstancedBufferAttribute: Zr, Box3: Vn, Sphere: ur,')
     game = replace_once(game, 'l.width=2048,l.height=2048;let u=l.getContext(`2d`)',
@@ -1565,8 +1566,29 @@ async function hxt(){''')
   q7.clear()''' + game[last+len('}q7.clear()'):]
     game = replace_once(game,'await Qbt(p,','__mzFill=installInfill(__mzTHREE,U,e.infill,K,X,__mzSurvey);await Qbt(p,')
     game = replace_once(game, 'const renderScale=createRenderScale($9,v7);', '''const renderScale=createRenderScale($9,v7);
-    if(renderScale.software)v7.shadowMap.enabled=false;''')
-    game = replace_once(game, 'x7=!x7,rae(x7)', 'x7=!x7,v7.shadowMap.enabled=!x7||!renderScale.software,rae(x7)')
+    if(renderScale.software||__mzEconomy)v7.shadowMap.enabled=false;''')
+    game = replace_once(game, 'H(`quality`).onclick=()=>{', """let __mzEconomy=false;
+    try{__mzEconomy=localStorage.getItem('mz-render-economy')==='1';}catch{}
+    const __mzEcoButton=H('eco-quality');
+    function __mzRefreshEconomy(){
+      __mzEcoButton.setAttribute('aria-pressed',String(__mzEconomy));
+      __mzEcoButton.textContent=__mzEconomy?'省资源 · 开':'省资源 · 关';
+      try{localStorage.setItem('mz-render-economy',__mzEconomy?'1':'0');}catch{}
+    }
+    __mzEcoButton.setAttribute('aria-pressed',String(__mzEconomy));
+    __mzEcoButton.textContent=__mzEconomy?'省资源 · 开':'省资源 · 关';
+    __mzEcoButton.onclick=()=>{
+      if(!x7){H('quality').click();__mzEconomy=true;}
+      else __mzEconomy=!__mzEconomy;
+      __mzRefreshEconomy();
+      v7.shadowMap.enabled=!__mzEconomy&&!renderScale.software;
+      if(!v7.shadowMap.enabled){y7.shadow.map?.dispose();y7.shadow.map=null;}
+      v7.shadowMap.needsUpdate=true;$9();K9=Infinity;__mzSyncFog();
+    };
+    H(`quality`).onclick=()=>{""")
+    game = replace_once(game, 'x7=!x7,rae(x7)', """x7=!x7;
+      if(!x7&&__mzEconomy){__mzEconomy=false;__mzRefreshEconomy();}
+      v7.shadowMap.enabled=!x7||(!__mzEconomy&&!renderScale.software);rae(x7)""")
     game = replace_once(game, '__mzLoadPct(92,`正在初始化街区光影…`),', '''__mzLoadPct(92,`正在初始化街区光影…`);await nextWorldTask();''')
     game = replace_once(game, 'rae(x7),v7.extensions.has(', '''rae(x7);__mzLoadPct(96,'正在准备街景材质…');await nextWorldTask();v7.extensions.has(''')
     game = replace_once(game, '__mzLoadPct(100,`欢迎来到明珠广场`)', '__mzLoadPct(99,`正在绘制首帧…`)')
@@ -1575,7 +1597,7 @@ async function hxt(){''')
       requestAnimationFrame(()=>{__mzLoadPct(100,'欢迎来到明珠广场');H('loading-screen').classList.add('done');})''')
     game = replace_once(game, '[o9,s9,c9]=t,a9=t[3]??0,Q=e===',
         '[o9,s9,c9]=t;if(h9)__mzSurvey.arrive(o9,s9);a9=t[3]??0,Q=e===')
-    game = replace_once(game, '  let r=Ubt(),i=Wbt()?', '  __mzSurvey.update(o9,s9,c9,u9,f9);\n  let r=Ubt(),i=Wbt()?')
+    game = replace_once(game, '  let r=Ubt(),i=Wbt()?', '  __mzSurvey.update(o9,s9,c9,u9,f9,__mzEconomy&&!__mzPhotoRender);\n  let r=Ubt(),i=Wbt()?')
     game = replace_once(game, 'let e=H(`place`).value;if(e===\'olympicHallInside\')',
         'let e=H(`place`).value;__mzPlaces?.visited(e);if(e===\'olympicHallInside\')')
     game = replace_once(game, 'k9.arc(98+(o9-cityMapCentreX)*cityMapScale,98+(s9-cityMapCentreZ)*cityMapScale,3,0,7),k9.fill())',
@@ -1607,7 +1629,7 @@ async function hxt(){''')
       for(let[n,r,roadName,o,s,l,u]of e.map(cct)){
         if(++roadRows%450===0)await nextWorldTask();""")
     game = replace_once(game, 'if(e-G9>=(movedMap?65:220)){', "if(H('map-dock').classList.contains('open')&&e-G9>=(movedMap?65:220)){")
-    game = replace_once(game, 'let e=(overview?2600:x7?520:960)+6;', """const low=x7&&renderScale.constrained&&!__mzPhotoRender;
+    game = replace_once(game, 'let e=(overview?2600:x7?520:960)+6;', """const low=__mzLowDetail();
     let e=(overview?2600:low?335:x7?520:960)+6;""")
     game = replace_once(game,'let smallLim=overview?1400:x7?240:440,bigLim=overview?2600:x7?520:920;',
         'let smallLim=overview?1400:low?160:x7?240:440,bigLim=overview?2600:low?365:x7?520:920;')
@@ -2105,7 +2127,7 @@ def build_interface():
          <path class="end" d="M4 13l5 5L20 6"/>
        </svg><span></span></div>
        <div class="gear-row">''')
-    html=replace_once(html,'<button id="quality"', '<button id="districtTime" type="button">10:30 · 午间</button><button id="districtSeason" type="button">春季 · 自动</button><button id="districtStyle" type="button">街区风格</button><button id="districtLife" type="button">街区活动</button><button id="arenaDay" type="button">奥体 · 比赛日</button><button id="quality"')
+    html=replace_once(html,'<button id="quality"', '<button id="eco-quality" type="button" aria-pressed="false" title="降低 3D 分辨率和动态阴影，保留界面清晰度">省资源 · 关</button><button id="districtTime" type="button">10:30 · 午间</button><button id="districtSeason" type="button">春季 · 自动</button><button id="districtStyle" type="button">街区风格</button><button id="districtLife" type="button">街区活动</button><button id="arenaDay" type="button">奥体 · 比赛日</button><button id="quality"')
     html = replace_once(html,'<div class="place-row">', '<button type="button" id="drive-menu" aria-haspopup="dialog">地图选点与自驾路线 <span class="key-tip">L</span></button><div class="place-row" hidden>')
     html = html.replace("开放街区 2.0", f"开放街区 {VERSION.rsplit('.',1)[0]}")
     html = replace_once(html, '>© OSM</a>', '>© OpenStreetMap 贡献者</a>')
@@ -2187,7 +2209,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="新增合肥街区风格组合，联动沿街店面、住宅院落、街头设施与灯具、公园、停车和公共建筑室内。地图可查看目的地街区风格。",
+        notes="加入省资源模式：降低 3D 分辨率，关闭实时阴影，减少远处街景预构建。可在菜单中关闭，切换高画质也会退出省资源模式。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"

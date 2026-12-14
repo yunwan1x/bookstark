@@ -48,7 +48,8 @@ export function addTerrain(T, scene, mesh) {
 
 // Size the actual drawing buffer, independently of the CSS and HUD. Never
 // apply the adaptive factor twice (including after switching photo mode).
-export function pixelRatio(w,h,dpr,coarse,smooth,scale=1) {
+export function pixelRatio(w,h,dpr,coarse,smooth,scale=1,economy=false) {
+  if(smooth&&economy)return Math.min(dpr,.60,960/Math.max(w,h,1),600/Math.max(1,Math.min(w,h)));
   const density = smooth ? Math.min(dpr,coarse?1.5:1.25) : Math.min(Math.max(1.14,dpr),coarse?2:1.75);
   const long = smooth ? (coarse?1440:1680) : (coarse?1920:2560);
   const short = smooth ? (coarse?960:945) : (coarse?1080:1440);
@@ -126,7 +127,7 @@ export function roadPaint(material) {
 // keys (paving and building batches have different grid sizes).
 export function surveyStream(spawn, append) {
   const cells = new Map(), size = 192;
-  let pending = 0, prepared = 0, queue = [], lastX = Infinity, lastZ = Infinity, lastOverview;
+  let pending = 0, prepared = 0, queue = [], lastX = Infinity, lastZ = Infinity, lastOverview, lastEconomy;
   function distance(cell, x, z) {
     const dx = Math.max(0, cell.x-x, x-cell.x-size);
     const dz = Math.max(0, cell.z-z, z-cell.z-size);
@@ -167,20 +168,20 @@ export function surveyStream(spawn, append) {
       while (cell.jobs.length) buildOne(cell);
     }
   }
-  function update(x,z,yaw,speed,overview) {
+  function update(x,z,yaw,speed,overview,economy=false) {
     if (!pending) return;
-    if ((x-lastX)**2+(z-lastZ)**2>24**2 || overview!==lastOverview) {
-      lastX=x;lastZ=z;lastOverview=overview;
+    if ((x-lastX)**2+(z-lastZ)**2>24**2 || overview!==lastOverview || economy!==lastEconomy) {
+      lastX=x;lastZ=z;lastOverview=overview;lastEconomy=economy;
       const length=Math.max(-85,Math.min(85,speed*3.4));
       const ax=x+Math.sin(yaw)*length,az=z+Math.cos(yaw)*length;
       queue=[];
       for (const cell of cells.values()) {
         cell.rank=Math.min(distance(cell,x,z),distance(cell,ax,az)*.92);
-        if(cell.rank<(overview?2750:1720)**2)queue.push(cell);
+        if(cell.rank<(overview?2750:economy?760:1720)**2)queue.push(cell);
       }
       queue.sort((a,b)=>b.rank-a.rank);
     }
-    const end=performance.now()+2;
+    const end=performance.now()+(economy&&!overview?1:2);
     while(queue.length){
       const cell=queue.at(-1);
       buildOne(cell);
