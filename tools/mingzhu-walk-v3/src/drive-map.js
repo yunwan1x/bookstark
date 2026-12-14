@@ -9,18 +9,24 @@ import {driveCanvas,iconFor,featured} from './drive-map-canvas.js';
 const metres=d=>d>=1000?(d/1000).toFixed(2)+' 公里':Math.round(d)+' 米';
 // Indoor shortcuts share the outside entrance for routing only. Teleportation
 // and favorites must retain the original room or floor key.
+const mallRooms=['mallInterior','mallBasement','mallSecond','mallThird','mallFourth','mallFifth','mallSixth','mallCinema','greenParty'];
 const entrances=new Map([
- ...['mallInterior','mallBasement','mallSecond','mallThird','mallFourth','mallFifth','mallSixth','mallCinema','greenParty'].map(key=>[key,'mallGateOne']),
+ ...mallRooms.map(key=>[key,'mallGateOne']),
  ['greenHome','runyuanBlock3'],['airportHall','airportT2'],
  ['olympicHallInside','arenaHallDoor'],['mingzhuPrimaryHallPreview','mingzhuPrimaryEntry']
 ]);
 // Fact cards document the real place without implying that an in-game doorway is surveyed.
 const mallReality={
  title:'正大广场 · 现实位置',
- fact:'正大集团把合肥正大广场定位在金寨路与芙蓉路交口。',
- scope:'游戏门位、商户和楼层动线是模拟，不是商场现行楼层图。',
- source:'正大集团 · 开业公告',
+ fact:'合肥正大广场位于金寨路与芙蓉路交口。开业资料记载了玻璃栈道和屋顶摩天轮。',
+ scope:'游戏里，金寨路一号门、芙蓉路二号门和三号门都通一楼。门位、商户和动线为模拟。',
+ source:'正大集团 · 2019 年开业公告',
  url:'https://www.cpgroup.cn/cmscontent/%E9%90%A9%E6%B6%98%E3%81%87%E5%AF%AE%E2%82%AC%E6%B6%93%E6%AE%80%E9%8D%9A%E5%A0%A3%E5%81%89%E5%A7%9D%EF%BD%85%E3%81%87%E9%AA%9E%E5%9E%AE%E6%BA%80%E9%8D%97%E5%BA%A1%E5%83%B5%E7%BC%81%E8%8A%A5%E6%96%81-%E9%8F%84%E5%BA%A3%E5%BD%94%E9%AA%9E%E5%9E%AE%E6%BA%80%E9%8D%9F%E5%97%97%E6%B9%80%E5%A7%9D%E3%83%A5%E5%8F%86%E9%8F%83%E8%B7%BA%E7%9A%BB%E9%8F%82%E6%8B%8C%E7%B9%98%E9%97%83%EF%BF%BD-1034.html'
+};
+// The rooftop is a distinct elevated destination, not another ground entrance.
+const mallFloorGuide={
+ ...mallReality,
+ scope:'游戏里，从一楼乘扶梯下 B1，或乘观光电梯上七楼，经影城到摩天轮露台。门位、商户和动线为模拟。'
 };
 const hfutReality={
  title:'合肥工业大学翡翠湖校区 · 现实位置',
@@ -43,7 +49,13 @@ const placeRealityCards = new Map([
   scope:'游戏按已有岸线和园路做写实推演，边界并非实测，仅春季近景显示。',
   source:'合新闻 · 西岸油菜花',url:'https://k.sina.cn/article_1856446532_6ea7204402701ynay.html'
  }],
- ...['mall','mallGateOne','mallGateTwo','mallInterior','mallBasement','mallSecond','mallThird','mallFourth','mallFifth','mallSixth','mallCinema','greenParty'].map(key=>[key,mallReality]),
+ ...[
+  'mall','mallGateOne','mallFurong2','mallFurong3','mallWalk','mallFurongWalk','mallTreeWalk','mallAcrossJinzhai',
+  'mallBuxian','mallHotel','mallHotelTower','mallHotelEscalator','mallEuroRoad','mallEuroFront','mallShopWalk','mallSouthShops',
+  'mallCornerView','mallWheel','mallOfficeView','mediaMallScreen','dailyMall','courier-station-sports-park',
+  'parkingMallB','taxiMall','dailyBus2','sharedCycles15'
+ ].map(key=>[key,mallReality]),
+ ...[...mallRooms,'mallTerrace'].map(key=>[key,mallFloorGuide]),
  ...['feicuiLakeCampus','visit-campusLibrary','hfutStationA','hfutStationB','hfutStationC','hfutStationD'].map(key=>[key,hfutReality])
 ]);
 export const placeReality = key => placeRealityCards.get(key)

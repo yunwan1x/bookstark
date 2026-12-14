@@ -49,6 +49,12 @@ try{
   if(shot)await page.screenshot({path:resolve(out,shot+'.png'),timeout:45000});
  };
  await audit('mallGateOne','正大广场',/金寨路与芙蓉路交口/,'www.cpgroup.cn','01-近圈-正大广场现实位置');
+ for(const [key,term] of [['mallFurong2','芙蓉路二号门'],['mallFurong3','芙蓉路三号门'],['mallTerrace','摩天轮露台']]){
+  await audit(key,term,/金寨路与芙蓉路交口.*玻璃栈道.*屋顶摩天轮/,'www.cpgroup.cn');
+  const scope=await page.locator('#drive-reality-scope').textContent();
+  assert.match(scope,/游戏.*门位、商户和动线为模拟/);
+  assert.match(scope,key==='mallTerrace'?/扶梯下 B1.*观光电梯上七楼.*影城.*露台/:/一号门.*二号门和三号门/);
+ }
  await audit('feicuiLakeCampus','翡翠湖校区',/翡翠路420号/,'fchzhb.hfut.edu.cn','02-近圈-工大现实位置');
  await audit('nanyanUniversityB','合肥大学',/锦绣大道99号.*158号/,'www.hfuu.edu.cn');
  await search.fill('华地润园');
@@ -75,7 +81,7 @@ try{
   }
  }
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'realism-first-ring',cards:3,shots,pageErrors:errors}));
+ console.log(JSON.stringify({test:'realism-first-ring',cards:6,shots,pageErrors:errors}));
 }finally{
  await browser?.close();
  server.close();

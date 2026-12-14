@@ -43,6 +43,16 @@ export async function reviewZhengda({page,step,cdp,snap,touch,chooseFrontage,err
     return data.samples;
   };
 
+  // Verify each side door from the street; do not shortcut to an indoor destination.
+  for(const n of [2,3]){
+    const key='mallFurong'+n;
+    await chooseFrontage(page,key);await advance(3);
+    for(let i=0;i<12&&!/进正大广场/.test(await prompt());i++)await forward(8);
+    await press(/进正大广场/);assert.equal(await floor(),0);
+    await press(new RegExp('从 '+n+' 号门出商场'));
+    const result=await page.evaluate(()=>[testWorld.state.outside,testWorld.state.positionKey]);
+    assert.deepEqual(result,[true,key]);
+  }
   await chooseFrontage(page,'mallGateOne');await advance(3);
   for(let i=0;i<12&&!/进正大广场/.test(await prompt());i++)await forward(8);
   await press(/进正大广场/);assert.equal(await floor(),0);
@@ -99,6 +109,9 @@ export async function reviewZhengda({page,step,cdp,snap,touch,chooseFrontage,err
   }
   await look(1.07,-43.53,0);
   await walk([[.64,-28.47],[.75,-25.87],[7.67,-13.23],[10.05,-3.80]]);
+  await press(/去屋顶露台/);assert.ok(await page.evaluate(()=>testWorld.state.outside));
+  assert.equal(await page.locator('#place').inputValue(),'mallTerrace');
+  await press(/进七楼影城/);assert.equal(await floor(),6);
   await press(/去屋顶露台/);assert.ok(await page.evaluate(()=>testWorld.state.outside));
   assert.deepEqual([...errors],[]);
   console.log('Zhengda Plaza',JSON.stringify({touch,marketSamples,cinemaSamples}));
