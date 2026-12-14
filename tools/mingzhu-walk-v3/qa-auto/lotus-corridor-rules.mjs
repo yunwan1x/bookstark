@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {d1Corner,pickLotusLanding} from '../src/landmarks.js';
-import {WALKS,walkCheckpoint} from '../src/district.js';
+import {WALKS,walkCheckpoint,fountainApproach} from '../src/district.js';
 
 const arm={paint:1,width:10,inbound:5,roadName:'繁华大道',at:(u,v)=>[379+u,273+v]};
 const site={x:379,z:273,fixture:'lotusMetroSignals',arms:[arm]};
@@ -33,6 +33,33 @@ test('D1 sign sits just outside the glass and does not narrow the tactile strip'
  const [u,v,hw,hd,,yaw]=solids[0];
  assert(offset(u,v)+hd<2.17,'no new wall across the approach');
  assert(v+Math.sin(yaw)*hw+hd<2.79-.17,'keep clear of the first tactile tile');
+});
+test('D1 walk uses the existing zebra without adding journal stops',()=>{
+ const route=WALKS.find(r=>r.id==='station-square');
+ assert.deepEqual(route.stops.map(s=>s[0]),['mingzhuD1Guide','mingzhuWaterWalk','mingzhuPigeons','mingzhuFanClass']);
+ assert.equal(fountainApproach(70.6,89.4),null);
+ assert.equal(fountainApproach(50,200),null);
+ assert.equal(fountainApproach(270,244)[2],'欧风东街南口');
+ assert.equal(fountainApproach(225,243.5)[2],'观察来车，走斑马线');
+ // Follow only the guide, not a copy of the turning coordinates. HUD refresh
+ // is approximately three 50ms ticks at walking speed.
+ const seen=new Set();
+ let x=316.8,z=253.2,crossed=0;
+ for(let n=0;n<1200;n++){
+  const turn=fountainApproach(x,z);
+  if(turn)seen.add(turn[2]);
+  const [u,v]=turn??[70.6,89.4],d=Math.hypot(u-x,v-z);
+  if(d<.38)break;
+  x+=.378*(u-x)/d;z+=.378*(v-z)/d;
+  if(x>218.1&&x<237.9&&z>235){
+   const top=242.05-(x-218.1)*.027;
+   assert(z>top+.4&&z<top+3.3-.4,'follow the painted crossing with room to spare');
+   crossed++;
+  }
+  if(Math.hypot(x-70.6,z-89.4)<4.5)assert(Math.hypot(x-78.25,z-91.1)>4.5,'do not collect the pigeon stop on arrival');
+ }
+ assert(crossed>45&&seen.has('沿西侧人行道向北')&&seen.has('绕到观景台南侧'));
+ assert(Math.hypot(x-70.6,z-89.4)<.38);
 });
 test('lotus landing is selected on an existing painted crossing and faces it',()=>{
  const loc=pickLotusLanding([site],()=>true,()=>0);

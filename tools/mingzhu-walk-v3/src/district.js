@@ -79,6 +79,35 @@ export const SEASON_WALKS = [
     stops:[['oldTownStreet','淮河路步行街东段'],['oldTownMingjiao','明教寺外'],['oldTownGate','逍遥津南门','photo']]},
 ];
 
+// Optional turns on the first game walk, not additional journal stops or
+// street directions. Stay outside the D1 glass, cross on the existing painted
+// band (she, south end of 欧风东街), then go round the north side of the block.
+const fountainTurns=[
+  [316.8,253.2],[311,253.7,'沿站口向西'],[306.5,250,'绕过站口西端'],
+  [305.7,245.6,'接入人行道'],[290,245.6,'沿人行道向西'],
+  [240.8,243.08,'欧风东街南口'],[215.3,243.78,'观察来车，走斑马线'],
+  [214.4,239,'过街后右转'],[221.7,223.5,'接入西侧步道'],[223.1,141.5,'沿西侧人行道向北'],
+  [161,141,'左转绕过楼北侧'],[103,112,'向西北进广场'],[74,100,'绕到观景台南侧'],
+  [70.6,89.4]
+];
+
+export function fountainApproach(x,z){
+  // Project onto the nearest leg so the arrow also works when backtracking.
+  // Off this short route, keep the usual destination and its real distance.
+  let best=8*8,next;
+  for(let i=1;i<fountainTurns.length;i++){
+    const [a,b]=fountainTurns[i-1],[u,v]=fountainTurns[i];
+    const dx=u-a,dz=v-b,len2=dx*dx+dz*dz;
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/len2));
+    const d=(x-a-t*dx)**2+(z-b-t*dz)**2;
+    if(d<best){
+      best=d;
+      next=fountainTurns[i+((1-t)**2*len2<.75**2?1:0)];
+    }
+  }
+  return next?.[2]?next:null;
+}
+
 export function walkCheckpoint(route,index,places,state,photographed=false){
   const stop=route.stops[index];
   if(!stop||!state||state.inside||state.overview||state.driving)return false;

@@ -1,4 +1,4 @@
-import { WALKS, SEASON_WALKS, walkCheckpoint } from './district.js';
+import { WALKS, SEASON_WALKS, walkCheckpoint, fountainApproach } from './district.js';
 import { museumExhibits } from './museum-collection.js';
 
 const STORAGE = 'mingzhu.v3.journal';
@@ -280,7 +280,8 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
     }
 
     const target = track?.route?.stops[track.index];
-    const goal = target ? places[target[0]] : track?.site ? [track.site.x, track.site.z] : null;
+    const via=track?.route?.id==='station-square'&&track.index===1 ? fountainApproach(x,z) : null;
+    const goal = via ?? (target ? places[target[0]] : track?.site ? [track.site.x, track.site.z] : null);
     walkHud.hidden = !goal || inside;
     halo.visible = Boolean(goal && !inside && !overview);
     if (!goal || inside) return;
@@ -288,7 +289,7 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
     const [gx, gz, , elevation = 0] = goal;
     const dx = gx - x, dz = gz - z;
     const distance = Math.hypot(dx, dz);
-    walkTitle.textContent = target ? target[1] : track.site.name;
+    walkTitle.textContent = via?.[2] ?? (target ? target[1] : track.site.name);
     const photoHere=target?.[2]==='photo'&&accessible&&distance<(track.route.radius??11);
     walkDistance.textContent = (track.route ? `${track.index + 1}/${track.route.stops.length} · ` : '') +
       (photoHere?'P 拍照 · Enter 快门':`${Math.round(distance)} m`);
