@@ -6,7 +6,9 @@ import {metroReference,metroInfillPortals,metroInfillStops,metroInfillSurface,
  metroConcourseTransfer} from '../src/drive-metro.js';
 const stations={
  陆军兵种大学:[9938215097,117.2407171,31.8326929,1775.61,-5753.54,'fill-290342563-470'],
- 南七里:[9938215096,117.2524082,31.8320412,2882.07,-5683.81,'fill-290342563-470']
+ // The closer south-side approach passes static geometry but lands on a
+ // gap beside a shifted cycle lane. Check the north stretch in MZ_PORTAL_SHOPS.
+ 南七里:[9938215096,117.2524082,31.8320412,2882.07,-5683.81,'fill-513242313-1691']
 };
 const routes=Object.fromEntries([2,3,5,6].map(id=>[id,{stops:metroInfillStops(id)}]));
 assert.deepEqual(routes[6].stops.map(x=>x.name).slice(4),metroReference[6].slice(8,12));

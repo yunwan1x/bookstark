@@ -17,11 +17,12 @@ import {footprint,beyondWall,walkingBody,laneReservations} from '../src/road-cle
 // https://www.openstreetmap.org/relation/12385669
 // https://ditu.amap.com/ssr/subway/hefei-3401 (operating order, reversed here)
 // Station node, WGS84 lon/lat, local UTM 50N x/z, supporting road, max offset.
-// At 市第三医院 the closer junction strips break; the continuous walk is ~63m
-// from the centre. 凌大塘 uses an unnamed service carriageway, NOT 南二环主路.
+// 市第三医院 uses a clear apron ~62 m from the centre. At 休宁路, the old
+// 25 m pocket collided with shops; follow the same road to ~40.27 m.
+// 凌大塘 uses an unnamed service carriageway, NOT 南二环主路.
 const stations={
  市第三医院:[9938215095,117.2652005,31.8306564,4092.95,-5533.21,'fill-116854913-90',65],
- 休宁路:[9938306034,117.2634461,31.8204665,3929.67,-4403.35,'fill-320617476-769',25],
+ 休宁路:[9938306034,117.2634461,31.8204665,3929.67,-4403.35,'fill-320617476-769',42],
  凌大塘:[9938306033,117.2712511,31.8161673,4669.52,-3928.65,'fill-926487365-2282',45],
  望湖城西:[8478652624,117.2830962,31.8110768,5792.05,-3367.28,'512283960',30]
 };

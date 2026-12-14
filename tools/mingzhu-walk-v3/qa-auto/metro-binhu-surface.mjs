@@ -26,8 +26,9 @@ const stations={
  // The final optional pair is a mapped entrance used ONLY to check the side
  // of the street (OSM 8481937329, 8481937324, 8481937321 respectively).
  // The expo station's two mapped entrances overlap buildings in this game;
- // use the clear walk along 庐州大道 near the station centre there instead.
- 滨湖会展中心:[3634890871,117.2971205,31.7565705,7135.94,2670.62,'352057886'],
+ // shop shells also obstruct the nearer apron. Only this game entrance uses
+ // the west pavement of 庐州大道 69.83 m from the centre. Not a surveyed exit.
+ 滨湖会展中心:[3634890871,117.2971205,31.7565705,7135.94,2670.62,'89905567',null,70],
  高王:[2987302580,117.2858507,31.7749324,6063.29,638.27,'734095322',[6041.58,685.6]],
  骆岗:[2987302581,117.2860048,31.7850886,6074.92,-487.48,'734095322',[6040.62,-457.36]],
  南站南广场:[2987302583,117.2859514,31.7945458,6067.11,-1535.69,'803293767',[6081.83,-1588.42]]
@@ -69,8 +70,8 @@ assert.equal(houses.length,infill.outer.entrance.length);
 const rings=houses.concat(infill.houses).map(row=>row[2])
  .concat(features.filter(row=>row[0]==='building').map(row=>row[5]));
 for(const [key,name,street,[x,z,yaw]] of entries){
- const [osm,,,cx,cz,id,near]=stations[name];
- assert(Math.hypot(x-cx,z-cz)<(near?60:45),name+' displaced from station node '+osm);
+ const [osm,,,cx,cz,id,near,radius=near?60:45]=stations[name];
+ assert(Math.hypot(x-cx,z-cz)<radius,name+' displaced from station node '+osm);
  if(near)assert(Math.hypot(x-near[0],z-near[1])<10,key+' on wrong side of street');
  const sn=Math.sin(yaw),cs=Math.cos(yaw);
  const at=(d,u)=>[x+sn*d+cs*u,z+cs*d-sn*u];

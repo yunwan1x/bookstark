@@ -103,11 +103,38 @@ window.railProbe={
   const t=__mzWalkLinks.links.find(l=>l.key===key)?.target;
   return t&&{street:t.segment.name,distance:t.distance,surface:__mzSections.surface(t.x,t.z)};
  },
+ portalCounts(){
+  return {stations:new Set(Object.values(Pge).flatMap(r=>r.stops.map(stop=>stop.name))).size,
+   entrances:metroInfillSurface().length,shops:__mzFill.arcadeBodies};
+ },
+ // The exit chooses the player's pose and heading. Advance the real outdoor
+ // controller with W held; do not teleport onto the guide or force the surface.
+ streetSteps(key,walk){
+  visualFreeze=true;cancelAnimationFrame(visualFrame);
+  const render=v7.render;
+  try{
+   v7.render=()=>{};
+   const [x,z,yaw]=e9[key],target=__mzWalkLinks.links.find(l=>l.key===key)?.target;
+   const remaining=()=>Math.hypot(o9-target.x,s9-target.z);
+   if(!walk){
+    for(let i=0;i<400&&__mzLiftRide;i++)q9(vxt+50);
+    for(let i=0;i<20;i++)q9(vxt+50);
+   }else{
+    for(let i=0;i<96&&remaining()>.12;i++)q9(vxt+50);
+   }
+   const guideWalk=Array.from({length:41},(_,i)=>i*.25-5).every(u=>
+    __mzSections.surface(target.x+Math.cos(yaw)*u,target.z-Math.sin(yaw)*u)==='walk');
+   return {moved:Math.hypot(o9-x,s9-z),remaining:remaining(),surface:__mzSections.surface(o9,s9),guideWalk,
+    outdoor:!__mzLiftRide&&!E9.station&&this.place()===key,landing:this.landing(key)};
+  }finally{v7.render=render;}
+ },
  checkPortals(keys){
   if(!__mzFill.arcadeBodies)return 'missing retail geometry';
   for(const key of keys){
    const [x,z,a]=e9[key],sn=Math.sin(a),cs=Math.cos(a);
    if(!this.landing(key))return key+' missing approach';
+   for(const d of [0,-7.01])if(__mzFill.blocked(x+sn*d,z+cs*d,0,false,walkingBody,a))
+    return key+' blocked spawn or landing';
    for(let i=0;i<=82;i++)for(let j=-13;j<=13;j++){
     const d=-7.02+i*.22,u=j*.24;
     if(__mzFill.blocked(x+sn*d+cs*u,z+cs*d-sn*u,0,false,walkingBody,a))
@@ -145,7 +172,7 @@ try{
  const args=['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'];
  if(process.env.MZ_BROWSER_SINGLE==='1')args.push('--single-process','--no-zygote');
  browser=await chromium.launch({executablePath:process.env.MZ_CHROMIUM,args});
- const page=await browser.newPage({viewport:{width:960,height:600}});
+ const page=await browser.newPage({viewport:process.env.MZ_PORTAL_GROUP?{width:640,height:420}:{width:960,height:600}});
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.stack);});
  const origin='http://127.0.0.1:'+server.address().port;
@@ -183,7 +210,8 @@ try{
  const triad=process.env.MZ_NORTH_TRIAD==='1';
  const line2East=process.env.MZ_L2_EAST==='1';
  const restroom=process.env.MZ_RESTROOM_PILOT==='1';
- const dedicated=full||cross||five||six||s1||grid||security||triad||line2East||restroom;
+ const portalShops=process.env.MZ_PORTAL_SHOPS==='1';
+ const dedicated=full||cross||five||six||s1||grid||security||triad||line2East||restroom||portalShops;
  const defaults=process.env.MZ_PILOT_ONLY!=='1'&&!dedicated;
  if(defaults){
  await warp('metroA');
@@ -434,6 +462,52 @@ try{
   await page.evaluate(()=>railProbe.resume());
   console.log('Library platform: W in, D turn, W out, solid wall, clear at Swan Lake',{inside,turned,outside,wall,free});
  }
+ if(portalShops){
+  const stops=[
+   ['binhuExpoMetro','滨湖会展中心','庐州大道'],['nanxinzhuangMetro','南新庄','潜山路'],
+   ['xinghuaParkMetro','杏花公园','阜南路'],['songyinqiaoMetro','松荫桥','怀宁路'],
+   ['lujunBingzhongMetro','陆军兵种大学','望江西路'],['nanqiliMetro','南七里','肥西路'],
+   ['thirdHospitalMetro','市第三医院','宿松路'],['xiuningRoadMetro','休宁路','休宁路']
+  ];
+  const counts=await page.evaluate(()=>railProbe.portalCounts());
+  console.log('Portal coverage',counts);
+  assert(counts.stations>=87&&counts.entrances>=51&&counts.shops>0);
+  const check=await page.evaluate(keys=>railProbe.checkPortals(keys),stops.map(row=>row[0]));
+  assert.equal(check,'clear');
+  console.log('8 entrances: 17,928 samples and exact endpoints clear of instantiated infill walls');
+  if(await page.evaluate(()=>!!railProbe.state()))await page.evaluate(()=>railProbe.resetStationForVisualCheck());
+  // On memory-limited runners, use independent sessions for groups 1–3.
+  // Keep the full runtime collision audit in every session.
+  const group=process.env.MZ_PORTAL_GROUP;
+  if(group)assert(['1','2','3'].includes(group),'Unknown portal test group');
+  const selected=group?[stops.slice(0,2),stops.slice(2,5),stops.slice(5)][Number(group)-1]:stops;
+  const failed=[];
+  for(const [key,name,street] of selected){
+   if(key==='xiuningRoadMetro'){
+    await enter('thirdHospitalMetro','市第三医院');
+    assert.equal(await page.evaluate(()=>railProbe.cross()),6);
+    assert.equal(await page.evaluate(()=>railProbe.cross()),5);
+    assert(await page.evaluate(()=>railProbe.boardReal(1)));
+    assert(await page.evaluate(()=>railProbe.alightReal('休宁路')));
+    console.log('市第三医院 5 → 6 → 5, boarded and alighted at 休宁路');
+   }else await enter(key,name);
+   await page.evaluate(()=>railProbe.alignExit());
+   await press('KeyF');
+   const start=await page.evaluate(key=>railProbe.streetSteps(key,false),key);
+   let finish;
+   await page.keyboard.down('KeyW');
+   try{finish=await page.evaluate(key=>railProbe.streetSteps(key,true),key);}
+   finally{await page.keyboard.up('KeyW');await page.evaluate(()=>railProbe.resume());}
+   const {landing}=finish;
+   if(key==='nanqiliMetro')assert(finish.guideWalk,'南七里: full 10 m guide on continuous sidewalk');
+   console.log(name+' F exit, W walk',JSON.stringify({start,finish}));
+   if(!start.outdoor||start.moved>.05||!finish.outdoor||finish.remaining>.15||finish.surface!=='walk'||
+     landing.surface!=='walk'||landing.street!==street+'人行道'||Math.abs(landing.distance-7.01)>.02)
+    failed.push(key);
+  }
+  assert.deepEqual(failed,[],'exit and continuous keyboard walk to actual sidewalk');
+  console.log(JSON.stringify({test:'street-exits',group:group||'all',...counts,passed:selected.map(row=>row[0])}));
+ }
  if(triad){
   const l3=['杏花村','四泉桥','郑河','海棠','一里井'];
   const l8=['杏林','庐阳经开区','六中菱湖校区'];
@@ -492,7 +566,7 @@ try{
   console.log('Line 2 east: shared 3 and 5 interchanges, three street exits, return boarding');
  }
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'metro-district',library:defaults||restroom,line4Boarded:defaults||six||restroom,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,s1South:s1,gridCross:grid,securityPilot:security,northTriad:triad,line2East,restroom,pageErrors:errors}));
+ console.log(JSON.stringify({test:'metro-district',library:defaults||restroom,line4Boarded:defaults||six||restroom,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,s1South:s1,gridCross:grid,securityPilot:security,northTriad:triad,line2East,restroom,portalShops,pageErrors:errors}));
 }finally{
  await browser?.close();
  server.close();
