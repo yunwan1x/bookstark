@@ -464,7 +464,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
     ['swanC','天鹅湖站 · C 口','4 号线　3 号口 · 绿轴公园',Math.PI],
     ['swanLibrary','图书馆站 · 湖西入口','3 / 4 号线',-Math.PI/2],
     ['swanEastMetro','天鹅湖东站 · C 口','4 号线',Math.PI],
-    ['swanTheatreMetro','合肥大剧院站 · 1 号口','3 号线　合肥大剧院',Math.PI],
+    ['swanTheatreMetro','合肥大剧院站 · A 口','3 号线　合肥大剧院',Math.PI],
   ];
   for(const [key,label,sub,yaw] of stationDoors){
     const [x,z]=map.stations[key],s=Math.sin(yaw),c=Math.cos(yaw);

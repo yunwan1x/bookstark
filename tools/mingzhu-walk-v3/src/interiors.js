@@ -282,8 +282,8 @@ function atriumStalls(d, block) {
     block(0,x,z,4.53,1.78);
     d.shadow(x,z,5.5,2.75);
   }
-  for(const dx of [-1.65,1.65])d.round(dx,5.61,-9.4,.042,.62,.042,brass);
-  d.box(0,4.56,-9.40,4.57,2.35,.14,charcoal);
+  for(const dx of [-1.65,1.65])d.round(dx,5.3475,-9.4,.042,.125,.042,brass);
+  d.box(0,4.11,-9.40,4.57,2.35,.14,charcoal);
 }
 
 // Nine existing 1F passers-by, in roster order. Stagger companions' paths

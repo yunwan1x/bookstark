@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.90"
+VERSION = "3.138.97"
 
 
 def replace_once(content, before, after):
@@ -590,6 +590,17 @@ function ip(style=0,child=false,role){
   U.add(chapel);
   v7.shadowMap.needsUpdate=true;
 }""")
+    # Nine static bikes at the Jinzhai crossing. The .125 m stone landing is
+    # above terrain; the 18-sided tyres already clear terrain by .01206 m.
+    crossing_bikes = 'r0(-197.1+e*1.14,-13.65-e%2*.16),a=n(r,i)'
+    game = replace_once(game, crossing_bikes, crossing_bikes + '+.113')
+    # drt builds six fixed batches. Their unit geometry is at the origin;
+    # seal instance bounds once after the last setMatrixAt, before world culling.
+    game = replace_once(game, 'r.add(n)}e.add(r)}var frt=Math.hypot(41,31)',
+        'r.add(n)}for(const bike of r.children){bike.computeBoundingSphere();'
+        'bike.userData.oufengWestBike=true}e.add(r)}var frt=Math.hypot(41,31)')
+    game = replace_once(game, 'let s=o.geometry.boundingSphere;',
+        'let s=o.userData?.oufengWestBike===true?o.boundingSphere:o.geometry.boundingSphere;')
     game = replace_once(game, "mall:[...qz(124,-187),Kz-2.94]", "mall:[...qz(124,-187),matchMedia('(pointer: coarse) and (orientation: portrait)').matches?.16:-.19]")
     game = replace_once(game, "e===`beihai`?-3.35:3.4,n=o9+", "e===`beihai`?-3.35:e===`mall`?2.07:3.4,n=o9+")
     game = replace_once(game, "F9.position.set(n,.1+a9+K(n,r),r),F9.rotation.y=c9",
@@ -606,6 +617,19 @@ function K(x,z){
   const height=oldTownGround(x,z,botanicGround(x,z,dashuGround(x,z,southGround(x,z,luogangGround(x,z,nanyanGround(x,z,qingyuanGround(x,z,feicuiGround(x,z,lakeDistrictGround(x,z,Gae(Obt,x,z))))))))))+Ohe(x,z);
   if(cache){cache[i]=x;cache[i+1]=z;cache[i+2]=height;}
   return height;
+}''')
+    # Oufeng A return, five upper window shades facing the chapel (Sohu 743431851, Hefei Metro 5338270042161404).
+    return_bays = 'for(let e of[1.95,6.1,10.35,14.65,18.65,22])'
+    return_windows = ('o(Y1(27.08,e),J1+Math.PI/2,s,2.8,`european`,Math.round(e)),'
+                      'h(27.21,4.81,e,.4,.14,2.23,c),h(26.96,5.58,e,.41,1.31,1.52,l);')
+    game = replace_once(game, return_bays + return_windows, return_bays + '{' + return_windows + '''
+  if(e!==1.95){
+    // Recess the rear edge into the wall as the last two bays taper toward the park.
+    const rear=e===22?26.12:e===18.65?26.71:26.99,run=27.98-rear,rust=0x983e38;
+    const [x,z]=Y1(rear+run/2,e);
+    t(x,6.55+s-a(x,z),z,2,.065,Math.hypot(run,.34),rust,J1+Math.PI/2,void 0,Math.atan2(.34,run));
+    h(27.98,6.34,e,.075,.13,2.02,rust);
+  }
 }''')
     # Oufeng C, the two upper faces overlooking the chapel square only.
     # Photo references: sohu.com/a/743431851_120510459 (1), weibo.com/2/detail/5338270042161404 (6).
@@ -909,8 +933,8 @@ let a=Bb(r,finishStation),o=a.box;''')
                         "kbt(),__mzPrepareDistrict(e.features,e.ecology?.surfaces??[],i.find(site=>site.source==='way/846186629').blocks,e.roadDetails,e.swanMap,e.cultureMap,e.feicuiMap,e.qingyuanMap,e.nanyanMap,e.luogangMap,e.southMap,e.leijieMap,e.dashuMap,e.botanicMap,e.oldTownMap,e.buildingLevels,n),mxt(i.find(e=>e.source===`amap/B02270I3Q4`)).catch(console.warn)")
     game = replace_once(game, "__mzInitV2(),", "__mzInitV3(),")
     game = replace_span(game, "function __mzSetOutfit(", "function __mzBuildExtraCull(", (SOURCE / "integration.js").read_text())
-    game = replace_once(game, '0,4.62,-9.3,5.1', '0,5.12,-9.3,4.50')
-    game = replace_once(game, '0,3.72,-9.25,5.25', '0,3.98,-9.30,4.30')
+    game = replace_once(game, '0,4.62,-9.3,5.1', '0,4.67,-9.3,4.50')
+    game = replace_once(game, '0,3.72,-9.25,5.25', '0,3.53,-9.30,4.30')
     game = replace_once(game, 'function Ie(){let t=je(),n=Ae(),a=Me();',
         '''const transferLine=()=>{
   const name=se()[ue]?.name;
@@ -1012,9 +1036,9 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
     h.customProgramCacheKey=()=>soffitProgram+'/cp-gallery-soffit';
     h.onBeforeCompile=(s,renderer)=>{
       finishSoffit.call(h,s,renderer);
-      const varying='varying vec2 cpSoffit;\n';
+      const varying='varying vec3 cpSoffit;\n';
       s.vertexShader=varying+s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\ncpSoffit=position.xy;');
+        '#include <begin_vertex>\ncpSoffit=vec3(position.xy,modelMatrix[3].y);');
       s.fragmentShader=varying+s.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 cp=vec2(abs(cpSoffit.x),cpSoffit.y);
         float lip=(length((cp-vec2(0.,40.))/vec2(15.2,21.8))-1.)*18.;
@@ -1027,8 +1051,41 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
            +vec3(.14,.13,.11)*(1.-smoothstep(.03,.64,lamp));
         outgoingLight=mix(outgoingLight,vec3(.12,.1,.08),trim);
         outgoingLight+=vec3(1.,.925,.811)*lens;
+        // Small dark reveals beside the cove in historical Hefei atrium
+        // views. Fit only the entrance arc of the existing 1F soffit.
+        vec2 cpFoot=fwidth(cpSoffit.xy);
+        float cpSpan=max(cpFoot.x,cpFoot.y);
+        if(abs(cpSoffit.z-5.41)<.02 && cp.x<8. && abs(cp.y-19.)<2. && cpSpan<.08){
+          float x=(floor(cp.x/2.2)+.5)*2.2;
+          vec2 p=cp-vec2(x,40.-21.8*sqrt(1.036*1.036-x*x/(15.2*15.2)));
+          float r=length(p), a=max(.002,.48*cpSpan);
+          float rim=1.-smoothstep(.08-a,.08+a,r);
+          float trimEdge=1.-smoothstep(.065-a,.065+a,r);
+          float recess=1.-smoothstep(.046-a,.046+a,length(p-vec2(0.,.012)));
+          outgoingLight*=1.-(.34*(rim-trimEdge)+.81*recess)*(1.-smoothstep(.025,.08,cpSpan));
+        }
         #include <opaque_fragment>`);
     };''')
+    # 1F entrance only: align colour changes with the existing stone cuts.
+    # Fit fine joints; preserve their coverage per axis when filtering.
+    game = replace_once(game,'''   float seam=1.-smoothstep(.001,.013+length(fwidth(tile))*.35,min(joint.x,joint.y));
+   vec2 cell=floor(tile+.5);
+   float stone=.032*sin(2.4*plan.y+sin(plan.x*.51)+sin(plan.y*.41)*2.)
+     +.022*sin(1.64*plan.x+plan.y*.72)+.03*sin(dot(cell,vec2(.8,1.7)));''','''   vec2 cpStoneFoot=fwidth(tile);
+   float seam=1.-smoothstep(.001,.013+length(cpStoneFoot)*.35,min(joint.x,joint.y));
+   vec2 cell=floor(tile+.5);
+   float cpSlabTint=sin(dot(cell,vec2(.8,1.7)));
+   if(abs(cameraPosition.y-dot(viewMatrix[1].xyz,vViewPosition))<.02 &&
+      abs(tile.x)<7. && tile.y>=-14. && tile.y<=0.) {
+     float cpEntry=(1.-smoothstep(5.,7.,abs(tile.x)))*smoothstep(-14.,-12.,tile.y);
+     vec2 cpSpan=clamp(max(2.*cpStoneFoot,min(3.*cpStoneFoot,.011)),.0032,.5);
+     vec2 cpGrout=(.0032/cpSpan)*(1.-smoothstep(vec2(0.),cpSpan,joint));
+     seam=mix(seam,max(cpGrout.x,cpGrout.y),cpEntry);
+     vec2 cpSlab=cell-clamp(.5-(tile-cell)/cpSpan,0.,1.);
+     cpSlabTint=mix(cpSlabTint,sin(dot(cpSlab,vec2(.8,1.7))),cpEntry);
+   }
+   float stone=.032*sin(2.4*plan.y+sin(plan.x*.51)+sin(plan.y*.41)*2.)
+     +.022*sin(1.64*plan.x+plan.y*.72)+.03*cpSlabTint;''')
     # Replace the unbounded 5.6 m stripes with the actual ring and two
     # side bars. Keep the original slab seam, tint and bump inputs intact.
     game = replace_once(game,'''vec2 roof=plan+ray.xz*(4.5/max(.06,ray.y));
