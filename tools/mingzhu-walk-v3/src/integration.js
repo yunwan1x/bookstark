@@ -1074,7 +1074,9 @@ function __mzInitV3() {
   for(const shift of courierShifts) courierPlaces.append(new Option(courierSites[shift.from].name+' · 取餐点','courier-station-'+shift.key));
   const residential=document.createElement('optgroup');residential.label='华地润园 · 楼栋与中庭';
   for(const s of __mzLandmarks.sites){
-    (s.key.startsWith('runyuan')?residential:landmarks).append(new Option(s.name,s.key));
+    const option=new Option(s.name,s.key);
+    if(s.key==='arenaHallDoor')option.dataset.alias='奥体中心体育馆 奥体中心综合体育馆 奥体综合体育馆';
+    (s.key.startsWith('runyuan')?residential:landmarks).append(option);
     if(s.key==='runyuanDoor2')residential.append(new Option('华地润园 · 3 栋北门（201 室）',runyuanEntry.key));
   }
   for(const s of __mzGaragePortals)landmarks.append(new Option(s.name+" · 地下车库取票口",s.key));
@@ -1092,7 +1094,8 @@ function __mzInitV3() {
   const cycles=document.createElement('optgroup');cycles.label='共享单车与电瓶车';
   for(const hub of __mzCycles.hubs)cycles.append(new Option(hub.name+' · 停车区',hub.key));
   place.options[0].after(residential,landmarks,cycles,gardens,shopPlaces);
-  landmarks.append(new Option('奥体中心体育馆 · 篮球训练场','olympicHallInside'));
+  const gymHall=new Option('合肥体育中心综合体育馆 · 篮球训练场','olympicHallInside');
+  gymHall.dataset.alias='奥体中心体育馆 奥体中心综合体育馆 奥体综合体育馆';landmarks.append(gymHall);
   const screens=document.createElement('optgroup');screens.label='街头广告';
   const walkBall=new H9.Ball(.45);
   function walkable(x,z){return Math.abs(Il(x,z,0))<.45&&!B9.intersectionWithShape({x,y:1,z},{x:0,y:0,z:0,w:1},walkBall);}

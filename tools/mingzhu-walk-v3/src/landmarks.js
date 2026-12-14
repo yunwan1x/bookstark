@@ -586,7 +586,7 @@ export function lotusLanding(T,materials,scene,ground,sites,clear,survey){
 const locations=[
   westArcadeSite,
   huiyuanAnhuiSite,
-  {key:'arenaHallDoor',name:'奥体中心体育馆 · 连桥观众入口',x:341.10,z:-1967.8,yaw:.194,level:5,spawn:[342.2,-1962.3,-2.948,5],build:arenaPortal},
+  {key:'arenaHallDoor',name:'合肥体育中心综合体育馆 · 连桥观众入口',x:341.10,z:-1967.8,yaw:.194,level:5,spawn:[342.2,-1962.3,-2.948,5],build:arenaPortal},
   {key:'mingzhuFanClass',name:'明珠广场 · 广场扇舞',x:83,z:97,yaw:0,spawn:[83.8,104.7,-3.02],build:fanExercise},
   {key:'mingzhuPigeons',name:'明珠广场 · 池畔鸽群',x:77,z:85.6,yaw:0,spawn:[78.25,91.1,-2.94],build:plazaPigeons},
   {key:'runyuanParcels',name:'华地润园 · 南门快递柜（游戏布置）',x:615,z:-42.5,yaw:.06,spawn:[615.6,-38.25,-3.01],build:parcelLockers},

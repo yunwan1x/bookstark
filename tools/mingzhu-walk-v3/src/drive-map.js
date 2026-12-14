@@ -28,6 +28,12 @@ const mallFloorGuide={
  ...mallReality,
  scope:'游戏里，从一楼乘扶梯下 B1，或乘观光电梯上七楼，经影城到摩天轮露台。门位、商户和动线为模拟。'
 };
+const gymReality={
+ title:'合肥体育中心 · 综合体育馆',
+ fact:'合肥体育中心位于政务新区南部。综合体育馆设计规模约 8000 人，和主体育场、游泳跳水馆分属“一场两馆”。',
+ scope:'游戏从连桥进馆。小地图上黄色条带是看台楼梯，西南侧可回连桥。门位、看台和篮球训练场为模拟，不代表现场开放情况。',
+ source:'国家体育总局 · 合肥奥体中心',url:'https://www.sport.gov.cn/n14471/n14483/n14520/c685235/content.html'
+};
 const hfutReality={
  title:'合肥工业大学翡翠湖校区 · 现实位置',
  fact:'校区地址为翡翠路420号，西侧毗邻翡翠湖公园，周边有丹霞路、翡翠路和环湖路。',
@@ -56,6 +62,7 @@ const placeRealityCards = new Map([
   'parkingMallB','taxiMall','dailyBus2','sharedCycles15'
  ].map(key=>[key,mallReality]),
  ...[...mallRooms,'mallTerrace'].map(key=>[key,mallFloorGuide]),
+ ...['arenaHallDoor','olympicHallInside'].map(key=>[key,gymReality]),
  ...['feicuiLakeCampus','visit-campusLibrary','hfutStationA','hfutStationB','hfutStationC','hfutStationD'].map(key=>[key,hfutReality])
 ]);
 export const placeReality = key => placeRealityCards.get(key)

@@ -1,6 +1,6 @@
 import {landmarkKit,printBoard,printMarquee} from './landmark-kit.js';
 import {interiorFinish,interiorLight} from './interior-finishes.js';
-import {arenaAudience,arenaEntry,arenaExitAt,arenaStands,standsFloor,standSeat} from './arena-stands.js';
+import {arenaAudience,arenaEntry,arenaExitAt,arenaStands,drawArenaMap,standsFloor,standSeat} from './arena-stands.js';
 import {basketball,basketballDrill} from './basketball-activity.js';
 import {matchFrame} from './neighborhood-scenes.js';
 
@@ -13,7 +13,7 @@ export function arenaPortal(k,{T,root,materials,enterArena}){
     k.box(x*.83,.94,-.31,.53,.055,.036,'#d7c99a');
   }
   k.box(0,2.57,0,4.26,.43,.31,frame);k.box(0,2.33,.05,4.22,.06,.43,'#a8ac9f');
-  k.face(0,2.58,.167,4.04,.36,printMarquee({tag:'合肥奥体',title:'体育馆 · 观众入口',sub:'看台 A / B',color:'#35515a'},11.22),0,true);
+  k.face(0,2.58,.167,4.04,.36,printMarquee({tag:'合肥体育中心',title:'综合体育馆 · 观众入口',sub:'看台 A / B',color:'#35515a'},11.22),0,true);
   k.finishBox(interiorLight(T),0,2.299,.075,3.86,.044,.055,'#fae4bb');
   k.finishBox(rubber,0,.153,1.33,3.16,.041,2.19,'#788c88');
   for(const x of [-1.43,1.43])k.finishBox(metal,x,.18,1.41,.051,.020,2.14,'#c8b779');
@@ -212,12 +212,7 @@ export function olympicHall(T,materials,makePerson,audio,media){
     camera.position.set(x,eye,z);camera.lookAt(x+Math.sin(yaw)*12,eye+Math.tan(pitch)*12,z+Math.cos(yaw)*12);
     if(camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix();}renderer.render(scene,camera);
   }
-  function drawMap(ctx){
-    ctx.fillStyle='#284542';ctx.fillRect(0,0,196,196);ctx.strokeStyle='#e0d2aa';ctx.strokeRect(58,25,80,146);ctx.strokeRect(58,97,80,1);
-    ctx.fillStyle='#58818a';for(const side of [-1,1])ctx.fillRect(98+side*67-12,25,24,146);
-    ctx.fillStyle='#bed7bc';ctx.fillRect(44,147,8,7);
-    ctx.fillStyle='#ffdd85';ctx.beginPath();ctx.arc(98+5*x,98+5*z,3,0,Math.PI*2);ctx.fill();
-  }
+  function drawMap(ctx){drawArenaMap(ctx,x,z,yaw);}
   reset();return {reset,frame,use,drawMap,
     get prompt(){return seated?'起身':atExit()?'返回连桥':nearbySeat()?'在看台就座':onCourt()?(flight?'球在空中':'投篮'):'';},
     get position(){return [x,z,yaw];},
