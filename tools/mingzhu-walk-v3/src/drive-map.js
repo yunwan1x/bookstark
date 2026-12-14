@@ -14,6 +14,34 @@ const entrances=new Map([
  ['greenHome','runyuanBlock3'],['airportHall','airportT2'],
  ['olympicHallInside','arenaHallDoor'],['mingzhuPrimaryHallPreview','mingzhuPrimaryEntry']
 ]);
+// Fact cards document the real place without implying that an in-game doorway is surveyed.
+const mallReality={
+ title:'正大广场 · 现实位置',
+ fact:'正大集团把合肥正大广场定位在金寨路与芙蓉路交口。',
+ scope:'游戏门位、商户和楼层动线是模拟，不是商场现行楼层图。',
+ source:'正大集团 · 开业公告',
+ url:'https://www.cpgroup.cn/cmscontent/%E9%90%A9%E6%B6%98%E3%81%87%E5%AF%AE%E2%82%AC%E6%B6%93%E6%AE%80%E9%8D%9A%E5%A0%A3%E5%81%89%E5%A7%9D%EF%BD%85%E3%81%87%E9%AA%9E%E5%9E%AE%E6%BA%80%E9%8D%97%E5%BA%A1%E5%83%B5%E7%BC%81%E8%8A%A5%E6%96%81-%E9%8F%84%E5%BA%A3%E5%BD%94%E9%AA%9E%E5%9E%AE%E6%BA%80%E9%8D%9F%E5%97%97%E6%B9%80%E5%A7%9D%E3%83%A5%E5%8F%86%E9%8F%83%E8%B7%BA%E7%9A%BB%E9%8F%82%E6%8B%8C%E7%B9%98%E9%97%83%EF%BF%BD-1034.html'
+};
+const hfutReality={
+ title:'合肥工业大学翡翠湖校区 · 现实位置',
+ fact:'校区地址为翡翠路420号，西侧毗邻翡翠湖公园，周边有丹霞路、翡翠路和环湖路。',
+ scope:'校门站位和可进入的室内是游戏示意，不代表现实开放。',
+ source:'合肥工业大学 · 翡翠湖校区',
+ url:'https://fchzhb.hfut.edu.cn/2204/'
+};
+const hfuuReality={
+ title:'合肥大学南艳湖校区 · 现实位置',
+ fact:'学校章程所载校址为锦绣大道99号；学校2026年招生章程另列158号。',
+ scope:'同名地铁站的游戏出入口不是校门，校内通行以学校规定为准。',
+ source:'合肥大学 · 2026年招生章程',
+ url:'https://www.hfuu.edu.cn/zs/66/99/c12158a157337/page.htm'
+};
+const placeRealityCards = new Map([
+ ...['mall','mallGateOne','mallGateTwo','mallInterior','mallBasement','mallSecond','mallThird','mallFourth','mallFifth','mallSixth','mallCinema','greenParty'].map(key=>[key,mallReality]),
+ ...['feicuiLakeCampus','visit-campusLibrary','hfutStationA','hfutStationB','hfutStationC','hfutStationD'].map(key=>[key,hfutReality])
+]);
+export const placeReality = key => placeRealityCards.get(key)
+ ?? (/^nanyanUniversity(?:[A-Z][0-9]?)?$/.test(key)?hfuuReality:undefined);
 const compact=()=>matchMedia('(max-width:740px) and (orientation:portrait)').matches;
 export function driveMap({simulation,nav,auto,places,city,routes,portals,buildings,shops,select,inside,prepare,go,transfer,ride}){
  const el=id=>document.getElementById('drive-'+id);
@@ -253,6 +281,16 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   const p=local?auto.preview(start,item.entrance??item,start.mode):index&&auto.preview(start,item,'car',index);
   el('choice').hidden=true;el('hint').hidden=true;
   el('destination').textContent=item.text;exitChoices(item);
+  const about=el('reality'),fact=placeReality(item.key);
+  about.hidden=!fact;
+  if(!update)about.open=false;
+  if(fact){
+   about.setAttribute('aria-label',fact.title);
+   el('reality-fact').textContent=fact.fact;
+   el('reality-scope').textContent=fact.scope;
+   const source=el('reality-source');
+   source.textContent=fact.source;source.href=fact.url;
+  }
   const stats=el('stats'),launch=el('start');
   const car=start.mode==='own'||start.mode==='car';
   const action={home:'出门步行',own:'上车并出发',car:'自动驾驶',bike:'自动骑行',foot:'自动步行',preview:'仅预览'}[start.mode];

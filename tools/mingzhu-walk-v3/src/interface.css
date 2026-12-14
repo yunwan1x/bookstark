@@ -703,6 +703,10 @@ body:has(#entry-lift:not([hidden])) :is(.game-toast,#touch-stick,#touch-pace,#ar
 #drive-stats em{font-style:normal;color:#ffda9c}
 #drive-stats .district-cue{padding-inline-start:8px;border-inline-start:3px solid var(--district-accent);line-height:1.25;margin:5px 0 2px}
 #drive-stats .drive-section{display:block;color:var(--mint);font-variant-numeric:tabular-nums;line-height:1.5;white-space:normal;text-wrap:balance}
+#drive-reality{padding:6px 9px;margin:0 0 10px;border-radius:8px;background:#203a39;color:#deece5;font-size:13px;line-height:1.45}
+#drive-reality summary{cursor:pointer;font-weight:600;color:var(--mint)}
+#drive-reality p{margin:5px 0}
+#drive-reality a{display:inline-block;color:#adf1d2;text-decoration:underline;margin:2px 0}
 #drive-actions{gap:8px}
 #drive-map #drive-actions button{background:#294448;border:1px solid #ffffff24;flex:1;min-height:44px;font-weight:600}
 #drive-map #drive-actions #drive-start{flex:1.85;background:var(--mint);color:var(--ink)}
