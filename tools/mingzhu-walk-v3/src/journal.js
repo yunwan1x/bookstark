@@ -1,4 +1,4 @@
-import { WALKS } from './district.js';
+import { WALKS, SEASON_WALKS, walkCheckpoint } from './district.js';
 import { museumExhibits } from './museum-collection.js';
 
 const STORAGE = 'mingzhu.v3.journal';
@@ -27,7 +27,7 @@ function node(name, className, content) {
   return element;
 }
 
-export function createJournal({ THREE, scene, sites, places, ground, audio, toast, glowTexture, onOpen, onCapture }) {
+export function createJournal({ THREE, scene, sites, places, ground, audio, toast, glowTexture, onOpen, onCapture, onSeasonRoute }) {
   const saved = readProgress();
   const panel = byId('journal');
   const trigger = byId('journalBtn');
@@ -105,9 +105,12 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
 
   function render() {
     list.replaceChildren();
+    const routes=selected==='seasons'?SEASON_WALKS:WALKS;
+    const completed=routes.filter(route=>saved.walks.includes(route.id)).length;
     panel.querySelector('.journal-count').textContent = selected === 'places'
       ? `${saved.notes.length} / ${sites.length} 已记录`
-      : selected === 'walks' ? `${saved.walks.length} / ${WALKS.length} 已走完`
+      : selected === 'walks' ? `${completed} / ${WALKS.length} 已走完`
+      : selected === 'seasons' ? `${completed} / ${SEASON_WALKS.length} 枚寻访印章`
       : selected === 'exhibits' ? `${saved.exhibits.length} / ${museumExhibits.length} 枚印章` : `${saved.photos.length} / ${MAX_PHOTOS} 张`;
     if (selected === 'places') {
       const order = [...sites].sort((a, b) => {
@@ -125,20 +128,24 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
           if (!active) toast('开始导航', '前往 ' + site.name + '，到店后可翻阅手记。');
         }));
       }
-    } else if (selected === 'walks') {
-      for (const route of WALKS) {
+    } else if (selected === 'walks' || selected === 'seasons') {
+      const seasonal=selected==='seasons';
+      for (const route of routes) {
         const active = track?.route?.id === route.id;
-        const entry = card(route.name, route.stops.map(stop => stop[1]).join(' · '),
-          active ? `已走过 ${track.index} / ${route.stops.length} 站`
-            : saved.walks.includes(route.id) ? '已走完，可以再次开始。' : `依次步行经过路线上的 ${route.stops.length} 个地点。`);
-        entry.append(action(active ? '结束路线' : '开始步行', () => {
+        const found=saved.walks.includes(route.id);
+        const entry = card(route.name,
+          seasonal ? route.label+(found?' · 已盖章':'') : route.stops.map(stop=>stop[1]).join(' · '),
+          active ? `已完成 ${track.index} / ${route.stops.length} 站`
+            : seasonal ? route.story : found ? '已走完，可以再次开始。' : `依次步行经过路线上的 ${route.stops.length} 个地点。`);
+        entry.append(action(active ? '结束路线' : seasonal ? '开始寻访' : '开始步行', () => {
           track = active ? null : { route, index: 0 };
-          refresh(true);
-          setOpen(false);
-          if (!active) {
+          if(!active){
+            if(seasonal)onSeasonRoute?.(route);
             audio.playMissionStart();
             toast(route.name, '先步行至' + route.stops[0][1] + '。');
           }
+          setOpen(false);
+          refresh(true);
         }));
       }
     } else if (selected === 'exhibits') {
@@ -224,11 +231,36 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
     }
     audio.playShutter();
     photoReady.textContent = '已拍摄 · 相册 ' + saved.photos.length + ' 张';
+    if(track?.route&&walkCheckpoint(track.route,track.index,places,state,true))advanceWalk();
     onCapture?.();
     document.body.classList.remove('photo-flash');
     void document.body.offsetWidth;
     document.body.classList.add('photo-flash');
     if (open && selected === 'photos') render();
+  }
+
+  function advanceWalk() {
+    const {route,index}=track;
+    track.index++;
+    if(track.index>=route.stops.length){
+      track=null;
+      halo.visible=false;
+      walkHud.hidden=true;
+      const fresh=!saved.walks.includes(route.id);
+      let stored=true;
+      if(fresh){
+        saved.walks.push(route.id);
+        stored=persist();
+        if(route.label&&!stored)saved.walks.pop();
+      }
+      audio.playMissionComplete();
+      toast(route.label?(stored?'寻访完成 · 已盖章':'寻访完成 · 印章未保存'):'步行完成',route.name);
+    }else{
+      audio.playCheckpoint();
+      const [,,step]=route.stops[track.index];
+      toast('已抵达 · '+route.stops[index][1], '下一站 · '+route.stops[track.index][1]+(step==='photo'?' · 到站后拍照':''));
+    }
+    if(open)render();
   }
 
   function refresh(force = false) {
@@ -257,30 +289,14 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
     const dx = gx - x, dz = gz - z;
     const distance = Math.hypot(dx, dz);
     walkTitle.textContent = target ? target[1] : track.site.name;
-    walkDistance.textContent = (track.route ? `${track.index + 1}/${track.route.stops.length} · ` : '') + `${Math.round(distance)} m`;
+    const photoHere=target?.[2]==='photo'&&accessible&&distance<(track.route.radius??11);
+    walkDistance.textContent = (track.route ? `${track.index + 1}/${track.route.stops.length} · ` : '') +
+      (photoHere?'P 拍照 · Enter 快门':`${Math.round(distance)} m`);
     const direction = Math.atan2(dx, dz) - camYaw;
     walkArrow.style.transform = `rotate(${(-direction * 180 / Math.PI).toFixed(0)}deg)`;
     halo.position.set(gx, ground(gx, gz) + elevation + .17, gz);
     halo.scale.setScalar(1 + Math.sin(state.time * 3.2) * .11);
-    if (target && accessible && distance < (track.route.radius ?? 11)) {
-      track.index++;
-      if (track.index >= track.route.stops.length) {
-        const route = track.route;
-        track = null;
-        halo.visible = false;
-        walkHud.hidden = true;
-        if (!saved.walks.includes(route.id)) {
-          saved.walks.push(route.id);
-          persist();
-        }
-        audio.playMissionComplete();
-        toast('步行完成', route.name);
-      } else {
-        audio.playCheckpoint();
-        toast('已抵达 · ' + target[1], '下一站 · ' + track.route.stops[track.index][1]);
-      }
-      if (open) render();
-    }
+    if(target&&walkCheckpoint(track.route,track.index,places,state))advanceWalk();
   }
 
   trigger.addEventListener('click', () => setOpen(!open));

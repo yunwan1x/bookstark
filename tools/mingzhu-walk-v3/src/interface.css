@@ -223,7 +223,8 @@ body:has(#bus-journey:not([hidden])) .game-toast {
 }
 .journal button:hover, .photo-tools button:hover, .photo-preview button:hover { background: #b2d8c436; }
 #journal-close { font-size: 20px; width: 32px; padding: 0; line-height: 1; }
-.journal-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 9px; }
+.journal-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 8px 0 9px; }
+.journal-tabs button { padding-inline: 2px; font-size: 12px; }
 .journal-tabs button[aria-pressed="true"] { color: #132b25; background: #bfdfcc; border-color: #bfdfcc; font-weight: 700; }
 .journal-list { overflow-y: auto; overscroll-behavior: contain; }
 .journal-card {

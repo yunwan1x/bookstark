@@ -59,6 +59,27 @@ export const WALKS = [
   ] },
 ];
 
+// Use registered place IDs and existing weather/season art; the route adds no assets.
+export const SEASON_WALKS = [
+  {id:'season-mingzhu-bloom',name:'春日 · 明珠花市',label:'春季 · 午间',season:0,stage:1,radius:10,
+    story:'从金寨路石门穿过广场，到喷泉旁给春日花市留一张照片。',
+    stops:[['westGate','金寨路石门'],['mingzhuWaterWalk','喷泉观景步道'],['mingzhuMusicFountain','音乐喷泉','photo']]},
+  {id:'season-nanyan-egret',name:'秋日 · 南艳湖寻鹭',label:'秋季 · 清晨',season:2,stage:0,radius:12,
+    story:'沿西岸绿道过中堤，到白鹭洲拍下秋日水岸。不必等白鹭出现。',
+    stops:[['nanyanWestGate','西岸绿道'],['nanyanCauseway','中堤春晓'],['nanyanEgret','白鹭洲观鸟台','photo']]},
+  {id:'season-old-town-lantern',name:'冬夜 · 庐州灯市',label:'冬季 · 夜间',season:3,stage:3,radius:10,
+    story:'从淮河路步行街逛到明教寺外，再去逍遥津南门拍下冬夜的灯光。',
+    stops:[['oldTownStreet','淮河路步行街东段'],['oldTownMingjiao','明教寺外'],['oldTownGate','逍遥津南门','photo']]},
+];
+
+export function walkCheckpoint(route,index,places,state,photographed=false){
+  const stop=route.stops[index];
+  if(!stop||!state||state.inside||state.overview||state.driving)return false;
+  const goal=places[stop[0]];
+  if(!goal||Math.hypot(goal[0]-state.x,goal[1]-state.z)>=(route.radius??11))return false;
+  return stop[2]==='photo' ? photographed : !photographed;
+}
+
 function seededRandom(initial) {
   let seed = initial;
   return () => {

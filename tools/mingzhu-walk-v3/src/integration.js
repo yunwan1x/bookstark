@@ -915,6 +915,12 @@ function __mzInitV3() {
     THREE: __mzTHREE, scene: U, places: e9, ground: K, sites: __mzDistrict.sites, audio: __mzAudio,
     toast: __mzGame.showToast, glowTexture: __mzGlow,
     onCapture(){__mzBotanic.photograph(__mzBotanicPlayer());__mzDispatch?.photographed();},
+    onSeasonRoute({season,stage}){
+      __mzClimate.override=season;
+      day.select(stage);
+      if(__mzGame.weather!=='rain')__mzGame.setDaySky(day.sky);
+      __mzClockLabels();
+    },
     onOpen() { __mzDispatch?.close();__mzCloseDock('menu'); __mzCloseDock('map'); m9.clear(); },
   });
   __mzDispatch=cityDispatch({autoTo:__mzStartAuto,footNav:__mzFootNetwork,ctx:{T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson},scene:U,car:F9,ground:K,glow:__mzGlow,
