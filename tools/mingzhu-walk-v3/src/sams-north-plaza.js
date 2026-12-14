@@ -35,7 +35,13 @@ function canopy(T,root,k,ground,lightSites,lamp){
     for(let j=0;j<roofWidths.length-1;j++){
       const p=i*roofWidths.length+j,q=p+roofWidths.length;
       indices.push(p,p+1,q,q,p+1,q+1);
-      k.rod(...roofNode(i,roofWidths[j]),...roofNode(i,roofWidths[j+1]),.057,aluminum);
+      // Shallow box ribs follow the existing roof. Lap alternating widths at the bends;
+      // thicken upward from the old rod's underside to keep the light lenses clear.
+      const [x,y,z]=roofNode(i,roofWidths[j]),[X,Y,Z]=roofNode(i,roofWidths[j+1]);
+      const lo=ground(x,z)+y,hi=ground(X,Z)+Y,cx=(x+X)/2,cz=(z+Z)/2;
+      const span=Math.hypot(X-x,Z-z),pitch=Math.atan2(lo-hi,span);
+      k.box(cx,(lo+hi)/2-ground(cx,cz)+.0365/Math.cos(pitch),cz,
+        j%2 ? .102 : .098,.13,Math.hypot(span,hi-lo)+.052,aluminum,Math.atan2(X-x,Z-z),pitch);
     }
     for(const edge of [-1.72,1.72])k.rod(...roofNode(i,edge),...roofNode(i+1,edge),.073,aluminum);
     if(i%2)continue;
@@ -45,6 +51,9 @@ function canopy(T,root,k,ground,lightSites,lamp){
       k.cyl(x,1.69,z,.101,3.08,.101,aluminum);
       const [X,Z]=rim(a,side*.95);
       k.rod(x,2.74,z,X,3.27,Z,.055,aluminum);
+      // Fit an inset web to the brace and outer roof chord; not a surveyed joint.
+      const [u,v]=rim(a,side);
+      k.box(u,3.273,v,.036,.078,.112,aluminum,Math.atan2(X-x,Z-z),-.307);
       k.solid(x,z,.068,.068,3.32);
     }
     if(i%6===0){

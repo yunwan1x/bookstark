@@ -193,6 +193,8 @@ function coldLids(T){
 }
 
 function coldIslands(d,T){
+  // CP Hefei's butcher photo shows one continuous timber face behind the lettering.
+  d.finishBox('wood',-23,4.02,-62.81,9.12,1.66,.06,'#f2d4af');
   const positions=[],uv=[],frame='#332e2b';
   for(const z of [-64.4,-70.8]){
     const x=-23;

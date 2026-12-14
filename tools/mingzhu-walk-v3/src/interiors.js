@@ -243,6 +243,40 @@ function hungGuide(d,x,y,z,w,ceiling){
   d.finishBox('lamp',x,y-h+.088,z+.01,w-.22,.034,.014,'#ffe6bc');
 }
 
+// Continuous warm cove over the first three shop bays on either side.
+// Adapted to the game's clearances, not a survey of present-day leases.
+function arcadeHeads(d){
+  const trim='mallSatinTrim', stone='stone', edge='#b59b75';
+  for(const side of [-1,1]){
+    const band=(kind,x0,x1,y0,y1,z,span,tone)=>
+      d.finishBox(kind,side*(x0+x1)/2,(y0+y1)/2,z,x1-x0,y1-y0,span,tone);
+    // Public apron, recessed diffuser and a muted return under the lip.
+    const run=(k,l,r,b,t,c)=>band(k,l,r,b,t,-25.2,36.45,c);
+    run(stone,23.47,24.185,5.18,5.40,'#f3e9da');
+    run(trim,23.815,24.185,4.88,5.18,'#906f53');
+    run('lamp',23.748,23.815,5.03,5.18,'#ffe7ba');
+    run('lamp',23.53,23.748,5.162,5.18,'#cda677');
+    run(trim,23.775,23.815,4.88,4.965,edge);
+    for(const joint of [-19.1,-31.3]){
+      band(trim,23.72,23.815,3.30,4.88,joint,.39,'#826b54');
+      band(stone,23.815,24,3.30,4.26,joint,.39,ivory);
+      band(stone,23.815,24,4.26,4.88,joint,.15,ivory);
+    }
+    for(const z of [-13,-25.2,-37.4]){
+      // Return to the recessed shop ceiling without dropping the door head.
+      band(stone,24.185,24.55,4.26,4.33,z,4.48,ivory);
+      band(stone,24.55,24.62,4.165,4.33,z,4.48,ivory);
+      for(const wing of [-1,1]){
+        // Stem continues the glass jamb. No new geometry inside the panes.
+        band(trim,23.83,24.16,3.30,4.26,z+wing*2.2,.08,edge);
+        band(stone,23.865,24.16,3.36,4.26,z+wing*4.0725,3.665,'#e1d4bf');
+        band(trim,23.815,24.16,3.30,3.36,z+wing*4.0725,3.665,edge);
+        band(stone,24.16,24.55,4.035,4.165,z+wing*4.045,3.61,ivory);
+      }
+    }
+  }
+}
+
 function atriumStalls(d, block) {
   for (const side of [-1, 1]) {
     const x=side*11.3, z=-25.8, cafe=side<0, paint=cafe?'#54695b':'#946e6b';
@@ -645,6 +679,7 @@ export function mallInterior(T, scene, block, media,materials,seated) {
       exhibit=atriumExhibit(d,{T,materials,seated},block);
       jewelWindow(d,block);
       hungGuide(d,-19,3.25,-20.1,4.8,5.8-.39);
+      arcadeHeads(d);
     }
     d.finish();
   }

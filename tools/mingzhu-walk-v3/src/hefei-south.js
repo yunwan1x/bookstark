@@ -212,7 +212,7 @@ function stationForecourt(ctx,parent,ground,frame,south,solid,furniture){
     const north=i===0,side=north?-1:1,face=north?yaw+Math.PI:yaw;
     const title=north?'北广场 · 换乘':'南广场 · 接站等候';
     const board=at(u-4.65,v+side*1.58);
-    transitBoard(k,group,...board,face,{title,rows:north?[['↑','北进站口'],['↙','地铁 4 号线']]:
+    transitBoard(k,group,...board,face,{title,rows:north?[['↑','北进站口'],['右','地铁 4 号线']]:
       [['↖','南门 · 游戏入口'],['→','等候座椅']]});
     const box=(x,y,z,w,h,d,col)=>{const [X,Z]=at(u+x,v+z);k.box(X,y,Z,w,h,d,col,yaw);};
     const [x,z]=at(u,v);

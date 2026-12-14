@@ -13,6 +13,7 @@ const border = 5;
 const litterTile = 19;
 
 const species = {
+  crape: {name:'紫薇', leaf:7, bark:9, width:.48, stem:.031, habit:'forked', tint:0xe3eacb},
   camphor: {name:'香樟', leaf:0, bark:8, width:.47, low:.34, limbs:12, lift:.20, stem:.031, spray:.183, habit:'round', tint:0xdbe7d4},
   plane: {name:'悬铃木', leaf:1, bark:9, width:.51, low:.38, limbs:11, lift:.26, stem:.040, spray:.210, habit:'vase', tint:0xe6ecd4},
   ginkgo: {name:'银杏', leaf:2, bark:8, width:.32, low:.34, limbs:12, lift:.24, stem:.024, spray:.159, habit:'column', tint:0xe7edbf},
@@ -257,6 +258,38 @@ function treeShape(T,tree,variant,detail,shrub) {
     }
   }
 
+  // A low fork and uneven, twisting leaders, using the existing bark and
+  // deciduous foliage tiles. The display photos do not imply year-round bloom.
+  function forkedTree(){
+    const near=detail===0,far=detail===2,wood=randomSequence(3627);
+    const knot=vec(-.023,.245,.022),r=tree.stem;
+    tube([vec(0,-.025,0),vec(.014,.126,-.014),vec(-.023,.26,.022)],
+      [r*1.52,r*1.12,r*1.18],near?10:far?4:6,true);
+    for(let i=0;i<3;i++){
+      const a=.76+i*2.11,axis=vec(Math.cos(a),0,Math.sin(a)),side=vec(-axis.z,0,axis.x);
+      const at=(x,y,z)=>vec(0,y,0).addScaledVector(axis,x).addScaledVector(side,z);
+      const bend=at(.043+i*.032,.38,.046-i*.013),fork=at(.081+i*.04,.50+i*.028,-.026),tip=at(.16,.70+i*.036,.025);
+      if(far){
+        tube([knot,tip],[r*.77,r*.25],3);
+        for(let j=0;j<3;j++)spray((j?tip:fork).clone().add(at(.083,.06,0)),a+j*2.2,.28,.59,.43,.94);
+        continue;
+      }
+      tube([knot,bend,fork,tip],[r*.75,r*.63,r*.51,r*.30],near?7:5);
+      for(let j=0;j<4;j++){
+        const s=j%2?1:-1,low=j<2;
+        const start=low?fork:tip;
+        const elbow=start.clone().add(at(.075,.055,.094*s));
+        const end=start.clone().add(at(.14*wood()+.078,.107+.052*wood(),s*(.09+wood()*.14)));
+        tube([start,elbow,end],[r*.37,r*.22,r*.055],near?5:3);
+        const spread=near?.225:.29;
+        for(let n=0;n<(near?6:3);n++){
+          const angle=a+n*2.4,center=end.clone().add(at(.085*Math.cos(angle),.058*rand(),.093*Math.sin(angle)));
+          spray(center,angle,(rand()-.5)*2,spread,spread*.84,.81+rand()*.27);
+        }
+      }
+    }
+  }
+
   function shrubCanopy(){
     const shoots=detail===0?9:detail===1?7:5;
     for(let i=0;i<shoots;i++){
@@ -282,6 +315,7 @@ function treeShape(T,tree,variant,detail,shrub) {
     spray(vec(0,.77,0),turn,1.46,tree.width*1.79,tree.width*1.56,1.05);
   }else if(shrub)shrubCanopy();
   else if(bamboo)bambooGrove();
+  else if(tree.habit==='forked')forkedTree();
   else branchingTree();
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(position,3));

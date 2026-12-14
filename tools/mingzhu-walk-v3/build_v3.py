@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.100"
+VERSION = "3.138.110"
 
 
 def replace_once(content, before, after):
@@ -337,14 +337,16 @@ function __mzRenewLegacyTrees(){
   }
   __mzLegacyGroves.length=0;
 }''')
+    # Public display court only: one veteran crape myrtle in the water garden.
+    game = replace_once(game, 'Xie=[[865.53,77.17,4.2]', 'Xie=[[865.53,77.17,4.2,{treeKind:"crape"}]')
     game = replace_span(game, 'function V(e,t,n,r,i,a,o,s=!0){', 'function MGe(){', '''function V(points,_center,_draw,_group,floor){
   const planting=__mzTrees();
-  for(const [x,z,size] of points){
+  for(const [x,z,size,plan] of points){
     if(planting.nearPlant(x,z,.95))continue;
     const seed=x*78.23+z*51.37,sample=Math.abs(Math.sin(seed)*8556.22)%1;
     const h=size?Math.min(21,Math.max(2.9,2.4+size*.80)):5.6+sample*2.8;
     const habitat=z>-341&&z<-70&&x>450&&x<830?'court':'street';
-    planting.add(x,floor(x,z)-.43,z,h,chooseTree(habitat,sample),seed,1,habitat==='street'?'street':'soil');
+    planting.add(x,floor(x,z)-.43,z,h,plan?.treeKind??chooseTree(habitat,sample),seed,1,habitat==='street'?'street':'soil');
   }
 }
 ''')
@@ -1107,6 +1109,36 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
      totalEmissiveRadiance+=(vec3(.191,.14,.080)*cpRim*cpRim
        +vec3(.128,.115,.095)*cpLine*cpLine*cpEnd)*cpSheen*(1.-.8*seam);
    }''')
+    # CP Hefei 1F to 2F only. Recess the centre deck 12 cm along its
+    # normal without moving the underside or either glass-bearing shoulder.
+    # Thicken risers downwards; retain all 42 top faces at their original Y.
+    game = replace_once(game, 'S(t,d,f,2.12,.32,m,g,0,p);',
+        '''const cpTreads=e===vyt,cpStep=cpTreads?l.clone():l;
+    if(cpTreads){
+      // Only the +Z risers get soft bounce. Keep the brighter lower
+      // run restrained and fade the nosing relief at a few pixels.
+      cpStep.customProgramCacheKey=()=>'cp-1f-riser';
+      cpStep.onBeforeCompile=shader=>{
+        const decl=`varying float cpRiser;
+varying float cpHeight;
+`;
+        shader.vertexShader=decl+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+          cpRiser=normal.z>.99?uv.y:-1.;
+          cpHeight=position.y;`);
+        shader.fragmentShader=decl+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+          float cpFace=step(0.,cpRiser);
+          float cpFade=1.-smoothstep(.125,.29,fwidth(cpRiser));
+          float cpNose=smoothstep(.46,.98,cpRiser)-.36;
+          float cpBounce=smoothstep(1.62,2.12,cpHeight);
+          diffuseColor.rgb*=1.+(.18+.32*cpBounce)*cpFace;
+          totalEmissiveRadiance+=vec3(cpFace*((.013+.010*cpBounce)+(.012+.013*cpBounce)*cpNose*cpFade));`);
+      };
+      S(t,d-.06*Math.cos(p),f-.06*Math.sin(p),1.78,.20,m,g,0,p);
+      for(const side of [-1,1])S(t+side*.975,d,f,.17,.32,m,g,0,p);
+    }else S(t,d,f,2.12,.32,m,g,0,p);''')
+    game = replace_once(game,
+        'S(t,It.lerp(o,s,i)+.08,It.lerp(n,r,i),1.78,.104,Math.abs(r-n)/42,l)',
+        'S(t,It.lerp(o,s,i)+(cpTreads ? .052 : .08),It.lerp(n,r,i),1.78,cpTreads ? .16 : .104,Math.abs(r-n)/42,cpStep)')
     # Feed the two first-bay headers from the same fictional tenants as
     # their F counters. Reuse the existing sign canvases, including subtitles.
     game = replace_once(game, 'te(e,n,-13-t*12.2,re[(t+ +(n===1))%re.length][e])',
@@ -1126,6 +1158,16 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
     game = replace_once(game,
         'u(-12,4.31,-42,10.1,.5,.61,C5),f(`永辉超市`,`B1 · FRESH MARKET`,-12,4.31,-41.66,8.6,`#b13429`)',
         'f(`永辉超市`,`B1 · FRESH MARKET`,-12,4.10,-41.66,6,`#514d4c`,`#faf7f2`)')
+    # Keep the B1 lettering and its position; only the butcher uses unbacked ink.
+    game = replace_once(game,
+        'new ma(o,o/4),new Dr({map:d})',
+        'new ma(o,o/4),new Dr(s===`transparent`?{map:d,transparent:!0,depthWrite:!1}:{map:d})')
+    game = replace_once(game,
+        'u(-23,4.45,-62.84,9.13,.045,.04,a),u(-23,3.56,-62.84,9.14,.1,.071,x5)',
+        'u(-23,4.8275,-62.76,9.13,.045,.04,a),u(-23,3.215,-62.76,9.14,.05,.04,x5)')
+    game = replace_once(game,
+        'f(`原切肉铺`,`FRESH CUT BUTCHER`,-23,4.02,-62.765,6.2,`#765338`)',
+        'f(`原切肉铺`,`FRESH CUT BUTCHER`,-23,4.02,-62.765,6.2,`transparent`)')
     # Keep the surveyed layout and existing fish tanks. Use their counter positions for the staffed displays.
     game = replace_once(game, 'function p(e,t,n,r,s,l,f=!1){u(e,.38,t,',
         'function p(e,t,n,r,s,l,f=!1,stock=!0){u(e,.38,t,')
