@@ -1,6 +1,14 @@
 import {smoothFeicui as smooth} from './feicui-terrain.js';
 import {insideRing} from './qingyuan-terrain.js';
 
+// A short fictional connector between existing service roads 1256879710
+// and 1466713593 keeps the shuttle outside the parked B02 aircraft.
+// Only the shuttle graph and the park paving consume this extra segment.
+export function shuttleTrails(map){
+  return {...map.trails,parkCut:[4.6,'service',[[7158.6,451.2],[7148,441.5],
+    [7116,423.5],[7085,403],[7064.6,397.2]]]};
+}
+
 export const luogangRect=[4170,9070,-1750,2980];
 export const luogangWater=.10;
 export const luogangBounds=(x,z,inset=0)=>

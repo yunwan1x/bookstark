@@ -8,7 +8,7 @@ import {pathLine,pathStrip} from './feicui-lake.js';
 import {extendedRunway} from './airport-flight.js';
 import {airportWorld,eastHall} from './airfield.js';
 import {landmarkKit,printBoard,printMarquee} from './landmark-kit.js';
-import {inLuogangPark,luogangShore,luogangWater} from './luogang-terrain.js';
+import {shuttleTrails,inLuogangPark,luogangShore,luogangWater} from './luogang-terrain.js';
 import {ringMesh} from './swan-lake.js';
 
 const angle=(x,z,X,Z)=>Math.atan2(X-x,Z-z);
@@ -364,7 +364,7 @@ export function luogangPark(ctx,scene,map,ground,{mapFill,solid,toast,approachRo
   const root=new T.Group();root.name='骆岗公园 · 步道与湿地';scene.add(root);
   const mat=(color)=>new T.MeshStandardMaterial({color,roughness:.91,side:T.DoubleSide});
   const stone=mat(0xb8b4a6),gravel=mat(0xa99b7c),paving=mat(0x777d72),cycle=mat(0x9e6d59);
-  for(const [id,[width,type,coordinates]] of Object.entries(map.trails)){
+  for(const [id,[width,type,coordinates]] of Object.entries(shuttleTrails(map))){
     const path=pathLine(coordinates);
     if(path.length<1)continue;
     paths.set(id,path);
