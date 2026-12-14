@@ -1,4 +1,5 @@
 import {airliner,airlines} from './airport-aircraft.js';
+import {bagCart} from './airport-ground.js';
 import {cockpitModel} from './airport-cockpit.js';
 import {interiorFinish,interiorLight} from './interior-finishes.js';
 import {airportTrainer} from './airport-trainer.js';
@@ -151,6 +152,39 @@ function seatCushions(v,k,airline){
 
 // Apron shuttle passengers climb a mobile airstair to the same front door.
 const stairFloor=x=>Math.max(-3.30,Math.min(0,(x+2.87)*3.30/6.60));
+// One static apron detail for the B passenger bridge. No change to the airfield simulation.
+function bridgeApron(v,k){
+  // Reuse the unjointed concrete atlas tile; leave narrow, darker recessed seams.
+  const concrete=interiorFinish(v.T,'limePlaster'),tints=['#bbbfbd','#b4b7b4','#c0c0b9','#babbba','#b5b9b8'];
+  k.box(-8.9,-3.316,16.7,16.8,.009,12.6,'#686e6e');
+  for(let i=0;i<4;i++)for(let j=0;j<3;j++)
+    k.finishBox(concrete,-15.2+i*4.2,-3.308,12.5+j*4.2,4.167,.016,4.167,tints[(i*3+j*2+j*i)%5]);
+
+  // One worn paint decal. Canvas coordinates are artwork, not a real stand layout.
+  const tile=document.createElement('canvas');tile.width=384;tile.height=256;
+  const g=tile.getContext('2d');
+  g.strokeStyle='#f1efe1b8';g.lineWidth=4;g.strokeRect(107,99,174,107);
+  for(const [width,colour] of [[11,'#434747c9'],[6,'#e1b759ed']]){
+    g.lineWidth=width;g.strokeStyle=colour;g.beginPath();g.moveTo(5,36);
+    g.lineTo(270,36);g.quadraticCurveTo(333,36,333,103);g.lineTo(333,251);g.stroke();
+  }
+  let seed=91;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  g.globalCompositeOperation='destination-out';
+  for(let i=0;i<700;i++)g.fillRect(rand()*384,rand()*256,1+rand()*7,1+rand()*3);
+  g.globalCompositeOperation='source-over';
+  for(const r of [207,221,259,272]){
+    g.strokeStyle='#413c3320';g.lineWidth=6;g.beginPath();g.arc(7,269,r,-1.53,-.16);g.stroke();
+  }
+  g.translate(195,158);g.scale(1,.62);
+  const contact=g.createRadialGradient(0,0,13,0,0,53);
+  contact.addColorStop(0,'#302f2c80');contact.addColorStop(1,'#302f2c00');
+  g.fillStyle=contact;g.fillRect(-54,-54,108,108);
+  const paint=v.material({map:v.texture(tile),roughness:.95,transparent:true,depthWrite:false});
+  k.plant(paint,-8,-3.289,15.45,12,8,1,'#ffffff',0,-PI/2);
+  const cart=new v.T.Group();cart.name='廊桥窗外 · 行李拖斗';cart.position.set(-7.9,-3.30,16.4);
+  cart.rotation.y=-PI/2;v.root.add(cart);bagCart(v.T,v.materials,cart,false);
+}
 function jetBridge(v,k,airline){
   if(airline.remote){
     for(let i=0;i<20;i++){
@@ -171,6 +205,8 @@ function jetBridge(v,k,airline){
   }
   const steel=interiorFinish(v.T,'steel'),rib=interiorFinish(v.T,'ribbedMetal');
   const ceiling=interiorFinish(v.T,'acoustic'),lamp=interiorLight(v.T);
+  const glazedBay=airline.gate?.startsWith('B'),rubber=interiorFinish(v.T,'rubberDeck');
+  if(glazedBay)bridgeApron(v,k);
   const glazing=v.glass(0xb4c5c9);
   k.finishBox(interiorFinish(v.T,'bridgeDeck'),-6.92,-.008,8.825,10.31,.032,2.27,'#b7bfbf');
   k.finishBox(ceiling,-6.92,2.36,8.825,10.45,.15,2.53,'#cdd6d1');
@@ -183,7 +219,13 @@ function jetBridge(v,k,airline){
     k.finishBox(steel,-6.92,.455,z,10.5,.914,.112,'#acb7b6');
     k.box(-6.92,2.129,z,10.5,.325,.142,'#9fb0b0');
     k.box(-6.92,.924,z-side*.084,10.5,.061,.092,'#bbc7c4');
-    for(let x=-11.96;x<-1.6;x+=1.16)k.box(x,1.482,z,.069,1.16,.133,aluminum);
+    for(let x=-11.96;x<-1.6;x+=1.16){
+      if(glazedBay&&side>0){
+        k.finishBox(steel,x,1.482,z,.069,1.16,.133,'#a3afb0');
+        k.finishBox(rubber,x,1.482,z-.041,.102,1.16,.018,'#424e52');
+      }else k.box(x,1.482,z,.069,1.16,.133,aluminum);
+    }
+    if(glazedBay&&side>0)k.finishBox(rubber,-2.67,1.16,z+.052,1.76,2.32,.054,'#4a5558');
     for(let x=-3.5;x<-1.71;x+=.17)k.finishBox(rib,x,1.16,z,.069,2.32,.172,'#a0a6a6');
   }
   for(let x=-11.87;x<-1.8;x+=1.36){
@@ -256,7 +298,7 @@ export function airportCabin(T,materials,entry,map,airline,makePerson,audio,leav
     return {...s,i,person,path:pathLine([[-11.9,8.70],[-.18,8.70],[-.12,s.z+.34],[s.x,s.z+.12]])};
   });
   const cockpit=new T.Group();cockpit.position.z=12.39;v.root.add(cockpit);
-  cockpitModel(v,cockpit,map.runway);
+  cockpitModel(v,cockpit,map.runway,airline);
   const walker=venueWalker(v,airline.remote?[...boardStart,-3.3,.29]:boardStart,(x,z)=>
     [bridge,aisle,rear,pilots].some(rect=>inRect(x,z,rect))||
     inRect(x,z,front)&&(z<9.66||Math.abs(x)<.64)||inRect(x,z,[-.40,-11.32,.40,-11.17])?(airline.remote?stairFloor(x):0):null);

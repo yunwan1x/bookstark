@@ -1,4 +1,4 @@
-import {core,front,curbs,frontLabel,curbDoors,outsideDoorAt,doors,insideHall,height} from './terminal-plan.js';
+import {pierBridge,core,front,curbs,frontLabel,curbDoors,outsideDoorAt,doors,insideHall,height} from './terminal-plan.js';
 import {terminalShell} from './terminal-shell.js';
 import {thresholdExtension,runwayHalfWidth} from './airport-flight.js';
 import {landmarkKit} from './landmark-kit.js';
@@ -117,15 +117,14 @@ function buildStand(ctx,parent,s,plan,H,solid){
  }
  let bridge,stairs;
  if(!s.remote){
-  const length=s.port?36:54,anchor=s.length*.35+11.7,h=s.wide?4.48:3.24;
-  const rise=6.8-h,reach=length-anchor;
-  k.finishBox(hubFinish(T,'glass'),-(length+anchor)/2,1.26+(6.8+h)/2,-5,Math.hypot(reach,rise)+1.83,2.65,3.09,cloud,0,0,-Math.atan2(rise,reach));
-  k.cyl(-anchor,h*.5,-5,1.84,h,1.76,cloud);
-  k.face(1.91-anchor,h+1.38,-5,3,2.45,panel(gate,'GATE',s.accent),pi/2,true,256);
-  solid(...plan.at(x-anchor*Math.cos(s.angle)-5*Math.sin(s.angle),z+anchor*Math.sin(s.angle)-5*Math.cos(s.angle)),1.6,1.6,h,0,plan.yaw+s.angle);
-  bridge=pivot(T,root,gate+' 伸缩登机桥',-anchor,h,-5,-Math.atan2(s.wide?1.25:2.79,11.58));
+  const {length,anchor,h,offset,mid,arm,deck,slope,tube,yaw}=pierBridge(s);
+  k.finishBox(hubFinish(T,'glass'),-(length+anchor)/2,1.26+deck,-offset,tube,2.65,3.09,cloud,0,0,-slope);
+  k.cyl(-anchor,h*.5,-offset,1.84,h,1.76,cloud);
+  k.face(1.91-anchor,h+1.38,-offset,3,2.45,panel(gate,'GATE',s.accent),pi/2,true,256);
+  solid(...plan.at(x-anchor*Math.cos(s.angle)-offset*Math.sin(s.angle),z+anchor*Math.sin(s.angle)-offset*Math.cos(s.angle)),1.6,1.6,h,0,plan.yaw+s.angle);
+  bridge=pivot(T,root,gate+' 伸缩登机桥',-anchor,h,-offset,yaw);
   const b=landmarkKit(T,materials,bridge,()=>0);
-  b.box(6,.03,0,12.2,.34,2.83,steel);b.box(6,2.46,0,12.24,.25,2.84,cloud);
+  b.box(mid,.03,0,arm,.34,2.83,steel);b.box(6,2.46,0,12.24,.25,2.84,cloud);
   for(let i=0;i<10;i++){
    b.box(.6+1.2*i,1.16,0,1.15,2.3,2.58,i%2?'#416c7c':'#517f8b');
    b.box(i*1.2,1.23,0,.105,2.4,2.72,cloud);

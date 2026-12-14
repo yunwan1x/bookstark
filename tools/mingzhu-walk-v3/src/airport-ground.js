@@ -39,7 +39,7 @@ function tugBody(T,materials,group){
   return lamp;
 }
 
-function bagCart(T,materials,group,canopy){
+export function bagCart(T,materials,group,canopy){
   const k=landmarkKit(T,materials,group,()=>0);
   tires(k,[-.63,.65],.67,.192);
   k.box(0,.40,0,1.40,.16,1.94,chassis);

@@ -1,4 +1,6 @@
-import {feet,knots,takeoffSpeed} from './airport-flight.js';
+import {feet,knots} from './airport-flight.js';
+
+import {applyFinish,interiorFinish} from './interior-finishes.js';
 
 const rad=Math.PI/180,ink='#a6ffcb',frost='#e1eeec',panel='#535d67',bezel='#303c46';
 const digits=(n,w=3)=>String((n+w*360)%360).padStart(w,'0');
@@ -20,7 +22,7 @@ function pfd(g,w,h,p){
   const speed=knots(p.speed),altitude=feet(p.altitude),cx=w*.5,cy=h*.53;
   g.fillStyle='#26343f';g.fillRect(7,35,46,h-69);g.fillRect(w-52,35,45,h-69);
   g.save();g.beginPath();g.rect(56,27,w-112,h-63);g.clip();
-  g.translate(cx,cy);g.rotate(-p.bank);
+  g.translate(cx,cy);g.rotate(p.bank);
   const y=p.pitch/rad*2.65;
   g.fillStyle='#367db6';g.fillRect(-w,-h,w*2,h+y);
   g.fillStyle='#8a6347';g.fillRect(-w,y,w*2,h);
@@ -44,7 +46,7 @@ function pfd(g,w,h,p){
   g.font='bold 19px monospace';text(g,speed,6,cy+7,ink);text(g,altitude,w-47,cy+7,ink);
   g.font='bold 13px monospace';text(g,'IAS',9,22);text(g,'ALT',w-36,22);
   text(g,digits(degree(p.heading))+'°',cx-16,h-13,ink);
-  text(g,p.ground?'RWY '+digits(knots(p.rotationSpeed??takeoffSpeed),1):'V/S '+Math.round(feet(p.climb)*60),cx-39,17,ink);
+  text(g,p.ground?'RWY '+(p.end??'--'):'V/S '+Math.round(feet(p.climb)*60),cx-39,17,ink);
 }
 function navigation(g,w,h,p,trace){
   background(g,w,h);
@@ -70,12 +72,12 @@ function engines(g,w,h,p,systems){
   background(g,w,h);
   if(systems){
     text(g,'SYSTEM',9,19,ink);
-    text(g,p.gear?'GEAR   DOWN':'GEAR   UP',13,50,ink);
+    text(g,p.gear?(p.gearTravel>.98?'GEAR   DOWN':'GEAR   MOVING'):(p.gearTravel<.02?'GEAR   UP':'GEAR   MOVING'),13,50,ink);
     for(const x of [43,w/2,w-43]){
       g.fillStyle=p.gearTravel>.82?'#7ddca6':'#495459';g.beginPath();g.roundRect(x-8,63,16,11,2);g.fill();
     }
     text(g,'FLAPS  '+p.flap,13,101,ink);text(g,p.ground?'ON GROUND':'AIRBORNE',13,125,ink);
-    text(g,p.brake?'PARK BRK':'BRAKES FREE',13,151);
+    text(g,p.brake?'PARK BRK':p.footBrake?'BRAKING':'BRAKES FREE',13,151);
     return;
   }
   text(g,'ENGINE',10,17,ink);
@@ -85,34 +87,52 @@ function engines(g,w,h,p,systems){
     stroke(g,[[x,91],[x+Math.cos(a)*w*.15,91+Math.sin(a)*w*.15]],ink,2);
     text(g,Math.round(24+73*p.power)+'%',x-17,134,ink);
   }
-  text(g,'N1   ·   EGT',10,h-11);
+  text(g,'THR '+Math.round(100*(p.thrust??0))+'%',10,h-11);
 }
 const tau=Math.PI*2;
 const clampPower=x=>Math.max(0,Math.min(1,x));
 export const cockpitStill={speed:0,altitude:0,climb:0,bank:0,pitch:0,heading:2.35,ground:true,brake:true,gear:true,gearTravel:1,flap:1,power:0,seconds:0};
 
-export function cockpitModel(v,root,trace){
+export function cockpitModel(v,root,trace,airline){
   const {T}=v,k=v.kit(root),screens=[];
+  // One game cabin. Use the same finish on the walk-in and seated views.
+  const sample=airline?.gate==='B07'&&airline.code==='JD'&&airline.model==='A320neo';
+  let coated=k.box,matte=k.box;
+  if(sample){
+    const paint=interiorFinish(T,'powderCoat');
+    // Borrow the fine grain, not the passenger seats' shared reflectance.
+    const grain=applyFinish(T,v.material({}),'seatVinyl');
+    grain.roughness=.96;grain.bumpScale=.00036;
+    coated=(...a)=>k.finishBox(paint,...a);
+    matte=(...a)=>k.finishBox(grain,...a);
+  }
   function display(x,y,z,w,h,type){
-    k.box(x,y,z,w+.055,h+.056,.106,bezel);
-    k.box(x,y,z-.052,w+.014,h+.014,.034,'#202931');
+    coated(x,y,z,w+.055,h+.056,.106,sample?'#3e5163':bezel);
+    matte(x,y,z-.052,w+.014,h+.014,.034,sample?'#343e46':'#202931');
     const draw=(g,w,h,p)=>type==='pfd'?pfd(g,w,h,p):type==='nav'?navigation(g,w,h,p,trace):engines(g,w,h,p,type==='sys');
     const repaint=k.face(x,y,z-.074,w,h,(g,w,h)=>draw(g,w,h,cockpitStill),Math.PI,true,192);
     screens.push({repaint,draw});
   }
   // A shallow glareshield, six avionics screens and a central throttle quadrant.
-  k.box(0,.53,1.59,2.76,1.06,.62,panel);
-  k.box(0,1.153,1.51,2.95,.133,.81,'#282f37');
-  k.box(0,1.245,1.30,1.60,.111,.23,'#38454f');
+  coated(0,.53,1.59,2.76,1.06,.62,sample?'#7890a5':panel);
+  matte(0,1.153,1.51,2.95,.133,.81,sample?'#4e5661':'#282f37');
+  coated(0,1.245,1.30,1.60,.111,.23,sample?'#536a81':'#38454f');
   k.box(0,1.24,1.16,1.48,.042,.039,'#84969e');
+  function control(name,x,y,z){
+    const group=new T.Group();group.name=name;group.position.set(x,y,z);root.add(group);
+    return {group,kit:v.kit(group)};
+  }
+  const sticks=[],lever=control('双油门',0,.634,.48),pedals=control('方向脚蹬',-.62,.25,.89);
   const y=.859,z=1.25;
   for(const side of [-1,1]){
     display(side*1.014,y,z,.406,.365,'pfd');
     display(side*.562,y,z,.401,.361,'nav');
     k.box(side*1.15,1.018,1.49,.44,.12,.24,'#495865');
     k.cyl(side*1.22,.889,.28,.117,.15,.117,'#1b252e');
-    k.rod(side*1.22,.931,.28,side*1.19,1.085,.39,.085,'#4b525a');
-    k.ball(side*1.183,1.071,.414,.117,.17,.139,'#242c35');
+    const stick=control('操纵杆',side*1.22,.931,.28);sticks.push(stick.group);
+    stick.kit.rod(0,0,0,-side*.03,.154,.11,.085,'#4b525a');
+    stick.kit.ball(-side*.037,.14,.134,.117,.17,.139,'#242c35');
+    pedals.kit.box(side*.14,0,0,.19,.19,.048,'#84929a');
     k.box(side*1.20,.621,.34,.33,.15,1.14,'#475461');
     k.box(side*1.31,.882,1.24,.175,.216,.31,'#73838b');
     k.box(side*.96,.589,1.151,.08,.105,.054,'#677784');
@@ -138,8 +158,8 @@ export function cockpitModel(v,root,trace){
     k.box(side*.12,.60,.997,.195,.062,.37,'#101f23');
     for(let r=0;r<5;r++)for(let c=0;c<4;c++)k.box(side*.12+(c-1.5)*.038,.636,.88+r*.044,.025,.017,.021,'#758a89');
     k.box(side*.105,.597,.52,.143,.072,.393,'#3d4a56');
-    k.rod(side*.106,.634,.48,side*.106,.835,.39,.038,'#a6afb0');
-    k.rod(side*.158,.835,.39,side*.053,.835,.39,.059,'#202831');
+    lever.kit.rod(side*.106,0,0,side*.106,.201,-.09,.038,'#a6afb0');
+    lever.kit.rod(side*.158,.201,-.09,side*.053,.201,-.09,.059,'#202831');
     k.box(side*.19,.627,.14,.094,.068,.24,'#62747c');
     k.box(side*.198,.677,.19,.066,.045,.089,side>0?'#d7cabb':'#292f37');
   }
@@ -169,6 +189,10 @@ export function cockpitModel(v,root,trace){
   k.box(0,-.08,.476,3.20,.16,2.73,'#5a6571');
   let painted=-1;
   return {paint(p){
+    for(const stick of sticks)stick.rotation.set(-.42*(p.stickY??0),0,-.38*(p.stickX??0));
+    lever.group.rotation.x=.8*(p.thrust??0);
+    pedals.group.rotation.y=-.43*(p.pedal??0);
+    pedals.group.rotation.x=p.footBrake?.24:0;
     if(p.seconds<painted+.142&&p.seconds>=painted)return;
     painted=p.seconds;
     for(const {repaint,draw} of screens)repaint((g,w,h)=>draw(g,w,h,p));

@@ -6,7 +6,7 @@ import {airportCabin} from './airport-cabin.js';
 import {airliner} from './airport-aircraft.js';
 import {hallPeople} from './hub-interior.js';
 import {hubFinish,pivot,hubVehicle,cloud,panel} from './hub-kit.js';
-import {core,front,levels,insideHall,doors,checkHall,onCheckHall,insideDoorAt,xy,rim,walkwayAt,carryOnWalkway} from './terminal-plan.js';
+import {pierBridge,core,front,levels,insideHall,doors,checkHall,onCheckHall,insideDoorAt,xy,rim,walkwayAt,carryOnWalkway} from './terminal-plan.js';
 import {terminalShell,voidRadius,upperEdge} from './terminal-shell.js';
 import {floors,lifts,liftsAt,claims,claimPose,fittings} from './terminal-fitout.js';
 
@@ -32,15 +32,15 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  for(let i=0;i<17;i++)k.box(-441-10*i,.11,241,5.1,.018,.26,cloud);
  for(const s of plan.slots.filter(s=>s.remote))apron.push({s});
  for(const s of gates.filter(s=>!s.remote)){
-  const [x,z]=s.face,a=s.angle,len=s.port?36:54;
+  const [x,z]=s.face,a=s.angle;
   const mount=pivot(T,v.root,'登机廊桥 '+s.gate,x,0,z,a);
   const b=v.kit(mount);
-  const d=len*(s.wide?.47:.59);
-  b.box(-3.91,Y-.16,d*.5,3.45,.39,d,cloud,0,.084);
-  b.finishBox(hubFinish(T,'glass'),-3.91,Y+.97,d*.5,3.24,2.65,d,cloud,0,.084);
-  b.cyl(-3.91,3.01,d,.98,6.1,1.12,'#999fa1');
-  const bridge=pivot(T,mount,'伸缩段',-3.91,Y-d*.084,d);
-  const c=v.kit(bridge);c.box(0,.64,3.85,2.58,2.48,7.77,'#aac2ca',0,.23);
+  const {reach,h,offset,mid,arm,deck,slope,tube,yaw}=pierBridge(s);
+  b.box(offset,deck-.16,reach*.5,3.45,.39,tube,cloud,0,slope);
+  b.finishBox(hubFinish(T,'glass'),offset,deck+1.26,reach*.5,3.09,2.65,tube,cloud,0,slope);
+  b.cyl(offset,h*.5,reach,1.84,h,1.76,'#999fa1');
+  const bridge=pivot(T,mount,'伸缩段',offset,h,reach,yaw);
+  const c=v.kit(bridge);c.box(0,1.16,mid,2.58,2.48,arm,'#aac2ca');
   apron.push({s,bridge});
  }
  const shuttle=hubVehicle({T,materials},v.root,'shuttle',25);

@@ -94,13 +94,21 @@ export function rim(a){
 }
 export const insideHall=(x,z,pad=.54)=>Math.hypot(x,z)<rim(Math.atan2(x,z))-pad;
 export const height=(x,z)=>30.3+17.6*Math.exp(-(x*x+z*z)/7500)+1.47*Math.cos(6*Math.atan2(x,z))*Math.min(1,Math.hypot(x,z)/66)-2.4*Math.min(1,Math.hypot(x,z)/185);
+const standLength=port=>port?36:54;
+// Same visual bridge in both scenes. Stand (x,z) maps to hall (-z,length+x).
+export function pierBridge(s){
+ const length=standLength(s.port),anchor=s.length*.35+11.7,h=s.wide?4.48:3.24;
+ const reach=length-anchor,rise=levels[1]-h;
+ return {length,anchor,h,reach,offset:5,mid:6,arm:12.2,deck:(levels[1]+h)/2,
+  slope:Math.atan2(rise,reach),tube:Math.hypot(reach,rise)+1.83,yaw:-Math.atan2(s.wide?1.25:2.79,11.58)};
+}
 export const wingGates=fingers.flatMap(f=>{
  const row=[];
  for(const side of [-1,0,1]){
   const end=f.length,along=end-31;
   const [x,z]=xy(f.a,side?along:end,side*f.width);
   const angle=side?f.a+side*pi/2:f.i===0||f.i===4?f.a:0;
-  const [X,Z]=xy(angle,side?36:54);
+  const [X,Z]=xy(angle,standLength(side));
   const [A,B]=xy(f.a,side?along:end-6,side*15);
   row.push({wing:f.i,port:side,angle,face:[x,z],stand:[x+X,z+Z],gatePoint:[A,B],label:f.label});
  }

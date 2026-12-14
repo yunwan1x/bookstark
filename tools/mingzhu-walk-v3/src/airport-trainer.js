@@ -97,14 +97,14 @@ function flightUI(airline,passenger,toggle,leave){
     const [x,z]=runway.at(runway.length*.5),dx=x-p.x,dz=z-p.z;
     const km=Math.hypot(dx,dz)*.001;
     write(line,airline.short+(airline.model?' '+airline.model:'')+' · '+(passenger&&mode===0?'乘机观景':['驾驶舱','机外跟随','高空俯瞰'][mode])+'　'+(p.margin<2300?'接近影像边界 · 建议返航':p.state));
-    write(sub,knots(p.speed)+' 节　'+Math.round(p.altitude)+' 米　'+(p.climb>0?'+':'')+p.climb.toFixed(1)+' m/s　推力 '+Math.round(p.thrust*100)+'%');
+    write(sub,knots(p.speed)+' 节　'+Math.round(p.altitude)+' 米　'+(p.climb>0?'+':'')+p.climb.toFixed(1)+' m/s　油门 '+Math.round(p.thrust*100)+'%');
     end.hidden=!(p.ground&&p.speed<.1&&!p.thrust&&!p.lastLanding);
     if(!end.hidden)write(end,'改用 '+(p.end===32?14:32)+' 号跑道');
     write(nav,(p.ground?p.end+' 跑道 · 剩余 '+Math.round(p.remaining)+' 米':'航向 '+degrees(p.heading)+(km>1.6?'　骆岗 '+degrees(Math.atan2(dx,dz))+' / '+km.toFixed(1)+' km':'　跑道 32 / 14'))+
      (passenger?'':'　轮'+(p.gear?'↓':'↑')+'  襟翼 '+p.flap));
     const roll=knots(p.rotationSpeed);
     const tip=p.lastLanding?.hard?'按 R 重置回跑道':p.ground&&!p.lastLanding?'按住 W 加速，'+roll+' 节按 ↓ 抬头':
-      p.clearance<70&&p.climb<0?'G 放起落架，轻拉机头减缓下降':p.ground?'S 收油门，空格刹车':'W/S 油门　↓/↑ 俯仰　A/D 倾斜　Q/E 方向';
+      p.clearance<70&&p.climb<0?(p.gear?'模拟下降 · 留意姿态':'模拟下降 · G 切换起落架'):p.ground?'S 收油门，空格刹车':'W/S 油门　↓/↑ 俯仰　A/D 倾斜　Q/E 方向';
     write(hint,passenger?'拖动画面环视窗外':coarse?(p.ground&&!p.lastLanding?'按住油门＋，'+roll+' 节后按抬头':'拖动环视 · 视角键切换俯瞰'):tip+'\nB 驻车　G 轮　H 襟翼　V 视角　R 重置');
   },dispose(){held.clear();panel.remove();document.body.classList.remove('airport-flying');}};
 }
@@ -120,7 +120,7 @@ export function airportTrainer(T,materials,entry,map,airline,passenger,leave) {
   const foreground=new T.Scene(),eyes=v.camera.clone();
   foreground.add(v.sky.clone(),v.key.clone());
   motion.add(cockpit,aircraft);aircraft.position.set(0,-3.20,passenger?-5.9:0);
-  const panels=passenger?null:cockpitModel(v,cockpit,map.runway);
+  const panels=passenger?null:cockpitModel(v,cockpit,map.runway,airline);
   if(passenger)passengerWindow(v,cockpit,airline);
   airliner(T,materials,aircraft,airline,false);
   if(airline.scale)aircraft.scale.set(...airline.scale);
@@ -173,7 +173,7 @@ export function airportTrainer(T,materials,entry,map,airline,passenger,leave) {
     frame(renderer,aspect,keys,dt,time){
       const pressed=new Set([...keys,...ui.held]);
       sim.step(dt,flightControls(pressed));
-      const p=sim.p;city.update(p,time);panels?.paint(p);ui.paint(p,mode,runway);
+      const p=sim.p;city.update(p,time);if(!mode)panels?.paint(p);ui.paint(p,mode,runway);
       motion.position.set(p.x,p.altitude+city.datum(p.x,p.z)+3.32,p.z);motion.rotation.set(-p.pitch,p.heading,-p.bank,'YXZ');motion.updateMatrixWorld();
       gear.visible=(!passenger||mode!==0)&&p.gearTravel>.053;
       gear.position.y=2.33*(1-p.gearTravel);gear.scale.y=.27+.73*p.gearTravel;

@@ -32,7 +32,7 @@ export function airportFlight(runway,end=14,passenger=false,surface=()=>0){
     runway.at(direction===1?390:runway.length-390,0),
   ];
   const initial={x,z,heading,end,remaining:runway.length-67,speed:0,pitch:0,bank:0,altitude:0,climb:0,thrust:0,power:0,
-    clearance:0,stall:false,rotationSpeed:takeoffSpeed,gear:true,gearTravel:1,flap:1,brake:!passenger,ground:true,state:'停机刹车',lastLanding:null,seconds:0};
+    stickX:0,stickY:0,pedal:0,footBrake:false,clearance:0,stall:false,rotationSpeed:takeoffSpeed,gear:true,gearTravel:1,flap:1,brake:!passenger,ground:true,state:'停机刹车',lastLanding:null,seconds:0};
   const p={...initial};
   let returning=false,orbit=0;
   function reset(){Object.assign(p,initial);returning=false;orbit=0;}
@@ -45,6 +45,11 @@ export function airportFlight(runway,end=14,passenger=false,surface=()=>0){
   }
   function step(dt,control={}){
     dt=clamp(dt,0,.064);
+    if(passenger||p.lastLanding?.hard)control={};
+    p.stickX=damp(p.stickX,clamp(control.bank??0,-1,1),13,dt);
+    p.stickY=damp(p.stickY,clamp(control.pitch??0,-1,1),13,dt);
+    p.pedal=damp(p.pedal,clamp(control.rudder??0,-1,1),13,dt);
+    p.footBrake=!!control.brake&&p.ground;
     p.seconds+=dt;
     p.gearTravel=damp(p.gearTravel,p.gear?1:0,1.18,dt);
     if(p.lastLanding?.hard){p.state=p.lastLanding.note;p.speed=damp(p.speed,0,3.1,dt);return;}
@@ -93,7 +98,8 @@ export function airportFlight(runway,end=14,passenger=false,surface=()=>0){
     const motion=Math.cos(p.pitch)*p.speed*dt;
     p.x+=Math.sin(p.heading)*motion;
     p.z+=Math.cos(p.heading)*motion;
-    const [position]=runway.locate(p.x,p.z);
+    const [position,cross]=runway.locate(p.x,p.z);
+    const paved=position>=0&&position<=runway.length&&Math.abs(cross)<runwayHalfWidth;
     p.remaining=clamp(Math.cos(p.heading-runway.yaw)>0?runway.length-position:position,0,runway.length);
     // Auto-trim at cruise. Banking increases the stall speed, and a climb
     // spends kinetic energy instead of adding speed at a fixed rate.
@@ -103,21 +109,20 @@ export function airportFlight(runway,end=14,passenger=false,surface=()=>0){
     const terrain=surface(p.x,p.z);
     if(p.ground)p.altitude=terrain;
     p.stall=!p.ground&&p.speed<stallSpeed;
-    if(p.ground&&p.pitch>.056&&p.speed>=rotationSpeed){p.ground=false;p.altitude+=.025;p.lastLanding=null;}
+    if(p.ground&&paved&&p.pitch>.056&&p.speed>=rotationSpeed){p.ground=false;p.altitude+=.025;p.lastLanding=null;}
     if(!p.ground){
       p.climb=damp(p.climb,targetClimb,1.45,dt);
       p.altitude+=p.climb*dt;
       if(p.altitude<=terrain){
-        const [distance,offset]=runway.locate(p.x,p.z);
-        const paved=distance>=0&&distance<=runway.length&&Math.abs(offset)<runwayHalfWidth;
         const hard=!paved||p.climb< -6.5||p.gearTravel<.90||Math.abs(p.bank)>.24||Math.abs(p.pitch)>.165;
         p.lastLanding={hard,paved,sink:-p.climb,note:!paved?'场外接地 · 请重置':hard?'着陆过重 · 请重置':'跑道着陆 · 收油减速'};
         p.altitude=terrain;p.climb=0;p.ground=true;p.stall=false;
+        if(!hard)p.gear=true;
         if(hard){p.thrust=0;p.power=0;p.brake=true;}
       }
     }
     p.clearance=p.altitude-terrain;
-    if(p.ground&&(!onRunway&&p.speed>5||terrain>4)&&!p.lastLanding?.hard){
+    if(p.ground&&(!paved&&p.speed>5||terrain>4)&&!p.lastLanding?.hard){
       p.lastLanding={hard:true,paved:false,note:'偏离跑道 · 请重置'};
       p.thrust=p.power=0;p.brake=true;
     }
