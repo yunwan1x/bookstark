@@ -14,6 +14,10 @@ const path = require('node:path');
     const url = new URL(req.url, 'http://localhost');
     if (mode === 'offline') { req.socket.destroy(); return; }
     requests.push(url.pathname);
+    // Only these synthetic pages opt in to shared offline copies.
+    if (['/', '/home', '/shares', '/notes', '/books', '/api/home'].includes(url.pathname)) {
+      res.setHeader('Cache-Control', 'public, max-age=600');
+    }
     if (url.pathname === '/' || url.pathname === '/home' || url.pathname === '/cold-page') {
       if (mode === 'stalled-body') {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -32,7 +36,7 @@ const path = require('node:path');
       if (mode === 'slow') { const timer = setTimeout(() => res.end('too late'), 15000); res.on('close', () => clearTimeout(timer)); return; }
       if (mode === 'error') { res.writeHead(503); res.end('server error'); return; }
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      const heading = mode === 'updated' ? 'Updated dashboard' : 'Personal dashboard';
+      const heading = mode === 'updated' ? 'Updated dashboard' : 'Public dummy dashboard';
       res.end(`<!doctype html><meta charset="utf-8"><h1>${heading}</h1><script src="/static/js/sw-register.js"></script>`);
       return;
     }
@@ -47,6 +51,7 @@ const path = require('node:path');
       return;
     }
     if (url.pathname === '/notes' || url.pathname === '/books') {
+      if (url.pathname === '/books' && mode === 'private-books') res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.end(`<!doctype html><meta charset="utf-8"><h1>Page ${url.pathname}${url.search}</h1><script src="/static/js/sw-register.js"></script>`);
       return;
@@ -84,7 +89,7 @@ const path = require('node:path');
 
     // Warm online visits populate DYNAMIC_CACHE for /, /home, /shares (full page only), /notes?tab=tasks, /books, /api/home
     await page.reload();
-    assert.equal(await page.locator('h1').textContent(), 'Personal dashboard');
+    assert.equal(await page.locator('h1').textContent(), 'Public dummy dashboard');
     await page.evaluate(() => fetch('/api/home'));
     await page.goto(origin + '/shares');
     assert.equal(await page.locator('h1').textContent(), 'Plaza full page');
@@ -122,7 +127,7 @@ const path = require('node:path');
     mode = 'offline';
     await context.setOffline(true);
     await page.goto(origin + '/');
-    assert.equal(await page.locator('h1').textContent(), 'Personal dashboard', 'offline start_url / shows cached dashboard');
+    assert.equal(await page.locator('h1').textContent(), 'Public dummy dashboard', 'offline start_url / shows cached dashboard');
     const cachedHomeApi = await page.evaluate(() => fetch('/api/home').then(r => r.json()));
     assert.equal(cachedHomeApi.source, 'home', 'offline /api/home falls back to cache');
     await page.goto(origin + '/shares');
@@ -144,11 +149,11 @@ const path = require('node:path');
       const start = performance.now();
       await page.goto(origin + '/', {timeout: 4500});
       assert.ok(performance.now() - start >= 2900, `${weakNetwork}: fallback must allow about 3 seconds`);
-      assert.equal(await page.locator('h1').textContent(), 'Personal dashboard', weakNetwork);
+      assert.equal(await page.locator('h1').textContent(), 'Public dummy dashboard', weakNetwork);
     }
     mode = 'error';
     await page.goto(origin + '/');
-    assert.equal(await page.locator('h1').textContent(), 'Personal dashboard', '503 falls back to cached dashboard');
+    assert.equal(await page.locator('h1').textContent(), 'Public dummy dashboard', '503 falls back to cached dashboard');
     mode = 'updated';
     await page.reload();
     assert.equal(await page.locator('h1').textContent(), 'Updated dashboard', 'fast network displays fresh HTML');
@@ -166,6 +171,17 @@ const path = require('node:path');
     assert.equal(summaries[0].source, 'home', 'stalled summary falls back to cache when available');
     assert.equal(summaries[1], 503, 'stalled no-store summary returns a bounded failure');
     summaryBodyStalled = false;
+
+    // The same URL may become private later. Purge the earlier public variant
+    // rather than serving it as an offline copy of the new private response.
+    mode = 'private-books';
+    await page.goto(origin + '/books');
+    assert.equal(await page.locator('h1').textContent(), 'Page /books');
+    await page.waitForFunction(async () => !(await caches.match('/books')));
+    await context.setOffline(true);
+    await page.goto(origin + '/books');
+    await page.getByRole('heading', {name: '暂时无法连接 BookStark'}).waitFor();
+    await context.setOffline(false);
 
     // Clearing page cache (logout/login) wipes cached HTML so offline shows offline.html (no cross-account leak!)
     mode = 'online';

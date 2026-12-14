@@ -162,22 +162,18 @@ func PublicFeedPage(c *gin.Context) {
 				notes[item.ShareIdentify] = detail
 			}
 		}
-		if memberID <= 0 {
+		if memberID <= 0 || !checkOwnership(c, item.OwnerID) {
 			continue
 		}
-		if item.ShareType == "blog" {
-			var ownerID int64
-			if err := models.DB.QueryRow("SELECT member_id FROM md_blogs WHERE blog_id=?", item.TargetID).Scan(&ownerID); err == nil && checkOwnership(c, ownerID) {
-				tab := "articles"
-				if item.BlogType == "note" {
-					tab = "notes"
-				}
-				management[item.ShareIdentify] = &publicFeedManagement{EditURL: "/notes?tab=" + tab + "&id=" + strconv.FormatInt(item.TargetID, 10)}
+		switch item.ShareType {
+		case "blog":
+			tab := "articles"
+			if item.BlogType == "note" {
+				tab = "notes"
 			}
-		} else if item.ShareType == "book" {
-			if book, err := models.GetBookByID(item.TargetID); err == nil && checkOwnership(c, book.MemberID) {
-				management[item.ShareIdentify] = &publicFeedManagement{EditURL: "/books/" + url.PathEscape(book.Identify) + "/edit"}
-			}
+			management[item.ShareIdentify] = &publicFeedManagement{EditURL: "/notes?tab=" + tab + "&id=" + strconv.FormatInt(item.TargetID, 10)}
+		case "book":
+			management[item.ShareIdentify] = &publicFeedManagement{EditURL: "/books/" + url.PathEscape(item.BookIdentify) + "/edit"}
 		}
 	}
 	data["Management"] = management

@@ -317,3 +317,76 @@ func TestPublicFeedFragmentPrivacyAndCache(t *testing.T) {
 		}
 	}
 }
+
+// The sharer isn't necessarily the editor. Avoid per-card DB work.
+func TestPublicFeedManagementBatch(t *testing.T) {
+	router, admin := initAssetControllerTest(t)
+	account := func(name string) (int64, string) {
+		m := &models.Member{Account: name, Email: name + "@example.test", Password: "fixture-only", Role: 1, Status: 1, CreateTime: time.Now()}
+		if err := m.Insert(); err != nil {
+			t.Fatal(err)
+		}
+		tok, err := middleware.GenerateToken(m.MemberID, m.Account, m.Role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.MemberID, tok
+	}
+	ownerID, owner := account("feed-owner")
+	sharerID, sharer := account("feed-sharer")
+	for i := 0; i < 15; i++ {
+		key := "batchcard" + strconv.Itoa(i) + "end"
+		b := &models.Book{BookName: key, Identify: "edit-only-" + key, MemberID: ownerID, CreateTime: time.Now()}
+		if err := b.Insert(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := models.CreateShare("book", b.BookID, sharerID, ""); err != nil {
+			t.Fatal(err)
+		}
+		a := &models.Blog{BlogTitle: key, BlogIdentify: "article-" + key, MemberID: ownerID, BlogType: "article", BlogContent: "body", Visibility: 1}
+		if err := a.Insert(); err != nil {
+			t.Fatal(err)
+		}
+		if i%2 == 0 {
+			if _, err := models.CreateShare("blog", a.BlogID, sharerID, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Zero idle connections: each standalone DB operation returns a connection.
+	// Allow noise from the async visit-log flusher. This is not a latency test.
+	models.DB.SetMaxIdleConns(0)
+	defer models.DB.SetMaxIdleConns(5)
+	for _, kind := range []string{"article", "book"} {
+		check := func(token, keyword string, want int) int64 {
+			before := models.DB.Stats().MaxIdleClosed
+			w := adminAssetRequest(router, token, "GET", "/shares?type="+kind+"&keyword="+keyword, nil)
+			n := models.DB.Stats().MaxIdleClosed - before
+			if got := strings.Count(w.Body.String(), `data-public-action="unpublish"`); w.Code != 200 || got != want {
+				t.Fatalf("%s status=%d controls=%d want=%d", kind, w.Code, got, want)
+			}
+			if kind == "book" && strings.Contains(w.Body.String(), "/books/edit-only-batchcard0end/edit") != (want > 0) {
+				t.Fatal("book edit link mismatch")
+			}
+			return n
+		}
+		small := check(owner, "batchcard0end", 1)
+		full := check(owner, "batchcard", 15)
+		t.Logf("%s DB returns 1 row: %d, 15 rows: %d", kind, small, full)
+		if full > small+4 {
+			t.Errorf("%s: per-card queries appeared", kind)
+		}
+		check("", "batchcard", 0)
+		check(sharer, "batchcard", 0)
+		check(admin, "batchcard", 15)
+	}
+	w := adminAssetRequest(router, "", "GET", "/api/shares?type=book&keyword=batchcard", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "batchcard") {
+		t.Fatal("missing public list")
+	}
+	for _, key := range []string{"edit-only-", "OwnerID", "owner_id", "BookIdentify", "book_identify"} {
+		if strings.Contains(w.Body.String(), key) {
+			t.Fatal("management-only key in public JSON", key)
+		}
+	}
+}

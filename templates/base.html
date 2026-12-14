@@ -36,29 +36,85 @@
  * Use @media (max-width: 640px) / (min-width: 640px) for sm in custom CSS
  * Use @media (max-width: 768px) / (min-width: 768px) for md in custom CSS
  */
-.nav-link { border-bottom: 2px solid transparent; color: var(--color-text-muted); transition: color 0.15s ease; }
-.nav-link:hover { color: var(--color-text); }
-.nav-link.active { border-bottom-color: var(--color-primary); color: var(--color-primary); }
+.header-brand {
+    display: inline-flex; align-items: center; flex-shrink: 0; gap: 7px;
+    height: 34px; margin-right: clamp(14px, 2vw, 32px);
+    text-decoration: none; color: var(--color-text);
+}
+.header-brand .brand-mark { color: var(--color-primary); width: 24px; height: 24px; }
+.logo-text { font-size: 18px; font-weight: 700; letter-spacing: -.045em; line-height: 1; }
+[data-theme-style="light"] .logo-text {
+    font: 700 21px/1 Georgia, "Times New Roman", serif;
+    letter-spacing: -.045em;
+}
+@media (forced-colors: none) {
+    [data-theme-style="light"] .header-brand .logo-text {
+        background: linear-gradient(180deg, var(--logo-grad-start), var(--logo-grad-end));
+        -webkit-background-clip: text; background-clip: text;
+        -webkit-text-fill-color: transparent;
+        filter: drop-shadow(0 2px 4px var(--logo-shadow-color));
+    }
+}
+#main-nav { align-items: center; margin-right: auto; }
+.nav-link {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 32px; padding: 0 10px; gap: 6px; white-space: nowrap;
+    color: var(--color-gray-600); border-radius: var(--radius-md);
+    font-weight: 500; transition: background-color .15s ease, color .15s ease;
+}
+.nav-link:hover, .nav-link[aria-expanded="true"] { background: var(--color-bg-hover); color: var(--color-text); }
+.nav-link.active { background: var(--color-primary-bg); color: var(--color-primary); font-weight: 650; }
 .header-home-link { display: none; }
-@media (max-width: 1024px) { .header-plaza-link .nav-text { display: none; } header .logo-text { margin-right: var(--spacing-sm) !important; } }
-@media (min-width: 640px) { .header-home-link { display: inline-block; } }
+@media (min-width: 641px) { .header-home-link { display: inline-flex; } }
 .header-nav-group { position: relative; display: inline-flex; align-items: center; }
-.header-nav-trigger { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; cursor: pointer; white-space: nowrap; }
-.header-nav-trigger .fa-chevron-down { font-size: 10px; margin-left: 1px; transition: transform 0.15s ease; }
+.header-nav-trigger { cursor: pointer; }
+.header-nav-trigger .fa-chevron-down { font-size: 9px; opacity: .75; transition: transform .15s ease; }
 .header-nav-trigger[aria-expanded="true"] .fa-chevron-down { transform: rotate(180deg); }
-.header-cmdk-hint { display: none; align-items: center; gap: 6px; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 12px; background: transparent; border-top: 0; border-right: 0; border-bottom: 0; cursor: pointer; opacity: 0.72; transition: opacity 0.15s ease, color 0.15s ease; }
-.header-cmdk-hint:hover { opacity: 1; color: var(--color-text-secondary); }
-.header-cmdk-hint kbd { border: 1px solid var(--color-border); border-bottom-width: 2px; border-radius: var(--radius-sm); padding: 0 5px; background: var(--color-bg-hover); color: var(--color-text-secondary); font-size: 11px; line-height: 18px; font-weight: 600; }
+.header-cmdk-hint {
+    display: none; align-items: center; gap: 9px; margin-inline: 8px; padding: 4px 7px 4px 10px;
+    color: var(--color-text-secondary); font-size: 12px; white-space: nowrap;
+    background: var(--color-bg-card); border: 1px solid var(--color-border);
+    border-radius: var(--radius-md); cursor: pointer;
+}
+.header-cmdk-hint:hover { color: var(--color-primary); border-color: var(--color-border-hover); }
+.header-cmdk-hint kbd {
+    order: 1; border-radius: var(--radius-sm); padding: 0 5px;
+    background: var(--color-gray-100); color: var(--color-text-secondary);
+    font: 600 11px/19px system-ui, sans-serif;
+}
 @media (min-width: 1024px) { .header-cmdk-hint { display: inline-flex; } }
-.header-dropdown { position: absolute; top: 100%; left: 0; padding-top: 4px; z-index: 50; min-width: 150px; }
+.header-dropdown { position: absolute; top: 100%; left: 0; padding-top: 4px; z-index: 50; min-width: 168px; }
 .header-dropdown.align-right { left: auto; right: 0; }
-.header-dropdown-panel { background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: 0 4px 12px rgba(0,0,0,0.15); padding: 4px 0; }
-.header-menu-item { display: block; padding: 6px 12px; font-size: 13px; color: var(--color-text-secondary); transition: background 0.15s ease; }
-.header-menu-item:hover { background: var(--color-bg-hover); }
+.header-dropdown-panel {
+    background: var(--color-bg-card); border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg); box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    padding: 5px; max-height: calc(100dvh - 62px); overflow-y: auto;
+}
+#user-menu-dropdown .header-dropdown-panel { width: max-content; min-width: 168px; max-width: calc(100vw - 24px); }
+.header-menu-item { display: block; padding: 8px 11px; font-size: 13px; border-radius: var(--radius-sm); color: var(--color-text-secondary); transition: background .15s ease; }
+.header-menu-item:hover { background: var(--color-bg-hover); color: var(--color-text); }
 .header-menu-item.disabled { color: var(--color-gray-400); cursor: default; pointer-events: none; }
 .header-menu-note { display: block; padding: 2px 12px 6px; font-size: 11px; color: var(--color-text-muted); }
-.nav-icon { margin-right: 4px; font-size: 14px; vertical-align: -1px; }
-.menu-icon { font-size: 14px; vertical-align: -1px; margin-right: 6px; }
+.nav-icon { font-size: 13px; }
+.menu-icon { width: 16px; font-size: 13px; text-align: center; vertical-align: -1px; margin-right: 9px; }
+.header-login-link {
+    padding: 5px 13px; border-radius: var(--radius-md); white-space: nowrap;
+    font-weight: 600; background: var(--color-primary); color: var(--color-on-primary);
+}
+.header-login-link:hover { background: var(--color-primary-hover); }
+#user-menu-trigger { gap: 6px; }
+#user-menu-trigger > span {
+    overflow: hidden; max-width: min(13vw, 180px);
+    text-overflow: ellipsis; white-space: nowrap;
+}
+#user-menu-trigger[aria-expanded="true"] { color: var(--color-primary); }
+#user-menu-trigger > div { flex: none; }
+header .search-trigger.ml-auto, header .header-lang-switcher.ml-auto { margin-left: 4px; }
+header .header-menu-item:focus-visible { outline-offset: -2px; }
+@media (min-width: 1025px) and (max-width: 1120px) {
+    .header-cmdk-hint > span { display: none; }
+    #user-menu-trigger > span { max-width: 100px; }
+}
 html, body, * { scrollbar-width: thin; }
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 3px; }
@@ -86,46 +142,58 @@ header.search-expanded .header-create-wrapper { display: none !important; }
 header.search-expanded .header-search-bar { display: flex; }
 .header-search-bar input { flex: 1; border: none; outline: none; font-size: 14px; color: var(--color-gray-800); background: transparent; padding: 4px 0; }
 .header-search-bar input::placeholder { color: var(--color-gray-400); }
-	.header-search-bar input:focus-visible { outline: none; }
+.header-search-bar input:focus-visible { outline: none; }
 .header-close-search { width: 28px; height: 28px; border: none; background: none; cursor: pointer; color: var(--color-gray-400); font-size: 14px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-md); transition: background 0.15s ease, color 0.15s ease; flex-shrink: 0; }
 .header-close-search:hover { background: var(--color-gray-100); color: var(--color-gray-600); }
-.logo-text { margin-right: 12px; font-size: 16px; font-weight: 700; letter-spacing: -0.5px; background: linear-gradient(180deg, var(--logo-grad-start), var(--logo-grad-end)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 4px var(--logo-shadow-color)); }
 .header-menu-item.active { color: var(--color-primary); background: var(--color-primary-bg); font-weight: 600; }
-	@media (max-width: 640px) { .nav-text { display: inline; } .nav-icon { margin-right: 3px !important; } header { touch-action: pan-y; } #main-nav { overflow: visible; flex-shrink: 1; min-width: 0; touch-action: pan-y; } #main-nav .nav-link { white-space: nowrap; } .nav-link { padding-left: 7px !important; padding-right: 7px !important; } .header-nav-trigger .fa-chevron-down { display: none; } html { overscroll-behavior-x: none; } }
-	@media (max-width: 640px) { header { min-height: 48px; height: auto !important; } .search-trigger { width: 40px; height: 40px; } .header-close-search { width: 40px; height: 40px; } #user-menu-trigger { min-height: 40px; } .header-lang-switcher, .header-theme-toggle { display: none !important; } .header-login-link { margin-left: auto; } .header-dropdown { position: fixed; top: 48px; left: 8px; right: 8px; min-width: 0; } .header-dropdown.align-right { left: 8px; right: 8px; } .header-dropdown-panel { border-radius: var(--radius-lg); } .header-menu-item { padding: 10px 12px; font-size: 14px; } }
-.page-sticky-header { position: sticky; top: 40px; z-index: 10; background: transparent; border-bottom: 1px solid transparent; box-shadow: none; margin-bottom: 16px; transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
-/* English menu names are longer; keep shared mobile navigation on one row. */
-@media (max-width: 640px) {
-    html[lang="en"] .header-nav-trigger .nav-text { display: none; }
-    html[lang="en"] .header-nav-trigger { min-width: 40px; min-height: 40px; justify-content: center; }
-    html[lang="en"] .header-nav-trigger .nav-icon { margin-right: 0 !important; }
+/* Prioritize labelled actions on phones. On the narrowest widths the
+   brand mark, signed-in avatar and long English labels compact first. */
+@media (max-width: 1024px) {
+    .header-brand { margin-right: var(--spacing-sm); }
+    .nav-link { gap: 5px; padding-inline: 8px; }
+    #user-menu-trigger > span { display: none; }
+    .header-plaza-link .nav-text { display: none; }
 }
+@media (min-width: 641px) and (max-width: 850px) {
+    .header-brand .logo-text { display: none; }
+    html[lang="en"] .header-nav-trigger .nav-icon, .header-nav-trigger .fa-chevron-down { display: none; }
+    .nav-link { padding-inline: 7px; }
+}
+@media (max-width: 640px) { header { min-height: 48px; }
+    html { overscroll-behavior-x: none; }
+    header[data-swipe-nav] { height: auto; padding-inline: 8px; touch-action: pan-y; }
+    .header-brand { height: 40px; margin-right: 6px; }
+    .header-brand .brand-mark { width: 22px; height: 22px; }
+    .header-brand.member { justify-content: center; min-width: 30px; }
+    .header-brand.member .logo-text { display: none; }
+    #main-nav { overflow: visible; flex-shrink: 1; min-width: 0; gap: 1px; touch-action: pan-y; }
+    .nav-link { min-height: 40px; gap: 4px; padding-inline: 6px; }
+    .header-plaza-link { min-width: 36px; }
+    .header-nav-trigger .fa-chevron-down, #user-menu-arrow { display: none; }
+    .search-trigger, .header-close-search { width: 40px; height: 40px; }
+    #user-menu-trigger { min-height: 40px; padding-inline: 6px; }
+    .header-lang-switcher, .header-theme-toggle { display: none !important; }
+    .header-login-link { margin-left: auto; }
+    .header-dropdown { position: fixed; top: 48px; left: 8px; right: 8px; min-width: 0; }
+    .header-dropdown.align-right { left: 8px; right: 8px; }
+    .header-menu-item { padding: 11px 12px; font-size: 14px; }
+    html[lang="en"] .header-nav-trigger .nav-text { display: none; }
+    html[lang="en"] .header-nav-trigger { min-width: 40px; }
+    .header-search-bar input { font-size: 16px; }
+}
+@media (max-width: 359px) {
+    .header-brand .logo-text, html:not([lang="en"]) .header-nav-trigger .nav-icon { display: none; }
+    .nav-link { padding-inline: 6px; }
+}
+.page-sticky-header { position: sticky; top: 40px; z-index: 10; background: transparent; border-bottom: 1px solid transparent; box-shadow: none; margin-bottom: 16px; transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
 .page-sticky-header.is-stuck { background: var(--color-bg); border-bottom: 1px solid var(--color-border); box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04); }
 @media (max-width: 640px) { .page-sticky-header { top: 48px; } }
 /* 页面标题统一样式 */
-.page-title { font-size: 18px; font-weight: 600; color: var(--color-gray-800); line-height: 1.4; }
+.page-title { font-size: clamp(20px, 1.6vw, 24px); font-weight: 700; color: var(--color-text); line-height: 1.35; letter-spacing: -.02em; }
 
-/* 列表项交错进入动画 */
-@keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-.list-row, .bm-row {
-    animation: fadeInUp 0.2s ease-out both;
-}
-.list-row:nth-child(1), .bm-row:nth-child(1) { animation-delay: 0ms; }
-.list-row:nth-child(2), .bm-row:nth-child(2) { animation-delay: 30ms; }
-.list-row:nth-child(3), .bm-row:nth-child(3) { animation-delay: 60ms; }
-.list-row:nth-child(4), .bm-row:nth-child(4) { animation-delay: 90ms; }
-.list-row:nth-child(5), .bm-row:nth-child(5) { animation-delay: 120ms; }
-.list-row:nth-child(n+6), .bm-row:nth-child(n+6) { animation-delay: 150ms; }
-
-/* 按钮交互反馈 */
+/* Keep rows stable as results load. Feedback belongs on active controls. */
 button, .page-btn, a.bg-blue-600 {
-    transition: transform 0.1s ease, box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
-}
-button:active:not(:disabled), .page-btn:active:not(:disabled) {
-    transform: scale(0.97);
+    transition: box-shadow .15s ease, background-color .15s ease, border-color .15s ease, color .15s ease;
 }
 
 /* Toast 滑入动画 */
@@ -152,15 +220,26 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
 </style>
 {{end}}
 
+{{define "brand-mark"}}
+<svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+    <path d="M2 4.5c3.4-.2 6.3.5 9 2.2v14c-2.7-1.7-5.6-2.4-9-2.2z"/>
+    <path d="M13 6.7A15 15 0 0 1 22 4.5v14c-3.4-.2-6.3.5-9 2.2z"/>
+    <path d="M16 4.2h3.4v8.4l-1.7-1.2-1.7 2z" fill="var(--color-bg-card)"/>
+</svg>
+{{end}}
+
 {{define "header"}}
 <header class="{{if eq .Nav "shares"}}public-header {{end}}h-10 flex items-center px-3 sm:px-4 text-sm shrink-0" data-swipe-nav data-swipe-item="[data-nav-idx][href]" data-swipe-index="data-nav-idx" data-swipe-mode="href" data-swipe-ignore="input,textarea,select,#user-menu-trigger,#searchTrigger,#themeToggle,#langToggle,#headerCloseSearch,#headerCreateTrigger,[data-header-menu-trigger]" style="position:sticky;top:0;z-index:20;background:var(--color-bg-card);border-bottom:1px solid var(--color-border)">
-    <a href="/" class="logo-text py-2 sm:mr-6 hidden sm:inline">BookStark</a>
+    <a href="/" class="header-brand{{if .Account}} member{{end}}" aria-label="BookStark">
+        {{template "brand-mark" .}}
+        <span class="logo-text">BookStark</span>
+    </a>
     <nav class="flex gap-1" id="main-nav">
-        {{if .Account}}<a href="/home" class="nav-link header-home-link px-2 py-2.5 font-semibold {{if eq .Nav "home"}}active{{end}}"><i class="fa-solid fa-house nav-icon" aria-hidden="true"></i><span class="nav-text">{{call .T "home.nav"}}</span></a>{{end}}
+        {{if .Account}}<a href="/home" class="nav-link header-home-link {{if eq .Nav "home"}}active{{end}}"{{if eq .Nav "home"}} aria-current="page"{{end}} aria-label="{{call .T "home.nav"}}"><i class="fa-solid fa-house nav-icon" aria-hidden="true"></i><span class="nav-text">{{call .T "home.nav"}}</span></a>{{end}}
         {{if .Account}}
         <div class="header-nav-group">
-            <a href="/notes" class="nav-link header-nav-trigger px-2 py-2.5 font-semibold {{if or (eq .Nav "notes") (eq .Nav "tasks")}}active{{end}}" data-nav-idx="0" data-header-menu-trigger data-header-menu-id="header-knowledge-menu" aria-label="{{call .T "nav.knowledge"}}" aria-haspopup="menu" aria-expanded="false">
-                <i class="fa-solid fa-layer-group nav-icon"></i><span class="nav-text">{{call .T "nav.knowledge"}}</span><i class="fa-solid fa-chevron-down"></i>
+            <a href="/notes" class="nav-link header-nav-trigger {{if or (eq .Nav "notes") (eq .Nav "tasks")}}active{{end}}"{{if or (eq .Nav "notes") (eq .Nav "tasks")}} aria-current="page"{{end}} data-nav-idx="0" data-header-menu-trigger data-header-menu-id="header-knowledge-menu" aria-label="{{call .T "nav.knowledge"}}" aria-haspopup="menu" aria-expanded="false">
+                <i class="fa-solid fa-layer-group nav-icon"></i><span class="nav-text">{{call .T "nav.knowledge"}}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </a>
             <div id="header-knowledge-menu" class="header-dropdown hidden" role="menu">
                 <div class="header-dropdown-panel">
@@ -172,8 +251,8 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
         </div>
         {{end}}
         <div class="header-nav-group">
-            <a href="{{if .Account}}/topics{{else}}/bookmarks{{end}}" class="nav-link header-nav-trigger px-2 py-2.5 font-semibold {{if or (eq .Nav "topics") (eq .Nav "labels") (eq .Nav "bookmarks")}}active{{end}}" data-nav-idx="1" data-header-menu-trigger data-header-menu-id="header-collections-menu" aria-label="{{call .T "nav.collections"}}" aria-haspopup="menu" aria-expanded="false">
-                <i class="fa-solid fa-box-archive nav-icon"></i><span class="nav-text">{{call .T "nav.collections"}}</span><i class="fa-solid fa-chevron-down"></i>
+            <a href="{{if .Account}}/topics{{else}}/bookmarks{{end}}" class="nav-link header-nav-trigger {{if or (eq .Nav "topics") (eq .Nav "labels") (eq .Nav "bookmarks")}}active{{end}}"{{if or (eq .Nav "topics") (eq .Nav "labels") (eq .Nav "bookmarks")}} aria-current="page"{{end}} data-nav-idx="1" data-header-menu-trigger data-header-menu-id="header-collections-menu" aria-label="{{call .T "nav.collections"}}" aria-haspopup="menu" aria-expanded="false">
+                <i class="fa-solid fa-box-archive nav-icon"></i><span class="nav-text">{{call .T "nav.collections"}}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </a>
             <div id="header-collections-menu" class="header-dropdown hidden" role="menu">
                 <div class="header-dropdown-panel">
@@ -185,8 +264,8 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
         </div>
         {{if .Account}}
         <div class="header-nav-group">
-            <a href="/books" class="nav-link header-nav-trigger px-2 py-2.5 font-semibold {{if or (eq .Nav "books") (eq .Nav "assets")}}active{{end}}" data-nav-idx="2" data-header-menu-trigger data-header-menu-id="header-assets-menu" aria-label="{{call .T "nav.assets"}}" aria-haspopup="menu" aria-expanded="false">
-                <i class="fa-solid fa-server nav-icon"></i><span class="nav-text">{{call .T "nav.assets"}}</span><i class="fa-solid fa-chevron-down"></i>
+            <a href="/books" class="nav-link header-nav-trigger {{if or (eq .Nav "books") (eq .Nav "assets")}}active{{end}}"{{if or (eq .Nav "books") (eq .Nav "assets")}} aria-current="page"{{end}} data-nav-idx="2" data-header-menu-trigger data-header-menu-id="header-assets-menu" aria-label="{{call .T "nav.assets"}}" aria-haspopup="menu" aria-expanded="false">
+                <i class="fa-solid fa-server nav-icon"></i><span class="nav-text">{{call .T "nav.assets"}}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </a>
             <div id="header-assets-menu" class="header-dropdown hidden" role="menu">
                 <div class="header-dropdown-panel">
@@ -196,7 +275,7 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
             </div>
         </div>
         {{end}}
-        <a href="/shares" class="nav-link header-plaza-link px-2 py-2.5 font-semibold {{if eq .Nav "shares"}}active{{end}}" data-nav-idx="3" aria-label="{{call .T "nav.shares"}}" title="{{call .T "nav.shares"}}"><i class="fa-solid fa-users nav-icon" aria-hidden="true"></i><span class="nav-text">{{call .T "nav.shares"}}</span></a>
+        <a href="/shares" class="nav-link header-plaza-link {{if eq .Nav "shares"}}active{{end}}"{{if eq .Nav "shares"}} aria-current="page"{{end}} data-nav-idx="3" aria-label="{{call .T "nav.shares"}}" title="{{call .T "nav.shares"}}"><i class="fa-solid fa-users nav-icon" aria-hidden="true"></i><span class="nav-text">{{call .T "nav.shares"}}</span></a>
     </nav>
     <button type="button" class="header-cmdk-hint" onclick="if(window.BookStarkCommandPalette)BookStarkCommandPalette.open()" aria-label="{{call .T "header.cmdk.label"}}" title="{{call .T "header.cmdk.label"}}">
         <kbd>⌘K</kbd><span>{{call .T "header.cmdk.hint"}}</span>
@@ -214,7 +293,7 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
     <div class="relative lang-switcher-wrapper header-lang-switcher">
         <button class="search-trigger" id="langToggle" aria-label="{{call .T "lang.selector.label"}}" title="{{call .T "lang.selector.label"}}" aria-haspopup="true" aria-expanded="false"><i class="fa-solid fa-globe"></i></button>
         <div id="lang-dropdown" class="hidden absolute right-0 top-full pt-1 z-50" style="min-width:110px">
-            <div style="background:var(--color-bg-card);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:0 4px 12px rgba(0,0,0,0.15)" class="py-1">
+            <div class="header-dropdown-panel">
                 {{if eq .Lang "zh"}}
                 <button class="w-full text-left px-3 py-1.5 text-sm" style="background:var(--color-primary-bg);color:var(--color-primary);font-weight:600" onclick="switchLang('zh')"><i class="fa-solid fa-check mr-2 text-xs"></i>中文</button>
                 <button class="w-full text-left px-3 py-1.5 text-sm" onclick="switchLang('en')" style="color:var(--color-text-secondary)"><span class="inline-block w-5 mr-2"></span>English</button>
@@ -226,13 +305,13 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
         </div>
     </div>
     <div class="relative">
-        <button type="button" id="user-menu-trigger" {{if eq .Nav "shares"}}data-click-menu{{end}} class="flex items-center gap-2 cursor-pointer py-1 px-2 rounded-md select-none" style="transition:background 0.15s ease;background:none;border:0" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu-dropdown" onmouseenter="this.style.background='var(--color-bg-hover)'" onmouseleave="this.style.background=''">
-            <div class="w-7 h-7 bg-blue-600 rounded-full flex items-center justify-center"><i class="fa-solid fa-user text-white text-xs"></i></div>
+        <button type="button" id="user-menu-trigger" {{if eq .Nav "shares"}}data-click-menu{{end}} aria-label="{{.Account}}" class="flex items-center gap-2 cursor-pointer py-1 px-2 rounded-md select-none" style="transition:background 0.15s ease;background:none;border:0" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu-dropdown" onmouseenter="this.style.background='var(--color-bg-hover)'" onmouseleave="this.style.background=''">
+            <div aria-hidden="true" class="w-7 h-7 bg-blue-600 rounded-full flex items-center justify-center"><i class="fa-solid fa-user text-white text-xs"></i></div>
             <span class="hidden sm:inline text-sm" style="color:var(--color-text-secondary)">{{.Account}}</span>
             <i class="fa-solid fa-chevron-down text-xs transition-transform duration-150" style="color:var(--color-text-muted)" id="user-menu-arrow"></i>
         </button>
         <div id="user-menu-dropdown" class="hidden absolute right-0 top-full pt-1 z-50" role="menu">
-            <div style="background:var(--color-bg-card);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:0 4px 12px rgba(0,0,0,0.15)" class="py-1 w-32">
+            <div class="header-dropdown-panel">
                 <a href="/home" class="header-menu-item" role="menuitem"><i class="fa-solid fa-house menu-icon"></i>{{call .T "home.title"}}</a>
                 {{if .IsAdmin}}<a href="/admin/tool-market" class="header-menu-item" role="menuitem"><i class="fa-solid fa-store menu-icon"></i>{{call .T "market.title"}}</a>{{end}}
                 {{if .IsAdmin}}<a href="/admin/system" class="header-menu-item" role="menuitem"><i class="fa-solid fa-gear menu-icon"></i>{{call .T "user.menu.system"}}</a>{{end}}
@@ -248,7 +327,7 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
     <div class="relative lang-switcher-wrapper header-lang-switcher ml-auto">
         <button class="search-trigger" id="langToggle" aria-label="{{call .T "lang.selector.label"}}" title="{{call .T "lang.selector.label"}}" aria-haspopup="true" aria-expanded="false"><i class="fa-solid fa-globe"></i></button>
         <div id="lang-dropdown" class="hidden absolute right-0 top-full pt-1 z-50" style="min-width:110px">
-            <div style="background:var(--color-bg-card);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:0 4px 12px rgba(0,0,0,0.15)" class="py-1">
+            <div class="header-dropdown-panel">
                 {{if eq .Lang "zh"}}
                 <button class="w-full text-left px-3 py-1.5 text-sm" style="background:var(--color-primary-bg);color:var(--color-primary);font-weight:600" onclick="switchLang('zh')"><i class="fa-solid fa-check mr-2 text-xs"></i>中文</button>
                 <button class="w-full text-left px-3 py-1.5 text-sm" onclick="switchLang('en')" style="color:var(--color-text-secondary)"><span class="inline-block w-5 mr-2"></span>English</button>
@@ -259,7 +338,7 @@ button:active:not(:disabled), .page-btn:active:not(:disabled) {
             </div>
         </div>
     </div>
-    <a href="/login" class="header-login-link text-sm px-2 py-1" style="color:var(--color-primary)">{{call .T "header.login"}}</a>
+    <a href="/login" class="header-login-link text-sm px-2 py-1">{{call .T "header.login"}}</a>
     {{end}}
 </header>
 {{end}}

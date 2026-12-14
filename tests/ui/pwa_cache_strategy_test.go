@@ -91,7 +91,7 @@ func TestServiceWorkerMatchesExactStaticAssetVersion(t *testing.T) {
 		"function matchStaticAsset(request)",
 		"return cache.match(request);",
 		"function matchOfflinePage()",
-		"caches.match('/static/offline.html', { ignoreSearch: true })",
+		"caches.match('/static/offline.html', { ignoreSearch: true, cacheName: STATIC_CACHE })",
 		"matchOfflinePage().then(function(offlinePage)",
 	} {
 		if !strings.Contains(text, required) {
@@ -150,7 +150,7 @@ func TestOfflineCacheHardeningContracts(t *testing.T) {
 		"event.waitUntil(clearApiDataCache())",
 		"event.waitUntil(onMutationQueuedInSW(event.request.url, event.request.method))",
 		"ct.indexOf('multipart/form-data') === 0",
-		"finalUrl.pathname === '/login' || finalUrl.pathname === '/register'",
+		"function publicCopy(response)",
 		"function isValidCachedHtmlResponse(res)",
 		"function trimDynamicCache(cache)",
 		"if (event.ports && event.ports[0])",

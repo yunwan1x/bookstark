@@ -17,12 +17,13 @@
     <main class="flex-1" role="main">
         <div class="bm-layout" id="bm-layout">
         <div class="bm-layout-main">
+            <h1 class="bm-page-title">{{call .T "nav.bookmarks"}}</h1>
             <div class="page-sticky-header">
             <!-- Search bar -->
-            <div class="flex gap-2">
+            <div class="bm-search-row flex gap-2" role="search">
                 <input id="bm-search" type="text" class="search-input" placeholder="{{call .T "bookmark.search.placeholder"}}" aria-label="{{call .T "bookmark.search.aria"}}" onkeydown="if(event.key==='Enter'){event.preventDefault();BM.doSearch()}">
-                <button onclick="BM.doSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" title="{{call .T "bookmark.search.btn"}}" aria-label="{{call .T "bookmark.search.btn"}}"><i class="fa-solid fa-magnifying-glass text-xs"></i></button>
-                <button id="bm-tag-btn" onclick="BM.openTagDrawer()" class="bm-tool-btn" title="{{call .T "bookmark.tag_filter"}}" aria-label="{{call .T "bookmark.tag_filter"}}">
+                <button onclick="BM.doSearch()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 whitespace-nowrap" title="{{call .T "bookmark.search.btn"}}" aria-label="{{call .T "bookmark.search.btn"}}"><i class="fa-solid fa-magnifying-glass text-xs" aria-hidden="true"></i><span class="bm-tool-label">{{call .T "bookmark.search.btn"}}</span></button>
+                <button type="button" aria-expanded="false" aria-controls="bm-sidebar" id="bm-tag-btn" onclick="BM.openTagDrawer()" class="bm-tool-btn" title="{{call .T "bookmark.tag_filter"}}" aria-label="{{call .T "bookmark.tag_filter"}}">
                     <i class="fa-solid fa-sliders text-xs"></i>
                 </button>
                 {{if .IsLoggedIn}}
@@ -30,7 +31,7 @@
                     <i class="fa-solid fa-pen text-xs"></i>
                 </button>
                 <button id="bm-add-btn" onclick="BM.showBookmarkDialog()" class="bm-tool-btn" title="{{call .T "bookmark.add"}}" aria-label="{{call .T "bookmark.add"}}">
-                    <i class="fa-solid fa-plus text-xs"></i>
+                    <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i><span class="bm-tool-label">{{call .T "bookmark.add"}}</span>
                 </button>
                 {{end}}
             </div>
@@ -96,7 +97,7 @@
 
         </div>
 
-        <!-- Desktop sidebar (≥768px) -->
+        <!-- Desktop sidebar (>768px) -->
         <aside id="bm-sidebar" class="bm-sidebar">
             <div class="bm-sidebar-inner">
                 <div class="bm-sidebar-header">
@@ -104,12 +105,12 @@
                     <button onclick="BM.closeTagDrawer()" class="bm-sidebar-close" aria-label="{{call .T "bookmark.sidebar.close"}}"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <!-- Tabs -->
-                <div class="bm-panel-tabs">
-                    <div class="bm-panel-tab active" onclick="BM.switchPanelTab('tags')"><i class="fa-solid fa-tags"></i> {{call .T "bookmark.panel.tab.tags"}}</div>
-                    <div class="bm-panel-tab" onclick="BM.switchPanelTab('adv')"><i class="fa-solid fa-sliders"></i> {{call .T "bookmark.panel.tab.adv"}}</div>
+                <div class="bm-panel-tabs" role="group" aria-label="{{call .T "bookmark.sidebar.title"}}">
+                    <button type="button" class="bm-panel-tab active" aria-pressed="true" aria-controls="bm-panel-tags" onclick="BM.switchPanelTab('tags')"><i class="fa-solid fa-tags" aria-hidden="true"></i> {{call .T "bookmark.panel.tab.tags"}}</button>
+                    <button type="button" class="bm-panel-tab" aria-pressed="false" aria-controls="bm-panel-adv" onclick="BM.switchPanelTab('adv')"><i class="fa-solid fa-sliders" aria-hidden="true"></i> {{call .T "bookmark.panel.tab.adv"}}</button>
                 </div>
                 <!-- Tab: Tags -->
-                <div id="bm-panel-tags" class="bm-panel-content active">
+                <div id="bm-panel-tags" class="bm-panel-content active" role="region" aria-label="{{call .T "bookmark.panel.tab.tags"}}">
                     <input id="bm-sidebar-search" class="bm-sidebar-search-input" placeholder="{{call .T "bookmark.sidebar.tag_search"}}" aria-label="{{call .T "bookmark.sidebar.tag_search"}}">
                     <div id="bm-sidebar-selected" class="bm-sidebar-selected"></div>
                     <div id="bm-sidebar-tags" class="bm-sidebar-tags"></div>
@@ -118,7 +119,7 @@
                     </div>
                 </div>
                 <!-- Tab: Advanced Search (shared template, rendered by JS) -->
-                <div id="bm-panel-adv" class="bm-panel-content"></div>
+                <div id="bm-panel-adv" class="bm-panel-content" role="region" aria-label="{{call .T "bookmark.panel.tab.adv"}}"></div>
             </div>
         </aside>
         </div>
@@ -138,17 +139,17 @@
                 <button onclick="BM.closeTagDrawer()" class="bm-sidebar-close" aria-label="{{call .T "bookmark.sidebar.close"}}"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <!-- Tabs -->
-            <div class="bm-panel-tabs">
-                <div class="bm-panel-tab active" onclick="BM.switchPanelTab('tags')"><i class="fa-solid fa-tags"></i> {{call .T "bookmark.panel.tab.tags"}}</div>
-                <div class="bm-panel-tab" onclick="BM.switchPanelTab('adv')"><i class="fa-solid fa-sliders"></i> {{call .T "bookmark.panel.tab.adv"}}</div>
+            <div class="bm-panel-tabs" role="group" aria-label="{{call .T "bookmark.sidebar.title"}}">
+                <button type="button" class="bm-panel-tab active" aria-pressed="true" aria-controls="bm-drawer-panel-tags" onclick="BM.switchPanelTab('tags')"><i class="fa-solid fa-tags" aria-hidden="true"></i> {{call .T "bookmark.panel.tab.tags"}}</button>
+                <button type="button" class="bm-panel-tab" aria-pressed="false" aria-controls="bm-drawer-panel-adv" onclick="BM.switchPanelTab('adv')"><i class="fa-solid fa-sliders" aria-hidden="true"></i> {{call .T "bookmark.panel.tab.adv"}}</button>
             </div>
             <div class="bm-drawer-body">
                 <!-- Tab: Tags -->
-                <div id="bm-drawer-panel-tags" class="bm-panel-content active">
+                <div id="bm-drawer-panel-tags" class="bm-panel-content active" role="region" aria-label="{{call .T "bookmark.panel.tab.tags"}}">
                     <div id="bm-drawer-tags" class="bm-drawer-tags"></div>
                 </div>
                 <!-- Tab: Advanced Search (shared with desktop, rendered by JS) -->
-                <div id="bm-drawer-panel-adv" class="bm-panel-content"></div>
+                <div id="bm-drawer-panel-adv" class="bm-panel-content" role="region" aria-label="{{call .T "bookmark.panel.tab.adv"}}"></div>
             </div>
         </div>
     </div>

@@ -140,6 +140,7 @@
         if (el) el.textContent = window.__('bookmark.total').replace('{n}', totalBookmarks);
     }
     var isLoading = false;
+    var bookmarkListRequest = null;
     var PAGE_SIZE = window.BM_PAGE_SIZE || 20;
 
     // Sidebar state
@@ -449,12 +450,11 @@
     try { skeletonHtml = document.getElementById('bm-loading').innerHTML; } catch(e) {}
 
     function fetchBookmarks(append, page) {
-        var desktop = isDesktop();
-        // If a new search (not append) is requested while loading, cancel the old one
-        if (isLoading && !append) {
-            isLoading = false;
-        }
-        if (isLoading) return Promise.resolve();
+        if (isLoading && append) return Promise.resolve();
+        if (bookmarkListRequest) bookmarkListRequest.abort();
+        var request = new AbortController();
+        bookmarkListRequest = request;
+        var listEl = document.getElementById('bm-list');
         // Reset page to 1 for new searches/filters, unless explicit page given
         if (page) {
             currentPage = page;
@@ -464,8 +464,10 @@
         if (!append) { currentBookmarks = []; selectAllMode = false; selectAllTotal = 0; }
 
         isLoading = true;
-        if (!append && skeletonHtml) {
-            document.getElementById('bm-list').innerHTML = skeletonHtml;
+        listEl.setAttribute('aria-busy', 'true');
+        if (!append) {
+            document.getElementById('bm-pagination').style.display = 'none';
+            if (skeletonHtml) listEl.innerHTML = skeletonHtml;
         }
 
         var params = [];
@@ -496,9 +498,13 @@
             params.push('time_field=' + advTimeField);
         }
 
-        return fetch('/api/bookmarks?' + params.join('&'))
-            .then(function(r) { return r.json(); })
+        return fetch('/api/bookmarks?' + params.join('&'), {signal: request.signal})
+            .then(function(r) {
+                if (!r.ok) throw new Error('Bookmark list returned ' + r.status);
+                return r.json();
+            })
             .then(function(res) {
+                if (request.signal.aborted) return;
                 var data = res.data || [];
                 currentBookmarks = data;
                 totalBookmarks = res.total || 0;
@@ -519,7 +525,15 @@
                 }
             })
             .catch(function() {
+                if (request.signal.aborted) return;
+                listEl.innerHTML = '<div class="bm-empty"><p role="status" class="text-base mb-2">' + window.__('bookmark.load_error') + '</p><button type="button" class="bs-btn bs-btn-primary" data-list-retry>' + window.__('common.retry') + '</button></div>';
+                listEl.querySelector('[data-list-retry]').addEventListener('click', function() { fetchBookmarks(false, currentPage); });
+            })
+            .finally(function() {
+                if (bookmarkListRequest !== request) return;
+                bookmarkListRequest = null;
                 isLoading = false;
+                listEl.setAttribute('aria-busy', 'false');
             });
     }
 
@@ -916,6 +930,8 @@
     function updateTagBtnState() {
         var btn = document.getElementById('bm-tag-btn');
         if (!btn) return;
+        btn.setAttribute('aria-expanded', String(sidebarOpen));
+        btn.setAttribute('aria-controls', isDesktop() ? 'bm-sidebar' : 'bm-drawer');
         if (sidebarOpen) {
             btn.classList.add('bm-tag-btn-active');
         } else {
@@ -1121,10 +1137,14 @@
         document.body.style.overflow = 'hidden';
         loadAdvLabels();
         updateTagBtnState();
-        setTimeout(function() {
+        function focusDrawer() {
+            if (!drawer.classList.contains('active') || drawer.contains(document.activeElement)) return;
+            if (document.activeElement !== drawerPreviousFocus && document.activeElement !== document.body) return;
             var focusTarget = drawer.querySelector('.bm-sidebar-close, [tabindex="0"], button, input');
-            if (focusTarget) focusTarget.focus();
-        }, 50);
+            if (focusTarget) focusTarget.focus({ preventScroll: true });
+        }
+        focusDrawer();
+        requestAnimationFrame(focusDrawer);
     }
 
     function closeMobileDrawer() {
@@ -1279,8 +1299,10 @@
     function switchPanelTab(tab, opts) {
         opts = opts || {};
         if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('panel', tab);
-        document.querySelectorAll('.bm-panel-tab').forEach(function(t, i) {
-            t.classList.toggle('active', (tab === 'tags' && i % 2 === 0) || (tab === 'adv' && i % 2 === 1));
+        document.querySelectorAll('.bm-panel-tab').forEach(function(t) {
+            var active = (t.getAttribute('aria-controls') || '').endsWith('-' + tab);
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-pressed', String(active));
         });
         var tagsPanel = document.getElementById('bm-panel-tags');
         var advPanel = document.getElementById('bm-panel-adv');
@@ -1843,17 +1865,37 @@
         // URL blur auto-fill
         setTimeout(function() {
             var urlInput = document.getElementById('bm-b-url');
-            var _urlFetchTimer = null;
+            var lookupSequence = 0;
+            var lastLookup = isEdit ? url.trim() : '';
+            var titleInput = document.getElementById('bm-b-title');
+            var descInput = document.getElementById('bm-b-desc');
+            var titleEdited = false, descEdited = false;
+            titleInput.addEventListener('input', function() { titleEdited = true; });
+            descInput.addEventListener('input', function() { descEdited = true; });
             if (urlInput) {
                 urlInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); urlInput.blur(); } });
+                urlInput.addEventListener('input', function() {
+                    lookupSequence++;
+                    lastLookup = '';
+                    _dialogFavicon = '';
+                    var status = document.getElementById('bm-meta-status');
+                    if (status) { status.textContent = ''; status.className = 'bm-meta-status'; }
+                    var oldPreview = document.getElementById('bm-favicon-preview');
+                    if (oldPreview) oldPreview.style.display = 'none';
+                });
                 urlInput.addEventListener('blur', function() {
                     var v = urlInput.value.trim();
                     var preview = document.getElementById('bm-favicon-preview');
-                    if (_urlFetchTimer) { clearTimeout(_urlFetchTimer); _urlFetchTimer = null; }
+                    if (v === lastLookup) return;
+                    lastLookup = v;
+                    var sequence = ++lookupSequence;
+                    function isCurrentLookup() {
+                        return sequence === lookupSequence && urlInput.value.trim() === v &&
+                            document.getElementById('bm-b-url') === urlInput &&
+                            !!urlInput.closest('.bs-dialog-overlay.active');
+                    }
                     if (v) {
                         try { var u = new URL(v); preview.src = '/api/favicon?url=' + encodeURIComponent(u.origin + '/favicon.ico'); preview.style.display = 'inline'; (function(el){ var t=setTimeout(function(){el.style.display='none';},FAVICON_TIMEOUT); el.onload=function(){clearTimeout(t);}; el.onerror=function(){clearTimeout(t);el.style.display='none';}; })(preview); } catch(e) { preview.style.display = 'none'; }
-                        var titleInput = document.getElementById('bm-b-title');
-                        var descInput = document.getElementById('bm-b-desc');
                         var publicInput = document.getElementById('bm-b-public');
                         var statusEl = document.getElementById('bm-meta-status');
                         if (statusEl) { statusEl.textContent = window.__('bookmark.meta.parsing'); statusEl.className = 'bm-meta-status bm-meta-loading'; }
@@ -1861,14 +1903,15 @@
                         csrfFetch('/api/bookmarks/check/?url=' + encodeURIComponent(v))
                         .then(function(r) { return r.json(); })
                         .then(function(res) {
+                            if (!isCurrentLookup()) return;
                             var bm = res.bookmark;
                             var meta = res.metadata || {};
                             if (bm) {
                                 // URL 已存在，填充所有字段
                                 var fillTitle = bm.title || meta.title;
                                 var fillDesc = bm.description || meta.description;
-                                if (fillTitle && titleInput) titleInput.value = fillTitle;
-                                if (fillDesc && descInput) descInput.value = fillDesc;
+                                if (fillTitle && !titleEdited && !titleInput.value.trim()) titleInput.value = fillTitle;
+                                if (fillDesc && !descEdited && !descInput.value.trim()) descInput.value = fillDesc;
                                 if (bm.tag_names && bm.tag_names.length > 0) {
                                     if (dialogTagInput) dialogTagInput.setTags(bm.tag_names);
                                 }
@@ -1882,21 +1925,22 @@
                                 csrfFetch('/api/fetch-meta', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({url: v}) })
                                 .then(function(r2) { return r2.json(); })
                                 .then(function(res2) {
+                                    if (!isCurrentLookup()) return;
                                     var meta = res2.data || res2;
                                     if (res2.code && res2.code !== 0) { if (statusEl) { statusEl.textContent = window.__('bookmark.meta.parse_failed') + ': ' + (res2.message || ''); statusEl.className = 'bm-meta-status bm-meta-error'; } }
                                     else if (meta.error) { if (statusEl) { statusEl.textContent = window.__('bookmark.meta.parse_failed') + ': ' + meta.error; statusEl.className = 'bm-meta-status bm-meta-error'; } }
                                     else {
-                                        if (meta.title && titleInput) titleInput.value = meta.title;
-                                        if (meta.description && descInput) descInput.value = meta.description;
+                                        if (meta.title && !titleEdited && !titleInput.value.trim()) titleInput.value = meta.title;
+                                        if (meta.description && !descEdited && !descInput.value.trim()) descInput.value = meta.description;
                                         // Update favicon preview with real favicon from meta
                                         if (meta.favicon) { _dialogFavicon = meta.favicon; try { preview.src = '/api/favicon?url=' + encodeURIComponent(meta.favicon); } catch(e) {} }
                                         if (statusEl) { statusEl.textContent = window.__('bookmark.meta.parse_success'); statusEl.className = 'bm-meta-status bm-meta-ok'; }
                                     }
                                 })
-                                .catch(function() { if (statusEl) { statusEl.textContent = window.__('bookmark.meta.parse_failed'); statusEl.className = 'bm-meta-status bm-meta-error'; } });
+                                .catch(function() { if (isCurrentLookup() && statusEl) { lastLookup = ''; statusEl.textContent = window.__('bookmark.meta.parse_failed'); statusEl.className = 'bm-meta-status bm-meta-error'; } });
                             }
                         })
-                        .catch(function() { if (statusEl) { statusEl.textContent = window.__('bookmark.meta.query_failed'); statusEl.className = 'bm-meta-status bm-meta-error'; } });
+                        .catch(function() { if (isCurrentLookup() && statusEl) { lastLookup = ''; statusEl.textContent = window.__('bookmark.meta.query_failed'); statusEl.className = 'bm-meta-status bm-meta-error'; } });
                     } else { preview.style.display = 'none'; _dialogFavicon = ''; }
                 });
             }
@@ -2061,9 +2105,11 @@
 
     // Handle viewport resize: close sidebar if switching to mobile
     window.addEventListener('resize', function() {
-        if (!isDesktop() && sidebarOpen) {
-            closeSidebar();
-        }
+        var drawer = document.getElementById('bm-drawer');
+        var sidebar = document.getElementById('bm-sidebar');
+        if (isDesktop() && drawer.classList.contains('active')) closeMobileDrawer();
+        if (!isDesktop() && sidebar.classList.contains('open')) closeSidebar();
+        updateTagBtnState();
     });
 
     // --- Utilities (esc alias for global escHtml; escAttr is global from utils.js) ---

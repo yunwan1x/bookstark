@@ -10,7 +10,7 @@
   }
 
   function isStandalone() {
-    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    return window.matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)').matches || window.navigator.standalone === true;
   }
 
   function formatBytes(bytes) {
@@ -243,15 +243,14 @@
     scope = scope || 'all';
     return caches.keys().then(function(keys) {
       var filtered = keys.filter(function(key) {
-        if (scope === 'all') return true;
-        return cacheModuleName(key) === scope;
+        var moduleName = cacheModuleName(key);
+        return moduleName !== 'other' && (scope === 'all' || moduleName === scope);
       });
       return Promise.all(filtered.map(function(key) { return caches.delete(key); })).then(function(results) {
         var count = results.filter(Boolean).length;
-        // Preserve unsynced tool queue items when clearing dynamic caches; full clear deletes all.
-        var extra = scope === 'all'
-          ? clearToolOfflineDB({ preserveQueue: false })
-          : (scope === 'dynamic' ? clearToolOfflineDB({ preserveQueue: true }) : Promise.resolve());
+        // Clearing caches is not logging out; preserve pending offline writes.
+        var extra = scope === 'all' || scope === 'dynamic'
+          ? clearToolOfflineDB({ preserveQueue: true }) : Promise.resolve();
         return extra.then(function() {
           dispatchPWAChange();
           return count;
@@ -375,19 +374,10 @@
   if (!('serviceWorker' in navigator)) return;
 
   function registerAfterLoad() {
-  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function(reg) {
-    // register already performs an update check; do not immediately repeat it.
-    reg.addEventListener('updatefound', function() {
-      var newWorker = reg.installing;
-      newWorker.addEventListener('statechange', function() {
-        if (newWorker.state === 'activated' && navigator.serviceWorker.controller) {
-          showUpdateToast();
-        }
-      });
+    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(function(err) {
+      console.warn('SW registration failed:', err);
+      window.addEventListener('online', registerAfterLoad, { once: true });
     });
-  }).catch(function(err) {
-    console.warn('SW registration failed:', err);
-  });
   }
   function scheduleRegistration() {
     if ('requestIdleCallback' in window) {
@@ -401,23 +391,17 @@
   if (document.readyState !== 'loading') scheduleRegistration();
   else document.addEventListener('DOMContentLoaded', scheduleRegistration, { once: true });
 
-  // Also detect controller change (e.g. after skipWaiting)
-  var refreshing = false;
+  // First control is not an update. Do not reload unsaved work.
+  var controller = navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', function() {
-    if (refreshing) return;
-    refreshing = true;
-    showUpdateToast();
-  });
-
-  function showUpdateToast() {
-    if (toastShown) return;
+    var old = controller;
+    controller = navigator.serviceWorker.controller;
+    if (!old || !controller || old === controller || toastShown) return;
     toastShown = true;
     if (typeof BSDialog !== 'undefined' && BSDialog.toast) {
-      var ver = window.BS_VERSION || '';
-      var msg = ver ? '新版本 ' + ver + ' 已就绪' : '新版本已就绪';
-      BSDialog.toast(msg, 'info', 5000);
+      BSDialog.toast('新版本已就绪，保存后刷新即可使用', 'info', 5000);
     }
-  }
+  });
 
   // Listen for pre-cache result from service worker
   navigator.serviceWorker.addEventListener('message', function(event) {

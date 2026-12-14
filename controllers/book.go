@@ -14,16 +14,10 @@ import (
 )
 
 func IndexPage(c *gin.Context) {
-	memberID := middleware.GetMemberID(c)
 	pageSize := getPageSize(c, "page_size_books", "12")
-	books, total, err := models.ListBooksPaged(memberID, 1, pageSize, "")
-	if err != nil {
-		log.Printf("IndexPage: ListBooksPaged failed: %v", err)
-	}
 	data := commonData(c, "books")
-	data["Books"] = books
-	data["Total"] = total
-	data["Page"] = 1
+	// The HTML is a shell. Fetch the requested page once via ListBooks,
+	// including any restored keyword and page number.
 	data["PageSize"] = pageSize
 	c.HTML(http.StatusOK, "index.html", data)
 }

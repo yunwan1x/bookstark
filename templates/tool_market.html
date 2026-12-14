@@ -2,10 +2,9 @@
 <div class="public-content market-content" id="marketMain" data-login-url="{{.LoginURL}}">
 <script type="application/json" class="public-feed-state">{{.PublicFeedStateJSON}}</script>
 <p class="public-load-status" role="status" hidden></p>
-<h1 class="page-title sr-only">{{call .T "market.tools"}}</h1>
 {{template "public-plaza-nav" .}}
 <div class="public-toolbar market-toolbar">
- <form id="marketSearch" role="search" class="public-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><label class="sr-only" for="marketQuery">{{call .T "market.search"}}</label><input id="marketQuery" type="search" placeholder="{{call .T "market.search"}}"></form>
+ <form id="marketSearch" role="search" class="public-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><label class="sr-only" for="marketQuery">{{call .T "market.search"}}</label><input id="marketQuery" type="search" enterkeyhint="search" aria-controls="marketItems" placeholder="{{call .T "market.search"}}"></form>
  <label class="sr-only" for="marketState">{{call .T "market.install_status"}}</label><select id="marketState" class="dialog-input" aria-label="{{call .T "market.install_status"}}"></select>
  <div class="market-sort-actions">
   <label class="sr-only" for="marketSort">{{call .T "market.sort"}}</label><select id="marketSort" class="dialog-input" aria-label="{{call .T "market.sort"}}"></select>
@@ -26,14 +25,14 @@
 </div>
 <nav id="marketCategories" class="public-categories" aria-label="{{call .T "market.category"}}"><div></div></nav>
 <p id="marketStatus" role="status" aria-live="polite" hidden></p>
-<section class="public-feed market-feed"><div class="market-layout"><section id="marketItems" class="market-grid{{if .MarketListLayout}} is-list{{end}}" aria-label="{{call .T "market.tools"}}" aria-busy="true">{{template "market-list-skeleton" .}}</section><aside id="marketDetail" class="market-detail" hidden></aside></div>
+<section class="public-feed market-feed" aria-label="{{call .T "market.title"}}"><div class="market-layout"><section id="marketItems" class="market-grid{{if .MarketListLayout}} is-list{{end}}" aria-label="{{call .T "market.tools"}}" aria-busy="true">{{template "market-list-skeleton" .}}</section><aside id="marketDetail" class="market-detail" tabindex="-1" aria-label="{{call .T "market.run_info"}}" hidden></aside></div>
 <div class="market-results">
  <div class="market-result-meta">
   <span id="marketResultCount" role="status">{{call .T "public.loading"}}</span>
   <span id="marketPagePosition" class="market-page-position" aria-live="polite" aria-atomic="true" hidden></span>
  </div>
  <div class="market-actions">
-  <div class="market-view-actions"><button type="button" id="marketGridView" class="row-action" aria-label="{{call .T "market.grid_view"}}" aria-pressed="{{not .MarketListLayout}}"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button><button type="button" id="marketListView" class="row-action" aria-label="{{call .T "market.list_view"}}" aria-pressed="{{.MarketListLayout}}"><i class="fa-solid fa-list" aria-hidden="true"></i></button><button type="button" id="marketCheck" class="row-action" aria-label="{{call .T "market.check"}}"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div>
+  <div class="market-view-actions" role="group" aria-label="{{call .T "tools.actions"}}"><button type="button" id="marketGridView" class="row-action" aria-label="{{call .T "market.grid_view"}}" title="{{call .T "market.grid_view"}}" aria-controls="marketItems" aria-pressed="{{not .MarketListLayout}}"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button><button type="button" id="marketListView" class="row-action" aria-label="{{call .T "market.list_view"}}" title="{{call .T "market.list_view"}}" aria-controls="marketItems" aria-pressed="{{.MarketListLayout}}"><i class="fa-solid fa-list" aria-hidden="true"></i></button><button type="button" id="marketCheck" class="row-action" aria-label="{{call .T "market.check"}}" title="{{call .T "market.check"}}" aria-controls="marketItems"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div>
   <nav id="marketPagination" class="market-pagination" aria-label="{{call .T "market.pagination"}}"></nav>
  </div>
 </div>

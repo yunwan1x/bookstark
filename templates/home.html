@@ -17,7 +17,12 @@
 <main class="home-page">
   <h1 class="sr-only">{{call .T "home.title"}}</h1>
   <div class="home-workspace"><div class="home-main">
-  <section class="home-stats" aria-label="{{call .T "home.stats.title"}}"><a href="/notes" class="home-stat"><span>{{call .T "nav.notes"}}</span><strong data-home-stat="notes">—</strong></a><a href="/notes?tab=articles" class="home-stat"><span>{{call .T "note.tab.articles"}}</span><strong data-home-stat="articles">—</strong></a><a href="/notes?tab=tasks" class="home-stat"><span>{{call .T "home.stats.pending"}}</span><strong data-home-stat="pending_tasks">—</strong></a><div class="home-stat" title="{{call .T "home.stats.week_hint"}}"><span>{{call .T "home.stats.week"}}</span><strong data-home-stat="created_this_week">—</strong></div></section>
+  <section class="home-stats" aria-label="{{call .T "home.stats.title"}}">
+    <a href="/notes" class="home-stat"><span><i class="fa-solid fa-note-sticky" aria-hidden="true"></i>{{call .T "nav.notes"}}</span><strong data-home-stat="notes">—</strong></a>
+    <a href="/notes?tab=articles" class="home-stat"><span><i class="fa-solid fa-file-lines" aria-hidden="true"></i>{{call .T "note.tab.articles"}}</span><strong data-home-stat="articles">—</strong></a>
+    <a href="/notes?tab=tasks" class="home-stat"><span><i class="fa-solid fa-list-check" aria-hidden="true"></i>{{call .T "home.stats.pending"}}</span><strong data-home-stat="pending_tasks">—</strong></a>
+    <div class="home-stat" title="{{call .T "home.stats.week_hint"}}"><span><i class="fa-solid fa-chart-line" aria-hidden="true"></i>{{call .T "home.stats.week"}}</span><strong data-home-stat="created_this_week">—</strong></div>
+  </section>
   <section class="home-recent" id="homeRecent" aria-labelledby="homeRecentTitle" aria-busy="true">
     <div class="home-recent-heading"><h2 id="homeRecentTitle">{{call .T "home.recent.title"}}</h2><span class="home-date-hint">{{call .T "home.recent.sync"}}</span><button type="button" class="row-action" id="homeRecentClear" hidden aria-label="{{call .T "home.recent.clear"}}" title="{{call .T "home.recent.clear"}}"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>
     <div id="homeRecentList" aria-live="polite"><div class="skeleton home-skeleton-line" aria-hidden="true"></div><div class="skeleton home-skeleton-line" aria-hidden="true"></div><div class="skeleton home-skeleton-line" aria-hidden="true"></div></div>
@@ -31,6 +36,7 @@
       <span id="homeSortStatus" class="sr-only">{{call .T "home.updated"}}</span>
       <label class="sr-only" for="homeLimit">{{call .T "home.per_section"}}</label>
       <select class="dialog-input" id="homeLimit"><option value="5">{{call .T "home.limit5"}}</option><option value="10" selected>{{call .T "home.limit10"}}</option><option value="20">{{call .T "home.limit20"}}</option><option value="50">{{call .T "home.limit50"}}</option></select>
+      <button type="button" class="home-create-inline" data-home-dialog="homeCreate" aria-haspopup="dialog" aria-controls="homeCreate"><i class="fa-solid fa-plus" aria-hidden="true"></i>{{call .T "home.new"}}</button>
     </div>
   </div>
   <div class="home-date-summary" hidden><span id="homeSelectedDate" role="status"></span><button type="button" id="homeClearDate" aria-label="{{call .T "home.calendar.clear"}}" title="{{call .T "home.calendar.clear"}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>

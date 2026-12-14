@@ -599,6 +599,12 @@
     }
   }
 
+  // A CacheStorage hit is not revalidation.
+  function reusableToolAsset(r){
+    return r && r.status===200 && !r.redirected &&
+      !/(?:^|,)\s*(?:private|no-store|no-cache|must-revalidate)\b/i.test(r.headers.get('Cache-Control')||'') &&
+      !/(?:^|,)\s*(?:cookie|authorization|\*)\s*(?:,|$)/i.test(r.headers.get('Vary')||'');
+  }
   async function warmToolAssets(meta){
     if(!meta||meta._offline||meta.distribution!=='files'||!meta.asset_base||typeof caches==='undefined')return;
     try{
@@ -626,6 +632,15 @@
         }
       }
       const cache=await caches.open('bookstark-tools-v1');
+      async function warm(href){
+        const cached=await cache.match(href);
+        if(reusableToolAsset(cached))return cached;
+        const resp=await fetch(href,{credentials:'same-origin',cache:'no-cache'});
+        if(reusableToolAsset(resp))await cache.put(href,resp.clone());
+        else if(cached&&([401,403,404,410].includes(resp.status)||resp.redirected||
+          /(?:^|,)\s*no-store\b/i.test(resp.headers.get('Cache-Control')||'')))await cache.delete(href);
+        return resp;
+      }
       const cssUrls=[];
       async function runBatch(list,worker,concurrency=4){
         let idx=0;
@@ -639,11 +654,7 @@
       }
       await runBatch(Array.from(urls),async href=>{
         try{
-          let resp=await cache.match(href);
-          if(!resp){
-            resp=await fetch(href,{credentials:'same-origin'});
-            if(resp.ok&&resp.status===200)await cache.put(href,resp.clone());
-          }
+          const resp=await warm(href);
           if(resp&&resp.ok&&href.toLowerCase().includes('.css'))cssUrls.push({href,resp});
         }catch(_){}
       },4);
@@ -666,9 +677,7 @@
       }
       await runBatch(Array.from(subUrls),async href=>{
         try{
-          if(await cache.match(href))return;
-          const resp=await fetch(href,{credentials:'same-origin'});
-          if(resp.ok&&resp.status===200)await cache.put(href,resp.clone());
+          await warm(href);
         }catch(_){}
       },4);
     }catch(_){}

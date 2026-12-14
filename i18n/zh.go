@@ -1780,6 +1780,8 @@ var zhMessages = map[string]string{
 	"bookmark.sidebar.cancel":           "取消",
 	"bookmark.sidebar.other_tags":       "其他标签",
 	"bookmark.search_in_site":           "在 {domain} 中搜索...",
+	"common.retry":                      "重试",
+	"bookmark.load_error":               "书签加载失败",
 	"bookmark.empty.state":              "没有匹配的书签",
 	"bookmark.empty.hint":               "试试调整筛选条件",
 	"bookmark.badge.pin":                "置顶",

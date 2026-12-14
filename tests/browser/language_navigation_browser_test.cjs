@@ -19,6 +19,8 @@ const switchScript=base.slice(base.indexOf('window.switchLang ='),base.indexOf('
    fs.createReadStream(file).pipe(res);return;
   }
   const lang=/(?:^|;\s*)lang=en(?:;|$)/.test(req.headers.cookie||'')?'en':'zh';
+  // Public language-only fixture.
+  res.setHeader('Cache-Control', 'public, max-age=600');
   res.setHeader('Content-Type','text/html; charset=utf-8');
   res.end(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"></head><body><h1>${lang}</h1><script>${switchScript}</script><script src="/static/js/sw-register.js"></script></body></html>`);
  });

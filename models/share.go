@@ -22,6 +22,9 @@ type Share struct {
 }
 
 type ShareItem struct {
+	// Resource owner (not necessarily the sharer) and edit key are only for server-rendered controls.
+	OwnerID       int64     `json:"-"`
+	BookIdentify  string    `json:"-"`
 	ShareID       int64     `json:"share_id"`
 	ShareType     string    `json:"share_type"`
 	ShareIdentify string    `json:"share_identify"`
@@ -167,7 +170,8 @@ func ListSharesPaged(page, pageSize int, keyword, filter string, options ...Publ
 			CASE WHEN s.is_pinned = 1 OR b.is_pinned = 1 THEN 1 ELSE 0 END AS is_pinned,
 			COALESCE(b.blog_type, 'article') AS blog_type,
 			COALESCE(b.editor_type, 'markdown') AS doc_type,
-			COALESCE(b.blog_content, '') AS content, 0 AS doc_count, COALESCE(b.blog_desc, '') AS description
+			COALESCE(b.blog_content, '') AS content, 0 AS doc_count, COALESCE(b.blog_desc, '') AS description,
+			b.member_id AS owner_id, '' AS book_identify
 		FROM md_shares s
 		JOIN md_blogs b ON s.target_id=b.blog_id
 		LEFT JOIN md_members m ON s.member_id=m.member_id
@@ -177,7 +181,8 @@ func ListSharesPaged(page, pageSize int, keyword, filter string, options ...Publ
 			bk.book_name AS title, m.account AS author, '' AS book_name,
 			0 AS has_password, COALESCE(s.is_pinned, 0) AS is_pinned,
 			'' AS blog_type, '' AS doc_type, '' AS content,
-			COALESCE(bk.doc_count, 0) AS doc_count, COALESCE(bk.description, '') AS description
+			COALESCE(bk.doc_count, 0) AS doc_count, COALESCE(bk.description, '') AS description,
+			bk.member_id AS owner_id, bk.identify AS book_identify
 		FROM md_shares s
 		JOIN md_books bk ON s.target_id=bk.book_id
 		LEFT JOIN md_members m ON s.member_id=m.member_id
@@ -187,7 +192,8 @@ func ListSharesPaged(page, pageSize int, keyword, filter string, options ...Publ
 			b.blog_title, m.account, '',
 			CASE WHEN b.password != '' THEN 1 ELSE 0 END,
 			COALESCE(b.is_pinned, 0), COALESCE(b.blog_type, 'article'),
-			COALESCE(b.editor_type, 'markdown'), COALESCE(b.blog_content, ''), 0, COALESCE(b.blog_desc, '')
+			COALESCE(b.editor_type, 'markdown'), COALESCE(b.blog_content, ''), 0, COALESCE(b.blog_desc, ''),
+			b.member_id, ''
 		FROM md_blogs b
 		LEFT JOIN md_members m ON b.member_id=m.member_id
 		WHERE COALESCE(b.visibility, 0) = 1
@@ -216,7 +222,7 @@ func ListSharesPaged(page, pageSize int, keyword, filter string, options ...Publ
 		parts = []string{blogSharePart, bookSharePart, publicBlogPart}
 	}
 
-	baseQuery := `SELECT share_id, share_type, share_identify, target_id, share_time, title, author, book_name, has_password, is_pinned, blog_type, doc_type, content, doc_count, description FROM (` +
+	baseQuery := `SELECT share_id, share_type, share_identify, target_id, share_time, title, author, book_name, has_password, is_pinned, blog_type, doc_type, content, doc_count, description, owner_id, book_identify FROM (` +
 		strings.Join(parts, " UNION ALL ") + `)`
 	if len(options) > 0 {
 		baseQuery = strings.Replace(baseQuery, "SELECT share_id,", "SELECT updated_time, share_id,", 1)
@@ -268,7 +274,7 @@ func ListSharesPaged(page, pageSize int, keyword, filter string, options ...Publ
 		if options[0].Sort == "updated" {
 			order = "updated_time"
 		}
-		query = "SELECT share_id, share_type, share_identify, target_id, share_time, title, author, book_name, has_password, is_pinned, blog_type, doc_type, content, doc_count, description FROM (" + baseQuery + where + ") ORDER BY is_pinned DESC, " + order + " DESC, share_id DESC LIMIT ? OFFSET ?"
+		query = "SELECT share_id, share_type, share_identify, target_id, share_time, title, author, book_name, has_password, is_pinned, blog_type, doc_type, content, doc_count, description, owner_id, book_identify FROM (" + baseQuery + where + ") ORDER BY is_pinned DESC, " + order + " DESC, share_id DESC LIMIT ? OFFSET ?"
 	}
 	args = append(args, pageSize, offset)
 
@@ -283,7 +289,7 @@ func ListSharesPaged(page, pageSize int, keyword, filter string, options ...Publ
 		var item ShareItem
 		var hasPwd int
 		var isPinned int
-		if err := rows.Scan(&item.ShareID, &item.ShareType, &item.ShareIdentify, &item.TargetID, &item.ShareTime, &item.Title, &item.Author, &item.BookName, &hasPwd, &isPinned, &item.BlogType, &item.DocType, &item.Content, &item.DocCount, &item.Description); err != nil {
+		if err := rows.Scan(&item.ShareID, &item.ShareType, &item.ShareIdentify, &item.TargetID, &item.ShareTime, &item.Title, &item.Author, &item.BookName, &hasPwd, &isPinned, &item.BlogType, &item.DocType, &item.Content, &item.DocCount, &item.Description, &item.OwnerID, &item.BookIdentify); err != nil {
 			return nil, 0, err
 		}
 		item.HasPassword = hasPwd == 1
@@ -311,6 +317,9 @@ func ListSharesPaged(page, pageSize int, keyword, filter string, options ...Publ
 			item.Content = ""
 		}
 		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
 	}
 	rows.Close()
 

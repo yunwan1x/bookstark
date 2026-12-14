@@ -649,7 +649,7 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
   const articlePageURL=origin+'/shares?type=article';
   await pwaPage.goto(articlePageURL);await pwaPage.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});await pwaPage.reload();
   await pwaPage.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
-  await pwaPage.waitForFunction(async url=>Boolean(await caches.match(url)),articlePageURL);
+  assert.equal(await pwaPage.evaluate(async url=>!!(await caches.match(url)),articlePageURL),false);
   await pwaPage.locator('.public-nav a').nth(3).click();await pwaPage.locator('.public-book-card').first().waitFor();
   assert.equal(await pwaPage.locator('#publicRadioAudio').count(),1);
   const cachedShares=await pwaPage.evaluate(async()=>{
@@ -662,10 +662,13 @@ const origin=process.env.BOOKSTARK_TEST_ORIGIN;
    }
    return entries;
   });
-  assert.deepEqual(cachedShares,[{url:articlePageURL,feed:null}],'the full plaza page is cached, but the AJAX fragment is not');
+  assert.deepEqual(cachedShares,[],'neither the private plaza nor its AJAX fragment may be cached');
   await pwa.setOffline(true);await pwaPage.locator('.public-nav a').nth(1).click();await pwaPage.waitForFunction(()=>document.querySelector('.public-load-status').textContent.includes('加载失败'));
   assert.equal(await pwaPage.locator('.public-book-card').count(),4);
   await pwaPage.goto(articlePageURL);
+  await pwaPage.getByRole('heading',{name:'暂时无法连接 BookStark'}).waitFor();
+  await pwa.setOffline(false);
+  await pwaPage.getByRole('button',{name:'重试'}).click();
   await pwaPage.locator('.public-items-article .public-entry').first().waitFor();
   assert.equal(await pwaPage.locator('#publicRadioAudio').count(),1);
   await pwa.close();

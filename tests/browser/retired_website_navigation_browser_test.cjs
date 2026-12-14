@@ -16,7 +16,7 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN;
     await page.evaluate(async () => {
       const cache = await caches.open('bookstark-dynamic-v1');
       for (const url of ['/nav', '/nav?view=list', '/api/bookmarks-grouped?scope=public', '/bookmarks']) {
-        await cache.put(url, new Response('legacy fixture'));
+        await cache.put(url, new Response('legacy fixture', { headers: { 'Cache-Control': 'public' } }));
       }
       await navigator.serviceWorker.register('/sw.js');
     });

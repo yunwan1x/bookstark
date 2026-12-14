@@ -395,7 +395,7 @@
                 </svg>
             </div>
             <h1 class="offline-title">暂时无法连接 BookStark</h1>
-            <p class="offline-desc" id="offlineDesc">当前页面尚未缓存在本机，且网络不可用或连接超时。你可以检查网络后重试，或直接切换至下方已缓存页面继续浏览。</p>
+            <p class="offline-desc" id="offlineDesc">此页面暂时无法打开。请检查网络后重试；个人页面需要联网验证身份。</p>
             <div id="pathChip" class="path-chip" hidden></div>
 
             <div class="action-row">
@@ -432,13 +432,13 @@
         </section>
 
         <div id="emptyTip" class="empty-tip" hidden>
-            有网时访问过的首页、广场、文章、书籍、速记与书签会自动保存在本机，断网时可直接从这里打开。
+            本机还没有可离线浏览的公开页面。
         </div>
     </main>
 
     <script>
     (function() {
-        var curPath = location.pathname + location.search;
+        var curPath = location.pathname;
         if (curPath && curPath.indexOf('/static/offline.html') !== 0) {
             var chip = document.getElementById('pathChip');
             chip.textContent = '当前地址：' + curPath;
@@ -453,8 +453,9 @@
             var pill = document.getElementById('netPill');
             var text = document.getElementById('netStatusText');
             pill.classList.toggle('online', online);
-            text.textContent = online ? '网络已恢复，可点击重试' : '离线模式';
+            text.textContent = online ? '设备已联网，可重试' : '离线模式';
         }
+        syncNetState();
         window.addEventListener('online', syncNetState);
         window.addEventListener('offline', syncNetState);
 

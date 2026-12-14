@@ -2,7 +2,7 @@
 
 /* --- Layout --- */
 .bm-layout {
-    max-width: 960px;
+    max-width: 1080px;
     margin: 0 auto;
     display: flex;
 }
@@ -11,6 +11,32 @@
     flex: 1;
     min-width: 0;
     padding: 24px 16px 16px;
+}
+
+.bm-page-title {
+    margin: 0 0 16px;
+    font-size: clamp(20px, 2vw, 25px);
+    font-weight: 650;
+    line-height: 1.25;
+    color: var(--color-text);
+}
+.bm-search-row > :is(input, button) {
+    min-height: 40px;
+    border-radius: var(--radius-lg);
+}
+.bm-search-row > button { flex-shrink: 0; }
+.bm-search-row > button:focus-visible, .bm-panel-tab:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+.bm-tool-label { margin-inline-start: 7px; white-space: nowrap; }
+@media (max-width: 899px) {
+    .bm-tool-label { display: none; }
+}
+@media (max-width: 640px) {
+    .bm-layout-main { padding: 16px 12px; }
+    .bm-page-title { margin-bottom: 12px; }
+    .bm-search-row > button { padding-inline: 0; width: 40px; }
 }
 
 /* --- Tag chips (selected labels below search) --- */
@@ -42,12 +68,19 @@
     font-weight: 600;
 }
 
-/* --- Desktop sidebar (≥768px) --- */
+/* --- Desktop sidebar (>768px) --- */
 .bm-sidebar {
     width: 0;
     overflow: clip;
     flex-shrink: 0;
     transition: width 0.25s ease;
+}
+/* Width zero and off-screen transforms alone leave controls in the tab order. */
+.bm-sidebar:not(.open), .bm-drawer-mobile:not(.active) {
+    visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+    .bm-layout .bm-sidebar, .bm-drawer.bm-drawer-mobile { transition: none; }
 }
 .bm-sidebar.open {
     width: 280px;
@@ -543,9 +576,9 @@
 .bm-tool-btn {
     padding: 8px 12px;
     background: var(--color-bg-card);
-    border: 1px solid var(--color-gray-300);
-    border-radius: 8px;
-    color: var(--color-gray-600);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    color: var(--color-text-secondary);
     font-size: 13px;
     cursor: pointer;
     transition: background-color 0.15s, color 0.15s, border-color 0.15s;
@@ -553,11 +586,15 @@
 .bm-tool-btn:hover {
     background: var(--color-bg-hover);
 }
-/* Active state: same as search button (blue bg, white text) */
+#bm-add-btn {
+    color: var(--color-primary);
+    border-color: var(--color-primary-border);
+}
+#bm-add-btn:hover { background: var(--color-primary-light); }
 .bm-tool-btn.bm-tag-btn-active,
 .bm-tool-btn.bm-edit-btn-active {
     background: var(--color-primary) !important;
-    color: #ffffff !important;
+    color: var(--color-on-primary) !important;
     border-color: var(--color-primary) !important;
 }
 
@@ -703,8 +740,8 @@
     background: var(--color-primary-hover);
 }
 
-/* --- Desktop: hide mobile drawer --- */
-@media (min-width: 768px) {
+/* Match isDesktop() in bookmarks.js: a 768px tablet still opens the drawer. */
+@media (min-width: 769px) {
     .bm-drawer-overlay,
     .bm-drawer-mobile {
         display: none !important;
@@ -928,14 +965,22 @@
     align-items: flex-start;
     padding: 0;
     cursor: pointer;
-    border-bottom: 1px solid var(--color-gray-100);
+    border-inline: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border-light);
     font-size: 13px;
     transition: background-color 0.1s ease;
     background: var(--color-bg-card);
-    border-radius: 4px;
-    margin-bottom: 2px;
     position: relative;
     overflow: hidden;
+}
+.bm-row:first-child {
+    border-top: 1px solid var(--color-border);
+    border-radius: var(--surface-radius) var(--surface-radius) 0 0;
+}
+.bm-row:last-child {
+    border-bottom-color: var(--color-border);
+    border-bottom-left-radius: var(--surface-radius);
+    border-bottom-right-radius: var(--surface-radius);
 }
 .bm-row-content {
     display: flex;
@@ -943,7 +988,7 @@
     gap: 8px;
     width: 100%;
     min-width: 0;
-    padding: 8px 12px;
+    padding: 12px 16px;
     background: var(--color-bg-card);
     transition: background-color 0.1s ease;
 }
@@ -1075,7 +1120,7 @@
 .bm-row-title {
     font-size: 14px;
     font-weight: 600;
-    color: var(--color-gray-800);
+    color: var(--color-text);
     flex: 1;
     min-width: 0;
     overflow: visible;
@@ -1098,8 +1143,8 @@
 }
 
 .bm-row-desc {
-    color: var(--color-gray-500);
-    font-size: 12px;
+    color: var(--color-text-secondary);
+    font-size: 13px;
     overflow: visible;
     overflow-wrap: anywhere;
     white-space: normal;
@@ -1385,6 +1430,7 @@
         touch-action: pan-y;
     }
     .bm-row-content {
+        padding: 10px 12px;
         min-height: 58px;
         position: relative;
         z-index: 1;
@@ -1441,7 +1487,9 @@
 }
 .bm-panel-tab {
     flex: 1;
-    padding: 9px 0;
+    padding: 10px 0;
+    border: 0;
+    background: transparent;
     text-align: center;
     font-size: 12px;
     font-weight: 500;
@@ -1451,7 +1499,8 @@
     transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
     user-select: none;
 }
-.bm-panel-tab:hover { color: var(--color-gray-800); }
+.bm-panel-tab:hover { color: var(--color-text); }
+.bm-panel-tab:focus-visible { outline-offset: -3px; }
 .bm-panel-tab.active {
     color: var(--color-primary);
     border-bottom-color: var(--color-primary);

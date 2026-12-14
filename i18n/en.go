@@ -1780,6 +1780,8 @@ var enMessages = map[string]string{
 	"bookmark.sidebar.cancel":           "Cancel",
 	"bookmark.sidebar.other_tags":       "Other Tags",
 	"bookmark.search_in_site":           "Search in {domain}...",
+	"common.retry":                      "Retry",
+	"bookmark.load_error":               "Could not load bookmarks",
 	"bookmark.empty.state":              "No matching bookmarks",
 	"bookmark.empty.hint":               "Try adjusting filters",
 	"bookmark.badge.pin":                "Pinned",

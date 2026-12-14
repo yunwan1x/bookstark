@@ -117,7 +117,10 @@
       const status=content.querySelector('.public-load-status');status.hidden=false;status.textContent=error.message===window.__('public.session_changed')?error.message:window.__('public.load_error');
       // A failed Back/Forward request must not leave the URL describing other content.
       if(options.pop)history.replaceState(historyData(),'',renderedURL);
-      const sort=content.querySelector('#publicSort');if(sort){const current=new URL(renderedURL,location.origin).searchParams.get('sort')||'latest';[...sort.options].forEach(option=>option.selected=new URL(option.value,location.origin).searchParams.get('sort')===current);}
+      // Failed navigation leaves the old results mounted. Restore the server-rendered
+      // choice so selecting the same language or sort again triggers a real retry.
+      const select=content.querySelector('#publicSort, [data-news-language]');
+      if(select)select.selectedIndex=Math.max(0,[...select.options].findIndex(option=>option.defaultSelected));
     } finally {clearTimeout(timeout);if(id===requestID){
       content.removeAttribute('aria-busy');
       content.querySelector('.public-feed-skeleton')?.remove();

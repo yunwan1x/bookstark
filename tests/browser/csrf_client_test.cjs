@@ -68,9 +68,12 @@ test('notes HTML uses live network ahead of a cached page, with offline fallback
     for(const offline of [false,true]){
         let handler, response;
         const pending=[];
-        const env={URL,Response,AbortController,location:new URL('https://books.test'),
+        const env={URL,Response,AbortController,setTimeout,clearTimeout,location:new URL('https://books.test'),
             self:{addEventListener:(type,fn)=>{if(type==='fetch')handler=fn;}},
-            caches:{match:async()=>new Response('stale'),open:async()=>({put:async()=>{}})},
+            caches:{match:async()=>undefined,open:async()=>({
+                match:async()=>new Response('stale',{headers:{'Content-Type':'text/html','Cache-Control':'public'}}),
+                delete:async()=>true
+            })},
             fetch:async(req,opts)=>{assert.equal(opts.cache,'no-store');if(offline)throw Error('offline');return new Response('fresh');}
         };
         vm.createContext(env);vm.runInContext(fs.readFileSync(REPO_ROOT+'/static/sw.js','utf8'),env);

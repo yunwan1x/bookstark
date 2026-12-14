@@ -61,6 +61,7 @@ const { chromium } = loadPlaywright();
     }
 
     if (url.pathname === '/api/blogs' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'public, max-age=600');
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ code: 0, data: [{ id: 1, title: 'Cached Blog' }] }));
       return;
@@ -80,6 +81,7 @@ const { chromium } = loadPlaywright();
     }
 
     if (url.pathname === '/api/lang/bundle' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'public, max-age=600');
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ lang: 'zh' }));
       return;
@@ -184,8 +186,9 @@ const { chromium } = loadPlaywright();
     }
 
     if (url.pathname === '/tool-runner-harness') {
+      // This synthetic runner shell is fixed and has no per-session HTML or credentials.
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.setHeader('Set-Cookie', 'csrf_token=test-csrf-token; Path=/');
+      res.setHeader('Cache-Control', 'public, max-age=60');
       res.end(`<!doctype html>
 <html>
 <head><meta charset="utf-8"><title>Tool Runner Offline Harness</title></head>
