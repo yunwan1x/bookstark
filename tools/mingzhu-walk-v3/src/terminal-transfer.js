@@ -1,6 +1,6 @@
 // Fictional Luogang T2, not the old terminal. Public spatial cues from Beijing Daxing:
 // https://www.beijing.gov.cn/ywdt/gqrd/202409/t20240911_3864508.html
-// Keep this import-free leaf in the terminal scene bundle. A local shuttle only, not a metro or street connection.
+// Keep this import-free leaf in the terminal scene bundle. A local shuttle only, only the remote platform connects to the street.
 const b1={key:'B1',y:-7,floor:-1,stage:'transfer',label:'公共换乘厅',
  detail:'航站楼电梯  ·  中央站台电梯通往 B2',bounds:[-78,-145,78,-48]};
 const b2={key:'B2',y:-13,floor:-2,stage:'platform',label:'游戏短驳月台',
@@ -142,7 +142,7 @@ function drawDeck(v,{interiorFinish,interiorLight,panel,ride},f,items){
    k.box(x+2.25,1.44,front-.037,.31,.66,.07,steel);
    k.finishBox(light,x+2.25,1.51,front-.081,.19,.16,.025,gold);
    sign(x,2.17,front-.07,2.8,kind==='lift'?'⇅ 航站楼电梯':hall?'↓ B2 轨道站台':'↑ B1 公共换乘',
-    kind==='lift'?'B1  公共换乘':hall?'游戏短驳 · 未接地铁':'返回换乘厅');
+    kind==='lift'?'B1  公共换乘':hall?'游戏短驳 · 站外换乘':'返回换乘厅');
    k.finishBox(light,x,3.32,front-.09,3.74,.061,.061,ice);
   }
  }
@@ -179,7 +179,7 @@ function drawDeck(v,{interiorFinish,interiorLight,panel,ride},f,items){
    k.finishBox(light,cx+side*2.35,h-.095,cz,.49,.14,d-.42,ice);
    for(let z=n+1;z<s;z+=2)k.box(cx+side*5.75,h-.13,z,6.4,.19,.09,'#657784');
   }
-  hanging(cx,-95,8.32,'B2  短驳乘车  →','折返月台 · 未接地铁','↑ B1 换乘电梯');
+  hanging(cx,-95,8.32,'B2  短驳乘车  →','折返月台 · 站外换乘','↑ B1 换乘电梯');
   sign(cx,3.27,n+.25,10.4,'骆岗 T2  ·  游戏短驳','沿原路返回乘车点及电梯',0);
   for(let i=0;i<8;i++)k.box(cx+i,.014,-105,.72,.022,.11,gold);
   ride.draw(v,group,{interiorFinish,interiorLight,panel});

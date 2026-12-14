@@ -1,14 +1,17 @@
 // Local to the fictional T2. Never register these stops as public metro lines.
 export const shuttleStops=Object.freeze(['折返月台','T2 B2'].map(name=>Object.freeze({name})));
+// A fictional express tunnel, not a survey. Length from the straight chord
+// between the game's T2 rail and Qinghai Rd transfer; running time compressed.
+const travel=1044,run=36,period=run+9;
 export function startShuttle(side){
  if(side!==0&&side!==1)throw new RangeError('shuttle endpoint');
- return {t:side*24,at:side,leg:-1,seat:false,lock:0,done:false};
+ return {t:side*period,at:side,leg:-1,seat:false,lock:0,done:false};
 }
 export function shuttleView(s){
- const leg=Math.floor(s.t/24),station=leg%2,next=1-station,direction=next-station,t=s.t%24;
+ const leg=Math.floor(s.t/period),station=leg%2,next=1-station,direction=next-station,t=s.t%period;
  const phase=t<1?'wait':t<2?'opening':t<8?'open':t<9?'closing':'moving';
  const moving=phase==='moving',open=phase==='open';
- const door=Math.max(0,Math.min(t-1,1,9-t)),progress=moving?(t-9)/15:0;
+ const door=Math.max(0,Math.min(t-1,1,9-t)),progress=moving?(t-9)/run:0;
  const position=station+direction*progress*progress*(3-2*progress);
  const aboard=s.at===-1,free=!s.done&&!s.lock;
  return {phase,door,position,aboard,station,next,direction,moving,progress,arrived:open&&aboard&&leg>s.leg,
@@ -22,21 +25,35 @@ export function shuttleStep(s,op,ready=false){
  if(ready!==true||s.lock)return s;
  const v=shuttleView(s);
  if(op==='exit'&&v.exit)return {...s,done:true};
- if(op==='board'&&v.board)return {...s,at:-1,leg:Math.floor(s.t/24),lock:.35};
+ if(op==='board'&&v.board)return {...s,at:-1,leg:Math.floor(s.t/period),lock:.35};
  if(op==='alight'&&v.alight)return {...s,at:v.station,lock:.35};
  if(v.aboard&&op===(s.seat?'stand':'sit'))return {...s,seat:!s.seat,lock:.35};
  return s;
 }
 
 // Two local stopping points on one continuous track. These are NOT subway station coordinates.
-const pi=Math.PI,rail=21.82,base=-105,travel=150,far=[8,-268,20,-242];
+const pi=Math.PI,rail=21.82,base=-105,farZ=base-travel,far=[8,farZ-13,20,farZ+13];
 const stopZ=side=>base-travel*(1-side);
+
+// Independent road-facing kiosk south of the existing game portal. +s is
+// south along the same sidewalk. Only this real metro portal may enter Line 1.
+export function shuttleLanding([x,z,yaw]){
+ const sn=Math.sin(yaw),cs=Math.cos(yaw),X=x+cs*22,Z=z-sn*22;
+ const door={kind:'hubAir',key:'airportT2Shuttle',name:'游戏短驳 · 骆岗站外电梯',
+  shuttle:true,x:X,z:Z,curb:0,exitYaw:yaw+pi};
+ function near(x,z,y){
+  const u=x-X,v=z-Z,d=u*sn+v*cs;
+  return Math.abs(y)<.6&&d>.65&&d<2.66&&Math.abs(u*cs-v*sn)<1.47;
+ }
+ return {door,near,pose:[X,Z,yaw]};
+}
 const names=shuttleStops.map(s=>s.name);
-export function createTerminalShuttle(){
- // First sight of B2: inbound, about 13 seconds until the doors open.
- let s={...startShuttle(1),t:13},model;
+export function createTerminalShuttle(fromStreet=false,leave){
+ // First sight of either platform: inbound, 13 seconds to opening.
+ let s={...startShuttle(fromStreet?0:1),t:period*(fromStreet?2:1)-11},model;
+ const atLift=p=>leave&&s.at===0&&p.y===-13&&p.x>=8.72&&p.x<10.42&&Math.abs(p.z-farZ)<=1.24;
  const atGate=p=>p.y===-13&&p.x>=17.6&&p.x<=19.28&&Math.abs(p.z-stopZ(s.at))<=1.18;
- const openIn=()=>Math.ceil((s.at*24+2-s.t%48+48)%48);
+ const openIn=()=>Math.ceil((s.at*period+2-s.t%(period*2)+period*2)%(period*2));
  const waitText=()=>shuttleView(s).phase==='open'&&shuttleView(s).station===s.at?'已开门':openIn()+' 秒后开门';
  function free(x,z){
   return x>=far[0]+.72&&x<=far[2]-.72&&z>=far[1]+.55&&z<=far[3]-.55?-13:null;
@@ -49,10 +66,19 @@ export function createTerminalShuttle(){
    if(q.moving&&!s.lock)return '坐下';
    return '';
   }
+  if(atLift(p))return '乘电梯 · 青海路地面，步行换乘 1 号线';
   if(atGate(p))return q.board?'上车 · '+names[q.next]:'候车 · '+waitText();
  }
  function use(w,toast){
   const p=w.p,q=shuttleView(s);
+  if(s.done)return true;
+  if(atLift(p)){
+   if(q.exit){
+    if(leave())s=shuttleStep(s,'exit',true);
+    else toast('地面出口暂不可用','请稍后重试，或在本月台返回 T2');
+   }
+   return true;
+  }
   if(!q.aboard&&!atGate(p))return s.at===0;
   if(s.lock)return true;
   if(!q.aboard&&!q.board){toast('短驳 · '+waitText(),'车门完全打开后按 F 上车');return true;}
@@ -67,7 +93,7 @@ export function createTerminalShuttle(){
    toast('下一站  '+names[q.next],'游戏短驳 · 到站开门后按 F 下车');
   }else if(op==='alight'){
    w.place(18.9,z,-pi/2,0,-13);
-   toast(names[q.station],q.station?'向前走到中间，再左转乘电梯':'此处未接地铁 · 仍在本站乘车返回');
+   toast(names[q.station],q.station?'向前走到中间，再左转乘电梯':'前方电梯到青海路 · 站外步行换乘');
   }else if(op==='sit')w.place(rail+1.05,z-2.4,-pi/2,0,-13,true);
   else w.place(rail,z,-pi/2,0,-13);
   return true;
@@ -83,7 +109,7 @@ export function createTerminalShuttle(){
   if(q.phase==='open'&&last.phase!=='open'&&(q.aboard||s.at===q.station)){
    chime();
    if(q.aboard)toast('到达  '+names[q.station],s.seat?'按 F 起身，再按 F 下车':'车门已开 · 按 F 下车');
-   else toast('短驳已到站','白色车门处按 F 上车 · 仅往返游戏月台');
+   else toast('短驳已到站','白色车门处按 F 上车 · 游戏专线 · 非地铁');
   }
   model?.(q);
  }
@@ -95,14 +121,14 @@ export function createTerminalShuttle(){
  }
  function detail(){
   if(s.at===-1)return '游戏短驳 · '+mode();
-  return s.at===0?'折返月台 · 未接地铁 · 原门乘车返回':'中央电梯上 B1 · 金线处乘游戏短驳';
+  return s.at===0?'对面电梯到青海路 · 站外步行换乘':'中央电梯上 B1 · 金线处乘游戏短驳';
  }
  function drawMap(g,p,map){
   if(s.at===-1){
    const q=shuttleView(s);
    g.fillStyle='#123646';g.fillRect(0,0,196,196);
    g.fillStyle='#fff';g.font='bold 13px sans-serif';g.textAlign='center';
-   g.fillText('游戏短驳 · 未接地铁',98,23);
+   g.fillText('游戏短驳 · 站外换乘',98,23);
    g.fillStyle='#73dfd4';g.fillRect(34,49,3,100);
    for(const i of [0,1]){
     g.fillStyle='#fff';g.fillText(names[i],108,54+100*i);g.fillRect(30,44+100*i,11,11);
@@ -111,10 +137,11 @@ export function createTerminalShuttle(){
    g.fillText(q.moving?Math.floor(q.progress*100)+'%':'停靠',105,105);
    g.textAlign='left';return true;
   }
-  if(!s.at){map(g,p,[[...far,'#356375','']],far,'折返月台 · 未接地铁',[[19,stopZ(0),'#ffd477']]);return true;}
+  if(!s.at){map(g,p,[[...far,'#356375','']],far,'折返月台 · 电梯至街面',[[19,farZ,'#ffd477'],[9,farZ,'#adf4ea']]);return true;}
   return false;
  }
  return {free,hint,use,update,mode,detail,drawMap,
+  arrival:fromStreet?[11.5,farZ,pi/2,-13]:null,
   get remote(){return s.at===0;},get aboard(){return s.at===-1;},
   get status(){const q=shuttleView(s);return {...q,at:s.at,seat:s.seat,z:stopZ(q.position)};},
   draw(v,parent,kit){model=drawShuttle(v,parent,kit);model(shuttleView(s));}
@@ -145,16 +172,17 @@ function drawShuttle(v,parent,{interiorFinish,interiorLight,panel}){
   }
  }
  // Recess the platform gates into an opening; no travel through a solid wall.
- k.box(rail,-.54,-180,4,.26,196,night);
- k.box(rail,3.79,-180,4,.18,196,night);
- k.box(23.78,1.63,-180,.19,4.5,196,'#41505a');
- for(const z of [-278,-82])k.box(rail,1.63,z,4,4.5,.3,night);
- for(const [z,d] of [[-270,16],[-180,134],[-90,16]])k.box(20.10,1.65,z,.16,4.45,d,'#425660');
- for(let z=-274;z< -84;z+=5){
+ const centre=base-travel/2,len=travel+46;
+ k.box(rail,-.54,centre,4,.26,len,night);
+ k.box(rail,3.79,centre,4,.18,len,night);
+ k.box(23.78,1.63,centre,.19,4.5,len,'#41505a');
+ for(const z of [farZ-23,base+23])k.box(rail,1.63,z,4,4.5,.3,night);
+ for(const [z,d] of [[farZ-15,16],[centre,travel-16],[base+15,16]])k.box(20.10,1.65,z,.16,4.45,d,'#425660');
+ for(let z=farZ-19;z<base+21;z+=12){
   k.box(23.58,1.62,z,.12,4.2,.23,'#6c828a');
   k.finishBox(lamp,23.48,1.97,z,.084,.23,.83,lit);
  }
- for(const x of [rail-.65,rail+.65])k.finishBox(steel,x,-.34,-180,.14,.18,196,silver);
+ for(const x of [rail-.65,rail+.65])k.finishBox(steel,x,-.34,centre,.14,.18,len,silver);
  const end=stopZ(0);
  k.finishBox(tile,14,-.11,end,12.1,.22,26.3,'#b7c4c7');
  k.box(14,4.62,end,12.2,.25,26.3,'#d1d8d9');
@@ -163,8 +191,13 @@ function drawShuttle(v,parent,{interiorFinish,interiorLight,panel}){
  for(const x of [10,14,18])k.finishBox(lamp,x,4.46,end,.55,.095,26,white);
  for(const side of [-1,1])k.box(20,2.28,end+side*10.5,.31,4.6,5,night);
  k.box(18.6,.011,end,.14,.018,25,gold);
- k.box(8.18,2.04,end,.14,1.65,6.85,teal);
- k.face(8.26,2.04,end,6.7,1.5,panel('游戏折返月台','未接地铁 · 原门返回 T2',teal),pi/2,true,448);
+ k.box(8.18,3.51,end,.14,1.32,6.85,teal);
+ k.face(8.26,3.51,end,6.7,1.24,panel('↑  电梯至青海路','游戏折返月台 · 站外步行换乘 1 号线',teal),pi/2,true,448);
+ k.box(8.17,1.4,end,.21,2.8,3.32,night);
+ for(const side of [-1,1])k.finishBox(steel,8.31,1.33,end+side*.74,.06,2.66,1.44,silver);
+ k.box(8.31,1.39,end+1.83,.14,.56,.24,night);
+ k.finishBox(lamp,8.4,1.45,end+1.83,.05,.12,.14,gold);
+ k.box(13.32,.016,end,9.8,.016,.10,gold);
  for(const i of [0,1]){
   const z=stopZ(i);
   pair(track,19.86,z,i);
@@ -221,7 +254,7 @@ function drawShuttle(v,parent,{interiorFinish,interiorLight,panel}){
    leaf.position.z=z+side*(.52+gap*1.07);
   }
   const title=q.moving?'下一站  '+names[q.next]:names[q.station];
-  const sub=q.moving?'短驳行驶中   '+Math.floor(q.progress*10)*10+'%':q.phase==='open'?'车门已开   F 下车':'请候车门开闭';
+  const sub=q.moving?'游戏短驳  ·  行驶中':q.phase==='open'?'车门已开   F 下车':'请候车门开闭';
   if(prev!==title+sub){
    for(const paint of displays)paint(panel(title,sub,night));
    prev=title+sub;

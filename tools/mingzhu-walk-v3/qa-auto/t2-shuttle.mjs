@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {metroPassenger} from '../src/metro-ride.js';
-import {metroReference,metroOperatingStations,metroInfillStops} from '../src/drive-metro.js';
+import {metroReference,metroOperatingStations,metroInfillStops,metroInfillSurface} from '../src/drive-metro.js';
 import {venueWalker} from '../src/venue-walk.js';
 import {lifts} from '../src/terminal-fitout.js';
 import {createTerminalTransfer} from '../src/terminal-transfer.js';
-import {startShuttle as start,shuttleStep as step,shuttleView as view,shuttleStops as route,createTerminalShuttle} from '../src/terminal-shuttle.js';
+import {startShuttle as start,shuttleStep as step,shuttleView as view,shuttleStops as route,createTerminalShuttle,shuttleLanding} from '../src/terminal-shuttle.js';
 
 test('T2 local shuttle: opening, closing, rolling and missed trips in both directions',()=>{
  function go(s,n){while(n-->0)s=step(Object.freeze(s),.25);return s;}
@@ -24,9 +24,9 @@ test('T2 local shuttle: opening, closing, rolling and missed trips in both direc
   s=act(s,'sit');assert(s.seat);
   let bell=0,notes=[];
   const trip=metroPassenger(a=>notes.push(a),()=>bell++);
-  for(let i=0;i<96;i++){
+  for(let i=0;i<180;i++){
    const v=view(s),q=go(s,1),w=view(q);
-   assert.equal(v.phase,i<22?'open':i<26?'closing':i<86?'moving':i<90?'wait':i<94?'opening':'open');
+   assert.equal(v.phase,i<22?'open':i<26?'closing':i<170?'moving':i<174?'wait':i<178?'opening':'open');
    assert(v.door>=0&&v.door<=1);
    assert(v.position>=0&&v.position<=1);
    if(v.moving){assert.equal(v.door,0);assert((w.position-v.position)*v.direction>0);}
@@ -45,10 +45,10 @@ test('T2 local shuttle: opening, closing, rolling and missed trips in both direc
   s=go(s,2);assert.equal(step(s,'exit',false),s);
   const end=act(s,'exit');assert(end.done&&end.at===other);assert.equal(step(end,.1),end);
   s=act(s,'board');assert.equal(s.at,-1);
-  s=act(go(s,96),'alight');assert.equal(s.at,side);
+  s=act(go(s,180),'alight');assert.equal(s.at,side);
   assert(act(go(s,2),'exit').done);
-  const missed=go(open,96);assert.equal(act(missed,'board'),missed);
-  assert.equal(act(go(missed,96),'board').at,-1);
+  const missed=go(open,180);assert.equal(act(missed,'board'),missed);
+  assert.equal(act(go(missed,180),'board').at,-1);
  }
 });
 test('Real metro network is unchanged by the local shuttle',()=>{
@@ -75,7 +75,7 @@ test('T2 shuttle: arrive back at the same B2 lift without changing floors on boa
   assert.ok(Math.hypot(x-p.x,z-p.z)<1e-5);
  }
  function until(ok){
-  for(let n=0;n<1000;n++){
+  for(let n=0;n<1900;n++){
    const a=ride.status;
    if(ok(a))return;
    frame(forward);
@@ -97,12 +97,32 @@ test('T2 shuttle: arrive back at the same B2 lift without changing floors on boa
   until(q=>q.phase==='opening');press();assert.ok(ride.aboard);
   until(q=>q.alight);press();
   assert.equal(ride.status.at,side);
-  assert.equal(p.z,side===0?-255:-105);
+  assert.equal(p.z,side===0?-1149:-105);
   if(side===0){
-   go(13,-255);press();assert.ok(!ride.aboard);
-   go(18.9,-255);
+   go(13,-1149);press();assert.ok(!ride.aboard);
+   go(18.9,-1149);
   }
  }
  assert.deepEqual(calls.filter(t=>t.startsWith('到达')),['到达  折返月台','到达  T2 B2']);
  go(11,-105);go(11,-81.21);press();assert.equal(p.y,-7);
+});
+
+test('Qinghai Rd: two distinct, reversible entrances, without repeated F or a phantom train',()=>{
+ const [,name,street,portal]=metroInfillSurface().find(row=>row[0]==='luogangMetro');
+ assert.deepEqual([name,street],['骆岗','青海路']);
+ const {door,near,pose:[x,z,a]}=shuttleLanding(portal);
+ assert.equal(door.curb,0);
+ assert(Math.abs(Math.hypot(x-portal[0],z-portal[1])-22)<.001);
+ assert(Math.sin(door.exitYaw)>.999);
+ assert(!near(...portal.slice(0,2),0));assert(!near(x,z,0));
+ assert(near(x-1.6,z,0));assert(!near(x-1.6,z,14.18));assert(!near(x-1.6,z,-13));
+ let calls=0;
+ const ride=createTerminalShuttle(true,()=>++calls>1),transfer=createTerminalTransfer(null,lifts,{ride});
+ const w=venueWalker({},ride.arrival,transfer.free),p=w.p,ok=()=>{};
+ const use=()=>transfer.use(w,()=>assert.fail('wrong lift'),ok,ok);
+ assert.equal(p.y,-13);assert.equal(p.z,-1149);assert.equal(p.yaw,Math.PI/2);
+ assert(ride.remote&&!ride.aboard);assert(!transfer.here(p));assert(use());assert.equal(calls,0);
+ for(let i=0;i<12;i++)ride.update(w,new Set(['KeyS']),.05,ok,ok);
+ assert.match(transfer.here(p)[0],/青海路/);
+ assert(use());assert.equal(calls,1);assert(use());assert(use());assert.equal(calls,2);
 });

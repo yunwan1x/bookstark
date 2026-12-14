@@ -18,7 +18,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  v.camera.far=875;v.camera.updateProjectionMatrix();v.scene.fog=new T.Fog(0xdbe9ef,203,581);
  v.sky.intensity=2.17;v.key.intensity=1.06;
  terminalShell({T,materials},v.root,v);
- const ride=createTerminalShuttle();
+ const ride=createTerminalShuttle(!!entry.shuttle,()=>leave?.(map.stationLift));
  const transfer=createTerminalTransfer(v,lifts,{interiorFinish,interiorLight,panel,venueMap,ride});
  const gates=plan.slots.filter(s=>!s.cargo).map(s=>({...s,gatePoint:s.gatePoint??[16*s.id-8,43],level:s.remote?0:Y}));
  const {seats,lanes,blocks,belts,panels,counters,shops,security}=fittings(v,plan,gates);
@@ -44,7 +44,11 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   apron.push({s,bridge});
  }
  const shuttle=hubVehicle({T,materials},v.root,'shuttle',25);
- let bag,pass,cabin,elapsed=0,selected,request,waitingBus=0,people=0,onSeat,scanned,dialog;
+ // Only retain ticket data, never the discarded scene, passengers or mesh references.
+ const saved=site.t2Trip;
+ let pass=saved&&gates.find(s=>s.gate===saved.gate&&s.flight===saved.flight);
+ let bag=pass&&saved.bag,scanned=pass&&saved.scanned;
+ let cabin,elapsed=0,selected,request,waitingBus=0,people=0,onSeat,dialog;
  const floor=entry.y??((entry.upper??(entry.index===2))?Z:0);
  function free(x,z,y){
   if(y<0)return transfer.free(x,z,y);
@@ -58,7 +62,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   }
   return y;
  }
- const walker=venueWalker(v,[doors[entry.index??2],front+4,0,floor,.067],free),p=walker.p;
+ const walker=venueWalker(v,ride.arrival??[doors[entry.index??2],front+4,0,floor,.067],free),p=walker.p;
  const near=(x,z,r=2.34)=>Math.hypot(x-p.x,z-p.z)<r;
  const docked=s=>plan.state(s,elapsed).docked;
  const nearest=()=>gates.filter(s=>docked(s)&&!s.remote).sort((a,b)=>
@@ -155,7 +159,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
  }
  function use(toast){
   if(cabin)return cabin.use(toast);
-  // Unhandled interactions normally go back outdoors; neither deck has a street exit.
+  // Unhandled interactions normally go back outdoors; only the remote platform has a street lift.
   if(p.y<0)return transfer.use(walker,lift=>board(toast,lift),toast,()=>audio.playDoorChime());
   if(waitingBus){waitingBus=0;request=null;return true;}
   const [label,kind,s]=here()??[];
@@ -283,6 +287,7 @@ export function terminalTwo(T,materials,entry,makePerson,audio,map,leave){
   dispose(){
    // hubVehicle's labels are per-vehicle. Its instanced materials are shared.
    shuttle.traverse(o=>{if(o.material?.map?.isCanvasTexture&&!o.isInstancedMesh&&o.material.toneMapped===false){o.material.map.dispose();o.material.dispose();}});
+   site.t2Trip=pass?{gate:pass.gate,flight:pass.flight,bag:bag&&{...bag},scanned:!!scanned}:null;
    dialog?.remove();leaveCabin();v.dispose();
   }};
 }

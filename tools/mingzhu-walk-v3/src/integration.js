@@ -199,6 +199,8 @@ function __mzStreetTarget(collect){
   if(site)return __mzDoorAction(site);
   const t2=__mzLuogang?.airfield.door(o9,s9,a9);
   if(t2)return __mzDoorAction(t2);
+  const kiosk=__mzLuogang?.stationLift;
+  if(kiosk?.near(o9,s9,a9)&&__mzAccessOnFoot())return __mzDoorAction(kiosk.door);
   if(__mzAtTerminal())return __mzDoorAction(__mzTerminalDoor);
   const residence=Math.abs(a9)<.70&&__mzRunyuanEntries?.find(entry=>entry.near(o9,s9));
   if(residence)return {residence,prompt:'进入华地润园 '+residence.number+' 栋'};
@@ -327,10 +329,12 @@ function __mzUseStreet(target=__mzStreetTarget()){
   else if(target.door.key==='visit-swanTheatre')S9=hefeiTheatre(__mzTHREE,materials,target.door,__mzPerson,__mzAudio);
   else if(target.door.key==='visit-swanTV')S9=broadcastCentre(__mzTHREE,materials,target.door,__mzPerson,__mzAudio);
   else if(target.door.kind==='regional')S9=__mzRegional.enter(target.door,__mzAudio,__mzRailWindow);
-  else if(target.door.kind==='hubAir')S9=terminalTwo(__mzTHREE,materials,target.door,__mzPerson,__mzAudio,{...__mzLuogang.map,city:__mzFlyover},door=>{
+  else if(target.door.kind==='hubAir')S9=terminalTwo(__mzTHREE,materials,target.door,__mzPerson,__mzAudio,{...__mzLuogang.map,city:__mzFlyover,stationLift:__mzLuogang.stationLift.door},door=>{
+    if(door.shuttle&&(!__mzDoorClear(door.x,door.z,0)||!e9[door.key]))return false;
     // Return to the curb the passenger actually selected, not their original entrance.
     qbt();__mzBusExit(door.x,door.z,door.exitYaw);a9=door.curb;
     w9=door.key;H('place').value=w9;H('status').textContent='已到达 '+door.name;
+    if(door.shuttle)__mzGame.showToast('青海路 · 游戏短驳站外','前方人行道左转，往北约 22 米，左侧为骆岗站示意入口。');
     return true;
   });
   else if(target.door.key==='visit-luogangTerminalDoor')S9=luogangTerminal(__mzTHREE,materials,target.door,__mzPerson,__mzAudio,{...__mzLuogang.map,city:__mzFlyover},__mzMealWallet);
@@ -659,7 +663,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   for(const [key,,,pose] of metroInfillSurface())e9[key]=pose.slice();
   const gatewayRoads=new Set(['luogang-road-1256891254-0','89905563','1256891255']);
   __mzLuogang=luogangPark(ctx,U,luogangMap,K,{mapFill:R,solid:(...box)=>G.push(box),toast:(...args)=>__mzGame.showToast(...args),
-    approachRoads:features.filter(row=>row[0]==='road'&&gatewayRoads.has(row[1])),roadDetails,airportLink});
+    approachRoads:features.filter(row=>row[0]==='road'&&gatewayRoads.has(row[1])),roadDetails,airportLink,metro:e9.luogangMetro});
   __mzFlyover.airfield=__mzLuogang.airfield;
   const {luogangGate,southP4}=regionalSites;
   __mzLuogang.views[luogangGate.pin]={label:luogangGate.name,pose:transferPose(luogangGate)};

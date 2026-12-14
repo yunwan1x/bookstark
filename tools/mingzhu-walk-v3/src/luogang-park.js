@@ -1,3 +1,4 @@
+import {shuttleLanding} from './terminal-shuttle.js';
 import {chooseTree} from './trees.js';
 import {airportApron,airportEntrance,airportHangar,airportRunway} from './luogang-airport.js';
 import {cityFinish} from './city-surfaces.js';
@@ -358,7 +359,32 @@ function bayLookout(ctx,root,shore,trail,ground,solid){
     lightSite:{x:lx,z:lz,y:ground(lx,lz)+3.19,kind:'path'}};
 }
 
-export function luogangPark(ctx,scene,map,ground,{mapFill,solid,toast,approachRoads,roadDetails,airportLink}){
+// Independent game kiosk on the same pavement, not an additional metro entry.
+function transferLift({T,materials},root,ground,solid,metro){
+  const lift=shuttleLanding(metro),{x,z}=lift.door;
+  const site=new T.Group();site.name=lift.door.name;root.add(site);
+  const k=landmarkKit(T,materials,site,ground);
+  const teal='#087779',steel='#a6b7bc',ink='#173544';
+  k.box(x-4.38,1.94,z,3.36,4.5,4.76,ink);
+  solid(x-4.38,z,1.68,2.38,4.19);
+  k.box(x-4.02,4.22,z,4.32,.26,5.15,teal);
+  for(const side of [-1,1]){
+    k.box(x-2.65,1.38,z+side*.7,.09,2.73,1.36,steel);
+    k.box(x-2.61,1.35,z+side*1.71,.17,2.75,.2,teal);
+  }
+  k.box(x-2.62,1.48,z+1.98,.15,.51,.26,steel);
+  k.box(x-2.52,1.45,z+1.98,.05,.14,.14,'#ffbf52');
+  k.face(x-2.62,3.42,z,4.56,1.18,printBoard({tag:'游戏专线  ·  非地铁',title:'↓  骆岗 T2 短驳',
+    sub:'青海路站外  ·  步行往 1 号线骆岗站 →',color:teal}),Math.PI/2,true,448);
+  k.face(x-4.38,2.39,z-2.39,3.16,1.34,printBoard({tag:'站外换乘  ·  游戏专线',title:'T2 短驳',
+    sub:'绕至临街一侧乘电梯',color:teal}),Math.PI,true,320);
+  k.box(x+2.06,.024,z,9.23,.18,3.67,'#bfbfbb');
+  k.box(x+2.06,.125,z,9.23,.021,.22,'#d2af6b');
+  k.finish();
+  return {...lift,update(p){site.visible=!p.overview&&near(p,x,z,285);}};
+}
+
+export function luogangPark(ctx,scene,map,ground,{mapFill,solid,toast,approachRoads,roadDetails,airportLink,metro}){
   const {T,materials}=ctx;
   const surfaces=new Map(),paths=new Map();
   const root=new T.Group();root.name='骆岗公园 · 步道与湿地';scene.add(root);
@@ -427,7 +453,9 @@ export function luogangPark(ctx,scene,map,ground,{mapFill,solid,toast,approachRo
     {key:'luogangSouthCycle',name:'骆岗公园南入口共享单车',x:8371.5,z:1069.2,yaw:-2.35},
     ...entrance.docks,
   ];
+  const stationLift=transferLift(ctx,root,ground,solid,metro);
   const views={
+    [stationLift.door.key]:{label:stationLift.door.name,pose:stationLift.pose},
     ...airfield.views,...entrance.views,...runwayViews,
     luogangApron:apronShow.views.luogangApronCZ,...apronShow.views,luogangHangar:hangar.view,
     luogangLawn:{label:'梦想大草坪 · 老跑道北端',pose:[6443,-949,.80]},
@@ -438,7 +466,7 @@ export function luogangPark(ctx,scene,map,ground,{mapFill,solid,toast,approachRo
     luogangSouth:{label:'骆岗公园 · 南入口',pose:[8367,1090,-2.34]},
   };
   for(const dock of docks)views[dock.key]={label:dock.name,pose:[dock.x+.92*Math.cos(dock.yaw),dock.z-.92*Math.sin(dock.yaw),dock.yaw]};
-  return {views,docks,kite,walkers,map,airfield,hangar,airportLink,lightSites:scenery.lightSites.concat(approach.lightSites,bay.lightSite,entrance.lightSites),entrance:[7615.77,-51.7,.087+Math.PI],
+  return {views,docks,kite,walkers,map,stationLift,airfield,hangar,airportLink,lightSites:scenery.lightSites.concat(approach.lightSites,bay.lightSite,entrance.lightSites),entrance:[7615.77,-51.7,.087+Math.PI],
     reflections:{water:updateWater,trees},
     blocked:(x,z,vehicle)=>luogangShore(x,z,2)<-.7||airfield.blocked(x,z,vehicle),
     rest:(x,z)=>dist(x,z,bay.seat.x,bay.seat.z)<1.7?bay.seat:scenery.benches.find(b=>dist(x,z,b.x,b.z)<2),
@@ -447,6 +475,7 @@ export function luogangPark(ctx,scene,map,ground,{mapFill,solid,toast,approachRo
       entrance.update(p);apronShow.update(p,t);airfield.update(p,t,dark);hangar.update(p,t,dark);
       root.visible=p.x>5420&&p.x<9510;
       if(!root.visible)return;
+      stationLift.update(p);
       bay.group.visible=!p.overview&&near(p,bay.x,bay.z,360);
       for(const cell of surfaces.values())cell.group.visible=near(p,cell.x,cell.z,(p.overview?3000:320)+cell.reach);
       for(const garden of gardens)garden.group.visible=near(p,garden.x,garden.z,p.overview?1950:325);
