@@ -23,7 +23,7 @@ function roofName(root,k,text,x,y,z,angle,w,h){
  },angle,true,900);
  root.children.at(-1).material.alphaTest=.36;
 }
-export function westShell(T,root,k,x,z,w,d,h){
+export function westShell(T,root,k,x,z,w,d,h,edge){
  const span=w/2+11,bay=d/2+6.2,lightwell=17.46;
  const skin=hubFinish(T,'alloy'),glazing=hubFinish(T,'glass');
  const height=(u,v)=>h+2.12+5.6*Math.max(0,Math.min(1,(bay-Math.abs(v))/42,(span-Math.abs(u))/54));
@@ -58,8 +58,17 @@ export function westShell(T,root,k,x,z,w,d,h){
    for(let band=0;band<3;band++){
     const y=h*.5+band*2.67+3.18*Math.cos(v*pi/d*2+band*.426);
     const Y=h*.5+band*2.67+3.18*Math.cos((v+d/22)*pi/d*2+band*.426);
-    if(i<11)k.rod(front+a*1.1,y,z+v,front+a*1.1,Y,z+v+d/22,.292+band*.079,porcelain);
+    if(i<11){
+     k.rod(front+a*1.1,y,z+v,front+a*1.1,Y,z+v+d/22,.292+band*.079,porcelain);
+     // Only the east elevation. Trace the existing three ribs; +X is out.
+     if(a>0)k.plant(edge,front+1.37,(y+Y)/2,z+v+d/44,Math.hypot(Y-y,d/22)+.03,
+      .25,1,'#ffce8c',pi/2,0,Math.atan2(y-Y,d/22));
+    }
    }
+  }
+  if(a>0){
+   k.plant(edge,front+11.48,h-.68,z,d+11,.18,1,'#ffe2ad',pi/2);
+   for(const side of [-1,1])k.plant(edge,front+8.84,9.83,z+side*(d/4+11),d/2-22,.167,1,'#ffdfa5',pi/2);
   }
   k.box(front+a*5.5,h-.75,z,11.86,.42,d+11,'#647986');
   k.box(front+a*4.18,9.68,z,9.19,1.07,d+7.43,cloud);
@@ -175,7 +184,17 @@ export function southHall(T,k,y){
 // Public forecourt on the surveyed entrance side. Keep the path between the two beds clear.
 export function westPlaza(T,k,x,z){
  const floor=interiorFinish(T,'outdoorPavers'),glass=hubFinish(T,'glass'),metal=interiorFinish(T,'steel');
+ // Shared station geometry, two local batches. Neither the shared fixture
+ // nor another station's material changes with this forecourt's clock.
+ const edge=interiorLight(T).clone(),paving=edge.clone();
+ edge.name='西站 · 东檐金线';paving.name='西站 · 铺地呼吸灯';
  k.finishBox(floor,x+43,.021,z,66,.137,155,'#c6c5bd');
+ k.finishBox(floor,x+49,.035,z,14,.136,9.6,'#788187');
+ // Symmetric inlays on the pedestrian apron only. Exact spacing and
+ // breathing cycle are illustrative, not a measured light plot.
+ for(const side of [-1,1])for(let i=0;i<12;i++){
+  k.plant(paving,x+29.45+i*3.72,.111,z+side*5.73,1.34,.156,1,'#fff1c9',0,-pi/2);
+ }
  k.box(x+19.3,.156,z,11.62,.074,155,'#505b64');
  for(const d of [-7.12,-6.54,6.54,7.12])k.box(x+43.54,.151,z+d,37.04,.086,.116,ink);
  for(let i=-11;i<=11;i++)k.box(x+19.3,.212,z+i*6.9,.144,.023,3.126,cloud);
@@ -200,4 +219,8 @@ export function westPlaza(T,k,x,z){
   for(let j=-4;j<=4;j++)k.box(x+57.78,2.67,v+j*2.46,.151,5.16,.148,cloud);
   k.face(x+57.54,4.45,v,8.8,1.44,panel('合肥西站 · 东广场','EAST PLAZA','#344e69'),-pi/2,true,640);
  }
+ return {edge,update(time,dark){
+  edge.color.setScalar(.38+dark*1.26);
+  paving.color.setScalar(.31+dark*(.84+.38*Math.sin(time*1.05)));
+ },dispose(){edge.dispose();paving.dispose();}};
 }

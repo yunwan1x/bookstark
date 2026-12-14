@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.34"
+VERSION = "3.138.35"
 
 
 def replace_once(content, before, after):
@@ -2220,7 +2220,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="合肥西站：更正东广场、东进站口和候车厅出口标识。地铁 3 号线、S1 线乘车指南补充经 C 口换乘高铁的公开指引。游戏入口为示意，未还原地铁至国铁的连接通道。",
+        notes="合肥西站东广场：站房三道暖金灯带沿波形檐线点亮，广场两侧铺地灯随昼夜变化。灯位和明暗节奏为游戏模拟，国铁与地铁的连接通道仍未还原。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"

@@ -33,6 +33,8 @@
 
 3.138.34 把合肥西站面向潜山路一侧的广场改标为东广场。按[铁路合肥站 2026 年 11 月公告](https://weibo.com/2/detail/5366664751484325)，东进站口启用，西进站口暂停使用。现实中地铁转高铁可从 C 口乘扶梯上东广场，反向下行，详见[合肥轨道交通、安徽交通广播的换乘提示](https://finance.sina.com.cn/roll/2026-11-17/doc-iniyzhhi5536333.shtml)。在游戏的地铁合肥西站，3 号线与 S1 线可在站厅按 F 换乘，按 N 查看现实指引。游戏入口不是实测 C 口，地铁到国铁的连接通道未还原。
 
+3.138.35 参考[中安在线东广场正面与斜侧实拍](https://zazx.anhuinews.com/node_c2f6d97727/c3d29a5d3f.shtml)和[央广网夜景报道](https://www.cnr.cn/ah/tp/20260809/t20260809_527754421.shtml)，在朝向东广场的一面沿三道波形构件和两翼边缘加暖金灯带。广场铺地灯随时段亮起、缓慢明暗交替，具体间距与节奏为游戏设计，不模拟客流感应。保留原有斑马线和东口，未把广场玻璃亭当成现实中的双塔。
+
 | 专项地点 | 实景依据 | 游戏表达 |
 |---|---|---|
 | 合肥西站 | [站房外观](https://www.thepaper.cn/newsDetail_forward_32288285)、[柱帽设计](https://www.ahnews.com.cn/hefei/pad/con/2025-12/22/565_1635053.html)、[候车厅](https://orientalhefei.zainanjing365.com/siteapp/gdmm/jsp?appscheme=gdmm-heyi&id=103555&method_name=shareJsp&service_name=gdmmArticle) | 银色起伏屋面、倾斜玻璃分格、红站名、站前铺地和绿岛。室内用交织的水滴形采光带、连续曲面柱帽、蓝色导向牌和成排座椅 |

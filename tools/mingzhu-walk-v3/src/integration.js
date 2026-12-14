@@ -623,7 +623,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
     const [axis]=__mzNavigation.nearby({x,z},s=>!String(s.way).startsWith('deck-'),null,1);
     return !axis||axis.gap>1.32+Sl(axis.s.type,roadDetails[axis.s.way]??{})/2;
   },__mzFill.regional);
-  __mzRegional=regionalSystem(ctx,U,K,__mzFill.regional,__mzFill.transport,(x,z,r)=>cityBounds(x,z,r,true));
+  __mzRegional=regionalSystem({...ctx,dark:__mzU.dark},U,K,__mzFill.regional,__mzFill.transport,(x,z,r)=>cityBounds(x,z,r,true));
   __mzFlyover.regional=__mzRegional;
   for(const [key,spot] of Object.entries(__mzRegional.views))e9[key]=spot.pose;
   __mzElevated=elevatedSigns(ctx,U,K,__mzNavigation,features,roadDetails,__mzFill.transport,

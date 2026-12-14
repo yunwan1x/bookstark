@@ -144,10 +144,8 @@ function stationExterior(ctx,parent,s,ground){
   k.finishBox(glass,cp,roof-h/2,d+V/2*a,wing,h,.44,steel);
   if(!s.major)for(let i=0;i<5;i++)k.box(cp,roof-h*.22*i,d+(V/2+.38)*a,wing,.23,.33,steel);
  }
- if(high){
-  westShell(T,root,k,cp,d,wing,V,roof);
-  westPlaza(T,k,face,d);
- }
+ const lighting=high?westPlaza(T,k,face,d):null;
+ if(high)westShell(T,root,k,cp,d,wing,V,roof,lighting.edge);
  const front=face+.41*sign;
  k.box(front,2.67,d,.56,5.36,19,charcoal);
  for(let i=-3;i<=3;i++){
@@ -185,6 +183,7 @@ function stationExterior(ctx,parent,s,ground){
   return stock.root;
  };
  return {update(t){
+  if(lighting)lighting.update(t,ctx.dark.value);
   const q=s.track.shift(t);
   if(q.visible&&!s.track.hidden)s.track.showRide(q.offset,q.door);
   else stock.root.visible=false;
@@ -195,7 +194,7 @@ function stationExterior(ctx,parent,s,ground){
   if(high&&Math.abs(a-face-61)<3.11+margin&&Math.abs(Math.abs(v-d)-40.8)<10+margin)return true;
   if(s.major)return Math.abs(v-d)<V*.5+margin&&Math.abs(Math.abs(a-cp)-wing*.5)<margin+.65;
   return Math.abs(v-d)<V*.5+margin&&Math.abs(a-cp)<wing*.5+margin;
- },dispose(){delete s.track.showRide;},stock};
+ },dispose(){lighting?.dispose();delete s.track.showRide;},stock};
 }
 // The same surveyed route feeds both the cab instruments and the windscreen.
 function locomotive(ctx,entry,audio,view){
