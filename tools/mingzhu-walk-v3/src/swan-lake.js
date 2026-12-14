@@ -262,6 +262,10 @@ function theatreApproach(T,root,map,ground,props){
   paintShore(T,root,ground,'stone',[plaza,...pits],.085,pavement).name='合肥大剧院 · 广场铺装';
 }
 
+// Midpoint and inward normal of the north edge of OSM 776715368.
+// An outdoor game viewpoint, not a surveyed entrance or an indoor link.
+const in77Yaw=Math.atan2(28.7,198.2);
+const in77Front=d=>[305.7-Math.sin(in77Yaw)*d,-3238.05-Math.cos(in77Yaw)*d];
 const sights=[
   ['swanBeach','黄金海岸 · 南岸沙滩',-106,-3338,-275,-4060,-.062],
   ['swanNorth','天鹅湖 · 北岸对望广电中心',-54,-4010.6,-173,-3081,.041],
@@ -472,6 +476,12 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
       lightSites.push({x:lx,z:lz,y:ground(lx,lz)+4.197,kind:'path'});
     }
   }
+  // One original, procedural wayfinding plaque; don't add shoreline actors,
+  // benches, a fake metro passage or new collision boxes to the mall frontage.
+  const [shopX,shopZ]=in77Front(.22);
+  props.face(shopX,6.3,shopZ,14.4,5.4,printBoard({
+    tag:'新地中心',title:'合肥银泰in77',sub:'祁门路 333 号',color:'#202328',accent:'#e5cba0'
+  }),in77Yaw+Math.PI,true,512);
   props.finish();
   shoreLife=swanShoreLife(ctx,root,ground,solid,{water,beach,entrance,paintShore,sandBase:sandSurface.material});
   lightSites.push(...shoreLife.lights,...theatreCampus.emitters);benches.push(...shoreLife.benches);
@@ -489,6 +499,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
     });
   });
   const poses={...Object.fromEntries(sights.map(([key,label,x,z,tx,tz,pitch])=>[key,{label,pose:[x,z,yawTo(x,z,tx,tz)],pitch}])),...stationPoses,
+    swanIn77:{label:'合肥银泰in77 · 祁门路侧外观',pose:[...in77Front(20),in77Yaw],pitch:.22},
     swanTheatre:{label:'合肥大剧院 · 观众入口',pose:theatreCampus.entryPose,pitch:.105},...theatreCampus.poses};
   function update(x,z,t,dark,wet,overview){
     root.visible=z< -2130||overview;
@@ -516,7 +527,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   }
   const mirrorObjects=root.children.filter(o=>o.isMesh&&/^(安徽广电新中心|合肥大剧院 ·)/.test(o.name));
   return {poses,blocked,water,update,street:map.street,lightSites,benches,shoreLife,theatreCampus,
-    footDestination:key=>key==='swanTheatre'||Object.hasOwn(theatreCampus.poses,key)||sights.some(([id])=>id===key),
+    footDestination:key=>key==='swanIn77'||key==='swanTheatre'||Object.hasOwn(theatreCampus.poses,key)||sights.some(([id])=>id===key),
     deckLevel(x,z,level,reach){
       const deck=theatreCampus.level(x,z)??shoreLife.terraceRise(x,z);
       return deck!=null&&Math.abs(deck-level)<reach?deck:null;
