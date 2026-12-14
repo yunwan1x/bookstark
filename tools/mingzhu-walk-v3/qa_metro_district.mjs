@@ -20,8 +20,16 @@ const instrumented=orig.replace(token,`qaForVisual(yaw,pitch){ve=yaw;_e=pitch;if
  qaName(){return se()[ue]?.name;},
  qaOrange(){return metroFleet()?.some(car=>car.root.getObjectByName('4号线 · 活力橙 · 爱心座与车端充电'))??false;},
  get station(){return Ge?`).replaceAll('requestAnimationFrame(q9)','visualNextFrame()')+`
-let visualFrame,visualFreeze=false;
-function visualNextFrame(){if(!visualFreeze)visualFrame=requestAnimationFrame(q9);}
+let visualFrame,visualFreeze=false,visualTimeOffset=0;
+function visualNextFrame(){
+ if(visualFreeze)return;
+ visualFrame=requestAnimationFrame(now=>{
+  // Accelerated train waits can advance past the browser clock. Keep
+  // subsequent live frames monotonic, including after going outdoors.
+  visualTimeOffset=Math.max(visualTimeOffset,vxt-now);
+  q9(now+visualTimeOffset);
+ });
+}
 window.railProbe={
  view(x,y,z,yaw,pitch){E9.qaSetView(x,y,z,yaw,pitch);},
  orange(){return E9.qaOrange();},
@@ -117,7 +125,10 @@ try{
  }
  const full=process.env.MZ_FULL_LINE7==='1';
  const cross=process.env.MZ_ZILU_CROSS==='1';
- if(process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross){
+ const five=process.env.MZ_LINE5==='1';
+ const six=process.env.MZ_LINE6==='1';
+ const defaults=process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross&&!five&&!six;
+ if(defaults){
  await warp('metroA');
  await press('KeyL');
  await wait('#drive-map[open]');
@@ -150,7 +161,8 @@ try{
  }
  const pilot=await page.locator('#place option[value="yaosuMarketMetro"]').count();
  if(process.env.MZ_PILOT_ONLY==='1')assert(pilot,'missing playable pilot');
- if(pilot&&!full&&!cross){
+ const pilotRoundTrip=!!pilot&&!full&&!cross&&!five&&!six;
+ if(pilotRoundTrip){
   assert.equal(await page.evaluate(()=>railProbe.pilotLink()),'南京路人行道');
   // Actions and clocks are the released game. The probe only places the
   // tester beside doors and advances real train simulation frames.
@@ -212,8 +224,49 @@ try{
   }
   assert.equal(await page.evaluate(()=>railProbe.cross()),4,'existing Hefei South interchange still works');
  }
+ if(five){
+  const names=await page.evaluate(()=>railProbe.line(5));
+  const stretch=['市第三医院','休宁路','凌大塘','望湖城西','合肥南站'];
+  const segment=names.length===5?stretch:stretch.slice(1);
+  assert.deepEqual(names,segment);
+  await enter('southRailMetro','合肥南站');
+  await click('#metro-open');
+  await page.getByRole('button',{name:'换乘 5号线',exact:true}).click();
+  await click('#metro-close');
+  assert.equal(await page.evaluate(()=>railProbe.cross()),5,'selected real game line from the shared interchange');
+  for(const name of segment.slice(0,-1).reverse()){
+   assert(await page.evaluate(()=>railProbe.boardReal(-1)),'Line 5 boarding towards '+name);
+   assert(await page.evaluate(name=>railProbe.alightReal(name),name),name+' arrival and alighting');
+   console.log('Line 5 after interchange: '+name);
+  }
+  assert(await page.evaluate(()=>railProbe.boardReal(1)),'Line 5 terminal return boarding');
+  assert(await page.evaluate(name=>railProbe.alightReal(name),segment[1]),'Line 5 return arrival');
+  await page.evaluate(()=>railProbe.alignExit());
+  await press('KeyF');
+  await page.waitForFunction(()=>!railProbe.state()&&!railProbe.lifting(),null,{timeout:38000});
+ }
+ if(six){
+  const names=await page.evaluate(()=>railProbe.line(6));
+  const segment=['北雁湖','开福寺','梦城','松荫桥','洪岗'];
+  assert.deepEqual(names,segment);
+  await enter('honggangMetro','洪岗');
+  assert.equal(await page.evaluate(()=>railProbe.state().line),3);
+  assert.equal(await page.evaluate(()=>railProbe.cross()),6);
+  for(const name of segment.slice(0,-1).reverse()){
+   assert(await page.evaluate(()=>railProbe.boardReal(-1)),'Line 6 boarding towards '+name);
+   assert(await page.evaluate(name=>railProbe.alightReal(name),name),name+' Line 6 arrival and alighting');
+   console.log('Line 6 after interchange: '+name);
+  }
+  assert.equal(await page.evaluate(()=>railProbe.cross()),4);
+  for(const name of ['玉兰大道','金桂','柳树塘','图书馆']){
+   assert(await page.evaluate(()=>railProbe.boardReal(1)),'Line 4 boarding towards '+name);
+   assert(await page.evaluate(name=>railProbe.alightReal(name),name),name+' Line 4 arrival and alighting');
+   console.log('Line 4 after interchange: '+name);
+  }
+  assert.equal(await page.evaluate(()=>railProbe.cross()),3,'existing library transfer after shared fleet conversion');
+ }
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'metro-district',library:process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross,line4Boarded:process.env.MZ_PILOT_ONLY!=='1'&&!full&&!cross,pilotRoundTrip:!!pilot&&!full&&!cross,fullLine7:full,ziluCross:cross,pageErrors:errors}));
+ console.log(JSON.stringify({test:'metro-district',library:defaults,line4Boarded:defaults||six,pilotRoundTrip,fullLine7:full,ziluCross:cross,line5:five,line6:six,pageErrors:errors}));
 }finally{
  await browser?.close();
  server.close();

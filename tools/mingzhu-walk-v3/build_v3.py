@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.15"
+VERSION = "3.138.16"
 
 
 def replace_once(content, before, after):
@@ -260,8 +260,8 @@ import { createCyclists } from './cyclists.js';
 import { createSharedCycles } from './shared-cycles.js';
 import { stationDetails } from './station-details.js';
 import { stationSlabAroundLift } from './station-lift.js';
-import { line4Colors,metroLevels,metroDisplay,metroPassenger,metroSeat } from './metro-ride.js';
-import { metroInfillSurface,metroInfillStops,metroInfillTimings,metroConcourseTransfer } from './drive-metro.js';
+import { line4Colors,metroLevels,metroDisplay,metroPassenger,metroSeat,metroFleetRegistry } from './metro-ride.js';
+import { metroInfillSurface,metroInfillStops,metroInfillTimings,metroConcourseTransfer,metroPortalOrder,metroLineTitle } from './drive-metro.js';
 import { applyFinish,interiorFinish } from './interior-finishes.js';
 import { strapY } from './platform-passengers.js';
 import { gateFence, gateTrees } from './runyuan-gates.js';
@@ -803,7 +803,7 @@ function K(x,z){
     game = replace_once(game,'a=f9?2600:i<16?(x7?240:420):(x7?460:860)+i;return t.visible=',
         'a=f9?2600:s9< -3260&&t.userData.lakeSkyline?1320+i:i<16?(x7?240:420):(x7?460:860)+i;return t.visible=')
     game = replace_once(game,'keys:[`museumStationA`,`museumStationB`,`museumStationC`]}],Nge=',
-        'keys:[`museumStationA`,`museumStationB`,`museumStationC`]},swanMetroStops[0],{name:"合肥大剧院",surface:"swanTheatreMetro",keys:["swanTheatreMetro"]}],Nge=')
+        'keys:[`museumStationA`,`museumStationB`,`museumStationC`]},swanMetroStops[0],{name:"合肥大剧院",surface:"swanTheatreMetro",keys:["swanTheatreMetro"]},...metroInfillStops(3)],Nge=')
     game = replace_once(game,'Eb=[{name:`工大翡翠湖校区`','Eb=[qingyuanMetro,{name:`工大翡翠湖校区`')
     game = replace_once(game,
         '{name:`南艳湖北`,surface:`nanyanNorthStationD`,keys:[`nanyanNorthStationA`,`nanyanNorthStationB`,`nanyanNorthStationC`,`nanyanNorthStationD`]}',
@@ -814,7 +814,7 @@ function K(x,z){
     game = replace_once(game,'7:{stops:Tb,times:[16,15,15,13,16,13],terminal:',
         '7:{stops:Tb,times:[16,15,15,13,16,13,17,15,...metroInfillTimings(7)],terminal:')
     game = replace_once(game,'3:{stops:Eb,times:[16,13,14,17],terminal:',
-        '1:{stops:[...metroInfillStops(1),...oldTownMetroStops],times:[...metroInfillTimings(1),18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:swanMetroStops,times:[15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},3:{stops:Eb,times:[15,16,13,14,17,15,14],terminal:')
+        '1:{stops:[...metroInfillStops(1),...oldTownMetroStops],times:[...metroInfillTimings(1),18,17,15,16,21,17,17],terminal:["九联圩","张洼"],color:"#d6575e"},2:{stops:botanicMetroStops,times:[20,17,15,18],terminal:["南岗","撮镇"],color:"#61a9ec"},4:{stops:[...metroInfillStops(4),...swanMetroStops],times:[...metroInfillTimings(4),15,13,19,18,21,16,14,20],terminal:["烧脉岗","综保区"],color:line4Colors.display},5:{stops:[...metroInfillStops(5),{name:"合肥南站",surface:"southRailMetro",keys:["southRailMetro"]}],times:metroInfillTimings(5),terminal:["汲桥路","贵阳路"],color:"#407b3b"},6:{stops:metroInfillStops(6),times:metroInfillTimings(6).slice(1),terminal:["青龙岗","龙塘"],color:"#7c518a"},3:{stops:Eb,times:[15,16,13,14,17,15,14,...metroInfillTimings(3)],terminal:')
     # PuZhen Line 7 train reference: yellow triangular grab handles.
     game = replace_once(game,'color:14473936,roughness:.36','color:o?0xf1b833:14473936,roughness:.36')
     game = replace_once(game,'let r=Hge(n,t);return r.root.visible=!1',
@@ -861,11 +861,12 @@ let a=Bb(r,finishStation),o=a.box;''')
         "n.add(new I(Ss(C),applyFinish(__mzTHREE,Py(12699336,.28,!0),'steel')))")
     game = replace_once(game,'n.add(new I(Ss(S),Vge(s)))',
         "n.add(new I(Ss(S),applyFinish(__mzTHREE,Vge(s),'rubberDeck')))")
-    game = replace_once(game,'let re=ne(),ie,ae=7','let re=ne(),ie,swanCars,westCars,oldTownCars,ae=7')
+    game = replace_once(game,'let re=ne(),ie,ae=7',
+        'const fleets=metroFleetRegistry(ne,{1:0xbd454e,2:0x2979b9,3:Nge,4:line4Colors.paint,7:undefined});fleets.activate(7);let ae=7')
     game = replace_once(game,'ae===3&&!ie&&(ie=ne(Nge));for(let e of ae===3?re:ie??[])e.root.visible=!1',
-        'ae===3&&!ie&&(ie=ne(Nge));if(ae===4&&!swanCars)swanCars=ne(line4Colors.paint);if(ae===2&&!westCars)westCars=ne(0x2979b9);if(ae===1&&!oldTownCars)oldTownCars=ne(0xbd454e);for(const fleet of [re,ie,swanCars,westCars,oldTownCars])for(const train of fleet??[])train.root.visible=false')
+        'fleets.activate(ae)')
     game = replace_once(game,'(ae===7?re:ie).entries()',' metroFleet().entries()')
-    game = replace_once(game,'for(let e of[7,3]){let t=e===7?Tb:Eb;', 'for(let e of[7,3,4,2,1]){let t=Pge[e].stops;')
+    game = replace_once(game,'for(let e of[7,3]){let t=e===7?Tb:Eb;', 'for(let e of metroPortalOrder(Pge)){let t=Pge[e].stops;')
     game = replace_once(game,'(je()?`B3 下行厅`:`B1 站厅`)', '(je()?`B3 下行厅`:metroLevels(se()[ue],ae)[0]+` 站厅`)')
     game = replace_once(game,'je()?`← B3 下行厅 / 换乘`:`←  B1 站厅 / 出站`',
         'je()?(ae===7?`← 上至 B1 站厅换乘 3 号线`:`← 经 B1 站厅换乘 7 号线`):`←  `+metroLevels(se()[ue],ae)[0]+` 站厅 / 出站`')
@@ -881,14 +882,16 @@ let a=Bb(r,finishStation),o=a.box;''')
     game = replace_once(game, '0,3.72,-9.25,5.25', '0,3.98,-9.30,4.30')
     game = replace_once(game, 'function Ie(){let t=je(),n=Ae(),a=Me();',
         '''const transferLine=()=>{
-  return metroConcourseTransfer(Pge,se()[ue]?.name,ae);
+  const name=se()[ue]?.name;
+  const next=metroConcourseTransfer(Pge,name,ae,__mzStations?.controls?.preferredTransfer(name,ae));
+  return next==='S1'?next:(Number(next)||0);
 };
-const canTransfer=()=>!ye&&transferLine()>0&&services?.transferNear(pe,me,he);
+const canTransfer=()=>!ye&&!!transferLine()&&services?.transferNear(pe,me,he);
 const hasPassengerServices=()=>!je()&&!Me();
 const liftAvailable=()=>!(ae===3&&je());
 const liftPrompt=()=>liftAvailable()&&!ye?services?.lift.prompt(pe,me,he):'';
 const trip=metroPassenger((title,text)=>__mzGame.showToast(title,text),()=>__mzAudio.playDoorChime());
-const metroFleet=()=>ae===1?oldTownCars:ae===2?westCars:ae===4?swanCars:ae===7?re:ie;
+const metroFleet=()=>fleets.get(ae);
 let passengerSeat=null,services,unloadingTrain;
 function standMetro(){
   he=ye.direction*jb+Math.sign(passengerSeat.z)*.39;passengerSeat=null;
@@ -2223,7 +2226,7 @@ def bundle(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，也能在骆岗登机观景和驾驶客机。",
-        notes="复用换乘站厅，推进合肥南站至紫庐的1号线接入。",
+        notes="共用车队与多线换乘：5、6号线首批乘降、3/4号线接驳。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     delivered = ROOT / f"bookstark-mingzhu-walk-{version}.zip"

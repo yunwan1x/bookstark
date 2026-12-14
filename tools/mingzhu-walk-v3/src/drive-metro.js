@@ -6,6 +6,13 @@ export const metroColors={1:'#c5364e',2:'#166bc1',3:'#08795c',4:'#bd510b',5:'#40
 export const metroVerifiedDate='2026-12-14';
 export const metroLineIds=Object.freeze(['1','2','3','4','5','6','7','8','S1']);
 export const metroLineTitle=id=>id==='S1'?'S1线':id+'号线';
+// Existing portal priority stays stable; added lines take their normal ID
+// and share the same ground interaction, including alphanumeric services.
+export function metroPortalOrder(routes){
+ const fallback=['7','3','4','2','1',...metroLineIds];
+ return [...new Set([...fallback,...Object.keys(routes)])].filter(id=>routes[id])
+  .map(id=>/^\d+$/.test(id)?Number(id):id);
+}
 export const metroReference=Object.freeze(Object.fromEntries(Object.entries({
   1:'九联圩|丙子铺|万年埠|万达城|云谷路|金斗公园|塘西河公园|紫庐|滨湖会展中心|高王|骆岗|南站南广场|合肥南站|望湖城|葛大店|秋浦河路|朱岗|合工大南区|包公园|大东门|明光路|长淮|合肥火车站|瑶海公园|兴华苑|张洼',
   2:'南岗|桂庄|汽车西站|振兴路|蜀山西|大蜀山|天柱路|科学大道|十里庙|西七里塘|五里墩|三里庵|安农大|三孝口|四牌楼|大东门|三里街|东五里井|东七里|漕冲|东二十埠|龙岗|王岗|三十埠|三十埠东|祥和|桂王|对河|店埠河|排头|肥东站|和睦湖|马桥|南沙河|撮镇',
@@ -21,6 +28,10 @@ export const metroReference=Object.freeze(Object.fromEntries(Object.entries({
 // key, public name, approach street, game pose, station-area label, simulated travel seconds.
 // The road-facing game pose is shared by the ground marker, exit and walking apron.
 // OSM station centres are not real exit coordinates; see qa-auto/metro-binhu-surface.mjs.
+const demoPortal=(key,name,street,x,z,yaw,t=18)=>Object.freeze([key,name,street,
+ Object.freeze([x,z,yaw]),street,t]);
+const northYanLakePortal=demoPortal('northYanLakeMetro','北雁湖','习友路',-6600.70,-4672.15,3.139683);
+const honggangPortal=demoPortal('honggangMetro','洪岗','望江西路',370.84,-5939.48,3.022123);
 const ziluPortal=Object.freeze(['ziluMetro','紫庐','紫云路',Object.freeze([7143.96,4164.81,-3.139847]),'紫云路 · 庐州大道',17]);
 export const metroInfillPortals=Object.freeze({
  '1':Object.freeze([
@@ -29,6 +40,28 @@ export const metroInfillPortals=Object.freeze({
   Object.freeze(['gaowangMetro','高王','青海路',Object.freeze([6049.66,685.67,-1.567071]),'青海路 · 高王',18]),
   Object.freeze(['luogangMetro','骆岗','青海路',Object.freeze([6046.51,-457.31,-1.567971]),'青海路 · 骆岗',17]),
   Object.freeze(['southSquareMetro','南站南广场','站旁支路',Object.freeze([6089.75,-1588.74,-1.615583]),'南站南广场 · 站旁支路',16])
+ ]),
+ '3':Object.freeze([
+  demoPortal('adminCentreMetro','市政务中心','潜山路',457.52,-4704.31,1.599834),honggangPortal
+ ]),
+ '4':Object.freeze([
+  northYanLakePortal,
+  demoPortal('yulanRoadMetro','玉兰大道','习友路',-4899.34,-4679.01,3.084116),
+  demoPortal('jinguiMetro','金桂','习友路',-3766.99,-4114.26,-.420025),
+  demoPortal('liushutangMetro','柳树塘','习友路',-2718.14,-3654.02,2.647858)
+ ]),
+ '5':Object.freeze([
+  demoPortal('thirdHospitalMetro','市第三医院','宿松路',4099.82,-5595.52,-2.136831),
+  demoPortal('xiuningRoadMetro','休宁路','休宁路',3914.04,-4397.55,-.163476),
+  demoPortal('lingdatangMetro','凌大塘','南二环路辅路',4656.05,-3968.92,3.079506),
+  demoPortal('wanghuWestMetro','望湖城西','庐州大道',5770.22,-3358.61,-.923264)
+ ]),
+ '6':Object.freeze([
+  northYanLakePortal,
+  demoPortal('kaifuTempleMetro','开福寺','望江西路',-4031.55,-5877.21,3.138608),
+  demoPortal('mengchengMetro','梦城','望江西路',-2349.71,-5981.44,-3.075024),
+  demoPortal('songyinqiaoMetro','松荫桥','怀宁路',-472.06,-6057.96,1.609871),
+  honggangPortal
  ]),
  '7':Object.freeze([
   Object.freeze(['yaosuMarketMetro','要素大市场','南京路',Object.freeze([5540.47,3190.64,-.07255]),'南京路 · 徽州大道',18]),
@@ -53,14 +86,19 @@ export function metroInfillStops(id){
 // not enabled until both physical in-game lines actually serve that name.
 export const metroConcoursePairs=Object.freeze({
  '图书馆':Object.freeze(['3','4']),
- '合肥南站':Object.freeze(['1','4']),
- '紫庐':Object.freeze(['1','7'])
+ '合肥南站':Object.freeze(['1','4','5']),
+ '紫庐':Object.freeze(['1','7']),
+ '北雁湖':Object.freeze(['4','6']),
+ '洪岗':Object.freeze(['3','6'])
 });
-export function metroConcourseTransfer(routes,name,current){
+export function metroTransferOptions(name,current,serves){
  const ids=metroConcoursePairs[name],line=String(current);
- if(!ids?.includes(line))return 0;
- const other=ids.find(id=>id!==line);
- return routes[other]?.stops?.some(s=>s.name===name)?Number(other):0;
+ return ids?.includes(line)?ids.filter(id=>id!==line&&serves(id,name)):[];
+}
+export function metroConcourseTransfer(routes,name,current,preferred){
+ const options=metroTransferOptions(name,current,(id,stop)=>routes[id]?.stops?.some(s=>s.name===stop));
+ const next=options.includes(String(preferred))?String(preferred):options[0];
+ return next??0;
 }
 
 export function metroOperatingStations(operating=metroReference){

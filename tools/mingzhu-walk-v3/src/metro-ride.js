@@ -4,7 +4,23 @@ import {metroReference,metroColors,metroTerminals} from './drive-metro.js';
 import {strapY,strapZ} from './platform-passengers.js';
 
 export const line4Colors={sign:'#8a491d',display:'#eca267',paint:0xe96a24};
-const standardLevels=['B1','B2'],southLevels={1:['B2','B3'],4:['B2','B4']};
+// One reusable fleet factory for every enabled service. Keep line colour
+// separate from evidence about the actual vehicle and lazily allocate shells.
+export function metroFleetRegistry(make, palette={}){
+ const caches=new Map();
+ function activate(line){
+  const id=String(line);
+  if(!caches.has(id)){
+   const fallback=metroColors[id];
+   const paint=Object.hasOwn(palette,id)?palette[id]:fallback?parseInt(fallback.slice(1),16):undefined;
+   caches.set(id,make(paint));
+  }
+  for(const fleet of caches.values())for(const car of fleet)car.root.visible=false;
+  return caches.get(id);
+ }
+ return {activate,get:line=>caches.get(String(line))??[]};
+}
+const standardLevels=['B1','B2'],southLevels={1:['B2','B3'],4:['B2','B4'],5:['B2','B3']};
 export const metroLevels=(stop,line)=>stop?.surface==='southRailMetro'?(southLevels[line]??standardLevels):standardLevels;
 
 const pitch=17.6,inner=.91;

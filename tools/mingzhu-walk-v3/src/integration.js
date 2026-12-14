@@ -2610,10 +2610,10 @@ function __mzInitAccess(select){
   for(const [key,x,z] of [['metro',324.24,244.92],['metroA',459.48,246],['metroB',459,299.88],['metroC',314.76,299.64]])roofs.set(key,[x,z]);
   const stationLines=new Map();
   for(const [id,route] of Object.entries(Pge))for(const stop of route.stops){
-    const list=stationLines.get(stop.name)??[];list.push(id+'号线');stationLines.set(stop.name,list);
+    const list=stationLines.get(stop.name)??[];list.push(metroLineTitle(id));stationLines.set(stop.name,list);
   }
   const seen=new Set();
-  for(const line of [7,3,4,2,1])for(const [index,stop] of Pge[line].stops.entries()){
+  for(const line of metroPortalOrder(Pge))for(const [index,stop] of Pge[line].stops.entries()){
     for(const key of new Set([stop.surface,...stop.keys,...(stop.exits??[]).map(e=>e.key)])){
       if(seen.has(key)||!e9[key]||key==='metroD1')continue;
       seen.add(key);
@@ -2666,7 +2666,7 @@ function __mzRunLift(entry,up){
   m9.clear();__mzAudio.playDoorChime();
   const label=metroLevels(Pge[entry.line].stops[entry.index],entry.line)[0];
   const panel=H('entry-lift');
-  panel.querySelector('strong').textContent=entry.name+'  ·  '+entry.line+' 号线';
+  panel.querySelector('strong').textContent=entry.name+'  ·  '+metroLineTitle(entry.line);
   panel.querySelector('small').textContent=up?'↑  返回地面':'↓  前往 '+label+' 站厅';
   panel.querySelector('b').textContent=up?label:'1F';
   const passage=entry.viaLift?null:metroPassage(__mzTHREE,__mzNeighborhoods.materials,entry,up,

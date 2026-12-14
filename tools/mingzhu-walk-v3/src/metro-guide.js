@@ -1,5 +1,5 @@
 import {metroFacilities} from './metro-facilities.js';
-import {metroColors,metroCoverage,metroDistrictReadiness,metroStationReadiness,metroLineIds,metroLineTitle,metroOperatingPath,metroOperatingStations,metroOperatingStopCount,metroReference,metroVerifiedDate,auditedStationFlow,metroWalks} from './drive-metro.js';
+import {metroColors,metroCoverage,metroDistrictReadiness,metroStationReadiness,metroTransferOptions,metroLineIds,metroLineTitle,metroOperatingPath,metroOperatingStations,metroOperatingStopCount,metroReference,metroVerifiedDate,auditedStationFlow,metroWalks} from './drive-metro.js';
 
 // Search (line, stop) pairs. Transfers cost more than traversing the whole
 // playable network, giving a lexicographic order of changes then stops.
@@ -34,7 +34,7 @@ function node(tag,text,cls){
 }
 function badge(line){
  const n=node('span',line,'metro-badge');
- n.style.background=metroColors[line];n.setAttribute('aria-label',line+'号线');return n;
+ n.style.background=metroColors[line];n.setAttribute('aria-label',metroLineTitle(line));return n;
 }
 function groundGuide(name){
  const walks=metroWalks(name);
@@ -51,7 +51,30 @@ export function metroControls(system,current,choose,reset){
  metroOperatingControls(network);
  const dialog=el('board'),pill=el('open'),input=el('search'),stops=el('stops'),result=el('route'),exits=el('exits');
  input.placeholder='搜站名或地标，如合工大北门';
- let destination='',last='',hidden=true,filter='';
+ let destination='',last='',hidden=true,filter='',transferChoice=null;
+ const transferOptions=(name,currentLine)=>metroTransferOptions(name,currentLine,
+   (id,station)=>network.lines.get(id)?.some(stop=>stop.name===station));
+ function preferredTransfer(name,line){
+  const id=String(line),options=transferOptions(name,id);
+  if(transferChoice?.name===name&&transferChoice.line===id&&options.includes(transferChoice.to))return transferChoice.to;
+  const index=network.lines.get(id)?.findIndex(stop=>stop.name===name)??-1;
+  const first=destination&&index>=0?metroPath(network,{line:id,index},destination)?.[0]:null;
+  return first&&first.from===name&&options.includes(first.line)?first.line:null;
+ }
+ function renderTransferChoice(state){
+  const box=el('transfer-choice');if(!box)return;
+  box.replaceChildren();
+  const options=state.aboard?[]:transferOptions(state.name,state.line);
+  box.hidden=options.length<2;if(box.hidden)return;
+  box.append(node('small','选要换乘的线路，再按站内指引前往换乘点。'));
+  for(const to of options){
+   const button=node('button','换乘 '+metroLineTitle(to));button.type='button';
+   button.setAttribute('aria-pressed',String((preferredTransfer(state.name,state.line)??options[0])===to));
+   button.onclick=()=>{transferChoice={name:state.name,line:String(state.line),to};last='';renderTransferChoice(state);};
+   box.append(button);
+  }
+ }
+
  function showPlan(state){
   const path=destination?metroPath(network,state,destination):null;
   result.replaceChildren();result.hidden=!destination;
@@ -151,7 +174,7 @@ export function metroControls(system,current,choose,reset){
     detail.append(link);
    }
   }
-  input.value='';filter='';tabs();list();showPlan(state);
+  input.value='';filter='';tabs();list();showPlan(state);renderTransferChoice(state);
   dialog.showModal();dialog.scrollTop=0;stops.scrollTop=0;
  }
  function update(busy){
@@ -159,7 +182,7 @@ export function metroControls(system,current,choose,reset){
   hidden=busy||!state;pill.hidden=hidden;
   if(hidden){
    if(dialog.open)dialog.close();
-   if(!state){destination='';last='';}
+   if(!state){destination='';last='';transferChoice=null;}
    return;
   }
   const key=[state.name,state.line,state.aboard,state.direction,state.exit,state.viaLift,destination].join('/');
@@ -191,7 +214,7 @@ export function metroControls(system,current,choose,reset){
   if(e.code!=='KeyN'||hidden||e.repeat||e.ctrlKey||e.altKey||e.metaKey||document.querySelector('dialog[open]')||e.target.matches?.('input, textarea, [contenteditable]'))return;
   e.preventDefault();e.stopImmediatePropagation();open();
  },true);
- return {update,path:(state,target)=>metroPath(network,state,target)};
+ return {update,preferredTransfer,path:(state,target)=>metroPath(network,state,target)};
 }
 
 // Read-only network explorer. The official station sequence is a separate

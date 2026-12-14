@@ -1132,3 +1132,8 @@ body:has(dialog[open],.dock.open,#journal:not([hidden])) #car-radio,.photo-mode 
 #metro-board #metro-audit p{margin:5px 0;color:#435c53}
 #metro-audit ol{margin:5px 0;padding-left:20px}
 #metro-audit a{color:#176157;text-decoration:underline}
+
+#metro-transfer-choice{margin:8px 0;padding:7px;border-radius:7px;background:#dcebe5}
+#metro-transfer-choice small{display:block;margin-bottom:6px}
+#metro-transfer-choice button{margin:0 5px 3px 0}
+#metro-transfer-choice button[aria-pressed=true]{background:#276658;color:#fff}

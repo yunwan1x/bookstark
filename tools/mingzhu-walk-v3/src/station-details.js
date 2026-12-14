@@ -7,7 +7,9 @@ import {landmarkKit,printBoard} from './landmark-kit.js';
 import {interiorContact,interiorFinish} from './interior-finishes.js';
 import {line4Colors,metroLevels} from './metro-ride.js';
 
-const lineColors={1:'#a5424b',2:'#2368a5',3:'#4c8367',4:line4Colors.sign,7:'#986900'};
+import {metroColors,metroLineTitle} from './drive-metro.js';
+
+const lineColors={...metroColors,1:'#a5424b',2:'#2368a5',3:'#4c8367',4:line4Colors.sign,7:'#986900'};
 const museumExit={label:'A',east:true,destination:'文博园西门',hint:'出站后在街区手记开启双馆步行线',detail:'从 A 口出站后向东北走，可到安徽文化博物园西门。街区手记的双馆步行线会接着指路。'};
 const stationName=name=>name.endsWith('站')?name:name+'站';
 
@@ -15,7 +17,7 @@ function routePrint(stops,index,line,hint,[hall,platform]=metroLevels(stops[inde
   return (g,w,h)=>{
     g.save();g.scale(w/800,h/400);
     g.fillStyle='#eaece3';g.fillRect(0,0,800,400);g.fillStyle='#325552';g.fillRect(0,0,800,94);
-    g.fillStyle='#f7f3e9';g.font='bold 44px sans-serif';g.fillText(line+' 号线　游戏停靠图',27,62);
+    g.fillStyle='#f7f3e9';g.font='bold 44px sans-serif';g.fillText(metroLineTitle(line)+'　游戏停靠图',27,62);
     g.font='20px sans-serif';g.textAlign='right';g.fillText('LINE  '+line,768,59);
     const current=stops[index],start=Math.max(0,Math.min(index-2,stops.length-5)),span=stops.slice(start,start+5);
     const gap=665/Math.max(1,span.length-1);
@@ -136,14 +138,14 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     const key=station+':'+target;
     if(target&&!transferSigns.has(key)){
         const color=lineColors[target],group=new T.Group(),[hallFloor]=metroLevels(activeStops[activeIndex],activeLine);
-        group.name=`${stationName(station)} · 换乘 ${target} 号线`;parent.add(group);
+        group.name=`${stationName(station)} · 换乘 ${metroLineTitle(target)}`;parent.add(group);
         const signs=landmarkKit(T,materials,group,()=>-7);
-        const heading=printBoard({tag:stationName(station)+'　'+hallFloor,title:`换乘 ${target} 号线`,sub:'换乘通道　/　Transfer',color});
+        const heading=printBoard({tag:stationName(station)+'　'+hallFloor,title:`换乘 ${metroLineTitle(target)}`,sub:'换乘通道　/　Transfer',color});
         signs.box(-14.8,2.40,-3.94,3.8,.80,.13,'#36413d');
         signs.face(-14.8,2.40,-3.865,3.72,.73,heading,0,true,384);
         for(const x of [-16.65,-12.95])signs.box(x,1.29,-3.94,.115,2.57,.21,'#697b72');
         signs.box(-14.8,.021,-2.90,2.94,.026,1.64,color);
-        signs.face(-21.1,2.7,-3.25,3.15,.78,printBoard({tag:hallFloor+' 站厅',title:`换乘 ${target} 号线 →`,color}),-Math.PI/2,true,384);
+        signs.face(-21.1,2.7,-3.25,3.15,.78,printBoard({tag:hallFloor+' 站厅',title:`换乘 ${metroLineTitle(target)} →`,color}),-Math.PI/2,true,384);
         signs.finish();transferSigns.set(key,group);
     }
     for(const [name,signs] of transferSigns)signs.visible=target>0&&name===key;
