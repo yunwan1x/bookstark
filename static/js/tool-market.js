@@ -12,9 +12,31 @@ window.BookStarkToolMarket={mount(main){
  const skeletons=$('marketItems').innerHTML,pagePosition=$('marketPagePosition');let loading=true;
  const lang=document.documentElement.lang;
  const collator=new Intl.Collator(lang,{numeric:true});
- const timeFormat=new Intl.DateTimeFormat(lang,{hour:'numeric',minute:'2-digit'});
- const dateFormat=new Intl.DateTimeFormat(lang,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+ const timeFormat=new Intl.DateTimeFormat(lang,{hour:'2-digit',minute:'2-digit'});
+ const dateFormat=new Intl.DateTimeFormat(lang,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+ const shortYearDateFormat=new Intl.DateTimeFormat(lang,{year:'numeric',month:'2-digit',day:'2-digit'});
+ const fullDateFormat=new Intl.DateTimeFormat(lang,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
  const version=row=>'v'+row.version;
+ function normalizeTimestamp(raw){
+  const n=Number(raw);
+  if(!Number.isFinite(n)||n<=0)return 0;
+  if(n>=1e9&&n<1e12)return n*1000;
+  return n>=946684800000?n:0;
+ }
+ function formatTimestamp(raw){
+  const ms=normalizeTimestamp(raw);
+  if(!ms)return null;
+  const date=new Date(ms);
+  if(Number.isNaN(date.getTime()))return null;
+  const now=new Date(),yesterday=new Date(now);
+  yesterday.setDate(yesterday.getDate()-1);
+  const day=date.toDateString();
+  const fullLabel=fullDateFormat.format(date);
+  let shortLabel=date.getFullYear()===now.getFullYear()?dateFormat.format(date):shortYearDateFormat.format(date);
+  if(day===now.toDateString())shortLabel=t('今天 ','Today ')+timeFormat.format(date);
+  else if(day===yesterday.toDateString())shortLabel=t('昨天 ','Yesterday ')+timeFormat.format(date);
+  return {date,iso:date.toISOString(),shortLabel,fullLabel};
+ }
  function rowServer(row){const raw=row.id<0?(row.source||source||''):'';if(raw){try{const u=new URL(raw);return {host:u.host,origin:u.origin,remote:u.origin!==location.origin};}catch(_){}}return {host:location.host,origin:location.origin,remote:false};}
  function serverBadge(row){const s=rowServer(row),title=(s.remote?t('来源服务端：','Source server: '):t('本站服务端：','Current server: '))+s.origin;return '<span class="tag-badge market-source-badge '+(s.remote?'is-remote':'is-local')+'" data-tool-server="'+e(s.host)+'" title="'+e(title)+'"><i class="fa-solid '+(s.remote?'fa-server':'fa-house')+'" aria-hidden="true"></i><span>'+e(s.host)+'</span></span>';}
  function status(value){if(!alive)return;const el=$('marketStatus');el.hidden=!value;el.textContent=value;}
@@ -42,13 +64,14 @@ window.BookStarkToolMarket={mount(main){
  }
  function lastOpened(usage){
   if(sort!=='recent'||!usage?.opened)return '';
-  const date=new Date(usage.opened),now=new Date(),yesterday=new Date(now);
-  yesterday.setDate(yesterday.getDate()-1);
-  const day=date.toDateString();
-  let label=dateFormat.format(date);
-  if(day===now.toDateString())label=t('今天','Today')+' '+timeFormat.format(date);
-  if(day===yesterday.toDateString())label=t('昨天','Yesterday')+' '+timeFormat.format(date);
-  return '<time class="market-tool-opened" datetime="'+date.toISOString()+'" aria-label="'+e(t('上次打开：','Last opened: ')+label)+'">'+e(label)+'</time>';
+  const ts=formatTimestamp(usage.opened);
+  if(!ts)return '';
+  return '<time class="market-tool-opened" datetime="'+ts.iso+'" title="'+e(t('上次打开：','Last opened: ')+ts.fullLabel)+'" aria-label="'+e(t('上次打开：','Last opened: ')+ts.fullLabel)+'">'+e(t('上次打开 ','Opened ')+ts.shortLabel)+'</time>';
+ }
+ function updatedTime(row){
+  const ts=formatTimestamp(row.updated);
+  if(!ts)return '';
+  return '<time class="market-tool-updated" datetime="'+ts.iso+'" title="'+e(t('更新时间：','Updated: ')+ts.fullLabel)+'" aria-label="'+e(t('更新时间：','Updated: ')+ts.fullLabel)+'">'+e(t('更新于 ','Updated ')+ts.shortLabel)+'</time>';
  }
  const updatedAt=row=>row.updated||row.local?.installed||0;
  function compareRows(a,b,usage){
@@ -69,7 +92,7 @@ window.BookStarkToolMarket={mount(main){
     <div class="market-card-body">
      <div class="market-card-heading"><h2><button data-market-action="details" data-id="${row.id}" type="button" aria-controls="marketDetail" aria-expanded="${row.id===selected}">${e(row.title)}</button></h2>${pinButton(row,usage)}</div>
      <p>${e(row.description)}</p>
-     <div class="market-meta"><span class="tag-badge">${e(category)}</span><span>${e(version(row))}</span><span>${t('约 ','About ')+size(row.size)}</span>${serverBadge(row)}${lastOpened(usage)}</div>
+     <div class="market-meta"><span class="tag-badge">${e(category)}</span><span>${e(version(row))}</span><span>${t('约 ','About ')+size(row.size)}</span>${serverBadge(row)}${updatedTime(row)}${lastOpened(usage)}</div>
     </div>
    </div>
    <div class="market-card-footer">
@@ -164,9 +187,9 @@ window.BookStarkToolMarket={mount(main){
   if(event.key!=='Escape'||event.defaultPrevented)return;
   event.preventDefault();closeDetail();
  },{signal:lifecycle.signal});
- function detail(){const host=$('marketDetail'),row=rows.find(x=>x.id===selected);host.hidden=!row;if(!row){host.replaceChildren();return;}const p=row.permissions||{},srv=rowServer(row);
- host.innerHTML='<div class="market-detail-title">'+BookStarkToolAppearance.html(row)+'<div><h2>'+e(row.title)+'</h2><p class="market-muted">'+e(row.author)+' · '+e(version(row))+'</p></div><button type="button" data-close aria-label="'+t('关闭详情','Close details')+'">✕</button></div><p class="market-muted">'+e(row.description)+'</p><dl><dt>'+t('来源服务端','Source server')+'</dt><dd>'+e(srv.origin)+(srv.remote?'':t('（本站）',' (this server)'))+'</dd><dt>'+t('预计下载大小','Estimated download size')+'</dt><dd>'+size(row.size)+'</dd><dt>'+t('资源数量','Resources')+'</dt><dd>'+String(row.asset_count||0)+'</dd><dt>'+t('安装权限','Installation access')+'</dt><dd>'+e(({public:t('公开工具','Public tool'),members:t('指定成员','Selected members'),login:t('需登录此市场','Marketplace sign-in required')})[row.access]||t('跟随市场设置','Marketplace policy'))+'</dd></dl><h3>'+t('使用权限','Required capabilities')+'</h3>'+BookStarkToolPermissions.list(p)+'<button type="button" class="bs-btn bs-btn-primary market-install" data-market-action="'+(installed.some(x=>x.id===row.id)?'update':'install')+'" data-id="'+row.id+'">'+(installed.some(x=>x.id===row.id)?t('检查更新','Check for update'):(window.BookStarkHost?.available?t('安装到此设备','Install on this device'):t('安装到当前工作区','Install to this workspace')))+' · '+size(row.size)+'</button>'+(row.notes?'<h3>'+t('更新说明','Release notes')+'</h3><p class="market-muted">'+e(row.notes)+'</p>':'');
- const history=document.createElement('button');history.type='button';history.className='bs-btn bs-btn-cancel';history.textContent=t('更新记录','Release history');history.onclick=async()=>{const d=modal(t('更新记录','Release history'),'<p role="status">'+t('正在读取…','Loading…')+'</p>');try{const result=await api((row.id<0?'/api/tool-sources/':'/api/tool-market/')+row.id+'/history');d.querySelector('p').outerHTML='<div class="market-form">'+(result.versions.length?result.versions.map(v=>'<div class="market-review"><strong>v'+e(v.version)+'</strong><p>'+e(v.notes||t('未填写更新说明','No release notes'))+'</p><p class="market-muted">'+size(v.size)+'</p></div>').join(''):'<p>'+t('暂无更新记录','No release history')+'</p>')+'</div>';}catch(_){d.querySelector('p').textContent=t('此市场暂未提供更新记录。','Release history is unavailable from this marketplace.');}};host.append(history);
+ function detail(){const host=$('marketDetail'),row=rows.find(x=>x.id===selected);host.hidden=!row;if(!row){host.replaceChildren();return;}const p=row.permissions||{},srv=rowServer(row),updated=formatTimestamp(row.updated);
+ host.innerHTML='<div class="market-detail-title">'+BookStarkToolAppearance.html(row)+'<div><h2>'+e(row.title)+'</h2><p class="market-muted">'+e(row.author)+' · '+e(version(row))+'</p></div><button type="button" data-close aria-label="'+t('关闭详情','Close details')+'">✕</button></div><p class="market-muted">'+e(row.description)+'</p><dl><dt>'+t('来源服务端','Source server')+'</dt><dd>'+e(srv.origin)+(srv.remote?'':t('（本站）',' (this server)'))+'</dd>'+(updated?'<dt>'+t('更新时间','Updated')+'</dt><dd><time datetime="'+updated.iso+'">'+e(updated.fullLabel)+'</time></dd>':'')+'<dt>'+t('预计下载大小','Estimated download size')+'</dt><dd>'+size(row.size)+'</dd><dt>'+t('资源数量','Resources')+'</dt><dd>'+String(row.asset_count||0)+'</dd><dt>'+t('安装权限','Installation access')+'</dt><dd>'+e(({public:t('公开工具','Public tool'),members:t('指定成员','Selected members'),login:t('需登录此市场','Marketplace sign-in required')})[row.access]||t('跟随市场设置','Marketplace policy'))+'</dd></dl><h3>'+t('使用权限','Required capabilities')+'</h3>'+BookStarkToolPermissions.list(p)+'<button type="button" class="bs-btn bs-btn-primary market-install" data-market-action="'+(installed.some(x=>x.id===row.id)?'update':'install')+'" data-id="'+row.id+'">'+(installed.some(x=>x.id===row.id)?t('检查更新','Check for update'):(window.BookStarkHost?.available?t('安装到此设备','Install on this device'):t('安装到当前工作区','Install to this workspace')))+' · '+size(row.size)+'</button>'+(row.notes?'<h3>'+t('更新说明','Release notes')+'</h3><p class="market-muted">'+e(row.notes)+'</p>':'');
+ const history=document.createElement('button');history.type='button';history.className='bs-btn bs-btn-cancel';history.textContent=t('更新记录','Release history');history.onclick=async()=>{const d=modal(t('更新记录','Release history'),'<p role="status">'+t('正在读取…','Loading…')+'</p>');try{const result=await api((row.id<0?'/api/tool-sources/':'/api/tool-market/')+row.id+'/history');d.querySelector('p').outerHTML='<div class="market-form">'+(result.versions.length?result.versions.map(v=>{const created=formatTimestamp(v.created);return '<div class="market-review"><div class="market-review-head"><strong>v'+e(v.version)+'</strong>'+(created?'<time class="market-review-time" datetime="'+created.iso+'">'+e(created.fullLabel)+'</time>':'')+'</div><p>'+e(v.notes||t('未填写更新说明','No release notes'))+'</p><p class="market-muted">'+size(v.size)+'</p></div>';}).join(''):'<p>'+t('暂无更新记录','No release history')+'</p>')+'</div>';}catch(_){d.querySelector('p').textContent=t('此市场暂未提供更新记录。','Release history is unavailable from this marketplace.');}};host.append(history);
  host.querySelector('[data-close]').onclick=closeDetail;
  }
  async function getPackage(id){return api(id<0?'/api/tool-sources/'+id+'?metadata=1':'/api/tool-market/'+id+'?metadata=1');}
