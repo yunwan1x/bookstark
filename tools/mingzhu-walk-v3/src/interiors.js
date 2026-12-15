@@ -413,6 +413,23 @@ function flowerWindow(T,d,block,materials){
   };
 }
 
+// The 2019 Hefei opening views show a champagne lining and slim illuminated
+// reveals. Fit just the underside visible from the 1F atrium; no live lights.
+function escalatorLining(d,x,from,to,rise){
+  const pitch=Math.atan2(rise,from-to),run=Math.hypot(rise,from-to);
+  // Stay within the 1.78 m deck, above the low run and shy of the 2F slab.
+  const depth=.53*run,y=.685*rise,z=from+.685*(to-from);
+  function strip(kind,u,width,offset,thick,length,color){
+    d.finishBox(kind,x+u,y-offset*Math.cos(pitch),z-offset*Math.sin(pitch),
+      width,thick,length,color,0,pitch);
+  }
+  strip('mallSatinTrim',0,1.752,.166,.018,depth,'#695a4b');
+  for(const i of [-1,0,1])
+    strip('mallSatinTrim',i*.586,.534,.181,.019,depth-.046,'#e6c28c');
+  for(const i of [-1,1])
+    strip('lamp',i*.293,.034,.1815,.016,depth-.095,'#ffe3a9');
+}
+
 function atriumStalls(d, block) {
   for (const side of [-1, 1]) {
     const x=side*11.3, z=-25.8, cafe=side<0, paint=cafe?'#54695b':'#946e6b';
@@ -874,6 +891,7 @@ export function mallInterior(T, scene, block, media,materials,seated) {
     }
     if(!level) {
       galleryWindows(d,block);
+      escalatorLining(d,20,-29,-42,5.8);
       atriumStalls(d,block);shop=toyShop(T,materials,d.root,block);
       const x=-4.7,z=-20.4;
       d.round(x,.50,z,5.6,.96,1.64,'#5c4d3d');
@@ -1141,6 +1159,14 @@ export function warehouseFloor(T, root, level, block, makePerson,media,materials
   let attendant,portion,checkout,selfService,coldRoom,entrance,readyAt=0;
   if(!level){
     entrance=memberEntrance(d,ctx,block,entry);
+    // Entry-bay trusses and red pipework inspired by Hefei opening photos; spacing fits the game beams.
+    for(const z of [-14,-22,-30]){
+      const steelwork=(x,y,w,h,roll=0)=>d.finishBox('powderCoat',x,y,z-.09,w,h,.09,'#d6dcd8',0,0,roll);
+      steelwork(-22.5,7.64,22.4,.13);
+      for(let j=0;j<16;j++)steelwork(-33+j*1.4,8.09,Math.hypot(1.4,.9),.088,(j%2?-1:1)*Math.atan2(.9,1.4));
+      d.round(-22.5,7.735,z+.156,.102,22.38,.102,'#ad4a3a',0,0,Math.PI/2);
+      for(let j=-2;j<=2;j++)d.box(-22.5+j*5.50,7.64,z+.08,.096,.10,.36,steel);
+    }
     demoCounter(d,-26.0,-15.1);block(-26,-15.1,2.66,1.32);
     const tasting = workshop(T,root,'可领取的试吃份');
     loaf(tasting,-25.32,1.40,-14.83,2,.49); tasting.finish(); portion=tasting.root;
@@ -1166,9 +1192,11 @@ export function warehouseFloor(T, root, level, block, makePerson,media,materials
     block(-34.55,-6.15,.89,3.21);
     d.print(-35.76,2.45,-7.6,2.63,1.20,Math.PI/2,'label','取车处','SHOPPING CARTS','购物完毕请归还','#215575');
     for(const [i,z] of [-14,-23,-29.5].entries()){
-      d.round(-34.42,1.04,z,.07,2.08,.07,steel);
-      d.box(-34.42,2.12,z,1.91,.77,.11,navy);
-      shelfTicket(d,-34.42,2.12,z+.061,goods[(i+5)%8],0,1.33);
+      // Mount the middle pallet ticket on the aisle-facing side of the existing column.
+      const mounted=i===1,x=mounted?-34.2:-34.42,face=mounted?-21.61:z;
+      if(!mounted)d.round(x,1.04,z,.07,2.08,.07,steel);
+      d.box(x,2.12,face,mounted?1.40:1.91,.77,.11,navy);
+      shelfTicket(d,x,2.12,face+.061,goods[(i+5)%8],0,1.33);
     }
   }else{
     checkout=warehouseCheckout(d,ctx,lanes.filter((_,i)=>i%2===0));

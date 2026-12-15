@@ -15,17 +15,68 @@ import {activitySites} from './block-activities.js';
 import {dailySites} from './daily-life.js';
 import {matchSite,southRain} from './neighborhood-scenes.js';
 
-// Developer rendering, not a survey. Two fitted south-row envelopes, not new destinations.
-const anlanForms=[[887,153.2,58,15.6,3.08,1],[972,159.8,56,15,3.14,-1]];
-function anlanHomes(T,m,scene,ground){
+// Planned exterior massing from developer renders. Widths, heights and offsets are fitted,
+// not surveyed or assigned to numbered buildings. Keep the construction scene separate.
+const anlanForms=[
+  [887,153.2,58,15.6,3.08,1,0],[972,159.8,56,15,3.14,-1,0],
+  [941,2.4,58,15,3.08,1,2],[874,39,30,14,3.08,1,2],[936.6,52,38,14,3.11,1,1],
+  [874.7,114.5,32,14,3.07,1,0],[935.84,115.1,40,14.2,3.10,1,1],
+];
+const anlanTitle='皖投·安澜府 · 住宅外观设计示意';
+// The overview is a design study. The commercial massing is separate from the 15 homes;
+// outlines and heights are fitted to the developer's aerial, not parcel or lease data.
+function anlanSiteModel(T,m,scene,forms){
+  const tray=new T.Group(),k=landmarkKit(T,m,tray,()=>0),box=k.box;
+  tray.name='皖投·安澜府 · 规划地台与南侧配套';
+  box(985.5,-1.03,115,287,1.54,254,'#a2a69a');
+  box(985.5,-.13,82,282,.26,183,'#b3c0a8');
+  box(985.5,-.13,207,282,.26,65,'#cfc9b8');
+  for(const [x,z,w,d] of forms)box(x,.022,z,w+1.5,.05,d+1.5,'#899787');
+  const stone='#d1d5cc',slate='#536677',glass='#7293a6';
+  // West: high glazed volume with a clipped street corner and a recessed roof.
+  box(894,22,213,62,44,24,glass);
+  box(897,21.98,228,56,43.96,6,glass);
+  box(869,21.96,225,8.485,43.92,8.485,glass,Math.PI/4);
+  for(let i=0;i<=8;i++)box(869+i*7,22,231.1,.42,44.2,.3,stone);
+  box(894,44.25,213,54,.58,15,slate);
+  for(const x of [879,896,907])box(x,45,213,8,1.4,8,stone);
+  for(const [x,z,w,d,yaw] of [[894,201,62,.82],[897,231,56,.82],[863,213,.82,24],
+    [925,216,.82,30],[866,228,8.5,.82,-Math.PI/4]])box(x,44.3,z,w,1.6,d,stone,yaw);
+  // Central low terraces and an eastern L. Dark roof strips do not imply equipment types.
+  for(const [x,z,w,d,h,green] of [[977,211,82,30,11.4,34],[1039,216,29,40,15,0],
+    [1097.5,194.5,49,19,10,43],[1114,213,16,18,9.7,12]]){
+    box(x,h/2,z,w,h,d,slate);
+    box(x,h,z,w+.55,.92,d+.55,stone);
+    box(x,h+.5,z,w-2,.28,d-2,green?'#75895a':'#566978');
+    if(green&&green<w*.6)for(const s of [-1,1])box(x+s*w*.337,h+.72,z,w*.25,.3,d-5,slate);
+    box(x,h*.47,z+d/2,w+.1,.72,.75,stone);
+  }
+  k.finish();scene.add(tray);
+  const batch=tray.children[0],full=batch.count,deck=3+forms.length;
+  return {overview(show){batch.count=show?full:deck;},dispose(){
+    tray.removeFromParent();batch.dispose();tray.clear();
+  }};
+}
+
+function anlanHomes(T,m,scene,ground,preview=false){
   const root=new T.Group(),k=landmarkKit(T,m,root,()=>0);
-  root.name='皖投·安澜府 · 住宅外观设计示意';
+  root.name=anlanTitle;
   // One opaque, mipmapped reflection strip: broad fixed panes and narrow divided side lights.
   const c=document.createElement('canvas');c.width=160;c.height=416;
   const g=c.getContext('2d'),sky=g.createLinearGradient(0,0,0,c.height);
   ['#85a5bc','#60839e','#344b60','#263440'].forEach((a,i)=>sky.addColorStop(i/3,a));
   g.fillStyle=sky;g.fillRect(0,0,160,416);
   function fill(color,...rect){g.fillStyle=color;g.fillRect(...rect);}
+  // Static, subdued reflected rooflines behind the lower panes; no repeated lit-room stamp.
+  for(const [x,y,w] of [[0,258,24],[24,227,53],[77,274,19],[96,245,39],[135,258,25]]){
+    fill('#07192851',x,y,w,c.height-y);
+    fill('#aec4cf36',x,y,w,2);
+    fill('#07152632',x,y+2,5,c.height-y-2);
+    for(let row=y+6;row<390;row+=17){
+      fill('#bbd2db20',x+5,row,w-6,3);
+      for(let col=x+6;col<x+w-5;col+=9)fill('#000e214a',col,row+3,6,8);
+    }
+  }
   for(let j=0;j<13;j++){
     const y=j*32;
     for(let i=0;i<4;i++){
@@ -33,7 +84,6 @@ function anlanHomes(T,m,scene,ground){
       fill((i+3*j)%5<2?'#102d4724':'#d7e2df0c',x,y,40,32);
       fill('#142437b0',x,y,1,32);fill('#142437b0',u+(i%2?0:9),y,1,32);
       fill('#1e313ece',u,y+13,10,1);fill('#162635b8',x+20,y,1,32);
-      if((i*9+j*7)%31===2)fill('#f3b88354',x+21,y+16,8,11);
     }
     fill('#14233299',0,y,160,3);fill('#293540',0,y+28,160,4);
     fill('#849399',0,y+28,160,1);
@@ -41,36 +91,68 @@ function anlanHomes(T,m,scene,ground){
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const glass=new T.MeshStandardMaterial({map,roughness:.32,metalness:.14,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.13});
   const lintel='#3c4852',stone='#b8b9b6',trim='#88959c';
-  for(const [x,z,w,d,step,hand] of anlanForms){
-    const base=ground(x,z),sill=3.8,h=13*step,top=sill+h;
+  // Preserve the two south prototypes. The five additions fit two height bands above
+  // a common 13-storey strip; only an upper window row is reused, never the whole wall.
+  const skyRow=m.panel.clone(),uv=skyRow.attributes.uv,details=[];
+  for(let i=0;i<uv.count;i++)uv.setY(i,1-(1-uv.getY(i))/13);
+  // The eastern envelopes overlap active construction. Only the isolated plan draws them.
+  const forms=preview?anlanForms.concat([
+    [1018,3,32,14.8,3.11,1,1],[1080,3,58,15,3.08,-1,2],[1031.4,49.6,38,14.5,3.11,-1,1],
+    [1098.4,49.4,28,14.2,3.08,-1,2],[988.46,80,38,14.8,3.11,1,1],[1040.4,109.1,33,14,3.1,1,1],
+    [1102.4,106.9,36,14.4,3.1,-1,1],[1089.4,155.6,58,15.2,3.14,1,0],
+  ]):anlanForms;
+  for(const [x,z,w,d,step,hand,rise] of forms){
+    const base=ground(x,z),sill=3.8,h=(13+rise)*step,top=sill+h;
     const box=(u,y,v,...p)=>k.box(x+hand*u,base+y,z+v,...p);
+    const fine=(u,y,v,...p)=>details.push([x+hand*u,base+y,z+v,...p]);
+    const wide=w>=48,bays=wide?4:w<35?2:3,mullions=wide?18:bays*5;
+    const frame=wide&&!rise?[[.22,.016,0],[.39,.017,0],[.62,.029,.47],[.88,.024,4.04]]:
+      wide?[[.19,.023,4.04],[.29,.021,0],[.47,.018,.47],[.79,.015,0]]:
+      [[bays===2?.14:.12,.025,4.04],[.37,.026,.47],[bays===2?.74:.59,.018,0]];
     box(0,1.42,0,w-2.4,4.60,d-2.1,'#202931');
     box(0,sill+h/2,0,w-.14,h,d-.14,'#233342');
-    for(let j=0;j<=13;j++)box(0,sill+j*step-.09,0,w+.32,.2,d+.32,lintel);
+    for(let j=0;j<=13+rise;j++)(j&&j<13+rise?fine:box)(0,sill+j*step-.09,0,w+.32,.2,d+.32,lintel);
     for(const side of [-1,1]){
-      for(let i=0;i<4;i++)k.part(m.panel,glass,x+w*(i-1.5)/4,base+sill+h/2,z+side*d/2,w/4,h,1,
-        i===1?'#d9dfeb':i===3?'#f1f3ef':'#ffffff',side>0?0:Math.PI);
-      k.part(m.panel,glass,x+side*w/2,base+sill+h/2,z,d,h,1,'#d7e1e6',side*Math.PI/2);
-      for(let i=0;i<8;i++)box(w*(i-3.5)/8,1.38,side*(d/2-.52),.79,4.68,.76,'#474a49');
+      for(let row=0;row<=rise;row++){
+        const slab=row?skyRow:m.panel,y=base+sill+(row?12.5+row:6.5)*step,dy=row?step:13*step;
+        for(let i=0;i<bays;i++)k.part(slab,glass,x+w*((i+.5)/bays-.5),y,z+side*d/2,w/bays,dy,1,
+          i===1?'#d9dfeb':i===3?'#f1f3ef':'#ffffff',side>0?0:Math.PI);
+        k.part(slab,glass,x+side*w/2,y,z,d,dy,1,'#d7e1e6',side*Math.PI/2);
+      }
+      for(let i=0;i<bays*2;i++)box(w*(i+.5-bays)/(bays*2),1.38,side*(d/2-.52),.79,4.68,.76,'#474a49');
       box(side*(w/2-.1),sill+h/2,0,.48,h,1.07,trim);
-      for(const [offset,width,extra] of [[.22,.016,0],[.39,.017,0],[.62,.029,.47],[.88,.024,4.04]]){
+      for(const [offset,width,extra] of frame){
         const u=w*(offset-.5),y=top+extra;
         box(u,(y+sill)/2,side*(d/2+.08),w*width,y-sill,.53,stone);
-        box(u-w*width/2+.06,(y+sill)/2,side*(d/2+.354),.12,y-sill,.028,trim);
+        fine(u-w*width/2+.06,(y+sill)/2,side*(d/2+.354),.12,y-sill,.028,trim);
+        if(extra>1)box(u,top+3.82,side*(d/2-.57),w*(width-.001),.42,1.66,stone);
+        else if(extra)box((offset-1)*w/2,top+.23,side*d/2,w*offset,.46,.52,trim);
       }
-      box(-w*.19,top+.23,side*d/2,w*.62,.46,.52,trim);
-      box(w*.38,top+3.82,side*(d/2-.57),w*.023,.42,1.66,stone);
     }
-    // Only one recessed glazed storey; two squat roof volumes behind the parapet.
     box(1.7,top+1.91,0,w-4.6,3.82,d-2,'#668298');
-    for(let i=0;i<=18;i++)box(1.7+(w-4.6)*(i/18-.5),top+1.91,0,.145,3.82,d-1.86,lintel);
+    for(let i=0;i<=mullions;i++)fine(1.7+(w-4.6)*(i/mullions-.5),top+1.91,0,.145,3.82,d-1.86,lintel);
     box(1.7,top+3.96,0,w-3.73,.48,d-1.27,trim);
-    for(const side of [-1,1]){
+    for(const side of wide?[-1,1]:[0]){
       box(side*w*.22,top+5.18,-1.6,8.2,2.02,5.54,trim);
       box(side*w*.22,top+6.2,-1.6,8.55,.22,5.9,stone);
     }
   }
-  k.finish();scene.add(root);return root;
+  // Draw a shorter prefix far away. Bodies, glass, crests and blade piers never disappear.
+  for(const args of details)k.box(...args);
+  k.finish();scene.add(root);
+  if(preview){
+    // Own the three batches, the cropped UV plane and the glass/texture, not shared kit assets.
+    const site=anlanSiteModel(T,m,scene,forms);
+    let live=true;
+    return {overview:site.overview,dispose(){
+      if(!live)return;
+      live=false;site.dispose();root.removeFromParent();
+      for(const batch of root.children)batch.dispose();
+      root.clear();skyRow.dispose();glass.dispose();map.dispose();
+    }};
+  }
+  const mass=root.children.find(msh=>msh.geometry===m.unit),full=mass.count,reduced=full-details.length;
+  return (visible,fine)=>{root.visible=visible;mass.count=fine?full:reduced;};
 }
 
 // 展示水院的自然置石、低植作风格参照；轮廓按现有岛面合成，不是实测驳岸。
@@ -744,8 +826,9 @@ function timesBeihai(k){
     for(const side of [-1,1]){
       k.box(x+side*w*.49,1.98,.205,.10,3.32,.095,steel);
       k.box(x+side*w*.24,1.98,.19,.057,3.32,.052,silver);
-      // Set the centre pair outside the panel's projected edges at oblique street angles.
-      k.box(x+side*(i?w*.45:bay*.558),3.80,.47,.066,.44,.73,steel,0,-.34);
+      // Brace each canopy back to its fascia; use the higher beam beside the centre sign.
+      if(i)k.box(x+side*w*.5,4.25,.555,.066,.08,.75,steel,0,-.79);
+      else k.box(side*bay*.485,4.42,.385,.066,.076,.32,steel,0,-.55);
     }
     k.box(x,.44,.207,w-.21,.19,.10,steel);
     k.box(x,2.85,.203,w-.21,.085,.087,steel);
@@ -793,9 +876,15 @@ export function createLandmarks({runyuanBlocks,estatePaths,T,scene,ground,regist
     k.finish();scene.add(root);root.visible=false;
     return {...def,root,behavior,cs,sn};
   });
-  for(const [x,z,w,d,step] of anlanForms)register(x,z,w/2+.4,d/2+.4,10.2+13*step,0,0);
+  for(const [x,z,w,d,step,,rise] of anlanForms)register(x,z,w/2+.4,d/2+.4,10.2+(13+rise)*step,0,0);
   let current,porch,homes;
-  return {sites,blocks(x,z,heading,car){
+  return {sites,
+    createAnlanPlan(targetScene,datum=()=>0){
+      if(!targetScene?.isScene||targetScene===scene||targetScene.parent||targetScene.getObjectByName(anlanTitle))
+        throw new Error('安澜府规划示意须使用独立场景');
+      return anlanHomes(T,materials,targetScene,datum,true);
+    },
+    blocks(x,z,heading,car){
     return sites.some(s=>s.behavior.blocks&&Math.abs(x-s.x)<16&&Math.abs(z-s.z)<16&&s.behavior.blocks((x-s.x)*s.cs-(z-s.z)*s.sn,(x-s.x)*s.sn+(z-s.z)*s.cs,heading-s.yaw,car));
   },get prompt(){return current?.behavior.label()??'';},
     interact(x,z,toast){
@@ -807,7 +896,7 @@ export function createLandmarks({runyuanBlocks,estatePaths,T,scene,ground,regist
     update(x,z,time,dt,driving,overview,weather,elevation=0){
       const homesNear=(x-930)**2+(z-156)**2<(overview?2600:940)**2;
       if(homesNear&&!homes)homes=anlanHomes(T,materials,scene,ground);
-      if(homes)homes.visible=homesNear;
+      if(homes)homes(homesNear,!overview&&(x-930)**2+(z-90)**2<455**2);
       // The same porch is reached from the road or the existing anlanPorch pin.
       const porchNear=!overview&&(x-847.1)**2+(z-79.6)**2<126**2;
       if(porchNear&&!porch)porch=anlanPorchFinish(T,materials,scene,ground);

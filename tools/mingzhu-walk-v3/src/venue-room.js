@@ -1,4 +1,5 @@
 import {roomClear} from "./road-clearance.js";
+import {city} from './city-kit.js';
 import {counter} from './shop-counter.js';
 import {streetTenant} from './tenants.js';
 import {counterMenu,restaurantMenu} from './food-menu.js';
@@ -159,6 +160,121 @@ function okkPublicBay({T,root,k,board,solid,wood,stone,glass,light,cloth,wide,de
  board(0,2.83,-deep+.28,7.80,1.31,printBoard({tag:'原安徽国际会展中心 · 公开改造方案',title:'徽园·OKK盒子',sub:'高跨公共厅 · 示意布局，非开放或竣工指引',color:'#164666',accent:'#b6d448'}));
 }
 
+// The two fitted European Street shop types are game tenants, not surveyed interiors.
+// Keep stock and millwork deterministic by storefront. Everything sits on the existing
+// counter, over a table or flush with the wall; the street, tills and aisle never move.
+function dressCafe(k,shop,{wall,wood,steel,lamp,illustrate,glass}){
+ const {box,cyl,ball,finishBox:panel}=k,bakery=shop.themeId===10;
+ const pick=(slot,choices)=>city.pick(shop.seed,'cafe/'+slot,choices);
+ const oak=pick('oak',bakery?['#c69460','#cf9f72']:['#8d6549','#a27451','#956d54']);
+ const trim=pick('trim',bakery?['#975336','#8d433a']:['#43504c','#354450','#443938']);
+ const brass='#ba915c',ivory='#f4e6cf',iron='#393932',light=bakery?'#ffdfa1':'#fff0c8';
+ const flip=pick('counter-side',[-1,1]);
+ for(const s of [-1,1]){
+  panel(wall,s*3.887,2.20,0,.028,2.35,11.16,bakery?'#f0e5d6':'#c0bbb1');
+  const rack=s===flip?-1.08:2.15,poster=s===flip?2.15:-1.08;
+  panel(wood,s*3.846,1.92,poster,.049,1.16,1.50,oak);
+  box(s*3.815,1.92,poster,.021,1.07,1.41,ivory);
+  illustrate(campaignForShop(shop),s*3.800,1.92,poster,1.25,.91,-s*Math.PI/2);
+  // Recessed retail display. Each shelf is a seeded group of labelled bags or tins.
+  panel(wood,s*3.856,1.86,rack,.04,1.47,1.86,oak);
+  for(const edge of [-1,1])panel(steel,s*3.797,1.86,rack+edge*.901,.15,1.46,.035,trim);
+  for(let row=0;row<3;row++){
+   const y=1.18+row*.45;
+   panel(wood,s*3.796,y,rack,.155,.045,1.79,oak);
+   panel(lamp,s*3.753,y+.408,rack,.024,.014,1.68,light);
+   const n=pick(s+'stock'+row,[4,5,6]);
+   for(let i=0;i<n;i++){
+    const z=rack+(i-(n-1)/2)*.255,h=pick(s+'/'+row+'/'+i,[.209,.268,.29]),tint=[trim,ivory,'#b47750'][(row+i+shop.seed)%3];
+    if(bakery||row===1){
+     box(s*3.789,y+.023+h/2,z,.082,h,.168,tint);
+     box(s*3.792,y+.023+h,z,.064,.022,.172,brass);
+     box(s*3.745,y+.015+h/2,z,.012,.088,.099,tint===ivory?trim:ivory);
+    }else{
+     cyl(s*3.783,y+.023+h/2,z,.121,h,.121,tint);
+     cyl(s*3.783,y+.029+h,z,.126,.024,.126,brass);
+    }
+   }
+  }
+  panel(steel,s*3.798,2.537,rack,.165,.085,1.87,trim);
+  for(const z of [-1.08,2.15]){
+   const x=s*2.62;
+   // Shaded task pendants use the same emissive batch as the ceiling diffusers.
+   cyl(x,2.931,z,.023,.946,.023,iron);
+   cyl(x,2.52,z,.155,.144,.155,brass);
+   cyl(x,2.376,z,.388,.177,.388,trim);
+   cyl(x,2.296,z,.435,.036,.435,brass);
+   panel(lamp,x,2.271,z,.267,.017,.267,light);
+   panel(wood,x+s*.43,.885,z-.21,.27,.029,.216,oak);
+   box(x+s*.43,.992,z-.21,.109,.133,.057,ivory,.21);
+   cyl(x-s*.50,.984,z+.16,.119,.023,.119,bakery?'#e5c692':'#58311f');
+  }
+ }
+ // Leave both hand-off areas and the reusable tray clear.
+ panel(wood,0,1.115,-4.32,1.83,.044,.60,oak);
+ if(bakery){
+  // Simulated bakery: a bent glass front, rolled lips and folded tray edges.
+  // Share the entrance glazing batch, but never use its opaque fallback over food.
+  const satin='#c9bfae',rear=-4.575;
+  for(const s of [-1,1])panel(steel,s*.877,1.41,rear,.033,.544,.037,trim);
+  let y0=1.162,z0=-4.042;
+  for(let i=0;i<=9;i++){
+   const a=i*Math.PI/24,y=1.401+.30*Math.sin(a),z=-4.342+.30*Math.cos(a);
+   const mid=(y+y0)/2,front=(z+z0)/2,len=Math.hypot(y-y0,z-z0),pitch=Math.atan2(z-z0,y-y0);
+   if(glass)panel(glass,0,mid,front,1.732,len,.0034,'#cedfdc',0,pitch);
+   for(const s of [-1,1]){
+    if(glass)panel(glass,s*.878,mid,(front+rear)/2,.004,y-y0,front-rear,'#acc7c6');
+    panel(steel,s*.878,mid,front,.035,len+.003,.041,satin,0,pitch);
+    box(s*.856,mid,front,.01,len+.001,.009,iron,0,pitch);
+   }
+   y0=y;z0=z;
+  }
+  for(const [y,z] of [[1.154,-4.042],[1.697,z0]])k.rod(-.904,y,z,.904,y,z,.038,satin);
+  panel(steel,0,1.698,(z0+rear)/2,1.802,.042,z0-rear,trim);
+  for(const y of [1.15,1.432]){
+   const lip=y<1.4?-4.072:-4.139;
+   for(const x of [-.564,0,.564]){
+    panel(steel,x,y,(lip+rear)/2,.557,.025,lip-rear,'#a79680');
+    panel(steel,x,y+.015,lip,.557,.035,.018,satin,0,-.21);
+    // Each pair rests on its own tray. Overlapping rolls form the folds;
+    // the toast's pale cut face keys into the crust, never into the glass.
+    for(const side of [-1,1]){
+     const cx=x+side*.13,base=y+.0125,slot='bake/'+y+'/'+cx;
+     const z=(y<1.4?-4.36:-4.334)+pick(slot,[-.012,0,.012]);
+     const gold=pick(slot+'/crust',['#c27b32','#d58a3d','#cb7131']);
+     if(y<1.4){
+      ball(cx,base+.062,z,.136,.124,.195,gold);
+      for(const s of [-1,1]){
+       cyl(cx+s*.059,base+.050,z+.024,.100,.056,.155,'#ab5929',-s*.42,0,Math.PI/2);
+       ball(cx+s*.088,base+.032,z+.095,.064,.064,.132,gold,-s*.43);
+      }
+     }else{
+      box(cx,base+.048,z,.172,.096,.232,'#995022');
+      cyl(cx,base+.096,z,.172,.234,.132,gold,0,Math.PI/2);
+      box(cx,base+.053,z+.119,.146,.086,.006,'#ffda98');
+      cyl(cx,base+.096,z+.118,.146,.004,.108,'#ffda98',0,Math.PI/2);
+     }
+    }
+   }
+   panel(lamp,0,y<1.4?1.412:1.669,y<1.4?-4.176:-4.283,1.61,.015,.045,light);
+  }
+ }else{
+  for(const x of [-.60,-.18,.24]){
+   panel(steel,x,1.16,-4.32,.301,.045,.303,iron);
+   cyl(x,1.32,-4.44,.025,.319,.025,brass);
+   panel(steel,x,1.465,-4.329,.174,.024,.273,brass);
+   cyl(x,1.255,-4.268,.153,.137,.153,ivory);
+   cyl(x,1.343,-4.268,.13,.042,.13,iron);
+   for(let i=0;i<3;i++)cyl(x,1.462+.031*i,-4.268,.085+i*.046,.035,.085+i*.046,ivory);
+   cyl(x,1.544,-4.268,.14,.012,.14,'#563928');
+  }
+  cyl(.638,1.303,-4.35,.264,.33,.264,trim);
+  cyl(.638,1.49,-4.35,.278,.048,.278,brass);
+  cyl(.638,1.536,-4.35,.071,.05,.071,iron);
+  k.rod(.755,1.207,-4.35,.858,1.413,-4.35,.041,brass);
+ }
+}
+
 export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  const {kind,name,title,subtitle,theme}=entry,shop=!!entry.shop,okk=kind==='okk';
  const seed=entry.seed||0,menu=entry.shop?.themeId;
@@ -166,9 +282,10 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
   wallet:foodAccess.wallet,key:foodSite(entry.shop),menu,name,serving:foodAccess.serving,
  }):null;
  const store=shop&&!kitchen&&foodAccess?.dispatch?streetTenant(entry.shop):null;
+ const cafeFit=kitchen&&entry.shop?.type==='european'&&!entry.shop.publicRoom&&entry.shop.surveyedTheme==null&&(menu===10||menu===12);
  const chairs=[],trays=new Map();
  let pickup,screen,utensils,chopsticks,cupGrip,burgerGrip,breadGrip;
- let streetPhoto;
+ let streetPhoto,shopGlass;
  function tray(kind){
   if(!trays.has(kind)){
    const group=new T.Group(),kit=landmarkKit(T,materials,group,()=>0);
@@ -260,6 +377,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
    transparent:Boolean(streetView),opacity:streetView?.19:1,depthWrite:!streetView});
   ownMaterials.add(glass);
   if(streetView){
+   shopGlass=glass;
    const {picture,fov}=streetView,run=7;
    const slabHeight=2*run*Math.tan(fov*Math.PI/360);
    streetPhoto=new T.MeshBasicMaterial({map:picture.texture});
@@ -304,12 +422,12 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  const panelW=shop?4.55:8.3,panelH=shop?.92:1.63;
  if(!kitchen&&!okk)board(0,shop?2.46:high-1.15,-deep+.13,panelW,panelH,printBoard({tag:shop?'街区门店':'明珠街区　·　参观导览',title,sub:subtitle,color:accent,accent:'#f0dbaf'}));
  const localGeometry=[];
- function illustrate(ad,x,y,z,w,h){
+ function illustrate(ad,x,y,z,w,h,yaw=0){
   const [l,b,r,t]=adUV(ad,h>w);
   const geo=new T.PlaneGeometry(w,h);const uv=geo.attributes.uv;
   for(let i=0;i<uv.count;i++)uv.setXY(i,l+(r-l)*uv.getX(i),b+(t-b)*uv.getY(i));
   geo.setAttribute('adCycle',new T.Float32BufferAttribute(Array.from({length:4},()=>[0,0,.70,0]).flat(),4));
-  const m=new T.Mesh(geo,media.art.material);m.position.set(x,y,z);root.add(m);localGeometry.push(geo);
+  const m=new T.Mesh(geo,media.art.material);m.position.set(x,y,z);m.rotation.y=yaw;root.add(m);localGeometry.push(geo);
  }
  if(!shop&&!okk){
   for(const side of [-1,1])for(const z of [-.69,0,.68]){
@@ -319,7 +437,8 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
    b(x-side*.12,cy-.60,cz,.20,.09,wz+.17,'#9d998a');
   }
  }
- if(shop){const image=campaignForShop(entry.shop);illustrate(image,-wide*.59,1.86,-deep+.18,1.25,.91);illustrate(image,wide*.62,1.86,-deep+.18,1.25,.91);}
+ if(cafeFit)dressCafe(k,entry.shop,{wall:interiorFinish(T,menu===10?'whitewashedBrick':'concrete'),wood,steel,lamp,illustrate,glass:shopGlass});
+ else if(shop){const image=campaignForShop(entry.shop);illustrate(image,-wide*.59,1.86,-deep+.18,1.25,.91);illustrate(image,wide*.62,1.86,-deep+.18,1.25,.91);}
  let feature='展廊导览';
  if(okk){
   feature='设计方案说明';root.name='徽园·OKK盒子 · 高跨公共厅';
@@ -545,7 +664,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
   g.fillStyle='#223b3e';g.fillRect(0,0,196,196);g.fillStyle=tile;g.fillRect(98-wide*scale,98-deep*scale,wide*2*scale,deep*2*scale);
   g.fillStyle=accent;for(const [px,pz,w,h] of blocks)g.fillRect(98+(px-w)*scale,98+(pz-h)*scale,2*w*scale,2*h*scale);
   g.fillStyle='#176454';g.fillRect(94,94+exit.z*scale,8,8);g.fillStyle='#ffdd74';g.beginPath();g.arc(98+x*scale,98+z*scale,4,0,Math.PI*2);g.fill();}
- return {visit:entry,mode:okk?name+' · 方案模拟':entry.simulated?name+' · 模拟展厅':undefined,frame,drawMap,clear,get position(){return [x,z,yaw];},get exits(){return {exit,info,pickup,chairs};},
+ return {visit:entry,mode:cafeFit?name+' · 模拟店内':okk?name+' · 方案模拟':entry.simulated?name+' · 模拟展厅':undefined,frame,drawMap,clear,get position(){return [x,z,yaw];},get exits(){return {exit,info,pickup,chairs};},
   get shopping(){return !!kitchen?.active;},
   get dining(){return kitchen?{sitting:!!chair,eating:kitchen.eating,order:kitchen.current}:null;},
   get detail(){return kitchen?(chair?(kitchen.current?.served?'F 用餐 · W 起身':'W 起身。') : kitchen.detail):'';},

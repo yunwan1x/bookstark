@@ -114,10 +114,11 @@ export function installRoadSigns(T,scene,ground,materials,register,localJunction
   const group=new T.Group(),k=landmarkKit(T,materials,group,()=>0),positions=[],uv=[];
   const round=(...parts)=>k.part(materials.round,panels.metal,...parts);
   const box=(...parts)=>k.finishBox(panels.metal,...parts);
-  for(const [x,z,yaw,kind,name,cross] of rows){
+  for(const row of rows){
+   const [x,z,yaw,kind,name,cross]=row;
    const y=ground(x,z)+.07,s=Math.sin(yaw),c=Math.cos(yaw);
-   function plate(id,cy,width,height,front=.055,reverse=false,offset=0,trim=false){
-    let [l,b,r,t]=panels.regions[id];const sign=reverse?-1:1;
+   function plate(id,cy,width,height,front=.055,reverse=false,offset=0,trim=false,region){
+    let [l,b,r,t]=region??panels.regions[id];const sign=reverse?-1:1;
     if(trim){const dx=(r-l)*.04,dy=(t-b)*.09;l+=dx;r-=dx;b+=dy;t-=dy;}
     for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
      const dx=offset+(u-.5)*width*sign;positions.push(x+c*dx+s*front,y+cy+(v-.5)*height,z-s*dx+c*front);uv.push(u?r:l,v?t:b);}
@@ -139,7 +140,25 @@ export function installRoadSigns(T,scene,ground,materials,register,localJunction
     }
    }
    if(kind===0){
-    plate(names.length+types.length,h,w,ph);
+    const id=names.length+types.length;
+    // Buxian ends at Oufeng N. Only these opposite approaches use a
+    // side junction, not the shared four-arm print. Keep straight ahead.
+    const cut=names[name]==='欧风北街'&&names[cross]==='步仙路'&&(
+     row===roadSigns[485]&&x===211.7&&z===-116.8&&yaw===1.021?[14,35]:
+     row===roadSigns[486]&&x===174&&z===-126.8&&yaw===-2.373?[39,62]:null);
+    if(!cut)plate(id,h,w,ph);
+    else{
+     // The 224x112 print has a one-pixel inset. Tile it without overlap,
+     // sampling plain blue from the same row only for the absent arm.
+     const [l,b,r,t]=panels.regions[id],du=(r-l)/222,dv=(t-b)/110;
+     function piece(x0,y0,x1,y1,u=x0){
+      plate(id,h+(56-(y0+y1)/2)*ph/110,(x1-x0)*w/222,(y1-y0)*ph/110,
+       .055,false,((x0+x1)/2-112)*w/222,false,
+       [l+(u-1)*du,t-(y1-1)*dv,l+(u+x1-x0-1)*du,t-(y0-1)*dv]);
+     }
+     piece(1,1,223,47);piece(1,59,223,111);
+     piece(1,47,cut[0],59);piece(cut[0],47,cut[1],59,102);piece(cut[1],47,223,59);
+    }
     plate(cross,h+.21,w*.63,.52,.060,false,w*.17,true);
     plate(name,h-.43,w*.49,.34,.060,false,w*.23,true);
    }

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.142"
+VERSION = "3.138.151"
 
 
 def replace_once(content, before, after):
@@ -87,7 +87,7 @@ def install_view_controls(game):
     game = replace_once(game, "__mzPtr=null,", "")
     game = replace_once(game, "__mzCamPitch=pitch,l9=0", "__mzCamPitch=Q=pitch,l9=0")
     game = replace_span(game, "  if(!e.repeat&&e.code===`KeyR`", "}),addEventListener(`keyup`", "")
-    game = replace_once(game, "if(__mzDriveMap?.open||", "if(H('metro-board').open||H('view-guide').open||__mzDriveMap?.open||")
+    game = replace_once(game, "if(__mzDriveMap?.open||", "if(H('metro-board').open||H('view-guide').open||__mzLook.planOpen||__mzDriveMap?.open||")
     game = replace_once(game, "__mzU.time.value=n;__mzSyncCamBtn();",
                         "__mzU.time.value=n;__mzSyncCamBtn();__mzLook.frame(t);")
     game = replace_span(game, "    let yawKey=Number(m9", "    let strafe=m9.axis", "")
@@ -413,6 +413,11 @@ function __mzRenewLegacyTrees(){
     game = replace_once(game,'e(t)-i))}return t}var Yae=', 'e(t)-i))}return splitGrade(t,Kae)}var Yae=')
     game = replace_once(game,'let r=e.map(e=>b[e]);if(s){let e=r.map','let r=e.map(e=>b[e]);if(s||(t-n<.23&&d===undefined&&f===undefined&&nearGrade(r.map(v=>[v.x,v.y])))){let e=r.map')
     game = replace_once(game,'K(C.getX(e),C.getZ(e))-.45','Gae(Obt,C.getX(e),C.getZ(e))-.45')
+    # Follow the two sloping panes of the Fozhang Road shopfront. Keep each
+    # original light, post, outer drip edge and the six existing dark rails.
+    game = replace_once(game,
+        'for(let n of[-.5,0,.5])_(e+n*(t+.08),3.864,.68,.064,.105,1.23,d);',
+        'for(let n of[-.5,0,.5]){let z=e+n*(t+.08);i(806.68,l+3.833-s(806.68,z),z,.064,.046,1.2,d,g,void 0,.087)}')
     game = replace_once(game,'let D=Ztt(U,q,K);','runyuanServiceLane(X);X([[434,-128],[816,-128],[816,-26],[434,-26],[434,-128]],-.12,-.12,0x949174,`runyuan-soil`,[],0,true);let D=Ztt(U,q,K);')
     game = replace_once(game,'F9.rotation.x=It.damp(F9.rotation.x,y,7,t);', '''const carX=d9?o9:F9.position.x,carZ=d9?s9:F9.position.z,slopeHeading=d9?c9:F9.rotation.y;
   const ax=Math.sin(slopeHeading)*1.4,az=Math.cos(slopeHeading)*1.4;
@@ -1168,7 +1173,9 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
         }
         #include <opaque_fragment>`);
     };''')
-    # 1F entrance only: align colour changes with the existing stone cuts.
+    # CP Hefei opening photographs show pale stone under the atrium. Ease
+    # the doubled amber tint from map and base only around the game void.
+    # Keep the entrance joint filter and the same stone cuts into the hall.
     # Fit fine joints; preserve their coverage per axis when filtering.
     game = replace_once(game,'''   float seam=1.-smoothstep(.001,.013+length(fwidth(tile))*.35,min(joint.x,joint.y));
    vec2 cell=floor(tile+.5);
@@ -1177,14 +1184,18 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
    float seam=1.-smoothstep(.001,.013+length(cpStoneFoot)*.35,min(joint.x,joint.y));
    vec2 cell=floor(tile+.5);
    float cpSlabTint=sin(dot(cell,vec2(.8,1.7)));
-   if(abs(cameraPosition.y-dot(viewMatrix[1].xyz,vViewPosition))<.02 &&
-      abs(tile.x)<7. && tile.y>=-14. && tile.y<=0.) {
-     float cpEntry=(1.-smoothstep(5.,7.,abs(tile.x)))*smoothstep(-14.,-12.,tile.y);
-     vec2 cpSpan=clamp(max(2.*cpStoneFoot,min(3.*cpStoneFoot,.011)),.0032,.5);
-     vec2 cpGrout=(.0032/cpSpan)*(1.-smoothstep(vec2(0.),cpSpan,joint));
-     seam=mix(seam,max(cpGrout.x,cpGrout.y),cpEntry);
-     vec2 cpSlab=cell-clamp(.5-(tile-cell)/cpSpan,0.,1.);
-     cpSlabTint=mix(cpSlabTint,sin(dot(cpSlab,vec2(.8,1.7))),cpEntry);
+   if(abs(cameraPosition.y-dot(viewMatrix[1].xyz,vViewPosition))<.02) {
+     vec2 cpVoid=(plan+vec2(0.,40.))/vec2(15.2,21.8);
+     float cpOpen=1.-smoothstep(.72,1.32,length(cpVoid));
+     diffuseColor.rgb*=1.+vec3(.25,.50,.99)*cpOpen;
+     float cpEntry=max(cpOpen,(1.-smoothstep(5.,7.,abs(tile.x)))*smoothstep(-14.,-12.,tile.y));
+     if(cpEntry>0.){
+       vec2 cpSpan=clamp(max(2.*cpStoneFoot,min(3.*cpStoneFoot,.011)),.0032,.5);
+       vec2 cpGrout=(.0032/cpSpan)*(1.-smoothstep(vec2(0.),cpSpan,joint));
+       seam=mix(seam,max(cpGrout.x,cpGrout.y),cpEntry);
+       vec2 cpSlab=cell-clamp(.5-(tile-cell)/cpSpan,0.,1.);
+       cpSlabTint=mix(cpSlabTint,sin(dot(cpSlab,vec2(.8,1.7))),cpEntry);
+     }
    }
    float stone=.032*sin(2.4*plan.y+sin(plan.x*.51)+sin(plan.y*.41)*2.)
      +.022*sin(1.64*plan.x+plan.y*.72)+.03*cpSlabTint;''')
@@ -2769,6 +2780,11 @@ def main():
         source = (PREVIOUS / "assets" / (name + ".json")).read_bytes()
         if name == "district":
             district = json.loads(source)
+            # The mall frontage is 欧风北街, not the adjoining north–south 欧风东街.
+            # https://www.thepaper.cn/newsDetail_forward_22113391 (步仙路 to 欧风东街)
+            # https://feng.ifeng.com/c/8xAgNeSax3w (金寨路 junction, October 2026)
+            frontage, = (r for r in district["features"] if r[:2] == ["road", "1209430387"])
+            frontage[2] = "欧风北街"
             # A purpose-built Pavilion replaces the generic extrusion, but keeps
             # its site-map POI and nearby buildings. The scene owns its collider.
             pavilion = lambda row: row[0] == "building" and str(row[1]) == "333027581"
@@ -3085,7 +3101,7 @@ from the same stylized 3D meshes and share one lightweight texture.
 """, encoding="utf-8")
     for name in ("models", "chapel", "characters", "cartoon-mesh", "cartoon-faces", "cartoon-population", "trees", "traffic-flow", "texture-image", "commercial", "fleet-art", "vehicle-markings", "atmosphere", "district", "journal", "rain", "touch", "retail", "interior-finishes", "indoor-activities", "sams-north-plaza", "warehouse-shopping", "swan-lake", "swan-shore-life", "swan-theatre-plaza", "swan-mobility", "swan-streets", "swan-traffic", "city-surfaces", "transit-frontage",
                  "ground-finishes", "venue-walk", "venue-cues", "hefei-theatre", "theatre-foyer", "broadcast-centre", "aquarium-room", "aquarium-fauna", "aquatics-room", "runyuan-study", "olympic-stadium", "stadium-approach", "hechai-walk", "hechai-exhibitions",
-                 "culture-park", "museum-collection", "museum-models", "museum-interiors", "museum-room",
+                 "culture-park", "museum-collection", "museum-models", "museum-interiors", "museum-room", "anlan-preview",
                  "feicui-lake", "feicui-terrain", "feicui-streets", "player-bike",
                  "qingyuan-campus", "qingyuan-terrain", "campus-track",
                  "qingyuan-transit", "bus-journey", "regional-fares",

@@ -337,8 +337,25 @@ function marketFascia(d){
   }
 }
 
+// The Hefei store opening photos show a pale dropped ceiling, darker
+// channels and angled track heads. Fit two bays inside the game's entrance.
+function marketCeiling(d){
+  for(const x of [-14,-4])for(const z of [-46.9,-49.9,-52.9]){
+    d.box(x,5.27,z+1.5,9.4,.28,2.24,'#edece6');
+    d.box(x,5.29,z+.155,9.4,.24,.40,'#646361');
+    d.box(x,5.05,z+.13,9.4,.08,.096,'#eeeee9');
+    for(const side of [-1,1]){
+      const at=x+side*2.21, pitch=side*.11-.37;
+      d.box(at,5.13,z+.13,.076,.08,.066,'#cccac6');
+      const head=(t)=>[at,5.01-t*Math.cos(pitch),z+.13-t*Math.sin(pitch)];
+      d.round(...head(.12),.182,.24,.182,'#ecece7',0,pitch);
+      d.finishBox('lamp',...head(.244),.119,.010,.119,'#fffae8',0,pitch);
+    }
+  }
+}
+
 export function freshMarketCounters(d,ctx,loaf){
-  marketFascia(d);
+  marketFascia(d);marketCeiling(d);
   const samples=bakeryCounter(d,ctx,loaf), updateTanks=fishCounter(d,ctx);
   coldIslands(d,ctx.T);
   hotFood(d);

@@ -121,7 +121,7 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
     const X=p.x-s.x,Z=p.z-s.z,dot=Math.abs(p.cs*a-p.sn*b),cross=Math.abs(p.cs*b+p.sn*a);
     return {d:X*a+Z*b,u:X*b-Z*a,half:p.span*.5*dot+1.25*cross,w:p.span*.5*cross+1.25*dot};
    });
-   let bend=()=>0;
+   let bend=()=>0,apron;
    function quad(points,paint,h,batch=3){
     const first=xyz.length/3;tint.set(paint);
     for(const [d,u] of points){
@@ -129,8 +129,24 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
     }
     faces[batch].push(first,first+2,first+1,first,first+3,first+2);
    }
+   // Outside the Oufeng N / Buxian bend. Join the two rendered shoulders
+   // on their angle bisector; don't extend the route or the collision bands.
+   let joint;
+   if(r.id==='1209430387'){
+    const p=r.segments,j=p.findIndex(v=>v.x===187.5&&v.z===-123.2);
+    if(j>0&&(s===p[j-1]||s===p[j])){
+     const l=p[j-1],h=p[j],t=(l.dx*h.dz-l.dz*h.dx)/(1+l.dx*h.dx+l.dz*h.dz);
+     if(t>0&&t<.2)joint=s===l?{at:s.len,slope:t}:{at:0,slope:-t};
+    }
+   }
    function strip(d,u,w,l,paint,h,batch){
-    quad([[d-l/2,u-w/2],[d-l/2,u+w/2],[d+l/2,u+w/2],[d+l/2,u-w/2]],paint,h,batch);
+    const corners=[[d-l/2,u-w/2],[d-l/2,u+w/2],[d+l/2,u+w/2],[d+l/2,u-w/2]];
+    if(joint&&u>0&&(!joint.at||Math.abs(d+l/2-joint.at)<1e-6)){
+     // Clear both forecourts (.121/.125), below paint (.136) and crossings.
+     h=Math.max(h,.130);
+     for(const pt of corners)if(Math.abs(pt[0]-joint.at)<1e-6)pt[0]+=pt[1]*joint.slope;
+    }
+    quad(corners,paint,h,batch);
    }
    function cycle(d,u,side){
     // Bicycle stencil in local lane coordinates, aligned with traffic.
@@ -217,8 +233,29 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
       if(!clear(v,walk))continue;
      }
      register('walk',v,walk);
-     strip(d,v,walk,len,theme.color,.123,theme.joint==='pavers'?1:2);
-     for(const side of [-1,1])strip(d,v+side*(walk*.5-.16),.18,len,theme.band,.145);
+     // Qingcui Rd north: taper the outer paving to the planned 3 m.
+     // Keep the existing usable strip, cycle tracks and junctions.
+     if(r.id==='325126407'&&s.x===700.2&&s.z===-759.9&&r.width===7&&n===32&&a<-.9999&&
+        sign===-1&&k>=7&&k<=10&&!shifted&&!parking.length&&bike===2.2&&walk===2.8&&
+        theme.id==='slate'&&(apron??=[7,8,9,10].every(i=>{
+         const mid=(i+.5)*len;
+         return !plan.shifted(...point(mid,-(shoulder+verge*.5+.32)),s,verge,len)&&
+          !plan.shifted(...point(mid,v-1.5),s,.6,len)&&
+          !access.occupied(...point(mid,v-.1),a,b,3,len)&&
+          [-.5,-.25,0,.25,.5].every(t=>{
+           const [X,Z]=point(mid+t*len,v-1.6);
+           return layout.free(X,Z,.2)&&!plan.reserved(X,Z)&&!water(X,Z)&&!trees.nearPlant(X,Z,1.06)&&
+            !trees.nearPlant(...point(mid+t*len,u),1.4);
+          });
+        }))){
+      const lo=d-len/2,hi=d+len/2,L=v-(k===7?1.4:1.6),R=v-(k===10?1.4:1.6),inner=v+1.4;
+      quad([[lo,L],[lo,inner],[hi,inner],[hi,R]],theme.color,.123,2);
+      quad([[lo,L+.07],[lo,L+.25],[hi,R+.25],[hi,R+.07]],theme.band,.145);
+      strip(d,inner-.16,.18,len,theme.band,.145);
+     }else{
+      strip(d,v,walk,len,theme.color,.123,theme.joint==='pavers'?1:2);
+      for(const side of [-1,1])strip(d,v+side*(walk*.5-.16),.18,len,theme.band,.145);
+     }
      if(theme.id==='brick')strip(d,v,walk,.15,theme.band,.146);
      const zone=zoneAt(x,z);
      if(zone){
