@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.132"
+VERSION = "3.138.135"
 
 
 def replace_once(content, before, after):
@@ -284,6 +284,27 @@ import {busDriver,busPreset} from './bus-driver.js';
     game = replace_once(game,'return n.json()}async function mxt','return loadMap(await n.json())}async function mxt')
     game = "import {loadMap} from './map-paths.js';\n" + game
     game = externalize_textures(game)
+    # Huiyuan's 2023 lighting trial showed vertical seams and changes by
+    # height. Keep an understated still, not a claim about the nightly show.
+    game = replace_once(game, 'return e=>{a.emissive.setHex(e?2385771:0),i.emissive.setHex(e?4357765:0)',
+        r'''const ribTile=i.onBeforeCompile.bind(i),ribKey=i.customProgramCacheKey();
+    i.customProgramCacheKey=()=>ribKey+'|hui-rib-v1';
+    i.onBeforeCompile=(s,r)=>{
+      ribTile(s,r);
+      const v='#include <begin_vertex>',f='#include <emissivemap_fragment>',rib='varying vec2 huiRib;\n';
+      s.vertexShader=rib+s.vertexShader.replace(v,v+'\n huiRib=vec2(position.y,uv.x);');
+      s.fragmentShader=rib+s.fragmentShader.replace(f,f+`
+        float huiY=huiRib.x;
+        float huiEdge=abs(huiRib.y-.5);
+        float huiStrip=mix(1.-.94*smoothstep(.15,.40,huiEdge),.58,smoothstep(.18,.85,fwidth(huiRib.y)));
+        vec3 huiTint=mix(vec3(.44,.90,.97),vec3(.75,.66,.92),smoothstep(9.5,11.8,huiY));
+        huiTint=mix(huiTint,vec3(.95,.68,.59),smoothstep(19.6,22.,huiY));
+        huiTint=mix(huiTint,vec3(.62,.93,.84),smoothstep(24.7,27.1,huiY));
+        totalEmissiveRadiance*=huiTint*mix(huiStrip,.64,smoothstep(25.4,27.2,huiY))*smoothstep(.3,.92,huiY);
+      `);
+    };
+    return e=>{a.emissive.setHex(e?0x16363a:0),i.emissive.setHex(e?0xa7a7a7:0)''')
+
     # The west gate uses the atlas face in landmarks.js. Suppress the old
     # projected lettering so it cannot clip into or double up on the stone.
     game = replace_once(game, 'for(let e of[-1,1]){let[t,i]=zl(-2.02,6.58+e*1.84)',
@@ -1011,12 +1032,17 @@ const liftAvailable=()=>!(ae===3&&je());
 const liftPrompt=()=>liftAvailable()&&!ye?services?.lift.prompt(pe,me,he):'';
 const trip=metroPassenger((title,text)=>__mzGame.showToast(title,text),()=>__mzAudio.playDoorChime());
 const metroFleet=()=>fleets.get(ae);
-let passengerSeat=null,services,unloadingTrain;
+let passengerSeat=null,services,unloadingTrain,shownTransfer;
+function paintTransferSign(force){
+  const next=transferLine();
+  if(!force&&next===shownTransfer)return;
+  services.transfer(se()[ue].name,next);shownTransfer=next;
+}
 function standMetro(){
   he=ye.direction*jb+Math.sign(passengerSeat.z)*.39;passengerSeat=null;
 }
 const availableSeat=()=>ye&&metroSeat(pe,he-ye.direction*jb,metroFleet()?.[ye.direction===1?1:0]?.root,services.seatClaims(ye.direction));
-function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mzTHREE,r,__mzNeighborhoods.materials,Tb,Rb,__mzPerson,Pb,()=>__mzAudio.playDoorChime(),__mzMedia,()=>__mzAudio.playGateScan(),__mzStations);services.root.visible=hasPassengerServices();services.station(ae,se(),ue);services.transfer(se()[ue].name,transferLine());''')
+function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mzTHREE,r,__mzNeighborhoods.materials,Tb,Rb,__mzPerson,Pb,()=>__mzAudio.playDoorChime(),__mzMedia,()=>__mzAudio.playGateScan(),__mzStations);services.root.visible=hasPassengerServices();services.station(ae,se(),ue);paintTransferSign(true);''')
     game = replace_once(game, 'let E=a.toneMapping;a.toneMapping=7;try{a.render(e,t)}', 'services?.hall(fe,pe,me,he,!ye&&hasPassengerServices());services?.circulation(fe,pe,me,he,!ye&&hasPassengerServices()&&r.visible,Pe());let E=a.toneMapping;a.toneMapping=7;try{a.render(e,t)}')
     game = replace_once(game, 'if(o)for(let e=-7.5;e<8;e+=.63)', 'for(let e=-7.5;e<8;e+=.63)')
     game = replace_once(game, 'translate(t+e,2.12,r)),b(t+e,2.225,r,.026,.13,.035,14015444)',
@@ -1505,6 +1531,10 @@ async function hxt(){''')
           if(arrivalReason==='rail-exit'&&e.startsWith('oldMetro-'))c9=e==='oldMetro-dadongmen-A'?__mzOldTown.eastExitYaw:c9+Math.PI;
         }
         if(e.startsWith('botanic')||e.startsWith('botMetro-')||e.startsWith('pool')){g9=true;Q=.035;}
+        if(e==='lianhuaShimenPlaza'&&t===Ait&&h9&&!d9){
+          const [,p,q]=X0.crossings[0]; // Far edge of the existing north crosswalk.
+          c9=Math.atan2((p[0]+q[0])*.5-o9,(p[1]+q[1])*.5-s9);
+        }
         const lakeView=__mzSwan?.poses[e];
         if(lakeView?.pitch!==undefined){g9=true;Q=lakeView.pitch;}
         if(e.startsWith('swanBus')||e.startsWith('stadium')||e.startsWith('hechai')){g9=true;Q=.015;}
@@ -1716,6 +1746,11 @@ if(e===`mingzhuPrimaryHallPreview`){Kbt();return}""")
     game = replace_once(game, anchor, """if(e==='oufengWestLink'&&t===lrt&&h9&&!d9){
       const [x,z]=r0(-202.62,10.2),[u,v]=r0(-203.32,-12.5);
       if(__mzLandingClear(x,z)){o9=x;s9=z;__mzResetView(Math.atan2(u-x,v-z),Q);}
+    }""" + anchor)
+    # CP forecourt: after parking, face Gate 1 on its axis beyond the planter and bench.
+    game = replace_once(game, anchor, """if(e==='mallWalk'&&t===Jz.mallWalk&&h9&&!d9){
+      const [x,z]=qz(141,-198);
+      if(!__mzAtlas.waterAt(x,z)&&__mzLandingClear(x,z)){o9=x;s9=z;}
     }""" + anchor)
     game=replace_once(game,'function _xt(){','function _xt(){if(__mzTaxi?.aboard)return;')
     game=replace_once(game,'heading:c9,driving:d9,radius:.40},__mzBus.lines[1]?.bus,hiddenStreet,__mzGame.weatherCfg.lamps,x7,day.minute);',
@@ -2078,6 +2113,7 @@ async function hxt(){''')
     game = replace_once(game,'return{get active(){return Ge},trip,enter(e,t,n=7){',"""let groundExit=null,viaLift=false;
   return{get active(){return Ge},trip,
     get station(){return Ge?{line:ae,index:ue,name:se()[ue].name,aboard:!!ye,direction:ye?.direction,exit:groundExit,viaLift}:null;},
+    syncTransferSign(){if(Ge&&!ye)paintTransferSign(false);},
     chooseExit(key,lift=false){
       if(!Ge||ye||__mzStations.byKey.get(key)?.name!==se()[ue].name)return false;
       groundExit=de=key;viaLift=lift;return true;

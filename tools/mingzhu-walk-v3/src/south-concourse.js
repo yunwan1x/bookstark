@@ -401,7 +401,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
         }else if(arrival.key==='arrivalMap'){
           toast('到达大厅 · 交通指引','东侧公交、客运中心，西侧出租车，仅作方位指引。游戏可去南北广场、P4 或地铁。');
         }else if(arrival.key==='arrivalHelp'){
-          toast('到达厅服务台','从这里进入 1、4 号线。要坐 5 号线，请在地铁站厅换乘。');
+          toast('到达厅服务台','实站 1、5 号线同向同台。游戏里走 1 或 4 号线入口，在 B2 站厅打开「乘车指南」，选「换乘 5号线」再跟标识走。');
         }else if(arrival.line)enterMetro(arrival.line,arrivalExited);
         else leaveTransfer(arrival.key,arrival.title);
         return true;

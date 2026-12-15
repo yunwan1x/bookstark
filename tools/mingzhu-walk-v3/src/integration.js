@@ -1427,7 +1427,9 @@ function __mzInitV3() {
       const r=Math.hypot(w,d);
       B9.createCollider(shape,[x-r,0,z-r,x+r,h,z+r]);
     });
-  __mzStations.controls=metroControls(__mzStations,()=>E9?.station,(key,lift)=>E9.chooseExit(key,lift),()=>m9.clear());
+  __mzStations.controls=metroControls(__mzStations,()=>E9?.station,(key,lift)=>E9.chooseExit(key,lift),()=>{
+    m9.clear();E9?.syncTransferSign();
+  });
   __mzStations.passengers=metroFrontage({T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson},U,K,__mzStations.byKey.values());
   const linked=new Set();
   for(const portal of __mzPortals){

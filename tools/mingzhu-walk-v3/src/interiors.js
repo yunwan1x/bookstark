@@ -263,6 +263,9 @@ function arcadeHeads(d){
       band(stone,23.815,24,3.30,4.26,joint,.39,ivory);
       band(stone,23.815,24,4.26,4.88,joint,.15,ivory);
     }
+    // Seal the second/third bay reveal behind the existing glass collision line.
+    band(stone,23.991,24,0,3.30,-31.3,.63,'#e1d4bf');
+    band(trim,23.975,23.991,0,3.30,-31.3,.39,'#826b54');
     for(const z of [-13,-25.2,-37.4]){
       // Return to the recessed shop ceiling without dropping the door head.
       band(stone,24.185,24.55,4.26,4.33,z,4.48,ivory);
@@ -425,9 +428,11 @@ function atriumStalls(d, block) {
         d.round(x+dx,1.30,z+.29,.17,.21,.17,ivory);
         d.box(x+dx,1.51,z+.29,.054,.12,.053,charcoal);
       }
-      for(const dx of [.04,1.62])for(const dz of [-.34,.34])
+      for(const dx of [.04,1.62])for(const dz of [-.34,.354])
         d.round(x+dx,1.43,z+dz,.032,.6,.032,brass);
       d.box(x+.83,1.73,z,1.72,.04,.78,brass);
+      d.finishBox('glass',x+.83,1.452,z+.379,1.716,.516,.012,'#d6efed');
+      d.finishBox('lamp',x+.83,1.70,z+.31,1.52,.02,.024,'#ffe8c3');
       d.finishBox('mallMillwork',x+.83,1.17,z,1.73,.048,.78,'#f1e4d2');
       for(let i=0;i<8;i++)loaf(d,x+.23+(i%4)*.40,1.27,z-.19+Math.floor(i/4)*.36,i,.90);
     }else{
