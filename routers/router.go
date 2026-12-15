@@ -237,6 +237,7 @@ func Setup() *gin.Engine {
 	r.GET("/shares/:identify", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.ShareViewPage)
 	// Empty same-surface layout only. Never cache the real /notes response.
 	r.GET("/pwa/shell/notes", controllers.OfflineNotesShell)
+	r.GET("/pwa/shell/home", controllers.OfflineHomeShell)
 
 	// Public notes page
 	r.GET("/notes/public", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.NotesPublicPage)

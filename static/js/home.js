@@ -218,7 +218,7 @@
         if(clearingRecent)return;
         if(!await BSDialog.confirm2(lt('清空当前账户在所有设备上的最近访问记录？不会删除任何内容。','Clear recent visits for this account on all devices? Your content will not be deleted.')))return;
         clearingRecent=true;this.disabled=true;
-        try{var response=await csrfFetch('/api/home/recent',{method:'DELETE'}),data=await response.json();if(!response.ok||data.code!==0)throw new Error();renderRecent([]);await load();}
+        try{var response=await csrfFetch('/api/home/recent',{method:'DELETE',offlinePolicy:'reject',headers:{'X-BookStark-Offline-Member':String(owner)}}),data=await response.json();if(!response.ok||data.code!==0)throw new Error();renderRecent([]);await load();}
         catch(_){BSDialog.toast(lt('清空失败，请重试。','Could not clear visits. Please retry.'),'error');}
         finally{clearingRecent=false;this.disabled=false;}
     };
@@ -270,12 +270,99 @@
                 var date = el('time','',item.date ? item.date.slice(5) : ''); date.dateTime = item.date; date.title = item.date; a.append(date); li.append(a); list.append(li);
             });
             card.append(list);
-            if (!s.items.length) card.append(el('p','home-empty',selected ? lt('截至所选日期没有记录','No records through the selected date') : lt('暂无记录','No records yet')));
+            if (!s.items.length) card.append(el('p','home-empty',s.local ? lt('当前没有可显示的记录','No records available here') : selected ? lt('截至所选日期没有记录','No records through the selected date') : lt('暂无记录','No records yet')));
             grid.append(card);
         });
         status.hidden = grid.childElementCount > 0;
         if (!grid.childElementCount) status.textContent = lt('暂无可用板块。','No sections available.');
     }
+    const shell = document.body.hasAttribute('data-home-shell');
+    let owner = Number(document.body.dataset.homeMember), source, locked = false;
+    let projection = false, painting = 0, changeTimer;
+    function lockHome() {
+        if (locked) return;
+        locked = true; sequence++; painting++;
+        activeRequest?.abort();
+        clearTimeout(changeTimer);
+        grid.setAttribute('aria-busy','false');
+        sections = []; source = null;
+        const gate = document.getElementById('bs-shell-gate') || el('a','home-button',lt('请重新登录','Sign in again'));
+        if (gate.tagName === 'A') gate.href = '/login';
+        document.body.replaceChildren(gate);
+        document.body.style.removeProperty('visibility');
+        document.body.dataset.localState = 'locked';
+        document.body.removeAttribute('data-home-member');
+    }
+    function localMode(value) {
+        projection = value;
+        const recent = document.getElementById('homeRecent');
+        recent.hidden = value;
+        document.querySelector('.home-untagged').hidden = value || shell;
+        document.querySelector('.home-calendar-legend').hidden = value;
+        if (value) {
+            document.getElementById('homeRecentList').replaceChildren();
+            recent.setAttribute('aria-busy','false');
+            renderStats(null);
+            activityCounts={}; activityState='unavailable';
+            renderCalendar();
+            document.getElementById('homeActivityHint').textContent=lt('选择日期筛选内容','Select a date to filter');
+        }
+    }
+    async function paintLocal(ticket) {
+        if (locked || ticket!==sequence) return false;
+        if (!window.BookStarkHomeSource) {
+            if (shell) lockHome();
+            return false;
+        }
+        const turn=++painting;
+        try {
+            const session=source || await window.BookStarkHomeSource.bind(owner);
+            const localSections=await session.sections({limit:limit,end:selected,sort:sort});
+            if (ticket!==sequence || locked || turn!==painting) return false;
+            source=session;
+            owner=session.member;
+            document.body.dataset.homeMember=String(owner);
+            localMode(true);
+            sections=localSections;
+            render();
+            grid.setAttribute('aria-busy','false');
+            if (shell) document.body.dataset.localState='ready';
+            return true;
+        } catch(error) {
+            if (turn===painting && ticket===sequence && (shell || source || error.message==='account-changed')) lockHome();
+            return false;
+        }
+    }
+    function changed() {
+        if (!projection || locked || document.hidden) return;
+        clearTimeout(changeTimer);
+        changeTimer=setTimeout(()=>{if (projection) paintLocal(sequence);},90);
+    }
+    window.addEventListener('bs:local-change',event=>{
+        const state=event.detail?.state;
+        if (state==='locked' || (state==='auth' && shell)) lockHome();
+        else if (['updated','pending','account','synced','disabled'].includes(state)) changed();
+    });
+    window.addEventListener('bs:offline-items-change',changed);
+    window.addEventListener('online',()=>{if (!locked && projection) load();});
+    window.addEventListener('offline',()=>{if (!locked && !projection) paintLocal(sequence);});
+    function veil() {
+        if (!locked && (source || shell)) {
+            document.body.dataset.localState='loading';
+            document.body.style.visibility='hidden';
+        }
+    }
+    async function reveal() {
+        if (locked || document.hidden || !document.body.style.visibility) return;
+        try {
+            await source?.verify();
+            if (!locked && projection) await paintLocal(sequence);
+        } catch (_) { lockHome(); }
+        document.body.style.removeProperty('visibility');
+        if (!locked && source) document.body.dataset.localState='ready';
+    }
+    window.addEventListener('pagehide',veil);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden) veil(); else reveal();});
     async function requestSummary(ticket, calendarOnly) {
         for (var attempt = 0; attempt < 2; attempt++) {
             var controller = new AbortController(); activeRequest = controller;
@@ -283,32 +370,54 @@
             var timeout = setTimeout(function () { controller.abort(); }, 60000);
             try {
                 var query = new URLSearchParams({order:sort,end:selected,limit:String(limit),month:dateKey(calendarMonth).slice(0,7),view:calendarView});
-                var response = await fetch('/api/home?' + query, {credentials:'same-origin',cache:'no-store',signal:controller.signal});
+                var response = await fetch('/api/home?' + query, {credentials:'same-origin',cache:'no-store',redirect:'error',
+                    headers:{'X-BookStark-Offline-Member':String(owner)}, signal:controller.signal});
+                if (response.status===401 || response.status===403) return {response:response};
                 var data = await response.json();
                 return {response:response,data:data};
             } catch (err) {
                 // Only retry this read-only GET, once; never retry HTTP/business errors.
                 if (ticket !== sequence || attempt || (err.name !== 'AbortError' && err.name !== 'TypeError')) throw err;
-                if (!calendarOnly) status.textContent = lt('网络较慢，正在重试加载…','Slow connection. Retrying…');
+                if (!calendarOnly && !projection) await paintLocal(ticket);
+                if (ticket!==sequence || locked || navigator.onLine===false) throw err;
             } finally { clearTimeout(timeout); }
         }
     }
     async function load(calendarOnly) {
+        if (locked) return;
         // A calendar refresh can replace a pending summary only if it also fills the list.
-        calendarOnly = calendarOnly === true && grid.getAttribute('aria-busy') !== 'true';
+        calendarOnly = calendarOnly === true && !projection && grid.getAttribute('aria-busy') !== 'true';
         var ticket = ++sequence;
         if (activeRequest) activeRequest.abort();
-        if (!calendarOnly) {
+        if (!calendarOnly && !projection) {
             status.hidden = false; status.textContent = lt('正在加载最近的记录…','Loading recent records…'); retry.hidden = true; grid.setAttribute('aria-busy','true');
             // Remove previous user's/stale records if authentication or loading fails.
             renderSkeleton();
+        }
+        let preview;
+        if ((shell && !owner) || projection || navigator.onLine===false) {
+            await paintLocal(ticket);
+            if (locked || ticket!==sequence || (projection && navigator.onLine===false)) return;
+        } else if (!calendarOnly) {
+            preview=setTimeout(()=>paintLocal(ticket),750);
         }
         try {
             var result = await requestSummary(ticket, calendarOnly);
             var response = result.response, data = result.data;
             if (ticket !== sequence) return;
-            if (response.status === 401) { window.location.replace('/login'); return; }
-            if (!response.ok || data.code !== 0 || !Array.isArray(data.sections)) throw new Error('home request failed');
+            if (response.status===401 || response.status===403) {
+                lockHome();
+                if (!shell) window.location.replace('/login');
+                return;
+            }
+            if (!response.ok || data?.code !== 0 || !Array.isArray(data.sections)) throw new Error('home request failed');
+            if (data.member_id!==owner) { lockHome(); return; }
+            if (source) await source.verify();
+            if (ticket!==sequence || locked) return;
+            painting++;
+            clearTimeout(changeTimer);
+            localMode(false);
+            retry.hidden = true;
             activityCounts=data.activity||{};activityState='ready';renderCalendar();
             if (calendarOnly) return;
             sections = data.sections;
@@ -317,6 +426,16 @@
             render();
         } catch (err) {
             if (ticket !== sequence) return;
+            if (err.message==='home-owner' || err.message==='account-changed') { lockHome(); return; }
+            // A normal live page rejected by the API keeps its explicit error
+            // and manual retry. A shell or an already mounted local summary
+            // must not be replaced with an empty page by a late error.
+            const unavailable = !response || (response.ok && !data);
+            if (!calendarOnly && (projection || ((shell || unavailable) && await paintLocal(ticket)))) {
+                if (!locked && ticket===sequence) retry.hidden = navigator.onLine===false;
+                return;
+            }
+            if (locked || ticket!==sequence) return;
             console.warn('Home load failed:',err);
             activityCounts={};activityState='error';renderCalendar();
             if (calendarOnly) return;
@@ -324,7 +443,7 @@
             renderStats(null); document.getElementById('homeFilters').replaceChildren();
             renderRecent([],true);
             sections = []; status.hidden = false; status.textContent = err.name === 'AbortError' ? lt('请求超时，请重试','Request timed out. Please retry.') : lt('首页加载失败，请检查网络后重试。','Could not load your home page. Check your connection and retry.'); retry.hidden = false;
-        } finally { if (!calendarOnly && ticket === sequence) grid.setAttribute('aria-busy','false'); }
+        } finally { clearTimeout(preview); if (!calendarOnly && ticket === sequence) grid.setAttribute('aria-busy','false'); }
     }
     document.getElementById('homeSortToggle').onclick = function () {
         sort = sort === 'updated' ? 'created' : 'updated';
@@ -344,7 +463,8 @@
     document.querySelectorAll('[data-home-close]').forEach(function (b) { b.onclick = function () { b.closest('dialog').close(); }; });
     document.querySelectorAll('.home-dialog').forEach(function (d) { d.addEventListener('click',function(e) { if (e.target === d) { var r=d.getBoundingClientRect(); if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close(); } }); });
     retry.onclick = load;
-    window.addEventListener('pageshow',function(e) { if(e.persisted) load(); });
+    window.addEventListener('pageshow',function(e) { if(e.persisted) reveal().then(()=>load()); });
     window.addEventListener('bookstark:assistant-created',load);
-    load();
+    if (shell && (owner!==0 || !['/','/home'].includes(location.pathname))) lockHome();
+    else load();
 })();

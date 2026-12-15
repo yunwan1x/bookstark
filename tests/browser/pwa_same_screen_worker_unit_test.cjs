@@ -92,3 +92,39 @@ for (const [status, mark, expected] of [
     assert(!f.items.has('/notes?tab=tasks'),'never cache the actual rendered response');
   });
 }
+
+test('installed root and home never use old workspace or legacy dynamic pages when offline',async()=>{
+  const f=fixture();
+  const home=()=>new Response('empty layout',{headers:{'Content-Type':'text/html','X-BookStark-Shell':'home-v1','Cache-Control':'public,max-age=0,must-revalidate'}});
+  f.items.set('/static/workspace.html',new Response('legacy'));
+  f.items.set('/shares',new Response('public'));
+  f.items.set('/home',new Response('previous'));
+  for(const path of ['/','/home']) {
+    assert.equal(await (await navigate(f,path)).text(),'generic fallback');
+    f.items.set('/pwa/shell/home',home());
+    assert.equal(await (await navigate(f,path)).text(),'empty layout');
+    f.items.delete('/pwa/shell/home');
+  }
+});
+for (const [route,status,mark,expected] of [
+  ['/',200,'public-feed-v1','origin'],['/',200,'home-v1','origin'],
+  ['/',200,undefined,'home'],['/home',200,'home-v1','origin'],
+  ['/home',200,undefined,'home'],['/home',401,undefined,'origin'],
+  ['/home',403,undefined,'origin'],['/',503,undefined,'home'],
+]) {
+  test('home navigation '+route+' '+status+' '+mark,async()=>{
+    const f=fixture({navigationResponse:()=>new Response('origin',{status,headers:{
+      'Cache-Control':'private, no-store','Content-Type':'text/html',...(mark?{'X-BookStark-View':mark}:{})
+    }})});
+    f.items.set('/pwa/shell/home',new Response('home',{headers:{'Content-Type':'text/html','X-BookStark-Shell':'home-v1','Cache-Control':'public,max-age=0,must-revalidate'}}));
+    assert.equal(await (await navigate(f,route)).text(),expected);
+    assert(!f.items.has(route));
+  });
+}
+test('stalled installed root falls back to the same home within its bounded deadline',async()=>{
+  const f=fixture({navigationResponse:()=>new Promise(()=>{})});
+  f.items.set('/pwa/shell/home',new Response('home',{headers:{'Content-Type':'text/html','X-BookStark-Shell':'home-v1','Cache-Control':'public,max-age=0,must-revalidate'}}));
+  const began=performance.now();
+  assert.equal(await (await navigate(f,'/')).text(),'home');
+  assert(performance.now()-began<3500);
+});

@@ -16,6 +16,7 @@ import (
 
 func PersonalHomePage(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-BookStark-View", "home-v1")
 	data := commonData(c, "home")
 	c.HTML(http.StatusOK, "home.html", data)
 }
@@ -130,5 +131,5 @@ func HomeSummary(c *gin.Context) {
 		apiError(c, http.StatusInternalServerError, "首页加载失败，请重试")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"stats": stats, "code": 0, "sections": sections, "start": start, "end": end, "limit": limit, "activity": activity, "activity_start": activityStart, "activity_end": activityEnd, "recent": recent})
+	c.JSON(http.StatusOK, gin.H{"member_id": middleware.GetMemberID(c), "stats": stats, "code": 0, "sections": sections, "start": start, "end": end, "limit": limit, "activity": activity, "activity_start": activityStart, "activity_end": activityEnd, "recent": recent})
 }

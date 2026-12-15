@@ -23,12 +23,18 @@ async function setup(open = true) {
     const reply = data => ({ok: true, json: async () => ({code: 0, data})});
     let postResult = reply({});
     vm.runInNewContext(script, {
-        document: {getElementById: get, createElement: node, documentElement: {lang:'en'}, body: node()},
+        document: {getElementById: get, createElement: node, documentElement: {lang:'en'}, body: {...node(),dataset:{homeMember:'7'}}},
         window: {addEventListener(k, f) { events[k] = f; }}, AbortController,
         setTimeout(f, ms) { assert.equal(ms, 15000); timers.add(f); return f; },
         clearTimeout(f) { timers.delete(f); },
-        csrfFetch: async () => postResult,
-        fetch(url, {cache, signal}) {
+        csrfFetch: async (url, options) => {
+            assert.equal(options.headers['X-BookStark-Offline-Member'],'7');
+            assert.equal(options.offlinePolicy,'reject');
+            return postResult;
+        },
+        fetch(url, {cache, signal, headers, redirect}) {
+            assert.equal(headers['X-BookStark-Offline-Member'],'7');
+            assert.equal(redirect,'error');
             assert.equal(cache, 'no-store');
             if (url.startsWith('/api/labels?')) return Promise.resolve(reply([]));
             return new Promise((resolve, reject) => {

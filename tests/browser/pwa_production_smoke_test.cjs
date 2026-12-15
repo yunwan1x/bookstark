@@ -2,7 +2,8 @@ const REPO_ROOT = require('./repo-root.cjs');
 // Read-only production smoke test with an actual controlling service worker.
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
-const origin = process.env.BOOKSTARK_TEST_ORIGIN || 'https://books.vs2010wy.top';
+const origin = process.env.BOOKSTARK_TEST_ORIGIN;
+assert(origin && process.env.BOOKSTARK_TEST_PASSWORD, 'Pass the isolated browser origin and test password explicitly');
 (async () => {
   const browser = await chromium.launch({headless: true, args: ['--no-sandbox'], ...(process.env.BOOKSTARK_BROWSER_PROXY ? {proxy:{server:process.env.BOOKSTARK_BROWSER_PROXY}} : {})});
   const context = await browser.newContext({serviceWorkers: 'allow', viewport: {width: 390, height: 844}, isMobile: true});
@@ -51,18 +52,32 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN || 'https://books.vs2010wy.top'
       return paths;
     });
     assert.deepEqual(paths.filter(path => ['/', '/home', '/api/home'].includes(path)), [], 'Private home responses must stay out of the Cache API');
+    const owner = await page.locator('body').getAttribute('data-home-member');
+    assert(Number(owner)>0);
+    await page.waitForFunction(async () => {
+      if (!window.BookStarkLocal || !(await window.BookStarkLocal.read(true))?.prepared) return false;
+      return (await caches.match('/pwa/shell/home'))?.headers.get('X-BookStark-Shell') === 'home-v1';
+    });
     await context.setOffline(true);
     start = Date.now();
-    await page.goto(origin + '/home', {waitUntil: 'domcontentloaded'});
-    await page.getByRole('heading', {name: '暂时无法连接 BookStark'}).waitFor();
-    console.log('Production offline fallback:', Date.now() - start, 'ms');
-    await context.setOffline(false);
-    await page.getByRole('button', {name: '重试'}).click();
+    const offline = await page.goto(origin + '/home', {waitUntil: 'domcontentloaded'});
+    assert(offline.fromServiceWorker());
+    assert.equal(offline.headers()['x-bookstark-shell'],'home-v1');
+    await page.locator('body[data-home-shell][data-local-state=ready]').waitFor();
     await home.waitFor();
+    assert.equal(await page.locator('body').getAttribute('data-home-member'),owner);
+    assert.equal(await page.locator('#bs-status,#offlineDesc').count(),0);
+    assert.equal((await page.locator('[data-home-stat=notes]').textContent()).trim(),'—');
+    console.log('Offline mobile homepage:', Date.now() - start, 'ms');
+    const restored = page.waitForResponse(res=>new URL(res.url()).pathname==='/api/home' && res.status()===200);
+    await context.setOffline(false);
+    await restored;
+    await page.waitForFunction(()=>document.querySelector('[data-home-stat=notes]').textContent.trim()!=='—');
+    assert.equal(await page.locator('body').getAttribute('data-home-member'),owner);
     await page.setViewportSize({width: 1440, height: 1000});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
-    console.log('PASS production: mobile cold/warm, controlling SW, private cache exclusion, offline/retry, desktop layout, no JS errors; no records created.');
+    console.log('PASS production: mobile cold/warm, controlling SW, private cache exclusion, same-page offline and reconnect, desktop layout, no JS errors; no records created.');
   } catch (err) {
     console.log('Failure diagnostics:', await page.evaluate(async () => ({path:location.pathname,title:document.title,status:document.getElementById('homeStatus')?.textContent,ready:document.readyState,workers:(await navigator.serviceWorker.getRegistrations()).map(r=>({installing:r.installing?.state,waiting:r.waiting?.state,active:r.active?.state})),resources:performance.getEntriesByType('resource').sort((a,b)=>b.duration-a.duration).slice(0,10).map(e=>({path:new URL(e.name).pathname,ms:Math.round(e.duration)}))})).catch(()=>({})));
     throw err;

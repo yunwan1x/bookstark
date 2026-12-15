@@ -150,7 +150,15 @@
     return Object.freeze({member:owner.member_id, change, verify, sync:instance.sync,
       get data() { return retired || covered ? null : snapshot; }});
   }
-  host.BookStarkOfflineItems = Object.freeze({summary, sync, page});
+  // The personal home projection must not turn on extra foreground sync,
+  // mutate the replica, or create another pair of live controllers.
+  async function overview() {
+    await ready();
+    const data = await Promise.allSettled(domains.map(([name])=>opened.get(name)?.read()));
+    await verify();
+    return {member_id:owner.member_id,epoch:owner.epoch,tasks:data[0].value,bookmarks:data[1].value};
+  }
+  host.BookStarkOfflineItems = Object.freeze({summary, sync, page, overview});
   host.addEventListener('bs:local-change', e => {
     if (e.detail?.state === 'locked') close();
     else if (owner && !retired) verify().catch(close);

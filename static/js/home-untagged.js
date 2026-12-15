@@ -1,6 +1,7 @@
 (function () {
     'use strict';
 
+    const owner = document.body.dataset.homeMember;
     const preview = document.getElementById('homeUntaggedPreview');
     const messages = preview.closest('section').dataset;
     const all = document.getElementById('homeUntaggedAll');
@@ -29,7 +30,7 @@
     }
 
     async function fetchJSON(url, signal) {
-        const response = await fetch(url, {cache: 'no-store', signal});
+        const response = await fetch(url, {cache: 'no-store', redirect:'error', headers:{'X-BookStark-Offline-Member':owner}, signal});
         const payload = await response.json();
         if (!response.ok || payload.code !== 0) throw new Error();
         return payload;
@@ -153,7 +154,7 @@
         try {
             const response = await csrfFetch('/api/home/untagged/' + activeItem.id + '/label', {
                 method: 'POST',
-                headers: {'Content-Type': 'application/json'},
+                headers: {'Content-Type': 'application/json', 'X-BookStark-Offline-Member':owner},
                 offlinePolicy: 'reject',
                 body: JSON.stringify({label: labelName.value.trim()})
             });
