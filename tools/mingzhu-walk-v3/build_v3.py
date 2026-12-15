@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.164"
+VERSION = "3.138.165"
 
 
 def replace_once(content, before, after):
@@ -113,6 +113,39 @@ def install_view_controls(game):
     game = replace_once(game, "__mzUpdateOutside(t,n,E,b,i===", "__mzAimWalker(b,__mzCamPitch,C);__mzUpdateOutside(t,n,E,b,i===")
     return game
 
+
+
+def fanhua_visible_rim_tone(game):
+    # Aircraft, streets, and the other users of the legacy xV material are
+    # untouched. An orthophoto suggests pale paving, not a measured stone colour.
+    game = replace_once(game, "var G7=new yKe,K7,q7=new Map",
+        """const __mzFanhuaVisibleRimParts=new WeakSet();
+function __mzFanhuaVisibleRimTone(material){
+  const compile=material.onBeforeCompile;
+  const baseKey=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>baseKey+'|fanhua-visible-rim-1';
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    const joint='diffuseColor.rgb*=1.+fade*(.068*tint-.19*joint);';
+    shader.fragmentShader=shader.fragmentShader.replace(joint,joint+`
+      vec2 rimPoint=stoneXZ-vec2(-184.546,-1.0715);
+      vec2 rimAxis=normalize(vec2(-5.988,6.719));
+      float rimWeight=smoothstep(0.,1.45,4.5-abs(dot(rimPoint,rimAxis)))*
+          smoothstep(0.,.26,.60-abs(dot(rimPoint,vec2(rimAxis.y,-rimAxis.x))));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.986,1.009,1.095),rimWeight);
+    `);
+  };
+}
+var G7=new yKe,K7,q7=new Map""")
+    game = replace_once(game, "q7.get(batch)[1].push(C)",
+        """if(batch==='fanhua-stone:12893091/-1/-1'&&t===.165&&n===.165&&
+         e.length===22&&bx===-147.5&&bz===-46.5&&C.attributes.position.count===180)
+        __mzFanhuaVisibleRimParts.add(C);
+      q7.get(batch)[1].push(C)""")
+    return replace_once(game, "))&&xV(a.material),t.startsWith(`qingcui-pool-green:`)",
+        """))&&xV(a.material),
+        t==='fanhua-stone:12893091'&&r.some(piece=>__mzFanhuaVisibleRimParts.has(piece))&&__mzFanhuaVisibleRimTone(a.material),
+        t.startsWith(`qingcui-pool-green:`)""")
 
 def build_game():
     game = (PREVIOUS / "game.js").read_text()
@@ -2430,6 +2463,7 @@ for(let e=-10;e<=10;e+=2.5){
     game = replace_once(game, 'D(`#d3ded1`', 'D(`#c5e6ec`')
     game = replace_once(game, 'E.fillText(`活力玩家`,253,254),E.fillText(`社交盒子`,253,292)',
         'E.fillText(`城市更新`,253,254),E.fillText(`方案模拟`,253,292)')
+    game = fanhua_visible_rim_tone(game)
     game_file.write_text(game)
     if node := shutil.which("node"):
         subprocess.run([node, "--check", str(game_file)], check=True)
