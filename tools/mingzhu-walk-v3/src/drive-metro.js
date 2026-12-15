@@ -220,18 +220,23 @@ const hfutGuide=new Map([
    source:'https://www.amap.com/place/B0FFH4AAQF',sourceName:'高德地图 · 校区东南门'}
  ]]
 ]);
+// Search and trip guidance only. Intentionally no surface key: D1 already
+// renders the operator's caption, and driving to the street is a separate trip.
+const walkGuide=new Map([...hfutGuide,['明珠广场',[
+ {exit:'D1',to:'欧洲风情街',short:'欧风街',source:'https://weibo.com/2/detail/5338270042161404',sourceName:'合肥轨道交通 · 欧风街出行指南'}
+]]]);
 export function metroWalks(name,term=''){
- const walks=hfutGuide.get(name);
+ const walks=walkGuide.get(name);
  if(!walks)return [];
  const q=term.replace(/\s/g,'').replace('合肥工业大学','合工大');
- if(hfutGuide.has(q)&&q!==name)return [];
+ if(walkGuide.has(q)&&q!==name)return [];
  return q?walks.filter(w=>w.to.includes(q)||w.short.includes(q)):walks;
 }
 // Keep published circulation separate from the game's simplified rooms.
 export function auditedStationFlow(name,line){
  const id=String(line);
  const walks=metroWalks(name);
- if(id==='3'&&walks.length){
+ if(id==='3'&&hfutGuide.has(name)){
   const north=name==='大学城北';
   return {title:name+'站 · '+walks[0].short+'方向',steps:[name+'站下车','按站内导向从 C 口出站','步行往'+walks[0].to],
    verified:north?'校方交通指引把北门与大学城北站对应。开放日指引从 C 口步行到校；A 口是另一路线，往铜冠广场 2 号楼。':'校方指引从本站去东南门。高德公开门址标注从本站 C 口步行前往。',
@@ -262,7 +267,7 @@ export function auditedStationFlow(name,line){
   return {title:'明珠广场站 · 站厅与站台',steps:['街面出入口','站厅：安检、验票','下行至站台','按银杏黄 7 号线方向候车'],
    verified:'官方图可辨虹彩横拱与站台线性灯。开通资料确认无障碍电梯、无障碍卫生间。',
    limit:'安检和闸机布置、直梯连续走法、卫生间楼层与门位仍未核；这里展示一般进站顺序，不是实站平面图。',
-   source:'https://m.thepaper.cn/newsDetail_forward_32915556',sourceName:'合肥发布 · 明珠广场站内图'};
+   source:'https://m.thepaper.cn/newsDetail_forward_32915556',sourceName:'合肥发布 · 明珠广场站内图',references:walks};
  }
  if(name==='合肥大学'&&id==='7'){
   return {title:'合肥大学站 · 南艳湖公园',steps:['合肥大学站站厅','按导向选择 B 口','地面步行往南艳湖公园'],

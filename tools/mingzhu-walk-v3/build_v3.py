@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.138"
+VERSION = "3.138.142"
 
 
 def replace_once(content, before, after):
@@ -1596,6 +1596,8 @@ async function hxt(){''')
         '''t((n+r)/2,a+.037,o,.146,r-n-.012,.157,
            ash[(Math.round(n*89)^Math.trunc(n*o*100))&3],Math.PI/2,crest,Math.PI/2)''')
     game = replace_once(game, 'o=t===O7&&Rs(r,i)', 'o=(t===O7||t===oufengCArch||t.userData.anlanCrest)&&Rs(r,i)')
+    # Aim across the existing paved opening, not along the display pier's collision edge.
+    game = replace_once(game, 'Yie=[840.7,76.1,1.57]', 'Yie=[840.7,72,1.17]')
     game = replace_once(game, '皖投安澜府 · 东庭阶梯', '皖投安澜府 · 东庭阶梯（展示区示意）')
     game = replace_once(game, 'kbt(),__mzPrepareDistrict(',
         'kbt();bridgePlaques(__mzTHREE,U,K);__mzLoadPct(68,`正在布置街区、车站与公园…`);await nextWorldTask();await __mzPrepareDistrict(')
@@ -2269,6 +2271,11 @@ for(let e=-10;e<=10;e+=2.5){
     T.push(E.clone().translate(o+e,y+.53,6.2),D.clone().translate(o+e,y,6.2));
     r.push([a+e,222,.3,.3,.79]);
 }''')
+    # Sam's Hefei opening photo: a subdued transom across the fixed side panes.
+    # Use the existing door glass and metal batches, not the moving door geometry.
+    game = replace_once(game,
+        'u(o+e*5.54,2.13,.26,5.58,4.02,.23,2308680);',
+        'u(o+e*5.54,1.35,.26,5.58,2.46,.23,2308680),u(o+e*5.54,3.37,.26,5.58,1.54,.23,4150368),u(o+e*5.54,2.59,.29,5.59,.066,.33,2504516);')
     game = install_view_controls(game)
     game_file = RELEASE / "game.js"
     subprocess.run(["node", "--check", "--input-type=module"], input=game, text=True, check=True)

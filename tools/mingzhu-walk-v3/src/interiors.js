@@ -134,7 +134,9 @@ function galleryWindows(d, block) {
     part('lamp',.103,3.163,0,.067,.047,3.33,light);
     // A partial return, not an opaque backing across the whole store.
     const panel=near?.53:-.53;
-    part(sport?'powderCoat':'wood',.895,1.72,panel,.069,2.94,2.12,sport?'#a6b0b5':'#e6cdad');
+    // Pale backdrop from the 2019 Hefei opening photos; placement is illustrative.
+    const pale=!sport&&!near;
+    part(sport||pale?'powderCoat':'wood',.895,1.72,panel,.069,2.94,2.12,sport?'#a6b0b5':pale?'#fff9ea':'#e6cdad');
     part('lamp',.846,1.72,panel*2.88,.03,2.81,.033,light);
     for(let i=0;i<5;i++)part('steel',.844,1.72,wing*(1.205+i*.062),.029,2.92,.021,trim);
 
@@ -192,9 +194,11 @@ function jewelWindow(d, block) {
   // Shallow bowed fascia in plan; warm strip under the satin lip.
   for(let i=-2;i<=2;i++){
     const x=.117+i*i*.023, yaw=Math.atan2(.046*i,.648), span=.66/Math.cos(yaw);
-    put('powderCoat',x,3.176,i*.648,.109,.22,span,'#71323a',yaw);
-    trim(x,3.051,i*.648,.128,.03,span,bronze,yaw);
-    put('lamp',x,3.018,i*.648,.063,.036,span,glow,yaw);
+    // Two satin edges like the curved fascia in the 2019 Hefei opening photo.
+    trim(x,3.277,i*.648,.128,.018,span,gold,yaw);
+    trim(x,3.167,i*.648,.109,.202,span,'#953147',yaw);
+    trim(x,3.043,i*.648,.128,.046,span,'#d8ae76',yaw);
+    put('lamp',x,3.01,i*.648,.042,.02,span,'#fff1d9',yaw);
   }
   // A single stack of lit cubbies leaves most of the sightline into the shop open.
   put('mallMillwork',.759,1.97,-1.105,.07,2.16,.81,'#dab697');

@@ -335,6 +335,37 @@ function in77Cladding(k,materials,glass,ground){
       rail(side*(7.93+i*1.14),10.8,.11,i%3 ? .32 : .48,14.54,.13,i%3 ? trim : '#989fa1');
     }
   }
+  // Xindi's lake-facing panorama: pale prow, inclined shop glazing and two
+  // runs of fins. Fit the east end of the north wall only, not Qianshan Rd.
+  const pale='#f3f2ec',metal='#aeb8bc';
+  // h,d specify the outer face; return thickness towards the existing wall.
+  function bay(u,w,h,d,H,D,color,t=0){
+    const pitch=Math.atan2(D-d,H-h),len=Math.hypot(D-d,H-h);
+    const [a,b]=in77Front((d+D-t*Math.cos(pitch))/2),X=a+c*u,Z=b-s*u;
+    k.part(t?materials.unit:materials.panel,t?materials.shape:glass,
+      X,y-ground(X,Z)+(h+H+t*Math.sin(pitch))/2,Z,w,len,t||1,color,in77Yaw+Math.PI,pitch);
+  }
+  for(let i=0;i<4;i++)bay(30+i*20,20,.16,.1,9.83,.1,'#e2ebed');
+  rail(60,0,.105,80,.46,.14,ink);
+  rail(60,3.78,.13,80,.33,.16,metal);
+  rail(24,13.4,.135,8,11.64,.12,pale);
+  bay(64,72,3.9,.125,9.72,.945,ink,.9);
+  for(let i=0;i<3;i++)bay(40+i*24,24,3.9,.17,9.72,.99,'#e9f0f2');
+  bay(64,72,9.69,.98,12.44,2.18,'#293541',1.12);
+  rail(64,9.74,.985,72,.16,.14,ink);
+  rail(64,15.8,1.09,72,6.84,2.18,pale);
+  rail(64,12.43,2.18,72,.18,.16,metal);
+  rail(64,19.14,2.18,72,.2,.16,metal);
+  bay(60,20,14.05,2.23,18.02,2.23,'#e2ebed');
+  for(const h of [14.04,18.03])rail(60,h,2.24,20,.14,.14,metal);
+  for(let u=22;u<100;u+=2){
+    rail(u,1.92,.14,.085,3.43,.09,metal);
+    if(u<28)continue;
+    const fin=(u>=50&&u<=68)||(u>=84&&u<=94);
+    bay(u,fin ? .18 : .065,3.9,fin ? .32 : .21,9.73,fin ? 1.14 : 1.03,fin ? '#c8b697' : ink,fin ? .19 : .069);
+    if(u>=50&&u<=70)rail(u,16.04,2.245,.084,3.88,.08,metal);
+    if(fin)bay(u,.18,9.70,1.175,12.42,2.31,'#c8b697',.2);
+  }
 }
 
 // North frontage, west of the existing guide. Approximate public silhouette
