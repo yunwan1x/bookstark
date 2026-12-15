@@ -10,9 +10,10 @@
     <link rel="stylesheet" href="dialog.css" />
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="docker.css" />
+    <link rel="stylesheet" href="room.css" />
   </head>
   <body>
-    <div class="app" id="app">
+    <div class="app rack-overview" id="app">
       <aside class="sidebar" id="sidebar" aria-label="连接列表">
         <div class="sidebar-head">
           <button
@@ -46,6 +47,11 @@
           ><span class="sidebar-foot-label" data-i18n="savedLocally">配置保存到当前工具</span>
           <button
             type="button"
+            class="icon room-toggle"
+            title="2D / 3D"
+          >3D</button>
+          <button
+            type="button"
             class="icon sidebar-theme-btn"
             id="sidebarThemeBtn"
             title="终端主题"
@@ -75,6 +81,7 @@
           >
             <i class="fa-solid fa-bars" aria-hidden="true"></i>
           </button>
+          <button type="button" id="rackBack"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> <span data-i18n="rack">连接架</span></button>
           <div
             class="tabs"
             id="sessions"
@@ -236,6 +243,7 @@
               </div>
             </div>
           </div>
+          <button type="button" class="icon lang-btn room-toggle" id="roomSwitch" title="2D / 3D">3D</button>
           <button
             class="icon lang-btn"
             id="language"
@@ -246,6 +254,16 @@
           </button>
         </header>
 
+        <section class="rack-monitor" aria-labelledby="rackTitle">
+          <div class="rack-symbol" aria-hidden="true"></div>
+          <h1 id="rackTitle" data-i18n="roomTitle">SSH 机房</h1>
+          <p id="rackStatus"></p>
+          <div class="rack-keys">
+            <button type="button" id="rackPick" data-i18n="rack">连接架</button>
+            <button type="button" id="rackResume" hidden data-i18n="resumeEditor">继续编辑</button>
+            <button type="button" id="rackNew"><i class="fa-solid fa-plus" aria-hidden="true"></i> <span data-i18n="newConnection">新建连接</span></button>
+          </div>
+        </section>
         <section class="editor" id="editor">
           <form id="connectionForm" autocomplete="off">
             <div class="form-heading">

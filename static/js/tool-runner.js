@@ -6,6 +6,14 @@
  const back=document.getElementById('toolRuntimeBack'),fullscreen=document.getElementById('toolRuntimeFullscreen'),exit=document.getElementById('toolRuntimeExit'),more=document.getElementById('toolRuntimeMore'),info=document.getElementById('toolRuntimeInfo'),exportButton=document.getElementById('toolRuntimeExport'),clearDataButton=document.getElementById('toolRuntimeClearData'),newTab=document.getElementById('toolRuntimeNewTab');
  const params=new URLSearchParams(location.search);back.href=U.marketReturn(params.get('return')||'/market?status=installed');newTab.href=location.pathname+location.search;
  const hint=document.getElementById('toolRuntimeHint'),stateActions=document.getElementById('toolRuntimeStateActions'),stateBack=document.getElementById('toolRuntimeStateBack'),identity=document.getElementById('toolRuntimeIdentity');stateBack.href=back.href;
+ const voxelView=params.get('view')==='voxel';
+ if(voxelView){
+  // Keep the return path available even if loading fails or the tool was uninstalled.
+  back.href=stateBack.href='/world';
+  const label=U.text('返回村庄','Back to village');
+  back.querySelector('span').textContent=stateBack.textContent=label;
+  back.setAttribute('aria-label',label);
+ }
  let meta=null,frame=null,values=Object.create(null),operations=[],draining=false,failed=false,pendingFiles=0,allowLeave=false,navigating=false,stale=false,activeCloseSockets=()=>{};
  let loadPhase='loading';
  function offlineCacheLimitation(){
@@ -293,6 +301,9 @@
     : Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
    const targetOrigin=isolated?runtime.origin:'*',json=value=>JSON.stringify(value).replace(/</g,'\\u003c'),assetPrefix='/api/tool-assets/'+meta.instance+'/';
    const doc=new DOMParser().parseFromString(meta.content.split(assetPrefix).join((meta.distribution==='files'&&isolated?runtime.origin:location.origin)+assetPrefix),'text/html');doc.querySelectorAll('base').forEach(el=>el.remove());
+   // A room is still a normal installed tool. Only pass a display flag into
+   // its existing sandbox; no credentials, DOM bridge or extra permissions.
+   if(voxelView&&meta.spatial?.template)doc.documentElement.setAttribute('data-voxel','');
    const packageTool=meta.distribution==='files',assetRoot=packageTool&&isolated?runtime.origin+'/':location.origin+assetPrefix,policy=doc.createElement('meta');policy.httpEquiv='Content-Security-Policy';
    const network=permissionsUI.effective(meta.permissions).network?' http: https: ws: wss:':'',formAction=permissionsUI.effective(meta.permissions).network&&permissionsUI.effective(meta.permissions).forms?'http: https:':"'none'";
    policy.content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: "+assetRoot+network+"; style-src 'unsafe-inline' "+assetRoot+network+"; img-src data: blob: "+assetRoot+network+"; font-src data: "+assetRoot+network+"; media-src blob: data: "+assetRoot+network+"; connect-src "+assetRoot+network+"; form-action "+formAction+"; frame-src 'none'; object-src 'none'";

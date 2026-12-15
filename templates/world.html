@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#183e35">
+<meta name="csrf-token" content="{{.CSRFToken}}">
+<title>{{call .T "world.title"}} · BookStark</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{assetVer "/static/favicon.svg"}}">
+<link rel="stylesheet" href="/static/css/font-awesome.min.css?v={{assetVer "/static/css/font-awesome.min.css"}}">
+<link rel="stylesheet" href="/static/css/font-awesome-brands.min.css?v={{assetVer "/static/css/font-awesome-brands.min.css"}}">
+<link rel="stylesheet" href="/static/css/world.css?v={{assetVer "/static/css/world.css"}}">
+<style>:root {
+    --map: url('/static/images/world-map.webp?v={{assetVer "/static/images/world-map.webp"}}');
+    --items: url('/static/images/world-items.webp?v={{assetVer "/static/images/world-items.webp"}}');
+    --rooms: url('/static/images/world-rooms.webp?v={{assetVer "/static/images/world-rooms.webp"}}');
+    --plate: url('/static/images/world-press.webp?v={{assetVer "/static/images/world-press.webp"}}');
+}</style>
+<script type="importmap">{"imports":{
+    "/static/js/world-ui.js":"/static/js/world-ui.js?v={{assetVer "/static/js/world-ui.js"}}",
+    "/static/js/world-stations.js":"/static/js/world-stations.js?v={{assetVer "/static/js/world-stations.js"}}",
+    "/static/js/world-cartridges.js":"/static/js/world-cartridges.js?v={{assetVer "/static/js/world-cartridges.js"}}",
+    "/static/js/world-models.js":"/static/js/world-models.js?v={{assetVer "/static/js/world-models.js"}}"
+}}</script>
+</head>
+<body data-member="{{.MemberID}}" data-place="" data-scene="/static/js/world-scene.js?v={{assetVer "/static/js/world-scene.js"}}" data-press="/static/js/world-press.js?v={{assetVer "/static/js/world-press.js"}}">
+<main id="village" aria-label="{{call .T "world.title"}}">
+  <canvas id="landscape" aria-hidden="true"></canvas>
+  <div id="markers"></div>
+  <p id="sceneStatus" class="glass" role="status">{{call .T "world.loading"}}</p>
+  <div id="camera"></div>
+  <nav id="dock" aria-label="{{call .T "home.modules"}}"></nav>
+  <section id="station" aria-labelledby="stationTitle" hidden>
+    <div class="station-head"><h2 id="stationTitle" tabindex="-1"></h2><a id="viewAll" target="_blank" rel="noopener noreferrer">{{call .T "home.view_all"}} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></div>
+    <div id="stationBody"></div>
+  </section>
+</main>
+<section id="workshop" hidden aria-label="{{call .T "market.tools"}}"></section>
+<header id="bar">
+  <div class="brand glass"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>BookStark</span><strong id="placeName"></strong></div>
+  <div id="searchBox">
+    <form id="searchForm" class="glass" action="/search" role="search" target="_blank" rel="noopener noreferrer">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input id="query" type="search" name="q" maxlength="100" aria-label="{{call .T "world.search"}}" placeholder="{{call .T "world.search"}}" autocomplete="off" aria-controls="hits" aria-expanded="false">
+      <kbd>/</kbd>
+    </form>
+    <div id="hits" hidden></div>
+  </div>
+  <a id="exit" class="glass" href="/home">{{call .T "world.exit"}}</a>
+  <button id="back" class="glass" type="button" hidden><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{{call .T "world.back"}} <kbd>Esc</kbd></button>
+</header>
+<dialog id="guide"><form method="dialog"><button class="round" aria-label="{{call .T "common.close"}}">×</button><h2>{{call .T "world.title"}}</h2></form></dialog>
+<div id="notice" role="status" hidden></div>
+<noscript>{{call .T "home.noscript"}} <a href="/home">{{call .T "world.exit"}}</a></noscript>
+<script src="/static/js/utils.js?v={{assetVer "/static/js/utils.js"}}"></script>
+<script src="/static/js/native-compat.js?v={{assetVer "/static/js/native-compat.js"}}"></script>
+<script src="/static/js/tool-appearance.js?v={{assetVer "/static/js/tool-appearance.js"}}"></script>
+<script type="module" src="/static/js/world.js?v={{assetVer "/static/js/world.js"}}"></script>
+</body>
+</html>

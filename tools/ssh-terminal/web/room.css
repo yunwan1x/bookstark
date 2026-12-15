@@ -1,0 +1,198 @@
+.rack-monitor, #rackBack, .sidebar-foot .room-toggle { display: none; }
+/* In a session keep the toolbar space for tabs and terminal shortcuts. */
+.in-terminal #roomSwitch { display: none; }
+.in-terminal .sidebar-foot .room-toggle { display: inline-flex; font-weight: 700; font-size: 12px; }
+
+/* The scene frames the real host list and workbench. No canvas copy of the
+   terminal: its own theme, text metrics, selection and IME stay intact. */
+:root[data-voxel] .app:not(.zen-mode) {
+  --rack-frame: linear-gradient(110deg,#114b48,#05262b 80%);
+  --rack-key: linear-gradient(#fff9e6,#edbb76);
+  --rack-shadow: inset 0 2px #fff8,0 3px #7d431b,0 5px 6px #0c110bc2;
+  --desk: clamp(1050px,min(117vw,164vh),2280px);
+  background: #302317 url('room.webp') center / cover no-repeat;
+  padding: clamp(12px,3vh,40px) clamp(12px,3vw,52px);
+  gap: 14px;
+}
+:root[data-voxel] .app:not(.zen-mode) :is(main,.sidebar) {
+  border: 4px ridge #f1b758;
+  border-radius: 12px;
+  box-shadow: 0 0 0 4px #0d3734,0 8px 0 #6d3716,0 16px 17px #1c0b07b0;
+  overflow: hidden;
+}
+:root[data-voxel] .app.in-terminal:not(.zen-mode) { gap: 10px; padding: 10px 8px 13px; }
+:root[data-voxel] .app:not(.in-terminal,.rack-overview) #rackBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+:root[data-voxel] .app:not(.zen-mode) .sidebar { background: var(--rack-frame); }
+:root[data-voxel] :is(.sidebar-head,.sidebar-foot) { background: transparent; border-color: #e8b96f55; }
+:root[data-voxel] :is(.sidebar-foot,.sidebar .icon,.sidebar-head strong,.sidebar-empty) { color: #ffedcc; }
+:root[data-voxel] .sidebar .icon:is(:hover,:focus-visible) { background: #14695b; color: white; }
+:root[data-voxel] .sidebar .rail-add { background: #063d39; }
+:root[data-voxel] .sidebar-head strong { font-size: 15px; text-align: center; }
+:root[data-voxel] .host-list { gap: 10px; padding-bottom: 6px; }
+:root[data-voxel] .host-item {
+  background: linear-gradient(105deg,#61817c,#304f49 35%,#162f32);
+  box-shadow: inset 0 2px #b1b99b,0 4px #091d1b,0 6px 3px #0007;
+  border: 2px ridge #d8ad69;
+}
+:root[data-voxel] .host-item:is(.selected,:hover,:focus-within) {
+  border-color: #9bffe1;
+  box-shadow: 0 0 8px #25ecaf, inset 0 0 9px #47f6d680;
+}
+:root[data-voxel] .host-row { background: transparent; padding: 7px; }
+:root[data-voxel] .host-glyph {
+  background: repeating-linear-gradient(#1c3532 0 2px,#030e0d 2px 4px);
+  color: transparent;
+  border: 2px inset #31483f;
+  border-radius: 3px;
+}
+:root[data-voxel] .host-text {
+  padding: 5px 8px;
+  background: var(--rack-key);
+  border: 1px solid #45260e;
+  box-shadow: inset 0 0 0 2px #ffecb6, 0 2px #713a13;
+  border-radius: 5px;
+}
+:root[data-voxel] .host-text strong { color: #133f39; font-size: 14px; }
+:root[data-voxel] .host-text small { color: #45301e; }
+:root[data-voxel] .host-row::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 2px solid #061c19;
+  background: #6f8582;
+}
+:root[data-voxel] .host-item.is-live .host-row::after { background: #6cff9c; box-shadow: 0 0 10px #22f991; }
+:root[data-voxel] .host-row-actions { background: var(--chrome-surface-2); }
+:root[data-voxel] .app:not(.zen-mode) .mode-btn { box-shadow: inset 0 1px #fff3,0 2px #0005; }
+:root[data-voxel] .app:not(.zen-mode) .mode-btn.active { box-shadow: inset 0 1px 3px #0004; }
+:root[data-voxel] .editor { padding: 16px; }
+:root[data-voxel] #connectionForm { padding: 20px; border: 2px ridge #b17b42; }
+:root[data-voxel] .form-heading { margin-bottom: 12px; }
+:root[data-voxel] .form-heading-top { float: right; margin-left: 10px; }
+:root[data-voxel] .app-mark { display: none; }
+:root[data-voxel] fieldset { margin-top: 10px; padding-top: 4px; min-width: 0; }
+:root[data-voxel] .form-actions { margin-top: 10px; padding-top: 12px; flex-wrap: wrap; }
+:root[data-voxel] .form-actions button { box-shadow: inset 0 1px #fff4,0 2px #0006; }
+@media (min-width: 940px) {
+  :root[data-voxel] #sshFields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  :root[data-voxel] #sshFields .field { margin: 0; }
+  :root[data-voxel] :is(.host-port,#customShellField) { grid-column: 1/-1; }
+}
+
+/* Front view. Entering the editor or any live tab brings the monitor forward. */
+:root[data-voxel] .rack-overview .editor { display: none; }
+:root[data-voxel] .rack-overview .rack-monitor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  flex-direction: column;
+  padding: 20px 12px;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 20%,#19394b,#081521 75%);
+  color: #fffbeb;
+}
+:root[data-voxel] .rack-symbol {
+  width: clamp(76px,10vw,166px);
+  aspect-ratio: 159/139;
+  flex: none;
+  background: url('server.webp') center / contain no-repeat;
+  filter: drop-shadow(0 0 15px #00c5ab41);
+}
+:root[data-voxel] .rack-monitor h1 { margin: 10px 0 6px; font-size: clamp(22px,2.3vw,42px); letter-spacing: .03em; }
+:root[data-voxel] #rackStatus { margin: 0 0 22px; color: #c0dacf; text-align: center; }
+:root[data-voxel] .rack-keys { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+:root[data-voxel] .rack-keys button, :root[data-voxel] #roomSwitch {
+  color: #123532;
+  background: var(--rack-key);
+  border: 1px solid #d98f32;
+  box-shadow: var(--rack-shadow);
+  font-weight: 750;
+}
+:root[data-voxel] .rack-keys button { min-height: 43px; padding-inline: clamp(14px,2vw,32px); font-size: 15px; }
+:root[data-voxel] .rack-keys button:active { transform: translateY(2px); }
+:root[data-voxel] .rack-keys button:is(:focus-visible,:hover) { filter: brightness(1.15); outline: 2px solid #48ffd3; }
+:root[data-voxel] #rackNew {
+  color: #fff;
+  background: linear-gradient(#059f87,#006856);
+  box-shadow: 0 3px #024033, inset 0 0 8px #4effa6,0 0 14px #13c99577;
+  border-color: #63fbb5;
+}
+#rackPick { display: none; }
+@media (min-width: 940px) and (min-height: 570px) {
+  /* Align to the central 1536×1024 of the extra-wide background plate. */
+  :root[data-voxel] .app.rack-overview { background-size: calc(var(--desk) * 1.5) auto; }
+  :root[data-voxel] .app.rack-overview :is(.sidebar,main) {
+    position: absolute;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    transition: none;
+  }
+  :root[data-voxel] .app.rack-overview .sidebar {
+    left: calc(50% - var(--desk) * .341);
+    top: calc(50% - var(--desk) * .192);
+    width: calc(var(--desk) * .229);
+    height: calc(var(--desk) * .381);
+  }
+  :root[data-voxel] .rack-overview .wide { display: flex; }
+  :root[data-voxel] .rack-overview :is(.rail-add,#sidebarToggle) { display: none; }
+  :root[data-voxel] .rack-overview .sidebar-head { padding: 0; border: 0; height: calc(var(--desk) * .054); justify-content: center; }
+  :root[data-voxel] .rack-overview .sidebar-head strong {
+    display: block;
+    flex: none;
+    color: #2b261a;
+    background: var(--rack-key);
+    box-shadow: var(--rack-shadow);
+    padding: 5px 14px;
+    border: 2px ridge #d89545;
+    border-radius: 7px;
+    font-size: clamp(16px,1.35vw,23px);
+  }
+  :root[data-voxel] .rack-overview .sidebar-foot { border: none; height: calc(var(--desk) * .06); padding: 0 14%; }
+  :root[data-voxel] .rack-overview .sidebar-body { padding: 12px 10px; }
+  :root[data-voxel] .rack-overview .host-row { padding: clamp(6px,.65vw,14px); }
+  :root[data-voxel] .rack-overview .host-text strong { font-size: clamp(14px,1.1vw,19px); }
+  :root[data-voxel] .rack-overview .host-row-actions { right: 18px; }
+  :root[data-voxel] .app.rack-overview main {
+    top: calc(50% - var(--desk) * .178);
+    left: calc(50% - var(--desk) * .082);
+    width: calc(var(--desk) * .427);
+    height: calc(var(--desk) * .3);
+    border-radius: 5%;
+  }
+  :root[data-voxel] .rack-overview .workspace-head { height: 45px; padding-inline: 18px; }
+}
+@media (max-width: 1120px) and (min-width: 641px) {
+  :root[data-voxel] .app.in-terminal .workspace-head { flex-wrap: wrap; height: auto; padding: 4px; }
+  :root[data-voxel] .app.in-terminal .tabs { height: 36px; min-width: 105px; }
+  :root[data-voxel] .app.in-terminal .terminal-actions { flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
+  :root[data-voxel] .app:not(.zen-mode) { padding: 7px 5px 9px; }
+  :root[data-voxel] .app.rack-overview { padding: clamp(65px,18vh,166px) 12px 14vh; }
+  :root[data-voxel] .app.rack-overview main { max-height: 480px; }
+  :root[data-voxel] .app.rack-overview .rack-symbol { width: clamp(68px,33vw,136px); }
+  :root[data-voxel] .app.rack-overview #rackPick { display: block; }
+  :root[data-voxel] .app.in-terminal :is(.sidebar,.workspace-head) { gap: 1px; }
+  :root[data-voxel] .editor { padding: 9px; }
+  :root[data-voxel] #connectionForm { padding: 13px; }
+  :root[data-voxel] .form-heading-top { float: none; margin-left: 0; }
+  :root[data-voxel] .form-actions button { padding-inline: 7px; }
+  :root[data-voxel] .host-row-actions { background: transparent; }
+  :root[data-voxel] .host-row-actions .host-row-act { color: #fff6df; }
+  :root[data-voxel] .host-row-actions .danger { color: #ffad90; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-voxel] .app:not(.rack-overview,.in-terminal) .editor { animation: desk-in .2s ease-out; }
+  @keyframes desk-in { from { opacity: .55; } }
+}

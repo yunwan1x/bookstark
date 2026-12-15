@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import zipfile
@@ -12,6 +13,7 @@ ROOT = HERE.parents[1]
 
 SHARED = {
     "static/webfonts/fa-solid-900.woff2": "fa-solid-900.woff2",
+    "static/webfonts/fa-regular-400.woff2": "fa-regular-400.woff2",
     "static/webfonts/font-awesome-license.txt": "LICENSE-font-awesome.txt",
     "static/css/components.css": "components.css",
 }
@@ -43,6 +45,8 @@ def build(output: Path) -> Path:
             shutil.copy2(HERE / src, dist / name)
 
         css = (ROOT / "static/css/font-awesome.min.css").read_text(encoding="utf-8")
+        # The sandbox preloads every CSS URL, including unused font fallbacks.
+        css = re.sub(r',url\([^)]*\.ttf\) format\("truetype"\)', "", css)
         (dist / "font-awesome.css").write_text(css.replace("../webfonts/", "./"), encoding="utf-8")
 
         base = (ROOT / "templates/base.html").read_text(encoding="utf-8")

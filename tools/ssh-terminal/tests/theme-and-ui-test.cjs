@@ -6,9 +6,9 @@ const path = require("node:path");
 
 const PKG_DIR = path.resolve(
   __dirname,
-  "../../../../artifacts/ssh-terminal/package",
+  process.env.SSH_PACKAGE_DIR || "../../../../artifacts/ssh-terminal/package",
 );
-const SHOT_DIR = path.resolve(
+const SHOT_DIR = process.env.SSH_SHOT_DIR || path.resolve(
   __dirname,
   "../../../../artifacts/ssh-ui-redesign/e2e",
 );
@@ -22,6 +22,7 @@ const MIME = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".webp": "image/webp",
 };
 
 function hexToRgbCss(hex) {
@@ -58,6 +59,7 @@ function startStaticServer(rootDir) {
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
+  page.setDefaultTimeout(8000);
 
   const errors = [];
   page.on("pageerror", (err) => errors.push("pageerror: " + err.message));
@@ -74,8 +76,8 @@ function startStaticServer(rootDir) {
         {
           id: "host-prod-hk",
           protocol: "ssh",
-          name: "生产服务器 HK",
-          host: "45.77.12.88",
+          name: "演示测试机",
+          host: "test.example.invalid",
           port: 22,
           user: "root",
           auth: "password",
@@ -210,6 +212,25 @@ function startStaticServer(rootDir) {
     assert.ok(!(await page.locator("#hostList").textContent()).includes("WebDAV"));
     console.log("CHECK 1 PASS: WebDAV removed & legacy entry safely filtered");
 
+    await page.click("#roomSwitch");
+    await page.locator(".rack-monitor").waitFor();
+    assert.match(await page.textContent("#rackStatus"), /2 .*0 /);
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-01-rack.png") });
+    await page.click(".host-item .host-row");
+    assert.equal(await page.locator("#host").inputValue(), "test.example.invalid");
+    assert.equal(await page.locator(".tab").count(), 0, "Selection doesn't connect");
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-02-form.png") });
+    await page.click("#rackBack");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-03-phone.png") });
+    await page.click("#rackPick");
+    await page.locator("#sidebar .host-row").first().waitFor();
+    await page.keyboard.press("Escape");
+    await page.click("#rackResume");
+    await page.click("#roomSwitch");
+    assert.equal(await page.locator("#host").inputValue(), "test.example.invalid");
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     // 2. Test selecting host -> form Edit mode + Delete button, plus sidebar quick-delete
     await page.locator('#hostList .host-item[data-host-id="host-prod-hk"] .host-row').click();
     assert.equal(await page.locator("#deleteHost").isVisible(), true, "#deleteHost must be visible when editing a saved host");
@@ -313,6 +334,15 @@ function startStaticServer(rootDir) {
     await page.waitForTimeout(260);
     await page.screenshot({ path: path.join(SHOT_DIR, "e2e_01_atom_one_dark_split.png") });
 
+    const viewport = await page.locator(".xterm-viewport").first().elementHandle();
+    await page.click(".sidebar-foot .room-toggle");
+    await page.waitForTimeout(220);
+    assert.equal(await page.locator("#modeSplit").evaluate(el => el.classList.contains("active")), true);
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-04-split.png") });
+    await page.click(".sidebar-foot .room-toggle");
+    assert.equal(await viewport.evaluate(el => el.isConnected), true, "Changing skins doesn't replace xterm");
+    assert.equal(await page.locator(".tab").count(), 1);
+
     // Screenshot 2: Catppuccin Latte Light Theme (Split + Open Theme Picker!)
     await themeBtn.click();
     await themeOpt("catppuccin-latte").click();
@@ -338,6 +368,10 @@ function startStaticServer(rootDir) {
     const dkBg = await page.evaluate(() => getComputedStyle(document.getElementById("dockerWorkbench")).backgroundColor);
     assert.equal(dkBg, hexToRgbCss("#282a36"), "Docker workbench background matches Dracula!");
     await page.screenshot({ path: path.join(SHOT_DIR, "e2e_04_dracula_docker.png") });
+
+    await page.click(".sidebar-foot .room-toggle");
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-05-docker.png") });
+    await page.click(".sidebar-foot .room-toggle");
 
     // Sidebar collapse exact 52px width check
     await page.locator("#modeTerminal").click();
@@ -390,6 +424,12 @@ function startStaticServer(rootDir) {
     await page.screenshot({ path: path.join(SHOT_DIR, "e2e_07_mobile_light.png") });
     console.log("CHECK 5 PASS: Mobile 320/390/640 responsive + Dark/Light extra-keys sync verified");
 
+    await page.click("#mobileToggle");
+    await page.click(".sidebar-foot .room-toggle");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-06-phone-terminal.png") });
+    assert.equal(await page.locator(".xterm-viewport").first().isVisible(), true);
     assert.deepEqual(errors, [], "Zero page/console errors expected");
     console.log("ALL CHECKS PASSED WITH ZERO ERRORS!");
   } finally {

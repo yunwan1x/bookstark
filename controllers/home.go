@@ -21,6 +21,11 @@ func PersonalHomePage(c *gin.Context) {
 	c.HTML(http.StatusOK, "home.html", data)
 }
 
+func WorldPage(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	c.HTML(http.StatusOK, "world.html", commonData(c, "world"))
+}
+
 func HomeUntagged(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	page, err := strconv.ParseInt(c.DefaultQuery("page", "1"), 10, 32)

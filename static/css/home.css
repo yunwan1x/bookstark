@@ -54,6 +54,21 @@ a.home-stat:hover strong, a.home-stat:focus-visible strong { color: var(--color-
 .home-recent { min-width: 0; display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
 .home-recent-heading, .home-content-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .home-recent-heading h2, .home-content-title, .home-untagged h2 { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.4; }
+.home-world {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 12px;
+    margin-right: auto;
+    color: var(--color-primary);
+    background: var(--color-primary-light);
+    border: 1px solid var(--color-primary-border);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    font-weight: 600;
+}
+.home-world:hover { border-color: currentColor; }
 .home-recent-heading > .home-date-hint { margin-left: auto; font-size: 11px; }
 #homeRecentList { padding: 0 12px; min-width: 0; }
 #homeRecentList > .home-empty { text-align: start; padding: 16px 6px; }

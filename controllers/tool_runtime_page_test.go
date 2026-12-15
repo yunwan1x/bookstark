@@ -16,6 +16,10 @@ func TestToolRuntimeLoginReturn(t *testing.T) {
 	for _, tc := range []struct{ next, want string }{
 		{"/tools/run/12", "/tools/run/12"},
 		{"/tools/run/-7", "/tools/run/-7"},
+		{"/tools/run/12?view=voxel", "/tools/run/12?view=voxel"},
+		{"/tools/run/12?view=other", "/"},
+		{"/tools/run/12?view=voxel&view=voxel", "/"},
+		{"/tools/run/12?view=voxel&return=%2Fmarket", "/"},
 		{"/tools/run/12?return=%2Fmarket%3Fstatus%3Dinstalled", "/tools/run/12?return=%2Fmarket%3Fstatus%3Dinstalled"},
 		{"/tools/run/12?return=" + url.QueryEscape("/shares?type=tool&category=image"), "/tools/run/12?return=" + url.QueryEscape("/shares?category=image&type=tool")},
 		{"/tools/run/0", "/"}, {"/tools/run/01", "/"}, {"/tools/run/%31", "/"}, {"/tools/run/1/foo", "/"},

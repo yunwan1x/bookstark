@@ -660,8 +660,8 @@
   }
 
   function lockVault(reasonKey) {
-    stopCamera();
     closeAllModals();
+    closeMobileSidebar();
     clearClipboardNow(false);
     state.derivedKey?.fill?.(0);
     state.derivedKey = null;
@@ -679,8 +679,24 @@
     state.idleDeadline = 0;
     state.mode = state.rawEnvelope ? 'unlock' : 'setup';
 
-    $('entryList').innerHTML = '';
-    $('detailView').innerHTML = '';
+    // The editor and import dialogs survive a layout change. Clear their
+    // contents on lock, not just the visible list and selected drawer.
+    state.search = '';
+    $('searchInput').value = '';
+    $('entryForm').reset();
+    $('entryId').value = '';
+    $('fPassword').type = 'password';
+    $('genLenVal').textContent = $('genLen').value;
+    $('changeMasterForm').reset();
+    for (const id of ['otpTextInput', 'csvTextInput', 'backupPasswordInput', 'backupFileInput']) {
+      $(id).value = '';
+    }
+    for (const id of ['customFieldsList', 'formTotpPreviewCode', 'formSshPreviewCode',
+      'importPreviewSummary', 'importPreviewList', 'entryList', 'detailView']) {
+      $(id).replaceChildren();
+    }
+    $('importPreviewBox').hidden = true;
+    $('confirmImportBtn').disabled = true;
     $('detailView').hidden = true;
     $('entryForm').hidden = true;
     $('detailEmpty').hidden = false;
@@ -689,6 +705,7 @@
     $('lockScreen').hidden = false;
     $('masterPassword').value = '';
     $('confirmMasterPassword').value = '';
+    if ($('masterPassword').type !== 'password') $('toggleMasterVis').click();
     $('lockError').hidden = true;
     renderLockModeUI();
     $('masterPassword').focus();
@@ -937,6 +954,7 @@
       '<div class="detail-bar-left">' +
       '<button type="button" class="icon-btn mobile-only" id="detailBackBtn" aria-label="返回列表"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>' +
       '<h2>' + esc(entry.title) + '</h2>' +
+      '<button type="button" class="icon-btn mobile-only instant-lock" id="detailLockBtn" aria-label="' + esc(t('lockNow')) + '"><i class="fa-solid fa-lock" aria-hidden="true"></i></button>' +
       '</div>' +
       '<div class="detail-bar-right">' +
       '<button type="button" class="icon-btn" id="detailFavBtn" title="' + esc(t('catFavorite')) + '">' +
@@ -1150,6 +1168,7 @@
         $('workspace').classList.remove('show-detail');
       };
     }
+    $('detailLockBtn').onclick = () => lockVault('msgLocked');
     $('detailFavBtn').onclick = async function () {
       entry.favorite = !entry.favorite;
       entry.updatedAt = Date.now();
@@ -1252,8 +1271,10 @@
     if (cached && cached.slot === slot && cached.secret === entry.totp.secret) {
       return cached.code;
     }
+    const cache = state.totpCache;
     const code = await VaultCrypto.generateTOTP(entry.totp.secret, entry.totp);
-    state.totpCache[entry.id] = { slot: slot, code: code, secret: entry.totp.secret };
+    if (cache !== state.totpCache) return ''; // Locked while crypto was pending.
+    cache[entry.id] = { slot: slot, code: code, secret: entry.totp.secret };
     return code;
   }
 
@@ -1271,11 +1292,14 @@
 
   async function refreshAllTotpDisplay() {
     if (state.mode !== 'unlocked' || !state.vault) return;
-    const entries = state.vault.entries.filter(function (e) { return e.totp && e.totp.secret; });
+    const vault = state.vault;
+    const entries = vault.entries.filter(function (e) { return e.totp && e.totp.secret; });
     for (let i = 0; i < entries.length; i++) {
+      if (state.vault !== vault) return;
       const entry = entries[i];
       try {
         const code = await computeEntryTotp(entry);
+        if (state.vault !== vault) return;
         const formatted = VaultCrypto.formatTOTP(code);
         const period = entry.totp.period || 30;
         const rem = VaultCrypto.remainingSeconds(period);
@@ -1377,6 +1401,7 @@
         if (!VaultCrypto.isValidBase32(secret)) throw new Error('invalid');
       }
       const code = await VaultCrypto.generateTOTP(secret, { algorithm: algo, digits: digits, period: period });
+      if (!state.editing || $('fTotpSecret').value.trim() !== raw) return;
       const rem = VaultCrypto.remainingSeconds(period);
       box.classList.remove('invalid');
       $('formTotpPreviewCode').textContent = VaultCrypto.formatTOTP(code);
@@ -1613,6 +1638,7 @@
   }
 
   function fillFormFromOtpText(raw) {
+    if (!state.editing) return false;
     try {
       const parsed = VaultImport.parseOtpAuthURI(raw);
       if (!$('fTitle').value.trim()) $('fTitle').value = parsed.title;
@@ -1770,10 +1796,15 @@
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
+      if ($('importModal').hidden || $('importTabQr').hidden) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       state.cameraStream = stream;
       const video = $('cameraVideo');
       video.srcObject = stream;
       await video.play();
+      if (state.cameraStream !== stream) return;
       $('cameraBox').hidden = false;
 
       const canvas = document.createElement('canvas');
@@ -1826,6 +1857,7 @@
   }
 
   function setImportPreview(entries, skippedHotp) {
+    if ($('importModal').hidden || !state.vault) return;
     state.pendingImport = entries || [];
     $('importError').hidden = true;
     if (!state.pendingImport.length) {
@@ -2042,6 +2074,11 @@
   }
   function closeModal(id) {
     if (id === 'importModal') stopCamera();
+    if (id === 'qrModal') {
+      state.currentExportUri = '';
+      $('qrSvgWrap').replaceChildren();
+      $('qrEntryName').textContent = $('qrEntrySub').textContent = '';
+    }
     $(id).hidden = true;
   }
   function closeAllModals() {
@@ -2162,6 +2199,19 @@
   }
 
   function bindEvents() {
+    // Switch the casing, not the workspace: don't rebuild the form or touch any secrets.
+    const switches = document.querySelectorAll('.room-switch');
+    function syncRoom() {
+      const inRoom = document.documentElement.hasAttribute('data-voxel');
+      switches.forEach(btn => { btn.textContent = inRoom ? '2D' : '3D'; });
+    }
+    switches.forEach(btn => {
+      btn.onclick = () => {
+        document.documentElement.toggleAttribute('data-voxel');
+        syncRoom();
+      };
+    });
+    syncRoom();
     $('lockForm').addEventListener('submit', handleLockSubmit);
     $('masterPassword').addEventListener('input', updateStrengthMeter);
     $('toggleMasterVis').onclick = function () {
@@ -2464,6 +2514,7 @@
       this.value = '';
       if (!file) return;
       const text = await file.text();
+      if ($('importModal').hidden || !state.vault) return;
       $('csvTextInput').value = text;
       try {
         const entries = VaultImport.parsePasswordCSV(text);
@@ -2547,6 +2598,12 @@
       backdrop.addEventListener('click', function (e) {
         if (e.target === backdrop) closeModal(backdrop.id);
       });
+    });
+
+    // Returning from the village via browser history must not reopen a
+    // previously unlocked workspace from the back/forward cache.
+    window.addEventListener('pagehide', function (event) {
+      if (event.persisted && state.mode === 'unlocked') lockVault();
     });
 
     // Global activity & keyboard shortcuts

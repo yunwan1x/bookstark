@@ -56,8 +56,15 @@ my-tool.zip
 | `access` | `public`、`login`、`members` 或 `inherit`，仍受市场设置约束；指定成员在发布表单中选择 |
 | `permissions` | 仅需声明 `schema: 1` 与 `read_files`、`save_files`、`socket_tcp` 三项平台权限；浏览器能力默认允许，见 [权限说明](plugin-development.md#43-平台权限与浏览器默认能力) |
 | `notes` | 本版本更新说明 |
+| `spatial.template` | 可选，声明工具自带方块外观。`room` 为通用房间，`tv`、`terminal`、`vault` 对应电视、终端和密码箱图标。 |
 
 不提供 `tool.json` 也可以发布：上传后选择入口，再手动填写发布设置。提供配置时，格式错误或指定不存在的入口会让检查失败。权限配置只声明工具需要的能力，不能绕过浏览器授权或服务器 TCP 代理开关。
+
+### 可选的 3D 房间入口
+
+在根目录 `tool.json` 中明确写入实际入口（如 `"entry": "index.html"`）和 `"spatial": { "template": "room" }`。安装或更新时仅提取入口匹配且模板受支持的声明，导出程序 ZIP 时保留该声明。缺少声明、模板未知或发布时改选了另一入口，仍可从「已安装 · 原工具窗口」打开。
+
+从村庄的「卡带抽屉 → 已安装 · 3D 房间」打开时，运行器在原隔离环境中给工具文档的 `<html>` 添加 `data-voxel` 属性。工具包负责用 `:root[data-voxel]` 或 JS 呈现外观，普通入口默认不添加该属性。切换时可直接使用 `document.documentElement.toggleAttribute('data-voxel')`，不必重建播放器或清空输入。该标记不提供额外权限，不代表官方认证，也不会自动把任意页面转换成 3D。
 
 ## 上传和发布
 

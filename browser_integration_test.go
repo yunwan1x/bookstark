@@ -39,6 +39,43 @@ func TestHomeBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "home_browser_test.cjs")
 }
 
+func TestWorldBrowser(t *testing.T) {
+	runIsolatedBrowser(t, "world_browser_test.cjs", func(t *testing.T) {
+		if err := models.InitWebDAVDB(filepath.Join(t.TempDir(), "world-files.db")); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { models.WebDAVDB.Close(); models.WebDAVDB = nil })
+		if _, err := models.CreateDAVDirectory(1, "/旅行"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := models.PutDAVFile(1, "/旅行/路线.txt", "text/plain", strings.NewReader("环洱海"), 1024, 4096); err != nil {
+			t.Fatal(err)
+		}
+		tool := models.InstalledTool{
+			ID: 9010, Title: "旅途计算器", Revision: "world-test-1",
+			Content:      `<!doctype html><html><body><p id="fixture">Isolated tool</p></body></html>`,
+			ToolMetadata: models.ToolMetadata{Version: "1.0.0", Category: "productivity", Permissions: models.ToolPermissions{Schema: 1}},
+		}
+		if err := models.SaveInstalledTool(1, tool, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// Exercise the actual ZIPs (including their packaged styles, WASM and media)
+// against a temporary market, workspace and WebDAV store.
+func TestWorldRoomsBrowser(t *testing.T) {
+	if os.Getenv("BOOKSTARK_WORLD_PACKAGES") == "" {
+		t.Skip("set BOOKSTARK_WORLD_PACKAGES to the absolute directory with built room ZIPs")
+	}
+	runIsolatedBrowser(t, "world_rooms_browser_test.cjs", func(t *testing.T) {
+		if err := models.InitWebDAVDB(filepath.Join(t.TempDir(), "rooms-files.db")); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { models.WebDAVDB.Close(); models.WebDAVDB = nil })
+	})
+}
+
 func TestRetiredWebsiteNavigationBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "retired_website_navigation_browser_test.cjs")
 }

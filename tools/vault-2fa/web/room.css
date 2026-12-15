@@ -1,0 +1,261 @@
+.lock-topbar { gap: 8px; }
+.lock-topbar .room-switch { margin-left: auto; }
+.cat-foot .room-switch { padding-inline: 6px; }
+:root:not([data-voxel]) .instant-lock { display: none; }
+
+/* One set of native fields, in both views. No vault data is drawn into a texture. */
+:root[data-voxel] {
+  --color-primary: #006c59;
+  --color-primary-hover: #004939;
+  --color-primary-soft: #cfefe2;
+  --color-primary-border: #7fb19d;
+  --color-focus: #0fb692;
+  --color-text: #302515;
+  --color-text-secondary: #584634;
+  --color-text-muted: #695644;
+  --color-bg: #f7e1bb;
+  --color-surface: #fff6e1;
+  --color-hover: #ffe6b1;
+  --color-border: #d0b387;
+  --color-border-strong: #a87c52;
+  --color-warning: #985500;
+  --color-danger: #aa3321;
+  --color-warning-soft: #fff0c8;
+  --color-danger-soft: #ffe1d8;
+  --color-success-soft: #d4f8dd;
+  --brass: #ffc86e;
+  --bevel: inset 0 2px #fff9, inset 0 -3px #57270f36, 0 3px #663519, 0 5px 5px #260f073b;
+  --case: linear-gradient(115deg,#165b55,#062f30 60%,#124941);
+}
+:root[data-voxel] body { background: #332014 url('room.webp') center / cover; }
+:root[data-voxel] :is(.btn-primary, .btn-secondary, .quick-copy-chip) {
+  box-shadow: inset 0 2px #ffffff42, 0 2px #4b2b17;
+}
+:root[data-voxel] .btn-primary { background-image: linear-gradient(#008873,transparent); border-color: #063b31; }
+:root[data-voxel] :is(.btn-primary, .btn-secondary, .quick-copy-chip):active { box-shadow: inset 0 2px 4px #391e1259; }
+:root[data-voxel] .lock-screen {
+  /* 3:2 plate: wheel at (37.7%,54.5%), control recess at (66.5%,52%). */
+  --scene: max(1180px,100vw,150vh);
+  background: #342414 url('room.webp') center / var(--scene) auto no-repeat;
+  padding: 64px 12px;
+}
+:root[data-voxel] .lock-topbar :is(.storage-pill, button) {
+  background: linear-gradient(#fffcec,#ffe1a8);
+  color: #144337;
+  border: 2px solid #ac6d38;
+  border-radius: 8px;
+  box-shadow: var(--bevel);
+}
+:root[data-voxel] .lock-card {
+  width: clamp(356px,calc(var(--scene) * .248),510px);
+  max-width: none;
+  margin: calc(var(--scene) * .027) 0 0 calc(var(--scene) * .329);
+  background: linear-gradient(135deg,#ffe4ad,#fff6df 25%,#ffedc9 70%,#ffda9a);
+  border: 4px ridge var(--brass);
+  border-radius: 14px;
+  padding: 20px 24px;
+  box-shadow: 0 0 0 4px #073536, 0 0 0 7px #ecab48, 0 10px 0 7px #633312, 0 18px 18px #120b07a8, inset 0 0 6px #b9742c;
+}
+:root[data-voxel] .lock-card h1 { color: #063b35; font-weight: 800; }
+:root[data-voxel] .lock-emblem, :root[data-voxel] .brand-icon {
+  color: var(--brass);
+  background: var(--case);
+  box-shadow: var(--bevel);
+  border: 2px solid #ba7528;
+}
+:root[data-voxel] .lock-card input { font-size: 16px; box-shadow: inset 0 2px 4px #48251044; }
+:root[data-voxel] #lockSubmitBtn { min-height: 45px; font-size: 16px; }
+:root[data-voxel] .lock-card:has(#confirmPasswordField:not([hidden])) .lock-emblem { display: none; }
+:root[data-voxel] .warn-box { border: 1px solid #df9438; }
+@media (min-width: 851px) and (min-aspect-ratio: 6/5) {
+  :root[data-voxel] .lock-card:has(#confirmPasswordField[hidden]) {
+    width: clamp(312px,calc(var(--scene) * .216),428px);
+    padding-inline: 18px;
+  }
+  /* Expand the existing unlock button's hit area onto the wheel. Native form
+     validation, disabled state, and the original submit handler still apply. */
+  :root[data-voxel] .lock-card:has(#confirmPasswordField[hidden]) #lockSubmitBtn::before,
+  :root[data-voxel] .lock-card:has(#confirmPasswordField[hidden]) #lockSubmitBtn::after {
+    /* Two 558px layers at (300,276) in the 1536 x 1024 room. */
+    content: '';
+    position: absolute;
+    left: calc(50% - var(--scene) * 189 / 1536);
+    top: calc(50% + var(--scene) * 43 / 1536);
+    width: calc(var(--scene) * 558 / 1536);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: url('dial.webp') left center / 200% 100% no-repeat;
+    transform: translate(-50%,-50%);
+  }
+  :root[data-voxel] #lockSubmitBtn::before { clip-path: circle(44%); }
+  :root[data-voxel] .lock-card:has(#confirmPasswordField[hidden]) #lockSubmitBtn::after {
+    pointer-events: none;
+    background-position: right center;
+    filter: drop-shadow(1px 5px 5px #2a0b0088);
+    transform: translate(-50%,-50%) rotate(var(--turn, 0deg));
+  }
+  :root[data-voxel] #lockSubmitBtn:is(:hover,:focus-visible)::after { filter: drop-shadow(0 0 7px #ffc047); }
+  :root[data-voxel] #lockSubmitBtn:disabled { opacity: 1; cursor: progress; background: #064b42; }
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-voxel] #lockSubmitBtn::after { transition: transform .2s ease-out; }
+    :root[data-voxel] #lockSubmitBtn:is(:hover,:focus-visible) { --turn: 7deg; }
+    :root[data-voxel] #lockSubmitBtn:active { --turn: 17deg; }
+    /* Turn only during verification. No delay or simulated successful unlock. */
+    :root[data-voxel] #lockSubmitBtn:disabled { --turn: 53deg; }
+  }
+}
+
+/* Open safe: enamel rails, deposit drawers and a recessed live token reader. */
+:root[data-voxel] .app {
+  padding: clamp(12px,4vh,52px) clamp(12px,4vw,100px);
+  gap: 10px;
+  background: #15090250 url('vault-open.webp') center / cover;
+  background-blend-mode: multiply;
+}
+:root[data-voxel] :is(.cat-sidebar,.list-pane,.detail-pane) {
+  border: 4px ridge #e6a54e;
+  border-radius: 12px;
+  box-shadow: 0 0 0 3px #163b36, 0 6px #682e0e, 0 12px 20px #1c0b0799, inset 0 0 0 2px #6e3719;
+  min-width: 0;
+}
+:root[data-voxel] :is(.cat-sidebar,.list-pane) { background: var(--case); }
+:root[data-voxel] :is(.cat-head,.list-head,.cat-actions,.cat-foot) { background: transparent; border-color: #af814e; }
+:root[data-voxel] :is(.brand-mark,.cat-action-btn,.cat-foot button,.sync-status,.list-empty,.list-head .icon-btn,#closeSidebarBtn) { color: #fff5db; }
+:root[data-voxel] :is(.cat-action-btn,.cat-foot button,.list-head .icon-btn,#closeSidebarBtn):hover { background: #217162; }
+:root[data-voxel] .cat-nav { gap: 7px; padding-block: 6px; }
+:root[data-voxel] .cat-item {
+  background: linear-gradient(#fff0cd,#f8d296);
+  border: 1px solid #8f5125;
+  box-shadow: var(--bevel);
+  color: #42311c;
+  font-weight: 650;
+  min-height: 37px;
+}
+:root[data-voxel] .cat-item:hover { border-color: #72ffe2; }
+:root[data-voxel] .cat-item.active {
+  color: #fff8df;
+  background: linear-gradient(#007e69,#005346);
+  border-color: #7dffcf;
+  box-shadow: inset 0 2px 6px #0a2b27, 0 0 7px #11dcb69c;
+}
+:root[data-voxel] .cat-item.active i { color: #ffdc89; }
+:root[data-voxel] .cat-item.active .cat-count { background: #032d2a; }
+:root[data-voxel] .cat-divider { margin: 3px; background: #b68a57; }
+:root[data-voxel] #lockNowBtn { background: #8a3424; border: 1px solid #ffbb8c; box-shadow: var(--bevel); }
+:root[data-voxel] #lockNowBtn:hover { background: #a6452b; }
+:root[data-voxel] .search-box { background: #fff8e4; min-width: 0; }
+:root[data-voxel] .entry-list { gap: 12px; padding: 12px 12px 20px; }
+:root[data-voxel] .entry-card {
+  flex: none;
+  position: relative;
+  padding-bottom: 20px;
+  background: linear-gradient(115deg,#ffe1ac,#fff4d3 55%,#ffda9a);
+  border: 2px solid #c37836;
+  box-shadow: var(--bevel);
+  transition: transform .15s, box-shadow .15s;
+}
+:root[data-voxel] .entry-card::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 25px);
+  bottom: 5px;
+  height: 5px;
+  width: 50px;
+  border: 1px solid #85451c;
+  border-radius: 3px;
+  background: linear-gradient(90deg,#b76221,#ffce73 12%,#bf7529 20%,#ffe391 48%,#c3701e 80%,#ffd777 88%,#a3571f);
+  box-shadow: 0 2px #784522,0 4px 4px #6f401575;
+  pointer-events: none;
+}
+:root[data-voxel] .entry-card:is(:hover,:focus-visible,.active) { transform: translateY(-2px); border-color: #7de2bc; }
+:root[data-voxel] .entry-card.active { box-shadow: var(--bevel), 0 0 0 2px #0d8f77, 0 0 12px #63ffbf; background: #def6e4; }
+:root[data-voxel] .entry-totp-pill { background: #103531; color: #aeffdd; border-color: #986834; }
+:root[data-voxel] .entry-totp-rem { color: #e7e7c3; }
+:root[data-voxel] .entry-totp-rem.urgent { color: #ffa883; }
+:root[data-voxel] .detail-pane { background: linear-gradient(#ffedc7,#fff9e9 70%); container-type: inline-size; }
+:root[data-voxel] .detail-bar { background: linear-gradient(#fff1cb,#efc68b); }
+:root[data-voxel] .detail-bar-right { flex-shrink: 0; }
+:root[data-voxel] .detail-bar .mobile-only { flex-shrink: 0; }
+:root[data-voxel] .detail-bar .instant-lock { color: #993012; background: #ffe8be; }
+:root[data-voxel] .detail-empty { overflow-y: auto; justify-content: safe center; padding: 16px; }
+:root[data-voxel] .empty-icon {
+  width: min(90%,450px,53vh);
+  aspect-ratio: 1.5;
+  flex: none;
+  height: auto;
+  background: url('vault-open.webp') center / cover;
+  border: 3px ridge #e4a455;
+  box-shadow: var(--bevel);
+}
+:root[data-voxel] .empty-icon i { display: none; }
+:root[data-voxel] .info-group { background: #fffaf0; box-shadow: 0 2px #dfb378; }
+:root[data-voxel] .totp-hero {
+  --color-danger: #ff9c7d;
+  --color-warning: #ffd07a;
+  --color-primary: #73ffcf;
+  --color-border-strong: #365856;
+  --color-text-secondary: #d3ece0;
+  color: #fffada;
+  flex-direction: row;
+  align-items: center;
+  background: radial-gradient(ellipse at 30% 70%, #104b43,#062322 80%);
+  border: 5px ridge var(--brass);
+  box-shadow: inset 0 4px 12px #000b,0 4px #734421;
+}
+:root[data-voxel] .totp-hero-code {
+  font-size: clamp(24px,7.5cqi,54px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .06em;
+  white-space: nowrap;
+  text-shadow: 0 0 15px #2de9b646;
+}
+:root[data-voxel] .totp-hero .btn-primary { --color-primary: #046453; }
+:root[data-voxel] .totp-hero-actions button { min-height: 34px; }
+:root[data-voxel] .totp-ring-wrap {
+  background: #0a2322;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #efa756,0 0 0 5px #6c310b,0 4px 0 6px #020f0f;
+}
+@container (min-width: 480px) {
+  :root[data-voxel] .totp-ring-wrap { transform: scale(1.45); margin-right: 25px; }
+}
+@container (max-width: 390px) {
+  :root[data-voxel] .totp-hero { padding: 12px; gap: 6px; }
+  :root[data-voxel] .totp-hero-code { font-size: clamp(18px,7.8cqi,29px); }
+  :root[data-voxel] .totp-hero-actions { gap: 7px; }
+  :root[data-voxel] .detail-bar { padding-inline: 8px; }
+  :root[data-voxel] .detail-bar-right { gap: 4px; }
+  :root[data-voxel] .info-row { gap: 6px; padding-inline: 9px; }
+}
+@media (min-width: 1100px) {
+  :root[data-voxel] .app { grid-template-columns: 232px min(26vw,380px) minmax(0,1fr); }
+}
+@media (max-width: 1200px), (max-height: 740px) {
+  :root[data-voxel] .app { padding: 12px; }
+}
+@media (max-width: 850px), (aspect-ratio < 6/5) {
+  :root[data-voxel] .lock-screen {
+    --crest: clamp(125px,27vh,280px);
+    justify-content: flex-start;
+    padding: calc(50px + var(--crest)) 16px 36px;
+    background: linear-gradient(transparent calc(var(--crest) + 15px),#142925 calc(var(--crest) + 110px)),
+      url('room.webp') 31% calc(58px - var(--crest) * 1.45) / max(100%,var(--crest) * 5.45) auto no-repeat,#142925;
+  }
+  :root[data-voxel] .lock-card { margin: 0; width: min(100%,430px); padding: 18px; }
+  :root[data-voxel] .lock-topbar { left: 10px; right: 10px; }
+  :root[data-voxel] .storage-pill { font-size: 11px; }
+}
+@media (max-width: 720px) {
+  :root[data-voxel] .app { padding: 7px 6px 10px; }
+  :root[data-voxel] .cat-sidebar:not(.open) { box-shadow: none; }
+  :root[data-voxel] .quick-copy-chip { min-height: 34px; }
+  :root[data-voxel] .entry-totp-pill { min-height: 38px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-voxel] .detail-view { animation: vault-drawer .22s ease-out; }
+  @keyframes vault-drawer { from { transform: translateY(7px); opacity: .6; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-voxel] .entry-card, :root[data-voxel] .totp-ring-fg { transition: none; }
+  :root[data-voxel] .entry-card:is(:hover,:focus-visible,.active) { transform: none; }
+}

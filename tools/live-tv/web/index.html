@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>直播电视 · BookStark</title>
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="room.css">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -33,6 +34,7 @@
         </nav>
 
         <div class="topbar-right">
+          <button type="button" class="top-btn" id="btn-room" title="切换电视小屋 / 影院工作台">3D</button>
           <div class="layout-controls" id="layout-controls" role="group" aria-label="画面数量">
             <button type="button" class="layout-btn" data-layout="1" aria-pressed="true" title="单画面 (1)">1<span class="layout-unit">画面</span></button>
             <button type="button" class="layout-btn" data-layout="2" aria-pressed="false" title="双画面同看 (2)">2<span class="layout-unit">画面</span></button>
@@ -67,6 +69,10 @@
       <div class="workspace" id="workspace">
         <!-- LEFT SIDEBAR: CHANNEL LIST -->
         <aside class="channel-sidebar" id="channel-sidebar" aria-label="频道列表">
+          <div class="room-head">
+            <strong>遥控器</strong>
+            <button type="button" class="icon-btn" id="room-close" aria-label="收起遥控器">×</button>
+          </div>
           <div class="sidebar-controls">
             <label class="search-box">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -82,6 +88,20 @@
 
           <div class="channel-list" id="channel-list" role="listbox" aria-label="电视频道"></div>
 
+          <div class="room-tuner">
+            <div id="room-cue" role="status"></div>
+            <div class="tuning-keys">
+              <button type="button" id="room-up" aria-label="预选上一台">▲</button>
+              <button type="button" id="room-ok" title="确认换台">OK</button>
+              <button type="button" id="room-down" aria-label="预选下一台">▼</button>
+            </div>
+            <div class="sound-keys">
+              <button type="button" id="room-quieter" aria-label="减小音量">−</button>
+              <button type="button" id="room-mute" aria-label="切换静音">静音</button>
+              <button type="button" id="room-louder" aria-label="增大音量">+</button>
+              <button type="button" id="room-star" aria-label="收藏当前频道" title="收藏当前正在看的频道">★</button>
+            </div>
+          </div>
           <div class="sidebar-footer">
             <span id="channel-count-label">正在加载频道…</span>
             <button type="button" class="link-btn" id="btn-sidebar-manage">管理源</button>
@@ -195,6 +215,12 @@
             <input id="mobile-channel-search" type="search" placeholder="搜索频道名 / 拼音 / 国家…" autocomplete="off">
           </div>
         </main>
+
+        <nav class="room-props" aria-label="电视小屋">
+          <button type="button" id="room-globe" aria-controls="channel-sidebar" aria-expanded="false"><span>全球频道</span></button>
+          <button type="button" id="room-remote" aria-controls="channel-sidebar" aria-expanded="false"><span>遥控器</span></button>
+          <button type="button" id="room-guide" aria-controls="epg-drawer" aria-expanded="false"><span>电视报</span></button>
+        </nav>
 
         <!-- RIGHT DRAWER: EPG PROGRAM GUIDE / WORLD CHANNEL INFO -->
         <aside class="epg-drawer" id="epg-drawer" aria-label="节目单">

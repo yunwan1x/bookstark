@@ -46,7 +46,8 @@ func ExportInstalledTool(ctx context.Context, member, id int64, revision, instan
 		Entry       string          `json:"entry"`
 		Access      string          `json:"access"`
 		Permissions ToolPermissions `json:"permissions"`
-	}{t.Title, t.Description, t.Version, t.Category, t.Icon, t.IconStyle, t.IconColor, t.Entry, "login", t.Permissions}
+		Spatial     *ToolSpatial    `json:"spatial,omitempty"`
+	}{t.Title, t.Description, t.Version, t.Category, t.Icon, t.IconStyle, t.IconColor, t.Entry, "login", t.Permissions, t.Spatial}
 	config, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return err

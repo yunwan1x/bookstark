@@ -11,8 +11,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Only carry a canonical installed-tool ID and the local market's display
-// filters through login. Do not accept arbitrary URLs, commands or sources.
+// Only carry a canonical installed-tool ID, the voxel view or the local market's
+// display filters through login. Do not accept arbitrary URLs, commands or sources.
 func toolRuntimeLoginReturn(raw string) (string, bool) {
 	const prefix = "/tools/run/"
 	path, query, hasQuery := strings.Cut(raw, "?")
@@ -26,6 +26,9 @@ func toolRuntimeLoginReturn(raw string) (string, bool) {
 	}
 	if !hasQuery {
 		return path, true
+	}
+	if query == "view=voxel" {
+		return path + "?view=voxel", true
 	}
 	params, err := url.ParseQuery(query)
 	if err != nil || len(params) != 1 || len(params["return"]) != 1 || !strings.HasPrefix(query, "return=") {

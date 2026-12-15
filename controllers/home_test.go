@@ -95,6 +95,32 @@ func TestHomeSummaryIsolationOrderAndLinks(t *testing.T) {
 	}
 }
 
+func TestWorldPage(t *testing.T) {
+	router, token := initAssetControllerTest(t)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/world", nil))
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/login" {
+		t.Fatalf("guest world status: %d", w.Code)
+	}
+	for path, expected := range map[string][]string{
+		"/home":  {`href="/world"`},
+		"/world": {`href="/home"`, `id="landscape"`, "/static/js/world.js?", "/static/css/world.css?"},
+	} {
+		page := adminAssetRequest(router, token, "GET", path, nil)
+		if page.Code != http.StatusOK || page.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("%s: %d %v", path, page.Code, page.Header())
+		}
+		for _, text := range expected {
+			if !strings.Contains(page.Body.String(), text) {
+				t.Errorf("missing %q on %s", text, path)
+			}
+		}
+		if path == "/home" && strings.Contains(page.Body.String(), "world.js") {
+			t.Error("the 2D homepage should not load the village")
+		}
+	}
+}
+
 func TestHomeUntaggedQueueAndAppendLabel(t *testing.T) {
 	router, token := initAssetControllerTest(t)
 	admin, err := models.GetMemberByAccount(conf.App.AdminAccount)

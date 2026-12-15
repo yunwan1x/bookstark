@@ -39,6 +39,9 @@
       "Choose a shell program or enter an absolute path without arguments.",
     ],
     connections: ["SSH 连接", "SSH Connections"],
+    roomTitle: ["SSH 机房", "SSH room"],
+    rack: ["连接架", "Host rack"],
+    resumeEditor: ["继续编辑", "Resume editing"],
     searchHosts: ["搜索 SSH 主机…", "Search SSH hosts…"],
     savedLocally: ["加密保存于当前工具", "Saved locally"],
     newConnection: ["新建连接", "New connection"],
@@ -330,6 +333,34 @@
     localStorage.setItem("ssh.language", lang);
     translate();
   };
+  // The rack reuses the host list. It never connects on selection, changes
+  // authentication or remounts xterm. ResizeObserver refits a visible PTY.
+  const roomSwitches = document.querySelectorAll(".room-toggle");
+  function syncCasing() {
+    const on = document.documentElement.hasAttribute("data-voxel");
+    roomSwitches.forEach(btn => { btn.textContent = on ? "2D" : "3D"; });
+    positionTerminalThemeMenu();
+  }
+  roomSwitches.forEach(btn => {
+    btn.onclick = () => {
+      document.documentElement.toggleAttribute("data-voxel");
+      syncCasing();
+    };
+  });
+  function showForm() {
+    $("app").classList.remove("rack-overview");
+  }
+  $("connectionForm").addEventListener("input", showForm);
+  $("rackBack").onclick = () => {
+    $("app").classList.add("rack-overview");
+    $("rackResume").hidden = false;
+    $("rackResume").focus();
+  };
+  $("rackResume").onclick = () => {
+    showForm();
+    $("host").focus();
+  };
+  $("rackPick").onclick = () => mobile(true);
   function collapse(value) {
     $("app").classList.toggle("collapsed", value);
     $("sidebarToggle").setAttribute("aria-expanded", String(!value));
@@ -433,6 +464,7 @@
   function openEditor(cfg = null, target = null) {
     closeTerminalThemeMenu();
     if (secretSaving) return;
+    showForm();
     const version = ++editorVersion;
     secretLoading = false;
     restoredCredentials = false;
@@ -535,7 +567,7 @@
     } else if (previous?.remember) await secretAPI().remove(secretName(cfg.id));
     cfg.remember = remember;
   }
-  for (const id of ["addHost", "railAdd", "newConnection"])
+  for (const id of ["addHost", "railAdd", "newConnection", "rackNew"])
     $(id).onclick = () => openEditor();
   function saveHost(cfg) {
     cfg = {
@@ -630,6 +662,9 @@
         .filter((s) => s.state === "connected" && s.cfg?.id)
         .map((s) => s.cfg.id),
     );
+    $("rackStatus").textContent = lang === "zh"
+      ? `${hosts.length} 台已保存主机 · ${liveIds.size} 台已连接`
+      : `${hosts.length} saved hosts · ${liveIds.size} connected`;
     for (const cfg of items) {
       const wrap = document.createElement("div");
       const isSelected = editorMode && $("hostID").value === cfg.id;
@@ -715,6 +750,7 @@
   function activate(id) {
     if (!sessions.has(id)) return;
     closeTerminalThemeMenu();
+    showForm();
     active = id;
     editorMode = false;
     reconnectTarget = null;
@@ -2003,6 +2039,7 @@
     for (const s of sessions.values()) s.socket?.close();
     worker?.terminate();
   });
+  syncCasing();
   translate();
   authFields();
 })();

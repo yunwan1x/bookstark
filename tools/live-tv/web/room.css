@@ -1,0 +1,291 @@
+.room-props, .room-head, .room-tuner { display: none; }
+#btn-room { font-weight: 750; }
+@media (max-width: 470px) { .topbar .brand-title { display: none; } }
+@media (max-width: 368px) { .topbar .brand { display: none; } }
+
+/* Artwork has a 1536×1104 center plate plus a 384px bleed on each side.
+   Only the furniture is raster art. The original player never leaves its DOM. */
+:root[data-voxel] #view-watch {
+  --u: min(100vh / 1104, 100vw / 1070);
+  --side: clamp(276px,22vw,390px);
+  --shift: 0px;
+  --center: calc(50% + var(--shift));
+  --paper: linear-gradient(#fffae3,#f6cf93);
+  --case: linear-gradient(125deg,#195750,#0b2f32 60%,#15403d);
+  --raised: inset 0 2px #fffa, 0 3px #8b4d1e,0 5px 7px #200d0780;
+  position: relative;
+  background: #2d1b15 url('room.webp') var(--center) center / calc(2304 * var(--u)) auto no-repeat;
+}
+:root[data-voxel] #workspace { display: contents !important; }
+:root[data-voxel] .topbar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 56px;
+  border: none;
+  background: linear-gradient(#170b0799,transparent);
+  gap: 6px;
+}
+:root[data-voxel] :is(#btn-mobile-search,#btn-theater,#btn-epg-toggle,.brand-pill,.next-epg,#mobile-tabs,#mobile-search-bar) { display: none !important; }
+:root[data-voxel] :is(.brand,.layout-controls,.topbar .top-btn,.room-props span,.stage-actions button,.room-tuner button) {
+  background: var(--paper);
+  border: 2px ridge #e8a750;
+  color: #193c35;
+  border-radius: 8px;
+  box-shadow: var(--raised);
+  font-weight: 750;
+}
+:root[data-voxel] .brand { padding: 4px 10px 4px 5px; gap: 7px; }
+:root[data-voxel] .brand-mark { background: #165d54; color: white; width: 26px; height: 26px; }
+:root[data-voxel] .layout-btn { color: #2a413c; }
+:root[data-voxel] :is(.layout-btn[aria-pressed=true],.top-btn[aria-pressed=true],#room-ok) {
+  background: linear-gradient(#00886b,#005245);
+  color: white;
+  box-shadow: inset 0 2px 4px #012e23;
+}
+:root[data-voxel] :is(.top-btn,.layout-btn,.stage-actions button,.room-tuner button):hover:not(:disabled) { filter: brightness(1.12); }
+:root[data-voxel] .stage-main {
+  position: absolute;
+  width: calc(834 * var(--u));
+  left: calc(var(--center) - 417 * var(--u));
+  top: calc(50% - 388 * var(--u));
+  background: transparent;
+  overflow: visible;
+}
+:root[data-voxel] .player-shell { flex: none; padding: 0; gap: calc(31 * var(--u)); }
+:root[data-voxel] #video-stage { container: screen / inline-size; }
+:root[data-voxel] #video-stage:not(:fullscreen) {
+  flex: none;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  aspect-ratio: 16/9;
+  border-radius: 3px;
+  border: 0;
+  box-shadow: none;
+}
+:root[data-voxel] .stage-footer {
+  background: linear-gradient(110deg,#0f443df7,#082928f5);
+  border: 2px ridge #ffc568;
+  border-radius: 10px;
+  padding: 5px 12px;
+  box-shadow: 0 4px #5e3015,0 7px 12px #31160b9c;
+  gap: 6px;
+}
+:root[data-voxel] .stage-actions button { padding: 5px 10px; white-space: nowrap; }
+:root[data-voxel] .now-epg { color: #ffdb98; margin: 0; }
+:root[data-voxel] .stage-badge { background: #17453e; color: #dbfff0; border-color: #358370; }
+:root[data-voxel] .room-props {
+  display: block;
+  position: absolute;
+  bottom: calc(50% - 522 * var(--u));
+  left: calc(var(--center) - 524 * var(--u));
+  width: calc(1048 * var(--u));
+  height: calc(316 * var(--u));
+  pointer-events: none;
+}
+:root[data-voxel] .room-props button {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  bottom: 0;
+  pointer-events: auto;
+  border-radius: 42% 42% 14px 14px;
+}
+#room-globe { left: 5%; width: 24%; height: 100%; }
+#room-remote { left: 40%; width: 20%; height: 82%; }
+#room-guide { left: 66%; width: 32%; height: 78%; }
+:root[data-voxel] .room-props span { padding: 5px 14px; white-space: nowrap; font-size: clamp(13px,1.14vw,18px); }
+:root[data-voxel] .room-props button:is(:hover,:focus-visible,[aria-expanded=true]) span {
+  color: #fff9d2;
+  border-color: #8fffd1;
+  background: linear-gradient(#0f8f70,#07473b);
+  box-shadow: 0 0 12px #67ffa6,0 3px #0a2618;
+}
+:root[data-voxel] .room-props button:active span { transform: translateY(3px); }
+
+/* The same channel browser fits into the handset and the EPG into the paper. */
+:root[data-voxel] #workspace :is(.epg-drawer,.channel-sidebar) {
+  display: none !important;
+  position: absolute;
+  top: 68px;
+  bottom: 14px;
+  width: var(--side);
+  z-index: 22;
+  border-radius: 16px;
+  border: 4px ridge #e6ac62;
+  box-shadow: inset 0 0 0 2px #563620,0 6px #562e16,0 12px 30px #150c09a8;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+:root[data-voxel] #view-watch[data-panel=channels] #channel-sidebar,
+:root[data-voxel] #view-watch[data-panel=guide] #epg-drawer { display: flex !important; }
+:root[data-voxel] #channel-sidebar {
+  --text-sub: #d3e7da;
+  --text-muted: #c5dace;
+  --bg-input: #051f20;
+  --bg-card: #20544d;
+  --bg-card-hover: #28685e;
+  --border: #397469;
+  --accent: #69face;
+  left: 14px;
+  background: var(--case);
+}
+:root[data-voxel] .room-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 4px 14px; color: #ffe3aa; font-size: 16px; }
+:root[data-voxel] #room-close { color: white; font-size: 23px; }
+:root[data-voxel] #desktop-scope-tabs { display: flex !important; margin: 0 10px; padding: 3px; background: #0a2b2b; gap: 2px; }
+:root[data-voxel] .scope-tab { font-size: 13px; padding: 5px 0; flex: 1; }
+:root[data-voxel] .scope-tab.active { background: #ffdd9f; color: #31311b; }
+:root[data-voxel] .channel-sidebar .search-box { display: flex; }
+:root[data-voxel] .channel-sidebar input::placeholder { color: #adcbc1; }
+:root[data-voxel] .channel-list { min-height: 115px; }
+:root[data-voxel] .channel-row { flex: none; border-color: #28625b; }
+:root[data-voxel] .channel-row.active { background: #00654d; }
+:root[data-voxel] .channel-row.cued { border-color: #ffe08b; box-shadow: inset 0 0 0 1px #ffb847; }
+:root[data-voxel] .channel-row .ch-badge { background: #0f3936; color: #e6f6ed; }
+:root[data-voxel] .sidebar-footer .link-btn { color: #ffd284; }
+:root[data-voxel] .room-tuner { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; flex-shrink: 0; padding: 7px 12px 12px; border-top: 2px solid #103a36; }
+:root[data-voxel] .room-tuner > div { display: flex; gap: 8px; }
+:root[data-voxel] .room-tuner #room-cue {
+  display: block;
+  background: #051d1c;
+  color: #99ffce;
+  text-align: center;
+  border-radius: 5px;
+  font-weight: 650;
+  padding: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+:root[data-voxel] .room-tuner button { flex: 1; min-width: 0; min-height: 36px; padding: 2px; }
+:root[data-voxel] #room-ok { flex: 1.3; border-color: #8fffd1; }
+:root[data-voxel] #room-mute { flex: 1.45; }
+:root[data-voxel] #room-star { font-size: 18px; }
+:root[data-voxel] #room-star[aria-pressed=true] { background: #ffb548; color: #73260d; }
+:root[data-voxel] #epg-drawer {
+  right: 14px;
+  --text: #392619;
+  --text-sub: #654021;
+  --text-muted: #795337;
+  --border: #ddba86;
+  --bg-input: #f5d59e;
+  --bg-card: #fff4d7;
+  --bg-card-hover: #fffbe7;
+  --accent: #006953;
+  --accent-soft: #e1f2d7;
+  color: var(--text);
+  background: linear-gradient(112deg,#fff7e3,#ffebc4);
+}
+:root[data-voxel] .epg-title-wrap h3 { font-family: serif; font-size: 22px; font-weight: 900; }
+:root[data-voxel] #btn-epg-close { display: inline-flex !important; color: var(--text); }
+:root[data-voxel] .epg-item.current { border-color: #7eab6a; background: #dcf3ce; }
+:root[data-voxel] .world-meta-card .url-box { color: #004e48; background: #f2d7a4; }
+:root[data-voxel] #channel-sidebar .primary-btn { color: #122f2c; }
+:root[data-voxel] .epg-item.past { opacity: .82; }
+:root[data-voxel] .epg-body .ghost-btn { color: #00564b; }
+
+@media (min-aspect-ratio: 7/6) {
+  :root[data-voxel] #view-watch[data-panel=channels] { --shift: max(0px,calc(var(--side) + 36px + 417 * var(--u) - 50vw)); }
+  :root[data-voxel] #view-watch[data-panel=guide] { --shift: min(0px,calc(50vw - var(--side) - 36px - 417 * var(--u))); }
+}
+:root[data-voxel] .player-hud { overflow: visible; }
+:root[data-voxel] .player-hud:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+:root[data-voxel] .hud-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 125px; }
+/* The set is smaller than the window. Size HUD and popovers from the player. */
+@container screen (max-width: 840px) {
+  :root[data-voxel] .hud-telemetry { display: none; }
+  :root[data-voxel] .hud-pill span { max-width: 82px; }
+}
+@container screen (max-width: 680px) {
+  :root[data-voxel] .player-hud { gap: 5px; padding: 4px 6px; left: 5px; right: 5px; bottom: 6px; }
+  :root[data-voxel] :is(.hud-telemetry,.volume-slider,#btn-pip,.hud-slot-tag) { display: none; }
+  :root[data-voxel] .hud-btn { width: 26px; height: 26px; }
+  :root[data-voxel] .hud-pill { max-width: 83px; padding: 0 6px; font-size: 11px; }
+  :root[data-voxel] .hud-left, :root[data-voxel] .hud-right { gap: 2px; }
+  :root[data-voxel] .hud-popover-wrap { position: static; }
+  :root[data-voxel] .hud-menu { max-height: max(60px,min(52cqw - 56px,235px)); width: 100%; }
+}
+@container screen (max-width: 380px) {
+  :root[data-voxel] #btn-reload, :root[data-voxel] .hud-pill .caret { display: none; }
+  :root[data-voxel] .hud-pill { max-width: 16cqw; padding: 0 4px; }
+}
+@media (max-height: 710px), (max-width: 1200px) {
+  :root[data-voxel] .stage-footer { padding: 4px 8px; }
+  :root[data-voxel] .now-title-row h2 { font-size: 14px; }
+  :root[data-voxel] .stage-actions button { padding: 4px 7px; font-size: 12px; }
+  :root[data-voxel] #workspace :is(.channel-sidebar,.epg-drawer) { top: 57px; }
+  :root[data-voxel] .room-tuner { display: flex; flex-wrap: wrap; gap: 6px; }
+  :root[data-voxel] .room-tuner #room-cue { flex: 1; }
+  :root[data-voxel] .tuning-keys { width: 50%; gap: 5px; }
+  :root[data-voxel] .sound-keys { width: 100%; }
+  :root[data-voxel] .room-tuner button { min-height: 32px; }
+}
+/* Portrait: preserve a readable screen, then a separate crop of the tabletop.
+   The open panel sits below the set, never covering the stream. */
+@media (aspect-ratio < 7/6) {
+  :root[data-voxel] #view-watch { background: #0c2424; }
+  :root[data-voxel] .topbar { position: static; height: 48px; background: #102d2a; padding-inline: 9px; }
+  :root[data-voxel] #workspace {
+    display: flex !important;
+    flex-direction: column;
+    overflow-y: auto;
+    background: #0c2424;
+    align-items: center;
+  }
+  :root[data-voxel] .stage-main {
+    position: static;
+    flex: none;
+    order: 1;
+    width: 100%;
+    padding: min(7vw,56px) max(14px,calc(50vw - 370px)) 0;
+    background: url('room.webp') center top / max(100%,min(172vw,1460px)) auto;
+  }
+  :root[data-voxel] #video-stage:not(:fullscreen) { box-shadow: 0 0 0 4px #03453f,0 0 0 7px #fcb458,0 3px 0 9px #562816; }
+  :root[data-voxel] .player-shell { gap: 14px; }
+  :root[data-voxel] .stage-footer { margin-inline: -9px; }
+  :root[data-voxel] .stage-actions { gap: 4px; }
+  :root[data-voxel] #btn-mobile-line { display: none; }
+  :root[data-voxel] .room-props {
+    position: relative;
+    inset: auto;
+    order: 2;
+    flex: none;
+    width: min(100%,768px);
+    aspect-ratio: 1048/346;
+    height: auto;
+    background: url('room.webp') center bottom / 219.85% auto no-repeat;
+  }
+  :root[data-voxel] .room-props button { bottom: 6%; }
+  :root[data-voxel] .room-props span { padding: 3px 7px; }
+  :root[data-voxel] #workspace :is(.channel-sidebar,.epg-drawer) {
+    position: static;
+    width: min(100%,768px);
+    flex: 1 0 320px;
+    order: 3;
+    border-width: 2px;
+    border-radius: 8px;
+    z-index: auto;
+    box-shadow: none;
+  }
+  :root[data-voxel] #view-watch:not([data-panel=guide]) #channel-sidebar { display: flex !important; }
+  :root[data-voxel] #view-watch:not([data-panel=channels]) :is(.room-head,.room-tuner) { display: none; }
+  :root[data-voxel] #view-watch[data-panel=channels] #channel-sidebar { flex-basis: 425px; }
+  :root[data-voxel] #channel-sidebar input { font-size: 16px; }
+  :root[data-voxel] #desktop-scope-tabs { margin-top: 6px; }
+}
+@media (max-height: 530px) and (min-aspect-ratio: 7/6) {
+  :root[data-voxel] #btn-mobile-line { display: none; }
+  :root[data-voxel] .topbar { height: 42px; }
+  :root[data-voxel] .brand { padding: 0 5px; }
+  :root[data-voxel] .stage-footer { padding: 2px 6px; }
+  :root[data-voxel] .stage-actions button { padding: 2px 5px; }
+  :root[data-voxel] .stage-badge, :root[data-voxel] .now-epg { display: none; }
+  :root[data-voxel] .room-props span { padding: 2px 6px; }
+  :root[data-voxel] .room-head { padding-block: 0; }
+  :root[data-voxel] .room-tuner { padding: 3px 8px 8px; }
+  :root[data-voxel] #workspace :is(.channel-sidebar,.epg-drawer) { top: 44px; bottom: 6px; }
+}

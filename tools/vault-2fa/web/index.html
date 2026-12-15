@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="font-awesome.css" />
     <link rel="stylesheet" href="dialog.css" />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="room.css" />
   </head>
   <body>
     <div id="toast" class="vault-toast" role="status" aria-live="polite" hidden></div>
@@ -19,6 +20,7 @@
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
           <span data-i18n="e2eeBadge">前端零知识加密</span>
         </span>
+        <button type="button" class="btn-ghost btn-sm room-switch" title="2D / 3D">3D</button>
         <button type="button" class="btn-ghost btn-sm" id="lockLangBtn" title="中文 / English">EN</button>
       </div>
 
@@ -176,6 +178,7 @@
             <span class="status-dot"></span>
             <span id="syncStatusText" data-i18n="syncWorkspace">工作区加密同步</span>
           </div>
+          <button type="button" class="btn-ghost btn-xs room-switch" title="2D / 3D">3D</button>
           <button type="button" class="btn-ghost btn-xs" id="langToggleBtn" title="中文 / English">EN</button>
         </div>
       </aside>

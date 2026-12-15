@@ -40,6 +40,20 @@ HUD_VARIANT=hud-light node tests/browser/hud_theme_browser_test.cjs
 
 只运行根目录的 `go test .` 不再包含 UI 约束测试；主程序的 Go 回归应运行 `go test ./...`，独立 SSH 工具还需按上述说明单独验证。
 
+### 方块村庄与已安装工具房间
+
+`TestWorldBrowser` 验证 WebGL 场景、资源交互、出图机和降级地图。`TestWorldRoomsBrowser` 另需构建三个 ZIP，在临时工作区中发布、安装并打开它们，不需要真实 SSH 账号或外部直播源。
+
+```sh
+export BOOKSTARK_WORLD_PACKAGES="$PWD/../artifacts/bookstark-3d-mode/packages"
+python3 tools/vault-2fa/build.py --output "$BOOKSTARK_WORLD_PACKAGES/vault"
+python3 tools/ssh-terminal/build.py --output "$BOOKSTARK_WORLD_PACKAGES/ssh"
+python3 tools/live-tv/build.py --output "$BOOKSTARK_WORLD_PACKAGES/tv"
+BOOKSTARK_BROWSER_TEST=1 go test -count=1 -v . -run '^TestWorld(Rooms)?Browser$'
+```
+
+可选：设置 `BOOKSTARK_WORLD_SHOTS` 为截图输出目录；设置 `BOOKSTARK_WORLD_HLS` 为本地 HLS 样片目录（`travel.m3u8` 引用同目录 `part0.ts` 等分片）以额外验证视频解码。未提供样片时仍测试频道、遥控器和节目单交互。
+
 ### 广场工具 AJAX 回归
 
 ```sh

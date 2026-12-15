@@ -5,7 +5,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const WEB_DIR = path.resolve(__dirname, '../../tools/live-tv/web');
-const OUT_DIR = path.resolve(__dirname, '../../../artifacts/live-tv/e2e');
+const OUT_DIR = process.env.LIVE_TV_SHOTS || path.resolve(__dirname, '../../../artifacts/live-tv/e2e');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -13,7 +13,8 @@ const MIME = {
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
-  '.png': 'image/png'
+  '.png': 'image/png',
+  '.webp': 'image/webp'
 };
 
 function startStaticServer() {
@@ -505,6 +506,80 @@ async function run() {
       await context.close();
     }
 
+    console.log('Testing the TV room with synthetic live frames...');
+    {
+      const {context,page,errors} = await createTestPage({width:1440,height:900});
+      page.setDefaultTimeout(6500);
+      const shot = async file => {
+        await page.mouse.move(0,0);
+        await page.waitForTimeout(170);
+        await page.screenshot({path:path.join(OUT_DIR, 'room-' + file + '.png'),scale:'css'});
+      };
+      const wall = () => page.evaluate(() => LiveTVWall.getState());
+      const first = (await wall()).slots[0].channelId;
+      const video = await page.locator('video').first().elementHandle();
+      await page.click('#btn-room');
+      await page.waitForSelector('html[data-voxel] #room-remote');
+      assert.equal(await video.evaluate(el=>el.isConnected && !el.paused), true);
+      const box = await page.locator('#video-stage').boundingBox();
+      assert.ok(Math.abs(box.width / box.height - 16 / 9) < .005);
+      assert.equal(await video.evaluate(el=>getComputedStyle(el).objectFit), 'contain');
+      assert.ok(await page.locator('#player-hud').evaluate(el=>el.scrollWidth <= el.clientWidth + 1));
+      await shot('01-set');
+      await page.click('#room-remote');
+      await page.click('#room-down');
+      const next = await page.getAttribute('.channel-row.cued','data-channel');
+      assert.notEqual(next, first);
+      assert.equal((await wall()).slots[0].channelId, first, 'Tuning alone must not request the next stream');
+      await shot('02-handset');
+      await page.click('#room-ok');
+      await page.waitForFunction(id=>LiveTVWall.getState().slots[0].channelId===id, next);
+      await page.click('#room-remote');
+      await page.click('#room-star');
+      assert.equal(await page.getAttribute('#btn-fav','aria-pressed'),'true');
+      await page.click('#room-louder');
+      await page.click('#room-mute');
+      assert.equal((await wall()).slots[0].muted,true);
+      await page.click('#room-louder');
+      assert.equal((await wall()).slots[0].muted,false);
+      await page.fill('#channel-search','No matches xyz');
+      assert.equal(await page.isDisabled('#room-ok'),true);
+      await page.fill('#channel-search','');
+      await page.keyboard.press('Escape');
+      await page.click('#room-guide');
+      await page.waitForSelector('#epg-body .epg-item.current');
+      await shot('03-paper');
+      await page.click('#btn-epg-close');
+      await page.keyboard.press('r');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Enter');
+      assert.equal((await wall()).slots[0].channelId, first);
+      await page.click('#room-globe');
+      await page.waitForSelector('#channel-list .empty-tip');
+      assert.equal(await page.isDisabled('#room-ok'),true);
+      await page.click('[data-scope=cctv]');
+      await page.click('#room-close');
+      await page.keyboard.press('4');
+      await page.waitForFunction(()=>LiveTVWall.getState().slots.every(s=>!s.paused));
+      await shot('04-wall');
+      await page.click('#btn-room');
+      assert.equal((await wall()).slots.length,4);
+      assert.equal(await page.isVisible('.topbar #desktop-scope-tabs'),true);
+      await page.click('#btn-room');
+      await page.keyboard.press('1');
+      for (const [width,height] of [[390,844],[320,568],[844,390],[1024,768]]) {
+        await page.setViewportSize({width,height});
+        await shot(String(width));
+        assert.ok(await page.locator('#player-hud').evaluate(el=>el.scrollWidth <= el.clientWidth + 1), 'Player controls fit ' + width);
+        assert.equal(await page.evaluate(()=>document.querySelector('.topbar').scrollWidth <= innerWidth),true);
+        await page.click('#room-remote');
+        await page.locator('#room-ok').scrollIntoViewIfNeeded();
+        await shot(width + '-remote');
+        await page.keyboard.press('Escape');
+      }
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
     console.log('ALL LIVE-TV MULTI-VIEW & PIP BROWSER TESTS PASSED!');
   } finally {
     await browser.close();

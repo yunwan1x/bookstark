@@ -62,6 +62,12 @@ type ToolPermissions struct {
 	PublicKeyGet     bool `json:"publickey_credentials_get,omitempty"`
 	PublicKeyCreate  bool `json:"publickey_credentials_create,omitempty"`
 }
+
+// ToolSpatial is an opt-in appearance hint, not an identity or a permission.
+type ToolSpatial struct {
+	Template string `json:"template"`
+}
+
 type ToolMetadata struct {
 	SourceKind   string          `json:"source_kind,omitempty"`
 	Entry        string          `json:"entry,omitempty"`
@@ -85,6 +91,7 @@ type ToolMetadata struct {
 	Status       string          `json:"status"`
 	Hash         string          `json:"hash"`
 	DataRoot     string          `json:"data_root,omitempty"`
+	Spatial      *ToolSpatial    `json:"spatial,omitempty"`
 }
 
 func initToolMarketTables() error {

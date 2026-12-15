@@ -321,6 +321,7 @@ body[data-local-state="locked"] > #bs-shell-gate { display:block; }
         <div id="user-menu-dropdown" class="hidden absolute right-0 top-full pt-1 z-50" role="menu">
             <div class="header-dropdown-panel">
                 <a href="/home" class="header-menu-item" role="menuitem"><i class="fa-solid fa-house menu-icon"></i>{{call .T "home.title"}}</a>
+                {{if not .OfflineShell}}<a href="/world" class="header-menu-item" role="menuitem"><i class="fa-solid fa-cube menu-icon" aria-hidden="true"></i>{{call .T "home.world"}}</a>{{end}}
                 {{if .IsAdmin}}<a href="/admin/tool-market" class="header-menu-item" role="menuitem"><i class="fa-solid fa-store menu-icon"></i>{{call .T "market.title"}}</a>{{end}}
                 {{if .IsAdmin}}<a href="/admin/system" class="header-menu-item" role="menuitem"><i class="fa-solid fa-gear menu-icon"></i>{{call .T "user.menu.system"}}</a>{{end}}
                 {{if .IsAdmin}}<a href="/admin/dashboard" class="header-menu-item" role="menuitem"><i class="fa-solid fa-chart-line menu-icon"></i>{{call .T "user.menu.dashboard"}}</a>{{end}}

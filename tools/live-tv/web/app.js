@@ -876,6 +876,7 @@
     const favBtn = $('btn-fav');
     favBtn.classList.toggle('active', fav);
     favBtn.setAttribute('aria-pressed', String(fav));
+    $('room-star').setAttribute('aria-pressed', String(fav));
     favBtn.querySelector('polygon').setAttribute('fill', fav ? 'currentColor' : 'none');
 
     if (ch.kind === 'world') {
@@ -1268,6 +1269,8 @@
     const video = slot?.video;
     const muted = !video || video.muted || video.volume === 0;
     $('volume-slider').value = muted ? '0' : String(video.volume);
+    $('room-mute').textContent = muted ? '已静音' : Math.round(video.volume * 100) + '%';
+    $('room-mute').setAttribute('aria-pressed', String(muted));
     const svg = $('icon-volume');
     if (muted) {
       svg.innerHTML = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6m0-6 6 6"/>';
@@ -1580,9 +1583,16 @@
     }
 
     body.replaceChildren(el('p', '正在加载节目单…', 'empty-tip'));
+    const day = state.epgDayOffset;
+    if (!day || body.dataset.channel !== ch.id) {
+      body.dataset.channel = ch.id;
+      $('stage-now-program').textContent = day ? '节目单' : '正在查询节目单…';
+      $('stage-next-program').textContent = '';
+    }
     try {
-      const items = await fetchEpg(ch.epgCode, state.epgDayOffset);
-      if (state.activeChannelId !== ch.id) return;
+      const items = await fetchEpg(ch.epgCode, day);
+      if (state.activeChannelId !== ch.id || state.epgDayOffset !== day) return;
+      if (!day) $('stage-now-program').textContent = '暂无节目单';
       if (!items || !items.length) {
         body.replaceChildren(el('p', '当天暂无节目单安排', 'empty-tip'));
         return;
@@ -1619,9 +1629,8 @@
       }
       if (activeRow) activeRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
     } catch {
-      if (state.activeChannelId !== ch.id) return;
-      $('stage-now-program').textContent = '节目单暂时无法读取（不影响直播观看）';
-      $('stage-next-program').textContent = '';
+      if (state.activeChannelId !== ch.id || state.epgDayOffset !== day) return;
+      if (!day) $('stage-now-program').textContent = '节目单暂时无法读取（不影响直播观看）';
       body.replaceChildren(el('p', '节目单暂时无法读取，请稍后重试', 'empty-tip'));
     }
   }
@@ -1724,7 +1733,11 @@
       if (state.favorites.has(ch.id)) right.appendChild(el('span', '★', 'star-mark'));
 
       btn.append(badge, info, right);
-      btn.onclick = () => selectChannel(ch.id, 0);
+      btn.dataset.channel = ch.id;
+      btn.onclick = () => {
+        if (isRoom()) roomPanel('');
+        selectChannel(ch.id, 0);
+      };
       host.appendChild(btn);
     }
 
@@ -1748,10 +1761,15 @@
     }
 
     $('channel-count-label').textContent = `共 ${items.length} 个频道`;
+    if (isRoom()) cueChannel(0);
   }
 
   function setScope(scope) {
     state.scope = scope;
+    if (isRoom()) {
+      cuedId = '';
+      $('room-globe').setAttribute('aria-expanded', String(scope === 'world' && $('view-watch').dataset.panel === 'channels'));
+    }
     document.querySelectorAll('#desktop-scope-tabs .scope-tab').forEach(b => {
       const on = b.dataset.scope === scope;
       b.classList.toggle('active', on);
@@ -2569,7 +2587,86 @@
   }
 
   /* ==================== EVENTS BINDING ==================== */
+  // Room controls point at this very player's slots and channel list. Do not
+  // reparent a playing video (which can reset HLS, PiP or the active stream).
+  const isRoom = () => document.documentElement.hasAttribute('data-voxel');
+  let cuedId = '';
+  function cueChannel(delta) {
+    const list = $('channel-list');
+    const rows = [...list.querySelectorAll('.channel-row')];
+    let index = rows.findIndex(row => row.dataset.channel === (cuedId || state.activeChannelId));
+    if (index < 0) index = rows.findIndex(row => row.classList.contains('active'));
+    const row = rows[index < 0 ? 0 : (index + delta + rows.length) % rows.length];
+    list.querySelector('.cued')?.classList.remove('cued');
+    cuedId = row?.dataset.channel || '';
+    $('room-cue').textContent = row ? row.querySelector('.ch-name').textContent : '暂无频道';
+    for (const key of ['room-ok','room-up','room-down']) $(key).disabled = !row;
+    if (!row || $('view-watch').dataset.panel !== 'channels') return;
+    row.classList.add('cued');
+    if (delta || !list.scrollTop) row.scrollIntoView({ block: 'nearest' });
+  }
+
+  function roomPanel(panel) {
+    $('view-watch').dataset.panel = panel;
+    $('room-remote').setAttribute('aria-expanded', String(panel === 'channels'));
+    $('room-globe').setAttribute('aria-expanded', String(panel === 'channels' && state.scope === 'world'));
+    $('room-guide').setAttribute('aria-expanded', String(panel === 'guide'));
+    cuedId = '';
+    if (panel === 'channels') cueChannel(0);
+    if (panel === 'guide') $('epg-body').querySelector('.current')?.scrollIntoView({block:'nearest'});
+  }
+
+  function setRoom(on) {
+    document.documentElement.toggleAttribute('data-voxel', on);
+    $('btn-room').textContent = on ? '2D' : '3D';
+    if (on) document.querySelector('.room-head').after($('desktop-scope-tabs'));
+    else document.querySelector('.topbar-right').before($('desktop-scope-tabs'));
+    roomPanel('');
+    resetHudHideTimer();
+  }
+
+  function bindRoom() {
+    setRoom(isRoom());
+    $('btn-room').onclick = () => setRoom(!isRoom());
+    $('room-remote').onclick = () => roomPanel($('view-watch').dataset.panel === 'channels' ? '' : 'channels');
+    $('room-guide').onclick = () => roomPanel($('view-watch').dataset.panel === 'guide' ? '' : 'guide');
+    $('room-close').onclick = () => roomPanel('');
+    $('room-globe').onclick = () => {
+      if ($('room-globe').getAttribute('aria-expanded') === 'true') return roomPanel('');
+      state.searchQuery = $('channel-search').value = $('mobile-channel-search').value = '';
+      setScope('world');
+      roomPanel('channels');
+    };
+    $('room-up').onclick = () => cueChannel(-1);
+    $('room-down').onclick = () => cueChannel(1);
+    $('room-ok').onclick = () => {
+      const selected = cuedId;
+      if (!selected) return;
+      roomPanel('');
+      if (selected !== state.activeChannelId) selectChannel(selected, 0);
+    };
+    $('room-mute').onclick = () => $('btn-mute').click();
+    $('room-star').onclick = () => $('btn-fav').click();
+    for (const [id, delta] of [['room-quieter', -.1], ['room-louder', .1]]) {
+      $(id).onclick = () => {
+        const slider = $('volume-slider');
+        slider.value = String(Number(slider.value) + delta);
+        slider.dispatchEvent(new Event('input'));
+      };
+    }
+    $('video-stage').addEventListener('dblclick', e => {
+      if (isRoom() && e.target.closest('.player-tile') && !e.target.closest('button,a,.tile-overlay')) $('btn-fullscreen').click();
+    });
+    $('video-stage').addEventListener('focusin', resetHudHideTimer);
+    window.addEventListener('pagehide', e => {
+      if (!isRoom()) return;
+      if (e.persisted) state.slots.forEach(s => s.video.pause());
+      else state.slots.forEach(destroySlot);
+    });
+  }
+
   function bindEvents() {
+    bindRoom();
     // Desktop scope tabs
     document.querySelectorAll('#desktop-scope-tabs .scope-tab').forEach(btn => {
       btn.onclick = () => setScope(btn.dataset.scope);
@@ -2639,7 +2736,7 @@
       $('btn-epg-toggle').setAttribute('aria-pressed', String(state.epgOpen));
     };
     $('btn-epg-toggle').onclick = toggleEpg;
-    $('btn-epg-close').onclick = toggleEpg;
+    $('btn-epg-close').onclick = () => isRoom() ? roomPanel('') : toggleEpg();
 
     $('btn-open-manage').onclick = () => openManage(state.scope === 'world' ? 'world' : 'domestic', state.activeChannelId);
     $('btn-sidebar-manage').onclick = () => openManage(state.scope === 'world' ? 'world' : 'domestic', state.activeChannelId);
@@ -2983,6 +3080,25 @@
     // Keyboard shortcuts
     document.addEventListener('keydown', e => {
       const tag = (e.target?.tagName || '').toLowerCase();
+      if (isRoom() && !state.manageOpen && !document.querySelector('dialog[open]')) {
+        const panel = $('view-watch').dataset.panel;
+        if (e.key === 'Escape' && panel) {
+          roomPanel('');
+          $(panel === 'guide' ? 'room-guide' : 'room-remote').focus();
+          return;
+        }
+        if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || ['input','textarea','select'].includes(tag)) return;
+        if (e.key.toLowerCase() === 'e') return $('room-guide').click();
+        if (e.key.toLowerCase() === 'r') return $('room-remote').click();
+        if (e.key.toLowerCase() === 't') return $('btn-fullscreen').click();
+        if (e.key === ' ' && tag === 'button') return;
+        if (panel === 'channels' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          e.preventDefault();
+          cueChannel(e.key === 'ArrowUp' ? -1 : 1);
+          $('room-ok').focus({preventScroll:true});
+          return;
+        }
+      }
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
       if (e.key === 'Escape') {

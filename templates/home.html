@@ -25,7 +25,9 @@
     <div class="home-stat" title="{{call .T "home.stats.week_hint"}}"><span><i class="fa-solid fa-chart-line" aria-hidden="true"></i>{{call .T "home.stats.week"}}</span><strong data-home-stat="created_this_week">—</strong></div>
   </section>
   <section class="home-recent" id="homeRecent" aria-labelledby="homeRecentTitle" aria-busy="true">
-    <div class="home-recent-heading"><h2 id="homeRecentTitle">{{call .T "home.recent.title"}}</h2><span class="home-date-hint">{{call .T "home.recent.sync"}}</span><button type="button" class="row-action" id="homeRecentClear" hidden aria-label="{{call .T "home.recent.clear"}}" title="{{call .T "home.recent.clear"}}"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>
+    <div class="home-recent-heading"><h2 id="homeRecentTitle">{{call .T "home.recent.title"}}</h2>
+      {{if not .OfflineShell}}<a class="home-world" href="/world"><i class="fa-solid fa-cube" aria-hidden="true"></i>{{call .T "home.world"}}</a>{{end}}
+      <span class="home-date-hint">{{call .T "home.recent.sync"}}</span><button type="button" class="row-action" id="homeRecentClear" hidden aria-label="{{call .T "home.recent.clear"}}" title="{{call .T "home.recent.clear"}}"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>
     <div id="homeRecentList" aria-live="polite"><div class="skeleton home-skeleton-line" aria-hidden="true"></div><div class="skeleton home-skeleton-line" aria-hidden="true"></div><div class="skeleton home-skeleton-line" aria-hidden="true"></div></div>
   </section>
   <section class="home-content-panel" aria-labelledby="homeContentTitle">

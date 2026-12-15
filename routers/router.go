@@ -332,6 +332,7 @@ func Setup() *gin.Engine {
 		auth.PUT("/api/tool-installs/:id/files/*filepath", controllers.ToolInstallFile)
 		// Pages
 		auth.GET("/home", controllers.PersonalHomePage)
+		auth.GET("/world", controllers.WorldPage)
 		auth.GET("/api/home", controllers.HomeSummary)
 		auth.DELETE("/api/home/recent", controllers.ClearHomeRecent)
 		auth.GET("/api/home/untagged", controllers.HomeUntagged)

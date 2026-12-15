@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,6 +15,7 @@ ROOT = HERE.parents[1]
 RUST_DIR = HERE / "rust-wasm"
 SHARED = {
     "static/webfonts/fa-solid-900.woff2": "fa-solid-900.woff2",
+    "static/webfonts/fa-regular-400.woff2": "fa-regular-400.woff2",
     "static/webfonts/font-awesome-license.txt": "LICENSE-font-awesome.txt",
     "static/js/utils.js": "utils.js",
     "static/js/bs-dialog.js": "bs-dialog.js",
@@ -99,6 +101,8 @@ def build(output):
         for source, name in SHARED.items():
             shutil.copy2(ROOT / source, dist / name)
         css = (ROOT / "static/css/font-awesome.min.css").read_text()
+        # The sandbox preloads every CSS URL, including unused font fallbacks.
+        css = re.sub(r',url\([^)]*\.ttf\) format\("truetype"\)', "", css)
         (dist / "font-awesome.css").write_text(css.replace("../webfonts/", "./"))
         base = (ROOT / "templates/base.html").read_text()
         dialog = base.split('{{define "dialog-styles"}}', 1)[1]

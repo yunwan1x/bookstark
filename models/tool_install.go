@@ -136,6 +136,22 @@ func toolNonce() (string, error) {
 }
 func toolRoot(instance string) string { return "/BookStark/tools/" + instance }
 
+func packageSpatial(data []byte, entry string) *ToolSpatial {
+	var manifest struct {
+		Entry   string      `json:"entry"`
+		Spatial ToolSpatial `json:"spatial"`
+	}
+	if len(data) > 16384 || json.Unmarshal(data, &manifest) != nil || manifest.Entry != entry {
+		return nil
+	}
+	switch manifest.Spatial.Template {
+	case "tv", "terminal", "vault", "room":
+		return &manifest.Spatial
+	default:
+		return nil
+	}
+}
+
 func SaveInstalledTool(member int64, t InstalledTool, expected, instance string) error {
 	return saveInstalledTool(member, t, expected, instance, false, t.Distribution == "files")
 }
@@ -188,9 +204,16 @@ func saveInstalledTool(member int64, t InstalledTool, expected, instance string,
 			_ = cleanupToolResources(member, t.ID)
 		}
 	}()
+	// Project only a known template from the installed archive into the list.
+	// Never trust a market row, title or icon to opt a tool in, and don't
+	// reopen a tool's HTML or data when someone browses the village.
+	t.Spatial = nil
 	names := make(map[string]bool, len(t.Resources))
 	for _, resource := range t.Resources {
 		names[resource.Name] = true
+		if t.Distribution == "files" && resource.Name == "tool.json" {
+			t.Spatial = packageSpatial(resource.Data, t.Entry)
+		}
 	}
 	entry, archive := t.Entry, ""
 	if t.Distribution == "files" {
