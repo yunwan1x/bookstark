@@ -70,11 +70,8 @@ mihomo/config.yaml
 # Optional local developer proxy configuration.
 tools/dev-proxy/mihomo/config.yaml
 
-# Wails desktop and Android build outputs
-/artifacts/bookstark-wails-*
-
-# Isolated native GUI validation evidence
-/artifacts/native-gui-redroid/
+# Local build artifacts and validation outputs
+/artifacts/
 
 # Workspace credential keys must remain outside source archives.
 *.tool-secrets.key
