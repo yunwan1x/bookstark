@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.166"
+VERSION = "3.138.168"
 
 
 def replace_once(content, before, after):
@@ -146,6 +146,140 @@ var G7=new yKe,K7,q7=new Map""")
         """))&&xV(a.material),
         t==='fanhua-stone:12893091'&&r.some(piece=>__mzFanhuaVisibleRimParts.has(piece))&&__mzFanhuaVisibleRimTone(a.material),
         t.startsWith(`qingcui-pool-green:`)""")
+
+def animate_mall_escalators(game):
+    # The only six escalators in the mall. B1 receives the detailed end bodies.
+    # Rendering only: original H5 and other connection/foot checks stay private.
+    for before, after in [
+        ('function se(e){let{bottom:[t,n],top:[,r],lower:i,upper:a}',
+         "\nconst cpEscalators=new Map(),cpEscMaterials=new WeakMap(),cpEscCount=42;\nfunction cpEscalatorPart(lane,kind,flow,x,y,z,w,h,d,tilt=0){\n  const part=r.clone().scale(w,h,d).rotateX(tilt).translate(x,y,z),pos=part.getAttribute('position');\n  const strip=new Float32Array(pos.count*2);\n  for(let j=0;j<pos.count;j++){\n    strip[j*2]=kind;\n    strip[j*2+1]=flow(pos.getY(j),pos.getZ(j));\n  }\n  part.setAttribute('cpEscPart',new F(strip,2));\n  if(!i.has(lane.mat))i.set(lane.mat,[]);\n  i.get(lane.mat).push(part);\n}\nfunction cpEscalator(link,mat){\n  const [x,z]=link.bottom,dz=link.top[1]-z,rise=(link.upper-link.lower)*I5;\n  const phase={value:0},run={value:new Zt(x,z,dz,rise)};\n  const lane={link,mat,phase,span:Math.hypot(dz,rise),dir:1,landing:null};\n  cpEscalators.set(link,lane);cpEscMaterials.set(mat,lane);\n  const standard=mat.onBeforeCompile,key=mat.customProgramCacheKey();\n  mat.customProgramCacheKey=()=>key+'|mall-escalator-1';\n  mat.onBeforeCompile=(shader,renderer)=>{\n    standard.call(mat,shader,renderer);\n    shader.uniforms.cpEscPhase=phase;shader.uniforms.cpEscRun=run;\n    const decl=`attribute vec2 cpEscPart;\nuniform float cpEscPhase;\nuniform vec4 cpEscRun;\nvarying vec4 cpEsc;\nvarying float cpEscFace;`;\n    shader.vertexShader=decl+'\\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\n      if(cpEscPart.x<.5){\n        // Identical pitch cells wrap without a missing tread at either landing.\n        float slip=(fract(cpEscPhase+.5)-.5)/42.;\n        transformed.z+=slip*cpEscRun.z;\n        transformed.y+=slip*cpEscRun.w;\n      }\n      cpEsc=vec4(position.x-cpEscRun.x,(transformed.z-cpEscRun.y)/cpEscRun.z,cpEscPart);\n      cpEscFace=normal.y;`);\n    shader.fragmentShader=`uniform float cpEscPhase;\nuniform vec4 cpEscRun;\nvarying vec4 cpEsc;\nvarying float cpEscFace;\n`+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>\n      {\n        float above=smoothstep(.58,.94,cpEscFace);\n        if(cpEsc.z<.5){\n          float cap=.205/abs(cpEscRun.z);\n          if(cpEsc.y<cap||cpEsc.y>1.-cap)discard;\n          float ribs=cpEsc.x*20.;\n          float furrow=1.-smoothstep(.08,.21+fwidth(ribs),abs(fract(ribs)-.5));\n          float fine=1.-smoothstep(.07,.25,fwidth(ribs));\n          diffuseColor.rgb*=1.+above*(.12-.31*furrow)*fine-(1.-above)*.08;\n          float edge=smoothstep(.827,.838,abs(cpEsc.x))*(1.-smoothstep(.867,.885,abs(cpEsc.x)));\n          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.43,.295,.066),edge*above*.83);\n        }else if(cpEsc.z<1.5){\n          float beltPoint=abs(fract(cpEsc.w-cpEscPhase)-.5);\n          float beltMark=(1.-smoothstep(.055,.18+fwidth(cpEsc.w),beltPoint))*\n                         (1.-smoothstep(.16,.40,fwidth(cpEsc.w)));\n          // Rubber has moving pressure/wear highlights, not a luminous arrow.\n          diffuseColor.rgb*=.92+.26*beltMark;\n        }else{\n          float rib=cpEsc.x*24.;\n          float grip=1.-smoothstep(.11,.32+fwidth(rib),abs(fract(rib)-.5));\n          float crossGrain=cpEsc.w*37.+cpEsc.x*sign(sin(cpEsc.x*43.))*11.;\n          float stipple=1.-smoothstep(.08,.27+fwidth(crossGrain),abs(fract(crossGrain)-.5));\n          float silver=.285-.092*grip*(1.-smoothstep(.09,.37,fwidth(rib)))+.023*stipple;\n          float seam=smoothstep(.286,.293,cpEsc.w)*(1.-smoothstep(.316,.327,cpEsc.w));\n          vec3 satin=vec3(silver*.92,silver,silver*1.06);\n          diffuseColor.rgb=mix(satin,vec3(.49,.327,.061),seam*above*.93);\n        }\n      }`);\n    // Three declares roughnessFactor after color_fragment. Keep the belt gloss\n    // adjustment after the stock roughness chunk; it must not precede it.\n    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\n        if(cpEsc.z>.5&&cpEsc.z<1.5){\n          float track=1.-smoothstep(.055,.18+fwidth(cpEsc.w),abs(fract(cpEsc.w-cpEscPhase)-.5));\n          roughnessFactor=mix(roughnessFactor,.45,track*.32);\n        }`);\n  };\n  return lane;\n}\nfunction cpEscalatorEnd(lane,x,y,z,outward,high){\n  // Steering curve is just a skin on each original handrail end; the run and\n  // original H5 trigger are untouched. Low-cost cubic sampled as short strips.\n  const tangent=(high?1:-1)*5.8/Math.abs(lane.link.top[1]-lane.link.bottom[1]);\n  const base=high?42:0,follow=high?1:-1;\n  for(const side of [-1,1]){\n    const rail=x+side*.96;\n    let a=[z,y+.96],dist=0;\n    for(let j=1;j<=10;j++){\n      const t=j/10,k=1-t;\n      const b=[z+outward*(3*k*k*t*.196+3*k*t*t*.313+t*t*t*.078),\n        y+.96+3*k*k*t*.196*tangent-3*k*t*t*.520-t*t*t*.667];\n      const dz=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dz,dy);\n      const centreZ=(a[0]+b[0])*.5,centreY=(a[1]+b[1])*.5,path=dist+length*.5;\n      const flow=(yy,zz)=>base+follow*(path+((zz-centreZ)*dz+(yy-centreY)*dy)/length)*42/lane.span;\n      cpEscalatorPart(lane,1,flow,rail,centreY,centreZ,.094,.071,length+.013,-Math.atan2(dy,dz));\n      dist+=length;a=b;\n    }\n    S(rail,y+.28,z+outward*.088,.152,.34,.36,c);\n  }\n  // A separate satin tread-to-floor insert over the stock stationary plate.\n  // Its innermost edge remains inside the existing .82 m landing plate.\n  const comb=(_y,zz)=>(zz-z)*-outward;\n  cpEscalatorPart(lane,2,comb,x,y+.0445,z,1.81,.005,.735);\n  for(let j=0;j<28;j++)\n    cpEscalatorPart(lane,2,comb,x+(j-13.5)*.0615,y+.0446,z-outward*.376,.027,.0052,.051);\n}\nfunction cpEscalatorTick(dt,floor,x,z,ride){\n  const step=Number.isFinite(dt)?Math.max(0,Math.min(.05,dt)):0;\n  for(const lane of cpEscalators.values()){\n    const e=lane.link;\n    const distance=p=>Math.hypot(x-p[0],z-p[1]);\n    if(ride?.connection===e){\n      lane.dir=ride.from===e.lower?1:-1;\n      lane.landing=lane.dir===1?e.upper:e.lower;\n    }else if(lane.landing!==null){\n      const pad=lane.landing===e.lower?e.bottom:e.top;\n      if(floor!==lane.landing||distance(pad)>3.9)lane.landing=null;\n    }\n    if(lane.landing===null&&ride?.connection!==e){\n      if(floor===e.lower&&distance(e.bottom)<3.9)lane.dir=1;\n      else if(floor===e.upper&&distance(e.top)<3.9)lane.dir=-1;\n    }\n    lane.phase.value=(lane.phase.value+lane.dir*.52*step*cpEscCount/lane.span)%1;\n  }\n}\nfunction se(e){let{bottom:[t,n],top:[,r],lower:i,upper:a}"),
+        ('const cpTreads=e===vyt,cpStep=cpTreads?l.clone():l;',
+         'const cpTreads=e===vyt,cpStep=l.clone();'),
+        ('cpHeight=position.y;',
+         'cpHeight=position.y;\n          if(cpEscPart.x>.5)cpRiser=-1.;'),
+        ('for(let e of[-1,1]){S(t+e*.96,d+.48,f,.039,.91,m,u,0,p),S(t+e*.96,d+.96,f,.094,.074,m,l,0,p);for(let[i,a]of[[n,o],[r,s]])S(t+e*.96,a+.41,i,.09,.82,.11,c)}for(let e=0;e<42;e++){let i=(e+.5)/42;S(t,It.lerp(o,s,i)+(cpTreads ? .052 : .08),It.lerp(n,r,i),1.78,cpTreads ? .16 : .104,Math.abs(r-n)/42,cpStep)}',
+         'const lane=cpEscalator(e,cpStep),showcase=e===H5;\n    for(const side of [-1,1]){\n      const x=t+side*.96;\n      if(showcase){\n        const panels=8;\n        for(let j=0;j<panels;j++){\n          const v=(j+.5)/panels;\n          S(x,It.lerp(o,s,v)+.54,It.lerp(n,r,v),.039,.72,m/panels-.010,u,0,p);\n        }\n        S(t+side*.981,d+.171,f,.105,.295,m,g,0,p);\n        S(t+side*.956,d+.305,f,.025,.028,m,c,0,p);\n      }else S(x,d+.48,f,.039,.91,m,u,0,p);\n      cpEscalatorPart(lane,1,(_y,z)=>(z-n)/(r-n)*cpEscCount,x,d+.96,f,.094,.074,m,p);\n      for(const [z,y] of [[n,o],[r,s]])S(x,y+.41,z,.09,.82,.11,c);\n    }\n    for(let j=0;j<cpEscCount;j++){\n      const v=(j+.5)/cpEscCount;\n      cpEscalatorPart(lane,0,()=>0,t,It.lerp(o,s,v)+(cpTreads?.052:.08),It.lerp(n,r,v),\n          1.78,cpTreads?.16:.104,Math.abs(r-n)/cpEscCount);\n    }\n    if(showcase){\n      const direction=Math.sign(r-n);\n      cpEscalatorEnd(lane,t,o,n,-direction,false);\n      cpEscalatorEnd(lane,t,s,r,direction,true);\n    }\n    '),
+        ('for(let[t,n]of i){let r=Ss(n);r&&e.add(new I(r,t));for(let e of n)e.dispose()}r.dispose();let le=Array.from({length:34}',
+         "for(let[t,n]of i){let r=Ss(n);\n    if(r){\n      const mesh=new I(r,t),lane=cpEscMaterials.get(t);\n      if(lane){\n        r.computeBoundingSphere();\n        r.boundingSphere.radius+=lane.span/cpEscCount*.5;\n        mesh.name='正大广场 · 扶梯运行带 '+W5[lane.link.lower]+'↔'+W5[lane.link.upper];\n      }\n      e.add(mesh);\n    }\n    for(let e of n)e.dispose()}r.dispose();let le=Array.from({length:34}"),
+        ('mallDetails.update(fe,t,ye);let groundGuest=0;',
+         'cpEscalatorTick(o,fe,pe,me,be);mallDetails.update(fe,t,ye);let groundGuest=0;'),
+    ]:
+        game = replace_once(game, before, after)
+    return game
+
+
+def automate_mall_escalator_boarding(game):
+    # Reuse the original mall F transport state. Checks apply only to the
+    # original public stair head, never to the independently modelled lift.
+    start = game.index("function wyt(){")
+    end = game.index("function Tyt(", start)
+    mall = game[start:end]
+    for before, after in [
+        ('ye=0,be,xe,Se,Ce;function we(e,n=!1){fe=e',
+         'ye=0,be,xe,Se,Ce,cpDepart;function we(e,n=!1){cpDepart=void 0,fe=e'),
+        ('function Ee(){de=!1,be=xe=void 0}',
+         'function Ee(){de=!1,be=xe=cpDepart=void 0}'),
+        ('function Ie(e,t){if(fe===6)return Se.clear(e,t,K5);if(Math.abs(e)>33.68||t<-75.68||t>(fe===-1?-13.32:-.25))return!1;let r=fe===1&&Math.abs(e)<=z5.halfLength&&Math.abs(t-z5.z)<=z5.halfWidth-K5;if(fe>0&&!r&&Math.hypot(e/(L5.rx+K5),(t-L5.z)/(L5.rz+K5))<1||fe===0&&t>-1&&Math.abs(e)>2.7)return!1;for(let n of U5){let{bottom:r,top:i,lower:a,upper:o}=n;if(fe===o){let{x:r,front:i,back:a}=G5(n);if(Math.abs(e-r)<1.56&&t>a-K5&&t<i+K5)return!1}if(fe===a&&Math.abs(e-r[0])<1.31&&t>Math.min(r[1],i[1])+.65&&t<Math.max(r[1],i[1])-.65)return!1}return(fe===-1?ue.barriers:n[fe]).every(([n,r,i,a])=>Math.abs(e-n)>i+K5||Math.abs(t-r)>a+K5)}',
+         r'''function Ie(e,t,floor=fe){if(floor===6)return Se.clear(e,t,K5);if(Math.abs(e)>33.68||t<-75.68||t>(floor===-1?-13.32:-.25))return!1;let r=floor===1&&Math.abs(e)<=z5.halfLength&&Math.abs(t-z5.z)<=z5.halfWidth-K5;if(floor>0&&!r&&Math.hypot(e/(L5.rx+K5),(t-L5.z)/(L5.rz+K5))<1||floor===0&&t>-1&&Math.abs(e)>2.7)return!1;for(let n of U5){let{bottom:r,top:i,lower:a,upper:o}=n;if(floor===o){let{x:r,front:i,back:a}=G5(n);if(Math.abs(e-r)<1.56&&t>a-K5&&t<i+K5)return!1}if(floor===a&&Math.abs(e-r[0])<1.31&&t>Math.min(r[1],i[1])+.65&&t<Math.max(r[1],i[1])-.65)return!1}return(floor===-1?ue.barriers:n[floor]).every(([n,r,i,a])=>Math.abs(e-n)>i+K5||Math.abs(t-r)>a+K5)}function cpTryEscalator(x0,z0,forward){
+  if(cpDepart&&(cpDepart.floor!==fe||Math.abs(pe-cpDepart.x)>1.05||(me-cpDepart.z)*cpDepart.out>1.13))cpDepart=void 0;
+  if(!forward||ve<=0||be||xe)return false;
+  for(const link of U5){
+    if(cpDepart?.link===link)continue;
+    const lower=fe===link.lower;
+    if(!lower&&fe!==link.upper)continue;
+    const from=lower?link.bottom:link.top,to=lower?link.top:link.bottom;
+    const run=to[1]-from[1],sign=Math.sign(run);
+    if(Math.cos(he)*sign<.89||Math.abs(x0-from[0])>.51||Math.abs(pe-from[0])>.51)continue;
+    const p=(z0-from[1])*sign,q=(me-from[1])*sign;
+    if(p>=.08||q<.08||q>.33||q-p<.002||!Ie(x0,z0)||!Ie(pe,me))continue;
+    const next=lower?link.upper:link.lower;
+    // Keep the original barriers and ensure the same off-center feet can actually dismount.
+    if(![0,.27,.54,.81,1.14].every(m=>Ie(pe,to[1]+sign*m,next)))continue;
+    const progress=q/Math.abs(run);
+    be={connection:link,from:fe,progress};
+    ve=0;
+    return (lower?link.lower+progress:link.upper-progress)*I5;
+  }
+  return false;
+}
+'''),
+        ('be.progress>=1&&(fe=i===n?r:n,be=void 0)',
+         'be.progress>=1&&(fe=i===n?r:n,cpDepart={link:be.connection,from:i,floor:fe,x:pe,z:me,out:Math.sign((i===n?1:-1)*(t[1]-e[1]))},be=void 0)'),
+        ('Ie(r,me)&&(pe=r),Ie(pe,a)&&(me=a),fe===6&&(c=It.damp(t.position.y-1.68,Se.levelAt(me),22,o))',
+         'const cpX=pe,cpZ=me;Ie(r,me)&&(pe=r),Ie(pe,a)&&(me=a);const cpHeight=cpTryEscalator(cpX,cpZ,n>0);if(cpHeight!==false)c=cpHeight;fe===6&&(c=It.damp(t.position.y-1.68,Se.levelAt(me),22,o))'),
+    ]:
+        mall = replace_once(mall, before, after)
+    return game[:start] + mall + game[end:]
+
+
+def synchronize_mall_escalator_speed(game):
+    # Share the escalator belt speed with walk-on passenger movement.
+    # Keep the original F quick ride and the separately modeled elevator.
+    start = game.index("function wyt(){")
+    end = game.index("function Tyt(", start)
+    mall = game[start:end]
+    for before, after in [
+        ('be={connection:link,from:fe,progress};',
+         'be={connection:link,from:fe,progress,beltTravelSeconds:Math.hypot(run,(link.upper-link.lower)*I5)/cpEscBeltMPS};'),
+        ('be.progress=Math.min(1,be.progress+o/6);',
+         'be.progress=Math.min(1,be.progress+o/(be.beltTravelSeconds??6));'),
+        ('cpEscMaterials=new WeakMap(),cpEscCount=42;',
+         'cpEscMaterials=new WeakMap(),cpEscCount=42,cpEscBeltMPS=.52;'),
+        ('lane.dir*.52*step*cpEscCount/lane.span',
+         'lane.dir*cpEscBeltMPS*step*cpEscCount/lane.span'),
+    ]:
+        mall = replace_once(mall, before, after)
+    return game[:start] + mall + game[end:]
+
+
+def refine_mall_upper_escalator_facade(game):
+    # Run after the shared visual/carry patches (version and notes are separate).
+    for before, after in [
+        ('const cpEscalators=new Map(),cpEscMaterials=new WeakMap(),cpEscCount=42,cpEscBeltMPS=.52;',
+         r'''const cpEscalators=new Map(),cpEscMaterials=new WeakMap(),cpEscCount=42,cpEscBeltMPS=.52;
+ // Opt in a tested, already-existing connection. "native-pad" keeps the
+ // specialist upper hall plate; "full" uses the new inlay only on plain plates.
+ const cpEscFacadeProfile=new Map([[H5,'full'],[vyt,'native-pad'],...yyt.map(link=>[link,'full'])]);'''),
+        ('function cpEscalatorEnd(lane,x,y,z,outward,high){',
+         'function cpEscalatorEnd(lane,x,y,z,outward,high,facade){'),
+        ('S(rail,y+.28,z+outward*.088,.152,.34,.36,c);',
+         "S(rail,y+.28,z+outward*.088,.152,.34,.36,facade==='native-pad'?g:c);"),
+        (r'''  // A separate satin tread-to-floor insert over the stock stationary plate.
+  // Its innermost edge remains inside the existing .82 m landing plate.''',
+         r'''  // The 1F–2F specialist landing already has satin texture and a yellow band.
+  // Its original single plane gets in-shader inner teeth; never a second surface.
+  if(facade==='native-pad')return;
+  // A separate satin tread-to-floor insert over the plain stationary plate.
+  // Its innermost edge remains inside the existing .82 m landing plate.'''),
+        ('const lane=cpEscalator(e,cpStep),showcase=e===H5;',
+         'const lane=cpEscalator(e,cpStep),showcase=cpEscFacadeProfile.get(e);'),
+        (r'''cpEscalatorEnd(lane,t,o,n,-direction,false);
+      cpEscalatorEnd(lane,t,s,r,direction,true);''',
+         r'''cpEscalatorEnd(lane,t,o,n,-direction,false,showcase);
+      cpEscalatorEnd(lane,t,s,r,direction,true,showcase);'''),
+        ("cpPad.customProgramCacheKey=()=>'cp-landing-v1';",
+         "cpPad.customProgramCacheKey=()=>showcase==='native-pad'?'cp-landing-v1|inner-teeth':'cp-landing-v1';"),
+        ('if(cpPadLocal.z>.99)diffuseColor.rgb=mix(diffuseColor.rgb*(1.+grain-.51*screw),vec3(.88,.5,.027),band);',
+         r'''if(cpPadLocal.z>.99)diffuseColor.rgb=mix(diffuseColor.rgb*(1.+grain-.51*screw),vec3(.88,.5,.027),band);
+          ${showcase==='native-pad'?`
+          // Inner throat q.y is negative at BOTH native caps; the outer
+          // yellow band is positive. Keep all existing satin/cross-plate work.
+          float infeed=smoothstep(.267,.287,-q.y)*(1.-smoothstep(.382,.408,-q.y));
+          float toothCoord=q.x/.0615;
+          float cut=1.-smoothstep(.083,.205+fwidth(toothCoord),abs(fract(toothCoord)-.5));
+          float toothAA=1.-smoothstep(.085,.33,fwidth(toothCoord));
+          if(cpPadLocal.z>.99)diffuseColor.rgb*=1.+infeed*toothAA*(1.-band)*(.065-.29*cut);
+          `:''}'''),
+    ]:
+        game = replace_once(game, before, after)
+    return game
+
+
+def expose_zhengda_upper_escalator_treads(game):
+    # Keep the original yyt shoulders and lower only the top of the center support.
+    return replace_once(game, '}else S(t,d,f,2.12,.32,m,g,0,p);const lane=cpEscalator(e,cpStep),showcase=cpEscFacadeProfile.get(e);',
+                        '}else if(yyt.includes(e)){\n      // Upper runs: recess only the existing steel core. The rim shoulders\n      // and the old underside stay put; the moving horizontal steps sit above it.\n      S(t,d-.105*Math.cos(p),f-.105*Math.sin(p),1.78,.11,m,g,0,p);\n      for(const side of [-1,1])S(t+side*.975,d,f,.17,.32,m,g,0,p);\n    }else S(t,d,f,2.12,.32,m,g,0,p);const lane=cpEscalator(e,cpStep),showcase=cpEscFacadeProfile.get(e);')
+
 
 def build_game():
     game = (PREVIOUS / "game.js").read_text()
@@ -1426,6 +1560,12 @@ varying float cpHeight;
     game = replace_once(game, 'ue.update(t,ye);for(let{person:', 'ue.update(t,ye);mallDetails.update(fe,t,ye);let groundGuest=0;for(let{person:')
     game = replace_once(game, 'let a=(ye*.022+i)%2,o=-12-Math.min(a,2-a)*54;',
         'if(!n){mallDetails.guest(groundGuest++,e,t,ye,i);continue;}let a=(ye*.022+i)%2,o=-12-Math.min(a,2-a)*54;')
+    # B1: the supermarket return approaches the H5 lower landing toward +Z.
+    # Face that approach only; 1F has its own down sign. Keep one mesh and original text/UV.
+    game = replace_once(game, 'f.position.set(r,i,a),e.add(f)}u(0,-.08,-44.5',
+                        'return f.position.set(r,i,a),e.add(f),f}u(0,-.08,-44.5')
+    game = replace_once(game, 'f(`返回一层`,`1F  ↑  扶梯`,-19,3.2,-32.4,4.6,`#705743`)',
+                        'f(`返回一层`,`1F  ↑  扶梯`,-19,3.2,-32.4,4.6,`#705743`).rotation.y=Math.PI')
     # B1: keep the name canvas; its dark fascia is batched by freshMarketCounters.
     game = replace_once(game,
         'u(-12,4.31,-42,10.1,.5,.61,C5),f(`永辉超市`,`B1 · FRESH MARKET`,-12,4.31,-41.66,8.6,`#b13429`)',
@@ -2464,6 +2604,11 @@ for(let e=-10;e<=10;e+=2.5){
     game = replace_once(game, 'E.fillText(`活力玩家`,253,254),E.fillText(`社交盒子`,253,292)',
         'E.fillText(`城市更新`,253,254),E.fillText(`方案模拟`,253,292)')
     game = fanhua_visible_rim_tone(game)
+    game = animate_mall_escalators(game)
+    game = automate_mall_escalator_boarding(game)
+    game = synchronize_mall_escalator_speed(game)
+    game = refine_mall_upper_escalator_facade(game)
+    game = expose_zhengda_upper_escalator_treads(game)
     game_file.write_text(game)
     if node := shutil.which("node"):
         subprocess.run([node, "--check", str(game_file)], check=True)
@@ -2807,7 +2952,7 @@ def write_manifest(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，从合肥西站东广场步行进站，也能在骆岗登机观景和驾驶客机。",
-        notes="依据公开照片，将欧风街礼堂前灰瓦楼原有两个外立面的二层窗改成拱窗，保留一楼、屋顶和通行。把欧风街 C01 东北临街的一段灰砖硬铺从泥地改回既有石砖，保留原边界、分缝和动线，内街暂不改。减弱明珠广场主池与长渠的大片水面高光，保留小水波、喷流与平面。移除误入明珠广场池心的一株树，保留周边植被；欧风街西入口原硬铺面改用既有石材，保持原圆环分缝和通行。保留明珠广场西石门两行原题字，微调显示抗锯齿以提高小尺寸辨认度，不复刻未核实字体。依据公开实景照片在明珠广场主池外围模拟浅暖色步道与放射铺装，原池水、长渠和玩家路线不变。参考明珠广场西石门公开照片，将原有步道和落脚平台改为沿门轴铺设的浅石材质，原横向分带、碰撞与通行保持。参考尚泽时代广场公开照片的材质，在石门路既有雨棚下细化固定玻璃、环境反光图案和石材分格，保留步道，不新增入口。按合肥银泰in77公开照片的材质关系，细化祁门路侧原导览牌后局部深玻璃、竖肋和檐带，保留原导览与通行。按安徽广电新中心公开外观资料，在既有主塔南弧补原创镂空饰面；保留北面玻璃和公共步道，不复刻实物文字。参照合肥体育中心综合体育馆公开赛场照片，给既有场边看台做暖红低区和蓝灰后区；不改坐席和训练。根据湖畔公开外观照片，调整合肥大剧院弧壳材料的分缝走向与疏密；不改建筑体量和玻璃。调整大剧院缓坡访客的回转路径，绕开落地花池，不改玩家路线。调整大剧院东侧现有步道牌至南木桥西端三岔口，按游戏步行方向分别提示观众入口、北桥和南桥；不改现实指引。按合肥经开山姆开业照片的雨棚风格，细化原南门底板分缝和暖白筒灯，不改步行和进店触发。把正大一楼原超市方向牌做成有金属背板和吊件的公共导视，保留原字、商铺、扶梯和通道。给正大B1鲜蔬区原有两张展示台补茶灰木托板，货箱落到台面，不改商品、互动和通行。修正正大B1鲜蔬区88盒误用意面包装的商品，换成净菜示意，保留原鲜果、货位、冷藏和通行。修正正大B1原切肉铺两座冷柜误用家电图案的货盒，以现有货位加封膜肉托和窄黑框玻璃，保留原通道和其余商品。用同商场历史实拍参考细化一楼原生活选物的玻璃首饰窗，加入窄铜边、浅木层格和灯线，不推定真实租户铺位。细化正大四楼既有两台静态展示卡丁车的轮胎、护边和座椅，保持原挡框和邻铺互动，外观为游戏示意。按永辉同店卖场的深框浅木与暖灯参考细化地下一层烘焙，校正玻璃框和麻薯试吃陈列，保留原交互。参考高德同名门面在四楼细化卡丁车入口牌与两悬屏，保留原通行；一楼两个原顾客改织物衣料及帆布包，未增加人群。正大一楼使用浅石、暖白涂料、木皮、拉丝金属专用贴图并露出暖灯槽，校正照地反亮。正大一楼首对门头与游戏店名统一；B1按公开照片改暗灰门楣、暖灯和木条饰面，保留原进出路线。合肥正大一楼按实拍细化暖白裙边、窄灯槽、保留原分缝的浅石铺面与运动和服饰橱窗，重排原有访客动线。时代天街北海路侧补浅石铺地、安澜府东庭加弧瓦、尚泽沿街玻璃雨棚加分肋，按公开照片和已有场景拟合。修复山姆与正大在同一局连续进入时室内标签图集填满导致无法进店，保留价签、包装、海报和导览材质分辨率。明珠广场西石门柱灯采用小花镂纹与暖灰灯片；佛掌路安澜府按公开展示区资料细化门廊材质，不改变原过街或入口。正大广场一楼展台改透明罩并修正访客绕滑梯的走位，保留店铺与室内通行。经开山姆既有入口按开业照片风格细化蓝檐与金属包边。参照公开老照片调整华地润园中庭石钵、花草和拼砖，改善佛掌路旧招遮挡，并补时代天街北海路侧立面细节。铺面与植栽位置为游戏拟合。细化合肥南站二层候车厅地面颗粒与柱面板缝，保留窗带和灯光倒影。调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。细化汇金附近游戏虚构餐厅「寻味烤肉」的木纹器皿柜、卡座和回收贴牌，保留原有入口及用餐互动；不代表真实门店布局。参考皖投置业公开设计效果图，在安澜府规划沙盘的原南侧窄商业体屋顶补局部绿色面；不代表已建实景，不改街区通行。",
+        notes="依据公开照片，将欧风街礼堂前灰瓦楼原有两个外立面的二层窗改成拱窗，保留一楼、屋顶和通行。把欧风街 C01 东北临街的一段灰砖硬铺从泥地改回既有石砖，保留原边界、分缝和动线，内街暂不改。减弱明珠广场主池与长渠的大片水面高光，保留小水波、喷流与平面。移除误入明珠广场池心的一株树，保留周边植被；欧风街西入口原硬铺面改用既有石材，保持原圆环分缝和通行。保留明珠广场西石门两行原题字，微调显示抗锯齿以提高小尺寸辨认度，不复刻未核实字体。依据公开实景照片在明珠广场主池外围模拟浅暖色步道与放射铺装，原池水、长渠和玩家路线不变。参考明珠广场西石门公开照片，将原有步道和落脚平台改为沿门轴铺设的浅石材质，原横向分带、碰撞与通行保持。参考尚泽时代广场公开照片的材质，在石门路既有雨棚下细化固定玻璃、环境反光图案和石材分格，保留步道，不新增入口。按合肥银泰in77公开照片的材质关系，细化祁门路侧原导览牌后局部深玻璃、竖肋和檐带，保留原导览与通行。按安徽广电新中心公开外观资料，在既有主塔南弧补原创镂空饰面；保留北面玻璃和公共步道，不复刻实物文字。参照合肥体育中心综合体育馆公开赛场照片，给既有场边看台做暖红低区和蓝灰后区；不改坐席和训练。根据湖畔公开外观照片，调整合肥大剧院弧壳材料的分缝走向与疏密；不改建筑体量和玻璃。调整大剧院缓坡访客的回转路径，绕开落地花池，不改玩家路线。调整大剧院东侧现有步道牌至南木桥西端三岔口，按游戏步行方向分别提示观众入口、北桥和南桥；不改现实指引。按合肥经开山姆开业照片的雨棚风格，细化原南门底板分缝和暖白筒灯，不改步行和进店触发。把正大一楼原超市方向牌做成有金属背板和吊件的公共导视，保留原字、商铺、扶梯和通道。给正大B1鲜蔬区原有两张展示台补茶灰木托板，货箱落到台面，不改商品、互动和通行。修正正大B1鲜蔬区88盒误用意面包装的商品，换成净菜示意，保留原鲜果、货位、冷藏和通行。修正正大B1原切肉铺两座冷柜误用家电图案的货盒，以现有货位加封膜肉托和窄黑框玻璃，保留原通道和其余商品。用同商场历史实拍参考细化一楼原生活选物的玻璃首饰窗，加入窄铜边、浅木层格和灯线，不推定真实租户铺位。细化正大四楼既有两台静态展示卡丁车的轮胎、护边和座椅，保持原挡框和邻铺互动，外观为游戏示意。按永辉同店卖场的深框浅木与暖灯参考细化地下一层烘焙，校正玻璃框和麻薯试吃陈列，保留原交互。参考高德同名门面在四楼细化卡丁车入口牌与两悬屏，保留原通行；一楼两个原顾客改织物衣料及帆布包，未增加人群。正大一楼使用浅石、暖白涂料、木皮、拉丝金属专用贴图并露出暖灯槽，校正照地反亮。正大一楼首对门头与游戏店名统一；B1按公开照片改暗灰门楣、暖灯和木条饰面，保留原进出路线。合肥正大一楼按实拍细化暖白裙边、窄灯槽、保留原分缝的浅石铺面与运动和服饰橱窗，重排原有访客动线。时代天街北海路侧补浅石铺地、安澜府东庭加弧瓦、尚泽沿街玻璃雨棚加分肋，按公开照片和已有场景拟合。修复山姆与正大在同一局连续进入时室内标签图集填满导致无法进店，保留价签、包装、海报和导览材质分辨率。明珠广场西石门柱灯采用小花镂纹与暖灰灯片；佛掌路安澜府按公开展示区资料细化门廊材质，不改变原过街或入口。正大广场一楼展台改透明罩并修正访客绕滑梯的走位，保留店铺与室内通行。经开山姆既有入口按开业照片风格细化蓝檐与金属包边。参照公开老照片调整华地润园中庭石钵、花草和拼砖，改善佛掌路旧招遮挡，并补时代天街北海路侧立面细节。铺面与植栽位置为游戏拟合。细化合肥南站二层候车厅地面颗粒与柱面板缝，保留窗带和灯光倒影。调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。细化汇金附近游戏虚构餐厅「寻味烤肉」的木纹器皿柜、卡座和回收贴牌，保留原有入口及用餐互动；不代表真实门店布局。参考皖投置业公开设计效果图，在安澜府规划沙盘的原南侧窄商业体屋顶补局部绿色面；不代表已建实景，不改街区通行。修正正大广场游戏内原 B1「返回一层」导视的朝向，使其面向超市返程步道。保留原扶梯、下行指引及通行，不代表真实商场导视。正大广场现有六段扶梯改用循环踏步、黑色扶手、分段玻璃和金属梳齿板；走上踏步后可自动随梯移动。保留原 F 快速乘梯、B1 导视和 7F 客梯，不把游戏布局冒称实测。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 
