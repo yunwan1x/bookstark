@@ -9,6 +9,8 @@ var ImagesPage = (function() {
     var currentData = [];
     var currentView = localStorage.getItem(IMAGES_KEY) || 'grid';
     var searchTimer = null;
+    var activeRequest = null;
+    var loadFailed = false;
     var totalItems = 0;
     var totalSize = 0;
 
@@ -21,11 +23,7 @@ var ImagesPage = (function() {
         setViewMode(currentView);
 
         document.getElementById('img-search').addEventListener('input', function() {
-            clearTimeout(searchTimer);
-            searchTimer = setTimeout(function() {
-                currentPage = 1;
-                loadImages(1);
-            }, 300);
+            loadImages(1, 300);
         });
 
         document.getElementById('view-grid').addEventListener('click', function() {
@@ -106,6 +104,7 @@ var ImagesPage = (function() {
         var content = document.getElementById('images-content');
         content.classList.add('select-mode');
         document.getElementById('btn-select-mode').classList.add('active');
+        document.getElementById('btn-select-mode').setAttribute('aria-pressed', 'true');
         document.getElementById('select-bar').classList.add('visible');
         updateSelectUI();
     }
@@ -116,6 +115,7 @@ var ImagesPage = (function() {
         var content = document.getElementById('images-content');
         content.classList.remove('select-mode');
         document.getElementById('btn-select-mode').classList.remove('active');
+        document.getElementById('btn-select-mode').setAttribute('aria-pressed', 'false');
         document.getElementById('select-bar').classList.remove('visible');
         // Remove selected class from all items
         var items = content.querySelectorAll('.selected');
@@ -228,18 +228,45 @@ var ImagesPage = (function() {
     }
 
     // === Load images ===
-    function loadImages(page) {
+    function loadImages(page, delay) {
+        // Invalidate at input time, not after the debounce: an old JSON body
+        // may still resolve while the latest search is waiting to start.
+        clearTimeout(searchTimer);
+        if (activeRequest && activeRequest.abort) activeRequest.abort();
+        if (!activeRequest) {
+            if (selectMode) exitSelectMode();
+            currentData = [];
+            loadFailed = false;
+            document.getElementById('img-stats').textContent = '';
+            document.getElementById('btn-select-mode').disabled = true;
+            document.getElementById('img-list').setAttribute('aria-busy', 'true');
+            renderLoadingSkeleton();
+        }
+        var request = activeRequest = typeof AbortController === 'function' ? new AbortController() : {};
         currentPage = page;
+        if (delay) {
+            searchTimer = setTimeout(function() { fetchImages(page, request); }, delay);
+        } else {
+            fetchImages(page, request);
+        }
+    }
+
+    function fetchImages(page, request) {
+        if (request !== activeRequest) return;
         var keyword = (document.getElementById('img-search').value || '').trim();
         var params = 'page=' + page + '&page_size=' + PAGE_SIZE;
         if (keyword) params += '&keyword=' + encodeURIComponent(keyword);
 
-        renderLoadingSkeleton();
-
-        csrfFetch('/api/uploads?' + params)
-            .then(function(r) { return r.json(); })
+        csrfFetch('/api/uploads?' + params, { signal: request.signal })
+            .then(function(r) {
+                if (request !== activeRequest) return;
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
             .then(function(res) {
-                currentData = res.data || [];
+                if (request !== activeRequest) return;
+                if (res.code !== 0 || !Array.isArray(res.data)) throw new Error('加载图片失败');
+                currentData = res.data;
                 totalItems = res.total || 0;
                 totalPages = res.total_pages || 1;
                 totalSize = 0;
@@ -247,17 +274,26 @@ var ImagesPage = (function() {
                     totalSize += currentData[i].file_size || 0;
                 }
                 updateStats(res.total || 0, res.total_size || 0);
-                // Exit select mode on reload
-                if (selectMode) exitSelectMode();
                 renderCurrentView();
                 renderPagination('img-pagination', currentPage, totalPages, function(p) {
                     loadImages(p);
                 }, { showCount: true, totalItems: totalItems });
             })
-            .catch(function(err) {
-                console.error('Failed to load images', err);
-                BSDialog.toast('加载图片失败', 'error');
-                renderCurrentView();
+            .catch(function() {
+                if (request !== activeRequest) return;
+                loadFailed = true;
+                BookStarkState.render(document.getElementById('img-list'), {
+                    type: 'error',
+                    title: window.__('image.toast.load_failed'),
+                    actionText: window.__('common.retry'),
+                    onAction: function() { loadImages(page); }
+                });
+            })
+            .finally(function() {
+                if (request !== activeRequest) return;
+                activeRequest = null;
+                document.getElementById('img-list').setAttribute('aria-busy', 'false');
+                document.getElementById('btn-select-mode').disabled = loadFailed || !currentData.length;
             });
     }
 
@@ -407,12 +443,15 @@ var ImagesPage = (function() {
         localStorage.setItem(IMAGES_KEY, mode);
         setViewMode(mode);
         if (selectMode) exitSelectMode();
-        renderCurrentView();
+        if (activeRequest) renderLoadingSkeleton();
+        else if (!loadFailed) renderCurrentView();
     }
 
     function setViewMode(mode) {
         var gridBtn = document.getElementById('view-grid');
         var listBtn = document.getElementById('view-list');
+        gridBtn.setAttribute('aria-pressed', String(mode === 'grid'));
+        listBtn.setAttribute('aria-pressed', String(mode === 'list'));
         if (mode === 'grid') {
             gridBtn.classList.add('active');
             listBtn.classList.remove('active');

@@ -582,14 +582,14 @@
                 </div>
             </div>
             <!-- Book: tabs -->
-            <div class="sidebar-tabs" role="tablist" aria-label="{{call .T "share_view.book.tab.tree"}}">
+            <div class="sidebar-tabs" role="tablist" data-panel-tabs aria-label="{{call .T "share_view.book.tab.tree"}}">
                 <button id="share-tab-tree" class="sidebar-tab active" type="button" role="tab"
-                        aria-selected="true" aria-controls="share-panel-tree"
+                        aria-selected="true" tabindex="0" aria-controls="share-panel-tree"
                         onclick="switchBookTab('tree')">
                     <i class="fa-solid fa-list-tree"></i> {{call .T "share_view.book.tab.tree"}}
                 </button>
                 <button id="share-tab-outline" class="sidebar-tab" type="button" role="tab" hidden
-                        aria-selected="false" aria-controls="share-panel-outline"
+                        aria-selected="false" tabindex="-1" aria-controls="share-panel-outline"
                         onclick="switchBookTab('outline')">
                     <i class="fa-solid fa-list-ul"></i> {{call .T "share_view.book.tab.outline"}}
                 </button>
@@ -619,14 +619,14 @@
             </div>
             {{else}}
             <!-- Tabs -->
-            <div class="sidebar-tabs" role="tablist" aria-label="{{call .T "share_view.tab.meta"}}">
+            <div class="sidebar-tabs" role="tablist" data-panel-tabs aria-label="{{call .T "share_view.tab.meta"}}">
                 <button id="share-tab-meta" class="sidebar-tab active" type="button" role="tab"
-                        aria-selected="true" aria-controls="share-panel-meta"
+                        aria-selected="true" tabindex="0" aria-controls="share-panel-meta"
                         onclick="switchShareTab('meta')">
                     <i class="fa-regular fa-rectangle-list"></i> {{call .T "share_view.tab.meta"}}
                 </button>
                 <button id="share-tab-outline" class="sidebar-tab" type="button" role="tab" hidden
-                        aria-selected="false" aria-controls="share-panel-outline"
+                        aria-selected="false" tabindex="-1" aria-controls="share-panel-outline"
                         onclick="switchShareTab('outline')">
                     <i class="fa-solid fa-list-ul"></i> {{call .T "share_view.tab.outline"}}
                 </button>
@@ -1038,6 +1038,20 @@
         } catch(e) {}
     }
 
+    // Transformed drawers and zero-width sidebars are still focusable without inert.
+    function syncShareSidebarFocus() {
+        var sidebar = document.getElementById('sidebar');
+        if (!sidebar) return;
+        var mobile = window.innerWidth <= 768;
+        var hidden = document.body.classList.contains('share-reader-fullscreen') ||
+            (mobile ? !sidebar.classList.contains('drawer-open') : sidebar.classList.contains('collapsed'));
+        if (hidden && sidebar.contains(document.activeElement)) {
+            var trigger = document.querySelector(mobile ? '.share-topbar .hamburger-btn' : '#share-expand-btn');
+            if (trigger) trigger.focus({preventScroll:true});
+        }
+        sidebar.inert = hidden;
+    }
+
     function setShareSidebarCollapsed(collapsed, persist) {
         var sb = document.getElementById('sidebar');
         var expandBtn = document.getElementById('share-expand-btn');
@@ -1050,6 +1064,7 @@
             sb.classList.remove('collapsed');
             if (expandBtn) expandBtn.classList.remove('visible');
         }
+        syncShareSidebarFocus();
         if (persist) writeShareLayoutState({ sidebarCollapsed: _sidebarCollapsed });
     }
 
@@ -1095,6 +1110,7 @@
         if (_shareReaderDocType !== 'markdown') return;
         closeMobileDrawer();
         document.body.classList.add('share-reader-fullscreen');
+        syncShareSidebarFocus();
         if (shareReaderExitHandle) shareReaderExitHandle.clamp();
         var btn = document.getElementById('share-reader-fullscreen-btn');
         if (btn) btn.setAttribute('aria-pressed', 'true');
@@ -1104,6 +1120,7 @@
     function exitShareReaderFullscreen() {
         if (isShareImmersiveArticle()) return;
         document.body.classList.remove('share-reader-fullscreen');
+        syncShareSidebarFocus();
         var btn = document.getElementById('share-reader-fullscreen-btn');
         if (btn) {
             btn.setAttribute('aria-pressed', 'false');
@@ -1115,6 +1132,8 @@
     document.addEventListener('keydown', function(ev) {
         if (ev.key === 'Escape' && document.body.classList.contains('share-reader-fullscreen')) {
             exitShareReaderFullscreen();
+        } else if (ev.key === 'Escape' && document.querySelector('#sidebar.drawer-open')) {
+            closeMobileDrawer();
         } else if (ev.key === 'Escape') {
             closeShareCommentsPanel();
         }
@@ -1138,6 +1157,7 @@
             sb.classList.add('drawer-open');
         }
         if (overlay) overlay.classList.add('active');
+        syncShareSidebarFocus();
     }
 
     function closeMobileDrawer() {
@@ -1145,6 +1165,7 @@
         var overlay = document.getElementById('drawerOverlay');
         if (sb) sb.classList.remove('drawer-open');
         if (overlay) overlay.classList.remove('active');
+        syncShareSidebarFocus();
     }
 
     window.addEventListener('resize', function() {
@@ -1154,6 +1175,8 @@
         } else if (window.innerWidth > 768) {
             closeMobileDrawer();
             setShareSidebarCollapsed(readShareLayoutState().sidebarCollapsed === true, false);
+        } else {
+            syncShareSidebarFocus();
         }
     });
 
@@ -1165,10 +1188,8 @@
         if (tab === 'outline' && !_shareOutlineAvailable) tab = 'meta';
         if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('shareTab', tab);
         var isMeta = (tab === 'meta');
-        document.getElementById('share-tab-meta').classList.toggle('active', isMeta);
-        document.getElementById('share-tab-outline').classList.toggle('active', !isMeta);
-        document.getElementById('share-tab-meta').setAttribute('aria-selected', isMeta ? 'true' : 'false');
-        document.getElementById('share-tab-outline').setAttribute('aria-selected', !isMeta ? 'true' : 'false');
+        BookStarkTabs.setSelected(document.getElementById('share-tab-meta'), isMeta);
+        BookStarkTabs.setSelected(document.getElementById('share-tab-outline'), !isMeta);
         document.getElementById('share-panel-meta').classList.toggle('active', isMeta);
         document.getElementById('share-panel-outline').classList.toggle('active', !isMeta);
     }
@@ -1178,10 +1199,8 @@
         if (tab === 'outline' && !_shareOutlineAvailable) tab = 'tree';
         if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('shareTab', tab);
         var isTree = (tab === 'tree');
-        document.getElementById('share-tab-tree').classList.toggle('active', isTree);
-        document.getElementById('share-tab-outline').classList.toggle('active', !isTree);
-        document.getElementById('share-tab-tree').setAttribute('aria-selected', isTree ? 'true' : 'false');
-        document.getElementById('share-tab-outline').setAttribute('aria-selected', !isTree ? 'true' : 'false');
+        BookStarkTabs.setSelected(document.getElementById('share-tab-tree'), isTree);
+        BookStarkTabs.setSelected(document.getElementById('share-tab-outline'), !isTree);
         document.getElementById('share-panel-tree').classList.toggle('active', isTree);
         document.getElementById('share-panel-outline').classList.toggle('active', !isTree);
     }
@@ -1202,11 +1221,17 @@
         _shareOutlineAvailable = _shareReaderDocType === 'markdown' && available;
         var tab = document.getElementById('share-tab-outline');
         var panel = document.getElementById('share-panel-outline');
+        var restoreFocus = !_shareOutlineAvailable && (document.activeElement === tab ||
+            (panel && panel.contains(document.activeElement)));
         if (tab) tab.hidden = !_shareOutlineAvailable;
         if (panel) panel.hidden = !_shareOutlineAvailable;
         if (!_shareOutlineAvailable) {
             if (shareType === 'book') switchBookTab('tree', {updateUrl:false});
             else switchShareTab('meta', {updateUrl:false});
+            if (restoreFocus) {
+                var fallback = document.getElementById(shareType === 'book' ? 'share-tab-tree' : 'share-tab-meta');
+                if (fallback) fallback.focus({preventScroll:true});
+            }
         }
     }
 
@@ -1218,9 +1243,9 @@
         if (exitButton) exitButton.hidden = _shareReaderDocType !== 'markdown';
         if (_shareTocObserver) { _shareTocObserver.disconnect(); _shareTocObserver = null; }
         _shareHeadings = [];
+        setShareOutlineAvailable(false);
         var outline = document.getElementById('outline-content');
         if (outline) outline.replaceChildren();
-        setShareOutlineAvailable(false);
         applyShareLayoutState();
     }
 

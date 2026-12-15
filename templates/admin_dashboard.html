@@ -38,7 +38,6 @@
     }
     @media (max-width: 640px) {
         .hide-mobile { display: none; }
-        .stat-value { font-size: 18px; }
         .stat-label { font-size: 11px; }
     }
     .stat-value {
@@ -63,7 +62,9 @@
         font-size: 15px;
         flex-shrink: 0;
     }
+    .dashboard-header { flex-wrap: wrap; gap: 8px; }
     .range-btn {
+        min-height: 36px;
         padding: 4px 12px;
         border-radius: 6px;
         font-size: 12px;
@@ -73,6 +74,13 @@
         background: var(--color-bg-card);
         color: var(--color-gray-500);
         transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    @media (max-width: 540px) {
+        .dashboard-ranges { flex: 1 0 100%; }
+        .range-btn { flex: 1; min-height: 44px; padding: 4px; }
+        .stats-grid { gap: 12px; }
+        .stat-value { font-size: 18px; overflow-wrap: anywhere; }
+        .stat-item { min-width: 0; }
     }
     .range-btn.active {
         background: var(--color-primary);
@@ -105,33 +113,39 @@
         <div class="px-4 sm:px-6 md:px-8 py-6">
             <div class="mx-auto" style="width:100%;max-width:720px;">
 
-                <div class="flex items-center justify-between mb-4">
+                <div class="dashboard-header flex items-center justify-between mb-4">
                     <h1 class="page-title">{{call .T "dashboard.page.title"}}</h1>
-                    <div class="flex gap-1" role="group" aria-label="{{call .T "dashboard.time_range"}}">
-                        <button class="range-btn" data-range="24h" onclick="switchRange('24h')">{{call .T "dashboard.range.24h"}}</button>
-                        <button class="range-btn active" data-range="7d" onclick="switchRange('7d')">{{call .T "dashboard.range.7d"}}</button>
-                        <button class="range-btn" data-range="30d" onclick="switchRange('30d')">{{call .T "dashboard.range.30d"}}</button>
-                        <button class="range-btn" data-range="90d" onclick="switchRange('90d')">{{call .T "dashboard.range.90d"}}</button>
+                    <div class="dashboard-ranges flex gap-1" role="group" aria-label="{{call .T "dashboard.time_range"}}">
+                        <button class="range-btn" type="button" aria-pressed="false" data-range="24h" onclick="switchRange('24h')">{{call .T "dashboard.range.24h"}}</button>
+                        <button class="range-btn active" type="button" aria-pressed="true" data-range="7d" onclick="switchRange('7d')">{{call .T "dashboard.range.7d"}}</button>
+                        <button class="range-btn" type="button" aria-pressed="false" data-range="30d" onclick="switchRange('30d')">{{call .T "dashboard.range.30d"}}</button>
+                        <button class="range-btn" type="button" aria-pressed="false" data-range="90d" onclick="switchRange('90d')">{{call .T "dashboard.range.90d"}}</button>
                     </div>
                 </div>
 
-                <div class="stat-card mb-4">
-                    <div class="stats-grid">
-                        <div class="stat-item">
-                            <i class="fa-solid fa-eye" style="color:var(--color-primary);font-size:14px;flex-shrink:0;"></i>
-                            <div><div class="stat-value" id="stat-total">-</div><div class="stat-label">{{call .T "dashboard.stat.total"}}</div></div>
-                        </div>
-                        <div class="stat-item">
-                            <i class="fa-solid fa-globe" style="color:var(--color-indigo);font-size:14px;flex-shrink:0;"></i>
-                            <div><div class="stat-value" id="stat-ips">-</div><div class="stat-label">{{call .T "dashboard.stat.unique_ips"}}</div></div>
+                <div id="dashboard-range-error" class="mb-4" role="alert" hidden>
+                    {{call .T "dashboard.log.load_fail"}}
+                    <button type="button" class="bs-btn bs-btn-cancel" onclick="switchRange(currentRange)">{{call .T "common.retry"}}</button>
+                </div>
+                <div id="dashboard-range-results" aria-busy="true">
+                    <div class="stat-card mb-4">
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <i class="fa-solid fa-eye" style="color:var(--color-primary);font-size:14px;flex-shrink:0;"></i>
+                                <div><div class="stat-value" id="stat-total">-</div><div class="stat-label">{{call .T "dashboard.stat.total"}}</div></div>
+                            </div>
+                            <div class="stat-item">
+                                <i class="fa-solid fa-globe" style="color:var(--color-indigo);font-size:14px;flex-shrink:0;"></i>
+                                <div><div class="stat-value" id="stat-ips">-</div><div class="stat-label">{{call .T "dashboard.stat.unique_ips"}}</div></div>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div class="stat-card mb-4" style="padding:20px">
-                    <div class="text-sm font-semibold text-slate-700 mb-3">{{call .T "dashboard.chart.trend"}}</div>
-                    <div style="position:relative;height:220px;">
-                        <canvas id="trendChart"></canvas>
+                    <div class="stat-card mb-4" style="padding:20px">
+                        <div class="text-sm font-semibold text-slate-700 mb-3">{{call .T "dashboard.chart.trend"}}</div>
+                        <div style="position:relative;height:220px;">
+                            <canvas id="trendChart" role="img" aria-label="{{call .T "dashboard.chart.trend"}}"></canvas>
+                        </div>
                     </div>
                 </div>
 
@@ -160,37 +174,63 @@
     </main>
     {{template "footer" .}}
     <script>
-    var currentRange = '7d';
+    var currentRange = '';
+    var rangeRequest = null;
+    var lastRangeUpdate = 0;
     var logPage = 1;
     var logTotalPages = 1;
     var logTotal = 0;
     var trendChart = null;
     var trendChartData = [];
 
-    function switchRange(range) {
+    async function switchRange(range) {
+        var error = document.getElementById('dashboard-range-error');
+        // Coalesce repeated activation without preventing a later manual refresh.
+        if (range === currentRange && (rangeRequest || (error.hidden && Date.now() - lastRangeUpdate < 3000))) return;
         currentRange = range;
+        if (rangeRequest) rangeRequest.abort();
+        var request = new AbortController();
+        rangeRequest = request;
+        var results = document.getElementById('dashboard-range-results');
+        error.hidden = true;
+        results.setAttribute('aria-busy', 'true');
         document.querySelectorAll('.range-btn').forEach(function(btn) {
-            btn.classList.toggle('active', btn.dataset.range === range);
+            var selected = btn.dataset.range === range;
+            btn.classList.toggle('active', selected);
+            btn.setAttribute('aria-pressed', String(selected));
         });
-        loadStats();
-        loadTrend();
-    }
-
-    function loadStats() {
-        csrfFetch('/api/admin/dashboard/stats?range=' + currentRange).then(function(r) { return r.json(); }).then(function(d) {
-            if (d.code !== undefined && d.code !== 0) return;
-            var s = d.data || {};
-            document.getElementById('stat-total').textContent = s.total_visits || 0;
-            document.getElementById('stat-ips').textContent = s.unique_ips || 0;
-        }).catch(function() {});
-    }
-
-    function loadTrend() {
-        csrfFetch('/api/admin/dashboard/trend?range=' + currentRange).then(function(r) { return r.json(); }).then(function(d) {
-            if (d.code !== undefined && d.code !== 0) return;
-            trendChartData = d.data || [];
+        var total = document.getElementById('stat-total');
+        var ips = document.getElementById('stat-ips');
+        total.textContent = ips.textContent = '–';
+        var canvas = document.getElementById('trendChart');
+        canvas.style.visibility = 'hidden';
+        async function read(endpoint) {
+            var response = await csrfFetch('/api/admin/dashboard/' + endpoint + '?range=' + range, {signal: request.signal});
+            if (!response.ok) throw Error('dashboard');
+            var body = await response.json();
+            if (body.code !== 0) throw Error('dashboard');
+            return body.data;
+        }
+        try {
+            var pair = await Promise.all([read('stats'), read('trend')]);
+            if (rangeRequest !== request) return;
+            var stats = pair[0];
+            trendChartData = pair[1] || [];
             renderChart(trendChartData);
-        }).catch(function() {});
+            total.textContent = stats.total_visits || 0;
+            ips.textContent = stats.unique_ips || 0;
+            canvas.style.visibility = '';
+            lastRangeUpdate = Date.now();
+        } catch (_) {
+            if (rangeRequest !== request) return;
+            request.abort();
+            error.hidden = false;
+        } finally {
+            if (rangeRequest === request) {
+                rangeRequest = null;
+                results.setAttribute('aria-busy', 'false');
+            }
+        }
     }
 
     function renderChart(points) {
@@ -338,8 +378,7 @@
         });
     }
 
-    loadStats();
-    loadTrend();
+    switchRange('7d');
     loadLogs();
     </script>
 </body>

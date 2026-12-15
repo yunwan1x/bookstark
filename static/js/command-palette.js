@@ -8,7 +8,8 @@
     query: '',
     items: [],
     searchTimer: null,
-    abort: null
+    abort: null,
+    opener: null
   };
 
   function t(key, fallback) {
@@ -94,17 +95,34 @@
     overlay.id = 'cmdkOverlay';
     overlay.className = 'cmdk-overlay';
     overlay.innerHTML =
-      '<div class="cmdk-panel" role="dialog" aria-modal="true" aria-label="Command palette">' +
+      '<div class="cmdk-panel" role="dialog" aria-modal="true" aria-label="' + escHtml(t('header.cmdk.hint', '快捷操作')) + '">' +
       '  <div class="cmdk-search">' +
       '    <i class="fa-solid fa-magnifying-glass"></i>' +
-      '    <input id="cmdkInput" class="cmdk-input" type="search" autocomplete="off" placeholder="搜索或输入命令">' +
-      '    <span class="cmdk-kbd">Esc</span>' +
+      '    <input id="cmdkInput" class="cmdk-input" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cmdkResults" aria-label="' + escHtml(t('header.cmdk.hint', '快捷操作')) + '" placeholder="' + escHtml(t('search.placeholder', '搜索或输入命令')) + '">' +
+      '    <span class="cmdk-kbd" aria-hidden="true">Esc</span>' +
       '  </div>' +
-      '  <div id="cmdkResults" class="cmdk-results" role="listbox"></div>' +
+      '  <div id="cmdkResults" class="cmdk-results" role="listbox" aria-label="' + escHtml(t('header.cmdk.hint', '快捷操作')) + '"></div>' +
+      '  <div id="cmdkStatus" class="cmdk-empty" role="status" hidden></div>' +
       '</div>';
     document.body.appendChild(overlay);
     overlay.addEventListener('click', function(e) {
-      if (e.target === overlay) close();
+      if (e.target === overlay) {
+        close();
+        return;
+      }
+      var option = e.target.closest('.cmdk-item');
+      if (!option) return;
+      state.active = Number(option.getAttribute('data-idx'));
+      runActive();
+    });
+    overlay.addEventListener('mouseover', function(e) {
+      var option = e.target.closest('.cmdk-item');
+      if (!option || option.contains(e.relatedTarget)) return;
+      var index = Number(option.getAttribute('data-idx'));
+      if (index !== state.active) {
+        state.active = index;
+        syncActiveItem(false);
+      }
     });
     var input = overlay.querySelector('#cmdkInput');
     input.addEventListener('input', function() {
@@ -114,11 +132,16 @@
       scheduleRemoteSearch();
     });
     input.addEventListener('keydown', onKeydown);
+    // Options use aria-activedescendant; don't move focus off the input on click.
+    overlay.addEventListener('mousedown', function(e) {
+      if (e.target.closest('.cmdk-item')) e.preventDefault();
+    });
     return overlay;
   }
 
   function open(seed) {
     var overlay = ensureDOM();
+    if (!state.open) state.opener = document.activeElement;
     state.open = true;
     state.query = seed || '';
     state.active = 0;
@@ -128,24 +151,32 @@
     input.value = state.query;
     renderLocal();
     scheduleRemoteSearch();
-    setTimeout(function() {
-      input.focus();
-      input.select();
-    }, 0);
+    input.setAttribute('aria-expanded', 'true');
+    input.focus({ preventScroll: true });
+    input.select();
   }
 
   function close() {
     var overlay = document.getElementById('cmdkOverlay');
-    if (!overlay) return;
+    if (!overlay || !state.open) return;
+    overlay.querySelector('#cmdkInput').setAttribute('aria-expanded', 'false');
     overlay.classList.remove('active');
     document.body.classList.remove('cmdk-open');
     state.open = false;
-    clearTimeout(state.searchTimer);
-    if (state.abort) state.abort.abort();
+    cancelRemoteSearch();
+    var opener = state.opener;
+    state.opener = null;
+    if (opener && opener.isConnected && typeof opener.focus === 'function') {
+      opener.focus({ preventScroll: true });
+    }
   }
 
   function onKeydown(e) {
-    if (e.key === 'Escape') {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Tab') {
+      // The editable combobox is the modal's only tab stop.
+      e.preventDefault();
+    } else if (e.key === 'Escape') {
       e.preventDefault();
       close();
     } else if (e.key === 'ArrowDown') {
@@ -177,7 +208,7 @@
     syncActiveItem();
   }
 
-  function syncActiveItem() {
+  function syncActiveItem(scroll) {
     var box = document.getElementById('cmdkResults');
     if (!box) return;
     box.querySelectorAll('.cmdk-item').forEach(function(btn) {
@@ -187,7 +218,13 @@
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     var activeEl = box.querySelector('.cmdk-item.active');
-    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+    var input = document.getElementById('cmdkInput');
+    if (activeEl) {
+      input.setAttribute('aria-activedescendant', activeEl.id);
+      if (scroll !== false) activeEl.scrollIntoView({ block: 'nearest' });
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   }
 
   function renderLocal(extraItems) {
@@ -203,57 +240,64 @@
   function renderItems() {
     var box = document.getElementById('cmdkResults');
     if (!box) return;
+    var status = document.getElementById('cmdkStatus');
+    status.hidden = state.items.length > 0;
+    status.textContent = status.hidden ? '' : t('search.empty.category', '没有匹配结果');
+    box.hidden = !status.hidden;
     if (!state.items.length) {
-      box.innerHTML = '<div class="cmdk-empty">没有匹配结果</div>';
+      box.innerHTML = '';
+      syncActiveItem();
       return;
     }
+    state.active = Math.min(state.active, state.items.length - 1);
     var html = '';
     var lastKind = '';
     state.items.forEach(function(item, idx) {
       if (item.kind !== lastKind) {
         lastKind = item.kind;
-        html += '<div class="cmdk-section">' + (item.kind === 'result' ? '内容' : '命令') + '</div>';
+        html += '<div class="cmdk-section" aria-hidden="true">' + (item.kind === 'result' ? '内容' : '命令') + '</div>';
       }
-      html += '<button type="button" class="cmdk-item' + (idx === state.active ? ' active' : '') + '" data-idx="' + idx + '" role="option" aria-selected="' + (idx === state.active ? 'true' : 'false') + '">' +
+      html += '<button type="button" class="cmdk-item' + (idx === state.active ? ' active' : '') + '" id="cmdkItem' + idx + '" tabindex="-1" data-idx="' + idx + '" role="option" aria-selected="' + (idx === state.active ? 'true' : 'false') + '">' +
         '<span class="cmdk-icon">' + icon(item.icon || 'fa-circle') + '</span>' +
         '<span><span class="cmdk-title">' + escHtml(item.title || '') + '</span><span class="cmdk-subtitle">' + escHtml(item.subtitle || '') + '</span></span>' +
         '<span class="cmdk-type">' + escHtml(item.type || '') + '</span>' +
       '</button>';
     });
     box.innerHTML = html;
-    box.querySelectorAll('.cmdk-item').forEach(function(btn) {
-      btn.addEventListener('mouseenter', function() {
-        state.active = parseInt(btn.getAttribute('data-idx'), 10) || 0;
-        syncActiveItem();
-      });
-      btn.addEventListener('click', function() {
-        state.active = parseInt(btn.getAttribute('data-idx'), 10) || 0;
-        runActive();
-      });
-    });
     syncActiveItem();
   }
 
-  function scheduleRemoteSearch() {
+  function cancelRemoteSearch() {
     clearTimeout(state.searchTimer);
-    if (!isAuthed() || state.query.length < 2) return;
-    state.searchTimer = setTimeout(fetchRemoteResults, 220);
+    if (state.abort) state.abort.abort();
+    state.abort = null;
   }
 
-  function fetchRemoteResults() {
-    if (state.abort) state.abort.abort();
-    state.abort = new AbortController();
-    fetch('/api/search?q=' + encodeURIComponent(state.query), {
+  function scheduleRemoteSearch() {
+    cancelRemoteSearch();
+    if (!isAuthed() || state.query.length < 2) return;
+    var query = state.query;
+    state.searchTimer = setTimeout(function() { fetchRemoteResults(query); }, 220);
+  }
+
+  function fetchRemoteResults(query) {
+    if (!state.open || state.query !== query) return;
+    var controller = new AbortController();
+    state.abort = controller;
+    function current() {
+      return state.open && state.query === query && state.abort === controller;
+    }
+    fetch('/api/search?q=' + encodeURIComponent(query), {
       credentials: 'same-origin',
-      signal: state.abort.signal
+      signal: controller.signal
     }).then(function(res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     }).then(function(json) {
-      var data = json.data || json;
-      renderLocal(searchDataToItems(data).slice(0, 10));
+      if (!current()) return;
+      renderLocal(searchDataToItems(json.data || json).slice(0, 10));
     }).catch(function(err) {
-      if (err.name !== 'AbortError') renderLocal();
+      if (current() && err.name !== 'AbortError') renderLocal();
     });
   }
 
@@ -297,7 +341,7 @@
   function runActive() {
     var item = state.items[state.active];
     if (!item) {
-      runGlobalSearch();
+      if (isAuthed()) runGlobalSearch();
       return;
     }
     close();

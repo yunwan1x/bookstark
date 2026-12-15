@@ -1,8 +1,6 @@
 package controllers
 
 import (
-	"encoding/json"
-	"html/template"
 	"log"
 	"net/http"
 	"strconv"
@@ -40,7 +38,6 @@ func ShareViewPage(c *gin.Context) {
 
 	lang := middleware.GetLang(c)
 	t := i18n.MakeT(lang)
-	bundleJSON, _ := json.Marshal(i18n.JSBundle(lang))
 
 	c.HTML(http.StatusOK, "share_view.html", gin.H{
 		"Share":                 detail,
@@ -50,7 +47,7 @@ func ShareViewPage(c *gin.Context) {
 		"Account":               middleware.GetAccount(c),
 		"Lang":                  lang,
 		"T":                     t,
-		"JSBundle":              template.JS(bundleJSON),
+		"JSBundle":              i18n.TemplateBundle(lang),
 		"ShareCommentsEnabled":  models.ShareCommentsEnabled(),
 		"ShareCommentMaxLength": models.ShareCommentMaxLength(),
 		"SaveInterval":          models.GetSettingWithDefault("save_interval", "30"),

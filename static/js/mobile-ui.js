@@ -28,10 +28,13 @@
     });
   }
 
+  var lastViewportHeight = 0;
+
   function syncVisualViewportHeight() {
     var vv = window.visualViewport;
     var height = vv && vv.height ? vv.height : window.innerHeight;
-    if (!height) return;
+    if (!height || height === lastViewportHeight) return;
+    lastViewportHeight = height;
     document.documentElement.style.setProperty('--bs-vvh', height + 'px');
   }
 

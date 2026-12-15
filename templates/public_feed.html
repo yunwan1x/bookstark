@@ -118,15 +118,7 @@
   </article>{{else}}{{template "public-feed-empty" .}}{{end}}
   {{end}}
   </div>
-  {{if or .PrevURL .NextURL}}
-  <nav class="bs-pager public-pagination" aria-label="{{call .T "public.pagination"}}">
-   {{if .PrevURL}}<a class="page-btn" href="{{.PrevURL}}" rel="prev" aria-label="{{call .T "public.prev"}}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>
-   {{else}}<span class="page-btn" aria-disabled="true" aria-hidden="true"><i class="fa-solid fa-chevron-left"></i></span>{{end}}
-   <span class="page-btn" aria-current="page">{{.Page}}</span>
-   {{if .NextURL}}<a class="page-btn" href="{{.NextURL}}" rel="next" aria-label="{{call .T "public.next"}}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
-   {{else}}<span class="page-btn" aria-disabled="true" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>{{end}}
-  </nav>
-  {{end}}
+  {{template "public-list-pager" .}}
  </section>
  </div>
 {{end}}
@@ -159,4 +151,16 @@
  <button class="row-action" type="button" onclick="switchLang('{{if eq .Lang "zh"}}en{{else}}zh{{end}}')" aria-label="{{if eq .Lang "zh"}}Switch to English{{else}}切换为中文{{end}}"><i class="fa-solid fa-globe" aria-hidden="true"></i> {{if eq .Lang "zh"}}EN{{else}}中文{{end}}</button>
  <a class="header-login-link public-login" href="{{.LoginURL}}">{{call .T "public.login"}}</a>
 </div></header>{{end}}
+{{end}}
+
+{{define "public-list-pager"}}
+  {{if or .PrevURL .NextURL}}
+  <nav class="bs-pager public-pagination" aria-label="{{call .T "public.pagination"}}">
+   {{if .PrevURL}}<a class="page-btn" href="{{.PrevURL}}" rel="prev" aria-label="{{call .T "public.prev"}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+   {{else}}<span class="page-btn" aria-disabled="true" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>{{end}}
+   <span class="page-btn" aria-current="page">{{.Page}}</span>
+   {{if .NextURL}}<a class="page-btn" href="{{.NextURL}}" rel="next" aria-label="{{call .T "public.next"}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+   {{else}}<span class="page-btn" aria-disabled="true" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>{{end}}
+  </nav>
+  {{end}}
 {{end}}

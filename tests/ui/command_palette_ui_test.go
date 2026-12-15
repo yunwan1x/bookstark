@@ -41,15 +41,19 @@ func TestCommandPaletteHasCoreActionsAndSearchMappings(t *testing.T) {
 		"b.identify || b.book_identify",
 		"l.name || l.label_name",
 		"clearTimeout(state.searchTimer)",
-		"function syncActiveItem()",
-		"btn.addEventListener('mouseenter'",
+		"function syncActiveItem(",
+		"overlay.addEventListener('mouseover'",
+		"syncActiveItem(false)",
+		"aria-activedescendant",
+		"state.abort === controller",
 	} {
 		if !strings.Contains(text, required) {
 			t.Fatalf("command palette missing %q", required)
 		}
 	}
-	if strings.Contains(text, "btn.addEventListener('mouseenter', function() {\n        state.active = parseInt(btn.getAttribute('data-idx'), 10) || 0;\n        renderItems();") {
-		t.Fatalf("command palette hover should not rerender the list before click fires")
+	hover := strings.SplitN(strings.SplitN(text, "overlay.addEventListener('mouseover'", 2)[1], "input.addEventListener", 2)[0]
+	if strings.Contains(hover, "renderItems(") || strings.Contains(hover, "renderLocal(") {
+		t.Fatal("command palette hover should not rerender the list before click fires")
 	}
 }
 

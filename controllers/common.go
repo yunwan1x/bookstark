@@ -3,9 +3,7 @@ package controllers
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
-	"html/template"
 	"log"
 	"net"
 	"net/http"
@@ -38,7 +36,6 @@ func commonData(c *gin.Context, nav string) gin.H {
 
 	lang := middleware.GetLang(c)
 	t := i18n.MakeT(lang)
-	bundleJSON, _ := json.Marshal(i18n.JSBundle(lang))
 	var background *models.BackgroundPreference
 	if memberID > 0 {
 		p, e := models.GetBackgroundPreference(memberID)
@@ -58,7 +55,7 @@ func commonData(c *gin.Context, nav string) gin.H {
 		"CSRFToken":         csrfToken,
 		"Lang":              lang,
 		"T":                 t,
-		"JSBundle":          template.JS(bundleJSON),
+		"JSBundle":          i18n.TemplateBundle(lang),
 		"PermissionCatalog": models.ToolPermissionCatalog,
 		"AIEnabled":         models.GetSettingWithDefault("ai_enabled", "0") == "1",
 	}

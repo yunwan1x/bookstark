@@ -92,6 +92,14 @@
 [data-theme="dark"] .mobile-filter-btn:hover { border-color: var(--color-primary); color: var(--color-primary); }
 [data-theme="dark"] .mobile-filter-btn.has-active { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-light); }
 
+/* A translation alone leaves off-screen drawer controls in the Tab order.
+   Keep the slide-out animation, then hide the entire inactive subtree. */
+.mobile-drawer:not(.active), .task-mobile-drawer:not(.active) { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+    .mobile-drawer:not(.active) { transition: transform .25s ease-out, visibility 0s .25s; }
+    .task-mobile-drawer:not(.active) { transition: transform .22s ease-out, visibility 0s .22s; }
+}
+
 /* Mobile drawer */
 .mobile-drawer-overlay { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.3); }
 .mobile-drawer-overlay.active { display: block; }
@@ -1073,6 +1081,7 @@
     .notes-layout { flex-direction: column; }
     .notes-sidebar { display: none; width: 100%; position: static; height: auto; }
     .notes-sidebar.mobile-visible { display: block; order: -1; }
+    .mobile-filter-btn { display: flex; }
     .notes-main { padding: 12px; }
     .mobile-calendar-strip { display: flex; }
     .mobile-tags-bar { display: flex; }

@@ -166,11 +166,19 @@
     }
     @media (max-width: 640px) {
         .images-toolbar { gap: 6px; }
+        .images-toolbar .search-input, .images-toolbar button, .select-bar button { min-height: 40px; }
+        .images-toolbar button { min-width: 40px; justify-content: center; }
+        .images-view-toggle { margin-right: auto; }
         .images-grid { gap: 8px; }
         .select-bar { flex-wrap: wrap; gap: 6px; }
         .btn-upload, .btn-select { padding: 7px; font-size: 0; }
         .btn-upload i, .btn-select i { font-size: 14px; }
     }
+
+    @media (max-width: 400px) {
+        .images-toolbar .search-wrap { flex-basis: 100%; }
+    }
+    .btn-select:disabled { opacity: 0.5; cursor: not-allowed; }
 
     /* === Reduced motion === */
     @media (prefers-reduced-motion: reduce) {
@@ -199,7 +207,7 @@
                     
                     <input type="file" id="img-file-input" multiple accept="image/*" style="display:none" aria-label="{{call .T "image.upload.aria"}}">
                     <button id="btn-upload" class="btn-upload" aria-label="{{call .T "image.upload.aria"}}"><i class="fa-solid fa-cloud-arrow-up"></i>{{call .T "image.upload"}}</button>
-                    <button id="btn-select-mode" class="btn-select" aria-label="{{call .T "image.select"}}"><i class="fa-regular fa-square-check"></i>{{call .T "image.select"}}</button>
+                    <button id="btn-select-mode" aria-pressed="false" class="btn-select" aria-label="{{call .T "image.select"}}"><i class="fa-regular fa-square-check"></i>{{call .T "image.select"}}</button>
                 </div>
             </div>
 
@@ -211,7 +219,7 @@
             </div>
 
             <div class="images-content" id="images-content" data-drag-hint="{{call .T "image.drag_hint"}}">
-                <span id="img-stats" class="images-stats"></span>
+                <span id="img-stats" role="status" class="images-stats"></span>
                 <div id="img-list"></div>
                 <div id="img-empty" class="images-empty" style="display:none">
                     <i class="fa-solid fa-images"></i>

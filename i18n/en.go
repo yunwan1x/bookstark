@@ -2216,6 +2216,7 @@ var enMessages = map[string]string{
 	"profile.friend_links.save_error":         "Failed to save friend links",
 	"profile.api_token.create_dialog":         "Give this token a name (optional)",
 	"profile.api_token.create_success":        "Token created. Copy it now — it won't be shown again:",
+	"profile.api_token.load_error":            "Failed to load API tokens",
 	"profile.api_token.create_error":          "Create failed",
 	"profile.api_token.delete_confirm":        "Delete token \"{name}\"? Clients using it will lose access.",
 	"profile.api_token.delete_success":        "Token deleted",

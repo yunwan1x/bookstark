@@ -6,6 +6,7 @@
     var selectedIds = [];
     var selectAllMode = false;
     var selectAllTotal = 0;
+    var activeRequest = null;
     var skeletonHtml = document.getElementById('trash-loading').innerHTML;
 
     function tr(key, fallback, vars) {
@@ -27,7 +28,16 @@
     };
     var typeIcons = { book: 'fa-book', blog: 'fa-pen-nib', bookmark: 'fa-bookmark', document: 'fa-file-lines', task: 'fa-list-check', topic: 'fa-folder-tree' };
 
+    function syncFilterTabs() {
+        document.querySelectorAll('.filter-tab').forEach(function(tab) {
+            var active = tab.dataset.type === currentType;
+            tab.classList.toggle('active', active);
+            tab.setAttribute('aria-pressed', String(active));
+        });
+    }
+
     window.switchType = function(btn, type, opts) {
+        if (activeRequest && currentType === type && currentPage === 1) return;
         opts = opts || {};
         currentType = type;
         if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('tab', type || 'all');
@@ -36,8 +46,7 @@
         selectAllMode = false;
         selectAllTotal = 0;
         updateBatchBar();
-        document.querySelectorAll('.filter-tab').forEach(function(t) { t.classList.remove('active'); });
-        btn.classList.add('active');
+        syncFilterTabs();
         loadTrash();
     };
 
@@ -225,7 +234,16 @@
     };
 
     async function loadTrash() {
+        // Only the latest GET may update rows, counts, actions or busy state.
+        if (activeRequest && activeRequest.abort) activeRequest.abort();
+        var request = activeRequest = typeof AbortController === 'function' ? new AbortController() : {};
         var listEl = document.getElementById('trash-list');
+        var purgeBtn = document.getElementById('purge-btn');
+        listEl.setAttribute('aria-busy', 'true');
+        document.getElementById('trash-count').textContent = '';
+        document.getElementById('trash-pagination').innerHTML = '';
+        document.getElementById('batch-bar').classList.remove('active');
+        purgeBtn.style.display = 'none';
         listEl.innerHTML = skeletonHtml;
         listEl.style.display = '';
 
@@ -233,20 +251,20 @@
         if (currentType) params += '&type=' + currentType;
 
         try {
-            var r = await csrfFetch('/api/trash?' + params);
+            var r = await csrfFetch('/api/trash?' + params, { signal: request.signal });
+            if (request !== activeRequest) return;
             if (!r.ok) throw new Error('请求失败');
             var d = await r.json();
-            var items = d.data || [];
+            if (request !== activeRequest) return;
+            if (d.code !== 0 || !Array.isArray(d.data)) throw new Error('加载失败');
+            var items = d.data;
             totalItems = d.total || 0;
 
             document.getElementById('trash-count').textContent = totalItems > 0 ? ('共 ' + totalItems + ' 项') : '';
-            var purgeBtn = document.getElementById('purge-btn');
             purgeBtn.style.display = totalItems > 0 ? '' : 'none';
 
-            if (!items || items.length === 0) {
+            if (!items.length) {
                 listEl.innerHTML = '<div class="text-center py-16 text-slate-500"><i class="fa-solid fa-trash-can text-4xl mb-4" style="display:block"></i><p class="text-lg mb-2">回收站为空</p></div>';
-                document.getElementById('trash-pagination').innerHTML = '';
-                document.getElementById('batch-bar').classList.remove('active');
                 return;
             }
 
@@ -288,22 +306,26 @@
 
             updateBatchBar();
         } catch(e) {
-            listEl.innerHTML = '<div class="text-center py-16 text-slate-500"><p class="text-lg mb-2">加载失败</p><p class="text-sm">请检查网络后重试</p></div>';
-            document.getElementById('trash-count').textContent = '';
+            if (request !== activeRequest) return;
+            BookStarkState.render(listEl, {
+                type: 'error',
+                title: tr('trash.load_failed', '加载失败'),
+                message: tr('trash.load_failed.hint', '请检查网络后重试'),
+                actionText: tr('common.retry', '重试'),
+                onAction: loadTrash
+            });
+        } finally {
+            if (request === activeRequest) {
+                activeRequest = null;
+                listEl.setAttribute('aria-busy', 'false');
+            }
         }
     }
 
     if (window.BookStarkTabURL) {
         var initialType = window.BookStarkTabURL.get('tab', ['all', 'book', 'blog', 'bookmark', 'document', 'task', 'topic'], '');
-        if (initialType) {
-            var typeValue = initialType === 'all' ? '' : initialType;
-            var initialBtn = document.querySelector('.filter-tab[data-type="' + typeValue + '"]');
-            if (initialBtn) {
-                currentType = typeValue;
-                document.querySelectorAll('.filter-tab').forEach(function(t) { t.classList.remove('active'); });
-                initialBtn.classList.add('active');
-            }
-        }
+        currentType = initialType === 'all' ? '' : initialType;
     }
+    syncFilterTabs();
     loadTrash();
 })();

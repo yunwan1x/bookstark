@@ -1,6 +1,11 @@
 package i18n
 
-import "github.com/gin-gonic/gin"
+import (
+	"encoding/json"
+	"html/template"
+
+	"github.com/gin-gonic/gin"
+)
 
 // SupportedLangs is the list of supported language codes.
 var SupportedLangs = []string{"zh", "en"}
@@ -11,6 +16,28 @@ const DefaultLang = "zh"
 var messages = map[string]map[string]string{
 	"zh": zhMessages,
 	"en": enMessages,
+}
+
+// The two dictionaries are built into the binary and never edited at runtime.
+// json.Marshal escapes script delimiters before the resulting JSON is embedded.
+var templateBundles = func() map[string]template.JS {
+	bundles := make(map[string]template.JS, len(messages))
+	for lang, dictionary := range messages {
+		data, err := json.Marshal(dictionary)
+		if err != nil {
+			panic(err) // map[string]string can never contain an unsupported JSON type.
+		}
+		bundles[lang] = template.JS(data)
+	}
+	return bundles
+}()
+
+// TemplateBundle returns the same JSON previously marshaled on every render.
+func TemplateBundle(lang string) template.JS {
+	if bundle, ok := templateBundles[lang]; ok {
+		return bundle
+	}
+	return templateBundles[DefaultLang]
 }
 
 // MakeT returns a translator function for the given language.

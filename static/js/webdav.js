@@ -16,6 +16,8 @@
   var toastTimer = 0;
   var modalReturnFocus = null;
   var modalScrollLockKey = 'webdav-modal';
+  var codeMirrorSrc = document.currentScript.dataset.codemirrorSrc;
+  var codeMirrorLoad = null;
   window.BookStarkWebDAV = window.BookStarkWebDAV || {};
 
   function escapeHTML(value) {
@@ -191,6 +193,7 @@
       if (!actionButton) return;
       state.modalFile = file;
       closeMenu();
+      if (actionButton.dataset.action === 'edit') trigger.focus({ preventScroll: true });
       handleAction(actionButton.dataset.action, file);
     });
     holder.classList.add('open');
@@ -239,6 +242,31 @@
   function simplePathModal(title, value, action, label) {
     openModal(title, '<label class="dav-field"><span>' + label + '</span><input id="davModalValue" value="' + escapeHTML(value) + '"></label>',
       [{ action: 'cancel', label: t('webdav.cancel', '取消') }, { action: action, label: t('webdav.confirm', '确定'), primary: true }]);
+  }
+  // The modal shell is small and can show loading/cancel immediately. Share
+  // the engine download even if an edit is closed while the script is loading.
+  function ensureCodeMirror() {
+    if (window.CMHtml) return Promise.resolve();
+    if (!codeMirrorLoad) {
+      codeMirrorLoad = new Promise(function(resolve, reject) {
+        var script = document.createElement('script');
+        function finish() {
+          clearTimeout(timer);
+          script.onload = script.onerror = null;
+          if (window.CMHtml) return resolve();
+          script.remove();
+          reject(new Error(t('book.load_error.hint', '请检查网络后重试')));
+        }
+        var timer = setTimeout(finish, 15000);
+        script.onload = script.onerror = finish;
+        script.src = codeMirrorSrc;
+        document.head.appendChild(script);
+      }).catch(function(error) {
+        codeMirrorLoad = null;
+        throw error;
+      });
+    }
+    return codeMirrorLoad;
   }
   function openTextEditor(file, filePath) {
     if (!window.BookStarkCodeEditorModal) {
@@ -290,15 +318,21 @@
       var controller = typeof AbortController === 'function' ? new AbortController() : null;
       state.editorLoadController = controller;
       editor.setLoading(true, t('asset.files.editor.loading', '加载中'));
-      request('/api/webdav/files/content?path=' + encodeURIComponent(filePath), controller ? { signal: controller.signal } : {})
-        .then(function(data) {
+      Promise.all([
+        request('/api/webdav/files/content?path=' + encodeURIComponent(filePath), controller ? { signal: controller.signal } : {}),
+        ensureCodeMirror()
+      ]).then(function(results) {
           if (state.editorLoadToken !== loadToken || state.editorPath !== filePath) return;
+          var data = results[0];
           editor.setContent(data && data.content ? data.content : '', file.name);
         })
         .catch(function(error) {
           if (error && error.name === 'AbortError') return;
           if (state.editorLoadToken !== loadToken || state.editorPath !== filePath) return;
+          if (controller) controller.abort();
           editor.showLoadError(error || new Error(t('webdav.error.request_failed', '请求失败')), loadContent);
+          var retry = $('#sharedCodeEditorPane [data-code-editor-retry]');
+          if (retry) retry.focus({ preventScroll: true });
         })
         .finally(function() {
           if (state.editorLoadToken === loadToken && state.editorLoadController === controller) {

@@ -90,7 +90,7 @@ func (r *rateLimiter) reset(key string) {
 	delete(r.attempts, key)
 }
 
-// Only login and registration use this inline bundle. Keep Go template
+// Login, registration and password recovery share this inline bundle. Keep Go template
 // translations and the full /api/lang/bundle response independent of it.
 // The translation catalogs are static, so encode the subset once per language.
 var authPageBundles = func() map[string]template.JS {
@@ -122,6 +122,8 @@ func LoginPage(c *gin.Context) {
 	loginReturn := "/"
 	if next, err := url.Parse(c.Query("next")); err == nil && next.Scheme == "" && next.Host == "" && !strings.ContainsAny(next.Path, "\\\r\n") && (next.Path == "/shares" || strings.HasPrefix(next.Path, "/shares/") || next.Path == "/market" || strings.HasPrefix(next.Path, "/market/")) {
 		loginReturn = next.String()
+	} else if target, ok := toolRuntimeLoginReturn(c.Query("next")); ok {
+		loginReturn = target
 	}
 	lang := middleware.GetLang(c)
 	t := i18n.MakeT(lang)

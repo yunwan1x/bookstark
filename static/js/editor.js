@@ -321,7 +321,7 @@
 
   setStatusbarDocTitle(IS_BOOK ? bookName : blogTitle, IS_BOOK ? [{ name: bookName }] : [{ name: '文章' }, { name: blogTitle }]);
 
-  var activeSidebarTab = localStorage.getItem('bookstark_sidebar_tab') || (IS_BOOK ? 'tree' : 'outline');
+  var activeSidebarTab = !IS_BOOK || localStorage.getItem('bookstark_sidebar_tab') === 'outline' ? 'outline' : 'tree';
 
   // ======== Shared: renderContent ========
   var cherryContainerReady = false;
@@ -3834,6 +3834,19 @@
     return window.innerWidth <= 768;
   }
 
+  function syncSidebarFocus() {
+    var sidebar = document.getElementById('sidebar');
+    if (!sidebar) return;
+    var mobile = isMobile();
+    var hidden = mobile ? !sidebar.classList.contains('drawer-open') : sidebar.classList.contains('collapsed');
+    if (hidden && sidebar.contains(document.activeElement)) {
+      var trigger = document.getElementById(IS_BOOK ? (mobile ? 'hamburgerBtn' : 'collapseBtn') : 'outlineToggleBtn');
+      if (trigger) trigger.focus({preventScroll: true});
+    }
+    sidebar.inert = hidden;
+  }
+  syncSidebarFocus();
+
   function toggleSidebar() {
     if (isMobile()) {
       var sb = document.getElementById('sidebar');
@@ -3854,6 +3867,7 @@
       sb.classList.add('collapsed');
       if (collapseBtn) collapseBtn.classList.add('visible');
     }
+    syncSidebarFocus();
   }
   window.toggleSidebar = toggleSidebar;
 
@@ -3863,6 +3877,7 @@
     sb.classList.add('drawer-open');
     sb.classList.remove('collapsed');
     overlay.classList.add('active');
+    syncSidebarFocus();
   }
   window.openDrawer = openDrawer;
 
@@ -3871,6 +3886,7 @@
     var overlay = document.getElementById('drawerOverlay');
     sb.classList.remove('drawer-open');
     overlay.classList.remove('active');
+    syncSidebarFocus();
   }
   window.closeDrawer = closeDrawer;
 
@@ -3880,32 +3896,20 @@
   }
 
   function switchSidebarTab(tab) {
-    activeSidebarTab = tab;
-    localStorage.setItem('bookstark_sidebar_tab', tab);
-
     var tabTree = document.getElementById('tab-tree');
     var tabOutline = document.getElementById('tab-outline');
     var panelTree = document.getElementById('panel-tree');
     var panelOutline = document.getElementById('panel-outline');
+    var showTree = IS_BOOK && tab === 'tree';
 
-    if (tab === 'tree' && tabTree && panelTree) {
-      tabTree.classList.add('active');
-      tabTree.setAttribute('aria-selected', 'true');
-      tabOutline.classList.remove('active');
-      tabOutline.setAttribute('aria-selected', 'false');
-      panelTree.classList.add('active');
-      panelOutline.classList.remove('active');
-    } else {
-      tabOutline.classList.add('active');
-      tabOutline.setAttribute('aria-selected', 'true');
-      if (tabTree) {
-        tabTree.classList.remove('active');
-        tabTree.setAttribute('aria-selected', 'false');
-      }
-      if (panelTree) panelTree.classList.remove('active');
-      panelOutline.classList.add('active');
-      renderOutline(extractHeadings(currentMarkdown));
-    }
+    activeSidebarTab = showTree ? 'tree' : 'outline';
+    // A single-tab article must not overwrite the last choice in the book editor.
+    if (IS_BOOK) localStorage.setItem('bookstark_sidebar_tab', activeSidebarTab);
+    if (tabTree) BookStarkTabs.setSelected(tabTree, showTree);
+    BookStarkTabs.setSelected(tabOutline, !showTree);
+    if (panelTree) panelTree.classList.toggle('active', showTree);
+    panelOutline.classList.toggle('active', !showTree);
+    if (!showTree) renderOutline(extractHeadings(currentMarkdown));
   }
   window.switchSidebarTab = switchSidebarTab;
 
@@ -3935,6 +3939,7 @@
       // Initialize pager for mobile
       renderContent();
     }
+    if (nowMobile !== _prevMobile) syncSidebarFocus();
     _prevMobile = nowMobile;
   });
   // iOS Safari: visualViewport fallback for soft keyboard

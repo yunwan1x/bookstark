@@ -19,6 +19,7 @@
 <main role="main" class="notes-public-main">
     <h1 class="notes-public-title">{{call .T "note.public.title"}}</h1>
     <div id="publicTimeline"></div>
+    {{template "public-list-pager" .}}
 </main>
 <script src="/static/js/utils.js?v={{assetVer "/static/js/utils.js"}}"></script>
 <script src="/static/js/theme.js?v={{assetVer "/static/js/theme.js"}}"></script>
@@ -31,12 +32,21 @@ window.__SHARE_COMMENT_ACCOUNT__ = {{jsonJS .Account}};
 window.__SHARE_COMMENT_MAX_LENGTH__ = {{.ShareCommentMaxLength}};
 </script>
 <script src="/static/js/i18n.js?v={{assetVer "/static/js/i18n.js"}}"></script>
+{{if .Blogs}}<script src="/static/js/marked.min.js?v={{assetVer "/static/js/marked.min.js"}}"></script>{{end}}
 <script src="/static/js/notes.js?v={{assetVer "/static/js/notes.js"}}"></script>
 <script src="/static/js/share-comments.js?v={{assetVer "/static/js/share-comments.js"}}"></script>
 <script>
 var blogs = {{json .Blogs}};
 var container = document.getElementById('publicTimeline');
 if (blogs && blogs.length) {
+    // Keep note formatting, but never load embedded resources from a public preview.
+    // renderNoteCard still passes this Markdown through sanitizeRenderedHTML.
+    if (typeof marked !== 'undefined') {
+        var preview = new marked.Renderer();
+        preview.html = function(token) { return escHtml(token.text); };
+        preview.image = function(token) { return escHtml(token.text); };
+        marked.setOptions({renderer:preview, breaks:true, gfm:true});
+    }
     blogs.forEach(function(b) {
         var card = NotesApp.renderNoteCard(b, false);
         if (window.__SHARE_COMMENTS_ENABLED__) {

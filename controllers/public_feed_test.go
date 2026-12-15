@@ -14,6 +14,48 @@ import (
 	"time"
 )
 
+func TestPublicNotesPagingAndPrivacy(t *testing.T) {
+	router, _ := initAssetControllerTest(t)
+	for i := 0; i <= 22; i++ {
+		id := "timeline-" + strconv.Itoa(i)
+		b := &models.Blog{BlogIdentify: id, BlogTitle: id, BlogType: "note", MemberID: 1, BlogContent: "**Sample**", Visibility: 1}
+		if i == 0 {
+			b.Visibility = 0
+			b.BlogContent = "PRIVATE_TIMELINE"
+		}
+		if err := b.Insert(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		page, size, count int
+		prev, next        bool
+	}{
+		{1, 10, 10, false, true}, {2, 10, 10, true, true}, {3, 10, 2, true, false}, {1, 22, 22, false, false},
+	} {
+		path := func(page int) string {
+			return "/notes/public?page=" + strconv.Itoa(page) + "&page_size=" + strconv.Itoa(tc.size)
+		}
+		w := adminAssetRequest(router, "", "GET", path(tc.page), nil)
+		body := w.Body.String()
+		if w.Code != 200 || strings.Contains(body, "PRIVATE_TIMELINE") || strings.Count(body, "\"blog_identify\"") != tc.count {
+			t.Errorf("%s: unexpected public notes", path(tc.page))
+		}
+		if !strings.Contains(body, "/static/js/marked.min.js") || !strings.Contains(body, "NotesApp.renderNoteCard(b, false)") {
+			t.Fatal("missing public preview renderer")
+		}
+		for rel, enabled := range map[string]bool{"prev": tc.prev, "next": tc.next} {
+			page := tc.page + 1
+			if rel == "prev" {
+				page = tc.page - 1
+			}
+			if strings.Contains(body, "rel=\""+rel+"\"") != enabled || (enabled && !strings.Contains(body, strings.ReplaceAll(path(page), "&", "&amp;"))) {
+				t.Errorf("%s: incorrect %s link", path(tc.page), rel)
+			}
+		}
+	}
+}
+
 func TestPublicFeedPrivacyFiltersAndRendering(t *testing.T) {
 	router, token := initAssetControllerTest(t)
 	for i, name := range []string{"公开文章一", "公开速记二", "PRIVATE_SENTINEL", "加密文章"} {

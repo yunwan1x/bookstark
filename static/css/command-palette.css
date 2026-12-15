@@ -28,6 +28,7 @@
   padding: 12px 14px;
   border-bottom: 1px solid var(--color-border);
 }
+.cmdk-search:focus-within { box-shadow: inset 0 -2px 0 var(--color-primary); }
 .cmdk-search i { color: var(--color-text-muted); font-size: 14px; }
 .cmdk-input {
   flex: 1;

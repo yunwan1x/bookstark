@@ -162,7 +162,7 @@ NotesApp.prototype.init = function() {
     this._initTagInputs();
     this.bindEvents();
     if (initialTab !== this.activeTab) {
-        this.switchTab(initialTab, { updateUrl: false });
+        this.switchTab(initialTab, { updateUrl: false, initial: true });
     }
     this._handleUrlId();
 };
@@ -707,7 +707,8 @@ NotesApp.prototype.switchTab = function(tab, opts) {
     } else if (tab === 'notes' && !this._notesLoaded) {
         this.loadNotes();
     } else if (isTasksTab && window.BookStarkTasks && typeof window.BookStarkTasks.setDate === 'function') {
-        window.BookStarkTasks.setDate(this.selectedDate, { reload: true });
+        // tasks.js owns the initial load on DOMContentLoaded, including deep links.
+        window.BookStarkTasks.setDate(this.selectedDate, { reload: !opts.initial });
         if (typeof window.BookStarkTasks.updateFilterButton === 'function') {
             window.BookStarkTasks.updateFilterButton();
         }
@@ -3513,6 +3514,7 @@ NotesApp.prototype.toggleMobileDrawer = function() {
     if (isOpen) {
         this.closeMobileDrawer();
     } else {
+        drawer.inert = false;
         drawer.classList.add('active');
         overlay.classList.add('active');
     }
@@ -3525,7 +3527,10 @@ NotesApp.prototype.closeMobileDrawer = function() {
     }
     var drawer = document.getElementById('mobileDrawer');
     var overlay = document.getElementById('mobileDrawerOverlay');
-    if (drawer) drawer.classList.remove('active');
+    if (drawer) {
+        drawer.inert = true;
+        drawer.classList.remove('active');
+    }
     if (overlay) overlay.classList.remove('active');
 };
 

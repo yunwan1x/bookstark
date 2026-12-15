@@ -9,7 +9,7 @@ function source(name){
  const end=template.indexOf('\n    }\n',start);
  const code=template.slice(start,end+7);new Function(code);return code;
 }
-const names=['getShareLayoutStorage','readShareLayoutState','writeShareLayoutState','setShareSidebarCollapsed','isCompactShareViewport','applyShareLayoutState','enterShareReaderFullscreen','exitShareReaderFullscreen','toggleShareSidebar','openMobileDrawer','closeMobileDrawer','switchShareTab','switchBookTab','onFullpage','setShareOutlineAvailable','setShareReaderType','buildShareToc','setActiveTocItem','bindTocObserver','renderShareContent'];
+const names=['getShareLayoutStorage','readShareLayoutState','writeShareLayoutState','syncShareSidebarFocus','setShareSidebarCollapsed','isCompactShareViewport','applyShareLayoutState','enterShareReaderFullscreen','exitShareReaderFullscreen','toggleShareSidebar','openMobileDrawer','closeMobileDrawer','switchShareTab','switchBookTab','onFullpage','setShareOutlineAvailable','setShareReaderType','buildShareToc','setActiveTocItem','bindTocObserver','renderShareContent'];
 names.push('isShareImmersiveArticle','initShareReaderExitDrag');
 const functions=names.map(source).join('\n');
 // Syntax-check inline scripts from real Go-rendered pages when snapshots exist.
@@ -58,6 +58,7 @@ for(const kind of ['markdown','html','richdoc','spreadsheet','presentation','dra
    <div class="share-main"><div class="share-topbar"><button id="share-expand-btn"></button><button id="share-reader-fullscreen-btn" hidden onclick="enterShareReaderFullscreen()">Read</button><button id="share-copy-content-btn">Copy</button></div>
    <div id="content-scroll"><div id="preview-wrap"><div id="preview-area"></div></div></div><div id="share-footer">Footer</div></div></div>`);
   await page.addScriptTag({content:fs.readFileSync('static/js/utils.js','utf8')});
+  await page.addScriptTag({content:fs.readFileSync('static/js/tab-url.js','utf8')});
   await page.addScriptTag({content:`var shareIdentify='article-a',shareType='blog',shareDocType='markdown',shareTitle='Title';
    var SHARE_LAYOUT_STORAGE_KEY='bookstark:share-view-layout:v1',_sidebarCollapsed=false,_shareReaderDocType='',_shareOutlineAvailable=false,_shareRenderVersion=0,_shareTocObserver=null,_shareHeadings=[],shareReaderExitHandle;
    window.__=k=>k;window.BookStarkTabURL={set:function(){}};var delayed=[];

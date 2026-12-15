@@ -2216,6 +2216,7 @@ var zhMessages = map[string]string{
 	"profile.friend_links.save_error":         "保存友情链接失败",
 	"profile.api_token.create_dialog":         "为 Token 取个名字（可选）",
 	"profile.api_token.create_success":        "Token 已创建，请立即复制保存，之后无法再查看完整值：",
+	"profile.api_token.load_error":            "加载 API 令牌失败",
 	"profile.api_token.create_error":          "创建失败",
 	"profile.api_token.delete_confirm":        "确定删除 Token「{name}」？删除后使用该 Token 的客户端将无法访问。",
 	"profile.api_token.delete_success":        "Token 已删除",

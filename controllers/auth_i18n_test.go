@@ -10,10 +10,17 @@ import (
 	"testing"
 
 	"bookstark/i18n"
+	"bookstark/models"
 )
 
 func TestAuthI18nSmallBundle(t *testing.T) {
 	router, _ := initAssetControllerTest(t)
+	if err := models.BatchUpdateSettings(map[string]string{
+		"mail_enabled": "1", "password_reset_enabled": "1", "smtp_host": "smtp.example.test",
+		"mail_from_address": "test@example.test", "mail_public_url": "https://books.example.test",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	get := func(path, lang string) string {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -34,7 +41,7 @@ func TestAuthI18nSmallBundle(t *testing.T) {
 		if err := json.Unmarshal([]byte(get("/api/lang/bundle?lang="+lang, lang)), &api); err != nil || !maps.Equal(api, full) {
 			t.Fatalf("full language API changed for %s: %v", lang, err)
 		}
-		for _, path := range []string{"/login", "/register"} {
+		for _, path := range []string{"/login", "/register", "/forgot-password", "/reset-password"} {
 			body := get(path, lang)
 			match := inline.FindStringSubmatch(body)
 			if match == nil || len(match[1]) > 8*1024 {

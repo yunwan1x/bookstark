@@ -5,7 +5,7 @@
     const saveButton = document.getElementById('footer-save');
     const simple = document.getElementById('footer-simple');
     const t = key => window.__(key);
-    let loaded = false, saving = false, uploads = 0, serial = 0;
+    let loaded = false, loading = false, saving = false, uploads = 0, serial = 0;
     function node(tag, cls, text) { const n = document.createElement(tag); n.className = cls || ''; if (text) n.textContent = text; return n; }
     function button(text, action, cls) { const b = node('button', cls || 'ai-dlg-btn ai-dlg-btn-cancel', text); b.type = 'button'; b.onclick = action; return b; }
     function field(parent, key, value, type, required) {
@@ -19,6 +19,8 @@
     function busy() {
         saveButton.disabled = !loaded || saving || uploads > 0;
         simple.disabled = !loaded || saving || uploads > 0;
+        document.getElementById('footer-add-group').disabled = !loaded || saving;
+        document.getElementById('footer-simple-add').disabled = !loaded || saving;
         list.querySelectorAll('input,button').forEach(n => { n.disabled = saving; });
         list.querySelectorAll('[data-uploading]').forEach(n => { n.disabled = true; });
     }
@@ -116,8 +118,8 @@
         (data.items || []).forEach(item=>addItem(group,item,!!item.qr_code)); empty(); return group;
     }
     async function load() {
-        if (saving || uploads) return;
-        loaded = false; busy(); document.getElementById('footer-retry').hidden = true;
+        if (loading || saving || uploads) return;
+        loading = true; loaded = false; busy(); document.getElementById('footer-retry').hidden = true;
         try {
             const response = await csrfFetch('/api/admin/friend-links', {cache:'no-store'}), data = await response.json();
             if (!response.ok || data.code !== 0) throw new Error(data.message || t('profile.friend_links.load_error'));
@@ -129,7 +131,7 @@
             });
             list.replaceChildren(); groups.forEach(addGroup); simple.checked = !!data.data.simple_mode; mode(); loaded = true; empty(); BookStarkErrors.clearField('friend-links-error');
         } catch (err) { error(err,t('profile.friend_links.load_error')); document.getElementById('footer-retry').hidden = false; }
-        finally { busy(); }
+        finally { loading = false; busy(); }
     }
     async function save() {
         if (!loaded || saving || uploads) return;
@@ -151,5 +153,9 @@
         } catch (err) { error(err); }
         finally { saving = false; busy(); }
     }
-    window.FooterEditor = {addGroup,addSimpleLink,load,save}; load();
+    function ensureLoaded() { if (!loaded && !loading) return load(); }
+    window.FooterEditor = {addGroup,addSimpleLink,load,save,ensureLoaded};
+    busy();
+    const panel = document.getElementById('panel-friend-links');
+    if (panel && !panel.classList.contains('hidden')) ensureLoaded();
 })();

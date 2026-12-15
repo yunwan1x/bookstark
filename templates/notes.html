@@ -206,7 +206,7 @@
 
 <!-- Mobile filter drawer -->
 <div class="mobile-drawer-overlay" id="mobileDrawerOverlay" onclick="notesApp.closeMobileDrawer()"></div>
-<div class="mobile-drawer" id="mobileDrawer">
+<div class="mobile-drawer" id="mobileDrawer" inert>
     <div class="mobile-drawer-header">
         <span class="mobile-drawer-title">{{call .T "note.mobile.drawer.title"}}</span>
         <button class="mobile-drawer-close" onclick="notesApp.closeMobileDrawer()" aria-label="{{call .T "note.mobile.drawer.close"}}"><i class="fa-solid fa-xmark"></i></button>
@@ -235,7 +235,7 @@
 </div>
 
 <div class="task-mobile-drawer-overlay" id="taskMobileDrawerOverlay"></div>
-<div class="task-mobile-drawer" id="taskMobileDrawer">
+<div class="task-mobile-drawer" id="taskMobileDrawer" inert>
     <div class="task-mobile-drawer-header">
         <span class="task-mobile-drawer-title">{{call .T "task.mobile.drawer.title"}}</span>
         <button class="task-mobile-drawer-close" id="taskMobileDrawerClose" type="button" aria-label="{{call .T "task.mobile.drawer.close"}}"><i class="fa-solid fa-xmark"></i></button>

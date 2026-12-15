@@ -39,7 +39,10 @@
 
     /* === Tag List === */
     .sort-header { display: flex; align-items: center; padding: 5px 16px; border-bottom: 1px solid var(--color-border); background: var(--color-gray-50, #f8fafc); font-size: 11px; color: var(--color-gray-400); user-select: none; gap: 0; }
-    .sort-header-col { cursor: pointer; display: flex; align-items: center; gap: 2px; padding: 3px 4px; border-radius: 4px; transition: color 0.15s, background-color 0.15s; white-space: nowrap; }
+    .sort-header-col, .tag-row .tag-name, .tab, .expand-tab { font: inherit; color: inherit; border: none; background: none; }
+    .label-layout button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+    .label-load-error { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px; font-size: 13px; color: var(--color-gray-600); }
+    .sort-header-col { min-height: 28px; min-width: 28px; justify-content: center; cursor: pointer; display: flex; align-items: center; gap: 2px; padding: 3px 4px; border-radius: 4px; transition: color 0.15s, background-color 0.15s; white-space: nowrap; }
     .sort-header-col:hover { color: var(--color-gray-600); background: var(--color-gray-100); }
     .sort-header-col.active { color: var(--color-primary); font-weight: 600; }
     .sort-header-col .sort-arrow { font-size: 10px; margin-left: 1px; }
@@ -48,7 +51,7 @@
     .tag-row { display: flex; align-items: center; gap: 8px; padding: 9px 16px; cursor: pointer; border-left: 3px solid transparent; transition: background-color 0.15s, border-color 0.15s; }
     .tag-row:hover { background: var(--color-bg-hover); }
     .tag-row.active { background: var(--color-primary-light); border-left-color: var(--color-primary); }
-    .tag-row .tag-name { flex: 1; font-size: 13px; font-weight: 500; color: var(--color-gray-800); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag-row .tag-name { flex: 1; min-width: 0; cursor: pointer; padding: 0; text-align: start; font-size: 13px; font-weight: 500; color: var(--color-gray-800); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tag-row .tag-icons { display: flex; gap: 3px; font-size: 10px; }
     .tag-row .tag-icons i { width: 14px; text-align: center; }
     .tag-row .tag-icons .ic-book { color: var(--color-primary); }
@@ -56,7 +59,7 @@
     .tag-row .tag-icons .ic-bm { color: var(--color-success); }
     .tag-row .tag-count { font-size: 11px; color: var(--color-gray-400); background: var(--color-gray-100); padding: 1px 6px; border-radius: 8px; min-width: 22px; text-align: center; }
     .tag-row .tag-row-ops { display: flex; gap: 1px; opacity: 0; transition: opacity 0.15s; }
-    .tag-row:hover .tag-row-ops { opacity: 1; }
+    .tag-row:hover .tag-row-ops, .tag-row:focus-within .tag-row-ops { opacity: 1; }
     .tag-row .tag-row-ops button { background: none; border: none; cursor: pointer; color: var(--color-gray-400); padding: 3px 5px; border-radius: 4px; font-size: 11px; line-height: 1; }
     .tag-row .tag-row-ops button:hover { color: var(--color-primary); }
     .tag-row .tag-row-ops button.del:hover { color: var(--color-danger); }
@@ -207,8 +210,8 @@
         .expand-stat.blog .num { color: var(--color-indigo); }
         .expand-stat.bookmark .num { color: var(--color-success); }
 
-        .expand-tabs { display: flex; gap: 0; padding: 0 16px; border-bottom: 1px solid var(--color-border); }
-        .expand-tab { padding: 6px 12px; font-size: 12px; color: var(--color-gray-500); cursor: pointer; border-bottom: 2px solid transparent; transition: color 0.15s, border-color 0.15s; }
+        .expand-tabs { display: flex; flex-wrap: wrap; gap: 0; padding: 0 16px; border-bottom: 1px solid var(--color-border); }
+        .expand-tab { padding: 8px 10px; font-size: 12px; color: var(--color-gray-500); cursor: pointer; border-bottom: 2px solid transparent; transition: color 0.15s, border-color 0.15s; }
         .expand-tab:hover { color: var(--color-gray-700); }
         .expand-tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); font-weight: 500; }
 
@@ -322,13 +325,14 @@
                 {{if .IsAdmin}}<button id="clear-unused-labels" class="btn-clear-unused" type="button" onclick="clearUnusedLabels()" disabled>{{call .T "label.unused.clear"}}</button>{{end}}
             </div>
             <div class="sort-header" id="sort-header">
-                <div class="sort-header-col active" data-sort="name" onclick="toggleSort('name')">{{call .T "label.sort.name"}} <span class="sort-arrow"><i class="fa-solid fa-arrow-down-short-wide"></i></span></div>
+                <button type="button" aria-label="{{call .T "label.sort.name"}}" aria-pressed="true" class="sort-header-col active" data-sort="name" onclick="toggleSort('name')">{{call .T "label.sort.name"}} <span class="sort-arrow"><i class="fa-solid fa-arrow-up-short-wide"></i></span></button>
                 <div class="sort-header-spacer"></div>
-                <div class="sort-header-col" data-sort="book" onclick="toggleSort('book')" title="{{call .T "label.sort.book"}}"><i class="fa-solid fa-book"></i></div>
-                <div class="sort-header-col" data-sort="blog" onclick="toggleSort('blog')" title="{{call .T "label.sort.blog"}}"><i class="fa-solid fa-pen-nib"></i></div>
-                <div class="sort-header-col" data-sort="bookmark" onclick="toggleSort('bookmark')" title="{{call .T "label.sort.bookmark"}}"><i class="fa-solid fa-bookmark"></i></div>
-                <div class="sort-header-col" data-sort="total" onclick="toggleSort('total')" title="{{call .T "label.sort.total"}}">#</div>
+                <button type="button" aria-label="{{call .T "label.sort.book"}}" aria-pressed="false" class="sort-header-col" data-sort="book" onclick="toggleSort('book')" title="{{call .T "label.sort.book"}}"><i class="fa-solid fa-book"></i></button>
+                <button type="button" aria-label="{{call .T "label.sort.blog"}}" aria-pressed="false" class="sort-header-col" data-sort="blog" onclick="toggleSort('blog')" title="{{call .T "label.sort.blog"}}"><i class="fa-solid fa-pen-nib"></i></button>
+                <button type="button" aria-label="{{call .T "label.sort.bookmark"}}" aria-pressed="false" class="sort-header-col" data-sort="bookmark" onclick="toggleSort('bookmark')" title="{{call .T "label.sort.bookmark"}}"><i class="fa-solid fa-bookmark"></i></button>
+                <button type="button" aria-label="{{call .T "label.sort.total"}}" aria-pressed="false" class="sort-header-col" data-sort="total" onclick="toggleSort('total')" title="{{call .T "label.sort.total"}}">#</button>
             </div>
+            <div id="label-list-status"></div>
             <div class="tag-list" id="tag-list"></div>
 	            <div id="label-pagination" class="flex justify-center items-center gap-2 py-2 text-sm"></div>
             <!-- Normal footer -->
@@ -381,12 +385,16 @@
     var mergeMode = false;
     var mergeSelected = new Set();
     var searchTimer = null;
+    var labelListVersion = 0;
+    var detailVersion = 0;
+    var currentDetail = null;
     var labelPage = 1;
     var labelTotalPages = 1;
     var labelSortBy = 'name';
     var labelSortOrder = 'asc';
     var activeView = 'detail';
     var tagRecommendSettings = null;
+    var tagSettingsFailed = false;
     var selectedStrategy = 'recent';
     var previewTimer = null;
     var strategyDefs = [
@@ -397,75 +405,53 @@
         { key: 'manual', icon: 'fa-thumbtack', titleKey: 'label.strategy.manual', descKey: 'label.strategy.manual.desc', metaKey: 'label.strategy.meta.manual' }
     ];
 
-    // === Init ===
-    (async function() {
-        var params = new URLSearchParams(window.location.search);
-        var urlLabelId = params.get('id');
-        var urlTab = window.BookStarkTabURL ? window.BookStarkTabURL.get('tab', ['all', 'book', 'blog', 'bookmark'], '') : '';
-        if (urlTab) activeTab = urlTab;
-        var urlLabelIdNum = urlLabelId ? parseInt(urlLabelId, 10) : null;
+    // Only the active selection lives in memory, including its in-flight request.
+    function getLabelDetail(id) {
+        if (currentDetail && currentDetail.id === id) return currentDetail.request;
+        var slot = { id: id };
+        currentDetail = slot;
+        slot.request = fetch('/api/labels/' + id + '/detail').then(function(r) {
+            if (!r.ok) throw new Error('Label detail request failed');
+            return r.json();
+        }).then(function(d) {
+            if (!d.data || d.data.label_id !== id || (d.data.items !== null && !Array.isArray(d.data.items))) return null;
+            slot.data = d.data;
+            return slot.data;
+        }).catch(function() { return null; });
+        return slot.request;
+    }
 
-        // If URL has id, fetch that label first and add to list
-        if (urlLabelIdNum) {
-            try {
-                var r = await fetch('/api/labels/' + urlLabelIdNum + '/detail');
-                if (r.ok) {
-                    var d = await r.json();
-                    if (d.data && d.data.label_id) {
-                        // Create a minimal label object from detail
-                        var labelFromUrl = {
-                            label_id: d.data.label_id,
-                            label_name: d.data.label_name,
-                            book_count: d.data.book_count || 0,
-                            blog_count: d.data.blog_count || 0,
-                            bookmark_count: d.data.bookmark_count || 0
-                        };
-                        // Will be added to labels array after loadLabels
-                        window.__preselectedLabel = labelFromUrl;
-                    }
-                }
-            } catch(e) {
-                console.error('Failed to fetch label detail from URL', e);
-            }
-        }
+    function labelLoadError(retry) {
+        return '<div class="label-load-error" role="alert">' + window.__('tag_input.sheet.error') +
+            '<button type="button" class="btn" onclick="' + retry + '">' + window.__('common.retry') + '</button></div>';
+    }
 
-        await loadLabels();
-        await loadTagRecommendSettings();
+    function retryLabelDetail() {
+        currentDetail = null;
+        return renderDetail();
+    }
 
-        // If we have a preselected label from URL, ensure it's in the list
-        if (window.__preselectedLabel) {
-            var exists = labels.find(function(l) { return l.label_id === window.__preselectedLabel.label_id; });
-            if (!exists) {
-                // Add to the beginning of the list so it's visible
-                labels.unshift(window.__preselectedLabel);
-                renderList();
-            }
-            activeId = window.__preselectedLabel.label_id;
-            renderList();
-            await renderDetail();
-            // Scroll the active row into view
-            setTimeout(function() {
-                var row = document.querySelector('.tag-row.active');
-                if (row) row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }, 50);
-            // Clean URL
-            if (window.history.replaceState) {
-                var url = new URL(window.location);
-                url.searchParams.delete('id');
-                window.history.replaceState(null, '', url.toString());
-            }
-            delete window.__preselectedLabel;
-        }
+    (function() {
+        var id = Number(new URLSearchParams(window.location.search).get('id'));
+        if (window.BookStarkTabURL) activeTab = window.BookStarkTabURL.get('tab', ['all', 'book', 'blog', 'bookmark'], 'all');
+        loadLabels(Number.isSafeInteger(id) && id > 0 ? id : null);
+        loadTagRecommendSettings();
     })();
 
     document.getElementById('label-search').addEventListener('input', function() {
+        ++labelListVersion; // Invalidate the old query even during the debounce interval.
         clearTimeout(searchTimer);
         labelPage = 1;
         searchTimer = setTimeout(loadLabels, 250);
     });
 
     // === Load Labels ===
-    async function loadLabels() {
+    async function loadLabels(initialId) {
+        clearTimeout(searchTimer);
+        var version = ++labelListVersion;
+        var linked = initialId ? getLabelDetail(initialId) : null;
+        var status = document.getElementById('label-list-status');
+        status.innerHTML = '';
         var keyword = document.getElementById('label-search').value.trim();
         var params = 'page=' + labelPage;
         if (keyword) params += '&keyword=' + encodeURIComponent(keyword);
@@ -473,8 +459,32 @@
         if (labelSortOrder && labelSortOrder !== 'asc') params += '&sort_order=' + encodeURIComponent(labelSortOrder);
         try {
             var r = await fetch('/api/labels?' + params);
+            if (!r.ok) throw new Error('Label list request failed');
             var d = await r.json();
-            labels = d.data || [];
+            if (d.data !== null && !Array.isArray(d.data)) throw new Error('Invalid label list');
+            var rows = d.data || [];
+            var missing = initialId && !rows.some(function(l) { return l.label_id === initialId; });
+            var extra = missing ? await linked : null;
+            if (version !== labelListVersion) return;
+            if (initialId && activeView === 'detail' && !activeId) {
+                if (!missing || extra) {
+                    if (extra) rows.unshift(extra);
+                    activeId = initialId;
+                    if (window.history.replaceState) {
+                        var url = new URL(window.location);
+                        url.searchParams.delete('id');
+                        window.history.replaceState(null, '', url.toString());
+                    }
+                } else {
+                    currentDetail = null;
+                    status.innerHTML = labelLoadError('loadLabels(' + initialId + ')');
+                }
+            }
+            labels = rows;
+            if (activeId && !labels.some(function(l) { return l.label_id === activeId; })) {
+                activeId = null;
+                currentDetail = null;
+            }
             var total = d.total || 0;
             var pageSize = d.page_size || 20;
             labelTotalPages = Math.ceil(total / pageSize) || 1;
@@ -484,12 +494,17 @@
                 labelPage = p;
                 loadLabels();
             }, { compact: true, maxVisible: 5 });
-            if (activeId && !labels.find(function(l) { return l.label_id === activeId; })) {
-                activeId = null;
-                if (activeView === 'detail') renderDetail();
+            if (activeView === 'detail') {
+                await renderDetail();
+                if (initialId && activeId === initialId && version === labelListVersion) {
+                    var row = document.querySelector('.tag-row.active');
+                    if (row) row.scrollIntoView({ block: 'nearest' });
+                }
             }
         } catch(e) {
-            console.error('Failed to load labels', e);
+            if (version !== labelListVersion) return;
+            if (initialId) currentDetail = null;
+            status.innerHTML = labelLoadError(initialId ? 'loadLabels(' + initialId + ')' : 'loadLabels()');
         }
     }
 
@@ -502,17 +517,23 @@
     }
 
     async function loadTagRecommendSettings() {
+        tagSettingsFailed = false;
+        if (activeView === 'strategy') renderStrategyManager();
         try {
             var r = await fetch('/api/labels/recommendation-settings');
+            if (!r.ok) throw new Error('Label settings request failed');
             var d = await r.json();
-            tagRecommendSettings = d.data || { strategy: 'recent', manual_labels: [], page_size: 10 };
+            if (!d.data) throw new Error('Invalid label settings');
+            tagRecommendSettings = d.data;
             selectedStrategy = tagRecommendSettings.strategy || 'recent';
             updateStrategyEntry();
         } catch(e) {
-            tagRecommendSettings = { strategy: 'recent', manual_labels: [], page_size: 10 };
-            selectedStrategy = 'recent';
-            updateStrategyEntry();
+            tagSettingsFailed = true;
+            var sub = document.getElementById('strategy-entry-sub');
+            if (sub) sub.textContent = window.__('tag_input.sheet.error');
         }
+        // Reuse the startup request; never reopen a panel after the user left.
+        if (activeView === 'strategy') renderStrategyManager();
     }
 
     function strategyTitle(key) {
@@ -529,9 +550,9 @@
 
     function openStrategyManager() {
         activeView = 'strategy';
+        currentDetail = null;
         activeId = null;
         activeTab = 'all';
-        renderList();
         renderStrategyManager();
     }
 
@@ -573,6 +594,7 @@
             el.innerHTML = '<div class="tag-list-empty"><i class="fa-solid fa-tag"></i><p>' + window.__('label.list.empty') + '</p></div>';
             return;
         }
+        var focused = document.activeElement && document.activeElement.getAttribute('data-label-id');
         el.innerHTML = labels.map(function(l) {
             var total = l.book_count + l.blog_count + l.bookmark_count;
             var icons = '';
@@ -593,7 +615,9 @@
             var dragAttrs = mergeMode ? '' : ' draggable="true" ondragstart="onDragStart(event,' + l.label_id + ')" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,' + l.label_id + ')"';
             return '<div class="' + rowClass + '" data-id="' + l.label_id + '" onclick="selectLabel(' + l.label_id + ')"' + dragAttrs + '>' +
                 check +
-                '<span class="tag-name">' + escHtml(l.label_name) + '</span>' +
+                '<button type="button" class="tag-name" data-label-id="' + l.label_id + '" ' +
+                (!mergeMode && isMobileLabelsView() ? 'aria-expanded' : 'aria-pressed') + '="' + (mergeMode ? isMergeSel : isActive) + '">' +
+                escHtml(l.label_name) + '</button>' +
                 (icons ? '<span class="tag-icons">' + icons + '</span>' : '') +
                 '<span class="tag-count">' + total + '</span>' +
                 ops +
@@ -601,6 +625,10 @@
                 '</div>' +
                 '<div class="tag-expand" data-expand-id="' + l.label_id + '"></div>';
         }).join('');
+        if (focused) {
+            var button = el.querySelector('[data-label-id="' + focused + '"]');
+            if (button) button.focus({ preventScroll: true });
+        }
     }
 
     // === Sort ===
@@ -623,6 +651,7 @@
             var field = col.getAttribute('data-sort');
             var isActive = field === labelSortBy;
             col.classList.toggle('active', isActive);
+            col.setAttribute('aria-pressed', String(isActive));
             // Remove existing arrow
             var existing = col.querySelector('.sort-arrow');
             if (existing) existing.remove();
@@ -642,52 +671,37 @@
             toggleMergeSelect(id);
             return;
         }
-        var isMobile = window.innerWidth <= 768;
+        var mobile = isMobileLabelsView();
         activeView = 'detail';
-        if (isMobile) {
-            // Accordion: toggle expand/collapse
-            if (activeId === id) {
-                // Collapse current
-                activeId = null;
-                activeTab = 'all';
-                renderList();
-                return;
-            }
-            // Close previous, open new
-            activeId = id;
-            activeTab = 'all';
-            renderList();
-            await renderDetail();
-            // Scroll expanded row into view
-            var expandEl = document.querySelector('.tag-expand[data-expand-id="' + id + '"]');
-            if (expandEl && expandEl.classList.contains('show')) {
-                var rowEl = expandEl.previousElementSibling;
-                if (rowEl) {
-                    setTimeout(function() { rowEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 50);
-                }
-            }
-        } else {
-            activeId = id;
-            activeTab = 'all';
-            renderList();
-            await renderDetail();
+        activeId = mobile && activeId === id ? null : id;
+        if (!activeId) currentDetail = null;
+        activeTab = 'all';
+        if (window.BookStarkTabURL) window.BookStarkTabURL.set('tab', null);
+        // Keep the focused row and its sibling admin controls mounted.
+        document.querySelectorAll('#tag-list .tag-row').forEach(function(row) {
+            var selected = Number(row.dataset.id) === activeId;
+            row.classList.toggle('active', selected);
+            row.querySelector('.tag-name').setAttribute(mobile ? 'aria-expanded' : 'aria-pressed', String(selected));
+        });
+        await renderDetail();
+        if (mobile && activeId === id) {
+            var row = document.querySelector('.tag-row.active');
+            if (row) row.scrollIntoView({ block: 'nearest' });
         }
     }
 
     // === Render Detail ===
-    async function renderDetail(tabSwitch) {
-        activeView = 'detail';
-        var isMobile = window.innerWidth <= 768;
+    async function renderDetail() {
+        var version = ++detailVersion;
+        var isMobile = isMobileLabelsView();
         var el;
 
         if (isMobile) {
-            // Mobile: render into accordion expand panel
-            // Only toggle panels when not a tab switch (tab switch just updates content)
-            if (!tabSwitch) {
-                document.querySelectorAll('.tag-expand.show').forEach(function(e) { e.classList.remove('show'); });
-                document.querySelectorAll('.tag-row.expanded').forEach(function(r) { r.classList.remove('expanded'); });
-            }
-
+            document.querySelectorAll('.tag-expand.show').forEach(function(e) {
+                e.classList.remove('show');
+                e.innerHTML = '';
+            });
+            document.querySelectorAll('.tag-row.expanded').forEach(function(r) { r.classList.remove('expanded'); });
             if (!activeId) return;
             var expandEl = document.querySelector('.tag-expand[data-expand-id="' + activeId + '"]');
             if (!expandEl) return;
@@ -708,34 +722,37 @@
             return;
         }
 
-        // Show skeleton on desktop only
-        if (!isMobile) {
-            el.innerHTML = '<div class="detail-skeleton" aria-hidden="true">' +
-                '<div class="skel-header"><div class="skel-block skel-title"></div><div class="skel-block skel-icon"></div></div>' +
-                '<div class="skel-stats">' +
-                    '<div class="skel-stat"><div class="skel-block skel-stat-num"></div><div class="skel-block skel-stat-label"></div></div>' +
-                    '<div class="skel-stat"><div class="skel-block skel-stat-num"></div><div class="skel-block skel-stat-label"></div></div>' +
-                    '<div class="skel-stat"><div class="skel-block skel-stat-num"></div><div class="skel-block skel-stat-label"></div></div>' +
-                '</div>' +
-                '<div class="skel-section"><div class="skel-block skel-section-icon"></div><div class="skel-block skel-section-title"></div></div>' +
-                '<div class="skel-tabs"><div class="skel-block skel-tab"></div><div class="skel-block skel-tab"></div><div class="skel-block skel-tab"></div><div class="skel-block skel-tab"></div></div>' +
-                '<div class="skel-list">' +
-                    '<div class="skel-item"><div class="skel-block skel-item-icon"></div><div class="skel-block skel-item-title"></div><div class="skel-block skel-item-type"></div></div>' +
-                    '<div class="skel-item"><div class="skel-block skel-item-icon"></div><div class="skel-block skel-item-title" style="width:42%"></div><div class="skel-block skel-item-type"></div></div>' +
-                    '<div class="skel-item"><div class="skel-block skel-item-icon"></div><div class="skel-block skel-item-title" style="width:62%"></div><div class="skel-block skel-item-type"></div></div>' +
-                '</div>' +
-            '</div>';
+        if (!currentDetail || currentDetail.id !== activeId || !currentDetail.data) {
+            if (isMobile) {
+                el.classList.add('show');
+                el.innerHTML = '<div class="content-empty" role="status">' + window.__('common.loading') + '</div>';
+            } else {
+                el.innerHTML = '<div class="detail-skeleton" aria-hidden="true">' +
+                    '<div class="skel-header"><div class="skel-block skel-title"></div><div class="skel-block skel-icon"></div></div>' +
+                    '<div class="skel-stats">' +
+                        '<div class="skel-stat"><div class="skel-block skel-stat-num"></div><div class="skel-block skel-stat-label"></div></div>' +
+                        '<div class="skel-stat"><div class="skel-block skel-stat-num"></div><div class="skel-block skel-stat-label"></div></div>' +
+                        '<div class="skel-stat"><div class="skel-block skel-stat-num"></div><div class="skel-block skel-stat-label"></div></div>' +
+                    '</div>' +
+                    '<div class="skel-section"><div class="skel-block skel-section-icon"></div><div class="skel-block skel-section-title"></div></div>' +
+                    '<div class="skel-tabs"><div class="skel-block skel-tab"></div><div class="skel-block skel-tab"></div><div class="skel-block skel-tab"></div><div class="skel-block skel-tab"></div></div>' +
+                    '<div class="skel-list">' +
+                        '<div class="skel-item"><div class="skel-block skel-item-icon"></div><div class="skel-block skel-item-title"></div><div class="skel-block skel-item-type"></div></div>' +
+                        '<div class="skel-item"><div class="skel-block skel-item-icon"></div><div class="skel-block skel-item-title" style="width:42%"></div><div class="skel-block skel-item-type"></div></div>' +
+                        '<div class="skel-item"><div class="skel-block skel-item-icon"></div><div class="skel-block skel-item-title" style="width:62%"></div><div class="skel-block skel-item-type"></div></div>' +
+                    '</div>' +
+                '</div>';
+            }
         }
 
-        // Fetch detail
-        var items = [];
-        try {
-            var r = await fetch('/api/labels/' + activeId + '/detail');
-            var d = await r.json();
-            if (d.data && d.data.items) items = d.data.items;
-        } catch(e) { /* use empty items */ }
-
-        var filtered = filterItems(items, activeTab);
+        var detail = await getLabelDetail(l.label_id);
+        if (version !== detailVersion || activeId !== l.label_id || activeView !== 'detail' || !el.isConnected) return;
+        if (!detail) {
+            el.innerHTML = labelLoadError('retryLabelDetail()');
+            if (isMobile) el.classList.add('show');
+            return;
+        }
+        var items = detail.items || [];
 
         if (isMobile) {
             // Render mobile accordion content
@@ -745,24 +762,7 @@
             mobileHtml += '<div class="expand-stat blog"><div class="num">' + l.blog_count + '</div><div class="label">' + window.__('label.stat.blog') + '</div></div>';
             mobileHtml += '<div class="expand-stat bookmark"><div class="num">' + l.bookmark_count + '</div><div class="label">' + window.__('label.stat.bookmark') + '</div></div>';
             mobileHtml += '</div>';
-            mobileHtml += '<div class="expand-tabs">';
-            mobileHtml += '<div class="expand-tab' + (activeTab === 'all' ? ' active' : '') + '" onclick="switchTab(\'all\')">' + window.__('label.tab.all') + '</div>';
-            mobileHtml += '<div class="expand-tab' + (activeTab === 'book' ? ' active' : '') + '" onclick="switchTab(\'book\')">' + window.__('label.tab.book') + '</div>';
-            mobileHtml += '<div class="expand-tab' + (activeTab === 'blog' ? ' active' : '') + '" onclick="switchTab(\'blog\')">' + window.__('label.tab.blog') + '</div>';
-            mobileHtml += '<div class="expand-tab' + (activeTab === 'bookmark' ? ' active' : '') + '" onclick="switchTab(\'bookmark\')">' + window.__('label.tab.bookmark') + '</div>';
-            mobileHtml += '</div>';
-            mobileHtml += '<div class="expand-content">';
-            if (filtered.length) {
-                filtered.forEach(function(item) {
-                    var icon = item.relation_type === 'book' ? 'fa-book' : item.relation_type === 'blog' ? 'fa-pen-nib' : 'fa-bookmark';
-                    var typeLabel = item.relation_type === 'book' ? window.__('label.stat.book') : item.relation_type === 'blog' ? window.__('label.stat.blog') : window.__('label.stat.bookmark');
-                    var href = item.relation_type === 'book' ? '/books/' + (item.identify || item.resource_id) : item.relation_type === 'blog' ? '/blogs/' + (item.identify || item.resource_id) : '/bookmarks';
-                    mobileHtml += '<div class="expand-item"><i class="fa-solid ' + icon + '"></i><span class="item-title"><a href="' + escAttr(href) + '">' + escHtml(item.title || window.__('label.item.no_title')) + '</a></span><span class="item-type">' + typeLabel + '</span></div>';
-                });
-            } else {
-                mobileHtml += '<div style="text-align:center;padding:16px;color:var(--color-gray-400);font-size:13px"><i class="fa-solid fa-inbox" style="font-size:20px;margin-bottom:6px;display:block;color:var(--color-gray-300)"></i>' + window.__('label.content.empty') + '</div>';
-            }
-            mobileHtml += '</div>';
+            mobileHtml += labelFilters(true) + '<div class="expand-content">' + labelItems(items, true) + '</div>';
             if (IS_ADMIN) {
                 mobileHtml += '<div class="expand-danger"><button data-label="' + escAttr(l.label_name) + '" onclick="deleteLabel(' + l.label_id + ',this.dataset.label,' + l.book_count + ',' + l.blog_count + ',' + l.bookmark_count + ')"><i class="fa-solid fa-trash-can"></i>' + window.__('label.detail.danger.delete') + '</button></div>';
             }
@@ -780,25 +780,7 @@
                 '<div class="stat-card bookmark"><div class="stat-num">' + l.bookmark_count + '</div><div class="stat-label"><i class="fa-solid fa-bookmark"></i> ' + window.__('label.stat.bookmark') + '</div></div>' +
                 '</div>' +
                 '<div class="section-title"><i class="fa-solid fa-link" style="color:var(--color-gray-400)"></i> ' + window.__('label.detail.related') + ' <span class="count">(' + items.length + ')</span></div>' +
-                '<div class="tabs">' +
-                '<div class="tab' + (activeTab === 'all' ? ' active' : '') + '" onclick="switchTab(\'all\')">' + window.__('label.tab.all') + '</div>' +
-                '<div class="tab' + (activeTab === 'book' ? ' active' : '') + '" onclick="switchTab(\'book\')">' + window.__('label.tab.book') + '</div>' +
-                '<div class="tab' + (activeTab === 'blog' ? ' active' : '') + '" onclick="switchTab(\'blog\')">' + window.__('label.tab.blog') + '</div>' +
-                '<div class="tab' + (activeTab === 'bookmark' ? ' active' : '') + '" onclick="switchTab(\'bookmark\')">' + window.__('label.tab.bookmark') + '</div>' +
-                '</div>';
-
-            if (filtered.length) {
-                html += '<div class="content-list">';
-                filtered.forEach(function(item) {
-                    var icon = item.relation_type === 'book' ? 'fa-book' : item.relation_type === 'blog' ? 'fa-pen-nib' : 'fa-bookmark';
-                    var typeLabel = item.relation_type === 'book' ? window.__('label.stat.book') : item.relation_type === 'blog' ? window.__('label.stat.blog') : window.__('label.stat.bookmark');
-                    var href = item.relation_type === 'book' ? '/books/' + (item.identify || item.resource_id) : item.relation_type === 'blog' ? '/blogs/' + (item.identify || item.resource_id) : '/bookmarks';
-                    html += '<div class="content-item"><i class="fa-solid ' + icon + '"></i><span class="item-title"><a href="' + escAttr(href) + '">' + escHtml(item.title || window.__('label.item.no_title')) + '</a></span><span class="item-type">' + typeLabel + '</span></div>';
-                });
-                html += '</div>';
-            } else {
-                html += '<div class="content-list"><div class="content-empty"><i class="fa-solid fa-inbox" style="font-size:24px;margin-bottom:8px;display:block;color:var(--color-gray-300)"></i>' + window.__('label.content.empty') + '</div></div>';
-            }
+                labelFilters(false) + '<div class="content-list">' + labelItems(items, false) + '</div>';
 
             if (IS_ADMIN) {
                 html += '<div class="danger-zone"><h4><i class="fa-solid fa-triangle-exclamation"></i> ' + window.__('label.detail.danger.title') + '</h4>' +
@@ -811,15 +793,52 @@
         }
     }
 
-    function filterItems(items, tab) {
-        if (tab === 'all') return items;
-        return items.filter(function(i) { return i.relation_type === tab; });
+    function labelFilters(mobile) {
+        var prefix = mobile ? 'expand-' : '';
+        return '<div class="' + prefix + 'tabs" role="group" aria-label="' + escAttr(window.__('label.detail.related')) + '">' +
+            ['all', 'book', 'blog', 'bookmark'].map(function(tab) {
+                var selected = activeTab === tab;
+                return '<button type="button" class="' + prefix + 'tab' + (selected ? ' active' : '') +
+                    '" aria-pressed="' + selected + '" data-label-filter="' + tab + '" onclick="switchTab(this.dataset.labelFilter)">' +
+                    window.__('label.tab.' + tab) + '</button>';
+            }).join('') + '</div>';
+    }
+
+    function labelItemHref(item) {
+        var slug = item.identify && encodeURIComponent(item.identify);
+        if (item.relation_type === 'book') return slug ? '/books/' + slug + '/edit' : '/books';
+        if (item.relation_type === 'blog') return slug ? '/blogs/' + slug + '/edit' : '/notes';
+        if (item.relation_type === 'bookmark') return '/bookmarks' + (item.resource_id ? '?id=' + encodeURIComponent(item.resource_id) : '');
+        return '';
+    }
+
+    function labelItems(items, mobile) {
+        var filtered = activeTab === 'all' ? items : items.filter(function(item) { return item.relation_type === activeTab; });
+        if (!filtered.length) return '<div class="content-empty"><i class="fa-solid fa-inbox"></i> ' + window.__('label.content.empty') + '</div>';
+        return filtered.map(function(item) {
+            var href = labelItemHref(item);
+            var icon = !href ? 'fa-file' : item.relation_type === 'book' ? 'fa-book' : item.relation_type === 'blog' ? 'fa-pen-nib' : 'fa-bookmark';
+            var title = escHtml(item.title || window.__('label.item.no_title'));
+            if (href) title = '<a href="' + escAttr(href) + '">' + title + '</a>';
+            return '<div class="' + (mobile ? 'expand-item' : 'content-item') + '"><i class="fa-solid ' + icon +
+                '"></i><span class="item-title">' + title + '</span><span class="item-type">' +
+                (href ? window.__('label.stat.' + item.relation_type) : '') + '</span></div>';
+        }).join('');
     }
 
     function switchTab(tab) {
+        if (activeTab === tab || !currentDetail || currentDetail.id !== activeId || !currentDetail.data) return;
+        var mobile = isMobileLabelsView();
+        var panel = mobile ? document.querySelector('.tag-expand.show') : document.getElementById('label-detail');
+        if (!panel) return;
         activeTab = tab;
         if (window.BookStarkTabURL) window.BookStarkTabURL.set('tab', tab);
-        renderDetail(true);
+        panel.querySelectorAll('[data-label-filter]').forEach(function(button) {
+            var selected = button.dataset.labelFilter === tab;
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', String(selected));
+        });
+        panel.querySelector(mobile ? '.expand-content' : '.content-list').innerHTML = labelItems(currentDetail.data.items || [], mobile);
     }
 
     function renderStrategyManager() {
@@ -829,8 +848,8 @@
         if (isMobileLabelsView()) showMobileStrategyPopover();
         renderList();
         if (!tagRecommendSettings) {
-            el.innerHTML = '<div class="detail-empty"><i class="fa-solid fa-wand-magic-sparkles"></i><p>' + window.__('label.strategy.loading') + '</p></div>';
-            loadTagRecommendSettings().then(renderStrategyManager);
+            el.innerHTML = tagSettingsFailed ? labelLoadError('loadTagRecommendSettings()') :
+                '<div class="detail-empty"><i class="fa-solid fa-wand-magic-sparkles"></i><p>' + window.__('label.strategy.loading') + '</p></div>';
             return;
         }
         var pageSize = tagRecommendSettings.page_size || 10;
@@ -939,7 +958,7 @@
             tagRecommendSettings = d.data || payload;
             selectedStrategy = tagRecommendSettings.strategy;
             updateStrategyEntry();
-            renderStrategyManager();
+            if (activeView === 'strategy') renderStrategyManager();
             BSDialog.toast(window.__('label.strategy.save_success'), 'success');
         } catch(e) {
             BSDialog.alert2(window.__('label.strategy.save_error'));
@@ -961,6 +980,7 @@
             await loadLabels();
             BSDialog.toast(window.__('label.create.success'), 'success');
             if (d.data && d.data.label_id) {
+                activeView = 'detail';
                 activeId = d.data.label_id;
                 renderList();
                 renderDetail();
@@ -983,7 +1003,6 @@
             if (!r.ok) { var d = await r.json(); BSDialog.alert2(d.message || window.__('label.rename.error')); return; }
             await loadLabels();
             BSDialog.toast(window.__('label.rename.success'), 'success');
-            if (activeId === id) renderDetail();
         } catch(e) {
             BSDialog.alert2(window.__('label.rename.error'));
         }
@@ -1001,9 +1020,8 @@
         try {
             var r = await csrfFetch('/api/labels/' + id, { method: 'DELETE' });
             if (!r.ok) { var d = await r.json(); BSDialog.alert2(d.message || window.__('label.delete.error')); return; }
-            if (activeId === id) { activeId = null; }
+            if (activeId === id) { activeId = null; currentDetail = null; }
             await loadLabels();
-            renderDetail();
             BSDialog.toast(window.__('label.delete.success'), 'success');
         } catch(e) {
             BSDialog.alert2(window.__('label.delete.error'));
@@ -1024,7 +1042,6 @@
             }
             await loadLabels();
             if (activeView === 'strategy') renderStrategyManager();
-            else renderDetail();
             var deleted = d.data && typeof d.data.deleted !== 'undefined' ? d.data.deleted : unused;
             BSDialog.toast(window.__('label.unused.clear_success').replace('{count}', deleted), 'success');
         } catch(e) {
@@ -1079,9 +1096,10 @@
             });
             if (!r.ok) { var d = await r.json(); BSDialog.alert2(d.message || window.__('label.merge.error')); return; }
             exitMergeMode();
+            activeView = 'detail';
+            currentDetail = null;
             activeId = targetId;
             await loadLabels();
-            renderDetail();
             BSDialog.toast(window.__('label.merge.success'), 'success');
         } catch(e) {
             BSDialog.alert2(window.__('label.merge.error'));
@@ -1118,9 +1136,10 @@
                 body: JSON.stringify({ target_id: targetId, source_ids: [dragSourceId] })
             });
             if (!r.ok) { var d = await r.json(); BSDialog.alert2(d.message || window.__('label.merge.error')); return; }
+            activeView = 'detail';
+            currentDetail = null;
             activeId = targetId;
             await loadLabels();
-            renderDetail();
             BSDialog.toast(window.__('label.merge.success'), 'success');
         } catch(e) {
             BSDialog.alert2(window.__('label.merge.error'));
@@ -1134,6 +1153,7 @@
         var nowMobile = window.innerWidth <= 768;
         if (nowMobile !== prevMobile) {
             prevMobile = nowMobile;
+            if (nowMobile && activeView === 'detail') document.getElementById('label-detail').innerHTML = '';
             renderList();
             if (activeView === 'strategy') renderStrategyManager();
             else renderDetail();

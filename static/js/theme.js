@@ -145,8 +145,6 @@
         cherryObserver.observe(cherryEl, { attributes: true, attributeFilter: ['class'] });
     }
 
-    var MATHJAX_SCRIPT = '/static/js/mathjax/tex-svg.js';
-    var mathJaxLoadPromise = null;
     var functionGraphAnimationId = null;
     var functionGraphState = null;
     var functionGraphResizeHandler = null;
@@ -439,58 +437,18 @@
         return Promise.resolve(window.MathJax);
     }
 
-    function loadScienceMathJax() {
-        if (window.MathJax && typeof window.MathJax.tex2svgPromise === 'function') {
-            return getMathJaxReady();
-        }
-        if (mathJaxLoadPromise) return mathJaxLoadPromise;
-
-        mathJaxLoadPromise = new Promise(function(resolve, reject) {
-            var existing = document.querySelector('script[src="' + MATHJAX_SCRIPT + '"]');
-            if (!existing) {
-                window.MathJax = window.MathJax || {};
-                window.MathJax.startup = window.MathJax.startup || {};
-                if (typeof window.MathJax.startup.typeset === 'undefined') {
-                    window.MathJax.startup.typeset = false;
-                }
-                window.MathJax.svg = window.MathJax.svg || {};
-                if (!window.MathJax.svg.fontCache) {
-                    window.MathJax.svg.fontCache = 'global';
-                }
-            }
-            var script = existing || document.createElement('script');
-            script.id = script.id || 'mathjax-js';
-            script.src = MATHJAX_SCRIPT;
-            script.async = true;
-            script.addEventListener('load', function() {
-                getMathJaxReady().then(resolve).catch(reject);
-            });
-            script.addEventListener('error', function() {
-                reject(new Error('Unable to load MathJax'));
-            });
-            if (!existing) document.head.appendChild(script);
-        });
-
-        return mathJaxLoadPromise;
-    }
-
     function renderScienceFormula(element) {
         if (!element || element.dataset.rendered === '1') return;
         var tex = element.dataset.tex;
         if (!tex) return;
 
-        // Decoration must not fetch a 2 MB typesetting engine on app startup.
-        // Keep the existing readable fallback; document editors independently
-        // load MathJax when actual content needs it.
-        var lightweight = (document.body && document.body.classList.contains('home-body')) ||
-            window.matchMedia('(max-width: 768px)').matches ||
-            (navigator.connection && navigator.connection.saveData);
-        if (lightweight && !(window.MathJax && typeof window.MathJax.tex2svgPromise === 'function')) {
+        // Decoration may reuse an editor's engine, but it never fetches one.
+        if (!window.MathJax || typeof window.MathJax.tex2svgPromise !== 'function') {
             element.classList.add('is-fallback');
             return;
         }
 
-        loadScienceMathJax().then(function(mathJax) {
+        getMathJaxReady().then(function(mathJax) {
             if (!element.parentNode || document.documentElement.getAttribute('data-science-background') !== 'on') {
                 return;
             }

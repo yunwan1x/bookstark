@@ -10,9 +10,14 @@
     <title>{{call .T "page.assets.title"}} - BookStark</title>
     <link href="/static/css/tailwind.min.css?v={{assetVer "/static/css/tailwind.min.css"}}" rel="stylesheet">
     {{template "head-assets" .}}
+    {{- $fileMode := or (eq .AssetPageMode "files-host") (eq .AssetPageMode "webdav-files") -}}
+    {{if not $fileMode}}
     <link rel="stylesheet" href="/static/css/xterm/xterm.css?v={{assetVer "/static/css/xterm/xterm.css"}}">
+    {{end}}
     <link rel="stylesheet" href="/static/css/assets.css?v={{assetVer "/static/css/assets.css"}}">
+    {{if $fileMode}}
     <link rel="stylesheet" href="/static/css/code-editor-modal.css?v={{assetVer "/static/css/code-editor-modal.css"}}">
+    {{end}}
 </head>
 <body class="bg-slate-50 min-h-screen flex flex-col">
     {{template "header" .}}
@@ -505,10 +510,13 @@
     </button>
 
     {{template "footer" .}}
+    {{if not $fileMode}}
     <script src="/static/js/xterm/xterm.js?v={{assetVer "/static/js/xterm/xterm.js"}}"></script>
     <script src="/static/js/xterm/addon-fit.js?v={{assetVer "/static/js/xterm/addon-fit.js"}}"></script>
+    {{else}}
     <script src="/static/js/codemirror-html.min.js?v={{assetVer "/static/js/codemirror-html.min.js"}}"></script>
     <script src="/static/js/code-editor-modal.js?v={{assetVer "/static/js/code-editor-modal.js"}}"></script>
+    {{end}}
     <script>
       window.__ASSET_PAGE_MODE__ = {{json .AssetPageMode}};
       window.__DOCKER_HOST_ID__ = {{json .DockerHostID}};

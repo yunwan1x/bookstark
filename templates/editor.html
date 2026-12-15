@@ -12,13 +12,13 @@
         <!-- Sidebar -->
         <div id="sidebar" class="bg-white border-r border-slate-200 flex flex-col shrink-0{{if eq .EditorType "blog"}} collapsed{{end}}">
             <!-- Tab bar -->
-            <div class="sidebar-tabs" role="tablist" aria-label="{{call .T "editor.sidebar.aria"}}">
+            <div class="sidebar-tabs" role="tablist" data-panel-tabs aria-label="{{call .T "editor.sidebar.aria"}}">
                 {{if eq .EditorType "book"}}
-                <button class="sidebar-tab active" id="tab-tree" role="tab" aria-selected="true" aria-controls="panel-tree" onclick="switchSidebarTab('tree')">
+                <button class="sidebar-tab active" id="tab-tree" type="button" role="tab" aria-selected="true" tabindex="0" aria-controls="panel-tree" onclick="switchSidebarTab('tree')">
                     <i class="fa-solid fa-folder-tree"></i> {{call .T "editor.sidebar.tab.toc"}}
                 </button>
                 {{end}}
-                <button class="sidebar-tab{{if eq .EditorType "blog"}} active{{end}}" id="tab-outline" role="tab" aria-selected="{{if eq .EditorType "blog"}}true{{else}}false{{end}}" aria-controls="panel-outline" onclick="switchSidebarTab('outline')">
+                <button class="sidebar-tab{{if eq .EditorType "blog"}} active{{end}}" id="tab-outline" type="button" role="tab" tabindex="{{if eq .EditorType "blog"}}0{{else}}-1{{end}}" aria-selected="{{if eq .EditorType "blog"}}true{{else}}false{{end}}" aria-controls="panel-outline" onclick="switchSidebarTab('outline')">
                     <i class="fa-solid fa-list-ul"></i> {{call .T "editor.sidebar.tab.outline"}}
                 </button>
                 <button onclick="toggleSidebar()" class="sidebar-tab-close" title="{{call .T "editor.sidebar.collapse"}}" aria-label="{{call .T "editor.sidebar.collapse"}}">
@@ -215,6 +215,7 @@
     window.EDITOR_LABELS = {{if .Labels}}{{jsonJS .Labels}}{{else}}""{{end}};
     </script>
     {{template "editor_scripts" .}}
+    <script src="/static/js/tab-url.js?v={{assetVer "/static/js/tab-url.js"}}"></script>
     <script src="/static/js/editor.js?v={{assetVer "/static/js/editor.js"}}"></script>
 <script src="/static/js/offline-queue.js?v={{assetVer "/static/js/offline-queue.js"}}"></script>
 <script src="/static/js/sw-register.js?v={{assetVer "/static/js/sw-register.js"}}"></script>

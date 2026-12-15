@@ -1,6 +1,6 @@
 {{define "auth-feedback"}}
 <script>
-/* Login and registration use native submit, including Enter and password managers.
+/* Authentication forms use native submit, including Enter and password managers.
    Mark only fields rejected by local validation; server errors stay form-wide. */
 const authFeedback = (() => {
     const form = document.querySelector('[data-auth-form]');

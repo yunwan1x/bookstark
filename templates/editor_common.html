@@ -31,7 +31,9 @@
 <link rel="stylesheet" href="/static/css/glass.css?v={{assetVer "/static/css/glass.css"}}">
 <link rel="stylesheet" href="/static/css/hud.css?v={{assetVer "/static/css/hud.css"}}">
     <link href="/static/css/cherry-markdown.css?v={{assetVer "/static/css/cherry-markdown.css"}}" rel="stylesheet">
+    {{if not (or .SkipLocalCherry (and (eq .EditorType "blog") (eq .BlogEditorType "html")))}}
     <script src="/static/js/cherry-markdown.js?v={{assetVer "/static/js/cherry-markdown.js"}}"></script>
+    {{end}}
     <link rel="stylesheet" href="/static/css/cherry-tailwind-fix.css?v={{assetVer "/static/css/cherry-tailwind-fix.css"}}">
     <link rel="stylesheet" href="/static/css/cherry-theme-github.css?v={{assetVer "/static/css/cherry-theme-github.css"}}">
     <link rel="stylesheet" href="/static/css/cherry-theme-vue.css?v={{assetVer "/static/css/cherry-theme-vue.css"}}">
@@ -112,7 +114,9 @@
 {{define "editor_scripts"}}
     <script src="/static/js/bs-dialog.js?v={{assetVer "/static/js/bs-dialog.js"}}"></script>
     <script>window.__SAVE_INTERVAL__ = {{if .SaveInterval}}{{.SaveInterval}}{{else}}30{{end}};</script>
+    {{if not (and (eq .EditorType "blog") (eq .BlogEditorType "markdown"))}}
     <script src="/static/js/codemirror-html.min.js?v={{assetVer "/static/js/codemirror-html.min.js"}}"></script>
+    {{end}}
     <script src="/static/js/marked.min.js?v={{assetVer "/static/js/marked.min.js"}}"></script>
     <script src="/static/js/ai-helper.js?v={{assetVer "/static/js/ai-helper.js"}}"></script>
     <script src="/static/js/univer-adapter.js?v={{assetVer "/static/js/univer-adapter.js"}}"></script>

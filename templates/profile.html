@@ -239,7 +239,8 @@
                     <p class="text-xs text-slate-500 mt-2">{{call .T "profile.api_token.server_url_help"}}</p>
                     <p class="text-xs text-slate-500 mt-1">{{call .T "profile.api_token.local_help"}}</p>
                 </div>
-                <div id="api-token-error" class="hidden mb-4 p-3 bg-red-50 text-red-600 text-sm rounded"></div>
+                <div id="api-token-error" role="alert" class="hidden mb-4 p-3 bg-red-50 text-red-600 text-sm rounded"></div>
+                <button id="api-token-retry" hidden type="button" onclick="loadApiTokens(true)" class="ai-dlg-btn ai-dlg-btn-cancel mb-4">{{call .T "home.assistant.refresh"}}</button>
                 <div id="api-token-list" class="flex flex-col gap-2"></div>
                 <div id="api-token-empty" class="hidden border border-dashed border-slate-300 rounded-lg px-4 py-6 text-sm text-slate-500 text-center">{{call .T "profile.api_token.empty"}}</div>
             </div>
@@ -335,23 +336,9 @@
       });
       if (tab === 'pwa') mountProfileOfflineStatus(true);
       if (tab === 'reminders') loadReminderPreference();
+      if (tab === 'api') loadApiTokens();
+      if (tab === 'friend-links' && window.FooterEditor) window.FooterEditor.ensureLoaded();
     }
-    (function() {
-      syncProfileThemeSelect();
-      if (window.BookStarkBackground && typeof window.BookStarkBackground.syncControl === 'function') {
-        window.BookStarkBackground.syncControl('science-background-toggle');
-      }
-      if (window.BookStarkMusic && typeof window.BookStarkMusic.syncControl === 'function') {
-        window.BookStarkMusic.syncControl('background-music-toggle');
-      }
-      if (window.BookStarkMusic && typeof window.BookStarkMusic.syncVolumeControl === 'function') {
-        window.BookStarkMusic.syncVolumeControl('background-music-volume');
-      }
-      const tabs = profileTabList();
-      const initial = window.BookStarkTabURL ? window.BookStarkTabURL.get('tab', tabs, '') : '';
-      if (initial) switchProfileTab(initial, { updateUrl: false });
-    })();
-
     var reminderLoaded = false;
     async function loadReminderPreference(force) {
       if (reminderLoaded && !force) return;
@@ -423,16 +410,38 @@
       return div;
     }
     function copyToken(btn){var token=btn.dataset.token;navigator.clipboard.writeText(token).then(()=>{btn.textContent=window.__('profile.api_token.copied');setTimeout(()=>btn.textContent=window.__('profile.api_token.copy'),1500);});}
-    async function loadApiTokens(){
-      const list=document.getElementById('api-token-list');
-      const empty=document.getElementById('api-token-empty');
-      list.innerHTML='';
-      const res=await csrfFetch('/api/api-tokens');
-      if(!res.ok){empty.classList.remove('hidden');return;}
-      const data=await res.json();
-      const tokens=data.data||[];
-      tokens.forEach(t=>list.appendChild(renderTokenRow(t)));
-      empty.classList.toggle('hidden',tokens.length>0);
+    let apiTokensLoaded = false;
+    let apiTokensPending = null;
+    function loadApiTokens(force) {
+      if (apiTokensPending) return force ? apiTokensPending.then(() => loadApiTokens(true)) : apiTokensPending;
+      if (!force && apiTokensLoaded) return Promise.resolve();
+      const list = document.getElementById('api-token-list');
+      const empty = document.getElementById('api-token-empty');
+      const retry = document.getElementById('api-token-retry');
+      const failure = window.__('profile.api_token.load_error');
+      list.setAttribute('aria-busy', 'true');
+      retry.hidden = true;
+      BookStarkErrors.clearField('api-token-error');
+      apiTokensPending = Promise.resolve().then(async function() {
+        try {
+          const res = await csrfFetch('/api/api-tokens');
+          if (!res.ok) throw new Error(failure);
+          const data = await res.json();
+          if (!Array.isArray(data.data) && data.data != null) throw new Error(failure);
+          const tokens = data.data || [];
+          list.replaceChildren(...tokens.map(renderTokenRow));
+          empty.classList.toggle('hidden', tokens.length > 0);
+          apiTokensLoaded = true;
+        } catch (err) {
+          apiTokensLoaded = false;
+          BookStarkErrors.field('api-token-error', err, failure);
+          retry.hidden = false;
+        } finally {
+          apiTokensPending = null;
+          list.removeAttribute('aria-busy');
+        }
+      });
+      return apiTokensPending;
     }
     async function createApiToken(btn){
       const name=await BSDialog.prompt2(window.__('profile.api_token.create_dialog'),'');
@@ -444,7 +453,7 @@
         const data=await res.json();
         const fullToken=(data.data&&data.data.token)||'';
         await BSDialog.alert2(window.__('profile.api_token.create_success') + '\n\n'+fullToken);
-        await loadApiTokens();
+        await loadApiTokens(true);
       } catch (err) {
         BookStarkErrors.field('api-token-error', err, window.__('profile.api_token.create_error'));
       }
@@ -455,13 +464,27 @@
       if(!ok)return;
       try {
         const r=await csrfFetch('/api/api-tokens/'+id,{method:'DELETE',lockKey:'profile:api-token:delete:'+id});
-        if(r.ok){BSDialog.toast(window.__('profile.api_token.delete_success'),'success');await loadApiTokens();}
+        if(r.ok){BSDialog.toast(window.__('profile.api_token.delete_success'),'success');await loadApiTokens(true);}
         else{const d=await r.json().catch(()=>({}));BookStarkErrors.toast(d, 'error', window.__('profile.api_token.delete_error'));}
       } catch (err) {
         BookStarkErrors.toast(err, 'error', window.__('profile.api_token.delete_error'));
       }
     }
-    loadApiTokens();
+    (function() {
+      syncProfileThemeSelect();
+      if (window.BookStarkBackground && typeof window.BookStarkBackground.syncControl === 'function') {
+        window.BookStarkBackground.syncControl('science-background-toggle');
+      }
+      if (window.BookStarkMusic && typeof window.BookStarkMusic.syncControl === 'function') {
+        window.BookStarkMusic.syncControl('background-music-toggle');
+      }
+      if (window.BookStarkMusic && typeof window.BookStarkMusic.syncVolumeControl === 'function') {
+        window.BookStarkMusic.syncVolumeControl('background-music-volume');
+      }
+      const tabs = profileTabList();
+      const initial = window.BookStarkTabURL ? window.BookStarkTabURL.get('tab', tabs, '') : '';
+      if (initial) switchProfileTab(initial, { updateUrl: false });
+    })();
     </script>
 {{if .IsAdmin}}<link rel="stylesheet" href="/static/css/footer-editor.css?v={{assetVer "/static/css/footer-editor.css"}}"><script defer src="/static/js/footer-editor.js?v={{assetVer "/static/js/footer-editor.js"}}"></script>{{end}}
 </body>

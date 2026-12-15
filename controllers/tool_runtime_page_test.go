@@ -2,6 +2,7 @@ package controllers_test
 
 import (
 	"bookstark/models"
+	"encoding/json"
 	"html"
 	"net/http/httptest"
 	"net/url"
@@ -9,6 +10,30 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestToolRuntimeLoginReturn(t *testing.T) {
+	router, _ := initAssetControllerTest(t)
+	for _, tc := range []struct{ next, want string }{
+		{"/tools/run/12", "/tools/run/12"},
+		{"/tools/run/-7", "/tools/run/-7"},
+		{"/tools/run/12?return=%2Fmarket%3Fstatus%3Dinstalled", "/tools/run/12?return=%2Fmarket%3Fstatus%3Dinstalled"},
+		{"/tools/run/12?return=" + url.QueryEscape("/shares?type=tool&category=image"), "/tools/run/12?return=" + url.QueryEscape("/shares?category=image&type=tool")},
+		{"/tools/run/0", "/"}, {"/tools/run/01", "/"}, {"/tools/run/%31", "/"}, {"/tools/run/1/foo", "/"},
+		{"//example.test/tools/run/12", "/"}, {"/tools/run/1?open=2", "/"},
+		{"/tools/run/1?return=%2Fmarket&return=%2Fmarket", "/"},
+		{"/tools/run/1?return=%2Fmarket&extra=1", "/"},
+		{"/tools/run/1?return=" + url.QueryEscape("/shares?type=book"), "/"},
+		{"/tools/run/1?return=" + url.QueryEscape("/shares?type=tool&server=x"), "/"},
+		{"/tools/run/1?return=" + url.QueryEscape("/market?open=2"), "/"},
+		{"/tools/run/1?return=" + url.QueryEscape("https://example.test/market"), "/"},
+	} {
+		w := adminAssetRequest(router, "", "GET", "/login?next="+url.QueryEscape(tc.next), nil)
+		encoded, _ := json.Marshal(tc.want)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "window.location.href = "+string(encoded)+";") {
+			t.Errorf("login return for %q: want %q", tc.next, tc.want)
+		}
+	}
+}
 
 func TestInstalledToolRuntimeUsesPrivateStandalonePage(t *testing.T) {
 	router, admin := initAssetControllerTest(t)

@@ -86,8 +86,8 @@
 
     <div class="dav-toast" id="davToast" role="status" aria-live="polite"></div>
     {{template "footer" .}}
-    <script src="/static/js/codemirror-html.min.js?v={{assetVer "/static/js/codemirror-html.min.js"}}"></script>
     <script src="/static/js/code-editor-modal.js?v={{assetVer "/static/js/code-editor-modal.js"}}"></script>
-    <script src="/static/js/webdav.js?v={{assetVer "/static/js/webdav.js"}}"></script>
+    <script src="/static/js/webdav.js?v={{assetVer "/static/js/webdav.js"}}"
+            data-codemirror-src="/static/js/codemirror-html.min.js?v={{assetVer "/static/js/codemirror-html.min.js"}}"></script>
 </body>
 </html>

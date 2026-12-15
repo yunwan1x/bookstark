@@ -1,11 +1,9 @@
 package controllers
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
-	"html/template"
 	"log"
 	"net/http"
 	"strings"
@@ -32,13 +30,12 @@ func ResetPasswordPage(c *gin.Context) {
 
 func renderPasswordPage(c *gin.Context, name string) {
 	lang := middleware.GetLang(c)
-	bundleJSON, _ := json.Marshal(i18n.JSBundle(lang))
 	c.Header("Referrer-Policy", "no-referrer")
 	c.HTML(http.StatusOK, name, gin.H{
 		"DefaultTheme": defaultThemeForVisitor(c),
 		"Lang":         lang,
 		"T":            i18n.MakeT(lang),
-		"JSBundle":     template.JS(bundleJSON),
+		"JSBundle":     authPageBundle(lang),
 		"Available":    models.GetMailSettings().PasswordResetReady(),
 	})
 }

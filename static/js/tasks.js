@@ -844,11 +844,19 @@
         if (typeof input.showPicker === 'function') input.showPicker();
     }
     function openMobileDrawer() {
-        if ($('taskMobileDrawer')) $('taskMobileDrawer').classList.add('active');
+        var drawer = $('taskMobileDrawer');
+        if (drawer) {
+            drawer.inert = false;
+            drawer.classList.add('active');
+        }
         if ($('taskMobileDrawerOverlay')) $('taskMobileDrawerOverlay').classList.add('active');
     }
     function closeMobileDrawer() {
-        if ($('taskMobileDrawer')) $('taskMobileDrawer').classList.remove('active');
+        var drawer = $('taskMobileDrawer');
+        if (drawer) {
+            drawer.inert = true;
+            drawer.classList.remove('active');
+        }
         if ($('taskMobileDrawerOverlay')) $('taskMobileDrawerOverlay').classList.remove('active');
     }
     function ensureRootTaskVisible(task) {

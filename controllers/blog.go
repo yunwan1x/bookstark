@@ -728,6 +728,12 @@ func NotesPublicPage(c *gin.Context) {
 	data["Total"] = total
 	data["Page"] = page
 	data["PageSize"] = pageSize
+	if page > 1 {
+		data["PrevURL"] = fmt.Sprintf("/notes/public?page=%d&page_size=%d", page-1, pageSize)
+	}
+	if total > 0 && int64(page) <= (total-1)/int64(pageSize) {
+		data["NextURL"] = fmt.Sprintf("/notes/public?page=%d&page_size=%d", page+1, pageSize)
+	}
 	data["ShareCommentsEnabled"] = models.ShareCommentsEnabled()
 	data["ShareCommentMaxLength"] = models.ShareCommentMaxLength()
 	c.HTML(http.StatusOK, "notes_public.html", data)
