@@ -2,9 +2,11 @@ import {seasonUniform} from './district-mods.js';
 import {citySurfaceUniforms} from './city-surfaces.js';
 import {waterState} from './road-water.js';
 
-const profiles={earth:0,turf:1,concrete:2,pavers:3,arcade:4,pool:5};
+const profiles={earth:0,turf:1,concrete:2,pavers:3,arcade:4,pool:5,veranda:6};
 
 export function taggedGround(key){
+  if(key==='campus-paving:core-frontage:anlan-arrival:11643028')return 'veranda';
+  if(key==='campus-paving:core-frontage:anlan-coping:11182735')return 'verandaEdge';
   if(key==='central-path:13876898')return 'pool';
   if(/^mingzhu-west-gate-(?:walk|landing):/.test(key))return 'arcade';
   if(/^(runyuan-soil|west-work-soil|lianhua-market-earth|mingzhu-(site-earth|earth-august|pit-floor)|eco-vegetation:penglai-field):/.test(key))return 'earth';
@@ -76,7 +78,10 @@ export function beihaiWalk(features,groundPolygon){
 }
 
 export function groundFinish(material,profile){
-  material.defines={...material.defines,MZ_GROUND_FINISH:profiles[profile]};
+  // Anlan display court: the darker water trim shares the same stone program.
+  const edge=profile==='verandaEdge';
+  if(edge||profile==='veranda')material.color.setHex(edge?0x777873:0xababaa);
+  material.defines={...material.defines,MZ_GROUND_FINISH:profiles[edge?'veranda':profile]};
   material.userData.groundFinish=profile;
   return material;
 }
@@ -87,7 +92,9 @@ export function applyGroundFinish(shader,material){
   const paved=profile>=profiles.concrete;
   // Invert westPoint for both existing meshes. Fit broad slabs between the
   // original 3.1 m cross-bands; the module size is illustrative, not surveyed.
-  const arcade=profile===profiles.arcade;
+  const arcade=profile===profiles.arcade,veranda=profile===profiles.veranda;
+  // Eight by thirty courses fit the existing outer coping, not a surveyed module.
+  const granite=arcade||veranda;
   const pool=profile===profiles.pool,pavers=pool||profile===profiles.pavers;
   Object.assign(shader.uniforms,citySurfaceUniforms,{groundMoisture:waterState.open,mzSeason:seasonUniform});
   const color='#include <color_fragment>',roughness='#include <roughnessmap_fragment>';
@@ -117,16 +124,16 @@ export function applyGroundFinish(shader,material){
     float broad=groundPatch(metres*.047+vec2(8.,32.))-.5;
     float patchContrast=1.-smoothstep(1.7,9.,groundSpan);
     float granules=0.;
-    vec2 uv=${arcade?'metres/2.24':`mat2(.894,.448,-.448,.894)*metres/${paved?'1.84':'1.13'}`};
+    vec2 uv=${granite?'metres/2.24':`mat2(.894,.448,-.448,.894)*metres/${paved?'1.84':'1.13'}`};
     vec2 du=dFdx(uv),dv=dFdy(uv);
     if(mzCityAtlasReady>.5&&groundDetail>.012){
       vec2 mirrored=1.-abs(2.*fract(uv*.5)-1.);
-      vec2 tile=vec2(${paved&&!arcade?'.75':'.50'},.5)+vec2(.035+.93*mirrored)*vec2(.25,.5);
+      vec2 tile=vec2(${paved&&!granite?'.75':'.50'},.5)+vec2(.035+.93*mirrored)*vec2(.25,.5);
       granules=(textureGrad(mzCityAtlas,tile,du*vec2(.2325,.465),dv*vec2(.2325,.465)).r-.5)*groundDetail;
     }
     ${paved?`
-      vec2 panel=${arcade?'vec2(1.55,.775)':pavers?'vec2(.60,.40)':'vec2(2.75,3.12)'};
-      vec2 brick=(metres+${arcade?'vec2(2.5+.03*max(0.,metres.y-16.),-11.)':'.117'})/panel;
+      vec2 panel=${veranda?'vec2(1.275,.74)':arcade?'vec2(1.55,.775)':pavers?'vec2(.60,.40)':'vec2(2.75,3.12)'};
+      vec2 brick=(metres+${veranda?'vec2(-860.35,-70.25)':arcade?'vec2(2.5+.03*max(0.,metres.y-16.),-11.)':'.117'})/panel;
       ${pavers?'brick.x+=mod(floor(brick.y),2.)*.5;':''}${pool?`
       // Y0 fountain centre and canal axis. Course sizes, inlays and colour
       // are an interpretation of the pale rose apron, not surveyed stone.

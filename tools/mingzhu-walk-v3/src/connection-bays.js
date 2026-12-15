@@ -14,7 +14,7 @@ export const connectionBays=[
  [272.68,252.07,-3.1706,8,"metro","metro","business"],
  [433.42,301.03,3.1381,14,"metroB","metro","business"],
  [340.58,295.11,3.1493,5,"metroC","metro","business"],
- [1113.98,254.37,0.0015,11,"tianduStationNorthwest","metro","mixed"],
+ [1113.98,251.7,0.0015,11,"tianduStationNorthwest","metro","mixed"],
  [1224.2,255.18,-3.1393,11,"tianduStationNortheast","metro","mixed"],
  [1093.02,325.72,3.1387,11,"tianduStationSouthwest","metro","mixed"],
  [1164.22,325.77,3.1387,11,"tianduStationSoutheast","metro","mixed"],

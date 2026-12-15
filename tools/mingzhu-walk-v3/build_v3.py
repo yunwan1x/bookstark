@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.125"
+VERSION = "3.138.132"
 
 
 def replace_once(content, before, after):
@@ -453,6 +453,62 @@ function __mzRenewLegacyTrees(){
         let w=new I(S,earth);w.name='主城区 · 地表';A4(w.material)''')
     game = replace_once(game, 'let E=await y$e(S);A4(E.material)',
         "let E=await y$e(S);E.name='主城区 · 草地分布';groundFinish(E.material,'turf');A4(E.material)")
+    # Fountain: join the cross-path at the old stage height. Trim the existing
+    # 5-degree chords exactly, with three short returns into the taller seats.
+    # Project onto canal axes only in these Fl predicates: long and split edges
+    # otherwise disagree at a tie. Keep stone materials and shared risers.
+    game = replace_span(game, 'for(let e=0;e<d.length;e++){let[t,n,r,c]=d[e],p=J0(t,n);',
+                        'let p=new _r;p.setAttribute(`position`,new F(f,3)),p.computeVertexNormals();let m=new I(p,new Oa({color:10654332,side:2}));',
+                        r'''const gap=1.1,w=d[0][2],depth=k=>gap+k*.4,stop=depth(3),cap=[.38,.57,.76,1];
+    const edge=r=>{
+      const a=Math.PI/36,b=(Math.floor(Math.asin(stop/r)/a)+.5)*a;
+      return (r*Math.cos(a/2)-stop*Math.sin(b))/Math.cos(b)
+    };
+    const tip=(r,k,j)=>V0(-depth(k),r?j*edge(r):0);
+    const arc=(r,k)=>{
+      const a=J0(0,r).slice(0,-1),n=a.findIndex(([x,z])=>(L0[0]-x)*z0+(L0[1]-z)*B0>=stop);
+      const b=[tip(r,3,1),...a.slice(n,-n),tip(r,3,-1)];
+      return k<3?[tip(r,k,1),...b,tip(r,k,-1)]:b
+    };
+    const face=([x,z],[u,v],h,g)=>{
+      if(h===g)return;
+      const y=o(x,z),b=o(u,v);
+      f.push(x,y+h,z,u,b+h,v,u,b+g,v,x,y+h,z,u,b+g,v,x,y+g,z)
+    };
+    const at=(x,z)=>Math.round(((x-L0[0])*z0+(z-L0[1])*B0)*1e9),
+      across=(x,z)=>Math.round(((z-L0[1])*z0-(x-L0[0])*B0)*1e9),
+      deck=(p,h)=>{
+        const q=p.map(([x,z])=>[at(x,z),across(x,z)]);
+        i(p,h,(_,x,z)=>at(x,z)<-stop*1e9?a(p,x,z):a(q,at(x,z),across(x,z)))
+      };
+    const tread=(p,h,c)=>{s(p,h,c,`mingzhu-fountain-seating`);deck(p,h)};
+    for(let e=0;e<d.length;e++){
+      const [t,n,r,c]=d[e],m=d[e+1]?.[2]??.065,k=cap.findIndex(v=>v>=r),h=arc(n,k);
+      const ring=b=>H0(t?[...b,...arc(t,k).reverse()]:b);
+      tread(ring(h),r,c);
+      if(t)s(ring(arc(t+.25,k)),r+.012,u,l);
+      const pad=k<3?1:0;
+      for(let b=pad+1;b<h.length-pad;b++)face(h[b-1],h[b],r,m);
+      for(const j of [-1,1]){
+        for(let b=0;b<3;b++)face(tip(n,b,j),tip(n,b+1,j),Math.min(r,cap[b]),Math.min(d[e+1]?.[2]??0,cap[b]));
+        for(let b=0;b<=k;b++){
+          let x=tip(t,b,j),y=tip(n,b,j);
+          face(x,y,Math.min(r,cap[b]),b?cap[b-1]:t>=29.6?0:w);
+          if(t&&b===k)face(x,tip(t+.25,b,j),Math.min(r,cap[b])+.012,Math.min(r,cap[b]));
+        }
+      }
+    }
+    for(const j of [-1,1]){
+      for(const [b,t,n] of [[0,17.9,31.5],[1,20.5,31.5],[2,25.9,29.6]]){
+        tread(H0([tip(t,b,j),tip(n,b,j),tip(n,b+1,j),tip(t,b+1,j)]),cap[b],d[2][3])
+      }
+      face(V0(0,j*G0),V0(0,j*2.7),.22,w);
+      face(V0(-gap,j*29.8),V0(0,j*29.8),w,0);
+    }
+    face(V0(0,-29.8),V0(0,29.8),w,0);
+    const strip=H0([V0(-gap,-29.8),V0(0,-29.8),V0(0,29.8),V0(-gap,29.8)]);
+    s(strip,w,11969163,`mingzhu-fountain-crosswalk`);deck(strip,w);
+    ''')
     # Mingzhu fountain NE walk: fit one narrow lawn seam between the two
     # diagonal approaches. Use the measured game edge, not a new collider.
     game = replace_once(game, 'for(let[e,...t]of Y0.woods)', '''{
@@ -1150,6 +1206,37 @@ varying float cpHeight;
     game = replace_once(game,
         'S(t,It.lerp(o,s,i)+.08,It.lerp(n,r,i),1.78,.104,Math.abs(r-n)/42,l)',
         'S(t,It.lerp(o,s,i)+(cpTreads ? .052 : .08),It.lerp(n,r,i),1.78,cpTreads ? .16 : .104,Math.abs(r-n)/42,cpStep)')
+    # The existing 1F--2F transfer plates only. Historic Hefei photo:
+    # satin grooves and a narrow yellow threshold, not solid brass.
+    # The two outer halves face opposite ways; preserve all box extents.
+    game = replace_once(game,
+        'for(let[e,i]of[[n,o],[r,s]])S(t,i+.022,e,2.1,.044,.82,_)',
+        '''let cpPad=_;
+    if(cpTreads){
+      const satin=interiorFinish(__mzTHREE,'mallSatinTrim');
+      cpPad=new L({map:satin.map,roughnessMap:satin.roughnessMap,color:0xd6e8ff,roughness:.57,metalness:.29});
+      cpPad.defines.MZ_INTERIOR_FINISH=1;
+      cpPad.customProgramCacheKey=()=>'cp-landing-v1';
+      cpPad.onBeforeCompile=s=>{
+        const decl=`varying vec3 cpPadLocal;
+`;
+        s.vertexShader=decl+s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+          vMapUv=vRoughnessMapUv=uv*vec2(3.,4.);
+          cpPadLocal=vec3((uv-.5)*vec2(2.1,position.y>3. ? .82 : -.82),normal.y);`);
+        s.fragmentShader=decl+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+          {
+          vec2 q=cpPadLocal.xy, d=max(fwidth(q),vec2(.0004));
+          float a=.55*d.y, b=max(d.x,d.y), x=abs(q.x);
+          float band=(1.-smoothstep(-a,a,abs(q.y-.09)-.03))
+            *(1.-smoothstep(.86-d.x,.86+d.x,x))*(1.-smoothstep(.03,.13,d.y));
+          float grain=.105*cos(285.6*q.x)*(1.-smoothstep(.004,.009,d.x))*(1.-smoothstep(.82,.86,x));
+          float stud=length(vec2(x-.91,q.y-.325));
+          float screw=(1.-smoothstep(.016-.5*b,.016+.5*b,stud))*(1.-smoothstep(.01,.019,b));
+          if(cpPadLocal.z>.99)diffuseColor.rgb=mix(diffuseColor.rgb*(1.+grain-.51*screw),vec3(.88,.5,.027),band);
+          }`);
+      };
+    }
+    for(let[e,i]of[[n,o],[r,s]])S(t,i+.022,e,2.1,.044,.82,cpPad)''')
     # Feed the two first-bay headers from the same fictional tenants as
     # their F counters. Reuse the existing sign canvases, including subtitles.
     game = replace_once(game, 'te(e,n,-13-t*12.2,re[(t+ +(n===1))%re.length][e])',
@@ -1623,6 +1710,13 @@ if(e===`mingzhuPrimaryHallPreview`){Kbt();return}""")
         "e.startsWith('south')||e.startsWith('dashu')||e.startsWith('zoo')||e.startsWith('oldTown')||e.startsWith('oldMetro-')||e.startsWith('botanic')||e.startsWith('botMetro-')||e.startsWith('pool')||e==='westDaputou'||e.startsWith('taxi')||e.startsWith('roadside-')||e.startsWith('courier-')")
     game=replace_once(game,'if(e.startsWith("motorPool")){__mzArriveMotorPool(e);return;}',
         'if(e.startsWith("roadside-"))__mzArriveRoadside(e);if(e.startsWith("motorPool")){__mzArriveMotorPool(e);return;}')
+    # Aim walkers between the two modelled tactile pads after parking. Keep
+    # the vehicle and any relocated or obstructed arrival on the original pose.
+    anchor = 'if(e.startsWith("roadside-"))__mzArriveRoadside(e);'
+    game = replace_once(game, anchor, """if(e==='oufengWestLink'&&t===lrt&&h9&&!d9){
+      const [x,z]=r0(-202.62,10.2),[u,v]=r0(-203.32,-12.5);
+      if(__mzLandingClear(x,z)){o9=x;s9=z;__mzResetView(Math.atan2(u-x,v-z),Q);}
+    }""" + anchor)
     game=replace_once(game,'function _xt(){','function _xt(){if(__mzTaxi?.aboard)return;')
     game=replace_once(game,'heading:c9,driving:d9,radius:.40},__mzBus.lines[1]?.bus,hiddenStreet,__mzGame.weatherCfg.lamps,x7,day.minute);',
         """heading:c9,driving:d9,radius:.40,aboardTaxi:__mzTaxi.aboard,speed:Math.max(0,u9)},__mzBus.bus,hiddenStreet,__mzGame.weatherCfg.lamps,x7,day.minute,

@@ -836,7 +836,9 @@ export function mallInterior(T, scene, block, media,materials,seated) {
       kiosks.push({shop,level,x:x-side*1.23,z:z-4});
       d.print(x-side*.16,1.06,z-4,1.36,.68,face,'label',shop.name,'F   选购',shop.items[0].name+' · ¥'+shop.items[0].price,shop.tone);
       d.box(x,1.62,z-4,.15,2.34,1.52,brass);
-      d.print(x-side*.09,1.62,z-4,1.38,2.19,face,'poster',department[level][0],department[level][1],
+      // Split the two 3F boards above their price strips. Keep a single shared, square atlas slot.
+      if(level===2)d.print(x-side*.09,2.09,z-4,1.36,1.30,face,'pack','亲子零售','3F  /  FAMILY','书店 · 玩具','#57746c',2);
+      else d.print(x-side*.09,1.62,z-4,1.38,2.19,face,'poster',department[level][0],department[level][1],
         department[level][2],['#39534c','#62483d','#57746c','#514862','#7b4830','#6c3830'][level],[2,0,2,3,0,1][level]);
       const tableX=29.55*side;
       if(level>=4 || level===1) {

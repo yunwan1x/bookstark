@@ -193,7 +193,7 @@ function plaza(ctx,scene,ground,frame,south,solid){
       const [x,z]=at(u,v);
       box(u,1.25,v,1.9,2.50,.18,'#3f5261');
       kit.face(x+Math.sin(yaw+angle)*.105,1.31,z+Math.cos(yaw+angle)*.105,1.71,1.77,
-        v<0?sign(title,'铁路出发层 →','#364956','铁路站内导向'):
+        v<0?sign(title,u<0?'← 铁路出发层':'铁路出发层 →','#364956','铁路站内导向'):
         u<0?sign(title,'南门 · 游戏入口示意','#315e5a','地面接站等候'):
         sign('P3 地下停车场','经东或西换乘厅往北换乘厅','#354e63','公开指引 · 地下未模拟'),yaw+angle,true,288);
     }

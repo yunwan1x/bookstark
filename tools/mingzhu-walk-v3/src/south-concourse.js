@@ -414,7 +414,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
         walker.place(deskX+side*.46,chairZ,Math.PI+side*.19,-.206,upper,true);return true;
       }
       if(key==='water')toast('候车厅饮水处','这里有热水和常温水。母婴室在 10A 检票口旁，仅提供指引。');
-      if(key==='help')toast('候车厅服务台','检票口在大厅北侧。返回地面后可步行前往北广场、公交站和地铁入口。');
+      if(key==='help')toast('候车厅服务台','检票口在大厅北侧。地面通往北广场和地铁口。始发公交在到达厅东侧，游戏内仅作指引，不能乘坐。');
       if(key==='gate'){
         if(shift.door<.90){toast('12A 检票口',shift.phase+'。车门开启后下站台。');}
         else{walker.place(21.6,-54.0,-2.38,.068,platform);setSurface('platform');}
