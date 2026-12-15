@@ -1,0 +1,12 @@
+古谱局面
+
+《适情雅趣》选用 26 局，保留原局名和 FEN。
+FEN 索引由 kuiba1949/xiangqi-tools 整理，BSD-3-Clause。
+https://github.com/kuiba1949/xiangqi-tools/blob/master/fen/shiqingyaqu551.fen
+详见 LICENSE-endgames.txt。
+
+《百局象棋谱》四大江湖名局采用流传古局的起始摆盘。
+七星聚会、野马操田、千里独行摆盘据 community-xiangqi-games-database 所收《蕉窗逸品》数字转录。
+蚯蚓降龙摆盘据同一数据库所收《心武残编》数字转录。
+只取古谱的开局坐标，不收录现代评注或转录文件。
+https://github.com/chasoft/community-xiangqi-games-database/tree/main/data/end-games

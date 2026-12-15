@@ -1,0 +1,5 @@
+Poly Haven, CC0 1.0 (https://polyhaven.com/license)
+White Maple Veneer, Jenelle van Heerden (https://polyhaven.com/a/white_maple_veneer)
+Rosewood Veneer 02, Jenelle van Heerden (https://polyhaven.com/a/rosewood_veneer_02)
+
+Xiangqi Serif is a local subset of Noto Serif CJK SC Semibold. See noto-serif-license.txt.

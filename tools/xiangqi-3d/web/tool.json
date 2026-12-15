@@ -1,0 +1,18 @@
+{
+  "title": "中国象棋大师 · 古谱残局闯关台",
+  "description": "实木纹理的 2D 平面中国象棋，内置将军音效与醒目提示、将死与困毙自动胜负判定。提供四档 Rust WASM 电脑棋力、执红或执黑、双人同屏、合法落点、悔棋、中文棋谱复盘和 AI 支招。古谱闯关台包含 26 局《适情雅趣》杀局及七星聚会、蚯蚓降龙、野马操田、千里独行四大守和挑战，电脑实时应手，进度自动保存。安装后全部功能可离线运行。",
+  "version": "1.1.0",
+  "category": "media",
+  "icon": "chess-knight",
+  "icon_style": "solid",
+  "icon_color": "#a63429",
+  "entry": "index.html",
+  "access": "public",
+  "permissions": {
+    "schema": 1,
+    "read_files": false,
+    "save_files": false,
+    "socket_tcp": false
+  },
+  "notes": "精简为纯 2D 平面布局，新增将军音效与界面提示，并完善将死/困毙自动胜负判定与结算。"
+}

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AI 超分实验室 · 本地 WebGPU / ONNX 图像超分辨率</title>
+  <link rel="stylesheet" href="./font-awesome.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Slim Darkroom Toolbar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-logo" aria-hidden="true">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+        </div>
+        <span class="brand-title">AI 超分实验室</span>
+        <span class="engine-badge" id="engineBadge" title="所有 AI 超分计算均在本地浏览器内运行，照片绝不上传服务器">
+          <span class="status-dot"></span>
+          <span id="engineBadgeText">正在检测 WebGPU / WASM 本地引擎...</span>
+        </span>
+      </div>
+
+      <nav class="mode-tabs" role="tablist" aria-label="工作模式">
+        <button class="mode-tab is-active" data-mode="single" role="tab" aria-selected="true">
+          <span>①</span> 单图精修
+        </button>
+        <button class="mode-tab" data-mode="batch" role="tab" aria-selected="false">
+          <span>②</span> 批量队列 <span class="tab-badge" id="batchCountBadge" hidden>0</span>
+        </button>
+        <button class="mode-tab" data-mode="models" role="tab" aria-selected="false">
+          <span>③</span> 模型管理
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <button class="btn btn-secondary" id="btnUploadSingle" disabled>
+          <i class="fa-solid fa-arrow-up-from-bracket"></i>
+          <span>上传图片</span>
+        </button>
+        <button class="btn btn-primary" id="btnTopExport">
+          <i class="fa-solid fa-download"></i>
+          <span>导出超清成片</span>
+        </button>
+        <input type="file" id="singleFileInput" accept="image/*" hidden>
+        <input type="file" id="batchFileInput" accept="image/*" multiple hidden>
+        <input type="file" id="customModelInput" accept=".onnx" hidden>
+      </div>
+    </header>
+
+    <!-- Mode 1: Single Image Split-Screen Studio -->
+    <main class="workspace mode-view is-active" id="view-single">
+      <section class="stage stage-single" id="singleDropZone">
+        <div class="compare-viewport" id="compareViewport">
+          <!-- Curtain / Split Mode -->
+          <div class="compare-frame" id="compareFrame">
+            <canvas id="afterCanvas" class="compare-canvas"></canvas>
+            <div class="before-clip" id="beforeClip">
+              <canvas id="beforeCanvas" class="compare-canvas"></canvas>
+            </div>
+
+            <div class="curtain-divider" id="curtainDivider">
+              <div class="curtain-knob"><i class="fa-solid fa-left-right"></i></div>
+            </div>
+
+            <div class="corner-tag tag-left" id="tagBefore">原图 1× · 320×213</div>
+            <div class="corner-tag tag-right" id="tagAfter">AI 4× 超分 · 1280×852</div>
+
+            <!-- Interactive 400% Detail Loupe -->
+            <div class="loupe-lens" id="loupeLens" hidden>
+              <canvas id="loupeCanvas" width="180" height="180"></canvas>
+              <div class="loupe-divider"></div>
+              <span class="loupe-lbl-l">原图</span>
+              <span class="loupe-lbl-r">AI</span>
+            </div>
+
+            <!-- Inference Progress Overlay -->
+            <div class="infer-overlay" id="inferOverlay" hidden>
+              <div class="infer-card">
+                <div class="spinner"></div>
+                <div class="infer-title" id="inferTitle">本地 AI 超分推理中...</div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="inferProgressFill" style="width: 0%"></div>
+                </div>
+                <div class="infer-sub" id="inferSub">正在初始化 ONNX 模型...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Side-by-Side Mode -->
+          <div class="side-by-side" id="sideBySideFrame" hidden>
+            <div class="sbs-pane">
+              <span class="corner-tag tag-left">原图 1×</span>
+              <canvas id="sbsBeforeCanvas"></canvas>
+            </div>
+            <div class="sbs-pane">
+              <span class="corner-tag tag-right">AI 超分结果</span>
+              <canvas id="sbsAfterCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Floating Dark Glass Toolbar -->
+        <div class="floating-bar">
+          <div class="pill-group" id="viewModeGroup">
+            <button class="pill-btn is-active" data-view="curtain"><i class="fa-solid fa-table-columns"></i> 卷帘对比</button>
+            <button class="pill-btn" data-view="side"><i class="fa-solid fa-columns"></i> 并排对比</button>
+            <button class="pill-btn" data-view="loupe"><i class="fa-solid fa-magnifying-glass"></i> 放大镜</button>
+          </div>
+          <span class="pill-sep"></span>
+          <div class="pill-group" id="zoomGroup">
+            <button class="pill-btn is-active" data-zoom="fit">适配</button>
+            <button class="pill-btn" data-zoom="100">100%</button>
+            <button class="pill-btn" data-zoom="200">200%</button>
+          </div>
+          <span class="pill-sep"></span>
+          <span class="telemetry-chip" id="telemetryChip">
+            <i class="fa-solid fa-bolt"></i> <span id="telemetryText">就绪 · 点击右侧「开始 AI 超分」</span>
+          </span>
+        </div>
+      </section>
+
+      <!-- Right Inspector Panel -->
+      <aside class="panel panel-inspector">
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>超分倍率</h2>
+            <span class="section-meta" id="scaleBadge">4× 输出</span>
+          </div>
+          <div class="segmented" id="scaleGroup">
+            <button class="seg-btn" data-scale="2">2×</button>
+            <button class="seg-btn is-active" data-scale="4">4×</button>
+            <button class="seg-btn" data-scale="custom">自定义</button>
+          </div>
+          <div class="custom-scale-row" id="customScaleBox" hidden>
+            <label>目标宽度(px)<input type="number" id="customTargetW" value="2048" min="128" max="8192"></label>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>本地 AI 模型</h2>
+            <span class="section-meta">全部已内置离线</span>
+          </div>
+          <div class="model-list" id="singleModelList"></div>
+          <button class="dashed-upload-btn" id="btnImportModelSide">
+            <i class="fa-solid fa-plus"></i> 导入本地自定义 .onnx 旗舰模型
+          </button>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>画质精修与显存保护</h2>
+            <button class="link-btn" id="btnResetRefine">重置</button>
+          </div>
+
+          <div class="control-item">
+            <div class="control-label"><span>细节锐化</span><span class="control-val" id="valSharpen">25%</span></div>
+            <input type="range" id="rangeSharpen" min="0" max="100" value="25">
+          </div>
+          <div class="control-item">
+            <div class="control-label"><span>去压缩噪点 / 平滑</span><span class="control-val" id="valDenoise">15%</span></div>
+            <input type="range" id="rangeDenoise" min="0" max="100" value="15">
+          </div>
+          <div class="control-item">
+            <div class="control-label"><span>原图纹理融合</span><span class="control-val" id="valBlend">0%</span></div>
+            <input type="range" id="rangeBlend" min="0" max="60" value="0">
+          </div>
+
+          <div class="kv-row">
+            <span>Tile 分块切片</span>
+            <select id="selectTileSize" class="dark-select">
+              <option value="128">128px（低显存/极稳）</option>
+              <option value="256" selected>256px（推荐防爆显存）</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="panel-section export-stack">
+          <div class="res-summary" id="resSummary">320×213 → 1280×852 px</div>
+          <button class="btn btn-primary btn-block" id="btnRunUpscale" disabled>
+            <i class="fa-solid fa-wand-magic-sparkles"></i> 开始本地 AI 超分
+          </button>
+          <div class="export-row">
+            <button class="btn btn-secondary" id="btnExportPng"><i class="fa-solid fa-file-image"></i> 导出 PNG</button>
+            <button class="btn btn-secondary" id="btnExportWebp"><i class="fa-solid fa-bolt"></i> 导出 WebP</button>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Mode 2: Batch Queue Workspace -->
+    <main class="workspace mode-view" id="view-batch">
+      <section class="stage stage-batch" id="batchDropZone">
+        <div class="batch-header">
+          <div class="batch-title-group">
+            <h2>批量超分队列 (<span id="batchTotalNum">0</span> 张)</h2>
+            <div class="batch-overall-bar">
+              <div class="progress-track sm"><div class="progress-fill" id="batchProgressFill" style="width:0%"></div></div>
+              <span id="batchProgressLabel">0%</span>
+            </div>
+          </div>
+          <div class="batch-actions">
+            <button class="btn btn-secondary" id="btnAddBatch" disabled><i class="fa-solid fa-plus"></i> 添加多张图片</button>
+            <button class="btn btn-ghost" id="btnClearBatch"><i class="fa-solid fa-trash-can"></i> 清空队列</button>
+            <button class="btn btn-primary" id="btnDownloadBatchZip" disabled><i class="fa-solid fa-file-zipper"></i> 一键打包下载 ZIP</button>
+          </div>
+        </div>
+
+        <div class="batch-list" id="batchList">
+          <div class="empty-queue" id="emptyQueueBox">
+            <i class="fa-solid fa-images"></i>
+            <p>拖拽多张图片到此处，或点击「添加多张图片」开始本地批量超分</p>
+            <span>支持 PNG / JPG / WebP · 100% 本地分块处理，不上传任何图片</span>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel panel-inspector">
+        <section class="panel-section">
+          <div class="section-head"><h2>本地推理引擎</h2></div>
+          <div class="engine-info-card">
+            <div class="engine-row"><span class="status-dot"></span><strong id="batchEngineLabel">WebGPU / WASM SIMD</strong></div>
+            <div class="engine-meta">Tile 分块无缝拼接 · 重叠羽化 16px · 防爆显存</div>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head"><h2>当前选用模型</h2></div>
+          <div class="active-model-box" id="batchActiveModelBox"></div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head"><h2>批量输出设置</h2></div>
+          <div class="segmented" id="batchFormatGroup">
+            <button class="seg-btn is-active" data-fmt="png">PNG</button>
+            <button class="seg-btn" data-fmt="webp">WebP</button>
+            <button class="seg-btn" data-fmt="jpeg">JPG</button>
+          </div>
+          <label class="toggle-row">
+            <span>保留原文件名 + _4x 后缀</span>
+            <input type="checkbox" id="chkKeepSuffix" checked>
+            <span class="switch"></span>
+          </label>
+          <button class="btn btn-primary btn-block" id="btnStartBatch">
+            <i class="fa-solid fa-play"></i> 开始批量超分
+          </button>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Mode 3: Model Manager -->
+    <main class="workspace mode-view" id="view-models">
+      <section class="stage stage-models">
+        <div class="models-container">
+          <div class="models-head">
+            <div>
+              <h2>内置离线神经网络模型库</h2>
+              <p>全部 3 套真实 ONNX 超分模型已随工具打包至本地，无需联网下载；同时支持导入本地自定义 .onnx 旗舰模型。</p>
+            </div>
+            <button class="btn btn-primary" id="btnImportModelMain">
+              <i class="fa-solid fa-upload"></i> 导入自定义 .onnx 模型
+            </button>
+          </div>
+          <div class="models-grid" id="modelsManagerGrid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

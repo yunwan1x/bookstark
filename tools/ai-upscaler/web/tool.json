@@ -1,0 +1,19 @@
+{
+  "title": "AI 超分实验室",
+  "description": "100% 本地离线 AI 图像超分辨率与老照片修复实验室：内置 3 套神经网络 ONNX 模型（Real-ESRGAN General x4v3 通用照片增强、Real-ESRGAN AnimeVideo v3 截图/文字/二次元极速重建、Swin2SR Lightweight x2 极速 2× 超分），支持 WebGPU 显卡加速与 WASM SIMD 自动回退、Tile 分块无缝拼接（防爆显存）、卷帘/并排/400% 放大镜对比、多图批量超分打包 ZIP，以及导入本地自定义 .onnx 旗舰模型。",
+  "version": "1.0.1",
+  "category": "image",
+  "icon": "wand-magic-sparkles",
+  "icon_style": "solid",
+  "icon_color": "#38bdf8",
+  "entry": "index.html",
+  "access": "public",
+  "permissions": {
+    "read_files": false,
+    "save_files": false,
+    "network": false,
+    "downloads": true,
+    "clipboard_write": true,
+    "schema": 1
+  }
+}

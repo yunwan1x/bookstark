@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>证件照工坊 · 本地 AI 抠图与冲印排版</title>
+  <link rel="stylesheet" href="./font-awesome.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Slim Toolbar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-logo" aria-hidden="true">
+          <i class="fa-solid fa-id-card"></i>
+        </div>
+        <span class="brand-title">证件照工坊</span>
+        <span class="privacy-badge" id="aiStatusBadge" title="所有 AI 抠图、人脸检测与冲印排版均在浏览器本地完成，照片不上传服务器">
+          <span class="status-dot"></span>
+          <span id="aiStatusText">100% 本地 AI 离线抠图 · 不上传人脸</span>
+        </span>
+      </div>
+
+      <nav class="mode-tabs" role="tablist" aria-label="工作模式">
+        <button class="mode-tab is-active" data-mode="edit" role="tab" aria-selected="true">
+          <span class="tab-num">①</span> 人像换底
+        </button>
+        <button class="mode-tab" data-mode="print" role="tab" aria-selected="false">
+          <span class="tab-num">②</span> 冲印排版
+        </button>
+        <button class="mode-tab" data-mode="compress" role="tab" aria-selected="false">
+          <span class="tab-num">③</span> 电子照压缩
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <button class="btn btn-secondary" id="btnCamera" disabled title="使用本地摄像头拍照">
+          <i class="fa-solid fa-camera"></i>
+          <span class="hide-sm">拍照</span>
+        </button>
+        <button class="btn btn-secondary" id="btnUpload" disabled>
+          <i class="fa-solid fa-arrow-up-from-bracket"></i>
+          <span>上传照片</span>
+        </button>
+        <button class="btn btn-primary" id="btnQuickExport">
+          <i class="fa-solid fa-download"></i>
+          <span>导出成片</span>
+        </button>
+        <input type="file" id="fileInput" accept="image/*" hidden>
+      </div>
+    </header>
+
+    <!-- Mode 1: Edit & Matting Workspace -->
+    <main class="workspace mode-view is-active" id="view-edit">
+      <!-- Left Panel: Spec, Background & AI Fine-Tuning -->
+      <aside class="panel panel-left">
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>常用证件规格</h2>
+            <span class="section-meta" id="specMetaLabel">295×413px · 300 DPI</span>
+          </div>
+          <div class="preset-grid" id="specGrid"></div>
+
+          <div class="custom-spec-row" id="customSpecBox" hidden>
+            <label>宽(mm)<input type="number" id="customW" value="35" min="10" max="200"></label>
+            <label>高(mm)<input type="number" id="customH" value="45" min="10" max="200"></label>
+            <button class="btn btn-xs btn-primary" id="btnApplyCustomSpec">应用</button>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>背景底色</h2>
+            <span class="section-meta" id="bgColorLabel">标准蓝 #438EDB</span>
+          </div>
+          <div class="swatch-row" id="bgSwatches">
+            <button class="swatch is-active" data-bg="blue" data-color="#438EDB" data-name="标准蓝" style="--c:#438EDB" title="标准证件蓝"></button>
+            <button class="swatch" data-bg="white" data-color="#FFFFFF" data-name="纯白" style="--c:#FFFFFF" title="纯白底"></button>
+            <button class="swatch" data-bg="red" data-color="#D9383A" data-name="证件红" style="--c:#D9383A" title="标准证件红"></button>
+            <button class="swatch" data-bg="gray" data-color="#E5E9F0" data-name="商务灰" style="--c:#E5E9F0" title="商务浅灰"></button>
+            <button class="swatch swatch-grad" data-bg="grad-blue" data-color="gradient-blue" data-name="渐变蓝" title="柔光渐变蓝"></button>
+            <label class="swatch swatch-custom" title="自定义底色">
+              <input type="color" id="customBgPicker" value="#3B82F6">
+              <i class="fa-solid fa-eye-dropper"></i>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>AI 精修与人像校准</h2>
+            <button class="link-btn" id="btnResetAdjust">重置</button>
+          </div>
+
+          <div class="control-item">
+            <div class="control-label">
+              <span>发丝边缘羽化</span>
+              <span class="control-val" id="valFeather">35%</span>
+            </div>
+            <input type="range" id="rangeFeather" min="0" max="100" value="35">
+          </div>
+
+          <div class="control-item">
+            <div class="control-label">
+              <span>自然提亮</span>
+              <span class="control-val" id="valBright">6%</span>
+            </div>
+            <input type="range" id="rangeBright" min="-25" max="35" value="6">
+          </div>
+
+          <div class="control-item">
+            <div class="control-label">
+              <span>肤色均匀 / 轻磨皮</span>
+              <span class="control-val" id="valSmooth">18%</span>
+            </div>
+            <input type="range" id="rangeSmooth" min="0" max="100" value="18">
+          </div>
+
+          <div class="control-item">
+            <div class="control-label">
+              <span>画面缩放</span>
+              <span class="control-val" id="valZoom">100%</span>
+            </div>
+            <input type="range" id="rangeZoom" min="60" max="180" value="100">
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <span>自动人眼水平对齐</span>
+              <input type="checkbox" id="chkAutoLevel" checked>
+              <span class="switch"></span>
+            </label>
+            <label class="toggle-row">
+              <span>自动国标留白居中</span>
+              <input type="checkbox" id="chkAutoCenter" checked>
+              <span class="switch"></span>
+            </label>
+          </div>
+
+          <div class="brush-bar">
+            <span class="brush-title">抠图修补画笔</span>
+            <div class="brush-actions">
+              <button class="chip-btn" id="btnBrushKeep" title="涂抹保留前景人物"><i class="fa-solid fa-paintbrush"></i> 保留</button>
+              <button class="chip-btn" id="btnBrushErase" title="涂抹擦除多余背景"><i class="fa-solid fa-eraser"></i> 擦除</button>
+              <button class="chip-btn" id="btnBrushClear" title="清除手动修补"><i class="fa-solid fa-rotate-left"></i></button>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Center Live Preview Stage -->
+      <section class="stage stage-edit" id="dropZone">
+        <div class="stage-canvas-wrap">
+          <div class="portrait-frame" id="portraitFrame">
+            <canvas id="previewCanvas"></canvas>
+            <canvas id="guideCanvas" class="overlay-canvas"></canvas>
+            <canvas id="brushCanvas" class="overlay-canvas brush-layer"></canvas>
+            <div class="processing-mask" id="processingMask" hidden>
+              <div class="spinner"></div>
+              <span id="processingText">本地 AI 正在精细抠图...</span>
+            </div>
+          </div>
+
+          <div class="floating-pill-bar">
+            <button class="pill-btn" id="btnCompare" title="按住查看原图">
+              <i class="fa-solid fa-clone"></i> 原图对比
+            </button>
+            <button class="pill-btn is-active" id="btnGuides">
+              <i class="fa-solid fa-border-all"></i> 辅助线
+            </button>
+            <button class="pill-btn" id="btnAutoAlign">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> 自动校准
+            </button>
+            <span class="pill-divider"></span>
+            <span class="pill-spec" id="stageSpecText">300 DPI · 295×413px</span>
+            <span class="compliance-tag" id="complianceTag">
+              <i class="fa-solid fa-circle-check"></i> 符合国标比例
+            </span>
+          </div>
+        </div>
+        <p class="stage-hint">支持拖拽照片、粘贴剪贴板图片（Ctrl+V），在画面上拖动可微调构图</p>
+      </section>
+
+      <!-- Right Panel: Live 4R Print Sheet Preview -->
+      <aside class="panel panel-right">
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>6 寸冲印排版预览</h2>
+            <button class="link-btn" id="btnJumpPrint">全屏排版 →</button>
+          </div>
+          <p class="section-sub" id="miniPrintMeta">4R · 152×102mm · 8 张一寸照</p>
+
+          <div class="mini-sheet-card" id="miniSheetCard" title="点击进入冲印排版工作台">
+            <canvas id="miniPrintCanvas"></canvas>
+          </div>
+
+          <div class="paper-chips" id="miniPaperChips">
+            <button class="chip-btn is-active" data-paper="6inch">6寸 4R</button>
+            <button class="chip-btn" data-paper="5inch">5寸 3R</button>
+            <button class="chip-btn" data-paper="a4">A4 满版</button>
+          </div>
+
+          <div class="toggle-list compact">
+            <label class="toggle-row">
+              <span>显示四角裁切线</span>
+              <input type="checkbox" id="chkCropMarks" checked>
+              <span class="switch"></span>
+            </label>
+            <label class="toggle-row">
+              <span>双底色混排（蓝 + 白）</span>
+              <input type="checkbox" id="chkMixColor">
+              <span class="switch"></span>
+            </label>
+          </div>
+
+          <div class="dpi-row">
+            <span>打印分辨率</span>
+            <div class="segmented-sm" id="dpiToggle">
+              <button class="seg-btn is-active" data-dpi="300">300 DPI</button>
+              <button class="seg-btn" data-dpi="600">600 DPI</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-section export-stack">
+          <button class="btn btn-primary btn-block" id="btnDownloadSingle">
+            <i class="fa-solid fa-image"></i> 下载高清电子照 (JPG)
+          </button>
+          <button class="btn btn-outline btn-block" id="btnDownloadSheetQuick">
+            <i class="fa-solid fa-table-cells"></i> 下载 6 寸冲印排版图
+          </button>
+          <button class="btn btn-ghost btn-block" id="btnOpenCompress">
+            <i class="fa-solid fa-compress"></i> 报名照限体积压缩 (≤50KB)
+          </button>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Mode 2: Full Print Layout Studio -->
+    <main class="workspace mode-view" id="view-print">
+      <section class="stage stage-print">
+        <div class="ruler-shell">
+          <div class="ruler-corner">mm</div>
+          <canvas id="rulerTop" class="ruler-top"></canvas>
+          <canvas id="rulerLeft" class="ruler-left"></canvas>
+          <div class="print-paper-viewport">
+            <div class="paper-shadow-box">
+              <canvas id="fullPrintCanvas"></canvas>
+            </div>
+            <div class="print-caption" id="fullPrintCaption">
+              6 寸标准相纸 (4R) · 1800×1200 px · 300 DPI · 共 8 张
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel panel-print-inspector">
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>冲印排版方案</h2>
+          </div>
+          <div class="layout-plan-list" id="layoutPlanList">
+            <button class="plan-card is-active" data-plan="6inch-standard">
+              <div class="plan-title">6 寸标准冲印 (4R)</div>
+              <div class="plan-desc">152×102mm · 自动满排当前证件规格</div>
+            </button>
+            <button class="plan-card" data-plan="6inch-mix">
+              <div class="plan-title">6 寸双底色混排（蓝 + 白）</div>
+              <div class="plan-desc">上半排当前底色 + 下半排纯白/蓝底，一纸两用</div>
+            </button>
+            <button class="plan-card" data-plan="5inch-standard">
+              <div class="plan-title">5 寸标准相纸 (3R)</div>
+              <div class="plan-desc">127×89mm · 适合便携冲印</div>
+            </button>
+            <button class="plan-card" data-plan="a4-full">
+              <div class="plan-title">A4 家用打印机满版</div>
+              <div class="plan-desc">210×297mm · 适合相纸自印多份</div>
+            </button>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>印刷与裁切细节</h2>
+          </div>
+          <div class="control-item">
+            <div class="control-label">
+              <span>照片间距</span>
+              <span class="control-val" id="valGap">2.0 mm</span>
+            </div>
+            <input type="range" id="rangeGap" min="0" max="5" step="0.5" value="2">
+          </div>
+          <div class="control-item">
+            <div class="control-label">
+              <span>相纸安全边距</span>
+              <span class="control-val" id="valMargin">4.0 mm</span>
+            </div>
+            <input type="range" id="rangeMargin" min="2" max="12" step="1" value="4">
+          </div>
+          <div class="toggle-list compact">
+            <label class="toggle-row">
+              <span>四角裁切辅助线</span>
+              <input type="checkbox" id="chkCropMarksFull" checked>
+              <span class="switch"></span>
+            </label>
+          </div>
+          <div class="spec-kv-list">
+            <div><span>色彩空间</span><strong>sRGB IEC61966-2.1</strong></div>
+            <div><span>输出精度</span><strong id="printDpiLabel">300 DPI</strong></div>
+            <div><span>实际张数</span><strong id="printCountLabel">8 张</strong></div>
+          </div>
+        </section>
+
+        <section class="panel-section export-stack">
+          <button class="btn btn-primary btn-block" id="btnExportPrintJpg">
+            <i class="fa-solid fa-file-image"></i> 导出高清冲印图 (JPG)
+          </button>
+          <button class="btn btn-outline btn-block" id="btnExportPrintPdf">
+            <i class="fa-solid fa-file-pdf"></i> 导出精确毫米印刷 PDF
+          </button>
+          <button class="btn btn-secondary btn-block" id="btnExportZipAll">
+            <i class="fa-solid fa-file-zipper"></i> 打包电子照 + 排版图 + PDF (ZIP)
+          </button>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Mode 3: Exact-KB Electronic Photo Compressor -->
+    <main class="workspace mode-view" id="view-compress">
+      <section class="stage stage-compress">
+        <div class="compress-card">
+          <div class="compress-preview-col">
+            <div class="compress-img-frame">
+              <img id="compressPreviewImg" alt="压缩后预览">
+            </div>
+            <div class="compress-stats-bar">
+              <div><span>输出体积</span><strong id="compOutSize">-- KB</strong></div>
+              <div><span>JPEG 质量</span><strong id="compOutQuality">--%</strong></div>
+              <div><span>像素尺寸</span><strong id="compOutDim">--</strong></div>
+            </div>
+          </div>
+
+          <div class="compress-controls-col">
+            <h2>报名电子照精准控体积</h2>
+            <p class="compress-desc">针对国考、教资、四六级、社保等严格限制文件大小的报名系统，自动二分搜索最高画质参数，确保体积不超过目标上限。</p>
+
+            <div class="kb-presets" id="kbPresets">
+              <button class="kb-chip" data-kb="20"><strong>≤ 20 KB</strong><span>四六级 / 教资</span></button>
+              <button class="kb-chip" data-kb="30"><strong>≤ 30 KB</strong><span>国考 / 省考</span></button>
+              <button class="kb-chip is-active" data-kb="50"><strong>≤ 50 KB</strong><span>社保 / 通用报名</span></button>
+              <button class="kb-chip" data-kb="100"><strong>≤ 100 KB</strong><span>高清电子照</span></button>
+            </div>
+
+            <div class="custom-kb-row">
+              <label>自定义体积上限 (KB)
+                <input type="number" id="customKbInput" value="50" min="8" max="2000">
+              </label>
+              <button class="btn btn-secondary" id="btnRunCompress">重新计算</button>
+            </div>
+
+            <div class="compress-status" id="compressStatus">
+              <i class="fa-solid fa-circle-check"></i> 已自动匹配最高画质，符合体积要求
+            </div>
+
+            <div class="export-stack">
+              <button class="btn btn-primary btn-block" id="btnDownloadCompressed">
+                <i class="fa-solid fa-download"></i> 下载压缩电子照 (JPG)
+              </button>
+              <button class="btn btn-outline btn-block" id="btnDownloadPng">
+                <i class="fa-solid fa-file-image"></i> 下载无损透明背景 PNG
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Local Camera Modal -->
+  <div class="modal-backdrop" id="cameraModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>本地摄像头拍摄证件照</h3>
+        <button class="icon-close" id="btnCloseCamera" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="camera-stage">
+        <video id="cameraVideo" autoplay playsinline muted></video>
+        <div class="camera-oval-guide"></div>
+      </div>
+      <div class="modal-foot">
+        <span class="camera-tip">请正对镜头、保持光线均匀，肩膀与面部位于引导框内</span>
+        <button class="btn btn-primary" id="btnSnapPhoto"><i class="fa-solid fa-camera"></i> 拍摄并使用</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

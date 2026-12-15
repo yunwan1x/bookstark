@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>3D 台球大师 · 斯诺克 & 经典 15 子</title>
+  <link rel="stylesheet" href="./font-awesome.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="gameRoot" class="game-root" data-mode="snooker">
+    <!-- Fullscreen 3D WebGL Arena Canvas -->
+    <canvas id="webglCanvas" tabindex="0" aria-label="台球桌"></canvas>
+
+    <!-- Top-Left Arena Watermark -->
+    <div class="brand-corner">
+      <span class="brand-dot"></span>
+      <span>3D 台球大师 · 斯诺克 &amp; 15子</span>
+    </div>
+
+    <div class="match-hud">
+      <!-- Top-Center Broadcast Scoreboard: SNOOKER MODE -->
+      <header class="scoreboard" id="scoreboardSnooker">
+        <div class="sb-side is-active" id="snkPlayerCard">
+          <div class="avatar avatar-human" aria-hidden="true">
+            <svg viewBox="0 0 48 48">
+              <defs>
+                <linearGradient id="avBg1" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#1e3a5f"/>
+                  <stop offset="100%" stop-color="#0f766e"/>
+                </linearGradient>
+              </defs>
+              <circle cx="24" cy="24" r="23" fill="url(#avBg1)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
+              <path d="M10 44 C12 34 36 34 38 44" fill="#1e293b"/>
+              <path d="M19 34 L24 41 L29 34" fill="#f8fafc"/>
+              <circle cx="24" cy="20" r="8.5" fill="#f3c6a8"/>
+              <path d="M15.5 19 C15.5 11 32.5 11 32.5 19 C30 15 18 15 15.5 19 Z" fill="#1f1a17"/>
+            </svg>
+          </div>
+          <div class="sb-info">
+            <div class="sb-name">玩家 (你)</div>
+            <div class="sb-score-row">
+              <span class="sb-score" id="snkP1Score">0</span>
+              <span class="break-pill" id="snkP1Break">单杆 0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sb-center">
+          <div class="sb-mode-title">斯诺克 · 标准 22 球</div>
+          <div class="target-ball-row">
+            <span class="ball-orb" id="snkTargetOrb" style="--orb:#dc2626"></span>
+            <span id="snkTargetText">目标球: 红球 (1分)</span>
+          </div>
+          <div class="sb-sub" id="snkRemainingText">台面剩余: 147</div>
+        </div>
+
+        <div class="sb-side sb-right" id="snkAiCard">
+          <div class="sb-info align-right">
+            <div class="sb-name" id="snkOpponentName">电脑 AI (大师级)</div>
+            <div class="sb-score-row justify-end">
+              <span class="break-pill" id="snkP2Break" hidden>单杆 0</span>
+              <span class="sb-score" id="snkP2Score">0</span>
+            </div>
+          </div>
+          <img class="avatar avatar-ai" src="./assets/opponent-avatar.webp" alt="">
+        </div>
+      </header>
+
+      <!-- Top-Center Broadcast Scoreboard: CLASSIC 15-BALL (8-BALL) MODE -->
+      <header class="scoreboard scoreboard-15" id="scoreboard15Ball" hidden>
+        <div class="sb-side is-active" id="p8PlayerCard">
+          <div class="timer-ring" id="turnTimerRing">
+            <span id="turnTimerText">25s</span>
+          </div>
+          <div class="sb-ball-col">
+            <div class="sb-name" id="p8P1GroupLabel">玩家 · 待开球定花色</div>
+            <div class="mini-balls-row" id="p8P1Balls"></div>
+          </div>
+        </div>
+
+        <div class="sb-center sb-center-vs">
+          <div class="sb-mode-title">经典 15 子 · 八球规则</div>
+          <div class="vs-small">VS</div>
+          <div class="match-score" id="p8MatchScore">0 : 0</div>
+        </div>
+
+        <div class="sb-side sb-right" id="p8AiCard">
+          <div class="sb-ball-col align-right">
+            <div class="sb-name" id="p8P2GroupLabel">电脑 AI (大师) · 待定花色</div>
+            <div class="mini-balls-row justify-end" id="p8P2Balls"></div>
+            <div class="ai-select-wrap">
+              <select id="aiDifficultySelect" class="glass-select" aria-label="对手与AI难度">
+                <option value="novice">AI难度: 新手</option>
+                <option value="pro">AI难度: 职业</option>
+                <option value="master" selected>AI难度: 大师</option>
+                <option value="pvp">对战: 双人同机</option>
+              </select>
+            </div>
+          </div>
+          <img class="avatar avatar-ai" src="./assets/opponent-avatar.webp" alt="">
+        </div>
+      </header>
+
+      <!-- Top-Right Compact Mode, Camera & Action Toolbar -->
+      <aside class="top-right-hud" aria-label="玩法和视角">
+        <div class="glass-seg" id="modeSwitchGroup">
+          <button class="gseg-btn is-active" data-game="snooker">斯诺克</button>
+          <button class="gseg-btn" data-game="eightball">经典15子</button>
+        </div>
+
+        <div class="cam-bar" id="camSwitchGroup">
+          <button class="cam-btn is-active" data-cam="aim" title="第一人称贴杆 3D 瞄准视角 (V)">
+            <i class="fa-solid fa-cube"></i><span>3D 瞄准</span>
+          </button>
+          <button class="cam-btn" data-cam="tactical" title="3D 战术斜俯视视角 (V)">
+            <i class="fa-solid fa-eye"></i><span>3D 战术俯视</span>
+          </button>
+          <button class="cam-btn" data-cam="top" title="纯 2D 全局俯视视角 (V)">
+            <i class="fa-solid fa-table-cells-large"></i><span>全局俯视</span>
+          </button>
+          <button class="cam-btn icon-only" id="btnSoundToggle" title="音效开关">
+            <i class="fa-solid fa-volume-high" id="soundIcon"></i>
+          </button>
+        </div>
+
+        <div class="action-row">
+          <select id="aiDifficultySnooker" class="glass-select" title="切换电脑 AI 难度或双人模式">
+            <option value="novice">AI: 新手</option>
+            <option value="pro">AI: 职业</option>
+            <option value="master" selected>AI: 大师</option>
+            <option value="pvp">双人同机</option>
+          </select>
+          <button class="glass-action-btn" id="btnUndoShot" title="撤回上一杆重新练习">
+            <i class="fa-solid fa-rotate-left"></i> 悔球练习
+          </button>
+          <button class="glass-action-btn" id="btnNewMatch">
+            <i class="fa-solid fa-rotate"></i> 重新开局
+          </button>
+        </div>
+      </aside>
+
+      <div class="placement-hint" id="placementHint" role="status" hidden>
+        <span class="pointer-placement">自由球 · 点击空位摆放母球，也可用方向键移动，回车确认</span>
+        <span class="touch-placement">自由球 · 点按台面空位摆放母球</span>
+      </div>
+      <div class="touch-aim-hint">滑动瞄准，点「出杆」击球</div>
+      <div class="broadcast-banner" id="broadcastBanner" role="status" hidden></div>
+    </div>
+
+    <!-- Left Floating Glass Widget: Power Gauge -->
+    <aside class="hud-card power-card">
+      <div class="hud-card-title">出杆力度</div>
+      <div class="power-gauge-wrap" id="powerGaugeWrap" tabindex="0" role="slider" aria-label="出杆力度" aria-valuemin="5" aria-valuemax="100" aria-valuenow="68" title="上下拖动调设力度，点击「出杆」或按住空格/左键拉杆击球">
+        <div class="power-track">
+          <div class="power-fill" id="powerFill" style="height: 68%"></div>
+        </div>
+        <div class="power-ticks">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <div class="power-pct" id="powerPctText">68%</div>
+      <button class="shoot-btn" id="btnShootNow" title="按当前力度与加塞立即出杆 (Space)">出杆</button>
+    </aside>
+
+    <!-- Right Floating Glass Widget: Cue Ball Spin (English) & Elevation -->
+    <aside class="hud-card spin-card">
+      <div class="hud-card-head">
+        <span class="hud-card-title">母球加塞</span>
+        <button class="mini-reset" id="btnResetSpin" title="回中杆">重置</button>
+      </div>
+      <div class="spin-body">
+        <div class="cue-ball-pad" id="cueBallPad" title="拖动红点设置高低杆与左右塞 (WASD)">
+          <div class="pad-grid-h"></div>
+          <div class="pad-grid-v"></div>
+          <div class="spin-reticle" id="spinReticle" style="left: 38%; top: 68%"></div>
+        </div>
+        <div class="elev-col" title="球杆抬高角度（扎杆弧线）">
+          <input type="range" aria-label="抬杆角度" id="elevSlider" class="vertical-range" min="0" max="25" value="6" orient="vertical">
+        </div>
+      </div>
+      <div class="spin-footer">
+        <span class="spin-desc" id="spinLabel">低杆左塞</span>
+        <span class="elev-desc" id="elevLabel">抬杆 6°</span>
+      </div>
+    </aside>
+
+    <!-- Bottom Subtle Desktop Shortcut Strip -->
+    <footer class="shortcut-bar">
+      <span><strong>鼠标移动</strong>: 瞄准</span>
+      <span class="sep">|</span>
+      <span><strong>按住左键后拉 / 空格</strong>: 拉杆击球</span>
+      <span class="sep">|</span>
+      <span><strong>右键拖拽</strong>: 环绕视角</span>
+      <span class="sep">|</span>
+      <span><strong>WASD</strong>: 母球加塞</span>
+      <span class="sep">|</span>
+      <span><strong>V</strong>: 切换俯视</span>
+      <span class="sep">|</span>
+      <span><strong>滚轮</strong>: 微调角度</span>
+    </footer>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>中国象棋大师</title>
+  <link rel="stylesheet" href="./styles.css">
+  <!-- BookStark warms linked package assets for offline reopening. -->
+  <link rel="prefetch" href="./engine.js" crossorigin>
+  <link rel="prefetch" href="./engine-worker.js" crossorigin>
+  <link rel="prefetch" href="./game.js" crossorigin>
+  <link rel="prefetch" href="./stages.js" crossorigin>
+  <link rel="prefetch" href="./coordinates.js" crossorigin>
+  <link rel="prefetch" href="./flat-board.js" crossorigin>
+  <link rel="prefetch" href="./sound.js" crossorigin>
+  <link rel="prefetch" href="./xiangqi.wasm" crossorigin>
+  <link rel="prefetch" href="./materials/maple.webp" crossorigin>
+  <link rel="prefetch" href="./materials/rosewood.webp" crossorigin>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="seal" aria-hidden="true">象</span><h1>中国象棋大师</h1><span class="engine-label" id="engine-status">加载引擎</span></div>
+    <nav class="segmented modes" aria-label="棋局模式">
+      <button type="button" data-mode="ai" aria-pressed="true">人机对弈</button>
+      <button type="button" data-mode="puzzle" aria-pressed="false">古谱残局</button>
+      <button type="button" data-mode="local" aria-pressed="false">双人同屏</button>
+    </nav>
+  </header>
+
+  <main class="layout" aria-busy="true">
+    <section class="table-area" aria-label="棋盘">
+      <div id="flat-board" aria-label="2D 中国象棋棋盘">
+        <canvas id="flat-grid" aria-hidden="true"></canvas>
+        <div id="squares" role="group" aria-label="棋盘交叉点"></div>
+        <div id="check-banner" class="check-banner" role="alert" aria-live="assertive" hidden>
+          <span class="check-seal" aria-hidden="true">将军</span>
+          <span id="check-banner-text" class="check-banner-text"></span>
+        </div>
+      </div>
+      <div id="result-overlay" class="result-overlay" role="dialog" aria-labelledby="result-title" aria-describedby="result-detail" hidden>
+        <div class="result-card">
+          <span id="result-seal" class="result-seal" aria-hidden="true">胜</span>
+          <h2 id="result-title"></h2>
+          <p id="result-detail"></p>
+          <div class="result-actions">
+            <button id="result-primary" class="primary" type="button">再来一局</button>
+            <button id="result-undo" type="button" hidden>悔棋</button>
+            <button id="result-close" type="button">查看棋盘</button>
+          </div>
+        </div>
+      </div>
+      <div class="scene-notice" id="scene-notice" role="status">正在载入棋力引擎…</div>
+    </section>
+
+    <div id="status" class="status" role="status" aria-live="polite">正在加载本地 WASM 引擎…</div>
+
+    <aside class="left" aria-label="对局与关卡">
+      <div id="match-panel" class="stack">
+        <div class="card player" id="black-player">
+          <span class="badge black" aria-hidden="true">將</span>
+          <div><strong id="black-name">黑方</strong><div class="muted" id="black-role"></div></div>
+          <span class="player-state" id="black-state"></span>
+        </div>
+        <div class="card player" id="red-player">
+          <span class="badge red" aria-hidden="true">帥</span>
+          <div><strong id="red-name">红方</strong><div class="muted" id="red-role"></div></div>
+          <span class="player-state" id="red-state"></span>
+        </div>
+        <section class="card" id="settings-panel">
+          <h2>人机设置</h2>
+          <label class="setting">我的执方<select id="side-select"><option value="1">执红先行</option><option value="-1">执黑后行</option></select></label>
+          <label class="setting">电脑棋力<select id="strength"><option value="0">新手</option><option value="1">进阶</option><option value="2">高手</option><option value="3">专家</option></select></label>
+        </section>
+      </div>
+
+      <section class="card stages" id="puzzle-panel" hidden>
+        <h2>古谱残局闯关台 <span id="stage-progress" class="counter"></span></h2>
+        <div id="stage-list" class="stage-list"></div>
+      </section>
+    </aside>
+
+    <aside class="right" aria-label="棋谱与控制">
+      <section class="card history">
+        <h2><span id="history-title">对局棋谱</span><span class="counter" id="round"></span></h2>
+        <div id="objective" class="objective" hidden></div>
+        <div id="moves" class="moves" aria-label="着法记录"></div>
+        <div id="replay" class="replay" role="group" aria-label="复盘控制">
+          <button id="replay-back" type="button" aria-label="复盘上一步">‹</button>
+          <button id="replay-live" type="button">回到实战</button>
+          <button id="replay-forward" type="button" aria-label="复盘下一步">›</button>
+        </div>
+      </section>
+
+      <section class="card analysis">
+        <h2 id="analysis-title">WASM 局势分析</h2>
+        <p id="analysis-text" class="muted">点一下支招，查看候选着法和局势评估。</p>
+        <div id="analysis-stats" class="stats" hidden></div>
+      </section>
+
+      <section class="card controls" aria-label="对局操作">
+        <div class="control-grid">
+          <button id="undo" type="button">悔棋</button>
+          <button id="hint" class="primary" type="button">AI 支招</button>
+          <button id="flip" type="button">翻转棋盘</button>
+          <button id="restart" type="button">重新开局</button>
+          <button id="sound" type="button" aria-pressed="true">音效开</button>
+          <button id="next-stage" type="button" hidden>下一关</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <dialog id="restart-dialog">
+    <form method="dialog">
+      <h2 id="restart-title">重新开始这一局？</h2>
+      <p id="restart-text">本局的着法记录将清空。</p>
+      <div><button type="submit" value="cancel">取消</button><button class="primary" type="submit" value="restart">重新开始</button></div>
+    </form>
+  </dialog>
+  <noscript>请开启 JavaScript 以运行中国象棋。</noscript>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
