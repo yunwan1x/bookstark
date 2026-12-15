@@ -1024,7 +1024,17 @@
         onFailure('直播画面停止更新');
       });
       const startupTimer = setTimeout(() => onFailure('直播连接超时'), 25000);
-      ac.signal.addEventListener('abort', () => clearTimeout(startupTimer), { once: true });
+      let recoveryTimer = null;
+      const clearRecoveryTimer = () => {
+        if (recoveryTimer) {
+          clearTimeout(recoveryTimer);
+          recoveryTimer = null;
+        }
+      };
+      ac.signal.addEventListener('abort', () => {
+        clearTimeout(startupTimer);
+        clearRecoveryTimer();
+      }, { once: true });
 
       const onPlaying = () => {
         if (markedPlaying || !isCurrent()) return;
@@ -1042,6 +1052,7 @@
       };
       const onFailure = (reason) => {
         if (!isCurrent()) return;
+        clearRecoveryTimer();
         if (playback.stable) slot.retryCount = 0;
         const depth = playback.stable ? 0 : failoverDepth;
         const urlsFresh = (Date.now() - (activeUrls?.resolvedAt || resolvedAt)) < 90000;
@@ -1095,6 +1106,12 @@
       const useHls = window.Hls?.isSupported() && !directVideo &&
         (/\.m3u8(?:[?#]|$)/i.test(resolved.url) || Boolean(resolved.transform) || !nativeHls);
       let liveStream = false;
+      video.addEventListener('playing', () => {
+        if (!isCurrent()) return;
+        clearRecoveryTimer();
+        if (isFocused()) updatePlayPauseIcon();
+      }, { signal: ac.signal });
+
       if (!useHls) {
         video.addEventListener('error', () => {
           if (video.error?.code !== MediaError.MEDIA_ERR_ABORTED) onFailure('视频源无法解码或已断流');
@@ -1143,20 +1160,60 @@
         let mediaRecoverAt = 0;
         let mediaRecoverCount = 0;
         let networkRecoverAt = 0;
+        const tryRecoverMediaError = (reason) => {
+          if (!isCurrent()) return false;
+          const now = Date.now();
+          if (now - mediaRecoverAt < 500) return true;
+          if (now - mediaRecoverAt > 60000) mediaRecoverCount = 0;
+          if (mediaRecoverCount >= 3) {
+            clearRecoveryTimer();
+            onFailure(reason);
+            return false;
+          }
+          mediaRecoverCount++;
+          mediaRecoverAt = now;
+          const prevTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+          const liveSync = Number.isFinite(hls.liveSyncPosition) ? hls.liveSyncPosition : 0;
+          if (mediaRecoverCount === 2) {
+            try { hls.swapAudioCodec(); } catch {}
+          }
+          clearRecoveryTimer();
+          recoveryTimer = setTimeout(() => {
+            if (!isCurrent()) return;
+            if (video.paused || video.error) {
+              onFailure('视频解码恢复超时');
+            }
+          }, 15000);
+          video.addEventListener('canplay', () => {
+            if (isCurrent() && video.paused) attemptPlay();
+          }, { once: true, signal: ac.signal });
+          try {
+            hls.recoverMediaError();
+            if (liveStream) {
+              const targetPos = liveSync > prevTime + 1 ? liveSync : -1;
+              try {
+                if (targetPos > 0) hls.startLoad(targetPos);
+                else hls.startLoad(-1, true);
+              } catch {}
+            }
+          } catch {
+            clearRecoveryTimer();
+            onFailure(reason);
+            return false;
+          }
+          return true;
+        };
+        video.addEventListener('error', () => {
+          if (!isCurrent()) return;
+          if (video.error?.code === MediaError.MEDIA_ERR_ABORTED) return;
+          tryRecoverMediaError('视频源解码异常');
+        }, { signal: ac.signal });
         hls.on(window.Hls.Events.ERROR, (_e, data) => {
           if (!isCurrent() || !data.fatal) return;
           const now = Date.now();
           if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-            if (now - mediaRecoverAt > 60000) mediaRecoverCount = 0;
-            if (mediaRecoverCount < 3) {
-              mediaRecoverCount++;
-              mediaRecoverAt = now;
-              if (mediaRecoverCount === 2) {
-                try { hls.swapAudioCodec(); } catch {}
-              }
-              hls.recoverMediaError();
-              return;
-            }
+            tryRecoverMediaError(`流媒体播放失败（${data.details || data.type}）`);
+            return;
           }
           if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && playback.started && (now - networkRecoverAt > 30000)) {
             const code = Number(data.response?.code || 0);
@@ -1166,6 +1223,7 @@
               return;
             }
           }
+          clearRecoveryTimer();
           onFailure(`流媒体播放失败（${data.details || data.type}）`);
         });
 

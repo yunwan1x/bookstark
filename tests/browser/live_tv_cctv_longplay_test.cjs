@@ -263,3 +263,94 @@ test('all 19 CCTV channels prefer Yangshipin official primary and contain no dea
     }
   }
 });
+
+test('Tool 302 app.js recovers in-place from HLS <video> MEDIA_ERR_DECODE without silent pause freeze', async () => {
+  const { chromium } = require('playwright');
+  const http = require('node:http');
+  const webDir = path.join(__dirname, '../../tools/live-tv/web');
+  const mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml' };
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname === '/api/cctv-live/resolve') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ url: 'https://live.example.test/TOK1/cctv1_web.m3u8', fallbacks: [] }));
+      return;
+    }
+    if (u.pathname === '/api/cctv-live/channels') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      fs.createReadStream(path.join(webDir, 'lib/default-channels.json')).pipe(res);
+      return;
+    }
+    const rel = u.pathname === '/' ? 'index.html' : u.pathname.replace(/^\/+/, '');
+    const fp = path.join(webDir, rel);
+    if (!fs.existsSync(fp) || fs.statSync(fp).isDirectory()) { res.writeHead(404); res.end('404'); return; }
+    res.writeHead(200, { 'content-type': mime[path.extname(fp)] || 'application/octet-stream' });
+    fs.createReadStream(fp).pipe(res);
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  try {
+    const context = await browser.newContext();
+    await context.addInitScript(() => {
+      window.__mockLog = [];
+      class MockHls {
+        static isSupported() { return true; }
+        static DefaultConfig = { loader: class { load() {} abort() {} destroy() {} } };
+        static Events = {
+          MANIFEST_PARSED: 'mp', LEVEL_SWITCHED: 'ls', LEVEL_LOADED: 'll', ERROR: 'err'
+        };
+        static ErrorTypes = { MEDIA_ERROR: 'mediaError', NETWORK_ERROR: 'networkError' };
+        constructor() { this.handlers = {}; this.levels = []; this.liveSyncPosition = 120; }
+        on(ev, fn) { (this.handlers[ev] ||= []).push(fn); }
+        emit(ev, data) { (this.handlers[ev] || []).forEach(fn => fn(ev, data)); }
+        loadSource(url) { window.__mockLog.push(['loadSource', url]); }
+        attachMedia(video) {
+          this.video = video;
+          window.__mockLog.push(['attachMedia']);
+          setTimeout(() => {
+            this.emit('mp', { levels: [{ height: 1080 }] });
+            this.emit('ll', { details: { live: true } });
+            video.dispatchEvent(new Event('playing'));
+          }, 20);
+        }
+        recoverMediaError() {
+          window.__mockLog.push(['recoverMediaError']);
+          setTimeout(() => {
+            this.video.dispatchEvent(new Event('canplay'));
+          }, 20);
+        }
+        startLoad(pos, skip) { window.__mockLog.push(['startLoad', pos, Boolean(skip)]); }
+        swapAudioCodec() { window.__mockLog.push(['swapAudioCodec']); }
+        destroy() { window.__mockLog.push(['destroy']); }
+      }
+      Object.defineProperty(window, 'Hls', { configurable: true, get: () => MockHls, set: () => {} });
+    });
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${srv.address().port}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__mockLog.some(x => x[0] === 'attachMedia'), { timeout: 10000 });
+    await page.waitForTimeout(80);
+
+    const res = await page.evaluate(async () => {
+      const v = document.querySelector('video');
+      let playCalls = 0;
+      let isPaused = false;
+      Object.defineProperty(v, 'paused', { configurable: true, get: () => isPaused });
+      v.play = () => { playCalls++; isPaused = false; v.dispatchEvent(new Event('playing')); return Promise.resolve(); };
+      // Simulate Chromium asynchronous MEDIA_ERR_DECODE pausing <video> and firing 'error' without Hls.Events.ERROR
+      isPaused = true;
+      Object.defineProperty(v, 'error', { configurable: true, get: () => ({ code: 3, message: 'PIPELINE_ERROR_DECODE' }) });
+      v.dispatchEvent(new Event('error'));
+      await new Promise(r => setTimeout(r, 120));
+      return { playCalls, isPaused, log: window.__mockLog };
+    });
+
+    assert.ok(res.log.some(x => x[0] === 'recoverMediaError'), 'Must call hls.recoverMediaError() on <video> error');
+    assert.ok(res.log.some(x => x[0] === 'startLoad' && x[1] === 120), 'Must jump live stream past bad packet');
+    assert.ok(res.playCalls >= 1, 'Must call video.play() after canplay to resume playback');
+    assert.equal(res.isPaused, false, 'Video must not stay silently paused after MEDIA_ERR_DECODE');
+    assert.equal(res.log.filter(x => x[0] === 'destroy').length, 0, 'Must recover in-place without tearing down HLS');
+  } finally {
+    await browser.close();
+    srv.close();
+  }
+});
