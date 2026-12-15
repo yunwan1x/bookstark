@@ -1,0 +1,242 @@
+/* Warehouse and service inspector. One shared sprite sheet supplies bare
+   boxes; names, selection, process state and counters come from Docker. */
+:root[data-voxel] .app.in-terminal .docker-workbench {
+  --dk-panel: #092b2c;
+  --dk-panel-2: #103f3e;
+  --dk-panel-3: #20534c;
+  --dk-blue: #52e8cb;
+  --dk-cyan: var(--mint);
+  --dk-border: #45716a;
+  --dk-border-soft: #214e49;
+  --dk-text: #eee8cd;
+  --dk-text-strong: var(--paper);
+  --dk-muted: #c5dbd1;
+  --dk-dim: #9fc2b8;
+  --dk-log-fg: #f3efdd;
+  --dk-log-bg: var(--glass);
+  --dk-green: #58ed90;
+  --chrome-bar-bg: #103937;
+  --chrome-accent: var(--mint);
+  --chrome-accent-fg: #07221f;
+  color: var(--dk-text);
+  background: var(--teal) padding-box, var(--brass) border-box;
+  & .dk-head { order: 1; min-height: 56px; padding-inline: 12px; background: var(--teal); box-shadow: var(--panel-step); border-top: 1px solid var(--edge); }
+  & .dk-subtabs { gap: 8px; padding-bottom: 4px; }
+  & :is(.dk-subtab,.dk-dr-acts .dk-btn,#dkLayout,.cargo-controls button,#dkNewComposeBtn) {
+    height: 32px;
+    background: var(--key-cap) !important;
+    border: 1px solid #9d641d !important;
+    border-radius: 6px !important;
+    color: #251a09 !important;
+    font-weight: 700;
+    box-shadow: var(--key-step);
+    &:hover:not(:disabled) { filter: brightness(1.12); }
+    &:active:not(:disabled) { transform: translateY(2px); }
+  }
+  & :is(.dk-subtab.active, #dkDrStartStop.up, #dkLayout[aria-pressed=true]) {
+    background: var(--lit) !important;
+    border-color: #008565 !important;
+    box-shadow: var(--key-active);
+  }
+  & .dk-cnt { color: inherit; background: #38140016; }
+  & #dkNewComposeBtn { margin-bottom: 4px; }
+  & #dkLayout { height: 26px; margin-bottom: 4px; }
+  & .dk-search { background: var(--glass); box-shadow: var(--inlay); }
+  & .dk-search input { background: none; }
+  & .dk-seg button.active { color: var(--mint); background: #006651; }
+  & .dk-list-pane { gap: 8px; padding: 10px; }
+  & .dk-summary-strip { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+  & .dk-qcard { border-color: #38625a; background: #062322; padding: 8px 14px; box-shadow: var(--inlay); }
+  & .dk-qcard .qv { font-size: 16px; }
+  & .cargo-bay {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+    border: 2px ridge var(--edge);
+    border-radius: 8px;
+    background: var(--glass);
+  }
+  & .cargo-controls {
+    background: var(--teal);
+    box-shadow: var(--panel-step);
+    padding: 8px 14px 10px;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  & .cargo-controls :is(i,#cargoTotal) { color: var(--mint); }
+  & .cargo-controls button { width: 30px; height: 25px; }
+  & .cargo-controls .dk-btn i { color: #29190c; }
+  & #cargoStack { flex: 1; min-width: 0; max-width: 230px; padding: 4px 8px; background: var(--glass); color: var(--paper); border: 1px solid var(--edge); }
+  & #cargoTotal { margin-right: auto; }
+  & .cargo-floor {
+    flex: 1;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    container-type: size;
+    min-height: 220px;
+    padding-inline: 4%;
+    background: var(--glass) url('hangar.webp') center / 100% 100% no-repeat;
+    box-shadow: inset 0 3px 10px #000b;
+  }
+  & .cargo-empty { margin: auto; background: #041a18ee; padding: 12px 20px; border: 1px solid var(--edge); border-radius: 6px; color: var(--paper); }
+  & .cargo-slot, & .cargo-slot:hover:not(:disabled) {
+    position: relative;
+    width: min(25%,46cqh);
+    border: none;
+    background: none;
+    font: 700 clamp(12px,1.55cqw,24px)/1.14 system-ui,sans-serif;
+    color: #241502;
+  }
+  & .cargo-base {
+    position: absolute;
+    left: 6%; right: 6%; bottom: 15%; height: 12%;
+    background: linear-gradient(#080c0d,#163238);
+    border-radius: 6px;
+    border: 4px solid #557169;
+    box-shadow: inset 0 4px 10px #000b,0 5px #143737,0 9px 0 #081818,0 12px 10px #090708;
+    transform: perspective(180px) rotateX(27deg);
+  }
+  & .cargo-base::after {
+    content: ""; position: absolute; left: 40%; bottom: -10px; width: 20%; height: 6px;
+    background: var(--brass); border-radius: 2px;
+  }
+  & .cargo-box {
+    position: absolute;
+    z-index: 1;
+    width: 94%; left: 3%; height: min(48%,23cqw); bottom: 21%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    filter: drop-shadow(0 7px 3px #000a);
+  }
+  & .cargo-box::before, & .dk-dr-title::before {
+    content: "";
+    background: url('cargo.webp') var(--box-x, 11.4%) var(--box-y, 6%) / 245% 232% no-repeat;
+  }
+  & .cargo-box::before { position: absolute; inset: 0; }
+  & [data-color=orange], & [data-color=gray] { --box-x: 90%; }
+  & [data-color=blue], & [data-color=gray] { --box-y: 92%; }
+  & .cargo-box strong {
+    position: relative;
+    margin-top: 9%;
+    min-width: 59%; max-width: 90%;
+    display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; overflow-wrap: anywhere; white-space: normal;
+    padding: .36em .5em;
+    background: var(--key-cap);
+    border: 3px ridge #edac55;
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px #3e270c,0 4px 3px #001b;
+  }
+  & .cargo-box i {
+    position: absolute; left: 50%; bottom: 16%; transform: translateX(-50%);
+    width: clamp(9px,1.65cqw,24px); aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle at 37% 28%,white,#54ff8b 23%,#00c852 68%,#007534);
+    box-shadow: 0 0 6px 2px #38ff8388,0 0 0 4px #022927,0 0 0 6px #647863,0 5px 5px 4px #0008;
+  }
+  & [data-color=gray] .cargo-box i { background: radial-gradient(circle at 30% 20%,#aba797,#434244 64%); box-shadow: 0 0 0 4px #242424,0 0 0 6px #8e8175; }
+  & .cargo-lift {
+    position: absolute; z-index: 2; pointer-events: none; opacity: 0;
+    left: 0; width: 100%; top: 5%; height: calc(80% - min(48%,23cqw));
+    background: url('hoist.webp') center / 100% 100% no-repeat;
+    transform: translateY(-16%);
+  }
+  & .cargo-slot:is(:hover,:focus-visible) .cargo-box { transform: translateY(-3%); }
+  & .cargo-slot[aria-pressed=true] {
+    & .cargo-lift { opacity: 1; transform: translateY(0); }
+    & .cargo-box { transform: translateY(-18%); filter: drop-shadow(0 0 7px #1fffcba3); }
+    & .cargo-base { border-color: var(--mint); box-shadow: inset 0 0 16px #21dea4,0 0 12px #45ffbf,0 8px #093934; }
+  }
+  & .dk-drawer { background: var(--teal); border: 2px ridge var(--edge); border-radius: 8px; margin: 9px; overflow: auto; }
+  & .dk-dr-title::before { flex: none; width: 44px; height: 45px; }
+  & .dk-dr-title h3 { font-size: 21px; }
+  & .dk-dr-title .dk-status { flex: none; }
+  & .dk-dr-head { gap: 15px; background: #00171733; padding-bottom: 18px; }
+  & .cargo-telemetry { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  & .cargo-telemetry > div { color: var(--paper); font-size: 14px; }
+  & .cargo-telemetry strong { grid-column: 2; }
+  & .cargo-telemetry > div:not(.cargo-port) { display: grid; grid-template-columns: 1fr auto; }
+  & .cargo-port { grid-column: 1/-1; font: 14px ui-monospace,monospace; color: var(--mint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .cargo-meter { grid-column: 1/-1; position: relative; margin-top: 5px; padding: 4px; background: var(--glass); border: 1px solid #57766a; box-shadow: var(--inlay); border-radius: 6px; }
+  & .cargo-meter::after {
+    content: ""; position: absolute; inset: 4px;
+    background: repeating-linear-gradient(90deg,transparent 0 calc(8.333% - 2px),var(--glass) calc(8.333% - 2px) 8.333%);
+  }
+  & .cargo-meter i { display: block; height: 15px; background: linear-gradient(#83ffff,#00baae); border-radius: 2px; }
+  & .cargo-telemetry > div:last-child i { background: linear-gradient(#ffeb82,#efa00d); }
+  & .dk-dr-acts { gap: 8px; }
+  & .dk-dr-acts .dk-btn { height: 33px; flex: 1; justify-content: center; font-size: 13px; }
+  & #dkDrMount span { display: none; }
+  & :is(#dkDrMount,#dkDrRemove) { flex: none; width: 32px; }
+  & #dkDrRemove { color: #ffd0af !important; background: #4a2420 !important; }
+  & #dkDrStartStop.danger { background: linear-gradient(#ffc197,#ff7542) !important; }
+  & .dk-log-body { overflow-wrap: anywhere; margin: 0 7px 6px; font-size: 13px; border-radius: 6px; box-shadow: var(--inlay); }
+  & #dkLogPane { min-height: 170px !important; }
+  & .dk-log-bar .dk-search { min-width: 0; flex-basis: 68px; }
+  & .dk-log-bar .dk-btn { flex: none; }
+  & .dk-dr-foot { padding-inline: 10px; }
+  & .dk-dr-foot span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+@media (min-width: 1025px) {
+  :root[data-voxel] .dk-drawer { width: clamp(390px,34vw,560px); }
+}
+@media (max-width: 1024px) {
+  :root[data-voxel] .app.in-terminal .docker-workbench {
+    & .dk-drawer { margin: 0; }
+    & .dk-summary-strip .dk-qico { display: none; }
+    & .cargo-slot { font-size: 12px; }
+  }
+}
+@media (max-width: 640px) {
+  :root[data-voxel] .app.in-terminal .docker-workbench {
+    & .dk-head { min-height: 48px; padding-inline: 5px; }
+    & .dk-subtabs { gap: 6px; }
+    & .dk-subtab { padding-inline: 8px !important; }
+    & .dk-subtab :is(i,.dk-cnt) { display: none; }
+    & .dk-list-pane { padding: 6px; overflow: auto; gap: 6px; }
+    & .dk-filter-row { gap: 4px; }
+    & .dk-filter-row .dk-search { flex-basis: 100%; }
+    & .cargo-controls { padding: 6px 5px 9px; gap: 5px; font-size: 11px; }
+    & .cargo-controls > i { display: none; }
+    & #cargoStack { padding-inline: 4px; }
+    & .cargo-slot { width: min(50%,53cqh); font-size: clamp(11px,3.5cqw,16px); }
+    & .cargo-box { height: min(47%,46cqw); }
+    & .cargo-lift { height: calc(79% - min(47%,46cqw)); }
+    & .cargo-floor { background-size: auto 100%; }
+    & .cargo-bay { min-height: 270px; }
+    & .dk-qcard { padding: 6px; }
+    & .dk-qcard .qv { font-size: 12px; }
+    & .dk-dr-head { padding-inline: 8px; }
+    & .dk-dr-acts { gap: 5px; }
+    & .dk-dr-acts .dk-btn { padding-inline: 5px !important; font-size: 11px; }
+    & .dk-dr-title h3 { font-size: 17px; }
+    & #dkDrExec span { display: none; }
+    & .dk-dr-acts #dkDrExec { width: 32px; flex: none; }
+    & .dk-dr-tabs { padding-inline: 3px; }
+    & .dk-log-bar { padding: 6px 4px; gap: 4px; }
+  }
+}
+@media (min-width: 641px) and (max-height: 540px) {
+  :root[data-voxel] .app.in-terminal .docker-workbench {
+    & .dk-head { min-height: 44px; }
+    & .dk-list-pane { overflow: auto; gap: 4px; padding: 5px; }
+    & .cargo-controls { padding: 4px 8px 7px; font-size: 12px; }
+    & .cargo-bay { min-height: 207px; }
+    & .cargo-floor { min-height: 160px; }
+    & .cargo-slot { font-size: 11px; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-voxel] :is(.cargo-box,.cargo-lift) { transition: transform .2s ease-out, opacity .16s ease-out; }
+}

@@ -92,8 +92,8 @@
     let showHidden = false;
     let followCwd = true;
     let splitOrient = localStorage.getItem("ssh.split-orient") || "horizontal";
-    let splitRatio = Number(localStorage.getItem("ssh.split-ratio")) || 0.52;
-    splitRatio = Math.max(0.25, Math.min(0.75, splitRatio));
+    const savedRatio = Number(localStorage.getItem("ssh.split-ratio"));
+    let splitRatio = savedRatio ? Math.max(0.22, Math.min(0.78, savedRatio)) : null;
 
     function activeSession() {
       return host.getActiveSession();
@@ -163,6 +163,7 @@
       list.replaceChildren();
       if (!transfers.length) {
         $("transferCard").hidden = true;
+        $("transferToggle").hidden = true;
         return;
       }
       for (const tr of transfers) {
@@ -285,8 +286,10 @@
     function applySplitSize() {
       const term = $("terminalStack");
       const fw = $("fileWorkbench");
-      term.style.flex = `${splitRatio} 1 0%`;
-      fw.style.flex = `${1 - splitRatio} 1 0%`;
+      const wideConsole = document.documentElement.hasAttribute("data-voxel") && splitOrient === "horizontal";
+      const ratio = splitRatio ?? (wideConsole ? 0.61 : 0.52);
+      term.style.flex = `${ratio} 1 0%`;
+      fw.style.flex = `${1 - ratio} 1 0%`;
     }
 
     function setViewMode(mode) {
@@ -324,6 +327,11 @@
       requestAnimationFrame(() => host.fitActive());
     };
 
+    $("fsLayout").onclick = () => {
+      const list = $("filesMain").classList.toggle("use-list");
+      $("fsLayout").setAttribute("aria-pressed", String(list));
+      $("fsLayout").firstElementChild.className = list ? "fa-solid fa-box-archive" : "fa-solid fa-list";
+    };
     // Draggable splitter
     (function setupSplitter() {
       const handle = $("splitHandle");
@@ -346,7 +354,7 @@
         if (!dragging) return;
         dragging = false;
         document.body.style.userSelect = "";
-        localStorage.setItem("ssh.split-ratio", String(splitRatio));
+        if (splitRatio !== null) localStorage.setItem("ssh.split-ratio", String(splitRatio));
         host.fitActive();
       };
       handle.onpointerup = end;
@@ -449,6 +457,7 @@
 
       for (const item of visible) {
         const tr = document.createElement("tr");
+        if (item.isDir) tr.classList.add("directory");
         if (selectedPaths.has(item.path)) tr.classList.add("selected");
         if (editorFile && editorFile.sessionId === s.id && editorFile.path === item.path) tr.classList.add("editing");
 
@@ -456,6 +465,7 @@
         tdCheck.className = "col-check";
         const cb = document.createElement("input");
         cb.type = "checkbox";
+        cb.setAttribute("aria-label", item.name);
         cb.checked = selectedPaths.has(item.path);
         cb.onclick = (ev) => ev.stopPropagation();
         cb.onchange = () => {
@@ -469,6 +479,16 @@
         const tdName = document.createElement("td");
         tdName.className = "col-name";
         tdName.innerHTML = '<div class="fname"><i class="fa-solid ' + iconFor(item) + '" aria-hidden="true"></i><span>' + e(item.name + (item.isDir ? "/" : "")) + "</span></div>";
+        const label = tdName.querySelector(".fname span");
+        label.title = item.name;
+        label.tabIndex = 0;
+        label.setAttribute("role", "button");
+        label.onkeydown = (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            tr.click();
+          }
+        };
         const mobMore = document.createElement("button");
         mobMore.type = "button";
         mobMore.className = "mobile-row-more";
@@ -1028,6 +1048,9 @@
     return {
       handleWorkerMessage,
       applyViewMode,
+      syncLayout() {
+        if ($("workspaceSplit").dataset.view === "split") applySplitSize();
+      },
       setViewMode,
       rpc,
       loadDir,

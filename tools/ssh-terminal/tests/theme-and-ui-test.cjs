@@ -129,6 +129,7 @@ function startStaticServer(rootDir) {
       },
     };
 
+    window.__requests = [];
     const NativeWorker = window.Worker;
     window.Worker = class MockSSHWorker {
       constructor() {
@@ -154,8 +155,12 @@ function startStaticServer(rootDir) {
               data: { type: "output", id: msg.id, data: new TextEncoder().encode(banner) },
             });
           }, 40);
+        } else if (msg.type === "fs-req" && msg.op === "write") {
+          setTimeout(() => this.onmessage?.({ data: { type: "fs-res", reqId: msg.reqId, ok: true } }), 20);
         } else if (msg.type === "fs-req" && msg.op === "list") {
           const entries = [
+            { name: "data", path: "/srv/bookstark/data", isDir: true, size: 4096, mode: "0755", modTime: 1796780000 },
+            { name: "logs", path: "/srv/bookstark/logs", isDir: true, size: 4096, mode: "0755", modTime: 1796780000 },
             { name: "configs", path: "/srv/bookstark/configs", isDir: true, size: 4096, mode: "0755", modTime: 1796780000 },
             { name: "docker-compose.yml", path: "/srv/bookstark/docker-compose.yml", isDir: false, size: 2480, mode: "0644", modTime: 1796792000 },
             { name: ".env", path: "/srv/bookstark/.env", isDir: false, size: 512, mode: "0600", modTime: 1796790000 },
@@ -169,30 +174,36 @@ function startStaticServer(rootDir) {
             });
           }, 25);
         } else if (msg.type === "exec-req") {
-          const cmd = String(msg.cmd || "");
+          const cmd = msg.command;
+          window.__requests.push(cmd);
           let stdout = "";
-          if (cmd.includes("__BS_DK_VER__")) {
-            stdout =
-              "__BS_DK_VER__\n27.4.1\n__BS_DK_COMPOSE__\nDocker Compose version v2.31.0\n" +
-              "__BS_DK_PS__\n" +
-              JSON.stringify({ ID: "a1b2c3d4e5f6", Names: "bookstark-web", Image: "changhui/bookstark:latest", State: "running", Status: "Up 14 days", Ports: "0.0.0.0:8089->8080/tcp", Labels: "com.docker.compose.project=bookstark,com.docker.compose.project.working_dir=/srv/bookstark" }) + "\n" +
-              JSON.stringify({ ID: "b2c3d4e5f6a1", Names: "caddy-edge", Image: "caddy:2.8-alpine", State: "running", Status: "Up 14 days", Ports: "0.0.0.0:443->443/tcp", Labels: "com.docker.compose.project=bookstark,com.docker.compose.project.working_dir=/srv/bookstark" }) + "\n" +
-              JSON.stringify({ ID: "c3d4e5f6a1b2", Names: "redis-cache", Image: "redis:7-alpine", State: "running", Status: "Up 28 days", Ports: "6379/tcp", Labels: "com.docker.compose.project=infra,com.docker.compose.project.working_dir=/srv/infra" }) + "\n" +
-              JSON.stringify({ ID: "d4e5f6a1b2c3", Names: "worker-cron", Image: "alpine:3.20", State: "exited", Status: "Exited (0) 2 hours ago", Ports: "", Labels: "" }) + "\n" +
-              "__BS_DK_STATS__\n" +
-              JSON.stringify({ Name: "bookstark-web", CPUPerc: "1.45%", MemUsage: "148MiB / 8GiB" }) + "\n" +
-              JSON.stringify({ Name: "caddy-edge", CPUPerc: "0.32%", MemUsage: "42MiB / 8GiB" }) + "\n" +
-              JSON.stringify({ Name: "redis-cache", CPUPerc: "0.18%", MemUsage: "24MiB / 8GiB" }) + "\n" +
-              "__BS_DK_DF__\n" +
-              JSON.stringify({ Type: "Images", Size: "1.82GB", Reclaimable: "312MB" }) + "\n" +
-              "__BS_DK_LS__\n" +
-              JSON.stringify([{ Name: "bookstark", Status: "running(2)", ConfigFiles: "/srv/bookstark/docker-compose.yml" }, { Name: "infra", Status: "running(1)", ConfigFiles: "/srv/infra/docker-compose.yml" }]) + "\n";
-          }
+          const lines = rows => rows.map(row => JSON.stringify(row)).join("\n");
+          if (cmd.startsWith("docker version")) stdout = "27.4.1\n---SEP---\n2.31.0";
+          if (cmd.startsWith("docker ps")) stdout = lines([
+            { ID: "001", Names: "bookstark-web", Image: "bookstark:latest", State: "running", Status: "Up 14 days", Ports: "0.0.0.0:8089->8080/tcp", Labels: "com.docker.compose.project=bookstark" },
+            { ID: "002", Names: "caddy-edge", Image: "caddy:2.8", State: "running", Status: "Up 14 days", Ports: "443/tcp", Labels: "com.docker.compose.project=bookstark" },
+            { ID: "003", Names: "redis-cache", Image: "redis:7", State: "running", Status: "Up 28 days", Ports: "6379/tcp", Labels: "com.docker.compose.project=infra" },
+            { ID: "004", Names: "worker-cron", Image: "alpine:3.20", State: "exited", Status: "Exited (0) 2 hours ago" },
+          ]);
+          if (cmd.startsWith("docker stats")) stdout = lines([
+            { Name: "bookstark-web", CPUPerc: "12.4%", MemUsage: "256MiB / 1GiB" },
+            { Name: "caddy-edge", CPUPerc: "0.32%", MemUsage: "42MiB / 8GiB" },
+            { Name: "redis-cache", CPUPerc: "0.18%", MemUsage: "24MiB / 8GiB" },
+          ]);
+          if (cmd.startsWith("docker system df")) stdout = lines([{ Type: "Images", Size: "1.82GB", Reclaimable: "312MB" }]);
+          if (cmd.startsWith("docker compose ls")) stdout = JSON.stringify([{ Name: "bookstark", Status: "running(2)" }, { Name: "infra", Status: "running(1)" }]);
+          if (cmd.startsWith("docker inspect")) stdout = JSON.stringify([{ Id: cmd.slice(-5), Config: {} }]);
           setTimeout(() => {
             this.onmessage?.({
               data: { type: "exec-res", reqId: msg.reqId, ok: true, code: 0, stdout, stderr: "" },
             });
           }, 30);
+        } else if (msg.type === "exec-stream-start") {
+          window.__requests.push(msg.command);
+          const chunk = "10:24:01   Server ready " + msg.command.slice(-5) + "\n" +
+            "10:24:02   GET /                 200\n10:24:05   GET /api              200\n" +
+            "10:24:09   GET /home             200\n10:24:16   GET /                 200\n";
+          setTimeout(() => this.onmessage?.({ data: { type: "exec-stream", streamId: msg.streamId, chunk } }), 50);
         }
       }
       terminate() {}
@@ -338,8 +349,35 @@ function startStaticServer(rootDir) {
     await page.click(".sidebar-foot .room-toggle");
     await page.waitForTimeout(220);
     assert.equal(await page.locator("#modeSplit").evaluate(el => el.classList.contains("active")), true);
+    assert.equal(await page.locator("#sidebar").isVisible(), false);
+    await page.locator("#fileTbody .directory").nth(2).hover();
+    await page.waitForTimeout(220);
     await page.screenshot({ path: path.join(SHOT_DIR, "room-04-split.png") });
-    await page.click(".sidebar-foot .room-toggle");
+    await page.click("#fsLayout");
+    assert.equal(await page.locator("#fileTbody .col-mode").first().isVisible(), true);
+    await page.click("#fsLayout");
+    await page.locator("#fileTbody .directory").nth(2).click();
+    await page.locator("#fsBreadcrumb .cur").filter({ hasText: "configs" }).waitFor();
+    await page.click("#fsUp");
+    await page.locator("#fsBreadcrumb .cur").filter({ hasText: "bookstark" }).waitFor();
+    await page.locator("#fsUploadInput").setInputFiles({ name: "test.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+    await page.locator("#transferCard .tr-ok").waitFor();
+    await page.locator("#cabinetKeys #fsBatchDownload").click({ trial: true });
+    await page.click("#transferClear");
+    await page.locator("#transferCard").waitFor({ state: "hidden" });
+    assert.ok(await page.locator("#transferToggle").isHidden());
+    const handle = await page.locator("#splitHandle").boundingBox();
+    await page.mouse.move(handle.x + 5, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x - 75, handle.y + handle.height / 2);
+    await page.mouse.up();
+    assert.ok((await page.locator("#splitHandle").boundingBox()).x < handle.x - 60);
+    await page.click("#mobileToggle");
+    await page.locator("#hostList .host-row").first().click();
+    await page.locator("#host").waitFor();
+    await page.click("#sessions [role=tab]");
+    await page.locator("#splitHandle").waitFor();
+    await page.click("#roomSwitch");
     assert.equal(await viewport.evaluate(el => el.isConnected), true, "Changing skins doesn't replace xterm");
     assert.equal(await page.locator(".tab").count(), 1);
 
@@ -370,8 +408,35 @@ function startStaticServer(rootDir) {
     await page.screenshot({ path: path.join(SHOT_DIR, "e2e_04_dracula_docker.png") });
 
     await page.click(".sidebar-foot .room-toggle");
+    const box = page.locator(".cargo-slot");
+    await box.first().waitFor();
+    assert.equal(await box.count(), 4);
+    await page.waitForTimeout(280);
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-05-depot.png") });
+    await box.first().click();
+    await page.locator("#dkLogBody").filter({ hasText: "001" }).waitFor();
+    assert.equal(await page.textContent("#cargoCpu"), "12.4%");
+    assert.equal(await page.textContent("#cargoMem"), "256MiB");
+    await page.waitForTimeout(350);
     await page.screenshot({ path: path.join(SHOT_DIR, "room-05-docker.png") });
-    await page.click(".sidebar-foot .room-toggle");
+    await box.last().click();
+    await page.locator("#dkLogBody").filter({ hasText: "004" }).waitFor();
+    assert.equal(await page.textContent("#cargoCpu"), "—");
+    assert.equal(await page.textContent("#dkDrStartStop"), "启动");
+    await page.click("#dkDrawerClose");
+    await page.selectOption("#cargoStack", "infra");
+    assert.equal(await box.count(), 1);
+    await page.selectOption("#cargoStack", "");
+    await page.click("#dkFltRun");
+    assert.equal(await box.count(), 3);
+    await page.click("#dkFltAll");
+    await page.click("#dkLayout");
+    assert.equal(await page.locator(".dk-tbl-row").count(), 4);
+    await page.click("#dkLayout");
+    await page.click("#roomSwitch");
+    assert.equal(await page.locator(".dk-tbl-row").count(), 4);
+    assert.ok(!(await page.evaluate(() => window.__requests)).some(c => /docker (start|restart|rm|stop|exec)/.test(c)));
+    console.log("PASS 3D SFTP navigation, Docker selection, logs, metrics, filters and list toggle");
 
     // Sidebar collapse exact 52px width check
     await page.locator("#modeTerminal").click();
@@ -430,6 +495,36 @@ function startStaticServer(rootDir) {
     await page.waitForTimeout(200);
     await page.screenshot({ path: path.join(SHOT_DIR, "room-06-phone-terminal.png") });
     assert.equal(await page.locator(".xterm-viewport").first().isVisible(), true);
+    await page.click("#mobileViewToggle");
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-07-phone-files.png") });
+    await page.click("#mobileDockerToggle");
+    await page.locator(".cargo-slot").first().waitFor();
+    assert.equal(await box.count(), 2);
+    await page.click("#cargoNext");
+    assert.equal(await box.first().textContent(), "redis-cache");
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-08-phone-cargo.png") });
+    await box.first().click();
+    await page.locator("#dkLogBody").filter({ hasText: "003" }).waitFor();
+    await page.screenshot({ path: path.join(SHOT_DIR, "room-09-phone-logs.png") });
+    await page.click("#dkDrawerClose");
+    for (const [width, height] of [[320, 568], [390, 844], [640, 900], [641, 380], [844, 390], [1024, 768], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(w => innerWidth === w, width);
+      for (const selector of [".workspace-head", "#cargoBay"]) {
+        const [visible, total] = await page.locator(selector).evaluate(el => [el.clientWidth, el.scrollWidth]);
+        assert.ok(visible && total <= visible + 1, `${selector} overflows at ${width}px (${total} > ${visible})`);
+      }
+      const key = page.locator(width <= 640 ? "#mobileDockerToggle" : "#modeDocker");
+      const rect = await key.boundingBox();
+      assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width, `Docker control visible at ${width}px`);
+    }
+    await page.click("#language");
+    assert.match(await page.textContent("#cargoTotal"), /running/);
+    await page.fill("#dkContainerSearch", "no-such-box");
+    await page.locator(".cargo-empty").filter({ hasText: "No matching containers" }).waitFor();
+    await page.fill("#dkContainerSearch", "");
+    assert.equal(await box.count(), 4);
+    console.log("PASS 3D console and Docker layout from 320px through 1440px, English filter and empty state");
     assert.deepEqual(errors, [], "Zero page/console errors expected");
     console.log("ALL CHECKS PASSED WITH ZERO ERRORS!");
   } finally {

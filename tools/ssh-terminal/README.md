@@ -1,10 +1,10 @@
 # SSH 终端工具
 
-独立静态工具包，不调用系统管理的 SSH 凭据或终端接口。复用 BookStark 已有 xterm、FitAddon、Font Awesome、公共工具函数和对话框。Go `golang.org/x/crypto/ssh` 编译为浏览器 WASM，在 Worker 内通过 `BookStark.sockets` 传输 SSH 原始字节。
+独立静态工具包，不调用系统管理的 SSH 凭据或终端接口。复用 BookStark 已有 xterm、FitAddon、Font Awesome、公共工具函数和对话框。Rust WASM 在 Worker 内通过 `BookStark.sockets` 传输 SSH 原始字节，终端、SFTP 和 Docker 共用同一条 SSH 连接。
 
 ## 构建与安装
 
-需要 Go 1.26 与 Python 3。依赖版本和校验固定在当前目录 `go.mod`、`go.sum`。
+构建需要 Python 3、Rust 的 `wasm32-unknown-unknown` 目标和匹配 `rust-wasm/Cargo.lock` 的 `wasm-bindgen` CLI。下方本地 SSH 测试服务另需 Go。
 
 ```sh
 python3 tools/ssh-terminal/build.py
@@ -13,6 +13,14 @@ python3 tools/ssh-terminal/build.py
 产物在项目父目录 `artifacts/ssh-terminal/`，包括完整 `package/` 与按 `tool.json` 版本命名的 ZIP。无需外部 CDN；许可证随包保留。
 
 在广场的工具发布页选择上传 ZIP，检查入口 `index.html` 后发布。登录的用户可安装。客户端本地提供 TCP 桥接；远端服务器还需在工具市场设置启用工具 TCP 代理。连接地址从 **TCP 代理所在服务器** 解析及访问，并非浏览器自己的内网地址。
+
+## 3D 机房
+
+从村庄的工具抽屉打开 SSH 终端，或在普通界面点击「3D」。连接后可随时切换 2D 和 3D，同一页中的终端会话与滚动记录会保留。
+
+- 桌面端点击「分屏」同时使用终端和 SFTP，拖动中间的把手可调整比例。手机端通过顶部按钮在终端、文件和 Docker 之间切换。
+- 点击文件柜的抽屉进入目录，勾选文件后点击底部「下载」。点击「…」打开单项操作。列表按钮可切换到带权限和时间的明细表。
+- Docker 仓库按 Compose 项目和容器状态筛选。点击箱体查看对应日志、端口、CPU 和内存。启停、重启和删除仍需单独点击操作按钮。列表视图保留按栈分组功能。
 
 ## 操作与存储
 
@@ -26,7 +34,7 @@ python3 tools/ssh-terminal/build.py
 - 除 BookStark 默认配色外，还有 5 套深色（Nord、Dracula、Gruvbox Dark、Atom One Dark、Solarized Dark）和 5 套浅色（Catppuccin Latte、Solarized Light、Rosé Pine Dawn、Ayu Light、GitHub Light Default）。配色来自 [iTerm2 自带方案](https://github.com/gnachman/iTerm2/blob/master/plists/ColorPresets.plist)、[iTerm2 Color Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes)和 [Rosé Pine for iTerm2](https://github.com/rose-pine/iterm)。
 - 输入严格按序并确认写入；输出等待 xterm 消费，避免持续输出无限积压。每次重连使用独立运行 ID，旧连接的异步结果不会覆盖新连接。
 - 断线保留输出；已记住的凭据可自动填充后重新连接。刷新不会恢复原来的远端进程，也不会重放命令。
-- 浏览器剪贴板仍受运行来源和浏览器授权限制；无法自动读取时弹出手动粘贴框。工具不提供 SFTP、文件上传、端口转发或 SSH agent。
+- 浏览器剪贴板仍受运行来源和浏览器授权限制，无法自动读取时弹出手动粘贴框。工具不提供端口转发或 SSH agent。
 
 ## 导出与重新安装
 
@@ -36,7 +44,9 @@ python3 tools/ssh-terminal/build.py
 
 ## 验证
 
-先通过项目根目录 `./build.py --run` 启动隔离测试服务。设置独立 `DB_PATH`、`WEBDAV_DB_PATH`、`PORT=18281` 与 `ADMIN_PASSWORD=admin`，不要指向生产数据库。浏览器测试依赖 Node.js、Playwright、Chromium。
+浏览器测试依赖 Node.js、Playwright、Chromium。构建后可在仓库根目录执行 `node tools/ssh-terminal/tests/theme-and-ui-test.cjs`，用模拟会话检查主题、3D 控件、文件操作、容器选择与手机布局，无需连接外部主机。
+
+要测试真实 SSH 连接，先通过项目根目录 `./build.py --run` 启动隔离测试服务。设置独立 `DB_PATH`、`WEBDAV_DB_PATH`、`PORT=18281` 与 `ADMIN_PASSWORD=admin`，不要指向生产数据库。
 
 ```sh
 python3 tools/ssh-terminal/build.py

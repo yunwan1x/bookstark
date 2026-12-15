@@ -41,6 +41,14 @@
     connections: ["SSH 连接", "SSH Connections"],
     roomTitle: ["SSH 机房", "SSH room"],
     rack: ["连接架", "Host rack"],
+    memory: ["内存", "Memory"],
+    containerTerminal: ["进容器终端", "Shell"],
+    mountDirectory: ["打开挂载目录", "Open mount"],
+    restart: ["重启", "Restart"],
+    liveLog: ["实时日志", "Live logs"],
+    containerConfig: ["环境变量 & 配置", "Environment & config"],
+    mounts: ["挂载卷", "Mounts"],
+    netPorts: ["网络 & 端口", "Network & ports"],
     resumeEditor: ["继续编辑", "Resume editing"],
     searchHosts: ["搜索 SSH 主机…", "Search SSH hosts…"],
     savedLocally: ["加密保存于当前工具", "Saved locally"],
@@ -290,6 +298,14 @@
       ["addHost", "新建连接", "New connection"],
       ["railAdd", "新建连接", "New connection"],
       ["newConnection", "新建连接", "New connection"],
+      ["fsLayout", "列表视图", "List view"],
+      ["dkLayout", "列表视图", "List view"],
+      ["cargoPrev", "上一组容器", "Previous containers"],
+      ["cargoNext", "下一组容器", "Next containers"],
+      ["dkDrExec", "进容器终端", "Container shell"],
+      ["dkDrMount", "打开挂载目录", "Open mount"],
+      ["dkDrRemove", "删除容器", "Delete container"],
+      ["dkDrawerClose", "关闭详情", "Close details"],
       ["showPassword", "显示或隐藏密码", "Show or hide password"],
       ["searchTerminal", "搜索终端", "Search terminal"],
       ["copyTerminal", "复制选中内容", "Copy selected text"],
@@ -314,6 +330,9 @@
     document
       .querySelectorAll("[data-i18n]")
       .forEach((el) => (el.textContent = t(el.dataset.i18n)));
+    $("copyTerminal").dataset.keyLabel = a ? "复制" : "Copy";
+    $("pasteTerminal").dataset.keyLabel = a ? "粘贴" : "Paste";
+    $("searchTerminal").dataset.keyLabel = t("search");
     $("language").textContent = lang === "zh" ? "EN" : "中";
     $("hostSearch").placeholder = t("searchHosts");
     $("hostName").placeholder =
@@ -336,9 +355,38 @@
   // The rack reuses the host list. It never connects on selection, changes
   // authentication or remounts xterm. ResizeObserver refits a visible PTY.
   const roomSwitches = document.querySelectorAll(".room-toggle");
+  // Move the real controls, retaining keyboard, clipboard and transfer handlers.
+  const desktop = matchMedia("(min-width: 641px)");
+  const termKeys = ["searchTerminal", "copyTerminal", "pasteTerminal", "smallerFont", "largerFont"].map($);
+  const fileKeys = ["fsUploadBtn", "fsBatchDownload", "fsMkdirBtn", "fsNewFileBtn"].map($);
+  function dockKeys() {
+    const voxel = document.documentElement.hasAttribute("data-voxel");
+    if (voxel && desktop.matches) {
+      $("consoleKeys").append(...termKeys);
+    } else {
+      $("terminalActions").prepend(termKeys[0]);
+      $("actionCluster").prepend(...termKeys.slice(1));
+    }
+    if (voxel) {
+      $("cabinetKeys").append(...fileKeys);
+      $("cabinetKeys").before($("transferCard"));
+    } else {
+      $("fsSplitOrient").before($("fsUploadBtn"), $("fsMkdirBtn"), $("fsNewFileBtn"));
+      $("fsBatchDelete").before($("fsBatchDownload"));
+      $("fileWorkbench").append($("transferCard"));
+    }
+  }
+  desktop.addEventListener("change", dockKeys);
   function syncCasing() {
     const on = document.documentElement.hasAttribute("data-voxel");
     roomSwitches.forEach(btn => { btn.textContent = on ? "2D" : "3D"; });
+    dockKeys();
+    if (!editorMode) {
+      if ($("app").classList.contains("mobile-open")) mobile(false);
+      filesWB.syncLayout();
+      dockerWB.onLayoutChange();
+      requestAnimationFrame(fitActive);
+    }
     positionTerminalThemeMenu();
   }
   roomSwitches.forEach(btn => {
@@ -374,7 +422,7 @@
     if (!open) $("mobileToggle").focus();
   }
   $("sidebarToggle").onclick = () => {
-    if (matchMedia("(max-width:640px)").matches) mobile(false);
+    if (!desktop.matches || $("app").classList.contains("mobile-open")) mobile(false);
     else collapse(!$("app").classList.contains("collapsed"));
   };
   $("mobileToggle").onclick = () =>

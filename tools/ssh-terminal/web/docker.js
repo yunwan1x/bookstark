@@ -102,6 +102,9 @@
           filter: "",
           statusFilter: "all", // all | running | stopped
           groupByStack: false,
+          table: false,
+          bayStack: "",
+          bayPage: 0,
           containers: [],
           statsMap: new Map(),
           stacks: [],
@@ -233,7 +236,7 @@
         st.dockerVer = (verParts[0] || "").trim().split("\n")[0] || "";
         st.composeVer = (verParts[1] || "").trim().split("\n")[0] || "";
 
-        st.containers = parseNDJSON(psRes.stdout).map((c) => {
+        st.containers = parseNDJSON(psRes.stdout).map((c, index) => {
           const labels = parseLabels(c.Labels);
           const state = String(c.State || "").toLowerCase();
           return {
@@ -246,6 +249,7 @@
             ports: c.Ports || "",
             portsShort: formatPorts(c.Ports),
             running: state === "running",
+            color: state === "running" ? ["teal", "orange", "blue"][index % 3] : "gray",
             stack: labels["com.docker.compose.project"] || "",
             configFile: labels["com.docker.compose.project.config_files"] || "",
             workDir: labels["com.docker.compose.project.working_dir"] || "",
@@ -404,9 +408,9 @@
           const res = await execCmd(s, "docker inspect " + sq(c.id));
           if (res.ok) {
             const arr = JSON.parse(res.stdout || "[]");
-            if (Array.isArray(arr) && arr[0] && stateOf(s).selectedContainerId === c.id) {
+            if (Array.isArray(arr) && arr[0] && sessionState.get(s.id) === st && st.selectedContainerId === c.id) {
               st.inspectData = arr[0];
-              renderDrawerBody(s);
+              if (curSession() === s && s.viewMode === "docker") renderDrawerBody(s);
             }
           }
         } catch (_) {}
@@ -729,8 +733,100 @@
       else if (st.subtab === "storage") renderStorageView(s);
     }
 
+    // The depot is a second renderer for the same container selection. Only
+    // explicitly opening a box requests logs and inspect data.
+    const compactBay = matchMedia("(max-width: 640px)");
+    const baySize = () => compactBay.matches ? 2 : 4;
+    function renderBay(s, filtered) {
+      const st = stateOf(s);
+      const stacks = [...new Set(st.containers.map(c => c.stack).filter(Boolean))].sort();
+      const select = $("cargoStack");
+      if (!stacks.includes(st.bayStack)) st.bayStack = "";
+      select.replaceChildren(new Option(L("全部项目", "All projects"), ""), ...stacks.map(name => new Option(name, name)));
+      select.value = st.bayStack;
+      const matches = st.bayStack ? filtered.filter(c => c.stack === st.bayStack) : filtered;
+      const size = baySize();
+      const pages = Math.max(1, Math.ceil(matches.length / size));
+      st.bayPage = Math.min(pages - 1, Math.max(0, st.bayPage));
+      const start = st.bayPage * size;
+      $("cargoTotal").textContent = matches.filter(c => c.running).length + " / " + matches.length + L(" 运行中", " running");
+      $("cargoPage").textContent = (st.bayPage + 1) + " / " + pages;
+      $("cargoPrev").disabled = st.bayPage === 0;
+      $("cargoNext").disabled = st.bayPage === pages - 1;
+      const floor = $("cargoFloor");
+      const focusId = floor.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+      floor.replaceChildren();
+      const boxes = matches.slice(start, start + size);
+      if (!boxes.length) {
+        const empty = document.createElement("span");
+        empty.className = "cargo-empty";
+        empty.textContent = st.loading ? L("正在读取容器…", "Loading containers…")
+          : st.error ? L("仓库不可用", "Depot unavailable")
+          : st.containers.length ? L("没有匹配的容器", "No matching containers")
+          : L("当前主机暂无容器", "No containers on this host");
+        floor.append(empty);
+      }
+      for (const c of boxes) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cargo-slot";
+        btn.dataset.id = c.id;
+        btn.dataset.color = c.color;
+        btn.setAttribute("aria-pressed", String(c.id === st.selectedContainerId));
+        btn.setAttribute("aria-controls", "dkDrawer");
+        btn.setAttribute("aria-label", c.name + " · " + (c.status || c.state));
+        btn.title = [c.name, c.image, c.status, c.portsShort].join("\n");
+        btn.innerHTML = '<span class="cargo-lift"></span><span class="cargo-box"><strong></strong><i></i></span><span class="cargo-base"></span>';
+        btn.querySelector("strong").textContent = c.name;
+        btn.onclick = () => {
+          openContainerDrawer(s, c, "logs");
+          if (matchMedia("(max-width: 1024px)").matches) $("dkDrawerClose").focus();
+        };
+        floor.append(btn);
+        if (focusId === c.id) btn.focus({ preventScroll: true });
+      }
+    }
+
+    function renderMeters(st, c) {
+      const stat = c.running && (st.statsMap.get(c.id) || st.statsMap.get(c.name));
+      const [used, limit] = (stat?.MemUsage || "").split("/").map(v => v.trim());
+      const memory = parseMemBytes(limit);
+      const ports = $("cargoPorts");
+      ports.textContent = c.portsShort;
+      ports.title = c.ports;
+      ports.hidden = !c.ports;
+      $("dkDrawer").dataset.color = c.color;
+      $("dkDrawerName").title = c.name;
+      function meter(id, value, percentage) {
+        const el = $(id);
+        el.textContent = value || "—";
+        el.nextElementSibling.firstElementChild.style.width = Math.min(100, Math.max(0, percentage)) + "%";
+      }
+      meter("cargoCpu", stat?.CPUPerc, parsePercent(stat?.CPUPerc));
+      meter("cargoMem", used, memory ? parseMemBytes(used) / memory * 100 : parsePercent(stat?.MemPerc));
+    }
+
+    function changeBay(change) {
+      const s = curSession();
+      if (!s || s.viewMode !== "docker") return;
+      const st = stateOf(s);
+      change(st);
+      if (st.subtab === "containers") renderContainersView(s);
+    }
+    $("dkLayout").onclick = () => changeBay(st => { st.table = !st.table; });
+    $("cargoPrev").onclick = () => changeBay(st => st.bayPage--);
+    $("cargoNext").onclick = () => changeBay(st => st.bayPage++);
+    $("cargoStack").onchange = () => changeBay(st => {
+      st.bayStack = $("cargoStack").value;
+      st.bayPage = 0;
+    });
+    compactBay.addEventListener("change", () => changeBay(st => {
+      st.bayPage = Math.floor(st.bayPage * (compactBay.matches ? 4 : 2) / baySize());
+    }));
+
     function renderContainersView(s) {
       const st = stateOf(s);
+      $("dkContainerSearch").value = st.filter;
       const q = st.filter.trim().toLowerCase();
       const filtered = st.containers.filter((c) => {
         if (st.statusFilter === "running" && !c.running) return false;
@@ -757,7 +853,15 @@
       const listEl = $("dkContainerList");
       listEl.replaceChildren();
 
-      if (st.loading && !st.loaded) {
+      const bay = document.documentElement.hasAttribute("data-voxel") && !st.table;
+      $("dkTable").hidden = bay;
+      $("dkGroupToggle").hidden = bay;
+      $("cargoBay").hidden = !bay;
+      $("dkLayout").setAttribute("aria-pressed", String(st.table));
+      $("dkLayout").firstElementChild.className = st.table ? "fa-solid fa-boxes-stacked" : "fa-solid fa-list";
+      if (bay) {
+        renderBay(s, filtered);
+      } else if (st.loading && !st.loaded) {
         listEl.innerHTML = '<div class="dk-empty"><i class="fa-solid fa-spinner fa-spin"></i> ' + e(L("正在通过 SSH 读取容器…", "Loading containers via SSH…")) + "</div>";
       } else if (!filtered.length) {
         listEl.innerHTML = '<div class="dk-empty">' + e(st.containers.length ? L("没有匹配的容器", "No matching containers") : L("当前主机暂无容器", "No containers on this host")) + "</div>";
@@ -839,6 +943,9 @@
       $("dkDrawer").hidden = !selected;
       if (selected) {
         $("dkDrawerName").textContent = selected.name;
+        renderMeters(st, selected);
+        $("dkLogSearch").value = st.logFilter;
+        $("dkLogTail").value = String(st.logTail);
         const stBadge = $("dkDrawerStatus");
         stBadge.className = "dk-status " + (selected.running ? "up" : "stop");
         stBadge.textContent = selected.state || selected.status;
@@ -1173,6 +1280,7 @@
       const s = curSession();
       if (!s) return;
       stateOf(s).filter = ev.target.value;
+      stateOf(s).bayPage = 0;
       renderContainersView(s);
     };
     for (const b of document.querySelectorAll("#dkStatusSeg button")) {
@@ -1180,6 +1288,7 @@
         const s = curSession();
         if (!s) return;
         stateOf(s).statusFilter = b.dataset.sf;
+        stateOf(s).bayPage = 0;
         renderContainersView(s);
       };
     }
@@ -1322,10 +1431,18 @@
 
     return {
       handleWorkerMessage,
+      onLayoutChange() {
+        const s = curSession();
+        if (s?.viewMode === "docker" && stateOf(s).subtab === "containers") renderContainersView(s);
+      },
       onShow(s) {
         if (!s) return;
         const st = stateOf(s);
         render(s);
+        const selected = st.containers.find(c => c.id === st.selectedContainerId);
+        if (selected && st.subtab === "containers" && st.drawerTab === "logs" && st.logFollow && !st.logStreamId && s.state === "connected") {
+          startLogStream(s, selected);
+        }
         if (!st.loaded && s.state === "connected") {
           refreshAll(s, false);
         }

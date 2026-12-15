@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="docker.css" />
     <link rel="stylesheet" href="room.css" />
+    <link rel="stylesheet" href="console.css" />
+    <link rel="stylesheet" href="warehouse.css" />
   </head>
   <body>
     <div class="app rack-overview" id="app">
@@ -522,6 +524,7 @@
                 </div>
 
                 <div class="files-subbar">
+                  <button type="button" class="f-btn icon-only voxel-only" id="fsLayout" aria-pressed="false"><i class="fa-solid fa-list" aria-hidden="true"></i></button>
                   <div class="mini-filter">
                     <i class="fa-solid fa-filter" aria-hidden="true"></i>
                     <input type="search" id="fsFilter" placeholder="过滤当前目录..." />
@@ -565,6 +568,7 @@
                   <div class="fs-empty" id="fsEmpty" hidden data-i18n="emptyDir">当前目录为空，可拖拽本地文件到此上传</div>
                 </div>
 
+                <div class="cabinet-keys voxel-only" id="cabinetKeys"></div>
                 <div class="drop-overlay" id="fsDropOverlay" hidden>
                   <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
                   <span id="fsDropText">松开鼠标上传至当前目录</span>
@@ -664,10 +668,22 @@
                         <button type="button" data-sf="running" id="dkFltRun">运行中 (0)</button>
                         <button type="button" data-sf="stopped" id="dkFltStop">已停止 (0)</button>
                       </div>
+                      <button type="button" class="dk-btn icon-only voxel-only" id="dkLayout" aria-pressed="false"><i class="fa-solid fa-list" aria-hidden="true"></i></button>
                       <button type="button" class="dk-btn" id="dkGroupToggle"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>按栈分组</span></button>
                     </div>
 
-                    <div class="dk-table-card">
+                    <div class="cargo-bay" id="cargoBay" hidden>
+                      <div class="cargo-controls">
+                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+                        <select id="cargoStack" aria-label="Compose"></select>
+                        <span id="cargoTotal"></span>
+                        <button type="button" class="dk-btn icon-only" id="cargoPrev"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+                        <span id="cargoPage"></span>
+                        <button type="button" class="dk-btn icon-only" id="cargoNext"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                      </div>
+                      <div class="cargo-floor" id="cargoFloor"></div>
+                    </div>
+                    <div class="dk-table-card" id="dkTable">
                       <div class="dk-tbl-head">
                         <span>容器 / 镜像</span>
                         <span>状态</span>
@@ -704,19 +720,24 @@
                         </div>
                         <button type="button" class="dk-btn icon-only" id="dkDrawerClose" aria-label="关闭"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                       </div>
+                      <div class="cargo-telemetry voxel-only">
+                        <div class="cargo-port" id="cargoPorts"></div>
+                        <div>CPU <strong id="cargoCpu"></strong><div class="cargo-meter"><i></i></div></div>
+                        <div><span data-i18n="memory">内存</span> <strong id="cargoMem"></strong><div class="cargo-meter"><i></i></div></div>
+                      </div>
                       <div class="dk-dr-acts">
-                        <button type="button" class="dk-btn exec" id="dkDrExec"><i class="fa-solid fa-terminal" aria-hidden="true"></i><span>进容器终端</span></button>
-                        <button type="button" class="dk-btn sftp" id="dkDrMount"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>打开挂载目录</span></button>
-                        <button type="button" class="dk-btn" id="dkDrRestart"><i class="fa-solid fa-rotate" aria-hidden="true"></i><span>重启</span></button>
+                        <button type="button" class="dk-btn exec" id="dkDrExec"><i class="fa-solid fa-terminal" aria-hidden="true"></i><span data-i18n="containerTerminal">进容器终端</span></button>
+                        <button type="button" class="dk-btn sftp" id="dkDrMount"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span data-i18n="mountDirectory">打开挂载目录</span></button>
+                        <button type="button" class="dk-btn" id="dkDrRestart"><i class="fa-solid fa-rotate" aria-hidden="true"></i><span data-i18n="restart">重启</span></button>
                         <button type="button" class="dk-btn danger" id="dkDrStartStop"><i class="fa-solid fa-stop" aria-hidden="true"></i><span>停止</span></button>
                         <button type="button" class="dk-btn icon-only danger" id="dkDrRemove" title="删除容器" aria-label="删除容器"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
                       </div>
                     </div>
                     <div class="dk-dr-tabs" id="dkDrawerTabs">
-                      <button type="button" class="dk-dr-tab active" data-dtab="logs">实时日志</button>
-                      <button type="button" class="dk-dr-tab" data-dtab="config">环境变量 & 配置</button>
-                      <button type="button" class="dk-dr-tab" data-dtab="mounts">挂载卷</button>
-                      <button type="button" class="dk-dr-tab" data-dtab="network">网络 & 端口</button>
+                      <button type="button" class="dk-dr-tab active" data-dtab="logs" data-i18n="liveLog">实时日志</button>
+                      <button type="button" class="dk-dr-tab" data-dtab="config" data-i18n="containerConfig">环境变量 & 配置</button>
+                      <button type="button" class="dk-dr-tab" data-dtab="mounts" data-i18n="mounts">挂载卷</button>
+                      <button type="button" class="dk-dr-tab" data-dtab="network" data-i18n="netPorts">网络 & 端口</button>
                     </div>
                     <div id="dkLogPane" style="flex:1;min-height:0;display:flex;flex-direction:column">
                       <div class="dk-log-bar">
@@ -911,6 +932,7 @@
             </button
             ><span class="status-sep status-sep-right">·</span
             ><span id="dimensions">80 × 24</span><span class="status-meta" id="statusMeta">SSH · UTF-8</span>
+            <div id="consoleKeys" class="voxel-only"></div>
           </footer>
         </section>
       </main>
