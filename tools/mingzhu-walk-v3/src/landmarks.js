@@ -51,6 +51,8 @@ function anlanSiteModel(T,m,scene,forms){
     if(green&&green<w*.6)for(const s of [-1,1])box(x+s*w*.337,h+.72,z,w*.25,.3,d-5,slate);
     box(x,h*.47,z+d/2,w+.1,.72,.75,stone);
   }
+  // A green inset on the narrow roof leaves its darker perimeter intact. Design study only.
+  box(1039,15.646,211.5,20.5,.016,12,'#75895a');
   k.finish();scene.add(tray);
   const batch=tray.children[0],full=batch.count,deck=3+forms.length;
   return {overview(show){batch.count=show?full:deck;},dispose(){
