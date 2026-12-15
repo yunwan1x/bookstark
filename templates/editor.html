@@ -4,7 +4,7 @@
     {{template "editor_head" .}}
     <title>{{if eq .EditorType "blog"}}{{.Blog.BlogTitle}}{{else}}{{.Book.BookName}}{{end}} - BookStark</title>
 </head>
-<body class="bg-slate-50 flex flex-col overflow-hidden editor-full-height">
+<body data-editor-member="{{.MemberID}}" class="bg-slate-50 flex flex-col overflow-hidden editor-full-height">
     <div class="flex flex-1 overflow-hidden editor-shell">
         <!-- Keep the mobile backdrop and sidebar in the same stacking context.
              The optional science background makes editor-shell a stacking context. -->

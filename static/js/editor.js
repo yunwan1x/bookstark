@@ -4495,7 +4495,7 @@
             updateStatusbarModifyTime(timeStr);
           });
         },
-        draftKey: 'bookstark_draft_' + docId,
+        draftKey: 'bookstark:editor:v2:' + document.body.dataset.editorMember + ':doc:' + docId,
         onStatusChange: BookStarkEditor.updateSaveStatus,
       });
 
@@ -5243,7 +5243,7 @@
           return currentMarkdown;
         },
         saveFn: saveFn,
-        draftKey: 'bookstark_draft_blog_' + blogId,
+        draftKey: 'bookstark:editor:v2:' + document.body.dataset.editorMember + ':blog:' + blogId,
         onStatusChange: BookStarkEditor.updateSaveStatus,
       });
 

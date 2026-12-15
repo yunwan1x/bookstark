@@ -410,7 +410,14 @@
      if(required[1])pendingFiles++;
      const options=item.options||{},operation={op:item.method,path:item.name,to:options.to,recursive:options.recursive===true,value:options.value};
      const task=['GET','PUT'].includes(item.method)?store.file(id,meta.revision,meta.instance,item.method,item.name,item.content).then(content=>({content})):store.fileOperation(id,meta.revision,meta.instance,operation).then(result=>({result}));
-     task.then(reply).catch(error=>reply({error:error.message||'storage'})).finally(()=>{if(required[1])pendingFiles--;settled();});
+     task.then(reply).catch(error=>{
+      if(error.code==='secret_online_required'){
+       reply({error:'secret_online_required'});
+       BSDialog.toast(ToolMarketUI.text('凭据仅支持在线操作。请联网后重试，本机不会保存或自动重发。','Credentials require a connection. Retry online; credentials are not cached or queued.'),'warning');
+       return;
+      }
+      reply({error:error.message||'storage'});
+     }).finally(()=>{if(required[1])pendingFiles--;settled();});
      return;
     }
     if(!['set','remove','clear'].includes(item.op)||(item.op!=='clear'&&typeof item.key!=='string')||(item.op==='set'&&typeof item.value!=='string'))return;
@@ -456,7 +463,7 @@
    const note=document.getElementById('toolRuntimeCapabilities');
    async function refreshOfflineBanner(){
     const parts=notices.slice();
-    const pending=store.pendingCount?await store.pendingCount(id):0;
+    const pending=store.pendingCount?await store.pendingCount(id,meta.revision,meta.instance):0;
     if(meta._offline||navigator.onLine===false){
      const offlineLimitation=packageTool?offlineCacheLimitation():'';
      if(offlineLimitation)parts.push(t(offlineLimitation));

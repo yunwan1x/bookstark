@@ -659,6 +659,8 @@ func BatchPinBlogsAPI(c *gin.Context) {
 
 // NotesPage renders the notes timeline page
 func NotesPage(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	c.Writer.Header().Add("Vary", "Cookie")
 	memberID := middleware.GetMemberID(c)
 	pageSize := getPageSize(c, "page_size_notes", "20")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -700,6 +702,7 @@ func NotesPage(c *gin.Context) {
 	data["AISystemPromptDrawing"] = models.GetSetting("ai_system_prompt_drawing")
 	data["AIActionsNote"] = models.GetSetting("ai_actions_note")
 	data["AIActionsTask"] = models.GetSetting("ai_actions_task")
+	c.Header("X-BookStark-View", "notes-v1")
 	c.HTML(http.StatusOK, "notes.html", data)
 }
 

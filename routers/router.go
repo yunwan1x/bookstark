@@ -216,6 +216,7 @@ func Setup() *gin.Engine {
 	r.GET("/register", controllers.RegisterPage)
 	r.GET("/forgot-password", controllers.ForgotPasswordPage)
 	r.GET("/reset-password", controllers.ResetPasswordPage)
+	r.GET("/pwa/shell/bookmarks", controllers.OfflineBookmarksShell)
 	// Public bookmark page (with optional auth for user filtering)
 	r.GET("/bookmarks", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.BookmarksPage)
 	// Browser-local creation tools (no server persistence).
@@ -234,6 +235,9 @@ func Setup() *gin.Engine {
 	// Public shares pages
 	r.GET("/shares", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.SharesPage)
 	r.GET("/shares/:identify", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.ShareViewPage)
+	// Empty same-surface layout only. Never cache the real /notes response.
+	r.GET("/pwa/shell/notes", controllers.OfflineNotesShell)
+
 	// Public notes page
 	r.GET("/notes/public", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.NotesPublicPage)
 
@@ -282,7 +286,7 @@ func Setup() *gin.Engine {
 
 	// Auth required
 	auth := r.Group("/")
-	auth.Use(middleware.AuthRequired())
+	auth.Use(middleware.OfflineHeaders, middleware.AuthRequired(), middleware.CheckOfflineOwner)
 	// CSRF 中间件仅保护需要认证的路由
 	// 跳过已认证但不需要 CSRF 的路径（如果有）
 	auth.Use(middleware.CSRFMiddleware("/api/logout"))
@@ -392,6 +396,15 @@ func Setup() *gin.Engine {
 		auth.PATCH("/api/docs/:id/sort", controllers.SortDocument)
 		auth.PATCH("/api/docs/:id/move", controllers.MoveDocument)
 		auth.PATCH("/api/docs/:id/reorder", controllers.ReorderDocument)
+
+		offline := auth.Group("/api/offline/v1", middleware.OfflineCookieOnly)
+		offline.GET("/session", controllers.OfflineSession)
+		offline.GET("/notes/pull", controllers.PullOfflineNotes)
+		offline.POST("/notes/push", controllers.PushOfflineNote)
+		offline.GET("/tasks/pull", controllers.PullOfflineTasks)
+		offline.POST("/tasks/push", controllers.PushOfflineTask)
+		offline.GET("/bookmarks/pull", controllers.PullOfflineBookmarks)
+		offline.POST("/bookmarks/push", controllers.PushOfflineBookmark)
 
 		// Blog APIs
 		auth.GET("/api/blogs", controllers.ListBlogs)

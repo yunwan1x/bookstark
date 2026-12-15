@@ -47,6 +47,7 @@ function NotesApp(opts) {
     this._aiStreamCtrl = null;
     this._aiViewportHandler = null;
     this._noteDraftKey = 'bookstark:notes:new-note-draft:v1:' + (this.memberID || 'anonymous');
+    this._surface = new NotesSurface(this, window.BookStarkLocal);
     this.init();
     if (typeof marked !== 'undefined') {
         marked.setOptions({ breaks: true, gfm: true });
@@ -524,7 +525,7 @@ NotesApp.prototype.toggleComposePreview = function() {
         btn.classList.remove('active');
     } else {
         var text = (this.composeComposer ? this.composeComposer.getValue() : '').trim();
-        preview.innerHTML = text ? (typeof marked !== 'undefined' ? marked.parse(text) : escHtml(text)) : '';
+        preview.innerHTML = text ? (typeof marked !== 'undefined' ? sanitizeRenderedHTML(marked.parse(text)) : escHtml(text)) : '';
         preview.style.display = 'block';
         host.style.display = 'none';
         btn.innerHTML = '<i class="fa-solid fa-pen"></i>';
@@ -594,7 +595,7 @@ NotesApp.prototype.updateComposePreview = function() {
     var preview = document.getElementById('composePreview');
     if (!preview || !this.composeComposer || preview.style.display !== 'block') return;
     var text = this.composeComposer.getValue().trim();
-    preview.innerHTML = text ? (typeof marked !== 'undefined' ? marked.parse(text) : escHtml(text)) : '';
+    preview.innerHTML = text ? (typeof marked !== 'undefined' ? sanitizeRenderedHTML(marked.parse(text)) : escHtml(text)) : '';
 };
 
 NotesApp.prototype.toggleEditorPreview = function() {
@@ -610,7 +611,7 @@ NotesApp.prototype.toggleEditorPreview = function() {
         btn.classList.remove('active');
     } else {
         var text = (this.editorComposer ? this.editorComposer.getValue() : '').trim();
-        preview.innerHTML = text ? (typeof marked !== 'undefined' ? marked.parse(text) : escHtml(text)) : '';
+        preview.innerHTML = text ? (typeof marked !== 'undefined' ? sanitizeRenderedHTML(marked.parse(text)) : escHtml(text)) : '';
         preview.style.display = 'block';
         host.style.display = 'none';
         btn.innerHTML = '<i class="fa-solid fa-pen"></i>';
@@ -622,7 +623,7 @@ NotesApp.prototype.updateEditorPreview = function() {
     var preview = document.getElementById('editorPreview');
     if (!preview || !this.editorComposer || preview.style.display !== 'block') return;
     var text = this.editorComposer.getValue().trim();
-    preview.innerHTML = text ? (typeof marked !== 'undefined' ? marked.parse(text) : escHtml(text)) : '';
+    preview.innerHTML = text ? (typeof marked !== 'undefined' ? sanitizeRenderedHTML(marked.parse(text)) : escHtml(text)) : '';
 };
 
 // ── Tab switching ──
@@ -920,8 +921,300 @@ NotesApp.prototype.doArticleSearch = function() {
     this.loadArticles();
 };
 
-NotesApp.prototype.loadNotes = function(callback) {
+// The normal timeline, search, viewer and editor all share the same source.
+// Network pages stay in memory only. Never save rendered HTML or infer that
+// a private-looking item in /api/blogs is eligible for offline persistence.
+function NotesSurface(app, local) {
+    this.app = app;
+    this.local = local;
+    this.owner = Number(app.memberID);
+    this.authenticatedPage = !document.body.hasAttribute('data-notes-shell') && this.owner > 0 &&
+        Number(document.querySelector('script[data-member][src^="/static/js/local-first.js"]')?.dataset.member) === this.owner;
+    this.localIDs = new Map();
+    this.pendingKeys = new Set();
+    this.rows = [];
+    this.revision = 0;
+    this.editToken = 0;
+    this.locked = false;
+    if (!local) return;
     var self = this;
+    window.addEventListener('bs:local-change', function(event) {
+        var state = event.detail.state;
+        if (state === 'locked') { self.lock(); return; }
+        if (self.locked || !self.page || state === 'syncing' || state === 'retry') return;
+        clearTimeout(self.timer);
+        self.timer = setTimeout(function() {
+            if (self.locked) return;
+            if (state === 'synced' && self.pendingKeys.size && app.activeTab === 'notes') {
+                app.loadNotes();
+            } else self.refresh(self.page).catch(function() {});
+        }, state === 'pending' ? 0 : 60);
+    });
+    window.addEventListener('pageshow', function(event) {
+        if (event.persisted && self.page) self.refresh(self.page).catch(function() {});
+    });
+    window.addEventListener('online', function() {
+        if (!self.locked && app.activeTab === 'notes') app.loadNotes();
+    });
+}
+
+NotesSurface.prototype.lock = function() {
+    if (this.locked) return;
+    this.locked = true;
+    this.revision++;
+    this.editToken++;
+    clearTimeout(this.timer);
+    if (this.page) this.page.abort.abort();
+    this.page = null;
+    this.rows = [];
+    this.localIDs.clear();
+    this.pendingKeys.clear();
+    this.app._localEditingBase = null;
+    this.app._noteViewerRequestToken = (this.app._noteViewerRequestToken || 0) + 1;
+    // Do not leave the previous member's editor, drawer or timeline in the DOM.
+    var msg = document.createElement('a');
+    msg.href = '/login';
+    msg.textContent = '账号已切换或退出，请重新登录。';
+    document.body.replaceChildren(msg);
+    document.body.dataset.localState = 'ready';
+};
+
+// Positive IDs are always server IDs. A pending create is assigned a private
+// numeric handle so existing viewer navigation never interpolates arbitrary
+// strings or attempts a network request for a pending UUID.
+NotesSurface.prototype.id = function(row) {
+    if (Number.isSafeInteger(row.blog_id) && row.blog_id > 0) return row.blog_id;
+    if (!this.localIDs.has(row.key)) this.localIDs.set(row.key, -(this.localIDs.size + 1));
+    return this.localIDs.get(row.key);
+};
+
+NotesSurface.prototype.check = async function() {
+    if (this.locked) throw Error('account-changed');
+    if (!this.local) return;
+    var store = this.local;
+    var owner = await store.ready;
+    var current = await store.active();
+    if (this.locked || !current?.epoch || owner !== this.owner || current.member_id !== this.owner ||
+        (this.epoch && current.epoch !== this.epoch)) {
+        this.lock();
+        throw Error('account-changed');
+    }
+    this.epoch = current.epoch;
+};
+
+// A signed-in server response remains useful when IndexedDB is unavailable
+// (for example, in a restricted browser profile). Downgrade only BEFORE any
+// local data has been used. A failed save is never retried as an online POST.
+NotesSurface.prototype.snapshot = async function(summary) {
+    if (this.locked) throw Error('account-changed');
+    if (!this.local) return null;
+    try {
+        await this.check();
+        if (!this.local) return null;
+        var state = await this.local.read(summary);
+        await this.check();
+        if (state?.member_id !== this.owner) throw Error('account-changed');
+        return state;
+    } catch (error) {
+        if (error.message === 'account-changed' || this.locked) {
+            this.lock();
+            throw error;
+        }
+        if (!this.authenticatedPage || this.rows.length || this.pendingKeys.size || this.app._localEditingBase) throw error;
+        this.local = null;
+        this.epoch = null;
+        return null;
+    }
+};
+
+NotesSurface.prototype.refresh = async function(page) {
+    if (!this.local || this.locked || page !== this.page) return;
+    var revision = ++this.revision;
+    try {
+        var state = await this.snapshot(false);
+        if (!state || revision !== this.revision || page !== this.page) return;
+        this.prepared = state.prepared && !state.disabled;
+        this.rows = state.disabled ? [] : state.notes.filter(function(row) {
+            return row.member_id === state.member_id && typeof row.key === 'string' &&
+                typeof row.blog_content === 'string' && (!row.blog_id || (Number.isSafeInteger(row.blog_id) && row.blog_id > 0));
+        });
+        this.showConflicts();
+        this.rows.forEach(function(r) { if (r.pending) this.pendingKeys.add(r.key); }, this);
+        this.paint(page);
+    } catch (error) {
+        if (error.message === 'account-changed') this.lock();
+        throw error;
+    }
+};
+
+// Render an explicit choice only when the two committed versions exist.
+// The existing resolver owns backup, conditional update and replay handling.
+NotesSurface.prototype.showConflicts = function() {
+    var issue = document.getElementById('noteSyncIssue');
+    if (!issue || this.locked) return;
+    var details = document.getElementById('noteCompare');
+    var host = document.getElementById('noteCompareBody');
+    var recovery = document.getElementById('noteRecovery');
+    var panel = window.BookStarkConflict;
+    var byID = new Map(this.rows.filter(function(r){return r.blog_id && !r.pending;})
+        .map(function(r){return [r.blog_id, r];}));
+    var copy = panel && this.rows.find(function(r){
+        return r.issue === 'copied' && !r.pending && r.blog_id && r.blog_id !== r.original_id && byID.has(r.original_id);
+    });
+    var original = copy && byID.get(copy.original_id);
+    details.hidden = !copy;
+    recovery.hidden = !this.rows.some(function(r) {
+        return r.issue === 'blocked' || (r.issue === 'copied' && !r.pending && (!panel || !byID.has(r.original_id)));
+    });
+    issue.hidden = details.hidden && recovery.hidden;
+    if (!copy) {
+        details.open = false;
+        details.ontoggle = null;
+        if (panel) panel.render(host);
+        return;
+    }
+    var self = this;
+    details.ontoggle = function() {
+        if (self.locked) { panel.render(host); return; }
+        if (!details.open) return; // retain busy state across collapse/re-expand
+        panel.render(host, {copy:copy, original:original, choose:async function(choice){
+            if (self.locked || !details.open || self.app._editNoteId) return false;
+            await self.check();
+            var selected = await self.local.resolveConflict(copy,original,choice);
+            await self.check();
+            if (!self.locked && !self.app._editNoteId && self.app.activeTab === 'notes') {
+                self.app.loadNotes();
+                if (choice !== 'both') self.app.openNoteViewer(selected.blog_id);
+            }
+            return true;
+        }});
+    };
+    details.ontoggle();
+};
+
+NotesSurface.prototype.paint = function(page) {
+    if (this.locked || this.page !== page) return;
+    var self = this.app, params = page.params, remote = page.remote;
+    var keyword = (params.get('keyword') || '').toLowerCase();
+    var date = params.get('date');
+    // Labels and pin metadata aren't in the private projection. Don't fabricate
+    // matches for those filters. Never show private records under a public filter.
+    var onlyRemote = params.has('label') || params.has('pinned') || params.get('visibility') === '1';
+    var rows = onlyRemote ? [] : this.rows.filter(function(r) {
+        if (keyword && !(r.blog_title || '').toLowerCase().includes(keyword) && !r.blog_content.toLowerCase().includes(keyword)) return false;
+        if (date && (r.create_time || new Date(r.time).toISOString()).slice(0,10) !== date) return false;
+        return !params.has('has_code') || /\x60\x60\x60|\x60.+\x60/.test(r.blog_content);
+    });
+    if (!remote && !rows.length && (!this.prepared || onlyRemote) && !page.failed) return;
+    if (!remote && !rows.length && (!this.prepared || onlyRemote) && page.failed) {
+        if (!page.shown) self._renderNotesLoadError(onlyRemote ? '此筛选条件需要联网查询' : '暂无可用的笔记，请联网后重试');
+        return;
+    }
+    var start = (self.page - 1) * self.pageSize;
+    var byID = new Map(this.rows.map(function(r) {return [r.blog_id, r];}));
+    var localCard = function(r, metadata) {
+        return Object.assign({}, metadata, {blog_id:this.id(r), blog_title:r.blog_title,
+            content_preview:r.blog_content, create_time:r.create_time || new Date(r.time).toISOString(),
+            visibility:0, localPending:!!r.pending});
+    }.bind(this);
+    var count = rows.length, list;
+    if (!remote) {
+        list = rows.slice(start,start+self.pageSize).map(function(r){return localCard(r);});
+    } else {
+        var ids = new Set(remote.list.map(function(item) {return item.blog_id;}));
+        list = remote.list.map(function(item) {
+            var r = byID.get(item.blog_id);
+            return r && (r.pending || r.version > item.version) && !item.visibility && !item.has_password ? localCard(r,item) : item;
+        });
+        // An in-flight page may predate a local commit, or even its ACK.
+        var extra = start ? [] : rows.filter(function(r){
+            return (r.pending || this.pendingKeys.has(r.key)) && !ids.has(r.blog_id);
+        },this);
+        list = extra.map(function(r){return localCard(r);}).concat(list).slice(0,self.pageSize);
+        count = remote.total + extra.length;
+        rows.forEach(function(r){if (!r.pending && ids.has(r.blog_id)) this.pendingKeys.delete(r.key);},this);
+    }
+    var signature = list.map(function(r){return [r.blog_id,r.content_preview,r.localPending];});
+    if (page.shown && page.lastRemote === remote && page.lastCount === count &&
+        signature.length === page.last.length && signature.every(function(row,i){
+            return row.every(function(v,j){return page.last[i][j] === v;});
+        })) return;
+    page.shown = true;
+    page.last = signature;
+    page.lastRemote = remote;
+    page.lastCount = count;
+    self._notesLoaded = true;
+    self.renderTimeline(list);
+    self.total = count;
+    var countEl = document.getElementById('totalCount');
+    if (countEl && self.activeTab === 'notes') countEl.textContent = window.__('note.total_count').replace('{n}',count);
+    if (typeof renderPagination === 'function') renderPagination('notesPagination',self.page,Math.ceil(count/self.pageSize),function(p){self.page=p;self.loadNotes();});
+    var callback = page.callback;
+    page.callback = null;
+    if (callback) callback();
+};
+
+NotesSurface.prototype.load = async function(params, callback) {
+    if (this.locked) return;
+    if (this.page) this.page.abort.abort();
+    var page = this.page = {params:params, callback:callback, abort:new AbortController()};
+    var controller = page.abort;
+    var first = this.refresh(page).catch(function(){});
+    var timer = setTimeout(function(){controller.abort();},9000);
+    try {
+        if (navigator.onLine === false) throw Error('offline');
+        var response = await fetchWithCurrentCSRF('/api/blogs?'+params.toString(), {
+            cache:'no-store',redirect:'error',signal:controller.signal,
+            headers:{'X-BookStark-Offline-Member':String(this.owner)}
+        });
+        if (response.status === 403) { this.lock(); return; }
+        if (!response.ok) throw Error('list-unavailable');
+        var result = await response.json();
+        var list = Array.isArray(result.data) ? result.data : result.data?.list;
+        if (result.code !== 0 || !Array.isArray(list) || !list.every(function(r){
+            return Number.isSafeInteger(r.blog_id) && r.blog_id > 0 && r.member_id === this.owner;
+        },this)) throw Error('invalid-list');
+        await first;
+        if (this.page !== page || this.locked) return;
+        if (this.epoch) await this.check();
+        page.remote = {list:list,total:result.total || 0};
+    } catch (_) {
+        await first;
+        page.failed = true;
+    } finally {
+        clearTimeout(timer);
+    }
+    this.paint(page);
+};
+
+// Use the same lookup for full-screen reading, copy, edit and deep links. A
+// network-only note is never promoted into an eligible local edit base.
+NotesSurface.prototype.detail = async function(id) {
+    id = Number(id);
+    if (!Number.isSafeInteger(id) || !id || this.locked) throw Error('invalid-note');
+    if (await this.snapshot(true)) {
+        var row = id > 0 ? await this.local.note(id) :
+            (await this.local.read()).notes.find(function(r){return this.localIDs.get(r.key) === id;},this);
+        await this.check();
+        if (row && row.member_id === this.owner) {
+            var server = this.page?.remote?.list.find(function(r){return r.blog_id === row.blog_id;});
+            if (!server || (!server.visibility && !server.has_password && (row.pending || row.version >= server.version))) {
+                return {code:0,data:row,base:row};
+            }
+        }
+    }
+    if (id < 1 || this.locked) throw Error('pending-unavailable');
+    var response = await fetchWithCurrentCSRF('/api/blogs/' + id,{
+        cache:'no-store',redirect:'error',headers:{'X-BookStark-Offline-Member':String(this.owner)}
+    });
+    if (!response.ok) throw Error('missing-note');
+    var result = await response.json();
+    if (this.local) await this.check();
+    if (result.code !== 0 || result.data?.blog_id !== id || result.data?.member_id !== this.owner) throw Error('wrong-note');
+    return result;
+};
+
+NotesApp.prototype.loadNotes = function(callback) {
     var params = new URLSearchParams();
     params.set('page', this.page);
     params.set('page_size', this.pageSize);
@@ -937,39 +1230,7 @@ NotesApp.prototype.loadNotes = function(callback) {
     else if (this.filterVis === 'private') params.set('visibility', '0');
     if (this.filterCode) params.set('has_code', '1');
 
-    this._showNotesSkeleton();
-    if (window.BookStarkState) {
-        BookStarkState.loadingTimeout('notes:list', document.getElementById('notesTimeline'), {
-            type: 'error',
-            title: '加载超时',
-            message: '笔记列表暂时没有响应',
-            actionText: '重试',
-            onAction: function() { self.loadNotes(callback); }
-        });
-    }
-    fetchWithCurrentCSRF('/api/blogs?' + params.toString(), {
-        headers: { 'X-CSRF-Token': this.csrf }
-    }).then(function(r) { return r.json(); }).then(function(data) {
-        if (window.BookStarkState) BookStarkState.clear('notes:list');
-        if (data.code === 0) {
-            var list = (data.data && Array.isArray(data.data)) ? data.data : (data.data && data.data.list ? data.data.list : []);
-            self._notesLoaded = true;
-            self.renderTimeline(list);
-            self.total = data.total || 0;
-            var countEl = document.getElementById('totalCount');
-            if (countEl && self.activeTab === 'notes') countEl.textContent = window.__('note.total_count').replace('{n}', self.total);
-            var tp = Math.ceil(self.total / self.pageSize);
-            if (typeof renderPagination === 'function') renderPagination('notesPagination', self.page, tp, function(p) { notesApp.page = p; notesApp.loadNotes(); });
-        } else {
-            self._renderNotesLoadError(data && data.message);
-        }
-        if (callback) callback();
-    }).catch(function(err) {
-        if (window.BookStarkState) BookStarkState.clear('notes:list');
-        console.error('loadNotes failed:', err);
-        self._renderNotesLoadError();
-        if (callback) callback();
-    });
+    return this._surface.load(params, callback);
 };
 
 NotesApp.prototype._renderNotesLoadError = function(message) {
@@ -1116,6 +1377,12 @@ NotesApp.renderNoteCard = function(b, showActions) {
 
     card.innerHTML = header + content + tags +
         '<div class="note-footer">' + actions + '<span class="note-time"><i class="fa-regular fa-clock" style="font-size:11px;margin-right:3px;"></i>' + dateStr + '</span></div>';
+    if (b.localPending) {
+        card.querySelectorAll('.note-pin-action,.vis-toggle,.del,.tag-badge-remove').forEach(function(btn) {
+            btn.disabled = true;
+            btn.title = '同步完成后可用';
+        });
+    }
     if (window.notesApp && typeof window.notesApp.prepareNoteCardImages === 'function') {
         window.notesApp.prepareNoteCardImages(card);
     }
@@ -1393,6 +1660,39 @@ NotesApp.prototype.clearComposeDraft = function() {
     });
 };
 
+// Use one authoritative write path. Never retry a possibly committed POST as a
+// different local operation. Metadata/visibility changes still require the server.
+NotesApp.prototype._writePrivateNote = async function(body, id) {
+    var local = this._surface.local;
+    var base = id && this._localEditingBase;
+    if (this._surface.locked) throw Error('account-changed');
+    var eligible = id ? base && this._editNoteId === id && this._localEditingTags === body.labels :
+        body.visibility === 0 && !body.labels && !('location_name' in body);
+    if (id && !eligible && (Number(id) < 1 || base?.pending || base?.issue)) throw Error('pending-metadata');
+    if (eligible && local) {
+        var state = await this._surface.snapshot(true);
+        if (state && !state.disabled) {
+            var saved = await local.save(body.blog_content, base || null);
+            this._surface.pendingKeys.add(saved.key);
+            return {localCommitted:true, saved:saved};
+        }
+        // A stale local edit must never become an unconditional online write.
+        if (base) throw Error('retention-disabled');
+    }
+    if (this._surface.locked || Number(id) < 0 || (eligible && base)) throw Error('stale-edit');
+    var response = await fetchWithCurrentCSRF(id ? '/api/blogs/' + id : '/api/blogs', {
+        method: id ? 'PUT' : 'POST',
+        headers: { 'Content-Type':'application/json', 'X-CSRF-Token':this.csrf, 'X-BookStark-Offline-Policy':'reject', 'X-BookStark-Offline-Member':String(this.memberID) },
+        body: JSON.stringify(body)
+    });
+    var data = await response.json();
+    if (response.status === 202 || data.offlineQueued || !response.ok) {
+        return {message:data.message || '尚未提交到服务器，请保留原文'};
+    }
+    if (data.code === 0 && this._surface.local) this._surface.local.sync().catch(function() {});
+    return data;
+};
+
 NotesApp.prototype.submitCompose = function() {
     var text = (this.composeComposer ? this.composeComposer.getValue() : '').trim();
     if (!text) return;
@@ -1408,15 +1708,11 @@ NotesApp.prototype.submitCompose = function() {
     };
     this._appendLocationPayload(body);
     var request = this._runSubmitRequest('notes:compose:create', document.querySelector('#composeCard .compose-submit'), function() {
-        return fetchWithCurrentCSRF('/api/blogs', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': self.csrf },
-            body: JSON.stringify(body)
-        });
+        return self._writePrivateNote(body);
     });
     if (!request) return;
-    request.then(function(r) { return r.json(); }).then(function(data) {
-        if (data.code === 0) {
+    request.then(function(data) {
+        if (data.localCommitted || (data.code === 0 && !data.offlineQueued)) {
             if (self.composeComposer) self.composeComposer.clear();
             if (self.editorComposer) self.editorComposer.clear();
             if (self.composeTagInput) self.composeTagInput.clear();
@@ -1424,7 +1720,7 @@ NotesApp.prototype.submitCompose = function() {
             self._clearComposeDraftStorage();
             self.page = 1;
             self.loadNotes();
-            BSDialog.toast(window.__('note.toast.publish_success'), 'success');
+            BSDialog.toast(window.__(body.visibility === 0 ? 'note.toast.save_success' : 'note.toast.publish_success'), 'success');
         } else {
             BSDialog.toast(data.message || window.__('note.toast.publish_failed'), 'error');
         }
@@ -1434,6 +1730,7 @@ NotesApp.prototype.submitCompose = function() {
 };
 
 NotesApp.prototype.openFullEditor = function() {
+    this._surface.editToken++;
     this._editorPrevFocus = document.activeElement;
     this.setFullEditorMaximized(false);
     if (!this._editNoteId) this._syncNewNoteDraftToEditor();
@@ -1956,6 +2253,7 @@ NotesApp.prototype._runInlineAI = function() {
 };
 
 NotesApp.prototype.closeFullEditor = function() {
+    this._surface.editToken++;
     this._syncNewNoteDraftToCompose();
     this.setFullEditorMaximized(false);
     document.getElementById('editorOverlay').classList.remove('active');
@@ -1973,6 +2271,7 @@ NotesApp.prototype.closeFullEditor = function() {
     if (tagRow) tagRow.classList.add('hidden');
     if (tagToggle) tagToggle.classList.remove('active');
     this._editNoteId = null;
+    this._localEditingBase = null;
     this._trapEditor(false);
 };
 
@@ -2029,15 +2328,11 @@ NotesApp.prototype.submitFullEditor = function() {
     var body = { blog_title: title, blog_type: 'note', blog_content: text, visibility: this.composeVisibility, labels: labels };
     this._appendLocationPayload(body);
     var request = this._runSubmitRequest('notes:editor:create', document.querySelector('#editorOverlay .editor-toolbar-submit'), function() {
-        return fetchWithCurrentCSRF('/api/blogs', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': self.csrf },
-            body: JSON.stringify(body)
-        });
+        return self._writePrivateNote(body);
     });
     if (!request) return;
-    request.then(function(r) { return r.json(); }).then(function(data) {
-        if (data.code === 0) {
+    request.then(function(data) {
+        if (data.localCommitted || (data.code === 0 && !data.offlineQueued)) {
             if (self.editorComposer) self.editorComposer.clear();
             if (self.composeComposer) self.composeComposer.clear();
             if (self.editorTagInput) self.editorTagInput.clear();
@@ -2047,7 +2342,7 @@ NotesApp.prototype.submitFullEditor = function() {
             self.closeFullEditor();
             self.page = 1;
             self.loadNotes();
-            BSDialog.toast(window.__('note.toast.publish_success'), 'success');
+            BSDialog.toast(window.__(body.visibility === 0 ? 'note.toast.save_success' : 'note.toast.publish_success'), 'success');
         } else { BSDialog.toast(data.message || window.__('note.toast.publish_failed'), 'error'); }
     }).catch(function() {
         BSDialog.toast(window.__('note.toast.publish_failed'), 'error');
@@ -2062,17 +2357,14 @@ NotesApp.prototype.saveEditNoteFromModal = function() {
     var labels = this.editorTagInput ? this.editorTagInput.getTags() : '';
     var self = this;
     var request = this._runSubmitRequest('notes:editor:update:' + id, document.querySelector('#editorOverlay .editor-toolbar-submit'), function() {
-        return fetchWithCurrentCSRF('/api/blogs/' + id, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': self.csrf },
-            body: JSON.stringify({ blog_content: text, labels: labels })
-        });
+        return self._writePrivateNote({ blog_content:text, labels:labels }, id);
     });
     if (!request) return;
-    request.then(function(r) { return r.json(); }).then(function(data) {
-        if (data.code === 0) {
+    request.then(function(data) {
+        if (data.localCommitted || (data.code === 0 && !data.offlineQueued)) {
             self.closeFullEditor();
-            self._updateNoteCard(id, text, self.editorTagInput ? self.editorTagInput.getTagList() : []);
+            if (data.localCommitted) self._surface.refresh(self._surface.page).catch(function(){});
+            else self._updateNoteCard(id, text, self.editorTagInput ? self.editorTagInput.getTagList() : []);
             BSDialog.toast(window.__('note.toast.save_success'), 'success');
         } else { BSDialog.toast(data.message || window.__('note.toast.save_failed'), 'error'); }
     }).catch(function() { BSDialog.toast(window.__('note.toast.save_failed'), 'error'); });
@@ -2463,7 +2755,7 @@ NotesApp.prototype._updateNoteCard = function(blogId, content, labels) {
     if (!card) return;
     var contentEl = card.querySelector('.note-content');
     if (contentEl) {
-        var html = typeof marked !== 'undefined' ? marked.parse(content) : escHtml(content);
+        var html = typeof marked !== 'undefined' ? sanitizeRenderedHTML(marked.parse(content)) : escHtml(content);
         contentEl.innerHTML = html;
     }
     var oldTags = card.querySelector('.note-tags');
@@ -2534,10 +2826,10 @@ NotesApp.prototype.editNote = function(id) {
     var card = document.querySelector('.note-card[data-id="' + id + '"]');
     if (!card) return;
     var self = this;
-    // Fetch full content
-    fetchWithCurrentCSRF('/api/blogs/' + id, {
-        headers: { 'X-CSRF-Token': this.csrf }
-    }).then(function(r) { return r.json(); }).then(function(data) {
+    var token = ++this._surface.editToken;
+    this._surface.detail(id).then(function(data) {
+        if (token !== self._surface.editToken || self._surface.locked) return;
+        self._localEditingBase = data.base || null;
         if (data.code !== 0 || !data.data) { BSDialog.toast(window.__('note.toast.get_content_failed'), 'error'); return; }
         var blog = data.data;
         var content = blog.blog_content || '';
@@ -2549,6 +2841,7 @@ NotesApp.prototype.editNote = function(id) {
         if (self.editorTagInput) {
             self.editorTagInput.setTags(NotesApp._extractTagsFromCard(card));
         }
+        self._localEditingTags = self.editorTagInput ? self.editorTagInput.getTags() : '';
         // Change submit button to save edit
         var submitBtn = modal.querySelector('.compose-submit');
         submitBtn.textContent = window.__('note.full_editor.submit.save');
@@ -2636,9 +2929,7 @@ NotesApp.prototype.closeImageLightbox = function() {
 
 NotesApp.prototype.copyNoteContent = function(id) {
     var btn = document.querySelector('.note-copy-btn');
-    fetchWithCurrentCSRF('/api/blogs/' + id, {
-        headers: { 'X-CSRF-Token': this.csrf }
-    }).then(function(r) { return r.json(); }).then(function(data) {
+    this._surface.detail(id).then(function(data) {
         if (data.code !== 0 || !data.data) { BSDialog.toast(window.__('note.toast.get_content_failed'), 'error'); return; }
         var text = data.data.blog_content || '';
         var done = function() { BSDialog.toast(window.__('note.toast.copied'), 'success'); };
@@ -2719,16 +3010,14 @@ NotesApp.prototype.openNoteViewer = function(id, options) {
     overlay.classList.add('active');
     if (window.BookStarkScrollLock) BookStarkScrollLock.lock('notes-viewer-modal');
     this._trapNoteViewer(true);
-    fetchWithCurrentCSRF('/api/blogs/' + id, {
-        headers: { 'X-CSRF-Token': this.csrf }
-    }).then(function(r) { return r.json(); }).then(function(data) {
+    this._surface.detail(id).then(function(data) {
         if (token !== self._noteViewerRequestToken) return;
         if (data.code !== 0 || !data.data) { BSDialog.toast(window.__('note.toast.get_content_failed'), 'error'); self.closeNoteViewer(); return; }
         var note = data.data;
         var text = note.blog_content || note.content_preview || note.blog_title || '';
         if (titleEl) titleEl.textContent = note.blog_title || window.__('note.viewer.title');
         self._renderNoteViewerMeta(note);
-        contentEl.innerHTML = typeof marked !== 'undefined' ? marked.parse(text) : escHtml(text);
+        contentEl.innerHTML = typeof marked !== 'undefined' ? sanitizeRenderedHTML(marked.parse(text)) : escHtml(text);
         contentEl.scrollTop = 0;
     }).catch(function() {
         if (token !== self._noteViewerRequestToken) return;
@@ -3539,6 +3828,7 @@ NotesApp.prototype.closeMobileDrawer = function() {
 NotesApp.prototype._handleUrlId = function() {
     var params = new URLSearchParams(window.location.search);
     var id = params.get('id') || params.get('highlight');
+    if (id && (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id)))) id = null;
     if (!id) {
         var self = this;
         try {
@@ -3596,7 +3886,7 @@ NotesApp.prototype._handleUrlId = function() {
         });
     } else {
         // No tab param — fetch blog to determine type (backward compat)
-        fetchWithCurrentCSRF('/api/blogs/' + id, { headers: { 'X-CSRF-Token': self.csrf } }).then(function(r) { return r.json(); }).then(function(data) {
+        this._surface.detail(id).then(function(data) {
             if (data.code !== 0 || !data.data) {
                 self.loadNotes();
                 return;
@@ -3634,15 +3924,16 @@ NotesApp.prototype._ensureHighlight = function(className, id, listType) {
     if (this._highlightItem(className, id)) return;
     // Not found on current page — fetch the blog and insert it at the top
     var self = this;
-    fetchWithCurrentCSRF('/api/blogs/' + id, { headers: { 'X-CSRF-Token': self.csrf } }).then(function(r) { return r.json(); }).then(function(data) {
+    this._surface.detail(id).then(function(data) {
         if (data.code !== 0 || !data.data) return;
         var blog = data.data;
-        var container = listType === 'article' ? document.getElementById('articlesList') : document.getElementById('notesList');
+        var container = listType === 'article' ? document.getElementById('articlesList') : document.getElementById('notesTimeline');
         if (!container) return;
-        var cardEl = listType === 'article' ? self.renderArticleCard(blog) : NotesApp.renderNoteCard(blog);
+        var cardEl = listType === 'article' ? self.renderArticleCard(blog) :
+            NotesApp.renderNoteCard(Object.assign({},blog,{content_preview:blog.blog_content,localPending:blog.pending}));
         container.insertBefore(cardEl, container.firstChild);
         self._highlightItem(className, id);
-    });
+    }).catch(function(){ /* unavailable deep link; keep the current timeline */ });
 };
 
 // ── Image upload ──

@@ -24,6 +24,9 @@ const { chromium } = loadPlaywright();
   let mode = 'online';
   let replayFirstFail = false;
   const receivedMutations = [];
+  const toolProbes = [];
+  let directSecretCalls = 0;
+  let toolRevision = 'rev1', toolInstance = 'inst1', toolReply = 409;
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (mode === 'offline') { req.socket.destroy(); return; }
@@ -34,8 +37,8 @@ const { chromium } = loadPlaywright();
       res.end(`<!doctype html>
 <html>
 <head><meta charset="utf-8"><title>Offline Hardening Harness</title></head>
-<body data-market-workspace="user-a">
-  <h1>Harness Ready</h1>
+<body data-market-workspace="member-17">
+  <h1>Harness Ready</h1><div id="sync-panel"></div>
   <script>
     window.__toasts = [];
     window.BSDialog = { toast: function(msg, type) { window.__toasts.push({ msg, type }); } };
@@ -45,13 +48,20 @@ const { chromium } = loadPlaywright();
   </script>
   <script src="/static/js/sw-register.js"></script>
   <script src="/static/js/utils.js"></script>
+  <script src="/static/js/local-first.js" data-member="17"></script>
   <script src="/static/js/offline-queue.js"></script>
+  <script src="/static/js/offline-status.js"></script>
   <script src="/static/js/tool-market-store.js"></script>
 </body>
 </html>`);
       return;
     }
 
+    if (url.pathname === '/api/offline/v1/session' || url.pathname === '/api/offline/v1/notes/pull') {
+      res.writeHead(200, {'Content-Type':'application/json','Cache-Control':'private, no-store'});
+      res.end(JSON.stringify({code:0,data:{member_id:17,notes:[],removed:[],cursor:0,has_more:false}}));
+      return;
+    }
     if (url.pathname === '/api/csrf-token') {
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Cache-Control', 'no-store');
@@ -153,9 +163,17 @@ const { chromium } = loadPlaywright();
       return;
     }
 
+    if (url.pathname === '/api/tool-installs/99/files' && req.method === 'POST') {
+      // Synthetic only: no request bodies or credential material in the trace.
+      directSecretCalls++;
+      res.writeHead(200, {'Content-Type':'application/json','Cache-Control':'private, no-store'});
+      res.end(JSON.stringify({result:'synthetic'}));
+      return;
+    }
+
     if (url.pathname.startsWith('/api/tool-installs/99/data') && req.method === 'POST') {
-      // Return 409 so queued tool ops stay pending while we test AI draft / language switch / clearCaches('dynamic')
-      res.writeHead(409, { 'Content-Type': 'application/json' });
+      toolProbes.push(req.headers['x-bookstark-offline-member']);
+      res.writeHead(toolReply, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'conflict' }));
       return;
     }
@@ -172,13 +190,13 @@ const { chromium } = loadPlaywright();
         id: 99,
         title: 'Offline Package Tool',
         version: '1.0.0',
-        revision: 'rev1',
-        instance: 'inst1',
+        revision: toolRevision,
+        instance: toolInstance,
         distribution: 'files',
         entry: 'index.html',
         asset_base: '/api/tool-assets/inst1/ep1/',
         package_files: ['lib/data.json', 'app.js'],
-        permissions: {},
+        permissions: {read_files:true,save_files:true},
         values: {},
         content: '<!doctype html><html><head><script defer src="app.js"></script></head><body><div id="mount">mounted</div></body></html>',
       }));
@@ -192,7 +210,7 @@ const { chromium } = loadPlaywright();
       res.end(`<!doctype html>
 <html>
 <head><meta charset="utf-8"><title>Tool Runner Offline Harness</title></head>
-<body data-market-workspace="user-a">
+<body data-market-workspace="member-17">
   <div id="toolRuntime" data-tool-id="99">
     <div id="toolRuntimeIdentity"></div>
     <div id="toolRuntimeTitle"></div>
@@ -225,11 +243,11 @@ const { chromium } = loadPlaywright();
   <script>
     window.__ = function(k) { return k; };
     window.escAttr = function(s) { return String(s || ''); };
-    window.BSDialog = { toast: function() {}, confirm2: async function() { return true; } };
+    window.BSDialog = { toast: function(msg) { window.__lastToast=msg; }, confirm2: async function() { return true; } };
     window.BSActionDropdown = { close: function() {} };
     window.BSFloatingHandle = function() { return { clamp: function() {} }; };
     window.BookStarkToolAppearance = { html: function() { return ''; } };
-    window.ToolMarketUI = { esc: function(s) { return String(s || ''); }, marketReturn: function(u) { return u; }, errorText: function(e) { return String(e); }, modal: function() { return { open: false }; } };
+    window.ToolMarketUI = { text: function(zh){return zh;}, esc: function(s) { return String(s || ''); }, marketReturn: function(u) { return u; }, errorText: function(e) { return String(e); }, modal: function() { return { open: false }; } };
     window.BookStarkToolPermissions = {
       effective: function() { return { network: false, forms: false }; },
       sandbox: function() { return 'allow-scripts'; },
@@ -332,6 +350,7 @@ const { chromium } = loadPlaywright();
       }
       const count = await window.BSOfflineQueue.getQueueCount();
       return {
+        firstBody: await r1.json(),
         s1: r1.status,
         q1: r1.headers.get('X-Offline-Queued'),
         s2: r2.status,
@@ -342,6 +361,8 @@ const { chromium } = loadPlaywright();
       };
     });
     assert.equal(offlineResults.s1, 202);
+    assert.equal(offlineResults.firstBody.offlineQueued, true);
+    assert.notEqual(offlineResults.firstBody.code, 0, 'a queued operation is not a server success');
     assert.equal(offlineResults.q1, 'true');
     assert.equal(offlineResults.s2, 202);
     assert.equal(offlineResults.uploadRejected, true, 'FormData upload must reject offline');
@@ -443,6 +464,85 @@ const { chromium } = loadPlaywright();
     assert.equal(afterRemove.pending, 0, 'remove() must clear tool queue');
     assert.equal(afterRemove.remainingAssets, 0, 'remove() must purge tool assets from bookstark-tools-v1');
 
+    // Current online calls must never put credentials in IndexedDB. A pre-
+    // upgrade row remains quarantined even under the same owner/revision.
+    const onlineSecret = await page.evaluate(async () => {
+      const s=BookStarkMarketStore;
+      const invoke=(op)=>s.fileOperation(99,'rev1','inst1',{op,path:'fixture',value:'synthetic'});
+      await invoke('secret_set');
+      const readOK=(await invoke('secret_get'))==='synthetic';
+      const stored=await new Promise((resolve,reject)=>{
+        const open=indexedDB.open('bookstark-tool-offline-v1');
+        open.onerror=reject;
+        open.onsuccess=()=>{
+          const db=open.result,tx=db.transaction(['resources','queue'],'readwrite');
+          const resources=tx.objectStore('resources').count();
+          tx.objectStore('queue').add({workspace:'member-17',toolId:99,kind:'file_op',revision:'rev1',instance:'inst1',operation:{op:'secret_set',path:'fixture',value:'synthetic'}});
+          tx.oncomplete=()=>{db.close();resolve(resources.result);};tx.onabort=reject;
+        };
+      });
+      await s.flushOfflineQueue(99);
+      return {readOK,stored,pending:await s.pendingCount(99)};
+    });
+    assert.deepEqual(onlineSecret,{readOK:true,stored:0,pending:0});
+    assert.equal(directSecretCalls,2,'no replay of older credential records');
+    await context.setOffline(true);
+    mode='offline';
+    const rejected=await page.evaluate(async () => {
+      const codes=[];
+      for(const op of ['secret_get','secret_set','secret_remove']){
+        try{await BookStarkMarketStore.fileOperation(99,'rev1','inst1',{op,path:'fixture',value:'synthetic'});}
+        catch(error){codes.push(error.code);}
+      }
+      return codes;
+    });
+    assert.deepEqual(rejected,Array(3).fill('secret_online_required'));
+    mode='online';
+    await context.setOffline(false);
+
+    // A reinstalled package uses the same tool ID, but neither its data nor
+    // its files may inherit a previous installation's unsynced values.
+    toolRevision = 'archived-revision';
+    toolInstance = 'archived-installation';
+    await page.evaluate(() => BookStarkMarketStore.snapshot(99));
+    await context.setOffline(true);
+    mode = 'offline';
+    await page.evaluate(async () => {
+      const s = BookStarkMarketStore;
+      await s.writeData(99,'archived-revision','archived-installation','set','retired','draft');
+      await s.file(99,'archived-revision','archived-installation','PUT','private.txt',new Uint8Array([1,2]).buffer);
+    });
+    toolReply = 202;
+    mode = 'online';
+    await context.setOffline(false);
+    await page.evaluate(() => BookStarkMarketStore.flushOfflineQueue(99));
+    assert.ok(toolProbes.length > 0 && toolProbes.every(v => v === '17'));
+    assert.equal(await page.evaluate(() => BookStarkMarketStore.pendingCount(99)),2, '202 is not a durable receipt');
+    const sent = toolProbes.length;
+    toolRevision = 'rev1';
+    const upgraded = await page.evaluate(() => BookStarkMarketStore.snapshot(99));
+    assert.equal(upgraded.values.retired,undefined,'new revision must not inherit old changes');
+    toolRevision = 'archived-revision';
+    toolInstance = 'inst1';
+    const replacement = await page.evaluate(() => BookStarkMarketStore.snapshot(99));
+    assert.equal(replacement.values.retired,undefined,'new installation must not inherit old changes');
+    assert.equal(toolProbes.length,sent,'never replay quarantined changes at another installation');
+    await context.setOffline(true);
+    mode = 'offline';
+    assert.equal(await page.evaluate(async () => {
+      const s = BookStarkMarketStore;
+      await s.writeData(99,'archived-revision','archived-installation','set','oldTab','kept');
+      const values=(await s.snapshot(99)).values;
+      const exists=await s.fileOperation(99,'archived-revision','inst1',{op:'exists',path:'private.txt'});
+      return !exists && !values.oldTab && !values.retired;
+    }),true,'stale tab cannot project old files or values onto new runtime');
+    toolReply = 409;
+    mode = 'online';
+    await context.setOffline(false);
+    await page.evaluate(() => BookStarkMarketStore.remove(99,'archived-revision','inst1',false));
+    assert.equal(await page.evaluate(() => BookStarkMarketStore.pendingCount(99)),3,'removing the replacement must not delete older queued drafts');
+    toolRevision = 'rev1';
+
     // 6. Test expired-session /notes 302 -> /login is NEVER cached under /notes!
     mode = 'expired-session';
     await page.evaluate(() => fetch('/notes', { headers: { Accept: 'text/html' } }));
@@ -455,7 +555,7 @@ const { chromium } = loadPlaywright();
     assert.equal(notesRedirectCached.hasNotes, false, 'redirected /notes -> /login must never cache under /notes');
     assert.equal(notesRedirectCached.hasLogin, false, 'auth redirect to /login must not cache /login');
 
-    // 7. Test clearSessionCache() wipes offline queue, drafts, vault, localStorage drafts/passwords, API & page cache!
+    // 7. Session change clears secrets and locks, but cannot destroy unsynced writes/drafts.
     await context.setOffline(true);
     mode = 'offline';
     await page.evaluate(async () => {
@@ -480,6 +580,69 @@ const { chromium } = loadPlaywright();
     });
     assert.equal(await page.evaluate(() => window.BSOfflineQueue.getQueueCount()), 1);
 
+    // Seed two already acknowledged, synthetic notes. Disabling this device
+    // may remove only the currently unlocked owner's confirmed copies.
+    await page.evaluate(() => new Promise((resolve,reject) => {
+      const open = indexedDB.open('bookstark-local-v1');
+      open.onerror = reject;
+      open.onsuccess = () => {
+        const db=open.result, tx=db.transaction('notes','readwrite');
+        for (const id of [17,18]) tx.objectStore('notes').put({
+          key:'n'+id, member_id:id, blog_id:id, version:1, blog_title:'fixture',
+          blog_content:'confirmed note '+id, time:Date.now(), edit:'revision'
+        });
+        tx.oncomplete=()=>{db.close();resolve();};tx.onabort=reject;
+      };
+    }));
+    const settings = await context.newPage();
+    await settings.goto(origin+'/notes');
+    await settings.locator('#bs-storage summary').click({timeout:5000});
+    await settings.locator('#bs-retention').uncheck();
+    await settings.locator('#bs-disabled').waitFor({state:'visible',timeout:5000});
+    assert.equal(await settings.locator('body').getAttribute('data-local-state'),'ready','note opt-out should not lock tasks');
+    await page.waitForFunction(async () => (await BookStarkLocal.read(true)).disabled);
+    assert.equal(await page.evaluate(async () => (await BookStarkLocal.read()).notes.length),0);
+    await settings.reload({waitUntil:'domcontentloaded'});
+    await settings.locator('#bs-disabled').waitFor({state:'visible',timeout:5000});
+    const others = await settings.evaluate(() => new Promise((resolve,reject) => {
+      const open=indexedDB.open('bookstark-local-v1');
+      open.onerror=reject;
+      open.onsuccess=()=>{const db=open.result,read=db.transaction('notes').objectStore('notes').getAll();
+        read.onsuccess=()=>{db.close();resolve(read.result.map(row=>row.member_id));};read.onerror=reject;};
+    }));
+    assert.deepEqual(others,[18]);
+    await settings.locator('#bs-storage summary').click();
+    await settings.locator('#bs-retention').check();
+    await settings.locator('#bs-work').waitFor({state:'visible',timeout:5000});
+    await settings.close();
+
+    // A cache purge is not a logout. Test both the actual status center and
+    // cold shell, not just a cache key: all private data comes from the outbox.
+    await page.evaluate(async () => {
+      await BookStarkLocal.save('local change remains after clearing cache');
+      BookStarkOfflineStatus.mount('sync-panel');
+      await BookStarkOfflineStatus.refresh();
+    });
+    await page.waitForFunction(() => document.querySelector('[data-offline-field="queueCount"]')?.textContent === '2 条');
+    assert.match(await page.locator('[data-offline-field="queueList"]').innerText(), /私人速记 · 1 条待同步/);
+    assert.equal(await page.locator('[data-offline-field="syncState"]').innerText(), '待同步');
+    await page.evaluate(() => BookStarkPWA.clearCaches('all'));
+    const cold = await context.newPage();
+    await cold.goto(origin + '/notes');
+    await cold.locator('#bs-notes button').first().click({timeout:5000});
+    assert.equal(await cold.locator('#bs-content').inputValue(), 'local change remains after clearing cache');
+    assert.equal(await cold.evaluate(async () => (await BookStarkLocal.read(true)).pending), 1);
+    await cold.locator('#bs-storage summary').click();
+    await cold.locator('#bs-retention').click();
+    await cold.waitForFunction(()=>document.querySelector('#bs-storage-message').textContent.includes('暂不能关闭'));
+    assert.equal(await cold.locator('#bs-retention').isChecked(),true);
+    const [backup] = await Promise.all([cold.waitForEvent('download',{timeout:5000}),cold.locator('#bs-backup').click()]);
+    const content = JSON.parse(fs.readFileSync(await backup.path(),'utf8'));
+    assert.deepEqual(content.notes.map(x=>x.blog_content),['local change remains after clearing cache']);
+    assert(!JSON.stringify(content).includes('op_id'));
+    assert.equal(await cold.evaluate(async () => (await BookStarkLocal.read(true)).pending),1);
+    await cold.close();
+
     // Run full logout/login session cleanup
     await page.evaluate(() => window.BookStarkPWA.clearSessionCache());
     const afterSessionClear = await page.evaluate(async () => {
@@ -488,13 +651,32 @@ const { chromium } = loadPlaywright();
       const pwdLS = localStorage.getItem('bookstark:blog-password:v1:123');
       const themeLS = localStorage.getItem('bookstark-theme');
       const dbs = indexedDB.databases ? (await indexedDB.databases()).map((d) => d.name) : [];
-      return { queueCount, draftLS, pwdLS, themeLS, dbs };
+      const raw = await new Promise((resolve,reject)=>{
+        const request = indexedDB.open('bookstark-offline-queue');
+        request.onsuccess=()=>{ const db=request.result, all=db.transaction('requests').objectStore('requests').getAll();
+          all.onsuccess=()=>{db.close();resolve(all.result);}; all.onerror=reject; };
+        request.onerror=reject;
+      });
+      return { queueCount, draftLS, pwdLS, themeLS, dbs, raw };
     });
-    assert.equal(afterSessionClear.queueCount, 0, 'clearSessionCache must clear bookstark-offline-queue');
-    assert.equal(afterSessionClear.draftLS, null, 'clearSessionCache must clear localStorage drafts');
+    const toolQueue = await page.evaluate(() => new Promise((resolve,reject)=>{
+      const open=indexedDB.open('bookstark-tool-offline-v1');
+      open.onerror=reject;
+      open.onsuccess=()=>{
+        const db=open.result, tx=db.transaction(['runtimes','queue','resources'],'readonly');
+        const requests=['runtimes','queue','resources'].map(name=>tx.objectStore(name).count());
+        tx.oncomplete=()=>{db.close();resolve(requests.map(r=>r.result));};tx.onabort=reject;
+      };
+    }));
+    assert.deepEqual(toolQueue,[0,4,0],'logout retains 3 tool drafts plus 1 quarantined credential op, without caching new credentials');
+    assert.equal(directSecretCalls,2,'neither reconnect nor session maintenance replays credentials');
+    assert.equal(afterSessionClear.queueCount, 0, 'locked sessions cannot read queued requests');
+    assert.equal(afterSessionClear.raw.length, 1);
+    assert.equal(afterSessionClear.raw[0].member_id, 17, 'preserve owner-bound work for original account');
+    assert.equal(afterSessionClear.draftLS, 'secret draft', 'quarantine legacy draft rather than destroy it');
     assert.equal(afterSessionClear.pwdLS, null, 'clearSessionCache must clear remembered blog passwords');
     assert.equal(afterSessionClear.themeLS, 'dark', 'clearSessionCache must preserve non-sensitive UI theme');
-    assert.ok(!afterSessionClear.dbs.includes('bookstark-editor-drafts'), 'clearSessionCache must delete bookstark-editor-drafts');
+    assert.ok(afterSessionClear.dbs.includes('bookstark-editor-drafts'), 'do not delete unsynced editor drafts');
 
     // 8. Test tool-runner offline launch: <script defer> sees DOM + fetch('lib/data.json') works via parent bridge!
     mode = 'online';
@@ -516,6 +698,13 @@ const { chromium } = loadPlaywright();
       if (mountText.startsWith('{') || mountText.startsWith('ERR:')) break;
       await page.waitForTimeout(100);
     }
+    const errorCode=await offlineFrame.locator('#mount').evaluate(async ()=>{
+      try{await window.BookStark.secrets.set('fixture','synthetic');return 'unexpected';}
+      catch(err){return err.code;}
+    });
+    assert.equal(errorCode,'secret_online_required');
+    assert.match(await page.evaluate(()=>window.__lastToast),/凭据仅支持在线操作/);
+    assert.equal(directSecretCalls,2,'sandbox must not replay or enqueue credential operations');
     const parsedMount = JSON.parse(mountText);
     assert.equal(parsedMount.hadMountAtDeferRun, true, 'offline inlined <script defer> must run after DOM is parsed');
     assert.deepEqual(parsedMount.channels, ['CCTV-1', 'BBC'], 'offline srcdoc iframe fetch() must read package asset from bookstark-tools-v1 via parent bridge');

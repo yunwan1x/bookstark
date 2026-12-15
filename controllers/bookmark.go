@@ -54,6 +54,19 @@ func BookmarksPage(c *gin.Context) {
 	safeJSON = strings.ReplaceAll(safeJSON, "</SCRIPT", `<\/script`)
 	data["BookmarkLabelsJSON"] = template.JS(safeJSON)
 
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-BookStark-View", "bookmarks-v1")
+	c.HTML(http.StatusOK, "bookmarks.html", data)
+}
+
+// OfflineBookmarksShell is a request-independent layout, never an authenticated
+// render. The normal page script must verify an active local owner before paint.
+func OfflineBookmarksShell(c *gin.Context) {
+	data := offlineShellData("bookmarks")
+	data["IsLoggedIn"] = true // render editing controls, not a grant of access
+	data["BookmarkLabelsJSON"] = template.JS("[]")
+	c.Header("Cache-Control", "public, max-age=0, must-revalidate")
+	c.Header("X-BookStark-Shell", "bookmarks-v1")
 	c.HTML(http.StatusOK, "bookmarks.html", data)
 }
 

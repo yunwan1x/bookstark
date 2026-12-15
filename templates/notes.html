@@ -13,8 +13,18 @@
 <link rel="stylesheet" href="/static/css/calendar.css?v={{assetVer "/static/css/calendar.css"}}">
 <link rel="stylesheet" href="/static/css/notes.css?v={{assetVer "/static/css/notes.css"}}">
 {{template "head-assets" .}}
+<style>
+#noteSyncIssue[hidden], #noteSyncIssue [hidden] { display:none!important; }
+#noteSyncIssue { padding:12px 16px; font-size:14px; margin-bottom:16px; background:var(--color-bg-card); border:1px solid var(--color-border); border-radius:10px; overflow-wrap:anywhere; }
+#noteSyncIssue summary { cursor:pointer; font-weight:600; }
+#noteSyncIssue details details { margin:8px 0; border:1px solid var(--color-border); border-radius:8px; padding:8px; }
+#noteSyncIssue p { margin:6px 0; color:var(--color-text-secondary); }
+#noteSyncIssue .actions { display:flex; flex-wrap:wrap; gap:8px; }
+#noteSyncIssue .actions button { max-width:100%; min-height:44px; white-space:normal; padding:7px 12px; color:var(--color-primary); background:var(--color-primary-bg); border-radius:8px; }
+#noteSyncIssue .actions button:disabled { opacity:.55; }
+</style>
 </head>
-<body class="bg-slate-50 min-h-screen flex flex-col">
+<body class="bg-slate-50 min-h-screen flex flex-col"{{if .OfflineShell}} data-local-state="loading" data-notes-shell{{end}}>
 {{template "header" .}}
 <main role="main" class="flex-1">
 <div class="notes-layout">
@@ -134,6 +144,13 @@
 
     <!-- Notes tab content -->
     <div class="tab-content active" data-tab="notes" role="tabpanel" id="note-panel-notes" aria-labelledby="note-tab-notes">
+        <div id="noteSyncIssue" hidden>
+            <details id="noteCompare" hidden>
+                <summary>两处修改无法自动合并，已保留两份。查看并选择版本</summary>
+                <div id="noteCompareBody" hidden></div>
+            </details>
+            <p id="noteRecovery" hidden>部分更改暂时无法同步，原文已保留。<a href="/static/workspace.html">查看或导出未同步内容</a></p>
+        </div>
         <div class="compose-card notes-drop-zone" id="composeCard">
             <input type="file" id="composeFileInput" accept="image/*" class="hidden" aria-hidden="true">
             <div class="compose-toolbar">
@@ -523,12 +540,15 @@
 <script src="/static/js/markdown-composer.js?v={{assetVer "/static/js/markdown-composer.js"}}"></script>
 <script>window.AI_ENABLED = {{if .AIEnabled}}true{{else}}false{{end}};{{if .AISystemPromptMD}}window.AI_SYSTEM_PROMPT_MD = {{jsonJS .AISystemPromptMD}};{{end}}window.NOTE_AI_ACTIONS_RAW = {{jsonJS .AIActionsNote}};window.TASK_AI_ACTIONS_RAW = {{jsonJS .AIActionsTask}};</script>
 <script src="/static/js/ai-helper.js?v={{assetVer "/static/js/ai-helper.js"}}"></script>
+<script src="/static/js/local-conflict.js?v={{assetVer "/static/js/local-conflict.js"}}"></script>
 <script src="/static/js/notes.js?v={{assetVer "/static/js/notes.js"}}"></script>
 <script src="/static/js/tasks.js?v={{assetVer "/static/js/tasks.js"}}"></script>
 <script>
-	window.notesApp = new NotesApp({
+(function() {
+    function start(identity) {
+    window.notesApp = new NotesApp({
 	    csrfToken: '{{.CSRFToken}}',
-	    memberID: {{.MemberID}},
+	    memberID: identity.memberID,
 	    canPublishTools: {{if .CanPublishTools}}true{{else}}false{{end}},
 	    isAdmin: {{if .IsAdmin}}true{{else}}false{{end}},
 	    calYear: {{.CalYear}},
@@ -542,7 +562,7 @@
 	    noteLabels: {{json .NoteLabels}},
 	    articleLabels: {{json .ArticleLabels}}
 	});
-	var notesApp = window.notesApp;
+    window.dispatchEvent(new CustomEvent('bs:notes-ready'));
 	try {
 	    var params = new URLSearchParams(window.location.search);
 	    if (params.get('command') === 'new-note' || sessionStorage.getItem('bookstark:open-new-note') === '1') {
@@ -564,6 +584,26 @@
 	        }, 120);
 	    }
 	} catch(e) {}
-	</script>
+    }
+    {{if .OfflineShell}}
+    const local = window.BookStarkLocal;
+    function lock() { document.body.dataset.localState = 'locked'; }
+    if (location.pathname !== '/notes' || !local) { lock(); return; }
+    local.ready.then(async function(owner) {
+        if (!Number.isSafeInteger(owner) || owner <= 0) return lock();
+        const before = await local.active();
+        const state = await local.read(true);
+        const current = await local.active();
+        if (state?.member_id !== owner || current?.member_id !== owner ||
+            !current.epoch || current.epoch !== before?.epoch || document.body.dataset.localState !== 'loading') return lock();
+        document.querySelector('script[data-member][src^="/static/js/local-first.js"]').dataset.member = String(owner);
+        document.body.dataset.localState = 'ready';
+        start({memberID:owner});
+    }).catch(lock);
+    {{else}}
+    start({memberID: {{.MemberID}}});
+    {{end}}
+})();
+</script>
 </body>
 </html>

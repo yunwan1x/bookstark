@@ -164,26 +164,15 @@
     });
   }
 
-  function clearOfflineQueueData() {
-    var tasks = [];
-    if (window.BSOfflineQueue && window.BSOfflineQueue.clearQueue) {
-      tasks.push(window.BSOfflineQueue.clearQueue().catch(function() {}));
-    }
-    if (window.BSOfflineQueue && window.BSOfflineQueue.closeDB) {
-      try { window.BSOfflineQueue.closeDB(); } catch (_) {}
-    }
-    return Promise.all(tasks).then(function() {
-      return deleteIndexedDB('bookstark-offline-queue');
-    });
-  }
-
+  // The scoped editor now leaves old, ownerless bookstark-editor-drafts in quarantine.
+  // Never delete bookstark-offline-queue here. Its v2 records are bound to a member.
   function clearLocalSessionStorage() {
     try {
       if (!window.localStorage) return;
       for (var i = localStorage.length - 1; i >= 0; i--) {
         var k = localStorage.key(i);
         if (!k) continue;
-        if (k.indexOf('bookstark_draft_') === 0 || k.indexOf('bookstark:blog-password:v1:') === 0) {
+        if (k.indexOf('bookstark:blog-password:v1:') === 0) {
           localStorage.removeItem(k);
         }
       }
@@ -244,17 +233,16 @@
     return caches.keys().then(function(keys) {
       var filtered = keys.filter(function(key) {
         var moduleName = cacheModuleName(key);
-        return moduleName !== 'other' && (scope === 'all' || moduleName === scope);
+        // The installed SW owns its static cache. Only a successful worker
+        // upgrade can replace that cache without losing offline cold-start.
+        if (moduleName !== 'dynamic') return false;
+        return scope === 'all' || (scope === 'dynamic' && key.indexOf('bookstark-dynamic') === 0);
       });
       return Promise.all(filtered.map(function(key) { return caches.delete(key); })).then(function(results) {
         var count = results.filter(Boolean).length;
-        // Clearing caches is not logging out; preserve pending offline writes.
-        var extra = scope === 'all' || scope === 'dynamic'
-          ? clearToolOfflineDB({ preserveQueue: true }) : Promise.resolve();
-        return extra.then(function() {
-          dispatchPWAChange();
-          return count;
-        });
+        // Cache maintenance must not touch IndexedDB, including pending tools.
+        dispatchPWAChange();
+        return count;
       });
     });
   }
@@ -306,7 +294,7 @@
         }))
       ];
       if (includeTools) {
-        tasks.push(clearToolOfflineDB({ preserveQueue: false }));
+        tasks.push(clearToolOfflineDB({ preserveQueue: true }));
       }
       return Promise.all(tasks).then(function(parts) {
         return parts[0].reduce(function(total, count) { return total + count; }, 0);
@@ -341,8 +329,7 @@
       postSWMessageWithAck({ type: 'CLEAR_API_CACHE', scope: 'session', includeTools: true }, 1500),
       clearDirectApiCache(),
       clearPageCache({ includeTools: true }),
-      clearOfflineQueueData(),
-      deleteIndexedDB('bookstark-editor-drafts'),
+      window.BookStarkLocal ? window.BookStarkLocal.lock() : Promise.resolve(),
       deleteIndexedDB('bookstark-offline-vault')
     ]).catch(function() {});
   }
@@ -403,16 +390,6 @@
     }
   });
 
-  // Listen for pre-cache result from service worker
-  navigator.serviceWorker.addEventListener('message', function(event) {
-    if (event.data && event.data.type === 'PRECACHE_RESULT') {
-      var d = event.data.data;
-      if (d && typeof BSDialog !== 'undefined' && BSDialog.toast) {
-        var pct = d.total > 0 ? Math.round(d.ok / d.total * 100) : 0;
-        var msg = '预缓存 ' + d.total + ' 个资源，成功 ' + d.ok +
-                  ' 个，复用 ' + (d.reused || 0) + ' 个，失败 ' + d.fail + ' 个（' + pct + '%）';
-        BSDialog.toast(msg, d.fail > 0 ? 'warning' : 'success', 6000);
-      }
-    }
-  });
+  // Pre-cache is background maintenance, not a user-visible operation.
+  // Storage and synchronization details remain available in the sync panel.
 })();

@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/static/css/bookmarks.css?v={{assetVer "/static/css/bookmarks.css"}}">
     {{template "head-assets" .}}
 </head>
-<body class="bg-slate-50 min-h-screen flex flex-col">
+<body class="bg-slate-50 min-h-screen flex flex-col"{{if .OfflineShell}} data-local-state="loading" data-bookmarks-shell{{end}}>
     {{template "header" .}}
     <main class="flex-1" role="main">
         <div class="bm-layout" id="bm-layout">

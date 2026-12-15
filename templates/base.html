@@ -228,6 +228,15 @@ button, .page-btn, a.bg-blue-600 {
 {{end}}
 
 {{define "header"}}
+{{if .OfflineShell}}
+<style>
+body[data-local-state]:not([data-local-state="ready"]) > :not(#bs-shell-gate) { display:none!important; }
+#bs-shell-gate { display:none; max-width:32rem; margin:15vh auto; padding:1.5rem; text-align:center; color:var(--color-text); }
+body[data-local-state="locked"] > #bs-shell-gate { display:block; }
+#bs-shell-gate a { color:var(--color-primary); }
+</style>
+<div id="bs-shell-gate" role="status">请联网登录原账号，再打开此页面。<p><a href="/login">登录 BookStark</a></p></div>
+{{end}}
 <header class="{{if eq .Nav "shares"}}public-header {{end}}h-10 flex items-center px-3 sm:px-4 text-sm shrink-0" data-swipe-nav data-swipe-item="[data-nav-idx][href]" data-swipe-index="data-nav-idx" data-swipe-mode="href" data-swipe-ignore="input,textarea,select,#user-menu-trigger,#searchTrigger,#themeToggle,#langToggle,#headerCloseSearch,#headerCreateTrigger,[data-header-menu-trigger]" style="position:sticky;top:0;z-index:20;background:var(--color-bg-card);border-bottom:1px solid var(--color-border)">
     <a href="/" class="header-brand{{if .Account}} member{{end}}" aria-label="BookStark">
         {{template "brand-mark" .}}
@@ -382,7 +391,7 @@ function logout(e) {
         // 兜底清理非 HttpOnly cookie（HttpOnly 的 token 由服务端清）
         document.cookie = 'token=; path=/; max-age=0';
         document.cookie = 'csrf_token=; path=/; max-age=0';
-        // 等待完整清空 API、页面、工具与离线写队列，避免跨账号串数据或重放
+        // 锁定本机数据，清空会话缓存。待同步记录保留给原账号
         var clearSession;
         if (window.BookStarkPWA && window.BookStarkPWA.clearSessionCache) {
             clearSession = window.BookStarkPWA.clearSessionCache();
@@ -658,6 +667,12 @@ window.addEventListener('pageshow', closeHeaderDropdowns);
 </script>
 {{template "dialog-styles" .}}
 <script {{if eq .Nav "home"}}defer{{end}} src="/static/js/bs-dialog.js?v={{assetVer "/static/js/bs-dialog.js"}}"></script>
+{{if or .MemberID .OfflineShell}}<script {{if eq .Nav "home"}}defer{{end}} src="/static/js/offline-markdown-merge.js?v={{assetVer "/static/js/offline-markdown-merge.js"}}"></script>
+<script {{if eq .Nav "home"}}defer{{end}} data-member="{{.MemberID}}" src="/static/js/local-first.js?v={{assetVer "/static/js/local-first.js"}}"></script>
+<script defer src="/static/js/offline-task-domain.js?v={{assetVer "/static/js/offline-task-domain.js"}}"></script>
+<script defer src="/static/js/offline-bookmark-domain.js?v={{assetVer "/static/js/offline-bookmark-domain.js"}}"></script>
+<script defer src="/static/js/offline-resource-store.js?v={{assetVer "/static/js/offline-resource-store.js"}}"></script>
+<script defer src="/static/js/offline-items-prepare.js?v={{assetVer "/static/js/offline-items-prepare.js"}}"></script>{{end}}
 <script {{if eq .Nav "home"}}defer{{end}} src="/static/js/offline-queue.js?v={{assetVer "/static/js/offline-queue.js"}}"></script>
 <script {{if eq .Nav "home"}}defer{{end}} src="/static/js/mobile-ui.js?v={{assetVer "/static/js/mobile-ui.js"}}"></script>
 <script {{if eq .Nav "home"}}defer{{end}} src="/static/js/sticky-bg.js?v={{assetVer "/static/js/sticky-bg.js"}}"></script>

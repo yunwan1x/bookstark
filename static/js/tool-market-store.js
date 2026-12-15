@@ -1,7 +1,13 @@
 (function () {
   'use strict';
   const workspace=document.body.dataset.marketWorkspace||'guest';
-  const authenticated=workspace!=='guest';
+  const member=/^member-([1-9]\d*)$/.exec(workspace)?.[1];
+  const authenticated=!!member;
+  const ownerHeaders={'X-BookStark-Offline-Member':member,'X-BookStark-Offline-Policy':'reject'};
+  // Legacy file_op records can contain plaintext credentials. Keep them in
+  // quarantine: never count, restore, export, migrate, or replay those records.
+  const safeWrite=item=>item?.kind==='data'||item?.kind==='file_put';
+  const sameInstall=(item,revision,instance)=>!!revision&&!!instance&&item?.revision===revision&&item.instance===instance;
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('bookstark-market-'+workspace):null;
   const DB_NAME='bookstark-tool-offline-v1',DB_VERSION=1;
   const usagePrefix='bookstark:tool-usage:'+workspace+':';
@@ -109,14 +115,15 @@
   }
 
   function idbDelete(storeName,key){
-    return openDB().then(db=>!db?undefined:new Promise(resolve=>{
-      try{
+    return openDB().then(db=>{
+      if(!db){if(storeName==='queue')throw Error('offline_storage_unavailable');return;}
+      return new Promise((resolve,reject)=>{
         const tx=db.transaction(storeName,'readwrite');
-        tx.objectStore(storeName).delete(key);
         tx.oncomplete=()=>resolve();
-        tx.onerror=()=>resolve();
-      }catch(_){resolve();}
-    }));
+        tx.onabort=()=>reject(tx.error||Error('offline_delete_failed'));
+        tx.objectStore(storeName).delete(key);
+      });
+    });
   }
 
   function idbGetAll(storeName){
@@ -129,19 +136,36 @@
     }));
   }
 
-  function idbAdd(storeName,value){
-    return openDB().then(db=>!db?undefined:new Promise(resolve=>{
-      try{
-        const tx=db.transaction(storeName,'readwrite');
-        tx.objectStore(storeName).add(value);
-        tx.oncomplete=()=>resolve();
-        tx.onerror=()=>resolve();
-      }catch(_){resolve();}
-    }));
+  // Queue and its materialized data/file commit together. A failed transaction
+  // must not emit a success event or expose a detached speculative value.
+  async function commitToolOp(item){
+    if(!safeWrite(item)||!authenticated||!item.revision||!item.instance)throw Error('invalid_installation');
+    const db=await openDB();
+    if(!db)throw Error('offline_storage_unavailable');
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(['runtimes','resources','queue'],'readwrite');
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error||Error('offline_write_failed'));
+      const value=Object.assign({workspace,ts:Date.now()},item);
+      tx.objectStore('queue').add(value);
+      if(item.kind==='data'){
+        const store=tx.objectStore('runtimes'),read=store.get(runtimeKey(item.toolId));
+        read.onsuccess=()=>{
+          const rec=read.result;
+          if(!sameInstall(rec?.data,item.revision,item.instance))return;
+          rec.data.values=applyValueOp(rec.data.values,item.op,item.key,item.value);
+          rec.updatedAt=Date.now();
+          store.put(rec);
+        };
+      }else if(item.kind==='file_put'){
+        tx.objectStore('resources').put({key:resourceKey(item.toolId,item.revision,item.instance,'file',item.name),workspace,revision:item.revision,instance:item.instance,toolId:item.toolId,kind:'file',name:item.name,value:item.content,updatedAt:Date.now()});
+      }
+    });
   }
 
   const runtimeKey=id=>workspace+':'+String(id);
-  const resourceKey=(id,kind,name)=>workspace+':'+String(id)+':'+kind+':'+String(name||'');
+  // Older unscoped resources cannot prove their revision and are never reused.
+  const resourceKey=(id,revision,instance,kind,name)=>JSON.stringify([workspace,String(id),revision,instance,kind,String(name||'')]);
 
   const installProgressType='application/x-ndjson';
 
@@ -171,8 +195,8 @@
     if(navigator.onLine===false)throw new TypeError('offline');
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),150000);
     try{
-      const options={method,cache:'no-store',signal:controller.signal,headers};
-      if(body!==undefined){options.headers={...headers,'Content-Type':'application/json'};options.body=JSON.stringify(body);}
+      const options={method,cache:'no-store',redirect:'error',signal:controller.signal,headers:{...headers,...ownerHeaders}};
+      if(body!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(body);}
       const response=await fetchWithCurrentCSRF('/api/tool-installs'+path,options);
       if(!response.ok){
         const error=await response.json().catch(()=>({}));
@@ -183,7 +207,9 @@
       if(onProgress&&response.headers.get('Content-Type')?.split(';')[0]===installProgressType){
         return await readInstallProgress(response,onProgress);
       }
-      return await response.json();
+      const data=await response.json();
+      if(method!=='GET'&&(response.status!==200||data?.ok!==true))throw Error('write_not_confirmed');
+      return data;
     }finally{clearTimeout(timer);}
   }
 
@@ -195,17 +221,18 @@
     return next;
   }
 
-  async function updateCachedRuntimeValues(id,op,key,value){
+  async function updateCachedRuntimeValues(id,revision,instance,op,key,value){
     const rec=await idbGet('runtimes',runtimeKey(id));
-    if(!rec||!rec.data)return;
+    if(!sameInstall(rec?.data,revision,instance))return;
     rec.data.values=applyValueOp(rec.data.values,op,key,value);
     rec.updatedAt=Date.now();
     await idbPut('runtimes',rec);
   }
 
-  async function pendingCount(toolId){
+  async function pendingCount(toolId,revision,instance){
     const all=await idbGetAll('queue');
-    return all.filter(item=>item.workspace===workspace&&(toolId==null||String(item.toolId)===String(toolId))).length;
+    return all.filter(item=>safeWrite(item)&&item.workspace===workspace&&(toolId==null||String(item.toolId)===String(toolId))&&
+      (revision==null||sameInstall(item,revision,instance))).length;
   }
 
   function notifyOfflineQueue(toolId,count,synced){
@@ -213,16 +240,17 @@
   }
 
   async function enqueueOp(item){
-    await idbAdd('queue',Object.assign({workspace,ts:Date.now()},item));
+    await commitToolOp(item);
     const count=await pendingCount(item.toolId);
     notifyOfflineQueue(item.toolId,count,0);
     return count;
   }
 
   async function sendFileDirect(id,revision,instance,method,name,content){
+    if(!authenticated)throw Error('login');
     if(navigator.onLine===false)throw new TypeError('offline');
     const url='/api/tool-installs/'+id+'/files/'+name.split('/').map(encodeURIComponent).join('/');
-    const options={method,cache:'no-store',headers:{'X-Tool-Revision':revision,'X-Tool-Instance':instance}};
+    const options={method,cache:'no-store',redirect:'error',headers:{...ownerHeaders,'X-Tool-Revision':revision,'X-Tool-Instance':instance}};
     if(method==='PUT'){options.headers['Content-Type']='application/octet-stream';options.body=content;}
     const response=await fetchWithCurrentCSRF(url,options);
     if(!response.ok){
@@ -231,18 +259,21 @@
       err.httpStatus=response.status;
       throw err;
     }
-    return method==='GET'?response.arrayBuffer():undefined;
+    if(method==='GET')return response.arrayBuffer();
+    if(response.status!==200||(await response.json())?.ok!==true)throw Error('write_not_confirmed');
   }
 
   async function sendFileOpDirect(id,revision,instance,operation){
+    if(!authenticated)throw Error('login');
     if(navigator.onLine===false)throw new TypeError('offline');
-    const response=await fetchWithCurrentCSRF('/api/tool-installs/'+id+'/files',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Tool-Revision':revision,'X-Tool-Instance':instance},body:JSON.stringify(operation)});
+    const response=await fetchWithCurrentCSRF('/api/tool-installs/'+id+'/files',{method:'POST',cache:'no-store',redirect:'error',headers:{...ownerHeaders,'Content-Type':'application/json','X-Tool-Revision':revision,'X-Tool-Instance':instance},body:JSON.stringify(operation)});
     const data=await response.json().catch(()=>({}));
     if(!response.ok){
       const err=Error(data.error||'storage');
       err.httpStatus=response.status;
       throw err;
     }
+    if(response.status!==200||!Object.prototype.hasOwnProperty.call(data,'result'))throw Error('write_not_confirmed');
     return data.result;
   }
 
@@ -252,43 +283,33 @@
     let synced=0;
     const all=await idbGetAll('queue');
     const items=all
-      .filter(item=>item.workspace===workspace&&(targetToolId==null||String(item.toolId)===String(targetToolId)))
+      .filter(item=>safeWrite(item)&&item.workspace===workspace&&(targetToolId==null||String(item.toolId)===String(targetToolId)))
       .sort((a,b)=>a.seq-b.seq);
     if(!items.length)return 0;
 
-    const latestMeta=new Map();
-    async function resolveTarget(item){
-      if(latestMeta.has(item.toolId))return latestMeta.get(item.toolId);
-      let rev=item.revision,inst=item.instance;
-      try{
-        const live=await request('/'+item.toolId);
-        if(live&&live.revision&&live.instance){rev=live.revision;inst=live.instance;}
-      }catch(_){}
-      const pair={revision:rev,instance:inst};
-      latestMeta.set(item.toolId,pair);
-      return pair;
-    }
-
+    const installed=new Map();
     for(const item of items){
       try{
-        const target=await resolveTarget(item);
+        // Keep unidentifiable and superseded rows quarantined, including when
+        // the current install uses the same numeric tool ID.
+        if(!item.revision||!item.instance||!Number.isSafeInteger(item.toolId)||!item.toolId)continue;
+        if(!installed.has(item.toolId)){
+          try{installed.set(item.toolId,await request('/'+item.toolId));}
+          catch(err){if(err.httpStatus===404)installed.set(item.toolId,null);else throw err;}
+        }
+        const current=installed.get(item.toolId);
+        if(current?.id!==item.toolId||!sameInstall(current,item.revision,item.instance))continue;
+        const target=item;
         if(item.kind==='data'){
           await request('/'+item.toolId+'/data','POST',{revision:target.revision,instance:target.instance,op:item.op,key:item.key,value:item.value});
         }else if(item.kind==='file_put'){
           await sendFileDirect(item.toolId,target.revision,target.instance,'PUT',item.name,item.content);
-        }else if(item.kind==='file_op'){
-          await sendFileOpDirect(item.toolId,target.revision,target.instance,item.operation);
-        }
+        }else continue;
         await idbDelete('queue',item.seq);
         synced++;
       }catch(err){
-        if(isNetworkFailure(err))break;
-        // Drop permanent 4xx errors (except 401/409 which may recover after re-auth/reload)
-        if(err.httpStatus&&err.httpStatus>=400&&err.httpStatus<500&&err.httpStatus!==401&&err.httpStatus!==409){
-          await idbDelete('queue',item.seq);
-        }else{
-          break;
-        }
+        // Retain rejected/conflicting writes as well as retryable 408/429/5xx.
+        break;
       }
     }
     if(synced>0){
@@ -308,11 +329,11 @@
     return flushPromise;
   }
 
-  async function applyPendingDataOps(id,values){
+  async function applyPendingDataOps(id,values,revision,instance){
     let next=Object.assign(Object.create(null),values||{});
     const allQ=await idbGetAll('queue');
     allQ
-      .filter(q=>q.workspace===workspace&&String(q.toolId)===String(id)&&q.kind==='data')
+      .filter(q=>q.workspace===workspace&&String(q.toolId)===String(id)&&q.kind==='data'&&sameInstall(q,revision,instance))
       .sort((a,b)=>a.seq-b.seq)
       .forEach(q=>{next=applyValueOp(next,q.op,q.key,q.value);});
     return next;
@@ -322,7 +343,7 @@
     return String(name||'').replace(/^\/+|\/+$/g,'');
   }
 
-  async function syncCachedFileWrite(id,name,size){
+  async function syncCachedFileWrite(id,revision,instance,name,size){
     const clean=normalizeRelPath(name);
     if(!clean)return;
     const nowIso=new Date().toISOString();
@@ -330,33 +351,33 @@
     const baseName=parts[parts.length-1];
     const parentDir=parts.slice(0,-1).join('/');
     const fileInfo={name:baseName,path:clean,is_directory:false,size:Number(size||0),mime_type:'application/octet-stream',modified:nowIso};
-    await idbPut('resources',{key:resourceKey(id,'exists',clean),workspace,toolId:Number(id),kind:'exists',name:clean,value:true,updatedAt:Date.now()});
-    await idbPut('resources',{key:resourceKey(id,'stat',clean),workspace,toolId:Number(id),kind:'stat',name:clean,value:fileInfo,updatedAt:Date.now()});
+    await idbPut('resources',{key:resourceKey(id,revision,instance,'exists',clean),workspace,revision,instance,toolId:Number(id),kind:'exists',name:clean,value:true,updatedAt:Date.now()});
+    await idbPut('resources',{key:resourceKey(id,revision,instance,'stat',clean),workspace,revision,instance,toolId:Number(id),kind:'stat',name:clean,value:fileInfo,updatedAt:Date.now()});
     // Mark ancestor directories as existing and keep cached directory listings coherent
     let dirPrefix='';
     for(let i=0;i<parts.length-1;i++){
       const prevDir=dirPrefix;
       dirPrefix=dirPrefix?dirPrefix+'/'+parts[i]:parts[i];
-      await idbPut('resources',{key:resourceKey(id,'exists',dirPrefix),workspace,toolId:Number(id),kind:'exists',name:dirPrefix,value:true,updatedAt:Date.now()});
-      const cachedParentList=await idbGet('resources',resourceKey(id,'list',prevDir));
+      await idbPut('resources',{key:resourceKey(id,revision,instance,'exists',dirPrefix),workspace,revision,instance,toolId:Number(id),kind:'exists',name:dirPrefix,value:true,updatedAt:Date.now()});
+      const cachedParentList=await idbGet('resources',resourceKey(id,revision,instance,'list',prevDir));
       if(cachedParentList&&Array.isArray(cachedParentList.value)){
         const filtered=cachedParentList.value.filter(entry=>entry&&entry.path!==dirPrefix);
         filtered.push({name:parts[i],path:dirPrefix,is_directory:true,size:0,modified:nowIso});
-        await idbPut('resources',{key:resourceKey(id,'list',prevDir),workspace,toolId:Number(id),kind:'list',name:prevDir,value:filtered,updatedAt:Date.now()});
+        await idbPut('resources',{key:resourceKey(id,revision,instance,'list',prevDir),workspace,revision,instance,toolId:Number(id),kind:'list',name:prevDir,value:filtered,updatedAt:Date.now()});
       }
     }
-    const cachedList=await idbGet('resources',resourceKey(id,'list',parentDir));
+    const cachedList=await idbGet('resources',resourceKey(id,revision,instance,'list',parentDir));
     if(cachedList&&Array.isArray(cachedList.value)){
       const filtered=cachedList.value.filter(entry=>entry&&entry.path!==clean);
       filtered.push(fileInfo);
-      await idbPut('resources',{key:resourceKey(id,'list',parentDir),workspace,toolId:Number(id),kind:'list',name:parentDir,value:filtered,updatedAt:Date.now()});
+      await idbPut('resources',{key:resourceKey(id,revision,instance,'list',parentDir),workspace,revision,instance,toolId:Number(id),kind:'list',name:parentDir,value:filtered,updatedAt:Date.now()});
     }
   }
 
-  async function invalidateToolFileMeta(id){
+  async function invalidateToolFileMeta(id,revision,instance){
     const all=await idbGetAll('resources');
     for(const item of all){
-      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)&&item.kind!=='secret'){
+      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)&&item.kind!=='secret'){
         await idbDelete('resources',item.key);
       }
     }
@@ -409,13 +430,13 @@
       }
       data.content=data.content??'';
       // Preserve any still-unsynced local data ops if flushOfflineQueue could not drain them.
-      data.values=await applyPendingDataOps(id,data.values);
+      data.values=await applyPendingDataOps(id,data.values,data.revision,data.instance);
       await idbPut('runtimes',{key:runtimeKey(id),workspace,toolId:Number(id),data,updatedAt:Date.now()});
       return data;
     }catch(err){
       if(!isNetworkFailure(err))throw err;
       if(cached){
-        const copy=Object.assign({},cached,{_offline:true,values:await applyPendingDataOps(id,cached.values)});
+        const copy=Object.assign({},cached,{_offline:true,values:await applyPendingDataOps(id,cached.values,cached.revision,cached.instance)});
         return copy;
       }
       throw err;
@@ -431,16 +452,17 @@
 
   async function remove(id,revision,instance,keep_data=false){
     await request('/'+id,'DELETE',{revision,instance,keep_data});
-    await idbDelete('runtimes',runtimeKey(id));
+    const cached=await idbGet('runtimes',runtimeKey(id));
+    if(sameInstall(cached?.data,revision,instance))await idbDelete('runtimes',runtimeKey(id));
     const resources=await idbGetAll('resources');
     for(const item of resources){
-      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)){
+      if(item&&item.kind!=='secret'&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)){
         await idbDelete('resources',item.key);
       }
     }
     const queue=await idbGetAll('queue');
     for(const item of queue){
-      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)){
+      if(safeWrite(item)&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)){
         await idbDelete('queue',item.seq);
       }
     }
@@ -458,7 +480,7 @@
         }).map(req=>cache.delete(req)));
       }catch(_){}
     }
-    notifyOfflineQueue(id,0,0);
+    notifyOfflineQueue(id,await pendingCount(id),0);
     announce();
   }
 
@@ -474,11 +496,10 @@
   async function writeData(id,revision,instance,op,key,value){
     try{
       const res=await request('/'+id+'/data','POST',{revision,instance,op,key,value});
-      await updateCachedRuntimeValues(id,op,key,value);
+      await updateCachedRuntimeValues(id,revision,instance,op,key,value);
       return res;
     }catch(err){
       if(!isNetworkFailure(err))throw err;
-      await updateCachedRuntimeValues(id,op,key,value);
       await enqueueOp({toolId:Number(id),kind:'data',revision,instance,op,key,value});
       return {offlineQueued:true};
     }
@@ -490,20 +511,20 @@
 
   async function clearData(id,revision,instance){
     const res=await request('/'+id+'/data','DELETE',{revision,instance});
-    await updateCachedRuntimeValues(id,'clear');
+    await updateCachedRuntimeValues(id,revision,instance,'clear');
     const resources=await idbGetAll('resources');
     for(const item of resources){
-      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)){
+      if(item&&item.kind!=='secret'&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)){
         await idbDelete('resources',item.key);
       }
     }
     const queue=await idbGetAll('queue');
     for(const item of queue){
-      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)){
+      if(safeWrite(item)&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)){
         await idbDelete('queue',item.seq);
       }
     }
-    notifyOfflineQueue(id,0,0);
+    notifyOfflineQueue(id,await pendingCount(id),0);
     return res;
   }
 
@@ -511,24 +532,23 @@
     try{
       const result=await sendFileDirect(id,revision,instance,method,name,content);
       if(method==='GET'&&result instanceof ArrayBuffer){
-        await idbPut('resources',{key:resourceKey(id,'file',name),workspace,toolId:Number(id),kind:'file',name,value:result.slice(0),updatedAt:Date.now()});
+        await idbPut('resources',{key:resourceKey(id,revision,instance,'file',name),workspace,revision,instance,toolId:Number(id),kind:'file',name,value:result.slice(0),updatedAt:Date.now()});
       }else if(method==='PUT'&&content instanceof ArrayBuffer){
-        await idbPut('resources',{key:resourceKey(id,'file',name),workspace,toolId:Number(id),kind:'file',name,value:content.slice(0),updatedAt:Date.now()});
-        await syncCachedFileWrite(id,name,content.byteLength);
+        await idbPut('resources',{key:resourceKey(id,revision,instance,'file',name),workspace,revision,instance,toolId:Number(id),kind:'file',name,value:content.slice(0),updatedAt:Date.now()});
+        await syncCachedFileWrite(id,revision,instance,name,content.byteLength);
       }
       return result;
     }catch(err){
       if(!isNetworkFailure(err))throw err;
       if(method==='GET'){
-        const cached=await idbGet('resources',resourceKey(id,'file',name));
+        const cached=await idbGet('resources',resourceKey(id,revision,instance,'file',name));
         if(cached&&cached.value instanceof ArrayBuffer)return cached.value.slice(0);
         throw Object.assign(Error('offline_unavailable'),{code:'offline_unavailable'});
       }
       if(method==='PUT'){
         const copy=content instanceof ArrayBuffer?content.slice(0):new ArrayBuffer(0);
-        await idbPut('resources',{key:resourceKey(id,'file',name),workspace,toolId:Number(id),kind:'file',name,value:copy,updatedAt:Date.now()});
-        await syncCachedFileWrite(id,name,copy.byteLength);
         await enqueueOp({toolId:Number(id),kind:'file_put',revision,instance,name,content:copy});
+        await syncCachedFileWrite(id,revision,instance,name,copy.byteLength);
         return {offlineQueued:true};
       }
       throw err;
@@ -537,45 +557,36 @@
 
   async function fileOperation(id,revision,instance,operation){
     const op=operation&&operation.op,name=normalizeRelPath(operation&&operation.path||'');
+    if(op==='secret_get'||op==='secret_set'||op==='secret_remove'){
+      // Secrets are handled by the authenticated server only. Never turn a
+      // disconnected or uncertain request into a plaintext browser write.
+      try{return await sendFileOpDirect(id,revision,instance,operation);}
+      catch(error){
+        if(isNetworkFailure(error)||error.name==='AbortError'){
+          throw Object.assign(Error('secret_online_required'),{code:'secret_online_required'});
+        }
+        throw error;
+      }
+    }
     try{
       const result=await sendFileOpDirect(id,revision,instance,operation);
-      if(op==='secret_get'){
-        await idbPut('resources',{key:resourceKey(id,'secret',name),workspace,toolId:Number(id),kind:'secret',name,value:result??null,updatedAt:Date.now()});
-      }else if(op==='secret_set'){
-        await idbPut('resources',{key:resourceKey(id,'secret',name),workspace,toolId:Number(id),kind:'secret',name,value:operation.value,updatedAt:Date.now()});
-      }else if(op==='secret_remove'){
-        await idbDelete('resources',resourceKey(id,'secret',name));
-      }else if(op==='list'||op==='exists'||op==='stat'){
-        await idbPut('resources',{key:resourceKey(id,op,name),workspace,toolId:Number(id),kind:op,name,value:result,updatedAt:Date.now()});
+      if(op==='list'||op==='exists'||op==='stat'){
+        await idbPut('resources',{key:resourceKey(id,revision,instance,op,name),workspace,revision,instance,toolId:Number(id),kind:op,name,value:result,updatedAt:Date.now()});
       }else if(op==='remove'||op==='rename'||op==='move'||op==='copy'||op==='mkdir'){
-        await invalidateToolFileMeta(id);
+        await invalidateToolFileMeta(id,revision,instance);
       }
       return result;
     }catch(err){
       if(!isNetworkFailure(err))throw err;
-      if(op==='secret_get'){
-        const cached=await idbGet('resources',resourceKey(id,'secret',name));
-        return cached?cached.value:null;
-      }
-      if(op==='secret_set'){
-        await idbPut('resources',{key:resourceKey(id,'secret',name),workspace,toolId:Number(id),kind:'secret',name,value:operation.value,updatedAt:Date.now()});
-        await enqueueOp({toolId:Number(id),kind:'file_op',revision,instance,operation});
-        return true;
-      }
-      if(op==='secret_remove'){
-        await idbDelete('resources',resourceKey(id,'secret',name));
-        await enqueueOp({toolId:Number(id),kind:'file_op',revision,instance,operation});
-        return true;
-      }
       if(op==='list'){
-        const cached=await idbGet('resources',resourceKey(id,'list',name));
+        const cached=await idbGet('resources',resourceKey(id,revision,instance,'list',name));
         if(cached&&Array.isArray(cached.value))return cached.value;
         // Synthesize directory entries from locally cached/written files if list wasn't primed online
         const allRes=await idbGetAll('resources');
         const seen=new Map();
         const prefix=name?name+'/':'';
         for(const item of allRes){
-          if(!item||item.workspace!==workspace||String(item.toolId)!==String(id)||item.kind!=='file')continue;
+          if(!item||item.workspace!==workspace||String(item.toolId)!==String(id)||item.kind!=='file'||!sameInstall(item,revision,instance))continue;
           const rel=normalizeRelPath(item.name);
           if(!rel||(prefix&&!rel.startsWith(prefix)))continue;
           const rest=rel.slice(prefix.length);
@@ -591,7 +602,7 @@
         return Array.from(seen.values());
       }
       if(op==='exists'||op==='stat'){
-        const cached=await idbGet('resources',resourceKey(id,op,name));
+        const cached=await idbGet('resources',resourceKey(id,revision,instance,op,name));
         if(cached)return cached.value;
         return op==='exists'?false:null;
       }
@@ -683,34 +694,15 @@
     }catch(_){}
   }
 
-  function clearOfflineData(){
-    closeDB();
-    try{
-      if(typeof BroadcastChannel==='function'){
-        const ch=new BroadcastChannel('bookstark-idb-close');
-        ch.postMessage({db:DB_NAME});
-        ch.close();
+  async function clearOfflineData(){
+    // Explicit cache maintenance, not deletion of pending or quarantined work.
+    if(!authenticated)return;
+    await idbDelete('lists',workspace);
+    for(const store of ['runtimes','resources']){
+      for(const item of await idbGetAll(store)){
+        if(item.workspace===workspace&&item.kind!=='secret')await idbDelete(store,item.key);
       }
-    }catch(_){}
-    return new Promise(resolve=>{
-      let attempts=0;
-      function run(){
-        attempts++;
-        let settled=false;
-        const timer=setTimeout(()=>{if(!settled){settled=true;resolve();}},1500);
-        const done=()=>{if(settled)return;settled=true;clearTimeout(timer);resolve();};
-        try{
-          const req=indexedDB.deleteDatabase(DB_NAME);
-          req.onsuccess=done;
-          req.onerror=done;
-          req.onblocked=()=>{
-            if(attempts<2){clearTimeout(timer);settled=true;setTimeout(run,250);}
-            else done();
-          };
-        }catch(_){done();}
-      }
-      run();
-    });
+    }
   }
 
   window.addEventListener('online',()=>{

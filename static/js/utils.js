@@ -290,6 +290,8 @@ function fetchWithCurrentCSRF(url, options) {
         /^Token /i.test(headers.get('Authorization') || '') || options.credentials === 'omit') {
         return fetch(url, options);
     }
+    const identity = document.querySelector?.('script[data-member][src^="/static/js/local-first.js"]')?.dataset.member;
+    if (identity && !headers.has('X-BookStark-Offline-Member')) headers.set('X-BookStark-Offline-Member',identity);
     function send() {
         headers.set('X-CSRF-Token', readCSRFCookie());
         return fetch(url, Object.assign({}, options, { headers: headers }));
@@ -389,8 +391,8 @@ function csrfFetch(url, options) {
           return window.BSOfflineQueue.addToQueue(url, method, headers, options.body || null).then(function() {
             window.BSOfflineQueue.showOfflineToast('网络不可用，操作已保存，恢复后将自动提交');
             window.BSOfflineQueue.registerSync();
-            // Return a fake ok response so callers don't crash
-            return new Response(JSON.stringify({code: 0, offlineQueued: true, message: '操作已保存到离线队列'}), {
+            // Local acceptance is not server success.
+            return new Response(JSON.stringify({code: 202, offlineQueued: true, message: '操作已保存到离线队列'}), {
               status: 202,
               headers: { 'Content-Type': 'application/json', 'X-Offline-Queued': 'true' }
             });

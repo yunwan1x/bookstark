@@ -14,6 +14,74 @@
         taskMap: {}
     };
     var taskQuickComposer = null;
+    var replica, retired = false, quickBusy = false, detailRequest;
+    var extras = new Map();
+    function veil(covered) {
+        for (var node of [root, $('taskComposeOverlay')]) {
+            if (node) node.style.visibility = covered ? 'hidden' : '';
+        }
+    }
+    function lock() {
+        retired = true;
+        veil(true);
+        detailRequest?.abort();
+        extras.clear();
+        state.tasks = [];
+        state.taskMap = {};
+        closeComposeModal();
+        clearQuickCreate();
+        clearModalCreate();
+        if ($('taskList')) $('taskList').replaceChildren();
+        if ($('taskKeyword')) $('taskKeyword').value = '';
+        if ($('taskQuickPreview')) $('taskQuickPreview').replaceChildren();
+        if ($('taskModalPreview')) $('taskModalPreview').replaceChildren();
+    }
+    function matches(task) {
+        if (state.selectedDate && String(task.modify_time).slice(0,10) !== state.selectedDate) return false;
+        return taskMatchesCurrentView(task, true);
+    }
+    function paint(snapshot) {
+        if (retired || !snapshot) return;
+        // The IDB cursor is authoritative for eligible records. Online-only
+        // child counts and topic tasks never become offline task bodies.
+        var rows = snapshot.rows.filter(matches).map(function(row) {
+            var extra = extras.get(row.task_id);
+            return Object.assign({child_total:extra?.child_total,child_done:extra?.child_done},row);
+        });
+        extras.forEach(function(row) { if (row.topic_id && matches(row)) rows.push(row); });
+        rows.sort(function(a,b) {
+            return Number(a.done) - Number(b.done) ||
+                (a.due_date || '9999-99-99').localeCompare(b.due_date || '9999-99-99') ||
+                Date.parse(b.modify_time) - Date.parse(a.modify_time);
+        });
+        state.taskMap = {};
+        state.tasks = rows.slice(0,100);
+        renderTasks();
+        renderFilterChips();
+        if (!state.tasks.length && !snapshot.prepared) $('taskList').textContent = '待办尚未全部载入';
+    }
+    function onlineDetails() {
+        detailRequest?.abort();
+        if (window.navigator?.onLine === false || document.body?.hasAttribute('data-notes-shell')) return;
+        var controller = detailRequest = new AbortController();
+        apiJSON(taskURL(0), {method:'GET',signal:controller.signal}).then(async function(result) {
+            await replica.verify();
+            if (controller !== detailRequest || retired || !replica.data || !Array.isArray(result.data)) return;
+            var details = new Map();
+            result.data.forEach(function(row) {
+                if (row.member_id !== replica.member || row.parent_id || !(row.task_id > 0)) return;
+                if (row.topic_id || row.child_total) details.set(row.task_id,row);
+            });
+            if (details.size || extras.size) { extras = details; paint(replica.data); }
+        }).catch(function() {}); // The primary list and the editor are already live.
+    }
+    function saveLocal(input, task) {
+        return replica.change(input, task).catch(function(err) {
+            throw Error(err.message === 'task-content' ? '待办内容应为 1 到 1000 个字符。' :
+                err.message === 'task-date' ? '请选择有效截止日。' :
+                '本次修改未确认，请核对当前待办。');
+        });
+    }
     var taskModalComposer = null;
 
     function $(id) { return document.getElementById(id); }
@@ -33,9 +101,13 @@
         return msg;
     }
     function apiJSON(url, options) {
-        return csrfFetch(url, options || {}).then(function(resp) {
-            return resp.json().then(function(data) {
-                if (!resp.ok || !data || data.code !== 0) throw new Error((data && data.message) || tr('task.request_failed', '请求失败'));
+        if (retired) return Promise.reject(Error('账号已切换'));
+        options = Object.assign({},options,{offlinePolicy:'reject'});
+        if (replica) options.headers = Object.assign({},options.headers,{'X-BookStark-Offline-Member':String(replica.member)});
+        return csrfFetch(url, options).then(function(resp) {
+            return resp.json().then(async function(data) {
+                if (replica) await replica.verify();
+                if (retired || resp.status === 202 || data?.offlineQueued || !resp.ok || !data || data.code !== 0) throw new Error((data && data.message) || tr('task.request_failed', '请求失败'));
                 return data;
             });
         });
@@ -91,6 +163,7 @@
         return loadTasks().then(refreshSharedCalendar);
     }
     function refreshSharedCalendar() {
+        if (replica || retired) return Promise.resolve();
         if (window.notesApp && typeof window.notesApp.loadCalendarData === 'function') {
             return window.notesApp.loadCalendarData();
         }
@@ -98,6 +171,12 @@
     }
     function loadTasks() {
         state.keyword = $('taskKeyword') ? $('taskKeyword').value.trim() : '';
+        if (retired || (!replica && window.BookStarkOfflineItems?.page)) return Promise.resolve();
+        if (replica) {
+            paint(replica.data);
+            onlineDetails();
+            return Promise.resolve();
+        }
         return apiJSON(taskURL(0), { method: 'GET' }).then(function(data) {
             state.tasks = data.data || [];
             renderTasks();
@@ -150,6 +229,7 @@
             '<div class="task-meta">' +
                 renderDuePill(task) +
                 renderStatusPill(task, doneLabel, openLabel) +
+                (task.blocked ? '<span class="task-pill">需核对</span>' : '') +
                 childSummary +
             '</div>' +
             '<div class="task-children" id="taskChildren-' + task.task_id + '" hidden></div>' +
@@ -179,10 +259,10 @@
         return '<span class="task-pill">' + esc(openLabel) + '</span>';
     }
     function renderDuePill(task) {
-        if (!task || !task.due_date) return '';
+        if (!task || (!task.due_date && !task.localBase)) return '';
         var label = tr('task.action.set_due', '设置到期时间');
         return '<button type="button" class="task-pill task-due-pill' + (isOverdue(task) ? ' overdue' : '') + '" data-action="edit-due" title="' + esc(label) + '" aria-label="' + esc(label) + '">' +
-            '<i class="fa-regular fa-calendar"></i> ' + esc(task.due_date) +
+            '<i class="fa-regular fa-calendar"></i> ' + esc(task.due_date || label) +
         '</button>';
     }
     function renderChildren(parent, children) {
@@ -197,14 +277,14 @@
         }).join('') : '<div class="tasks-empty child-empty">' + esc(tr('task.empty.children', '暂无子待办')) + '</div>';
         host.innerHTML = rows;
     }
-    function taskMatchesCurrentView(task) {
+    function taskMatchesCurrentView(task, checkDateSeparately) {
         if (!task || Number(task.parent_id || 0) !== 0) return false;
         if (state.doneFilter === 'open' && task.done) return false;
         if (state.doneFilter === 'done' && !task.done) return false;
         if (state.dueFilter === 'overdue' && !(task.due_date && task.due_date <= todayISO())) return false;
         if (state.dueFilter === 'upcoming' && !isDueAfterToday(task)) return false;
         if (state.keyword && String(task.content || '').toLowerCase().indexOf(state.keyword.toLowerCase()) === -1) return false;
-        if (state.selectedDate && state.selectedDate !== todayISO()) return false;
+        if (!checkDateSeparately && state.selectedDate && state.selectedDate !== todayISO()) return false;
         return true;
     }
     function normalizeTask(task) {
@@ -409,6 +489,7 @@
             toast(tr('task.error.empty', '请输入待办内容'), 'warning');
             return Promise.resolve();
         }
+        if (replica && !parentID) return saveLocal({kind:'create',content:content,due_date:dueDate,done:false});
         return apiJSON('/api/tasks', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -426,11 +507,14 @@
     function fetchTask(id) {
         var cached = findTask(id);
         if (cached) return Promise.resolve(cached);
+        if (retired || !(Number(id) > 0) || (replica && window.navigator?.onLine === false)) return Promise.resolve(null);
         return apiJSON('/api/tasks/' + encodeURIComponent(id), { method: 'GET' }).then(function(data) {
             return data && data.data ? normalizeTask(data.data) : null;
         });
     }
     function toggleDone(task) {
+        if (task.localBase) return saveLocal({kind:'set_done',done:!task.done},task)
+            .catch(function(err) { if (!retired) toast(err.message, 'error'); });
         return apiJSON('/api/tasks/' + task.task_id + '/done', {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -443,6 +527,7 @@
         }).catch(function(err) { toast(err.message, 'error'); });
     }
     function updateTaskDueDate(task, dueDate) {
+        if (task.localBase) return saveLocal({kind:'due_date',due_date:dueDate},task);
         dueDate = normalizeDueDate(dueDate);
         return apiJSON('/api/tasks/' + task.task_id, {
             method: 'PUT',
@@ -541,6 +626,7 @@
                 lockKey: 'task-delete:' + task.task_id
             }).then(function() {
                 removeTaskLocally(task);
+                if (replica) replica.sync().catch(function() {});
                 toast(tr('task.toast.deleted', '待办已删除'), 'success');
                 return refreshSharedCalendar();
             }).catch(function(err) { toast(err.message, 'error'); });
@@ -566,14 +652,20 @@
         var id = row ? Number(row.getAttribute('data-task-id')) : 0;
         var action = btn.getAttribute('data-action');
         fetchTask(id).then(function(task) {
-            if (!task) return;
+            if (!task || retired) return;
+            if (task.blocked) { toast('这条待办有冲突，请先核对。','warning'); return; }
+            if (task.localBase && ['children','add-child','delete'].includes(action) &&
+                (task.pending || task.task_id <= 0 || window.navigator?.onLine === false)) {
+                toast('此操作需联网且待办已同步。','warning');
+                return;
+            }
             if (action === 'toggle-done') toggleDone(task);
             if (action === 'children') toggleChildren(task);
             if (action === 'add-child') openTaskSheet(null, { parent_id: task.task_id });
             if (action === 'edit-due') openDueDatePicker(task, btn);
             if (action === 'edit') openTaskSheet(task);
             if (action === 'delete') deleteTask(task);
-        });
+        }).catch(function(err) { if (!retired) toast(err.message,'error'); });
     }
     function uploadTaskImage(file, composer) {
         if (window.notesApp && typeof window.notesApp.uploadImageFile === 'function') {
@@ -585,12 +677,12 @@
     function renderMarkdown(text) {
         text = String(text || '').trim();
         if (!text) return '';
-        return typeof marked !== 'undefined' ? marked.parse(text) : esc(text);
+        return window.marked && window.sanitizeRenderedHTML ? window.sanitizeRenderedHTML(window.marked.parse(text)) : esc(text);
     }
     function renderMarkdownContent(text) {
         text = String(text || '');
         if (!text) return '';
-        return typeof marked !== 'undefined' ? marked.parse(text) : esc(text);
+        return window.marked && window.sanitizeRenderedHTML ? window.sanitizeRenderedHTML(window.marked.parse(text)) : esc(text);
     }
     function setPreviewState(host, preview, btn, composer, active) {
         if (!host || !preview || !btn) return;
@@ -773,15 +865,21 @@
     }
     function quickCreate(e) {
         e.preventDefault();
+        if (quickBusy || retired) return;
         var content = getQuickContent();
         var dueDate = normalizeDueDate($('taskQuickDueDate') ? $('taskQuickDueDate').value : '');
         if ($('taskQuickDueDate')) $('taskQuickDueDate').value = dueDate;
-        createTask(content, dueDate, 0).then(function(task) {
-            if (!task) return;
-            handleCreatedTask(task);
-            clearQuickCreate();
+        quickBusy = true;
+        if ($('taskQuickSubmit')) $('taskQuickSubmit').disabled = true;
+        return createTask(content, dueDate, 0).then(function(task) {
+            if (!task || retired) return;
+            if (!task.localBase) handleCreatedTask(task);
+            if (getQuickContent() === content && $('taskQuickDueDate')?.value === dueDate) clearQuickCreate();
             return refreshSharedCalendar();
-        }).catch(function(err) { toast(err.message, 'error'); });
+        }).catch(function(err) { if (!retired) toast(err.message, 'error'); }).finally(function() {
+            quickBusy = false;
+            if (!retired && $('taskQuickSubmit')) $('taskQuickSubmit').disabled = false;
+        });
     }
     function submitModalTask() {
         var content = getModalContent();
@@ -794,8 +892,14 @@
         }
         var editing = state.editingTask;
         var submitBtn = $('taskModalSubmitBtn');
+        if (retired || submitBtn?.disabled) return;
         if (submitBtn) submitBtn.disabled = true;
-        var request = editing ? apiJSON('/api/tasks/' + editing.task_id, {
+        var fields = [];
+        if (editing?.localBase) {
+            if (content !== editing.content) fields.push({kind:'content',content:content});
+            if (dueDate !== normalizeDueDate(editing.due_date)) fields.push({kind:'due_date',due_date:dueDate});
+        }
+        var request = editing?.localBase ? (fields.length ? saveLocal(fields,editing) : Promise.resolve(editing)) : editing ? apiJSON('/api/tasks/' + editing.task_id, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -806,7 +910,8 @@
             }),
             lockKey: 'task-save:' + editing.task_id
         }) : createTask(content, dueDate, state.modalParentID);
-        request.then(function(task) {
+        return request.then(function(task) {
+            if (retired || task?.localBase) return;
             if (editing) {
                 applyLocalTaskUpdate(mergeTask(editing, {
                     content: content,
@@ -819,6 +924,8 @@
             }
             return refreshSharedCalendar();
         }).then(function() {
+            if (retired || state.editingTask !== editing || getModalContent().trim() !== content ||
+                $('taskModalDueDate')?.value !== dueDate) return;
             clearModalCreate();
             if (state.modalFromQuick) clearQuickCreate();
             closeComposeModal();
@@ -968,9 +1075,23 @@
         if (params.get('task_id')) locateTask(params.get('task_id'));
     }
 
-    document.addEventListener('DOMContentLoaded', function() {
+    async function start() {
+        var shell = document.body?.hasAttribute('data-notes-shell');
+        if (window.BookStarkOfflineItems?.page) {
+            try {
+                replica = await window.BookStarkOfflineItems.page('tasks',{change:paint,lock:lock,veil:veil});
+            } catch (err) {
+                lock(); return;
+            }
+        } else if (shell) { lock(); return; }
+        if (retired) return;
         bind();
         loadAll().then(applyCommand);
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        if (document.body?.hasAttribute('data-notes-shell') && !window.notesApp)
+            window.addEventListener('bs:notes-ready', start, {once:true});
+        else start();
     });
 
     window.BookStarkTasks = {

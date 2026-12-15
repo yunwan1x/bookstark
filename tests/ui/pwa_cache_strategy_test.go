@@ -378,7 +378,7 @@ func TestAdminSystemDoesNotIncludePWAStatusPanel(t *testing.T) {
 			t.Fatalf("admin system should not include PWA panel, found %q", forbidden)
 		}
 	}
-	if !strings.Contains(text, `['members', 'comments', 'settings', 'ai', 'data']`) {
+	if !strings.Contains(text, `['members', 'comments', 'settings', 'news', 'ai', 'data']`) {
 		t.Fatalf("admin system tab list should exclude pwa")
 	}
 }

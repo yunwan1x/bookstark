@@ -40,6 +40,17 @@ def should_precache(rel):
     # Heavy editors (excalidraw/univer/pptist) and webfonts remain on-demand.
     return rel in {
         'static/offline.html',
+        'static/workspace.html',
+        'static/js/offline-markdown-merge.js',
+        'static/js/local-conflict.js',
+        'static/js/local-first.js',
+        'static/js/local-workspace.js',
+        'static/js/offline-task-domain.js',
+        'static/js/offline-bookmark-domain.js',
+        'static/js/offline-resource-store.js',
+        'static/js/offline-items-workspace.js',
+        'static/js/offline-bookmarks-workspace.js',
+        'static/js/offline-items-prepare.js',
         'static/icon-192.png',
         'static/icon-512.png',
         'static/css/tailwind.min.css',

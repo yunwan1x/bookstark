@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>本机工作区 · BookStark</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/static/css/variables.css">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--color-gray-50,#f8fafc);color:var(--color-gray-900,#0f172a);font:15px/1.6 system-ui,-apple-system,"PingFang SC",sans-serif}
+main{max-width:990px;margin:0 auto;padding:clamp(16px,4vw,42px) 18px}
+header,nav,.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header{margin-bottom:20px}
+h1{font-size:21px;margin:0}
+a{color:var(--color-primary,#2563eb);text-decoration:none}
+button,textarea{color:inherit;background:white;font:inherit;border:1px solid #d9e1ea;border-radius:10px}
+button{cursor:pointer;min-height:42px;padding:6px 16px}
+button:disabled{opacity:.65;cursor:default}
+button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}
+#bs-save{color:white;background:var(--color-primary,#2563eb);border-color:transparent}
+#bs-storage{font-size:14px;margin-top:14px;color:#475569}
+#bs-storage summary{cursor:pointer}
+#bs-storage label{display:block;font-size:15px;margin-top:12px}
+#bs-storage input{accent-color:var(--color-primary,#2563eb)}
+#bs-storage-message{overflow-wrap:anywhere;color:#92400e}
+#bs-work{display:grid;grid-template-columns:252px minmax(0,1fr);gap:16px}
+section,aside{border:1px solid #e2e8f0;border-radius:16px;background:white;padding:18px}
+nav{margin-bottom:12px}
+textarea{width:100%;min-height:clamp(260px,51vh,620px);padding:14px;resize:vertical;line-height:1.8;font-size:16px}
+small,#bs-status,aside p{font-size:14px;color:#475569}
+#bs-status{display:block;margin:0;overflow-wrap:anywhere}
+#bs-status[data-state="error"],#bs-status[data-state="conflict"]{color:#a04108}
+#bs-conflict{background:#fffbeb;padding:14px;border-radius:10px;margin-bottom:12px}
+#bs-conflict details{background:white;border:1px solid #e2e8f0;border-radius:8px;padding:8px;margin-top:6px}
+#bs-conflict summary{cursor:pointer;font-weight:600}
+#bs-conflict p{margin:6px 0;font-size:14px}
+#bs-conflict .actions{justify-content:flex-start;gap:6px}
+#bs-conflict .actions button{padding:6px 10px;font-size:14px}
+#bs-search{width:100%;font:inherit;color:inherit;border:1px solid #d9e1ea;border-radius:9px;background:var(--color-gray-50,#f8fafc);padding:9px 12px;margin-bottom:12px}
+#bs-notes{max-height:60vh;overflow-y:auto}
+#bs-notes button{text-align:left;width:100%;border:none;padding:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bs-notes button:hover,#bs-notes button[aria-current="true"]{background:#eff6ff;color:#1d4ed8}
+.actions{margin-top:10px}
+@media(max-width:630px){#bs-work{display:flex;flex-direction:column-reverse}textarea{min-height:34vh}section,aside{padding:14px}#bs-notes{max-height:40vh}}
+</style>
+</head>
+<body data-local-state="loading">
+<main>
+  <header><h1>本机工作区</h1><a href="/notes">返回在线版</a></header>
+  <section id="bs-local-lock" hidden><b>本机工作区已锁定</b><p>请联网后登录原账号。已保存在本机的更改不会被清除。</p><a href="/login">登录 BookStark</a></section>
+  <section id="bs-error" hidden role="alert">暂时无法打开本机存储。请检查可用空间和浏览器存储权限，勿清除站点数据。</section>
+  <div id="bs-work" hidden>
+    <aside>
+      <nav><strong>私人笔记</strong><button id="bs-new">新建</button></nav>
+      <input type="search" id="bs-search" placeholder="搜索标题或正文" aria-label="搜索本机速记" autocomplete="off">
+      <div id="bs-notes"></div>
+      <p id="bs-coverage">首次同步中，当前只显示已到本机的私人速记。</p>
+    </aside>
+    <section>
+      <nav><p id="bs-status" role="status" aria-live="polite">读取本机内容…</p><a id="bs-login" href="/login" hidden>重新登录</a><button id="bs-sync">立即同步</button></nav>
+      <div id="bs-conflict" hidden></div>
+      <textarea id="bs-content" aria-label="速记正文" placeholder="写点什么…" autocomplete="off"></textarea>
+      <div class="actions"><small>先保存在本机，联网后自动同步</small><button id="bs-save">保存速记</button></div>
+    </section>
+  </div>
+  <section id="bs-disabled" hidden>这台设备已关闭本账号的本机速记。请在线使用速记，或重新开启本机保留。</section>
+  <details id="bs-storage" hidden>
+    <summary>本机存储和备份</summary>
+    <label><input type="checkbox" id="bs-retention"> 在这台设备上保留本账号的私人速记</label>
+    <p>关闭将移除本账号已同步的速记副本，停止离线读写，不删除线上内容。此项不影响其他账号、草稿、任务和工具。</p>
+    <button type="button" id="bs-backup">导出待同步和冲突速记</button>
+    <p>备份为明文 JSON，仅下载到本机。请妥善保存，不要随意分享。</p>
+    <p id="bs-storage-message" role="status"></p>
+  </details>
+</main>
+<script src="/static/js/offline-markdown-merge.js"></script>
+<script src="/static/js/local-first.js"></script>
+<script src="/static/js/local-conflict.js"></script>
+<script src="/static/js/local-workspace.js"></script>
+<script src="/static/js/offline-task-domain.js"></script>
+<script src="/static/js/offline-bookmark-domain.js"></script>
+<script src="/static/js/offline-resource-store.js"></script>
+<script src="/static/js/offline-items-workspace.js"></script>
+<script src="/static/js/offline-bookmarks-workspace.js"></script>
+<script src="/static/js/sw-register.js"></script>
+</body>
+</html>

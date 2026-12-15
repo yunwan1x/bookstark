@@ -54,6 +54,18 @@ func InitDB(dbPath string) error {
 		return fmt.Errorf("tool schema: %w", err)
 	}
 
+	if err := initOfflineNotes(); err != nil {
+		return fmt.Errorf("offline note schema: %w", err)
+	}
+
+	if err := initOfflineTasks(); err != nil {
+		return fmt.Errorf("offline task schema: %w", err)
+	}
+
+	if err := initOfflineBookmarks(); err != nil {
+		return fmt.Errorf("offline bookmark schema: %w", err)
+	}
+
 	if err := InitNewsTables(); err != nil {
 		return fmt.Errorf("news schema: %w", err)
 	}

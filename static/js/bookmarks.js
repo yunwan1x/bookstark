@@ -6,6 +6,84 @@
     var isAdmin = window.BM_IS_ADMIN || false;
     var scope = isLoggedIn ? 'mine' : 'public';
 
+    var shell = document.body.hasAttribute('data-bookmarks-shell');
+    var replica, retired = false, started = false, privateList = false, pendingNew = false;
+    function memberSetting(name) {
+        return name + ':' + (isLoggedIn ? Number(window.BM_MEMBER_ID) : 'guest');
+    }
+    function veil(covered) {
+        document.body.style.visibility = covered ? 'hidden' : '';
+    }
+    function lock() {
+        retired = true;
+        bookmarkListRequest?.abort();
+        currentBookmarks = allLabels = window.BM_LABELS = [];
+        selectedLabels = advLabels = advLabelsCache = [];
+        dialogTagInput = null;
+        window.BM_MEMBER_ID = 0;
+        for (var id of ['bm-layout','bm-drawer','bs-dialog-box','bm-add-fab']) {
+            document.getElementById(id)?.replaceChildren();
+        }
+        if (shell) {
+            document.body.dataset.localState = 'locked';
+            veil(false);
+        } else veil(true);
+    }
+    // Unsupported changes use the authenticated live path only. Neither queue
+    // an upsert nor treat a generic 202 Accepted as a bookmark receipt.
+    async function liveRequest(url, options) {
+        if (retired || (isLoggedIn && !started) || (replica && !replica.data)) throw Error('账号已切换');
+        if (replica) await replica.verify();
+        var response = await csrfFetch(url, Object.assign({},options,{offlinePolicy:'reject'}));
+        if (replica) await replica.verify();
+        if (retired || response.status === 202 || response.headers?.get('X-Offline-Queued') === 'true')
+            throw Error('本次更改未确认，请核对书签');
+        if (replica && response.ok && options?.method && options.method !== 'GET' &&
+            !url.endsWith('/favicon') && url !== '/api/fetch-meta') replica.sync().catch(function() {});
+        return response;
+    }
+    function privateRows(snapshot) {
+        var keyword = (document.getElementById('bm-search').value.trim() || advKeyword).toLowerCase();
+        var orLabels = activeParentFilter?.children || (advLabelLogic === 'or' ? advLabels : []);
+        var from = advTimeDays > 0 ? Date.now() - advTimeDays * 86400000 :
+            advTimeDays === -1 && advStartDate ? Date.parse(advStartDate + 'T00:00:00') : 0;
+        var to = advTimeDays === -1 && advEndDate ? Date.parse(advEndDate + 'T23:59:59') : Infinity;
+        return snapshot.rows.filter(function(row) {
+            if (advIsPublic || advIsPinned && !row.is_pinned || advNoLabel && row.labels.length) return false;
+            if (siteFilter && new URL(row.url).host !== siteFilter) return false;
+            if (!selectedLabels.every(label => row.labels.includes(label))) return false;
+            if (orLabels.length && !orLabels.some(label => row.labels.includes(label))) return false;
+            var time = Date.parse(advTimeField === 'modify' ? row.modify_time : row.create_time);
+            if (time < from || time > to) return false;
+            return !keyword || [row.title,row.url,row.description,...row.labels].some(v => v.toLowerCase().includes(keyword));
+        }).sort((a,b) => Number(b.is_pinned) - Number(a.is_pinned) || Date.parse(b.modify_time) - Date.parse(a.modify_time));
+    }
+    function paint(snapshot) {
+        if (retired || !snapshot) return;
+        var rows = privateRows(snapshot);
+        privateList = true;
+        totalBookmarks = rows.length;
+        currentPage = Math.max(1,Math.min(currentPage, Math.ceil(rows.length / PAGE_SIZE)));
+        currentBookmarks = rows.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE);
+        updateBmCount();
+        renderBookmarkList();
+        renderBookmarkPages();
+        if (!rows.length && !snapshot.prepared) document.getElementById('bm-list').textContent = '书签尚未全部载入';
+        document.getElementById('bm-list').setAttribute('aria-busy','false');
+    }
+    function replicaChanged(snapshot) {
+        if (retired) return;
+        if (shell) window.BM_LABELS = allLabels = [...new Set(snapshot.rows.flatMap(b => b.labels))].sort();
+        if (started && !editMode) fetchBookmarks(false,currentPage);
+    }
+    function availableOnline(b) {
+        if (retired || b?.pending || b?.blocked || (replica && !replica.data) || window.navigator?.onLine === false) {
+            if (!retired) BSDialog.toast('此操作需联网且书签已同步。','warning');
+            return false;
+        }
+        return true;
+    }
+
     // Batch mode state
     var selectedIds = {};
     var editMode = false;
@@ -94,7 +172,7 @@
         if (_faviconRefreshing || _faviconRefreshQueue.length === 0) return;
         _faviconRefreshing = true;
         var item = _faviconRefreshQueue.shift();
-        csrfFetch('/api/bookmarks/' + item.id + '/favicon', { method: 'PATCH', headers: {'Content-Type': 'application/json'} })
+        liveRequest('/api/bookmarks/' + item.id + '/favicon', { method: 'PATCH', headers: {'Content-Type': 'application/json'} })
         .then(function(r) { return r.json(); })
         .then(function(res) {
             var data = res.data || res;
@@ -150,12 +228,12 @@
     // 标签树展开状态：默认全部展开；用户折叠后保存 false。
     var treeCollapsed = (function() {
         try {
-            var v = JSON.parse(localStorage.getItem('bm_tree_expanded') || '{}');
+            var v = JSON.parse(localStorage.getItem(memberSetting('bm_tree_expanded')) || '{}');
             return typeof v === 'object' && v !== null ? v : {};
         } catch(e) { return {}; }
     })();
     function saveTreeCollapsed() {
-        try { localStorage.setItem('bm_tree_expanded', JSON.stringify(treeCollapsed)); } catch(e) {}
+        try { localStorage.setItem(memberSetting('bm_tree_expanded'), JSON.stringify(treeCollapsed)); } catch(e) {}
     }
     function isTreeExpanded(prefix) {
         return treeCollapsed[prefix] !== false;
@@ -164,24 +242,24 @@
     // 其他标签（flat）默认展开
     var flatTagsExpanded = (function() {
         try {
-            var saved = localStorage.getItem('bm_flat_expanded');
+            var saved = localStorage.getItem(memberSetting('bm_flat_expanded'));
             return saved === null ? true : saved === 'true';
         } catch(e) { return true; }
     })();
     function saveFlatTagsExpanded() {
-        try { localStorage.setItem('bm_flat_expanded', flatTagsExpanded ? 'true' : 'false'); } catch(e) {}
+        try { localStorage.setItem(memberSetting('bm_flat_expanded'), flatTagsExpanded ? 'true' : 'false'); } catch(e) {}
     }
 
     // 其他标签字母分组默认全部展开；用户折叠后保存 false。
     var flatLetterExpanded = (function() {
         try {
-            var v = JSON.parse(localStorage.getItem('bm_flat_letter_expanded') || '{}');
+            var v = JSON.parse(localStorage.getItem(memberSetting('bm_flat_letter_expanded')) || '{}');
             return typeof v === 'object' && v !== null ? v : {};
         } catch(e) { return {}; }
     })();
     var flatLetterSearchExpanded = {};
     function saveFlatLetterExpanded() {
-        try { localStorage.setItem('bm_flat_letter_expanded', JSON.stringify(flatLetterExpanded)); } catch(e) {}
+        try { localStorage.setItem(memberSetting('bm_flat_letter_expanded'), JSON.stringify(flatLetterExpanded)); } catch(e) {}
     }
     function isFlatLetterExpanded(letter) {
         if (isDesktop() && sidebarFilter && Object.prototype.hasOwnProperty.call(flatLetterSearchExpanded, letter)) {
@@ -450,7 +528,7 @@
     try { skeletonHtml = document.getElementById('bm-loading').innerHTML; } catch(e) {}
 
     function fetchBookmarks(append, page) {
-        if (isLoading && append) return Promise.resolve();
+        if (retired || (isLoggedIn && !started) || (replica && !replica.data) || (isLoading && append)) return Promise.resolve();
         if (bookmarkListRequest) bookmarkListRequest.abort();
         var request = new AbortController();
         bookmarkListRequest = request;
@@ -465,13 +543,20 @@
 
         isLoading = true;
         listEl.setAttribute('aria-busy', 'true');
-        if (!append) {
+        if (replica) {
+            var localPage = replica.data;
+            var requestedPage = currentPage;
+            paint(localPage);
+            saveSearchState();
+            isLoading = false;
+            if (shell || localPage.pending || window.navigator?.onLine === false) return Promise.resolve();
+        } else if (!append) {
             document.getElementById('bm-pagination').style.display = 'none';
             if (skeletonHtml) listEl.innerHTML = skeletonHtml;
         }
 
         var params = [];
-        params.push('page=' + currentPage);
+        params.push('page=' + (requestedPage || currentPage));
         params.push('page_size=' + PAGE_SIZE);
         params.push('scope=' + scope);
         if (selectedLabels.length > 0) params.push('labels=' + encodeURIComponent(selectedLabels.join(',')));
@@ -498,14 +583,31 @@
             params.push('time_field=' + advTimeField);
         }
 
-        return fetch('/api/bookmarks?' + params.join('&'), {signal: request.signal})
+        // Never hold up native controls while enriching the private projection
+        // with a same-owner server page (including shared bookmarks).
+        var onlinePage = fetch('/api/bookmarks?' + params.join('&'), {signal: request.signal,cache:'no-store'})
             .then(function(r) {
                 if (!r.ok) throw new Error('Bookmark list returned ' + r.status);
                 return r.json();
             })
-            .then(function(res) {
-                if (request.signal.aborted) return;
+            .then(async function(res) {
+                if (replica) await replica.verify();
+                if (retired || request.signal.aborted) return;
                 var data = res.data || [];
+                if (replica) {
+                    if (!replica.data || replica.data.pending || !Array.isArray(data) ||
+                        data.some(b => b.member_id !== replica.member) || res.code !== 0 ||
+                        (localPage.rows.length && !data.length && !res.total && !params.slice(3).length)) return;
+                    var byID = new Map(replica.data.rows.map(b => [b.bookmark_id,b]));
+                    data = data.map(function(row) {
+                        var item = byID.get(row.bookmark_id);
+                        if (!item || row.is_public || row.url !== item.url || row.title !== item.title ||
+                            row.description !== item.description || row.is_pinned !== item.is_pinned) return row;
+                        return {...row,localBase:item.localBase};
+                    });
+                    currentPage = requestedPage;
+                    privateList = false;
+                }
                 currentBookmarks = data;
                 totalBookmarks = res.total || 0;
                 updateBmCount();
@@ -525,7 +627,7 @@
                 }
             })
             .catch(function() {
-                if (request.signal.aborted) return;
+                if (request.signal.aborted || replica || retired) return;
                 listEl.innerHTML = '<div class="bm-empty"><p role="status" class="text-base mb-2">' + window.__('bookmark.load_error') + '</p><button type="button" class="bs-btn bs-btn-primary" data-list-retry>' + window.__('common.retry') + '</button></div>';
                 listEl.querySelector('[data-list-retry]').addEventListener('click', function() { fetchBookmarks(false, currentPage); });
             })
@@ -535,6 +637,7 @@
                 isLoading = false;
                 listEl.setAttribute('aria-busy', 'false');
             });
+        return replica ? Promise.resolve() : onlinePage;
     }
 
     function fetchLabels() {
@@ -555,7 +658,8 @@
             currentAction = null;
             batchTags = [];
         }
-        renderBookmarkList();
+        if (replica && !editMode) fetchBookmarks(false,currentPage);
+        else renderBookmarkList();
         updateBatchBar();
     }
 
@@ -756,6 +860,11 @@
     }
 
     async function executeBatch() {
+        // A server-side select-all cannot safely represent an offline subset.
+        if (replica && (privateList || replica.data?.pending || !availableOnline())) {
+            if (!retired && (privateList || replica.data?.pending)) BSDialog.toast('批量操作需要完整的在线书签列表。','warning');
+            return;
+        }
         if (!currentAction || (getSelectedCount() === 0 && !selectAllMode)) return;
         var ids = selectAllMode ? [] : Object.keys(selectedIds).map(Number);
         var filter = selectAllMode ? getSearchFilter() : null;
@@ -806,13 +915,13 @@
         var execBtn = document.getElementById('bm-batch-execute');
         var request = window.BookStarkRequestLock
             ? BookStarkRequestLock.run('bookmarks:batch:' + currentAction, function() {
-                return csrfFetch(url, {
+                return liveRequest(url, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: body
                 });
             }, execBtn)
-            : csrfFetch(url, {
+            : liveRequest(url, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: body
@@ -1317,6 +1426,10 @@
 
     // --- Adv labels loading ---
     function loadAdvLabels() {
+        if (replica) {
+            advLabelsCache = allLabels.map(name => ({name:name,count:0}));
+            return;
+        }
         fetch('/api/bookmark-labels?scope=' + scope)
             .then(function(r) { return r.json(); })
             .then(function(res) {
@@ -1587,7 +1700,12 @@
             var b = currentBookmarks.find(function(x) { return x.bookmark_id === bid; });
             if (!b) return Promise.resolve();
             closeSwipeRows();
-            return csrfFetch(opts.url, {
+            if (replica && b.localBase && opts.lockKey === 'pin') {
+                return replica.change({kind:'set_pinned',is_pinned:!b.is_pinned},b)
+                    .catch(function() { if (!retired) BSDialog.toast('未确认更改，请核对书签。','error'); });
+            }
+            if (!availableOnline(b)) return;
+            return liveRequest(opts.url, {
                 method: opts.method || 'PATCH',
                 headers: opts.body ? {'Content-Type': 'application/json'} : undefined,
                 body: opts.body ? JSON.stringify(opts.body) : undefined
@@ -1634,7 +1752,7 @@
         if (isLoggedIn) {
             html += '<div class="bm-row-swipe-actions">';
             html += '<button type="button" onclick="event.stopPropagation();BM.editBookmark(' + b.bookmark_id + ')" class="bm-row-swipe-action" title="' + window.__('bookmark.edit') + '" aria-label="' + window.__('bookmark.edit') + '"><i class="fa-solid fa-pen"></i></button>';
-            if (isAdmin) {
+            if (isAdmin || b.localBase) {
                 html += '<button type="button" onclick="event.stopPropagation();BM.toggleBookmarkPin(' + b.bookmark_id + ')" class="bm-row-swipe-action pin' + (b.is_pinned ? ' off' : '') + '" title="' + (b.is_pinned ? window.__('bookmark.batch.unpin') : window.__('bookmark.batch.pin')) + '" aria-label="' + (b.is_pinned ? window.__('bookmark.batch.unpin') : window.__('bookmark.batch.pin')) + '"><i class="fa-solid fa-thumbtack"></i></button>';
             }
             html += '<button type="button" onclick="event.stopPropagation();BM.setBookmarkPublic(' + b.bookmark_id + ',' + (!b.is_public) + ')" class="bm-row-swipe-action share' + (b.is_public ? ' off' : '') + '" title="' + (b.is_public ? window.__('bookmark.batch.unshare') : window.__('bookmark.batch.share')) + '" aria-label="' + (b.is_public ? window.__('bookmark.batch.unshare') : window.__('bookmark.batch.share')) + '"><i class="fa-solid ' + (b.is_public ? 'fa-rotate-left' : 'fa-share-nodes') + '"></i></button>';
@@ -1650,6 +1768,7 @@
             : (function() { var fb = faviconFallback(b.title || '', b.url || ''); return fb.replace('bm-favicon-fallback"', 'bm-favicon-fallback bm-site-icon" data-id="' + b.bookmark_id + '" data-url="' + escAttr(b.url || '') + '" onclick="event.preventDefault();event.stopPropagation();BM.searchBySite(this)" onkeydown="BM.activateOnKey(event, \'site\', \'\')" tabindex="0" role="button" aria-label="' + window.__('bookmark.favicon_search') + '" title="' + window.__('bookmark.favicon_search') + '"'); })();
         var dotHtml = b.is_public ? ' <span class="bm-shared-dot" title="' + window.__('bookmark.badge.shared') + '">●</span>' : '';
         var pinBadge = b.is_pinned ? '<span class="bm-pin-badge">' + window.__('bookmark.badge.pin') + '</span>' : '';
+        if (b.blocked) pinBadge += '<span class="bm-pin-badge">需核对</span>';
         if (editMode) {
             html += '<span class="bm-row-title">' + faviconHtml + esc(b.title) + dotHtml + pinBadge + '</span>';
         } else {
@@ -1672,6 +1791,12 @@
                 html += '</span>';
                 if (isLoggedIn) {
                     html += '<div class="bm-row-actions">';
+                    if (b.localBase && !b.blocked) {
+                        html += '<button type="button" onclick="event.stopPropagation();BM.toggleBookmarkPin(' + b.bookmark_id +
+                            ')" class="bm-row-action" aria-pressed="' + b.is_pinned + '" aria-label="' +
+                            (b.is_pinned ? window.__('bookmark.batch.unpin') : window.__('bookmark.batch.pin')) +
+                            '"><i class="fa-solid fa-thumbtack"></i></button>';
+                    }
                     html += '<button onclick="event.stopPropagation();BM.editBookmark(' + b.bookmark_id + ')" class="bm-row-action" title="' + window.__('bookmark.edit') + '" aria-label="' + window.__('bookmark.edit') + '"><i class="fa-solid fa-pen"></i></button>';
                     html += '</div>';
                 }
@@ -1701,7 +1826,7 @@
         // Lazy-refresh favicons that are empty or default /favicon.ico
         if (isLoggedIn) {
             for (var i = 0; i < currentBookmarks.length; i++) {
-                if (needsFaviconRefresh(currentBookmarks[i].favicon)) {
+                if (!currentBookmarks[i].localBase && needsFaviconRefresh(currentBookmarks[i].favicon)) {
                     queueFaviconRefresh(currentBookmarks[i].bookmark_id, currentBookmarks[i].url);
                 }
             }
@@ -1781,6 +1906,11 @@
 
     // --- CRUD ---
     function showBookmarkDialog(existing) {
+        if (retired || (replica && !replica.data)) return;
+        if (isLoggedIn && !started) {
+            if (!existing) pendingNew = true;
+            return;
+        }
         var isEdit = !!existing;
         var title = isEdit ? existing.title : '';
         var url = isEdit ? existing.url : '';
@@ -1819,8 +1949,39 @@
             var l = dialogTagInput ? dialogTagInput.getTags() : '';
             var p = document.getElementById('bm-b-public').checked;
             var body = { title: t, url: u, description: d, labels: l, is_public: p, favicon: _dialogFavicon || '' };
+            if (replica) {
+                var unchangedLabels = l === existingLabels.join(',');
+                var eligible = !p && unchangedLabels && (!isEdit || existing.localBase && u === existing.url);
+                if (eligible) {
+                    try {
+                        if (!isEdit) {
+                            if (replica.data.rows.some(b => b.url === u)) {
+                                urlErr.textContent = '这个网址已经存在，未覆盖原书签。';
+                                return false;
+                            }
+                            await replica.change({kind:'create',title:t,url:u,description:d,is_pinned:false});
+                            currentPage = 1;
+                        } else {
+                            var changes = [];
+                            if (t !== existing.title) changes.push({kind:'title',title:t});
+                            if (d !== existing.description) changes.push({kind:'description',description:d});
+                            if (changes.length) await replica.change(changes,existing);
+                        }
+                        return true;
+                    } catch (e) {
+                        if (retired) return false;
+                        if (e.message === 'bookmark-url') urlErr.textContent = '请填写有效的 HTTP 或 HTTPS 网址。';
+                        else titleErr.textContent = '未确认更改，草稿已保留，请核对书签。';
+                        return false;
+                    }
+                }
+                if (existing?.pending || existing?.blocked || window.navigator?.onLine === false || shell) {
+                    titleErr.textContent = '更改网址、标签或公开状态需要联网且书签已同步。';
+                    return false;
+                }
+            }
             if (isEdit) {
-                var r = await csrfFetch('/api/bookmarks/' + existing.bookmark_id, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+                var r = await liveRequest('/api/bookmarks/' + existing.bookmark_id, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
                 if (r.ok) {
                     existing.title = t;
                     existing.url = u;
@@ -1840,7 +2001,7 @@
                     return false;
                 }
             } else {
-                var r = await csrfFetch('/api/bookmarks', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+                var r = await liveRequest('/api/bookmarks', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
                 if (r.ok) {
                     fetchBookmarks(false);
                     BSDialog.toast(window.__('bookmark.toast.added'), 'success');
@@ -1870,6 +2031,7 @@
             var titleInput = document.getElementById('bm-b-title');
             var descInput = document.getElementById('bm-b-desc');
             var titleEdited = false, descEdited = false;
+            if (retired || !titleInput || !descInput || shell) return;
             titleInput.addEventListener('input', function() { titleEdited = true; });
             descInput.addEventListener('input', function() { descEdited = true; });
             if (urlInput) {
@@ -1884,6 +2046,7 @@
                     if (oldPreview) oldPreview.style.display = 'none';
                 });
                 urlInput.addEventListener('blur', function() {
+                    if (retired || window.navigator?.onLine === false || (replica && (!replica.data || privateList))) return;
                     var v = urlInput.value.trim();
                     var preview = document.getElementById('bm-favicon-preview');
                     if (v === lastLookup) return;
@@ -1900,7 +2063,7 @@
                         var statusEl = document.getElementById('bm-meta-status');
                         if (statusEl) { statusEl.textContent = window.__('bookmark.meta.parsing'); statusEl.className = 'bm-meta-status bm-meta-loading'; }
                         // 先查 URL 是否已存在
-                        csrfFetch('/api/bookmarks/check/?url=' + encodeURIComponent(v))
+                        liveRequest('/api/bookmarks/check/?url=' + encodeURIComponent(v))
                         .then(function(r) { return r.json(); })
                         .then(function(res) {
                             if (!isCurrentLookup()) return;
@@ -1922,7 +2085,7 @@
                                 if (statusEl) { statusEl.textContent = window.__('bookmark.meta.filled'); statusEl.className = 'bm-meta-status bm-meta-ok'; }
                             } else {
                                 // URL 不存在，走 fetch-meta 解析
-                                csrfFetch('/api/fetch-meta', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({url: v}) })
+                                liveRequest('/api/fetch-meta', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({url: v}) })
                                 .then(function(r2) { return r2.json(); })
                                 .then(function(res2) {
                                     if (!isCurrentLookup()) return;
@@ -1954,15 +2117,15 @@
 
     async function deleteBookmark(bid) {
         var b = currentBookmarks.find(function(x) { return x.bookmark_id === bid; });
-        if (!b) return;
+        if (!b || !availableOnline(b)) return;
         if (!await BSDialog.confirm2(window.__('bookmark.confirm.delete_single').replace('{title}', b.title))) return;
         var row = document.querySelector('#bm-list .bm-row[data-id="' + bid + '"]');
         var btn = row ? row.querySelector('.bm-action-delete, [onclick*="deleteBookmark"]') : null;
         var request = window.BookStarkRequestLock
             ? BookStarkRequestLock.run('bookmarks:delete:' + bid, function() {
-                return csrfFetch('/api/bookmarks/' + bid, { method: 'DELETE' });
+                return liveRequest('/api/bookmarks/' + bid, { method: 'DELETE' });
             }, btn)
-            : csrfFetch('/api/bookmarks/' + bid, { method: 'DELETE' });
+            : liveRequest('/api/bookmarks/' + bid, { method: 'DELETE' });
         if (!request) return;
         request.then(function(r) {
             if (r.ok) {
@@ -2036,8 +2199,22 @@
         }
         document.getElementById('bm-form-cancel').onclick = closeFormDialog;
         document.getElementById('bm-form-ok').onclick = async function() {
-            var result = await onConfirm();
-            if (result !== false) closeFormDialog();
+            if (this.disabled || retired) return;
+            this.disabled = true;
+            var cancel = document.getElementById('bm-form-cancel');
+            cancel.disabled = true;
+            var controls = Array.from(box.querySelectorAll('input:not(:disabled)'));
+            controls.forEach(el => { el.disabled = true; });
+            try {
+                var result = await onConfirm();
+                if (result !== false && !retired) closeFormDialog();
+            } catch (_) {
+                var message = document.getElementById('bm-b-title-err');
+                if (!retired && message) message.textContent = '未确认提交，草稿已保留。';
+            } finally {
+                controls.forEach(el => { el.disabled = false; });
+                cancel.disabled = this.disabled = false;
+            }
         };
         var firstInput = box.querySelector('input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])');
         if (firstInput) {
@@ -2087,6 +2264,15 @@
     }
 
     function fetchAndPrependBookmark(id) {
+        if (replica) {
+            var local = replica.data?.rows.find(row => String(row.bookmark_id) === id);
+            if (local) {
+                currentBookmarks.unshift(local);
+                renderBookmarkList();
+                highlightRow(id);
+            }
+            return;
+        }
         return fetch('/api/bookmarks/' + id + '/')
             .then(function(r) { if (!r.ok) throw new Error(); return r.json(); })
             .then(function(data) {
@@ -2117,6 +2303,7 @@
         var panelParam = window.BookStarkTabURL ? window.BookStarkTabURL.get('panel', ['tags', 'adv'], '') : '';
         if (panelParam) switchPanelTab(panelParam, { updateUrl: false });
 
+        if (replica) SEARCH_STATE_KEY += ':' + replica.member;
         // 从 localStorage 恢复搜索状态
         var restored = restoreSearchState();
 
@@ -2144,7 +2331,7 @@
                 currentPage = 1;
                 fetchBookmarks(false, 1);
             }
-            if (highlightId) {
+            if (highlightId && /^\d+$/.test(highlightId)) {
                 if (!highlightRow(highlightId)) {
                     fetchAndPrependBookmark(highlightId);
                 }
@@ -2280,5 +2467,31 @@
         goToPage: goToPage
     };
 
-    init();
+    async function start() {
+        // This static asset can itself be requested directly. Only a SW
+        // fallback under the real route may reveal a previously unlocked view.
+        if (shell && window.location.pathname !== '/bookmarks') { lock(); return; }
+        if (!isLoggedIn) { started = true; init(); return; } // guest scope never opens local data
+        if (window.BookStarkOfflineItems?.page) {
+            try {
+                replica = await window.BookStarkOfflineItems.page('bookmarks',{
+                    member:window.BM_MEMBER_ID, change:replicaChanged, veil:veil, lock:lock
+                });
+                await replica.verify();
+                if (shell) {
+                    window.BM_MEMBER_ID = replica.member;
+                    var binding = document.querySelector('script[data-member][src^="/static/js/local-first.js"]');
+                    if (binding) binding.dataset.member = String(replica.member);
+                    document.body.dataset.localState = 'ready';
+                }
+            } catch (_) { lock(); return; }
+        } else if (shell) { lock(); return; }
+        if (!retired) {
+            started = true;
+            init();
+            if (pendingNew) showBookmarkDialog();
+        }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',start,{once:true});
+    else start();
 })();

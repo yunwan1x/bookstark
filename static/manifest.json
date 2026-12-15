@@ -19,6 +19,17 @@
   ],
   "shortcuts": [
     {
+      "name": "本机工作区",
+      "short_name": "本机工作区",
+      "url": "/static/workspace.html",
+      "icons": [
+        {
+          "src": "/static/shortcut-notes-192.png?v=6f78a1f0",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "搜索",
       "short_name": "搜索",
       "url": "/search",

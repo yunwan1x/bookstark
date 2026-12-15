@@ -2,7 +2,9 @@
 (function() {
   'use strict';
 
-  var state = { count: 0, syncing: false, records: [], online: navigator.onLine !== false, probing: false };
+  var state = { items: [], unavailable: true, count: 0, syncing: false, records: [], online: navigator.onLine !== false, probing: false };
+  var refreshId = 0, refreshTimer, bound;
+  var manual = false;
   var offlineToastShown = false;
   var views = [];
 
@@ -24,8 +26,8 @@
       '  <div class="offline-queue-list" data-offline-field="queueList"></div>' +
       '  <div class="offline-status-actions">' +
       '    <button type="button" class="offline-status-btn" data-offline-action="install" style="display:none">安装应用</button>' +
-      '    <button type="button" class="offline-status-btn" data-offline-action="clearDynamic">清理动态缓存</button>' +
-      '    <button type="button" class="offline-status-btn" data-offline-action="clearAll">清理全部缓存</button>' +
+      '    <button type="button" class="offline-status-btn" data-offline-action="clearDynamic">清理页面缓存</button>' +
+      '    <button type="button" class="offline-status-btn" data-offline-action="clearAll">清理页面和工具缓存</button>' +
       '    <button type="button" class="offline-status-btn" data-offline-action="refresh">刷新</button>' +
       '    <button type="button" class="offline-status-btn primary" data-offline-action="replay">立即同步</button>' +
       '  </div>' +
@@ -71,48 +73,141 @@
     if (panel) panel.classList.remove('active');
   }
 
-  function refresh(options) {
-    options = options || {};
-    var shouldProbe = options.probe === true;
-    if (!window.BSOfflineQueue) {
-      render();
-      return shouldProbe ? probeConnectivity() : Promise.resolve(state.online !== false);
-    }
-    var listPromise = BSOfflineQueue.getAllFromQueue ? BSOfflineQueue.getAllFromQueue() : Promise.resolve([]);
-    return listPromise.then(function(records) {
-      state.records = records || [];
-      state.count = state.records.length;
-      render();
-      return shouldProbe ? probeConnectivity() : state.online !== false;
-    }).catch(function() {
-      state.records = [];
-      render();
-      return shouldProbe ? probeConnectivity() : state.online !== false;
-    });
+  function clearStatus(locked) {
+    state.count = 0;
+    state.records = [];
+    state.notes = null;
+    state.items = [];
+    state.locked = locked;
+    state.unavailable = !locked;
+    render();
   }
 
+  function countOK(n) { return Number.isSafeInteger(n) && n >= 0; }
+  function same(owner, value) {
+    return owner && value?.member_id === owner.member_id && value.epoch === owner.epoch;
+  }
+  function validResource(owner, name, value) {
+    return same(owner, value) && value.resource === name && countOK(value.pending) &&
+      countOK(value.blocked) && value.blocked <= value.pending && typeof value.prepared === 'boolean' &&
+      ['idle','syncing','synced','offline','retry','auth','error','conflict'].includes(value.status);
+  }
+  function itemsExpected() {
+    // Non-home pages run the status script before the deferred adapters. A
+    // missing asset on a new page is not evidence of an empty resource queue.
+    return !!(window.BookStarkOfflineItems || window.BookStarkResourceStore ||
+      document.querySelector('script[src*="/static/js/offline-items-prepare.js"]'));
+  }
+  async function refresh(options) {
+    clearTimeout(refreshTimer);
+    var id = ++refreshId;
+    var local = window.BookStarkLocal;
+    try {
+      var member = local && await local.ready;
+      var owner = local && await local.active();
+      if (id !== refreshId) return;
+      if (local && (!member || owner?.member_id !== member || !owner.epoch || (bound && !same(bound, owner)))) {
+        clearStatus(true);
+        return;
+      }
+      if (local) bound = {member_id:member, epoch:owner.epoch};
+      var includeItems = !!local && itemsExpected();
+      // Summary reads count outboxes without displaying private text or URLs.
+      var results = await Promise.allSettled([
+        window.BSOfflineQueue?.getAllFromQueue?.() || [],
+        local ? local.read(true) : null,
+        includeItems ? window.BookStarkOfflineItems?.summary?.() : null
+      ]);
+      var current = local && await local.active();
+      if (id !== refreshId) return;
+      var queue = results[0].value, notes = results[1].value, summary = results[2].value;
+      if (local && (!same(bound, current) || results.some(function(r) { return r.reason?.message === 'account-changed'; }) ||
+          notes === null || (notes && notes.member_id !== member) || (summary && !same(bound, summary)))) {
+        clearStatus(true);
+        return;
+      }
+      state.locked = false;
+      state.unavailable = !Array.isArray(queue) || (!!local && !countOK(notes?.pending));
+      // Discard bodies and headers rather than retaining general queue payloads in UI state.
+      state.records = Array.isArray(queue) ? queue.filter(function(r) { return member && r.member_id === member; })
+        .map(function(r) { return {method:r.method, url:r.url, timestamp:r.timestamp}; }) : [];
+      state.notes = countOK(notes?.pending) ? notes : null;
+      state.count = state.records.length + (state.notes?.pending || 0);
+      state.items = [];
+      if (includeItems) ['tasks','bookmarks'].forEach(function(name) {
+        var item = summary?.[name];
+        if (!validResource(bound, name, item)) { state.unavailable = true; return; }
+        state.items.push(item);
+        state.count += item.pending; // blocked is already included
+      });
+      render();
+    } catch (error) {
+      if (id !== refreshId) return;
+      clearStatus(error?.message === 'account-changed');
+    }
+    return options?.probe ? probeConnectivity() : state.online !== false;
+  }
+  function scheduleRefresh() {
+    if (!views.length || manual) return;
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(function() { refresh(); }, 30);
+  }
   function refreshWithProbe() {
+    renderPWA();
     return refresh({ probe: true });
   }
 
-  function replay() {
-    if (!window.BSOfflineQueue || state.syncing) return;
-    state.syncing = true;
-    render();
-    BSOfflineQueue.replayQueue().then(function(result) {
-      if (window.BSDialog && BSDialog.toast) {
-        var msg = '同步完成';
-        if (result && (result.success || result.failed)) {
-          msg = '已同步 ' + (result.success || 0) + ' 条，失败 ' + (result.failed || 0) + ' 条';
-        }
-        BSDialog.toast(msg, result && result.failed ? 'warning' : 'success');
-      }
-    }).finally(function() {
-      state.syncing = false;
-      refresh({ probe: false });
-    });
+  function itemStatus(name) {
+    return state.items.some(function(row) { return row.status === name; });
+  }
+  function needsAuth() { return state.notes?.auth || itemStatus('auth'); }
+  function conflict() {
+    return state.localState === 'conflict' || state.items.some(function(r) { return r.blocked > 0; });
+  }
+  function incomplete() {
+    return (state.notes && !state.notes.disabled && !state.notes.prepared) ||
+      state.items.some(function(r) { return !r.prepared; });
+  }
+  function failedSync() {
+    return ['retry','error'].includes(state.localState) || itemStatus('retry') || itemStatus('error') || itemStatus('offline');
   }
 
+  async function replay() {
+    if (state.syncing || manual || state.locked || !state.online) return;
+    manual = true;
+    render();
+    var failed = false;
+    try {
+      if (window.BookStarkLocal && !same(bound, await window.BookStarkLocal.active())) {
+        clearStatus(true);
+        return;
+      }
+      var results = await Promise.allSettled([
+        window.BSOfflineQueue?.replayQueue(), window.BookStarkLocal?.sync(), window.BookStarkOfflineItems?.sync()
+      ]);
+      failed = results.some(function(r) {
+        return r.status === 'rejected' || ['retry','error','auth','offline','conflict'].includes(r.value?.state) ||
+          r.value?.failed || r.value?.pending;
+      });
+    } catch (_) {
+      failed = true;
+    } finally {
+      await refresh();
+      manual = false;
+      render();
+    }
+    var warning = failed || state.count || state.unavailable || state.locked || needsAuth() ||
+      state.online === false || conflict() || failedSync() || incomplete();
+    var msg = state.locked ? '已锁定' : needsAuth() ? '请重新登录原账号后同步' :
+      conflict() ? '仍有更改需要核对' : state.count ? '仍有更改待同步' :
+      state.unavailable || failedSync() ? '暂时无法确认同步结果' : incomplete() ? '部分本机内容尚未准备完成' :
+      warning ? '暂时无法确认同步结果' : '同步完成';
+    window.BSDialog?.toast?.(msg, warning ? 'warning' : 'success');
+  }
+
+  function setText(node, text) {
+    if (node && node.textContent !== text) node.textContent = text;
+  }
   function render() {
     var online = state.online !== false;
 
@@ -122,13 +217,18 @@
       var syncState = findField(root, 'syncState');
       var replayBtn = root.querySelector('[data-offline-action="replay"]');
       var list = findField(root, 'queueList');
-      if (network) network.textContent = state.probing ? '检测中' : (online ? '在线' : '离线');
-      if (count) count.textContent = state.count + ' 条';
-      if (syncState) syncState.textContent = state.syncing ? '同步中' : (state.count > 0 ? '待同步' : '已同步');
-      if (replayBtn) replayBtn.disabled = state.syncing || !online || state.count === 0;
+      setText(network, state.probing ? '检测中' : (online ? '在线' : '离线'));
+      var busy = state.syncing || manual || state.localState === 'syncing' || itemStatus('syncing');
+      setText(count, state.locked ? '-' : state.unavailable ?
+        (state.count ? '至少 ' + state.count + ' 条' : '未知') : state.count + ' 条');
+      setText(syncState, state.locked ? '已锁定' : needsAuth() ? '请重新登录原账号' :
+        state.unavailable ? '部分同步状态未知' : busy ? '同步中' : conflict() ? '需要核对' : state.count ? '待同步' :
+        !online || itemStatus('offline') ? '离线' : failedSync() ? '连接失败，稍后重试' :
+        incomplete() ? '部分本机内容尚未准备完成' : state.notes?.disabled ? '本机速记已关闭' : '已同步');
+      if (replayBtn) replayBtn.disabled = busy || !online || state.locked ||
+        ((!state.notes || state.notes.disabled) && !state.items.length && !state.count);
       if (list) renderList(list);
     });
-    renderPWA();
   }
 
   function setOnline(online) {
@@ -173,6 +273,7 @@
   }
 
   function renderPWA() {
+    if (!views.length) return;
     if (!window.BookStarkPWA) {
       forEachView(function(root) {
         var installState = findField(root, 'installState');
@@ -250,18 +351,35 @@
   }
 
   function renderList(list) {
-    if (!state.records.length) {
-      list.innerHTML = '<div class="offline-queue-item"><span class="offline-queue-url">没有待同步操作</span></div>';
-      return;
+    var lines = [];
+    if (state.locked) lines.push('已锁定');
+    else {
+      if (state.unavailable) lines.push('部分待同步操作暂时无法读取');
+      if (state.notes?.pending) lines.push('私人速记 · ' + state.notes.pending + ' 条待同步');
+      state.items.forEach(function(r) {
+        if (!r.pending) return;
+        lines.push((r.resource === 'tasks' ? '待办' : '书签') + ' · ' + r.pending + ' 条待同步' +
+          (r.blocked ? '，其中 ' + r.blocked + ' 条需要核对' : ''));
+      });
+      if (!lines.length && !state.records.length) lines.push('没有待同步操作');
     }
-    list.innerHTML = state.records.slice(0, 20).map(function(record) {
-      var path = record.url || '';
-      try { path = new URL(path, window.location.origin).pathname; } catch(e) {}
+    var html = lines.map(function(text) {
+      return '<div class="offline-queue-item"><span class="offline-queue-url">' + text + '</span></div>';
+    }).join('') + state.records.slice(0, 20).map(function(record) {
+      var path = '';
+      try { path = new URL(record.url, window.location.origin).pathname; } catch(e) {}
       return '<div class="offline-queue-item">' +
         '<div><span class="offline-queue-method">' + escHtml(record.method || 'POST') + '</span><span class="offline-queue-url">' + escHtml(path) + '</span></div>' +
         '<div class="offline-queue-time">' + new Date(record.timestamp || Date.now()).toLocaleString() + '</div>' +
       '</div>';
     }).join('');
+    if (list.__offlineHTML !== html) { list.innerHTML = html; list.__offlineHTML = html; }
+  }
+
+  function announceOffline() {
+    if (offlineToastShown || navigator.onLine !== false || !window.BSDialog?.toast) return;
+    offlineToastShown = true;
+    window.BSDialog.toast('网络已断开，支持离线的更改会在联网后自动同步', 'info', 3500);
   }
 
   window.addEventListener('online', function() {
@@ -270,23 +388,38 @@
   window.addEventListener('offline', function() {
     state.online = false;
     state.probing = false;
-    if (!offlineToastShown && window.BSDialog && BSDialog.toast) {
-      offlineToastShown = true;
-      BSDialog.toast('已离线，可继续访问已缓存内容，操作会进入待同步队列', 'warning', 5000);
-    }
+    announceOffline();
     refresh({ probe: false });
   });
+  window.addEventListener('bs:local-change', function(event) {
+    state.localState = event.detail?.state;
+    if (state.localState === 'locked') {
+      clearTimeout(refreshTimer);
+      refreshId++;
+      clearStatus(true);
+    } else scheduleRefresh();
+  });
+  window.addEventListener('bs:offline-items-change', scheduleRefresh);
   window.addEventListener('bs:pwa-status-change', renderPWA);
-  window.addEventListener('bs:offline-queue-change', function() { refresh({ probe: false }); });
+  function resume() {
+    if (!views.length) return;
+    // BFCache or unsupported BroadcastChannel: hide the previous snapshot
+    // until this tab has verified that the same local login is still active.
+    refreshId++;
+    clearStatus(true);
+    scheduleRefresh();
+  }
+  window.addEventListener('pageshow', function(e) { if (e.persisted) resume(); });
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'visible') resume();
+  });
+  window.addEventListener('bs:offline-queue-change', scheduleRefresh);
   window.addEventListener('bs:offline-queue-sync-start', function() { state.syncing = true; render(); });
-  window.addEventListener('bs:offline-queue-sync-end', function() { state.syncing = false; refresh({ probe: false }); });
+  window.addEventListener('bs:offline-queue-sync-end', function() { state.syncing = false; scheduleRefresh(); });
 
   document.addEventListener('DOMContentLoaded', function() {
-    if (navigator.onLine === false && window.BSDialog && BSDialog.toast) {
-      offlineToastShown = true;
-      BSDialog.toast('当前处于离线状态', 'warning', 5000);
-    }
-    refresh({ probe: false });
+    announceOffline();
+    scheduleRefresh();
   });
 
   window.BookStarkOfflineStatus = {
@@ -306,6 +439,7 @@
         container.appendChild(panel);
       }
       bindView(panel);
+      renderPWA();
       refresh({ probe: false });
       return panel;
     }

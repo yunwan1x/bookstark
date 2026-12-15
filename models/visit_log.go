@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"time"
 )
 
@@ -24,36 +25,52 @@ type VisitTrendPoint struct {
 	UniqueIPs int64  `json:"unique_ips"`
 }
 
-var visitLogChan = make(chan VisitLog, 256)
+// Queue the originating database with each entry. A delayed flush must never
+// use a replacement (or already cleared) global database after a restart.
+type queuedVisit struct {
+	db  *sql.DB
+	log VisitLog
+}
+
+var visitLogChan = make(chan queuedVisit, 256)
 
 func init() {
 	go visitLogWriter()
 }
 
 func visitLogWriter() {
+	var db *sql.DB
 	batch := make([]VisitLog, 0, 32)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case l := <-visitLogChan:
-			batch = append(batch, l)
+		case entry := <-visitLogChan:
+			if db != entry.db && len(batch) > 0 {
+				flushVisitLogs(db, batch)
+				batch = batch[:0]
+			}
+			db = entry.db
+			batch = append(batch, entry.log)
 			if len(batch) >= 32 {
-				flushVisitLogs(batch)
+				flushVisitLogs(db, batch)
 				batch = batch[:0]
 			}
 		case <-ticker.C:
 			if len(batch) > 0 {
-				flushVisitLogs(batch)
+				flushVisitLogs(db, batch)
 				batch = batch[:0]
 			}
 		}
 	}
 }
 
-func flushVisitLogs(logs []VisitLog) {
-	tx, err := DB.Begin()
+func flushVisitLogs(db *sql.DB, logs []VisitLog) {
+	if db == nil {
+		return
+	}
+	tx, err := db.Begin()
 	if err != nil {
 		return
 	}
@@ -98,17 +115,17 @@ func flushVisitLogs(logs []VisitLog) {
 
 	// Recalculate unique_ips for affected dates
 	for date := range dates {
-		recalcDailyUniqueIPs(date)
+		recalcDailyUniqueIPs(db, date)
 	}
 }
 
-func recalcDailyUniqueIPs(date string) {
-	DB.Exec(`UPDATE md_visit_daily SET unique_ips = (SELECT COUNT(*) FROM md_visit_daily_ip WHERE date = ?) WHERE date = ?`, date, date)
+func recalcDailyUniqueIPs(db *sql.DB, date string) {
+	db.Exec(`UPDATE md_visit_daily SET unique_ips = (SELECT COUNT(*) FROM md_visit_daily_ip WHERE date = ?) WHERE date = ?`, date, date)
 }
 
 func AsyncCreateVisitLog(ip, path string, memberID int64) {
 	select {
-	case visitLogChan <- VisitLog{IP: ip, Path: path, MemberID: memberID, VisitTime: time.Now()}:
+	case visitLogChan <- queuedVisit{db: DB, log: VisitLog{IP: ip, Path: path, MemberID: memberID, VisitTime: time.Now()}}:
 	default:
 	}
 }
@@ -188,4 +205,3 @@ func ListVisitLogsPaged(page, pageSize int) ([]VisitLog, int64, error) {
 	}
 	return logs, total, nil
 }
-

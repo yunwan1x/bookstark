@@ -3,7 +3,16 @@
   'use strict';
 
   var DB_NAME = 'bookstark-offline-queue';
-  var DB_VERSION = 1;
+  // Upgrade the legacy DB so older tabs cannot keep opening it and replaying
+  // unscoped v1 writes. Preserve those records but never assign them a new owner.
+  var DB_VERSION = 2;
+  async function owner() {
+    const local = window.BookStarkLocal;
+    if (!local) return 0;
+    const id = await local.ready;
+    const current = await local.active();
+    return id && id === current?.member_id ? id : 0;
+  }
   var STORE_NAME = 'requests';
   var db = null;
 
@@ -51,20 +60,27 @@
     });
   }
 
-  function addToQueue(url, method, headers, body) {
+  async function addToQueue(url, method, headers, body) {
+    const member = await owner();
+    const target = new URL(url, location.href);
+    if (!member || target.origin !== location.origin || !target.pathname.startsWith('/api/') ||
+        /^\/api\/(?:admin|profile|ai|tool-|login|logout|register|api-tokens|webdav|password|offline|shares|uploads|lang|forgot-password|reset-password)/.test(target.pathname) ||
+        /verify-password/.test(target.pathname) || new Headers(headers).has('Authorization')) throw Error('not-queueable');
     return openDB().then(function(database) {
       return new Promise(function(resolve, reject) {
         var tx = database.transaction(STORE_NAME, 'readwrite');
         var store = tx.objectStore(STORE_NAME);
         var record = {
+          member_id: member,
           url: url,
           method: method,
-          headers: headers,
+          headers: {'content-type':new Headers(headers).get('content-type') || 'application/json'},
           body: body,
           timestamp: Date.now()
         };
         var req = store.add(record);
-        req.onsuccess = function() {
+        tx.onabort = function() { reject(tx.error || Error('not-saved')); };
+        tx.oncomplete = function() {
           emit('bs:offline-queue-change', { action: 'add' });
           resolve(req.result);
         };
@@ -73,13 +89,15 @@
     });
   }
 
-  function getAllFromQueue() {
+  async function getAllFromQueue() {
+    const member = await owner();
+    if (!member) return [];
     return openDB().then(function(database) {
       return new Promise(function(resolve, reject) {
         var tx = database.transaction(STORE_NAME, 'readonly');
         var store = tx.objectStore(STORE_NAME);
         var req = store.getAll();
-        req.onsuccess = function() { resolve(req.result); };
+        req.onsuccess = function() { resolve(req.result.filter(r => r.member_id === member)); };
         req.onerror = function(e) { reject(e.target.error); };
       });
     });
@@ -91,7 +109,8 @@
         var tx = database.transaction(STORE_NAME, 'readwrite');
         var store = tx.objectStore(STORE_NAME);
         var req = store.delete(id);
-        req.onsuccess = function() {
+        tx.onabort = function() { reject(tx.error || Error('not-removed')); };
+        tx.oncomplete = function() {
           emit('bs:offline-queue-change', { action: 'remove' });
           resolve();
         };
@@ -100,19 +119,9 @@
     });
   }
 
-  function clearQueue() {
-    return openDB().then(function(database) {
-      return new Promise(function(resolve, reject) {
-        var tx = database.transaction(STORE_NAME, 'readwrite');
-        var store = tx.objectStore(STORE_NAME);
-        var req = store.clear();
-        req.onsuccess = function() {
-          emit('bs:offline-queue-change', { action: 'clear' });
-          resolve();
-        };
-        req.onerror = function(e) { reject(e.target.error); };
-      });
-    });
+  async function clearQueue() {
+    const records = await getAllFromQueue();
+    await Promise.all(records.map(r => removeFromQueue(r.id)));
   }
 
   function replayQueue() {
@@ -145,8 +154,11 @@
           // The original record already exists. Do not enqueue another copy if
           // the service worker encounters a network failure during this replay.
           opts.headers.set('X-BookStark-Offline-Policy', 'reject');
-          return fetchWithCurrentCSRF(record.url, opts).then(function(res) {
-            if (res.ok) {
+          opts.headers.set('X-BookStark-Offline-Member', String(record.member_id));
+          opts.redirect = 'error';
+          return fetchWithCurrentCSRF(record.url, opts).then(async function(res) {
+            const ack = await res.clone().json().catch(() => ({}));
+            if (res.ok && res.status !== 202 && ack.code === 0 && !ack.offlineQueued) {
               return removeFromQueue(record.id).then(function() {
                 success++;
                 notifySWMutationSuccess(record.url, record.method);
@@ -156,21 +168,9 @@
               stopped = true;
               return;
             } else {
-              if (res.status === 401) {
-                stopped = true;
-                return;
-              }
-              if (res.status === 403) {
-                return res.clone().json().catch(function() { return {}; }).then(function(body) {
-                  if (body.csrf_error === true) {
-                    stopped = true;
-                    return;
-                  }
-                  return removeFromQueue(record.id).then(function() { failed++; });
-                });
-              }
-              // Permanent client error — remove from queue to avoid infinite retry.
-              return removeFromQueue(record.id).then(function() { failed++; });
+              // Keep 409/403 and ambiguous acknowledgements for their owner to resolve.
+              stopped = true;
+              if (res.status !== 401 && !ack.csrf_error) failed++;
             }
           }).catch(function() {
             // Network error — preserve FIFO order for next attempt.
@@ -178,7 +178,7 @@
           });
         });
       }, Promise.resolve()).then(function() {
-        return { success: success, failed: failed };
+        return { success: success, failed: failed, pending: records.length - success };
       });
     }).then(function(result) {
       emit('bs:offline-queue-sync-end', result);
@@ -260,6 +260,7 @@
   });
 
   // Replay any queued requests on page load (in case we came back online)
+  openDB().catch(function() {});
   if (navigator.onLine) {
     replayQueue().then(function(result) {
       if (result.success > 0) {
