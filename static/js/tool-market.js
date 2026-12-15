@@ -247,9 +247,12 @@ window.BookStarkToolMarket={mount(main){
  main.addEventListener('click',async event=>{const b=event.target.closest('[data-market-action]');if(!b||busy)return;const id=Number(b.dataset.id);BSActionDropdown.close(b.closest('.bs-action-dropdown'));if(b.dataset.marketAction==='details'){openDetail(id);return;}busy=true;try{if(['install','update'].includes(b.dataset.marketAction))await install(id);else if(b.dataset.marketAction==='uninstall'){const row=installed.find(x=>x.id===id);const d=modal(t('卸载工具','Uninstall tool'),'<div class="market-form"><p>'+e(row.title)+'</p><p class="market-muted">'+t('来源服务端：','Source server: ')+e(rowServer(row).origin)+'</p>'+U.check('keep',t('保留使用数据，重新安装时恢复','Keep data and restore it on reinstall'),true)+'<p role="status" data-status></p><div class="market-actions">'+button(t('取消','Cancel'))+button(t('确认卸载','Uninstall'),true)+'</div></div>');const buttons=d.querySelectorAll('.market-actions button');buttons[0].onclick=()=>d.close();buttons[1].onclick=async()=>{buttons[1].disabled=true;try{await store.remove(id,row.revision,row.instance,d.querySelector('[name=keep]').checked);d.close();await load();}catch(err){d.querySelector('[data-status]').textContent=errorText(err);buttons[1].disabled=false;}};}}catch(err){status(errorText(err));}finally{busy=false;}},{signal:lifecycle.signal});
 
  const stateOptions=[['all','全部状态','All statuses','全部','All'],['installed','已安装','Installed','已安装','Installed'],['updates','有更新','Updates available','有更新','Updates'],['uninstalled','未安装','Not installed','未安装','Not installed']];
- const options=(id,values,value)=>{const select=$(id);select.innerHTML=values.map(([key,zh,en])=>'<option value="'+key+'">'+e(t(zh,en))+'</option>').join('');select.value=value;};
+ const options=(id,values,value)=>{const select=$(id);const matches=select.options.length===values.length&&values.every(([key],i)=>select.options[i]?.value===key);if(!matches)select.innerHTML=values.map(([key,zh,en])=>'<option value="'+key+'">'+e(t(zh,en))+'</option>').join('');select.value=value;};
  const categoryHost=main.querySelector('#marketCategories>div');
- categoryHost.innerHTML=categories.map(([key,zh,en])=>'<a href="/market" data-category="'+key+'">'+e(t(zh,en))+'</a>').join('');
+ const existingCategories=categoryHost.querySelectorAll('a[data-category]');
+ if(existingCategories.length!==categories.length||!categories.every(([key],i)=>existingCategories[i]?.dataset.category===key)){
+  categoryHost.innerHTML=categories.map(([key,zh,en])=>'<a href="/market" data-category="'+key+'">'+e(t(zh,en))+'</a>').join('');
+ }
  categoryHost.addEventListener('click',event=>{
   const link=event.target.closest('a[data-category]');
   if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;

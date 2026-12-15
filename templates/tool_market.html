@@ -4,12 +4,12 @@
 <p class="public-load-status" role="status" hidden></p>
 {{template "public-plaza-nav" .}}
 <div class="public-toolbar market-toolbar">
- <form id="marketSearch" role="search" class="public-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><label class="sr-only" for="marketQuery">{{call .T "market.search"}}</label><input id="marketQuery" type="search" enterkeyhint="search" aria-controls="marketItems" placeholder="{{call .T "market.search"}}"></form>
- <label class="sr-only" for="marketState">{{call .T "market.install_status"}}</label><select id="marketState" class="dialog-input" aria-label="{{call .T "market.install_status"}}"></select>
+ <form id="marketSearch" role="search" class="public-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><label class="sr-only" for="marketQuery">{{call .T "market.search"}}</label><input id="marketQuery" type="search" enterkeyhint="search" aria-controls="marketItems" placeholder="{{call .T "market.search"}}" value="{{.MarketQuery}}"></form>
+ <label class="sr-only" for="marketState">{{call .T "market.install_status"}}</label><select id="marketState" class="dialog-input" aria-label="{{call .T "market.install_status"}}">{{range .MarketStateOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
  <div class="market-sort-actions">
-  <label class="sr-only" for="marketSort">{{call .T "market.sort"}}</label><select id="marketSort" class="dialog-input" aria-label="{{call .T "market.sort"}}"></select>
+  <label class="sr-only" for="marketSort">{{call .T "market.sort"}}</label><select id="marketSort" class="dialog-input" aria-label="{{call .T "market.sort"}}">{{range .MarketSortOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
   <div id="marketFilterControl" class="bs-action-dropdown market-filter-dropdown">
-   <button type="button" id="marketFilterToggle" class="bs-action-dd-btn row-action market-toolbar-icon-btn" data-bs-action-dropdown-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="marketFilterPanel" aria-label="{{call .T "market.filter_sort"}}" title="{{call .T "market.filter_sort"}}"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span class="market-filter-dot" aria-hidden="true" hidden></span></button>
+   <button type="button" id="marketFilterToggle" class="bs-action-dd-btn row-action market-toolbar-icon-btn{{if .MarketFilterActive}} has-active-filter{{end}}" data-bs-action-dropdown-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="marketFilterPanel" aria-label="{{call .T "market.filter_sort"}}" title="{{call .T "market.filter_sort"}}"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span class="market-filter-dot" aria-hidden="true"{{if not .MarketFilterActive}} hidden{{end}}></span></button>
    <div id="marketFilterPanel" class="bs-action-dd-menu market-filter-panel" role="dialog" aria-label="{{call .T "market.filter_sort"}}"></div>
   </div>
   {{if or .CanConfigureTools .CanPublishTools}}
@@ -23,7 +23,7 @@
   {{end}}
  </div>
 </div>
-<nav id="marketCategories" class="public-categories" aria-label="{{call .T "market.category"}}"><div></div></nav>
+<nav id="marketCategories" class="public-categories" aria-label="{{call .T "market.category"}}"><div>{{range .MarketCategories}}<a href="{{.Href}}" data-category="{{.Value}}"{{if .Selected}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div></nav>
 <p id="marketStatus" role="status" aria-live="polite" hidden></p>
 <section class="public-feed market-feed" aria-label="{{call .T "market.title"}}"><div class="market-layout"><section id="marketItems" class="market-grid{{if .MarketListLayout}} is-list{{end}}" aria-label="{{call .T "market.tools"}}" aria-busy="true">{{template "market-list-skeleton" .}}</section><aside id="marketDetail" class="market-detail" tabindex="-1" aria-label="{{call .T "market.run_info"}}" hidden></aside></div>
 <div class="market-results">

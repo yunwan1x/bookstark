@@ -60,6 +60,55 @@ func ToolMarketPage(c *gin.Context) {
 	c.Redirect(http.StatusFound, "/shares?"+query.Encode())
 }
 
+type marketControlOption struct {
+	Value    string
+	Label    string
+	Selected bool
+	Href     string
+}
+
+func marketSelectOptions(specs [][3]string, current string, isEn bool) ([]marketControlOption, string) {
+	selected := specs[0][0]
+	for _, spec := range specs {
+		if spec[0] == current {
+			selected = current
+			break
+		}
+	}
+	opts := make([]marketControlOption, 0, len(specs))
+	for _, spec := range specs {
+		label := spec[1]
+		if isEn {
+			label = spec[2]
+		}
+		opts = append(opts, marketControlOption{
+			Value:    spec[0],
+			Label:    label,
+			Selected: spec[0] == selected,
+		})
+	}
+	return opts, selected
+}
+
+func marketCategoryHref(raw url.Values, cat string) string {
+	q := url.Values{}
+	for k, vals := range raw {
+		if k == "page" || k == "selected" || k == "tab" {
+			continue
+		}
+		for _, v := range vals {
+			q.Add(k, v)
+		}
+	}
+	q.Set("type", "tool")
+	if cat == "all" {
+		q.Del("category")
+	} else {
+		q.Set("category", cat)
+	}
+	return "/shares?" + q.Encode()
+}
+
 // Tools use the same plaza shell and fragment navigation as other public tabs.
 func publicToolFeedPage(c *gin.Context) {
 	partial := c.GetHeader("X-BookStark-Feed") == "content"
@@ -71,6 +120,37 @@ func publicToolFeedPage(c *gin.Context) {
 	data["CanConfigureTools"] = isAdmin(c)
 	data["CanPublishTools"] = canPublishTools(c)
 	data["MarketListLayout"] = c.Query("layout") == "list"
+	isEn := data["Lang"] == "en"
+	stateOpts, selectedState := marketSelectOptions([][3]string{
+		{"all", "全部状态", "All statuses"},
+		{"installed", "已安装", "Installed"},
+		{"updates", "有更新", "Updates available"},
+		{"uninstalled", "未安装", "Not installed"},
+	}, c.Query("status"), isEn)
+	sortOpts, selectedSort := marketSelectOptions([][3]string{
+		{"recent", "最近使用", "Recently used"},
+		{"updated", "最近更新", "Recently updated"},
+		{"name", "名称", "Name"},
+		{"size", "下载大小", "Download size"},
+	}, c.Query("sort"), isEn)
+	catOpts, _ := marketSelectOptions([][3]string{
+		{"all", "全部", "All"},
+		{"document", "文档处理", "Documents"},
+		{"image", "图片处理", "Images"},
+		{"media", "音视频", "Media"},
+		{"development", "开发", "Development"},
+		{"productivity", "效率", "Productivity"},
+		{"other", "其他", "Other"},
+	}, c.Query("category"), isEn)
+	rawQuery := c.Request.URL.Query()
+	for i := range catOpts {
+		catOpts[i].Href = marketCategoryHref(rawQuery, catOpts[i].Value)
+	}
+	data["MarketQuery"] = c.Query("q")
+	data["MarketStateOptions"] = stateOpts
+	data["MarketSortOptions"] = sortOpts
+	data["MarketCategories"] = catOpts
+	data["MarketFilterActive"] = selectedState != "all" || selectedSort != "recent"
 	state, _ := json.Marshal(gin.H{"kind": "tool", "account": data["Account"]})
 	data["PublicFeedStateJSON"] = template.JS(state)
 	if partial {
