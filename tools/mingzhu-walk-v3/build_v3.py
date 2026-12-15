@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.163"
+VERSION = "3.138.164"
 
 
 def replace_once(content, before, after):
@@ -116,6 +116,20 @@ def install_view_controls(game):
 
 def build_game():
     game = (PREVIOUS / "game.js").read_text()
+    # Qingcui-facing north tower: one shallow dark panel behind the existing
+    # horizontal bands. The legacy footprint name is retained; no route or door changes.
+    game = replace_once(game, "function KHe(e,t,n,r,i){let a=e.points",
+        "function KHe(e,t,n,r,i){const aOnly=e.id;let a=e.points")
+    game = replace_once(game,
+        "for(let t=0;t<=15;t++)S(e,t/15,o/2,.46,o,.19,12765902);",
+        """for(let t=0;t<=15;t++){
+  const v=t/15;
+  if(e!==1||aOnly!==`furong-north-double-north`||v<.375||v>.51) S(e,v,o/2,.46,o,.19,12765902);
+  else {
+    S(e,v,o*.125,.46,o*.25,.19,12765902);
+  }
+}
+if(e===1&&aOnly===`furong-north-double-north`)S(1+.075/b,.4425,o*.6025,.14,o*.705,x*.135,0x35474f);""")
     game = replace_once(game, '_(-42.7,20.11,-8.8,9.43,.16,6.04,l);for(let[e,t,n,r]of[[S,y,s,`正大广场 · 裙房拱券`],', '''_(-42.7,20.11,-8.8,9.43,.16,6.04,l);
   // Oufeng-facing commercial frontage: sparse upper fascia, fitted to the
   // surviving window openings. Colour and density only, not tenant addresses.
@@ -2387,6 +2401,10 @@ async function hxt(){''')
     game = replace_span(game, 'let d=new Map;function f(e,t,n,r,i,a,s){let c=d.get(s)', 'for(let[e,a,o,s,c]of[[`A`,757,209,822,241]', '')
     game = replace_span(game, 't(l,.24,u,d-.8,.08,p-.55,10067609)', 'r[`metro`+e]=', '')
     game = replace_span(game, 'for(let[e,t]of d){let n=e===11975349?', 'r.metro=r.metroD1;', '')
+    # Sam's north square: 2026-03-13 dated orthophoto confirms central
+    # pale hardscape. Keep both beds, every existing surface and all access.
+    game = replace_once(game,'[342,233],[169,235]],.157,11119265);',
+        '[342,233],[169,235]],.157,12236970);')
     # Sam's photo-inspired stone steps; seat each foot on the local plaza grade.
     # Preserve the original row, stone batch and gameplay bounds.
     game = replace_once(game,
