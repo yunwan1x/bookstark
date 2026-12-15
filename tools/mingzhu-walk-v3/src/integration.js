@@ -1640,6 +1640,11 @@ function __mzStreetChoices(){
     offer('ride-'+car.key,'搭乘'+car.name,car.p.x,car.p.z,car.p.y+1.8,{hitch:car});
     choices.at(-1).score+=4;
   }
+  // A read-only neighborhood guide does not compete with any existing street action.
+  if(!choices.length){
+    const hint=__mzTown.walkGuide(o9,s9,__mzSections);
+    if(hint&&__mzAccessOnFoot())offer('street-'+hint.key,hint.prompt,o9,s9,null,{street:{marker:hint}});
+  }
   return choices.sort((a,b)=>a.score-b.score);
 }
 function __mzGetStreetChoice(choices){

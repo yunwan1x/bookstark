@@ -10,6 +10,12 @@ const themes={
  market:['商业地标','#866543','商业街区'],service:['公共服务','#455e73','服务导览'],works:['产业园区','#546971','园区索引'],
  home:['住宅地标','#646d58','社区名牌'],sport:['运动场地','#456e6c','场地导览'],heritage:['历史与宗教建筑','#79654e','建筑铭牌']
 };
+// This is a gameplay sidewalk information area, not a surveyed door or a 3D prop.
+const huilinMarketHint=Object.freeze({
+ key:'huilinMarketArea',kind:'walkGuide',x:1264,z:-746,
+ name:'汇林园农贸市场 · 位置示意',prompt:'查看汇林园农贸市场位置示意',
+ detail:'公开资料记载：青翠路南、天都路西。此处为街区导览，市场门面、入口与摊位未核实。'
+});
 function model(T,m,p){
  const root=new T.Group();root.name=p.name;
  const k=landmarkKit(T,m,root,()=>0),b=k.box,c=k.cyl,s=k.ball;
@@ -117,7 +123,12 @@ export function districtMarkers(T,scene,m,ground,register,life,cyclists,person){
   const dx=x-p.x,dz=z-p.z,front=dx*p.sin+dz*p.cos;
   return front>.15&&front<2.95&&Math.abs(dx*p.cos-dz*p.sin)<1.43;
  });}
+ function walkGuide(x,z,sections){
+  const p=huilinMarketHint;
+  if(wasMap===false&&Math.abs(x-p.x)<=.82&&Math.abs(z-p.z)<=1.8&&sections?.surface(x,z)==='walk')return p;
+ }
  function use(p,toast){
+  if(p.kind==='walkGuide'){toast(p.name,p.detail);return;}
   if(p.kind!=='order'){toast(p.name,themes[p.kind][0]+' · '+themes[p.kind][2]);return;}
   const r=cyclists.couriers[p.route].actor.position,here=r?.order&&Math.hypot(r.x-p.x,r.z-p.z)<9&&r.speed<.22;
   toast(p.name,here?(p.side<0?'骑手正在核对餐袋尾号。':'骑手正在确认送达。'):(p.side<0?'取餐按格位核对小票尾号。':'送达的餐袋按格位暂存。'));
@@ -174,5 +185,5 @@ export function districtMarkers(T,scene,m,ground,register,life,cyclists,person){
   const f=familyAt(p,life.slots.get(p.id)?.clock??time),dx=p.x+p.sin*f.along-x,dz=p.z+p.cos*f.along-z;
   return [Math.atan2(dx,dz),Math.atan2((p.kind===0||p.kind===2?.68:1.08)-1.52,Math.max(2,Math.hypot(dx,dz)))];
  }
- return {all,markers,stops,views,destinations,nearest,use,update,activityArrival,activityBearing,get active(){return active;}};
+ return {all,markers,stops,views,destinations,nearest,walkGuide,use,update,activityArrival,activityBearing,get active(){return active;}};
 }

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.157"
+VERSION = "3.138.158"
 
 
 def replace_once(content, before, after):
@@ -1880,6 +1880,11 @@ if(e===`mingzhuPrimaryHallPreview`){Kbt();return}""")
     # CP forecourt: after parking, face Gate 1 on its axis beyond the planter and bench.
     game = replace_once(game, anchor, """if(e==='mallWalk'&&t===Jz.mallWalk&&h9&&!d9){
       const [x,z]=qz(141,-198);
+      if(!__mzAtlas.waterAt(x,z)&&__mzLandingClear(x,z)){o9=x;s9=z;}
+    }""" + anchor)
+    # Keep the guide/map/vehicle anchor; only place walkers on the existing east sidewalk.
+    game = replace_once(game, anchor, """if(e==='qingcuiPaint'&&t===nVe&&h9&&!d9&&o9===t[0]&&s9===t[1]){
+      const x=510.9,z=-697.25;
       if(!__mzAtlas.waterAt(x,z)&&__mzLandingClear(x,z)){o9=x;s9=z;}
     }""" + anchor)
     game=replace_once(game,'function _xt(){','function _xt(){if(__mzTaxi?.aboard)return;')
