@@ -224,8 +224,8 @@ export function streetPanels(THREE, textureMaterial, atlas, shops) {
     const height = tall ? .69 : .51 + (shop.seed % 3) * .055;
     const panelWidth = shop.width * (feature ? .98 : shop.seed % 5 === 0 ? .80 : .95);
     const signY = shop.base + shop.height + height * .53;
-    // Keep the base model's older lettering visible above the game tenant.
-    if(shop.fozhangBay===1)panel(1.52,.328,0,shop.base+shop.height-.296,.132,shop.themeId);
+    // Place the one playable storefront name on the surveyed fascia.
+    if(shop.fozhangBay===1)panel(2.46,.53,0,shop.base+3.44,-.234,shop.themeId);
     else panel(panelWidth, height, 0, signY, .06, shop.themeId);
     if(shop.refit&&!shop.short&&shop.seed%3!==1){
       const u=(shop.seed%2?1:-1)*(shop.portalWidth-.18);

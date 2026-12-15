@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.151"
+VERSION = "3.138.157"
 
 
 def replace_once(content, before, after):
@@ -116,6 +116,32 @@ def install_view_controls(game):
 
 def build_game():
     game = (PREVIOUS / "game.js").read_text()
+    game = replace_once(game, '_(-42.7,20.11,-8.8,9.43,.16,6.04,l);for(let[e,t,n,r]of[[S,y,s,`正大广场 · 裙房拱券`],', '''_(-42.7,20.11,-8.8,9.43,.16,6.04,l);
+  // Oufeng-facing commercial frontage: sparse upper fascia, fitted to the
+  // surviving window openings. Colour and density only, not tenant addresses.
+  const southFascia=[
+    [[1,0,.52,-.08,0],[3,1,.55,.03,2]],
+    [[0,0,.53,.04,3]],
+    [[1,0,.62,.02,1],[4,0,.44,-.10,2],[5,1,.58,.055,3],[7,0,.51,-.065,0]],
+    [[2,1,.51,.06,1]]
+  ];
+  iB.forEach(({start,end,bayCount,style},section)=>{
+    const bay=(end-start)/bayCount;
+    for(const [index,tier,ratio,slide,tint] of southFascia[section]??[]){
+      if(index>=bayCount||bay<3.5)continue;
+      const at=start+bay*(index+.5+slide),width=Math.min(3.20,bay*ratio);
+      const y=tier?(style==='square'?8.42:8.978):5.343;
+      const height=tier?.245:[.272,.308,.252,.288][tint];
+      // Share the existing masonry / acrylic batches. No extra materials,
+      // texture, point light, sign text, or shop registration.
+      _(at,y,.283,width,height,.112,u);
+      _(at,y,.349,width-.06,height-.053,.025,p[tint]);
+      _(at,y-height*.345,.365,width*.9,.021,.015,tint%2?f:s);
+      if(tint===0||tint===3)
+        _(at-width*.235,y+height*.145,.365,width*.39,.024,.013,s);
+    }
+  });
+  for(let[e,t,n,r]of[[S,y,s,`正大广场 · 裙房拱券`],''')
     imports = """import { createModelLoader, createVehicleDetails } from './models.js';
 import { finishChapel } from './chapel.js';
 import { advanceGait, createCharacterFactory } from './characters.js';
@@ -276,10 +302,13 @@ import { mallInterior, kartFascia, cinemaLobby, freshMarket, warehouseFloor } fr
 import { producePacks } from './fresh-market.js';
 import { warehouseShopping } from './warehouse-shopping.js';
 import { samsNorthPlaza } from './sams-north-plaza.js';
+import { finishSamTianduSign } from './sams-tiandu-sign.js';
 import { createJournal } from './journal.js';
 import { setupTouch, WalkKeys } from './touch.js';
 import {busDriver,busPreset} from './bus-driver.js';
 """
+    # Shape only the already east-facing Sam sign without touching the shared face artwork.
+    game = replace_once(game, 'r.position.set(e,12.2,t),r.rotation.y=n,c.add(r)', 'r.position.set(e,12.2,t),r.rotation.y=n,c.add(r);if(e===38.5&&t===-49&&n===Math.PI/2)finishSamTianduSign(__mzTHREE,r)')
     game = replace_once(game, "import { createGameplay as __mzCreateGameplay } from './gameplay.js';\n", imports)
     game = replace_once(game,'return n.json()}async function mxt','return loadMap(await n.json())}async function mxt')
     game = "import {loadMap} from './map-paths.js';\n" + game
@@ -418,6 +447,8 @@ function __mzRenewLegacyTrees(){
     game = replace_once(game,
         'for(let n of[-.5,0,.5])_(e+n*(t+.08),3.864,.68,.064,.105,1.23,d);',
         'for(let n of[-.5,0,.5]){let z=e+n*(t+.08);i(806.68,l+3.833-s(806.68,z),z,.064,.046,1.2,d,g,void 0,.087)}')
+    # Keep the north bay cornice. This name is historical, not the playable shop.
+    game = replace_once(game, 'a(`淮南牛肉汤`,806.348,l+3.46,-217.74,2.64,.54,g,``,`#de7864`),', '')
     game = replace_once(game,'let D=Ztt(U,q,K);','runyuanServiceLane(X);X([[434,-128],[816,-128],[816,-26],[434,-26],[434,-128]],-.12,-.12,0x949174,`runyuan-soil`,[],0,true);let D=Ztt(U,q,K);')
     game = replace_once(game,'F9.rotation.x=It.damp(F9.rotation.x,y,7,t);', '''const carX=d9?o9:F9.position.x,carZ=d9?s9:F9.position.z,slopeHeading=d9?c9:F9.rotation.y;
   const ax=Math.sin(slopeHeading)*1.4,az=Math.cos(slopeHeading)*1.4;
@@ -550,6 +581,10 @@ function __mzRenewLegacyTrees(){
         '''function Tbt(e,t,n){
         const ground=taggedGround(e);
         if(ground)return groundFinish(new L({color:t,roughness:.94,envMapIntensity:.26,side:2}),ground);
+        // Historical 2023 photo fit: the public name-stone bed has a low leaf edge.
+        // Keep its surveyed mesh, colour and lip. Use the existing continuous leaf grain.
+        if(e==='primary-name-stone-bed:6450498')
+          return z(new L({color:t,side:2,roughness:.94}),'grass');
         // Oufeng west entrance: keep Qnt's tints and use unjointed grain under the existing radial inlays.
         if(e==='oufeng-west-apron:13287077'||e==='oufeng-west-walk:13879475'||
            e==='oufeng-c-walk:13352872')
@@ -558,6 +593,8 @@ function __mzRenewLegacyTrees(){
            e==='oufeng-west-paving-inlay:13089697'||e==='oufeng-west-paving-inlay:12826524')
           return z(new L({color:t,side:2,roughness:.94}),'granite');
         ''')
+    # Remove only the old visual cuboids and caps from the public name-stone bed.
+    game = replace_once(game, ';for(let e=0;e<23;e++){let n=-3.16+e*.28,r=.12+e*7%5*.024;t(s+.87,.23+r*.5,c+n,.23,r,.27,e%3==0?6978888:8293202,e*.74),e%4==1&&t(s+.89,.265+r,c+n,.095,.069,.11,e%3==0?13674629:12020324)}', '')
     game = replace_once(game, 'if(!(t instanceof L)||t.userData.pbrTile)return;',
         'if(!(t instanceof L)||t.userData.pbrTile||t.userData.groundFinish)return;')
     game = replace_once(game, 'function Qbt(e,t,n,r,i,a,o,s,c,l){({features:e,roadDetails:t}=zoe(e,t))',
@@ -1132,6 +1169,28 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
     game = replace_once(game,
         'C(e,n,t+.57,.034,1.03,u),C(e,n,t+1.11,.058,.054,c)',
         'C(e,n,t+.57,.034,1.03,t===I5?d:u),C(e,n,t+1.11,.058,.054,c),t===I5&&C(e,n,t+.05,.058,.092,c)')
+    # CP Hefei's atrium slide is documented, not its current finish.
+    # Reuse the satin maps, not the panel UV shader. Follow arc length
+    # and close the circumference on three mirrored pairs. A soft cove
+    # response fades as the tube's view normal becomes undersampled.
+    game = replace_once(game,'e.add(new I(new ya(ce,114,.47,10,!1),g))',r'''{
+      const tube=new ya(ce,114,.47,10,!1),uv=tube.attributes.uv,
+        sheet=interiorFinish(__mzTHREE,'mallSatinTrim'),length=ce.getLength()/1.12;
+      for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)*length,uv.getY(k)*6);
+      const shell=new L({map:sheet.map,roughnessMap:sheet.roughnessMap,
+        color:0xd6e8ff,roughness:.54,metalness:.34});
+      shell.defines.MZ_INTERIOR_FINISH=1;
+      shell.customProgramCacheKey=()=>'cp-slide-satin';
+      shell.onBeforeCompile=s=>{
+        s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+          float cpElevation=dot(reflect(-normalize(vViewPosition),normal),viewMatrix[1].xyz);
+          float cpLobe=1.-smoothstep(.018,.31,abs(cpElevation-.24));
+          outgoingLight+=vec3(.026,.03,.034)*(.5+.5*cpElevation)
+            +vec3(.077,.07,.058)*cpLobe*(1.-smoothstep(.06,.29,fwidth(cpElevation)));
+          #include <opaque_fragment>`);
+      };
+      e.add(new I(tube,shell))
+    }''')
     # Warm narrow coves and recessed white downlights in public CP Hefei
     # atrium photos. Fitted to the game slab, not surveyed lamp positions.
     # The 32 mm diffuser was entirely inside the 400 mm skirt. Expose the lens
@@ -1220,6 +1279,30 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
      totalEmissiveRadiance+=(vec3(.191,.14,.080)*cpRim*cpRim
        +vec3(.128,.115,.095)*cpLine*cpLine*cpEnd)*cpSheen*(1.-.8*seam);
    }''')
+    # Hefei-specific wheel-underlay appearance. Reuse the existing roof box batch.
+    game = replace_once(game, 'for(let[e,t]of[[416,323]', '''/* A single visual sample on an existing 7F island. The Hefei roof photo shows
+   a pale tensile cover below the wheel, not its surveyed position. */
+{
+ const x=265.5,z=418.5,rx=4.5,rz=3.7,base=49.45,N=8,p=[],idx=[];
+ const roof=(u,v)=>{
+   const [a,b]=Zz(x+rx*u*(.86+.14*v*v),z+rz*v*(.84+.16*u*u));
+   return [a,base+3.08+.56*u*v-.24*(1-u*u)*(1-v*v),b];
+ };
+ for(let j=0;j<=N;j++)for(let i=0;i<=N;i++)p.push(...roof(i*2/N-1,j*2/N-1));
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+   const a=j*(N+1)+i,b=a+1,c=a+N+1,d=c+1;
+   idx.push(a,c,b,b,c,d);
+ }
+ for(const u of [-1,1])for(const v of [-1,1]){
+   const top=roof(u,v)[1],h=top-base;
+   s(x+rx*u,z+rz*v,base+h/2,.095,h,.095,0xe2dccf);
+ }
+ const g=new _r;
+ g.setAttribute('position',new F(p,3));g.setIndex(idx);g.computeVertexNormals();
+ const sail=new I(g,new L({color:0xe4ded3,roughness:.92,metalness:0,side:2}));
+ sail.name='正大广场 · 轮下游戏拟合张拉雨篷';
+ sail.receiveShadow=true;e.add(sail);
+}for(let[e,t]of[[416,323]''')
     # CP Hefei 1F to 2F only. Recess the centre deck 12 cm along its
     # normal without moving the underside or either glass-bearing shoulder.
     # Thicken risers downwards; retain all 42 top faces at their original Y.
@@ -1494,6 +1577,33 @@ function T(n){let o=n*d7''')
       _7.aspect=w/h;
       """)
     game = replace_once(game, 'Ebt(t,a.material),F7(a)', """Ebt(t,a.material);
+        // The original surface is cut by A4. Layer grain on its final hook, not Tbt.
+        if(t==='campus-paving:primary-east-gate::8489349'){
+          const m=a.material,base=m.onBeforeCompile.bind(m),key=m.customProgramCacheKey();
+          m.customProgramCacheKey=()=>key+'|primary-public-gray-a4';
+          m.onBeforeCompile=(s,renderer)=>{
+            base(s,renderer);
+            // Do not paint with an unverified coordinate or drop terrain openings.
+            if(!s.vertexShader.includes('trenchXZ=position.xz;')||!s.fragmentShader.includes('uniform sampler2D trenchMask;'))return;
+            s.uniforms.primaryHardGrain={value:iae('asphalt')};
+            s.uniforms.primaryGrainQuality=Ls;
+            s.fragmentShader='uniform sampler2D primaryHardGrain;\\n'+
+              'uniform float primaryGrainQuality;\\n'+
+              s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+                {
+                  vec2 primaryUV=trenchXZ/${Fs.asphalt.metres.toFixed(3)};
+                  vec2 primaryDx=dFdx(primaryUV),primaryDy=dFdy(primaryUV);
+                  float primarySpan=max(length(primaryDx),length(primaryDy));
+                  float primaryDetail=(1.-smoothstep(.043,.19,primarySpan))
+                    *(1.-smoothstep(15.*primaryGrainQuality,38.*primaryGrainQuality,vViewPosition.z));
+                  float primaryBlend=smoothstep(816.30,816.66,trenchXZ.x)*primaryDetail;
+                  if(primaryBlend>.001){
+                    float primaryGray=textureGrad(primaryHardGrain,primaryUV,primaryDx,primaryDy).a;
+                    diffuseColor.rgb*=1.+(primaryGray-.93264)*.66*primaryBlend;
+                  }
+                }`);
+          };
+        }
         if(t.startsWith('lane-markings:')||t.startsWith('street-paint:')){
           a.userData.roadPaint=true;roadPaint(a.material);a.renderOrder=1;
         }
@@ -2915,6 +3025,8 @@ def main():
                 podium_height = 48 + round(roof["area"]) % 6 * 3.1
                 block["floors"] = round(roof.get("heightEstimate", podium_height) / 3.12)
             estate["note"] += wayfinding["source"]
+            fozhang = next(site for site in sites if site.get("key") == "huadiFozhangShops")
+            fozhang["note"] += "旧模型记录 2019-07-31 影像中的「淮南牛肉汤」字样；只作历史参考，不代表该跨现店。可进入的店铺为游戏模拟。"
             source = json.dumps(sites, ensure_ascii=False).encode()
         path_file = RELEASE / "assets" / (name + "-paths.bin") if name in ("district", "footprints", "site-map") else None
         packed = pack_map(source, path_file) if name != "terrain" else source
@@ -3099,7 +3211,7 @@ informed the hand-shaped head, body, footwear, clothes and hair mesh designs.
 The wardrobe sheet supplies the fabric grains. The distant figures are rendered
 from the same stylized 3D meshes and share one lightweight texture.
 """, encoding="utf-8")
-    for name in ("models", "chapel", "characters", "cartoon-mesh", "cartoon-faces", "cartoon-population", "trees", "traffic-flow", "texture-image", "commercial", "fleet-art", "vehicle-markings", "atmosphere", "district", "journal", "rain", "touch", "retail", "interior-finishes", "indoor-activities", "sams-north-plaza", "warehouse-shopping", "swan-lake", "swan-shore-life", "swan-theatre-plaza", "swan-mobility", "swan-streets", "swan-traffic", "city-surfaces", "transit-frontage",
+    for name in ("models", "chapel", "characters", "cartoon-mesh", "cartoon-faces", "cartoon-population", "trees", "traffic-flow", "texture-image", "commercial", "fleet-art", "vehicle-markings", "atmosphere", "district", "journal", "rain", "touch", "retail", "interior-finishes", "indoor-activities", "sams-north-plaza", "sams-tiandu-sign", "warehouse-shopping", "swan-lake", "swan-shore-life", "swan-theatre-plaza", "swan-mobility", "swan-streets", "swan-traffic", "city-surfaces", "transit-frontage",
                  "ground-finishes", "venue-walk", "venue-cues", "hefei-theatre", "theatre-foyer", "broadcast-centre", "aquarium-room", "aquarium-fauna", "aquatics-room", "runyuan-study", "olympic-stadium", "stadium-approach", "hechai-walk", "hechai-exhibitions",
                  "culture-park", "museum-collection", "museum-models", "museum-interiors", "museum-room", "anlan-preview",
                  "feicui-lake", "feicui-terrain", "feicui-streets", "player-bike",

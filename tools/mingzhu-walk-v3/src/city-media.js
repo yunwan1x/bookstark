@@ -153,7 +153,8 @@ export function cityMedia(T,scene,ground){
         const p=graphic(q.x,q.y,q.z,yaw,posterW,Math.min(1.06,posterW*1.42),id,'橱窗招贴',.64,70);
         part(p,0,0,-.025,p.w+.032,p.h+.041,.036,'#b4ada0');add(p);
       }
-      if(shop.themeId<3||seed%6===0){
+      // The surveyed north doorway already has a fascia and a window print.
+      if(shop.fozhangBay!==1&&(shop.themeId<3||seed%6===0)){
         const side=(seed%2?1:-1)*(shop.portalWidth-.18),q=displace(anchor,side,shop.base+shop.height-shop.floor-.17,.56);
         for(const s of [-1,1]){
           const angle=yaw+s*Math.PI/2,off=.036;

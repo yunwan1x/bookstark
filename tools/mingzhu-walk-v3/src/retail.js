@@ -188,7 +188,7 @@ export function createRetail({ THREE, scene, ground, camera, makePerson, glowTex
     const high = base + height - floor;
     const edge = entryFrame(shop);
     if(shop.fozhangBay===1){
-      // A small transom insert below the original fascia, not a second sign over it.
+      // An unlettered transom below the fascia, not another tenant sign.
       support(finishes.ribbedMetal,shop,0,high-.296,.087,1.62,.395,.072,'#343e42');
     }else support(boxes, shop, 0, high + .26, -.043, portalWidth * 2 + .11, .66, .16, theme.board);
     const head=shop.fozhangBay===1?high-.136:high;

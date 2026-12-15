@@ -137,6 +137,11 @@ export function roadsidePlan(layout,features,arrivals,water,lanes,walks=[]){
           }
           if(part){
             part.style=style;
+            // 2024-04-29 published aerial, north of Qingcui Rd. Limit the
+            // low green cover to the existing median of this paired segment.
+            if(part.kind==='median'&&r.id==='1092754227'&&pair?.other.road.id==='1092754237'&&
+               s.x===515.7&&s.z===-773.9&&r.width===9.75&&n===11&&k>=5&&k<=9)
+              part.qingcuiCover=k-5;
             if(part.median&&part.kind==='rail'&&walks.length)addMedianRail(sections,part,s.dx,s.dz,walks);
             else sections.push(part);
           }
@@ -382,15 +387,22 @@ export function roadGardens(T,scene,layout,features,arrivals,water,ground,trees,
       const color=stripe?(j%2?0xffc740:0x34393a):t<.3?0xaaa79e:t<.6?0xb6b5ae:0xc1bfb6;
       for(const side of [-1,1])local(curb,side*(w/2-.069),.079,v,.138,.223,l/blocks-.014,color);
     }
+    const green=parts[detail?0:'low0'];
+    const lowGreen=p.qingcuiCover!==undefined&&green.count+count*bands.length<=green.instanceMatrix.count;
     for(const [r,row] of bands.entries())for(let j=0;j<count;j++){
       const t=rnd(seed+j*1013+r*4313),v=((j+.5)/count-.5)*l;
       const trim=.96+.053*Math.sin((x+sn*v)*.42+(z+cs*v)*.49+r*.88);
-      const height=row.h*(row.tile===3?.76+.117*t:.92+.16*t)*trim;
+      let height=row.h*(row.tile===3?.76+.117*t:.92+.16*t)*trim,low=false;
+      if(lowGreen){
+        const along=p.qingcuiCover+(j+.5)/count,f=Math.min(1,along,5-along),ramp=f*f*(3-2*f);
+        height+=(.084+.012*t-height)*ramp;
+        low=ramp>.55;
+      }
       const width=row.width*(1-.162/w);
       const hue=t<.29?0xdce7ce:t<.65?0xf1f4ea:0xfffdf0;
-      const body=parts[detail?row.tile:'low'+row.tile];
+      const body=low?green:parts[detail?row.tile:'low'+row.tile];
       local(body,row.u*(1-.16/w),.123,v,width,height,l/count+.06,hue);
-      if(detail&&height>.36){
+      if(detail&&height>.36&&!low){
         const scatter=rnd(seed-j*97+731*r);
         if(row.tile===3){
           local(parts.spray3,row.u*(1-.16/w),.121+height*.48,
