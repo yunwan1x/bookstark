@@ -18,7 +18,6 @@ func TestShareViewHasImmersiveFullscreenReaderControls(t *testing.T) {
 		`{{call .T "share_view.reader.fullscreen"}}`,
 		`onclick="enterShareReaderFullscreen()"`,
 		`id="share-reader-exit-btn"`,
-		`share-reader-exit-btn`,
 		`{{call .T "share_view.reader.exit_fullscreen"}}`,
 		`onclick="exitShareReaderFullscreen()"`,
 		`fa-compress`,
@@ -26,22 +25,18 @@ func TestShareViewHasImmersiveFullscreenReaderControls(t *testing.T) {
 		`transition: width 0.22s ease`,
 		`body.share-reader-fullscreen .share-topbar`,
 		`body.share-reader-fullscreen #content-scroll`,
-		`body.share-reader-fullscreen .share-reader-exit-btn`,
 		`function enterShareReaderFullscreen()`,
 		`function exitShareReaderFullscreen()`,
 		`document.addEventListener('keydown'`,
-		`ev.key === 'Escape'`,
+		`ev.key !== 'Escape'`,
 		"body.share-reader-fullscreen #preview-wrap {\n            max-width: none !important;\n            padding: 0 !important;",
-		`document.body.classList.add('share-reader-fullscreen')`,
-		`document.body.classList.remove('share-reader-fullscreen')`,
+		`document.body.classList.toggle('share-reader-fullscreen', on)`,
+		`setReaderFullscreen(true);`,
+		`setReaderFullscreen(false);`,
 	} {
 		if !strings.Contains(text, required) {
 			t.Fatalf("share view fullscreen reader support missing %q", required)
 		}
-	}
-
-	if strings.Contains(text, `id="share-reader-restore"`) {
-		t.Fatalf("share view should use the compact floating exit button instead of the old dropdown restore control")
 	}
 }
 
@@ -81,7 +76,7 @@ func TestShareReaderCapabilitiesFollowRenderedContent(t *testing.T) {
 	}
 	for _, required := range []string{
 		`state.readerShare = shareIdentify;`,
-		`if (isShareImmersiveArticle() ||`,
+		`setReaderFullscreen(isShareImmersiveArticle() ||`,
 		`if (isShareImmersiveArticle()) return;`,
 		`exitButton.hidden = _shareReaderDocType !== 'markdown'`,
 		`_shareReaderDocType === 'markdown' && state.readerShare === shareIdentify`,
@@ -92,7 +87,7 @@ func TestShareReaderCapabilitiesFollowRenderedContent(t *testing.T) {
 		`if (tab === 'outline' && !_shareOutlineAvailable) tab = 'tree';`,
 		`if (renderVersion !== _shareRenderVersion) return;`,
 		`loadVersion !== _shareRenderVersion`,
-		`.share-view-shell [hidden], #share-reader-exit-btn[hidden] { display: none !important; }`,
+		`.share-view-shell [hidden], #sharePullbar [hidden] { display: none !important; }`,
 	} {
 		if !strings.Contains(string(tpl), required) {
 			t.Fatalf("missing reader capability guard: %s", required)
@@ -100,29 +95,27 @@ func TestShareReaderCapabilitiesFollowRenderedContent(t *testing.T) {
 	}
 }
 
-func TestShareViewFullscreenExitButtonIsDraggable(t *testing.T) {
+func TestShareViewFullscreenPullbar(t *testing.T) {
 	tpl, err := os.ReadFile("templates/share_view.html")
-	if err != nil {
-		t.Fatalf("ReadFile(share_view.html) error = %v", err)
-	}
-	text := string(tpl)
-
-	for _, required := range []string{
-		`touch-action: none;`, `.share-reader-exit-btn.is-dragging`,
-		`shareReaderExitHandle = BSFloatingHandle(btn,`, `shareReaderExitHandle.clamp()`,
-		`initShareReaderExitDrag();`,
-	} {
-		if !strings.Contains(text, required) {
-			t.Fatalf("share drag missing %q", required)
-		}
-	}
-	shared, err := os.ReadFile("static/js/utils.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, required := range []string{`function BSFloatingHandle(`, `button.setPointerCapture(event.pointerId)`, `event.stopImmediatePropagation()`, `'pointercancel'`, `'lostpointercapture'`} {
-		if !strings.Contains(string(shared), required) {
-			t.Fatalf("shared drag missing %q", required)
+	text := string(tpl)
+	for _, required := range []string{
+		`/static/css/pullbar.css`, `/static/js/pullbar.js`, `BSPullbar(sharePullbar)`,
+		`id="sharePullbar"`, `class="bs-pullbar-tab"`, `shareReaderBar.enable(on)`,
+		`document.querySelector('.share-topbar').inert = on`,
+		`id="share-reader-contents"`, `id="share-reader-comments"`, `id="share-reader-theme"`,
+		`openReaderDrawer('tree', this)`, `openReaderDrawer('outline', this)`,
+		`outlineAction.hidden = !_shareOutlineAvailable`, `#sidebar.reader-drawer-open`,
+	} {
+		if !strings.Contains(text, required) {
+			t.Errorf("missing fullscreen reader control %q", required)
+		}
+	}
+	for _, forbidden := range []string{`BSFloatingHandle`, `.share-reader-exit-btn`, `initShareReaderExitDrag`} {
+		if strings.Contains(text, forbidden) {
+			t.Errorf("obsolete floating handle %q still present", forbidden)
 		}
 	}
 }

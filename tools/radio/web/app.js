@@ -78,7 +78,7 @@
     countryFilter: '',
     countries: RS.FALLBACK_COUNTRIES.slice(),
     countriesLoaded: false,
-    countriesLoading: false,
+    countriesLoading: null,
     countriesAt: 0,
     countryPickerOpen: false,
     countryPickerQuery: '',
@@ -96,6 +96,8 @@
     currentStreamIdx: 0,
     isPlaying: false,
     isLoading: false,
+    status: 'idle',
+    statusText: '',
     usingCorsAudio: false,
     playRunId: 0,
     hls: null,
@@ -116,6 +118,17 @@
   };
 
   /* ==================== DOM & UTILS ==================== */
+  // A source refresh or playback transition can change several fields in one
+  // turn. Send the room a single update, independent of the spectrum loop.
+  let changeFrame = 0;
+  function radioChanged() {
+    if (changeFrame) return;
+    changeFrame = requestAnimationFrame(() => {
+      changeFrame = 0;
+      window.dispatchEvent(new Event('radiochange'));
+    });
+  }
+
   function el(tag, text, cls) {
     const n = document.createElement(tag);
     if (text !== undefined && text !== null) n.textContent = String(text);
@@ -212,6 +225,7 @@
   }
 
   function saveStorage() {
+    radioChanged();
     try {
       localStorage.setItem(STATE_KEY, JSON.stringify({
         enabledSources: state.enabledSources,
@@ -424,6 +438,9 @@
   }
 
   function setStatusUI(mode, text, healthState, healthText) {
+    state.status = mode;
+    state.statusText = text;
+    radioChanged();
     for (const [pillId, txtId] of [['tuner-status-pill', 'tuner-status-text'], ['focus-status-pill', 'focus-status-text']]) {
       $(pillId).dataset.state = mode;
       $(txtId).textContent = text;
@@ -567,6 +584,8 @@
           if (runId !== state.playRunId) return;
           audio.play().catch(e => {
             if (e?.name === 'NotAllowedError') {
+              if (runId !== state.playRunId) return;
+              state.isLoading = false;
               setStatusUI('idle', '点击播放', 'ok', '请点击播放键');
             }
           });
@@ -649,6 +668,7 @@
           station.nowPlaying = track;
           $('tuner-now-playing').textContent = `正在播放：${track}`;
           $('focus-now').textContent = `正在播放：${track}`;
+          radioChanged();
         }
       } else if (station.source === 'somafm') {
         try {
@@ -659,6 +679,7 @@
             station.nowPlaying = updated.nowPlaying;
             $('tuner-now-playing').textContent = `正在播放：${updated.nowPlaying}`;
             $('focus-now').textContent = `正在播放：${updated.nowPlaying}`;
+            radioChanged();
           }
         } catch {}
       }
@@ -727,6 +748,7 @@
   }
 
   function syncSleepButtons() {
+    radioChanged();
     for (const sel of ['#sleep-pills .seg-btn', '#modal-sleep-pills .seg-btn']) {
       document.querySelectorAll(sel).forEach(b => {
         b.classList.toggle('active', Number(b.dataset.mins) === state.sleepMinutes);
@@ -793,6 +815,7 @@
       meta.error = e?.message || '拉取失败';
     } finally {
       meta.loading = false;
+      radioChanged();
       updateRailBadges();
       updateManageSourcePills();
       if (state.activeView === srcId) renderStationGrid();
@@ -800,16 +823,15 @@
   }
 
   /* ==================== VIEW & RENDERING ==================== */
+  function stationList(source) {
+    if (source === 'custom') return customStationsAll();
+    if (source === 'favorites') return state.favorites;
+    if (source === 'recent') return state.recent;
+    return Array.isArray(state.catalogs[source]) ? state.catalogs[source] : [];
+  }
+
   function getVisibleStations() {
-    let base = [];
-    if (state.activeView === 'chinese') base = state.catalogs.chinese;
-    else if (state.activeView === 'global') base = state.catalogs.global;
-    else if (state.activeView === 'somafm') base = state.catalogs.somafm;
-    else if (state.activeView === 'curated') base = state.catalogs.curated;
-    else if (state.activeView === 'language') base = state.catalogs.language;
-    else if (state.activeView === 'custom') base = customStationsAll();
-    else if (state.activeView === 'favorites') base = state.favorites;
-    else if (state.activeView === 'recent') base = state.recent;
+    const base = stationList(state.activeView);
 
     // Global source already filters server-side via Radio Browser API
     if (state.activeView === 'global') return base;
@@ -880,10 +902,7 @@
         el('span', String(idx + 1), 'slot-num'),
         el('span', st ? st.name.replace(/^(CNR|SomaFM)\s*·?\s*/i, '').slice(0, 7) : '+ 存入', 'slot-label')
       );
-      b.onclick = () => {
-        if (st) playStation(st, 0);
-        else saveCurrentToPreset(idx);
-      };
+      b.onclick = () => usePreset(idx);
       b.oncontextmenu = e => {
         e.preventDefault();
         saveCurrentToPreset(idx);
@@ -893,10 +912,16 @@
       const hb = el('button', String(idx + 1), 'hw-preset-btn' + (isCurrent ? ' active' : ''));
       hb.type = 'button';
       hb.title = st ? st.name : '空快捷位（右键存入）';
-      hb.onclick = () => { if (st) playStation(st, 0); else saveCurrentToPreset(idx); };
+      hb.onclick = () => usePreset(idx);
       hb.oncontextmenu = e => { e.preventDefault(); saveCurrentToPreset(idx); };
       focusHost.appendChild(hb);
     });
+  }
+
+  function usePreset(idx, save = false) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= state.presets.length) return;
+    if (!save && state.presets[idx]) return playStation(state.presets[idx]);
+    saveCurrentToPreset(idx);
   }
 
   function saveCurrentToPreset(idx) {
@@ -908,25 +933,24 @@
   }
 
   /* ==================== GLOBAL COUNTRY SEARCHABLE PICKER ==================== */
-  async function loadGlobalCountries(force = false) {
-    if (state.countriesLoading) return;
-    if (state.countriesLoaded && !force) return;
-    state.countriesLoading = true;
-    if (state.countryPickerOpen) renderCountryPickerList();
-    try {
-      const res = await RS.fetchGlobalCountries(state.rbMirror);
-      if (res.countries && res.countries.length) {
-        state.countries = res.countries;
-        state.countriesAt = Date.now();
-        state.countriesLoaded = true;
-        saveCache();
-      }
-    } catch {}
-    finally {
-      state.countriesLoading = false;
+  function loadGlobalCountries(force = false) {
+    if (state.countriesLoading || (state.countriesLoaded && !force)) return state.countriesLoading;
+    state.countriesLoading = RS.fetchGlobalCountries(state.rbMirror).then(res => {
+      if (!res.countries?.length) return;
+      state.countries = res.countries;
+      state.countriesAt = Date.now();
+      state.countriesLoaded = true;
+      saveCache();
+    }).catch(() => {
+      // Keep the cached countries or the built-in fallback while offline.
+    }).finally(() => {
+      state.countriesLoading = null;
       updateCountryPickerTrigger();
       if (state.countryPickerOpen) renderCountryPickerList();
-    }
+      radioChanged();
+    });
+    if (state.countryPickerOpen) renderCountryPickerList();
+    return state.countriesLoading;
   }
 
   function findCountryEntry(code) {
@@ -1255,23 +1279,75 @@
     renderStationGrid();
   }
 
-  function stepStation(delta) {
-    const list = getVisibleStations();
+  function stepStation(delta, list = getVisibleStations()) {
     if (!list.length) return;
     const idx = state.currentStation ? list.findIndex(s => s.id === state.currentStation.id) : -1;
-    const nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length;
+    const nextIdx = idx < 0 ? 0 : (idx + delta % list.length + list.length) % list.length;
     playStation(list[nextIdx], 0);
+  }
+
+  function tuneStation(targetFreq, list = getVisibleStations()) {
+    if (!list.length) return;
+    let best = list[0], bestDist = Infinity;
+    for (const st of list) {
+      const d = Math.abs(parseFloat(st.freq || '98') - targetFreq);
+      if (d < bestDist) { bestDist = d; best = st; }
+    }
+    playStation(best, 0);
+  }
+
+  function setVolume(value) {
+    if (!Number.isFinite(Number(value))) return;
+    state.prefs.volume = Math.max(0, Math.min(1, Number(value)));
+    state.prefs.muted = state.prefs.volume === 0;
+    syncAudioVolume();
+    saveStorage();
+  }
+
+  function toggleMute() {
+    state.prefs.muted = !state.prefs.muted;
+    syncAudioVolume();
+    saveStorage();
+  }
+
+  function toggleFavorite(st = state.currentStation) {
+    if (!st) return;
+    if (state.favorites.some(f => f.id === st.id)) {
+      state.favorites = state.favorites.filter(f => f.id !== st.id);
+      toast(`已取消收藏「${st.name}」`, '');
+    } else {
+      state.favorites.unshift({ ...st });
+      toast(`已收藏「${st.name}」`, 'ok');
+    }
+    saveStorage();
+    updateRailBadges();
+    if (state.currentStation?.id === st.id) updateTunerIdentity(state.currentStation);
+    else if (state.activeView === 'favorites') renderStationGrid();
+  }
+
+  function setEqGain(idx, db) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= EQ_BANDS.length || !Number.isFinite(Number(db))) return;
+    state.eq.gains[idx] = Math.max(-12, Math.min(12, Math.round(Number(db))));
+    state.eq.preset = 'custom';
+    applyEqGains();
+    saveStorage();
+  }
+
+  function openSleepTimer() {
+    $('modal-sleep').showModal();
   }
 
   /* ==================== BUILT-IN MANAGEMENT STUDIO ==================== */
   function openManage(tab = 'sources') {
     state.manageOpen = true;
+    radioChanged();
     $('view-manage').hidden = false;
     switchManageTab(tab);
   }
 
   function closeManage() {
     state.manageOpen = false;
+    radioChanged();
     $('view-manage').hidden = true;
     updateRailBadges();
     renderStationGrid();
@@ -1349,11 +1425,8 @@
       inp.setAttribute('aria-label', `${EQ_LABELS[idx]} 增益`);
       inp.oninput = () => {
         const val = Number(inp.value);
-        state.eq.gains[idx] = val;
-        state.eq.preset = 'custom';
+        setEqGain(idx, val);
         dbEl.textContent = (val > 0 ? '+' : '') + val + 'dB';
-        applyEqGains();
-        saveStorage();
         document.querySelectorAll('#eq-presets .eq-preset-btn').forEach(b => b.classList.remove('active'));
       };
       band.append(dbEl, inp, el('span', EQ_LABELS[idx], 'eq-freq'));
@@ -1552,63 +1625,31 @@
     $('dial-window').querySelector('.dial-scale-wrap').onclick = e => {
       const rect = e.currentTarget.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const targetFreq = 88 + ratio * 20;
-      const list = getVisibleStations();
-      if (!list.length) return;
-      let best = list[0], bestDist = Infinity;
-      for (const st of list) {
-        const d = Math.abs(parseFloat(st.freq || '98') - targetFreq);
-        if (d < bestDist) { bestDist = d; best = st; }
-      }
-      playStation(best, 0);
+      tuneStation(88 + ratio * 20);
     };
 
     // Volume
-    const setVol = (v) => {
-      state.prefs.volume = Number(v);
-      state.prefs.muted = state.prefs.volume === 0;
-      syncAudioVolume();
-      saveStorage();
-    };
-    $('volume-slider').oninput = e => setVol(e.target.value);
-    $('focus-volume-slider').oninput = e => setVol(e.target.value);
-    $('btn-mute').onclick = () => {
-      state.prefs.muted = !state.prefs.muted;
-      syncAudioVolume();
-      saveStorage();
-    };
+    $('volume-slider').oninput = e => setVolume(e.target.value);
+    $('focus-volume-slider').oninput = e => setVolume(e.target.value);
+    $('btn-mute').onclick = toggleMute;
 
     // Favorite toggle
-    const toggleFav = () => {
-      const st = state.currentStation;
-      if (!st) return;
-      const exists = state.favorites.some(f => f.id === st.id);
-      if (exists) {
-        state.favorites = state.favorites.filter(f => f.id !== st.id);
-        toast(`已取消收藏「${st.name}」`, '');
-      } else {
-        state.favorites.unshift({ ...st });
-        toast(`已收藏「${st.name}」`, 'ok');
-      }
-      saveStorage();
-      updateRailBadges();
-      updateTunerIdentity(st);
-    };
-    $('btn-fav-main').onclick = toggleFav;
-    $('btn-fav-mobile').onclick = toggleFav;
+    $('btn-fav-main').onclick = () => toggleFavorite();
+    $('btn-fav-mobile').onclick = () => toggleFavorite();
 
     // Focus Tabletop Mode
     const setFocusMode = (on) => {
       state.focusOpen = on;
       $('view-focus').hidden = !on;
+      radioChanged();
     };
     $('btn-open-focus').onclick = () => setFocusMode(true);
     $('btn-focus-top').onclick = () => setFocusMode(true);
     $('btn-exit-focus').onclick = () => setFocusMode(false);
 
     // Sleep timer triggers
-    $('btn-sleep-pill').onclick = () => $('modal-sleep').showModal();
-    $('btn-m-sleep').onclick = () => $('modal-sleep').showModal();
+    $('btn-sleep-pill').onclick = openSleepTimer;
+    $('btn-m-sleep').onclick = openSleepTimer;
     $('btn-sleep-close').onclick = () => $('modal-sleep').close();
     for (const sel of ['#sleep-pills .seg-btn', '#modal-sleep-pills .seg-btn']) {
       document.querySelectorAll(sel).forEach(btn => {
@@ -1814,16 +1855,19 @@
 
     // Keyboard shortcuts
     document.addEventListener('keydown', e => {
-      const tag = (e.target?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.target?.isContentEditable || e.target?.closest?.('input, textarea, select, dialog, [role="dialog"]')) return;
+      if (document.querySelector('dialog[open]')) return;
 
       if (e.key === 'Escape') {
-        if ($('modal-sleep').open) $('modal-sleep').close();
-        else if (state.manageOpen) closeManage();
+        if (state.manageOpen) closeManage();
         else if (state.focusOpen) setFocusMode(false);
         return;
       }
       if (state.manageOpen) return;
+      if (e.key === ' ' && e.target?.closest?.('button, [role="button"]')) return;
+      // Room-specific arrows and focus shortcuts belong to the visible controls.
+      if (document.documentElement.hasAttribute('data-voxel') && ['ArrowUp', 'ArrowDown', 'd', 'D'].includes(e.key)) return;
 
       if (e.key === ' ') { e.preventDefault(); togglePlayPause(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); stepStation(-1); }
@@ -1837,6 +1881,62 @@
       }
     });
   }
+
+  // The 2D tuner and the room share audio elements, source caches and storage.
+  // Globe searches keep their own results, leaving the 2D list and filters intact.
+  function countryList() {
+    return state.countries.map(c => ({ ...c, name: c.nameZh }));
+  }
+
+  window.radioDesk = Object.freeze({
+    getState() {
+      const station = state.currentStation;
+      return {
+        station,
+        playing: state.isPlaying,
+        loading: state.isLoading,
+        status: state.status,
+        statusText: state.statusText,
+        volume: state.prefs.volume,
+        muted: state.prefs.muted,
+        favorite: state.favorites.some(st => st.id === station?.id),
+        favorites: state.favorites.slice(),
+        recent: state.recent.slice(),
+        presets: state.presets.slice(),
+        eq: { ...state.eq, gains: state.eq.gains.slice() },
+        hiFi: Boolean(state.usingCorsAudio && state.analyser),
+        sleepEndAt: state.sleepEndAt,
+        sleepMinutes: state.sleepMinutes,
+        enabledSources: { ...state.enabledSources },
+        countries: countryList(),
+        manageOpen: state.manageOpen,
+        focusOpen: state.focusOpen
+      };
+    },
+    play: station => playStation(station),
+    toggle: togglePlayPause,
+    step: stepStation,
+    tune: tuneStation,
+    favorite: toggleFavorite,
+    volume: setVolume,
+    mute: toggleMute,
+    preset: usePreset,
+    gain: setEqGain,
+    manage: openManage,
+    sleep: openSleepTimer,
+    stations(source) {
+      return state.enabledSources[source] === false ? [] : stationList(source).slice();
+    },
+    async countries() {
+      if (state.enabledSources.global) await loadGlobalCountries();
+      return countryList();
+    },
+    async global(code, query = '', signal) {
+      if (!state.enabledSources.global) return [];
+      const result = await RS.searchGlobalRadio({ countryCode: code, query, mirror: state.rbMirror }, signal);
+      return result.stations;
+    }
+  });
 
   /* ==================== BOOT ==================== */
   function boot() {

@@ -3,6 +3,7 @@
 <head>
     {{template "editor_head" .}}
     <link rel="stylesheet" href="/static/css/html-frame.css?v={{assetVer "/static/css/html-frame.css"}}">
+    <link rel="stylesheet" href="/static/css/pullbar.css?v={{assetVer "/static/css/pullbar.css"}}">
     <title>{{.Share.Title}} - BookStark</title>
     <script defer src="/static/js/glass-tools.js?v={{assetVer "/static/js/glass-tools.js"}}"></script>
     <script src="/static/js/tab-url.js?v={{assetVer "/static/js/tab-url.js"}}"></script>
@@ -292,46 +293,16 @@
         .share-topbar { --share-control-size: 28px; --share-control-icon-size: 13px; }
         .share-topbar-icon-btn { width: var(--share-control-size); min-width: var(--share-control-size); height: var(--share-control-size); padding: 0; justify-content: center; flex-shrink: 0; font-size: var(--share-control-icon-size); line-height: 1; }
         .share-topbar-icon-btn > i { display: inline-flex; align-items: center; justify-content: center; width: 1em; line-height: 1; font-size: inherit; }
-        .share-view-shell [hidden], #share-reader-exit-btn[hidden] { display: none !important; }
-        .share-reader-exit-btn {
-            position: fixed;
-            top: 12px;
-            right: 12px;
-            z-index: 120;
-            display: none;
-            align-items: center;
-            justify-content: center;
-            width: 36px;
-            height: 36px;
-            border: 1px solid rgba(148,163,184,0.34);
-            border-radius: 8px;
-            background: color-mix(in srgb, var(--color-bg-card,#fff) 82%, transparent);
-            color: var(--color-gray-600,#475569);
-            font-size: 14px;
-            box-shadow: 0 12px 32px rgba(15,23,42,0.14);
-            backdrop-filter: blur(14px);
-            cursor: pointer;
-            touch-action: none;
-            user-select: none;
-            opacity: 0.78;
-            transform: translateY(-4px);
-            transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
-        }
-        .share-reader-exit-btn.is-dragging {
-            cursor: grabbing;
-            opacity: 1;
-            transition: none;
-        }
-        .share-reader-exit-btn:hover,
-        .share-reader-exit-btn:focus-visible {
-            opacity: 1;
-            transform: translateY(0);
-            color: var(--color-primary,#2563eb);
-            background: var(--color-bg-card,#fff);
-            border-color: color-mix(in srgb, var(--color-primary,#2563eb) 38%, rgba(148,163,184,0.34));
-            outline: none;
-        }
+        .share-view-shell [hidden], #sharePullbar [hidden] { display: none !important; }
+        [data-theme="dark"] #share-reader-theme .fa-moon,
+        :root:not([data-theme="dark"]) #share-reader-theme .fa-sun { display: none; }
+
+        /* The same tree/outline becomes a drawer in fullscreen. Keep it out
+           of the flex layout even while closing so the text never reflows. */
         body.share-reader-fullscreen #sidebar {
+            position: fixed;
+            inset: 0 auto 0 0;
+            transition: none;
             width: 0 !important;
             min-width: 0 !important;
             padding: 0 !important;
@@ -364,13 +335,14 @@
             max-width: none !important;
             padding: 0 !important;
         }
-        body.share-reader-fullscreen .share-reader-exit-btn {
-            display: inline-flex;
+        /* Leave the first heading below the expanded bar. This inset scrolls away with the page. */
+        body.share-reader-fullscreen #content-scroll.markdown-mode #preview-wrap {
+            padding-top: calc(48px + env(safe-area-inset-top, 0px)) !important;
+        }
+        body.share-reader-fullscreen #content-scroll.markdown-mode :is(h1,h2,h3,h4) {
+            scroll-margin-top: calc(20px + env(safe-area-inset-top, 0px));
         }
         body.share-reader-fullscreen #share-footer {
-            display: none !important;
-        }
-        body.share-reader-fullscreen #share-comments {
             display: none !important;
         }
         @media (max-width: 768px) {
@@ -379,24 +351,22 @@
                 transition: none !important;
             }
         }
-        [data-theme="dark"] .share-reader-exit-btn {
-            border-color: rgba(71,85,105,0.62);
-            background: rgba(15,23,42,0.82);
-            color: var(--color-gray-300,#cbd5e1);
+        body.share-reader-fullscreen #sidebar.reader-drawer-open {
+            z-index: 120;
+            width: min(320px, calc(100vw - 44px)) !important;
+            transform: none !important;
+            pointer-events: auto;
+            opacity: 1;
+            background: var(--color-bg-card,#fff);
+            box-shadow: 4px 0 16px rgba(0,0,0,0.12);
         }
-        [data-theme="dark"] .share-reader-exit-btn:hover,
-        [data-theme="dark"] .share-reader-exit-btn:focus-visible {
-            background: rgba(15,23,42,0.96);
-            color: var(--color-primary,#60a5fa);
+        body.share-reader-fullscreen #drawerOverlay.active {
+            display: block !important;
+            pointer-events: auto !important;
+            z-index: 110;
         }
-        @media (max-width: 640px) {
-            .share-reader-exit-btn {
-                top: 10px;
-                right: 10px;
-                width: 40px;
-                height: 40px;
-            }
-        }
+        body.share-reader-fullscreen #share-comments-backdrop { z-index: 110; }
+        body.share-reader-fullscreen #share-comments { z-index: 111; }
 
         /* Mindmap export buttons (hidden until mindmap loads) */
         #share-mindmap-export { display: none; flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
@@ -407,6 +377,9 @@
         body:not(.share-edit-mode) #preview-area .cherry-toolbar { display: none !important; }
         @media (max-width: 640px) {
             #preview-wrap { padding: 16px 16px !important; }
+            body.share-reader-fullscreen #content-scroll.markdown-mode #preview-wrap {
+                padding-inline: 16px !important;
+            }
             #preview-area .cherry-previewer { padding-left: 0 !important; padding-right: 0 !important; }
         }
         /* Non-markdown types (spreadsheet/drawing/mindmap) need full width and height */
@@ -441,6 +414,7 @@
         .share-book-title { font-size: 13px; font-weight: 700; color: var(--color-text,#1e293b); word-break: break-word; line-height: 1.4; flex: 1 1 100%; }
         .share-book-meta { font-size: 11px; color: var(--color-gray-400,#94a3b8); flex: 1 1 auto; }
         #share-book-tree { flex: 1; overflow-y: auto; padding: 4px 0; }
+        #share-book-tree .tree-node { width: 100%; text-align: start; }
         .share-book-welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 24px; text-align: center; color: var(--color-gray-500,#64748b); flex: 1; }
         .share-book-welcome-icon { font-size: 48px; color: var(--color-primary,#2563eb); margin-bottom: 20px; opacity: 0.85; }
         .share-book-welcome-title { font-size: 18px; font-weight: 700; color: var(--color-text,#1e293b); margin-bottom: 8px; }
@@ -552,9 +526,44 @@
 </head>
 {{$immersiveArticle := and (ne .Share.ShareType "book") (ne .Share.DocType "") (ne .Share.DocType "markdown")}}
 <body class="bg-slate-50 flex flex-col overflow-hidden editor-full-height{{if $immersiveArticle}} share-reader-fullscreen share-article-immersive{{end}}">
-    <button type="button" id="share-reader-exit-btn" class="share-reader-exit-btn" hidden onclick="exitShareReaderFullscreen()" aria-label="{{call .T "share_view.reader.exit_fullscreen"}}" title="{{call .T "share_view.reader.exit_fullscreen"}}">
-        <i class="fa-solid fa-compress"></i>
-    </button>
+    <div id="sharePullbar" class="bs-pullbar" hidden>
+        <div class="bs-pullbar-actions" role="toolbar" aria-label="{{call .T "share_view.reader.fullscreen"}}">
+            <a href="/shares" aria-label="{{call .T "share_view.topbar.back"}}" title="{{call .T "share_view.topbar.back"}}">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span class="bs-pullbar-optional">{{call .T "pullbar.back"}}</span>
+            </a>
+            <span class="bs-pullbar-divider" aria-hidden="true"></span>
+            <button type="button" id="share-reader-exit-btn" class="bs-pullbar-primary" hidden onclick="exitShareReaderFullscreen()" aria-label="{{call .T "share_view.reader.exit_fullscreen"}}" title="{{call .T "share_view.reader.exit_fullscreen"}}">
+                <i class="fa-solid fa-compress" aria-hidden="true"></i><span>{{call .T "share_view.reader.exit_fullscreen"}}</span>
+            </button>
+            {{if eq .Share.ShareType "book"}}
+            <button type="button" id="share-reader-contents" onclick="openReaderDrawer('tree', this)" aria-controls="sidebar" aria-expanded="false" aria-label="{{call .T "share_view.reader.chapters"}}" title="{{call .T "share_view.reader.chapters"}}">
+                <i class="fa-solid fa-book-open" aria-hidden="true"></i><span class="bs-pullbar-optional">{{call .T "share_view.reader.chapters"}}</span>
+            </button>
+            {{else}}
+            <button type="button" id="share-reader-contents" hidden onclick="openReaderDrawer('outline', this)" aria-controls="sidebar" aria-expanded="false" aria-label="{{call .T "share_view.reader.outline"}}" title="{{call .T "share_view.reader.outline"}}">
+                <i class="fa-solid fa-list-ul" aria-hidden="true"></i><span class="bs-pullbar-optional">{{call .T "share_view.reader.outline"}}</span>
+            </button>
+            {{end}}
+            {{if .ShareCommentsEnabled}}
+            <button type="button" id="share-reader-comments" data-share-comments-trigger aria-expanded="false" aria-controls="share-comments" onclick="openShareCommentsPanel()" aria-label="{{call .T "share_comments.title"}}" title="{{call .T "share_comments.title"}}">
+                <i class="fa-regular fa-comments" aria-hidden="true"></i>
+            </button>
+            {{end}}
+            <button type="button" id="share-reader-theme" onclick="BookStarkTheme.toggle()" aria-label="{{call .T "share_view.topbar.theme"}}" title="{{call .T "share_view.topbar.theme"}}">
+                <i class="fa-solid fa-moon" aria-hidden="true"></i><i class="fa-solid fa-sun" aria-hidden="true"></i>
+            </button>
+            {{if eq .Share.ShareType "book"}}
+            <button type="button" id="share-reader-more" hidden onclick="openReaderDrawer('outline', this)" aria-controls="sidebar" aria-expanded="false" aria-label="{{call .T "share_view.book.tab.outline"}}" title="{{call .T "share_view.book.tab.outline"}}">
+                <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
+            </button>
+            {{else}}
+            <button type="button" id="share-reader-more" onclick="openReaderDrawer('meta', this)" aria-controls="sidebar" aria-expanded="false" aria-label="{{call .T "share_view.tab.meta"}}" title="{{call .T "share_view.tab.meta"}}">
+                <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+            </button>
+            {{end}}
+        </div>
+        <button type="button" class="bs-pullbar-tab" aria-label="{{call .T "pullbar.toggle"}}" aria-expanded="false"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
+    </div>
 
     <div class="flex flex-1 overflow-hidden share-view-shell" style="position:relative;">
         <!-- Mobile drawer overlay: same stacking context as sidebar so it covers content during slide-in without blocking the drawer. -->
@@ -822,6 +831,7 @@
         window.__univerCssVer__ = '{{assetVer "/static/js/univer/univer.css"}}';
         window.__univerJsVer__ = '{{assetVer "/static/js/univer/univer.js"}}';
     </script>
+    <script src="/static/js/pullbar.js?v={{assetVer "/static/js/pullbar.js"}}"></script>
     <script src="/static/js/bs-dialog.js?v={{assetVer "/static/js/bs-dialog.js"}}"></script>
     <script src="/static/js/univer-adapter.js?v={{assetVer "/static/js/univer-adapter.js"}}"></script>
     <script src="/static/js/pptist-adapter.js?v={{assetVer "/static/js/pptist-adapter.js"}}"></script>
@@ -1002,6 +1012,8 @@
     var _shareOutlineAvailable = false;
     var _shareRenderVersion = 0;
     var _shareTocObserver = null;
+    var sharePullbar = document.getElementById('sharePullbar');
+    var shareReaderBar = BSPullbar(sharePullbar);
 
     function getShareLayoutStorage() {
         try {
@@ -1043,10 +1055,12 @@
         var sidebar = document.getElementById('sidebar');
         if (!sidebar) return;
         var mobile = window.innerWidth <= 768;
-        var hidden = document.body.classList.contains('share-reader-fullscreen') ||
+        var fullscreen = document.body.classList.contains('share-reader-fullscreen');
+        var hidden = fullscreen ? !sidebar.classList.contains('reader-drawer-open') :
             (mobile ? !sidebar.classList.contains('drawer-open') : sidebar.classList.contains('collapsed'));
         if (hidden && sidebar.contains(document.activeElement)) {
-            var trigger = document.querySelector(mobile ? '.share-topbar .hamburger-btn' : '#share-expand-btn');
+            var trigger = fullscreen ? sharePullbar.querySelector('.bs-pullbar-tab') :
+                document.querySelector(mobile ? '.share-topbar .hamburger-btn' : '#share-expand-btn');
             if (trigger) trigger.focus({preventScroll:true});
         }
         sidebar.inert = hidden;
@@ -1079,16 +1093,8 @@
     function applyShareLayoutState() {
         var state = readShareLayoutState();
         document.body.classList.toggle('share-article-immersive', isShareImmersiveArticle());
-        if (isShareImmersiveArticle() || (_shareReaderDocType === 'markdown' && state.readerShare === shareIdentify && state.readerFullscreen === true)) {
-            document.body.classList.add('share-reader-fullscreen');
-            if (shareReaderExitHandle) shareReaderExitHandle.clamp();
-            var readerBtn = document.getElementById('share-reader-fullscreen-btn');
-            if (readerBtn) readerBtn.setAttribute('aria-pressed', 'true');
-        } else {
-            document.body.classList.remove('share-reader-fullscreen');
-            var readerBtn = document.getElementById('share-reader-fullscreen-btn');
-            if (readerBtn) readerBtn.setAttribute('aria-pressed', 'false');
-        }
+        setReaderFullscreen(isShareImmersiveArticle() ||
+            (_shareReaderDocType === 'markdown' && state.readerShare === shareIdentify && state.readerFullscreen === true));
         if (window.innerWidth > 768 && isCompactShareViewport()) {
             setShareSidebarCollapsed(true, false);
         } else if (state.sidebarCollapsed === true && window.innerWidth > 768) {
@@ -1098,51 +1104,78 @@
         }
     }
 
-    var shareReaderExitHandle;
-    function initShareReaderExitDrag() {
-        var btn = document.getElementById('share-reader-exit-btn');
-        if (btn) shareReaderExitHandle = BSFloatingHandle(btn, function() {
-            return document.body.classList.contains('share-reader-fullscreen');
+    function setReaderFullscreen(on) {
+        closeReaderDrawer();
+        if (!on && sharePullbar.inert) closeShareCommentsPanel();
+        document.body.classList.toggle('share-reader-fullscreen', on);
+        document.querySelector('.share-topbar').inert = on;
+        document.getElementById('share-reader-fullscreen-btn').setAttribute('aria-pressed', String(on));
+        shareReaderBar.enable(on);
+        syncShareSidebarFocus();
+    }
+
+    function openReaderDrawer(tab, trigger) {
+        if (!document.body.classList.contains('share-reader-fullscreen')) return;
+        if (shareType === 'book') switchBookTab(tab, {updateUrl:false});
+        else switchShareTab(tab, {updateUrl:false});
+        shareReaderBar.close();
+        trigger.setAttribute('aria-expanded', 'true');
+        document.getElementById('sidebar').classList.add('reader-drawer-open');
+        document.getElementById('drawerOverlay').classList.add('active');
+        sharePullbar.inert = true;
+        document.querySelector('.share-main').inert = true;
+        syncShareSidebarFocus();
+        document.getElementById('share-tab-' + tab).focus({preventScroll:true});
+    }
+
+    function closeReaderDrawer() {
+        var sidebar = document.querySelector('#sidebar.reader-drawer-open');
+        if (!sidebar) return;
+        sidebar.classList.remove('reader-drawer-open');
+        document.getElementById('drawerOverlay').classList.remove('active');
+        sharePullbar.querySelectorAll('[aria-controls="sidebar"]').forEach(function(button) {
+            button.setAttribute('aria-expanded', 'false');
         });
+        document.querySelector('.share-main').inert = false;
+        sharePullbar.inert = false;
+        sharePullbar.querySelector('.bs-pullbar-tab').focus({preventScroll:true});
+        syncShareSidebarFocus();
     }
 
     function enterShareReaderFullscreen() {
         if (_shareReaderDocType !== 'markdown') return;
         closeMobileDrawer();
-        document.body.classList.add('share-reader-fullscreen');
-        syncShareSidebarFocus();
-        if (shareReaderExitHandle) shareReaderExitHandle.clamp();
-        var btn = document.getElementById('share-reader-fullscreen-btn');
-        if (btn) btn.setAttribute('aria-pressed', 'true');
+        setReaderFullscreen(true);
+        sharePullbar.querySelector('.bs-pullbar-tab').focus({preventScroll:true});
         writeShareLayoutState({ readerFullscreen: true });
     }
 
     function exitShareReaderFullscreen() {
         if (isShareImmersiveArticle()) return;
-        document.body.classList.remove('share-reader-fullscreen');
-        syncShareSidebarFocus();
+        setReaderFullscreen(false);
         var btn = document.getElementById('share-reader-fullscreen-btn');
-        if (btn) {
-            btn.setAttribute('aria-pressed', 'false');
-            if (!btn.hidden) { try { btn.focus(); } catch(e) {} }
-        }
+        if (!btn.hidden) btn.focus({preventScroll:true});
         writeShareLayoutState({ readerFullscreen: false });
     }
 
     document.addEventListener('keydown', function(ev) {
-        if (ev.key === 'Escape' && document.body.classList.contains('share-reader-fullscreen')) {
-            exitShareReaderFullscreen();
-        } else if (ev.key === 'Escape' && document.querySelector('#sidebar.drawer-open')) {
-            closeMobileDrawer();
-        } else if (ev.key === 'Escape') {
+        if (ev.key !== 'Escape' || ev.defaultPrevented || ev.isComposing ||
+            document.querySelector('dialog[open], .bs-dialog-overlay.active')) return;
+        if (document.querySelector('#share-comments:not([hidden])')) {
             closeShareCommentsPanel();
+        } else if (document.querySelector('#sidebar.reader-drawer-open, #sidebar.drawer-open')) {
+            closeMobileDrawer();
+        } else if (isShareImmersiveArticle()) {
+            shareReaderBar.close();
+        } else if (document.body.classList.contains('share-reader-fullscreen')) {
+            exitShareReaderFullscreen();
         }
     });
 
     function toggleShareSidebar() {
         var sb = document.getElementById('sidebar');
         if (!sb) return;
-        if (window.innerWidth <= 768) {
+        if (window.innerWidth <= 768 || sb.classList.contains('reader-drawer-open')) {
             closeMobileDrawer();
             return;
         }
@@ -1161,6 +1194,7 @@
     }
 
     function closeMobileDrawer() {
+        closeReaderDrawer();
         var sb = document.getElementById('sidebar');
         var overlay = document.getElementById('drawerOverlay');
         if (sb) sb.classList.remove('drawer-open');
@@ -1179,9 +1213,6 @@
             syncShareSidebarFocus();
         }
     });
-
-    applyShareLayoutState();
-    initShareReaderExitDrag();
 
     function switchShareTab(tab, opts) {
         opts = opts || {};
@@ -1223,6 +1254,8 @@
         var panel = document.getElementById('share-panel-outline');
         var restoreFocus = !_shareOutlineAvailable && (document.activeElement === tab ||
             (panel && panel.contains(document.activeElement)));
+        var outlineAction = document.getElementById(shareType === 'book' ? 'share-reader-more' : 'share-reader-contents');
+        outlineAction.hidden = !_shareOutlineAvailable;
         if (tab) tab.hidden = !_shareOutlineAvailable;
         if (panel) panel.hidden = !_shareOutlineAvailable;
         if (!_shareOutlineAvailable) {
@@ -1284,21 +1317,13 @@
             btn.innerHTML = '<span class="outline-item-text">' + escHtml(text) + '</span><span class="outline-item-badge">H' + level + '</span>';
             btn.addEventListener('click', function() {
                 var target = document.getElementById(node.id);
-                if (target) {
-                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    setActiveTocItem(node.id);
-                    if (window.innerWidth <= 768) closeMobileDrawer();
-                }
+                if (!target) return;
+                closeMobileDrawer();
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                setActiveTocItem(node.id);
             });
             btn.addEventListener('keydown', function(e) {
-                if (e.key === 'Enter') {
-                    var target = document.getElementById(node.id);
-                    if (target) {
-                        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        setActiveTocItem(node.id);
-                        if (window.innerWidth <= 768) closeMobileDrawer();
-                    }
-                }
+                if (e.key === 'Enter') btn.click();
             });
             outlineEl.appendChild(btn);
         });
@@ -1403,15 +1428,22 @@
         var comments = document.getElementById('share-comments');
         if (!comments) return;
         var backdrop = document.getElementById('share-comments-backdrop');
+        closeMobileDrawer();
+        if (document.body.classList.contains('share-reader-fullscreen')) {
+            shareReaderBar.close();
+            sharePullbar.inert = true;
+            document.getElementById('preview-area').inert = true;
+        }
         comments.hidden = false;
         if (backdrop) backdrop.hidden = false;
         setShareCommentsTriggers(true);
-        closeMobileDrawer();
         if (window.BookStarkShareComments && typeof BookStarkShareComments.init === 'function') {
             BookStarkShareComments.init(comments);
         }
         var input = document.getElementById('share-comment-content') || document.getElementById('share-comment-author');
-        if (input) setTimeout(function() { try { input.focus({ preventScroll: true }); } catch(e) { input.focus(); } }, 160);
+        if (input) setTimeout(function() {
+            if (!comments.hidden) input.focus({ preventScroll: true });
+        }, 160);
     }
 
     function closeShareCommentsPanel() {
@@ -1420,6 +1452,11 @@
         if (comments) comments.hidden = true;
         if (backdrop) backdrop.hidden = true;
         setShareCommentsTriggers(false);
+        if (document.body.classList.contains('share-reader-fullscreen')) {
+            sharePullbar.inert = false;
+            document.getElementById('preview-area').inert = false;
+            sharePullbar.querySelector('.bs-pullbar-tab').focus({preventScroll:true});
+        }
     }
 
     function scrollToShareComments() {
@@ -1602,7 +1639,8 @@
         if (!nodes || !nodes.length) return;
         nodes.forEach(function(n) {
             var hasChildren = n.children && n.children.length > 0;
-            var btn = document.createElement('div');
+            var btn = document.createElement('button');
+            btn.type = 'button';
             btn.className = 'tree-node';
             if (depth > 0) btn.style.paddingLeft = (12 + depth * 12) + 'px';
             btn.dataset.identify = n.identify;
@@ -1626,7 +1664,6 @@
                     toggleExpand(btn);
                 }
                 loadBookDoc(n.identify, n.doc_type || 'markdown');
-                if (window.innerWidth <= 768) closeMobileDrawer();
             };
             container.appendChild(btn);
             if (hasChildren) {
@@ -1727,7 +1764,8 @@
         }
         filtered.forEach(function(n) {
             var hasChildren = n.children && n.children.length > 0;
-            var btn = document.createElement('div');
+            var btn = document.createElement('button');
+            btn.type = 'button';
             btn.className = 'tree-node';
             btn.dataset.identify = n.identify;
             btn.dataset.docType = n.doc_type || 'markdown';
@@ -1740,7 +1778,6 @@
                 if (input) input.value = '';
                 searchShareDocs('');  // restore full tree
                 loadBookDoc(n.identify, n.doc_type || 'markdown');
-                if (window.innerWidth <= 768) closeMobileDrawer();
             };
             container.appendChild(btn);
         });
@@ -1763,10 +1800,13 @@
     }
 
     async function loadBookDoc(docIdentify, docType) {
+        closeMobileDrawer();
         if (_currentBookDocIdentify === docIdentify) return;
         setActiveBookNode(docIdentify);
         var loadVersion = ++_shareRenderVersion;
-        setShareReaderType('');
+        // Avoid flashing the header and sidebar while the next chapter loads.
+        var reading = document.body.classList.contains('share-reader-fullscreen');
+        setShareReaderType(reading && docType === 'markdown' ? 'markdown' : '');
         var area = document.getElementById('preview-area');
         // Remove fullpage state and restore UI elements hidden by onFullpage
         document.documentElement.classList.remove('spreadsheet-fullpage');

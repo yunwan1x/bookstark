@@ -389,16 +389,25 @@ export function buildVillage(scene) {
     shop(0,3.9,2.31,.24,.16,.07,bark);
     shop(1.55,3.58,-.9,.62,1.77,.69,ink);
     shop(1.55,5.19,-.9,.81,.23,.87,brass);
-    // Miniature of the shared press. The close-up keeps its two-panel layout.
-    shop(0,.59,.53,2.6,1.71,1.34,teal);
-    shop(0,2.29,.52,1.4,.55,.34,red);
-    shop(0,2.43,.7,1.12,.28,.035,paper);
-    for(const s of [-1,1]) shop(s*.6,1.27,1.21,1.04,.88,.15,honey);
-    shop(-.6,1.35,1.3,.88,.71,.06,0x52e5da);
-    for(let i=0;i<3;i++) shop(.29+i*.31,1.8,1.31,.25,.22,.09,[red,mint,teal][i]);
-    shop(.6,1.39,1.31,.8,.28,.09,mint);
-    shop(0,.79,1.23,1.73,.28,.16,ink);
-    shop(0,.84,1.44,1.31,.085,.62,white);
+    // The same radio, vault and TV as the tabletop inside.
+    shop(0,.55,.77,2.49,.62,1.05,bark);
+    shop(0,1.15,.91,3.96,.21,1.35,honey);
+    for (const x of [-1.28,0,1.28]) shop(x,1.16,1.6,.7,.15,.04,paper);
+    shop(-1.28,1.36,.92,1.13,.79,.69,walnut);
+    shop(-1.28,1.5,1.28,.92,.48,.07,ink);
+    shop(-1.28,1.76,1.33,.71,.095,.04,mint);
+    shop(-1.13,2.08,.9,.047,.69,.047,brass,-.62);
+    shop(0,1.36,.9,1.07,1.07,.9,teal);
+    shop(0,1.69,1.36,.43,.43,.14,gold);
+    shop(0,1.81,1.45,.19,.19,.1,brass);
+    shop(1.28,1.36,.92,1.13,.95,.72,walnut);
+    shop(1.18,1.5,1.29,.72,.65,.06,0x72c9ea);
+    for (const s of [-1,1]) {
+        shop(-1.28+s*.3,1.54,1.33,.16,.16,.08,gold);
+        shop(s*.43,2.23,1.34,.2,.2,.09,gold);
+        shop(1.71,1.75+s*.15,1.33,.12,.12,.07,gold);
+        shop(1.28+s*.15,2.24,.9,.045,.55,.045,gold,-s*.6);
+    }
 
     const person = model(1.32,.06,5.61,-2.54);
     const hair = 0x54311f, skin = 0xf6b274;

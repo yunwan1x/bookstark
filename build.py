@@ -186,6 +186,12 @@ def stage_release(directory, env):
     for path in ('conf', 'controllers', 'i18n', 'internal', 'middleware', 'models',
                  'native', 'routers', 'services', 'static', 'templates'):
         shutil.copytree(path, Path(directory) / path)
+    # Only the three village programs are part of the host. Other tool
+    # directories may contain private configuration or large build outputs.
+    for path in ('tools/radio/web', 'tools/live-tv/web', 'tools/vault-2fa/web',
+                 'tools/vault-2fa/vendor'):
+        shutil.copytree(path, Path(directory) / path)
+    shutil.copy2('tools/builtin.go', Path(directory) / 'tools')
 
     # The minifier runs here, even when the app targets another OS or architecture.
     host_os, host_arch = subprocess.check_output(['go', 'env', 'GOHOSTOS', 'GOHOSTARCH'],

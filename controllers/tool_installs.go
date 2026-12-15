@@ -155,6 +155,10 @@ func InstallMarketTool(router http.Handler) gin.HandlerFunc {
 		if !ok {
 			return
 		}
+		if reservedBuiltinID(id) {
+			toolAPIError(c, models.ErrToolPermission)
+			return
+		}
 		var req struct {
 			Hash     string `json:"hash"`
 			Revision string `json:"revision"`

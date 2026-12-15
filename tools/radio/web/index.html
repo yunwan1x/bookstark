@@ -5,12 +5,100 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>收音机 · BookStark Hi-Fi Tuner</title>
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="globe.css">
+  <link rel="stylesheet" href="room.css">
 </head>
 <body>
   <div id="app" class="app-shell">
     <!-- Hidden dual audio engines: CORS WebAudio EQ path + Direct non-CORS fallback path -->
     <audio id="audio-cors" crossorigin="anonymous" preload="none"></audio>
     <audio id="audio-direct" preload="none"></audio>
+
+    <section id="vRoom" aria-label="湖畔收音机" hidden>
+      <nav class="v-nav">
+        <button class="v-key" id="vBack">‹ 收音机</button>
+        <span class="v-spacer"></span>
+        <button class="v-key" id="vFlat" title="切换到普通界面">2D</button>
+        <button class="v-key" id="vSleep" title="睡眠定时"><i data-icon="moon"></i><span>定时</span></button>
+        <button class="v-key" id="vManage" title="管理电台源" aria-label="管理电台源"><i data-icon="settings"></i></button>
+      </nav>
+      <div class="v-stage">
+        <section id="vTuner" aria-label="收音机">
+          <div class="v-receiver">
+            <div class="v-prop v-bird"></div><div class="v-aerial"></div>
+            <div class="v-panel">
+              <div class="v-glass">
+                <div class="v-display">
+                  <button id="vStation" title="展开电台库">
+                    <small><i class="v-led"></i><span id="vStatus"></span></small>
+                    <strong id="vName"></strong>
+                  </button>
+                  <div id="vMeter"></div>
+                  <button id="vFav" class="v-heart" aria-label="收藏当前电台"><i data-icon="heart"></i></button>
+                  <div class="v-fm">FM <strong id="vMHz"></strong> MHz</div>
+                </div>
+                <div id="vScale">
+                  <div class="v-ruler" aria-hidden="true"></div>
+                  <div id="vTickLabels" aria-hidden="true"></div>
+                  <span id="vNeedle"></span>
+                  <input type="range" id="vSeek" min="88" max="108" step="0.1" aria-label="调台频率">
+                </div>
+              </div>
+              <div class="v-controls">
+                <div class="v-dial">
+                  <div class="v-wheel"><input type="range" aria-label="音量" min="0" max="100" id="vVolume"></div>
+                  <button id="vMute" title="静音或取消静音">音量</button>
+                </div>
+                <div class="v-bank">
+                  <div id="vTransport">
+                    <button class="v-key" id="vPrev" title="上一台" aria-label="上一台"><i data-icon="prev"></i></button>
+                    <button class="v-key" id="vPower" title="播放" aria-label="播放"><i data-icon="play"></i></button>
+                    <button class="v-key" id="vNext" title="下一台" aria-label="下一台"><i data-icon="next"></i></button>
+                  </div>
+                  <div id="vPresets" aria-label="预设台位"></div>
+                </div>
+                <div class="v-dial">
+                  <div class="v-wheel"><input type="range" aria-label="调台旋钮" min="88" max="108" step="0.1" id="vTune"></div>
+                  <span>调台</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="v-desk">
+            <button id="vWorld" class="v-object"><i class="v-prop"></i><span class="v-key">全球电台</span></button>
+            <div class="v-object v-mixer">
+              <div id="vBands"></div>
+              <button class="v-key" id="vEq" title="设置五段均衡器">均衡器</button>
+            </div>
+            <button id="vLibrary" class="v-object"><i class="v-prop"></i><span class="v-key">电台库</span></button>
+          </div>
+        </section>
+        <section id="vExplorer" aria-label="选台" hidden>
+          <div id="vGlobe"></div>
+          <div class="v-catalog">
+            <div class="v-prop v-bird"></div>
+            <div class="v-top">
+              <label class="v-search"><i data-icon="search"></i><input id="vQuery" type="search" aria-label="搜索电台" placeholder="搜索电台" autocomplete="off"></label>
+              <div class="v-tabs">
+                <select id="vSource" class="v-key" aria-label="选择电台源"></select>
+                <button id="vStars" class="v-key">收藏</button>
+                <button id="vHistory" class="v-key">最近</button>
+              </div>
+            </div>
+            <div id="vList" aria-label="电台列表"></div>
+            <p id="vHint" role="status" hidden></p>
+          </div>
+          <div class="v-mini">
+            <button id="vReturn" title="返回收音机">
+              <i class="v-led"></i><strong id="vCurrent"></strong>
+            </button>
+            <div id="vMiniMeter"></div>
+            <div id="vMiniKeys"></div>
+            <div class="v-wheel"><input id="vMiniVolume" type="range" aria-label="播放音量" min="0" max="100"></div>
+          </div>
+        </section>
+      </div>
+    </section>
 
     <!-- ==================== MAIN STUDIO VIEW ==================== -->
     <div id="view-main" class="view-main">
@@ -23,6 +111,7 @@
           <span class="brand-title">收音机</span>
         </div>
         <div class="mobile-topbar-actions">
+          <button type="button" class="tool-pill v-open" title="进入湖畔收音机">3D</button>
           <button type="button" class="icon-btn" id="btn-m-search" aria-label="搜索电台" title="搜索电台">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           </button>
@@ -148,6 +237,7 @@
 
             <div class="tuner-side-tools desktop-only">
               <div class="tuner-tool-row">
+                <button type="button" class="tool-pill v-open" title="进入湖畔收音机">3D</button>
                 <button type="button" class="tool-pill" id="btn-sleep-pill" title="睡眠定时关闭">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                   <span id="sleep-pill-label">睡眠定时</span>
@@ -565,5 +655,8 @@
   <script src="lib/hls.min.js"></script>
   <script src="sources.js"></script>
   <script src="app.js"></script>
+  <script src="globe-data.js"></script>
+  <script src="globe.js"></script>
+  <script src="room.js"></script>
 </body>
 </html>

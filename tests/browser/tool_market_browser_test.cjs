@@ -11,6 +11,54 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   if(!await target.isVisible()){await page.locator('#marketActions>.market-actions-toggle').click();await target.waitFor({state:'visible'});}
   await target.click();
  }
+ const pullTab=target=>target.locator('#toolPullbar .bs-pullbar-tab');
+ async function revealControls(target=page){
+  await pullTab(target).press('ArrowDown');
+  await target.locator('#toolPullbar .bs-pullbar-actions').waitFor();
+ }
+ async function openRuntimeMenu(){
+  await revealControls();
+  await page.locator('#toolRuntimeMore>.bs-action-dd-btn').click();
+  await page.locator('#toolRuntimeMenu').waitFor();
+ }
+ async function checkPullbarTimer(target){
+  // This probe has a Playwright clock installed. No real-time sleeps for idle,
+  // keyboard focus, pinning or waiting with an action menu open.
+  const tab=pullTab(target),actions=target.locator('#toolPullbar .bs-pullbar-actions');
+  const field=target.frameLocator('#marketFrameHost iframe').locator('#value');
+  const pin=target.locator('#toolRuntimePin');
+  const idle=async()=>{await target.mouse.move(5,400);await target.clock.fastForward(3000);};
+  const expanded=async expected=>{
+   assert.equal(await tab.getAttribute('aria-expanded'),String(expected));
+   assert.equal(await actions.isVisible(),expected);
+   assert.equal(await actions.evaluate(el=>el.inert),!expected);
+  };
+  await idle();
+  await expanded(false);
+  await tab.click();
+  await expanded(true);
+  await idle();
+  await expanded(false);
+  await tab.press('Enter');
+  assert.equal(await actions.evaluate(el=>el.contains(document.activeElement)),true);
+  await idle();
+  await expanded(true);
+  await pin.click();
+  assert.equal(await pin.getAttribute('aria-pressed'),'true');
+  await field.click();
+  await idle();
+  await expanded(true);
+  await pin.click();
+  assert.equal(await pin.getAttribute('aria-pressed'),'false');
+  await target.locator('#toolRuntimeMore>.bs-action-dd-btn').click();
+  await idle();
+  await expanded(true);
+  await target.locator('#toolRuntimeMenu').waitFor();
+  await field.click();
+  await actions.waitFor({state:'hidden',timeout:1800});
+  await expanded(false);
+  assert.equal(await target.locator('#toolRuntimeMenu').isVisible(),false);
+ }
  async function toolbarLayout(target=page){
   const layout=await target.evaluate(()=>{
    const compact=innerWidth<=1024;
@@ -204,11 +252,16 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
    if(width===1440){
     let release;const gate=new Promise(resolve=>release=resolve);await probe.route(origin+'/api/tool-installs/'+id+'?part=runtime',async route=>{await gate;await route.continue();});await probe.clock.install();await probe.reload();await probe.locator('#toolRuntimeState[data-phase=loading]').waitFor();await probe.clock.fastForward(8100);await probe.locator('#toolRuntimeState[data-phase=slow]').waitFor();assert.equal(await probe.locator('#marketFrameHost').getAttribute('aria-busy'),'true');await probe.locator('#toolRuntimeHint').waitFor();await probe.locator('#toolRuntimeRetry').waitFor();assert.equal(await probe.locator('#toolRuntimeRetry').evaluate(el=>{const s=getComputedStyle(el);return s.backgroundColor!=='rgba(0, 0, 0, 0)'&&parseFloat(s.paddingLeft)>=16&&el.getBoundingClientRect().height>=28;}),true,'slow-state actions use shared button styling');assert.equal(new URL(await probe.locator('#toolRuntimeStateBack').getAttribute('href'),origin).searchParams.get('q'),'PDF');await probe.screenshot({path:out+'/runtime-loading-slow.png',animations:'disabled'});
     release();await probe.frameLocator('#marketFrameHost iframe').locator('#value').waitFor();await probe.locator('#toolRuntimeState').waitFor({state:'hidden'});await probe.clock.fastForward(10000);assert.equal(await probe.locator('#toolRuntimeState').isVisible(),false,'completed startup cannot be replaced by a stale slow timer');await probe.unroute(origin+'/api/tool-installs/'+id+'?part=runtime');
+    await checkPullbarTimer(probe);
     await probe.route(origin+'/api/tool-installs/'+id+'?part=runtime',route=>route.fulfill({status:503,json:{error:'storage'}}));await probe.reload();await probe.locator('#toolRuntimeState[data-phase=error]').waitFor();assert.equal(await probe.locator('#toolRuntimeLaunchMark').evaluate(el=>getComputedStyle(el,'::before').display),'none');await probe.screenshot({path:out+'/runtime-loading-error.png',animations:'disabled'});await probe.unroute(origin+'/api/tool-installs/'+id+'?part=runtime');await probe.locator('#toolRuntimeRetry').click();await probe.frameLocator('#marketFrameHost iframe').locator('#value').waitFor();await probe.locator('#toolRuntimeState').waitFor({state:'hidden'});
     await probe.route('**/api/tool-assets/**',route=>route.request().resourceType()==='script'?route.fulfill({status:404,body:'',contentType:'text/javascript'}):route.continue());await probe.reload();await probe.locator('#toolRuntimeState[data-phase=error]').waitFor();assert.equal(await probe.locator('#toolRuntimeMessage').textContent(),'工具资源加载失败，请重新加载。');assert.equal(await probe.locator('#marketFrameHost iframe').count(),0);await probe.unroute('**/api/tool-assets/**');await probe.locator('#toolRuntimeRetry').click();await probe.frameLocator('#marketFrameHost iframe').locator('#value').waitFor();await probe.locator('#toolRuntimeState').waitFor({state:'hidden'});
    }
    if(width===320){
-    await probe.emulateMedia({reducedMotion:'reduce'});const missing='/api/tool-installs/-888888?part=runtime';let release;const gate=new Promise(resolve=>release=resolve);await probe.route(origin+missing,async route=>{await gate;await route.fulfill({status:404,json:{error:'not_found'}});});await probe.goto(origin+'/tools/run/-888888');await probe.locator('#toolRuntimeIdentity.is-pending .tool-runtime-name-skeleton').waitFor();assert.equal(await probe.locator('#toolRuntimeLaunchMark').evaluate(el=>getComputedStyle(el,'::before').animationName),'none');await probe.screenshot({path:out+'/runtime-loading-unknown-title.png',animations:'disabled'});release();await probe.locator('#toolRuntimeState[data-phase=error]').waitFor();assert.equal(await probe.locator('#toolRuntimeRetry').isVisible(),false);await probe.locator('#toolRuntimeStateBack').waitFor();
+    await probe.emulateMedia({reducedMotion:'reduce'});const missing='/api/tool-installs/-888888?part=runtime';let release;const gate=new Promise(resolve=>release=resolve);await probe.route(origin+missing,async route=>{await gate;await route.fulfill({status:404,json:{error:'not_found'}});});await probe.goto(origin+'/tools/run/-888888');
+    // Pending tool identity is available in More while the launch screen is shown.
+    await revealControls(probe);
+    await probe.locator('#toolRuntimeMore>.bs-action-dd-btn').click();
+    await probe.locator('#toolRuntimeIdentity.is-pending .tool-runtime-name-skeleton').waitFor();assert.equal(await probe.locator('#toolRuntimeLaunchMark').evaluate(el=>getComputedStyle(el,'::before').animationName),'none');await probe.screenshot({path:out+'/runtime-loading-unknown-title.png',animations:'disabled'});await probe.keyboard.press('Escape');release();await probe.locator('#toolRuntimeState[data-phase=error]').waitFor();assert.equal(await probe.locator('#toolRuntimeRetry').isVisible(),false);await probe.locator('#toolRuntimeStateBack').waitFor();
    }
    await probe.evaluate(()=>localStorage.setItem('bookstark-theme','light'));await probe.close();
   }
@@ -236,18 +289,48 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   await page.goto(origin+'/market?status=installed&layout=list&sort=name&q=PDF');await page.locator('.market-card').waitFor();await page.locator('#marketQuery').fill('PD');assert.equal(new URL(await page.locator('[data-tool-open]').getAttribute('href'),origin).searchParams.get('return'),new URL(page.url()).pathname+new URL(page.url()).search,'open preserves filters changed without reloading');await page.evaluate(()=>scrollTo(0,200));const runtimeReturnURL=page.url(),runtimeReturnY=await page.evaluate(()=>scrollY);const openHref=await page.locator('[data-tool-open]').getAttribute('href');assert.equal(new URL(openHref,origin).pathname,'/tools/run/'+id);await page.locator('[data-tool-open]').evaluate(link=>link.click());await page.waitForURL(url=>url.pathname==='/tools/run/'+id);const frame=page.frameLocator('#marketFrameHost iframe');await frame.locator('#value').waitFor();await frame.locator('#value').fill('keep this');await frame.locator('#save').click();
   await page.waitForFunction(toolID=>BookStarkMarketStore.toolUsage(toolID).opened>0,id);
   await until(async()=>(await api('/api/tool-installs/'+id+'?part=data')).values.value==='keep this');
-  async function runtimeLayout(){assert.equal(await page.locator('#marketMain,.public-info,.site-footer,header,#marketSaveStatus,#marketRunner').count(),0,'runtime is standalone and has no permanent saved indicator');assert.equal(await page.evaluate(()=>{const f=document.querySelector('#marketFrameHost iframe').getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+1&&document.documentElement.scrollHeight<=innerHeight+1&&Math.abs(f.bottom-innerHeight)<2&&f.width>=innerWidth-1;}),true,'iframe fills the viewport below its compact toolbar');}
+  async function runtimeLayout(){
+   assert.equal(await page.locator('#marketMain,.public-info,.site-footer,header,#marketSaveStatus,#marketRunner').count(),0,'runtime is standalone and has no permanent saved indicator');
+   assert.equal(await page.evaluate(()=>{
+    const f=document.querySelector('#marketFrameHost iframe').getBoundingClientRect();
+    const bar=document.querySelector('#toolPullbar').getBoundingClientRect();
+    return document.documentElement.scrollWidth<=innerWidth+1&&document.documentElement.scrollHeight<=innerHeight+1&&
+     Math.abs(f.top)<2&&Math.abs(f.bottom-innerHeight)<2&&f.width>=innerWidth-1&&bar.left>=-1&&bar.right<=innerWidth+1;
+   }),true,'the iframe fills the viewport while the pullbar overlays it');
+  }
   await runtimeLayout();assert.equal(await page.locator('#toolRuntimeSaveError').isVisible(),false);
-  await page.locator('#toolRuntimeMore>.bs-action-dd-btn').click();const [runtimePopup]=await Promise.all([context.waitForEvent('page'),page.locator('#toolRuntimeNewTab').click()]);await runtimePopup.frameLocator('#marketFrameHost iframe').locator('#value').waitFor();assert.equal(await runtimePopup.evaluate(()=>opener===null),true);assert.equal(new URL(runtimePopup.url()).pathname,'/tools/run/'+id);await runtimePopup.close();await page.keyboard.press('Escape');
-  await page.locator('#toolRuntimeMore>.bs-action-dd-btn').click();await page.locator('#toolRuntimeInfo').click();await page.getByRole('heading',{name:'工具信息',exact:true}).waitFor();assert.match(await page.locator('dialog').textContent(),/v1.0.0/);assert.doesNotMatch(await page.locator('dialog').textContent(),/网络接口请求受限/);await page.locator('dialog [data-info-install-path] a').waitFor();assert.match(await page.locator('dialog [data-info-install-path]').textContent(),/\/BookStark\/tools\/[a-f0-9]{32}/);assert.equal(await page.locator('dialog [data-info-webdav-url]').count(),0);const [davPopup]=await Promise.all([context.waitForEvent('page'),page.locator('dialog [data-info-install-path] a').click()]);await davPopup.locator('#davBreadcrumbs').waitFor();await until(async()=>/BookStark/.test(await davPopup.locator('#davBreadcrumbs').textContent()));await davPopup.close();await page.getByRole('button',{name:'关闭',exact:true}).click();
-  await page.locator('#toolRuntimeFullscreen').click();assert.equal(await page.locator('.tool-runtime-bar').isVisible(),false);assert.equal(await page.locator('#toolRuntimeExit').isVisible(),true);await runtimeLayout();await frame.locator('#value').press('Escape');await page.locator('.tool-runtime-bar').waitFor();
-  for(const [width,lang,theme]of [[1440,'zh','light'],[390,'zh','glass'],[320,'en','hud'],[640,'en','light']]){await context.addCookies([{name:'lang',value:lang,url:origin}]);await page.evaluate(theme=>localStorage.setItem('bookstark-theme',theme),theme);await page.setViewportSize({width,height:950});await page.reload();await frame.locator('#value').waitFor();await runtimeLayout();await page.screenshot({path:out+`/runtime-${width}-${lang}.png`,animations:'disabled'});if(width<=640){assert.equal(await page.locator('#toolRuntimeRefresh').isVisible(),false);await page.locator('#toolRuntimeMore>.bs-action-dd-btn').click();assert.equal(await page.locator('[data-runtime=refresh]').isVisible(),true);await page.keyboard.press('Escape');}}
+  await openRuntimeMenu();const [runtimePopup]=await Promise.all([context.waitForEvent('page'),page.locator('#toolRuntimeNewTab').click()]);await runtimePopup.frameLocator('#marketFrameHost iframe').locator('#value').waitFor();assert.equal(await runtimePopup.evaluate(()=>opener===null),true);assert.equal(new URL(runtimePopup.url()).pathname,'/tools/run/'+id);await runtimePopup.close();await page.keyboard.press('Escape');
+  await openRuntimeMenu();await page.locator('#toolRuntimeInfo').click();await page.getByRole('heading',{name:'工具信息',exact:true}).waitFor();assert.match(await page.locator('dialog').textContent(),/v1.0.0/);assert.doesNotMatch(await page.locator('dialog').textContent(),/网络接口请求受限/);await page.locator('dialog [data-info-install-path] a').waitFor();assert.match(await page.locator('dialog [data-info-install-path]').textContent(),/\/BookStark\/tools\/[a-f0-9]{32}/);assert.equal(await page.locator('dialog [data-info-webdav-url]').count(),0);const [davPopup]=await Promise.all([context.waitForEvent('page'),page.locator('dialog [data-info-install-path] a').click()]);await davPopup.locator('#davBreadcrumbs').waitFor();await until(async()=>/BookStark/.test(await davPopup.locator('#davBreadcrumbs').textContent()));await davPopup.close();await page.getByRole('button',{name:'关闭',exact:true}).click();
+  const tab=pullTab(page),actions=page.locator('#toolPullbar .bs-pullbar-actions');
+  const enterFullscreen=page.locator('#toolRuntimeFullscreen'),exitFullscreen=page.locator('#toolRuntimeExit');
+  await revealControls();
+  await enterFullscreen.click();
+  assert.equal(await tab.getAttribute('aria-expanded'),'false');
+  assert.equal(await actions.isVisible(),false,'entering fullscreen tucks away the whole toolbar');
+  assert.equal(await exitFullscreen.isVisible(),false,'no separate floating exit button');
+  await runtimeLayout();
+  const handle=await tab.boundingBox();
+  await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
+  await page.mouse.down();await page.mouse.move(handle.x+handle.width/2,handle.y+75,{steps:6});await page.mouse.up();
+  await exitFullscreen.waitFor();
+  assert.equal(await enterFullscreen.isVisible(),false);
+  assert.equal(await actions.locator('#toolRuntimeExit').count(),1);
+  await runtimeLayout();
+  await exitFullscreen.click();
+  await enterFullscreen.waitFor();
+  assert.equal(await tab.getAttribute('aria-expanded'),'true');
+  await enterFullscreen.click();
+  await frame.locator('#value').press('Escape');
+  await enterFullscreen.waitFor();
+  assert.equal(await tab.getAttribute('aria-expanded'),'true');
+  assert.equal(await frame.locator('#value').inputValue(),'keep this','fullscreen changes preserve the current tool');
+  for(const [width,lang,theme]of [[1440,'zh','light'],[390,'zh','glass'],[320,'en','hud'],[640,'en','light']]){await context.addCookies([{name:'lang',value:lang,url:origin}]);await page.evaluate(theme=>localStorage.setItem('bookstark-theme',theme),theme);await page.setViewportSize({width,height:950});await page.reload();await frame.locator('#value').waitFor();await revealControls();await runtimeLayout();await page.screenshot({path:out+`/runtime-${width}-${lang}.png`,animations:'disabled'});if(width<=640){assert.equal(await page.locator('#toolRuntimeRefresh').isVisible(),false);await openRuntimeMenu();assert.equal(await page.locator('[data-runtime=refresh]').isVisible(),true);await page.keyboard.press('Escape');}}
   await context.addCookies([{name:'lang',value:'zh',url:origin}]);await page.evaluate(()=>localStorage.setItem('bookstark-theme','light'));await page.setViewportSize({width:1440,height:1050});await page.reload();await frame.locator('#value').waitFor();
   await page.route(origin+'/api/tool-installs/'+id+'/data',route=>route.fulfill({status:503,json:{error:'storage_failed'}}));await frame.locator('body').evaluate(()=>localStorage.setItem('failed-save','retained'));await page.locator('#toolRuntimeSaveError').waitFor();
   const [failedExport]=await Promise.all([page.waitForEvent('download'),page.locator('#toolRuntimeExportError').click()]);assert.equal(JSON.parse(fs.readFileSync(await failedExport.path(),'utf8')).values['failed-save'],'retained','failed writes can be exported');
-  await page.locator('#toolRuntimeRefresh').click();await page.locator('#bs-confirm-cancel').click();assert.equal(new URL(page.url()).pathname,'/tools/run/'+id,'cancel keeps the live tool');assert.equal(await frame.locator('body').evaluate(()=>localStorage.getItem('failed-save')),'retained');
-  await page.unroute(origin+'/api/tool-installs/'+id+'/data');await page.locator('#toolRuntimeRetrySave').click();await until(async()=>(await api('/api/tool-installs/'+id+'?part=data')).values['failed-save']==='retained');await page.locator('#toolRuntimeSaveError').waitFor({state:'hidden'});await page.locator('#toolRuntimeRefresh').click();await frame.locator('#value').waitFor();assert.equal(await frame.locator('body').evaluate(()=>localStorage.getItem('failed-save')),'retained');
-  await page.locator('#toolRuntimeBack').click();await page.waitForURL(runtimeReturnURL);await page.locator('.market-card').waitFor();await until(async()=>Math.abs((await page.evaluate(()=>scrollY))-runtimeReturnY)<3);await page.locator('[data-tool-open]').click();await frame.locator('#value').waitFor();
+  await revealControls();await page.locator('#toolRuntimeRefresh').click();await page.locator('#bs-confirm-cancel').click();assert.equal(new URL(page.url()).pathname,'/tools/run/'+id,'cancel keeps the live tool');assert.equal(await frame.locator('body').evaluate(()=>localStorage.getItem('failed-save')),'retained');
+  await page.unroute(origin+'/api/tool-installs/'+id+'/data');await page.locator('#toolRuntimeRetrySave').click();await until(async()=>(await api('/api/tool-installs/'+id+'?part=data')).values['failed-save']==='retained');await page.locator('#toolRuntimeSaveError').waitFor({state:'hidden'});await revealControls();await page.locator('#toolRuntimeRefresh').click();await frame.locator('#value').waitFor();assert.equal(await frame.locator('body').evaluate(()=>localStorage.getItem('failed-save')),'retained');
+  await revealControls();await page.locator('#toolRuntimeBack').click();await page.waitForURL(runtimeReturnURL);await page.locator('.market-card').waitFor();await until(async()=>Math.abs((await page.evaluate(()=>scrollY))-runtimeReturnY)<3);await page.locator('[data-tool-open]').click();await frame.locator('#value').waitFor();
   assert.equal(await frame.locator('body').evaluate(()=>{try{return parent.document.body.tagName;}catch(_){return 'isolated';}}),'isolated');
   assert.equal(await frame.locator('body').evaluate(async(_element,workspaceOrigin)=>{try{const response=await fetch(workspaceOrigin+'/api/profile',{credentials:'include'});return response.ok?'allowed':'blocked';}catch(_){return 'blocked';}},origin),'blocked','tool origin cannot read authenticated workspace APIs');
   await frame.locator('body').evaluate(async()=>{await BookStark.files.write('notes/saved.txt','saved file');});
@@ -312,7 +395,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   await page.goto(origin+'/market');
   await page.locator('#marketItems[aria-busy=false]').waitFor();
   assert.deepEqual(await visibleToolIDs(),sorts[0][1],'pins and opening times survive navigation');
-  assert.equal(await page.locator('[data-tool-id="2001"] time').textContent(),'昨天 20:45');
+  assert.equal(await page.locator('[data-tool-id="2001"] time.market-tool-opened').textContent(),'上次打开 昨天 20:45');
   await pin(2001).click();
   assert.deepEqual(await visibleToolIDs(),[2002,2003,2001,2004],'unpinning returns a tool to the ordinary sort');
   await page.mouse.move(0,0);
@@ -457,9 +540,9 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   await api('/api/blogs/'+id,'DELETE');
   await page.goto(origin+'/tools/run/'+id);await frame.locator('#value').waitFor();assert.equal(await frame.locator('#value').inputValue(),'keep this');
   await frame.locator('body').evaluate(async()=>{await BookStark.secrets.set('clear_secret','secret-val');});
-  await page.locator('#toolRuntimeMore>.bs-action-dd-btn').click();await page.locator('#toolRuntimeClearData').click();await page.locator('#bs-confirm-cancel').click();
+  await openRuntimeMenu();await page.locator('#toolRuntimeClearData').click();await page.locator('#bs-confirm-cancel').click();
   assert.equal(await frame.locator('#value').inputValue(),'keep this','cancel keeps tool data');
-  await page.locator('#toolRuntimeMore>.bs-action-dd-btn').click();await page.locator('#toolRuntimeClearData').click();await Promise.all([page.waitForNavigation(),page.locator('#bs-confirm-ok').click()]);
+  await openRuntimeMenu();await page.locator('#toolRuntimeClearData').click();await Promise.all([page.waitForNavigation(),page.locator('#bs-confirm-ok').click()]);
   await frame.locator('#value').waitFor();assert.equal(await frame.locator('#value').inputValue(),'','clear data wipes state values');
   assert.equal(await frame.locator('body').evaluate(async()=>await BookStark.files.exists('notes/saved.txt')),false,'clear data wipes WebDAV files');
   assert.equal(await frame.locator('body').evaluate(async()=>await BookStark.secrets.get('clear_secret')),null,'clear data wipes encrypted secrets');

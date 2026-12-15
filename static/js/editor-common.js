@@ -152,7 +152,12 @@ const BookStarkEditor = (function() {
     var customMenu = {};
     if (window.Cherry && typeof window.Cherry.createMenuHook === 'function') {
       aiActions.forEach(function(a) {
-        customMenu[a.name] = window.Cherry.createMenuHook(a.label, {
+        // Cherry uses the hook name as a CSS class. A translated label can contain spaces.
+        customMenu[a.name] = window.Cherry.createMenuHook(a.name, {
+          afterInit: function(btn) {
+            btn.title = a.label;
+            btn.setAttribute('aria-label', a.label);
+          },
           iconName: '',
           icon: '<span class="cherry-ai-icon" aria-hidden="true">' + a.icon + '</span>',
           onClick: function(selection) {

@@ -222,20 +222,30 @@ const { chromium } = loadPlaywright();
     <div id="toolRuntimeMessage"></div>
     <div id="toolRuntimeHint"></div>
     <div id="toolRuntimeStateActions"></div>
-    <a id="toolRuntimeBack"></a>
     <a id="toolRuntimeStateBack"></a>
-    <a id="toolRuntimeNewTab"></a>
     <button id="toolRuntimeRetry"></button>
-    <button id="toolRuntimeRefresh"></button>
-    <button data-runtime="refresh"></button>
-    <button id="toolRuntimeFullscreen"></button>
-    <button id="toolRuntimeExit"></button>
-    <button id="toolRuntimeMore"></button>
-    <button id="toolRuntimeInfo"></button>
-    <button id="toolRuntimeExport"></button>
+    <div id="toolPullbar" class="bs-pullbar">
+      <div class="bs-pullbar-actions">
+        <a id="toolRuntimeBack" href="/market"><span>Tools</span></a>
+        <button id="toolRuntimeRefresh"></button>
+        <button id="toolRuntimeFullscreen"></button>
+        <button id="toolRuntimeExit" hidden></button>
+        <button id="toolRuntimePin" data-pullbar-pin aria-pressed="false"></button>
+        <div id="toolRuntimeMore" class="bs-action-dropdown">
+          <button data-bs-action-dropdown-toggle></button>
+          <div id="toolRuntimeMenu" class="bs-action-dd-menu">
+            <button data-runtime="refresh"></button>
+            <button id="toolRuntimeInfo"></button>
+            <button id="toolRuntimeExport"></button>
+            <button id="toolRuntimeExportPackage"></button>
+            <a id="toolRuntimeNewTab"></a>
+            <button id="toolRuntimeClearData"></button>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="bs-pullbar-tab" aria-expanded="false"></button>
+    </div>
     <button id="toolRuntimeExportError"></button>
-    <button id="toolRuntimeExportPackage"></button>
-    <button id="toolRuntimeClearData"></button>
     <div id="toolRuntimeSaveError" hidden></div>
     <button id="toolRuntimeRetrySave"></button>
     <div id="marketFrameHost"></div>
@@ -245,7 +255,6 @@ const { chromium } = loadPlaywright();
     window.escAttr = function(s) { return String(s || ''); };
     window.BSDialog = { toast: function(msg) { window.__lastToast=msg; }, confirm2: async function() { return true; } };
     window.BSActionDropdown = { close: function() {} };
-    window.BSFloatingHandle = function() { return { clamp: function() {} }; };
     window.BookStarkToolAppearance = { html: function() { return ''; } };
     window.ToolMarketUI = { text: function(zh){return zh;}, esc: function(s) { return String(s || ''); }, marketReturn: function(u) { return u; }, errorText: function(e) { return String(e); }, modal: function() { return { open: false }; } };
     window.BookStarkToolPermissions = {
@@ -258,6 +267,7 @@ const { chromium } = loadPlaywright();
   <script src="/static/js/sw-register.js"></script>
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/tool-market-store.js"></script>
+  <script src="/static/js/pullbar.js"></script>
   <script src="/static/js/tool-runner.js"></script>
 </body>
 </html>`);
@@ -594,8 +604,11 @@ const { chromium } = loadPlaywright();
         tx.oncomplete=()=>{db.close();resolve();};tx.onabort=reject;
       };
     }));
+    // Retention and backup live in the precached local workspace. The /notes
+    // route uses the server-rendered same-screen shell, absent from this fixture.
+    const workspaceURL = origin + '/static/workspace.html';
     const settings = await context.newPage();
-    await settings.goto(origin+'/notes');
+    await settings.goto(workspaceURL);
     await settings.locator('#bs-storage summary').click({timeout:5000});
     await settings.locator('#bs-retention').uncheck();
     await settings.locator('#bs-disabled').waitFor({state:'visible',timeout:5000});
@@ -628,7 +641,7 @@ const { chromium } = loadPlaywright();
     assert.equal(await page.locator('[data-offline-field="syncState"]').innerText(), '待同步');
     await page.evaluate(() => BookStarkPWA.clearCaches('all'));
     const cold = await context.newPage();
-    await cold.goto(origin + '/notes');
+    await cold.goto(workspaceURL);
     await cold.locator('#bs-notes button').first().click({timeout:5000});
     assert.equal(await cold.locator('#bs-content').inputValue(), 'local change remains after clearing cache');
     assert.equal(await cold.evaluate(async () => (await BookStarkLocal.read(true)).pending), 1);
@@ -692,6 +705,13 @@ const { chromium } = loadPlaywright();
     await page.locator('#marketFrameHost iframe').waitFor({ state: 'visible', timeout: 10000 });
     const offlineFrame = page.frameLocator('#marketFrameHost iframe');
     await offlineFrame.locator('#mount').waitFor({ state: 'visible', timeout: 10000 });
+    const pullTab = page.locator('#toolPullbar .bs-pullbar-tab');
+    await pullTab.press('ArrowDown');
+    await page.locator('#toolRuntimeFullscreen').click();
+    assert.equal(await pullTab.getAttribute('aria-expanded'), 'false');
+    await pullTab.press('Enter');
+    await page.locator('#toolRuntimeExit').click();
+    assert.equal(await pullTab.getAttribute('aria-expanded'), 'true');
     let mountText = '';
     for (let i = 0; i < 40; i++) {
       mountText = ((await offlineFrame.locator('#mount').textContent()) || '').trim();

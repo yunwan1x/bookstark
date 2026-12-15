@@ -1,6 +1,12 @@
 package i18n
 
 var enMessages = map[string]string{
+	"pullbar.toggle":             "Toggle toolbar",
+	"pullbar.back":               "Back",
+	"pullbar.pin":                "Pin toolbar",
+	"share_view.reader.outline":  "Article outline",
+	"share_view.reader.chapters": "Chapters",
+
 	"market.run_toolbar":         "Tool controls",
 	"market.run_refresh":         "Reload tool",
 	"market.run_fullscreen":      "Fullscreen",

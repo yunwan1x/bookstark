@@ -35,10 +35,46 @@
  const waiters=new Set(),dirty=()=>operations.length>0||failed||pendingFiles>0;
  function settled(){if((!operations.length&&!pendingFiles)||failed){for(const resolve of waiters)resolve();waiters.clear();}}
  function showState(key){clearTimeout(slowTimer);loadPhase='error';state.dataset.phase='error';state.hidden=false;message.textContent=t(key);document.getElementById('toolRuntimeAnnouncement').setAttribute('role','alert');hint.hidden=true;stateActions.hidden=false;retry.hidden=key==='not_installed';host.setAttribute('aria-busy','false');frame?.remove();if(!meta){identity.classList.remove('is-pending');document.getElementById('toolRuntimeTitle').textContent=t('tools');document.getElementById('toolRuntimeIcon').innerHTML=BookStarkToolAppearance.html({});}}
- function setFullscreen(on){document.body.classList.toggle('tool-runtime-fullscreen',on);fullscreen.setAttribute('aria-pressed',String(on));exit.hidden=!on;if(on){exitDrag.clamp();exit.focus();}else fullscreen.focus();BSActionDropdown.close(more);}
- const exitDrag=BSFloatingHandle(exit,()=>document.body.classList.contains('tool-runtime-fullscreen'));
- fullscreen.onclick=()=>setFullscreen(true);exit.onclick=()=>setFullscreen(false);
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('tool-runtime-fullscreen')){event.preventDefault();setFullscreen(false);}});
+ const pullRoot=document.getElementById('toolPullbar'),bar=BSPullbar(pullRoot);
+ pullRoot.toggleAttribute('data-voxel',voxelView);
+ bar.open();
+ const isFullscreen=()=>document.body.classList.contains('tool-runtime-fullscreen');
+ function setFullscreen(on){
+  if(isFullscreen()===on)return;
+  BSActionDropdown.close(more);
+  document.body.classList.toggle('tool-runtime-fullscreen',on);
+  fullscreen.setAttribute('aria-pressed',String(on));
+  fullscreen.hidden=on;
+  exit.hidden=!on;
+  if(on){
+   bar.close();
+   if(frame)frame.focus({preventScroll:true});
+  }else{
+   bar.open();
+   fullscreen.focus({preventScroll:true});
+  }
+ }
+ // Fullscreen the host, never its sandbox, so the exit and back actions stay
+ // reachable. Embedded webviews without this API use the same in-page mode.
+ fullscreen.onclick=()=>{
+  setFullscreen(true);
+  if(document.fullscreenEnabled&&!document.fullscreenElement){
+   document.documentElement.requestFullscreen().catch(()=>{ /* keep in-page mode */ });
+  }
+ };
+ function leaveFullscreen(){
+  if(document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
+  setFullscreen(false);
+ }
+ exit.onclick=leaveFullscreen;
+ document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement&&isFullscreen())setFullscreen(false);
+ });
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
+  if(isFullscreen()){event.preventDefault();leaveFullscreen();}
+  else if(bar.isOpen())bar.close();
+ });
  async function navigate(action){
   if(navigating)return;navigating=true;
   try{
@@ -150,7 +186,29 @@
     window.addEventListener('load',()=>parent.postMessage({market:token,op:'runtime-ready'},parentOrigin),{once:true});
     const send=(op,key,value)=>parent.postMessage({market:token,op,key,value},parentOrigin);
     window.addEventListener('error',event=>{const node=event.target;if(node?.tagName==='SCRIPT'&&node.src||node?.tagName==='LINK'&&node.relList.contains('stylesheet'))send('resource-error');},true);
-    window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented)send('exit-fullscreen');});
+    window.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open]'))send('exit-fullscreen');
+    });
+    // Frame events do not bubble to the host. Send only a dismissal and
+    // display hints on the existing authenticated frame channel.
+    window.addEventListener('pointerdown',()=>send('tool-activity'),{capture:true,passive:true});
+    function reportAppearance(){
+      const root=document.documentElement;
+      let tone='';
+      for(const node of [document.body,root]){
+        const rgba=getComputedStyle(node).backgroundColor.match(/[\d.]+/g)?.map(Number);
+        if(!rgba||rgba.length<3||rgba[3]===0)continue;
+        tone=rgba[0]*.299+rgba[1]*.587+rgba[2]*.114<128?'dark':'light';
+        break;
+      }
+      send('tool-appearance',root.hasAttribute('data-voxel'),tone);
+    }
+    window.addEventListener('DOMContentLoaded',()=>{
+      reportAppearance();
+      const observer=new MutationObserver(reportAppearance);
+      observer.observe(document.documentElement,{attributeFilter:['data-voxel','data-theme','class']});
+      observer.observe(document.body,{attributeFilter:['data-theme','class']});
+    },{once:true});
     const methods={getItem:key=>Object.hasOwn(values,String(key))?values[String(key)]:null,setItem:(key,value)=>{key=String(key);value=String(value);const next={...values,[key]:value};if(new Blob([JSON.stringify(next)]).size>5*1024*1024)throw new DOMException('Storage quota','QuotaExceededError');values[key]=value;send('set',key,value);},removeItem:key=>{key=String(key);delete values[key];send('remove',key);},clear:()=>{Object.keys(values).forEach(k=>delete values[k]);send('clear');},key:index=>Object.keys(values)[index]??null};
     const storage=new Proxy(methods,{get:(target,key)=>key==='length'?Object.keys(values).length:key in target?target[key]:values[key],set:(target,key,value)=>{methods.setItem(key,value);return true;},deleteProperty:(target,key)=>{methods.removeItem(key);return true;},ownKeys:()=>Object.keys(values),getOwnPropertyDescriptor:(target,key)=>Object.hasOwn(values,key)?{enumerable:true,configurable:true,value:values[key]}:undefined});
     Object.defineProperty(window,'localStorage',{value:storage});
@@ -290,6 +348,7 @@
   try{
    meta=await store.snapshot(id);
    updateIdentity(meta);
+   if(meta.spatial?.template)pullRoot.dataset.room=meta.spatial.template;
    values=Object.assign(Object.create(null),meta.values||{});info.disabled=false;exportButton.disabled=false;clearDataButton.disabled=false;document.getElementById("toolRuntimeExportPackage").hidden=meta.distribution!=="files";
    newTab.hidden=!!window.BookStarkHost?.available;if(window.BookStarkClient)Promise.resolve(BookStarkClient.ready).then(ready=>{if(ready)newTab.hidden=true;}).catch(()=>{});
    frame=document.createElement('iframe');frame.title=meta.title;const isolated=!meta._offline&&!!runtime.url&&runtime.instance===meta.instance&&runtime.revision===meta.revision;
@@ -385,7 +444,13 @@
      return;
     }
     if(item.op==='runtime-ready'){completeLoading();return;}
-    if(item.op==='exit-fullscreen'){if(document.body.classList.contains('tool-runtime-fullscreen'))setFullscreen(false);return;}
+    if(item.op==='tool-activity'){bar.dismiss();return;}
+    if(item.op==='tool-appearance'){
+     pullRoot.toggleAttribute('data-voxel',!!meta.spatial?.template&&item.key===true);
+     pullRoot.dataset.tone=item.value==='dark'||item.value==='light'?item.value:'';
+     return;
+    }
+    if(item.op==='exit-fullscreen'){if(isFullscreen())leaveFullscreen();else bar.dismiss();return;}
     if(item.op==='resource-error'){if(loadPhase==='loading'||loadPhase==='slow')showState(meta._offline&&packageTool&&offlineCacheLimitation()||'run_resource_failed');return;}
     if(item.socket===true){
      if(!Number.isSafeInteger(item.id)||item.id<1)return;

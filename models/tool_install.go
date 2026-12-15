@@ -145,7 +145,7 @@ func packageSpatial(data []byte, entry string) *ToolSpatial {
 		return nil
 	}
 	switch manifest.Spatial.Template {
-	case "tv", "terminal", "vault", "room":
+	case "tv", "terminal", "vault", "radio", "room":
 		return &manifest.Spatial
 	default:
 		return nil

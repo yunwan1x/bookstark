@@ -1,5 +1,6 @@
 import {byId, tr, el, icon, button, link, read, webLink} from './world-ui.js';
 import {createStations} from './world-stations.js';
+import {mountWorkshop, builtinHits} from './world-workshop.js';
 
 const places = {
     books: [tr('图书馆','Library'), tr('书籍','Books'), '/books'],
@@ -12,7 +13,7 @@ const places = {
 const keys = Object.keys(places), pins = new Map(), dock = byId('dock');
 const panel = byId('station'), workshop = byId('workshop'), status = byId('sceneStatus');
 const camera = byId('camera'), back = byId('back'), guide = byId('guide');
-let scene, place, loadingScene, loadingPress;
+let scene, place, loadingScene, openDrawer;
 let objects = [];
 const stations = createStations(enter,items=>{
     objects = items;
@@ -39,10 +40,9 @@ for (const [index,key] of keys.entries()) {
         b.onpointerleave = () => scene?.highlight('');
     }
 }
-const shelf = button(tr('工具卡带','Cartridges'),async()=>{
+const shelf = button(tr('工具抽屉','Tool drawer'),()=>{
     enter('tools');
-    const openDrawer = await loadingPress;
-    if (place === 'tools') openDrawer?.();
+    openDrawer();
 },'glass','box-open');
 shelf.id = 'shelf';
 shelf.setAttribute('aria-haspopup','dialog');
@@ -63,7 +63,8 @@ for (const line of [
     tr('进入后，直接点书架上的书名、路牌、纸条或箱子标签。','Inside a station, tap book titles, signs, task slips or chest labels.'),
     tr('拖动旋转视角，滚轮或双指缩放。准星键回到村口。','Drag to orbit. Pinch or scroll to zoom. Use the crosshair to reset.'),
     tr('按 / 搜索，按 1–6 快速前往，Esc 返回。','Press / to search, 1–6 to jump, Esc to return.'),
-    tr('草稿和出图机输入只保留在当前页面。关闭或刷新前请先保存。','Drafts and press inputs stay on this page only. Save before reloading or leaving.')
+    tr('点工具坊桌上的物件打开内置工具。抽屉里可以查找更多已安装工具。','Choose an object in the workshop or open the drawer to browse installed tools.'),
+    tr('草稿只保留在当前页面。关闭或刷新前请先保存。','Drafts stay on this page only. Save before reloading or leaving.')
 ]) guide.append(el('p','',line));
 
 function fallback() {
@@ -88,18 +89,6 @@ async function startScene() {
         if (place) {scene.visit(place); scene.setItems(objects);}
         status.hidden = true;
     } catch { fallback(); }
-}
-async function startPress() {
-    const message = el('p','glass wait',tr('正在装入卡带…','Inserting cartridge…'));
-    workshop.replaceChildren(message);
-    try {
-        const {mountPress} = await import(document.body.dataset.press);
-        return mountPress(workshop);
-    } catch {
-        loadingPress = false;
-        message.textContent = tr('工具坊加载失败。','Could not load workshop.');
-        message.append(button(tr('重试','Retry'),()=>{loadingPress = startPress();},'small'),link(tr('已安装工具','Installed tools'),'/market?status=installed','small'));
-    }
 }
 function enter(key) {
     if (key === place) return;
@@ -137,7 +126,7 @@ function showPlace() {
     if (scene) scene.visit(key);
     else if (key !== 'tools') startScene();
     stations.show(key);
-    if (key === 'tools' && !loadingPress) loadingPress = startPress();
+    if (key === 'tools' && !openDrawer) openDrawer = mountWorkshop(workshop);
 }
 back.onclick = goBack;
 window.addEventListener('hashchange',showPlace);
@@ -168,14 +157,17 @@ function search() {
     if (!word) return;
     query.setAttribute('aria-expanded','true');
     hits.hidden = false;
-    hits.textContent = tr('正在查找…','Searching…');
+    const builtins = builtinHits(word);
+    if (builtins.length) pins.get('tools').classList.add('match');
+    const pending = el('span','hit',tr('正在查找…','Searching…'));
+    hits.replaceChildren(...builtins,pending);
     const {signal} = request = new AbortController();
     timer = setTimeout(async()=>{
         const q = encodeURIComponent(word);
         try {
             const {data} = await read('/api/search?q='+q,signal);
             if (signal.aborted) return;
-            hits.replaceChildren();
+            pending.remove();
             function add(key, title, url) {
                 pins.get(key).classList.add('match');
                 const a = link('',url,'hit');
@@ -193,7 +185,7 @@ function search() {
             if (!hits.childElementCount) hits.textContent = tr('村庄里没有匹配的物件。','No matching items in this village.');
         } catch {
             if (signal.aborted) return;
-            hits.textContent = tr('查询失败，请重试。','Could not search. Please retry.');
+            pending.textContent = tr('查询失败，请重试。','Could not search. Please retry.');
         }
         hits.append(link(tr('查看全部搜索结果','See all results'),'/search?q='+q,'hit all'));
     },220);
@@ -202,12 +194,14 @@ query.addEventListener('input',search);
 query.addEventListener('focus',()=>{if (hits.hidden) search();});
 byId('searchForm').onsubmit = event => {
     if (!query.value.trim()) return event.preventDefault();
+    // Submitting a search must not provision a tool on a partial match.
+    // Built-in buttons can be selected with the arrow keys and Enter.
     const first = hits.querySelector('a');
     if (first) {event.preventDefault(); first.click();}
 };
 byId('searchBox').addEventListener('keydown',event=>{
     if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
-    const links = [query,...hits.querySelectorAll('a')];
+    const links = [query,...hits.querySelectorAll('a,button')];
     if (links.length === 1) return;
     event.preventDefault();
     const index = links.indexOf(document.activeElement);

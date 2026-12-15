@@ -30,6 +30,7 @@ func TestInstalledToolRoomOptIn(t *testing.T) {
 		{"1.0.1", `{"entry":"other.html","spatial":{"template":"tv"}}`, ""},
 		{"1.0.2", `{"entry":"index.html","spatial":{"template":"room","other":"ignore"}}`, "room"},
 		{"1.0.3", `{"entry":"index.html","spatial":{"template":"unknown"}}`, ""},
+		{"1.0.4", `{"entry":"index.html","spatial":{"template":"radio"}}`, "radio"},
 	} {
 		tool.Revision, tool.Version = tc.version, tc.version
 		tool.Resources[1].Data = []byte(tc.manifest)

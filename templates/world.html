@@ -14,16 +14,17 @@
     --map: url('/static/images/world-map.webp?v={{assetVer "/static/images/world-map.webp"}}');
     --items: url('/static/images/world-items.webp?v={{assetVer "/static/images/world-items.webp"}}');
     --rooms: url('/static/images/world-rooms.webp?v={{assetVer "/static/images/world-rooms.webp"}}');
-    --plate: url('/static/images/world-press.webp?v={{assetVer "/static/images/world-press.webp"}}');
+    --attic: url('/static/images/world-attic.webp?v={{assetVer "/static/images/world-attic.webp"}}');
+    --builtins: url('/static/images/world-builtins.webp?v={{assetVer "/static/images/world-builtins.webp"}}');
 }</style>
 <script type="importmap">{"imports":{
     "/static/js/world-ui.js":"/static/js/world-ui.js?v={{assetVer "/static/js/world-ui.js"}}",
     "/static/js/world-stations.js":"/static/js/world-stations.js?v={{assetVer "/static/js/world-stations.js"}}",
-    "/static/js/world-cartridges.js":"/static/js/world-cartridges.js?v={{assetVer "/static/js/world-cartridges.js"}}",
+    "/static/js/world-workshop.js":"/static/js/world-workshop.js?v={{assetVer "/static/js/world-workshop.js"}}",
     "/static/js/world-models.js":"/static/js/world-models.js?v={{assetVer "/static/js/world-models.js"}}"
 }}</script>
 </head>
-<body data-member="{{.MemberID}}" data-place="" data-scene="/static/js/world-scene.js?v={{assetVer "/static/js/world-scene.js"}}" data-press="/static/js/world-press.js?v={{assetVer "/static/js/world-press.js"}}">
+<body data-member="{{.MemberID}}" data-place="" data-scene="/static/js/world-scene.js?v={{assetVer "/static/js/world-scene.js"}}">
 <main id="village" aria-label="{{call .T "world.title"}}">
   <canvas id="landscape" aria-hidden="true"></canvas>
   <div id="markers"></div>

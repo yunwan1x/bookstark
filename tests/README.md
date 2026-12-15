@@ -42,14 +42,15 @@ HUD_VARIANT=hud-light node tests/browser/hud_theme_browser_test.cjs
 
 ### 方块村庄与已安装工具房间
 
-`TestWorldBrowser` 验证 WebGL 场景、资源交互、出图机和降级地图。`TestWorldRoomsBrowser` 另需构建三个 ZIP，在临时工作区中发布、安装并打开它们，不需要真实 SSH 账号或外部直播源。
+`TestWorldBrowser` 验证 WebGL 场景、资源交互、工具坊和降级地图。`TestWorldBuiltinsBrowser` 用空白账号验证三个内置工具，并用本地音频验证收音机播放、选台和 2D/3D 切换。这两组测试可直接运行。`TestWorldRoomsBrowser` 另需构建四个 ZIP，在临时工作区中发布、安装并打开它们，验证内置入口能复用已安装实例和加密数据。测试无需真实 SSH 账号或外部直播源。
 
 ```sh
 export BOOKSTARK_WORLD_PACKAGES="$PWD/../artifacts/bookstark-3d-mode/packages"
+python3 tools/radio/build.py --output "$BOOKSTARK_WORLD_PACKAGES/radio"
 python3 tools/vault-2fa/build.py --output "$BOOKSTARK_WORLD_PACKAGES/vault"
 python3 tools/ssh-terminal/build.py --output "$BOOKSTARK_WORLD_PACKAGES/ssh"
 python3 tools/live-tv/build.py --output "$BOOKSTARK_WORLD_PACKAGES/tv"
-BOOKSTARK_BROWSER_TEST=1 go test -count=1 -v . -run '^TestWorld(Rooms)?Browser$'
+BOOKSTARK_BROWSER_TEST=1 go test -count=1 -v . -run '^TestWorld(Rooms|Builtins)?Browser$'
 ```
 
 可选：设置 `BOOKSTARK_WORLD_SHOTS` 为截图输出目录；设置 `BOOKSTARK_WORLD_HLS` 为本地 HLS 样片目录（`travel.m3u8` 引用同目录 `part0.ts` 等分片）以额外验证视频解码。未提供样片时仍测试频道、遥控器和节目单交互。

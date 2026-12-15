@@ -68,12 +68,19 @@ func TestWorldRoomsBrowser(t *testing.T) {
 	if os.Getenv("BOOKSTARK_WORLD_PACKAGES") == "" {
 		t.Skip("set BOOKSTARK_WORLD_PACKAGES to the absolute directory with built room ZIPs")
 	}
-	runIsolatedBrowser(t, "world_rooms_browser_test.cjs", func(t *testing.T) {
-		if err := models.InitWebDAVDB(filepath.Join(t.TempDir(), "rooms-files.db")); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { models.WebDAVDB.Close(); models.WebDAVDB = nil })
-	})
+	runIsolatedBrowser(t, "world_rooms_browser_test.cjs", setupRoomStorage)
+}
+
+// A fresh account must be able to use the bundled programs without a market.
+func TestWorldBuiltinsBrowser(t *testing.T) {
+	runIsolatedBrowser(t, "world_builtins_browser_test.cjs", setupRoomStorage)
+}
+
+func setupRoomStorage(t *testing.T) {
+	if err := models.InitWebDAVDB(filepath.Join(t.TempDir(), "rooms-files.db")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { models.WebDAVDB.Close(); models.WebDAVDB = nil })
 }
 
 func TestRetiredWebsiteNavigationBrowser(t *testing.T) {

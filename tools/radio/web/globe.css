@@ -1,0 +1,103 @@
+/* The radio cabinet supplies the slot. Keep the sphere round even in a short slot. */
+.radio-globe {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.radio-globe .rg-frame {
+  position: relative;
+  width: min(100cqw, 94.2857cqh);
+  aspect-ratio: 33 / 35;
+  container-type: inline-size;
+  isolation: isolate;
+  color: #1d2d23;
+}
+.radio-globe canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.radio-globe canvas:active { cursor: grabbing; }
+.radio-globe :focus-visible { outline: 3px solid #54ffe1; outline-offset: 2px; }
+.radio-globe canvas:focus-visible { outline-offset: -3px; border-radius: 24px; }
+.radio-globe .rg-plate,
+.radio-globe .rg-arrow,
+.radio-globe .rg-label {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  font-weight: 800;
+  white-space: nowrap;
+  border: max(1px,.4cqw) solid #ba7526;
+  background: linear-gradient(155deg,#fffbdc,#ffe5ad 60%,#f2bf73);
+  box-shadow: inset 0 .45cqw .25cqw #fff9d3, inset 0 -.6cqw #e8a64c, 0 .55cqw #7e3a08, 0 1cqw 1.4cqw #1b0a0599;
+  color: #1e231a;
+  border-radius: 1.35cqw;
+  font-family: inherit;
+}
+.radio-globe .rg-plate {
+  left: 51.5%;
+  transform: translateX(-50%);
+  bottom: 2.2%;
+  width: max(40%, 102px);
+  height: max(8%,24px);
+  font-size: clamp(14px, 4.4cqw, 33px);
+  letter-spacing: .1em;
+  pointer-events: none;
+}
+.radio-globe .rg-plate::before, .radio-globe .rg-plate::after {
+  position: absolute;
+  content: '';
+  border-radius: 50%;
+  width: 1.35cqw;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 36% 20%, #fff6b9 10%, #ffcd43 21%, #9d4809 54%, #682a01);
+  box-shadow: 0 .2cqw .15cqw #6b240c;
+}
+.radio-globe .rg-plate::before { left: 5%; }
+.radio-globe .rg-plate::after { right: 5%; }
+.radio-globe .rg-arrow {
+  padding: 0;
+  width: clamp(32px, 9.4cqw, 72px);
+  aspect-ratio: 1;
+  top: 84.5%;
+  transform: translate(-50%, -50%);
+  border-radius: 22%;
+  cursor: pointer;
+}
+.radio-globe .rg-arrow::after {
+  content: '';
+  width: 29%;
+  aspect-ratio: 1;
+  border-color: currentColor;
+  border-style: solid;
+  border-width: 0 max(3px, .92cqw) max(3px, .92cqw) 0;
+  border-radius: 8%;
+}
+.radio-globe .rg-prev { left: 14%; }
+.radio-globe .rg-next { left: 89%; }
+.radio-globe .rg-prev::after { transform: translateX(16%) rotate(135deg); }
+.radio-globe .rg-next::after { transform: translateX(-16%) rotate(-45deg); }
+.radio-globe .rg-arrow:hover:not(:disabled) { filter: brightness(1.1); color: #006657; }
+.radio-globe .rg-arrow:active:not(:disabled) { transform: translate(-50%,-43%); }
+.radio-globe .rg-label {
+  transform: translate(5.5cqw, -82%);
+  background: linear-gradient(#143e36, #092620);
+  color: #fff6d3;
+  border-color: #f5b850;
+  font-size: clamp(12px,3.85cqw,30px);
+  padding: .32em .65em;
+  box-shadow: inset 0 .3cqw #fff3,0 .48cqw #6f2e06, 0 .8cqw 1.2cqw #1c1009a8;
+  pointer-events: none;
+}
+.radio-globe .rg-label[hidden] { display:none; }
+.radio-globe .rg-label.rg-left { transform: translate(calc(-100% - 5.5cqw), -82%); }
+.radio-globe .rg-label span { overflow: hidden; text-overflow: ellipsis; max-width: 34cqw; }

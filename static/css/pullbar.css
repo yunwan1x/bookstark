@@ -1,0 +1,126 @@
+/* Fixed independently of the reader column or tool iframe. Only the actual
+   strip catches input, leaving the rest of the top edge to the content. */
+.bs-pullbar {
+    --pb-surface: var(--color-bg-card);
+    --pb-border: var(--color-border);
+    --pb-text: var(--color-text);
+    --pb-accent: var(--color-primary);
+    --pb-key: color-mix(in srgb,var(--pb-accent) 12%,var(--pb-surface));
+    --pb-gap: var(--spacing-xs);
+    --pb-radius: var(--radius-xl);
+    --pb-safe: max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px),var(--spacing-xs));
+    position: fixed;
+    inset: env(safe-area-inset-top,0px) var(--pb-safe) auto;
+    margin-inline: auto;
+    width: max-content;
+    max-width: calc(100% - 2 * var(--pb-safe));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 90;
+    color: var(--pb-text);
+    font: 550 14px/1.1 var(--ui-font,system-ui,sans-serif);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.bs-pullbar[hidden], .bs-pullbar [hidden] { display: none !important; }
+.bs-pullbar-actions, .bs-pullbar-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--pb-surface);
+    color: var(--pb-text);
+    border: 1px solid var(--pb-border);
+    border-top: 0;
+    gap: var(--pb-gap);
+    box-shadow: 0 3px 10px rgb(15 23 42 / .16);
+}
+.bs-pullbar-actions {
+    max-width: 100%;
+    padding: calc(var(--pb-gap) * 1.5) var(--spacing-sm);
+    border-radius: 0 0 var(--spacing-lg) var(--spacing-lg);
+    white-space: nowrap;
+}
+.bs-pullbar-actions > :is(button,a), .bs-pullbar-actions .bs-action-dd-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: var(--radius-md);
+    padding-inline: var(--spacing-sm);
+    height: 36px;
+    min-width: 36px;
+    font: inherit;
+    color: var(--pb-text);
+    background: none;
+    border: 0;
+    border-radius: var(--pb-radius);
+    text-decoration: none;
+    cursor: pointer;
+}
+.bs-pullbar-actions > :is(button,a) > i, .bs-pullbar-actions .bs-action-dd-btn i:first-child { font-size: 15px; }
+.bs-pullbar-actions > :is(.bs-pullbar-primary,[aria-pressed=true]) {
+    background: var(--pb-key);
+    color: var(--pb-accent);
+}
+.bs-pullbar-actions > :is(button,a):hover, .bs-pullbar-actions .bs-action-dd-btn:hover,
+.bs-pullbar-actions .open > .bs-action-dd-btn {
+    background: color-mix(in srgb,var(--pb-text) 9%,var(--pb-surface));
+    color: var(--pb-accent);
+}
+.bs-pullbar :is(a,button):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.bs-pullbar-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--pb-border);
+    flex: none;
+}
+.bs-pullbar-tab {
+    position: relative;
+    height: 16px;
+    width: 62px;
+    padding: 0;
+    border-radius: 0 0 12px 12px;
+    cursor: pointer;
+    touch-action: none;
+    font-size: 11px;
+}
+.bs-pullbar-tab::before, .bs-pullbar-tab::after {
+    content: "";
+    width: 11px;
+    height: 2px;
+    border-radius: var(--radius-full);
+    background: currentColor;
+    opacity: .52;
+}
+.bs-pullbar.is-open .bs-pullbar-tab { margin-top: -1px; box-shadow: 0 4px 5px rgb(15 23 42 / .12); }
+.bs-pullbar.is-open .bs-pullbar-tab i { transform: rotate(180deg); }
+.bs-pullbar-tab:hover { color: var(--pb-accent); }
+@media (prefers-reduced-motion:no-preference) {
+    .bs-pullbar.is-open { animation: bs-pullbar-in .16s ease-out; }
+}
+@keyframes bs-pullbar-in { from { transform: translateY(-12px); opacity: .4; } }
+/* A touch starts on the small tab itself or just below it. No page-wide swipe listener. */
+@media (pointer:coarse) {
+    .bs-pullbar-tab::before {
+        position: absolute;
+        background: transparent;
+        inset: 0 0 -15px;
+        height: auto;
+        width: auto;
+    }
+    .bs-pullbar-tab::after { display: none; }
+    .bs-pullbar-actions > :is(a,button), .bs-pullbar-actions .bs-action-dd-btn { min-width: 40px; height: 40px; }
+}
+@media (max-width:640px) {
+    .bs-pullbar { --pb-gap: 2px; font-size: 13px; }
+    .bs-pullbar-tab { width: 44px; height: 14px; }
+    .bs-pullbar-actions { padding: var(--spacing-xs); }
+    .bs-pullbar-actions > :is(button,a), .bs-pullbar-actions .bs-action-dd-btn { gap: var(--spacing-xs); padding-inline: var(--spacing-xs); }
+    .bs-pullbar-optional { display: none; }
+}
+@media (max-width:375px) {
+    .bs-pullbar-actions > :is(button,a), .bs-pullbar-actions .bs-action-dd-btn { min-width: 34px; }
+    .bs-pullbar-actions { font-size: 12px; }
+}

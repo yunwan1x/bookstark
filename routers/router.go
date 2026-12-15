@@ -313,6 +313,7 @@ func Setup() *gin.Engine {
 		auth.DELETE("/api/tool-market/client/login", controllers.MarketClientLogout)
 		auth.GET("/api/tool-sources/:id/history", controllers.RemoteToolHistory)
 		auth.GET("/api/tool-sources/:id", controllers.RemoteToolItem)
+		auth.POST("/api/tool-builtins/:key", controllers.OpenBuiltinTool(EmbedFS.StaticFS, EmbedFS.TemplateFS))
 		auth.GET("/api/tool-installs", controllers.ListToolInstalls)
 		auth.GET("/api/tool-installs/:id", controllers.GetToolInstall)
 		auth.GET("/api/tool-installs/:id/storage", controllers.GetToolInstallStorage)

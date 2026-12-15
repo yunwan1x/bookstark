@@ -103,7 +103,8 @@ async function fixtures(route) {
     const ids = {
       tv: await install(request, headers, 'tv', 'live-tv'),
       terminal: await install(request, headers, 'ssh', 'ssh-terminal'),
-      vault: await install(request, headers, 'vault', 'vault-2fa')
+      vault: await install(request, headers, 'vault', 'vault-2fa'),
+      radio: await install(request, headers, 'radio', 'radio')
     };
     const rows = (await (await request.get(origin + '/api/tool-installs')).json()).tools;
     for (const row of rows) {
@@ -117,13 +118,14 @@ async function fixtures(route) {
     await world.goto(origin + '/world');
     await world.click('#shelf');
     await world.waitForSelector('[data-room=vault]');
-    assert.equal(await world.locator('.room-card').count(), 3);
+    assert.equal(await world.locator('.room-card').count(), 4);
     await shot(world, '16-rooms');
     await world.fill('.drawer input', '2FA');
     assert.equal(await world.locator('.room-card').count(), 1);
     await world.fill('.drawer input', '');
-    async function launch(room) {
-      const [page] = await Promise.all([world.waitForEvent('popup'), world.click(`[data-room=${room}]`)]);
+    async function launch(room, builtin = false) {
+      const selector = builtin ? `.drawer [data-builtin=${room}]` : `[data-room=${room}]`;
+      const [page] = await Promise.all([world.waitForEvent('popup'), world.click(selector)]);
       const iframe = page.locator('#marketFrameHost iframe');
       const frame = page.frameLocator('#marketFrameHost iframe');
       await frame.locator('html[data-voxel]').waitFor({ state: 'attached' });
@@ -136,6 +138,14 @@ async function fixtures(route) {
       assert.equal(new URL(page.url()).pathname, '/tools/run/' + ids[room]);
       assert.equal(await page.getAttribute('#toolRuntimeBack','href'),'/world');
       return { page, frame };
+    }
+    {
+      const { page, frame } = await launch('radio', true);
+      await frame.locator('#vRoom').waitFor();
+      await frame.locator('#vWorld').click();
+      await frame.locator('#vList strong').filter({hasText:'FIP Jazz'}).waitFor();
+      await page.close();
+      console.log('PASS radio ZIP reused from the built-in entry');
     }
     {
       const { page, frame: f } = await launch('vault');
@@ -204,6 +214,12 @@ async function fixtures(route) {
       assert.equal(await code.count(), 0);
       assert.equal(await f.locator('#masterPassword').inputValue(),'');
       await page.close();
+      const reopened = await launch('vault', true);
+      await reopened.frame.locator('#masterPassword').fill(master);
+      await reopened.frame.locator('#lockSubmitBtn').click();
+      await reopened.frame.locator('#detailTotpCode').filter({hasText:/\d{3}\s\d{3}/}).waitFor();
+      assert.equal(await reopened.frame.locator('.entry-card').count(), 4);
+      await reopened.page.close();
       const [regular] = await Promise.all([world.waitForEvent('popup'), world.click('.installed[href="/tools/run/' + ids.vault + '"]')]);
       const original = regular.frameLocator('#marketFrameHost iframe');
       await original.locator('#masterPassword').waitFor();
@@ -234,7 +250,7 @@ async function fixtures(route) {
       console.log('PASS SSH: saved aliases, selection without connection, persisted through sandbox reload');
     }
     {
-      const {page, frame: f} = await launch('tv');
+      const {page, frame: f} = await launch('tv', true);
       await f.locator('#stage-channel-name').filter({hasText:'山河纪行'}).waitFor();
       if (hls) {
         const video = f.locator('.player-tile video').first();
@@ -263,12 +279,15 @@ async function fixtures(route) {
       await f.locator('#room-close').click();
       await page.setViewportSize({ width:390,height:844 });
       await shot(page,'25-tv-mobile');
+      await page.locator('#toolPullbar .bs-pullbar-tab').press('ArrowDown');
       await page.click('#toolRuntimeBack');
       await page.waitForURL(origin+'/world');
       assert.equal(await page.locator('#marketFrameHost iframe').count(),0);
       await page.close();
       console.log('PASS TV: room, remote, guide/empty guide, world filter, exit' + (hls ? ', local HLS' : ''));
     }
+    const after = (await (await request.get(origin + '/api/tool-installs')).json()).tools;
+    assert.equal(after.length, rows.length, 'Built-in entries reused the installed packages');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })();

@@ -1,6 +1,12 @@
 package i18n
 
 var zhMessages = map[string]string{
+	"pullbar.toggle":             "展开或收起工具栏",
+	"pullbar.back":               "返回",
+	"pullbar.pin":                "固定工具栏",
+	"share_view.reader.outline":  "文章大纲",
+	"share_view.reader.chapters": "章节目录",
+
 	"market.run_toolbar":         "工具运行操作",
 	"market.run_refresh":         "刷新工具",
 	"market.run_fullscreen":      "全屏",

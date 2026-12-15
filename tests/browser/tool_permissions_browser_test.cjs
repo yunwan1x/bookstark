@@ -4,6 +4,11 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  const origin=process.env.BOOKSTARK_TEST_ORIGIN,out=process.env.BOOKSTARK_SCREENSHOT_DIR||'/tmp/bookstark-permissions';fs.mkdirSync(out,{recursive:true});
  const context=await browser.newContext({viewport:{width:1440,height:1050},serviceWorkers:'block'});await context.addCookies([{name:'lang',value:'zh',url:origin}]);
  const page=await context.newPage(),errors=[];page.on('pageerror',err=>errors.push(err.message));page.on('console',msg=>{if(msg.type()==='error')console.log('browser console:',msg.text());});
+ async function openRuntimeInfo(target){
+  await target.locator('#toolPullbar .bs-pullbar-tab').press('ArrowDown');
+  await target.locator('#toolRuntimeMore [data-bs-action-dropdown-toggle]').click();
+  await target.locator('#toolRuntimeInfo').click();
+ }
  async function api(path,method='GET',data){const csrf=(await(await context.request.get(origin+'/api/csrf-token')).json()).csrf_token;const r=await context.request.fetch(origin+path,{method,headers:{'X-CSRF-Token':csrf},data});assert.ok(r.ok(),await r.text());return r.json();}
  try {
   const lanOrigin=new URL(origin);
@@ -36,8 +41,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
    const lanFrame=lan.frameLocator('#marketFrameHost iframe');
    await lanFrame.locator('#ready').waitFor();
    await lan.locator('#toolRuntimeState').waitFor({state:'hidden'});
-   await lan.locator('#toolRuntimeMore [data-bs-action-dropdown-toggle]').click();
-   await lan.locator('#toolRuntimeInfo').click();
+   await openRuntimeInfo(lan);
    await lan.locator('dialog[open]').getByText(/offline launch.*HTTPS|离线启动需通过 HTTPS/).waitFor();
   }finally{await lan.context().close();}
   assert.equal((await context.request.post(origin+'/api/login',{data:{account:'admin',password:process.env.BOOKSTARK_TEST_PASSWORD}})).status(),200);
@@ -74,7 +78,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
    socket.close();await socket.closed;return {equal,bytes:offset,queued,closed:socket.readyState};
   },Number(process.env.BOOKSTARK_SOCKET_TEST_PORT));assert.deepEqual(socketResult,{equal:true,bytes:600000,queued:[0,32,24,0,2,0,0,1,7,8],closed:3});
   await frame.locator('body').evaluate(()=>localStorage.setItem('permission-persistence','saved'));await page.waitForTimeout(400);await page.reload();await frame.locator('#ready').waitFor();assert.equal(await frame.locator('body').evaluate(()=>localStorage.getItem('permission-persistence')),'saved');
-  await page.locator('#toolRuntimeMore [data-bs-action-dropdown-toggle]').click();await page.locator('#toolRuntimeInfo').click();await page.locator('dialog[open] .tool-permission-list').waitFor();await page.screenshot({path:out+'/03-runtime-capabilities.png',fullPage:true});await page.locator('dialog[open] button').last().click();
+  await openRuntimeInfo(page);await page.locator('dialog[open] .tool-permission-list').waitFor();await page.screenshot({path:out+'/03-runtime-capabilities.png',fullPage:true});await page.locator('dialog[open] button').last().click();
   await page.goto(origin+'/tools/run/9002');await frame.locator('#ready').waitFor();const denied=await frame.locator('body').evaluate(async()=>{let file,camera,socket;try{await BookStark.sockets.connect('127.0.0.1',22)}catch(err){socket=err.code}try{await BookStark.files.list()}catch(err){file=err.code}try{const stream=await navigator.mediaDevices.getUserMedia({video:true});stream.getTracks().forEach(t=>t.stop());camera='allowed'}catch(err){camera=err.name}return {file,camera,socket,cameraPolicy:document.featurePolicy.allowsFeature('camera'),clipboardPolicy:document.featurePolicy.allowsFeature('clipboard-write')}});
   assert.deepEqual(denied,{file:'permission_denied',camera:'allowed',socket:'permission_denied',cameraPolicy:true,clipboardPolicy:true});
   await page.route('https://bookstark-browser-permissions.test/**',route=>route.fulfill({contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({allowed:true})}));
