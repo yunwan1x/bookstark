@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.168"
+VERSION = "3.138.169"
 
 
 def replace_once(content, before, after):
@@ -243,7 +243,7 @@ def refine_mall_upper_escalator_facade(game):
         ('function cpEscalatorEnd(lane,x,y,z,outward,high){',
          'function cpEscalatorEnd(lane,x,y,z,outward,high,facade){'),
         ('S(rail,y+.28,z+outward*.088,.152,.34,.36,c);',
-         "S(rail,y+.28,z+outward*.088,.152,.34,.36,facade==='native-pad'?g:c);"),
+         "S(rail,y+.28,z+outward*.088,.152,.34,.36,(facade==='native-pad'||(lane.link===H5&&!high))?g:c);"),
         (r'''  // A separate satin tread-to-floor insert over the stock stationary plate.
   // Its innermost edge remains inside the existing .82 m landing plate.''',
          r'''  // The 1F–2F specialist landing already has satin texture and a yellow band.
@@ -279,6 +279,73 @@ def expose_zhengda_upper_escalator_treads(game):
     # Keep the original yyt shoulders and lower only the top of the center support.
     return replace_once(game, '}else S(t,d,f,2.12,.32,m,g,0,p);const lane=cpEscalator(e,cpStep),showcase=cpEscFacadeProfile.get(e);',
                         '}else if(yyt.includes(e)){\n      // Upper runs: recess only the existing steel core. The rim shoulders\n      // and the old underside stay put; the moving horizontal steps sit above it.\n      S(t,d-.105*Math.cos(p),f-.105*Math.sin(p),1.78,.11,m,g,0,p);\n      for(const side of [-1,1])S(t+side*.975,d,f,.17,.32,m,g,0,p);\n    }else S(t,d,f,2.12,.32,m,g,0,p);const lane=cpEscalator(e,cpStep),showcase=cpEscFacadeProfile.get(e);')
+
+
+def refine_zhengda_escalator_hud(game):
+    # Presentation only; retain the original F route and six-second fallback.
+    game = replace_once(game,
+        """let f=je(),p=Ae(),service=servicePrompt();return{exit:void 0,mode:be?`正大广场 · 扶梯`:`正大广场 · `+byt[fe],button:be?`扶梯运行中`:p?p===1?`出正大广场 F`:`从 `+p+` 号门出商场 F`:De()?fe===0?`乘电梯去七楼 F`:`回一层 F`:f?Me(f):service?service+` F`:atDesk()?`咨询服务台 F`:exhibitAtPlayer()?`查看岩石标本 F`:`商场内步行`}}function Re(e){""",
+        """let f=je(),p=Ae(),service=servicePrompt(),lift=De();
+    const sameDeparture=!!f&&cpDepart?.link===f&&cpDepart.floor===fe;
+    let escalatorHud;
+    if(f&&!be&&!p&&!lift&&!service&&!atDesk()&&!exhibitAtPlayer()){
+      if(sameDeparture)escalatorHud={hint:'已到 '+W5[fe]+'，请走下扶梯',shortcut:''};
+      else{
+        const up=fe===f.lower,route=(up?'上 ':'下 ')+W5[up?f.upper:f.lower];
+        escalatorHud={hint:'踏上扶梯，自动'+route,shortcut:'快捷'+route};
+      }
+    }
+    return{exit:void 0,mode:be?`正大广场 · 扶梯`:`正大广场 · `+byt[fe],escalatorHud,
+      button:be?`扶梯运行中`:p?p===1?`出正大广场 F`:`从 `+p+` 号门出商场 F`:lift?fe===0?`乘电梯去七楼 F`:`回一层 F`:
+        escalatorHud?(escalatorHud.shortcut?escalatorHud.shortcut+'（F）':'互动'):
+        f&&!sameDeparture?Me(f):service?service+` F`:atDesk()?`咨询服务台 F`:exhibitAtPlayer()?`查看岩石标本 F`:`商场内步行`}}function Re(e){""")
+    game = replace_once(game, "function __mzTouchAndJournalInside(time) {", """let __mzMallEscalatorNote;
+function __mzShowMallEscalatorHint(hud) {
+  if(!hud){
+    if(__mzMallEscalatorNote&&!__mzMallEscalatorNote.hidden)__mzMallEscalatorNote.hidden=true;
+    return;
+  }
+  if(!__mzMallEscalatorNote){
+    const node=document.createElement('span');
+    node.id='mall-escalator-hint';
+    node.hidden=true;
+    node.style.cssText='max-width:min(88vw,27rem);white-space:normal;text-align:center;overflow-wrap:anywhere';
+    H('indoor-prompt').before(node);
+    __mzMallEscalatorNote=node;
+  }
+  if(__mzMallEscalatorNote.textContent!==hud.hint)__mzMallEscalatorNote.textContent=hud.hint;
+  if(__mzMallEscalatorNote.hidden)__mzMallEscalatorNote.hidden=false;
+}
+function __mzTouchAndJournalInside(time,escalatorHud,previousRide) {""")
+    game = replace_once(game, "  const text = H('ride').textContent;\n  const hasAction=",
+        "  const text = previousRide??H('ride').textContent;\n  const hasAction=")
+    game = replace_once(game,
+        """  const action=C9&&S9?.visit ? (S9.prompt?text:'') : hasAction ? text : '';
+  const prompt = H('indoor-prompt');
+  prompt.hidden = !action||action==='电视遥控器 F';
+  if (action && prompt.textContent !== action) prompt.textContent = action;
+  __mzTouch?.(false, true, action.replace(' F', ''));""",
+        """  const action=escalatorHud?(escalatorHud.shortcut?escalatorHud.shortcut+'（F）':''):
+    C9&&S9?.visit ? (S9.prompt?text:'') : hasAction ? text : '';
+  const prompt = H('indoor-prompt');
+  prompt.hidden = !action||action==='电视遥控器 F';
+  if (action && prompt.textContent !== action) prompt.textContent = action;
+  __mzShowMallEscalatorHint(escalatorHud);
+  __mzTouch?.(false, true, escalatorHud?escalatorHud.shortcut:action.replace(' F', ''));""")
+    game = replace_once(game, "function q9(e){\n  __mzRadio?.update",
+        "function q9(e){\n  if(__mzMallEscalatorNote&&!v9?.active)__mzShowMallEscalatorHint();\n  __mzRadio?.update")
+    game = replace_once(game,
+        """  if(v9?.active){
+    __mzTouchAndJournalInside(e/1000);
+    let{mode:n,button:r,exit:i}=v9.frame(v7,_7.aspect,m9,t,p9);if(__mzGarageSite&&v9.garageLift)r='乘客梯返回 '+__mzGarage.pose().ticket.id+' F';
+    if(i)x9(i);""",
+        """  if(v9?.active){
+    const previousRide=H('ride').textContent;
+    let{mode:n,button:r,exit:i,escalatorHud}=v9.frame(v7,_7.aspect,m9,t,p9);
+    if(__mzGarageSite&&v9.garageLift){r='乘客梯返回 '+__mzGarage.pose().ticket.id+' F';escalatorHud=void 0;}
+    __mzTouchAndJournalInside(e/1000,i?void 0:escalatorHud,previousRide);
+    if(i)x9(i);""")
+    return game
 
 
 def build_game():
@@ -2609,6 +2676,7 @@ for(let e=-10;e<=10;e+=2.5){
     game = synchronize_mall_escalator_speed(game)
     game = refine_mall_upper_escalator_facade(game)
     game = expose_zhengda_upper_escalator_treads(game)
+    game = refine_zhengda_escalator_hud(game)
     game_file.write_text(game)
     if node := shutil.which("node"):
         subprocess.run([node, "--check", str(game_file)], check=True)
@@ -2952,7 +3020,7 @@ def write_manifest(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，从合肥西站东广场步行进站，也能在骆岗登机观景和驾驶客机。",
-        notes="依据公开照片，将欧风街礼堂前灰瓦楼原有两个外立面的二层窗改成拱窗，保留一楼、屋顶和通行。把欧风街 C01 东北临街的一段灰砖硬铺从泥地改回既有石砖，保留原边界、分缝和动线，内街暂不改。减弱明珠广场主池与长渠的大片水面高光，保留小水波、喷流与平面。移除误入明珠广场池心的一株树，保留周边植被；欧风街西入口原硬铺面改用既有石材，保持原圆环分缝和通行。保留明珠广场西石门两行原题字，微调显示抗锯齿以提高小尺寸辨认度，不复刻未核实字体。依据公开实景照片在明珠广场主池外围模拟浅暖色步道与放射铺装，原池水、长渠和玩家路线不变。参考明珠广场西石门公开照片，将原有步道和落脚平台改为沿门轴铺设的浅石材质，原横向分带、碰撞与通行保持。参考尚泽时代广场公开照片的材质，在石门路既有雨棚下细化固定玻璃、环境反光图案和石材分格，保留步道，不新增入口。按合肥银泰in77公开照片的材质关系，细化祁门路侧原导览牌后局部深玻璃、竖肋和檐带，保留原导览与通行。按安徽广电新中心公开外观资料，在既有主塔南弧补原创镂空饰面；保留北面玻璃和公共步道，不复刻实物文字。参照合肥体育中心综合体育馆公开赛场照片，给既有场边看台做暖红低区和蓝灰后区；不改坐席和训练。根据湖畔公开外观照片，调整合肥大剧院弧壳材料的分缝走向与疏密；不改建筑体量和玻璃。调整大剧院缓坡访客的回转路径，绕开落地花池，不改玩家路线。调整大剧院东侧现有步道牌至南木桥西端三岔口，按游戏步行方向分别提示观众入口、北桥和南桥；不改现实指引。按合肥经开山姆开业照片的雨棚风格，细化原南门底板分缝和暖白筒灯，不改步行和进店触发。把正大一楼原超市方向牌做成有金属背板和吊件的公共导视，保留原字、商铺、扶梯和通道。给正大B1鲜蔬区原有两张展示台补茶灰木托板，货箱落到台面，不改商品、互动和通行。修正正大B1鲜蔬区88盒误用意面包装的商品，换成净菜示意，保留原鲜果、货位、冷藏和通行。修正正大B1原切肉铺两座冷柜误用家电图案的货盒，以现有货位加封膜肉托和窄黑框玻璃，保留原通道和其余商品。用同商场历史实拍参考细化一楼原生活选物的玻璃首饰窗，加入窄铜边、浅木层格和灯线，不推定真实租户铺位。细化正大四楼既有两台静态展示卡丁车的轮胎、护边和座椅，保持原挡框和邻铺互动，外观为游戏示意。按永辉同店卖场的深框浅木与暖灯参考细化地下一层烘焙，校正玻璃框和麻薯试吃陈列，保留原交互。参考高德同名门面在四楼细化卡丁车入口牌与两悬屏，保留原通行；一楼两个原顾客改织物衣料及帆布包，未增加人群。正大一楼使用浅石、暖白涂料、木皮、拉丝金属专用贴图并露出暖灯槽，校正照地反亮。正大一楼首对门头与游戏店名统一；B1按公开照片改暗灰门楣、暖灯和木条饰面，保留原进出路线。合肥正大一楼按实拍细化暖白裙边、窄灯槽、保留原分缝的浅石铺面与运动和服饰橱窗，重排原有访客动线。时代天街北海路侧补浅石铺地、安澜府东庭加弧瓦、尚泽沿街玻璃雨棚加分肋，按公开照片和已有场景拟合。修复山姆与正大在同一局连续进入时室内标签图集填满导致无法进店，保留价签、包装、海报和导览材质分辨率。明珠广场西石门柱灯采用小花镂纹与暖灰灯片；佛掌路安澜府按公开展示区资料细化门廊材质，不改变原过街或入口。正大广场一楼展台改透明罩并修正访客绕滑梯的走位，保留店铺与室内通行。经开山姆既有入口按开业照片风格细化蓝檐与金属包边。参照公开老照片调整华地润园中庭石钵、花草和拼砖，改善佛掌路旧招遮挡，并补时代天街北海路侧立面细节。铺面与植栽位置为游戏拟合。细化合肥南站二层候车厅地面颗粒与柱面板缝，保留窗带和灯光倒影。调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。细化汇金附近游戏虚构餐厅「寻味烤肉」的木纹器皿柜、卡座和回收贴牌，保留原有入口及用餐互动；不代表真实门店布局。参考皖投置业公开设计效果图，在安澜府规划沙盘的原南侧窄商业体屋顶补局部绿色面；不代表已建实景，不改街区通行。修正正大广场游戏内原 B1「返回一层」导视的朝向，使其面向超市返程步道。保留原扶梯、下行指引及通行，不代表真实商场导视。正大广场现有六段扶梯改用循环踏步、黑色扶手、分段玻璃和金属梳齿板；走上踏步后可自动随梯移动。保留原 F 快速乘梯、B1 导视和 7F 客梯，不把游戏布局冒称实测。",
+        notes="依据公开照片，将欧风街礼堂前灰瓦楼原有两个外立面的二层窗改成拱窗，保留一楼、屋顶和通行。把欧风街 C01 东北临街的一段灰砖硬铺从泥地改回既有石砖，保留原边界、分缝和动线，内街暂不改。减弱明珠广场主池与长渠的大片水面高光，保留小水波、喷流与平面。移除误入明珠广场池心的一株树，保留周边植被；欧风街西入口原硬铺面改用既有石材，保持原圆环分缝和通行。保留明珠广场西石门两行原题字，微调显示抗锯齿以提高小尺寸辨认度，不复刻未核实字体。依据公开实景照片在明珠广场主池外围模拟浅暖色步道与放射铺装，原池水、长渠和玩家路线不变。参考明珠广场西石门公开照片，将原有步道和落脚平台改为沿门轴铺设的浅石材质，原横向分带、碰撞与通行保持。参考尚泽时代广场公开照片的材质，在石门路既有雨棚下细化固定玻璃、环境反光图案和石材分格，保留步道，不新增入口。按合肥银泰in77公开照片的材质关系，细化祁门路侧原导览牌后局部深玻璃、竖肋和檐带，保留原导览与通行。按安徽广电新中心公开外观资料，在既有主塔南弧补原创镂空饰面；保留北面玻璃和公共步道，不复刻实物文字。参照合肥体育中心综合体育馆公开赛场照片，给既有场边看台做暖红低区和蓝灰后区；不改坐席和训练。根据湖畔公开外观照片，调整合肥大剧院弧壳材料的分缝走向与疏密；不改建筑体量和玻璃。调整大剧院缓坡访客的回转路径，绕开落地花池，不改玩家路线。调整大剧院东侧现有步道牌至南木桥西端三岔口，按游戏步行方向分别提示观众入口、北桥和南桥；不改现实指引。按合肥经开山姆开业照片的雨棚风格，细化原南门底板分缝和暖白筒灯，不改步行和进店触发。把正大一楼原超市方向牌做成有金属背板和吊件的公共导视，保留原字、商铺、扶梯和通道。给正大B1鲜蔬区原有两张展示台补茶灰木托板，货箱落到台面，不改商品、互动和通行。修正正大B1鲜蔬区88盒误用意面包装的商品，换成净菜示意，保留原鲜果、货位、冷藏和通行。修正正大B1原切肉铺两座冷柜误用家电图案的货盒，以现有货位加封膜肉托和窄黑框玻璃，保留原通道和其余商品。用同商场历史实拍参考细化一楼原生活选物的玻璃首饰窗，加入窄铜边、浅木层格和灯线，不推定真实租户铺位。细化正大四楼既有两台静态展示卡丁车的轮胎、护边和座椅，保持原挡框和邻铺互动，外观为游戏示意。按永辉同店卖场的深框浅木与暖灯参考细化地下一层烘焙，校正玻璃框和麻薯试吃陈列，保留原交互。参考高德同名门面在四楼细化卡丁车入口牌与两悬屏，保留原通行；一楼两个原顾客改织物衣料及帆布包，未增加人群。正大一楼使用浅石、暖白涂料、木皮、拉丝金属专用贴图并露出暖灯槽，校正照地反亮。正大一楼首对门头与游戏店名统一；B1按公开照片改暗灰门楣、暖灯和木条饰面，保留原进出路线。合肥正大一楼按实拍细化暖白裙边、窄灯槽、保留原分缝的浅石铺面与运动和服饰橱窗，重排原有访客动线。时代天街北海路侧补浅石铺地、安澜府东庭加弧瓦、尚泽沿街玻璃雨棚加分肋，按公开照片和已有场景拟合。修复山姆与正大在同一局连续进入时室内标签图集填满导致无法进店，保留价签、包装、海报和导览材质分辨率。明珠广场西石门柱灯采用小花镂纹与暖灰灯片；佛掌路安澜府按公开展示区资料细化门廊材质，不改变原过街或入口。正大广场一楼展台改透明罩并修正访客绕滑梯的走位，保留店铺与室内通行。经开山姆既有入口按开业照片风格细化蓝檐与金属包边。参照公开老照片调整华地润园中庭石钵、花草和拼砖，改善佛掌路旧招遮挡，并补时代天街北海路侧立面细节。铺面与植栽位置为游戏拟合。细化合肥南站二层候车厅地面颗粒与柱面板缝，保留窗带和灯光倒影。调整寿春路分隔栏，避让斑马线；补充骆岗 T2 三层前往四层值机区的室内电梯指引。逍遥津南门外新增双向步行导引，标出北油坊巷东口，距离按游戏步道估算。合肥南站二层新增便民充电台，可坐下查看游戏中 12A 检票状态。完善南站南广场、P4 接驳点和合肥西站东广场；修饰虚构骆岗 T2 的 B07 客舱与驾驶舱。优化夜雨水面倒影的开场准备，不改交通路线或操控。细化汇金附近游戏虚构餐厅「寻味烤肉」的木纹器皿柜、卡座和回收贴牌，保留原有入口及用餐互动；不代表真实门店布局。参考皖投置业公开设计效果图，在安澜府规划沙盘的原南侧窄商业体屋顶补局部绿色面；不代表已建实景，不改街区通行。修正正大广场游戏内原 B1「返回一层」导视的朝向，使其面向超市返程步道。保留原扶梯、下行指引及通行，不代表真实商场导视。正大广场现有六段扶梯改用循环踏步、黑色扶手、分段玻璃和金属梳齿板；走上踏步后可自动随梯移动。保留原 F 快速乘梯、B1 导视和 7F 客梯，不把游戏布局冒称实测。正大广场扶梯前增加自动乘梯和快捷操作提示，到站只隐藏当前梯的反向快捷提示，保留原 F 和触屏互动。B1 原扶梯底端两件盖板复用原有冷银色材质；不改变路线、碰撞、乘梯速度或真实设备说明。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 
