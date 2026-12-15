@@ -376,16 +376,27 @@
     throw new Error('无效的播放地址或协议');
   }
 
-  function createHlsInstance(transformName, lowLatency, multiView = false) {
+  function createHlsInstance(transformName, lowLatency, multiView = false, playlistRefresh = null) {
     const config = {
       enableWorker: true,
       lowLatencyMode: Boolean(lowLatency),
       backBufferLength: multiView ? 8 : 30,
       maxBufferLength: multiView ? 12 : (lowLatency ? 15 : 30),
-      maxMaxBufferLength: multiView ? 20 : 60
+      maxMaxBufferLength: multiView ? 20 : 60,
+      playlistLoadPolicy: {
+        default: {
+          maxTimeToFirstByteMs: 10000,
+          maxLoadTimeMs: 20000,
+          timeoutRetry: { maxNumRetry: 3, retryDelayMs: 500, maxRetryDelayMs: 4000 },
+          errorRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 6000 }
+        }
+      }
     };
     if (transformName && window.SuperliveTransforms?.supported(transformName)) {
       config.fLoader = window.SuperliveTransforms.createFragmentLoader(transformName, window.Hls);
+    }
+    if (playlistRefresh && typeof window.SuperliveTransforms?.createRefreshingPlaylistLoader === 'function') {
+      config.pLoader = window.SuperliveTransforms.createRefreshingPlaylistLoader(window.Hls, playlistRefresh);
     }
     return new window.Hls(config);
   }
@@ -468,7 +479,10 @@
       currentLevel: -1,
       health: 'loading',
       telemetry: 'LIVE',
-      userMuted: false
+      userMuted: false,
+      retryTimer: null,
+      everStarted: false,
+      retryCount: 0
     };
 
     tile.addEventListener('click', () => {
@@ -498,6 +512,8 @@
 
   function destroySlotHls(slot) {
     if (!slot) return;
+    clearTimeout(slot.retryTimer);
+    slot.retryTimer = null;
     slot.playAbort?.abort();
     slot.playAbort = null;
     if (slot.hls) {
@@ -823,6 +839,8 @@
     const slot = state.slots[idx];
     slot.channelId = ch.id;
     slot.lineIndex = Math.max(0, Math.min(lineIndex, Math.max(0, ch.lines.length - 1)));
+    slot.everStarted = false;
+    slot.retryCount = 0;
     slot.badgeNameEl.textContent = ch.name;
 
     if (idx === state.activeSlot) {
@@ -931,7 +949,7 @@
     }
   }
 
-  async function playSlotLine(slot, failoverDepth = 0, reconnecting = false) {
+  async function playSlotLine(slot, failoverDepth = 0, reconnecting = false, fallbackUrls = null, fallbackIndex = 0) {
     if (!slot) return;
     const ch = findChannelById(slot.channelId);
     const isFocused = () => slot.index === state.activeSlot;
@@ -966,7 +984,9 @@
     showSlotOverlay(slot, `正在连接 ${ch.name}`, `线路 ${slot.lineIndex + 1}：${line.label}`, { loading: true });
 
     try {
-      const resolved = await resolveStreamLine(ch, line, ch.ids, ac.signal);
+      const resolved = Array.isArray(fallbackUrls) && fallbackUrls[fallbackIndex]
+        ? { url: fallbackUrls[fallbackIndex], fallbacks: fallbackUrls.slice(fallbackIndex + 1), transform: fallbackUrls.transform || null }
+        : await resolveStreamLine(ch, line, ch.ids, ac.signal);
       if (ac.signal.aborted || runId !== slot.playRunId) return;
 
       if (resolved.external) {
@@ -988,6 +1008,10 @@
         return;
       }
 
+      const activeUrls = Array.isArray(fallbackUrls) && fallbackUrls[fallbackIndex]
+        ? fallbackUrls
+        : Object.assign([resolved.url, ...(Array.isArray(resolved.fallbacks) ? resolved.fallbacks : [])].filter(Boolean), { transform: resolved.transform || null });
+
       const video = slot.video;
       applyAudioRouting();
 
@@ -1002,6 +1026,7 @@
       const onPlaying = () => {
         if (markedPlaying || !isCurrent()) return;
         markedPlaying = true;
+        slot.everStarted = true;
         clearTimeout(startupTimer);
         hideSlotOverlay(slot);
         slot.health = 'ok';
@@ -1014,9 +1039,20 @@
       };
       const onFailure = (reason) => {
         if (!isCurrent()) return;
+        if (playback.stable) slot.retryCount = 0;
         const depth = playback.stable ? 0 : failoverDepth;
+        if (activeUrls && fallbackIndex + 1 < activeUrls.length) {
+          playSlotLine(slot, depth, true, activeUrls, fallbackIndex + 1);
+          return;
+        }
         if (playback.started && (!reconnecting || playback.stable)) {
-          playSlotLine(slot, depth, true);
+          const delay = Math.min(2000 * (2 ** Math.min(slot.retryCount, 3)), 15000);
+          slot.retryCount++;
+          destroySlotHls(slot);
+          showSlotOverlay(slot, `正在重连 ${ch.name}`, '网络或源站波动，正在自动恢复…', { loading: true });
+          slot.retryTimer = setTimeout(() => {
+            if (runId === slot.playRunId) playSlotLine(slot, depth, true);
+          }, delay);
           return;
         }
         handleSlotFailure(slot, ch, reason, depth, runId);
@@ -1068,7 +1104,11 @@
       }, { signal: ac.signal });
 
       if (useHls) {
-        const hls = createHlsInstance(resolved.transform, state.prefs.lowLatency, state.layout > 1);
+        const isCctvEmas = line.protocol === 'cctv' || /^cctv:\/\//i.test(String(line.url || line.original || '').trim());
+        const playlistRefresh = isCctvEmas
+          ? { initialUrl: resolved.url, refreshMs: 75000, resolveFresh: () => resolveStreamLine(ch, line, ch.ids, ac.signal) }
+          : null;
+        const hls = createHlsInstance(resolved.transform, state.prefs.lowLatency, state.layout > 1, playlistRefresh);
         slot.hls = hls;
 
         hls.on(window.Hls.Events.MANIFEST_PARSED, (_e, data) => {
@@ -1090,8 +1130,21 @@
         hls.on(window.Hls.Events.LEVEL_LOADED, (_e, data) => {
           liveStream ||= Boolean(data.details?.live);
         });
+        let mediaRecoverAt = 0;
+        let mediaRecoverCount = 0;
         hls.on(window.Hls.Events.ERROR, (_e, data) => {
-          if (data.fatal) onFailure(`流媒体播放失败（${data.details || data.type}）`);
+          if (!isCurrent() || !data.fatal) return;
+          if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
+            const now = Date.now();
+            if (now - mediaRecoverAt > 60000) mediaRecoverCount = 0;
+            if (mediaRecoverCount < 2) {
+              mediaRecoverCount++;
+              mediaRecoverAt = now;
+              hls.recoverMediaError();
+              return;
+            }
+          }
+          onFailure(`流媒体播放失败（${data.details || data.type}）`);
         });
 
         hls.loadSource(resolved.url);
@@ -1130,8 +1183,35 @@
       return;
     }
 
+    if (slot.everStarted && slot.retryCount < 20) {
+      const delay = Math.min(3000 * (2 ** Math.min(slot.retryCount, 4)), 30000);
+      slot.retryCount++;
+      slot.health = 'loading';
+      slot.telemetry = '自动重连中…';
+      if (isFocused) {
+        setLineHealth('loading');
+        $('telemetry-text').textContent = '自动重连中…';
+      }
+      showSlotOverlay(slot, `直播连接中断`, `${Math.round(delay / 1000)} 秒后自动重新连接 ${ch.name}…`, {
+        loading: true,
+        actions: [{ label: '立即重连', primary: true, onClick: () => { slot.retryCount = 0; playSlotLine(slot, 0); } }]
+      });
+      slot.retryTimer = setTimeout(() => {
+        if (runId === slot.playRunId) {
+          slot.lineIndex = 0;
+          if (slot.index === state.activeSlot) {
+            syncActiveMirror();
+            updateStageIdentity(ch, slot);
+            renderLineMenu(ch, slot);
+          }
+          playSlotLine(slot, 0, true);
+        }
+      }, delay);
+      return;
+    }
+
     const actions = [
-      { label: '重新连接', primary: true, onClick: () => playSlotLine(slot, 0) }
+      { label: '重新连接', primary: true, onClick: () => { slot.retryCount = 0; playSlotLine(slot, 0); } }
     ];
     if (ch.lines.length > 1) {
       actions.push({

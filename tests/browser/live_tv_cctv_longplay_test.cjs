@@ -1,0 +1,189 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+const cctvResolverSrc = fs.readFileSync(
+  path.join(__dirname, '../../tools/live-tv/web/lib/cctv-resolver.js'),
+  'utf8'
+);
+const transformLoaderSrc = fs.readFileSync(
+  path.join(__dirname, '../../tools/live-tv/web/lib/live-transform-loader.js'),
+  'utf8'
+);
+
+function encryptEmas(plain, dk, t) {
+  const key = Buffer.from(dk.slice(0, 8) + t.slice(-8));
+  const iv = Buffer.from(dk.slice(-8) + t.slice(0, 8));
+  const cipher = crypto.createCipheriv('aes-128-cbc', key, iv);
+  return Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]).toString('base64');
+}
+
+test('SuperliveCctv sends cache: no-store and decrypts primary + demote_urls fallbacks', async () => {
+  const fetchCalls = [];
+  const mbd = 'https://live-play-hls.cctvnews.cctv.com/CCTVChannel/channel_cctv1_mbd.m3u8?auth_key=1-mbd';
+  const mhd = 'https://live-play-hls.cctvnews.cctv.com/CCTVChannel/channel_cctv1_mhd.m3u8?auth_key=1-mhd';
+  const mud = 'https://live-play-hls.cctvnews.cctv.com/CCTVChannel/channel_cctv1_mud.m3u8?auth_key=1-mud';
+  const dk = '17973195473196899';
+
+  const context = vm.createContext({
+    TextEncoder,
+    TextDecoder,
+    URL,
+    AbortSignal,
+    atob: s => Buffer.from(s, 'base64').toString('binary'),
+    crypto: globalThis.crypto,
+    fetch: async (url, init) => {
+      fetchCalls.push({ url, init });
+      const t = init.headers['x-emas-gw-t'];
+      const payload = {
+        data: {
+          dk,
+          live_room: {
+            liveCameraList: [{
+              pullUrlList: [{
+                authResultUrl: [{
+                  authUrl: encryptEmas(mbd, dk, t),
+                  demote_urls: [
+                    { authUrl: encryptEmas(mhd, dk, t) },
+                    { authUrl: encryptEmas(mud, dk, t) },
+                    { authUrl: encryptEmas('http://insecure.example/live.m3u8', dk, t) }
+                  ]
+                }]
+              }]
+            }]
+          }
+        }
+      };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          code: 0,
+          response: Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
+        })
+      };
+    }
+  });
+  vm.runInContext(cctvResolverSrc, context);
+
+  const res = await context.SuperliveCctv.resolve('cctv://cctv1');
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(fetchCalls[0].init.cache, 'no-store');
+  assert.equal(res.url, mbd);
+  assert.deepEqual(Array.from(res.fallbacks), [mhd, mud]);
+  assert.equal(res.transform, null);
+});
+
+test('createRefreshingPlaylistLoader rotates auth_key proactively and recovers in-place on 403', async () => {
+  let now = 1000;
+  const loadedUrls = [];
+  const nextResponses = [];
+
+  class FakeBaseLoader {
+    constructor() { this._used = false; }
+    load(context, _config, callbacks) {
+      if (this._used) throw new Error('Loader can only be used once.');
+      this._used = true;
+      loadedUrls.push(context.url);
+      const outcome = nextResponses.shift() || { ok: true };
+      queueMicrotask(() => {
+        if (outcome.ok) {
+          callbacks.onSuccess({ url: context.url, data: '#EXTM3U\n' }, {}, context, null);
+        } else {
+          callbacks.onError({ code: outcome.code, text: 'Forbidden' }, context, null, {});
+        }
+      });
+    }
+    abort() {}
+    destroy() {}
+  }
+
+  const context = vm.createContext({
+    URL,
+    performance: { now: () => now }
+  });
+  vm.runInContext(transformLoaderSrc, context);
+
+  const Hls = { DefaultConfig: { loader: FakeBaseLoader } };
+  let tokenSeq = 1;
+  const mkUrl = (variant, seq) =>
+    `https://live-play-hls.cctvnews.cctv.com/CCTVChannel/channel_cctv1_${variant}.m3u8?auth_key=${seq}`;
+
+  const refreshed = [];
+  const PLoader = context.SuperliveTransforms.createRefreshingPlaylistLoader(Hls, {
+    initialUrl: mkUrl('mbd', 1),
+    refreshMs: 75000,
+    resolveFresh: async () => {
+      tokenSeq++;
+      return {
+        url: mkUrl('mbd', tokenSeq),
+        fallbacks: [mkUrl('mhd', tokenSeq)]
+      };
+    },
+    onRefresh: u => refreshed.push(u)
+  });
+
+  const runLoad = (url) => new Promise((resolve, reject) => {
+    const loader = new PLoader({});
+    loader.load(
+      { type: 'level', url },
+      {},
+      {
+        onSuccess: (res) => resolve(res.url),
+        onError: (err) => reject(err)
+      }
+    );
+  });
+
+  // 1. Initial load uses token 1
+  assert.equal(await runLoad(mkUrl('mbd', 1)), mkUrl('mbd', 1));
+
+  // 2. Proactive background refresh triggers at +75s; next poll seamlessly uses token 2
+  now += 76000;
+  assert.equal(await runLoad(mkUrl('mbd', 1)), mkUrl('mbd', 1));
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(refreshed.length, 1);
+  assert.equal(refreshed[0], mkUrl('mbd', 2));
+  assert.equal(await runLoad(mkUrl('mbd', 1)), mkUrl('mbd', 2));
+
+  // 3. Reactive 403 triggers immediate refresh to token 3 and succeeds in-place without error
+  nextResponses.push({ ok: false, code: 403 }, { ok: true });
+  const recoveredUrl = await runLoad(mkUrl('mbd', 1));
+  assert.equal(recoveredUrl, mkUrl('mbd', 3));
+  assert.equal(loadedUrls.at(-2), mkUrl('mbd', 2));
+  assert.equal(loadedUrls.at(-1), mkUrl('mbd', 3));
+});
+
+test('createRefreshingPlaylistLoader propagates 403 when upstream returns same cached auth_key', async () => {
+  const sameUrl = 'https://live-play-hls.cctvnews.cctv.com/CCTVChannel/channel_cctv1_mbd.m3u8?auth_key=cached';
+  class FakeBaseLoader {
+    load(context, _config, callbacks) {
+      queueMicrotask(() => callbacks.onError({ code: 403, text: 'Forbidden' }, context, null, {}));
+    }
+    abort() {}
+    destroy() {}
+  }
+  const context = vm.createContext({ URL, performance: { now: () => 0 } });
+  vm.runInContext(transformLoaderSrc, context);
+  const PLoader = context.SuperliveTransforms.createRefreshingPlaylistLoader(
+    { DefaultConfig: { loader: FakeBaseLoader } },
+    {
+      initialUrl: sameUrl,
+      resolveFresh: async () => ({
+        url: sameUrl,
+        fallbacks: ['https://live-play-hls.cctvnews.cctv.com/CCTVChannel/channel_cctv1_mhd.m3u8?auth_key=cached']
+      })
+    }
+  );
+  const loader = new PLoader({});
+  const err = await new Promise((resolve) => {
+    loader.load({ type: 'level', url: sameUrl }, {}, {
+      onSuccess: () => resolve(null),
+      onError: (response) => resolve(response)
+    });
+  });
+  assert.equal(err?.code, 403);
+});

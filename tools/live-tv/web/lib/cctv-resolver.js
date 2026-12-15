@@ -21,6 +21,7 @@ function md5(text) {
 function random(n,alphabet='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') {return [...crypto.getRandomValues(new Uint8Array(n))].map(b=>alphabet[b%alphabet.length]).join('');}
 function fail(stage,code){const error=new Error(stage+': '+code);error.stage=stage;error.code=code;return error;}
 function find(object,key){if(!object||typeof object!=='object')return undefined;if(Object.hasOwn(object,key))return object[key];for(const value of Object.values(object)){const found=find(value,key);if(found!==undefined)return found;}}
+function findAll(object,key,out=[]){if(!object||typeof object!=='object')return out;if(Object.hasOwn(object,key))out.push(object[key]);for(const value of Object.values(object))findAll(value,key,out);return out;}
 const CCTV_CHANNELS = {"cctv1": "11200132825562653886", "cctv2": "12030532124776958103", "cctv4": "10620168294224708952", "cctv7": "8516529981177953694", "cctv9": "7252237247689203957", "cctv10": "14589146016461298119", "cctv12": "13180385922471124325", "cctv13": "16265686808730585228", "cctv17": "4496917190172866934", "cctv4k": "2127841942201075403"};
 function cctvId(source){const raw=typeof source==='string'?source:source?.original||source?.url||'';const m=/^cctv:\/\/([^?$#\s]*)(?:\$[^\r\n]*)?$/.exec(raw);return m?(CCTV_CHANNELS[m[1]||'cctv1']||(/^\d+$/.test(m[1])?m[1]:null)):null;}
 async function cctvResolve(source,{signal,onStage=()=>{}}={}) {
@@ -29,16 +30,23 @@ async function cctvResolve(source,{signal,onStage=()=>{}}={}) {
  const key=await crypto.subtle.importKey('raw',bytes('emasgatewayh5'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const sign=hex(await crypto.subtle.sign('HMAC',key,bytes('&&&20000009&'+md5(q)+'&'+t+'&emas.feed.article.live.detail&1.0.0&&&&&')));
  onStage({stage:'emas',state:'request'});
- let response;try{response=await fetch('https://emas-api.cctvnews.cctv.com/h5/emas.feed.article.live.detail/1.0.0?'+q,{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000),mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',headers:{cookieuid:md5(Date.now()+random(10)),'from-client':'h5','x-emas-gw-appkey':'20000009','x-emas-gw-pv':'6.1','x-emas-gw-sign':sign,'x-emas-gw-t':t,'x-req-ts':t+'000'}});}catch(error){if(signal?.aborted)throw signal.reason||error;throw fail('emas',error.name==='TimeoutError'?'TIMEOUT':'CORS_OR_NETWORK');}
+ let response;try{response=await fetch('https://emas-api.cctvnews.cctv.com/h5/emas.feed.article.live.detail/1.0.0?'+q,{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000),mode:'cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',headers:{cookieuid:md5(Date.now()+random(10)),'from-client':'h5','x-emas-gw-appkey':'20000009','x-emas-gw-pv':'6.1','x-emas-gw-sign':sign,'x-emas-gw-t':t,'x-req-ts':t+'000'}});}catch(error){if(signal?.aborted)throw signal.reason||error;throw fail('emas',error.name==='TimeoutError'?'TIMEOUT':'CORS_OR_NETWORK');}
  if(!response.ok)throw fail('emas','HTTP_'+response.status);
  const envelope=await response.json();onStage({stage:'emas',state:'response',httpStatus:response.status,code:envelope.code??null});
  const b64bytes=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
  let data;try{data=JSON.parse(new TextDecoder().decode(b64bytes(envelope.response)));}catch{throw fail('emas','INVALID_RESPONSE');}
- const dk=find(data,'dk'),enc=find(data,'authUrl');if(typeof dk!=='string'||dk.length<8||!enc)throw fail('emas','NO_PLAYURL_OR_KEY');
+ const dk=find(data,'dk'),encryptedUrls=findAll(data,'authUrl').filter(v=>typeof v==='string'&&v.length>0);
+ if(typeof dk!=='string'||dk.length<8||!encryptedUrls.length)throw fail('emas','NO_PLAYURL_OR_KEY');
  const aes=await crypto.subtle.importKey('raw',bytes(dk.slice(0,8)+t.slice(-8)),'AES-CBC',false,['decrypt']);
- let url;try{url=new URL(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv:bytes(dk.slice(-8)+t.slice(0,8))},aes,b64bytes(enc))));}catch{throw fail('emas','DECRYPT_OR_URL_FAILED');}
- if(url.protocol!=='https:'||url.username||url.password)throw fail('emas','INSECURE_PLAYURL');
- return {url:url.href,transform:null};
+ const iv=bytes(dk.slice(-8)+t.slice(0,8));
+ const urls=[],seen=new Set();let sawInsecure=false;
+ for(const enc of encryptedUrls){
+  let u;try{u=new URL(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv},aes,b64bytes(enc))));}catch{continue;}
+  if(u.protocol!=='https:'||u.username||u.password){sawInsecure=true;continue;}
+  if(!seen.has(u.href)){seen.add(u.href);urls.push(u.href);}
+ }
+ if(!urls.length)throw fail('emas',sawInsecure?'INSECURE_PLAYURL':'DECRYPT_OR_URL_FAILED');
+ return {url:urls[0],fallbacks:urls.slice(1),transform:null};
 }
 globalThis.SuperliveCctv=Object.freeze({canResolve:s=>Boolean(cctvId(s)),resolve:cctvResolve});
 

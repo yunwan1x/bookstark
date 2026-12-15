@@ -29,6 +29,25 @@ const ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Geck
 
 // Fixed official channel IDs; callers cannot supply URLs or arbitrary IDs.
 var channels = map[string][2]string{"xjws": {"2050898603", "600152138"}, // 新疆卫视 (current official navigation)
+	"cctv1":     {"2024078201", "600001859"}, // CCTV-1 综合
+	"cctv2":     {"2024075401", "600001800"}, // CCTV-2 财经
+	"cctv3":     {"2024068501", "600001801"}, // CCTV-3 综艺
+	"cctv4":     {"2029797101", "600001814"}, // CCTV-4 中文国际
+	"cctv5":     {"2024078401", "600001818"}, // CCTV-5 体育
+	"cctv5plus": {"2024078001", "600001817"}, // CCTV-5+ 体育赛事
+	"cctv6":     {"2030868901", "600001802"}, // CCTV-6 电影
+	"cctv7":     {"2024072001", "600004092"}, // CCTV-7 国防军事
+	"cctv8":     {"2029793001", "600001803"}, // CCTV-8 电视剧
+	"cctv9":     {"2024078601", "600004078"}, // CCTV-9 纪录
+	"cctv10":    {"2024078701", "600001805"}, // CCTV-10 科教
+	"cctv11":    {"2027248701", "600001806"}, // CCTV-11 戏曲
+	"cctv12":    {"2027248801", "600001807"}, // CCTV-12 社会与法
+	"cctv13":    {"2029797201", "600001811"}, // CCTV-13 新闻
+	"cctv14":    {"2027248901", "600001809"}, // CCTV-14 少儿
+	"cctv15":    {"2027249001", "600001815"}, // CCTV-15 音乐
+	"cctv16":    {"2027249101", "600098637"}, // CCTV-16 奥林匹克
+	"cctv17":    {"2027249401", "600001810"}, // CCTV-17 农业
+	"cctv4k":    {"2029810301", "600002264"}, // CCTV-4K 超高清
 	"cctv8k": {"2026774101", "600156816"}, "cctv164k": {"2027249301", "600099502"},
 	"zjws":      {"2024054703", "600002520"}, // 浙江卫视
 	"hnws":      {"2024054803", "600002475"}, // 湖南卫视
@@ -426,7 +445,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c == nil {
-		if len(h.pending) >= 2 {
+		if len(h.pending) >= 6 {
 			h.mu.Unlock()
 			reply(w, 429, map[string]string{"error": "BUSY"})
 			return

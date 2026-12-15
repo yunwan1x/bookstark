@@ -219,3 +219,28 @@ func TestChangedIDsSkipCachedResult(t *testing.T) {
 	ids.PID = "654321789"
 	check()
 }
+
+func TestOfficialCCTVChannelsRegistered(t *testing.T) {
+	want := []string{
+		"cctv1", "cctv2", "cctv3", "cctv4", "cctv5", "cctv5plus", "cctv6", "cctv7", "cctv8", "cctv9",
+		"cctv10", "cctv11", "cctv12", "cctv13", "cctv14", "cctv15", "cctv16", "cctv17", "cctv4k",
+	}
+	official := map[string]bool{}
+	for _, ch := range OfficialChannels() {
+		official[ch.Key] = true
+	}
+	h := newHandler(func(_ context.Context, ids OfficialIDs) (Result, error) {
+		return Result{URL: "https://cdn.test/" + ids.StreamID + ".m3u8", Transform: "ysp-tea"}, nil
+	}, time.Second)
+	for _, key := range want {
+		if !DefaultIDs(key).Valid() {
+			t.Fatalf("missing valid DefaultIDs for %s", key)
+		}
+		if !official[key] {
+			t.Fatalf("channel %s missing from OfficialChannels()", key)
+		}
+		if w := req(h, "/api/cctv-live/resolve?channel="+key); w.Code != 200 {
+			t.Fatalf("channel %s returned HTTP %d", key, w.Code)
+		}
+	}
+}
