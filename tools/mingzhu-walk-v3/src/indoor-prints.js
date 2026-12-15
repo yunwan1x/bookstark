@@ -2,7 +2,7 @@ import {textureImage} from './texture-image.js';
 // One shared sheet for price labels, floor directories, lightboxes and retail packs.
 const TILE = 256;
 const GRID = 8, ROWS = 16;
-const floors = ['B1  鲜食超市', '1F  中庭服务', '2F  玻璃栈道', '3F  亲子零售', '4F  游乐美食', '5F  风味餐厅', '6F  特色餐饮', '7F  中影影城'];
+const floors = ['B1  鲜食超市', '1F  中庭服务', '2F  玻璃栈道', '3F  亲子零售', '4F  游乐美食', '5F  风味餐厅', '6F  特色餐饮', '7F  影城·摩天轮露台'];
 let shared, photoSheet;
 // One shared image request for existing in-store photographs and the
 // Zhengda albedo tiles below them. No request before an indoor reel uses it.

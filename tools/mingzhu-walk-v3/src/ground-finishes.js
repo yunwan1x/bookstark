@@ -92,6 +92,8 @@ export function applyGroundFinish(shader,material){
   const paved=profile>=profiles.concrete;
   // Invert westPoint for both existing meshes. Fit broad slabs between the
   // original 3.1 m cross-bands; the module size is illustrative, not surveyed.
+  // Continue each fourth course to the walk edges. The first two end
+  // inside the wider forecourt, two panels either side of the centre.
   const arcade=profile===profiles.arcade,veranda=profile===profiles.veranda;
   // Eight by thirty courses fit the existing outer coping, not a surveyed module.
   const granite=arcade||veranda;
@@ -163,7 +165,12 @@ export function applyGroundFinish(shader,material){
         brick=vec2(arc+mod(floor(row),2.)*.5,row);
       }`:''}
       vec2 seam=abs(fract(brick+.5)-.5)*panel;
-      vec2 groove=1.-smoothstep(vec2(.007),vec2(.016)+groundPixel,seam);
+      vec2 groove=1.-smoothstep(vec2(.007),vec2(.016)+groundPixel,seam);${arcade?`
+      if(metres.y>10.&&metres.y<62.){
+        float band=abs(fract(brick.y*.25+.5)-.5)*3.1;
+        float apron=metres.y<15.6?1.-smoothstep(3.05,3.1+groundPixel.x,abs(metres.x+2.5)):1.;
+        groove.y=max(groove.y,.8*apron*(1.-smoothstep(.024,.048+groundPixel.y,band)));
+      }`:''}
       float joints=max(groove.x,groove.y)*(1.-smoothstep(.020,.13,groundSpan));
       float block=groundSeed(floor(brick))-.5;
       float patina=smoothstep(.59,.78,weathered+.24*block)*groundPatches;

@@ -38,6 +38,46 @@ function chapelTiles(shader){
   `);
 }
 
+// Public street view of the pink tower (Hefei Metro, photo 4 above).
+// Keep the packed spire's full height and footprint. The drum, proportions
+// and number of supports are illustrative, not a measured reconstruction.
+function openBelfry(part){
+  const stone=part.parent?.children.find(m=>m.userData.name==='Carved limestone')?.material;
+  if(!stone||part.geometry?.attributes.position.count!==56)return;
+  // Work inside the original quantized node, where the base and tip are -1/+1.
+  function skin(profile,columns=false){
+    const points=[],indices=[],ring=(x,z,h,r,i)=>({
+      x:x+r*Math.cos(i*Math.PI/4),y:h,z:z+r*Math.sin(i*Math.PI/4)
+    });
+    for(let j=0;j<(columns?6:1);j++){
+      const x=columns ? .215*Math.cos(j*Math.PI/3):0,z=columns ? .215*Math.sin(j*Math.PI/3):0;
+      for(let k=1;k<profile.length;k++){
+        const [b,r]=profile[k-1],[t,s]=profile[k];
+        if(!r&&!s)continue;
+        for(let i=0;i<8;i++){
+          const a=points.length;
+          points.push(ring(x,z,b,r,i),ring(x,z,t,s,i),s?ring(x,z,t,s,i+1):ring(x,z,b,r,i+1));
+          indices.push(a,a+1,a+2);
+          if(r&&s){
+            points.push(ring(x,z,b,r,i+1));
+            indices.push(a,a+2,a+3);
+          }
+        }
+      }
+    }
+    const g=new part.geometry.constructor().setFromPoints(points);
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    return g;
+  }
+  const lower=-.47,upper=.033;
+  part.geometry=skin([[-1,0],[-1,.9054],[-.904,.92765],[-.58,.27],[lower,.27],
+    [lower,0],[upper,0],[upper,.33],[upper+.033,.33],[1,.041],[1,0]]);
+  const shafts=new part.constructor(skin([[lower,.028],[upper,.028]],true),stone);
+  shafts.name='Belfry colonnade';
+  part.add(shafts);
+}
+
 export function finishChapel(part){
   if(!part.isMesh)return;
   // The packed GLB kept its node names, but several meshes now reference the
@@ -48,6 +88,7 @@ export function finishChapel(part){
     part.material.name=name;
   }
   part.material.color.setHex(colors[part.material.name]??14340033);
+  if(name==='Spire tile')openBelfry(part);
   if(name==='Roof tile'){
     part.material.onBeforeCompile=chapelTiles;
     part.material.customProgramCacheKey=()=>'chapel-tiles';

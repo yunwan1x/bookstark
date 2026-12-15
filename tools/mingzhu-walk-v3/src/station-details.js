@@ -33,6 +33,23 @@ function routePrint(stops,index,line,hint,[hall,platform]=metroLevels(stops[inde
     g.fillStyle='#41514c';g.font='21px sans-serif';g.fillText(hall+'  站厅　　　'+platform+'  站台　　　'+hint,25,377,750);g.restore();
   };
 }
+// Hefei Metro photo, 2026-09-24. The strip follows the game's way out, not a surveyed platform.
+function southRailExit(T,materials,root){
+  const strip=new T.Group();strip.name='合肥南站 · 出站乘坐高铁';
+  strip.position.set(-21.2,-6.991,0);
+  strip.rotation.set(-Math.PI/2,Math.PI/2,0,'YXZ');
+  landmarkKit(T,materials,strip,()=>0).face(0,0,0,.68,4.8,(g,w,h)=>{
+    g.fillStyle='#6e9ad9';g.fillRect(0,0,w,h);
+    g.fillStyle=g.strokeStyle='#131e2d';g.lineWidth=10;
+    for(const y of [29,58]){
+      g.beginPath();g.moveTo(16,y+18);g.lineTo(w/2,y);g.lineTo(w-16,y+18);g.stroke();
+    }
+    g.font='bold 63px sans-serif';g.textAlign='center';g.textBaseline='middle';
+    [...'出站乘坐高铁'].forEach((c,i)=>g.fillText(c,w/2,145+i*94));
+  },0,false,96);
+  root.add(strip);return strip;
+}
+
 export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,playChime,media,playGate,system) {
   const root=new T.Group();root.name='明珠广场站 · 乘客服务';parent.add(root);
   const blocked=[];
@@ -42,7 +59,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
   const hall=kit(-7);
   const steel=interiorFinish(T,'steel');
   const perforated=interiorFinish(T,'perforatedSeat'),shade=interiorContact(T);
-  let exitPage=-1,drawExit,drawLine;
+  let exitPage=-1,drawExit,drawLine,railExit;
   let activeStops=stops,activeIndex=Math.max(0,stops.findIndex(s=>s.surface==='metro')),activeLine=7,activeExits=exits;
   const signs=[],accessible=[];
   for(const x of [-22.5,-21.22]){
@@ -159,6 +176,9 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
     activeLine=line;activeStops=route;activeIndex=index;exitPage=-1;lift.reset();
     const stop=route[index],name=stationName(stop.name),isMingzhu=stop.surface==='metro',isMuseum=stop.surface==='museumStationA';
     const floors=metroLevels(stop,line),[hallFloor,platformFloor]=floors;
+    const south=stop.surface==='southRailMetro'&&hallFloor==='B2';
+    if(south&&!railExit)railExit=southRailExit(T,materials,root);
+    if(railExit)railExit.visible=south;
     const isNanyanNorth=stop.surface==='nanyanNorthStationB';
     northHall.visible=isNanyanNorth;
     restroom.visible=stop.name==='图书馆'&&(line==3||line==4);

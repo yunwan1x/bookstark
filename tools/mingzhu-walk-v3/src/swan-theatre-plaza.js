@@ -219,8 +219,20 @@ export function theatrePlaza(ctx,parent,map,ground,solid,entry,{inside,ringMesh,
     [[south.points.at(-1),[-102.35,-4096.00],north.points.at(-1)],1.54],
     [[fromStation,[-266.7,-3984.7],[-269.4,-3989.6],[-266.3,-3996.1]],1.53],
   ];
-  for(const [points,half] of paths)
+  for(const [points,half] of paths){
     pathStrip(T,root,'合肥大剧院 · 花岗岩步道',pathLine(points),half,(x,z)=>ground(x,z)+.114,stone);
+    if(points[0]!==fromStation)continue;
+    // Fit the existing A-exit ramp toe to the first granite course. Keep the
+    // old edge, UVs and normals intact, without a second coplanar surface.
+    const g=root.children.at(-1).geometry,{position:p,uv}=g.attributes,n=p.count;
+    const low=ground(...fromStation)+.02203,toe=-3978.6196;
+    const apron=[...p.array.slice(0,6),-266.1,p.getY(0),toe,-263.82,low,toe,
+      -259.58,low,toe,-259.58,p.getY(0),p.getZ(0)];
+    g.setAttribute('position',new T.Float32BufferAttribute([...p.array,...apron],3));
+    g.setAttribute('uv',new T.Float32BufferAttribute([...uv.array,-1,0,1,0,.745,-.237,-.685,-.459,-3.343,-.871,-3.604,-.404],2));
+    g.setIndex([...g.index.array,n,n+1,n+2,n,n+2,n+3,n,n+3,n+4,n,n+4,n+5]);
+    g.deleteAttribute('normal');g.computeVertexNormals();
+  }
   // Face arrivals from the south footbridge, off both branches at its west landing.
   const forkYaw=1.31,boardX=walkEnd[0]-3.9*Math.sin(forkYaw),boardZ=walkEnd[1]-3.9*Math.cos(forkYaw);
   const boards=[

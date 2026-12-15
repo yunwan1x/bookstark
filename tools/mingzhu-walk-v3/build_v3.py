@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.135"
+VERSION = "3.138.138"
 
 
 def replace_once(content, before, after):
@@ -309,6 +309,11 @@ import {busDriver,busPreset} from './bus-driver.js';
     # projected lettering so it cannot clip into or double up on the stone.
     game = replace_once(game, 'for(let e of[-1,1]){let[t,i]=zl(-2.02,6.58+e*1.84)',
                               'if(false)for(let e of[-1,1]){let[t,i]=zl(-2.02,6.58+e*1.84)')
+    # The arcade material now follows the actual walk edges. Drop the old
+    # constant-width overlay strips, not the path or the forecourt below.
+    game = replace_once(game,
+        'for(let t=11;t<62;t+=3.1){let n=-2.5-Math.max(0,t-16)*.03,r=t<25?3.05:2.37,i=.036;'
+        'e(Bl([[n-r,t-i],[n+r,t-i],[n+r,t+i],[n-r,t+i]]),.126,.126,12102292,`mingzhu-west-gate-joints`,[],0,!0)}', '')
     # Keep cheap, merged distant proxies. Detailed bodies share the existing plate,
     # lamp, wheel and articulated door contracts with the traffic actors.
     game = replace_once(game,'function wfe(e=3311710)', '''function commercialKit(){
@@ -1117,9 +1122,11 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
         'C(r,i,t-.19,.35,.4,atriumFascia),C(r,i,t-.406,.158,.032,f)')
     # CP Hefei historic gallery photo: a narrow darker line above the
     # ivory fascia. Fit just 2F, reusing the clipped handrail footprints.
+    # The 2019 escalator view also shows the lit fronts through the glass.
+    # Use the existing lighter glazing only in those same curved 2F bays.
     game = replace_once(game,
         'C(e,n,t+.57,.034,1.03,u),C(e,n,t+1.11,.058,.054,c)',
-        'C(e,n,t+.57,.034,1.03,u),C(e,n,t+1.11,.058,.054,c),t===I5&&C(e,n,t+.05,.058,.092,c)')
+        'C(e,n,t+.57,.034,1.03,t===I5?d:u),C(e,n,t+1.11,.058,.054,c),t===I5&&C(e,n,t+.05,.058,.092,c)')
     # Warm narrow coves and recessed white downlights in public CP Hefei
     # atrium photos. Fitted to the game slab, not surveyed lamp positions.
     # The 32 mm diffuser was entirely inside the 400 mm skirt. Expose the lens
@@ -2252,6 +2259,16 @@ async function hxt(){''')
     game = replace_span(game, 'let d=new Map;function f(e,t,n,r,i,a,s){let c=d.get(s)', 'for(let[e,a,o,s,c]of[[`A`,757,209,822,241]', '')
     game = replace_span(game, 't(l,.24,u,d-.8,.08,p-.55,10067609)', 'r[`metro`+e]=', '')
     game = replace_span(game, 'for(let[e,t]of d){let n=e===11975349?', 'r.metro=r.metroD1;', '')
+    # Sam's photo-inspired stone steps; seat each foot on the local plaza grade.
+    # Preserve the original row, stone batch and gameplay bounds.
+    game = replace_once(game,
+        'D=new Ci(.273,.31,.108,16);for(let e=-10;e<=10;e+=2.5)T.push(E.clone().translate(o+e,.443,6.2)),T.push(D.clone().translate(o+e,.057,6.2)),r.push([a+e,222,.3,.3,.79]);',
+        '''D=new pa([[.31,.132],[.31,.205],[.265,.205],[.244,.255],[.17,.255]].map(p=>new M(...p)),16);
+for(let e=-10;e<=10;e+=2.5){
+    const y=n(a+e,222)-s;
+    T.push(E.clone().translate(o+e,y+.53,6.2),D.clone().translate(o+e,y,6.2));
+    r.push([a+e,222,.3,.3,.79]);
+}''')
     game = install_view_controls(game)
     game_file = RELEASE / "game.js"
     subprocess.run(["node", "--check", "--input-type=module"], input=game, text=True, check=True)
