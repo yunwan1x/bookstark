@@ -20,20 +20,40 @@ function createFragmentLoader(name,Hls){if(!supported(name))throw Error('Unsuppo
   destroy(){this.transformStopped=true;super.destroy();}
  };
 }
-function createRefreshingPlaylistLoader(Hls,{initialUrl,resolveFresh,refreshMs=75000,onRefresh}={}){
- const Base=Hls.DefaultConfig.loader;
+function createRefreshingPlaylistLoader(Hls,{initialUrl,resolveFresh,refreshMs=75000,onRefresh,matchAnyPath=false}={}){
+ const Base=Hls?.DefaultConfig?.loader;
+ if(typeof Base!=='function')return null;
  let currentUrl=initialUrl,refreshedAt=performance.now(),refreshInFlight=null;
+ const matchedUrls=new Set([initialUrl]);
  const targetPath=(()=>{try{return new URL(initialUrl).pathname;}catch{return '';}})();
+ const targetFile=targetPath?targetPath.split('/').pop():'';
+ function isPlaylistMatch(url){
+  if(!url)return false;
+  if(matchedUrls.has(url))return true;
+  try{
+   const u=new URL(url);
+   if(matchAnyPath)return Boolean(targetFile)&&u.pathname.endsWith('/'+targetFile);
+   return Boolean(targetPath)&&u.pathname===targetPath;
+  }catch{return false;}
+ }
  function refreshUrl(){
   if(refreshInFlight)return refreshInFlight;
   refreshInFlight=Promise.resolve().then(()=>resolveFresh()).then(res=>{
    const list=[res?.url,...(Array.isArray(res?.fallbacks)?res.fallbacks:[])].filter(Boolean);
    let picked=null;
    for(const candidate of list){
-    try{const u=new URL(candidate);if(u.protocol==='https:'&&!u.username&&!u.password&&u.pathname===targetPath){picked=u.href;break;}}catch{}
+    try{
+     const u=new URL(candidate);
+     if(u.protocol!=='https:'||u.username||u.password)continue;
+     if(matchAnyPath){
+      if(!targetFile||u.pathname.endsWith('/'+targetFile)||/\.m3u8$/i.test(u.pathname)){picked=u.href;break;}
+     } else if(u.pathname===targetPath){
+      picked=u.href;break;
+     }
+    }catch{}
    }
    refreshedAt=performance.now();
-   if(picked&&picked!==currentUrl){currentUrl=picked;try{onRefresh?.(picked);}catch{}return true;}
+   if(picked&&picked!==currentUrl){currentUrl=picked;matchedUrls.add(picked);try{onRefresh?.(picked);}catch{}return true;}
    return false;
   }).catch(()=>false).finally(()=>{refreshInFlight=null;});
   return refreshInFlight;
@@ -45,9 +65,7 @@ function createRefreshingPlaylistLoader(Hls,{initialUrl,resolveFresh,refreshMs=7
   load(context,config,callbacks){
    this.refreshStopped=false;
    const isPlaylist=context&&(context.type==='manifest'||context.type==='level');
-   let matches=false;
-   if(isPlaylist&&targetPath){try{matches=new URL(context.url).pathname===targetPath;}catch{}}
-   if(!matches){this.inner.load(context,config,callbacks);return;}
+   if(!isPlaylist||!isPlaylistMatch(context.url)){this.inner.load(context,config,callbacks);return;}
    if(performance.now()-refreshedAt>=refreshMs)refreshUrl();
    context.url=currentUrl;
    let retried=false;

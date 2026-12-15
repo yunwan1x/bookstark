@@ -396,7 +396,8 @@
       config.fLoader = window.SuperliveTransforms.createFragmentLoader(transformName, window.Hls);
     }
     if (playlistRefresh && typeof window.SuperliveTransforms?.createRefreshingPlaylistLoader === 'function') {
-      config.pLoader = window.SuperliveTransforms.createRefreshingPlaylistLoader(window.Hls, playlistRefresh);
+      const pLoader = window.SuperliveTransforms.createRefreshingPlaylistLoader(window.Hls, playlistRefresh);
+      if (pLoader) config.pLoader = pLoader;
     }
     return new window.Hls(config);
   }
@@ -1009,9 +1010,10 @@
         return;
       }
 
+      const resolvedAt = Date.now();
       const activeUrls = Array.isArray(fallbackUrls) && fallbackUrls[fallbackIndex]
         ? fallbackUrls
-        : Object.assign([resolved.url, ...(Array.isArray(resolved.fallbacks) ? resolved.fallbacks : [])].filter(Boolean), { transform: resolved.transform || null });
+        : Object.assign([resolved.url, ...(Array.isArray(resolved.fallbacks) ? resolved.fallbacks : [])].filter(Boolean), { transform: resolved.transform || null, resolvedAt });
 
       const video = slot.video;
       applyAudioRouting();
@@ -1042,7 +1044,8 @@
         if (!isCurrent()) return;
         if (playback.stable) slot.retryCount = 0;
         const depth = playback.stable ? 0 : failoverDepth;
-        if (activeUrls && fallbackIndex + 1 < activeUrls.length) {
+        const urlsFresh = (Date.now() - (activeUrls?.resolvedAt || resolvedAt)) < 90000;
+        if (!playback.stable && urlsFresh && activeUrls && fallbackIndex + 1 < activeUrls.length) {
           playSlotLine(slot, depth, true, activeUrls, fallbackIndex + 1);
           return;
         }
@@ -1086,15 +1089,17 @@
       video.addEventListener('loadeddata', () => {
         if (!video.paused && video.readyState >= 2) onPlaying();
       }, { once: true, signal: ac.signal });
-      video.addEventListener('error', () => {
-        if (video.error?.code !== MediaError.MEDIA_ERR_ABORTED) onFailure('视频源无法解码或已断流');
-      }, { signal: ac.signal });
 
       const directVideo = /\.(?:mp4|m4v|webm|ogv)(?:[?#]|$)/i.test(resolved.url);
       const nativeHls = video.canPlayType('application/vnd.apple.mpegurl');
       const useHls = window.Hls?.isSupported() && !directVideo &&
         (/\.m3u8(?:[?#]|$)/i.test(resolved.url) || Boolean(resolved.transform) || !nativeHls);
       let liveStream = false;
+      if (!useHls) {
+        video.addEventListener('error', () => {
+          if (video.error?.code !== MediaError.MEDIA_ERR_ABORTED) onFailure('视频源无法解码或已断流');
+        }, { signal: ac.signal });
+      }
       if (!useHls && !directVideo) {
         video.addEventListener('durationchange', () => {
           liveStream ||= video.duration === Infinity;
@@ -1105,10 +1110,14 @@
       }, { signal: ac.signal });
 
       if (useHls) {
-        const isCctvEmas = line.protocol === 'cctv' || /^cctv:\/\//i.test(String(line.url || line.original || '').trim());
+        const rawLineUrl = String(line.url || line.original || '').trim();
+        const isCctvEmas = line.protocol === 'cctv' || /^cctv:\/\//i.test(rawLineUrl);
+        const isCctvLive = line.protocol === 'cctv-live' || /^cctvlive:\/\//i.test(rawLineUrl);
         const playlistRefresh = isCctvEmas
           ? { initialUrl: resolved.url, refreshMs: 75000, resolveFresh: () => resolveStreamLine(ch, line, ch.ids, ac.signal) }
-          : null;
+          : (isCctvLive
+            ? { initialUrl: resolved.url, refreshMs: 600000, matchAnyPath: true, resolveFresh: () => resolveStreamLine(ch, line, ch.ids, ac.signal) }
+            : null);
         const hls = createHlsInstance(resolved.transform, state.prefs.lowLatency, state.layout > 1, playlistRefresh);
         slot.hls = hls;
 
@@ -1133,15 +1142,27 @@
         });
         let mediaRecoverAt = 0;
         let mediaRecoverCount = 0;
+        let networkRecoverAt = 0;
         hls.on(window.Hls.Events.ERROR, (_e, data) => {
           if (!isCurrent() || !data.fatal) return;
+          const now = Date.now();
           if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-            const now = Date.now();
             if (now - mediaRecoverAt > 60000) mediaRecoverCount = 0;
-            if (mediaRecoverCount < 2) {
+            if (mediaRecoverCount < 3) {
               mediaRecoverCount++;
               mediaRecoverAt = now;
+              if (mediaRecoverCount === 2) {
+                try { hls.swapAudioCodec(); } catch {}
+              }
               hls.recoverMediaError();
+              return;
+            }
+          }
+          if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && playback.started && (now - networkRecoverAt > 30000)) {
+            const code = Number(data.response?.code || 0);
+            if (code !== 401 && code !== 403 && code !== 404 && code !== 410) {
+              networkRecoverAt = now;
+              hls.startLoad();
               return;
             }
           }
@@ -1184,7 +1205,7 @@
       return;
     }
 
-    if (slot.everStarted && slot.retryCount < 20) {
+    if (slot.everStarted && slot.retryCount < 120) {
       const delay = Math.min(3000 * (2 ** Math.min(slot.retryCount, 4)), 30000);
       slot.retryCount++;
       slot.health = 'loading';

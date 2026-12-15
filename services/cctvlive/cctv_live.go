@@ -460,7 +460,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			h.mu.Lock()
 			c.result, c.err = result, err
-			ttl := 30 * time.Second
+			ttl := 5 * time.Second
 			if err != nil {
 				ttl = 5 * time.Second
 			}

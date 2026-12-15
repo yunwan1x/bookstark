@@ -187,3 +187,79 @@ test('createRefreshingPlaylistLoader propagates 403 when upstream returns same c
   });
   assert.equal(err?.code, 403);
 });
+
+test('createRefreshingPlaylistLoader with matchAnyPath rotates Yangshipin pathname tokens proactively and on 403', async () => {
+  let now = 5000;
+  const loadedUrls = [];
+  const nextResponses = [];
+  class FakeBaseLoader {
+    constructor() { this._used = false; }
+    load(context, _config, callbacks) {
+      if (this._used) throw new Error('Loader can only be used once.');
+      this._used = true;
+      loadedUrls.push(context.url);
+      const outcome = nextResponses.shift() || { ok: true };
+      queueMicrotask(() => {
+        if (outcome.ok) callbacks.onSuccess({ url: context.url, data: '#EXTM3U\n' }, {}, context, null);
+        else callbacks.onError({ code: outcome.code, text: 'Forbidden' }, context, null, {});
+      });
+    }
+    abort() {}
+    destroy() {}
+  }
+
+  const context = vm.createContext({ URL, performance: { now: () => now } });
+  vm.runInContext(transformLoaderSrc, context);
+
+  const mkYsp = (tok, host = 'live-dtocnc-cdn.ysp.cctv.cn') =>
+    `https://${host}/${tok}/2024078203_web.m3u8?from=player&guid=g_${tok}`;
+  let seq = 1;
+  const PLoader = context.SuperliveTransforms.createRefreshingPlaylistLoader(
+    { DefaultConfig: { loader: FakeBaseLoader } },
+    {
+      initialUrl: mkYsp('TOK1'),
+      refreshMs: 600000,
+      matchAnyPath: true,
+      resolveFresh: async () => {
+        seq++;
+        return { url: mkYsp(`TOK${seq}`, seq % 2 ? 'live-dtocnc-cdn.ysp.cctv.cn' : 'hlsliveali-cdn.ysp.cctv.cn') };
+      }
+    }
+  );
+
+  const runLoad = (url) => new Promise((resolve, reject) => {
+    const loader = new PLoader({});
+    loader.load({ type: 'level', url }, {}, { onSuccess: r => resolve(r.url), onError: reject });
+  });
+
+  assert.equal(await runLoad(mkYsp('TOK1')), mkYsp('TOK1'));
+  now += 601000;
+  assert.equal(await runLoad(mkYsp('TOK1')), mkYsp('TOK1'));
+  await new Promise(r => setTimeout(r, 10));
+  // Next poll uses rotated pathname + CDN host
+  assert.equal(await runLoad(mkYsp('TOK1')), mkYsp('TOK2', 'hlsliveali-cdn.ysp.cctv.cn'));
+
+  // Reactive 403 rotates again even when called with the previously rotated URL
+  nextResponses.push({ ok: false, code: 403 }, { ok: true });
+  assert.equal(await runLoad(mkYsp('TOK2', 'hlsliveali-cdn.ysp.cctv.cn')), mkYsp('TOK3', 'live-dtocnc-cdn.ysp.cctv.cn'));
+});
+
+test('all 19 CCTV channels prefer Yangshipin official primary and contain no dead CDN lines', () => {
+  const catalog = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '../../tools/live-tv/web/lib/default-channels.json'), 'utf8')
+  );
+  const cctvIds = [
+    '10001','10002','10003','10004','10005','10261','10006','10007','10008',
+    '10009','10010','10011','10012','10013','10014','10015','10016','10017','10105'
+  ];
+  for (const id of cctvIds) {
+    const ch = catalog.channels.find(c => c.id === id);
+    assert.ok(ch, `missing channel ${id}`);
+    assert.equal(ch.preferredSourceId, `${id}-ysp-official`, `${id} must prefer Yangshipin official`);
+    assert.equal(ch.sources[0].id, `${id}-ysp-official`);
+    for (const s of ch.sources) {
+      const raw = String(s.url || s.original || '').toLowerCase();
+      assert.ok(!/cdrmld|wscdns|volcfcdn|bdydns|kcdnvip/.test(raw), `${id} contains dead source ${raw}`);
+    }
+  }
+});

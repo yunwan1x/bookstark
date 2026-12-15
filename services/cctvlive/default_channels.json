@@ -1,5 +1,5 @@
 {
-  "version": "3.7.0",
+  "version": "3.8.0",
   "defaultChannelId": "10001",
   "groups": [
     {
@@ -30,14 +30,6 @@
       ],
       "sources": [
         {
-          "id": "10001-3",
-          "label": "央视网",
-          "protocol": "cctv",
-          "original": "cctv://cctv1",
-          "capability": "resolver",
-          "verified": true
-        },
-        {
           "id": "10001-ysp-official",
           "label": "央视频官方线路",
           "protocol": "cctv-live",
@@ -46,24 +38,15 @@
           "verified": true
         },
         {
-          "id": "10001-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldncctvwbcdcnc.v.wscdns.com/ldncctvwbcd/cdrmldcctv1_1_720P/playlist.m3u8?wsApp=HLS",
-          "capability": "direct",
-          "url": "https://ldncctvwbcdcnc.v.wscdns.com/ldncctvwbcd/cdrmldcctv1_1_720P/playlist.m3u8?wsApp=HLS"
-        },
-        {
-          "id": "10001-official-volc",
-          "label": "央视网官方线路",
-          "protocol": "https",
-          "original": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv1_1/index.m3u8?b=200-2100",
-          "url": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv1_1/index.m3u8?b=200-2100",
-          "capability": "direct",
+          "id": "10001-3",
+          "label": "央视网",
+          "protocol": "cctv",
+          "original": "cctv://cctv1",
+          "capability": "resolver",
           "verified": true
         }
       ],
-      "preferredSourceId": "10001-3",
+      "preferredSourceId": "10001-ysp-official",
       "shortCode": "CCTV-1",
       "displayName": "综合",
       "epgCode": "cctv1"
@@ -79,14 +62,6 @@
       ],
       "sources": [
         {
-          "id": "10002-3",
-          "label": "央视网",
-          "protocol": "cctv",
-          "original": "cctv://cctv2",
-          "capability": "resolver",
-          "verified": true
-        },
-        {
           "id": "10002-ysp-official",
           "label": "央视频官方线路",
           "protocol": "cctv-live",
@@ -95,18 +70,18 @@
           "verified": true
         },
         {
-          "id": "10002-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv2_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv2_1/index.m3u8?BR=td"
+          "id": "10002-3",
+          "label": "央视网",
+          "protocol": "cctv",
+          "original": "cctv://cctv2",
+          "capability": "resolver",
+          "verified": true
         }
       ],
       "shortCode": "CCTV-2",
       "displayName": "财经",
       "epgCode": "cctv2",
-      "preferredSourceId": "10002-3"
+      "preferredSourceId": "10002-ysp-official"
     },
     {
       "id": "10003",
@@ -124,15 +99,6 @@
           "protocol": "cctv-live",
           "original": "cctvlive://cctv3",
           "capability": "resolver",
-          "verified": true
-        },
-        {
-          "id": "10003-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv3_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv3_1/index.m3u8?BR=td",
           "verified": true
         }
       ],
@@ -152,12 +118,12 @@
       ],
       "sources": [
         {
-          "id": "10004-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdks.v.kcdnvip.com/ldocctvwbcd/cdrmldcctv4_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdks.v.kcdnvip.com/ldocctvwbcd/cdrmldcctv4_1/index.m3u8?BR=td"
+          "id": "10004-ysp-official",
+          "label": "央视频官方线路",
+          "protocol": "cctv-live",
+          "original": "cctvlive://cctv4",
+          "capability": "resolver",
+          "verified": true
         },
         {
           "id": "10004-3",
@@ -166,20 +132,12 @@
           "original": "cctv://cctv4",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10004-ysp-official",
-          "label": "央视频官方线路",
-          "protocol": "cctv-live",
-          "original": "cctvlive://cctv4",
-          "capability": "resolver",
-          "verified": true
         }
       ],
       "shortCode": "CCTV-4",
       "displayName": "中文国际",
       "epgCode": "cctv4",
-      "preferredSourceId": "10004-3"
+      "preferredSourceId": "10004-ysp-official"
     },
     {
       "id": "10005",
@@ -197,15 +155,6 @@
           "protocol": "cctv-live",
           "original": "cctvlive://cctv5",
           "capability": "resolver",
-          "verified": true
-        },
-        {
-          "id": "10005-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldcctvwbcdks.v.kcdnvip.com/ldcctvwbcd/cdrmldcctv5_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldcctvwbcdks.v.kcdnvip.com/ldcctvwbcd/cdrmldcctv5_1/index.m3u8?BR=td",
           "verified": true
         }
       ],
@@ -231,14 +180,6 @@
           "original": "cctvlive://cctv5plus",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10261-2",
-          "label": "https",
-          "protocol": "https",
-          "original": "https://ldcctvwbcdks.v.kcdnvip.com/ldcctvwbcd/cdrmldcctv5plus_1/index.m3u8",
-          "capability": "direct",
-          "url": "https://ldcctvwbcdks.v.kcdnvip.com/ldcctvwbcd/cdrmldcctv5plus_1/index.m3u8"
         }
       ],
       "shortCode": "CCTV-5+",
@@ -263,15 +204,6 @@
           "original": "cctvlive://cctv6",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10006-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv6_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv6_1/index.m3u8?BR=td",
-          "verified": true
         }
       ],
       "shortCode": "CCTV-6",
@@ -290,12 +222,12 @@
       ],
       "sources": [
         {
-          "id": "10007-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdtxy.liveplay.myqcloud.com/ldocctvwbcd/cdrmldcctv7_1_td.m3u8",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdtxy.liveplay.myqcloud.com/ldocctvwbcd/cdrmldcctv7_1_td.m3u8"
+          "id": "10007-ysp-official",
+          "label": "央视频官方线路",
+          "protocol": "cctv-live",
+          "original": "cctvlive://cctv7",
+          "capability": "resolver",
+          "verified": true
         },
         {
           "id": "10007-3",
@@ -304,20 +236,12 @@
           "original": "cctv://cctv7",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10007-ysp-official",
-          "label": "央视频官方线路",
-          "protocol": "cctv-live",
-          "original": "cctvlive://cctv7",
-          "capability": "resolver",
-          "verified": true
         }
       ],
       "shortCode": "CCTV-7",
       "displayName": "国防军事",
       "epgCode": "cctv7",
-      "preferredSourceId": "10007-3"
+      "preferredSourceId": "10007-ysp-official"
     },
     {
       "id": "10008",
@@ -335,15 +259,6 @@
           "protocol": "cctv-live",
           "original": "cctvlive://cctv8",
           "capability": "resolver",
-          "verified": true
-        },
-        {
-          "id": "10008-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv8_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv8_1/index.m3u8?BR=td",
           "verified": true
         }
       ],
@@ -363,12 +278,12 @@
       ],
       "sources": [
         {
-          "id": "10009-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdtxy.liveplay.myqcloud.com/ldocctvwbcd/cdrmldcctv9_1_td.m3u8",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdtxy.liveplay.myqcloud.com/ldocctvwbcd/cdrmldcctv9_1_td.m3u8"
+          "id": "10009-ysp-official",
+          "label": "央视频官方线路",
+          "protocol": "cctv-live",
+          "original": "cctvlive://cctv9",
+          "capability": "resolver",
+          "verified": true
         },
         {
           "id": "10009-3",
@@ -377,20 +292,12 @@
           "original": "cctv://cctv9",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10009-ysp-official",
-          "label": "央视频官方线路",
-          "protocol": "cctv-live",
-          "original": "cctvlive://cctv9",
-          "capability": "resolver",
-          "verified": true
         }
       ],
       "shortCode": "CCTV-9",
       "displayName": "纪录",
       "epgCode": "cctvjilu",
-      "preferredSourceId": "10009-3"
+      "preferredSourceId": "10009-ysp-official"
     },
     {
       "id": "10010",
@@ -403,14 +310,6 @@
       ],
       "sources": [
         {
-          "id": "10010-0",
-          "label": "央视网",
-          "protocol": "cctv",
-          "original": "cctv://cctv10",
-          "capability": "resolver",
-          "verified": true
-        },
-        {
           "id": "10010-ysp-official",
           "label": "央视频官方线路",
           "protocol": "cctv-live",
@@ -419,18 +318,18 @@
           "verified": true
         },
         {
-          "id": "10010-1",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdks.v.kcdnvip.com/ldocctvwbcd/cdrmldcctv10_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdks.v.kcdnvip.com/ldocctvwbcd/cdrmldcctv10_1/index.m3u8?BR=td"
+          "id": "10010-0",
+          "label": "央视网",
+          "protocol": "cctv",
+          "original": "cctv://cctv10",
+          "capability": "resolver",
+          "verified": true
         }
       ],
       "shortCode": "CCTV-10",
       "displayName": "科教",
       "epgCode": "cctv10",
-      "preferredSourceId": "10010-0"
+      "preferredSourceId": "10010-ysp-official"
     },
     {
       "id": "10011",
@@ -449,23 +348,6 @@
           "original": "cctvlive://cctv11",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10011-bd-mirror",
-          "label": "官方CDN备用",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv11_1/index.m3u8?BR=td",
-          "url": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv11_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "verified": true
-        },
-        {
-          "id": "10011-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdcnc.v.wscdns.com/ldocctvwbcd/cdrmldcctv11_1_720P/playlist.m3u8?wsApp=HLS",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdcnc.v.wscdns.com/ldocctvwbcd/cdrmldcctv11_1_720P/playlist.m3u8?wsApp=HLS"
         }
       ],
       "shortCode": "CCTV-11",
@@ -484,12 +366,12 @@
       ],
       "sources": [
         {
-          "id": "10012-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdks.v.kcdnvip.com/ldocctvwbcd/cdrmldcctv12_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdks.v.kcdnvip.com/ldocctvwbcd/cdrmldcctv12_1/index.m3u8?BR=td"
+          "id": "10012-ysp-official",
+          "label": "央视频官方线路",
+          "protocol": "cctv-live",
+          "original": "cctvlive://cctv12",
+          "capability": "resolver",
+          "verified": true
         },
         {
           "id": "10012-3",
@@ -498,20 +380,12 @@
           "original": "cctv://cctv12",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10012-ysp-official",
-          "label": "央视频官方线路",
-          "protocol": "cctv-live",
-          "original": "cctvlive://cctv12",
-          "capability": "resolver",
-          "verified": true
         }
       ],
       "shortCode": "CCTV-12",
       "displayName": "社会与法",
       "epgCode": "cctv12",
-      "preferredSourceId": "10012-3"
+      "preferredSourceId": "10012-ysp-official"
     },
     {
       "id": "10013",
@@ -524,14 +398,6 @@
       ],
       "sources": [
         {
-          "id": "10013-3",
-          "label": "央视网",
-          "protocol": "cctv",
-          "original": "cctv://cctv13",
-          "capability": "resolver",
-          "verified": true
-        },
-        {
           "id": "10013-ysp-official",
           "label": "央视频官方线路",
           "protocol": "cctv-live",
@@ -540,26 +406,18 @@
           "verified": true
         },
         {
-          "id": "10013-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldncctvwbcdks.v.kcdnvip.com/ldncctvwbcd/cdrmldcctv13_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldncctvwbcdks.v.kcdnvip.com/ldncctvwbcd/cdrmldcctv13_1/index.m3u8?BR=td"
-        },
-        {
-          "id": "10013-official-volc",
-          "label": "央视网官方线路",
-          "protocol": "https",
-          "url": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv13_1/index.m3u8?b=200-2100",
-          "original": "https://ldncctvwbcdbyte.volcfcdn.com/ldncctvwbcd/cdrmldcctv13_1/index.m3u8?b=200-2100",
-          "capability": "direct"
+          "id": "10013-3",
+          "label": "央视网",
+          "protocol": "cctv",
+          "original": "cctv://cctv13",
+          "capability": "resolver",
+          "verified": true
         }
       ],
       "shortCode": "CCTV-13",
       "displayName": "新闻",
       "epgCode": "cctv13",
-      "preferredSourceId": "10013-3"
+      "preferredSourceId": "10013-ysp-official"
     },
     {
       "id": "10014",
@@ -577,15 +435,6 @@
           "protocol": "cctv-live",
           "original": "cctvlive://cctv14",
           "capability": "resolver",
-          "verified": true
-        },
-        {
-          "id": "10014-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv14_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv14_1/index.m3u8?BR=td",
           "verified": true
         }
       ],
@@ -611,15 +460,6 @@
           "original": "cctvlive://cctv15",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10015-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv15_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv15_1/index.m3u8?BR=td",
-          "verified": true
         }
       ],
       "shortCode": "CCTV-15",
@@ -644,14 +484,6 @@
           "original": "cctvlive://cctv16",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10016-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldcctvwbcdks.v.kcdnvip.com/ldcctvwbcd/cdrmldcctv16_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldcctvwbcdks.v.kcdnvip.com/ldcctvwbcd/cdrmldcctv16_1/index.m3u8?BR=td"
         }
       ],
       "shortCode": "CCTV-16",
@@ -670,12 +502,12 @@
       ],
       "sources": [
         {
-          "id": "10017-2",
-          "label": "官方CDN",
-          "protocol": "https",
-          "original": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv17_1/index.m3u8?BR=td",
-          "capability": "direct",
-          "url": "https://ldocctvwbcdbd.a.bdydns.com/ldocctvwbcd/cdrmldcctv17_1/index.m3u8?BR=td"
+          "id": "10017-ysp-official",
+          "label": "央视频官方线路",
+          "protocol": "cctv-live",
+          "original": "cctvlive://cctv17",
+          "capability": "resolver",
+          "verified": true
         },
         {
           "id": "10017-3",
@@ -684,20 +516,12 @@
           "original": "cctv://cctv17",
           "capability": "resolver",
           "verified": true
-        },
-        {
-          "id": "10017-ysp-official",
-          "label": "央视频官方线路",
-          "protocol": "cctv-live",
-          "original": "cctvlive://cctv17",
-          "capability": "resolver",
-          "verified": true
         }
       ],
       "shortCode": "CCTV-17",
       "displayName": "农业",
       "epgCode": "cctv17",
-      "preferredSourceId": "10017-3"
+      "preferredSourceId": "10017-ysp-official"
     },
     {
       "id": "10105",
@@ -710,18 +534,18 @@
       ],
       "sources": [
         {
-          "id": "10105-2",
-          "label": "央视网",
-          "protocol": "cctv",
-          "original": "cctv://cctv4k",
-          "capability": "resolver",
-          "verified": true
-        },
-        {
           "id": "10105-ysp-official",
           "label": "央视频官方线路",
           "protocol": "cctv-live",
           "original": "cctvlive://cctv4k",
+          "capability": "resolver",
+          "verified": true
+        },
+        {
+          "id": "10105-2",
+          "label": "央视网",
+          "protocol": "cctv",
+          "original": "cctv://cctv4k",
           "capability": "resolver",
           "verified": true
         }
@@ -729,7 +553,7 @@
       "shortCode": "CCTV-4K",
       "displayName": "超高清",
       "epgCode": "cctv4k",
-      "preferredSourceId": "10105-2",
+      "preferredSourceId": "10105-ysp-official",
       "note": "频道名称为 CCTV-4K；当前可用线路实测输出 1080p，画面内显示实际分辨率。"
     },
     {
