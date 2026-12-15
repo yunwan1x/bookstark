@@ -155,27 +155,35 @@ function sealScreen(T){
   image.src=new URL('./assets/tv-seal-screen.webp',import.meta.url).href;
   return texture;
 }
-function shell(T,scene,name,ring,bottom,top,wall,cap,scaleU=21,scaleV=24,entry){
-  const points=ring.slice(0,-1),verts=[],uvs=[];
+function shell(T,scene,name,ring,bottom,top,wall,cap,scaleU=21,scaleV=24,entry,brow){
+  const points=ring.slice(0,-1),verts=[],uvs=[],lip=[];
   let along=0;
   for(let i=0;i<points.length;i++){
     const a=points[i],b=points[(i+1)%points.length],next=along+distance(a,b);
-    const pushWall=(left,right,lower=bottom)=>{
+    const strip=brow?.edges.includes(i);
+    const pushWall=(left,right,lower=bottom,upper=top,metal=false)=>{
       const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
       const p=at(left),q=at(right),u=along+(next-along)*left,v=along+(next-along)*right;
-      const corners=[[p,lower(...p),u],[q,lower(...q),v],[q,top(...q),v],[p,top(...p),u]];
+      const corners=[[p,lower(...p),u],[q,lower(...q),v],[q,upper(...q),v],[p,upper(...p),u]];
       for(const j of [0,1,2,0,2,3]){
-        const [[x,z],y,w]=corners[j];verts.push(x,y,z);uvs.push(w/scaleU,y/scaleV);
+        const [[x,z],y,w]=corners[j];
+        if(metal)lip.push([x,y,z]);
+        else{verts.push(x,y,z);uvs.push(w/scaleU,y/scaleV);}
       }
     };
     if(entry?.segment===i){
       pushWall(0,entry.start);pushWall(entry.end,1);pushWall(entry.start,entry.end,entry.lintel);
     }else{
-      pushWall(0,1);
+      pushWall(0,1,bottom,strip?brow.cut:top);
+    }
+    if(strip){
+      if(brow.cut)pushWall(0,1,brow.cut,brow.line,true);
+      else pushWall(0,1,brow.line,brow.top);
     }
     along=next;
   }
   const walls=verts.length/3;
+  for(const [x,y,z] of lip){verts.push(x,y,z);uvs.push(x/25,z/25);}
   for(const i of cap?T.triangulate(points.flat()):[]){
     const [x,z]=points[i];verts.push(x,top(x,z),z);uvs.push(x/25,z/25);
   }
@@ -329,6 +337,69 @@ function in77Cladding(k,materials,glass,ground){
   }
 }
 
+// North frontage, west of the existing guide. Approximate public silhouette
+// and transom proportions only; no ad, entrance, tenant or walkable floor.
+function in77West(T,root,materials,glass,ground){
+  const wing=new T.Group(),k=landmarkKit(T,materials,wing,()=>0);
+  // Local +x west; +z lakeward. x=-72..8 is u=-20..-100 on the original wall.
+  const x=305.7-92*Math.cos(in77Yaw),z=-3238.05+92*Math.sin(in77Yaw);
+  wing.position.set(x,ground(x,z),z);wing.rotation.y=in77Yaw+Math.PI;
+  wing.name='新地中心 · 祁门路西翼';wing.updateMatrix();wing.matrixAutoUpdate=false;
+  const metal='#aeb8bc',joint='#707c83',pale='#f3f2ec',ink='#36444c';
+  const slab=(l,r,b,t,d,color,thickness=.04)=>
+    k.box((l+r)/2,(b+t)/2,d-thickness/2,r-l,t-b,thickness,color);
+  const points=[],uv=[];
+  const ribbon=(l,r,b,t,d,row)=>{
+    for(const [u,y] of [[l,b],[r,b],[r,t],[l,b],[r,t],[l,t]]){
+      points.push([u,y,d]);uv.push((u+72)/20,(row+(y-b)/(t-b))/8);
+    }
+  };
+  // Shaded shopfront, pale transom and the long stone-coloured upper skin.
+  ribbon(-72,8,.16,3.59,.11,5);
+  slab(-72,8,-.22,.21,.175,ink,.1);
+  slab(-72,8,3.54,4.02,.16,joint);
+  slab(-72,8,3.83,3.99,.23,metal,.12);
+  slab(-72,8,4,7.61,.105,'#c7d4d5');
+  for(let i=0;i<=40;i++){
+    const u=-72+i*2,w=i%5?.047:.123;
+    if(i<40&&u< -6&&i%3!==1)slab(u,u+2,4.02,7.59,.132,i%3?'#cdd9d8':'#bcccd0',.018);
+    slab(Math.max(-72,u-w),Math.min(8,u+w),.21,3.54,.175,i%5?metal:pale,.065);
+    if(u< -6)slab(u,u+.056,4,7.6,.171,joint,.065);
+  }
+  slab(-72,8,7.6,19.22,.095,pale);
+  slab(-72,-5.48,7.49,7.66,.216,metal,.14);
+  slab(-72,8,19.05,19.24,.185,metal,.12);
+  slab(-50,-8,11.13,11.17,.124,'#c9cbc9');
+  slab(-46,8,14.53,14.57,.124,'#c9cbc9');
+  for(let i=-44;i<8;i+=8)slab(i,i+.032,7.66,19.05,.13,'#c9cbc9');
+  for(const [end,lo,hi,row] of [[-46,14.55,17.96,2],[-50,11.15,13.42,6]]){
+    ribbon(-72,end,lo,hi,.144,row);
+    for(const h of [lo,hi])slab(-72,end,h-.067,h+.067,.205,metal,.102);
+    for(let i=-70;i<=end;i+=2)slab(i-.035,i+.035,lo,hi,.195,joint,.07);
+  }
+  // Four creased faces and five shallow returns under a folded perimeter.
+  const a=[-7.4,4,.26],b=[7.4,4,.26],c=[7.4,12.2,.26],d=[1.6,12.2,2];
+  const e=[-4.9,8.4,.39],f=[.4,4,.58],l=[e[0],8.32,.26],p=[d[0],11.1,.26];
+  for(const v of [a,f,e, f,c,e, f,b,c, e,c,d, a,e,l, e,d,p, e,p,l, d,c,p, a,b,f]){
+    const [u,y,h]=v;
+    points.push(v);uv.push((u+.08*h)/10,(y+.9*h)/10);
+  }
+  const edge=([u,v,w],[X,Y,Z],width,color)=>{
+    const len=Math.hypot(X-u,Y-v,Z-w);
+    k.box((u+X)/2,(v+Y)/2,(w+Z)/2,width,len,width,color,Math.atan2(X-u,Z-w),Math.acos((Y-v)/len));
+  };
+  for(const ends of [[a,e],[e,d],[d,c],[c,b],[b,f],[f,a]])edge(...ends,.135,metal);
+  edge(e,c,.083,ink);edge(c,f,.065,ink);
+  k.finish();
+  for(const part of wing.children)part.castShadow=false;
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+  const panel=new T.Mesh(geo,glass);panel.receiveShadow=true;wing.add(panel);
+  root.add(wing);
+  return wing;
+}
+
 // Park-side lookout on the existing wooden strip, not a visitor entrance.
 // Keep its furniture off both carriageways of Qimen Rd and out of the sand.
 export const tvLookout={
@@ -434,6 +505,12 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   mast.ball(tx,301.4,tz,.53,.58,.53,'#994730');
   mast.finish();
   const rising=(x,z)=>base+25+74*Math.pow(Math.max(0,Math.min(1,(x+313+(z+3155)*.43)/174)),2.16);
+  // NDA's lake-facing views: a glazed brow above the seal screen. Fit
+  // only the outer arc, sharing the existing glass and roof-metal batches.
+  const arcEdges={776678663:[1,2,3],776678664:[4,5],776678665:[3,4],776678666:[3,4],
+    776678667:[2,3],776678668:[2,3],776678669:[3,4,5],776678670:[3,4,5],776678671:[3,4,5],776678672:[3,4]};
+  const line=(x,z)=>base+.862*(rising(x,z)-base);
+  const cut=(x,z)=>line(x,z)-Math.min(.68,.01*(rising(x,z)-base));
   const doorPart=map.parts['776678664'].points,doorEdge=5,[doorA,doorB]=doorPart.slice(doorEdge,doorEdge+2);
   const doorT=.68,doorWidth=9.10,doorHalf=doorWidth/2/distance(doorA,doorB);
   const doorX=doorA[0]+doorT*(doorB[0]-doorA[0]),doorZ=doorA[1]+doorT*(doorB[1]-doorA[1]);
@@ -443,7 +520,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   for(const [id,part] of Object.entries(map.parts)){
     if(!id.startsWith('776678')||id==='776678659')continue;
     const outer=part.points,lower=id==='776678675'||id==='776678673';
-    const entry=id==='776678664'?opening:undefined,top=lower?()=>base+27.4:rising;
+    const entry=id==='776678664'?opening:undefined,top=lower?()=>base+27.4:rising,edges=arcEdges[id];
     const mid=average(outer.slice(0,-1));
     const inset=outer.map(([x,z])=>{
       const span=Math.max(.72,Math.hypot(x-mid[0],z-mid[1]));
@@ -451,9 +528,9 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
     });
     shell(T,root,'安徽广电新中心 · 花岗岩台基',outer,(x,z)=>ground(x,z)-.31,(x,z)=>ground(x,z)+.24,
       plinth,null,14,14,entry&&{...entry,lintel:(x,z)=>ground(x,z)+.24});
-    shell(T,root,'安徽广电新中心 · '+(lower?'演播与连廊':'上扬书卷幕墙'),outer,(x,z)=>ground(x,z)+.24,()=>base+9.5,glass,steel,21,24,entry);
+    shell(T,root,'安徽广电新中心 · '+(lower?'演播与连廊':'上扬书卷幕墙'),outer,(x,z)=>ground(x,z)+.24,()=>base+9.5,glass,steel,21,24,entry,edges&&{edges,line,top});
     shell(T,root,'安徽广电新中心 · 幕墙内层玻璃',inset,()=>base+9.48,(x,z)=>top(x,z)-.19,backing,null);
-    shell(T,root,'安徽广电新中心 · 镂空篆书幕墙',outer,()=>base+9.5,top,screen,steel,18,12);
+    shell(T,root,'安徽广电新中心 · 镂空篆书幕墙',outer,()=>base+9.5,top,screen,steel,18,12,null,edges&&{edges,line,cut});
   }
   const theatreFootprint=map.parts['88785654'].points,theatreDoor=theatreEntrance(theatreFootprint);
   const theatreLight=theatre(T,root,ground,steel,glass,theatreFootprint,theatreDoor);
@@ -585,6 +662,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   // One original, procedural wayfinding plaque; don't add shoreline actors,
   // benches, a fake metro passage or new collision boxes to the mall frontage.
   in77Cladding(props,materials,glass,ground);
+  const westWing=in77West(T,root,materials,glass,ground);
   const [shopX,shopZ]=in77Front(.22);
   props.face(shopX,6.3,shopZ,14.4,5.4,printBoard({
     tag:'新地中心',title:'合肥银泰in77',sub:'祁门路 333 号',color:'#202328',accent:'#e5cba0'
@@ -611,6 +689,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   function update(x,z,t,dark,wet,overview){
     root.visible=z< -2130||overview;
     if(!root.visible)return;
+    westWing.visible=(x-westWing.position.x)**2+(z-westWing.position.z)**2<450**2;
     updateWater(t,dark,wet);
     glass.emissiveIntensity=.06+dark*.26;
     const power=Math.min(1,Math.max(0,(dark-.20)/.80));

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.120"
+VERSION = "3.138.125"
 
 
 def replace_once(content, before, after):
@@ -1033,6 +1033,11 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
         "m=applyFinish(__mzTHREE,Cyt(),'mallAtriumStone'),h=applyFinish(__mzTHREE,new L({color:16119285,emissive:16445677,emissiveIntensity:.07,side:1}),'mallAtriumPaint'),atriumFascia=applyFinish(__mzTHREE,new L({color:16316153,emissive:16445677,emissiveIntensity:.11}),'mallAtriumPaint')")
     game = replace_once(game, 'C(r,i,t-.19,.35,.4,o),C(r,i,t-.34,.18,.047,f)',
         'C(r,i,t-.19,.35,.4,atriumFascia),C(r,i,t-.406,.158,.032,f)')
+    # CP Hefei historic gallery photo: a narrow darker line above the
+    # ivory fascia. Fit just 2F, reusing the clipped handrail footprints.
+    game = replace_once(game,
+        'C(e,n,t+.57,.034,1.03,u),C(e,n,t+1.11,.058,.054,c)',
+        'C(e,n,t+.57,.034,1.03,u),C(e,n,t+1.11,.058,.054,c),t===I5&&C(e,n,t+.05,.058,.092,c)')
     # Warm narrow coves and recessed white downlights in public CP Hefei
     # atrium photos. Fitted to the game slab, not surveyed lamp positions.
     # The 32 mm diffuser was entirely inside the 400 mm skirt. Expose the lens

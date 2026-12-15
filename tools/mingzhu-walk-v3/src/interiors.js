@@ -496,9 +496,90 @@ const hallVisits=[
     [51,21.56,-45.15],[57,16.23,-42.05],[66,15.67,-32.08],
   ]],
 ];
-function mallGuest(slot,person,camera,time,phase){
+function hallPose(slot,time){
   const [offset,route]=hallVisits[slot];
-  const {x,z,yaw,moving,activity}=visitAt(route,(time+offset)%route.at(-1)[0]);
+  return visitAt(route,(time+offset)%route.at(-1)[0]);
+}
+
+// The original west pair shares one clock and one lateral curve. Only predict
+// on the open 1F aisle; never push the player or modify a shop/meeting stop.
+function craftPassing(){
+  const clamp=x=>Math.min(1,Math.max(0,x));
+  const ease=n=>{const u=clamp(n);return u*u*(3-2*u);};
+  const delay=t=>.26*ease(t/1.75)*(1-ease((t-2.3)/2.65));
+  const shift=(t,hold)=>ease(t/1.55)*ease((hold+1.75-t)/1.75);
+  // The second visitor reaches the canvas bags first. Finish every motion by then.
+  const [phase,track]=hallVisits[1],stop=track[6][0],period=track.at(-1)[0];
+  let prev=-1,px,pz,vx,vz,steady=0,next=0,start,side=0,hold,latest,follow;
+  // Compare minimum swept distances of both visitors, not just the leader.
+  function clearance(t,delta){
+    let min=99,when=0;
+    for(let i=0;i<2;i++){
+      const p=hallPose(i,t);
+      let x=p.x-px,z=p.z-pz;
+      for(let j=1;j<=(delta?33:11);j++){
+        const h=.2*j,q=hallPose(i,t+h-(delta?delay(h):0));
+        if(delta){
+          q.z+=delta*shift(h,hold);
+          if(h<hold+1.75&&(q.x< -23||q.x> -5.5||q.z< -12.14||q.z> -6.1))return -1;
+          // A moving player can stop before reaching the predicted intersection.
+          if(h>1.5&&(vx>0&&h<hold+1.75||vx<0&&h<hold)){
+            const cut=Math.max(0,Math.min(h,((q.x-px)*vx+(q.z-pz)*vz)/(vx*vx+vz*vz+1e-9)));
+            if((q.x-px-vx*cut)**2+(q.z-pz-vz*cut)**2<.83**2)return -1;
+          }
+        }
+        const dx=q.x-px-vx*h-x,dz=q.z-pz-vz*h-z;
+        const u=clamp(-(dx*x+dz*z)/(dx*dx+dz*dz+1e-9)),d=(x+u*dx)**2+(z+u*dz)**2;
+        if(d<min){min=d;when=h-.2+.2*u;if(delta&&d<.71**2)return -1;}
+        x+=dx;z+=dz;
+      }
+    }
+    return !delta&&when<1.15?-1:min;
+  }
+  return (floor,{x,y,z},t)=>{
+    const ground=floor===0&&Math.abs(y-1.68)<.04;
+    if(!ground||t<prev||t-prev>10){
+      prev=-1;steady=next=side=0;
+      if(!ground)return;
+    }
+    const dt=t-prev,sample=prev>=0&&dt>0&&dt<.11;
+    const ux=sample?(x-px)/dt:0,uz=sample?(z-pz)/dt:0;
+    steady=sample&&(ux-vx)**2+(uz-vz)**2<.05?steady+dt:0;
+    prev=t;px=x;pz=z;vx=ux;vz=uz;
+    const remaining=stop-(t+phase)%period;
+    if(!side&&(remaining<5||remaining>15||t<next||steady<=.11||Math.abs(vz)>.12*Math.abs(vx)))return;
+    const pair=[hallPose(0,t),hallPose(1,t)];
+    const cx=(pair[0].x+pair[1].x)*.5,cz=(pair[0].z+pair[1].z)*.5;
+    if(!side){
+      if(cx>=-6.25||cx<=-17.6||cz>=-8.5||cz<=-10.6||(x-cx)**2+(z-cz)**2>=169)return;
+      next=t+.045;
+      const risk=clearance(t,0);
+      if(risk<0||risk>=.58**2)return;
+      latest=remaining-1.75;hold=Math.min(4.6,latest);
+      const left=clearance(t,-1.32),right=clearance(t,1.32);
+      if(Math.max(left,right)<=.71**2)return;
+      side=right>left?1.32:-1.32;start=t;follow=vx<0;
+    }
+    const a=t-start;
+    if(a>=hold+1.75){side=0;return;}
+    if(follow&&sample&&a>=hold-.2&&a<hold&&cx>-19.7&&x-cx<.55&&x-cx>-3.4&&Math.abs(z-cz)<1.5&&Math.abs(vx)<1.33)
+      hold=Math.min(latest,hold+dt);
+    // Turn into the sidestep. advanceGait still measures the distance covered.
+    const h=side*shift(a,hold),drift=side*(shift(a+.01,hold)-shift(a-.01,hold))/.02;
+    for(let i=0;i<2;i++){
+      const p=pair[i]=hallPose(i,t-delay(a));
+      if(drift){
+        const q=hallPose(i,t+.02-delay(a+.02)),speed=Math.hypot(q.x-p.x,q.z-p.z)/.02;
+        p.yaw+=Math.atan2(-Math.sin(p.yaw)*drift,speed+Math.cos(p.yaw)*drift);
+      }
+      p.z+=h;
+    }
+    return pair;
+  };
+}
+
+function mallGuest(slot,person,camera,time,phase,pair){
+  const {x,z,yaw,moving,activity}=pair?.[slot]??hallPose(slot,time);
   person.name||='正大广场 · 逛街 '+(slot+1);
   person.position.set(x,.02,z);
   person.userData.face(camera,yaw,time+phase,moving);
@@ -817,13 +898,16 @@ export function mallInterior(T, scene, block, media,materials,seated) {
     d.finish();
   }
   const install=workshop(T,scene,'玉兰花瓣吊饰');atrium(install);install.finish();
+  const passing=craftPassing();
+  let pair;
   return {
-    guest:mallGuest,
+    guest(slot,person,camera,time,phase){mallGuest(slot,person,camera,time,phase,pair);},
     kiosk:(f,x,z)=>kiosks.find(k=>k.level===f&&Math.hypot(k.x-x,k.z-z)<2.18)?.shop,
     shop,inspectExhibit:exhibit.inspect,
     update(floor,camera,time){
       levels.forEach((level,i)=>{level.visible=floor>=0 && Math.abs(i-floor)<=1;});
       install.root.visible=floor>=0;
+      pair=passing(floor,camera.position,time);
       if(floor===0&&flowers?.())flowers=null;
       services(camera,time,levels[0].visible);
       exhibit.update(camera,time,levels[0].visible);
