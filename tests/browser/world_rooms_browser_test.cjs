@@ -250,8 +250,18 @@ async function fixtures(route) {
       console.log('PASS SSH: saved aliases, selection without connection, persisted through sandbox reload');
     }
     {
+      const installed = await launch('tv');
+      await installed.frame.locator('#stage-channel-name').filter({hasText:'山河纪行'}).waitFor();
+      await installed.frame.locator('#room-remote').click();
+      await installed.frame.locator('#room-star').click();
+      await installed.frame.locator('#room-star[aria-pressed=true]').waitFor();
+      await installed.page.locator('#toolPullbar .bs-pullbar-tab').press('ArrowDown');
+      await installed.page.click('#toolRuntimeBack');
+      await installed.page.waitForURL(origin+'/world');
+      await installed.page.close();
       const {page, frame: f} = await launch('tv', true);
       await f.locator('#stage-channel-name').filter({hasText:'山河纪行'}).waitFor();
+      assert.equal(await f.locator('#room-star').getAttribute('aria-pressed'),'true','Built-in TV reuses market favorites');
       if (hls) {
         const video = f.locator('.player-tile video').first();
         await f.locator('.player-tile .tile-overlay').waitFor({state:'hidden'});

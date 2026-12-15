@@ -32,13 +32,18 @@ type builtinProgram struct {
 	// Trusted file-tree digests from earlier standalone ZIPs. A market's
 	// publication hash includes its own URL and upload token, so it cannot
 	// identify the same ZIP across different installations.
-	previous string
+	previous []string
 }
 
 var builtinPrograms = map[string]builtinProgram{
-	"radio": {builtinBase + 1, "radio", ""},
-	"vault": {builtinBase + 2, "vault-2fa", "397265f290145547b48d03ccfcf22fcdb27e1aa00d65bd051ff040f4db5e7d91"}, // 1.2.0
-	"tv":    {builtinBase + 3, "live-tv", "152d846d6dcae459df5f04d9c7604491dfb3e940f9bf3433533e59c2f2ecd193"},   // 1.2.0
+	"radio": {builtinBase + 1, "radio", nil},
+	"vault": {builtinBase + 2, "vault-2fa", []string{
+		"397265f290145547b48d03ccfcf22fcdb27e1aa00d65bd051ff040f4db5e7d91", // 1.2.0
+	}},
+	"tv": {builtinBase + 3, "live-tv", []string{
+		"152d846d6dcae459df5f04d9c7604491dfb3e940f9bf3433533e59c2f2ecd193", // 1.2.0
+		"2bc94fb4427a31a152ed921f6ab45b6d342bcc92cd0ab9effa9ecd76b2f07ffa", // 1.2.1
+	}},
 }
 
 func programDigest(files map[string]string) string {
@@ -104,7 +109,7 @@ func installedProgramDigest(member int64, root string) (string, error) {
 	return programDigest(hashes), nil
 }
 
-func ensureBuiltin(member int64, t models.InstalledTool, previous string) (int64, error) {
+func ensureBuiltin(member int64, t models.InstalledTool, previous []string) (int64, error) {
 	old, err := models.GetInstalledTool(member, t.ID)
 	var expected, instance string
 	switch {
@@ -144,7 +149,7 @@ func ensureBuiltin(member int64, t models.InstalledTool, previous string) (int64
 			if err != nil {
 				return 0, err
 			}
-			if hash == t.Hash || hash == previous {
+			if hash == t.Hash || slices.Contains(previous, hash) {
 				// Vault ciphertext is bound to this member, tool ID and data path.
 				return row.ID, nil
 			}
