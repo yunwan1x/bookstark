@@ -214,7 +214,11 @@ export function fittings(v,plan,gates){
  for(const y of levels){
   for(let z=-156;z<(y===F?end-1:-34);z+=4){
    for(const u of y===F?[-7,7]:[-11,11])k.box(u,y+.007,z,.2,.023,3.61,brass);
-   k.box(0,y+.006,z,z< -80?174:98,.018,.031,'#c3b7a8');
+   if(y===0&&(z===-96||z===-92)){
+    // End the two raised trim bars where the inset terrazzo starts.
+    k.box(0,.006,z,41.74,.018,.031,'#c3b7a8');
+    for(const b of [-1,1])k.box(b*61.5,.006,z,28.74,.018,.031,'#c3b7a8');
+   }else k.box(0,y+.006,z,z< -80?174:98,.018,.031,'#c3b7a8');
   }
   if(y!==F)for(const x of [-90,-45,0,45,90]){
    // Viewed from the curb, +x is left. Only the front lift serves 4F.

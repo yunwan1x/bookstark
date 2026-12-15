@@ -311,9 +311,33 @@ export function applyFinish(T, material, kind) {
         #include <opaque_fragment>`);
     }
     if(kind==='terminalCourt'){
-      // Crisp, antialiased grout near the camera, using the existing distance fade.
-      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
-        'diffuseColor.rgb*=1.-.33*joint;\n#include <color_fragment>');
+      // Fictional T2, 1F only. The four existing carousels are centred at
+      // (+/-34, -94), (+/-89, -94). Inlay the stone into the original floor:
+      // no second depth surface, no offset and no raised edge underfoot.
+      shader.uniforms.claimStone={value:finishMaps(T,'terrazzo').map};
+      shader.fragmentShader='uniform sampler2D claimStone;\n'+shader.fragmentShader.replace('#include <color_fragment>', `
+        diffuseColor.rgb*=1.-.33*joint;
+        vec2 chipUV=hallPoint.xz/vec2(.73,-.73);
+        vec2 chipDx=dFdx(chipUV),chipDy=dFdy(chipUV);
+        float claimZ=abs(hallPoint.z+94.);
+        if(abs(hallPoint.y)<.05&&claimZ<5.2){
+          float ax=abs(hallPoint.x);
+          vec2 q=max(vec2(min(abs(ax-34.),abs(ax-89.)),claimZ)-vec2(10.08,1.91),vec2(0.));
+          float r=length(q);
+          if(r<3.28){
+            float feather=clamp(dot(aa,q/max(.001,r)),.001,.22);
+            float cover=1.-smoothstep(3.03-feather,3.03+feather,r);
+            float pale=smoothstep(1.88-feather,1.88+feather,r);
+            float stripe=max(0.,min(feather,1.40-r)-max(-feather,1.32-r))/(2.*feather);
+            vec3 stone=mix(vec3(.22,.227,.216),vec3(.738,.665,.55),pale);
+            stone=mix(stone,vec3(1.,.70,.032),stripe);
+            vec3 chips=textureGrad(claimStone,chipUV,chipDx,chipDy).rgb;
+            diffuseColor.rgb=mix(diffuseColor.rgb,stone*chips,cover);
+            totalEmissiveRadiance*=1.-cover;
+            joint*=1.-cover;
+          }
+        }
+        #include <color_fragment>`);
       // Reflect the actual six light strips and centre light on polished stone.
       // Fade the highlight with view angle and distance, without another render pass.
       shader.vertexShader='varying vec3 hallPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',

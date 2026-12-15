@@ -1,3 +1,4 @@
+import {textureImage} from './texture-image.js';
 import {plazaTenant} from './tenants.js';
 import {toyShop} from './toy-models.js';
 import {storeLiftMarker} from './parking-garages.js';
@@ -277,6 +278,134 @@ function arcadeHeads(d){
   }
 }
 
+// Plane and contents remain behind the existing craft-shop glass.
+// These are displays for the game's fictional tenants, not mapped leases.
+function entryWindows(d,block){
+  const side=-1,z=-8.99;
+  const put=(kind,x,y,v,w,h,l,c,tilt=0,turn=0)=>d.finishBox(kind,side*(24+x),y,z+v,w,h,l,c,turn,tilt);
+  const oak=(...a)=>put('mallMillwork',...a),rim=(...a)=>put('mallSatinTrim',...a);
+  block(0,side*24.36,z,.62,3.28);
+  oak(.36,.137,0,.56,.134,3.22,'#a87751');
+  put('stone',.36,.249,0,.62,.09,3.28,ivory);
+  for(const edge of [-1,1])rim(.36,1.71,edge*1.59,.14,2.832,.086,brass);
+  rim(.36,3.175,0,.59,.098,3.28,brass);
+  put('lamp',.15,3.102,0,.055,.048,3.16,'#ffedca');
+  rim(.36,2.28,0,.05,.055,3.15,brass);
+  for(const dir of [-1,1]){
+    const v=dir*.74,linen=dir<0?'#e8d3ae':'#58867e',ink=dir<0?'#426461':'#f2daaf';
+    const fold=dir<0?'#a5825d':'#2c5353',hem=dir<0?'#d3ae82':'#42726d';
+    const cloth=(...a)=>put('fabric',...a);
+    const y=1.55+dir*.036,h=dir<0?.66:.719,lip=y+h/2;
+    cloth(.352,y,v,.139,h,.533,linen);
+    for(const a of [-1,1]){
+      // Draw in the side gusset, with a separate folded edge catching light.
+      cloth(.342,y,v+a*.292,.163,h-.013,.111,fold,a*.085);
+      cloth(.282,y,v+a*.236,.059,h-.03,.044,hem,a*.073);
+      cloth(.247,lip-.087,v+a*.162,.024,.13,.065,hem);
+    }
+    cloth(.32,lip-.022,v,.164,.061,.686,hem);
+    cloth(.309,lip+.011,v,.152,.012,.66,fold);
+    for(const dy of [.006,.04])cloth(.233,lip-dy,v,.012,.009,.665,linen);
+    cloth(.322,y-h/2+.024,v,.161,.048,.566,hem);
+    // A curved strap drapes over a small projection on the existing rod.
+    rim(.303,2.28,v,.188,.039,.052,brass);
+    function stitch(p,q,c,w,u=.243){
+      const dx=q[1]-p[1],dy=q[0]-p[0];
+      cloth(u,(p[0]+q[0])/2,v+(p[1]+q[1])/2,.021,Math.hypot(dx,dy)+.009,w,c,Math.atan2(dx,dy));
+    }
+    let p=[lip-.136,-.162];
+    for(let j=1;j<=10;j++){
+      const a=j*TAU/20,q=[lip-.136+(2.453-lip)*Math.sin(a),-.162*Math.cos(a)];
+      stitch(p,q,dir<0?'#b9885a':'#66948c',.041,.225);p=q;
+    }
+    // Small stitched landscape on each canvas front.
+    const ridge=[[y-.081,-.20],[y+.045,-.072],[y-.018,.01],[y+.068,.102],[y-.049,.205]];
+    for(let j=1;j<ridge.length;j++)stitch(ridge[j-1],ridge[j],ink,.024,.276);
+    cloth(.277,y-.128,v,.017,.018,.405,ink);
+    put('bulb',.274,y+.123,v-.055,.03,.078,.078,'#cf8349');
+    oak(.36,.532,v,.44,.476,.91,ivory);
+    for(let i=0;i<4;i++){
+      const u=v+(i-1.5)*.193;
+      oak(.36,.892,u,.13,.244,.154,[jade,'#a35b48',ivory,'#31526e'][i]);
+      rim(.29,.918,u,.01,.053,.082,brass);
+    }
+  }
+}
+
+
+// Only three loose bunches from the existing flower-shop atlas bay. Their
+// irregular crowns turn in depth; the counter, glass and shop stay separate.
+function flowerWindow(T,d,block,materials){
+  const z=-8.99, part=(k,x,y,v,w,h,l,c)=>d.finishBox(k,24+x,y,z+v,w,h,l,c);
+  block(0,24.36,z,.62,3.28);
+  part('mallMillwork',.36,.137,0,.56,.134,3.22,'#527567');
+  part('stone',.36,.249,0,.62,.09,3.28,ivory);
+  for(const a of [-1,1])part('mallSatinTrim',.36,1.71,a*1.59,.14,2.832,.086,brass);
+  part('mallSatinTrim',.36,3.175,0,.59,.098,3.28,brass);
+  part('lamp',.15,3.102,0,.055,.048,3.16,'#ffedca');
+  part('fabric',.628,1.42,0,.04,2.252,3.09,'#32554b');
+
+  const xyz=[],uv=[],tint=[],idx=[];
+  // Repack only the three crowns into 176 x 144, not a second storefront atlas.
+  const cells=[[920,178,102,72,0,0],[1188,112,70,54,104,0],[1190,205,120,68,18,76]];
+  // UV coordinates are pixels on the 1344 x 896 original, not whole-shop art.
+  function bunch(id,v,x,h,cu,cv,s,base,outline){
+    const [left,top,,,dx,dy]=cells[id];
+    const y=.294+h;
+    part('mallMillwork',.335,.294+h/2,v,.51,h,.62,'#d7b994');
+    d.round(24+x,y+.174,z+v,.331,.348,.331,'#adb3a9');
+    d.round(24+x,y+.351,z+v,.354,.034,.354,'#d9d5c6');
+    const n=outline.length/2, start=xyz.length/3;
+    function point(u,w,r){
+      xyz.push(24+x-.178+.269*r*r, y+.341+(base-w)*s, z+v+(u-cu)*s);
+      uv.push((u-left+dx)/176,1-(w-top+dy)/144);
+      const k=.91-r*r*.27+(cv-w)*s*.48;
+      tint.push(k,k,k*.98);
+    }
+    point(cu,cv,0);
+    for(const r of [.64,1])for(let i=0;i<n;i++){
+      point(cu+(outline[i*2]-cu)*r,cv+(outline[i*2+1]-cv)*r,r);
+    }
+    for(let i=0;i<n;i++){
+      const a=start+i+1,b=start+(i+1)%n+1;
+      idx.push(start,b,a,a,b,b+n,a,b+n,a+n);
+    }
+  }
+  bunch(0,-.873,.292,.561,970,215,.0089,245,
+    [925,207,931,197,941,197,954,186,967,191,977,184,992,186,998,193,1008,192,1018,202,1012,217,1001,223,1002,235,986,236,978,245,967,242,957,246,948,236,935,238,940,221,927,217]);
+  bunch(1,.148,.381,1.016,1221,139,.0128,158,
+    [1193,145,1196,139,1204,138,1206,128,1214,124,1222,123,1229,118,1237,121,1235,129,1246,131,1251,142,1244,150,1234,148,1228,155,1216,159,1206,154,1196,153]);
+  bunch(2,.997,.256,.779,1251,236,.00765,267,
+    [1195,232,1202,225,1211,225,1218,216,1225,213,1231,217,1239,210,1251,213,1258,210,1265,214,1277,213,1282,218,1293,220,1297,228,1303,229,1301,238,1305,246,1300,253,1288,250,1285,260,1273,258,1264,267,1245,266,1230,258,1217,261,1211,248,1203,245]);
+
+  // Borrow this world's street image. Don't take over its callbacks or wait
+  // for other shops; a failed source gets at most one local retry on 1F.
+  const url=new URL('./assets/shop-windows.webp',import.meta.url).href;
+  let failed,retry;
+  return ()=>{
+    let photo=materials?.shopWindowPhoto;
+    if(!photo?.complete||photo.src!==url||photo.currentSrc&&photo.currentSrc!==url)return false;
+    if(!photo.naturalWidth){
+      if(!retry){failed=photo;retry=textureImage();retry.src=url;}
+      if(failed!==photo)return false;
+      photo=retry;
+      if(!photo.complete)return false;
+    }
+    if(photo.naturalWidth!==1344||photo.naturalHeight!==896)return false;
+    const cell=document.createElement('canvas');cell.width=176;cell.height=144;
+    const ctx=cell.getContext('2d');
+    for(const [u,v,w,h,x,y] of cells)ctx.drawImage(photo,u,v,w,h,x,y,w,h);
+    const map=new T.CanvasTexture(cell);map.colorSpace=T.SRGBColorSpace;
+    const geo=new T.BufferGeometry();
+    for(const [name,data] of [['position',xyz],['uv',uv],['color',tint]])
+      geo.setAttribute(name,new T.Float32BufferAttribute(data,name==='uv'?2:3));
+    geo.setIndex(idx);
+    const bunches=new T.Mesh(geo,new T.MeshBasicMaterial({map,vertexColors:true,toneMapped:false}));
+    bunches.name='清露花店 · 窗内花簇';d.root.add(bunches);
+    return true;
+  };
+}
+
 function atriumStalls(d, block) {
   for (const side of [-1, 1]) {
     const x=side*11.3, z=-25.8, cafe=side<0, paint=cafe?'#54695b':'#946e6b';
@@ -325,7 +454,8 @@ function atriumStalls(d, block) {
 const hallPair=b=>[
   [0,-29.6,-4.35-b],[13,-14.8,-4.76-b],[23,-3.76+b,-5.04-b],
   [27,-3.93+b,-8-b,b?-.68:2.46,'等同伴'],[29+b,-3.93+b,-8-b],
-  [38,-13.3,-9.82-b],[46,-22.21-b*.61,-8.35-b,-Math.PI/2,'看海报'],
+  [38,-13.3,-9.82-b],[46,-22.21-b*.61,-8.35-b,-Math.PI/2,'看帆布袋'],
+  [48.66,-22.21-b*.61,-8.35-b,b ? .548:-2.594,'和同伴聊几句'],
   [51+b*.14,-22.21-b*.61,-8.35-b],[54.4,-22.43-b*.9,-5.13-b*.80],[60,-29.6,-4.35-b],
 ];
 const windowPair=b=>[
@@ -334,11 +464,12 @@ const windowPair=b=>[
   [21,22.80+b*.1,-28.76-b,Math.PI/2,'看橱窗'],[26-b*.12,22.80+b*.1,-28.76-b],
   [32,21.96+b*1.02,-34.69-b*.38],[39,22.21+b*.28,-27.36-b],
   [48,21.41+b*.23,-17.56-b],[53,21.48+b*.12,-11.71-b],
-  [56,21.94+b,-8.46-b*.58,Math.PI/2,'看海报'],[58,21.94+b,-8.46-b*.58],[62,21.32+b*.36,-13.38-b],
+  [56,21.94+b,-8.46-b*.58,Math.PI/2,'看橱窗'],
+  [57.12,21.94+b,-8.46-b*.58,b?-1.045:2.096,'和同伴聊几句'],[58,21.94+b,-8.46-b*.58],[62,21.32+b*.36,-13.38-b],
 ];
 const hallVisits=[
   [14,hallPair(0)],[14.19,hallPair(.94)],
-  [9,windowPair(0)],[9.16,windowPair(.99)],
+  [22.6,windowPair(0)],[22.76,windowPair(.99)],
   [16,[
     [0,-21.63,-12.49],[5,-21.29,-17.82],[9,-22.83,-21.2,-Math.PI/2,'看橱窗'],[13,-22.83,-21.2],
     [17,-22.64,-25.04],[21,-26.68,-24.56,-1.14,'进店浏览'],[26,-26.68,-24.56],
@@ -594,12 +725,12 @@ function parkedKarts(d){
 
 export function mallInterior(T, scene, block, media,materials,seated) {
   const levels=[],kiosks=[];
-  let services,exhibit,shop;
+  let services,exhibit,shop,flowers;
   for(let level=0;level<6;level++){
     const d=workshop(T,scene,'正大室内 · '+department[level][0],level*5.8);
     if(level===3)parkedKarts(d);
     levels.push(d.root);if(level===0){storeLiftMarker(T,materials,d.root,3.5,-5.9);block(0,3.5,-5.9,1,.17); }
-    for(const side of [-1,1]){
+    if(level>0)for(const side of [-1,1]){
       const x=side*23.75,z=level<2?-9.4:-17.4;
       d.box(x,2.01,z,.09,2.10,1.46,'#6a685e');
       media.indoor(d.root,x-side*.062,2.01,z,-side*Math.PI/2,1.35,1.99,[2,7,28,42,3,35][level],.78);
@@ -680,6 +811,8 @@ export function mallInterior(T, scene, block, media,materials,seated) {
       jewelWindow(d,block);
       hungGuide(d,-19,3.25,-20.1,4.8,5.8-.39);
       arcadeHeads(d);
+      entryWindows(d,block);
+      flowers=flowerWindow(T,d,block,materials);
     }
     d.finish();
   }
@@ -691,6 +824,7 @@ export function mallInterior(T, scene, block, media,materials,seated) {
     update(floor,camera,time){
       levels.forEach((level,i)=>{level.visible=floor>=0 && Math.abs(i-floor)<=1;});
       install.root.visible=floor>=0;
+      if(floor===0&&flowers?.())flowers=null;
       services(camera,time,levels[0].visible);
       exhibit.update(camera,time,levels[0].visible);
     },

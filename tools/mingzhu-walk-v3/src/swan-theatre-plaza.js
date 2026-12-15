@@ -106,6 +106,22 @@ function drawEntrance(ctx,root,k,ground,entry,lights,emitters){
     emitters.push({x,z,y:ground(x,z)+landing+3.49,kind:'path',halo:false});
   }
 
+  // Public silhouette only: lip and recessed joint of the upper terrace.
+  // Fit to the existing 11.4 m flight; no second-floor access or new walk plane.
+  const trim=(u,y,v,...shape)=>{
+    const [x,z]=at(u,v);k.finishBox(metal,x,landing+y,z,...shape,yaw);
+  };
+  trim(0,4.12,.73,11.4,.23,1.52,'#9ea7ab');
+  trim(0,4.255,.74,11.35,.06,1.46,'#49525b');
+  trim(0,4.31,.76,11.44,.064,1.57,'#e0e4e4');
+  for(const side of [-1,1]){
+    trim(side*4.65,3.82,.87,.23,.396,.32,steel);
+    trim(side*5.55,5.26,.69,.057,.06,1.41,'#b7c2c8');
+  }
+  for(let i=-5;i<=5;i++)trim(i*1.11,4.80,1.407,.052,.962,.052,steel);
+  for(const y of [4.55,4.79,5.03])trim(0,y,1.442,11.13,.032,.035,'#a3afb6');
+  trim(0,5.26,1.41,11.18,.067,.074,'#c5cece');
+
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=100;
   const g=canvas.getContext('2d');g.textAlign='center';g.textBaseline='middle';
   g.font='900 80px "Noto Sans CJK SC",sans-serif';

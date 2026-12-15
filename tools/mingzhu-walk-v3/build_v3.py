@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.110"
+VERSION = "3.138.120"
 
 
 def replace_once(content, before, after):
@@ -453,6 +453,12 @@ function __mzRenewLegacyTrees(){
         let w=new I(S,earth);w.name='主城区 · 地表';A4(w.material)''')
     game = replace_once(game, 'let E=await y$e(S);A4(E.material)',
         "let E=await y$e(S);E.name='主城区 · 草地分布';groundFinish(E.material,'turf');A4(E.material)")
+    # Mingzhu fountain NE walk: fit one narrow lawn seam between the two
+    # diagonal approaches. Use the measured game edge, not a new collider.
+    game = replace_once(game, 'for(let[e,...t]of Y0.woods)', '''{
+      const p=(s,d)=>V0(R0+s,-(30.02647+.02931*s+d));
+      X(H0([p(-68,1.50),p(-32.7,1.50),p(-32.7,2.55),p(-68,2.55)]),.085,.085,f.lawn,`central-lawn`,[],0,!0);
+    }for(let[e,...t]of Y0.woods)''')
     game = replace_once(game, 'function Tbt(e,t,n){',
         '''function Tbt(e,t,n){
         const ground=taggedGround(e);

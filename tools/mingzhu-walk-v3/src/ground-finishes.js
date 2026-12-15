@@ -134,6 +134,12 @@ export function applyGroundFinish(shader,material){
       vec2 canalAxis=vec2(.764775345,.644297037);
       float alongPool=dot(offsetPool,canalAxis);
       float sidePool=dot(offsetPool,vec2(-canalAxis.y,canalAxis.x));
+      // NE long walk: a warm inner course at the existing lawn edge.
+      // Leave the outer promenade pale and feather into both junctions.
+      float innerLane=.75-abs(sidePool+30.77647+.02931*alongPool);
+      float laneEnd=21.725-abs(alongPool+50.375);
+      float blush=smoothstep(0.,.04+groundSpan,innerLane)*smoothstep(0.,1.1+groundSpan,laneEnd);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(1.09,.82,.91),blush*groundPatches);
       float radiusPool=length(offsetPool);
       float edgePool=min(radiusPool-14.86,18.90-radiusPool);
       if(alongPool<0.)edgePool=min(edgePool,abs(sidePool)-2.95);

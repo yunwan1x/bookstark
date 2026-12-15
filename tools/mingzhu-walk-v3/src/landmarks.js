@@ -8,11 +8,43 @@ import {gardenDetails} from './chess-garden.js';
 import {gateResidents} from './gate-residents.js';
 import {parcelLockers} from './parcel-lockers.js';
 import {samsWorksite} from './sams-worksite.js';
+import {cityFinish} from './city-surfaces.js';
 import {landmarkKit,printBoard} from './landmark-kit.js';
 
 import {activitySites} from './block-activities.js';
 import {dailySites} from './daily-life.js';
 import {matchSite,southRain} from './neighborhood-scenes.js';
+
+// 展示水院的自然置石、低植作风格参照；轮廓按现有岛面合成，不是实测驳岸。
+function anlanStoneEdge(T,k,m,x,y,z){
+  // One chipped shoulder and an uneven crown; keep the wet toe below the waterline.
+  const rock=new T.BufferGeometry(),pos=[],tint=[],faces=[];
+  for(const [u,v,h] of [[-.5,-.28,.84],[-.42,.42,.97],[.23,.5,.93],[.5,.24,.76],[.43,-.42,.91],[-.16,-.5,1]]){
+    for(const [r,t,c] of [[.9,0,.31],[1,h*.61,.84],[.75,h,1]]){
+      pos.push(u*r+.09*t,t,v*r-.035*t);
+      tint.push(c,c,c);
+    }
+  }
+  for(let i=0;i<18;i+=3){
+    const j=(i+3)%18;
+    for(let a=i,b=j;a<i+2;a++,b++)faces.push(a,b,b+1,a,b+1,a+1);
+    if(i>=3&&i<15)faces.push(2,i+2,j+2);
+  }
+  rock.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  rock.setAttribute('color',new T.Float32BufferAttribute(tint,3));
+  rock.setIndex(faces);rock.computeVertexNormals();
+  const stone=cityFinish(m.paint.clone(),'granite');
+  stone.vertexColors=stone.flatShading=true;
+  for(const [u,v,w,h,d,yaw,c] of [
+    [-1.08,-1.03,.94,.5,.93,.13,0x756e63],[-1.15,-.39,.72,.31,.89,2.92,0x635f5a],
+    [-1.02,.38,.53,.17,1.22,.14,0x878074],[-1.13,1,.81,.29,.91,-.21,0x686763],
+    [-.28,-1.04,1.13,.22,.62,.17,0x6f7068],[.7,-1.08,1.51,.28,.74,3.03,0x797166],
+    [1.07,-.21,.68,.25,1.44,-.18,0x625e54],[1.03,.94,.85,.37,1.08,.2,0x746e64],
+    [.29,1.16,1.17,.47,.76,2.71,0x7f786c],[-.47,1.08,.91,.23,.67,.27,0x605f5c]
+  ])k.part(rock,stone,x+u,y+.055,z+v,w,h,d,c,yaw);
+  for(const [u,v,h] of [[-.59,-.67,.59],[-.82,-.13,.37],[-.62,.48,.22],[-.58,.72,.39],[.44,.61,.49],[.67,.35,.34],[.73,-.4,.24],[.4,-.74,.46],[-.16,-.68,.33]])
+    k.leaves(x+u,y+.12+h/2,z+v,h*1.36,h,v*3);
+}
 
 // Public display area only. Follow the base game's west screen and fixed
 // roof datum, not the hillside. This decorative pass does not place a gate,
@@ -58,6 +90,7 @@ function anlanPorchFinish(T,materials,scene,ground){
   }
   for(let i=-2;i<=2;i++)for(let j=-9;j<=9;j++)if((i+j)%2===0)
     k.box(i*.88,5.218,j*.88,.088,.026,.088,'#ffdfac',Math.PI/4);
+  anlanStoneEdge(T,k,materials,865.525-root.position.x,ground(865.525,77.175)-root.position.y,77.175-root.position.z);
   k.finish();scene.add(root);return root;
 }
 

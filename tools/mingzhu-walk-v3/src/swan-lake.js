@@ -92,6 +92,43 @@ function paintShore(T,parent,ground,kind,rings,offset,material=shoreMaterial(T,k
   const surface=new T.Mesh(geometry,material);surface.name='天鹅湖 · '+kind;surface.receiveShadow=true;parent.add(surface);
   return surface;
 }
+// North civic lawn, seen in LA Design's paired views of the square. Fit just
+// the dry paving between ways 776469726 and 991382697, not the lower decks.
+// Keep the original shore batch; the dark radial courses replace stone, not decals.
+function civicApron(T,surface,ground){
+  const {geometry,material}=surface;
+  const xyz=[...geometry.attributes.position.array],uv=[...geometry.attributes.uv.array];
+  const tones=Array(xyz.length).fill(1),indices=[...geometry.index.array];
+  let last=[-33.28,-4043.75,-33.15,-4040.35];
+  function panel(next,tint=1){
+    const n=xyz.length/3;
+    for(const [x,z,u,v] of [last,next])for(const [a,b] of [[x,z],[u,v]]){
+      xyz.push(a,ground(a,b)+.091,b);uv.push(a/2.8,b/2.8);tones.push(tint,tint,tint);
+    }
+    indices.push(n,n+1,n+2,n+1,n+3,n+2);
+    last=next;
+  }
+  panel([-26.99,-4043.99,-26.85,-4040.60]);
+  panel([-20.34,-4042.84,-21.41,-4039.62]);
+  panel([-15.73,-4039.79,-17.79,-4037.08]);
+  const spoke=a=>[16.6,20.1].flatMap(r=>[3.18+r*Math.sin(a),-4042.97+r*Math.cos(a)]);
+  panel(spoke(-1.08));
+  for(let i=-3;i<=2;i++){
+    const a=.065+i*.275;
+    panel(spoke(a-.1375));
+    panel(spoke(a-.006));
+    panel(spoke(a+.006),.37);
+  }
+  panel(spoke(.78));
+  panel([21.51,-4033.45,22.14,-4030.11]);
+  panel([25.83,-4033.10,25.24,-4030.06]);
+  panel([30.78,-4031.63,30.09,-4029.13]);
+  geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(tones,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();material.vertexColors=true;
+}
+
 function glassTexture(T){
   const size=256,canvas=document.createElement('canvas');canvas.width=canvas.height=size;
   const g=canvas.getContext('2d');let seed=18;
@@ -365,7 +402,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   mapFill('footway',boardwalk,[]);
   const northBank=map.outer.slice(234,270).map(([x,z])=>[x,z-1.65]);
   const promenadePaving=plankRing(northBank,()=>-4.8);
-  paintShore(T,root,ground,'stone',[promenadePaving],.091);
+  civicApron(T,paintShore(T,root,ground,'stone',[promenadePaving],.091),ground);
   paintShore(T,root,ground,'grass',[plankRing(northBank,()=>-24)],.034,meadow);
   mapFill('footway',promenadePaving,[]);
   const sandSteps=[[-213,-3326],[-116,-3324],[38,-3330],[160,-3324],[260,-3321]];
