@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 PREVIOUS = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.158"
+VERSION = "3.138.163"
 
 
 def replace_once(content, before, after):
@@ -87,7 +87,7 @@ def install_view_controls(game):
     game = replace_once(game, "__mzPtr=null,", "")
     game = replace_once(game, "__mzCamPitch=pitch,l9=0", "__mzCamPitch=Q=pitch,l9=0")
     game = replace_span(game, "  if(!e.repeat&&e.code===`KeyR`", "}),addEventListener(`keyup`", "")
-    game = replace_once(game, "if(__mzDriveMap?.open||", "if(H('metro-board').open||H('view-guide').open||__mzLook.planOpen||__mzDriveMap?.open||")
+    game = replace_once(game, "if(__mzDriveMap?.open||", "if(__mzLook.marketFrame(Math.min(.05,Math.max(0,(e-vxt)/1e3)))){vxt=e;requestAnimationFrame(q9);return;}\n  if(H('metro-board').open||H('view-guide').open||__mzLook.planOpen||__mzDriveMap?.open||")
     game = replace_once(game, "__mzU.time.value=n;__mzSyncCamBtn();",
                         "__mzU.time.value=n;__mzSyncCamBtn();__mzLook.frame(t);")
     game = replace_span(game, "    let yawKey=Number(m9", "    let strafe=m9.axis", "")
@@ -3218,7 +3218,7 @@ from the same stylized 3D meshes and share one lightweight texture.
 """, encoding="utf-8")
     for name in ("models", "chapel", "characters", "cartoon-mesh", "cartoon-faces", "cartoon-population", "trees", "traffic-flow", "texture-image", "commercial", "fleet-art", "vehicle-markings", "atmosphere", "district", "journal", "rain", "touch", "retail", "interior-finishes", "indoor-activities", "sams-north-plaza", "sams-tiandu-sign", "warehouse-shopping", "swan-lake", "swan-shore-life", "swan-theatre-plaza", "swan-mobility", "swan-streets", "swan-traffic", "city-surfaces", "transit-frontage",
                  "ground-finishes", "venue-walk", "venue-cues", "hefei-theatre", "theatre-foyer", "broadcast-centre", "aquarium-room", "aquarium-fauna", "aquatics-room", "runyuan-study", "olympic-stadium", "stadium-approach", "hechai-walk", "hechai-exhibitions",
-                 "culture-park", "museum-collection", "museum-models", "museum-interiors", "museum-room", "anlan-preview",
+                 "culture-park", "museum-collection", "museum-models", "museum-interiors", "museum-room", "anlan-preview", "market-simulation",
                  "feicui-lake", "feicui-terrain", "feicui-streets", "player-bike",
                  "qingyuan-campus", "qingyuan-terrain", "campus-track",
                  "qingyuan-transit", "bus-journey", "regional-fares",

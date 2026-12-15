@@ -1,4 +1,5 @@
 import { installAnlanPreview } from './anlan-preview.js';
+import { installMarketSimulation } from './market-simulation.js';
 // Shared input for the world canvas only. The joystick, map and TV own their
 // own pointers. Offset angles are temporary and never feed the walking basis.
 let __mzTurning=false;
@@ -64,8 +65,8 @@ const __mzLook=(()=>{
   __mzWalkYaw=__mzTaxi.aboard?__mzTaxiLook:__mzBus.aboard?__mzBusLook:c9;
   __mzCamYaw=c9;__mzCamPitch=Q;
  }
- let plan;
- const planKeys=new Set();
+ let plan,marketSimulation;
+ const planKeys=new Set(),marketKeys=new Set();
  function mountPlan(){
   if(!h9||!__mzLandmarks?.createAnlanPlan)return;
   const toggle=H('menu-toggle');
@@ -85,7 +86,36 @@ const __mzLook=(()=>{
   window.addEventListener('keyup',e=>planKeys.delete(e.code),true);
   window.addEventListener('blur',()=>planKeys.clear());
  }
+ function mountMarket(){
+  if(!h9||!__mzNeighborhoods?.materials||!__mzDispatch)return;
+  const toggle=H('menu-toggle');
+  marketSimulation=installMarketSimulation({
+   T:__mzTHREE,renderer:v7,materials:()=>__mzNeighborhoods.materials,anchor:H('siteMap'),
+   before(){
+    if(!h9||!H('menu-dock').classList.contains('open')||document.querySelector('dialog[open]'))return false;
+    const p=__mzDispatchPlayer(),race=__mzDispatch.raceSnapshot().phase;
+    if(!p.outside||p.driving||p.cycling||p.overview||p.photo||__mzAuto?.active||
+       __mzLeg||__mzLiftRide||__mzDispatch.active||['countdown','running'].includes(race)||__mzLandmarks.inside){
+     __mzGame.showToast('请先回到户外并结束当前行程，再打开室内模拟');return false;
+    }
+    // Keep the exterior look offsets; only release active input capture.
+    if(locked())document.exitPointerLock();
+    m9.clear();__mzCloseDock('menu');return true;
+   },
+   after(){m9.clear();toggle.focus({preventScroll:true});},
+   notify:text=>__mzGame.showToast(text),
+   cameraLook:(dx,dy)=>[dx*settings.speed/100,dy*settings.speed/100*(settings.invert?-1:1)],
+  });
+  toggle.removeEventListener('click',mountMarket);
+  window.addEventListener('keyup',e=>{
+   const held=marketKeys.delete(e.code);
+   if(marketSimulation.open){e.stopImmediatePropagation();marketSimulation.key(e);}
+   else if(held)e.stopImmediatePropagation();
+  },true);
+  window.addEventListener('blur',()=>marketKeys.clear());
+ }
  H('menu-toggle').addEventListener('click',mountPlan);
+ H('menu-toggle').addEventListener('click',mountMarket);
  function help(){
   if(guide.open||document.querySelector('dialog[open]'))return;
   unlock();m9.clear();
@@ -101,13 +131,18 @@ const __mzLook=(()=>{
  glance.onclick=()=>hold(!pinned);
  const ownsKeys=e=>e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,select,textarea,[contenteditable=true]');
  window.addEventListener('keydown',e=>{
+  if(marketSimulation?.open){
+   e.stopImmediatePropagation();
+   if(e.key!=='Tab')marketKeys.add(e.code);
+   marketSimulation.key(e);return;
+  }
   if(plan?.open){
    e.stopImmediatePropagation();
    planKeys.add(e.code);
    if(e.key==='Escape'){e.preventDefault();plan.close();}
    return;
   }
-  if(e.repeat&&planKeys.has(e.code)){e.preventDefault();e.stopImmediatePropagation();return;}
+  if(e.repeat&&(planKeys.has(e.code)||marketKeys.has(e.code))){e.preventDefault();e.stopImmediatePropagation();return;}
   if(!h9||ownsKeys(e))return;
   if(guide.open)return;
   if(locked()&&e.code==='Escape'){
@@ -259,7 +294,10 @@ const __mzLook=(()=>{
   if(S9?.transportView)S9.transportView.zoom=zoom;
   if(S9?.flightCamera)S9.flightCamera.zoom=zoom;
  }
- return {frame,center,release,orbit,help,get planOpen(){return !!plan?.open;},get zoom(){return zoom;},get pan(){return pan;},get nod(){return nod;},
+ return {frame,center,release,orbit,help,marketFrame(dt){
+   if(!marketSimulation?.open)return false;
+   marketSimulation.frame(dt);return true;
+  },get planOpen(){return !!plan?.open;},get zoom(){return zoom;},get pan(){return pan;},get nod(){return nod;},
   get free(){return right||pinned||!!pan||!!nod;},
   get follow(){return settings.return&&!mouse&&!fingers.size&&!right;},
   get pitch(){return It.clamp(Q+nod,-MAX,MAX);}};
