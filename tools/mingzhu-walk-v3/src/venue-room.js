@@ -11,6 +11,7 @@ import {campaignForShop,adUV} from './ad-art.js';
 import {landmarkKit,printBoard} from './landmark-kit.js';
 import {interiorContact,interiorFinish,interiorLight,shopFloorFinish} from './interior-finishes.js';
 import {entryFixtures,entryFrame,entryLayout} from './shop-layout.js';
+import {venueScene,venueWalker,venueMap} from './venue-walk.js';
 
 // Public entrances in the game's street network. Interiors are playable interpretations of each venue.
 export const venues=[
@@ -275,7 +276,118 @@ function dressCafe(k,shop,{wall,wood,steel,lamp,illustrate,glass}){
  }
 }
 
+// Independent game sample, not a surveyed entrance, store or floor plan.
+// The outdoor visit does not change the existing Times Street exterior.
+function timesStreetSampleRoom(T,materials,entry){
+ const v=venueScene(T,materials,entry,0xadb9bd),k=v.kit(),B=k.box;
+ const shades={wall:'#e0d8c9',warm:'#aa7656',dark:'#303d40',accent:'#486b61',trim:'#9b7e59',light:'#fff2db'};
+ const finishes={
+  floor:interiorFinish(T,'terrazzo'),wood:interiorFinish(T,'cabinetOak'),
+  lamp:interiorLight(T)
+ };
+ const zones=[
+  [-3.4,1.7,3.4,6.3,'#82655a','门厅'],
+  [-2.05,-6,2.05,1.7,'#596e68','休息廊'],
+  [2.05,-6,7,-1.6,'#8a7460','样板小店']
+ ];
+ const solids=[],wallHeight=3.18,thickness=.16,body=.42;
+ const volume=(x,y,z,w,h,d,color,material=null)=>{
+  (material?(...a)=>k.finishBox(material,...a):B)(x,y,z,w,h,d,color);
+  solids.push([x-w/2,z-d/2,x+w/2,z+d/2]);
+ };
+ const wall=(x0,z0,x1,z1)=>volume((x0+x1)/2,wallHeight/2,(z0+z1)/2,Math.abs(x0-x1)||thickness,wallHeight,Math.abs(z0-z1)||thickness,shades.wall);
+ // The same dimensions define the visible walls and blockers; the two door
+ // gaps are openings, not F targets. Thick door jambs are outside those gaps.
+ for(const [x,z,X,Z] of [
+  [-3.4,1.7,-3.4,6.3],[3.4,1.7,3.4,6.3],[-3.4,6.3,3.4,6.3],
+  [-3.4,1.7,-1,1.7],[1,1.7,3.4,1.7],[-2.05,-6,-2.05,1.7],
+  [-2.05,-6,7,-6],[2.05,-6,2.05,-4.85],[2.05,-2.90,2.05,1.7],
+  [2.05,-1.6,7,-1.6],[7,-6,7,-1.6]
+ ])wall(x,z,X,Z);
+ for(const [x,z,X,Z] of zones){
+  k.finishBox(finishes.floor,(x+X)/2,-.101,(z+Z)/2,X-x,.20,Z-z,'#c8c1b4');
+  B((x+X)/2,wallHeight+.105,(z+Z)/2,X-x,.22,Z-z,'#e8dfcf');
+ }
+ // Thin trim and light: all batched with the common meshes and atlas.
+ for(const x of [-1.02,1.02])B(x,1.5,1.7,.07,3,.21,shades.trim);
+ B(0,2.98,1.7,2.12,.17,.21,shades.trim);
+ for(const z of [-4.88,-2.87])B(2.05,1.5,z,.21,3,.06,shades.trim);
+ B(2.05,2.98,-3.875,.21,.17,2.08,shades.trim);
+ for(const z of [5.1,2.35,.60,-2.25,-4.94]){
+  const w=z>1.7?3.22:2.07;
+  B(0,3.097,z,w+.10,.13,.13,'#767670');
+  k.finishBox(finishes.lamp,0,3.024,z,w,.032,.07,shades.light);
+ }
+ for(const x of [3.25,4.82,6.40])k.finishBox(finishes.lamp,x,3.065,-3.8,.066,.052,3.4,shades.light);
+ // Door panels represent this sample's return only, not a façade aperture.
+ for(const x of [-.515,.515]){
+  B(x,1.15,6.21,1.01,2.30,.065,shades.dark);
+  B(x,1.40,6.167,.82,1.47,.026,'#9cb5b6');
+  B(x,1.02,6.144,.48,.046,.038,shades.trim);
+ }
+ B(0,2.35,6.20,2.25,.095,.13,shades.trim);
+ // Slatted warm joinery, seats and low shelf stock, with clear walking lanes.
+ volume(-2.57,.43,3.88,1.23,.86,.68,shades.warm,finishes.wood);
+ B(-2.57,.886,3.88,1.27,.052,.72,'#ded0b9');
+ k.bench(-1.62,-2.65,1.63,Math.PI/2);
+ solids.push([-1.94,-3.49,-1.28,-1.81]);
+ B(.01,.011,-1.16,.094,.017,4.46,shades.accent);
+ volume(6.45,.52,-2.48,.64,1.04,1.34,'#ac7f60',finishes.wood);
+ B(6.45,1.065,-2.48,.70,.06,1.39,'#e2d2b5');
+ volume(4.54,1.15,-5.68,3.63,2.30,.48,'#bd946e',finishes.wood);
+ for(const y of [.65,1.15,1.65,2.16]){
+  B(4.54,y,-5.40,3.65,.061,.31,'#c39b73');
+  if(y===2.16)continue;
+  for(const [i,x] of [3.19,3.65,4.1,4.56,5.0,5.48,5.92].entries()){
+   const h=[.21,.16,.25,.18][(i+Math.round(y*10))%4];
+   B(x,y+.031+h/2,-5.386,.24,h,.20,['#c09a68','#78938c','#d2c4ac','#8c5d51'][i%4]);
+  }
+ }
+ solids.push([2.71,-5.56,6.37,-5.24]);
+ v.board(k,0,2.72,6.198,2.39,.57,'返回南侧前场','从进入时的位置返回','游戏模拟 · 出口',shades.dark,Math.PI);
+ v.board(k,0,2.75,1.812,1.81,.44,'前方休息廊','沿廊直行 · 右侧是样板小店','模拟室内',shades.accent);
+ v.board(k,1.921,2.72,-3.88,1.84,.42,'样板小店','此处不对应现实商户','模拟室内',shades.dark,-Math.PI/2);
+ v.board(k,4.57,2.64,-5.896,2.5,.54,'生活选物','虚构陈列 · 不对应实店','游戏模拟',shades.dark);
+ v.finish();
+ const contains=(x,z,r)=>x>=r[0]&&x<=r[2]&&z>=r[1]&&z<=r[3];
+ const floorAt=(x,z)=>{
+  for(const dx of [-body,body])for(const dz of [-body,body])
+   if(!zones.some(r=>contains(x+dx,z+dz,r)))return null;
+  return solids.some(([a,b,c,d])=>x>a-body&&x<c+body&&z>b-body&&z<d+body)?null:0;
+ };
+ const walker=venueWalker(v,[0,4.78,Math.PI,0,-.043],floorAt);
+ const exit=()=>Math.abs(walker.p.x)<.85&&walker.p.z>5.26;
+ const sample=()=>Math.hypot(walker.p.x-4.55,walker.p.z+4.51)<.87;
+ let offered=false;
+ const map=()=>zones.find(r=>contains(walker.p.x,walker.p.z,r))?.[5]??'连通步廊';
+ return {
+  visit:entry, soundRoom:'hall',
+  get mode(){return '时代天街 · 模拟室内 · '+map();},
+  get detail(){return '场景为游戏模拟 · 回门厅，从原位置返回南侧前场';},
+  get position(){return walker.position;},
+  get prompt(){return exit()?(offered?'从入口旁安全返回':'返回南侧前场'):sample()?'查看模拟样品':'';},
+  orbit(...args){walker.orbit(...args);},
+  use(toast){
+   if(exit()){
+    const result=entry.tryExit(offered);
+    offered=result==='offer';
+    if(result==='exact')return false;
+    if(result==='nearby'){toast('已从入口旁返回','原落点被挡，仍在同一处南前场铺地。');return true;}
+    if(offered)toast('原返回点被挡住','再按一次返回键，可从同一入口旁的安全铺地返回。');
+    else toast('前场暂无安全落点','可在门厅等待，也可从地点菜单重新选择南侧前场。');
+    return true;
+   }
+   if(sample())toast('生活选物 · 模拟样品','室内和货品为虚构，不对应真实店铺。');
+   return true;
+  },
+  frame(renderer,aspect,keys,dt){walker.step(keys,dt);if(offered&&!exit())offered=false;walker.look(renderer,aspect,dt);},
+  drawMap(g){venueMap(g,walker.p,zones,[-3.4,-6,7,6.3],'模拟室内 · 三个空间',[[0,5.74,'#ffcf7e']]);},
+  dispose(){v.dispose();}
+ };
+}
+
 export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
+ if(entry.kind==='timesStreetSample')return timesStreetSampleRoom(T,materials,entry);
  const {kind,name,title,subtitle,theme}=entry,shop=!!entry.shop,okk=kind==='okk';
  const seed=entry.seed||0,menu=entry.shop?.themeId;
  const kitchen=foodAccess&&restaurantMenu(menu)?mealService({

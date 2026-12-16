@@ -187,6 +187,82 @@ function __mzDoorClear(x,z,level){
   return !__mzSiteBlocked(x,z,level,false,walkingBody,0)&&Math.abs(Il(x,z,level)-level)<.58&&
     !__mzBodyHit(x,z,level,0,walkingBody);
 }
+// A virtual threshold on existing paving, not an opening in the real-site
+// shell or a place-finder destination. Keep it out of all street/road indexes.
+const __mzTimesSample=Object.freeze({
+  x:477.18,z:211.2,level:0,angle:Math.atan2(20.68,-9.8),key:'visit-timesStreetSample',
+  kind:'timesStreetSample',name:'时代天街·模拟入口',simulated:true
+});
+let __mzTimesSampleMark, __mzTimesSampleSiteClear;
+function __mzTimesSampleClear(){
+  if(__mzTimesSampleSiteClear!==undefined)return __mzTimesSampleSiteClear;
+  const {x,z}=__mzTimesSample;
+  return __mzTimesSampleSiteClear=[[0,0],[1.5,0],[-1.5,0],[0,1.5],[0,-1.5]].every(([dx,dz])=>
+    __mzDoorClear(x+dx,z+dz,0));
+}
+// The authored apron is open from this threshold to the perimeter for at
+// least 4.30 m. Keep a second virtual egress inside that same apron; never
+// relocate traffic or look into the lane to make an exit work.
+function __mzTimesSampleLeave(entry,x,z,level,nearby){
+  if(o9!==x||s9!==z||a9!==level)return 'blocked';
+  // update(hidden) empties visible even though active poses have not moved.
+  // Check actual collision shapes, including orientation/height and trailers.
+  const traffic=(__mzTraffic?.cars??[]).filter(car=>car.active&&!car.taken&&car.pose);
+  const clear=(X,Z)=>__mzLandingClear(X,Z)&&!traffic.some(({pose})=>
+    Oy(pose,{x:X,z:Z,y:K(X,Z)+level,radius:walkingBody.walkRadius},.10));
+  if(clear(x,z))return 'exact';
+  const gate=__mzTimesSample;
+  for(const r of [.72,1.08,1.48,1.86,2.28])for(const side of [-1,1])for(const fan of [.74,1.24,1.64,2.10]){
+    const a=entry.exitYaw+side*fan, X=x+r*Math.sin(a),Z=z+r*Math.cos(a);
+    // Egress to the same approach side. The full walk-away foot channel,
+    // not a ray from inside the blocking bumper, must also be safe.
+    if((gate.x-X)*Math.sin(gate.angle)+(gate.z-Z)*Math.cos(gate.angle)<.22)continue;
+    const yaw=Math.atan2(X-gate.x,Z-gate.z),dx=Math.sin(yaw),dz=Math.cos(yaw);
+    if(![-.18,0,.12,.24,.36,.48].every(d=>{
+      const u=X+d*dx,v=Z+d*dz;
+      return (u-gate.x)**2+(v-gate.z)**2<=3.35**2&&
+        Math.abs(Il(u,v,level)-level)<.18&&clear(u,v);
+    }))continue;
+    if(!nearby)return 'offer';
+    o9=X;s9=Z;entry.exitYaw=yaw;
+    qbt(true);H('status').textContent='已从入口旁返回';
+    return 'nearby';
+  }
+  return 'blocked';
+}
+function __mzTimesSampleTarget(){
+  const door=__mzTimesSample,dx=door.x-o9,dz=door.z-s9,range2=dx*dx+dz*dz;
+  if(range2<.24*.24||range2>1.42*1.42||
+    dx*Math.sin(door.angle)+dz*Math.cos(door.angle)<Math.sqrt(range2)*.45||
+    dx*Math.sin(__mzCamYaw)+dz*Math.cos(__mzCamYaw)<Math.sqrt(range2)*.57||
+    !__mzAccessOnFoot()||Math.abs(a9)>.21||__mzGame.photoMode||!__mzTimesSampleClear()||
+    !__mzLandingClear(o9,s9))return null;
+  const returnX=o9,returnZ=s9,returnLevel=a9;
+  const entry={...door,exitYaw:Math.atan2(-dx,-dz)};
+  entry.tryExit=nearby=>__mzTimesSampleLeave(entry,returnX,returnZ,returnLevel,nearby);
+  return {ready:true,prompt:'进入'+door.name,door:entry};
+}
+function __mzTimesSampleUpdate(){
+  const {x,z,angle}=__mzTimesSample;
+  const shown=!f9&&Math.abs(a9)<.70&&(x-o9)**2+(z-s9)**2<19**2;
+  if(!__mzTimesSampleMark&&shown&&__mzTimesSampleClear()){
+    const T=__mzTHREE,canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
+    const g=canvas.getContext('2d');
+    g.fillStyle='#324943';g.fillRect(0,0,512,256);
+    g.strokeStyle='#c7ad77';g.lineWidth=4;g.strokeRect(10,10,492,236);
+    g.textAlign='center';g.fillStyle='#fff5de';g.font='700 49px sans-serif';
+    g.fillText('时代天街·模拟入口',256,113,465);
+    g.font='600 27px sans-serif';g.fillText('游戏模拟 · 不对应现实门位',256,178,451);
+    const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+    const m=new T.MeshBasicMaterial({map:tex,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+    const mesh=new T.Mesh(__mzNeighborhoods.materials.panel,m);
+    mesh.name='时代天街 · 游戏模拟地贴';
+    // The authored paving top is absolute .174 here, not the walk level.
+    mesh.position.set(x,.179,z);mesh.rotation.set(-Math.PI/2,0,Math.PI+angle,'XYZ');mesh.scale.set(1.94,.97,1);
+    U.add(mesh);__mzTimesSampleMark=mesh;
+  }
+  if(__mzTimesSampleMark)__mzTimesSampleMark.visible=shown;
+}
 function __mzDoorAction(door){
     const phase=door.shop?servicePhase(door.shop.hours,day.minute):shift.always;
     const open=trading(phase);
@@ -320,6 +396,7 @@ function __mzUseStreet(target=__mzStreetTarget()){
   });
   else if(target.door?.building)S9=buildingRoom(__mzTHREE,materials,target.door,__mzPerson,__mzDispatch);
   else if(target.residence)S9=runyuanTower(__mzTHREE,materials,()=>__mzAudio.playDoorChime(),__mzPerson,target.residence,__mzParty,__mzDispatch);
+  else if(target.door.kind==='timesStreetSample')S9=visitRoom(__mzTHREE,materials,target.door);
   else if(target.door.kind==='hechai')S9=hechaiExhibition(__mzTHREE,materials,target.door,__mzPerson,__mzAudio);
   else if(target.door.kind==='reading')S9=readingRoom(__mzTHREE,materials,target.door,__mzPerson,__mzAudio);
   else if(target.door.kind==='oldTownVisit')S9=oldTownVenue(__mzTHREE,materials,target.door,__mzPerson,__mzAudio);
@@ -1682,6 +1759,11 @@ function __mzStreetChoices(){
     const hint=__mzTown.walkGuide(o9,s9,__mzSections);
     if(hint&&__mzAccessOnFoot())offer('street-'+hint.key,hint.prompt,o9,s9,null,{street:{marker:hint}});
   }
+  // Fall back only when no original action, including the old guide, applies.
+  if(!choices.length){
+    const sample=__mzTimesSampleTarget();
+    if(sample&&__mzTaxi?.prompt(__mzTaxiPlayer())!=='叫车')addStreet(sample);
+  }
   return choices.sort((a,b)=>a.score-b.score);
 }
 function __mzGetStreetChoice(choices){
@@ -2127,7 +2209,7 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
   __mzCross(o9,s9,time,f9,{rain:__mzGame.weather==='rain',smooth:x7,y:height,yaw:__mzCamYaw,
     listen:!d9&&!__mzBike.riding&&!__mzBus.aboard&&!__mzTaxi.aboard});
   __mzRoadWater(o9,s9,height,__mzCamYaw,time,__mzTraffic.samples.length?dxt.concat(__mzTraffic.samples):dxt,__mzBus.bus,d9&&!__mzBusDriver.active?{x:o9,z:s9,y:height,speed:Math.abs(u9),heading:c9}:null,f9);
-  __mzRunyuanCourt(o9,s9,f9);__mzShore(o9,s9,f9,x7,time,day.stage);__mzDoors.update(o9,s9,f9);__mzBuildings?.update(o9,s9,f9||a9>50);__mzFill.updateParking(o9,s9,f9||a9>50);__mzRoadSigns.update(o9,s9,f9,time);
+  __mzRunyuanCourt(o9,s9,f9);__mzShore(o9,s9,f9,x7,time,day.stage);__mzDoors.update(o9,s9,f9);__mzTimesSampleUpdate();__mzBuildings?.update(o9,s9,f9||a9>50);__mzFill.updateParking(o9,s9,f9||a9>50);__mzRoadSigns.update(o9,s9,f9,time);
   __mzStadium.update(o9,s9,f9);__mzStadiumApproach.update(o9,s9,f9,time);
   __mzHechai.update({x:o9,z:s9,overview:f9},time);
   __mzMarkets.update(o9,s9,f9,time,dt,__mzU.dark.value);
