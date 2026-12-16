@@ -1435,7 +1435,8 @@ function headingIntoPocket(ball, axis, side, captureRadius) {
 
 function stepPhysics(dt) {
   const subSteps = 6;
-  const h = Math.min(dt, 0.033) / subSteps;
+  const elapsed = Math.min(dt, 0.033);
+  const h = elapsed / subSteps;
   const R = game.ballR;
   const hw = game.tableW / 2 - R;
   const hh = game.tableH / 2 - R;
@@ -1462,8 +1463,10 @@ function stepPhysics(dt) {
       const slipZ = b.vz - b.wz;
       const slipLen = Math.hypot(slipX, slipZ);
 
-      if (slipLen > 0.02) {
-        // Sliding cloth friction transfers spin <-> linear velocity (fast tournament baize + crisp Draw & Follow)
+      const sliding = slipLen > 0.02;
+      if (sliding) {
+        // Sliding friction is the only change to the surface speed while it
+        // differs from translation. Draw can carry the cue through zero speed.
         const muSlide = 0.78;
         const dv = Math.min(slipLen * 0.45, muSlide * h);
         const ux = slipX / slipLen;
@@ -1472,25 +1475,19 @@ function stepPhysics(dt) {
         b.vz -= uz * dv;
         b.wx += ux * dv * 2.5;
         b.wz += uz * dv * 2.5;
-      } else {
-        // Pure rolling resistance
-        b.wx = b.vx;
-        b.wz = b.vz;
       }
 
-      // Cloth rolling drag
+      // Retain the same linear drag, but only synchronize the spin on a
+      // rolling ball. Near-zero translation alone does not stop backspin.
       const speed = Math.hypot(b.vx, b.vz);
       if (speed > 0) {
-        const decel = 0.21 * h;
-        if (speed <= decel) {
-          b.vx = b.vz = b.wx = b.wz = 0;
-        } else {
-          const ratio = (speed - decel) / speed;
-          b.vx *= ratio;
-          b.vz *= ratio;
-          b.wx *= ratio;
-          b.wz *= ratio;
-        }
+        const ratio = Math.max(0, (speed - 0.21 * h) / speed);
+        b.vx *= ratio;
+        b.vz *= ratio;
+      }
+      if (!sliding) {
+        b.wx = b.vx;
+        b.wz = b.vz;
       }
       b.wy *= Math.exp(-1.2 * h);
 
@@ -1588,8 +1585,9 @@ function stepPhysics(dt) {
     const spinMag = Math.hypot(b.wx, b.wz);
     if (speed > 0.008 || spinMag > 0.015) anyMoving = true;
 
-    const dispX = b.wx * dt;
-    const dispZ = b.wz * dt;
+    // Rolling visuals advance over the same capped time as physics.
+    const dispX = b.wx * elapsed;
+    const dispZ = b.wz * elapsed;
     const disp = Math.hypot(dispX, dispZ);
     if (disp > 1e-5) {
       rollAxis.set(dispZ / disp, 0, -dispX / disp).normalize();
@@ -2307,6 +2305,26 @@ function fitVisibleTable(view) {
       camera.view.height !== fitView[5]) camera.setViewOffset(...fitView);
 }
 
+// Match the split-scoreboard landscape layout. Move the rendered sightline
+// below the top controls without changing the cue camera's eye, lens or yaw.
+const compactAimViewport = window.matchMedia(
+  '(min-width: 480px) and (max-width: 900px) and (max-height: 479px) and (orientation: landscape)'
+);
+function composeFirstPersonView() {
+  if (!compactAimViewport.matches) return clearTableViewport();
+  const width = window.innerWidth, height = window.innerHeight;
+  // Snooker brings more near-side color balls into the lower corners, so
+  // it only needs a small accent below the thinner two-player scoreboard.
+  const drop = game.mode === 'snooker'
+    ? Math.min(15, Math.round(height * .035))
+    : Math.min(42, Math.round(height * .125));
+  const view = camera.view;
+  if (!view?.enabled || view.offsetX !== 0 || view.offsetY !== -drop ||
+      view.width !== width || view.height !== height) {
+    camera.setViewOffset(width, height, 0, -drop, width, height);
+  }
+}
+
 function updateCamera(dt = 1 / 60) {
   clubFixture.visible = game.camMode !== 'top';
   if (aiStroke && game.camMode === 'aim') {
@@ -2339,7 +2357,6 @@ function updateCamera(dt = 1 / 60) {
   const cz = cue && !cue.pocketed ? cue.z : 0;
 
   if (game.camMode === 'aim' && (game.phase === 'aiming' || game.phase === 'ai_thinking') && cue && !cue.pocketed) {
-    clearTableViewport();
     applyCameraFov(42);
     // Original first-person aiming geometry and input remain unchanged.
     const distBack = (game.mode === 'snooker' ? 0.68 : 0.72) * Math.max(1, 0.9 / camera.aspect);
@@ -2356,6 +2373,7 @@ function updateCamera(dt = 1 / 60) {
     );
     camera.position.lerp(camDesired, 0.18);
     camera.lookAt(camTarget);
+    composeFirstPersonView();
   } else if (game.camMode === 'top') {
     applyCameraFov(42);
     // Original top-down geometry doubles as the ball-in-hand placement view.
