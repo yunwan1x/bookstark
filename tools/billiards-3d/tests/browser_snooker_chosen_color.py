@@ -1,4 +1,4 @@
-"""Check a Snooker red-to-colour break through the real two-shot controls."""
+"""Check a Snooker red-to-colour break and scratch via the actual two-shot controls."""
 import argparse
 import hashlib
 import json
@@ -21,7 +21,7 @@ window.snookerChoiceProbe=(()=>{
       target:$('snkTargetText').textContent,banner:$('broadcastBanner').hidden?'':$('broadcastBanner').textContent};
   }
   const snapshot=()=>game.balls.map(pos);
-  function prepare(keepRed=false,reverse=false,legal=false){
+  function prepare(keepRed=false,reverse=false,legal=false,scratchColor=null){
     state?.dispose();
     setupRack();
     game.aiLevel='pvp';game.turn=1;game.phase='aiming';
@@ -29,6 +29,10 @@ window.snookerChoiceProbe=(()=>{
       black:legal?[1.22,-.31]:[0,.72],pink:[1.17,-.38]};
     for (const b of game.balls) {
       if (b.kind === 'color' && !spots[b.id]) spots[b.id] = [b.spotX,b.spotZ];
+    }
+    if (scratchColor) {
+      spots.blue=[-.26,-.41]; spots.black=[1.3906,0];
+      if (scratchColor !== 'none') spots[scratchColor]=[.07,.78];
     }
     if(keepRed)spots['red-2']=[1.25,.43];
     const modeSign=reverse?-1:1;
@@ -65,12 +69,12 @@ window.snookerChoiceProbe=(()=>{
   }
   function project(x,z){const p=new THREE.Vector3(x,game.ballR,z).project(camera);
     return {x:(1+p.x)*innerWidth/2,y:(1-p.y)*innerHeight/2};}
-  function fast(keepRed,reverse,legal,hz){
-    prepare(keepRed,reverse,legal);
+  function fast(keepRed,reverse,legal,hz,scratchColor=null){
+    prepare(keepRed,reverse,legal,scratchColor);
     const enabled=sfx.enabled;sfx.setEnabled(false);
     const sign=reverse?-1:1;
     try {
-      for(const [p,a] of [[12,-sign*Math.PI/2],[legal?18:28,sign*Math.PI/2]]){
+      for(const [p,a] of [[12,-sign*Math.PI/2],[scratchColor?22:legal?18:28,sign*Math.PI/2]]){
         executeShot(p,a,0,0,0);
         for(let i=0;i<12*hz&&game.phase==='moving';i++)stepPhysics(1/hz);
       }
@@ -84,7 +88,7 @@ window.snookerChoiceProbe=(()=>{
 """
 
 
-def check(rows, changed, legal=False, keep_red=False):
+def check(rows, changed, legal=False, keep_red=False, scratch_color=None):
     validate(len(rows) == 2, rows)
     red, color = rows
     b = red['board']
@@ -92,6 +96,17 @@ def check(rows, changed, legal=False, keep_red=False):
              and b['scores'] == [1, 0] and b['turn'] == 1 and b['run'] == 1
              and not b['onRed'] and '任意彩球' in b['target'], red)
     b = color['board']
+    if scratch_color is not None:
+        penalties = {'none':4, 'yellow':4, 'green':4, 'brown':4, 'blue':5, 'pink':6, 'black':7}
+        penalty = penalties[scratch_color] if changed else 4
+        cue = next(p for p in b['balls'] if p[0] == 'cue')
+        verify_first = color.get('first') == (None if scratch_color == 'none' else scratch_color)
+        validate(verify_first and color['pots'] == ['cue'] and b['scores'] == [1,penalty]
+                 and b['turn'] == 2 and b['run'] == 0 and b['onRed'] and b['index'] == 0
+                 and ('红球' if keep_red else '黄球') in b['target']
+                 and '母球落袋犯规' in b['banner'] and b['banner'].endswith(f'+{penalty}')
+                 and not cue[-1] and math.dist(cue[1:3],(-1.12,0)) < .025, color)
+        return
     want_color = 'blue' if legal else 'black'
     ball = next(p for p in b['balls'] if p[0] == want_color)
     validate(color['first'] == 'blue' and color['pots'] == [want_color] and not ball[-1]
@@ -122,15 +137,15 @@ def power(page, pct):
     return n
 
 
-def actual(page, out, changed):
+def actual(page, out, changed, scratch_color=None):
     page.select_option('#aiDifficultySnooker', 'pvp', timeout=12000)
-    page.evaluate('window.snookerChoiceProbe.prepare()')
+    page.evaluate('c=>window.snookerChoiceProbe.prepare(false,false,false,c)',scratch_color)
     page.tap('[data-cam="top"]')
     page.tap('#btnResetSpin')
     page.wait_for_function('window.snookerChoiceProbe.settled()', timeout=15000)
     validate(page.locator('#snkTargetText').inner_text().find('红球') >= 0, 'initial red phase')
     strengths = []
-    for i, z, pct in ((1, -.75, 12), (2, .48, 28)):
+    for i, z, pct in ((1, -.75, 12), (2, .48, 22 if scratch_color else 28)):
         tap_world(page, 0, z)
         a = page.evaluate('window.snookerChoiceProbe.board().angle')
         validate(abs(a-math.copysign(math.pi/2,z)) < .007, [z,a])
@@ -142,7 +157,7 @@ def actual(page, out, changed):
             validate('任意彩球' in page.locator('#snkTargetText').inner_text(), 'red did not unlock a colour')
             page.screenshot(path=out/'after-red.png')
     end = page.evaluate('window.snookerChoiceProbe.result()')
-    check(end['rows'], changed)
+    check(end['rows'], changed, scratch_color=scratch_color)
     events = page.evaluate('events')
     validate(events.count(['pointerdown','touch',True]) == 2
              and events.count(['pointerup','touch',True]) == 2
@@ -182,13 +197,18 @@ def run(args):
             for keep in (False,True):
                 for reverse in (False,True):
                     for legal in (False,True):
-                        for hz in (30,240):
-                            params=[keep,reverse,legal,hz]
-                            rows=page.evaluate('q=>window.snookerChoiceProbe.fast(...q)',params)
-                            check(rows,args.require_ruling,legal,keep)
-                            result['samples'].append({'params':params,'rows':rows})
+                        if args.scratch and legal:
+                            continue
+                        for scratch in ('none','yellow','green','brown','blue','pink','black') if args.scratch else (None,):
+                            for hz in (30,240):
+                                params=[keep,reverse,legal,hz]
+                                if scratch is not None:
+                                    params.append(scratch)
+                                rows=page.evaluate('q=>window.snookerChoiceProbe.fast(...q)',params)
+                                check(rows,args.require_ruling,legal,keep,scratch)
+                                result['samples'].append({'params':params,'rows':rows})
             print('Chromium fixed-step cases',len(result['samples']),flush=True)
-            result['live']=actual(page,out,args.require_ruling)
+            result['live']=actual(page,out,args.require_ruling,'black' if args.scratch else None)
             validate(not errors,errors);result['passed']=True
         finally:
             browser.close();result['errors']=errors
@@ -200,4 +220,5 @@ if __name__=='__main__':
     p.add_argument('root',type=Path);p.add_argument('out',type=Path)
     p.add_argument('--chromium',required=True);p.add_argument('--reference-app')
     p.add_argument('--require-ruling',action='store_true')
+    p.add_argument('--scratch',action='store_true',help='First touch colour, then pot only cue ball')
     run(p.parse_args())

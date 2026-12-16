@@ -2013,7 +2013,8 @@ function adjudicateTurnEnd() {
     }
 
     if (cuePotted) {
-      foulPts = Math.max(foulPts, 4);
+      // A scratch is worth at least the implicitly chosen color.
+      foulPts = Math.max(foulPts, 4, chosenColor?.points ?? 0);
       foulReason = '母球落袋犯规';
     }
 
@@ -2220,7 +2221,7 @@ function leaveBallPlacement(restoreView = true) {
   game.placementCamera = null;
 }
 
-function canPlaceCueBall(x, z) {
+function inCuePlacementArea(x, z) {
   const R = game.ballR;
   if (Math.abs(x) > game.tableW / 2 - R || Math.abs(z) > game.tableH / 2 - R) return false;
   if (game.mode === 'snooker' && game.snkBlackDecider) {
@@ -2228,8 +2229,27 @@ function canPlaceCueBall(x, z) {
     const dRadius = game.tableH * 0.165;
     if (x > baulkX || Math.hypot(x - baulkX, z) > dRadius) return false;
   }
+  return true;
+}
+
+function canPlaceCueBall(x, z) {
+  if (!inCuePlacementArea(x, z)) return false;
+  const R = game.ballR;
   if (game.pockets.some(p => Math.hypot(x - p.x, z - p.z) < game.pocketR + R * 0.2)) return false;
   return game.balls.every(b => b.kind === 'cue' || b.pocketed || Math.hypot(x - b.x, z - b.z) > R * 2.08);
+}
+
+function nextKeyboardCuePlacement(cue, [dx, dz]) {
+  const step = 0.045;
+  const maxSteps = Math.ceil((dx ? game.tableW : game.tableH) / step);
+  // An in-hand ball can be lifted past obstructions. Stop at the first
+  // legal preview point, and never search past the bed or the D boundary.
+  for (let n = 1; n <= maxSteps; n++) {
+    const x = cue.x + dx * step * n, z = cue.z + dz * step * n;
+    if (!inCuePlacementArea(x, z)) return null;
+    if (canPlaceCueBall(x, z)) return { x, z };
+  }
+  return null;
 }
 
 function placeCueBall(x, z, confirm) {
@@ -3103,6 +3123,7 @@ function bindControls() {
   let gesture = null;
   let lastMouseX = null;
   let chargeEpoch = null;
+  const arrowHolds = new Map();
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -3169,6 +3190,7 @@ function bindControls() {
   window.addEventListener('blur', () => {
     gesture = null;
     chargeEpoch = null;
+    arrowHolds.clear();
     cancelShotInput();
   });
 
@@ -3177,8 +3199,35 @@ function bindControls() {
     if (playerCanAim()) game.aimAngle += (e.deltaY > 0 ? 1 : -1) * (e.shiftKey ? 0.002 : 0.008);
   }, { passive: false });
 
+  // Each adjustment owns one pointer, which can be the second touch if the
+  // other finger is already using the other adjustment. Never share moves.
+  const bindAdjustmentDrag = (control, update) => {
+    let owner = null;
+    const owns = (e) => owner?.id === e.pointerId && owner?.type === e.pointerType;
+    const clear = () => { owner = null; };
+    const finish = (e) => { if (owns(e)) clear(); };
+    control.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.pointerType !== 'touch' && !e.isPrimary) ||
+          owner?.epoch === shotInputEpoch) return;
+      owner = { id: e.pointerId, type: e.pointerType, epoch: shotInputEpoch };
+      update(e);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!owns(e)) return;
+      // Mouse/pen may lose the primary button without a pointerup (a
+      // secondary button is still down, or the release was off-window).
+      const hardware = e.pointerType === 'mouse' || e.pointerType === 'pen';
+      if (owner.epoch !== shotInputEpoch || (hardware && !(e.buttons & 1))) { clear(); return; }
+      update(e);
+    });
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    control.addEventListener('lostpointercapture', finish);
+    window.addEventListener('blur', clear);
+    window.addEventListener('resize', clear);
+  };
+
   // Left Power Gauge drag
-  let draggingPower = false;
   const setPowerFromEvent = (e) => {
     const rect = $('powerGaugeWrap').getBoundingClientRect();
     const pct = (1 - (e.clientY - rect.top) / rect.height) * 100;
@@ -3190,13 +3239,7 @@ function bindControls() {
     e.preventDefault();
     setPowerUI(game.power + step);
   });
-  $('powerGaugeWrap').addEventListener('pointerdown', (e) => {
-    draggingPower = true;
-    setPowerFromEvent(e);
-  });
-  window.addEventListener('pointermove', (e) => { if (draggingPower) setPowerFromEvent(e); });
-  window.addEventListener('pointerup', () => { draggingPower = false; });
-  window.addEventListener('pointercancel', () => { draggingPower = false; });
+  bindAdjustmentDrag($('powerGaugeWrap'), setPowerFromEvent);
 
   const shootButton = $('btnShootNow');
   let touchPress = null;
@@ -3258,7 +3301,6 @@ function bindControls() {
   });
 
   // Right Cue Ball Spin Pad drag
-  let draggingSpin = false;
   const setSpinFromEvent = (e) => {
     const rect = $('cueBallPad').getBoundingClientRect();
     let nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -3269,10 +3311,7 @@ function bindControls() {
     game.spinY = ny;
     updateSpinUI();
   };
-  $('cueBallPad').addEventListener('pointerdown', (e) => { draggingSpin = true; setSpinFromEvent(e); });
-  window.addEventListener('pointermove', (e) => { if (draggingSpin) setSpinFromEvent(e); });
-  window.addEventListener('pointerup', () => { draggingSpin = false; });
-  window.addEventListener('pointercancel', () => { draggingSpin = false; });
+  bindAdjustmentDrag($('cueBallPad'), setSpinFromEvent);
 
   $('btnResetSpin').addEventListener('click', () => {
     game.spinX = 0; game.spinY = 0; game.elevDeg = 0;
@@ -3347,18 +3386,33 @@ function bindControls() {
   });
 
   // Keyboard shortcuts and ball-in-hand placement.
+  const placementArrows = new Map([
+    ['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]], ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]],
+  ]);
   window.addEventListener('keydown', (e) => {
     const target = e.target instanceof Element ? e.target : document.body;
     if (target.closest('input, select, [role="slider"]')) return;
+    const move = placementArrows.get(e.code);
+    if (move) {
+      const owner = arrowHolds.get(e.code);
+      if (!e.repeat) arrowHolds.set(e.code, { epoch: shotInputEpoch, phase: game.phase });
+      else if (owner?.epoch !== shotInputEpoch || owner.phase !== game.phase) {
+        // Keep normal held-key motion, but don't carry it into a different
+        // turn or from ball placement into aiming.
+        if (game.phase === 'ball_in_hand') e.preventDefault();
+        return;
+      }
+    }
     if (game.phase === 'ball_in_hand') {
-      const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
       const cue = getCueBall();
       if (move) {
         e.preventDefault();
-        placeCueBall(cue.x + move[0] * 0.045, cue.z + move[1] * 0.045, false);
+        if (!humanTurn() || updateShotClock(performance.now())) return;
+        const next = nextKeyboardCuePlacement(cue, move);
+        if (next) placeCueBall(next.x, next.z, false);
       } else if (e.code === 'Enter' && !target.closest('button')) {
         e.preventDefault();
-        placeCueBall(cue.x, cue.z, true);
+        if (!e.repeat) placeCueBall(cue.x, cue.z, true);
       }
       return;
     }
@@ -3383,6 +3437,7 @@ function bindControls() {
     }
   });
   window.addEventListener('keyup', (e) => {
+    arrowHolds.delete(e.code);
     if (e.code !== 'Space') return;
     const shoot = chargeEpoch === shotInputEpoch && playerCanAim();
     chargeEpoch = null;

@@ -2876,15 +2876,24 @@ function __mzStopLift(){
   }
   __mzLiftRide?.passage?.dispose();__mzLiftRide=null;H('entry-lift').hidden=true;
 }
+function __mzFinishLift(){
+  const ride=__mzLiftRide,status=H('status');
+  __mzStopLift();
+  // Only retire the finished exit passage's own map text. A cleanup,
+  // an inbound/active station or a later system message does not own it.
+  if(ride?.up&&!E9?.active&&typeof ride.mapStatus==='string'&&status.textContent===ride.mapStatus){
+    status.textContent='回到街面 · 可步行探索';
+  }
+}
 function __mzLiftFrame(now,t){
   const {entry,up,label,start,passage}=__mzLiftRide;
   if(passage){
     const pace=m9.has('KeyW')?2.35:m9.has('KeyS')?0:1;
     const view=passage.frame(v7,_7.aspect,t,pace);
     H('mode').textContent=entry.name+' · '+(view.slope?(up?'上行扶梯':'下行扶梯'):'出入口通道');
-    H('status').textContent=(up?'去 '+entry.label+' 出口':'前往 '+label+' 站厅')+' · '+view.remaining+' m'+(pace===0?' · 已暂停':'');
+    __mzLiftRide.mapStatus=H('status').textContent=(up?'去 '+entry.label+' 出口':'前往 '+label+' 站厅')+' · '+view.remaining+' m'+(pace===0?' · 已暂停':'');
     if(!view.done)return true;
-    __mzStopLift();__mzAudio.playDoorChime();return false;
+    __mzFinishLift();__mzAudio.playDoorChime();return false;
   }
   const dt=(now-start)/1000,panel=H('entry-lift');
   H('mode').textContent=entry.name+' · 进出站电梯';

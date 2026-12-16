@@ -2193,6 +2193,20 @@ if(e===`mingzhuPrimaryHallPreview`){Kbt();return}""")
         if(clear)[o9,s9]=gate.at(8.6);
       }
     }""" + anchor)
+    # The Times Street front court marker sits beside an existing display car.
+    # Only the interactive walking arrival may nudge west, without moving that
+    # car or the surveyed/e9 anchor; keep the original camera and do not touch A.
+    game = replace_once(game, anchor, """if(e==='timesStreet'&&arrivalReason===void 0&&h9&&!d9&&!f9&&Math.abs(a9)<.1&&
+       Math.hypot(o9-459,s9-228)<.02&&!__mzDoorClear(o9,s9,a9)){
+      const sin=Math.sin(c9),cos=Math.cos(c9);
+      for(const [x,z] of [[458,228],[457.5,228],[457.5,230.5]]){
+        const probes=[[x-.32,z],[x+.32,z],...[0,.4,.8,1.2].map(d=>[x+sin*d,z+cos*d])];
+        if(probes.every(([px,pz])=>{
+          const cost=__mzTerrain(px,pz,0).cost;
+          return (cost===2||cost===10)&&!__mzAtlas.waterAt(px,pz)&&__mzLandingClear(px,pz);
+        })){o9=x;s9=z;break;}
+      }
+    }""" + anchor)
     # Keep the guide/map/vehicle anchor; only place walkers on the existing east sidewalk.
     game = replace_once(game, anchor, """if(e==='qingcuiPaint'&&t===nVe&&h9&&!d9&&o9===t[0]&&s9===t[1]){
       const x=510.9,z=-697.25;
@@ -2547,7 +2561,7 @@ async function hxt(){''')
     __mzUseStreet(__mzDoorAction(__mzLuogang.airfield.entry[2]));__mzAirportQuick('atrium');H('place').value=e;return;
   }
   if(e==='greenParty'||e==='greenHome'){''')
-    game = replace_once(game,'if(!h9||__mzBusDriver?.use(__mzDispatchPlayer())', '''if(__mzLiftRide){__mzStopLift();m9.clear();return;}
+    game = replace_once(game,'if(!h9||__mzBusDriver?.use(__mzDispatchPlayer())', '''if(__mzLiftRide){__mzFinishLift();m9.clear();return;}
   if(E9?.active&&E9.atLift){
     const entry=__mzStations.byKey.get(E9.atLift);
     if(entry){__mzLeaveMetro(entry.key);return;}

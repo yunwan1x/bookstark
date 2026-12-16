@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import threading
+import time
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
@@ -14,7 +15,14 @@ POSE = """get qaWalkPose(){return [pe,me,he,ge,Le()?.key];},
     get station(){"""
 PROBE = r"""
 let qaPaused=false,qaFrame;
-function qaSchedule(){if(!qaPaused)qaFrame=requestAnimationFrame(q9);}
+const qaBehaviorOnly=window.__mzQaBehaviorOnly===true;
+function qaBehaviorFrame(timestamp){
+  // Private local browser harness only. Run the same native game callback,
+  // but do not submit its WebGL draw while bootstrapping a behavior replay.
+  const original=v7.render;
+  try{v7.render=()=>{};q9(timestamp);}finally{v7.render=original;}
+}
+function qaSchedule(){if(!qaPaused)qaFrame=requestAnimationFrame(qaBehaviorOnly?qaBehaviorFrame:q9);}
 window.qaCore={
   stop(){qaPaused=true;cancelAnimationFrame(qaFrame);},
   state(){
@@ -27,6 +35,7 @@ window.qaCore={
       saved:JSON.parse(localStorage.getItem('mingzhu.v3.journal')||'{}').walks??[] };
   },
   step(seconds,draw=false){
+    if(draw&&qaBehaviorOnly)throw Error('behavior-only replay does not provide rendered evidence');
     const original=v7.render;
     try{
       v7.render=()=>{};
@@ -268,7 +277,8 @@ def d1_handoff(p,out,pics):
     return {'start':start,'initial':initial,'distanceBox':distance_box,'walk':walked,'handoff':message,'toastBox':box}
 
 
-def run(root,out,browser,pics,d1_only=False,d1_width=1024):
+def run(root,out,browser,pics,d1_only=False,d1_width=1024,behavior_only=False):
+    pics=pics and not behavior_only
     out.mkdir()
     handler=functools.partial(Local,directory=str(root.resolve()))
     srv=ThreadingHTTPServer(('127.0.0.1',0),handler)
@@ -286,10 +296,16 @@ def run(root,out,browser,pics,d1_only=False,d1_width=1024):
                 p.on('pageerror',lambda error:errors.append(str(error)))
                 p.route('**/*',lambda route:route.continue_() if route.request.url.startswith((base+'/','blob:','data:')) else route.abort())
                 p.add_init_script("localStorage.setItem('mz-render-economy','1')")
+                if behavior_only:
+                    p.add_init_script("window.__mzQaBehaviorOnly=true")
+                start=time.monotonic()
                 p.goto(base+'/',wait_until='domcontentloaded')
                 p.wait_for_selector('#loading-screen.done',state='attached',timeout=160000)
                 p.evaluate('qaCore.stop()')
-                res={'browser':chromium.version,'errors':errors}
+                res={'browser':chromium.version,'errors':errors,
+                     'mode':'behavior-only' if behavior_only else 'normal',
+                     'visualEvidence':pics,'startupWallSeconds':round(time.monotonic()-start,3),
+                     'replayClock':'existing fixed game steps (not native FPS)'}
                 actions=(('D1',lambda:d1_handoff(p,out,pics)),) if d1_only else (
                     ('B',lambda:hall(p,out,pics=pics)),
                     ('C',lambda:hall(p,out,explicit=True,pics=pics)),
@@ -320,7 +336,10 @@ if __name__=='__main__':
     cli.add_argument('output',type=Path)
     cli.add_argument('--browser')
     cli.add_argument('--no-screenshots',action='store_true')
+    cli.add_argument('--behavior-only',action='store_true',
+        help='local behavior QA only: skip WebGL draws during startup and omit screenshots; not visual, loading or FPS evidence')
     cli.add_argument('--d1-handoff',action='store_true',help='verify the existing D1 walk and its optional west-curb handoff')
     cli.add_argument('--d1-width',type=int,choices=(390,1024),default=1024,help='fixed viewport width for the D1 replay')
     args=cli.parse_args()
-    raise SystemExit(run(args.release,args.output,args.browser,not args.no_screenshots,args.d1_handoff,args.d1_width))
+    raise SystemExit(run(args.release,args.output,args.browser,not args.no_screenshots,
+                         args.d1_handoff,args.d1_width,args.behavior_only))
