@@ -89,6 +89,11 @@
     authentication: ["登录凭据", "Authentication"],
     passwordAuth: ["密码", "Password"],
     keyAuth: ["私钥", "Private key"],
+    noneAuth: ["免密", "No auth"],
+    noneHint: [
+      "使用 SSH none 免密认证（适用于用户名已含令牌或免密沙箱主机）。",
+      "Use SSH none authentication (for token-in-username or passwordless hosts).",
+    ],
     password: ["密码", "Password"],
     privateKey: ["私钥文件（PEM / OpenSSH）", "Private key (PEM / OpenSSH)"],
     passphrase: ["私钥口令（可选）", "Passphrase (optional)"],
@@ -479,9 +484,10 @@
   }
   $("shell").onchange = shellFields;
   function authFields() {
-    const key = document.querySelector("[name=auth]:checked").value === "key";
-    $("keyFields").hidden = !key;
-    $("passwordFields").hidden = key;
+    const mode = document.querySelector("[name=auth]:checked").value;
+    $("keyFields").hidden = mode !== "key";
+    $("passwordFields").hidden = mode !== "password";
+    if ($("noneFields")) $("noneFields").hidden = mode !== "none";
   }
   document
     .querySelectorAll("[name=auth]")
@@ -531,8 +537,9 @@
     $("host").value = cfg?.host || "";
     $("port").value = cfg?.port || 22;
     $("username").value = cfg?.user || "";
+    const authMode = cfg?.auth === "key" ? "key" : cfg?.auth === "none" ? "none" : "password";
     document.querySelector(
-      '[name=auth][value="' + (cfg?.auth === "key" ? "key" : "password") + '"]',
+      '[name=auth][value="' + authMode + '"]',
     ).checked = true;
     $("shell").value = cfg?.shell
       ? ["sh", "bash", "zsh", "fish"].includes(cfg.shell)
@@ -604,7 +611,7 @@
     $(id).addEventListener("input", clearRestoredCredentials);
   document.querySelectorAll("[name=auth]").forEach(input => input.addEventListener("change", clearRestoredCredentials));
   async function saveCredentials(cfg) {
-    const remember = $("rememberCredentials").checked;
+    const remember = cfg.auth !== "none" && $("rememberCredentials").checked;
     if (remember && cfg.auth === "key" && !keyText) throw Error("missing_key");
     const previous = hosts.find(h => h.id === cfg.id);
     if (remember) {

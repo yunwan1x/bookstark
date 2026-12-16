@@ -292,6 +292,73 @@ pub fn close_ssh(id: &str, reason: String) {
     }
 }
 
+async fn authenticate_session(
+    handle: &mut client::Handle<ClientHandler>,
+    user: &str,
+    auth: &str,
+    password: &str,
+    key: &str,
+    passphrase: &str,
+    err_prefix: &str,
+    key_err_msg: &str,
+) -> Result<bool, String> {
+    if auth == "key" {
+        let pass = if passphrase.is_empty() {
+            None
+        } else {
+            Some(passphrase)
+        };
+        let key_pair = keys::decode_secret_key(key, pass).map_err(|_| key_err_msg.to_string())?;
+        let best_hash = handle
+            .best_supported_rsa_hash()
+            .await
+            .ok()
+            .flatten()
+            .flatten();
+        let priv_with_hash = PrivateKeyWithHashAlg::new(Arc::new(key_pair), best_hash);
+        return match handle.authenticate_publickey(user, priv_with_hash).await {
+            Ok(AuthResult::Success) => Ok(true),
+            Ok(_) => Ok(false),
+            Err(err) => Err(format!("{}：{}", err_prefix, err)),
+        };
+    }
+
+    if auth == "none" || password.is_empty() {
+        match handle.authenticate_none(user).await {
+            Ok(AuthResult::Success) => return Ok(true),
+            Ok(_) if auth == "none" => return Ok(false),
+            Ok(_) => {}
+            Err(err) if auth == "none" => return Err(format!("{}：{}", err_prefix, err)),
+            Err(_) => {}
+        }
+    }
+
+    match handle.authenticate_password(user, password).await {
+        Ok(AuthResult::Success) => Ok(true),
+        Ok(_) => {
+            // Fallback to keyboard-interactive (single hidden prompt)
+            match handle
+                .authenticate_keyboard_interactive_start(user, None)
+                .await
+            {
+                Ok(KeyboardInteractiveAuthResponse::Success) => Ok(true),
+                Ok(KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. })
+                    if prompts.len() == 1 && !prompts[0].echo =>
+                {
+                    Ok(matches!(
+                        handle
+                            .authenticate_keyboard_interactive_respond(vec![password.to_string()])
+                            .await,
+                        Ok(KeyboardInteractiveAuthResponse::Success)
+                    ))
+                }
+                _ => Ok(false),
+            }
+        }
+        Err(err) => Err(format!("{}：{}", err_prefix, err)),
+    }
+}
+
 async fn run_ssh(
     id: String,
     cfg: SshConfig,
@@ -325,55 +392,20 @@ async fn run_ssh(
     };
 
     // Authenticate
-    let authed = if cfg.auth == "key" {
-        let pass = if cfg.passphrase.is_empty() {
-            None
-        } else {
-            Some(cfg.passphrase.as_str())
-        };
-        let key_pair = match keys::decode_secret_key(&cfg.key, pass) {
-            Ok(k) => k,
-            Err(_) => return "无法解析私钥，请检查格式和口令".to_string(),
-        };
-        let best_hash = handle
-            .best_supported_rsa_hash()
-            .await
-            .ok()
-            .flatten()
-            .flatten();
-        let priv_with_hash = PrivateKeyWithHashAlg::new(Arc::new(key_pair), best_hash);
-        match handle.authenticate_publickey(&cfg.user, priv_with_hash).await {
-            Ok(AuthResult::Success) => true,
-            Ok(_) => false,
-            Err(err) => return format!("SSH 连接失败：{}", err),
-        }
-    } else {
-        match handle.authenticate_password(&cfg.user, &cfg.password).await {
-            Ok(AuthResult::Success) => true,
-            Ok(_) => {
-                // Fallback to keyboard-interactive (single hidden prompt)
-                match handle
-                    .authenticate_keyboard_interactive_start(&cfg.user, None)
-                    .await
-                {
-                    Ok(KeyboardInteractiveAuthResponse::Success) => true,
-                    Ok(KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. })
-                        if prompts.len() == 1 && !prompts[0].echo =>
-                    {
-                        matches!(
-                            handle
-                                .authenticate_keyboard_interactive_respond(vec![
-                                    cfg.password.clone()
-                                ])
-                                .await,
-                            Ok(KeyboardInteractiveAuthResponse::Success)
-                        )
-                    }
-                    _ => false,
-                }
-            }
-            Err(err) => return format!("SSH 连接失败：{}", err),
-        }
+    let authed = match authenticate_session(
+        &mut handle,
+        &cfg.user,
+        &cfg.auth,
+        &cfg.password,
+        &cfg.key,
+        &cfg.passphrase,
+        "SSH 连接失败",
+        "无法解析私钥，请检查格式和口令",
+    )
+    .await
+    {
+        Ok(ok) => ok,
+        Err(msg) => return msg,
     };
 
     if !authed {
@@ -566,54 +598,20 @@ async fn run_ssh_tunnel(
         }
     };
 
-    let authed = if cfg.auth == "key" {
-        let pass = if cfg.passphrase.is_empty() {
-            None
-        } else {
-            Some(cfg.passphrase.as_str())
-        };
-        let key_pair = match keys::decode_secret_key(&cfg.key, pass) {
-            Ok(k) => k,
-            Err(_) => return "无法解析 SSH 跳板私钥，请检查格式和口令".to_string(),
-        };
-        let best_hash = handle
-            .best_supported_rsa_hash()
-            .await
-            .ok()
-            .flatten()
-            .flatten();
-        let priv_with_hash = PrivateKeyWithHashAlg::new(Arc::new(key_pair), best_hash);
-        match handle.authenticate_publickey(&cfg.user, priv_with_hash).await {
-            Ok(AuthResult::Success) => true,
-            Ok(_) => false,
-            Err(err) => return format!("SSH 跳板认证失败：{}", err),
-        }
-    } else {
-        match handle.authenticate_password(&cfg.user, &cfg.password).await {
-            Ok(AuthResult::Success) => true,
-            Ok(_) => {
-                match handle
-                    .authenticate_keyboard_interactive_start(&cfg.user, None)
-                    .await
-                {
-                    Ok(KeyboardInteractiveAuthResponse::Success) => true,
-                    Ok(KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. })
-                        if prompts.len() == 1 && !prompts[0].echo =>
-                    {
-                        matches!(
-                            handle
-                                .authenticate_keyboard_interactive_respond(vec![
-                                    cfg.password.clone()
-                                ])
-                                .await,
-                            Ok(KeyboardInteractiveAuthResponse::Success)
-                        )
-                    }
-                    _ => false,
-                }
-            }
-            Err(err) => return format!("SSH 跳板认证失败：{}", err),
-        }
+    let authed = match authenticate_session(
+        &mut handle,
+        &cfg.user,
+        &cfg.auth,
+        &cfg.password,
+        &cfg.key,
+        &cfg.passphrase,
+        "SSH 跳板认证失败",
+        "无法解析 SSH 跳板私钥，请检查格式和口令",
+    )
+    .await
+    {
+        Ok(ok) => ok,
+        Err(msg) => return msg,
     };
 
     if !authed {

@@ -371,7 +371,15 @@
                     data-i18n="keyAuth"
                     >私钥</span
                   ></label
+                ><label
+                  ><input type="radio" name="auth" value="none" /><span
+                    data-i18n="noneAuth"
+                    >免密</span
+                  ></label
                 >
+              </div>
+              <div id="noneFields" class="field" hidden>
+                <span class="hint" data-i18n="noneHint">使用 SSH none 免密认证（适用于用户名已含令牌或免密沙箱主机）。</span>
               </div>
               <div id="passwordFields" class="field">
                 <label for="password" data-i18n="password">密码</label>
