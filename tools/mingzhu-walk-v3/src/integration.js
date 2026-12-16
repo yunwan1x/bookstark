@@ -1,3 +1,4 @@
+import {insideRing as insideZhengdaPaving} from './qingyuan-terrain.js';
 import {alignFanhua} from './street-navigation.js';
 let __mzDistrict,__mzBus,__mzJourney,__mzSwanStreets,__mzTraffic,__mzShelter,__mzRoofSound='',__mzBusLook=0;
 let __mzTaxi,__mzTaxiMap,__mzTaxiLook=0,__mzRoadside;
@@ -1389,6 +1390,42 @@ function __mzInitV3() {
     e9.lotusWalkCrossing=__mzLotusLanding.spawn;
     approachGroup.append(new Option('繁华大道 × 莲花路 · 游戏过街等候区','lotusWalkCrossing'));
   }
+  // Use the two tactile approaches already surveyed in the game's west
+  // crossing geometry. Expose the connection only if the ground-level strip
+  // is clear. This is an in-game guide, not a new crossing or mall entrance.
+  const [crossX,crossZ]=r0(-202.62,10.2),[mallX,mallZ]=r0(-203.32,-12.5);
+  const crossLength=Math.hypot(mallX-crossX,mallZ-crossZ);
+  const crossDx=(mallX-crossX)/crossLength,crossDz=(mallZ-crossZ)/crossLength;
+  const crossSamples=Math.ceil(crossLength/.5);
+  if(Array.from({length:crossSamples+1},(_,i)=>i/crossSamples).every(t=>[-.45,0,.45].every(side=>{
+    const x=crossX+(mallX-crossX)*t+crossDz*side,z=crossZ+(mallZ-crossZ)*t-crossDx*side;
+    return __mzDoorClear(x,z,0)&&!__mzAtlas.waterAt(x,z);
+  }))){
+    e9.oufengMallFront=[mallX,mallZ,Math.atan2(crossDx,crossDz)];
+    approachGroup.append(new Option('欧风北街 · 正大广场南侧前坪（游戏步行线）','oufengMallFront'));
+    // The existing stone apron covers the end of an older motor link in this
+    // area. Keep that brief shared approach explicit; the long leg stays off
+    // the motor network. Reuse the original door trigger, not a new doorway.
+    const gate=Hbt.find(door=>door.number===1);
+    if(gate){
+      const turn=r0(-197,-24.2),door=gate.at(5.4);
+      const from=[mallX,mallZ];
+      const usable=(start,end,shared=false)=>{
+        const [dx,dz]=[end[0]-start[0],end[1]-start[1]],count=Math.ceil(Math.hypot(dx,dz)/.45);
+        for(let i=0;i<=count;i++){
+          const x=start[0]+dx*i/count,z=start[1]+dz*i/count;
+          if(!__mzDoorClear(x,z,0)||__mzAtlas.waterAt(x,z)||shared&&!insideZhengdaPaving(rrt[0],x,z))return false;
+          if(footEdges.around(x,z).some(segment=>segment.road&&(!shared||segment.road.id!=='325126419')&&
+            footEdges.distance(segment,x,z)<segment.road.width/2))return false;
+        }
+        return true;
+      };
+      if(usable(from,turn,true)&&usable(turn,door)){
+        e9.zhengdaSouthPaving=[...turn,Math.atan2(door[0]-turn[0],door[1]-turn[1])];
+        e9.zhengdaGateOneApron=[...door,gate.yaw+Math.PI];
+      }
+    }
+  }
   for(const link of __mzWalkLinks.links.filter(link=>link.priority)){
     const key='walk-link-'+link.key,[x,z,yaw]=link.path.at(link.path.length-.19);
     e9[key]=[x,z,yaw+Math.PI];approachGroup.append(new Option(link.name+' · 步行连接',key));
@@ -2160,8 +2197,9 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
     }
   }else if(__mzBench){P9.visible=false;__mzShadow.visible=false;const y=K(o9,s9)+1.03;_7.position.set(o9,y,s9);_7.lookAt(o9+8*Math.sin(__mzWalkYaw),y+8*Math.tan(Q),s9+8*Math.cos(__mzWalkYaw));}
   __mzJournal.update({
-    x: o9, z: s9, camYaw: __mzCamYaw, time, weather: __mzGame.weather,
-    driving: d9||__mzBike.riding, overview: f9, inside: false, location: __mzAmbientSite.name,
+    x: o9, z: s9, elevation: a9, camYaw: __mzCamYaw, time, weather: __mzGame.weather,
+    driving: d9||__mzBike.riding, ridingTransit:!!(__mzBus?.aboard||__mzTaxi?.aboard||__mzHitch),
+    overview: f9, inside: false, location: __mzAmbientSite.name,
   });
 }
 

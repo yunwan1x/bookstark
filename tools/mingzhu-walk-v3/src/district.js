@@ -38,6 +38,15 @@ export const WALKS = [
   { id:'d1-oufeng',name:'从 D1 走到欧风街',radius:3.5,stops:[
     ['mingzhuD1Guide','明珠广场站 D1 导览'],['oufengDTower','欧风街 · D 区红顶圆塔'],
   ] },
+  {id:'oufeng-zhengda-crossing',name:'从欧风街西口走到正大南侧（游戏步行线）',radius:2.25,groundOnly:true,stops:[
+    ['oufengWestLink','欧风北街西口 · 欧风街侧等候区'],
+    ['oufengMallFront','观察来车，沿斑马线过街 · 正大南侧前坪'],
+  ]},
+  {id:'zhengda-front-walk',name:'从正大南侧前坪走到一号门（游戏步行线）',radius:1.25,groundOnly:true,stops:[
+    ['oufengMallFront','正大南侧前坪'],
+    ['zhengdaSouthPaving','留意辅路来车，走到前坪铺地内侧'],
+    ['zhengdaGateOneApron','沿商场前场到一号门 · 向门内走即到一层'],
+  ]},
   { id: 'arcade', name: '欧风街慢走', stops: [
     ['oufengWestPlaza', '欧风街西入口'],
     ['oufengCLink', 'C 区内街'],
@@ -129,6 +138,7 @@ function approach(turns,x,z){
 export function walkCheckpoint(route,index,places,state,photographed=false){
   const stop=route.stops[index];
   if(!stop||!state||state.inside||state.overview||state.driving)return false;
+  if(route.groundOnly&&(state.ridingTransit||!Number.isFinite(state.elevation)||Math.abs(state.elevation)>.65))return false;
   const goal=places[stop[0]];
   if(!goal||Math.hypot(goal[0]-state.x,goal[1]-state.z)>=(route.radius??11))return false;
   return stop[2]==='photo' ? photographed : !photographed;

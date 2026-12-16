@@ -20,6 +20,15 @@ export function metroFleetRegistry(make, palette={}){
  }
  return {activate,get:line=>caches.get(String(line))??[]};
 }
+// Ordinary D1 arrival sets a fallback, not an explicit exit preference.
+export function metroGroundExit(station, walked, entryDefault) {
+  if(!walked) return null;
+  const selected=station.exit;
+  const walkedB=walked==='metroB'&&Number(station.line)===7&&station.name==='明珠广场'&&
+    !station.aboard&&!station.viaLift&&entryDefault&&(selected==='metro'||selected==='metroD1');
+  return walkedB?walked:selected??(walked==='metroD1'?'metro':walked);
+}
+
 const standardLevels=['B1','B2'],southLevels={1:['B2','B3'],4:['B2','B4'],5:['B2','B3']};
 export const metroLevels=(stop,line)=>stop?.surface==='southRailMetro'?(southLevels[line]??standardLevels):standardLevels;
 

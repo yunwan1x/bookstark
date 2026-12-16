@@ -543,7 +543,7 @@ import { createCyclists } from './cyclists.js';
 import { createSharedCycles } from './shared-cycles.js';
 import { stationDetails } from './station-details.js';
 import { stationSlabAroundLift } from './station-lift.js';
-import { line4Colors,metroLevels,metroDisplay,metroPassenger,metroSeat,metroFleetRegistry } from './metro-ride.js';
+import { line4Colors,metroLevels,metroDisplay,metroPassenger,metroSeat,metroFleetRegistry,metroGroundExit } from './metro-ride.js';
 import { metroInfillSurface,metroInfillStops,metroInfillTimings,metroConcourseTransfer,metroPortalOrder,metroLineTitle } from './drive-metro.js';
 import { applyFinish,interiorFinish } from './interior-finishes.js';
 import { strapY } from './platform-passengers.js';
@@ -2505,11 +2505,17 @@ async function hxt(){''')
     if(__mzAtTerminal()){__mzOpenTerminal();return;}
   }
   if(!h9||__mzBusDriver?.use(__mzDispatchPlayer())''')
-    game=replace_once(game,"if(E9?.active){let e=E9.interact();e&&(H(`place`).value=e===`metroD1`?`metro`:e,O9('rail-exit'));return}","""if(E9?.active){let e=E9.interact();if(e){const station=E9.station;const walkedB=e==='metroB'&&station.line===7&&station.name==='明珠广场'&&!station.viaLift&&E9.usesEntryDefaultExit&&(station.exit==='metro'||station.exit==='metroD1');__mzLeaveMetro(walkedB?e:station.exit??(e==='metroD1'?'metro':e));}return}""")
+    game=replace_once(game,"if(E9?.active){let e=E9.interact();e&&(H(`place`).value=e===`metroD1`?`metro`:e,O9('rail-exit'));return}","""if(E9?.active){let e=E9.interact();if(e)__mzLeaveMetro(metroGroundExit(E9.station,e,E9.usesEntryDefaultExit));return}""")
     game=replace_once(game,'ue=t,de=se()[t].surface,We()', 'ue=t,viaLift=false,groundExit=de=se()[t].surface,entryDefaultExit=false,We()')
     game = replace_once(game,'return{get active(){return Ge},trip,enter(e,t,n=7){',"""let groundExit=null,viaLift=false,entryDefaultExit=false;
   return{get active(){return Ge},get usesEntryDefaultExit(){return entryDefaultExit},trip,
-    get station(){return Ge?{line:ae,index:ue,name:se()[ue].name,aboard:!!ye,direction:ye?.direction,exit:groundExit,viaLift}:null;},
+    get station(){
+      if(!Ge)return null;
+      const state={line:ae,index:ue,name:se()[ue].name,aboard:!!ye,direction:ye?.direction,exit:groundExit,viaLift};
+      const walked=Le()?.key;
+      const effective=metroGroundExit(state,walked,entryDefaultExit);
+      return {...state,exitApproach:walked==='metroB'&&effective===walked&&effective!==groundExit&&entryDefaultExit?effective:null};
+    },
     syncTransferSign(){if(Ge&&!ye)paintTransferSign(false);},
     chooseExit(key,lift=false){
       if(!Ge||ye||__mzStations.byKey.get(key)?.name!==se()[ue].name)return false;
@@ -2529,6 +2535,9 @@ async function hxt(){''')
     if(E9.atLift){
       const door=__mzStations.byKey.get(E9.atLift);
       i='出站 · '+door.label+' '+(E9.station.viaLift?'直梯':'扶梯')+' F';r='向前去站台 · 回到这里可出站';
+    }else if(i==='返回地面 F'&&E9.station.exitApproach){
+      const door=__mzStations.byKey.get(E9.station.exitApproach);
+      if(door){i='从 '+door.label+' 口出站 F';r=E9.station.name+' · '+door.label+' 口 · 返回地面';}
     }""")
     game = replace_once(game,'vxt=e;__mzMedia.art.clock.value=n;',"""vxt=e;
   __mzStations?.controls?.update(!!__mzLiftRide);

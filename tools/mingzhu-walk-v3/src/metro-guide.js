@@ -144,7 +144,7 @@ export function metroControls(system,current,choose,reset){
    for(const lift of (p.access.lift?[false,true]:[false])){
    const btn=node('button','','metro-exit');btn.type='button';btn.dataset.exit=p.key;
    if(lift)btn.dataset.direct='true';
-   const chosen=p.key===state.exit&&state.viaLift===lift;
+   const chosen=p.key===(state.exitApproach??state.exit)&&state.viaLift===lift;
    btn.disabled=state.aboard;btn.setAttribute('aria-pressed',String(chosen));
    const name=node('b',label(p));
    const access=lift?'游戏无障碍直梯':'扶梯 · 游戏通道 '+walk+' m';
@@ -161,7 +161,10 @@ export function metroControls(system,current,choose,reset){
    exits.append(btn);
    }
   }
-  el('exit-info').textContent=groundGuide(state.name)+(state.aboard?'下车后可选择出口':'选好后，回站厅出口按 F 或点出站');
+  const walked=byKey.get(state.exitApproach);
+  const advice=state.aboard?'下车后可选择出口':
+    walked?'已走到 '+label(walked)+'通道，继续前行按 F 出站；也可另选出口。':'选好后，回站厅出口按 F 或点出站';
+  el('exit-info').textContent=groundGuide(state.name)+advice;
   el('facilities').replaceChildren(metroFacilities(state.name,state.line));
   const detail=el('audit'),audit=auditedStationFlow(state.name,state.line);
   detail.replaceChildren();detail.hidden=!audit;detail.open=false;
@@ -186,10 +189,10 @@ export function metroControls(system,current,choose,reset){
    if(!state){destination='';last='';transferChoice=null;}
    return;
   }
-  const key=[state.name,state.line,state.aboard,state.direction,state.exit,state.viaLift,destination].join('/');
+  const key=[state.name,state.line,state.aboard,state.direction,state.exit,state.viaLift,state.exitApproach,destination].join('/');
   if(last===key)return;
   last=key;
-  const p=byKey.get(state.exit);
+  const p=byKey.get(state.exitApproach??state.exit);
   const legs=destination?metroPath(network,state,destination):null;
   let text='乘车指南'+(p&&!state.aboard?' · '+label(p):'');
   if(legs){
