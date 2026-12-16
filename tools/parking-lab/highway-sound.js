@@ -1,0 +1,83 @@
+import {underpassDistance} from './highway-route.js'
+
+// Synthesised cabin sound. The tyre and air bands have different speed
+// responses. Nearby vehicles add a directional, distance-limited pass-by.
+export function highwaySound(){
+  let ac,master,air,road,whine,level,pass,pan,returnLevel,phase=false,enabled=false
+  function create(){
+    ac=new AudioContext()
+    master=ac.createGain()
+    master.gain.value=0
+    master.connect(ac.destination)
+    const noise=ac.createBuffer(1,ac.sampleRate*4,ac.sampleRate)
+    const raw=noise.getChannelData(0)
+    for(let i=0;i<raw.length;i++)raw[i]=Math.random()*2-1
+    function band(hz,q){
+      const source=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain()
+      source.buffer=noise;source.loop=true;filter.type='bandpass'
+      filter.frequency.value=hz;filter.Q.value=q;gain.gain.value=0
+      source.connect(filter);filter.connect(gain);source.start(0,Math.random()*3)
+      return {gain,filter}
+    }
+    air=band(810,.49);road=band(126,.76);pass=band(340,.62)
+    air.gain.connect(master);road.gain.connect(master)
+    pan=ac.createStereoPanner();pass.gain.connect(pan);pan.connect(master)
+    whine=ac.createOscillator()
+    level=ac.createGain();level.gain.value=.0042
+    // Early overhead reflection below the short concrete deck. Delay is
+    // twice the approximate roof clearance divided by sound speed.
+    const delay=ac.createDelay(.08),filter=ac.createBiquadFilter()
+    delay.delayTime.value=10.4/343
+    filter.type='lowpass';filter.frequency.value=1850
+    returnLevel=ac.createGain();returnLevel.gain.value=0
+    road.gain.connect(delay);air.gain.connect(delay);pan.connect(delay)
+    delay.connect(filter);filter.connect(returnLevel);returnLevel.connect(master)
+    whine.connect(level);level.connect(master);whine.start()
+  }
+  function click(on){
+    const pulse=ac.createOscillator(),gain=ac.createGain(),t=ac.currentTime
+    pulse.frequency.setValueAtTime(on?1260:960,t)
+    pulse.frequency.exponentialRampToValueAtTime(on?545:430,t+.019)
+    gain.gain.setValueAtTime(.076,t)
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.044)
+    pulse.connect(gain);gain.connect(master);pulse.start(t);pulse.stop(t+.055)
+    pulse.onended=()=>{pulse.disconnect();gain.disconnect()}
+  }
+  return {
+    get enabled(){return enabled},
+    async toggle(){
+      if(!ac)create()
+      enabled=!enabled
+      if(enabled)await ac.resume()
+      else master.gain.setTargetAtTime(0,ac.currentTime,.045)
+    },
+    update(sim,running,blink){
+      if(!ac||!enabled)return
+      const t=ac.currentTime
+      master.gain.setTargetAtTime(running?.36:0,t,.05)
+      if(!running)return
+      const {ego,traffic}=sim,v=ego.v/28
+      air.gain.gain.setTargetAtTime(.087*v*v,t,.1)
+      road.gain.gain.setTargetAtTime(.54*v*(1+.05*Math.sin(ego.s*.123)+.035*Math.sin(ego.s*.72)),t,.08)
+      road.filter.frequency.setTargetAtTime(110*v,t,.1)
+      const load=ego.driveAcceleration??ego.a??0
+      whine.frequency.setTargetAtTime(235*v,t,.12)
+      level.gain.setTargetAtTime(.0031+.0028*Math.max(0,load)+.00035*Math.abs(load),t,.12)
+      const bridge=underpassDistance(ego.s,ego.offset)
+      returnLevel.gain.setTargetAtTime(.365*Math.max(0,Math.min(1,(10-bridge)/5)),t,.061)
+      let peak=0,side=0,hz=0
+      for(const c of traffic){
+        const dx=c.offset-ego.offset,d=c.s-ego.s
+        const closing=c.opposite?c.v+ego.v:ego.v-c.v
+        const gain=(c.type==='truck'?1.45:1)*Math.min(1,.26+Math.abs(closing)/18)*16/(16+dx*dx+d*d*.36)
+        if(gain>peak){peak=gain;side=Math.sign(dx);hz=(c.type==='truck'?173:340)*(1+Math.sign(d)*closing/343)}
+      }
+      pass.gain.gain.setTargetAtTime(peak*.68,t,.1)
+      pass.filter.frequency.setTargetAtTime(hz||340,t,.09)
+      pan.pan.setTargetAtTime(.74*side,t,.085)
+      if(phase!==blink&&ego.signal)click(blink)
+      phase=blink
+    },
+    dispose(){enabled=false;ac?.close()}
+  }
+}

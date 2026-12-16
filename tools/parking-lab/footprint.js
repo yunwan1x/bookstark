@@ -6,9 +6,9 @@ import { angles } from './physics.js'
 // Exclude body trim extending less than 5 mm beyond the nominal side panels.
 // A dimensions edit stretches the mesh in z and y, but not its overhang in x.
 const imported = {
-  su7:  [4.997,1.440, [-.681,-.476,.921,1.096], [-.681,-.476,.921,1.096]],
+  su7:  [4.997,1.440, [-.681,-.476,.921,1.096], [-.681,-.476,.920,1.096]],
   golf: [4.296,1.471, [-.664,-.470,.923,1.066], [-.662,-.470,.923,1.066]],
-  b17:  [4.610,1.495, [-.810,-.682,.973,1.116], [-.820,-.689,.973,1.116]]
+  b17:  [4.610,1.495, [-.823,-.682,.973,1.116], [-.830,-.689,.973,1.116]]
 }
 
 export const mirrorWidth = .1355
@@ -23,11 +23,18 @@ const trimRotation = Math.acos(Math.cos(12*Math.PI/180)**2)
 const aimCone = Math.atan(Math.hypot(.143,.132))
 const envelopes=new WeakMap()
 
+// Optical and exterior models share the door mounting point. The DM-i
+// places its pod forward and above the generic compact sedan location.
+export function doorMirrorPose({id,h=1.48,l}){
+  return id==='sealdmi'?{y:h*.704,z:-.144*l}:{y:h*.674,z:-.125*l}
+}
+
 function shellEnvelope(car,side) {
   const {w,l,h=1.48} = car
   const row = imported[car.id]
+  const {y,z}=doorMirrorPose(car),dmi=car.id==='sealdmi'
   const [z0,z1,y0,y1] = row ? row[side<0?2:3]
-    : [-.125*l-.066,-.125*l+.067,.674*h-.078,.674*h+.067]
+    : [z-(dmi?.142:.066),z+(dmi?.102:.067),y-(dmi?.095:.078),y+(dmi?.081:.067)]
   const sz = row ? l/row[0] : 1, sy = row ? h/row[1] : 1
   let front=z0*sz,back=z1*sz,low=y0*sy,high=y1*sy
   // Keep the exterior model and the entire adjustment range in ONE static
@@ -35,7 +42,7 @@ function shellEnvelope(car,side) {
   // B17 uses the imported housing centre as its optical datum and is parked
   // only. Undimensioned scenery also has no rendered driver-side assembly.
   if(car.id!=='b17'&&Number.isFinite(car.eye)){
-    const cy=h*.674-.003,cz=-.125*l+.065
+    const cy=y-.003,cz=z+.065
     // For unit directions E (pivot to neutral eye) and A (rearward aim),
     // their bisector's angle to +Z is at most (angle E + angle A) / 2.
     // Yaw and pitch move the normal at most acos(cos(yaw)*cos(pitch)).
@@ -91,6 +98,13 @@ export function frontTires(pose,car,wheel,height=Infinity) {
     x:side*car.track/2,z:car.l/2-car.rear-car.wb,w,l,
     yaw:side<0?left:right,part:side<0?'左前轮':'右前轮'
   }))
+}
+
+export function rearTires(pose,car,height=Infinity) {
+  const r=tireRadius(car),w=tireWidth(car,true)
+  const l=2*Math.sqrt(Math.max(0,r*r-Math.max(0,wheelLoad(car,true).hub-height)**2))
+  return [-1,1].map(side=>place(pose,{x:side*(car.rearTrack??car.track)/2,
+    z:car.l/2-car.rear,w,l,part:side<0?'左后轮':'右后轮'}))
 }
 
 // In the external view the narrow tracks mark wheel centres and mirror tips,

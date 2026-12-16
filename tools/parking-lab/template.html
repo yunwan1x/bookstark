@@ -1,11 +1,12 @@
 <!DOCTYPE html><html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>停车练习室 · B2</title><style>/*CSS*/</style></head>
+<title>停车练习室 · 停车与高速巡航</title><style>/*CSS*/</style></head>
 <body>
 <main id="app">
  <div id="viewport">
   <canvas id="world"></canvas>
-  <img hidden id="floorTex" src="@floor" alt=""><img hidden id="concreteTex" src="@concrete" alt=""><img hidden id="wallTex" src="@wall" alt=""><img hidden id="brickTex" src="@brick" alt=""><img hidden id="asphaltTex" src="@asphalt" alt=""><img hidden id="leatherTex" src="@leather" alt=""><img hidden id="handSkinTex" src="@handSkin" alt=""><img hidden id="sleeveKnitTex" src="@sleeveKnit" alt="">
+  <img hidden id="floorTex" src="@floor" alt=""><img hidden id="concreteTex" src="@concrete" alt=""><img hidden id="wallTex" src="@wall" alt=""><img hidden id="asphaltTex" src="@asphalt" alt="">
+  <!--scene-images-->
 
   <section id="interior">
    <button class="glass left" data-expand="0" aria-label="放大左后视镜"></button>
@@ -20,15 +21,19 @@
    <button data-peek="1" aria-label="查看内后视镜" title="内后视镜 · 点按放大，长按松开返回"></button>
    <button data-peek="2" aria-label="查看右外镜" title="右外镜 · 点按放大，长按松开返回"></button>
   </div>
-  <div id="zoomActions"><button id="sensorCheck" hidden>同帧核对</button><button id="mirrorAdjust" hidden>调镜</button><button hidden id="shrink"><i data-icon="close"></i> 收起</button></div>
+  <div id="zoomActions"><button id="sensorCheck" hidden>同帧核对</button><button id="kerbLook" hidden aria-pressed="false" title="临时下倾右镜，收起时恢复原角度">看路沿</button><button id="mirrorAdjust" hidden>调镜</button><button hidden id="shrink"><i data-icon="close"></i> 收起</button></div>
  </div>
  <section hidden id="adjustSeat" aria-label="座椅与后视镜"></section>
  <header>
   <nav aria-label="练习">
    <button id="scenePick" class="pill"><b>P</b><span></span><i data-icon="down"></i></button>
    <button class="pill round" id="reset" title="重新开始 (T)" aria-label="重新开始"><i data-icon="reset"></i></button>
+   <button type="button" hidden class="pill" id="highwayStart" aria-label="高速巡航" title="进入高速公路自动巡航"></button>
   </nav>
-  <button id="faceFront" class="pill" hidden title="回正视线 (0)"><i data-icon="home"></i>看前方</button>
+  <div id="gazeActions">
+   <button id="faceFront" class="pill" hidden title="回正视线 (0)"><i data-icon="home"></i>看前方</button>
+   <button id="inspectMirror" class="pill" hidden></button>
+  </div>
   <nav aria-label="驾驶">
    <button id="viewToggle" class="pill" aria-expanded="false" aria-controls="viewMenu" title="切换视角 (V)"><i data-icon="eye"></i><span>视角</span><i data-icon="down"></i></button>
    <button id="seatAdjust" class="pill" title="座椅和后视镜" aria-label="座椅和后视镜"><i data-icon="seat"></i><span>座椅</span></button>
@@ -62,6 +67,7 @@
    <div id="drivingAids">
     <label>引导线<input type="checkbox" id="quickGuides" aria-label="转向引导线"></label>
     <label>倒车影像<input type="checkbox" id="quickCamera"></label>
+    <label title="抬头显示 (U)">抬头显示<input type="checkbox" id="quickHud" aria-keyshortcuts="U"></label>
     <label>原理透视<input type="checkbox" id="quickXray" aria-label="物理原理透视"></label>
    </div>
    <button id="guide"><i data-icon="help"></i>操作说明</button>
@@ -72,6 +78,9 @@
  <div id="turnCoach" hidden class="pill"></div>
  <section id="outdoorCard" hidden aria-label="老手口诀与结构原理"></section>
  <div id="vehicleName"></div>
+ <div id="carAngles" role="group" aria-label="车外观察角度" hidden></div>
+ <button id="detailView" type="button" aria-pressed="false" hidden>看细节</button>
+ <button id="lightSwitch" type="button" aria-pressed="true" hidden>自然光</button>
  <div id="lesson" class="pill" hidden></div><div id="lessonTip" class="pill" hidden></div><div id="stats" class="pill"></div>
  <div id="fieldLegend" class="pill" hidden><span>直视</span><span>后视镜</span><span>仅后摄</span><span>盲区</span></div>
  <section hidden id="fieldControls">
@@ -92,6 +101,7 @@
  </section>
  <button id="hazard" aria-live="polite" hidden></button>
  <div id="notice" role="status" hidden></div>
+ <div id="firstDrive" role="status" hidden>按住油门起步，拖方向盘转向<br>拖动画面转头，点镜子放大</div>
  <div id="driverFrame" aria-hidden="true"></div>
  <section id="quickSteer" hidden aria-label="快捷转向">
   <div class="quickHead">
@@ -114,6 +124,7 @@
   <div id="steering">
    <div id="miniWheel" hidden aria-label="沿圆周拖动方向盘" title="沿圆周拖动方向盘"></div>
    <div id="wheelValue" class="pill">
+    <span id="sideSpeed" hidden></span>
     <button id="angle" aria-controls="quickSteer" aria-expanded="false" title="快捷转向 · 选择方向、圈数或打满"></button>
     <button id="centerWheel" hidden title="方向盘回正 (C)">回正</button>
    </div>

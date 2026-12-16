@@ -11,10 +11,15 @@ export function sphereRay(g,r,u,v){
   const ray=origin.clone().sub(g.eye).normalize().reflect(normal)
   return {origin,normal,ray}
 }
+// Give the reprojection room for the padded frustum and curved edges.
+// Both side mirrors reuse this buffer, whose size follows the selected feed.
+export function convexPixels(width,height){
+  return [Math.max(888,Math.ceil(width*1.25)),Math.max(624,Math.ceil(height*1.25))]
+}
 // A depth map from a paraxial virtual pupil is the initial visibility estimate.
 // Iterate the sampled depth along each spherical reflection ray to account
 // for off-axis parallax. A single depth layer cannot recover disocclusions.
-export function makeConvex(renderer){
+export function makeConvex(renderer,inspectionSamples=0){
  const gl=renderer.getContext()
  const floatRT=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'))
  const buffer=new T.WebGLRenderTarget(888,624,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,type:floatRT?T.HalfFloatType:T.UnsignedByteType})
@@ -39,6 +44,22 @@ export function makeConvex(renderer){
  vec2 pixel(vec3 p){
    vec4 q=project*vec4(p,1.);
    return q.xy/q.w*.5+.5;
+ }
+ // A mirror pixel does not cover a constant area on the depth camera.
+ // Integrate a rotated four-point pattern over the final footprint,
+ // limiting the filter at disocclusions and keeping magnified detail.
+ vec4 coverage(vec2 p){
+   vec2 grid=vec2(textureSize(picture,0));
+   vec2 dx=dFdx(p)*grid,dy=dFdy(p)*grid;
+   float a=length(dx),b=length(dy);
+   dx*=min(1.,2.1/max(.01,a))/grid;
+   dy*=min(1.,2.1/max(.01,b))/grid;
+   vec2 q=.375*dx+.125*dy,r=.125*dx-.375*dy;
+   vec4 mid=texture2D(picture,p);
+   if(grid.x<=888.&&grid.y<=624.)return mid;
+   vec4 sample4=texture2D(picture,p+q)+texture2D(picture,p-q)
+     +texture2D(picture,p+r)+texture2D(picture,p-r);
+   return mix(mid,.25*sample4,.87*smoothstep(.68,1.47,max(a,b)));
  }
  void main(){
    vec2 xy=(vec2(1.-v.x,v.y)-.5)*size;
@@ -74,10 +95,26 @@ export function makeConvex(renderer){
      }
    }
    if(nearest>999.)p=back;
-   gl_FragColor=texture2D(picture,p);
+   gl_FragColor=coverage(p);
  }`})
  scene.add(new T.Mesh(new T.PlaneGeometry(2,2),mat))
- return function reflect(g,r,target,renderScene){
+ return function reflect(g,r,target,renderScene,far=120){
+   lens.far=far
+   const [w,h]=convexPixels(target.width,target.height)
+   if(w!==buffer.width||h!==buffer.height){
+     buffer.setSize(w,h)
+     // Sample coverage at the original silhouettes, before the nonlinear
+     // reprojection. Bound additional storage on high-DPI screens.
+     const enlarged=w>888||h>624
+     buffer.samples=enlarged&&w*h*inspectionSamples<=8250000?inspectionSamples:0
+     const depth=buffer.depthTexture
+     depth.image.width=w;depth.image.height=h
+     depth.needsUpdate=true
+     // Interpolate colour for subpixel detail on inspection. Depth must
+     // stay nearest to avoid inventing surfaces across object boundaries.
+     const filter=enlarged?T.LinearFilter:T.NearestFilter
+     buffer.texture.minFilter=buffer.texture.magFilter=filter
+   }
    const {ray}=sphereRay(g,r,.5,.5)
    // Bias the depth camera towards the tangential pupil at oblique incidence.
    // This is a visibility approximation only. Reflection rays remain exact.

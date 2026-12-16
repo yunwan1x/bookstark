@@ -98,7 +98,7 @@ test('synthetic registrations are distinct across parked and learner cars',()=>{
     for(const id of slots)assert.ok(id>=0&&id<64)
   }
 })
-test('paint, rear lights, four separate wheels and metric contact shadows match all seven cars',()=>{
+test('paint, rear lights, four separate wheels and metric contact shadows match all eight cars',()=>{
   for(const car of fleet){
     if(credits[car.id])registerMesh(car.id,Uint8Array.from(readFileSync(new URL('mods/'+car.id+'.bin',import.meta.url))).buffer)
     const group=makeCar(car),u=group.userData

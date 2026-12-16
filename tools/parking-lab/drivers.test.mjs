@@ -10,8 +10,31 @@ const eyes={...defaultEye(),height:7,seat:9,side:3,mirror:[[-1,5],[2,3],[.5,-.5]
 const custom=c=>({...c,custom:true,l:c.l+.02,steeringMap:{left:[[180,12],[c.lock,4.8]],right:[[180,11],[c.lock,4.9]]}})
 const roundtrip=x=>JSON.parse(JSON.stringify(x))
 
-test('驾驶车只选四款，全部场景默认各保留完整七车，MOD 筛选保留轩逸',()=>{
-  assert.deepEqual(driverCars.map(c=>c.id),['su7','golf','seal','l6'])
+test('抬头显示的开关跨车型记忆，旧存档保留默认值',()=>{
+  for(const hud of [true,false]){
+    const saved=roundtrip(driverPreferences(driverCars[0],{...eyes,hud},{}))
+    for(const car of driverCars){
+      assert.equal(restoreDriver({...saved,vehicleId:car.id}).settings.hud,hud)
+    }
+  }
+  for(const hud of [undefined,'false',0])assert.equal(restoreDriver({hud}).settings.hud,undefined)
+})
+
+test('新坐姿保留在分车档，旧零位内镜、旧俯仰策略和镜架设定不自动改变',()=>{
+  const fresh=defaultEye()
+  assert.deepEqual(restoreDriver().settings,fresh)
+  const saved=roundtrip(driverPreferences(driverCars[0],fresh,{}))
+  assert.deepEqual(restoreDriver(saved).settings,fresh)
+  const old={...fresh,mirror:[[0,0],[0,0],[0,0]],levelPitch:false,mirrorBase:0}
+  for(const prefs of [{vehicle:3},{vehicleId:'su7',...old},{vehicleId:'su7',profiles:{su7:{eyes:old}}}]){
+    const restored=restoreDriver(roundtrip(prefs))
+    assert.deepEqual(restored.settings,old)
+    assert.deepEqual(profileFor(driverCars[1],restored.profiles).eyes,fresh)
+  }
+})
+
+test('五款驾驶车，地库默认保留八款邻车，MOD 筛选保留轩逸',()=>{
+  assert.deepEqual(driverCars.map(c=>c.id),['su7','golf','seal','l6','sealdmi'])
   assert.deepEqual(parkedOnly.map(c=>c.id),['b17','et5','m03'])
   for(const driver of driverCars)for(const i of scenes.keys()){
     const ids=mods=>new Set(makeLayout(i,driver,mods).parked.map(c=>c.id))
@@ -26,7 +49,7 @@ test('驾驶车只选四款，全部场景默认各保留完整七车，MOD 筛�
 })
 
 test('旧存档继续用原索引读写，新增稳定车型标识，校准与坐姿分车保存',()=>{
-  for(const [slot,id] of [[3,'su7'],[4,'golf'],[6,'seal'],[8,'l6']]){
+  for(const [slot,id] of [[3,'su7'],[4,'golf'],[6,'seal'],[8,'l6'],[10,'sealdmi']]){
     const c=driverCars.find(c=>c.id===id)
     assert.equal(restoreDriver({vehicle:slot}).car,c)
     const previous={vehicle:slot,...prefs,...eyes,customCar:custom(c)}

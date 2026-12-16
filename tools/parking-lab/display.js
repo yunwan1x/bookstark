@@ -6,6 +6,16 @@ export function feedRect(index,aspect,margin=0){
   const a=feedAspects[index],w=Math.min(1,a/aspect)*(1-2*margin),h=w*aspect/a
   return {x:(1-w)/2,y:(1-h)/2,w,h}
 }
+// Sizes are framebuffer pixels, not CSS pixels. Allocate only for the
+// glass, excluding the border and letterbox. Never undersample a small
+// mirror relative to the normal cockpit feed.
+export function mirrorPixels(index,width=0,height=0,margin=0){
+  const min=index===1?[720,170]:[408,268]
+  if(!width||!height)return min
+  const rect=feedRect(index,width/height,margin)
+  return [Math.max(min[0],Math.ceil(width*rect.w-1e-8)),
+          Math.max(min[1],Math.ceil(height*rect.h-1e-8))]
+}
 // Both sizes of the mirror share this rounded aperture, including the
 // blocked corners. The GLSL implementation is in render.js.
 export function feedInside(index,u,v){
@@ -18,13 +28,16 @@ export const axisFov=96
 const offset=fov=>Math.atan(.084*Math.tan(fov*Math.PI/360))
 const windshield=look=>Math.max(0,Math.cos(look))**4
 const referenceOffset=offset(axisFov)
+// Raise the fixed neutral sight line by about 1.3 degrees. Keep the
+// user's head rotation and the real eye position independent of this.
+export const horizonLift=cfg=>cfg.levelPitch?.022:0
 
 // Direct landmarks store the camera ray scaled to half the screen width.
 // Reproject old rays by the difference in pitch without mutating the save.
 // A mirror landmark stores UV on the glass and needs no rotation.
-export function landmarkFrame({frame,driver,axisFov:recorded=driver.fov}){
-  if(frame.i>=0||recorded===axisFov)return frame
-  const delta=(offset(recorded)-referenceOffset)*windshield(driver.look||0)
+export function landmarkFrame({frame,driver,axisFov:recorded=driver.fov,lift=0}){
+  if(frame.i>=0)return frame
+  const delta=(offset(recorded)-referenceOffset+horizonLift(driver)-lift)*windshield(driver.look||0)
   if(!delta)return frame
   const t=2*Math.tan(driver.fov*Math.PI/360),s=Math.sin(delta),c=Math.cos(delta)
   const depth=c-t*frame.v*s
@@ -42,7 +55,7 @@ export function driverPitch(car,eye,cfg){
   const z=cfg.levelPitch?-.08:moving?-.08-(cfg.seat??0)/100:eye.z
   const hood=Math.atan2(y-car.h*.56,car.l/2+z)
   // Hold the 96° reference optical axis when zooming or resizing.
-  const base=.095+(hood+referenceOffset-.095)*windshield(cfg.look)
+  const base=.095+(hood+referenceOffset-horizonLift(cfg)-.095)*windshield(cfg.look)
   // The camera convention is down-positive. A positive user adjustment
   // looks up relative to the neutral angle for the current heading.
   return base-clampPitch(cfg.headPitch)

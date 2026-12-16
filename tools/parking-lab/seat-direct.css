@@ -70,12 +70,18 @@
 #app #adjustSeat .fitAxis #fitFollow{grid-area:3/1/4/-1;position:static;margin-top:6px}
 #app #adjustSeat .fitAxis label{font-size:.93em}
 @media(max-aspect-ratio:6/5){
-  #app.adjusting{--seat-width:420px;--seat-room:min(61cqw,48dvh)}
+  /* Keep at least the original preview and use the remaining space
+     above the actual controls, even when advanced controls are folded. */
+  #app.adjusting{
+    --seat-width:420px;--seat-room:min(61cqw,48dvh);
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:var(--seat-edge);
+    padding-bottom:max(var(--seat-edge),env(safe-area-inset-bottom));
+  }
   #app.adjusting #viewport,#app.adjusting[data-zoomed] #viewport{
-    inset:0 0 auto;width:100%;height:var(--seat-room);
+    grid-row:1;position:relative;inset:auto;width:100%;height:100%;min-width:0;
   }
   #app #adjustSeat{
-    inset:auto 0 max(var(--seat-edge),env(safe-area-inset-bottom));transform:none;margin:auto;
+    grid-row:2;position:relative;inset:auto;transform:none;margin:auto;min-width:0;
     max-height:calc(100dvh - var(--seat-room) - var(--seat-edge) - max(var(--seat-edge),env(safe-area-inset-bottom)));
   }
 }

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { angles, assess, clearance } from './physics.js';
 import { cars, makeLayout, scenes } from './layout.js';
-import { createState, step, demoFrames, forecast } from './motor.js';
+import { section } from './vehicle-outline.js'
+import { createState, shiftGear, step, demoFrames, forecast } from './motor.js';
 
 const car = cars[0], straight = makeLayout(1, car);
 const close = (a,b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
@@ -119,6 +120,28 @@ test('hold, creep, braking priority and P interlock', () => {
   assert.deepEqual(s.pose, stopped);
 });
 
+test('pending throttle and nonzero velocity each block a gear change', () => {
+  const s = createState(straight, car);
+  for (const gear of ['D', 'N', 'P', 'R']) {
+    const before = structuredClone(s);
+    assert.match(shiftGear(s, gear, true), /松开油门/);
+    assert.deepEqual(s, before);
+    assert.equal(shiftGear(s, gear, false), undefined);
+    assert.equal(s.gear, gear);
+    assert.ok(s.hold);
+    step(s, straight, car, {creep:true}, .3);
+    assert.deepEqual(s.pose, before.pose);
+    if (gear==='P' || gear==='N') continue;
+    step(s, straight, car, {gas:true}, .1);
+    assert.ok(gear==='D' ? s.v>0 : s.v<0);
+    const rolling = structuredClone(s);
+    assert.match(shiftGear(s, 'P', false), /停稳/);
+    assert.deepEqual(s, rolling);
+    step(s, straight, car, {brake:true}, .1);
+    assert.ok(s.hold && !s.v);
+  }
+});
+
 test('the open aisle permits accelerating to the speed limit', () => {
   const aisle = makeLayout(0, car), s = createState(aisle, car);
   s.gear = 'D';
@@ -159,6 +182,10 @@ test('coasting to a stop produces the same distance at different frame rates', (
     for (let i = 0; i < n; i++) step(s, straight, car, {gas:true}, 1.7 / n);
     for (let i = 0; i < n; i++) step(s, straight, car, {}, 2.5 / n);
     assert.equal(s.v, 0);
+    assert.equal(s.hold, true);
+    const stopped = {...s.pose};
+    step(s, straight, car, {creep:true}, .3);
+    assert.deepEqual(s.pose, stopped);
     return s.pose.z;
   };
   close(run(1), run(101));
@@ -169,6 +196,10 @@ for (const [index, scene] of scenes.entries()) {
     for (const vehicle of cars) {
       const layout = makeLayout(index, vehicle);
       layout.includeMirrors = false; // independent body and steered-tyre clearance check
+      // The generic training cars still use a rectangular envelope.
+      // Neighbours are production meshes with rounded bumper sections.
+      const obstacles=layout.obstacles.map(o=>
+        layout.parked.includes(o)?{...o,...section(o,o)}:o)
       const frames = demoFrames(layout, vehicle);
       assert.deepEqual(frames[0], {...createState(layout, vehicle), t:0});
       for (let i = 1; i < frames.length; i++) {
@@ -186,7 +217,7 @@ for (const [index, scene] of scenes.entries()) {
           return {x:f.pose.x+c*dx-s*dz,z:f.pose.z+s*dx+c*dz,w:.67*r,l,
                   yaw:f.pose.yaw+(side>0?right:left)};
         });
-        close(f.gap, Math.min(...layout.obstacles.flatMap(o=>[body,...makeTires(o.h??Infinity)].map(b=>clearance(b,o)))));
+        close(f.gap, Math.min(...obstacles.flatMap(o=>[body,...makeTires(o.h??Infinity)].map(b=>clearance(b,o)))));
       }
       const end = frames.at(-1), parked = assess(end.pose, vehicle, layout.target);
       assert.ok(end.gear === 'P' && end.wheel === 0 && end.v === 0 && end.hold);

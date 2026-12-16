@@ -75,13 +75,15 @@ function reference(index, car, bay) {
 
 function perimeter() {
   return [-1, 1].flatMap(side => [
-    {x:side*23.1, z:0, w:.2, l:18.2, yaw:0},
-    {x:0, z:side*9.2, w:46, l:.2, yaw:0},
+    {x:side*23.1, z:0, w:.2, l:18.2, yaw:0,kind:'perimeter'},
+    {x:0, z:side*9.2, w:46, l:.2, yaw:0,kind:'perimeter'},
   ]);
 }
 
 function neighbour(type,n,modsOnly,localIds) {
-  const model=fleet[type];
+  // Add the hybrid at the far end of B2 without moving either car next to
+  // a practice bay. Outdoor layouts use their own explicit vehicle types.
+  const model=fleet[n===1?7:type];
   return modsOnly&&!credits[model.id]&&!localIds.includes(model.id)
     ? fleet[[2,1,0,2,1,0,1][n % 7]] : model;
 }
@@ -165,7 +167,12 @@ export function makeLayout(index, car = cars[0], modsOnly=false, localIds=[]) {
       const type = parallel && i===3 ? 6 : (parallel || restricted) && Math.abs(i) === 1 ? 1 : [3,2,0,5,1,6,4][n % 7];
       const model=neighbour(type,n,modsOnly,localIds);
       const yaw = !parallel && n % 4 === 0 ? bay.yaw + Math.PI : bay.yaw;
-      parked.push({...model, x:bay.x, z:bay.z, yaw, color:n%2?model.color:colors[n % colors.length]});
+      let color=n%2?model.color:colors[n % colors.length];
+      // Adjacent cars can share a model. A second factory-style paint
+      // colour keeps the practice car identifiable when reviewing a bay.
+      if(side===targetSide&&Math.abs(i)===1&&car.id&&car.id===model.id&&color===car.color)
+        color=i>0?0x616978:0x8a303a;
+      parked.push({...model, x:bay.x, z:bay.z, yaw, color});
     }
     if (!parallel) {
       const post=x=>pillars.push({x,z:side*3.63,w:postWidth,l:postWidth,yaw:0});

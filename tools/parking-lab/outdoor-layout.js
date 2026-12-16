@@ -1,4 +1,4 @@
-import {advance, assess, clearance, curvature} from './physics.js'
+import {advance, assess, clearance, curvature, innerRadii} from './physics.js'
 import {frontTires, mirrors} from './footprint.js'
 
 const PI = Math.PI, HPI = PI / 2, DEG = PI / 180
@@ -51,9 +51,8 @@ export function carMetrics(car) {
   const k = Math.abs(curvature(car, car.lock))
   const R = k > 1e-6 ? 1 / k : Infinity
   const front = car.front ?? (car.l - car.wb - car.rear)
-  const rRi = Math.max(0.2, R - car.track / 2)
-  const rFi = Math.hypot(rRi, car.wb)
-  const innerDiff = rFi - rRi
+  const inside = innerRadii(car, R)
+  const innerDiff = inside.front - inside.rear
   const outerFront = Math.hypot(R + car.w / 2, car.wb + front)
   const sweptWidth = outerFront - Math.max(0, R - car.w / 2)
   return {R, innerDiff, outerFront, sweptWidth, front}
@@ -108,10 +107,10 @@ function evalRouteMin(start, route, obstacles, car) {
   return {end: p, min: minD}
 }
 
-function outdoorPerimeter() {
+function outdoorPerimeter(backMargin=0) {
   return [-1, 1].flatMap(side => [
     {x: side * 23.1, z: 0, w: 0.2, l: 18.2, yaw: 0, h: 3.2, name: '街区边界'},
-    {x: 0, z: side * 9.2, w: 46, l: 0.2, yaw: 0, h: 3.2, name: '街区边界'},
+    {x: 0, z: side * 9.2+(side>0?backMargin:0), w: 46, l: 0.2, yaw: 0, h: 3.2, name: '街区边界'},
   ])
 }
 
@@ -214,7 +213,7 @@ export function makeOutdoorLayout(scene, car, neighbourFn) {
         trap: '只盯右镜不看左前，左前杠直接擦挂对侧停放车。'},
       {label: '反打盯牙', koujue: '「反打看后轮，压线不压牙」',
         principle: '停稳反打左满后，右后轮成为内侧极值点，距 16 cm 马路牙子最近。',
-        ref: '右镜下看右后轮与路牙间距（保留 15 cm 以上），同时核对后车。',
+        ref: '点开右镜，选「看路沿」下倾镜面，观察右后轮旁的路牙。收起后核对后车。',
         trap: '退得太深导致右后轮啃上马路牙子刮伤轮毂。'},
       {label: '前揉换深', koujue: '「车位短莫硬退，前揉一把换空间」',
         principle: '超短车位需挂 D 右满短进微调，把横向余量换算成更平顺的纵深与角度。',
@@ -375,7 +374,8 @@ export function makeOutdoorLayout(scene, car, neighbourFn) {
           {x: leftEdge, z: topEdge, w: 31.2, l: W},
         ],
         sidewalks: [],
-        convexMirror: {x: innerX - 0.65, z: topEdge + 0.30, aimX: leftEdge + 1.8, aimZ: 4.5},
+        convexMirror: {x: innerX - 0.65, z: topEdge + 0.43, aimX: best.p0.x - .21*car.w, aimZ: best.p0.z,
+          exitX: scooter.x, exitZ: topEdge + 1.35},
         sceneryWalls: [
           {x: leftEdge - 0.6, z: 16.5, w: 1.2, l: 14.0, h: 2.35},
           {x: innerX + 0.6, z: 16.5, w: 1.2, l: 15.0, h: 2.35},
@@ -593,7 +593,9 @@ export function makeOutdoorLayout(scene, car, neighbourFn) {
     const backCurb = addWall({x: 0, z: 8.85, w: 44, l: 0.4, yaw: 0, h: 0.18, kind: 'curb', name: '后方路牙'})
     const t1 = addDecor({x: -9.8, z: 8.2, w: 0.85, l: 0.85, yaw: 0, h: 3.2, kind: 'tree', name: '行道树'})
     const t2 = addDecor({x: 9.8, z: 8.2, w: 0.85, l: 0.85, yaw: 0, h: 3.2, kind: 'tree', name: '行道树'})
-    const obstacles = [...parked, backCurb, t1, t2, ...outdoorPerimeter()]
+    // A rear overhang may pass above the 18 cm kerb. Keep the simulation
+    // boundary behind that overhang while the rear wheels remain on the lot.
+    const obstacles = [...parked, backCurb, t1, t2, ...outdoorPerimeter(.86)]
 
     const p0 = {x: 0, z: slot.z, yaw: 0}
     let best = null

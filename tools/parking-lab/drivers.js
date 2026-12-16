@@ -1,21 +1,29 @@
 import {humanDefaults,humanSettings} from './human-profile.js'
-import {fleet} from './fleet.js'
+import {fleet,drivable} from './fleet.js'
 import {cars} from './layout.js'
 
-// The first three slots were the generic training cars. Keep all ten slots
-// stable for old numeric saves. Never index the filtered showroom with one.
+// Keep the original ten slots stable for numeric saves. New cars append
+// after them. Never index the filtered showroom with a legacy slot.
 const legacy=[...cars,...fleet]
 const key=c=>c.id||c.name
-export const driverCars=fleet.filter(c=>['su7','golf','seal','l6'].includes(c.id))
+export const driverCars=fleet.filter(drivable)
 export const parkedOnly=fleet.filter(c=>!driverCars.includes(c))
 export const baseDriver=car=>driverCars.find(c=>c.id===car?.id&&c.name===car?.name)
 const archivedNames=new Set([...cars,...parkedOnly].map(c=>c.name))
 export const retiredName=name=>archivedNames.has(name)
 export const adaptiveFov=(width,height)=>width>height?104:96
-export const defaultEye=()=>({...humanDefaults,neck:true,height:0,seat:0,side:0,fov:104,autoFov:true,convex:true,radius:120,mirror:[[0,0],[0,0],[0,0]]})
+// Keep seat travel independent of gaze elevation, and curvature independent
+// of glass orientation. The interior mirror covers the rear lane from the
+// forward eye and the higher, rightward eye of a glance. Fixed angles in
+// degrees: neither turning nor moving the seat readjusts a mirror at runtime.
+export const defaultEye=()=>({...humanDefaults,neck:true,levelPitch:true,mirrorBase:1,
+  height:0,seat:0,side:0,fov:104,autoFov:true,convex:true,radius:120,mirror:[[0,0],[4.5,1.5],[0,0]]})
 
 function readEyes(...saved){
   const eyes=defaultEye()
+  // Sparse profiles from earlier builds used these implicit values. Loading
+  // an old car must preserve its saved sight lines, including zero angles.
+  if(saved.some(Boolean))Object.assign(eyes,{levelPitch:false,mirrorBase:0,mirror:[[0,0],[0,0],[0,0]]})
   for(const values of saved){
     if(!values)continue
     Object.assign(eyes,humanSettings({...eyes,...values}))
@@ -39,8 +47,16 @@ export function profileFor(next,profiles){
   return {car:baseDriver(custom)===base?custom:base,eyes:readEyes(entry?.eyes)}
 }
 
-const shared=['creep','assist','camera','coach','extraTracks','modsOnly','hands']
+const shared=['creep','assist','camera','coach','extraTracks','modsOnly','legs','miniOnLook','hud']
 const globals=cfg=>Object.fromEntries(shared.filter(k=>typeof cfg[k]==='boolean').map(k=>[k,cfg[k]]))
+
+// The 121 km 尊荣型 has no factory HUD. Its optional training overlay and
+// parking feeds have defaults independent of the other four cars.
+export function setDriverDisplays(cfg,car,profiles){
+  const dmi=car.id==='sealdmi'
+  cfg.hud=dmi?profiles.sealdmi?.trainingHud===true:cfg.generalHud??cfg.hud
+  cfg.camera=dmi?profiles.sealdmi?.parkingScreen!==false:cfg.generalCamera??cfg.camera
+}
 
 export function restoreDriver(prefs={}){
   const profiles={...prefs.profiles}
@@ -58,6 +74,8 @@ export function restoreDriver(prefs={}){
   // Releases up to 4.7 wrote both enabled defaults on every unrelated
   // save, even just moving the seat. Only honour explicit new choices.
   const settings={...globals(prefs),...eyes}
+  // In 5.2 the same switch controlled the driver's entire body.
+  if(settings.legs===undefined&&typeof prefs.hands==='boolean')settings.legs=prefs.hands
   if([0,1,2].includes(prefs.mirrorSize))settings.mirrorSize=prefs.mirrorSize
   if([0,1,2].includes(prefs.returnMode))settings.returnMode=prefs.returnMode
   if(prefs.aidSettings!==1){
@@ -74,5 +92,10 @@ export function driverPreferences(car,cfg,profiles){
   if(!base)throw new Error('当前车型仅供场景使用')
   const eyes=readEyes(cfg),customCar=car.custom?car:null
   profiles[car.id]={customCar,eyes}
+  if(car.id==='sealdmi'){
+    if(typeof cfg.hud==='boolean')profiles[car.id].trainingHud=cfg.hud
+    if(typeof cfg.camera==='boolean')profiles[car.id].parkingScreen=cfg.camera
+    cfg={...cfg,hud:cfg.generalHud??cfg.hud,camera:cfg.generalCamera??cfg.camera}
+  }
   return {profiles,aidSettings:1,mirrorSize:cfg.mirrorSize,returnMode:cfg.returnMode,...eyes,...globals(cfg),vehicleId:car.id,vehicle:legacy.indexOf(base),customCar}
 }

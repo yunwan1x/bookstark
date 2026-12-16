@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {mirrorShell} from './footprint.js'
+import {paintedBays} from './bay-paint.js'
 
 const rad=Math.PI/180
 const clamp=(a,lo,hi)=>Math.max(lo,Math.min(hi,a))
@@ -26,7 +27,7 @@ function liftEye(eye,pose,car,layout){
 function buildingSurface(point,layout,mesh){
   const {x,y,z}=point
   if(mesh.geometry.type==='PlaneGeometry'&&!mesh.isInstancedMesh&&mesh.position.y===0){
-    const bay=layout.bays.find(b=>{
+    const bay=paintedBays(layout).find(b=>{
       const c=Math.cos(b.yaw),s=Math.sin(b.yaw)
       const a=Math.abs((x-b.x)*c+(z-b.z)*s)-b.w/2
       const r=Math.abs((z-b.z)*c-(x-b.x)*s)-b.l/2

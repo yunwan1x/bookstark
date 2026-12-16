@@ -1,19 +1,33 @@
 import {mirrorRow,mirrorRadius} from './mirror-fit.js'
 import {driverPitch} from './display.js'
-import {eyePoint,clampPitch} from './eye-pose.js'
-import {mirrorShell} from './footprint.js'
+import {eyePoint,clampPitch,driverNear} from './eye-pose.js'
+import {mirrorShell,doorMirrorPose} from './footprint.js'
 import * as T from 'three'
 import {rearSpec} from './camera.js'
-const V=T.Vector3, Y=new V(0,1,0),rad=Math.PI/180
+const V=T.Vector3, X=new V(1,0,0), Y=new V(0,1,0), Z=new V(0,0,1),rad=Math.PI/180
+function orient(v,p){
+  if(p.bankAngle)v.applyAxisAngle(Z,p.bankAngle)
+  if(p.gradeAngle)v.applyAxisAngle(X,p.gradeAngle)
+  return v.applyAxisAngle(Y,-p.yaw)
+}
 export const driver=(car,cfg)=>new V().copy(eyePoint(car,cfg))
 export function transform(p,v){
-  return v.clone().applyAxisAngle(Y,-p.yaw).add(new V(p.x,0,p.z))
+  return orient(v.clone(),p).add(new V(p.x,p.gradeAngle===undefined?0:p.y,p.z))
+}
+// The orbit is in the vehicle's tangent plane. Rotating the heading first
+// would move the camera above or below that plane when climbing a grade.
+export function roadOrbit(p,orbit,car){
+  const c=Math.cos(orbit),s=Math.sin(orbit)
+  const point=(d,h)=>transform(p,new V(d*s,h,-d*c))
+  return {eye:point(-car.l*.5-5.85,2.58),aim:point(2.85,1.07),
+          up:point(0,1).sub(point(0,0)).normalize()}
 }
 // Planar mirrors. Coordinates of a physical mirror point are measured in its
 // own frame. The reflected eye and that physical point determine the exact ray.
 export function mirrorGeometry(p,car,cfg,i){
   const side=i-1
-  const C=side?new V(side*(car.w/2+.034),car.h*.674-.003,-.125*car.l+.065):new V(0,car.h*.85,-car.l*.075)
+  const {y,z}=doorMirrorPose(car)
+  const C=side?new V(side*(car.w/2+.034),y-.003,z+.065):new V(0,car.h*.85,-car.l*.075)
   // On the B17 the imported housing sits farther forward than the generic one.
   if(side&&car.id==='b17'){const shell=mirrorShell(car,side);C.z=shell.z;C.y=shell.y}
   const w=side?.179:.276,h=side?.118:.065
@@ -31,12 +45,30 @@ export function mirrorGeometry(p,car,cfg,i){
   const [dx,dy,dz]=mirrorRow(cfg,i)
   C.set(C.x+dx/1000,C.y+dy/1000,C.z+dz/1000)
   const eye=transform(p,driver(car,cfg)),center=transform(p,C)
-  for(const axis of [right,up,n])axis.applyAxisAngle(Y,-p.yaw)
+  for(const axis of [right,up,n])orient(axis,p)
   const distance=eye.clone().sub(center).dot(n)
   const virtual=eye.clone().addScaledVector(n,-2*distance)
   return {center,eye,virtual,n,right,up,w,h,distance,radius:mirrorRadius(cfg,i)}
 }
-export function mirrorCamera(cam,g){
+// The kerb preset is tied to a point beside the rear tyre in vehicle space,
+// not to a particular obstacle. It cannot "track" a kerb through a wall.
+// The bisector of eye and desired reflected direction is the normal at
+// the pole of either a spherical or flat glass. Obey the actuator stops.
+export function kerbMirror(car,cfg){
+  const zero={x:0,z:0,yaw:0}
+  const mirror=cfg.mirror.map(row=>row.slice())
+  mirror[2]=[0,0]
+  const {eye,center,n}=mirrorGeometry(zero,car,{...cfg,mirror},2)
+  const point=new V(car.w*.5+.36,.16,car.l/2-car.rear)
+  const pole=eye.sub(center).normalize().add(point.sub(center).normalize()).normalize()
+  const angle=v=>Math.atan2(v.x,v.z)
+  const stop=a=>T.MathUtils.clamp(a/rad,-12,12)
+  const yaw=stop(angle(pole)-angle(n))
+  const pitch=stop(Math.asin(pole.y)-Math.asin(n.y))
+  mirror[2]=[yaw,Math.min(pitch,cfg.mirror[2][1])]
+  return mirror
+}
+export function mirrorCamera(cam,g,far=80){
   // With screen x reversed during compositing, the physical mirror runs
   // from -right to +right. Clip at the glass itself, never behind the glass.
   const {center,virtual,n,right,up,w,h,distance}=g
@@ -44,8 +76,8 @@ export function mirrorCamera(cam,g){
   const x=-delta.dot(right),y=delta.dot(up)
   cam.position.copy(virtual)
   cam.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(right.clone().negate(),up,n.clone().negate()))
-  cam.near=distance;cam.far=80
-  cam.projectionMatrix.makePerspective(x-w/2,x+w/2,y+h/2,y-h/2,distance,80)
+  cam.near=distance;cam.far=far
+  cam.projectionMatrix.makePerspective(x-w/2,x+w/2,y+h/2,y-h/2,distance,far)
   cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
   cam.updateMatrixWorld()
   return cam
@@ -54,7 +86,7 @@ export function mirrorCamera(cam,g){
 // point and non-square pixel pitches. Fish-eye feeds use rear-feed.js.
 export function rearCamera(cam,p,car,s=rearSpec(car)){
   const {height,offset,back,aspect,right,down,forward,cx,cy,fx,fy}=s
-  const axis=v=>new V(...v).applyAxisAngle(Y,-p.yaw)
+  const axis=v=>orient(new V(...v),p)
   cam.position.copy(transform(p,new V(offset,height,back)))
   cam.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(
     axis(right),axis(down).negate(),axis(forward).negate()))
@@ -74,10 +106,15 @@ export function driverCamera(cam,p,car,cfg,aspect){
   const local=driver(car,cfg),eye=transform(p,local)
   const yaw=p.yaw+cfg.look,pitch=driverPitch(car,local,cfg)
   cam.position.copy(eye)
-  cam.lookAt(eye.x+Math.sin(yaw),eye.y-Math.tan(pitch),eye.z-Math.cos(yaw))
+  cam.up.copy(Y)
+  if(p.gradeAngle||p.bankAngle){
+    orient(cam.up,p)
+    const forward=new V(Math.sin(cfg.look),-Math.tan(pitch),-Math.cos(cfg.look))
+    cam.lookAt(transform(p,forward.add(local)))
+  }else cam.lookAt(eye.x+Math.sin(yaw),eye.y-Math.tan(pitch),eye.z-Math.cos(yaw))
   cam.aspect=aspect
   cam.fov=2*Math.atan(Math.tan(rad*cfg.fov/2)/aspect)/rad
-  cam.near=.045;cam.far=80
+  cam.near=driverNear(car,local,cfg,aspect);cam.far=cfg.highway?1700:80
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
   return cam
 }

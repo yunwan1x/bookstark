@@ -1,6 +1,7 @@
 import {wheelLoad} from './tire-load.js'
 import { advance, angles, clearance, curvature, measuredWheels } from './physics.js'
-import { frontTires, mirrors, mirrorWidth, tireRadius, tireWidth } from './footprint.js'
+import { frontTires, rearTires, mirrors, mirrorWidth, tireRadius, tireWidth } from './footprint.js'
+import {section,isKerb,builtObstacle,obstacleContour} from './vehicle-outline.js'
 import { contactInfo, firstContact } from './sweep.js'
 export { mirrors }
 
@@ -34,23 +35,37 @@ function pairs(pose,layout,car,wheel,visit,limit,turning=false) {
   const tires = car.wb && (wheel || turning) && frontTires(pose,car,wheel)
   const overhang = Math.max(own ? mirrorWidth : 0,
     tires ? Math.hypot(tires[0].w,tires[0].l)/2 : 0)
+  let full
   for (const obstacle of layout.obstacles) {
     const d = clearance(body,obstacle)
-    visit(body,obstacle,obstacle,d)
-    if (!limit()) return
     const parked = layout.includeMirrors && (obstacle.wb || layout.parked?.includes(obstacle))
     if (d>limit()+overhang+(parked?mirrorWidth:0)) continue
+    // The nominal box remains a conservative broad phase. Refine the built
+    // scene with the actual 3D surface. Practice markers keep their original
+    // rectangular calibration and an unrecognised body falls back to its box.
+    const low=isKerb(obstacle)
+    const solid=builtObstacle(layout,obstacle)
+    const envelope=low?section(car,pose,Math.round(obstacle.h*1000)):
+      solid?(full??=section(car,pose)||body):body
+    const shape=envelope||body
+    const target=obstacleContour(layout,obstacle)
+    visit(shape,target,obstacle,shape===body&&target===obstacle?d:clearance(shape,target))
+    if (!limit()) return
+    if(low&&envelope){
+      for(const tire of rearTires(pose,car,obstacle.h))
+        visit(tire,obstacle,obstacle,clearance(tire,obstacle))
+    }
     if (own) for (const box of own) {
       if ((obstacle.h??Infinity)>=box.y-box.h/2)
-        visit(box,obstacle,obstacle,clearance(box,obstacle))
+        visit(box,target,obstacle,clearance(box,target))
     }
-    if (tires) {
+    if (tires||low&&envelope) {
       const sections = obstacle.h<tireRadius(car) ? frontTires(pose,car,wheel,obstacle.h) : tires
-      sections.forEach((box,i)=>visit(box,obstacle,obstacle,clearance(box,obstacle),i))
+      sections.forEach((box,i)=>visit(box,target,obstacle,clearance(box,target),i))
     }
     if (parked) for (const other of mirrors(obstacle)) {
       if ((car.h??Infinity)>=other.y-other.h/2)
-        visit(body,other,obstacle,clearance(body,other))
+        visit(shape,other,obstacle,clearance(shape,other))
       if (own) for (const box of own) {
         if (Math.abs(box.y-other.y)<=(box.h+other.h)/2)
           visit(box,other,obstacle,clearance(box,other))
@@ -76,10 +91,20 @@ export function createState(layout,car) {
   return {pose,wheel:0,roll:[0,0,0,0],gear,v:0,gap:nearest(pose,layout,car),hit:false,hold:true}
 }
 
+// A pedal-down event can precede a gear request within the same animation
+// frame. A zero speed reading alone does not exclude a pending launch.
+export function shiftGear(s, gear, gas) {
+  if (s.v!==0) return '请先踩刹车停稳，再换挡'
+  if (gas) return '请先松开油门，再换挡'
+  s.gear=gear
+  s.hold=true
+  s.returnMotion=null
+}
+
 // Unwrapped radians around local +X, in FL, FR, RL, RR order. The velocity
 // of a hub at (right, forward) per metre of rear axle travel has components
 // (k*forward, 1-k*right). Forward travel turns the axle in the -X direction.
-function rollBy(roll,car,wheel,ds) {
+export function rollBy(roll,car,wheel,ds) {
   const k=curvature(car,wheel), spin=-ds/wheelLoad(car).rolling, rearSpin=-ds/wheelLoad(car,true).rolling
   const front=k*car.track/2, rear=k*(car.rearTrack??car.track)/2
   if(measuredWheels(car)){
@@ -235,10 +260,11 @@ function steer(s,layout,car,target) {
   let u=1, hit
   for (const obstacle of layout.obstacles) {
     const boxes = obstacle.h<tireRadius(car) ? frontTires(s.pose,car,from,obstacle.h) : tires
+    const contour=obstacleContour(layout,obstacle)
     for (let i=0;i<2;i++) {
       const a=boxes[i], k=delta[i]
       if (!k || clearance(a,obstacle)>Math.abs(k)*Math.hypot(a.w,a.l)/2+1e-10) continue
-      const t = firstContact(a,obstacle,{x:a.x,z:a.z,k,vx:0,vz:0},1)
+      const t = firstContact(a,contour,{x:a.x,z:a.z,k,vx:0,vz:0},1)
       if (t===Infinity) continue
       const key = i?'right':'left', end = a0[key]+t*k
       let lo=0,hi=1
@@ -249,7 +275,7 @@ function steer(s,layout,car,target) {
       }
       if (hi<=u) {
         u=hi
-        hit=contactInfo({a,b:obstacle,pose:s.pose,obstacle},layout,car)
+        hit=contactInfo({a,b:contour,pose:s.pose,obstacle},layout,car)
       }
     }
   }
@@ -306,7 +332,11 @@ export function step(s, layout, car, input, dt) {
       const turn=free?0:Math.abs(wheelTarget-s.wheel)/TURN_RATE;
       const span=Math.min(remaining, ramp||Infinity, turn||Infinity);
       s.v = ramp<=span ? target : prev+Math.sign(target-prev)*rate*span;
-      if (input.brake && s.v === 0) s.hold = true;
+      // Scalar acceleration along travel, regardless of R or D. It only
+      // feeds the DM-i display and never alters the integration.
+      if(car.id==='sealdmi')s.driveAcceleration=ramp<=span?0:Math.sign(Math.abs(target)-Math.abs(prev))*rate;
+      // With creep disabled the car can also coast all the way to rest.
+      if (target === 0 && s.v === 0) s.hold = true;
       const ds=(prev+s.v)*span/2;
       const nextWheel=free?returningWheel(s,ds,span)
         :turn<=span?wheelTarget:s.wheel+Math.sign(wheelTarget-s.wheel)*TURN_RATE*span;
@@ -372,6 +402,7 @@ export function demoFrames(layout, car, {keyframesOnly=false}={}) {
       s.v = u === 1 ? 0 : Math.sign(ds) * Math.min(peak, a * elapsed, a * remaining);
       s.hold = u === 1;
       s.braking=remaining<=ramp;
+      if(car.id==='sealdmi')s.driveAcceleration=u===1?0:remaining<=ramp?-a:elapsed<ramp?a:0;
       const travel=Math.sign(ds)*(distance-previous);
       const hit = sweep(s.pose,layout,car,wheel,travel);
       s.roll=rollBy(copyRoll(s),car,wheel,hit?Math.sign(ds)*hit.distance:travel);

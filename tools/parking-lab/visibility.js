@@ -1,4 +1,5 @@
 import {rearOpening,throughRear} from './rear-opening.js'
+import {fleet} from './fleet.js'
 // Geometric point visibility, in metres. +X right, +Z aft in vehicle space.
 // One closure per car pose precomputes the cabin, blockers and optical data;
 // queries do not allocate vectors or depend on the rendered camera mode.
@@ -7,7 +8,11 @@ import {cabinOcclusion} from './cabin-occlusion.js'
 import {screenTest} from './monitor.js'
 import {rearSpec,projectRear} from './camera.js'
 import {driverPitch,feedInside} from './display.js'
+import {driverNear} from './eye-pose.js'
+import {parkedTrace} from './parked-occlusion.js'
+import {mirrorWidth} from './footprint.js'
 
+const modelled=new Set(fleet.map(car=>car.id))
 const IDENTITY={x:0,z:0,yaw:0}
 const {abs,min,max,cos,sin,tan,sqrt}=Math
 const EPS=1e-7
@@ -16,8 +21,8 @@ const defaults={
   convex:true,radius:120,mirror:[[0,0],[0,0],[0,0]]
 }
 
-// Planar footprint plus a height interval. Parked cars have separate hull
-// and greenhouse volumes; no light through their glass is assumed.
+// A broad bound for real vehicles and three height ranges for anonymous
+// dimension-only examples that don't have a mesh.
 function volume(obj,x,z,c,s,w,l,bottom,top) {
   return {obj,x,z,c,s,rx:w/2,rz:l/2,bottom,top,
     x0:x-(abs(c)*w+abs(s)*l)/2,x1:x+(abs(c)*w+abs(s)*l)/2,
@@ -25,6 +30,12 @@ function volume(obj,x,z,c,s,w,l,bottom,top) {
 }
 function carBoxes(boxes,obj,x,z,c,s) {
   const {w,l,h,suv}=obj
+  if(modelled.has(obj.id)){
+    const b=volume(obj,x,z,c,s,w+2*mirrorWidth,l,0,h)
+    b.parked=true
+    boxes.push(b)
+    return
+  }
   boxes.push(volume(obj,x,z,c,s,w,l,0,h*.62))
   const offset=l*(suv?.125:.10)
   boxes.push(volume(obj,x-s*offset,z+c*offset,c,s,w*.88,l*(suv?.64:.59),h*.62,h*.83))
@@ -66,9 +77,13 @@ function blocked(boxes,ax,ay,az,x,y,z,ignore){
       lo=max(lo,min(a,d));hi=min(hi,max(a,d))
       if(lo>=hi)continue
     }
-    if(abs(dy)<1e-12)return true
-    const a=(b.bottom-ay)/dy,d=(b.top-ay)/dy
-    if(max(lo,min(a,d))<min(hi,max(a,d)))return true
+    if(abs(dy)>=1e-12){
+      const a=(b.bottom-ay)/dy,d=(b.top-ay)/dy
+      if(max(lo,min(a,d))>=min(hi,max(a,d)))continue
+    }
+    if(!b.parked)return true
+    b.trace??=parkedTrace(b.obj)
+    if(b.trace(u,ay,v,du,dy,dv))return true
   }
   return false
 }
@@ -86,16 +101,17 @@ function directWindow(car,eye,cfg,opening){
   const rake=.14*l/(.35*h)
   const frontZ=-.192*l+(ey-.61*h)*rake
   const rearZ=(car.suv?.412:.354)*l
+  const near=driverNear(car,eye,cfg)
   function inFrame(x,y,z){
     const dx=x-ex,dy=y-ey,dz=z-ez
     const f=dx*fx+dz*fz,d=f*cp-dy*sp
-    return d>=.045&&d<=80&&abs(-dx*fz+dz*fx)<=limit*d&&(!aspect||abs(dy*cp+f*sp)*aspect<=limit*d)
+    return d>=near&&d<=80&&abs(-dx*fz+dz*fx)<=limit*d&&(!aspect||abs(dy*cp+f*sp)*aspect<=limit*d)
   }
   return {inFrame,pass:(x,y,z)=>{
     const dx=x-ex,dy=y-ey,dz=z-ez
     const forward=dx*fx+dz*fz
     const depth=forward*cp-dy*sp,right=-dx*fz+dz*fx
-    if(depth<.045||depth>80||abs(right)>limit*depth)return false
+    if(depth<near||depth>80||abs(right)>limit*depth)return false
     if(aspect){
       const v=.5-aspect*(dy*cp+forward*sp)/(2*depth*limit)
       if(v<0||v>1)return false
@@ -114,7 +130,7 @@ function directWindow(car,eye,cfg,opening){
       if(passY<h*.61||abs(ex+t*dx)>halfWidth-.055)return false // A posts
       const xExit=dx?(sign*w/2-ex)/dx:Infinity
       const zExit=dz<0?(-l/2-ez)/dz:Infinity
-      return ey+dy*min(xExit,zExit)>=h*.49 // leading edge of sculpted hood
+      return ey+dy*min(xExit,zExit)>=h*.49
     }
     if(t===back)return throughRear(opening,ex,ey,ez,x,y,z)
     if(passY<h*(passZ<.046*l?.62:.65))return false // sills
@@ -185,7 +201,9 @@ function reflector(g,cfg,i,boxes,own,opening,wind,occluded){
       if(cfg.expand>=0){if(cfg.expand!==i)return false}
       else if(!wind.inFrame(ax,ay,az)||occluded.all(ax,ay,az,i))return false
     }
-    if(i===1){
+    if(!own){
+      if(occluded.reflection(i,ax,ay,az,x,y,z))return false
+    }else if(i===1){
       if(!throughRear(opening,ax,ay,az,x,y,z)||occluded.passenger(ax,ay,az,x,y,z))return false
     }else if(blocked(own,ax,ay,az,x,y,z,null))return false
     if(blocked(boxes,ax,ay,az,x,y,z,ignore))return false
@@ -212,8 +230,11 @@ export function makeVision(layout,car,pose,config={}){
 function singleEye(layout,car,pose,config){
   const cfg={...defaults,...config}
   const c=cos(pose.yaw||0),s=sin(pose.yaw||0),px=pose.x,pz=pose.z
-  const boxes=blockers(layout,pose,c,s),own=[]
-  carBoxes(own,car,0,0,1,0)
+  // Every fleet model has a rendered cabin, including the three cars
+  // without a scanned bonnet. Retain the analytic path for dimension-only
+  // examples which have no vehicle mesh.
+  const boxes=blockers(layout,pose,c,s),own=modelled.has(car.id)?null:[]
+  if(own)carBoxes(own,car,0,0,1,0)
   const opening=rearOpening(car)
   const eye=driver(car,cfg),wind=directWindow(car,eye,cfg,opening)
   const glass=[0,1,2].map(i=>mirrorGeometry(IDENTITY,car,cfg,i))
@@ -224,11 +245,12 @@ function singleEye(layout,car,pose,config){
   function direct(x,y,z,ignore){
     // Use actual trim geometry for a rendered cabin. Applying a second,
     // analytic sill/hood mask here would hide points the camera can see.
-    if(cfg.currentGaze){
-      if(cfg.expand>=0||!wind.inFrame(x,y,z))return false
+    const actual=cfg.currentGaze||!own
+    if(actual){
+      if((cfg.currentGaze&&cfg.expand>=0)||!wind.inFrame(x,y,z))return false
     }else if(!wind.pass(x,y,z))return false
     if(blocked(boxes,eye.x,eye.y,eye.z,x,y,z,ignore))return false
-    return cfg.currentGaze?!occluded.all(x,y,z):!occluded.passenger(eye.x,eye.y,eye.z,x,y,z)
+    return actual?!occluded.all(x,y,z):!occluded.passenger(eye.x,eye.y,eye.z,x,y,z)
   }
   function mirror(x,y,z,ignore){
     for(let i=0;i<3;i++)if(mirrors[i](x,y,z,ignore))return i
@@ -252,6 +274,7 @@ function singleEye(layout,car,pose,config){
   function world(fn){
     return (x,z,h=0,ignore=null)=>fn((x-px)*c+(z-pz)*s,h,(z-pz)*c-(x-px)*s,ignore)
   }
+  see.eyeHeight=eye.y
   see.direct=world(direct)
   see.mirror=world(mirror)
   see.mirrorViews=mirrors.map(world)

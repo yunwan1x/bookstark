@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {curvature} from './physics.js'
+import {curvature, innerRadii} from './physics.js'
 
 const PI = Math.PI
 
@@ -156,8 +156,7 @@ export function makePhysicsXray(scene) {
     const baseA = Math.atan2(rz - iz, rx - ix)
     const sweep = 0.85 * sign * dir
     const a0 = baseA - sweep * 0.22, a1 = baseA + sweep
-    const rRearIn = Math.max(0.2, absR - car.track / 2)
-    const rFrontIn = Math.hypot(rRearIn, car.wb)
+    const {rear:rRearIn, front:rFrontIn} = innerRadii(car, absR)
 
     for (let i = 0; i <= SEGS; i++) {
       const a = a0 + (a1 - a0) * (i / SEGS)

@@ -1,8 +1,9 @@
 import {mirrors,tireRadius,tireWidth,referenceTracks} from './footprint.js'
-import {advance,angles,corners,curvature} from './physics.js'
+import {advance,angles,corners,curvature,innerRadii} from './physics.js'
 import {paintWallApron,protrudes} from './garage.js'
 
 import {forecast} from './motor.js'
+import {paintedBays} from './bay-paint.js'
 // Orthographic plan for browsers without WebGL2. All geometry uses the same
 // metre coordinates and clockwise heading as the driving model.
 const mint='#7fffd3', pi=Math.PI
@@ -48,7 +49,7 @@ function outdoorLot(c,layout,assist,measure){
     c.save();c.strokeStyle='#eef2ea88';c.lineWidth=.08;c.setLineDash([.5,.36])
     c.beginPath();c.moveTo(ln.x1,ln.z1);c.lineTo(ln.x2,ln.z2);c.stroke();c.restore()
   }
-  for(const b of layout.bays){
+  for(const b of paintedBays(layout)){
     if(['hutong-90','hutong-slalom','deadend-uturn'].includes(layout.outdoorKind)&&b===layout.slot)continue
     const parallel=Math.abs(Math.cos(b.yaw))<.01
     const w=parallel?b.l:b.w,l=parallel?b.w:b.l
@@ -100,7 +101,7 @@ function xray2d(c,car,s){
   const rearZ=car.l/2-car.rear,frontZ=rearZ-car.wb
   const [ix,iz]=pt(R,rearZ),[rx,rz]=pt(0,rearZ),[flx,flz]=pt(-car.track/2,frontZ),[frx,frz]=pt(car.track/2,frontZ)
   const baseA=Math.atan2(rz-iz,rx-ix),sweep=.85*sign*dir,a0=baseA-sweep*.22,a1=baseA+sweep
-  const rRi=Math.max(.2,absR-car.track/2),rFi=Math.hypot(rRi,car.wb)
+  const {rear:rRi,front:rFi}=innerRadii(car,absR)
   c.save()
   c.beginPath();c.arc(ix,iz,rFi,a0,a1,sweep<0);c.arc(ix,iz,rRi,a1,a0,sweep>0);c.closePath()
   c.fillStyle='rgba(255,107,107,0.25)';c.fill()

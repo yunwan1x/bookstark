@@ -1,5 +1,6 @@
 // Metres in the XZ plane. Poses locate the centre of the body, not an axle.
 // Yaw starts at -Z and increases towards +X. Right steering is positive.
+import {convexGap} from './vehicle-outline.js'
 const RAD = Math.PI / 180;
 const EPS = 1e-10;
 
@@ -41,6 +42,16 @@ export function angles(car, wheel) {
   return {
     left: Math.atan2(k * car.wb, 1 + offset),
     right: Math.atan2(k * car.wb, 1 - offset),
+  };
+}
+
+// Distances from the instantaneous centre to the two inside hubs. The
+// front and rear axles can have different tracks even on a stock car.
+export function innerRadii(car, radius) {
+  const r = Math.abs(radius);
+  return {
+    rear: Math.abs(r - (car.rearTrack ?? car.track) / 2),
+    front: Math.hypot(r - car.track / 2, car.wb),
   };
 }
 
@@ -88,6 +99,7 @@ function cornerGapSq(a, b, x, f, c, s) {
 }
 
 export function clearance(a, b) {
+  if(a.outline||b.outline)return convexGap(a.outline||corners(a),b.outline||corners(b))
   const yaw = a.yaw ?? 0;
   const ca = Math.cos(yaw), sa = Math.sin(yaw);
   const delta = (b.yaw ?? 0) - yaw;

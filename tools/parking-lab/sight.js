@@ -155,7 +155,7 @@ export function makeSight(cabin,mirrors,dash){
       extent(buttons[i],pts)
       return !!pts.length
     })
-    const mon=dash.monitor
+    const mon=dash.monitor[0].position.x>0?[dash.monitor[1],dash.monitor[0]]:dash.monitor
     const corners=[[0,2],[1,3],[1,1],[0,0]].map(([m,a])=>{
       const p=mon[m].geometry.attributes.position
       return path(mon[m],[p.getX(a),p.getY(a),0])

@@ -129,8 +129,17 @@ test('moving forward or up reveals a real foreground target, and shifts exterior
     const row={vehicle:car.id}
     for(const change of ['seat','height']){
       const states=(change==='seat'?[-14,0,14]:[-10,0,12]).map(n=>{
-        const cfg={...base,[change]:n},eye=driver(car,cfg),hood=.49*car.h
-        const edge=hood*(car.l/2+eye.z)/(eye.y-hood)
+        const cfg={...base,[change]:n},eye=driver(car,cfg)
+        // Independently intersect the actual exterior section, including the
+        // rounded shoulders. There is no single nose height for all cars.
+        const hood=cabin.getObjectByName('Bonnet')
+        let low=0,edge=80
+        for(let j=0;j<26;j++){
+          const d=(edge+low)/2
+          ray.set(eye,new Vector3(0,-eye.y,-car.l/2-d-eye.z).normalize())
+          if(ray.intersectObject(hood).length)low=d
+          else edge=d
+        }
         const angles=[0,2].map(i=>direction(mirrorGeometry(pose,car,cfg,i)))
         return {eye,edge,angles,see:makeVision({},car,pose,cfg)}
       })

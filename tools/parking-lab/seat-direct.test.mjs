@@ -53,12 +53,13 @@ test('三面镜的平面和凸面模型中，镜内远景随指尖移动，调�
     const r=feedRect(i,rect.width/rect.height)
     const g=mirrorGeometry(pose,car,cfg,i)
     const start=reflected(g,.5,.5)
-    const drag=mirrorDrag(rect,rect.width/2,rect.height/2,i,g,[0,0])
+    const [yaw0,pitch0]=cfg.mirror[i]
+    const drag=mirrorDrag(rect,rect.width/2,rect.height/2,i,g,[yaw0,pitch0])
     for(const [u,v] of [[.1,0],[-.1,0],[0,.1],[0,-.1],[.09,-.08]]){
       const dx=u*r.w*rect.width,dy=v*r.h*rect.height
       const [yaw,pitch]=cfg.mirror[i]=drag(dx,dy)
-      if(!v)assert.equal(Math.sign(yaw),-Math.sign(dx))
-      if(!u)assert.equal(Math.sign(pitch),Math.sign(dy))
+      if(!v)assert.equal(Math.sign(yaw-yaw0),-Math.sign(dx))
+      if(!u)assert.equal(Math.sign(pitch-pitch0),Math.sign(dy))
       const after=mirrorGeometry(pose,car,cfg,i)
       const err=start.angleTo(reflected(after,.5+u,.5+v))*180/Math.PI
       assert.ok(err<.25,[car.id,i,convex,u,v,err].join(' '))

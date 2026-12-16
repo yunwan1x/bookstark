@@ -2,6 +2,7 @@ import {mirrorEditor,fitHint,setMirrorFit} from './mirror-editor.js'
 import {lookAtMirror,mirrorGeometry} from './optics.js'
 import {feedRect,feedInside} from './display.js'
 import {seatLimits} from './seat-limits.js'
+import {defaultEye} from './drivers.js'
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 const prefix=n=>n>0?'+'+n:String(n)
@@ -143,7 +144,7 @@ export function adjustSeat({cfg,car,tab,refresh,meter,blind,finish,entryRect}){
   $('#seatReset').onclick=()=>{
     if(tab<0){cfg.height=clamp(0,bounds.min,bounds.max);cfg.seat=cfg.side=0}
     else if(fit)setMirrorFit(cfg,tab,-1,0)
-    else cfg.mirror[tab]=[0,0]
+    else cfg.mirror[tab]=defaultEye().mirror[tab]
     draw()
   }
   for(const b of box.querySelectorAll('[data-part]'))b.onclick=()=>{
@@ -178,8 +179,10 @@ export function adjustSeat({cfg,car,tab,refresh,meter,blind,finish,entryRect}){
       lean.setAttribute('aria-valuetext',leanText)
       $('#seatDirect output').textContent=leanText
       const position='前后 '+cm(cfg.seat)+' · 高低 '+cm(cfg.height)
-      hint.textContent=fine?'眼高 '+Math.round(car.eye*100+cfg.height)+' cm · 前方盲区约 '+blind(car,cfg).toFixed(2)+' m'
-        :cfg.seat||cfg.height?position:'拖动座椅调整前后和高低'
+      if(fine){
+        const d=blind(car,cfg)
+        hint.textContent='眼高 '+Math.round(car.eye*100+cfg.height)+' cm · 前方盲区'+(Number.isFinite(d)?'约 '+d.toFixed(2)+' m':'超过 80 m')
+      }else hint.textContent=cfg.seat||cfg.height?position:'拖动座椅调整前后和高低'
     }else{
       hint.textContent=fit?fitHint(car,cfg,tab):fine?'按视野方向微调镜面':zoomed()?'直接拖动镜中画面':'放大后可拖动镜中画面'
     }
@@ -218,7 +221,7 @@ export function adjustSeat({cfg,car,tab,refresh,meter,blind,finish,entryRect}){
         meter(slider,value)
         target[key]=value
         output.textContent=seat?cm(value):prefix(value)+'°'
-        slider.setAttribute('aria-valuetext',value?(value<0?minus:plus)+Math.abs(value)+(seat?'厘米':'度'):'默认')
+        slider.setAttribute('aria-valuetext',value?(value<0?minus:plus)+Math.abs(value)+(seat?'厘米':'度'):seat?'默认':'0°')
         for(const b of row.querySelectorAll('button'))b.disabled=+b.dataset.nudge<0?value<=min:value>=max
       }
       updates[i]=update

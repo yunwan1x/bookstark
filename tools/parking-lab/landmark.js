@@ -1,4 +1,4 @@
-import {axisFov} from './display.js'
+import {axisFov,horizonLift} from './display.js'
 import {humanSettings} from './human-profile.js'
 import {retiredName} from './drivers.js'
 import {seatLimits} from './seat-limits.js'
@@ -106,6 +106,6 @@ export function landmark(api,point,frame,target) {
   const models=[...new Set([car,...api.layout.parked].filter(o=>api.localCars?.has(o.id)).map(o=>o.name))]
   return {course:index,vehicle:car.name,geometry:geometryKey(car),layoutKey:courseKey(api),
     models,steeringMap:car.steeringMap?structuredClone(car.steeringMap):null,
-    modsOnly:config.modsOnly,point,frame,axisFov,reference:reference(api,target),driver:driver(config),
+    modsOnly:config.modsOnly,point,frame,axisFov,lift:horizonLift(config),reference:reference(api,target),driver:driver(config),
     s:{pose:{...pose},wheel,gear,hit,roll:s.roll?.slice(),contact:hit&&s.contact?{...s.contact}:undefined,v:0,hold:true,prop:prop?{...prop}:null,gap:nearest(pose,api.layout,car,null,wheel)}}
 }

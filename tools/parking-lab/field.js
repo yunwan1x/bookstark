@@ -33,7 +33,7 @@ export function makeField(scene){
     aim.rotation.y=-s.pose.yaw-config.look
     if(hit)ring.position.set(hit.pt.x,1.97,hit.pt.z)
     const {x,z,sx,sz}=bounds
-    const key=JSON.stringify([s.pose,config.currentGaze?s.wheel:0,car.rearLens,config.look,config.headPitch,config.neck,config.neckDepth,config.neckDrop,config.eyeSide,config.ipd,config.binocular,config.levelPitch,config.side,config.seat,config.height,config.fov,config.camera,config.mirrorBase,config.convex,config.radius,config.mirrorFit,config.mirror,config.cut,config.displayAspect,config.currentGaze,config.expand,bounds,s.prop])
+    const key=JSON.stringify([s.pose,s.wheel,car.rearLens,config.look,config.headPitch,config.neck,config.neckDepth,config.neckDrop,config.eyeSide,config.ipd,config.binocular,config.levelPitch,config.side,config.seat,config.height,config.fov,config.camera,config.mirrorBase,config.convex,config.radius,config.mirrorFit,config.mirror,config.cut,config.displayAspect,config.currentGaze,config.expand,bounds,s.prop])
     if(prev===key&&layout===lastLayout&&car===lastCar)return
     prev=key;lastLayout=layout;lastCar=car
     plane.position.set(x,.017,z);plane.scale.set(sx,1,sz)

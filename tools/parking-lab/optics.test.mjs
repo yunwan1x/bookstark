@@ -49,7 +49,7 @@ test('plane, reflected eye and off-axis frustum respond independently to all thr
   for (const car of cars) for (const p of poses) for (const i of [0,1,2]) {
     const base = mirrorGeometry(p,car,config(i,{height:0,seat:0,side:0},[0,0]),i);
     const center = i===1 ? world(p,0,car.h*.85,-car.l*.075)
-      : world(p,(i-1)*(car.w/2+.034),car.h*.674-.003,-.125*car.l+.065);
+      : world(p,(i-1)*(car.w/2+.034),car.h*(car.id==='sealdmi'?.704:.674)-.003,(car.id==='sealdmi'?-.144:-.125)*car.l+.065);
     close(base.center.distanceTo(center),0);
     close(base.w,i===1?.276:.179);
     close(base.h,i===1?.065:.118);

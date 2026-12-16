@@ -52,7 +52,8 @@ export function createOutdoorCard({el, onToggleXray, onDemo, onRefresh}) {
 
   return {
     reset() { expanded = false; lastKey = '' },
-    sync({visible, layout, car, s, xray}) {
+    sync({visible, layout, car, s, xray, glancing}) {
+      if(glancing){el.hidden=true;return}
       if (!visible || !layout?.outdoor || !layout.phases?.length) {
         el.hidden = true
         return
@@ -76,8 +77,7 @@ export function createOutdoorCard({el, onToggleXray, onDemo, onRefresh}) {
       }
 
       const gapBadge = s.hit || gapCm <= 0 ? '<em class="bad">接触</em>'
-        : gapCm < 20 ? `<em class="warn">最近 ${gapCm} cm</em>`
-        : `<em>最近 ${gapCm} cm</em>`
+        : `<em${gapCm<20?' class="warn"':''}>最近净距 ${gapCm} cm${layout.includeMirrors?'（含镜）':''}</em>`
 
       el.innerHTML = `
         <div class="ocHead">

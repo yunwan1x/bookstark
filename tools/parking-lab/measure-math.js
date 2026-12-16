@@ -1,9 +1,11 @@
 // Coordinates in metres, +Y up. Pose yaw is the clockwise angle from -Z.
 // These are model landmarks and envelope clearances, not scanned surfaces.
 import {eyePoint} from './eye-pose.js'
+import {paintedBays} from './bay-paint.js'
 import {wheelLoad} from './tire-load.js'
 import {corners,clearance as planGap} from './physics.js'
-import {frontTires,mirrorShell,mirrors} from './footprint.js'
+import {frontTires,rearTires,mirrorShell,mirrors} from './footprint.js'
+import {section,isKerb,builtObstacle,convexGap,obstacleContour} from './vehicle-outline.js'
 
 export function metric(points) {
   let distance=0,horizontal=0
@@ -72,9 +74,9 @@ export function landmarks(layout,car,s,cfg={}) {
     }
   }
   vehicle(car,s.pose,true)
-  for(const bay of layout.bays||[]){
+  for(const [i,bay] of paintedBays(layout).entries()){
     // The 9 cm paint is centred on these axes. Width is centre-to-centre.
-    for(const p of corners(bay))add(bay,'bay',bay.id+' 车位线角点',p,0)
+    for(const p of corners(bay))add(layout.bays[i],'bay',bay.id+' 车位线角点',p,0)
   }
   for(const o of layout.parked||[])vehicle(o,o,false)
   for(const o of layout.pillars||[])for(const p of corners(o)){
@@ -112,6 +114,11 @@ export function landmarks(layout,car,s,cfg={}) {
 // Project the vertices of both rectangles. For parallel, equally close faces
 // return the midpoint of the set of minimizing pairs, not an arbitrary end.
 function planPair(a,b) {
+  if(a.outline||b.outline){
+    const pair=[{},{}]
+    convexGap(a.outline||corners(a),b.outline||corners(b),null,pair)
+    return pair
+  }
   const aa=corners(a),bb=corners(b)
   let gap=Infinity,points,count=0
   function vertices(src,dst,reverse){
@@ -195,8 +202,8 @@ function bodyPart(p,pose,car){
   return side+(z<0?'前角':'后角')
 }
 
-// The car bodies and training props use the simulator's conservative boxes.
-// The rear tyres and straight front tyres are contained in the body box.
+// Use the same body section as the collision solver. At a kerb include
+// both axles, since the upper body can pass above its top edge.
 // When enabled, include the housings on BOTH cars. This is static spatial
 // distance; the motor's horizontal impact warning tests overlapping heights.
 export function clearance(layout,car,s,object,includeMirrors=true) {
@@ -212,18 +219,24 @@ export function clearance(layout,car,s,object,includeMirrors=true) {
       ![o.x,o.z,o.w,o.l].every(Number.isFinite)||o.w<=0||o.l<=0)continue
     const parked=layout.parked?.includes(o)||!!o.wb
     const targetName=parked?'邻车':layout.pillars?.includes(o)?'立柱':o.name||'墙面'
-    const boxes=[slab(o)]
+    const boxes=[slab(obstacleContour(layout,o))]
+    const low=isKerb(o)
+    const envelope=builtObstacle(layout,o)&&section(car,pose,low?Math.round(o.h*1000):'body')
     if(parked&&includeMirrors)boxes.push(...mirrors(o).map(slab))
     for(const b of boxes){
-      function consider(a,isTyre){
+      function consider(a,isTyre,rear=false){
         if(best&&planGap(a,b)>=best.distance)return
-        const points=isTyre?tyrePair(a,b,wheelLoad(car).hub):boxPair(a,b)
+        const points=isTyre?tyrePair(a,b,wheelLoad(car,rear).hub):boxPair(a,b)
         const {distance}=metric(points)
         if(!best||distance<best.distance)best={object:o,points,distance,
           part:a.part||bodyPart(points[0],pose,car),name:b.part?targetName+b.part:targetName}
       }
-      for(const a of own)consider(a,false)
-      for(const t of tyres)consider(t,true)
+      consider(envelope?{...own[0],outline:envelope.outline,top:low?o.h:own[0].top}:own[0],false)
+      for(let i=1;i<own.length;i++)consider(own[i],false)
+      if(envelope&&low){
+        for(const t of rearTires(pose,car))consider(t,true,true)
+        for(const t of frontTires(pose,car,s.wheel||0))consider(t,true)
+      }else for(const t of tyres)consider(t,true)
     }
   }
   return best

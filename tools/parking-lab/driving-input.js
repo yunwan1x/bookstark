@@ -1,8 +1,22 @@
-import {dialPoint,startWheelDrag} from './wheel-input.js'
+import {dialPoint,startWheelDrag,wheelSkin,wheelImage} from './wheel-input.js'
 
 const $=q=>document.querySelector(q)
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v))
-export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim,refresh,pauseFilm,editMirror,front,stop}){
+
+// Input times and requestAnimationFrame times share the performance time
+// origin. Integrate up to each edge with the OLD controls still active.
+// A frame's timestamp can precede a pointer sample already delivered to JS.
+export function driveClock(advance){
+  let previous
+  return (time=performance.now())=>{
+    if(!Number.isFinite(time)||(previous!==undefined&&time<=previous))return
+    const dt=previous===undefined?0:Math.min(.28,(time-previous)/1000)
+    previous=time
+    if(dt>0)advance(dt)
+  }
+}
+
+export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim,refresh,pauseFilm,editMirror,front,stop,vehicle}){
   const world=$('#world'),mini=$('#miniWheel')
   let hold
   function free(){
@@ -30,11 +44,11 @@ export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim
       el.setPointerCapture(e.pointerId)
       el.classList.add('turning')
       const start={look:cfg.look,pitch:cfg.headPitch,orbit:cfg.orbit,view:cfg.view}
-      if(steer)grip()
+      if(steer)grip(e.timeStamp)
       const turn=steer?startWheelDrag(first,target(),limit()):null
       hold={el,id:e.pointerId,steer,move(p){
         if(steer){
-          if(canDrive())aim(turn(point(p)))
+          if(canDrive())aim(turn(point(p)),p.timeStamp)
           else free()
           return
         }
@@ -43,7 +57,13 @@ export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim
         if(driver){
           cfg.look=clamp(start.look-dx*5,-Math.PI,Math.PI)
           cfg.headPitch=clamp(start.pitch+dy*1.18,-40*Math.PI/180,35*Math.PI/180)
-        }else cfg.orbit=start.orbit-dx*5
+        }else{
+          if(cfg.closeCar){
+            if(Math.abs(dx)<.01)return
+            cfg.closeCar=false
+          }
+          cfg.orbit=start.orbit-dx*5
+        }
         refresh()
       }}
     }
@@ -71,8 +91,12 @@ export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim
     const r=world.getBoundingClientRect()
     if(!renderer.sight?.wheelHit((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r.width,r.height))front()
   }
+  let miniSkin
   function dial(el){
-    const img=$('#rim').cloneNode()
+    const skin=wheelSkin(vehicle?.())
+    const img=wheelImage(skin).cloneNode()
+    img.removeAttribute('data-practice')
+    if(el===mini)miniSkin=skin
     img.removeAttribute('id');img.removeAttribute('style')
     img.alt='';img.hidden=false
     const ring=document.createElement('div')
@@ -82,9 +106,11 @@ export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim
   }
   dial(mini)
   function sync(st){
+    if(miniSkin!==wheelSkin(vehicle?.()))dial(mini)
     const b=cfg.view===0&&cfg.expand===-1?renderer.sight?.wheelBounds:null
     const width=world.clientWidth,height=world.clientHeight
-    const small=!b||b.h*height<98||b.w*width<122||b.cx<.2||b.cx>.8
+    const glance=cfg.view===0&&cfg.expand<0&&(Math.abs(cfg.look)>.12||Math.abs(cfg.headPitch)>.12)
+    const small=(!glance||cfg.miniOnLook!==false)&&(!b||b.h*height<98||b.w*width<122||b.cx<.2||b.cx>.8)
     mini.hidden=!small
     $('#app').classList.toggle('mini',small)
     mini.firstElementChild.style.transform='rotate('+st.wheel+'deg)'

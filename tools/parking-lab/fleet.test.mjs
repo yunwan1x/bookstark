@@ -34,6 +34,8 @@ const reference={
   su7:[4997,1963,1440,3000,1693,1699,975,1022],
   // See the three model references in cn-research.md.
   seal:[4800,1875,1460,2920,1620,1625,885,995],
+  // https://www.17vin.com/gonggao/40300/BYD7151YT6HEV.html
+  sealdmi:[4980,1890,1495,2900,1640,1650,970,1110],
   et5:[4790,1960,1499,2888,1685,1685,897,1005],
   l6:[4925,1960,1735,2920,1696,1704,960,1045],
   // https://www.17vin.com/gonggao/431809/NHQ7000BEVLA.html
@@ -52,10 +54,10 @@ function point(p,right,front){
   return {x:p.x+right*c+front*s,z:p.z+right*s-front*c}
 }
 
-test('seven distinct models and twenty-two scenes, every neighbouring vehicle matches a fleet entry',()=>{
+test('eight distinct models and twenty-two scenes, every neighbouring vehicle matches a fleet entry',()=>{
   const models=new Map(fleet.map(car=>[car.id,car]))
-  assert.equal(fleet.length,7)
-  assert.deepEqual([...models.keys()].sort(),['b17','et5','golf','l6','m03','seal','su7'])
+  assert.equal(fleet.length,8)
+  assert.deepEqual([...models.keys()].sort(),['b17','et5','golf','l6','m03','seal','sealdmi','su7'])
   assert.equal(scenes.length,22)
   for(const index of scenes.keys()){
     const layout=makeLayout(index)

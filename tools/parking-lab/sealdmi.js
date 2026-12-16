@@ -1,0 +1,804 @@
+// 2023 Chinese Seal DM-i. These are measured proportions of the visible
+// features in side/front/rear photographs, not factory surface data.
+// Use the same end-panel deformation for sheet metal, trim and lighting.
+const PAINT=1,METAL=3,LED=4,TAIL=5,RUBBER=6,DARK=7,GRILLE=9,LAMP=10,VENT=14,BLACK=15
+const mix=(a,b,t)=>a.map((x,j)=>x+t*(b[j]-x))
+
+// Nominal horizontal slices of the 2023 four-door greenhouse. Columns
+// are length fraction, crown at the centreline, lower / upper edge of
+// the daylight opening, half-width at the front or rear glass edge.
+// The roof and side crown are continuous at both window headers.
+const slices=[
+  [-.239,.611,.596,.599,.854],[-.223,.656,.614,.619,.829],
+  [-.214,.684,.632,.635,.816],[-.204,.704,.637,.64,.804],
+  [-.19,.719,.639,.656,.789],[-.151,.781,.643,.719,.758],
+  [-.105,.851,.648,.801,.720],[-.065,.908,.653,.864,.691],
+  [-.031,.948,.658,.907,.668],[.012,.982,.663,.941,.651],
+  [.047,.997,.668,.952,.649],[.078,1,.672,.954,.645],
+  [.114,.996,.678,.949,.646],[.16,.981,.686,.932,.652],
+  [.197,.96,.693,.907,.664],[.236,.929,.7,.876,.682],
+  [.275,.892,.711,.837,.697],[.301,.864,.724,.808,.709],
+  [.32,.843,.739,.785,.718],[.333,.828,.755,.768,.724],
+  [.336,.825,.758,.76,.726],[.347,.811,.743,.752,.731],
+  [.383,.763,.703,.716,.762],[.408,.724,.676,.681,.805],
+  [.428,.684,.656,.660,.838]
+]
+// Shape-preserving Hermite interpolation avoids a flat roof bow or
+// overshoot at the apex. Tangents use actual longitudinal intervals.
+function sample(u){
+  let i=0
+  while(i<slices.length-2&&u>slices[i+1][0])i++
+  const a=slices[i-1],b=slices[i],c=slices[i+1],d=slices[i+2]
+  const span=c[0]-b[0],t=(u-b[0])/span,v=1-t
+  return [1,2,3,4].map(j=>{
+    const slope=(x,y)=>(y[j]-x[j])/(y[0]-x[0])
+    const mid=(x,y)=>x*y>0?2*x*y/(x+y):0
+    const base=slope(b,c)
+    const left=a?mid(slope(a,b),base):base,right=d?mid(base,slope(c,d)):base
+    return b[j]*v*v*(1+2*t)+c[j]*t*t*(1+2*v)+span*t*v*(left*v-right*t)
+  })
+}
+const smooth=(x,a,b)=>{
+  const f=Math.min(1,Math.max(0,(x-a)/(b-a)))
+  return f*f*(3-2*f)
+}
+const lateral=[0,.018,.055,.084,.119,.137,.155,.191,.243,.318,.4,.482,.566,.65,.732,.817,.906,1]
+function edge(u){
+  const [y,low,high,width]=sample(u)
+  // One smooth press from the scuttle to the top seal. Piecewise
+  // slopes only a few millimetres apart produced a false kink in glass
+  // reflections. The tangent flattens as it runs into the roof.
+  const t=(u+.223)/.235,b=(u+.239)/.016
+  const crown=t<0?.611+b*(.061-.016*b):t<=1?.656+t*(.424-t*(.014+.084*t)):y
+  const outer=crown-.009-.023*smooth(u,-.215,.006)+.014*smooth(u,.249,.40)
+  const bow=-.024+.033*smooth(u,-.217,.09)+.006*smooth(u,.205,.347)
+  return {crown,low,high,width,outer,bow}
+}
+// Last strip of metal ahead of the exposed ceramic band, measured
+// at the same lateral station in the driver model and outside skin.
+export const dmiCowlStart=-.228
+const cowl=edge(dmiCowlStart)
+export function dmiHem(t){
+  const a=Math.min(1,Math.abs(t)/cowl.width)**2
+  return -dmiCowlStart-cowl.bow*(1-a)*(1+.467*a)
+}
+export const dmiRailSamples=[.61,.66,.70,.74,.78,.82,.86,.9,.946].map(y=>{
+  let a=-.239,b=.014
+  for(let j=0;j<24;j++){
+    const u=(a+b)*.5
+    if(edge(u).outer<y)a=u
+    else b=u
+  }
+  const {width}=edge(b),post=b
+  // The centreline rises above the shoulder on each section. Invert
+  // the height again to find the centre of a horizontal glass slice.
+  a=-.239
+  for(let j=0;j<24;j++){
+    const u=(a+b)*.5
+    if(edge(u).crown<y)a=u
+    else b=u
+  }
+  return [y,width*.5,post,b+edge(b).bow]
+})
+
+export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY}){
+  const glass=2,ax=w*.5
+  const sections=[-.239,dmiCowlStart,-.224,-.221,-.218,-.213,-.208,-.204,-.195,-.188,-.025,-.019,-.013,-.003,
+    .014,.018,.029,.033,.119,.123,.127,.135,.198,.204,.208,.218,.224,.233,
+    .31,.33,.334,.336,.38,.385,.393,.397,.408,.428]
+  for(const [i,[u]] of slices.entries()){
+    if(i)for(let j=1;j<=3;j++)sections.push(u+(slices[i-1][0]-u)*j/4)
+    sections.push(u)
+  }
+  const stations=[...new Set(sections.map(u=>+u.toFixed(6)))].sort((a,b)=>a-b)
+  function cross(u){
+    const {crown,low,high,width,outer,bow}=edge(u)
+    const z=u*l,[x,y]=shoulder(z)
+    const xi=v=>x-.279*(v-y)-.168*(v-y)**2
+    const v0=Math.max(y+.003,low*h),v1=Math.max(v0+.002,high*h)
+    const aperture=Math.min(1,(v1-v0)/.091)
+    const pane=(f,d=0)=>{
+      const v=v0+(v1-v0)*f
+      const dx=.0047*aperture*4*f*(1-f)
+      return [s*(xi(v)+dx+d),v,z]
+    }
+    const sill=[ [s*x,y,z], [s*(xi(.55*y+.45*v0)+.003),.55*y+.45*v0,z],pane(0)]
+    const window=[pane(0),pane(.11),pane(.31),pane(.6),pane(.81),pane(1)]
+    const edgeAt=t=>{
+      const xu=1-t,k=(1-xu*xu)*(1+.467*xu*xu)
+      return [s*ax*width*xu,(outer+(crown-outer)*(1-xu*xu))*h,(u+bow*k)*l]
+    }
+    const roof=lateral.map(edgeAt)
+    const rail=[pane(1),...[.175,.358,.591,.813].map(t=>{
+      const v=v1+(outer*h-v1)*t
+      return [s*(xi(v1)+(ax*width-xi(v1))*t**1.84),v,z]
+    }),roof[0]]
+    // The fixed bead and polished reveal are formed around the aperture,
+    // without a recessed open seam where the rear quarter tapers to a point.
+    const lower=[[0,-.011,.0007],[0,-.004,.003],[0,.003,.0035],[0,.010,.002]]
+    const upper=[[1,-.014,.002],[1,-.002,.004],[1,.004,.0035],[1,.006,.001]]
+    const bead=path=>path.map(([f,d,b])=>{
+      const [x,y]=pane(f,b*aperture)
+      return [x-s*d*.26*aperture,y+d*aperture,z]
+    })
+    return {sill,window,roof,rail,lower:bead(lower),upper:bead(upper),pane,edgeAt}
+  }
+  let last
+  for(const u of stations){
+    const row=cross(u)
+    if(last){
+      const span=(a,b)=>u>a&&u<=b
+      const win=span(-.204,.336)
+      strip(PAINT,last.sill,row.sill)
+      strip(win?span(.333,.336)||span(-.204,-.195)?BLACK:glass:PAINT,last.window,row.window)
+      strip(PAINT,last.rail,row.rail)
+      if(win)for(const which of ['lower','upper']){
+        for(let k=1;k<=3;k++)quad(k===2?METAL:BLACK,
+          last[which][k-1],row[which][k-1],row[which][k],last[which][k])
+      }
+      const sky=span(.014,.208),light=span(.218,.397),screen=span(dmiCowlStart,-.013)
+      for(let j=1;j<lateral.length;j++){
+        let k=PAINT
+        if(screen||light){
+          k=light&&j===1?PAINT:j===(light?2:1)||span(dmiCowlStart,-.224)||span(.393,.397)?RUBBER:
+            j===(light?3:2)||span(-.224,-.221)||span(-.019,-.013)||span(.218,.224)||span(.385,.393)?BLACK:glass
+        }else if(sky&&j>4){
+          k=j===5||span(.014,.018)||span(.119,.127)||span(.204,.208)?RUBBER:BLACK
+        }
+        quad(k,last.roof[j-1],row.roof[j-1],row.roof[j],last.roof[j])
+      }
+    }
+    last=row
+  }
+  // Carry the C-pillar heel and the backlight apron into the boot.
+  // A cut-off glass section otherwise exposes its open cross-section
+  // when seen from a low rear three-quarter angle.
+  const lip=[...last.sill,...last.window.slice(1),...last.rail.slice(1),...last.roof.slice(1)]
+  const blend=lip.map(([x,y,z])=>{
+    const t=.449*l
+    const dx=.954*x
+    return [dx,deckY(Math.abs(dx),t)-.006,t]
+  })
+  strip(PAINT,lip,blend)
+  // Low-profile wipers rest on the curved lower glass and stay below
+  // the sight line. Both arms and blades share the windshield bow.
+  const wipe=(u,t,d)=>{
+    const p=cross(u).edgeAt(t)
+    p[1]+=d
+    p[2]-=d*.7
+    return p
+  }
+  const blade=(t,off,d)=>{
+    const start=s<0?.09:.139
+    const cap=.37+.63*smooth(Math.min(t,1-t),0,.016)
+    const path=-.2231+(s<0?.00058:0)+.0031*(1-t)**2+.00072*t**2
+    return wipe(path+off*cap,start+t*(s<0?.789:.691),d*cap)
+  }
+  // Taper the rubber and give the spring strip, hinged connector and
+  // returning arm different silhouettes against the painted lid.
+  const ribs=[[-.00069,.001],[-.00043,.004],[-.00012,.006],[.00004,.0064],[.00061,.002],[.0003,.0004]]
+  const samples=[0,.006,.016,.05,.104,.18,.26,.32,.38,.46,.55,.63,.71,.79,.86,.932,.978,.992,1]
+  const line=([width,d])=>samples.map(t=>blade(t,width,d+.0017*Math.sin(Math.PI*t)))
+  for(let j=1;j<ribs.length;j++)strip([0,DARK,BLACK,RUBBER,DARK,BLACK][j],line(ribs[j-1]),line(ribs[j]))
+  const boss=(off,d)=>[.431,.445,.46,.51,.525,.537].map((t,j)=>{
+    const size=[.48,.86,1,1,.89,.54][j]
+    return blade(t,off*size,.006+d*size)
+  })
+  strip(BLACK,boss(-.00099,.001),boss(-.00083,.006))
+  strip(DARK,boss(-.00083,.006),boss(.00044,.006))
+  strip(RUBBER,boss(.00044,.006),boss(.00052,.002))
+  const arm=(off,d)=>Array.from({length:16},(_,i)=>{
+    const t=i/15
+    return blade(.486+.488*t,-.0005-.0058*t**1.4+off,.0105+.004*Math.sin(Math.PI*t)+d)
+  })
+  strip(DARK,arm(-.00045,.001),arm(.00051,.001))
+  strip(BLACK,arm(.00051,.001),arm(.00048,-.003))
+  // Raked B-pillar and the fixed quarter-light divider. Evaluate the
+  // window again at every corner of the posts to follow its compound bow.
+  for(const [u,v,half] of [[.021,.044,.063],[.252,.197,.025]]){
+    let prior
+    for(let j=0;j<=13;j++){
+      const f=j/13,z=l*(u+(v-u)*f)
+      const row=[[-half-.002,0],[-half,.005],[-.003,.007],[.003,.007],
+        [half,.005],[half+.002,0]].map(([offset,dx])=>cross((z+offset)/l).pane(f,dx))
+      if(prior)for(let k=1;k<row.length;k++)
+        quad(k===3?RUBBER:BLACK,prior[k-1],prior[k],row[k],row[k-1])
+      prior=row
+    }
+  }
+}
+
+// The door pressing climbs from the front sill into the rear arch. Carry
+// both sharp bends in each longitudinal section; the narrow rollover and
+// concave surface catch different areas of the environment as the car turns.
+export function dmiFlank({x,y,z,base,sill,shellY,front,back,arch}){
+  const f=Math.min(1,Math.max(0,(z-front-arch)/(back-front-2*arch)))
+  // Let the draw die out over the last half metre. A short blend at
+  // the trailing edge produces a reverse curve just ahead of the arch.
+  const raised=smooth(f,.006,.23)*(1-smooth(f,.657,.998))
+  const height=shellY-sill
+  // In the quarter panels all the press-section samples converge on
+  // the round wheel opening. Use the signed distance to the actual arch
+  // to flare the metal, independent of the available vertical span.
+  const axle=Math.min(Math.abs(z-front),Math.abs(z-back))
+  const archBlend=1-smooth(axle,arch,arch+.315)
+  const roll=(w,h)=>{
+    const d=Math.max(0,Math.hypot(axle,Math.max(0,h-(arch-.048)))-arch)
+    const fade=Math.exp(-27*d)
+    const width=.9876+.0105*fade+.0114*smooth(h,y-.39,y-.126)
+    const f=archBlend*(1-smooth(h,y-.135,y-.081))
+    return x*(w+(width-w)*f)
+  }
+  const row=(w,v)=>[roll(w,sill+v),sill+v,z]
+  const bottom=base+.027+.022*smooth(f,.5,.95)
+  // Define the return by its draft angle. Its depth falls in proportion
+  // to its height at either end; no pinched bulge at a narrow tip.
+  // The crease rises into the rear arch. Attenuate the depth without
+  // pulling the end of the entire stamping down to the rocker.
+  const lift=Math.min(.356*height,.004+.064*f+.063*f**2.87)
+  const span=Math.min(.399*height,.031*height+.103*smooth(f,.018,.293)+.033*f)
+  const v=lift+span,upper=height-v
+  const depth=(.139+.019*f)*span*raised/x
+  const press=(t,p)=>row(.996-(p-.19*p*(1-p))*depth,lift+span*t)
+  // Gradually blend into the flank above the pressed crease. The main
+  // straight part of the door must carry an uninterrupted reflection.
+  const above=(t,w,p)=>{
+    const taper=.078+.922*(1-t)**1.37
+    const sheet=.996+.0034*t-.0016*Math.sin(Math.PI*t)
+    const mix=.80*raised
+    return row(w+(sheet-w)*mix-(p+(taper-p)*mix)*depth,v+upper*t)
+  }
+  return [[x*.931,base,z],[x*.967,bottom,z],[x*.982,sill-.016,z],row(.996,0),
+    row(.996,.49*lift+.004*span),row(.996,.89*lift+.012*span),
+    press(.027,.016),press(.079,.07),press(.24,.23),press(.54,.539),
+    press(.841,.844),press(.973,.976),press(.997,1),
+    above(.009,.996,.98),above(.034,.996,.908),
+    above(.104,.995,.714),above(.244,.995,.509),
+    above(.416,.994,.338),above(.551,.995,.238),
+    above(.692,.996,.201),above(.806,.997,.173),above(.87,.998,.158),
+    above(.925,.999,.118),above(.981,.999,.097),
+    [roll(1-.078*depth,shellY),shellY,z],
+    [roll(.999-.001*raised,shellY+(y-.112-shellY)*.52),shellY+(y-.112-shellY)*.52,z],
+    [roll(.995,y-.112),y-.112,z],[roll(.992,y-.083),y-.083,z],
+    [x*.989,y-.056,z],[x*.977,y-.034,z],[x*.966,y-.024,z],[x*.96,y-.020,z],
+    [x*.954,y-.013,z],[x*.935,y-.005,z]]
+}
+
+// Interpolate back onto the actual triangular door surface. A parallel
+// curve offset by a constant X made the seams vanish around the concavity.
+export function dmiSide(bodyRows,s,ax){
+  return (z,y,d=.0017)=>{
+    let lo=0,hi=bodyRows.length-1
+    while(lo<hi-1){
+      const mid=(lo+hi)>>1
+      if(z<bodyRows[mid][0][2])hi=mid
+      else lo=mid
+    }
+    const a=bodyRows[lo],b=bodyRows[hi]
+    const t=(z-a[0][2])/(b[0][2]-a[0][2])
+    const yAt=j=>a[j][1]+(b[j][1]-a[j][1])*t
+    let j=1
+    while(j<a.length-3&&yAt(j)<y)j++
+    // The diagonal runs from a[j-1] to b[j].
+    const p=mix(a[j-1],b[j],t)
+    const k=p[1]>=y?j-1:j,q=mix(a[k],b[k],t)
+    const u=Math.max(0,Math.min(1,(y-p[1])/((q[1]-p[1])||1)))
+    return [s*Math.min(ax,Math.abs(p[0]+u*(q[0]-p[0]))+d),y,z]
+  }
+}
+
+export function dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows}){
+  const signPow=(v,p)=>Math.sign(v)*Math.abs(v)**p
+  const at=dmiSide(bodyRows,s,ax)
+  // The outboard transducer faces sideways. Trace its circle in YZ on
+  // the actual wing, avoiding a stretched projection off the silhouette.
+  const transducer=(r,d)=>Array.from({length:25},(_,j)=>{
+    const angle=j*Math.PI/12
+    return at(-.429*l+r*Math.cos(angle),.268*h+r*Math.sin(angle),d)
+  })
+  strip(RUBBER,transducer(.012,.0015),transducer(.0095,.002))
+  strip(PAINT,transducer(.0095,.002),transducer(.008,.003))
+  const contour=(k,uv,offset=.0023,depth=.0021)=>{
+    const trace=sign=>uv.map(([z,y],i)=>{
+      const [u,v]=uv[Math.max(0,i-1)],[a,b]=uv[Math.min(uv.length-1,i+1)]
+      const ang=Math.atan2(b-v,a-u)
+      return at(z-sign*Math.sin(ang)*offset,y+sign*Math.cos(ang)*offset,depth)
+    })
+    strip(k,trace(-1),trace(1))
+  }
+  // The rear shut follows the C pillar, breaks around the shoulder and
+  // follows the leading arc of the wheel opening down towards the sill.
+  for(const [start,path] of [
+    [-.208,[[-.21,.58],[-.211,.545],[-.211,.459],[-.210,.273],[-.209,.141]]],
+    [.021,[[.018,.61],[.017,.569],[.017,.492],[.017,.389],[.018,.245],[.019,.14]]],
+    [.252,[[.259,.656],[.259,.64],[.257,.628],[.251,.596],[.233,.526],[.211,.433],
+      [.196,.359],[.182,.277],[.171,.213],[.161,.152]]]
+  ]){
+    const p=[[start*l,profile(start*l)[1]],...path.map(([a,b])=>[a*l,b*h])]
+    const uv=[p[0]]
+    for(let j=1;j<p.length;j++){
+      const from=p[j-1],to=p[j],n=Math.max(1,Math.ceil(Math.abs(to[1]-from[1])/.005))
+      for(let i=1;i<=n;i++)uv.push(mix(from,to,i/n))
+    }
+    contour(RUBBER,uv,.00255,.0028)
+  }
+  const fender=(u,dy,d)=>{
+    const z=front+.397+u
+    return at(z,profile(z)[1]-.101+dy,d)
+  }
+  const blade=(dy,d)=>[fender(-.168,.7*dy,d),fender(-.121,dy,d),fender(.08,dy,d),fender(.146,dy*.28,d)]
+  strip(DARK,blade(.015,.003),blade(-.017,.003))
+  strip(METAL,blade(.013,.005),blade(-.009,.005))
+  strip(PAINT,blade(-.009,.005),blade(-.014,.004))
+  // Rounded charge lid with almost-flat upper and lower edges.
+  const ring=r=>Array.from({length:57},(_,j)=>{
+    const a=j*Math.PI/28,z=back+.219+1.31*r*signPow(Math.sin(a),.76)
+    return at(z,profile(z)[1]-.127+r*signPow(Math.cos(a),.828),.0022)
+  })
+  strip(RUBBER,ring(.084),ring(.088))
+  // Flush pulls. The thin horizontal bright return is slightly above the
+  // painted surface and the black reveal follows the contour of the door.
+  for(const u of [-.006,.207]){
+    let last
+    for(const [half,high,delta,finish] of [[.115,.017,.0004],[.113,.016,.003,BLACK],
+      [.109,.014,.005,DARK],[.102,.011,.007,BLACK],[.096,.009,.008,BLACK],[.023,.003,.009,BLACK],[.001,.001,.009,BLACK]]){
+      const next=Array.from({length:41},(_,j)=>{
+        const angle=j*Math.PI*.05,z=u*l+half*signPow(Math.sin(angle),.386)
+        const t=signPow(Math.cos(angle),.616)
+        return at(z,profile(z)[1]-(u<0?.094:.103)+t*high,delta-.0017*t)
+      })
+      if(last)strip(finish,last,next)
+      last=next
+    }
+  }
+  let previous
+  for(let i=0;i<=42;i++){
+    const t=i/42,z=front+arch+(back-front-2*arch)*t
+    const y=.211+.023*smooth(t,0,.76)+.006*Math.sin(5*t)
+    const line=[at(z,.16,.001),at(z,y-.014,.003),at(z,y-.011,.0035),at(z,y+.002,.003),
+      at(z,y+.006,.002)]
+    if(previous)for(let j=1;j<line.length;j++)
+      strip(j===3?METAL:BLACK,previous.slice(j-1,j+1),line.slice(j-1,j+1))
+    previous=line
+  }
+}
+
+
+// Crease and shallow central valley between the two hood ridges. Each
+// section ends at the same shoulder as the front wing and grille panel.
+export function dmiDeck(row,l){
+  const [wing,fold,axis]=row.slice(-3)
+  const u=-axis[2]/l
+  const strength=smooth(u,.216,.268)*(1-smooth(u,.435,.50))
+  const outer=(t,d)=>{const p=mix(wing,fold,t);p[1]+=d*strength;return p}
+  const inner=(t,d)=>{const p=mix(fold,axis,t);p[1]+=d*strength;return p}
+  return [wing,outer(.2,.005),outer(.56,.007),outer(.884,.004),outer(.957,.003),
+    fold,inner(.018,-.0016),inner(.055,-.0018),inner(.092,-.0015),
+    inner(.19,-.001),inner(.25,.002),inner(.307,.006),inner(.354,.012),
+    inner(.388,.014),inner(.414,.0145),inner(.443,.011),inner(.468,.0065),
+    inner(.495,.0021),inner(.553,-.0008),inner(.657,-.002),inner(.814,-.0013),axis]
+}
+
+export function dmiContour(pos,i,part,ax,h,l){
+  const z=pos.getZ(i),x=pos.getX(i),u=Math.abs(z)/l,a=Math.abs(x)/ax,y=pos.getY(i)/h
+  const side=Math.sign(z),rear=side>0
+  if(part===8)return // The plate faces sit on separate, flat brackets.
+  const weight=smooth(u,.348,.491)
+  // Transfer the photographed plate, shut and light-bar heights onto the
+  // curved surfaces. Fade the lift around the rear quarter, ahead of the
+  // C-pillar. All subassemblies on an end share the same continuous warp.
+  const lift=rear?smooth(u,.325,.463)*(.087-.024*smooth(y,.37,.595)-.014*smooth(y,.59,.674)):
+    .022*smooth(u,.324,.455)*smooth(y,.145,.27)
+  if(!weight&&!lift)return
+  const out=smooth(a,.22,.53),low=1-smooth(y,.144,.421)
+  const rise=(rear?.017:.033)*weight*(1-smooth(y,.115,.259))*(.52+.48*out)
+  const curve=(rear?.038:.024)*low*smooth(a,.72,.96)
+  const tuck=(rear?.061:.023)*(1-smooth(y,.112,.26))
+  const plan=(rear?.041:.052)*smooth(a,.65,1)*(.67+.33*low)
+  const chine=rear?.016*smooth(y,.281,.331)*(1-smooth(y,.34,.428)):
+    .014*smooth(y,.294,.373)*(1-smooth(y,.381,.442))
+  const roll=rear?.014*smooth(y,.598,.634):.018*(1-smooth(y,.189,.238))
+  const pinch=rear?.073*smooth(u,.328,.407)*smooth(y,.374,.627):
+    .043*smooth(u,.309,.422)*smooth(y,.35,.553)
+  const tip=smooth(u,.327,.479)*smooth(a,.64,.971)
+  pos.setX(i,x*(1-weight*curve-pinch*smooth(a,.71,.964)-tip*.022*(1-smooth(y,.15,.313))))
+  // The glass meets the raised boot at about 1.125 m. Let the
+  // bumper lift fade out over the lower edge of the backlight.
+  const glass=rear?.028*smooth(u,.303,.397)*(1-smooth(u,.41,.459))*smooth(y,.643,.732):0
+  pos.setY(i,(y+lift-glass)*h+rise)
+  const tier=rear?.024*(1-smooth(y,.329,.437))*smooth(y,.243,.305)+.154*Math.max(0,Math.min(.117,y-.425)):
+    smooth(a,.318,.684)*(.399*(Math.min(.264,Math.max(.137,y))-.233)*(1-smooth(y,.259,.325)))
+    const intake=rear?0:.039*(1-smooth(a,.38,.721))*smooth(y,.183,.253)*(1-smooth(y,.359,.404))
+  pos.setZ(i,z-side*weight*(tuck+plan+chine*out+tier+intake-roll*(rear?.94:.67)))
+}
+
+// Undertray, heat shields and suspension silhouettes visible from the
+// low eye height of a following car. These do not change the tyre centres.
+export function dmiFloor({front,back,strip,quad,box}){
+  let last
+  for(const [z,w,y] of [[-2.405,.636,.173],[-2.32,.775,.154],[-2.194,.802,.143],
+    [-1.956,.748,.136],[-1.897,.667,.132],[-1.25,.656,.13],
+    [-1.065,.78,.131],[.908,.771,.173],[1.095,.626,.241],[1.638,.615,.248],
+    [1.81,.76,.23],[2.045,.777,.242],[2.196,.751,.259],[2.351,.682,.267],[2.409,.592,.288]]){
+    const half=s=>[[s*(w-.026),.364,z],[s*w,y+.061,z],[s*(w-.019),y+.039,z],
+      [s*(w-.072),y+.011,z],[s*(w-.086),y+.003,z],[s*w*.51,y,z]]
+    const row=[...half(-1),[0,y-.002,z],...half(1).reverse()]
+    if(last)strip(DARK,last,row)
+    if(!last||z===2.409){
+      for(let j=0;j<5;j++){
+        const m=row.length-1-j
+        quad(DARK,row[j],row[j+1],row[m-1],row[m])
+      }
+    }
+    last=row
+  }
+  function strut(a,b,r,k){
+    let previous
+    for(const [x,y,z] of [a,b]){
+      const row=Array.from({length:13},(_,i)=>[x,y+r*Math.cos(i*Math.PI/6),z+r*Math.sin(i*Math.PI/6)])
+      if(previous)strip(k,previous,row)
+      previous=row
+    }
+  }
+  for(const s of [-1,1]){
+    for(const z of [back,front]){
+      // Rounded trailing link, stamped return, shock tube and bushings.
+      const rear=z===back
+      for(const [dy,dz,r,k] of [[0,0,.029,RUBBER],[.036,-.054,.023,DARK],[.017,.018,.009,DARK]]){
+        strut([s*.171,.217+dy,z+.139+dz],[s*.747,.168+dy,z+.108+dz],r,k)
+      }
+      strut([s*.222,.226,z-.077],[s*.747,.195,z-.024],.032,DARK)
+      strut([s*.17,.219,z+.135],[s*.199,.218,z+.135],.04,DARK)
+      strut([s*.668,.18,z+.116],[s*.707,.173,z+.113],.037,DARK)
+      const hub=(x,y,height,r,offset=0)=>Array.from({length:21},(_,i)=>{
+        const t=i*Math.PI/10
+        return [s*(x+r*Math.cos(t)),y+r*Math.sin(t),z+.131+height+offset]
+      })
+      for(const [x,y] of [[.181,.218],[.689,.178]]){
+        let last
+        for(const [r,d,c] of [[.028,0],[.027,.034,DARK],[.021,.036,RUBBER],[.016,.035,BLACK],
+          [.013,.037,DARK],[.01,.04,GRILLE],[.0001,.04,DARK]]){
+          const row=hub(x,y,d,r)
+          if(last)strip(c,last,row)
+          last=row
+        }
+      }
+      if(rear)box(DARK,s*.569,.262,z-.029,.137,.092,.336)
+    }
+  }
+  strut([-.37,.221,back],[.37,.221,back],.029,DARK)
+  box(DARK,0,.249,back+.011,.42,.083,.182)
+}
+
+// Shallow stamped tailgate lettering. The strokes are measured on a
+// twelve-unit grid. Both rows remain attached to the crowned rear skin.
+function rearScripts(point,strip,ax,h){
+  const glyphs={
+    比:[[[1,0],[1,11],[5,9]],[[1,4],[5,4]],[[7,0],[7,10],[8,11],[11,11],[12,8]],[[7,6],[11,3]]],
+    亚:[[[0,1],[12,1]],[[0,11],[12,11]],[[4,1],[4,11]],[[8,1],[8,11]],[[1,4],[2.5,8]],[[11,4],[9.5,8]]],
+    迪:[[[0,0],[2,2]],[[0,5],[2,5],[2,9],[4,11],[12,11]],[[0,11],[2,9]],[[4,3],[11,3],[11,9],[4,9],[4,3]],[[7.5,0],[7.5,9]],[[4,6],[11,6]]],
+    海:[[[0,0],[2,2]],[[0,4],[2,5]],[[0,11],[2,8]],[[5,0],[3,3]],[[4,1],[12,1]],[[3,6],[12,6]],[[3,9],[12,9]],[[4,9],[5,3],[11,3],[10,11],[8,11]],[[7,4],[8,5]],[[7,7],[8,8]]],
+    豹:[[[0,2],[5,0]],[[1,3],[4,5],[5,9],[4,11],[2,11]],[[0,6],[5,2]],[[0,9],[4,6]],[[8,0],[6,4]],[[7,2],[11,2],[11,9],[10,11],[8,11]],[[7,5],[9,7]]],
+    D:[[[1,0],[7,0],[10,2],[10,9],[7,11],[1,11],[1,0]]],
+    M:[[[0,11],[0,0],[6,8],[11,0],[11,11]]],
+    '-':[[[2,6],[9,6]]],i:[[[5,3],[5,11]],[[5,0],[5,1]]]
+  }
+  for(const [word,cx,level,scale,space] of [['比亚迪',-.532,.443,.00249,.044],['海豹',.553,.443,.00256,.043],['DM-i',-.547,.42,.00132,.0192]]){
+    Array.from(word).forEach((glyph,j)=>{
+      for(const path of glyphs[glyph]){
+        const outline=(w,d)=>path.map(([x,y],i)=>{
+          const [x0,y0]=path[Math.max(0,i-1)],[x1,y1]=path[Math.min(path.length-1,i+1)]
+          const angle=Math.atan2(y1-y0,x1-x0)
+          const u=cx*.944+space*(j-(word.length-1)/2)+(x-5.5)*scale-w*Math.sin(angle)
+          const p=point(true,Math.abs(u)/ax,level+((5.5-y)*scale-w*Math.cos(angle))/h,d)
+          p[0]=u
+          return p
+        })
+        for(const [width,depth,kind] of [[1.22,.003,DARK],[.768,.006,METAL]])
+          strip(kind,outline(-width*scale,depth),outline(width*scale,depth))
+      }
+    })
+  }
+}
+
+// Pairs of shallow extruded chrome strokes. Keep the word mark legible
+// around the centre of the curved nose and below the rear lamp guide.
+export const dmiEmblem=[
+    [[-89,14],[-44,14],[-39,13],[-36,10],[-36,6],[-38,2],[-42,0],[-89,0]],
+    [[-44,0],[-39,-1],[-36,-5],[-36,-10],[-40,-14],[-89,-14]],
+    [[-26,14],[-26,4],[-23,0],[-18,-2],[18,-2],[23,0],[26,4],[26,14]],
+    [[0,-2],[0,-15]],[[36,14],[78,14],[84,12],[88,8],[89,3],[89,-4],[86,-10],[81,-14],[36,-14]]
+  ]
+function badges(point,strip,ax,h){
+  for(const rear of [false,true])for(const path of dmiEmblem){
+    const size=rear?.00132:.00122,level=rear?.526:.49
+    const rail=(offset,d)=>path.map(([x,y],i)=>{
+      const [a,b]=path[Math.max(0,i-1)],[c,e]=path[Math.min(path.length-1,i+1)]
+      const angle=Math.atan2(e-b,c-a)
+      const dx=(x-Math.sin(angle)*offset)*size
+      const p=point(rear,Math.abs(dx)/ax,level+(y+Math.cos(angle)*offset)*size/h,d)
+      p[0]=rear?dx:-dx
+      return p
+    })
+    for(const [w,d,k] of [[4,.005,DARK],[2.9,.007,METAL]]){
+      strip(k,rail(-w,d),rail(w,d))
+    }
+  }
+}
+
+// Project the extruded light covers onto the exact body triangulation.
+// Look up only the end of the body on this side. The narrow top facets
+// of each wing are as important here as the almost-vertical bumper.
+export function endSkin(vertices,surfaces,start,s,ax,h,l){
+  const cells=Array.from({length:2*80},()=>[])
+  const bin=(x,back)=>Math.min(79,Math.floor(Math.abs(x)*80))+(back?80:0)
+  for(let i=start;i<surfaces.length;i+=3){
+    if(surfaces[i]!==PAINT||Math.abs(vertices[i*3+2])<.31*l)continue
+    const get=j=>[s*vertices[j*3]/ax,vertices[j*3+1]/h,Math.abs(vertices[j*3+2])]
+    const [x,y,z]=get(i),[a,b,c]=get(i+1),[u,v,w]=get(i+2)
+    const dx=a-x,dy=b-y,ex=u-x,ey=v-y
+    const det=dx*ey-ex*dy
+    if(Math.abs(det)<1e-10)continue
+    const tri=[x,y,z,ey/det,-ex/det,-dy/det,dx/det,c-z,w-z]
+    const back=vertices[i*3+2]>0
+    for(let j=bin(Math.min(x,a,u),back);j<=bin(Math.max(x,a,u),back);j++)cells[j].push(tri)
+  }
+  return (back,x,y)=>{
+    let best=0
+    for(const [a,b,z,xx,xy,yx,yy,dz,ez] of cells[bin(x,back)]){
+      const u=xx*(x-a)+xy*(y-b),v=yx*(x-a)+yy*(y-b)
+      if(u<-.00001||v<-.00001||u+v>1.00001)continue
+      best=Math.max(best,z+u*dz+v*ez)
+    }
+    return best
+  }
+}
+
+export function dmiEnds({s,ax,h,line,panel,point,strip,lightGuide}){
+  const F=false,R=true
+  if(s===1){
+    badges(point,strip,ax,h)
+    rearScripts(point,strip,ax,h)
+  }
+  // Surface coordinates are pinned to the lens perimeter. Sampling the
+  // whole image in local XY would stretch the outboard cells to a sliver.
+  function refine(sections,curved=false){
+    const grid=[sections[0]]
+    for(let i=1;i<sections.length;i++){
+      const prev=sections[i-1],next=sections[i]
+      const count=curved&&prev[0]>.79?7:prev[0]>.62?4:2
+      const a=sections[i-2]||prev,b=sections[i+1]||next
+      for(let j=1;j<=count;j++){
+        const t=j/count,v=1-t,p=mix(prev,next,t)
+        if(curved)for(let k=0;k<p.length;k++){
+          // Bound the slopes at a narrow corner and at a colour transition.
+          const tang=(x,y)=>x*y>0?2*x*y/(x+y):0
+          const d=next[k]-prev[k]
+          const m=tang(prev[k]-a[k],d),n=tang(d,b[k]-next[k])
+          p[k]+=t*v*((m-d)*v-(n-d)*t)
+        }
+        grid.push(p)
+      }
+    }
+    return grid
+  }
+  function optic(rear,sections,layers){
+    const grid=refine(sections,true)
+    let prior
+    for(const [f,d,material] of layers){
+      const section=grid.map(([x,a,b,u,v,w,q,end])=>{
+        const rearBand=q!==undefined
+        const height=rearBand?(f<=.5?a+(q-a)*2*f:q+(b-q)*(2*f-1)):a+(b-a)*f
+        const p=point(rear,x,height,d)
+        const y=rearBand?(f<=.5?v+(w-v)*2*f:w+(end-w)*(2*f-1)):v+(w-v)*f
+        p.u=Math.round(u/1536*65535)
+        p.v=Math.round((1-y/1024)*65535)
+        return p
+      })
+      if(prior)strip(material,prior,section)
+      prior=section
+    }
+  }
+  const frontCover=[
+    [-.057,-.004],[-.012,.006,DARK],[.062,.011,BLACK],[.11,.012,LAMP],[.225,.014,LAMP],
+    [.46,.017,LAMP],[.686,.016,LAMP],[.922,.012,LAMP],[.982,.009,LAMP],[1.049,.008,BLACK],[1.088,-.004,DARK]
+  ]
+  const glass=[
+    [.352,.462,.461,26,393,407],[.368,.47,.461,86,357,405],
+    [.406,.488,.463,163,316,401],[.464,.504,.465,282,258,395],
+    [.552,.52,.469,460,198,387],[.638,.531,.474,638,154,378],
+    [.711,.54,.479,795,134,365],[.769,.547,.483,931,107,354],
+    [.798,.55,.486,1014,97,347],[.836,.555,.49,1111,85,337],
+    [.87,.559,.494,1200,74,325],[.9,.56,.499,1275,65,316],
+    [.919,.561,.505,1344,61,307],[.935,.563,.516,1410,63,298],
+    [.949,.564,.535,1474,74,211],[.96,.566,.563,1505,90,125]
+  ]
+  optic(F,glass,frontCover)
+  // The hook follows the wing behind the main projector. The horizontal
+  // return is a slim moulded guide in a separate black seal.
+  const hook=[
+    [.578,.427,.426,532,481,491],[.598,.432,.421,588,473,514],
+    [.643,.435,.42,686,462,511],[.718,.442,.426,829,450,498],
+    [.779,.448,.432,966,437,488],[.818,.452,.438,1080,426,477],
+    [.859,.459,.444,1180,416,465],[.884,.466,.448,1246,405,459],
+    [.901,.478,.454,1292,357,454],[.913,.51,.462,1337,304,445],
+    [.925,.524,.477,1381,225,430],[.939,.541,.495,1436,147,371],
+    [.949,.554,.525,1474,101,288],[.96,.568,.563,1504,94,151]
+  ]
+  optic(F,hook,frontCover)
+  line(DARK,F,[[0,.461],[.25,.461],[.352,.461]],.003,.0045)
+  // Five horizontal openings. A dark inner shelf sits behind each overhang.
+  // The ends thin to a satin insert in the body-coloured return.
+  for(let i=0;i<5;i++){
+    const y=.372-.029*i,span=[.508,.534,.557,.578,.596][i]
+    const outer=[.625,.662,.69,.713,.742][i]
+    // Recessed core, top and bottom walls. An abbreviated secondary
+    // stamping starts a little before the end of the open slot.
+    const lip=refine([[0,y,.0119],[.224,y,.0119],[span*.69,y,.0119],[span*.868,y,.0112],
+      [span*.981,y-.0007,.0078],[span+.029,y-.002,.0043],[span+.059,y-.002,.0009]],true)
+    const fall=x=>1-smooth(x,.356,.671)
+    const row=(f,d)=>lip.map(([x,y,r])=>point(F,x,y+f*r,.0025+d*fall(x)))
+    strip(BLACK,row(1.14,.021),row(1,.027))
+    strip(DARK,row(1,.027),row(.727,.004))
+    strip(DARK,row(.727,.004),row(-.682,.004))
+    strip(BLACK,row(-.682,.004),row(-1,.026))
+    strip(DARK,row(-1,.026),row(-1.23,.021))
+    const tip=refine([[span*.778,y-.0112,y-.0117],[span*.913,y-.0088,y-.0164],
+      [span+.003,y-.0043,y-.0176],[span+.044,y+.0007,y-.0159],
+      [outer-.031,y+.0033,y-.014],[outer-.012,y+.0035,y-.0116],
+      [outer-.005,y+.0026,y-.0104],[outer,y-.004,y-.008]],true)
+    const band=(t,d)=>tip.map(([x,a,b])=>point(F,x,a+t*(b-a),d+.021*fall(x)))
+    strip(DARK,band(-.044,.002),band(.076,.008))
+    strip(BLACK,band(.076,.008),band(.147,.009))
+    strip(PAINT,band(.147,.009),band(.369,.011))
+    strip(PAINT,band(.369,.011),band(.765,.012))
+    strip(METAL,band(.765,.012),band(.832,.011))
+    strip(BLACK,band(.832,.011),band(1,.004))
+    // The satin edge runs along the leading crease. A second, darker
+    // ledge immediately below distinguishes it from the radiator behind.
+    const cross=refine([[0,y-.0125],[.179,y-.0125],[.24,y-.0126],[.279,y-.0128],[.319,y-.0128],
+      [span*.734,y-.0126],[span*.884,y-.0121],[span+.024,y-.0096],[outer-.016,y-.0081]],true)
+    const ledge=(v,d)=>cross.map(([x,y])=>point(F,x,y+v,
+      .004+d*fall(x)+.029*(1-smooth(x,.23,.558))))
+    strip(BLACK,ledge(.001,.021),ledge(-.0004,.025))
+    strip(METAL,ledge(-.0004,.025),ledge(-.0024,.026))
+    strip(GRILLE,ledge(-.0024,.026),ledge(-.0058,.025))
+    strip(BLACK,ledge(-.0058,.025),ledge(-.0077,.011))
+  }
+  // Deep air curtain. Horizontal sections follow the turned outer wall,
+  // then flare out to the lower corner. The short vanes stop at the lip.
+  const duct=[[.384,.842,.847],[.381,.838,.879],[.375,.835,.907],
+    [.367,.832,.927],[.351,.827,.942],[.325,.819,.956],[.302,.813,.971],
+    [.287,.817,.974],[.274,.822,.976],[.259,.831,.977],[.238,.854,.978],
+    [.217,.879,.979],[.197,.91,.979],[.183,.938,.978],[.178,.955,.974],[.177,.964,.97]]
+  let prev
+  for(const [f,d,part] of [[-.065,.003],[0,.008,PAINT],[.065,.006,BLACK],[.156,.011,DARK],
+    [.37,.008,GRILLE],[.541,.009,GRILLE],[.588,.014,DARK],[.613,.015,BLACK],
+    [.791,.009,DARK],[.967,.007,DARK],[1,.012,BLACK],[1.054,.004,PAINT]]){
+    const next=duct.map(([y,a,b])=>point(F,a+f*(b-a),y,d))
+    if(prev)strip(part,prev,next)
+    prev=next
+  }
+  const edge=[[.385,.383],[.46,.383],[.546,.383],[.627,.385],[.714,.387],[.80,.386],
+    [.847,.385],[.875,.382],[.895,.377],[.918,.369],[.926,.361]]
+  line(DARK,F,edge,.005,.015)
+  line(PAINT,F,edge.map(([x,y])=>[x,y+.008]),.008,.012)
+  for(let i=0;i<14;i++){
+    const y=.203+i*.0123,j=duct.findIndex(a=>a[0]<y)
+    const prev=duct[j-1],next=duct[j]
+    const [,left,right]=mix(prev,next,(y-prev[0])/(next[0]-prev[0]))
+    const at=(f,v)=>[left+(right-left)*f,y+v]
+    const bar=[at(.065,.001),at(.16,.004),at(.34,.005),at(.525,.003)]
+    line(BLACK,F,bar,.005,.017)
+    line(METAL,F,bar,.0016,.019)
+  }
+  const spoiler=[[0,.23,.113],[.25,.229,.112],[.381,.225,.111],[.466,.208,.11],
+    [.535,.183,.108],[.617,.148,.107],[.701,.117,.106],[.76,.115,.104],
+    [.828,.118,.107],[.887,.122,.112],[.936,.13,.116],[.961,.133,.13]]
+  panel(BLACK,F,spoiler,.012)
+  panel(VENT,F,[[0,.197,.131],[.20,.195,.132],[.316,.192,.133],[.401,.183,.134],[.474,.16,.135],[.549,.138,.136]],.016)
+  line(METAL,F,[[0,.134],[.316,.133],[.538,.132],[.652,.116],[.74,.112],[.86,.117],[.93,.123]],.0045,.024)
+  line(DARK,F,[[0,.201],[.218,.199],[.39,.193],[.448,.182],[.491,.168],[.613,.126]],.014,.024)
+  // The centre section is much thinner than the pure EV Seal. Small
+  // staggered, diagonal reflectors grow into the swept outer covers.
+  // Each station crosses the white light guide at f=.5. The inner light
+  // bar and the deeper faceted wings have independent UV heights.
+  const rearGlass=[
+    [0,.621,.57,38,633,694,.591,730],[.24,.621,.57,41,632,695,.591,727],
+    [.345,.621,.568,64,631,695,.591,755],[.462,.621,.554,272,630,696,.592,805],
+    [.586,.622,.537,545,629,696,.593,849],[.708,.623,.52,791,627,696,.594,884],
+    [.741,.624,.517,864,624,696,.594,894],[.805,.622,.513,1006,623,695,.593,918],
+    [.845,.621,.512,1128,620,692,.593,936],[.887,.619,.514,1247,614,690,.592,946],
+    [.91,.617,.524,1338,611,687,.59,942],[.926,.615,.536,1394,609,684,.59,910],
+    [.942,.614,.555,1448,602,677,.592,863],[.956,.612,.574,1476,607,666,.594,818],
+    [.965,.609,.589,1493,609,657,.598,755],[.972,.604,.602,1502,632,648,.603,681]
+  ]
+  optic(R,rearGlass,[[-.021,.001],[.008,.007,DARK],[.046,.013,BLACK],
+    [.078,.017,LAMP],[.262,.02,LAMP],[.375,.022,LAMP],[.5,.023,LAMP],[.624,.022,LAMP],
+    [.752,.021,LAMP],[.91,.018,LAMP],[.969,.013,LAMP],[.987,.006,BLACK],[1.016,-.002,DARK]])
+  lightGuide(refine(rearGlass.map(([x,a,b,u,v,w,q])=>[x,q,x===.972?.19:1])),.0101)
+  // The bumper has two dark returns above a pair of reversing lights.
+  // Subdivide every curve before projecting it on the rolled corners.
+  const blade=[[.627,.323,.321],[.638,.33,.318],[.657,.333,.317],[.714,.333,.316],
+    [.776,.331,.314],[.815,.326,.307],[.852,.319,.297],[.878,.307,.283],[.90,.293,.266],
+    [.921,.272,.242],[.934,.247,.218],[.946,.215,.197],[.948,.197,.193]]
+  panel(BLACK,R,refine(blade),.014)
+  line(DARK,R,refine(blade.slice(1,-1).map(([x,y])=>[x,y-.002])),.004,.017)
+  line(PAINT,R,refine(blade.slice(1,-1).map(([x,,y])=>[x,y-.011])),.009,.012)
+  const apron=[[0,.278,.099],[.245,.277,.099],[.288,.273,.099],[.328,.271,.1],
+    [.486,.27,.101],[.662,.267,.102],[.718,.265,.105],[.77,.262,.107],[.799,.255,.11],
+    [.828,.243,.112],[.85,.228,.115],[.873,.204,.118],[.893,.181,.122],
+    [.918,.155,.129],[.938,.145,.136],[.96,.143,.139]]
+  panel(BLACK,R,refine(apron),.012)
+  line(DARK,R,refine(apron.map(([x,y])=>[x,y])),.006,.015)
+  panel(DARK,R,refine([[.291,.251,.129],[.317,.251,.13],[.652,.25,.134],[.74,.244,.138],
+    [.781,.238,.14],[.803,.229,.142],[.841,.202,.144],[.877,.159,.146]]),.016)
+  for(let j=0;j<3;j++){
+    const v=.212-.017*j
+    const bar=refine([[.304,v],[.319,v+.003],[.409,v+.002],[.644,v+.002],[.743,v],
+      [.794,v-.002],[.813+.012*j,v-.005],[.826+.012*j,v-.009]])
+    line(BLACK,R,bar,.009,.022)
+    line(RUBBER,R,bar.map(([x,y])=>[x,y+.002]),.0026,.023)
+  }
+  const lens=refine([[.296,.234,.228],[.309,.244,.225],[.336,.245,.225],[.481,.244,.224],
+    [.621,.243,.223],[.723,.239,.22],[.762,.235,.219],[.786,.23,.218],[.803,.223,.218],[.807,.218,.217]])
+  panel(TAIL,R,lens,.026)
+  line(LED,R,refine([[.315,.234],[.344,.235],[.403,.235],[.437,.234],[.452,.233]]),.012,.029)
+  const bright=refine([[.31,.152],[.322,.154],[.484,.154],[.652,.152],[.756,.152],[.823,.15],[.855,.147]])
+  line(METAL,R,bright,.011,.027)
+  // Two pairs of ultrasonic circles on each bumper, camera and dark bezel.
+  function sensor(rear,x,y,r,d,camera=false){
+    let prior
+    for(const [size,depth,part] of [[1.07,0],[1,d,DARK],[.84,d,RUBBER],[.74,d+.001,camera?DARK:PAINT],
+      [.55,d+.0016,camera?BLACK:PAINT],[.002,d+.0017,camera?12:PAINT]]){
+      const row=Array.from({length:21},(_,j)=>{
+        const a=j*Math.PI/10
+        return point(rear,x+r*size*Math.cos(a)/ax,y+r*size*Math.sin(a)/h,depth)
+      })
+      if(prior)strip(part,prior,row)
+      prior=row
+    }
+  }
+  sensor(R,.364,.29,.012,.003)
+  sensor(R,.816,.278,.012,.0026)
+  sensor(F,.783,.278,.012,.006)
+  if(s===1){sensor(R,.002,.559,.012,.012,true);sensor(F,.002,.343,.013,.022,true)}
+}
+// Fit trim after all end-panel deformations. An offset in Z alone pushes
+// a lamp through a rounded shoulder. Cast instead in the local horizontal
+// normal direction, rotating from the end towards the flank. Y bins keep
+// the lookup local to the triangles near this part of the lens.
+export function dmiMount(pos,materials,[start,end],mounts){
+  const buckets=Array.from({length:320},()=>[])
+  const bucket=(y,rear)=>Math.floor(y*100)+(rear?160:0)
+  for(let i=start;i<end;i+=3){
+    if(materials[i]!==PAINT||Math.abs(pos.getZ(i))<1.5)continue
+    const x=Math.abs(pos.getX(i)),y=pos.getY(i),z=Math.abs(pos.getZ(i))
+    const a=Math.abs(pos.getX(i+1)),b=pos.getY(i+1),c=Math.abs(pos.getZ(i+1))
+    const u=Math.abs(pos.getX(i+2)),v=pos.getY(i+2),w=Math.abs(pos.getZ(i+2))
+    const rear=pos.getZ(i)>0
+    const tri=[x,y,z,a-x,b-y,c-z,u-x,v-y,w-z]
+    const lo=bucket(Math.min(y,b,v),rear),hi=bucket(Math.max(y,b,v),rear)
+    for(let j=lo;j<=hi;j++)buckets[j].push(tri)
+  }
+  for(let i=0;i<mounts.length;i+=3){
+    const k=mounts[i],d=mounts[i+1],theta=mounts[i+2]
+    const sx=pos.getX(k)<0?-1:1,sz=pos.getZ(k)<0?-1:1
+    const x=sx*pos.getX(k),y=pos.getY(k),z=sz*pos.getZ(k)
+    const nx=Math.sin(theta),nz=Math.cos(theta)
+    let best=-Infinity
+    for(const tri of buckets[bucket(y,sz>0)]){
+      const [a,b,c,dx,dy,dz,ex,ey,ez]=tri
+      const h=dx*nz-dz*nx,w=ex*nz-ez*nx,det=h*ey-w*dy
+      if(Math.abs(det)<1e-11)continue
+      const across=(x-a)*nz-(z-c)*nx
+      const u=(across*ey-(y-b)*w)/det,v=((y-b)*h-across*dy)/det
+      if(u<-.00002||v<-.00002||u+v>1.00002)continue
+      const along=(a+u*dx+v*ex-x)*nx+(c+u*dz+v*ez-z)*nz
+      if(Math.abs(along)<.126)best=Math.max(best,along)
+    }
+    const offset=d+(best===-Infinity?0:best)
+    pos.setX(k,sx*(x+nx*offset))
+    pos.setZ(k,sz*(z+nz*offset))
+  }
+}

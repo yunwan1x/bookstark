@@ -5,9 +5,10 @@ import {nearest} from './motor.js'
 
 const $=q=>document.querySelector(q)
 export function setupPractice({cfg,api,save,refresh,notify,record,meter,view,reset}){
-  const reach=['盲区','直视可达','镜内可达','仅后摄可达']
+  const reach=['当前看不到','直视可见','镜中可见','后摄可见']
+  const panes=['左镜','内镜','右镜','后摄','环视']
   const panel=$('#fieldControls'),angles=$('#lookRange'),eye=$('#eyeRange'),lean=$('#leanRange')
-  const pauseFilm=()=>{const {film}=api();if(film)film.play=false}
+  const pauseFilm=()=>{const {film}=api();if(film){film.play=false;film.inspection=null}}
   const update=()=>{pauseFilm();save();refresh()}
   const setLook=n=>{pauseFilm();cfg.look=n*Math.PI/180;refresh()}
   const setHeight=n=>{cfg.height=n;update()}
@@ -101,6 +102,7 @@ export function setupPractice({cfg,api,save,refresh,notify,record,meter,view,res
     const analysis=predict(st,layout,car,settings)
     const {see,report}=analysis
     if(active){
+      preview.querySelector('span').textContent=settings.kerb?'右镜看路沿':panes[settings.expand]||'眼点视野'
       const {height,look,side,cut}=settings
       buttons.forEach(b=>b.classList.toggle('active',+b.dataset.h===cut))
       $('#fieldHeight').textContent=cut?'观察高度 '+Math.round(100*cut)+' cm':'观察地面'
@@ -124,8 +126,22 @@ export function setupPractice({cfg,api,save,refresh,notify,record,meter,view,res
     if(show){
       const {distance,part,name,kind}=report
       hazard.classList.toggle('risk',!kind)
-      hazard.innerHTML='<div><strong>'+part+'可能碰到'+name+' · '+reach[kind]+'</strong><b>'+(layout.narrowLane?'保持当前转角，':'预计')+(st.gear==='R'?'倒退':'前进')+' '+distance.toFixed(2)+' m 后接触</b></div>'
-      if(layout.narrowLane&&!$('#turnCoach').hidden){
+      const pane=panes[settings.expand]
+      const detail=pane&&!kind?pane+'看不到':reach[kind]
+      hazard.innerHTML='<div><strong>'+part+'可能碰到'+name+' · '+detail+'</strong><b>保持当前转角，'+(st.gear==='R'?'倒退':'前进')+' '+distance.toFixed(2)+' m 后接触</b></div>'
+      const glancing=settings.view===0&&(Math.abs(settings.look)>.21||Math.abs(settings.headPitch)>.14)
+      const compact=!active&&(!!pane||glancing&&window.innerWidth<=900)
+      hazard.classList.toggle('mirrorRisk',compact)
+      if(compact){
+        hazard.title=Array.from(hazard.firstElementChild.children,e=>e.textContent).join('。')
+        hazard.setAttribute('aria-label',hazard.title)
+        const visibility=kind?'':(pane?pane+'未见':'当前未见')+' · '
+        hazard.textContent=part+' · '+visibility+(st.gear==='R'?'倒退':'前进')+distance.toFixed(2)+' m 后可能接触'
+      }else{
+        hazard.removeAttribute('title')
+        hazard.removeAttribute('aria-label')
+      }
+      if(!compact&&layout.narrowLane&&!$('#turnCoach').hidden){
         const hint=document.createElement('span')
         hint.textContent=$('#turnCoach').textContent
         hazard.firstElementChild.append(hint)

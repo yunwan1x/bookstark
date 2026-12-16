@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {mirrorGeometry} from './optics.js'
 import {rearOpening} from './rear-opening.js'
+import {windscreenDepth} from './front-shell.js'
 import {carrierRim,housingFront} from './footprint.js'
 
 const identity={x:0,z:0,yaw:0}
@@ -82,7 +83,7 @@ function sweep(group,name,lines){
   return mesh
 }
 
-function stem(group,car,g,side){
+function stem(group,car,g,side,highway){
   // Side stalks end inside the door capping. The centre ball joint is
   // suspended from the roof header at the windscreen.
   const {h,l,w}=car
@@ -117,6 +118,30 @@ function stem(group,car,g,side){
     [.022,-.038,.014,.012,0x131517],
     [.002,-.024,.015,.016,0x0b0d0e]
   ]
+  if(car.id==='sealdmi'&&!side){
+    // The wedge-shaped camera cover follows the upper glass. Its narrow
+    // foot stays on the laminate as the ball joint is adjusted.
+    for(const [i,[down,x,r,clearance]] of [
+      [.03,.084,.032,0],[.044,.086,.042,0],[.068,.077,.037,0],
+      [.076,.057,.03,.002],[.078,.017,.011,.024]
+    ].entries()){
+      const y=crown-down
+      lines[i]=[y-g.center.y,windscreenDepth(car,0,y)+r+clearance-g.center.z,x,r,lines[i][4]]
+    }
+    lines[5][1]=.004
+    lines[6][1]=-.018
+    lines[7][1]=-.028
+  }else if(highway&&!side){
+    // Compact base recessed into the header, with a narrower swivel arm.
+    // The first five sections belong to the roof, not the moving carrier.
+    for(const row of lines.slice(0,5)){
+      row[2]*=.537;row[3]*=.76
+      row[1]-=.035
+    }
+    lines[5][1]=.054
+    lines[6][1]=.014
+    lines[7][1]=-.021
+  }
   return sweep(group,side?'Door pedestal':'Roof console and swivel',lines.map(row=>
     Array.from({length:24},(_,i)=>{
       const a=i*Math.PI/12,x=Math.cos(a),y=Math.sin(a)
@@ -125,7 +150,8 @@ function stem(group,car,g,side){
         // Keep the last two cross sections within the fixed housing depth.
         // The inboard sections run inside the door and taper to the pillar.
         const depth=z+.78*rx*x-.044
-        return [new V(side*(w/2+u+.08*(v+.005)+Math.max(0,-u-.04)*.42),.62*h+v+ry*y-.014,
+        const rise=car.id==='sealdmi'?.03*h*Math.min(1,(u+.161)/.103):0
+        return [new V(side*(w/2+u+.08*(v+.005)+Math.max(0,-u-.04)*.42),.62*h+v+ry*y-.014+rise,
           g.center.z+(u>=-.013?Math.max(depth,-housingFront):depth)),c]
       }
       const [u,z,rx,ry,c]=row
@@ -189,7 +215,7 @@ function bend(mesh,r){
   mesh.geometry.computeBoundingSphere()
 }
 
-export function makeMirrors(car,feeds){
+export function makeMirrors(car,feeds,highway=false){
   const group=new T.Group(),glasses=[]
   group.name='Driver mirrors'
   const mounts=[0,1,2].map(i=>{
@@ -197,7 +223,7 @@ export function makeMirrors(car,feeds){
     const mount=new T.Group(),carrier=new T.Group()
     mount.position.copy(g.center)
     group.add(mount);mount.add(carrier)
-    const support=stem(group,car,g,side)
+    const support=stem(group,car,g,side,highway)
     // The centre mirror slides on its swivel. Keep the ceiling fitting
     // anchored and translate only the joint that meets the carrier.
     const arm=side?null:support.geometry.attributes.position

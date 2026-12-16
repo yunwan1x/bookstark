@@ -5,6 +5,11 @@ const label=(rad,neg,pos)=>Math.round(Math.abs(rad/deg))?(rad<0?neg:pos)+Math.ro
 export function headControls({cfg,meter,refresh,pause,aimMirror}){
   const bar=$('#headBar'),box=$('#headBox'),toggle=$('#headToggle'),straight=$('#faceFront')
   const pan=$('#headYaw'),tilt=$('#headTilt')
+  const inspect=$('#inspectMirror')
+  inspect.onclick=()=>{
+    const pane=$('#interior .glass[data-expand="'+inspect.dataset.mirror+'"]')
+    if(pane&&!pane.hidden)pane.click()
+  }
   function change(yaw,pitch){
     pause()
     cfg.look=Math.round(Math.max(-180,Math.min(180,yaw)))*deg
@@ -25,6 +30,7 @@ export function headControls({cfg,meter,refresh,pause,aimMirror}){
   for(const b of box.querySelectorAll('[data-yaw]'))b.onclick=()=>change(+b.dataset.yaw,0)
   function sync(show){
     bar.hidden=!show
+    inspect.hidden=true
     if(!show)close()
     if(show){
       const y=label(cfg.look,'左','右'),v=label(cfg.headPitch,'低头','抬头')
@@ -37,6 +43,11 @@ export function headControls({cfg,meter,refresh,pause,aimMirror}){
         const target=aimMirror(n)
         const active=Math.hypot(cfg.look-target.look,cfg.headPitch-target.headPitch)<.5*deg
         btn.setAttribute('aria-pressed',String(active))
+        if(active&&turned){
+          inspect.dataset.mirror=n
+          inspect.textContent='放大'+btn.textContent
+          inspect.hidden=false
+        }
       }
       if(!box.hidden){
         meter(pan,cfg.look/deg);meter(tilt,cfg.headPitch/deg)

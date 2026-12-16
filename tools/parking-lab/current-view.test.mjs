@@ -22,7 +22,8 @@ test('4.3 右转 47° 消失缺陷复现，镜心在车窗内且实物先于车�
   const car=driverCars[0],cfg={...initial,neck:false,fov:96,look:47*Math.PI/180,displayAspect:1235/1008}
   const pane=mirrorGeometry(home,car,cfg,2),cam=driverCamera(new PerspectiveCamera(),home,car,cfg,cfg.displayAspect)
   const ndc=pane.center.clone().project(cam)
-  assert.ok(Math.abs((ndc.x+1)*617.5-868.656)<.02&&Math.abs((1-ndc.y)*504-495.704)<.02)
+  // The fixed neutral elevation still contributes cos(47°)^4 at this angle.
+  assert.ok(Math.abs((ndc.x+1)*617.5-868.641)<.02&&Math.abs((1-ndc.y)*504-498.351)<.02)
   const mirrors=makeMirrors(car,[{},{},{}]),cabin=makeCabin(car)
   cabin.add(mirrors.group)
   cabin.updateMatrixWorld(true)

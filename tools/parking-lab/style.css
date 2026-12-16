@@ -167,6 +167,9 @@ hr{margin:20px 0;border:none;border-top:1px solid #ffffff20}
 #lessonTip div{margin-top:.4em}
 #lessonTip .lesson-buttons{display:flex;justify-content:flex-start;gap:.4em}
 #lessonTip .lesson-buttons button{margin-left:0}
+#lessonTip .lesson-title{display:flex;align-items:center;justify-content:space-between;gap:.6em;margin:0}
+#lessonTip #foldLesson{padding:.32em .65em;color:#d6e4e7;flex:none;background:#ffffff15}
+#app:not(.out) #lessonTip{width:max-content;max-width:min(26em,calc(100% - 2 * var(--pad)));max-height:calc(100% - var(--dock) - var(--btn) - 6em);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 #lesson .active{color:#14201e}
 #tools button{gap:.35em}
 #tools #mark{background:#ffffff15}

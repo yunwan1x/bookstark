@@ -1,0 +1,86 @@
+import * as T from 'three'
+import {roadPose} from './highway-sim.js'
+import {nearestStructure} from './highway-route.js'
+
+// One terrain capture serves the traffic in the immediate vicinity. The
+// cube is world-oriented. Each fragment samples its own reflected direction.
+// Keep two consecutive daylight samples to avoid a jump at the next station.
+export const scenerySample=`
+uniform samplerCube nextLight,priorLight;
+uniform float sampleWeight,sampleReady;
+uniform vec3 probeCentre;
+uniform vec4 spanAxis;
+uniform vec2 soffit;
+vec3 landscapeLight(vec3 p,vec3 ray,float mip,vec3 fallback){
+  if(sampleReady<.5)return fallback;
+  vec3 delta=p-probeCentre;
+  // Local parallax close to the ground. Far mountains and clouds retain
+  // their original bearing. Moving traffic is excluded from both captures.
+  float hit=ray.y<-.09?clamp(-delta.y/ray.y+probeCentre.y/(-ray.y),1.,34.):38.;
+  vec3 projected=normalize(ray+clamp(delta,vec3(-6.),vec3(6.))*(1.-smoothstep(.13,.45,ray.y))/hit);
+  vec3 current=textureLod(nextLight,projected,mip).rgb;
+  vec3 previous=textureLod(priorLight,projected,mip).rgb;
+  vec3 light=mix(previous,current,sampleWeight);
+  return mix(light,fallback,smoothstep(26.,75.,length(delta)));
+}
+float deckShade(vec3 p,vec3 sun){
+  vec2 axis=spanAxis.zw;
+  vec2 q=p.xz+sun.xz*(soffit.x-p.y)/max(.05,sun.y)-spanAxis.xy;
+  float x=dot(q,vec2(-axis.y,axis.x))+7.125;
+  float z=dot(q,axis)-x*soffit.y;
+  return 1.-(1.-smoothstep(5.96,6.57,abs(z)))*(1.-smoothstep(37.,44.,abs(x)));
+}`
+
+export function sceneUniforms(){
+  return {nextLight:{value:null},priorLight:{value:null},sampleReady:{value:0},
+    sampleWeight:{value:1},probeCentre:{value:new T.Vector3()},
+    spanAxis:{value:new T.Vector4()},soffit:{value:new T.Vector2()}}
+}
+
+export function movingEnvironment(hdr){
+  const targets=[0,1].map(()=>new T.WebGLCubeRenderTarget(160,{
+    type:hdr?T.HalfFloatType:T.UnsignedByteType,generateMipmaps:true,
+    minFilter:T.LinearMipmapLinearFilter
+  }))
+  const camera=new T.CubeCamera(.19,640,targets[0])
+  const uniforms=sceneUniforms()
+  let last=-Infinity,index=0,interval=6
+  return {uniforms,capture(renderer,scene,flow,traffic,sun,sim){
+    const {ego}=sim
+    const span=nearestStructure(ego.s)
+    const b=roadPose(span.bridge,0,ego.s)
+    uniforms.spanAxis.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))
+    uniforms.soffit.value.set(b.y+6.54,span.skew)
+    const near=sim.traffic.some(o=>Math.abs(o.s-ego.s)<(o.type==='truck'?43:69))
+    if(!near){uniforms.sampleReady.value=0;return}
+    const travelled=ego.s-last
+    if(travelled>=interval||travelled<0||!uniforms.sampleReady.value){
+      const fresh=travelled>interval*2.3||travelled<0||!uniforms.sampleReady.value
+      const save=[scene.fog,renderer.autoClear,flow.visible,traffic.visible]
+      // Only scenery, the sky and the sun participate. The sampled paint
+      // and glass must never read a cubemap attached for writing.
+      flow.visible=traffic.visible=false
+      renderer.autoClear=true
+      if(!sun.shadow.map)renderer.shadowMap.needsUpdate=true
+      index=1-index
+      // Allocate all mip levels before CubeCamera temporarily disables them.
+      renderer.initRenderTarget(targets[index])
+      camera.renderTarget=targets[index]
+      const p=roadPose(ego.s+3,ego.offset,ego.s)
+      camera.position.set(p.x,p.y+1.18,p.z)
+      try{camera.update(renderer,scene)}finally{
+        ;[scene.fog,renderer.autoClear,flow.visible,traffic.visible]=save
+      }
+      interval=Math.abs(ego.s-span.bridge)<25?2.4:6.2
+      last=ego.s
+      uniforms.nextLight.value=targets[index].texture
+      uniforms.priorLight.value=targets[fresh?index:1-index].texture
+      uniforms.sampleReady.value=1
+    }
+    uniforms.probeCentre.value.set(ego.x,ego.y+1.18,ego.z)
+    uniforms.sampleWeight.value=T.MathUtils.smoothstep(ego.s-last,0,interval)
+  },dispose(){
+    for(const target of targets)target.dispose()
+    uniforms.sampleReady.value=0
+  }}
+}

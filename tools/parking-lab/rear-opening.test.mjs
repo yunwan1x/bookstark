@@ -41,7 +41,7 @@ test('rear deck edge changes with driver height, seat position and vehicle lengt
   for(const car of fleet)for(const height of [-5,0,5])for(const seat of [-14,0,14]){
     const config={...cfg,seat,height},eye=driver(car,config)
     const see=makeVision({},car,pose,config)
-    const edge=.498*car.l,base=.64*car.h
+    const edge=(car.id==='sealdmi'?.409:.498)*car.l,base=(car.id==='sealdmi'?.752:.64)*car.h
     // Keep x centred at the aperture, away from both head restraints.
     const z=5,x=eye.x*(1-(z-eye.z)/(.346*car.l-eye.z))
     const intercept=eye.y-(eye.y-base)*(z-eye.z)/(edge-eye.z)

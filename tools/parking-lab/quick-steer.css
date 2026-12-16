@@ -37,6 +37,13 @@
  #quickSteer [data-side]{min-height:28px}
 }
 @media(max-width:360px){#quickSteer{font-size:13px;padding:8px 9px}}
+/* Leave both buttons reachable when they form a vertical column. */
+@media (aspect-ratio > 6/5){
+ @container(max-width:640px){
+  #app #quickSteer{bottom:calc(var(--bottom) + 114px)}
+ }
+ #app.dmiCabin #quickSteer{bottom:calc(var(--bottom) + 2 * var(--pedal-height) + 16px)}
+}
 /* On a short or ultrawide display, leave the right mirror clear. The
    centred strip fits between the two side panes below the centre mirror. */
 @media(min-aspect-ratio:6/5) and (max-height:808px), (min-aspect-ratio:9/5){

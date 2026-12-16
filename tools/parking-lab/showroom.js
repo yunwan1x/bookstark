@@ -22,19 +22,21 @@ export function vehicleInfo(car){
   b17:['公告尺寸','2014 款配置','同代半径参考'],
   m03:['原厂转向参数','公告尺寸和轮距'],
   seal:['中国版配置','公告尺寸和轮距','海外规格（仅参考）'],
+  sealdmi:['尊荣型配置与半径','1.5T 公告尺寸与轮距','年款与轮胎','亚特兰蒂斯灰实拍','美态香红内饰实拍'],
   et5:['国内配置','公告尺寸和轮距','海外转弯直径'],
   l6:['中国版配置','公告尺寸和轮距','同代转向行程','2025 Pro 原厂尺寸']
  }
  const outer=Math.hypot(R+track/2,wb)
  const row=(key,v)=>'<div><span>'+key+'</span><b>'+v+'</b></div>'
  return '<h3>'+car.name+(car.custom?' · 自定义':'')+'</h3><span class="edition">'+car.trim+'</span><div id="modelData">'+
+ (id==='sealdmi'?row('车漆','亚特兰蒂斯灰')+row('内饰','红棕 / 米白（美态香红）'):'')+
  row('长 × 宽 × 高',[car.l,car.w,car.h].map(mm).join(' × ')+' mm')+row('轴距',mm(wb)+' mm')+
  row('前 / 后轮距',mm(track)+' / '+mm(car.rearTrack)+' mm')+
  row('前 / 后悬',mm(car.l-wb-car.rear)+' / '+mm(car.rear)+' mm')+row('轮胎',car.tyre)+
  row('转向模型 · 单侧限位',(car.steeringMap?'自填曲线':ratio.toFixed(2)+' ∶ 1')+'　±'+lock+'°')+
  row('外前轮半径 · 计算值',(car.steeringMap?'左 '+Math.hypot(leftR+track/2,wb).toFixed(2)+' / 右 ':'')+outer.toFixed(2)+' m')+
  row('最小转弯半径 · '+(['b17','et5'].includes(id)?'同代参考':'资料值'),radius.toFixed(2)+' m')+'</div>'+
- '<p class="modelNote">'+(car.custom?'当前采用自定义参数。':provenance[id]+(id!=='m03'?'以外前轮中心为假定口径反算固定转向比，待实测。':''))+' 座舱、眼点和镜面为通用模拟，未做实车标定。'+(id==='m03'&&!car.custom?'按固定比计算与资料相差 '+Math.abs(outer-radius).toFixed(3)+' m，半径测点待核对。':'')+'</p>'+
+ '<p class="modelNote">'+(car.custom?'当前采用自定义参数。':provenance[id]+(id!=='m03'?'以外前轮中心为假定口径反算固定转向比，待实测。':''))+(id==='sealdmi'?' 座舱参考同年车内照片，眼点与镜面未经实车标定。未模拟油电切换。':' 座舱、眼点和镜面为通用模拟，未做实车标定。')+(id==='m03'&&!car.custom?'按固定比计算与资料相差 '+Math.abs(outer-radius).toFixed(3)+' m，半径测点待核对。':'')+'</p>'+
  '<details class="mod"><summary>参数来源与模型许可</summary><p>'+sources[id].map((u,i)=>link(u,desc[id][i])).join('　')+'</p><p>'+licenseInfo(id)+'</p></details>'
 }
 const downloads={
@@ -57,11 +59,12 @@ export function showCars(car,change,drive,flat,modsOnly,onFilter){
  const neighbors=fleet.filter(c=>!modsOnly||credits[c.id]||localCars.has(c.id))
  options.innerHTML='<div id="modelList" role="group" aria-label="驾驶车型与邻车筛选">'+list+
  '<button id="onlyMods" aria-pressed="'+modsOnly+'">邻车仅用 MOD<small>'+(modsOnly?'已开启':'已关闭')+' · '+neighbors.length+' 款邻车</small></button></div>'+
- '<p class="edition">换车或更改邻车会重置本次练习。各车型分别保留自填参数、坐姿和镜面。</p>'+
+ '<p class="edition">分车保存参数、坐姿和镜面角度。</p>'+
  vehicleInfo(car)+neighborInfo()+
  (flat?'':'<details class="mod" id="modImport"><summary>导入本地车模 · GLB</summary><p>仅选有权使用的自包含 GLB。需 Y 轴朝上、车身居中，不含展台。仅本次会话替换所选车型的外观，包含所有同款邻车。轮心和镜壳未经对齐验收。物理与镜面参数独立计算。</p>'+
  '<p><label>替换车型　<select id="modTarget">'+[car,...parkedOnly].map(c=>'<option value="'+c.id+'">'+c.name+(c.id===car.id?' · 驾驶车':' · 仅邻车')+'</option>').join('')+'</select></label></p><div id="modFields"></div></details>')+
- '<button class="wide primary" id="useCar">'+(flat?'开始俯视练习':'进入驾驶位')+'</button>'
+ '<div id="driveConfirm"><small id="resetWarning">换车或更改邻车将重置本次练习</small>'+
+ '<button class="wide primary" id="useCar" aria-describedby="resetWarning">'+(flat?'开始俯视练习':'进入驾驶位')+'</button></div>'
  const label=$('#vehicleName')
  label.innerHTML=car.name+'<small>'+(local?'本地 MOD'+(local.userData.staticWheels?' · 车轮静态':''):modelType(car))+(flat?'':'　·　拖动查看外观')+'</small>'
  for(const btn of options.querySelectorAll('[data-model]'))btn.onclick=()=>{

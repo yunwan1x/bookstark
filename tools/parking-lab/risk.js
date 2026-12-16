@@ -25,8 +25,20 @@ export function sampleObject(see,p,obstacle){
   // A prop is sampled through its centre. A predicted contact is on the
   // surface: keep the obstacle in the ray test so its far edge stays hidden.
   const h=obstacle.h??3.6,ignore=p===obstacle?obstacle:null
-  const parts=[.12,.38,.66,.88,1].map(v=>see(p.x,p.z,h*v,ignore))
-  return parts.includes(1)?1:parts.includes(2)?2:parts.includes(3)?3:0
+  // The narrow view past a headrest can sit between two proportional
+  // samples on a tall wall. Include the horizontal ray at the real seat
+  // height, and limit vertical gaps to 18 cm on tall surfaces.
+  let best=h>see.eyeHeight?see(p.x,p.z,see.eyeHeight,ignore):0
+  function sample(y){
+    const hit=see(p.x,p.z,y,ignore)
+    if(hit&&(!best||hit<best))best=hit
+  }
+  for(const t of [.12,.38,.66,.88,1]){
+    if(best===1)return best
+    sample(h*t)
+  }
+  if(h>1.8)for(let y=.09;y<h&&best!==1;y+=.18)sample(y)
+  return best
 }
 export function predict(s,layout,car,cfg){
   const report={}

@@ -4,6 +4,12 @@ export function quickAngle(value,side,limit){
   const magnitude=value==='lock'?limit:Math.min(Number(value),limit)
   return magnitude===0?0:side*magnitude
 }
+export function precisionTurns(limit){
+  const turns=[[180,'半圈'],[360,'1 圈'],[540,'1 圈半']].filter(([a])=>a<=limit)
+  if(limit<540&&turns.at(-1)?.[0]!==limit)turns.push([limit,'打满 '+limit+'°'])
+  turns.push([0,'回正'])
+  return turns
+}
 export function quickSteering({controls,canUse,select,steer,release,precise,refresh}){
   const opener=document.getElementById('angle'),box=document.getElementById('quickSteer')
   // Browsers synthesize a click for the primary touch only. If the first

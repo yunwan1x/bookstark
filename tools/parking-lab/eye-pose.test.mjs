@@ -63,7 +63,8 @@ test('eye midpoint follows a rigid rotation and eye separation survives travel s
 
 test('a fixed seat reference preserves camera attitude and changes the bonnet projection',()=>{
   for(const car of driverCars){
-    const first={...cfg,levelPitch:true,seat:0,height:0}
+    const first={...cfg,seat:0,height:0}
+    assert.equal(first.levelPitch,true)
     const second={...first,seat:14,height:10}
     near(driverPitch(car,driver(car,first),first),driverPitch(car,driver(car,second),second))
     const target=new V(-.21*car.w,.56*car.h,-.5*car.l)
@@ -71,6 +72,52 @@ test('a fixed seat reference preserves camera attitude and changes the bonnet pr
     assert.ok(project(first)>project(second)+.02)
     near(project({...first,levelPitch:false}),project({...second,levelPitch:false}))
   }
+})
+
+test('新坐姿平视和转头看内镜都能透过后风挡看见正后方，调座椅或切换曲率不转动镜架',t=>{
+  let views=0
+  for(const car of driverCars){
+    const cabin=makeCabin(car),mirrors=makeMirrors(car,[{},{},{}])
+    const q={...cfg,displayAspect:16/9}
+    cabin.add(mirrors.group)
+    mirrors.update(q)
+    cabin.updateMatrixWorld(true)
+    for(const i of [0,1,2]){
+      const normal=mirrorGeometry(home,car,q,i).n
+      for(const change of [{seat:14,height:-10},{seat:-14,height:12},{convex:false}]){
+        near(normal.distanceTo(mirrorGeometry(home,car,{...q,...change},i).n),0)
+      }
+    }
+    for(const focused of [false,true]){
+      const set=focused?{...q,...lookAtMirror(car,q,1)}:q
+      const cam=driverCamera(new PerspectiveCamera(),home,car,set,set.displayAspect)
+      const see=makeVision({},car,home,set)
+      const g=mirrorGeometry(home,car,set,1)
+      for(const z of [8,15])for(const x of focused?[-1,0,1]:[0]){
+        const target=new V(x,car.eye,z)
+        const frame=see.reflection(1,x,z,car.eye)
+        assert.ok(frame,JSON.stringify({vehicle:car.id,focused,x,z}))
+        if(focused&&!x)assert.ok(Math.abs(frame.u-.5)<.06)
+        const point=g.center.clone().addScaledVector(g.right,g.w*(frame.u-.5)).addScaledVector(g.up,g.h*(.5-frame.v))
+        const projected=point.clone().project(cam)
+        assert.ok(Math.abs(projected.x)<1&&Math.abs(projected.y)<1)
+        const ray=new Raycaster()
+        ray.setFromCamera(projected,cam)
+        const first=ray.intersectObject(cabin,true)[0]
+        assert.equal(first?.object,mirrors.glasses[1])
+        // Check the outgoing ray against the rendered rear seats, pillars
+        // and trim independently of the analytic rear-aperture calculation.
+        const bounce=ray.ray.direction.clone().reflect(g.n)
+        assert.ok(bounce.distanceTo(target.clone().sub(point).normalize())<1e-8)
+        ray.set(point,bounce)
+        ray.near=.0001
+        ray.far=target.distanceTo(point)
+        assert.equal(ray.intersectObject(cabin,true).length,0)
+        views++
+      }
+    }
+  }
+  t.diagnostic(JSON.stringify({views}))
 })
 
 test('mirror focus solves for a moving final eye and leaves mirror normals unchanged',t=>{

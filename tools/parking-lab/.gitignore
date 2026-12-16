@@ -3,3 +3,11 @@
 /node_modules/
 /__pycache__/
 /mods/__pycache__/
+
+# These PNGs are build inputs. The repository ignores screenshots by default.
+!/wheel.png
+!/floor.png
+!/concrete.png
+!/wall.png
+!/outdoor-asphalt.png
+!/outdoor-facade-[1-4].png

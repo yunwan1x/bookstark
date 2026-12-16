@@ -11,7 +11,13 @@
 #app header #scenePick span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #app header #scenePick b{display:block}
 #viewToggle i:last-child{font-size:.76em}
-#app header #faceFront{position:absolute;left:50%;transform:translateX(-50%);color:var(--mint)}
+#app header #gazeActions{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:6px}
+#app header #faceFront{color:var(--mint)}
+#app header #inspectMirror{display:none}
+@media(any-pointer:coarse),(max-width:660px){
+ #app header #inspectMirror:not([hidden]){display:flex;min-height:44px}
+ #app header #gazeActions:has(#inspectMirror:not([hidden])){top:calc(100% + 6px);align-items:center}
+}
 #app header button[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--mint);color:var(--mint)}
 #app #menuShade{position:absolute;inset:0;background:#04090d21;z-index:3}
 #app:has(.fly:not([hidden])) header{z-index:4}
@@ -36,6 +42,15 @@
 #viewMenu #headBox small{display:none}
 #app #zoomActions{top:calc(var(--pad) + var(--btn) + 8px);white-space:nowrap}
 #app #zoomActions button{height:40px}
+#app #firstDrive{position:absolute;pointer-events:none;left:max(var(--pad),env(safe-area-inset-left));bottom:calc(var(--bottom) + var(--gear) + 20px);padding:.65em 1em;font-size:clamp(12px,1.05cqw,16px);line-height:1.65;color:#f4f8f8;background:var(--glass);box-shadow:var(--edge);border-radius:13px}
+#app.mini #firstDrive,#app.out #firstDrive,#app:has(#notice:not([hidden])) #firstDrive{display:none}
+@media(min-width:840px) and (min-aspect-ratio:6/5){
+ #app.mini:not(.out):has(#shrink:not([hidden])){--dial:min(143px,16cqw,25dvh);--gear:clamp(40px,3.54cqw,56px)}
+ #app.mini:not(.out) #zoomActions{top:max(var(--pad),env(safe-area-inset-top))}
+ #app #zoomActions button{height:var(--btn);padding-inline:.78em}
+}
+#app #kerbLook[aria-pressed="true"]{color:#122624;background:var(--mint)}
+@media(max-width:420px){#app #zoomActions button{padding-inline:.8em}#app #zoomActions{gap:5px}}
 #app #drive{position:absolute;inset:auto 0 0;display:block;pointer-events:none;width:auto;height:var(--dock);background:none;backdrop-filter:none;border:0;border-radius:0;padding:0;box-shadow:none}
 #app #drive>div{position:absolute;bottom:var(--bottom);width:auto;gap:0;border:0;pointer-events:auto}
 #app #gears{left:max(var(--pad),env(safe-area-inset-left));border-radius:18px;padding:5px}
@@ -52,6 +67,10 @@
 #app #drive #pedals .pressed:before{filter:brightness(.2)}
 #app #drive #steering{left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 5px);pointer-events:none}
 #app #wheelValue{pointer-events:auto;gap:0;padding:3px}
+#sideSpeed{padding:0 11px 0 12px;font-size:clamp(13px,1cqw,16px);font-variant-numeric:tabular-nums;color:#d8eee8;border-right:1px solid #fff3;white-space:nowrap}
+@media(max-width:630px){
+ #app #wheelValue #sideSpeed{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);padding:5px 10px;background:#0b151dd9;border-radius:16px;border:none}
+}
 #app #wheelValue button{min-height:38px;min-width:58px;font-size:clamp(14px,1.08cqw,18px);padding:0 .75em;gap:.36em}
 #app #angle:after{content:'';width:5px;height:5px;transform:rotate(45deg);border:solid var(--mint);border-width:1.5px 0 0 1.5px;margin-top:3px}
 #app #centerWheel{background:#84f1cb1c;color:var(--mint)}
@@ -70,11 +89,35 @@
 #app:not(.vision) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
 #app:not(.vision) #taskBar,#app:not(.vision) #turnCoach{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
 #app:not(.vision):has(#taskBar:not([hidden]),#shrink:not([hidden])) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 54px)!important}
+/* The exit action must never occupy the same spot as "close mirror". */
+#app:not(.out):has(#shrink:not([hidden])) :is(#taskBar,#turnCoach){display:none}
+#app:not(.out):has(#shrink:not([hidden]),#faceFront:not([hidden])) #hazard.mirrorRisk{
+ font-size:clamp(11px,1.15cqw,15px);padding:.45em .8em;min-height:28px;
+ left:var(--pad);transform:none;top:calc(var(--btn) + 2 * var(--pad) + 3px)!important;
+ width:max-content;max-width:32cqw;line-height:1.25
+}
+@media(max-aspect-ratio:6/5){
+ #app:not(.out):has(#shrink:not([hidden]),#faceFront:not([hidden])) #hazard.mirrorRisk{
+  left:50%;transform:translateX(-50%);top:calc(var(--btn) + 2 * var(--pad) + 51px)!important;max-width:94cqw
+ }
+}
+@media(min-aspect-ratio:6/5){
+ #app:not(.out):has(#faceFront:not([hidden])) #hazard.mirrorRisk{left:auto;right:var(--pad)}
+}
+@container(max-width:365px){
+ #app header #scenePick:has([data-brief]){padding-inline:.5em;gap:.25em}
+ #app header #scenePick span[data-brief]{font-size:0}
+ #app header #scenePick span[data-brief]::before{content:attr(data-brief);font-size:12px}
+}
+@media(any-pointer:coarse),(max-width:830px),(max-aspect-ratio:6/5){
+ #app:not(.out):has(#faceFront:not([hidden])) :is(#taskBar,#turnCoach){display:none}
+ #app:not(.out):has(#faceFront:not([hidden])) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 54px)!important}
+}
 #app:not(.out):not(.adjusting):not(.measuring):not(.mark-mode) #viewport{inset:0;height:auto}
 @container(max-width:830px){
  #app header nav{gap:5px}
  #app header button.pill{padding:0 .78em}
- #app header #faceFront{top:calc(100% + 6px)}
+ #app header #gazeActions{top:calc(100% + 6px)}
  #app #drive #pedals{gap:6px}
  #app #drive #pedals button{width:clamp(63px,10cqw,83px);gap:.46em}
  #app #drive #pedals button:before{display:none}
@@ -86,7 +129,7 @@
  #app header #seatAdjust{width:var(--btn);padding:0}
  #app header nav:last-child{flex:none}
  #app header #scenePick span{display:block;font-size:13px}
- #app header #faceFront{left:0;transform:none}
+ #app header #gazeActions{left:0;transform:none}
  #app #drive #gears button{width:clamp(32px,8.9cqw,42px);min-height:40px;height:40px}
  #app #drive #pedals button{min-height:50px}
  #app.mini #drive #gears{left:50%;transform:translateX(-50%)}
@@ -98,14 +141,12 @@
 @media(max-aspect-ratio:6/5){
  #app{--dial:clamp(108px,min(40cqw,23dvh),220px);--btn:40px;--gear:42px}
  #app.mini #drive #steering{bottom:var(--bottom);left:var(--pad)}
- #app.mini #drive #gears{left:calc(var(--pad) + var(--dial) + 12px);transform:none;bottom:calc(var(--bottom) + var(--dial) - 52px)}
+ #app.mini #drive #gears{left:calc(var(--pad) + var(--dial) + 12px);transform:none;bottom:calc(var(--bottom) + max(60px,var(--dial) - 52px))}
  #app.mini #drive #gears button{width:min(11.4cqw,52px);height:42px}
- #app.mini #drive #pedals{flex-direction:row}
- #app.mini #drive #pedals button{width:min(23cqw,106px);min-height:clamp(48px,8vh,72px)}
- #app.mini.out:not(.vision):not(.measuring):not(.mark-mode) #viewport{bottom:calc(var(--dial) + 2 * var(--pad) + var(--bottom))}
+ body:not(.showroom) #app.mini.out:not(.vision):not(.measuring):not(.mark-mode) #viewport{bottom:calc(var(--dial) + 2 * var(--pad) + var(--bottom))}
  #app.mini:not(.out) #zoomActions{top:8px}
  #app #notice{bottom:calc(var(--dial) + var(--pad) + var(--bottom) + 8px);font-size:13px}
- #app header #faceFront{top:calc(100% + 10px)}
+ #app header #gazeActions{top:calc(100% + 10px)}
 }
 @media(max-height:540px) and (orientation:landscape){
  #app{--btn:36px;--pad:8px;--gear:36px;--dial:min(21cqw,32dvh)}
@@ -124,23 +165,37 @@
 #drivingAids input:checked{background:var(--mint)}
 #drivingAids input:checked:before{left:17px;background:#10211e}
 @media(min-aspect-ratio:6/5) and (min-width:820px){
- #app:not(.out):has(#interior:not([hidden])) header nav:last-child{margin-right:12cqw}
- #app:not(.out):has(#interior:not([hidden])) .fly{right:calc(var(--pad) + 12cqw)}
+ #app{--mirror-space:clamp(12cqw,calc(30cqw - 27cqh),19cqw)}
+ #app:not(.out):has(#interior:not([hidden])) header nav:last-child{margin-right:var(--mirror-space)}
+ #app:not(.out):has(#interior:not([hidden])) .fly{right:calc(var(--pad) + var(--mirror-space))}
 }
 @media(max-aspect-ratio:6/5){
+ #app #firstDrive{left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 114px);width:max-content;max-width:94%}
+ #app.mini:not(.out) #firstDrive{display:block;bottom:calc(var(--bottom) + var(--dial) + 12px)}
+ #app:not(.out) #lessonTip{max-width:min(26em,calc(100% - 54px))}
+ #app:not(.out) #lessonTip:not([hidden])~#stats{display:none}
  #app:not(.mini) #drive #gears{left:var(--pad);bottom:var(--bottom)}
- #app:not(.mini) #drive #pedals{flex-direction:row}
- #app:not(.mini) #drive #pedals button{width:min(21cqw,110px);min-height:52px}
+ #app #drive #pedals{flex-direction:row}
+ #app #drive #pedals button{width:min(21cqw,110px);min-height:52px}
  #app:not(.mini) #drive #steering{bottom:calc(var(--bottom) + 65px)}
  #app.mini #drive #wheelValue{left:50%;transform:translateX(-50%);bottom:calc(50% - 19px)}
  #app.mini #drive #wheelValue button{font-size:12px;min-width:40px;padding:0 .68em}
- #app.mini #drive #gears,#app.mini #drive #pedals{left:auto;right:var(--pad)}
+ #app.mini #drive #gears{left:auto;right:var(--pad)}
  #app.mini #drive #gears button{width:min(11.4cqw,50px)}
- #app.mini #drive #pedals button{width:min(23.3cqw,103px)}
 }
 @media(max-width:360px){
- #app:not(.mini) #drive #pedals button{width:20cqw}
+ #app #drive #pedals button{width:20cqw}
  #app #drivingAids label{font-size:13px;padding-inline:8px}
+}
+/* The DM-i display reaches down to the pedal row. Preserve the same
+   brake and accelerator targets when the auxiliary wheel appears. */
+@media (aspect-ratio > 6/5){
+ #app.dmiCabin{--pedal-height:clamp(46px,4.42cqw,72px)}
+ #app.dmiCabin #drive #pedals{flex-direction:column-reverse;gap:8px}
+ #app.dmiCabin #drive #pedals button{width:clamp(51px,6.56cqw,94px);min-height:var(--pedal-height);padding:0 4px;border-radius:15px;white-space:nowrap}
+ #app.dmiCabin #drive #pedals button:before{display:none}
+ #app.dmiCabin:not(.mini) #drive #steering{bottom:var(--bottom);left:max(200px,26cqw);transform:none}
+ #app.dmiCabin:not(.mini) #wheelValue #sideSpeed{position:absolute;left:0;bottom:calc(100% + 6px);border:none;background:var(--glass);border-radius:16px;padding:.5em .75em;white-space:nowrap}
 }
 /* One live source per mirror. Only presentation size changes here. */
 #driverFrame{position:absolute;inset:0;pointer-events:none;visibility:hidden}
@@ -185,3 +240,5 @@
 @media(max-aspect-ratio:3/5){
  #app #glance[data-size="2"] button:not([data-peek="1"]){top:87.5%}
 }
+
+#app:not(:has(.fly:not([hidden]))) header nav:last-child{translate:0 var(--cornerDrop,0px)}

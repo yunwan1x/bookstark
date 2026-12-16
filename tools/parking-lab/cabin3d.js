@@ -1,6 +1,10 @@
+import {restraint} from './upholstery.js'
+import {bonnetGeometry} from './bonnet.js'
+import {sideWidth,pillarDepth} from './front-shell.js'
 import {addTrim,addPassengerSeat,trimMaterial} from './cabin-detail.js'
 import {bonnetMaterial} from './cars.js'
 import {rearOpening} from './rear-opening.js'
+import {sealPanes} from './sealdmi-trim.js'
 import * as T from 'three'
 
 // Compute crease-aware smooth vertex normals on unindexed cabin geometry:
@@ -50,24 +54,25 @@ function computeCreaseNormals(positions, creaseCos = 0.42) {
 
 // First-person inspection cabin. Aperture dimensions are in the same
 // car-local (metres, +Z aft) system as directWindow() in visibility.js.
-export function makeCabin(car, textures = null) {
+export function makeCabin(car, textures = null, highway = false) {
   const group=new T.Group()
   group.name='Driver sight lines'
   const {w,l,h}=car
-  const {rear,end,sill,crown,half,headX,headY,headRise,headHalf}=rearOpening(car)
+  const {rear,end,sill,crown,half,headX,headY,headZ,headRise,headHalf,rim,rimY,tailY}=rearOpening(car)
   const base=.61*h,back=(car.suv?.412:.354)*l
-  const width=y=>w*(.45-.08*(y/h-.61)/.35)
-  const windshield=y=>l*(-.192+.14*(y/h-.61)/.35)
+  const width=y=>sideWidth(car,y)
+  const windshield=y=>pillarDepth(car,y)
   const shoulder=.046*l
-  let points=[],colors=[],finishes=[]
+  let points=[],colors=[],finishes=[],lengths=[]
   const palette=new Map()
-  function vertex(p,color,finish) {
+  function vertex(p,color,finish,s) {
     if(!palette.has(color))palette.set(color,new T.Color(color).toArray())
     points.push(...p); colors.push(...palette.get(color));finishes.push(finish)
+    lengths.push(Math.round(s*1e4))
   }
-  function quad(a,b,c,d,left,right=left,finish=0) {
-    vertex(a,left,finish);vertex(b,right,finish);vertex(c,right,finish)
-    vertex(a,left,finish);vertex(c,right,finish);vertex(d,left,finish)
+  function quad(a,b,c,d,left,right=left,finish=0,s=0,t=0) {
+    vertex(a,left,finish,s);vertex(b,right,finish,s);vertex(c,right,finish,t)
+    vertex(a,left,finish,s);vertex(c,right,finish,t);vertex(d,left,finish,t)
   }
   function edge(a,b,color) {return [a,b,color]}
   function across(y,z,x,color) {return edge([-x,y,z],[x,y,z],color)}
@@ -85,8 +90,8 @@ export function makeCabin(car, textures = null) {
       quad(p(-1,s,-1),p(-1,s,1),p(1,s,1),p(1,s,-1),s===1?top:side)
     }
   }
-  const black=0x080a0c,seal=0x14181e,vinyl=0x282c31
-  const fw=windshield(base),ft=windshield(crown)
+  const dmi=car.id==='sealdmi',black=0x080a0c,seal=0x14181e,vinyl=dmi?0x8d5654:0x282c31
+  const fw=-.192*l,ft=windshield(crown)
   addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad})
   // The rear window stop, parcel shelf and seat tops share the rear
   // opening dimensions of the centre mirror pass.
@@ -103,24 +108,14 @@ export function makeCabin(car, textures = null) {
     across(sill,rear-.37,width(sill),0x3b4046),
     across(sill,rear-.26,width(sill),0x2b3036),
     across(sill,rear,width(sill),0x16191e),
-    across(sill,end,.43*w,0x34393f)
+    ...rim?[across(sill+.018,rim-.132,.386*w,0x2c2626),
+      across(rimY-.008,rim-.041,.369*w,0x191b21),across(rimY,rim,.353*w,0x17181c)]:[],
+    across(tailY??sill,end,.43*w,0x34393f)
   ])
+  // The middle headrest is in its lowered detent, below the parcel shelf.
+  restraint(quad,0,sill-.076,headZ-.054,.061*w,.068,.047,vinyl,true,dmi)
   for(const s of [-1,1]){
-    const cx=s*headX,y=headY,head=rear-.02
-    // Smoothly rounded sculpted rear headrests with stitched bolsters.
-    const cap=[
-      [-.12,-.030,seal],[-.116,-.052,0x2a2e34],[-.108,-.068,0x31363c],
-      [-.096,-.078,0x272a2f],[-.082,-.085,0x363b42],[-.045,-.090,0x30353b],
-      [0,-.092,0x2d3238],[.045,-.090,0x30353b],[.082,-.085,0x363b42],
-      [.096,-.078,0x272a2f],[.108,-.068,0x31363c],[.116,-.052,0x2a2e34],[.12,-.030,seal]
-    ]
-    const zh=(x,d)=>[cx+x,y+headRise-.020*(x/headHalf)**4,head+d]
-    roll(cap.map(([x,d,k])=>edge([cx+x,y-.093,head+d],zh(x,d),k)))
-    roll(cap.map(([x,d])=>edge(zh(x,d),zh(x,.027),0x3d4248)))
-    for(const sign of [-1,1]){
-      const q=cx+sign*.12
-      quad([q,y-.093,head-.030],zh(sign*.12,-.030),zh(sign*.12,.027),[q,y-.093,head+.027],seal,vinyl)
-    }
+    restraint(quad,s*headX,headY,headZ,headHalf,headRise,.075,vinyl,true,dmi)
     const post=(dz,dx,color)=>edge([s*(width(base)+dx),base,dz],[s*(width(crown)+dx),crown,dz],color)
     for(const [z,half] of [[shoulder,.055],[.235*l,.028]]){
       roll([post(z-half,0,black),post(z-half+.008,-.002,0x161a1e),
@@ -140,10 +135,11 @@ export function makeCabin(car, textures = null) {
     if(trimmed){
       geo.setAttribute('normal',new T.Float32BufferAttribute(computeCreaseNormals(points),3))
       geo.setAttribute('finish',new T.Uint8BufferAttribute(finishes,1))
+      geo.setAttribute('stitchLength',new T.Uint16BufferAttribute(lengths,1))
     }
     const mesh=new T.Mesh(geo,mat)
     group.add(mesh)
-    points=[];colors=[];finishes=[]
+    points=[];colors=[];finishes=[];lengths=[]
     return mesh
   }
   // Seal the lower footwell, door gaps and B post base behind the trim.
@@ -152,63 +148,39 @@ export function makeCabin(car, textures = null) {
     box(s*width(base),.31*h,shoulder,.038,.61*h,.071,black)
     box(s*width(base),.63*h,shoulder,.066,.035*h,.065,0x171b20)
   }
-  const trim=trimMaterial(car, textures)
+  if(highway||textures?.interior){
+    // Dark recessed footwells and the shelf below the central display.
+    for(const side of [-1,1]){
+      const x=side*w*.233
+      box(x,.146,-.305,.332*w,.079,.835,0x141517,0x25272a)
+      box(x,.189,-.36,.294*w,.018,.607,0x0f1113,0x191c20)
+      for(let j=-3;j<=3;j++)box(x+j*.058,.199,-.36,.003,.002,.582,0x2b2d2f)
+    }
+    box(-.012,base-.102,fw+.265,.16,.108,.064,0x14181e,0x22252a)
+    box(0,base-.173,fw+.287,.323,.034,.054,0x16181a,0x272b31)
+    for(let j=-1;j<2;j++){
+      box(0,base-.174+j*.009,fw+.314,.307,.003,.006,0x2b2c2f,0x484d52)
+    }
+  }
+  const trim=trimMaterial(car, textures, highway||!!textures?.interior)
   finish(trim,true)
+  if(car.id==='sealdmi'&&textures?.interior){
+    // Like the other transparent panes these are render-only. The opaque
+    // cross member and frame are part of the direct visibility geometry.
+    const tint=new T.MeshBasicMaterial({color:0x162529,transparent:true,opacity:.49,
+      depthWrite:false,side:T.DoubleSide})
+    for(const [a,b] of sealPanes){
+      const panel=new T.Mesh(new T.PlaneGeometry(1.071,(b-a)*l-.03),tint)
+      panel.position.set(0,crown+.05,.5*(a+b)*l)
+      panel.rotation.x=Math.PI*.5
+      panel.name='Panoramic glass'
+      group.add(panel)
+    }
+  }
   addPassengerSeat(car,quad)
   finish(trim,true).name='Passenger backrest'
-  // Realistic sculpted low-slope aerodynamic bonnet with twin curved front fender
-  // shoulders & low center valley (matching real Xiaomi SU7 / modern sedan cockpit view!).
-  // At driver's sightline u≈0.42, front nose sits strictly at 0.49*h and rises gently
-  // below the grazing sight ray so 3D mesh & visibility.js blind spot agree exactly.
-  const bPos=[],bCol=[],bIdx=[]
-  const NU=32,NZ=10
-  for(let iz=0;iz<=NZ;iz++){
-    const tz=iz/NZ
-    const z=-l*.5+(fw+l*.5)*tz
-    // Rounded aero front nose tapering smoothly to full fender width near the cowl
-    const halfW=w*(.435+.050*Math.pow(tz,.45))
-    const cowlShade=tz>.88?1.-(tz-.88)/.12*.84:1.
-    for(let iu=0;iu<=NU;iu++){
-      const s=iu/NU*2-1,u=Math.abs(s)
-      const x=s*halfW
-      // Low aerodynamic center valley sloping smoothly down toward nose (0.49*h at tz=0)
-      const centerSlope=.49+.056*Math.pow(tz,1.35)
-      // Iconic sculpted left/right wheel-arch fender shoulders arching smoothly over front wheels
-      const fenderArch=.062*Math.exp(-(((u-.80)/.15)**2))*Math.sin(Math.pow(tz,.78)*Math.PI)
-      // Gentle outer fender roll-down & soft central power-dome crown
-      const centerCrown=.007*(1-u*u)*Math.sin(tz*Math.PI)
-      const outerDrop=-.032*Math.pow(Math.max(0,(u-.85)/.15),2)
-      const y=h*(centerSlope+fenderArch+centerCrown+outerDrop)
-      bPos.push(x,y,z)
-      const shade=(.94+.06*Math.cos(u*Math.PI))*cowlShade
-      bCol.push(shade,shade,shade)
-    }
-  }
-  for(let iz=0;iz<NZ;iz++){
-    for(let iu=0;iu<NU;iu++){
-      const a=iz*(NU+1)+iu,b=a+1,c=a+(NU+1),d=c+1
-      bIdx.push(a,c,b,b,c,d)
-    }
-  }
-  // Dark wiper-cowl skirt closing the rear edge cleanly to dash base
-  const cowlBase=bPos.length/3
-  for(let iu=0;iu<=NU;iu++){
-    const s=iu/NU*2-1,u=Math.abs(s)
-    const outerDrop=-.032*Math.pow(Math.max(0,(u-.85)/.15),2)
-    bPos.push(s*w*.485,h*(.546+outerDrop),fw)
-    bCol.push(0.01,0.01,0.01)
-    bPos.push(s*width(base),base,fw)
-    bCol.push(0.005,0.005,0.005)
-  }
-  for(let iu=0;iu<NU;iu++){
-    const a=cowlBase+iu*2,b=a+1,c=a+2,d=a+3
-    bIdx.push(a,b,c,c,b,d)
-  }
-  const bGeo=new T.BufferGeometry()
-  bGeo.setAttribute('position',new T.Float32BufferAttribute(bPos,3))
-  bGeo.setAttribute('color',new T.Float32BufferAttribute(bCol,3))
-  bGeo.setIndex(bIdx)
-  bGeo.computeVertexNormals()
-  group.add(new T.Mesh(bGeo,bonnetMaterial(car)))
+  const hood=new T.Mesh(bonnetGeometry(car,base,fw),bonnetMaterial(car))
+  hood.name='Bonnet'
+  group.add(hood)
   return group
 }

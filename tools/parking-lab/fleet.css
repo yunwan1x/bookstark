@@ -2,10 +2,36 @@
 #fleetBtn strong{font-weight:600}
 #fleetBtn span{display:none}
 #vehicleName{display:none}
+body:not(.showroom) :is(#carAngles,#detailView){display:none}
+body.showroom :is(#carAngles,#detailView){position:absolute;z-index:2;border-radius:22px;color:white;background:#0b141ed9;border:1px solid #ffffff48}
+body.showroom #carAngles{left:14px;top:max(11px,env(safe-area-inset-top));padding:3px;display:flex;box-shadow:0 2px 9px #0002}
+body.showroom #carAngles[hidden],body.showroom #detailView[hidden]{display:none}
+#carAngles button{font-weight:600;font-size:13px;padding:0 14px;min-height:32px;border:0;border-radius:19px;color:inherit;background:transparent}
+#carAngles button[aria-pressed=true],body.showroom #detailView[aria-pressed=true]{color:#072521;background:#98efd4}
+#carAngles button:hover:not([aria-pressed=true]){background:#ffffff25}
+body.showroom #detailView{right:5%;bottom:6%;min-height:38px;padding:6px 15px;font-weight:600;font-size:14px}
+body.showroom #vehicleName:has(+ #carAngles[data-close]){display:none}
+body.showroom :is(#carAngles button,#detailView):focus-visible{outline:3px solid #5af2d8;outline-offset:1px}
+@container (max-width: 490px){
+ body.showroom #carAngles{left:8px;top:8px;padding:2px}
+ body.showroom #carAngles button{min-height:32px;padding:0 6px;font-size:12px}
+ body.showroom #detailView{right:10px;font-size:13px;min-height:35px}
+ body.showroom #app #lightSwitch{top:8px;right:7px;min-height:36px;font-size:12px;padding:4px 10px}
+}
+@container (max-width: 302px){
+ body.showroom #carAngles button{padding:0 4px;font-size:11px}
+ body.showroom #app #lightSwitch::before{display:none}
+}
+body:not(.showroom) #lightSwitch{display:none}
+body.showroom #lightSwitch{position:absolute;top:max(11px,env(safe-area-inset-top));right:14px;z-index:2;min-height:36px;padding:6px 14px;background:#0d161ecc;border:1px solid #ffffff48;border-radius:21px;color:#fff;font-size:13px;font-weight:600}
+body.showroom #lightSwitch:focus-visible{outline:3px solid #91f6da}
+body.showroom #lightSwitch::before{content:'◉';margin-right:7px;font-size:14px;color:#b8c4ca}
+body.showroom #lightSwitch[aria-pressed="true"]::before{color:#ffde92}
 body.showroom #vehicleName{display:block;position:absolute;inset:auto auto 6% 6%;font-size:clamp(24px,3.3cqw,60px);font-weight:700;pointer-events:none;line-height:1.25;text-shadow:0 1px 7px #0009}
 #vehicleName small{display:block;font-size:.4em;margin-top:6px;font-weight:500}
 body.showroom #app{background:#182025}
-body.showroom #tools,body.showroom header,body.showroom #stats,body.showroom #notice,body.showroom #drive{display:none}
+body.showroom #app #viewport{inset:0;height:auto}
+body.showroom #tools,body.showroom header,body.showroom #stats,body.showroom #notice,body.showroom #app #drive{display:none}
 body.showroom #app:before{content:'';position:absolute;inset:auto 0 0;height:32%;background:linear-gradient(transparent,#030a14ac);z-index:1;pointer-events:none}
 body.showroom #vehicleName{z-index:2}
 body.showroom .panelTitle{padding-bottom:12px}
@@ -26,7 +52,11 @@ body.showroom{--side:clamp(350px,29vw,495px)}
 #options a{color:var(--mint);text-underline-offset:3px}
 #options details.mod{border-top:1px solid #ffffff20;padding:10px 0}
 #options details.mod select{color:white;background:#1a2b32;padding:4px;border-radius:5px}
-#useCar{position:sticky;bottom:0;box-shadow:0 10px 0 8px #182025}
+#driveConfirm small{display:block;font-size:12px;line-height:1.4;text-align:center;margin-bottom:7px;color:#d6dfe1}
+#driveConfirm button{margin:0}
+#driveConfirm{position:sticky;bottom:0;background:#182025;box-shadow:0 14px 0 12px #182025,0 -6px 0 6px #182025,0 -17px 10px 4px #182025e0}
+body.showroom #panel{scroll-padding-bottom:101px}
+#modelData b{text-align:right}
 #modFile{font-size:13px;max-width:100%}
 #modAlert{font-size:13px;color:#ffdbac}
 body.showroom #app:after{display:none}
@@ -40,10 +70,12 @@ body.showroom #app:after{display:none}
  #tools button{padding:.6em .55em}
 }
 @media(max-width:410px){#tools button{font-size:11.5px;padding:.6em .49em}}
-#modelList #onlyMods{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;background:transparent;box-shadow:0 0 0 1px #ffffff3d inset}
+@media(max-height:620px) and (max-aspect-ratio:6/5){body.showroom #lightSwitch{min-height:33px;font-size:12px;top:7px;right:8px}}
+#modelList #onlyMods{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:transparent;box-shadow:0 0 0 1px #ffffff3d inset}
 #modelList #onlyMods[aria-pressed=true]{box-shadow:0 0 0 1px var(--mint) inset;color:var(--mint);background:#84f1cb0a}
 
-#modelList #onlyMods small{margin:0}
+#modelList #onlyMods small{margin-top:4px}
+@media(max-width:430px){#modelList button{font-size:13px;padding:8px 6px}#modelList small{font-size:10.5px}}
 #options #neighborInfo h4{margin:12px 0 4px;font-size:13px}
 #options #neighborInfo p{margin:4px 0}
 #options #modTarget{max-width:100%}

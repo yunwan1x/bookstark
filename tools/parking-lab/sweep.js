@@ -1,4 +1,5 @@
 import {corners} from './physics.js'
+import {convexGap} from './vehicle-outline.js'
 
 // A rigid rectangle moves with constant angular velocity k. At t = 0 its
 // reference point (x,z) has velocity (vx,vz). For driving, t measures rear
@@ -11,7 +12,7 @@ export function firstContact(a,b,{x,z,vx,vz,k},limit) {
   function vertices(src,dest,sign) {
     const c = Math.cos(dest.yaw||0), s = Math.sin(dest.yaw||0)
     const h = sign*k/2
-    function test(px,pz,u,v,halfWidth,halfLength) {
+    function test(px,pz,u,v,halfWidth,halfLength,single=false) {
       // q = tan(k*t/2)/(k/2) tends to t for straight travel. Solving the
       // quadratic in q avoids subtracting distant turn centres near zero lock.
       function root(q) {
@@ -21,7 +22,7 @@ export function firstContact(a,b,{x,z,vx,vz,k},limit) {
         const along = pz + q*(v+h*q*u)/(1+(h*q)**2)
         if (Math.abs(along)<=halfLength+1e-11) first = Math.min(t,limit)
       }
-      for (const edge of [-halfWidth,halfWidth]) {
+      for (const edge of single?[0]:[-halfWidth,halfWidth]) {
         const d = px-edge, A = h*(d*h-v)
         if (!A) {
           if (u) root(-d/u)
@@ -38,7 +39,23 @@ export function firstContact(a,b,{x,z,vx,vz,k},limit) {
         if (q && disc>0) root(d/q)
       }
     }
-    for (const p of corners(src)) {
+    if(dest.outline){
+      const pts=src.outline||corners(src)
+      for(let i=0;i<dest.outline.length;i++){
+        const a=dest.outline[i],b=dest.outline[(i+1)%dest.outline.length]
+        const len=Math.hypot(b.x-a.x,b.z-a.z)
+        if(len<1e-9)continue
+        const c=(b.z-a.z)/len,s=(a.x-b.x)/len
+        const midX=(a.x+b.x)*.5,midZ=(a.z+b.z)*.5
+        for(const p of pts){
+          const dx=p.x-midX,dz=p.z-midZ
+          const ux=vx-k*(p.z-z),uz=vz+k*(p.x-x)
+          test(c*dx+s*dz,c*dz-s*dx,sign*(c*ux+s*uz),sign*(c*uz-s*ux),0,len*.5,true)
+        }
+      }
+      return
+    }
+    for (const p of src.outline||corners(src)) {
       const dx=p.x-dest.x, dz=p.z-dest.z
       const px=c*dx+s*dz, pz=c*dz-s*dx
       const ux=vx-k*(p.z-z), uz=vz+k*(p.x-x)
@@ -54,6 +71,11 @@ export function firstContact(a,b,{x,z,vx,vz,k},limit) {
 
 // When faces meet in parallel, report the centre of the touching interval.
 function atContact(a,b) {
+  if(a.outline||b.outline){
+    const point={}
+    convexGap(a.outline||corners(a),b.outline||corners(b),point)
+    return point
+  }
   let gap=Infinity,pts=[]
   for(const [src,dest] of [[a,b],[b,a]]){
     const c=Math.cos(dest.yaw||0),s=Math.sin(dest.yaw||0)

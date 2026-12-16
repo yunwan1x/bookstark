@@ -1,4 +1,4 @@
-# 停车练习室 · 五款中国车型的参数依据
+# 停车练习室 · 六款中国车型的参数依据
 
 尺寸单位为 mm，转弯半径单位为 m。宽度按车型参数表的车身宽度，外后视镜另计。各车采用所列年款的标配轮胎。前后悬均可与轴距相加，复算出表中车长。17VIN 是车辆公告信息的第三方转载库，下面列出的型号用于核对几何尺寸，不能据此确定某辆实车的具体配置。
 
@@ -6,6 +6,7 @@
 |---|---:|---:|---:|---:|---|---|---|---|
 | 小米 SU7 Max 2024 款 四驱超长续航高阶智驾版 | 4997 × 1963 × 1440 | 3000 | 1693 / 1699 | 975 / 1022 | 245/45 R19 | 5.7 | 未核实 | 未核实 |
 | 比亚迪 海豹 2025 款 650 智驾版 | 4800 × 1875 × 1460 | 2920 | 1620 / 1625 | 885 / 995 | 235/45 R19 | 5.7 | 未核实 | 未核实 |
+| 比亚迪 海豹 DM-i 2023 款 1.5T 121 km 尊荣型 | 4980 × 1890 × 1495 | 2900 | 1640 / 1650 | 970 / 1110 | 225/50 R18 | 5.6 | 未核实 | 未核实 |
 | 蔚来 ET5 2025 款 75 kWh 三厢版 | 4790 × 1960 × 1499 | 2888 | 1685 / 1685 | 897 / 1005 | 245/45 R19 | 国内该款未核实 | 未核实 | 未核实 |
 | 理想 L6 2025 款 Pro 智能焕新版 | 4925 × 1960 × 1735 | 2920 | 1696 / 1704 | 960 / 1045 | 255/50 R20 | 5.9 | 未核实 | 未核实 |
 | 小鹏 MONA M03 2024 款 620 超长续航版 | 4780 × 1896 × 1445 | 2815 | 1628 / 1628 | 916 / 1049 | 215/50 R18 | 5.3 | 14.2∶1 | 1.35 圈，即 486° |
@@ -29,6 +30,12 @@
 - [中关村在线车型参数](https://detail.zol.com.cn/2121/2120153/param.shtml)核对 650 智驾版车身、轴距、轮距和半径。[BYD7006BEVA10 公告转载](https://www.17vin.com/gonggao/427066/BYD7006BEVA10.html)核对前后悬与轮距。[58 汽车](https://product.58che.com/compare/pic/278417.html)核对前后胎规格。
 - [同款前脸](https://www.autohome.com.cn/cars/imgs-6394-69393-1-x/10301998.html)与[同年 650 智航版后视图](https://en.guazi.com/products/byd-seal-2025-00l-gray-11299km-at-5-seats-2mpw3m45lp.html)用于手工构建上挑式头灯、波纹灯带和点阵尾灯。
 
+### 比亚迪 海豹 DM-i
+
+- [尊荣型配置](https://detail.zol.com.cn/1966/1965620/param.shtml)与 [BYD7151YT6HEV 公告转载](https://www.17vin.com/gonggao/40300/BYD7151YT6HEV.html)用于核对尺寸、轮距、悬长、整备质量及轮胎。设定单侧转向行程 540°，将 5.6 m 视作外前轮中心半径。默认驾驶员眼高 1.18 m，可在座椅面板调整。
+- 太平洋汽车同年款同配置的[亚特兰蒂斯灰前侧](https://price.pcauto.com.cn/cars/image/7945646-1-m124681-o1.html)、[正侧](https://price.pcauto.com.cn/cars/image/7945649-1-m124681-o1.html)、[后侧](https://price.pcauto.com.cn/cars/image/7945650-1-m124681-o1.html)、[尾部](https://price.pcauto.com.cn/cars/image/7945651-1-m124681-o1.html)与[轮毂](https://price.pcauto.com.cn/cars/image/7945680-1-m124681-o1.html)用于校对轮廓、灯具、开口和轮辐。根据[小型新能源汽车号牌式样](https://www.gov.cn/gbgl/96437cb5792e4663a586349eddb82c9b/files/dd59cd2ad92740669ce2d56d1d483c5f.pdf#page=23)将前后号牌设为 480 × 140 mm。
+- [红棕与米白座舱](https://price.pcauto.com.cn/cars/image/7772700-1-m124681-o1.html)、[方向盘](https://price.pcauto.com.cn/cars/image/7772703-1-m124681-o1.html)、[仪表](https://price.pcauto.com.cn/cars/image/7772710-1-m124681-o1.html)、[换挡区](https://price.pcauto.com.cn/cars/image/7772741-1-m124681-o1.html)、[车门按键](https://price.pcauto.com.cn/cars/image/7772770-1-m124681-o1.html)和[后排头枕](https://price.pcauto.com.cn/cars/image/7772754-1-m124681-o1.html)用于调整驾驶视角和内饰。训练界面保留转角读数和辅助图，轮端功率依据 1890 kg 整备质量、行驶坡度、车速和加速度估算。
+
 ### 蔚来 ET5
 
 - [太平洋汽车 75 kWh 车型页](https://price.pcauto.com.cn/m134743/config.html)核对车身、轴距、轮距及胎型。[NAL7002BSEVC2 公告转载](https://www.17vin.com/gonggao/425455/NAL7002BSEVC2.html)核对前后悬和轮距。
@@ -46,4 +53,4 @@
 - [小鹏首发稿](https://www.xiaopeng.com/news/company_news/5357.html?forcePlat=pc)公布转向传动比、打满圈数和转弯半径。[太平洋汽车 620 超长续航版参数](https://price.pcauto.com.cn/m125321/config.html)和[懂车帝三款车型对照](https://www.dongchedi.com/auto/params-carIds-110307-100960-239719)核对年款、尺寸与胎型。[NHQ7000BEVLA 公告转载](https://www.17vin.com/gonggao/431809/NHQ7000BEVLA.html)核对前后悬及轮距。
 - [2024 款 620 外观](https://en.guazi.com/products/xpeng-mona-m03-2024-00l-white-19500km-at-2wd-5-seats-x3x4xhjug7.html)和[同代灯组特写](https://photo.yiche.com/photo/show_10903_12973615/)用于参考前后 T 形灯组、下进气口和掀背轮廓。
 
-四款程序化车身使用独立网格生成，照片只用于观察外观特征。车身尺寸、轴距和轮距用于几何约束。灯具、立柱、玻璃曲面、传感器包络和内饰仍属近似表现。
+五款程序化车身使用独立网格生成。公开照片用于校对透视和外观，没有打入安装包。车身尺寸、轴距和轮距用于几何约束。灯具、立柱、玻璃曲面、传感器包络和内饰仍属近似表现。

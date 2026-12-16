@@ -1,3 +1,10 @@
+// The physical rim, alpha mask, sight solver and small steering dial must
+// switch together. A shared skin key also prevents stale per-car hits.
+export const wheelSkin=car=>car?.id==='su7'?'sportwheel':car?.id==='sealdmi'?'dmiwheel':'rim'
+export function wheelImage(skin){
+  return (skin!=='rim'&&document.querySelector?.('img[data-practice="'+skin+'"]'))||document.getElementById('rim')
+}
+
 // Both input surfaces use the same coordinates: origin at the axle, +Y
 // downwards, clockwise positive. The circular dial has no perspective.
 export function dialPoint(clientX,clientY,rect){

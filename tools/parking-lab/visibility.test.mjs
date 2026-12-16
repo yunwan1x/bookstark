@@ -51,13 +51,12 @@ test('A pillar parallax, B post, rear pillar and near door sill',()=>{
   assert.equal(side(3,0,car.eye),1)
   assert.equal(side(3,0,.3),0)
   assert.equal(side.direct(3,.8,car.eye),false)
-  // The old z=1.6 ray cleared the B post but now hits the passenger
-  // head restraint. Confirm the occluder and the clear adjacent ray
-  // independently against the actual Three.js cabin for both modes.
+  // Trace the edge of the curved head restraint independently through
+  // the actual triangles, including the ray past its rounded corner.
   const cabin=makeCabin(car),eye=driver(car,cfg)
   cabin.updateMatrixWorld(true)
   const active=makeVision({},car,pose,{...cfg,look:Math.PI/2,currentGaze:true,displayAspect:16/9})
-  for(const [z,expected] of [[1.6,false],[1.8,true]]){
+  for(const [z,expected] of [[1.45,false],[1.50,false],[1.6,true],[1.8,true]]){
     const toward=new Vector3(3,car.eye,z).sub(eye)
     const ray=new Raycaster(eye,toward.clone().normalize(),.045,toward.length())
     const hit=ray.intersectObject(cabin,true)[0]

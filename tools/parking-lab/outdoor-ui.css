@@ -45,7 +45,7 @@
 #outdoorCard .ocHeadBtns button:hover{background:#ffffff24;color:#fff}
 #outdoorCard .ocKoujue{font-size:14px;font-weight:750;line-height:1.34;color:#fff;margin-bottom:3px}
 #outdoorCard .ocSub{font-size:11px;color:#a8bec5;line-height:1.36;font-variant-numeric:tabular-nums}
-#outdoorCard .ocSub em{font-style:normal;color:var(--mint);font-weight:650}
+#outdoorCard .ocSub em{display:inline-block;white-space:nowrap;font-style:normal;color:var(--mint);font-weight:650}
 #outdoorCard .ocSub em.warn{color:#ffba54}
 #outdoorCard .ocSub em.bad{color:#ff7272}
 #outdoorCard .ocDetail{margin-top:6px;padding-top:6px;border-top:1px solid #ffffff1c;display:flex;flex-direction:column;gap:4px}

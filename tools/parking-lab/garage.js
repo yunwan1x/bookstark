@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {garageFinish,floorLighting,floorPaint} from './garage-light.js'
 
 // The architectural textures bake the fixed lighting, leaving the light budget
 // and most of the draw calls for vehicles. Distances in the plans are metres.
@@ -10,7 +11,7 @@ function surface(w,h,paint) {
   paint(c,w,h)
   const tex=new T.CanvasTexture(canvas)
   tex.colorSpace=T.SRGBColorSpace
-  tex.anisotropy=4
+  tex.anisotropy=12
   return new T.MeshBasicMaterial({map:tex})
 }
 const rect=(c,x,y,w,h,color)=>{c.fillStyle=color; c.fillRect(x,y,w,h)}
@@ -149,7 +150,7 @@ function grate(c,x,z){
   }
   c.restore()
 }
-function floorMaterial(layout,textures,lights) {
+function floorMaterial(layout,textures,lights,deck) {
   const lane=layout.aisle
   const floor=surface(4096,1620,(c,w,h)=>{
     rect(c,0,0,w,h,'#72777a')
@@ -157,15 +158,10 @@ function floorMaterial(layout,textures,lights) {
     c.scale(w/46,h/18.2);c.translate(23,9.1)
     const {left,right,center}=lane||{left:-3.4,right:3.4,center:0}
     rect(c,-23,left,46,right-left,lane?'#606867':'#676c70')
-    const stripe=lane?.09:.08
-    for(const z of [left,right])rect(c,-23,z-stripe/2,46,stripe,'#f3f5ee')
     for(let dir of lane?[1]:[-1,1]) {
       // Soft tracks where tyres have dulled the epoxy.
       for(let z of lane?[center-.8,center+.8]:[.64,2.13]) {
         rect(c,-23,dir*z-.46,46,.92,gradient(c,0,dir*z-.46,0,dir*z+.46,'#080b0d00','#191c211b','#080b0d00'))
-      }
-      for(let x of lane?[-15,16]:[-16,-6,6,16]) {
-        arrow(c,x,lane?center:dir*1.32,dir*pi/2,1.28,'#eff1e7e6')
       }
     }
     // A shallow, flush drain runs along the wall, and rough traction paint
@@ -202,10 +198,6 @@ function floorMaterial(layout,textures,lights) {
       for(let i=0;i<17;i++){
         spot(c,(wear()-.5)*.71,(wear()-.38)*l*.64,.017+wear()*.075,.015+wear()*.087,'#30261f5e')
       }
-      c.strokeStyle='#f3f6f3f7'; c.lineWidth=.09
-      c.beginPath()
-      c.moveTo(-w/2+.37,-l/2); c.lineTo(-w/2,-l/2);c.lineTo(-w/2,l/2)
-      c.lineTo(w/2,l/2); c.lineTo(w/2,-l/2);c.lineTo(w/2-.37,-l/2);c.stroke()
       c.scale(-.01,-.01)
       label(c,b.id,0,l*50-33,34,'#f3f4eddb')
       c.restore()
@@ -307,13 +299,17 @@ function floorMaterial(layout,textures,lights) {
     mode.set(+!!reverse,+!!braking,car.w*.30)
   }
   floor.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,deck)
     shader.uniforms.rearLight={value:rearLight}
     shader.uniforms.mode={value:mode}
     shader.uniforms.parkedAtlas={value:atlas}
     shader.uniforms.lightRows={value:new T.Vector4(...lights)}
     shader.vertexShader='varying vec3 vGarage;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGarage = position.xzy * vec3(1.,-1.,-1.);')
-    shader.fragmentShader='uniform sampler2D parkedAtlas; uniform vec4 lightRows; uniform vec4 rearLight; uniform vec3 mode; varying vec3 vGarage;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader=floorLighting+'uniform sampler2D parkedAtlas; uniform vec4 lightRows; uniform vec4 rearLight; uniform vec3 mode; varying vec3 vGarage;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 d = cameraPosition-vGarage;
+      float scuff=wear(vGarage.xz);
+      vec3 pool=lampColour(vGarage);
+      outgoingLight*=(.175+pool*.77)*(.92+scuff)*vec3(.936,1.005,.982);
       if(cameraPosition.y<3.){
       vec2 ray=-d.xz/max(.1,d.y);
       float roughness=clamp(dot(outgoingLight,vec3(.45,.5,.05))-.24,-.16,.16);
@@ -328,14 +324,15 @@ function floorMaterial(layout,textures,lights) {
       reflected+=textureLod(parkedAtlas,coord+slope*.74,3.4);
       reflected/=3.;
       float fresnel=1.-max(0.,normalize(d).y);
-      outgoingLight=mix(outgoingLight,reflected.rgb,reflected.a*.38*fresnel*gloss);
+      if(planar>.5)outgoingLight=floorLustre(vGarage,scuff,outgoingLight,d,fresnel);
+      else outgoingLight=mix(outgoingLight,reflected.rgb,reflected.a*.38*fresnel*gloss);
       vec4 rows=abs(vec4(hit.y)-lightRows);
       vec2 delta=vec2(abs(mod(hit.x+2.5,5.)-2.5),min(min(rows.x,rows.y),min(rows.z,rows.w)));
       float visible=(1.-smoothstep(21.,23.,abs(hit.x)))*(1.-smoothstep(2.45,3.,cameraPosition.y));
       float dist=min(1.,length(d)*.09);
       vec2 q=max(delta-vec2(.62,.04),vec2(0.))/(vec2(.85,.25)+dist*vec2(1.6,.42));
       float highlights=exp(-dot(q,q))*.26+exp(-16.*dot(q,q))*.38;
-      outgoingLight+=vec3(.91,.96,1.)*highlights*visible*fresnel*gloss;
+      outgoingLight+=vec3(.91,.96,1.)*highlights*visible*fresnel*gloss*(.91+scuff*1.19);
       }
       // Short diffuse pools cast by the rear lamps. Floor geometry stops at
       // the wall. Reject rays crossing a parked vehicle or column footprint.
@@ -644,6 +641,17 @@ function pillar(textures,zone,guard=false) {
     }
     rect(c,0,592,w,10,base)
     rect(c,0,899,w,61,'#464f57')
+    const stripe=(x,y,width,height)=>{
+      const img=textures.basement
+      if(!img?.width)return
+      const s=img.width*.484
+      const step=width>45?120:83
+      const fraction=Math.min(width/step,1)
+      for(let n=0;n<height;n+=step){
+        const h=Math.min(height-n,step)
+        c.drawImage(img,img.width*.511+(.5-fraction*.5)*s,6,s*fraction,s*h/step,x,y+n,width,h)
+      }
+    }
     if(guard){
       // The rubber protector is included in the quoted column footprint.
       c.save();c.beginPath();c.rect(0,602,w,358);c.clip()
@@ -653,6 +661,7 @@ function pillar(textures,zone,guard=false) {
         c.beginPath();c.moveTo(0,y);c.lineTo(w,y-w);c.lineTo(w,y-w+58);c.lineTo(0,y+58)
         c.closePath();c.fillStyle='#f6b621';c.fill()
       }
+      stripe(0,602,w,358)
       for(let i=0;i<420;i++)rect(c,rand()*w,602+rand()*358,rand()*13,rand()*3,'#50331832')
       for(let x of [13,w-13])for(let y of [622,774,925]){
         c.beginPath();c.arc(x,y,5,0,2*pi);c.fillStyle='#181c20';c.fill()
@@ -669,6 +678,7 @@ function pillar(textures,zone,guard=false) {
         const y=610+i*65
         c.moveTo(x,y);c.lineTo(x+32,y-27);c.lineTo(x+32,y+7);c.lineTo(x,y+34);c.fillStyle='#141518';c.fill()
       }
+      stripe(x,617,32,343)
       rect(c,x,617,32,343,gradient(c,x,0,x+32,0,'#0006097a','#ffffff32','#0006096a'))
       for(const y of [629,786,942]){
         c.beginPath();c.arc(x+16,y,4.3,0,2*pi);c.fillStyle='#141b21';c.fill()
@@ -746,10 +756,11 @@ export function baySensors(layout){
   return layout.bays.map(bay=>({bay,static:layout.parked.some(p=>coversDetector(bay,p,p))}))
 }
 
-export function buildGarage(scene,layout,textures={}) {
+export function buildGarage(scene,layout,textures={},hdr=false) {
   const garage=new T.Group(),ceiling=new T.Group()
   const lane=layout.aisle,center=lane?.center??0
   const lights=lane?[-6.2,-.23,center,layout.slot.z]:[-6.2,-2.35,2.35,6.2]
+  const finish=garageFinish(garage,textures,lights,hdr)
   const girders=lane?[layout.pillars[0].z,lane.right+.3]:[-3.63,3.63]
   garage.name='garage';ceiling.name='ceiling'
   garage.userData.sensorLabel='车库结构'
@@ -768,16 +779,24 @@ export function buildGarage(scene,layout,textures={}) {
     m.position.set(x,y,z);m.rotation.set(rx,ry,0,'YXZ')
     if(group===garage)m.userData.sensorLabel=y===0?'地面与车位线':(x?(x>0?'东墙':'西墙'):(z>0?'南墙':'北墙'))
     group.add(m)
+    return m
   }
-  const floor=floorMaterial(layout,textures,lights)
-  plane(garage,floor,46,18.2,0,0,0,0,-pi/2)
+  const floor=floorMaterial(layout,textures,lights,finish.deck)
+  garage.userData.deck=plane(garage,floor,46,18.2,0,0,0,0,-pi/2)
+  garage.userData.deck.add(floorPaint(layout,marking,finish.deck,floor))
   const end=walls(3072,608,true,textures)
+  finish.apply(end,'wall')
   for(let s of [-1,1]) {
     plane(garage,end,18.2,3.6,s*23,1.8,0,-s*pi/2)
     const wall=lane&&s>0?parallelWall(textures,layout.bays):walls(4096,320,false,textures,layout.bays,s,layout.walls)
+    finish.apply(wall,'wall')
     plane(garage,wall,46,3.6,0,1.8,s*9.1,s>0?pi:0)
   }
-  for(const wall of layout.walls||[])garage.add(partition(wall,textures))
+  for(const wall of layout.walls||[]){
+    const part=partition(wall,textures)
+    part.traverse(o=>{if(o.material?.map)finish.apply(o.material,'wall')})
+    garage.add(part)
+  }
   const target=layout.target||layout.bays.find(b=>b.target)
   if(target) garage.add(targetBay(target))
   const roof=surface(2048,812,(c,w,h)=>{
@@ -800,9 +819,11 @@ export function buildGarage(scene,layout,textures={}) {
     speckle(c,w,h,18)
   })
   plane(ceiling,roof,46,18.2,0,3.6,0,0,pi/2)
+  finish.apply(roof,'roof')
   const cube=new T.BoxGeometry(),tube=new T.CylinderGeometry(.5,.5,1,12)
   const matte=new T.MeshPhongMaterial({shininess:14,specular:0x43494c})
   const lamp=new T.MeshBasicMaterial()
+  lamp.color.setRGB(2.04,2.29,2.41)
   const slab=surface(512,512,(c,w,h)=>{
     rect(c,0,0,w,h,'#afb3b3')
     grain(c,textures.concrete,w,h,512,.67)
@@ -842,6 +863,17 @@ export function buildGarage(scene,layout,textures={}) {
   // Caps close the exposed cutaway in exterior views. Extents face out so
   // the visible inner masonry and the collision plane remain coincident.
   const cap=new T.MeshBasicMaterial({color:0x445058})
+  // Each top strip belongs to an inward-facing wall. When the high
+  // camera orbits outside that wall its back is culled. Cull the cap too,
+  // otherwise a detached strip appears across the parked cars.
+  cap.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec2 edgeCentre=instanceMatrix[3].xz;
+      vec2 outward=normalize(edgeCentre);
+      if(dot(cameraPosition.xz-edgeCentre,outward)>-.125)transformed=vec3(0.);
+    `)
+  }
   const capPlane=new T.PlaneGeometry()
   for(const sign of [-1,1]){
     add(garage,capPlane,cap,0xffffff,23.125*sign,3.6,0,.25,18.7,1,-pi/2)
@@ -999,6 +1031,9 @@ export function buildGarage(scene,layout,textures={}) {
     }
   }
   for(let [material,batch] of batches) {
+    if(batch.geo===columnGeometry)finish.apply(material,'column')
+    if(material===slab)finish.apply(material,'beam')
+    if(material===pipe||material===matte)finish.apply(material,material===pipe?'pipe':'metal')
     const mesh=new T.InstancedMesh(batch.geo,material,batch.instances.length)
     batch.instances.forEach(([matrix,color],i)=>{
       mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)

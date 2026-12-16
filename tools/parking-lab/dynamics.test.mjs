@@ -3,10 +3,39 @@ import assert from 'node:assert/strict'
 import {fleet} from './fleet.js'
 import {curvature} from './physics.js'
 import {createState,step,sweep} from './motor.js'
+import {driveClock} from './driving-input.js'
 
 const rates=[30,60,90,120,144,240]
 const metrics={grazes:0,nearMiss:0,interceptions:0,maxTangentStopErrorM:0,maxTangentPreviewErrorM:0}
 const creep=2.5/3.6
+
+test('sub-frame pedal and steering taps integrate only while active',()=>{
+  const car=fleet[0],layout={start:{x:0,z:0,yaw:0},obstacles:[]}
+  // At 5 Hz the accelerator, brake and steering press/release pairs all
+  // occur within a single frame. Compare with the same inputs at 240 Hz.
+  for(const gear of ['R','D'])for(const hz of [5,...rates]){
+    const s={...createState(layout,car),gear},input={creep:true}
+    const advance=driveClock(dt=>step(s,layout,car,input,dt))
+    const events=[[15,'gas',true],[35,'steering',1],[75,'steering',0],
+      [95,'gas',false],[125,'brake',true],[145,'brake',false]]
+    for(let frame=0;frame<=hz/5;frame++)events.push([frame*1000/hz])
+    events.push([200])
+    for(const [ms,key,value] of events.sort((a,b)=>a[0]-b[0])){
+      advance(ms)
+      if(key)input[key]=value
+    }
+    const speed=1.35*.080+.9*(.030+.055)-3.4*.020
+    assert.ok(Math.abs(s.v-(gear==='R'?-speed:speed))<1e-10)
+    assert.ok(Math.abs(s.wheel-360*.040)<1e-10)
+    assert.ok(!s.hold)
+  }
+})
+
+test('stale animation frames never rewind input timing, suspended frames stay bounded',()=>{
+  const spans=[],advance=driveClock(dt=>spans.push(dt))
+  for(const time of [250,275,250,275,NaN,300,60000])advance(time)
+  assert.deepEqual(spans,[.025,.025,.28])
+})
 
 // Independent reference for SU7 in reverse. Integrate rear axle X and yaw
 // at 10 kHz and project the outermost tyre corner onto the garage X axis.
