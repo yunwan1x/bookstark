@@ -368,7 +368,13 @@ function __mzTouchAndJournalInside(time,escalatorHud,mallAction,mallExitDoor,mal
   __mzShowMallEscalatorHint(escalatorHud);
   __mzTouch?.(false, true, escalatorHud?escalatorHud.shortcut:action.replace(' F', ''));""")
     game = replace_once(game, "function q9(e){\n  __mzRadio?.update",
-        "function q9(e){\n  if(!v9?.active){if(__mzMallEscalatorNote)__mzShowMallEscalatorHint();__mzMallWayfinding();}\n  __mzRadio?.update")
+        """function q9(e){
+  if(!v9?.active){
+    if(__mzMallEscalatorNote)__mzShowMallEscalatorHint();
+    // Keep the local label across frames; clear it on the first street frame.
+    if(!(C9&&S9?.visit?.kind==='timesStreetSample'))__mzMallWayfinding();
+  }
+  __mzRadio?.update""")
     game = replace_once(game,
         """  if(v9?.active){
     __mzTouchAndJournalInside(e/1000);
@@ -2316,7 +2322,8 @@ if(e===`mingzhuPrimaryHallPreview`){Kbt();return}""")
         "transit:busDriving?{kind:'bus',speed:Math.abs(u9)}:__mzBus.sound,")
     game=replace_once(game,'let D=__mzTaxi.aboard?', "let D=busDriving?(__mzFirstPerson?'公交驾驶舱':'公交车外')+' · '+Math.round(Math.abs(u9)*3.6)+' km/h':__mzTaxi.aboard?")
     game=replace_once(game,'if(S9.position)__mzGame.updateCompass(S9.position[2]);',
-        'if(S9.position)__mzGame.updateCompass(S9.compassYaw??S9.position[2]);')
+        '''if(S9.visit?.kind==='timesStreetSample')__mzMallWayfinding(S9.locationLabel);
+    else if(S9.position)__mzGame.updateCompass(S9.compassYaw??S9.position[2]);''')
     game=replace_once(game,'paused:true,room,flight:S9.flightSound}',
         'paused:true,room,flight:S9.flightSound,transit:S9.transitSound}')
     game=replace_once(game,'  __mzTraffic.update(t,n,{x:o9,y:K(o9,s9)+a9,z:s9,heading:c9,driving:d9,radius:.40,aboardTaxi:__mzTaxi.aboard,speed:Math.max(0,u9)},__mzBus.bus,hiddenStreet,',
@@ -2842,7 +2849,7 @@ def build_gameplay():
     compass_end = game.index("\n      }", compass_start) + len("\n      }")
     compass = game[compass_start:compass_end]
     game = game[:compass_start] + "      updateCompass(camYaw);" + game[compass_end:]
-    # Only the Zhengda interior supplies a place label. Restore the existing
+    # When an interior supplies a place label, restore the existing
     # compass/landmark readout whenever the caller returns to the street.
     compass = compass.replace("        compassEl.textContent = `${DIRS[idx]} ${deg}°`;",
                               "        const display = `${DIRS[idx]} ${deg}°`;\n"

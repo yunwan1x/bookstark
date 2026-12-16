@@ -1377,9 +1377,10 @@ function updateGuides3D(now) {
 }
 
 // ---------- Save Snapshot for Undo ("悔球练习") ----------
-function saveUndoSnapshot() {
+function saveUndoSnapshot(shot) {
   game.undoStack.push({
     turn: game.turn,
+    shot,
     snkScores: [...game.snkScores],
     snkBreak: game.snkBreak,
     snkOnRed: game.snkOnRed,
@@ -1407,6 +1408,16 @@ function undoLastShot() {
   clearAiStroke();
   game.undoStack.pop();
   game.turn = snap.turn;
+  // Restore the human stroke, not the next player's controls or a live pullback.
+  if (humanTurn()) {
+    game.aimAngle = snap.shot.angle;
+    game.spinX = snap.shot.spinX;
+    game.spinY = snap.shot.spinY;
+    game.elevDeg = snap.shot.elevDeg;
+    $('elevSlider').value = game.elevDeg;
+    setPowerUI(snap.shot.powerPct);
+    updateSpinUI();
+  }
   game.snkScores = [...snap.snkScores];
   game.snkBreak = snap.snkBreak;
   game.snkOnRed = snap.snkOnRed;
@@ -1444,7 +1455,7 @@ function executeShot(powerPct = game.power, angle = game.aimAngle, spinX = game.
   if (playerShot && updateShotClock(performance.now())) return;
   const cue = getCueBall();
   if (!cue || cue.pocketed) return;
-  if (playerShot) saveUndoSnapshot();
+  if (playerShot) saveUndoSnapshot({ powerPct, angle, spinX, spinY, elevDeg });
   cancelShotInput();
 
   const p01 = cuePowerFraction(powerPct);
@@ -2142,7 +2153,7 @@ function adjudicateTurnEnd() {
   startTurn(ballInHand);
 }
 
-function startTurn(ballInHand = false, keepSnookerPreview = false) {
+function startTurn(ballInHand = false, keepSnookerPreview = false, poolPreview = null) {
   cancelShotInput();
   clearAiStroke();
   resetShotClock();
@@ -2155,6 +2166,8 @@ function startTurn(ballInHand = false, keepSnookerPreview = false) {
         ? { x: cue.x, z: cue.z } : findSnookerCuePlacement(cue);
       cueReady = spot !== null;
       if (spot) respotBall(cue, spot.x, spot.z);
+    } else if (poolPreview && humanTurn() && canPlaceCueBall(poolPreview.x, poolPreview.z)) {
+      respotBall(cue, poolPreview.x, poolPreview.z);
     } else {
       respotBall(cue);
     }
@@ -2166,6 +2179,11 @@ function startTurn(ballInHand = false, keepSnookerPreview = false) {
     game.phase = 'ai_thinking';
     runAiTurn();
     if (snookerInHand && aiStroke) aiStroke.snkInHandTurn = game.turn;
+    // Keep the right on this stroke only. The AI still plans from its
+    // usual default spot; a returning player gets their legal preview back.
+    if (ballInHand && game.mode === 'eightball' && aiStroke) {
+      aiStroke.poolInHand = { turn: game.turn, preview: poolPreview ?? currentPoolCuePreview() };
+    }
   } else if (ballInHand) {
     if (game.placementCamera === null) game.placementCamera = game.camMode;
     game.phase = 'ball_in_hand';
@@ -2223,6 +2241,13 @@ function canPlaceCueBall(x, z) {
   const R = game.ballR;
   if (game.pockets.some(p => Math.hypot(x - p.x, z - p.z) < game.pocketR + R * 0.2)) return false;
   return game.balls.every(b => b.kind === 'cue' || b.pocketed || Math.hypot(x - b.x, z - b.z) > R * 2.08);
+}
+
+function currentPoolCuePreview() {
+  const cue = getCueBall();
+  if (!cue || cue.pocketed || !Number.isFinite(cue.x) || !Number.isFinite(cue.z) ||
+      !canPlaceCueBall(cue.x, cue.z)) return null;
+  return { x: cue.x, z: cue.z };
 }
 
 function findSnookerCuePlacement(cue) {
@@ -2837,7 +2862,7 @@ function bindGameMenu() {
   menu.addEventListener('close', () => {
     if (menu.open) return;
     trigger.setAttribute('aria-expanded', 'false');
-    if (game.mode === 'snooker' && game.phase === 'ball_in_hand' && humanTurn()) {
+    if (game.phase === 'ball_in_hand' && humanTurn()) {
       canvas.focus({ preventScroll: true });
     }
   });
@@ -3136,9 +3161,14 @@ function bindControls() {
     if (val === 'pvp' && aiStroke) {
       const resumeD = game.mode === 'snooker' && game.phase === 'ai_thinking' &&
         aiStroke.strikeTime === null && aiStroke.snkInHandTurn === game.turn;
-      if (resumeD) {
+      const resumePool = game.mode === 'eightball' && game.phase === 'ai_thinking' &&
+        aiStroke.strikeTime === null && aiStroke.poolInHand?.turn === game.turn;
+      if (resumeD || resumePool) {
         // The computer has not taken its stroke: the incoming human must confirm.
-        startTurn(true, true);
+        const preview = resumePool ? aiStroke.poolInHand.preview : null;
+        const legalPoolPreview = resumePool && (!preview || !canPlaceCueBall(preview.x, preview.z))
+          ? currentPoolCuePreview() : preview;
+        startTurn(true, resumeD, legalPoolPreview);
       } else {
         clearAiStroke();
         if (game.phase === 'ai_thinking') {
@@ -3149,7 +3179,8 @@ function bindControls() {
     } else if (val !== 'pvp' && wasLocal && game.turn === 2 &&
       (game.phase === 'aiming' || game.phase === 'ball_in_hand')) {
       const inHand = game.phase === 'ball_in_hand';
-      startTurn(inHand, inHand);
+      const poolPreview = inHand && game.mode === 'eightball' ? currentPoolCuePreview() : null;
+      startTurn(inHand, inHand, poolPreview);
     }
     $('aiDifficultySelect').value = val;
     $('aiDifficultySnooker').value = val;

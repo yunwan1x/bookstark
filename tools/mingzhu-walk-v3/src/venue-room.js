@@ -359,10 +359,11 @@ function timesStreetSampleRoom(T,materials,entry){
  const exit=()=>Math.abs(walker.p.x)<.85&&walker.p.z>5.26;
  const sample=()=>Math.hypot(walker.p.x-4.55,walker.p.z+4.51)<.87;
  let offered=false;
- const map=()=>zones.find(r=>contains(walker.p.x,walker.p.z,r))?.[5]??'连通步廊';
+ const zoneLabel=()=>zones.find(r=>contains(walker.p.x,walker.p.z,r))?.[5];
  return {
   visit:entry, soundRoom:'hall',
-  get mode(){return '时代天街 · 模拟室内 · '+map();},
+  get mode(){return '时代天街 · 模拟室内 · '+(zoneLabel()??'连通步廊');},
+  get locationLabel(){return '游戏模拟 · '+(zoneLabel()??'室内');},
   get detail(){return '场景为游戏模拟 · 回门厅，从原位置返回南侧前场';},
   get position(){return walker.position;},
   get prompt(){return exit()?(offered?'从入口旁安全返回':'返回南侧前场'):sample()?'查看模拟样品':'';},
