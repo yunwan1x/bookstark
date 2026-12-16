@@ -10,8 +10,9 @@
 <link rel="stylesheet" href="/static/css/html-frame.css?v={{assetVer "/static/css/html-frame.css"}}">
 <link rel="stylesheet" href="/static/css/pullbar.css?v={{assetVer "/static/css/pullbar.css"}}">
 <link rel="stylesheet" href="/static/css/tool-runtime.css?v={{assetVer "/static/css/tool-runtime.css"}}">
-</head><body class="tool-runtime-body" data-market-workspace="member-{{.MemberID}}">
-<div class="bs-pullbar" id="toolPullbar">
+{{if .VoxelView}}<style>:root{--voxel-attic:url('/static/images/world-attic.webp?v={{assetVer "/static/images/world-attic.webp"}}');}</style>{{end}}
+</head><body class="tool-runtime-body"{{if .VoxelView}} data-voxel{{end}} data-market-workspace="member-{{.MemberID}}">
+<div class="bs-pullbar" id="toolPullbar"{{if .VoxelView}} data-voxel{{end}}>
 <div class="bs-pullbar-actions tool-runtime-bar" id="toolRuntimeActions" hidden role="toolbar" aria-label="{{call .T "market.run_toolbar"}}">
 <a class="tool-runtime-back" id="toolRuntimeBack" href="/market?status=installed" aria-label="{{call .T "market.back_tools"}}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>{{call .T "market.back_tools"}}</span></a>
 <span class="bs-pullbar-divider" aria-hidden="true"></span>
@@ -38,11 +39,14 @@
 <div id="toolRuntimeCapabilities" class="tool-runtime-capability-note" role="status" hidden></div>
 <main role="main" id="toolRuntime" class="tool-runtime-main" data-tool-id="{{.ToolID}}">
 <div id="marketFrameHost" class="html-frame-host" aria-busy="true"></div>
-<div id="toolRuntimeState" class="tool-runtime-state" data-phase="loading">
+<div id="toolRuntimeState" class="tool-runtime-state"{{if .VoxelView}} data-voxel{{end}} data-phase="loading">
 <div class="tool-runtime-launch">
+<div class="voxel-stage-bay">
 <div class="tool-runtime-launch-mark" id="toolRuntimeLaunchMark" aria-hidden="true"><span id="toolRuntimeLaunchIcon">{{if .RuntimeName}}{{template "tool-runtime-icon" .RuntimeAppearance}}{{else}}<span class="market-icon"><i class="fa-solid fa-cube" aria-hidden="true"></i></span>{{end}}</span></div>
-<div class="tool-runtime-launch-copy" id="toolRuntimeAnnouncement" role="status" aria-live="polite" aria-atomic="true"><p id="toolRuntimeMessage">{{if .RuntimeName}}{{printf (call .T "market.run_loading_named") .RuntimeName}}{{else}}{{call .T "market.run_loading"}}{{end}}</p><p id="toolRuntimeHint" hidden></p></div>
-<div class="tool-runtime-launch-actions" id="toolRuntimeStateActions" hidden><button type="button" class="bs-btn bs-btn-primary" id="toolRuntimeRetry">{{call .T "market.run_reload"}}</button><a class="bs-btn bs-btn-cancel" id="toolRuntimeStateBack" href="/market?status=installed">{{call .T "market.back_tools"}}</a></div>
+<div class="voxel-leds" aria-hidden="true"><span class="voxel-led"></span><span class="voxel-led"></span><span class="voxel-led"></span><span class="voxel-led"></span><span class="voxel-led"></span></div>
+</div>
+<div class="tool-runtime-launch-copy" id="toolRuntimeAnnouncement" role="status" aria-live="polite" aria-atomic="true"><p id="toolRuntimeMessage">{{if .RuntimeName}}{{printf (call .T "market.run_loading_named") .RuntimeName}}{{else}}{{call .T "market.run_loading"}}{{end}}</p><p id="toolRuntimeHint"{{if not .VoxelView}} hidden{{end}}>{{if .VoxelView}}{{call .T "market.run_loading_voxel_hint"}}{{end}}</p></div>
+<div class="tool-runtime-launch-actions" id="toolRuntimeStateActions" hidden><button type="button" class="bs-btn bs-btn-primary" id="toolRuntimeRetry">{{call .T "market.run_reload"}}</button><a class="bs-btn bs-btn-cancel" id="toolRuntimeStateBack" href="{{if .VoxelView}}/world{{else}}/market?status=installed{{end}}">{{if .VoxelView}}{{call .T "world.back"}}{{else}}{{call .T "market.back_tools"}}{{end}}</a></div>
 </div></div>
 </main>
 <script>window.BookStarkToolRuntime={{json .RuntimeFrame}};window.__I18N_MESSAGES = {{.JSBundle}};window.__currentLang = "{{.Lang}}";</script>

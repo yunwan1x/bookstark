@@ -78,6 +78,7 @@ func ToolRuntimePage(c *gin.Context) {
 	data := commonData(c, "tools")
 	data["Background"] = nil
 	data["ToolID"] = id
+	data["VoxelView"] = c.Query("view") == "voxel"
 	// Read only the installed tool summary, without embedding its HTML or values.
 	if tool, err := models.GetInstalledTool(middleware.GetMemberID(c), id); err == nil {
 		data["RuntimeName"] = tool.Title

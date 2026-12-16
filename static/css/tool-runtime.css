@@ -12,6 +12,8 @@ html:has(.tool-runtime-body){height:100%;overflow:hidden}
 .tool-runtime-title.is-pending h1{flex:1}
 .tool-runtime-state{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;background:var(--color-bg);padding:var(--spacing-xl);overflow:auto}
 .tool-runtime-launch{display:flex;flex-direction:column;align-items:center;gap:var(--spacing-lg);width:min(100%,360px);text-align:center;transform:translateY(calc(-1 * var(--spacing-xl)))}
+.voxel-stage-bay{display:contents}
+.voxel-leds{display:none}
 .tool-runtime-launch-mark{position:relative;display:grid;place-items:center;width:88px;height:88px;flex-shrink:0;color:var(--tool-icon-color,var(--color-primary))}
 .tool-runtime-launch-mark::before{content:"";position:absolute;inset:0;border:2px solid color-mix(in srgb,currentColor 12%,transparent);border-top-color:currentColor;border-right-color:transparent;border-radius:50%;animation:tool-runtime-spin 1.2s linear infinite}
 .tool-runtime-launch-mark .market-icon{width:56px;height:56px;font-size:28px}
@@ -176,4 +178,263 @@ html:has(.tool-runtime-body){height:100%;overflow:hidden}
     #toolPullbar[data-voxel] .bs-pullbar-tab { height: 32px; padding-bottom: 12px; }
     #toolPullbar[data-voxel] .bs-pullbar-tab::before { bottom: 12px; }
     #toolPullbar[data-voxel] .bs-pullbar-tab::after { bottom: 15px; }
+}
+
+/* 3D voxel workshop launch console (only active in ?view=voxel). */
+.tool-runtime-body[data-voxel] {
+    background: #241007;
+    color: #fff1cc;
+}
+.tool-runtime-state[data-voxel] {
+    background:
+        radial-gradient(ellipse 68% 58% at 50% 44%, rgba(255, 198, 102, 0.14) 0%, rgba(44, 19, 8, 0.68) 62%, rgba(16, 7, 3, 0.88) 100%),
+        var(--voxel-attic, url('/static/images/world-attic.webp')) 50% 58% / cover no-repeat,
+        #241007;
+    padding: 24px;
+}
+.tool-runtime-state[data-voxel]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        radial-gradient(circle at 22% 18%, rgba(255, 196, 88, 0.2), transparent 34%),
+        radial-gradient(circle at 78% 24%, rgba(56, 178, 166, 0.12), transparent 32%);
+}
+.tool-runtime-state[data-voxel] .tool-runtime-launch {
+    position: relative;
+    width: min(100%, 400px);
+    padding: 28px 26px 24px;
+    gap: 18px;
+    border-radius: 18px;
+    transform: translateY(-8px);
+    background:
+        repeating-linear-gradient(0deg, rgb(36 17 4 / 0.16) 0 1px, transparent 1px 5px),
+        linear-gradient(155deg, #9f4d1d 0%, #6f2e0b 48%, #4e1d06 100%);
+    border: 2px solid #fcbd60;
+    box-shadow:
+        inset 0 2px 0 rgba(255, 240, 196, 0.42),
+        inset 0 -4px 0 #3f1604,
+        0 0 0 3px #421705,
+        0 10px 0 #391303,
+        0 24px 48px rgba(10, 4, 1, 0.72);
+}
+.tool-runtime-state[data-voxel] .tool-runtime-launch::before,
+.tool-runtime-state[data-voxel] .tool-runtime-launch::after {
+    content: "";
+    position: absolute;
+    top: 12px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 25%, #fffcab, #fda716 48%, #77300b 82%);
+    box-shadow: 0 1px 2px #2b0f03, 0 0 0 1px rgba(77, 26, 6, 0.7);
+}
+.tool-runtime-state[data-voxel] .tool-runtime-launch::before { left: 12px; }
+.tool-runtime-state[data-voxel] .tool-runtime-launch::after { right: 12px; }
+.tool-runtime-state[data-voxel] .voxel-stage-bay {
+    position: relative;
+    width: 100%;
+    padding: 22px 16px 18px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    background: radial-gradient(circle at 50% 38%, rgba(28, 166, 152, 0.34), rgba(4, 52, 56, 0.94) 68%, #012529 100%);
+    border: 2px solid #d79133;
+    box-shadow:
+        inset 0 4px 14px rgba(0, 12, 14, 0.75),
+        inset 0 -2px 6px rgba(126, 255, 215, 0.14),
+        0 2px 0 rgba(255, 224, 145, 0.25);
+}
+.tool-runtime-state[data-voxel] .voxel-stage-bay::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border-radius: 8px;
+    border: 1px dashed rgba(255, 218, 120, 0.24);
+    pointer-events: none;
+}
+.tool-runtime-state[data-voxel] .tool-runtime-launch-mark {
+    width: 96px;
+    height: 96px;
+    color: #ffcf61;
+    filter: drop-shadow(0 8px 14px rgba(0, 16, 18, 0.65));
+}
+.tool-runtime-state[data-voxel] .tool-runtime-launch-mark::before {
+    inset: 0;
+    border: 3px solid rgba(255, 216, 122, 0.18);
+    border-top-color: #ffe491;
+    border-right-color: #7effd7;
+    box-shadow: 0 0 14px rgba(126, 255, 215, 0.24);
+}
+.tool-runtime-state[data-voxel] .tool-runtime-launch-mark::after {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border-radius: 50%;
+    border: 2px solid rgba(252, 189, 96, 0.45);
+    background: radial-gradient(circle at 35% 30%, #0d6d68, #03393c 72%, #012124);
+    box-shadow: inset 0 2px 4px rgba(167, 255, 220, 0.28), 0 3px 6px rgba(0, 0, 0, 0.45);
+    z-index: 0;
+}
+.tool-runtime-state[data-voxel] #toolRuntimeLaunchIcon {
+    position: relative;
+    z-index: 1;
+    animation: voxel-float 2.4s ease-in-out infinite;
+}
+.tool-runtime-state[data-voxel] .tool-runtime-launch-mark .market-icon {
+    width: 54px;
+    height: 54px;
+    font-size: 26px;
+    border-radius: 13px;
+    background: linear-gradient(160deg, #fff6d6, #ffd985) !important;
+    color: #5b2508 !important;
+    border: 2px solid #c9771d;
+    box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.85),
+        0 4px 0 #7a350e,
+        0 7px 14px rgba(0, 0, 0, 0.45);
+}
+.tool-runtime-state[data-voxel] .voxel-leds {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: rgba(1, 24, 27, 0.72);
+    border: 1px solid rgba(252, 189, 96, 0.35);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55);
+}
+.tool-runtime-state[data-voxel] .voxel-led {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: #0d4544;
+    border: 1px solid rgba(255, 228, 145, 0.25);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    animation: voxel-led-chase 1.6s ease-in-out infinite;
+}
+.tool-runtime-state[data-voxel] .voxel-led:nth-child(2) { animation-delay: 0.2s; }
+.tool-runtime-state[data-voxel] .voxel-led:nth-child(3) { animation-delay: 0.4s; }
+.tool-runtime-state[data-voxel] .voxel-led:nth-child(4) { animation-delay: 0.6s; }
+.tool-runtime-state[data-voxel] .voxel-led:nth-child(5) { animation-delay: 0.8s; }
+.tool-runtime-state[data-voxel][data-phase=error] .voxel-led {
+    animation: none;
+    background: linear-gradient(160deg, #ffb4a2, #e05a3a 60%, #9b2610);
+    border-color: #ffd5ca;
+    box-shadow: 0 0 8px rgba(224, 90, 58, 0.65);
+}
+.tool-runtime-state[data-voxel][data-phase=error] #toolRuntimeLaunchIcon { animation: none; }
+.tool-runtime-state[data-voxel] .tool-runtime-launch-copy {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+.tool-runtime-state[data-voxel] #toolRuntimeMessage {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 100%;
+    padding: 8px 18px;
+    margin: 0;
+    border-radius: 10px;
+    border: 2px solid transparent;
+    font-size: 15px;
+    font-weight: 800;
+    color: #2c1a08;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+    background:
+        linear-gradient(175deg, #fffefa, #fff0cb 64%, #ffda98) padding-box,
+        linear-gradient(145deg, #8f4810, #ffcf61 28%, #fff5b7 48%, #aa5411 78%, #ffe08b) border-box;
+    box-shadow:
+        inset 0 1px 1px #fff,
+        0 3px 0 #9f5214,
+        0 5px 0 #4d1a06,
+        0 8px 14px rgba(20, 7, 1, 0.45);
+}
+.tool-runtime-state[data-voxel] #toolRuntimeMessage::before,
+.tool-runtime-state[data-voxel] #toolRuntimeMessage::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 25%, #fff6c2, #ffc131 45%, #8f4110 80%);
+    box-shadow: 0 1px 0 #7c3f14;
+}
+.tool-runtime-state[data-voxel] #toolRuntimeHint {
+    margin: 2px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: #ffe3ae;
+    text-shadow: 0 1px 2px rgba(25, 9, 2, 0.8);
+}
+.tool-runtime-state[data-voxel] .tool-runtime-launch-actions {
+    gap: 12px;
+    margin-top: 2px;
+}
+.tool-runtime-state[data-voxel] .bs-btn-primary {
+    background: linear-gradient(#057874, #01615b 38%, #033e40);
+    color: #fff1cc;
+    border: 1px solid #fcbd60;
+    border-radius: 10px;
+    font-weight: 750;
+    padding: 8px 18px;
+    box-shadow: inset 0 1px 0 rgba(167, 255, 220, 0.4), 0 3px 0 #4d1a06, 0 5px 10px rgba(0, 0, 0, 0.35);
+}
+.tool-runtime-state[data-voxel] .bs-btn-cancel {
+    background: linear-gradient(#fffcdb, #ffe4b3 79%, #ffc664);
+    color: #352109;
+    border: 1px solid #bf731b;
+    border-radius: 10px;
+    font-weight: 750;
+    padding: 8px 18px;
+    box-shadow: inset 0 1px 0 #fff, 0 2px 0 #853c15, 0 4px 0 #4d1a06;
+}
+.tool-runtime-state[data-voxel] :is(.bs-btn-primary, .bs-btn-cancel):hover {
+    filter: brightness(1.08);
+}
+@keyframes voxel-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+}
+@keyframes voxel-led-chase {
+    0%, 100% {
+        background: #0d4544;
+        border-color: rgba(255, 228, 145, 0.25);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    28%, 52% {
+        background: linear-gradient(160deg, #a7ffdc, #36d6b5 55%, #0c8a73);
+        border-color: #d8ffef;
+        box-shadow: 0 0 10px rgba(126, 255, 215, 0.75), inset 0 1px 0 #fff;
+    }
+    68% {
+        background: linear-gradient(160deg, #fff3b0, #ffbf47 60%, #d47b15);
+        border-color: #fff6cc;
+        box-shadow: 0 0 10px rgba(255, 198, 72, 0.8), inset 0 1px 0 #fff;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tool-runtime-state[data-voxel] #toolRuntimeLaunchIcon,
+    .tool-runtime-state[data-voxel] .voxel-led {
+        animation: none;
+    }
+    .tool-runtime-state[data-voxel]:not([data-phase=error]) .voxel-led:nth-child(-n+3) {
+        background: linear-gradient(160deg, #a7ffdc, #36d6b5 55%, #0c8a73);
+        border-color: #d8ffef;
+    }
+    .tool-runtime-state[data-voxel]:not([data-phase=error]) .voxel-led:nth-child(4) {
+        background: linear-gradient(160deg, #fff3b0, #ffbf47 60%, #d47b15);
+        border-color: #fff6cc;
+    }
+}
+@media (max-width: 640px) {
+    .tool-runtime-state[data-voxel] { padding: 16px; }
+    .tool-runtime-state[data-voxel] .tool-runtime-launch { padding: 24px 18px 20px; }
 }

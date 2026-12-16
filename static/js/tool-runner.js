@@ -36,6 +36,8 @@
  function settled(){if((!operations.length&&!pendingFiles)||failed){for(const resolve of waiters)resolve();waiters.clear();}}
  function showState(key){clearTimeout(slowTimer);loadPhase='error';state.dataset.phase='error';state.hidden=false;message.textContent=t(key);document.getElementById('toolRuntimeAnnouncement').setAttribute('role','alert');hint.hidden=true;stateActions.hidden=false;retry.hidden=key==='not_installed';host.setAttribute('aria-busy','false');frame?.remove();if(!meta){identity.classList.remove('is-pending');document.getElementById('toolRuntimeTitle').textContent=t('tools');document.getElementById('toolRuntimeIcon').innerHTML=BookStarkToolAppearance.html({});}}
  const pullRoot=document.getElementById('toolPullbar'),bar=BSPullbar(pullRoot);
+ document.body.toggleAttribute('data-voxel',voxelView);
+ state.toggleAttribute('data-voxel',voxelView);
  pullRoot.toggleAttribute('data-voxel',voxelView);
  bar.open();
  const isFullscreen=()=>document.body.classList.contains('tool-runtime-fullscreen');

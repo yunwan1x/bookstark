@@ -128,3 +128,40 @@ func TestLegacyToolOpenRedirectsToStandaloneRuntime(t *testing.T) {
 		t.Fatal("legacy redirect lost market filters")
 	}
 }
+
+func TestToolRuntimeVoxelViewRenders3DLoadingTheme(t *testing.T) {
+	router, admin := initAssetControllerTest(t)
+	voxelResp := adminAssetRequest(router, admin, "GET", "/tools/run/12?view=voxel", nil)
+	if voxelResp.Code != 200 {
+		t.Fatalf("voxel runtime status = %d", voxelResp.Code)
+	}
+	voxelBody := voxelResp.Body.String()
+	for _, want := range []string{
+		`--voxel-attic:url('/static/images/world-attic.webp?v=`,
+		`<body class="tool-runtime-body" data-voxel`,
+		`id="toolPullbar" data-voxel`,
+		`id="toolRuntimeState" class="tool-runtime-state" data-voxel data-phase="loading"`,
+		`class="voxel-stage-bay"`,
+		`class="voxel-leds"`,
+		`<p id="toolRuntimeHint">`,
+		`href="/world"`,
+	} {
+		if !strings.Contains(voxelBody, want) {
+			t.Errorf("voxel runtime page missing %q", want)
+		}
+	}
+
+	plainResp := adminAssetRequest(router, admin, "GET", "/tools/run/12", nil)
+	if plainResp.Code != 200 {
+		t.Fatalf("plain runtime status = %d", plainResp.Code)
+	}
+	plainBody := plainResp.Body.String()
+	for _, forbidden := range []string{`--voxel-attic`, `data-voxel`} {
+		if strings.Contains(plainBody, forbidden) {
+			t.Errorf("plain 2D runtime page must not include %q", forbidden)
+		}
+	}
+	if !strings.Contains(plainBody, `<p id="toolRuntimeHint" hidden></p>`) {
+		t.Errorf("plain 2D runtime page should keep hint hidden initially")
+	}
+}
