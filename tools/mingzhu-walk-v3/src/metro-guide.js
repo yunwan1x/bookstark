@@ -153,6 +153,10 @@ export function metroControls(system,current,choose,reset){
    const line=node('span',access);if(extra)line.append(node('small',extra));
    if(p.key==='metroC'&&!lift)line.append(node('small','2026 年 7 月接驳公告列此口'));
    if((p.key==='metro'||p.key==='metroD1')&&!lift)line.append(node('small','运营方导引：D1 口前往欧风街'));
+   if(!lift&&String(state.line)==='7'&&state.name==='明珠广场'&&p.key==='metroA'){
+     line.classList.add('metro-exit-a-text');
+     line.append(node('small','游戏内：出 A 口，沿同侧铺地绕开停放车辆，到时代天街南前场','metro-exit-a-note'));
+   }
    if(p.key==='tianduStationNortheast')line.append(node('small','游戏导引：沿站棚南侧向西'),node('small','转入山姆南门步道'));
    const ground=metroWalks(state.name).find(w=>w.key===p.key&&w.exit===p.label);
    if(ground&&!lift)line.append(node('small','现实导引：往'+ground.to));

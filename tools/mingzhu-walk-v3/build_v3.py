@@ -192,7 +192,8 @@ function cpTryEscalator(x0,z0,forward){
     if(!lower&&fe!==link.upper)continue;
     const from=lower?link.bottom:link.top,to=lower?link.top:link.bottom;
     const run=to[1]-from[1],sign=Math.sign(run);
-    if(cpNeedsEscalatorTurn(he,sign)||Math.abs(x0-from[0])>.51||Math.abs(pe-from[0])>.51)continue;
+    // Only the west H5 landing on 1F accepts a same-step side entry onto the tread.
+    if(cpNeedsEscalatorTurn(he,sign)||((link!==H5||lower)&&Math.abs(x0-from[0])>.51)||Math.abs(pe-from[0])>.51)continue;
     const p=(z0-from[1])*sign,q=(me-from[1])*sign;
     if(p>=.08||q<.08||q>.33||q-p<.002||!Ie(x0,z0)||!Ie(pe,me))continue;
     const next=lower?link.upper:link.lower;

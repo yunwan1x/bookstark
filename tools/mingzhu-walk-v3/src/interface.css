@@ -1067,6 +1067,9 @@ body:has(dialog[open],.dock.open,#journal:not([hidden])) #car-radio,.photo-mode 
 #metro-board .metro-exit{margin-bottom:5px;min-height:62px;gap:10px}
 #metro-board .metro-exit b{min-width:40px;max-width:84px;text-align:center;font-size:15px;line-height:1.25;color:#715219}
 #metro-board .metro-exit small{color:#4c6465;margin-top:3px}
+#metro-board .metro-exit .metro-exit-a-text{min-width:0}
+#metro-board .metro-exit .metro-exit-a-note{white-space:normal;overflow-wrap:anywhere}
+#metro-board .metro-exit .metro-exit-a-text+i{flex-shrink:0}
 #metro-board .metro-exit i{margin-left:auto;font:600 17px system-ui;color:#17745e}
 @media(pointer:coarse){#metro-open kbd{display:none}#metro-open:not([hidden]){min-height:44px}}
 @media(max-width:670px){
