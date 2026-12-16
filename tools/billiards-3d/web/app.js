@@ -180,6 +180,8 @@ const game = {
   p8Groups: [null, null], // 'solids' | 'stripes' | null (open table)
   isBreakShot: true,
 
+  physicsCarry: 0, // Fractional tick, owned by this shot.
+
   // Shot tracking for rule adjudication
   shotFirstHit: null,
   shotRailAfterContact: false,
@@ -1026,6 +1028,7 @@ function setupRack() {
   game.undoStack = [];
   game.phase = 'aiming';
   game.turn = 1;
+  game.physicsCarry = 0;
   resetShotClock();
   game.shotFirstHit = null;
   game.shotRailAfterContact = false;
@@ -1548,6 +1551,7 @@ function executeShot(powerPct = game.power, angle = game.aimAngle, spinX = game.
   const bend = cueSwerve(dx, dz, spinX, speed, safeElevation);
   cue.swerveX = bend.x;
   cue.swerveZ = bend.z;
+  game.physicsCarry = 0;
 
   game.shotFirstHit = null;
   game.shotRailAfterContact = false;
@@ -1559,7 +1563,7 @@ function executeShot(powerPct = game.power, angle = game.aimAngle, spinX = game.
   sfx.cueHit(p01);
 }
 
-// ---------- 240Hz Sub-stepped Rigid-Body & Spin Physics ----------
+// ---------- Fixed-step rigid-body & spin physics ----------
 const rollQuat = new THREE.Quaternion();
 const rollAxis = new THREE.Vector3();
 
@@ -1707,10 +1711,60 @@ function hitCornerPocketJaws(ball, fromX, fromZ, radius, cushionX, cushionZ, tip
   }
 }
 
+// Render cadence only decides how many ticks to run. Keep the existing
+// long-frame cap; never borrow time from a previous shot or the background.
+const PHYSICS_HZ = 720;
 function stepPhysics(dt) {
-  const subSteps = 6;
-  const elapsed = Math.min(dt, 0.033);
-  const h = elapsed / subSteps;
+  if (!(dt > 0)) return;
+  const ticks = game.physicsCarry + Math.min(dt, 0.033) * PHYSICS_HZ;
+  game.physicsCarry = ticks % 1;
+  if (ticks < 1) return;
+  let moving = true;
+  for (let i = Math.floor(ticks); i > 0 && moving; i--) moving = stepPhysicsTick();
+
+  // Publish positions once, before adjudication can respot any ball.
+  for (const b of game.balls) {
+    if (b.pocketed) continue;
+    b.mesh.position.set(b.x, game.ballR, b.z);
+    b.shadow.position.set(b.x, 0.001, b.z);
+  }
+  if (!moving) {
+    game.physicsCarry = 0;
+    for (const b of game.balls) { b.vx = b.vz = b.wx = b.wz = b.wy = 0; }
+    adjudicateTurnEnd();
+  }
+}
+
+// Find the first closing intersection of a pair's relative path with the
+// contact circle. Using an end-of-frame overlap normal skews cuts and can
+// miss a thin hit entirely. Re-evaluate after every impulse (including racks).
+function nextBallContact(limit, diameter) {
+  const balls = game.balls;
+  let first = limit;
+  for (let i = 0; i < balls.length; i++) {
+    const a = balls[i];
+    if (a.pocketed) continue;
+    for (let j = i + 1; j < balls.length; j++) {
+      const b = balls[j];
+      if (b.pocketed) continue;
+      const x = b.x - a.x, z = b.z - a.z;
+      const vx = a.vx - b.vx, vz = a.vz - b.vz;
+      const approach = x * vx + z * vz;
+      if (approach <= 0) continue;
+      const gap = x * x + z * z - diameter * diameter;
+      if (gap > 2 * approach * first) continue;
+      const discriminant = approach * approach - gap * (vx * vx + vz * vz);
+      if (discriminant <= 0) continue;
+      first = Math.min(first, Math.max(0, gap) / (approach + Math.sqrt(discriminant)));
+    }
+  }
+  // Advance a fraction of a nanosecond into contact for the strict overlap
+  // checks and simultaneous rail contacts; never advance beyond this tick.
+  return Math.min(limit, first + 1e-10);
+}
+
+function stepPhysicsTick() {
+  const elapsed = 1 / PHYSICS_HZ;
   const R = game.ballR;
   const cushionX = game.tableW / 2;
   const cushionZ = game.tableH / 2;
@@ -1730,19 +1784,26 @@ function stepPhysics(dt) {
     sfx.cushionHit(speed);
   };
 
-  for (let s = 0; s < subSteps; s++) {
+  // Apply swerve once before tracing the linear motion of this tick.
+  for (const b of game.balls) {
+    if (b.pocketed) continue;
+    if (Math.abs(b.swerveX) > SWERVE_MIN || Math.abs(b.swerveZ) > SWERVE_MIN) {
+      b.vx += b.swerveX * elapsed * 1.8;
+      b.vz += b.swerveZ * elapsed * 1.8;
+      b.swerveX *= Math.exp(-3.2 * elapsed);
+      b.swerveZ *= Math.exp(-3.2 * elapsed);
+    }
+  }
+
+  // A predicted contact can be preempted by a cushion or pocket; resolve
+  // only pairs actually touching below. Bound splits for jammed clusters.
+  let remaining = elapsed;
+  for (let pass = 0; remaining > 0; pass++) {
+    const h = pass < 2 * game.balls.length ? nextBallContact(remaining, R * 2) : remaining;
+    remaining -= h;
     cueRailPoints.length = 0;
-    // 1. Integrate linear, spin & swerve motion
     for (const b of game.balls) {
       if (b.pocketed) continue;
-
-      // Apply decaying masse swerve
-      if (Math.abs(b.swerveX) > SWERVE_MIN || Math.abs(b.swerveZ) > SWERVE_MIN) {
-        b.vx += b.swerveX * h * 1.8;
-        b.vz += b.swerveZ * h * 1.8;
-        b.swerveX *= Math.exp(-3.2 * h);
-        b.swerveZ *= Math.exp(-3.2 * h);
-      }
 
       const fromX = b.x, fromZ = b.z;
       b.x += b.vx * h;
@@ -1861,8 +1922,9 @@ function stepPhysics(dt) {
 
         const dx = b.x - a.x;
         const dz = b.z - a.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0 && dist < minDist) {
+        const dist2 = dx * dx + dz * dz;
+        if (dist2 > 0 && dist2 < minDist * minDist) {
+          const dist = Math.sqrt(dist2);
           const nx = dx / dist;
           const nz = dz / dist;
           const overlap = (minDist - dist) * 0.502;
@@ -1905,7 +1967,7 @@ function stepPhysics(dt) {
     }
   }
 
-  // Update 3D Meshes & Quaternion Rolling
+  // Apply rotations in tick order; rolling axes can change within a frame.
   let anyMoving = false;
   for (const b of game.balls) {
     if (b.pocketed) continue;
@@ -1922,14 +1984,8 @@ function stepPhysics(dt) {
       rollQuat.setFromAxisAngle(rollAxis, disp / R);
       b.mesh.quaternion.premultiply(rollQuat);
     }
-    b.mesh.position.set(b.x, R, b.z);
-    b.shadow.position.set(b.x, 0.001, b.z);
   }
-
-  if (!anyMoving) {
-    for (const b of game.balls) { b.vx = b.vz = b.wx = b.wz = b.wy = 0; }
-    adjudicateTurnEnd();
-  }
+  return anyMoving;
 }
 
 // ---------- Respot Ball Helper ----------

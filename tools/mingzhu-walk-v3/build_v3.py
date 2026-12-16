@@ -730,7 +730,24 @@ function __mzRenewLegacyTrees(){
     game = replace_once(game, 'hV(XJ.beds.map(([e])=>e),.135', 'hV(gardenBedEdges(XJ.beds.map(([e])=>e)),.135')
     game = replace_once(game,'function khe(e,t,n){for(let[t,r]of Object.entries(Ehe))', 'function khe(e,t,n){Object.assign(Ehe,gateFence());for(let[t,r]of Object.entries(Ehe))')
     game = replace_span(game,'function Ohe(e,t){','function khe(e,t,n){','const Ohe=runyuanRise;')
-    game = replace_once(game,'e(t)-i))}return t}var Yae=', 'e(t)-i))}return splitGrade(t,Kae)}var Yae=')
+    # Same projections, split order and local grade; avoid three temporary
+    # flattened coordinate lists for every road strip and ground polygon.
+    game = replace_once(game,
+        'function qc(e){let t=[e];for(let e of[e=>e[0],e=>e[1],e=>e[0]+e[1]]){let n=t.flat().map(e),r=Math.max(...n);for(let i=(Math.floor(Math.min(...n)/Kc)+1)*Kc;i<r;i+=Kc)t=t.flatMap(t=>Kae(t,t=>e(t)-i))}return t}',
+        """const gradeAxes=[p=>p[0],p=>p[1],p=>p[0]+p[1]];
+function qc(e){
+  let pieces=[e];
+  for(const value of gradeAxes){
+    let minimum=Infinity,maximum=-Infinity;
+    for(const poly of pieces)for(const point of poly){
+      const v=value(point);minimum=Math.min(minimum,v);maximum=Math.max(maximum,v);
+    }
+    for(let cut=(Math.floor(minimum/Kc)+1)*Kc;cut<maximum;cut+=Kc)
+      pieces=pieces.flatMap(poly=>Kae(poly,p=>value(p)-cut));
+  }
+  return splitGrade(pieces,Kae);
+}
+""")
     game = replace_once(game,'let r=e.map(e=>b[e]);if(s){let e=r.map','let r=e.map(e=>b[e]);if(s||(t-n<.23&&d===undefined&&f===undefined&&nearGrade(r.map(v=>[v.x,v.y])))){let e=r.map')
     game = replace_once(game,'K(C.getX(e),C.getZ(e))-.45','Gae(Obt,C.getX(e),C.getZ(e))-.45')
     # Follow the two sloping panes of the Fozhang Road shopfront. Keep each
