@@ -8,6 +8,7 @@ import { CUE_LENGTH, CUSHION_DEPTH, RAIL_TOP, cueClearance, distanceToRail, rail
 
 import { broadcastFrame, createClubRoom, makeClubCarpet } from './club-look.js';
 import { cornerPocketLook } from './corner-pocket-look.js';
+import { SNOOKER_BED_MATERIAL, attachSnookerClothSpot } from './snooker-cloth-spot.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOT_SECONDS = 25;
@@ -17,6 +18,24 @@ class SoundFX {
   constructor() {
     this.enabled = true;
     this.ctx = null;
+    this.output = null;
+  }
+  setEnabled(enabled) {
+    this.enabled = enabled;
+    if (!enabled && this.output) {
+      // Never reconnect a graph that may still have scheduled voices.
+      this.output.disconnect();
+      this.output = null;
+    }
+  }
+  connectVoice(ctx, osc, gain) {
+    if (!this.output) {
+      const output = ctx.createGain();
+      output.gain.value = 1;
+      output.connect(ctx.destination);
+      this.output = output;
+    }
+    osc.connect(gain).connect(this.output);
   }
   ensure() {
     if (!this.enabled) return null;
@@ -38,7 +57,7 @@ class SoundFX {
     osc.frequency.exponentialRampToValueAtTime(65, now + 0.055);
     gain.gain.setValueAtTime(Math.min(0.45, 0.12 + power01 * 0.35), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-    osc.connect(gain).connect(ctx.destination);
+    this.connectVoice(ctx, osc, gain);
     osc.start(now);
     osc.stop(now + 0.065);
   }
@@ -54,7 +73,7 @@ class SoundFX {
     osc.frequency.exponentialRampToValueAtTime(520, now + 0.028);
     gain.gain.setValueAtTime(vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
-    osc.connect(gain).connect(ctx.destination);
+    this.connectVoice(ctx, osc, gain);
     osc.start(now);
     osc.stop(now + 0.035);
   }
@@ -69,7 +88,7 @@ class SoundFX {
     osc.frequency.exponentialRampToValueAtTime(52, now + 0.065);
     gain.gain.setValueAtTime(Math.min(0.28, speed * 0.07), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-    osc.connect(gain).connect(ctx.destination);
+    this.connectVoice(ctx, osc, gain);
     osc.start(now);
     osc.stop(now + 0.075);
   }
@@ -85,7 +104,7 @@ class SoundFX {
       osc.frequency.exponentialRampToValueAtTime(75, now + dt + 0.08);
       gain.gain.setValueAtTime(0.22, now + dt);
       gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.085);
-      osc.connect(gain).connect(ctx.destination);
+      this.connectVoice(ctx, osc, gain);
       osc.start(now + dt);
       osc.stop(now + dt + 0.09);
     }
@@ -390,9 +409,26 @@ function positionOpponentShadows(mesh, feet) {
 }
 
 // ---------- Procedural Cloth & Wood Textures ----------
+const CLOTH_RASTER_VARIANT = 'bookstark-club-cloth-canvas-r170-12';
+const CLOTH_WIDTH = 1024, CLOTH_HEIGHT = 512;
+const clothCanvases = new Map();
 function createClothTexture(mode) {
+  const variantMode = mode === 'snooker' ? 'snooker' : 'eightball';
+  const key = [CLOTH_RASTER_VARIANT, CLOTH_WIDTH, CLOTH_HEIGHT, variantMode].join(':');
+  let c = clothCanvases.get(key);
+  if (!c) {
+    c = generateClothCanvas(variantMode);
+    clothCanvases.set(key, c);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function generateClothCanvas(mode) {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 512;
+  c.width = CLOTH_WIDTH; c.height = CLOTH_HEIGHT;
   const ctx = c.getContext('2d');
 
   const isSnooker = mode === 'snooker';
@@ -447,10 +483,7 @@ function createClothTexture(mode) {
     ctx.fill();
   }
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
+  return c;
 }
 
 function createWoodTexture(hexBase, hexDark) {
@@ -543,6 +576,10 @@ function buildTable3D() {
     roughness: 0.86,
     metalness: 0.02,
   });
+  if (isSnooker) {
+    bedMat.name = SNOOKER_BED_MATERIAL;
+    attachSnookerClothSpot(THREE, bedMat, game.mode);
+  }
   const bedMesh = new THREE.Mesh(bedGeo, bedMat);
   bedMesh.receiveShadow = true;
   tableGroup.add(bedMesh);
@@ -1297,12 +1334,14 @@ function saveUndoSnapshot() {
 
 function undoLastShot() {
   renderer.shadowMap.needsUpdate = true;
-  if (!game.undoStack.length || game.phase === 'moving') return;
+  const snap = game.undoStack[game.undoStack.length - 1];
+  if (!snap || game.phase === 'moving' ||
+      (game.phase === 'gameover' && snap.turn === 2 && game.aiLevel !== 'pvp')) return;
   clearTimeout(rackResetTimer);
   cancelShotInput();
   leaveBallPlacement();
   clearAiStroke();
-  const snap = game.undoStack.pop();
+  game.undoStack.pop();
   game.turn = snap.turn;
   game.snkScores = [...snap.snkScores];
   game.snkBreak = snap.snkBreak;
@@ -1329,6 +1368,7 @@ function undoLastShot() {
   }
   showBanner('已撤回上一杆 · 继续瞄准练习');
   updateScoreboardUI();
+  if (!humanTurn()) startTurn(false);
 }
 
 // ---------- Execute Cue Strike ----------
@@ -1827,9 +1867,10 @@ function updateShotClock(now) {
   if (game.mode !== 'eightball' || !humanTurn() ||
     (game.phase !== 'aiming' && game.phase !== 'ball_in_hand')) return false;
   const seconds = Math.max(0, Math.ceil((game.shotDeadline - now) / 1000));
-  if (seconds !== game.shotTimer) {
-    game.shotTimer = seconds;
-    $('turnTimerText').textContent = `${seconds}s`;
+  const displayedSeconds = Math.min(SHOT_SECONDS, seconds);
+  if (displayedSeconds !== game.shotTimer) {
+    game.shotTimer = displayedSeconds;
+    $('turnTimerText').textContent = `${displayedSeconds}s`;
   }
   if (seconds > 0) return false;
   game.turn = 3 - game.turn;
@@ -2605,7 +2646,10 @@ function updateOpponent(now) {
 function setCameraMode(mode) {
   game.camMode = mode;
   $('camSwitchGroup').querySelectorAll('[data-cam]').forEach(button => {
-    button.classList.toggle('is-active', button.dataset.cam === mode);
+    const active = button.dataset.cam === mode;
+    button.classList.toggle('is-active', active);
+    const pressed = String(active);
+    if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
   });
 }
 
@@ -2732,22 +2776,61 @@ function bindControls() {
   window.addEventListener('pointercancel', () => { draggingPower = false; });
 
   const shootButton = $('btnShootNow');
-  let touchShot = null;
+  let touchPress = null;
+  let hardwarePress = null;
+  const matchesPress = (press, e) => press?.id === e.pointerId && press?.type === e.pointerType;
+  const hardwarePointer = (e) => e.isTrusted && e.isPrimary && e.button === 0 &&
+    (e.pointerType === 'mouse' || e.pointerType === 'pen');
+  const insideShootButton = (p, rect) =>
+    p.clientX >= rect.left && p.clientX < rect.left + rect.width &&
+    p.clientY >= rect.top && p.clientY < rect.top + rect.height;
+  const missesTap = (p, press, rect) => !insideShootButton(p, rect) ||
+    Math.hypot(p.clientX - press.x, p.clientY - press.y) >= 18;
+
   shootButton.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch' && e.isPrimary && playerCanAim()) {
-      touchShot = { id: e.pointerId, epoch: shotInputEpoch, x: e.clientX, y: e.clientY };
-    }
+    if (!e.isPrimary || e.button !== 0 || !playerCanAim() ||
+        !insideShootButton(e, shootButton.getBoundingClientRect())) return;
+    const press = { id: e.pointerId, type: e.pointerType, epoch: shotInputEpoch, x: e.clientX, y: e.clientY };
+    if (e.pointerType === 'touch' && touchPress?.epoch !== shotInputEpoch) touchPress = press;
+    if (hardwarePointer(e) && hardwarePress?.epoch !== shotInputEpoch) hardwarePress = press;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!touchPress || !matchesPress(touchPress, e) || touchPress.cancelled) return;
+    const rect = shootButton.getBoundingClientRect();
+    if (touchPress.epoch !== shotInputEpoch || missesTap(e, touchPress, rect) ||
+        e.getCoalescedEvents?.().some((p) => missesTap(p, touchPress, rect))) touchPress.cancelled = true;
   });
   shootButton.addEventListener('pointerup', (e) => {
-    if (touchShot?.id !== e.pointerId) return;
-    const tap = touchShot.epoch === shotInputEpoch &&
-      Math.hypot(e.clientX - touchShot.x, e.clientY - touchShot.y) < 18;
-    touchShot = null;
-    if (tap && playerCanAim()) executeShot(game.power);
+    if (touchPress && matchesPress(touchPress, e)) {
+      const press = touchPress;
+      touchPress = null;
+      if (press.cancelled || press.epoch !== shotInputEpoch ||
+          missesTap(e, press, shootButton.getBoundingClientRect())) return;
+      if (playerCanAim()) executeShot(game.power);
+      return;
+    }
+    // Finish the hardware sequence before an app-level or compatibility click can act.
+    if (hardwarePress && hardwarePointer(e) && matchesPress(hardwarePress, e)) {
+      const press = hardwarePress;
+      hardwarePress = null;
+      if (press.epoch === shotInputEpoch && insideShootButton(e, shootButton.getBoundingClientRect()) &&
+          playerCanAim()) executeShot(game.power);
+    }
   });
-  shootButton.addEventListener('pointercancel', () => { touchShot = null; });
+  const abandonPress = (e) => {
+    if (touchPress && matchesPress(touchPress, e)) touchPress = null;
+    if (hardwarePress && e.isTrusted && matchesPress(hardwarePress, e)) hardwarePress = null;
+  };
+  // Ending outside the button is cleanup only, even without pointer capture.
+  window.addEventListener('pointerup', abandonPress);
+  window.addEventListener('pointercancel', abandonPress);
+  shootButton.addEventListener('pointercancel', abandonPress);
+  shootButton.addEventListener('lostpointercapture', abandonPress);
+  window.addEventListener('blur', () => { touchPress = hardwarePress = null; });
   shootButton.addEventListener('click', (e) => {
-    if (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) return;
+    // Only semantic activation belongs here. Touch and hardware already finish on pointerup.
+    if (e.detail !== 0 || e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents ||
+        ((e.pointerType === 'mouse' || e.pointerType === 'pen') && e.pointerId > 0)) return;
     if (playerCanAim()) executeShot(game.power);
   });
 
@@ -2800,13 +2883,21 @@ function bindControls() {
   });
 
   $('btnSoundToggle').addEventListener('click', () => {
-    sfx.enabled = !sfx.enabled;
+    sfx.setEnabled(!sfx.enabled);
     $('soundIcon').className = sfx.enabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark';
   });
 
   // AI Difficulty sync
   const syncAi = (val) => {
     const wasLocal = game.aiLevel === 'pvp';
+    const delegatesToAi = val === 'novice' || val === 'pro' || val === 'master';
+    if (game.mode === 'eightball' && wasLocal && delegatesToAi && game.turn === 2 &&
+        (game.phase === 'aiming' || game.phase === 'ball_in_hand') &&
+        Number.isFinite(game.shotDeadline) && game.shotDeadline > 0) {
+      const now = performance.now();
+      // Settle a due human clock before an AI takeover can mask it.
+      if (now >= game.shotDeadline) updateShotClock(now);
+    }
     game.aiLevel = val;
     cancelShotInput();
     if (val === 'pvp' && aiStroke) {
