@@ -352,6 +352,14 @@ def build_game():
     game = (PREVIOUS / "game.js").read_text()
     # Qingcui-facing north tower: one shallow dark panel behind the existing
     # horizontal bands. The legacy footprint name is retained; no route or door changes.
+    # The surveyed legacy roof shell stays in place. Add the two touching
+    # fascia bands to its first edge only, with no new collision.
+    game = replace_once(game, 'o?7838645:12103063,f)}}return!0}var wet={beds:', """o?7838645:12103063,f)}}
+  if(a===0){
+    const [[ax,az],[bx,bz]]=e.points,dx=bx-ax,dz=bz-az,span=Math.hypot(dx,dz),nx=dz/span,nz=-dx/span,yaw=Math.atan2(-dz,dx);
+    const band=(rise,height,depth,offset,color)=>{const x=(ax+bx)/2+nx*offset,z=(az+bz)/2+nz*offset;n(x,u-i(x,z)+l+rise,z,span-.24,height,depth,color,yaw);};
+    band(-.259,.47,.075,.026,0x293d44);band(-.482,.068,.046,.067,0xb1473a);
+  }return!0}var wet={beds:""")
     game = replace_once(game, "function KHe(e,t,n,r,i){let a=e.points",
         "function KHe(e,t,n,r,i){const aOnly=e.id;let a=e.points")
     game = replace_once(game,
@@ -1370,7 +1378,7 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
     }if(Re())''')
     game = replace_once(game,'return{get active(){return Ge},enter(e,t,n=7){Ge=!0,ae=n,ue=e,de=t;',
                         'return{get active(){return Ge},trip,enter(e,t,n=7){passengerSeat=null;unloadingTrain=null;services?.lift.reset();trip.reset();Ge=!0,ae=n,ue=e,de=t;')
-    game = replace_once(game,'close(){Ge=!1,ye=void 0}', 'close(){Ge=!1,ye=void 0;passengerSeat=null;services?.lift.reset();trip.reset()}')
+    game = replace_once(game,'close(){Ge=!1,ye=void 0}', 'close(){Ge=!1,ye=void 0;entryDefaultExit=false;passengerSeat=null;services?.lift.reset();trip.reset()}')
     game = replace_once(game,'frame(a,o,s,c,l=!1){fe+=c;let u=', '''frame(a,o,s,c,l=!1){fe+=c;
       paintStation(ae,se()[ue]?.name);
       const liftLevel=services?.lift.tick(fe,c,liftAvailable(),pe,me,he);
@@ -2083,7 +2091,7 @@ if(e===`mingzhuPrimaryHallPreview`){Kbt();return}""")
     game=replace_once(game,'__mzBus.step(t,n,o9,s9,hiddenStreet);',
         'if(hiddenStreet){if(__mzQingyuan.race.active)__mzQingyuan.race.reset();if(__mzNanyan.football.state)__mzNanyan.football.reset();}__mzBus.step(t,n,o9,s9,hiddenStreet);')
     game=replace_once(game,'services.consult(pe,__mzGame.showToast);return',
-        'const chosenExit=services.consult(pe,__mzGame.showToast);if(chosenExit){viaLift=false;groundExit=de=chosenExit;}return')
+        'const chosenExit=services.consult(pe,__mzGame.showToast);if(chosenExit){viaLift=false;groundExit=de=chosenExit;entryDefaultExit=false;}return')
     game=replace_once(game,'let preset=__mzGame?.preset;\n  if(d9){',"""let preset=__mzGame?.preset;
   if(__mzBike.riding){
     steerIn=Number(m9.has('KeyA')||m9.has('ArrowLeft'))-Number(m9.has('KeyD')||m9.has('ArrowRight'));
@@ -2497,25 +2505,26 @@ async function hxt(){''')
     if(__mzAtTerminal()){__mzOpenTerminal();return;}
   }
   if(!h9||__mzBusDriver?.use(__mzDispatchPlayer())''')
-    game=replace_once(game,"e&&(H(`place`).value=e===`metroD1`?`metro`:e,O9('rail-exit'))","""e&&__mzLeaveMetro(E9.station.exit??(e==='metroD1'?'metro':e))""")
-    game=replace_once(game,'ue=t,de=se()[t].surface,We()', 'ue=t,viaLift=false,groundExit=de=se()[t].surface,We()')
-    game = replace_once(game,'return{get active(){return Ge},trip,enter(e,t,n=7){',"""let groundExit=null,viaLift=false;
-  return{get active(){return Ge},trip,
+    game=replace_once(game,"if(E9?.active){let e=E9.interact();e&&(H(`place`).value=e===`metroD1`?`metro`:e,O9('rail-exit'));return}","""if(E9?.active){let e=E9.interact();if(e){const station=E9.station;const walkedB=e==='metroB'&&station.line===7&&station.name==='明珠广场'&&!station.viaLift&&E9.usesEntryDefaultExit&&(station.exit==='metro'||station.exit==='metroD1');__mzLeaveMetro(walkedB?e:station.exit??(e==='metroD1'?'metro':e));}return}""")
+    game=replace_once(game,'ue=t,de=se()[t].surface,We()', 'ue=t,viaLift=false,groundExit=de=se()[t].surface,entryDefaultExit=false,We()')
+    game = replace_once(game,'return{get active(){return Ge},trip,enter(e,t,n=7){',"""let groundExit=null,viaLift=false,entryDefaultExit=false;
+  return{get active(){return Ge},get usesEntryDefaultExit(){return entryDefaultExit},trip,
     get station(){return Ge?{line:ae,index:ue,name:se()[ue].name,aboard:!!ye,direction:ye?.direction,exit:groundExit,viaLift}:null;},
     syncTransferSign(){if(Ge&&!ye)paintTransferSign(false);},
     chooseExit(key,lift=false){
       if(!Ge||ye||__mzStations.byKey.get(key)?.name!==se()[ue].name)return false;
-      groundExit=de=key;viaLift=lift;return true;
+      groundExit=de=key;viaLift=lift;entryDefaultExit=false;return true;
     },
     fromLift(lift){
       viaLift=lift;groundExit=de;
+      entryDefaultExit=!lift;
       pe=Ne()?-68:-25.6;he=0;me=Ne()?5:kb;ge=Math.PI/2;ve=_e=0;
     },
     get atLift(){
       if(!groundExit||!Ge||ye||__mzStations.byKey.get(groundExit)?.name!==se()[ue].name)return null;
       return Math.abs(me-(Ne()?5:kb))<.25&&Math.hypot(pe-(Ne()?-68:-25.6),he)<1.65?groundExit:null;
     },
-    enter(e,t,n=7){groundExit=null;viaLift=false;""")
+    enter(e,t,n=7){groundExit=null;viaLift=false;entryDefaultExit=false;""")
     game = replace_once(game,'let{mode:n,status:r,button:i}=E9.frame(v7,_7.aspect,m9,t,p9);',"""let{mode:n,status:r,button:i}=E9.frame(v7,_7.aspect,m9,t,p9);
     if(E9.atLift){
       const door=__mzStations.byKey.get(E9.atLift);

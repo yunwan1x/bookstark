@@ -137,7 +137,17 @@ export function indoorPrints(T) {
     }
     ctx.restore();
   }
-  sheet.onload = () => { for (const row of records.values()) paint(row); texture.needsUpdate = true; };
+  sheet.onload = () => {
+    let changed = false;
+    for (const row of records.values()) {
+      if (((row.style === 'poster' || row.style === 'pack') && row.photo >= 0 &&
+          sheet.complete && sheet.naturalWidth) || !/^#[0-9a-f]{6}$/i.test(row.tint)) {
+        paint(row);
+        changed = true;
+      }
+    }
+    if (changed) texture.needsUpdate = true;
+  };
   shared = {
     material: new T.MeshBasicMaterial({ map: texture, toneMapped: false }),
     uv(style, title, sub, detail, tint, photo = -1) {
