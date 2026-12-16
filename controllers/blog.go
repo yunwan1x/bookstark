@@ -139,13 +139,44 @@ func ListBlogs(c *gin.Context) {
 	if page < 1 {
 		page = 1
 	}
-	blogs, total, err := models.ListBlogsPagedWithLabels(memberID, page, pageSize, keyword, shared, encrypted, c.Query("type"), c.Query("visibility"), c.Query("label"), c.Query("date"), c.Query("pinned"), c.Query("editor_type"), c.Query("has_code"))
+	var labelsOr []string
+	if raw := strings.TrimSpace(c.Query("labels_or")); raw != "" {
+		for _, item := range strings.Split(raw, ",") {
+			if name := strings.TrimSpace(item); name != "" {
+				labelsOr = append(labelsOr, name)
+			}
+		}
+	}
+	blogs, total, err := models.ListBlogsPagedWithLabels(memberID, page, pageSize, keyword, shared, encrypted, c.Query("type"), c.Query("visibility"), c.Query("label"), c.Query("date"), c.Query("pinned"), c.Query("editor_type"), c.Query("has_code"), labelsOr)
 	if err != nil {
 		apiError(c, http.StatusInternalServerError, "获取博客列表失败")
 		return
 	}
 
 	apiListSuccess(c, blogs, total, page, pageSize)
+}
+
+func ListBlogLabelsWithCount(c *gin.Context) {
+	memberID := middleware.GetMemberID(c)
+	blogType := strings.TrimSpace(c.Query("type"))
+	if blogType != "" && blogType != "article" && blogType != "note" {
+		apiError(c, http.StatusBadRequest, "无效类型")
+		return
+	}
+	labels, err := models.ListLabelsByMemberForType(memberID, "blog", blogType)
+	if err != nil {
+		apiError(c, http.StatusInternalServerError, "获取标签列表失败")
+		return
+	}
+	type labelItem struct {
+		Name  string `json:"name"`
+		Count int    `json:"count"`
+	}
+	out := make([]labelItem, 0, len(labels))
+	for _, l := range labels {
+		out = append(out, labelItem{Name: l.LabelName, Count: l.BlogCount})
+	}
+	apiSuccess(c, out)
 }
 
 func CreateBlog(c *gin.Context) {
@@ -309,6 +340,11 @@ func GetBlog(c *gin.Context) {
 		"longitude":         blog.Longitude,
 		"location_accuracy": blog.LocationAccuracy,
 	}
+	labels, _ := models.GetLabelsByResource(blog.BlogID, "blog")
+	if labels == nil {
+		labels = []string{}
+	}
+	result["labels"] = labels
 	if blog.BlogType == "note" {
 		shares, err := models.GetShareStatus("blog", []int64{blog.BlogID})
 		// Do not offer direct autosave if we cannot confirm the note is private.

@@ -52,17 +52,36 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     const articleTitle = '沿着旧铁轨去看海 ' + seed;
     const paragraph = '桥下几条渔船挤在一起，船身漆得很鲜亮，倒影却被水纹揉成一块块碎玻璃。';
     const article = await api('/api/blogs', { blog_type: 'article', blog_title: articleTitle, editor_type: 'markdown',
+      labels: '游记/海边,随笔',
       blog_content: '早班车在小站只停两分钟。我们拎着背包下车，站台上除了两排蓝椅子，还有一只在长椅底下打盹的黄狗。\n\n' +
         '## 站前的早点铺\n\n' + (paragraph + '\n\n').repeat(32) });
+    const otherArticle = await api('/api/blogs', { blog_type: 'article', blog_title: '山谷日志 ' + seed, editor_type: 'markdown',
+      labels: '技术/前端',
+      blog_content: '山谷里的晨雾很快散去，远处是整齐的梯田。' });
     await page.goto(origin + '/world#study');
     await page.click('#studyItems [data-shelf=articles]');
     const lead = page.locator(`[data-article="${article.blog_id}"]`);
+    const otherLead = page.locator(`[data-article="${otherArticle.blog_id}"]`);
     await lead.waitFor();
+    await otherLead.waitFor();
+    // Filter articles by hierarchical parent group "游记" and verify tag pills.
+    await page.locator('.art-rail [data-group="游记"]').click();
+    await page.locator('.bm-active-bar .bm-chip').filter({ hasText: '游记' }).waitFor();
+    await lead.waitFor();
+    assert.equal(await otherLead.count(), 0);
     await shot('articles');
+    await page.locator('.bm-active-bar .bm-chip').first().click();
+    await otherLead.waitFor();
     await page.fill('#desk-articles', seed);
+    await lead.locator('[data-pick-tag="游记/海边"]').click();
     await page.waitForFunction(() => document.querySelectorAll('[data-article]').length === 1);
     await lead.click();
     const reading = page.locator('#reading');
+    await page.locator('#reading .page-tags [data-action="add-tag"]').click();
+    await page.locator('#reading .page-tag-input').fill('精选');
+    await page.locator('#reading .page-tag-input').press('Enter');
+    await page.locator('#reading .page-tag-pill').filter({ hasText: '精选' }).waitFor();
+    assert.ok((await api('/api/blogs/' + article.blog_id)).labels.includes('精选'));
     await action('size').click();
     await reading.evaluate(el => el.scrollTop = (el.scrollHeight - el.clientHeight) * .4);
     await page.waitForFunction(() => document.querySelector('#readPct').textContent.includes('40%'));
@@ -90,7 +109,18 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     assert.ok(updated.blog_content.includes(articleLink));
     await action('pin-note').click();
     await page.waitForSelector('[data-action=pin-note][aria-pressed=true]');
+    // Add tag inline on the right notebook page and filter via left tag popover.
+    await page.locator('.pages .page-tags [data-action="add-tag"]').click();
+    await page.locator('.pages .page-tag-input').fill('灵感/海边');
+    await page.locator('.pages .page-tag-input').press('Enter');
+    await page.locator('.pages .page-tag-pill').filter({ hasText: '灵感/海边' }).waitFor();
+    assert.ok((await api(notesPath)).labels.includes('灵感/海边'));
+    await page.locator('[data-action="note-tags"]').click();
+    await page.locator('.note-popover [data-label="灵感/海边"]').click();
+    await page.locator('.note-tag-chip').filter({ hasText: '灵感/海边' }).waitFor();
+    await page.locator('.entry').filter({ hasText: noteTitle }).waitFor();
     await shot('notebook');
+    await page.locator('.note-tag-chip').click();
 
     await body.evaluate(el => el.setSelectionRange(el.value.indexOf('\n') + 1, el.value.length));
     await action('plan').click();

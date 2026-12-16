@@ -412,6 +412,7 @@ func Setup() *gin.Engine {
 
 		// Blog APIs
 		auth.GET("/api/blogs", controllers.ListBlogs)
+		auth.GET("/api/blog-labels-with-count", controllers.ListBlogLabelsWithCount)
 		auth.POST("/api/blogs", controllers.CreateBlog)
 		auth.GET("/api/blogs/:id", controllers.GetBlog)
 		auth.GET("/api/blogs/:id/content/raw", controllers.GetBlogHTMLRawContent)

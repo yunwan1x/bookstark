@@ -486,7 +486,7 @@ func DeleteBlog(id int64) error {
 	return tx.Commit()
 }
 
-func ListBlogsPagedWithLabels(memberID int64, page, pageSize int, keyword string, shared string, encrypted string, blogType string, visibility string, label string, date string, pinned string, editorType string, hasCode string) ([]BlogWithLabels, int64, error) {
+func ListBlogsPagedWithLabels(memberID int64, page, pageSize int, keyword string, shared string, encrypted string, blogType string, visibility string, label string, date string, pinned string, editorType string, hasCode string, labelsOr ...[]string) ([]BlogWithLabels, int64, error) {
 	where := "WHERE 1=1"
 	args := []interface{}{}
 	if memberID > 0 {
@@ -523,6 +523,19 @@ func ListBlogsPagedWithLabels(memberID int64, page, pageSize int, keyword string
 	if label != "" {
 		where += " AND b.blog_id IN (SELECT lr.resource_id FROM md_label_relation lr JOIN md_label l ON lr.label_id = l.label_id WHERE l.label_name = ? AND lr.relation_type = 'blog')"
 		args = append(args, label)
+	}
+	if len(labelsOr) > 0 && len(labelsOr[0]) > 0 {
+		placeholders := make([]string, 0, len(labelsOr[0]))
+		for _, item := range labelsOr[0] {
+			if strings.TrimSpace(item) == "" {
+				continue
+			}
+			placeholders = append(placeholders, "?")
+			args = append(args, item)
+		}
+		if len(placeholders) > 0 {
+			where += " AND b.blog_id IN (SELECT lr.resource_id FROM md_label_relation lr JOIN md_label l ON lr.label_id = l.label_id WHERE lr.relation_type = 'blog' AND l.label_name IN (" + strings.Join(placeholders, ",") + "))"
+		}
 	}
 	if pinned == "1" {
 		where += " AND COALESCE(b.is_pinned,0) = 1"

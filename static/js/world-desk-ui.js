@@ -212,3 +212,198 @@ export function splitSource(text) {
     const m=/\n\n\[(?:来源|Source)\]\(<([^<>\n]+)>\)$/.exec(text);
     return m ? {content:text.slice(0,m.index),url:m[1]} : {content:text,url:''};
 }
+
+function compareTags(a, b) {
+    return (b.count - a.count) || a.name.localeCompare(b.name, 'zh-CN');
+}
+
+export function buildTagTree(items, query = '') {
+    const q = (query || '').trim().toLowerCase();
+    const byPrefix = new Map();
+    const flat = [];
+    for (const raw of items || []) {
+        const name = typeof raw === 'string' ? raw : raw?.name;
+        if (!name) continue;
+        const count = typeof raw === 'object' && Number.isFinite(raw.count) ? raw.count : 0;
+        const idx = name.indexOf('/');
+        if (idx > 0 && idx < name.length - 1) {
+            const prefix = name.slice(0, idx);
+            let node = byPrefix.get(prefix);
+            if (!node) {
+                node = { prefix, count: 0, children: [] };
+                byPrefix.set(prefix, node);
+            }
+            node.count += count;
+            node.children.push({ name, short: name.slice(idx + 1), count });
+        } else {
+            flat.push({ name, count });
+        }
+    }
+    const parents = [];
+    for (const g of byPrefix.values()) {
+        g.children.sort(compareTags);
+        if (!q || g.prefix.toLowerCase().includes(q)) {
+            parents.push(g);
+        } else {
+            const kids = g.children.filter(c => c.name.toLowerCase().includes(q));
+            if (kids.length) parents.push({ prefix: g.prefix, count: g.count, children: kids });
+        }
+    }
+    parents.sort((a, b) => (b.count - a.count) || a.prefix.localeCompare(b.prefix, 'zh-CN'));
+    const filteredFlat = q ? flat.filter(t => t.name.toLowerCase().includes(q)) : flat;
+    filteredFlat.sort(compareTags);
+    return { parents, flat: filteredFlat };
+}
+
+export function renderTagTree(container, { tags, query = '', collapsed, activeLabel = '', activeParent = '', onSelectLabel, onSelectParent, onToggleGroup }) {
+    const { parents, flat } = buildTagTree(tags, query);
+    const nodes = [];
+    if (parents.length) {
+        nodes.push(el('div', 'rail-sec', tr('分层目录', 'Groups')));
+        for (const g of parents) {
+            const open = !!query.trim() || !collapsed.has(g.prefix);
+            const chev = button('', () => onToggleGroup(g.prefix), 'rail-chev', open ? 'chevron-down' : 'chevron-right');
+            chev.dataset.action = 'toggle-group';
+            chev.setAttribute('aria-expanded', String(open));
+            chev.setAttribute('aria-label', tr('展开或收起 ' + g.prefix, 'Toggle ' + g.prefix));
+            const pbtn = el('button', 'rail-parent' + (activeParent === g.prefix ? ' on' : ''));
+            pbtn.type = 'button';
+            pbtn.dataset.group = g.prefix;
+            pbtn.setAttribute('aria-pressed', String(activeParent === g.prefix));
+            pbtn.append(el('span', 'rail-name', g.prefix), el('span', 'rail-cnt', String(g.count)));
+            pbtn.onclick = () => onSelectParent(g.prefix, g.children.map(c => c.name));
+            nodes.push(group('div', 'rail-parent-row', chev, pbtn));
+            if (open) {
+                for (const c of g.children) {
+                    const cbtn = el('button', 'rail-item child' + (activeLabel === c.name ? ' on' : ''));
+                    cbtn.type = 'button';
+                    cbtn.dataset.label = c.name;
+                    cbtn.setAttribute('aria-pressed', String(activeLabel === c.name));
+                    cbtn.append(icon('tag'), el('span', 'rail-name', c.short), el('span', 'rail-cnt', String(c.count)));
+                    cbtn.onclick = () => onSelectLabel(c.name);
+                    nodes.push(cbtn);
+                }
+            }
+        }
+    }
+    if (flat.length) {
+        nodes.push(el('div', 'rail-sec', parents.length ? tr('独立标签', 'Tags') : tr('全部标签', 'All tags')));
+        for (const t of flat) {
+            const btn = el('button', 'rail-item' + (activeLabel === t.name ? ' on' : ''));
+            btn.type = 'button';
+            btn.dataset.label = t.name;
+            btn.setAttribute('aria-pressed', String(activeLabel === t.name));
+            btn.append(icon('tag'), el('span', 'rail-name', t.name), el('span', 'rail-cnt', String(t.count)));
+            btn.onclick = () => onSelectLabel(t.name);
+            nodes.push(btn);
+        }
+    }
+    if (!nodes.length) {
+        nodes.push(el('p', 'rail-empty', query.trim() ? tr('没有匹配的标签', 'No matching tags') : tr('暂无标签', 'No tags yet')));
+    }
+    container.replaceChildren(...nodes);
+}
+
+export function tagEditor({ labels = [], suggestions = [], onChange, onPick }) {
+    const wrap = el('div', 'page-tags');
+    let current = [...new Set(labels.filter(Boolean))];
+    let busy = false;
+    let adding = false;
+    const listId = 'tag-suggest-' + Math.random().toString(36).slice(2, 8);
+    const datalist = el('datalist');
+    datalist.id = listId;
+    function fillSuggestions() {
+        datalist.replaceChildren(...suggestions.filter(s => !current.includes(s)).map(s => {
+            const opt = el('option');
+            opt.value = s;
+            return opt;
+        }));
+    }
+    async function commit(next) {
+        const cleaned = [...new Set(next.map(s => s.trim()).filter(Boolean))];
+        if (cleaned.length > 50) {
+            notify(tr('最多添加 50 个标签。', 'Up to 50 tags.'));
+            return false;
+        }
+        const prev = current;
+        current = cleaned;
+        busy = true;
+        draw();
+        try {
+            await onChange(current);
+            return true;
+        } catch (err) {
+            current = prev;
+            notify(err?.message || tr('标签保存失败，请重试。', 'Failed to save tags.'));
+            return false;
+        } finally {
+            busy = false;
+            draw();
+        }
+    }
+    function draw() {
+        fillSuggestions();
+        const nodes = [icon('tags')];
+        for (const name of current) {
+            const pill = el('span', 'page-tag-pill');
+            if (onPick) {
+                const pick = el('button', 'page-tag-text', name);
+                pick.type = 'button';
+                pick.onclick = () => onPick(name);
+                pill.append(pick);
+            } else {
+                pill.append(el('span', '', name));
+            }
+            const rm = el('button', 'page-tag-rm');
+            rm.type = 'button';
+            rm.disabled = busy;
+            rm.setAttribute('aria-label', tr('移除标签 ' + name, 'Remove tag ' + name));
+            rm.append(icon('xmark'));
+            rm.onclick = () => commit(current.filter(x => x !== name));
+            pill.append(rm);
+            nodes.push(pill);
+        }
+        if (adding) {
+            const input = el('input', 'page-tag-input');
+            input.type = 'text';
+            input.setAttribute('list', listId);
+            input.maxLength = 80;
+            input.placeholder = tr('输入标签回车…', 'Type tag & Enter…');
+            input.setAttribute('aria-label', tr('新增标签', 'Add tag'));
+            input.disabled = busy;
+            const confirmAdd = async () => {
+                const parts = input.value.split(/[,，]/).map(x => x.trim()).filter(Boolean);
+                adding = false;
+                if (parts.length) await commit([...current, ...parts]);
+                else draw();
+            };
+            input.onkeydown = e => {
+                if (e.key === 'Enter') { e.preventDefault(); confirmAdd(); }
+                else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); adding = false; draw(); }
+            };
+            input.onblur = () => {
+                if (!adding) return;
+                if (input.value.trim()) confirmAdd();
+                else { adding = false; draw(); }
+            };
+            nodes.push(input, datalist);
+            wrap.replaceChildren(...nodes);
+            input.focus();
+            return;
+        }
+        const addBtn = el('button', 'page-tag-add');
+        addBtn.type = 'button';
+        addBtn.dataset.action = 'add-tag';
+        addBtn.disabled = busy;
+        addBtn.append(icon('plus'), el('span', '', tr('添加标签', 'Add tag')));
+        addBtn.onclick = () => { adding = true; draw(); };
+        nodes.push(addBtn);
+        wrap.replaceChildren(...nodes);
+    }
+    draw();
+    return {
+        node: wrap,
+        get: () => current.slice(),
+        setSuggestions(list) { suggestions = list || []; fillSuggestions(); }
+    };
+}

@@ -1,6 +1,7 @@
-import {el, tr, read, save, notify, icon, link} from './world-ui.js';
+import {el, tr, button, read, save, notify, icon, link} from './world-ui.js';
 import {member, opId, action, tool, group, field, heading, search, collection, problem, markdown,
-    sourceButton, sourceSuffix, splitSource, originLink, blogURL, untitled, loading, summary, thumbnails} from './world-desk-ui.js';
+    sourceButton, sourceSuffix, splitSource, originLink, blogURL, untitled, loading, summary, thumbnails,
+    renderTagTree, tagEditor} from './world-desk-ui.js';
 
 const defaultTitle = value => Array.from(value.trim().split('\n')[0]).slice(0,42).join('')||tr('随记','Note');
 const statusText = note => note.error?tr('未保存','Not saved'):note.busy?tr('保存中…','Saving…'):
@@ -9,13 +10,15 @@ const titleFor = note => note.title.trim()||defaultTitle(note.content);
 function fromBlog(row) {
     const {content,url}=splitSource(row.blog_content||'');
     return {id:row.blog_id,key:row.blog_id,title:row.blog_title,version:row.version,
-        pinned:!!row.is_pinned,content,url,suffix:(row.blog_content||'').slice(content.length)};
+        pinned:!!row.is_pinned,labels:Array.isArray(row.labels)?row.labels.slice():[],
+        content,url,suffix:(row.blog_content||'').slice(content.length)};
 }
 
 // In memory only. A failed acknowledgement keeps its operation id so a retry
 // after a lost response cannot insert the same note twice.
 export function createJournal({enter,plan}) {
-    const drafts=new Map(), filters={keyword:''};
+    const drafts=new Map(), filters={keyword:'',label:'',parent:'',parentLabels:[]}, collapsed=new Set();
+    let tagQuery='', allTags=[], refreshTags=null, closePopover=null;
     let selected, current, activeList, refresh, edit, closePage, position=0;
     function update(note) {
         if(current===note)edit?.();
@@ -60,6 +63,11 @@ export function createJournal({enter,plan}) {
                 if(selected===note.key)selected=note.id;
                 note.changed=note.content+note.suffix!==op.blog_content || titleFor(note)!==op.blog_title;
             }
+            if(note.id && note.labelsDirty) {
+                await save('/api/labels/resource/blog/'+note.id,{labels:(note.labels||[]).join(',')},'PUT');
+                note.labelsDirty=false;
+                refreshTags?.();
+            }
             return true;
         } catch(error) {
             if(error.status>=400&&error.status<500)note.pending=null;
@@ -76,7 +84,92 @@ export function createJournal({enter,plan}) {
         const page=el('section','pages');
         const bar=group('div','bar',name,action('new-note',tr('写一笔','New'),()=>create(),'primary','plus'));
         const find=search('notes',tr('搜索标题或标签','Search titles or tags'),filters,()=>{position=0;load()});
-        surface.append(group('aside','index',bar,find,list),page);
+        let popOpen=false;
+        const tagBtnLabel=el('span','',tr('标签','Tags'));
+        const tagBtnChev=icon('chevron-down');
+        const tagBtn=el('button','note-tag-btn');
+        tagBtn.type='button';
+        tagBtn.dataset.action='note-tags';
+        tagBtn.setAttribute('aria-expanded','false');
+        tagBtn.append(icon('tags'),tagBtnLabel,tagBtnChev);
+        const activeChipWrap=el('span','note-tag-active');
+        const tagBar=group('div','note-tag-bar',tagBtn,activeChipWrap);
+
+        const popInput=field('search',tr('筛选标签…','Filter tags…'),tagQuery,'note-tags');
+        const popFind=group('label','rail-find',icon('filter'),popInput);
+        popFind.htmlFor=popInput.id;
+        const popTree=el('div','rail-tree');
+        const popover=group('div','note-popover',popFind,popTree);
+        popover.hidden=true;
+
+        const setPop=open=>{
+            popOpen=!!open;
+            popover.hidden=!popOpen;
+            tagBtn.classList.toggle('on',popOpen || !!filters.label || !!filters.parent);
+            tagBtn.setAttribute('aria-expanded',String(popOpen));
+            tagBtnChev.className='fa-solid fa-'+(popOpen?'chevron-up':'chevron-down');
+            if(popOpen)popInput.focus();
+        };
+        tagBtn.onclick=e=>{ e.stopPropagation(); setPop(!popOpen); };
+        popInput.oninput=()=>{ tagQuery=popInput.value; drawTags(); };
+        closePopover=()=>{ if(popOpen){ setPop(false); return true; } return false; };
+        const onDocClick=e=>{ if(popOpen && !popover.contains(e.target) && !tagBtn.contains(e.target)) setPop(false); };
+        document.addEventListener('click',onDocClick,{signal});
+
+        const indexAside=group('aside','index',bar,find,tagBar,popover,list);
+        surface.append(indexAside,page);
+
+        function pickLabel(name) {
+            if(filters.label===name) filters.label='';
+            else { filters.label=name; filters.parent=''; filters.parentLabels=[]; }
+            setPop(false); syncTagUI(); position=0; load();
+        }
+        function syncTagUI() {
+            const count=allTags.length;
+            tagBtnLabel.textContent=count?tr('标签 ('+count+')','Tags ('+count+')'):tr('标签','Tags');
+            tagBtn.classList.toggle('on',popOpen || !!filters.label || !!filters.parent);
+            if(filters.label || filters.parent) {
+                const chip=el('button','note-tag-chip');
+                chip.type='button';
+                chip.append(el('span','',filters.label||filters.parent),icon('xmark'));
+                chip.onclick=()=>{ filters.label=''; filters.parent=''; filters.parentLabels=[]; syncTagUI(); position=0; load(); };
+                activeChipWrap.replaceChildren(chip);
+            } else {
+                activeChipWrap.replaceChildren();
+            }
+            drawTags();
+        }
+        function drawTags() {
+            renderTagTree(popTree,{
+                tags:allTags, query:tagQuery, collapsed,
+                activeLabel:filters.label, activeParent:filters.parent,
+                onSelectLabel:pickLabel,
+                onSelectParent(prefix,kids) {
+                    if(filters.parent===prefix){ filters.parent=''; filters.parentLabels=[]; }
+                    else { filters.parent=prefix; filters.parentLabels=kids; filters.label=''; }
+                    setPop(false); syncTagUI(); position=0; load();
+                },
+                onToggleGroup(prefix) {
+                    if(collapsed.has(prefix))collapsed.delete(prefix); else collapsed.add(prefix);
+                    drawTags();
+                }
+            });
+        }
+        async function loadTags() {
+            try {
+                const {data}=await read('/api/blog-labels-with-count?type=note',signal);
+                if(signal.aborted)return;
+                allTags=Array.isArray(data)?data:[];
+                if(filters.label && !allTags.some(t=>t.name===filters.label)) allTags=[...allTags,{name:filters.label,count:0}];
+                popInput.placeholder=allTags.length
+                    ? tr('筛选 '+allTags.length+' 个标签…','Filter '+allTags.length+' tags…')
+                    : tr('筛选标签…','Filter tags…');
+                syncTagUI();
+            } catch {
+                if(!signal.aborted)popTree.replaceChildren(button(tr('重试读取标签','Retry tags'),loadTags,'secondary'));
+            }
+        }
+        refreshTags=loadTags;
         let rows=[], request, initialized=false, viewing=false;
         function index() {
             if(signal.aborted)return;
@@ -84,7 +177,16 @@ export function createJournal({enter,plan}) {
             const buttons=[];
             function add(item,entry,open) {
                 const b=action('note',item,open,'entry');
-                b.replaceChildren(group('b','',entry.pinned?icon('thumbtack'):null,item),el('small','',entry.excerpt));
+                const tagRow=entry.labels?.length ? el('div','entry-tags') : null;
+                if(tagRow) {
+                    for(const t of entry.labels.slice(0,3)) {
+                        const tag=el('span','entry-tag','# '+t);
+                        tag.dataset.pickTag=t;
+                        tag.onclick=e=>{ e.preventDefault(); e.stopPropagation(); pickLabel(t); };
+                        tagRow.append(tag);
+                    }
+                }
+                b.replaceChildren(group('b','',entry.pinned?icon('thumbtack'):null,item),el('small','',entry.excerpt),...(tagRow?[tagRow]:[]));
                 b.classList.toggle('current',entry.id===selected);
                 if(entry.images?.length){
                     const thumb=el('img','page-thumb');
@@ -98,7 +200,7 @@ export function createJournal({enter,plan}) {
             }
             for(const draft of drafts.values()) {
                 if(draft.id)existing.add(draft.id);
-                add(titleFor(draft),{id:draft.id||draft.key,pinned:draft.pinned,
+                add(titleFor(draft),{id:draft.id||draft.key,pinned:draft.pinned,labels:draft.labels,
                     excerpt:statusText(draft)+' · '+draft.content.slice(0,72)},()=>writePage(draft));
             }
             for(const row of rows) {
@@ -107,7 +209,7 @@ export function createJournal({enter,plan}) {
                 const images=thumbnails(preview);
                 const rawTitle=row.blog_title||'';
                 const title=rawTitle.startsWith('![')?(images.length?tr('图片笔记','Picture note'):summary(preview)):rawTitle;
-                add(title||untitled,{id:row.blog_id,pinned:row.is_pinned,
+                add(title||untitled,{id:row.blog_id,pinned:row.is_pinned,labels:row.labels,
                     excerpt:summary(preview).slice(0,76)||row.create_time.slice(0,10),images},()=>open(row.blog_id));
             }
             const more=list.querySelector('.more-rows');
@@ -127,7 +229,12 @@ export function createJournal({enter,plan}) {
             openPanel(false);return true;
         };
         const load=collection({node:list,signal,path:'/api/blogs',rowKey:'blog_id',pageSize:16,
-            count:name.querySelector('small'),params:()=>({type:'note',keyword:filters.keyword}),
+            count:name.querySelector('small'),params:()=>{
+                const p={type:'note',keyword:filters.keyword};
+                if(filters.label) p.label=filters.label;
+                else if(filters.parent && filters.parentLabels.length) p.labels_or=filters.parentLabels.join(',');
+                return p;
+            },
             render(data){
                 rows=data;
                 index();
@@ -142,7 +249,7 @@ export function createJournal({enter,plan}) {
         activeList=index;
         refresh=load;
         signal.addEventListener('abort',()=>{
-            request?.abort();edit=refresh=activeList=closePage=null;
+            request?.abort();edit=refresh=activeList=closePage=refreshTags=closePopover=null;
         },{once:true});
         function cancelPending() {
             request?.abort();
@@ -184,7 +291,9 @@ export function createJournal({enter,plan}) {
             }
         }
         function create(clip,detail=true) {
-            const note={id:0,key:opId(),pinned:false,title:Array.from(clip?.title||'').slice(0,50).join(''),content:clip?.text||'',
+            const initLabels=filters.label?[filters.label]:[];
+            const note={id:0,key:opId(),pinned:false,labels:initLabels,labelsDirty:!!initLabels.length,
+                title:Array.from(clip?.title||'').slice(0,50).join(''),content:clip?.text||'',
                 url:clip?.url||'',suffix:sourceSuffix(clip?.url),changed:!!clip};
             writePage(note,detail);
             if(detail)page.querySelector('#paperText').focus();
@@ -242,7 +351,24 @@ export function createJournal({enter,plan}) {
                 body.blur(); openPanel(false);notify(tr('笔记已保存','Note saved'));
             },'primary','check');
             const foot=group('div','paperFoot',count,transfer,done);
-            page.replaceChildren(group('div','binding'),head,title);
+            const tagsBar=tagEditor({
+                labels:note.labels||[],
+                suggestions:allTags.map(t=>t.name),
+                async onChange(next) {
+                    note.labels=next;
+                    if(note.id) {
+                        await save('/api/labels/resource/blog/'+note.id,{labels:next.join(',')},'PUT');
+                        note.labelsDirty=false;
+                        loadTags();
+                        refresh?.();
+                    } else {
+                        note.labelsDirty=true;
+                    }
+                    activeList?.();
+                },
+                onPick:name=>{ openPanel(false); pickLabel(name); }
+            });
+            page.replaceChildren(group('div','binding'),head,title,tagsBar.node);
             const source=sourceButton(note.url,enter);
             if(source)page.append(source);
             page.append(error,body,preview,foot);
@@ -287,7 +413,9 @@ export function createJournal({enter,plan}) {
         }
         if(detail.id)selected=Number(detail.id);
         if(detail.clip){initialized=true;create(detail.clip)}
+        syncTagUI();
+        loadTags();
         load();
     }
-    return {show,escape:()=>closePage?.(),dirty:()=>Array.from(drafts.values()).some(d=>d.changed||d.busy)};
+    return {show,escape:()=>closePopover?.()||closePage?.(),dirty:()=>Array.from(drafts.values()).some(d=>d.changed||d.busy)};
 }
