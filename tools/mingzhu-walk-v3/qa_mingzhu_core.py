@@ -39,6 +39,26 @@ window.qaCore={
     }finally{v7.render=original;}
     return this.state();
   },
+  async followD1(){
+    const {oufengApproach}=await import('./district.js');
+    let metres=0,stuck=0;
+    const labels=new Set();
+    for(let i=0;i<3300;i++){
+      const state=this.state(),{x,z}=state;
+      if(state.saved.includes('d1-oufeng'))return {finish:state,metres,labels:[...labels]};
+      if(!m9.has('KeyW')||d9||Math.abs(a9)>.65||E9?.active||v9?.active)throw Error('not walking the existing D1 ground route');
+      const turn=oufengApproach(x,z);
+      if(turn)labels.add(turn[2]);
+      const [u,v]=turn??e9.oufengDTower;
+      __mzCamYaw=__mzWalkYaw=Math.atan2(u-x,v-z);
+      this.step(.075);
+      const moved=Math.hypot(o9-x,s9-z);
+      metres+=moved;
+      stuck=moved<.015?stuck+1:0;
+      if(stuck>=12)break;
+    }
+    throw Error('D1 walk did not reach the D tower: '+JSON.stringify(this.state()));
+  },
   targets(){
     const curbSouth=r0(-202.62,10.2),curbNorth=r0(-203.32,-12.5);
     const diag=[];
@@ -200,7 +220,55 @@ def ground(p,out,pics=True):
     return {'targets':targets,'start':start,'walk':trace,'finish':finish}
 
 
-def run(root,out,browser,pics):
+def d1_handoff(p,out,pics):
+    start=go(p,'mingzhuD1Guide')
+    assert start['key']=='mingzhuD1Guide' and not start['station'] and not start['saved'],start
+    p.evaluate("document.querySelector('#journalBtn').click()")
+    p.locator('#journal-tabs [data-tab=walks]').click(timeout=12000)
+    p.locator('.journal-card').filter(has_text='从 D1 走到欧风街').get_by_role('button',name='开始步行').click(timeout=12000)
+    initial=step(p,.3)
+    assert initial['route']=='沿站口向西' and initial['routeDistance']=='下一提示点 6 m',initial
+    distance_box=p.locator('#walk-distance').evaluate("""node=>{
+      const rect=node.getBoundingClientRect(),r=document.createRange();
+      r.selectNodeContents(node);
+      const text=Array.from(r.getClientRects());
+      return {viewport:[innerWidth,innerHeight],inView:rect.width>0&&rect.height>0&&
+        rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight,
+        textFits:text.length>0&&text.every(t=>t.left>=rect.left-.5&&t.right<=rect.right+.5)};
+    }""")
+    assert distance_box['inView'] and distance_box['textFits'],distance_box
+    if pics:
+        pic(p,out,'d1-waypoint-distance')
+    p.keyboard.down('w')
+    try:
+        walked=p.evaluate('qaCore.followD1()')
+    finally:
+        p.keyboard.up('w')
+    finish=walked['finish']
+    assert 420<walked['metres']<440 and finish['saved']==['d1-oufeng'] and not finish['route'],walked
+    assert '观察来车，过北海路' in walked['labels'] and finish['key']==start['key'],walked
+    toast=p.locator('#game-toast')
+    message=toast.inner_text()
+    assert '步行完成' in message and '欧风北街西口等候区' in message and '从手记开启「欧风街西口走到正大一号门」' in message,message
+    # A resize during the temporary toast can clear the frozen QA canvas.
+    # Test the narrow layout from a separate, fixed-width start.
+    p.wait_for_timeout(270)
+    box=toast.evaluate("""node=>{
+      const box=node.getBoundingClientRect(),r=document.createRange();
+      r.selectNodeContents(node);
+      const text=Array.from(r.getClientRects());
+      return {viewport:[innerWidth,innerHeight],visible:!node.hidden&&box.width>0&&box.height>0,
+        box:[box.left,box.top,box.right,box.bottom],opacity:getComputedStyle(node).opacity,
+        textFits:box.left>=0&&box.right<=innerWidth&&box.top>=0&&box.bottom<=innerHeight&&
+          text.length>0&&text.every(rect=>rect.left>=box.left-.5&&rect.right<=box.right+.5)};
+    }""")
+    assert box['visible'] and box['textFits'] and toast.inner_text()==message,box
+    if pics:
+        pic(p,out,'d1-to-euro-handoff')
+    return {'start':start,'initial':initial,'distanceBox':distance_box,'walk':walked,'handoff':message,'toastBox':box}
+
+
+def run(root,out,browser,pics,d1_only=False,d1_width=1024):
     out.mkdir()
     handler=functools.partial(Local,directory=str(root.resolve()))
     srv=ThreadingHTTPServer(('127.0.0.1',0),handler)
@@ -212,7 +280,8 @@ def run(root,out,browser,pics):
             chromium=pw.chromium.launch(executable_path=browser,headless=True,args=[
               '--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-accelerated-2d-canvas'])
             try:
-                p=chromium.new_page(viewport={'width':1024,'height':640},service_workers='block')
+                view={'width':390,'height':844} if d1_only and d1_width==390 else {'width':1024,'height':640}
+                p=chromium.new_page(viewport=view,service_workers='block')
                 p.set_default_timeout(80000)
                 p.on('pageerror',lambda error:errors.append(str(error)))
                 p.route('**/*',lambda route:route.continue_() if route.request.url.startswith((base+'/','blob:','data:')) else route.abort())
@@ -221,7 +290,7 @@ def run(root,out,browser,pics):
                 p.wait_for_selector('#loading-screen.done',state='attached',timeout=160000)
                 p.evaluate('qaCore.stop()')
                 res={'browser':chromium.version,'errors':errors}
-                actions=(
+                actions=(('D1',lambda:d1_handoff(p,out,pics)),) if d1_only else (
                     ('B',lambda:hall(p,out,pics=pics)),
                     ('C',lambda:hall(p,out,explicit=True,pics=pics)),
                     ('ground',lambda:ground(p,out,pics=pics)),
@@ -237,7 +306,7 @@ def run(root,out,browser,pics):
                             p.screenshot(path=out/('diagnostic-'+name+'.png'))
                 with (out/'route-check.json').open('x',encoding='utf8') as f:
                     json.dump(res,f,ensure_ascii=False,indent=2)
-                return int(bool(errors or any('error' in res[k] for k in ('B','C','ground'))))
+                return int(bool(errors or any('error' in res[k] for k,_ in actions)))
             finally:
                 chromium.close()
     finally:
@@ -251,5 +320,7 @@ if __name__=='__main__':
     cli.add_argument('output',type=Path)
     cli.add_argument('--browser')
     cli.add_argument('--no-screenshots',action='store_true')
+    cli.add_argument('--d1-handoff',action='store_true',help='verify the existing D1 walk and its optional west-curb handoff')
+    cli.add_argument('--d1-width',type=int,choices=(390,1024),default=1024,help='fixed viewport width for the D1 replay')
     args=cli.parse_args()
-    raise SystemExit(run(args.release,args.output,args.browser,not args.no_screenshots))
+    raise SystemExit(run(args.release,args.output,args.browser,not args.no_screenshots,args.d1_handoff,args.d1_width))

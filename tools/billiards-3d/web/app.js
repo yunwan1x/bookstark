@@ -182,6 +182,7 @@ const game = {
 
   // Shot tracking for rule adjudication
   shotFirstHit: null,
+  shotRailAfterContact: false,
   shotPotted: [],
   undoStack: [],
 };
@@ -1027,6 +1028,7 @@ function setupRack() {
   game.turn = 1;
   resetShotClock();
   game.shotFirstHit = null;
+  game.shotRailAfterContact = false;
   game.shotPotted = [];
   game.snkBlackDecider = false;
 
@@ -1276,7 +1278,26 @@ function objectGuideEnd(ball, cue, ux, uz) {
   return limit;
 }
 
-function computeAimPrediction(angle) {
+const SWERVE_MIN = 0.001;
+
+function cuePowerFraction(powerPct) {
+  return Math.max(0.04, Math.min(1, powerPct / 100));
+}
+
+function cueLaunchSpeed(mode, p01) {
+  const maxSpeed = mode === 'snooker' ? 7.8 : 7.2;
+  return 0.55 + Math.pow(p01, 1.12) * maxSpeed;
+}
+
+function cueSwerve(dx, dz, spinX, speed, elevation) {
+  const elevFactor = Math.min(1, Math.max(0, (elevation - 3) / 22));
+  return {
+    x: -dz * spinX * elevFactor * speed * 0.55,
+    z:  dx * spinX * elevFactor * speed * 0.55,
+  };
+}
+
+function computeAimPrediction(angle, elevation) {
   const cue = getCueBall();
   if (!cue || cue.pocketed) return null;
 
@@ -1314,6 +1335,19 @@ function computeAimPrediction(angle) {
   if (Math.abs(dz) > 1e-5) {
     const tz = ((dz > 0 ? hh : -hh) - cue.z) / dz;
     if (tz > 0) wallT = Math.min(wallT, tz);
+  }
+
+  if (game.spinX) {
+    const effective = elevation ?? cueClearance(game, cue, angle, game.spinX, game.spinY, game.elevDeg).elevation;
+    const speed = cueLaunchSpeed(game.mode, cuePowerFraction(game.power));
+    const bend = cueSwerve(dx, dz, game.spinX, speed, effective);
+    if (Math.abs(bend.x) > SWERVE_MIN || Math.abs(bend.z) > SWERVE_MIN) {
+      // A straight ray cannot promise a contact or pot on a bending shot.
+      // Still show the initial cue direction, without drawing a fake curve.
+      const length = Math.min(0.23, bestT, wallT);
+      return { cue, gx: cue.x + dx * length, gz: cue.z + dz * length,
+        hitBall: null, targetPocket: null, initialOnly: true };
+    }
   }
 
   if (hitBall && bestT < wallT) {
@@ -1379,15 +1413,17 @@ function updateGuides3D(now) {
 
   if (!show) return;
 
-  const pred = computeAimPrediction(game.aimAngle);
+  const pred = computeAimPrediction(game.aimAngle, clearance.elevation);
   if (!pred) return;
 
   const yLine = R * 0.48;
   placeGuideLine(aimLineMesh, cue.x, cue.z, pred.gx, pred.gz, yLine, 0.007);
 
+  ghostBallMesh.visible = !pred.initialOnly;
   ghostBallMesh.scale.setScalar(R);
   ghostBallMesh.position.set(pred.gx, R, pred.gz);
 
+  ghostRingMesh.visible = !pred.initialOnly;
   ghostRingMesh.scale.setScalar(R);
   ghostRingMesh.position.set(pred.gx, 0.003, pred.gz);
 
@@ -1460,6 +1496,7 @@ function undoLastShot() {
   game.p8Frames = [...snap.p8Frames];
   game.p8Groups = [...snap.p8Groups];
   game.isBreakShot = snap.isBreakShot;
+  game.shotRailAfterContact = false;
   game.phase = 'aiming';
   resetShotClock();
 
@@ -1491,9 +1528,8 @@ function executeShot(powerPct = game.power, angle = game.aimAngle, spinX = game.
   if (playerShot) saveUndoSnapshot();
   cancelShotInput();
 
-  const p01 = Math.max(0.04, Math.min(1, powerPct / 100));
-  const maxSpeed = game.mode === 'snooker' ? 7.8 : 7.2;
-  const speed = 0.55 + Math.pow(p01, 1.12) * maxSpeed;
+  const p01 = cuePowerFraction(powerPct);
+  const speed = cueLaunchSpeed(game.mode, p01);
 
   const dx = Math.cos(angle);
   const dz = Math.sin(angle);
@@ -1509,11 +1545,12 @@ function executeShot(powerPct = game.power, angle = game.aimAngle, spinX = game.
 
   // Masse / Swerve impulse when cue is elevated
   const safeElevation = cueClearance(game, cue, angle, spinX, spinY, elevDeg).elevation;
-  const elevFactor = Math.min(1, Math.max(0, (safeElevation - 3) / 22));
-  cue.swerveX = -dz * spinX * elevFactor * speed * 0.55;
-  cue.swerveZ =  dx * spinX * elevFactor * speed * 0.55;
+  const bend = cueSwerve(dx, dz, spinX, speed, safeElevation);
+  cue.swerveX = bend.x;
+  cue.swerveZ = bend.z;
 
   game.shotFirstHit = null;
+  game.shotRailAfterContact = false;
   game.shotPotted = [];
   game.pullBack = 0;
   game.phase = 'moving';
@@ -1600,7 +1637,15 @@ function sweepPocketJaw(x, z, dx, dz, endX, endZ, radius) {
   return { time: 1, nx: endX / distance, nz: toZ / distance, separation: radius - distance };
 }
 
-function applyPocketJawHit(ball, fromX, fromZ, contact, nx, nz, h) {
+// Location along the flat cushion at the start of the same recorded hit.
+// This interpolation is for foul adjudication only; bounce/position stay unchanged.
+function railTouchAlong(fromNormal, toNormal, fromAlong, toAlong, edge) {
+  if (toNormal === fromNormal) return toAlong;
+  const time = Math.max(0, Math.min(1, (edge - fromNormal) / (toNormal - fromNormal)));
+  return fromAlong + time * (toAlong - fromAlong);
+}
+
+function applyPocketJawHit(ball, fromX, fromZ, contact, nx, nz, h, noteRail) {
   const { time, separation } = contact;
   if (separation > 0) {
     ball.x += nx * separation;
@@ -1611,7 +1656,7 @@ function applyPocketJawHit(ball, fromX, fromZ, contact, nx, nz, h) {
   }
   const inward = ball.vx * nx + ball.vz * nz;
   if (inward < 0) {
-    sfx.cushionHit(-inward);
+    noteRail(ball, -inward);
     // Same normal bounce, rolling exchange and side-spin loss as a cushion.
     ball.vx -= 1.80 * inward * nx;
     ball.vz -= 1.80 * inward * nz;
@@ -1627,7 +1672,7 @@ function applyPocketJawHit(ball, fromX, fromZ, contact, nx, nz, h) {
   }
 }
 
-function hitMiddlePocketJaw(ball, fromX, fromZ, radius, halfMouth, cushionZ, h) {
+function hitMiddlePocketJaw(ball, fromX, fromZ, radius, halfMouth, cushionZ, h, noteRail) {
   const absX = Math.abs(ball.x), absZ = Math.abs(ball.z);
   const fromAbsX = Math.abs(fromX), fromAbsZ = Math.abs(fromZ);
   if (Math.max(absZ, fromAbsZ) < cushionZ - radius ||
@@ -1640,10 +1685,10 @@ function hitMiddlePocketJaw(ball, fromX, fromZ, radius, halfMouth, cushionZ, h) 
   const x = fromX * half - halfMouth, z = fromZ * side - cushionZ;
   const dx = (ball.x - fromX) * half, dz = (ball.z - fromZ) * side;
   const contact = sweepPocketJaw(x, z, dx, dz, ball.x * half - halfMouth, ball.z * side - cushionZ, radius);
-  if (contact) applyPocketJawHit(ball, fromX, fromZ, contact, contact.nx * half, contact.nz * side, h);
+  if (contact) applyPocketJawHit(ball, fromX, fromZ, contact, contact.nx * half, contact.nz * side, h, noteRail);
 }
 
-function hitCornerPocketJaws(ball, fromX, fromZ, radius, cushionX, cushionZ, tipX, tipZ, h) {
+function hitCornerPocketJaws(ball, fromX, fromZ, radius, cushionX, cushionZ, tipX, tipZ, h, noteRail) {
   if (Math.max(Math.abs(ball.x), Math.abs(fromX)) < tipX - radius ||
       Math.max(Math.abs(ball.z), Math.abs(fromZ)) < tipZ - radius) return;
   const sx = Math.sign(ball.x), sz = Math.sign(ball.z);
@@ -1656,9 +1701,9 @@ function hitCornerPocketJaws(ball, fromX, fromZ, radius, cushionX, cushionZ, tip
   const long = sweepPocketJaw(tipX - x, z - cushionZ, -dx, dz, tipX - endX, endZ - cushionZ, radius);
   const short = sweepPocketJaw(tipZ - z, x - cushionX, -dz, dx, tipZ - endZ, endX - cushionX, radius);
   if (long && (!short || long.time <= short.time)) {
-    applyPocketJawHit(ball, fromX, fromZ, long, -sx * long.nx, sz * long.nz, h);
+    applyPocketJawHit(ball, fromX, fromZ, long, -sx * long.nx, sz * long.nz, h, noteRail);
   } else if (short) {
-    applyPocketJawHit(ball, fromX, fromZ, short, sx * short.nz, -sz * short.nx, h);
+    applyPocketJawHit(ball, fromX, fromZ, short, sx * short.nz, -sz * short.nx, h, noteRail);
   }
 }
 
@@ -1675,14 +1720,24 @@ function stepPhysics(dt) {
   const recess = cornerPocketRecess(game.pocketR);
   const tipX = cushionX - recess, tipZ = cushionZ - recess;
   const pocketCaptureR = game.pocketR * 0.96;
+  const rule8 = game.mode === 'eightball' && !game.isBreakShot;
+  const cueRailPoints = [];
+  const noteRail = (ball, speed, x = ball.x, z = ball.z) => {
+    if (rule8) {
+      if (game.shotFirstHit) game.shotRailAfterContact = true;
+      else if (ball.kind === 'cue') cueRailPoints.push(x, z);
+    }
+    sfx.cushionHit(speed);
+  };
 
   for (let s = 0; s < subSteps; s++) {
+    cueRailPoints.length = 0;
     // 1. Integrate linear, spin & swerve motion
     for (const b of game.balls) {
       if (b.pocketed) continue;
 
       // Apply decaying masse swerve
-      if (Math.abs(b.swerveX) > 0.001 || Math.abs(b.swerveZ) > 0.001) {
+      if (Math.abs(b.swerveX) > SWERVE_MIN || Math.abs(b.swerveZ) > SWERVE_MIN) {
         b.vx += b.swerveX * h * 1.8;
         b.vz += b.swerveZ * h * 1.8;
         b.swerveX *= Math.exp(-3.2 * h);
@@ -1726,8 +1781,8 @@ function stepPhysics(dt) {
       }
       b.wy *= Math.exp(-1.2 * h);
 
-      hitMiddlePocketJaw(b, fromX, fromZ, R, halfMouth, cushionZ, h);
-      hitCornerPocketJaws(b, fromX, fromZ, R, cushionX, cushionZ, tipX, tipZ, h);
+      hitMiddlePocketJaw(b, fromX, fromZ, R, halfMouth, cushionZ, h, noteRail);
+      hitCornerPocketJaws(b, fromX, fromZ, R, cushionX, cushionZ, tipX, tipZ, h, noteRail);
 
       // The capture disk overlaps the bed. Do not pull a ball off the cloth
       // until its center crosses a cushion line on the side of this pocket.
@@ -1760,9 +1815,11 @@ function stepPhysics(dt) {
         const side = Math.sign(b.x);
         const inCornerMouth = Math.abs(b.z) > tipZ && Math.abs(b.x) < cushionX;
         if (!inCornerMouth && !headingIntoPocket(b, 'x', side, pocketCaptureR, halfMouth, tipZ)) {
-          b.x = side * hw;
+          const edge = side * hw;
+          const along = railTouchAlong(fromX, b.x, fromZ, b.z, edge);
+          b.x = edge;
           if (b.vx * side > 0) {
-            sfx.cushionHit(Math.abs(b.vx));
+            noteRail(b, Math.abs(b.vx), edge, along);
             b.vz += side * b.wy * 0.14;
             b.vx *= -0.80;
             b.wx = b.vx * 0.5;
@@ -1778,9 +1835,11 @@ function stepPhysics(dt) {
         const inMiddleMouth = Math.abs(b.x) < halfMouth && Math.abs(b.z) < cushionZ;
         const inCornerMouth = Math.abs(b.x) > tipX && Math.abs(b.z) < cushionZ;
         if (!inMiddleMouth && !inCornerMouth && !headingIntoPocket(b, 'z', side, pocketCaptureR, halfMouth, tipX)) {
-          b.z = side * hh;
+          const edge = side * hh;
+          const along = railTouchAlong(fromZ, b.z, fromX, b.x, edge);
+          b.z = edge;
           if (b.vz * side > 0) {
-            sfx.cushionHit(Math.abs(b.vz));
+            noteRail(b, Math.abs(b.vz), along, edge);
             b.vx -= side * b.wy * 0.14;
             b.vz *= -0.80;
             b.wz = b.vz * 0.5;
@@ -1818,6 +1877,21 @@ function stepPhysics(dt) {
           if (relNormal > 0) {
             if (!game.shotFirstHit && (a.kind === 'cue' || b.kind === 'cue')) {
               game.shotFirstHit = a.kind === 'cue' ? b : a;
+              if (cueRailPoints.length) {
+                // The cushion pass runs before the ball-pair pass. Give the
+                // first ball precedence only if it was also at the cue's
+                // same-substep rail point (small geometric tolerance).
+                const hit = game.shotFirstHit;
+                const correction = hit === a ? overlap : -overlap;
+                const ox = hit.x + nx * correction, oz = hit.z + nz * correction;
+                const simultaneousR2 = (minDist + 0.00025) ** 2;
+                for (let j = 0; j < cueRailPoints.length; j += 2) {
+                  if ((ox - cueRailPoints[j]) ** 2 + (oz - cueRailPoints[j + 1]) ** 2 <= simultaneousR2) {
+                    game.shotRailAfterContact = true;
+                    break;
+                  }
+                }
+              }
             }
             sfx.ballClick(relNormal);
             const imp = relNormal * 0.96;
@@ -1915,13 +1989,17 @@ function adjudicateTurnEnd() {
 
   if (game.mode === 'snooker') {
     const redsBefore = game.balls.some((b) => b.kind === 'red' && (!b.pocketed || objectPotted.includes(b)));
+    const anyColorOn = !game.snkOnRed && (redsBefore || game.snkColorSeqIdx === 0);
+    // Without a nomination control, the first color actually struck is the
+    // player's choice. A different color does not become legal on the way in.
+    const chosenColor = anyColorOn && game.shotFirstHit?.kind === 'color' ? game.shotFirstHit : null;
     let foulPts = 0;
     let foulReason = '';
 
     const expectedLegal = (b) => {
       if (!b) return false;
-      if (redsBefore) return game.snkOnRed ? b.kind === 'red' : b.kind === 'color';
-      if (!game.snkOnRed && game.snkColorSeqIdx === 0) return b.kind === 'color';
+      if (anyColorOn) return b.kind === 'color';
+      if (redsBefore) return b.kind === 'red';
       const tc = SNOOKER_COLORS[Math.min(5, game.snkColorSeqIdx)];
       return b.kind === 'color' && b.colorKey === tc.key;
     };
@@ -1941,8 +2019,9 @@ function adjudicateTurnEnd() {
 
     // Check if wrong balls were potted
     for (const pb of objectPotted) {
-      if (!expectedLegal(pb)) {
-        foulPts = Math.max(foulPts, pb.points || 4);
+      if (!expectedLegal(pb) || (chosenColor && pb !== chosenColor)) {
+        const chosenPenalty = chosenColor ? Math.max(4, chosenColor.points) : 0;
+        foulPts = Math.max(foulPts, pb.points || 4, chosenPenalty);
         foulReason = `${pb.name}违例落袋`;
       }
     }
@@ -2037,6 +2116,8 @@ function adjudicateTurnEnd() {
     } else if (!game.isBreakShot &&
       (target ? game.shotFirstHit.kind !== target : game.shotFirstHit.kind === 'eight')) {
       foulReason = '首球误击非目标球';
+    } else if (!game.isBreakShot && objectPotted.length === 0 && !game.shotRailAfterContact) {
+      foulReason = '未进球且首碰后未碰库';
     }
 
     if (eightPotted) {
@@ -3337,7 +3418,7 @@ function animate(now) {
   updateAiStroke(now);
   const visualState = [
     game.mode, game.camMode, game.phase, game.turn, game.aiLevel, game.aimAngle,
-    game.camPitchOffset, game.spinX, game.spinY, game.elevDeg, game.pullBack,
+    game.camPitchOffset, game.spinX, game.spinY, game.elevDeg, game.power, game.pullBack,
   ].join('|');
   const cameraSettling = camera.position.distanceToSquared(camDesired) > 0.000001;
   if (aiStroke || renderPending || renderer.shadowMap.needsUpdate || cameraSettling || visualState !== lastVisualState) {

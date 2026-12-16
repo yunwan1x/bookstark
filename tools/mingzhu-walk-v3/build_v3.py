@@ -2179,6 +2179,20 @@ if(e===`mingzhuPrimaryHallPreview`){Kbt();return}""")
       const [x,z]=qz(141,-198);
       if(!__mzAtlas.waterAt(x,z)&&__mzLandingClear(x,z)){o9=x;s9=z;}
     }""" + anchor)
+    # The explicit street-entrance choice starts just outside the original Gate 1
+    # interaction range, still on the same walkable plaza. Keep the atlas, route,
+    # vehicle and other arrival modes on their old anchors.
+    game = replace_once(game, anchor, """if(e==='mallGateOne'&&arrivalReason===void 0&&h9&&!d9&&!f9&&Math.abs(a9)<.1){
+      const gate=Hbt[0],[side,depth]=gate.local(o9,s9);
+      if(gate.number===1&&Math.abs(side)<.01&&Math.abs(depth-14.59)<.01&&Math.abs(__mzWrap(c9-gate.yaw-Math.PI))<.02){
+        const clear=[8.6,8.25,7.9,7.55,7.2].every(n=>[-.3,0,.3].every(w=>{
+          const [atX,atZ]=gate.at(n),x=atX+Math.cos(gate.yaw)*w,z=atZ-Math.sin(gate.yaw)*w;
+          const surface=__mzTerrain(x,z,0).cost;
+          return (surface===2||surface===10)&&!__mzAtlas.waterAt(x,z)&&__mzLandingClear(x,z);
+        }));
+        if(clear)[o9,s9]=gate.at(8.6);
+      }
+    }""" + anchor)
     # Keep the guide/map/vehicle anchor; only place walkers on the existing east sidewalk.
     game = replace_once(game, anchor, """if(e==='qingcuiPaint'&&t===nVe&&h9&&!d9&&o9===t[0]&&s9===t[1]){
       const x=510.9,z=-697.25;

@@ -54,7 +54,7 @@ export const WALKS = [
   ] },
   { id:'d1-oufeng',name:'从 D1 走到欧风街',radius:3.5,stops:[
     ['mingzhuD1Guide','明珠广场站 D1 导览'],['oufengDTower','欧风街 · D 区红顶圆塔'],
-  ] },
+  ],finishHint:'接着去正大：到欧风北街西口等候区，再从手记开启「欧风街西口走到正大一号门」。' },
   oufengZhengdaDoorWalk,
   oufengZhengdaCrossing,
   zhengdaFrontWalk,

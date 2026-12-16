@@ -292,8 +292,11 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
     const distance = Math.hypot(dx, dz);
     walkTitle.textContent = via?.[2] ?? (target ? target[1] : track.site.name);
     const photoHere=target?.[2]==='photo'&&accessible&&distance<(track.route.radius??11);
-    walkDistance.textContent = (track.route ? `${track.index + 1}/${track.route.stops.length} · ` : '') +
-      (photoHere?'P 拍照 · Enter 快门':`${Math.round(distance)} m`);
+    // On the long D1 leg, the arrow often points to a turn, not the actual checkpoint.
+    walkDistance.textContent = leg==='d1-oufeng'
+      ? `${via?'下一提示点':'终点直线'} ${Math.round(distance)} m`
+      : (track.route ? `${track.index + 1}/${track.route.stops.length} · ` : '') +
+        (photoHere?'P 拍照 · Enter 快门':`${Math.round(distance)} m`);
     const direction = Math.atan2(dx, dz) - camYaw;
     walkArrow.style.transform = `rotate(${(-direction * 180 / Math.PI).toFixed(0)}deg)`;
     halo.position.set(gx, ground(gx, gz) + elevation + .17, gz);
