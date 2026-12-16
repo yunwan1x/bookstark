@@ -113,8 +113,8 @@ func QueryBookmarks(q BookmarkQuery) (*BookmarkQueryResult, error) {
 		args = append(args, kw, kw, kw)
 	}
 	if q.Site != "" {
-		where = append(where, "(b.url LIKE ? OR b.url LIKE ?)")
-		args = append(args, "https://"+q.Site+"/%", "http://"+q.Site+"/%")
+		where = append(where, "(b.url = ? OR b.url = ? OR b.url LIKE ? OR b.url LIKE ?)")
+		args = append(args, "https://"+q.Site, "http://"+q.Site, "https://"+q.Site+"/%", "http://"+q.Site+"/%")
 	}
 	if len(q.Labels) > 0 {
 		for _, label := range q.Labels {
@@ -885,8 +885,8 @@ func QueryBookmarkIDsByFilter(q BookmarkQuery) ([]int64, error) {
 		args = append(args, kw, kw, kw)
 	}
 	if q.Site != "" {
-		where = append(where, "(b.url LIKE ? OR b.url LIKE ?)")
-		args = append(args, "https://"+q.Site+"/%", "http://"+q.Site+"/%")
+		where = append(where, "(b.url = ? OR b.url = ? OR b.url LIKE ? OR b.url LIKE ?)")
+		args = append(args, "https://"+q.Site, "http://"+q.Site, "https://"+q.Site+"/%", "http://"+q.Site+"/%")
 	}
 	if len(q.Labels) > 0 {
 		for _, label := range q.Labels {

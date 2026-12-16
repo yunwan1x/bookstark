@@ -131,21 +131,101 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     assert.notEqual(copy.blog_id, note.blog_id);
     assert.ok((await api('/api/blogs/' + copy.blog_id)).blog_content.startsWith('保留我的草稿'));
 
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Desktop bookmarks: favicon + fallback, description, left tag tree, and click-icon site filter.
+    await page.route(origin + '/api/favicon*', route => {
+      const target = new URL(route.request().url()).searchParams.get('url') || '';
+      if (target.includes('alpha.invalid')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#105e52"/><circle cx="12" cy="12" r="5" fill="#efc476"/></svg>',
+        });
+      }
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await api('/api/bookmarks', {
+      title: 'Alpha 首页 ' + seed,
+      url: 'https://alpha.invalid',
+      description: '验证根域名点击图标搜整站与真实图标显示。',
+      favicon: 'https://alpha.invalid/favicon.svg',
+      labels: '开发/前端',
+      is_public: false,
+    });
+    await api('/api/bookmarks', {
+      title: 'Alpha 文档 ' + seed,
+      url: 'https://alpha.invalid/docs/' + seed,
+      description: '同一个站点的子页面，用于验证整站筛选。',
+      favicon: 'https://alpha.invalid/favicon.svg',
+      labels: '开发/Go',
+      is_public: false,
+    });
+    await api('/api/bookmarks', {
+      title: 'Beta 笔记 ' + seed,
+      url: 'https://beta.invalid/item/' + seed,
+      description: '',
+      favicon: 'https://beta.invalid/missing.ico',
+      labels: '独立标签',
+      is_public: false,
+    });
+
     await jump('bookmarks');
+    const alphaRoot = page.locator('.mark').filter({ hasText: 'Alpha 首页 ' + seed });
+    const alphaDocs = page.locator('.mark').filter({ hasText: 'Alpha 文档 ' + seed });
+    const betaRow = page.locator('.mark').filter({ hasText: 'Beta 笔记 ' + seed });
+    await alphaRoot.waitFor();
+    await alphaRoot.locator('.stamp.has-icon').waitFor();
+    assert.match(await alphaRoot.locator('.desc-2').textContent(), /真实图标显示/);
+    assert.equal(await alphaRoot.locator('.host-tag').textContent(), 'alpha.invalid');
+    assert.equal(await betaRow.locator('.host-fallback').textContent(), 'beta.invalid');
+    // Failed favicon gracefully keeps letter stamp without has-icon.
+    await page.waitForFunction((text) => {
+      const row = Array.from(document.querySelectorAll('.mark')).find(el => el.textContent.includes(text));
+      return row && !row.querySelector('.stamp').classList.contains('has-icon') && !row.querySelector('.stamp img');
+    }, 'Beta 笔记 ' + seed);
+
+    // Filter by hierarchical parent group "开发" (OR across 开发/前端 and 开发/Go).
+    await page.locator('.bm-rail [data-group="开发"]').click();
+    await alphaDocs.waitFor();
+    assert.equal(await betaRow.count(), 0);
+    await page.locator('.bm-active-bar .bm-chip').first().click();
+    await betaRow.waitFor();
+
+    // Filter tag list locally via sidebar tag search.
+    await page.fill('#desk-bookmark-tags', '独立');
+    assert.equal(await page.locator('.bm-rail [data-label="独立标签"]').count(), 1);
+    assert.equal(await page.locator('.bm-rail [data-group="开发"]').count(), 0);
+    await page.fill('#desk-bookmark-tags', '');
+
+    // Click site icon to search the whole site (matches both root URL and subpath).
+    await alphaRoot.locator('[data-action="site-filter"]').click();
+    await page.locator('.bm-active-bar .bm-chip').filter({ hasText: 'alpha.invalid' }).waitFor();
+    await alphaRoot.waitFor();
+    await alphaDocs.waitFor();
+    assert.equal(await betaRow.count(), 0);
+    await shot('desktop-marks-site');
+    await page.locator('.bm-active-bar .bm-chip').filter({ hasText: 'alpha.invalid' }).click();
+    await betaRow.waitFor();
+    await shot('desktop-marks');
+
+    await page.setViewportSize({ width: 390, height: 844 });
     const url = 'https://example.invalid/travel/' + seed;
+    const desc = '沿着旧铁轨坐早班车去看海的路线备忘。';
     await action('add-bookmark').click();
     await form.locator('[name=url]').fill(url);
     await form.locator('[name=title]').fill('海边游记 ' + seed);
-    await form.locator('[name=labels]').fill('出行，火车');
+    await form.locator('[name=description]').fill(desc);
+    await form.locator('[name=labels]').fill('出行/火车，海边');
     await submit();
-    await page.locator('.folders button').filter({ hasText: '火车' }).click();
+    await action('toggle-tags').click();
+    await page.locator('.box.drawer-open .bm-rail [data-label="出行/火车"]').click();
     await page.fill('#desk-bookmarks', seed);
     const mark = page.locator('.mark').filter({ hasText: seed });
     assert.equal(await mark.locator('a').getAttribute('href'), url);
+    assert.equal(await mark.locator('.desc-2').textContent(), desc);
     await mark.locator('[data-action=star]').click();
     await mark.locator('[data-action=star][aria-pressed=true]').waitFor();
-    await page.locator('.folders button').nth(1).click();
+    await action('toggle-tags').click();
+    await page.locator('.box.drawer-open .bm-rail [data-filter="pinned"]').click();
     await mark.waitFor();
     await shot('mobile-marks');
     await mark.locator('[data-action=more]').click();
