@@ -23,9 +23,10 @@ def pack_tv(release):
         patch('document.'+fn,'root.'+fn)
     patch("window.addEventListener('beforeunload'", "lifetime.addEventListener('abort'")
     # Prepend the embedded receiver's special cases, preserving the player's
-    # own fatal-error / reconnect branch and per-stream startupTimer.
-    error_hook='if (data.fatal) onFailure('
-    patch(error_hook,"""if (!isCurrent()) return;
+    # own media/network recovery, fatal-error / reconnect branch and per-stream startupTimer.
+    error_hook='        hls.on(window.Hls.Events.ERROR, (_e, data) => {\n          if (!isCurrent() || !data.fatal) return;'
+    patch(error_hook,"""        hls.on(window.Hls.Events.ERROR, (_e, data) => {
+          if (!isCurrent()) return;
           if (line.protocol==='cctv' && data.response?.code===403 && Date.now()-(slot.lastRefresh||0)>30000) {
             slot.lastRefresh=Date.now();playSlotLine(slot,failoverDepth);return;
           }
@@ -35,7 +36,7 @@ def pack_tv(release):
           if (data.details === 'bufferAddCodecError') {
             handleSlotFailure(slot,ch,'当前线路的编码不受支持',failoverDepth,runId);return;
           }
-          """+error_hook)
+          if (!data.fatal) return;""")
     patch('enableWorker: true','enableWorker: false')
     patch('if (location.origin &&', 'if (location.hostname==="cloud.vs2010wy.top" &&')
     patch("    bindEvents();","""
@@ -76,7 +77,7 @@ def pack_tv(release):
     patch("    $('btn-play-pause').onclick = () => {","    $('btn-play-pause').onclick = () => { cancelStartup();")
     patch("        active.lineIndex = idx;", "        cancelStartup();active.lineIndex = idx;")
     patch('window.LiveTVWall = {','host.wall = {activeVideo:()=>activeSlotObj()?.video,')
-    play='async function playSlotLine(slot, failoverDepth = 0, reconnecting = false) {'
+    play='async function playSlotLine(slot, failoverDepth = 0, reconnecting = false, fallbackUrls = null, fallbackIndex = 0) {'
     patch(play,play+' if(lifetime.aborted)return;')
     start=app.index('    const [catResp, idsResp]')
     end=app.index('    if (state.prefs.defaultTheater)',start)
