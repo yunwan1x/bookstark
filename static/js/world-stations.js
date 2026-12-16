@@ -285,9 +285,10 @@ export function createStations(enter, display) {
     }
     function files(list,items,path) {
         const labels = [];
-        if (path !== '/') {
-            const up = path.slice(0,path.lastIndexOf('/')) || '/';
-            list.append(button(path,()=>show('files',up),'file','level-up-alt'));
+        const parts = String(path || '').split('/').filter(Boolean);
+        if (parts.length) {
+            const up = parts.slice(0,-1).join('/') || '/';
+            list.append(button('/'+parts.join('/'),()=>show('files',up),'file','level-up-alt'));
         }
         for (const row of items) {
             if (row.type === 'dir') {
