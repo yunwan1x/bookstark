@@ -299,7 +299,24 @@ def refine_zhengda_escalator_hud(game):
       button:be?`扶梯运行中`:p?p===1?`出正大广场 F`:`从 `+p+` 号门出商场 F`:lift?fe===0?`乘电梯去七楼 F`:`回一层 F`:
         escalatorHud?(escalatorHud.shortcut?escalatorHud.shortcut+'（F）':'互动'):
         f&&!sameDeparture?Me(f):service?service+` F`:atDesk()?`咨询服务台 F`:exhibitAtPlayer()?`查看岩石标本 F`:`商场内步行`}}function Re(e){""")
-    game = replace_once(game, "function __mzTouchAndJournalInside(time) {", """let __mzMallEscalatorNote;
+    game = replace_once(game, "get active(){return de},get elevatorFloor()", """get locationLabel(){
+  if(xe)return '电梯 · '+W5[xe.from]+' → '+W5[xe.destination];
+  if(be){
+    const {lower,upper}=be.connection;
+    return '扶梯 · '+W5[be.from]+' → '+W5[be.from===lower?upper:lower];
+  }
+  return '室内 · '+W5[fe];
+},get active(){return de},get elevatorFloor()""")
+    game = replace_once(game, "function __mzTouchAndJournalInside(time) {", """let __mzMallEscalatorNote,__mzMallCompass=false;
+function __mzMallWayfinding(label) {
+  if(label){
+    __mzGame.updateCompass(undefined,label);
+    __mzMallCompass=true;
+  }else if(__mzMallCompass){
+    __mzGame.updateCompass(__mzCamYaw);
+    __mzMallCompass=false;
+  }
+}
 function __mzShowMallEscalatorHint(hud) {
   if(!hud){
     if(__mzMallEscalatorNote&&!__mzMallEscalatorNote.hidden)__mzMallEscalatorNote.hidden=true;
@@ -316,9 +333,9 @@ function __mzShowMallEscalatorHint(hud) {
   if(__mzMallEscalatorNote.textContent!==hud.hint)__mzMallEscalatorNote.textContent=hud.hint;
   if(__mzMallEscalatorNote.hidden)__mzMallEscalatorNote.hidden=false;
 }
-function __mzTouchAndJournalInside(time,escalatorHud,previousRide) {""")
+function __mzTouchAndJournalInside(time,escalatorHud,mallAction) {""")
     game = replace_once(game, "  const text = H('ride').textContent;\n  const hasAction=",
-        "  const text = previousRide??H('ride').textContent;\n  const hasAction=")
+        "  const text = mallAction??H('ride').textContent;\n  const hasAction=(v9?.active&&/^选购 · .+ F$/.test(text))||")
     game = replace_once(game,
         """  const action=C9&&S9?.visit ? (S9.prompt?text:'') : hasAction ? text : '';
   const prompt = H('indoor-prompt');
@@ -333,17 +350,17 @@ function __mzTouchAndJournalInside(time,escalatorHud,previousRide) {""")
   __mzShowMallEscalatorHint(escalatorHud);
   __mzTouch?.(false, true, escalatorHud?escalatorHud.shortcut:action.replace(' F', ''));""")
     game = replace_once(game, "function q9(e){\n  __mzRadio?.update",
-        "function q9(e){\n  if(__mzMallEscalatorNote&&!v9?.active)__mzShowMallEscalatorHint();\n  __mzRadio?.update")
+        "function q9(e){\n  if(!v9?.active){if(__mzMallEscalatorNote)__mzShowMallEscalatorHint();__mzMallWayfinding();}\n  __mzRadio?.update")
     game = replace_once(game,
         """  if(v9?.active){
     __mzTouchAndJournalInside(e/1000);
     let{mode:n,button:r,exit:i}=v9.frame(v7,_7.aspect,m9,t,p9);if(__mzGarageSite&&v9.garageLift)r='乘客梯返回 '+__mzGarage.pose().ticket.id+' F';
     if(i)x9(i);""",
         """  if(v9?.active){
-    const previousRide=H('ride').textContent;
     let{mode:n,button:r,exit:i,escalatorHud}=v9.frame(v7,_7.aspect,m9,t,p9);
     if(__mzGarageSite&&v9.garageLift){r='乘客梯返回 '+__mzGarage.pose().ticket.id+' F';escalatorHud=void 0;}
-    __mzTouchAndJournalInside(e/1000,i?void 0:escalatorHud,previousRide);
+    __mzTouchAndJournalInside(e/1000,i?void 0:escalatorHud,r);
+    __mzMallWayfinding(i?void 0:v9.locationLabel);
     if(i)x9(i);""")
     return game
 
@@ -2757,7 +2774,23 @@ def build_gameplay():
     compass_end = game.index("\n      }", compass_start) + len("\n      }")
     compass = game[compass_start:compass_end]
     game = game[:compass_start] + "      updateCompass(camYaw);" + game[compass_end:]
-    game = replace_once(game, "  const speedHud =", "  function updateCompass(camYaw) {\n" + compass + "\n  }\n  const speedHud =")
+    # Only the Zhengda interior supplies a place label. Restore the existing
+    # compass/landmark readout whenever the caller returns to the street.
+    compass = compass.replace("        compassEl.textContent = `${DIRS[idx]} ${deg}°`;",
+                              "        const display = `${DIRS[idx]} ${deg}°`;\n"
+                              "        if (compassEl.textContent !== display) compassEl.textContent = display;")
+    game = replace_once(game, "  const speedHud =", """  const compassProgress = [...document.querySelectorAll('#landmark-count,#delivery-count')];
+  let indoorCompass = false;
+  function updateCompass(camYaw, locationLabel) {
+    if(indoorCompass!==!!locationLabel){
+      indoorCompass=!!locationLabel;
+      for(const count of compassProgress)count.hidden=indoorCompass;
+    }
+    if(locationLabel){
+      if(compassEl&&compassEl.textContent!==locationLabel)compassEl.textContent=locationLabel;
+      return;
+    }
+""" + compass + "\n  }\n  const speedHud =")
     game = replace_once(game, "    togglePhotoMode,\n    showToast,", "    togglePhotoMode,\n    updateCompass,\n    showToast,")
     game = replace_span(game, "  const mBeam = new THREE.Mesh(", "  missionBeacon.visible", "")
     # The temporary cylinder beacons existed throughout the city. Keep the capture radius and show a small marker nearby.

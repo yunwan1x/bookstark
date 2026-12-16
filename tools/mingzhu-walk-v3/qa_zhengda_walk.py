@@ -1,4 +1,4 @@
-"""Continuous Chromium replay: southern forecourt, Gate 1, and the 1F–B1 belt."""
+"""Continuous Chromium replay: Gate 1 and either the 1F–B1 belt or the 2F retail floor."""
 import argparse
 import functools
 from http.server import ThreadingHTTPServer
@@ -20,7 +20,9 @@ TRACE = r"""
 const qaCoreState=qaCore.state.bind(qaCore);
 qaCore.state=()=>({...qaCoreState(),
   pose:v9?.active?v9.qaMallPose:null,gate:Ubt()?.number??null,
-  mode:H('mode').textContent, hint:H('mall-escalator-hint')?.hidden!==false?null:H('mall-escalator-hint').textContent
+  mode:H('mode').textContent, hint:H('mall-escalator-hint')?.hidden!==false?null:H('mall-escalator-hint').textContent,
+  compass:H('compass-dir').textContent, landmarksVisible:!H('landmark-count').hidden,
+  interaction:H('indoor-prompt').hidden?null:H('indoor-prompt').textContent
 });
 qaCore.mallWaypoints=()=>({
   from:e9.oufengMallFront, turn:e9.zhengdaSouthPaving, door:e9.zhengdaGateOneApron,
@@ -100,7 +102,7 @@ def indoors(page, destination, boarding=False):
     return end
 
 
-def replay(page, out, result):
+def frontage(page, out, result, pictures=True):
     result['start'] = go(page, 'oufengMallFront')  # The only location-selector setup.
     targets = page.evaluate('qaCore.mallWaypoints()')
     assert all(targets.get(key) for key in ('from','turn','door','threshold')), targets
@@ -110,26 +112,33 @@ def replay(page, out, result):
     card = page.locator('.journal-card').filter(has_text='从正大南侧前坪走到一号门')
     card.get_by_role('button', name='开始步行').click()
     assert '留意辅路来车' in step(page, .35)['route']
-    pic(page, out, 'frontage-guide')
+    if pictures:
+        pic(page, out, 'frontage-guide')
 
     road = '([p,e])=>qaCore.streetForward(p,e)'
     turn = forward(page, road, targets['turn'])
     result['turn'] = turn
     assert 10<turn['metres']<18 and 0<turn['shared']<5.5, turn
     assert '沿商场前场到一号门' in step(page, .22)['route'], turn
-    pic(page, out, 'paved-apron')
+    if pictures:
+        pic(page, out, 'paved-apron')
 
     approach = forward(page, road, targets['door'])
     result['door'] = approach
     assert approach['metres']>65 and approach['shared']<.25 and approach['state']['gate']==1, approach
     assert 'zhengda-front-walk' in step(page, .22)['saved']
-    pic(page, out, 'gate-1-approach')
+    if pictures:
+        pic(page, out, 'gate-1-approach')
     arrival = forward(page, road, targets['threshold'], True)
     result['arrival'] = arrival
     assert arrival['state']['pose']['floor']==0 and arrival['state']['pose']['door']==1, arrival
     assert '一号门内侧' in arrival['state']['status'] and arrival['shared']<.25, arrival
-    pic(page, out, 'zhengda-first-floor')
+    if pictures:
+        pic(page, out, 'zhengda-first-floor')
 
+
+def replay(page, out, result):
+    frontage(page, out, result)
     result['lobby'] = [indoors(page, pt) for pt in [(0,-10),(-19,-10),(-19,-17.15)]]
     assert '自动下 B1' in result['lobby'][-1]['hint'], result['lobby'][-1]
     pic(page, out, 'zhengda-down-approach')
@@ -155,7 +164,86 @@ def replay(page, out, result):
     assert '去七层另乘观光电梯' in page.locator('#guide-ride').text_content()
 
 
-def run(release, out, browser):
+def retail(page, out, result):
+    frontage(page, out, result, pictures=False)
+    street = result['start']
+    assert street['landmarksVisible'] and '°' in street['compass'], street
+    entry = step(page, .1)
+    assert entry['compass']=='室内 · 1F' and not entry['landmarksVisible'], entry
+    result['firstFloor'] = entry
+
+    # Reuse the existing eastern aisle, including its detour around the casework.
+    points = [(0,-10),(16,-10),(16,-19),(20,-22),(20,-27.4)]
+    result['upperApproach'] = [indoors(page, pt) for pt in points]
+    assert all(q['compass']=='室内 · 1F' for q in result['upperApproach'])
+    assert '自动上 2F' in result['upperApproach'][-1]['hint']
+    print('PASS street, Gate 1 and indoor 1F display',flush=True)
+
+    def ride(direction, start, end, board, dismount):
+        aboard = indoors(page, board, True)
+        belt = aboard['pose']['ride']
+        assert belt['from']==start and (belt['lower'],belt['upper'])==(0,1), aboard
+        assert not aboard['pose']['lift'] and abs(belt['seconds']-math.hypot(13,5.8)/.52)<.01, aboard
+        assert aboard['compass']==f'扶梯 · {start+1}F → {end+1}F' and not aboard['landmarksVisible'], aboard
+        mid = step(page, .46*belt['seconds'])
+        assert 2.45<mid['pose']['y']<3.4 and mid['compass']==aboard['compass'], mid
+        if direction=='up':
+            pic(page, out, 'upper-escalator-up')
+        level = step(page, .65*belt['seconds'])
+        assert level['pose']['floor']==end and not level['pose']['ride'] and not level['pose']['lift'], level
+        assert level['compass']==f'室内 · {end+1}F' and not level['landmarksVisible'], level
+        foot = indoors(page, dismount)
+        assert foot['pose']['depart'] is None and foot['pose']['floor']==end, foot
+        result[direction] = {'aboard':aboard,'mid':mid,'landed':level,'dismounted':foot}
+
+    ride('up',0,1,(20,-29.27),(20,-43.65))
+    paths = [(23,-43.65),(23,-24),(23,-17),(22.53,-17)]
+    result['counterApproach'] = [indoors(page, pt) for pt in paths]
+    at_counter = result['counterApproach'][-1]
+    assert at_counter['compass']=='室内 · 2F' and at_counter['pose']['floor']==1, at_counter
+    assert at_counter['action']=='选购 · 庐州茶饮 F' and at_counter['interaction']==at_counter['action'], at_counter
+    pic(page, out, '2f-counter')
+    print('PASS naturally boarded 1F–2F and reached the existing counter',flush=True)
+    page.keyboard.press('f')  # Existing store interaction, never used for a ride.
+    dialog = page.locator('.mz-counter[open]')
+    assert dialog.get_attribute('aria-label')=='庐州茶饮'
+    result['counter'] = {'name':dialog.get_attribute('aria-label'),'items':dialog.locator('[data-sku]').all_text_contents()}
+    assert result['counter']['items'] and '0 件' in dialog.locator('summary').inner_text()
+    before = dialog.locator('output').inner_text()
+    dialog.get_by_role('button',name='返回').click()
+    dialog.wait_for(state='detached')
+    # This Chromium context emulates touch. Verify a trusted browser tap opens
+    # the same counter from the visible control, without making a purchase.
+    button = page.locator('#touch-ride')
+    assert button.is_visible() and button.inner_text()=='选购 · 庐州茶饮'
+    page.evaluate("""() => {
+      window.retailTap=null;
+      document.getElementById('touch-ride').addEventListener('touchend',
+        e=>window.retailTap={trusted:e.isTrusted, touches:e.changedTouches.length},{once:true});
+    }""")
+    button.tap()
+    assert dialog.get_attribute('aria-label')=='庐州茶饮'
+    result['counter']['touch'] = page.evaluate('retailTap')
+    assert result['counter']['touch']=={'trusted':True,'touches':1}
+    assert dialog.locator('output').inner_text()==before and '0 件' in dialog.locator('summary').inner_text()
+    page.screenshot(path=out/'2f-counter-menu.png')
+    dialog.get_by_role('button',name='返回').click()
+    dialog.wait_for(state='detached')
+    print('PASS same counter by keyboard and trusted touch, no purchase',flush=True)
+
+    for pt in [(23,-17),(23,-24),(23,-43.65),(20,-43.65)]:
+        indoors(page, pt)
+    ride('down',1,0,(20,-41.74),(20,-27.4))
+    for pt in [(20,-22),(16,-19),(16,-10),(0,-10),(0,-2.4)]:
+        indoors(page, pt)
+    move(page,'w',1.25)
+    result['backOutside'] = step(page,.2)
+    outside = result['backOutside']
+    assert not outside['pose'] and outside['key']=='mallGateOne' and '°' in outside['compass'] and outside['landmarksVisible'], outside
+    pic(page,out,'gate-1-compass-restored')
+
+
+def run(release, out, browser, exercise=replay):
     out.mkdir()
     server = ThreadingHTTPServer(('127.0.0.1',0),functools.partial(MallPreview,directory=str(release.resolve())))
     threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -167,7 +255,8 @@ def run(release, out, browser):
             chromium = pw.chromium.launch(executable_path=browser,headless=True,args=[
                 '--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-accelerated-2d-canvas'])
             try:
-                page = chromium.new_page(viewport={'width':1024,'height':640},service_workers='block')
+                size = {'width':900,'height':560} if exercise is retail else {'width':1024,'height':640}
+                page = chromium.new_page(viewport=size,service_workers='block',has_touch=exercise is retail)
                 page.set_default_timeout(80000)
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.route('**/*', lambda request: request.continue_() if request.request.url.startswith((base+'/','blob:','data:')) else request.abort())
@@ -176,9 +265,11 @@ def run(release, out, browser):
                 page.wait_for_selector('#loading-screen.done',state='attached',timeout=160000)
                 page.evaluate('qaCore.stop()')
                 result['browser'] = chromium.version
-                replay(page,out,result)
+                exercise(page,out,result)
                 assert not errors, errors
-                print('PASS southern forecourt, automatic Gate 1 entry, and 1F–B1 escalator round trip')
+                print('PASS southern forecourt and Gate 1; '+(
+                    '1F–2F escalator, existing retail counter, and outdoor compass restoration'
+                    if exercise is retail else '1F–B1 escalator round trip'))
             finally:
                 chromium.close()
     except Exception as error:
@@ -194,5 +285,6 @@ if __name__ == '__main__':
     parser.add_argument('release',type=Path)
     parser.add_argument('output',type=Path)
     parser.add_argument('--browser',required=True)
+    parser.add_argument('--retail',action='store_true',help='replay up to existing 2F retail, then walk back outside')
     opts = parser.parse_args()
-    run(opts.release,opts.output,opts.browser)
+    run(opts.release,opts.output,opts.browser,retail if opts.retail else replay)
