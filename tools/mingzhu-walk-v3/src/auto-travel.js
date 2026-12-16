@@ -212,6 +212,13 @@ export function autoTravel({simulation,network,clear,hud,notify,arrive,speedLimi
     if(!Number.isFinite(range))return {error:'地点坐标无效'};
     if(range<1.5)return {error:'已经在目的地附近',detail:item.text,here:true};
     const foot=mode==='foot',car=mode==='car';
+    // The short straight preview between these ground pins crosses anlan-entry-pool.
+    // Withhold only this automatic walk until a detour has been verified.
+    if(foot&&p.level===0&&(item.coords[3]??0)===0&&!item.task&&!item.leg&&!item.exact&&!item.doors&&!item.roadPoint&&
+       (item.key==='anlanLobby'&&x===872&&z===81.1&&gap(p,{x:840.7,z:72})<=.6||
+        item.key==='anlanPorch'&&x===840.7&&z===72&&gap(p,{x:872,z:81.1})<=.6)){
+      return {error:'前庭有水池，自动步行路线暂未核验',detail:'请留意来车，手动绕开水池。'};
+    }
     const direct=foot&&range<48||item.exact&&range<12;
     const net=direct?null:(index??network(mode));
     // The higher cost of campus streets discourages through traffic. It

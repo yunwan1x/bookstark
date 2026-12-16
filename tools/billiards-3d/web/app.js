@@ -2611,9 +2611,11 @@ function setPowerUI(pct) {
   $('powerFill').style.height = `${game.power}%`;
 }
 
+const SPIN_RETICLE_PCT = 36;
+
 function updateSpinUI() {
-  const rx = 50 + game.spinX * 36;
-  const ry = 50 - game.spinY * 36;
+  const rx = 50 + game.spinX * SPIN_RETICLE_PCT;
+  const ry = 50 - game.spinY * SPIN_RETICLE_PCT;
   $('spinReticle').style.left = `${rx}%`;
   $('spinReticle').style.top = `${ry}%`;
 
@@ -3003,7 +3005,7 @@ function bindControls() {
       if (e.button !== 0 || (e.pointerType !== 'touch' && !e.isPrimary) ||
           owner?.epoch === shotInputEpoch) return;
       owner = { id: e.pointerId, type: e.pointerType, epoch: shotInputEpoch };
-      update(e);
+      update(e, owner);
     });
     window.addEventListener('pointermove', (e) => {
       if (!owns(e)) return;
@@ -3011,7 +3013,7 @@ function bindControls() {
       // secondary button is still down, or the release was off-window).
       const hardware = e.pointerType === 'mouse' || e.pointerType === 'pen';
       if (owner.epoch !== shotInputEpoch || (hardware && !(e.buttons & 1))) { clear(); return; }
-      update(e);
+      update(e, owner);
     });
     window.addEventListener('pointerup', finish);
     window.addEventListener('pointercancel', finish);
@@ -3094,10 +3096,47 @@ function bindControls() {
   });
 
   // Right Cue Ball Spin Pad drag
-  const setSpinFromEvent = (e) => {
-    const rect = $('cueBallPad').getBoundingClientRect();
-    let nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    let ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
+  const grabRadius = 1.5; // CSS px around the cross, not the whole ring.
+  const centerRadius = 0.75; // Integer-rounded centre on a fractional layout.
+  const setSpinFromEvent = (e, owner) => {
+    const grab = owner.grab;
+    let nx, ny;
+    if (grab) {
+      const dx = e.clientX - grab.x, dy = e.clientY - grab.y;
+      if (!grab.dragging && Math.hypot(dx, dy) <= grabRadius) return;
+      grab.dragging = true;
+      nx = grab.spinX + dx / grab.scaleX;
+      ny = grab.spinY - dy / grab.scaleY;
+    } else {
+      const rect = $('cueBallPad').getBoundingClientRect();
+      nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
+      // The cross is inset. Only grabbing it changes the usual absolute mapping.
+      const toCenter = Math.hypot(e.clientX - (rect.left + rect.width / 2),
+                                  e.clientY - (rect.top + rect.height / 2));
+      if (e.type === 'pointerdown' && (nx || ny) && (game.spinX || game.spinY)) {
+        const mark = $('spinReticle').getBoundingClientRect();
+        const toCross = Math.hypot(e.clientX - (mark.left + mark.width / 2),
+                                   e.clientY - (mark.top + mark.height / 2));
+        if (toCross <= grabRadius) {
+          // Near zero both can be hit. Prefer the closer target, ties to centre.
+          if (toCenter <= centerRadius && toCenter <= toCross) {
+            owner.centered = true;
+          } else {
+            owner.grab = {
+              x: e.clientX, y: e.clientY, spinX: game.spinX, spinY: game.spinY,
+              scaleX: rect.width * SPIN_RETICLE_PCT / 100,
+              scaleY: rect.height * SPIN_RETICLE_PCT / 100,
+            };
+            return;
+          }
+        }
+      }
+      if (owner.centered) {
+        if (toCenter <= centerRadius) nx = ny = 0;
+        else owner.centered = false;
+      }
+    }
     const len = Math.hypot(nx, ny);
     if (len > 0.88) { nx = (nx / len) * 0.88; ny = (ny / len) * 0.88; }
     game.spinX = nx;
