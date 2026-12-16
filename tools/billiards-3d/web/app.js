@@ -1491,10 +1491,16 @@ function stepPhysics(dt) {
       }
       b.wy *= Math.exp(-1.2 * h);
 
-      // 2. Check Pocket Capture
+      // The capture disk overlaps the bed. Do not pull a ball off the cloth
+      // until its center crosses a cushion line on the side of this pocket.
+      const outsideX = Math.abs(b.x) > hw;
+      const outsideZ = Math.abs(b.z) > hh;
       let captured = false;
-      for (const p of game.pockets) {
-        if (Math.hypot(b.x - p.x, b.z - p.z) < pocketCaptureR) {
+      if (outsideX || outsideZ) {
+        for (const p of game.pockets) {
+          const crossedPocketSide = (outsideZ && b.z * p.z > 0) ||
+            (outsideX && b.x * p.x > 0);
+          if (!crossedPocketSide || Math.hypot(b.x - p.x, b.z - p.z) >= pocketCaptureR) continue;
           b.pocketed = true;
           b.vx = b.vz = b.wx = b.wz = b.wy = 0;
           b.mesh.visible = false;
