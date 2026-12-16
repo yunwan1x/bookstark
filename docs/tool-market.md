@@ -2,6 +2,8 @@
 
 开发者从 [插件开发指南](plugin-development.md) 开始，完整接口见 [工具权限与桥接 API](tool-permissions.md)，多文件应用的分发格式见 [工具包格式](tool-package-format.md)。
 
+明珠漫步（工具 295）的地图扩展、城市模块和游戏验收见[城市生成设计与实施规范](mingzhu-walk-city-generation.md)。扩区前先查[已确认建筑、小区与单独照片保护名录](mingzhu-walk-protected-sites.md)和[专项地图索引](mingzhu-walk-site-index.md)。
+
 ## 广场工具标签
 
 工具列表位于 `/shares?type=tool`，与新闻、文章、书签共用广场外壳。标签切换通过 AJAX 仅替换中间内容，页头、右侧工具栏及播放器保持原有 DOM 和播放状态；搜索、分类、排序、安装状态保存在 URL，浏览器前进和后退可恢复。直接打开或刷新该地址同样可用。游客、成员及管理员的发布与设置入口按当前账号权限渲染。
