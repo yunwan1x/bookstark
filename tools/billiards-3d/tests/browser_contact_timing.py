@@ -9,7 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, configure, menu_action, open_game, preview, validate
 
 
 PROBE = b"""
@@ -91,7 +91,7 @@ def run(args):
             open_game(page)
             for mode in ('snooker', 'eightball'):
                 if mode == 'eightball':
-                    page.tap(MODE8)
+                    menu_action(page, MODE8)
                 report[mode] = page.evaluate('window.contactTiming()')
                 check(mode, report[mode])
             validate(not report['errors'], report)

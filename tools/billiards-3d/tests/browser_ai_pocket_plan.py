@@ -1,6 +1,6 @@
 """Run the actual AI planner, cue strike and rules on reproducible layouts.
 
-The two optional live cases visibly walk, aim and strike on the normal render
+The two optional live cases prepare, aim and strike on the normal render
 loop; deterministic fixtures and the post-strike settle use the same physics
 with accelerated time. No application or browser network state is modified.
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, configure, menu_action, open_game, preview, validate
 
 PROBE = b"""
 window.aiPocketProbe=(()=>{
@@ -115,8 +115,8 @@ def run(args):
         try:
             open_game(page)
             for mode in (('snooker',) if args.snooker_only else ('snooker','eightball')):
-                if mode=='eightball':page.tap(MODE8)
-                page.tap('[data-cam="top"]')
+                if mode=='eightball':menu_action(page, MODE8)
+                menu_action(page, '[data-cam="top"]')
                 rows=[];result[mode]=rows
                 labels=('choice','fallback','open','hanging')+ (('value',) if mode=='snooker' else ())
                 for label in labels:

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SHOOT, SNOOKER, UNDO, URL, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, SHOOT, SNOOKER, UNDO, URL, configure, menu_action, open_game, preview, validate
 from browser_eightball_rail_foul import PROBE as RAIL_PROBE, spec
 
 PROBE = b"""
@@ -103,19 +103,19 @@ def settletop(page):
 
 def desktop(page, out, require_escape):
     page.goto(URL+'index.html')
-    page.wait_for_function("document.querySelector('#snkOpponentName').textContent.includes('若岚')")
+    page.wait_for_selector('#gameRoot[data-ready="true"]')
     validate(page.evaluate("matchMedia('(pointer:fine)').matches && !!document.querySelector('canvas').getContext('webgl2')"),
              'expected desktop pointer and WebGL2')
-    page.click(MODE8)
-    page.select_option('#aiDifficultySelect','pvp')
+    menu_action(page, MODE8)
+    menu_action(page, '#aiDifficultySelect','pvp')
     page.evaluate('s=>window.keyboardPlacement.trap(s)',spec('soft'))
-    page.click('[data-cam="top"]'); settletop(page)
+    menu_action(page, '[data-cam="top"]'); settletop(page)
     page.click('#btnResetSpin')
     slider=page.locator('#powerGaugeWrap').bounding_box()
     page.mouse.click(slider['x']+slider['width']/2,slider['y']+slider['height']-1)
     validate(page.locator('#powerPctText').inner_text()=='5%','wrong power')
     native_point(page,.30,0,move=True)
-    page.click('[data-cam="tactical"]');page.click(SHOOT)
+    menu_action(page, '[data-cam="tactical"]');page.click(SHOOT)
     page.wait_for_function('window.keyboardPlacement.board().phase==="ball_in_hand"',timeout=55000)
     initial=board(page)
     still_placing(initial);same_point(initial['cue'],[-.66,0])
@@ -148,7 +148,7 @@ def desktop(page, out, require_escape):
     page.keyboard.press('Enter')
     confirmed=board(page);same_point(confirmed['cue'],pre_enter['cue'])
     validate(confirmed['phase']=='aiming' and confirmed['cam']=='tactical' and confirmed['turn']==2,confirmed)
-    page.click(UNDO)
+    menu_action(page, UNDO)
     undo=board(page)
     validate(undo['phase']=='aiming' and undo['turn']==1 and undo['cam']=='tactical',undo)
     same_point(undo['cue'],[0,0])
@@ -164,7 +164,7 @@ def desktop(page, out, require_escape):
     page.keyboard.press('ArrowLeft')
     timed=board(page);still_placing(timed)
     validate(timed['turn']==2 and timed['deadline']>rail2['deadline'] and '超时' in timed['banner'],timed)
-    page.click(SNOOKER)
+    menu_action(page, SNOOKER)
     page.evaluate('window.keyboardPlacement.control("d")')
     d0=board(page);still_placing(d0)
     page.keyboard.press('ArrowRight');d1=board(page);same_point(d1['cue'],d0['cue'])
@@ -174,7 +174,7 @@ def desktop(page, out, require_escape):
 
 
 def mobile(page):
-    open_game(page);page.tap(MODE8);page.select_option('#aiDifficultySelect','pvp')
+    open_game(page);menu_action(page, MODE8);menu_action(page, '#aiDifficultySelect','pvp')
     page.evaluate('window.keyboardPlacement.control("touch")');settletop(page)
     start=board(page)
     native_point(page,-.599,.061,touch=True)

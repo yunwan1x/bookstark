@@ -143,7 +143,7 @@ def desktop_context(browser,paths,errors):
     ctx=browser.new_context(viewport={'width':1030,'height':680},locale='zh-CN',service_workers='block')
     page=ctx.new_page();configure(page,paths,errors);page.add_init_script(TRACE)
     page.goto(URL+'index.html')
-    page.wait_for_function("document.querySelector('#snkOpponentName').textContent.includes('若岚')")
+    page.wait_for_selector('#gameRoot[data-ready="true"]')
     validate(page.evaluate("!!document.querySelector('canvas').getContext('webgl2')"),'desktop no WebGL2')
     g=page.locator('#powerGaugeWrap').bounding_box()
     initial=state(page)

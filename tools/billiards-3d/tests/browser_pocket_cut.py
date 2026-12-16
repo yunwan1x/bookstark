@@ -12,7 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SHOOT, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, SHOOT, configure, menu_action, open_game, preview, validate
 
 
 PROBE = b"""
@@ -210,9 +210,9 @@ def assess_pockets(pockets,require_edge):
 
 
 def live_cut(page,out):
-    page.select_option('#aiDifficultySelect','pvp')
+    menu_action(page, '#aiDifficultySelect','pvp')
     page.evaluate('window.pocketCutProbe.prepare()')
-    page.tap('[data-cam="top"]')
+    menu_action(page, '[data-cam="top"]')
     page.tap('#btnResetSpin')
     gauge=page.locator('#powerGaugeWrap').bounding_box()
     page.touchscreen.tap(gauge['x']+gauge['width']/2,gauge['y']+gauge['height']*.82)
@@ -252,7 +252,7 @@ def run(args):
         try:
             open_game(page)
             if args.rail_image:
-                page.tap('[data-cam="top"]')
+                menu_action(page, '[data-cam="top"]')
                 result['rail_frame']=page.evaluate('window.pocketCutProbe.railFrame()')
                 if args.require_edge:
                     validate(not result['rail_frame']['registered'],result['rail_frame'])
@@ -261,7 +261,7 @@ def run(args):
                 page.evaluate('window.pocketCutProbe.reset()')
             for mode in ('snooker','eightball'):
                 if mode=='eightball':
-                    page.tap(MODE8)
+                    menu_action(page, MODE8)
                 data=page.evaluate('window.pocketCutProbe.suite()')
                 result[mode]=data
                 data['measurements']=[assess_cut(c['prediction'],c['trace']) for c in data['cuts']]

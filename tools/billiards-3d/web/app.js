@@ -1,15 +1,15 @@
 // 3D 台球大师 · 斯诺克 & 经典 15 子 (100% 本地离线 Three.js WebGL + 刚体加塞物理 + 智能 AI)
 import * as THREE from './three.module.min.js';
 import {
-  bendMs, ease, planFootsteps, pullForStroke, railWalk, settleFootsteps,
-  stanceMs, strokeMs, walkingProgress,
+  bendMs, ease, pullForStroke, railWalk, stanceMs, strokeMs,
 } from './opponent-motion.js';
-import { CUE_LENGTH, CUSHION_DEPTH, RAIL_TOP, cueClearance, distanceToRail, railDepth } from './cue-clearance.js';
+import { CUE_LENGTH, CUSHION_DEPTH, RAIL_TOP, cueClearance, railDepth } from './cue-clearance.js';
 
 import { broadcastFrame, CLUB_OVERHEAD_FIXTURE, createClubRoom, makeClubCarpet } from './club-look.js';
 import { fitTableViewport } from './table-viewport.js';
 import { cornerPocketLook } from './corner-pocket-look.js';
 import { SNOOKER_BED_MATERIAL, attachSnookerClothSpot } from './snooker-cloth-spot.js';
+import { FreeView, FREE_FOV } from './free-view.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOT_SECONDS = 25;
@@ -145,7 +145,7 @@ const SNOOKER_COLORS = [
 // ---------- Game State ----------
 const game = {
   mode: 'snooker',        // 'snooker' | 'eightball'
-  camMode: 'tactical',         // 'aim' | 'tactical' | 'top'
+  camMode: 'tactical',         // 'aim' | 'tactical' | 'top' | 'free'
   aiLevel: 'master',      // 'novice' | 'pro' | 'master' | 'pvp'
   tableW: 3.40,           // along X axis (length)
   tableH: 1.70,           // along Z axis (width)
@@ -267,56 +267,9 @@ scene.add(tableGroup, ballsGroup, guideGroup, cueGroup);
 
 // Shared Contact Shadow Texture
 let renderPending = true;
-const spriteLoader = new THREE.TextureLoader();
-function loadOpponentPose(name) {
-  const texture = spriteLoader.load(new URL(`./assets/${name}.webp`, import.meta.url).href,
-    () => { renderPending = true; });
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-const opponentTexture = loadOpponentPose('opponent');
-const strideTexture = loadOpponentPose('opponent-stride');
-const aimingTexture = loadOpponentPose('opponent-aim');
-const loweringTexture = loadOpponentPose('opponent-lower');
 const floorHeight = -0.88;
-const standingClearance = 0.60;
-function makeOpponentPicture(texture, columns = 24, rows = 36) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, columns, rows), new THREE.MeshBasicMaterial({
-    map: texture,
-    alphaTest: 0.13,
-    transparent: true,
-    depthWrite: false,
-    toneMapped: false,
-    side: THREE.DoubleSide,
-  }));
-  scene.add(mesh);
-  return mesh;
-}
-const aimingPose = makeOpponentPicture(aimingTexture, 72, 64);
-const loweringPose = makeOpponentPicture(loweringTexture);
-const rearGripWeights = gripWeights(aimingPose.geometry.attributes.uv);
-const opponent = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 36).translate(0, 0.5, 0),
-  new THREE.MeshBasicMaterial({
-    map: opponentTexture,
-    alphaTest: 0.13,
-    depthWrite: false,
-    transparent: true,
-    toneMapped: false,
-    side: THREE.DoubleSide,
-  }));
-const standingVertices = opponent.geometry.attributes.position.array.slice();
-const strideSoles = [[0.086, 0.028], [0.73, 0.005]];
-const aimSoles = [[0.075, 0.002], [0.495, 0.026]];
-const strideHead = [0.428, 0.901];
-const aimHead = [0.562, 0.887];
-const loweringSoles = [[0.101, 0.004], [0.521, 0.026]];
-const loweringHead = [0.580, 0.852];
-opponent.renderOrder = 2;
-loweringPose.renderOrder = 3;
-aimingPose.renderOrder = 4;
 let aiStroke = null;
-let opponentRest = null;
+let aiRailPosition = null;
 let rackResetTimer;
 let shotInputEpoch = 0;
 
@@ -332,7 +285,6 @@ function humanTurn() {
 function playerCanAim() {
   return humanTurn() && game.phase === 'aiming';
 }
-scene.add(opponent);
 
 const contactShadowTex = (() => {
   const c = document.createElement('canvas');
@@ -386,30 +338,6 @@ function groundShadow(opacity) {
   mesh.rotation.x = -Math.PI / 2;
   mesh.renderOrder = -1;
   return mesh;
-}
-
-const opponentShadows = [groundShadow(0.66), groundShadow(0.66)];
-for (const shadow of opponentShadows) {
-  shadow.scale.set(0.28, 0.22, 1);
-  shadow.position.y = floorHeight + 0.003;
-  scene.add(shadow);
-}
-const shadowPoint = new THREE.Vector3();
-
-function placeFootShadows(feet) {
-  feet.forEach(({x, z, lift}, index) => {
-    const shadow = opponentShadows[index];
-    shadow.position.set(x, floorHeight + 0.003, z);
-    shadow.material.opacity = 0.70 - Math.min(0.47, lift * 4);
-  });
-}
-
-function positionOpponentShadows(mesh, feet) {
-  mesh.updateMatrixWorld();
-  placeFootShadows(feet.map(([x, lift]) => {
-    shadowPoint.set(x, 0, 0).applyMatrix4(mesh.matrixWorld);
-    return {x: shadowPoint.x, z: shadowPoint.z, lift};
-  }));
 }
 
 // ---------- Procedural Cloth & Wood Textures ----------
@@ -560,7 +488,7 @@ const middlePocketHalfMouth = (pocketRadius) => pocketRadius * 1.08;
 const cornerPocketRecess = (pocketRadius) => pocketRadius * 1.18;
 
 function buildTable3D() {
-  opponentRest = null;
+  aiRailPosition = null;
   disposeGroup(tableGroup, [contactShadowTex]);
   renderer.shadowMap.needsUpdate = true;
   const isSnooker = game.mode === 'snooker';
@@ -1383,11 +1311,15 @@ function computeAimPrediction(angle, elevation) {
   return { cue, gx, gz, hitBall: null };
 }
 
+function cueFollowThrough(now) {
+  return Math.min(0.04, Math.max(0, now - aiStroke.strikeTime) * 0.00022);
+}
+
 function updateGuides3D(now) {
   const show = (game.phase === 'aiming' && (game.turn === 1 || game.aiLevel === 'pvp'));
   guideGroup.visible = show;
   const cue = getCueBall();
-  const aiPreparing = aiStroke?.stage === 'aim' && aiStroke.lean >= (loweringTexture.image ? 0.49 : 0.73);
+  const aiPreparing = aiStroke?.stage === 'aim' && aiStroke.lean >= 0.49;
   const aiFollowingThrough = aiStroke?.stage === 'strike';
   cueGroup.visible = Boolean(cue && (
     (game.phase === 'aiming' && !cue.pocketed) || aiPreparing || aiFollowingThrough
@@ -1410,7 +1342,7 @@ function updateGuides3D(now) {
     clearance.z + clearance.dz * pullbackDist,
   );
   cueGroup.rotation.set(0, -angle, -elevation);
-  const rearHand = activeAiCue ? aiStroke.pose.centerBack + 0.39 * aiStroke.pose.width : 0;
+  const rearHand = activeAiCue ? aiStroke.gripBack : 0;
   const reach = activeAiCue ? (rearHand + 0.16 - pullbackDist) / Math.cos(elevation) : CUE_LENGTH;
   cueGroup.scale.x = Math.max(1, reach / CUE_LENGTH);
 
@@ -2180,7 +2112,7 @@ function adjudicateTurnEnd() {
     if (eightPotted) {
       const won = target === 'eight' && !foulReason;
       game.p8Frames[won ? pIdx : oppIdx]++;
-      const players = game.aiLevel === 'pvp' ? ['玩家 1', '玩家 2'] : ['玩家', '若岚'];
+      const players = game.aiLevel === 'pvp' ? ['玩家 1', '玩家 2'] : ['玩家', '电脑'];
       showBanner(won ? `${players[pIdx]}打进黑 8，赢下本局` :
         `黑 8 违例落袋${foulReason ? '（' + foulReason + '）' : ''} · ${players[oppIdx]}赢下本局`);
       clearAiStroke();
@@ -2421,62 +2353,56 @@ function runAiTurn() {
   setPowerUI(Math.round(best.power));
 
   const clearance = cueClearance(game, cue, finalAngle, best.spinX, best.spinY, 4);
-  const margin = railDepth(game.mode) + standingClearance;
-  const pose = aimingPoseLayout(clearance);
-  const footBack = pose.centerBack + 0.215 * pose.width;
+  // Keep the original route-based delay, cue reach and stroke timing.
+  // These distances are in table space, independent of the view or any image.
+  const halfX = game.tableW / 2 + railDepth(game.mode) + 0.60;
+  const halfZ = game.tableH / 2 + railDepth(game.mode) + 0.60;
+  const handBack = Math.max(0.17, clearance.outsideRail - 0.31);
+  const height = Math.min(1.65, (clearance.tipHeight + clearance.slope * handBack - floorHeight) / 0.63);
+  const span = height * 0.975;
+  const centerBack = Math.max(handBack + 0.43 * span, clearance.outsideRail + 0.16 * span + 0.035);
+  const footBack = centerBack + 0.215 * span;
   const stance = {
     x: clearance.x + clearance.dx * footBack - clearance.dz * 0.035,
     z: clearance.z + clearance.dz * footBack + clearance.dx * 0.035,
   };
-  keepStandingPoseOutsideTable();
-  const path = railWalk(opponent.position, cue, finalAngle, game.tableW / 2 + margin, game.tableH / 2 + margin, stance);
-  const next = path.at(0.08);
-  standRight.setFromMatrixColumn(camera.matrixWorld, 0);
-  const mirror = (next.x - opponent.position.x) * standRight.x + (next.z - opponent.position.z) * standRight.z < 0 ? -1 : 1;
-  const startFeet = (mirror > 0 ? [-0.095, 0.047] : [0.047, -0.095]).map(offset => ({
-    x: opponent.position.x + standRight.x * offset,
-    z: opponent.position.z + standRight.z * offset,
-  }));
-  const aimFeet = aimSoles.map(([u]) => aimGroundPoint(clearance, pose, u));
-  const ordered = mirror > 0 ? aimFeet : [...aimFeet].reverse();
-  const walkFeet = ordered.map(foot => ({
-    x: THREE.MathUtils.lerp(stance.x, foot.x, 0.51),
-    z: THREE.MathUtils.lerp(stance.z, foot.z, 0.51),
-  }));
+  const start = aiRailPosition ?? { x: 0, z: halfZ };
+  if (Math.abs(start.x) < halfX && Math.abs(start.z) < halfZ) {
+    if (halfX - Math.abs(start.x) < halfZ - Math.abs(start.z)) start.x = start.x < 0 ? -halfX : halfX;
+    else start.z = start.z < 0 ? -halfZ : halfZ;
+  }
+  const path = railWalk(start, cue, finalAngle, halfX, halfZ, stance);
   aiStroke = {
     shot: best,
     clearance,
-    pose,
-    mirror,
+    gripBack: centerBack + 0.39 * span,
     lean: 0,
     angle: finalAngle,
     started: performance.now(),
     walkMs: Math.max(380, 200 + path.distance * 850),
-    path,
-    position: path.at(0),
-    footsteps: planFootsteps(path, startFeet, walkFeet),
-    aimFeet: ordered,
-    feet: startFeet,
-    cameraFocus: null,
-    origin: { x: cue.x, z: cue.z },
+    position: path.destination,
     stage: 'walk',
     strikeTime: null,
   };
   game.elevDeg = 4;
   $('elevSlider').value = game.elevDeg;
   updateSpinUI();
-  setAiStage('walk', '若岚正在走向出杆位');
+  setAiStage('walk', '电脑准备');
 }
 
 function setAiStage(stage, message) {
   if (aiStroke) aiStroke.stage = stage;
   if (stage) $('gameRoot').dataset.aiAction = stage;
   else delete $('gameRoot').dataset.aiAction;
-  if (message) showBanner(message);
+  if (message && aiStroke) {
+    // Progress belongs in the turn readout, not in a banner over the balls.
+    aiStroke.turnLabel = message;
+    updateTurnLabel();
+  }
 }
 
 function clearAiStroke() {
-  if (aiStroke?.strikeTime != null) opponentRest = aiStroke.path.destination;
+  if (aiStroke?.strikeTime != null) aiRailPosition = aiStroke.position;
   aiStroke = null;
   game.pullBack = 0;
   setAiStage('');
@@ -2494,16 +2420,8 @@ function updateAiStroke(now) {
 
   const elapsed = Math.max(0, now - stroke.started);
   const afterWalk = elapsed - stroke.walkMs;
-  if (afterWalk < 0) {
-    const progress = walkingProgress(elapsed / stroke.walkMs);
-    stroke.position = stroke.path.at(progress);
-    stroke.feet = stroke.footsteps.at(progress);
-    return;
-  }
-
-  stroke.position = stroke.path.destination;
-  stroke.feet = settleFootsteps(stroke.footsteps.landing, stroke.aimFeet, afterWalk / stanceMs);
-  if (stroke.stage === 'walk') setAiStage('aim', '若岚正在瞄准');
+  if (afterWalk < 0) return;
+  if (stroke.stage === 'walk') setAiStage('aim', '电脑瞄准');
   stroke.lean = ease((afterWalk - stanceMs) / bendMs);
   const cueTime = afterWalk - stanceMs - bendMs;
   if (cueTime < strokeMs) {
@@ -2512,7 +2430,7 @@ function updateAiStroke(now) {
   }
 
   stroke.strikeTime = now;
-  setAiStage('strike', '若岚出杆');
+  setAiStage('strike', '电脑出杆');
   executeShot(stroke.shot.power, stroke.angle, stroke.shot.spinX, stroke.shot.spinY, 4);
 }
 
@@ -2538,7 +2456,8 @@ function computeSnookerRemaining() {
 
 function updateTurnControls() {
   const placing = game.phase === 'ball_in_hand';
-  $('btnShootNow').disabled = !playerCanAim();
+  $('btnShootNow').disabled = game.camMode === 'free' || !playerCanAim();
+  if ($('btnFreeView')) $('btnFreeView').disabled = placing;
   $('placementHint').hidden = !placing;
   $('camSwitchGroup').querySelectorAll('[data-cam]').forEach(button => {
     button.disabled = placing;
@@ -2553,21 +2472,25 @@ function updatePoolGroupLabel(id, player, group, openLabel) {
   label.querySelector('.group-label-compact').textContent = short;
 }
 
-function updateScoreboardUI() {
-  updateTurnControls();
-  const isSnk = game.mode === 'snooker';
-  $('gameRoot').classList.toggle('local-match', game.aiLevel === 'pvp');
-  $('scoreboardSnooker').hidden = !isSnk;
-  $('scoreboard15Ball').hidden = isSnk;
-  $('aiDifficultySnooker').style.display = isSnk ? '' : 'none';
-
-  const aiNames = { novice: '新手级', pro: '职业级', master: '大师级', pvp: '玩家 2' };
-  const oppTitle = game.aiLevel === 'pvp' ? '玩家 2' : `若岚 · ${aiNames[game.aiLevel]} AI`;
+function updateTurnLabel() {
   const turn = game.phase === 'gameover' ? '本局结束' :
-    game.turn === 1 ? '玩家 1 出杆' : game.aiLevel === 'pvp' ? '玩家 2 出杆' : '若岚出杆';
+    game.turn === 1 ? '玩家 1 出杆' : game.aiLevel === 'pvp' ? '玩家 2 出杆' : aiStroke?.turnLabel ?? '电脑出杆';
   for (const id of ['snkTurnLabel', 'p8TurnLabel']) {
     if ($(id).textContent !== turn) $(id).textContent = turn;
   }
+}
+
+function updateScoreboardUI() {
+  updateTurnControls();
+  const isSnk = game.mode === 'snooker';
+  $('scoreboardSnooker').hidden = !isSnk;
+  $('scoreboard15Ball').hidden = isSnk;
+  $('aiDifficultySnooker').hidden = !isSnk;
+  $('aiDifficultySelect').hidden = isSnk;
+
+  const aiNames = { novice: '新手级', pro: '职业级', master: '大师级', pvp: '玩家 2' };
+  const oppTitle = game.aiLevel === 'pvp' ? '玩家 2' : `电脑 · ${aiNames[game.aiLevel]}`;
+  updateTurnLabel();
 
   if (isSnk) {
     $('snkPlayerCard').classList.toggle('is-active', game.turn === 1);
@@ -2653,7 +2576,14 @@ function updateSpinUI() {
   $('elevLabel').textContent = `抬杆 ${game.elevDeg}°`;
 }
 
-// ---------- Camera Controller (3D Aim / 3D Tactical / 2D Top) ----------
+// ---------- Camera Controller (3D Aim / 3D Tactical / 2D Top / Free) ----------
+const freeView = new FreeView();
+let returnView = 'tactical';
+
+function resetFreeView() {
+  freeView.reset(game.tableW, game.tableH, camera.aspect);
+  renderPending = true;
+}
 const camTarget = new THREE.Vector3();
 const camDesired = new THREE.Vector3();
 
@@ -2739,31 +2669,20 @@ function composeFirstPersonView() {
   }
 }
 
-function updateCamera(dt = 1 / 60) {
-  clubFixture.visible = game.camMode !== 'top';
-  if (aiStroke && game.camMode === 'aim') {
+function updateCamera(dt = 1 / 60, snap = false) {
+  const free = game.camMode === 'free';
+  clubFixture.visible = !free && game.camMode !== 'top';
+  clubRoom.visible = true;
+  if (free) {
+    // No broadcast/scoreboard fit: the user owns the exact framing.
     clearTableViewport();
-    applyCameraFov(42);
-    const { x, z } = aiStroke.position;
-    const dx = Math.cos(aiStroke.angle);
-    const dz = Math.sin(aiStroke.angle);
-    const range = Math.max(1.04, 1.30 / camera.aspect);
-    const framing = aiStroke.strikeTime === null ? aiStroke.lean : 1;
-    const distance = (2.18 + 0.21 * framing) * range;
-    camDesired.set(x - (dx + dz * 1.27) * distance,
-      (1.46 - 0.22 * framing) * range,
-      z + (-dz + dx * 1.27) * distance);
-    camTarget.set(x * 0.58 + aiStroke.origin.x * 0.42,
-      0.11 - 0.06 * framing,
-      z * 0.58 + aiStroke.origin.z * 0.42);
-    if (!aiStroke.cameraFocus) {
-      const depth = Math.max(1, camera.position.distanceTo(camTarget));
-      aiStroke.cameraFocus = camera.getWorldDirection(new THREE.Vector3())
-        .multiplyScalar(depth).add(camera.position);
-    }
-    camera.position.lerp(camDesired, 1 - Math.exp(-dt * 5.3));
-    aiStroke.cameraFocus.lerp(camTarget, 1 - Math.exp(-dt * 7.0));
-    camera.lookAt(aiStroke.cameraFocus);
+    applyCameraFov(FREE_FOV);
+    freeView.pose(camDesired, camTarget, game.ballR);
+    // The set is a single back wall at +X. Cut it away as the eye goes
+    // behind its inner face; the felt, floor and table remain in the scene.
+    clubRoom.visible = camDesired.x < 2.30;
+    camera.position.copy(camDesired);
+    camera.lookAt(camTarget);
     return;
   }
   const cue = getCueBall();
@@ -2785,7 +2704,7 @@ function updateCamera(dt = 1 / 60) {
       -0.135,
       cz + Math.sin(game.aimAngle) * 0.95
     );
-    camera.position.lerp(camDesired, 0.18);
+    camera.position.lerp(camDesired, snap ? 1 : 0.18);
     camera.lookAt(camTarget);
     composeFirstPersonView();
   } else if (game.camMode === 'top') {
@@ -2802,348 +2721,49 @@ function updateCamera(dt = 1 / 60) {
     applyCameraFov(frame.fov);
     camDesired.set(...frame.position);
     camTarget.set(...frame.target);
-    camera.position.lerp(camDesired, 1 - Math.exp(-dt * 12));
+    camera.position.lerp(camDesired, snap ? 1 : 1 - Math.exp(-dt * 12));
     camera.lookAt(camTarget);
     fitVisibleTable('tactical');
   }
 }
 
 // ---------- Desktop Mouse & Keyboard Controls ----------
-const standDirection = new THREE.Vector3();
-const standRight = new THREE.Vector3();
-const standUp = new THREE.Vector3();
-const standOffset = new THREE.Vector3();
-const facePosition = new THREE.Vector3();
-const standExit = new THREE.Vector3();
-
-function configureStandingPose(texture, height, mirror = 1) {
-  const pose = texture.image ? texture : opponentTexture;
-  opponent.material.map = pose;
-  if (pose.image) opponent.scale.set(mirror * height * pose.image.width / pose.image.height, height, 1);
-  opponent.lookAt(camera.position.x, floorHeight, camera.position.z);
-  opponent.updateMatrixWorld();
-}
-
-function setPoseVisibility(mesh, show, opacity) {
-  mesh.visible = Boolean(show && opacity > 0.002);
-  mesh.material.opacity = opacity;
-  mesh.material.alphaTest = Math.max(0.001, 0.13 * opacity);
-}
-
-function setStandingVertices(feet, head, braced = 0) {
-  const position = opponent.geometry.attributes.position;
-  const footOffsets = feet ? strideSoles.map(([u, v], i) => opponent.worldToLocal(
-    new THREE.Vector3(feet[i].x, floorHeight + (feet[i].lift || 0), feet[i].z)
-  ).sub(new THREE.Vector3(u - 0.5, v, 0))) : null;
-  const headOffset = head ? opponent.worldToLocal(head.clone())
-    .sub(new THREE.Vector3(strideHead[0] - 0.5, strideHead[1], 0)) : null;
-
-  for (let i = 0; i < position.count; i++) {
-    const x = standingVertices[i * 3];
-    const y = standingVertices[i * 3 + 1];
-    let dx = 0, dy = 0, dz = 0;
-    if (footOffsets) {
-      // Each sole uses a fixed world contact until it is the swinging foot.
-      // Keep the printed cue straight where its shaft borders the rear leg.
-      const shaft = 1 - THREE.MathUtils.smoothstep(Math.abs(x + 0.372), 0.012, 0.034);
-      const sole = (1 - THREE.MathUtils.smoothstep(y, 0.09, 0.49)) *
-        (1 - shaft * 0.94 * THREE.MathUtils.smoothstep(y, 0.095, 0.22));
-      const right = THREE.MathUtils.smoothstep(x, -0.18, 0.12);
-      const [left, rightFoot] = footOffsets;
-      dx += sole * THREE.MathUtils.lerp(left.x, rightFoot.x, right);
-      dy += sole * THREE.MathUtils.lerp(left.y, rightFoot.y, right);
-      dz += sole * THREE.MathUtils.lerp(left.z, rightFoot.z, right);
-    }
-    if (headOffset) {
-      const upper = THREE.MathUtils.smoothstep(y, 0.31, 0.84);
-      dx += headOffset.x * upper;
-      dy += headOffset.y * upper;
-      dz += headOffset.z * upper;
-    }
-    const hips = 1 - THREE.MathUtils.smoothstep(Math.abs(y - 0.50), 0, 0.28);
-    position.setXYZ(i, x + dx, y + dy - hips * braced * 0.031, dz);
-  }
-  position.needsUpdate = true;
-  opponent.geometry.computeBoundingSphere();
-}
-
-function aimingPoseLayout(clearance) {
-  const handBack = Math.max(0.17, clearance.outsideRail - 0.31);
-  const height = Math.min(1.65, (clearance.tipHeight + clearance.slope * handBack - floorHeight) / 0.63);
-  const image = aimingTexture.image;
-  const width = height * (image ? image.width / image.height : 0.96);
-  const centerBack = Math.max(handBack + 0.43 * width, clearance.outsideRail + 0.16 * width + 0.035);
-  const handHeight = (x, y) => (
-    (clearance.tipHeight + clearance.slope * (centerBack - (x - 0.5) * width) - floorHeight) / y
-  );
-  const gripHeight = handHeight(0.11, 0.67);
-  const bridgeHeight = handHeight(0.93, 0.63);
-  const rise = (bridgeHeight - gripHeight) / 0.82;
-  const leftHeight = THREE.MathUtils.clamp(gripHeight - 0.11 * rise, 1.23, 1.68);
-  const rightHeight = THREE.MathUtils.clamp(bridgeHeight + 0.07 * rise, 1.23, 1.68);
-  return { width, centerBack, leftHeight, rightHeight };
-}
-
-function cueFollowThrough(now) {
-  return Math.min(0.04, Math.max(0, now - aiStroke.strikeTime) * 0.00022);
-}
-
-function aimGroundPoint(clearance, pose, u) {
-  const back = pose.centerBack - (u - 0.5) * pose.width;
-  return {
-    x: clearance.x + clearance.dx * back - clearance.dz * 0.035,
-    z: clearance.z + clearance.dz * back + clearance.dx * 0.035,
-  };
-}
-
-function aimingHead(stroke) {
-  const {clearance, pose} = stroke;
-  const [u, v] = aimHead;
-  const {x, z} = aimGroundPoint(clearance, pose, u);
-  return new THREE.Vector3(x, floorHeight + v * THREE.MathUtils.lerp(pose.leftHeight, pose.rightHeight, u), z);
-}
-
-function placeLoweringPose(stroke, head, height) {
-  const {clearance, pose} = stroke;
-  const center = aimGroundPoint(clearance, pose, (aimSoles[0][0] + aimSoles[1][0]) / 2);
-  const image = loweringTexture.image;
-  const width = height * image.width / image.height;
-  const soleCenter = (loweringSoles[0][0] + loweringSoles[1][0]) / 2;
-  const shift = (soleCenter - 0.5) * width;
-  loweringPose.position.set(center.x + clearance.dx * shift, floorHeight, center.z + clearance.dz * shift);
-  loweringPose.rotation.y = -stroke.angle;
-  loweringPose.scale.set(width, height, 1);
-  loweringPose.updateMatrixWorld();
-
-  const footOffsets = loweringSoles.map(([u, v], i) => {
-    const floor = aimGroundPoint(clearance, pose, aimSoles[i][0]);
-    return loweringPose.worldToLocal(new THREE.Vector3(floor.x, floorHeight, floor.z))
-      .sub(new THREE.Vector3(u - 0.5, v, 0));
-  });
-  const headOffset = loweringPose.worldToLocal(head.clone())
-    .sub(new THREE.Vector3(loweringHead[0] - 0.5, loweringHead[1], 0));
-  const hands = [[0.895, 0.546], [0.123, 0.570]].map(([u, v], index) => {
-    const back = index === 0 ? pose.centerBack - pose.width * 0.43 : pose.centerBack + pose.width * 0.39;
-    const hand = aimGroundPoint(clearance, pose, index === 0 ? 0.93 : 0.11);
-    const heightOnCue = clearance.tipHeight + clearance.slope * back;
-    const lift = index === 0 ? 0.18 : 0.22;
-    const target = new THREE.Vector3(hand.x,
-      Math.max(index === 0 ? RAIL_TOP + 0.047 : floorHeight + height * 0.54, heightOnCue) +
-      lift * (1 - stroke.lean),
-      hand.z);
-    return loweringPose.worldToLocal(target).sub(new THREE.Vector3(u - 0.5, v, 0));
-  });
-  const vertices = loweringPose.geometry.attributes.position;
-  const uv = loweringPose.geometry.attributes.uv;
-  for (let i = 0; i < vertices.count; i++) {
-    const x = uv.getX(i), y = uv.getY(i);
-    const lower = 1 - THREE.MathUtils.smoothstep(y, 0.09, 0.53);
-    const foot = THREE.MathUtils.smoothstep(x, loweringSoles[0][0] + 0.05, loweringSoles[1][0] - 0.05);
-    const top = THREE.MathUtils.smoothstep(y, 0.37, 0.82);
-    const frontArm = THREE.MathUtils.smoothstep(x, 0.65, 0.89) *
-      (1 - THREE.MathUtils.smoothstep(Math.abs(y - 0.56), 0.04, 0.22));
-    const rearArm = (1 - THREE.MathUtils.smoothstep(x, 0.132, 0.164)) *
-      THREE.MathUtils.smoothstep(y, 0.534, 0.564) *
-      (1 - THREE.MathUtils.smoothstep(y, 0.60, 0.77));
-    vertices.setXYZ(i,
-      x - 0.5 + lower * THREE.MathUtils.lerp(footOffsets[0].x, footOffsets[1].x, foot) +
-        top * headOffset.x * (1 - frontArm) + frontArm * hands[0].x + rearArm * hands[1].x,
-      y + lower * THREE.MathUtils.lerp(footOffsets[0].y, footOffsets[1].y, foot) +
-        top * headOffset.y * (1 - frontArm) + frontArm * hands[0].y + rearArm * hands[1].y,
-      top * headOffset.z * (1 - frontArm) + frontArm * hands[0].z + rearArm * hands[1].z);
-  }
-  vertices.needsUpdate = true;
-  loweringPose.geometry.computeBoundingSphere();
-}
-
-function gripWeights(uv) {
-  const weights = new Float32Array(uv.count);
-  for (let i = 0; i < uv.count; i++) {
-    const x = uv.getX(i);
-    const y = uv.getY(i);
-    // Match the wrist and forearm on opponent-aim.webp. The hip starts
-    // immediately to the right of the hand, so the falloff stops at its outline.
-    const armEdge = 0.136 + 0.039 * THREE.MathUtils.smoothstep(y, 0.74, 0.93);
-    const arm = 1 - THREE.MathUtils.smoothstep(x, armEdge - 0.016, armEdge);
-    const wrist = THREE.MathUtils.smoothstep(y, 0.654, 0.683);
-    const elbow = 1 - THREE.MathUtils.smoothstep(y, 0.75, 0.91);
-    weights[i] = arm * wrist * elbow;
-  }
-  return weights;
-}
-
-function placeAimingPose(stroke, now, head) {
-  const { clearance, angle, pose } = stroke;
-  const center = aimGroundPoint(clearance, pose, 0.5);
-  aimingPose.position.set(center.x, floorHeight, center.z);
-  aimingPose.rotation.y = -angle;
-  aimingPose.scale.set(pose.width, 1, 1);
-  aimingPose.updateMatrixWorld();
-
-  const vertices = aimingPose.geometry.attributes.position;
-  const uv = aimingPose.geometry.attributes.uv;
-  const gripTravel = stroke.stage === 'strike' ? cueFollowThrough(now) :
-    stroke.stage === 'aim' ? -game.pullBack * 0.42 : 0;
-  const localHead = aimingPose.worldToLocal(head.clone());
-  const headHeight = aimHead[1] * THREE.MathUtils.lerp(pose.leftHeight, pose.rightHeight, aimHead[0]);
-  for (let i = 0; i < vertices.count; i++) {
-    const x = uv.getX(i);
-    const y = uv.getY(i);
-    const height = THREE.MathUtils.lerp(pose.leftHeight, pose.rightHeight, x);
-    const frontFoot = THREE.MathUtils.smoothstep(x, 0.28, 0.40);
-    const sole = THREE.MathUtils.lerp(aimSoles[0][1], aimSoles[1][1], frontFoot);
-    const correction = sole * (1 - THREE.MathUtils.smoothstep(y, 0.04, 0.36));
-    const grip = rearGripWeights[i];
-    const shoulder = THREE.MathUtils.smoothstep(y, 0.56, 0.82) *
-      (1 - THREE.MathUtils.smoothstep(Math.abs(x - aimHead[0]), 0.14, 0.36));
-    vertices.setXYZ(i,
-      x - 0.5 + grip * gripTravel / pose.width + shoulder * (localHead.x - (aimHead[0] - 0.5)),
-      (y - correction) * height - grip * gripTravel * clearance.slope + shoulder * (localHead.y - headHeight),
-      shoulder * localHead.z);
-  }
-  vertices.needsUpdate = true;
-  aimingPose.geometry.computeBoundingSphere();
-
-}
-
-function keepStandingPoseOutsideTable() {
-  const margin = railDepth(game.mode) + standingClearance;
-  const xLimit = game.tableW / 2 + margin;
-  const zLimit = game.tableH / 2 + margin;
-  const { x, z } = opponent.position;
-  if (Math.abs(x) >= xLimit || Math.abs(z) >= zLimit) return;
-  if (xLimit - Math.abs(x) < zLimit - Math.abs(z)) {
-    opponent.position.x = x < 0 ? -xLimit : xLimit;
-  } else {
-    opponent.position.z = z < 0 ? -zLimit : zLimit;
-  }
-}
-
-function keepStandingPoseClearOfCue() {
-  const cue = getCueBall();
-  if (!cue || cue.pocketed || game.phase !== 'aiming') return;
-  const dx = -Math.cos(game.aimAngle);
-  const dz = -Math.sin(game.aimAngle);
-  const x = opponent.position.x - cue.x;
-  const z = opponent.position.z - cue.z;
-  const back = x * dx + z * dz;
-  const lateral = z * dx - x * dz;
-  if (back < 0 || back > CUE_LENGTH + 0.55 || Math.abs(lateral) >= standingClearance) return;
-  const halfLength = game.tableW / 2 + railDepth(game.mode);
-  const outward = Math.abs(opponent.position.x) > halfLength ?
-    -dz * Math.sign(opponent.position.x) : dx * Math.sign(opponent.position.z);
-  const shift = Math.sign(outward || lateral || 1) * standingClearance - lateral;
-  opponent.position.x -= dz * shift;
-  opponent.position.z += dx * shift;
-}
-
-function keepIdleFaceVisible(height) {
-  const bar = $(game.mode === 'snooker' ? 'scoreboardSnooker' : 'scoreboard15Ball').getBoundingClientRect();
-  const width = canvas.clientWidth;
-  const heightPx = canvas.clientHeight;
-  standUp.set(0, 1, 0);
-  facePosition.copy(opponent.position).addScaledVector(standUp, height * 0.90);
-  standOffset.subVectors(facePosition, camera.position);
-  const depth = standOffset.dot(standDirection);
-  if (depth <= 0) return;
-  facePosition.project(camera);
-  const faceX = (facePosition.x + 1) * width / 2;
-  const faceY = (1 - facePosition.y) * heightPx / 2;
-  const padding = Math.max(20, width * (game.mode === 'eightball' ? 0.029 : 0.024));
-  if (faceX + padding < bar.left || faceX - padding > bar.right ||
-    faceY + padding < bar.top || faceY - padding > bar.bottom) return;
-
-  const openSide = bar.left > padding * 2 ? bar.left - padding : bar.right + padding;
-  const projection = (openSide / width * 2 - 1) / camera.projectionMatrix.elements[0];
-  opponent.position.addScaledVector(standRight, projection * depth - standOffset.dot(standRight));
-
-  // Move farther along the same screen column if the new position meets the rail.
-  const margin = railDepth(game.mode) + standingClearance;
-  const xLimit = game.tableW / 2 + margin;
-  const zLimit = game.tableH / 2 + margin;
-  if (Math.abs(opponent.position.x) >= xLimit || Math.abs(opponent.position.z) >= zLimit) return;
-  standExit.set(standDirection.x, 0, standDirection.z);
-  standExit.addScaledVector(standRight, projection * standExit.lengthSq()).normalize();
-  const edge = distanceToRail(opponent.position.x, opponent.position.z, standExit.x, standExit.z, xLimit, zLimit);
-  opponent.position.addScaledVector(standExit, edge + 0.01);
-}
-
-function updateOpponent(now) {
-  // Leave the broadcast opening clean; the same opponent still approaches
-  // and strokes when actually playing. The aiming camera keeps its idle opponent.
-  const show = game.aiLevel !== 'pvp' && game.camMode !== 'top' &&
-    (aiStroke || (game.camMode === 'aim' && camera.aspect >= 0.95));
-  const height = game.mode === 'snooker' ? 1.66 : 1.54;
-  const lean = aiStroke?.lean || 0;
-  const loadingReady = aimingTexture.image && strideTexture.image;
-  const middle = Boolean(loadingReady && loweringTexture.image);
-  const stand = middle ? 1 - ease((lean - 0.20) / 0.12) : loadingReady && lean >= 0.52 ? 0 : 1;
-  const aim = middle ? ease((lean - 0.68) / 0.13) : 1 - stand;
-  setPoseVisibility(opponent, show, stand);
-  setPoseVisibility(loweringPose, show && middle, Math.max(0, 1 - stand - aim));
-  setPoseVisibility(aimingPose, show, aim);
-  for (const shadow of opponentShadows) shadow.visible = Boolean(show);
-  if (!show) return;
-
-  if (aiStroke) {
-    const { position, mirror, feet, lean } = aiStroke;
-    const plant = ease((now - aiStroke.started - aiStroke.walkMs) / stanceMs);
-    opponent.position.set(position.x, floorHeight, position.z);
-    if (strideTexture.image) {
-      configureStandingPose(strideTexture, height, mirror);
-      const head = opponent.localToWorld(new THREE.Vector3(strideHead[0] - 0.5, strideHead[1], 0));
-      head.y -= 0.040 * plant;
-      if (aimingTexture.image) head.lerp(aimingHead(aiStroke), lean);
-      if (opponent.visible) setStandingVertices(feet, head, plant);
-      if (loweringPose.visible) placeLoweringPose(aiStroke, head, height);
-      if (aimingPose.visible) placeAimingPose(aiStroke, now, head);
-      placeFootShadows(feet);
-    } else {
-      configureStandingPose(opponentTexture, height);
-      setStandingVertices();
-      if (aimingPose.visible) placeAimingPose(aiStroke, now, aimingHead(aiStroke));
-      placeFootShadows(feet);
-    }
-    return;
-  }
-
-  if (opponentRest) {
-    opponent.position.set(opponentRest.x, floorHeight, opponentRest.z);
-    configureStandingPose(opponentTexture, height);
-    setStandingVertices();
-    positionOpponentShadows(opponent, [[-0.13, 0], [0.02, 0]]);
-    return;
-  }
-
-  const nearCue = game.camMode === 'aim' && (game.phase === 'aiming' || game.phase === 'ai_thinking');
-  if (nearCue) {
-    const cue = getCueBall();
-    const dx = Math.cos(game.aimAngle);
-    const dz = Math.sin(game.aimAngle);
-    const toRail = distanceToRail(cue.x, cue.z, dx, dz, game.tableW / 2, game.tableH / 2);
-    const pastRail = Math.max(1.95, toRail + 0.75);
-    opponent.position.set(cue.x + dx * pastRail, floorHeight, cue.z + dz * pastRail);
-  } else {
-    opponent.position.set(-0.42, floorHeight, -game.tableH / 2 - 0.47);
-  }
-
-  // Keep the character between the power gauge and the scoreboard as the camera moves.
-  camera.getWorldDirection(standDirection);
-  standRight.setFromMatrixColumn(camera.matrixWorld, 0);
-  standOffset.subVectors(opponent.position, camera.position);
-  const depth = standOffset.dot(standDirection);
-  const sideAtDepth = -0.67 * depth / camera.projectionMatrix.elements[0];
-  opponent.position.addScaledVector(standRight, sideAtDepth - standOffset.dot(standRight));
-  keepStandingPoseOutsideTable();
-  keepStandingPoseClearOfCue();
-  keepIdleFaceVisible(height);
-  configureStandingPose(opponentTexture, height);
-  setStandingVertices();
-  positionOpponentShadows(opponent, [[-0.13, 0], [0.02, 0]]);
-}
-
 function setCameraMode(mode) {
+  const free = mode === 'free';
+  const switchRig = free !== (game.camMode === 'free');
+  if (switchRig) {
+    // Never convert a held cue/Space/touch into a shot on leaving this rig.
+    if (humanTurn()) cancelShotInput();
+    else shotInputEpoch++; // Invalidate human slider drags, not the AI pullback.
+    freeView.cancel();
+    if (free && game.placementCamera !== 'free') {
+      returnView = game.camMode;
+      resetFreeView();
+    }
+    $('gameRoot').toggleAttribute('data-free-view', free);
+    playfieldHud.left.inert = playfieldHud.right.inert = free;
+    const button = $('btnFreeView');
+    if (button) {
+      button.textContent = free ? '回到球桌' : '自由镜头';
+      button.setAttribute('aria-pressed', String(free));
+    }
+    const hint = $('freeViewHint');
+    if (hint) {
+      hint.hidden = !free;
+      hint.textContent = matchMedia('(pointer: coarse)').matches
+        ? '单指环绕与俯仰 · 双指平移或捏合缩放'
+        : '拖动环绕 · 右拖平移 · 滚轮缩放 · WASD 移动 · 方向键转动 · +/− 缩放 · R 复位 · Esc 返回';
+    }
+  }
   game.camMode = mode;
+  if (switchRig) {
+    updateTurnControls();
+    fitKey = '';
+    // Refresh the projection before the next input, even before a frame
+    // renders. Never interpolate through the bed on a cross-table return.
+    updateCamera(0, true);
+    renderPending = true;
+  }
   $('camSwitchGroup').querySelectorAll('[data-cam]').forEach(button => {
     const active = button.dataset.cam === mode;
     button.classList.toggle('is-active', active);
@@ -3175,15 +2795,60 @@ function aimAtPointer(event) {
   }
 }
 
+function bindGameMenu() {
+  const menu = $('gameMenu');
+  const trigger = $('btnGameMenu');
+  trigger.addEventListener('click', () => {
+    // Invalidate held human inputs only. The AI and the shot clock keep running.
+    if (humanTurn()) cancelShotInput();
+    else shotInputEpoch++;
+    menu.showModal();
+    trigger.setAttribute('aria-expanded', 'true');
+  });
+  menu.addEventListener('close', () => {
+    if (!menu.open) trigger.setAttribute('aria-expanded', 'false');
+  });
+  menu.addEventListener('keydown', e => e.stopPropagation());
+  menu.addEventListener('keyup', e => e.stopPropagation());
+  // Close on the completed click, never on pointerdown: the release must not
+  // land on the canvas, power gauge or shoot button underneath the backdrop.
+  menu.addEventListener('click', e => {
+    if (e.target.closest('#btnCloseMenu')) {
+      menu.close();
+    } else if (e.target === menu) {
+      const b = menu.getBoundingClientRect();
+      if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) menu.close();
+    } else if (e.target.closest('[data-game], [data-cam], #btnUndoShot, #btnNewMatch')) {
+      menu.close();
+      canvas.focus({ preventScroll: true });
+    }
+  });
+}
+
 function bindControls() {
   let gesture = null;
   let lastMouseX = null;
   let chargeEpoch = null;
   const arrowHolds = new Map();
 
+  const toggleFreeView = () => {
+    if (game.phase === 'ball_in_hand') return;
+    setCameraMode(game.camMode === 'free' ? returnView : 'free');
+    canvas.focus({ preventScroll: true });
+  };
+  $('btnFreeView')?.addEventListener('click', toggleFreeView);
+  $('btnFreeViewReset')?.addEventListener('click', resetFreeView);
+  $('btnGameMenu')?.addEventListener('click', () => freeView.cancel());
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (game.camMode === 'free') {
+      if (freeView.start(e)) {
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+      }
+      return;
+    }
     if (gesture && gesture.epoch === shotInputEpoch) return;
     if (e.pointerType !== 'mouse' && !e.isPrimary) return;
     sfx.ensure();
@@ -3200,6 +2865,11 @@ function bindControls() {
   });
 
   window.addEventListener('pointermove', (e) => {
+    if (game.camMode === 'free') {
+      lastMouseX = null;
+      if (freeView.move(e, Math.max(1, innerHeight))) renderPending = true;
+      return;
+    }
     if (!playerCanAim()) return;
     if (gesture?.id === e.pointerId && gesture.epoch === shotInputEpoch) {
       const dx = e.clientX - gesture.x;
@@ -3219,7 +2889,7 @@ function bindControls() {
       return;
     }
 
-    if (e.pointerType === 'touch' || e.target !== canvas) {
+    if (e.pointerType === 'touch' || e.target !== canvas || e.buttons) {
       lastMouseX = null;
       return;
     }
@@ -3233,6 +2903,7 @@ function bindControls() {
   });
 
   const finishPointer = (e) => {
+    freeView.end(e);
     if (gesture?.id !== e.pointerId) return;
     const current = gesture.epoch === shotInputEpoch;
     const shoot = current && e.type === 'pointerup' && gesture.kind === 'pull' &&
@@ -3243,7 +2914,9 @@ function bindControls() {
   };
   window.addEventListener('pointerup', finishPointer);
   window.addEventListener('pointercancel', finishPointer);
+  canvas.addEventListener('lostpointercapture', finishPointer);
   window.addEventListener('blur', () => {
+    freeView.cancel();
     gesture = null;
     chargeEpoch = null;
     arrowHolds.clear();
@@ -3252,6 +2925,12 @@ function bindControls() {
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
+    if (game.camMode === 'free') {
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+      freeView.zoom(Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * unit * 0.0015))));
+      renderPending = true;
+      return;
+    }
     if (playerCanAim()) game.aimAngle += (e.deltaY > 0 ? 1 : -1) * (e.shiftKey ? 0.002 : 0.008);
   }, { passive: false });
 
@@ -3384,8 +3063,10 @@ function bindControls() {
   $('modeSwitchGroup').addEventListener('click', (e) => {
     const btn = e.target.closest('.gseg-btn[data-game]');
     if (!btn || btn.dataset.game === game.mode) return;
-    $('modeSwitchGroup').querySelectorAll('.gseg-btn').forEach((b) => b.classList.remove('is-active'));
-    btn.classList.add('is-active');
+    $('modeSwitchGroup').querySelectorAll('[data-game]').forEach(b => {
+      b.classList.toggle('is-active', b === btn);
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
     leaveBallPlacement(false);
     game.mode = btn.dataset.game;
     // Open each rack in the same broadcast view; aim and top remain available.
@@ -3402,6 +3083,7 @@ function bindControls() {
 
   $('btnSoundToggle').addEventListener('click', () => {
     sfx.setEnabled(!sfx.enabled);
+    $('btnSoundToggle').setAttribute('aria-pressed', String(sfx.enabled));
     $('soundIcon').className = sfx.enabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark';
   });
 
@@ -3448,8 +3130,25 @@ function bindControls() {
   window.addEventListener('keydown', (e) => {
     const target = e.target instanceof Element ? e.target : document.body;
     if (target.closest('input, select, [role="slider"]')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || $('gameMenu')?.open) return;
+    if (e.code === 'KeyF') {
+      if (!e.repeat) toggleFreeView();
+      return;
+    }
+    if (game.camMode === 'free') {
+      if (e.repeat) return;
+      if (e.code === 'Escape') toggleFreeView();
+      else if (e.code === 'KeyR') resetFreeView();
+      else if (e.code === 'KeyV') setCameraMode('top');
+      else if (freeView.press(e.code)) {
+        e.preventDefault();
+        freeView.step(1 / 60); // A tap shorter than one frame still moves.
+        renderPending = true;
+      }
+      return;
+    }
     const move = placementArrows.get(e.code);
-    if (move) {
+    if (move || ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
       const owner = arrowHolds.get(e.code);
       if (!e.repeat) arrowHolds.set(e.code, { epoch: shotInputEpoch, phase: game.phase });
       else if (owner?.epoch !== shotInputEpoch || owner.phase !== game.phase) {
@@ -3493,6 +3192,7 @@ function bindControls() {
     }
   });
   window.addEventListener('keyup', (e) => {
+    freeView.keys.delete(e.code);
     arrowHolds.delete(e.code);
     if (e.code !== 'Space') return;
     const shoot = chargeEpoch === shotInputEpoch && playerCanAim();
@@ -3504,6 +3204,7 @@ function bindControls() {
   });
 
   window.addEventListener('resize', () => {
+    freeView.cancel();
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -3521,6 +3222,7 @@ function animate(now) {
   requestAnimationFrame(animate);
   const dt = (now - lastTime) / 1000;
   lastTime = now;
+  if (game.camMode === 'free' && freeView.step(Math.min(Math.max(dt, 0), 0.08))) renderPending = true;
 
   if (game.phase === 'moving') {
     stepPhysics(dt);
@@ -3535,7 +3237,6 @@ function animate(now) {
   if (aiStroke || renderPending || renderer.shadowMap.needsUpdate || cameraSettling || visualState !== lastVisualState) {
     updateGuides3D(now);
     updateCamera(Math.min(Math.max(dt, 0), 0.08));
-    updateOpponent(now);
     renderer.render(scene, camera);
     renderPending = false;
     lastVisualState = visualState;
@@ -3554,6 +3255,8 @@ setupRack();
 setPowerUI(68);
 updateSpinUI();
 bindControls();
+bindGameMenu();
+$('gameRoot').dataset.ready = 'true';
 const opening = broadcastFrame(true, camera.aspect);
 camera.position.set(...opening.position);
 camDesired.copy(camera.position);

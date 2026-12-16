@@ -9,7 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SHOOT, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, SHOOT, configure, menu_action, open_game, preview, validate
 
 
 PROBE = b"""
@@ -169,9 +169,9 @@ def power_threshold(page, strict):
 
 
 def live_case(page,out,name,strict):
-    page.select_option('#aiDifficultySnooker' if name=='snooker' else '#aiDifficultySelect','pvp')
+    menu_action(page, '#aiDifficultySnooker' if name=='snooker' else '#aiDifficultySelect','pvp')
     page.evaluate('window.swerveProbe.prepare(1)')
-    page.tap('[data-cam="top"]');page.tap('#btnResetSpin')
+    menu_action(page, '[data-cam="top"]');page.tap('#btnResetSpin')
     page.evaluate('window.swerveProbe.tapWatch()')
     raise_stick(page)
     power=page.locator('#powerGaugeWrap').bounding_box()
@@ -221,8 +221,8 @@ def run(args):
         try:
             open_game(page)
             for mode in ('snooker','eightball'):
-                if mode=='eightball':page.tap(MODE8)
-                page.tap('[data-cam="top"]')
+                if mode=='eightball':menu_action(page, MODE8)
+                menu_action(page, '[data-cam="top"]')
                 rows=[];result[mode]=rows
                 for name,params in CASES.items():
                     for sign in (1,-1):

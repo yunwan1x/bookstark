@@ -8,7 +8,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SHOOT, SNOOKER, URL, configure, preview, validate
+from browser_checkpoint import MODE8, SHOOT, SNOOKER, URL, configure, menu_action, preview, validate
 
 PROBE = b"""
 window.keyTurnProbe={
@@ -126,7 +126,7 @@ def after_confirm(page, guard):
 def after_game_switch(page, guard):
     reset(page,False)
     page.keyboard.down('ArrowRight')
-    page.click(SNOOKER)
+    menu_action(page, SNOOKER)
     new_game=state(page)
     validate(new_game['mode']=='snooker' and new_game['phase']=='aiming',new_game)
     page.keyboard.down('ArrowRight')
@@ -162,9 +162,9 @@ def run(args):
         configure(page,paths,errors);page.add_init_script(TRACE)
         try:
             page.goto(URL+'index.html')
-            page.wait_for_function("document.querySelector('#snkOpponentName').textContent.includes('若岚')")
+            page.wait_for_selector('#gameRoot[data-ready="true"]')
             validate(page.evaluate("!!document.querySelector('canvas').getContext('webgl2')"),'no WebGL2')
-            page.click(MODE8);page.select_option('#aiDifficultySelect','pvp')
+            menu_action(page, MODE8);menu_action(page, '#aiDifficultySelect','pvp')
             for key in ('Enter','ArrowDown'):
                 result[key]=relayed(page,key,out,args.guard)
                 print(key,result[key]['awarded']['phase'],result[key]['repeat']['phase'],

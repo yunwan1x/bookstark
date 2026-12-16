@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from browser_checkpoint import (
-    CLOCK, MODE8, SHOOT, URL, configure, low_power, open_game, preview, touch_path, validate,
+    CLOCK, MODE8, SHOOT, URL, configure, low_power, menu_action, open_game, preview, touch_path, validate,
 )
 
 
@@ -29,8 +29,8 @@ def touch_regression(browser, paths, out):
         events = page.evaluate('events')
         validate(['pointerup', 'touch', True] in events, events)
         validate(page.is_enabled(SHOOT), 'short drag ending outside the button fired the cue')
-        page.tap(MODE8)
-        page.tap('#btnNewMatch')
+        menu_action(page, MODE8)
+        menu_action(page, '#btnNewMatch')
         skewed = page.evaluate("""async () => {
           const now = performance.now.bind(performance);
           Object.defineProperty(performance,'now',{configurable:true,value:()=>now()-8000});
@@ -58,7 +58,7 @@ def desktop_regression(browser, paths, out):
         page = context.new_page()
         configure(page, paths, errors)
         page.goto(URL + 'index.html')
-        page.wait_for_function("document.querySelector('#snkOpponentName').textContent.includes('若岚')")
+        page.wait_for_selector('#gameRoot[data-ready="true"]')
         validate(page.evaluate("matchMedia('(pointer:fine)').matches"), 'not fine pointer')
         box = page.locator(SHOOT).bounding_box()
         x, y = box['x'] + 3, box['y'] + box['height']/2
@@ -72,14 +72,14 @@ def desktop_regression(browser, paths, out):
         validate(page.is_disabled(SHOOT), 'mouse click did not fire')
         mouse = page.evaluate('events')
         validate(['pointerup', 'mouse', True] in mouse, mouse)
-        page.click('#btnNewMatch')
+        menu_action(page, '#btnNewMatch')
         page.evaluate('events.length = 0')
         page.locator(SHOOT).focus()
         page.keyboard.press('Enter')
         validate(page.is_disabled(SHOOT), 'semantic keyboard click did not fire')
         keyboard = page.evaluate('events')
         validate(any(e[0] == 'click' and e[2] for e in keyboard), keyboard)
-        page.click('#btnNewMatch')
+        menu_action(page, '#btnNewMatch')
         page.screenshot(path=out/'desktop.png')
         validate(not errors, errors)
         return {'mouse_outside_release_no_shot': True, 'mouse_shot_events': mouse,

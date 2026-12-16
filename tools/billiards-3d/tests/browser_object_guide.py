@@ -7,7 +7,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, URL, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, URL, configure, menu_action, open_game, preview, validate
 
 
 PROBE = b"""
@@ -112,8 +112,8 @@ def run(args):
                                         locale='zh-CN',service_workers='block')
             page=context.new_page();configure(page,paths,errors);open_game(page)
             for mode in ('snooker','eightball'):
-                if mode=='eightball':page.tap(MODE8)
-                page.tap('[data-cam="top"]')
+                if mode=='eightball':menu_action(page, MODE8)
+                menu_action(page, '[data-cam="top"]')
                 result[mode]=rows=[]
                 for label in CASES:
                     for sx,sz in ((1,1),(-1,1),(1,-1),(-1,-1)):
@@ -124,9 +124,9 @@ def run(args):
             result['mobile']=aim_live(page,out,True,args.require_clip);context.close()
             context=browser.new_context(viewport={'width':1280,'height':720},locale='zh-CN',service_workers='block')
             page=context.new_page();configure(page,paths,errors);page.goto(URL+'index.html')
-            page.wait_for_function("document.querySelector('#snkOpponentName').textContent.includes('若岚')")
+            page.wait_for_selector('#gameRoot[data-ready="true"]')
             validate(page.evaluate("!!document.querySelector('canvas').getContext('webgl2')"),'no desktop WebGL2')
-            page.click('[data-cam="top"]')
+            menu_action(page, '[data-cam="top"]')
             result['desktop']=aim_live(page,out,False,args.require_clip)
             validate(not errors,errors);result['passed']=True
         finally:

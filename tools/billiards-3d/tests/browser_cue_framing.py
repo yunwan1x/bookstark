@@ -6,7 +6,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SNOOKER, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, SNOOKER, configure, menu_action, open_game, preview, validate
 
 
 PROBE = b"""
@@ -51,6 +51,12 @@ def take(page, out, result, name):
     page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
     page.wait_for_function("window.cueFramingProbe?.().ready")
     state = page.evaluate("window.cueFramingProbe()")
+    if state['mode'] == 'eightball':
+        # The difficulty selector is now in the modal, not in the scoreboard.
+        page.tap('#btnGameMenu')
+        menu = page.evaluate("window.cueFramingProbe()")
+        state.update(options=menu['options'], contentWidth=menu['contentWidth'])
+        page.tap('#btnCloseMenu')
     page.screenshot(path=out/(name+'.png'))
     result[name] = state
     hidden = [b['id'] for b in state['balls'] if not b['clear'] or not b['onScreen']]
@@ -86,18 +92,18 @@ def run(args):
         configure(page,paths,errors)
         try:
             open_game(page)
-            page.tap(MODE8)
-            page.tap('[data-cam="aim"]')
+            menu_action(page, MODE8)
+            menu_action(page, '[data-cam="aim"]')
             short = take(page,out,result,'eightball-568-aim')
             for value in ('novice','pro','pvp','master'):
-                page.select_option('#aiDifficultySelect',value)
+                menu_action(page, '#aiDifficultySelect',value)
                 validate(page.input_value('#aiDifficultySelect')==value,value)
             page.set_viewport_size({'width':480,'height':320})
-            page.tap('#btnNewMatch')
+            menu_action(page, '#btnNewMatch')
             edge = take(page,out,result,'eightball-480-aim')
             page.set_viewport_size({'width':812,'height':375})
-            page.tap(SNOOKER)
-            page.tap('[data-cam="aim"]')
+            menu_action(page, SNOOKER)
+            menu_action(page, '[data-cam="aim"]')
             medium = take(page,out,result,'snooker-812-aim')
             page.set_viewport_size({'width':1280,'height':720})
             desktop=take(page,out,result,'snooker-desktop-aim')

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SHOOT, UNDO, configure, low_power, open_game, preview, validate
+from browser_checkpoint import MODE8, SHOOT, UNDO, configure, menu_action, low_power, open_game, preview, validate
 
 
 CASES = {
@@ -132,13 +132,13 @@ def tap_point(page,point):
 
 
 def live(page,out,strict):
-    page.select_option('#aiDifficultySelect','pvp')
+    menu_action(page, '#aiDifficultySelect','pvp')
     page.evaluate('s=>window.railFoulProbe.place(...s)',spec('soft'))
     page.evaluate('window.railFoulProbe.watch();window.railFoulProbe.instrument()')
-    page.tap('[data-cam="top"]');page.tap('#btnResetSpin');low_power(page);frames(page)
+    menu_action(page, '[data-cam="top"]');page.tap('#btnResetSpin');low_power(page);frames(page)
     page.wait_for_function('window.railFoulProbe.settled()',timeout=15000)
     tap_point(page,page.evaluate('window.railFoulProbe.project(.30,0)'))
-    page.tap('[data-cam="tactical"]');frames(page)
+    menu_action(page, '[data-cam="tactical"]');frames(page)
     initial=page.evaluate('window.railFoulProbe.board()')
     page.tap(SHOOT)
     page.wait_for_function('window.railFoulProbe.board().turn===2',timeout=45000)
@@ -160,7 +160,7 @@ def live(page,out,strict):
     placed=page.evaluate('window.railFoulProbe.board()')
     validate(placed['phase']=='aiming' and placed['cam']=='tactical' and placed['turn']==2
              and math.dist(placed['cue'][:2],(-.50,-.23))<.025 and not placed['disabled'],placed)
-    page.tap(UNDO); undo=page.evaluate('window.railFoulProbe.board()')
+    menu_action(page, UNDO); undo=page.evaluate('window.railFoulProbe.board()')
     validate(undo['phase']=='aiming' and undo['turn']==1 and undo['cue']==initial['cue']
              and undo['object']==initial['object'] and undo['railFlag'] is False,undo)
     page.tap(SHOOT);page.wait_for_function('window.railFoulProbe.board().phase==="ball_in_hand"',timeout=45000)
@@ -188,7 +188,7 @@ def run(args):
             open_game(page)
             control=page.evaluate('q=>window.railFoulProbe.sample(q,240)',spec('snooker-soft'))
             verify('snooker-soft',control,args.require_rail);result['snooker']=control
-            page.tap(MODE8)
+            menu_action(page, MODE8)
             result['eightball']=[]
             for name in CASES:
                 for sign in (1,-1):

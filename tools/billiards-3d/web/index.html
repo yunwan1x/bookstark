@@ -22,23 +22,8 @@
       <!-- Top-Center Broadcast Scoreboard: SNOOKER MODE -->
       <header class="scoreboard" id="scoreboardSnooker">
         <div class="sb-side is-active" id="snkPlayerCard">
-          <div class="avatar avatar-human" aria-hidden="true">
-            <svg viewBox="0 0 48 48">
-              <defs>
-                <linearGradient id="avBg1" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#1e3a5f"/>
-                  <stop offset="100%" stop-color="#0f766e"/>
-                </linearGradient>
-              </defs>
-              <circle cx="24" cy="24" r="23" fill="url(#avBg1)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
-              <path d="M10 44 C12 34 36 34 38 44" fill="#1e293b"/>
-              <path d="M19 34 L24 41 L29 34" fill="#f8fafc"/>
-              <circle cx="24" cy="20" r="8.5" fill="#f3c6a8"/>
-              <path d="M15.5 19 C15.5 11 32.5 11 32.5 19 C30 15 18 15 15.5 19 Z" fill="#1f1a17"/>
-            </svg>
-          </div>
           <div class="sb-info">
-            <div class="sb-name">玩家 (你)</div>
+            <div class="sb-name">玩家 1</div>
             <div class="sb-score-row">
               <span class="sb-score" id="snkP1Score">0</span>
               <span class="break-pill" id="snkP1Break">单杆 0</span>
@@ -64,7 +49,6 @@
               <span class="sb-score" id="snkP2Score">0</span>
             </div>
           </div>
-          <img class="avatar avatar-ai" src="./assets/opponent-avatar.webp" alt="">
         </div>
       </header>
 
@@ -91,57 +75,70 @@
           <div class="sb-ball-col align-right">
             <div class="sb-name" id="p8P2GroupLabel"><span class="group-label-full">电脑 AI (大师) · 待定花色</span><span class="group-label-compact" aria-hidden="true">待定花色</span></div>
             <div class="mini-balls-row justify-end" id="p8P2Balls"></div>
-            <div class="ai-select-wrap">
-              <select id="aiDifficultySelect" class="glass-select" aria-label="对手与AI难度">
-                <option value="novice">AI: 新手</option>
-                <option value="pro">AI: 职业</option>
-                <option value="master" selected>AI: 大师</option>
-                <option value="pvp">双人同机</option>
-              </select>
-            </div>
           </div>
-          <img class="avatar avatar-ai" src="./assets/opponent-avatar.webp" alt="">
         </div>
       </header>
 
-      <!-- Top-Right Compact Mode, Camera & Action Toolbar -->
-      <aside class="top-right-hud" aria-label="玩法和视角">
-        <div class="glass-seg" id="modeSwitchGroup">
-          <button class="gseg-btn is-active" data-game="snooker">斯诺克</button>
-          <button class="gseg-btn" data-game="eightball">经典15子</button>
-        </div>
-
-        <div class="cam-bar" id="camSwitchGroup">
-          <button class="cam-btn" data-cam="aim" aria-pressed="false" aria-label="贴杆：3D 瞄准" title="第一人称贴杆 3D 瞄准视角 (V)">
-            <i class="fa-solid fa-cube"></i><span>贴杆</span>
-          </button>
-          <button class="cam-btn is-active" data-cam="tactical" aria-pressed="true" aria-label="3D 战术俯视" title="3D 战术斜俯视视角 (V)">
-            <i class="fa-solid fa-eye"></i><span>战术</span>
-          </button>
-          <button class="cam-btn" data-cam="top" aria-pressed="false" aria-label="全局俯视" title="纯 2D 全局俯视视角 (V)">
-            <i class="fa-solid fa-table-cells-large"></i><span>俯视</span>
-          </button>
-          <button class="cam-btn icon-only" id="btnSoundToggle" title="音效开关">
-            <i class="fa-solid fa-volume-high" id="soundIcon"></i>
-          </button>
-        </div>
-
-        <div class="action-row">
-          <select id="aiDifficultySnooker" class="glass-select" title="切换电脑 AI 难度或双人模式">
-            <option value="novice">AI: 新手</option>
-            <option value="pro">AI: 职业</option>
-            <option value="master" selected>AI: 大师</option>
-            <option value="pvp">双人同机</option>
-          </select>
-          <button class="glass-action-btn" id="btnUndoShot" title="撤回上一杆重新练习">
-            <i class="fa-solid fa-rotate-left"></i> 悔球练习
-          </button>
-          <button class="glass-action-btn" id="btnNewMatch">
-            <i class="fa-solid fa-rotate"></i> 重新开局
-          </button>
-        </div>
+      <!-- Only the game menu and the camera shortcut stay on the table. -->
+      <aside class="top-right-hud" aria-label="对局操作">
+        <button class="hud-button" id="btnFreeViewReset" title="复位自由镜头">复位</button>
+        <button class="hud-button" id="btnFreeView" aria-pressed="false" title="切换自由镜头 (F)">自由镜头</button>
+        <button class="hud-button" id="btnGameMenu" aria-expanded="false" aria-haspopup="dialog" aria-controls="gameMenu">
+          <i class="fa-solid fa-bars" aria-hidden="true"></i>菜单
+        </button>
       </aside>
 
+      <dialog id="gameMenu" aria-labelledby="gameMenuTitle">
+        <div class="menu-head">
+          <h2 id="gameMenuTitle">对局菜单</h2>
+          <span class="clock-note">计时继续</span>
+          <button id="btnCloseMenu" aria-label="关闭菜单" autofocus><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <div class="menu-row">
+          <span id="modeLabel">玩法</span>
+          <div id="modeSwitchGroup" role="group" aria-labelledby="modeLabel">
+            <button class="gseg-btn is-active" data-game="snooker" aria-pressed="true">斯诺克</button>
+            <button class="gseg-btn" data-game="eightball" aria-pressed="false">经典 15 子</button>
+          </div>
+        </div>
+        <div class="menu-row">
+          <span id="opponentLabel">对手</span>
+          <select id="aiDifficultySnooker" class="glass-select" aria-labelledby="opponentLabel">
+            <option value="novice">AI · 新手</option>
+            <option value="pro">AI · 职业</option>
+            <option value="master" selected>AI · 大师</option>
+            <option value="pvp">双人同机</option>
+          </select>
+          <select id="aiDifficultySelect" class="glass-select" aria-labelledby="opponentLabel" hidden>
+            <option value="novice">AI · 新手</option>
+            <option value="pro">AI · 职业</option>
+            <option value="master" selected>AI · 大师</option>
+            <option value="pvp">双人同机</option>
+          </select>
+          <button id="btnSoundToggle" aria-pressed="true" aria-label="音效" title="音效开关">
+            <i class="fa-solid fa-volume-high" id="soundIcon" aria-hidden="true"></i>音效
+          </button>
+        </div>
+        <div class="menu-row">
+          <span id="cameraLabel">镜头</span>
+          <div id="camSwitchGroup" role="group" aria-labelledby="cameraLabel">
+            <button class="cam-btn" data-cam="aim" aria-pressed="false" aria-label="贴杆：3D 瞄准" title="第一人称贴杆 3D 瞄准视角 (V)">贴杆</button>
+            <button class="cam-btn is-active" data-cam="tactical" aria-pressed="true" aria-label="3D 战术俯视" title="3D 战术斜俯视视角 (V)">战术</button>
+            <button class="cam-btn" data-cam="top" aria-pressed="false" aria-label="全局俯视" title="纯 2D 全局俯视视角 (V)">俯视</button>
+            <button class="cam-btn" data-cam="free" aria-pressed="false" title="自由镜头：拖动环绕，双指缩放和平移 (F)">自由</button>
+          </div>
+        </div>
+        <div class="action-row">
+          <button id="btnUndoShot" title="撤回上一杆重新练习">
+            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>悔球练习
+          </button>
+          <button id="btnNewMatch">
+            <i class="fa-solid fa-rotate" aria-hidden="true"></i>重新开局
+          </button>
+        </div>
+      </dialog>
+
+      <div class="free-view-hint" id="freeViewHint" role="status" hidden></div>
       <div class="placement-hint" id="placementHint" role="status" hidden>
         <span class="pointer-placement">自由球 · 点击空位摆放母球，也可用方向键移动，回车确认</span>
         <span class="touch-placement">自由球 · 点按台面空位摆放母球</span>
@@ -194,11 +191,11 @@
       <span class="sep">|</span>
       <span><strong>按住左键后拉 / 空格</strong>: 拉杆击球</span>
       <span class="sep">|</span>
-      <span><strong>右键拖拽</strong>: 环绕视角</span>
+      <span><strong>F</strong>: 自由镜头</span>
       <span class="sep">|</span>
       <span><strong>WASD</strong>: 母球加塞</span>
       <span class="sep">|</span>
-      <span><strong>V</strong>: 切换俯视</span>
+      <span><strong>V</strong>: 切换视角</span>
       <span class="sep">|</span>
       <span><strong>滚轮</strong>: 微调角度</span>
     </footer>

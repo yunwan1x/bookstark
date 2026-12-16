@@ -11,7 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SHOOT, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, SHOOT, configure, menu_action, open_game, preview, validate
 
 PROBE = b"""
 window.jawProbe = (() => {
@@ -134,9 +134,9 @@ def assess(row, kind, require_jaw):
 
 
 def touch_shot(page,out,require_jaw):
-    page.select_option('#aiDifficultySelect','pvp')
+    menu_action(page, '#aiDifficultySelect','pvp')
     page.evaluate('window.jawProbe.prepareTouch()')
-    page.tap('[data-cam="top"]')
+    menu_action(page, '[data-cam="top"]')
     page.tap('#btnResetSpin')
     gauge=page.locator('#powerGaugeWrap').bounding_box()
     page.touchscreen.tap(gauge['x']+gauge['width']/2,gauge['y']+gauge['height']*.9)
@@ -175,13 +175,13 @@ def run(args):
         configure(page,paths,errors)
         try:
             open_game(page)
-            page.tap('[data-cam="top"]')
+            menu_action(page, '[data-cam="top"]')
             result['same_time_image']=sample(page,.35,1,1,.79,240,.40,True)
             page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
             page.screenshot(path=out/'jaw-after-400ms.png')
             for mode in ('snooker','eightball'):
                 if mode=='eightball':
-                    page.tap(MODE8)
+                    menu_action(page, MODE8)
                 result[mode]=rows=[]
                 cases=[('reject',.35,.79,240,1.2,0),('graze',.90,.79,240,1.2,0),
                        ('clean',1.04,.79,240,1.2,0),('fast-reject',.35,7.8,30,.12,0),

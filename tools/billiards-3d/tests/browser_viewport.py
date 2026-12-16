@@ -10,7 +10,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SHOOT, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, SHOOT, configure, menu_action, open_game, preview, validate
 
 
 PROBE = b"""
@@ -110,21 +110,21 @@ def run(args):
                 state = record(page,out,f'snooker-{w}x{h}-tactical',result)
                 clear_balls(state)
                 validate(state['fixture'] and state['light'], 'fixture or light missing in tactical view')
-            page.tap(MODE8)
+            menu_action(page, MODE8)
             validate(page.locator('.scoreboard-15 .group-label-full').first.is_visible(),'wide label hidden')
             validate(page.locator('.scoreboard-15 .group-label-compact').first.is_hidden(),'wide label compact')
             for w,h in [(568,320),(812,375)]:
                 page.set_viewport_size({'width':w,'height':h})
-                page.tap('#btnNewMatch')
+                menu_action(page, '#btnNewMatch')
                 state = record(page,out,f'eightball-{w}x{h}-tactical',result)
                 clear_balls(state)
                 result[f'eightball-{w}x{h}-labels'] = check_compact_groups(page)
-                page.tap('[data-cam="aim"]')
+                menu_action(page, '[data-cam="aim"]')
                 check_aim_target(record(page,out,f'eightball-{w}x{h}-aim',result))
-                page.tap('[data-cam="tactical"]')
+                menu_action(page, '[data-cam="tactical"]')
 
-            page.select_option('#aiDifficultySelect','pvp')
-            page.tap('#btnNewMatch')
+            menu_action(page, '#aiDifficultySelect','pvp')
+            menu_action(page, '#btnNewMatch')
             # Accelerate the existing timeout; placement and confirmation still use
             # the actual raycaster and trusted touchscreen interactions below.
             page.evaluate("""async () => {

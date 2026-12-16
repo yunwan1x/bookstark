@@ -62,6 +62,7 @@ def preview(root):
     web = tool / 'web'
     paths = {p.relative_to(web).as_posix(): p.read_bytes()
              for p in web.rglob('*') if p.is_file() and not p.is_symlink()
+             and not p.match('opponent*.webp')
              and p.name not in {'opponent-rig.js', 'ruolan.glb',
                                 'ruolan-avatar.webp', 'LICENSE-MakeHuman.txt'}}
     paths['three.module.min.js'] = (tool / 'vendor/three.module.min.js').read_bytes()
@@ -90,11 +91,25 @@ def configure(page, paths, failures):
 
 def open_game(page):
     page.goto(URL + 'index.html')
-    page.wait_for_function("document.querySelector('#snkOpponentName').textContent.includes('若岚')")
+    page.wait_for_selector('#gameRoot[data-ready="true"]')
     page.evaluate('document.fonts.ready')
     page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
     validate(page.evaluate("matchMedia('(pointer:coarse)').matches"), "no coarse pointer")
     validate(page.evaluate("!!document.querySelector('canvas').getContext('webgl2')"), "no WebGL2")
+
+
+def menu_action(page, selector, value=None, **options):
+    """Use the real menu with the same pointer type as the rest of the test."""
+    activate = page.tap if page.evaluate("matchMedia('(pointer:coarse)').matches") else page.click
+    activate('#btnGameMenu')
+    validate(page.is_visible('#gameMenu'), 'menu did not open')
+    if value is not None:
+        page.select_option(selector, value, **options)
+    else:
+        activate(selector)
+    if value is not None or selector == '#btnSoundToggle':
+        activate('#btnCloseMenu')
+    validate(not page.is_visible('#gameMenu'), 'menu did not close')
 
 
 def layout(page):
@@ -169,9 +184,9 @@ def edge(page, out, save):
     touch_path(page,-10,edge=True)
     save('small_outside_release_fired', page.is_disabled(SHOOT))
     save('edge_log', page.evaluate('events'))
-    page.tap(MODE8)
-    page.select_option('#aiDifficultySelect','pvp')
-    page.tap('#btnNewMatch')
+    menu_action(page, MODE8)
+    menu_action(page, '#aiDifficultySelect','pvp')
+    menu_action(page, '#btnNewMatch')
     # Add five seconds of synthetic early skew for at least two clock ticks.
     skewed=page.evaluate("""async () => {
         const perf=performance.now.bind(performance);
@@ -213,13 +228,13 @@ def six(page, out, save):
     page.screenshot(path=out/'six-snooker.png')
     check_cam(page, 'tactical')
     for name in ['aim','top','tactical']:
-        page.tap(f'[data-cam="{name}"]')
+        menu_action(page, f'[data-cam="{name}"]')
         check_cam(page, name)
     page.keyboard.press('v')
     check_cam(page, 'top')
-    page.tap('[data-cam="tactical"]')
+    menu_action(page, '[data-cam="tactical"]')
     save('camera_sync', True)
-    page.select_option('#aiDifficultySnooker', 'pvp')
+    menu_action(page, '#aiDifficultySnooker', 'pvp')
     low_power(page)
     for name, move, flags in [('cancel',0,{'cancel':True}), ('release_outside',-55,{}),
                                ('out_and_back',-55,{'back':True})]:
@@ -229,24 +244,24 @@ def six(page, out, save):
     shot(page, 2)
     score = page.inner_text('#snkP2Score')
     validate(int(score)>0, score)
-    page.tap(UNDO)
+    menu_action(page, UNDO)
     validate(page.inner_text('#snkP2Score') == '0' and '1' in page.inner_text('#snkTurnLabel'),
              'score/turn not restored')
     save('touch_undo', {'opponent_before_undo': score, 'after_undo': page.inner_text('#snkP2Score')})
     save('touch_log', page.evaluate('events'))
     shot(page, 2)
     shot(page, 1)
-    page.select_option('#aiDifficultySnooker','master')
-    page.tap(UNDO)
+    menu_action(page, '#aiDifficultySnooker','master')
+    menu_action(page, UNDO)
     page.wait_for_function("document.querySelector('#gameRoot').dataset.aiAction === 'walk'")
     page.wait_for_function("['watch','strike'].includes(document.querySelector('#gameRoot').dataset.aiAction)")
     save('ai_after_undo', page.get_attribute(ROOT,'data-ai-action'))
-    page.tap(MODE8)
-    page.select_option('#aiDifficultySelect', 'pvp')
+    menu_action(page, MODE8)
+    menu_action(page, '#aiDifficultySelect', 'pvp')
     check_cam(page, 'tactical')
     validate(page.is_visible('#scoreboard15Ball') and not page.is_visible('#scoreboardSnooker'),
              'mode switch')
-    page.tap('#btnNewMatch')
+    menu_action(page, '#btnNewMatch')
     start = page.inner_text(CLOCK)
     validate(start == '25s', start)
     page.wait_for_function("document.querySelector('#turnTimerText').textContent==='23s'",polling=50)
@@ -272,7 +287,7 @@ def six(page, out, save):
     }""")
     save('simulated_late_AI_takeover',race)
     validate('1' in race[0] and not race[1] and race[2], race)
-    page.tap(SNOOKER)
+    menu_action(page, SNOOKER)
     check_cam(page,'tactical')
     validate(page.is_enabled(SHOOT) and not page.is_visible('#placementHint'), 'round trip')
     save('switched_back', True)
@@ -281,9 +296,9 @@ def six(page, out, save):
 def mute(page, out, save):
     low_power(page)
     page.tap(SHOOT)
-    page.tap('#btnSoundToggle')
+    menu_action(page, '#btnSoundToggle')
     validate('volume-xmark' in page.get_attribute('#soundIcon', 'class'), 'mute indicator')
-    page.tap('#btnNewMatch')
+    menu_action(page, '#btnNewMatch')
     page.screenshot(path=out/'mute.png')
     graph = page.evaluate('soundAudit')
     save('first_graph', graph)
@@ -292,8 +307,8 @@ def mute(page, out, save):
     validate(page.is_disabled(SHOOT), 'muted shot did not start')
     validate(page.evaluate('soundAudit')==graph, 'new sound while muted')
     save('muted_shot_no_new_voice',True)
-    page.tap('#btnNewMatch')
-    page.tap('#btnSoundToggle')
+    menu_action(page, '#btnNewMatch')
+    menu_action(page, '#btnSoundToggle')
     validate('volume-high' in page.get_attribute('#soundIcon', 'class'), 'unmute indicator')
     validate(page.evaluate('soundAudit')==graph, 'old graph reconnected')
     page.tap(SHOOT)

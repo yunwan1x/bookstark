@@ -9,7 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import SHOOT, UNDO, configure, open_game, preview, validate
+from browser_checkpoint import SHOOT, UNDO, configure, menu_action, open_game, preview, validate
 
 PROBE = b"""
 window.snookerChoiceProbe=(()=>{
@@ -138,9 +138,9 @@ def power(page, pct):
 
 
 def actual(page, out, changed, scratch_color=None):
-    page.select_option('#aiDifficultySnooker', 'pvp', timeout=12000)
+    menu_action(page, '#aiDifficultySnooker', 'pvp', timeout=12000)
     page.evaluate('c=>window.snookerChoiceProbe.prepare(false,false,false,c)',scratch_color)
-    page.tap('[data-cam="top"]')
+    menu_action(page, '[data-cam="top"]')
     page.tap('#btnResetSpin')
     page.wait_for_function('window.snookerChoiceProbe.settled()', timeout=15000)
     validate(page.locator('#snkTargetText').inner_text().find('红球') >= 0, 'initial red phase')
@@ -164,7 +164,7 @@ def actual(page, out, changed, scratch_color=None):
              and end['touch'] == [['pointerdown','touch',True]]*2
              and len(end['launch']) == 2, [events,end])
     page.screenshot(path=out/'colour-ruling.png')
-    page.tap(UNDO)
+    menu_action(page, UNDO)
     undo=page.evaluate('window.snookerChoiceProbe.board()')
     validate(undo['scores'] == [1,0] and undo['turn'] == 1 and undo['run'] == 1
              and not undo['onRed'] and '任意彩球' in undo['target'],undo)

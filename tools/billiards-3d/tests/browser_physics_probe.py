@@ -10,7 +10,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SHOOT, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, SHOOT, configure, menu_action, open_game, preview, validate
 
 
 PROBE = b"""
@@ -154,9 +154,9 @@ def check(state, expect_fix):
 def live_draw(page,out):
     # Only the ball arrangement is injected. Power, spin, aiming view and
     # strike use the actual page controls and trusted Chromium touch events.
-    page.select_option('#aiDifficultySelect','pvp')
+    menu_action(page, '#aiDifficultySelect','pvp')
     page.evaluate('window.prepareLiveDraw()')
-    page.tap('[data-cam="top"]')
+    menu_action(page, '[data-cam="top"]')
     page.tap('#btnResetSpin')
     gauge=page.locator('#powerGaugeWrap').bounding_box()
     page.touchscreen.tap(gauge['x']+gauge['width']/2,gauge['y']+gauge['height']*.88)
@@ -195,7 +195,7 @@ def run(args):
             open_game(page)
             for mode in ('snooker','eightball'):
                 if mode=='eightball':
-                    page.tap(MODE8)
+                    menu_action(page, MODE8)
                 data=page.evaluate('window.runBilliardsPhysicsProbe()')
                 results[mode]=data
                 print(mode,'draw mm:',[round(1000*s['trials']['draw']['delta'],2)

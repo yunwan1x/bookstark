@@ -12,7 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_checkpoint import MODE8, SHOOT, configure, open_game, preview, validate
+from browser_checkpoint import MODE8, SHOOT, configure, menu_action, open_game, preview, validate
 
 PROBE = b"""
 window.cornerProbe = (()=>{
@@ -122,9 +122,9 @@ def assess(row, expected, strict):
 
 
 def live_shot(page,out,strict):
-    page.select_option('#aiDifficultySelect','pvp')
+    menu_action(page, '#aiDifficultySelect','pvp')
     page.evaluate('window.cornerProbe.prepare()')
-    page.tap('[data-cam="top"]')
+    menu_action(page, '[data-cam="top"]')
     page.tap('#btnResetSpin')
     gauge=page.locator('#powerGaugeWrap').bounding_box()
     page.touchscreen.tap(gauge['x']+gauge['width']/2,gauge['y']+.9*gauge['height'])
@@ -158,7 +158,7 @@ def run(args):
         try:
             open_game(page)
             if args.jaw_image:
-                page.tap('[data-cam="top"]')
+                menu_action(page, '[data-cam="top"]')
                 row=sample(page,-2.35,-1.30,58,2.6,1,1,1/240,True)
                 result['frozen_first_event']=row
                 validate(row['events'][0]['kind']==('cushion' if args.require_corner else 'pocket'),row)
@@ -169,7 +169,7 @@ def run(args):
                     result['passed']=True
                     return
             for mode in ('snooker','eightball'):
-                if mode=='eightball': page.tap(MODE8)
+                if mode=='eightball': menu_action(page, MODE8)
                 rows=[]; result[mode]=rows
                 for name,x,z,angle,speed,expected in CASES:
                     for sx,sz in ((1,1),(-1,1),(1,-1),(-1,-1)):
