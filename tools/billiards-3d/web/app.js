@@ -553,6 +553,8 @@ function bevelBox(length, width, height, bevel) {
   return geometry;
 }
 
+const middlePocketHalfMouth = (pocketRadius) => pocketRadius * 1.08;
+
 function buildTable3D() {
   opponentRest = null;
   disposeGroup(tableGroup, [contactShadowTex]);
@@ -591,7 +593,7 @@ function buildTable3D() {
     roughness: 0.78,
   });
   const gapCorner = game.pocketR * 1.18;
-  const gapMid = game.pocketR * 1.08;
+  const gapMid = middlePocketHalfMouth(game.pocketR);
   const cushThick = CUSHION_DEPTH;
   const cushH = game.ballR * 1.35;
 
@@ -1418,13 +1420,13 @@ function executeShot(powerPct = game.power, angle = game.aimAngle, spinX = game.
 const rollQuat = new THREE.Quaternion();
 const rollAxis = new THREE.Vector3();
 
-function headingIntoPocket(ball, axis, side, captureRadius) {
+function headingIntoPocket(ball, axis, side, captureRadius, halfMouth = Infinity) {
   const speed = Math.hypot(ball.vx, ball.vz);
   if (speed < 0.008) return false;
   const ux = ball.vx / speed;
   const uz = ball.vz / speed;
   return game.pockets.some((pocket) => {
-    if (Math.sign(pocket[axis]) !== side) return false;
+    if (Math.sign(pocket[axis]) !== side || (pocket.x === 0 && Math.abs(ball.x) >= halfMouth)) return false;
     const dx = pocket.x - ball.x;
     const dz = pocket.z - ball.z;
     const ahead = dx * ux + dz * uz;
@@ -1433,13 +1435,109 @@ function headingIntoPocket(ball, axis, side, captureRadius) {
   });
 }
 
+// Sweep the ball center against the circular front/back corners and the flat
+// end of the long cushion. Its pocket-facing silhouette is the render box
+// expanded by the ball radius, not an extra wall across the opening.
+function hitMiddlePocketJaw(ball, fromX, fromZ, radius, halfMouth, cushionZ, h) {
+  const absX = Math.abs(ball.x), absZ = Math.abs(ball.z);
+  const fromAbsX = Math.abs(fromX), fromAbsZ = Math.abs(fromZ);
+  if (Math.max(absZ, fromAbsZ) < cushionZ - radius ||
+      Math.min(absZ, fromAbsZ) > cushionZ + CUSHION_DEPTH + radius ||
+      Math.max(absX, fromAbsX) < halfMouth - radius ||
+      Math.min(absX, fromAbsX) > halfMouth) return;
+
+  const half = Math.sign(absX >= fromAbsX ? ball.x : fromX);
+  const side = Math.sign(ball.z);
+  const x = fromX * half - halfMouth, z = fromZ * side - cushionZ;
+  const dx = (ball.x - fromX) * half, dz = (ball.z - fromZ) * side;
+  let time = Infinity, nx = 0, nz = 0;
+
+  // An angled path can cross the visible flat face and pass its endpoint
+  // in the same substep. Don't mistake that earlier flat hit for a jaw hit.
+  if (dz > 0) {
+    const t = (-radius - z) / dz;
+    if (t >= 0 && t <= 1 && x + t * dx >= 0) {
+      time = t;
+      nz = -1;
+    }
+  }
+
+  // The rounded leading edge joins the ordinary z cushion; the trailing
+  // edge uses the exact same cushion depth as the visible model.
+  const a = dx * dx + dz * dz;
+  if (a > 0) {
+    for (const end of [0, CUSHION_DEPTH]) {
+      const offsetZ = z - end;
+      const approach = x * dx + offsetZ * dz;
+      const c = x * x + offsetZ * offsetZ - radius * radius;
+      const discriminant = approach * approach - a * c;
+      if (approach >= 0 || discriminant <= 0 || c < 0) continue;
+      const t = (-approach - Math.sqrt(discriminant)) / a;
+      if (t < 0 || t > 1 || t >= time) continue;
+      const cx = x + t * dx, cz = offsetZ + t * dz;
+      if (cx > 0 || (end === 0 ? cz > 0 : cz < 0)) continue;
+      time = t;
+      nx = cx / radius;
+      nz = cz / radius;
+    }
+  }
+  if (dx > 0) {
+    const t = (-radius - x) / dx;
+    const contactZ = z + t * dz;
+    if (t >= 0 && t <= 1 && t < time && contactZ >= 0 && contactZ <= CUSHION_DEPTH) {
+      time = t;
+      nx = -1;
+      nz = 0;
+    }
+  }
+
+  if (Number.isFinite(time)) {
+    ball.x = fromX + (ball.x - fromX) * time;
+    ball.z = fromZ + (ball.z - fromZ) * time;
+  } else {
+    // A ball-ball correction can leave the next step inside a jaw. Separate
+    // along the nearest face without reflecting a ball already leaving it.
+    const endX = ball.x * half - halfMouth;
+    const endZ = ball.z * side - cushionZ;
+    if (endX >= 0) return;
+    const toZ = endZ - Math.max(0, Math.min(CUSHION_DEPTH, endZ));
+    const distance = Math.hypot(endX, toZ);
+    if (distance >= radius) return;
+    nx = endX / distance;
+    nz = toZ / distance;
+    ball.x += half * nx * (radius - distance);
+    ball.z += side * nz * (radius - distance);
+    time = 1;
+  }
+  nx *= half;
+  nz *= side;
+  const inward = ball.vx * nx + ball.vz * nz;
+  if (inward < 0) {
+    sfx.cushionHit(-inward);
+    // Same normal bounce, rolling exchange and side-spin loss as a cushion.
+    ball.vx -= 1.80 * inward * nx;
+    ball.vz -= 1.80 * inward * nz;
+    const rollDelta = -0.40 * inward - (ball.wx * nx + ball.wz * nz);
+    ball.wx += rollDelta * nx;
+    ball.wz += rollDelta * nz;
+    ball.vx += nz * ball.wy * 0.14;
+    ball.vz -= nx * ball.wy * 0.14;
+    ball.wy *= 0.55;
+    const remaining = (1 - time) * h;
+    ball.x += ball.vx * remaining;
+    ball.z += ball.vz * remaining;
+  }
+}
+
 function stepPhysics(dt) {
   const subSteps = 6;
   const elapsed = Math.min(dt, 0.033);
   const h = elapsed / subSteps;
   const R = game.ballR;
   const hw = game.tableW / 2 - R;
-  const hh = game.tableH / 2 - R;
+  const cushionZ = game.tableH / 2;
+  const hh = cushionZ - R;
+  const halfMouth = middlePocketHalfMouth(game.pocketR);
   const pocketCaptureR = game.pocketR * 0.96;
 
   for (let s = 0; s < subSteps; s++) {
@@ -1455,6 +1553,7 @@ function stepPhysics(dt) {
         b.swerveZ *= Math.exp(-3.2 * h);
       }
 
+      const fromX = b.x, fromZ = b.z;
       b.x += b.vx * h;
       b.z += b.vz * h;
 
@@ -1491,6 +1590,8 @@ function stepPhysics(dt) {
       }
       b.wy *= Math.exp(-1.2 * h);
 
+      hitMiddlePocketJaw(b, fromX, fromZ, R, halfMouth, cushionZ, h);
+
       // The capture disk overlaps the bed. Do not pull a ball off the cloth
       // until its center crosses a cushion line on the side of this pocket.
       const outsideX = Math.abs(b.x) > hw;
@@ -1500,7 +1601,10 @@ function stepPhysics(dt) {
         for (const p of game.pockets) {
           const crossedPocketSide = (outsideZ && b.z * p.z > 0) ||
             (outsideX && b.x * p.x > 0);
-          if (!crossedPocketSide || Math.hypot(b.x - p.x, b.z - p.z) >= pocketCaptureR) continue;
+          // At the middle pocket, a point inside the disk may still be in
+          // front of the mouth. Give the jaw a chance to deflect it first.
+          if (!crossedPocketSide || (p.x === 0 && Math.abs(b.z) < cushionZ) ||
+              Math.hypot(b.x - p.x, b.z - p.z) >= pocketCaptureR) continue;
           b.pocketed = true;
           b.vx = b.vz = b.wx = b.wz = b.wy = 0;
           b.mesh.visible = false;
@@ -1529,7 +1633,11 @@ function stepPhysics(dt) {
       }
       if (Math.abs(b.z) > hh) {
         const side = Math.sign(b.z);
-        if (!headingIntoPocket(b, 'z', side, pocketCaptureR)) {
+        // Between the jaws and the bed edge, the swept shape above owns
+        // contact. A sideways ball here may meet a jaw next substep even
+        // when its current ray doesn't point at the capture disk.
+        const inMiddleMouth = Math.abs(b.x) < halfMouth && Math.abs(b.z) < cushionZ;
+        if (!inMiddleMouth && !headingIntoPocket(b, 'z', side, pocketCaptureR, halfMouth)) {
           b.z = side * hh;
           if (b.vz * side > 0) {
             sfx.cushionHit(Math.abs(b.vz));
