@@ -48,3 +48,26 @@ test('Zhengda entrance walk is a separate ground route with a shared-link warnin
     assert(!walkCheckpoint(route,2,places,{...state,...override}));
   }
 });
+
+test('the combined Euro Street walk connects the original paths and stops outside the mall',()=>{
+  const crossing=WALKS.find(w=>w.id==='oufeng-zhengda-crossing');
+  const front=WALKS.find(w=>w.id==='zhengda-front-walk');
+  const route=WALKS.find(w=>w.id==='oufeng-zhengda-door');
+  assert.deepEqual(route.stops,[...crossing.stops,...front.stops.slice(1)]);
+  assert.match(route.name,/游戏步行线/);
+  assert.match(route.finishHint,/已到一号门外.*走入一层.*B1 扶梯/);
+  const places=Object.fromEntries(route.stops.map(([key],i)=>[key,[0,i*19,0]]));
+  const ground={elevation:0,x:0,z:0};
+  assert(walkCheckpoint(route,0,places,{...ground,x:2}));
+  assert(!walkCheckpoint(route,0,places,{...ground,x:2.25}));
+  assert(walkCheckpoint(crossing,1,places,{...ground,x:2,z:19}));
+  assert(!walkCheckpoint(route,1,places,{...ground,x:2,z:19}));
+  assert(walkCheckpoint(route,1,places,{...ground,x:1,z:19}));
+  assert(!walkCheckpoint(route,2,places,{...ground,x:1.25,z:38}));
+  assert(walkCheckpoint(route,3,places,{...ground,x:1,z:57}));
+  assert(!walkCheckpoint(route,3,{...places,zhengdaGateOneApron:null},{...ground,z:57}));
+  assert(!walkCheckpoint(route,3,places,ground));
+  for(const override of [{inside:true},{overview:true},{driving:true},{ridingTransit:true},{elevation:5.8},{elevation:undefined}]){
+    assert(!walkCheckpoint(route,3,places,{...ground,z:57,...override}));
+  }
+});

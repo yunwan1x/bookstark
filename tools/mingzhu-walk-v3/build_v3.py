@@ -180,7 +180,10 @@ def automate_mall_escalator_boarding(game):
         ('function Ee(){de=!1,be=xe=void 0}',
          'function Ee(){de=!1,be=xe=cpDepart=void 0}'),
         ('function Ie(e,t){if(fe===6)return Se.clear(e,t,K5);if(Math.abs(e)>33.68||t<-75.68||t>(fe===-1?-13.32:-.25))return!1;let r=fe===1&&Math.abs(e)<=z5.halfLength&&Math.abs(t-z5.z)<=z5.halfWidth-K5;if(fe>0&&!r&&Math.hypot(e/(L5.rx+K5),(t-L5.z)/(L5.rz+K5))<1||fe===0&&t>-1&&Math.abs(e)>2.7)return!1;for(let n of U5){let{bottom:r,top:i,lower:a,upper:o}=n;if(fe===o){let{x:r,front:i,back:a}=G5(n);if(Math.abs(e-r)<1.56&&t>a-K5&&t<i+K5)return!1}if(fe===a&&Math.abs(e-r[0])<1.31&&t>Math.min(r[1],i[1])+.65&&t<Math.max(r[1],i[1])-.65)return!1}return(fe===-1?ue.barriers:n[fe]).every(([n,r,i,a])=>Math.abs(e-n)>i+K5||Math.abs(t-r)>a+K5)}',
-         r'''function Ie(e,t,floor=fe){if(floor===6)return Se.clear(e,t,K5);if(Math.abs(e)>33.68||t<-75.68||t>(floor===-1?-13.32:-.25))return!1;let r=floor===1&&Math.abs(e)<=z5.halfLength&&Math.abs(t-z5.z)<=z5.halfWidth-K5;if(floor>0&&!r&&Math.hypot(e/(L5.rx+K5),(t-L5.z)/(L5.rz+K5))<1||floor===0&&t>-1&&Math.abs(e)>2.7)return!1;for(let n of U5){let{bottom:r,top:i,lower:a,upper:o}=n;if(floor===o){let{x:r,front:i,back:a}=G5(n);if(Math.abs(e-r)<1.56&&t>a-K5&&t<i+K5)return!1}if(floor===a&&Math.abs(e-r[0])<1.31&&t>Math.min(r[1],i[1])+.65&&t<Math.max(r[1],i[1])-.65)return!1}return(floor===-1?ue.barriers:n[floor]).every(([n,r,i,a])=>Math.abs(e-n)>i+K5||Math.abs(t-r)>a+K5)}function cpTryEscalator(x0,z0,forward){
+         r'''function Ie(e,t,floor=fe){if(floor===6)return Se.clear(e,t,K5);if(Math.abs(e)>33.68||t<-75.68||t>(floor===-1?-13.32:-.25))return!1;let r=floor===1&&Math.abs(e)<=z5.halfLength&&Math.abs(t-z5.z)<=z5.halfWidth-K5;if(floor>0&&!r&&Math.hypot(e/(L5.rx+K5),(t-L5.z)/(L5.rz+K5))<1||floor===0&&t>-1&&Math.abs(e)>2.7)return!1;for(let n of U5){let{bottom:r,top:i,lower:a,upper:o}=n;if(floor===o){let{x:r,front:i,back:a}=G5(n);if(Math.abs(e-r)<1.56&&t>a-K5&&t<i+K5)return!1}if(floor===a&&Math.abs(e-r[0])<1.31&&t>Math.min(r[1],i[1])+.65&&t<Math.max(r[1],i[1])-.65)return!1}return(floor===-1?ue.barriers:n[floor]).every(([n,r,i,a])=>Math.abs(e-n)>i+K5||Math.abs(t-r)>a+K5)}function cpNeedsEscalatorTurn(heading,direction){
+  return Math.cos(heading)*direction<.89;
+}
+function cpTryEscalator(x0,z0,forward){
   if(cpDepart&&(cpDepart.floor!==fe||Math.abs(pe-cpDepart.x)>1.05||(me-cpDepart.z)*cpDepart.out>1.13))cpDepart=void 0;
   if(!forward||ve<=0||be||xe)return false;
   for(const link of U5){
@@ -189,7 +192,7 @@ def automate_mall_escalator_boarding(game):
     if(!lower&&fe!==link.upper)continue;
     const from=lower?link.bottom:link.top,to=lower?link.top:link.bottom;
     const run=to[1]-from[1],sign=Math.sign(run);
-    if(Math.cos(he)*sign<.89||Math.abs(x0-from[0])>.51||Math.abs(pe-from[0])>.51)continue;
+    if(cpNeedsEscalatorTurn(he,sign)||Math.abs(x0-from[0])>.51||Math.abs(pe-from[0])>.51)continue;
     const p=(z0-from[1])*sign,q=(me-from[1])*sign;
     if(p>=.08||q<.08||q>.33||q-p<.002||!Ie(x0,z0)||!Ie(pe,me))continue;
     const next=lower?link.upper:link.lower;
@@ -284,6 +287,12 @@ def expose_zhengda_upper_escalator_treads(game):
 def refine_zhengda_escalator_hud(game):
     # Presentation only; retain the original F route and six-second fallback.
     game = replace_once(game,
+        "let r=Oe()?`去屋顶露台 F`:De()?`回一层 F`:service?service+' F':ke()?Se.playing?`暂停放映 F`:`开始放映 F`:`影城内步行`;return{exit:void 0,mode:`正大广场 · `+byt[6],button:r}",
+        """const roof=Oe(),lift=De();
+      let r=roof?`去屋顶露台 F`:lift?`回一层 F`:service?service+' F':ke()?Se.playing?`暂停放映 F`:`开始放映 F`:`影城内步行`;
+      const mallLiftFloor=!roof&&lift&&!be&&!xe&&!service?0:void 0;
+      return{exit:void 0,mode:`正大广场 · `+byt[6],button:r,mallLiftFloor}""")
+    game = replace_once(game,
         """let f=je(),p=Ae(),service=servicePrompt();return{exit:void 0,mode:be?`正大广场 · 扶梯`:`正大广场 · `+byt[fe],button:be?`扶梯运行中`:p?p===1?`出正大广场 F`:`从 `+p+` 号门出商场 F`:De()?fe===0?`乘电梯去七楼 F`:`回一层 F`:f?Me(f):service?service+` F`:atDesk()?`咨询服务台 F`:exhibitAtPlayer()?`查看岩石标本 F`:`商场内步行`}}function Re(e){""",
         """let f=je(),p=Ae(),service=servicePrompt(),lift=De();
     const sameDeparture=!!f&&cpDepart?.link===f&&cpDepart.floor===fe;
@@ -292,10 +301,16 @@ def refine_zhengda_escalator_hud(game):
       if(sameDeparture)escalatorHud={hint:'已到 '+W5[fe]+'，请走下扶梯',shortcut:''};
       else{
         const up=fe===f.lower,route=(up?'上 ':'下 ')+W5[up?f.upper:f.lower];
-        escalatorHud={hint:'踏上扶梯，自动'+route,shortcut:'快捷'+route};
+        const direction=Math.sign((up?1:-1)*(f.top[1]-f.bottom[1]));
+        const hint=cpNeedsEscalatorTurn(he,direction)?'先转向扶梯，踏上后自动':'踏上扶梯，自动';
+        escalatorHud={hint:hint+route,shortcut:'快捷'+route};
       }
     }
-    return{exit:void 0,mode:be?`正大广场 · 扶梯`:`正大广场 · `+byt[fe],escalatorHud,
+    // The current door is the one Ae()/Pe() can actually use here, not the arrival door.
+    const mallExitDoor=fe===0&&p&&!be&&!xe&&!service&&!atDesk()&&!exhibitAtPlayer()?p:0;
+    // Pe() uses the public lift only after doors and local services.
+    const mallLiftFloor=fe===0&&lift&&!p&&!be&&!xe&&!service&&!atDesk()&&!exhibitAtPlayer()?6:void 0;
+    return{exit:void 0,mode:be?`正大广场 · 扶梯`:`正大广场 · `+byt[fe],escalatorHud,mallExitDoor,mallLiftFloor,
       button:be?`扶梯运行中`:p?p===1?`出正大广场 F`:`从 `+p+` 号门出商场 F`:lift?fe===0?`乘电梯去七楼 F`:`回一层 F`:
         escalatorHud?(escalatorHud.shortcut?escalatorHud.shortcut+'（F）':'互动'):
         f&&!sameDeparture?Me(f):service?service+` F`:atDesk()?`咨询服务台 F`:exhibitAtPlayer()?`查看岩石标本 F`:`商场内步行`}}function Re(e){""")
@@ -333,7 +348,7 @@ function __mzShowMallEscalatorHint(hud) {
   if(__mzMallEscalatorNote.textContent!==hud.hint)__mzMallEscalatorNote.textContent=hud.hint;
   if(__mzMallEscalatorNote.hidden)__mzMallEscalatorNote.hidden=false;
 }
-function __mzTouchAndJournalInside(time,escalatorHud,mallAction) {""")
+function __mzTouchAndJournalInside(time,escalatorHud,mallAction,mallExitDoor,mallLiftFloor) {""")
     game = replace_once(game, "  const text = H('ride').textContent;\n  const hasAction=",
         "  const text = mallAction??H('ride').textContent;\n  const hasAction=(v9?.active&&/^选购 · .+ F$/.test(text))||")
     game = replace_once(game,
@@ -342,8 +357,10 @@ function __mzTouchAndJournalInside(time,escalatorHud,mallAction) {""")
   prompt.hidden = !action||action==='电视遥控器 F';
   if (action && prompt.textContent !== action) prompt.textContent = action;
   __mzTouch?.(false, true, action.replace(' F', ''));""",
-        """  const action=escalatorHud?(escalatorHud.shortcut?escalatorHud.shortcut+'（F）':''):
-    C9&&S9?.visit ? (S9.prompt?text:'') : hasAction ? text : '';
+        """  const exitPrompt=mallExitDoor?'从'+['一','二','三'][mallExitDoor-1]+'号门回街面 F':'';
+  const liftPrompt=mallLiftFloor===6?'观光电梯 · 去七楼 F':mallLiftFloor===0?'观光电梯 · 回一层 F':'';
+  const action=exitPrompt||liftPrompt||(escalatorHud?(escalatorHud.shortcut?escalatorHud.shortcut+'（F）':''):
+    C9&&S9?.visit ? (S9.prompt?text:'') : hasAction ? text : '');
   const prompt = H('indoor-prompt');
   prompt.hidden = !action||action==='电视遥控器 F';
   if (action && prompt.textContent !== action) prompt.textContent = action;
@@ -357,9 +374,10 @@ function __mzTouchAndJournalInside(time,escalatorHud,mallAction) {""")
     let{mode:n,button:r,exit:i}=v9.frame(v7,_7.aspect,m9,t,p9);if(__mzGarageSite&&v9.garageLift)r='乘客梯返回 '+__mzGarage.pose().ticket.id+' F';
     if(i)x9(i);""",
         """  if(v9?.active){
-    let{mode:n,button:r,exit:i,escalatorHud}=v9.frame(v7,_7.aspect,m9,t,p9);
-    if(__mzGarageSite&&v9.garageLift){r='乘客梯返回 '+__mzGarage.pose().ticket.id+' F';escalatorHud=void 0;}
-    __mzTouchAndJournalInside(e/1000,i?void 0:escalatorHud,r);
+    let{mode:n,button:r,exit:i,escalatorHud,mallExitDoor,mallLiftFloor}=v9.frame(v7,_7.aspect,m9,t,p9);
+    if(__mzGarageSite&&v9.garageLift){r='乘客梯返回 '+__mzGarage.pose().ticket.id+' F';escalatorHud=mallLiftFloor=void 0;}
+    // A visit entered from the garage may return to parking with the same input.
+    __mzTouchAndJournalInside(e/1000,i?void 0:escalatorHud,r,i||__mzGarageSite?0:mallExitDoor,i?void 0:mallLiftFloor);
     __mzMallWayfinding(i?void 0:v9.locationLabel);
     if(i)x9(i);""")
     return game
@@ -2400,6 +2418,10 @@ async function hxt(){''')
     game = replace_once(game, '[o9,s9,c9]=t,a9=t[3]??0,Q=e===',
         '[o9,s9,c9]=t;if(h9)__mzSurvey.arrive(o9,s9);a9=t[3]??0,Q=e===')
     game = replace_once(game, '  let r=Ubt(),i=Wbt()?', '  __mzSurvey.update(o9,s9,c9,u9,f9,__mzEconomy&&!__mzPhotoRender);\n  let r=Ubt(),i=Wbt()?')
+    # Name the door actually selected by the existing ground threshold.
+    # Roof access has its own action and does not enter the ground floor.
+    game = replace_once(game, "r?`进正大广场 F`:",
+        "r?`进正大广场 · ${['一','二','三'][r.number-1]}号门（${W5[0]}） F`:")
     game = replace_once(game, 'let e=H(`place`).value;if(e===\'olympicHallInside\')',
         'let e=H(`place`).value;__mzPlaces?.visited(e);if(e===\'olympicHallInside\')')
     game = replace_once(game, 'k9.arc(98+(o9-cityMapCentreX)*cityMapScale,98+(s9-cityMapCentreZ)*cityMapScale,3,0,7),k9.fill())',
