@@ -1,0 +1,44 @@
+{{define "world-courier"}}
+<section id="courier" aria-labelledby="courierTitle" hidden
+         data-harbor="/static/images/courier-harbor.svg?v={{assetVer "/static/images/courier-harbor.svg"}}"
+         data-cycle="/static/images/courier-cycle.svg?v={{assetVer "/static/images/courier-cycle.svg"}}"
+         data-disclosure="{{call .T "home.assistant.disclosure"}}" data-reset="{{call .T "home.assistant.reset_hint"}}">
+  <div id="room">
+    <header>
+      <button class="jade" data-do="village"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{{call .T "world.back"}}</button>
+      <h1 id="courierTitle">{{call .T "world.courier"}}</h1>
+      <button class="jade" data-do="new" disabled><i class="fa-solid fa-plus" aria-hidden="true"></i>{{call .T "home.assistant.reset"}}</button>
+    </header>
+    <div id="table">
+      <button id="perch" aria-label="{{call .T "world.ask_bird"}}" title="{{call .T "world.ask_bird"}}" data-do="bird">
+        <span id="fallback" aria-hidden="true">✉</span><canvas id="bird" aria-hidden="true"></canvas>
+        <span id="status" hidden></span>
+      </button>
+      <div id="stand">
+        <div id="book">
+          <div class="trim"></div><i class="ribbon"></i>
+          <article id="letter" aria-label="{{call .T "world.question"}}"></article>
+          <article id="reply" aria-live="polite" aria-label="{{call .T "home.assistant.conversation"}}"></article>
+        </div>
+        <div id="rails"></div>
+      </div>
+    </div>
+    <div id="base">
+      <form id="form">
+        <div class="slip">
+          <i class="fa-solid fa-feather" aria-hidden="true"></i>
+          <textarea rows="1" id="text" maxlength="8000" aria-label="{{call .T "home.assistant.input"}}" title="{{call .T "home.assistant.shortcut"}}"></textarea>
+          <button id="send" type="submit" class="jade" disabled>{{call .T "home.assistant.send"}}</button>
+        </div>
+      </form>
+      <div class="tools">
+        <button id="info" data-do="info" title="{{call .T "home.assistant.privacy"}}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>{{call .T "world.privacy"}}</button>
+        <button data-do="drafts" hidden>{{call .T "home.assistant.drafts"}}</button>
+        <button data-do="pause" hidden><i class="fa-solid fa-pause" aria-hidden="true"></i>{{call .T "world.pause_radio"}}</button>
+      </div>
+    </div>
+  </div>
+  <dialog id="dialog" aria-labelledby="courierDialogTitle"></dialog>
+  <div role="status" id="toast" hidden></div>
+</section>
+{{end}}

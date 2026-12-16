@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/static/css/world-study.css?v={{assetVer "/static/css/world-study.css"}}">
 <link rel="stylesheet" href="/static/css/world-desk.css?v={{assetVer "/static/css/world-desk.css"}}">
 <link rel="stylesheet" href="/static/css/world-instruments.css?v={{assetVer "/static/css/world-instruments.css"}}">
+{{if .AIEnabled}}<link rel="stylesheet" href="/static/css/world-courier.css?v={{assetVer "/static/css/world-courier.css"}}">{{end}}
 <style>:root {
     --map: url('/static/images/world-map.webp?v={{assetVer "/static/images/world-map.webp"}}');
     --items: url('/static/images/world-items.webp?v={{assetVer "/static/images/world-items.webp"}}');
@@ -24,6 +25,8 @@
     --builtins: url('/static/images/world-builtins.webp?v={{assetVer "/static/images/world-builtins.webp"}}');
 }</style>
 <script type="importmap">{"imports":{
+    "/static/js/world-bird.js":"/static/js/world-bird.js?v={{assetVer "/static/js/world-bird.js"}}",
+    "/static/js/world-courier.js":"/static/js/world-courier.js?v={{assetVer "/static/js/world-courier.js"}}",
     "/static/js/world-ui.js":"/static/js/world-ui.js?v={{assetVer "/static/js/world-ui.js"}}",
     "/static/js/world-stations.js":"/static/js/world-stations.js?v={{assetVer "/static/js/world-stations.js"}}",
     "/static/js/world-workshop.js":"/static/js/world-workshop.js?v={{assetVer "/static/js/world-workshop.js"}}",
@@ -78,10 +81,13 @@
 <div id="notice" role="status" hidden></div>
 <noscript>{{call .T "home.noscript"}} <a href="/home">{{call .T "world.exit"}}</a></noscript>
 <script src="/static/js/utils.js?v={{assetVer "/static/js/utils.js"}}"></script>
-{{if .AIEnabled}}{{template "assistant-widget" .}}{{else}}
+{{if .AIEnabled}}
+{{template "world-courier" .}}
+<script src="/static/js/assistant-client.js?v={{assetVer "/static/js/assistant-client.js"}}"></script>
+{{else}}
 <dialog id="aiDisabled"><form method="dialog"><button class="round" aria-label="{{call .T "common.close"}}">×</button><h2>{{call .T "home.assistant.title"}}</h2><p>{{call .T "world.ai_disabled"}}</p></form></dialog>
-<script defer src="/static/js/marked.min.js?v={{assetVer "/static/js/marked.min.js"}}"></script>
 {{end}}
+<script defer src="/static/js/marked.min.js?v={{assetVer "/static/js/marked.min.js"}}"></script>
 <script src="/static/js/native-compat.js?v={{assetVer "/static/js/native-compat.js"}}"></script>
 <script src="/static/js/tool-appearance.js?v={{assetVer "/static/js/tool-appearance.js"}}"></script>
 <script type="module" src="/static/js/world.js?v={{assetVer "/static/js/world.js"}}"></script>

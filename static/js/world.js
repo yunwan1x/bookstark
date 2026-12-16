@@ -1,3 +1,4 @@
+import {createCourier} from './world-courier.js';
 import {createStudy,shelves} from './world-study.js';
 import {createInstruments} from './world-instruments.js';
 import {byId, tr, el, icon, button, link, read, webLink} from './world-ui.js';
@@ -16,6 +17,7 @@ const places = {
 // Preserve the original 1–6 keyboard shortcuts and the six-column icon atlas.
 const keys = ['books','bookmarks','notes','tasks','files','tools','articles'];
 const destinations=[...Object.keys(places),'study'];
+if(byId('courier'))destinations.push('ai');
 places.study=[tr('湖畔书房','Lakeside study'),tr('书房','Study')];
 places.ai=[tr('✦ AI 助手','✦ AI assistant'),tr('✦ AI 助手','✦ AI')];
 const pins = new Map(), dock = byId('dock');
@@ -49,6 +51,9 @@ for (const [key,entry] of Object.entries(places)) {
     else {
         shortcut.title=name;
         shortcut.replaceChildren(document.createTextNode(short));
+        if (key==='ai') {
+            for (const target of [pin,shortcut]) target.append(el('span','mailDot'));
+        }
         byId('extraPlaces').append(shortcut);
     }
     for (const b of [pin,shortcut]) {
@@ -93,13 +98,19 @@ window.addEventListener('world:radio',({detail})=>{
     radioPause.title=tr('暂停广播 ','Pause radio ')+detail.name;
     radioPause.setAttribute('aria-label',radioPause.title);
 });
-const assistant=byId('homeAssistantOpen');
-if(assistant){
-    new MutationObserver(()=>{
-        pins.get('ai').classList.toggle('match',!!assistant.querySelector('.assistant-indicator:not([hidden])'));
-    }).observe(assistant,{subtree:true,attributes:true,attributeFilter:['hidden']});
-    byId('homeAssistant').addEventListener('close',()=>pins.get('ai').focus({preventScroll:true}));
-}
+const courier=byId('courier') && createCourier({
+    back:goBack,
+    pause:()=>instruments.pause(),
+    mail(state) {
+        for (const target of [pins.get('ai'),document.querySelector('[data-key=ai]')]) {
+            if(state)target.dataset.mail=state;
+            else delete target.dataset.mail;
+            const label=places.ai[0]+(state==='unread'?tr(' · 有新回信',' · New reply'):state?tr(' · 处理中',' · Working'):'');
+            target.setAttribute('aria-label',label);
+            target.title=label;
+        }
+    }
+});
 function fallback() {
     scene = null;
     document.body.classList.add('flat');
@@ -128,12 +139,9 @@ async function startScene() {
     } catch (error) { console.warn('Village',error); fallback(); }
 }
 function enter(key,detail) {
-    if(key==='ai'){
-        if(assistant)assistant.click();
-        else {
-            const hint=byId('aiDisabled');
-            if(!hint.open)hint.showModal();
-        }
+    if(key==='ai'&&!courier){
+        const hint=byId('aiDisabled');
+        if(!hint.open)hint.showModal();
         return;
     }
     if(!destinations.includes(key))return instruments.enter(key);
@@ -163,7 +171,8 @@ function showPlace(detail) {
     document.body.classList.toggle('at-desk',workspace);
     panel.hidden=key!=='books' && key!=='files';
     byId('village').hidden=key==='tools';
-    byId('village').inert=inside||workspace;
+    byId('village').inert=inside||workspace||key==='ai';
+    byId('bar').hidden=key==='ai';
     workshop.hidden=key!=='tools';
     byId('searchBox').hidden=!!key&&!inside;
     byId('exit').hidden=!!key;
@@ -173,15 +182,17 @@ function showPlace(detail) {
     if(key){
         byId('stationTitle').textContent=places[key][0];
         if(places[key][2])byId('viewAll').href=places[key][2];
-        back.focus({preventScroll:true});
+        if(key!=='ai')back.focus({preventScroll:true});
     }else if(previous){
-        document.querySelector(`[data-key="${previous}"]`)?.focus({preventScroll:true});
+        const target=previous==='ai'&&!document.body.classList.contains('flat')?pins.get('ai'):document.querySelector(`[data-key="${previous}"]`);
+        target?.focus({preventScroll:true});
     }
     instruments.show(!key,document.body.classList.contains('flat'));
     if(scene)scene.visit(key);
-    else if(key!=='tools')startScene();
+    else if(key!=='tools' && key!=='ai')startScene();
     stations.show(panel.hidden?'':key);
     study.show(key,detail,inside&&!previous&&!!scene);
+    courier?.show(key==='ai',!previous&&!!scene);
     if(key==='tools'&&!openDrawer)openDrawer=mountWorkshop(workshop);
 }
 back.onclick=goBack;
@@ -272,7 +283,7 @@ byId('searchBox').addEventListener('keydown',event=>{
 });
 document.addEventListener('pointerdown',event=>{if (!event.target.closest('#searchBox')) { if(document.activeElement===query)query.blur(); closeSearch(); }});
 document.addEventListener('keydown',event=>{
-    if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || document.querySelector('dialog[open]')) return;
+    if (place==='ai' || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') {
         if (!hits.hidden || event.target === query) {event.preventDefault(); document.activeElement.blur(); closeSearch();}
         else if (place && !study.escape()) goBack();

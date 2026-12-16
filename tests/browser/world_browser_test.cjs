@@ -63,7 +63,7 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     await shot('17-radio');
     await closePanel();
     await page.locator('[data-pin=ai]').click();
-    await page.locator('#homeAssistant[open],#aiDisabled[open]').waitFor();
+    await page.locator('#aiDisabled[open]').waitFor();
     await closePanel();
   }
   try {

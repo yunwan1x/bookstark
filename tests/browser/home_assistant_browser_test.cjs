@@ -33,6 +33,7 @@ async function serviceWorkerChecks() {
 
 (async()=>{
   await serviceWorkerChecks();
+  const member = 7, tabKey = 'bookstark-assistant-tab:' + member;
   const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
   try {
     for (const [lang,width] of [['zh',1440],['en',390],['zh',320]]) {
@@ -41,7 +42,8 @@ async function serviceWorkerChecks() {
       let session={id:'session-1',messages:[],drafts:[],busy:false}, saves=0, chats=0, fail=false, homeLoads=0;
       await page.route('http://assistant.test/**',async route=>{
         const req=route.request(),url=new URL(req.url());
-        if(url.pathname==='/api/home'){homeLoads++;return route.fulfill({json:{code:0,sections:[],layout:[]}});}
+        if(url.pathname==='/api/home'){homeLoads++;return route.fulfill({json:{code:0,member_id:member,sections:[],layout:[]}});}
+        if(url.pathname==='/api/home/untagged')return route.fulfill({json:{code:0,items:[],has_more:false}});
         if(url.pathname==='/api/ai/assistant')return route.fulfill({json:{code:0,session:{...session,messages:[]}}});
         if(url.pathname==='/api/ai/assistant/chat'){
           chats++;assert.equal(req.postDataJSON().session_id,session.id);assert.equal(req.postDataJSON().message,'Draft a note');
@@ -61,7 +63,14 @@ async function serviceWorkerChecks() {
         if(url.pathname==='/static/js/utils.js')return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('static/js/utils.js','utf8').split('// Read the live cookie')[0]});
         if(url.pathname.startsWith('/static/'))return route.fulfill({path:'.'+url.pathname});
         const translations=Object.fromEntries([...fs.readFileSync('i18n/'+lang+'.go','utf8').matchAll(/"([\w.]+)":\s*"([^"]*)"/g)].map(m=>[m[1],m[2]]));
-        let html=fs.readFileSync('templates/home.html','utf8').replace('{{template "assistant-widget" .}}',fs.readFileSync('templates/assistant.html','utf8')).replace('var message = {{call .T "home.startup_failed"}};', 'var message = '+JSON.stringify(translations['home.startup_failed'])+';').replace(/\{\{call \.T "([^"]+)"\}\}/g,(_,k)=>translations[k]||k).replace(/\{\{[^}]*\}\}/g,'');
+        // Render an authenticated online homepage. Keeping the offline-only body
+        // attributes would activate the PWA account lock and remove the launcher.
+        let html=fs.readFileSync('templates/home.html','utf8')
+          .replace(/\{\{if \.OfflineShell\}\}[\s\S]*?\{\{end\}\}/g,'')
+          .replace('{{template "assistant-widget" .}}',fs.readFileSync('templates/assistant.html','utf8'))
+          .replaceAll('{{.MemberID}}',String(member))
+          .replace('var message = {{call .T "home.startup_failed"}};', 'var message = '+JSON.stringify(translations['home.startup_failed'])+';')
+          .replace(/\{\{call \.T "([^"]+)"\}\}/g,(_,k)=>translations[k]||k).replace(/\{\{[^}]*\}\}/g,'');
         html=html.replace('<head>','<head><link rel="stylesheet" href="/static/css/ai-speech.css"><script defer src="/static/js/ai-speech.js"></script><script defer src="/static/js/utils.js"></script><script>window.csrfFetch=window.fetch; window.__currentLang="'+lang+'";document.documentElement.lang="'+lang+'";</script><link rel="stylesheet" href="/static/css/font-awesome.min.css"><link rel="stylesheet" href="/static/css/variables.css"><link rel="stylesheet" href="/static/css/components.css">');
         return route.fulfill({contentType:'text/html',body:html});
       });
@@ -107,7 +116,7 @@ async function serviceWorkerChecks() {
       await page.waitForFunction(()=>!document.querySelector('#homeAssistantSend').disabled);
       assert.equal(await page.locator('.home-assistant-message').count(),2,'tab storage survives reload although GET returns no chat history');
       assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('bookstark-assistant-tab:'))),false,'no durable localStorage transcript');
-      await page.evaluate(()=>sessionStorage.removeItem('bookstark-assistant-tab:'));
+      await page.evaluate(key=>sessionStorage.removeItem(key),tabKey);
       await page.reload();await page.locator('#homeAssistantOpen').click();
       await page.waitForFunction(()=>!document.querySelector('#homeAssistantSend').disabled);
       assert.equal(await page.locator('.home-assistant-message').count(),0,'a browser without tab history cannot recover chat from the server');
@@ -122,7 +131,7 @@ async function serviceWorkerChecks() {
       assert.equal(await page.locator('#homeAssistantRefresh').isVisible(),true);
       assert.equal(await page.locator('#homeAssistantInput').inputValue(),'Draft a note');assert.equal(chats,2);
       assert.equal(await page.locator('#homeAssistantSend').isEnabled(),true);
-      assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('bookstark-assistant-tab:')).messages.length),0,'reset clears tab history');
+      assert.equal(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)).messages.length,tabKey),0,'reset clears tab history');
       // Delayed ReadableStream: assert that text paints BEFORE the done event,
       // including UTF-8 split byte-by-byte, CRLF and multi-line SSE data.
       await page.evaluate(()=>{

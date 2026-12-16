@@ -6,20 +6,10 @@
     function lt(zh, en) { return english ? en : zh; }
     function el(id) { return document.getElementById('homeAssistant' + id); }
     var session = null, active = null, poll = null;
-    var conversationKey = 'bookstark-assistant-tab:' + dialog.dataset.member;
+    const client = window.BookStarkAssistant;
+    const conversation = client.conversation(dialog.dataset.member);
     function saveConversation() {
-        try { sessionStorage.setItem(conversationKey, JSON.stringify({id:session.id,messages:session.messages})); }
-        catch (_) { status.textContent = lt('浏览器临时存储不可用，对话仅在当前页面内保留。', 'Temporary storage unavailable. Conversation stays on this page only.'); }
-    }
-    function restoreConversation(next) {
-        var history = session && session.id === next.id ? session.messages : [];
-        if (!session) {
-            try {
-                var saved = JSON.parse(sessionStorage.getItem(conversationKey));
-                if (saved && saved.id === next.id && Array.isArray(saved.messages) && saved.messages.length <= 40 && saved.messages.every(function(m){return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && (!m.sources || Array.isArray(m.sources));})) history = saved.messages;
-            } catch (_) {}
-        }
-        next.messages = history; session = next;
+        if (!conversation.save(session)) status.textContent = lt('浏览器临时存储不可用，对话仅在当前页面内保留。', 'Temporary storage unavailable. Conversation stays on this page only.');
     }
     var launcher = el('Open'), indicator = launcher.querySelector('.assistant-indicator'), unread = false;
     var status = el('Status'), input = el('Input'), messages = el('Messages'), drafts = el('Drafts');
@@ -34,8 +24,7 @@
         el('ResetConfirm').disabled = busy;
     }
     function safeLink(url, title) {
-        // Reference records only link to supported local record pages.
-        if (typeof url !== 'string' || !/^\/(notes\?|books\/|bookmarks\?|topics\?)/.test(url) || /[\\\r\n]/.test(url)) return null;
+        if (!client.recordURL(url)) return null;
         var a = node('a', title); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a;
     }
     function messageHeader(role, timestamp, label) {
@@ -70,13 +59,8 @@
         return head;
     }
     function markdown(body, text) {
-        body.dataset.markdown = text;
         body.classList.add('note-content');
-        if (window.marked && window.sanitizeRenderedHTML) {
-            body.innerHTML = sanitizeRenderedHTML(marked.parse(text, {breaks: true, gfm: true}));
-            // Model-supplied images must not trigger remote requests.
-            body.querySelectorAll('img').forEach(function (image) { image.remove(); });
-        } else body.textContent = text;
+        client.markdown(body, text);
     }
     function render() {
         if (window.AISpeech) AISpeech.stopWithin(dialog);
@@ -121,61 +105,12 @@
         setBusy();
     }
     async function request(path, body, onEvent) {
-        var options = { method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin', offlinePolicy: 'reject', signal: active.signal };
-        if (body) { options.headers = { 'Content-Type': 'application/json' }; options.body = JSON.stringify(body); }
-        if (onEvent) options.headers.Accept = 'text/event-stream';
-        var r = await csrfFetch('/api/ai/assistant' + path, options);
-        if (r.status === 401) { session = null; render(); throw new Error(lt('登录已失效，请重新登录', 'Session expired. Please sign in again.')); }
-        if (onEvent && r.ok && (r.headers.get('Content-Type') || '').indexOf('text/event-stream') === 0) {
-            var receipt = await readStream(r, onEvent);
-            return {code:0, session:{id:receipt.session_id, messages:session.messages.concat(receipt.messages), drafts:session.drafts.concat(receipt.drafts), busy:false}};
-        }
-        var data; try { data = await r.json(); } catch (_) { throw new Error(lt('服务器未返回有效响应，请稍后刷新助手', 'Invalid server response. Refresh the assistant shortly.')); }
-        if (!r.ok || data.code !== 0 || data.offlineQueued) throw new Error(data.message || lt('请求失败，请刷新后重试', 'Request failed. Refresh and retry.'));
-        return data;
-    }
-    async function readStream(response, onEvent) {
-        if (!response.body) throw new Error(lt('浏览器不支持流式读取', 'Streaming is not supported by this browser.'));
-        var reader = response.body.getReader(), decoder = new TextDecoder('utf-8', {fatal:true});
-        var buffer = '', event = '', lines = [], eventSize = 0, total = 0, result = null;
-        function invalidStream() { return new Error(lt('流式响应异常或超出限制，请刷新后重试。', 'Invalid or oversized streamed response. Refresh and retry.')); }
-        function line(value) {
-            if (value.endsWith('\r')) value = value.slice(0, -1);
-            if (!value) {
-                if (lines.length) {
-                    var data = JSON.parse(lines.join('\n'));
-                    if (event === 'error') throw new Error(data.message || lt('生成失败，请刷新查看结果', 'Generation failed. Refresh to check the result.'));
-                    if (event === 'done') {
-                        if (data.code !== 0 || typeof data.session_id !== 'string' || !session || data.session_id !== session.id ||
-                            !Array.isArray(data.messages) || data.messages.length !== 2 || data.messages[0].role !== 'user' || data.messages[1].role !== 'assistant' ||
-                            data.messages.some(function(m){return typeof m.content !== 'string';}) || !Array.isArray(data.drafts)) throw invalidStream();
-                        result = data;
-                    } else onEvent(event, data);
-                }
-                event = ''; lines = []; eventSize = 0;
-            } else if (value.indexOf('event:') === 0) event = value.slice(6).trim();
-            else if (value.indexOf('data:') === 0) {
-                var part = value.slice(5); if (part[0] === ' ') part = part.slice(1);
-                eventSize += part.length; if (eventSize > 512 * 1024) throw invalidStream();
-                lines.push(part);
-            }
-        }
         try {
-            while (!result) {
-                var chunk = await reader.read(); total += chunk.value ? chunk.value.length : 0;
-                if (total > 2 * 1024 * 1024) throw invalidStream();
-                buffer += chunk.done ? decoder.decode() : decoder.decode(chunk.value, {stream:true});
-                var pos;
-                while (!result && (pos = buffer.indexOf('\n')) >= 0) { line(buffer.slice(0, pos)); buffer = buffer.slice(pos + 1); }
-                if (buffer.length > 512 * 1024) throw invalidStream();
-                if (chunk.done) break;
-            }
-            if (!result) throw new Error(lt('连接中断，未完成的回答不会保存。请重新加载核对草稿状态后重试。', 'Connection interrupted; incomplete answers are not saved. Reload to check draft status before retrying.'));
-            return result;
-        } catch (err) {
-            if (err.name === 'SyntaxError' || err.name === 'TypeError') throw invalidStream();
-            throw err;
-        } finally { await reader.cancel().catch(function () {}); reader.releaseLock(); }
+            return await client.request(path, body, active.signal, session, onEvent);
+        } catch (error) {
+            if (error.status === 401) { session = null; render(); }
+            throw error;
+        }
     }
     async function run(work, progress) {
         if (active) return;
@@ -188,7 +123,7 @@
     }
     async function sync() {
         return run(async function () {
-            var data = await request(''); restoreConversation(data.session); render();
+            var data = await request(''); session = conversation.restore(session, data.session); render();
             status.textContent = session.busy ? lt('会话正在处理中，稍后自动刷新…', 'Conversation is busy. Refreshing shortly…') : '';
         }, lt('正在加载会话…', 'Loading conversation…'));
     }
@@ -253,7 +188,7 @@
             var partialText = '';
             partial.dataset.role = 'assistant'; partial.dataset.streaming = 'true'; var output = node('div', '', 'home-assistant-text'); partial.append(messageHeader('assistant', Date.now() / 1000, label), output); messages.appendChild(partial);
             try {
-                var data = await request('/chat', { session_id: session.id, message: text, history:session.messages.map(function(m){return {role:m.role,content:m.content,created_at:m.created_at};}) }, function (event, data) {
+                var data = await request('/chat', { session_id: session.id, message: text, history:client.history(session) }, function (event, data) {
                     var scroll = el('Scroll'), follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
                     if (event === 'round') { partialText = ''; markdown(output, partialText); status.textContent = lt('正在生成回答…', 'Generating a response…'); }
                     if (event === 'delta' && typeof data.text === 'string') {

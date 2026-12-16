@@ -13,6 +13,7 @@
   <form id="homeAssistantForm"><label for="homeAssistantInput">{{call .T "home.assistant.input"}}</label><textarea id="homeAssistantInput" class="dialog-input" rows="3" maxlength="8000" required placeholder="{{call .T "home.assistant.placeholder"}}"></textarea><div class="home-assistant-controls"><span>{{call .T "home.assistant.shortcut"}}</span><button id="homeAssistantStop" type="button" class="ai-dlg-btn ai-dlg-btn-cancel" hidden>{{call .T "home.assistant.stop"}}</button><button id="homeAssistantReset" type="button" class="ai-dlg-btn ai-dlg-btn-cancel">{{call .T "home.assistant.reset"}}</button><button id="homeAssistantSend" class="ai-dlg-btn ai-dlg-btn-go" type="submit">{{call .T "home.assistant.send"}}</button></div></form>
 </dialog>
 <script defer src="/static/js/marked.min.js?v={{assetVer "/static/js/marked.min.js"}}"></script>
+<script defer src="/static/js/assistant-client.js?v={{assetVer "/static/js/assistant-client.js"}}"></script>
 <script defer src="/static/js/home-assistant.js?v={{assetVer "/static/js/home-assistant.js"}}"></script>
 {{end}}
 {{end}}

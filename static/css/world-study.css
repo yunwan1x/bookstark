@@ -6,9 +6,13 @@
     --lake-shadow:0 6px 16px #19070154; --lake-rim:1px solid var(--lake-trim);
     --lake-serif:"Songti SC","Noto Serif CJK SC",serif;
 }
-#homeAssistantOpen { display:none; }
-#homeAssistant { z-index:10; background:var(--color-bg-card); color:var(--color-text); }
-#homeAssistant input,#homeAssistant textarea { background:var(--color-bg-card); }
+.mailDot { display:none; }
+[data-mail] .mailDot {
+    display:block; position:absolute; top:-4px; right:-4px; width:12px; height:12px;
+    background:#ffdc6b; border:2px solid #fff7cb; border-radius:50%; box-shadow:0 0 9px #fac346;
+}
+[data-mail="busy"] .mailDot { background:#1bada5; }
+#extraPlaces [data-mail] { position:relative; }
 #notice:has(button) { display:flex; align-items:center; gap:12px; top:auto; bottom:calc(var(--bottom) + 86px); box-shadow:var(--lake-shadow); }
 #notice button { pointer-events:auto; color:var(--lake-gold); padding:6px; font-weight:bold; flex-shrink:0; }
 #extraPlaces { display:flex; order:1; grid-column:1 / -1; gap:8px; justify-content:center; }

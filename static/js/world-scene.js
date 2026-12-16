@@ -203,6 +203,9 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         if(place==='study'){
             target.copy(focus.group.position).setY(3.75);
             Object.assign(view,{yaw:focus.group.rotation.y,pitch:.11,distance:2.8,fov:40,reach:2.38,shiftX:0,shiftY:0});
+        } else if(place==='ai'){
+            target.copy(focus.group.position).setY(1.56);
+            Object.assign(view,{yaw:focus.group.rotation.y,pitch:.16,distance:4,fov:45,reach:3.5,shiftX:0,shiftY:0});
         } else if (focus && panel.clientWidth && panel.clientHeight) {
             const rect = panel.getBoundingClientRect();
             const bottomSheet = rect.width > w * .85;
