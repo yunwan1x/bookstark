@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div id="gameRoot" class="game-root" data-mode="snooker">
+  <div id="gameRoot" class="game-root realism-broadcast" data-mode="snooker">
     <!-- Fullscreen 3D WebGL Arena Canvas -->
     <canvas id="webglCanvas" tabindex="0" aria-label="台球桌"></canvas>
 
@@ -48,6 +48,7 @@
 
         <div class="sb-center">
           <div class="sb-mode-title">斯诺克 · 标准 22 球</div>
+          <span class="turn-label" id="snkTurnLabel" role="status">玩家 1 出杆</span>
           <div class="target-ball-row">
             <span class="ball-orb" id="snkTargetOrb" style="--orb:#dc2626"></span>
             <span id="snkTargetText">目标球: 红球 (1分)</span>
@@ -81,6 +82,7 @@
 
         <div class="sb-center sb-center-vs">
           <div class="sb-mode-title">经典 15 子 · 八球规则</div>
+          <span class="turn-label" id="p8TurnLabel" role="status">玩家 1 出杆</span>
           <div class="vs-small">VS</div>
           <div class="match-score" id="p8MatchScore">0 : 0</div>
         </div>
@@ -110,14 +112,14 @@
         </div>
 
         <div class="cam-bar" id="camSwitchGroup">
-          <button class="cam-btn is-active" data-cam="aim" title="第一人称贴杆 3D 瞄准视角 (V)">
-            <i class="fa-solid fa-cube"></i><span>3D 瞄准</span>
+          <button class="cam-btn" data-cam="aim" aria-label="贴杆：3D 瞄准" title="第一人称贴杆 3D 瞄准视角 (V)">
+            <i class="fa-solid fa-cube"></i><span>贴杆</span>
           </button>
-          <button class="cam-btn" data-cam="tactical" title="3D 战术斜俯视视角 (V)">
-            <i class="fa-solid fa-eye"></i><span>3D 战术俯视</span>
+          <button class="cam-btn is-active" data-cam="tactical" aria-label="3D 战术俯视" title="3D 战术斜俯视视角 (V)">
+            <i class="fa-solid fa-eye"></i><span>战术</span>
           </button>
-          <button class="cam-btn" data-cam="top" title="纯 2D 全局俯视视角 (V)">
-            <i class="fa-solid fa-table-cells-large"></i><span>全局俯视</span>
+          <button class="cam-btn" data-cam="top" aria-label="全局俯视" title="纯 2D 全局俯视视角 (V)">
+            <i class="fa-solid fa-table-cells-large"></i><span>俯视</span>
           </button>
           <button class="cam-btn icon-only" id="btnSoundToggle" title="音效开关">
             <i class="fa-solid fa-volume-high" id="soundIcon"></i>

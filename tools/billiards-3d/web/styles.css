@@ -850,3 +850,181 @@ button, select { touch-action: manipulation; }
 @media (max-width: 620px), (max-height: 500px) {
   [data-mode="eightball"] .hud-card { top: auto; }
 }
+
+/* Broadcast skin: the score is calmer than the fixtures; leave the entire bed free. */
+.realism-broadcast {
+  --glass: rgba(25, 19, 14, .88);
+  --glass-strong: rgba(23, 18, 14, .97);
+  --border: #d4ae766b;
+  --cyan: #dfc18d;
+  --muted: #c8b7a0;
+  --text: #fbefdb;
+}
+.game-root.realism-broadcast[data-mode] {
+  background: radial-gradient(ellipse at 49% 53%, #4a3023 0, #2a1c15 57%, #100a08 100%);
+}
+.realism-broadcast .brand-corner,
+.realism-broadcast .avatar { display: none; }
+.realism-broadcast .scoreboard {
+  top: max(11px, env(safe-area-inset-top));
+  width: min(330px, 49vw);
+  min-height: 0;
+  padding: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  grid-template-columns: 1fr 1fr;
+  border-radius: 14px;
+  box-shadow: 0 7px 26px #0007;
+}
+.realism-broadcast .scoreboard[hidden] { display: none; }
+.realism-broadcast .scoreboard-15 {
+  width: min(485px, 59vw);
+  grid-template-columns: minmax(0,1fr) minmax(65px,.61fr) minmax(0,1fr);
+}
+.realism-broadcast .scoreboard:not(.scoreboard-15) .sb-center {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  flex-flow: row wrap;
+  border: 0;
+  border-top: 1px solid #d0af803e;
+  padding: 5px 3px 4px;
+  gap: 5px 8px;
+}
+.realism-broadcast .sb-side {
+  min-width: 0;
+  justify-content: center;
+  padding: 4px 6px;
+  gap: 4px;
+}
+.realism-broadcast .sb-side.is-active {
+  border-color: #cfb37970;
+  background: #80622b42;
+  box-shadow: inset 0 1px 0 #f4d19f20;
+}
+.realism-broadcast .sb-info,
+.realism-broadcast .align-right { align-items: center; }
+.realism-broadcast .sb-name,
+.realism-broadcast .sb-mode-title,
+.realism-broadcast .target-ball-row,
+.realism-broadcast .sb-sub { color: #e2ceb2; font-size: 10px; }
+.realism-broadcast .sb-sub { font-size: 9px; }
+.realism-broadcast .sb-score, .realism-broadcast .match-score {
+  font: 600 clamp(19px, 2vw, 31px)/1 Georgia, serif;
+  color: #fff2d2;
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+.realism-broadcast .break-pill { font-size: 9px; border-color: #cead7145; padding-inline: 4px; }
+.realism-broadcast .target-ball-row .ball-orb { width: 9px; height: 9px; }
+.realism-broadcast .turn-label {
+  order: -1;
+  color: #f9e0ae;
+  white-space: nowrap;
+  font-size: 10px;
+  letter-spacing: .015em;
+  background: #674a2872;
+  border: 1px solid #d4ae7662;
+  border-radius: 12px;
+  padding: 2px 6px;
+}
+.realism-broadcast .top-right-hud {
+  top: max(12px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  width: min(244px, 27vw);
+}
+.realism-broadcast .glass-seg,
+.realism-broadcast .cam-btn,
+.realism-broadcast .glass-action-btn,
+.realism-broadcast .glass-select,
+.realism-broadcast .hud-card {
+  background: var(--glass);
+  border-color: var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 14px #0005;
+}
+.realism-broadcast .glass-seg .gseg-btn.is-active,
+.realism-broadcast .cam-btn.is-active {
+  background: #6e4d2d;
+  color: #fff1d8;
+  border-color: #d2ad75a0;
+  box-shadow: inset 0 1px 0 #fff0d232;
+}
+.realism-broadcast .gseg-btn { color: #e0cfb6; }
+.realism-broadcast .hud-card {
+  top: auto;
+  bottom: max(11px, env(safe-area-inset-bottom));
+  transform: none;
+  border-radius: 8px;
+  padding: 6px 8px;
+  gap: 2px;
+}
+.realism-broadcast .power-card {
+  width: 105px;
+  left: auto;
+  right: max(12px, env(safe-area-inset-right));
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: center;
+}
+.realism-broadcast .power-card-title { grid-area: 1 / 2; font-size: 10px; }
+.realism-broadcast .power-pct { grid-area: 2 / 2; font-size: 17px; }
+.realism-broadcast .power-gauge-wrap { grid-area: 1 / 1 / 4; height: 82px; }
+.realism-broadcast .power-track { width: 16px; border-radius: 5px; background: #201a15; }
+.realism-broadcast .power-ticks { display: none; }
+.realism-broadcast .power-fill { background: linear-gradient(#c9bc69, #7c9b54 58%, #456f3d); }
+.realism-broadcast .shoot-btn {
+  grid-area: 3 / 2;
+  min-height: 32px;
+  color: #fff5df;
+  background: #435a35;
+  border-color: #b5b07b91;
+}
+.realism-broadcast .spin-card {
+  right: auto;
+  left: max(12px, env(safe-area-inset-left));
+  width: 125px;
+}
+.realism-broadcast .spin-card .hud-card-head { padding-bottom: 0; padding-right: 20px; }
+.realism-broadcast .hud-card-title, .realism-broadcast .spin-desc,
+.realism-broadcast .elev-desc, .realism-broadcast .mini-reset { font-size: 10px; }
+.realism-broadcast .spin-body { flex-direction: row; gap: 6px; padding-block: 3px; }
+.realism-broadcast .cue-ball-pad { width: 52px; height: 52px; }
+.realism-broadcast .vertical-range {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 11px;
+  height: 54px;
+  accent-color: #d2b17b;
+}
+.realism-broadcast .elev-col { width: auto; }
+.realism-broadcast .shortcut-bar { max-width: calc(100% - 280px); font-size: 9px; bottom: 11px; white-space: normal; }
+.realism-broadcast .broadcast-banner, .realism-broadcast .placement-hint {
+  border-color: var(--border);
+  color: var(--text);
+  top: max(80px, 11.8%);
+}
+.realism-broadcast :focus-visible { outline-color: #f5d498; }
+@media (max-width: 980px) {
+  .realism-broadcast .scoreboard-15 { left: 36%; }
+}
+@media (max-width: 620px) {
+  .realism-broadcast .scoreboard, .realism-broadcast .scoreboard-15 {
+    width: 100%; transform: none;
+  }
+  .realism-broadcast .top-right-hud { width: 100%; }
+  .realism-broadcast .glass-seg, .realism-broadcast .cam-bar { align-self: center; max-width: 100%; }
+  .realism-broadcast .cam-btn, .realism-broadcast .glass-action-btn, .realism-broadcast .gseg-btn {
+    min-height: 35px;
+  }
+  .realism-broadcast .shoot-btn { min-height: 42px; }
+  .realism-broadcast .cue-ball-pad { width: 64px; height: 64px; }
+  .realism-broadcast .vertical-range { height: 62px; }
+  .realism-broadcast .placement-hint:not([hidden]) ~ .broadcast-banner { margin-top: 0; }
+}
+@media (max-height: 479px) and (min-width: 621px) {
+  .realism-broadcast .power-gauge-wrap { height: 65px; }
+  .realism-broadcast .shortcut-bar { display: none; }
+}
+/* R2: keep full accessible names while keeping the visible camera row airy. */
+.realism-broadcast .cam-bar { gap: 5px; }
+.realism-broadcast .cam-btn { gap: 4px; }

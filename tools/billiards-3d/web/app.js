@@ -6,6 +6,9 @@ import {
 } from './opponent-motion.js';
 import { CUE_LENGTH, CUSHION_DEPTH, RAIL_TOP, cueClearance, distanceToRail, railDepth } from './cue-clearance.js';
 
+import { broadcastFrame, createClubRoom, makeClubCarpet } from './club-look.js';
+import { cornerPocketLook } from './corner-pocket-look.js';
+
 const $ = (id) => document.getElementById(id);
 const SHOT_SECONDS = 25;
 
@@ -122,7 +125,7 @@ const SNOOKER_COLORS = [
 // ---------- Game State ----------
 const game = {
   mode: 'snooker',        // 'snooker' | 'eightball'
-  camMode: 'aim',         // 'aim' | 'tactical' | 'top'
+  camMode: 'tactical',         // 'aim' | 'tactical' | 'top'
   aiLevel: 'master',      // 'novice' | 'pro' | 'master' | 'pvp'
   tableW: 3.40,           // along X axis (length)
   tableH: 1.70,           // along Z axis (width)
@@ -150,6 +153,7 @@ const game = {
   snkBreak: 0,
   snkOnRed: true,         // true = must hit Red, false = free color (while reds remain) or color sequence
   snkColorSeqIdx: 0,      // 0..5 during endgame color clearance
+  snkBlackDecider: false, // re-spotted black after a tied frame
 
   // 15-Ball (8-Ball) match state
   p8Frames: [0, 0],
@@ -171,7 +175,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
+renderer.toneMappingExposure = 1.07;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.05, 30);
@@ -182,29 +186,20 @@ function createStudioEnvironment() {
   ec.width = 512; ec.height = 256;
   const ctx = ec.getContext('2d');
   const bg = ctx.createLinearGradient(0, 0, 0, 256);
-  bg.addColorStop(0, '#1a1410');
-  bg.addColorStop(0.5, '#12161d');
-  bg.addColorStop(1, '#080a0e');
+  bg.addColorStop(0, '#302318');
+  bg.addColorStop(0.5, '#211912');
+  bg.addColorStop(1, '#090706');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 512, 256);
 
-  // Diffused overhead panels produce the rectangular reflections on polished resin.
-  ctx.fillStyle = '#fffaf1';
-  for (const origin of [46, 301]) {
-    for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 3; col++) {
-        ctx.fillRect(origin + col * 36, 46 + row * 11, 32, 9);
-      }
-    }
-  }
-
-  // Warm arena rim lights
-  for (let x = 40; x < 500; x += 90) {
-    const rg = ctx.createRadialGradient(x, 78, 2, x, 78, 24);
-    rg.addColorStop(0, 'rgba(255, 226, 175, 0.9)');
-    rg.addColorStop(1, 'rgba(255, 190, 110, 0)');
-    ctx.fillStyle = rg;
-    ctx.fillRect(x - 24, 54, 48, 48);
+  // Rectangular reflections from the same visual three-pane warm fixture.
+  ctx.fillStyle = '#ffe4b0';
+  for (const x of [47, 317]) {
+    ctx.fillRect(x, 48, 146, 17);
+    ctx.fillStyle = '#523e2b';
+    ctx.fillRect(x + 48, 48, 3, 17);
+    ctx.fillRect(x + 97, 48, 3, 17);
+    ctx.fillStyle = '#ffe4b0';
   }
 
   const tex = new THREE.CanvasTexture(ec);
@@ -219,11 +214,11 @@ function createStudioEnvironment() {
 }
 
 // Lights
-const ambientLight = new THREE.AmbientLight(0xffeedb, 0.25);
+const ambientLight = new THREE.AmbientLight(0xffe6c9, 0.43);
 scene.add(ambientLight);
 
-const tableSpot = new THREE.SpotLight(0xfff7ed, 11, 14, Math.PI * 0.44, 0.55, 1.0);
-tableSpot.position.set(-0.62, 2.8, -0.32);
+const tableSpot = new THREE.SpotLight(0xffebc8, 12.5, 14, Math.PI * 0.43, 0.66, 1.0);
+tableSpot.position.set(0.36, 2.68, 0.02);
 tableSpot.castShadow = true;
 tableSpot.shadow.mapSize.set(2048, 2048);
 tableSpot.shadow.bias = -0.0003;
@@ -232,11 +227,11 @@ tableSpot.shadow.intensity = 0.28;
 scene.add(tableSpot);
 scene.add(tableSpot.target);
 
-const rimLight1 = new THREE.DirectionalLight(0x9cb4df, 0.30);
+const rimLight1 = new THREE.DirectionalLight(0xc7af91, 0.18);
 rimLight1.position.set(-3, 2.2, -2.5);
 scene.add(rimLight1);
 
-const rimLight2 = new THREE.DirectionalLight(0xffdeb1, 0.32);
+const rimLight2 = new THREE.DirectionalLight(0xffd6a5, 0.23);
 rimLight2.position.set(3, 2.0, 2.5);
 scene.add(rimLight2);
 
@@ -344,7 +339,8 @@ const floorFade = (() => {
   return new THREE.CanvasTexture(surface);
 })();
 const roomFloor = new THREE.Mesh(new THREE.PlaneGeometry(12, 10), new THREE.MeshStandardMaterial({
-  color: 0x273138,
+  color: 0x967b64,
+  map: makeClubCarpet(THREE),
   roughness: 0.98,
   alphaMap: floorFade,
   transparent: true,
@@ -400,9 +396,10 @@ function createClothTexture(mode) {
   const ctx = c.getContext('2d');
 
   const isSnooker = mode === 'snooker';
-  const cloth = ctx.createRadialGradient(495, 230, 60, 495, 230, 555);
-  cloth.addColorStop(0, isSnooker ? '#347e21' : '#247082');
-  cloth.addColorStop(1, isSnooker ? '#205d17' : '#125464');
+  const cloth = ctx.createRadialGradient(506, 240, 42, 506, 240, 558);
+  cloth.addColorStop(0, isSnooker ? '#346228' : '#28606e');
+  cloth.addColorStop(0.52, isSnooker ? '#2e5721' : '#225463');
+  cloth.addColorStop(1, isSnooker ? '#234518' : '#1e4450');
   ctx.fillStyle = cloth;
   ctx.fillRect(0, 0, 1024, 512);
 
@@ -415,8 +412,8 @@ function createClothTexture(mode) {
   }
   ctx.putImageData(pixels, 0, 0);
 
-  ctx.strokeStyle = 'rgba(225, 222, 189, 0.25)';
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = 'rgba(235, 232, 212, 0.66)';
+  ctx.lineWidth = 1.35;
   if (mode === 'snooker') {
     // Baulk line at 20% from left (-X) & D semicircle
     const bx = 1024 * 0.21;
@@ -534,7 +531,7 @@ function buildTable3D() {
   game.pocketR = isSnooker ? 0.076 : 0.088;
 
   const W = game.tableW, H = game.tableH;
-  roomFloor.material.color.setHex(isSnooker ? 0x372b25 : 0x243139);
+  roomFloor.material.color.setHex(isSnooker ? 0xb2a18d : 0x879695);
   const hw = W / 2, hh = H / 2;
 
   // Playing bed
@@ -552,7 +549,7 @@ function buildTable3D() {
 
   // Cushions (6 segments leaving clean openings at 4 corners + 2 middle pockets)
   const cushMat = new THREE.MeshStandardMaterial({
-    color: isSnooker ? 0x29641b : 0x1c5866,
+    color: isSnooker ? 0x2b5420 : 0x205461,
     roughness: 0.78,
   });
   const gapCorner = game.pocketR * 1.18;
@@ -583,7 +580,7 @@ function buildTable3D() {
   }
 
   // The carved rails stop at the pocket jaws. Grain runs along each rail.
-  const woodTex = createWoodTexture(isSnooker ? '#57331f' : '#70472e', '#27130d');
+  const woodTex = createWoodTexture(isSnooker ? '#4c2718' : '#664027', '#1e110c');
   const woodMat = new THREE.MeshPhysicalMaterial({
     map: woodTex,
     roughness: 0.38,
@@ -624,13 +621,29 @@ function buildTable3D() {
   }
 
   const apronMat = woodMat.clone();
-  apronMat.color.setHex(0x9b7e6d);
-  const longApron = bevelBox(outerW - 0.08, 0.17, 0.25, 0.022);
-  const shortApron = bevelBox(outerH - 0.32, 0.17, 0.25, 0.022);
+  apronMat.color.setHex(0x8b624c);
+  // Only the visible near-short apron gets a low satin bounce and brighter
+  // grain; no new light source and no effect on cloth or ball shading.
+  const baulkApron = apronMat.clone();
+  baulkApron.color.setHex(0xb68c6a);
+  baulkApron.roughness = .43;
+  baulkApron.clearcoat = .48;
+  baulkApron.emissiveMap = woodTex;
+  baulkApron.emissive.setHex(0x9d6540);
+  baulkApron.emissiveIntensity = .31;
+  // The apron below play stops short of each corner basket. The bed,
+  // continuous rail dimensions and all six existing pocket centers stay put.
+  const longApron = bevelBox(W - 0.070, 0.17, 0.25, 0.022);
+  const shortApron = bevelBox(H - 0.140, 0.17, 0.25, 0.022);
   const footHeight = 0.033;
   const legTop = -0.17;
   const legBottom = floorHeight + footHeight;
-  const legGeo = new THREE.CylinderGeometry(0.105, 0.074, legTop - legBottom, 24);
+  const legHeight = legTop - legBottom;
+  const legGeo = new THREE.LatheGeometry([
+    [.078, 0], [.1, .07], [.103, .15], [.082, .25], [.089, .32],
+    [.113, .40], [.116, .49], [.105, .55], [.078, .62], [.085, .72],
+    [.105, .78], [.111, .86], [.103, .93], [.102, 1],
+  ].map(([radius, height]) => new THREE.Vector2(radius, (height - .5) * legHeight)), 20);
   const footGeo = new THREE.CylinderGeometry(0.077, 0.096, footHeight, 24);
   const footMat = new THREE.MeshStandardMaterial({ color: 0x463b32, roughness: 0.63, metalness: 0.25 });
   const tableShadow = groundShadow(0.64);
@@ -640,7 +653,7 @@ function buildTable3D() {
   for (const side of [-1, 1]) {
     const longSide = new THREE.Mesh(longApron, apronMat);
     longSide.position.set(0, -0.145, side * (outerH / 2 - 0.1));
-    const shortSide = new THREE.Mesh(shortApron, apronMat);
+    const shortSide = new THREE.Mesh(shortApron, side < 0 ? baulkApron : apronMat);
     shortSide.rotation.y = Math.PI / 2;
     shortSide.position.set(side * (outerW / 2 - 0.1), -0.145, 0);
     longSide.castShadow = shortSide.castShadow = true;
@@ -662,7 +675,7 @@ function buildTable3D() {
 
   // 6 Pockets + Metal Corner Castings
   const metalMat = new THREE.MeshStandardMaterial({
-    color: isSnooker ? 0xc89b43 : 0xb2bac0,
+    color: isSnooker ? 0xb39252 : 0xb2bac0,
     metalness: 0.55,
     roughness: 0.37,
   });
@@ -680,22 +693,45 @@ function buildTable3D() {
   const jawMat = new THREE.MeshStandardMaterial({ color: 0x171511, roughness: 0.74 });
   const pocketDepth = new THREE.CylinderGeometry(game.pocketR * 1.13, game.pocketR, 0.14, 36, 1, true);
   const pocketFloor = new THREE.CircleGeometry(game.pocketR * 1.13, 36);
-  const jawGeometry = new THREE.RingGeometry(game.pocketR * 0.98, game.pocketR * 1.69, 40, 1, 0, Math.PI * 1.12);
-  const jawLip = new THREE.TorusGeometry(game.pocketR * 1.04, 0.012, 10, 28, Math.PI * 1.12);
+  const cornerLook = cornerPocketLook(
+    THREE, game.pocketR, Math.min(railTop - .014, cushH - .006), isSnooker,
+    { railRecess: gapCorner, railMidOffset: cushThick + railW / 2, railMidHeight: railTop - railH / 2 },
+  );
+  // Keep the 2 center-pocket mouths and capture radius exactly where they
+  // are. Only the decorative outer-facing metal lip is shorter and thinner.
+  const midArc = Math.PI * .64;
+  const midJaw = new THREE.RingGeometry(game.pocketR * 1.13, game.pocketR * 1.33, 26, 1, 0, midArc);
+  const midLip = new THREE.TorusGeometry(game.pocketR * 1.15, .0042, 7, 26, midArc);
+  const midMetal = new THREE.MeshStandardMaterial({
+    color: isSnooker ? 0x95774d : 0xa8abad, metalness: .51, roughness: .46,
+  });
   for (const p of game.pockets) {
     const hole = new THREE.Mesh(pocketFloor, holeMat);
     hole.rotation.x = -Math.PI / 2;
     hole.position.set(p.x, 0.002, p.z);
+    if (p.x !== 0) {
+      tableGroup.add(hole);
+      cornerLook.addTo(tableGroup, p.x, p.z);
+      continue;
+    }
     const well = new THREE.Mesh(pocketDepth, jawMat);
-    well.position.set(p.x, -0.024, p.z);
+    well.position.set(p.x, -.079, p.z);
     const outAngle = Math.atan2(p.z, p.x);
-    const jaw = new THREE.Mesh(jawGeometry, metalMat);
-    jaw.rotation.set(-Math.PI / 2, 0, -outAngle - Math.PI * 0.56);
-    jaw.position.set(p.x, railTop - 0.007, p.z);
-    const lip = new THREE.Mesh(jawLip, metalMat);
+    const jaw = new THREE.Mesh(midJaw, midMetal);
+    jaw.rotation.set(-Math.PI / 2, 0, -outAngle - midArc / 2);
+    jaw.position.set(p.x, Math.min(railTop - .012, cushH - .006), p.z);
+    const lip = new THREE.Mesh(midLip, midMetal);
     lip.rotation.copy(jaw.rotation);
     lip.position.copy(jaw.position);
-    tableGroup.add(hole, well, jaw, lip);
+    // The dark under-pocket basket is only rendered geometry. Its center
+    // coincides with the existing rule/physics pocket above.
+    const basket = new THREE.Mesh(pocketDepth, jawMat);
+    basket.scale.set(.82, 1, .82);
+    basket.position.set(p.x, -.196, p.z);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(game.pocketR * .82, .005, 5, 20), metalMat);
+    collar.rotation.x = -Math.PI / 2;
+    collar.position.set(p.x, -.098, p.z);
+    tableGroup.add(hole, well, jaw, lip, basket, collar);
   }
 
   // Glowing Cyan Target Pocket Ring (shown when aiming at a pocketable target ball!)
@@ -951,6 +987,7 @@ function setupRack() {
   resetShotClock();
   game.shotFirstHit = null;
   game.shotPotted = [];
+  game.snkBlackDecider = false;
 
   const W = game.tableW, H = game.tableH, R = game.ballR;
   const hw = W / 2;
@@ -1019,13 +1056,13 @@ function setupRack() {
       x: headX, z: 0.04, spotX: headX, spotZ: 0,
     }));
 
-    // Standard 8-ball 15-ball triangle: #8 in center (row 2, col 1), mixed solids & stripes, corners opposite
+    // This game’s 15-ball rack: #8 in the middle, opposite groups in the back corners.
     const rackOrder = [
       [1],
       [9, 2],
       [10, 8, 3],
       [4, 14, 6, 11],
-      [12, 5, 13, 7, 15],
+      [12, 5, 13, 15, 7],
     ];
     const apexX = hw * 0.50;
     const rowDx = R * 1.75;
@@ -1246,6 +1283,7 @@ function saveUndoSnapshot() {
     snkBreak: game.snkBreak,
     snkOnRed: game.snkOnRed,
     snkColorSeqIdx: game.snkColorSeqIdx,
+    snkBlackDecider: game.snkBlackDecider,
     p8Frames: [...game.p8Frames],
     p8Groups: [...game.p8Groups],
     isBreakShot: game.isBreakShot,
@@ -1270,6 +1308,7 @@ function undoLastShot() {
   game.snkBreak = snap.snkBreak;
   game.snkOnRed = snap.snkOnRed;
   game.snkColorSeqIdx = snap.snkColorSeqIdx;
+  game.snkBlackDecider = snap.snkBlackDecider;
   game.p8Frames = [...snap.p8Frames];
   game.p8Groups = [...snap.p8Groups];
   game.isBreakShot = snap.isBreakShot;
@@ -1562,6 +1601,16 @@ function respotBall(b, x = b.spotX, z = b.spotZ) {
   b.shadow.position.set(b.x, 0.001, b.z);
 }
 
+function finishSnookerFrame(label = '清台结束') {
+  clearAiStroke();
+  game.phase = 'gameover';
+  const [first, second] = game.snkScores;
+  const wins = game.aiLevel === 'pvp' ? ['玩家 1 获胜！', '玩家 2 获胜！'] : ['玩家获胜！', '电脑 AI 获胜！'];
+  const outcome = first === second ? '双方平分' : wins[first > second ? 0 : 1];
+  showBanner(`${label} · ${first} : ${second} · ${outcome}`);
+  updateScoreboardUI();
+}
+
 // ---------- Adjudicate Rules After Balls Stop ----------
 function adjudicateTurnEnd() {
   const cue = getCueBall();
@@ -1610,6 +1659,33 @@ function adjudicateTurnEnd() {
       foulReason = '单杆多颗彩球落袋犯规';
     }
 
+    // Reconstruct the table at the start of the shot; a ball potted in it was still in play.
+    const black = game.balls.find((b) => b.colorKey === 'black');
+    const wasInPlay = (b) => !b.pocketed || objectPotted.includes(b);
+    const blackOnly = black && wasInPlay(black) && !game.balls.some((b) =>
+      b !== cue && b !== black && wasInPlay(b));
+    if (blackOnly && (foulPts > 0 || objectPotted.includes(black))) {
+      // The first pot or foul on a lone black settles the frame, unless it makes the scores equal.
+      game.snkScores[foulPts > 0 ? oppIdx : pIdx] += black.points;
+      game.snkBreak = foulPts > 0 ? 0 : game.snkBreak + black.points;
+      game.snkColorSeqIdx = 6;
+      if (!game.snkBlackDecider && game.snkScores[0] === game.snkScores[1]) {
+        game.snkBlackDecider = true;
+        game.snkBreak = 0;
+        game.snkOnRed = true;
+        game.snkColorSeqIdx = 5;
+        respotBall(black);
+        // The local game draws the starter directly, without a separate nomination UI.
+        game.turn = Math.random() < 0.5 ? 1 : 2;
+        const starter = game.aiLevel === 'pvp' ? `玩家 ${game.turn}` : (game.turn === 1 ? '玩家' : '电脑 AI');
+        startTurn(true);
+        showBanner(`平分 · 重摆黑球 · ${starter}抽到先手，从 D 区开球`);
+      } else {
+        finishSnookerFrame(foulPts > 0 ? `末黑犯规（${foulReason}）` : game.snkBlackDecider ? '黑球加赛结束' : '清台结束');
+      }
+      return;
+    }
+
     if (foulPts > 0) {
       // Respot any potted colors (and cue ball!)
       for (const pb of objectPotted) {
@@ -1651,11 +1727,7 @@ function adjudicateTurnEnd() {
     // Check Snooker Game Over (all balls potted)
     const anyObjectLeft = game.balls.some((b) => b.kind !== 'cue' && !b.pocketed);
     if (!anyObjectLeft) {
-      clearAiStroke();
-      game.phase = 'gameover';
-      const w = game.snkScores[0] >= game.snkScores[1] ? '玩家获胜！' : '电脑 AI 获胜！';
-      showBanner(`清台结束 · ${game.snkScores[0]} : ${game.snkScores[1]} · ${w}`);
-      updateScoreboardUI();
+      finishSnookerFrame();
       return;
     }
   } else {
@@ -1776,6 +1848,11 @@ function leaveBallPlacement(restoreView = true) {
 function canPlaceCueBall(x, z) {
   const R = game.ballR;
   if (Math.abs(x) > game.tableW / 2 - R || Math.abs(z) > game.tableH / 2 - R) return false;
+  if (game.mode === 'snooker' && game.snkBlackDecider) {
+    const baulkX = -game.tableW / 2 + game.tableW * 0.21;
+    const dRadius = game.tableH * 0.165;
+    if (x > baulkX || Math.hypot(x - baulkX, z) > dRadius) return false;
+  }
   if (game.pockets.some(p => Math.hypot(x - p.x, z - p.z) < game.pocketR + R * 0.2)) return false;
   return game.balls.every(b => b.kind === 'cue' || b.pocketed || Math.hypot(x - b.x, z - b.z) > R * 2.08);
 }
@@ -1783,7 +1860,8 @@ function canPlaceCueBall(x, z) {
 function placeCueBall(x, z, confirm) {
   if (game.phase !== 'ball_in_hand' || !humanTurn() || updateShotClock(performance.now())) return;
   if (!canPlaceCueBall(x, z)) {
-    if (confirm) showBanner('请选择台面内的空位摆放母球');
+    if (confirm) showBanner(game.mode === 'snooker' && game.snkBlackDecider
+      ? '请在 D 区内摆放母球' : '请选择台面内的空位摆放母球');
     return;
   }
   respotBall(getCueBall(), x, z);
@@ -2023,6 +2101,11 @@ function updateScoreboardUI() {
 
   const aiNames = { novice: '新手级', pro: '职业级', master: '大师级', pvp: '玩家 2' };
   const oppTitle = game.aiLevel === 'pvp' ? '玩家 2' : `若岚 · ${aiNames[game.aiLevel]} AI`;
+  const turn = game.phase === 'gameover' ? '本局结束' :
+    game.turn === 1 ? '玩家 1 出杆' : game.aiLevel === 'pvp' ? '玩家 2 出杆' : '若岚出杆';
+  for (const id of ['snkTurnLabel', 'p8TurnLabel']) {
+    if ($(id).textContent !== turn) $(id).textContent = turn;
+  }
 
   if (isSnk) {
     $('snkPlayerCard').classList.toggle('is-active', game.turn === 1);
@@ -2116,8 +2199,15 @@ function updateSpinUI() {
 const camTarget = new THREE.Vector3();
 const camDesired = new THREE.Vector3();
 
+function applyCameraFov(fov) {
+  if (camera.fov === fov) return;
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+}
+
 function updateCamera(dt = 1 / 60) {
-  if (aiStroke && game.camMode !== 'top') {
+  if (aiStroke && game.camMode === 'aim') {
+    applyCameraFov(42);
     const { x, z } = aiStroke.position;
     const dx = Math.cos(aiStroke.angle);
     const dz = Math.sin(aiStroke.angle);
@@ -2145,7 +2235,8 @@ function updateCamera(dt = 1 / 60) {
   const cz = cue && !cue.pocketed ? cue.z : 0;
 
   if (game.camMode === 'aim' && (game.phase === 'aiming' || game.phase === 'ai_thinking') && cue && !cue.pocketed) {
-    // Low-angle first-person cue aiming perspective (matches Mockup #1!)
+    applyCameraFov(42);
+    // Original first-person aiming geometry and input remain unchanged.
     const distBack = (game.mode === 'snooker' ? 0.68 : 0.72) * Math.max(1, 0.9 / camera.aspect);
     const height = 0.30 + Math.max(0, game.camPitchOffset);
     camDesired.set(
@@ -2161,18 +2252,19 @@ function updateCamera(dt = 1 / 60) {
     camera.position.lerp(camDesired, 0.18);
     camera.lookAt(camTarget);
   } else if (game.camMode === 'top') {
-    // Pure Top-Down Tournament View
+    applyCameraFov(42);
+    // Original top-down geometry doubles as the ball-in-hand placement view.
     const h = (game.mode === 'snooker' ? 4.35 : 3.45) * Math.max(1, 1.35 / camera.aspect);
     camDesired.set(0, h, 0.001);
     camera.position.copy(camDesired);
     camera.lookAt(0, 0, 0);
   } else {
-    // Elevated 3D Tactical View (matches Mockup #2, also used automatically while balls roll!)
-    const scale = game.mode === 'snooker' ? 1.18 : 1.0;
-    const framing = scale * Math.max(1, 1.36 / camera.aspect);
-    camDesired.set(1.78 * framing, 1.52 * framing, 1.91 * framing);
-    camera.position.lerp(camDesired, 0.12);
-    camera.lookAt(0.04, -0.10, -0.055);
+    const frame = broadcastFrame(game.mode === 'snooker', camera.aspect);
+    applyCameraFov(frame.fov);
+    camDesired.set(...frame.position);
+    camTarget.set(...frame.target);
+    camera.position.lerp(camDesired, 1 - Math.exp(-dt * 12));
+    camera.lookAt(camTarget);
   }
 }
 
@@ -2437,7 +2529,10 @@ function keepIdleFaceVisible(height) {
 }
 
 function updateOpponent(now) {
-  const show = game.aiLevel !== 'pvp' && game.camMode !== 'top' && (aiStroke || camera.aspect >= 0.95);
+  // Leave the broadcast opening clean; the same opponent still approaches
+  // and strokes when actually playing. The aiming camera keeps its idle opponent.
+  const show = game.aiLevel !== 'pvp' && game.camMode !== 'top' &&
+    (aiStroke || (game.camMode === 'aim' && camera.aspect >= 0.95));
   const height = game.mode === 'snooker' ? 1.66 : 1.54;
   const lean = aiStroke?.lean || 0;
   const loadingReady = aimingTexture.image && strideTexture.image;
@@ -2692,8 +2787,8 @@ function bindControls() {
     btn.classList.add('is-active');
     leaveBallPlacement(false);
     game.mode = btn.dataset.game;
-    // Default camera matching each mockup: 3D Aim for Snooker, 3D Tactical for 15-Ball!
-    setCameraMode(game.mode === 'snooker' ? 'aim' : 'tactical');
+    // Open each rack in the same broadcast view; aim and top remain available.
+    setCameraMode('tactical');
     buildTable3D();
     setupRack();
     showBanner(game.mode === 'snooker' ? '已切换至：斯诺克标准 22 球模式' : '已切换至：经典 15 子八球模式');
@@ -2824,6 +2919,7 @@ function animate(now) {
 
 // ---------- Initialize ----------
 createStudioEnvironment();
+scene.add(createClubRoom(THREE, createWoodTexture, floorHeight));
 buildCueStick3D();
 initGuides3D();
 buildTable3D();
@@ -2831,5 +2927,9 @@ setupRack();
 setPowerUI(68);
 updateSpinUI();
 bindControls();
-camera.position.set(-2.2, 0.55, 0.3);
+const opening = broadcastFrame(true, camera.aspect);
+camera.position.set(...opening.position);
+camDesired.copy(camera.position);
+applyCameraFov(opening.fov);
+camera.lookAt(...opening.target);
 requestAnimationFrame(animate);
