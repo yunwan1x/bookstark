@@ -1693,11 +1693,36 @@ NotesApp.prototype._writePrivateNote = async function(body, id) {
     return data;
 };
 
+NotesApp.deriveNoteTitle = function(text) {
+    var raw = String(text || '').trim();
+    if (!raw) return 'note-' + Date.now();
+    var mdImg = /!\[([^\]]*)\]\(([^)\r\n]+)\)/g;
+    var htmlImg = /<img\b[^>]*>/gi;
+    var stripped = raw.replace(mdImg, ' ').replace(htmlImg, ' ');
+    var lines = stripped.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+        var clean = lines[i].replace(/[#*`\r]/g, '').replace(/^[>\-\s]+/, '').replace(/\s+/g, ' ').trim();
+        if (clean) return clean.substring(0, 50);
+    }
+    var hasImg = /!\[|<img/i.test(raw);
+    var m;
+    mdImg.lastIndex = 0;
+    while ((m = mdImg.exec(raw)) !== null) {
+        var alt = (m[1] || '').trim();
+        if (alt && !/\.(?:jpe?g|png|gif|webp|bmp|svg|heic|avif)$/i.test(alt) &&
+            !/^[\d\-_.\s]+$/.test(alt) &&
+            !/^(?:img|pxl|dsc|dji|wx|mmexport|screenshot|screen[_ -]?shot|photo|pic|image|paste|pasted|upload|blob|file|untitled)[_\-\s0-9a-z]*$/i.test(alt)) {
+            return alt.substring(0, 50);
+        }
+    }
+    return hasImg ? '图片笔记' : 'note-' + Date.now();
+};
+
 NotesApp.prototype.submitCompose = function() {
     var text = (this.composeComposer ? this.composeComposer.getValue() : '').trim();
     if (!text) return;
     var labels = this.composeTagInput ? this.composeTagInput.getTags() : '';
-    var title = text.substring(0, 50).replace(/[#*`\n]/g, '').trim() || 'note-' + Date.now();
+    var title = NotesApp.deriveNoteTitle(text);
     var self = this;
     var body = {
         blog_title: title,
@@ -2323,7 +2348,7 @@ NotesApp.prototype.submitFullEditor = function() {
     var text = (this.editorComposer ? this.editorComposer.getValue() : '').trim();
     if (!text) return;
     var labels = this.editorTagInput ? this.editorTagInput.getTags() : '';
-    var title = text.substring(0, 50).replace(/[#*`\n]/g, '').trim() || 'note-' + Date.now();
+    var title = NotesApp.deriveNoteTitle(text);
     var self = this;
     var body = { blog_title: title, blog_type: 'note', blog_content: text, visibility: this.composeVisibility, labels: labels };
     this._appendLocationPayload(body);

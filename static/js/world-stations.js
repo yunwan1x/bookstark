@@ -104,12 +104,112 @@ export function createStations(enter, display) {
         }
         turn(0);
     }
+    function safeNoteImage(raw) {
+        if (typeof raw !== 'string') return '';
+        let s = raw.trim();
+        if (!s) return '';
+        if (s.startsWith('<')) {
+            const end = s.indexOf('>');
+            s = end > 1 ? s.slice(1, end).trim() : '';
+        } else {
+            s = s.split(/\s+/)[0] || '';
+        }
+        if (!s || /[\s"'<>]/.test(s)) return '';
+        if (s.startsWith('/upload-files/')) return (s.startsWith('//') || s.includes('..') || s.includes('\\')) ? '' : s;
+        try {
+            const u = new URL(s);
+            if ((u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password) return u.href;
+        } catch {}
+        return '';
+    }
+    function noteDisplayTitle(row) {
+        const raw = typeof row.title === 'string' ? row.title.trim() : '';
+        if (!raw) return row.image_count > 0 ? tr('图片笔记','Image note') : untitled;
+        if (raw === '图片笔记') return tr('图片笔记','Image note');
+        return raw;
+    }
+    function renderNotePreview(preview, text) {
+        const tokenRe = /!\[([^\]]*)\]\(([^()\r\n]*(?:\([^()\r\n]*\)[^()\r\n]*)*)\)|<img\b[^>]*>/gi;
+        const srcRe = /\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i;
+        const altRe = /\balt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+        let lastIndex = 0, textBudget = 1000, imageCount = 0, extraImages = 0;
+        let gallery = null;
+        const flushText = (chunk) => {
+            if (textBudget <= 0) return;
+            const trimmed = chunk.replace(/^\n+|\n+$/g, '');
+            if (!trimmed) return;
+            gallery = null;
+            const slice = trimmed.length > textBudget ? trimmed.slice(0, textBudget) + '…' : trimmed;
+            textBudget -= trimmed.length;
+            preview.append(el('p','extract',slice));
+        };
+        for (const match of text.matchAll(tokenRe)) {
+            const idx = match.index || 0;
+            if (idx > lastIndex) flushText(text.slice(lastIndex, idx));
+            lastIndex = idx + match[0].length;
+            let rawUrl = '', rawAlt = '';
+            if (match[0].startsWith('![')) {
+                rawAlt = match[1] || '';
+                rawUrl = match[2] || '';
+            } else {
+                const sm = match[0].match(srcRe);
+                rawUrl = (sm && (sm[1] || sm[2] || sm[3])) || '';
+                const am = match[0].match(altRe);
+                rawAlt = (am && (am[1] || am[2] || am[3])) || '';
+            }
+            const safeUrl = safeNoteImage(rawUrl);
+            if (!safeUrl) continue;
+            if (imageCount >= 12) {
+                extraImages++;
+                continue;
+            }
+            imageCount++;
+            if (!gallery) {
+                gallery = el('div','preview-images');
+                preview.append(gallery);
+            }
+            const anchor = link('',safeUrl,'preview-image-link');
+            const img = el('img','preview-image');
+            img.src = safeUrl;
+            img.alt = rawAlt.trim() || tr('笔记图片','Note image');
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.onerror = () => {
+                anchor.replaceWith(el('span','preview-image-fallback',tr('图片加载失败','Image unavailable')));
+            };
+            anchor.append(img);
+            gallery.append(anchor);
+        }
+        if (lastIndex < text.length) flushText(text.slice(lastIndex));
+        if (extraImages > 0) {
+            preview.append(el('p','preview-more',tr(`还有 ${extraImages} 张图片，点“打开笔记”查看全部。`,`+${extraImages} more image(s). Open note to view all.`)));
+        }
+        if (!preview.childElementCount) {
+            preview.append(el('p','extract',tr('暂无内容','Empty note')));
+        }
+    }
     function pages(list,items,isBook,signal) {
         const covers = [];
         for (const row of items) {
             const item = el('details',isBook?'spine':'page');
-            const cover = el('summary','',row.title || untitled);
-            cover.prepend(icon(isBook?'book':'note-sticky'));
+            const labelText = isBook ? (row.title || untitled) : noteDisplayTitle(row);
+            const cover = el('summary');
+            const thumbUrl = !isBook ? safeNoteImage(row.thumb) : '';
+            if (thumbUrl) {
+                const thumb = el('img','page-thumb');
+                thumb.src = thumbUrl;
+                thumb.alt = '';
+                thumb.loading = 'lazy';
+                thumb.decoding = 'async';
+                thumb.onerror = () => thumb.replaceWith(icon('note-sticky'));
+                cover.append(thumb);
+            } else {
+                cover.append(icon(isBook?'book':'note-sticky'));
+            }
+            cover.append(el('span','page-title',labelText));
+            if (!isBook && row.image_count > 1) {
+                cover.append(el('small','page-img-count',tr(`${row.image_count} 张`,`${row.image_count} img`)));
+            }
             const preview = el('div','preview');
             const open = link(isBook?tr('打开书籍','Open book'):tr('打开笔记','Open note'),row.url,'small');
             open.append(icon('arrow-up-right-from-square'));
@@ -134,8 +234,7 @@ export function createStations(enter, display) {
                     } else if (data.has_password) {
                         preview.append(el('p','',tr('加密笔记，请在原页面解锁。','Unlock this note in the editor.')));
                     } else {
-                        const text = data.blog_content || '';
-                        preview.append(el('p','extract',text.slice(0,1000)+(text.length>1000?'…':'')));
+                        renderNotePreview(preview, data.blog_content || '');
                     }
                 } catch {
                     if (!signal.aborted) preview.replaceChildren(errorBox(()=>{preview.replaceChildren(); load();}));

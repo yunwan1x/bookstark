@@ -171,7 +171,11 @@ func CreateBlog(c *gin.Context) {
 
 	// 笔记类型标题可选，自动从内容生成
 	if req.BlogType == "note" && req.BlogTitle == "" {
-		req.BlogTitle = "note-" + time.Now().Format("20060102150405")
+		if derived := models.DeriveNoteTitle(req.BlogContent); derived != "" {
+			req.BlogTitle = derived
+		} else {
+			req.BlogTitle = "note-" + time.Now().Format("20060102150405")
+		}
 	}
 
 	if req.BlogTitle == "" {

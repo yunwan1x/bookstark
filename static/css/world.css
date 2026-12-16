@@ -114,16 +114,24 @@ button.hit { width:100%; text-align:start; }
 .postcard h3 { font-size:23px; line-height:1.35; padding:28px 0 44px; }
 .postcard .actions { padding-top:16px; border-top:1px dashed #ceae82; }
 .page,.spine { box-shadow:0 2px 4px #78461936; background:#fffefa; border-radius:9px; overflow:hidden; padding:0 0 0 6px; border-left:5px solid #ce5845; }
-summary { list-style:none; padding:13px; font-weight:650; cursor:pointer; }
+summary { list-style:none; padding:13px; font-weight:650; cursor:pointer; display:flex; align-items:center; gap:9px; }
 summary::-webkit-details-marker { display:none; }
-summary i { margin-right:10px; }
+summary i { flex:none; }
+.page-thumb { width:32px; height:32px; flex:0 0 32px; border-radius:6px; object-fit:cover; border:1px solid #d9ccb9; background:#f2ece0; display:block; }
+.page-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.page-img-count { flex:none; font-size:11px; font-weight:600; color:#7d6957; background:#f1e8da; border-radius:999px; padding:2px 7px; }
 .spine { --cover:#315892; padding:0; border-left:none; }
 .spine:nth-child(3n+2) { --cover:#1b6961; }
 .spine:nth-child(3n+3) { --cover:#923837; }
 .spine summary { background:linear-gradient(#fff2,transparent 20%,transparent 80%,#0003),linear-gradient(90deg,transparent 9px,#ffdf87 9px 11px,transparent 11px 14px,#ffdf87 14px 15px,transparent 15px),var(--cover); color:white; padding:17px 15px 17px 30px; }
 .spine summary i { color:#ffe29d; }
-.preview { font-size:14px; padding:12px 14px; color:#64574c; }
-.extract { white-space:pre-wrap; }
+.preview { font-size:14px; padding:12px 14px; color:#64574c; display:flex; flex-direction:column; gap:10px; }
+.extract { white-space:pre-wrap; margin:0; }
+.preview-images { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:8px; }
+.preview-image-link { display:block; border-radius:8px; overflow:hidden; border:1px solid #dfd3c2; background:#f4efe4; }
+.preview-image { width:100%; max-height:220px; object-fit:cover; display:block; }
+.preview-image-fallback { display:inline-block; padding:8px 10px; font-size:12px; color:#8d7b6b; background:#f4efe4; border-radius:6px; }
+.preview-more { margin:0; font-size:12px; color:#8d7b6b; }
 .chapter { display:block; padding:8px; border-bottom:1px dashed #b6a790; }
 details .small { margin:0 12px 12px; }
 .board { gap:14px; }

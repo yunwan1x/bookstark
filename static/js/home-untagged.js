@@ -45,12 +45,31 @@
         }
     }
 
+    function safeThumbUrl(raw) {
+        if (typeof raw !== 'string') return '';
+        const s = raw.trim();
+        if (!s || /[\s"'<>]/.test(s)) return '';
+        if (s.startsWith('/upload-files/')) return (s.startsWith('//') || s.includes('..') || s.includes('\\')) ? '' : s;
+        try {
+            const u = new URL(s);
+            if ((u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password) return u.href;
+        } catch (_) {}
+        return '';
+    }
+
+    function displayTitle(item) {
+        const raw = typeof item.title === 'string' ? item.title.trim() : '';
+        const en = document.documentElement.lang.startsWith('en');
+        if (!raw || raw === '图片笔记') return item.image_count > 0 || raw === '图片笔记' ? (en ? 'Image note' : '图片笔记') : (en ? 'Untitled' : '未命名');
+        return raw;
+    }
+
     function openLabel(item) {
         if (save.disabled) return;
         activeItem = item;
         labelForm.reset();
         labelError.hidden = true;
-        labelTarget.textContent = item.title;
+        labelTarget.textContent = displayTitle(item);
         labelDialog.showModal();
         suggestLabels();
     }
@@ -65,18 +84,36 @@
         for (const item of items) {
             const note = item.type === 'note';
             const row = document.createElement('li');
-            const icon = textElement('i', note ? 'fa-regular fa-note-sticky' : 'fa-regular fa-file-lines', '');
-            icon.setAttribute('aria-hidden', 'true');
-            const link = textElement('a', 'home-row-title', item.title);
+            const makeIcon = () => {
+                const icon = textElement('i', note ? 'fa-regular fa-note-sticky' : 'fa-regular fa-file-lines', '');
+                icon.setAttribute('aria-hidden', 'true');
+                return icon;
+            };
+            const thumbUrl = note ? safeThumbUrl(item.thumb) : '';
+            let leading;
+            if (thumbUrl) {
+                const img = document.createElement('img');
+                img.className = 'home-row-thumb';
+                img.src = thumbUrl;
+                img.alt = '';
+                img.loading = 'lazy';
+                img.decoding = 'async';
+                img.onerror = () => img.replaceWith(makeIcon());
+                leading = img;
+            } else {
+                leading = makeIcon();
+            }
+            const titleText = displayTitle(item);
+            const link = textElement('a', 'home-row-title', titleText);
             link.href = '/notes?tab=' + (note ? 'notes' : 'articles') + '&id=' + item.id;
-            link.title = item.title;
+            link.title = titleText;
             const add = textElement('button', 'home-untagged-action', messages.addLabel);
             add.type = 'button';
-            add.setAttribute('aria-label', messages.addLabel + ' · ' + item.title);
+            add.setAttribute('aria-label', messages.addLabel + ' · ' + titleText);
             add.setAttribute('aria-haspopup', 'dialog');
             add.setAttribute('aria-controls', 'homeLabelDialog');
             add.onclick = () => openLabel(item);
-            row.append(icon, link, add);
+            row.append(leading, link, add);
             rows.append(row);
         }
         container.replaceChildren(rows);

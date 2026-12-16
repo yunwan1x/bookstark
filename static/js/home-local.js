@@ -15,6 +15,88 @@
     if (!Number.isFinite(d.getTime())) return '';
     return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   }
+  const mdImgRe = /!\[([^\]]*)\]\(([^()\r\n]*(?:\([^()\r\n]*\)[^()\r\n]*)*)\)/g;
+  const htmlImgRe = /<img\b[^>]*>/gi;
+  const truncHtmlImgRe = /<img\b[^>]*$/i;
+  const htmlSrcRe = /\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i;
+  const htmlAltRe = /\balt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+  const truncImgRe = /!\[[^\]]*(?:\]\([^)]*)?$/;
+  const genericAltRe = /^(?:img|pxl|dsc|dji|wx|mmexport|screenshot|screen[_ -]?shot|photo|pic|image|paste|pasted|upload|blob|file|untitled)[_\-\s0-9a-z]*$/i;
+  const uuidAltRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const imgExtRe = /\.(?:jpe?g|png|gif|webp|bmp|svg|heic|avif)$/i;
+  function safeImgUrl(raw) {
+    if (typeof raw !== 'string') return '';
+    let s = raw.trim();
+    if (!s) return '';
+    if (s.startsWith('<')) {
+      const end = s.indexOf('>');
+      s = end > 1 ? s.slice(1, end).trim() : '';
+    } else {
+      s = s.split(/\s+/)[0] || '';
+    }
+    if (!s || /[\s"'<>]/.test(s)) return '';
+    if (s.startsWith('/upload-files/')) return (s.startsWith('//') || s.includes('..') || s.includes('\\')) ? '' : s;
+    try {
+      const u = new URL(s);
+      if ((u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password) return u.href;
+    } catch (_) {}
+    return '';
+  }
+  function meaningfulAlt(alt) {
+    const s = String(alt || '').trim();
+    if (!s || imgExtRe.test(s) || /^[\d\-_.\s]+$/.test(s) || uuidAltRe.test(s) || genericAltRe.test(s)) return '';
+    return s.slice(0, 50);
+  }
+  function cleanNoteLine(s) {
+    return String(s || '')
+      .replace(mdImgRe, ' ')
+      .replace(htmlImgRe, ' ')
+      .replace(truncHtmlImgRe, ' ')
+      .replace(truncImgRe, ' ')
+      .replace(/[#*`\r\n]/g, ' ')
+      .replace(/^[>\-\s]+/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 50);
+  }
+  function extractLocalNoteMeta(rawTitle, content) {
+    const imgs = [];
+    for (const m of content.matchAll(mdImgRe)) {
+      const u = safeImgUrl(m[2]);
+      if (u) imgs.push({ pos: m.index || 0, url: u, alt: m[1] || '' });
+    }
+    for (const m of content.matchAll(htmlImgRe)) {
+      const sm = m[0].match(htmlSrcRe);
+      const u = safeImgUrl(sm && (sm[1] || sm[2] || sm[3]));
+      if (u) {
+        const am = m[0].match(htmlAltRe);
+        imgs.push({ pos: m.index || 0, url: u, alt: (am && (am[1] || am[2] || am[3])) || '' });
+      }
+    }
+    imgs.sort((a, b) => a.pos - b.pos);
+    const thumb = imgs[0]?.url || '';
+    const image_count = imgs.length;
+    const raw = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+    const looksImg = /!\[|<img/i.test(raw);
+    let title = raw;
+    if (!raw || looksImg) {
+      title = cleanNoteLine(raw);
+      if (!title) {
+        for (const line of content.replace(mdImgRe, ' ').replace(htmlImgRe, ' ').split('\n')) {
+          const c = cleanNoteLine(line);
+          if (c) { title = c; break; }
+        }
+      }
+      if (!title) {
+        for (const img of imgs) {
+          const a = meaningfulAlt(img.alt);
+          if (a) { title = a; break; }
+        }
+      }
+      if (!title && (image_count > 0 || looksImg)) title = '图片笔记';
+    }
+    return { title, thumb, image_count };
+  }
   function project(name,row,account,options) {
     if (row?.member_id!==account.member_id || row.is_public || row.visibility || row.shared ||
         row.is_shared || row.parent_id || row.topic_id || row.blocked || row.issue ||
@@ -23,16 +105,20 @@
     const ts=stamp(row,options.sort);
     const date=day(ts);
     if (options.end && (!date || date>options.end)) return;
-    let title,url,badge;
+    let title,url,badge,thumb='',image_count=0;
     switch(name) {
-    case 'notes':
+    case 'notes': {
       if (typeof row.blog_content!=='string' || row.blog_content.startsWith('ENC:v1:') ||
           (row.blog_type && row.blog_type!=='note') || (row.editor_type && row.editor_type!=='markdown')) return;
       if (!valid(row.blog_id) && !row.pending) return;
-      title=row.blog_title || row.blog_content;
+      const meta = extractLocalNoteMeta(row.blog_title, row.blog_content);
+      title = meta.title || row.blog_content;
+      thumb = meta.thumb;
+      image_count = meta.image_count;
       url=valid(row.blog_id)?'/notes?tab=notes&id='+row.blog_id:'/notes';
       badge='markdown';
       break;
+    }
     case 'tasks':
       if (!valid(row.task_id) && !row.pending) return;
       title=row.content;
@@ -51,7 +137,10 @@
     default: return;
     }
     if(typeof title!=='string') return;
-    return {title:title.trim().slice(0,180),url,badge,date,ts:Number.isFinite(ts)?ts:0};
+    const out = {title:title.trim().slice(0,180),url,badge,date,ts:Number.isFinite(ts)?ts:0};
+    if (thumb) out.thumb = thumb;
+    if (image_count > 0) out.image_count = image_count;
+    return out;
   }
   async function bind(expected) {
     const local=host.BookStarkLocal;

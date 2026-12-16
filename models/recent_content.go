@@ -3,18 +3,21 @@ package models
 import (
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // RecentContent stores references, never content, passwords, edit tokens or
 // caller-supplied URLs. Titles and authorization are resolved on every read.
 type RecentContent struct {
-	Type      string `json:"type"`
-	ID        int64  `json:"id"`
-	Title     string `json:"title"`
-	Context   string `json:"context"`
-	URL       string `json:"url"`
-	VisitedAt int64  `json:"visited_at"`
+	Type       string `json:"type"`
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	Context    string `json:"context"`
+	URL        string `json:"url"`
+	VisitedAt  int64  `json:"visited_at"`
+	Thumb      string `json:"thumb,omitempty"`
+	ImageCount int    `json:"image_count,omitempty"`
 }
 
 // RecordRecentContent is called only after the corresponding read handler has
@@ -94,5 +97,53 @@ func ListRecentContent(memberID int64, admin bool) ([]RecentContent, error) {
 		}
 		items = append(items, item)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := enrichRecentNoteItems(items); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func enrichRecentNoteItems(items []RecentContent) error {
+	var noteIndices []int
+	var args []any
+	for i, item := range items {
+		if item.Type == "note" {
+			noteIndices = append(noteIndices, i)
+			args = append(args, item.ID)
+		}
+	}
+	if len(noteIndices) == 0 {
+		return nil
+	}
+	placeholders := strings.Repeat("?,", len(noteIndices))
+	placeholders = placeholders[:len(placeholders)-1]
+	rows, err := DB.Query(`SELECT blog_id, COALESCE(blog_content,''), COALESCE(password,'') FROM md_blogs WHERE blog_id IN (`+placeholders+`)`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type noteMeta struct {
+		content   string
+		encrypted bool
+	}
+	byID := make(map[int64]noteMeta, len(noteIndices))
+	for rows.Next() {
+		var id int64
+		var content, password string
+		if err := rows.Scan(&id, &content, &password); err != nil {
+			return err
+		}
+		byID[id] = noteMeta{content: content, encrypted: password != "" || IsEncrypted(content)}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, idx := range noteIndices {
+		meta := byID[items[idx].ID]
+		items[idx].Title, items[idx].Thumb, items[idx].ImageCount = ExtractNoteSummary(items[idx].Title, meta.content, meta.encrypted)
+	}
+	return nil
 }

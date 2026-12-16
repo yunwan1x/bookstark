@@ -79,6 +79,21 @@ a.home-stat:hover strong, a.home-stat:focus-visible strong { color: var(--color-
     color: var(--color-text-secondary);
     font-size: 14px;
 }
+.home-row-thumb {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    border: 1px solid var(--color-border-light);
+    background: var(--color-bg-hover);
+    display: block;
+}
+.home-untagged-list .home-row-thumb {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+}
 .home-recent-copy { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .home-recent-copy strong { font-weight: 550; }
 .home-recent-copy .home-date-hint { max-width: 40%; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

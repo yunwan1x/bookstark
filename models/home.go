@@ -9,14 +9,16 @@ import (
 )
 
 type HomeUntaggedItem struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
-	Type  string `json:"type"`
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	Type       string `json:"type"`
+	Thumb      string `json:"thumb,omitempty"`
+	ImageCount int    `json:"image_count,omitempty"`
 }
 
 func ListHomeUntagged(memberID, offset int64, limit int) ([]HomeUntaggedItem, error) {
 	rows, err := DB.Query(`
-		SELECT b.blog_id, b.blog_title, COALESCE(b.blog_type, 'article')
+		SELECT b.blog_id, b.blog_title, COALESCE(b.blog_type, 'article'), COALESCE(b.blog_content, ''), COALESCE(b.password, '')
 		FROM md_blogs b
 		WHERE b.member_id = ? AND COALESCE(b.blog_type, 'article') IN ('note', 'article')
 		  AND NOT EXISTS (
@@ -34,8 +36,12 @@ func ListHomeUntagged(memberID, offset int64, limit int) ([]HomeUntaggedItem, er
 	items := []HomeUntaggedItem{}
 	for rows.Next() {
 		var item HomeUntaggedItem
-		if err := rows.Scan(&item.ID, &item.Title, &item.Type); err != nil {
+		var content, password string
+		if err := rows.Scan(&item.ID, &item.Title, &item.Type, &content, &password); err != nil {
 			return nil, err
+		}
+		if item.Type == "note" {
+			item.Title, item.Thumb, item.ImageCount = ExtractNoteSummary(item.Title, content, password != "" || IsEncrypted(content))
 		}
 		items = append(items, item)
 	}
@@ -64,11 +70,13 @@ func AddHomeLabel(memberID, blogID int64, label string) error {
 
 // HomeItem deliberately contains no content, passwords, tokens or credentials.
 type HomeItem struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
-	URL   string `json:"url"`
-	Date  string `json:"date"`
-	Badge string `json:"badge"`
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	URL        string `json:"url"`
+	Date       string `json:"date"`
+	Badge      string `json:"badge"`
+	Thumb      string `json:"thumb,omitempty"`
+	ImageCount int    `json:"image_count,omitempty"`
 }
 
 type HomeSection struct {
@@ -251,7 +259,51 @@ func ListHomeSections(memberID int64, admin bool, order string, filters ...HomeF
 		if err != nil {
 			return nil, err
 		}
+		if s.key == "notes" && len(section.Items) > 0 {
+			if err := enrichHomeNoteItems(memberID, section.Items); err != nil {
+				return nil, fmt.Errorf("home notes summary: %w", err)
+			}
+		}
 		sections = append(sections, section)
 	}
 	return sections, nil
+}
+
+func enrichHomeNoteItems(memberID int64, items []HomeItem) error {
+	placeholders := make([]string, len(items))
+	args := make([]any, 0, len(items)+1)
+	args = append(args, memberID)
+	for i, item := range items {
+		placeholders[i] = "?"
+		args = append(args, item.ID)
+	}
+	rows, err := DB.Query(
+		`SELECT blog_id, COALESCE(blog_content,''), COALESCE(password,'') FROM md_blogs WHERE member_id=? AND blog_id IN (`+strings.Join(placeholders, ",")+`)`,
+		args...,
+	)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type noteMeta struct {
+		content   string
+		encrypted bool
+	}
+	byID := make(map[int64]noteMeta, len(items))
+	for rows.Next() {
+		var id int64
+		var content, password string
+		if err := rows.Scan(&id, &content, &password); err != nil {
+			return err
+		}
+		byID[id] = noteMeta{content: content, encrypted: password != "" || IsEncrypted(content)}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range items {
+		meta := byID[items[i].ID]
+		items[i].Title, items[i].Thumb, items[i].ImageCount = ExtractNoteSummary(items[i].Title, meta.content, meta.encrypted)
+	}
+	return nil
 }
