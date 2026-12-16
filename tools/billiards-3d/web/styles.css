@@ -1029,13 +1029,62 @@ button, select { touch-action: manipulation; }
 .realism-broadcast .cam-bar { gap: 5px; }
 .realism-broadcast .cam-btn { gap: 4px; }
 
-/* Short touch landscape: reserve the original right toolbar beside the snooker score. */
-@media (min-width: 621px) and (max-width: 900px) and (max-height: 479px) and (pointer: coarse) {
-  .realism-broadcast .scoreboard:not(.scoreboard-15) {
-    left: clamp(
-      calc(max(0px, env(safe-area-inset-left, 0px)) + 6px + min(165px, 24.5vw)),
-      50%,
-      calc(100% - max(14px, env(safe-area-inset-right, 0px)) - min(244px, 27vw) - 6px - min(165px, 24.5vw))
-    );
+.group-label-compact { display: none; }
+
+/* Short landscape: keep the cue's centre sightline between the match
+   readout and the controls. Even 568px phones use two compact HUD columns
+   instead of the stacked portrait HUD taking up most of the screen. */
+@media (min-width: 480px) and (max-width: 900px) and (max-height: 479px) and (orientation: landscape) {
+  .realism-broadcast .match-hud { display: contents; }
+  .realism-broadcast .scoreboard:not(.scoreboard-15),
+  .realism-broadcast .scoreboard-15 {
+    position: absolute;
+    left: max(8px, env(safe-area-inset-left));
+    width: min(350px, calc(47vw - max(8px, env(safe-area-inset-left))));
+    transform: none;
+  }
+  .realism-broadcast .top-right-hud {
+    position: absolute;
+    width: min(244px, 43vw);
+  }
+  .realism-broadcast .touch-aim-hint { display: none; }
+  .realism-broadcast .scoreboard-15 .group-label-full {
+    /* Keep the full label for assistive tech without using table-side space. */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .realism-broadcast .scoreboard-15 .group-label-compact {
+    display: inline;
+    white-space: normal;
+  }
+  .realism-broadcast .scoreboard-15 .timer-ring {
+    width: 31px;
+    height: 31px;
+    font-size: 10px;
+  }
+  .realism-broadcast .scoreboard-15 .ai-select-wrap {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .realism-broadcast .scoreboard-15 .glass-select {
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 4px;
+  }
+  .realism-broadcast .broadcast-banner,
+  .realism-broadcast .placement-hint {
+    position: absolute;
+    transform: translateX(-50%);
+    text-wrap: balance;
+  }
+}
+
+@media (min-width: 480px) and (max-width: 620px) and (max-height: 479px) and (orientation: landscape) {
+  .realism-broadcast .scoreboard-15 #p8PlayerCard {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

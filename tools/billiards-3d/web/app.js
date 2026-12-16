@@ -6,7 +6,8 @@ import {
 } from './opponent-motion.js';
 import { CUE_LENGTH, CUSHION_DEPTH, RAIL_TOP, cueClearance, distanceToRail, railDepth } from './cue-clearance.js';
 
-import { broadcastFrame, createClubRoom, makeClubCarpet } from './club-look.js';
+import { broadcastFrame, CLUB_OVERHEAD_FIXTURE, createClubRoom, makeClubCarpet } from './club-look.js';
+import { fitTableViewport } from './table-viewport.js';
 import { cornerPocketLook } from './corner-pocket-look.js';
 import { SNOOKER_BED_MATERIAL, attachSnookerClothSpot } from './snooker-cloth-spot.js';
 
@@ -2132,6 +2133,14 @@ function updateTurnControls() {
   });
 }
 
+function updatePoolGroupLabel(id, player, group, openLabel) {
+  const label = $(id);
+  const short = group ? (group === 'solids' ? '全色球' : '花色球') : '待定花色';
+  const full = group ? `${short} (${group === 'solids' ? '1-7' : '9-15'})` : openLabel;
+  label.querySelector('.group-label-full').textContent = `${player} · ${full}`;
+  label.querySelector('.group-label-compact').textContent = short;
+}
+
 function updateScoreboardUI() {
   updateTurnControls();
   const isSnk = game.mode === 'snooker';
@@ -2185,12 +2194,8 @@ function updateScoreboardUI() {
 
     const g1 = game.p8Groups[0];
     const g2 = game.p8Groups[1];
-    $('p8P1GroupLabel').textContent = g1
-      ? `玩家 · ${g1 === 'solids' ? '全色球 (1-7)' : '花色球 (9-15)'}`
-      : '玩家 · 开球定花色 (1-7)';
-    $('p8P2GroupLabel').textContent = g2
-      ? `${oppTitle} · ${g2 === 'solids' ? '全色球 (1-7)' : '花色球 (9-15)'}`
-      : `${oppTitle} · 待定花色 (9-15)`;
+    updatePoolGroupLabel('p8P1GroupLabel', '玩家', g1, '开球定花色 (1-7)');
+    updatePoolGroupLabel('p8P2GroupLabel', oppTitle, g2, '待定花色 (9-15)');
 
     renderMiniBallsRow($('p8P1Balls'), g1 === 'stripes' ? [9,10,11,12,13,14,15] : [1,2,3,4,5,6,7]);
     renderMiniBallsRow($('p8P2Balls'), g2 === 'solids' ? [1,2,3,4,5,6,7] : [9,10,11,12,13,14,15]);
@@ -2246,8 +2251,66 @@ function applyCameraFov(fov) {
   camera.updateProjectionMatrix();
 }
 
+const fitCamera = new THREE.PerspectiveCamera();
+const fitPoint = new THREE.Vector3();
+const playfieldHud = {
+  snooker: $('scoreboardSnooker'),
+  eightball: $('scoreboard15Ball'),
+  tools: document.querySelector('.top-right-hud'),
+  touchHint: document.querySelector('.touch-aim-hint'),
+  left: document.querySelector('.spin-card'),
+  right: document.querySelector('.power-card'),
+};
+let fitView = null, fitKey = '';
+const fitObserver = new ResizeObserver(() => {
+  fitKey = '';
+  renderPending = true;
+});
+for (const el of Object.values(playfieldHud)) fitObserver.observe(el);
+
+function clearTableViewport() {
+  if (camera.view?.enabled) camera.clearViewOffset();
+}
+
+function fitVisibleTable(view) {
+  const width = window.innerWidth, height = window.innerHeight;
+  const key = [view, game.mode, width, height].join(':');
+  if (fitKey !== key) {
+    fitKey = key;
+    fitCamera.fov = camera.fov;
+    fitCamera.aspect = width / Math.max(1, height);
+    fitCamera.position.copy(camDesired);
+    fitCamera.lookAt(camTarget);
+    fitCamera.updateProjectionMatrix();
+    fitCamera.updateMatrixWorld();
+
+    const bound = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0, game.ballR * 2]) {
+      fitPoint.set(x * (game.tableW / 2 + game.ballR), y, z * (game.tableH / 2 + game.ballR)).project(fitCamera);
+      const sx = (1 + fitPoint.x) * width / 2, sy = (1 - fitPoint.y) * height / 2;
+      bound.left = Math.min(bound.left, sx);
+      bound.right = Math.max(bound.right, sx);
+      bound.top = Math.min(bound.top, sy);
+      bound.bottom = Math.max(bound.bottom, sy);
+    }
+
+    const rect = (el) => el.getClientRects().length ? el.getBoundingClientRect() : null;
+    fitView = fitTableViewport(width, height, bound, {
+      top: [playfieldHud[game.mode], playfieldHud.tools, playfieldHud.touchHint].map(rect).filter(Boolean),
+      left: rect(playfieldHud.left),
+      right: rect(playfieldHud.right),
+    });
+  }
+  if (!fitView) return clearTableViewport();
+  if (!camera.view?.enabled || camera.view.offsetX !== fitView[2] ||
+      camera.view.offsetY !== fitView[3] || camera.view.width !== fitView[4] ||
+      camera.view.height !== fitView[5]) camera.setViewOffset(...fitView);
+}
+
 function updateCamera(dt = 1 / 60) {
+  clubFixture.visible = game.camMode !== 'top';
   if (aiStroke && game.camMode === 'aim') {
+    clearTableViewport();
     applyCameraFov(42);
     const { x, z } = aiStroke.position;
     const dx = Math.cos(aiStroke.angle);
@@ -2276,6 +2339,7 @@ function updateCamera(dt = 1 / 60) {
   const cz = cue && !cue.pocketed ? cue.z : 0;
 
   if (game.camMode === 'aim' && (game.phase === 'aiming' || game.phase === 'ai_thinking') && cue && !cue.pocketed) {
+    clearTableViewport();
     applyCameraFov(42);
     // Original first-person aiming geometry and input remain unchanged.
     const distBack = (game.mode === 'snooker' ? 0.68 : 0.72) * Math.max(1, 0.9 / camera.aspect);
@@ -2298,7 +2362,9 @@ function updateCamera(dt = 1 / 60) {
     const h = (game.mode === 'snooker' ? 4.35 : 3.45) * Math.max(1, 1.35 / camera.aspect);
     camDesired.set(0, h, 0.001);
     camera.position.copy(camDesired);
-    camera.lookAt(0, 0, 0);
+    camTarget.set(0, 0, 0);
+    camera.lookAt(camTarget);
+    fitVisibleTable('top');
   } else {
     const frame = broadcastFrame(game.mode === 'snooker', camera.aspect);
     applyCameraFov(frame.fov);
@@ -2306,6 +2372,7 @@ function updateCamera(dt = 1 / 60) {
     camTarget.set(...frame.target);
     camera.position.lerp(camDesired, 1 - Math.exp(-dt * 12));
     camera.lookAt(camTarget);
+    fitVisibleTable('tactical');
   }
 }
 
@@ -3010,7 +3077,9 @@ function animate(now) {
 
 // ---------- Initialize ----------
 createStudioEnvironment();
-scene.add(createClubRoom(THREE, createWoodTexture, floorHeight));
+const clubRoom = createClubRoom(THREE, createWoodTexture, floorHeight);
+const clubFixture = clubRoom.getObjectByName(CLUB_OVERHEAD_FIXTURE);
+scene.add(clubRoom);
 buildCueStick3D();
 initGuides3D();
 buildTable3D();

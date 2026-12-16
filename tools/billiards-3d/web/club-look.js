@@ -1,4 +1,5 @@
 // Visual-only room and broadcast camera. The physical table and match remain in app.js.
+export const CLUB_OVERHEAD_FIXTURE = 'club-overhead-fixture';
 export const BROADCAST_ASPECT = 1672 / 941;
 export function broadcastFrame(isSnooker, aspect) {
   const scale = isSnooker ? 1 : 2.64 / 3.40;
@@ -27,11 +28,11 @@ export function createClubRoom(THREE, makeWood, floorHeight) {
   const upholstery = standard(0x2e1915, .55);
   const leatherEdge = standard(0x42241b, .55);
   const cushion = new THREE.SphereGeometry(1, 13, 8);
-  const box = (mat, x, y, z, w, h, d) => {
+  const box = (mat, x, y, z, w, h, d, parent = group) => {
     const m = new THREE.Mesh(unit, mat);
     m.position.set(x, y, z);
     m.scale.set(w, h, d);
-    group.add(m);
+    parent.add(m);
     return m;
   };
   const soft = (mat, x, y, z, w, h, d) => {
@@ -85,52 +86,62 @@ export function createClubRoom(THREE, makeWood, floorHeight) {
     box(cap, 2.1, floorHeight + .19, side * 1.42, .046, .36, .046);
   }
 
+  // The fixture model can be hidden from overhead to keep the playable bed
+  // unobstructed. The real spotlight and material reflections are independent.
+  const fixture = new THREE.Group();
+  fixture.name = CLUB_OVERHEAD_FIXTURE;
+  const fixtureBox = (...args) => box(...args, fixture);
   // Real three-pane fixture. The underside is visible above the far rail.
   const fi = .36, fy = .570, wide = 1.65, deep = .46;
-  box(seam, fi, fy + .077, 0, deep + .036, .044, wide - .046);
+  fixtureBox(seam, fi, fy + .077, 0, deep + .036, .044, wide - .046);
   // A real front diffuser, visible from above the near baulk cushion.
   // The canopy remains dark, and the separate underside panels still work
   // from low cue-height cameras.
   const front = fi - deep / 2 - .029;
   for (const z of [-.546, 0, .546]) {
-    const panel = box(shade, front, fy + .032, z, .010, .058, .525);
+    const panel = fixtureBox(shade, front, fy + .032, z, .010, .058, .525);
     panel.rotation.z = -.10;
   }
   for (const z of [-.831, -.272, .272, .831])
-    box(shadeEdge, front - .003, fy + .033, z, .009, .066, .019);
+    fixtureBox(shadeEdge, front - .003, fy + .033, z, .009, .066, .019);
   for (const dy of [-.003, .067])
-    box(shadeEdge, front - .002, fy + dy, 0, .010, .009, wide + .012);
-  box(brass, fi, fy, 0, deep + .047, .020, wide + .032);
-  for (const z of [-.546, 0, .546]) box(shade, fi, fy - .011, z, deep, .012, .525);
-  for (const z of [-.83, -.275, .275, .83]) box(shadeEdge, fi, fy - .020, z, deep + .023, .015, .018);
+    fixtureBox(shadeEdge, front - .002, fy + dy, 0, .010, .009, wide + .012);
+  fixtureBox(brass, fi, fy, 0, deep + .047, .020, wide + .032);
+  for (const z of [-.546, 0, .546]) fixtureBox(shade, fi, fy - .011, z, deep, .012, .525);
+  for (const z of [-.83, -.275, .275, .83]) fixtureBox(shadeEdge, fi, fy - .020, z, deep + .023, .015, .018);
   for (const x of [fi - deep / 2, fi + deep / 2])
-    box(shadeEdge, x, fy - .017, 0, .016, .012, wide + .008);
+    fixtureBox(shadeEdge, x, fy - .017, 0, .016, .012, wide + .008);
   for (const z of [-.69, .69]) {
-    box(brass, fi, fy + .23, z, .009, .35, .009);
-    box(brass, fi, fy + .083, z, .039, .027, .039);
+    fixtureBox(brass, fi, fy + .23, z, .009, .35, .009);
+    fixtureBox(brass, fi, fy + .083, z, .039, .027, .039);
   }
   // Merge static pieces by identical geometry/material to avoid one draw per
   // panel moulding or upholstery shape. All primitives remain real 3D.
-  const groups = new Map();
-  for (const item of group.children) {
-    const key = item.geometry.uuid + item.material.uuid;
-    let bucket = groups.get(key);
-    if (!bucket) groups.set(key, bucket = []);
-    bucket.push(item);
-  }
-  for (const bucket of groups.values()) {
-    if (bucket.length === 1) continue;
-    const { geometry, material } = bucket[0];
-    const merged = new THREE.InstancedMesh(geometry, material, bucket.length);
-    bucket.forEach((item, i) => {
-      item.updateMatrix();
-      merged.setMatrixAt(i, item.matrix);
-    });
-    merged.instanceMatrix.needsUpdate = true;
-    merged.computeBoundingSphere();
-    group.remove(...bucket);
-    group.add(merged);
-  }
+  const mergeStatic = (parent) => {
+    const groups = new Map();
+    for (const item of parent.children) {
+      const key = item.geometry.uuid + item.material.uuid;
+      let bucket = groups.get(key);
+      if (!bucket) groups.set(key, bucket = []);
+      bucket.push(item);
+    }
+    for (const bucket of groups.values()) {
+      if (bucket.length === 1) continue;
+      const { geometry, material } = bucket[0];
+      const merged = new THREE.InstancedMesh(geometry, material, bucket.length);
+      bucket.forEach((item, i) => {
+        item.updateMatrix();
+        merged.setMatrixAt(i, item.matrix);
+      });
+      merged.instanceMatrix.needsUpdate = true;
+      merged.computeBoundingSphere();
+      parent.remove(...bucket);
+      parent.add(merged);
+    }
+  };
+  mergeStatic(group);
+  mergeStatic(fixture);
+  group.add(fixture);
   return group;
 }
 
