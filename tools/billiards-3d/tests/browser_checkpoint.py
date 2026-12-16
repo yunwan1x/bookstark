@@ -63,7 +63,8 @@ def preview(root):
     paths = {p.relative_to(web).as_posix(): p.read_bytes()
              for p in web.rglob('*') if p.is_file() and not p.is_symlink()
              and not p.match('opponent*.webp')
-             and p.name not in {'opponent-rig.js', 'ruolan.glb',
+             and p.name not in {'club.webp', 'snooker-club.webp',
+                                'opponent-rig.js', 'ruolan.glb',
                                 'ruolan-avatar.webp', 'LICENSE-MakeHuman.txt'}}
     paths['three.module.min.js'] = (tool / 'vendor/three.module.min.js').read_bytes()
     paths['fa-solid-900.woff2'] = (root / 'static/webfonts/fa-solid-900.woff2').read_bytes()

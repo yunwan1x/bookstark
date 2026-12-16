@@ -26,6 +26,7 @@ def build(output: Path) -> Path:
         shutil.copytree(
             HERE / "web", dist,
             ignore=shutil.ignore_patterns(
+                "club.webp", "snooker-club.webp",
                 "opponent*.webp", "opponent-rig.js", "ruolan.glb", "ruolan-avatar.webp", "LICENSE-MakeHuman.txt",
             ),
         )

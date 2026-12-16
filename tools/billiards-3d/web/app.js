@@ -5,11 +5,13 @@ import {
 } from './opponent-motion.js';
 import { CUE_LENGTH, CUSHION_DEPTH, RAIL_TOP, cueClearance, railDepth } from './cue-clearance.js';
 
-import { broadcastFrame, CLUB_OVERHEAD_FIXTURE, createClubRoom, makeClubCarpet } from './club-look.js';
+import { broadcastFrame, CLUB_OVERHEAD_FIXTURE, createClubRoom, deckTexture } from './club-look.js';
 import { fitTableViewport } from './table-viewport.js';
 import { cornerPocketLook } from './corner-pocket-look.js';
 import { SNOOKER_BED_MATERIAL, attachSnookerClothSpot } from './snooker-cloth-spot.js';
 import { FreeView, FREE_FOV } from './free-view.js';
+import { SPACE } from './orbital-vista.js';
+import { ORBITAL_TABLE, titaniumRailTexture } from './orbital-table-look.js';
 
 const $ = (id) => document.getElementById(id);
 const SHOT_SECONDS = 25;
@@ -201,6 +203,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.07;
 
 const scene = new THREE.Scene();
+scene.background = new THREE.Color(SPACE);
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.05, 30);
 
 // Procedural Studio HDRI Environment for glossy phenolic ball reflections
@@ -209,21 +212,19 @@ function createStudioEnvironment() {
   ec.width = 512; ec.height = 256;
   const ctx = ec.getContext('2d');
   const bg = ctx.createLinearGradient(0, 0, 0, 256);
-  bg.addColorStop(0, '#302318');
-  bg.addColorStop(0.5, '#211912');
-  bg.addColorStop(1, '#090706');
+  bg.addColorStop(0, '#485260');
+  bg.addColorStop(0.5, '#293444');
+  bg.addColorStop(1, '#161b22');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 512, 256);
 
-  // Rectangular reflections from the same visual three-pane warm fixture.
-  ctx.fillStyle = '#ffe4b0';
-  for (const x of [47, 317]) {
-    ctx.fillRect(x, 48, 146, 17);
-    ctx.fillStyle = '#523e2b';
-    ctx.fillRect(x + 48, 48, 3, 17);
-    ctx.fillRect(x + 97, 48, 3, 17);
-    ctx.fillStyle = '#ffe4b0';
-  }
+  // One white pendant and cool, broad window bounces across the satin finish.
+  ctx.fillStyle = '#fffaf2';
+  for (const x of [47, 317]) ctx.fillRect(x, 48, 146, 15);
+  ctx.fillStyle = '#8299b5';
+  ctx.fillRect(208, 83, 94, 21);
+  ctx.fillStyle = '#a4a8b0';
+  ctx.fillRect(18, 106, 192, 7);
 
   const tex = new THREE.CanvasTexture(ec);
   tex.mapping = THREE.EquirectangularReflectionMapping;
@@ -237,10 +238,10 @@ function createStudioEnvironment() {
 }
 
 // Lights
-const ambientLight = new THREE.AmbientLight(0xffe6c9, 0.43);
+const ambientLight = new THREE.AmbientLight(0xfffaf5, 0.53);
 scene.add(ambientLight);
 
-const tableSpot = new THREE.SpotLight(0xffebc8, 12.5, 14, Math.PI * 0.43, 0.66, 1.0);
+const tableSpot = new THREE.SpotLight(0xfffaf4, 9.5, 14, Math.PI * 0.43, 0.66, 1.0);
 tableSpot.position.set(0.36, 2.68, 0.02);
 tableSpot.castShadow = true;
 tableSpot.shadow.mapSize.set(2048, 2048);
@@ -250,11 +251,11 @@ tableSpot.shadow.intensity = 0.28;
 scene.add(tableSpot);
 scene.add(tableSpot.target);
 
-const rimLight1 = new THREE.DirectionalLight(0xc7af91, 0.18);
+const rimLight1 = new THREE.DirectionalLight(0xe9efff, 0.34);
 rimLight1.position.set(-3, 2.2, -2.5);
 scene.add(rimLight1);
 
-const rimLight2 = new THREE.DirectionalLight(0xffd6a5, 0.23);
+const rimLight2 = new THREE.DirectionalLight(0xcfe3ff, 0.31);
 rimLight2.position.set(3, 2.0, 2.5);
 scene.add(rimLight2);
 
@@ -299,27 +300,10 @@ const contactShadowTex = (() => {
   return new THREE.CanvasTexture(c);
 })();
 
-// The room photo is the backdrop. The nearby floor lives in the same scene as
-// the table so feet, shadows and perspective share one ground plane.
-const floorFade = (() => {
-  const surface = document.createElement('canvas');
-  surface.width = surface.height = 256;
-  const ctx = surface.getContext('2d');
-  const fade = ctx.createRadialGradient(128, 128, 73, 128, 128, 127);
-  fade.addColorStop(0, '#fff');
-  fade.addColorStop(0.45, '#c8c8c8');
-  fade.addColorStop(1, '#000');
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, 0, 256, 256);
-  return new THREE.CanvasTexture(surface);
-})();
-const roomFloor = new THREE.Mesh(new THREE.PlaneGeometry(12, 10), new THREE.MeshStandardMaterial({
-  color: 0x967b64,
-  map: makeClubCarpet(THREE),
-  roughness: 0.98,
-  alphaMap: floorFade,
-  transparent: true,
-  depthWrite: false,
+// End the deck at the observation sill. An oversized floor would project
+// beyond the aperture and mask the lower half of the planet at cue height.
+const roomFloor = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 22).translate(-3.75, 0, 0), new THREE.MeshStandardMaterial({
+  map: deckTexture(THREE), roughness: .53, metalness: .16,
 }));
 roomFloor.name = 'room-floor';
 roomFloor.rotation.x = -Math.PI / 2;
@@ -341,7 +325,7 @@ function groundShadow(opacity) {
 }
 
 // ---------- Procedural Cloth & Wood Textures ----------
-const CLOTH_RASTER_VARIANT = 'bookstark-club-cloth-canvas-r170-12';
+const CLOTH_RASTER_VARIANT = 'bookstark-orbital-cloth-v1';
 const CLOTH_WIDTH = 1024, CLOTH_HEIGHT = 512;
 const clothCanvases = new Map();
 function createClothTexture(mode) {
@@ -363,11 +347,12 @@ function generateClothCanvas(mode) {
   c.width = CLOTH_WIDTH; c.height = CLOTH_HEIGHT;
   const ctx = c.getContext('2d');
 
-  const isSnooker = mode === 'snooker';
+  // Slightly desaturated navy, lighter than the dark balls and much less
+  // saturated than the blue balls. Keep the cloth matte, not backlit.
   const cloth = ctx.createRadialGradient(506, 240, 42, 506, 240, 558);
-  cloth.addColorStop(0, isSnooker ? '#346228' : '#28606e');
-  cloth.addColorStop(0.52, isSnooker ? '#2e5721' : '#225463');
-  cloth.addColorStop(1, isSnooker ? '#234518' : '#1e4450');
+  cloth.addColorStop(0, '#2d415e');
+  cloth.addColorStop(0.52, '#293c56');
+  cloth.addColorStop(1, '#22344a');
   ctx.fillStyle = cloth;
   ctx.fillRect(0, 0, 1024, 512);
 
@@ -375,12 +360,12 @@ function generateClothCanvas(mode) {
   let seed = 257;
   for (let i = 0; i < pixels.data.length; i += 4) {
     seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
-    const grain = ((seed >>> 27) - 16) * 0.23;
+    const grain = ((seed >>> 27) - 16) * 0.28;
     for (let channel = 0; channel < 3; channel++) pixels.data[i + channel] += grain;
   }
   ctx.putImageData(pixels, 0, 0);
 
-  ctx.strokeStyle = 'rgba(235, 232, 212, 0.66)';
+  ctx.strokeStyle = 'rgba(223, 227, 233, 0.72)';
   ctx.lineWidth = 1.35;
   if (mode === 'snooker') {
     // Baulk line at 20% from left (-X) & D semicircle
@@ -499,8 +484,8 @@ function buildTable3D() {
   game.pocketR = isSnooker ? 0.076 : 0.088;
 
   const W = game.tableW, H = game.tableH;
-  roomFloor.material.color.setHex(isSnooker ? 0xb2a18d : 0x879695);
   const hw = W / 2, hh = H / 2;
+  clubRoom.userData.fitPlinth(W, H);
 
   // Playing bed
   const clothTex = createClothTexture(game.mode);
@@ -508,8 +493,8 @@ function buildTable3D() {
   bedGeo.rotateX(-Math.PI / 2);
   const bedMat = new THREE.MeshStandardMaterial({
     map: clothTex,
-    roughness: 0.86,
-    metalness: 0.02,
+    roughness: 0.94,
+    metalness: 0,
   });
   if (isSnooker) {
     bedMat.name = SNOOKER_BED_MATERIAL;
@@ -521,7 +506,7 @@ function buildTable3D() {
 
   // Cushions (6 segments leaving clean openings at 4 corners + 2 middle pockets)
   const cushMat = new THREE.MeshStandardMaterial({
-    color: isSnooker ? 0x2b5420 : 0x205461,
+    color: ORBITAL_TABLE.cushion,
     roughness: 0.78,
   });
   const gapCorner = cornerPocketRecess(game.pocketR);
@@ -551,13 +536,14 @@ function buildTable3D() {
     tableGroup.add(m);
   }
 
-  // The carved rails stop at the pocket jaws. Grain runs along each rail.
-  const woodTex = createWoodTexture(isSnooker ? '#4c2718' : '#664027', '#1e110c');
-  const woodMat = new THREE.MeshPhysicalMaterial({
-    map: woodTex,
-    roughness: 0.38,
-    clearcoat: 0.60,
-    clearcoatRoughness: 0.28,
+  // The original rails stop at the same six mouths; orient the brush along
+  // local U rather than stretching a wood or metal photo across the table.
+  const railMat = new THREE.MeshPhysicalMaterial({
+    map: titaniumRailTexture(THREE),
+    roughness: 0.36,
+    metalness: 0.58,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.33,
   });
   const railW = railDepth(game.mode) - CUSHION_DEPTH;
   const railH = 0.082;
@@ -570,19 +556,22 @@ function buildTable3D() {
   const endX = hw + cushThick + railW / 2;
   for (const side of [-1, 1]) {
     for (const half of [-1, 1]) {
-      const rail = new THREE.Mesh(longRail, woodMat);
+      const rail = new THREE.Mesh(longRail, railMat);
       rail.position.set(half * halfCenter, railTop - railH / 2, side * sideZ);
       rail.receiveShadow = true;
       tableGroup.add(rail);
     }
-    const rail = new THREE.Mesh(endRail, woodMat);
+    const rail = new THREE.Mesh(endRail, railMat);
     rail.rotation.y = Math.PI / 2;
     rail.position.set(side * endX, railTop - railH / 2, 0);
     rail.receiveShadow = true;
     tableGroup.add(rail);
   }
 
-  const sightMat = new THREE.MeshStandardMaterial({ color: 0xe5d6b3, roughness: 0.32 });
+  const sightMat = new THREE.MeshStandardMaterial({
+    color: ORBITAL_TABLE.diamond, metalness: 0.43, roughness: 0.41,
+    emissive: 0xebf4ff, emissiveIntensity: .76,
+  });
   const sightGeo = new THREE.CylinderGeometry(0.0075, 0.0075, 0.002, 4);
   for (const side of [-1, 1]) {
     for (const offset of [-3, -2, -1, 1, 2, 3]) {
@@ -592,17 +581,10 @@ function buildTable3D() {
     }
   }
 
-  const apronMat = woodMat.clone();
-  apronMat.color.setHex(0x8b624c);
-  // Only the visible near-short apron gets a low satin bounce and brighter
-  // grain; no new light source and no effect on cloth or ball shading.
-  const baulkApron = apronMat.clone();
-  baulkApron.color.setHex(0xb68c6a);
-  baulkApron.roughness = .43;
-  baulkApron.clearcoat = .48;
-  baulkApron.emissiveMap = woodTex;
-  baulkApron.emissive.setHex(0x9d6540);
-  baulkApron.emissiveIntensity = .31;
+  const apronMat = new THREE.MeshStandardMaterial({
+    color: ORBITAL_TABLE.apron, roughness: 0.77, metalness: 0.15,
+    emissive: 0x222a32, emissiveIntensity: .38,
+  });
   // The apron below play stops short of each corner basket. The bed,
   // continuous rail dimensions and all six existing pocket centers stay put.
   const longApron = bevelBox(W - 0.070, 0.17, 0.25, 0.022);
@@ -617,7 +599,9 @@ function buildTable3D() {
     [.105, .78], [.111, .86], [.103, .93], [.102, 1],
   ].map(([radius, height]) => new THREE.Vector2(radius, (height - .5) * legHeight)), 20);
   const footGeo = new THREE.CylinderGeometry(0.077, 0.096, footHeight, 24);
-  const footMat = new THREE.MeshStandardMaterial({ color: 0x463b32, roughness: 0.63, metalness: 0.25 });
+  const footMat = new THREE.MeshStandardMaterial({
+    color: ORBITAL_TABLE.foot, roughness: 0.57, metalness: 0.38,
+  });
   const tableShadow = groundShadow(0.64);
   tableShadow.position.y = floorHeight + 0.001;
   tableShadow.scale.set(outerW * 1.40, outerH * 1.52, 1);
@@ -625,7 +609,7 @@ function buildTable3D() {
   for (const side of [-1, 1]) {
     const longSide = new THREE.Mesh(longApron, apronMat);
     longSide.position.set(0, -0.145, side * (outerH / 2 - 0.1));
-    const shortSide = new THREE.Mesh(shortApron, side < 0 ? baulkApron : apronMat);
+    const shortSide = new THREE.Mesh(shortApron, apronMat);
     shortSide.rotation.y = Math.PI / 2;
     shortSide.position.set(side * (outerW / 2 - 0.1), -0.145, 0);
     longSide.castShadow = shortSide.castShadow = true;
@@ -647,7 +631,7 @@ function buildTable3D() {
 
   // 6 Pockets + Metal Corner Castings
   const metalMat = new THREE.MeshStandardMaterial({
-    color: isSnooker ? 0xb39252 : 0xb2bac0,
+    color: ORBITAL_TABLE.pocketCollar,
     metalness: 0.55,
     roughness: 0.37,
   });
@@ -662,11 +646,11 @@ function buildTable3D() {
     { x:  hw + 0.012, z:  hh + 0.012 },
   ];
 
-  const jawMat = new THREE.MeshStandardMaterial({ color: 0x171511, roughness: 0.74 });
+  const jawMat = new THREE.MeshStandardMaterial({ color: ORBITAL_TABLE.pocketLining, roughness: 0.74 });
   const pocketDepth = new THREE.CylinderGeometry(game.pocketR * 1.13, game.pocketR, 0.14, 36, 1, true);
   const pocketFloor = new THREE.CircleGeometry(game.pocketR * 1.13, 36);
   const cornerLook = cornerPocketLook(
-    THREE, game.pocketR, Math.min(railTop - .014, cushH - .006), isSnooker,
+    THREE, game.pocketR, Math.min(railTop - .014, cushH - .006),
     { railRecess: gapCorner, railMidOffset: cushThick + railW / 2, railMidHeight: railTop - railH / 2 },
   );
   // Keep the 2 center-pocket mouths and capture radius exactly where they
@@ -675,7 +659,7 @@ function buildTable3D() {
   const midJaw = new THREE.RingGeometry(game.pocketR * 1.13, game.pocketR * 1.33, 26, 1, 0, midArc);
   const midLip = new THREE.TorusGeometry(game.pocketR * 1.15, .0042, 7, 26, midArc);
   const midMetal = new THREE.MeshStandardMaterial({
-    color: isSnooker ? 0x95774d : 0xa8abad, metalness: .51, roughness: .46,
+    color: ORBITAL_TABLE.pocketRim, metalness: .53, roughness: .41,
   });
   for (const p of game.pockets) {
     const hole = new THREE.Mesh(pocketFloor, holeMat);
@@ -2626,9 +2610,13 @@ function fitVisibleTable(view) {
     fitCamera.updateProjectionMatrix();
     fitCamera.updateMatrixWorld();
 
+    // In short landscape the bottom controls flank the bed. Fit the full
+    // opening, not just a ball radius: the corner centers sit .012 m out.
+    const margin = view === 'tactical' && compactAimViewport.matches
+      ? .012 + game.pocketR * 1.13 : game.ballR;
     const bound = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
     for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0, game.ballR * 2]) {
-      fitPoint.set(x * (game.tableW / 2 + game.ballR), y, z * (game.tableH / 2 + game.ballR)).project(fitCamera);
+      fitPoint.set(x * (game.tableW / 2 + margin), y, z * (game.tableH / 2 + margin)).project(fitCamera);
       const sx = (1 + fitPoint.x) * width / 2, sy = (1 - fitPoint.y) * height / 2;
       bound.left = Math.min(bound.left, sx);
       bound.right = Math.max(bound.right, sx);
@@ -2672,15 +2660,11 @@ function composeFirstPersonView() {
 function updateCamera(dt = 1 / 60, snap = false) {
   const free = game.camMode === 'free';
   clubFixture.visible = !free && game.camMode !== 'top';
-  clubRoom.visible = true;
   if (free) {
     // No broadcast/scoreboard fit: the user owns the exact framing.
     clearTableViewport();
     applyCameraFov(FREE_FOV);
     freeView.pose(camDesired, camTarget, game.ballR);
-    // The set is a single back wall at +X. Cut it away as the eye goes
-    // behind its inner face; the felt, floor and table remain in the scene.
-    clubRoom.visible = camDesired.x < 2.30;
     camera.position.copy(camDesired);
     camera.lookAt(camTarget);
     return;
@@ -3237,6 +3221,7 @@ function animate(now) {
   if (aiStroke || renderPending || renderer.shadowMap.needsUpdate || cameraSettling || visualState !== lastVisualState) {
     updateGuides3D(now);
     updateCamera(Math.min(Math.max(dt, 0), 0.08));
+    clubRoom.userData.setEye(camera.position);
     renderer.render(scene, camera);
     renderPending = false;
     lastVisualState = visualState;
@@ -3245,7 +3230,7 @@ function animate(now) {
 
 // ---------- Initialize ----------
 createStudioEnvironment();
-const clubRoom = createClubRoom(THREE, createWoodTexture, floorHeight);
+const clubRoom = createClubRoom(THREE, floorHeight, contactShadowTex);
 const clubFixture = clubRoom.getObjectByName(CLUB_OVERHEAD_FIXTURE);
 scene.add(clubRoom);
 buildCueStick3D();

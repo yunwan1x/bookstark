@@ -1,4 +1,6 @@
-// Visual-only room and broadcast camera. The physical table and match remain in app.js.
+// Visual-only orbital observation room and unchanged broadcast lens.
+import { orbitalVista } from './orbital-vista.js';
+
 export const CLUB_OVERHEAD_FIXTURE = 'club-overhead-fixture';
 export const BROADCAST_ASPECT = 1672 / 941;
 export function broadcastFrame(isSnooker, aspect) {
@@ -8,175 +10,290 @@ export function broadcastFrame(isSnooker, aspect) {
   return { fov, position: [-5 * scale, 1.212 * scale, 0], target: [0, -.166 * scale, 0] };
 }
 
-// Reusable lightweight geometry and a deterministic, small carpet; no photo or extra lights.
-export function createClubRoom(THREE, makeWood, floorHeight) {
-  const group = new THREE.Group();
-  group.name = 'club-walnut-room';
-  const unit = new THREE.BoxGeometry(1, 1, 1);
-  const standard = (color, roughness = .84, metalness = 0) =>
-    new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  const ink = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
-  const walnut = new THREE.MeshStandardMaterial({
-    color: 0xad8a73, map: makeWood('#382016', '#17110d'), roughness: .67,
-  });
-  const cap = standard(0x442a1b, .58);
-  const bevel = standard(0x5c3a26, .52);
-  const seam = standard(0x0f0907);
-  const brass = standard(0x84613a, .39, .60);
-  const shade = ink(0xffe6ae);
-  const shadeEdge = ink(0xc09a65);
-  const upholstery = standard(0x2e1915, .55);
-  const leatherEdge = standard(0x42241b, .55);
-  const cushion = new THREE.SphereGeometry(1, 13, 8);
-  const box = (mat, x, y, z, w, h, d, parent = group) => {
-    const m = new THREE.Mesh(unit, mat);
-    m.position.set(x, y, z);
-    m.scale.set(w, h, d);
-    parent.add(m);
-    return m;
-  };
-  const soft = (mat, x, y, z, w, h, d) => {
-    const m = new THREE.Mesh(cushion, mat);
-    m.position.set(x, y, z);
-    m.scale.set(w, h, d);
-    group.add(m);
-  };
-
-  // The visible anchored rear wall: recessed panels and the dark band at floor level.
-  const wallX = 2.70;
-  box(walnut, wallX, .24, 0, .17, 2.3, 7.2);
-  box(seam, wallX - .11, -.76, 0, .045, .22, 7.2);
-  box(bevel, wallX - .12, -.34, 0, .041, .038, 7.2);
-  for (let i = -3; i <= 3; i++) {
-    const z = i * 1.075;
-    for (const [y, h] of [[-.56, .33], [.12, .68], [.81, .62]]) {
-      box(seam, wallX - .095, y, z, .031, h, .94);
-      box(walnut, wallX - .115, y, z, .065, h - .054, .88);
-      for (const s of [-1, 1]) {
-        box(cap, wallX - .154, y, z + s * .436, .036, h, .019);
-        box(cap, wallX - .154, y + s * (h / 2 - .009), z, .036, .018, .885);
+// Bake each wall separately, so a cutaway never costs one draw per bolt.
+// Only untextured static shapes are combined. Preserve linear vertex colors,
+// transform normals correctly under non-uniform scale, and keep independent
+// lighting models for brushed metal, leather/paint and white/cyan emitters.
+function batch(THREE, parent, finishes) {
+  const buckets = new Map();
+  for (const mesh of parent.children) {
+    if (!mesh.isMesh || mesh.material.map) continue;
+    const finish = mesh.material.isMeshBasicMaterial ? finishes.lit
+      : mesh.material.metalness > .25 ? finishes.alloy : finishes.matte;
+    if (!buckets.has(finish)) buckets.set(finish, []);
+    buckets.get(finish).push(mesh);
+  }
+  const vector = new THREE.Vector3(), normalMatrix = new THREE.Matrix3();
+  for (const [material, items] of buckets) {
+    const vertices = [], normals = [], colors = [], indices = [];
+    for (const mesh of items) {
+      const { attributes: { position, normal }, index } = mesh.geometry;
+      const offset = vertices.length / 3;
+      mesh.updateMatrix();
+      normalMatrix.getNormalMatrix(mesh.matrix);
+      for (let i = 0; i < position.count; i++) {
+        vector.fromBufferAttribute(position, i).applyMatrix4(mesh.matrix);
+        vertices.push(vector.x, vector.y, vector.z);
+        vector.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix);
+        normals.push(vector.x, vector.y, vector.z);
+        const color = mesh.material.color;
+        colors.push(color.r, color.g, color.b);
+      }
+      for (let i = 0; i < (index ? index.count : position.count); i++) {
+        indices.push(offset + (index ? index.getX(i) : i));
       }
     }
-    box(cap, wallX - .136, .26, z + .538, .052, 1.97, .046);
+    const combined = new THREE.BufferGeometry();
+    combined.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    combined.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    combined.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    combined.setIndex(indices);
+    combined.computeBoundingSphere();
+    parent.remove(...items);
+    parent.add(new THREE.Mesh(combined, material));
   }
-  for (const side of [-1, 1]) {
-    const z = side * 1.56;
-    // Warm decorative sconces, visually emissive only; room lighting uses main rig.
-    const cone = new THREE.Mesh(new THREE.CylinderGeometry(.045, .072, .107, 14), shade);
-    cone.position.set(wallX - .25, .37, z);
-    group.add(cone);
-    box(brass, wallX - .212, .279, z, .12, .01, .012);
-    box(brass, wallX - .139, .283, z, .028, .093, .075);
-    box(cap, wallX - .16, .34, side * 2.95, .067, .49, .56);
-    box(seam, wallX - .198, .34, side * 2.95, .032, .428, .495);
-    box(walnut, wallX - .220, .34, side * 2.95, .025, .355, .43);
+}
 
-    // Low leather seating belongs to the room, not the play area. Nothing collides.
-    const couch = side < 0;
-    const width = couch ? .96 : .49, cz = side * (couch ? 2.21 : 2.1);
-    const bx = 2.27;
-    box(cap, bx, floorHeight + .11, cz, .60, .11, width);
-    soft(upholstery, bx + .23, floorHeight + .40, cz, .113, .277, width * .49);
-    soft(leatherEdge, bx - .03, floorHeight + .27, cz, .296, .095, width * .49);
-    for (const arm of [-1, 1]) soft(upholstery, bx + .015, floorHeight + .35, cz + arm * width * .47, .28, .103, .076);
-    if (couch) for (const a of [-2, -1, 0, 1, 2]) soft(leatherEdge, bx + .132, floorHeight + .42, cz + a * .14, .031, .036, .038);
-    const little = new THREE.Mesh(new THREE.CylinderGeometry(.19, .176, .032, 24), cap);
-    little.position.set(2.10, floorHeight + .385, side * 1.42);
-    group.add(little);
-    box(cap, 2.1, floorHeight + .19, side * 1.42, .046, .36, .046);
-  }
+// A rounded pressure window with raked stiles. The central aperture narrows
+// toward the roof; the smaller side lights share the same sloping separators.
+function port(THREE, side, inset) {
+  const left = side ? 1.59 + inset : -1.46 + inset;
+  const right = side ? 2.42 - inset : 1.46 - inset;
+  const low = -.466 + inset, high = 1.26 - inset, radius = .135;
+  const rake = .29, rise = high - low;
+  const topL = left + (side ? -1 : 1) * rise * rake;
+  const topR = right - rise * rake;
+  const path = new THREE.Path();
+  const p = (x, y) => [side < 0 ? -x : x, y];
+  path.moveTo(...p(left + radius, low));
+  path.lineTo(...p(right - radius, low));
+  path.quadraticCurveTo(...p(right, low), ...p(right - radius * rake, low + radius));
+  path.lineTo(...p(topR + radius * rake, high - radius));
+  path.quadraticCurveTo(...p(topR, high), ...p(topR - radius, high));
+  path.lineTo(...p(topL + radius, high));
+  path.quadraticCurveTo(...p(topL, high), ...p(topL + radius * rake * (side ? 1 : -1), high - radius));
+  path.lineTo(...p(left + radius * rake * (side ? -1 : 1), low + radius));
+  path.quadraticCurveTo(...p(left, low), ...p(left + radius, low));
+  return path;
+}
 
-  // The fixture model can be hidden from overhead to keep the playable bed
-  // unobstructed. The real spotlight and material reflections are independent.
-  const fixture = new THREE.Group();
-  fixture.name = CLUB_OVERHEAD_FIXTURE;
-  const fixtureBox = (...args) => box(...args, fixture);
-  // Real three-pane fixture. The underside is visible above the far rail.
-  const fi = .36, fy = .570, wide = 1.65, deep = .46;
-  fixtureBox(seam, fi, fy + .077, 0, deep + .036, .044, wide - .046);
-  // A real front diffuser, visible from above the near baulk cushion.
-  // The canopy remains dark, and the separate underside panels still work
-  // from low cue-height cameras.
-  const front = fi - deep / 2 - .029;
-  for (const z of [-.546, 0, .546]) {
-    const panel = fixtureBox(shade, front, fy + .032, z, .010, .058, .525);
-    panel.rotation.z = -.10;
-  }
-  for (const z of [-.831, -.272, .272, .831])
-    fixtureBox(shadeEdge, front - .003, fy + .033, z, .009, .066, .019);
-  for (const dy of [-.003, .067])
-    fixtureBox(shadeEdge, front - .002, fy + dy, 0, .010, .009, wide + .012);
-  fixtureBox(brass, fi, fy, 0, deep + .047, .020, wide + .032);
-  for (const z of [-.546, 0, .546]) fixtureBox(shade, fi, fy - .011, z, deep, .012, .525);
-  for (const z of [-.83, -.275, .275, .83]) fixtureBox(shadeEdge, fi, fy - .020, z, deep + .023, .015, .018);
-  for (const x of [fi - deep / 2, fi + deep / 2])
-    fixtureBox(shadeEdge, x, fy - .017, 0, .016, .012, wide + .008);
-  for (const z of [-.69, .69]) {
-    fixtureBox(brass, fi, fy + .23, z, .009, .35, .009);
-    fixtureBox(brass, fi, fy + .083, z, .039, .027, .039);
-  }
-  // Merge static pieces by identical geometry/material to avoid one draw per
-  // panel moulding or upholstery shape. All primitives remain real 3D.
-  const mergeStatic = (parent) => {
-    const groups = new Map();
-    for (const item of parent.children) {
-      const key = item.geometry.uuid + item.material.uuid;
-      let bucket = groups.get(key);
-      if (!bucket) groups.set(key, bucket = []);
-      bucket.push(item);
-    }
-    for (const bucket of groups.values()) {
-      if (bucket.length === 1) continue;
-      const { geometry, material } = bucket[0];
-      const merged = new THREE.InstancedMesh(geometry, material, bucket.length);
-      bucket.forEach((item, i) => {
-        item.updateMatrix();
-        merged.setMatrixAt(i, item.matrix);
-      });
-      merged.instanceMatrix.needsUpdate = true;
-      merged.computeBoundingSphere();
-      parent.remove(...bucket);
-      parent.add(merged);
-    }
+export function createClubRoom(THREE, floor, contactShadow) {
+  const group = new THREE.Group();
+  group.name = 'club-walnut-room'; // Stable scene key for the viewport visibility tests.
+  const sub = name => {
+    const part = new THREE.Group();
+    part.name = name;
+    group.add(part);
+    return part;
   };
-  mergeStatic(group);
-  mergeStatic(fixture);
-  group.add(fixture);
+  const front = sub('observation-window'), aft = sub('airlock');
+  const sides = [sub('port-wall'), sub('starboard-wall')];
+  const roof = sub('overhead'), fixture = sub(CLUB_OVERHEAD_FIXTURE);
+  const vista = orbitalVista(THREE);
+  group.add(vista);
+
+  const unit = new THREE.BoxGeometry();
+  const cylinder = new THREE.CylinderGeometry(1, 1, 1, 18);
+  const standard = (color, roughness = .65, metalness = .12) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const lit = color => new THREE.MeshBasicMaterial({ color, toneMapped: false });
+  const seam = standard(0x181e27), steel = standard(0x717782, .39, .47);
+  const pale = standard(0x777a7e, .47, .31), gasket = standard(0x25282d);
+  const bright = standard(0xc5cbd0, .29, .61), edge = lit(0x88919e);
+  const ice = lit(0x82ddff), warm = lit(0xece6dd);
+  const fabric = standard(0x44464d, .64, 0);
+  const shadow = new THREE.MeshBasicMaterial({
+    map: contactShadow, transparent: true, depthWrite: false, opacity: .85,
+  });
+  const pad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const place = (part, geo, mat, x, y, z, w = 1, h = 1, d = 1) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(w, h, d);
+    part.add(mesh);
+    return mesh;
+  };
+  const box = (parent, ...args) => place(parent, unit, ...args);
+  const disc = (parent, mat, x, y, z, radius, height) =>
+    place(parent, cylinder, mat, x, y, z, radius, height, radius);
+  const footprint = (part, x, z, w, d) => place(part, pad, shadow, x, floor + .003, z, w, 1, d);
+
+  // Independent skin below the pocket baskets. The original legs, six
+  // mouths and all simulation geometry remain in their original groups.
+  const base = sub('graphite-plinth');
+  const profile = new THREE.Shape();
+  profile.moveTo(-.94, -1);
+  for (const [x, z] of [[.94,-1], [1,-.89], [1,.89], [.94,1], [-.94,1], [-1,.89], [-1,-.89]]) {
+    profile.lineTo(x, z);
+  }
+  profile.closePath();
+  const body = new THREE.ExtrudeGeometry(profile, {
+    depth: 1, bevelSize: .008, bevelThickness: .005, bevelSegments: 2,
+  }).rotateX(-Math.PI / 2);
+  const graphite = standard(0x242932, .62, .16);
+  graphite.emissive.setHex(0x161a20);
+  graphite.emissiveIntensity = .56;
+  const trim = standard(0x98a2ad, .33, .55);
+  trim.emissive.setHex(0x38414c);
+  trim.emissiveIntensity = .51;
+  place(base, body, trim, 0, floor + .004, 0, .988, .035, .989);
+  place(base, body, graphite, 0, floor + .039, 0, 1, -floor - .314, 1);
+  box(base, graphite, 0, -.248, 0, 1.94, .057, 1.58);
+  group.userData.fitPlinth = (width, depth) => base.scale.set(width / 2, 1, depth / 2 + .084);
+
+  // Four real, stepped hull layers: no transparent glass billboard in front
+  // of the playfield. The vista is only exposed through these cutouts.
+  for (const [x, inset, mat] of [[3.62, .066, gasket], [3.58, .046, bright],
+    [3.55, .041, seam], [3.50, 0, pale]]) {
+    const skin = new THREE.Shape();
+    skin.moveTo(-3.27, floor); skin.lineTo(-3.27, 2.25);
+    skin.lineTo(3.27, 2.25); skin.lineTo(3.27, floor); skin.closePath();
+    for (const side of [-1, 0, 1]) skin.holes.push(port(THREE, side, inset));
+    const sheet = new THREE.ExtrudeGeometry(skin, {
+      depth: .022, bevelThickness: .009, bevelSize: .008, bevelSegments: 1, curveSegments: 4,
+    }).rotateY(-Math.PI / 2);
+    place(front, sheet, mat, x, 0, 0);
+  }
+  box(front, seam, 3.43, floor + .133, 0, .14, .266, 6.54);
+  box(front, steel, 3.38, floor + .13, 0, .095, .17, 6.54);
+  box(front, bright, 3.33, floor + .21, 0, .023, .012, 6.54);
+  for (const sign of [-1, 1]) {
+    box(front, warm, 3.32, floor + .075, sign * 1.57, .017, .018, .22);
+    for (const [stile, height] of [[1.525, .28], [2.475, .06], [2.475, .95]]) {
+      const z = sign * (stile - (height + .466) * .29);
+      box(front, gasket, 3.455, height, z, .045, .206, .055).rotation.x = -sign * .282;
+      box(front, ice, 3.429, height, z, .008, .137, .024).rotation.x = -sign * .282;
+    }
+    for (let row = 0; row < 6; row++) {
+      const y = floor + .18 + row * .40;
+      box(front, steel, 3.446, y, sign * (3.05 - .116 * row), .042, .392, .766);
+      for (const z of [-.349, .349]) {
+        box(front, seam, 3.422, y - .166, sign * (3.05 - .116 * row + z), .009, .011, .011);
+      }
+    }
+  }
+
+  // Split the two pendant blades around the scoreboard rather than
+  // putting the brightest part of a lamp directly behind the numerals.
+  for (const sign of [-1, 1]) {
+    const z = sign * .765;
+    box(fixture, seam, .36, .606, z, .20, .035, .36);
+    box(fixture, bright, .255, .605, z, .014, .035, .36);
+    box(fixture, edge, .247, .623, z, .004, .003, .352);
+    box(fixture, warm, .36, .584, z, .198, .010, .34);
+    box(fixture, warm, .251, .588, z, .009, .009, .34);
+    disc(fixture, steel, .346, 1.426, z, .006, 1.63);
+    disc(fixture, bright, .346, .632, z, .014, .023);
+  }
+
+  // The remaining walls give the player a coherent view when orbiting away
+  // from Earth. A near-side cutaway never moves the player's chosen camera.
+  for (const sign of [-1, 1]) {
+    const wall = sides[sign < 0 ? 0 : 1];
+    box(wall, seam, 0, .69, sign * 3.25, 7.1, 3.14, .06);
+    for (let bay = -3; bay <= 3; bay++) {
+      for (let row = 0; row < 4; row++) {
+        const x = bay * 1.01;
+        const y = floor + .41 + row * .78;
+        box(wall, row === 1 ? steel : pale, x, y, sign * 3.208, 1.002, .770, .046);
+        for (const end of [-1, 1]) {
+          box(wall, seam, x + .46 * end, y - .345, sign * 3.18, .016, .016, .01);
+        }
+      }
+      box(wall, gasket, bay * 1.01, floor + .10, sign * 3.15, 1.01, .20, .083);
+      box(wall, warm, bay * 1.01, floor + .118, sign * 3.102, .97, .013, .015);
+    }
+    box(aft, pale, -3.528, .69, sign * 2.16, .12, 3.14, 2.28);
+    box(aft, seam, -3.50, .69, sign * .51, .13, 3.14, 1.02);
+    box(aft, steel, -3.42, .33, sign * .456, .08, 2.4, .892);
+    box(aft, gasket, -3.375, .573, sign * .456, .026, .39, .62);
+    box(aft, ice, -3.39, .18, sign * .96, .04, 1.98, .018);
+    for (let i = 0; i < 4; i++) {
+      box(aft, steel, -3.447, .68, sign * (1.24 + i * .55), .079, 3.14, .023);
+    }
+    box(roof, warm, 0, 2.17, sign * 1.954, 6.58, .014, .043);
+  }
+  box(roof, gasket, 0, 2.24, 0, 7.1, .11, 6.54);
+  for (let i = -3; i <= 3; i++) box(roof, steel, i, 2.187, 0, .988, .016, 6.4);
+
+  const puff = new THREE.SphereGeometry(1, 14, 9);
+  // Superellipsoids hold a flat seat and a rounded, upholstered seam.
+  const pos = puff.attributes.position;
+  for (let i = 0; i < pos.count * 3; i++) {
+    const value = pos.array[i];
+    pos.array[i] = Math.sign(value) * Math.sqrt(Math.abs(value));
+  }
+  puff.computeVertexNormals();
+  for (const sign of [-1, 1]) {
+    const wall = sides[sign < 0 ? 0 : 1];
+    const sofa = sign < 0, x = sofa ? 1.72 : 2.16, z = sign * 2.22;
+    const w = sofa ? .92 : .445;
+    footprint(wall, x, z, w * 3, 1.33);
+    disc(wall, bright, x, floor + .12, z, .066, .24);
+    if (!sofa) disc(wall, steel, x, floor + .024, z, .30, .048);
+    else {
+      box(wall, gasket, x, floor + .154, z, 1.62, .185, .59);
+      box(wall, steel, x, floor + .059, z, 1.56, .035, .55);
+      for (const side of [-1, 1]) {
+        const cushion = place(wall, puff, side < 0 ? steel : gasket, x + .51 * side,
+          floor + .615, z + .047, .179, .169, .076);
+        cushion.rotation.set(-.23, .16 * side, .14 * side);
+      }
+    }
+    place(wall, puff, gasket, x, floor + .30, z, w, .098, .39);
+    place(wall, puff, fabric, x, floor + .388, z - sign * .044, w * .86, .085, .307);
+    place(wall, puff, fabric, x, floor + .622, z + sign * .254, w, .315, .098)
+      .rotation.x = sign * .21;
+    for (const arm of [-1, 1]) {
+      place(wall, puff, fabric, x + arm * (w - .065), floor + .45, z, .082, .171, .36)
+        .rotation.x = -sign * .21;
+    }
+    const tx = sofa ? 1.11 : 2.695, tz = sign * 1.59;
+    footprint(wall, tx, tz, .8, .65);
+    disc(wall, steel, tx, floor + .193, tz, .122, .386);
+    disc(wall, bright, tx, floor + .394, tz, .201, .021);
+    if (sofa) {
+      disc(wall, seam, tx, floor + .425, tz, .044, .045);
+      disc(wall, warm, tx, floor + .50, tz, .046, .105);
+    }
+  }
+
+  const finishes = {
+    lit: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+    alloy: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .4 }),
+    matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .69, metalness: .08 }),
+  };
+  for (const part of [front, aft, ...sides, roof, fixture]) batch(THREE, part, finishes);
+  group.userData.setEye = eye => {
+    vista.position.copy(eye);
+    front.visible = eye.x < 3.30;
+    aft.visible = eye.x > -3.31;
+    sides[0].visible = eye.z > -1.22;
+    sides[1].visible = eye.z < 1.22;
+    roof.visible = eye.y < 2.12;
+  };
   return group;
 }
 
-export function makeClubCarpet(THREE) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#32241e'; ctx.fillRect(0, 0, 256, 256);
-  // Woven pattern, tileable at 64-pixel boundaries and cheap to cache.
-  for (let i = 0; i < 64; i++) {
-    ctx.fillStyle = i % 3 === 0 ? '#50382a' : '#392820';
-    ctx.fillRect(0, i * 4 + 1, 256, 1);
-    ctx.fillRect(i * 4 + 1, 0, 1, 256);
+export function deckTexture(THREE) {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  let seed = 1774;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    seed = Math.imul(seed, 1664525) + 1013904223;
+    const line = x === 0 || y === 0 ? -22 : x === 1 || y === 1 ? 6 : 0;
+    const shade = 75 + line + (seed >>> 28) * .56;
+    const i = (y * size + x) * 4;
+    data.set([shade - 4, shade - 2, shade + 1, 255], i);
   }
-  const motif = (x, y, w, h, color) => {
-    ctx.strokeStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - 3, y - 4, x, y - h);
-    ctx.quadraticCurveTo(x + 3, y - 4, x + w, y);
-    ctx.quadraticCurveTo(x + 3, y + 4, x, y + h);
-    ctx.quadraticCurveTo(x - 3, y + 4, x - w, y);
-    ctx.stroke();
-  };
-  for (let z = -1; z <= 8; z++) for (let x = -1; x <= 8; x++) {
-    const px = x * 32 + 16, py = z * 32 + 16;
-    motif(px, py, 14, 12, '#593c2b');
-    motif(px, py, 8, 7, '#694d38');
-    motif(px - 16, py - 16, 5, 5, '#513523');
-    ctx.fillStyle = '#826040';
-    ctx.fillRect(px - 1, py - 1, 2, 2);
-  }
-  const texture = new THREE.CanvasTexture(c);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(4, 3.4);
-  texture.anisotropy = 4;
-  return texture;
+  const map = new THREE.DataTexture(data, size, size);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(18.45, 28);
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+  return map;
 }

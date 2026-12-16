@@ -1,15 +1,17 @@
 // Decorative quarter caps and woven, open-top bags. No physics, input or game-state changes.
-export function cornerPocketLook(THREE, radius, capHeight, isSnooker, railFit) {
+import { ORBITAL_TABLE } from './orbital-table-look.js';
+
+export function cornerPocketLook(THREE, radius, capHeight, railFit) {
   const arc = Math.PI * .42;
   const capFace = new THREE.RingGeometry(radius * 1.17, radius * 1.44, 24, 1, 0, arc);
   const capRoll = new THREE.TorusGeometry(radius * 1.19, .0038, 6, 24, arc);
   const rimMetal = new THREE.MeshStandardMaterial({
-    color: isSnooker ? 0x9c7e4f : 0x969ca0, roughness: .49, metalness: .53,
+    color: ORBITAL_TABLE.pocketRim, roughness: .49, metalness: .53,
   });
   const leather = new THREE.MeshStandardMaterial({
-    color: 0x1e1812, roughness: .84, metalness: .03, side: THREE.DoubleSide,
+    color: ORBITAL_TABLE.pocketLining, roughness: .84, metalness: .03, side: THREE.DoubleSide,
   });
-  const cord = new THREE.LineBasicMaterial({ color: 0x4a3a2b, transparent: true, opacity: .85, depthWrite: false });
+  const cord = new THREE.LineBasicMaterial({ color: ORBITAL_TABLE.pocketWeave, transparent: true, opacity: .85, depthWrite: false });
   const rawBag = [
     [1.095, -.015], [1.073, -.036], [1.031, -.069], [.962, -.104],
     [.887, -.140], [.767, -.174], [.668, -.199], [.48, -.211], [0, -.213],
@@ -36,7 +38,7 @@ export function cornerPocketLook(THREE, radius, capHeight, isSnooker, railFit) {
   cordGeo.setAttribute('position', new THREE.Float32BufferAttribute(stitches, 3));
   function railToBagStraps() {
     // One dark support mesh per corner. Covers neither the bed nor the mouth:
-    // each strap starts inside a real existing wood rail end, takes an
+    // each strap starts inside an existing rail end, takes an
     // outward path through the underside of the thin cap, and ends inside the
     // upper bag wall. Anchor .012 is the existing corner center offset.
     const r = radius, anchor = .012, tube = .0062;
