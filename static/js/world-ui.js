@@ -35,12 +35,12 @@ export function webLink(raw) {
     return null;
 }
 let hideNotice;
-export function notify(message) {
+export function notify(message,duration=3200) {
     const notice = byId('notice');
     notice.textContent = message;
     notice.hidden = false;
     clearTimeout(hideNotice);
-    hideNotice = setTimeout(()=>notice.hidden = true, 3200);
+    hideNotice = setTimeout(()=>notice.hidden = true, duration);
 }
 const owner = {'X-BookStark-Offline-Member': document.body.dataset.member};
 export async function read(path, signal) {
@@ -55,5 +55,6 @@ export async function save(path, body, method = 'POST') {
         method, headers:{...owner,'Content-Type':'application/json'},
         offlinePolicy:'reject', body:JSON.stringify(body)
     });
-    await window.BookStarkErrors.requireSaveSuccess(res);
+    await window.BookStarkErrors.requireSaveSuccess(res.clone());
+    return (await res.json()).data;
 }

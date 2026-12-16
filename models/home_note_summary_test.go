@@ -118,7 +118,7 @@ func TestHomeSectionsUntaggedAndRecentEnrichImageOnlyNotes(t *testing.T) {
 	}
 	blogID, _ := res.LastInsertId()
 
-	sections, err := ListHomeSections(1, false, "updated")
+	sections, err := ListHomeSections(1, "updated")
 	if err != nil {
 		t.Fatal(err)
 	}

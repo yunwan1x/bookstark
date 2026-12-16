@@ -61,7 +61,7 @@ func TestHomeSummaryIsolationOrderAndLinks(t *testing.T) {
 		if data.Stats.Notes != 12 {
 			t.Fatalf("statistics leaked another owner or respected the item limit: %+v", data.Stats)
 		}
-		if len(data.Sections) != 8 {
+		if len(data.Sections) != 7 {
 			t.Fatalf("admin sections %d", len(data.Sections))
 		}
 		notes := data.Sections[0]
@@ -186,62 +186,17 @@ func TestHomeUntaggedQueueAndAppendLabel(t *testing.T) {
 	}
 }
 
-func TestHomeAssetsIncludeSSHAndWebDAV(t *testing.T) {
-	router, token := initAssetControllerTest(t)
-	for i := 1; i <= 6; i++ {
-		created := fmt.Sprintf("2026-01-%02d", i)
-		modified := fmt.Sprintf("2026-02-%02d", 7-i)
-		if _, err := models.DB.Exec("INSERT INTO md_asset_ssh_hosts(name,host,credential_cipher,create_time,modify_time) VALUES(?,?,?,?,?)", fmt.Sprintf("SSH-%d", i), "PRIVATE_HOST", "PRIVATE_KEY", created, modified); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := models.DB.Exec("INSERT INTO md_asset_webdav_servers(name,url,create_time,modify_time) VALUES(?,?,?,?)", fmt.Sprintf("DAV-%d", i), "https://PRIVATE_DAV", created, modified); err != nil {
-			t.Fatal(err)
+func TestRetiredAssetInventory(t *testing.T) {
+	router, admin := initAssetControllerTest(t)
+	for _, route := range router.Routes() {
+		if strings.HasPrefix(route.Path, "/admin/assets") || strings.HasPrefix(route.Path, "/api/admin/assets") {
+			t.Errorf("retired route %s %s", route.Method, route.Path)
 		}
 	}
-	for _, order := range []string{"created", "updated"} {
-		w := adminAssetRequest(router, token, "GET", "/api/home?start=2026-01-01&end=2026-02-28&order="+order, nil)
-		if w.Code != 200 {
-			t.Fatalf("summary failed: %s", w.Body.String())
-		}
-		if strings.Contains(w.Body.String(), "PRIVATE_") {
-			t.Fatal("asset connection details leaked")
-		}
-		var data struct {
-			Sections []models.HomeSection `json:"sections"`
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &data); err != nil {
-			t.Fatal(err)
-		}
-		assets := data.Sections[len(data.Sections)-1]
-		if assets.Key != "assets" || assets.Total != 12 || len(assets.Items) != 10 {
-			t.Fatalf("wrong combined count: %+v", assets)
-		}
-		want := "SSH-6"
-		if order == "updated" {
-			want = "SSH-1"
-		}
-		if assets.Items[0].Title != want {
-			t.Fatalf("wrong sort: %+v", assets.Items[0])
-		}
-		sshCount, davCount := 0, 0
-		for _, item := range assets.Items {
-			switch item.Badge {
-			case "ssh":
-				sshCount++
-				if item.URL != fmt.Sprintf("/admin/assets/ssh-hosts/%d/files", item.ID) {
-					t.Fatal(item.URL)
-				}
-			case "webdav":
-				davCount++
-				if item.URL != fmt.Sprintf("/admin/assets/webdav-servers/%d/files", item.ID) {
-					t.Fatal(item.URL)
-				}
-			default:
-				t.Fatal(item.Badge)
-			}
-		}
-		if sshCount != 5 || davCount != 5 {
-			t.Fatalf("missing asset type: ssh=%d dav=%d", sshCount, davCount)
+	for _, endpoint := range []string{"/home", "/api/home", "/books"} {
+		w := adminAssetRequest(router, admin, http.MethodGet, endpoint, nil)
+		if w.Code != 200 || strings.Contains(w.Body.String(), "/admin/assets") || strings.Contains(w.Body.String(), `"key":"assets"`) || strings.Contains(w.Body.String(), "header-assets-menu") {
+			t.Errorf("unexpected admin inventory on %s (HTTP %d)", endpoint, w.Code)
 		}
 	}
 }

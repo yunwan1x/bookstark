@@ -1,0 +1,173 @@
+// Run via TestWorldDeskBrowser against an isolated Go database. This suite
+// exercises the real list, receipt, version conflict, task and bookmark APIs.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const path = require('node:path');
+const origin = process.env.BOOKSTARK_TEST_ORIGIN;
+const shots = process.env.BOOKSTARK_WORLD_SHOTS;
+
+(async () => {
+  assert.equal(new URL(origin).hostname, '127.0.0.1');
+  const browser = await chromium.launch({ headless: true, args: ['--disable-webgl'] });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 850 }, locale: 'zh-CN',
+    serviceWorkers: 'block', reducedMotion: 'reduce' });
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const request = page.request;
+  const shot = async name => {
+    if (shots) await page.screenshot({ path: path.join(shots, 'study-' + name + '.png') });
+  };
+  const action = key => page.locator(`[data-action="${key}"]`);
+  const jump = key => page.locator(`#studyTabs [data-shelf="${key}"]`).click();
+  const form = page.locator('#desk dialog[open]');
+  const submit = async () => {
+    await form.locator('button[type=submit]').click();
+    await form.waitFor({ state: 'hidden' });
+  };
+  const push = '/api/offline/v1/notes/push';
+  const save = async (route, fn, method = 'POST') => {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url() === origin + route && r.request().method() === method),
+      fn(),
+    ]);
+    assert.ok(response.ok(), `${route} ${response.status()}`);
+    return (await response.json()).data;
+  };
+  try {
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return url.origin === origin || ['blob:', 'data:'].includes(url.protocol) ? route.continue() : route.abort();
+    });
+    const login = await request.post(origin + '/api/login', { data: { account: 'admin', password: process.env.BOOKSTARK_TEST_PASSWORD } });
+    assert.ok(login.ok());
+    const headers = { Origin: origin, 'X-CSRF-Token': (await (await request.get(origin + '/api/csrf-token')).json()).csrf_token };
+    const api = async (route, data, method = data ? 'POST' : 'GET') => {
+      const res = await request.fetch(origin + route, { headers, data, method });
+      const body = await res.json();
+      assert.equal(body.code, 0, route + ' ' + body.message);
+      return body.data;
+    };
+    const seed = String(Date.now()).slice(-7);
+    const articleTitle = '沿着旧铁轨去看海 ' + seed;
+    const paragraph = '桥下几条渔船挤在一起，船身漆得很鲜亮，倒影却被水纹揉成一块块碎玻璃。';
+    const article = await api('/api/blogs', { blog_type: 'article', blog_title: articleTitle, editor_type: 'markdown',
+      blog_content: '早班车在小站只停两分钟。我们拎着背包下车，站台上除了两排蓝椅子，还有一只在长椅底下打盹的黄狗。\n\n' +
+        '## 站前的早点铺\n\n' + (paragraph + '\n\n').repeat(32) });
+    await page.goto(origin + '/world#study');
+    await page.click('#studyItems [data-shelf=articles]');
+    const lead = page.locator(`[data-article="${article.blog_id}"]`);
+    await lead.waitFor();
+    await shot('articles');
+    await page.fill('#desk-articles', seed);
+    await page.waitForFunction(() => document.querySelectorAll('[data-article]').length === 1);
+    await lead.click();
+    const reading = page.locator('#reading');
+    await action('size').click();
+    await reading.evaluate(el => el.scrollTop = (el.scrollHeight - el.clientHeight) * .4);
+    await page.waitForFunction(() => document.querySelector('#readPct').textContent.includes('40%'));
+    await action('rack').click();
+    assert.match(await lead.textContent(), /40%/);
+    await lead.click();
+    assert.ok(await reading.evaluate(el => el.scrollTop > 0));
+    await action('focus').click();
+    await action('quote').nth(12).click();
+    await shot('reading');
+    const note = await save(push, () => action('clip').click());
+    const body = page.locator('#paperText');
+    assert.equal(await body.inputValue(), paragraph);
+    const articleLink = `/notes?id=${article.blog_id}&tab=articles#paragraph-12`;
+    const notesPath = '/api/blogs/' + note.blog_id;
+    assert.ok((await api(notesPath)).blog_content.includes(articleLink));
+    const noteTitle = '周日去海边 ' + seed;
+    const taskTitle = '确认周日回程车次 ' + seed;
+    await page.fill('#paperTitle', noteTitle);
+    await body.fill(paragraph + '\n' + taskTitle);
+    await save(push, () => action('save-note').click());
+    const updated = await api(notesPath);
+    assert.equal(updated.blog_title, noteTitle);
+    assert.equal(updated.visibility, 0);
+    assert.ok(updated.blog_content.includes(articleLink));
+    await action('pin-note').click();
+    await page.waitForSelector('[data-action=pin-note][aria-pressed=true]');
+    await shot('notebook');
+
+    await body.evaluate(el => el.setSelectionRange(el.value.indexOf('\n') + 1, el.value.length));
+    await action('plan').click();
+    assert.equal(await form.locator('[name=title]').inputValue(), taskTitle);
+    const task = await save('/api/tasks', submit);
+    const taskPath = '/api/tasks/' + task.task_id;
+    const row = `[data-task="${task.task_id}"]`;
+    assert.ok((await api(taskPath)).content.includes('/notes?id=' + note.blog_id));
+    await action('view-task').click();
+    await form.locator('button.source').click();
+    assert.equal(await page.inputValue('#paperTitle'), noteTitle);
+    await page.click('.pages .source');
+    assert.equal(await page.textContent('#reading .quoted'), paragraph);
+    await jump('tasks');
+    await page.click(row + ' .taskTitle');
+    await form.locator('[name=detail]').fill('记得带相机');
+    await save(taskPath, submit, 'PUT');
+    assert.ok((await api(taskPath)).content.includes('记得带相机'));
+    await page.locator('.today ' + row).dragTo(page.locator('.lane.later h2'));
+    await page.waitForSelector('.later ' + row);
+    assert.notEqual((await api(taskPath)).due_date, task.due_date);
+    await shot('board');
+    await page.click(row + ' input');
+    await page.waitForSelector('.done ' + row);
+    await action('undo').click();
+    await page.waitForSelector('.later ' + row);
+    assert.equal((await api(taskPath)).done, false);
+
+    // A newer edit in a second client must survive autosave and an explicit retry.
+    await jump('notes');
+    assert.equal(await page.inputValue('#paperTitle'), noteTitle);
+    await api(notesPath, { blog_title: noteTitle, blog_content: '另一台设备已修改' }, 'PUT');
+    await body.fill('保留我的草稿');
+    await page.waitForSelector('.note-error');
+    assert.equal(await body.inputValue(), '保留我的草稿');
+    assert.equal((await api(notesPath)).blog_content, '另一台设备已修改');
+    const copy = await save(push, () => action('save-copy').click());
+    assert.notEqual(copy.blog_id, note.blog_id);
+    assert.ok((await api('/api/blogs/' + copy.blog_id)).blog_content.startsWith('保留我的草稿'));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await jump('bookmarks');
+    const url = 'https://example.invalid/travel/' + seed;
+    await action('add-bookmark').click();
+    await form.locator('[name=url]').fill(url);
+    await form.locator('[name=title]').fill('海边游记 ' + seed);
+    await form.locator('[name=labels]').fill('出行，火车');
+    await submit();
+    await page.locator('.folders button').filter({ hasText: '火车' }).click();
+    await page.fill('#desk-bookmarks', seed);
+    const mark = page.locator('.mark').filter({ hasText: seed });
+    assert.equal(await mark.locator('a').getAttribute('href'), url);
+    await mark.locator('[data-action=star]').click();
+    await mark.locator('[data-action=star][aria-pressed=true]').waitFor();
+    await page.locator('.folders button').nth(1).click();
+    await mark.waitFor();
+    await shot('mobile-marks');
+    await mark.locator('[data-action=more]').click();
+    const clip = await save(push, () => action('clip').click());
+    assert.equal(await page.locator('.pages a.source').getAttribute('href'), url);
+    assert.ok((await api('/api/blogs/' + clip.blog_id)).blog_content.includes(url));
+    await body.fill('下个月再去一趟。');
+    await shot('mobile-note');
+    await save(push, () => action('save-note').click());
+    await page.locator('.entry').filter({ hasText: '海边游记 ' + seed }).waitFor();
+    await shot('mobile-index');
+    await jump('tasks');
+    await page.fill('#quickTitle', '手机端新任务 ' + seed);
+    const quick = await save('/api/tasks', () => page.press('#quickTitle', 'Enter'));
+    await page.waitForSelector(`[data-task="${quick.task_id}"]`);
+    await shot('mobile-board');
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    await shot('failed');
+    console.error(errors);
+    throw error;
+  } finally {
+    await browser.close();
+  }
+})().catch(e => { console.error(e); process.exitCode = 1; });

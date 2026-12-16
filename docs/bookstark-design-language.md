@@ -48,7 +48,7 @@
 |---|---|---|
 |`base`、`index`、`editor_common`、`bookmarks`、`home`|共用操作样式；书架链接和对话框、书签分页与吸顶、未归档翻页|独立编辑弹窗、批量编辑、离线错误态|
 |`notes`、`search`、`profile`|面板、筛选、键盘与 URL|全部保存动作、长译文|
-|`admin_system`、`admin_news`、`admin_assets`、`admin_dashboard`|管理页标签和子标签、新闻及日志等页码|真实远程资源、Docker、各级权限；日志分页仅核接入|
+|`admin_system`、`admin_news`、`admin_dashboard`|管理页标签和子标签、新闻及日志等页码|各级权限与日志分页|
 |`public_feed`、`tool_market`、`tool_publish_select`|广场真实翻页、市场和发布来源复用数字分页；发布来源文章/工具包使用共享标签|真实市场数据、上传和完整发布链路|
 |`images`、`labels`、`trash`、`topics`|沿用数字分页；话题详情保留独立键盘处理|局部操作组、动态标签及双语长文案|
 |`editor`、`book_setting`、`notes_public`、`share_note_reader`、`share_view`|保留内容区与阅读器专有操作|编辑工具栏、目录导航、分享权限|
@@ -69,7 +69,7 @@ go test -count=1 ./tests/ui -run 'TestNotesCodeFilterChipWiresHasCodeQuery|TestP
 
 1. 从 `/bookmarks` 用 Tab、Enter 翻到第二页，保持滚动位置缩窄窗口。搜索行应遮住滚过的文字，不透明、不重字；页面不横滚。左滑再右滑，确认操作区可打开与收起。
 2. 从 `/books?keep=1` 打开新建，空提交看输入错误，取消及 Esc 应回原按钮。切换紧凑视图，链接仍携带 `from`。只对测试书做改名，检查保存中状态和列表重建后的焦点。
-3. 从 `/notes`、`/profile?keep=1#testing` 和有权限的 `/admin/system`、`/admin/assets` 切换标签，确认焦点、选中项、可见面板和地址一致。笔记「含代码」按空格应发送 `has_code=1`；`/search` 切换类别应更新按下状态而非跳入新面板。
+3. 从 `/notes`、`/profile?keep=1#testing` 和有权限的 `/admin/system` 切换标签，确认焦点、选中项、可见面板和地址一致。笔记「含代码」按空格应发送 `has_code=1`；`/search` 切换类别应更新按下状态而非跳入新面板。
 4. 打开 `/shares?type=bookmark&keyword=设计&sort=updated&page=2`，点上一页后检查查询保留。测试工具市场时注明使用真实数据还是模拟数据。首页未归档另验等待、失败重试和主动移焦。
 5. 使用本地演示环境的 `/login` 和 `/register`，检查 Enter 可提交，空字段、邀请码（若启用）和确认密码错误均有文字且焦点落在对应输入。密码可见按钮不能触发提交。模拟慢响应时快速按两次 Enter，只允许发出一次请求；不要对外部地址实际发送注册或恢复请求。
 6. 在 `/market/publish?source=package&sort=name#testing` 用左右键和 Home/End 切换来源，确认只有当前面板显示，排序和锚点保留。无需上传或发布。

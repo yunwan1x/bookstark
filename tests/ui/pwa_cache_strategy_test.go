@@ -479,20 +479,17 @@ func TestMobileHeaderShowsAllPrimaryNavWithoutMoreMenu(t *testing.T) {
 	for _, required := range []string{
 		`header-knowledge-menu`,
 		`header-collections-menu`,
-		`header-assets-menu`,
-		`header-create-menu`,
+		`id="user-menu-trigger"`,
 		`{{call .T "nav.knowledge"}}`,
 		`{{call .T "nav.todos"}}`,
 		`{{call .T "nav.collections"}}`,
 		`{{call .T "note.tab.articles"}}`,
-		`{{call .T "nav.assets"}}`,
-		`{{call .T "nav.create"}}`,
+		`{{call .T "nav.shares"}}`,
 		`href="/notes?tab=tasks"`,
 		`href="/notes?tab=articles"`,
 		`href="/books" class="header-menu-item`,
 		`href="/bookmarks" class="header-menu-item`,
-		`href="/shares" class="header-menu-item`,
-		`href="/admin/assets" class="header-menu-item`,
+		`href="/shares" class="nav-link`,
 		`.header-lang-switcher, .header-theme-toggle { display: none !important; }`,
 	} {
 		if !strings.Contains(text, required) {
@@ -500,6 +497,8 @@ func TestMobileHeaderShowsAllPrimaryNavWithoutMoreMenu(t *testing.T) {
 		}
 	}
 	for _, forbidden := range []string{
+		`header-assets-menu`,
+		`href="/admin/assets"`,
 		`headerMoreTrigger`,
 		`headerMoreDropdown`,
 		`header-more-nav`,

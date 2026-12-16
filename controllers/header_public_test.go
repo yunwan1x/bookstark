@@ -81,10 +81,11 @@ func TestHeaderShowsAdminSubmenusOnlyToAdmins(t *testing.T) {
 					t.Errorf("missing shared menu item %s", item)
 				}
 			}
-			for _, item := range []string{`href="/labels" class="header-menu-item`, `href="/admin/assets" class="header-menu-item`} {
-				if strings.Contains(header, item) != role.admin {
-					t.Errorf("unexpected visibility for admin menu item %s", item)
-				}
+			if strings.Contains(header, `href="/labels" class="header-menu-item`) != role.admin {
+				t.Error("unexpected visibility for admin labels menu item")
+			}
+			if strings.Contains(header, "/admin/assets") {
+				t.Error("retired assets menu item is visible")
 			}
 		})
 	}

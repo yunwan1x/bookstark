@@ -25,9 +25,6 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 	if !strings.Contains(string(zh), `"nav.collections":     "整理",`) {
 		t.Fatalf("Chinese collections nav label should be 整理")
 	}
-	if !strings.Contains(string(zh), `"nav.assets":          "资产",`) {
-		t.Fatalf("Chinese assets nav label should be 资产")
-	}
 	for _, required := range []string{
 		`data-swipe-nav`,
 		`data-swipe-item="[data-nav-idx][href]"`,
@@ -36,15 +33,12 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 		`data-header-menu-trigger`,
 		`header-knowledge-menu`,
 		`header-collections-menu`,
-		`header-assets-menu`,
 		`{{call .T "nav.knowledge"}}`,
 		`{{call .T "nav.todos"}}`,
 		`{{call .T "nav.collections"}}`,
-		`{{call .T "nav.assets"}}`,
 		`data-nav-idx="0"`,
 		`data-nav-idx="1"`,
 		`data-nav-idx="2"`,
-		`data-nav-idx="3"`,
 		`href="/shares" class="nav-link`,
 		`href="/labels" class="header-menu-item`,
 	} {
@@ -64,10 +58,10 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 			t.Fatalf("content header menu should contain %q", required)
 		}
 	}
-	if strings.Contains(knowledgeMenu, `href="/books" class="header-menu-item`) || strings.Contains(knowledgeMenu, `href="/bookmarks" class="header-menu-item`) {
-		t.Fatal("content menu contains a books or bookmarks item")
+	if !strings.Contains(knowledgeMenu, `href="/books" class="header-menu-item`) || strings.Contains(knowledgeMenu, `href="/bookmarks" class="header-menu-item`) {
+		t.Fatal("content must include books and exclude bookmarks")
 	}
-	collectionsMenu := extractBetween(t, text, ` id="header-collections-menu"`, ` id="header-assets-menu"`)
+	collectionsMenu := extractBetween(t, text, ` id="header-collections-menu"`, `<a href="/shares"`)
 	for _, required := range []string{
 		`href="/topics"`,
 		`href="/labels"`,
@@ -80,27 +74,10 @@ func TestMobileHeaderNavSwipeSwitchesPagesByNavIndex(t *testing.T) {
 	if strings.Contains(collectionsMenu, `href="/shares"`) {
 		t.Fatalf("plaza should be a direct header link")
 	}
-	assetsMenu := extractBetween(t, text, ` id="header-assets-menu"`, `<a href="/shares"`)
-	for _, required := range []string{
-		`href="/books" class="header-menu-item`,
-		`href="/admin/assets"`,
-		`{{call .T "page.assets.title"}}`,
-	} {
-		if !strings.Contains(assetsMenu, required) {
-			t.Fatalf("assets header menu should contain %q", required)
+	for _, gone := range []string{"header-assets-menu", `href="/admin/assets"`, `href="/nav"`} {
+		if strings.Contains(text, gone) {
+			t.Errorf("retired navigation present: %s", gone)
 		}
-	}
-	if strings.Contains(assetsMenu, `data-notes-tab="tasks"`) {
-		t.Fatal("assets menu contains a tasks item")
-	}
-	if strings.Contains(text, `href="/nav"`) {
-		t.Fatal("header links to retired website navigation")
-	}
-	if strings.Contains(assetsMenu, `href="/labels"`) {
-		t.Fatalf("labels should live under collections, not assets")
-	}
-	if strings.Contains(assetsMenu, `href="/webdav"`) {
-		t.Fatalf("WebDAV should not appear in the assets header menu")
 	}
 	js, err := os.ReadFile("static/js/mobile-ui.js")
 	if err != nil {

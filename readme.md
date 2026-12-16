@@ -42,7 +42,7 @@
 - **AI 可以围绕你的资料工作。** 检索当前账号的文字资料、读取与总结 Markdown 正文、起草笔记和待办；确认草稿后再创建。
 - **把想用的工具接进来，也让 AI 帮你造工具。** HTML/CSS/JavaScript 承载交互页面，AI 辅助生成和修改；从 Craft 创作套件到直播、街机、WebRTC 会议室，工具与知识共用一个入口。
 - **数据与部署自己掌握。** Go 后端与 SQLite，无需单独部署数据库服务；支持 Docker，生产构建可将前端资源与模板嵌入二进制。
-- **从个人知识库延伸到开发者工作台。** 书签、文件、WebDAV 与管理员专用的 SSH、远程文件、Docker 管理，共用一个入口。
+- **管理文件与远程连接。** 用内置 WebDAV 同步文件，需要连接服务器时可单独安装 [SSH 终端工具](tools/ssh-terminal/README.md)。
 - **内容发布后，也能观察和维护。** 内置访问趋势、最近访问记录与管理员后台，把用户审核、站点配置和数据迁移集中处理。
 - **每天打开，也要看得舒服。** 六套独立主题、中文/英文、桌面与手机布局、PWA 安装，兼顾内容密度与使用体验。
 
@@ -361,7 +361,7 @@ BookStark 的 HTML 文章和文档可以承载 HTML、CSS 与 JavaScript，运�
 | 扩展自己的工具平台 | HTML 工具编辑与运行、AI 生成与修改、分享发布；可接入 Craft、直播、街机和 WebRTC 等工具 |
 | 发布自己的内容 | 公开广场、文章/速记/书籍/书签浏览、分享链接与评论 |
 | 管理文件和图片 | 图片管理、本地 WebDAV 文件服务、文件上传、浏览与管理 |
-| 管理服务器 | 管理员专用的 SSH 资产、网页终端、凭据、远程文件与 Docker 管理 |
+| 连接服务器 | 安装独立的 SSH 终端工具后，可使用终端、SFTP 文件管理和 Docker 容器管理 |
 | 打造个人门户 | 新闻资讯、电台、世界时钟、友情链接与社交二维码 |
 | 维护自己的站点 | 用户管理、统计看板、系统设置、数据导入导出与回收站 |
 
@@ -459,7 +459,6 @@ TZ=Asia/Shanghai
 DB_PATH=/data/bookstark.db
 WEBDAV_DB_PATH=/data/bookstark-webdav.db
 JWT_SECRET=$(openssl rand -hex 32)
-BOOKSTARK_ASSET_SECRET=$(openssl rand -hex 32)
 ADMIN_ACCOUNT=admin
 ADMIN_PASSWORD=$(openssl rand -hex 16)
 EOF

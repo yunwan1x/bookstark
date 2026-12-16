@@ -9,7 +9,6 @@ const cases = [
   ['/books', 'button.mobile-fab', '#bookModalOverlay.active', '.book-create-inline'],
   ['/bookmarks', '#bm-add-fab', '#bs-dialog-overlay.active', '#bm-add-btn'],
   ['/topics', '#topicFabBtn', '#topicCreateModal.open', '#topicEmptyCreateBtn'],
-  ['/admin/assets', '#assetMobileFab', '#sshModal.open', '#addSshBtn'],
 ];
 
 (async () => {

@@ -9,11 +9,17 @@
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{assetVer "/static/favicon.svg"}}">
 <link rel="stylesheet" href="/static/css/font-awesome.min.css?v={{assetVer "/static/css/font-awesome.min.css"}}">
 <link rel="stylesheet" href="/static/css/font-awesome-brands.min.css?v={{assetVer "/static/css/font-awesome-brands.min.css"}}">
+<link rel="stylesheet" href="/static/css/variables.css?v={{assetVer "/static/css/variables.css"}}">
+<link rel="stylesheet" href="/static/css/components.css?v={{assetVer "/static/css/components.css"}}">
 <link rel="stylesheet" href="/static/css/world.css?v={{assetVer "/static/css/world.css"}}">
+<link rel="stylesheet" href="/static/css/world-study.css?v={{assetVer "/static/css/world-study.css"}}">
+<link rel="stylesheet" href="/static/css/world-desk.css?v={{assetVer "/static/css/world-desk.css"}}">
+<link rel="stylesheet" href="/static/css/world-instruments.css?v={{assetVer "/static/css/world-instruments.css"}}">
 <style>:root {
     --map: url('/static/images/world-map.webp?v={{assetVer "/static/images/world-map.webp"}}');
     --items: url('/static/images/world-items.webp?v={{assetVer "/static/images/world-items.webp"}}');
     --rooms: url('/static/images/world-rooms.webp?v={{assetVer "/static/images/world-rooms.webp"}}');
+    --study: url('/static/images/world-study.webp?v={{assetVer "/static/images/world-study.webp"}}');
     --attic: url('/static/images/world-attic.webp?v={{assetVer "/static/images/world-attic.webp"}}');
     --builtins: url('/static/images/world-builtins.webp?v={{assetVer "/static/images/world-builtins.webp"}}');
 }</style>
@@ -21,12 +27,24 @@
     "/static/js/world-ui.js":"/static/js/world-ui.js?v={{assetVer "/static/js/world-ui.js"}}",
     "/static/js/world-stations.js":"/static/js/world-stations.js?v={{assetVer "/static/js/world-stations.js"}}",
     "/static/js/world-workshop.js":"/static/js/world-workshop.js?v={{assetVer "/static/js/world-workshop.js"}}",
+    "/static/js/world-market.js":"/static/js/world-market.js?v={{assetVer "/static/js/world-market.js"}}",
+    "/static/js/world-instruments.js":"/static/js/world-instruments.js?v={{assetVer "/static/js/world-instruments.js"}}",
+    "/static/js/world-study.js":"/static/js/world-study.js?v={{assetVer "/static/js/world-study.js"}}",
+    "/static/js/world-desk.js":"/static/js/world-desk.js?v={{assetVer "/static/js/world-desk.js"}}",
+    "/static/js/world-desk-art.js":"/static/js/world-desk-art.js?v={{assetVer "/static/js/world-desk-art.js"}}",
+    "/static/js/world-desk-notes.js":"/static/js/world-desk-notes.js?v={{assetVer "/static/js/world-desk-notes.js"}}",
+    "/static/js/world-desk-tasks.js":"/static/js/world-desk-tasks.js?v={{assetVer "/static/js/world-desk-tasks.js"}}",
+    "/static/js/world-desk-reader.js":"/static/js/world-desk-reader.js?v={{assetVer "/static/js/world-desk-reader.js"}}",
+    "/static/js/world-desk-ui.js":"/static/js/world-desk-ui.js?v={{assetVer "/static/js/world-desk-ui.js"}}",
     "/static/js/world-models.js":"/static/js/world-models.js?v={{assetVer "/static/js/world-models.js"}}"
 }}</script>
 </head>
 <body data-member="{{.MemberID}}" data-place="" data-scene="/static/js/world-scene.js?v={{assetVer "/static/js/world-scene.js"}}">
 <main id="village" aria-label="{{call .T "world.title"}}">
   <canvas id="landscape" aria-hidden="true"></canvas>
+  <div id="instruments" data-hls-src="/static/tv-preview/hls.min.js?v={{assetVer "/static/tv-preview/hls.min.js"}}">
+    <div id="extraPlaces" hidden></div>
+  </div>
   <div id="markers"></div>
   <p id="sceneStatus" class="glass" role="status">{{call .T "world.loading"}}</p>
   <div id="camera"></div>
@@ -37,6 +55,11 @@
   </section>
 </main>
 <section id="workshop" hidden aria-label="{{call .T "market.tools"}}"></section>
+<section id="study" hidden aria-label="{{call .T "world.study"}}">
+  <div id="studyHome"><h1>{{call .T "world.study"}}</h1><div id="studyItems"></div></div>
+  <nav id="studyTabs" aria-label="{{call .T "world.study"}}" hidden></nav>
+  <div id="desk" hidden></div>
+</section>
 <header id="bar">
   <div class="brand glass"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>BookStark</span><strong id="placeName"></strong></div>
   <div id="searchBox">
@@ -47,6 +70,7 @@
     </form>
     <div id="hits" hidden></div>
   </div>
+  <div id="deskControls" hidden></div>
   <a id="exit" class="glass" href="/home">{{call .T "world.exit"}}</a>
   <button id="back" class="glass" type="button" hidden><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{{call .T "world.back"}} <kbd>Esc</kbd></button>
 </header>
@@ -54,6 +78,10 @@
 <div id="notice" role="status" hidden></div>
 <noscript>{{call .T "home.noscript"}} <a href="/home">{{call .T "world.exit"}}</a></noscript>
 <script src="/static/js/utils.js?v={{assetVer "/static/js/utils.js"}}"></script>
+{{if .AIEnabled}}{{template "assistant-widget" .}}{{else}}
+<dialog id="aiDisabled"><form method="dialog"><button class="round" aria-label="{{call .T "common.close"}}">×</button><h2>{{call .T "home.assistant.title"}}</h2><p>{{call .T "world.ai_disabled"}}</p></form></dialog>
+<script defer src="/static/js/marked.min.js?v={{assetVer "/static/js/marked.min.js"}}"></script>
+{{end}}
 <script src="/static/js/native-compat.js?v={{assetVer "/static/js/native-compat.js"}}"></script>
 <script src="/static/js/tool-appearance.js?v={{assetVer "/static/js/tool-appearance.js"}}"></script>
 <script type="module" src="/static/js/world.js?v={{assetVer "/static/js/world.js"}}"></script>

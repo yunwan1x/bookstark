@@ -1,0 +1,134 @@
+/* Visible controls share the position and dimensions of their 3D mount. */
+#instruments {
+    --oak:#542c10;
+    --lamp:#fff3be;
+    --brass:#ffcc69;
+    --bezel:#a36424;
+    --aqua:#56eee5;
+    --radio-key:#ffefce;
+    --radio-light:#ffeda0;
+    position:absolute; inset:0; pointer-events:none;
+}
+#instruments .instrument {
+    position:absolute; left:0; top:0; pointer-events:auto;
+    container-type:size; display:grid; font-variant-numeric:tabular-nums;
+}
+#instruments .instrument button { min-width:0; min-height:0; }
+#instruments .instrument:focus-visible,#instruments .instrument button:focus-visible {
+    outline-color:var(--aqua); outline-offset:1px; z-index:1;
+}
+#instruments .dial,#instruments .fountain {
+    border-radius:6%; background:linear-gradient(145deg,#593413,#281806 70%);
+    color:var(--lamp); box-shadow:inset 0 0 3px #1b0802,0 0 0 1px var(--brass);
+    text-shadow:0 0 4px #ffa11eef;
+}
+#instruments .dial {
+    padding:0; text-align:center; grid-template-rows:45% 55%;
+    align-items:center; line-height:1.08; font-weight:750;
+}
+#instruments .dial span { font-size:min(18.5cqw,35cqh); align-self:end; white-space:nowrap; }
+#instruments .dial i { color:var(--brass); margin-inline-end:.34em; font-size:.85em; }
+#instruments .dial time { font-size:min(27cqw,47cqh); }
+#instruments .dial:lang(en) span { font-size:min(15.8cqw,32cqh); }
+#instruments .fountain { grid-template-columns:78% 22%; line-height:1.12; }
+#instruments .counts {
+    display:grid; align-items:center; grid-template-columns:1fr 1fr;
+    grid-template-rows:46% 54%; text-shadow:inherit; font-weight:700;
+    white-space:nowrap; line-height:1;
+}
+#instruments .counts span { font-size:min(8.6cqw,28cqh); align-self:end; padding-bottom:1cqw; }
+#instruments .counts b { font-size:min(11.3cqw,33cqh); font-weight:750; }
+#instruments .counts:lang(en) span { font-size:min(7.6cqw,25cqh); }
+#instruments .counts :nth-child(even) { border-left:1px solid #fbc47473; }
+#instruments .counter-switch {
+    display:flex; flex-direction:column; justify-content:center; align-items:center;
+    background:linear-gradient(#ffd889,#e89931); margin:14% 9% 14% 0; border-radius:12%;
+    font-size:min(7.8cqw,24cqh); font-weight:800; color:var(--oak);
+    line-height:1.12; box-shadow:inset 0 1px #fff9,0 1px 1px #1b0802;
+}
+#instruments .counter-switch::after {
+    content:''; display:block; border-radius:20%; background:#6d3f1f; margin-top:.3em;
+    width:1.15em; height:.43em; box-shadow:0 1px 0 #ffe291;
+}
+#instruments .counter-switch:lang(en) { font-size:min(6.4cqw,21cqh); }
+#instruments .radio-van { grid-template-rows:50% 46%; gap:4%; }
+#instruments .tuner {
+    background:linear-gradient(155deg,#375334,#102721); color:var(--radio-light);
+    display:grid; grid-template-columns:21% auto; grid-template-rows:52% 48%;
+    align-items:center; line-height:1; font-weight:730; white-space:nowrap;
+    text-shadow:0 0 4px #ffdc614f; box-shadow:inset 0 1px 2px #161306bd,0 0 0 1px #e0b069;
+    border-radius:5% / 14%; padding:0 6% 0 1%;
+}
+#instruments .tuner i { grid-row:span 2; font-size:min(13cqw,27cqh); color:var(--brass); }
+#instruments .tuner strong { font-size:min(11.5cqw,22cqh); align-self:end; }
+#instruments .tuner span { font-size:min(10.4cqw,20cqh); }
+#instruments .playing .tuner i { color:var(--aqua); text-shadow:0 0 .45em var(--aqua); }
+#instruments .radio-keys {
+    display:grid; grid-template-columns:1fr 1.28fr 1fr 1.04fr; gap:3%;
+    font-size:min(13cqw,26cqh); color:var(--oak);
+}
+#instruments .radio-keys button {
+    display:grid; place-items:center; border-radius:12%;
+    background:linear-gradient(var(--radio-key),#eeae63); box-shadow:inset 0 1px 2px #ffffffe0,0 2px var(--bezel),0 3px #371e0a;
+}
+#instruments .radio-keys .radio-play {
+    background:linear-gradient(#1addbb,#087968); color:white;
+    text-shadow:0 1px 2px #04433d; box-shadow:inset 0 1px 2px #96fff1,0 2px #04463d,0 3px #1b190e;
+}
+#instruments .radio-keys .knob {
+    position:relative; width:100%; height:100%; font-size:80%; border-radius:50%; touch-action:none;
+    background:radial-gradient(circle,#ffe490,#ecab41 51%,#b57619 57%,#ffdb87 71%,#6c3a12);
+}
+#instruments .knob::before {
+    content:''; position:absolute; inset:0 46% 77%; background:var(--oak);
+    transform:rotate(var(--turn)); transform-origin:50% 217%;
+}
+#instruments .radio-keys button:active { translate:0 2px; }
+@media (pointer:coarse) {
+    #instruments .radio-van .radio-keys button,#instruments .counter-switch { position:relative; }
+    #instruments .radio-van .radio-keys button::after {
+        content:''; position:absolute; inset:0 -4% -8px;
+    }
+    #instruments .counter-switch::before {
+        content:''; position:absolute; inset:-7px -9px -7px -2px;
+    }
+}
+#instruments .instrument :is(.counts,.counter-switch,.tuner,.radio-keys button):hover,
+#instruments .dial:hover { filter:brightness(1.22); }
+#instruments .instrument-panel {
+    pointer-events:auto; width:min(92vw,400px); padding:20px;
+    background:linear-gradient(145deg,#fff7df,#ffe6b7); border:3px solid var(--bezel);
+}
+#instruments .instrument-panel h2 { line-height:42px; margin-bottom:12px; }
+#instruments .instrument-panel .radio-keys { grid-template-columns:1fr 1.3fr 1fr; font-size:20px; }
+#instruments .instrument-panel .radio-keys button { height:44px; border-radius:8px; }
+#instruments .station-selection { display:grid; gap:6px; }
+#instruments .station-selection button { justify-content:space-between; min-height:42px; }
+#instruments .station-selection button[aria-pressed=true] { background:#13564c; color:var(--lamp); }
+#instruments .van-volume,#instruments .clock-row {
+    display:flex; align-items:center; gap:8px; font-size:14px; padding:12px 0;
+}
+#instruments .van-volume { white-space:nowrap; margin-top:8px; }
+#instruments .van-volume input { flex:1; min-width:0; min-height:40px; padding:0; accent-color:#13604b; }
+#instruments .van-volume b { min-width:3.2em; text-align:end; }
+#instruments .instrument-panel .hit { width:100%; padding:12px 0 0; }
+#instruments .clock-row { border-top:1px solid #b277464f; }
+#instruments .clock-row strong { margin-inline-start:auto; font-size:21px; font-variant-numeric:tabular-nums; }
+#instruments .daily-visits { width:100%; margin-bottom:16px; border-collapse:collapse; }
+#instruments .daily-visits :is(th,td) { text-align:right; padding:6px 0; border-bottom:1px solid #b277464f; }
+#instruments .daily-visits th:first-child { text-align:left; }
+#instruments .visit-trend { display:grid; gap:6px; padding:0; }
+#instruments .visit-trend li { display:grid; grid-template-columns:3.5em 1fr auto; gap:10px; align-items:center; font-size:14px; }
+#instruments .visit-trend i { display:block; height:10px; background:#13564c; transform-origin:left; transform:scaleX(var(--height)); border-radius:3px; }
+#instruments.simple {
+    pointer-events:auto; overscroll-behavior:contain;
+    top:calc(var(--top) + 70px); inset-inline:var(--left) var(--right); bottom:auto;
+    display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px 6px;
+    margin-inline:auto; width:min(90vw,464px); max-height:42dvh; overflow:auto; padding:5px;
+}
+#instruments.simple .instrument {
+    position:relative; width:100% !important; height:auto !important; transform:none !important;
+    grid-column:span 2; aspect-ratio:1.8;
+}
+#instruments.simple :is(.radio-van,.fountain) { grid-column:span 3; aspect-ratio:2; }
+#instruments.simple .fountain { aspect-ratio:2.5; align-self:center; }

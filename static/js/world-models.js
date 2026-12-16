@@ -1,5 +1,7 @@
 import * as T from '../vendor/three/0.185.1/three.module.min.js';
 
+import {buildMarket} from './world-market.js';
+
 // Local coordinates: +Z faces the visitor. The Y argument of a block is its base.
 // Keep the landmarks separate for picking; batch the scenery instead of making
 // thousands of independently animated/drawable scene nodes.
@@ -29,7 +31,26 @@ export function buildVillage(scene) {
     gradient.addColorStop(1,'#ff711800');
     ctx.fillStyle = gradient;
     ctx.fillRect(0,0,96,96);
-    const glow = new T.SpriteMaterial({map:new T.CanvasTexture(light), depthWrite:false, opacity:.61, transparent:true, blending:T.AdditiveBlending});
+    const glow = new T.SpriteMaterial({map:new T.CanvasTexture(light), depthWrite:false, opacity:.88, transparent:true, blending:T.AdditiveBlending});
+    const aqua = glow.clone();
+    aqua.color.setHex(0x49ffff);
+    const pool = new T.MeshBasicMaterial({map:glow.map,depthWrite:false,opacity:.34,transparent:true,blending:T.AdditiveBlending});
+    const bluePool = pool.clone();
+    bluePool.color.setHex(0x13ffff);
+    const plane = new T.PlaneGeometry(1,1);
+    function halo(b,x,y,z,s,cool=false) {
+        const sparkle = new T.Sprite(cool?aqua:glow);
+        sparkle.position.set(x,y,z);
+        sparkle.scale.setScalar(s);
+        b.group.add(sparkle);
+    }
+    function lightPool(b,x,z,s,cool=false) {
+        const glow = new T.Mesh(plane,cool?bluePool:pool);
+        glow.rotation.x=-Math.PI/2;
+        glow.position.set(x,.086,z);
+        glow.scale.setScalar(s);
+        b.group.add(glow);
+    }
     const landmarks = new Map();
     const batches = [];
     function model(x = 0, y = 0, z = 0, yaw = 0) {
@@ -39,8 +60,8 @@ export function buildVillage(scene) {
         group.rotation.y = yaw;
         const parts = [];
         batches.push({group, parts});
-        function block(x, y, z, w, h, d, color, roll = 0) {
-            parts.push({x, y, z, w, h, d, color, roll});
+        function block(x, y, z, w, h, d, color, roll = 0, tilt = 0) {
+            parts.push({x, y, z, w, h, d, color, roll, tilt});
         }
         block.group = group;
         return block;
@@ -65,22 +86,17 @@ export function buildVillage(scene) {
     // Far hills, a river with a footbridge, then the flat, walkable village square.
     for (let i = 0; i < 54; i++) {
         const a = i * Math.PI / 27, radius = 42 + random() * 15;
-        const height = 5 + Math.floor(random() * 8);
+        const height = 3 + Math.floor(random() * 5);
         const base = pick([0x578c83, 0x477981, 0x64899b]);
         for (let n = 0; n < height; n += 2) {
             const w = 2 + height - n;
             sky(Math.cos(a) * radius, n - 3, Math.sin(a) * radius, w, 2, w, base);
         }
         if (i % 3 === 0) {
-            const x = Math.cos(a) * 37, z = Math.sin(a) * 37, y = 9.8 + random() * 2.5;
-            sky(x, y, z, 6, .6, 3, white);
-            sky(x + .6, y + .58, z - .4, 3, .8, 2, white);
+            const x = Math.cos(a) * 37, z = Math.sin(a) * 37, y = 5.8 + random() * 2.5;
+            sky(x, y, z, 6, .6, 3, 0x4e6db0);
+            sky(x + .6, y + .58, z - .4, 3, .8, 2, 0x3454a3);
         }
-    }
-    for (let n=0; n<14; n++) {
-        sky(.5+n*.16, n-2, -38, (14-n)*1.28, 1, (14-n)*1.08, n>=10?0xf2fcff:0x4885a4);
-        if (n<10) sky(11.3-n*.29, n-2, -34, (10-n)*1.45, 1, 12-n, n>=8?0xe9f8ff:0x577c90);
-        if (n<11) sky(-8.7-n*.27,n-2,-34,(12-n)*1.7,1,12-n,n>=9?0xe7f3fa:0x518099);
     }
     function tree(x, y, z, scale, pine) {
         const leaf = pick([0x539436, 0x629e32, 0x85b635, 0x429044]);
@@ -99,13 +115,13 @@ export function buildVillage(scene) {
         }
     }
     land(0, -4, 0, 110, .5, 110, 0x82a845);
-    land(0, -1.25, 0, 26, 1.21, 22, 0x74ac3a);
+    land(0, -1.25, 1, 26, 1.21, 24, 0x74ac3a);
     land(0, -1.2, -14, 66, .72, 6, 0x42bfc7);
     for (let i = 0; i < 120; i++) land(random() * 48 - 24, -.48, -16.8 + random() * 5.6, .25 + random() * 1.6, .012, .1, pick([0x64dae0, 0xa4eff3, 0x32aabd]));
     for (let x = -32; x <= 32; x += 2) for (let z = -32; z <= 32; z += 2) {
         if ((Math.abs(x) <= 12 && Math.abs(z) <= 10) || (Math.abs(z)>10 && Math.abs(z)<18)) continue;
         const radius = Math.max(Math.abs(x) - 13, Math.abs(z) - 17);
-        const y = Math.floor(Math.max(0, (radius - 2 + Math.sin(x * .4) * 2 + Math.sin(z * .45) * 2) * .49)) * .65;
+        const y = Math.floor(Math.max(0, (radius - 2 + Math.sin(x * .4) * 2 + Math.sin(z * .45) * 2) * .41)) * .53;
         land(x, -2, z, 2, y + 1.67, 2, pick([0x866445, 0xa27b53, 0x79694d]));
         land(x, y - .33, z, 2, .33, 2, pick(grass));
         if (random() < .23 && (Math.abs(z)>17 || Math.hypot(x,z)>25) && (z>0 || Math.abs(x)>3)) {
@@ -119,14 +135,14 @@ export function buildVillage(scene) {
     }
 
     // The south bank is in view on tall displays.
-    land(0,-1.2,14,66,.74,6,0x3fb1bf);
-    for (let i=0;i<95;i++) land(random()*33-16,-.46,11+random()*6,.24+random()*1.48,.014,.105,0x90e5e7);
-    for (let n=0; n<16; n++) land(.3,-.27,11.17+n*.38,3,.44,.36,pick([oak,honey]));
+    land(0,-1.2,15,66,.74,6,0x3fb1bf);
+    for (let i=0;i<95;i++) land(random()*33-16,-.46,13+random()*4,.24+random()*1.48,.014,.105,0x90e5e7);
+    for (let n=0; n<16; n++) land(.3,-.27,13.12+n*.26,3,.44,.36,pick([oak,honey]));
     for (const x of [-1.11,1.71]) {
-        for (let i=0; i<5; i++) land(x,-.7,11.15+i*1.45,.28,1.66,.28,walnut);
-        land(x,.76,14,.17,.15,6.4,honey);
+        for (let i=0; i<5; i++) land(x,-.7,13.14+i*.85,.28,1.66,.28,walnut);
+        land(x,.76,15,.17,.15,4.4,honey);
     }
-    const road = (x, z) => Math.abs(x - .25) < 1.36 ||
+    const road = (x, z) => (z>=-4.3 && z<11.93 && Math.abs(x)<8.9) || Math.abs(x - .25) < 1.36 ||
         (Math.abs(z - 2.4) < 1.12 && Math.abs(x) < 9.2) ||
         (Math.abs(z - 5.25) < 1.2 && x > -13 && x < 6) ||
         (Math.abs(x - z * .63) < 1.35 && z > 1) ||
@@ -134,10 +150,10 @@ export function buildVillage(scene) {
         (Math.abs(z + 4) < 1.13 && x > -5 && x < 1) ||
         (Math.abs(x + z - 3.6) < 1.65 && x > 0 && x < 5 && z > -3) ||
         (Math.abs(z - 3.4) < 1.1 && x > 3.2);
-    for (let x = -12.5; x < 13; x++) for (let z = -10.5; z < 11; z++) {
+    for (let x = -12.5; x < 13; x++) for (let z = -10.5; z < 13; z++) {
         land(x, -.055, z, 1, .055, 1, pick(grass));
         for (const dx of [-.25, .25]) for (const dz of [-.25, .25]) {
-            if (road(x + dx, z + dz)) land(x + dx, 0, z + dz, .492, .045 + random() * .025, .492, pick([0xd5b18a, 0xe0c097, 0xc2aa94, 0xe1c29f, 0xc6b19c]));
+            if (road(x + dx, z + dz)) land(x + dx, 0, z + dz, .492, .045 + random() * .025, .492, pick([0xaf9686, 0xb79c8a, 0x907d78, 0xcdab91, 0x988788]));
         }
         if (road(x, z) || (z<-6 && x<-2 && x>-7) || (x>5.6 && x<11 && Math.abs(z)<2.5)) continue;
         const kind = random();
@@ -164,19 +180,17 @@ export function buildVillage(scene) {
         }
         for (const y of [.23, .63]) details(x + .7 * n, y, z, 1.4 * n, .14, .13, oak);
     }
-    fence(-11.8, 3.74, 4); fence(-10, 7.2, 5); fence(6.8, 5.65, 4); fence(2.3, -8, 7); fence(-10, -5, 3);
+    fence(-11.8, 12.54, 7); fence(2,12.54,7); fence(2.3, -8, 7); fence(-10, -5, 3);
     function lamp(b, x, y, z, s = 1) {
         b(x, y, z, .43*s, .09*s, .43*s, brass);
         b(x, y+.08*s, z, .34*s, .43*s, .34*s, 0xffd649);
-        b(x, y+.14*s, z, .24*s, .32*s, .36*s, 0xfffdcc);
+        b(x, y+.14*s, z, .24*s, .32*s, .36*s, 0xfff69b);
         b(x, y+.5*s, z, .47*s, .11*s, .47*s, bark);
         b(x, y+.61*s, z, .23*s, .09*s, .23*s, gold);
-        const halo = new T.Sprite(glow);
-        halo.position.set(x,y+.3*s,z+.24*s);
-        halo.scale.setScalar(s*1.34);
-        b.group.add(halo);
+        halo(b,x,y+.3*s,z+.24*s,s*1.82);
+        lightPool(b,x,z,s*3.5);
     }
-    for (const [x,z] of [[2,-8.1], [-1.55,-4], [5.69,4.55], [-6.3,3.8], [5.65,7.4], [-3.95,7.4], [10,-4.8], [-1.1,10.81], [1.7,10.81]]) {
+    for (const [x,z] of [[2,-8.1], [-1.55,-4], [8.7,3.95], [-8.8,3.88], [8.55,9.86], [-8.55,9.86], [10,-4.8], [-1.1,12.81], [1.7,12.81]]) {
         details(x, 0, z, .54, .3, .54, stones[0]);
         details(x, .3, z, .24, 1.48, .24, bark);
         details(x, 1.64, z, .48, .15, .48, honey);
@@ -186,9 +200,9 @@ export function buildVillage(scene) {
         b(x, y, z, 1, .7, .88, 0x56882b);
         for (let n=0; n<7; n++) b(x + random() * .9 - .45, y + .27 + random() * .37, z + random() * .63 - .3, .46, .38, .52, pick([0x84aa20, 0x4a942e, 0x699d2a]));
     }
-    for (const [x,z] of [[-6,6.9],[-8,6.7],[7,6.2],[8,6.2],[6,-4.7],[7,-4.8],[4,-7],[-7,-5],[-2,-8.5],[10,5],[-11,3.2],[-3.5,7.7]]) bush(details,x,0,z);
+    for (const [x,z] of [[-9,6.9],[-10,6.7],[9,6.2],[9.8,6.2],[6,-4.7],[7,-4.8],[4,-7],[-7,-5],[-2,-8.5],[10,5],[-11,3.2],[-3.5,12]]) bush(details,x,0,z);
 
-    for (const [cx,cz] of [[-6,7.2],[-2.3,7],[2.5,6.7],[-6,2],[5.1,-2],[1.85,-3],[6.1,4.93],[6.83,5.17],[-4.8,4.2],[-2.07,2.69],[-1.34,3.91],[4.8,9.1]]) {
+    for (const [cx,cz] of [[-9,7.2],[-2.3,12.4],[2.5,12.44],[-6,1],[5.1,-2],[1.85,-3],[8.7,4.93],[1.83,1.17],[-4.8,3.8],[-2.07,2.69],[-1.34,3.91],[4.8,9.1]]) {
         for(let i=0;i<12;i++) {
             const x = cx + random()*1.35-.7, z = cz + random()*.9-.45;
             const y = .2+random()*.22;
@@ -199,7 +213,7 @@ export function buildVillage(scene) {
         }
     }
 
-    for (const [x,z,s] of [[-6,-19,.96],[3.8,-18,.87],[1.85,-20,.69],[-2.5,-18,.7],[-3.9,-22,1],[1.6,-26,1.13],[8,-24,1.36],[5,-27,1.14],[8.25,9,.72],[-8.12,9.45,.62]]) {
+    for (const [x,z,s] of [[-8,-16,1.07],[-2,-22,1.25],[.81,-17,.92],[-12,-19,1.46],[-13,-13,1.24],[12,-19,1.32],[-6,-19,.96],[3.8,-18,.87],[1.85,-20,.69],[-2.5,-18,.7],[-3.9,-22,1],[1.6,-26,1.13],[8,-24,1.36],[5,-27,1.14],[10.25,10.5,.72],[-10.82,11.45,.62]]) {
         tree(x,0,z,s,true);
     }
     function gable(b, y, width, depth, colors) {
@@ -216,6 +230,11 @@ export function buildVillage(scene) {
             }
         }
         b(0, y + steps*.225, 0, .54, .22, depth+.4, colors[0]);
+        // Light escaping below the eave warms the window-facing beams.
+        for (const side of [-1,1]) {
+            b(width*.345*side,y-.056,depth/2-.25,width*.172,.058,.07,0xffd649);
+            halo(b,width*.345*side,y-.08,depth/2-.18,1.62);
+        }
     }
     function shelf(b, x, y, z) {
         b(x, y, z, 1.38, 1.52, .2, 0x462c23);
@@ -253,8 +272,8 @@ export function buildVillage(scene) {
         lib(x,.14,2.12,.38,.55,.44,stones[1]);
     }
     for (const x of [-1.75,0,1.75]) {
-        shelf(lib,x,2.98,2.08);
-        lib.faces.push([x,3.04,2.39,1.46,.46]);
+        if (x) shelf(lib,x,2.98,2.08);
+        if (x) lib.faces.push([x,3.04,2.39,1.46,.46]);
         if (x) shelf(lib,x,.95,2.08);
     }
     for (const y of [1,3]) {
@@ -316,57 +335,18 @@ export function buildVillage(scene) {
         board(i,y,.24,.78,1.12,.04,i===0?0xffd372:paper,i*.09);
         board(i,y+.99,.31,.13,.12,.1,i===-1?mint:red);
         board.faces.push([i,y+.52,.303,.755,1.02,i*.09]);
-        for(let j=0;j<3;j++) board(i-.04,y+.28+j*.18,.27,j===0?.32:.49,.047,.022,walnut);
+        if(i===0) {
+            board(i-.1,y+.26,.3,.12,.31,.057,teal,.71);
+            board(i+.095,y+.25,.305,.126,.53,.065,teal,-.6);
+        } else {
+            for(const s of [-1,1]) {
+                board(i+.2*s,y+.33,.307,.048,.41,.044,walnut);
+                board(i,y+.51+.19*s,.309,.43,.042,.045,walnut);
+            }
+        }
     }
     lamp(board,-1.81,1.72,.22);
     bush(board,1.75,0,.1);
-
-    const desk = station('notes',-4.26,1.47,.25,2.18,3.43,1.85);
-    for (const x of [-1.3,1.3]) for(const z of [-.55,.55]) desk(x,.05,z,.21,.94,.21,walnut);
-    desk(0,.65,0,2.97,.22,1.44,bark);
-    for (let n=-2;n<=2;n++) desk(0,.9,n*.34,3.32,.17,.33,pick([oak,honey]));
-    desk(.03,1.07,-.43,1.18,.91,.14,ink);
-    desk(.03,1.17,-.35,1.02,.73,.05,0x5cc8f2);
-    desk.faces.push([.03,1.535,-.29,1.01,.71]);
-    for (let j=0;j<4;j++) desk(-.03,1.27+j*.15,-.32,j%2?.52:.8,.045,.02,white);
-    desk(.02,1.07,-.03,1.16,.055,.55,ink);
-    for(let n=0;n<3;n++) desk(-1.05,1.07+n*.16,-.23,.68,.15,.56,books[n]);
-    lamp(desk,1.19,1.07,-.31,1.18);
-    desk(-.35,1.08,.53,1.09,.055,.62,red);
-    for(const s of [-1,1]) desk(-.35+s*.26,1.13,.52,.49,.075,.55,paper);
-    desk(.67,1.075,.4,.24,.31,.25,white);
-    desk(.67,1.38,.4,.19,.02,.19,bark);
-    desk(.84,1.18,.4,.13,.115,.08,paper);
-    desk(-.21,0,1.26,.61,.53,.48,bark);
-    desk(-.21,.53,1.26,.84,.12,.72,honey);
-    chest(desk,1.88,.02,.15,.57);
-
-    const sign = station('bookmarks',-.82,3.84,-.19,3.91,2.43,.67);
-    sign(0,0,0,.78,.27,.66,stones[0]);
-    sign(0,.27,0,.53,.22,.49,stones[1]);
-    sign(0,.47,0,.27,2.61,.28,walnut);
-    for (let i=0;i<3;i++) {
-        const dir = i%2?-1:1, y = .77+i*.72;
-        sign(.14*dir,y,.17,1.91,.54,.17,i===1?oak:honey);
-        sign(1.07*dir,y+.08,.17,.38,.38,.16,i===1?oak:honey,Math.PI/4);
-        sign(0,y+.21,.28,.091,.091,.06,bark);
-        sign.faces.unshift([.14*dir,y+.27,.312,1.86,.49]);
-        for(let j=0;j<3;j++) sign(dir*(.37+j*.16),y+.15,.27,.11,.16+j*.06,.05,i===1?paper:teal);
-    }
-    sign(0,2.77,0,.44,.15,.47,gold);
-    sign(-.61,2.84,0,.99,.11,.15,bark);
-    sign(-1.04,2.45,0,.09,.49,.09,ink);
-    lamp(sign,-1.04,1.91,.02,.84);
-    // Scarf, wings, beak and satchel on the village messenger.
-    sign(0,3,0,.54,.42,.49,white);
-    sign(.12,3.37,.02,.44,.44,.44,white);
-    sign(.11,3.33,.02,.55,.115,.55,mint);
-    sign(-.31,3.27,0,.41,.12,.27,teal,.32);
-    sign(.216,3.62,.25,.08,.089,.03,ink);
-    sign(.37,3.47,.21,.2,.12,.2,gold);
-    sign(-.12,3.09,.27,.31,.21,.1,0xd9e1e9);
-    sign(-.32,3.1,-.06,.24,.13,.31,white,-.28);
-    for(const x of [-.12,.12]) sign(x,2.92,.07,.097,.11,.21,gold);
 
     const shop = station('tools',8.25,.31,-.44,5.54,5.4,3.96);
     shop(0,.03,0,5.54,.4,4.28,stones[0]);
@@ -431,22 +411,55 @@ export function buildVillage(scene) {
     person(0,.78,-.29,.55,.19,.29,0x268779);
     person(0,.71,-.44,.1,.14,.05,gold);
 
+    const market = buildMarket({model,station,landmarks,halo,lightPool,person:person.group});
+    // Small luminous insects are drawn as a single point cloud.
+    const flecks = [];
+    for (let n=0;n<226;n++) {
+        const a=random()*Math.PI*2,r=10+random()*13;
+        flecks.push(Math.cos(a)*r,.39+random()*6,Math.sin(a)*r);
+    }
+    const points = new T.BufferGeometry();
+    points.setAttribute('position',new T.Float32BufferAttribute(flecks,3));
+    scene.add(new T.Points(points,new T.PointsMaterial({map:glow.map,size:.46,color:0xffffad,
+        blending:T.AdditiveBlending,transparent:true,depthWrite:false})));
     const temp = new T.Object3D(), tint = new T.Color();
     for (const {group, parts} of batches) {
         const material = new T.MeshLambertMaterial({map: grain});
         const mesh = new T.InstancedMesh(geometry, material, parts.length);
         mesh.castShadow = group !== sky.group && group !== person.group;
         mesh.receiveShadow = group !== sky.group;
-        parts.forEach(({x,y,z,w,h,d,color,roll}, index) => {
+        parts.forEach(({x,y,z,w,h,d,color,roll,tilt}, index) => {
             temp.position.set(x,y+h/2,z);
             temp.scale.set(w,h,d);
-            temp.rotation.z = roll;
+            temp.rotation.set(tilt,0,roll);
             temp.updateMatrix();
             mesh.setMatrixAt(index, temp.matrix);
-            mesh.setColorAt(index, tint.setHex(color));
+            tint.setHex(color);
+            // Local pools of light are baked into the instanced geometry once.
+            // Avoid dozens of costly point lights on the mobile renderer.
+            if ([0xfff69b,0xffd649,0x17bfce,0x69ece7,0xe0fffa,0xaffffa,0xa4fffa].includes(color)) {
+                tint.multiplyScalar(color===0x17bfce?1.8:4.7);
+            } else if(group===land.group || group===details.group) {
+                if(Math.abs(x)<12 && Math.abs(z)<11 && y<.26) {
+                    const warm = Math.max(0,1-Math.min(Math.hypot(x+6,z-4), Math.hypot(x-3,z-3),
+                        Math.hypot(x-8,z-3), Math.hypot(x+3,z+5),Math.hypot(x+4,z-8))/3.9);
+                    tint.r*=.65+warm*2.1;
+                    tint.g*=.73+warm*.82;
+                    tint.b*=1.31;
+                    if(x>2 && x<8 && z>4) {
+                        const aqua = Math.max(0,1-Math.abs(x-5.4)/3) * Math.max(0,1-Math.abs(z-7)/3.4);
+                        tint.g+=aqua*.26;
+                        tint.b+=aqua*.46;
+                    }
+                }
+            } else {
+                tint.r*=1.26;
+                tint.g*=1.15;
+            }
+            mesh.setColorAt(index,tint);
         });
         group.add(mesh);
         mesh.name = 'blocks';
     }
-    return {landmarks, person: person.group};
+    return {landmarks, person:person.group, market};
 }

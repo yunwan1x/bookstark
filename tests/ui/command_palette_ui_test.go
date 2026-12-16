@@ -30,7 +30,6 @@ func TestCommandPaletteHasCoreActionsAndSearchMappings(t *testing.T) {
 		"command('新建书签'",
 		"command('图片管理'",
 		"command('标签'",
-		"command('主机'",
 		"command('系统设置'",
 		"command('访问统计'",
 		"(data.tasks || []).forEach",
@@ -50,6 +49,9 @@ func TestCommandPaletteHasCoreActionsAndSearchMappings(t *testing.T) {
 		if !strings.Contains(text, required) {
 			t.Fatalf("command palette missing %q", required)
 		}
+	}
+	if strings.Contains(text, "/admin/assets") {
+		t.Fatal("command palette still links to retired assets page")
 	}
 	hover := strings.SplitN(strings.SplitN(text, "overlay.addEventListener('mouseover'", 2)[1], "input.addEventListener", 2)[0]
 	if strings.Contains(hover, "renderItems(") || strings.Contains(hover, "renderLocal(") {

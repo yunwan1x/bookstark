@@ -108,7 +108,7 @@ func HomeSummary(c *gin.Context) {
 		last = last.AddDate(0, 0, (7-int(last.Weekday()))%7)
 		activityStart, activityEnd = first.Format("2006-01-02"), last.Format("2006-01-02")
 	}
-	sections, err := models.ListHomeSections(middleware.GetMemberID(c), isAdmin(c), order, models.HomeFilter{Start: start, End: end, Month: month, Limit: limit, Location: time.Local, ActivityStart: activityStart, ActivityEnd: activityEnd})
+	sections, err := models.ListHomeSections(middleware.GetMemberID(c), order, models.HomeFilter{Start: start, End: end, Month: month, Limit: limit, Location: time.Local, ActivityStart: activityStart, ActivityEnd: activityEnd})
 	if err != nil {
 		log.Printf("home summary: %v", err)
 		apiError(c, http.StatusInternalServerError, "首页加载失败，请重试")

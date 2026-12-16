@@ -2,7 +2,7 @@
 
 [← 返回项目首页](../readme.md)
 
-BookStark 是一个支持自托管的个人知识管理与工作台应用，将笔记、文章、待办、书籍文档、书签和服务器资产集中管理。后端使用 Go，数据存储使用 SQLite，支持桌面端、手机端及 PWA 安装使用。
+BookStark 是一个支持自托管的个人知识管理与工作台应用，将笔记、文章、待办、书籍文档、书签和文件集中管理。后端使用 Go，数据存储使用 SQLite，支持桌面端、手机端及 PWA 安装使用。
 
 ## 主要功能
 
@@ -15,7 +15,7 @@ BookStark 是一个支持自托管的个人知识管理与工作台应用，将�
 | 书签与导航 | 收藏链接、标签分类、书签导入和导航展示 |
 | 专题与标签 | 聚合相关内容，按主题组织知识 |
 | 分享 | 分享书籍和文章，提供分享管理与评论功能 |
-| 资产管理 | 管理 SSH 主机、凭据和 WebDAV 服务，使用网页终端、远程文件管理和 Docker 管理；仅管理员可访问 |
+| 远程连接 | 单独安装 [SSH 终端工具](../tools/ssh-terminal/README.md) 后，可使用终端、SFTP 和 Docker 容器管理功能 |
 | 文件与图片 | 上传管理、图片浏览、本地 WebDAV 文件服务 |
 | AI 辅助 | 配置 OpenAI 兼容接口或 Anthropic 接口，支持编辑器内容辅助；首页助手可检索当前账号文字资料、总结，以及确认后创建私有笔记和待办 |
 | 系统管理 | 用户管理、系统设置、数据导入导出、回收站和管理看板 |
@@ -60,7 +60,7 @@ BookStark 是一个支持自托管的个人知识管理与工作台应用，将�
 - 可以搜索笔记、文章、待办、书签描述、书籍介绍、书籍章节和专题问题，并按需读取、总结。当前正文读取仅支持 Markdown，不读取网页、附件、HTML/脑图等编辑器内容；每次检索最多 20 条，单条读取最多 12,000 字符，会标明截断。
 - 可以起草私有 Markdown 笔记或顶层待办。核对草稿内容与日期，点击「确认创建」才会落库；聊天中说“确认”不会直接执行。草稿有效期 24 小时，重复确认不会重复创建。
 - 每个账号有一个共享会话，多标签页不能同时处理。对话最多 20 轮，超限后新建会话；新会话会清空对话并取消未确认草稿，不删除已创建记录。旧草稿及操作结果在该账号新建会话时清理超过 30 天的记录。
-- 管理员也只能让助手读取自己的内容。密码保护内容、服务器凭据、SSH/WebDAV 资产不提供给模型；第一版不支持修改、删除、批量操作或执行服务器命令。
+- 管理员也只能让助手读取自己的内容。助手不会向模型提供受密码保护的内容或服务器凭据，也不支持修改、删除、批量操作或执行服务器命令。
 - 提问、历史对话和工具检索的内容会发送给已配置的 AI 服务，请按自身隐私需求选择服务。回答可能有误，关键结论应核对原文。对话保存在服务器，不写入浏览器持久缓存；助手必须联网，失败操作不会进入离线队列。
 - 单次请求最多 7 轮模型调用、每轮最多 5 个工具调用，最多生成 5 个草稿，服务端超时 150 秒；调用会消耗所配置服务的额度。界面提供停止等待、刷新、来源链接和确认结果。
 
@@ -161,7 +161,6 @@ services:
       JWT_SECRET: "${JWT_SECRET:?请设置 JWT_SECRET}"
       ADMIN_ACCOUNT: admin
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?请设置 ADMIN_PASSWORD}"
-      BOOKSTARK_ASSET_SECRET: "${BOOKSTARK_ASSET_SECRET:?请设置资产加密密钥}"
     volumes:
       - ./data:/data
     logging:
@@ -176,7 +175,6 @@ services:
 ```bash
 export JWT_SECRET='replace-with-a-long-random-secret'
 export ADMIN_PASSWORD='replace-with-a-strong-password'
-export BOOKSTARK_ASSET_SECRET='replace-with-a-separate-long-random-secret'
 docker compose -f compose.bookstark.yml up -d --build
 docker compose -f compose.bookstark.yml logs --tail=100 bookstark
 ```
@@ -201,7 +199,6 @@ docker compose -f compose.bookstark.yml logs --tail=100 bookstark
 | `JWT_EXPIRE` | 登录令牌有效期的默认配置，默认 `168h`（7 天）；实际会话策略还需结合系统设置 |
 | `ADMIN_ACCOUNT` | 初始化管理员账号，默认 `admin` |
 | `ADMIN_PASSWORD` | 初始化管理员密码，必须自行设置强密码 |
-| `BOOKSTARK_ASSET_SECRET` | 资产凭据加密密钥，应固定保存并与备份一同妥善保管 |
 | `TZ` | 时区，例如 `Asia/Shanghai` |
 
 不要把真实账号密码、API Key、SSH 私钥、生产配置或数据库提交到仓库。特别注意：生产构建会嵌入 `conf/`，即使本地 `conf/app.conf` 已被 Git 忽略，也不应把生产秘密写入它后分发构建产物。使用额外的环境变量文件时，同样应放在仓库外或明确加入忽略规则。
@@ -231,7 +228,9 @@ DEPLOY_TRANSPORT=ssh ./deploy.sh <版本号>
 - `DB_PATH` 指定的主数据库。
 - `WEBDAV_DB_PATH` 指定的 WebDAV 数据库。
 - 工作目录下的 `data/`，包括上传文件 `data/uploads/` 和分享评论数据库 `data/share_comments.db`。
-- 运行配置与资产加密密钥；不要将秘密放入公开备份。
+- 运行配置与密钥。请勿将密钥放入公开备份。
+
+旧版「资产」管理页已下线。升级会保留主数据库中的旧连接与加密凭据，独立 SSH 终端工具不会自动导入这些记录。若需要恢复旧版本，请妥善保存原加密密钥和升级前的数据库备份。内置 WebDAV 文件仍保存在独立数据库中。
 
 Docker 示例将 `/data` 持久化到宿主机 `./data`。本地运行时，默认主数据库位于项目根目录，不能只备份 `data/`。
 

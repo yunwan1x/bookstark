@@ -23,7 +23,7 @@
   }
 
   function isAdmin() {
-    return !!document.querySelector('a[href="/admin/system"], a[href="/admin/assets"], a[href="/admin/dashboard"]');
+    return !!document.querySelector('a[href="/admin/system"], a[href="/admin/dashboard"]');
   }
 
   function icon(name) {
@@ -74,7 +74,6 @@
         commands.push(
           command('图片管理', '/images', '管理', 'fa-image', '/images', null, 'image'),
           command('标签', '/labels', '管理', 'fa-tags', '/labels', null, 'label tag'),
-          command('主机', '/admin/assets', '管理', 'fa-server', '/admin/assets', null, 'asset ssh webdav docker host'),
           command('系统设置', '/admin/system', '管理', 'fa-gear', '/admin/system', null, 'system settings'),
           command('访问统计', '/admin/dashboard', '管理', 'fa-chart-line', '/admin/dashboard', null, 'dashboard stats')
         );

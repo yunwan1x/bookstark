@@ -15,10 +15,6 @@ func TestSearchToolbarParentsExposePageBackground(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read shares template: %v", err)
 	}
-	assetCSSBytes, err := os.ReadFile("static/css/assets.css")
-	if err != nil {
-		t.Fatalf("read assets css: %v", err)
-	}
 	notesCSSBytes, err := os.ReadFile("static/css/notes.css")
 	if err != nil {
 		t.Fatalf("read notes css: %v", err)
@@ -26,7 +22,6 @@ func TestSearchToolbarParentsExposePageBackground(t *testing.T) {
 
 	base := string(baseBytes)
 	shares := string(shareBytes)
-	assetCSS := string(assetCSSBytes)
 	notesCSS := string(notesCSSBytes)
 
 	if !strings.Contains(base, `.page-sticky-header { position: sticky; top: 40px; z-index: 10; background: transparent;`) {
@@ -43,12 +38,6 @@ func TestSearchToolbarParentsExposePageBackground(t *testing.T) {
 		t.Fatal("unified reading search must live in the header, not the removed sticky toolbar")
 	}
 
-	assertCSSRuleContains(t, assetCSS, "#panel-ssh,\n#panel-webdav", "background: transparent;")
-	assertCSSRuleContains(t, assetCSS, "#panel-ssh,\n#panel-webdav", "border: 0;")
-	assertCSSRuleContains(t, assetCSS, "#panel-ssh .asset-panel-head,\n#panel-webdav .asset-panel-head", "background: transparent;")
-	assertCSSRuleContains(t, assetCSS, "#panel-ssh .asset-panel-head,\n#panel-webdav .asset-panel-head", "border-bottom: 0;")
-	assertCSSRuleContains(t, assetCSS, "#panel-ssh .asset-table-wrap,\n#panel-webdav .asset-table-wrap", "background: var(--color-bg-card);")
-	assertCSSRuleContains(t, assetCSS, "#panel-ssh .asset-table-wrap,\n#panel-webdav .asset-table-wrap", "border: 1px solid var(--color-border);")
 }
 
 func TestStickySearchToolbarsPaintOnlyWhenStuck(t *testing.T) {
@@ -64,15 +53,10 @@ func TestStickySearchToolbarsPaintOnlyWhenStuck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read shares template: %v", err)
 	}
-	assetCSSBytes, err := os.ReadFile("static/css/assets.css")
-	if err != nil {
-		t.Fatalf("read assets css: %v", err)
-	}
 
 	base := string(baseBytes)
 	stickyJS := string(stickyJSBytes)
 	shares := string(sharesBytes)
-	assetCSS := string(assetCSSBytes)
 
 	if !strings.Contains(base, `/static/js/sticky-bg.js`) {
 		t.Fatalf("base template should load the shared sticky background script")
@@ -81,13 +65,10 @@ func TestStickySearchToolbarsPaintOnlyWhenStuck(t *testing.T) {
 	assertCSSRuleContains(t, base, ".page-sticky-header.is-stuck", "border-bottom: 1px solid var(--color-border);")
 	assertCSSRuleContains(t, base, ".page-sticky-header.is-stuck", "box-shadow:")
 	assertCSSRuleContains(t, shares, ".public-header", "background: var(--color-bg-card);")
-	assertCSSRuleContains(t, assetCSS, "#panel-ssh .asset-panel-head.is-stuck,\n#panel-webdav .asset-panel-head.is-stuck", "background: var(--color-bg);")
 
 	for _, want := range []string{
 		".page-sticky-header",
 		".sh-search-wrap",
-		"#panel-ssh .asset-panel-head",
-		"#panel-webdav .asset-panel-head",
 		"is-stuck",
 		"getComputedStyle",
 	} {

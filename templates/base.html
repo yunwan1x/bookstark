@@ -246,13 +246,14 @@ body[data-local-state="locked"] > #bs-shell-gate { display:block; }
         {{if .Account}}<a href="/home" class="nav-link header-home-link {{if eq .Nav "home"}}active{{end}}"{{if eq .Nav "home"}} aria-current="page"{{end}} aria-label="{{call .T "home.nav"}}"><i class="fa-solid fa-house nav-icon" aria-hidden="true"></i><span class="nav-text">{{call .T "home.nav"}}</span></a>{{end}}
         {{if .Account}}
         <div class="header-nav-group">
-            <a href="/notes" class="nav-link header-nav-trigger {{if or (eq .Nav "notes") (eq .Nav "tasks")}}active{{end}}"{{if or (eq .Nav "notes") (eq .Nav "tasks")}} aria-current="page"{{end}} data-nav-idx="0" data-header-menu-trigger data-header-menu-id="header-knowledge-menu" aria-label="{{call .T "nav.knowledge"}}" aria-haspopup="menu" aria-expanded="false">
+            <a href="/notes" class="nav-link header-nav-trigger {{if or (eq .Nav "notes") (eq .Nav "tasks") (eq .Nav "books")}}active{{end}}"{{if or (eq .Nav "notes") (eq .Nav "tasks") (eq .Nav "books")}} aria-current="page"{{end}} data-nav-idx="0" data-header-menu-trigger data-header-menu-id="header-knowledge-menu" aria-label="{{call .T "nav.knowledge"}}" aria-haspopup="menu" aria-expanded="false">
                 <i class="fa-solid fa-layer-group nav-icon"></i><span class="nav-text">{{call .T "nav.knowledge"}}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </a>
             <div id="header-knowledge-menu" class="header-dropdown hidden" role="menu">
                 <div class="header-dropdown-panel">
                     <a href="/notes" class="header-menu-item {{if and (eq .Nav "notes") (ne .ActiveKnowledgeTab "tasks") (ne .ActiveKnowledgeTab "articles")}}active{{end}}"{{if and (eq .Nav "notes") (ne .ActiveKnowledgeTab "tasks") (ne .ActiveKnowledgeTab "articles")}} aria-current="page"{{end}} data-notes-tab="notes" role="menuitem"><i class="fa-solid fa-note-sticky menu-icon"></i>{{call .T "nav.notes"}}</a>
                     <a href="/notes?tab=articles" class="header-menu-item {{if eq .ActiveKnowledgeTab "articles"}}active{{end}}"{{if eq .ActiveKnowledgeTab "articles"}} aria-current="page"{{end}} data-notes-tab="articles" role="menuitem"><i class="fa-solid fa-pen-nib menu-icon"></i>{{call .T "note.tab.articles"}}</a>
+                    <a href="/books" class="header-menu-item {{if eq .Nav "books"}}active{{end}}"{{if eq .Nav "books"}} aria-current="page"{{end}} role="menuitem"><i class="fa-solid fa-book menu-icon"></i>{{call .T "nav.books"}}</a>
                     <a href="/notes?tab=tasks" class="header-menu-item {{if or (eq .Nav "tasks") (eq .ActiveKnowledgeTab "tasks")}}active{{end}}"{{if or (eq .Nav "tasks") (eq .ActiveKnowledgeTab "tasks")}} aria-current="page"{{end}} data-notes-tab="tasks" role="menuitem"><i class="fa-solid fa-list-check menu-icon"></i>{{call .T "nav.todos"}}</a>
                 </div>
             </div>
@@ -270,20 +271,7 @@ body[data-local-state="locked"] > #bs-shell-gate { display:block; }
                 </div>
             </div>
         </div>
-        {{if .Account}}
-        <div class="header-nav-group">
-            <a href="/books" class="nav-link header-nav-trigger {{if or (eq .Nav "books") (eq .Nav "assets")}}active{{end}}"{{if or (eq .Nav "books") (eq .Nav "assets")}} aria-current="page"{{end}} data-nav-idx="2" data-header-menu-trigger data-header-menu-id="header-assets-menu" aria-label="{{call .T "nav.assets"}}" aria-haspopup="menu" aria-expanded="false">
-                <i class="fa-solid fa-server nav-icon"></i><span class="nav-text">{{call .T "nav.assets"}}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-            </a>
-            <div id="header-assets-menu" class="header-dropdown hidden" role="menu">
-                <div class="header-dropdown-panel">
-                    <a href="/books" class="header-menu-item {{if eq .Nav "books"}}active{{end}}"{{if eq .Nav "books"}} aria-current="page"{{end}} role="menuitem"><i class="fa-solid fa-book menu-icon"></i>{{call .T "nav.books"}}</a>
-                    {{if .IsAdmin}}<a href="/admin/assets" class="header-menu-item {{if eq .Nav "assets"}}active{{end}}"{{if eq .Nav "assets"}} aria-current="page"{{end}} role="menuitem"><i class="fa-solid fa-server menu-icon"></i>{{call .T "page.assets.title"}}</a>{{end}}
-                </div>
-            </div>
-        </div>
-        {{end}}
-        <a href="/shares" class="nav-link header-plaza-link {{if eq .Nav "shares"}}active{{end}}"{{if eq .Nav "shares"}} aria-current="page"{{end}} data-nav-idx="3" aria-label="{{call .T "nav.shares"}}" title="{{call .T "nav.shares"}}"><i class="fa-solid fa-users nav-icon" aria-hidden="true"></i><span class="nav-text">{{call .T "nav.shares"}}</span></a>
+        <a href="/shares" class="nav-link header-plaza-link {{if eq .Nav "shares"}}active{{end}}"{{if eq .Nav "shares"}} aria-current="page"{{end}} data-nav-idx="2" aria-label="{{call .T "nav.shares"}}" title="{{call .T "nav.shares"}}"><i class="fa-solid fa-users nav-icon" aria-hidden="true"></i><span class="nav-text">{{call .T "nav.shares"}}</span></a>
     </nav>
     <button type="button" class="header-cmdk-hint" onclick="if(window.BookStarkCommandPalette)BookStarkCommandPalette.open()" aria-label="{{call .T "header.cmdk.label"}}" title="{{call .T "header.cmdk.label"}}">
         <kbd>⌘K</kbd><span>{{call .T "header.cmdk.hint"}}</span>

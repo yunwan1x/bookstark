@@ -298,6 +298,8 @@ func GetBlog(c *gin.Context) {
 		"editor_type":       blog.EditorType,
 		"blog_desc":         blog.BlogDesc,
 		"has_password":      hasPassword,
+		"visibility":        blog.Visibility,
+		"is_pinned":         blog.IsPinned,
 		"modify_time":       blog.ModifyTime,
 		"modify_at":         blog.ModifyAt,
 		"create_time":       blog.CreateTime,
@@ -306,6 +308,11 @@ func GetBlog(c *gin.Context) {
 		"latitude":          blog.Latitude,
 		"longitude":         blog.Longitude,
 		"location_accuracy": blog.LocationAccuracy,
+	}
+	if blog.BlogType == "note" {
+		shares, err := models.GetShareStatus("blog", []int64{blog.BlogID})
+		// Do not offer direct autosave if we cannot confirm the note is private.
+		result["shared"] = err != nil || shares[blog.BlogID]
 	}
 	if hasPassword {
 		result["blog_content"] = ""

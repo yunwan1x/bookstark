@@ -34,7 +34,7 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN;
     await page.goto(origin+'/');
     await page.waitForSelector('#homeGrid[aria-busy=false] .home-card');
     assert.equal(await page.locator('.home-card').count(),1);
-    assert.equal(await page.locator('[data-home-filter]').count(),8);
+    assert.equal(await page.locator('[data-home-filter]').count(),7);
     assert.equal(await page.locator('#homeFilters.main-tabs .main-tab.active').getAttribute('data-home-filter'),'notes');
     const sort = page.locator('#homeSortToggle');
     assert.equal(await sort.getAttribute('aria-pressed'),'false');
@@ -190,18 +190,16 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN;
     assert.ok((await page.locator('[data-section=tasks] .home-row').first().getAttribute('href')).includes('task_id='+task.task_id));
     await page.locator('[data-section=tasks] .home-row').first().click();await page.waitForSelector('[data-task-id="'+task.task_id+'"]');
     const contentMenu=page.locator('[data-header-menu-id=header-knowledge-menu]');
-    const assetMenu=page.locator('[data-header-menu-id=header-assets-menu]');
+    assert.equal(await page.locator('#header-assets-menu,a[href="/admin/assets"]').count(),0);
     assert.ok(await contentMenu.evaluate(link=>link.classList.contains('active')));
     for (const tab of ['articles','notes','tasks']) {
       await page.locator('#mainTabs [data-tab='+tab+']').click();
       assert.equal(await page.locator('#header-knowledge-menu [data-notes-tab='+tab+'].active').count(),1);
       assert.ok(await contentMenu.evaluate(link=>link.classList.contains('active')));
-      assert.ok(await assetMenu.evaluate(link=>!link.classList.contains('active')));
     }
     await page.goto(origin+'/books');
-    assert.equal(await assetMenu.getAttribute('aria-label'),'资产');
-    assert.ok(await assetMenu.evaluate(link=>link.classList.contains('active')));
-    assert.ok(await contentMenu.evaluate(link=>!link.classList.contains('active')));
+    assert.ok(await contentMenu.evaluate(link=>link.classList.contains('active')));
+    assert.equal(await page.locator('#header-knowledge-menu a[href="/books"][aria-current="page"]').count(),1);
     await page.goto(origin+'/home');await page.locator('[data-home-filter=articles]').click();await page.waitForSelector('[data-section=articles] .home-row');await page.locator('[data-section=articles] .home-row').first().click();await page.waitForSelector('.article-card');
     for (const section of ['books','topics','bookmarks']) {
       await page.goto(origin+'/home');await page.locator('[data-home-filter='+section+']').click();await page.waitForSelector('[data-section='+section+'] .home-row');

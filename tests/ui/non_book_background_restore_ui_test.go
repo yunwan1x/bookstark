@@ -37,16 +37,6 @@ func TestNonBookCardsRestoreOpaqueBackgrounds(t *testing.T) {
 			forbid:   []string{".bm-row:hover {\n    background: transparent;"},
 		},
 		{
-			path: "static/css/assets.css",
-			required: []string{
-				`.asset-table tbody tr:hover td { background: color-mix(in srgb, var(--color-primary) 5%, transparent); }`,
-			},
-			forbid: []string{
-				`.asset-table-wrap:has(.asset-table tbody tr:hover)`,
-				`#panel-settings:has(.asset-table tbody tr:hover)`,
-			},
-		},
-		{
 			path: "static/css/webdav.css",
 			required: []string{
 				".dav-file-row:hover {\n  background: var(--color-bg-hover);",

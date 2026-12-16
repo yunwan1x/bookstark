@@ -395,7 +395,6 @@ func (l *launcher) openLocal(password string) error {
 	}
 	conf.App.AdminPassword = l.initialPassword
 	conf.App.JWTSecret = secret
-	conf.App.AssetSecret = secret
 	routers.EmbedFS.StaticFS = EmbedFS.StaticFS
 	routers.EmbedFS.TemplateFS = EmbedFS.TemplateFS
 	routers.EmbedFS.ConfFS = EmbedFS.ConfFS

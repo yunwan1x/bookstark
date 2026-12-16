@@ -154,6 +154,9 @@ type OfflineNoteMutation struct {
 	BaseVersion *int   `json:"base_version"`
 	Title       string `json:"blog_title"`
 	Content     string `json:"blog_content"`
+	// Older clients submit a stale title even for body-only edits. Omit false
+	// so their queued operations keep exactly the same receipt digest.
+	UpdateTitle bool `json:"update_title,omitempty"`
 }
 
 type OfflineNoteAck struct {
@@ -217,9 +220,9 @@ func PushOfflineNote(ctx context.Context, member int64, m OfflineNoteMutation) (
 		return ack, nil
 	}
 	if m.Kind == "update" {
-		err = tx.QueryRowContext(ctx, `UPDATE md_blogs AS b SET blog_content=?,modify_time=?,modify_at=?,version=version+1
+		err = tx.QueryRowContext(ctx, `UPDATE md_blogs AS b SET blog_content=?,blog_title=CASE WHEN ? THEN ? ELSE blog_title END,modify_time=?,modify_at=?,version=version+1
             WHERE b.member_id=? AND b.blog_id=? AND b.version=? AND `+offlineEligible+` RETURNING blog_id,version`,
-			m.Content, time.Now().Format("2006-01-02 15:04:05"), member, member, m.BlogID, *m.BaseVersion).Scan(&ack.BlogID, &ack.Version)
+			m.Content, m.UpdateTitle, strings.TrimSpace(m.Title), time.Now().Format("2006-01-02 15:04:05"), member, member, m.BlogID, *m.BaseVersion).Scan(&ack.BlogID, &ack.Version)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}

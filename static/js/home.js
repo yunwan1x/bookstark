@@ -7,8 +7,7 @@
         books: ['书籍', 'book-open', 'var(--color-indigo)', '/books'],
         bookmarks: ['书签', 'link', 'var(--color-primary)', '/bookmarks'],
         topics: ['专题', 'layer-group', 'var(--color-primary)', '/topics'],
-        shares: ['广场', 'users', 'var(--color-success)', '/shares'],
-        assets: ['资产', 'server', 'var(--color-warning)', '/admin/assets']
+        shares: ['广场', 'users', 'var(--color-success)', '/shares']
     };
     var grid = document.getElementById('homeGrid');
     var status = document.getElementById('homeStatus');
@@ -17,7 +16,7 @@
     var activeFilter = 'notes';
     var english = document.documentElement.lang.indexOf('en') === 0;
     function lt(zh, en) { return english ? en : zh; }
-    var moduleEnglish = {notes:'Notes',articles:'Articles',tasks:'Tasks',books:'Books',bookmarks:'Bookmarks',topics:'Topics',shares:'Community',assets:'Assets'};
+    var moduleEnglish = {notes:'Notes',articles:'Articles',tasks:'Tasks',books:'Books',bookmarks:'Bookmarks',topics:'Topics',shares:'Community'};
     function moduleName(key) { return english ? moduleEnglish[key] : modules[key][0]; }
     function renderStats(stats) {
         document.querySelectorAll('[data-home-stat]').forEach(function(node) {
@@ -306,7 +305,7 @@
                 a.href = item.url; a.title = displayTitle;
                 a.append(createRowLeading(item, 'home-row-icon', m[1], 'home-row-thumb'), el('span','home-row-title',displayTitle));
                 if (item.image_count > 1) a.append(el('span','home-badge home-badge-image', lt(item.image_count + ' 张', item.image_count + ' img')));
-                if (item.badge) a.append(el('span','home-badge',({markdown:'MD',html:'HTML',blog:lt('文章 / 笔记','Article / Note'),book:lt('书籍','Book'),online:lt('在线','Online'),offline:lt('离线','Offline'),ssh:lt('SSH 主机','SSH host'),webdav:'WebDAV','加密':lt('加密','Protected'),'已完成':lt('已完成','Completed'),'待处理':lt('待处理','Pending')})[item.badge] || item.badge));
+                if (item.badge) a.append(el('span','home-badge',({markdown:'MD',html:'HTML',blog:lt('文章 / 笔记','Article / Note'),book:lt('书籍','Book'),online:lt('在线','Online'),offline:lt('离线','Offline'),'加密':lt('加密','Protected'),'已完成':lt('已完成','Completed'),'待处理':lt('待处理','Pending')})[item.badge] || item.badge));
                 var date = el('time','',item.date ? item.date.slice(5) : ''); date.dateTime = item.date; date.title = item.date; a.append(date); li.append(a); list.append(li);
             });
             card.append(list);

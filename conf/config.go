@@ -22,7 +22,6 @@ type config struct {
 	Timezone      string `yaml:"timezone"`
 	TLSCertFile   string `yaml:"tls_cert_file"`
 	TLSKeyFile    string `yaml:"tls_key_file"`
-	AssetSecret   string `yaml:"asset_secret"`
 	WebDAVDBPath  string `yaml:"webdav_db_path"`
 }
 
@@ -43,7 +42,6 @@ type Conf struct {
 	GitCommit       string
 	TLSCertFile     string
 	TLSKeyFile      string
-	AssetSecret     string
 	WebDAVDBPath    string
 }
 
@@ -152,7 +150,6 @@ func applyConfig(cfg config) {
 		Timezone:      getEnv("TZ", cfg.Timezone, ""),
 		TLSCertFile:   getEnv("TLS_CERT_FILE", cfg.TLSCertFile, ""),
 		TLSKeyFile:    getEnv("TLS_KEY_FILE", cfg.TLSKeyFile, ""),
-		AssetSecret:   getEnv("BOOKSTARK_ASSET_SECRET", cfg.AssetSecret, ""),
 		WebDAVDBPath:  getEnv("WEBDAV_DB_PATH", cfg.WebDAVDBPath, webDAVDefaultPath),
 	}
 }

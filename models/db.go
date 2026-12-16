@@ -14,6 +14,10 @@ import (
 
 var DB *sql.DB
 
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
 func InitDB(dbPath string) error {
 	var err error
 	DB, err = sql.Open("sqlite", sqliteDSN(dbPath))
@@ -344,48 +348,6 @@ func createTables() error {
 			member_id INTEGER NOT NULL DEFAULT 0,
 			delete_time DATETIME NOT NULL
 		)`,
-		`CREATE TABLE IF NOT EXISTS md_asset_credentials (
-			credential_id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name VARCHAR(100) NOT NULL DEFAULT '',
-			username VARCHAR(100) NOT NULL DEFAULT '',
-			auth_type VARCHAR(20) NOT NULL DEFAULT 'password',
-			credential_cipher TEXT NOT NULL DEFAULT '',
-			credential_hint VARCHAR(100) NOT NULL DEFAULT '',
-			created_by INTEGER NOT NULL DEFAULT 0,
-			create_time DATETIME NOT NULL,
-			modify_time DATETIME NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS md_asset_ssh_hosts (
-			host_id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name VARCHAR(100) NOT NULL DEFAULT '',
-			host VARCHAR(255) NOT NULL DEFAULT '',
-			port INTEGER NOT NULL DEFAULT 22,
-			shell VARCHAR(255) NOT NULL DEFAULT '/bin/sh',
-			cwd VARCHAR(500) NOT NULL DEFAULT '',
-			docker_socket_path VARCHAR(500) NOT NULL DEFAULT '/var/run/docker.sock',
-			credential_id INTEGER NOT NULL DEFAULT 0,
-			username VARCHAR(100) NOT NULL DEFAULT '',
-			auth_type VARCHAR(20) NOT NULL DEFAULT 'password',
-			credential_cipher TEXT NOT NULL DEFAULT '',
-			credential_hint VARCHAR(100) NOT NULL DEFAULT '',
-			status VARCHAR(20) NOT NULL DEFAULT 'unknown',
-			last_check_time DATETIME,
-			created_by INTEGER NOT NULL DEFAULT 0,
-			create_time DATETIME NOT NULL,
-			modify_time DATETIME NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS md_asset_webdav_servers (
-			server_id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name VARCHAR(100) NOT NULL DEFAULT '',
-			url VARCHAR(1000) NOT NULL DEFAULT '',
-			root_path VARCHAR(500) NOT NULL DEFAULT '/',
-			credential_id INTEGER NOT NULL DEFAULT 0,
-			status VARCHAR(20) NOT NULL DEFAULT 'unknown',
-			last_check_time DATETIME,
-			created_by INTEGER NOT NULL DEFAULT 0,
-			create_time DATETIME NOT NULL,
-			modify_time DATETIME NOT NULL
-		)`,
 		// 索引
 		`CREATE INDEX IF NOT EXISTS idx_books_member ON md_books(member_id)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_books_name_member ON md_books(book_name, member_id)`,
@@ -424,14 +386,6 @@ func createTables() error {
 		`CREATE INDEX IF NOT EXISTS idx_trash_member ON md_trash(member_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_trash_type ON md_trash(resource_type)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_label_relation_unique ON md_label_relation(label_id, resource_id, relation_type)`,
-		`CREATE INDEX IF NOT EXISTS idx_asset_credentials_created_by ON md_asset_credentials(created_by)`,
-		`CREATE INDEX IF NOT EXISTS idx_asset_credentials_auth ON md_asset_credentials(auth_type)`,
-		`CREATE INDEX IF NOT EXISTS idx_asset_ssh_hosts_credential ON md_asset_ssh_hosts(credential_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_asset_ssh_hosts_created_by ON md_asset_ssh_hosts(created_by)`,
-		`CREATE INDEX IF NOT EXISTS idx_asset_ssh_hosts_status ON md_asset_ssh_hosts(status)`,
-		`CREATE INDEX IF NOT EXISTS idx_asset_webdav_servers_credential ON md_asset_webdav_servers(credential_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_asset_webdav_servers_created_by ON md_asset_webdav_servers(created_by)`,
-		`CREATE INDEX IF NOT EXISTS idx_asset_webdav_servers_status ON md_asset_webdav_servers(status)`,
 		`CREATE TABLE IF NOT EXISTS md_recent_content (
 			member_id INTEGER NOT NULL,
 			resource_type TEXT NOT NULL,

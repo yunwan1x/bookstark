@@ -91,8 +91,8 @@ func TestPWAHomeBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "pwa_production_smoke_test.cjs")
 }
 
-func TestAssetDropdownBrowser(t *testing.T) {
-	runIsolatedBrowser(t, "asset_dropdown_browser_test.cjs")
+func TestWorldDeskBrowser(t *testing.T) {
+	runIsolatedBrowser(t, "world_desk_browser_test.cjs", setupRoomStorage)
 }
 
 func runIsolatedBrowser(t *testing.T, script string, setup ...func(*testing.T)) {

@@ -88,7 +88,7 @@ func (b *davTrackedRequestBody) Read(buffer []byte) (int, error) {
 var davProofChallenges sync.Map
 
 func WebDAVPage(c *gin.Context) {
-	data := commonData(c, "assets")
+	data := commonData(c, "webdav")
 	c.HTML(http.StatusOK, "webdav.html", data)
 }
 

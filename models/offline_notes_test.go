@@ -231,3 +231,37 @@ func TestOfflineNotesCrashBeforeCommit(t *testing.T) {
 		t.Fatal(notes, err)
 	}
 }
+
+func TestOfflineNotesTitleRequiresExplicitVersionedUpdate(t *testing.T) {
+	initAssetTestDB(t)
+	ctx := context.Background()
+	a, err := PushOfflineNote(ctx, 1, OfflineNoteMutation{MemberID: 1, Kind: "create", OpID: "new-title-1", Title: "原名", Content: "初稿"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := OfflineNoteMutation{MemberID: 1, Kind: "update", OpID: "new-title-2", BlogID: a.BlogID, BaseVersion: &a.Version, Title: "旧客户端", Content: "第二版"}
+	b, err := PushOfflineNote(ctx, 1, update)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := GetBlogByID(a.BlogID)
+	if err != nil || doc.BlogTitle != "原名" {
+		t.Fatalf("unexpected overwrite: %+v %v", doc, err)
+	}
+	update.OpID, update.UpdateTitle, update.Title = "new-title-3", true, "  新标题  "
+	var conflict *OfflineNoteConflict
+	if _, err := PushOfflineNote(ctx, 1, update); !errors.As(err, &conflict) {
+		t.Fatalf("expected stale version: %v", err)
+	}
+	update.BaseVersion = &b.Version
+	if _, err := PushOfflineNote(ctx, 1, update); err != nil {
+		t.Fatal(err)
+	}
+	if ack, err := PushOfflineNote(ctx, 1, update); err != nil || !ack.Replayed {
+		t.Fatalf("retry: %+v %v", ack, err)
+	}
+	doc, err = GetBlogByID(a.BlogID)
+	if err != nil || doc.BlogTitle != "新标题" || doc.BlogContent != "第二版" || doc.Version != b.Version+1 {
+		t.Fatalf("title and content not saved together: %+v %v", doc, err)
+	}
+}

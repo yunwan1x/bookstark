@@ -17,12 +17,6 @@ func TestModalSaveActionsUseRequestLock(t *testing.T) {
 		"static/js/public-feed.js": {
 			"lockKey: 'public:'",
 		},
-		"static/js/assets.js": {
-			"runSubmitLocked",
-			"BookStarkRequestLock.run",
-			"assets:ssh:",
-			"assets:credential:",
-		},
 		"static/js/editor.js": {
 			"runShareLocked",
 			"editor:share:publish:",

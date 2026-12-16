@@ -9,6 +9,7 @@ import (
 // PublicVisitSummary exposes aggregates only, never visitor identities or paths.
 type PublicVisitSummary struct {
 	TodayViews, TodayVisitors, TotalViews, TotalVisitors int64
+	DailyViews                                           [7]int64 // Oldest to newest, ending today.
 	TrendPoints                                          string
 }
 
@@ -48,6 +49,7 @@ func GetPublicVisitSummary(now time.Time) (*PublicVisitSummary, error) {
 	points := make([]string, 7)
 	for i := 0; i < 7; i++ {
 		value := days[now.AddDate(0, 0, i-6).Format("2006-01-02")]
+		s.DailyViews[i] = value
 		points[i] = fmt.Sprintf("%.1f,%.1f", 4+float64(i)*42, 52-float64(value)/float64(peak)*44)
 	}
 	s.TrendPoints = strings.Join(points, " ")

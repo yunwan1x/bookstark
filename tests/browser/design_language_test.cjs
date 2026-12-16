@@ -57,12 +57,16 @@ test('shared actions and pagination have one owner; navigation links and filters
 });
 
 test('every tab in migrated lists names a real and reciprocal panel',()=>{
-    const files=['notes','profile','admin_system','admin_news','admin_assets','tool_publish_select'];
+    const files=['notes','profile','admin_system','admin_news','tool_publish_select'];
     const all=files.map(name=>read('templates/'+name+'.html')).join('\n');
     function attribute(tag,name){return tag.match(new RegExp(' '+name+'="([^"]*)"'))?.[1];}
     const buttons=all.match(/<button [^>]*role="tab"[^>]*>/g);
     const panels=all.match(/<(?:section|div) [^>]*role="tabpanel"[^>]*>/g);
-    assert.ok(buttons.length>=30);
+    for (const name of files) {
+        const markup=read('templates/'+name+'.html');
+        assert.ok((markup.match(/<button [^>]*role="tab"[^>]*>/g)||[]).length >= 2, name+' should keep its tab list');
+    }
+    assert.equal(panels.length,buttons.length);
     for(const tag of buttons){
         const id=attribute(tag,'id'),panel=attribute(tag,'aria-controls');
         assert.ok(id&&panel,tag);

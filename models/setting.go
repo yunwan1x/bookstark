@@ -57,8 +57,6 @@ var defaultSettings = map[string]struct {
 	"webrtc_signaling_turn_username":           {"", "WebRTC TURN 用户名"},
 	"webrtc_signaling_turn_credential":         {"", "WebRTC TURN 密码"},
 	"favicon_cache_days":                       {"7", "Favicon缓存天数"},
-	"asset_terminal_idle_timeout_seconds":      {"1800", "终端无操作自动断开时间(秒)"},
-	"asset_terminal_scrollback_lines":          {"5000", "资产终端历史行数"},
 	"webdav_file_max_bytes":                    {"52428800", "内置 WebDAV 单文件大小上限(bytes)"},
 	"webdav_user_quota_bytes":                  {"1073741824", "内置 WebDAV 单用户逻辑容量(bytes)"},
 	"webdav_public_file_max_bytes":             {"20971520", "WebDAV 公开静态资源单文件上限(bytes)"},

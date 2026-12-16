@@ -1,27 +1,38 @@
+import {createStudy,shelves} from './world-study.js';
+import {createInstruments} from './world-instruments.js';
 import {byId, tr, el, icon, button, link, read, webLink} from './world-ui.js';
 import {createStations} from './world-stations.js';
 import {mountWorkshop, builtinHits} from './world-workshop.js';
 
 const places = {
     books: [tr('图书馆','Library'), tr('书籍','Books'), '/books'],
+    articles: [tr('文章架','Newspaper rack'),tr('文章','Articles'),'/notes?tab=articles'],
     bookmarks: [tr('书签路牌','Signpost'),tr('书签','Links'),'/bookmarks'],
-    notes: [tr('笔记桌','Notebook'),tr('笔记','Notes'),'/notes'],
-    tasks: [tr('任务板','Task board'),tr('待办','Tasks'),'/notes?tab=tasks'],
+    notes: [tr('笔记本','Notebook'),tr('笔记','Notes'),'/notes'],
+    tasks: [tr('任务板','Task board'),tr('任务','Tasks'),'/notes?tab=tasks'],
     files: [tr('文件仓库','File vault'),tr('文件','Files'),'/webdav'],
     tools: [tr('工具坊','Workshop'),tr('工具','Tools'),'/market']
 };
-const keys = Object.keys(places), pins = new Map(), dock = byId('dock');
+// Preserve the original 1–6 keyboard shortcuts and the six-column icon atlas.
+const keys = ['books','bookmarks','notes','tasks','files','tools','articles'];
+const destinations=[...Object.keys(places),'study'];
+places.study=[tr('湖畔书房','Lakeside study'),tr('书房','Study')];
+places.ai=[tr('✦ AI 助手','✦ AI assistant'),tr('✦ AI 助手','✦ AI')];
+const pins = new Map(), dock = byId('dock');
 const panel = byId('station'), workshop = byId('workshop'), status = byId('sceneStatus');
 const camera = byId('camera'), back = byId('back'), guide = byId('guide');
 let scene, place, loadingScene, openDrawer;
 let objects = [];
-const stations = createStations(enter,items=>{
+const instruments=createInstruments();
+const study=createStudy(places,enter,goBack);
+const stations = createStations(items=>{
     objects = items;
     scene?.setItems(items);
 });
-for (const [index,key] of keys.entries()) {
-    const [name,short] = places[key];
-    const pin = button(name,()=>enter(key),'pin');
+for (const [key,entry] of Object.entries(places)) {
+    const index=keys.indexOf(key);
+    const [name,short] = entry;
+    const pin = button(['study','bookmarks'].includes(key)?short:name,()=>enter(key),'pin');
     pin.hidden = true;
     pin.dataset.pin = key;
     pin.dataset.short = short;
@@ -34,7 +45,12 @@ for (const [index,key] of keys.entries()) {
     shortcut.title = `${index+1} · ${name}`;
     shortcut.setAttribute('aria-label',name);
     shortcut.append(el('span','item'),el('span','caption',short));
-    dock.append(shortcut);
+    if (index>=0) dock.append(shortcut);
+    else {
+        shortcut.title=name;
+        shortcut.replaceChildren(document.createTextNode(short));
+        byId('extraPlaces').append(shortcut);
+    }
     for (const b of [pin,shortcut]) {
         b.onpointerenter = () => scene?.highlight(key);
         b.onpointerleave = () => scene?.highlight('');
@@ -60,22 +76,43 @@ for (const [label,symbol,action] of [
 }
 for (const line of [
     tr('点建筑或下方物件，直接使用。点空地让背包客走过去。','Choose a landmark or a shortcut. Click the ground to walk.'),
-    tr('进入后，直接点书架上的书名、路牌、纸条或箱子标签。','Inside a station, tap book titles, signs, task slips or chest labels.'),
+    tr('点图书馆二楼的「书房」上楼，也可以从广场直接打开四个物件。','Use the Study window upstairs or open a desk directly from the square.'),
+    tr('小鸟是 AI 助手。点车上的按键听广播，点灯笼看世界时间，点喷泉看访问趋势。','Tap the bird for AI, the van for radio, the lanterns for time, and the fountain for traffic.'),
     tr('拖动旋转视角，滚轮或双指缩放。准星键回到村口。','Drag to orbit. Pinch or scroll to zoom. Use the crosshair to reset.'),
-    tr('按 / 搜索，按 1–6 快速前往，Esc 返回。','Press / to search, 1–6 to jump, Esc to return.'),
+    tr('按 / 搜索，按 1–7 快速前往，Esc 返回。','Press / to search, 1–7 to jump, Esc to return.'),
     tr('点工具坊桌上的物件打开内置工具。抽屉里可以查找更多已安装工具。','Choose an object in the workshop or open the drawer to browse installed tools.'),
-    tr('草稿只保留在当前页面。关闭或刷新前请先保存。','Drafts stay on this page only. Save before reloading or leaving.')
+    tr('请在离开前确认笔记已经保存。','Check your notes are saved before leaving.')
 ]) guide.append(el('p','',line));
 
+const radioPause=button('',()=>instruments.pause(),'round','pause');
+radioPause.hidden=true;
+radioPause.id='stopListening';
+byId('bar').insertBefore(radioPause,back);
+window.addEventListener('world:radio',({detail})=>{
+    radioPause.hidden=!detail.playing;
+    radioPause.title=tr('暂停广播 ','Pause radio ')+detail.name;
+    radioPause.setAttribute('aria-label',radioPause.title);
+});
+const assistant=byId('homeAssistantOpen');
+if(assistant){
+    new MutationObserver(()=>{
+        pins.get('ai').classList.toggle('match',!!assistant.querySelector('.assistant-indicator:not([hidden])'));
+    }).observe(assistant,{subtree:true,attributes:true,attributeFilter:['hidden']});
+    byId('homeAssistant').addEventListener('close',()=>pins.get('ai').focus({preventScroll:true}));
+}
 function fallback() {
     scene = null;
     document.body.classList.add('flat');
+    byId('extraPlaces').hidden=false;
+    instruments.show(!place,true);
     status.textContent = tr('3D 暂不可用，仍可用下方物件进入各处。','3D unavailable. Select a shortcut to continue.');
     status.hidden = false;
 }
 function restore(village) {
     scene = village;
     document.body.classList.remove('flat');
+    byId('extraPlaces').hidden=true;
+    instruments.show(!place,false);
     status.hidden = true;
     scene.visit(place);
     scene.setItems(objects);
@@ -85,55 +122,74 @@ async function startScene() {
     loadingScene = true;
     try {
         const {initScene} = await import(document.body.dataset.scene);
-        scene = initScene({canvas:byId('landscape'),pins,panel,enter,onLoss:fallback,onRestore:restore});
+        scene = initScene({canvas:byId('landscape'),pins,panel,enter,instruments,onLoss:fallback,onRestore:restore});
         if (place) {scene.visit(place); scene.setItems(objects);}
         status.hidden = true;
-    } catch { fallback(); }
+    } catch (error) { console.warn('Village',error); fallback(); }
 }
-function enter(key) {
-    if (key === place) return;
-    if (place) history.replaceState(history.state,'',`#${key}`);
-    else history.pushState({world:true},'',`#${key}`);
-    showPlace();
+function enter(key,detail) {
+    if(key==='ai'){
+        if(assistant)assistant.click();
+        else {
+            const hint=byId('aiDisabled');
+            if(!hint.open)hint.showModal();
+        }
+        return;
+    }
+    if(!destinations.includes(key))return instruments.enter(key);
+    if(key===place && !detail)return;
+    const fromStudy=shelves.includes(key) && (place==='study' || history.state?.study);
+    // The room is an optional intermediate stop. Switching tabs in a workspace
+    // replaces the current entry so Back never walks through the entire dock.
+    const op=(!place || (place==='study' && fromStudy))?'pushState':'replaceState';
+    history[op]({world:true,study:!!fromStudy},'','#'+key);
+    showPlace(detail);
 }
 function goBack() {
-    if (history.state?.world) return history.back();
+    if(history.state?.world)return history.back();
     history.replaceState(null,'',location.pathname);
     showPlace();
 }
-function showPlace() {
-    const requested = location.hash.slice(1);
-    const key = keys.includes(requested) ? requested : '';
-    if (key === place) return;
-    const previous = place;
-    place = key;
+function showPlace(detail) {
+    const requested=location.hash.slice(1);
+    const key=destinations.includes(requested)?requested:'';
+    if(key===place && !detail)return;
+    const previous=place;
+    place=key;
     closeSearch();
     document.querySelector('dialog[open]')?.close();
-    document.body.dataset.place = key;
-    panel.hidden = !key || key === 'tools';
-    byId('village').hidden = key === 'tools';
-    workshop.hidden = key !== 'tools';
-    byId('searchBox').hidden = byId('exit').hidden = !!key;
-    back.hidden = !key;
-    byId('placeName').textContent = key ? places[key][0] : '';
-    if (key) {
-        byId('stationTitle').textContent = places[key][0];
-        byId('viewAll').href = places[key][2];
+    const workspace=shelves.includes(key),inside=key==='study';
+    document.body.dataset.place=key;
+    document.body.classList.toggle('at-desk',workspace);
+    panel.hidden=key!=='books' && key!=='files';
+    byId('village').hidden=key==='tools';
+    byId('village').inert=inside||workspace;
+    workshop.hidden=key!=='tools';
+    byId('searchBox').hidden=!!key&&!inside;
+    byId('exit').hidden=!!key;
+    back.hidden=!key;
+    back.childNodes[1].textContent=workspace&&history.state?.study ? tr('返回书房','Study') : tr('返回村庄','Village');
+    byId('placeName').textContent=key&&!inside?places[key][0]:'';
+    if(key){
+        byId('stationTitle').textContent=places[key][0];
+        if(places[key][2])byId('viewAll').href=places[key][2];
         back.focus({preventScroll:true});
-    } else if (previous) {
-        dock.querySelector(`[data-key=${previous}]`).focus({preventScroll:true});
+    }else if(previous){
+        document.querySelector(`[data-key="${previous}"]`)?.focus({preventScroll:true});
     }
-    if (scene) scene.visit(key);
-    else if (key !== 'tools') startScene();
-    stations.show(key);
-    if (key === 'tools' && !openDrawer) openDrawer = mountWorkshop(workshop);
+    instruments.show(!key,document.body.classList.contains('flat'));
+    if(scene)scene.visit(key);
+    else if(key!=='tools')startScene();
+    stations.show(panel.hidden?'':key);
+    study.show(key,detail,inside&&!previous&&!!scene);
+    if(key==='tools'&&!openDrawer)openDrawer=mountWorkshop(workshop);
 }
-back.onclick = goBack;
-window.addEventListener('hashchange',showPlace);
-window.addEventListener('popstate',showPlace);
-window.BookStarkNativeGuards?.add(()=>!stations.dirty());
+back.onclick=goBack;
+window.addEventListener('hashchange',()=>showPlace());
+window.addEventListener('popstate',()=>showPlace());
+window.BookStarkNativeGuards?.add(()=>!study.dirty());
 window.addEventListener('beforeunload',event=>{
-    if (stations.dirty() && !window.BookStarkHost?.isLeaving) {
+    if (study.dirty() && !window.BookStarkHost?.isLeaving) {
         event.preventDefault();
         event.returnValue = '';
     }
@@ -150,6 +206,7 @@ function closeSearch() {
     hits.hidden = true;
     hits.replaceChildren();
     query.setAttribute('aria-expanded','false');
+    if(shelves.includes(place) && document.activeElement!==query)byId('searchBox').hidden=true;
 }
 function search() {
     closeSearch();
@@ -168,20 +225,26 @@ function search() {
             const {data} = await read('/api/search?q='+q,signal);
             if (signal.aborted) return;
             pending.remove();
-            function add(key, title, url) {
+            function add(key, title, url, id) {
                 pins.get(key).classList.add('match');
                 const a = link('',url,'hit');
                 a.append(el('small','',places[key][1]),el('span','',title),icon('arrow-up-right-from-square'));
+                if(id)a.onclick=event=>{
+                    if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+                    event.preventDefault();
+                    enter(key,{id});
+                };
                 hits.append(a);
             }
             for (const b of (data.bookmarks || []).slice(0,3)) {
                 const url = webLink(b.url);
                 if (url) add('bookmarks',b.title || url.hostname,url.href);
             }
-            for (const b of (data.blogs || []).slice(0,3)) add('notes',b.title,`/notes?id=${b.id}`);
+            for (const b of (data.blogs || []).slice(0,3)) add(b.blog_type==='note'?'notes':'articles',b.title||b.snippet,`/notes?id=${b.id}`,b.id);
             for (const b of (data.books || []).slice(0,2)) add('books',b.name,`/books/${encodeURIComponent(b.identify)}/edit`);
             for (const d of (data.documents || []).slice(0,2)) add('books',d.name,`/books/${encodeURIComponent(d.book_identify)}/edit?doc=${d.id}`);
-            for (const t of (data.tasks || []).slice(0,3)) add('tasks',t.content,`/notes?tab=tasks&task_id=${t.id}`);
+            for (const t of (data.tasks || []).slice(0,3)) add('tasks',t.content,`/notes?tab=tasks&task_id=${t.id}`,t.id);
+            for (const t of (data.topics||[]).slice(0,3)) hits.append(link(tr('专题 · ','Topic · ')+t.title,'/topics?id='+t.id,'hit'));
             if (!hits.childElementCount) hits.textContent = tr('村庄里没有匹配的物件。','No matching items in this village.');
         } catch {
             if (signal.aborted) return;
@@ -207,17 +270,17 @@ byId('searchBox').addEventListener('keydown',event=>{
     const index = links.indexOf(document.activeElement);
     links[(index+(event.key==='ArrowUp'?-1:1)+links.length)%links.length].focus();
 });
-document.addEventListener('pointerdown',event=>{if (!event.target.closest('#searchBox')) closeSearch();});
+document.addEventListener('pointerdown',event=>{if (!event.target.closest('#searchBox')) { if(document.activeElement===query)query.blur(); closeSearch(); }});
 document.addEventListener('keydown',event=>{
     if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') {
-        if (!hits.hidden || event.target === query) {event.preventDefault(); closeSearch(); document.activeElement.blur();}
-        else if (place) goBack();
+        if (!hits.hidden || event.target === query) {event.preventDefault(); document.activeElement.blur(); closeSearch();}
+        else if (place && !study.escape()) goBack();
         else scene?.reset();
         return;
     }
     if (event.target.closest('input,textarea,select')) return;
-    if (event.key === '/' && !place) {event.preventDefault(); query.focus();}
-    else if (/^[1-6]$/.test(event.key)) enter(keys[Number(event.key)-1]);
+    if (event.key === '/' && (!place || place==='study' || shelves.includes(place))) {event.preventDefault(); byId('searchBox').hidden=false; query.focus();}
+    else if (/^[1-7]$/.test(event.key)) enter(keys[Number(event.key)-1]);
 });
 showPlace();

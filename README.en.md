@@ -42,7 +42,7 @@ Turn an idea into a note, ask AI to build a tool, and bring your content and too
 - **Ask AI about your own materials.** Search the current account's text content, read and summarize Markdown, and review note or task drafts before creating them.
 - **Bring your tools—or ask AI to build them.** Run HTML/CSS/JavaScript pages and use AI to generate and modify tools, from creative workspaces to TV players, retro gaming, and WebRTC meetings.
 - **Keep control of your data and deployment.** Go and SQLite require no separate database service. Deploy with Docker; production builds can embed frontend resources and templates.
-- **Extend your workspace to development operations.** Bookmarks, files, WebDAV, and administrator-only SSH, remote file, and Docker management share one entry point.
+- **Manage files and remote connections.** Sync files with the built-in WebDAV service. Install the [SSH Terminal tool](tools/ssh-terminal/README.md) to connect to servers.
 - **Manage your site after publishing.** Visit trends, recent visits, member approval, configuration, and data migration are available in the administration interface.
 - **Make it comfortable to use every day.** Six themes, Chinese and English, desktop and mobile layouts, and PWA installation.
 
@@ -363,7 +363,7 @@ Theme preferences persist in the browser and synchronize between tabs in that br
 | Extend your tool platform | HTML editing/execution, AI generation/revision, and sharing; integrate Craft, TV, arcade, WebRTC, and other web tools |
 | Publish content | Public feed, articles/quick notes/books/bookmarks, share links, and comments |
 | Manage files and images | Image management, local WebDAV, file upload, browsing, and management |
-| Manage servers | Administrator-only SSH assets, browser terminals, credentials, remote files, and Docker management |
+| Connect to servers | Install the standalone SSH Terminal tool for shell access, SFTP file management, and Docker container management |
 | Build a personal portal | News, radio, world clocks, friend links, and social QR codes |
 | Maintain the site | Member management, analytics, configuration, imports/exports, and trash |
 
@@ -461,7 +461,6 @@ TZ=Asia/Shanghai
 DB_PATH=/data/bookstark.db
 WEBDAV_DB_PATH=/data/bookstark-webdav.db
 JWT_SECRET=$(openssl rand -hex 32)
-BOOKSTARK_ASSET_SECRET=$(openssl rand -hex 32)
 ADMIN_ACCOUNT=admin
 ADMIN_PASSWORD=$(openssl rand -hex 16)
 EOF

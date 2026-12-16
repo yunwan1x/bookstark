@@ -22,7 +22,7 @@ func TestHomeDateFilterTimezoneAndLimit(t *testing.T) {
 	}
 	filter := HomeFilter{Start: "2026-10-15", End: "2026-10-15", Month: "2026-11", Limit: 2, Location: loc, ActivityStart: "2026-10-14", ActivityEnd: "2026-10-16"}
 	for _, order := range []string{"created", "updated"} {
-		sections, err := ListHomeSections(1, false, order, filter)
+		sections, err := ListHomeSections(1, order, filter)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +43,7 @@ func TestHomeDateFilterTimezoneAndLimit(t *testing.T) {
 			}
 		}
 	}
-	sections, err := ListHomeSections(100, false, "updated", filter)
+	sections, err := ListHomeSections(100, "updated", filter)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestHomeDateFilterTimezoneAndLimit(t *testing.T) {
 	// An upper bound includes all older content, not merely the selected day.
 	cutoff := HomeFilter{End: "2026-10-15", Month: "2026-10", Limit: 50, Location: loc}
 	for _, order := range []string{"updated", "created"} {
-		sections, err = ListHomeSections(1, false, order, cutoff)
+		sections, err = ListHomeSections(1, order, cutoff)
 		if err != nil || sections[0].Total != 5 {
 			t.Fatal(sections, err)
 		}

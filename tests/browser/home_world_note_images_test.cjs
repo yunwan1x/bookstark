@@ -61,36 +61,41 @@ test('home-local.js strips markdown image syntax and extracts safe thumbnail met
   assert.equal(notes[1].thumb, undefined);
 });
 
-test('3D world-stations.js renders inline thumbs in notebook list and real <img> previews when expanded', async () => {
+test('3D notebook renders safe thumbnails in its index and full images in its reading pane', async () => {
+  const note = {
+    blog_type: 'note',
+    editor_type: 'markdown',
+    blog_id: 101,
+    blog_title: '![1000109680](/upload-files/note/2026/07/05/178325',
+    create_time: '2026-07-12T08:00:00Z',
+    has_password: false,
+    visibility: 0,
+    shared: false,
+  };
+  const content = '![1000109680](/upload-files/note/2026/07/05/178325.png)\n![xss](javascript:alert(1))\n说明文字\n![第二张](/upload-files/note/2026/07/05/178326.png)';
   const mime = { '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png' };
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
     if (u.pathname === '/test.html') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(`<!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="/static/css/world.css"></head>
-        <body data-member="1"><div id="notice" hidden></div><div id="stationBody"></div>
+        <link rel="stylesheet" href="/static/css/world-desk.css">
+        <body data-member="1"><div id="notice" hidden></div><div id="desk"></div>
+        <script src="/static/js/utils.js"></script>
+        <script src="/static/js/marked.min.js"></script>
         <script type="module">
-          import { createStations } from '/static/js/world-stations.js';
-          const st = createStations(() => {}, () => {});
-          window.__ready = st.show('notes');
+          import { createDesk } from '/static/js/world-desk.js';
+          createDesk({ root: document.getElementById('desk') }).show('notes');
         </script></body></html>`);
       return;
     }
-    if (u.pathname === '/api/home') {
+    if (u.pathname === '/api/blogs') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({
         code: 0,
-        sections: [{
-          key: 'notes',
-          items: [{
-            id: 101,
-            title: '图片笔记',
-            url: '/notes?tab=notes&id=101',
-            date: '2026-07-12',
-            thumb: '/upload-files/note/2026/07/05/178325.png',
-            image_count: 2,
-          }],
-        }],
+        data: [{ ...note, content_preview: content }],
+        total: 1,
+        total_pages: 1,
       }));
       return;
     }
@@ -98,11 +103,7 @@ test('3D world-stations.js renders inline thumbs in notebook list and real <img>
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({
         code: 0,
-        data: {
-          blog_id: 101,
-          has_password: false,
-          blog_content: '![1000109680](/upload-files/note/2026/07/05/178325.png)\n![xss](javascript:alert(1))\n说明文字\n![第二张](/upload-files/note/2026/07/05/178326.png)',
-        },
+        data: { ...note, blog_content: content },
       }));
       return;
     }
@@ -119,14 +120,14 @@ test('3D world-stations.js renders inline thumbs in notebook list and real <img>
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.goto(`http://127.0.0.1:${server.address().port}/test.html`, { waitUntil: 'networkidle' });
-    await page.evaluate(() => window.__ready);
+    await page.waitForFunction(() => document.querySelector('#noteList img.page-thumb')?.naturalWidth > 0);
 
     const summary = await page.evaluate(() => {
-      const thumb = document.querySelector('.page summary img.page-thumb');
-      const title = document.querySelector('.page summary .page-title')?.textContent || '';
-      const count = document.querySelector('.page summary .page-img-count')?.textContent || '';
+      const thumb = document.querySelector('#noteList .entry img.page-thumb');
+      const title = document.querySelector('#noteList .entry b')?.textContent || '';
+      const count = document.querySelector('#noteList .entry .page-img-count')?.textContent || '';
       return { thumbSrc: thumb?.getAttribute('src') || '', complete: Boolean(thumb?.complete && thumb?.naturalWidth > 0), title, count };
     });
     assert.equal(summary.thumbSrc, '/upload-files/note/2026/07/05/178325.png');
@@ -134,12 +135,12 @@ test('3D world-stations.js renders inline thumbs in notebook list and real <img>
     assert.equal(summary.title, '图片笔记');
     assert.equal(summary.count, '2 张');
 
-    await page.click('.page summary');
-    await page.waitForSelector('.page .preview img.preview-image');
+    await page.click('#noteList .entry');
+    await page.waitForSelector('.note-preview img');
     const preview = await page.evaluate(() => ({
-      imgs: Array.from(document.querySelectorAll('.page .preview img.preview-image')).map(i => i.getAttribute('src')),
-      texts: Array.from(document.querySelectorAll('.page .preview p.extract')).map(p => p.textContent),
-      rawHtml: document.querySelector('.page .preview').innerHTML,
+      imgs: Array.from(document.querySelectorAll('.note-preview img')).map(i => i.getAttribute('src')),
+      texts: Array.from(document.querySelectorAll('.note-preview p')).map(p => p.textContent.trim()),
+      rawHtml: document.querySelector('.note-preview').innerHTML,
     }));
     assert.deepEqual(preview.imgs, [
       '/upload-files/note/2026/07/05/178325.png',
@@ -148,6 +149,8 @@ test('3D world-stations.js renders inline thumbs in notebook list and real <img>
     assert.deepEqual(preview.texts, ['说明文字']);
     assert.ok(!preview.rawHtml.includes('javascript:'), 'Unsafe image URL must never be rendered');
     assert.ok(!preview.rawHtml.includes('!['), 'Raw markdown image syntax must not leak into preview');
+    await page.click('[data-action=preview]');
+    assert.equal(await page.inputValue('#paperText'), content, 'Switching to edit keeps the original Markdown intact');
   } finally {
     await browser.close();
     server.close();
