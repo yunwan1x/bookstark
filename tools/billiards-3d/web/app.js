@@ -1985,8 +1985,10 @@ function adjudicateTurnEnd() {
     }
 
     if (cuePotted) {
-      // A scratch is worth at least the implicitly chosen color.
-      foulPts = Math.max(foulPts, 4, chosenColor?.points ?? 0);
+      // WPBSA 3.11(a)(vii): a scratch carries the ball-on value above four.
+      const clearanceColor = !redsBefore && !anyColorOn
+        ? SNOOKER_COLORS[Math.min(5, game.snkColorSeqIdx)] : null;
+      foulPts = Math.max(foulPts, 4, chosenColor?.points ?? clearanceColor?.points ?? 0);
       foulReason = '母球落袋犯规';
     }
 
@@ -2032,11 +2034,11 @@ function adjudicateTurnEnd() {
     }
 
     if (foulPts > 0) {
-      // Respot any potted colors (and cue ball!)
+      // Restore the colours before looking for a legal cue-ball position in the D.
       for (const pb of objectPotted) {
         if (pb.kind === 'color') respotBall(pb);
       }
-      if (cuePotted) respotBall(cue, cue.spotX, cue.spotZ);
+      ballInHand = cuePotted;
 
       game.snkScores[oppIdx] += foulPts;
       game.snkBreak = 0;
@@ -2140,18 +2142,30 @@ function adjudicateTurnEnd() {
   startTurn(ballInHand);
 }
 
-function startTurn(ballInHand = false) {
+function startTurn(ballInHand = false, keepSnookerPreview = false) {
   cancelShotInput();
   clearAiStroke();
   resetShotClock();
+  const snookerInHand = ballInHand && game.mode === 'snooker';
+  let cueReady = true;
   if (ballInHand) {
     const cue = getCueBall();
-    respotBall(cue);
+    if (snookerInHand) {
+      const spot = keepSnookerPreview && !cue.pocketed && canPlaceCueBall(cue.x, cue.z)
+        ? { x: cue.x, z: cue.z } : findSnookerCuePlacement(cue);
+      cueReady = spot !== null;
+      if (spot) respotBall(cue, spot.x, spot.z);
+    } else {
+      respotBall(cue);
+    }
   }
-  if (!humanTurn()) {
+  // If no legal D preview was found, remain in placement rather than
+  // letting the AI strike from a default position outside the D.
+  if (!humanTurn() && cueReady) {
     leaveBallPlacement();
     game.phase = 'ai_thinking';
     runAiTurn();
+    if (snookerInHand && aiStroke) aiStroke.snkInHandTurn = game.turn;
   } else if (ballInHand) {
     if (game.placementCamera === null) game.placementCamera = game.camMode;
     game.phase = 'ball_in_hand';
@@ -2196,7 +2210,7 @@ function leaveBallPlacement(restoreView = true) {
 function inCuePlacementArea(x, z) {
   const R = game.ballR;
   if (Math.abs(x) > game.tableW / 2 - R || Math.abs(z) > game.tableH / 2 - R) return false;
-  if (game.mode === 'snooker' && game.snkBlackDecider) {
+  if (game.mode === 'snooker') {
     const baulkX = -game.tableW / 2 + game.tableW * 0.21;
     const dRadius = game.tableH * 0.165;
     if (x > baulkX || Math.hypot(x - baulkX, z) > dRadius) return false;
@@ -2209,6 +2223,24 @@ function canPlaceCueBall(x, z) {
   const R = game.ballR;
   if (game.pockets.some(p => Math.hypot(x - p.x, z - p.z) < game.pocketR + R * 0.2)) return false;
   return game.balls.every(b => b.kind === 'cue' || b.pocketed || Math.hypot(x - b.x, z - b.z) > R * 2.08);
+}
+
+function findSnookerCuePlacement(cue) {
+  const { spotX, spotZ } = cue;
+  if (canPlaceCueBall(spotX, spotZ)) return { x: spotX, z: spotZ };
+  const baulkX = -game.tableW / 2 + game.tableW * 0.21;
+  const radius = game.tableH * 0.165;
+  const step = game.ballR * 0.5;
+  // Search out from the middle of the baulk line, including the D boundary.
+  for (let i = 0; i * step <= radius; i++) {
+    const x = baulkX - i * step;
+    for (let j = 0; j * step <= radius; j++) {
+      const z = j * step;
+      if (canPlaceCueBall(x, z)) return { x, z };
+      if (j > 0 && canPlaceCueBall(x, -z)) return { x, z: -z };
+    }
+  }
+  return null;
 }
 
 function nextKeyboardCuePlacement(cue, [dx, dz]) {
@@ -2227,8 +2259,8 @@ function nextKeyboardCuePlacement(cue, [dx, dz]) {
 function placeCueBall(x, z, confirm) {
   if (game.phase !== 'ball_in_hand' || !humanTurn() || updateShotClock(performance.now())) return;
   if (!canPlaceCueBall(x, z)) {
-    if (confirm) showBanner(game.mode === 'snooker' && game.snkBlackDecider
-      ? '请在 D 区内摆放母球' : '请选择台面内的空位摆放母球');
+    if (confirm) showBanner(game.mode === 'snooker'
+      ? '请在 D 区内的空位摆放母球' : '请选择台面内的空位摆放母球');
     return;
   }
   respotBall(getCueBall(), x, z);
@@ -2442,7 +2474,20 @@ function updateTurnControls() {
   const placing = game.phase === 'ball_in_hand';
   $('btnShootNow').disabled = game.camMode === 'free' || !playerCanAim();
   if ($('btnFreeView')) $('btnFreeView').disabled = placing;
-  $('placementHint').hidden = !placing;
+  const hint = $('placementHint');
+  hint.hidden = !placing;
+  if (placing) {
+    const snooker = game.mode === 'snooker';
+    const lines = [
+      snooker ? '手中球 · 在 D 区内或线上摆放母球，也可用方向键移动，回车确认'
+        : '自由球 · 点击空位摆放母球，也可用方向键移动，回车确认',
+      snooker ? '手中球 · 点按 D 区内或线上的空位摆放母球'
+        : '自由球 · 点按台面空位摆放母球',
+    ];
+    hint.querySelectorAll('span').forEach((el, i) => {
+      if (el.textContent !== lines[i]) el.textContent = lines[i];
+    });
+  }
   $('camSwitchGroup').querySelectorAll('[data-cam]').forEach(button => {
     button.disabled = placing;
   });
@@ -2790,7 +2835,11 @@ function bindGameMenu() {
     trigger.setAttribute('aria-expanded', 'true');
   });
   menu.addEventListener('close', () => {
-    if (!menu.open) trigger.setAttribute('aria-expanded', 'false');
+    if (menu.open) return;
+    trigger.setAttribute('aria-expanded', 'false');
+    if (game.mode === 'snooker' && game.phase === 'ball_in_hand' && humanTurn()) {
+      canvas.focus({ preventScroll: true });
+    }
   });
   menu.addEventListener('keydown', e => e.stopPropagation());
   menu.addEventListener('keyup', e => e.stopPropagation());
@@ -3085,14 +3134,22 @@ function bindControls() {
     game.aiLevel = val;
     cancelShotInput();
     if (val === 'pvp' && aiStroke) {
-      clearAiStroke();
-      if (game.phase === 'ai_thinking') {
-        resetShotClock();
-        game.phase = 'aiming';
+      const resumeD = game.mode === 'snooker' && game.phase === 'ai_thinking' &&
+        aiStroke.strikeTime === null && aiStroke.snkInHandTurn === game.turn;
+      if (resumeD) {
+        // The computer has not taken its stroke: the incoming human must confirm.
+        startTurn(true, true);
+      } else {
+        clearAiStroke();
+        if (game.phase === 'ai_thinking') {
+          resetShotClock();
+          game.phase = 'aiming';
+        }
       }
     } else if (val !== 'pvp' && wasLocal && game.turn === 2 &&
       (game.phase === 'aiming' || game.phase === 'ball_in_hand')) {
-      startTurn(game.phase === 'ball_in_hand');
+      const inHand = game.phase === 'ball_in_hand';
+      startTurn(inHand, inHand);
     }
     $('aiDifficultySelect').value = val;
     $('aiDifficultySnooker').value = val;
