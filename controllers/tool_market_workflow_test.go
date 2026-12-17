@@ -199,7 +199,8 @@ func TestToolUninstallCanKeepDataWithoutRevivingOldInstance(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	first, _ := models.GetInstalledTool(1, id)
-	if err := models.WriteInstalledToolValue(1, id, first.Revision, first.Instance, "set", "saved", "yes"); err != nil {
+	saved := strings.Repeat("  retained\n", 1000)
+	if err := models.WriteInstalledToolValue(1, id, first.Revision, first.Instance, "set", "saved", saved); err != nil {
 		t.Fatal(err)
 	}
 	if err := models.PutToolResource(1, id, first.Revision, first.Instance, "data", "kept.txt", "text/plain", strings.NewReader("kept bytes")); err != nil {
@@ -219,7 +220,7 @@ func TestToolUninstallCanKeepDataWithoutRevivingOldInstance(t *testing.T) {
 		t.Fatal("reinstall revived stale instance")
 	}
 	values, _ := models.GetInstalledToolValues(1, id)
-	if values["saved"] != "yes" {
+	if values["saved"] != saved {
 		t.Fatal("retained structured data lost")
 	}
 	filePath, err := models.ToolResourcePath(second, "data", "kept.txt")

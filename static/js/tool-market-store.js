@@ -6,7 +6,8 @@
   const ownerHeaders={'X-BookStark-Offline-Member':member,'X-BookStark-Offline-Policy':'reject'};
   // Legacy file_op records can contain plaintext credentials. Keep them in
   // quarantine: never count, restore, export, migrate, or replay those records.
-  const safeWrite=item=>item?.kind==='data'||item?.kind==='file_put';
+  const dataWrite=item=>item?.kind==='data'||item?.kind==='data_gzip';
+  const safeWrite=item=>dataWrite(item)||item?.kind==='file_put';
   const sameInstall=(item,revision,instance)=>!!revision&&!!instance&&item?.revision===revision&&item.instance===instance;
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('bookstark-market-'+workspace):null;
   const DB_NAME='bookstark-tool-offline-v1',DB_VERSION=1;
@@ -148,7 +149,7 @@
       tx.onabort=()=>reject(tx.error||Error('offline_write_failed'));
       const value=Object.assign({workspace,ts:Date.now()},item);
       tx.objectStore('queue').add(value);
-      if(item.kind==='data'){
+      if(dataWrite(item)){
         const store=tx.objectStore('runtimes'),read=store.get(runtimeKey(item.toolId));
         read.onsuccess=()=>{
           const rec=read.result;
@@ -190,13 +191,61 @@
     }finally{reader.releaseLock();}
   }
 
+  // Compress outside IndexedDB transactions. The synchronous localStorage
+  // facade always receives strings, including whitespace in formatted JSON.
+  const minGzipBytes=1024;
+  // At most three UTF-8 bytes per UTF-16 code unit for a serialized string.
+  const minGzipChars=Math.ceil(minGzipBytes/3);
+  async function gzipJSON(json){
+    if(json.length<minGzipChars||typeof CompressionStream!=='function')return null;
+    try{
+      const input=new Blob([json]);
+      if(input.size<minGzipBytes)return null;
+      const stream=input.stream().pipeThrough(new CompressionStream('gzip'));
+      const bytes=await new Response(stream).arrayBuffer();
+      return bytes.byteLength<input.size?bytes:null;
+    }catch(_){return null;}
+  }
+
+  async function packValue(value){
+    if(typeof value!=='string'||value.length<minGzipChars||typeof DecompressionStream!=='function')return value;
+    return (await gzipJSON(JSON.stringify(value)))??value;
+  }
+
+  async function unpackValue(value){
+    if(!(value instanceof ArrayBuffer))return value;
+    const stream=new Blob([value]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const decoded=await new Response(stream).json();
+    if(typeof decoded!=='string')throw Error('invalid_tool_cache');
+    return decoded;
+  }
+
+  async function mapValues(values,convert){
+    const result=Object.assign(Object.create(null),values||{});
+    for(const key of Object.keys(result)){
+      const v=result[key];
+      if(v instanceof ArrayBuffer||(typeof v==='string'&&v.length>=minGzipChars))result[key]=await convert(v);
+    }
+    return result;
+  }
+
   async function request(path,method='GET',body,headers,onProgress){
     if(!authenticated)throw Error('login');
     if(navigator.onLine===false)throw new TypeError('offline');
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),150000);
     try{
       const options={method,cache:'no-store',redirect:'error',signal:controller.signal,headers:{...headers,...ownerHeaders}};
-      if(body!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(body);}
+      if(body!==undefined){
+        options.headers['Content-Type']='application/json';
+        options.body=JSON.stringify(body);
+        if(method==='POST'&&path.endsWith('/data')){
+          const compressed=await gzipJSON(options.body);
+          if(compressed){
+            options.headers['Content-Encoding']='gzip';
+            options.body=compressed;
+          }
+        }
+      }
       const response=await fetchWithCurrentCSRF('/api/tool-installs'+path,options);
       if(!response.ok){
         const error=await response.json().catch(()=>({}));
@@ -300,8 +349,8 @@
         const current=installed.get(item.toolId);
         if(current?.id!==item.toolId||!sameInstall(current,item.revision,item.instance))continue;
         const target=item;
-        if(item.kind==='data'){
-          await request('/'+item.toolId+'/data','POST',{revision:target.revision,instance:target.instance,op:item.op,key:item.key,value:item.value});
+        if(dataWrite(item)){
+          await request('/'+item.toolId+'/data','POST',{revision:target.revision,instance:target.instance,op:item.op,key:item.key,value:await unpackValue(item.value)});
         }else if(item.kind==='file_put'){
           await sendFileDirect(item.toolId,target.revision,target.instance,'PUT',item.name,item.content);
         }else continue;
@@ -333,7 +382,7 @@
     let next=Object.assign(Object.create(null),values||{});
     const allQ=await idbGetAll('queue');
     allQ
-      .filter(q=>q.workspace===workspace&&String(q.toolId)===String(id)&&q.kind==='data'&&sameInstall(q,revision,instance))
+      .filter(q=>q.workspace===workspace&&String(q.toolId)===String(id)&&dataWrite(q)&&sameInstall(q,revision,instance))
       .sort((a,b)=>a.seq-b.seq)
       .forEach(q=>{next=applyValueOp(next,q.op,q.key,q.value);});
     return next;
@@ -404,7 +453,7 @@
       if(error.message==='not_found')return undefined;
       if(isNetworkFailure(error)){
         const cached=await idbGet('runtimes',runtimeKey(id));
-        if(cached&&cached.data)return cached.data;
+        if(cached?.data)return {...cached.data,values:await mapValues(cached.data.values,unpackValue)};
       }
       throw error;
     }
@@ -430,13 +479,16 @@
       }
       data.content=data.content??'';
       // Preserve any still-unsynced local data ops if flushOfflineQueue could not drain them.
-      data.values=await applyPendingDataOps(id,data.values,data.revision,data.instance);
-      await idbPut('runtimes',{key:runtimeKey(id),workspace,toolId:Number(id),data,updatedAt:Date.now()});
+      const merged=await applyPendingDataOps(id,data.values,data.revision,data.instance);
+      data.values=await mapValues(merged,unpackValue);
+      const packed=await mapValues(merged,packValue);
+      await idbPut('runtimes',{key:runtimeKey(id),workspace,toolId:Number(id),data:{...data,values:packed},updatedAt:Date.now()});
       return data;
     }catch(err){
       if(!isNetworkFailure(err))throw err;
       if(cached){
         const copy=Object.assign({},cached,{_offline:true,values:await applyPendingDataOps(id,cached.values,cached.revision,cached.instance)});
+        copy.values=await mapValues(copy.values,unpackValue);
         return copy;
       }
       throw err;
@@ -496,11 +548,13 @@
   async function writeData(id,revision,instance,op,key,value){
     try{
       const res=await request('/'+id+'/data','POST',{revision,instance,op,key,value});
-      await updateCachedRuntimeValues(id,revision,instance,op,key,value);
+      await updateCachedRuntimeValues(id,revision,instance,op,key,await packValue(value));
       return res;
     }catch(err){
       if(!isNetworkFailure(err))throw err;
-      await enqueueOp({toolId:Number(id),kind:'data',revision,instance,op,key,value});
+      // A separate kind prevents older clients replaying binary as a string.
+      const packed=await packValue(value);
+      await enqueueOp({toolId:Number(id),kind:packed instanceof ArrayBuffer?'data_gzip':'data',revision,instance,op,key,value:packed});
       return {offlineQueued:true};
     }
   }

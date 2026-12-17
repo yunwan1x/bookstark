@@ -3,8 +3,11 @@ package controllers_test
 import (
 	"bookstark/conf"
 	"bookstark/models"
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
@@ -63,6 +66,55 @@ func TestToolInstallDatabaseLifecycle(t *testing.T) {
 	}
 	install(nil)
 	first := meta()
+	// Exercise the actual HTTP codec, then keep this value through the
+	// existing plain POST, upgrade and database restart checks.
+	formatted := strings.Repeat("  indented 中文 & <code>\n", 1200)
+	body, _ := json.Marshal(map[string]string{"revision": first.Revision, "instance": first.Instance, "op": "set", "key": "doc", "value": formatted})
+	var packed bytes.Buffer
+	zw := gzip.NewWriter(&packed)
+	zw.Write(body)
+	zw.Close()
+	post := func(b []byte, encoding string) int {
+		req := httptest.NewRequest("POST", base+"/data", bytes.NewReader(b))
+		req.Header.Set("Authorization", "Token "+token)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Encoding", encoding)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+	if post(packed.Bytes(), "gzip") != 200 || post(packed.Bytes()[:packed.Len()-1], "gzip") != 400 || post(body, "other") != 415 {
+		t.Fatal("unexpected compressed write status")
+	}
+	usage, err := models.GetInstalledToolStorage(1, id)
+	if err != nil || usage.ValuesStoredBytes <= 0 || usage.ValuesStoredBytes >= usage.ValuesBytes {
+		t.Fatalf("storage usage: %+v %v", usage, err)
+	}
+	for _, part := range []string{"runtime", "data"} {
+		for _, accept := range []string{"gzip", "gzip;q=0"} {
+			req := httptest.NewRequest("GET", base+"?part="+part, nil)
+			req.Header.Set("Authorization", "Token "+token)
+			req.Header.Set("Accept-Encoding", accept)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			var reader io.Reader = w.Body
+			if (w.Header().Get("Content-Encoding") == "gzip") != (accept == "gzip") {
+				t.Fatalf("negotiation %s %s", part, accept)
+			}
+			if accept == "gzip" {
+				zr, err := gzip.NewReader(reader)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer zr.Close()
+				reader = zr
+			}
+			var got struct{ Values map[string]string }
+			if err := json.NewDecoder(reader).Decode(&got); err != nil || got.Values["doc"] != formatted {
+				t.Fatalf("read %s: %v", part, err)
+			}
+		}
+	}
 	other := &models.Member{Account: "market-other", Password: "test-password", Email: "market-other@example.test", Status: 0, Role: 1}
 	if err := other.Insert(); err != nil {
 		t.Fatal(err)
@@ -141,7 +193,7 @@ func TestToolInstallDatabaseLifecycle(t *testing.T) {
 		t.Fatal("shared blob damaged")
 	}
 	values, err := models.GetInstalledToolValues(1, id)
-	if err != nil || values["progress"] != "42" {
+	if err != nil || values["progress"] != "42" || values["doc"] != formatted {
 		t.Fatal("update lost user data")
 	}
 	dataPath, err := models.ToolResourcePath(second, "data", "save.txt")
@@ -169,7 +221,7 @@ func TestToolInstallDatabaseLifecycle(t *testing.T) {
 	if row := meta(); row.Revision != second.Revision {
 		t.Fatal("installation did not survive restart")
 	}
-	if values, err := models.GetInstalledToolValues(1, id); err != nil || values["progress"] != "42" {
+	if values, err := models.GetInstalledToolValues(1, id); err != nil || values["progress"] != "42" || values["doc"] != formatted {
 		t.Fatal("data did not survive restart")
 	}
 	// Both stores must survive a retry when resource cleanup is temporarily unavailable.

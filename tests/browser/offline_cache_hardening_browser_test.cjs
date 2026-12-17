@@ -3,6 +3,7 @@
 const REPO_ROOT = require('./repo-root.cjs');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const zlib = require('node:zlib');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -25,6 +26,9 @@ const { chromium } = loadPlaywright();
   let replayFirstFail = false;
   const receivedMutations = [];
   const toolProbes = [];
+  const pretty = JSON.stringify({ code: '  中文\n  <div>', items: Array(4096).fill(1.2301) }, null, 2);
+  const compressedWrites = [];
+  const kv = { doc: pretty };
   let directSecretCalls = 0;
   let toolRevision = 'rev1', toolInstance = 'inst1', toolReply = 409;
   const server = http.createServer((req, res) => {
@@ -160,6 +164,26 @@ const { chromium } = loadPlaywright();
           }
         })();
       `);
+      return;
+    }
+
+    if (url.pathname === '/api/tool-installs/98/data' && req.method === 'POST') {
+      const chunks = [];
+      req.on('data', chunk => chunks.push(chunk));
+      req.on('end', () => {
+        const body = Buffer.concat(chunks);
+        const gzip = req.headers['content-encoding'] === 'gzip';
+        const { key, value } = JSON.parse(gzip ? zlib.gunzipSync(body) : body);
+        kv[key] = value;
+        compressedWrites.push({ gzip, bytes: body.length });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+      });
+      return;
+    }
+    if (url.pathname === '/api/tool-installs/98') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' });
+      res.end(zlib.gzipSync(JSON.stringify({ id: 98, revision: 'r', instance: 'i', values: kv })));
       return;
     }
 
@@ -396,6 +420,44 @@ const { chromium } = loadPlaywright();
       'replay must execute in strict FIFO order'
     );
     assert.equal(await page.evaluate(() => window.BSOfflineQueue.getQueueCount()), 0);
+
+    // Large values survive both the runtime cache and the offline replay queue.
+    assert.equal(await page.evaluate(async () => (await BookStarkMarketStore.snapshot(98)).values.doc), pretty);
+    await page.evaluate(async value => {
+      const s = BookStarkMarketStore;
+      await s.writeData(98, 'r', 'i', 'set', 'doc', value);
+      await s.writeData(98, 'r', 'i', 'set', 'tiny', 'ok');
+    }, pretty + '  ');
+    assert.equal(kv.doc, pretty + '  ');
+    assert.equal(compressedWrites[0].gzip, true);
+    assert.ok(compressedWrites[0].bytes < pretty.length / 10);
+    assert.equal(compressedWrites[1].gzip, false);
+    await context.setOffline(true);
+    mode = 'offline';
+    const cached = await page.evaluate(async value => {
+      const s = BookStarkMarketStore;
+      const before = (await s.snapshot(98)).values.doc;
+      await s.writeData(98, 'r', 'i', 'set', 'doc', value);
+      const after = (await s.snapshot(98)).values.doc;
+      const db = await new Promise(resolve => {
+        indexedDB.open('bookstark-tool-offline-v1').onsuccess = e => resolve(e.target.result);
+      });
+      const read = store => new Promise(resolve => {
+        db.transaction(store).objectStore(store).getAll().onsuccess = e => resolve(e.target.result.find(x => x.toolId === 98));
+      });
+      const runtime = await read('runtimes'), pending = await read('queue');
+      db.close();
+      return { before, after, cacheSize: runtime.data.values.doc.byteLength, queueSize: pending.value.byteLength };
+    }, pretty + '\n');
+    assert.equal(cached.before, pretty + '  ');
+    assert.equal(cached.after, pretty + '\n');
+    assert.ok(cached.cacheSize < pretty.length / 10 && cached.queueSize < pretty.length / 10);
+    mode = 'online';
+    await context.setOffline(false);
+    await page.evaluate(() => BookStarkMarketStore.flushOfflineQueue(98));
+    assert.equal(kv.doc, pretty + '\n');
+    assert.equal(compressedWrites.at(-1).gzip, true);
+    assert.equal(await page.evaluate(() => BookStarkMarketStore.pendingCount(98)), 0);
 
     // 4. Test AI draft confirmation & language switch & clearCaches('dynamic') DO NOT wipe tool offline queue!
     await page.evaluate(async () => {

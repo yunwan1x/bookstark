@@ -2,6 +2,7 @@ package models
 
 import (
 	"bookstark/internal/toolpackage"
+	"bookstark/internal/toolstorage"
 	"bytes"
 	"crypto/rand"
 	"database/sql"
@@ -28,16 +29,16 @@ func toolLock(member, id int64) *sync.Mutex {
 
 type InstalledTool struct {
 	ToolMetadata
-	ID          int64               `json:"id"`
-	Title       string              `json:"title"`
-	Description string              `json:"description"`
-	Author      string              `json:"author"`
-	Source      string              `json:"source"`
-	Revision    string              `json:"revision"`
-	Instance    string              `json:"instance"`
-	Pinned      bool                `json:"pinned"`
-	Used        int64               `json:"used"`
-	Installed   int64               `json:"installed"`
+	ID           int64               `json:"id"`
+	Title        string              `json:"title"`
+	Description  string              `json:"description"`
+	Author       string              `json:"author"`
+	Source       string              `json:"source"`
+	Revision     string              `json:"revision"`
+	Instance     string              `json:"instance"`
+	Pinned       bool                `json:"pinned"`
+	Used         int64               `json:"used"`
+	Installed    int64               `json:"installed"`
 	Content      string              `json:"content,omitempty"`
 	Values       map[string]string   `json:"values,omitempty"`
 	AssetBase    string              `json:"asset_base,omitempty"`
@@ -120,13 +121,12 @@ func GetInstalledToolContent(member, id int64) (string, error) {
 	return readInstalledToolEntry(member, instance, assets, entry, archive, raw)
 }
 func GetInstalledToolValues(member, id int64) (map[string]string, error) {
-	var raw string
+	var raw []byte
 	err := DB.QueryRow("SELECT values_json FROM md_tool_installs WHERE member_id=? AND tool_id=?", member, id).Scan(&raw)
 	if err != nil {
 		return nil, err
 	}
-	values := map[string]string{}
-	err = json.Unmarshal([]byte(raw), &values)
+	values, _, err := toolstorage.Decode(raw)
 	return values, err
 }
 func toolNonce() (string, error) {
@@ -183,7 +183,7 @@ func saveInstalledTool(member int64, t InstalledTool, expected, instance string,
 		t.Instance = old.Instance
 	}
 	t.DataRoot = ""
-	retainedValues := "{}"
+	var retainedValues any = "{}"
 	if old != nil && old.Instance != "" {
 		t.DataRoot = old.DataRoot
 	} else {
@@ -305,7 +305,7 @@ func DeleteInstalledTool(member, id int64, revision, instance string, keep ...bo
 		dataRoot = root + "/data"
 	}
 	if len(keep) > 0 && keep[0] {
-		var values string
+		var values any
 		if err = tx.QueryRow("SELECT values_json FROM md_tool_installs WHERE member_id=? AND tool_id=?", member, id).Scan(&values); err != nil {
 			return err
 		}
@@ -426,14 +426,14 @@ func WriteInstalledToolValue(member, id int64, revision, instance, op, key, valu
 		return err
 	}
 	defer tx.Rollback()
-	var raw string
+	var raw []byte
 	if err = tx.QueryRow("SELECT values_json FROM md_tool_installs WHERE member_id=? AND tool_id=? AND revision=? AND instance=?", member, id, revision, instance).Scan(&raw); err == sql.ErrNoRows {
 		return ErrToolConflict
 	} else if err != nil {
 		return err
 	}
-	values := map[string]string{}
-	if err = json.Unmarshal([]byte(raw), &values); err != nil {
+	values, _, err := toolstorage.Decode(raw)
+	if err != nil {
 		return err
 	}
 	switch op {
@@ -446,14 +446,11 @@ func WriteInstalledToolValue(member, id int64, revision, instance, op, key, valu
 	default:
 		return errors.New("invalid storage operation")
 	}
-	data, err := json.Marshal(values)
+	data, err := toolstorage.Encode(values)
 	if err != nil {
 		return err
 	}
-	if len(data) > 5<<20 {
-		return errors.New("tool data quota exceeded")
-	}
-	if _, err = tx.Exec("UPDATE md_tool_installs SET values_json=? WHERE member_id=? AND tool_id=?", string(data), member, id); err != nil {
+	if _, err = tx.Exec("UPDATE md_tool_installs SET values_json=? WHERE member_id=? AND tool_id=?", data, member, id); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -461,6 +458,7 @@ func WriteInstalledToolValue(member, id int64, revision, instance, op, key, valu
 
 type ToolStorageUsage struct {
 	ValuesBytes       int64  `json:"values_bytes"`
+	ValuesStoredBytes int64  `json:"values_stored_bytes"`
 	ValuesKeyCount    int    `json:"values_key_count"`
 	DataFileCount     int64  `json:"data_file_count"`
 	DataLogicalBytes  int64  `json:"data_logical_bytes"`
@@ -490,12 +488,14 @@ func GetInstalledToolStorage(member, id int64) (*ToolStorageUsage, error) {
 	if err != nil {
 		return nil, err
 	}
-	var raw string
+	var raw []byte
 	if err = DB.QueryRow("SELECT values_json FROM md_tool_installs WHERE member_id=? AND tool_id=?", member, id).Scan(&raw); err != nil {
 		return nil, err
 	}
-	values := map[string]string{}
-	_ = json.Unmarshal([]byte(raw), &values)
+	values, logicalBytes, err := toolstorage.Decode(raw)
+	if err != nil {
+		return nil, err
+	}
 
 	installRoot := toolRoot(t.Instance)
 	dataRoot := toolDataRoot(t)
@@ -505,7 +505,8 @@ func GetInstalledToolStorage(member, id int64) (*ToolStorageUsage, error) {
 		DataPath:       dataRoot,
 	}
 	if len(values) > 0 {
-		usage.ValuesBytes = int64(len(raw))
+		usage.ValuesBytes = int64(logicalBytes)
+		usage.ValuesStoredBytes = int64(len(raw))
 	}
 	dataUsage, err := GetDAVSubtreeUsage(member, dataRoot)
 	if err != nil {
@@ -525,7 +526,7 @@ func GetInstalledToolStorage(member, id int64) (*ToolStorageUsage, error) {
 		usage.AssetStoredBytes = assetUsage.StoredBytes
 	}
 	usage.TotalLogicalBytes = usage.ValuesBytes + usage.DataLogicalBytes + usage.AssetLogicalBytes
-	usage.TotalStoredBytes = usage.ValuesBytes + usage.DataStoredBytes + usage.AssetStoredBytes
+	usage.TotalStoredBytes = usage.ValuesStoredBytes + usage.DataStoredBytes + usage.AssetStoredBytes
 	return usage, nil
 }
 
@@ -639,7 +640,8 @@ func ToolCleanupError(err error) error {
 func GetInstalledToolRuntime(member, id int64, cachedRevision, cachedAssets string) (*InstalledTool, bool, error) {
 	var t InstalledTool
 	var content sql.NullString
-	var values, metadata, entry, archive string
+	var values []byte
+	var metadata, entry, archive string
 	lock := toolLock(member, id)
 	lock.Lock()
 	defer lock.Unlock()
@@ -675,6 +677,6 @@ func GetInstalledToolRuntime(member, id int64, cachedRevision, cachedAssets stri
 			}
 		}
 	}
-	err = json.Unmarshal([]byte(values), &t.Values)
+	t.Values, _, err = toolstorage.Decode(values)
 	return &t, !content.Valid, err
 }

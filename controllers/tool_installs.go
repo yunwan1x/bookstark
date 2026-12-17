@@ -1,13 +1,16 @@
 package controllers
 
 import (
+	"bookstark/internal/toolstorage"
 	"bookstark/middleware"
 	"bookstark/models"
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -69,6 +72,27 @@ func ListToolInstalls(c *gin.Context) {
 	}
 	c.JSON(200, gin.H{"tools": items})
 }
+
+// Only negotiate compression for the two responses containing localStorage.
+// Small replies and clients that opt out continue to receive plain JSON.
+func toolValuesResponse(c *gin.Context, payload any) {
+	c.Writer.Header().Add("Vary", "Accept-Encoding")
+	if !acceptsHTTPEncoding(c.GetHeader("Accept-Encoding"), "gzip") {
+		c.JSON(http.StatusOK, payload)
+		return
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		toolAPIError(c, err)
+		return
+	}
+	if compressed, err := toolstorage.Gzip(data); err == nil && compressed != nil {
+		c.Header("Content-Encoding", "gzip")
+		data = compressed
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", data)
+}
+
 func GetToolInstall(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	member, id, ok := installIdentity(c)
@@ -83,7 +107,7 @@ func GetToolInstall(c *gin.Context) {
 			return
 		}
 		if unchanged {
-			c.JSON(http.StatusOK, struct {
+			toolValuesResponse(c, struct {
 				*models.InstalledTool
 				ContentUnchanged bool `json:"content_unchanged"`
 			}{runtime, true})
@@ -94,7 +118,7 @@ func GetToolInstall(c *gin.Context) {
 			toolAPIError(c, err)
 			return
 		}
-		c.JSON(200, runtime)
+		toolValuesResponse(c, runtime)
 		return
 	}
 	t, err := models.GetInstalledTool(member, id)
@@ -121,7 +145,7 @@ func GetToolInstall(c *gin.Context) {
 			toolAPIError(c, err)
 			return
 		}
-		c.JSON(200, gin.H{"id": id, "values": values})
+		toolValuesResponse(c, gin.H{"id": id, "values": values})
 	default:
 		c.JSON(200, t)
 	}
@@ -304,7 +328,22 @@ func WriteToolInstallData(c *gin.Context) {
 		Key      string `json:"key"`
 		Value    string `json:"value"`
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 6<<20)
+	const maxBody = 6 << 20
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBody)
+	switch strings.ToLower(strings.TrimSpace(c.GetHeader("Content-Encoding"))) {
+	case "", "identity":
+	case "gzip":
+		data, err := toolstorage.Gunzip(c.Request.Body, maxBody)
+		if err != nil {
+			c.Status(http.StatusBadRequest)
+			return
+		}
+		c.Request.Body = io.NopCloser(bytes.NewReader(data))
+		c.Request.ContentLength = int64(len(data))
+	default:
+		c.Status(http.StatusUnsupportedMediaType)
+		return
+	}
 	if c.ShouldBindJSON(&req) != nil {
 		c.Status(400)
 		return
@@ -340,6 +379,7 @@ func GetToolInstallStorage(c *gin.Context) {
 	c.JSON(200, gin.H{
 		"id":                  id,
 		"values_bytes":        usage.ValuesBytes,
+		"values_stored_bytes": usage.ValuesStoredBytes,
 		"values_key_count":    usage.ValuesKeyCount,
 		"data_file_count":     usage.DataFileCount,
 		"data_logical_bytes":  usage.DataLogicalBytes,
