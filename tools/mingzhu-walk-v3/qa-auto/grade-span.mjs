@@ -4,10 +4,10 @@ import {test} from 'node:test';
 import {splitGrade} from '../src/runyuan-grade.js';
 import {expandMap} from '../src/map-paths.js';
 
-const v2=new URL('../base/game.js',import.meta.url);
+const baseline=new URL('../base/game.js',import.meta.url);
 const v3=new URL('../release/game.js',import.meta.url);
 const assets=new URL('../release/assets/',import.meta.url);
-const base=readFileSync(process.env.MZ_GRADE_BASE_GAME??v2,'utf8');
+const base=readFileSync(process.env.MZ_GRADE_BASE_GAME??baseline,'utf8');
 const game=readFileSync(process.env.MZ_GRADE_CANDIDATE_GAME??v3,'utf8');
 function readGrade(source,beforeGame=false){
   const lo=source.indexOf('function Kae(e,t){'),hi=source.indexOf('var Yae=',lo);

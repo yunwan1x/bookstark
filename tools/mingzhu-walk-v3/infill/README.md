@@ -17,7 +17,7 @@
 
 ## 3.115.0 全区重算
 
-在游戏根目录执行 `GIS_DIR=/tmp/mz3115/gis GEO_PYTHON=/tmp/mz3103/venv/bin/python bash infill/rebuild.sh`，路径可替换为本地数据目录及安装上述依赖的 Python。需要上文的原始 GIS 和 base.json、3.102.0 及 3.114.1 基准包、已有楼门及院路数据、V3 base/assets/site-map.json 专项底图。该命令会重写生成文件和本地构建包。普通改程序只需 `python3 build_v3.py`。
+在游戏根目录执行 `GIS_DIR=/tmp/mz3115/gis GEO_PYTHON=/tmp/mz3103/venv/bin/python bash infill/rebuild.sh`，路径可替换为本地数据目录及安装上述依赖的 Python。需要上文的原始 GIS 和 base.json、3.102.0 及 3.114.1 基准包、已有楼门及院路数据、本目录上级的 `base/assets/site-map.json` 专项底图。该命令会重写生成文件和本地构建包。普通改程序只需 `python3 build_v3.py`。
 
 3.102.0 用于几何去重，3.114.1 用于比较专项轮廓、小区数据、原门址与华地润园院路。当前基准检查只适合本批地图。以后调整实际门址或扩区，需要先审查差异并单独更新基准。
 

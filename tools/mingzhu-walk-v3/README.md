@@ -45,7 +45,7 @@ node --no-warnings qa-auto/life-rules.mjs
 ## 构建输入
 
 - `src/` 包含运行逻辑、界面、着色器和游戏素材。`infill/` 包含地理输入、生成规则、路网和增量地图。重新加工原始地理资料时参见[地图流程](infill/README.md)。
-- `base` 提供游戏初始基线。`dist/assets` 保存模型优化的输入，`prebuilt/` 保存默认构建使用的五个精简模型、解码器和署名。`pack_tv.py` 引入 [电视直播](../live-tv) 和 [收音机](../radio) 工具。
+- `base/` 保存构建所需的引擎、脚本模板、地图底表和第三方授权。`dist/assets` 保存模型优化的输入，`prebuilt/` 保存默认构建使用的五个精简模型、解码器和署名。`pack_tv.py` 引入 [电视直播](../live-tv) 和 [收音机](../radio) 工具。
 - `qa-auto/building-survey.json` 是打包楼门所需的数据。其他测试脚本用到的旧版 ZIP、外部地理资料、现场截图等由本地工作区保存。历史文档中的 `artifacts/` 路径指向原工作区。
 - 如同时维护原工作区，提交前同步 `artifacts/mingzhu-walk-v3` 中修改的源文件和数据到本目录。不要覆盖测试依赖路径、文档相对链接或把历史压缩包、个人参考照片加入仓库。
 

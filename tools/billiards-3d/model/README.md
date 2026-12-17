@@ -1,8 +1,9 @@
 # Ruolan model
 
-The offline model in `web/assets/ruolan.glb` contains the hair, eye meshes,
-swimwear colors and a 50-joint skeleton. The runtime poses it against the table
-and cue in `web/opponent-rig.js`.
+The optional Blender prototype is no longer tracked. The released game and
+browser checkpoints do not load the character. To experiment locally with
+`web/opponent-rig.js`, generate `web/assets/ruolan.glb` as described below.
+The generated file is ignored by Git and excluded from game packages.
 
 Build with Blender 4.5 from the CC0 MakeHuman sources at commit
 `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`. Place these files from the

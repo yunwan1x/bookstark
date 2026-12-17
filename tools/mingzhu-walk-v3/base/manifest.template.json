@@ -1,0 +1,18 @@
+{
+  "title": "明珠散步 · 合肥开放街区",
+  "description": "",
+  "version": "",
+  "category": "other",
+  "icon": "car-side",
+  "icon_style": "solid",
+  "icon_color": "#2b6f63",
+  "entry": "index.html",
+  "access": "public",
+  "permissions": {
+    "schema": 1,
+    "read_files": false,
+    "save_files": false,
+    "socket_tcp": false
+  },
+  "notes": ""
+}

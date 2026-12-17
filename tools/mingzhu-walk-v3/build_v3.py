@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble the local BookStark game package from the checked 2.0.1 base and current 3.x sources."""
+"""Assemble the local BookStark game package from the bundled base and current 3.x sources."""
 import argparse
 import base64
 import io
@@ -19,7 +19,7 @@ from build_dashu_map import join_changjiang_carriageways
 from pack_maps import pack_map, pack_placements
 
 ROOT = Path(__file__).resolve().parent
-PREVIOUS = ROOT / "base"
+BASE = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
 VERSION = "3.138.176"
@@ -56,7 +56,7 @@ def externalize_textures(game):
 
 
 def engine_assets():
-    engine = (PREVIOUS / "engine.js").read_text()
+    engine = (BASE / "engine.js").read_text()
     match = re.search(r'Jt.toByteArray\(`([a-zA-Z0-9+/=]{100000,})`\).buffer', engine)
     if not match:
         raise ValueError("Could not identify the physics engine WASM")
@@ -391,7 +391,7 @@ function __mzTouchAndJournalInside(time,escalatorHud,mallAction,mallExitDoor,mal
 
 
 def build_game():
-    game = (PREVIOUS / "game.js").read_text()
+    game = (BASE / "game.js").read_text()
     # Qingcui-facing north tower: one shallow dark panel behind the existing
     # horizontal bands. The legacy footprint name is retained; no route or door changes.
     # The surveyed legacy roof shell stays in place. Add the two touching
@@ -2793,7 +2793,7 @@ for(let e=-10;e<=10;e+=2.5){
 
 
 def build_gameplay():
-    game = (PREVIOUS / "gameplay.js").read_text()
+    game = (BASE / "gameplay.js").read_text()
     game = "import { createRain } from './rain.js';\n\n" + game[game.index("const WEATHER_ORDER"):]
     game = "import {personalCars,roofs,titles} from './fleet-art.js';\n" + game
     game = replace_once(game, 'const LANDMARK_DEFS =', "CAR_PRESETS.push(...personalCars(CAR_PRESETS));\nconst LANDMARK_DEFS =")
@@ -2915,7 +2915,7 @@ def build_gameplay():
 
 
 def build_audio():
-    audio = (PREVIOUS / "audio.js").read_text()
+    audio = (BASE / "audio.js").read_text()
     for name in ("playCheckpoint", "playMissionStart", "playMissionComplete"):
         audio = replace_once(audio, f"    {name}() {{\n      unlock();\n", f"    {name}() {{\n")
     audio = replace_once(audio, "    playHorn() {", """    playVenueNote(hz){
@@ -3017,7 +3017,7 @@ def build_audio():
 
 
 def build_interface():
-    html = (PREVIOUS / "index.html").read_text()
+    html = (BASE / "index.html").read_text()
     html = html.replace("明珠散步 2.0", "明珠散步").replace("合肥明珠广场 3km","合肥开放街区")
     html = replace_once(html,'<div class="load-bar">','<button id="load-retry" type="button" hidden>重新加载</button><div class="load-bar">')
     html = replace_once(html,'<h2>明珠散步</h2>', """<svg class="skyline" viewBox="0 0 340 68" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -3088,7 +3088,7 @@ def build_interface():
     html = replace_once(html, '拖动左侧摇杆移动，滑动画面转向。按住跑可加速。', '左手移动，右手滑动转头。上滑抬头，下滑低头，双击回正。')
     html = replace_once(html, '拖动或 Q/E/←/→ 转视角', '拖动环视 · Q/E 左右看 · PgUp/PgDn 抬头低头')
     (RELEASE / "index.html").write_text(html)
-    base_css = (PREVIOUS / "style.css").read_text()
+    base_css = (BASE / "style.css").read_text()
     (RELEASE / "style.css").write_text(base_css + '\n' + (SOURCE / "interface.css").read_text() + '\n' + (SOURCE / "view-guide.css").read_text())
 
 
@@ -3141,7 +3141,7 @@ def bundle_scenes():
 
 
 def write_manifest(version):
-    manifest = json.loads((PREVIOUS / "tool.json").read_text())
+    manifest = json.loads((BASE / "manifest.template.json").read_text())
     manifest['permissions']['network']=True
     manifest.update(
         version=version,
@@ -3278,12 +3278,12 @@ def main():
     if args.model_deps:
         subprocess.run(
             ["node", str(ROOT / "optimize-models.mjs"), str(args.model_deps),
-             str(ROOT / "dist" / "assets"), str(PREVIOUS / "assets"), str(RELEASE)], check=True,
+             str(ROOT / "dist" / "assets"), str(BASE / "assets"), str(RELEASE)], check=True,
         )
     if not (RELEASE / "assets" / "chapel.glb").exists():
         parser.error("Run with --model-deps to build the compact GLB files")
     for name in ("district", "footprints", "routes", "site-map", "terrain"):
-        source = (PREVIOUS / "assets" / (name + ".json")).read_bytes()
+        source = (BASE / "assets" / (name + ".json")).read_bytes()
         if name == "district":
             district = json.loads(source)
             # The mall frontage is 欧风北街, not the adjoining north–south 欧风东街.
@@ -3412,7 +3412,7 @@ def main():
             entrances = {number: pose for number, *pose in wayfinding["doors"]}
             estate["blocks"].sort(key=lambda block: block["number"])
             assert len(entrances) == len(estate["blocks"]) == 24
-            roofs = {item["id"]: item for item in json.loads((PREVIOUS / "assets" / "footprints.json").read_bytes())
+            roofs = {item["id"]: item for item in json.loads((BASE / "assets" / "footprints.json").read_bytes())
                      if item["site"] == "846186629"}
             for block in estate["blocks"]:
                 block["entrance"] = entrances[block["number"]]
@@ -3429,7 +3429,7 @@ def main():
         (RELEASE / "assets" / (name + ".json")).write_bytes(packed)
     if not os.getenv("MZ_DRIVE_CORE"):
         subprocess.run(["node", "--no-warnings", "infill/traffic-controls.mjs", "--pack"], cwd=ROOT, check=True)
-    licences = (PREVIOUS / "THIRD-PARTY-LICENSES.txt").read_text(encoding="utf-8").rstrip()
+    licences = (BASE / "THIRD-PARTY-LICENSES.txt").read_text(encoding="utf-8").rstrip()
     (RELEASE / "THIRD-PARTY-LICENSES.txt").write_text(licences + """
 
 Additional ground and aerial layers · OSM contributors, ODbL 1.0
