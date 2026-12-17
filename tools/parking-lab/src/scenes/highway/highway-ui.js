@@ -1,3 +1,5 @@
+import {bindWiperPanel} from '../../controls/wiper-panel.js'
+import {stepWiper} from '../../controls/wipers.js'
 import {createHighway} from './highway-sim.js'
 import {shownLeader} from './highway-monitor.js'
 import {cabinPose} from './highway-chassis.js'
@@ -5,6 +7,7 @@ import {highwaySound} from './highway-sound.js'
 import {svg} from '../../ui/icons.js'
 
 const paths={
+  wiper:'M3 7q9-5 18 0l-2 8q-7-3-14 0zM5 16l9-6m-3 8 7-5',
   road:'M3 21 8 3M21 21 16 3M12 5v2m0 4v3m0 4v3',
   hud:'M2 18 5 6Q12 4 19 6L22 18Q12 16 2 18ZM9 13A3 3 0 0 1 15 13M12 13l1.5-2',
   pause:'M8 5v14M16 5v14',play:'M6 4v16l13-8Z',
@@ -27,7 +30,7 @@ export function highwayFov(cfg,aspect,focus=0){
   return 2*Math.atan(Math.tan(field*Math.PI/360)/(1+focus))*180/Math.PI
 }
 
-export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save}){
+export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,hasWipers=false}){
   const sim=createHighway(car),sound=highwaySound()
   const mirrors=cfg.mirror.map(([yaw,pitch],i)=>i!==1&&!yaw&&!pitch?[(i-1)*3.35,2.85]:[yaw,pitch])
   const layout={highway:true,outdoor:true,outdoorKind:'expressway',parked:[],bays:[],start:{...sim.ego}}
@@ -43,6 +46,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
       </div>
       <div class="hwPod hwTools">
         ${button('View','切换驾驶位与跟车视角 (V)','eye','<span>车外</span>')}
+        ${hasWipers?button('Wipers','前雨刷档位 (I)','wiper'):''}
         ${button('Hud','抬头显示 (U)','hud')}
         ${button('Sound','开启行车声音','muted')}
         ${button('Hide','隐藏界面 (H)','hide')}
@@ -65,6 +69,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
         ${button('Fast','巡航设定加 5 km/h (↑)','plus')}
       </div>
     </div>
+    ${hasWipers?'<section id="hwWiperPanel" hidden aria-label="高速雨刷"><div data-wipers></div></section>':''}
     <div id="hwStopped" hidden>已暂停</div>
     <div id="hwTip" hidden></div>
   `
@@ -80,6 +85,21 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     hud.setAttribute('aria-pressed',String(cfg.hud))
     save?.();refresh()
   }
+  const wipeButton=$('#hwWipers'),wipePanel=$('#hwWiperPanel')
+  const wipers=hasWipers?bindWiperPanel(wipePanel.querySelector('[data-wipers]'),{
+    state:()=>state,supported:()=>true,now:()=>sim.time*1000,changed:refresh}):null
+  function setWiperPanel(open){
+    if(!wipePanel)return
+    wipePanel.hidden=!open
+    wipeButton.setAttribute('aria-expanded',String(open))
+  }
+  if(wipeButton){
+    setWiperPanel(false)
+    wipeButton.setAttribute('aria-controls','hwWiperPanel')
+    wipeButton.onclick=()=>setWiperPanel(wipePanel.hidden)
+  }
+  function outsideWipers(e){if(wipePanel&&!wipePanel.hidden&&!wipePanel.contains(e.target)&&!wipeButton.contains(e.target))setWiperPanel(false)}
+  if(wipePanel)app.addEventListener('pointerdown',outsideWipers,true)
   let hintTimer,seen=false,attention=null
   function focusAmount(){
     if(turn)return turn.zoom
@@ -104,6 +124,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     refresh()
   }
   function hide(){
+    setWiperPanel(false)
     clean=!clean
     root.classList.toggle('clean',clean)
     signal('Hide',clean?'显示界面 (H)':'隐藏界面 (H)',clean?'show':'hide')
@@ -163,6 +184,8 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   function key(e){
     const k=e.key.toLowerCase()
     if(e.ctrlKey||e.metaKey||e.altKey)return
+    if(wipers?.key(e))return
+    if(k==='escape'&&wipePanel&&!wipePanel.hidden){setWiperPanel(false);wipeButton.focus();return}
     if(k===' '||k.startsWith('arrow'))e.preventDefault()
     if(k==='arrowup'||k==='+')return setSpeed(5)
     if(k==='arrowdown'||k==='-')return setSpeed(-5)
@@ -203,6 +226,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   function draw(){
     screenWidth=app.clientWidth;screenHeight=app.clientHeight;screenDpr=window.devicePixelRatio
     const {ego,gap,time}=sim
+    if(hasWipers)stepWiper(state,time*1000,0)
     if(ego.signal!==lastSignal){blinkStart=time;lastSignal=ego.signal}
     const blink=!!ego.signal&&(time-blinkStart)%.78<.39
     Object.assign(state,{pose:cabinPose(ego),v:ego.v,wheel:ego.wheel,gap,braking:ego.brake,gas:ego.a>.08,blink})
@@ -220,7 +244,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     hud.hidden=!!cfg.view||zoom
     inside.hidden=cfg.view!==0||zoom;shrink.hidden=!zoom
     root.classList.toggle('hwZoom',zoom)
-    if(zoom){tip.hidden=true;if(clean)hide()}
+    if(zoom){tip.hidden=true;setWiperPanel(false);if(clean)hide()}
     $('[data-gaze="-1"]').hidden=!(cfg.look||cfg.headPitch)
     const d=ego.s
     // Gentle head movement in metres. Vibration follows travel, never wall time.
@@ -241,6 +265,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   tip.hidden=false
   hintTimer=setTimeout(()=>{tip.hidden=true},4200)
   return {advance,draw,key,pause,cancelTurn(){turn=null},dispose(){
+    if(wipePanel)app.removeEventListener('pointerdown',outsideWipers,true)
     clearTimeout(hintTimer);sound.dispose()
     root.remove();app.classList.remove('highwayMode')
   }}

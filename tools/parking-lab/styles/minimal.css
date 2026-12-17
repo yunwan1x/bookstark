@@ -254,3 +254,7 @@
 #equipmentPanel button[aria-pressed=true]{background:#84f1cb27;box-shadow:inset 0 0 0 1px #84f1cb90;color:#95f3ce}
 #equipmentPanel kbd{font:11px monospace;color:#bcc9c7}
 @media(max-width:455px){#equipmentPanel kbd{display:none}}
+
+#equipmentPanel [data-wipers]{margin-top:8px;padding-top:7px;border-top:1px solid #ffffff26}
+.wiperModes{display:flex;gap:3px;margin:6px 0}
+.wiperModes button{flex:1;min-height:44px;min-width:0}

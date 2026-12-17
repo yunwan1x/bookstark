@@ -1,3 +1,4 @@
+import {supportsWipers,stepWiper} from './controls/wipers.js'
 import {bindEquipment} from './controls/vehicle-equipment.js'
 import {advanceSignals,selectedSignals,HALF_FLASH_MS} from './vehicles/turn-indicators.js'
 import {highwayTrip,highwayTitle} from './scenes/highway/highway-ui.js'
@@ -733,6 +734,10 @@ function beginSegment(point){
   s={...point,pose:{...point.pose},hold:true,v:0}
   // A saved mark can come from a different browser time origin.
   if(selectedSignals(s)){s.indicatorBits=selectedSignals(s);s.indicatorEdge=performance.now()+HALF_FLASH_MS}
+  if(s.wiperMode||s.wiperActive){
+    s.wiperTick=performance.now()
+    s.wiperDue=s.wiperTick
+  }
   delete s.autoStopped;delete s.braking;delete s.gas
   setObstacle(layout,s.prop)
   s.gap=nearest(s.pose,layout,car,null,s.wheel)
@@ -959,13 +964,13 @@ function startHighway(){
     cfg.look=same?0:gaze.look
     cfg.headPitch=same?0:gaze.headPitch
   }
-  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save})
+  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,hasWipers:supportsWipers(car,localCars.has(car.id))})
   refresh()
 }
 function initEvents(){
   equipment=bindEquipment({root:document,state:()=>s,
     available:()=>!!s&&!renderer.flat&&!film&&!isLocked()&&!panel&&!measure?.active&&!localCars.has(car.id),
-    changed:()=>{record();refresh()}})
+    wiperAvailable:()=>supportsWipers(car,localCars.has(car.id)),changed:()=>{record();refresh()}})
 
   $('#world').addEventListener('pointerdown',()=>highway?.cancelTurn())
   $('#highwayStart').hidden=renderer.flat
@@ -1155,7 +1160,9 @@ function tick(now){
   // Preserve idle flash timing for actual driving replays, while rendering
   // only a changed edge. Old saved frames with no signals remain unlit.
   const flashing=!film&&!document.hidden&&selectedSignals(s)
-  const changed=flashing&&advanceSignals(s,now)
+  const signalEdge=flashing&&advanceSignals(s,now)
+  const wiping=!film&&!document.hidden&&supportsWipers(car,localCars.has(car.id))&&stepWiper(s,now,0)
+  const changed=signalEdge||wiping
   if(film?.play&&!paused)jump(film.t+dt*rate)
   const previous=history.at(-1)
   driveUntil(now)
@@ -1165,7 +1172,7 @@ function tick(now){
   // under the same brake/gear state, with its elapsed idle time.
   if(!film&&!isLocked()&&!document.hidden&&!s.v&&history.at(-1)===previous){
     const gaze=previous?.eyes
-    if(flashing||gaze?.look||gaze?.headPitch||gaze?.inspection)lookTime=Math.min(6,lookTime+dt)
+    if(flashing||wiping||gaze?.look||gaze?.headPitch||gaze?.inspection)lookTime=Math.min(6,lookTime+dt)
     if(changed)record()
   }
   if(changed)refresh()
