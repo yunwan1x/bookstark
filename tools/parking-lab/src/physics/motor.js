@@ -7,6 +7,14 @@ export { mirrors }
 
 const TURN_RATE = 360 // steering wheel degrees per second
 const MAX_SPEED = 7 / 3.6, CREEP_SPEED = 2.5 / 3.6
+const COAST_RATE = .9, GAS_RATE = 1.35, BRAKE_RATE = 3.4 // m/s², parking training
+
+// A boolean is the original switch pedal. A finite number is an explicit
+// normalized demand, never a pointer's hardware-dependent reported pressure.
+function pedalLevel(value) {
+  if (value === true) return 1
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
+}
 
 // Low-speed, hands-off steering response in rear-axle metres, not seconds.
 // A critically damped response starts at zero rate, then eases into centre.
@@ -97,7 +105,7 @@ export function shiftGear(s, gear, gas, serviceBrake=false) {
   if (s.v!==0) return '请先踩刹车停稳，再换挡'
   if (gas) return '请先松开油门，再换挡'
   // Auto-hold and an earlier, released pedal tap do not unlock Park.
-  if (s.gear==='P' && gear!=='P' && !serviceBrake) return '请踩住刹车，再挂出 P 挡。单指可从刹车拖到目标挡位'
+  if (s.gear==='P' && gear!=='P' && !pedalLevel(serviceBrake)) return '请踩住刹车，再挂出 P 挡。单指可从刹车拖到目标挡位'
   s.gear=gear
   s.hold=true
   s.returnMotion=null
@@ -299,7 +307,18 @@ export function step(s, layout, car, input, dt) {
   if (!Number.isFinite(dt) || dt <= 0) return;
   const count = Math.ceil(120 * dt), h = dt / count;
   const direction = s.gear === 'R' ? -1 : s.gear === 'D' ? 1 : 0;
-  const gas = direction !== 0 && input.gas && !input.brake;
+  const brake = pedalLevel(input.brake);
+  const gas = direction !== 0 && !brake ? pedalLevel(input.gas) : 0;
+  // An explicit level interpolates the existing parking speed/acceleration
+  // envelope. This is a training model, not a measured pedal map for any car.
+  // With creep enabled the neutral point is the existing creep envelope.
+  const baseSpeed = input.creep ? CREEP_SPEED : 0;
+  const baseRate = input.creep ? COAST_RATE : 0;
+  const demandSpeed = gas === 1 ? MAX_SPEED : baseSpeed + gas * (MAX_SPEED - baseSpeed);
+  const demandRate = gas === 1 ? GAS_RATE : baseRate + gas * (GAS_RATE - baseRate);
+  // Even a light service-brake input should not slow a coasting car *less*
+  // than releasing the pedals, nor allow the accelerator to propel it.
+  const brakeRate = COAST_RATE + brake * (BRAKE_RATE - COAST_RATE);
   const requested = input.center ? 0 : input.steering ? input.steering * car.lock : input.target ?? s.wheel;
   const wheelTarget = Math.max(-car.lock, Math.min(car.lock, requested));
   // 0/omitted = hold, 1 = forward only, 2 = forward and assisted reverse.
@@ -323,9 +342,11 @@ export function step(s, layout, car, input, dt) {
       continue;
     }
     if (gas) s.hold = false;
-    const target = s.hold || input.brake || (!gas && !input.creep) ? 0
-      : direction * (gas ? MAX_SPEED : CREEP_SPEED);
-    const rate = input.brake ? 3.4 : gas ? 1.35 : .9;
+    const target = s.hold || brake || !demandSpeed ? 0 : direction * demandSpeed;
+    // Above a reduced setpoint, backing off the throttle coasts; it does not
+    // apply the service brake. Preserve the historical full-pedal endpoint.
+    const rate = brake ? brakeRate : !gas || (gas < 1 && Math.abs(s.v) > demandSpeed)
+      ? COAST_RATE : demandRate;
     // End a substep at each rate change. After a brake stop any remaining
     // turn is stationary. Reaching a steering target leaves a fixed arc.
     let remaining=h;
