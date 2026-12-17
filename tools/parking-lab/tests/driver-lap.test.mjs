@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
+import {readFileSync} from 'node:fs'
 import {registerHooks} from 'node:module'
 import {driverCars} from '../src/controls/drivers.js'
 
@@ -69,5 +70,12 @@ test('numeric pedal demand changes visible travel proportionally; full keyboard 
       assert.ok(Math.abs((b-brake.position.z)-.024*Number(braking))<1e-12)
       assert.ok(Math.abs((g-gas.position.z)-.018*(braking?0:Number(gasInput)))<1e-12)
     }
+  }
+})
+
+test('操作说明、设置及页面不提供已移除的人体开关',()=>{
+  for(const name of ['../src/main.js','../template.html']){
+    const source=readFileSync(new URL(name,import.meta.url),'utf8')
+    assert.doesNotMatch(source,/隐藏驾驶员腿部|显示驾驶员腿部/)
   }
 })
