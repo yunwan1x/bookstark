@@ -274,9 +274,11 @@ let aiStroke = null;
 let aiRailPosition = null;
 let rackResetTimer;
 let shotInputEpoch = 0;
+let lastMouseX = null;
 
 function cancelShotInput() {
   shotInputEpoch++;
+  lastMouseX = null;
   game.pullBack = 0;
 }
 
@@ -2840,6 +2842,7 @@ function setCameraMode(mode) {
         : '拖动环绕 · 右拖平移 · 滚轮缩放 · WASD 移动 · 方向键转动 · +/− 缩放 · R 复位 · Esc 返回';
     }
   }
+  if (game.camMode !== mode) lastMouseX = null;
   game.camMode = mode;
   if (switchRig) {
     updateTurnControls();
@@ -2916,7 +2919,6 @@ function bindGameMenu() {
 
 function bindControls() {
   let gesture = null;
-  let lastMouseX = null;
   let chargeEpoch = null;
   const arrowHolds = new Map();
 
@@ -2930,6 +2932,15 @@ function bindControls() {
   $('btnGameMenu')?.addEventListener('click', () => freeView.cancel());
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // Captured drags consume movement too. Cancel/lost-capture coordinates
+  // can be zero, so keep the last real sample, not the termination event.
+  const trackAimMouse = (e) => {
+    if (e.pointerType !== 'mouse' || game.camMode !== 'aim') return;
+    // Capture can deliver events outside the full-viewport canvas.
+    lastMouseX = e.clientX >= 0 && e.clientX < window.innerWidth &&
+      e.clientY >= 0 && e.clientY < window.innerHeight ? e.clientX : null;
+  };
+  canvas.addEventListener('pointerleave', () => { lastMouseX = null; });
   canvas.addEventListener('pointerdown', (e) => {
     if (game.camMode === 'free') {
       if (freeView.start(e)) {
@@ -2948,6 +2959,7 @@ function bindControls() {
     }
     if (!playerCanAim() || (e.button !== 0 && e.button !== 2)) return;
     const kind = e.pointerType === 'touch' ? 'touch' : e.button === 2 ? 'orbit' : 'pull';
+    trackAimMouse(e);
     gesture = { id: e.pointerId, epoch: shotInputEpoch, kind, x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
     if (kind === 'touch' && game.camMode !== 'aim') aimAtPointer(e);
@@ -2961,6 +2973,7 @@ function bindControls() {
     }
     if (!playerCanAim()) return;
     if (gesture?.id === e.pointerId && gesture.epoch === shotInputEpoch) {
+      trackAimMouse(e);
       const dx = e.clientX - gesture.x;
       if (gesture.kind === 'pull') {
         const dy = Math.max(0, e.clientY - gesture.y);
@@ -2978,7 +2991,7 @@ function bindControls() {
       return;
     }
 
-    if (e.pointerType === 'touch' || e.target !== canvas || e.buttons) {
+    if (e.pointerType === 'touch' || e.target !== canvas || e.buttons || $('gameMenu')?.open) {
       lastMouseX = null;
       return;
     }
@@ -2995,6 +3008,7 @@ function bindControls() {
     freeView.end(e);
     if (gesture?.id !== e.pointerId) return;
     const current = gesture.epoch === shotInputEpoch;
+    if (current && e.type === 'pointerup') trackAimMouse(e);
     const shoot = current && e.type === 'pointerup' && gesture.kind === 'pull' &&
       game.pullBack > 0.14 && playerCanAim();
     gesture = null;
