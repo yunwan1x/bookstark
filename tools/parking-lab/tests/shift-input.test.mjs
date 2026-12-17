@@ -5,7 +5,7 @@ import {shiftGear} from '../src/physics/motor.js'
 
 function rig(){
   const state={gear:'P',v:0,hold:true},brakes=new Set(),calls=[]
-  const gear=textContent=>({textContent,closest(){return this}})
+  const gear=textContent=>({textContent,setPointerCapture(){},closest(){return this}})
   const gears=['P','R','N','D'].map(gear)
   const brake={dataset:{action:'brake'},setPointerCapture(){}}
   const event=(p,isPrimary=true)=>({button:0,pointerId:p,isPrimary,timeStamp:3,preventDefault(){}})
@@ -24,7 +24,8 @@ test('one-pointer drag shifts while the pedal is still depressed, including with
 test('a secondary touch changes gear with a held brake, without relying on a synthesized click',()=>{
   const {state,brakes,gears,brake,event}=rig()
   brake.onpointerdown(event(7))
-  gears[3].onpointerdown(event(11,false));assert.equal(state.gear,'D');assert.equal(brakes.size,1)
+  gears[3].onpointerdown(event(11,false));assert.equal(state.gear,'P');
+  gears[3].onpointerup({...event(11,false),clientX:3});assert.equal(state.gear,'D');assert.equal(brakes.size,1)
   brake.onpointerup(event(7));assert.equal(brakes.size,0)
 })
 test('cancel, pointer identity, lost capture and release outside cannot leave Park',()=>{
@@ -35,6 +36,19 @@ test('cancel, pointer identity, lost capture and release outside cannot leave Pa
     if(fail==='lost')brake.onlostpointercapture(event(7))
     if(fail==='secondary-alone')gears[3].onpointerdown(event(11,false))
     else brake.onpointerup({...event(fail==='wrong-pointer'?9:7),clientX:fail==='outside'?100:3})
+    assert.equal(state.gear,'P')
+  }
+})
+
+test('secondary release outside, canceled capture or releasing the brake first does not shift',()=>{
+  for(const fail of ['outside','cancel','lost','brake-first']){
+    const {state,gears,brake,event}=rig()
+    brake.onpointerdown(event(7));gears[3].onpointerdown(event(9,false))
+    if(fail==='cancel')gears[3].onpointercancel(event(9,false))
+    if(fail==='lost')gears[3].onlostpointercapture(event(9,false))
+    if(fail==='brake-first')brake.onpointerup(event(7))
+    gears[3].onpointerup({...event(9,false),clientX:fail==='outside'?2:3})
+    gears[3].onclick({...event(9,false),detail:1})
     assert.equal(state.gear,'P')
   }
 })

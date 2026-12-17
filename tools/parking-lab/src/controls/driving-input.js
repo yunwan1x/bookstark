@@ -21,11 +21,28 @@ export function driveClock(advance){
 // while it drags to the selected gear and shift *before* releasing the pedal.
 export function bindGearPedals(gears,pedals,{gear,brakeHeld,change,input,cancel,hit}){
   for(const b of gears){
-    b.onclick=e=>change(b.textContent,e.timeStamp)
+    let secondary=null,lastSecondary=-Infinity
+    b.onclick=e=>{
+      // Some engines also deliver compatibility clicks for this touch.
+      // Keep keyboard activation (detail zero), but never repeat a
+      // completed or canceled second-touch request.
+      if(e.detail>0&&e.timeStamp-lastSecondary<800)return
+      change(b.textContent,e.timeStamp)
+    }
     b.onpointerdown=e=>{
       if(e.button===0&&!e.isPrimary&&gear()==='P'&&brakeHeld()){
-        e.preventDefault();change(b.textContent,e.timeStamp)
+        e.preventDefault();secondary=e.pointerId;lastSecondary=e.timeStamp
+        b.setPointerCapture(e.pointerId)
       }
+    }
+    b.onpointerup=e=>{
+      if(e.pointerId!==secondary)return
+      secondary=null;lastSecondary=e.timeStamp
+      if(gear()==='P'&&brakeHeld()&&hit(e.clientX,e.clientY)?.closest('#gears button')===b)
+        change(b.textContent,e.timeStamp)
+    }
+    b.onpointercancel=b.onlostpointercapture=e=>{
+      if(e.pointerId===secondary){secondary=null;lastSecondary=e.timeStamp}
     }
   }
   for(const el of pedals){
