@@ -242,7 +242,12 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
    }
    if(item.tenant){
     const where=item.unitNumber?(item.spec?'商场':'沿街')+' · '+item.unitNumber+'室 · '+item.tenant.name:item.bay?item.label+' · '+item.tenant.label:item.hint??'沿街门店';
-    note.textContent=metres(item.distance)+' · '+where+' · '+shopStatus(item.tenant).text;
+    const oneGate=item.key==='mallInterior'&&item.entrance?.key==='mallGateOne'&&
+     (item.tenant.id==='zhengda/0/-1'||item.tenant.id==='zhengda/0/1');
+    const distance=oneGate
+     ?(start.mode==='preview'||start.mode==='home'?'地图定位：一号门':'距一号门直线 '+metres(item.distance))
+     :metres(item.distance);
+    note.textContent=distance+' · '+where+' · '+shopStatus(item.tenant).text;
    }
    b.dataset.key=item.key;b.dataset.shop=item.tenant?.id??'';b.setAttribute('aria-pressed',String(item.key===chosen?.key&&item.tenant?.id===chosen?.tenant?.id));
    text.append(name,note);b.append(icon,text);b.onclick=()=>choose(item);
