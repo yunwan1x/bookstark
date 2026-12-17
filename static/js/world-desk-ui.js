@@ -1,4 +1,4 @@
-import {tr, el, button, icon, link, notify, byId, webLink, read} from './world-ui.js';
+import {tr, el, button, icon, link, notify, byId, webLink, read, isStandalone, isSameOrigin} from './world-ui.js';
 
 export const member = Number(document.body.dataset.member);
 export const narrow = matchMedia('(max-width: 720px)');
@@ -181,7 +181,12 @@ export function markdown(text) {
         template.innerHTML=window.sanitizeRenderedHTML(window.marked.parse(text,{breaks:true,gfm:true}));
         const content=template.content;
         for(const item of content.querySelectorAll('[class]'))item.removeAttribute('class');
-        for(const item of content.querySelectorAll('a'))item.target='_blank';
+        for(const item of content.querySelectorAll('a')) {
+            if (!(isStandalone() && isSameOrigin(item.getAttribute('href') || ''))) {
+                item.target='_blank';
+                item.rel='noopener noreferrer';
+            }
+        }
         for(const item of content.querySelectorAll('img')){
             item.referrerPolicy='no-referrer';
             if(!imageURL(item.getAttribute('src')))item.remove();

@@ -1,4 +1,4 @@
-import {el, icon, tr, button, link, read, notify} from './world-ui.js';
+import {el, icon, tr, button, link, read, notify, isStandalone} from './world-ui.js';
 
 const builtins = [
     {key:'radio', name:tr('收音机','Radio'), keywords:'收音机 广播 电台 radio fm'},
@@ -33,6 +33,13 @@ async function openBuiltin(tool) {
         if (!Number.isSafeInteger(id) || !id) throw new Error('Invalid tool ID');
         const url = `/tools/run/${id}?view=voxel`;
         if (window.BookStarkOpenNativeURL?.(url)) return;
+        // In installed PWA standalone mode, _blank pops an in-app Custom Tab bar.
+        // Navigate in the same standalone window so 3D tools stay full-bleed.
+        if (isStandalone()) {
+            if (window.BookStarkHost) await window.BookStarkHost.navigate(()=>location.assign(url));
+            else location.assign(url);
+            return;
+        }
         // Open the actual destination, never a blank tab left behind by a
         // failed request. Preserve the draft guard if popups are blocked.
         let tab;

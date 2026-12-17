@@ -192,8 +192,29 @@ async function fixtures(route) {
     await world.waitForSelector('.drawer .tapes[aria-busy=false],.drawer .tapes:not([aria-busy])');
     assert.equal(await world.locator('.drawer [data-builtin]').count(),3);
     assert.equal(await world.locator('.drawer .room-card, .drawer .installed').count(),0);
+
+    // Installed PWA standalone mode must open 3D built-ins and same-origin links in the same window (no Custom Tab bar).
+    const pwa = await world.context().newPage();
+    pwa.on('pageerror',e=>errors.push(e.message));
+    await pwa.addInitScript(()=>{ Object.defineProperty(navigator,'standalone',{configurable:true,get:()=>true}); });
+    let popupOpened = false;
+    pwa.on('popup',()=>{ popupOpened = true; });
+    await pwa.goto(origin+'/world#tools');
+    await pwa.waitForSelector('.workbench [data-builtin=radio]');
+    assert.equal(await pwa.locator('link[rel=manifest]').getAttribute('href'),'/manifest.json');
+    assert.equal(await pwa.locator('#viewAll').getAttribute('target'),null);
+    assert.equal(await pwa.locator('#searchForm').getAttribute('target'),null);
+    await Promise.all([
+      pwa.waitForURL(/\/tools\/run\/\d+\?view=voxel$/),
+      pwa.click('.workbench [data-builtin=radio]')
+    ]);
+    assert.equal(popupOpened,false,'Standalone PWA should not open a _blank popup/Custom Tab');
+    assert.equal(await pwa.locator('link[rel=manifest]').getAttribute('href'),'/manifest.json');
+    assert.equal(await pwa.locator('meta[name=theme-color]').getAttribute('content'),'#183e35');
+    await pwa.close();
+
     assert.deepEqual(errors,[]);
-    console.log('PASS fresh account opens the three isolated built-ins without duplicate drawer cards');
+    console.log('PASS fresh account opens the three isolated built-ins without duplicate drawer cards and keeps PWA standalone in-window');
   } catch(err) {
     console.error(errors);
     await shot('builtin-failure');

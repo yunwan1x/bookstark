@@ -19,11 +19,21 @@ export function button(label, action, className, symbol) {
     if (symbol) b.prepend(icon(symbol));
     return b;
 }
+export function isStandalone() {
+    return window.navigator?.standalone === true ||
+        matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay)').matches;
+}
+export function isSameOrigin(raw) {
+    try { return new URL(raw, location.href).origin === location.origin; }
+    catch { return false; }
+}
 export function link(label, url, className) {
     const a = el('a',className,label);
     a.href = url;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
+    if (!(isStandalone() && isSameOrigin(url))) {
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+    }
     return a;
 }
 // Bookmark URLs, unlike the internal resource links, come from user data.

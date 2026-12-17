@@ -1,7 +1,7 @@
 import {createCourier} from './world-courier.js';
 import {createStudy,shelves} from './world-study.js';
 import {createInstruments} from './world-instruments.js';
-import {byId, tr, el, icon, button, link, read, webLink} from './world-ui.js';
+import {byId, tr, el, icon, button, link, read, webLink, isStandalone} from './world-ui.js';
 import {createStations} from './world-stations.js';
 import {mountWorkshop, builtinHits} from './world-workshop.js';
 
@@ -23,6 +23,12 @@ places.ai=[tr('✦ AI 助手','✦ AI assistant'),tr('✦ AI 助手','✦ AI')];
 const pins = new Map(), dock = byId('dock');
 const panel = byId('station'), workshop = byId('workshop'), status = byId('sceneStatus');
 const camera = byId('camera'), back = byId('back'), guide = byId('guide');
+if (isStandalone()) {
+    for (const node of [byId('viewAll'), byId('searchForm')]) {
+        node?.removeAttribute('target');
+        node?.removeAttribute('rel');
+    }
+}
 let scene, place, loadingScene, openDrawer;
 let objects = [];
 const instruments=createInstruments();
