@@ -1,0 +1,13 @@
+{
+  "name": "bookstark-parking-lab",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "preview": "node build.mjs --preview current",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "sharp": "0.35.6"
+  }
+}

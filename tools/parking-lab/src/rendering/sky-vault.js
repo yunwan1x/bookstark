@@ -1,0 +1,37 @@
+import * as T from 'three'
+import {photo} from '../scenes/highway/highway-texture.js'
+import {skySample} from '../scenes/highway/highway-weather.js'
+
+// The horizon is actual city or terrain geometry. The panorama supplies
+// only the sky, at infinity, for all lenses and reflection captures.
+export function skyVault(image,azimuth,haze){
+  const map=photo(image,4,false)
+  map.wrapS=T.RepeatWrapping
+  const skyDrift={value:new T.Vector2()}
+  const sky=new T.Mesh(new T.SphereGeometry(1200,48,32),new T.ShaderMaterial({
+    depthWrite:false,side:T.BackSide,
+    uniforms:{skyDrift,sky:{value:map},rotation:{value:.594-azimuth/(Math.PI*2)},haze:{value:haze}},
+    vertexShader:`varying vec3 direction;
+      void main(){
+        direction=position;
+        vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+        gl_Position=p.xyww;
+      }`,
+    fragmentShader:skySample+`uniform sampler2D sky;uniform float rotation;uniform vec3 haze;
+      varying vec3 direction;
+      void main(){
+        vec3 d=normalize(direction);
+        vec2 uv=atmosphereUV(d,rotation);
+        vec3 col=texture2D(sky,uv).rgb;
+        // Restore daylight luminance in the brightest photographic highlights.
+        col*=vec3(1.25,1.31,1.38)+.42*pow(col,vec3(2.));
+        col=mix(haze,col,smoothstep(-.025,.118,d.y));
+        gl_FragColor=vec4(col,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }))
+  sky.frustumCulled=false
+  sky.renderOrder=4
+  return {sky,map,skyDrift}
+}

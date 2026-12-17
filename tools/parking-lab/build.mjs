@@ -2,9 +2,9 @@ import {existsSync,readFileSync as read,writeFileSync as write} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {resolve} from 'node:path'
 import {createRequire} from 'node:module'
-import {packMesh,expandMesh} from './mesh-packet.mjs'
+import {packMesh,expandMesh} from './src/vehicles/mesh-packet.mjs'
 const preview=process.argv[2]==='--preview'
-  ? (await import('./preview-assets.mjs')).openPreview(process.argv.slice(3))
+  ? (await import('./scripts/preview-assets.mjs')).openPreview(process.argv.slice(3))
   : null
 const image=(format,data)=>preview ? preview.asset(format,data).url : 'data:image/'+format+';base64,'+data.toString('base64')
 const sharp=createRequire(import.meta.url)('sharp')
@@ -12,13 +12,13 @@ const vendor=resolve('../../static/vendor/three/0.185.1')
 const esbuild=(entry,opts)=>execFileSync(process.env.ESBUILD||'esbuild',[entry,'--bundle','--minify','--charset=utf8',...opts],{maxBuffer:5000000})
 const three=vendor+'/three.module.min.js'
 const license=read(vendor+'/LICENSE','utf8')
-const css=read('style.css','utf8')+read('marks.css','utf8')+read('blind.css','utf8')+read('fleet.css','utf8')+read('measure.css','utf8')+read('sensor.css','utf8')+read('minimal.css','utf8')+read('seat-direct.css','utf8')+read('quick-steer.css','utf8')+read('free-look.css','utf8')+read('outdoor-ui.css','utf8')+read('highway.css','utf8')
+const css=read('styles/style.css','utf8')+read('styles/marks.css','utf8')+read('styles/blind.css','utf8')+read('styles/fleet.css','utf8')+read('styles/measure.css','utf8')+read('styles/sensor.css','utf8')+read('styles/minimal.css','utf8')+read('styles/seat-direct.css','utf8')+read('styles/quick-steer.css','utf8')+read('styles/free-look.css','utf8')+read('styles/outdoor-ui.css','utf8')+read('styles/highway.css','utf8')
 let html=read('template.html','utf8')
 if(preview){
   // Same Three.js source as the fully bundled release, but one sharable
   // module per engine build, independent of parking application changes.
   const engine=preview.asset('mjs',Buffer.concat([esbuild(three,['--format=esm']),Buffer.from('\n/*\n'+license+'*/\n')]),{role:'engine',imports:[]})
-  const {exportPreviewChunks}=await import('./preview-chunks.mjs')
+  const {exportPreviewChunks}=await import('./scripts/preview-chunks.mjs')
   const app=exportPreviewChunks(preview,engine)
   const style=preview.asset('css',Buffer.from(css))
   html=html.replace('<style>/*CSS*/</style>',`<link id="parkingPreviewStyle" rel="stylesheet" href="${style.url}" integrity="${style.integrity}">`)
@@ -31,14 +31,14 @@ if(preview){
     await app.launchPreview()
   }catch(e){document.getElementById('loading').textContent='加载失败 · '+e.message;console.error(e)}})()`)
 }else{
-  const js=esbuild('main.js',['--format=iife','--define:import.meta.url=undefined','--alias:three='+three]).toString()
+  const js=esbuild('src/main.js',['--format=iife','--define:import.meta.url=undefined','--alias:three='+three]).toString()
   html=html.replace('/*CSS*/',()=>css).replace('/*JS*/',()=>js.replaceAll('</script','<\\/script'))
 }
 // Always encode from the source PNG. Keep the full resolution of the baked
 // garage textures and the full alpha channel of the steering wheel cutout.
 const embedded=await Promise.all([
-  ['wheel','wheel.png','webp'],['asphalt','outdoor-asphalt.png','webp'],
-  ['floor','floor.png','avif'],['concrete','concrete.png','avif'],['wall','wall.png','avif']
+  ['wheel','assets/textures/wheel.png','webp'],['asphalt','assets/textures/outdoor-asphalt.png','webp'],
+  ['floor','assets/textures/floor.png','avif'],['concrete','assets/textures/concrete.png','avif'],['wall','assets/textures/wall.png','avif']
 ].map(async ([token,file,format])=>{
   const source=sharp(file)
   const meta=await source.metadata()
@@ -52,19 +52,19 @@ const embedded=await Promise.all([
 }))
 for(const [token,url] of embedded)html=html.replace('@'+token,url)
 // Optional genuine ImageGen orthographic urban building facade slots (auto-embedded when PNGs exist on disk)
-let extraImgs='<img hidden id="skyTex" src="'+image('webp',read('highway-sky.webp'))+'" alt="">'
+let extraImgs='<img hidden id="skyTex" src="'+image('webp',read('assets/textures/highway-sky.webp'))+'" alt="">'
 // Keep full-resolution optical surfaces and encode fine-grained materials in
 // AVIF so the entire scene remains available inside the offline HTML file.
 for(const name of ['forest','thicket','hill','hillside','verge','lane','pier','zinc','driver','grille','cargo','aluminium','interior','cooler','lamps','ridge','copse','cut','hamlet','paddy','sprays','homestead','strata','chassis']){
-  const format=existsSync('highway-'+name+'.avif')?'avif':'webp'
-  const data=read('highway-'+name+'.'+format)
+  const format=existsSync('assets/textures/highway-'+name+'.avif')?'avif':'webp'
+  const data=read('assets/textures/highway-'+name+'.'+format)
   extraImgs+='<img hidden data-highway="'+name+'" src="'+image(format,data)+'" alt="">'
 }
 for(const name of ['resin','basement','inlays','courtyard','paving','estates','fixtures','alloys','sportwheel','dmiwheel','dmioptics','courtfloor','courtlight','optics','alley','groundcover']){
-  extraImgs+='<img hidden data-practice="'+name+'" src="'+image('avif',read('parking-'+name+'.avif'))+'" alt="">'
+  extraImgs+='<img hidden data-practice="'+name+'" src="'+image('avif',read('assets/textures/parking-'+name+'.avif'))+'" alt="">'
 }
 for (let i=1;i<=4;i++) {
-  const f=`outdoor-facade-${i}.png`
+  const f=`assets/textures/outdoor-facade-${i}.png`
   if (!existsSync(f)) continue
   const {data}=await sharp(f).webp({quality:85,smartSubsample:true,effort:5}).toBuffer({resolveWithObject:true})
   extraImgs+=`<img hidden id="facade${i}Tex" src="${image('webp',data)}" alt="">`

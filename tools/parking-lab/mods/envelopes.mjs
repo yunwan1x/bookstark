@@ -2,15 +2,15 @@
 // Run with Node 24+ from tools/parking-lab after rebuilding the models.
 import {registerHooks} from 'node:module'
 import {readFileSync,writeFileSync} from 'node:fs'
-import {fleet,credits,drivable} from '../fleet.js'
+import {fleet,credits,drivable} from '../src/vehicles/fleet.js'
 const lib=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hooks=registerHooks({resolve(id,ctx,next){
   const q=next(id==='three'?lib:id,ctx)
   if(id==='three'||ctx.parentURL===lib)q.format='module'
   return q
 }})
-const {makeCar}=await import('../cars.js')
-const {registerMesh}=await import('../mod-mesh.js')
+const {makeCar}=await import('../src/vehicles/cars.js')
+const {registerMesh}=await import('../src/vehicles/mod-mesh.js')
 hooks.deregister()
 for(const id of Object.keys(credits)){
   const bytes=readFileSync(new URL('./'+id+'.bin',import.meta.url))
@@ -65,4 +65,4 @@ for(const c of fleet){
 const code=['// Generated from the 3D meshes by mods/envelopes.mjs. Distances in mm.',
  'export const directions='+JSON.stringify(angles),'export const profiles={',
  ...Object.entries(shape).map(([id,v])=>'  '+id+':'+JSON.stringify(v)+','),'}',''].join('\n')
-writeFileSync(new URL('../vehicle-sections.js',import.meta.url),code)
+writeFileSync(new URL('../src/vehicles/vehicle-sections.js',import.meta.url),code)

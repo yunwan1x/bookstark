@@ -3,15 +3,15 @@
 // Run with Node 24+ from tools/parking-lab after rebuilding the models.
 import {registerHooks} from 'node:module'
 import {readFileSync,writeFileSync} from 'node:fs'
-import {fleet,credits,drivable} from '../fleet.js'
+import {fleet,credits,drivable} from '../src/vehicles/fleet.js'
 const lib=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hooks=registerHooks({resolve(id,ctx,next){
   const q=next(id==='three'?lib:id,ctx)
   if(id==='three'||ctx.parentURL===lib)q.format='module'
   return q
 }})
-const {makeCar}=await import('../cars.js')
-const {registerMesh}=await import('../mod-mesh.js')
+const {makeCar}=await import('../src/vehicles/cars.js')
+const {registerMesh}=await import('../src/vehicles/mod-mesh.js')
 hooks.deregister()
 for(const id of Object.keys(credits)){
   const bytes=readFileSync(new URL('./'+id+'.bin',import.meta.url))
@@ -73,4 +73,4 @@ function bake(c){
     ...[0,11,21,31,41,44,48].map(i=>(grid[j][i]*c.h).toFixed(3)))
 }
 for(const c of fleet)if(drivable(c))bake(c)
-writeFileSync(new URL('../bonnet-tables.js',import.meta.url),'// Derived from the exterior meshes by mods/bonnets.mjs.\nexport const nx='+nx+',nz='+nz+',stations='+JSON.stringify(stations)+'\nexport const grids='+JSON.stringify(grids)+'\n')
+writeFileSync(new URL('../src/cockpit/bonnet-tables.js',import.meta.url),'// Derived from the exterior meshes by mods/bonnets.mjs.\nexport const nx='+nx+',nz='+nz+',stations='+JSON.stringify(stations)+'\nexport const grids='+JSON.stringify(grids)+'\n')

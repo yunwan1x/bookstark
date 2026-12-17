@@ -6,9 +6,9 @@ release, replace the standalone fallback, or change BookStark server settings.
 
 ## Source and responsibility
 
-The existing source files are real modules, not sections of a giant HTML file.
-They stay at their current paths for this migration; do not move them just to
-make an attractive directory tree.
+Paths below refer to modules under `src/`. Both builds use the same modules,
+textures and styles. The split entry and chunk grouping are maintained in
+`src/preview-main.mjs` and `scripts/preview-chunks.mjs`. Run `npm ci` before building.
 
 | Package boundary | Existing sources / responsibility |
 | --- | --- |

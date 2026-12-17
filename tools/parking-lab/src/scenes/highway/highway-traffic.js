@@ -1,0 +1,654 @@
+import * as T from 'three'
+import {makeCar,alignContact} from '../../vehicles/cars.js'
+import {trafficModel} from './highway-sim.js'
+import {siding,doors,cowl,door,tyre as tyreSide,mirror,hardware,lampL,lampR,flap,cabinSkin,cargoSkin,rearFittings} from './highway-freight.js'
+import {skySample} from './highway-weather.js'
+import {photo} from './highway-texture.js'
+import {sceneUniforms,scenerySample} from './highway-environment.js'
+import {serviceBay,underbody,chassisUV} from './highway-freight.js'
+
+// Local -Z is forward. Every camera, including the three mirrors, sees the
+// same set of instances at the same simulation time. No camera-specific LOD.
+const paint=1,glass=2,tail=3,daylight=4,left=5,right=6,plate=7,chrome=8,carPlate=9
+const white=0xffffff,black=0x15191c,steel=0x92999f,alloy=0xc1c6ca
+const red=0x9d1321,amber=0xac4b0b,windowTint=0x182730,rubber=0x202123
+const tape=20
+const tau=Math.PI*2
+const cabColors=[0x2067a3,0xb33328,0xe5e8ed,0xd4d7db,0x317680]
+const carColors=[0xf6f7fb,0x20262f,0xe1e3eb,0x536f83,0x8c1c26,0x25497b,0x395049,0xd6d6cc,0x38414c]
+const axles=[-4.35,3.22,4.64],radius=.51
+
+// One indexed surface per LOD. The part attribute selects the finish or
+// moving lamp in the shared shader without splitting into material groups.
+function surface(){
+  const xyz=[],rgb=[],part=[],uv=[],indices=[],c=new T.Color()
+  function quad(color,tag,a,b,d,e,mapping){
+    const n=part.length
+    c.setHex(color)
+    for(const p of [a,b,d,e]){
+      xyz.push(...p)
+      rgb.push(c.r,c.g,c.b)
+      part.push(tag)
+    }
+    if(mapping)uv.push(...mapping)
+    else if(tag===tyreSide)for(const pt of [a,b,d,e])uv.push((738+pt[2]*405)/1254,1-(1032-pt[1]*405)/1254)
+    else uv.push(0,0,1,0,1,1,0,1)
+    indices.push(n,n+1,n+2,n,n+2,n+3)
+  }
+  function box(color,x,y,z,w,h,l,tag=0){
+    const [a,b]=[x-w/2,x+w/2], [d,e]=[y-h/2,y+h/2], [f,g]=[z-l/2,z+l/2]
+    quad(color,tag,[a,d,g],[b,d,g],[b,e,g],[a,e,g])
+    quad(color,tag,[b,d,f],[a,d,f],[a,e,f],[b,e,f])
+    quad(color,tag,[a,d,f],[a,d,g],[a,e,g],[a,e,f])
+    quad(color,tag,[b,d,g],[b,d,f],[b,e,f],[b,e,g])
+    quad(color,tag,[a,e,g],[b,e,g],[b,e,f],[a,e,f])
+    quad(color,tag,[a,d,f],[b,d,f],[b,d,g],[a,d,g])
+  }
+  // Cross sections from bumper to bumper. A section is [z, bottom, top,
+  // half-width at sill, half-width at shoulder].
+  function loft(color,tag,sections){
+    let last
+    for(const [z,y,t,w,v=w] of sections){
+      const next=[[-w,y,z],[w,y,z],[v,t,z],[-v,t,z]]
+      if(!last)quad(color,tag,...next.slice().reverse())
+      else for(let i=0;i<4;i++)quad(color,tag,last[i],last[(i+1)%4],next[(i+1)%4],next[i])
+      last=next
+    }
+    quad(color,tag,...last)
+  }
+  function build(){
+    const geom=new T.BufferGeometry()
+    for(const [name,arr,size] of [['position',xyz,3],['color',rgb,3],['trafficPart',part,1],['uv',uv,2]])
+      geom.setAttribute(name,new T.Float32BufferAttribute(arr,size))
+    geom.setIndex(indices)
+    geom.computeVertexNormals()
+    return geom
+  }
+  return {box,quad,loft,build}
+}
+
+function wheel(m,x,y,z,r,dir,detail){
+  // x is the wheel centre. Positive local axle points towards the viewer.
+  const n=detail===2?28:detail?12:8
+  const side=(u,v,i)=>{
+    const a=tau*i/n
+    return [x+dir*u*r,y+Math.cos(a)*v*r,z+Math.sin(a)*v*r]
+  }
+  let last
+  function ring(u,v,color,tag=0){
+    if(last)for(let i=0;i<n;i++)m.quad(color,tag,side(...last,i),side(...last,i+1),side(u,v,i+1),side(u,v,i))
+    last=[u,v]
+  }
+  ring(-.30,0)
+  ring(-.30,.94,rubber)
+  ring(-.24,1,rubber)
+  if(detail===2)for(const k of [-.15,0,.15]){
+    ring(k-.018,1,rubber)
+    ring(k,.962,black)
+    ring(k+.018,1,black)
+  }
+  ring(.24,1,rubber)
+  if(detail===2){
+    ring(.31,.94,white,tyreSide)
+    ring(.327,.82,white,tyreSide)
+    ring(.32,.59,white,tyreSide)
+    ring(.354,.564,white,tyreSide)
+    ring(.296,.468,white,tyreSide)
+    ring(.319,.33,white,tyreSide)
+    ring(.365,.246,white,tyreSide)
+    ring(.401,.168,white,tyreSide)
+    ring(.407,0,white,tyreSide)
+  }else{
+    ring(.315,.91,rubber)
+    ring(.32,.63,rubber)
+    ring(.322,0,0x858c90,chrome)
+  }
+}
+
+// Tapered roof, glass and belt line preserve the car silhouette at distance.
+function simpleCar(detail){
+  const m=surface(),{box,loft}=m
+  loft(white,paint,[[-2.425,.22,.66,.81,.84],[-2.18,.19,.81,.91,.90],[-1.25,.18,.91,.94,.91],[1.56,.18,.95,.94,.90],[2.425,.25,.85,.84,.85]])
+  loft(windowTint,glass,[[-1.33,.88,.92,.85,.84],[-.48,.87,1.425,.88,.715],[.77,.87,1.43,.88,.70],[1.94,.88,.925,.855,.80]])
+  loft(white,paint,[[-.53,1.39,1.415,.74,.715],[-.27,1.405,1.47,.74,.687],[.76,1.41,1.46,.71,.692],[.9,1.37,1.39,.73,.724]])
+  box(black,0,.391,-2.43,1.18,.22,.02)
+  box(white,0,.48,2.431,.43,.14,.013,carPlate)
+  if(detail)box(white,0,.424,-2.446,.43,.14,.013,carPlate)
+  for(const d of [-1,1]){
+    const turn=d<0?left:right
+    box(red,d*.565,.712,2.43,.5,.143,.023,tail)
+    box(white,d*.573,.58,-2.427,.45,.098,.018,daylight)
+    for(const end of [-1,1])box(amber,d*.752,end===1?.761:.62,end*2.445,.15,.053,.016,turn)
+    for(const z of [-1.47,1.41])wheel(m,d*.811,.332,z,.332,d,detail)
+    if(detail){
+      box(black,d*.979,.988,-.88,.2,.106,.18)
+      box(white,d*.976,1.019,-.88,.22,.066,.18,paint)
+      box(black,d*.816,1.114,.185,.014,.456,.117)
+      box(steel,d*.909,.891,.157,.017,.02,2.69,chrome)
+    }
+  }
+  return m.build()
+}
+
+function truck(detail){
+  const m=surface(),{box}=m
+  box(0x15191c,0,.752,.36,1.41,.542,10.79)
+  // The centre stringers are inboard of the flanges and air lines.
+  box(0x353638,0,1.04,1.245,detail===2?2.072:2.38,.16,9.17)
+  if(detail===2)box(0x36383a,0,1.04,4.247,2.38,.16,3.148)
+  cabinSkin(m,detail,paint,chrome,left,right)
+  cargoSkin(m,detail,chrome)
+  rearFittings(m,detail,chrome)
+  box(0x252728,0,.865,5.704,2.367,.331,.239)
+  box(0x696d6d,0,.403,5.743,2.318,.155,.22,hardware)
+  box(white,0,.883,5.845,.445,.222,.025,plate)
+  box(white,0,.574,-5.90,.447,.151,.01,plate)
+  for(const d of [-1,1]){
+    box(0xb32328,d*1.038,3.792,5.847,.248,.079,.025)
+    box(0x28292d,d*.866,.706,1.172,detail===2?.436:.552,.504,2.09)
+    box(0x474b4d,d*.688,.59,5.692,.132,.412,.136)
+    if(detail<2)for(const z of axles)wheel(m,d*1.064,radius,z,radius,d,detail)
+    if(!detail)continue
+    serviceBay(m,d,detail)
+    // Rolled side rails with a shadowed lower return and a highlight on
+    // the top lip. Locate the bolts at the brackets and joint plates.
+    for(const y of [.512,.753]){
+      if(detail===2){
+        const sx=d*1.217
+        const edges=[[.0,-.053],[.018,-.049],[.024,-.035],[.024,.032],[.016,.047],[-.015,.051]]
+        for(let j=1;j<edges.length;j++){
+          const a=edges[j-1],b=edges[j],P=(e,z)=>[sx+e[0]*d,y+e[1],z]
+          if(j===3){
+            for(let i=0;i<4;i++){
+              const start=-3.111+i*1.3185,end=start+1.3185
+              m.quad(white,underbody,P(a,start),P(a,end),P(b,end),P(b,start),
+                chassisUV(928,y>.6?627:845,1730,y>.6?529:734))
+            }
+          }else m.quad([0,0x404747,0x777d7b,alloy,0xe2e3dd,0x9b9f9e][j],hardware,
+            P(a,-3.111),P(a,2.163),P(b,2.163),P(b,-3.111))
+        }
+      }else box(alloy,d*1.218,y,-.474,.043,.095,5.275,hardware)
+    }
+    for(const z of [-2.917,-.573,.767,2.037]){
+      box(steel,d*1.179,.762,z,.062,.586,.084,hardware)
+      if(detail===2){
+        box(0x434849,d*1.166,.827,z,.054,.44,.143)
+        for(const y of [.512,.753])for(const dx of [-.031,.031]){
+          box(0x313537,d*1.243,y,z+dx,.006,.025,.025)
+          box(0x9ea5a4,d*1.249,y+.003,z+dx,.01,.016,.016,chrome)
+        }
+      }
+    }
+    box(0x343538,d*.955,1.063,3.938,.546,.068,2.692)
+    box(0x393f44,d*1.202,1.095,3.938,.038,.122,2.706)
+    for(const z of [axles[0]+.614,axles[2]+.614])box(0x292a2c,d*.981,.535,z,.505,.731,.073,flap)
+    for(const z of [-3.157,5.778])box(steel,d*1.215,2.494,z,.064,2.481,.118,chrome)
+    for(let i=0;i<8;i++){
+      const c=i%2?0xb22327:0xd7ddd3
+      box(c,d*1.246,1.195,-2.543+i*1.105,.007,.072,1.083,tape)
+      box(c,d*(.077+.143*i),.407,5.859,.142,.09,.017,tape)
+    }
+    if(detail===2){
+      // Fuel tank straps, floor cross-members, battery compartment,
+      // chassis suspension hangers and drain fittings behind the rails.
+      for(let i=0;i<11;i++){
+        const z=-3.09+i*.822
+        box(0x454d4e,d*.845,1.021,z,.541,.141,.064,hardware)
+      }
+      box(0x303434,d*1.151,.982,-2.453,.074,.048,.134,hardware)
+      box(0x222728,d*1.162,1.011,-2.454,.078,.028,.106)
+      for(const z of [2.524,3.916,5.164]){
+        box(0x1e2224,d*1.044,.823,z,.186,.471,.22)
+        box(0x4a5154,d*1.148,.815,z,.042,.052,.143,chrome)
+      }
+      box(0x800d12,d*.891,.641,5.746,.181,.064,.018)
+      box(0x43474c,d*.89,.704,5.711,.222,.202,.048)
+      for(const z of [-2.981,.711,4.918])box(0xec8026,d*1.249,1.195,z,.006,.041,.108)
+      for(let i=0;i<12;i++){
+        const z=-2.982+i*.758
+        for(const y of [1.275,3.795]){
+          box(0x3f4141,d*1.245,y,z,.006,.018,.019)
+          box(0xb9bdbc,d*1.249,y+.004,z,.009,.011,.013,chrome)
+        }
+      }
+    }
+  }
+  return m.build()
+}
+
+function truckPlates(){
+  if(typeof document==='undefined'){
+    const t=new T.DataTexture(new Uint8Array([240,160,6,255]),1,1)
+    t.needsUpdate=true
+    return t
+  }
+  const sheet=document.createElement('canvas')
+  sheet.width=1024;sheet.height=1024
+  const ctx=sheet.getContext('2d')
+  ctx.fillStyle='#f8b82e';ctx.fillRect(0,0,1024,1024)
+  ctx.strokeStyle=ctx.fillStyle='#201b10';ctx.lineWidth=4
+  ctx.textAlign='center'
+  for(let i=0;i<32;i++){
+    const x=(i%4)*256, y=Math.floor(i/4)*128
+    ctx.strokeRect(x+6,y+6,244,116)
+    ctx.font='bold 43px sans-serif'
+    ctx.fillText('浙沪苏皖鲁豫粤赣'[i%8]+'  '+'BDMKC'[i%5],x+128,y+49)
+    ctx.font='bold 74px sans-serif'
+    ctx.fillText(String(10000+(3747*i+13543)%90000),x+128,y+112,220)
+  }
+  const t=new T.CanvasTexture(sheet)
+  t.colorSpace=T.SRGBColorSpace
+  return t
+}
+
+// Fade at subpixel coverage. The coarse body is a continuous, opaque
+// backing in the transition band so there are no open checkerboard pixels
+// through either silhouette. The near model owns the contact shadow.
+function trafficFinish(plates,sky,rotation,atlas){
+  const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.52,metalness:.16})
+  mat.onBeforeCompile=shader=>{
+    const common='flat varying float part; flat varying vec4 state;flat varying vec3 truckPaint; varying vec2 decalUV; varying float hubY;\n'
+    Object.assign(shader.uniforms,atlas)
+    shader.uniforms.trafficPlates={value:plates}
+    shader.uniforms.roadSky={value:sky}
+    shader.uniforms.roadRotation={value:rotation}
+    shader.vertexShader=common+'attribute float trafficPart; attribute vec4 trafficState;\n'+shader.vertexShader
+      .replace('#include <color_vertex>',`
+        #include <color_vertex>
+        hubY=(instanceMatrix*vec4(position,0.)).y+.51;
+        part=trafficPart; state=trafficState; decalUV=uv; truckPaint=instanceColor;
+        if(trafficPart!=${paint}.)vColor.rgb=color.rgb;`)
+      .replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        transformed.xz*=1.-.085*trafficState.w;
+        transformed.y=mix(transformed.y,.68,.14*trafficState.w);`)
+      .replace('#include <project_vertex>',`
+        #include <project_vertex>
+        if(trafficState.w>.0)
+          gl_Position.z-=projectionMatrix[3].z*(.38+.43*trafficState.w)/max(1.,gl_Position.w);`)
+    shader.fragmentShader=scenerySample+skySample+common+'uniform sampler2D trafficPlates,roadSky,freightWall,rearDoors,reeferDoors,tailLenses,leftCab,frontCab,reflectedForest,chassisMap;uniform float station;uniform float roadRotation;\n'+shader.fragmentShader
+      .replace('#include <emissivemap_fragment>',`
+        #include <emissivemap_fragment>
+        if(part==${tail}.)totalEmissiveRadiance=vec3(.138+1.2*state.y,.002,.003);
+        if(part==${daylight}.)totalEmissiveRadiance=vec3(.90,.92,1.);
+        if((part==${left}. && state.x<-.5)||(part==${right}. && state.x>.5))
+          totalEmissiveRadiance=vec3(2.28,.4,.003);
+        if(part==${carPlate}.)diffuseColor.rgb=state.z>31.5?vec3(.30,.75,.42):vec3(.012,.061,.29);
+        if(part==${plate}.){
+          vec2 cell=vec2(mod(state.z,4.),7.-floor(state.z/4.));
+          diffuseColor.rgb=texture2D(trafficPlates,(cell+decalUV)/vec2(4.,8.)).rgb;
+        }
+        if(part==${chrome}.){metalnessFactor=.75;roughnessFactor=.29;}
+        if(part==${underbody}.){
+          vec3 metal=texture2D(chassisMap,decalUV).rgb;
+          bool rail=decalUV.x>.5&&decalUV.y<.5;
+          bool tank=decalUV.x<.5&&decalUV.y>.5;
+          diffuseColor.rgb=metal*(rail?.82:tank?.79:.66);
+          roughnessFactor=rail?.38:tank?.47:.68;
+          metalnessFactor=rail?.41:tank?.27:.14;
+          vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+          vec3 point=cameraPosition-inverseTransformDirection(normalize(vViewPosition),viewMatrix)*length(vViewPosition);
+          totalEmissiveRadiance+=metal*landscapeLight(point,r,3.3,vec3(.28))*(rail?.46:.21);
+        }
+        if(part==${tape}.){
+          vec2 q=decalUV;
+          float trim=min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y));
+          vec3 grime=texture2D(freightWall,q*vec2(.712,.29)+vec2(.21,.019)).rgb;
+          float seal=smoothstep(.001,.101,trim);
+          float strip=.5+.5*sin(q.x*260.);
+          diffuseColor.rgb*=mix(vec3(.37),.55+.49*grime,seal);
+          roughnessFactor=.31+(.47-grime.r)*.238;
+          metalnessFactor=.322;
+          totalEmissiveRadiance+=diffuseColor.rgb*.033*(.81+.13*strip)*seal;
+        }
+        if(part==${glass}.){
+          // Recessed rubber seal and the far side of a tinted cabin behind
+          // the moving reflection. All coordinates come from this pane.
+          vec2 q=decalUV;
+          float rim=min(min(q.x,1.-q.x),min(q.y,1.-q.y));
+          float seal=smoothstep(.017,.049,rim);
+          vec3 V=normalize(vViewPosition);
+          vec3 R=inverseTransformDirection(reflect(-V,normal),viewMatrix);
+          vec2 skyUv=atmosphereUV(R,roadRotation);
+          vec3 cloud=texture2D(roadSky,skyUv,1.5).rgb;
+          float line=.18+.041*sin(26.*R.x+7.*R.z)+.02*sin(77.*R.z);
+          float edge=smoothstep(line-.04,line+.012,R.y);
+          float fresnel=pow(1.-abs(dot(normal,V)),3.);
+          float visor=smoothstep(.57,.96,q.y);
+          float pillar=smoothstep(.009,.022,abs(q.x-.23));
+          vec3 image=mix(vec3(.019,.043,.033),cloud,edge);
+          image=landscapeLight(cameraPosition-inverseTransformDirection(V,viewMatrix)*length(vViewPosition),R,1.19,image);
+          vec3 under=mix(vec3(.018,.032,.038),vec3(.003,.008,.012),visor);
+          diffuseColor.rgb=mix(vec3(.006,.009,.01),under,seal);
+          totalEmissiveRadiance=image*seal*pillar*(.13+.37*fresnel)*(1.-.57*visor);
+          metalnessFactor=.47;roughnessFactor=.19;
+        }
+        if(part==${lampL}.||part==${lampR}.){
+          vec3 lens=texture2D(tailLenses,decalUV).rgb;
+          float blink=step(.5,state.x*(part==${lampL}.?-1.:1.));
+          float amber=smoothstep(.652,.678,decalUV.x);
+          float stop=(1.-amber)*smoothstep(.016,.08,lens.r-lens.g);
+          diffuseColor.rgb=lens*.53;
+          totalEmissiveRadiance=lens*(.075+stop*state.y*4.7+amber*blink*3.9);
+          metalnessFactor=.18;roughnessFactor=.183;
+        }
+        if(part==${flap}.){
+          float t=decalUV.x*28.;
+          float grooves=.5+.5*cos(6.283185*t)*(1.-smoothstep(.25,.5,fwidth(t)));
+          diffuseColor.rgb*=.57+.55*grooves+.29*(1.-smoothstep(0.,.53,decalUV.y));
+          roughnessFactor=.89;metalnessFactor=.014;
+        }
+        if(part>=${siding}. && part<=${hardware}.){
+          vec3 V=normalize(vViewPosition);
+          vec3 R=inverseTransformDirection(reflect(-V,normal),viewMatrix);
+          vec3 world=cameraPosition-inverseTransformDirection(V,viewMatrix)*length(vViewPosition);
+          vec2 p=vec2(decalUV.x,1.-decalUV.y)*1254.;
+          float fresnel=pow(1.-min(1.,abs(dot(normal,V))),4.);
+          float pane=0.;
+          if(part==${siding}.){
+            vec3 surface=texture2D(freightWall,decalUV).rgb;
+            float alt=mod(state.z,4.);
+            float grime=1.-smoothstep(.015,.38,decalUV.y);
+            vec3 base=alt==0.?vec3(.72,.77,.775):alt==1.?vec3(.52,.62,.715):vec3(.78,.77,.73);
+            vec3 stripe=alt==3.?vec3(.28,.036,.024):vec3(.04,.099,.21);
+            float row=alt==2.?0.:1.-smoothstep(.012,.016,abs(decalUV.y-.113));
+            if(alt<2.){
+              row=1.-smoothstep(.041,.047,abs(decalUV.y-.19));
+              stripe=mix(stripe,vec3(.22,.54,.79),smoothstep(.223,.235,decalUV.y));
+              row=max(row,1.-smoothstep(.005,.009,abs(decalUV.y-.246)));
+            }
+            float x=decalUV.x*8.;
+            float seam=1.-smoothstep(.004,.011+fwidth(x)*.64,abs(fract(x+.5)-.5));
+            float close=1.-smoothstep(.023,.13,fwidth(x));
+            float blotch=texture2D(freightWall,vec2(decalUV.x*.7+.13,.021+.15*decalUV.y)).g;
+            float lip=1.-smoothstep(.0,.018,min(decalUV.y,1.-decalUV.y));
+            float occlusion=1.-.276*close*seam-lip*.25-.14*grime;
+            diffuseColor.rgb=surface*mix(base,stripe,row)*(.79+.31*blotch)*occlusion;
+            float highlight=(1.-smoothstep(.0,.009,abs(fract(x+.5)-.516)));
+            diffuseColor.rgb+=vec3(.066,.068,.061)*close*highlight;
+            roughnessFactor=.46+.24*grime;metalnessFactor=.24;
+          }else if(part==${doors}.){
+            // Match each pair of rods to the same 3D latch locations.
+            float offset=abs(decalUV.x-.5);
+            float sx=offset<.29?offset*.897:.5-(.5-offset)*1.142;
+            vec2 q=vec2(.5+sign(decalUV.x-.5)*sx,decalUV.y);
+            float alt=mod(state.z,4.);
+            vec3 rear=alt<2.?texture2D(reeferDoors,q).rgb:texture2D(rearDoors,decalUV).rgb;
+            float hardware=1.-smoothstep(.005,.023,min(abs(offset-.093),abs(offset-.29)));
+            diffuseColor.rgb=rear*mix(alt==1.?.71:.89,.84,hardware);
+            metalnessFactor=.21+.41*hardware;roughnessFactor=.48-.18*hardware;
+          }else if(part==${tyreSide}.){
+            vec3 wheel=texture2D(leftCab,decalUV).rgb;
+            float rim=1.-smoothstep(112.,130.,distance(p,vec2(738.,1032.)));
+            // Tyre and steel disk share the rotating hub transform, while
+            // light, wheel-well occlusion and tread contact remain vertical.
+            diffuseColor.rgb=wheel*mix(.46,.92,rim)*(.52+.48*smoothstep(.04,.47,hubY))*(1.-.55*smoothstep(.78,1.036,hubY));
+            metalnessFactor=.07+.60*rim;roughnessFactor=.85-.41*rim;
+          }else if(part==${hardware}.){
+            vec3 alloy=texture2D(freightWall,vec2(.127+.68*decalUV.x,.176+.11*decalUV.y)).rgb;
+            float rib=smoothstep(.0,.06,decalUV.y)*(1.-smoothstep(.87,.98,decalUV.y));
+            diffuseColor.rgb*=alloy*(.41+.43*rib+.18*decalUV.y);
+            metalnessFactor=.58;roughnessFactor=.45;
+          }else if(part==${mirror}.){
+            pane=.84;
+          }else{
+            bool side=part==${door}.;
+            vec3 detail=side?texture2D(leftCab,decalUV).rgb:texture2D(frontCab,decalUV).rgb;
+            float paintMask=smoothstep(.121,.47,min(detail.r,min(detail.g,detail.b)));
+            vec3 tint=truckPaint/max(.74,max(truckPaint.g,truckPaint.r));
+            diffuseColor.rgb=detail*mix(vec3(.71),tint,paintMask);
+            metalnessFactor=.22;roughnessFactor=mix(.71,.294,paintMask);
+            // Preserve the rubber gaskets and door trim. Daylight entering
+            // the opposite window is dimmer than the outside environment.
+            if(side){
+              float bottom=497.-.243*(p.x-340.);
+              float left=318.+93.*pow(clamp((460.-p.y)/355.,0.,1.),1.6);
+              float inner=min(min(p.x-left,915.-.034*p.y-p.x),min(p.y-101.,bottom-p.y));
+              pane=smoothstep(0.,15.,inner)*(1.-smoothstep(.11,.33,detail.r));
+              pane=max(pane,smoothstep(1.,17.,inner)*smoothstep(.024,.11,detail.b-detail.r));
+            }else{
+              vec2 rel=abs(p-vec2(627.,390.))/vec2(427.,166.);
+              pane=(1.-smoothstep(.91,1.,max(rel.x,rel.y)))*(1.-smoothstep(.09,.26,detail.r));
+              if(p.y>951.&&p.y<1045.&&abs(p.x-627.)>288.)
+                totalEmissiveRadiance+=detail*vec3(.44,.4,.34);
+            }
+            diffuseColor.rgb=mix(diffuseColor.rgb,detail*vec3(.11,.15,.18),pane);
+          }
+          if(pane>.005){
+            vec2 uv=atmosphereUV(R,roadRotation);
+            vec3 skyLight=texture2D(roadSky,uv,1.).rgb;
+            vec2 canopyUV=vec2((station-world.z)*.009+R.z*.47,R.y*.84+.173);
+            vec3 forest=texture2D(reflectedForest,canopyUV,1.5).rgb;
+            float treeLine=.26+.051*sin(25.*R.z+5.*R.x)+.037*sin(43.*R.x)+.32*forest.g;
+            float light=smoothstep(treeLine-.021,treeLine+.018,R.y);
+            vec3 reflection=mix(forest*.52+vec3(.016,.017,.018),skyLight,light);
+            reflection=mix(vec3(.066,.074,.084),reflection,smoothstep(-.052,.004,R.y));
+            reflection=landscapeLight(world,R,.69,reflection);
+            totalEmissiveRadiance+=reflection*pane*(.124+.55*fresnel);
+            metalnessFactor=.38;roughnessFactor=.154;
+          }
+        }
+        if(part==${paint}.)roughnessFactor=.24;`)
+  }
+  return mat
+}
+
+function contactFinish(){
+  return new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 p;
+      void main(){
+        p=position.xz;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`varying vec2 p;
+      void main(){
+        vec2 edge=max(abs(p)-vec2(.265,.355),vec2(0.));
+        float occlusion=1.-smoothstep(0.,.16,length(edge*vec2(.83,1.34)));
+        gl_FragColor=vec4(.025,.027,.035,.60*occlusion);
+      }`
+  })
+}
+
+// A makeCar body and the rubber geometry are shared with parking mode.
+// Only the finish and add-on plate belong to this vehicle.
+function passenger(base,color,id,environment,l,w){
+  const body=makeCar({...base,l,w,color,wb:base.wb*l/base.l,rear:base.rear*l/base.l,
+    track:base.track*w/base.w,rearTrack:base.rearTrack*w/base.w})
+  body.name='Highway car '+id
+  body.traverse(mesh=>{if(mesh.isMesh&&mesh.name!=='Wheel contact')mesh.castShadow=true})
+  const {signal,left,right,rearLeft,rearRight}=body.userData
+  const lamps={value:0},mix={value:1}
+  const finish=signal&&body.children[0].material
+  const extra=signal&&body.children[1]!==left&&body.children[1].geometry
+  if(finish){
+    Object.assign(finish.uniforms,environment)
+    finish.uniforms.id.value=(base.ev?32:0)+1+id%31
+    finish.uniforms.trafficBlink=lamps
+    finish.uniforms.trafficMix=mix
+    finish.uniforms.occupied.value=1
+    finish.alphaToCoverage=true
+    // Restrict the amber light to the outer lamp lenses of the existing car.
+    finish.fragmentShader=scenerySample+'uniform float trafficBlink,trafficMix;\n'+finish.fragmentShader
+      .replace('vec3 opposite=probe(-viewW,.09);',
+        'vec3 opposite=landscapeLight(p,-viewW,1.14,probe(-viewW,.09));')
+      .replace('vec3 env=probe(R,rough);',`
+        vec3 env=landscapeLight(p,R,rough*12.+.18,probe(R,rough));
+        float shade=deckShade(p,sDir);
+        float sideView=smoothstep(.362,.461,abs(pos.x));
+        if(kind<1.5){
+          // Door shuts are narrow clearcoat breaks. Integrate their projected
+          // width at a distance, otherwise they shimmer between adjacent pixels.
+          float boot=abs(pos.z-.223+.14*max(.0,.506-pos.y)+.25*max(.0,pos.y-.56));
+          float door=min(abs(pos.z-.014+(pos.y-.41)*.018),min(boot,abs(pos.z+.225+.014*pos.y)));
+          float size=max(.00052,fwidth(pos.z));
+          float joint=(1.-smoothstep(.00018,.00065+.74*size,door))*min(1.,.0022/size);
+          float panels=sideView*smoothstep(.125,.204,pos.y)*(1.-smoothstep(.59,.686,pos.y));
+          L*=1.-.53*joint*panels;
+          env*=1.-.67*joint*panels;
+          gloss=.49+.23*sideView;
+          float trace=smoothstep(.25,.62,pos.y);
+          L*=.88+.14*trace;
+        }else if(kind<2.5){
+          // Less reflection at normal incidence keeps the transmission
+          // through both panes and the edges of the seats legible.
+          base*=vec3(.94,.98,1.);
+          gloss=.248+.12*sideView+.29*F;
+          env*=vec3(.84,.97,1.);
+        }else if(kind>4.5&&kind<5.5){
+          L*=.84+.24*smoothstep(.376,.58,pos.y);
+        }
+      `)
+      .replace('#include <tonemapping_fragment>',`
+      float litLamp=(kind>3.5&&kind<5.5||kind>7.5&&kind<8.5)?1.:0.;
+      gl_FragColor.rgb*=mix(vec3(.41,.48,.57),vec3(1.),max(shade,litLamp));
+      gl_FragColor.a=trafficMix;
+      if(trafficBlink*pos.x>.338 && pos.y>.29 && pos.y<.67 &&
+         ((pos.z>.35 && abs(kind-5.)<.5) ||
+          (pos.z<-.34 && (abs(kind-4.)<.5 || (kind>9.5 && kind<13.5)))))
+        gl_FragColor.rgb=vec3(2.28,.4,.003);
+      #include <tonemapping_fragment>`)
+  }
+  const wheels=[left,right,rearLeft,rearRight].filter(Boolean)
+  return {body,canBlend:!!finish,update(v,blink,travel,coverage){
+    mix.value=coverage
+    alignContact(body,v)
+    body.position.set(v.x,v.y||0,v.z)
+    body.rotation.set(v.gradeAngle||0,-v.yaw,v.bankAngle||0,'YXZ')
+    lamps.value=blink
+    signal?.(false,v.brake)
+    for(const [i,wheel] of wheels.entries()){
+      const half=(i<2?base.track:base.rearTrack)*w/base.w/2
+      const right=i%2?half:-half
+      const spin=-(travel-(v.turnTravel??0)*right)/base.tireRadius%tau
+      const k=v.steerCurve??0
+      const steer=i<2?Math.atan2(k*base.wb*l/base.l,1-k*right):0
+      wheel.rotation.set(spin,-steer,0,'YXZ')
+    }
+  },dispose(){
+    body.removeFromParent()
+    if(finish)finish.dispose()
+    if(extra)extra.dispose()
+  }}
+}
+
+export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,skyDrift={value:new T.Vector2()},environment=sceneUniforms()){
+  const group=new T.Group(),plates=truckPlates()
+  group.name='Highway traffic'
+  const maps={freightWall:photo(textures.aluminium,4,false),rearDoors:photo(textures.cargo,4,false),
+    chassisMap:photo(textures.chassis,8,false),
+    reeferDoors:photo(textures.cooler,4,false),tailLenses:photo(textures.lamps,4,false),
+    leftCab:photo(textures.driver,4,false),frontCab:photo(textures.grille,4,false)}
+  const atlas={...environment,skyDrift,reflectedForest:{value:forest},station:{value:0}}
+  for(const [key,value] of Object.entries(maps))atlas[key]={value}
+  const finish=trafficFinish(plates,sky,rotation,atlas),shadow=contactFinish()
+  const batches=[],nearby=new Map()
+  const root=new T.Object3D(),local=new T.Object3D(),world=new T.Matrix4()
+  const tint=new T.Color()
+  function batch(name,geom,count,material=finish,cast=false){
+    const mesh=new T.InstancedMesh(geom,material,count)
+    mesh.name=name
+    mesh.count=0
+    mesh.visible=false
+    mesh.castShadow=cast
+    mesh.receiveShadow=material===finish
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    if(material===finish){
+      geom.setAttribute('trafficState',new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage))
+      mesh.setColorAt(0,tint)
+      mesh.instanceColor.setUsage(T.DynamicDrawUsage)
+    }
+    batches.push(mesh)
+    group.add(mesh)
+    return mesh
+  }
+  // One batch per detail level, regardless of the number of directions,
+  // paint finishes, plates, brake lights or turning signals on screen.
+  const wheels=surface()
+  wheel(wheels,0,0,0,radius,1,2)
+  const tyre=batch('Truck wheel',wheels.build(),160,finish,true)
+  const trucks=[0,1,2].map(i=>batch('Truck LOD '+i,truck(i),96,finish,i===2))
+  const cars=[0,1].map(i=>batch('Car LOD '+i,simpleCar(i),96))
+  const shade=batch('Traffic contact',new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),128,shadow)
+  function instance(mesh,mat,v,blink,coverage=0,ev=false){
+    const i=mesh.count++
+    mesh.setMatrixAt(i,mat)
+    if(mesh.instanceColor){
+      mesh.setColorAt(i,tint)
+      mesh.geometry.attributes.trafficState.setXYZW(i,blink,+!!v.brake,v.id%32+(ev?32:0),coverage)
+    }
+  }
+  function place(x,y,z,rx,ry,w=1,l=1){
+    local.rotation.set(rx,ry,0,'YXZ')
+    local.position.set(x,y,z)
+    local.scale.set(w,1,l)
+    local.updateMatrix()
+    return world.multiplyMatrices(root.matrix,local.matrix)
+  }
+  group.userData.update=sim=>{
+    atlas.station.value=sim.ego.s
+    for(const m of batches)m.count=0
+    for(const car of nearby.values())car.body.visible=false
+    for(const v of sim.traffic){
+      const isTruck=v.type==='truck'
+      const d=Math.abs(v.s-sim.ego.s)
+      const travel=v.travel??(v.opposite?-v.s:v.s)
+      const blink=v.signal&&((sim.time*1.5+v.id*.37)%1)<.5?v.signal:0
+      const colors=isTruck?cabColors:carColors
+      const color=colors[(v.id*13+Math.floor(v.id/7))%colors.length]
+      const base=trafficModel(v.id)
+      let coverage=0
+      if(!v.crossing&&!isTruck&&d<76){
+        let car=nearby.get(v.id)
+        if(!car){
+          car=passenger(base,color,v.id,environment,v.l,v.w)
+          nearby.set(v.id,car)
+          group.add(car.body)
+        }
+        car.body.visible=true
+        coverage=car.canBlend?Math.min(1,(76-d)/18):1
+        car.update(v,blink,travel,coverage)
+        if(coverage===1)continue
+      }
+      tint.setHex(color)
+      root.position.set(v.x,v.y||0,v.z)
+      root.rotation.set(v.gradeAngle||0,-v.yaw,v.bankAngle||0,'YXZ')
+      if(isTruck)root.scale.setScalar(1)
+      else root.scale.set(v.w/1.88,(v.h??base.h)/1.47,v.l/4.85)
+      root.updateMatrix()
+      const lod=isTruck&&d<88?2:d<210?1:0
+      instance((isTruck?trucks:cars)[lod],root.matrix,v,blink,coverage,!isTruck&&base.ev)
+      if(!coverage)instance(shade,place(0,.005,0,0,0,v.w*1.54/root.scale.x,v.l*1.25/root.scale.z),v)
+      if(lod===2)for(const z of axles)for(const dir of [-1,1]){
+        const spin=x=>-dir*(travel-(v.turnTravel??0)*dir*x)/radius%tau
+        const k=v.steerCurve??0
+        const steer=z<0?Math.atan2(8.28*k,1-dir*1.064*k):0
+        instance(tyre,place(dir*1.064,radius,z,spin(1.064),(dir<0?Math.PI:0)-steer),v,0)
+        if(z>0)instance(tyre,place(dir*.724,radius,z,spin(.724),dir<0?Math.PI:0),v,0)
+      }
+    }
+    for(const [id,car] of nearby)if(!car.body.visible){
+      car.dispose()
+      nearby.delete(id)
+    }
+    for(const m of batches){
+      m.visible=m.count>0
+      if(!m.visible)continue
+      m.instanceMatrix.needsUpdate=true
+      if(m.instanceColor){
+        m.instanceColor.needsUpdate=true
+        m.geometry.attributes.trafficState.needsUpdate=true
+      }
+      m.boundingSphere=null
+    }
+  }
+  group.userData.dispose=()=>{
+    for(const car of nearby.values())car.dispose()
+    nearby.clear()
+    for(const m of batches){m.dispose();m.geometry.dispose()}
+    for(const map of Object.values(maps))map.dispose()
+    plates.dispose();finish.dispose();shadow.dispose()
+    group.clear()
+  }
+  return group
+}
