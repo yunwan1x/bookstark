@@ -47,7 +47,7 @@ export function profileFor(next,profiles){
   return {car:baseDriver(custom)===base?custom:base,eyes:readEyes(entry?.eyes)}
 }
 
-const shared=['creep','assist','camera','coach','extraTracks','modsOnly','legs','miniOnLook','hud']
+const shared=['creep','assist','camera','coach','extraTracks','modsOnly','miniOnLook','hud']
 const globals=cfg=>Object.fromEntries(shared.filter(k=>typeof cfg[k]==='boolean').map(k=>[k,cfg[k]]))
 
 // The 121 km 尊荣型 has no factory HUD. Its optional training overlay and
@@ -74,8 +74,6 @@ export function restoreDriver(prefs={}){
   // Releases up to 4.7 wrote both enabled defaults on every unrelated
   // save, even just moving the seat. Only honour explicit new choices.
   const settings={...globals(prefs),...eyes}
-  // In 5.2 the same switch controlled the driver's entire body.
-  if(settings.legs===undefined&&typeof prefs.hands==='boolean')settings.legs=prefs.hands
   if([0,1,2].includes(prefs.mirrorSize))settings.mirrorSize=prefs.mirrorSize
   if([0,1,2].includes(prefs.returnMode))settings.returnMode=prefs.returnMode
   if(prefs.aidSettings!==1){

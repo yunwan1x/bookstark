@@ -1,5 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {registerHooks} from 'node:module'
 import {driverCars} from '../src/controls/drivers.js'
 
@@ -9,81 +10,52 @@ const hooks=registerHooks({resolve(name,ctx,next){
   if(name==='three'||ctx.parentURL===vendor)result.format='module'
   return result
 }})
-const {Vector3}=await import('three')
 const {makeDriverLap}=await import('../src/cockpit/driver-lap.js')
-const {wheelMount}=await import('../src/cockpit/dashboard.js')
 hooks.deregister()
 
-test('驾驶座跟随座椅滑轨，腿部与轮圈保留间隙，隐藏腿部后保留座垫和踏板',t=>{
-  let clearance=Infinity,poses=0
+// Baseline (ff8665c) positions, normals, colours and triangle index buffers
+// for the five non-human meshes, before removal of the driver model.
+const baseline={
+  su7:'d87b4bd72719d63e5a09ede8e3dda7c88fa10a4f88ca089d976f4cf583a46aee',
+  golf:'852f62a06e6c3b5d28f715dc12b4d2158eac4ff0d155126e81213a94be3b2a25',
+  seal:'72780c47d90bdeda69eb1f8f0cc3767a60f496c7421d92df8ab2020c552028f7',
+  l6:'c6dff3a3b4d9629b39a0f44e753c604d34e335174275dda07c7d429d2299bd0a',
+  sealdmi:'ee5ea4b1a1162d5c7f392e8d1f57ab2841249440e75be7b248f0e9d7c83717c3'
+}
+test('驾驶位仅有原来的座垫、脚垫、歇脚板、制动和油门，无人体网格',()=>{
+  const names=['Driver mat','Driver cushion','Footrest','Brake pedal','Accelerator pedal']
   for(const car of driverCars){
-    const {group,update}=makeDriverLap(car)
-    const legs=group.getObjectByName('Driver legs'),seat=group.getObjectByName('Driver cushion')
-    const mount=wheelMount(car)
-    mount.updateMatrixWorld(true)
-    const toWheel=mount.matrixWorld.clone().invert()
-    const point=new Vector3()
-    for(const braking of [false,true])for(const height of [-10,0,12])for(const travel of [-14,0,14]){
-      const cfg={seat:travel,height}
-      update({braking},cfg)
-      assert.equal(legs.visible,true)
-      assert.ok(Math.abs(seat.position.z+.113+travel/100)<1e-9)
-      group.updateMatrixWorld(true)
-      const {position}=legs.geometry.attributes
-      for(let i=0;i<position.count;i++){
-        point.fromBufferAttribute(position,i).applyMatrix4(legs.matrixWorld).applyMatrix4(toWheel)
-        const d=Math.hypot(Math.hypot(point.x,point.y)-.163,point.z)-.022
-        clearance=Math.min(clearance,d)
-      }
-      const before=legs.geometry
-      update({braking},{...cfg,look:1.7,side:8})
-      assert.equal(legs.geometry,before)
-      poses++
+    const {group}=makeDriverLap(car)
+    assert.deepEqual(group.children.map(x=>x.name),names)
+    const hash=createHash('sha256')
+    for(const mesh of group.children){
+      assert.ok(mesh.visible)
+      const g=mesh.geometry
+      for(const a of [g.attributes.position,g.attributes.normal,g.attributes.color,g.index])
+        hash.update(new Uint8Array(a.array.buffer,a.array.byteOffset,a.array.byteLength))
     }
-    const brake=group.getObjectByName('Brake pedal'),gas=group.getObjectByName('Accelerator pedal')
-    update({},{legs:false})
-    assert.equal(legs.visible,false)
-    assert.equal(group.getObjectByName('Driver waist').visible,false)
-    const rest=[brake.position.z,gas.position.z]
-    for(const s of [{gas:true},{braking:true}]){
-      update(s,{legs:false})
-      assert.ok(!legs.visible&&seat.visible&&brake.visible&&gas.visible)
-      assert.equal(brake.position.z<rest[0],!!s.braking)
-      assert.equal(gas.position.z<rest[1],!!s.gas)
-    }
-    update({braking:true},{legs:true})
-    assert.equal(legs.visible,true)
-    assert.equal(group.getObjectByName('Driver waist').visible,true)
+    assert.equal(hash.digest('hex'),baseline[car.id])
   }
-  assert.ok(clearance>.02)
-  t.diagnostic(JSON.stringify({poses,clearance}))
 })
-
-test('左脚搭搁脚板，右脚换踏板，制动优先且鞋底不穿过防滑条所在平面',()=>{
+test('座垫随座椅移动；踏板行程和制动优先级不变，旧设置不能恢复腿或重建几何',()=>{
   for(const car of driverCars){
     const {group,update}=makeDriverLap(car)
-    const brake=group.getObjectByName('Brake pedal'),gas=group.getObjectByName('Accelerator pedal')
-    const z=[brake.position.z,gas.position.z]
-    for(const s of [{},{gas:true},{gas:true,braking:true},{braking:true},{}]){
-      update(s,{legs:true})
-      assert.equal(brake.position.z<z[0],!!s.braking)
-      assert.equal(gas.position.z<z[1],!!s.gas&&!s.braking)
-      const {position,fabric}=group.getObjectByName('Driver legs').geometry.attributes
-      for(const [side,plate,w,l] of [[0,group.getObjectByName('Footrest'),.087,.177],
-        [1,s.braking?brake:gas,s.braking?.105:.052,s.braking?.074:.138]]){
-        plate.updateMatrix()
-        const inv=plate.matrix.clone().invert()
-        let gap=Infinity,heel=Infinity
-        for(let i=side*position.count/2;i<(side+1)*position.count/2;i++){
-          if(fabric.getX(i))continue
-          const point=new Vector3().fromBufferAttribute(position,i)
-          heel=Math.min(heel,point.y)
-          point.applyMatrix4(inv)
-          if(Math.abs(point.x)<w/2&&Math.abs(point.z)<l/2)gap=Math.min(gap,point.y-.0035)
+    const parts=group.children.map(m=>m.geometry)
+    const [,seat,rest,brake,gas]=group.children
+    const original=[rest.position.z,brake.position.z,gas.position.z]
+    for(const travel of [-14,0,14])for(const height of [-10,0,12])
+      for(const s of [{},{braking:true},{gas:true},{braking:true,gas:true}])
+        for(const legacy of [{},{legs:false},{legs:true,hands:true}]){
+          const cfg={seat:travel,height,...legacy}
+          update(s,cfg)
+          assert.ok(Math.abs(seat.position.z+.113+travel/100)<1e-9)
+          const y=Math.max(.230,Math.min(.61*car.h-.375,.61*car.h-.546+height/100))
+          assert.ok(Math.abs(seat.position.y-y)<1e-9)
+          assert.equal(rest.position.z,original[0])
+          assert.ok(Math.abs(original[1]-brake.position.z-(s.braking?.024:0))<1e-9)
+          assert.ok(Math.abs(original[2]-gas.position.z-(s.gas&&!s.braking?.018:0))<1e-9)
+          assert.equal(group.children.length,5)
+          assert.ok(group.children.every((m,i)=>m.visible&&m.geometry===parts[i]))
         }
-        assert.ok(Math.abs(heel-.13)<1e-6)
-        assert.ok(Math.abs(gap)<1e-6)
-      }
-    }
   }
 })

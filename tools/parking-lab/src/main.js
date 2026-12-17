@@ -38,7 +38,7 @@ const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const cm=x=>Math.round(x*100)+' cm',speed=s=>(Math.abs(s.v)*3.6).toFixed(1)
 const degrees=a=>(Math.abs(a)*180/Math.PI).toFixed(1)+'°'
-const cfg={...defaultEye(),legs:true,miniOnLook:matchMedia('(any-pointer: coarse)').matches,cut:.8,coach:false,modsOnly:false,view:0,look:0,headPitch:0,orbit:-.62,expand:-1,creep:true,returnMode:2,mirrorSize:0,assist:false,extraTracks:false,camera:false,xray:false}
+const cfg={...defaultEye(),miniOnLook:matchMedia('(any-pointer: coarse)').matches,cut:.8,coach:false,modsOnly:false,view:0,look:0,headPitch:0,orbit:-.62,expand:-1,creep:true,returnMode:2,mirrorSize:0,assist:false,extraTracks:false,camera:false,xray:false}
 cfg.hud=true
 // A precise angle is a held command. A drag target is just the last motion
 // of the hand, which can finish after pointerup because the rack is limited.
@@ -337,7 +337,6 @@ function check(label,key){
   const node=document.createElement('label')
   node.innerHTML=label+'<input type="checkbox">'
   const el=node.lastElementChild
-  if(key==='legs')el.id='legsOption'
   el.checked=cfg[key]
   if(key==='extraTracks'){node.id='extraTrackOption';node.hidden=!cfg.assist}
   el.onchange=()=>{
@@ -461,7 +460,6 @@ function tune(){
     if(!renderer.flat){
       options.insertAdjacentHTML('beforeend','<h3>驾驶视野</h3>')
       fovSettings()
-      check('显示驾驶员腿部','legs')
       check('转头时显示小方向盘','miniOnLook')
     }
     options.insertAdjacentHTML('beforeend','<h3>方向盘松手回正</h3>')

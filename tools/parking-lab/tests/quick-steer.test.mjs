@@ -22,7 +22,7 @@ test('快捷角均从零位算起，左右打满取本车实际单侧限位',()=
     for(const n of [180,360,540])assert.equal(quickAngle(String(n),side,limit),Math.min(limit,n)*side)
   }
 })
-test('视野随设备方向调整，驾驶位可按车固定，腿部显示单独存储',()=>{
+test('视野随设备方向调整，驾驶位可按车固定，不保存人物显示开关',()=>{
   assert.equal(adaptiveFov(844,390),104)
   assert.equal(adaptiveFov(390,844),96)
   const fresh=restoreDriver().settings
@@ -31,7 +31,7 @@ test('视野随设备方向调整，驾驶位可按车固定，腿部显示单�
   for(const [i,car] of driverCars.entries()){
     const values={...defaultEye(),fov:[96,104,112,100,92][i],autoFov:i===1,legs:false}
     const all=driverPreferences(car,values,profiles)
-    assert.equal(restoreDriver(all).settings.legs,false)
+    assert.equal(Object.hasOwn(restoreDriver(all).settings,'legs'),false)
   }
   for(const [i,car] of driverCars.entries()){
     const {settings}=restoreDriver({profiles,vehicleId:car.id})
@@ -39,18 +39,17 @@ test('视野随设备方向调整，驾驶位可按车固定，腿部显示单�
     assert.equal(settings.autoFov,i===1)
   }
 })
-test('旧驾驶员显示开关仅在没有有效腿部开关时继承，保存后移除旧键',()=>{
+test('旧版 hands/legs 即使为真也不会重新生成人物，座椅标定原样保留',()=>{
   const car=driverCars[0]
   for(const hands of [true,false])for(const legs of [undefined,null,1,'false',false,true]){
     const {settings,profiles}=restoreDriver({vehicleId:car.id,seat:7,hands,legs})
-    const expected=typeof legs==='boolean'?legs:hands
-    assert.equal(settings.legs,expected)
+    assert.equal(Object.hasOwn(settings,'legs'),false)
     assert.equal(Object.hasOwn(settings,'hands'),false)
     assert.equal(settings.seat,7)
-    const saved=driverPreferences(car,{...settings,hands:!expected},profiles)
+    const saved=driverPreferences(car,{...settings,hands:true,legs:true},profiles)
     assert.equal(Object.hasOwn(saved,'hands'),false)
-    assert.equal(saved.legs,expected)
-    assert.equal(restoreDriver(saved).settings.legs,expected)
+    assert.equal(Object.hasOwn(saved,'legs'),false)
+    assert.equal(Object.hasOwn(restoreDriver(saved).settings,'legs'),false)
   }
 })
 test('旧版标定视角保留原值和颈轴模式，旧存档无有效视场时才走默认',()=>{
