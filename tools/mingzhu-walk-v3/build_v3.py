@@ -13,10 +13,10 @@ import subprocess
 import zipfile
 
 from PIL import Image
-from build_pool_map import fit_junctions
-from build_zoo_map import fit_zoo_roads
-from build_dashu_map import join_changjiang_carriageways
-from pack_maps import pack_map, pack_placements
+from scripts.build_pool_map import fit_junctions
+from scripts.build_zoo_map import fit_zoo_roads
+from scripts.build_dashu_map import join_changjiang_carriageways
+from scripts.pack_maps import pack_map, pack_placements
 
 ROOT = Path(__file__).resolve().parent
 BASE = ROOT / "base"
@@ -3277,7 +3277,7 @@ def main():
             shutil.copyfile(cached / "CITY-ASSET-LICENSE.txt", RELEASE / "CITY-ASSET-LICENSE.txt")
     if args.model_deps:
         subprocess.run(
-            ["node", str(ROOT / "optimize-models.mjs"), str(args.model_deps),
+            ["node", str(ROOT / "scripts" / "optimize-models.mjs"), str(args.model_deps),
              str(ROOT / "dist" / "assets"), str(BASE / "assets"), str(RELEASE)], check=True,
         )
     if not (RELEASE / "assets" / "chapel.glb").exists():
@@ -3385,7 +3385,7 @@ def main():
             fill["districts"]["facilities"] = json.loads((ROOT / "infill/facility-lots.json").read_text())
             fill["districts"]["context"] = json.loads((ROOT / "infill/street-context.json").read_text())
             district["infill"] = fill
-            from pack_streets import compile_sections
+            from scripts.pack_streets import compile_sections
             # Reuse the original MZ03 outlines on foot. Each new bridge has a
             # single height profile shared by traffic, collision and the mesh.
             if not os.getenv("MZ_DRIVE_CORE"):
@@ -3399,7 +3399,7 @@ def main():
                 transit["access"].update(outer.pop("access"))
                 fill["outer"] = outer
             compile_sections(district,report=os.getenv("MZ_ROAD_REPORT"))
-            from pack_swan_in77 import split_swan_in77
+            from scripts.pack_swan_in77 import split_swan_in77
             split_swan_in77(district)
             shutil.copyfile(ROOT / "infill/flight.bin", RELEASE / "assets/hefei-air.bin")
             source = json.dumps(district, ensure_ascii=False, separators=(",", ":")).encode()
@@ -3636,7 +3636,7 @@ from the same stylized 3D meshes and share one lightweight texture.
     shutil.copyfile(SOURCE / "assets" / "venue-surfaces.webp", RELEASE / "assets" / "venue-surfaces.webp")
     shutil.copyfile(SOURCE / "assets" / "venue-finish-details.webp", RELEASE / "assets" / "venue-finish-details.webp")
     shutil.copyfile(SOURCE / "assets" / "city-surface-atlas.webp", RELEASE / "assets" / "city-surface-atlas.webp")
-    from pack_buildings import pack_buildings,surfaces
+    from scripts.pack_buildings import pack_buildings,surfaces
     pack_buildings(RELEASE)
     shutil.copyfile(SOURCE/"assets"/"campus.json", RELEASE/"assets"/"campus.json")
     for asset in ("city-props.bin",*(s+".webp" for s in surfaces),"character-distance.webp", "character-cloth.webp", "tv-seal-screen.webp"):
@@ -3658,7 +3658,7 @@ from the same stylized 3D meshes and share one lightweight texture.
     # The previous version's modular bodies can be recovered from its ZIP.
     for index in range(4):
         (RELEASE / "assets" / f"char-{index}.glb").unlink(missing_ok=True)
-    from pack_tv import pack_tv
+    from scripts.pack_tv import pack_tv
     pack_tv(RELEASE)
     subprocess.run(['node','--no-warnings','infill/retail-profiles.mjs','--pack'],cwd=ROOT,check=True)
     if args.no_zip:

@@ -10,7 +10,7 @@ from shapely.geometry import LineString,Point,Polygon
 from scipy.spatial import cKDTree
 from blocks import (root,read,lots,uses,park,features,district,obstacles,mask,
                     survey,palette,doors,covered)
-from pack_buildings import category
+from scripts.pack_buildings import category
 
 def save(out):
  counts=Counter()

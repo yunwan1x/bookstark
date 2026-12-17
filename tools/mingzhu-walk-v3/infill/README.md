@@ -8,10 +8,10 @@
 
 使用 3.102.0 的旧包作为基准，避免重复补图。工作数据默认存放在 /tmp/mz3103。坐标统一为 EPSG 32650，东向减去 521002.63，北向从 3516162.91 中扣除。输入来自安徽 OSM 快照、合肥 CMAB 子集和现有 Sentinel-2 影像，具体署名和数据链接见发布包 THIRD-PARTY-LICENSES.txt。安徽 PBF 的 MD5 为 0d8fa8ab6d26f96a079ed3e870c15676。
 
-1. 在游戏目录执行 `node infill/verify.mjs --baseline`，再用 `BASELINE=3.102.0 node qa_auto.mjs baselineCity` 导出原场景保护范围。保留原压缩包。
+1. 在游戏目录执行 `node infill/verify.mjs --baseline`，再用 `BASELINE=3.102.0 node tests/qa_auto.mjs baselineCity` 导出原场景保护范围。保留原压缩包。
 2. 用 Python 3.12 安装 numpy、scipy、shapely 2.2、osmium、pyproj、pyshp 和 rasterio。将 anhui.osm.pbf、anhui/processed_hefei20220919_all.shp 及配套文件、裁剪至 3000 × 3000 像素的 mz3101-sentinel.tif 放入工作数据目录。
 3. 依次执行 `python infill/extract.py houses ways`、`python infill/compile.py`、`python infill/transport.py`、`node infill/routes.mjs`、`python infill/audit.py`。conflicts.json 记录本版实测中与旧场景冲突的路径编号和坐标。若变更路网数据、处理顺序或场景，需清空旧编号映射，先构建一次，使用 infill 检查的 obstacles 重新筛查，再重跑编译与测试。
-4. 打包后执行 `node infill/verify.mjs`。检查旧要素和新增图层与打包前逐条一致。用 `node qa_auto.mjs infill,roads,altitude,flyover,closure` 检查浏览器，追加 mobile 参数模拟触屏。地图对照页由 `python3 infill/report.py` 生成，原有轮廓来自 qa-map-gaps/audit.html。更新数据后应同步刷新说明中的数量。
+4. 打包后执行 `node infill/verify.mjs`。检查旧要素和新增图层与打包前逐条一致。用 `node tests/qa_auto.mjs infill,roads,altitude,flyover,closure` 检查浏览器，追加 mobile 参数模拟触屏。地图对照页由 `python3 infill/report.py` 生成，原有轮廓来自 qa-map-gaps/audit.html。更新数据后应同步刷新说明中的数量。
 
 卫星影像分辨率为每像素 10 米。楼高、楼宇用途、桥高、桥墩位置、路名牌位置、水道宽度和交通运行均有估计成分。自动几何检查关注轮廓与中心线，无法保证每条车道边缘、每个出入口或每条虚拟路线与实景吻合。
 
@@ -44,13 +44,13 @@
 export GIS_DIR=/tmp/mz3115/gis COVER_DIR=/tmp/mz3115/cover
 geo=/tmp/mz3103/venv/bin/python
 "$geo" infill/zones.py
-node qa_auto.mjs cover-roads
+node tests/qa_auto.mjs cover-roads
 "$geo" infill/cover.py
 python3 build_v3.py
 node infill/verify.mjs
 node qa-auto/cover-rules.mjs
-node qa_auto.mjs cover,cover-flight
-node qa_auto.mjs cover,cover-flight mobile
+node tests/qa_auto.mjs cover,cover-flight
+node tests/qa_auto.mjs cover,cover-flight mobile
 python3 infill/cover-report.py
 node qa-cover/test.mjs
 ```
@@ -70,7 +70,7 @@ node qa-cover/test.mjs
 
 地类判断优先识别距水面约 50 米内的林地。非公园地块若局部高差至少 11 米、历史建设用地占比不超过 15%、历史树木覆盖至少 28%，使用丘陵组合。公园或周边建设用地较多的普通绿地用城市组合，其余为平地混交。阈值、组内权重、密度、株高和姿态属于游戏参数。13 种树使用已有枝叶、树皮和树冠组件组合，不能据此推断实地树种清单、每棵树的位置或当前季节。
 
-运行桌面版 `node qa_auto.mjs cover,cover-flight` 后，执行 `python3 infill/cover-shots.py`。打开 `qa-cover/compare.html` 拖动分界线，比较同一镜头开关地表层的游戏截图，也可切到水岸、丘陵、城市和低空样本。
+运行桌面版 `node tests/qa_auto.mjs cover,cover-flight` 后，执行 `python3 infill/cover-shots.py`。打开 `qa-cover/compare.html` 拖动分界线，比较同一镜头开关地表层的游戏截图，也可切到水岸、丘陵、城市和低空样本。
 
 ## 3.118.0 街道环境与运行模拟
 
@@ -81,7 +81,7 @@ node qa-cover/test.mjs
 - **用地补充**可用环境变量 `CITY_SURVEY_JSON` 指向已获授权、已配准的本地资料。数据包含 `frame` 为 `hefei-game-metres`、`redistribution` 为 `aggregate` 和 `points` 数组。每个点含 `x`、`z`、`zone`、`confidence`。同格同类至少两个点、置信度至少 0.8 且在保护区外才作为混合用地的补充。仅输出格号和用途。本次未输入高德或其他外部地点表。
 - **稳定性**采用街段编号、起点、采样序号、朝向和用途作为组合依据。更换道路几何后须重扫街道。不得把模拟的摊位、客流、班次和拥堵写回来源底图。
 
-地图替换后执行 `node infill/verify.mjs` 校验打包数据，`node qa-auto/simulation-rules.mjs` 校验用地和导航规则，`node qa_auto.mjs city` 扫描实际路网，`node qa_auto.mjs zone-mods` 抽查各类用地的加载、隐藏、恢复和碰撞。以上测试需要已构建对应版本游戏包。
+地图替换后执行 `node infill/verify.mjs` 校验打包数据，`node qa-auto/simulation-rules.mjs` 校验用地和导航规则，`node tests/qa_auto.mjs city` 扫描实际路网，`node tests/qa_auto.mjs zone-mods` 抽查各类用地的加载、隐藏、恢复和碰撞。以上测试需要已构建对应版本游戏包。
 
 ## 3.119.0 铁路、港航和公园
 
@@ -98,9 +98,9 @@ node infill/verify.mjs
 node qa-auto/runway-rules.mjs
 node qa-auto/flight-physics.mjs
 node qa-auto/transport-forms.mjs
-node qa_auto.mjs hub-fleet,hub-places
-node qa_auto.mjs air-hub,flyover,rail-hub,port-hub,park-hub
-node qa_auto.mjs air-hub,flyover,rail-hub,port-hub,park-hub mobile
+node tests/qa_auto.mjs hub-fleet,hub-places
+node tests/qa_auto.mjs air-hub,flyover,rail-hub,port-hub,park-hub
+node tests/qa_auto.mjs air-hub,flyover,rail-hub,port-hub,park-hub mobile
 ```
 
 `hub_map.py` 生成的 `$GIS_DIR/hubs.json` 只用于离线处理。已有同一快照的缓存可以跳过第一步。后一步还依赖 `$GIS_DIR/district.json`、`infill/ground.json`、`infill/transport.json` 和 `infill/cover.bin`。日常打包直接使用 `infill/regional.json`，无需在玩家端载入 PBF 或联网找图。链路按有向序号引用轨道，轨道表排序改变后必须重新生成。水域保留多边形内孔，检验使用简化后实际打包的岸线。运行时新增的三维细节、合肥南站专用地图和骆岗机场布局见[枢纽与交通工具说明](../REGIONAL-HUBS.md)。

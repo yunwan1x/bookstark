@@ -13,37 +13,37 @@
 
 | 修改对象 | 优先查看 | 可用检查 |
 |---|---|---|
-| 街区辨识度、同排门面、街边设施、公共空间和停车标线 | [3.138.0 实施记录](#v31380)、`src/precinct-kits.js`、`src/street-detail-art.js` | `node qa-auto/district-rules.mjs`、`node qa_auto.mjs identity`，先按实施记录准备测试数据 |
-| 底商去重、活动、四季和停车 | [3.137.0 实施记录](#v31370)、`src/district-mods.js`、`src/market-mix.js`、`infill/retail-profiles.mjs` | `node qa-auto/life-rules.mjs`、`node infill/retail-profiles.mjs`、`node qa_auto.mjs life` |
+| 街区辨识度、同排门面、街边设施、公共空间和停车标线 | [3.138.0 实施记录](#v31380)、`src/precinct-kits.js`、`src/street-detail-art.js` | `node qa-auto/district-rules.mjs`、`node tests/qa_auto.mjs identity`，先按实施记录准备测试数据 |
+| 底商去重、活动、四季和停车 | [3.137.0 实施记录](#v31370)、`src/district-mods.js`、`src/market-mix.js`、`infill/retail-profiles.mjs` | `node qa-auto/life-rules.mjs`、`node infill/retail-profiles.mjs`、`node tests/qa_auto.mjs life` |
 | 普通住宅室内与挂画 | `src/decor-styles.js`、`src/decor-details.js`、`src/room-surfaces.js`、`src/museum-art.js`、`qa-auto/nga-catalog.py` | `qa-auto/decor-rules.mjs`、`qa-auto/gallery-recovery.mjs`、`qa-auto/nga-browser.mjs`，浏览器场景 `estates` |
-| 清晰度、俯瞰和驾驶显示 | `build_v3.py`、`src/render-budget.js`、`src/airport-trainer.js`、`src/driver-cabin.js`、`src/drive-map-canvas.js` | `node qa_stroll_checks.mjs`、`node qa_auto.mjs visual-flight`、`node qa_auto.mjs visual,pickmap mobile`、`node ../mingzhu-visual-31210/audit-alias.mjs` |
-| 普通补图屋顶和街景材质 | `src/roof-profile.js`、`src/infill.js`、`src/flight-city.js`、`src/facade-finishes.js`、`src/ground-finishes.js` | `node qa-auto/visual-rules.mjs`、`node qa_auto.mjs altitude,cover-flight` |
-| 补图、建筑轮廓、高架与飞行远景 | `infill/`、`pack_maps.py`、`src/infill-transport.js`、`src/flight-city.js` | `node qa_auto.mjs infill,altitude,flyover` |
-| 高架与高速标志、收费广场 | `src/elevated-guide.js`、`src/elevated-signs.js`、`src/expressway-kit.js`、`src/toll-plaza.js` | `node qa-auto/elevated-rules.mjs`、`node qa_auto.mjs elevated`、`node qa_auto.mjs plazas`、`node qa_auto.mjs gate-route` |
-| 地表覆盖与区域植被 | `infill/cover.py`、`src/land-cover.js`、`src/city-kit.js`、`src/trees.js`、`src/flight-city.js`、`src/drive-map-canvas.js` | `node qa-auto/cover-rules.mjs`、`node qa_auto.mjs cover,cover-flight`，另测 mobile |
-| 城市风格、道路断面、骑行道 | `src/city-kit.js`、`pack_streets.py`、`src/street-sections.js` | `node qa-auto/street-rules.mjs`、`node qa_auto.mjs sections` |
-| 护栏、绿化、路灯、视线与通行 | `src/road-gardens.js`、`src/road-clearance.js`、`src/street-lighting.js` | `node qa_auto.mjs clearance`、`node qa_auto.mjs gardens` |
-| 玩家步行穿越绿化带 | `src/road-clearance.js`、`src/integration.js`、`src/auto-travel.js`、`build_v3.py` | `node qa-auto/walk-rules.mjs`、`node qa_auto.mjs walking-verge`、`node qa_auto.mjs walking-verge mobile` |
-| 交通灯、指路牌、过街与等灯 | `src/junction-signals.js`、`src/junction-surface.js`、`src/road-furniture.js`、`src/intersection-life.js` | `node qa_auto.mjs wait-signal,signals`、`node qa_auto.mjs clearance` |
-| 自动前往、封路、车行与步行衔接 | `src/street-navigation.js`、`src/bicycle-navigation.js`、`src/auto-travel.js` | `node qa_auto.mjs closure`、`node qa_auto.mjs yard-nav,approaches` |
-| 自由驾驶、地表阻力与受阻借道 | `src/drive-surface.js`、`src/road-clearance.js`、`src/road-gardens.js`、`src/street-sections.js`、`src/auto-travel.js`、`src/integration.js`、`build_v3.py` | `node qa-auto/surface-rules.mjs`、`node qa-auto/obstacles.mjs`、`node qa_auto.mjs verge`、`node qa_auto.mjs verge mobile`、`node qa_auto.mjs speed` |
-| 医院、学校、商场、办公、工业与酒店 | `infill/facility-lots.mjs`、`src/facility-plan.js`、`src/facility-parts.js`、`src/facility-annex.js` | `node qa-auto/facility-rules.mjs`、`node qa_auto.mjs facility-visits`、`node qa_auto.mjs facility-visits mobile` |
-| 院内道路、入口、华地润园 | `src/campus.js`、`src/assets/runyuan-lanes.json`、`src/assets/runyuan-wayfinding.json` | `node qa_auto.mjs campus-check`、`node qa_auto.mjs runyuan` |
-| 建筑、场馆、商铺、住宅 | `pack_buildings.py`、`src/venue-catalog.json`、`src/city-rooms.js`、`src/retail-streets.js` | `node qa_auto.mjs facilities`、`node qa_auto.mjs apartment`、`node qa_auto.mjs toys` |
-| 地铁地面口、扶梯与换乘 | `src/metro-kit.js`、`src/metro-passage.js`、`src/metro-guide.js`、`src/metro-art.js` | `node qa_auto.mjs connections` 和 `node qa_auto.mjs connections mobile` |
-| 私人两轮车与居民车流 | `src/two-wheel.js`、`src/mobility-kit.js`、`src/shared-cycles.js`、`src/cyclists.js`、`src/rider-districts.js`、`src/street-sections.js`、`src/campus.js` | `node qa-auto/rider-rules.mjs`、`MZ_FLEET_SEED=194 node qa_auto.mjs riders,ride-coverage` |
-| 共享骑行、快递和摊位 | `src/mobility-kit.js`、`src/shared-cycles.js`、`src/player-bike.js`、`src/cyclists.js`、`src/stall-market.js` | `node qa_auto.mjs curb-audit`、`node qa_auto.mjs connections` |
-| 地图、地点搜索、地铁 | `src/drive-map.js`、`src/drive-metro.js`、`src/metro-ride.js` | `node qa_auto.mjs pickmap`、`node qa_auto.mjs metromap`、`node qa_auto.mjs stations` |
-| 街道细节与行为 | `infill/street_context.py`、`src/street-detail-plan.js`、`src/street-detail-art.js`、`src/street-details.js`、`src/behavior-mods.js` | `node qa_auto.mjs city`、`node qa_auto.mjs city mobile` |
-| 路况、分级模拟和换乘 | `src/city-simulation.js`、`src/trip-legs.js`、`src/taxi-network.js`、`src/taxi.js` | `node qa-auto/simulation-rules.mjs`、`node qa_auto.mjs transfer`、`node qa_auto.mjs mobility` |
+| 清晰度、俯瞰和驾驶显示 | `build_v3.py`、`src/render-budget.js`、`src/airport-trainer.js`、`src/driver-cabin.js`、`src/drive-map-canvas.js` | `node tests/qa_stroll_checks.mjs`、`node tests/qa_auto.mjs visual-flight`、`node tests/qa_auto.mjs visual,pickmap mobile`、`node ../mingzhu-visual-31210/audit-alias.mjs` |
+| 普通补图屋顶和街景材质 | `src/roof-profile.js`、`src/infill.js`、`src/flight-city.js`、`src/facade-finishes.js`、`src/ground-finishes.js` | `node qa-auto/visual-rules.mjs`、`node tests/qa_auto.mjs altitude,cover-flight` |
+| 补图、建筑轮廓、高架与飞行远景 | `infill/`、`scripts/pack_maps.py`、`src/infill-transport.js`、`src/flight-city.js` | `node tests/qa_auto.mjs infill,altitude,flyover` |
+| 高架与高速标志、收费广场 | `src/elevated-guide.js`、`src/elevated-signs.js`、`src/expressway-kit.js`、`src/toll-plaza.js` | `node qa-auto/elevated-rules.mjs`、`node tests/qa_auto.mjs elevated`、`node tests/qa_auto.mjs plazas`、`node tests/qa_auto.mjs gate-route` |
+| 地表覆盖与区域植被 | `infill/cover.py`、`src/land-cover.js`、`src/city-kit.js`、`src/trees.js`、`src/flight-city.js`、`src/drive-map-canvas.js` | `node qa-auto/cover-rules.mjs`、`node tests/qa_auto.mjs cover,cover-flight`，另测 mobile |
+| 城市风格、道路断面、骑行道 | `src/city-kit.js`、`scripts/pack_streets.py`、`src/street-sections.js` | `node qa-auto/street-rules.mjs`、`node tests/qa_auto.mjs sections` |
+| 护栏、绿化、路灯、视线与通行 | `src/road-gardens.js`、`src/road-clearance.js`、`src/street-lighting.js` | `node tests/qa_auto.mjs clearance`、`node tests/qa_auto.mjs gardens` |
+| 玩家步行穿越绿化带 | `src/road-clearance.js`、`src/integration.js`、`src/auto-travel.js`、`build_v3.py` | `node qa-auto/walk-rules.mjs`、`node tests/qa_auto.mjs walking-verge`、`node tests/qa_auto.mjs walking-verge mobile` |
+| 交通灯、指路牌、过街与等灯 | `src/junction-signals.js`、`src/junction-surface.js`、`src/road-furniture.js`、`src/intersection-life.js` | `node tests/qa_auto.mjs wait-signal,signals`、`node tests/qa_auto.mjs clearance` |
+| 自动前往、封路、车行与步行衔接 | `src/street-navigation.js`、`src/bicycle-navigation.js`、`src/auto-travel.js` | `node tests/qa_auto.mjs closure`、`node tests/qa_auto.mjs yard-nav,approaches` |
+| 自由驾驶、地表阻力与受阻借道 | `src/drive-surface.js`、`src/road-clearance.js`、`src/road-gardens.js`、`src/street-sections.js`、`src/auto-travel.js`、`src/integration.js`、`build_v3.py` | `node qa-auto/surface-rules.mjs`、`node qa-auto/obstacles.mjs`、`node tests/qa_auto.mjs verge`、`node tests/qa_auto.mjs verge mobile`、`node tests/qa_auto.mjs speed` |
+| 医院、学校、商场、办公、工业与酒店 | `infill/facility-lots.mjs`、`src/facility-plan.js`、`src/facility-parts.js`、`src/facility-annex.js` | `node qa-auto/facility-rules.mjs`、`node tests/qa_auto.mjs facility-visits`、`node tests/qa_auto.mjs facility-visits mobile` |
+| 院内道路、入口、华地润园 | `src/campus.js`、`src/assets/runyuan-lanes.json`、`src/assets/runyuan-wayfinding.json` | `node tests/qa_auto.mjs campus-check`、`node tests/qa_auto.mjs runyuan` |
+| 建筑、场馆、商铺、住宅 | `scripts/pack_buildings.py`、`src/venue-catalog.json`、`src/city-rooms.js`、`src/retail-streets.js` | `node tests/qa_auto.mjs facilities`、`node tests/qa_auto.mjs apartment`、`node tests/qa_auto.mjs toys` |
+| 地铁地面口、扶梯与换乘 | `src/metro-kit.js`、`src/metro-passage.js`、`src/metro-guide.js`、`src/metro-art.js` | `node tests/qa_auto.mjs connections` 和 `node tests/qa_auto.mjs connections mobile` |
+| 私人两轮车与居民车流 | `src/two-wheel.js`、`src/mobility-kit.js`、`src/shared-cycles.js`、`src/cyclists.js`、`src/rider-districts.js`、`src/street-sections.js`、`src/campus.js` | `node qa-auto/rider-rules.mjs`、`MZ_FLEET_SEED=194 node tests/qa_auto.mjs riders,ride-coverage` |
+| 共享骑行、快递和摊位 | `src/mobility-kit.js`、`src/shared-cycles.js`、`src/player-bike.js`、`src/cyclists.js`、`src/stall-market.js` | `node tests/qa_auto.mjs curb-audit`、`node tests/qa_auto.mjs connections` |
+| 地图、地点搜索、地铁 | `src/drive-map.js`、`src/drive-metro.js`、`src/metro-ride.js` | `node tests/qa_auto.mjs pickmap`、`node tests/qa_auto.mjs metromap`、`node tests/qa_auto.mjs stations` |
+| 街道细节与行为 | `infill/street_context.py`、`src/street-detail-plan.js`、`src/street-detail-art.js`、`src/street-details.js`、`src/behavior-mods.js` | `node tests/qa_auto.mjs city`、`node tests/qa_auto.mjs city mobile` |
+| 路况、分级模拟和换乘 | `src/city-simulation.js`、`src/trip-legs.js`、`src/taxi-network.js`、`src/taxi.js` | `node qa-auto/simulation-rules.mjs`、`node tests/qa_auto.mjs transfer`、`node tests/qa_auto.mjs mobility` |
 | [枢纽与游憩数据](REGIONAL-HUBS.md) | `infill/hub_map.py`、`infill/hubs.py`、`src/regional-system.js` | `python3 infill/verify-hubs.py`、`node infill/verify.mjs` |
-| 机场运行、三层 T2 与跑道 | `src/airport-plan.js`、`src/terminal-plan.js`、`src/airfield.js`、`src/airport-flight.js` | `node qa-auto/runway-rules.mjs`、`node qa_auto.mjs air-hub,flyover,altitude` |
-| 站场、机车、港口和船舶 | `src/rail-landmarks.js`、`src/regional-rail.js`、`src/transport-profiles.js`、`src/harbour.js` | `node qa-auto/transport-forms.mjs`、`node qa_auto.mjs rail-hub,port-hub,hub-places,hub-fleet` |
-| 公园、游乐和乘坐镜头 | `src/regional-park.js`、`src/ride-window.js`、`src/player-view.js` | `node qa_auto.mjs park-hub,rail-hub,port-hub mobile` |
-| 整车涂装、车牌、用途与配件 | `src/road-fleet.js`、`src/fleet-art.js`、`src/commercial.js`、`src/vehicle-surfaces.js` | `node qa-auto/fleet-rules.mjs`、`node qa-auto/livery.mjs`、`node qa_auto.mjs coats,paint,wraps` |
-| 车流、乘客、视角和碰撞 | `src/roaming-traffic.js`、`src/driver-cabin.js`、`src/drive-impact.js` | `node qa_auto.mjs passenger`、`node qa_auto.mjs cabin`、`node qa_auto.mjs impacts` |
+| 机场运行、三层 T2 与跑道 | `src/airport-plan.js`、`src/terminal-plan.js`、`src/airfield.js`、`src/airport-flight.js` | `node qa-auto/runway-rules.mjs`、`node tests/qa_auto.mjs air-hub,flyover,altitude` |
+| 站场、机车、港口和船舶 | `src/rail-landmarks.js`、`src/regional-rail.js`、`src/transport-profiles.js`、`src/harbour.js` | `node qa-auto/transport-forms.mjs`、`node tests/qa_auto.mjs rail-hub,port-hub,hub-places,hub-fleet` |
+| 公园、游乐和乘坐镜头 | `src/regional-park.js`、`src/ride-window.js`、`src/player-view.js` | `node tests/qa_auto.mjs park-hub,rail-hub,port-hub mobile` |
+| 整车涂装、车牌、用途与配件 | `src/road-fleet.js`、`src/fleet-art.js`、`src/commercial.js`、`src/vehicle-surfaces.js` | `node qa-auto/fleet-rules.mjs`、`node qa-auto/livery.mjs`、`node tests/qa_auto.mjs coats,paint,wraps` |
+| 车流、乘客、视角和碰撞 | `src/roaming-traffic.js`、`src/driver-cabin.js`、`src/drive-impact.js` | `node tests/qa_auto.mjs passenger`、`node tests/qa_auto.mjs cabin`、`node tests/qa_auto.mjs impacts` |
 
-`qa_auto.mjs` 的第二个参数可选 `mobile`，例如 `node qa_auto.mjs facilities mobile`。按改动范围选择桌面键盘和触屏检查，覆盖相关的选点、接管或操作提示。记录自动化、浏览器模拟和真机验证的区别。表中列出的是可用命令，是否运行和结果以每次记录为准。
+`tests/qa_auto.mjs` 的第二个参数可选 `mobile`，例如 `node tests/qa_auto.mjs facilities mobile`。按改动范围选择桌面键盘和触屏检查，覆盖相关的选点、接管或操作提示。记录自动化、浏览器模拟和真机验证的区别。表中列出的是可用命令，是否运行和结果以每次记录为准。
 
 ## 实施记录
 
@@ -88,7 +88,7 @@
 - **操作**　地图选点可在步行时叫车，报价含上车前和下车后的步行距离。自驾可选择泊车换步行。地面使用 97 处停车场共 740 个车位数据，正大广场和山姆有专用地库。普通目的地步行到入口，绿光派对有一楼室内路线。201 室可自动出门、乘梯及取车。驾驶时按 N 或点车灯按钮切远近光，雨天开启雨刷，倒车使用后摄像头。任意方向键或触屏摇杆可接管自动行程。
 - **检查范围**　`infill/verify.mjs` 校验压缩包与底图、楼栋、道路、地表及环境参数。相对专项保护基线保留 1,776 条原建筑记录。街区规则、场地、道路、地表、导航索引和拥堵测试通过。桌面 Chromium 和模拟触屏分别扫描全区，结果一致。实机性能和逐一驾驶所有起终点均不在本次验证结果内。
 - **联程回归**　从华地润园 3 栋 201 室选中绿光派对，使用地图里的泊车乘梯操作。Chromium 桌面键盘与模拟触屏均完成乘梯出门、步行取自用座驾、驾车、正大广场地库 B1-03 泊车、乘客梯上楼、步行到店。两次都出现店铺交互提示。还测试了从地图叫车、上车、在华地润园下车步行到 3 栋、街摊消费二次确认和长椅起坐。
-- **复核与回退**　[本地检查记录](qa-auto/simulation-3.118.0.json)含两种输入的阶段、全区分类数、测试入口和包摘要。联程可用 `node qa_auto.mjs home-first` 和 `node qa_auto.mjs home-first mobile` 重跑。与交通参与者的位置和设备运行速度有关，每段耗时会变化。若需回退，使用保留的 3.117.0 完整游戏包和对应的地图资源。
+- **复核与回退**　[本地检查记录](qa-auto/simulation-3.118.0.json)含两种输入的阶段、全区分类数、测试入口和包摘要。联程可用 `node tests/qa_auto.mjs home-first` 和 `node tests/qa_auto.mjs home-first mobile` 重跑。与交通参与者的位置和设备运行速度有关，每段耗时会变化。若需回退，使用保留的 3.117.0 完整游戏包和对应的地图资源。
 - **临时阻断回归**　桌面和模拟触屏运行 `city,closure`。以起点为中心前 180 个模拟帧封住 8 米以外的区域，检查步行、驾车、骑自行车和骑电动车是否保持导航、等待通行，解封后抵达并停车。两端共 8 例通过。步行遇连续绿化带时先找整段开口，再按实况复核车辆、门禁和临时阻断。按固定间隔检查前进路线，长路段与短距离试探共用相同的起始采样点。另有交错开口、排队后恢复和备用车门的独立规则测试。
 - **路口让行**　贴着隔离栏转身按行人的圆形占地判断。车头已越过横向等候车辆时，按车身侧向间距判断能否清空路口。相向、同向和仍在移动的交叉车辆保留常规跟车间距。用实际遇到的两车位置和尺寸做了回归测试，同时检查贴栏转身和向内移动被挡。
 
@@ -116,38 +116,38 @@
 - **楼宇**　以位置和用途选择普通补图的立面、窗距及屋顶。规则检查覆盖 18,882 条地面记录及 50,933 条飞行记录，分别有 1,276 与 5,824 条符合屋顶收进条件。规则检查验证所有新增顶层的角点在原轮廓内，保留原最高点。飞行实际绘制还受跑道净空过滤、分块加载和镜头范围影响。专项建筑不参加屋顶生成。
 - **驾驶和地图**　挡风玻璃下沿在导航、转向或窄屏时提供独立数字显示。远处屏幕使用缩小层级过滤。地图增加机场、港口和医疗图标，选中的步行或骑行行程使用对应路网，列表的自驾覆盖统计仍用汽车路网。菜单里的“环境与设置”可查看清晰度及采样信息。
 - **实测**　[明细和包摘要](qa-auto/visual-3.121.0.json)及[离线画面对照](../mingzhu-visual-31210/mingzhu-3.121.0.html)。Chromium 软件渲染，固定 1080 × 660，冻结游戏后横移投影 ¼ 像素，亮度差达到 32/255 的像素占比在正大广场鸟瞰从 2.23% 到 0.96%，飞行 1,800 米从 1.97% 到 0.39%，4,800 米从 4.45% 到 1.71%。三个静止对照的跳变数均为零。分块加载进度存在差异，此结果只衡量指定机位的画面变化。
-- **复测入口**　先执行本页画质与材质测试。另测 `node qa_auto.mjs speed`、`node qa_auto.mjs cabin`、`node qa_auto.mjs altitude,cover-flight`。速度和座舱测试分别从步行起点运行。模拟触屏从 390 × 800 转到 844 × 390 后转回，检查速度、下一转向、地图尺寸、收藏、卫星图与启停。飞行抽查两种舱内视角、机外、俯瞰及不同高度地表共享状态。复测后在 `../mingzhu-visual-31210` 运行 `python3 check-package.py`、`node compare.mjs` 和 `node verify.mjs`。未覆盖实体触屏、不同显卡或实机帧率。
-- **路线预览**　`node qa_auto.mjs visual-route` 使用键盘打开地图，分别从合肥南站北广场和共享单车点选正大广场。步行预览 7.04 公里，骑行预览 908 米，分别启动对应的自动行程并手动停止。此项验收覆盖起步与预览，不代表走完全程。
+- **复测入口**　先执行本页画质与材质测试。另测 `node tests/qa_auto.mjs speed`、`node tests/qa_auto.mjs cabin`、`node tests/qa_auto.mjs altitude,cover-flight`。速度和座舱测试分别从步行起点运行。模拟触屏从 390 × 800 转到 844 × 390 后转回，检查速度、下一转向、地图尺寸、收藏、卫星图与启停。飞行抽查两种舱内视角、机外、俯瞰及不同高度地表共享状态。复测后在 `../mingzhu-visual-31210` 运行 `python3 check-package.py`、`node compare.mjs` 和 `node verify.mjs`。未覆盖实体触屏、不同显卡或实机帧率。
+- **路线预览**　`node tests/qa_auto.mjs visual-route` 使用键盘打开地图，分别从合肥南站北广场和共享单车点选正大广场。步行预览 7.04 公里，骑行预览 908 米，分别启动对应的自动行程并手动停止。此项验收覆盖起步与预览，不代表走完全程。
 - **状态和恢复**　本地包 14,491,600 字节，254 个文件，原 40 个资产文件与 3.120.0 逐字节一致。线上未变更。回退可用原 3.120.0 ZIP，无需重算地理数据。
 
 ### 2026-12-13 · 3.121.1 · 玩家步行穿越绿化带
 
 - **通行**　路侧和中央低绿化沿用车辆碰撞分类。步行、跑步和自动步行以人物圆形占地检测接触，接触时目标速度为常速的 68%。自动步行优先尝试附近缺口，找不到时可以穿过低灌木。局部绕行逐段检查实际障碍。骑行、上下车选点和 NPC 的默认避让规则不变。
 - **浏览器对照**　[键盘、模拟触屏与临时封路记录](qa-auto/walking-verge-3.121.1.json)。Chromium 加载实际 ZIP 后，以同一芙蓉路路段测试。3.121.0 持续前进 120 帧仍停在距绿篱中心线 0.82 米处。3.121.1 两种输入均能正向走、反向跑，并能从带内起步。第一和第三人称均有覆盖。1.12 米路侧绿篱和 3.45 米中央绿带的步速均从 2.52 降至约 1.71 米/秒，离开后恢复至 2.52。自动步行分别走缺口和穿过连续灌木，最终均停在距目标 0.25 米内。未用实体手机或遍历全部道路。
-- **回归**　运行本页的步行穿越测试，另跑桌面端 `node qa_auto.mjs verge,closure`。金寨路汽车压过绿篱时仍减速并显示灌木。临时封路 180 帧，步行、汽车、自行车、电动车均等待并在放行后抵达。规则测试覆盖树干重叠、硬护栏、水泥墩、桥下绿带、转向、绕行至入口和导航许可回收。
+- **回归**　运行本页的步行穿越测试，另跑桌面端 `node tests/qa_auto.mjs verge,closure`。金寨路汽车压过绿篱时仍减速并显示灌木。临时封路 180 帧，步行、汽车、自行车、电动车均等待并在放行后抵达。规则测试覆盖树干重叠、硬护栏、水泥墩、桥下绿带、转向、绕行至入口和导航许可回收。
 - **状态**　本地包 14,491,815 字节，共 254 个文件，保留 3.121.0 的全部 40 个资产文件。未发布。可用原 3.121.0 本地包回退。
 
 ### 2026-12-13 · 3.122.0 · 绿化、人行横道与临街底商
 
 - 设计依据及照片来源见[生成规范](../../docs/mingzhu-walk-city-generation.md)的 3.122.0 节，保护范围见[名录](../../docs/mingzhu-walk-protected-sites.md)。参考图用于判断植被层次、护栏与缘石、店铺橱窗和过街铺装。两张新增纹理 `verge-leaves.webp` 和 `shop-windows.webp` 全区复用。[实机截图和前后对照](../mingzhu-streets-31220/mingzhu-streets.html)。
-- **生成**　按照 `infill/rebuild.sh` 中的次序，先准备路网、建筑、保护掩膜和内部道路，再用 `infill/streetscape.py` 筛选外墙、出入口和道路交点。对临街面按尺寸切分，每栋最多六间。通过 `pack_buildings.py` 写入可选第 15 字段，在 `build_v3.py` 中把过街数据并入 `districts.walks`。不用为每间店铺保存一套模型。全区生成适用普通沿街楼，跳过整片受保护区域、专属对象和院内道路。真实门牌和租户资料有待另行采集。
-- **筛查**　先用 `MZ_QUICK=1 python3 build_v3.py` 打包候选，再用 `MZ_SURVEY=1 NO_SHOTS=1 node qa_auto.mjs streetscape` 获取街面与碰撞结果，`python3 infill/check_streetscape.py` 只剔除这次对应的无效门口。重新运行 `python3 build_v3.py` 和 `node infill/verify.mjs`，在最终包上运行不带 MZ_SURVEY 的浏览器测试。不要将上次生成的门口名单用于不同版本。建筑入口校验以 3.121.1 包为基准。
+- **生成**　按照 `infill/rebuild.sh` 中的次序，先准备路网、建筑、保护掩膜和内部道路，再用 `infill/streetscape.py` 筛选外墙、出入口和道路交点。对临街面按尺寸切分，每栋最多六间。通过 `scripts/pack_buildings.py` 写入可选第 15 字段，在 `build_v3.py` 中把过街数据并入 `districts.walks`。不用为每间店铺保存一套模型。全区生成适用普通沿街楼，跳过整片受保护区域、专属对象和院内道路。真实门牌和租户资料有待另行采集。
+- **筛查**　先用 `MZ_QUICK=1 python3 build_v3.py` 打包候选，再用 `MZ_SURVEY=1 NO_SHOTS=1 node tests/qa_auto.mjs streetscape` 获取街面与碰撞结果，`python3 infill/check_streetscape.py` 只剔除这次对应的无效门口。重新运行 `python3 build_v3.py` 和 `node infill/verify.mjs`，在最终包上运行不带 MZ_SURVEY 的浏览器测试。不要将上次生成的门口名单用于不同版本。建筑入口校验以 3.121.1 包为基准。
 - **运行**　`src/road-gardens.js` 和 `src/trees.js` 实现分层绿带、花枝、树干涂白、缘石及反光护栏。`src/junction-surface.js` 与 `src/street-sections.js` 共用过街比例，路口起点的纵向虚线在过街面前截断。新增横道使用路面实宽，在绿化计算前预留两端缺口。`src/building-life.js` 按街区生成稳定的租户、按距离流式加载门面并更新开关门状态，查询新增铺位按匹配距离取前 180 条。`src/integration.js` 和 `src/city-rooms.js` 处理单独店门、商铺房间、营业时间和返回街道。
 - **范围**　[初次落脚检查](../mingzhu-streets-31220/initial-check.json)的 14,970 个候选中剔除了 31 个。[生成汇总](infill/streetscape-audit.json)保留 4,004 栋建筑的 14,939 间店铺，其中 3,604 栋住宅共 13,144 间。新增 754 处过街标线，按过街方向计数，同一路口可有多处。[全量静态核对](qa-auto/desktop-streetscape.json)检查店门索引、落点、碰撞、树木，抽查每处横道五个路面点并跨网格检查过街范围和隔离带。不能从静态检查推断所有行程均已实走。
-- **实测**　`node qa_auto.mjs streetscape,bay-shop,walking-verge,clearance` 和 `node qa_auto.mjs bay-shop,walking-verge mobile` 测试门牌、店名和商品查询，分别在环翠路、石门路实测地图选店、进入、购买入包、扣款和返回。测试使用自动化定位到柜台与出口，按键或触屏完成交互。莲花路实测路侧和中央绿带的步行、跑步与自动步行。最终包的 17,835 个网格道路抽样未报告绿化侵入，横道与店门检查无剩余异常。另跑 `node qa_auto.mjs gardens,clearance,signals,sections`、`node qa_auto.mjs commerce`、`node qa_stroll_checks.mjs`、道路和行走规则。均为 Chromium 桌面或触屏模拟，未测真机帧率。[测试与发布记录](qa-auto/streets-3.122.0.json)。
+- **实测**　`node tests/qa_auto.mjs streetscape,bay-shop,walking-verge,clearance` 和 `node tests/qa_auto.mjs bay-shop,walking-verge mobile` 测试门牌、店名和商品查询，分别在环翠路、石门路实测地图选店、进入、购买入包、扣款和返回。测试使用自动化定位到柜台与出口，按键或触屏完成交互。莲花路实测路侧和中央绿带的步行、跑步与自动步行。最终包的 17,835 个网格道路抽样未报告绿化侵入，横道与店门检查无剩余异常。另跑 `node tests/qa_auto.mjs gardens,clearance,signals,sections`、`node tests/qa_auto.mjs commerce`、`node tests/qa_stroll_checks.mjs`、道路和行走规则。均为 Chromium 桌面或触屏模拟，未测真机帧率。[测试与发布记录](qa-auto/streets-3.122.0.json)。
 - **发布**　工具 295 已由 3.120.0 更新至 3.122.0，同时带入 3.121.0、3.121.1 的画质和步行改动。发布包 15,269,436 字节，共 256 个文件。线上修订 `938f789aefd7253656187b153af740043cbe4887212fa5640789d3f119e6eaa7`。核对市场与历史版本清单，并逐文件从市场下载，比对 SHA-256 和字节数。解包大小 29,084,252 字节，全部匹配。
 - **线上抽检**　用[市场资源测试](../mingzhu-streets-31220/public-smoke.mjs)将修订号附在每个市场文件请求上，在 Chromium 隔离框架中加载实际线上资源。首屏捕获结束时已有 237 个资源返回，浏览器未报告请求失败或脚本异常。[首屏截图](../mingzhu-streets-31220/online.jpg)中角色服装和街道贴图正常。另将下载文件按原路径打包，在浏览器中复测石门路店铺，操作后余额由 1,000 变为 996，商品进入背包并返回店门。测试不代表每台已安装设备都会自动更新。
 
 ### 2026-12-13 · 3.123.0 · 全区底商与独立街铺
 
 - **依据**　沿用[城市生成规范](../../docs/mingzhu-walk-city-generation.md)的社区商业参考与[已确认建筑名录](../../docs/mingzhu-walk-protected-sites.md)。见[五处同机位对照](../mingzhu-streets-31230/storefronts.html)。保留楼体、住宅门厅、旧铺和专项小区，新推演店铺均为游戏模拟。
-- **生成**　按 `infill/rebuild.sh` 准备地理输入。在院路生成后运行 `BASELINE=3.122.0 node qa_auto.mjs retail-survey`，导出既有 1,261 个街铺、295 个信号点、215 组单车点、1,380 段行人路线和 37 个公交停靠点。使用同一 GIS 环境运行 `infill/streetscape.py`。它读取 3.122.0 压缩包，保留 14,939 个既有铺位，分割其余可用墙段，再调用 `infill/arcades.py` 按退界、用地、建筑群、道路、保护范围和通道计算单层店排。
-- **筛查**　用 `MZ_QUICK=1 python3 build_v3.py` 和 `MZ_SURVEY=1 NO_SHOTS=1 node qa_auto.mjs streetscape` 检查候选。再用 `python3 infill/check_streetscape.py` 剔除有冲突的门面并重算统计。[初检](../mingzhu-streets-31230/initial-check.json)剔除 32 个沿墙候选和 293 个独立候选。空缺处分开建模，防止背墙重新封住通道。用 `python3 build_v3.py` 打正式包。
+- **生成**　按 `infill/rebuild.sh` 准备地理输入。在院路生成后运行 `BASELINE=3.122.0 node tests/qa_auto.mjs retail-survey`，导出既有 1,261 个街铺、295 个信号点、215 组单车点、1,380 段行人路线和 37 个公交停靠点。使用同一 GIS 环境运行 `infill/streetscape.py`。它读取 3.122.0 压缩包，保留 14,939 个既有铺位，分割其余可用墙段，再调用 `infill/arcades.py` 按退界、用地、建筑群、道路、保护范围和通道计算单层店排。
+- **筛查**　用 `MZ_QUICK=1 python3 build_v3.py` 和 `MZ_SURVEY=1 NO_SHOTS=1 node tests/qa_auto.mjs streetscape` 检查候选。再用 `python3 infill/check_streetscape.py` 剔除有冲突的门面并重算统计。[初检](../mingzhu-streets-31230/initial-check.json)剔除 32 个沿墙候选和 293 个独立候选。空缺处分开建模，防止背墙重新封住通道。用 `python3 build_v3.py` 打正式包。
 - **实现**　`src/infill.js` 共用实体轮廓和碰撞索引。`src/building-life.js` 按方向切铺、按用地选择租户，独立铺位在同一路名下分配不重复的街坊地址，同一店排避免重复名称和相邻同业态。地图按距离优先返回 180 个匹配的模拟街铺，自动加入旧街铺和楼内商业入口。可按路名、门牌、商品和店名缩小范围。渲染只装配附近格子的招牌和橱窗，复用上一版图集。`src/retail.js` 与 `src/shop-materials.js` 在原门位置更新门框、侧招、灯带、腰线和五金。共享楼梯的商业楼仍可进入门厅。
 - **范围**　[生成统计](infill/streetscape-audit.json)共 45,345 个模拟底商入口。其中 19,885 个沿墙铺位分布在 4,258 栋楼，较旧版新增 4,946 个。1,067 栋超过原 6 间上限，住宅楼下合计 16,794 个。另有 25,460 个独立铺位，共 9,203 个连续房体，含住宅地块临街 13,991 个、商业地块 8,313 个、建筑群推演地段 3,156 个。397 间原有普通街铺和 131 栋商业门厅只更新外观，不计作新增入口。
 - **验收**　`node infill/verify.mjs` 比较包内地图、旧店位置、入口编号、508 处专项地点、65 个小区配置及华地润园院路。另核对 7,637 个落客点。[浏览器终检](../mingzhu-streets-31230/final-check.json)逐个验证模拟底商的落脚和附近交互索引，独立铺位加测门外空间、房体、植被和门牌。桌面 291,616 个行人、单车、汽车和公交路线采样点未碰到独立店体。754 个补充过街点未发现与水域、路面或隔离设施冲突。
-- **复测**　`NO_SHOTS=1 node qa_auto.mjs streetscape,arcades,bay-shop` 与 `ARCADE=1 node qa_auto.mjs bay-shop,clearance mobile` 分别在金寨路 851 号附 1 号、芙蓉路街坊 4419 号商铺 1 测试地图搜店、到店、进门、付款入包和返回街道。使用 Chromium 键盘及模拟触屏，未做真机和全店逐笔购物验证。用 `BASELINE=3.122.0 node qa_auto.mjs arcades` 取同机位旧图，再运行 `node ../mingzhu-streets-31230/gallery.mjs` 与 `node ../mingzhu-streets-31230/check-gallery.mjs` 生成并检查对照页。
-- **旧店复测**　`CHECK_STOCK=1 node qa_auto.mjs retail-survey,commerce` 对照 3.122.0 的街铺清单，1,261 处店面坐标、朝向、宽度、类型、店名与专项标记一致。高河西路 174 号测试经门厅进入 101 室购买鲜肉锅贴。见[旧店](../mingzhu-streets-31230/original.log)、[键盘](../mingzhu-streets-31230/desktop.log)、[触屏](../mingzhu-streets-31230/touch.log)与[本版统计快照](../mingzhu-streets-31230/counts.json)。
+- **复测**　`NO_SHOTS=1 node tests/qa_auto.mjs streetscape,arcades,bay-shop` 与 `ARCADE=1 node tests/qa_auto.mjs bay-shop,clearance mobile` 分别在金寨路 851 号附 1 号、芙蓉路街坊 4419 号商铺 1 测试地图搜店、到店、进门、付款入包和返回街道。使用 Chromium 键盘及模拟触屏，未做真机和全店逐笔购物验证。用 `BASELINE=3.122.0 node tests/qa_auto.mjs arcades` 取同机位旧图，再运行 `node ../mingzhu-streets-31230/gallery.mjs` 与 `node ../mingzhu-streets-31230/check-gallery.mjs` 生成并检查对照页。
+- **旧店复测**　`CHECK_STOCK=1 node tests/qa_auto.mjs retail-survey,commerce` 对照 3.122.0 的街铺清单，1,261 处店面坐标、朝向、宽度、类型、店名与专项标记一致。高河西路 174 号测试经门厅进入 101 室购买鲜肉锅贴。见[旧店](../mingzhu-streets-31230/original.log)、[键盘](../mingzhu-streets-31230/desktop.log)、[触屏](../mingzhu-streets-31230/touch.log)与[本版统计快照](../mingzhu-streets-31230/counts.json)。
 - **发布**　工具 295 已由 3.122.0 更新到 3.123.0，修订 `7d5d194d0e80f06b4a8c264422cf1c9dd27b1005d82de13dc63ae23e534c9516`。压缩包 15,598,059 字节，增加 328,623 字节。保持 256 个文件，未增加图集。逐项回读[线上资源](../mingzhu-streets-31230/online-verify.log)，解压共 30,401,390 字节，文件长度和 SHA-256 均匹配。旧版与原权限保留。
 - **线上抽检**　通过[线上测试脚本](../mingzhu-streets-31230/public-smoke.mjs)在隔离页面中加载市场发布包。实际请求 236 个资源，无失败请求或页面异常。打开地点地图的商铺分类，搜索“芙蓉路 街坊 4419 号商铺 1”只返回小满便利店。[线上实测截图](../mingzhu-streets-31230/online.jpg)
 
@@ -166,7 +166,7 @@
 - `node infill/verify.mjs` 核验包内解码数据、508 条地点记录、65 个小区配置、3,420 个旧建筑轮廓、23,737 个旧楼宇入口、原店铺数据、华地润园 29 条院路和原可行车桥面。路面、步行、障碍绕行、城市模拟、基础组件、职业、地表、画质、高架、收费与存取检查通过。
 - `REPORT=../mingzhu-driving-31240/coverage.json node infill/drive-grid.mjs` 用成品包的解码路网统计。按北海路起点与有向边，149,927 个节点、167,514 段共 8,631.90 公里，可往返 8,285.99 公里，占 95.99%。单向双幅路分开计长。36 个 5 公里见方的分区各选一处地面停车候选点，去、回共 72 次算路通过。
 - 900 个 1 平方公里格中，857 格有机动车道且均有可往返的地面路段。按 2.2 米宽、2 米高、边界余量 1.15 米另验后仍为 857 格。856 格内有普通路边停车候选，另 1 格只经过肥叶路快速路段。43 格没有机动车道路数据。单格有可往返路段只说明能驶入该格，仍有局部单行道、孤立支路和匝道未接入往返网。详见[网格和分区记录](../mingzhu-driving-31240/coverage.json)。
-- **实驾**　执行 `node qa_auto.mjs outer-map,outer,outer-level,outer-links` 和 `node qa_auto.mjs outer-map,outer,visual-route mobile`。键盘和模拟触屏各测试全区点路、满宠路查询、25.25 公里路线发车与停止。指定八个外围起点，按正常交通和物理推进，两端各完成 8 段约 64 米自动驾驶，键盘 W 和触屏摇杆分别手动行驶 26.66 米。电脑另完成三条接入路自动驾驶，并通过约 307 米的习友路下穿与约 178 米的北侧高架。后两段驾驶经过的最低、最高相对高度分别为 −6.40 米与 +6.05 米，均回到地面。没有实跑 25.25 公里全程或逐单行道模拟堵车。详见[起点与测试代码](qa-auto/outer.mjs)、[轨迹和到达误差](../mingzhu-driving-31240/drives.json)及[验收记录](../mingzhu-driving-31240/验收.md)。
+- **实驾**　执行 `node tests/qa_auto.mjs outer-map,outer,outer-level,outer-links` 和 `node tests/qa_auto.mjs outer-map,outer,visual-route mobile`。键盘和模拟触屏各测试全区点路、满宠路查询、25.25 公里路线发车与停止。指定八个外围起点，按正常交通和物理推进，两端各完成 8 段约 64 米自动驾驶，键盘 W 和触屏摇杆分别手动行驶 26.66 米。电脑另完成三条接入路自动驾驶，并通过约 307 米的习友路下穿与约 178 米的北侧高架。后两段驾驶经过的最低、最高相对高度分别为 −6.40 米与 +6.05 米，均回到地面。没有实跑 25.25 公里全程或逐单行道模拟堵车。详见[起点与测试代码](qa-auto/outer.mjs)、[轨迹和到达误差](../mingzhu-driving-31240/drives.json)及[验收记录](../mingzhu-driving-31240/验收.md)。
 
 ### 上线复核
 
@@ -180,9 +180,9 @@
 
 - **街道**　`src/street-camera.js` 由 `build_v3.py` 接入游戏。房屋及店排沿用 `src/infill.js` 的 64 米网格，按楼体底部、顶部和每段外墙检查镜头经过的空间。在旧物理对象、树木和桥隧附近，沿途检查相互覆盖的球体并用二分法细化。遇障收近、放开时缓退，贴墙时适度抬高并复查新路径。保留车内和乘客视角，出租车外视角统一走跟随相机。
 - **室内**　`src/camera-modes.js` 读取常规盒体的真实范围，实例墙板也查横向顶板。贴墙时取消强制后退距离。抬高机位后再次检查门楣和上柜。
-- **几何回归**　运行 `node qa-auto/camera-rules.mjs`。薄墙、凹角、跨格、斜向、上下高度及已有最近命中均有断言。在游戏目录执行 `BASELINE=3.124.0 node qa_auto.mjs camera-survey` 写入旧包抽样位，再执行 `node qa_auto.mjs camera-survey,camera-play` 和 `node qa_auto.mjs camera-play mobile`。测试钩子仅在本地浏览器测试时添加。统计和实景图见[同位置复测](../mingzhu-camera-31241/复测.md)。
+- **几何回归**　运行 `node qa-auto/camera-rules.mjs`。薄墙、凹角、跨格、斜向、上下高度及已有最近命中均有断言。在游戏目录执行 `BASELINE=3.124.0 node tests/qa_auto.mjs camera-survey` 写入旧包抽样位，再执行 `node tests/qa_auto.mjs camera-survey,camera-play` 和 `node tests/qa_auto.mjs camera-play mobile`。测试钩子仅在本地浏览器测试时添加。统计和实景图见[同位置复测](../mingzhu-camera-31241/复测.md)。
 - **统计口径**　旧版在墙边 12,288 个朝向里有 3,301 个机位在楼内。在 2,048 个道路中点正常跟车没有发现穿墙，左右侧看 4,096 个角度里有 26 个机位在楼内。候选包同样的 18,432 个角度里，终点入楼和镜头连线穿墙均为 0。样本只说明相应场景，不能代替全图逐帧检查或真实游玩发生率。
-- **场景复核和车身诊断**　运行 `node qa_auto.mjs camera-transit,body-clearance`，先核对站厅视角切换、习友路下穿和北侧高架，再在三处楼前用 W 键正对外墙行驶。后者记录车身顶点和墙面的距离，只断言初始车身在墙外、结束时车心仍在墙外。3.124.1 三处车头都越过墙面约 1.1 米，属于待处理的车身碰撞问题。
+- **场景复核和车身诊断**　运行 `node tests/qa_auto.mjs camera-transit,body-clearance`，先核对站厅视角切换、习友路下穿和北侧高架，再在三处楼前用 W 键正对外墙行驶。后者记录车身顶点和墙面的距离，只断言初始车身在墙外、结束时车心仍在墙外。3.124.1 三处车头都越过墙面约 1.1 米，属于待处理的车身碰撞问题。
 
 ## 3.124.2 车身与人物碰撞
 
@@ -190,7 +190,7 @@
 
 - **实体检查**　`src/models.js` 在模型挂接时量取车身尺寸。`src/road-clearance.js` 提供朝向矩形、圆形、墙面和扫过距离的计算。`src/infill.js` 遍历车身覆盖的街块。`build_v3.py` 修正旧城区物理空间查询范围。`src/integration.js` 为车辆、公交、两轮车和步行分别选择形状，分步复核转向和移动。初始重叠只允许向外退。
 - **街道与室内**　`src/trees.js` 检查同高度的树干。`src/parking-garages.js` 检查坡道、闸杆、立柱及停放车辆。普通商店、组合房间和华地润园 201 在原有实体外检查角色占地，沿墙缩短步幅，关门前检查门轨。
-- **复跑**　在游戏目录运行 `node qa-auto/body-rules.mjs`，再运行 `BASELINE=3.124.1 node qa_auto.mjs body-drive,body-scan` 和 `node qa_auto.mjs body-drive,body-scan,body-fleet`。触屏用 `node qa_auto.mjs walking-verge,body-drive mobile`。独立运行 `node qa_auto.mjs body-recovery`、`node qa_auto.mjs apartment`、`node qa_auto.mjs camera-transit,approaches,garage`。旧的 `body-clearance` 只记录三个定点的最后一帧，车头与角色动画穿墙使用新测试断言。
+- **复跑**　在游戏目录运行 `node qa-auto/body-rules.mjs`，再运行 `BASELINE=3.124.1 node tests/qa_auto.mjs body-drive,body-scan` 和 `node tests/qa_auto.mjs body-drive,body-scan,body-fleet`。触屏用 `node tests/qa_auto.mjs walking-verge,body-drive mobile`。独立运行 `node tests/qa_auto.mjs body-recovery`、`node tests/qa_auto.mjs apartment`、`node tests/qa_auto.mjs camera-transit,approaches,garage`。旧的 `body-clearance` 只记录三个定点的最后一帧，车头与角色动画穿墙使用新测试断言。
 
 ## 3.125.0 五轮画面更新
 
@@ -206,7 +206,7 @@
 
 固定清晰度的街景在绘图缓冲不超过 280 万像素且帧缓冲可用时启用深度遮蔽。前后机位和投影保持一致、无移动操作且连续帧间隔低于 125 毫秒，才进行两个亚像素位置的交替采样。使用未叠加遮蔽的上一帧，像素差异大时舍弃旧色。进入车内、乘车、室内、飞行、总览、拍照或自适应模式时释放额外缓冲。默认自适应画质不分配这些缓冲。此方式有额外显存与带宽成本。
 
-复测入口在游戏目录。`node qa-auto/finish-rules.mjs` 检查分辨率、安全回退和镜头切换。`node qa_auto.mjs finish` 对照 18 个机位。`node qa_auto.mjs finish-quality` 验证静止、起步、切换车内外与画质。`node qa_auto.mjs visual-flight,body-drive mobile` 检查模拟触控。`AA=after node ../mingzhu-visual-31250/alias.mjs` 测量相同视角下的亮度变化。检查脚本与截图均在发布包外。
+复测入口在游戏目录。`node qa-auto/finish-rules.mjs` 检查分辨率、安全回退和镜头切换。`node tests/qa_auto.mjs finish` 对照 18 个机位。`node tests/qa_auto.mjs finish-quality` 验证静止、起步、切换车内外与画质。`node tests/qa_auto.mjs visual-flight,body-drive mobile` 检查模拟触控。`AA=after node ../mingzhu-visual-31250/alias.mjs` 测量相同视角下的亮度变化。检查脚本与截图均在发布包外。
 
 ### 3.125.0 上线复核
 
@@ -222,7 +222,7 @@
 - `src/player-view.js`、`src/camera-modes.js` 和 `src/street-camera.js` 分别负责视角切换、室内镜头及角色姿态、街道跟随与避障。低头时只调整玩家可见模型，保留碰撞位置和交互原点。街道站立时先转头再带动肩膀，常规观察超过九十度时身体跟转，临时环视不带动脚下方向。
 - `src/integration.js`、`src/player-bike.js` 和 `src/auto-travel.js` 将观察角与导航分开。两轮车从车架启动且转向空间不足时，按车架朝向试探前后空隙，将可通行的一小段加入原路线。使用既有车体和行程碰撞检测。这个调整只处理启程时的车位，不保证任意堵车或封闭路段均可通过。
 - `src/driver-cabin.js` 负责车内侧面，`src/parking-garages.js` 负责车库，`src/ride-window.js`、`src/rail-cabin.js` 与 `src/airport-trainer.js` 负责载具观察与回正。飞行时保留原有方向舵及 R 重置飞机，回正视线用 Home 或双击。
-- 本地构建使用 `python3 build_v3.py`。两组视角测试使用 `node qa_auto.mjs look,look-trip` 和 `node qa_auto.mjs look,look-trip mobile`。车架独立测试使用 `node qa_auto.mjs look-bike`。镜头回归使用 `node qa-auto/camera-rules.mjs`、`node qa-auto/finish-rules.mjs` 和 `node qa_auto.mjs camera-play,camera-transit,visual-flight`。探针仅由测试脚本插入，安装包不带探针和截图。
+- 本地构建使用 `python3 build_v3.py`。两组视角测试使用 `node tests/qa_auto.mjs look,look-trip` 和 `node tests/qa_auto.mjs look,look-trip mobile`。车架独立测试使用 `node tests/qa_auto.mjs look-bike`。镜头回归使用 `node qa-auto/camera-rules.mjs`、`node qa-auto/finish-rules.mjs` 和 `node tests/qa_auto.mjs camera-play,camera-transit,visual-flight`。探针仅由测试脚本插入，安装包不带探针和截图。
 
 
 ## 3.127.0 全区车道、路口与道路通行
@@ -230,11 +230,11 @@
 2026 年 12 月 13 日，本地候选。以 3.126.0 为基础，保留角色视角与帮助改动。详见[逐项实测和截图](../mingzhu-roads-31270/复测.md)。
 
 - 地理资料或院路改变时，先按上文 3.124.0 的流程核对 `GIS_DIR/drive-core.json` 与外围投影一致，再用具有 Shapely 2 的 Python 运行 `infill/road_evidence.py`。离线索引 `infill/road-evidence.json` 保留 OSM 属性、公交站、可用宽度与分幅证据。它不进入发布包。已有数据只改规则时可以直接运行 `MZ_ROAD_REPORT=../mingzhu-roads-31270/sections.json python3 build_v3.py`。
-- `pack_streets.py` 在拼接全区数据后统一计算车道。精细区 6,990 条、外围 14,202 条、可导航桥隧 1,581 条共 22,773 条。另由 `src/campus.js` 处理 8,350 条院路。长街会拆成多条记录，每侧各有线的道路按侧计数。配对关系以同名、同级、相反车流及多点平行投影判断。没有额外铺设一条重叠辅路。
+- `scripts/pack_streets.py` 在拼接全区数据后统一计算车道。精细区 6,990 条、外围 14,202 条、可导航桥隧 1,581 条共 22,773 条。另由 `src/campus.js` 处理 8,350 条院路。长街会拆成多条记录，每侧各有线的道路按侧计数。配对关系以同名、同级、相反车流及多点平行投影判断。没有额外铺设一条重叠辅路。
 - `src/street-navigation.js` 负责车道数、方向、分道位置和通勤时段。`src/city-simulation.js`、`src/roaming-traffic.js` 和 `src/integration.js` 共用分向容量、选道和路径衔接。地点地图在选定路边停车点后显示该道路的机动车道数。`src/outer-city.js` 复用两张画布显示公交优先和潮汐方向。推演时段与沿线站位只服务游戏。
 - `src/swan-streets.js` 反查每条路口进口的朝向和有效宽度。`src/junction-signals.js` 及 `src/junction-surface.js` 将有效车道交给停止线、灯杆和箭头。匹配不可靠的进口沿用已有几何。硬隔离设施只能进入有足够净空的间隙。侧分隔与骑行道共用 `src/city-kit.js` 的宽度配置。慢行空间由近景按需生成。
 - 地面/高架的程序化标线见 `build_v3.py`、`src/outer-city.js`、`src/infill-transport.js`、`src/elevated-guide.js` 和 `src/world-finish.js`。院路调整、种植净空及重新生成流程见 [DISTRICT-GENERATION.md](DISTRICT-GENERATION.md)。
-- 包级核对使用 `node infill/verify.mjs`、`node qa-auto/lane-rules.mjs`、`node qa-auto/check-planting.mjs`、`node infill/drive-grid.mjs`。浏览器检查使用 `node qa_auto.mjs campus-check,lane-audit`、`node qa_auto.mjs outer-map,yard-nav,wait-signal,roads` 和 `node qa_auto.mjs outer-map,lane-audit,yard-nav mobile`。另测 `signals,sections,clearance`、`runyuan`。地图连通率与逐米实车测试分开报告。
+- 包级核对使用 `node infill/verify.mjs`、`node qa-auto/lane-rules.mjs`、`node qa-auto/check-planting.mjs`、`node infill/drive-grid.mjs`。浏览器检查使用 `node tests/qa_auto.mjs campus-check,lane-audit`、`node tests/qa_auto.mjs outer-map,yard-nav,wait-signal,roads` 和 `node tests/qa_auto.mjs outer-map,lane-audit,yard-nav mobile`。另测 `signals,sections,clearance`、`runyuan`。地图连通率与逐米实车测试分开报告。
 
 
 ## 3.128.0 路口控制、标志与道路照明
@@ -258,12 +258,12 @@ for check in control-rules lane-rules elevated-rules street-rules simulation-rul
 do
   node "qa-auto/$check.mjs" || exit 1
 done
-MZ_QA_NO_SHOTS=1 node qa_verify.mjs road-signals
-node qa_auto.mjs controls,wait-signal,signals,roads
-MZ_LANE_SHOTS=../mingzhu-facilities-31280/ node qa_auto.mjs controls,wait-signal,lane-audit,clearance mobile
-BASELINE=3.127.0 node qa_auto.mjs control-perf
-node qa_auto.mjs control-perf,elevated
-node qa_auto.mjs elevated mobile
+MZ_QA_NO_SHOTS=1 node tests/qa_verify.mjs road-signals
+node tests/qa_auto.mjs controls,wait-signal,signals,roads
+MZ_LANE_SHOTS=../mingzhu-facilities-31280/ node tests/qa_auto.mjs controls,wait-signal,lane-audit,clearance mobile
+BASELINE=3.127.0 node tests/qa_auto.mjs control-perf
+node tests/qa_auto.mjs control-perf,elevated
+node tests/qa_auto.mjs elevated mobile
 ```
 
 `qa_verify` 用实际地图搜索和选点进入样例。跟车测试需启用车流。性能对照用相同首进场景、独立浏览器实例和同一渲染后端，分别记录启动、模拟、绘制和路牌纹理。软件渲染的时间不能用来承诺桌面显卡或手机帧率。
@@ -279,10 +279,10 @@ node qa_auto.mjs elevated mobile
 - 常规更新运行 `python3 build_v3.py`。仅改小车网格时可用下列命令保留其余已发布资产。`MODEL_DEPS` 指向装有 glTF Transform 4.5.1 和 meshoptimizer 0.24.0 的依赖目录。模型压缩时保留转向、轮毂旋转和制动卡钳的独立层级。
 
 ```sh
-blender -b --factory-startup --python-exit-code 1 -P build_assets_v3.py -- --cars-only
+blender -b --factory-startup --python-exit-code 1 -P scripts/build_assets_v3.py -- --cars-only
 BUILD_DIR=$(mktemp -d)
 mkdir -p "$BUILD_DIR/assets"
-node optimize-models.mjs "$MODEL_DEPS" dist/assets base/assets "$BUILD_DIR"
+node scripts/optimize-models.mjs "$MODEL_DEPS" dist/assets base/assets "$BUILD_DIR"
 cp "$BUILD_DIR"/assets/car-*.glb release/assets/
 python3 build_v3.py
 ```
@@ -294,10 +294,10 @@ mkdir -p ../mingzhu-fleet-31290/after ../mingzhu-body-31242
 node qa-auto/fleet-rules.mjs
 node qa-auto/livery.mjs
 node qa-auto/simulation-rules.mjs
-MZ_FLEET_SEED=194 node qa_auto.mjs coats,paint,wraps,fleet,passenger
-MZ_FLEET_SEED=194 node qa_auto.mjs coats,kit,trafficHit,impacts,body-fleet
-MZ_FLEET_SEED=194 node qa_auto.mjs speed
-MZ_FLEET_SEED=194 MZ_BLOCK_PRINTS=1 NO_SHOTS=1 node qa_auto.mjs coats,paint,fleet,passenger mobile
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs coats,paint,wraps,fleet,passenger
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs coats,kit,trafficHit,impacts,body-fleet
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs speed
+MZ_FLEET_SEED=194 MZ_BLOCK_PRINTS=1 NO_SHOTS=1 node tests/qa_auto.mjs coats,paint,fleet,passenger mobile
 ```
 
 ## 3.130.0 车辆组合、半挂与品牌图集
@@ -307,7 +307,7 @@ MZ_FLEET_SEED=194 MZ_BLOCK_PRINTS=1 NO_SHOTS=1 node qa_auto.mjs coats,paint,flee
 ### 实施入口
 
 - `src/fleet-forms.js` 管理车型、车顶截面、装备、质量和挂车参数。`src/road-fleet.js` 与 `src/swan-traffic.js` 按用途及出发地选车型。不同涂装、动力或车牌不增加轮廓统计。主城区车流、街区车流与自用车按各自用途选用子集。
-- `build_assets_v3.py` 和 `optimize-models.mjs` 生成并保留车身分区属性 `_CANOPY`。小车基础模型仍为三套，重建方法见上节。`src/models.js`、`src/commercial.js` 复用车身、玻璃和轮组，另行组合 10 套乘员舱或货斗。自用车共 13 款。货车包括厢式、冷藏、侧帘、快递卷帘、栏板、仓栅、自卸、洒水、平板清障、搅拌及 3 款半挂。主路客车有城市公交、快速公交、通勤客车。社区接驳和两轮车仍有自己的入口。
+- `scripts/build_assets_v3.py` 和 `scripts/optimize-models.mjs` 生成并保留车身分区属性 `_CANOPY`。小车基础模型仍为三套，重建方法见上节。`src/models.js`、`src/commercial.js` 复用车身、玻璃和轮组，另行组合 10 套乘员舱或货斗。自用车共 13 款。货车包括厢式、冷藏、侧帘、快递卷帘、栏板、仓栅、自卸、洒水、平板清障、搅拌及 3 款半挂。主路客车有城市公交、快速公交、通勤客车。社区接驳和两轮车仍有自己的入口。
 - `src/integration.js` 用既有道路属性筛选半挂的初始车位，每条具名主路取一辆。实测为翡翠路厢式、蓬莱路侧帘、繁华大道集装箱。使用 `src/roaming-traffic.js` 宽路偏好和较大圆角，仍会受道路连通性影响。三轴车头的轴距为 3.30 米加 1.35 米，挂车三轴间距各 1.31 米。厢式和侧帘挂长 13 米，集装箱 12.192 米。组合车约 16.3 至 17 米，按解放 J7 等实车比例制作，使用自绘徽记。资料链接见城市生成规范。
 - `haulPose` 用上一步后桥组中心和当前牵引销求挂车朝向，车头、挂车独立更新包围盒。试探不改变已提交状态。碰撞、偏移恢复、跟车由 `build_v3.py`、`src/drive-impact.js` 和 `src/traffic-flow.js` 接入。`src/street-camera.js` 单独设置长挂车跟车镜头。玩家可按 G 拦乘、V 切换、F 下车。半挂暂由 NPC 驾驶，未提供手动牵引和摘挂。
 - `src/fleet-studio.js` 保留 8 个旧主题，绘制合肥及安徽相关主题 16 个、其他知名品牌 24 个。`src/fleet-art.js` 在加载时合成一张 6 列 × 8 行的彩绘图，另有共用文字蒙版。桌面单格 336 × 168，粗指针设备单格 256 × 128。按车牌匹配并优先分配适合的行业，旧图解码失败时仍能绘制新增主题。配色和弧线在车身材质上变化，挂车图案跟随车厢，车牌和车窗保持独立。
@@ -325,12 +325,12 @@ node qa-auto/fleet-rules.mjs
 node qa-auto/haul-rules.mjs
 node qa-auto/livery.mjs
 node qa-auto/atlas-sheet.mjs
-MZ_FLEET_SEED=194 node qa_auto.mjs roster,picker,haul
-MZ_FLEET_SEED=194 NO_SHOTS=1 node qa_auto.mjs coats,kit,trafficHit,impacts,body-fleet
-MZ_FLEET_SEED=194 NO_SHOTS=1 node qa_auto.mjs speed
-MZ_FLEET_SEED=194 MZ_BLOCK_PRINTS=1 NO_SHOTS=1 node qa_auto.mjs coats,picker,fleet,passenger mobile
-MZ_FLEET_SEED=194 MZ_BLOCK_PRINTS=1 NO_SHOTS=1 node qa_auto.mjs coats,haul mobile
-MZ_FLEET_SEED=194 NO_SHOTS=1 node qa_auto.mjs coats,roster,haul mobile
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs roster,picker,haul
+MZ_FLEET_SEED=194 NO_SHOTS=1 node tests/qa_auto.mjs coats,kit,trafficHit,impacts,body-fleet
+MZ_FLEET_SEED=194 NO_SHOTS=1 node tests/qa_auto.mjs speed
+MZ_FLEET_SEED=194 MZ_BLOCK_PRINTS=1 NO_SHOTS=1 node tests/qa_auto.mjs coats,picker,fleet,passenger mobile
+MZ_FLEET_SEED=194 MZ_BLOCK_PRINTS=1 NO_SHOTS=1 node tests/qa_auto.mjs coats,haul mobile
+MZ_FLEET_SEED=194 NO_SHOTS=1 node tests/qa_auto.mjs coats,roster,haul mobile
 node qa-auto/fleet-gallery.mjs
 unzip -tq bookstark-mingzhu-walk-3.130.0.zip
 ```
@@ -339,7 +339,7 @@ unzip -tq bookstark-mingzhu-walk-3.130.0.zip
 
 本节记录 3.130.0 时的基线，后续实现见 3.131.0。设计建议见[城市生成规范](../../docs/mingzhu-walk-city-generation.md)的“两轮出行、末端配送与摊车”一节。未改动地图、受保护地点、游戏逻辑或安装包。未上线。
 
-在游戏目录运行 `BASELINE=3.130.0 MZ_FLEET_SEED=194 node qa_auto.mjs curb-audit`。命令解压指定本地版本，使用 Chromium 读取初始化后的地铁交互点、车辆租用判断、外卖骑手与街市数据。结果保存到 `../mingzhu-curb-study/inventory.json`。该文件不进入游戏包。可独立移除审查入口和数据，不影响运行时。
+在游戏目录运行 `BASELINE=3.130.0 MZ_FLEET_SEED=194 node tests/qa_auto.mjs curb-audit`。命令解压指定本地版本，使用 Chromium 读取初始化后的地铁交互点、车辆租用判断、外卖骑手与街市数据。结果保存到 `../mingzhu-curb-study/inventory.json`。该文件不进入游戏包。可独立移除审查入口和数据，不影响运行时。
 
 - `src/cycle-bays.js` 和 `src/shared-cycles.js` 有 215 处停车区，配置共享单车 1,072 辆、共享电动车 603 辆。`src/player-bike.js` 还接入了 18 个普通专项租车点、4 个配送车点。每个专项点按可借车辆计一次，剔除装饰备车，配送车不计入共享车覆盖。
 - `src/integration.js` 的 94 个地面交互入口按名称归入 36 个车站。以出入口到可借车辆的平面直线距离筛查，50、80、100 米内有共享车的出入口分别为 10、15、20 个。80 米内有共享电动车的出入口为 13 个，涉及 4 站。明珠广场站 D1 口 80 米内有 22 辆，天鹅湖站 3 个口均无。未扣除隔街、围墙和绕行影响，未逐处实走。该距离仅用于查找分布差异。
@@ -364,12 +364,12 @@ unzip -tq bookstark-mingzhu-walk-3.130.0.zip
 
 ```sh
 python3 build_v3.py
-MZ_FLEET_SEED=194 node qa_auto.mjs bake-connections
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs bake-connections
 python3 build_v3.py
-MZ_FLEET_SEED=194 node qa_auto.mjs connections,curb-audit,access,metromap
-MZ_FLEET_SEED=194 node qa_auto.mjs connections,access,metromap mobile
-MZ_FLEET_SEED=194 node qa_auto.mjs train-ride
-MZ_FLEET_SEED=194 node qa_auto.mjs train-ride mobile
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs connections,curb-audit,access,metromap
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs connections,access,metromap mobile
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs train-ride
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs train-ride mobile
 unzip -tq bookstark-mingzhu-walk-3.131.0.zip
 ```
 
@@ -403,8 +403,8 @@ unzip -tq bookstark-mingzhu-walk-3.131.0.zip
 ```sh
 node --no-warnings qa-auto/rider-rules.mjs
 python3 build_v3.py
-MZ_FLEET_SEED=194 NO_SHOTS=1 node qa_auto.mjs curb-audit,connections,riders
-MZ_FLEET_SEED=194 NO_SHOTS=1 node qa_auto.mjs connections,riders mobile
+MZ_FLEET_SEED=194 NO_SHOTS=1 node tests/qa_auto.mjs curb-audit,connections,riders
+MZ_FLEET_SEED=194 NO_SHOTS=1 node tests/qa_auto.mjs connections,riders mobile
 unzip -tq bookstark-mingzhu-walk-3.132.0.zip
 ```
 
@@ -450,9 +450,9 @@ node --no-warnings qa-auto/rider-rules.mjs
 node --no-warnings qa-auto/street-rules.mjs
 python3 build_v3.py
 node --no-warnings infill/verify.mjs
-MZ_FLEET_SEED=194 NO_SHOTS=1 node qa_auto.mjs curb-audit,connections,riders,ride-coverage
-MZ_FLEET_SEED=194 NO_SHOTS=1 node qa_auto.mjs connections,riders,ride-coverage mobile
-MZ_FLEET_SEED=194 NO_SHOTS=1 node qa_auto.mjs ride-coverage,facilities
+MZ_FLEET_SEED=194 NO_SHOTS=1 node tests/qa_auto.mjs curb-audit,connections,riders,ride-coverage
+MZ_FLEET_SEED=194 NO_SHOTS=1 node tests/qa_auto.mjs connections,riders,ride-coverage mobile
+MZ_FLEET_SEED=194 NO_SHOTS=1 node tests/qa_auto.mjs ride-coverage,facilities
 unzip -tq bookstark-mingzhu-walk-3.133.0.zip
 ```
 
@@ -473,7 +473,7 @@ unzip -tq bookstark-mingzhu-walk-3.133.0.zip
 
 - `src/district-mods.js` 读取已有土地覆盖、街区用途和保护网格。`src/estate-kit.js` 为巷里、红瓦、桂园、梧桐、湖岸、云庭、书院、厂院提供配套色板、建材、铺装和树种。这些名称是风格代号。加风格时维护 `pools` 和与装修兼容的 `decors`。
 - `src/infill.js`、`src/outer-city.js`、`src/flight-city.js` 和 `build_v3.py` 连接外围、补图、无专项处理的普通旧楼和空中远景。六类立面共用过滤后的窗台、分色和窗间竖框。四坡屋面兼容有无重复终点的轮廓。地面和空中的外墙、屋顶分别沿用对应地形基准。门楼、灯箱、对讲机、栏杆和阳台花盆由 `src/building-life.js` 在近处加载。搜索只给最终候选计算街区风格。
-- `pack_buildings.py` 对照楼名校正了 27 条普通楼记录的用途和层数。`outerDoor` 单独将外围轮廓用途转为室内用途。入口、临街底商、商场店铺和门牌分别计数。外围还有 29 个没有安全入口的轮廓。
+- `scripts/pack_buildings.py` 对照楼名校正了 27 条普通楼记录的用途和层数。`outerDoor` 单独将外围轮廓用途转为室内用途。入口、临街底商、商场店铺和门牌分别计数。外围还有 29 个没有安全入口的轮廓。
 - `src/home-kit.js` 按窗边到门口顺序编排两侧房间，记录最小进深、是否开敞、走廊宽度和门洞。单身公寓至四室两厅有 18 种基础平面，左右镜像另算。八种装修分别为浅橡木、胡桃木、青灰、奶油白、原木绿、暖陶、深蓝和水磨灰。家具和墙饰按户搭配。
 - `src/building-plan.js` 使用楼栋、单元和房号生成平面。`src/interior-parts.js`、`src/room-furniture.js` 和 `src/city-rooms.js` 将分区、墙体、门、地面、家具、交互、碰撞和室内地图连接起来。房间只在进入时构建。窗景随楼层和时段变化，挂钟走游戏时间。窗外是程序绘制的模拟街景，户型没有逐户测绘。
 - `src/campus.js` 和 `src/assets/campus.json` 处理院路和花坛。旧版扫描发现 18 段车身净空不足。普通区域调整 17 段和其中一处相连支路，保留共用节点连接。锦绣大道教学楼保留原有铺装，行车终点沿原路后退 12.25 米。每 0.25 米检查车身，最后约 11.1 米存在障碍。核对时检查整段院路、入口、树木和首尾连接，保护区不改路面。
@@ -502,9 +502,9 @@ node --no-warnings qa-auto/estate-rules.mjs
 node --no-warnings qa-auto/interior-plan.mjs
 node --no-warnings qa-auto/district-mods.mjs
 node --no-warnings infill/verify.mjs
-MZ_FLEET_SEED=194 node qa_auto.mjs campus-check,visual-flight,ride-coverage
-MZ_FLEET_SEED=194 MZ_ROOFS=1 node qa_auto.mjs facilities,estates,suites,buildings
-MZ_FLEET_SEED=194 node qa_auto.mjs estates,suites,buildings mobile
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs campus-check,visual-flight,ride-coverage
+MZ_FLEET_SEED=194 MZ_ROOFS=1 node tests/qa_auto.mjs facilities,estates,suites,buildings
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs estates,suites,buildings mobile
 unzip -tq bookstark-mingzhu-walk-3.134.0.zip
 ```
 
@@ -554,8 +554,8 @@ node --max-old-space-size=4096 --no-warnings qa-auto/estate-rules.mjs
 node --max-old-space-size=4096 --no-warnings qa-auto/interior-plan.mjs
 node --max-old-space-size=4096 --no-warnings qa-auto/district-mods.mjs
 node --max-old-space-size=4096 --no-warnings infill/verify.mjs
-MZ_FLEET_SEED=194 node qa_auto.mjs facility-visits,suites,facilities,estates
-MZ_FLEET_SEED=194 node qa_auto.mjs facility-visits,suites,estates mobile
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs facility-visits,suites,facilities,estates
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs facility-visits,suites,estates mobile
 unzip -tq bookstark-mingzhu-walk-3.135.0.zip
 ```
 
@@ -606,8 +606,8 @@ node qa-auto/district-mods.mjs
 node infill/verify.mjs
 node qa-auto/gallery-recovery.mjs
 node qa-auto/nga-browser.mjs
-MZ_LATE_TEXTURES=1 MZ_STYLES=1 MZ_ROOMS=after MZ_FLEET_SEED=194 node qa_auto.mjs estates,suites,facility-visits
-MZ_ROOMS=after MZ_FLEET_SEED=194 node qa_auto.mjs estates,suites,facility-visits mobile
+MZ_LATE_TEXTURES=1 MZ_STYLES=1 MZ_ROOMS=after MZ_FLEET_SEED=194 node tests/qa_auto.mjs estates,suites,facility-visits
+MZ_ROOMS=after MZ_FLEET_SEED=194 node tests/qa_auto.mjs estates,suites,facility-visits mobile
 node ../mingzhu-interiors-31360/preview.mjs
 unzip -tq bookstark-mingzhu-walk-3.136.0.zip
 ```
@@ -653,11 +653,11 @@ for check in life simulation estate facility decor surface street finish cover v
 do
   node --max-old-space-size=4096 --no-warnings "qa-auto/$check-rules.mjs" || exit 1
 done
-MZ_FLEET_SEED=194 node qa_auto.mjs life-perf,life,city
-MZ_FLEET_SEED=194 MZ_NEW_SHOP=1 node qa_auto.mjs life,bay-shop,life-sky
-MZ_FLEET_SEED=194 ARCADE=1 MZ_NEW_SHOP=1 node qa_auto.mjs bay-shop,estates mobile
-MZ_FLEET_SEED=194 node qa_auto.mjs life,life-sky mobile
-MZ_FLEET_SEED=194 node qa_auto.mjs bay-shop,facility-visits,estates
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs life-perf,life,city
+MZ_FLEET_SEED=194 MZ_NEW_SHOP=1 node tests/qa_auto.mjs life,bay-shop,life-sky
+MZ_FLEET_SEED=194 ARCADE=1 MZ_NEW_SHOP=1 node tests/qa_auto.mjs bay-shop,estates mobile
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs life,life-sky mobile
+MZ_FLEET_SEED=194 node tests/qa_auto.mjs bay-shop,facility-visits,estates
 ```
 
 - 地图检查涵盖原 508 条专项记录、65 个小区保护范围以及既有地理、飞行和交通数据。42 个静态资源与 3.136.0 逐字节一致。
@@ -695,13 +695,13 @@ for name in district life estate facility simulation decor surface street visual
 do
   node --max-old-space-size=4096 "qa-auto/$name-rules.mjs" || exit 1
 done
-MZ_WAIT_PLAN=1 MZ_UI_ONLY=1 node qa_auto.mjs identity
-node qa_auto.mjs facility-visits,estates
-MZ_NEW_SHOP=1 node qa_auto.mjs life-perf,city,bay-shop
-MZ_WAIT_PLAN=1 ARCADE=1 MZ_NEW_SHOP=1 node qa_auto.mjs identity,bay-shop,estates mobile
-MZ_VIEWS=arcade-0,arcade-2,shop-4,arcade-5,arcade-6,arcade-7,arcade-8,shop-9,arcade-1,arcade-3,arcade-20,arcade-21,arcade-22,arcade-23 node qa_auto.mjs identity
-MZ_VIEWS=board,advert,stop,rack,guard,bed,fitness,locker,arcade-2@20,arcade-3@9,arcade-3@20,shop-4@20,shop-9@12 node qa_auto.mjs identity
-MZ_VIEWS=音乐花台,月洞花墙,露天书架,风帆凉亭,星图广场,林间吊椅,音乐花台@3,lot,home-0,home-2,home-4,advert@4,advert@9,board@8,guard@9,stop@6,rack@10,fitness@7 node qa_auto.mjs identity
+MZ_WAIT_PLAN=1 MZ_UI_ONLY=1 node tests/qa_auto.mjs identity
+node tests/qa_auto.mjs facility-visits,estates
+MZ_NEW_SHOP=1 node tests/qa_auto.mjs life-perf,city,bay-shop
+MZ_WAIT_PLAN=1 ARCADE=1 MZ_NEW_SHOP=1 node tests/qa_auto.mjs identity,bay-shop,estates mobile
+MZ_VIEWS=arcade-0,arcade-2,shop-4,arcade-5,arcade-6,arcade-7,arcade-8,shop-9,arcade-1,arcade-3,arcade-20,arcade-21,arcade-22,arcade-23 node tests/qa_auto.mjs identity
+MZ_VIEWS=board,advert,stop,rack,guard,bed,fitness,locker,arcade-2@20,arcade-3@9,arcade-3@20,shop-4@20,shop-9@12 node tests/qa_auto.mjs identity
+MZ_VIEWS=音乐花台,月洞花墙,露天书架,风帆凉亭,星图广场,林间吊椅,音乐花台@3,lot,home-0,home-2,home-4,advert@4,advert@9,board@8,guard@9,stop@6,rack@10,fitness@7 node tests/qa_auto.mjs identity
 ```
 
 ### 本地检查记录

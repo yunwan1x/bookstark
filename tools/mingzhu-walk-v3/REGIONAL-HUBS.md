@@ -111,12 +111,12 @@ node infill/verify.mjs
 node qa-auto/runway-rules.mjs
 node qa-auto/flight-physics.mjs
 node qa-auto/transport-forms.mjs
-node qa_auto.mjs air-hub,hub-ride,flyover
-node qa_auto.mjs rail-hub,port-hub,park-hub,hub-places
-node qa_auto.mjs hub-fleet
-node qa_auto.mjs air-hub,flyover,rail-hub,port-hub,park-hub mobile
-node qa_auto.mjs altitude,cover-flight
-node qa_auto.mjs rail-doors mobile
+node tests/qa_auto.mjs air-hub,hub-ride,flyover
+node tests/qa_auto.mjs rail-hub,port-hub,park-hub,hub-places
+node tests/qa_auto.mjs hub-fleet
+node tests/qa_auto.mjs air-hub,flyover,rail-hub,port-hub,park-hub mobile
+node tests/qa_auto.mjs altitude,cover-flight
+node tests/qa_auto.mjs rail-doors mobile
 node qa-auto/hub-gallery.mjs
 node qa-auto/hub-gallery-check.mjs
 ```

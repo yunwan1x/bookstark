@@ -8,19 +8,19 @@
 
 先核对[保护名录](../../docs/mingzhu-walk-protected-sites.md)与[专项地图索引](../../docs/mingzhu-walk-site-index.md)。以下步骤只对普通范围采用生成结果。已确认建筑和小区沿用原有整处设计，排除自动门址、场馆候选、院路与绿化重排。写回前比对新旧数据，若保护范围出现非指定变化，保留原记录并调整生成范围。后续单独核图的地点同步登记。
 
-1. 更新底图后，构建一次游戏。运行 `node qa_auto.mjs building-survey` 对照碰撞场景生成门址。检查缺失项，然后运行 `python3 build_v3.py` 更新楼栋数据。
-2. `pack_buildings.py` 按楼名和用途匹配 `src/venue-catalog.json`。缺少的场馆从较大的无名商业建筑中选择，并标记为模拟。主题、立面、家具和互动分别在 `venue-style.js`、`venue-parts.js` 和 `venue-activities.js` 中组合。保留既有专属入口。
-3. 运行 `node qa_auto.mjs campus`。测试服务器临时停用上一版院内路网和植物。生成器在原场景中检查建筑、水面、树木、障碍和通道，按入口朝向尝试直路、折线、绕行及相邻落客点之间的连线。无法安全接入时保留原状。
+1. 更新底图后，构建一次游戏。运行 `node tests/qa_auto.mjs building-survey` 对照碰撞场景生成门址。检查缺失项，然后运行 `python3 build_v3.py` 更新楼栋数据。
+2. `scripts/pack_buildings.py` 按楼名和用途匹配 `src/venue-catalog.json`。缺少的场馆从较大的无名商业建筑中选择，并标记为模拟。主题、立面、家具和互动分别在 `venue-style.js`、`venue-parts.js` 和 `venue-activities.js` 中组合。保留既有专属入口。
+3. 运行 `node tests/qa_auto.mjs campus`。测试服务器临时停用上一版院内路网和植物。生成器在原场景中检查建筑、水面、树木、障碍和通道，按入口朝向尝试直路、折线、绕行及相邻落客点之间的连线。无法安全接入时保留原状。
 4. 运行 `node qa-auto/check-planting.mjs qa-auto/campus.json`，检查重复道路和树木退距。确认结果后执行下列命令。
 
 ```sh
 cp qa-auto/campus.json src/assets/campus.json
 python3 build_v3.py
-node qa_auto.mjs campus-check
-node qa_auto.mjs runyuan
-node qa_auto.mjs yard-nav,approaches,clearance
-node qa_auto.mjs facilities
-node qa_auto.mjs facilities mobile
+node tests/qa_auto.mjs campus-check
+node tests/qa_auto.mjs runyuan
+node tests/qa_auto.mjs yard-nav,approaches,clearance
+node tests/qa_auto.mjs facilities
+node tests/qa_auto.mjs facilities mobile
 ```
 
 ## 带大门和围墙的住宅区
@@ -37,7 +37,7 @@ planting 定义树种、下层灌木、冠高范围与组团数量。相同 220 
 
 ### 院路与全区路网的衔接
 
-重算普通院路后运行 `node infill/fit-yards.mjs qa-auto/campus.json`。只对编号和原路径都匹配的普通院路应用已复核的控制点修正，保留共用节点，并去掉离新车道中心线不到 4.05 米的程序植栽点。运行 `node qa-auto/check-planting.mjs qa-auto/campus.json` 后才把数据合入 `src/assets/campus.json`。新场地仍需用 `node qa_auto.mjs campus-check` 做整车净空检查。若检测失败，`node qa_auto.mjs yard-clearance` 将候选路径写到测试目录供核对，不直接改地图。
+重算普通院路后运行 `node infill/fit-yards.mjs qa-auto/campus.json`。只对编号和原路径都匹配的普通院路应用已复核的控制点修正，保留共用节点，并去掉离新车道中心线不到 4.05 米的程序植栽点。运行 `node qa-auto/check-planting.mjs qa-auto/campus.json` 后才把数据合入 `src/assets/campus.json`。新场地仍需用 `node tests/qa_auto.mjs campus-check` 做整车净空检查。若检测失败，`node tests/qa_auto.mjs yard-clearance` 将候选路径写到测试目录供核对，不直接改地图。
 
 ## 地面路、高架和交通信号
 
@@ -45,9 +45,9 @@ planting 定义树种、下层灌木、冠高范围与组团数量。相同 220 
 2. city-kit.js 的 streetProfile 以道路类型和名称选材，无名路使用稳定编号。扩充 tracks、灯具、树种和分隔设施时保留已有选项 ID。单中心线使用对向黄线，同向白线。只有独立双幅之间有净空时才建硬隔离。绿化、透空护栏和水泥护栏都由 road-gardens.js 生成，碰撞与可见宽度一致。street-sections.js 按 48 米网格加载，骑行道绕过共享停车位。临街店面继续使用原有商业数据。
 3. 新增信号路口时，在对应区的 junctions 提供各进口停止线的 x、z、向外角、道路宽、进口宽、杆位横向偏移、相位轴、街名和标线位。轴 0 和 1 分时放行，标线位 1 为过街，2 为停止线和导向。仅真实相接的地面进口成组，高架投影交叉与普通路段不布灯。junctionExits 对出口方向和路面作两次检查，信号箭头、地面导向和指路牌复用结果。车型方向灯与非机动车灯复用轴相位，不表示单独左转放行。
 4. 立交使用 transport.decks 的三维折线。只把校验过接地点的 access 项加入车行图。桥面方向和车道数量来自桥宽和地图属性。立交节点按 x、z 和高度去重，匝道落地再与普通道路衔接。
-5. 构建后运行 node qa_auto.mjs signals、node qa_auto.mjs sections、node qa_auto.mjs clearance、node qa_auto.mjs campus-check 和 node qa_auto.mjs runyuan，分别检查路口状态、骑行道与匝道、交通净空、院内通行和润园三门到 3 栋。街道设计预览见 qa-auto/street-design.html。
+5. 构建后运行 node tests/qa_auto.mjs signals、node tests/qa_auto.mjs sections、node tests/qa_auto.mjs clearance、node tests/qa_auto.mjs campus-check 和 node tests/qa_auto.mjs runyuan，分别检查路口状态、骑行道与匝道、交通净空、院内通行和润园三门到 3 栋。街道设计预览见 qa-auto/street-design.html。
 
-过街候行区和行人沿路缘折返的范围来自 intersection-life.js 的 reserveCrossings。修改过街槽位或过街时序时，检查 node qa_auto.mjs clearance 输出中的 crossing 采样，确保两个方向的等灯、过街、靠边步行路径都留空。node qa_auto.mjs wait-signal 测试自动前往等车灯后保持路线并起步。node qa-auto/street-rules.mjs 单独检查道路样式和不同高度的路网。
+过街候行区和行人沿路缘折返的范围来自 intersection-life.js 的 reserveCrossings。修改过街槽位或过街时序时，检查 node tests/qa_auto.mjs clearance 输出中的 crossing 采样，确保两个方向的等灯、过街、靠边步行路径都留空。node tests/qa_auto.mjs wait-signal 测试自动前往等车灯后保持路线并起步。node qa-auto/street-rules.mjs 单独检查道路样式和不同高度的路网。
 
 ## 3.115.0 分区与商业
 

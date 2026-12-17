@@ -1,5 +1,5 @@
 // Deterministic guardrails for the optional street pass. Real WebGL is
-// exercised by "node qa_auto.mjs finish-quality" against the packed game.
+// exercised by "node tests/qa_auto.mjs finish-quality" against the packed game.
 import assert from 'node:assert/strict';
 import {streetPass} from '../src/view-light.js';
 

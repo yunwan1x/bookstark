@@ -5,7 +5,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pack_tv import pack_tv
+from scripts.pack_tv import pack_tv
 
 with TemporaryDirectory() as temp:
     out = Path(temp)

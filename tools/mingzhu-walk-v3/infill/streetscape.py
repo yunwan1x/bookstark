@@ -7,7 +7,7 @@ import shapely as sh
 from shapely.geometry import Point, Polygon, LineString
 from blocks import (read, base, root, features, district, g, streets, segmentTypes,
                     mask, survey, obstacles, solid, use, covered, doors, palette)
-from pack_buildings import category, venue_assignments
+from scripts.pack_buildings import category, venue_assignments
 # Keep the existing rows at their exact locations. Cut only the available
 # lengths on either side of their occupied intervals.
 with zipfile.ZipFile(root/'bookstark-mingzhu-walk-3.122.0.zip') as source:

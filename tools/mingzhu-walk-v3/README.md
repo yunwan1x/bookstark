@@ -28,7 +28,7 @@ node --no-warnings qa-auto/life-rules.mjs
 
 发布版默认全图按近处街格加载；`?streetscape=sample` 只做明珠片区样板。自制标牌绘制到共享的小图集，不增加资源文件。道路服务站的车道、立柱、泵岛和站房各自处理，让出两端出入口，不把整个院子当作碰撞墙。
 
-校验：`node --test qa-auto/hefei-streetscape-rules.mjs`。构建后，安装同版 Playwright Chromium，运行 `node qa_hefei_streets.mjs release qa-hefei sample`，再运行 `node qa_hefei_streets.mjs release qa-hefei all` 检查全图统计。
+校验：`node --test qa-auto/hefei-streetscape-rules.mjs`。构建后，安装同版 Playwright Chromium，运行 `node tests/qa_hefei_streets.mjs release qa-hefei sample`，再运行 `node tests/qa_hefei_streets.mjs release qa-hefei all` 检查全图统计。
 
 ## 四季寻访
 
@@ -45,7 +45,7 @@ node --no-warnings qa-auto/life-rules.mjs
 ## 构建输入
 
 - `src/` 包含运行逻辑、界面、着色器和游戏素材。`infill/` 包含地理输入、生成规则、路网和增量地图。重新加工原始地理资料时参见[地图流程](infill/README.md)。
-- `base/` 保存构建所需的引擎、脚本模板、地图底表和第三方授权。`dist/assets` 保存模型优化的输入，`prebuilt/` 保存默认构建使用的五个精简模型、解码器和署名。`pack_tv.py` 引入 [电视直播](../live-tv) 和 [收音机](../radio) 工具。
+- `base/` 保存构建所需的引擎、脚本模板、地图底表和第三方授权。`dist/assets` 保存模型优化的输入，`prebuilt/` 保存默认构建使用的五个精简模型、解码器和署名。`scripts/pack_tv.py` 引入 [电视直播](../live-tv) 和 [收音机](../radio) 工具。
 - `qa-auto/building-survey.json` 是打包楼门所需的数据。其他测试脚本用到的旧版 ZIP、外部地理资料、现场截图等由本地工作区保存。历史文档中的 `artifacts/` 路径指向原工作区。
 - 如同时维护原工作区，提交前同步 `artifacts/mingzhu-walk-v3` 中修改的源文件和数据到本目录。不要覆盖测试依赖路径、文档相对链接或把历史压缩包、个人参考照片加入仓库。
 
@@ -59,8 +59,8 @@ npx playwright install chromium
 export MZ_REPORT=../mingzhu-districts-31380 MZ_FLEET_SEED=194
 mkdir -p "$MZ_REPORT"
 node --no-warnings qa-auto/district-rules.mjs
-MZ_WAIT_PLAN=1 MZ_UI_ONLY=1 node qa_auto.mjs identity
-MZ_WAIT_PLAN=1 ARCADE=1 MZ_NEW_SHOP=1 node qa_auto.mjs identity,bay-shop,estates mobile
+MZ_WAIT_PLAN=1 MZ_UI_ONLY=1 node tests/qa_auto.mjs identity
+MZ_WAIT_PLAN=1 ARCADE=1 MZ_NEW_SHOP=1 node tests/qa_auto.mjs identity,bay-shop,estates mobile
 ```
 
 ## 本地开发预览（不打 ZIP）

@@ -52,7 +52,7 @@ def files(root):
 
 def fingerprints():
     data = {p.name: sha(p) for p in ROOT.glob("*.py")}
-    for folder in ("src", "prebuilt", "infill", "base", "../live-tv/web",
+    for folder in ("scripts", "src", "prebuilt", "infill", "base", "../live-tv/web",
                    "../radio/web", "../../static/vendor/three"):
         data.update({folder+"/"+k: v for k, v in files(ROOT/folder).items()})
     for p in (ROOT/"qa-auto").glob("*.json"):
@@ -130,7 +130,7 @@ class Preview:
                 and files(RELEASE) == self.release, "Prepared world changed")
 
     def compile(self, dirty, work):
-        from pack_tv import pack_tv
+        from scripts.pack_tv import pack_tv
         updates = {}
         modules = set()
         for path in dirty:
