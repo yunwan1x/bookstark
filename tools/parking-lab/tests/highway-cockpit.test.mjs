@@ -20,7 +20,7 @@ const {worldLight}=await import('../src/rendering/world-light.js')
 const {bonnetMaterial,makeCar}=await import('../src/vehicles/cars.js')
 const {gaugeText}=await import('../src/cockpit/dashboard.js')
 const {registerMesh}=await import("../src/vehicles/mod-mesh.js")
-registerMesh("su7",Uint8Array.from(readFileSync(new URL("./mods/su7.bin",import.meta.url))).buffer)
+registerMesh("su7",Uint8Array.from(readFileSync(new URL("../mods/su7.bin",import.meta.url))).buffer)
 hooks.deregister()
 
 test('抬头显示随光照和车速调整，室外驻车可读，放大镜面或测距时不遮挡视野',t=>{
