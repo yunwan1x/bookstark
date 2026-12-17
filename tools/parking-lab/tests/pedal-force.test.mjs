@@ -21,3 +21,16 @@ test('old, invalid and absent presets default to full; explicit trainer settings
     assert.equal(result.settings.gasPercent,25);assert.equal(result.settings.brakePercent,60)
   }
 })
+
+test('missing pedal fields remain absent across old preference round-trips; a single saved field stays independent',()=>{
+  for(const car of driverCars)for(const cfg of [{},{brakePercent:25},{gasPercent:50}]){
+    const saved=driverPreferences(car,cfg,{})
+    const {settings}=restoreDriver(JSON.parse(JSON.stringify(saved)))
+    for(const key of ['gasPercent','brakePercent']){
+      assert.equal(Object.hasOwn(saved,key),Object.hasOwn(cfg,key))
+      assert.equal(Object.hasOwn(settings,key),Object.hasOwn(cfg,key))
+    }
+    assert.equal(practicePedals(settings,true,false).gas,cfg.gasPercent ? cfg.gasPercent/100 : true)
+    assert.equal(practicePedals(settings,false,true).braking,cfg.brakePercent ? cfg.brakePercent/100 : true)
+  }
+})

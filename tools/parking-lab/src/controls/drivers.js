@@ -1,4 +1,4 @@
-import {pedalPresets} from './pedal-force.js'
+import {pedalPercent} from './pedal-force.js'
 import {humanDefaults,humanSettings} from './human-profile.js'
 import {fleet,drivable} from '../vehicles/fleet.js'
 import {cars} from '../scenes/garage/layout.js'
@@ -59,6 +59,11 @@ export function setDriverDisplays(cfg,car,profiles){
   cfg.camera=dmi?profiles.sealdmi?.parkingScreen!==false:cfg.generalCamera??cfg.camera
 }
 
+// The runtime owns full-stroke defaults. A historical save without pedal
+// settings stays the same shape; don't materialize a new preference on read.
+const savedPedals=prefs=>Object.fromEntries(['gasPercent','brakePercent']
+  .filter(key=>Object.hasOwn(prefs,key)).map(key=>[key,pedalPercent(prefs[key])]))
+
 export function restoreDriver(prefs={}){
   const profiles={...prefs.profiles}
   // New saves carry an id. A valid custom vehicle has its own identity in
@@ -74,7 +79,7 @@ export function restoreDriver(prefs={}){
   const {car,eyes}=profileFor(previous,profiles)
   // Releases up to 4.7 wrote both enabled defaults on every unrelated
   // save, even just moving the seat. Only honour explicit new choices.
-  const settings={...globals(prefs),...pedalPresets(prefs),...eyes}
+  const settings={...globals(prefs),...savedPedals(prefs),...eyes}
   if([0,1,2].includes(prefs.mirrorSize))settings.mirrorSize=prefs.mirrorSize
   if([0,1,2].includes(prefs.returnMode))settings.returnMode=prefs.returnMode
   if(prefs.aidSettings!==1){
@@ -96,5 +101,5 @@ export function driverPreferences(car,cfg,profiles){
     if(typeof cfg.camera==='boolean')profiles[car.id].parkingScreen=cfg.camera
     cfg={...cfg,hud:cfg.generalHud??cfg.hud,camera:cfg.generalCamera??cfg.camera}
   }
-  return {profiles,aidSettings:1,mirrorSize:cfg.mirrorSize,returnMode:cfg.returnMode,...eyes,...globals(cfg),...pedalPresets(cfg),vehicleId:car.id,vehicle:legacy.indexOf(base),customCar}
+  return {profiles,aidSettings:1,mirrorSize:cfg.mirrorSize,returnMode:cfg.returnMode,...eyes,...globals(cfg),...savedPedals(cfg),vehicleId:car.id,vehicle:legacy.indexOf(base),customCar}
 }
