@@ -87,7 +87,7 @@ export function dmiCluster(c,s,speed,info){
   rect(c,-19,-18,38,32,5,'#b0c7cd')
   for(const sign of [-1,1]){
     rect(c,sign*27-8,-27,16,6,3,'#466476')
-    rect(c,sign*17-9,49,18,7,3,s.braking||s.hold?'#de4839':'#b4908a')
+    rect(c,sign*17-9,49,18,7,3,s.braking?'#de4839':'#b4908a')
   }
   c.restore()
   label(c,info,450,265,34,info.includes('cm')&&s.gap<.4?'#9d381d':ink,600)

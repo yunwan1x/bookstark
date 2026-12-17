@@ -82,6 +82,23 @@ function displayTrace(){
   return {ctx,map:{},at:(x,y)=>labels.get(x+','+y)}
 }
 
+test('海豹 DM-i 仪表车形只显示实际制动，不把停车保持当作制动灯',()=>{
+  // The two rear icons must follow the same service-braking flag as the exterior.
+  for(const gear of ['P','N','R','D'])for(const hold of [false,true])for(const braking of [false,true]){
+    const lamps=[],g={addColorStop(){}}
+    let rear=false
+    const value={
+      createLinearGradient:()=>g,createRadialGradient:()=>g,
+      beginPath(){rear=false},
+      roundRect(x,y,w,h){rear=y===49&&w===18&&h===7},
+      fill(){if(rear)lamps.push(this.fillStyle)}
+    }
+    const ctx=new Proxy(value,{get:(o,k)=>o[k]??(()=>{})})
+    dmiCluster(ctx,{gear,hold,braking,v:0},'0.0','驻停')
+    assert.deepEqual(lamps,Array(2).fill(braking?'#de4839':'#b4908a'))
+  }
+})
+
 test('海豹 DM-i 驻车和空挡时，仪表、驾驶状态页和倒车影像下沿与所挂挡位一致',()=>{
   const gauge=displayTrace(),screen=displayTrace(),top=displayTrace(),bottom=displayTrace()
   const update=dmiBands([top,bottom])
