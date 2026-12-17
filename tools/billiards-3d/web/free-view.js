@@ -68,6 +68,7 @@ export class FreeView {
       this.pinch = {
         x: a.x + b.x, y: a.y + b.y, spread: Math.max(12, Math.hypot(a.x - b.x, a.y - b.y)),
         pivotX: this.x, pivotZ: this.z, radius: this.radius,
+        pitch: this.pitch, appliedPitch: this.pitch,
       };
     }
     return true;
@@ -91,7 +92,12 @@ export class FreeView {
       this.x = start.pivotX;
       this.z = start.pivotZ;
       this.radius = start.radius;
+      // A single moving finger may briefly raise the safe pitch. Recompute
+      // it for the pair, keeping any intervening keyboard or wheel tilt.
+      if (this.pitch !== start.appliedPitch) start.pitch = this.pitch;
+      this.pitch = start.pitch;
       this.zoom(start.spread / Math.max(12, Math.hypot(a.x - b.x, a.y - b.y)));
+      start.appliedPitch = this.pitch;
       const scale = this.radius * halfFrame / height;
       this.pan((a.x + b.x - start.x) * scale, (a.y + b.y - start.y) * scale);
     } else if (p.pan) {
