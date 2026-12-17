@@ -138,13 +138,14 @@ export function makeDriverLap(car){
   let last
   function update(s,cfg){
     const seatZ=(cfg.seat??0)/100,seatY=(cfg.height??0)/100
-    const active=s.braking?'brake':s.gas?'gas':'rest'
-    const key=[seatZ,seatY,active].join('/')
+    const travel=x=>x===true?1:Number.isFinite(x)?clamp(x,0,1):0
+    const brakeTravel=travel(s.braking),gasTravel=brakeTravel?0:travel(s.gas)
+    const key=[seatZ,seatY,brakeTravel,gasTravel].join('/')
     if(last===key)return
     last=key
     seat.position.set(0,clamp(.61*car.h-.546+seatY,.230,.61*car.h-.375),-.113-seatZ)
-    brake.position.z=zToe+.018-(active==='brake'?.024:0)
-    gas.position.z=zToe-(active==='gas'?.018:0)
+    brake.position.z=zToe+.018-.024*brakeTravel
+    gas.position.z=zToe-.018*gasTravel
   }
   return {group,update}
 }

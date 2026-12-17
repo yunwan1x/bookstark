@@ -1,4 +1,5 @@
 import {supportsWipers,stepWiper} from './controls/wipers.js'
+import {practicePedals,pedalPresets} from './controls/pedal-force.js'
 import {bindEquipment} from './controls/vehicle-equipment.js'
 import {advanceSignals,selectedSignals,HALF_FLASH_MS} from './vehicles/turn-indicators.js'
 import {highwayTrip,highwayTitle} from './scenes/highway/highway-ui.js'
@@ -39,7 +40,7 @@ const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const cm=x=>Math.round(x*100)+' cm',speed=s=>(Math.abs(s.v)*3.6).toFixed(1)
 const degrees=a=>(Math.abs(a)*180/Math.PI).toFixed(1)+'°'
-const cfg={...defaultEye(),miniOnLook:matchMedia('(any-pointer: coarse)').matches,cut:.8,coach:false,modsOnly:false,view:0,look:0,headPitch:0,orbit:-.62,expand:-1,creep:true,returnMode:2,mirrorSize:0,assist:false,extraTracks:false,camera:false,xray:false}
+const cfg={...defaultEye(),...pedalPresets({}),miniOnLook:matchMedia('(any-pointer: coarse)').matches,cut:.8,coach:false,modsOnly:false,view:0,look:0,headPitch:0,orbit:-.62,expand:-1,creep:true,returnMode:2,mirrorSize:0,assist:false,extraTracks:false,camera:false,xray:false}
 cfg.hud=true
 // A precise angle is a held command. A drag target is just the last motion
 // of the hand, which can finish after pointerup because the rack is limited.
@@ -138,13 +139,14 @@ function halt(exitLook=true){
   }
   refresh()
 }
+const pedalFrame=(tap=false)=>practicePedals(cfg,actions.has('gas'),actions.has('brake')||tap)
 function record(reset=false){
   if(reset){history=[];clock=lookTime=0}
   else{
     clock+=lookTime;lookTime=0
     if(history.at(-1)?.t>=clock)clock+=.025
   }
-  history.push({...s,braking:actions.has('brake')||brakeTap,gas:actions.has('gas'),pose:{...s.pose},t:clock,eyes:captureEyes(),blindRisk:false})
+  history.push({...s,...pedalFrame(brakeTap),pose:{...s.pose},t:clock,eyes:captureEyes(),blindRisk:false})
   if(history.length>7200)history.shift()
 }
 function reset(rebuild=false,exam=false){
@@ -463,6 +465,10 @@ function tune(){
       fovSettings()
       check('转头时显示小方向盘','miniOnLook')
     }
+    options.insertAdjacentHTML('beforeend','<h3>低速练习踏板力度</h3><p>只设置按下按钮或按键时的模拟行程；松开不施力。默认全踩，不读取屏幕按压力，不影响高速自动巡航。</p>')
+    for(const [key,label] of [['gasPercent','油门行程'],['brakePercent','制动行程']]){
+      range(key,label,25,100,cfg[key],n=>n+'%',n=>{cfg[key]=n})
+    }
     options.insertAdjacentHTML('beforeend','<h3>方向盘松手回正</h3>')
     const modes=seg(['关闭','仅前进','前进和倒车'],cfg.returnMode,i=>{
       cfg.returnMode=i;fixedAngle=false;syncModes();save();refresh()
@@ -767,7 +773,7 @@ const format=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.
 function openFrame(){
   if(quiz||measure.active||renderer.flat||trial.submitted||$('#sensorView'))return
   const current=state(),wasPaused=paused
-  const st={...current,pose:{...current.pose},braking:film?current.braking:actions.has('brake')}
+  const st={...current,pose:{...current.pose},...(!film&&pedalFrame())}
   const a=angles(car,st.wheel)
   const info={scene:sceneTitle(index),time:st.t??clock,pose:st.pose,gear:st.gear,
     wheelDeg:st.wheel,leftDeg:a.left*180/Math.PI,rightDeg:a.right*180/Math.PI,eyes:captureEyes()}
@@ -817,7 +823,15 @@ function sync(){
   $('#distance').innerHTML='<span class="'+(st.gap<.4?'warn':'')+'">最近 '+cm(st.gap)+'</span>　'+(st.hold?'驻停':'行驶中')
   $('#angle').innerText=(Math.abs(st.wheel)<.5?'':st.wheel<0?'左':'右')+Math.round(Math.abs(st.wheel))+'°'
   $$('#gears button').forEach(b=>b.classList.toggle('active',b.textContent===st.gear))
-  $$('[data-action]').forEach(b=>b.classList.toggle('pressed',actions.has(b.dataset.action)))
+  $$('[data-action]').forEach(b=>{
+    const key=b.dataset.action,percent=key==='brake'?cfg.brakePercent:cfg.gasPercent
+    b.classList.toggle('pressed',actions.has(key))
+    const label=percent<100?percent+'%':undefined
+    if(label!==b.dataset.strength){
+      if(label){b.dataset.strength=label;b.setAttribute('aria-label',b.textContent+' · 模拟行程 '+label)}
+      else {delete b.dataset.strength;b.removeAttribute('aria-label')}
+    }
+  })
   $$('[data-view]').forEach(b=>b.classList.toggle('active',+b.dataset.view===cfg.view))
   const err=assess(st.pose,car,layout.target)
   $('#stats').hidden=normal&&!film
@@ -902,7 +916,7 @@ function sync(){
     const risk=analysis.report
     history.at(-1).blindRisk=!!(risk&&risk.distance<2.6&&risk.kind===0&&!st.hit&&st.gap>.00001)
   }
-  const stage=renderer.draw(film?st:{...st,braking:actions.has('brake'),gas:actions.has('gas')},settings,layout,car,analysis)
+  const stage=renderer.draw(film?st:{...st,...pedalFrame()},settings,layout,car,analysis)
   if(!$('#faceFront').hidden)placeGaze($('#gazeActions'),normal)
   if(!tip.hidden)placeLesson(tip,normal)
   const heightView=$('#heightView')
@@ -1131,10 +1145,11 @@ const driveUntil=driveClock(dt=>{
   if(!film&&!isLocked()&&(actions.size||brakeTap||s.v||lockTarget!=null||!s.hold&&cfg.creep&&'RD'.includes(s.gear))){
     const before=s.wheel,prev=s.pose
     const left=actions.has('left'),right=actions.has('right')
+    const pedals=pedalFrame(brakeTap)
     const elapsed=step(s,layout,car,{steering:+right- +left,target:lockTarget,
       held:driving.gripping()||left||right||fixedAngle,returnMode:cfg.returnMode,
       releaseTarget:lockTarget!=null&&!fixedAngle&&lockTarget!==0,
-      gas:actions.has('gas'),brake:brakeTap||actions.has('brake'),creep:cfg.creep},dt)??dt
+      gas:pedals.gas,brake:pedals.braking,creep:cfg.creep},dt)??dt
     if(lockTarget!=null&&s.targetReached){lockTarget=null;dragTarget=false}
     const moved=s.pose.x!==prev.x||s.pose.z!==prev.z
     if(moved||before!==s.wheel||s.hit){

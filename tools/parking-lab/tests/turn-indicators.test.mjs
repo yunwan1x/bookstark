@@ -73,6 +73,7 @@ test('actual live tick records stationary brake-held flash edges, without double
       const actions=new Set(['brake']),freeLook={tick(){}},document={hidden:false}
       const film=null,highway=null,paused=false,dirty=false,warnUntil=0
       const isLocked=()=>false,refresh=()=>{},requestAnimationFrame=()=>{},captureEyes=()=>({})
+      const pedalFrame=(tap=false)=>({gas:actions.has('gas'),braking:actions.has('brake')||tap})
       const clamp=(x,l,h)=>Math.max(l,Math.min(h,x))
       let clock=0,lookTime=0
       function driveUntil(now){if(motion&&now===390){clock+=.016;record()}}

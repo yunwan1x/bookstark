@@ -40,6 +40,7 @@ test('production parking tick records one complete stationary brake-held MIST in
     const film=null,highway=null,paused=false,dirty=false,warnUntil=0
     const gaze=null,isLocked=()=>false,advanceSignals=()=>false,selectedSignals=()=>0
     const driveUntil=()=>{},captureEyes=()=>({}),refresh=()=>{},requestAnimationFrame=()=>{}
+    const pedalFrame=(tap=false)=>({gas:actions.has('gas'),braking:actions.has('brake')||tap})
     const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
     let history=[],clock=0,lookTime=0
     ${record}

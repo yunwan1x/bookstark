@@ -1,3 +1,4 @@
+import {pedalPresets} from './pedal-force.js'
 import {humanDefaults,humanSettings} from './human-profile.js'
 import {fleet,drivable} from '../vehicles/fleet.js'
 import {cars} from '../scenes/garage/layout.js'
@@ -73,7 +74,7 @@ export function restoreDriver(prefs={}){
   const {car,eyes}=profileFor(previous,profiles)
   // Releases up to 4.7 wrote both enabled defaults on every unrelated
   // save, even just moving the seat. Only honour explicit new choices.
-  const settings={...globals(prefs),...eyes}
+  const settings={...globals(prefs),...pedalPresets(prefs),...eyes}
   if([0,1,2].includes(prefs.mirrorSize))settings.mirrorSize=prefs.mirrorSize
   if([0,1,2].includes(prefs.returnMode))settings.returnMode=prefs.returnMode
   if(prefs.aidSettings!==1){
@@ -95,5 +96,5 @@ export function driverPreferences(car,cfg,profiles){
     if(typeof cfg.camera==='boolean')profiles[car.id].parkingScreen=cfg.camera
     cfg={...cfg,hud:cfg.generalHud??cfg.hud,camera:cfg.generalCamera??cfg.camera}
   }
-  return {profiles,aidSettings:1,mirrorSize:cfg.mirrorSize,returnMode:cfg.returnMode,...eyes,...globals(cfg),vehicleId:car.id,vehicle:legacy.indexOf(base),customCar}
+  return {profiles,aidSettings:1,mirrorSize:cfg.mirrorSize,returnMode:cfg.returnMode,...eyes,...globals(cfg),...pedalPresets(cfg),vehicleId:car.id,vehicle:legacy.indexOf(base),customCar}
 }

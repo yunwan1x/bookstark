@@ -59,3 +59,15 @@ test('座垫随座椅移动；踏板行程和制动优先级不变，旧设置�
         }
   }
 })
+
+test('numeric pedal demand changes visible travel proportionally; full keyboard and replay flags remain compatible',()=>{
+  for(const car of driverCars){
+    const {group,update}=makeDriverLap(car)
+    const [brake,gas]=group.children.slice(-2),b=brake.position.z,g=gas.position.z
+    for(const [gasInput,braking] of [[.25,0],[.6,.5],[1,0],[true,0],[0,true],[0,0]]){
+      update({gas:gasInput,braking},{})
+      assert.ok(Math.abs((b-brake.position.z)-.024*Number(braking))<1e-12)
+      assert.ok(Math.abs((g-gas.position.z)-.018*(braking?0:Number(gasInput)))<1e-12)
+    }
+  }
+})
