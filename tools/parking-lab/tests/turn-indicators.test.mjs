@@ -57,3 +57,33 @@ test('Seal DM-i cluster draws each requested green arrow once and clears both in
     assert.deepEqual(arrows,[...(bits&LEFT?[229]:[]),...(bits&RIGHT?[671]:[])])
   }
 })
+
+test('actual live tick records stationary brake-held flash edges, without double-recording a motion step',async()=>{
+  // Exercise the production tick and record functions. Stub only unrelated
+  // render/DOM and the optional creation of a motion frame by driveUntil.
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const src=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+  const live=src.slice(src.indexOf('let then=0\nfunction tick('),src.indexOf('async function start()'))
+  const rec=src.slice(src.indexOf('function record(reset='),src.indexOf('function reset(rebuild='))
+  for(const gear of ['D','R'])for(const motion of [true,false]){
+    const ctx={gear,motion,advanceSignals,selectedSignals,operateSignal,BOTH}
+    runInNewContext(`
+      const s={gear,pose:{x:0,z:0,yaw:0},v:0},brakeTap=false;let history=[]
+      const actions=new Set(['brake']),freeLook={tick(){}},document={hidden:false}
+      const film=null,highway=null,paused=false,dirty=false,warnUntil=0
+      const isLocked=()=>false,refresh=()=>{},requestAnimationFrame=()=>{},captureEyes=()=>({})
+      const clamp=(x,l,h)=>Math.max(l,Math.min(h,x))
+      let clock=0,lookTime=0
+      function driveUntil(now){if(motion&&now===390){clock+=.016;record()}}
+      ${rec}
+      ${live}
+      operateSignal(s,BOTH,0);record(true)
+      for(let t=0;t<=1560;t+=10)tick(t)
+      globalThis.result=history.map(f=>[f.indicatorBits,f.gear,f.braking,f.t])
+    `,ctx)
+    const result=JSON.parse(JSON.stringify(ctx.result))
+    assert.deepEqual(result.map(f=>f.slice(0,3)),[3,0,3,0,3].map(bits=>[bits,gear,true]))
+    assert.ok(Math.abs(result.at(-1)[3]-1.56)<.02,JSON.stringify(result))
+  }
+})

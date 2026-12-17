@@ -1159,15 +1159,18 @@ function tick(now){
   const flashing=!film&&!document.hidden&&selectedSignals(s)
   const changed=flashing&&advanceSignals(s,now)
   if(film?.play&&!paused)jump(film.t+dt*rate)
-  const gaze=history.at(-1)?.eyes
-  if(!film&&!isLocked()&&!document.hidden&&s.v===0&&!actions.size&&lockTarget==null&&(flashing||gaze?.look||gaze?.headPitch||gaze?.inspection)){
-    lookTime=Math.min(6,lookTime+dt)
-  }
-  if(changed){
-    if(!isLocked()&&!s.v&&!actions.size)record()
-    refresh()
-  }
+  const previous=history.at(-1)
   driveUntil(now)
+  // A held pedal (or a hand at full lock) is an input, not a displacement.
+  // The physics step records any motion or actual steering change. Only
+  // if it did not already record this frame, save the stationary flash
+  // under the same brake/gear state, with its elapsed idle time.
+  if(!film&&!isLocked()&&!document.hidden&&!s.v&&history.at(-1)===previous){
+    const gaze=previous?.eyes
+    if(flashing||gaze?.look||gaze?.headPitch||gaze?.inspection)lookTime=Math.min(6,lookTime+dt)
+    if(changed)record()
+  }
+  if(changed)refresh()
   if(dirty||warnUntil&&now>=warnUntil){dirty=false;sync()}
   requestAnimationFrame(tick)
 }
