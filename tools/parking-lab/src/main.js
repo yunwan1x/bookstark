@@ -136,7 +136,7 @@ function halt(exitLook=true){
     assisted()
     record()
     history.at(-1).autoStopped=true
-  }
+  }else if(!film)recordPedalEdge()
   refresh()
 }
 const pedalFrame=(tap=false)=>practicePedals(cfg,actions.has('gas'),actions.has('brake')||tap)
@@ -146,8 +146,16 @@ function record(reset=false){
     clock+=lookTime;lookTime=0
     if(history.at(-1)?.t>=clock)clock+=.025
   }
-  history.push({...s,...pedalFrame(brakeTap),pose:{...s.pose},t:clock,eyes:captureEyes(),blindRisk:false})
+  // The one-step brakeTap latch is an integration aid. It must not
+  // reapply a pedal that the learner already released in recorded frames.
+  history.push({...s,...pedalFrame(),pose:{...s.pose},t:clock,eyes:captureEyes(),blindRisk:false})
   if(history.length>7200)history.shift()
+}
+function recordPedalEdge(){
+  const last=history.at(-1)
+  if(!last||film)return
+  const {gas,braking}=pedalFrame()
+  if(last.gas!==gas||last.braking!==braking)record()
 }
 function reset(rebuild=false,exam=false){
   equipment?.close()
@@ -955,6 +963,7 @@ function inputAction(name,on,id,time){
     sources.add(id)
     if(sources.size===1)action(name,true)
   }else if(sources.delete(id)&&!sources.size)action(name,false)
+  if(name==='brake'||name==='gas')recordPedalEdge()
 }
 function startHighway(){
   equipment?.close()
@@ -1187,7 +1196,10 @@ function tick(now){
   // under the same brake/gear state, with its elapsed idle time.
   if(!film&&!isLocked()&&!document.hidden&&!s.v&&history.at(-1)===previous){
     const gaze=previous?.eyes
-    if(flashing||wiping||gaze?.look||gaze?.headPitch||gaze?.inspection)lookTime=Math.min(6,lookTime+dt)
+    // Preserve a sustained stationary pedal in simulation time, but
+    // append a frame only when its state actually changes.
+    if(previous?.braking||previous?.gas)lookTime+=dt
+    else if(flashing||wiping||gaze?.look||gaze?.headPitch||gaze?.inspection)lookTime=Math.min(6,lookTime+dt)
     if(changed)record()
   }
   if(changed)refresh()
