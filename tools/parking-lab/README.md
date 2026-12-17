@@ -1,4 +1,6 @@
-# 停车练习室 5.4.2
+# 停车练习室 5.4.3
+
+5.4.3 只重组安装包：入口、样式、Three.js、分责业务模块、贴图和车模分别发放，保留原玩法与权限。构建、发布前验收和单文件备用方式见 [包组织与构建](PACKAGING.md)。
 
 打开「parking-lab-5.4.2.html」，安装包中对应的文件名为「index.html」。建议使用电脑或横屏设备，开启 WebGL 2。单文件可离线运行，设置保存在本机浏览器。没有 WebGL 2 时可用俯视图。
 
@@ -270,3 +272,17 @@ sha256sum parking-lab-5.4.2.html
 另有浏览器布局检查，需安装 Playwright 及其 Chromium。在源码目录运行 `node check-pedals.cjs parking-lab-5.4.2.html`，覆盖 34 组屏幕尺寸、6 个视角状态，以及快捷转向面板开关。脚本独立检查 CSS 和点击区域。进入实际驾驶位后的鼠标操作另行测试。
 
 保留方向盘、地库三种表面、室外沥青和四张沿街立面的 9 份源 PNG。构建时会重新压缩这些图片，并将三份内置二进制车模无损编码后逐字节验证。更改车身几何后先运行 `node mods/bonnets.mjs` 与 `node mods/envelopes.mjs`，重新生成机盖与车身遮挡数据。历史外部软件对照的运行环境和命令见 parking-lab-v47 的验收记录与 check.sh。浏览器运行时不需要安装这些开发工具。
+
+### 日常对比预览（不发布）
+
+在同一目录依次构建基线和改动版。为避免替换正式文件，预览只写入专用目录的 previous、current 两个固定槽位，不使用 QA_BUILD。
+
+```sh
+export ESBUILD=./node_modules/.bin/esbuild
+node build.mjs --preview previous
+# 修改代码后
+node build.mjs --preview current
+python3 -m http.server 8080 --bind 127.0.0.1 --directory .parking-preview-v3
+```
+
+分别打开 http://127.0.0.1:8080/previous.html 和 http://127.0.0.1:8080/current.html 。本机 HTTP 不需要外网，不能只拷贝 HTML 或双击 file://。两个入口用相对路径共享 assets/ 下的原分辨率贴图、无损车模、CSS、独立 Three.js 及按职责分块的业务模块。Three.js 使用仓内固定的 0.185.1，包含其 MIT 许可，和业务代码分别按 SHA-256 去重。每个入口的 *.manifest.json 记录文件职责、大小、摘要和模块依赖，是与工具 ZIP 打包共用的清单，不是页面运行依赖。只复制清单中列出的文件，入口的归档名是 index.html。这样只改变业务代码时仍可共享引擎；首开仍会加载全部所需字节。构建仍需编码和校验。可设置 PARKING_PREVIEW_DIR 为同一专用目录的绝对路径（末级须为 .parking-preview-v3，父目录已存在，无符号链接），以便不同源码目录复用，启动 HTTP 服务时也指定该目录。资源变化时保留旧哈希，不自动删除；两轮均已验收且停止预览后，整个专用目录可重建。独立单文件离线仍可使用上面的默认构建；需要市场多文件安装包时，使用 [正式 ZIP 构建](PACKAGING.md)。两条构建路径分开，不用预览缓存替代发行包验收。

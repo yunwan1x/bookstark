@@ -1,0 +1,39 @@
+# 停车练习室 · 车模署名与许可
+
+本工具包只包含三份改编后的网格，均嵌入 index.html。下文所述的原始 GLB、网格路径和核验文件指制作时的资料。
+
+## 大众与日产原始车模
+
+制作时使用的两份 GLB 源自 [AllenAI Objaverse](https://huggingface.co/datasets/allenai/objaverse) 保存的 Sketchfab 文件，未改动。GLB 内嵌署名和 Sketchfab 作品记录均标注 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。分发时请保留作品与作者署名、来源和许可链接，说明实际改动。品牌与型号仅用于识别，不代表车厂或作者认可本工具。
+
+## 大众高尔夫 8
+
+[GOLF](https://sketchfab.com/3d-models/golf-ed0c8161a9704f33b600993925610da0)，作者 [Itz_Henry](https://sketchfab.com/Itz_Henry)（现 [Velocita / Velocita245](https://sketchfab.com/Velocita245)），[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。[存档原件](https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-121/ed0c8161a9704f33b600993925610da0.glb)
+
+原作者介绍写明 MK8，未指定具体年款。车头朝 GLB −Z。含镜外包尺寸按长、宽、高依次为 15.2923、7.5401、5.1847 个模型单位。原始几何 232,364 个三角形，235,221 条法线。
+
+## 日产 Sentra B17
+
+[Nissan Sentra B17](https://sketchfab.com/3d-models/nissan-sentra-b17-4e261bd2d93a438ebdabf8cc6b41cf58)，作者 [Davidson](https://sketchfab.com/a0930582398)（现 [Davidson741](https://sketchfab.com/Davidson741)），[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。[存档原件](https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-071/4e261bd2d93a438ebdabf8cc6b41cf58.glb)
+
+原作品标注 B17，未指定具体年款。车头朝 GLB −X。含镜外包尺寸按长、宽、高依次为 4.5910、2.0253、1.4685 个模型单位。原始几何 311,211 个三角形，181,382 条法线。
+
+## 核验记录
+
+两车均已在 Blender 中导入并渲染。两个模型均未发现缺少 NORMAL 的图元、非有限法线或长度偏离 1 超过 0.001 的法线。每件原始文件配套的 .meta.json 包含 SHA-256、内嵌署名和几何检查数据，.txt 包含 Blender 坐标系中的零件外包尺寸，.png 为预览。原始模型量测仅供图形适配，车辆行驶使用独立的实车尺寸与转向参数。
+
+## 小米 SU7 Max
+
+[2024 Xiaomi SU7 Max](https://sketchfab.com/3d-models/2024-xiaomi-su7-max-db30dd1e254243b4ba002c6ce65df052) 由 [Ddiaz Design](https://sketchfab.com/ddiaz-design) 提供。保留 GLB 中的 CC BY-NC-SA 4.0 署名，适用[署名、非商业使用、相同方式共享 4.0 国际许可](https://creativecommons.org/licenses/by-nc-sa/4.0/)。[GLB 文件来源](https://github.com/jiaxiantao/3d-car-viewing/blob/main/public/models/market/2024_xiaomi_su7_max.glb)。车头朝 GLB +Z。
+
+## 程序内使用的网格
+
+本项目按原作对应许可发布三份改编网格。mods/su7.bin 采用 CC BY-NC-SA 4.0，mods/b17.bin 与 mods/golf.bin 采用 CC BY 4.0。已做尺寸归一、车身减面、删除原轮组、简化内饰与部分装饰、重设表面材质与车色，并配上适用于模拟的可转向轮组和虚构车牌。三辆车的外观均非厂家工程模型。小米模型仅供非商业用途。使用作品时保留作者、作品链接、改编说明及相应许可。上述许可未表示车辆制造商认可本项目。
+
+## 高速场景
+
+天空使用 Greg Zaal 原摄、Jarod Guest 处理的 [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)。已转为 WebP，依 [CC0](https://polyhaven.com/license) 内嵌。
+
+## 车内与街景
+
+本版新增 40 张由 ImageGen 生成的材质和纹理，包含座舱内饰、方向盘、车灯、轮毂、混凝土、沥青、绿植与沿街建筑。场景、灯光和驾驶位实时渲染。车辆名称用于辨认模拟车型，本工具未经车辆制造商标定。
