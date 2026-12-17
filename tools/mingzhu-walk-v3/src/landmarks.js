@@ -863,7 +863,7 @@ const locations=[
   {key:'timesBeihai',name:'金大地·时代天街 · 北海路街面（立面拟合）',x:508.9,z:0,yaw:Math.PI-Math.atan2(.6,43),spawn:[509.08,-12.9,-.014],distance:158,build:timesBeihai},
   {key:'runyuanBooks',name:'华地润园 · 北海路公共街面（邻里书架为场景布置）',x:519.1,z:-47.7,yaw:.04,spawn:[519.15,-43.7,3.14],build:bookCorner},
   {key:'runyuanCourt',name:'华地润园 · 紫藤棋廊（游戏布置）',x:612.4,z:-182.1,yaw:-1.05,spawn:[607.9,-178.8,2.21],build:court},
-  {key:'runyuanGate',name:'华地润园 · 南门门岗（北海路）',x:629.4,z:-35.0,yaw:0,spawn:[630.4,-18.6,-3.08],build:gate},
+  {key:'runyuanGate',name:'华地润园 · 南门门岗对面（北海路南侧）',x:629.4,z:-35.0,yaw:0,spawn:[630.4,-18.6,-3.08],build:gate},
 ];
 
 export function createLandmarks({runyuanBlocks,estatePaths,T,scene,ground,register,materials,seated,load,makePlate,coachPlayer,enterArena,media,headlights,audio,sit}){
