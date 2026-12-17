@@ -140,11 +140,11 @@ function halt(exitLook=true){
   refresh()
 }
 const pedalFrame=(tap=false)=>practicePedals(cfg,actions.has('gas'),actions.has('brake')||tap)
-function record(reset=false){
+function record(reset=false,orderGap=.025){
   if(reset){history=[];clock=lookTime=0}
   else{
     clock+=lookTime;lookTime=0
-    if(history.at(-1)?.t>=clock)clock+=.025
+    if(history.at(-1)?.t>=clock)clock+=orderGap
   }
   // The one-step brakeTap latch is an integration aid. It must not
   // reapply a pedal that the learner already released in recorded frames.
@@ -155,7 +155,8 @@ function recordPedalEdge(){
   const last=history.at(-1)
   if(!last||film)return
   const {gas,braking}=pedalFrame()
-  if(last.gas!==gas||last.braking!==braking)record()
+  // Tie-break simultaneous controls without inserting a visible 25 ms hold.
+  if(last.gas!==gas||last.braking!==braking)record(false,.000001)
 }
 function reset(rebuild=false,exam=false){
   equipment?.close()
@@ -1163,7 +1164,10 @@ const driveUntil=driveClock(dt=>{
     const moved=s.pose.x!==prev.x||s.pose.z!==prev.z
     if(moved||before!==s.wheel||s.hit){
       clock+=elapsed;observeTrial(trial,s,clock,moved);record()
-      if(s.hit){release('gas');release('left');release('right');lockTarget=null;fixedAngle=dragTarget=false}
+      if(s.hit){
+        release('gas');release('left');release('right');lockTarget=null;fixedAngle=dragTarget=false
+        recordPedalEdge() // preserve both the input at contact and its immediate cancellation
+      }
     }
     brakeTap=false
     refresh()

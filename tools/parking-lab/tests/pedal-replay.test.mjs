@@ -9,8 +9,9 @@ import {driveClock} from '../src/controls/driving-input.js'
 
 const src=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
 const part=(a,z)=>src.slice(src.indexOf(a),src.indexOf(z,src.indexOf(a)))
-function live(gear,percent){
+function live(gear,percent,wall=false){
   const layout={start:{x:0,z:0,yaw:0},obstacles:[]},car=driverCars.at(-1)
+  if(wall)layout.obstacles.push({x:0,z:(gear==='R'?1:-1)*(car.l/2+.117),w:10,l:.2,name:'test wall'})
   const c={practicePedals,step,driveClock,layout,car,s:{...createState(layout,car),gear},
     cfg:{returnMode:2,creep:false,gasPercent:percent,brakePercent:percent},requestAnimationFrame(){},captureEyes:()=>({}),
     freeLook:{tick(){},cancel(){}},driving:{gripping:()=>false,cancel(){}},quick:null,isLocked:()=>false,
@@ -67,4 +68,20 @@ test('rapid press/release in one simulation frame does not resurrect the pedal; 
   assert.deepEqual(c.frames().map(a=>a[2]),[false,.45,false])
   c.inputAction('brake',true,'s',50);c.halt();c.halt()
   assert.deepEqual(c.frames().map(a=>a[2]),[false,.45,false,.45,false])
+})
+
+test('contact records applied accelerator and its immediate cancellation; idle time cannot prolong it',()=>{
+  for(const gear of ['D','R'])for(const pct of [25,35,100]){
+    const c=live(gear,pct,true)
+    c.inputAction('gas',true,'w',0)
+    for(let t=0;t<=1000;t+=10)c.tick(t)
+    assert.ok(c.s.hit);assert.equal(c.s.v,0)
+    const frames=c.frames()
+    assert.deepEqual(frames.at(-2).slice(1),[pct===100?true:pct/100,false])
+    assert.deepEqual(frames.at(-1).slice(1),[false,false])
+    assert.ok(frames.at(-1)[0]-frames.at(-2)[0]<.00001)
+    for(let t=1010;t<=4500;t+=10)c.tick(t)
+    c.halt()
+    assert.deepEqual(c.frames(),frames)
+  }
 })
