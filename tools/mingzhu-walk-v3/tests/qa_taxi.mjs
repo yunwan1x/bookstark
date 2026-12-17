@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {taxiMotion} from '../src/taxi.js';
-import {readCareer,transact} from '../src/city-contracts.js';
+import {taxiMotion} from '../src/transit/taxi.js';
+import {readCareer,transact} from '../src/gameplay/city-contracts.js';
 
 function motionTests(){
   const pose=x=>({x,z:0,y:0,heading:Math.PI/2,bend:0});

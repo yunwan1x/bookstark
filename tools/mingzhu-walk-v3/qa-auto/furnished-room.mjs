@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {suitePlan} from '../src/building-plan.js';
-import {furnishSuite} from '../src/room-furniture.js';
-import {roomClear} from '../src/road-clearance.js';
+import {suitePlan} from '../src/buildings/building-plan.js';
+import {furnishSuite} from '../src/buildings/room-furniture.js';
+import {roomClear} from '../src/roads/road-clearance.js';
 
 const noop=()=>{},k={box:noop,ball:noop,cyl:noop,leaves:noop,rod:noop,face:noop};
 export let trials=0,actions=0,rooms=0;

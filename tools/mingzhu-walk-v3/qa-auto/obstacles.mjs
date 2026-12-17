@@ -1,5 +1,5 @@
-import {autoTravel} from '../src/auto-travel.js';
-import {streetNavigation} from '../src/street-navigation.js';
+import {autoTravel} from '../src/vehicles/auto-travel.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
 import assert from 'node:assert/strict';
 
 const street=(id,...pts)=>['road',id,id,'residential',0,pts];

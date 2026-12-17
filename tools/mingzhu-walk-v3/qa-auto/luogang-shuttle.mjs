@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {airportPlan} from '../src/airport-plan.js';
-import {insideHall} from '../src/terminal-plan.js';
-import {luogangTransit} from '../src/luogang-transit.js';
-import {configureLuogangGround,inLuogangPark,luogangShore,shuttleTrails} from '../src/luogang-terrain.js';
-import {insideRing} from '../src/qingyuan-terrain.js';
-import {streetNavigation} from '../src/street-navigation.js';
+import {airportPlan} from '../src/airport/airport-plan.js';
+import {insideHall} from '../src/airport/terminal-plan.js';
+import {luogangTransit} from '../src/landmarks/luogang/luogang-transit.js';
+import {configureLuogangGround,inLuogangPark,luogangShore,shuttleTrails} from '../src/landmarks/luogang/luogang-terrain.js';
+import {insideRing} from '../src/landmarks/parks/qingyuan-terrain.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
 
 const map=JSON.parse(readFileSync(new URL('../src/assets/luogang-map.json',import.meta.url)));
 const {axis,slots,wall,center}=airportPlan(map.runway);

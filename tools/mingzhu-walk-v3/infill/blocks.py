@@ -13,7 +13,7 @@ district=read(base/'district.json')
 zones=read(base/'zones.json')
 g=read(root/'infill/ground.json')
 sites=read(root/'base/assets/site-map.json')
-community=json.loads((root/'src/community-sites.js').read_text().split('=',1)[1].strip().rstrip(';').rstrip().removesuffix(']').rstrip().removesuffix(',')+']')
+community=json.loads((root/'src/world/community-sites.js').read_text().split('=',1)[1].strip().rstrip(';').rstrip().removesuffix(']').rstrip().removesuffix(',')+']')
 survey=read(root/'qa-auto/building-survey.json')['result']
 district['features'].extend(g['roads'])
 district['roadDetails'].update(g['details'])

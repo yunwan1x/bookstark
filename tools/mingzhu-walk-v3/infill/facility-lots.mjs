@@ -1,10 +1,10 @@
 // Offline join. Use the same metre projection and survey IDs as the street
 // doors and the flight tiles. Geometry and private game state stay out of the table.
 import {readFileSync as read,writeFileSync as write} from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {outerFootprints} from '../src/flight-city.js';
-import {outerDoor} from '../src/outer-city.js';
-import {installDistricts,heldPlot} from '../src/district-mods.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {outerFootprints} from '../src/world/flight-city.js';
+import {outerDoor} from '../src/world/outer-city.js';
+import {installDistricts,heldPlot} from '../src/world/district-mods.js';
 
 const asset=name=>read('release/assets/'+name),packed=JSON.parse(asset('district.json'));
 const {districts,outer}=expandMap(packed,asset(packed.pathFile)).infill;

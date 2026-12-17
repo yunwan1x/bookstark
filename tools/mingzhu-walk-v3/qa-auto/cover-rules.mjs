@@ -1,8 +1,8 @@
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {strict as assert} from 'node:assert';
-import {decodeCover} from '../src/land-cover.js';
-import {hefei,city} from '../src/city-kit.js';
+import {decodeCover} from '../src/world/land-cover.js';
+import {hefei,city} from '../src/core/city-kit.js';
 const bytes=gunzipSync(readFileSync('release/assets/hefei-cover.bin'));
 const grid=decodeCover(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
 const stats=JSON.parse(readFileSync('qa-cover/bake.json'));

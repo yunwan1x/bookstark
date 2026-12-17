@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {stops,bill,booking} from '../src/city-contracts.js';
+import {stops,bill,booking} from '../src/gameplay/city-contracts.js';
 export async function reviewCareer({page,step,snap,touch,errors}){
   const status=()=>page.evaluate(()=>testWorld.job());
   const visit=(pos,angle=0,driving=false)=>page.evaluate(([x,z,a,d])=>testWorld.here(x,z,a,d),[...pos,angle,driving]);

@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from PIL import Image
 
 import build_v3 as build
+from scripts.sources import FILES
 
 ROOT, SOURCE, RELEASE = build.ROOT, build.SOURCE, build.RELEASE
 CACHE = ROOT / ".preview-v3"
@@ -68,14 +69,14 @@ def refs(path):
 def world_inputs():
     # These Node programs bake JS data into the map and building profiles.
     pending = [ROOT/"infill"/name for name in ("traffic-controls.mjs", "retail-profiles.mjs")]
-    seen = {SOURCE/"building-life.js"}
+    seen = {FILES["building-life.js"]}
     while pending:
         path = pending.pop()
         if path not in seen:
             seen.add(path)
             pending.extend((path.parent/ref).resolve() for ref in refs(path)
                            if ref.endswith((".mjs", ".js")) and (path.parent/ref).is_file())
-    return sorted(p.name for p in seen if p.parent == SOURCE)
+    return sorted(p.name for p in seen if p in FILES.values())
 
 
 def bun_version():
@@ -96,7 +97,7 @@ def save_cache(inputs, loose, embedded_inputs):
         scripts.write_text(json.dumps({k: v.decode() for k, v in loose.items()}, ensure_ascii=False))
         data = dict(version=build.VERSION, bun=bun_version(), inputs=inputs, release=release,
                     scripts=sha(scripts), embedded=embedded_inputs, frozen=world_inputs(),
-                    refs={p.name: refs(p) for p in SOURCE.iterdir() if p.is_file()})
+                    refs={p.name: refs(p) for p in FILES.values()})
         (tmp / RECEIPT.name).write_text(json.dumps(data, sort_keys=True))
         scripts.replace(SCRIPTS)
         (tmp / RECEIPT.name).replace(RECEIPT)
@@ -134,7 +135,7 @@ class Preview:
         updates = {}
         modules = set()
         for path in dirty:
-            name = path.removeprefix("src/")
+            name = path[4:] if path.startswith("src/assets/") else Path(path).name
             require(path.startswith("src/") and name not in self.seed["frozen"], "World input changed: "+path)
             if name.startswith("assets/"):
                 require(name.endswith(".webp") and self.release.get(name) == self.seed["inputs"][path],
@@ -142,7 +143,7 @@ class Preview:
                 updates[name] = (ROOT/path).read_bytes()
                 require(texture(updates[name]) == texture((RELEASE/name).read_bytes()), "Texture layout changed")
                 continue
-            require(name in self.seed["refs"] and refs(ROOT/path) == self.seed["refs"][name],
+            require(FILES.get(name) == ROOT/path and name in self.seed["refs"] and refs(ROOT/path) == self.seed["refs"][name],
                     "Source references changed: "+name)
             if name in GAME | INTERFACE | TV | {"fleet-picker.js"}:
                 continue
@@ -152,7 +153,7 @@ class Preview:
             require(name.endswith(".js") and owners, "Unregistered preview input: "+name)
             modules.update(owners)
 
-        names = {p.removeprefix("src/") for p in dirty}
+        names = {Path(p).name for p in dirty}
         if names & INTERFACE:
             build.build_interface()
         if names & TV:

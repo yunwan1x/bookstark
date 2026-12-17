@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {splitGrade} from '../src/runyuan-grade.js';
-import {expandMap} from '../src/map-paths.js';
+import {splitGrade} from '../src/landmarks/runyuan/runyuan-grade.js';
+import {expandMap} from '../src/world/map-paths.js';
 
 const baseline=new URL('../base/game.js',import.meta.url);
 const v3=new URL('../release/game.js',import.meta.url);

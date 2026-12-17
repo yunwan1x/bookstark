@@ -14,7 +14,7 @@
 
 **3.136.0 住宅装修与挂画**　2026 年 12 月 14 日已发布，专项地点和边界保持不变。装修样式与开放画作仅代表游戏中的生成内容，来源与范围见[装修规则](mingzhu-walk-city-generation.md#31360-普通住宅装修和联网挂画)。华地润园 201 室仍查专项保护名录。
 
-**3.135.0 六类专用设施**　508 条专项记录不变。普通楼的地块匹配查游戏目录 `infill/facility-lots.json`，大楼用途、分楼和楼层查 `src/facility-plan.js`。模拟楼名、科室、班级、房间和连廊不列入照片确认表。排除条件见[保护名录](mingzhu-walk-protected-sites.md)。
+**3.135.0 六类专用设施**　508 条专项记录不变。普通楼的地块匹配查游戏目录 `infill/facility-lots.json`，大楼用途、分楼和楼层查 `src/buildings/facility-plan.js`。模拟楼名、科室、班级、房间和连廊不列入照片确认表。排除条件见[保护名录](mingzhu-walk-protected-sites.md)。
 
 **3.134.0 建筑和户型**　508 条专项记录沿用原底表。65 处已确认小区与华地润园 3 栋 201 继续查专项模型。合肥住宅案例来源、普通楼的组合规则和用途映射见[城市生成规范](mingzhu-walk-city-generation.md)，本次没有新增单独照片核对地点。锦绣大道教学楼的落客距离在保护名录中单列，位置与场景未改。
 
@@ -22,7 +22,7 @@
 
 **3.132.0 居民骑行**　金色池塘、校园接送、滨水骑行和丹霞路沿用原位置。车辆档案和流动角色不增加专项地图记录，原 508 条底表保持不变。边界见[保护名录](mingzhu-walk-protected-sites.md)。
 
-**3.131.0 地铁口范围变更**　用户已明确解除地铁口保护。第 13、25–28、248 等记录保留历史位置和可见特征。地铁口允许统一重建，原始底表不删改。运行时 `metroD1` 指向 `metro`。其他地铁站还分布于各片区和线路文件，应合并查询 `src/integration.js` 的 `__mzInitAccess` 和 `src/metro-kit.js`，不能只统计本表。原站房、附近商铺、医院、住宅和小区继续按名录保护。
+**3.131.0 地铁口范围变更**　用户已明确解除地铁口保护。第 13、25–28、248 等记录保留历史位置和可见特征。地铁口允许统一重建，原始底表不删改。运行时 `metroD1` 指向 `metro`。其他地铁站还分布于各片区和线路文件，应合并查询 `src/core/integration.js` 的 `__mzInitAccess` 和 `src/metro/metro-kit.js`，不能只统计本表。原站房、附近商铺、医院、住宅和小区继续按名录保护。
 
 **3.128.0 交通设施索引补充**　丹霞西路两处路口见原表 395、396。另查 `lotusMetroSignals`、`jinzhaiFurongSignals`、`lianhuaDanxiaSignals`、`jinxiuFozhang` 的[专项灯位登记](mingzhu-walk-protected-sites.md)。沿用原表 508 条和原有照片证据等级。
 

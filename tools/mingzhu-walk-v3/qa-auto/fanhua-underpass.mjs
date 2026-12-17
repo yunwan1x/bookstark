@@ -2,9 +2,9 @@
 // Deliberately use the real packed local ways, not a synthetic crossing.
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {streetNavigation,alignFanhua,laneShift} from '../src/street-navigation.js';
-import {fanhuaFrames} from '../src/elevated-signs.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {streetNavigation,alignFanhua,laneShift} from '../src/roads/street-navigation.js';
+import {fanhuaFrames} from '../src/roads/elevated-signs.js';
 const raw=JSON.parse(read('release/assets/district.json'));
 const {features,roadDetails:tags}=expandMap(raw,read('release/assets/'+raw.pathFile));
 const roads=features.filter(([kind,,,,,pts])=>kind==='road'&&pts.some(([x,z])=>x<350&&x>-850&&z<380&&z>-350));

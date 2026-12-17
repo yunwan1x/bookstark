@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {haulPose} from '../src/commercial.js';
-import {followSpeed} from '../src/traffic-flow.js';
-import {contactSystem} from '../src/drive-impact.js';
+import {haulPose} from '../src/commerce/commercial.js';
+import {followSpeed} from '../src/traffic/traffic-flow.js';
+import {contactSystem} from '../src/traffic/drive-impact.js';
 const tractor=(x,z,heading=0)=>({x,z,heading,halfWidth:1.245,halfLength:3.46,y:0,speed:0});
 for(const length of [13,12.192]){
   const first=haulPose(tractor(0,0),null,length);

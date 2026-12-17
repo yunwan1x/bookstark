@@ -12,11 +12,11 @@ for ring in city['luogangMap']['park']:zones.append(['park','','','',0,ring])
 payload={'zones':zones,'extra':ground['houses'],'transport':{k:tr[k] for k in ['decks','rivers','rail']},'plans':load('/tmp/mz3103/plans.json')}
 metro=load('/tmp/mz3105/metro.json')
 payload.update(routes=metro['lines'],portals=metro['portals'])
-html=read('src/interface.html').split('<dialog id="drive-map"')[1]
-js='\n'.join(re.sub(r'^import .*?;','',read('src/'+k+'.js'),flags=re.M).replace('export function','function').replace('export const','const') for k in ['texture-image','drive-metro','drive-map-canvas','drive-map'])
+html=read('src/ui/interface.html').split('<dialog id="drive-map"')[1]
+js='\n'.join(re.sub(r'^import .*?;','',read(k),flags=re.M).replace('export function','function').replace('export const','const') for k in ['src/rendering/texture-image.js', 'src/metro/drive-metro.js', 'src/ui/drive-map-canvas.js', 'src/ui/drive-map.js'])
 js=js.replace("new URL('./assets/hefei-sentinel.webp',import.meta.url).href","'data:image/webp;base64,"+encoded(Path('src/assets/hefei-sentinel.webp').read_bytes())+"'")
 page='''<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>明珠散步 · 地图选点交互预览</title>
-<style>*{box-sizing:border-box}body{margin:0;color:white;background:#15282a;font:14px/1.42 "Noto Sans CJK SC","Microsoft YaHei",sans-serif}[hidden]{display:none!important}button,input,select{padding:6px 8px}'''+read('src/interface.css').split('#drive-menu,#drive-open')[-1].split('#drive-menu .key-tip')[1].split('#drive-map{',1)[1].join(['#drive-map{',''])+'''
+<style>*{box-sizing:border-box}body{margin:0;color:white;background:#15282a;font:14px/1.42 "Noto Sans CJK SC","Microsoft YaHei",sans-serif}[hidden]{display:none!important}button,input,select{padding:6px 8px}'''+read('src/ui/interface.css').split('#drive-menu,#drive-open')[-1].split('#drive-menu .key-tip')[1].split('#drive-map{',1)[1].join(['#drive-map{',''])+'''
 #drive-map{width:100vw;max-width:none;border:none;height:100dvh;border-radius:0}#demo{position:absolute;z-index:10;top:12%;left:50%;transform:translateX(-50%);padding:12px 18px;background:#132c31;border:1px solid #ffffff42;border-radius:11px;min-width:260px;text-align:center}#drive-close{display:none}#drive-title:after{content:"预览";font-size:12px;color:#a3dbc5;margin-left:8px}
 </style><dialog id="drive-map"'''+html.replace('</dialog>','<div id="demo" hidden></div></dialog>')+'<script type="module">'+js+'''
 const bytes=Uint8Array.from(atob("'''+encoded(gzip.compress(json.dumps(payload,ensure_ascii=False,separators=(',',':')).encode(),4))+'''"),c=>c.charCodeAt(0));

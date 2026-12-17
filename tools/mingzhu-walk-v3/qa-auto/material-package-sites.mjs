@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {huiyuanAnhuiSite} from '../src/landmarks.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {huiyuanAnhuiSite} from '../src/landmarks/landmarks.js';
 const assetRoot=process.argv[2]??'release/assets';
 const raw=JSON.parse(read(assetRoot+'/district.json'));
 const district=expandMap(raw,read(assetRoot+'/'+raw.pathFile));

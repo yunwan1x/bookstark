@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {gardenBarriers} from '../src/road-clearance.js';
-import {autoTravel} from '../src/auto-travel.js';
+import {gardenBarriers} from '../src/roads/road-clearance.js';
+import {autoTravel} from '../src/vehicles/auto-travel.js';
 
 const walk=(x,z,heading=0)=>({x,z,heading,walkRadius:.26,halfWidth:.26,halfLength:.26});
 for(const angle of [0,.53,Math.PI/2])for(const kind of ['verge','median','trunk','rail','concrete']){

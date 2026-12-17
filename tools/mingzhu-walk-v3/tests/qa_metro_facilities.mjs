@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {metroAccess} from '../src/metro-facilities.js';
-import {metroOperatingStations} from '../src/drive-metro.js';
+import {metroAccess} from '../src/metro/metro-facilities.js';
+import {metroOperatingStations} from '../src/metro/drive-metro.js';
 const pw=process.env.MZ_PLAYWRIGHT?await import(process.env.MZ_PLAYWRIGHT):createRequire(import.meta.url)('playwright');
 const chromium=pw.chromium??pw.default.chromium;
-const text=(file)=>readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
+const text=(file)=>readFileSync(new URL('../src/'+(file.startsWith('interface.')?'ui/':'metro/')+file,import.meta.url),'utf8');
 
 const stations=metroOperatingStations();
 const lifts=new Set();

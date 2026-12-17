@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync} from 'node:fs';
-import {streetNavigation} from '../src/street-navigation.js';
-import {joinStreets} from '../src/infill.js';
-import {laneLoop} from '../src/swan-mobility.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
+import {joinStreets} from '../src/world/infill.js';
+import {laneLoop} from '../src/landmarks/swan/swan-mobility.js';
 const read=name=>JSON.parse(readFileSync(name));
 const original=read((process.env.GIS_DIR??'/tmp/mz3103')+'/district.json'),data=read('infill/ground.json'),tr=read('infill/transport.json');
 const roads=joinStreets(original.features.concat(data.roads),data.joins),details={...original.roadDetails,...data.details,...tr.access},bridges=new Set(Object.keys(tr.access));

@@ -2,7 +2,7 @@
 // samples from the centre of a car. Keep a centimetre for anchor rounding.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {city} from '../src/city-kit.js';
+import {city} from '../src/core/city-kit.js';
 const {graph,garden,stats}=JSON.parse(readFileSync(process.argv[2]||'src/assets/campus.json'));
 const tile=x=>Math.floor(x/24),cells=new Map(),ids=new Set(),totals={},mix=new Set();
 for(const [,,path] of graph){

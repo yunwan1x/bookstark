@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {westArcadeSite as site} from '../src/landmarks.js';
+import {westArcadeSite as site} from '../src/landmarks/landmarks.js';
 
 const rows=JSON.parse(readFileSync(new URL('../base/assets/site-map.json',import.meta.url)));
 const gate=rows.find(x=>x.source==='survey/mingzhu-west-gate');

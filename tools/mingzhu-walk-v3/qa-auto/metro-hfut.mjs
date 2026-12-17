@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {metroNetwork,metroEntries,metroOperatingPath,metroWalks,auditedStationFlow} from '../src/drive-metro.js';
-import {metroPath} from '../src/metro-guide.js';
+import {metroNetwork,metroEntries,metroOperatingPath,metroWalks,auditedStationFlow} from '../src/metro/drive-metro.js';
+import {metroPath} from '../src/metro/metro-guide.js';
 const {list}=JSON.parse(readFileSync(new URL('stations.json',import.meta.url)));
 const routes={},byKey=new Map();
 for(const {line,index,name,key,label,pose} of list){
@@ -46,7 +46,7 @@ console.log('HFUT: both campus gates via Fanhua, two C exits and a separate A ex
 if(process.argv.includes('--ui')){
  const {chromium}=createRequire(import.meta.url)('playwright');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
- const src=file=>readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
+ const src=file=>readFileSync(new URL('../src/'+(file.startsWith('interface.')?'ui/':'metro/')+file,import.meta.url),'utf8');
  try{
   for(const width of [1024,390]){
    const page=await browser.newPage({viewport:{width,height:810}});

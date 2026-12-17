@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { asphaltWeather, westFanhuaSurface, westFanhuaWear } from '../src/atmosphere.js';
+import { asphaltWeather, westFanhuaSurface, westFanhuaWear } from '../src/environment/atmosphere.js';
 const {x,z,radius,fade}=westFanhuaSurface;
 assert.equal(westFanhuaWear(x,z),1);
 assert.equal(westFanhuaWear(x+radius-fade/2,z),.5);

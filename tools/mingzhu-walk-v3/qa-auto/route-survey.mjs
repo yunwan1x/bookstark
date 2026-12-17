@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
-import {streetNavigation} from '../src/street-navigation.js';
-import {roamingTraffic} from '../src/roaming-traffic.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
+import {roamingTraffic} from '../src/traffic/roaming-traffic.js';
 const d=JSON.parse(readFileSync('/tmp/mz-roadnet.json'));
 const details={},width={},bridges=new Set(),outside=new Set(d.nodes.filter(n=>!n[2]).map(n=>n.slice(0,2).join(',')));
 const net=streetNavigation(d.segments.map(s=>{

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { surveyStream,createRenderScale,pixelRatio } from '../src/render-budget.js';
-import { roofProfile } from '../src/roof-profile.js';
-import { nextCue } from '../src/driver-cabin.js';
-import { WalkKeys } from '../src/touch.js';
+import { surveyStream,createRenderScale,pixelRatio } from '../src/core/render-budget.js';
+import { roofProfile } from '../src/buildings/roof-profile.js';
+import { nextCue } from '../src/vehicles/driver-cabin.js';
+import { WalkKeys } from '../src/ui/touch.js';
 import { chromium } from 'playwright';
 import path from 'node:path';
 

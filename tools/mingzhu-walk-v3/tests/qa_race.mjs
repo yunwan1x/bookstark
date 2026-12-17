@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {grade,raceCourses,raceTime} from '../src/city-race.js';
+import {grade,raceCourses,raceTime} from '../src/gameplay/city-race.js';
 
 export async function reviewRace({page,step,snap,touch,errors,cdp}){
   const state=()=>page.evaluate(()=>testWorld.race());

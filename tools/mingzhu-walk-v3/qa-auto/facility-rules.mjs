@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {outerFootprints} from '../src/flight-city.js';
-import {outerDoor} from '../src/outer-city.js';
-import {installDistricts,heldPlot} from '../src/district-mods.js';
-import {suiteInfo,buildingCapacity,prepareFacilities,floorProgram} from '../src/building-plan.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {outerFootprints} from '../src/world/flight-city.js';
+import {outerDoor} from '../src/world/outer-city.js';
+import {installDistricts,heldPlot} from '../src/world/district-mods.js';
+import {suiteInfo,buildingCapacity,prepareFacilities,floorProgram} from '../src/buildings/building-plan.js';
 import {checkRoom,trials,rooms,actions,uses,failures} from './furnished-room.mjs';
 const asset=file=>readFileSync('release/assets/'+file);
 const packed=JSON.parse(asset('district.json'));
@@ -61,7 +61,7 @@ assert.equal(failures.length,0);
 
 // Run both directions of every generated bridge. Render plans are evaluated
 // with the normal layout code so scene-only errors also fail this check.
-const {skyBridge}=await import('../src/facility-annex.js');
+const {skyBridge}=await import('../src/buildings/facility-annex.js');
 const {facilityFront}=await import('../release/venue-style.js');
 const points=new Map(list.map(r=>[r[0],r]));
 const links=new Set();

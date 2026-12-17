@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {buildingCapacity,corridorPlan,suitePlan,suiteInfo} from '../src/building-plan.js';
-import {furnishSuite} from '../src/room-furniture.js';
+import {buildingCapacity,corridorPlan,suitePlan,suiteInfo} from '../src/buildings/building-plan.js';
+import {furnishSuite} from '../src/buildings/room-furniture.js';
 const rows=JSON.parse(fs.readFileSync('release/assets/blocks.json')),keys=new Set(),tested=new Set();
 let homes=0,all=0,units=0,max=0,problems=[];
 const nothing=()=>{},k={face:nothing,box:nothing,ball:nothing,leaves:nothing,cyl:nothing,rod:nothing};

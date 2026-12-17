@@ -9,7 +9,7 @@ def pack_tv(release):
     html=read('index.html').split('<body>',1)[1].split('<script',1)[0]
     css=read('app.css').replace(':root',':host').replace('html, body',':host')
     css+='\n:host{display:block;touch-action:auto;user-select:auto;text-align:left;letter-spacing:normal} input,textarea{user-select:text}'
-    src=Path(__file__).parents[1]/'src'
+    src=Path(__file__).parents[1]/'src/ui'
     css+=(src/'living-controls.css').read_text()
     app=read('app.js')
     start=app.index("    $('btn-fullscreen').onclick =")

@@ -1,13 +1,13 @@
 // Run against the final map, never from the live render loop.
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {expandMap} from '../src/map-paths.js';
-import {outerFootprints} from '../src/flight-city.js';
-import {outerDoor} from '../src/outer-city.js';
-import {heldPlot,installDistricts,quarter,roll} from '../src/district-mods.js';
-import {assignFronts,encodeStore} from '../src/frontage-plan.js';
-import {sectors,useGroups,brandsByType,goods,retailRecipe} from '../src/tenants.js';
-import {prepareFacilities} from '../src/building-plan.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {outerFootprints} from '../src/world/flight-city.js';
+import {outerDoor} from '../src/world/outer-city.js';
+import {heldPlot,installDistricts,quarter,roll} from '../src/world/district-mods.js';
+import {assignFronts,encodeStore} from '../src/buildings/frontage-plan.js';
+import {sectors,useGroups,brandsByType,goods,retailRecipe} from '../src/commerce/tenants.js';
+import {prepareFacilities} from '../src/buildings/building-plan.js';
 
 const asset=f=>readFileSync('release/assets/'+f);
 const source=JSON.parse(asset('district.json'));

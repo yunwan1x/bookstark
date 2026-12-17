@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {readCareer,transact} from '../src/city-contracts.js';
-import {roadsideCooldown,roadsideSites} from '../src/roadside-sites.js';
+import {readCareer,transact} from '../src/gameplay/city-contracts.js';
+import {roadsideCooldown,roadsideSites} from '../src/roads/roadside-sites.js';
 
 function checkWallet(){
   const start=readCareer(JSON.stringify({cash:30,taxiRides:3,rides:1,marketStamps:65,job:{mode:'fare',index:1,step:'dropoff'}}));

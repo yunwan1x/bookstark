@@ -1,9 +1,9 @@
 // Node-only contract for the fictional Luogang T2 automatic walkways.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {walkway,walkwayAt,carryOnWalkway,xy,levels,fingers,insideHall} from '../src/terminal-plan.js';
-import {fitWalkway} from '../src/terminal-fitout.js';
-import {venueWalker} from '../src/venue-walk.js';
+import {walkway,walkwayAt,carryOnWalkway,xy,levels,fingers,insideHall} from '../src/airport/terminal-plan.js';
+import {fitWalkway} from '../src/airport/terminal-fitout.js';
+import {venueWalker} from '../src/landmarks/venues/venue-walk.js';
 
 const {start,end,width,speed}=walkway,mid=(start+end)/2,Y=levels[1];
 const sides=[-1,1],near=(a,b)=>assert(Math.abs(a-b)<1e-7,a+' != '+b);

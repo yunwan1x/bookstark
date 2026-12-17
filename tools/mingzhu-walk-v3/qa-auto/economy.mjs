@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readCareer,transact} from '../src/city-contracts.js';
+import {readCareer,transact} from '../src/gameplay/city-contracts.js';
 for(const cash of [0,12,1876])assert.equal(readCareer(JSON.stringify({cash})).cash,cash);
 let s=readCareer(null);
 assert.equal(s.cash,1000);

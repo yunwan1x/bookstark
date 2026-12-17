@@ -1,10 +1,10 @@
 // Validate catalogs against the actual packed doors and generated room plans.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {goods,families,shopUnit,plazaTenant} from '../src/tenants.js';
-import {buildingCapacity,corridorPlan,suitePlan} from '../src/building-plan.js';
-import {transact,readCareer} from '../src/city-contracts.js';
-import {installDistricts,zoneAt} from '../src/district-mods.js';
+import {goods,families,shopUnit,plazaTenant} from '../src/commerce/tenants.js';
+import {buildingCapacity,corridorPlan,suitePlan} from '../src/buildings/building-plan.js';
+import {transact,readCareer} from '../src/gameplay/city-contracts.js';
+import {installDistricts,zoneAt} from '../src/world/district-mods.js';
 const json=path=>JSON.parse(readFileSync(path)),data=json('infill/blocks.json');
 installDistricts(data);
 for(const [key,i] of data.tiles){

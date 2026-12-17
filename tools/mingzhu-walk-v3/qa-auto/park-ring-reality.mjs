@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {flowerClumps,nanyanFlowerBed} from '../src/nanyan-lake.js';
-import {nanyanShore,configureNanyanGround} from '../src/nanyan-terrain.js';
-import {eastPlazaPaving,pathLine} from '../src/feicui-lake.js';
-import {configureFeicuiGround,feicuiGround,feicuiShoreDistance} from '../src/feicui-terrain.js';
-import {insideRing} from '../src/qingyuan-terrain.js';
+import {flowerClumps,nanyanFlowerBed} from '../src/landmarks/parks/nanyan-lake.js';
+import {nanyanShore,configureNanyanGround} from '../src/landmarks/parks/nanyan-terrain.js';
+import {eastPlazaPaving,pathLine} from '../src/landmarks/parks/feicui-lake.js';
+import {configureFeicuiGround,feicuiGround,feicuiShoreDistance} from '../src/landmarks/parks/feicui-terrain.js';
+import {insideRing} from '../src/landmarks/parks/qingyuan-terrain.js';
 
 const park=JSON.parse(readFileSync(new URL('../src/assets/nanyan-map.json',import.meta.url)));
 configureNanyanGround(park);

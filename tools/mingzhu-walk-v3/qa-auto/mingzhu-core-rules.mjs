@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {WALKS,walkCheckpoint} from '../src/district.js';
-import {metroGroundExit} from '../src/metro-ride.js';
+import {WALKS,walkCheckpoint} from '../src/world/district.js';
+import {metroGroundExit} from '../src/metro/metro-ride.js';
 
 test('walking to B overrides only ordinary, non-lift, still-default D1 in Line 7 Mingzhu',()=>{
   const station={name:'明珠广场',line:7,exit:'metro',viaLift:false,aboard:false};

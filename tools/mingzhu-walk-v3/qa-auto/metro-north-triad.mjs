@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {auditMetroSurface} from './metro-surface-shared.mjs';
 import {metroReference,metroInfillPortals,metroInfillStops,metroInfillSurface,
- metroConcourseTransfer} from '../src/drive-metro.js';
+ metroConcourseTransfer} from '../src/metro/drive-metro.js';
 const stations={
  杏花村:[3634991777,117.2406379,31.8830233,1755.75,-11332.16,"rim-303057720-512",35],
  四泉桥:[3634991778,117.2513911,31.8886114,2771.3,-11953.86,"rim-378675073-1148",35],

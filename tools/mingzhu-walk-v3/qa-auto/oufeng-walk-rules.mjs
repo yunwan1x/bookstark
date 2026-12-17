@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {finishChapel} from '../src/chapel.js';
-import {WALKS,oufengApproach,fountainApproach,walkCheckpoint} from '../src/district.js';
-import {createJournal} from '../src/journal.js';
+import {finishChapel} from '../src/landmarks/chapel.js';
+import {WALKS,oufengApproach,fountainApproach,walkCheckpoint} from '../src/world/district.js';
+import {createJournal} from '../src/ui/journal.js';
 
 test('D1 to D tower follows the shared start and crosses the existing west arm of 北海路',()=>{
   const route=WALKS.find(r=>r.id==='d1-oufeng');

@@ -2,15 +2,15 @@
 // Geometry only: the interactive journey and dynamic obstacles need a game run.
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
-import {metroInfillPortals,metroInfillStops,metroReference} from '../src/drive-metro.js';
-import {expandMap} from '../src/map-paths.js';
-import {outerFootprints} from '../src/flight-city.js';
-import {areaAtlas} from '../src/area-atlas.js';
-import {roadLayout} from '../src/swan-streets.js';
-import {roadsideWidths} from '../src/city-kit.js';
-import {roadsidePlan} from '../src/road-gardens.js';
-import {streetSections} from '../src/street-sections.js';
-import {footprint,beyondWall,walkingBody,laneReservations} from '../src/road-clearance.js';
+import {metroInfillPortals,metroInfillStops,metroReference} from '../src/metro/drive-metro.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {outerFootprints} from '../src/world/flight-city.js';
+import {areaAtlas} from '../src/world/area-atlas.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
+import {roadsideWidths} from '../src/core/city-kit.js';
+import {roadsidePlan} from '../src/roads/road-gardens.js';
+import {streetSections} from '../src/roads/street-sections.js';
+import {footprint,beyondWall,walkingBody,laneReservations} from '../src/roads/road-clearance.js';
 
 // OpenStreetMap contributors, railway=station, NOT exit numbers. See stop_areas
 // 15038644, 15038645, 15038646, 12395456 and northbound relation 12385669.

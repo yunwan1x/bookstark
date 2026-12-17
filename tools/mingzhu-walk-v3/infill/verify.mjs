@@ -1,8 +1,8 @@
 // Run in the game directory. Check decoded, packed release assets rather than build inputs alone.
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-import {expandMap} from '../src/map-paths.js';
-import {installDistricts,heldPlot} from '../src/district-mods.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {installDistricts,heldPlot} from '../src/world/district-mods.js';
 import assert from 'node:assert/strict';
 const dir=process.env.GIS_DIR??'/tmp/mz3103';
 // The offline lane pass may fill these attributes only. Keep all geometry,

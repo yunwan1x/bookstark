@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {readCareer,stops,storageKey} from '../src/city-contracts.js';
-import {regionalFare} from '../src/regional-fares.js';
+import {readCareer,stops,storageKey} from '../src/gameplay/city-contracts.js';
+import {regionalFare} from '../src/transit/regional-fares.js';
 
 export async function reviewWestService({page,step,snap,touch,errors,chooseFrontage}){
   const bus=()=>page.evaluate(()=>testWorld.serviceState());

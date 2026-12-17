@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {roadLayout} from '../src/swan-streets.js';
-import {roadsidePlan} from '../src/road-gardens.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
+import {roadsidePlan} from '../src/roads/road-gardens.js';
 
 const row=(id,t,a,b,name='示例大道')=>['road',id,name,t,0,[a,b]];
 for(const gap of [.8,3.4,6]){

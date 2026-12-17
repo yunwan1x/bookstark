@@ -1,5 +1,5 @@
 import {readFileSync,writeFileSync} from 'node:fs';
-import {streetNavigation} from '../src/street-navigation.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
 const {origin:[x,z,key,mode],destinations,nodes,edges}=JSON.parse(readFileSync('/tmp/mz3103/reach.json'));
 console.log('start',x,z,key,mode,destinations.length);
 const rows=[],details={};

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {readCareer,transact} from '../src/city-contracts.js';
-import {streetGoods} from '../src/city-commerce.js';
-import {initialiseLife,sampleLife} from '../src/shop-life.js';
+import {readCareer,transact} from '../src/gameplay/city-contracts.js';
+import {streetGoods} from '../src/commerce/city-commerce.js';
+import {initialiseLife,sampleLife} from '../src/commerce/shop-life.js';
 
 function countersCloseInOrder(){
   const shop={theme:{category:'books'},width:4,portalWidth:1.8,doorWidth:1.45,

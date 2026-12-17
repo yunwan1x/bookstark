@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {roadProfile,dutyFor,propulsion,districtRole} from '../src/road-fleet.js';
-import {livery,markPaint,forms,titles,roofs,reserveCampaign,campaign} from '../src/fleet-art.js';
-import {citySimulation} from '../src/city-simulation.js';
-import {streetNavigation} from '../src/street-navigation.js';
+import {roadProfile,dutyFor,propulsion,districtRole} from '../src/vehicles/road-fleet.js';
+import {livery,markPaint,forms,titles,roofs,reserveCampaign,campaign} from '../src/vehicles/fleet-art.js';
+import {citySimulation} from '../src/core/city-simulation.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
 
 const styles=new Set(),marques=new Set(),kits=new Set();
 const paint={userData:{restSpace:[2.24,.82,.02]}};

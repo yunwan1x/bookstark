@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {autoTravel} from '../src/auto-travel.js';
-import {streetNavigation} from '../src/street-navigation.js';
+import {autoTravel} from '../src/vehicles/auto-travel.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
 
 const street=['road','a','测试路','residential',0,[[0,0],[0,50],[0,100]]];
 const alley=['road','b','步行街','footway',0,[[0,50],[52,50]]];

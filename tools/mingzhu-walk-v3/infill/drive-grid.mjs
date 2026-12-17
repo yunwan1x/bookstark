@@ -1,7 +1,7 @@
 import {readFileSync as read,writeFileSync} from 'node:fs';
-import {streetNavigation} from '../src/street-navigation.js';
-import {joinStreets} from '../src/infill.js';
-import {expandMap} from '../src/map-paths.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
+import {joinStreets} from '../src/world/infill.js';
+import {expandMap} from '../src/world/map-paths.js';
 // Rebuild the public graph with exactly the cuts and vehicle permissions used in game.
 const assets=process.argv[2]??'release/assets';
 const raw=JSON.parse(read(assets+'/district.json')),data=expandMap(raw,read(assets+'/'+raw.pathFile));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {signalClock,signalProgram,intendedTurn,trafficPeriod} from '../src/signal-plan.js';
-import {lightingProfile} from '../src/street-lighting.js';
-import {laneShift} from '../src/street-navigation.js';
+import {signalClock,signalProgram,intendedTurn,trafficPeriod} from '../src/traffic/signal-plan.js';
+import {lightingProfile} from '../src/rendering/street-lighting.js';
+import {laneShift} from '../src/roads/street-navigation.js';
 import {readFileSync} from 'node:fs';
 const data=JSON.parse(readFileSync('release/assets/district.json')).data.infill.controls;
 const count={arms:0,divided:0,changes:0,plans:0};

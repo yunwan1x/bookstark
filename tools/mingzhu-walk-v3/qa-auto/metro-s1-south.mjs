@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {auditMetroSurface} from './metro-surface-shared.mjs';
 import {metroReference,metroInfillPortals,metroInfillStops,metroInfillTimings,metroInfillSurface,
- metroConcourseTransfer,metroPortalOrder} from '../src/drive-metro.js';
+ metroConcourseTransfer,metroPortalOrder} from '../src/metro/drive-metro.js';
 const stations={
  国防科技大学:[3473112207,117.2257438,31.8428986,356.38,-6881.69,"fill-512471705-1628",45],
  西七里塘:[3634890892,117.2254075,31.8542739,321.94,-8142.47,"fill-522163109-1738",45],

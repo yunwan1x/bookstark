@@ -1,15 +1,15 @@
 // Enumerate addresses, not meshes. Include both units in a paired tower.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {outerFootprints} from '../src/flight-city.js';
-import {outerDoor} from '../src/outer-city.js';
-import {installDistricts,heldPlot} from '../src/district-mods.js';
-import {frontage} from '../src/estate-kit.js';
-import {suiteInfo,buildingCapacity,prepareFacilities} from '../src/building-plan.js';
-import {homeStyles} from '../src/decor-styles.js';
-import {roomStyle} from '../src/home-kit.js';
-import {choosePainting,catalog,imageURL} from '../src/museum-art.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {outerFootprints} from '../src/world/flight-city.js';
+import {outerDoor} from '../src/world/outer-city.js';
+import {installDistricts,heldPlot} from '../src/world/district-mods.js';
+import {frontage} from '../src/buildings/estate-kit.js';
+import {suiteInfo,buildingCapacity,prepareFacilities} from '../src/buildings/building-plan.js';
+import {homeStyles} from '../src/buildings/decor-styles.js';
+import {roomStyle} from '../src/buildings/home-kit.js';
+import {choosePainting,catalog,imageURL} from '../src/landmarks/venues/museum-art.js';
 
 const asset=file=>readFileSync('release/assets/'+file);
 const packed=JSON.parse(asset('district.json'));

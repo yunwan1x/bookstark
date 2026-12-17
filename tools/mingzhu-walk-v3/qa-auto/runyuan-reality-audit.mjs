@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {WALKS} from '../src/district.js';
-import {runyuanPlot} from '../src/runyuan-gardens.js';
+import {WALKS} from '../src/world/district.js';
+import {runyuanPlot} from '../src/landmarks/runyuan/runyuan-gardens.js';
 
 // The point is the reference centroid from the repository map, not a real entrance.
 // Counts describe existing map records to review, not present-day site verification.

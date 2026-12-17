@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {metroPassenger} from '../src/metro-ride.js';
-import {metroReference,metroOperatingStations,metroInfillStops,metroInfillSurface} from '../src/drive-metro.js';
-import {venueWalker} from '../src/venue-walk.js';
-import {lifts} from '../src/terminal-fitout.js';
-import {createTerminalTransfer} from '../src/terminal-transfer.js';
-import {startShuttle as start,shuttleStep as step,shuttleView as view,shuttleStops as route,createTerminalShuttle,shuttleLanding} from '../src/terminal-shuttle.js';
+import {metroPassenger} from '../src/metro/metro-ride.js';
+import {metroReference,metroOperatingStations,metroInfillStops,metroInfillSurface} from '../src/metro/drive-metro.js';
+import {venueWalker} from '../src/landmarks/venues/venue-walk.js';
+import {lifts} from '../src/airport/terminal-fitout.js';
+import {createTerminalTransfer} from '../src/airport/terminal-transfer.js';
+import {startShuttle as start,shuttleStep as step,shuttleView as view,shuttleStops as route,createTerminalShuttle,shuttleLanding} from '../src/airport/terminal-shuttle.js';
 
 test('T2 local shuttle: opening, closing, rolling and missed trips in both directions',()=>{
  function go(s,n){while(n-->0)s=step(Object.freeze(s),.25);return s;}

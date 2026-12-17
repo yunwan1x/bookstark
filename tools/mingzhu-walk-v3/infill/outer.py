@@ -68,7 +68,7 @@ for _,_,_,depth,units in read(root/'streetscape.json')['arcades']:
   obstacles.append(Point(x-math.sin(h)*(1.22+depth/2),z-math.cos(h)*(1.22+depth/2)).buffer(math.hypot(depth,w)/2,quad_segs=2))
 # Site geometries and the authored approach roads stay out of inferred connections.
 sites=read(root.parent/'base/assets/site-map.json')
-communities=json.loads((root.parent/'src/community-sites.js').read_text().split('=',1)[1].strip().rstrip(';').rstrip().removesuffix(']').rstrip().removesuffix(',')+']')
+communities=json.loads((root.parent/'src/world/community-sites.js').read_text().split('=',1)[1].strip().rstrip(';').rstrip().removesuffix(']').rstrip().removesuffix(',')+']')
 protected=[sh.geometry.shape(r['geometry']).buffer(6) for r in sites]+[sh.box(432,-309,820,-30)]
 for name,x,z,h,w,signal,loop in communities:
  protected.append((LineString([[x,z]]+loop).convex_hull if loop else Point(x,z)).buffer(32 if loop else 85))

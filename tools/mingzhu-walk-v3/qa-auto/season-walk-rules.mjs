@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {SEASON_WALKS,WALKS,walkCheckpoint} from '../src/district.js';
+import {SEASON_WALKS,WALKS,walkCheckpoint} from '../src/world/district.js';
 
 test('three seasonal routes use distinct IDs and a final photo',()=>{
  const all=[...WALKS,...SEASON_WALKS];

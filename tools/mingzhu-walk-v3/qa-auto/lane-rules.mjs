@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-import {expandMap} from '../src/map-paths.js';
-import {driveLanePath,lanePeriod,laneShift,streetNavigation,roadLanes,laneSplit,directionLanes} from '../src/street-navigation.js';
-import {citySimulation} from '../src/city-simulation.js';
-import {roadLayout} from '../src/swan-streets.js';
-import {laneDirections} from '../src/junction-surface.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {driveLanePath,lanePeriod,laneShift,streetNavigation,roadLanes,laneSplit,directionLanes} from '../src/roads/street-navigation.js';
+import {citySimulation} from '../src/core/city-simulation.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
+import {laneDirections} from '../src/roads/junction-surface.js';
 const ver=JSON.parse(readFileSync('release/tool.json')).version;
 const extract=(v,name)=>execFileSync('unzip',['-p','bookstark-mingzhu-walk-'+v+'.zip','assets/'+name],{maxBuffer:25000000});
 function map(v){

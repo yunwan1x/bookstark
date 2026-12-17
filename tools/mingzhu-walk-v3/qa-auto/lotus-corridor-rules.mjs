@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {d1Corner,pickLotusLanding} from '../src/landmarks.js';
-import {WALKS,walkCheckpoint,fountainApproach} from '../src/district.js';
+import {d1Corner,pickLotusLanding} from '../src/landmarks/landmarks.js';
+import {WALKS,walkCheckpoint,fountainApproach} from '../src/world/district.js';
 
 const arm={paint:1,width:10,inbound:5,roadName:'繁华大道',at:(u,v)=>[379+u,273+v]};
 const site={x:379,z:273,fixture:'lotusMetroSignals',arms:[arm]};

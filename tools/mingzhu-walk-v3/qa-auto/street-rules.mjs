@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {streetProfile} from '../src/city-kit.js';
-import {streetNavigation} from '../src/street-navigation.js';
-import {junctionExits} from '../src/junction-surface.js';
+import {streetProfile} from '../src/core/city-kit.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
+import {junctionExits} from '../src/roads/junction-surface.js';
 
 const pool=Array.from({length:200},(_,i)=>streetProfile({type:i%2?'primary':'secondary',name:'测试路'+i}));
 for(const [field,n] of Object.entries({tree:5,cycle:4,lamps:5,median:5,leaf:4})){

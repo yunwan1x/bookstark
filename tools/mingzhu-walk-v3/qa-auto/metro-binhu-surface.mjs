@@ -2,13 +2,13 @@
 // Checks the ground footprint, not the interactive ride or actual exit numbers.
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {outerFootprints} from '../src/flight-city.js';
-import {areaAtlas} from '../src/area-atlas.js';
-import {roadLayout} from '../src/swan-streets.js';
-import {roadsideWidths} from '../src/city-kit.js';
-import {footprint,beyondWall,walkingBody} from '../src/road-clearance.js';
-import {metroReference,metroInfillPortals,metroInfillStops,metroInfillTimings,metroInfillSurface} from '../src/drive-metro.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {outerFootprints} from '../src/world/flight-city.js';
+import {areaAtlas} from '../src/world/area-atlas.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
+import {roadsideWidths} from '../src/core/city-kit.js';
+import {footprint,beyondWall,walkingBody} from '../src/roads/road-clearance.js';
+import {metroReference,metroInfillPortals,metroInfillStops,metroInfillTimings,metroInfillSurface} from '../src/metro/drive-metro.js';
 
 // OpenStreetMap contributors, railway=station, station=subway. lon,lat and
 // UTM 50N projected to the origin in flight-city.js, not a geocoded business.

@@ -2,8 +2,8 @@
 // Static geometry + instantiated shop colliders. No browser or gameplay claims.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {roadLayout} from '../src/swan-streets.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
 import {auditPortalShops,runtimeShopColliders} from './metro-portal-runtime-shops.mjs';
 const src=JSON.parse(readFileSync('src/assets/swan-map.json'));
 const raw=JSON.parse(readFileSync('release/assets/district.json'));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {metroCoverage,metroNetwork,metroReference,metroOperatingStations,metroOperatingPath,metroTerminals,auditedStationFlow} from '../src/drive-metro.js';
-import {metroPath} from '../src/metro-guide.js';
-import {platformTravelSign} from '../src/station-wayfinding.js';
+import {metroCoverage,metroNetwork,metroReference,metroOperatingStations,metroOperatingPath,metroTerminals,auditedStationFlow} from '../src/metro/drive-metro.js';
+import {metroPath} from '../src/metro/metro-guide.js';
+import {platformTravelSign} from '../src/metro/station-wayfinding.js';
 
 const names=['翡翠公园','繁华大道','徽园','明珠广场','天都路','南艳湖北','一六八中学','合肥大学','南艳湖南'];
 const route=(names,terminal)=>({stops:names.map(name=>({name})),terminal});

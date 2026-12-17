@@ -32,7 +32,7 @@ try{
       fallback:new Set(fallback.filter(n=>n!=null)).size,changed:full.filter((n,k)=>n!==fallback[k]).length});
   }
   return [campaigns.length,sizes,c.toDataURL('image/webp',.93).split(',')[1]];
- },['src/fleet-studio.js','src/assets/fleet-brands.webp'].map(x=>readFileSync(x).toString('base64')));
+ },['src/vehicles/fleet-studio.js','src/assets/fleet-brands.webp'].map(x=>readFileSync(x).toString('base64')));
  for(const probe of report[1]){
    assert.equal(probe.full,48);assert.equal(probe.fallback,40);assert.equal(probe.changed,8);
  }

@@ -17,7 +17,7 @@
 
 ### 1　以跑道为基准布置机场
 
-保留旧航站楼、机库与园区。按玩家设定在老机场西侧增设虚构 T2。多机位运行组织参考[虹桥机场](https://www.shairport.com/xwg/info_itemid_19118.html)，中庭、屋面与指廊参考[大兴机场介绍](https://zdzqgw.beijing.gov.cn/zqfw/bjdxgjjc/bjdxgjjcjs/202410/t20241012_3917907.html)与[航站楼结构](https://m.thepaper.cn/newsDetail_forward_4529792)。层高、指廊朝向、登机桥和步行边界共用 `src/terminal-plan.js` 的局部坐标。`terminal-shell.js`、`terminal-fitout.js` 和 `terminal-two.js` 分别生成外壳、室内和乘机流程。
+保留旧航站楼、机库与园区。按玩家设定在老机场西侧增设虚构 T2。多机位运行组织参考[虹桥机场](https://www.shairport.com/xwg/info_itemid_19118.html)，中庭、屋面与指廊参考[大兴机场介绍](https://zdzqgw.beijing.gov.cn/zqfw/bjdxgjjc/bjdxgjjcjs/202410/t20241012_3917907.html)与[航站楼结构](https://m.thepaper.cn/newsDetail_forward_4529792)。层高、指廊朝向、登机桥和步行边界共用 `src/airport/terminal-plan.js` 的局部坐标。`terminal-shell.js`、`terminal-fitout.js` 和 `terminal-two.js` 分别生成外壳、室内和乘机流程。
 
 3.138.36 起，旧航站楼以城市建设馆和航空科普馆为导览主题。历史展图只画原跑道，不含游戏延长段。按[中国旅游报对园区运营方的采访](https://www.ctnews.com.cn/chanye/m/content/2026-03/26/content_185397.html)和[园博园城市更新案例](https://www.cacp.org.cn/zhcfg/14341.jhtml)，旧楼保留了「合肥」字样，老跑道沿线有健身步道，原停机坪改成生态草坪。展板、室内动线和标牌为游戏设计；旧楼里的模拟乘机和西侧虚构 T2 都不是现实公园的服务。
 

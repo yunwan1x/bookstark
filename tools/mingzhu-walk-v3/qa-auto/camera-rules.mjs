@@ -1,5 +1,5 @@
 import {strict as assert} from 'node:assert';
-import {installInfill,wallLimit} from '../src/infill.js';
+import {installInfill,wallLimit} from '../src/world/infill.js';
 
 const square=(x,z,w,d)=>[[x,z],[x+w,z],[x+w,z+d],[x,z+d],[x,z]];
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-6,actual+' vs '+expected);

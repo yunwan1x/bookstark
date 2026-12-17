@@ -1,12 +1,12 @@
 // Reusable offline entrance approach and body-clearance acceptance.
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {outerFootprints} from '../src/flight-city.js';
-import {areaAtlas} from '../src/area-atlas.js';
-import {roadLayout} from '../src/swan-streets.js';
-import {roadsideWidths} from '../src/city-kit.js';
-import {footprint,beyondWall,walkingBody} from '../src/road-clearance.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {outerFootprints} from '../src/world/flight-city.js';
+import {areaAtlas} from '../src/world/area-atlas.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
+import {roadsideWidths} from '../src/core/city-kit.js';
+import {footprint,beyondWall,walkingBody} from '../src/roads/road-clearance.js';
 
 export async function auditMetroSurface(entries,stations,additional=()=>{}){
 const asset=name=>read(new URL('../release/assets/'+name,import.meta.url));

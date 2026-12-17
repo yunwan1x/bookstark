@@ -1,12 +1,12 @@
 // Stand-alone rule tests. No renderer or external API is used here.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {lod,citySimulation,randomStream} from '../src/city-simulation.js';
-import {streetNavigation} from '../src/street-navigation.js';
-import {roamingTraffic} from '../src/roaming-traffic.js';
-import {routine,behaviorAt,transitStop,boardingAt} from '../src/behavior-mods.js';
-import {walkRoute,followLeg,parkingOptions} from '../src/trip-legs.js';
-import {followSpeed} from '../src/traffic-flow.js';
+import {lod,citySimulation,randomStream} from '../src/core/city-simulation.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
+import {roamingTraffic} from '../src/traffic/roaming-traffic.js';
+import {routine,behaviorAt,transitStop,boardingAt} from '../src/characters/behavior-mods.js';
+import {walkRoute,followLeg,parkingOptions} from '../src/transit/trip-legs.js';
+import {followSpeed} from '../src/traffic/traffic-flow.js';
 const land=JSON.parse(readFileSync(new URL('../infill/blocks.json',import.meta.url)));
 land.context=JSON.parse(readFileSync(new URL('../infill/street-context.json',import.meta.url)));
 const row=(id,pts)=>['road',id,id,'secondary',0,pts];
@@ -100,7 +100,7 @@ assert.equal(bays.length,2);assert.ok(bays.every(p=>p.bay.x>0));
 console.log('PASS',land.tiles.length,'tiles, demand, directional queues, clearance, route index, lane changes, rain, stages, actions, stops, parking and indoor walking.');
 
 // Both near-term waypoints are blocked. The first door is unavailable too.
-const {autoTravel}=await import('../src/auto-travel.js');
+const {autoTravel}=await import('../src/vehicles/auto-travel.js');
 let arrived=false;
 const canStep=(a,b,reach=Infinity)=>{
  const len=Math.hypot(b.x-a.x,b.z-a.z);
@@ -173,8 +173,8 @@ console.log('PASS short final approach waits out a queue and resumes.');
 }
 
 {
- const {gardenBarriers}=await import('../src/road-clearance.js');
- const {crossingMargin}=await import('../src/traffic-flow.js');
+ const {gardenBarriers}=await import('../src/roads/road-clearance.js');
+ const {crossingMargin}=await import('../src/traffic/traffic-flow.js');
  const edge=gardenBarriers();
  edge.add({x:0,z:0,heading:0,width:.5,length:8});
  const p={x:.53,z:0,heading:0,halfLength:.26,halfWidth:.26,walkRadius:.26};

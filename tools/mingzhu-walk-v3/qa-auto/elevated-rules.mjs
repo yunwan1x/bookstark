@@ -1,7 +1,7 @@
 // No GPU required. Test graph semantics separately from the game photographs.
 import assert from 'node:assert/strict';
-import {streetNavigation} from '../src/street-navigation.js';
-import {elevatedPlan,roadLimits} from '../src/elevated-guide.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
+import {elevatedPlan,roadLimits} from '../src/roads/elevated-guide.js';
 function plan({sign=1,reverse=false,cut=false,roof=false,length=1300,closed=false}={}){
  const deck=(id,name,type,points)=>[id,name,type,type==='trunk'?11:6,1,points];
  const main=[[0,length,7],[0,0,7],[0,-400,7]];
@@ -35,7 +35,7 @@ assert.deepEqual(roadLimits({maxspeed:'unknown',maxheight:'none'}),[]);
 console.log('Directional, reverse, detached, stacked, constrained, deterministic and restriction checks passed');
 
 import {readFileSync} from 'node:fs';
-import {guideProfile,plazaPhysics,plazaTrack,toWorld} from '../src/expressway-kit.js';
+import {guideProfile,plazaPhysics,plazaTrack,toWorld} from '../src/roads/expressway-kit.js';
 const region=JSON.parse(readFileSync('infill/guide-data.json'));
 assert.equal(guideProfile('motorway',{},region.samples).lanes,4);
 assert.equal(guideProfile('trunk',{},region.samples).speed,80);

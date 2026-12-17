@@ -11,7 +11,7 @@ root=Path(__file__).resolve().parents[1]
 read=lambda p:json.loads(Path(p).read_text())
 
 def landmarks(district):
-    community=json.loads((root/'src/community-sites.js').read_text().split('=',1)[1].strip().rstrip(';').rstrip().removesuffix(']').rstrip().removesuffix(',')+']')
+    community=json.loads((root/'src/world/community-sites.js').read_text().split('=',1)[1].strip().rstrip(';').rstrip().removesuffix(']').rstrip().removesuffix(',')+']')
     for _,x,z,_,_,_,loop in community:
         yield (LineString([[x,z]]+loop).convex_hull if loop else Point(x,z)).buffer(32 if loop else 85)
     yield box(432,-309,820,-30)

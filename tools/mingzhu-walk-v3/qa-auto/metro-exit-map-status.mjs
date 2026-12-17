@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-const source=fs.readFileSync(new URL('../src/integration.js',import.meta.url),'utf8');
+const source=fs.readFileSync(new URL('../src/core/integration.js',import.meta.url),'utf8');
 const builder=fs.readFileSync(new URL('../build_v3.py',import.meta.url),'utf8');
 const cleanup=source.match(/function __mzStopLift\(\)\{.*?\n\}/s)?.[0];
 const completion=source.match(/function __mzFinishLift\(\)\{.*?\n\}/s)?.[0];

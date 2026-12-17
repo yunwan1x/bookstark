@@ -1,7 +1,7 @@
 // Verify the actual WebDAV edition as an opaque game frame. Cross-check
 // every byte against the local masters without sending a cookie or referer.
 import {chromium} from 'playwright';
-import {catalog,imageURL} from '../src/museum-art.js';
+import {catalog,imageURL} from '../src/landmarks/venues/museum-art.js';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const expected=new Map(JSON.parse(readFileSync('../mingzhu-interiors-31360/collection.json')).map(item=>[item.id,item]));

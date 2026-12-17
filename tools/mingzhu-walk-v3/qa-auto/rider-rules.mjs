@@ -1,10 +1,10 @@
 // Node-only checks for deterministic choice, constraints and district weighting.
 import assert from 'node:assert/strict';
-import {cycles,cycleShift,rideProfile,residentRide,baySpec} from '../src/mobility-kit.js';
-import {seedOf} from '../src/city-simulation.js';
-import {connectionBays} from '../src/connection-bays.js';
-import {lowSpeed,nearbyRides,fitRide,rideDemand,shopCounts} from '../src/rider-districts.js';
-import {cycleBays} from '../src/cycle-bays.js';
+import {cycles,cycleShift,rideProfile,residentRide,baySpec} from '../src/vehicles/mobility-kit.js';
+import {seedOf} from '../src/core/city-simulation.js';
+import {connectionBays} from '../src/traffic/connection-bays.js';
+import {lowSpeed,nearbyRides,fitRide,rideDemand,shopCounts} from '../src/vehicles/rider-districts.js';
+import {cycleBays} from '../src/vehicles/cycle-bays.js';
 const frames=cycles.filter(s=>s.civil);
 assert.equal(frames.length,200);
 assert.equal(new Set(frames.map(s=>s.shape)).size,40);

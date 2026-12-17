@@ -4,10 +4,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {metroInfillPortals,metroInfillSurface} from '../src/drive-metro.js';
-import {expandMap} from '../src/map-paths.js';
-import {installInfill} from '../src/infill.js';
-import {walkingBody} from '../src/road-clearance.js';
+import {metroInfillPortals,metroInfillSurface} from '../src/metro/drive-metro.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {installInfill} from '../src/world/infill.js';
+import {walkingBody} from '../src/roads/road-clearance.js';
 
 function loadInfill(){
  const asset=file=>readFileSync(new URL('../release/assets/'+file,import.meta.url));

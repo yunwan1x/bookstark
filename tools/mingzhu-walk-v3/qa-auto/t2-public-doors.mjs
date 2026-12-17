@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {airportPlan} from '../src/airport-plan.js';
-import {front,doors,levels,checkHall,onCheckHall,atriumLevels,terminalFloors,curbs,curbDoors,insideDoorAt,outsideDoorAt,insideHall} from '../src/terminal-plan.js';
-import {upperEdge} from '../src/terminal-shell.js';
-import {lifts,liftsAt} from '../src/terminal-fitout.js';
-import {venueWalker} from '../src/venue-walk.js';
+import {airportPlan} from '../src/airport/airport-plan.js';
+import {front,doors,levels,checkHall,onCheckHall,atriumLevels,terminalFloors,curbs,curbDoors,insideDoorAt,outsideDoorAt,insideHall} from '../src/airport/terminal-plan.js';
+import {upperEdge} from '../src/airport/terminal-shell.js';
+import {lifts,liftsAt} from '../src/airport/terminal-fitout.js';
+import {venueWalker} from '../src/landmarks/venues/venue-walk.js';
 const {runway}=JSON.parse(readFileSync(new URL('../src/assets/luogang-map.json',import.meta.url)));
 const plan=airportPlan(runway),rows=curbDoors(plan);
 const hasWall=(x,z,y)=>insideHall(x,z,1.07)&&(y!==levels[2]||Math.hypot(x,z)<=upperEdge(Math.atan2(x,z))-.52)?y:null;

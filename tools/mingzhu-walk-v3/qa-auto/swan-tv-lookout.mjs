@@ -2,10 +2,10 @@
 // shoreline and static geometry; live walking also needs trees and station props.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {tvLookout} from '../src/swan-lake.js';
-import {expandMap} from '../src/map-paths.js';
-import {roadLayout} from '../src/swan-streets.js';
-import {walkingBody} from '../src/road-clearance.js';
+import {tvLookout} from '../src/landmarks/swan/swan-lake.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
+import {walkingBody} from '../src/roads/road-clearance.js';
 import {runtimeShopColliders} from './metro-portal-runtime-shops.mjs';
 
 const asset=name=>readFileSync('release/assets/'+name);

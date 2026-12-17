@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {huiyuanAnhuiSite as site} from '../src/landmarks.js';
+import {huiyuanAnhuiSite as site} from '../src/landmarks/landmarks.js';
 
 const json=path=>JSON.parse(readFileSync(new URL(path,import.meta.url)));
 const outline=json('../base/assets/site-map.json')

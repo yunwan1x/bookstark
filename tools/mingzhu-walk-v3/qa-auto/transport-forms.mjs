@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {railProfile,boatProfile,waterService,noses} from '../src/transport-profiles.js';
-import {southTrack,railRidePhase} from '../src/south-rail.js';
-import {profileAt} from '../src/vehicle-shell.js';
+import {railProfile,boatProfile,waterService,noses} from '../src/world/transport-profiles.js';
+import {southTrack,railRidePhase} from '../src/landmarks/south/south-rail.js';
+import {profileAt} from '../src/vehicles/vehicle-shell.js';
 
 const data=JSON.parse(readFileSync(new URL('../infill/regional.json',import.meta.url)));
 // A 5–6 m gap between two through tracks cannot take a passenger island.

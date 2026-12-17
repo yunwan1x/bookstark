@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {busDocked,busShifts,smoothRunBonus} from '../src/bus-driver.js';
-import {readCareer,storageKey,transact} from '../src/city-contracts.js';
+import {busDocked,busShifts,smoothRunBonus} from '../src/transit/bus-driver.js';
+import {readCareer,storageKey,transact} from '../src/gameplay/city-contracts.js';
 
 function unitChecks(){
   const old=readCareer('{"cash":9,"rides":5,"wear":12}');

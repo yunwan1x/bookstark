@@ -1,7 +1,7 @@
 // Headless layout regression. Capture the actual batches, without WebGL or
 // downloading art. The full passenger journey lives in tests/qa_metro_detail.mjs.
 import assert from 'node:assert/strict';
-import {metroDisplay,metroSeat} from '../src/metro-ride.js';
+import {metroDisplay,metroSeat} from '../src/metro/metro-ride.js';
 const labels=[];
 globalThis.document={createElement:()=>({getContext:()=>({
   fillRect(){},strokeRect(){},fillText(label){labels.push(label);},

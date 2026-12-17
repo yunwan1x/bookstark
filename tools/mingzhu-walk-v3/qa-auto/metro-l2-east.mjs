@@ -4,15 +4,15 @@
 // https://amap.com/ssr/subway/hefei-3401 (operating station order)
 import assert from 'node:assert/strict';
 import {auditMetroSurface} from './metro-surface-shared.mjs';
-import {botanicMetroStops} from '../src/botanic-transit.js';
+import {botanicMetroStops} from '../src/landmarks/parks/botanic-transit.js';
 import {metroReference,metroInfillPortals,metroInfillStops,metroInfillSurface,
- metroInfillTimings,metroConcourseTransfer} from '../src/drive-metro.js';
-import {streetSections} from '../src/street-sections.js';
-import {roadsidePlan} from '../src/road-gardens.js';
-import {laneReservations,walkingBody} from '../src/road-clearance.js';
+ metroInfillTimings,metroConcourseTransfer} from '../src/metro/drive-metro.js';
+import {streetSections} from '../src/roads/street-sections.js';
+import {roadsidePlan} from '../src/roads/road-gardens.js';
+import {laneReservations,walkingBody} from '../src/roads/road-clearance.js';
 import {readFileSync} from 'node:fs';
-import {installInfill} from '../src/infill.js';
-import {expandMap} from '../src/map-paths.js';
+import {installInfill} from '../src/world/infill.js';
+import {expandMap} from '../src/world/map-paths.js';
 
 // WGS84 longitude, latitude; local UTM 50N x,z; approach road id; max offset.
 const stations={

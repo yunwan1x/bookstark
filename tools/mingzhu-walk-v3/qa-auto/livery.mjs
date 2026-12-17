@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {campaign,campaigns,atlasCols,atlasRows,livery,markPaint} from '../src/fleet-art.js';
+import {campaign,campaigns,atlasCols,atlasRows,livery,markPaint} from '../src/vehicles/fleet-art.js';
 const seen=new Set(),brands=new Set(),kit={};
 for(let i=0;i<52000;i++){
  const plate='皖A·测试'+i,style=livery(plate);

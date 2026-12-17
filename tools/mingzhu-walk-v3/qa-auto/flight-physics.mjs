@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {airportFlight,flightRunway,extendedRunway} from '../src/airport-flight.js';
-import {expandMap} from '../src/map-paths.js';
+import {airportFlight,flightRunway,extendedRunway} from '../src/airport/airport-flight.js';
+import {expandMap} from '../src/world/map-paths.js';
 import {readFileSync as read} from 'node:fs';
 const data=expandMap(JSON.parse(read('release/assets/district.json')),read('release/assets/district-paths.bin'));
 const runway=flightRunway(extendedRunway(data.luogangMap.runway));

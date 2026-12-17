@@ -1,16 +1,16 @@
 // Run against the same two map layers used for baking shop codes.
 import {readFileSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {expandMap} from '../src/map-paths.js';
-import {outerFootprints} from '../src/flight-city.js';
-import {outerDoor} from '../src/outer-city.js';
-import {heldPlot,installDistricts,precinct,streetStyles,parkingRow} from '../src/district-mods.js';
-import {assignFronts} from '../src/frontage-plan.js';
-import {prepareFacilities} from '../src/building-plan.js';
-import {gardenMix} from '../src/regional-park.js';
-import {canopy,fixture} from '../src/street-detail-art.js';
-import {frontage} from '../src/estate-kit.js';
-import {sizes} from '../src/street-detail-plan.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {outerFootprints} from '../src/world/flight-city.js';
+import {outerDoor} from '../src/world/outer-city.js';
+import {heldPlot,installDistricts,precinct,streetStyles,parkingRow} from '../src/world/district-mods.js';
+import {assignFronts} from '../src/buildings/frontage-plan.js';
+import {prepareFacilities} from '../src/buildings/building-plan.js';
+import {gardenMix} from '../src/world/regional-park.js';
+import {canopy,fixture} from '../src/roads/street-detail-art.js';
+import {frontage} from '../src/buildings/estate-kit.js';
+import {sizes} from '../src/roads/street-detail-plan.js';
 const asset=n=>readFileSync('release/assets/'+n);
 const source=JSON.parse(asset('district.json'));
 const {districts,outer,regional}=expandMap(source,asset(source.pathFile)).infill;

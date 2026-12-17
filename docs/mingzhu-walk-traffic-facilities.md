@@ -15,7 +15,7 @@
 
 [游戏包实测记录](../../artifacts/mingzhu-roads-31270/live-desktop.json)中，通用系统有 123 个路口、454 个进口，其中 414 个使用新车道数据，40 个沿用原有几何。繁华大道与莲花路、金寨南路与芙蓉路、莲花路与丹霞路等还有专项实现，不能把 123 当作全图所有有灯路口的总数，也不能直接把各模块的记录相加。
 
-复查位置均相对游戏目录。灯位见 `src/street-lighting.js`、`src/bridge-weather.js`、`src/city-kit.js`。标志见 `src/road-furniture.js`、`src/junction-surface.js`、`src/elevated-guide.js`。补图见 `infill/compile.py`、`infill/blocks.py`、`infill/outer_furniture.py`。控制和过街见 `src/junction-signals.js`、`src/intersection-life.js`，另查专项场景和 `src/integration.js`。
+复查位置均相对游戏目录。灯位见 `src/rendering/street-lighting.js`、`src/environment/bridge-weather.js`、`src/core/city-kit.js`。标志见 `src/roads/road-furniture.js`、`src/roads/junction-surface.js`、`src/roads/elevated-guide.js`。补图见 `infill/compile.py`、`infill/blocks.py`、`infill/outer_furniture.py`。控制和过街见 `src/roads/junction-signals.js`、`src/traffic/intersection-life.js`，另查专项场景和 `src/core/integration.js`。
 
 ## 二、合肥参考如何转化为游戏参数
 

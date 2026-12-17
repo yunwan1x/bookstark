@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {footprint,wallDepth,beyondWall,roomClear,shapeReach,motionSteps,boxDepth,walkingBody,cycleBody,defaultCarBody as car} from '../src/road-clearance.js';
+import {footprint,wallDepth,beyondWall,roomClear,shapeReach,motionSteps,boxDepth,walkingBody,cycleBody,defaultCarBody as car} from '../src/roads/road-clearance.js';
 const flat=[[-12,0],[12,0],[12,10],[-12,10],[-12,0]];
 const bus={halfWidth:1.19,halfLength:4.35};
 for(const b of [car,cycleBody,bus,walkingBody]){

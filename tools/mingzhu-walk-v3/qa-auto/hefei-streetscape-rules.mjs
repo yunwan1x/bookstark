@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {roadLayout} from '../src/swan-streets.js';
-import {installDistricts} from '../src/district-mods.js';
-import {fitForecourt,forecourtSolids,hefeiProp,onForecourt,sizes} from '../src/street-detail-plan.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
+import {installDistricts} from '../src/world/district-mods.js';
+import {fitForecourt,forecourtSolids,hefeiProp,onForecourt,sizes} from '../src/roads/street-detail-plan.js';
 
 function world(extra={}){
  installDistricts({tile:160,tiles:[],palette:[],context:{step:10,origin:[-1000,-1000],n:300,holds:{}}});

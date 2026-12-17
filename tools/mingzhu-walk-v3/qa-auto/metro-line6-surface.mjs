@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {auditMetroSurface} from './metro-surface-shared.mjs';
 import {metroReference,metroInfillPortals,metroInfillStops,metroInfillTimings,
- metroInfillSurface,metroConcourseTransfer} from '../src/drive-metro.js';
+ metroInfillSurface,metroConcourseTransfer} from '../src/metro/drive-metro.js';
 
 // © OpenStreetMap contributors (ODbL). railway=station, station=subway;
 // node, WGS84 lon/lat, x/z from UTM 50N (flight-city.js origin), road ID.

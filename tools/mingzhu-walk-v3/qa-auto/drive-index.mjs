@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {streetNavigation} from '../src/street-navigation.js';
-import {autoTravel} from '../src/auto-travel.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
+import {autoTravel} from '../src/vehicles/auto-travel.js';
 const {origin:[x,z],destinations,nodes,edges}=JSON.parse(readFileSync('/tmp/mz3103/reach.json'));
 const rows=[],details={};
 for(const [a,b,name,id,type,f,r,inside] of edges){

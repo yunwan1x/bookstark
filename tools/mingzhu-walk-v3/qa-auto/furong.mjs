@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {roamingTraffic} from '../src/roaming-traffic.js';
-import {streetNavigation} from '../src/street-navigation.js';
+import {roamingTraffic} from '../src/traffic/roaming-traffic.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
 
 // A short arterial with two legal branches. A side spur has no way out.
 const data=[

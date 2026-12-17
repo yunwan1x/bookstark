@@ -1,12 +1,12 @@
 // Deterministic lane geometry. Exercise both the route preview and the movement
 // gate: a route cannot pass just by ignoring the collider during its search.
 import assert from 'node:assert/strict';
-import {chassis,driveTerrain,surfaces} from '../src/drive-surface.js';
-import {autoTravel,recoveryStage} from '../src/auto-travel.js';
-import {streetNavigation} from '../src/street-navigation.js';
-import {gardenBarriers} from '../src/road-clearance.js';
-import {roadLayout} from '../src/swan-streets.js';
-import {yieldCycle,followSpeed} from '../src/traffic-flow.js';
+import {chassis,driveTerrain,surfaces} from '../src/roads/drive-surface.js';
+import {autoTravel,recoveryStage} from '../src/vehicles/auto-travel.js';
+import {streetNavigation} from '../src/roads/street-navigation.js';
+import {gardenBarriers} from '../src/roads/road-clearance.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
+import {yieldCycle,followSpeed} from '../src/traffic/traffic-flow.js';
 const road=['road','street','test','secondary',0,[[0,0],[0,42],[0,70],[0,120]]];
 const yard=['road','yard-8','小区','service',0,[[14,5],[14,24]]];
 const terrain=driveTerrain(roadLayout([road],{},()=>5),{surface:x=>x===6?'cycle':x===9?'walk':null},[],[yard],{at:x=>x>24?6:0});

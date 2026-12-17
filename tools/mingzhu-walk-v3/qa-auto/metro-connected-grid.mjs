@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {auditMetroSurface} from './metro-surface-shared.mjs';
 import {metroReference,metroInfillPortals,metroInfillStops,metroInfillSurface,
- metroConcourseTransfer} from '../src/drive-metro.js';
+ metroConcourseTransfer} from '../src/metro/drive-metro.js';
 const stations={
  陆军兵种大学:[9938215097,117.2407171,31.8326929,1775.61,-5753.54,'fill-290342563-470'],
  // The closer south-side approach passes static geometry but lands on a

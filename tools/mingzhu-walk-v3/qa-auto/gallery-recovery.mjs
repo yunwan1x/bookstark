@@ -11,7 +11,7 @@ try{
  await page.route(site+'**',r=>{
   const path=r.request().url().slice(site.length);
   if(!path)return r.fulfill({contentType:'text/html',body:'<!doctype html><body></body>'});
-  if(!['museum-art.js','museum-catalog.js','city-kit.js','district-mods.js','community-sites.js'].includes(path))return r.fulfill({status:404});
+  if(!['landmarks/venues/museum-art.js','landmarks/venues/museum-catalog.js','core/city-kit.js','world/district-mods.js','world/community-sites.js'].includes(path))return r.fulfill({status:404});
   return r.fulfill({contentType:'text/javascript',body:readFileSync('src/'+path)});
  });
  let mode,requests=0;
@@ -30,7 +30,7 @@ try{
  });
  await page.goto(site);
  await page.evaluate(async()=>{
-  const {roomGallery}=await import('/museum-art.js');
+  const {roomGallery}=await import('/landmarks/venues/museum-art.js');
   const sleep=n=>new Promise(resolve=>setTimeout(resolve,n));
   const nativeFetch=window.fetch;
   window.exercise=async mode=>{

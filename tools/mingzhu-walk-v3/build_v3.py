@@ -13,6 +13,7 @@ import subprocess
 import zipfile
 
 from PIL import Image
+from scripts.sources import read_source, stage_modules
 from scripts.build_pool_map import fit_junctions
 from scripts.build_zoo_map import fit_zoo_roads
 from scripts.build_dashu_map import join_changjiang_carriageways
@@ -83,7 +84,7 @@ def install_view_controls(game):
          "orbit(e,t,center){O+=e*.005,k=center?0:It.clamp(k-t*.003,-1.48353,1.48353)}"),
     ]:
         game = replace_once(game, before, after)
-    game = replace_span(game, "W9.onpointerdown=", "var vxt=0", (SOURCE/"view-controls.js").read_text())
+    game = replace_span(game, "W9.onpointerdown=", "var vxt=0", read_source("view-controls.js"))
     game = replace_once(game, "__mzPtr=null,", "")
     game = replace_once(game, "__mzCamPitch=pitch,l9=0", "__mzCamPitch=Q=pitch,l9=0")
     game = replace_span(game, "  if(!e.repeat&&e.code===`KeyR`", "}),addEventListener(`keyup`", "")
@@ -977,7 +978,7 @@ function qc(e){
                         "uniforms:{dusk:{value:0},nightSky:{value:0},rainSky:{value:0},ibl:{value:0},clouds:{value:n},sunDirection:{value:e}}")
     sky_start = game.index("fragmentShader:`", game.index("function ett(")) + len("fragmentShader:`")
     sky_end = game.index("`", sky_start)
-    game = game[:sky_start] + (SOURCE / "sky.glsl").read_text() + game[sky_end:]
+    game = game[:sky_start] + read_source("sky.glsl") + game[sky_end:]
     game = replace_once(game, 'gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);\n   }`,fragmentShader:`uniform float dusk;',
         'gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);\n    gl_Position.z=gl_Position.w*.99998;\n   }`,fragmentShader:`uniform float dusk;')
     game = replace_span(game, ",Zf=[{name:`commuter`", "var ap=21", """;
@@ -1379,7 +1380,7 @@ let a=Bb(r,finishStation),o=a.box;''')
     game = replace_once(game, "kbt(),mxt(i.find(e=>e.source===`amap/B02270I3Q4`)).catch(()=>{})",
                         "kbt(),__mzPrepareDistrict(e.features,e.ecology?.surfaces??[],i.find(site=>site.source==='way/846186629').blocks,e.roadDetails,e.swanMap,e.cultureMap,e.feicuiMap,e.qingyuanMap,e.nanyanMap,e.luogangMap,e.southMap,e.leijieMap,e.dashuMap,e.botanicMap,e.oldTownMap,e.buildingLevels,n),mxt(i.find(e=>e.source===`amap/B02270I3Q4`)).catch(console.warn)")
     game = replace_once(game, "__mzInitV2(),", "__mzInitV3(),")
-    game = replace_span(game, "function __mzSetOutfit(", "function __mzBuildExtraCull(", (SOURCE / "integration.js").read_text())
+    game = replace_span(game, "function __mzSetOutfit(", "function __mzBuildExtraCull(", read_source("integration.js"))
     game = replace_once(game, '0,4.62,-9.3,5.1', '0,4.67,-9.3,4.50')
     game = replace_once(game, '0,3.72,-9.25,5.25', '0,3.53,-9.30,4.30')
     game = replace_once(game, 'function Ie(){let t=je(),n=Ae(),a=Me();',
@@ -2514,7 +2515,7 @@ async function hxt(){''')
     game = replace_once(game,'let a=J9.findIndex(t=>t.key===e);',"""__mzSyncCamBtn();
         let a=J9.findIndex(t=>t.key===e);""")
     game = replace_span(game,'function __mzClampCam(', 'H(`camMode`)&&(H(`camMode`).onclick=',
-        (SOURCE/'street-camera.js').read_text() + '\n')
+        read_source('street-camera.js') + '\n')
     # Keep junction reservations for NPC traffic only. The player collides
     # with physical cars, never with an entire occupied intersection.
     game = replace_span(game,'blocksVehicle(e,t){let n=t?this.junctionAt(e)', 'blocksWalker(e){', '''blocksVehicle(e,t){
@@ -2705,7 +2706,7 @@ async function hxt(){''')
     game=replace_once(game,'  O.textContent!==D&&(O.textContent=D);',"""  if(carDriving&&!f9&&__mzChassis.surface.label)D+=' · '+__mzChassis.surface.label;
   O.textContent!==D&&(O.textContent=D);""")
     # One controller handles keyboard and touch, including scenes with their own camera.
-    game=replace_span(game,'function __mzSyncCamBtn(){','let __mzLakeVisibility=0',(SOURCE/'player-view.js').read_text())
+    game=replace_span(game,'function __mzSyncCamBtn(){','let __mzLakeVisibility=0',read_source('player-view.js'))
     game=replace_once(game,'if(!e.repeat&&e.code===`KeyV`)__mzToggleCam();','')
     game=replace_once(game,'if(S9?.shopping)return;',"""if(e.code==='KeyV'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing&&
     !e.target.closest?.('input,textarea,[contenteditable=true]')&&!document.querySelector('dialog[open]')){
@@ -2904,7 +2905,7 @@ def build_gameplay():
     game = game.replace("hemiSky: 0x9cb1c2, hemiGround: 0x4b565c, hemiInt: 1.15", "hemiSky: 0x92a9bc, hemiGround: 0x626a6e, hemiInt: .87")
     game = game.replace("fogColor: 0x8fa4b2", "fogColor: 0x465666")
     game = replace_once(game, "document.getElementById('carPreset')?.addEventListener('click', () => applyCarPreset(carIndex + 1, true));",
-                        (SOURCE / "fleet-picker.js").read_text())
+                        read_source("fleet-picker.js"))
     target = RELEASE / "gameplay.js"
     target.write_text(game)
     if shutil.which("bun"):
@@ -3079,17 +3080,17 @@ def build_interface():
                         '    <div class="hud-pill" id="walk-hud" hidden><span id="walk-arrow" aria-hidden="true">▲</span>'
                         '<strong id="walk-title"></strong><span id="walk-distance"></span></div>')
     html = replace_once(html, '· P 拍照<br>', '· P 相机 · X 街角手记<br>')
-    html = replace_span(html, '  <div class="photo-hint"', '  <script type="module"', (SOURCE / 'interface.html').read_text() + '\n')
+    html = replace_span(html, '  <div class="photo-hint"', '  <script type="module"', read_source('interface.html') + '\n')
     html = replace_once(html, '<div class="menu-sec-label">查找地点', '''<button type="button" id="guide-open" aria-haspopup="dialog" aria-controls="view-guide">帮助 · 操作手册<span>视角设置　›</span></button>
         <div class="menu-sec-label" style="margin-top:12px">查找地点''')
     html = replace_once(html, '<button type="button" id="touch-view">视角</button>',
                         '<div class="view-pair"><button type="button" id="touch-glance" aria-pressed="false">环视</button><button type="button" id="touch-view">视角</button></div>')
-    html = replace_once(html, '<main id="world"></main>', '<main id="world"></main>' + (SOURCE/'view-guide.html').read_text())
+    html = replace_once(html, '<main id="world"></main>', '<main id="world"></main>' + read_source('view-guide.html'))
     html = replace_once(html, '拖动左侧摇杆移动，滑动画面转向。按住跑可加速。', '左手移动，右手滑动转头。上滑抬头，下滑低头，双击回正。')
     html = replace_once(html, '拖动或 Q/E/←/→ 转视角', '拖动环视 · Q/E 左右看 · PgUp/PgDn 抬头低头')
     (RELEASE / "index.html").write_text(html)
     base_css = (BASE / "style.css").read_text()
-    (RELEASE / "style.css").write_text(base_css + '\n' + (SOURCE / "interface.css").read_text() + '\n' + (SOURCE / "view-guide.css").read_text())
+    (RELEASE / "style.css").write_text(base_css + '\n' + read_source("interface.css") + '\n' + read_source("view-guide.css"))
 
 
 def bundle_scenes():
@@ -3193,13 +3194,19 @@ def bundle(version):
 
 
 def compile_scripts(only=None, embedded_inputs=None):
+    with tempfile.TemporaryDirectory() as folder:
+        stage_modules(Path(folder))
+        _compile_scripts(Path(folder), only, embedded_inputs)
+
+
+def _compile_scripts(staged, only, embedded_inputs):
     """Common Bun pipeline for a full build or selected pre-merge output names."""
     if shutil.which("bun"):
-        modules = [p for p in sorted(SOURCE.glob("*.js")) if p.name != "integration.js" and
+        modules = [p for p in sorted(staged.glob("*.js")) if p.name != "integration.js" and
                    ((RELEASE / p.name).is_file() if only is None else p.name in only)]
         if modules:
             subprocess.run(["bun","build","--target=browser","--minify","--external","./*","--outdir",str(RELEASE),
-                            *["./"+p.name for p in modules]],cwd=SOURCE,stdout=subprocess.DEVNULL,check=True)
+                            *["./"+p.name for p in modules]],cwd=staged,stdout=subprocess.DEVNULL,check=True)
 
         def combine(name, external):
             if only is not None and name not in only:
@@ -3212,18 +3219,18 @@ def compile_scripts(only=None, embedded_inputs=None):
                 meta = Path(temp) / "inputs.json"
                 if embedded_inputs is not None:
                     cmd.append("--metafile="+str(meta))
-                subprocess.run(cmd, cwd=SOURCE, stdout=subprocess.DEVNULL, check=True)
+                subprocess.run(cmd, cwd=staged, stdout=subprocess.DEVNULL, check=True)
                 if embedded_inputs is not None:
                     embedded_inputs[name] = sorted(json.loads(meta.read_text())["inputs"])
 
         # Keep the new catalogs inside the consumer modules. Share the
         # renderer, clock, map and material caches across bundle boundaries.
         for entry, embedded in (("station-details","station-restroom"),("station-hall","station-security"),("district-mods","precinct-kits"),("tenants","market-mix"),("building-life","frontage-plan"),("metro-art", "metro-kit"), ("shared-cycles", "mobility-kit"), ("cyclists", "rider-districts"), ("roof-profile", "estate-kit"), ("building-plan", "home-kit"), ("room-furniture", "interior-parts"), ("city-rooms", "facility-annex"), ("cycle-bays", "connection-bays")):
-            files = [SOURCE / (n + ".js") for n in (entry, embedded)]
+            files = [staged / (n + ".js") for n in (entry, embedded)]
             extras = {"building-plan":["facility-plan","decor-styles"],
                       "room-furniture":["facility-parts","decor-details"],
                       "city-rooms":["room-surfaces","museum-art","museum-catalog"]}
-            files.extend(SOURCE / (name+".js") for name in extras.get(entry,()))
+            files.extend(staged / (name+".js") for name in extras.get(entry,()))
             if only is not None and files[0].name not in only:
                 continue
             deps = set(re.findall(r"from '(\./[\w-]+\.js)'", "\n".join(f.read_text() for f in files)))
@@ -3240,7 +3247,7 @@ def compile_scripts(only=None, embedded_inputs=None):
         combine("fleet-art.js", ["./city-kit.js", "./texture-image.js"])
         # Inline only the pure controller. Keep the shared pedestrian and
         # traffic modules external to avoid duplicate clocks or asset state.
-        deps = re.findall(r"from '(\./[\w-]+\.js)'", (SOURCE/"junction-signals.js").read_text())
+        deps = re.findall(r"from '(\./[\w-]+\.js)'", read_source("junction-signals.js"))
         combine("junction-signals.js", [p for p in deps if p != "./signal-plan.js"])
     for file, name, scales in (
         ("street-equipment-sites.js", "equipmentSites", [10, 10, 1000, 0]),
@@ -3253,7 +3260,7 @@ def compile_scripts(only=None, embedded_inputs=None):
     ):
         if only is not None and file not in only:
             continue
-        (RELEASE / file).write_text(pack_placements((SOURCE / file).read_text(), name, scales))
+        (RELEASE / file).write_text(pack_placements((staged / file).read_text(), name, scales))
 
 
 def main():
@@ -3623,7 +3630,7 @@ from the same stylized 3D meshes and share one lightweight texture.
                  "taxi", "taxi-network", "taxi-world", "roadside", "roadside-sites",
                  "market-mix","frontage-plan","trip-legs","behavior-mods","street-detail-plan","street-details","street-detail-art","city-simulation","land-cover","expressway-kit","toll-plaza","elevated-guide","elevated-signs","district-mods","precinct-kits","estate-kit","home-kit","decor-styles","decor-details","museum-art","museum-catalog","facility-plan","facility-parts","facility-annex","room-surfaces","interior-parts","tenants","shop-counter","city-dispatch","city-race","motor-pool","dispatch-world","city-contracts","toy-catalog","toy-models","toy-shows","home-television","green-party","driver-cabin","car-radio","drive-impact","auto-travel","drive-map","drive-map-canvas","drive-metro","camera-modes","city-kit","building-life","campus","venue-style","special-venue","venue-parts","venue-activities","city-props","city-rooms","building-plan","room-furniture","metro-art","metro-kit","connection-bays","mobility-kit","roaming-traffic","street-navigation","block-activities","street-sound","road-water","parking-garages","intersection-life","daily-life","community-bus","bus-driver","neighborhood-scenes","bridge-weather", "shop-layout", "retail-streets", "shop-signs", "shop-life", "shop-materials", "interiors", "indoor-prints", "fresh-market", "cinema-service",
                  "neighborhoods", "community-traffic", "community-street", "community-sites", "walk-signal", "landmarks", "landmark-kit", "runyuan-porch", "runyuan-gates", "runyuan-grade", "station-details", "station-restroom", "station-lift", "station-hall", "station-security", "station-circulation", "metro-ride", "bus-cabin", "cycle-bays", "shared-cycles", "sams-worksite", "cyclists", "rider-districts", "rider-routes", "parcel-lockers", "gate-residents", "chess-garden", "platform-passengers", "station-wayfinding", "plaza-pigeons", "plaza-exercise", "construction-lift", "map-paths", "area-atlas", "world-finish", "view-light", "olympic-hall", "street-equipment", "street-equipment-sites", "regional-audio", "bridge-details", "shoreline", "ad-art", "city-media", "venue-room", "venue-doors", "food-menu", "food-orders", "meal-service", "street-locations", "stall-market", "road-furniture", "junction-sites", "junction-signals", "civic-life", "civic-sites", "civic-catalog", "civic-art", "civic-models", "civic-activity", "courier", "courier-streets", "street-families", "place-markers", "order-stops", "street-life", "street-animals", "district-markers", "home-furniture","home-north","home-details","runyuan-home", "runyuan-square", "runyuan-tower", "runyuan-gardens"):
-        shutil.copyfile(SOURCE / (name + ".js"), RELEASE / (name + ".js"))
+        (RELEASE / (name + ".js")).write_text(read_source(name + ".js"))
     shutil.copyfile(SOURCE / "assets" / "interior-photos.webp", RELEASE / "assets" / "interior-photos.webp")
     shutil.copyfile(SOURCE / "assets" / "street-campaigns.webp", RELEASE / "assets" / "street-campaigns.webp")
     shutil.copyfile(SOURCE / "assets" / "fleet-brands.webp", RELEASE / "assets" / "fleet-brands.webp")

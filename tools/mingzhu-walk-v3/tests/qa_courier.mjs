@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {courierShift,courierSites} from '../src/courier-shifts.js';
-import {readCareer,storageKey} from '../src/city-contracts.js';
+import {courierShift,courierSites} from '../src/gameplay/courier-shifts.js';
+import {readCareer,storageKey} from '../src/gameplay/city-contracts.js';
 
 export async function reviewCourier({page,cdp,step,snap,touch,errors,chooseFrontage}){
   const state=()=>page.evaluate(()=>testWorld.courierState());

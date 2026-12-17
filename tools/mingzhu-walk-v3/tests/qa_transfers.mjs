@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {regionalFare,regionalSites,transferPose} from '../src/regional-fares.js';
-import {readCareer,storageKey} from '../src/city-contracts.js';
+import {regionalFare,regionalSites,transferPose} from '../src/transit/regional-fares.js';
+import {readCareer,storageKey} from '../src/gameplay/city-contracts.js';
 
 export async function reviewTransfers({page,cdp,step,snap,touch,errors,chooseFrontage}){
   const fare=regionalFare(touch?'airfield-rail':'rail-airfield');

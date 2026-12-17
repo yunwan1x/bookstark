@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {pixelRatio,surveyStream} from '../src/render-budget.js';
+import {pixelRatio,surveyStream} from '../src/core/render-budget.js';
 
 test('economy limits 3D pixels without changing high quality or photo dimensions',()=>{
   for(const [w,h,dpr,mobile] of [[1280,720,1,false],[1920,1080,1,false],[1440,900,2,false],[390,844,3,true]]){

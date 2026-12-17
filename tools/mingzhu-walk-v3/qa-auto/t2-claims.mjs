@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {claimPose} from '../src/terminal-fitout.js';
+import {claimPose} from '../src/airport/terminal-fitout.js';
 const pi=Math.PI,phase=.143,omega=2*pi,lap=4*(10.37+2.22-2*.65)+omega*.65;
 const speed=lap/omega*phase,r=.65,trackZ=2.22-r;
 const close=(a,b,epsilon=1e-8)=>assert.ok(Math.abs(a-b)<=epsilon,a+' != '+b);

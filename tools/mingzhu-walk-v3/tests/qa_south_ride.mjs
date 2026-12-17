@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {railRidePhase,southTrack,coachSpacing} from '../src/south-rail.js';
+import {railRidePhase,southTrack,coachSpacing} from '../src/landmarks/south/south-rail.js';
 
 function auditTrack(){
   const map=JSON.parse(readFileSync(new URL('../src/assets/hefei-south-map.json',import.meta.url)));

@@ -1,18 +1,18 @@
 // Run from the game directory after packing the map, before bundling.
 // Only intersections with directed connections on the *same* surface graph qualify.
 import fs from 'node:fs';
-import {expandMap} from '../src/map-paths.js';
-import {roadSigns,roadNames} from '../src/street-locations.js';
-import {junctionSites,surveyLights} from '../src/junction-sites.js';
-import {feicuiJunctions} from '../src/feicui-streets.js';
-import {nanyanJunctions} from '../src/nanyan-streets.js';
-import {southJunctions} from '../src/south-mobility.js';
-import {leijieJunctions} from '../src/leijie.js';
-import {stadiumJunction} from '../src/stadium-approach.js';
-import {communitySites} from '../src/community-sites.js';
-import {joinStreets} from '../src/infill.js';
-import {laneSplit,roadLanes} from '../src/street-navigation.js';
-import {roadLayout} from '../src/swan-streets.js';
+import {expandMap} from '../src/world/map-paths.js';
+import {roadSigns,roadNames} from '../src/roads/street-locations.js';
+import {junctionSites,surveyLights} from '../src/roads/junction-sites.js';
+import {feicuiJunctions} from '../src/landmarks/parks/feicui-streets.js';
+import {nanyanJunctions} from '../src/landmarks/parks/nanyan-streets.js';
+import {southJunctions} from '../src/landmarks/south/south-mobility.js';
+import {leijieJunctions} from '../src/landmarks/leijie.js';
+import {stadiumJunction} from '../src/landmarks/venues/stadium-approach.js';
+import {communitySites} from '../src/world/community-sites.js';
+import {joinStreets} from '../src/world/infill.js';
+import {laneSplit,roadLanes} from '../src/roads/street-navigation.js';
+import {roadLayout} from '../src/landmarks/swan/swan-streets.js';
 
 const a=JSON.parse(fs.readFileSync('release/assets/district.json'));const d=expandMap(a,fs.readFileSync('release/assets/'+a.pathFile)),f=d.infill;
 const rows=junctionSites.map(l=>l.map(r=>[...r.slice(0,7),roadNames[r[7]],r[8]])).concat(feicuiJunctions,d.swanMap.street.junctions,nanyanJunctions,southJunctions,leijieJunctions,d.dashuMap.junctions,d.botanicMap.junctions,d.botanicMap.pool.signals,d.oldTownMap.junctions,[stadiumJunction],f.districts.signals,f.outer?.signals??[]);

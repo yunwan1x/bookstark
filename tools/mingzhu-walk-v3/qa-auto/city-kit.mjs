@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {hefei,city,cityKit} from '../src/city-kit.js';
-import {livery} from '../src/fleet-art.js';
-import {residentSelector} from '../src/cartoon-population.js';
+import {hefei,city,cityKit} from '../src/core/city-kit.js';
+import {livery} from '../src/vehicles/fleet-art.js';
+import {residentSelector} from '../src/characters/cartoon-population.js';
 const expanded=cityKit({...hefei,walls:[...hefei.walls,'new']});
 const reordered=cityKit({...hefei,walls:[...hefei.walls].reverse(),districts:[...hefei.districts].reverse()});
 const reload=cityKit(JSON.parse(JSON.stringify(hefei)));

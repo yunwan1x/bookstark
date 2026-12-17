@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {venueWalker} from '../src/venue-walk.js';
-import {lifts} from '../src/terminal-fitout.js';
-import {createTerminalTransfer} from '../src/terminal-transfer.js';
+import {venueWalker} from '../src/landmarks/venues/venue-walk.js';
+import {lifts} from '../src/airport/terminal-fitout.js';
+import {createTerminalTransfer} from '../src/airport/terminal-transfer.js';
 
 const t=createTerminalTransfer(null,lifts);
 const key=new Set(['KeyW']),no=()=>assert.fail('unexpected lift, toast or chime'),ok=()=>{};
