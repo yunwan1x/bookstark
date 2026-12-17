@@ -2018,8 +2018,11 @@ function adjudicateTurnEnd() {
       return b.kind === 'color' && b.colorKey === tc.key;
     };
 
+    // WPBSA 3.11(a)(vi)-(vii): no contact and a scratch both use the ball-on value.
+    const clearanceColor = !redsBefore && !anyColorOn
+      ? SNOOKER_COLORS[Math.min(5, game.snkColorSeqIdx)] : null;
     if (!game.shotFirstHit) {
-      foulPts = 4;
+      foulPts = Math.max(4, clearanceColor?.points ?? 0);
       foulReason = '未击中目标球';
     } else if (!expectedLegal(game.shotFirstHit)) {
       foulPts = Math.max(4, game.shotFirstHit.points || 4);
@@ -2027,9 +2030,6 @@ function adjudicateTurnEnd() {
     }
 
     if (cuePotted) {
-      // WPBSA 3.11(a)(vii): a scratch carries the ball-on value above four.
-      const clearanceColor = !redsBefore && !anyColorOn
-        ? SNOOKER_COLORS[Math.min(5, game.snkColorSeqIdx)] : null;
       foulPts = Math.max(foulPts, 4, chosenColor?.points ?? clearanceColor?.points ?? 0);
       foulReason = '母球落袋犯规';
     }
