@@ -262,18 +262,18 @@
 
 ## 开发复测
 
-5.4.2 在 Linux 上使用 Node.js 25.1.0、sharp 0.34.5、esbuild 0.25.8 和仓库内的 Three.js 0.185.1 构建。在 `tools/parking-lab` 目录下运行以下命令。
+当前版本按照 [PACKAGING.md](PACKAGING.md) 使用锁定依赖。以下命令只用于在单独的干净副本里复现旧版离线文件。5.4.2 在 Linux 上使用 Node.js 25.1.0、sharp 0.34.5、esbuild 0.25.8 和仓库内的 Three.js 0.185.1 构建。在 `tools/parking-lab` 目录下运行以下命令。
 
 ```sh
 npm install --no-save --package-lock=false sharp@0.34.5 esbuild@0.25.8
-node --test --test-concurrency=3 *.test.mjs
+node --test --test-concurrency=3 tests/*.test.mjs
 ESBUILD=./node_modules/.bin/esbuild QA_BUILD=parking-lab-5.4.2.html node build.mjs
 sha256sum parking-lab-5.4.2.html
 ```
 
 本次公开发布的原始 HTML 的 SHA-256 为 `4c037337bdb7bcc60afef4f95f8c907bddfa78cf121100a6281006a64c3d8b19`。安装到 BookStark 后，平台会改写入口页面，校验值随之改变。
 
-另有浏览器布局检查，需安装 Playwright 及其 Chromium。在源码目录运行 `node check-pedals.cjs parking-lab-5.4.2.html`，覆盖 34 组屏幕尺寸、6 个视角状态，以及快捷转向面板开关。脚本独立检查 CSS 和点击区域。进入实际驾驶位后的鼠标操作另行测试。
+另有浏览器布局检查，需安装 Playwright 及其 Chromium。在源码目录运行 `node tests/check-pedals.cjs parking-lab-5.4.2.html`，覆盖 34 组屏幕尺寸、6 个视角状态，以及快捷转向面板开关。脚本独立检查 CSS 和点击区域。进入实际驾驶位后的鼠标操作另行测试。
 
 保留方向盘、地库三种表面、室外沥青和四张沿街立面的 9 份源 PNG。构建时会重新压缩这些图片，并将三份内置二进制车模无损编码后逐字节验证。更改车身几何后先运行 `node mods/bonnets.mjs` 与 `node mods/envelopes.mjs`，重新生成机盖与车身遮挡数据。历史外部软件对照的运行环境和命令见 parking-lab-v47 的验收记录与 check.sh。浏览器运行时不需要安装这些开发工具。
 
