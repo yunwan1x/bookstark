@@ -3127,7 +3127,17 @@ function bindControls() {
   // Right Cue Ball Spin Pad drag
   const grabRadius = 1.5; // CSS px around the cross, not the whole ring.
   const centerRadius = 0.75; // Integer-rounded centre on a fractional layout.
+  const spinLimit = 0.88;
+  let keySpin = null;
+  const setPadSpin = (nx, ny) => {
+    const len = Math.hypot(nx, ny);
+    if (len > spinLimit) { nx = (nx / len) * spinLimit; ny = (ny / len) * spinLimit; }
+    game.spinX = nx;
+    game.spinY = ny;
+    updateSpinUI();
+  };
   const setSpinFromEvent = (e, owner) => {
+    keySpin = null;
     const grab = owner.grab;
     let nx, ny;
     if (grab) {
@@ -3166,15 +3176,12 @@ function bindControls() {
         else owner.centered = false;
       }
     }
-    const len = Math.hypot(nx, ny);
-    if (len > 0.88) { nx = (nx / len) * 0.88; ny = (ny / len) * 0.88; }
-    game.spinX = nx;
-    game.spinY = ny;
-    updateSpinUI();
+    setPadSpin(nx, ny);
   };
   bindAdjustmentDrag($('cueBallPad'), setSpinFromEvent);
 
   $('btnResetSpin').addEventListener('click', () => {
+    keySpin = null;
     game.spinX = 0; game.spinY = 0; game.elevDeg = 0;
     $('elevSlider').value = 0;
     updateSpinUI();
@@ -3264,6 +3271,10 @@ function bindControls() {
   });
 
   // Keyboard shortcuts and ball-in-hand placement.
+  const spinSteps = new Map([
+    ['KeyW', ['y', 0.12]], ['KeyS', ['y', -0.12]],
+    ['KeyA', ['x', -0.12]], ['KeyD', ['x', 0.12]],
+  ]);
   const placementArrows = new Map([
     ['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]], ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]],
   ]);
@@ -3288,7 +3299,8 @@ function bindControls() {
       return;
     }
     const move = placementArrows.get(e.code);
-    if (move || ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+    const spinStep = spinSteps.get(e.code);
+    if (move || spinStep) {
       const owner = arrowHolds.get(e.code);
       if (!e.repeat) arrowHolds.set(e.code, { epoch: shotInputEpoch, phase: game.phase });
       else if (owner?.epoch !== shotInputEpoch || owner.phase !== game.phase) {
@@ -3317,11 +3329,16 @@ function bindControls() {
       return;
     }
     if (!playerCanAim()) return;
-    if (e.code === 'KeyW') { game.spinY = Math.min(0.88, game.spinY + 0.12); updateSpinUI(); }
-    else if (e.code === 'KeyS') { game.spinY = Math.max(-0.88, game.spinY - 0.12); updateSpinUI(); }
-    else if (e.code === 'KeyA') { game.spinX = Math.max(-0.88, game.spinX - 0.12); updateSpinUI(); }
-    else if (e.code === 'KeyD') { game.spinX = Math.min(0.88, game.spinX + 0.12); updateSpinUI(); }
-    else if (e.code === 'ArrowLeft') { game.aimAngle -= e.shiftKey ? 0.004 : 0.018; }
+    if (spinStep) {
+      const [axis, step] = spinStep;
+      // Accumulate the two axes before projection so equal taps give a diagonal.
+      // Reverse from the visible point; a held key at its cap builds up no extra spin.
+      if (keySpin?.epoch !== shotInputEpoch || keySpin[axis] * step < 0) {
+        keySpin = { epoch: shotInputEpoch, x: game.spinX, y: game.spinY };
+      }
+      keySpin[axis] = Math.max(-spinLimit, Math.min(spinLimit, keySpin[axis] + step));
+      setPadSpin(keySpin.x, keySpin.y);
+    } else if (e.code === 'ArrowLeft') { game.aimAngle -= e.shiftKey ? 0.004 : 0.018; }
     else if (e.code === 'ArrowRight') { game.aimAngle += e.shiftKey ? 0.004 : 0.018; }
     else if (e.code === 'Space' && !target.closest('button')) {
       e.preventDefault();
