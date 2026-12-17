@@ -93,9 +93,11 @@ export function createState(layout,car) {
 
 // A pedal-down event can precede a gear request within the same animation
 // frame. A zero speed reading alone does not exclude a pending launch.
-export function shiftGear(s, gear, gas) {
+export function shiftGear(s, gear, gas, serviceBrake=false) {
   if (s.v!==0) return '请先踩刹车停稳，再换挡'
   if (gas) return '请先松开油门，再换挡'
+  // Auto-hold and an earlier, released pedal tap do not unlock Park.
+  if (s.gear==='P' && gear!=='P' && !serviceBrake) return '请踩住刹车，再挂出 P 挡'
   s.gear=gear
   s.hold=true
   s.returnMotion=null

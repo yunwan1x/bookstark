@@ -126,7 +126,7 @@ test('pending throttle and nonzero velocity each block a gear change', () => {
     const before = structuredClone(s);
     assert.match(shiftGear(s, gear, true), /松开油门/);
     assert.deepEqual(s, before);
-    assert.equal(shiftGear(s, gear, false), undefined);
+    assert.equal(shiftGear(s, gear, false, true), undefined);
     assert.equal(s.gear, gear);
     assert.ok(s.hold);
     step(s, straight, car, {creep:true}, .3);
@@ -139,6 +139,28 @@ test('pending throttle and nonzero velocity each block a gear change', () => {
     assert.deepEqual(s, rolling);
     step(s, straight, car, {brake:true}, .1);
     assert.ok(s.hold && !s.v);
+  }
+});
+
+test('leaving Park needs the currently held service brake, not merely a stopped vehicle or auto-hold', () => {
+  for (const gear of ['N','R','D']) {
+    const parked={...createState(straight,car),gear:'P'};
+    for(const brake of [undefined,false]){
+      const s=structuredClone(parked);
+      assert.match(shiftGear(s,gear,false,brake),/踩住刹车/);
+      assert.deepEqual(s,parked);
+      step(s,straight,car,{gas:true,creep:true},.25);
+      assert.equal(s.gear,'P');
+      assert.equal(s.v,0);assert.deepEqual(s.pose,parked.pose);
+    }
+    const s=structuredClone(parked);
+    assert.match(shiftGear(s,gear,true,true),/松开油门/);
+    assert.equal(shiftGear(s,gear,false,true),undefined);
+    assert.equal(s.gear,gear);
+    assert.equal(s.hold,true);
+    assert.deepEqual(s.pose,parked.pose);
+    step(s,straight,car,{gas:true,creep:true},.25);
+    assert.equal(Math.sign(s.v),gear==='D'?1:gear==='R'?-1:0);
   }
 });
 
