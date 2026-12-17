@@ -60,7 +60,15 @@ node --no-warnings qa-auto/life-rules.mjs
 
 ## 验证地图与街区
 
-完整构建完成后可以运行 `node --test qa-auto/*-rules.mjs`。车道对比用的 3.102.0 和 3.126.0 旧 ZIP 须放在工具根目录，保留文件名 `bookstark-mingzhu-walk-<版本>.zip`，无需提交。地类检查优先读取新烘焙的 `qa-cover/bake.json`，干净副本使用 `tests/fixtures/cover-bake.json` 中的统计。
+完整构建后可运行下方的常规检查。地类检查、路网检查等脚本从工具目录读取构建结果。
+
+```sh
+node --test $(find qa-auto -name '*-rules.mjs' ! -name 'lane-rules.mjs')
+```
+
+`qa-auto/lane-rules.mjs` 专门核对 3.127.0 车道更新，要求地图底表与 3.126.0 逐字节相同。3.138.176 的底表已有后续变更。复验这次历史车道更新时，在单独的工作目录准备 3.102.0、3.126.0 和 3.127.0 三个原始 ZIP，保留 `bookstark-mingzhu-walk-<版本>.zip` 文件名。将 3.127.0 的 `tool.json` 解压到该目录的 `release/`，将 `infill/` 链接到源码中的同名目录，在该工作目录运行 `node /path/to/mingzhu-walk-v3/qa-auto/lane-rules.mjs`。旧 ZIP 无需提交。
+
+地类检查优先读取新烘焙的 `qa-cover/bake.json`，干净副本使用 `tests/fixtures/cover-bake.json` 中的统计。
 
 推荐在 Linux 安装 unzip 和 Playwright Chromium。测试会先从 ZIP 解压到临时目录并启动本地服务。测试用的定位接口只在该服务的响应中插入。
 
