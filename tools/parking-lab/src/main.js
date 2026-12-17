@@ -1,6 +1,6 @@
 import {highwayTrip,highwayTitle} from './scenes/highway/highway-ui.js'
 import {initialOrbit} from './vehicles/exterior.js'
-import {bindDriving,menus,bindGlance,driveClock} from './controls/driving-input.js'
+import {bindDriving,bindGearPedals,menus,bindGlance,driveClock} from './controls/driving-input.js'
 import {quickSteering,precisionTurns} from './controls/quick-steer.js'
 import {bindFreeLook} from './controls/free-look.js'
 import {showFrame} from './rendering/sensor-view.js'
@@ -573,7 +573,7 @@ function guide(){
   '<h3>后摄同帧核对</h3><p>在「更多」开启倒车影像，点中控屏放大后选择「同帧核对」，也可以从驾驶位校准里的后摄镜头进入。切换原图、距离和物体，点同一处核对表面。采样将暂停驾驶或回放，并计为使用辅助。采样采用最近像素，边缘与驾驶画面可能略有差异。</p>'+
   '<h3>盲区练习</h3><p>按 B 打开盲区透视。在地面和三种高度间切换，颜色表示该高度的测点能否看到，依次优先显示直视、后视镜、后摄，其余标红。上方预览显示所选朝向，拖动或调节转头角度能查看立柱遮挡。</p>'+
   '<p>颜色说明几何通视条件，不能证明已辨认目标。车辆停稳后点地图放置一个障碍，或点「车头外摆」「车尾矮桩」重置到预设练习。危险提示按当前方向盘角度预测，距离按后轴行程计算。障碍物标签取多个高度的可见性。关闭练习提示会隐藏距离读数和教学提示，近距离接触警示始终保留，复盘会恢复记录时的视角，可点「首次盲区风险」或「接触前」暂停检查，再转头对照。环视合成图不计入视野。</p>'+
-  '<h3>怎么开</h3><p>按住油门起步，松开后以约 2.5 km/h 蠕行。按住刹车至停稳后自动驻停。停车后再切换前进 D 或倒车 R。从 P 挡挂出时，踩住刹车再选挡（键盘可按住空格或 S）。</p>'+
+  '<h3>怎么开</h3><p>按住油门起步，松开后以约 2.5 km/h 蠕行。按住刹车至停稳后自动驻停。停车后再切换前进 D 或倒车 R。从 P 挡挂出时，踩住刹车再选挡。键盘可按住空格或 S；单指或鼠标也可以按住刹车，拖到目标挡位再松开。</p>'+
   '<p>拖动轮圈或按 A、D 转向。松开后随车辆滚动逐渐回正，倒车回得较慢。按住轮圈可保持角度。点「回正」或按 C 主动回正。可在驾驶设置里更改松手回正方式。</p>'+
   '<p>车外视角可拖动小方向盘，转头时是否显示小盘可在驾驶设置中选择。点盘角，选左转或右转，再点半圈、一圈或打满。每次选择都是相对正中的目标角。点「精确转向」可输入任意角度，查看两前轮偏角。定角后点「松手」或重新抓盘即可解除。引导线按当前转角预测，两端随实际转角更新。</p>'+
   '<h3>自由观察</h3><p>点「视角」里的「自由观察」或按 G。拖摇杆连续转头，松开保持。点快捷视角可以持续看镜或看向后方，长按松开回到先前方向。按 0 看正前方。按 G 或 Esc 退出观察。还可在风挡上按住鼠标右键拖动。</p>'+
@@ -1002,7 +1002,6 @@ function initEvents(){
     if(film.mode==='示范'&&film.i===film.frames.length-1){reset();view(0);return}
     takeover()
   };$('#leave').onclick=leaveFilm
-  $$('#gears button').forEach(b=>b.onclick=e=>changeGear(b.textContent,e.timeStamp))
   $$('[data-expand]').forEach(b=>b.onclick=e=>{
     const i=+b.dataset.expand
     if(i===3&&!cfg.camera)return
@@ -1023,12 +1022,9 @@ function initEvents(){
       view(0)
     }
   }
-  for(const el of $$('[data-action]')){
-    const key=el.dataset.action
-    el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);inputAction(key,true,'p'+e.pointerId,e.timeStamp)}
-    el.onpointerup=el.onlostpointercapture=e=>inputAction(key,false,'p'+e.pointerId,e.timeStamp)
-    el.onpointercancel=halt
-  }
+  bindGearPedals($$('#gears button'),$$('[data-action]'),{
+    gear:()=>s.gear,brakeHeld:id=>id?brakes.has(id):brakes.size>0,change:changeGear,
+    input:inputAction,cancel:halt,hit:(x,y)=>document.elementFromPoint(x,y)})
   driving=bindDriving({cfg,renderer,vehicle:()=>car,
     canDrive:()=>!measure.active&&!film&&!isLocked()&&!menu.active(),
     canLook:()=>!measure.active&&panel!=='seat'&&panel!=='marks'&&!menu.active(),

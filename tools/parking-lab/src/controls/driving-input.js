@@ -16,6 +16,36 @@ export function driveClock(advance){
   }
 }
 
+// A held service brake is required when leaving Park. A second finger has
+// no guaranteed synthetic click. For a single pointer, keep pedal capture
+// while it drags to the selected gear and shift *before* releasing the pedal.
+export function bindGearPedals(gears,pedals,{gear,brakeHeld,change,input,cancel,hit}){
+  for(const b of gears){
+    b.onclick=e=>change(b.textContent,e.timeStamp)
+    b.onpointerdown=e=>{
+      if(e.button===0&&!e.isPrimary&&gear()==='P'&&brakeHeld()){
+        e.preventDefault();change(b.textContent,e.timeStamp)
+      }
+    }
+  }
+  for(const el of pedals){
+    const key=el.dataset.action,id=e=>'p'+e.pointerId
+    el.onpointerdown=e=>{
+      if(e.button!==0)return
+      el.setPointerCapture(e.pointerId);input(key,true,id(e),e.timeStamp)
+    }
+    el.onpointerup=e=>{
+      if(key==='brake'&&gear()==='P'&&brakeHeld(id(e))){
+        const target=hit(e.clientX,e.clientY)?.closest('#gears button')
+        if(gears.includes(target))change(target.textContent,e.timeStamp)
+      }
+      input(key,false,id(e),e.timeStamp)
+    }
+    el.onlostpointercapture=e=>input(key,false,id(e),e.timeStamp)
+    el.onpointercancel=cancel
+  }
+}
+
 export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim,refresh,pauseFilm,editMirror,front,stop,vehicle}){
   const world=$('#world'),mini=$('#miniWheel')
   let hold

@@ -97,7 +97,7 @@ export function shiftGear(s, gear, gas, serviceBrake=false) {
   if (s.v!==0) return '请先踩刹车停稳，再换挡'
   if (gas) return '请先松开油门，再换挡'
   // Auto-hold and an earlier, released pedal tap do not unlock Park.
-  if (s.gear==='P' && gear!=='P' && !serviceBrake) return '请踩住刹车，再挂出 P 挡'
+  if (s.gear==='P' && gear!=='P' && !serviceBrake) return '请踩住刹车，再挂出 P 挡。单指可从刹车拖到目标挡位'
   s.gear=gear
   s.hold=true
   s.returnMotion=null

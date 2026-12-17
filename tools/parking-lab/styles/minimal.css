@@ -242,3 +242,6 @@
 }
 
 #app:not(:has(.fly:not([hidden]))) header nav:last-child{translate:0 var(--cornerDrop,0px)}
+
+/* A continuous brake-to-gear gesture must not become browser pan/zoom. */
+#pedals [data-action=brake]{touch-action:none}
