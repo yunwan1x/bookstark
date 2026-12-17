@@ -72,20 +72,6 @@
 :root[data-voxel] .host-item.is-live .host-row::after { background: #6cff9c; box-shadow: 0 0 10px #22f991; }
 :root[data-voxel] .app:not(.zen-mode) .mode-btn { box-shadow: inset 0 1px #fff3,0 2px #0005; }
 :root[data-voxel] .app:not(.zen-mode) .mode-btn.active { box-shadow: inset 0 1px 3px #0004; }
-:root[data-voxel] .editor { padding: 16px; }
-:root[data-voxel] #connectionForm { padding: 20px; border: 2px ridge #b17b42; }
-:root[data-voxel] .form-heading { margin-bottom: 12px; }
-:root[data-voxel] .form-heading-top { float: right; margin-left: 10px; }
-:root[data-voxel] .app-mark { display: none; }
-:root[data-voxel] fieldset { margin-top: 10px; padding-top: 4px; min-width: 0; }
-:root[data-voxel] .form-actions { margin-top: 10px; padding-top: 12px; flex-wrap: wrap; }
-:root[data-voxel] .form-actions button { box-shadow: inset 0 1px #fff4,0 2px #0006; }
-@media (min-width: 940px) {
-  :root[data-voxel] #sshFields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-  :root[data-voxel] #sshFields .field { margin: 0; }
-  :root[data-voxel] :is(.host-port,#customShellField) { grid-column: 1/-1; }
-}
-
 /* Front view. Entering the editor or any live tab brings the monitor forward. */
 :root[data-voxel] .rack-overview .editor { display: none; }
 :root[data-voxel] .rack-overview .rack-monitor {
@@ -182,12 +168,362 @@
   :root[data-voxel] .app.rack-overview .rack-symbol { width: clamp(68px,33vw,136px); }
   :root[data-voxel] .app.rack-overview #rackPick { display: block; }
   :root[data-voxel] .app.in-terminal :is(.sidebar,.workspace-head) { gap: 1px; }
-  :root[data-voxel] .editor { padding: 9px; }
-  :root[data-voxel] #connectionForm { padding: 13px; }
-  :root[data-voxel] .form-heading-top { float: none; margin-left: 0; }
-  :root[data-voxel] .form-actions button { padding-inline: 7px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-voxel] .app:not(.rack-overview,.in-terminal) .editor { animation: desk-in .2s ease-out; }
   @keyframes desk-in { from { opacity: .55; } }
+}
+/* Keep the workbench casing off the rack overview and active terminals. */
+.panel-bolts {
+  display: none;
+}
+:root[data-voxel] .app:not(.in-terminal, .rack-overview) {
+  --key: linear-gradient(#fff8d7, #f8d696 68%, #ecb05a);
+  --metal: linear-gradient(125deg, #215e57, #134440 50%, #0e3435);
+  --rim: inset 0 2px #ffffff6b, 0 3px #8a4819, 0 5px 3px #140b08a6;
+  :is(.workspace-head, .sidebar-head) {
+    background: var(--metal);
+    color: #ffe6bc;
+    border-bottom: 2px solid #aa733a;
+    min-height: 46px;
+  }
+  #rackBack,
+  #language,
+  .workspace-head .icon:not(#roomSwitch) {
+    color: #ffe6bc;
+    background: transparent;
+    border-color: #97a69880;
+  }
+  #hostSearch {
+    background: #082728;
+    color: #fff4d3;
+    border-color: #698378;
+  }
+  #hostSearch::placeholder {
+    color: #a6bdb0;
+  }
+  #editor.editor {
+    background:
+      linear-gradient(#200e0655, #130b0680),
+      url(room.webp) center/cover;
+    justify-content: safe center;
+    align-items: safe center;
+    display: flex;
+    padding: 24px;
+  }
+  #connectionForm {
+    position: relative;
+    flex: none;
+    width: min(100%, 660px);
+    max-width: none;
+    padding: 0 32px 25px;
+    color: #ffefc8;
+    background: var(--metal);
+    border: 3px ridge #ffcc77;
+    border-radius: 14px;
+    box-shadow:
+      inset 0 0 0 3px #092725,
+      inset 0 0 0 4px #ffd98b63,
+      0 0 0 5px #582509,
+      0 0 0 8px #af6029,
+      0 0 0 10px #411904,
+      0 11px 0 9px #391908,
+      0 24px 30px 8px #130704b0;
+  }
+  .panel-bolts {
+    display: block;
+    pointer-events: none;
+  }
+  .panel-bolts i {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    top: 12px;
+    left: 12px;
+    background: linear-gradient(135deg, #fff5a7, #d99239 42%, #68310d 45% 55%, #ebb045 58%, #a95d22);
+    border-radius: 100%;
+    box-shadow: 0 1px 2px 1px #0009;
+  }
+  .panel-bolts i:nth-child(even) {
+    left: auto;
+    right: 12px;
+  }
+  .panel-bolts i:nth-child(n + 3) {
+    top: auto;
+    bottom: 12px;
+  }
+  #editor .form-heading {
+    margin: 5px -27px 18px;
+    padding: 14px 26px 15px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border-radius: 8px 8px 0 0;
+    border-bottom: 3px ridge #d59042;
+    background:
+      repeating-linear-gradient(0deg, #260e041f 0 1px, transparent 1px 5px),
+      linear-gradient(110deg, #7a330f, #ae5a22 40%, #71320e);
+    box-shadow: 0 3px 6px #0005;
+  }
+  .form-heading::before {
+    content: "";
+    background: url(server.webp) center/contain no-repeat;
+    aspect-ratio: 159/139;
+    width: 60px;
+    filter: drop-shadow(0 4px 2px #210f09a8);
+  }
+  #formTitle {
+    font-size: 22px;
+    color: #fff2cf;
+    text-shadow: 0 2px #411700;
+    letter-spacing: 1px;
+  }
+  #formHint,
+  .app-mark {
+    display: none;
+  }
+  #editor .form-heading-top {
+    order: 3;
+    margin-left: auto;
+  }
+  #editor .form-cap-pills {
+    gap: 14px;
+  }
+  #editor .cap-pill {
+    border: 0;
+    box-shadow: none;
+    background: none;
+    color: #ffedbe;
+    font-size: 12px;
+    padding: 0;
+    text-shadow: 0 1px #321804;
+  }
+  #editor .cap-pill i {
+    color: #ffc675;
+  }
+  #editor label,
+  #editor legend {
+    color: #fff0cd;
+    font-size: 13px;
+  }
+  #editor .field {
+    min-width: 0;
+  }
+  #editor input:not([type="checkbox"], [type="radio"]),
+  #editor select {
+    background: #092929;
+    color: #fff7dd;
+    border: 1px solid #a38b57;
+    box-shadow:
+      inset 0 3px 5px #0009,
+      0 1px #c5e7ca40;
+    height: 38px;
+    border-radius: 6px;
+    font-size: 15px;
+  }
+  #editor #host,
+  #editor #username,
+  #editor #port,
+  #editor #shell {
+    font-family: monospace;
+    color: #a4efcf;
+  }
+  #editor #showPassword {
+    color: #dcc795;
+  }
+  #editor fieldset {
+    border-color: #ba985d;
+    margin-top: 18px;
+    padding-top: 6px;
+  }
+  #editor legend {
+    color: #ffd389;
+    padding-right: 12px;
+  }
+  #editor #authSegments {
+    background: #061f1f;
+    padding: 5px 6px 8px;
+    display: flex;
+    gap: 6px;
+    box-shadow:
+      inset 0 2px 4px #0008,
+      0 1px #ffe0a957;
+    width: 100%;
+  }
+  #authSegments span { transition: none; }
+  #authSegments label {
+    flex: 1;
+  }
+  #editor #authSegments span,
+  #editor .form-actions button {
+    color: #49280d;
+    background: var(--key);
+    box-shadow: var(--rim);
+    border: 1px solid #65360d;
+    border-radius: 6px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 34px;
+  }
+  #editor #authSegments :checked + span,
+  #editor .form-actions #connect {
+    background: linear-gradient(#199880, #056456);
+    border-color: #7adcb4;
+    color: #fffada;
+    box-shadow:
+      inset 0 1px #a4ebd490,
+      0 3px #003b33,
+      0 4px 4px #001512;
+  }
+  #editor .hint {
+    color: #bad2c5;
+  }
+  #editor .form-actions {
+    border-color: #ba985d;
+    margin-top: 16px;
+    padding-top: 16px;
+    gap: 12px;
+  }
+  #editor .form-actions button {
+    height: 38px;
+    padding: 0 20px;
+  }
+  #editor .form-actions #connect {
+    min-width: 110px;
+  }
+  #editor .form-actions #deleteHost {
+    background: transparent;
+    box-shadow: none;
+    color: #ffb09a;
+    border: none;
+    padding: 0;
+  }
+  #editor {
+    container-type: inline-size;
+  }
+  @media (max-width: 860px) {
+    #editor.editor {
+      padding: 16px;
+    }
+  }
+  @container (max-width:540px) {
+    #connectionForm {
+      padding: 0 16px 30px;
+    }
+    #editor .form-heading {
+      margin: 4px -12px 12px;
+      padding: 10px 20px;
+      gap: 10px;
+    }
+    .form-heading::before {
+      width: 46px;
+    }
+    #formTitle {
+      font-size: 18px;
+    }
+    #editor .form-heading-top {
+      display: none;
+    }
+    #editor .form-actions button {
+      padding: 0 10px;
+      flex: none;
+      font-size: 12px;
+    }
+    #editor .form-actions #connect {
+      min-width: 72px;
+    }
+    #editor .form-actions {
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    #editor #authSegments span {
+      padding: 0;
+    }
+    .panel-bolts i:nth-child(n + 3) {
+      bottom: 10px;
+    }
+  }
+
+  #sidebar .sidebar-search {
+    background: #082728;
+    border-color: #65887b;
+  }
+  #sidebar #hostSearch {
+    background: transparent;
+  }
+  @media (min-width: 1100px) {
+    &:not(.collapsed) #sidebar.sidebar {
+      width: 306px;
+      flex-basis: 306px;
+    }
+  }
+
+  #sshFields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  #sshFields .field {
+    margin: 0;
+  }
+  .host-port,
+  #customShellField {
+    grid-column: 1/-1;
+  }
+  #editor fieldset {
+    min-width: 0;
+  }
+  #editor .form-actions {
+    flex-wrap: wrap;
+  }
+  #editor input::placeholder {
+    color: #99b5ac;
+  }
+  #editor input:focus-visible,
+  #editor select:focus-visible,
+  #editor button:focus-visible,
+  #authSegments input:focus-visible + span {
+    outline: 2px solid #80ffe3;
+    outline-offset: 2px;
+  }
+  #editor #keyName {
+    overflow-wrap: anywhere;
+  }
+  #editor #authSegments span::before,
+  #connect::before {
+    font: 900 12px "Font Awesome 6 Free";
+  }
+  #authSegments [value="password"] + span::before {
+    content: "\f023";
+  }
+  #authSegments [value="key"] + span::before {
+    content: "\f084";
+  }
+  #authSegments [value="none"] + span::before {
+    content: "\f09c";
+  }
+  #connect::before {
+    content: "\f1e6";
+  }
+  #editor :is(.form-actions button:not(:disabled), #authSegments label):hover {
+    filter: brightness(1.1);
+  }
+  #editor :is(.form-actions button:not(:disabled), #authSegments label):active {
+    transform: translateY(2px);
+  }
+  @container (max-width:360px) {
+    #editor .host-port {
+      grid-template-columns: minmax(0, 1fr) 78px;
+    }
+    #editor #authSegments span {
+      font-size: 12px;
+      gap: 4px;
+    }
+    #editor .form-actions button {
+      padding-inline: 7px;
+    }
+  }
 }

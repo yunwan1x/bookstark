@@ -230,7 +230,24 @@ function startStaticServer(rootDir) {
     await page.click(".host-item .host-row");
     assert.equal(await page.locator("#host").inputValue(), "test.example.invalid");
     assert.equal(await page.locator(".tab").count(), 0, "Selection doesn't connect");
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.animationName === "desk-in").map(a => a.finished)));
     await page.screenshot({ path: path.join(SHOT_DIR, "room-02-form.png") });
+    assert.equal(await page.textContent("#formTitle"), "编辑主机");
+    assert.equal(await page.locator(".panel-bolts i").first().isVisible(), true);
+    for (const width of [390, 320, 700, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const mode of ["key", "none", "password"]) {
+        await page.locator(`#authSegments [value="${mode}"] + span`).click();
+        assert.equal(await page.locator(`#${mode}Fields`).isVisible(), true);
+        assert.ok(await page.locator("#connectionForm").evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+          `Editor overflow at ${width}px in ${mode} mode`);
+      }
+      if (width === 390) await page.screenshot({ path: path.join(SHOT_DIR, "phone-editor.png") });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.click("#language");
+    assert.equal(await page.textContent("#formTitle"), "Edit host");
+    await page.click("#language");
     await page.click("#rackBack");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(SHOT_DIR, "room-03-phone.png") });
@@ -242,6 +259,8 @@ function startStaticServer(rootDir) {
     assert.equal(await page.locator("#host").inputValue(), "test.example.invalid");
     await page.setViewportSize({ width: 1440, height: 900 });
 
+    assert.equal(await page.textContent("#formTitle"), "编辑连接");
+    assert.equal(await page.locator(".panel-bolts i").first().isVisible(), false);
     // 2. Test selecting host -> form Edit mode + Delete button, with no sidebar actions
     await page.locator('#hostList .host-item[data-host-id="host-prod-hk"] .host-row').click();
     assert.equal(await page.locator("#deleteHost").isVisible(), true, "#deleteHost must be visible when editing a saved host");

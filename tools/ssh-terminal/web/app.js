@@ -53,6 +53,8 @@
     searchHosts: ["搜索 SSH 主机…", "Search SSH hosts…"],
     savedLocally: ["加密保存于当前工具", "Saved locally"],
     newConnection: ["新建连接", "New connection"],
+    editHostTitle: ["编辑主机", "Edit host"],
+    newHostTitle: ["新建主机", "New host"],
     editConnection: ["编辑连接", "Edit connection"],
     connectHint: [
       "连接你的服务器，同连接复用终端、SFTP 文件与 Docker 面板。",
@@ -341,9 +343,7 @@
     $("hostName").placeholder =
       lang === "zh" ? "例如：生产服务器" : "e.g. Production";
     $("terminalQuery").placeholder = t("search");
-    $("formTitle").textContent = t(
-      $("hostID").value ? "editConnection" : "newConnection",
-    );
+    updateFormTitle();
     renderHosts();
     renderTabs();
     updateSession();
@@ -380,7 +380,15 @@
     }
   }
   desktop.addEventListener("change", dockKeys);
+  function updateFormTitle() {
+    const editing = $("hostID").value;
+    const voxel = document.documentElement.hasAttribute("data-voxel");
+    $("formTitle").textContent = voxel
+      ? t(editing ? "editHostTitle" : "newHostTitle")
+      : t(editing ? "editConnection" : "newConnection");
+  }
   function syncCasing() {
+    updateFormTitle();
     const on = document.documentElement.hasAttribute("data-voxel");
     roomSwitches.forEach(btn => { btn.textContent = on ? "2D" : "3D"; });
     dockKeys();
@@ -548,7 +556,7 @@
     shellFields();
     authFields();
     $("deleteHost").hidden = !hosts.some((h) => h.id === cfg?.id);
-    $("formTitle").textContent = t(cfg ? "editConnection" : "newConnection");
+    updateFormTitle();
     $("formError").hidden = true;
     $("editor").hidden = false;
     $("terminalWorkspace").hidden = true;
@@ -646,7 +654,7 @@
     hosts = list;
     $("hostID").value = cfg.id;
     $("deleteHost").hidden = false;
-    $("formTitle").textContent = t("editConnection");
+    updateFormTitle();
     renderHosts();
     return true;
   }
