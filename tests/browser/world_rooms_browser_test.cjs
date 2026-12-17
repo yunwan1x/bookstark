@@ -116,7 +116,9 @@ async function fixtures(route) {
     await context.route('**/*', fixtures);
     const world = await context.newPage();
     await world.goto(origin + '/world');
-    await world.click('#shelf');
+    assert.equal(await world.locator('#shelf').count(), 0);
+    await world.click('#dock [data-key=tools]');
+    await world.click('#workshop .drawer-btn');
     await world.waitForSelector('[data-room=vault]');
     assert.equal(await world.locator('.room-card').count(), 4);
     await shot(world, '16-rooms');

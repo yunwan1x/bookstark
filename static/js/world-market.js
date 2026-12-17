@@ -1,5 +1,7 @@
 import * as T from '../vendor/three/0.185.1/three.module.min.js';
 
+import {plaque} from './world-plaza.js';
+
 // Each display has a real bezel. Only the interactive type is projected to the
 // accessibility layer. The origin of a face is the middle of its glass.
 export function buildMarket({model, station, landmarks, halo, lightPool, person}) {
@@ -23,7 +25,7 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
     study(0,3.12,.34,1.67,.54,.05,0x8b4319);
     for(const x of [-.76,.76]) study(x,3.36,.38,.065,.07,.05,gold);
     halo(study,0,4,.28,2.5);
-    landmarks.get('study').anchor = new T.Vector3(0,3.39,.4);
+
 
     // Newspaper stand with an illustrated travel issue, rolled supplement,
     // turquoise front rail and brass feet.
@@ -106,6 +108,15 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
         sign(.07*dir,y,.27,1.77,.058,.19,bark);
         sign(-.66*dir,y+.21,.37,.12,.12,.07,gold);
     }
+    for(const s of [-1,1]){
+        sign(s*.68,.17,0,.89,.11,1.26,oak);
+        sign(s*.68,.27,0,.86,.1,1.19,0x79912a);
+        for(let j=0;j<9;j++){
+            const x=s*(.37+(j%3)*.24), z=-.37+Math.floor(j/3)*.31;
+            sign(x,.35,z,.23,.16,.31,0x649129);
+            sign(x,.52+(j%3)*.05,z,.133,.14,.15,j%2?0xffecd4:0xffad91);
+        }
+    }
     sign(0,3.04,0,.54,.12,.55,gold);
     sign(0,3.15,0,.38,.21,.4,oak);
     for(let j=0;j<5;j++) {
@@ -113,10 +124,16 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
         sign(x,.34,z,.18,.23,.12,0x92b926,j*.1-.2);
         sign(x,.53,z,.16,.09,.15,j%2?white:gold);
     }
-    landmarks.get('bookmarks').anchor = new T.Vector3(-.11,1.91,.4);
+
 
     // The messenger has its own perch and an independent picking volume.
     const bird = station('ai',.15,2.18,-.27,2.58,1.44,1.3);
+    for(let i=0;i<14;i++){
+        const a=i*Math.PI/7,x=1.79+Math.sin(a)*.85,z=.17+Math.cos(a)*.64;
+        bird(x,.04,z,.39,.21,.33,0xb17f54);
+        bird(x,.24,z,.32,.22,.32,i%2?0x87ac36:0x498523);
+        bird(x,.49,z,.14,.16,.14,i%2?white:gold);
+    }
     bird(0,.05,0,1.12,.56,1.08,bark);
     for(let i=0;i<10;i++) {
         const a=i*Math.PI/5;
@@ -198,124 +215,127 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
     van(-1.18,2.677,0,.054,1.49,.055,0xd4d2c2,-.67);
     van(-.724,3.944,0,.13,.139,.14,0xe7d4ae);
 
-    // Stepped octagonal fountain, brass visitor odometer and seven translucent
-    // water jets. The columns are driven by the same seven days as the plaque.
-    const fountain = model(), water = 0x17bfce;
-    for (const side of [-1,1]) {
-        for (const z of [-.88,.88]) {
-            fountain(side*2,.09,z,.78,.83,.83,0xb59770);
-            fountain(side*2,.85,z,.87,.14,.89,0xffd89a);
-            fountain(side*2,.94,z,.33,.16,.33,brass);
-            fountain(side*2,1.09,z,.18,.15,.18,gold);
-        }
-        fountain(side*2.29,.08,0,.72,.73,1.53,0x967e62);
-        fountain(side*2.31,.76,0,.78,.16,1.61,0xeec993);
-        fountain(side*1.86,.3,1.42,.17,.32,.12,gold);
+    // A visitor ledger on a sloped oak stand. The live counters sit on the pages.
+    const fountain = model();
+    for(let i=0;i<34;i++){
+        const a=i*Math.PI/17;
+        fountain(2.68*Math.sin(a),.07,1.72*Math.cos(a),.52,.19,.39,0xc2a58b,0,0,a);
     }
-    fountain(0,.06,0,4.18,.22,2.97,0x95785a);
-    fountain(0,.23,0,4.02,.64,2.82,0xb39773);
-    fountain(0,.84,0,4.19,.18,2.95,cream);
-    fountain(0,.94,0,3.89,.15,2.42,0x069a9e);
-    fountain(0,.97,0,4.37,.12,1.7,0x08929b);
-    for(const side of [-1,1]) {
-        fountain(2.28*side,.92,0,.49,.22,1.89,cream);
-        fountain(2.05*side,1.08,.88,.25,.19,.24,honey);
-        fountain(2.05*side,1.26,.88,.15,.075,.144,gold);
+    fountain(0,.06,0,4.46,.24,2.54,bark);
+    fountain(0,.31,0,4.12,.91,2.21,oak);
+    for(let i=-4;i<=4;i++) fountain(i*.443,.35,1.12,.415,.85,.1,i%2?bark:brass);
+    fountain(0,1.17,0,4.52,.18,2.58,honey);
+    for(const s of [-1,1]){
+        fountain(.89*s,1.18,.4,1.84,1.46,.21,bark,0,-.45);
+        fountain(.85*s,1.29,.52,1.67,1.33,.18,paper,0,-.45);
+        fountain(1.77*s,1.29,.54,.048,1.36,.22,gold,0,-.45);
+        fountain(1.97*s,1.34,-.82,.21,1.25,.23,bark);
+        fountain(1.97*s,2.56,-.82,.33,.09,.31,gold);
+        fountain(1.97*s,2.66,-.82,.29,.42,.29,ember);
+        fountain(1.97*s,2.96,-.82,.44,.08,.43,bark);
+        fountain(1.97*s,3.04,-.82,.18,.12,.19,brass);
+        halo(fountain,1.97*s,2.9,-.63,1.33);
     }
-    for(let i=0;i<33;i++) {
-        const x=Math.cos(i*1.42)*1.83, z=Math.sin(i*12.31);
-        fountain(x,1.102,z,.049+i%5*.044,.024,.047,i%3?0x46d7d7:0xa4fffa);
+    // Side-mounted brass abacus and an ink pen.
+    for(let i=0;i<4;i++){
+        fountain(2.05,1.42+i*.16,.79,.66,.042,.06,bark);
+        for(let j=0;j<3;j++) fountain(1.86+j*.15,1.38+i*.16,.84,.118,.119,.105,gold);
     }
-    fountain(0,.14,1.45,3.84,1.37,.21,brass);
-    fountain(0,.21,1.56,3.68,1.23,.03,dark);
-    for(const s of [-1,1]) {
-        fountain(1.87*s,.19,1.59,.085,1.28,.06,honey);
-        fountain(1.97*s,.67,1.52,.28,.31,.2,brass,Math.PI/4);
-        fountain(1.97*s,.75,1.63,.16,.16,.14,gold,Math.PI/4);
-    }
-    face('stats',fountain,0,.825,1.59,3.61,1.26);
-    const jets = Array.from({length:7},(_,index)=>{
-        const jet=model();
-        fountain.group.add(jet.group);
-        jet.group.position.set((index-3)*.52,1.09,-.26+Math.abs(index-3)*.11);
-        jet(0,0,0,.24,1,.24,water);
-        jet(0,0,0,.125,1,.252,0x43cfd1);
-        jet(-.06,0,.13,.027,.985,.018,0xe0fffa);
-        jet(0,.97,0,.24,.046,.24,0xaffffa);
-        halo(jet,0,.9,.18,.72,true);
-        fountain((index-3)*.52,1.09,-.26+Math.abs(index-3)*.11,.41,.065,.41,0xa4fffa);
-        return jet.group;
+    for(const x of [1.75,2.39]) fountain(x,1.32,.79,.084,.73,.14,honey);
+    fountain(1.47,1.35,.98,.09,1.23,.12,brass,-.39,-.45);
+    fountain(1.74,2.38,.74,.15,.2,.15,gold,-.39,-.45);
+    fountain(0,1.25,.62,.06,1.31,.06,brass,0,-.45);
+    plaque(fountain,0,.75,1.29,2.32,.63,'访客簿','Visitors');
+    face('stats',fountain,-.02,1.96,.58,3.24,1.18);
+    const bars=Array.from({length:7},(_,i)=>{
+        const bar=model();
+        fountain.group.add(bar.group);
+        bar.group.position.set(1.47+i*.1,1.36,1);
+        bar(0,0,0,.079,1,.09,gold);
+        return bar.group;
     });
     function levels(values) {
-        for(const [i,jet] of jets.entries()) jet.scale.y=.13+Math.max(0,Math.min(1,Number(values?.[i])||0))*1.69;
+        bars.forEach((bar,i)=>bar.scale.y=.05+.45*T.MathUtils.clamp(values[i]||0,0,1));
     }
-    lightPool(fountain,0,1.31,7,true);
+    lightPool(fountain,0,1.31,6);
     lightPool(van,-2.03,.34,4);
     lightPool(news,-1.2,-.8,5);
     lightPool(desk,.55,.22,3.2);
 
-    // All lanterns hang from one cable. Two separate poles keep the line's
-    // endpoints grounded while the spacing adapts to the center camera.
-    const rig = model();
-    const poles = [-1,1].map(side=>{
-        const post=model();
-        post(0,0,0,.48,1,.5,bark);
-        post(0,0,.26,.28,1,.072,oak);
-        post(0,.886,0,.55,.024,.59,brass);
-        post(0,.959,0,.59,.012,.59,honey);
-        post(0,.97,0,.61,.03,.61,0x924b1c);
-        post(-.33*side,.876,.02,.28,.072,.39,brass);
-        return post.group;
+    // Clock gantry. Both lighting modes use the same mortises and hangers.
+    const rig=model();
+    rig(0,-.11,0,2.04,.22,.32,oak);
+    rig(0,.093,0,2.06,.041,.37,honey);
+    rig(0,-.12,.16,2.01,.043,.049,bark);
+    const poles=[-1,1].map(()=>{
+        const b=model();
+        b(0,0,0,.44,1,.42,bark);
+        b(0,0,.22,.33,1,.06,oak);
+        b(-.15,0,.255,.032,1,.05,honey);
+        return b.group;
     });
-    const sag = t => .47*t*t;
-    const cable = (x,y,z,w,h,d,c,angle=0)=>rig(x,y-h/2,z,w,h,d,c,angle);
-    for(let i=0;i<64;i++) {
-        const x=(i-31.5)/32;
-        cable(x,sag(x),0,.032,.043,.062,ink,Math.atan(x*.94));
-    }
-    for(let i=-7;i<=7;i++) {
-        if([0,3,4,5].includes(Math.abs(i))) continue;
-        const t=i/8;
-        cable(t,sag(t)-.06,0,.007,.16,.058,brass);
-        cable(t,sag(t)-.17,0,.016,.117,.12,ember);
-    }
-    const bulbs = [-7,-6,-2,-1,1,2,6,7].map(i=>{
-        const holder=new T.Group();
-        rig.group.add(holder);
-        const t=i/8;
-        holder.position.set(t,sag(t)-.17,.094);
-        halo({group:holder},0,0,0,.63);
-        return holder;
+    const joints=[-1,1].map(side=>{
+        const b=model();
+        b(0,-.157,0,.44,.34,.48,oak);
+        b(0,.177,0,.48,.068,.5,honey);
+        b(-.43*side,-.88,0,.13,1.04,.15,oak,-side*.79);
+        b(0,-.061,.249,.1,.1,.05,brass);
+        return b.group;
     });
-    const globes = [-1,1].map(()=>{
-        const gear=model();
-        for (let i=0;i<3;i++) gear(0,-.36,.05,.72,.72,.35,brass,i*Math.PI/6);
-        for (let i=0;i<3;i++) gear(0,-.26,.25,.52,.52,.09,dark,i*Math.PI/6);
-        for (let i=0;i<3;i++) gear(0,-.055,.33,.58,.11,.08,honey,i*Math.PI/3);
-        gear(0,-.1,.39,.21,.2,.09,gold);
-        return gear.group;
-    });
-    const clocks = [0,1,2].map(index=>{
-        const clock = model();
-        clock(0,-.56,0,1.78,1.19,.83,0x753a1b);
-        clock(0,-.46,.47,1.65,1,.16,gold);
-        clock(0,-.415,.57,1.56,.91,.08,dark);
-        for(const side of [-1,1]) {
-            clock(.88*side,-.45,0,.16,.98,1.03,ember);
-            clock(.942*side,-.55,.49,.064,1.13,.064,brass);
-            halo(clock,.9*side,-.05,.515,.82);
-            clock(side*.15,.85,0,.077,.35,.079,gold);
+    const clocks=[0,1,2].map(index=>{
+        const clock=model();
+        clock(0,-.58,0,2.04,1.18,.53,bark);
+        clock(0,-.53,.28,1.98,1.07,.1,brass);
+        clock(0,-.48,.34,1.89,.98,.09,dark);
+        for(const side of [-1,1]){
+            clock(side*.99,-.43,0,.16,.86,.68,oak);
+            for(const y of [-.416,.415]){
+                clock(side*.941,y-.126,.31,.24,.252,.16,brass,Math.PI/4);
+                clock(side*.957,y-.049,.41,.106,.098,.08,gold,Math.PI/4);
+            }
+            clock(side*.097,.69,0,.052,.46,.11,gold);
         }
-        clock(0,1.135,0,.33,.067,.083,brass);
-        clock(0,-.63,0,1.98,.16,1.19,brass);
-        clock(0,-.714,0,1.63,.092,1.02,gold);
-        clock(0,-.79,0,1.48,.09,.97,ember);
-        clock(0,.51,0,2.02,.144,1.26,honey);
-        for(let i=0;i<3;i++) clock(0,.65+i*.116,0,1.71-i*.38,.118,1.16-i*.19,i===2?honey:0xb66c33);
-        clock(0,.97,0,.5,.11,.56,brass);
-        face('clock'+index,clock,0,.035,.63,1.56,.9);
+        clock(0,-.635,0,1.77,.115,.64,oak);
+        clock(0,-.602,.339,1.72,.045,.05,honey);
+        clock(0,.55,0,1.86,.12,.64,oak);
+        clock(0,.66,0,1.61,.055,.63,honey);
+        clock(0,.84,.21,.24,.32,.13,brass);
+        clock(0,.89,.28,.106,.22,.06,gold);
+        clock(0,.61,0,.35,.12,.42,brass);
+        face('clock'+index,clock,0,0,.388,1.76,.92);
         return clock.group;
     });
+    const signs = new Map();
+    function signAt(key,x,y,z,w,h,cn,en,green){
+        const b=landmarks.get(key).block;
+        signs.set(key,plaque(b,x,y,z,w,h,cn,en,green));
+    }
+    signAt('books',0,7.19,1.1,2.08,.7,'图书馆','Library');
+    const mount=landmarks.get('books').block;
+    for(const s of [-1,1]){
+        mount(1.2*s,5.49,1,.18,2.24,.23,bark);
+        mount(1.2*s,7.7,1,.26,.14,.31,honey);
+        mount(1.2*s,7.22,1.14,.11,.11,.07,brass);
+        mount(.85*s,7.49,1,.078,.25,.09,gold);
+    }
+    mount(0,7.66,1,2.42,.09,.14,oak);
+    signAt('study',0,3.39,.39,1.66,.73,'书房','Study');
+    signAt('files',0,3.86,2.49,2.47,.84,'文件仓库','File vault');
+    signAt('tasks',0,3.16,.59,2.16,.74,'任务板','Tasks');
+    signAt('tools',0,3.7,2.58,2.29,.81,'工具坊','Tools');
+    signAt('articles',0,2.82,.04,2.16,.59,'文章架','Articles',true);
+    signAt('bookmarks',-.11,1.91,.41,1.31,.59,'书签','Links');
+    signAt('notes',0,.83,1.54,1.85,.55,'✎ 笔记本','Notes');
+    signAt('ai',1.77,1.37,.25,1.85,.62,'✦ AI 助手','✦ AI',true);
+    bird(1.77,0,.19,.139,1.42,.13,bark);
+    // Short uprights keep the raised panels physically connected to their stalls.
+    for(const side of [-1,1]){
+        news(.84*side,1.87,.01,.095,.8,.12,bark);
+        desk(.77*side,.66,1.19,.093,.12,.7,bark);
+    }
+    const topic=model();
+    library.add(topic.group);
+    signs.set('topics',plaque(topic,1.79,3.84,2.62,1.53,1.19,'专题','Topics',true));
     const obstacles = [
         {group:van.group,width:4.77,depth:2.28},
         {group:fountain.group,width:5.36,depth:3.21}
@@ -327,59 +347,61 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
         const blend=(a,b)=>T.MathUtils.lerp(a,b,narrow);
         const move=(key,x,z,s=1)=>{
             const group=landmarks.get(key).group;
-            group.position.set(x,0,z);
+            group.position.set(x,(group.userData.lift||0)*s,z);
             group.scale.setScalar(s);
         };
-        move('books',blend(-8.7,-7.71),blend(-.85,-3.27));
-        move('files',blend(-3.98,-2.93),-8.35);
-        move('tools',blend(8.25,7.61),blend(.31,-2.79));
-        move('tasks',blend(3.54,3.26),blend(-3.8,-5.84));
-        move('articles',blend(-4.57,-5.92),blend(1.97,2.49),blend(.984,1.24));
-        landmarks.get('articles').anchor=narrow>.45 ? new T.Vector3(.09,2.53,.76) : null;
-        move('bookmarks',blend(-2.27,-2.89),blend(4.14,3.73),blend(1,.99));
-        move('notes',blend(3.13,5.69),blend(2.56,2.88),blend(1,1.22));
-        move('ai',blend(.06,.21),blend(1.67,1.94),blend(1.06,1.28));
+        move('books',blend(-9.02,-7.19),blend(-1.63,-1.95));
+        move('files',blend(-5.55,-4.28),blend(-6.62,-7.93),blend(.85,.84));
+        move('tools',blend(9.65,7.13),blend(-1.45,-1.88),blend(.91,.97));
+        move('tasks',blend(5.53,3.86),blend(-4.26,-6.06),blend(.87,.93));
+        move('articles',blend(-5.86,-5.15),blend(1.57,1.53),blend(.87,1.08));
+
+        move('bookmarks',blend(-3.47,-3.45),blend(4.83,10.26),blend(.92,.99));
+        move('notes',blend(4.29,3.92),blend(2.12,1.44),blend(.93,1.22));
+        move('ai',blend(-.53,-.65),blend(-.31,.98),blend(.83,1.02));
+        library.rotation.y=blend(.30,.39);
+        study.group.rotation.y=library.rotation.y;
+        landmarks.get('tools').group.rotation.y=blend(-.29,-.39);
         study.group.position.copy(library.localToWorld(new T.Vector3(0,0,2.28)));
 
         const tallPhone=T.MathUtils.clamp((h/w-1.71)/.4,0,1);
-        const fore=blend(5.38,8.87+tallPhone*1.48);
-        van.group.position.set(blend(-6.66,-4.36),0,fore);
-        van.group.scale.setScalar(blend(.84,1.21));
-        van.group.rotation.y=blend(.47,.14);
-        fountain.group.position.set(blend(6.29,4.16),0,fore-.28);
-        fountain.group.scale.setScalar(blend(.822,1.14));
-        fountain.group.rotation.y=blend(-.217,-.055);
+        const fore=blend(6.15,7.07+tallPhone*.92);
+        van.group.position.set(blend(-7.81,-4.64),0,fore-blend(.18,2.16));
+        van.group.scale.setScalar(blend(.806,.87));
+        van.group.rotation.y=blend(.505,.18);
+        fountain.group.position.set(blend(6.91,3.89),0,fore+.06);
+        fountain.group.scale.setScalar(blend(.845,.91));
+        fountain.group.rotation.y=blend(-.129,-.055);
         if(originalPose) {
-            person.position.x=blend(.96,.07);
-            person.position.z=blend(4.99,fore+.4);
+            person.position.x=blend(.44,.04);
+            person.position.z=blend(6.05,fore+.49);
         }
-        const z=-5.8;
+        const z=-9;
         const sin=Math.sin(pitch),cos=Math.cos(pitch);
-        const above=.5 - Math.max(blend(.19,.211),91/h) - shiftY/h;
+        const above=.5 - Math.max(blend(.168,.229),101/h) - shiftY/h;
         const clockY=aimY+(z*sin+above*span*(1-z*cos/distance))/(cos+above*span*sin/distance);
         const unit=span*(1-(z*cos+(clockY-aimY)*sin)/distance);
-        const maxWidth=Math.min(unit*aspect,26);
-        const scale=Math.min(maxWidth*blend(.042,.099),unit*.102);
-        const spacing=blend(.15,.281)*maxWidth;
-        const reach=Math.max(spacing*1.23,blend(.343,.374)*maxWidth);
-        const y=clockY+1.18*scale;
+        const maxWidth=unit*aspect;
+        const scale=Math.min(maxWidth*blend(.043,.114),unit*.073);
+        const spacing=blend(.132,.27)*maxWidth;
+        const reach=blend(.243,.366)*maxWidth;
+        const y=clockY+scale;
         rig.group.position.set(0,y,z);
-        rig.group.scale.set(reach,1.08*scale,scale);
-        for(const bulb of bulbs) bulb.scale.set(scale/reach,1,1);
-        for(let i=0;i<3;i++) {
-            const x=(i-1)*spacing;
-            clocks[i].position.set(x,clockY+sag(x/reach)*rig.group.scale.y,z);
-            clocks[i].scale.setScalar(scale);
-        }
-        for(let i=0;i<2;i++) {
-            const x=(i?1:-1)*reach,py=y+sag(1)*rig.group.scale.y;
-            poles[i].position.set(x,0,z);
-            poles[i].scale.y=py*1.083;
-            globes[i].position.set(x,py,z+.43);
-            globes[i].scale.setScalar(scale);
-        }
+        rig.group.scale.set(reach,scale,scale);
+        clocks.forEach((clock,i)=>{
+            clock.position.set((i-1)*spacing,clockY,z+.045*scale);
+            clock.scale.setScalar(scale);
+        });
+        poles.forEach((pole,i)=>{
+            const x=(i?1:-1)*reach;
+            pole.position.set(x,0,z);
+            pole.scale.set(scale*.63,y,scale*.63);
+            joints[i].position.set(x,y,z);
+            joints[i].scale.setScalar(scale);
+        });
     }
+    const frame=[rig.group,...poles,...joints];
     const handles=new Map(faces.map(({key,group})=>[group,key]));
-    for(const jet of jets) handles.set(jet,'stats');
-    return {faces,handles,layout,levels,obstacles,walk(){originalPose=false}};
+    handles.set(topic.group,'topics');
+    return {frame,clocks,faces,handles,signs,layout,levels,obstacles,walk(){originalPose=false}};
 }

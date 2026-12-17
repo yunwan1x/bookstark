@@ -20,6 +20,36 @@ function panel(title) {
     return box;
 }
 
+// The <time> element still carries the localized text for assistive technology.
+function drawDigits(canvas,label) {
+    const ctx=canvas.getContext('2d');
+    const segments=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg'];
+    const strokes=[[3,2,17,2],[19,4,19,15],[19,19,19,30],[3,32,17,32],
+        [1,19,1,30],[1,4,1,15],[3,17,17,17]];
+    ctx.setTransform(3,0,0,3,0,0);
+    ctx.clearRect(0,0,116,36);
+    ctx.translate(6,1);
+    ctx.transform(1,0,-.13,1,0,0);
+    ctx.strokeStyle=ctx.fillStyle='#ffd575';
+    ctx.lineWidth=3;
+    ctx.lineCap='round';
+    for(const digit of label){
+        if(digit===':'){
+            for(const y of [10,21]) ctx.fillRect(0,y,4,4);
+            ctx.translate(11,0);
+            continue;
+        }
+        for(const key of segments[Number(digit)] || ''){
+            const [x,y,u,v]=strokes[key.charCodeAt(0)-97];
+            ctx.beginPath();
+            ctx.moveTo(x,y);
+            ctx.lineTo(u,v);
+            ctx.stroke();
+        }
+        ctx.translate(26,0);
+    }
+}
+
 function clocks(root) {
     const box = panel(tr('世界时钟','World clocks'));
     const cities = [
@@ -34,7 +64,11 @@ function clocks(root) {
         const sun = icon('sun');
         area.prepend(sun);
         const time = el('time');
-        face.append(area,time);
+        const digits=el('canvas','digits');
+        digits.width=348;
+        digits.height=108;
+        digits.setAttribute('aria-hidden','true');
+        face.append(area,time,digits);
         const row = el('div','clock-row'), date = el('span'), large = el('strong');
         row.append(el('b','',name),date,large);
         box.append(row);
@@ -46,6 +80,7 @@ function clocks(root) {
             const hour = Number(label.slice(0,2));
             sun.className = 'fa-solid '+(hour>=6 && hour<18?'fa-sun':'fa-moon');
             time.dateTime = now.toISOString();
+            if(time.textContent!==label) drawDigits(digits,label);
             large.textContent = time.textContent = label;
             date.textContent = md.format(now);
             face.title = [name,date.textContent,label].join(' · ');
@@ -855,6 +890,7 @@ export function createInstruments() {
         if (!home || document.hidden) return;
         const now = new Date();
         clock.tick(now);
+        api.onTimeChange?.(now);
         stats.update();
         timer = setTimeout(tick,60050-now.getTime()%60000);
     }

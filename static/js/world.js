@@ -29,7 +29,7 @@ if (isStandalone()) {
         node?.removeAttribute('rel');
     }
 }
-let scene, place, loadingScene, openDrawer;
+let scene, place, loadingScene;
 let objects = [];
 const instruments=createInstruments();
 const study=createStudy(places,enter,goBack);
@@ -67,13 +67,29 @@ for (const [key,entry] of Object.entries(places)) {
         b.onpointerleave = () => scene?.highlight('');
     }
 }
-const shelf = button(tr('工具抽屉','Tool drawer'),()=>{
-    enter('tools');
-    openDrawer();
-},'glass','box-open');
-shelf.id = 'shelf';
-shelf.setAttribute('aria-haspopup','dialog');
-byId('village').append(shelf);
+places.plaza=[tr('广场','Plaza')];
+destinations.push('plaza');
+for(const [key,name] of [['plaza',places.plaza[0]],['topics',tr('专题','Topics')]]) {
+    const pin=button(name,()=>enter(key),'pin wayfinding');
+    pin.dataset.waypoint=key;
+    pin.hidden=true;
+    byId('village').append(pin);
+    pins.set(key,pin);
+}
+const cameraToggle = button('',()=>{
+    cameraToggle.setAttribute('aria-expanded',String(camera.classList.toggle('expanded')));
+},'round','camera');
+cameraToggle.id='cameraToggle';
+cameraToggle.setAttribute('aria-expanded','false');
+cameraToggle.setAttribute('aria-label',tr('视角控制','Camera controls'));
+camera.append(cameraToggle);
+function foldCamera(){
+    camera.classList.remove('expanded');
+    cameraToggle.setAttribute('aria-expanded','false');
+}
+document.addEventListener('pointerdown',event=>{
+    if(!camera.contains(event.target))foldCamera();
+});
 for (const [label,symbol,action] of [
     [tr('放大','Zoom in'),'plus',()=>scene?.zoom(.82)],
     [tr('缩小','Zoom out'),'minus',()=>scene?.zoom(1.22)],
@@ -90,6 +106,7 @@ for (const line of [
     tr('点图书馆二楼的「书房」上楼，也可以从广场直接打开四个物件。','Use the Study window upstairs or open a desk directly from the square.'),
     tr('小鸟是 AI 助手。点车上的按键听广播，点灯笼看世界时间，点喷泉看访问趋势。','Tap the bird for AI, the van for radio, the lanterns for time, and the fountain for traffic.'),
     tr('拖动旋转视角，滚轮或双指缩放。准星键回到村口。','Drag to orbit. Pinch or scroll to zoom. Use the crosshair to reset.'),
+    tr('点花门上的「广场」走进集市，点击返回村庄或按 Esc 退出。','Select Plaza on the arch to visit the market. Return with Village or Esc.'),
     tr('按 / 搜索，按 1–7 快速前往，Esc 返回。','Press / to search, 1–7 to jump, Esc to return.'),
     tr('点工具坊桌上的物件打开内置工具。抽屉里可以查找更多已安装工具。','Choose an object in the workshop or open the drawer to browse installed tools.'),
     tr('请在离开前确认笔记已经保存。','Check your notes are saved before leaving.')
@@ -145,6 +162,7 @@ async function startScene() {
     } catch (error) { console.warn('Village',error); fallback(); }
 }
 function enter(key,detail) {
+    if(key==='topics'){location.assign('/topics');return;}
     if(key==='ai'&&!courier){
         const hint=byId('aiDisabled');
         if(!hint.open)hint.showModal();
@@ -170,7 +188,8 @@ function showPlace(detail) {
     if(key===place && !detail)return;
     const previous=place;
     place=key;
-    closeSearch();
+    foldCamera();
+    collapseSearch();
     document.querySelector('dialog[open]')?.close();
     const workspace=shelves.includes(key),inside=key==='study';
     document.body.dataset.place=key;
@@ -199,7 +218,7 @@ function showPlace(detail) {
     stations.show(panel.hidden?'':key);
     study.show(key,detail,inside&&!previous&&!!scene);
     courier?.show(key==='ai',!previous&&!!scene);
-    if(key==='tools'&&!openDrawer)openDrawer=mountWorkshop(workshop);
+    if(key==='tools'&&!workshop.querySelector('.workbench'))mountWorkshop(workshop);
 }
 back.onclick=goBack;
 window.addEventListener('hashchange',()=>showPlace());
@@ -216,6 +235,22 @@ window.addEventListener('beforeunload',event=>{
 // the avatar. Highlight only landmarks that actually matched this query.
 const query = byId('query'), hits = byId('hits');
 let timer, request;
+const searchBox=byId('searchBox'), searchOpen=byId('searchOpen');
+function expandSearch(){
+    searchBox.hidden=false;
+    searchBox.classList.add('expanded');
+    searchOpen.setAttribute('aria-expanded','true');
+    query.focus({preventScroll:true});
+}
+function collapseSearch(){
+    if(document.activeElement===query)query.blur();
+    searchBox.classList.remove('expanded');
+    searchOpen.setAttribute('aria-expanded','false');
+    closeSearch();
+}
+searchOpen.onclick=expandSearch;
+byId('searchClose').onclick=()=>{collapseSearch();searchOpen.focus({preventScroll:true});};
+
 function closeSearch() {
     clearTimeout(timer);
     request?.abort();
@@ -287,17 +322,18 @@ byId('searchBox').addEventListener('keydown',event=>{
     const index = links.indexOf(document.activeElement);
     links[(index+(event.key==='ArrowUp'?-1:1)+links.length)%links.length].focus();
 });
-document.addEventListener('pointerdown',event=>{if (!event.target.closest('#searchBox')) { if(document.activeElement===query)query.blur(); closeSearch(); }});
+document.addEventListener('pointerdown',event=>{if (!event.target.closest('#searchBox')) collapseSearch();});
 document.addEventListener('keydown',event=>{
     if (place==='ai' || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') {
-        if (!hits.hidden || event.target === query) {event.preventDefault(); document.activeElement.blur(); closeSearch();}
+        if(camera.classList.contains('expanded')){foldCamera();cameraToggle.focus();}
+        else if (!hits.hidden || event.target === query || searchBox.classList.contains('expanded')) {event.preventDefault(); document.activeElement.blur(); collapseSearch();}
         else if (place && !study.escape()) goBack();
         else scene?.reset();
         return;
     }
     if (event.target.closest('input,textarea,select')) return;
-    if (event.key === '/' && (!place || place==='study' || shelves.includes(place))) {event.preventDefault(); byId('searchBox').hidden=false; query.focus();}
+    if (event.key === '/' && (!place || place==='study' || shelves.includes(place))) {event.preventDefault(); expandSearch();}
     else if (/^[1-7]$/.test(event.key)) enter(keys[Number(event.key)-1]);
 });
 showPlace();

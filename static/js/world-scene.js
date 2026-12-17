@@ -1,4 +1,5 @@
 import * as T from '../vendor/three/0.185.1/three.module.min.js';
+import {islandRadius} from './world-plaza.js';
 import {buildVillage} from './world-models.js';
 
 const clamp = T.MathUtils.clamp;
@@ -7,22 +8,29 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Find a route on the square rather than walking through the bookcases. If the
 // visitor taps beyond the square, go as close as the walkable area permits.
-function walkTo(start, point, landmarks) {
+function walkTo(start, point, landmarks, garden) {
     const from = new T.Vector3(Math.round(start.x*2)/2, .07, Math.round(start.z*2)/2);
-    const queue = [from], parent = new Map(), seen = new Set();
+    const queue = [from], parent = new Map(), seen = new Set([from.x*100+from.z]);
     const local = new T.Vector3();
     let closest = from;
     for (const cell of queue) {
         if (cell.distanceToSquared(point) < closest.distanceToSquared(point)) closest = cell;
         if (closest.distanceTo(point) < .36) break;
+        const currentLevel=garden.height(garden.group.worldToLocal(local.copy(cell)));
         for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
             const x = cell.x + dx/2, z = cell.z + dz/2, id = x * 100 + z;
-            if (Math.abs(x)>10.5 || z < -8 || z > 11.4 || seen.has(id)) continue;
-            seen.add(id);
-            if (z<=-5 && x<-6) continue;
+            if (z < -23 || z > 8.5 || seen.has(id)) continue;
             const next = new T.Vector3(x,.07,z);
+            const sidePath=x<0 ? garden.height(garden.group.worldToLocal(local.copy(next))) : 0;
+            if(Math.abs(sidePath-currentLevel)>.32) continue;
+            if (!sidePath && (Math.abs(x)>10.5 || (z>0 && islandRadius(x,z)>.89))) continue;
+            seen.add(id);
+            if (!sidePath && z < -4 && Math.abs(x) > (z < -16 ? 7.8 : z < -10 ? 2.4 : 1.7)) continue;
             const blocked = landmarks.some(({group,width,depth}) => {
                 group.worldToLocal(local.copy(next));
+                const steps=group.userData.steps;
+                if(steps && local.z>depth/2 && local.z<steps.front+.23 &&
+                    Math.abs(Math.abs(local.x)-steps.halfWidth-.25)<.39) return true;
                 return Math.abs(local.x) < width/2 + .34 && Math.abs(local.z) < depth/2 + .45;
             });
             if (!blocked) {
@@ -81,38 +89,56 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     const camera = new T.PerspectiveCamera(40, 1, .25, 180);
     const sky = document.createElement('canvas');
     const ctx = sky.getContext('2d');
+    let daylight;
     function paintSky(aspect) {
+        const day=daylight;
         sky.width=1024;
         sky.height=Math.round(1024/clamp(aspect,.44,2.8));
         const grad=ctx.createLinearGradient(0,0,0,sky.height*.45);
-        grad.addColorStop(0,'#091a5c');
-        grad.addColorStop(.41,'#1d48ad');
-        grad.addColorStop(1,'#708ce7');
+        grad.addColorStop(0,day?'#1987ea':'#031449');
+        grad.addColorStop(.41,day?'#87dfff':'#1350bb');
+        grad.addColorStop(1,day?'#fff8ce':'#8199e9');
         ctx.fillStyle=grad;
         ctx.fillRect(0,0,sky.width,sky.height);
-        ctx.fillStyle='#ffeeb8';
-        for(let i=1;i<=191;i++){
-            ctx.fillRect((i*497.1)%1024,(i*i*137.12)%(sky.height*.32),i%4*.49,1.56);
+        if(day){
+            for(let i=0;i<14;i++){
+                const x=i*187%1024,y=sky.height*(.04+(i*17%12)/68);
+                ctx.fillStyle='#ffffffbb';
+                for(let j=-2;j<=2;j++)ctx.fillRect(x+j*13,y-4*(2-Math.abs(j)),13,7+4*(2-Math.abs(j)));
+            }
+        }else{
+            for(let i=1;i<=680;i++){
+                const x=i*497.1%1024,y=i*i*137.12%(sky.height*.35);
+                ctx.fillStyle=i%7?'#bfd6ff99':'#fff4cb';
+                ctx.fillRect(x,y,i%4*.46,.7+i%3*.42);
+                if(i%27===0){
+                    ctx.fillRect(x-2,y,5,1);
+                    ctx.fillRect(x,y-2,1,5);
+                }
+            }
         }
-        const x=sky.width*(aspect<1?.69:.733),y=sky.height*(aspect<1?.104:.069);
-        const r=Math.min(sky.width*.038,sky.height*.024);
+        const x=sky.width*(aspect<1?.784:.819),y=sky.height*(aspect<1?.11:.047);
+        const r=Math.min(sky.width*.041,sky.height*.025);
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(x,y,r,-Math.PI/3,Math.PI*.93);
-        ctx.arc(x-.42*r,y-.4*r,r,Math.PI*.805,-.155*Math.PI,true);
-        ctx.closePath();
-        ctx.shadowColor='#ffdc8d';
-        ctx.shadowBlur=r;
-        ctx.fill();
+        ctx.fillStyle=day?'#fff27d':'#fff1b0';
+        ctx.shadowColor='#ffdb6d';
+        ctx.shadowBlur=r*1.3;
+        const pixel=r/5;
+        for(let j=-5;j<=5;j++)for(let i=-5;i<=5;i++){
+            if(Math.hypot(i,j)<=5.3 && (day || Math.hypot(i+2.2,j+2.2)>4.9)){
+                ctx.fillRect(x+i*pixel,y+j*pixel,pixel+.4,pixel+.4);
+            }
+        }
         ctx.restore();
         if(scene.background) scene.background.dispose();
         scene.background=new T.CanvasTexture(sky);
         scene.background.colorSpace=T.SRGBColorSpace;
     }
     scene.fog = new T.Fog(0x204b84, 30, 77);
-    scene.add(new T.HemisphereLight(0xc5d5ff, 0xffb587, 1.52));
+    const hemisphere=new T.HemisphereLight();
+    scene.add(hemisphere);
     const sun = new T.DirectionalLight(0xffdfae, 2.56);
-    sun.position.set(15,13,17);
+    sun.position.set(9,23,16);
     sun.castShadow = true;
     const shadowSize = Math.min(renderer.capabilities.maxTextureSize, innerWidth < 700 ? 1024 : 2048);
     sun.shadow.mapSize.set(shadowSize,shadowSize);
@@ -126,10 +152,44 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    const {landmarks,person,market} = buildVillage(scene);
-    const places = [...landmarks.values(), ...market.obstacles];
-    const pickups = [...market.handles,...Array.from(landmarks,([key,{group}])=>[group,key])]
+    const {landmarks,person,market,square,gardenWalk,lighting,layout,scenery} = buildVillage(scene);
+    function setTime(now){
+        const day=now.getHours()>=6 && now.getHours()<18;
+        if(daylight===day)return;
+        daylight=day;
+        canvas.dataset.light=day?'day':'night';
+        hemisphere.color.setHex(day?0xfffaf1:0xb0bcff);
+        hemisphere.groundColor.setHex(day?0xffe4cb:0xffbc83);
+        hemisphere.intensity=day?2.49:1.94;
+        sun.color.setHex(day?0xfff1d6:0xffc48a);
+        sun.intensity=day?2.39:2.76;
+        scene.fog.color.setHex(day?0x86c9e9:0x102573);
+        lighting(day);
+        paintSky(camera.aspect);
+        invalidate();
+    }
+    instruments.onTimeChange=setTime;
+    const places = [...landmarks.values(), ...market.obstacles,...square.obstacles];
+    const stepsAt=[...landmarks.values()].filter(({group})=>group.userData.steps);
+    const foot=new T.Vector3();
+    function groundHeight(position){
+        let y=Math.max(square.groundHeight(position),gardenWalk.height(gardenWalk.group.worldToLocal(foot.copy(position))));
+        for(const {group} of stepsAt){
+            const {front,halfWidth,tread,count,rise,bottom}=group.userData.steps;
+            group.worldToLocal(foot.copy(position));
+            const step=Math.floor((front-foot.z)/tread);
+            if(Math.abs(foot.x)<=halfWidth && step>=0 && step<count){
+                y=Math.max(y,group.position.y+group.scale.y*(bottom+(step+1)*rise));
+            }
+        }
+        return y;
+    }
+    const pickups = [...market.handles,...square.entrances,[square.arch,'plaza'],
+        ...[...market.frame,person].map(group=>[group,'']),...Array.from(landmarks,([key,{group}])=>[group,key])]
         .map(([group,key])=>({key,mesh:group.children.find(child=>child.name==='blocks')}));
+    // Large decorative batches only need a full hit test for pointer picking.
+    const gardenMesh=gardenWalk.group.getObjectByName('blocks');
+    const terrain=[gardenMesh,...scenery,square.props,square.edge,square.avenue].map(group=>group.getObjectByName('blocks'));
     const labels = [];
     const study=landmarks.get('study');
     // The window remains a route to the study when browsing the library.
@@ -177,12 +237,12 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     function overview(w,h) {
         const aspect=w/h;
         const k=clamp((1.26-aspect)/.62,0,1);
-        const distance=T.MathUtils.lerp(22.3,30.5,k);
-        const pitch=T.MathUtils.lerp(.254,.493,k);
-        const fov=Math.atan(Math.max(h<650?17:15.1, T.MathUtils.lerp(24.8,20.6,k)/aspect)/2/distance)*360/Math.PI;
+        const distance=T.MathUtils.lerp(40,35,k);
+        const pitch=T.MathUtils.lerp(.339,.471,k);
+        const fov=Math.atan(Math.max(h<650?17:16.4, T.MathUtils.lerp(29.35,16.52,k)/aspect)/2/distance)*360/Math.PI;
         // Reserve the phone's secondary toolbar before placing the front row.
         const shiftY=k*clamp(184-h*.254,0,43);
-        return {yaw:0,pitch,distance,fov,reach:16,shiftX:0,shiftY};
+        return {yaw:0,pitch,distance,fov,reach:20,shiftX:0,shiftY};
     }
     function resize() {
         const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -191,7 +251,8 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         renderer.setSize(w,h,false);
         camera.aspect = w/h;
         paintSky(w/h);
-        market.layout({...overview(w,h),aimY:3,w,h});
+        layout(w/h);
+        market.layout({...overview(w,h),aimY:3.12,w,h});
         renderer.shadowMap.needsUpdate=true;
         saved=null;
         fit(false);
@@ -200,8 +261,17 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (!w || !h) return;
         const focus = landmarks.get(place);
-        if(place==='study'){
-            target.copy(focus.group.position).setY(3.75);
+        if(place==='plaza'){
+            // On tall screens look down the avenue and keep the near rim of
+            // the court in front of the clipping plane.
+            const narrow=clamp((1.45-w/h)/.85,0,1);
+            const distance=18+3*narrow;
+            const span=Math.max(12.7,(21-2.2*narrow)*h/w);
+            target.set(0,2.47,-21.4);
+            Object.assign(view,{yaw:0,pitch:.306+.26*narrow,distance,
+                fov:2*Math.atan(span/(2*distance))*180/Math.PI,reach:9+narrow*9,shiftX:0,shiftY:0});
+        } else if(place==='study'){
+            target.copy(focus.group.position).setY(3.75+focus.group.position.y);
             Object.assign(view,{yaw:focus.group.rotation.y,pitch:.11,distance:2.8,fov:40,reach:2.38,shiftX:0,shiftY:0});
         } else if(place==='ai'){
             target.copy(focus.group.position).setY(1.56);
@@ -213,12 +283,12 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
             const availableHeight = bottomSheet ? rect.top : h;
             const height = Math.max(focus.height*1.37 + focus.depth*.39, (focus.width*1.55 + .9)*availableHeight/availableWidth);
             target.copy(focus.group.position);
-            target.y = focus.height * .5;
+            target.y += focus.height * .5;
             Object.assign(view, {yaw:place === 'notes' ? 0 : focus.group.rotation.y+.12, pitch:.23, distance:height*1.39,
                 reach:2.38+focus.depth*.43, fov:2*Math.atan(h/availableHeight*.364)*180/Math.PI,
                 shiftX:(w-availableWidth)/2, shiftY:(h-availableHeight-55)/2});
         } else {
-            target.set(0,3,0);
+            target.set(0,3.12,0);
             Object.assign(view,saved || overview(w,h));
         }
         if (animate && !reducedMotion.matches && state.distance) {
@@ -234,11 +304,17 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         if (!frame && !lost && place !== 'tools') frame = requestAnimationFrame(render);
     }
     const projected = new T.Vector3();
-    const pinOrder=['study','bookmarks','ai','books','files','tools','tasks','articles','notes'];
-    const occupied=[];
+    const boardPins=new Map(market.signs);
+    boardPins.set('plaza',square.gate);
+
+    function visibleAt(x,y,key,w,h) {
+        cursor.set(2*x/w-1,1-2*y/h);
+        ray.setFromCamera(cursor,camera);
+        return frontKey(false)===key;
+    }
     function updateDisplays(w,h) {
-        occupied.length=0;
-        if(!instruments) return;
+
+        if(!instruments || place) return;
         const point=new T.Vector3(),origin=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3();
         function project(target,group,center,dx,dy) {
             point.copy(center);
@@ -256,44 +332,25 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
             const width=2*Math.hypot(dx,dy), height=2*Math.abs(up.y-origin.y);
             const visible=!place && Math.abs(angle)<.65 && width>height*.94 &&
                 Math.abs(origin.z)<1 && origin.x>0 && origin.x<w && origin.y>58 && origin.y<h-55;
-            if(visible) occupied.push({x:origin.x,y:origin.y,hw:width/2,hh:height/2});
-            instruments.project(key,origin.x,origin.y,width,height,visible,angle);
+
+            instruments.project(key,origin.x,origin.y,width,height,visible && visibleAt(origin.x,origin.y,key,w,h),angle);
         }
     }
     function updatePins(w,h) {
-        // Batch all DOM reads ahead of writes. Keep the point of interaction
-        // on the window/arrow, and move ordinary labels to the nearest free row.
-        const visible=[];
-        for(const key of pinOrder) {
+        // Keyboard targets follow the depth-tested lettering, never a free-floating label.
+        for(const [key,board] of boardPins) {
             const pin=pins.get(key);
-            if(!pin) continue;
-            const {group,height,anchor}=landmarks.get(key);
-            if(anchor) projected.copy(anchor);
-            else projected.set(0,height+.14,0);
-            projected.applyMatrix4(group.matrixWorld).project(camera);
-            const x=Math.round((projected.x+1)*w/2), y=Math.round((1-projected.y)*h/2);
-            pin.hidden=Math.abs(projected.z)>1 || x<0 || x>w || y<69 || y>h-58;
-            if(!pin.hidden) visible.push({key,pin,x,y,anchor});
-        }
-        for(const entry of visible){
-            entry.hh=entry.pin.offsetHeight/2;
-            entry.hw=entry.pin.offsetWidth/2;
-        }
-        for(const {key,pin,x,y,anchor,hh,hw} of visible){
-            const left=clamp(x,hw+3,w-hw-3);
-            const center=y-(anchor?0:hh);
-            const blocked=cy=>cy-hh<57 || cy+hh>h-62 ||
-                occupied.some(o=>Math.abs(o.x-left)<hw+o.hw+3 && Math.abs(o.y-cy)<hh+o.hh+3);
-            const direction=key==='articles'||key==='files'?1:-1;
-            let cy=center;
-            for(let step=3;step<2*hh+8 && blocked(cy);step+=3) {
-                cy=center+step*direction;
-                if(blocked(cy))cy=center-step*direction;
-            }
-            if(blocked(cy)){pin.hidden=true;continue}
-            occupied.push({x:left,y:cy,hw,hh});
-            pin.style.left=left+'px';
-            pin.style.top=cy+hh+'px';
+            board.getWorldPosition(projected).project(camera);
+            const x=(projected.x+1)*w/2,y=(1-projected.y)*h/2;
+            const inView=Math.abs(projected.z)<1 && x>0 && x<w && y>50 && y<h-51;
+            pin.hidden=!inView || !visibleAt(x,y,key,w,h);
+            if(pin.hidden) continue;
+            const {width,height}=board.geometry.parameters;
+            const edge=projected.set(width/2,height/2,0).applyMatrix4(board.matrixWorld).project(camera);
+            pin.style.width=Math.max(18,Math.abs((edge.x+1)*w-2*x))+'px';
+            pin.style.height=Math.max(13,Math.abs((1-edge.y)*h-2*y))+'px';
+            pin.style.left=x+'px';
+            pin.style.top=y+'px';
         }
     }
     function render(time) {
@@ -320,10 +377,10 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         camera.lookAt(aim);
         camera.updateMatrixWorld();
         scene.fog.near = distance + 1;
-        scene.fog.far = distance + 38;
+        scene.fog.far = distance + (daylight?72:58);
         const dt = Math.min((time-lastTime)/1000 || 0,.09);
         lastTime = time;
-        let remaining = dt * 5.5;
+        let remaining = dt * (place==='plaza' ? 10 : 6);
         while (route.length && remaining > 0) {
             const next = route[0], p = person.position;
             person.rotation.y = Math.atan2(next.x-p.x,next.z-p.z);
@@ -332,13 +389,19 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
             if (length <= remaining) route.shift();
             remaining -= length;
         }
-        shadow.visible = person.visible = !place;
+        shadow.visible = person.visible = !place || place==='plaza';
         destination.visible = route.length > 0;
-        if (destination.visible) destination.position.copy(route.at(-1)).setY(.09);
-        person.position.y = .074 + (route.length ? .115*Math.abs(Math.sin(time/82)) : 0);
-        shadow.position.set(person.position.x-.11,.073,person.position.z-.1);
+        if (destination.visible) destination.position.copy(route.at(-1)).setY(groundHeight(route.at(-1))+.02);
+        const floor=groundHeight(person.position);
+        person.position.y = floor+.004 + (route.length ? .115*Math.abs(Math.sin(time/82)) : 0);
+        shadow.position.set(person.position.x-.11,floor+.003,person.position.z-.1);
         upstairs.visible=place==='books';
         landmarks.get('articles').group.visible=place!=='books';
+        landmarks.get('files').group.visible=place!=='plaza';
+        for(const group of market.frame) group.visible=place!=='plaza';
+        for(const clock of market.clocks) clock.visible=place!=='plaza';
+        square.frameHalls(T.MathUtils.smoothstep(-aim.z,5,18));
+        square.arch.visible=place!=='plaza';
         renderer.render(scene,camera);
         updateDisplays(w,h);
         if(!place)updatePins(w,h);
@@ -348,6 +411,9 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     function highlight(key) {
         if (key === hover) return;
         hover = key;
+        for(const [group,id] of square.entrances){
+            group.getObjectByName('blocks').material.emissive.setHex(key===id?0x38220a:0);
+        }
         for (const [id, {group}] of landmarks) {
             group.getObjectByName('blocks').material.emissive.setHex(key === id ? 0x2b3419 : 0);
             pins.get(id)?.classList.toggle('lit', key === id);
@@ -358,20 +424,39 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     function pick(event) {
         cursor.set(2*event.clientX/canvas.clientWidth-1,1-2*event.clientY/canvas.clientHeight);
         ray.setFromCamera(cursor,camera);
-        if (place) {
+        if (place && place!=='plaza') {
             const hit = ray.intersectObjects(place==='books' ? [upstairs,...labels] : labels,false)[0];
             return hit?.object.userData.run;
         }
+        return frontKey(true);
+    }
+    function frontKey(checkTerrain) {
         let key = '', distance = Infinity;
         for (const {key:id,mesh} of pickups) {
+            if(!mesh.parent.visible) continue;
             const hit = ray.intersectObject(mesh,false)[0];
             if (hit && hit.distance < distance) {
                 key = id;
                 distance = hit.distance;
             }
         }
+        if(checkTerrain && key) {
+            for(const mesh of terrain) {
+                if(mesh.parent.visible && ray.intersectObject(mesh,false)[0]?.distance<distance) return '';
+            }
+        }
         return key;
     }
+    // Check foreground trees and fences at the actual pointer position. Keyboard
+    // activation has no screen coordinates and uses the projected target directly.
+    canvas.parentElement.addEventListener('click',event=>{
+        if (lost || place || !event.detail) return;
+        const pin=event.target.closest('.pin');
+        if (pin && pick(event)!==(pin.dataset.pin || pin.dataset.waypoint)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    },true);
     function adjust(turn, tilt, factor) {
         if (animation) return;
         state.yaw += turn;
@@ -398,7 +483,7 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         const p = pointers.get(event.pointerId);
         if (!p) {
             if (event.pointerType === 'mouse') {
-                if (place) canvas.style.cursor = pick(event) ? 'pointer' : '';
+                if (place && place!=='plaza') canvas.style.cursor = pick(event) ? 'pointer' : '';
                 else highlight(pick(event));
             }
             return;
@@ -418,12 +503,12 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         pointers.delete(event.pointerId);
         if (!p || p.drag || animation) return;
         const key = pick(event);
-        if (place) return key?.();
+        if (place && place!=='plaza') return key?.();
         if (key) return enter(key);
-        const point = ray.ray.intersectPlane(ground,new T.Vector3());
+        const point = ray.intersectObject(gardenMesh,false)[0]?.point || ray.ray.intersectPlane(ground,new T.Vector3());
         if (!point) return;
         market.walk();
-        route = walkTo(person.position,point,places);
+        route = walkTo(person.position,point,places,gardenWalk);
         if (reducedMotion.matches && route.length) {
             person.position.copy(route.at(-1));
             route = [];
@@ -437,6 +522,7 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         onRestore(village);
         resize();
     });
+    setTime(new Date());
     window.addEventListener('resize', resize);
     resize();
     const village = {
@@ -449,6 +535,15 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
             canvas.style.cursor = '';
             const previous = place;
             if(!place && key) saved={...state};
+            if(key==='plaza' || previous==='plaza'){
+                market.walk();
+                const end=new T.Vector3(0,.07,key==='plaza'?-17.3:4.8);
+                route=walkTo(person.position,end,places,gardenWalk);
+                if(reducedMotion.matches && route.length) {
+                    person.position.copy(route.at(-1));
+                    route=[];
+                }
+            }
             place = key;
             if (previous === 'tools') resize();
             else if (place !== 'tools') fit(true);
