@@ -188,6 +188,7 @@ const game = {
   shotFirstHit: null,
   shotRailAfterContact: false,
   shotPotted: [],
+  shotGroupOverride: null,
   undoStack: [],
 };
 
@@ -945,6 +946,7 @@ function setupRack() {
   game.shotFirstHit = null;
   game.shotRailAfterContact = false;
   game.shotPotted = [];
+  game.shotGroupOverride = null;
   game.snkBlackDecider = false;
 
   const W = game.tableW, H = game.tableH, R = game.ballR;
@@ -1426,6 +1428,7 @@ function undoLastShot() {
   game.p8Frames = [...snap.p8Frames];
   game.p8Groups = [...snap.p8Groups];
   game.isBreakShot = snap.isBreakShot;
+  game.shotGroupOverride = null;
   game.shotRailAfterContact = false;
   game.phase = 'aiming';
   resetShotClock();
@@ -1483,6 +1486,7 @@ function executeShot(powerPct = game.power, angle = game.aimAngle, spinX = game.
   game.shotFirstHit = null;
   game.shotRailAfterContact = false;
   game.shotPotted = [];
+  game.shotGroupOverride = null;
   game.pullBack = 0;
   game.phase = 'moving';
   updateTurnControls();
@@ -1690,6 +1694,17 @@ function nextBallContact(limit, diameter) {
   return Math.min(limit, first + 1e-10);
 }
 
+// Compare only straight captures in this pass. The first outward crossing
+// must already be inside the capture disk; never guess a jaw rebound time.
+function pocketCrossingFraction(fromX, fromZ, ball, pocket, cushionX, cushionZ, captureR) {
+  if (Math.abs(fromX) >= cushionX || Math.abs(fromZ) >= cushionZ) return null;
+  const dx = ball.x - fromX, dz = ball.z - fromZ;
+  const tx = dx * pocket.x > 0 ? (Math.sign(pocket.x) * cushionX - fromX) / dx : Infinity;
+  const tz = dz * pocket.z > 0 ? (Math.sign(pocket.z) * cushionZ - fromZ) / dz : Infinity;
+  const t = Math.min(tx, tz);
+  return t <= 1 && Math.hypot(fromX + t * dx - pocket.x, fromZ + t * dz - pocket.z) < captureR ? t : null;
+}
+
 function stepPhysicsTick() {
   const elapsed = 1 / PHYSICS_HZ;
   const R = game.ballR;
@@ -1729,6 +1744,7 @@ function stepPhysicsTick() {
     const h = pass < 2 * game.balls.length ? nextBallContact(remaining, R * 2) : remaining;
     remaining -= h;
     cueRailPoints.length = 0;
+    let firstDrop = null;
     for (const b of game.balls) {
       if (b.pocketed) continue;
 
@@ -1769,6 +1785,7 @@ function stepPhysicsTick() {
       }
       b.wy *= Math.exp(-1.2 * h);
 
+      const linearX = b.x, linearZ = b.z;
       hitMiddlePocketJaw(b, fromX, fromZ, R, halfMouth, cushionZ, h, noteRail);
       hitCornerPocketJaws(b, fromX, fromZ, R, cushionX, cushionZ, tipX, tipZ, h, noteRail);
 
@@ -1790,6 +1807,18 @@ function stepPhysicsTick() {
           b.vx = b.vz = b.wx = b.wz = b.wy = 0;
           b.mesh.visible = false;
           b.shadow.visible = false;
+          // Only the first pass with drops can decide an open table. Keep
+          // history order on ties or if any crossing cannot be compared.
+          if (game.mode === 'eightball' && !game.p8Groups[0] &&
+              (!game.shotPotted.length || firstDrop !== null)) {
+            const t = b.x === linearX && b.z === linearZ
+              ? pocketCrossingFraction(fromX, fromZ, b, p, cushionX, cushionZ, pocketCaptureR) : null;
+            if (!game.shotPotted.length) firstDrop = t;
+            else if (t === null || t < firstDrop) {
+              firstDrop = t;
+              game.shotGroupOverride = t === null ? null : b.kind;
+            }
+          }
           game.shotPotted.push(b);
           sfx.pocketDrop();
           captured = true;
@@ -2128,7 +2157,7 @@ function adjudicateTurnEnd() {
     } else if (objectPotted.length > 0) {
       if (!game.p8Groups[0]) {
         // Assign solids vs stripes based on first potted ball!
-        const firstKind = objectPotted[0].kind;
+        const firstKind = game.shotGroupOverride ?? objectPotted[0].kind;
         if (firstKind === 'solid' || firstKind === 'stripe') {
           const chosen = firstKind === 'solid' ? 'solids' : 'stripes';
           const other = chosen === 'solids' ? 'stripes' : 'solids';
