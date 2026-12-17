@@ -425,9 +425,15 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
         }
       }
       if(dmi){
+        // The outboard strip is the turn repeater, not the casing, camera or
+        // mirror glass. A reserved UV on this otherwise untextured chrome
+        // keeps the existing shape and off-state finish, without another draw.
         const seam=dy=>[[.416,-.129],[.454,-.127],[.541,-.114],[.69,-.097],[.824,-.072],
-          [.928,-.041],[.983,-.011],[.998,-.002]].map(([u,d])=>
-            [s*(ax+.034+u*.1015),y+dy-.008*u,z+d-.016*u])
+          [.928,-.041],[.983,-.011],[.998,-.002]].map(([u,d])=>{
+            const p=[s*(ax+.034+u*.1015),y+dy-.008*u,z+d-.016*u]
+            p.u=65535;p.v=0
+            return p
+          })
         strip(METAL,seam(.0025),seam(-.0033))
       }else box(LED,s*(ax+.075),y-.005,z-.055,.092,.011,.004)
     }

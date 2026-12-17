@@ -758,6 +758,11 @@ void main(){
   float turnSide=pos.x<0.?indicatorState.x:indicatorState.y;
   if(turnSide>.5){
     float lens=turnLens(pos,kind,lampFamily);
+    #ifdef SEAL_LAMPS
+    // Only the two factory-style housing guides carry this untextured
+    // metal tag; do not light the door chrome, mirror surface or camera.
+    if(abs(kind-3.)<.25&&lampUV.x>.9999&&lampUV.y<.0001)lens=1.;
+    #endif
     c=mix(c,vec3(2.9,.535,.009),lens*.94);
   }
   gl_FragColor=vec4(c,1.);

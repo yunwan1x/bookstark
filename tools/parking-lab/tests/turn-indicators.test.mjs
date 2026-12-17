@@ -88,3 +88,33 @@ test('actual live tick records stationary brake-held flash edges, without double
     assert.ok(Math.abs(result.at(-1)[3]-1.56)<.02,JSON.stringify(result))
   }
 })
+
+test('only the two existing DM-i housing strips are marked to repeat the matching turn lamp',()=>{
+  const car=driverCars.find(c=>c.id==='sealdmi')
+  for(const noHousing of [false,true]){
+    const model=makeCar({...car,noHousing}),mesh=model.children[0]
+    const {position:p,surface:k,uv}=mesh.geometry.attributes,side=[[],[]]
+    for(let i=0;i<p.count;i++){
+      if(uv.getX(i)>.9999&&uv.getY(i)<.0001){
+        assert.equal(k.getX(i),3,'the designated guide is untextured metal when unlit')
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+        assert.ok(Math.abs(x)>car.w*.5 && Math.abs(z)<car.l*.32, 'marker must stay on housing')
+        side[+(x>0)].push([Math.abs(x),y,z])
+      }
+    }
+    if(noHousing){assert.deepEqual(side.map(s=>s.length),[0,0]);continue}
+    // 7 strip segments × 2 triangles × 3 vertices, for each mirror.
+    assert.deepEqual(side.map(s=>s.length),[42,42])
+    assert.deepEqual(side[0],side[1])
+    const axis=j=>Math.max(...side[0].map(p=>p[j]))-Math.min(...side[0].map(p=>p[j]))
+    assert.ok(axis(0)>.05 && axis(1)<.013 && axis(2)>.11)
+    const body=mesh.material
+    assert.ok(body.defines.SEAL_LAMPS)
+    assert.match(body.fragmentShader,/abs\(kind-3\.\)<\.25&&lampUV.x>\.9999&&lampUV.y<\.0001/)
+    for(const [bits,want] of [[LEFT,[1,0]],[RIGHT,[0,1]],[BOTH,[1,1]],[0,[0,0]]]){
+      model.userData.signal(false,false,bits)
+      assert.deepEqual(body.uniforms.indicatorState.value.toArray(),want)
+    }
+  }
+  for(const car of driverCars.filter(c=>c.id!=='sealdmi'))assert.equal(makeCar(car).children[0].material.defines.SEAL_LAMPS,undefined)
+})
