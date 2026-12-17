@@ -109,18 +109,17 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     assert.ok(updated.blog_content.includes(articleLink));
     await action('pin-note').click();
     await page.waitForSelector('[data-action=pin-note][aria-pressed=true]');
-    // Add tag inline on the right notebook page and filter via left tag popover.
+    // Add tag inline on the right notebook page and filter via permanent desktop left tag rail.
     await page.locator('.pages .page-tags [data-action="add-tag"]').click();
     await page.locator('.pages .page-tag-input').fill('灵感/海边');
     await page.locator('.pages .page-tag-input').press('Enter');
     await page.locator('.pages .page-tag-pill').filter({ hasText: '灵感/海边' }).waitFor();
     assert.ok((await api(notesPath)).labels.includes('灵感/海边'));
-    await page.locator('[data-action="note-tags"]').click();
-    await page.locator('.note-popover [data-label="灵感/海边"]').click();
-    await page.locator('.note-tag-chip').filter({ hasText: '灵感/海边' }).waitFor();
+    await page.locator('.note-rail [data-label="灵感/海边"]').click();
+    await page.locator('.index .bm-active-bar .bm-chip').filter({ hasText: '灵感/海边' }).waitFor();
     await page.locator('.entry').filter({ hasText: noteTitle }).waitFor();
     await shot('notebook');
-    await page.locator('.note-tag-chip').click();
+    await page.locator('.index .bm-active-bar .bm-chip').click();
 
     await body.evaluate(el => el.setSelectionRange(el.value.indexOf('\n') + 1, el.value.length));
     await action('plan').click();
@@ -267,6 +266,14 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     await save(push, () => action('save-note').click());
     await page.locator('.entry').filter({ hasText: '海边游记 ' + seed }).waitFor();
     await shot('mobile-index');
+    // Mobile notebook tag drawer matches bookmarks and articles.
+    await page.locator('.index [data-action="toggle-tags"]').click();
+    await page.locator('.journal.drawer-open .note-rail [data-label="灵感/海边"]').waitFor();
+    await shot('mobile-note-drawer');
+    await page.locator('.journal.drawer-open .note-rail [data-label="灵感/海边"]').click();
+    await page.locator('.index .bm-active-bar .bm-chip').filter({ hasText: '灵感/海边' }).waitFor();
+    await page.locator('.entry').filter({ hasText: noteTitle }).waitFor();
+    await page.locator('.index .bm-active-bar .bm-chip').click();
     await jump('tasks');
     await page.fill('#quickTitle', '手机端新任务 ' + seed);
     const quick = await save('/api/tasks', () => page.press('#quickTitle', 'Enter'));

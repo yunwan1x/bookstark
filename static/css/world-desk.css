@@ -125,16 +125,7 @@
 #desk .page-tag-add { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 99px; font-size: 12px; color: #7c6744; border: 1px dashed #bfa77b; background: #fffdf599; }
 #desk .page-tag-input { width: 148px; height: 26px; padding: 0 9px; border-radius: 99px; font-size: 12.5px; background: #fffdf7; border: 1px solid var(--teal); color: var(--ink); }
 #desk .index { position: relative; }
-#desk .note-tag-bar { display: flex; align-items: center; gap: 6px; margin-top: 9px; flex: none; min-width: 0; }
-#desk .note-tag-btn { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: #5b4829; background: #efe0bd; border: 1px solid #ceb689; white-space: nowrap; flex: none; }
-#desk .note-tag-btn.on { background: #105e52; color: #fff8e4; border-color: #105e52; }
-#desk .note-tag-btn i { font-size: 11px; }
-#desk .note-tag-active { min-width: 0; flex: 1; display: flex; }
-#desk .note-tag-chip { display: inline-flex; align-items: center; gap: 5px; height: 30px; max-width: 100%; padding: 0 9px; border-radius: 99px; font-size: 12px; font-weight: 600; color: #0e584d; background: #105e5218; border: 1px solid #105e5245; min-width: 0; }
-#desk .note-tag-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#desk .note-tag-chip i { font-size: 10px; }
-#desk .note-popover { position: absolute; left: 18px; right: 20px; top: 152px; background: linear-gradient(160deg,#fffbf1,#f3e6ca); border: 1.5px solid #a8763e; border-radius: 12px; box-shadow: 0 14px 34px rgba(34,15,3,.28); padding: 10px; z-index: 12; display: flex; flex-direction: column; gap: 7px; }
-#desk .note-popover .rail-tree { max-height: 230px; }
+#desk .note-tag-trigger { display: none; }
 #desk .entry-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 #desk .entry-tag { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: #d9c39866; color: #67502d; }
 #desk .entry.current .entry-tag { background: #105e5222; color: #0e5449; }
@@ -153,16 +144,20 @@
 #desk .end { text-align: center; margin: 34px 0 15px; font-size: 14px; color: #936d3d; }
 #desk .readerActions { padding: 14px 26px 18px; border-top: 1px solid var(--rule); background: #fbf1da; }
 #desk #selectionHint, #desk .paperFoot span { margin-right: auto; }
-#desk .journal { display: grid; grid-template-columns: 34% 66%; padding: 9px; background: linear-gradient(100deg,#ac492e,#6c281c,#a84530); border: 2px solid #541e14; outline: 1px dashed #e9aa645e; outline-offset: -7px; box-shadow: 0 6px #4a1f13,0 18px 50px #170707ad; overflow: visible; }
-#desk .index, #desk .pages { display: flex; flex-direction: column; min-height: 0; padding: 22px 26px 18px 22px; border-radius: 8px 3px 3px 8px; background: linear-gradient(90deg,#fcf1d6 80%,#efdfbf 98%,#bfa481); box-shadow: inset 0 0 1px white,0 2px #d3b38c,0 4px #f1d499; }
-#desk .index .bar { padding: 0 0 18px; }
+#desk .surface.journal { width: min(100%,1160px); position: relative; display: grid; grid-template-columns: 204px 276px minmax(0,1fr); padding: 9px; background: linear-gradient(100deg,#ac492e,#6c281c,#a84530); border: 2px solid #541e14; outline: 1px dashed #e9aa645e; outline-offset: -7px; box-shadow: 0 6px #4a1f13,0 18px 50px #170707ad; overflow: hidden; }
+#desk .journal .note-rail { border-radius: 8px 0 0 8px; border-right: 1px solid #cab38a; background: linear-gradient(180deg,#f3e4c3,#e9d6ae); box-shadow: inset 0 0 1px white,0 2px #d3b38c,0 4px #f1d499; padding: 16px 11px 14px; }
+#desk .index, #desk .pages { display: flex; flex-direction: column; min-height: 0; padding: 18px 20px 16px 16px; border-radius: 0 3px 3px 0; background: linear-gradient(90deg,#fcf1d6 80%,#efdfbf 98%,#bfa481); box-shadow: inset 0 0 1px white,0 2px #d3b38c,0 4px #f1d499; }
+#desk .index .bar { padding: 0 0 12px; gap: 8px; }
+#desk .index .bar h1 { font-size: 24px; }
+#desk .index .primary { height: 36px; padding: 0 12px; font-size: 13px; }
 #desk .index .search { width: 100%; }
-#desk #noteList { margin-top: 16px; overflow: auto; flex: 1; }
-#desk .entry { display: grid; gap: 6px; width: 100%; text-align: left; padding: 16px 12px 18px; border-bottom: 1px solid var(--rule); border-radius: 5px; }
-#desk .entry b { font-size: 16px; }
+#desk .journal .bm-active-bar { padding: 8px 2px 2px; }
+#desk #noteList { margin-top: 8px; overflow: auto; flex: 1; }
+#desk .entry { display: grid; gap: 5px; width: 100%; text-align: left; padding: 13px 10px 14px; border-bottom: 1px solid var(--rule); border-radius: 5px; }
+#desk .entry b { font-size: 15px; }
 #desk .entry i { color: #bd772b; transform: rotate(25deg); margin-right: 9px; font-size: 14px; }
 #desk .entry.current { box-shadow: inset 4px 0 #137669; background: #d8e5cc; color: #14554b; border-color: transparent; }
-#desk .pages { position: relative; padding: 19px 34px 18px 42px; border-radius: 3px 8px 8px 3px; background: linear-gradient(90deg,#c7af8e,#f6ebd3 4%,#fff9e9 13%,#fff6df); }
+#desk .pages { position: relative; padding: 18px 30px 18px 38px; border-radius: 3px 8px 8px 3px; background: linear-gradient(90deg,#c7af8e,#f6ebd3 4%,#fff9e9 13%,#fff6df); }
 #desk .binding { position: absolute; left: -20px; width: 40px; top: 12%; height: 80%; background: linear-gradient(transparent 5px,#713914 5px,#da9742 7px,#fff5aa 9px,#e0a948 11px,#925022 14px,#422216 16px,transparent 16px) 0 0/100% 14.2857% repeat-y; filter: drop-shadow(1px 3px 1px #46230670); pointer-events: none; }
 #desk .paperHead .status { margin-left: auto; }
 #desk #paperTitle { width: 100%; font: 700 26px/1.4 var(--serif); height: 58px; flex-shrink: 0; }
@@ -235,6 +230,15 @@
 #desk #headlines { grid-template-columns: 1fr; gap: 18px; }
 #desk .lead { padding-right: 0; }
 #desk .otherArticles:not(:empty) { padding-left: 0; border-left: 0; border-top: 1px solid #bdad8e; padding-top: 14px; }
+#desk .surface.journal { width: min(100%,1040px); grid-template-columns: 36% 64%; }
+#desk .journal .index { border-radius: 8px 3px 3px 8px; }
+#desk .note-tag-trigger { display: inline-flex; height: 36px; padding-inline: 10px; font-size: 13px; }
+#desk .journal .rail-backdrop { display: block; position: absolute; inset: 0; background: #1a0c045c; opacity: 0; pointer-events: none; transition: opacity .18s ease; z-index: 5; }
+#desk .journal .note-rail { position: absolute; inset: 0 auto 0 0; width: min(286px,84%); border-radius: 0; z-index: 6; transform: translateX(-104%); transition: transform .2s ease; box-shadow: 6px 0 24px #1808024a; padding: 10px 12px 14px; }
+#desk .journal .rail-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 4px; font-family: var(--serif); font-size: 17px; color: #3a2a14; }
+#desk .journal .rail-head .icon { width: 34px; height: 34px; }
+#desk .journal.drawer-open .rail-backdrop { opacity: 1; pointer-events: auto; }
+#desk .journal.drawer-open .note-rail { transform: none; }
 }
 @media(max-width:900px){
 #desk .index { padding-inline: 15px 20px; }
@@ -298,12 +302,11 @@
 #desk article h1 { font-size: 1.57em; }
 #desk article p { padding-right: 20px; }
 #desk .quote { left: auto; right: -17px; width: 36px; height: 38px; font-size: 14px; }
-#desk .journal { display: flex; padding: 5px; }
+#desk .surface.journal { width: 100%; display: flex; padding: 5px; }
 #desk .binding, #desk .journal.writing .index, #desk .journal:not(.writing) .pages { display: none; }
 #desk .index, #desk .pages { padding: 12px 14px 13px; background: var(--paper); border-radius: 4px; flex: 1; }
-#desk .index .bar { padding: 0 0 14px; }
+#desk .index .bar { flex-wrap: nowrap; padding: 0 0 10px; gap: 8px; }
 #desk .index .primary { padding-inline: 13px; }
-#desk .note-popover { left: 12px; right: 12px; top: 138px; }
 #desk #noteList { margin-top: 9px; }
 #desk .entry.current { box-shadow: none; background: none; color: inherit; border-color: var(--rule); }
 #desk .entry { padding: 15px 3px; gap: 5px; }

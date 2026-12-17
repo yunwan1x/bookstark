@@ -17,8 +17,8 @@ function fromBlog(row) {
 // In memory only. A failed acknowledgement keeps its operation id so a retry
 // after a lost response cannot insert the same note twice.
 export function createJournal({enter,plan}) {
-    const drafts=new Map(), filters={keyword:'',label:'',parent:'',parentLabels:[]}, collapsed=new Set();
-    let tagQuery='', allTags=[], refreshTags=null, closePopover=null;
+    const drafts=new Map(), filters={keyword:'',label:'',parent:'',parentLabels:[],pinned:false}, collapsed=new Set();
+    let tagQuery='', allTags=[], lastTotal=0, refreshTags=null, closeDrawer=null;
     let selected, current, activeList, refresh, edit, closePage, position=0;
     function update(note) {
         if(current===note)edit?.();
@@ -82,72 +82,92 @@ export function createJournal({enter,plan}) {
         const list=el('div');
         list.id='noteList';
         const page=el('section','pages');
-        const bar=group('div','bar',name,action('new-note',tr('写一笔','New'),()=>create(),'primary','plus'));
+        let drawerOpen=false;
+        const toggleTags=action('toggle-tags',tr('标签','Tags'),()=>setDrawer(!drawerOpen),'secondary note-tag-trigger tag-trigger','tags');
+        const toggleTagsText=el('span','',tr('标签','Tags'));
+        toggleTags.replaceChildren(icon('tags'),toggleTagsText);
+        toggleTags.setAttribute('aria-expanded','false');
+
+        const bar=group('div','bar',name,toggleTags,action('new-note',tr('写一笔','New'),()=>create(),'primary','plus'));
         const find=search('notes',tr('搜索标题或标签','Search titles or tags'),filters,()=>{position=0;load()});
-        let popOpen=false;
-        const tagBtnLabel=el('span','',tr('标签','Tags'));
-        const tagBtnChev=icon('chevron-down');
-        const tagBtn=el('button','note-tag-btn');
-        tagBtn.type='button';
-        tagBtn.dataset.action='note-tags';
-        tagBtn.setAttribute('aria-expanded','false');
-        tagBtn.append(icon('tags'),tagBtnLabel,tagBtnChev);
-        const activeChipWrap=el('span','note-tag-active');
-        const tagBar=group('div','note-tag-bar',tagBtn,activeChipWrap);
 
-        const popInput=field('search',tr('筛选标签…','Filter tags…'),tagQuery,'note-tags');
-        const popFind=group('label','rail-find',icon('filter'),popInput);
-        popFind.htmlFor=popInput.id;
-        const popTree=el('div','rail-tree');
-        const popover=group('div','note-popover',popFind,popTree);
-        popover.hidden=true;
+        const backdrop=el('div','rail-backdrop');
+        backdrop.onclick=()=>setDrawer(false);
+        const rail=el('aside','bm-rail note-rail');
+        rail.setAttribute('aria-label',tr('笔记标签目录','Note tag directory'));
+        const railHead=group('div','rail-head',el('strong','',tr('笔记标签','Tags')),tool('close-tags',tr('关闭标签','Close tags'),'xmark',()=>setDrawer(false)));
+        const allBtn=button(tr('全部','All'),()=>{
+            filters.label=''; filters.parent=''; filters.parentLabels=[]; filters.pinned=false;
+            setDrawer(false); syncTagUI(); position=0; load();
+        },'on');
+        allBtn.dataset.filter='all';
+        const pinnedBtn=button(tr('置顶','Pinned'),()=>{
+            filters.label=''; filters.parent=''; filters.parentLabels=[]; filters.pinned=!filters.pinned;
+            setDrawer(false); syncTagUI(); position=0; load();
+        },'','thumbtack');
+        pinnedBtn.dataset.filter='pinned';
+        const railQuick=group('div','rail-quick',allBtn,pinnedBtn);
 
-        const setPop=open=>{
-            popOpen=!!open;
-            popover.hidden=!popOpen;
-            tagBtn.classList.toggle('on',popOpen || !!filters.label || !!filters.parent);
-            tagBtn.setAttribute('aria-expanded',String(popOpen));
-            tagBtnChev.className='fa-solid fa-'+(popOpen?'chevron-up':'chevron-down');
-            if(popOpen)popInput.focus();
-        };
-        tagBtn.onclick=e=>{ e.stopPropagation(); setPop(!popOpen); };
-        popInput.oninput=()=>{ tagQuery=popInput.value; drawTags(); };
-        closePopover=()=>{ if(popOpen){ setPop(false); return true; } return false; };
-        const onDocClick=e=>{ if(popOpen && !popover.contains(e.target) && !tagBtn.contains(e.target)) setPop(false); };
-        document.addEventListener('click',onDocClick,{signal});
+        const tagInput=field('search',tr('筛选标签…','Filter tags…'),tagQuery,'note-tags');
+        tagInput.oninput=()=>{ tagQuery=tagInput.value; drawTags(); };
+        const railFind=group('label','rail-find',icon('filter'),tagInput);
+        railFind.htmlFor=tagInput.id;
+        const railTree=el('div','rail-tree');
+        rail.append(railHead,railQuick,railFind,railTree);
 
-        const indexAside=group('aside','index',bar,find,tagBar,popover,list);
-        surface.append(indexAside,page);
+        const activeBar=el('div','bm-active-bar');
+        activeBar.hidden=true;
+
+        function setDrawer(open) {
+            drawerOpen=!!open;
+            surface.classList.toggle('drawer-open',drawerOpen);
+            toggleTags.setAttribute('aria-expanded',String(drawerOpen));
+        }
+        closeDrawer=()=>{ if(drawerOpen){ setDrawer(false); return true; } return false; };
+
+        const indexAside=group('aside','index',bar,find,activeBar,list);
+        surface.append(backdrop,rail,indexAside,page);
 
         function pickLabel(name) {
             if(filters.label===name) filters.label='';
-            else { filters.label=name; filters.parent=''; filters.parentLabels=[]; }
-            setPop(false); syncTagUI(); position=0; load();
+            else { filters.label=name; filters.parent=''; filters.parentLabels=[]; filters.pinned=false; }
+            setDrawer(false); syncTagUI(); position=0; load();
+        }
+        function syncActiveBar() {
+            const chips=[];
+            const chip=(text,clear,sym='')=>{
+                const b=el('button','bm-chip'); b.type='button';
+                if(sym)b.append(icon(sym));
+                b.append(el('span','',text),icon('xmark'));
+                b.onclick=()=>{ clear(); syncTagUI(); position=0; load(); };
+                return b;
+            };
+            if(filters.pinned) chips.push(chip(tr('置顶','Pinned'),()=>{ filters.pinned=false; },'thumbtack'));
+            if(filters.parent) chips.push(chip(tr('目录：','Group: ')+filters.parent,()=>{ filters.parent=''; filters.parentLabels=[]; },'folder-open'));
+            if(filters.label) chips.push(chip(filters.label,()=>{ filters.label=''; },'tag'));
+            activeBar.hidden=!chips.length;
+            if(!chips.length){ activeBar.replaceChildren(); return; }
+            activeBar.replaceChildren(el('span','bm-active-label',tr('筛选：','Filter:')),...chips,
+                el('span','bm-active-count',tr(lastTotal+' 则',String(lastTotal))));
         }
         function syncTagUI() {
-            const count=allTags.length;
-            tagBtnLabel.textContent=count?tr('标签 ('+count+')','Tags ('+count+')'):tr('标签','Tags');
-            tagBtn.classList.toggle('on',popOpen || !!filters.label || !!filters.parent);
-            if(filters.label || filters.parent) {
-                const chip=el('button','note-tag-chip');
-                chip.type='button';
-                chip.append(el('span','',filters.label||filters.parent),icon('xmark'));
-                chip.onclick=()=>{ filters.label=''; filters.parent=''; filters.parentLabels=[]; syncTagUI(); position=0; load(); };
-                activeChipWrap.replaceChildren(chip);
-            } else {
-                activeChipWrap.replaceChildren();
-            }
+            const isAll=!filters.pinned && !filters.label && !filters.parent;
+            allBtn.classList.toggle('on',isAll); allBtn.setAttribute('aria-pressed',String(isAll));
+            pinnedBtn.classList.toggle('on',filters.pinned); pinnedBtn.setAttribute('aria-pressed',String(filters.pinned));
+            toggleTagsText.textContent=filters.label||filters.parent||(filters.pinned?tr('置顶','Pinned'):tr('标签','Tags'));
+            toggleTags.classList.toggle('filtered',!isAll);
+            syncActiveBar();
             drawTags();
         }
         function drawTags() {
-            renderTagTree(popTree,{
+            renderTagTree(railTree,{
                 tags:allTags, query:tagQuery, collapsed,
                 activeLabel:filters.label, activeParent:filters.parent,
                 onSelectLabel:pickLabel,
                 onSelectParent(prefix,kids) {
                     if(filters.parent===prefix){ filters.parent=''; filters.parentLabels=[]; }
-                    else { filters.parent=prefix; filters.parentLabels=kids; filters.label=''; }
-                    setPop(false); syncTagUI(); position=0; load();
+                    else { filters.parent=prefix; filters.parentLabels=kids; filters.label=''; filters.pinned=false; }
+                    setDrawer(false); syncTagUI(); position=0; load();
                 },
                 onToggleGroup(prefix) {
                     if(collapsed.has(prefix))collapsed.delete(prefix); else collapsed.add(prefix);
@@ -161,12 +181,12 @@ export function createJournal({enter,plan}) {
                 if(signal.aborted)return;
                 allTags=Array.isArray(data)?data:[];
                 if(filters.label && !allTags.some(t=>t.name===filters.label)) allTags=[...allTags,{name:filters.label,count:0}];
-                popInput.placeholder=allTags.length
+                tagInput.placeholder=allTags.length
                     ? tr('筛选 '+allTags.length+' 个标签…','Filter '+allTags.length+' tags…')
                     : tr('筛选标签…','Filter tags…');
                 syncTagUI();
             } catch {
-                if(!signal.aborted)popTree.replaceChildren(button(tr('重试读取标签','Retry tags'),loadTags,'secondary'));
+                if(!signal.aborted)railTree.replaceChildren(button(tr('重试读取标签','Retry tags'),loadTags,'secondary'));
             }
         }
         refreshTags=loadTags;
@@ -221,6 +241,7 @@ export function createJournal({enter,plan}) {
         list.onscroll=()=>{if(!list.hasAttribute('aria-busy') && list.querySelector('.entry'))position=list.scrollTop};
         function openPanel(writing){
             viewing=!!writing;
+            if(viewing)setDrawer(false);
             surface.classList.toggle('writing',viewing);
         }
         const home=action('note-list',tr('笔记','Notes'),()=>openPanel(false),'narrow secondary','arrow-left');
@@ -230,13 +251,15 @@ export function createJournal({enter,plan}) {
         };
         const load=collection({node:list,signal,path:'/api/blogs',rowKey:'blog_id',pageSize:16,
             count:name.querySelector('small'),params:()=>{
-                const p={type:'note',keyword:filters.keyword};
+                const p={type:'note',keyword:filters.keyword,pinned:filters.pinned?'1':''};
                 if(filters.label) p.label=filters.label;
                 else if(filters.parent && filters.parentLabels.length) p.labels_or=filters.parentLabels.join(',');
                 return p;
             },
-            render(data){
+            render(data,total){
+                lastTotal=Number(total)||0;
                 rows=data;
+                syncActiveBar();
                 index();
                 if(initialized)return;
                 initialized=true;
@@ -249,7 +272,7 @@ export function createJournal({enter,plan}) {
         activeList=index;
         refresh=load;
         signal.addEventListener('abort',()=>{
-            request?.abort();edit=refresh=activeList=closePage=refreshTags=closePopover=null;
+            request?.abort();drawerOpen=false;edit=refresh=activeList=closePage=refreshTags=closeDrawer=null;
         },{once:true});
         function cancelPending() {
             request?.abort();
@@ -417,5 +440,5 @@ export function createJournal({enter,plan}) {
         loadTags();
         load();
     }
-    return {show,escape:()=>closePopover?.()||closePage?.(),dirty:()=>Array.from(drafts.values()).some(d=>d.changed||d.busy)};
+    return {show,escape:()=>closeDrawer?.()||closePage?.(),dirty:()=>Array.from(drafts.values()).some(d=>d.changed||d.busy)};
 }
