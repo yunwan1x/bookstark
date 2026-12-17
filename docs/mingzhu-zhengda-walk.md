@@ -18,7 +18,7 @@
 python3 build_v3.py --no-zip
 python3 preview_v3.py --check
 node --test qa-auto/mingzhu-core-rules.mjs qa-auto/lotus-corridor-rules.mjs qa-auto/oufeng-walk-rules.mjs qa-auto/metro-realism-rules.mjs
-python3 -B qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium
+python3 -B tests/qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium
 ```
 
 只用游戏地点选择把玩家送到前坪落点一次，再通过正常 W／A／D、游戏门槛及原扶梯运行走完全程。测试探针只读取运行状态、推进帧时钟、转动户外相机并跳过中间绘制，不重定位玩家、不跳过扶梯、不用 F 或直梯。使用桌面 Chromium 软件渲染，不是实体手机或线下踩点。
@@ -38,7 +38,7 @@ python3 -B qa_zhengda_walk.py release /path/to/new-evidence-directory --browser 
 在同一免打包预览目录复测：
 
 ```sh
-python3 -B qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --retail
+python3 -B tests/qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --retail
 ```
 
 Chromium 152 实走 86.79 游戏米从前坪经既有门槛进入一层。同一道 1F—2F 扶梯两程均 27.38 游戏秒、高差 5.80 米，自行走下两端，未用快捷乘梯、直梯或中途跳点。二层 F 和 Chromium 模拟触屏的可信点击都打开相同的 3 项菜单，购物袋仍为 0、余额不变。走回同一号门外正确切回室外方位和地标。0 页面错误。未新增模型、纹理或店铺；本节不等于验过实体手机、雨天、其他楼层或门面开启表现。
@@ -50,7 +50,7 @@ Chromium 152 实走 86.79 游戏米从前坪经既有门槛进入一层。同一
 在免打包预览中复测：
 
 ```sh
-python3 -B qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --euro-b1
+python3 -B tests/qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --euro-b1
 ```
 
 Chromium 152 实走从欧风街侧原等候点开始，手记在同一条路线中从 2/4 更新到 3/4、4/4，经过 109.27 游戏米户外路线和门槛进入一层。再步入原扶梯，32.73 游戏秒下到 B1 并离梯；楼层提示依序为「室内 · 1F」「扶梯 · 1F → B1」「室内 · B1」。无中途跳点、快捷乘梯、直梯或页面错误。复用两条游戏路线和原门梯，不代表现实入口实测，不验证车辆让行。
@@ -60,7 +60,7 @@ Chromium 152 实走从欧风街侧原等候点开始，手记在同一条路线�
 站在既有商场入口的互动范围内，屏幕提示显示对应的一、二或三号门和「（1F）」，不再一律只写「进正大广场」。键盘的 F 与楼层分开显示，触屏按钮不显示键盘提示。原有门槛、自动步入、一层落点及从同一扇门返回的逻辑不变；七层另有自己原来的入口提示。这里仍是游戏门号，不是实测现场门牌，未改门面或开门动画。
 
 ```sh
-python3 -B qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --doors
+python3 -B tests/qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --doors
 ```
 
 Chromium 152 用原游戏选点分别到门外，再走到真实游戏门槛并互动。桌面用 F 测一、二号门；390×844 模拟竖屏实际触控三号门，568×320 模拟横屏实际触控一号门。提示不截字、触屏按钮全在画面内且三个受测点均命中。门口不显示其他目标标记或切换目标按钮，四次均进到所示门后的 1F、可从同门返回，远离门槛后入门提示消失。0 页面错误，未在实体手机测试，也未把四个独立用例拼成连续进出三门。
@@ -70,7 +70,7 @@ Chromium 152 用原游戏选点分别到门外，再走到真实游戏门槛并�
 在 B1 离开扶梯后，玩家常面向超市。此时原自动搭乘需要先面向扶梯，提示却仍让人直接踏上。现在面向不对时会提示「先转向扶梯，踏上后自动上 1F」，朝向满足原有搭乘判定后才恢复「踏上扶梯，自动上 1F」。沿用原来约 ±27° 的搭乘朝向范围、运行速度、出梯和 F 快捷；不改升降，也不增加现实路线或独立的游戏回程导航。
 
 ```sh
-python3 -B qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --euro-return
+python3 -B tests/qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --euro-return
 ```
 
 Chromium 152 同一局从欧风街西口到正大一层的户外段走了 109.28 游戏米。乘原扶梯下到 B1 并离梯后，面对超市和原地转 90° 时仍提示先转向，再转 90° 后才变为直接踏上。继续用 W 真实上梯，两程各 32.73 游戏秒、高差 5.80 米。出同一个一号门恢复罗盘，实际再走 105.06 游戏米回到欧风街侧原等候点，出发时的步行记录仍保留。无中途重选地点、快捷乘梯、直梯或页面错误；不推断车辆行为。
@@ -80,7 +80,7 @@ Chromium 152 同一局从欧风街西口到正大一层的户外段走了 109.28
 站到既有一层室内门的互动范围，键盘提示「从一／二／三号门回街面 F」，触屏显示同一动作且不带 F。如果从一号门进来，再走到二号门，就按二号门出，不会把人送回进入时的一号门。沿用原门槛和街面落点，不改商场建筑、门的开合、扶梯、直梯或停车场返回逻辑。
 
 ```sh
-python3 -B qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --exits
+python3 -B tests/qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --exits
 ```
 
 Chromium 152 实测桌面 F 的一号门原路返回及一号门进、二号门出；390×844 竖屏三号门、568×320 横屏一号门用可信触屏输入进出。当前门提示不被其他标记遮住，触屏按钮完整可点，出门恢复街面罗盘。远离门时没有回街面提示，按 F 不出门；原直梯运行时不出现该提示，按 F 也不会中断，正常抵达 7F 后仍不误标一层出口。0 页面错误。门号沿用游戏模拟；不代表实体手机或现实门位验收。
@@ -90,7 +90,7 @@ Chromium 152 实测桌面 F 的一号门原路返回及一号门进、二号门�
 走到正大原有观光电梯的互动范围，屏幕显示「观光电梯 · 去七楼」或「观光电梯 · 回一层」；键盘按 F，触屏轻点同一动作。离开原范围或电梯运行时不再提供该操作。原来的楼层选择、扶梯、屋顶出口和停车客梯均不变。这是游戏中的原直梯，不是扶梯，也未核现实电梯门位。
 
 ```sh
-python3 -B qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --public-elevator
+python3 -B tests/qa_zhengda_walk.py release /path/to/new-evidence-directory --browser /path/to/chromium --public-elevator
 ```
 
 Chromium 152 同一局从一号门进入，真实键盘 F 由 1F 上到 7F，真实 390×844 模拟触屏点击由 7F 回到 1F，再从原一号门回街面。两程仍为 4.60 游戏秒；移动时连续按 F 不重开，且不显示楼层操作。相邻非互动点无直梯提示或误触，两层到站标签正确，568×320 模拟横屏按钮不截字、三个位置均命中；0 页面错误。停车客梯和屋顶出入口的优先级只做了源码核对，本轮未实际乘坐停车客梯或进入露台。

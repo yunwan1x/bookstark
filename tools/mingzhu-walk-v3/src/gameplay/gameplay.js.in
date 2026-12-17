@@ -1,36 +1,34 @@
-// Mingzhu Walk v2.0 — Rich Game Systems Module:
-// 1. High-detail player vehicle kit + 3-car Garage (Sedan / SUV / Sports Car) + Tire Dust/Spray
-// 2. 5-Mode Weather & Time-of-Day system (晴日 / 黄昏 / 夜景 / 小雨 / 清晨) + GPU Rain Particles
-// 3. 10 Hefei Mingzhu Landmarks Check-in + Timed Delivery Challenge + Compass & Speedometer HUD + Photo Mode
+import {personalCars,roofs,titles} from './fleet-art.js';
+import { createRain } from './rain.js';
 
 const WEATHER_ORDER = ['sunny', 'dusk', 'night', 'rain', 'dawn'];
 const WEATHER_META = {
   sunny: {
     label: '晴日', duskVal: 0.0, nightFlag: false,
-    sunColor: 0xfff5d8, sunY: 122, sunInt: 2.45,
-    hemiSky: 0xfff8ea, hemiGround: 0x96a89a, hemiInt: 1.55,
+    sunColor: 0xffeed4, sunY: 83, sunInt: 2.65,
+    hemiSky: 0xdce7ee, hemiGround: 0x778372, hemiInt: .95,
     fogColor: 0xcbe0eb, fogSmooth: 0.00132, fogHigh: 0.00072, fogOverview: 0.00040,
-    exposure: 0.99, wind: 0.85, rain: false, lamps: false,
+    exposure: .91, wind: 0.85, rain: false, lamps: false,
   },
   dusk: {
     label: '黄昏', duskVal: 0.88, nightFlag: true,
-    sunColor: 0xffa95a, sunY: 56, sunInt: 1.85,
-    hemiSky: 0xffc694, hemiGround: 0x62505c, hemiInt: 1.15,
+    sunColor: 0xffaf70, sunY: 33, sunInt: 2.08,
+    hemiSky: 0xabbccc, hemiGround: 0x715d54, hemiInt: .94,
     fogColor: 0xe2ad8c, fogSmooth: 0.00148, fogHigh: 0.00084, fogOverview: 0.00046,
     exposure: 1.08, wind: 1.1, rain: false, lamps: true,
   },
   night: {
     label: '夜景', duskVal: 1.0, nightFlag: true,
-    sunColor: 0x5c7db8, sunY: 85, sunInt: 0.58,
-    hemiSky: 0x26385c, hemiGround: 0x161b26, hemiInt: 0.68,
-    fogColor: 0x101829, fogSmooth: 0.00175, fogHigh: 0.00112, fogOverview: 0.00058,
-    exposure: 0.96, wind: 0.75, rain: false, lamps: true,
+    sunColor: 0x829ac1, sunY: 112, sunInt: .44,
+    hemiSky: 0x73859c, hemiGround: 0x4c4f4e, hemiInt: .91,
+    fogColor: 0x252f3c, fogSmooth: 0.00175, fogHigh: 0.00112, fogOverview: 0.00058,
+    exposure: 1.08, wind: 0.75, rain: false, lamps: true,
   },
   rain: {
-    label: '小雨', duskVal: 0.35, nightFlag: true,
-    sunColor: 0xb9cad8, sunY: 95, sunInt: 1.18,
-    hemiSky: 0x9cb1c2, hemiGround: 0x4b565c, hemiInt: 1.15,
-    fogColor: 0x8fa4b2, fogSmooth: 0.00215, fogHigh: 0.00145, fogOverview: 0.00068,
+    label: '小雨', duskVal: .69, nightFlag: true,
+    sunColor: 0xb5c6db, sunY: 94, sunInt: .63,
+    hemiSky: 0x92a9bc, hemiGround: 0x626a6e, hemiInt: .87,
+    fogColor: 0x465666, fogSmooth: 0.00215, fogHigh: 0.00145, fogOverview: 0.00068,
     exposure: 0.94, wind: 2.35, rain: true, lamps: true,
   },
   dawn: {
@@ -47,26 +45,27 @@ export const CAR_PRESETS = [
     id: 'sedan', name: '流线轿跑 · 琥珀金', short: '轿跑',
     color: 0xdba94b, plate: '皖A·D8868', plateBg: '#1c8a52', plateFg: '#ffffff',
     scale: [1.0, 1.0, 1.0], maxFwd: 20, maxSport: 26, maxRev: 8,
-    spoiler: false, roofRack: false, wheelbase: 2.7,
+    wheelbase: 2.7, viewHeight: 1.53, plateMount: [.51, 2.244, .60, -2.217],
   },
   {
     id: 'suv', name: '城市 SUV · 星河银', short: 'SUV',
     color: 0xb8c5d1, plate: '皖A·8629M', plateBg: '#1d4ea8', plateFg: '#ffffff',
     scale: [1.08, 1.18, 1.05], maxFwd: 18.5, maxSport: 24, maxRev: 7.5,
-    spoiler: false, roofRack: true, wheelbase: 2.85,
+    wheelbase: 2.85, viewHeight: 1.78, plateMount: [.58, 2.29, .67, -2.255],
   },
   {
     id: 'sport', name: '烈焰超跑 · 赛道红', short: '超跑',
     color: 0xc92c28, plate: '皖A·F0551', plateBg: '#1c8a52', plateFg: '#ffffff',
     scale: [1.07, 0.90, 1.05], maxFwd: 25, maxSport: 32, maxRev: 9,
-    spoiler: true, roofRack: false, wheelbase: 2.55,
+    wheelbase: 2.55, viewHeight: 1.35, plateMount: [.43, 2.29, .56, -2.232],
   },
 ];
 
+CAR_PRESETS.push(...personalCars(CAR_PRESETS));
 const LANDMARK_DEFS = [
   { id: 'mall', name: '正大广场', key: 'mall', desc: '金寨路地标购物中心' },
   { id: 'mingzhu', name: '明珠广场', key: 'mingzhuNortheastApron', desc: '合肥经开区核心广场' },
-  { id: 'oufeng', name: '欧风街', key: 'mingzhuD1Walk', desc: '欧式风情步行街区' },
+  { id: 'oufeng', name: '欧风街', key: 'oufengWestPlaza', desc: '欧式风情步行街区' },
   { id: 'huadi', name: '华地润园', key: 'huadiSouthGate', desc: '繁华大道南侧社区' },
   { id: 'huiyuan', name: '徽园 · 玉石馆', key: 'huiyuanJadeMuseum', desc: '徽派园林文化地标' },
   { id: 'feicui', name: '翡翠公园', key: 'feicuiNorthwestPlaza', desc: '翡翠湖畔亲水公园' },
@@ -78,7 +77,7 @@ const LANDMARK_DEFS = [
 
 const SAVE_KEY = 'mingzhu.v2.progress';
 
-function makePlateTexture(THREE, text, bg, fg) {
+export function makePlateTexture(THREE, text, bg, fg) {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 72;
@@ -99,7 +98,7 @@ function makePlateTexture(THREE, text, bg, fg) {
 }
 
 export function createGameplay(env) {
-  const { THREE, scene, car, getGroundY, places, audio, callbacks, onWeatherChange } = env;
+  const { THREE, scene, vehicle, getGroundY, places, audio, callbacks, onWeatherChange } = env;
 
   let saved = { visited: [], deliveries: 0, carIndex: 0, outfitIndex: 0 };
   try {
@@ -113,7 +112,7 @@ export function createGameplay(env) {
   const visited = new Set(saved.visited);
   let deliveries = saved.deliveries;
   let carIndex = saved.carIndex;
-  let outfitIndex = saved.outfitIndex;
+  let outfitIndex = Math.max(0, Math.min(3, saved.outfitIndex));
   let weatherIndex = 0;
   let photoMode = false;
   let activeMission = null;
@@ -130,7 +129,14 @@ export function createGameplay(env) {
   function showToast(title, sub = '') {
     const box = document.getElementById('game-toast');
     if (!box) return;
-    box.innerHTML = `<strong>${title}</strong>${sub ? `<span>${sub}</span>` : ''}`;
+    const heading = document.createElement('strong');
+    heading.textContent = title;
+    box.replaceChildren(heading);
+    if (sub) {
+      const detail = document.createElement('span');
+      detail.textContent = sub;
+      box.append(detail);
+    }
     box.hidden = false;
     box.classList.remove('pop');
     void box.offsetWidth;
@@ -139,177 +145,35 @@ export function createGameplay(env) {
     toastTimer = setTimeout(() => { box.hidden = true; }, 3400);
   }
 
-  // -------------------------------------------------------------------------
-  // 1. Realistic Player Car Exterior/Interior Kit + 3-Car Garage + Tire Dust
-  // -------------------------------------------------------------------------
-  const carKit = new THREE.Group();
-  carKit.name = 'player-car-detail-kit';
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe6ecf2, metalness: 0.88, roughness: 0.16 });
-  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, metalness: 0.25, roughness: 0.55 });
-  const cabinMat = new THREE.MeshStandardMaterial({ color: 0x242120, metalness: 0.08, roughness: 0.82 });
-  const drlMat = new THREE.MeshBasicMaterial({ color: 0xfff8e8 });
-  const tailBarMat = new THREE.MeshBasicMaterial({ color: 0xff2c22 });
-  const brakeCaliperMat = new THREE.MeshStandardMaterial({ color: 0xd62420, metalness: 0.4, roughness: 0.35 });
-
-  // Soft feathered radial headlight light-pool texture on the road surface (zero hard polygon edges!)
-  const poolCanvas = document.createElement('canvas');
-  poolCanvas.width = 256;
-  poolCanvas.height = 256;
-  const pg = poolCanvas.getContext('2d');
-  const grad = pg.createRadialGradient(128, 224, 8, 128, 128, 122);
-  grad.addColorStop(0, 'rgba(255, 244, 206, 0.92)');
-  grad.addColorStop(0.35, 'rgba(255, 236, 184, 0.46)');
-  grad.addColorStop(0.72, 'rgba(255, 228, 168, 0.12)');
-  grad.addColorStop(1, 'rgba(255, 224, 160, 0.0)');
-  pg.fillStyle = grad;
-  pg.fillRect(0, 0, 256, 256);
-  const poolTex = new THREE.CanvasTexture(poolCanvas);
-  const beamMat = new THREE.MeshBasicMaterial({
-    map: poolTex, transparent: true, opacity: 0.62, depthWrite: false, blending: 2,
-  });
-
-  // Front grille & chrome trim bar
-  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.24, 0.07), darkTrimMat);
-  grille.position.set(0, 0.50, 2.13);
-  carKit.add(grille);
-  const grilleBar = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.045, 0.085), chromeMat);
-  grilleBar.position.set(0, 0.57, 2.14);
-  carKit.add(grilleBar);
-  const emblem = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.03, 14), chromeMat);
-  emblem.rotation.x = Math.PI / 2;
-  emblem.position.set(0, 0.61, 2.15);
-  carKit.add(emblem);
-
-  // Dual LED DRL headlight bars + soft road headlight glow pools for dusk/night/rain
-  const headlightCones = [];
-  for (const sx of [-1, 1]) {
-    const drl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.055, 0.06), drlMat);
-    drl.position.set(sx * 0.65, 0.68, 2.09);
-    drl.rotation.y = -sx * 0.14;
-    carKit.add(drl);
-
-    const poolGeo = new THREE.PlaneGeometry(3.4, 13.5);
-    poolGeo.rotateX(-Math.PI / 2);
-    const pool = new THREE.Mesh(poolGeo, beamMat);
-    pool.position.set(sx * 0.72, 0.07, 8.9);
-    pool.visible = false;
-    carKit.add(pool);
-    headlightCones.push(pool);
-
-    // Side mirrors
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.06), darkTrimMat);
-    arm.position.set(sx * 0.96, 1.03, 0.55);
-    carKit.add(arm);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.14), chromeMat);
-    cap.position.set(sx * 1.04, 1.05, 0.52);
-    carKit.add(cap);
-
-    // Dual exhaust tips
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 10), chromeMat);
-    pipe.rotation.x = Math.PI / 2;
-    pipe.position.set(sx * 0.56, 0.31, -2.13);
-    carKit.add(pipe);
-  }
-
-  // Full-width LED tail light bar
-  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.065, 0.05), tailBarMat);
-  tailBar.position.set(0, 0.84, -2.11);
-  carKit.add(tailBar);
-
-  // Shark-fin roof antenna
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.22), darkTrimMat);
-  fin.position.set(0, 1.46, -0.78);
-  fin.rotation.x = -0.25;
-  carKit.add(fin);
-
-  // Visible cabin silhouette (dashboard + steering wheel + twin seats)
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.24, 0.42), cabinMat);
-  dash.position.set(0, 0.88, 0.42);
-  carKit.add(dash);
-  const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.024, 8, 18), darkTrimMat);
-  wheelRing.position.set(0.36, 0.99, 0.26);
-  wheelRing.rotation.x = -0.32;
-  carKit.add(wheelRing);
-  for (const sx of [-0.36, 0.36]) {
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.16), cabinMat);
-    seat.position.set(sx, 0.96, -0.34);
-    seat.rotation.x = -0.18;
-    carKit.add(seat);
-  }
-
-  // Front & rear Hefei license plates
-  const plateGeo = new THREE.PlaneGeometry(0.46, 0.13);
-  const frontPlateMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const rearPlateMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const frontPlate = new THREE.Mesh(plateGeo, frontPlateMat);
-  frontPlate.position.set(0, 0.41, 2.17);
-  carKit.add(frontPlate);
-  const rearPlate = new THREE.Mesh(plateGeo, rearPlateMat);
-  rearPlate.position.set(0, 0.56, -2.14);
-  rearPlate.rotation.y = Math.PI;
-  carKit.add(rearPlate);
-
-  // Optional Sports Car GT rear spoiler
-  const spoilerGrp = new THREE.Group();
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.055, 0.28), darkTrimMat);
-  wing.position.set(0, 1.18, -1.96);
-  wing.rotation.x = 0.08;
-  spoilerGrp.add(wing);
-  for (const sx of [-0.56, 0.56]) {
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.18), darkTrimMat);
-    strut.position.set(sx, 1.07, -1.94);
-    spoilerGrp.add(strut);
-  }
-  carKit.add(spoilerGrp);
-
-  // Optional SUV roof rails
-  const rackGrp = new THREE.Group();
-  for (const sx of [-0.56, 0.56]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.065, 1.48), chromeMat);
-    rail.position.set(sx, 1.46, -0.12);
-    rackGrp.add(rail);
-  }
-  carKit.add(rackGrp);
-
-  // Red sport brake calipers near wheels
-  for (const z of [-1.29, 1.29]) {
-    for (const sx of [-0.74, 0.74]) {
-      const cal = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.14), brakeCaliperMat);
-      cal.position.set(sx, 0.34, z);
-      carKit.add(cal);
+  let streetPreset=null;
+  function selectStreetCar(style) {
+    if(!style){
+      streetPreset=null;
+      applyCarPreset(carIndex);
+      return;
     }
+    const base=CAR_PRESETS.find(preset=>preset.id===style.model);
+    streetPreset={...base,street:true,profile:style.profile,streetScale:style.scale,color:style.color,plate:style.plate,
+      plateBg:style.electric?'#a9d49a':'#235795',plateFg:style.electric?'#182d27':'#fffbea',
+      short:style.profile?.title??(style.model==='suv'?'街区 SUV':'街区轿车')};
+    vehicle.select(streetPreset);
+    const button=document.getElementById('carPreset');
+    if(button)button.textContent=streetPreset.short+' · '+style.plate;
   }
-  car.add(carKit);
-
-  // Locate body paint mesh on car to recolor cleanly across presets
-  const paintMesh = car.children.find(c => c.isMesh && c.material && 'clearcoat' in c.material && c.material.roughness > 0.15);
-
   function applyCarPreset(index, notify = false) {
+    if(streetPreset){
+      if(notify)showToast('停好街区车辆后可切换自用座驾');
+      return;
+    }
     carIndex = ((index % CAR_PRESETS.length) + CAR_PRESETS.length) % CAR_PRESETS.length;
     const preset = CAR_PRESETS[carIndex];
-    car.scale.set(...preset.scale);
-    if (paintMesh) {
-      paintMesh.material.color.setHex(preset.color);
-      paintMesh.material.clearcoat = 1.0;
-      paintMesh.material.clearcoatRoughness = 0.08;
-      paintMesh.material.metalness = preset.id === 'suv' ? 0.42 : 0.32;
-      paintMesh.material.roughness = 0.22;
-      paintMesh.material.envMapIntensity = 1.35;
-    }
-    spoilerGrp.visible = preset.spoiler;
-    rackGrp.visible = preset.roofRack;
-    const tex = makePlateTexture(THREE, preset.plate, preset.plateBg, preset.plateFg);
-    frontPlateMat.map?.dispose();
-    frontPlateMat.map = tex;
-    frontPlateMat.needsUpdate = true;
-    rearPlateMat.map = tex;
-    rearPlateMat.needsUpdate = true;
-    const btn = document.getElementById('carPreset');
-    if (btn) btn.textContent = '座驾 · ' + preset.short;
+    vehicle.select(preset);
+    const button = document.getElementById('carPreset');
+    if (button) button.textContent = '座驾 · ' + preset.short + ' ' + (carIndex+1) + '/' + CAR_PRESETS.length;
     persist();
-    if (notify) showToast('已切换座驾', preset.name + ' · 极速 ' + Math.round(preset.maxSport * 3.6) + ' km/h');
+    if (notify) showToast('已切换座驾', preset.name);
   }
-  applyCarPreset(carIndex, false);
+  applyCarPreset(carIndex);
 
   // Tire Dust / Rain Spray Particles (1 InstancedMesh Draw Call!)
   const DUST_COUNT = 32;
@@ -342,28 +206,12 @@ export function createGameplay(env) {
     p.life = p.maxLife;
   }
 
-  // -------------------------------------------------------------------------
-  // 2. 5-Mode Weather & Time-of-Day + GPU Rain Particles (1 Draw Call!)
-  // -------------------------------------------------------------------------
-  const RAIN_COUNT = 750;
-  const rainGeo = new THREE.BoxGeometry(0.022, 0.78, 0.022);
-  const rainMat = new THREE.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.42, depthWrite: false });
-  const rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, RAIN_COUNT);
-  rainMesh.frustumCulled = false;
-  rainMesh.visible = false;
-  const rainDrops = Array.from({ length: RAIN_COUNT }, () => ({
-    ox: (Math.random() - 0.5) * 58,
-    oy: Math.random() * 26,
-    oz: (Math.random() - 0.5) * 58,
-    spd: 20 + Math.random() * 9,
-  }));
-  scene.add(rainMesh);
+  const updateRain = createRain(THREE, scene);
 
   function setWeather(index, notify = false) {
     weatherIndex = ((index % WEATHER_ORDER.length) + WEATHER_ORDER.length) % WEATHER_ORDER.length;
     const key = WEATHER_ORDER[weatherIndex];
     const cfg = WEATHER_META[key];
-    rainMesh.visible = cfg.rain;
     dustMat.color.setHex(cfg.rain ? 0xcbe0f0 : 0xd6c8b6);
     onWeatherChange(key, cfg);
     const btn = document.getElementById('light');
@@ -390,13 +238,6 @@ export function createGameplay(env) {
     ring.position.y = 0.35;
     grp.add(ring);
 
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 1.85, 22, 16, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xffcc55, transparent: true, opacity: 0.22, depthWrite: false, side: 2, blending: 2 })
-    );
-    beam.position.y = 11.2;
-    grp.add(beam);
-
     const gem = new THREE.Mesh(
       new THREE.CylinderGeometry(0.01, 0.72, 1.5, 6),
       new THREE.MeshBasicMaterial({ color: 0xffe9a6 })
@@ -418,12 +259,6 @@ export function createGameplay(env) {
   mRing.rotation.x = Math.PI / 2;
   mRing.position.y = 0.4;
   missionBeacon.add(mRing);
-  const mBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.7, 2.5, 42, 18, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0x2ce68a, transparent: true, opacity: 0.28, depthWrite: false, side: 2, blending: 2 })
-  );
-  mBeam.position.y = 21;
-  missionBeacon.add(mBeam);
   missionBeacon.visible = false;
   scene.add(missionBeacon);
 
@@ -469,16 +304,16 @@ export function createGameplay(env) {
     document.body.classList.toggle('photo-mode', photoMode);
     const btn = document.getElementById('photoBtn');
     if (btn) btn.setAttribute('aria-pressed', String(photoMode));
-    if (photoMode) showToast('拍照模式已开启', '按 P 或 Esc 恢复界面');
+    if (photoMode) document.getElementById('photo-ready').textContent = '按 Enter 拍摄';
   }
 
   // Bind HUD buttons
-  document.getElementById('carPreset')?.addEventListener('click', () => applyCarPreset(carIndex + 1, true));
+  /* @include fleet-picker.js */
   document.getElementById('outfitBtn')?.addEventListener('click', () => {
     outfitIndex = (outfitIndex + 1) % 4;
     persist();
     callbacks.onOutfitChange?.(outfitIndex);
-    const names = ['商务夹克', '活力运动', '学院背包', '休闲风衣'];
+    const names = ['藏蓝飞行夹克', '沙色帽衫', '橄榄通勤外套', '酒红运动夹克'];
     showToast('已更换穿搭', names[outfitIndex]);
   });
   document.getElementById('soundBtn')?.addEventListener('click', () => {
@@ -501,6 +336,25 @@ export function createGameplay(env) {
   callbacks.onOutfitChange?.(outfitIndex);
 
   const compassEl = document.getElementById('compass-dir');
+  const compassProgress = [...document.querySelectorAll('#landmark-count,#delivery-count')];
+  let indoorCompass = false;
+  function updateCompass(camYaw, locationLabel) {
+    if(indoorCompass!==!!locationLabel){
+      indoorCompass=!!locationLabel;
+      for(const count of compassProgress)count.hidden=indoorCompass;
+    }
+    if(locationLabel){
+      if(compassEl&&compassEl.textContent!==locationLabel)compassEl.textContent=locationLabel;
+      return;
+    }
+      if (compassEl) {
+        const norm = (((Math.PI - camYaw) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        const idx = Math.round(norm / (Math.PI / 4)) % 8;
+        const deg = Math.round(norm * 180 / Math.PI) % 360;
+        const display = `${DIRS[idx]} ${deg}°`;
+        if (compassEl.textContent !== display) compassEl.textContent = display;
+      }
+  }
   const speedHud = document.getElementById('speed-hud');
   const speedVal = document.getElementById('speed-val');
   const gearVal = document.getElementById('gear-val');
@@ -510,27 +364,25 @@ export function createGameplay(env) {
   const missionMeta = document.getElementById('mission-meta');
   const missionArrow = document.getElementById('mission-arrow');
 
-  const DIRS = ['南', '东南', '东', '东北', '北', '西北', '西', '西南'];
+  const DIRS = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
 
   return {
-    get preset() { return CAR_PRESETS[carIndex]; },
+    get preset() { return streetPreset??CAR_PRESETS[carIndex]; },
+    selectStreetCar,
     get weather() { return WEATHER_ORDER[weatherIndex]; },
     get weatherCfg() { return WEATHER_META[WEATHER_ORDER[weatherIndex]]; },
     get photoMode() { return photoMode; },
+    setDaySky(key){setWeather(WEATHER_ORDER.indexOf(key),false);},
     cycleWeather() { setWeather(weatherIndex + 1, true); },
     cycleCar() { applyCarPreset(carIndex + 1, true); },
     togglePhotoMode,
+    updateCompass,
+    showToast,
     toggleMission(px, pz) { startOrCancelMission(px, pz); },
-    update({ dt, time, px, py, pz, heading, camYaw, driving, speed, steer, braking, throttle, shift, overview, inside }) {
+    update(frame) {
+      const { dt, time, px, py, pz, heading, camYaw, driving, speed, steer, braking, shift, overview, inside } = frame;
       const cfg = WEATHER_META[WEATHER_ORDER[weatherIndex]];
       const absV = Math.abs(speed);
-
-      // Update headlight cones
-      const showCones = driving && cfg.lamps && !overview && !inside;
-      for (const cone of headlightCones) cone.visible = showCones;
-      if (driving) {
-        wheelRing.rotation.z = -steer * 1.4;
-      }
 
       // Tire dust / rain spray particles
       dustCooldown = Math.max(0, dustCooldown - dt);
@@ -569,30 +421,14 @@ export function createGameplay(env) {
       }
       if (dustDirty) dustMesh.instanceMatrix.needsUpdate = true;
 
-      // GPU Rain streak animation around player
-      if (cfg.rain && !inside) {
-        rainMesh.visible = true;
-        for (let i = 0; i < RAIN_COUNT; i++) {
-          const d = rainDrops[i];
-          d.oy -= d.spd * dt;
-          if (d.oy < -1) d.oy += 26;
-          dummy.position.set(px + d.ox, py + d.oy, pz + d.oz);
-          dummy.rotation.set(0, 0, 0.09);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          rainMesh.setMatrixAt(i, dummy.matrix);
-        }
-        rainMesh.instanceMatrix.needsUpdate = true;
-      } else {
-        rainMesh.visible = false;
-      }
+      updateRain(frame, cfg.rain);
 
       // Landmark beacons animation & auto check-in
       if (!inside) {
         for (const lm of landmarks) {
           if (visited.has(lm.id)) continue;
           const d2 = (lm.x - px) ** 2 + (lm.z - pz) ** 2;
-          lm.grp.visible = d2 < 900 * 900;
+          lm.grp.visible = d2 < 135 * 135;
           if (lm.grp.visible) {
             lm.ring.rotation.z = time * 1.4;
             lm.gem.rotation.y = time * 1.8;
@@ -649,12 +485,7 @@ export function createGameplay(env) {
       }
 
       // Compass HUD
-      if (compassEl) {
-        const norm = ((camYaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-        const idx = Math.round(norm / (Math.PI / 4)) % 8;
-        const deg = Math.round(norm * 180 / Math.PI);
-        compassEl.textContent = `${DIRS[idx]} ${deg}°`;
-      }
+      updateCompass(camYaw);
 
       // Speedometer HUD when driving
       if (speedHud) {

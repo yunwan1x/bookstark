@@ -6,6 +6,8 @@ from collections import Counter,defaultdict
 import shapely as sh, math, json, zlib
 from shapely.geometry import shape,Point,LineString,Polygon
 from scipy.spatial import cKDTree
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.pack_streets import compile_sections
 root=Path(__file__).resolve().parent.parent
 read=lambda p:json.loads(Path(p).read_text())

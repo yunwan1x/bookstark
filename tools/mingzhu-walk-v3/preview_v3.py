@@ -18,15 +18,16 @@ from urllib.parse import urlsplit
 from PIL import Image
 
 import build_v3 as build
-from scripts.sources import FILES
+from scripts.sources import FILES, fragments
 
 ROOT, SOURCE, RELEASE = build.ROOT, build.SOURCE, build.RELEASE
 CACHE = ROOT / ".preview-v3"
 RECEIPT = CACHE / "receipt.json"
 SCRIPTS = CACHE / "scripts.json"
 SEED = "Run python3 build_v3.py --no-zip and restart the preview."
-INTERFACE = {"interface.html", "interface.css", "view-guide.html", "view-guide.css"}
-GAME = {"integration.js", "sky.glsl", "player-view.js", "view-controls.js", "street-camera.js"}
+INTERFACE = fragments("ui/index.html.in") | {"base.css", "interface.css", "view-guide.css"}
+GAME = fragments("core/game.js.in")
+GAMEPLAY = fragments("gameplay/gameplay.js.in")
 TV = {"living-controls.css", "living-controls.js"}
 REF = re.compile(r"""['"\x60]((?:\.{1,2}/|assets/)[\w./-]+\.(?:m?js|webp|json|bin|glb|wasm))['"\x60]""")
 
@@ -122,6 +123,7 @@ class Preview:
         self.inputs = self.seed["inputs"]
         self.validate()
         self.loose = {k: v.encode() for k, v in json.loads(SCRIPTS.read_text()).items()}
+        self.original_loose = self.loose
         self.overlay = {}
         self.problem = None
         self.lock = threading.Lock()
@@ -145,7 +147,7 @@ class Preview:
                 continue
             require(FILES.get(name) == ROOT/path and name in self.seed["refs"] and refs(ROOT/path) == self.seed["refs"][name],
                     "Source references changed: "+name)
-            if name in GAME | INTERFACE | TV | {"fleet-picker.js"}:
+            if name in GAME | INTERFACE | TV | GAMEPLAY | {"audio.js"}:
                 continue
             owners = {k for k, deps in self.seed["embedded"].items() if name in deps}
             if name in self.loose:
@@ -161,14 +163,16 @@ class Preview:
         if names & GAME:
             (work/"assets").mkdir()
             build.build_game()
-        if "fleet-picker.js" in names:
+        if "audio.js" in names:
+            build.build_audio()
+        if names & GAMEPLAY:
             build.build_gameplay()
         if modules:
             build.compile_scripts(only=modules)
         outputs = {p.relative_to(work).as_posix(): p.read_bytes() for p in work.rglob("*") if p.is_file()}
         scripts = {k: v for k, v in outputs.items() if k.endswith(".js")}
         require(modules <= scripts.keys() <= self.loose.keys(), "Script registry mismatch")
-        loose = self.loose | scripts
+        loose = {**self.loose, **scripts}
         # A merged script is never an HTTP endpoint. Rerun the real selection
         # and minifier when edited, including all previously applied changes.
         if "game.js" in scripts or scripts.keys() - self.release.keys() or any(
@@ -190,6 +194,13 @@ class Preview:
         inputs = fingerprints()
         require(inputs.keys() == self.inputs.keys(), "Build inputs added or removed")
         dirty = {k for k in inputs if inputs[k] != self.inputs[k]}
+        # A single-entry Bun rebuild may choose different minifier symbols.
+        # On a full undo, serve the original bytes and drop any preview chunks.
+        if dirty and inputs == self.seed["inputs"]:
+            self.loose = self.original_loose
+            self.inputs = inputs
+            self.overlay.clear()
+            return []
         if dirty:
             with tempfile.TemporaryDirectory() as temp:
                 try:
@@ -212,7 +223,7 @@ class Preview:
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         preview = self.server.preview
-        name = urlsplit(self.path).path.removeprefix("/") or "index.html"
+        name = urlsplit(self.path).path.lstrip("/") or "index.html"
         if name not in preview.release:
             return self.send_error(404)
         with preview.lock:

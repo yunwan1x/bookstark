@@ -9,6 +9,9 @@
 
 ## 按改动查实现与测试
 
+新版入口见 [README 的源码入口](README.md#源码入口)。下方历史记录中的 `build_v3.py` 游戏补丁已移入 `src/core/game.js.in` 和对应 JavaScript 文件。地点到达查 `src/world/arrival.js`，主循环查 `src/core/frame.js`，扶梯查 `src/landmarks/zhengda-mall.js`。地图和打包脚本位于 `scripts/`，浏览器回归脚本位于 `tests/`。
+
+
 在本目录运行。修改游戏源文件后先执行 `python3 build_v3.py` 生成测试包。浏览器测试使用项目现有的 Playwright 环境。先按下表选择相关项，涉及多个系统时再验证整条玩家路线。
 
 | 修改对象 | 优先查看 | 可用检查 |
@@ -282,7 +285,7 @@ node tests/qa_auto.mjs elevated mobile
 blender -b --factory-startup --python-exit-code 1 -P scripts/build_assets_v3.py -- --cars-only
 BUILD_DIR=$(mktemp -d)
 mkdir -p "$BUILD_DIR/assets"
-node scripts/optimize-models.mjs "$MODEL_DEPS" dist/assets base/assets "$BUILD_DIR"
+node scripts/optimize-models.mjs "$MODEL_DEPS" assets/models base/assets "$BUILD_DIR"
 cp "$BUILD_DIR"/assets/car-*.glb release/assets/
 python3 build_v3.py
 ```

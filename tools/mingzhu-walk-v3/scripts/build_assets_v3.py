@@ -16,7 +16,7 @@ import bpy
 import bmesh
 from mathutils import Vector, Matrix
 
-OUT_DIR = pathlib.Path(__file__).resolve().parents[1] / "dist" / "assets"
+OUT_DIR = pathlib.Path(__file__).resolve().parents[1] / "assets" / "models"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 

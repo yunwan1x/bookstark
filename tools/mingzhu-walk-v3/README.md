@@ -42,14 +42,25 @@ node --no-warnings qa-auto/life-rules.mjs
 
 回归测试：`node --test qa-auto/render-economy.mjs`。
 
+## 源码入口
+
+- 游戏的旧引擎保留在 `base/engine.js`。主入口 `src/core/game.js.in` 保留原引擎作用域，通过 `/* @include 文件名 */` 引入片段。主循环在 `src/core/frame.js`，世界初始化在 `src/core/integration.js`，地点到达在 `src/world/arrival.js`，正大商场与扶梯在 `src/landmarks/zhengda-mall.js`。
+- 新功能优先写独立 ES 模块，通过相对路径导入。构建时 `scripts/sources.py` 将模块映射到安装包顶层，模块文件名须全局唯一。资源 URL 按发布目录解析。只有需要共享旧引擎局部变量的代码才使用入口片段。
+- 玩法入口为 `src/gameplay/gameplay.js.in`，页面入口为 `src/ui/index.html.in`。修改已有片段可以增量预览，修改模板、目录或构建脚本后须重新准备预览。
+- `scripts/` 管理地图和打包，`tests/` 存放浏览器场景和打包检查，`qa-auto/` 存放规则检查、测绘输入和自动驾驶探针。命令均从工具目录调用。仓库构建依赖同级 `live-tv/web/` 和 `radio/web/`，请保留这两个目录。
+- 标准构建使用随仓库提供的地图。手动重建旧城地图时，另需安装 Shapely，地图源文件与测绘资料的准备步骤见 [infill/README.md](infill/README.md)。
+- 运行 `python3 -m unittest discover -s tests` 检查源码与发布路径，构建后运行 `python3 tests/qa-package.py bookstark-mingzhu-walk-3.138.176.zip` 验证安装包，版本号以本次输出为准。
+
 ## 构建输入
 
 - `src/` 包含运行逻辑、界面、着色器和游戏素材。`infill/` 包含地理输入、生成规则、路网和增量地图。重新加工原始地理资料时参见[地图流程](infill/README.md)。
-- `base/` 保存构建所需的引擎、脚本模板、地图底表和第三方授权。`dist/assets` 保存模型优化的输入，`prebuilt/` 保存默认构建使用的五个精简模型、解码器和署名。`scripts/pack_tv.py` 引入 [电视直播](../live-tv) 和 [收音机](../radio) 工具。
+- `base/` 保存构建所需的引擎、清单模板、地图底表和第三方授权。`assets/models` 保存模型优化的输入，`prebuilt/` 保存默认构建使用的五个精简模型、解码器和署名。`scripts/pack_tv.py` 引入 [电视直播](../live-tv) 和 [收音机](../radio) 工具。
 - `qa-auto/building-survey.json` 是打包楼门所需的数据。其他测试脚本用到的旧版 ZIP、外部地理资料、现场截图等由本地工作区保存。历史文档中的 `artifacts/` 路径指向原工作区。
 - 如同时维护原工作区，提交前同步 `artifacts/mingzhu-walk-v3` 中修改的源文件和数据到本目录。不要覆盖测试依赖路径、文档相对链接或把历史压缩包、个人参考照片加入仓库。
 
 ## 验证地图与街区
+
+完整构建完成后可以运行 `node --test qa-auto/*-rules.mjs`。车道对比用的 3.102.0 和 3.126.0 旧 ZIP 须放在工具根目录，保留文件名 `bookstark-mingzhu-walk-<版本>.zip`，无需提交。地类检查优先读取新烘焙的 `qa-cover/bake.json`，干净副本使用 `tests/fixtures/cover-bake.json` 中的统计。
 
 推荐在 Linux 安装 unzip 和 Playwright Chromium。测试会先从 ZIP 解压到临时目录并启动本地服务。测试用的定位接口只在该服务的响应中插入。
 

@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-const source=fs.readFileSync(new URL('../build_v3.py',import.meta.url),'utf8');
-const match=source.match(/"""(if\(e==='timesStreet'&&arrivalReason===void 0&&h9.*?\n    \})""" \+ anchor/s);
+const source=fs.readFileSync(new URL('../src/world/arrival.js',import.meta.url),'utf8');
+const match=source.match(/(if\(e==='timesStreet'&&arrivalReason===void 0&&h9.*?\n    \})/s);
 assert.ok(match,'one narrow guard for the Times Street front-court arrival');
 const guard=new vm.Script(match[1]);
 const yaw=Math.atan2(38,-65);

@@ -21,7 +21,7 @@
 ```sh
 python3 build_v3.py --no-zip
 node --test qa-auto/mingzhu-core-rules.mjs qa-auto/lotus-corridor-rules.mjs qa-auto/oufeng-walk-rules.mjs qa-auto/metro-realism-rules.mjs
-python3 -B qa_mingzhu_core.py release /path/to/new-local-evidence-directory --browser /path/to/chromium
+python3 -B tests/qa_mingzhu_core.py release /path/to/new-local-evidence-directory --browser /path/to/chromium
 ```
 
 浏览器测试用游戏自己的传送设置两处起点，用键盘走站内和地面。探针仅控制摄像机朝向/帧时钟及略过中间绘制，不改碰撞或中途传送。进、出站动画分别用游戏提供的跳过键。实机只对应这些状态，不推断拥堵车流下的安全、实体手机体验或现实通行规则。
@@ -43,7 +43,7 @@ Chromium 152 / SwiftShader 在同一局依次通过 B、C 和地面步行，0 Ja
 复测新增提示（从 `tools/mingzhu-walk-v3`）：
 
 ```sh
-python3 -B qa_mingzhu_core.py release /path/to/new-evidence-directory --browser /path/to/chromium --d1-handoff
+python3 -B tests/qa_mingzhu_core.py release /path/to/new-evidence-directory --browser /path/to/chromium --d1-handoff
 ```
 
 在固定窄屏复测时给命令加 `--d1-width 390`。候选 Chromium 152 从 390×844 开局，键盘实走 429.43 游戏米完成原 D1 路线，仍只保存该段，没有自动开始下一条。新提示完整可见，文字未超出提示框，0 页面错误。本轮不等同实体手机测试。

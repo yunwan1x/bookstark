@@ -7,7 +7,6 @@ from pathlib import Path
 # Allow direct execution from the tool directory as well as package imports.
 if not __package__:
     import sys
-    from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = "scripts"
 
@@ -18,7 +17,7 @@ SOURCES = {'shuyuan': '804642517', 'sun': '804832067', 'xifu': '804829757'}
 
 
 def lot_boundaries(extract, origin):
-    from build_botanic_map import park_rings
+    from .build_botanic_map import park_rings
 
     nodes, ways = rows([extract/f'{name}.osm' for name in [*SOURCES, 'golden']])
     points = {ident: project(raw, origin) for ident, (raw, _) in nodes.items()}
@@ -28,7 +27,7 @@ def lot_boundaries(extract, origin):
 
 
 def street_signals(extract, origin):
-    from build_dashu_map import junctions
+    from .build_dashu_map import junctions
 
     nodes, ways = rows(sorted(extract.glob('*.osm')))
     points = {ident: project(raw, origin) for ident, (raw, _) in nodes.items()}

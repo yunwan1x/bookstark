@@ -1,3 +1,4 @@
+import * as THREE from '../../../static/vendor/three/0.185.1/three.module.min.js';
 import {strict as assert} from 'node:assert';
 import {installInfill,wallLimit} from '../src/world/infill.js';
 
@@ -13,7 +14,7 @@ near(wallLimit(shop,0,-.25,2,0,.42),.325);
 const notch=[[0,0],[3,0],[3,1],[1,1],[1,3],[0,3],[0,0]];
 near(wallLimit(notch,1.8,1.8,3,1,.42),1);
 near(wallLimit(notch,1.8,1.8,0,-3,.42),.38/3);
-const fill=installInfill(null,null,{extensions:[],houses:[],water:[]},()=>4);
+const fill=installInfill(THREE,null,{extensions:[],houses:[],water:[]},()=>4);
 fill.addOuter(square(65,-4,6,3),5);
 const cast=(y,Y=y)=>fill.cameraLimit(60,y,-2,72,Y,-2,.42,1);
 near(cast(5.3),(5-.42)/12); // across the 64 m cell boundary

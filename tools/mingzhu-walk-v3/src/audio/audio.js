@@ -1,3 +1,6 @@
+import {streetMixer} from './street-sound.js';
+import {regionalBed,regionalEvent} from './regional-audio.js';
+import {venueSound} from './venue-cues.js';
 // Procedural offline Web Audio engine for Mingzhu Walk v2.0
 // Synthesizes engine RPM purr, dual-tone car horn, turn signal clicks,
 // brake hiss, footsteps, ambient city breeze/rain, and landmark/mission chimes.
@@ -21,6 +24,7 @@ export function createAudioEngine() {
   let turnBlinkPrev = false;
   let brakeCooldown = 0;
   let running = false;
+  let birdAt = 0,streetChannel,venueChannel;
 
   function makeNoiseBuffer(audio) {
     const len = audio.sampleRate * 2;
@@ -156,6 +160,60 @@ export function createAudioEngine() {
       }
     },
     unlock,
+    playVenueNote(hz){
+      if(enabled&&ctx?.state==='running')tone(ctx.currentTime,.21,hz,hz,.062,'triangle');
+    },
+    playImpact(k){
+      if(!enabled||ctx?.state!=='running')return;
+      const t=ctx.currentTime;
+      tone(t,.16,115,34,.17*k,'sine');tone(t,.08,290,73,.09*k,'triangle');
+      playBrakeHiss(k*.85);
+    },
+    venueLevel(level){
+      if(ctx?.state==='running'&&(level||venueChannel))(venueChannel??=venueSound(ctx,master,noiseBuf)).level(level);
+    },
+    venueNote(...note){if(enabled&&ctx?.state==='running')venueChannel?.note(...note);},
+    venueEvent(kind){if(enabled&&ctx?.state==='running')(venueChannel??=venueSound(ctx,master,noiseBuf)).event(kind);},
+    streetSound(info){if(!enabled||ctx?.state!=='running'||!noiseBuf)return;if(info||streetChannel)(streetChannel??=streetMixer(ctx,master,noiseBuf)).update(info);},
+    streetEvent(kind,volume=1,pan=0){if(enabled&&ctx?.state==='running'&&noiseBuf)(streetChannel??=streetMixer(ctx,master,noiseBuf)).event(kind,volume,pan);},
+    bridgeJoint(echo,gain){
+      if(!enabled||ctx?.state!=='running')return;
+      const t=ctx.currentTime;
+      for(const off of [0,.16]){tone(t+off,.095,112,42,.14*gain,'sine');
+        if(echo)tone(t+off+.13,.18,77,39,.057*gain,'triangle');}
+    },
+    cheer(volume){
+      if(!enabled||ctx?.state!=='running'||!noiseBuf)return;
+      const now=ctx.currentTime;
+      for(let i=0;i<3;i++){
+        const src=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),t=now+i*.13;
+        src.buffer=noiseBuf;src.loop=true;f.type='bandpass';f.frequency.value=730+i*440;f.Q.value=1.6;
+        g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.065*volume,t+.23);g.gain.exponentialRampToValueAtTime(.0001,t+1.32);
+        src.connect(f).connect(g).connect(master);src.start(t);src.stop(t+1.35);
+      }
+    },
+    playGateScan() {
+      if (!enabled || !ctx || ctx.state !== 'running') return;
+      const now=ctx.currentTime;
+      tone(now,.063,1062,1078,.027,'sine');tone(now+.075,.073,1468,1468,.023,'sine');
+    },
+    playDoorChime() {
+      if (!enabled || !ctx || ctx.state !== 'running') return;
+      const now=ctx.currentTime;
+      tone(now,.14,784,784,.048,'sine');tone(now+.19,.18,622,622,.048,'sine');
+    },
+    playBallContact(kind) {
+      if(!enabled||ctx?.state!=='running')return;
+      const t=ctx.currentTime;
+      if(kind==='post'){tone(t,.29,426,348,.093,'triangle');tone(t,.14,907,725,.044,'sine');}
+      else{tone(t,.086,kind==='kick'?143:89,42,.135,'sine');tone(t,.043,331,83,.051,'triangle');}
+    },
+    playShutter() {
+      if (!enabled || !ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      tone(now, .038, 1240, 720, .052, 'triangle');
+      tone(now + .035, .033, 2150, 1270, .032, 'triangle');
+    },
     playHorn() {
       unlock();
       if (!enabled || !ctx || ctx.state !== 'running') return;
@@ -165,7 +223,6 @@ export function createAudioEngine() {
       tone(now, 0.34, 440.0, 437, 0.15, 'sawtooth');
     },
     playCheckpoint() {
-      unlock();
       if (!enabled || !ctx || ctx.state !== 'running') return;
       const now = ctx.currentTime;
       [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
@@ -173,21 +230,50 @@ export function createAudioEngine() {
       });
     },
     playMissionStart() {
-      unlock();
       if (!enabled || !ctx || ctx.state !== 'running') return;
       const now = ctx.currentTime;
       tone(now, 0.16, 440, 440, 0.13, 'triangle');
       tone(now + 0.11, 0.28, 659.25, 659.25, 0.15, 'triangle');
     },
     playMissionComplete() {
-      unlock();
       if (!enabled || !ctx || ctx.state !== 'running') return;
       const now = ctx.currentTime;
       [587.33, 739.99, 880, 1174.66].forEach((freq, idx) => {
         tone(now + idx * 0.09, 0.48, freq, freq, 0.18, 'triangle');
       });
     },
-    update({ dt, time, driving, speed, throttle, braking, steer, weather, sportMode, sprint, paused }) {
+    update({ dt, time, driving, speed, throttle, braking, steer, weather, sportMode, sprint, paused, ambient='street', room, flight, transit }) {
+      if(flight&&enabled&&ctx?.state==='running'){
+        const now=ctx.currentTime,power=flight.power;
+        const fan=53+power*62;
+        engineOsc1.frequency.setTargetAtTime(fan,now,.25);
+        engineOsc2.frequency.setTargetAtTime(fan*2.06,now,.29);
+        engineFilter.frequency.setTargetAtTime(107+power*127,now,.21);
+        engineGain.gain.setTargetAtTime(.004+power*.026,now,.28);
+        ambientFilter.frequency.setTargetAtTime(271+flight.speed*5.4,now,.32);
+        ambientFilter.Q.setTargetAtTime(.53,now,.25);
+        ambientGain.gain.setTargetAtTime(.031+power*.048,now,.33);
+        return;
+      }
+      if(transit&&enabled&&ctx?.state==='running'){
+        const now=ctx.currentTime,highSpeed=transit.kind==='rail',rails=highSpeed||transit.kind==='metro';
+        const moving=Math.min(1,transit.speed/(highSpeed?41:rails?17:12));
+        const tone=highSpeed?31+moving*91:rails?34+moving*53:31+moving*36;
+        engineOsc1.frequency.setTargetAtTime(tone,now,.21);engineOsc2.frequency.setTargetAtTime(tone*1.96,now,.28);
+        engineFilter.frequency.setTargetAtTime(rails?94+220*moving:114+124*moving,now,.23);
+        engineGain.gain.setTargetAtTime(.004+(rails?.012:.019)*moving,now,.27);
+        ambientFilter.frequency.setTargetAtTime(highSpeed?335+621*moving:rails?282+441*moving:293+218*moving,now,.24);
+        ambientGain.gain.setTargetAtTime(.020+(rails?.063:.036)*moving,now,.25);
+        return;
+      }
+      if(room && enabled && ctx?.state==='running'){
+        const now=ctx.currentTime,[hz,gain]=regionalBed(room,now,false,false,0);
+        engineGain.gain.setTargetAtTime(.0001,now,.08);ambientFilter.frequency.setTargetAtTime(hz,now,.28);
+        ambientFilter.Q.setTargetAtTime(.7,now,.23);
+        ambientGain.gain.setTargetAtTime(gain,now,.25);
+        if(now>=birdAt){regionalEvent(room,now,false,tone);birdAt=now+8+Math.random()*8;}
+        return;
+      }
       if (!enabled || !ctx || ctx.state !== 'running' || paused) {
         if (engineGain && ctx) engineGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
         if (ambientGain && ctx) ambientGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
@@ -235,11 +321,11 @@ export function createAudioEngine() {
         }
       }
 
-      // Ambient city breeze / rain bed
-      const isRain = weather === 'rain';
-      ambientFilter.frequency.setTargetAtTime(isRain ? 1450 : 420, now, 0.25);
-      ambientFilter.Q.setTargetAtTime(isRain ? 0.45 : 0.9, now, 0.25);
-      ambientGain.gain.setTargetAtTime(isRain ? 0.14 : 0.026, now, 0.25);
+      const rain=weather==='rain';
+      const [hz,gain]=regionalBed(ambient,time,rain,driving,absV);
+      ambientFilter.frequency.setTargetAtTime(hz,now,.29);ambientFilter.Q.setTargetAtTime(rain?.48:.70,now,.29);
+      ambientGain.gain.setTargetAtTime(gain,now,.26);
+      if((!rain||ambient==='local-rain')&&!driving&&now>=birdAt){regionalEvent(ambient,now,weather==='night',tone);birdAt=now+5+Math.random()*8;}
     },
   };
 }

@@ -569,7 +569,7 @@ const __mzTHREE = {
   Object3D: vn, SRGBColorSpace: Ke, DoubleSide: 2, AdditiveBlending: 2, ShaderMaterial: Ta,
   LinearFilter: 1006, RepeatWrapping: 1000, Matrix4: _7.matrixWorld.constructor,
   MirroredRepeatWrapping: 1002, NoColorSpace: '',
-  BufferGeometry: _r, Float32BufferAttribute: F, InstancedBufferAttribute: Zr, PointLight: Qa, RenderTarget: Qt, DepthTexture: bi,
+  BufferGeometry: _r, Float32BufferAttribute: F, InstancedBufferAttribute: Zr, Box3: Vn, Sphere: ur, PointLight: Qa, RenderTarget: Qt, DepthTexture: bi,
   LineBasicMaterial: si, LineSegments: hi, DynamicDrawUsage: 35048,
   InstancedBufferGeometry: class extends _r { isInstancedBufferGeometry = true; instanceCount = 0; },
 };
@@ -1904,19 +1904,49 @@ function __mzDrawMapAccess(nearby){
   }
 }
 
-function __mzTouchAndJournalInside(time) {
+let __mzMallEscalatorNote,__mzMallCompass=false;
+function __mzMallWayfinding(label) {
+  if(label){
+    __mzGame.updateCompass(undefined,label);
+    __mzMallCompass=true;
+  }else if(__mzMallCompass){
+    __mzGame.updateCompass(__mzCamYaw);
+    __mzMallCompass=false;
+  }
+}
+function __mzShowMallEscalatorHint(hud) {
+  if(!hud){
+    if(__mzMallEscalatorNote&&!__mzMallEscalatorNote.hidden)__mzMallEscalatorNote.hidden=true;
+    return;
+  }
+  if(!__mzMallEscalatorNote){
+    const node=document.createElement('span');
+    node.id='mall-escalator-hint';
+    node.hidden=true;
+    node.style.cssText='max-width:min(88vw,27rem);white-space:normal;text-align:center;overflow-wrap:anywhere';
+    H('indoor-prompt').before(node);
+    __mzMallEscalatorNote=node;
+  }
+  if(__mzMallEscalatorNote.textContent!==hud.hint)__mzMallEscalatorNote.textContent=hud.hint;
+  if(__mzMallEscalatorNote.hidden)__mzMallEscalatorNote.hidden=false;
+}
+function __mzTouchAndJournalInside(time,escalatorHud,mallAction,mallExitDoor,mallLiftFloor) {
   H("t2-flights").hidden=!S9?.terminal;
   H('air-links').hidden=!(C9&&S9?.quick&&!S9.flying&&!S9.shopping);
   H('hail').hidden=H('nearby-prompt').hidden=H('street-target').hidden=true;
   __mzShownAction=__mzChosenAction=null;
-  const text = H('ride').textContent;
-  const hasAction=(E9?.active||_9?.active)&&text.endsWith(' F') || /^(乘客梯返回|换乘 )/.test(text) ||
+  const text = mallAction??H('ride').textContent;
+  const hasAction=(v9?.active&&/^选购 · .+ F$/.test(text))||(E9?.active||_9?.active)&&text.endsWith(' F') || /^(乘客梯返回|换乘 )/.test(text) ||
     ['逛绿光派对 F','咨询服务台 F','查询线路 F','查询出口 F','投篮 F','返回连桥 F'].includes(text);
-  const action=C9&&S9?.visit ? (S9.prompt?text:'') : hasAction ? text : '';
+  const exitPrompt=mallExitDoor?'从'+['一','二','三'][mallExitDoor-1]+'号门回街面 F':'';
+  const liftPrompt=mallLiftFloor===6?'观光电梯 · 去七楼 F':mallLiftFloor===0?'观光电梯 · 回一层 F':'';
+  const action=exitPrompt||liftPrompt||(escalatorHud?(escalatorHud.shortcut?escalatorHud.shortcut+'（F）':''):
+    C9&&S9?.visit ? (S9.prompt?text:'') : hasAction ? text : '');
   const prompt = H('indoor-prompt');
   prompt.hidden = !action||action==='电视遥控器 F';
   if (action && prompt.textContent !== action) prompt.textContent = action;
-  __mzTouch?.(false, true, action.replace(' F', ''));
+  __mzShowMallEscalatorHint(escalatorHud);
+  __mzTouch?.(false, true, escalatorHud?escalatorHud.shortcut:action.replace(' F', ''));
   __mzJournal?.update({ time, x: o9, z: s9, camYaw: __mzCamYaw, inside: true });
   H('speed-hud').hidden = true;
 }
@@ -2114,7 +2144,7 @@ function __mzRenderCabin(garage,dt,braking){
 let __mzStreetPass;
 function __mzRenderStreet(dt,braking){
   const fullResolution=__mzGame.photoMode||__mzJournal.capturePending;
-  if(fullResolution!==__mzPhotoRender){__mzPhotoRender=fullResolution;$9();}
+  if(fullResolution!==__mzPhotoRender){K9=Infinity;__mzPhotoRender=fullResolution;$9();}
   H('speed-hud').classList.toggle('windshield',!f9&&__mzCabinOn&&__mzDrivingCar()&&!__mzHitch);
   const {x,y,z}=F9.position;
   const player=d9&&!__mzBusDriver.active&&(__mzGame.weatherCfg.lamps||__mzRadio?.high)?{

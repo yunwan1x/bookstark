@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {splitGrade} from '../src/landmarks/runyuan/runyuan-grade.js';
 import {expandMap} from '../src/world/map-paths.js';
 
-const baseline=new URL('../base/game.js',import.meta.url);
+const baseline=new URL('../tests/fixtures/grade-original.js',import.meta.url);
 const v3=new URL('../release/game.js',import.meta.url);
 const assets=new URL('../release/assets/',import.meta.url);
 const base=readFileSync(process.env.MZ_GRADE_BASE_GAME??baseline,'utf8');

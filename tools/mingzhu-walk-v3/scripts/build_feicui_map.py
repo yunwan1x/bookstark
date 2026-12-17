@@ -10,7 +10,6 @@ import xml.etree.ElementTree as ET
 # Allow direct execution from the tool directory as well as package imports.
 if not __package__:
     import sys
-    from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = "scripts"
 

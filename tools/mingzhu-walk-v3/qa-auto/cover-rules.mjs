@@ -1,11 +1,13 @@
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {strict as assert} from 'node:assert';
 import {decodeCover} from '../src/world/land-cover.js';
 import {hefei,city} from '../src/core/city-kit.js';
 const bytes=gunzipSync(readFileSync('release/assets/hefei-cover.bin'));
 const grid=decodeCover(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
-const stats=JSON.parse(readFileSync('qa-cover/bake.json'));
+// Prefer a fresh terrain bake. A clean checkout has the surveyed baseline.
+const report=existsSync('qa-cover/bake.json')?'qa-cover/bake.json':'tests/fixtures/cover-bake.json';
+const stats=JSON.parse(readFileSync(report));
 const counts=[0,0,0],woods=[0,0,0,0];
 assert.deepEqual([grid.west,grid.north],[-14002.63,-18837.09]);
 assert.equal(stats.overlaps,0);assert.equal(stats.parkCrops,0);

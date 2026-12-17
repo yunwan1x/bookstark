@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 
 const source=fs.readFileSync(new URL('../src/core/integration.js',import.meta.url),'utf8');
-const builder=fs.readFileSync(new URL('../build_v3.py',import.meta.url),'utf8');
+const builder=fs.readFileSync(new URL('../src/core/game.js.in',import.meta.url),'utf8')+fs.readFileSync(new URL('../src/world/arrival.js',import.meta.url),'utf8');
 const cleanup=source.match(/function __mzStopLift\(\)\{.*?\n\}/s)?.[0];
 const completion=source.match(/function __mzFinishLift\(\)\{.*?\n\}/s)?.[0];
 assert.ok(cleanup&&completion);

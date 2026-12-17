@@ -42,3 +42,16 @@ def stage_modules(folder):
     for name in FILES:
         if name.endswith(".js"):
             (folder / name).write_text(read_source(name))
+
+
+INCLUDE = re.compile(r"/\* @include ([\w.-]+) \*/")
+
+
+def fragments(template):
+    return set(INCLUDE.findall((SOURCE / template).read_text()))
+
+
+def expand_entry(template):
+    """Inline fragments sharing the legacy engine scope, in explicit source order."""
+    text = (SOURCE / template).read_text()
+    return INCLUDE.sub(lambda match: read_source(match[1]), text)

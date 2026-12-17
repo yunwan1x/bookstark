@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-const builder=process.env.C11_BUILDER??new URL('../build_v3.py',import.meta.url);
+const builder=process.env.C11_BUILDER??new URL('../src/world/arrival.js',import.meta.url);
 const source=fs.readFileSync(builder,'utf8');
-const match=source.match(/"""(if\(e==='mallGateOne'&&arrivalReason===void 0&&h9.*?\n    \})""" \+ anchor\)/s);
-assert.ok(match,'find the one native Gate 1 walking-arrival guard in the builder');
+const match=source.match(/(if\(e==='mallGateOne'&&arrivalReason===void 0&&h9.*?\n    \})/s);
+assert.ok(match,'find the one native Gate 1 walking-arrival guard in the arrival handler');
 const guard=new vm.Script(match[1]);
 const yaw=.8477722806560051-Math.PI;
 const open=r=>({
