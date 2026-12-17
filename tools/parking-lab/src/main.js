@@ -1,3 +1,5 @@
+import {bindEquipment} from './controls/vehicle-equipment.js'
+import {advanceSignals,selectedSignals,HALF_FLASH_MS} from './vehicles/turn-indicators.js'
 import {highwayTrip,highwayTitle} from './scenes/highway/highway-ui.js'
 import {initialOrbit} from './vehicles/exterior.js'
 import {bindDriving,bindGearPedals,menus,bindGlance,driveClock} from './controls/driving-input.js'
@@ -43,7 +45,7 @@ cfg.hud=true
 let highway
 let fixedAngle=false,dragTarget=false
 let index=0,car=driverCars[0],layout,s,renderer,dirty=true,lockTarget=null,dir=1
-let practice,head,measure,guideLane,driving,menu,quick,freeLook,outdoorCard
+let practice,head,measure,guideLane,driving,menu,quick,freeLook,outdoorCard,equipment
 let kerbLook=false
 let panel='',mirror=0,history=[],film=null,rate=1,clock=0,lookTime=0,warnUntil=0,paused=false
 const controls={gas:new Set(),left:new Set(),right:new Set(),brake:new Set()}
@@ -145,6 +147,7 @@ function record(reset=false){
   if(history.length>7200)history.shift()
 }
 function reset(rebuild=false,exam=false){
+  equipment?.close()
   kerbLook=false
   if(film)leaveFilm()
   close()
@@ -579,7 +582,7 @@ function guide(){
   '<h3>自由观察</h3><p>点「视角」里的「自由观察」或按 G。拖摇杆连续转头，松开保持。点快捷视角可以持续看镜或看向后方，长按松开回到先前方向。按 0 看正前方。按 G 或 Esc 退出观察。还可在风挡上按住鼠标右键拖动。</p>'+
   '<p>「驾驶设置」中可隐藏驾驶员腿部，选择水平视野或自行微调。自动模式横屏 104°、竖屏 96°。旧版已保存的视野保持原值。</p>'+
   '<p>点镜面放大。倒车影像和转向引导线默认关闭，在「更多」里可以分别打开。拖动前挡转头，松手保持。点「看前方」或双击前挡回正视线。点「视角」里的「转头」或按 H 选左右、回头、抬头、低头，设置时可直接拖动画面，按 0 回正视线。向下最多 40°，向上最多 35°。转身观察最远可看正后方，视角可达左右各 180°。开启绕颈转头时，大幅回头会近似模拟躯干转动。车外视角拖动可环绕，点「低机位」贴近车辆观察轮胎和车位线。低机位会避开障碍，空间不足时回到高位。点「记点」标记车窗或镜中的参照物。</p>'+
-  '<p>点「测量」或按 M 暂停，选两点量距，或量高度、净距和多段总长。车外拖动画面旋转，双指或右键拖动平移，滚轮或双指缩放。测量记录保留到车辆移动或场景重置。按 Esc 返回。</p><h3>键盘</h3><p>方向键或 WASD 控制方向、油门和刹车。空格刹车，C 回正，R 倒车，F 前进，P 驻车，V 切换视角，T 重置。数字 1 / 2 / 3 依次为半圈、一圈、一圈半，4 为打满，受当前车型限位约束。</p>'+
+  '<p>点「测量」或按 M 暂停，选两点量距，或量高度、净距和多段总长。车外拖动画面旋转，双指或右键拖动平移，滚轮或双指缩放。测量记录保留到车辆移动或场景重置。按 Esc 返回。</p><h3>键盘</h3><p>方向键或 WASD 控制方向、油门和刹车。空格刹车，Q 左转向灯，E 右转向灯，X 双闪，C 回正，R 倒车，F 前进，P 驻车，V 切换视角，T 重置。数字 1 / 2 / 3 依次为半圈、一圈、一圈半，4 为打满，受当前车型限位约束。</p>'+
   '<hr><p>此工具模拟平地低速运动。碰撞按车身、镜壳和轮胎包络估算。平面镜按虚眼投影，凸面镜用球面反射与单层深度图近似遮挡。内饰遮挡与车型均为模拟值，练习点位不能直接套用到真车。</p><h3>仿真依据</h3><p>场景与驾驶位使用 Three.js 透视相机、三维网格和射线拾取。车辆使用低速无侧滑运动学。开发验收用 CommonRoad 单轨模型复算前进、倒车和反打，用 Mitsuba 3 复算平面镜与球面镜反射。对照采用相同的模拟参数，未经过实车标定。</p>'
 }
 function grip(time){
@@ -730,6 +733,8 @@ function beginSegment(point){
   film=null;quiz=null;cfg.exam=false
   trial=newAttempt('分段练习')
   s={...point,pose:{...point.pose},hold:true,v:0}
+  // A saved mark can come from a different browser time origin.
+  if(selectedSignals(s)){s.indicatorBits=selectedSignals(s);s.indicatorEdge=performance.now()+HALF_FLASH_MS}
   delete s.autoStopped;delete s.braking;delete s.gas
   setObstacle(layout,s.prop)
   s.gap=nearest(s.pose,layout,car,null,s.wheel)
@@ -780,6 +785,7 @@ function openMeasure(){
   measure.open({s,car,cfg,layout,scene:sceneTitle(index)})
 }
 function sync(){
+  equipment?.sync()
   fitFov()
   $('#sensorCheck').hidden=measure.active||cfg.expand!==3||!cfg.camera||!!quiz||!!panel||renderer.flat||trial.submitted
   const kerbButton=$('#kerbLook')
@@ -934,6 +940,7 @@ function inputAction(name,on,id,time){
   }else if(sources.delete(id)&&!sources.size)action(name,false)
 }
 function startHighway(){
+  equipment?.close()
   kerbLook=false
   if(highway||renderer.flat||measure.active)return
   if(film)leaveFilm()
@@ -958,6 +965,10 @@ function startHighway(){
   refresh()
 }
 function initEvents(){
+  equipment=bindEquipment({root:document,state:()=>s,
+    available:()=>!!s&&!renderer.flat&&!film&&!isLocked()&&!panel&&!measure?.active&&!localCars.has(car.id),
+    changed:()=>{record();refresh()}})
+
   $('#world').addEventListener('pointerdown',()=>highway?.cancelTurn())
   $('#highwayStart').hidden=renderer.flat
   $('#highwayStart').innerHTML=highwayTitle
@@ -1086,6 +1097,7 @@ function initEvents(){
       e.preventDefault();inputAction('brake',true,k,e.timeStamp);return
     }
     if(film&&k===' '){e.preventDefault();if(!e.repeat&&!paused)$('#playing').click();return}
+    if(equipment.key(e))return
     if(k==='escape'&&head.isOpen()){head.close();return}
     if(!panel&&cfg.view===0&&cfg.expand<0){
       if(k==='u'&&!renderer.flat&&!e.repeat&&e.target.tagName!=='INPUT'){$('#quickHud').click();return}
@@ -1142,10 +1154,18 @@ function tick(now){
     return
   }
   freeLook.tick(dt)
+  // Preserve idle flash timing for actual driving replays, while rendering
+  // only a changed edge. Old saved frames with no signals remain unlit.
+  const flashing=!film&&!document.hidden&&selectedSignals(s)
+  const changed=flashing&&advanceSignals(s,now)
   if(film?.play&&!paused)jump(film.t+dt*rate)
   const gaze=history.at(-1)?.eyes
-  if(!film&&!isLocked()&&!document.hidden&&s.v===0&&!actions.size&&lockTarget==null&&(gaze?.look||gaze?.headPitch||gaze?.inspection)){
+  if(!film&&!isLocked()&&!document.hidden&&s.v===0&&!actions.size&&lockTarget==null&&(flashing||gaze?.look||gaze?.headPitch||gaze?.inspection)){
     lookTime=Math.min(6,lookTime+dt)
+  }
+  if(changed){
+    if(!isLocked()&&!s.v&&!actions.size)record()
+    refresh()
   }
   driveUntil(now)
   if(dirty||warnUntil&&now>=warnUntil){dirty=false;sync()}

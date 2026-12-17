@@ -1,5 +1,9 @@
 # 停车练习室 5.4.3
 
+### 本地训练：手动转向灯与双闪
+
+停车练习时点右上「⇄ 车灯与设备」，或按 Q（左）、E（右）、X（双闪），再按同一键关闭。不必为此停车；双闪覆盖拨杆，关掉双闪后回到拨杆所选方向。灯同步体现在仪表和车外既有的前后灯组。闪烁节拍、发光位置及强度是按现有 5 款内置车外形做的训练模拟，不是灯具测量、每一款实车的流水时序或认证光度。未标定的外部替换 MOD 不显示此控件。高速巡航仍由自动变道决定方向灯。
+
 开发时在本目录运行 `npm ci` 安装锁定依赖，`npm test` 执行测试，`npm run build` 生成离线 HTML，`npm run preview` 生成分包预览。发布校验见 [PACKAGING.md](PACKAGING.md)。
 
 从 `src/main.js` 进入应用。驾驶操作、物理、教学分别在 `controls/`、`physics/`、`training/`，车型与座舱在 `vehicles/`、`cockpit/`，四类场景在 `scenes/`。镜面、视角和渲染分别在 `mirrors/`、`camera/` 和 `rendering/`。界面代码在 `src/ui/`，样式在 `styles/`，原图在 `assets/textures/`，车模和网格生成工具在 `mods/`。浏览器踏板回归脚本 `tests/check-pedals.cjs` 另需 Playwright。

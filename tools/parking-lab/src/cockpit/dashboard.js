@@ -5,6 +5,7 @@ import {worldLight} from '../rendering/world-light.js'
 import {displayCover} from './display-cover.js'
 import {thumbControls} from './steering-detail.js'
 import {wheelImage,wheelSkin} from '../controls/wheel-input.js'
+import {litSignals,LEFT,RIGHT} from '../vehicles/turn-indicators.js'
 import {dmiCluster,dmiStatus,dmiBands,dmiRoadPower} from '../vehicles/sealdmi-display.js'
 
 export function gaugeText(s,cfg){
@@ -607,7 +608,7 @@ export function makeDashboard(car,feeds){
   function gauges(s,cfg){
     const speed=(Math.abs(s.v)*3.6).toFixed(s.highway?0:1)
     const info=gaugeText(s,cfg)
-    const key=s.gear+speed+info+!!s.braking+(s.highway?s.highway.target+'/'+s.blink+'/'+Math.floor(s.highway.time*12):'')
+    const key=s.gear+speed+info+!!s.braking+'/'+litSignals(s)+(s.highway?s.highway.target+'/'+s.blink+'/'+Math.floor(s.highway.time*12):'')
       +(dmi?'/'+dmiRoadPower(s)+'/'+Math.round(s.wheel||0)+'/'+!!s.hold:'')
     if(last===key)return
     last=key
@@ -634,8 +635,7 @@ export function makeDashboard(car,feeds){
     text(speed,436,compact?125:138,compact?105:116,'#f5ffff')
     text('km/h',622,compact?116:126,44,'#cadddf')
     text(info,450,compact?177:205,compact?39:44,info.includes('cm')&&s.gap<.4?'#ffd68a':'#b4d7e6')
-    if(s.highway&&s.blink){
-      const sign=s.highway.ego.signal
+    for(const sign of [-1,1])if(litSignals(s)&(sign<0?LEFT:RIGHT)){
       ctx.save();ctx.translate(450+sign*316,106);ctx.scale(sign,1)
       ctx.fillStyle='#75ffb9'
       ctx.beginPath();ctx.moveTo(-24,-10);ctx.lineTo(-1,-10);ctx.lineTo(-1,-25)

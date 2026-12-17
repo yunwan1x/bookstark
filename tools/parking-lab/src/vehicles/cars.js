@@ -7,6 +7,7 @@ import {wheelLoad} from '../physics/tire-load.js'
 import {tireWidth} from '../physics/footprint.js'
 import {roadWheel,wheelFinish,wheelSpec,sealSidewall} from './alloys.js'
 import {parkedGlass} from '../scenes/garage/parked-glass.js'
+import {turnOpticsGLSL} from './turn-optics.js'
 import {lampSampling} from './vehicle-optics.js'
 
 // One shared, surface-tagged body mesh plus independent steering knuckles.
@@ -269,7 +270,8 @@ ${lampSampling}
 uniform vec4 contactPlane;
 uniform sampler2D plates;
 uniform float id,panorama,mirrorView;
-uniform vec2 signalState;
+uniform vec2 signalState,indicatorState;
+${turnOpticsGLSL}
 varying float kind;
 varying vec3 n,p,eye,local;
 #include <common>
@@ -753,6 +755,11 @@ void main(){
     c=c/(1.+max(vec3(0.),c-.67)*.625);
   }
   #endif
+  float turnSide=pos.x<0.?indicatorState.x:indicatorState.y;
+  if(turnSide>.5){
+    float lens=turnLens(pos,kind,lampFamily);
+    c=mix(c,vec3(2.9,.535,.009),lens*.94);
+  }
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -830,7 +837,7 @@ function material(color,w,h,l,id,suv,spec,kind){
     lampMap,lampFamily:{value:lampTypes.indexOf(kind)+1},occupied:{value:0},
     contactPlane:{value:new T.Vector4(0,1,0,0)},
     dimensions:{value:new T.Vector3(w,h,l)},plates:{value:plateSheet(kind==='sealdmi',id===32)},outdoorEnv:envMode,sunDirW:worldLight.sunDirW,
-    signalState:{value:new T.Vector2()},id:{value:id},mirrorView:{value:0},panorama:{value:+(kind!=='sealdmi'&&(suv||id%3===0))}}
+    signalState:{value:new T.Vector2()},indicatorState:{value:new T.Vector2()},id:{value:id},mirrorView:{value:0},panorama:{value:+(kind!=='sealdmi'&&(suv||id%3===0))}}
   const defines={}
   if(kind==='sealdmi'){
     uniforms.alloy={value:sealSidewall()}
@@ -1211,8 +1218,9 @@ export function makeCar(car={}){
     finish.dispose()
   }else{
   group.userData.contactPlane=finish.uniforms.contactPlane.value
-  group.userData.signal=(reverse,braking)=>{
+  group.userData.signal=(reverse,braking,indicators=0)=>{
     finish.uniforms.signalState.value.set(+!!reverse,+!!braking)
+    finish.uniforms.indicatorState.value.set(+(!!(indicators&1)),+(!!(indicators&2)))
   }
   group.add(new T.Mesh(body,finish))
   if(imported){

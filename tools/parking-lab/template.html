@@ -35,11 +35,21 @@
    <button id="inspectMirror" class="pill" hidden></button>
   </div>
   <nav aria-label="驾驶">
+   <button type="button" id="equipmentToggle" class="pill round" aria-label="车灯与设备" aria-expanded="false" aria-controls="equipmentPanel" title="车灯与设备" hidden>⇄</button>
    <button id="viewToggle" class="pill" aria-expanded="false" aria-controls="viewMenu" title="切换视角 (V)"><i data-icon="eye"></i><span>视角</span><i data-icon="down"></i></button>
    <button id="seatAdjust" class="pill" title="座椅和后视镜" aria-label="座椅和后视镜"><i data-icon="seat"></i><span>座椅</span></button>
    <button id="moreToggle" class="pill round" aria-expanded="false" aria-controls="moreMenu" aria-label="更多工具" title="更多工具"><i data-icon="more"></i></button>
   </nav>
  </header>
+ <section id="equipmentPanel" class="fly" hidden aria-label="车灯与设备">
+  <strong>转向信号</strong>
+  <div class="signalKeys" role="group" aria-label="手动信号灯">
+   <button type="button" data-indicator="1" aria-pressed="false" aria-keyshortcuts="Q">← 左转 <kbd>Q</kbd></button>
+   <button type="button" data-indicator="3" aria-pressed="false" aria-keyshortcuts="X">△ 双闪 <kbd>X</kbd></button>
+   <button type="button" data-indicator="2" aria-pressed="false" aria-keyshortcuts="E">右转 → <kbd>E</kbd></button>
+  </div>
+  <small>再按一次关闭。双闪优先，不改变方向盘。</small>
+ </section>
  <div hidden id="menuShade"></div>
  <section hidden class="fly" id="viewMenu" aria-label="视角">
     <div id="views" class="pill"><button data-view="0">驾驶位</button><button data-view="1">俯视</button><button data-view="2">车外</button><button data-view="3" title="盲区透视 (B)">盲区</button></div>

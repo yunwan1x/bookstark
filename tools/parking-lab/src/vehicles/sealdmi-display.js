@@ -1,6 +1,7 @@
 // Recompose the two round gauges and the warm daylight theme at the
 // physical screens. Display only simulation state. Range, fuel and battery
 // are deliberately absent since this trainer has no powertrain model.
+import {litSignals,LEFT,RIGHT} from './turn-indicators.js'
 function label(c,str,x,y,px,color='#203644',weight=500){
   c.font=weight+' '+px+'px Arial,"Noto Sans CJK SC",sans-serif'
   c.fillStyle=color;c.textAlign='center';c.fillText(str,x,y)
@@ -67,8 +68,7 @@ export function dmiCluster(c,s,speed,info){
   const cruising=s.highway
   const turn=Math.round(s.wheel||0)
   // Live indicator arrows stay on the appropriate side of the centre stack.
-  if(cruising&&s.blink){
-    const sign=s.highway.ego.signal
+  for(const sign of [-1,1])if(litSignals(s)&(sign<0?LEFT:RIGHT)){
     c.save();c.translate(450+sign*221,36);c.scale(sign,1)
     c.fillStyle='#008452'
     c.beginPath();c.moveTo(-23,-8);c.lineTo(-2,-8);c.lineTo(-2,-19);c.lineTo(26,0)

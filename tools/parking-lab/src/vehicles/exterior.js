@@ -1,6 +1,7 @@
 // Camera position is independent of driver vision and all driving physics.
 // Clip the eye-centre segment in the obstacle's coordinate system. A small
 // allowance keeps the camera's near plane out of parked cars and pillars.
+import {litSignals} from './turn-indicators.js'
 import {mirrors} from '../physics/footprint.js'
 import {alleyLines} from '../scenes/garage/alley-lines.js'
 export function freeRay(pose,dx,dz,box,margin=.17){
@@ -182,5 +183,5 @@ export function updateWheels(model,angles,state){
     left.rotation.y=-angles.left
     right.rotation.y=-angles.right
   }
-  signal?.(state.gear==='R',!!state.braking)
+  signal?.(state.gear==='R',!!state.braking,litSignals(state))
 }

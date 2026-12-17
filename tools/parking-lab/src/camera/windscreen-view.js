@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {litSignals,LEFT,RIGHT} from '../vehicles/turn-indicators.js'
 import {windscreenDepth} from '../vehicles/front-shell.js'
 import {worldLight} from '../rendering/world-light.js'
 
@@ -62,8 +63,8 @@ function headUp(glass,car){
     const street=.77+.192*worldLight.illumination.value+.025*moving
     ink.uniforms.brightness.value=s.highway?1:day?street:.39+.44*moving
     const speed=(Math.abs(s.v)*3.6).toFixed(s.highway?0:1)
-    const blink=s.blink?s.highway?.ego?.signal:0
-    const key=s.gear+' '+speed+' '+blink+' '+!!s.highway
+    const signals=litSignals(s)
+    const key=s.gear+' '+speed+' '+signals+' '+!!s.highway
     if(last===key)return
     last=key
     ctx.clearRect(0,0,600,168)
@@ -81,7 +82,7 @@ function headUp(glass,car){
     ctx.fillStyle=s.gear==='R'?'#ffdb83':'#9bfde7'
     ctx.font='600 67px Arial'
     draw(s.gear,left,99)
-    if(blink){
+    for(const blink of [-1,1])if(signals&(blink<0?LEFT:RIGHT)){
       ctx.fillStyle='#60ffb4'
       ctx.save();ctx.translate(blink<0?45:554,87);ctx.scale(blink,1)
       ctx.beginPath()
