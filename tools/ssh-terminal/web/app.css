@@ -430,63 +430,6 @@ button.primary:hover:not(:disabled) {
   flex-shrink: 0;
 }
 
-.host-row-actions {
-  position: absolute;
-  right: 5px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 3px 2px 10px;
-  border-radius: 6px;
-  background: var(--chrome-hover);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s ease;
-}
-
-.host-item.selected .host-row-actions {
-  background: var(--chrome-surface-2);
-  border: 1px solid var(--chrome-accent-border);
-  padding-left: 3px;
-}
-
-.host-item:hover .host-row-actions,
-.host-item:focus-within .host-row-actions,
-.host-item.selected .host-row-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.host-row-act {
-  min-width: 24px;
-  width: 24px;
-  min-height: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 5px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--chrome-muted);
-  font-size: 11px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.host-row-act:hover {
-  background: var(--chrome-surface-3);
-  color: var(--chrome-fg-strong);
-  border-color: var(--chrome-border);
-}
-
-.host-row-act.danger:hover {
-  background: var(--chrome-danger-soft);
-  color: var(--chrome-danger);
-  border-color: var(--chrome-danger);
-}
-
 .sidebar-empty {
   text-align: center;
   padding: 20px 10px;
@@ -2483,21 +2426,6 @@ legend {
 
   .collapsed .rail-add {
     display: none;
-  }
-
-  .host-row-actions {
-    position: static;
-    transform: none;
-    padding: 0 4px 0 0;
-    background: transparent;
-    border: 0;
-    opacity: 0.9;
-    pointer-events: auto;
-  }
-
-  .host-item.selected .host-row-actions {
-    background: transparent;
-    border: 0;
   }
 
   .mobile-toggle {

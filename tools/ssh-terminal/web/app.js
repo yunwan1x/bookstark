@@ -124,8 +124,6 @@
     closed: ["已断开", "Disconnected"],
     saved: ["连接已保存", "Connection saved"],
     deleted: ["连接已删除", "Connection deleted"],
-    editHost: ["编辑", "Edit"],
-    deleteHostShort: ["删除", "Delete"],
     noHosts: ["暂无连接，点击 ＋ 新建", "No connections. Select + to add one."],
     noMatches: ["未找到连接", "No matching connections"],
     cancel: ["取消", "Cancel"],
@@ -664,13 +662,13 @@
     } catch (_) { showError(t("secretFailed")); }
     finally {secretSaving = false;setSecretBusy(false);}
   };
-  async function deleteHostById(id, fromEditor = false) {
+  async function deleteHostById(id) {
     if (!id || secretLoading || secretSaving) return;
     const version = editorVersion;
     const target = hosts.find((h) => h.id === id);
     if (!target) return;
     if (!(await BSDialog.confirm2(t("confirmDelete")))) return;
-    if (fromEditor && version !== editorVersion) return;
+    if (version !== editorVersion) return;
     secretSaving = true;
     setSecretBusy(true);
     try {
@@ -694,7 +692,7 @@
       setSecretBusy(false);
     }
   }
-  $("deleteHost").onclick = () => deleteHostById($("hostID").value, true);
+  $("deleteHost").onclick = () => deleteHostById($("hostID").value);
   $("rememberCredentials").onchange = async () => {
     const cfg = hosts.find(h => h.id === $("hostID").value);
     if ($("rememberCredentials").checked || !cfg?.remember) return;
@@ -739,33 +737,7 @@
         "</strong><small>" + sub + "</small></span>";
       b.onclick = () => openEditor(cfg);
 
-      const acts = document.createElement("div");
-      acts.className = "host-row-actions";
-
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "host-row-act";
-      editBtn.title = t("editHost");
-      editBtn.setAttribute("aria-label", t("editConnection"));
-      editBtn.innerHTML = '<i class="fa-solid fa-pen" aria-hidden="true"></i>';
-      editBtn.onclick = (ev) => {
-        ev.stopPropagation();
-        openEditor(cfg);
-      };
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "host-row-act danger";
-      delBtn.title = t("delete");
-      delBtn.setAttribute("aria-label", t("delete"));
-      delBtn.innerHTML = '<i class="fa-solid fa-trash-can" aria-hidden="true"></i>';
-      delBtn.onclick = (ev) => {
-        ev.stopPropagation();
-        deleteHostById(cfg.id, false);
-      };
-
-      acts.append(editBtn, delBtn);
-      wrap.append(b, acts);
+      wrap.append(b);
       $("hostList").appendChild(wrap);
     }
     if (!items.length) {

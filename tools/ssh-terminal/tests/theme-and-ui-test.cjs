@@ -242,18 +242,23 @@ function startStaticServer(rootDir) {
     assert.equal(await page.locator("#host").inputValue(), "test.example.invalid");
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 2. Test selecting host -> form Edit mode + Delete button, plus sidebar quick-delete
+    // 2. Test selecting host -> form Edit mode + Delete button, with no sidebar actions
     await page.locator('#hostList .host-item[data-host-id="host-prod-hk"] .host-row').click();
     assert.equal(await page.locator("#deleteHost").isVisible(), true, "#deleteHost must be visible when editing a saved host");
     await page.screenshot({ path: path.join(SHOT_DIR, "e2e_05_clean_ssh_form.png") });
 
-    // Quick-delete second host via sidebar trash button
-    await page.locator('#hostList .host-item[data-host-id="host-nas-lan"]').hover();
-    await page.locator('#hostList .host-item[data-host-id="host-nas-lan"] .host-row-act.danger').click();
+    // Each row opens the editor without overlaying controls on the host address.
+    const nas = page.locator('#hostList .host-item[data-host-id="host-nas-lan"]');
+    await nas.hover();
+    assert.equal(await nas.locator("button").count(), 1);
+    await nas.locator(".host-row").click();
+    assert.equal(await page.locator("#hostID").inputValue(), "host-nas-lan");
+    assert.equal(await nas.locator("button").count(), 1);
+    await page.locator("#deleteHost").click();
     await page.locator("#bs-dialog-overlay.active").waitFor();
     await page.locator("#bs-dialog-overlay button").last().click();
     await page.waitForTimeout(120);
-    assert.equal(await page.locator("#hostList .host-item").count(), 1, "Quick-delete removes host cleanly");
+    assert.equal(await page.locator("#hostList .host-item").count(), 1, "Editor deletion removes host cleanly");
     const savedAfterDel = await page.evaluate(() => JSON.parse(localStorage.getItem("ssh.hosts") || "[]"));
     assert.equal(savedAfterDel.length, 1);
     assert.equal(savedAfterDel[0].id, "host-prod-hk");
@@ -267,7 +272,7 @@ function startStaticServer(rootDir) {
     await page.locator("#saveHost").click();
     await page.waitForTimeout(100);
     assert.equal(await page.locator("#hostList .host-item").count(), 2);
-    console.log("CHECK 2 PASS: Sidebar quick-delete & form #deleteHost verified");
+    console.log("CHECK 2 PASS: Single-button host rows & form #deleteHost verified");
 
     // Connect to host-prod-hk
     await page.locator('#hostList .host-item[data-host-id="host-prod-hk"] .host-row').click();

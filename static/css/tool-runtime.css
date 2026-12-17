@@ -61,6 +61,15 @@ html:has(.tool-runtime-body){height:100%;overflow:hidden}
     --pb-border: #615d53;
     --pb-accent: #ffbf55;
 }
+#toolPullbar { font-size: 12px; }
+#toolPullbar .bs-pullbar-actions { padding-block: 3px; }
+#toolPullbar :is(.bs-pullbar-actions > button,.bs-action-dd-btn,.tool-runtime-back) {
+    height: 28px;
+    min-width: 30px;
+    gap: var(--spacing-xs);
+}
+#toolPullbar :is(.bs-pullbar-actions > button,.bs-action-dd-btn,.tool-runtime-back) > i { font-size: 13px; }
+#toolPullbar .bs-pullbar-divider { height: 16px; }
 #toolPullbar .tool-runtime-more { z-index: 1; }
 #toolPullbar .tool-runtime-more .bs-action-dd-menu { color: var(--color-text); }
 #toolPullbar .bs-action-dd-btn { padding: 0; }
@@ -89,7 +98,7 @@ html:has(.tool-runtime-body){height:100%;overflow:hidden}
 }
 #toolPullbar[data-voxel] .bs-pullbar-actions {
     gap: var(--spacing-sm);
-    padding: var(--spacing-sm) var(--spacing-xl) var(--radius-xl);
+    padding: 4px var(--spacing-xl) 7px;
     background: var(--pb-rail);
     border-width: 0 2px 2px;
     box-shadow: 0 0 0 2px var(--pb-walnut),0 4px 1px var(--pb-wood),inset 0 -3px var(--pb-walnut);
@@ -125,10 +134,10 @@ html:has(.tool-runtime-body){height:100%;overflow:hidden}
     background: transparent;
     border: none;
     width: 84px;
-    height: 21px;
+    height: 18px;
     box-shadow: none;
     color: var(--pb-cream);
-    font-size: 14px;
+    font-size: 12px;
     filter: drop-shadow(0 2px 2px var(--pb-walnut));
 }
 #toolPullbar[data-voxel] .bs-pullbar-tab::before, #toolPullbar[data-voxel] .bs-pullbar-tab::after {
@@ -168,14 +177,18 @@ html:has(.tool-runtime-body){height:100%;overflow:hidden}
     .tool-runtime-more-refresh { display: flex; }
     #toolPullbar[data-voxel] .bs-pullbar-actions { padding-inline: var(--spacing-sm); gap: var(--spacing-xs); }
     #toolPullbar[data-voxel] .bs-pullbar-actions::before, #toolPullbar[data-voxel] .bs-pullbar-actions::after { display: none; }
-    #toolPullbar[data-voxel] .bs-pullbar-tab, #toolPullbar[data-voxel][data-room] .bs-pullbar-tab { width: 62px; height: 18px; }
+    #toolPullbar[data-voxel] .bs-pullbar-tab, #toolPullbar[data-voxel][data-room] .bs-pullbar-tab { width: 62px; }
     #toolPullbar[data-voxel] .bs-pullbar-tab i::after { left: calc(50% - 18px); box-shadow: 4px 0,30px 0,34px 0; }
 }
 @media (max-width:359px) {
     #toolPullbar .tool-runtime-back span { display: none; }
 }
 @media (pointer:coarse) {
-    #toolPullbar[data-voxel] .bs-pullbar-tab { height: 32px; padding-bottom: 12px; }
+    #toolPullbar :is(.bs-pullbar-actions > button,.bs-action-dd-btn,.tool-runtime-back) {
+        height: 34px;
+        min-width: 36px;
+    }
+    #toolPullbar[data-voxel] .bs-pullbar-tab { height: 30px; padding-bottom: 12px; }
     #toolPullbar[data-voxel] .bs-pullbar-tab::before { bottom: 12px; }
     #toolPullbar[data-voxel] .bs-pullbar-tab::after { bottom: 15px; }
 }

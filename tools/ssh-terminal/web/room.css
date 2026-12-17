@@ -70,7 +70,6 @@
   background: #6f8582;
 }
 :root[data-voxel] .host-item.is-live .host-row::after { background: #6cff9c; box-shadow: 0 0 10px #22f991; }
-:root[data-voxel] .host-row-actions { background: var(--chrome-surface-2); }
 :root[data-voxel] .app:not(.zen-mode) .mode-btn { box-shadow: inset 0 1px #fff3,0 2px #0005; }
 :root[data-voxel] .app:not(.zen-mode) .mode-btn.active { box-shadow: inset 0 1px 3px #0004; }
 :root[data-voxel] .editor { padding: 16px; }
@@ -162,7 +161,6 @@
   :root[data-voxel] .rack-overview .sidebar-body { padding: 12px 10px; }
   :root[data-voxel] .rack-overview .host-row { padding: clamp(6px,.65vw,14px); }
   :root[data-voxel] .rack-overview .host-text strong { font-size: clamp(14px,1.1vw,19px); }
-  :root[data-voxel] .rack-overview .host-row-actions { right: 18px; }
   :root[data-voxel] .app.rack-overview main {
     top: calc(50% - var(--desk) * .178);
     left: calc(50% - var(--desk) * .082);
@@ -188,9 +186,6 @@
   :root[data-voxel] #connectionForm { padding: 13px; }
   :root[data-voxel] .form-heading-top { float: none; margin-left: 0; }
   :root[data-voxel] .form-actions button { padding-inline: 7px; }
-  :root[data-voxel] .host-row-actions { background: transparent; }
-  :root[data-voxel] .host-row-actions .host-row-act { color: #fff6df; }
-  :root[data-voxel] .host-row-actions .danger { color: #ffad90; }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-voxel] .app:not(.rack-overview,.in-terminal) .editor { animation: desk-in .2s ease-out; }
