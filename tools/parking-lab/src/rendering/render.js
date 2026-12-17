@@ -1,3 +1,6 @@
+import {supportsWipers} from '../controls/wipers.js'
+import {makeDmiWiperRig} from '../vehicles/active-wipers.js'
+import {localCars} from '../vehicles/mod-mesh.js'
 import {streetCamera,updateWheels} from '../vehicles/exterior.js'
 import {glassView} from '../camera/windscreen-view.js'
 import {rearOpening} from '../cockpit/rear-opening.js'
@@ -178,7 +181,7 @@ export function makeRenderer(canvas,cabin,textures){
  const updateField=makeField(scene)
  const physicsXray=makePhysicsXray(scene)
  const optic=new T.PerspectiveCamera(),convex=makeConvex(renderer,mirrorSamples),rearFeed=makeRearFeed(renderer)
- let cabinView,mirrors,dashboard,lap,sight,propObject,currentProp,worldBounds,laminate
+ let wipers,cabinView,mirrors,dashboard,lap,sight,propObject,currentProp,worldBounds,laminate
  let garage,roof,target,player,traffic,glassCar,windowMask,garageKey,capture
  function disposeObject(obj){
    if(!obj)return
@@ -198,7 +201,10 @@ export function makeRenderer(canvas,cabin,textures){
    lens.far=layout.highway?1700:80
    laminate?.dispose()
    disposeObject(cabinView)
-   cabinView=makeCabin(car,textures,!!layout.highway)
+   wipers=supportsWipers(car,localCars.has(car.id))?makeDmiWiperRig(car):null
+   const bodySpec=wipers?{...car,separateFrontWipers:true}:car
+   cabinView=makeCabin(bodySpec,textures,!!layout.highway)
+   wipers?.attach(cabinView.getObjectByName('Bonnet'))
    mirrors=makeMirrors(car,ui.feeds,true)
    dashboard=makeDashboard(car,ui.feeds)
    lap=makeDriverLap(car)
@@ -249,10 +255,12 @@ export function makeRenderer(canvas,cabin,textures){
      enableCarShadows(obj)
      place(obj,p);traffic.add(obj)
    }
-   player=makeCar({...car,color:car.color||0xf4f7fa})
+   player=makeCar({...bodySpec,color:car.color||0xf4f7fa})
+   wipers?.attach(player.children[0])
    dashboard.captureCar(renderer,player)
    enableCarShadows(player);traffic.add(player)
-   glassCar=makeCar({...car,color:car.color||0xf4f7fa,noHousing:true});enableCarShadows(glassCar);traffic.add(glassCar)
+   glassCar=makeCar({...bodySpec,color:car.color||0xf4f7fa,noHousing:true})
+   wipers?.attach(glassCar.children[0]);enableCarShadows(glassCar);traffic.add(glassCar)
    if(highway){
      highway.probe=reflectionCamera(car,floatRT)
      highway.reflect=vehicleReflections(cabinView,player,glassCar,garage,car,highway.map,highway.rotation,highway.probe,highway.skyDrift)
@@ -310,6 +318,7 @@ export function makeRenderer(canvas,cabin,textures){
    if(!W||!H)return
    if(W!==canvas.width||H!==canvas.height)renderer.setSize(W,H,false)
    if(config.showroom){
+     wipers?.pose(0)
      showroom??=showroomStage(renderer,car,textures.courtfloor,textures.courtlight,cabinView)
      showroom.draw(config.orbit,W,H,!config.studio,config.closeCar)
      return
@@ -320,6 +329,7 @@ export function makeRenderer(canvas,cabin,textures){
      currentProp=s.prop;propObject=null
      if(currentProp){propObject=makeProp(currentProp);propObject.userData.sensorLabel=currentProp.name||'练习障碍物';scene.add(propObject)}
    }
+   wipers?.pose(s.wiperStroke)
    cabinView.visible=false
    place(cabinView,p)
    // Do not sample a render target while it is attached to the framebuffer.

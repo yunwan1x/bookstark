@@ -69,7 +69,7 @@ function shell(optics){
   return {tri,quad,strip,box,build,shade,positions,surfaces,mounts}
 }
 
-export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing},r){
+export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,separateFrontWipers=false},r){
   const mesh=shell(id==='sealdmi'), {tri,quad,strip,box}=mesh
   const front=l/2-rear-wb, back=l/2-rear, ax=w/2
   let rightBody
@@ -238,7 +238,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing},r)
       return x<ridge?T.MathUtils.lerp(centre,bend,x/ridge):
         T.MathUtils.lerp(bend,low,(x-ridge)/(rim-ridge))
     }
-    if(dmi)dmiGlass({strip,quad,shoulder,s,w,h,l,deckY})
+    if(dmi)dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers})
     else{
       const overhead = l6 ? [
         [-.215,0,1],[-.204,.045,.99],[-.078,.89,.874],[-.056,.981,.853],

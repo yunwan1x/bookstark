@@ -51,6 +51,8 @@ export function windscreenDepth(car,x,y){
   const centre=edge?.centre??nominalDepth(car,y)-.92*bow(car,y)
   return z-Math.max(.018,z-centre)*(1-u*u)*(1+.467*u*u)
 }
+// Used by the laminated pane and its contact sampler.
+export const windscreenGrid={nx:56,ny:12}
 export function windscreenPoint(car,u,t){
   const y=car.h*(.61+.336*t)
   const x=u*sideWidth(car,y)

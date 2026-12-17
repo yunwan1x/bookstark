@@ -5,14 +5,14 @@ import {nearestStructure} from './highway-route.js'
 import {signs,signPixels,signFaces} from './highway-scenery-materials.js'
 import {worldLight} from '../../rendering/world-light.js'
 import {paintProbe} from './highway-radiance.js'
-import {windscreenPoint,pillarProfile,sideWidth} from '../../vehicles/front-shell.js'
+import {windscreenPoint,windscreenGrid,pillarProfile,sideWidth} from '../../vehicles/front-shell.js'
 
 // Match the raked windscreen and the taper of the two A-pillars in cabin3d.
 // Compute the driver's reflection on the instrument-panel plane in car space.
 // The slight tint is intentionally weak so that distant lane paint stays legible.
 export function windscreen(car,shade){
   const {w,h,l}=car
-  const verts=[],uv=[],index=[],nx=56,ny=12
+  const verts=[],uv=[],index=[],{nx,ny}=windscreenGrid
   for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
     const a=(nx+1)*j+i
     verts.push(...windscreenPoint(car,2*i/nx-1,j/ny))

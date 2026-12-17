@@ -1,3 +1,4 @@
+import {dmiWiperStrips} from './dmi-wiper-profile.js'
 // 2023 Chinese Seal DM-i. These are measured proportions of the visible
 // features in side/front/rear photographs, not factory surface data.
 // Use the same end-panel deformation for sheet metal, trim and lighting.
@@ -54,6 +55,8 @@ function edge(u){
   const bow=-.024+.033*smooth(u,-.217,.09)+.006*smooth(u,.205,.347)
   return {crown,low,high,width,outer,bow}
 }
+// Shared with the active wiper contact patch; not a flat proxy windscreen.
+export {edge as dmiGlassSection}
 // Last strip of metal ahead of the exposed ceramic band, measured
 // at the same lateral station in the driver model and outside skin.
 export const dmiCowlStart=-.228
@@ -81,7 +84,7 @@ export const dmiRailSamples=[.61,.66,.70,.74,.78,.82,.86,.9,.946].map(y=>{
   return [y,width*.5,post,b+edge(b).bow]
 })
 
-export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY}){
+export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=false}){
   const glass=2,ax=w*.5
   const sections=[-.239,dmiCowlStart,-.224,-.221,-.218,-.213,-.208,-.204,-.195,-.188,-.025,-.019,-.013,-.003,
     .014,.018,.029,.033,.119,.123,.127,.135,.198,.204,.208,.218,.224,.233,
@@ -162,37 +165,12 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY}){
   strip(PAINT,lip,blend)
   // Low-profile wipers rest on the curved lower glass and stay below
   // the sight line. Both arms and blades share the windshield bow.
-  const wipe=(u,t,d)=>{
+  if(!separateFrontWipers)dmiWiperStrips(s,strip,(u,t,d)=>{
     const p=cross(u).edgeAt(t)
     p[1]+=d
     p[2]-=d*.7
     return p
-  }
-  const blade=(t,off,d)=>{
-    const start=s<0?.09:.139
-    const cap=.37+.63*smooth(Math.min(t,1-t),0,.016)
-    const path=-.2231+(s<0?.00058:0)+.0031*(1-t)**2+.00072*t**2
-    return wipe(path+off*cap,start+t*(s<0?.789:.691),d*cap)
-  }
-  // Taper the rubber and give the spring strip, hinged connector and
-  // returning arm different silhouettes against the painted lid.
-  const ribs=[[-.00069,.001],[-.00043,.004],[-.00012,.006],[.00004,.0064],[.00061,.002],[.0003,.0004]]
-  const samples=[0,.006,.016,.05,.104,.18,.26,.32,.38,.46,.55,.63,.71,.79,.86,.932,.978,.992,1]
-  const line=([width,d])=>samples.map(t=>blade(t,width,d+.0017*Math.sin(Math.PI*t)))
-  for(let j=1;j<ribs.length;j++)strip([0,DARK,BLACK,RUBBER,DARK,BLACK][j],line(ribs[j-1]),line(ribs[j]))
-  const boss=(off,d)=>[.431,.445,.46,.51,.525,.537].map((t,j)=>{
-    const size=[.48,.86,1,1,.89,.54][j]
-    return blade(t,off*size,.006+d*size)
   })
-  strip(BLACK,boss(-.00099,.001),boss(-.00083,.006))
-  strip(DARK,boss(-.00083,.006),boss(.00044,.006))
-  strip(RUBBER,boss(.00044,.006),boss(.00052,.002))
-  const arm=(off,d)=>Array.from({length:16},(_,i)=>{
-    const t=i/15
-    return blade(.486+.488*t,-.0005-.0058*t**1.4+off,.0105+.004*Math.sin(Math.PI*t)+d)
-  })
-  strip(DARK,arm(-.00045,.001),arm(.00051,.001))
-  strip(BLACK,arm(.00051,.001),arm(.00048,-.003))
   // Raked B-pillar and the fixed quarter-light divider. Evaluate the
   // window again at every corner of the posts to follow its compound bow.
   for(const [u,v,half] of [[.021,.044,.063],[.252,.197,.025]]){

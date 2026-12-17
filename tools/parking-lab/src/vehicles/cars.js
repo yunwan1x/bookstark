@@ -1190,7 +1190,7 @@ export function suspendBody(group,pose){
 export function exteriorBody(car){
   const {id:kind,w=1.82,l=4.66,wb=2.74,rear=.94,h=1.48,suv=false,noHousing=false,track=w-(suv?.27:.25),rearTrack=track}=car
   const r=car.tireRadius||(suv?.355:.32),rearWidth=tireWidth(car,true)
-  const key=[kind,w,l,wb,rear,h,suv,track,rearTrack,noHousing,r,rearWidth].join('/')
+  const key=[kind,w,l,wb,rear,h,suv,track,rearTrack,noHousing,!!car.separateFrontWipers,r,rearWidth].join('/')
   if(!cars.has(key)){
     const mod=kind&&unpack(car)
     const body=mod||(kind?cnBody(car,r):build({w,l,wb,rear,h,suv,track,rearTrack,noHousing},r,rearWidth))
