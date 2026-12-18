@@ -2,12 +2,10 @@ import { $ } from './dom.js';
 
 export function editControls(view, createButton) {
   return `<div class="edit-controls">
-    <span class="edit-indicator" role="status">编辑中</span>
-    <button type="button" class="mode-switch" data-edit-mode="${view}" aria-pressed="false">
-      <span class="mode-start"><i class="fa-solid fa-pen"></i> 编辑</span>
-      <span class="mode-end"><i class="fa-solid fa-check"></i> 完成</span>
-    </button>
     ${createButton}
+    <button type="button" class="mode-switch" role="switch" data-edit-mode="${view}" aria-checked="false">
+      编辑<span class="mode-track" aria-hidden="true"></span>
+    </button>
   </div>`;
 }
 
@@ -15,7 +13,7 @@ export function setEditing(view) {
   const root = $('appRoot');
   root.dataset.editing = view;
   for (const button of root.querySelectorAll('[data-edit-mode]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.editMode === view));
+    button.setAttribute('aria-checked', String(button.dataset.editMode === view));
   }
   syncTargets($('urlGrid'), 'nav');
   syncTargets($('memoGrid'), 'notes');

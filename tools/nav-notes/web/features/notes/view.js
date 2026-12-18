@@ -1,8 +1,9 @@
+import { binding } from './binding.js';
 import { editControls } from '../../ui/edit-mode.js';
 
 export const notebook = `
 <section class="notes-layout" id="notesSection" hidden aria-label="标签随手记">
-  <div class="rings" aria-hidden="true">${'<i></i>'.repeat(11)}</div>
+  ${binding}
   <!-- Left Tag Rail -->
   <aside class="tag-rail" id="tagRail" aria-label="标签筛选"></aside>
 

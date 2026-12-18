@@ -79,7 +79,7 @@ export function bindLayout() {
   for (const button of document.querySelectorAll('[data-edit-mode]')) {
     button.onclick = () => {
       closeEnvPopover();
-      setEditing(button.getAttribute('aria-pressed') === 'true' ? '' : button.dataset.editMode);
+      setEditing(button.getAttribute('aria-checked') === 'true' ? '' : button.dataset.editMode);
     };
   }
   $('viewSeg').onclick = (e) => {

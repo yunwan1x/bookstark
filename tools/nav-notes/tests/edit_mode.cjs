@@ -22,16 +22,25 @@ module.exports = async function editMode({ browser, url, errors }) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForSelector(dialog + '[open]');
   }
+  async function toggle(view, on) {
+    const control = page.getByRole('switch', { name: '编辑' });
+    const add = page.locator(view === 'nav' ? '#addLinkBtn' : '#write');
+    const bounds = await control.boundingBox();
+    await control.tap();
+    assert.equal(await control.isChecked(), on);
+    assert.equal(await add.isVisible(), !on);
+    assert.deepEqual(await control.boundingBox(), bounds);
+  }
   await page.goto(url);
   await page.waitForSelector('.url-tile');
   assert.equal(await page.locator('.u-edit-btn,.memo-more,.memo-ops').count(), 0);
   const tile = page.locator('.url-tile').first();
   await hold(tile, '#linkDialog');
   await page.tap('#linkDialog .icon-close');
-  await page.tap('[data-edit-mode=nav]');
+  await toggle('nav', true);
   await tile.tap();
   await page.tap('#linkDialog .icon-close');
-  await page.tap('[data-edit-mode=nav]');
+  await toggle('nav', false);
   assert.equal(await tile.getAttribute('role'), null);
   await page.tap('[data-view-tab=notes]');
   const note = page.locator('.memo-card').first();
@@ -40,7 +49,7 @@ module.exports = async function editMode({ browser, url, errors }) {
   await page.fill('#editNoteText', '不要保存');
   await page.tap('#archiveNote');
   await page.tap('#editNoteForm .modal-foot [data-close-dialog]');
-  await page.tap('[data-edit-mode=notes]');
+  await toggle('notes', true);
   await note.tap();
   assert.equal(await page.inputValue('#editNoteText'), original);
   assert.equal(await page.getAttribute('#archiveNote', 'aria-pressed'), 'false');
@@ -65,7 +74,7 @@ module.exports = async function editMode({ browser, url, errors }) {
   await page.reload();
   await page.waitForSelector('#notesSection');
   assert.equal(await page.locator('.memo-card').count(), 1);
-  assert.equal(await page.getAttribute('[data-edit-mode=notes]', 'aria-pressed'), 'false');
+  assert.equal(await page.getAttribute('[data-edit-mode=notes]', 'aria-checked'), 'false');
   await page.close();
   console.log('PASS: touch hold, edit mode, cancel, archive, restore, pin and confirmed delete');
 };

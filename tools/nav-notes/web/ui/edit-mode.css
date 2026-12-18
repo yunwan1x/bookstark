@@ -7,53 +7,65 @@
   font-size: clamp(15px, 1.4vw, 24px);
   white-space: nowrap;
 }
-.edit-controls .mode-switch,
-.paper-head .edit-controls #write,
-.edit-indicator {
+.edit-controls .mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 44px;
+  padding: 0;
   font: inherit;
   font-weight: 700;
-  line-height: 1.35;
-  padding: 0.65em 1em;
-  min-height: 42px;
-  border-radius: 0.7em;
-  background: var(--control-face);
-  box-shadow: var(--control-depth);
+  color: var(--text);
+  background: none;
+  box-shadow: none;
+  translate: none;
 }
-.mode-switch i {
-  font-size: 0.85em;
+.mode-track {
+  display: flex;
+  width: 3em;
+  height: 1.7em;
+  padding: 0.14em;
+  border-radius: 2em;
+  background: #cdb89f;
 }
-.mode-end,
-.edit-indicator,
-.mode-switch[aria-pressed='true'] .mode-start,
-.mode-switch[aria-pressed='true'] + button,
+[data-theme='dark'] .mode-track {
+  background: #76695e;
+}
+.mode-track::before {
+  content: '';
+  width: 1.42em;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #fffefa, #f5e8d9);
+  box-shadow: 0 1px 2px #4f2a1440, 0 0.15em 0.28em #48240947;
+}
+.mode-switch[aria-checked='true'] .mode-track {
+  background: #f57b05;
+}
+.mode-switch[aria-checked='true'] .mode-track::before {
+  transform: translateX(1.3em);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mode-track { transition: background-color 160ms ease; }
+  .mode-track::before { transition: transform 180ms ease; }
+}
+/* Reserve the add button's space so the clock, slider and switch stay put. */
+[data-editing='nav'] #addLinkBtn,
+[data-editing='notes'] #write {
+  visibility: hidden;
+}
 [data-editing='nav'] .add-key,
 [data-editing='notes'] #noteComposer,
 .app:not([data-editing='nav']) .board-card:not(:has(.url-tile)) .mode-switch,
 .app:not([data-editing='notes']) .notes-layout:not(:has(.memo-card)) .mode-switch {
   display: none;
 }
-.mode-switch[aria-pressed='true'] .mode-end {
-  display: inline;
-}
-.edit-controls:has([aria-pressed='true']) .edit-indicator {
-  display: flex;
-  align-items: center;
-  gap: 0.55em;
-  box-shadow: var(--groove);
-  background: var(--surface-2);
-}
-.edit-indicator:before {
-  content: '';
-  width: 0.68em;
-  height: 0.68em;
-  background: radial-gradient(circle at 32% 26%, white, #ffd324 36%, #ff9100 75%);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0.55em #ff9d00,
-    inset 0 0 2px #b76a00;
-}
-.paper-head .edit-controls #write,
-.edit-controls .mode-switch[aria-pressed='true'] {
+.paper-head .edit-controls #write {
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.35;
+  padding: 0.65em 1em;
+  min-height: 42px;
+  border-radius: 0.7em;
   color: white;
   background: var(--orange);
   box-shadow: var(--hot-edge);
@@ -109,9 +121,6 @@
     font-size: 14px;
     gap: 8px;
   }
-  .board-right .edit-controls :is(.mode-switch, .edit-indicator) {
-    padding-inline: 0.75em;
-  }
 }
 @container board (max-width: 310px) {
   .board-right #addLinkBtn span {
@@ -120,9 +129,6 @@
   .board-right .edit-controls {
     font-size: 13px;
     gap: 6px;
-  }
-  .board-right .edit-controls :is(.mode-switch, .edit-indicator) {
-    padding-inline: 0.55em;
   }
   .board-right #addLinkBtn {
     min-width: 42px;
@@ -133,7 +139,7 @@
     font-size: 14px;
     gap: 8px;
   }
-  .paper-head .edit-controls :is(.mode-switch, #write, .edit-indicator) {
+  .paper-head .edit-controls #write {
     padding-inline: 0.75em;
   }
 }

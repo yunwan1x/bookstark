@@ -13,10 +13,6 @@ export function mount() {
     header + settings + '</header><div class="workspace">' + board + notebook + '</div>';
   document.querySelector('#overlays').innerHTML =
     linkForm + environmentForm + noteDialog + deleteDialog + '<div class="env-popover" id="envPopover" hidden role="menu"></div>';
-  const compact = matchMedia('(max-width:850px)');
-  const resize = () => document.querySelector('#appRoot').classList.toggle('compact', compact.matches);
-  compact.addEventListener('change', resize);
-  resize();
   // The sticky header changes height across breakpoints. Keep focused controls below it.
   new ResizeObserver(([entry]) => {
     document.documentElement.style.setProperty('--topbar-height', entry.target.offsetHeight + 'px');
