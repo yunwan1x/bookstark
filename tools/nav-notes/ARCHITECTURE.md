@@ -1,4 +1,4 @@
-# 极简导航 & 随记 · 阳光书桌 v2.0.0
+# 极简导航 & 随记 · 阳光书桌 v2.0.2
 
 原型位于项目根目录的 `artifacts/nav-notes-styles/03-desk.png` 和 `artifacts/nav-notes-sunlit/`。实测截图位于 `artifacts/nav-notes/desk-*.png`。
 
@@ -9,7 +9,7 @@
 | 目录 | 责任 |
 | --- | --- |
 | app | mount 组装静态模板，shell 处理快捷键，layout 管理视图，store 管理业务数据、偏好和临时状态，defaults 提供新安装示例 |
-| features/navigation | board 渲染按键与分组，links 解析地址，quick-menu 处理临时直开，form 与 link-editor 管理编辑表单和图标 |
+| features/navigation | board 渲染网址键帽，groups 管理分组选择、横向滚动与分组菜单，links 解析地址，quick-menu 处理临时直开，form 与 link-editor 管理编辑表单和图标 |
 | features/environments | switch 处理拨杆与选择，manager 处理新增、修改、排序和删除 |
 | features/notes | tags 统计标签，commands 识别命令、路径与清单，notebook 展示和编辑笔记，composer 处理便签输入 |
 | features/search | palette 管理全局搜索、环境入口与复制操作 |

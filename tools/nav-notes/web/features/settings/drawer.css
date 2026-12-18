@@ -1,9 +1,10 @@
 #settingsMenu {
   position: absolute;
   right: 0;
-  top: calc(100% + 20px);
+  --menu-gap: 20px;
+  top: calc(100% + var(--menu-gap));
   width: min(100%, max(455px, 47.8%));
-  max-height: calc(100dvh - clamp(135px, 10vw, 185px));
+  max-height: calc(100dvh - var(--desk-top) - var(--topbar-height, 0px) - var(--menu-gap) - 24px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -230,7 +231,6 @@
   #settingsMenu {
     padding: 1em;
     font-size: clamp(13px, 3.6vw, 17px);
-    max-height: calc(100dvh - 175px);
   }
 }
 #settingsMenu #settingsTabs {
@@ -311,10 +311,9 @@
 }
 @media (min-width: 960px) {
   #settingsMenu {
-    top: calc(100% + 1.45vw);
+    --menu-gap: 1.45vw;
     right: -1.7%;
     width: 47%;
-    max-height: calc(100dvh - clamp(130px, 9.5vw, 195px));
   }
   #settingsMenu .menu-sec-title {
     margin-top: 0.37em;

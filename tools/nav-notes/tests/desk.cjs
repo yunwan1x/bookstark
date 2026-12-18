@@ -202,7 +202,19 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.click('[data-view-tab=all]');
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(shots, 'desk-mobile.png'), fullPage: true });
-  await page.setViewportSize({ width: 1440, height: 600 });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 600 });
+    await page.evaluate(() => scrollTo(0, 0));
+    const bar = page.locator('.topbar');
+    const start = await bar.boundingBox();
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    assert(await page.evaluate(() => scrollY > 0));
+    assert.deepEqual(await bar.boundingBox(), start);
+    await page.click('#settingsMenuBtn');
+    assert(await page.locator('#settingsMenu').isVisible());
+    await page.keyboard.press('Escape');
+  }
+  await page.evaluate(() => scrollTo(0, 0));
   await page.click('#settingsMenuBtn');
   await page.click('#settingsTabs button:first-child');
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
@@ -245,6 +257,48 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await checkFrame();
   await page.click('#deleteLinkBtn');
   assert(await page.locator('.board-left').isHidden());
+  await page.evaluate(async () => {
+    const { data } = await import('./app/store.js');
+    data.links = Array.from({ length: 20 }, (_, i) => ({
+      id: 'demo' + i, title: '网址' + i, group: '测试分组' + i,
+      defaultUrl: 'https://github.com', envUrls: {},
+    }));
+    (await import('./app/layout.js')).renderAll();
+  });
+  const tabs = page.locator('#groupTabs');
+  await tabs.hover();
+  await page.mouse.wheel(0, 240);
+  await page.waitForFunction(() => document.querySelector('#groupTabs').scrollLeft >= 200);
+  const strip = await tabs.boundingBox();
+  await page.mouse.move(strip.x + 400, strip.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(strip.x + 180, strip.y + 18, { steps: 8 });
+  await page.mouse.up();
+  assert(await tabs.evaluate((el) => el.scrollLeft > 400));
+  assert.equal(await page.locator('.url-tile').count(), 20);
+  await page.click('#groupPrev');
+  await page.waitForFunction(() => document.querySelector('#groupTabs').scrollLeft < 20);
+  await page.click('#groupNext');
+  await page.waitForFunction(() => document.querySelector('#groupTabs').scrollLeft > 40);
+  for (const [width, columns] of [[390, 3], [360, 3], [320, 2]]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.click('#groupMore');
+    const menu = await page.locator('#groupPicker').boundingBox();
+    assert(menu.x >= 0 && menu.x + menu.width <= width);
+    assert.equal(await page.locator('#groupChoices button').count(), 20);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#urlGrid').evaluate(el =>
+      getComputedStyle(el).gridTemplateColumns.split(' ').length), columns);
+  }
+  await page.click('#groupMore');
+  await page.click('#groupChoices button:nth-child(13)');
+  assert.equal(await tabs.locator('.active').innerText(), '测试分组12');
+  assert.equal(await page.locator('.url-tile').count(), 1);
+  await page.waitForFunction(() => {
+    const tab = document.querySelector('.group-tab.active').getBoundingClientRect();
+    const box = document.querySelector('#groupTabs').getBoundingClientRect();
+    return tab.left >= box.left && tab.right <= box.right;
+  });
   await page.close();
   console.log('PASS: 3D, drag, quick menu, palette, workspace bridge mock, fallback, mobile dialogs');
 };

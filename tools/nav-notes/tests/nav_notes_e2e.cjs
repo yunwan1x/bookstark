@@ -227,25 +227,33 @@ function startStaticServer(root) {
     await page.click('[data-view-tab="notes"]');
     assert.strictEqual(await page.locator('.memo-card').count(), 5, 'notes persisted');
 
-    // 11. Mobile 390px single-row Brand+Gear topbar & zero overflow check
+    // 11. Mobile 390px single-row tabs, search and settings topbar & zero overflow check
     await page.click('[data-view-tab="nav"]');
     await page.setViewportSize({ width: 390, height: 844 });
     const mob = await page.evaluate(() => {
-      const brand = document.querySelector('.brand').getBoundingClientRect();
+      const controls = document.querySelectorAll('.view-seg, .search-wrap');
       const gear = document.querySelector('#settingsMenuBtn').getBoundingClientRect();
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
-        sameRow: Math.abs(brand.top - gear.top) < 10,
+        sameRow: [...controls].every(el => Math.abs(el.getBoundingClientRect().top - gear.top) < 6),
+        brandHidden: !document.querySelector('.brand').getClientRects().length,
       };
     });
     assert.strictEqual(mob.overflow, false, 'no horizontal overflow at 390px');
-    assert.strictEqual(mob.sameRow, true, 'Brand and Settings button share single top row on mobile');
+    assert(mob.brandHidden && mob.sameRow, 'Mobile toolbar fits on one row without branding');
+    await page.click('.search-wrap');
+    assert(await page.locator('#viewSeg').isHidden());
+    await page.fill('#globalSearch', 'ComfyUI');
+    assert.strictEqual(await page.locator('.url-tile').count(), 1);
+    await page.fill('#globalSearch', '');
+    await page.locator('#globalSearch').blur();
+    assert(await page.locator('#viewSeg').isVisible());
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(SHOT_DIR, 'live-e2e-mobile.png'), fullPage: true });
 
     await require('./desk.cjs')({browser, url, shots: SHOT_DIR, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
-    console.log('PASS: NavNotes v2.0.0 E2E (3-way tab, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');
+    console.log('PASS: NavNotes E2E (3-way tab, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');
   } finally {
     await browser.close();
     server.close();

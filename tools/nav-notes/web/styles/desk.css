@@ -1,4 +1,6 @@
 :root {
+  --desk-top: clamp(16px, 4vh, 48px);
+  scroll-padding-top: calc(var(--desk-top) + var(--topbar-height, 0px) + 12px);
   --desk-unit: min(1vw, 17.8px);
 }
 :root {
@@ -62,7 +64,8 @@ body {
     'Microsoft YaHei',
     sans-serif;
 }
-body::before {
+body::before,
+.app::before {
   content: '';
   position: fixed;
   inset: 0;
@@ -100,7 +103,7 @@ body::after {
 .app {
   width: min(90%, 1480px);
   margin: auto;
-  padding: clamp(16px, 4vh, 48px) 0 60px;
+  padding: var(--desk-top) 0 60px;
 }
 .topbar,
 .board-card,
@@ -111,8 +114,18 @@ body::after {
   box-shadow: var(--rim);
   border-radius: 26px;
 }
+/* Cover the gap above the floating header as the keyboard scrolls past. */
+.app::before {
+  z-index: 5;
+  pointer-events: none;
+  height: calc(var(--desk-top) + 26px);
+  background-position: center top;
+  background-size: 100% 100vh;
+  mask-image: linear-gradient(black var(--desk-top), transparent);
+}
 .topbar {
-  position: relative;
+  position: sticky;
+  top: var(--desk-top);
   z-index: 6;
   display: flex;
   align-items: center;
@@ -296,41 +309,62 @@ dialog.modal {
   }
 }
 @media (max-width: 760px) {
-  .topbar {
-    flex-wrap: wrap;
-    padding: 10px 13px;
-    gap: 10px;
-    border-radius: 20px;
+  :root {
+    --desk-top: 10px;
   }
-  .brand {
-    margin-right: auto;
+  .topbar {
+    padding: 8px 10px;
+    gap: 8px;
+    border-radius: 20px;
+    margin-bottom: 20px;
+  }
+  .topbar .brand,
+  #searchShortcut {
+    display: none;
   }
   .view-seg-btn {
-    font-size: 14px;
-    padding: 7px 9px;
+    font-size: 15px;
+    padding: 8px 10px;
   }
   .search-wrap {
-    order: 4;
-    flex-basis: 100%;
-    padding: 7px 14px;
+    padding: 0 12px;
+    height: 42px;
+  }
+  #globalSearch {
+    font-size: 16px;
   }
   #settingsMenuBtn {
-    height: 37px;
-    width: 37px;
-    font-size: 17px;
-  }
-  .app {
-    padding-top: 12px;
+    height: 42px;
+    width: 42px;
+    font-size: 18px;
   }
 }
 @media (max-width: 540px) {
   .view-seg {
-    order: 5;
-    flex: 1 0 100%;
-    justify-content: stretch;
+    flex: 1;
   }
   .view-seg-btn {
     flex: 1;
+    padding-inline: 4px;
+  }
+  .topbar:has(.search-wrap:focus-within) .view-seg {
+    display: none;
+  }
+  .view-seg:not([hidden]) + .search-wrap:not(:focus-within) {
+    position: relative;
+    flex: 0 0 42px;
+    justify-content: center;
+    padding: 0;
+  }
+  .view-seg:not([hidden]) + .search-wrap:not(:focus-within) #globalSearch {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    opacity: 0;
+  }
+  .search-wrap:has(input:not(:placeholder-shown)) {
+    color: var(--primary);
+    outline: 2px solid #f68015;
   }
   .form-row {
     grid-template-columns: 1fr;
@@ -355,7 +389,8 @@ dialog.modal {
     animation: none !important;
   }
 }
-body::before {
+body::before,
+.app::before {
   filter: brightness(0.97) saturate(0.82);
 }
 html[data-theme='light'] body::after {
@@ -389,9 +424,11 @@ html[data-theme='light'] body::after {
   opacity: 0.7;
 }
 @media (min-width: 960px) {
+  :root {
+    --desk-top: 1.2vw;
+  }
   .app {
     width: min(89.8%, 1600px);
-    padding-top: 1.2vw;
   }
   .topbar {
     margin: 0 1.5% 1.75vw;

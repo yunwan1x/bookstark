@@ -724,3 +724,38 @@ span.env-chip {
     font-size: 5.55cqw;
   }
 }
+
+@container board (min-width: 285px) and (max-width: 485px) {
+  .board-body .url-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .url-tile,
+  .add-key {
+    min-height: 110px;
+    border-radius: 14px;
+  }
+  .url-tile-link {
+    padding: 12px 4px 30px;
+    gap: 5px;
+  }
+  .u-host {
+    display: none;
+  }
+  .u-txt strong {
+    font-size: 13px;
+  }
+  .u-ico {
+    font-size: 30px;
+  }
+  .u-right {
+    inset: auto 5px 6px;
+  }
+  .u-edit-btn {
+    padding: 7px;
+    font-size: 11px;
+  }
+  .env-chip {
+    padding: 4px 2px;
+  }
+}

@@ -5,7 +5,14 @@ export const board = `
 <button type="button" class="collapse-btn" id="toggleBoardBtn" aria-expanded="true" title="折叠 / 展开导航">
   <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
 </button>
-  <div class="group-tabs" id="groupTabs" role="tablist" aria-label="网址分组"></div>
+  <button type="button" class="group-control group-arrow" id="groupPrev" aria-label="向左滚动分组" hidden><i class="fa-solid fa-chevron-left"></i></button>
+  <div class="group-tabs" id="groupTabs" role="group" aria-label="网址分组"></div>
+  <button type="button" class="group-control group-arrow" id="groupNext" aria-label="向右滚动分组" hidden><i class="fa-solid fa-chevron-right"></i></button>
+  <button type="button" class="group-control" id="groupMore" aria-label="全部分组" aria-controls="groupPicker" aria-expanded="false" hidden><i class="fa-solid fa-chevron-down"></i></button>
+  <section id="groupPicker" aria-label="全部分组" popover>
+    <h3><i class="fa-solid fa-folder-open"></i>全部分组<small id="groupCount"></small></h3>
+    <div id="groupChoices"></div>
+  </section>
 </div>
 <div class="board-right">
 <button title="网址分组与工具" class="clock-face" aria-label="网址分组与工具" aria-expanded="false"><time id="clock"></time><i class="fa-solid fa-ellipsis"></i></button>

@@ -15,5 +15,9 @@ export function mount() {
   const resize = () => document.querySelector('#appRoot').classList.toggle('compact', compact.matches);
   compact.addEventListener('change', resize);
   resize();
+  // The sticky header changes height across breakpoints. Keep focused controls below it.
+  new ResizeObserver(([entry]) => {
+    document.documentElement.style.setProperty('--topbar-height', entry.target.offsetHeight + 'px');
+  }).observe(document.querySelector('.topbar'));
   mountClock(document.querySelector('#clock'));
 }

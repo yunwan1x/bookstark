@@ -1,5 +1,5 @@
 /* Amber light from the left and cool fill on the far side of the desk. */
-html[data-theme='dark'] body:before {
+html[data-theme='dark'] :is(body, .app)::before {
   filter: brightness(0.64) saturate(1.08);
   background-image:
     linear-gradient(108deg, #a3460609, #100c0af2 66%, #051529e8), url(../assets/maple.webp);

@@ -1,3 +1,5 @@
+import { bindGroups } from './groups.js';
+export { renderGroupTabs } from './groups.js';
 import { bundledMark } from '../../platform/brands.js';
 import { $, esc } from '../../ui/dom.js';
 import { TONES, resolveIconMeta, hydrateFavicons } from '../../platform/icons.js';
@@ -5,46 +7,6 @@ import { data, state } from '../../app/store.js';
 import { displayHost, resolveLink, listLinkEndpoints } from './links.js';
 import { openEnvPopover } from './quick-menu.js';
 import { openLinkDialog } from './link-editor.js';
-
-export function renderGroupTabs() {
-  const groups = [];
-  const seen = new Set();
-  for (const l of data.links) {
-    const g = (l.group || '常用').trim() || '常用';
-    if (!seen.has(g)) {
-      seen.add(g);
-      groups.push(g);
-    }
-  }
-  if (state.activeGroup !== 'ALL' && !seen.has(state.activeGroup)) state.activeGroup = 'ALL';
-  const host = $('groupTabs');
-  host.hidden = data.links.length === 0;
-  host.innerHTML =
-    '<button type="button" class="group-tab' +
-    (state.activeGroup === 'ALL' ? ' active' : '') +
-    '" data-group="ALL">全部 (' +
-    data.links.length +
-    ')</button>' +
-    groups
-      .map(
-        (g) =>
-          '<button type="button" class="group-tab' +
-          (state.activeGroup === g ? ' active' : '') +
-          '" data-group="' +
-          esc(g) +
-          '">' +
-          esc(g) +
-          '</button>',
-      )
-      .join('');
-
-  const dl = $('groupSuggestions');
-  if (dl) {
-    const defaults = ['常用', '自托管', 'AI / 模型', '开发', '金融', '下载'];
-    const merged = Array.from(new Set([...defaults, ...groups]));
-    dl.innerHTML = merged.map((g) => '<option value="' + esc(g) + '"></option>').join('');
-  }
-}
 
 export function renderUrlGrid() {
   const q = state.searchQuery.trim().toLowerCase();
@@ -156,14 +118,7 @@ export function bindBoard() {
     $('urlBoardBody').hidden = state.boardCollapsed;
   };
 
-  // Group Tabs
-  $('groupTabs').onclick = (e) => {
-    const btn = e.target.closest('[data-group]');
-    if (!btn) return;
-    state.activeGroup = btn.dataset.group;
-    renderGroupTabs();
-    renderUrlGrid();
-  };
+  bindGroups(renderUrlGrid);
   // Add Link
   $('addLinkBtn').onclick = () => openLinkDialog(null);
 
