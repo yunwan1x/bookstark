@@ -3,7 +3,7 @@
 // screen space: a pillar, steering rim or raised selector can hide a key.
 import {Vector3} from 'three'
 const v=p=>new Vector3(...p)
-export function controlZone(id,map,x,y,w,h,d,depth=.004){
+export function controlZone(id,map,x,y,w,h,d,depth=.004,contains=()=>true){
   const center=v(map(x,y,d))
   const u=v(map(x+w/2,y,d)).sub(center),b=v(map(x,y+h/2,d)).sub(center)
   const normal=u.clone().cross(b).normalize(),uu=u.dot(u),bb=b.dot(b),ub=u.dot(b)
@@ -11,7 +11,7 @@ export function controlZone(id,map,x,y,w,h,d,depth=.004){
   return function(local){
     const p=local.clone().sub(center),a=p.dot(u),c=p.dot(b)
     const s=(a*bb-c*ub)/det,t=(c*uu-a*ub)/det
-    if(det>1e-15&&Math.abs(s)<=1&&Math.abs(t)<=1&&Math.abs(p.dot(normal))<=depth)return {id,u:s,v:t}
+    if(det>1e-15&&Math.abs(s)<=1&&Math.abs(t)<=1&&Math.abs(p.dot(normal))<=depth&&contains(x+s*w/2,y+t*h/2))return {id,u:s,v:t}
     return null
   }
 }

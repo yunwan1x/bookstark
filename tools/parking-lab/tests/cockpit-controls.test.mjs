@@ -8,6 +8,7 @@ const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',
 const hook=registerHooks({resolve(name,ctx,next){const r=next(name==='three'?vendor:name,ctx);if(name==='three'||ctx.parentURL===vendor)r.format='module';return r}})
 const T=await import('three')
 const {makeCabin}=await import('../src/cockpit/cabin3d.js')
+const {sealDoor}=await import('../src/vehicles/sealdmi-trim.js')
 const {wheelMount,wheelColumn,wheelRotor}=await import('../src/cockpit/dashboard.js')
 const {makeDriverLap}=await import('../src/cockpit/driver-lap.js')
 const {controlZone,hitControl}=await import('../src/cockpit/control-surfaces.js')
@@ -30,13 +31,27 @@ test('model physical positions match the hazard, volume, Park button and incline
   cabin.updateMatrixWorld(true)
   const front=(x,z,h)=>{const p=new T.Vector3(x,.351*car.h+h,z);return get(p.clone().add(new T.Vector3(-.04,.26,.12)),p)}
   assert.equal(front(-.067,-.288,.007),'hazard')
-  assert.equal(front(.068,-.197,.014),'volume')
+  assert.equal(front(.083,-.197,.014),'volume')
+  assert.equal(front(.051,-.197,.014),undefined,'drive MODE roller is not sound')
+  assert.equal(front(.067,-.197,.014),undefined,'split between independent rollers')
   assert.equal(front(0,-.195,.014),'gearP')
   assert.equal(front(0,-.261,.073),'gear')
   assert.equal(front(-.067,-.265,.007),undefined)
   const block=new T.Mesh(new T.BoxGeometry(.14,.025,.13),new T.MeshBasicMaterial())
   block.position.set(-.077,.351*car.h+.065,-.268);cabin.add(block);cabin.updateMatrixWorld(true)
   assert.equal(front(-.067,-.288,.007),undefined)
+})
+test('three-way mirror island: left/right wings but never the child-unrelated door locks, fold cap or circular pad corners',()=>{
+  const zones=[];let keys
+  sealDoor({front:true,side:-1,start:-.8,end:1,joint:-.53,sill:.85,pad:[[0,.02,1]],
+    sweep(){},bezel(){},door:(z,y,d)=>[d,y,z],zone:(id,map,...coords)=>{keys=map;zones.push(controlZone(id,map,...coords))}})
+  const probe=(u,v,d)=>zones.map(f=>f(new T.Vector3(...keys(u,v,d)))).filter(Boolean).map(h=>h.id)
+  assert.deepEqual(probe(.151,-.014,.00845),['mirrorLeft']);assert.deepEqual(probe(.151,.014,.00845),['mirrorRight'])
+  assert.deepEqual(probe(.13,0,.010),['mirrorPad'])
+  assert.deepEqual(probe(.145,.009,.010),['mirrorPad'])
+  assert.deepEqual(probe(.154,0,.00845),[],'wing gap')
+  for(const v of [-.014,.014])assert.deepEqual(probe(.171,v,.007),[],'door lock/unlock are not mirror selectors')
+  assert.deepEqual(probe(.108,0,.006),[],'fold button is not a mirror selector')
 })
 test('physical hub and both actual fixed stalk shells active; rigid CPU model confirms no rotor from a press on a stalk',()=>{
   const mount=wheelMount(car),column=wheelColumn(),{rotor}=wheelRotor(null,car);mount.add(column,rotor)

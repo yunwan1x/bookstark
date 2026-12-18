@@ -300,18 +300,40 @@ export function sealDoor({zone,sweep,bezel,door,front,side,start,end,joint,sill,
       [0,-.005],[.002,.002,black],[.003,.002,0xb4a7a2,satin],[.005,.003,0x42454a]
     ],black)
     if(driver){
-      zone?.('mirrorPad',keys,.135,0,.047,.047,.01,.005)
-      bezel(keys,.135,0,.047,.047,.023,[[0,.003],[.002,.007,gun,satin],
-        [.003,.01,chrome,satin],[.005,.01,0x232527],[.011,.011,0x404347]],0x313336,satin,16)
+      // Gallery 7772770 (2023 尊荣型): folding switch forward, round
+      // direction pad, separate aft L/R wings, THEN two square door locks.
+      // Do not turn the locks or the folding key into a direction selector.
+      const u0=.13,r=.0176,back=.1573,outer=.0264
+      const edge=v=>u0+Math.sqrt(Math.max(0,(r+.0011)**2-v*v))+.00045
+      bezel(keys,.1280,0,.062,.055,.012,[[0,.003],[.0014,.006,gun,satin],[.0026,.006,black]],0x242628,satin)
+      zone?.('mirrorPad',keys,u0,0,2*r,2*r,.010,.004,(u,v)=>Math.hypot(u-u0,v)<=r)
+      bezel(keys,u0,0,2*r,2*r,r,[[0,.006],[.0014,.008,gun,satin],
+        [.0023,.009,chrome,satin],[.0032,.010,0x232527],[.006,.011,0x404347]],0x313336,satin,16)
       for(let i=0;i<4;i++){
         const a=i*Math.PI/2,c=Math.cos(a),s=Math.sin(a)
-        const tick=(x,y,h)=>keys(.135+c*x-s*y,s*x+c*y,h)
-        for(const k of [-1,1])sweep((x,y,h)=>tick(x,k*(.013-x)*.74+y,h),
-          [[-.00048,.011,linen],[.00048,.011,linen]],.009,.013)
+        const tick=(x,y,h)=>keys(u0+c*x-s*y,s*x+c*y,h)
+        for(const k of [-1,1])sweep((x,y,h)=>tick(x,k*(.0105-x)*.74+y,h),
+          [[-.00043,.0115,linen],[.00043,.0115,linen]],.0074,.0105)
+      }
+      const symbol=(u,v,points,side,h=.0091)=>{
+        for(let i=1;i<points.length;i++){
+          const [a,b]=points[i-1],[c,e]=points[i],ang=Math.atan2(e-b,c-a)
+          sweep((t,q,d)=>keys(u+(a+t*(c-a)+q*Math.sin(ang))*.001,
+            v+side*(b+t*(e-b)-q*Math.cos(ang))*.001,d),[[-.45,h,linen],[.45,h,linen]],0,1)
+        }
       }
       for(const k of [-1,1]){
+        // Contour is cut away around the circular pad. Draw exactly the
+        // same footprint used by the ray test; thin key gaps remain inert.
+        const wing=(v,t,h)=>keys(edge(v)+(back-edge(v))*t,k*v,h)
+        sweep(wing,[[0,.0061,black],[.033,.0084,0x3b3c3e],[.972,.0084,0x303134],[1,.0061,black]],.0008,outer,22)
+        zone?.(k<0?'mirrorLeft':'mirrorRight',keys,(u0+back)/2,k*(outer+.0008)/2,back-u0,outer-.0008,
+          .0084,.0029,(u,v)=>u>=edge(Math.abs(v))+.0002&&u<=back)
+        symbol(.151,k*.014,[[2.8,-3.7],[.3,-4.6],[-1.7,-3.7],[-1.8,.6],[-.3,3.2],[1.7,3.8],[2.8,3.5],[2.8,-3.7]],k)
+        symbol(.152,k*.014,[[0,3.5],[1.5,5]],k)
         const y=.014*k
-        zone?.(k<0?'mirrorLeft':'mirrorRight',keys,.171,y,.021,.026,.007,.004)
+        // The two following keys are unlock/lock. There is no door
+        // mechanism in the driving simulation; no invented response here.
         bezel(keys,.171,y,.021,.026,.004,[[0,.003],[.001,.006,0x161718],
           [.002,.007,0x484644]],0x38383a)
         sweep(keys,[[y-.003,.0074,linen],[y+.003,.0074,linen]],.17,.174)
@@ -454,7 +476,7 @@ export function sealConsole({zone,sweep,bezel,h,fw,base}){
   zone?.('hazard',shift,-.067,-.05,.059,.022,.007,.005)
   zone?.('gearP',shift,0,.043,.054,.032,.014,.008)
   zone?.('gear',key,0,0,.062,.066,.072,.016)
-  zone?.('volume',shift,.067,.041,.064,.048,.012,.008)
+  zone?.('volume',shift,.083,.041,.029,.043,.012,.008) // outer roller; adjacent .051 is drive MODE
   // Millimetre-scale pad printing on the two banks of switches.
   function symbol(x,z,points,c=0xf6f5ed){
     for(let i=1;i<points.length;i++){
