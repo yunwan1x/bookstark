@@ -18,7 +18,7 @@ function photoPoint([x,y,z]){
     235+(H/2-focal*((y-cy)*Math.cos(a)-(x+dist)*Math.sin(a))/depth-520)*500/542.75]
 }
 function post(s){
-  const post=new Map(),joins=[]
+  const post=new Map(),joins=[],quads=[],skin=[]
   function near(v){return s*v[0]>.65&&between(v[2]/car.l,.16,.27)}
   const capture=(a,b)=>{
     // Pairs span the centre strip of six-millimetre model rubber, not
@@ -30,13 +30,14 @@ function post(s){
     const t=Math.max(0,Math.min(1,(z/car.l-.155)/.11))
     return [car.w*.5*.908*(.995+.005*t),car.h*(.65+.015*t)]
   },deckY:()=>1,
-  quad:(k,a,b,c,d)=>{if(k===6){capture(a,b);capture(c,d)}},
+  quad:(k,a,b,c,d)=>{quads.push([k,a,b,c,d]);if(k===6){capture(a,b);capture(c,d)}},
   strip:(k,a,b)=>{
+    if(k===2)for(let i=1;i<a.length;i++){skin.push([a[i-1],b[i-1],b[i]],[a[i-1],b[i],a[i]])}
     if(k!==6||a.length!==2||b.length!==2||!near(a[0])||
       Math.abs(Math.abs(a[1][2]-a[0][2])-.0051)>.00001)return
     joins.push([midpoint(...a),midpoint(...b)])
   }})
-  return {post:[...post.values()].sort((a,b)=>b[1]-a[1]),joins}
+  return {post:[...post.values()].sort((a,b)=>b[1]-a[1]),joins,skin,posts:quads.slice(-130)}
 }
 test('the exterior quarter-light seam has the photo-supported foot, a fixed head, and a continuous return to the existing rear door',()=>{
   for(const s of [-1,1]){
@@ -57,5 +58,47 @@ test('the exterior quarter-light seam has the photo-supported foot, a fixed head
       if(i)assert.ok(Math.hypot(...a.map((v,k)=>v-joins[i-1][1][k]))<1e-6)
     }
     assert.ok(Math.abs(joins.at(-1)[1][2]/car.l-.252)<1e-6,'keep original lower-door shut')
+  }
+})
+
+// Intersect an outward ray with the rendered triangular side window
+// itself, rather than assuming it is safe to remove a broad black post.
+function paneX(tris,y,z,s){
+  const hits=[]
+  for(const [a,b,c] of tris){
+    const yy=b[1]-a[1],zz=b[2]-a[2],Y=c[1]-a[1],Z=c[2]-a[2],d=yy*Z-zz*Y
+    if(Math.abs(d)<1e-9)continue
+    const u=((y-a[1])*Z-(z-a[2])*Y)/d,v=(yy*(z-a[2])-zz*(y-a[1]))/d
+    if(u>=-1e-7&&v>=-1e-7&&u+v<=1.0000001)hits.push(s*(a[0]+u*(b[0]-a[0])+v*(c[0]-a[0])))
+  }
+  return hits.length?Math.max(...hits):undefined
+}
+test('a slim exterior joint leaves real glass on both sides and does not thin the structural B-pillar',()=>{
+  for(const s of [-1,1]){
+    const {posts,skin}=post(s)
+    // Each post is 13 sections of five faces. The centre face is rubber;
+    // both shoulders are black. Width is perpendicular to the projected
+    // joint, not a longer horizontal chord across a sloping line.
+    const front=v=>photoPoint([-Math.abs(v[0]),v[1],v[2]])
+    for(let n=0;n<2;n++){
+      const q=posts.slice(n*65,(n+1)*65)
+      assert.equal(q.length,65)
+      for(const j of [3,6,9]){
+        const section=q.slice(j*5,j*5+5)
+        assert.deepEqual(section.map(f=>f[0]),[15,15,6,15,15])
+        const [A,B]=[section[0][1],section[4][2]].map(front)
+        const v=midpoint(section[2][1],section[2][2]),w=midpoint(section[2][3],section[2][4])
+        const [x,y]=front(v),[X,Y]=front(w),dx=X-x,dy=Y-y
+        const width=Math.abs(dx*(B[1]-A[1])-dy*(B[0]-A[0]))/Math.hypot(dx,dy)
+        assert.ok(n?between(width,1.25,2.5):width>18,'projected pillar width: '+width)
+        if(n){
+          // The centre is flush, and exposing either side reveals
+          // glass, not a hole or an opaque substitute for the window.
+          const glass=paneX(skin,v[1],v[2],s)
+          assert.ok(between(s*v[0]-glass,.0005,.0045),'floating / buried joint')
+          for(const dz of [-.026,.026])assert.ok(paneX(skin,v[1],v[2]+dz,s)>.65,'window missing')
+        }
+      }
+    }
   }
 })

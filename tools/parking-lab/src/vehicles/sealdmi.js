@@ -188,12 +188,16 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
   })
   // Raked B-pillar and the fixed quarter-light divider. Evaluate the
   // window again at every corner of the posts to follow its compound bow.
-  for(const [u,v,half] of [[.021,.044,.063],[quarterFoot,quarterHead,.025]]){
+  // In both same-trim side views the joint over the fixed quarter pane
+  // reads as a fine dark line, not a second opaque structural pillar.
+  // Keep the full pane underneath; only give its outer joint a shallow lip.
+  for(const [u,v,half,cheek,face] of [[.021,.044,.063,.005,.007],
+    [quarterFoot,quarterHead,.005,.0016,.0028]]){
     let prior
     for(let j=0;j<=13;j++){
       const f=j/13,z=l*(u+(v-u)*f)
-      const row=[[-half-.002,0],[-half,.005],[-.003,.007],[.003,.007],
-        [half,.005],[half+.002,0]].map(([offset,dx])=>cross((z+offset)/l).pane(f,dx))
+      const row=[[-half-.002,0],[-half,cheek],[-.003,face],[.003,face],
+        [half,cheek],[half+.002,0]].map(([offset,dx])=>cross((z+offset)/l).pane(f,dx))
       if(prior)for(let k=1;k<row.length;k++)
         quad(k===3?RUBBER:BLACK,prior[k-1],prior[k],row[k],row[k-1])
       prior=row
