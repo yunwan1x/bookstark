@@ -74,18 +74,20 @@ test('rapid press/release in one simulation frame does not resurrect the pedal; 
   assert.deepEqual(c.frames().map(a=>a[2]),[false,.45,false,.45,false])
 })
 
-test('contact records applied accelerator and its immediate cancellation; idle time cannot prolong it',()=>{
+test('a solid wall constrains speed without releasing the real pedal, changing gear or enabling auto-hold',()=>{
   for(const gear of ['D','R'])for(const pct of [25,35,100]){
     const c=live(gear,pct,true)
     c.inputAction('gas',true,'w',0)
     for(let t=0;t<=1000;t+=10)c.tick(t)
     assert.ok(c.s.hit);assert.equal(c.s.v,0)
     const frames=c.frames()
-    assert.deepEqual(frames.at(-2).slice(1),[pct===100?true:pct/100,false])
-    assert.deepEqual(frames.at(-1).slice(1),[false,false])
-    assert.ok(frames.at(-1)[0]-frames.at(-2)[0]<.00001)
+    assert.deepEqual(frames.at(-1).slice(1),[pct===100?true:pct/100,false])
+    assert.equal(c.s.hold,false);assert.equal(c.s.gear,gear)
+    const x=c.s.pose.x,z=c.s.pose.z
     for(let t=1010;t<=4500;t+=10)c.tick(t)
-    c.halt()
-    assert.deepEqual(c.frames(),frames)
+    assert.deepEqual(c.frames(),frames) // no fabricated pedal event or stuck-key history spam
+    assert.ok(Math.hypot(c.s.pose.x-x,c.s.pose.z-z)<1e-7)
+    c.inputAction('gas',false,'w',4500)
+    assert.deepEqual(c.frames().at(-1).slice(1),[false,false])
   }
 })

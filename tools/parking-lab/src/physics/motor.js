@@ -3,6 +3,7 @@ import { advance, angles, clearance, curvature, measuredWheels } from './physics
 import { frontTires, rearTires, mirrors, mirrorWidth, tireRadius, tireWidth } from './footprint.js'
 import {section,isKerb,builtObstacle,obstacleContour} from './vehicle-outline.js'
 import { contactInfo, firstContact } from './sweep.js'
+import {contactFrame,edgeSpeed,grounded,impulse,incoming,relocate,resting,staysOutside,twistPose} from './contact-response.js'
 export { mirrors }
 
 const TURN_RATE = 360 // steering wheel degrees per second
@@ -102,11 +103,12 @@ export function createState(layout,car) {
 // A pedal-down event can precede a gear request within the same animation
 // frame. A zero speed reading alone does not exclude a pending launch.
 export function shiftGear(s, gear, gas, serviceBrake=false) {
-  if (s.v!==0) return '请先踩刹车停稳，再换挡'
+  if (s.v!==0 || s.rigid && !s.rigid.still) return '请先踩刹车停稳，再换挡'
   if (gas) return '请先松开油门，再换挡'
   // Auto-hold and an earlier, released pedal tap do not unlock Park.
   if (s.gear==='P' && gear!=='P' && !pedalLevel(serviceBrake)) return '请踩住刹车，再挂出 P 挡。单指可从刹车拖到目标挡位'
   s.gear=gear
+  delete s.rigid
   s.hold=true
   s.returnMotion=null
 }
@@ -225,15 +227,29 @@ export function forecast(s,layout,car,report=null) {
   return poses
 }
 
-function stop(s,{part,name}) {
+function touch(s,{part,name}) {
+  if(!s.hit)s.contact={part,name}
+  s.hit=true
+}
+function stop(s,hit) {
+  // Only analytical lesson validation/legacy callers stop the clock at TOI.
   s.returnMotion=null
-  s.hit = true
-  s.contact = {part,name}
-  s.hold = true
-  s.v = 0
+  touch(s,hit)
+  s.hold=true
+  s.v=0
 }
 
-function move(s,layout,car,ds,nextWheel,prev,span) {
+function fixedState(s,v,car) {
+  const still=resting(v,car)
+  s.rigid=still?{vx:0,vz:0,omega:0,sign:v.sign,still:true}:{...v,still:false}
+  s.v=still?0:v.sign*Math.hypot(v.vx,v.vz)
+  // Do not set hold, select Park, or release driver inputs here.
+}
+function bounce(v,hit,car){
+  return impulse(v,contactFrame(hit.a,hit.b,hit.pose),hit.pose,car)
+}
+
+function move(s,layout,car,ds,nextWheel,prev,span,physical=false) {
   const wheel=(s.wheel+nextWheel)/2
   const turn=nextWheel===s.wheel ? null :
     rollingTurn(car,s.wheel,nextWheel,Math.abs(prev),Math.abs(s.v),Math.abs(ds))
@@ -254,14 +270,19 @@ function move(s,layout,car,ds,nextWheel,prev,span) {
   if (hit) {
     // Timestamp the actual contact, before the tiny retreat for reversing.
     const elapsed=span*elapsedFraction(hit.distance,Math.abs(ds),Math.abs(prev),Math.abs(s.v))
-    stop(s,hit)
+    if(physical){
+      const speed=prev+(s.v-prev)*elapsed/span
+      s.returnMotion=null
+      touch(s,hit)
+      fixedState(s,bounce(incoming(hit.pose,car,curvature(car,wheel),speed),hit,car),car)
+    }else stop(s,hit)
     return elapsed
   }
 }
 
 // Sweep each steering knuckle about its own centre. Use the actual Ackermann
 // angle, then invert that angle back to handwheel degrees, including maps.
-function steer(s,layout,car,target) {
+function steer(s,layout,car,target,physical=false) {
   if (target===s.wheel) return
   const from = s.wheel
   const a0 = angles(car,from), a1 = angles(car,target)
@@ -291,7 +312,8 @@ function steer(s,layout,car,target) {
   }
   s.wheel=target
   if (hit) {
-    stop(s,hit)
+    if(physical)touch(s,hit)
+    else stop(s,hit)
     let retreat = .0001
     do {
       s.wheel=from+Math.sign(target-from)*Math.max(0,u*Math.abs(target-from)-retreat)
@@ -301,6 +323,86 @@ function steer(s,layout,car,target) {
   s.gap=nearest(s.pose,layout,car,null,s.wheel)
   if (hit) return u*Math.abs(target-from)/TURN_RATE
 }
+// CCD for the post-impact rigid twist. Use exactly the same height-aware
+// proxies as normal driving, including mirror housings, wheel chords and
+// the lower body profiles. Always sweep the possible second obstacle, not
+// just the face on which the car first made contact.
+function rigidHit(p,layout,car,wheel,v,dt){
+  const max=edgeSpeed(v,car), motion={x:p.x,z:p.z,vx:v.vx,vz:v.vz,k:v.omega}
+  let first=Infinity,pair
+  const bound=()=>Math.min(first,dt)*max+1e-9
+  pairs(p,layout,car,wheel,(a,b,o,d)=>{
+    if(d>bound())return
+    // A resting vertex is not a new hit while travelling tangent or away.
+    const horizon=Math.min(first,dt)
+    if(d<2e-6&&staysOutside(a,b,p,v,contactFrame(a,b,p).n,horizon))return
+    const time=firstContact(a,b,motion,horizon)
+    if(time<first){first=time;pair={a,b,obstacle:o}}
+  },bound)
+  if(first===Infinity)return
+  const pose=twistPose(p,v,first)
+  return contactInfo({...pair,a:relocate(pair.a,p,pose),pose,time:first},layout,car)
+}
+
+// One <= 1/120 s segment on/just leaving the contact manifold. Only a
+// centimetre-scale separation AND settled tyre motion switch the car back
+// to its usual no-slip model; held gas is not accumulated behind a wall.
+function contactStep(s,layout,car,wheelTarget,free,target,rate,dt){
+  const v0=s.rigid,turn=free?returningWheel(s,s.v*dt,dt):
+    s.wheel+Math.max(-TURN_RATE*dt,Math.min(TURN_RATE*dt,wheelTarget-s.wheel))
+  const tyreTime=steer(s,layout,car,turn,true)
+  s.targetReached=s.wheel===wheelTarget
+  const k=curvature(car,s.wheel),p=s.pose
+  let v=grounded(v0,p,car,k,target,rate,dt)
+  let remaining=dt,first=tyreTime
+  // At a corner several constraints can arrive simultaneously. Remove
+  // only the closing impulse at each; never advance an unchecked remainder.
+  for(let i=0;i<8&&remaining>1e-12;i++){
+    const bound=edgeSpeed(v,car)
+    if(bound<1e-12)break
+    const from=s.pose,hit=rigidHit(from,layout,car,s.wheel,v,remaining)
+    const used=hit?hit.time:remaining
+    const safe=hit?Math.max(0,used-2e-7/bound):used
+    s.pose=twistPose(from,v,safe)
+    const mid=(from.yaw+s.pose.yaw)/2
+    const ds=(s.pose.x-from.x)*Math.sin(mid)-(s.pose.z-from.z)*Math.cos(mid)
+    rollBy(s.roll,car,s.wheel,ds)
+    if(!hit){remaining=0;break}
+    first??=dt-remaining+used
+    touch(s,hit)
+    const frame=contactFrame(hit.a,hit.b,hit.pose),after=impulse(v,frame,hit.pose,car)
+    remaining-=used
+    if(remaining>0&&!resting(after,car)){
+      // A micron-scale contact skin handles the O(dt²) curvature of a
+      // grazing vertex. Apply only an outward correction and only if all
+      // other obstacles leave room. Normal impulses still determine velocity.
+      const n=frame.n,skin=3e-6
+      const safeGap=nearest(s.pose,layout,car,null,s.wheel)
+      if(safeGap<skin){
+        const corrected={...s.pose,x:s.pose.x+n.x*skin,z:s.pose.z+n.z*skin}
+        if(nearest(corrected,layout,car,null,s.wheel)>safeGap)s.pose=corrected
+      }
+    }
+    v=after
+  }
+  if(remaining>1e-12){
+    // A jam that exhausted the manifold iterations must not report a
+    // chassis speed the swept motion never achieved (nor bank that speed).
+    const x=(s.pose.x-p.x)/dt,z=(s.pose.z-p.z)/dt,w=(s.pose.yaw-p.yaw)/dt
+    const ratio=Math.min(1,Math.hypot(x,z)/Math.max(1e-12,Math.hypot(v.vx,v.vz)))
+    v={...v,vx:v.vx*ratio,vz:v.vz*ratio,omega:Math.sign(v.omega)*Math.min(Math.abs(w),Math.abs(v.omega))}
+  }
+  s.gap=nearest(s.pose,layout,car,null,s.wheel)
+  fixedState(s,v,car)
+  const yaw=s.pose.yaw,sn=Math.sin(yaw),cs=Math.cos(yaw),fore=v.vx*sn-v.vz*cs
+  if(s.gap>.005 && (s.rigid.still||
+    Math.abs(v.vx*cs+v.vz*sn-(car.l/2-car.rear)*k*fore)<.008 && Math.abs(v.omega-k*fore)<.008)){
+    s.v=s.rigid.still?0:fore
+    delete s.rigid
+  }
+  return first
+}
+
 // Signed rear-axle velocity in m/s. Braking to a stop latches auto-hold.
 // Return seconds from frame start to first contact, otherwise undefined.
 export function step(s, layout, car, input, dt) {
@@ -328,14 +430,18 @@ export function step(s, layout, car, input, dt) {
   if (!released || !s.v || input.target!=null) s.returnMotion=null;
   let free=released&&wheelTarget===s.wheel;
   s.targetReached=wheelTarget===s.wheel;
-  const previousRoll=s.roll;
+  const previousRoll=s.roll,physical=input.physicalContact===true;
+  let first, activeFrameTime=0;
   s.hit = false;
   delete s.contact;
   for (let i = 0; i < count; i++) {
     if (s.gear === 'P') {
       const nextWheel = s.wheel + Math.max(-TURN_RATE*h, Math.min(TURN_RATE*h, wheelTarget - s.wheel));
-      const contactTime=steer(s,layout,car,nextWheel);
-      if (s.hit) return i*h+contactTime;
+      const contactTime=steer(s,layout,car,nextWheel,physical);
+      if(contactTime!==undefined){
+        if(!physical)return i*h+contactTime;
+        first??=i*h+contactTime;
+      }
       s.targetReached=s.wheel===wheelTarget;
       s.v = 0;
       s.hold = true;
@@ -351,6 +457,14 @@ export function step(s, layout, car, input, dt) {
     // turn is stationary. Reaching a steering target leaves a fixed arc.
     let remaining=h;
     while (remaining>0) {
+      activeFrameTime=i*h+h-remaining;
+      if(physical&&s.rigid){
+        if(s.roll===previousRoll)s.roll=copyRoll(s);
+        const time=contactStep(s,layout,car,wheelTarget,free,target,rate,remaining);
+        if(time!==undefined)first??=activeFrameTime+time;
+        if(brake && !s.v && s.rigid?.still)s.hold=true;
+        break;
+      }
       const prev=s.v, ramp=Math.abs(target-prev)/rate;
       const turn=free?0:Math.abs(wheelTarget-s.wheel)/TURN_RATE;
       const span=Math.min(remaining, ramp||Infinity, turn||Infinity);
@@ -372,12 +486,16 @@ export function step(s, layout, car, input, dt) {
       }
       // Recorded frames share the old array. Copy only on this frame's first move.
       if (ds!==0 && s.roll===previousRoll) s.roll=copyRoll(s);
-      const contactTime=ds!==0 ? move(s,layout,car,ds,nextWheel,prev,span)
-        : steer(s,layout,car,nextWheel);
-      if (s.hit) return i*h+(h-remaining)+contactTime;
-      remaining-=span;
+      const contactTime=ds!==0 ? move(s,layout,car,ds,nextWheel,prev,span,physical)
+        : steer(s,layout,car,nextWheel,physical);
+      if(contactTime!==undefined){
+        if(!physical)return activeFrameTime+contactTime;
+        first??=activeFrameTime+contactTime;
+      }
+      remaining-=s.rigid&&contactTime!==undefined?contactTime:span;
     }
   }
+  return first;
 }
 
 // Fast validation emits one frame per steering or travel segment. Both modes

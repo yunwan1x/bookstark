@@ -134,7 +134,7 @@ function halt(exitLook=true){
   driving?.cancel()
   const stopped=!film&&(s.v!==0||!s.hold)
   for(const name in controls)release(name)
-  brakeTap=false;lockTarget=null;dragTarget=false;s.returnMotion=null;s.v=0;s.hold=true
+  brakeTap=false;lockTarget=null;dragTarget=false;s.returnMotion=null;delete s.rigid;s.v=0;s.hold=true
   if(!s.wheel)fixedAngle=false
   if(film)film.play=false
   if(stopped){
@@ -604,7 +604,7 @@ function guide(){
   '<p>「驾驶设置」可选择水平视野或自行微调。自动模式横屏 104°、竖屏 96°。旧版已保存的视野保持原值。</p>'+
   '<p>点镜面放大。倒车影像和转向引导线默认关闭，在「更多」里可以分别打开。拖动前挡转头，松手保持。点「看前方」或双击前挡回正视线。点「视角」里的「转头」或按 H 选左右、回头、抬头、低头，设置时可直接拖动画面，按 0 回正视线。向下最多 40°，向上最多 35°。转身观察最远可看正后方，视角可达左右各 180°。开启绕颈转头时，大幅回头会近似模拟躯干转动。车外视角拖动可环绕，点「低机位」贴近车辆观察轮胎和车位线。低机位会避开障碍，空间不足时回到高位。点「记点」标记车窗或镜中的参照物。</p>'+
   '<p>点「测量」或按 M 暂停，选两点量距，或量高度、净距和多段总长。车外拖动画面旋转，双指或右键拖动平移，滚轮或双指缩放。测量记录保留到车辆移动或场景重置。按 Esc 返回。</p><h3>键盘</h3><p>方向键或 WASD 控制方向、油门和刹车。空格刹车，Q 左转向灯，E 右转向灯，X 双闪，C 回正，R 倒车，F 前进，P 驻车，V 切换视角，T 重置。数字 1 / 2 / 3 依次为半圈、一圈、一圈半，4 为打满，受当前车型限位约束。</p>'+
-  '<hr><p>此工具模拟平地低速运动。碰撞按车身、镜壳和轮胎包络估算。平面镜按虚眼投影，凸面镜用球面反射与单层深度图近似遮挡。内饰遮挡与车型均为模拟值，练习点位不能直接套用到真车。</p><h3>仿真依据</h3><p>场景与驾驶位使用 Three.js 透视相机、三维网格和射线拾取。车辆使用低速无侧滑运动学。开发验收用 CommonRoad 单轨模型复算前进、倒车和反打，用 Mitsuba 3 复算平面镜与球面镜反射。对照采用相同的模拟参数，未经过实车标定。</p>'
+  '<hr><p>此工具模拟平地低速运动。按车身、镜壳和轮胎包络连续检测接触；低速碰撞按平面刚体的法向冲量、摩擦和偏心力矩响应。障碍及邻车固定，不模拟钣金变形。平面镜按虚眼投影，凸面镜用球面反射与单层深度图近似遮挡。内饰遮挡与车型均为模拟值，练习点位不能直接套用到真车。</p><h3>仿真依据</h3><p>场景与驾驶位使用 Three.js 透视相机、三维网格和射线拾取。车辆使用低速无侧滑运动学。开发验收用 CommonRoad 单轨模型复算前进、倒车和反打，用 Mitsuba 3 复算平面镜与球面镜反射。对照采用相同的模拟参数，未经过实车标定。</p>'
 }
 function grip(time){
   driveUntil(time)
@@ -890,7 +890,7 @@ function sync(){
     let status=''
     if(film&&film.mode==='示范')status=atEnd?'示范结束 · 可从起点练习':''
     else if(!film&&trial.submitted)status=resultText(trial,st,car,layout.target)
-    else if(touch)status='已触碰障碍，车辆停止 · 可换挡驶离或复盘'
+    else if(touch||st.rigid&&!st.rigid.still)status=Math.abs(st.v)>.01?'接触后车辆仍在移动 · 可制动或转向':'已接触障碍 · 松开油门，可换挡驶离或复盘'
     else if(film)status=st.autoStopped?'系统代停 · 失焦、触控中断或打开菜单':atEnd?'复盘结束 · 历史记录':''
     else if(quiz)status=''
     else if(cfg.exam)status=st.gear==='P'?'已驻停 · 提交后查看结果':''
@@ -1174,22 +1174,20 @@ function initEvents(){
   window.addEventListener('resize',()=>{fitFov();syncFovSettings();refresh()})
 }
 const driveUntil=driveClock(dt=>{
-  if(!film&&!isLocked()&&(actions.size||brakeTap||s.v||lockTarget!=null||!s.hold&&cfg.creep&&'RD'.includes(s.gear))){
-    const before=s.wheel,prev=s.pose
+  if(!film&&!isLocked()&&(actions.size||brakeTap||s.v||s.rigid&&!s.rigid.still||lockTarget!=null||!s.hold&&cfg.creep&&'RD'.includes(s.gear))){
+    const before=s.wheel,prev=s.pose,previousSpeed=s.v,previousContact=s.hit&&s.contact
     const left=actions.has('left'),right=actions.has('right')
     const pedals=pedalFrame(brakeTap)
     const elapsed=step(s,layout,car,{steering:+right- +left,target:lockTarget,
       held:driving.gripping()||left||right||fixedAngle,returnMode:cfg.returnMode,
       releaseTarget:lockTarget!=null&&!fixedAngle&&lockTarget!==0,
-      gas:pedals.gas,brake:pedals.braking,creep:cfg.creep},dt)??dt
+      gas:pedals.gas,brake:pedals.braking,creep:cfg.creep,physicalContact:true},dt)??dt
     if(lockTarget!=null&&s.targetReached){lockTarget=null;dragTarget=false}
     const moved=s.pose.x!==prev.x||s.pose.z!==prev.z
-    if(moved||before!==s.wheel||s.hit){
-      clock+=elapsed;observeTrial(trial,s,clock,moved);record()
-      if(s.hit){
-        release('gas');release('left');release('right');lockTarget=null;fixedAngle=dragTarget=false
-        recordPedalEdge() // preserve both the input at contact and its immediate cancellation
-      }
+    const newContact=s.hit&&(!previousContact||previousContact.name!==s.contact?.name||previousContact.part!==s.contact?.part)
+    if(moved||before!==s.wheel||newContact||s.pose.yaw!==prev.yaw||s.v!==previousSpeed){
+      observeTrial(trial,s,clock+lookTime+elapsed,moved)
+      clock+=dt;record()
     }
     brakeTap=false
     refresh()
