@@ -5,7 +5,7 @@ import {fleet} from '../src/vehicles/fleet.js'
 import {makeLayout} from '../src/scenes/garage/layout.js'
 import {sealProjectorMask,sealLampPoints,sealRearLampSource,supportsSealHeadlamps,supportsSealCabinLights} from '../src/vehicles/sealdmi-control-lamps.js'
 import {su7LampPoints} from '../src/vehicles/su7-headlamps.js'
-import {drawBeamTelltale} from '../src/cockpit/headlamp-telltale.js'
+import {drawBeamTelltale,drawRearFogTelltale} from '../src/cockpit/headlamp-telltale.js'
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hook=registerHooks({resolve(n,c,next){return next(n==='three'?vendor:n,c)}})
 const T=await import('three')
@@ -149,3 +149,13 @@ test('manual beam mode leaves original brake, reverse and amber states independe
   drawBeamTelltale(ctx,'off');drawBeamTelltale(ctx,'low',395,40,.55,true);drawBeamTelltale(ctx,'high',395,40,.55,true)
   assert.deepEqual(positions,[[395,40],[395,40]]);assert.notEqual(tones[0],tones.at(-1))
 }))
+test('rear-fog dashboard glyph is steady amber with three rays to the right',()=>{
+  const path=[],strokes=[],moves=[]
+  const c={save(){},restore(){},translate(...p){moves.push(p)},scale(...p){moves.push(p)},beginPath(){},
+    moveTo(x,y){path.push(['M',x,y])},lineTo(x,y){path.push(['L',x,y])},
+    stroke(){strokes.push([this.strokeStyle,this.lineWidth])}}
+  drawRearFogTelltale(c,505,40,1.18)
+  assert.deepEqual(moves,[[505,40],[1.18,1.18]])
+  for(const y of [-9,0,9])assert.ok(path.some(([op,x,t],i)=>op==='M'&&x===2&&t===y&&path[i+1].join()===['L',23,y].join()))
+  assert.deepEqual(strokes,[['#583003',8],['#ffa41a',4.8]])
+})

@@ -643,7 +643,7 @@ export function makeDashboard(car,feeds){
     if(dmi&&ctx.roundRect){
       dmiCluster(ctx,s,speed,info)
       drawBeamTelltale(ctx,s.headlampMode,395,40,.55,true)
-      if(s.rearFog)drawRearFogTelltale(ctx,505,40,.58)
+      if(s.rearFog)drawRearFogTelltale(ctx,505,40,1.18)
       panel.material.map.needsUpdate=true
       return
     }
