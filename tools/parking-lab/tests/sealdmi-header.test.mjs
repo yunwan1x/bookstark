@@ -38,11 +38,13 @@ test('the stamped header keeps the glass joins and the dark roof reveal at their
       else assert.ok(Math.abs(y-m.y)<1e-5,'an optical glass join cannot move')
       for(const adjacentY of m.seen.values())assert.ok(Math.abs(y-adjacentY)<1e-7,'unwelded seam')
       m.seen.set(kind,y)
-      assert.equal(UV.getX(i),0,'the paint mask must not run across the join')
+      assert.deepEqual([UV.getX(i),UV.getY(i)],[0,0],'the paint mask must not run across the join')
     }
   }
   for(const m of marks)for(const kind of m.kinds)assert.ok(m.seen.has(kind),JSON.stringify({...m,seen:[...m.seen]}))
-  for(let i=0;i<P.count;i++)if(K.getX(i)===1&&UV.getX(i)>0){
+  for(let i=0;i<P.count;i++)if(K.getX(i)===1&&(UV.getX(i)>0||UV.getY(i)>0)){
+    assert.equal(UV.getX(i),0,'paint must not use the lens or mirror U lane')
+    assert.ok(UV.getY(i)>0,'the coat weight is in the paint V lane')
     assert.ok(Math.abs(P.getX(i))<.63&&P.getY(i)>1.39&&P.getZ(i)/l>-.014&&P.getZ(i)/l<.02,'coat mask leaked to another panel')
     tagged++
   }

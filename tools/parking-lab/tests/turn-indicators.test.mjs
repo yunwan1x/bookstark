@@ -111,6 +111,8 @@ test('only the two existing DM-i housing strips are marked to repeat the matchin
     const body=mesh.material
     assert.ok(body.defines.SEAL_LAMPS)
     assert.match(body.fragmentShader,/abs\(kind-3\.\)<\.25&&lampUV.x>\.9999&&lampUV.y<\.0001/)
+    assert.match(body.fragmentShader,/kind<1\.5&&lampUV\.x==0\.&&lampUV\.y>0\.\)\{\s*float roll=lampUV\.y\*/,
+      'the painted header samples only the distinct V lane, not the mirror tag')
     for(const [bits,want] of [[LEFT,[1,0]],[RIGHT,[0,1]],[BOTH,[1,1]],[0,[0,0]]]){
       model.userData.signal(false,false,bits)
       assert.deepEqual(body.uniforms.indicatorState.value.toArray(),want)

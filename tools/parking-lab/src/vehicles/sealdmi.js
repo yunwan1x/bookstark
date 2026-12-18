@@ -156,9 +156,9 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
         const shoulder=smooth(t,.26,.48)*(1-smooth(t,.55,.68))
         p[1]+=header*smooth(t,.075,.30)+shoulderRoll*shoulder
       }
-      // Only the original painted face carries the coat mask. The
-      // roof's dark weather seal and both optical panes keep theirs.
-      if(headerCoat)p.u=Math.round(65535*headerCoat*smooth(t,.045,.49))
+      // For PAINT, U stays zero and V carries the coat weight. U is
+      // reserved for the lens atlas and the METAL mirror tag (1, 0).
+      if(headerCoat)p.v=Math.round(65535*headerCoat*smooth(t,.045,.49))
       return p
     })
     const rail=[pane(1),...[.175,.358,.591,.813].map(t=>{
