@@ -1,5 +1,6 @@
 import {nearestStructure} from './highway-route.js'
 import {chassis} from './highway-chassis.js'
+import {highwayContacts,highwayMass} from './highway-contact.js'
 import {fleet} from '../../vehicles/fleet.js'
 
 // Closed simulation on a dry, divided road. Speeds are positive m/s,
@@ -73,6 +74,10 @@ export function centreAtDepth(distance){
     s+=(target+p.z)/(Math.cos(p.yaw)*Math.cos(p.gradeAngle))
   }
   return roadPose(s).x
+}
+function roadHeading(s){
+  const local=wrap(s),{start,scale,b,sweep}=section(local)
+  return Math.asin(slope((local-start)/scale,b,sweep)/Math.sqrt(1-rise(s)**2))
 }
 function curvature(s){
   const local=wrap(s),{start,scale,b,sweep}=section(local),t=(local-start)/scale
@@ -203,14 +208,15 @@ function lateralAccel(u){
 export function createHighway(car){
   const rear=car.l/2-car.rear
   const initial=roadPose(0)
-  const ego={id:0,travel:0,l:car.l,w:car.w,offset:0,plannedOffset:0,s:0,lane:0,v:100/3.6,a:0,
+  const ego={id:0,travel:0,l:car.l,w:car.w,massKg:highwayMass(car),offset:0,plannedOffset:0,s:0,lane:0,v:100/3.6,a:0,
     ...initial,yaw:initial.yaw-Math.asin(rear*curvature(0)),wheel:wheelAngle(car,curvature(0)),
     signal:0,brake:false,opposite:false,cruise:105/3.6}
   const ride=chassis(car,ego,initial.yaw)
   const traffic=[]
   let seed=74597,next=1,change=null,wait=4
   const random=()=>((seed=seed*16807%2147483647)/2147483647)
-  const sim={ego,traffic,time:0,target:105,gap:Infinity,leadId:null,status:'车道保持',setSpeed,tick}
+  const sim={ego,traffic,time:0,target:105,gap:Infinity,leadId:null,status:'车道保持',contactCount:0,lastContact:null,setSpeed,tick}
+  const contact=highwayContacts(sim,roadHeading)
   function setSpeed(kmh){
     if(!Number.isFinite(kmh))return
     sim.target=clamp(kmh,80,120)
@@ -222,7 +228,7 @@ export function createHighway(car){
   function add(lane,s,kmh,truck=false,behind=false){
     const v=kmh/3.6,opposite=lane<=-2
     const spec=trafficModel(next)
-    const obj={id:next++,travel:0,type:truck?'truck':'car',l:truck?11.8:spec.l,w:truck?2.5:spec.w,
+    const obj={id:next++,travel:0,massKg:highwayMass(spec,truck),type:truck?'truck':'car',l:truck?11.8:spec.l,w:truck?2.5:spec.w,
       h:truck?3.85:spec.h,wb:truck?8.28:spec.wb,track:truck?2.128:spec.track,
       rear:truck?1.97:spec.rear,turnTravel:0,
       opposite,lane,s,v,cruise:v,nominal:v,a:0,signal:0,brake:false,restUntil:0,offset:laneOffset[lane]}
@@ -336,7 +342,7 @@ export function createHighway(car){
     if(sim.time<nextMerge||change)return
     nextMerge=sim.time+2
     for(const obj of traffic){
-      if(obj.opposite||obj.type!=='car'||obj.s<ego.s-125||obj.s>ego.s+290||
+      if(obj.roadMotion||obj.opposite||obj.type!=='car'||obj.s<ego.s-125||obj.s>ego.s+290||
         sim.time<obj.restUntil)continue
       const cars=lanes.get(obj.lane)
       if(cars.length<2)continue
@@ -403,15 +409,35 @@ export function createHighway(car){
     const end=roadPose(ego.s+ds,offset,ego.s)
     const u=change?clamp((change.t-indicate)/crossing,0,1):0
     const lateral=ego.signal*lateralRate(u)+ego.correctionRate
-    const tangent=end.yaw+Math.asin(lateral/(ego.v*Math.cos(end.gradeAngle)))
+    const tangent=end.yaw+Math.asin(clamp(lateral/Math.max(.1,ego.v*Math.cos(end.gradeAngle)),-1,1))
     ego.wheel=wheelAngle(car,ride.steer(dt,start,end,tangent))
     roadAttitude(ego,end)
-    ride.spin(start,end)
     ego.s+=ds
     ego.offset=offset
+    return {start,end}
+  }
+  // A struck vehicle is no longer on the planner's exact prescribed path.
+  // Cancel only its unfinished manoeuvre and reserve its nearest real lane.
+  // Recovery uses bounded acceleration; returning to cruise never teleports.
+  function adoptLane(o){
+    const valid=o.opposite?[-2,-3,-4]:[-1,0,1]
+    const lane=valid.reduce((a,b)=>Math.abs(laneOffset[a]-o.offset)<=Math.abs(laneOffset[b]-o.offset)?a:b)
+    if(o===ego){
+      change=null;wait=5;ego.plannedOffset=laneOffset[lane]
+    }else{
+      if(merge?.obj===o){merge=null;nextMerge=sim.time+9}
+      if(lane!==o.lane){
+        const old=lanes.get(o.lane);old.splice(old.indexOf(o),1)
+        lanes.get(lane).push(o)
+      }
+      o.restUntil=sim.time+12
+    }
+    o.lane=lane;o.signal=0;o.recovering=true
   }
   function advance(dt){
-    plan(dt)
+    contact.begin(ego)
+    for(const o of traffic)contact.begin(o)
+    if(!ego.roadMotion)plan(dt)
     planTraffic()
     response(ego,lead(),dt)
     for(const [lane,cars] of lanes){
@@ -435,11 +461,48 @@ export function createHighway(car){
         response(obj,front,dt)
       }
     }
-    const travel=dt*(ego.v+.5*ego.a*dt)
-    ego.travel+=travel
-    ego.v+=ego.a*dt
-    moveEgo(dt,travel)
-    for(const obj of traffic)moveTraffic(obj,dt)
+    let path
+    if(ego.roadMotion){
+      const base=ego.s
+      path={start:roadPose(base,ego.offset,base),base}
+      contact.drive(ego,laneOffset[ego.lane],dt)
+    }else{
+      const travel=dt*(ego.v+.5*ego.a*dt),base=ego.s
+      ego.travel+=travel
+      ego.v+=ego.a*dt
+      path=moveEgo(dt,travel);path.base=base
+    }
+    for(const o of traffic){
+      if(o.roadMotion){
+        o.turnTravel+=Math.abs(o.v)*dt*(o.pathCurve||0)
+        contact.drive(o,laneOffset[o.lane],dt)
+      }else moveTraffic(o,dt)
+    }
+    const hit=contact.finish(dt)
+    if(hit){
+      if(ego.roadMotion&&!ego.recovering)adoptLane(ego)
+      for(const o of traffic)if(o.roadMotion&&!o.recovering)adoptLane(o)
+    }
+    if(ego.roadMotion){
+      const m=ego.roadMotion
+      const end=roadPose(ego.s,ego.offset,path.base)
+      path.end=end
+      ego.pathYaw=end.yaw+Math.atan2(m.vy,m.vx)
+      ego.wheel=wheelAngle(car,m.omega/Math.max(3,ego.v))
+      ego.rearSlip=ego.frontSlip=0
+      ego.lateralAcceleration=ego.lateralLoad=0
+      ego.correction=ego.offset-ego.plannedOffset;ego.correctionRate=m.vy
+      roadAttitude(ego,end)
+      if(contact.settled(ego,ego.plannedOffset)){ego.roadMotion=null;ego.recovering=false}
+    }
+    ride.spin(path.start,path.end)
+    // A push can change longitudinal queue order, independently of lane IDs.
+    let recovering=hit
+    for(const o of traffic)if(o.roadMotion){
+      recovering=true
+      if(contact.settled(o,laneOffset[o.lane])){o.roadMotion=null;o.recovering=false}
+    }
+    if(recovering)for(const [lane,cars] of lanes)cars.sort((a,b)=>lane<=-2?b.s-a.s:a.s-b.s)
     replenish()
     sim.time+=dt
   }
@@ -453,6 +516,13 @@ export function createHighway(car){
     for(const obj of traffic){
       const path=roadPose(obj.s,obj.offset,ego.s)
       Object.assign(obj,path)
+      if(obj.roadMotion){
+        const m=obj.roadMotion
+        obj.yaw=path.yaw+m.angle;obj.pathYaw=path.yaw+Math.atan2(m.vy,m.vx)
+        obj.pathCurve=obj.steerCurve=m.omega/Math.max(3,obj.v)
+        roadAttitude(obj,path)
+        continue
+      }
       if(obj.opposite)obj.yaw+=Math.PI
       const k=curvature(obj.s)
       let turn=(obj.opposite?-k:k)/(Math.sqrt(1-rise(obj.s)**2)-obj.offset*k)
@@ -466,14 +536,15 @@ export function createHighway(car){
       // knuckles around the rear axle, with a small load-dependent slip.
       obj.pathYaw=obj.yaw;obj.pathCurve=turn
       const load=obj.v*obj.v*turn+(obj.opposite?-1:1)*9.80665*Math.sin(path.bankAngle)
-      obj.yaw+=load/134-(obj.l/2-obj.rear)*turn
+      obj.bodySlip=load/134-(obj.l/2-obj.rear)*turn
+      obj.yaw+=obj.bodySlip
       obj.steerCurve=turn+load*(1/117-1/134)/obj.wb
       roadAttitude(obj,path)
     }
     const front=lead()
     sim.leadId=front?.id??null
     sim.gap=front?clearance(ego,front):Infinity
-    sim.status=change?(change.t<indicate?'准备':'')+(ego.signal<0?'向左变道':'向右变道')
+    sim.status=ego.roadMotion?'接触后回稳':change?(change.t<indicate?'准备':'')+(ego.signal<0?'向左变道':'向右变道')
       :front&&ego.following?'跟随前车'
       :ego.a<-.18?'减速巡航':ego.a>.18?'加速巡航':'车道保持'
   }

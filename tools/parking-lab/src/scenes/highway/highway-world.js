@@ -3,6 +3,7 @@ import {photo} from './highway-texture.js'
 import {groundOcclusion} from './highway-ground.js'
 import {infrastructure} from './highway-route.js'
 import {roadPose} from './highway-sim.js'
+import {railFaces} from './highway-contact.js'
 import {highwayMaterials,signs,signPixels,signFaces} from './highway-scenery-materials.js'
 import {landscape,mountains} from './highway-scenery-land.js'
 
@@ -85,7 +86,7 @@ function route(start){
       cache.set(s,p)
     }
     return (x,y=0,d=0)=>{
-      const lateral=dir>0?x:-14.25-x
+      const lateral=dir>0?x:railFaces.oppositeOrigin-x
       // Carry the outside shoulder elevation into the bank. Extending the
       // road's crossfall to the distant forest would tip entire hillsides.
       const level=p.y+p.crossSlope*Math.min(9.4,Math.max(-23.65,lateral))
@@ -120,7 +121,7 @@ function pavement({pavement,stone,steel,boards},at,start){
       strip(8.63,.005,8.86,.012,0x8c8779);strip(8.86,.012,8.98,.079,0x858579)
       strip(8.98,.079,9.4,.07,0xc0bca8)
       for(const side of [-1,1]){
-        const edge=side<0?-6.30:8.9
+        const edge=side<0?railFaces.median:railFaces.shoulder
         const post=edge+.181*side
         // Rolled lips and two projecting ridges. The continuous curved
         // normal at each fold is reconstructed in the zinc material.
