@@ -12,7 +12,7 @@ const part=(a,z)=>src.slice(src.indexOf(a),src.indexOf(z,src.indexOf(a)))
 function live(gear,percent,wall=false){
   const layout={start:{x:0,z:0,yaw:0},obstacles:[]},car=driverCars.at(-1)
   if(wall)layout.obstacles.push({x:0,z:(gear==='R'?1:-1)*(car.l/2+.117),w:10,l:.2,name:'test wall'})
-  const c={practicePedals,step,driveClock,layout,car,s:{...createState(layout,car),gear},
+  const c={updateParkingAudio(){},parkingImpact(){},parkAlerts:{quiet(){}},practicePedals,step,driveClock,layout,car,s:{...createState(layout,car),gear},
     cfg:{returnMode:2,creep:false,gasPercent:percent,brakePercent:percent},requestAnimationFrame(){},captureEyes:()=>({}),
     // halt() releases real cockpit holds before sampling the final pedal frame.
     // The VM has no HTML controls, but must represent that production boundary.

@@ -83,31 +83,34 @@ test('高速只提供首个主车受力事件；同一步 NPC 互撞不会发给
   assert.ok(sim.contactCount>=2);assert.equal(evt.length,1);assert.ok(evt[0].ids.includes(e.id))
   assert.ok(evt[0].closingMps>10);assert.ok(e.v>10)
 })
-test('音频时钟在无帧期间重复实际 875Hz 音样、不积压；静音、换档、到期与撞击即时撤销',()=>{
-  const env=[],osc=[],bufs=[],sources=[],rate=24000
+test('音频线程预排独立短音；三种相邻档切入 280ms 均覆盖六秒，静音、撞击及过期没有残音或追赶',()=>{
+  const env=[],osc=[]
   const param=()=>({setValueAtTime(){},exponentialRampToValueAtTime(v){this.peak??=v}})
   const make=()=>({connect(){},disconnect(){this.detached=true},start(t){this.startTime=t},stop(t){this.stopTime=t}})
-  const ac={state:'running',currentTime:4,sampleRate:rate,createGain:()=>{const g={...make(),gain:param()};env.push(g);return g},
+  const ac={state:'running',currentTime:4,sampleRate:24000,createGain:()=>{const g={...make(),gain:param()};env.push(g);return g},
     createOscillator:()=>{const o={...make(),frequency:param()};osc.push(o);return o},
-    createBuffer:(n,len)=>{const w=new Float32Array(len);const b={getChannelData:()=>w};bufs.push(b);return b},
-    createBufferSource:()=>{const n=make();sources.push(n);return n},createBiquadFilter:()=>({...make(),frequency:{},Q:{}})}
-  const v=warningVoices(ac,{})
-  v.radar(850,.65)
-  const far=sources[0],wave=far.buffer.getChannelData(0)
-  assert.ok(far.loop);assert.equal(wave.length,20400);assert.equal(far.stopTime,10)
-  let crossings=0
-  for(let i=1;i<rate*.024;i++)if(wave[i-1]<=0&&wave[i]>0)crossings++
-  assert.ok(crossings===21||crossings===22);assert.ok(wave.slice(rate*.075).every(n=>n===0))
-  ac.currentTime=7.93;v.radar(850,.65)
-  assert.equal(sources.length,1,'4 s without JS must not start a late second oscillator')
-  assert.equal(far.stopTime,13.93,'fresh real observation renews bounded audio-time lease')
-  ac.currentTime=7.95;v.radar(150,.35)
-  assert.ok(far.detached);assert.equal(sources[1].buffer.getChannelData(0).length,3600)
-  assert.equal(sources[1].startTime,7.95,'no catch-up queue')
-  v.silence('radar');assert.ok(sources[1].detached)
-  v.radar(280,.65);ac.currentTime+=7;v.radar(280,.65)
-  assert.ok(sources[2].detached&&sources[3].startTime===ac.currentTime,'only one current-band restart after timeout')
-  v.impact(.45,.65);assert.ok(sources[3].detached);const light=env.at(-1).gain.peak
+    createBuffer:(n,len)=>({getChannelData:()=>new Float32Array(len)}),
+    createBufferSource:make,createBiquadFilter:()=>({...make(),frequency:{},Q:{}})}
+  const v=warningVoices(ac,{}),live=()=>osc.filter(o=>!o.detached&&o.frequency.value===875)
+  for(const sourceMs of [850,150,490]){
+    ac.currentTime=4;v.radar(sourceMs,.65)
+    assert.ok(live().length<=40&&live().length>=6)
+    ac.currentTime=4.77;v.radar(280,.65)
+    const original=live(),first=original[0].startTime
+    assert.ok(original.length>=20&&first>=4.77&&first<=5.05+1e-9)
+    for(const [i,o] of original.entries()){
+      assert.ok(Math.abs(o.startTime-first-.28*i)<1e-8)
+      assert.ok(Math.abs(o.stopTime-o.startTime-.075)<1e-8&&o.stopTime<=10.77)
+    }
+    ac.currentTime=8.10;v.radar(280,.65)
+    const more=live().filter(o=>!original.includes(o))
+    assert.ok(more.length>=10&&more.every(o=>o.startTime>10.4),'renewal appends; does not replay anything missed')
+    ac.currentTime=15;v.radar(280,.35)
+    assert.equal(live()[0].startTime,15,'expired lease starts at this one new measurement')
+    assert.ok(original.every(o=>o.detached))
+    v.silence('radar');assert.equal(live().length,0)
+  }
+  v.radar(150,.65);v.impact(.45,.65);assert.equal(live().length,0);const light=env.at(-1).gain.peak
   v.impact(12,.65);assert.ok(env.at(-1).gain.peak>light*2)
   const n=osc.length;v.impact(1,0);v.radar(150,0);assert.equal(osc.length,n)
   v.silence();assert.ok(env.every(o=>o.detached))

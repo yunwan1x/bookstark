@@ -33,7 +33,7 @@ test('production parking tick records one complete stationary brake-held MIST in
   const src=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
   const live=src.slice(src.indexOf('let then=0\nfunction tick('),src.indexOf('async function start()'))
   const record=src.slice(src.indexOf('function record(reset='),src.indexOf('function reset(rebuild='))
-  const ctx={stepWiper,setWiperMode,supportsWipers}
+  const ctx={stepWiper,setWiperMode,supportsWipers,updateParkingAudio(){}}
   runInNewContext(`
     const s={pose:{x:0,z:0,yaw:0},v:0,gear:'D'},car={id:'sealdmi'},localCars=new Map()
     const brakes=new Set(['p1']),actions=new Set(['brake']),brakeTap=false,freeLook={tick(){}},document={hidden:false}

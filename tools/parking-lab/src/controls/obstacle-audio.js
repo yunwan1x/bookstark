@@ -3,29 +3,12 @@
 // adjusted when a learner changes or mutes these two training cues.
 export function warningVoices(ac,destination){
   const active=new Set()
-  const tones=new Map()
-  let noise,loop
-  function stopRadar(){
-    const v=loop
-    if(!v)return
-    loop=null;v.src.onended=null;v.gain.disconnect();v.src.stop();v.src.disconnect()
-  }
-  function tone(ms){
-    if(tones.has(ms))return tones.get(ms)
-    // One short chirp plus exactly one distance band's remainder of silence.
-    // The browser's audio renderer repeats it even if WebGL blocks JS frames.
-    const rate=ac.sampleRate,b=ac.createBuffer(1,Math.round(ms*rate/1000),rate),w=b.getChannelData(0)
-    for(let i=0;i<.075*rate;i++){
-      const u=i/rate,envelope=Math.min(1,u/.006)*Math.exp(-Math.max(0,u-.006)*118)
-      w[i]=.1*envelope*Math.sin(2*Math.PI*875*u)
-    }
-    tones.set(ms,b);return b
-  }
-  function voice(tag,t,duration,peak){
+  let noise,band
+  function voice(tag,t,duration,peak,out=destination){
     const gain=ac.createGain(),nodes=[],sources=[]
     gain.gain.setValueAtTime(.00001,t);gain.gain.exponentialRampToValueAtTime(peak,t+.006)
     gain.gain.exponentialRampToValueAtTime(.00001,t+duration)
-    gain.connect(destination)
+    gain.connect(out)
     const item={tag,stop(){
       gain.disconnect()
       for(const src of sources)try{src.stop()}catch{}
@@ -38,33 +21,37 @@ export function warningVoices(ac,destination){
     return {gain,nodes,source,end}
   }
   function silence(tag){
-    if(!tag||tag==='radar')stopRadar()
+    // Disconnect the bus first: already-queued *future* chirps are as
+    // important to cancel as the one that may be sounding right now.
+    if(!tag||tag==='radar'){band?.gain.disconnect();band=null}
     for(const v of active)if(!tag||v.tag===tag)v.stop()
   }
   return {
     radar(ms,level){
-      if(!level||ac.state!=='running'||!Number.isFinite(ms)){stopRadar();return}
       const t=ac.currentTime,sec=ms/1000
-      if(loop&&t>=loop.deadline)stopRadar()
-      if(loop?.ms===ms){
-        if(loop.gain.gain.value!==level)loop.gain.gain.value=level
-        // The simulator itself stops advancing when JS stalls. Do not keep
-        // claiming proximity indefinitely if it never delivers a fresh read.
-        if(loop.deadline-t<5.5){loop.deadline=t+6;loop.src.stop(loop.deadline)}
-        return
+      if(!level||ac.state!=='running'||![150,280,490,850].includes(ms)){silence('radar');return}
+      if(band&&t>=band.deadline)silence('radar')
+      if(band?.ms!==ms){
+        const previous=!band?-Infinity:t<band.start?band.previous:
+          band.start+Math.floor((t-band.start)/band.sec)*band.sec
+        silence('radar')
+        const gain=ac.createGain();gain.gain.value=level;gain.connect(destination)
+        const start=Math.max(t,previous+sec)
+        band={ms,sec,gain,previous,start,next:start,deadline:t}
       }
-      // A new band uses the most recent regularly-timed beat as its origin;
-      // a late frame never adds a burst of missed beeps or a double onset.
-      let previous=-Infinity
-      if(loop){
-        previous=t>=loop.start?loop.start+Math.floor((t-loop.start)*1000/loop.ms)*loop.ms/1000:loop.previous
-        stopRadar()
+      if(band.gain.gain.value!==level)band.gain.gain.value=level
+      if(band.deadline-t>=5.5)return
+      // Schedule actual short oscillator voices on the audio clock, *not* a
+      // JS interval or a looping buffer. In native Chromium a short buffer
+      // scheduled across a band change could play once but not loop. The car
+      // can't move between simulation steps, but no fresh observation means
+      // the last known reading must still expire within six seconds.
+      band.deadline=t+6
+      if(band.next<t-1e-6)band.next+=Math.ceil((t-band.next)/sec)*sec
+      for(;band.next+.075<=band.deadline;band.next+=sec){
+        const at=band.next,v=voice('radar',at,.075,.1,band.gain),o=ac.createOscillator()
+        o.type='sine';o.frequency.value=875;v.source(o);v.end()
       }
-      const start=Math.max(t,previous+sec),src=ac.createBufferSource(),gain=ac.createGain()
-      src.buffer=tone(ms);src.loop=true;gain.gain.value=level;src.connect(gain);gain.connect(destination)
-      const v=loop={src,gain,ms,start,previous,deadline:t+6}
-      src.onended=()=>{if(loop===v)loop=null;src.disconnect();gain.disconnect()}
-      src.start(start);src.stop(v.deadline)
     },
     impact(speed,level){
       if(!level||!(speed>.025)||ac.state!=='running')return
