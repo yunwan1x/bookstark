@@ -1,6 +1,7 @@
 import { bindGroups } from './groups.js';
 export { renderGroupTabs } from './groups.js';
 import { bundledMark } from '../../platform/brands.js';
+import { bindItemEditing, syncTargets } from '../../ui/edit-mode.js';
 import { $, esc } from '../../ui/dom.js';
 import { TONES, resolveIconMeta, hydrateFavicons } from '../../platform/icons.js';
 import { data, state } from '../../app/store.js';
@@ -25,9 +26,10 @@ export function renderUrlGrid() {
 
   const grid = $('urlGrid');
   if (!list.length) {
-    grid.innerHTML = data.links.length
-      ? '<div class="empty-state">当前筛选下没有匹配的网址</div>'
-      : '<button class="add-key">＋ 添加网址</button>';
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = data.links.length ? '当前筛选下没有匹配的网址' : '还没有网址';
+    grid.replaceChildren(empty);
     return;
   }
 
@@ -87,9 +89,6 @@ export function renderUrlGrid() {
             esc(chipLabel) +
             '</button>'
           : '<span class="env-chip tone-' + esc(envTone) + '">' + esc(chipLabel) + '</span>') +
-        '<button type="button" class="u-edit-btn" data-edit-link="' +
-        esc(link.id) +
-        '" title="编辑网址" aria-label="编辑网址"><i class="fa-solid fa-pen"></i></button>' +
         '</div>' +
         '</article>'
       );
@@ -100,62 +99,18 @@ export function renderUrlGrid() {
       'beforeend',
       '<button class="add-key" title="添加网址" aria-label="添加网址"><i class="fa-solid fa-plus"></i></button>',
     );
+  syncTargets(grid, 'nav');
   hydrateFavicons(grid);
 }
 
 export function bindBoard() {
-  const face = document.querySelector('.clock-face');
-  face.onclick = () => {
-    const open = $('urlBoardSection').classList.toggle('show-tools');
-    face.setAttribute('aria-expanded', String(open));
-    if (!open && state.boardCollapsed) $('toggleBoardBtn').click();
-  };
-  // Board Collapse (only active when both modules are shown together)
-  $('toggleBoardBtn').onclick = () => {
-    if (state.activeView !== 'all') return;
-    state.boardCollapsed = !state.boardCollapsed;
-    $('toggleBoardBtn').setAttribute('aria-expanded', String(!state.boardCollapsed));
-    $('urlBoardBody').hidden = state.boardCollapsed;
-  };
-
   bindGroups(renderUrlGrid);
   // Add Link
   $('addLinkBtn').onclick = () => openLinkDialog(null);
 
   // URL Grid delegation
   const grid = $('urlGrid');
-  function reveal(tile) {
-    openEnvPopover(tile.dataset.linkId, tile);
-  }
-  grid.oncontextmenu = (e) => {
-    const tile = e.target.closest('.url-tile');
-    if (tile) {
-      e.preventDefault();
-      reveal(tile);
-    }
-  };
-  let hold, held;
-  grid.onpointerdown = (e) => {
-    const tile = e.target.closest('.url-tile');
-    held = false;
-    if (!tile || e.button !== 0) return;
-    hold = setTimeout(() => {
-      held = true;
-      reveal(tile);
-    }, 550);
-  };
-  grid.onpointerup = grid.onpointercancel = grid.onpointerleave = () => clearTimeout(hold);
-  grid.addEventListener(
-    'click',
-    (e) => {
-      if (held) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        held = false;
-      }
-    },
-    true,
-  );
+  bindItemEditing(grid, 'nav', (tile) => openLinkDialog(tile.dataset.linkId));
   $('urlGrid').onclick = (e) => {
     if (e.target.closest('.add-key')) return openLinkDialog(null);
     const popBtn = e.target.closest('[data-open-env-pop]');
@@ -164,12 +119,6 @@ export function bindBoard() {
       e.stopPropagation();
       openEnvPopover(popBtn.dataset.openEnvPop, popBtn);
       return;
-    }
-    const editBtn = e.target.closest('[data-edit-link]');
-    if (editBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      openLinkDialog(editBtn.dataset.editLink);
     }
   };
 }

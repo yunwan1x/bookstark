@@ -1,36 +1,14 @@
-import { looksLikeCommandOrPath } from './commands.js';
 import { $, genId, showToast } from '../../ui/dom.js';
 import { data, state, saveData } from '../../app/store.js';
 import { renderTagRail } from './tags.js';
 import { renderMemoGrid } from './notebook.js';
 
 export function bindComposer() {
-  const input = $('noteInput');
-  const mirror = $('draftLight');
-  function markLines() {
-    const lines = input.value.split('\n');
-    mirror.replaceChildren(
-      ...lines.map((line) => {
-        const div = document.createElement('div');
-        div.textContent = line || '\u200b';
-        if (looksLikeCommandOrPath(line)) div.className = 'draft-command';
-        return div;
-      }),
-    );
-    mirror.scrollTop = input.scrollTop;
-  }
-  input.addEventListener('scroll', () => {
-    mirror.scrollTop = input.scrollTop;
-  });
-  input.addEventListener('focus', markLines);
-  input.addEventListener('input', markLines);
   const fold = () => $('noteComposer').querySelector(':focus')?.blur();
-  $('closeDraft').onclick = $('foldDraft').onclick = fold;
   $('noteComposer').addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !e.isComposing) fold();
   });
-  $('filterTab').onclick = () => $('notesSection').classList.toggle('filters-open');
-  $('writeTab').onclick = $('write').onclick = () => {
+  $('write').onclick = () => {
     const composer = $('noteComposer');
     composer.classList.add('opening');
     $('noteInput').focus();
@@ -51,7 +29,6 @@ export function bindComposer() {
     for (const chip of $('quickTagChips').children) chip.hidden = chip.dataset.extra === 'true';
     ta.focus();
     ta.setSelectionRange(nextPos, nextPos);
-    markLines();
   };
 
   $('noteInput').oninput = ({ target }) => {
@@ -82,12 +59,11 @@ export function bindComposer() {
       createdAt: now,
       updatedAt: now,
     });
-    if (!saveData('随记已保存')) {
+    if (!saveData('速记已保存')) {
       data.notes.shift();
       return;
     }
     ta.value = '';
-    mirror.replaceChildren();
     $('noteComposer').classList.remove('suggesting');
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       $('noteComposer').animate(

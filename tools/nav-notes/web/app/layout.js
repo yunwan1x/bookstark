@@ -1,3 +1,4 @@
+import { setEditing } from '../ui/edit-mode.js';
 import { $ } from '../ui/dom.js';
 import { viewPrefs, state, saveViewPrefs } from './store.js';
 import { renderEnvBar } from '../features/environments/switch.js';
@@ -7,32 +8,14 @@ import { renderTagRail } from '../features/notes/tags.js';
 import { renderMemoGrid } from '../features/notes/notebook.js';
 
 export function applyViewLayout() {
-  $('appRoot').dataset.view =
-    viewPrefs.showNav && viewPrefs.showNotes ? state.activeView : viewPrefs.showNav ? 'nav' : 'notes';
   const bothEnabled = viewPrefs.showNav && viewPrefs.showNotes;
-  if (!bothEnabled) {
-    state.activeView = viewPrefs.showNav ? 'nav' : 'notes';
-  } else if (!['nav', 'notes', 'all'].includes(state.activeView)) {
-    state.activeView = 'nav';
-  }
-  const showNavPanel = viewPrefs.showNav && (state.activeView === 'nav' || state.activeView === 'all');
-  const showNotesPanel =
-    viewPrefs.showNotes && (state.activeView === 'notes' || state.activeView === 'all');
-
-  $('urlBoardSection').hidden = !showNavPanel;
-  $('notesSection').hidden = !showNotesPanel;
+  if (!bothEnabled) state.activeView = viewPrefs.showNav ? 'nav' : 'notes';
+  const showNav = state.activeView === 'nav';
+  if ($('appRoot').dataset.view !== state.activeView) setEditing('');
+  $('appRoot').dataset.view = state.activeView;
+  $('urlBoardSection').hidden = !showNav;
+  $('notesSection').hidden = showNav;
   $('viewSeg').hidden = !bothEnabled;
-
-  const singleNav = showNavPanel && !showNotesPanel;
-  document.querySelector('.clock-face').disabled = singleNav;
-  $('appRoot').classList.toggle('single-nav-mode', singleNav);
-  if (singleNav) {
-    $('urlBoardBody').hidden = false;
-    $('toggleBoardBtn').setAttribute('aria-expanded', 'true');
-  } else {
-    $('urlBoardBody').hidden = state.boardCollapsed;
-    $('toggleBoardBtn').setAttribute('aria-expanded', String(!state.boardCollapsed));
-  }
 
   $('viewSeg')
     .querySelectorAll('[data-view-tab]')
@@ -73,10 +56,9 @@ export function updateSearchBadges() {
 }
 
 export function setActiveView(view) {
-  if (!['nav', 'notes', 'all'].includes(view)) return;
+  if (!['nav', 'notes'].includes(view)) return;
   if (view === 'nav' && !viewPrefs.showNav) return;
   if (view === 'notes' && !viewPrefs.showNotes) return;
-  if (view === 'all' && !(viewPrefs.showNav && viewPrefs.showNotes)) return;
   state.activeView = view;
   viewPrefs.lastView = view;
   saveViewPrefs();
@@ -94,6 +76,12 @@ export function renderAll() {
 }
 
 export function bindLayout() {
+  for (const button of document.querySelectorAll('[data-edit-mode]')) {
+    button.onclick = () => {
+      closeEnvPopover();
+      setEditing(button.getAttribute('aria-pressed') === 'true' ? '' : button.dataset.editMode);
+    };
+  }
   $('viewSeg').onclick = (e) => {
     const btn = e.target.closest('[data-view-tab]');
     if (!btn) return;

@@ -8,25 +8,21 @@ export const header = `
   </div>
 
   <div class="view-seg" id="viewSeg" role="tablist" aria-label="视图切换">
-<button type="button" class="view-seg-btn" role="tab" aria-selected="false" data-view-tab="all">
-  <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
-  <span>全部</span>
-</button>
 <button type="button" class="view-seg-btn active" role="tab" aria-selected="true" data-view-tab="nav">
   <i class="fa-solid fa-compass" aria-hidden="true"></i>
-  <span>导航</span>
+  <span>网址</span>
   <span class="view-seg-badge" id="navSearchBadge" hidden>0</span>
 </button>
 <button type="button" class="view-seg-btn" role="tab" aria-selected="false" data-view-tab="notes">
   <i class="fa-solid fa-note-sticky" aria-hidden="true"></i>
-  <span>随记</span>
+  <span>速记</span>
   <span class="view-seg-badge" id="notesSearchBadge" hidden>0</span>
 </button>
 </div>
 
 <label class="search-wrap" for="globalSearch">
   <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-  <input id="globalSearch" aria-label="搜索网址或随记" type="search" autocomplete="off" placeholder="搜索网址或随记">
+  <input id="globalSearch" aria-label="搜索网址或速记" type="search" autocomplete="off" placeholder="搜索网址或速记">
   <kbd class="kbd" id="searchShortcut">⌘K</kbd>
 </label>
 `;

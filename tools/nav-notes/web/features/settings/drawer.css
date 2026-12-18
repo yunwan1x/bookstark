@@ -31,12 +31,6 @@
     overscroll-behavior: contain;
   }
 }
-@media (min-width: 960px) {
-  [data-view='all']:has(#settingsMenu:not([hidden])) .notes-layout {
-    visibility: hidden;
-    pointer-events: none;
-  }
-}
 .settings-title,
 .menu-check-row,
 .default-view-pills,

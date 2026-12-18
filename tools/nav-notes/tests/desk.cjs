@@ -26,7 +26,6 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(shots, 'desk-' + name + '.png') });
   };
-  await page.click('[data-view-tab=all]');
   await page.waitForTimeout(380);
   await page.hover('.url-tile:nth-child(3)');
   await shot('home');
@@ -39,7 +38,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
         }),
       );
     const original = await bounds();
-    for (const view of ['nav', 'notes', 'all']) {
+    for (const view of ['notes', 'nav']) {
       await page.click('[data-view-tab=' + view + ']');
       assert.deepEqual(await bounds(), original, 'Stable header in ' + view);
     }
@@ -50,14 +49,15 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     ));
   }
   await checkHeader();
-  const panels = await page.evaluate(() =>
-    ['#urlBoardSection', '#notesSection'].map((id) => {
-      const { width, height, bottom } = document.querySelector(id).getBoundingClientRect();
-      return { width, height, bottom };
-    }),
-  );
-  assert(Math.abs(panels[0].bottom - panels[1].bottom) < 24);
-  assert(Math.abs(panels[0].width - 785) < 32 && Math.abs(panels[0].height - 842) < 32);
+  assert.deepEqual(await page.locator('[data-view-tab]').evaluateAll(nodes => nodes.map(el => el.dataset.viewTab)), ['nav','notes']);
+  assert.equal(await page.locator('[data-default-view=all]').count(), 0);
+  await page.keyboard.press('Alt+2');
+  await page.keyboard.press('Alt+3');
+  assert(await page.locator('#notesSection').isVisible());
+  assert(await page.locator('#urlBoardSection').isHidden());
+  await page.keyboard.press('Alt+1');
+  assert(await page.locator('#urlBoardSection').isVisible());
+  assert(await page.locator('#notesSection').isHidden());
   assert.equal(await page.locator('.url-tile').count(), 9);
   await page.click('#settingsMenuBtn');
   assert((await page.locator('#settingsMenu').boundingBox()).width > 620);
@@ -69,11 +69,11 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.click('#settingsMenuBtn');
   await page.click('#themeLightBtn');
   await page.keyboard.press('Escape');
-  await page.click('.clock-face');
   await page.waitForSelector('#addLinkBtn');
-  await page.click('.clock-face');
+  await page.click('[data-view-tab=notes]');
   await page.check('.task input >> nth=0');
   await page.uncheck('.task input >> nth=0');
+  await page.click('[data-view-tab=nav]');
   const bar = await page.locator('.track').boundingBox();
   await page.mouse.move(bar.x + 4, bar.y + 6);
   await page.mouse.down();
@@ -81,18 +81,19 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.mouse.up();
   assert.equal(await page.locator('.env-pill.active').getAttribute('data-env-id'), 'lan');
   await page.hover('.url-tile:nth-child(3)');
-  await shot('all');
+  await shot('nav');
   await page.click('.url-tile:nth-child(2)', { button: 'right' });
-  assert.equal(await page.locator('#envPopover .env-pop-item').count(), 1);
-  await page.click('#quickEdit');
   await page.waitForSelector('#linkDialog[open]');
   await page.fill('#linkDefaultUrlInput', 'https://docker.com');
   assert.equal(await page.locator('#linkIconPreview .mark-docker').count(), 1);
   await page.click('[data-pick-icon=brand-github]');
   assert.equal(await page.locator('#linkIconPreview .mark-github').count(), 1);
   await page.keyboard.press('Escape');
+  await page.click('[data-view-tab=notes]');
+  await page.click('#write');
   await page.fill('#noteInput', '临时草稿');
-  await page.click('#foldDraft');
+  await page.click('[data-view-tab=nav]');
+  await page.click('[data-view-tab=notes]');
   await page.click('#write');
   assert.equal(await page.inputValue('#noteInput'), '临时草稿');
   await page.fill('#noteInput', '#运维 检查镜像\ndocker images');
@@ -141,12 +142,10 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.click('#themeDarkBtn');
   await page.keyboard.press('Escape');
   await page.hover('.url-tile:nth-child(3)');
-  await page.click('[data-view-tab=all]');
-  await page.hover('.url-tile:nth-child(3)');
   await page.click('[data-view-tab=notes]');
   await shot('notes');
-  await page.click('[data-view-tab=all]');
   await page.waitForTimeout(380);
+  await page.click('#write');
   await page.fill('#noteInput', '草稿');
   await page.evaluate(() =>
     document
@@ -157,6 +156,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   );
   await page.waitForSelector('canvas', { state: 'detached' });
   assert.equal(await page.inputValue('#noteInput'), '草稿');
+  await page.click('[data-view-tab=nav]');
   await page.click('.env-pill[data-env-id=public]');
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;
@@ -169,8 +169,14 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   assert.equal(await page.locator('.memo-card').count(), 3);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const tab of ['notes', 'all', 'nav']) {
+    for (const tab of ['notes', 'nav']) {
       await page.click('[data-view-tab=' + tab + ']');
+      if (tab === 'notes') {
+        assert(await page.locator('.tag-btn-left').first().evaluate(el => el.scrollWidth <= el.clientWidth));
+        await page.click('#tagRail [data-filter-tag=ARCHIVED]');
+        assert(await page.locator('#tagRail .active').evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+        await page.click('#tagRail [data-filter-tag=ALL]');
+      }
       assert(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
         tab + ' overflow at ' + width,
@@ -199,7 +205,6 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.click('[data-view-tab=all]');
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(shots, 'desk-mobile.png'), fullPage: true });
   for (const width of [390, 1440]) {
@@ -232,7 +237,17 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     (await import('./app/layout.js')).renderAll();
   });
   assert(await page.locator('.board-left').isHidden());
-  await page.click('.add-key');
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.equal(await page.getByRole('button', { name: '添加网址', exact: true }).count(), 1);
+    assert(await page.locator('#urlGrid .empty-state').isVisible());
+    assert(await page.locator('#addLinkBtn').evaluate(el => {
+      const button = el.getBoundingClientRect();
+      const label = el.querySelector('span').getBoundingClientRect();
+      return button.right <= innerWidth && button.height >= 42 && button.height - label.height >= 16;
+    }));
+  }
+  await page.click('#addLinkBtn');
   const checkFrame = async () => {
     const frame = await page.locator('#linkForm').boundingBox();
     const lip = await page.locator('#linkDialog').evaluate((el) =>
@@ -251,11 +266,17 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.fill('#linkDefaultUrlInput', 'https://example.org');
   await page.click('#linkForm [type=submit]');
   assert(await page.locator('#groupTabs').isVisible());
+  assert(await page.locator('#urlGrid .add-key').isVisible());
   assert.equal(await page.locator('[data-group=ALL]').textContent(), '全部 (1)');
   await page.click('.url-tile', { button: 'right' });
-  await page.click('#quickEdit');
   await checkFrame();
   await page.click('#deleteLinkBtn');
+  await page.click('#deleteDialog [value=cancel]');
+  assert(await page.isVisible('#linkDialog'));
+  await page.click('#deleteLinkBtn');
+  await page.click('#deleteDialog [value=delete]');
+  await page.locator('#urlGrid .empty-state').waitFor();
+  assert.equal(await page.locator('#urlGrid .add-key').count(), 0);
   assert(await page.locator('.board-left').isHidden());
   await page.evaluate(async () => {
     const { data } = await import('./app/store.js');

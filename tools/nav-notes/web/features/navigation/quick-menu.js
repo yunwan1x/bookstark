@@ -1,3 +1,4 @@
+import { openLinkDialog } from './link-editor.js';
 import { $, esc } from '../../ui/dom.js';
 import { data, state } from '../../app/store.js';
 import { shortcutMark } from '../../platform/brands.js';
@@ -30,8 +31,7 @@ export function openEnvPopover(linkId, anchor) {
     <button id="quickEdit"><i class="fa-solid fa-pencil"></i> 编辑网址</button>`;
   $('quickEdit').onclick = () => {
     closeEnvPopover();
-    const tile = [...document.querySelectorAll('.url-tile')].find((el) => el.dataset.linkId === linkId);
-    tile?.querySelector('[data-edit-link]').click();
+    openLinkDialog(linkId);
   };
   pop.hidden = false;
   const rect = tile.getBoundingClientRect();

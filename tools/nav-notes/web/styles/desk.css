@@ -247,11 +247,6 @@ kbd {
     translate: 0 12px;
   }
 }
-@media (min-width: 960px) {
-  [data-view='all'] .workspace:not(:has(#urlBoardBody[hidden])) {
-    grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
-  }
-}
 .btn-primary,
 .btn-dark,
 .view-seg-btn.active,
@@ -404,10 +399,6 @@ html[data-theme='light'] body::after {
   display: grid;
   place-items: center;
 }
-.clock-face i,
-.bookmarks {
-  display: none;
-}
 .task {
   display: flex;
   align-items: center;
@@ -454,11 +445,6 @@ html[data-theme='light'] body::after {
   }
   .topbar .view-seg {
     flex-shrink: 0;
-  }
-  .app[data-view='all'] .workspace:not(:has(#urlBoardBody[hidden])) {
-    grid-template-columns: minmax(0, 1.33fr) minmax(0, 1fr);
-    margin-right: 1.25%;
-    gap: 1.15%;
   }
 }
 html[data-theme='light'] .board-card,
@@ -514,17 +500,6 @@ body::before {
 }
 [data-theme='dark'] .workspace .notes-layout .composer #noteInput {
   color: #392510;
-}
-@media (min-width: 960px) {
-  [data-theme='dark'] .app[data-view='all'] .notes-layout:before {
-    filter: invert(0.88) sepia(0.48) brightness(0.8) drop-shadow(0 1vw 1vw #0009);
-  }
-  [data-view='all'] .workspace .notes-layout .paper-head {
-    flex-shrink: 0;
-  }
-  [data-view='all'] .workspace .notes-layout .memo-card {
-    display: flow-root;
-  }
 }
 @media (min-width: 960px) {
   html[data-theme='light'] body:after {

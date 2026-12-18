@@ -10,7 +10,7 @@ function restore(parsed) {
   if (!restoreData(parsed)) return;
   $('globalSearch').value = state.searchQuery = '';
   renderAll();
-  showToast('已恢复 ' + data.links.length + ' 个网址，' + data.notes.length + ' 条随记');
+  showToast('已恢复 ' + data.links.length + ' 个网址，' + data.notes.length + ' 条速记');
 }
 
 async function snapshot(save, slot = 0) {

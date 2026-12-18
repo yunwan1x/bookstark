@@ -51,22 +51,22 @@ export function loadViewPrefs() {
     showNav: true,
     showNotes: true,
     defaultView: 'last',
-    lastView: localStorageHasDesk() ? 'nav' : 'all',
+    lastView: 'nav',
   };
   try {
     const raw = localStorage.getItem(DEVICE_VIEW_PREFS_KEY);
     if (raw) {
       const p = JSON.parse(raw);
       if (p && typeof p === 'object') {
-        const showNav = p.showNav !== false;
+        const showNav = p.showNav !== false || p.showNotes === false;
         const showNotes = p.showNotes !== false;
-        const defaultView = ['last', 'nav', 'notes', 'all'].includes(p.defaultView)
+        const defaultView = ['last', 'nav', 'notes'].includes(p.defaultView)
           ? p.defaultView
           : 'last';
-        const lastView = ['nav', 'notes', 'all'].includes(p.lastView) ? p.lastView : 'nav';
+        const lastView = ['nav', 'notes'].includes(p.lastView) ? p.lastView : 'nav';
         return {
-          showNav: showNav || !showNotes ? showNav : true,
-          showNotes: showNotes || !showNav ? showNotes : true,
+          showNav,
+          showNotes,
           defaultView,
           lastView,
         };
@@ -79,12 +79,4 @@ export function resolveInitialView(prefs) {
   if (prefs.showNav && !prefs.showNotes) return 'nav';
   if (!prefs.showNav && prefs.showNotes) return 'notes';
   return prefs.defaultView === 'last' ? prefs.lastView : prefs.defaultView;
-}
-
-function localStorageHasDesk() {
-  try {
-    return Boolean(localStorage.getItem(DATA_KEY));
-  } catch {
-    return false;
-  }
 }

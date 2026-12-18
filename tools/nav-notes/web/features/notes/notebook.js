@@ -1,4 +1,6 @@
-import { $, esc, showToast } from '../../ui/dom.js';
+import { bindItemEditing, syncTargets } from '../../ui/edit-mode.js';
+import { bindNoteEditor, openNoteEditor } from './editor.js';
+import { $, esc } from '../../ui/dom.js';
 import { data, state, saveData } from '../../app/store.js';
 import { copyText } from '../../platform/clipboard.js';
 import { tagTone, parseTags, formatTime, renderTagRail } from './tags.js';
@@ -56,7 +58,7 @@ export function renderMemoGrid() {
       '<div class="empty-state">' +
       (q || state.activeTag !== 'ALL'
         ? '没有匹配的随手记，换个标签或关键词试试'
-        : '在上方输入框随手写一句，打上 #标签 即可快速归档') +
+        : '点击「新建」写下第一条速记，用 #标签 分类') +
       '</div>';
     return;
   }
@@ -64,7 +66,6 @@ export function renderMemoGrid() {
   host.innerHTML = filtered
     .map((note) => {
       const tags = parseTags(note.content);
-      const isEditing = state.editingNoteId === note.id;
       const tagsHtml = tags.length
         ? tags
             .map(
@@ -83,20 +84,7 @@ export function renderMemoGrid() {
       const prefix =
         note.content.match(/^(?:#[\u4e00-\u9fa5A-Za-z0-9_./-]{1,24}(?:[ \t]+|(?=\r?\n|$)))+/)?.[0] || '';
       const body = prefix ? note.content.slice(prefix.length).trimStart() : note.content;
-      const bodyHtml = isEditing
-        ? '<div class="inline-editor" data-edit-box="' +
-          esc(note.id) +
-          '">' +
-          '<textarea id="inlineEditArea">' +
-          esc(note.content) +
-          '</textarea>' +
-          '<div class="inline-editor-actions">' +
-          '<button type="button" class="btn btn-ghost btn-xs" data-cancel-edit>取消</button>' +
-          '<button type="button" class="btn btn-dark btn-xs" data-save-edit="' +
-          esc(note.id) +
-          '">保存 ⌘↵</button>' +
-          '</div></div>'
-        : '<div class="memo-body">' + renderNoteBody(body) + '</div>';
+      const bodyHtml = '<div class="memo-body">' + renderNoteBody(body) + '</div>';
 
       return (
         '<article class="memo-card' +
@@ -110,31 +98,6 @@ export function renderMemoGrid() {
         '">' +
         tagsHtml +
         '</div>' +
-        '<div class="memo-ops">' +
-        '<button type="button" class="memo-op-btn' +
-        (note.pinned ? ' is-active' : '') +
-        '" data-pin-note="' +
-        esc(note.id) +
-        '" title="' +
-        (note.pinned ? '取消置顶' : '置顶') +
-        '"><i class="fa-solid fa-thumbtack"></i></button>' +
-        '<button type="button" class="memo-more memo-op-btn" aria-label="更多操作" aria-expanded="false"><i class="fa-solid fa-ellipsis"></i></button>' +
-        '<div class="memo-actions">' +
-        `<button type="button" class="memo-op-btn menu-pin" data-pin-note="${esc(note.id)}" title="${note.pinned ? '取消置顶' : '置顶'}"><i class="fa-solid fa-thumbtack"></i></button>` +
-        '<button type="button" class="memo-op-btn" data-edit-note="' +
-        esc(note.id) +
-        '" title="编辑"><i class="fa-solid fa-pen"></i></button>' +
-        '<button type="button" class="memo-op-btn" data-archive-note="' +
-        esc(note.id) +
-        '" title="' +
-        (note.archived ? '恢复到列表' : '归档') +
-        '"><i class="fa-solid ' +
-        (note.archived ? 'fa-rotate-left' : 'fa-box-archive') +
-        '"></i></button>' +
-        '<button type="button" class="memo-op-btn is-danger" data-delete-note="' +
-        esc(note.id) +
-        '" title="删除"><i class="fa-solid fa-trash"></i></button></div>' +
-        '</div>' +
         '</div>' +
         bodyHtml +
         '<div class="memo-foot"><span>' +
@@ -147,37 +110,13 @@ export function renderMemoGrid() {
     })
     .join('');
 
-  if (state.editingNoteId) {
-    const ta = $('inlineEditArea');
-    if (ta) {
-      ta.focus();
-      ta.setSelectionRange(ta.value.length, ta.value.length);
-    }
-  }
+  syncTargets(host, 'notes');
 }
 
 export function bindNotebook() {
-  function closeActions() {
-    const open = $('memoGrid').querySelector('.memo-more[aria-expanded=true]');
-    open?.setAttribute('aria-expanded', 'false');
-    return open;
-  }
-  document.addEventListener(
-    'click',
-    (e) => {
-      if (!e.target.closest('.memo-more,.memo-actions')) closeActions();
-    },
-    true,
-  );
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeActions()?.focus();
-  });
+  bindNoteEditor(renderMemoGrid);
+  bindItemEditing($('memoGrid'), 'notes', (card) => openNoteEditor(card.dataset.noteId));
   $('memoGrid').onclick = (e) => {
-    const more = e.target.closest('.memo-more');
-    if (more) {
-      if (closeActions() !== more) more.setAttribute('aria-expanded', 'true');
-      return;
-    }
     if (e.target.matches('[data-task-line]')) {
       const note = data.notes.find((x) => x.id === e.target.closest('[data-note-id]').dataset.noteId);
       const tasks = [...e.target.closest('.memo-body').querySelectorAll('[data-task-line]')];
@@ -201,85 +140,5 @@ export function bindNotebook() {
       renderMemoGrid();
       return;
     }
-
-    const pinBtn = e.target.closest('[data-pin-note]');
-    if (pinBtn) {
-      const n = data.notes.find((x) => x.id === pinBtn.dataset.pinNote);
-      if (n) {
-        n.pinned = !n.pinned;
-        saveData(n.pinned ? '已置顶' : '已取消置顶');
-        renderTagRail();
-        renderMemoGrid();
-      }
-      return;
-    }
-
-    const editBtn = e.target.closest('[data-edit-note]');
-    if (editBtn) {
-      state.editingNoteId = editBtn.dataset.editNote;
-      renderMemoGrid();
-      return;
-    }
-
-    if (e.target.closest('[data-cancel-edit]')) {
-      state.editingNoteId = null;
-      renderMemoGrid();
-      return;
-    }
-
-    const saveBtn = e.target.closest('[data-save-edit]');
-    if (saveBtn) {
-      const ta = $('inlineEditArea');
-      const nextContent = (ta ? ta.value : '').trim();
-      if (!nextContent) {
-        showToast('内容不能为空');
-        return;
-      }
-      const n = data.notes.find((x) => x.id === saveBtn.dataset.saveEdit);
-      if (n) {
-        n.content = nextContent;
-        n.updatedAt = Date.now();
-      }
-      state.editingNoteId = null;
-      saveData('修改已保存');
-      renderTagRail();
-      renderMemoGrid();
-      showToast('已更新');
-      return;
-    }
-
-    const archBtn = e.target.closest('[data-archive-note]');
-    if (archBtn) {
-      const n = data.notes.find((x) => x.id === archBtn.dataset.archiveNote);
-      if (n) {
-        n.archived = !n.archived;
-        if (n.archived) n.pinned = false;
-        saveData(n.archived ? '已归档' : '已恢复');
-        renderTagRail();
-        renderMemoGrid();
-        showToast(n.archived ? '已移入归档' : '已恢复到列表');
-      }
-      return;
-    }
-
-    const delBtn = e.target.closest('[data-delete-note]');
-    if (delBtn) {
-      const id = delBtn.dataset.deleteNote;
-      if (!confirm('删除这条随记？')) return;
-      data.notes = data.notes.filter((x) => x.id !== id);
-      if (state.editingNoteId === id) state.editingNoteId = null;
-      saveData('已删除');
-      renderTagRail();
-      renderMemoGrid();
-      showToast('已删除该条记录');
-    }
   };
-
-  $('memoGrid').addEventListener('keydown', (e) => {
-    if (e.target && e.target.id === 'inlineEditArea' && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-      e.preventDefault();
-      const btn = $('memoGrid').querySelector('[data-save-edit]');
-      if (btn) btn.click();
-    }
-  });
 }

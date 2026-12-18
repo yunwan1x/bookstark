@@ -56,11 +56,11 @@
   }
 }
 @container board (min-width:880px) {
-  .single-nav-mode .board-left .group-tab {
+  [data-view='nav'] .board-left .group-tab {
     font-size: clamp(15px, 1.53cqw, 23px);
     padding: 0.72em 1.08em;
   }
-  .single-nav-mode .board-left .group-tabs {
+  [data-view='nav'] .board-left .group-tabs {
     padding-bottom: 10px;
     gap: 12px;
   }
