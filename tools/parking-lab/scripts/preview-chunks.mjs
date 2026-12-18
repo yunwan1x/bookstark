@@ -1,3 +1,4 @@
+import {radioLicense} from './radio-presets.mjs'
 import {execFileSync} from 'node:child_process'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -71,6 +72,7 @@ export function exportPreviewChunks(preview,engine){
         for(const [old,next] of variants)js=js.replaceAll(old,next)
       }
       const sources=Object.entries(item.inputs).filter(([,value])=>value.bytesInOutput>0).map(([name])=>name)
+      if(sources.includes('../radio/web/lib/hls.min.js'))js+='\n/* HLS.js license and notices\n'+radioLicense()+'*/\n'
       const responsibilities=Object.entries(groups).filter(([,re])=>sources.some(s=>re.test(basename(s)))).map(([group])=>group)
       const asset=preview.asset('mjs',Buffer.from(js),{role:path===entry?'application':'chunk',imports:[...imports].sort(),groups:responsibilities,sources})
       finished.set(path,asset)

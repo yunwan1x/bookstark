@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process'
 import {resolve} from 'node:path'
 import {createRequire} from 'node:module'
 import {packMesh,expandMesh} from './src/vehicles/mesh-packet.mjs'
+import {carRadioPresets,radioLicense} from './scripts/radio-presets.mjs'
 const preview=process.argv[2]==='--preview'
   ? (await import('./scripts/preview-assets.mjs')).openPreview(process.argv.slice(3))
   : null
@@ -13,7 +14,8 @@ const esbuild=(entry,opts)=>execFileSync(process.env.ESBUILD||'esbuild',[entry,'
 const three=vendor+'/three.module.min.js'
 const license=read(vendor+'/LICENSE','utf8')
 const css=read('styles/style.css','utf8')+read('styles/marks.css','utf8')+read('styles/blind.css','utf8')+read('styles/fleet.css','utf8')+read('styles/measure.css','utf8')+read('styles/sensor.css','utf8')+read('styles/minimal.css','utf8')+read('styles/seat-direct.css','utf8')+read('styles/quick-steer.css','utf8')+read('styles/free-look.css','utf8')+read('styles/outdoor-ui.css','utf8')+read('styles/highway.css','utf8')+read('styles/cockpit-controls.css','utf8')+read('styles/cockpit-media.css','utf8')
-let html=read('template.html','utf8')
+const presetJson=JSON.stringify(carRadioPresets()).replaceAll('<','\\u003c')
+let html=read('template.html','utf8').replace('<!--seal-radio-->','<script type="application/json" id="sealRadioStations">'+presetJson+'</script>')
 if(preview){
   // Same Three.js source as the fully bundled release, but one sharable
   // module per engine build, independent of parking application changes.
@@ -81,4 +83,4 @@ for(const id of ['su7','golf','b17']){
   }
 }
 if(preview)preview.publish(html)
-else write(process.env.QA_BUILD||'停车练习室.html',html+'\n<!--\n'+license+'-->\n')
+else write(process.env.QA_BUILD||'停车练习室.html',html+'\n<!--\n'+license+'\n'+radioLicense()+'-->\n')

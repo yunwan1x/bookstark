@@ -12,7 +12,7 @@ export function bindSealCockpit({app,world,sight,active,inside,outside,highway,b
     if(!active())return false
     if(id==='media'){media.open();return true}
     if(id.startsWith('screen'))return media.handle(id,value)
-    if(id==='mediaToggle'){if(!media.state().fileName)return false;media.toggle();return true}
+    if(id==='mediaToggle')return media.toggle()
     if(id==='volume'){media.volume(value);return true}
     if(id==='mirrorSelect'){
       selectedMirror=value;notify('已选'+mirrorName()+' · 按方向键调节');return true
@@ -64,7 +64,10 @@ export function bindSealCockpit({app,world,sight,active,inside,outside,highway,b
   function keyUp(e){if(e.key.toLowerCase()==='z')horn.release('key:Z')}
   function clear(){physical.clear();horn.clear();picker.close()}
   function reset(){clear();media.reset();selectedMirror=0}
-  function sync(){const on=active();soundButton.hidden=!on;if(previousActive&&!on){clear();media.close()}previousActive=on}
+  function sync(){
+    const wasActive=previousActive,on=active();previousActive=on;soundButton.hidden=!on
+    if(wasActive&&!on)reset()
+  }
   window.addEventListener('blur',clear)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()})
   window.addEventListener('pagehide',()=>{clear();media.reset()})

@@ -140,7 +140,7 @@ export function dmiBands(rows){
       c.fillStyle=dark?'#284150':'#b4cdd1';c.fillRect(14,i?0:103,836,2)
       if(!i){
         label(c,'海豹 DM-i',124,43,32,fg,600)
-        label(c,'♫ 媒体',124,81,28,accent,600)
+        label(c,'收音机',124,81,28,accent,600)
         label(c,hw?'高速巡航':cfg.camera?'俯视    |    后方':'驾驶状态',450,68,40,fg,600)
         label(c,hw?distance+' km':s.hold?'AUTO HOLD':'READY',742,67,34,accent,700)
       }else{

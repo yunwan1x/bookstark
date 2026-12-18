@@ -174,7 +174,8 @@ def packing_inputs(args):
         def git(*argv):
             return subprocess.check_output(["git","--no-optional-locks","-C",str(repo),*argv],
                                            stderr=subprocess.STDOUT).decode().strip()
-        paths=("tools/parking-lab","static/vendor/three/0.185.1")
+        paths=("LICENSE","tools/parking-lab","static/vendor/three/0.185.1","tools/radio/web/sources.js",
+               "tools/radio/web/lib/hls.min.js","tools/radio/web/lib/LICENSE")
         need(not git("status","--porcelain=v1","--untracked-files=normal","--",*paths),
              "pin a clean parking/vendor source or supply a reviewed manifest provenance")
         origin={"git_sha":git("rev-parse","HEAD"),"tree":git("rev-parse","HEAD^{tree}"),

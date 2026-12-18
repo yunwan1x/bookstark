@@ -20,7 +20,7 @@ export function makeMediaScreen(attach,parent,width,height){
   return {mesh,update(s){
     mesh.visible=!!s
     if(!s){last='';return}
-    const key=[s.phase,s.fileName,s.gain,s.deviceGain,s.detail,s.focused].join('\t')
+    const key=[s.phase,s.index,s.gain,s.deviceGain,s.detail,s.focused].join('\t')
     if(key!==last){last=key;drawCockpitMedia(ctx,s);tex.needsUpdate=true}
   }}
 }

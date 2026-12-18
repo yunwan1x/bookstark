@@ -3,11 +3,11 @@
 export const COCKPIT_MEDIA_WIDTH=864,COCKPIT_MEDIA_HEIGHT=486
 const W=COCKPIT_MEDIA_WIDTH,H=COCKPIT_MEDIA_HEIGHT
 const rect=(id,x,y,w,h)=>({id,x,y,w,h})
-const back=rect('screenBack',20,10,203,76),clear=rect('screenClear',680,10,164,76)
-const select=rect('screenSelect',20,241,404,108),toggle=rect('screenToggle',440,241,404,108)
+const back=rect('screenBack',20,10,203,76),toggle=rect('screenToggle',630,105,214,120)
+const presets=[20,440].map((x,i)=>rect('screenStation'+i,x,241,404,108))
 const down=rect('screenVolumeDown',20,365,104,105),up=rect('screenVolumeUp',740,365,104,105)
 const slider=rect('screenVolume',130,365,604,105)
-const controls=[back,clear,select,toggle,down,slider,up]
+const controls=[back,toggle,...presets,down,slider,up]
 const railStart=158,railEnd=707
 const clamp=v=>Math.max(0,Math.min(1,v))
 export const volumeFromU=u=>Number.isFinite(u)?clamp((u*W-railStart)/(railEnd-railStart)):null
@@ -18,11 +18,8 @@ export function mediaUV(u,v){
   return hit?{id:hit.id,u,v}:null
 }
 
-const statuses={
-  empty:'仅在本机播放，不上传',ready:'已就绪 · 点播放',starting:'正在打开',playing:'正在播放',
-  paused:'已暂停',ended:'播放完毕',error:'无法播放此文件'
-}
-export function mediaStatus(phase){return statuses[phase]||statuses.empty}
+const statuses={ready:'点击收听',starting:'正在连接',playing:'正在收听',buffering:'正在缓冲',paused:'已暂停',error:'直播暂不可用'}
+export function mediaStatus(phase){return statuses[phase]||statuses.ready}
 
 const ink='#e8f8f6',accent='#a6f0dc',hint='#adbfca'
 const font='system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif'
@@ -60,7 +57,6 @@ function circle(c,x,y,r,color){
 function glyph(c,key,x,y,color){
   c.save();c.translate(x,y)
   if(key==='back'){line(c,[[10,-12],[-6,0],[10,12]],color,5)}
-  if(key==='file'){line(c,[[-13,-9],[-5,-9],[-1,-4],[13,-4],[13,12],[-13,12],[-13,-9]],color,4)}
   if(key==='play'){
     c.beginPath();c.moveTo(-9,-14);c.lineTo(13,0);c.lineTo(-9,14);c.closePath();c.fillStyle=color;c.fill()
   }
@@ -84,30 +80,35 @@ function button(c,r,label,icon,options={}){
   focus(c,r,focused)
 }
 export function drawCockpitMedia(c,state={}){
-  const {fileName='',phase='empty',gain=.35,detail='',deviceGain=false,focused=null}=state
-  const hot=phase==='playing'||phase==='starting'
+  const {phase='ready',index=0,stations=[],gain=.35,detail='',deviceGain=false,focused=null}=state
+  const station=stations[index],hot=phase==='playing'||phase==='starting'||phase==='buffering'
   c.save()
   const wash=c.createLinearGradient(0,0,W,H)
   wash.addColorStop(0,'#1c313d');wash.addColorStop(.56,'#101f28');wash.addColorStop(1,'#0b171e')
   c.fillStyle=wash;c.fillRect(0,0,W,H)
   button(c,back,'驾驶画面','back',{subtle:true,focused})
-  text(c,'本地音乐',432,48,41,ink,690,'center')
-  button(c,clear,'移除',null,{subtle:true,off:!fileName,focused})
-  fill(c,21,105,822,120,17,'#213944')
-  fill(c,36,118,96,94,16,'#155b5e')
-  c.save();c.translate(84,165)
-  line(c,[[-5,9],[-5,-19],[18,-25],[18,4]],accent,5)
-  circle(c,-13,12,9,accent);circle(c,10,8,9,accent);c.restore()
-  text(c,fileName||'未选择音乐',149,142,38,ink,690,'left',657)
-  text(c,detail||mediaStatus(phase),150,187,30,hint,500,'left',645)
-  if(hot)for(const [i,h] of [13,29,19,34].entries())fill(c,774+i*11,168-h/2,6,h,3,accent)
-  button(c,select,'选择音乐','file',{focused})
-  button(c,toggle,hot?'暂停':phase==='ended'?'重播':'播放',hot?'pause':'play',{primary:!!fileName,off:!fileName,focused})
+  text(c,'车载收音机',432,48,41,ink,690,'center')
+  text(c,'电台预设',837,49,26,hint,550,'right')
+  fill(c,20,105,594,120,17,'#213944')
+  fill(c,35,119,81,92,13,'#155b5e')
+  for(const [i,h] of [17,38,60,32,16].entries())line(c,[[48+i*13,165-h/2],[48+i*13,165+h/2]],accent,6)
+  text(c,station?.name||'无电台',134,144,39,ink,690,'left',456)
+  const info=detail||[phase==='ready'?station?.genre:'',mediaStatus(phase)].filter(Boolean).join(' · ')
+  text(c,info,135,190,29,hint,510,'left',460)
+  button(c,toggle,hot?'暂停':phase==='error'?'重试':'收听',null,{primary:!!station,off:!station,focused})
+  for(const [i,r] of presets.entries()){
+    if(!stations[i])continue
+    const selected=i===index
+    fill(c,r.x,r.y,r.w,r.h,15,selected?'#295955':'#213944')
+    text(c,'预设 '+String(i+1).padStart(2,'0'),r.x+19,r.y+30,23,selected?accent:hint,540)
+    text(c,stations[i].name,r.x+19,r.y+75,37,ink,665,'left',r.w-38)
+    focus(c,r,focused)
+  }
   button(c,down,null,'minus',{subtle:true,focused})
   button(c,up,null,'plus',{subtle:true,focused})
   fill(c,slider.x,slider.y,slider.w,slider.h,15,'#142a33')
   const level=clamp(Number.isFinite(gain)?gain:0)
-  text(c,'音乐音量',railStart,391,30,hint,570)
+  text(c,'电台音量',railStart,391,30,hint,570)
   text(c,deviceGain?'请用设备音量键':Math.round(level*100)+'%',railEnd,391,32,accent,650,'right')
   line(c,[[railStart,439],[railEnd,439]],'#4f656d',11)
   const thumb=railStart+(railEnd-railStart)*level
