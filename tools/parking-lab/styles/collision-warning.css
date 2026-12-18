@@ -26,6 +26,8 @@
    its first rendered frame; the UI's paint-aware phase chooses the state. */
 @media(prefers-reduced-motion:no-preference){
  #collisionWarning .cwEdge::before,#collisionWarning .cwEdge::after{transition:background-color .15s ease-out,box-shadow .15s ease-out}
+ /* If an edge is reused on another side, even an in-flight 150ms colour transition must end before it moves. */
+ #collisionWarning[data-snap] .cwEdge::before,#collisionWarning[data-snap] .cwEdge::after{transition:none}
  #collisionWarning[data-active][data-phase=impact] .cwEdge::before,#collisionWarning[data-active][data-phase=impact] .cwEdge::after{background:#fff4d9;box-shadow:0 0 0 2px var(--cue),0 0 13px 3px var(--cue);transition:none}
  #collisionWarning[data-active][data-phase=impact] .cwEdge::before{height:7px}
  #collisionWarning[data-active][data-phase=impact] .cwEdge::after{width:7px}

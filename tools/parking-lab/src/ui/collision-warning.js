@@ -57,18 +57,19 @@ export function collisionSession(now=()=>performance.now()){
 // across actual, distinct game-frame callbacks; repeated draw calls within
 // a frame never count. Let even a brief released hit show one steady frame.
 export function collisionPresentation(){
-  let item=null,serial=0,phase='steady',start=0,last=NaN,chances=0,steadyPaints=0
+  let item=null,serial=0,phase='steady',snap=false,start=0,last=NaN,chances=0,steadyPaints=0
   return {
     get phase(){return phase},
+    get snap(){return snap},
     frame(current,seq,t,reduced){
       if(current){
         // A different physical side is not entitled to the old side's
         // highlight inside the global gate. Move the label/steady marker,
         // but do not light up fresh pixels or queue a later pulse.
-        if(item&&seq===serial&&item.side!==current.side)phase='steady'
+        if(item&&seq===serial&&item.side!==current.side){phase='steady';snap=true}
         item=current
         if(seq!==serial){
-          serial=seq;start=last=t;chances=steadyPaints=0;phase=reduced?'steady':'impact'
+          serial=seq;start=last=t;chances=steadyPaints=0;snap=false;phase=reduced?'steady':'impact'
         }
       }
       if(!item)return null
@@ -82,7 +83,7 @@ export function collisionPresentation(){
       if(!current&&phase==='steady'&&steadyPaints>=1)item=null
       return item
     },
-    reset(){item=null;serial=chances=steadyPaints=0;phase='steady';last=NaN}
+    reset(){item=null;serial=chances=steadyPaints=0;phase='steady';snap=false;last=NaN}
   }
 }
 
@@ -122,12 +123,13 @@ export function collisionWarning(root){
         detail.textContent=[item.part,item.name].filter(Boolean).join(' · ')
         live.textContent=title.textContent+'，'+detail.textContent
         nextLayout=0
-      }else{delete root.dataset.active;delete root.dataset.pulse;delete root.dataset.phase;live.textContent=''}
+      }else{delete root.dataset.active;delete root.dataset.pulse;delete root.dataset.phase;delete root.dataset.snap;live.textContent=''}
     }
     if(item){
       // Pulse ID changes only on distinct episodes, not every solver tick.
       if(seq!==serial)root.dataset.pulse=seq%2?'a':'b'
       if(root.dataset.phase!==display.phase)root.dataset.phase=display.phase
+      if(root.hasAttribute('data-snap')!==display.snap)root.toggleAttribute('data-snap',display.snap)
       if(force||t>=nextLayout){place(root,plate);nextLayout=t+300}
     }
     serial=seq

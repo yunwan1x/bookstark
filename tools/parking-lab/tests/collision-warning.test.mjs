@@ -52,13 +52,13 @@ test('同一 360ms 门限内 16 个不同物体/方位：文字立即更新，�
     s.enter('surface'+i,1.5,'',label,side)
     const item=d.frame(s.read(),s.generation,t,false)
     assert.equal(item.side,side);assert.equal(item.name,label);assert.equal(s.generation,1)
-    assert.equal(d.phase,i===0?'impact':'steady')
+    assert.equal(d.phase,i===0?'impact':'steady');assert.equal(d.snap,i>0)
     s.leave('surface'+i)
   }
   t=390;d.frame(s.read(),s.generation,t,false);assert.equal(d.phase,'steady')
   assert.equal(s.generation,1,'time alone cannot release a suppressed pulse')
   t=420;s.enter('new',1.8,'','新障碍','front')
-  assert.equal(s.generation,2);d.frame(s.read(),s.generation,t,false);assert.equal(d.phase,'impact')
+  assert.equal(s.generation,2);d.frame(s.read(),s.generation,t,false);assert.equal(d.phase,'impact');assert.equal(d.snap,false)
 })
 test('八向取真实部件/本车坐标；后视镜不是后保险杠，资料不足不猜',()=>{
   assert.deepEqual(['车头','车尾','右后视镜','左后视镜','左后轮','右前角','未识别'].map(parkingSide),
@@ -110,7 +110,7 @@ test('同一个游戏层开放给高速，拥有独立的读屏节点；无全�
   const html=file('template.html'),css=file('styles/collision-warning.css')
   assert.equal((html.match(/id="collisionWarning"/g)||[]).length,1)
   assert.match(html,/class="cwLive" role="status" aria-live="polite"/)
-  assert.match(css,/prefers-reduced-motion:reduce/);assert.match(css,/pointer-events:none/)
+  assert.match(css,/\[data-snap\] \.cwEdge::after\{transition:none\}/);assert.match(css,/prefers-reduced-motion:reduce/);assert.match(css,/pointer-events:none/)
   assert.match(file('styles/highway.css'),/#viewport>:not\([^)]*#collisionWarning/)
   assert.doesNotMatch(file('src/main.js')+file('src/scenes/highway/highway-sim.js'),/接触后车辆仍在移动|已接触障碍 ·|接触后回稳/)
   assert.doesNotMatch(file('src/training/coach-card.js'),/<em class="bad">接触/)
