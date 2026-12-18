@@ -202,13 +202,22 @@ function imageURL(raw) {
 }
 export function summary(text) {
     const {content,url}=splitSource(text);
-    const excerpt=content.replace(/!\[[^\]]*\]\([^)]*\)\)?|<img\b[^>]*>/gi,'')
+    const excerpt=content.replace(/!\[[^\]]*\]\([^)]*\)\)?|<img\b[^>]*>/gi,' ').replace(/[ \t]+/g,' ')
         .replace(/^#{1,6}\s+/gm,'').trim().split('\n\n')[0];
     return excerpt||safeUrl(url)?.hostname||'';
 }
 export function thumbnails(text) {
     return Array.from(text.matchAll(/!\[[^\]]*\]\(<?([^\s<>")]+)>?(?:\s+"[^"]*")?\)|<img\s[^>]*?\bsrc=["']([^"']+)["']/gi),
         m=>imageURL(m[1]||m[2])).filter(Boolean);
+}
+export function addThumbnail(row,images) {
+    if(!images?.length)return;
+    const thumb=el('img','page-thumb');
+    thumb.alt='';thumb.loading='lazy';thumb.referrerPolicy='no-referrer';
+    thumb.onerror=()=>thumb.remove();
+    thumb.src=images[0];
+    row.querySelector('small').prepend(el('span','page-img-count',images.length+tr(' 张',' images')));
+    row.prepend(thumb);
 }
 export function sourceSuffix(url) {
     return url?'\n\n['+tr('来源','Source')+'](<'+url+'>)':'';

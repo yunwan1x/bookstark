@@ -92,3 +92,16 @@ test('the inline startup watchdog never operates on a detached or locked account
     assert.equal(instance.document.body.dataset.localState,state);
   }
 });
+test('offline tasks use the first safe thumbnail and keep the original editable content',async()=>{
+  const f=fixture();
+  const session=await f.bind(7);
+  const content='抖音![1000116776](/upload-files/note/1.webp)上的名师。<img src="/upload-files/note/2.png">![x](javascript:bad)';
+  f.task.content=content;
+  const item=(await session.sections(options))[1].items[0];
+  assert.equal(item.title,'抖音 上的名师。');
+  assert.equal(item.thumb,'/upload-files/note/1.webp');
+  assert.equal(item.image_count,2);
+  assert.equal(f.task.content,content);
+  f.task.content='![123](/upload-files/note/1.webp)';
+  assert.equal((await session.sections(options))[1].items[0].title,'图片待办');
+});

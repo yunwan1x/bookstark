@@ -150,3 +150,32 @@ func TestHomeSectionsUntaggedAndRecentEnrichImageOnlyNotes(t *testing.T) {
 		t.Fatalf("unexpected recent item: %+v", recent)
 	}
 }
+
+func TestHomeTaskImages(t *testing.T) {
+	if err := InitDB(filepath.Join(t.TempDir(), "home-task-img.db")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = DB.Close() })
+	const content = `![123](/upload-files/note/1.webp)<img src="/upload-files/note/2.png">![x](javascript:bad)`
+	if _, err := DB.Exec("INSERT INTO md_tasks(member_id,content,create_time,modify_time) VALUES(1,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", content); err != nil {
+		t.Fatal(err)
+	}
+	sections, err := ListHomeSections(1, "updated")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, section := range sections {
+		if section.Key != "tasks" {
+			continue
+		}
+		if len(section.Items) != 1 {
+			t.Fatalf("expected one task, got %+v", section.Items)
+		}
+		item := section.Items[0]
+		if item.Title != "图片待办" || item.Thumb != "/upload-files/note/1.webp" || item.ImageCount != 2 {
+			t.Fatalf("unexpected home task: %+v", item)
+		}
+		return
+	}
+	t.Fatal("missing task section")
+}

@@ -125,8 +125,8 @@ export function bindTags(renderMemoGrid, updateSearchBadges) {
     const btn = e.target.closest('[data-filter-tag]');
     if (!btn) return;
     state.activeTag = btn.dataset.filterTag;
-    $('notesSection').classList.remove('filters-open');
-    renderTagRail();
+    $('tagRail').querySelector('.active')?.classList.remove('active');
+    btn.classList.add('active');
     renderMemoGrid();
   };
   $('activeFilterBar').onclick = (e) => {

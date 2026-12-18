@@ -16,16 +16,15 @@ export const settings = `
   <input type="checkbox" id="modNavCheck" checked>
 </label>
 <label class="menu-check-row" for="modNotesCheck">
-  <span><i class="fa-solid fa-note-sticky menu-ico-notes" aria-hidden="true"></i>标签随记</span>
+  <span><i class="fa-solid fa-note-sticky menu-ico-notes" aria-hidden="true"></i>标签速记</span>
   <input type="checkbox" id="modNotesCheck" checked>
 </label>
 <hr>
 <div class="menu-sec-title">启动默认页</div>
 <div class="default-view-pills" id="defaultViewPills" role="radiogroup" aria-label="启动默认页">
   <button type="button" class="dv-pill active" data-default-view="last">记住上次</button>
-  <button type="button" class="dv-pill" data-default-view="all">全部</button>
-  <button type="button" class="dv-pill" data-default-view="nav">导航</button>
-  <button type="button" class="dv-pill" data-default-view="notes">随记</button>
+  <button type="button" class="dv-pill" data-default-view="nav">网址</button>
+  <button type="button" class="dv-pill" data-default-view="notes">速记</button>
 </div>
 <hr>
 <div class="menu-sec-title">外观主题</div>

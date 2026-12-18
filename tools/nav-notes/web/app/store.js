@@ -20,8 +20,6 @@ export const state = {
   searchQuery: '',
   lastUrlMatchCount: 0,
   lastMemoMatchCount: 0,
-  boardCollapsed: false,
-  editingNoteId: null,
 };
 if (!data.envs.some((env) => env.id === state.activeEnv)) state.activeEnv = data.envs[0].id;
 export function saveViewPrefs() {
@@ -70,7 +68,7 @@ export function restoreData(parsed) {
     )
   )
     throw Error('invalid');
-  if (!confirm('恢复会替换当前网址、随记和环境，继续吗？')) return false;
+  if (!confirm('恢复会替换当前网址、速记和环境，继续吗？')) return false;
   try {
     localStorage.setItem(DATA_KEY, JSON.stringify(parsed));
   } catch {
@@ -80,6 +78,5 @@ export function restoreData(parsed) {
   data = parsed;
   if (!data.envs.some((env) => env.id === state.activeEnv)) state.activeEnv = data.envs[0].id;
   state.activeGroup = state.activeTag = 'ALL';
-  state.editingNoteId = null;
   return true;
 }

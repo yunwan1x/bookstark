@@ -25,16 +25,6 @@
   --bevel: inset 1px 2px 2px #fff9, inset -2px -2px 3px #60270030, 0 3px 0 #b38c67, 0 5px 6px #40200361;
   --well: inset 1px 3px 6px #3d1b0850, 0 1px 1px #fff9;
   --orange: linear-gradient(145deg, #ff9f28, #f46b00 78%, #df5000);
-  --metal: linear-gradient(
-    90deg,
-    #332517,
-    #ad967f 18%,
-    #fff 32%,
-    #896f4d 51%,
-    #302115 72%,
-    #f3dabe 90%,
-    #5d4936
-  );
 }
 html[data-theme='dark'] {
   color-scheme: dark;
@@ -247,11 +237,6 @@ kbd {
     translate: 0 12px;
   }
 }
-@media (min-width: 960px) {
-  [data-view='all'] .workspace:not(:has(#urlBoardBody[hidden])) {
-    grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
-  }
-}
 .btn-primary,
 .btn-dark,
 .view-seg-btn.active,
@@ -404,10 +389,6 @@ html[data-theme='light'] body::after {
   display: grid;
   place-items: center;
 }
-.clock-face i,
-.bookmarks {
-  display: none;
-}
 .task {
   display: flex;
   align-items: center;
@@ -454,11 +435,6 @@ html[data-theme='light'] body::after {
   }
   .topbar .view-seg {
     flex-shrink: 0;
-  }
-  .app[data-view='all'] .workspace:not(:has(#urlBoardBody[hidden])) {
-    grid-template-columns: minmax(0, 1.33fr) minmax(0, 1fr);
-    margin-right: 1.25%;
-    gap: 1.15%;
   }
 }
 html[data-theme='light'] .board-card,
@@ -514,17 +490,6 @@ body::before {
 }
 [data-theme='dark'] .workspace .notes-layout .composer #noteInput {
   color: #392510;
-}
-@media (min-width: 960px) {
-  [data-theme='dark'] .app[data-view='all'] .notes-layout:before {
-    filter: invert(0.88) sepia(0.48) brightness(0.8) drop-shadow(0 1vw 1vw #0009);
-  }
-  [data-view='all'] .workspace .notes-layout .paper-head {
-    flex-shrink: 0;
-  }
-  [data-view='all'] .workspace .notes-layout .memo-card {
-    display: flow-root;
-  }
 }
 @media (min-width: 960px) {
   html[data-theme='light'] body:after {

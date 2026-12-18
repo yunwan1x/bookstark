@@ -1,4 +1,5 @@
 import { bindPalette } from '../features/search/palette.js';
+import { setEditing } from '../ui/edit-mode.js';
 import { $ } from '../ui/dom.js';
 import { viewPrefs, state } from './store.js';
 import { renderUrlGrid } from '../features/navigation/board.js';
@@ -21,8 +22,8 @@ export function bindShell() {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openPalette();
-    } else if (e.altKey && !e.ctrlKey && !e.metaKey && ['1', '2', '3'].includes(e.key)) {
-      const map = { 1: 'nav', 2: 'notes', 3: 'all' };
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && ['1', '2'].includes(e.key)) {
+      const map = { 1: 'nav', 2: 'notes' };
       if (viewPrefs.showNav && viewPrefs.showNotes) {
         e.preventDefault();
         setActiveView(map[e.key]);
@@ -33,9 +34,8 @@ export function bindShell() {
     } else if (e.key === 'Escape') {
       closeEnvPopover();
       closeSettingsMenu();
-      if (state.editingNoteId) {
-        state.editingNoteId = null;
-        renderMemoGrid();
+      if ($('appRoot').dataset.editing) {
+        setEditing('');
       } else if (document.activeElement === searchInput && searchInput.value) {
         searchInput.value = '';
         state.searchQuery = '';

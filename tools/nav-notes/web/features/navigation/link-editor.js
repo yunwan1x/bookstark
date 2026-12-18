@@ -1,3 +1,5 @@
+import { setEditing } from '../../ui/edit-mode.js';
+import { confirmDelete } from '../../ui/confirm-delete.js';
 import { bundledMark, brandNames, brandMarkup } from '../../platform/brands.js';
 import { $, genId, esc, showToast } from '../../ui/dom.js';
 import { TONES, SWATCH_HEX, FA_ICONS, FA_ICON_SET, hashFaIcon } from '../../platform/icons.js';
@@ -223,26 +225,32 @@ export function bindEditor(renderGroupTabs, renderUrlGrid) {
       defaultUrl,
       envUrls,
     };
-    if (id) {
-      const idx = data.links.findIndex((x) => x.id === id);
-      if (idx >= 0) data.links[idx] = { ...data.links[idx], ...patch };
-    } else {
-      data.links.push({ id: genId(), ...patch });
+    const previous = data.links;
+    data.links = id
+      ? previous.map((link) => link.id === id ? { ...link, ...patch } : link)
+      : [...previous, { id: genId(), ...patch }];
+    if (!saveData('网址已保存')) {
+      data.links = previous;
+      return;
     }
-    saveData('网址已保存');
     $('linkDialog').close();
     renderGroupTabs();
     renderUrlGrid();
     showToast(id ? '网址已更新' : '已添加到网址大盘');
   };
-  $('deleteLinkBtn').onclick = () => {
+  $('deleteLinkBtn').onclick = async () => {
     const id = $('linkIdInput').value;
-    if (!id || !confirm('删除这个网址？')) return;
-    data.links = data.links.filter((x) => x.id !== id);
-    saveData('网址已删除');
+    if (!id || !(await confirmDelete('网址'))) return;
+    const previous = data.links;
+    data.links = previous.filter((x) => x.id !== id);
+    if (!saveData('网址已删除')) {
+      data.links = previous;
+      return;
+    }
     $('linkDialog').close();
     renderGroupTabs();
     renderUrlGrid();
+    if (!data.links.length) setEditing('');
     showToast('已删除该网址');
   };
 }

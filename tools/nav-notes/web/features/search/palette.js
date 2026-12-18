@@ -64,7 +64,7 @@ export function bindPalette() {
   dialog.className = 'modal palette';
   dialog.innerHTML = `<div class="modal-box">
     <div class="query"><i class="fa-solid fa-magnifying-glass"></i>
-      <input type="search" aria-label="全局搜索" placeholder="搜索网址、随记或命令">
+      <input type="search" aria-label="全局搜索" placeholder="搜索网址、速记或命令">
       <button aria-label="关闭"><kbd>Esc</kbd></button>
     </div><div id="matches"></div>
     <footer><span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span><span><kbd>↵</kbd> 打开或复制</span><span><kbd>${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} C</kbd> 复制</span></footer></div>`;
@@ -84,7 +84,7 @@ export function bindPalette() {
         ? '<h3><i class="fa-solid fa-link"></i>网址</h3>' + links.map(linkRow).join('')
         : '') +
         (notes.length
-          ? '<h3><i class="fa-solid fa-note-sticky"></i>随记</h3>' + notes.map(noteRow).join('')
+          ? '<h3><i class="fa-solid fa-note-sticky"></i>速记</h3>' + notes.map(noteRow).join('')
           : '') || '没有找到匹配项';
     rows = [...dialog.querySelectorAll('.result')];
     select(0);

@@ -59,7 +59,7 @@
       .trim()
       .slice(0, 50);
   }
-  function extractLocalNoteMeta(rawTitle, content) {
+  function extractLocalImageMeta(rawTitle, content, imageOnlyTitle = '图片笔记') {
     const imgs = [];
     for (const m of content.matchAll(mdImgRe)) {
       const u = safeImgUrl(m[2]);
@@ -93,7 +93,7 @@
           if (a) { title = a; break; }
         }
       }
-      if (!title && (image_count > 0 || looksImg)) title = '图片笔记';
+      if (!title && (image_count > 0 || looksImg)) title = imageOnlyTitle;
     }
     return { title, thumb, image_count };
   }
@@ -111,7 +111,7 @@
       if (typeof row.blog_content!=='string' || row.blog_content.startsWith('ENC:v1:') ||
           (row.blog_type && row.blog_type!=='note') || (row.editor_type && row.editor_type!=='markdown')) return;
       if (!valid(row.blog_id) && !row.pending) return;
-      const meta = extractLocalNoteMeta(row.blog_title, row.blog_content);
+      const meta = extractLocalImageMeta(row.blog_title, row.blog_content);
       title = meta.title || row.blog_content;
       thumb = meta.thumb;
       image_count = meta.image_count;
@@ -121,7 +121,11 @@
     }
     case 'tasks':
       if (!valid(row.task_id) && !row.pending) return;
+      if (typeof row.content !== 'string') return;
       title=row.content;
+      if (/!\[|<img/i.test(title)) {
+        ({title, thumb, image_count} = extractLocalImageMeta(title, title, '图片待办'));
+      }
       url='/notes?tab=tasks'+(valid(row.task_id)?'&task_id='+row.task_id:'');
       badge=row.done?'已完成':'待处理';
       break;

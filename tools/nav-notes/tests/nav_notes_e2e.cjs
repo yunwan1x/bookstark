@@ -65,7 +65,10 @@ function startStaticServer(root) {
 
     const legacy = (await import('./fixtures/legacy.mjs')).defaultData();
     await page.goto(url + '/tool.json');
-    await page.evaluate(data => localStorage.setItem('bookstark_nav_notes_v1',JSON.stringify(data)),legacy);
+    await page.evaluate(data => {
+      localStorage.setItem('bookstark_nav_notes_v1',JSON.stringify(data));
+      localStorage.setItem('bookstark_nav_notes_view_prefs_v1',JSON.stringify({defaultView:'all',lastView:'all'}));
+    },legacy);
     await page.goto(url, { waitUntil: 'networkidle' });
     // Force light theme first via unified settings dropdown
     if ((await page.locator('html').getAttribute('data-theme')) === 'dark') {
@@ -148,7 +151,9 @@ function startStaticServer(root) {
     await nasTile.locator('.u-ico.has-favicon img.u-favicon').waitFor({ state: 'visible', timeout: 5000 });
 
     // Edit NAS 管理 to test manual FA icon picker (choose fa-rocket in custom icon mode)
-    await nasTile.locator('[data-edit-link]').click();
+    await page.click('[data-edit-mode=nav]');
+    assert.equal(await nasTile.getAttribute('role'), 'button');
+    await nasTile.click();
     await page.click('[data-icon-mode="icon"]');
     await page.click('[data-pick-icon="rocket"]');
     await page.screenshot({ path: path.join(SHOT_DIR, 'live-e2e-icon-picker.png') });
@@ -157,7 +162,7 @@ function startStaticServer(root) {
     assert.strictEqual(await nasTile.locator('.u-ico.has-favicon').count(), 0, 'custom icon mode disables favicon overlay');
 
     // Switch NAS 管理 back to auto favicon for clean light screenshot
-    await nasTile.locator('[data-edit-link]').click();
+    await nasTile.click();
     await page.click('[data-icon-mode="auto"]');
     await page.click('#linkForm button[type="submit"]');
     await nasTile.locator('.u-ico.has-favicon img.u-favicon').waitFor({ state: 'visible', timeout: 5000 });
@@ -178,17 +183,17 @@ function startStaticServer(root) {
     await page.click('#resetFilterBtn');
     assert.strictEqual(await page.locator('.memo-card').count(), 5, 'reset back to 5 memos');
 
-    // 8. Inline edit note
-    await newCard.locator(".memo-more").click();
-    await newCard.locator('[data-edit-note]').click();
-    await page.fill('#inlineEditArea', '#模型 #新卡 DeepSeek-R1 32B 已校验\n/data/models/deepseek-r1-32b.gguf');
-    await newCard.locator('[data-save-edit]').click();
+    // 8. Edit a note via the shared mode switch
+    await page.click('[data-edit-mode=notes]');
+    await newCard.click();
+    await page.fill('#editNoteText', '#模型 #新卡 DeepSeek-R1 32B 已校验\n/data/models/deepseek-r1-32b.gguf');
+    await page.click('#editNoteForm [type=submit]');
     assert.ok((await newCard.textContent()).includes('已校验'));
 
-    // 9. Switch to All view & verify global search filters both
-    await page.click('[data-view-tab="all"]');
+    // 9. Global search filters both modules but only one panel is visible
+    await page.click('[data-view-tab="nav"]');
     assert.strictEqual(await page.locator('#urlBoardSection').isVisible(), true);
-    assert.strictEqual(await page.locator('#notesSection').isVisible(), true);
+    assert.strictEqual(await page.locator('#notesSection').isVisible(), false);
     await page.fill('#globalSearch', 'ComfyUI');
     assert.strictEqual(await page.locator('.url-tile').count(), 1);
     assert.strictEqual(await page.locator('.memo-card').count(), 1);
@@ -251,9 +256,10 @@ function startStaticServer(root) {
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(SHOT_DIR, 'live-e2e-mobile.png'), fullPage: true });
 
+    await require('./edit_mode.cjs')({browser, url, errors});
     await require('./desk.cjs')({browser, url, shots: SHOT_DIR, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
-    console.log('PASS: NavNotes E2E (3-way tab, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');
+    console.log('PASS: NavNotes E2E (two separate tabs, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');
   } finally {
     await browser.close();
     server.close();
