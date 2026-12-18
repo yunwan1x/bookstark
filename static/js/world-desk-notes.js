@@ -1,6 +1,6 @@
 import {el, tr, button, read, save, notify, icon, link} from './world-ui.js';
 import {member, opId, action, tool, group, field, heading, search, collection, problem, markdown,
-    sourceButton, sourceSuffix, splitSource, originLink, blogURL, untitled, loading, summary, thumbnails,
+    sourceButton, sourceSuffix, splitSource, originLink, blogURL, untitled, loading, summary, thumbnails, addThumbnail,
     renderTagTree, tagEditor} from './world-desk-ui.js';
 
 const defaultTitle = value => Array.from(value.trim().split('\n')[0]).slice(0,42).join('')||tr('随记','Note');
@@ -208,14 +208,7 @@ export function createJournal({enter,plan}) {
                 }
                 b.replaceChildren(group('b','',entry.pinned?icon('thumbtack'):null,item),el('small','',entry.excerpt),...(tagRow?[tagRow]:[]));
                 b.classList.toggle('current',entry.id===selected);
-                if(entry.images?.length){
-                    const thumb=el('img','page-thumb');
-                    thumb.alt='';thumb.loading='lazy';thumb.referrerPolicy='no-referrer';
-                    thumb.onerror=()=>thumb.remove();
-                    thumb.src=entry.images[0];
-                    b.querySelector('small').prepend(el('span','page-img-count',entry.images.length+tr(' 张',' images')));
-                    b.prepend(thumb);
-                }
+                addThumbnail(b,entry.images);
                 buttons.push(b);
             }
             for(const draft of drafts.values()) {

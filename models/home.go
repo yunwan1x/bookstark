@@ -233,6 +233,9 @@ func ListHomeSections(memberID int64, order string, filters ...HomeFilter) ([]Ho
 			case "articles":
 				item.URL = "/notes?tab=articles&id=" + id
 			case "tasks":
+				if looksLikeImageSyntax(item.Title) {
+					item.Title, item.Thumb, item.ImageCount = extractImageSummary(item.Title, item.Title, false, "图片待办")
+				}
 				item.URL = "/notes?tab=tasks&task_id=" + id
 			case "books":
 				item.URL = "/books/" + url.PathEscape(target) + "/edit"

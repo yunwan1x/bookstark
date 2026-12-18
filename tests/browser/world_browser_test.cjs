@@ -82,7 +82,9 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     const book = await create('/api/books',{book_name:'城市慢行指南'});
     await create(`/api/books/${book.book_id}/docs`,{document_name:'环湖路线',doc_type:'markdown'});
     await create('/api/bookmarks',{title:'洱海骑行路线图',url:'https://example.com/erhai',favicon:'/static/favicon.ico'});
-    await create('/api/tasks',{content:'确认周末天气预报'});
+    const taskImage='/upload-files/note/2026/11/09/1794201363103-853921.webp';
+    await page.route('**'+taskImage,r=>r.fulfill({path:require.resolve('../../static/favicon.svg'),contentType:'image/svg+xml'}));
+    await create('/api/tasks',{content:'抖音![1000116776]('+taskImage+')上的名师。'});
     await create('/api/tasks',{content:'打包防晒用品和水壶'});
     // Keep the clocks still while comparing mobile street pixels below the toolbar.
     await page.clock.setFixedTime(new Date('2026-12-17T14:20:00Z'));
@@ -136,6 +138,13 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     await modal.locator('[data-action=close]').click();
     const done = page.getByRole('checkbox',{name:'预约两辆单车'});
     await done.waitFor();
+    await page.waitForFunction(()=>document.querySelector('#desk .taskTitle img.page-thumb')?.naturalWidth>0);
+    const withImage=page.locator('#desk .taskTitle:has(.page-thumb)');
+    assert.equal(await withImage.locator('b').textContent(),'抖音 上的名师。');
+    assert.equal(await withImage.locator('img').getAttribute('src'),taskImage);
+    await withImage.click();
+    assert.equal(await modal.locator('[name=title]').inputValue(),'抖音![1000116776]('+taskImage+')上的名师。');
+    await modal.locator('[data-action=close]').click();
     for (const next of [true,false]) {
       const saved = page.waitForResponse(r=>r.url().endsWith('/done') && r.request().method()==='PATCH');
       await done.click();

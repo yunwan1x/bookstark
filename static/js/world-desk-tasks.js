@@ -1,5 +1,5 @@
 import {el, tr, button, read, save, notify, icon, link} from './world-ui.js';
-import {group, field, labeled, collection, feedback, modal, narrow, sourceButton, sourceSuffix, splitSource, search} from './world-desk-ui.js';
+import {group, field, labeled, collection, feedback, modal, narrow, sourceButton, sourceSuffix, splitSource, search, summary, thumbnails, addThumbnail} from './world-desk-ui.js';
 
 function date(offset=0) {
     const d=new Date();
@@ -156,8 +156,12 @@ export function createBoard({root,enter}) {
             change(item,next);
         }
         function slip(item) {
-            const info=splitTask(item);
-            const check=field('checkbox',info.title);
+            const {content,url}=splitSource(item.content);
+            const images=thumbnails(content);
+            const title=/!\[|<img/i.test(content)
+                ? summary(content).split('\n')[0].trim()||tr('图片待办','Image task')
+                : content.split('\n')[0]||item.content;
+            const check=field('checkbox',title);
             check.checked=item.done;
             check.disabled=writes.has(item.task_id);
             check.onchange=()=>{
@@ -169,9 +173,10 @@ export function createBoard({root,enter}) {
             tap.htmlFor=check.id;
             const open=button('',()=>taskForm({task:item}),'taskTitle');
             const description=group('small','',icon(item.done?'circle-check':'calendar-days'),' ',item.done?columns.done:dueName(item.due_date));
-            if(info.url)description.append('　',icon('link'));
+            if(url)description.append('　',icon('link'));
             if(item.child_total)description.append('　',icon('list-check'),' '+item.child_done+'/'+item.child_total);
-            open.append(el('b','',info.title||item.content),description);
+            open.append(el('b','',title),description);
+            addThumbnail(open,images);
             const entry=group('div','slip',tap,open);
             entry.dataset.task=item.task_id;
             entry.draggable=!narrow.matches;

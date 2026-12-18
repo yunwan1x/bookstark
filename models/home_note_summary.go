@@ -181,6 +181,10 @@ func extractNoteImages(content string) (thumb string, count int, alt string) {
 // ExtractNoteSummary derives a clean display title and safe thumbnail metadata
 // for home/world note listings without ever exposing raw note body content.
 func ExtractNoteSummary(rawTitle, rawContent string, encrypted bool) (title, thumb string, imageCount int) {
+	return extractImageSummary(rawTitle, rawContent, encrypted, DefaultImageNoteTitle)
+}
+
+func extractImageSummary(rawTitle, rawContent string, encrypted bool, imageOnlyTitle string) (title, thumb string, imageCount int) {
 	trimmedTitle := strings.TrimSpace(rawTitle)
 	var alt string
 	if !encrypted && !IsEncrypted(rawContent) && rawContent != "" {
@@ -204,7 +208,7 @@ func ExtractNoteSummary(rawTitle, rawContent string, encrypted bool) (title, thu
 		if encrypted {
 			return "加密笔记", "", 0
 		}
-		return DefaultImageNoteTitle, thumb, imageCount
+		return imageOnlyTitle, thumb, imageCount
 	}
 	return trimmedTitle, thumb, imageCount
 }

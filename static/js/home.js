@@ -76,6 +76,7 @@
     function formatRowTitle(item) {
         var raw = typeof item.title === 'string' ? item.title.trim() : '';
         if (!raw) return item.image_count > 0 ? lt('图片笔记', 'Image note') : lt('未命名', 'Untitled');
+        if (raw === '图片待办') return lt('图片待办', 'Image task');
         if (raw === '图片笔记') return lt('图片笔记', 'Image note');
         return raw;
     }
@@ -95,6 +96,7 @@
         };
         if (!thumbUrl) return fallback();
         var img = el('img', thumbClass || 'home-row-thumb');
+        img.referrerPolicy = 'no-referrer';
         img.src = thumbUrl;
         img.alt = '';
         img.loading = 'lazy';
