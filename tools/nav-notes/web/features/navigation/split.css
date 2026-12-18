@@ -53,7 +53,7 @@
   }
   [data-view='all'] .env-scroll {
     width: 100%;
-    scrollbar-width: thin;
+    padding-bottom: calc(0.64 * var(--desk-unit));
   }
   [data-view='all'] .env-options {
     min-width: 100%;

@@ -253,7 +253,7 @@
   #linkForm .modal-body {
     grid-template-columns: 1.32fr 1fr;
     gap: 1.1em 1.8em;
-    padding: 1.15em 2em;
+    padding: 1.15em 1.3em;
   }
   #linkForm .field:not(#customFaviconField) {
     display: grid;
@@ -445,5 +445,28 @@
   }
   #linkForm .field:not(#customFaviconField) {
     grid-template-columns: 6.65em minmax(0, 1fr);
+  }
+}
+
+/* Keep header, scrollable fields and actions inside the raised frame. */
+#linkForm {
+  padding: var(--lip);
+}
+#linkForm :is(.modal-head, .modal-foot) {
+  padding: 0.8em 1.3em;
+}
+#linkForm .modal-foot {
+  padding-bottom: 1em;
+}
+#linkForm .modal-foot-right {
+  margin-left: auto;
+}
+@media (max-width: 540px) {
+  #linkForm :is(.modal-head, .modal-body, .modal-foot) {
+    padding-inline: 0.8em;
+  }
+  #linkForm .modal-foot {
+    flex-wrap: wrap;
+    gap: 0.7em;
   }
 }

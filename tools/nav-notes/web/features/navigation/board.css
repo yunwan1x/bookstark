@@ -42,6 +42,7 @@
 .env-scroll {
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 5px;
   scrollbar-width: thin;
 }
@@ -50,7 +51,6 @@
   width: max-content;
   position: relative;
   padding-bottom: 24px;
-  touch-action: pan-y;
 }
 .env-pill {
   display: flex;
@@ -136,6 +136,7 @@
   font: normal 900 14px 'Font Awesome 6 Free';
   margin-right: 9px;
 }
+.single-nav-mode .board-left:has(.group-tabs[hidden]),
 .single-nav-mode .collapse-btn {
   display: none;
 }

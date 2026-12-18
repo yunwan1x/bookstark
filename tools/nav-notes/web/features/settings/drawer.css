@@ -4,10 +4,31 @@
   top: calc(100% + 20px);
   width: min(100%, max(455px, 47.8%));
   max-height: calc(100dvh - clamp(135px, 10vw, 185px));
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 1em 1.2em 1.2em;
   animation: arrive 0.25s;
   font-weight: 550;
+}
+#settingsMenu > :is(.settings-title, #settingsTabs) {
+  flex: none;
+  position: relative;
+  z-index: 1;
+}
+#settingsMenu > :is(#general, #backup) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-inline: -0.65em;
+  padding-inline: 0.65em;
+  padding-bottom: 0.65em;
+}
+@media (max-height: 480px) {
+  #settingsMenu {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 @media (min-width: 960px) {
   [data-view='all']:has(#settingsMenu:not([hidden])) .notes-layout {
@@ -130,6 +151,8 @@
   border-color: #da6200;
 }
 #settingsMenu .theme-pills button {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   background: var(--key);
   box-shadow: var(--bevel);
@@ -141,7 +164,9 @@
 .theme-pills button:before {
   content: '';
   display: block;
+  width: 100%;
   aspect-ratio: 1.53;
+  max-height: 15dvh;
   background: url(../../assets/preview-home.webp) center/cover;
   border-radius: 0.7em;
   margin-bottom: 0.24em;

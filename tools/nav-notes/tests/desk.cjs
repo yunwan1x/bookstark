@@ -30,6 +30,26 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.waitForTimeout(380);
   await page.hover('.url-tile:nth-child(3)');
   await shot('home');
+  async function checkHeader() {
+    const bounds = () =>
+      page.locator('.brand h1, .search-wrap, .view-seg, #settingsMenuBtn').evaluateAll((nodes) =>
+        nodes.map((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return [x, y, width, height];
+        }),
+      );
+    const original = await bounds();
+    for (const view of ['nav', 'notes', 'all']) {
+      await page.click('[data-view-tab=' + view + ']');
+      assert.deepEqual(await bounds(), original, 'Stable header in ' + view);
+    }
+    const scroll = page.locator('.env-scroll');
+    assert.equal(await scroll.evaluate((el) => getComputedStyle(el).overflowY), 'hidden');
+    assert(await scroll.evaluate((el) =>
+      el.querySelector('.thumb').getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom,
+    ));
+  }
+  await checkHeader();
   const panels = await page.evaluate(() =>
     ['#urlBoardSection', '#notesSection'].map((id) => {
       const { width, height, bottom } = document.querySelector(id).getBoundingClientRect();
@@ -45,6 +65,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.keyboard.press('Escape');
   await page.hover('.url-tile:nth-child(3)');
   await shot('night');
+  await checkHeader();
   await page.click('#settingsMenuBtn');
   await page.click('#themeLightBtn');
   await page.keyboard.press('Escape');
@@ -181,6 +202,49 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.click('[data-view-tab=all]');
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(shots, 'desk-mobile.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.click('#settingsMenuBtn');
+  await page.click('#settingsTabs button:first-child');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
+  await page.locator('#settingsMenu').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const title = await page.locator('.settings-title').boundingBox();
+  await page.locator('#general').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  assert(await page.locator('#general').evaluate((el) => el.scrollTop > 0));
+  assert.deepEqual(await page.locator('.settings-title').boundingBox(), title);
+  await page.click('#closeSettings');
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.click('[data-view-tab=nav]');
+  await page.evaluate(async () => {
+    (await import('./app/store.js')).data.links = [];
+    (await import('./app/layout.js')).renderAll();
+  });
+  assert(await page.locator('.board-left').isHidden());
+  await page.click('.add-key');
+  const checkFrame = async () => {
+    const frame = await page.locator('#linkForm').boundingBox();
+    const lip = await page.locator('#linkDialog').evaluate((el) =>
+      parseFloat(getComputedStyle(el, '::after').top),
+    );
+    for (const selector of ['#linkDialogTitle', '.icon-close', '.modal-foot .btn:visible']) {
+      for (const control of await page.locator('#linkForm ' + selector).all()) {
+        const box = await control.boundingBox();
+        assert(box.x > frame.x + lip && box.x + box.width < frame.x + frame.width - lip);
+        assert(box.y > frame.y + lip && box.y + box.height < frame.y + frame.height - lip - 4);
+      }
+    }
+  };
+  await checkFrame();
+  await page.fill('#linkTitleInput', '示例网址');
+  await page.fill('#linkDefaultUrlInput', 'https://example.org');
+  await page.click('#linkForm [type=submit]');
+  assert(await page.locator('#groupTabs').isVisible());
+  assert.equal(await page.locator('[data-group=ALL]').textContent(), '全部 (1)');
+  await page.click('.url-tile', { button: 'right' });
+  await page.click('#quickEdit');
+  await checkFrame();
+  await page.click('#deleteLinkBtn');
+  assert(await page.locator('.board-left').isHidden());
   await page.close();
   console.log('PASS: 3D, drag, quick menu, palette, workspace bridge mock, fallback, mobile dialogs');
 };

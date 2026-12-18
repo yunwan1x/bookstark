@@ -18,6 +18,7 @@ export function renderGroupTabs() {
   }
   if (state.activeGroup !== 'ALL' && !seen.has(state.activeGroup)) state.activeGroup = 'ALL';
   const host = $('groupTabs');
+  host.hidden = data.links.length === 0;
   host.innerHTML =
     '<button type="button" class="group-tab' +
     (state.activeGroup === 'ALL' ? ' active' : '') +

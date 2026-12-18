@@ -520,19 +520,12 @@ body::before {
   }
 }
 @media (min-width: 960px) {
-  .app:not([data-view='all']) .brand h1,
-  [data-theme='dark'] .brand h1 {
-    display: none;
-  }
-  .app:not([data-view='all']) .brand {
-    border-right: 1px solid var(--border-strong);
-    padding-right: 1.6vw;
-  }
   .app .view-seg-btn {
     padding: 0.37vw 1.26vw;
     font-size: 1.4vw;
   }
   .app .topbar .search-wrap {
+    order: 1;
     font-size: 1.46vw;
     border-radius: 2em;
     padding: 0.58vw 1.45vw;
@@ -544,10 +537,7 @@ body::before {
   .app .topbar {
     gap: 1.42vw;
   }
-  html[data-theme='light'] .app[data-view='all'] .search-wrap {
-    order: 1;
-  }
-  html[data-theme='light'] .app[data-view='all'] .view-seg {
+  .app .topbar .view-seg {
     order: 2;
   }
   .app .top-actions {
@@ -560,5 +550,46 @@ body::before {
   html[data-theme='light'] .app .board-card {
     background-image:
       linear-gradient(118deg, #fff6e6b0, #f4dec24a 37%, #dfc4a450), url(../assets/cap.webp);
+  }
+}
+
+/* The desk and inset panels share a warm scroll thumb, without a white rail. */
+html {
+  --scroll-grip: #87502ec4;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--scroll-grip) transparent;
+  scrollbar-width: thin;
+}
+html[data-theme='dark'] {
+  --scroll-grip: #e0b27ac9;
+}
+html[data-theme='dark'] body {
+  background-color: #30241b;
+}
+body {
+  scrollbar-color: var(--scroll-grip) transparent;
+}
+html:has(#settingsMenu:not([hidden]), dialog:modal) {
+  overflow: hidden;
+}
+@supports selector(::-webkit-scrollbar) {
+  html,
+  #settingsMenu > :is(#general, #backup) {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scroll-grip);
+    border: 1px solid transparent;
+    background-clip: padding-box;
+    border-radius: 8px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--primary);
   }
 }
