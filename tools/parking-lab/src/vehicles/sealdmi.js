@@ -1,3 +1,4 @@
+import {dmiFenderBlade,dmiRearCheek,dmiRocker,dmiAirCurtain,dmiCurtainReturn} from './sealdmi-side.js'
 import {dmiWiperStrips} from './dmi-wiper-profile.js'
 // 2023 Chinese Seal DM-i. These are measured proportions of the visible
 // features in side/front/rear photographs, not factory surface data.
@@ -235,11 +236,25 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
 // The door pressing climbs from the front sill into the rear arch. Carry
 // both sharp bends in each longitudinal section; the narrow rollover and
 // concave surface catch different areas of the environment as the car turns.
-export function dmiFlank({x,y,z,base,sill,shellY,front,back,arch}){
+export function dmiFlank({x,y,z,base,sill,shellY,front,back,arch,l=4.98,h=1.495}){
   const f=Math.min(1,Math.max(0,(z-front-arch)/(back-front-2*arch)))
-  // Let the draw die out over the last half metre. A short blend at
-  // the trailing edge produces a reverse curve just ahead of the arch.
-  const raised=smooth(f,.006,.23)*(1-smooth(f,.657,.998))
+  // The feature is stamped along both doors. It stays legible up to the
+  // rear door shut and meets the leading lip of the wheel opening.
+  const start=smooth(f,.006,.23),door=smooth(f,.57,.86)*(1-smooth(z,back-arch*.85,back-arch*.25))
+  // At each height the pressing meets a different part of the curved
+  // rear door shut. One fade for the whole cross-section produced a
+  // bright triangular cap before the seam under a moving studio lamp.
+  const opening=[[.152,.161],[.213,.171],[.277,.182],[.359,.196],[.433,.211],[.526,.233],[.596,.251],[.656,.259]]
+  const amount=at=>{
+    if(z<front+arch)return start
+    if(z>=back)return 0
+    const v=at/h
+    let i=1
+    while(i<opening.length-1&&v>opening[i][0])i++
+    const [a,b]=opening[i-1],[e,g]=opening[i]
+    const end=l*(b+(g-b)*Math.min(1,Math.max(0,(v-a)/(e-a))))
+    return start*smooth(end-z,-.010,.143)
+  }
   const height=shellY-sill
   // In the quarter panels all the press-section samples converge on
   // the round wheel opening. Use the signed distance to the actual arch
@@ -250,8 +265,8 @@ export function dmiFlank({x,y,z,base,sill,shellY,front,back,arch}){
     const d=Math.max(0,Math.hypot(axle,Math.max(0,h-(arch-.048)))-arch)
     const fade=Math.exp(-27*d)
     const width=.9876+.0105*fade+.0114*smooth(h,y-.39,y-.126)
-    const f=archBlend*(1-smooth(h,y-.135,y-.081))
-    return x*(w+(width-w)*f)
+    const influence=archBlend*(1-smooth(h,y-.135,y-.081))*(1-door*smooth(d,.027,.138))
+    return x*(w+(width-w)*influence)
   }
   const row=(w,v)=>[roll(w,sill+v),sill+v,z]
   const bottom=base+.027+.022*smooth(f,.5,.95)
@@ -259,20 +274,20 @@ export function dmiFlank({x,y,z,base,sill,shellY,front,back,arch}){
   // to its height at either end; no pinched bulge at a narrow tip.
   // The crease rises into the rear arch. Attenuate the depth without
   // pulling the end of the entire stamping down to the rocker.
-  const lift=Math.min(.356*height,.004+.064*f+.063*f**2.87)
-  const span=Math.min(.399*height,.031*height+.103*smooth(f,.018,.293)+.033*f)
+  const lift=Math.min(.356*height,.004+.064*f+.063*f**2.87+.0045*door)
+  const span=Math.min((.399+.006*door)*height,.031*height+.103*smooth(f,.018,.293)+.033*f+.003*door)
   const v=lift+span,upper=height-v
-  const depth=(.139+.019*f)*span*raised/x
-  const press=(t,p)=>row(.996-(p-.19*p*(1-p))*depth,lift+span*t)
+  const depth=(.139+.019*f+.010*door)*span/x
+  const press=(t,p)=>row(.996-(p-.19*p*(1-p))*depth*amount(sill+lift+span*t),lift+span*t)
   // Gradually blend into the flank above the pressed crease. The main
   // straight part of the door must carry an uninterrupted reflection.
   const above=(t,w,p)=>{
     const taper=.078+.922*(1-t)**1.37
     const sheet=.996+.0034*t-.0016*Math.sin(Math.PI*t)
-    const mix=.80*raised
-    return row(w+(sheet-w)*mix-(p+(taper-p)*mix)*depth,v+upper*t)
+    const q=amount(sill+v+upper*t),mix=.80*q
+    return row(w+(sheet-w)*mix-(p+(taper-p)*mix)*depth*q,v+upper*t)
   }
-  return [[x*.931,base,z],[x*.967,bottom,z],[x*.982,sill-.016,z],row(.996,0),
+  const section=[[x*.931,base,z],[x*.967,bottom,z],[x*.982,sill-.016,z],row(.996,0),
     row(.996,.49*lift+.004*span),row(.996,.89*lift+.012*span),
     press(.027,.016),press(.079,.07),press(.24,.23),press(.54,.539),
     press(.841,.844),press(.973,.976),press(.997,1),
@@ -281,11 +296,13 @@ export function dmiFlank({x,y,z,base,sill,shellY,front,back,arch}){
     above(.416,.994,.338),above(.551,.995,.238),
     above(.692,.996,.201),above(.806,.997,.173),above(.87,.998,.158),
     above(.925,.999,.118),above(.981,.999,.097),
-    [roll(1-.078*depth,shellY),shellY,z],
-    [roll(.999-.001*raised,shellY+(y-.112-shellY)*.52),shellY+(y-.112-shellY)*.52,z],
+    [roll(1-.078*depth*amount(shellY),shellY),shellY,z],
+    [roll(.999-.001*amount(shellY),shellY+(y-.112-shellY)*.52),shellY+(y-.112-shellY)*.52,z],
     [roll(.995,y-.112),y-.112,z],[roll(.992,y-.083),y-.083,z],
     [x*.989,y-.056,z],[x*.977,y-.034,z],[x*.966,y-.024,z],[x*.96,y-.020,z],
     [x*.954,y-.013,z],[x*.935,y-.005,z]]
+  if(z<-.424*l)for(const p of section)p[0]-=dmiCurtainReturn(z/l,p[1]/h)
+  return section
 }
 
 // Interpolate back onto the actual triangular door surface. A parallel
@@ -346,14 +363,7 @@ export function dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows}){
     }
     contour(RUBBER,uv,.00255,.0028)
   }
-  const fender=(u,dy,d)=>{
-    const z=front+.397+u
-    return at(z,profile(z)[1]-.101+dy,d)
-  }
-  const blade=(dy,d)=>[fender(-.168,.7*dy,d),fender(-.121,dy,d),fender(.08,dy,d),fender(.146,dy*.28,d)]
-  strip(DARK,blade(.015,.003),blade(-.017,.003))
-  strip(METAL,blade(.013,.005),blade(-.009,.005))
-  strip(PAINT,blade(-.009,.005),blade(-.014,.004))
+  dmiFenderBlade({front,profile,at,strip})
   // Rounded charge lid with almost-flat upper and lower edges.
   const ring=r=>Array.from({length:57},(_,j)=>{
     const a=j*Math.PI/28,z=back+.219+1.31*r*signPow(Math.sin(a),.76)
@@ -381,16 +391,7 @@ export function dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows}){
       prior=row
     }
   }
-  let previous
-  for(let i=0;i<=42;i++){
-    const t=i/42,z=front+arch+(back-front-2*arch)*t
-    const y=.211+.023*smooth(t,0,.76)+.006*Math.sin(5*t)
-    const line=[at(z,.16,.001),at(z,y-.014,.003),at(z,y-.011,.0035),at(z,y+.002,.003),
-      at(z,y+.006,.002)]
-    if(previous)for(let j=1;j<line.length;j++)
-      strip(j===3?METAL:BLACK,previous.slice(j-1,j+1),line.slice(j-1,j+1))
-    previous=line
-  }
+  dmiRocker({front,back,arch,at,strip})
 }
 
 
@@ -435,7 +436,12 @@ export function dmiContour(pos,i,part,ax,h,l){
   // The glass meets the raised boot at about 1.125 m. Let the
   // bumper lift fade out over the lower edge of the backlight.
   const glass=rear?.028*smooth(u,.303,.397)*(1-smooth(u,.41,.459))*smooth(y,.643,.732):0
-  pos.setY(i,(y+lift-glass)*h+rise)
+  // The lower quarter runs nearly straight back from the wheel, then
+  // turns up at the bumper rather than dropping to a black wedge.
+  // Leave the wheel-opening lip, rear diffuser and light heights alone.
+  const apron=rear?.063*smooth(u,.349,.363)*(1-smooth(u,.38,.444))*
+    (1-smooth(y,.122,.174))*smooth(a,.65,.88):0
+  pos.setY(i,(y+lift-glass)*h+rise+apron)
   const tier=rear?.024*(1-smooth(y,.329,.437))*smooth(y,.243,.305)+.154*Math.max(0,Math.min(.117,y-.425)):
     smooth(a,.318,.684)*(.399*(Math.min(.264,Math.max(.137,y))-.233)*(1-smooth(y,.259,.325)))
     const intake=rear?0:.039*(1-smooth(a,.38,.721))*smooth(y,.183,.253)*(1-smooth(y,.359,.404))
@@ -449,8 +455,8 @@ export function dmiFloor({front,back,strip,quad,box}){
   for(const [z,w,y] of [[-2.405,.636,.173],[-2.32,.775,.154],[-2.194,.802,.143],
     [-1.956,.748,.136],[-1.897,.667,.132],[-1.25,.656,.13],
     [-1.065,.78,.131],[.908,.771,.173],[1.095,.626,.241],[1.638,.615,.248],
-    [1.81,.76,.23],[2.045,.777,.242],[2.196,.751,.259],[2.351,.682,.267],[2.409,.592,.288]]){
-    const half=s=>[[s*(w-.026),.364,z],[s*w,y+.061,z],[s*(w-.019),y+.039,z],
+    [1.81,.76,.240],[2.045,.763,.271],[2.196,.729,.297],[2.351,.66,.321],[2.409,.575,.340]]){
+    const half=s=>[[s*(w-.026),Math.max(.364,y+.076),z],[s*w,y+.061,z],[s*(w-.019),y+.039,z],
       [s*(w-.072),y+.011,z],[s*(w-.086),y+.003,z],[s*w*.51,y,z]]
     const row=[...half(-1),[0,y-.002,z],...half(1).reverse()]
     if(last)strip(DARK,last,row)
@@ -584,7 +590,7 @@ export function endSkin(vertices,surfaces,start,s,ax,h,l){
   }
 }
 
-export function dmiEnds({s,ax,h,line,panel,point,strip,lightGuide}){
+export function dmiEnds({s,ax,h,l,sideAt,line,panel,point,strip,lightGuide}){
   const F=false,R=true
   if(s===1){
     badges(point,strip,ax,h)
@@ -695,33 +701,7 @@ export function dmiEnds({s,ax,h,line,panel,point,strip,lightGuide}){
     strip(GRILLE,ledge(-.0024,.026),ledge(-.0058,.025))
     strip(BLACK,ledge(-.0058,.025),ledge(-.0077,.011))
   }
-  // Deep air curtain. Horizontal sections follow the turned outer wall,
-  // then flare out to the lower corner. The short vanes stop at the lip.
-  const duct=[[.384,.842,.847],[.381,.838,.879],[.375,.835,.907],
-    [.367,.832,.927],[.351,.827,.942],[.325,.819,.956],[.302,.813,.971],
-    [.287,.817,.974],[.274,.822,.976],[.259,.831,.977],[.238,.854,.978],
-    [.217,.879,.979],[.197,.91,.979],[.183,.938,.978],[.178,.955,.974],[.177,.964,.97]]
-  let prev
-  for(const [f,d,part] of [[-.065,.003],[0,.008,PAINT],[.065,.006,BLACK],[.156,.011,DARK],
-    [.37,.008,GRILLE],[.541,.009,GRILLE],[.588,.014,DARK],[.613,.015,BLACK],
-    [.791,.009,DARK],[.967,.007,DARK],[1,.012,BLACK],[1.054,.004,PAINT]]){
-    const next=duct.map(([y,a,b])=>point(F,a+f*(b-a),y,d))
-    if(prev)strip(part,prev,next)
-    prev=next
-  }
-  const edge=[[.385,.383],[.46,.383],[.546,.383],[.627,.385],[.714,.387],[.80,.386],
-    [.847,.385],[.875,.382],[.895,.377],[.918,.369],[.926,.361]]
-  line(DARK,F,edge,.005,.015)
-  line(PAINT,F,edge.map(([x,y])=>[x,y+.008]),.008,.012)
-  for(let i=0;i<14;i++){
-    const y=.203+i*.0123,j=duct.findIndex(a=>a[0]<y)
-    const prev=duct[j-1],next=duct[j]
-    const [,left,right]=mix(prev,next,(y-prev[0])/(next[0]-prev[0]))
-    const at=(f,v)=>[left+(right-left)*f,y+v]
-    const bar=[at(.065,.001),at(.16,.004),at(.34,.005),at(.525,.003)]
-    line(BLACK,F,bar,.005,.017)
-    line(METAL,F,bar,.0016,.019)
-  }
+  dmiAirCurtain({l,h,sideAt,point,strip})
   const spoiler=[[0,.23,.113],[.25,.229,.112],[.381,.225,.111],[.466,.208,.11],
     [.535,.183,.108],[.617,.148,.107],[.701,.117,.106],[.76,.115,.104],
     [.828,.118,.107],[.887,.122,.112],[.936,.13,.116],[.961,.133,.13]]
@@ -749,12 +729,7 @@ export function dmiEnds({s,ax,h,line,panel,point,strip,lightGuide}){
   lightGuide(refine(rearGlass.map(([x,a,b,u,v,w,q])=>[x,q,x===.972?.19:1])),.0101)
   // The bumper has two dark returns above a pair of reversing lights.
   // Subdivide every curve before projecting it on the rolled corners.
-  const blade=[[.627,.323,.321],[.638,.33,.318],[.657,.333,.317],[.714,.333,.316],
-    [.776,.331,.314],[.815,.326,.307],[.852,.319,.297],[.878,.307,.283],[.90,.293,.266],
-    [.921,.272,.242],[.934,.247,.218],[.946,.215,.197],[.948,.197,.193]]
-  panel(BLACK,R,refine(blade),.014)
-  line(DARK,R,refine(blade.slice(1,-1).map(([x,y])=>[x,y-.002])),.004,.017)
-  line(PAINT,R,refine(blade.slice(1,-1).map(([x,,y])=>[x,y-.011])),.009,.012)
+  dmiRearCheek({l,h,ax,sideAt,point,strip})
   const apron=[[0,.278,.099],[.245,.277,.099],[.288,.273,.099],[.328,.271,.1],
     [.486,.27,.101],[.662,.267,.102],[.718,.265,.105],[.77,.262,.107],[.799,.255,.11],
     [.828,.243,.112],[.85,.228,.115],[.873,.204,.118],[.893,.181,.122],

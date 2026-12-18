@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {doorMirrorPose} from '../physics/footprint.js'
+import {dmiCurtainPanel} from './sealdmi-side.js'
 import {dmiEnds,dmiDetails,dmiGlass,dmiFlank,dmiDeck,dmiContour,dmiSide,dmiMount,dmiFloor,endSkin} from './sealdmi.js'
 
 // Surface IDs follow the shared garage paint shader in cars.js.
@@ -149,7 +150,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
         Math.max(bottom+.01,y-.14)
       const belly=Math.sin(Math.PI*T.MathUtils.clamp((z-front-arch)/(back-front-2*arch),0,1))
       const sill=Math.max(base+.12,bottom),curve=shellY-sill
-      const sec=(dmi?[...dmiFlank({x,y,z,base,sill,shellY,front,back,arch}),shoulder(z),hood(z),mid(z)]:[
+      const sec=(dmi?[...dmiFlank({x,y,z,base,sill,shellY,front,back,arch,l,h}),shoulder(z),hood(z),mid(z)]:[
         [x*.90,base,z],[x*.971,base+.032,z],[x*.973,base+.105,z],
         [x*.996,sill,z],[x*.992-.005*belly,sill+.17*curve,z],
         [x*.985-.009*belly,sill+.35*curve,z],[x*.988-.01*belly,sill+.49*curve,z],
@@ -161,7 +162,8 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       if (prev){
         if(!gap || !prev.gap){
           strip(DARK,prev.sec.slice(0,2),sec.slice(0,2))
-          strip(PAINT,prev.sec.slice(1,4),sec.slice(1,4))
+          if(dmi&&prev.sec[0][2]<-.424*l)dmiCurtainPanel(s,h,l,quad,prev.sec.slice(1,4),sec.slice(1,4))
+          else strip(PAINT,prev.sec.slice(1,4),sec.slice(1,4))
           if(dmi){
             // Leave the rear valance open towards the suspension. The
             // centre tunnel and the bellied floor are separate surfaces.
@@ -186,7 +188,8 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
           strip(suv?RUBBER:PAINT,edge(prev.sec[3]),edge(sec[3]))
         }
         if(dmi){
-          strip(PAINT,prev.sec.slice(3,-2),sec.slice(3,-2))
+          if(prev.sec[0][2]<-.424*l)dmiCurtainPanel(s,h,l,quad,prev.sec.slice(3,-2),sec.slice(3,-2))
+          else strip(PAINT,prev.sec.slice(3,-2),sec.slice(3,-2))
           strip(PAINT,dmiDeck(prev.sec,l),dmiDeck(sec,l))
         }else strip(PAINT,prev.sec.slice(3),sec.slice(3))
       }
@@ -526,7 +529,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     }
     const F=false,R=true
     if(dmi){
-      dmiEnds({s,ax,h,line,panel,point,strip,lightGuide})
+      dmiEnds({s,ax,h,l,sideAt:shoulderAt,line,panel,point,strip,lightGuide})
     }else if(seal){
       // Shark nose, sloping projector housings and twin wave running lights.
       const shark=[[.397,.395,.391],[.53,.44,.389],[.73,.461,.394],[.806,.46,.399],
