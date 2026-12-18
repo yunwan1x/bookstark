@@ -580,6 +580,16 @@ void main(){
       rough+=.133*smoothstep(.143,.307,pos.z);
   #endif
   vec3 env=probe(R,rough);
+  #if defined(SEAL_LAMPS) && defined(SHOWROOM)
+  if(dmiTopFrit&&!outdoorStage&&R.z>.001){
+    // The opaque print scatters part of the rear studio light bank.
+    // Convolve the same room probe towards that bank, rather than
+    // adding a glow or allowing the cabin to show through the border.
+    float wallX=p.x+R.x*(8.6-p.z)/R.z;
+    float bank=band(wallX,2.6,1.);
+    if(bank>0.)env=mix(env,probe(R,.16),.48*bank);
+  }
+  #endif
   float coat=kind<1.5?.149:(kind<2.5||dmiTopFrit)?.187:.085;
   vec3 reflected=outdoorEnv>.5?gloss*(coat+.11+.84*F5)*env:gloss*(.21+.70*F)*env;
   vec3 c;

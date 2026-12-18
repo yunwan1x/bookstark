@@ -24,7 +24,10 @@ facets follow the same opening and are present in the driver sight-ray
 tree. They sit just inside the unchanged laminated glass mesh. Outside,
 the dark ceramic backing takes the same smoothed normals and environmental
 reflection as the clear glass, but does not show the cabin or background
-through it; the uncoated rubber at the edges is kept separate.
+through it; the uncoated rubber at the edges is kept separate. In the
+studio only, rays facing the central rear light bank mix in a wider
+sample of the same room reflection, so its narrow mirror miss does not
+appear as a sticker. Natural light, clear glass and trim are unaffected.
 
 In the canonical 1091×900 showroom projection, comparing the central
 120 px before/after in a 4× depth/material pass:

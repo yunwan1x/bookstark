@@ -83,6 +83,38 @@ test('the opaque upper ceramic shares the continuous glass normals without acqui
   assert.match(shader,/else if\(kind<2\.5\|\|dmiTopFrit\)\{\s*float side=smoothstep/)
 })
 
+test('the wider studio reflection addresses the central bank and leaves the angled main reflection alone',()=>{
+  const shader=makeCar(car).children[0].material.fragmentShader
+  const lobe=/#if defined\(SEAL_LAMPS\) && defined\(SHOWROOM\)\s+if\(dmiTopFrit&&!outdoorStage&&R\.z>\.001\)\{([\s\S]+?)\}/
+  const branch=shader.match(lobe)?.[1]
+  assert.ok(branch,'stock ceramic and studio only')
+  assert.match(branch,/wallX=p\.x\+R\.x\*\(8\.6-p\.z\)\/R\.z/)
+  assert.match(branch,/env=mix\(env,probe\(R,\.16\),\.48\*bank\)/,'samples and mixes the room; no emission or transmission')
+  for(const angle of [0,-.524,.524]){
+    const cam=new PerspectiveCamera(23,1091/900,.15,50)
+    showroomLens(cam,car,angle,1091/900,false)
+    const samples=[]
+    for(let i=0;i<P.count;i+=3){
+      if(K.getX(i)!==15||!fritTag(i))continue
+      const mean=attr=>new Vector3().fromBufferAttribute(attr,i)
+        .add(new Vector3().fromBufferAttribute(attr,i+1))
+        .add(new Vector3().fromBufferAttribute(attr,i+2)).multiplyScalar(1/3)
+      const p=mean(P),x=(p.clone().project(cam).x+1)*1091/2
+      const middle=angle<0?539.4:angle>0?551.6:545.5
+      if(Math.abs(x-middle)>65)continue
+      const view=cam.position.clone().sub(p).normalize(),n=mean(N).normalize()
+      if(n.dot(view)<0)n.negate()
+      const ray=view.negate().reflect(n)
+      assert.ok(ray.z>0)
+      const hit=Math.abs(p.x+ray.x*(8.6-p.z)/ray.z)
+      samples.push(hit)
+    }
+    assert.ok(samples.length>=25,samples.length)
+    if(angle===0)assert.ok(Math.max(...samples)<2.6,'front goes through the central bank')
+    else assert.ok(Math.min(...samples)>3.6,'quarter views keep the original reflective lobe')
+  }
+})
+
 test('the painted bow rises continuously, with only a shallow return below its dark bead',()=>{
   const crown=new Map()
   const zAt=u=>(u+dmiGlassSection(u).bow)*car.l
