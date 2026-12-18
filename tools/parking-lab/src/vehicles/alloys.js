@@ -156,16 +156,18 @@ export function roadWheel({r,lip,style},width){
       for(const [radius,x,k] of [[.061,.392,bore],[.059,.431,bore],[.047,.444,disk],[.001,.444,disk]])
         hex=bolt(radius,x,k,6,hex)
       for(const hand of [-1,0,1]){
-        // Angle, chord width and axial crown measured from the centre of
-        // one Y. The polished face narrows toward the rim, not its web.
+        // The 2023 18-inch wheel has five dark cast Ys with a diamond-cut
+        // land, not a polished triangle covering the whole load-bearing
+        // web. The root land is narrower than that web; the outer tips
+        // keep their original silhouette. Angles below are half-widths.
         const sections=hand?[
           [.151,.425,.137,.165,.136],[.174,.428,.133,.165,.132],
-          [.19,.436,.15,.154,.115],[.261,.446,.196,.147,.109],
-          [.318,.453,.223,.154,.101],[.33,.454,.222,.158,.106],
-          [.335,.454,.166,.199,.165],[.364,.457,.173,.202,.172],
-          [.382,.457,.202,.187,.152],[.411,.458,.239,.166,.114],
-          [.448,.46,.272,.142,.094],[.509,.461,.317,.109,.063],
-          [.669,.459,.378,.086,.033],[.842,.455,.417,.068,.022],[.977,.441,.451,.061,.015]
+          [.19,.436,.15,.154,.111],[.261,.446,.196,.147,.090],
+          [.318,.453,.223,.154,.077],[.33,.454,.222,.158,.080],
+          [.335,.454,.166,.199,.113],[.364,.457,.173,.202,.116],
+          [.382,.457,.202,.187,.109],[.411,.458,.239,.166,.082],
+          [.448,.46,.272,.142,.067],[.509,.461,.317,.109,.049],
+          [.669,.459,.378,.086,.029],[.842,.455,.417,.068,.022],[.977,.441,.451,.061,.015]
         ]:[
           [.344,.396,0,.141,.024],[.431,.391,0,.106,.028],
           [.682,.403,0,.062,.019],[.737,.415,0,.06,.017],[.754,.438,0,.057,.014],
@@ -328,8 +330,14 @@ void wheelSurface(float k,vec3 v,inout vec3 base,inout float gloss,inout float r
     base=k<19.5?finish:k<20.5?mix(finish,vec3(.53),.59):vec3(.024,.027,.030);
     gloss=k<20.5?.49:.084;rough=.082;
     if(style==4.){
-      base=k<20.5?vec3(.836,.842,.86):vec3(.008,.009,.013);
-      gloss=k<20.5?.76:.136;L=k<20.5?.626+.387*L:L+.184;rough=.064;
+      if(k<19.5){
+        // Satin machined aluminium still reflects the environment but
+        // doesn't read as an evenly lit white insert in the side view.
+        base=vec3(.621,.637,.653);gloss=.63;rough=.112;L=.48+.62*L;
+      }else{
+        base=k<20.5?vec3(.836,.842,.86):vec3(.008,.009,.013);
+        gloss=k<20.5?.76:.136;L=k<20.5?.626+.387*L:L+.184;rough=.064;
+      }
     }
   }else{
     base=style<.5?vec3(.53,.025,.013):vec3(.108,.11,.124);
