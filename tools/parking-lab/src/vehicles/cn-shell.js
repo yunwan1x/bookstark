@@ -2,7 +2,7 @@ import * as T from 'three'
 import {doorMirrorPose} from '../physics/footprint.js'
 import {dmiCurtainPanel} from './sealdmi-side.js'
 import {dmiPedestalRows} from './sealdmi-mirror-pedestal.js'
-import {dmiEnds,dmiDetails,dmiGlass,dmiFlank,dmiDeck,dmiContour,dmiSide,dmiMount,dmiFloor,endSkin} from './sealdmi.js'
+import {dmiEnds,dmiDetails,dmiGlass,dmiFlank,dmiDeck,dmiContour,dmiSide,dmiMount,dmiFloor,endSkin,dmiFritU,dmiFritV} from './sealdmi.js'
 
 // Surface IDs follow the shared garage paint shader in cars.js.
 // Local -Z points forward. Cross sections are normalized by length and width.
@@ -46,9 +46,14 @@ function shell(optics){
     const normals=g.attributes.normal, joints=new Map()
     const v=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3()
     for(let i=0;i<surfaces.length;i++){
-      if(surfaces[i]!==PAINT && surfaces[i]!==GLASS && surfaces[i]!==LAMP && surfaces[i]!==LENS && surfaces[i]!==TAIL)continue
+      const part=surfaces[i]
+      // The pigment is underneath the same laminate as the clear pane.
+      // Give only the marked upper ceramic strip the neighbouring glass
+      // normals. Bare gaskets, pillars and the dark camera stay separate.
+      const smoothPart=part===BLACK&&optics&&film[i*2]===dmiFritU&&film[i*2+1]===dmiFritV?GLASS:part
+      if(smoothPart!==PAINT&&smoothPart!==GLASS&&smoothPart!==LAMP&&smoothPart!==LENS&&smoothPart!==TAIL)continue
       v.fromBufferAttribute(p,i)
-      const key=surfaces[i]+'/'+Math.round(v.x*1e5)+'/'+Math.round(v.y*1e5)+'/'+Math.round(v.z*1e5)
+      const key=smoothPart+'/'+Math.round(v.x*1e5)+'/'+Math.round(v.y*1e5)+'/'+Math.round(v.z*1e5)
       const j=i-i%3
       a.fromBufferAttribute(p,j+(i+1)%3).sub(v)
       b.fromBufferAttribute(p,j+(i+2)%3).sub(v)

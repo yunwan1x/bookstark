@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {fleet} from '../src/vehicles/fleet.js'
 import {windscreenDepth} from '../src/vehicles/front-shell.js'
-import {dmiGlassSection,dmiRimY,dmiWindshieldRim,dmiWindshieldTop} from '../src/vehicles/sealdmi.js'
+import {dmiGlassSection,dmiRimY,dmiWindshieldRim,dmiWindshieldTop,dmiFritU,dmiFritV} from '../src/vehicles/sealdmi.js'
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hook=registerHooks({resolve(name,context,next){
   const result=next(name==='three'?vendor:name,context)
@@ -12,6 +12,7 @@ const hook=registerHooks({resolve(name,context,next){
 }})
 const {PerspectiveCamera,Vector3,Matrix4}=await import('three')
 const {cnBody}=await import('../src/vehicles/cn-shell.js')
+const {makeCar}=await import('../src/vehicles/cars.js')
 const {showroomLens}=await import('../src/scenes/showroom/showroom-stage.js')
 const {sealWindshieldFrit}=await import('../src/vehicles/sealdmi-trim.js')
 const {windscreen}=await import('../src/scenes/highway/highway-glass.js')
@@ -19,7 +20,8 @@ const {makeVision}=await import('../src/mirrors/visibility.js')
 const {driver}=await import('../src/mirrors/optics.js')
 hook.deregister()
 const car=fleet.find(c=>c.id==='sealdmi')
-const {position:P,surface:K,uv:UV}=cnBody(car,car.tireRadius,true).attributes
+const {position:P,surface:K,uv:UV,normal:N}=cnBody(car,car.tireRadius,true).attributes
+const fritTag=i=>UV.array[2*i]===dmiFritU&&UV.array[2*i+1]===dmiFritV
 
 test('the shortened sight opening meets its black border, the welded painted bow and the original roof reveal',()=>{
   const {l,h,w}=car
@@ -44,6 +46,7 @@ test('the shortened sight opening meets its black border, the welded painted bow
       else assert.ok(Math.abs(y-m.y)<1e-5,'the join must stay on the original curved skin')
       for(const adjacentY of m.seen.values())assert.ok(Math.abs(y-adjacentY)<1e-7,'unwelded seam')
       m.seen.set(kind,y)
+      if(kind===15&&fritTag(i))continue
       assert.deepEqual([UV.getX(i),UV.getY(i)],[0,0],'the paint mask must not run across the join')
     }
   }
@@ -56,6 +59,28 @@ test('the shortened sight opening meets its black border, the welded painted bow
   }
   assert.ok(tagged>100,'active painted header geometry')
   assert.ok(Math.abs(height-h)<1e-6,'roof apex has not been raised')
+})
+
+test('the opaque upper ceramic shares the continuous glass normals without acquiring a signal or a clear pane',()=>{
+  const loc=i=>[P.getX(i),P.getY(i),P.getZ(i)].join(',')
+  const dot=(a,b)=>N.getX(a)*N.getX(b)+N.getY(a)*N.getY(b)+N.getZ(a)*N.getZ(b)
+  const glass=new Map(),frit=[]
+  for(let i=0;i<P.count;i++){
+    if(K.getX(i)===2&&P.getY(i)>1.28&&P.getZ(i)<-.35)glass.set(loc(i),i)
+    if(!fritTag(i))continue
+    assert.equal(K.getX(i),15,'only opaque non-signal ceramics may carry the top coating tag')
+    assert.ok(P.getY(i)>1.29&&P.getZ(i)>-.49&&P.getZ(i)<-.31,'the visible roof and windshield alone')
+    frit.push(i)
+  }
+  assert.ok(frit.length>200&&frit.length<700,frit.length)
+  const joins=frit.filter(i=>glass.has(loc(i)))
+  assert.ok(joins.length>=80,joins.length)
+  for(const i of joins)assert.ok(Math.abs(dot(i,glass.get(loc(i))))>.9999,'a facet breaks the reflection at the clear edge')
+  const shader=makeCar(car).children[0].material.fragmentShader
+  assert.match(shader,/abs\(kind-15\.\)<\.25&&abs\(lampUV\.x-fritU\)<\.0001&&lampUV\.y>\.9999/)
+  assert.match(shader,/dmiTopFrit\?vec3\(0\.\):throughGlass/)
+  assert.match(shader,/if\(cameraPosition.y>0\.&&!dmiTopFrit\)/)
+  assert.match(shader,/else if\(kind<2\.5\|\|dmiTopFrit\)\{\s*float side=smoothstep/)
 })
 
 test('the painted bow rises continuously, with only a shallow return below its dark bead',()=>{

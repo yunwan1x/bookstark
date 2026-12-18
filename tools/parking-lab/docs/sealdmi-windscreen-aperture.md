@@ -21,7 +21,10 @@ ceramic/metal joints onto two existing cross sections. The paint becomes
 a genuine longer part of the front roof bow; the separate dark ceramic
 border continues around the pillars. The corresponding inner ceramic
 facets follow the same opening and are present in the driver sight-ray
-tree. They sit just inside the unchanged laminated glass mesh.
+tree. They sit just inside the unchanged laminated glass mesh. Outside,
+the dark ceramic backing takes the same smoothed normals and environmental
+reflection as the clear glass, but does not show the cabin or background
+through it; the uncoated rubber at the edges is kept separate.
 
 In the canonical 1091×900 showroom projection, comparing the central
 120 px before/after in a 4× depth/material pass:

@@ -10,6 +10,7 @@ import {parkedGlass} from '../scenes/garage/parked-glass.js'
 import {turnOpticsGLSL} from './turn-optics.js'
 import {lampSampling} from './vehicle-optics.js'
 import {su7OpticalGLSL} from './su7-headlamps.js'
+import {dmiFritU,dmiFritV} from './sealdmi.js'
 
 // One shared, surface-tagged body mesh plus independent steering knuckles.
 // Distances, including plate recesses and tyre contact patches, are metres.
@@ -341,6 +342,14 @@ void main(){
   float nh=max(dot(normalW,normalize(viewW+sDir)),0.);
   float ndv=clamp(dot(E,N),0.,1.);
   float F5=pow(1.-ndv,5.);
+  #ifdef SEAL_LAMPS
+  const float fritU=${dmiFritU/dmiFritV};
+  // A black ceramic print behind glass reflects the same outside light,
+  // but never transmits the background or the cabin pass.
+  bool dmiTopFrit=abs(kind-15.)<.25&&abs(lampUV.x-fritU)<.0001&&lampUV.y>.9999;
+  #else
+  const bool dmiTopFrit=false;
+  #endif
   vec3 base=paint;
   float gloss=.40, rough=.071;
   if(kind<1.5){
@@ -357,7 +366,7 @@ void main(){
       }
     }
   }
-  else if(kind<2.5){
+  else if(kind<2.5||dmiTopFrit){
     float w=abs(pos.x);
     float windshield=1.-smoothstep(.31,.375,w);
     float shade=smoothstep(.58,.80,pos.y);
@@ -365,7 +374,7 @@ void main(){
       base=vec3(.059,.065,.069);gloss=.89;
     }else{
       vec3 opposite=probe(-viewW,.09);
-      base=throughGlass(pos,dimensions,opposite,shade);
+      base=dmiTopFrit?vec3(0.):throughGlass(pos,dimensions,opposite,shade);
       gloss=.72+.21*shade;
       #ifdef SHOWROOM
       gloss*=outdoorStage?.63:.40;
@@ -379,7 +388,7 @@ void main(){
       base*=mix(.92,tint,side);
       base+=vec3(.012,.018,.022)*shade;
       #ifdef CABIN_PASS
-      if(cameraPosition.y>0.){
+      if(cameraPosition.y>0.&&!dmiTopFrit){
         vec2 film=gl_FragCoord.xy/passSize;
         vec4 cabin=texture2D(passImage,film);
         vec2 uv=((film-.5)*passCrop.z+passCrop.xy)*passScale+.5;
@@ -402,6 +411,7 @@ void main(){
       float edge=smoothstep(.891,.951,pos.y);
       base=mix(base,vec3(.006,.008,.01),max(.73*shoe,.24*edge)*fore);
       #endif
+      if(dmiTopFrit)base=vec3(0.);
       gloss*=.73-.26*side;
     }else{
       base*=1.-.72*band(pos.z+.212,.007,.009);
@@ -570,7 +580,7 @@ void main(){
       rough+=.133*smoothstep(.143,.307,pos.z);
   #endif
   vec3 env=probe(R,rough);
-  float coat=kind<1.5?.149:kind<2.5?.187:.085;
+  float coat=kind<1.5?.149:(kind<2.5||dmiTopFrit)?.187:.085;
   vec3 reflected=outdoorEnv>.5?gloss*(coat+.11+.84*F5)*env:gloss*(.21+.70*F)*env;
   vec3 c;
   if(outdoorEnv>.5){
@@ -578,7 +588,7 @@ void main(){
     float wrapSun=clamp(direct*.84+.16,0.,1.);
     vec3 sunTint=mix(vec3(.74,.82,.94),vec3(1.05,.98,.88),smoothstep(0.,.70,direct));
     vec3 paintBase=(kind<1.5)?base*(.76+.28*pow(ndv,.65)):base;
-    float sunGlint=(kind<1.5||kind>1.5&&kind<3.5||kind>9.5&&kind<12.5)?pow(nh,mix(200.,26.,rough))*gloss*1.55:0.;
+    float sunGlint=(kind<1.5||kind>1.5&&kind<3.5||kind>9.5&&kind<12.5||dmiTopFrit)?pow(nh,mix(200.,26.,rough))*gloss*1.55:0.;
     c=paintBase*max(.16,L*(.78+.22*wrapSun))*sunTint+reflected+vec3(1.32,1.24,1.08)*sunGlint;
     if(kind<1.5)c+=vec3(.014,.017,.019)*(.37+.61*smoothstep(.07,.73,pos.y));
     // Deep crisp grounding AO under rocker panels & wheel wells
@@ -707,7 +717,7 @@ void main(){
         c+=glacial*(.057+.081*up)*flank*smoothstep(.245,.398,abs(pos.z));
       #endif
       c*=.958+.035*flake;
-    }else if(kind<2.5){
+    }else if(kind<2.5||dmiTopFrit){
       float side=smoothstep(.29,.393,abs(pos.x));
       float back=smoothstep(-.011,.046,pos.z);
       c=base*.862+env*(.067+.029*side+.096*F)*(1.-.29*back*side);

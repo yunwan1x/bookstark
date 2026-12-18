@@ -90,6 +90,16 @@ export {edge as dmiGlassSection}
 // border and the metal joint follow the same curved skin as the pane. Both
 // are existing section rings: the roof contour and wiper contact stay put.
 export const dmiWindshieldTop={clear:-.085,bond:-.065}
+// Normalized in the body mesh. Unlike the paint coat (0,V), lens
+// atlas or mirror repeater (1,0), this pair only marks BLACK under
+// the windscreen lamination; it never marks a lamp or clear glass.
+export const dmiFritU=32768,dmiFritV=65535
+function dmiCoatedFrit(point){
+  const p=point.slice()
+  p.u=dmiFritU
+  p.v=dmiFritV
+  return p
+}
 export function dmiWindshieldRim({id,h,w}){
   if(id!=='sealdmi')return null
   const {crown,outer,width}=edge(dmiWindshieldTop.clear)
@@ -198,15 +208,17 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
           last[which][k-1],row[which][k-1],row[which][k],last[which][k])
       }
       const sky=span(.014,.208),light=span(.218,.397),screen=span(dmiCowlStart,dmiWindshieldTop.bond)
+      const topFrit=screen&&span(dmiWindshieldTop.clear,dmiWindshieldTop.bond)
       for(let j=1;j<lateral.length;j++){
         let k=PAINT
         if(screen||light){
           k=light&&j===1?PAINT:j===(light?2:1)||span(dmiCowlStart,-.224)||span(.393,.397)?RUBBER:
-            j===(light?3:2)||span(-.224,-.221)||span(dmiWindshieldTop.clear,dmiWindshieldTop.bond)||span(.218,.224)||span(.385,.393)?BLACK:glass
+            j===(light?3:2)||span(-.224,-.221)||topFrit||span(.218,.224)||span(.385,.393)?BLACK:glass
         }else if(sky&&j>4){
           k=j===5||span(.014,.018)||span(.119,.127)||span(.204,.208)?RUBBER:BLACK
         }
-        quad(k,last.roof[j-1],row.roof[j-1],row.roof[j],last.roof[j])
+        const points=[last.roof[j-1],row.roof[j-1],row.roof[j],last.roof[j]]
+        quad(k,...(topFrit&&j>2?points.map(dmiCoatedFrit):points))
       }
     }
     last=row
