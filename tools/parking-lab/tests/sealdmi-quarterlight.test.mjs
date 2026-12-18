@@ -1,5 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
 import {dmiGlass,dmiGlassSection} from '../src/vehicles/sealdmi.js'
 import {fleet} from '../src/vehicles/fleet.js'
 const car=fleet.find(c=>c.id==='sealdmi')
@@ -39,13 +40,13 @@ function post(s){
   }})
   return {post:[...post.values()].sort((a,b)=>b[1]-a[1]),joins,skin,posts:quads.slice(-130)}
 }
-test('the exterior quarter-light seam has the photo-supported foot, a fixed head, and a continuous return to the existing rear door',()=>{
+test('the exterior quarter-light seam has the photo-supported foot and a continuous return to the existing rear door',()=>{
   for(const s of [-1,1]){
     const {post:line,joins}=post(s)
     assert.equal(line.length,14,'actual front-facing central rubber, not glass/reflections')
     const front=v=>photoPoint([-Math.abs(v[0]),v[1],v[2]])
     const [headX,headY]=front(line[0]),[footX,footY]=front(line.at(-1))
-    assert.ok(between(headX,627,633)&&between(headY,58,63),'keep upper pin; red/grey photos disagree here')
+    assert.ok(between(headX,634,640)&&between(headY,58,64),'meet the upper bead without chasing a single photo')
     assert.ok(between(footX,666,672),'real lower pin across all three side views; never follow the reflection')
     // The glass, bead and return share one foot at the raised belt: a
     // raised post alone would float above the original glass edge.
@@ -133,5 +134,56 @@ test('the window-to-paint edge matches eleven side-photo stations and never clim
     assert.ok(low>=prev-1e-6,'belt turns downward: '+i)
     assert.ok(high>low,'inside-out side glass: '+i)
     prev=low
+  }
+})
+
+
+test('both complete exterior side meshes put the oblique seam inside the three-photo band and preserve the belt foot',async()=>{
+  const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
+  const hook=registerHooks({resolve(name,context,next){
+    const out=next(name==='three'?vendor:name,context)
+    if(name==='three'||context.parentURL===vendor)out.format='module'
+    return out
+  }})
+  let mesh
+  try{
+    const {cnBody}=await import('../src/vehicles/cn-shell.js')
+    mesh=cnBody(car,car.tireRadius)
+  }finally{hook.deregister()}
+  const {position:p,surface}=mesh.attributes
+  const centres=[new Map(),new Map()]
+  const vertex=i=>[p.getX(i),p.getY(i),p.getZ(i)]
+  for(let i=0;i<p.count;i+=3){
+    if(surface.getX(i)!==6)continue
+    const tri=[vertex(i),vertex(i+1),vertex(i+2)]
+    if(!tri.every(([x,y,z])=>between(Math.abs(x),.65,.88)&&y>1&&between(z/car.l,.17,.27)))continue
+    for(let j=0;j<3;j++){
+      const a=tri[j],b=tri[(j+1)%3]
+      // The six-millimetre centre face differentiates the exterior
+      // joint from the chrome, window reflections, and belt return.
+      if(Math.abs(Math.abs(b[2]-a[2])-.006)>.00002||Math.abs(b[1]-a[1])>.004)continue
+      const v=midpoint(a,b)
+      centres[+(v[0]>0)].set(v[2].toFixed(5),v)
+    }
+  }
+  mesh.dispose()
+  for(const c of centres){
+    const vertices=[...c.values()].sort((a,b)=>a[2]-b[2])
+    assert.equal(vertices.length,14)
+    assert.ok(Math.abs(vertices.at(-1)[2]/car.l-.242)<1e-6,'the verified foot has not moved')
+    const path=vertices.map(([x,y,z])=>photoPoint([-Math.abs(x),y,z]))
+    const [footX,footY]=path.at(-1)
+    assert.ok(between(footX,669.22,669.35)&&between(footY,104.32,104.47),'keep the original contact with the belt')
+    // Measured by tracing the external dark shut in the aligned 2023
+    // gray/left red/right red photos, not by picking their brightest
+    // reflections. Lower slice stays near the conservative end of
+    // the observed band to avoid shifting the masked seam at the belt.
+    for(const [y,lo,hi] of [[70,640.29,644.67],[85,652.07,655.87],[98,662.27,663.40]]){
+      const i=path.findIndex(p=>p[1]>=y)
+      assert.ok(i>0)
+      const [a,b]=[path[i-1],path[i]]
+      const x=a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1])
+      assert.ok(between(x,lo,hi),'photo band at Y='+y+': '+x)
+    }
   }
 })

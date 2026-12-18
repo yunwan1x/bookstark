@@ -107,7 +107,7 @@ export const dmiRailSamples=[.61,.66,.70,.74,.78,.82,.86,.9,.946].map(y=>{
 
 // The top of the rear-door shut on the sheet metal is not the foot of
 // the glass divider: the shut slopes rearward across the painted belt.
-const quarterHead=.197,quarterFoot=.242,quarterShut=.252
+const quarterHead=.206,quarterFoot=.242,quarterShut=.252
 export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=false}){
   const glass=2,ax=w*.5
   const sections=[-.239,dmiCowlStart,-.224,-.221,-.218,-.213,-.208,-.204,-.195,-.188,-.025,-.019,-.013,-.003,
@@ -200,11 +200,14 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
   // In both same-trim side views the joint over the fixed quarter pane
   // reads as a fine dark line, not a second opaque structural pillar.
   // Keep the full pane underneath; only give its outer joint a shallow lip.
-  for(const [u,v,half,cheek,face] of [[.021,.044,.063,.005,.007],
-    [quarterFoot,quarterHead,.005,.0016,.0028]]){
+  for(const [u,v,half,cheek,face,setback=0] of [[.021,.044,.063,.005,.007],
+    [quarterFoot,quarterHead,.005,.0016,.0028,.009]]){
     let prior
     for(let j=0;j<=13;j++){
-      const f=j/13,z=l*(u+(v-u)*f)
+      const f=j/13
+      // Set the upper end of the fine seam farther back. Ease in the
+      // change from the existing foot and its tangent at the belt.
+      const z=l*(u+(v-u)*f-setback*f*(1-f)**2)
       const row=[[-half-.002,0],[-half,cheek],[-.003,face],[.003,face],
         [half,cheek],[half+.002,0]].map(([offset,dx])=>cross((z+offset)/l).pane(f,dx))
       if(prior)for(let k=1;k<row.length;k++)
