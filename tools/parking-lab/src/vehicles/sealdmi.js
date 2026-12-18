@@ -96,6 +96,9 @@ export const dmiRailSamples=[.61,.66,.70,.74,.78,.82,.86,.9,.946].map(y=>{
   return [y,width*.5,post,b+edge(b).bow]
 })
 
+// The top of the rear-door shut on the sheet metal is not the foot of
+// the glass divider: the shut slopes rearward across the painted belt.
+const quarterHead=.197,quarterFoot=.242,quarterShut=.252
 export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=false}){
   const glass=2,ax=w*.5
   const sections=[-.239,dmiCowlStart,-.224,-.221,-.218,-.213,-.208,-.204,-.195,-.188,-.025,-.019,-.013,-.003,
@@ -185,7 +188,7 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
   })
   // Raked B-pillar and the fixed quarter-light divider. Evaluate the
   // window again at every corner of the posts to follow its compound bow.
-  for(const [u,v,half] of [[.021,.044,.063],[.252,.197,.025]]){
+  for(const [u,v,half] of [[.021,.044,.063],[quarterFoot,quarterHead,.025]]){
     let prior
     for(let j=0;j<=13;j++){
       const f=j/13,z=l*(u+(v-u)*f)
@@ -195,6 +198,21 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
         quad(k===3?RUBBER:BLACK,prior[k-1],prior[k],row[k],row[k-1])
       prior=row
     }
+  }
+  // Follow the little painted face between the glass and the existing
+  // door shut. The trim along the belt still sits above this narrow
+  // return; the fixed rear pane and the lower door stay where they are.
+  let belt
+  for(const f of [0,.16,.33,.55,.75,1]){
+    const u=quarterFoot+(quarterShut-quarterFoot)*f
+    const line=[-.00255,.00255].map(delta=>{
+      const a=cross(u+delta/l).sill
+      const p=f<=.55?mix(a[2],a[1],f/.55):mix(a[1],a[0],(f-.55)/.45)
+      p[0]+=s*.0028
+      return p
+    })
+    if(belt)strip(RUBBER,belt,line)
+    belt=line
   }
 }
 
@@ -301,7 +319,7 @@ export function dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows}){
   for(const [start,path] of [
     [-.208,[[-.21,.58],[-.211,.545],[-.211,.459],[-.210,.273],[-.209,.141]]],
     [.021,[[.018,.61],[.017,.569],[.017,.492],[.017,.389],[.018,.245],[.019,.14]]],
-    [.252,[[.259,.656],[.259,.64],[.257,.628],[.251,.596],[.233,.526],[.211,.433],
+    [quarterShut,[[.259,.656],[.259,.64],[.257,.628],[.251,.596],[.233,.526],[.211,.433],
       [.196,.359],[.182,.277],[.171,.213],[.161,.152]]]
   ]){
     const p=[[start*l,profile(start*l)[1]],...path.map(([a,b])=>[a*l,b*h])]
