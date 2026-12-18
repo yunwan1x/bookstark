@@ -14,6 +14,9 @@ function live(gear,percent,wall=false){
   if(wall)layout.obstacles.push({x:0,z:(gear==='R'?1:-1)*(car.l/2+.117),w:10,l:.2,name:'test wall'})
   const c={practicePedals,step,driveClock,layout,car,s:{...createState(layout,car),gear},
     cfg:{returnMode:2,creep:false,gasPercent:percent,brakePercent:percent},requestAnimationFrame(){},captureEyes:()=>({}),
+    // halt() releases real cockpit holds before sampling the final pedal frame.
+    // The VM has no HTML controls, but must represent that production boundary.
+    cockpit:{clears:0,clear(){this.clears++}},
     freeLook:{tick(){},cancel(){}},driving:{gripping:()=>false,cancel(){}},quick:null,isLocked:()=>false,
     assisted(){},refresh(){},notify(){},observeTrial(){},selectedSignals:()=>0,supportsWipers:()=>false,
     document:{hidden:false},clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),localCars:new Map()}
@@ -67,6 +70,7 @@ test('rapid press/release in one simulation frame does not resurrect the pedal; 
   c.tick(0);c.tick(20);c.tick(40)
   assert.deepEqual(c.frames().map(a=>a[2]),[false,.45,false])
   c.inputAction('brake',true,'s',50);c.halt();c.halt()
+  assert.equal(c.cockpit.clears,2)
   assert.deepEqual(c.frames().map(a=>a[2]),[false,.45,false,.45,false])
 })
 
