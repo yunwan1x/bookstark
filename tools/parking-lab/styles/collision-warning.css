@@ -4,13 +4,13 @@
 #collisionWarning *{pointer-events:none}
 #collisionWarning[data-level=firm]{--cue:#ff806c;--shell:#3b1e20}
 #collisionWarning .cwPlate{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 16px);box-sizing:border-box;border:1px solid var(--cue);border-left:5px solid var(--cue);border-radius:10px;background:var(--shell);color:#fff8ed;padding:9px 12px 9px 9px;font:600 clamp(13px,1.15vw,17px)/1.25 system-ui,sans-serif;box-shadow:0 3px 12px #0006;opacity:0;transition:opacity .14s linear}
-#collisionWarning[data-active] .cwPlate{opacity:1}
+#collisionWarning[data-active] .cwPlate{opacity:1;transition:none}
 #collisionWarning .cwPlate svg{width:21px;height:21px;flex:none;color:var(--cue)}
 #collisionWarning strong{font-weight:800;letter-spacing:.02em;white-space:nowrap}
 #collisionWarning .cwDetail{font-size:.87em;font-weight:550;min-width:0;border-left:1px solid #ffffff50;padding-left:8px;overflow-wrap:anywhere;line-height:1.35}
 #collisionWarning .cwLive{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #collisionWarning .cwEdge{position:absolute;inset:0;opacity:0;transition:opacity .14s linear}
-#collisionWarning[data-active] .cwEdge{opacity:1}
+#collisionWarning[data-active] .cwEdge{opacity:1;transition:none}
 #collisionWarning .cwEdge::before,#collisionWarning .cwEdge::after{content:"";position:absolute;display:none;background:var(--cue);box-shadow:0 0 9px 1px var(--cue)}
 #collisionWarning .cwEdge::before{width:clamp(48px,23%,300px);height:4px;left:var(--edge-x);transform:translateX(-50%);border-radius:0 0 4px 4px}
 #collisionWarning .cwEdge::after{height:clamp(40px,23%,185px);width:4px;top:var(--edge-y);transform:translateY(-50%);border-radius:4px}
@@ -22,10 +22,17 @@
 #collisionWarning[data-side$="-right"]{--edge-x:88%}
 #collisionWarning[data-side^="front-"]{--edge-y:12%}
 #collisionWarning[data-side^="rear-"]{--edge-y:88%}
-#collisionWarning[data-active][data-pulse=a] .cwEdge::before,#collisionWarning[data-active][data-pulse=a] .cwEdge::after{animation:cw-impact-a .32s ease-out 1}
-#collisionWarning[data-active][data-pulse=b] .cwEdge::before,#collisionWarning[data-active][data-pulse=b] .cwEdge::after{animation:cw-impact-b .32s ease-out 1}
-@keyframes cw-impact-a{0%{filter:brightness(1.65)}100%{filter:brightness(1)}}
-@keyframes cw-impact-b{0%{filter:brightness(1.65)}100%{filter:brightness(1)}}
+/* Only these short strips brighten. No keyframe is allowed to expire before
+   its first rendered frame; the UI's paint-aware phase chooses the state. */
+@media(prefers-reduced-motion:no-preference){
+ #collisionWarning .cwEdge::before,#collisionWarning .cwEdge::after{transition:background-color .15s ease-out,box-shadow .15s ease-out}
+ #collisionWarning[data-active][data-phase=impact] .cwEdge::before,#collisionWarning[data-active][data-phase=impact] .cwEdge::after{background:#fff4d9;box-shadow:0 0 0 2px var(--cue),0 0 13px 3px var(--cue);transition:none}
+ #collisionWarning[data-active][data-phase=impact] .cwEdge::before{height:7px}
+ #collisionWarning[data-active][data-phase=impact] .cwEdge::after{width:7px}
+}
 @media(max-width:540px),(max-height:480px){#collisionWarning .cwPlate{padding:6px 9px 6px 7px;gap:6px;font-size:13px}#collisionWarning .cwPlate svg{width:18px;height:18px}}
 @media(prefers-reduced-motion:reduce){#collisionWarning .cwEdge,#collisionWarning .cwEdge::before,#collisionWarning .cwEdge::after,#collisionWarning .cwPlate{animation:none!important;transition:none!important}}
 #app:has(#collisionWarning[data-active]) #hazard{visibility:hidden;pointer-events:none}
+
+/* Do not carry a driving overlay into a static showroom or an optics editor. */
+body.showroom #collisionWarning,#app:is(.adjusting,.measuring,.mark-mode) #collisionWarning{visibility:hidden}

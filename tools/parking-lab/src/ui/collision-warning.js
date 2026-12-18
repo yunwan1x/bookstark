@@ -52,6 +52,36 @@ export function collisionSession(now=()=>performance.now()){
   }
 }
 
+// The first submitted HUD is already bright. A wall-clock CSS keyframe can
+// start AND end between two software-WebGL paints. Keep the localized onset
+// across actual, distinct game-frame callbacks; repeated draw calls within
+// a frame never count. Let even a brief released hit show one steady frame.
+export function collisionPresentation(){
+  let item=null,serial=0,phase='steady',start=0,last=NaN,chances=0,steadyPaints=0
+  return {
+    get phase(){return phase},
+    frame(current,seq,t,reduced){
+      if(current){
+        item=current
+        if(seq!==serial){
+          serial=seq;start=last=t;chances=steadyPaints=0;phase=reduced?'steady':'impact'
+        }
+      }
+      if(!item)return null
+      if(reduced)phase='steady'
+      if(last!==t){
+        last=t
+        if(phase==='impact'){
+          if(++chances>=2&&t-start>=190){phase='steady';steadyPaints=0}
+        }else steadyPaints++
+      }
+      if(!current&&phase==='steady'&&steadyPaints>=1)item=null
+      return item
+    },
+    reset(){item=null;serial=chances=steadyPaints=0;phase='steady';last=NaN}
+  }
+}
+
 const placementExclusions='header button,#glance [data-peek],#interior .glass,#monitor,#zoomActions button,#highwayControls .hwPod,#hwWiperPanel,#pedals button,#gears,#miniWheel,#wheelValue,#gazeActions button,#taskBar,#turnCoach,#outdoorCard,#quickSteer,#heightView,#carAngles,#lessonTip'
 function place(root,plate){
   const host=root.getBoundingClientRect(),w=plate.offsetWidth,h=plate.offsetHeight
@@ -76,9 +106,10 @@ function place(root,plate){
 export function collisionWarning(root){
   const session=collisionSession(),plate=root.querySelector('.cwPlate'),title=root.querySelector('strong')
   const detail=root.querySelector('.cwDetail'),live=root.querySelector('.cwLive')
+  const display=collisionPresentation(),reduced=root.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)')
   let painted=null,serial=0,nextLayout=0
   function draw(t=performance.now(),force=false){
-    const item=session.read(t),seq=session.generation
+    const seq=session.generation,item=display.frame(session.read(t),seq,t,!!reduced?.matches)
     if(item!==painted){
       painted=item
       if(item){
@@ -87,12 +118,12 @@ export function collisionWarning(root){
         detail.textContent=[item.part,item.name].filter(Boolean).join(' · ')
         live.textContent=title.textContent+'，'+detail.textContent
         nextLayout=0
-      }else{delete root.dataset.active;delete root.dataset.pulse;live.textContent=''}
+      }else{delete root.dataset.active;delete root.dataset.pulse;delete root.dataset.phase;live.textContent=''}
     }
     if(item){
-      // Alternate identical CSS keyframes only on distinct episodes. Holding
-      // gas into a wall never restarts it; no forced reflow; no whole-screen flash.
+      // Pulse ID changes only on distinct episodes, not every solver tick.
       if(seq!==serial)root.dataset.pulse=seq%2?'a':'b'
+      if(root.dataset.phase!==display.phase)root.dataset.phase=display.phase
       if(force||t>=nextLayout){place(root,plate);nextLayout=t+300}
     }
     serial=seq
@@ -104,6 +135,6 @@ export function collisionWarning(root){
       session.enter(e.key,e.closingMps,'',e.kind==='guardrail'?(e.side==='median'?'中央护栏':'路侧护栏'):'其他车辆',side)
     },
     leave:key=>session.leave(key),prune:check=>session.prune(check),draw,
-    reset(){session.reset();draw()}
+    reset(){session.reset();display.reset();draw()}
   }
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {collisionSession,parkingSide,roadSide} from '../src/ui/collision-warning.js'
+import {collisionPresentation,collisionSession,parkingSide,roadSide} from '../src/ui/collision-warning.js'
 import {createState,step,shiftGear,nearest} from '../src/physics/motor.js'
 import {createHighway} from '../src/scenes/highway/highway-sim.js'
 import {driverCars} from '../src/controls/drivers.js'
@@ -26,6 +26,22 @@ test('同一接触保持、跨帧不闪；强弱取法向速度，离开可再�
   t+=1000;assert.equal(w.read().strong,true)
   t+=1200;assert.equal(w.read(),null)
   w.reset();assert.equal(w.generation,0);assert.equal(w.read(),null)
+})
+test('本帧直接高亮，慢软件帧至少看见亮边再到常亮；快速帧不拖长，减少动态始终不闪',()=>{
+  const d=collisionPresentation(),a={key:'wall'}
+  assert.equal(d.frame(a,1,0,false),a);assert.equal(d.phase,'impact')
+  for(let i=0;i<8;i++)d.frame(a,1,0,false)
+  assert.equal(d.phase,'impact','repeat draws are not new presented opportunities')
+  assert.equal(d.frame(null,1,3700,false),a);assert.equal(d.phase,'impact')
+  assert.equal(d.frame(null,1,5600,false),a);assert.equal(d.phase,'steady')
+  assert.equal(d.frame(null,1,7300,false),null)
+  d.frame(a,2,7500,false)
+  for(let i=1;i<=11;i++)d.frame(a,2,7500+16*i,false)
+  assert.equal(d.phase,'impact')
+  d.frame(a,2,7692,false);assert.equal(d.phase,'steady')
+  d.frame(a,3,8000,true);assert.equal(d.phase,'steady')
+  d.frame(a,3,8032,false);assert.equal(d.phase,'steady','changing preference must not replay a held hit')
+  d.reset();assert.equal(d.frame(null,0,8048,false),null)
 })
 test('八向取真实部件/本车坐标；后视镜不是后保险杠，资料不足不猜',()=>{
   assert.deepEqual(['车头','车尾','右后视镜','左后视镜','左后轮','右前角','未识别'].map(parkingSide),
