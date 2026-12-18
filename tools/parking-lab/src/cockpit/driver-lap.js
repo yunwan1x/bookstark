@@ -135,6 +135,7 @@ export function makeDriverLap(car){
   pedal(-.171*scale,.21,zToe+.035,.087*scale,.177,'Footrest')
   const brake=pedal(.003,.254,zToe+.018,.105*scale,.074,'Brake pedal')
   const gas=pedal(.128*scale,.225,zToe,.052*scale,.138,'Accelerator pedal')
+  if(car.id==='sealdmi'){brake.userData.cockpitControl='brake';gas.userData.cockpitControl='gas'}
   let last
   function update(s,cfg){
     const seatZ=(cfg.seat??0)/100,seatY=(cfg.height??0)/100

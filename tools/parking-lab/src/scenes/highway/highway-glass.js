@@ -271,8 +271,13 @@ export function vehicleReflections(cabin,player,sideCar,road,car,sky,rotation,pr
         .replace('vec3 env=probe(R,rough);','vec3 env=motorwayProbe(p,R,probe(R,rough));')
         .replace('gl_FragColor=vec4(c,1.);\n  #include <tonemapping_fragment>',`
           c*=mix(.40,1.,daylight);
+          // The DM-i has its own surface-10 amber guide, not its red
+          // surface-5 position/brake guide. It uses the model's ordinary
+          // indicatorState in player, mirror car and parking/highway alike.
+          #ifndef SEAL_LAMPS
           if(blinkSide*pos.x>.325&&pos.y>.27&&pos.y<.66&&abs(kind-5.)<.5&&pos.z>.35)
             c=vec3(4.,.92,.012);
+          #endif
           gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>`)
       m.needsUpdate=true

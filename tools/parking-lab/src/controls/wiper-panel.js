@@ -27,5 +27,5 @@ export function bindWiperPanel(el,{state,supported,now,changed}){
     e.preventDefault();return true
   }
   sync()
-  return {key,sync}
+  return {key,sync,command}
 }

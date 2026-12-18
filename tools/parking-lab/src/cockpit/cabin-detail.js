@@ -192,7 +192,7 @@ function sportDoor({sweep,bezel,door,front,side,start,end,joint,sill,pad,piping}
   ],0x0b0e11)
 }
 
-export function addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad}){
+export function addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad,zone}){
   const {w,h}=car
   const piping=car.suv?0xe3b487:car.id==='golf'?0x688bbb:0x61bdbb
   const {bezel,sweep,panel}=trimShapes(car,quad)
@@ -234,7 +234,7 @@ export function addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad}){
     [rear-.013,.005,0x212426,rubber],[rear-.009,.001,0x13161b,rubber],
     [rear,0,0x111318,rubber],[back,0,seal]
   ]
-  if(car.id==='sealdmi')sealHeadlining({car,lining,roof,span,ft,crown,quad,sweep,bezel})
+  if(car.id==='sealdmi')sealHeadlining({car,lining,roof,span,ft,crown,quad,sweep,bezel,zone})
   else sweep(roof,lining,-span,span,40)
   for(const side of [-1,1]){
     const x=w*.204*side
@@ -511,7 +511,7 @@ export function addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad}){
     }
     if(sport||dmi){
       const buildDoor=dmi?sealDoor:sportDoor
-      buildDoor({sweep,bezel,door,front,side,start,end,joint,sill,pad,piping})
+      buildDoor({zone,sweep,bezel,door,front,side,start,end,joint,sill,pad,piping})
       continue
     }
     sweep(door,[
@@ -589,7 +589,7 @@ export function addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad}){
 
   if(dmi){
     rearSeat({car,quad,panel,rear,sweep,bezel})
-    sealConsole({sweep,bezel,h,fw,base})
+    sealConsole({zone,sweep,bezel,h,fw,base})
     return
   }
   // The passenger glove compartment sits behind the lower stitched ridge.

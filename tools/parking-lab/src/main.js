@@ -1,3 +1,5 @@
+import {bindSealCockpit} from './controls/seal-cockpit.js'
+import {supportsSealHeadlamps,supportsSealCabinLights} from './vehicles/sealdmi-control-lamps.js'
 import {supportsHeadlamps} from './vehicles/su7-headlamps.js'
 import {supportsWipers,stepWiper} from './controls/wipers.js'
 import {practicePedals,pedalPresets} from './controls/pedal-force.js'
@@ -48,7 +50,7 @@ cfg.hud=true
 let highway
 let fixedAngle=false,dragTarget=false
 let index=0,car=driverCars[0],layout,s,renderer,dirty=true,lockTarget=null,dir=1
-let practice,head,measure,guideLane,driving,menu,quick,freeLook,outdoorCard,equipment
+let practice,head,measure,guideLane,driving,menu,quick,freeLook,outdoorCard,equipment,cockpit
 let kerbLook=false
 let panel='',mirror=0,history=[],film=null,rate=1,clock=0,lookTime=0,warnUntil=0,paused=false
 const controls={gas:new Set(),left:new Set(),right:new Set(),brake:new Set()}
@@ -101,6 +103,7 @@ function notify(msg,ms=2550){
 // Each vehicle keeps its own settings. Keep the old top-level fields for V3 readers.
 let profiles={}
 function switchCar(next){
+  cockpit?.reset()
   save()
   const profile=profileFor(next,profiles)
   car=profile.car
@@ -125,6 +128,7 @@ function save(){
   try{localStorage.setItem('b2prefs',JSON.stringify(prefs))}catch{}
 }
 function halt(exitLook=true){
+  cockpit?.clear()
   quick?.close()
   freeLook?.cancel(exitLook!==false)
   driving?.cancel()
@@ -204,6 +208,7 @@ function reset(rebuild=false,exam=false){
   refresh()
 }
 function view(which){
+  cockpit?.clear();cockpit?.closeMedia()
   kerbLook=false
   quick?.close();freeLook?.cancel()
   driving?.cancel()
@@ -222,6 +227,7 @@ function meter(el,val){
   el.style.setProperty('--pct',(el.value-el.min)/(el.max-el.min||1)*100+'%')
 }
 function close(){
+  cockpit?.closePicker();cockpit?.closeMedia()
   driving?.cancel()
   menu?.close()
   if(panel==='tune'&&tuneLook){Object.assign(cfg,tuneLook);tuneLook=null}
@@ -804,7 +810,7 @@ function openMeasure(){
   measure.open({s,car,cfg,layout,scene:sceneTitle(index)})
 }
 function sync(){
-  equipment?.sync()
+  equipment?.sync();cockpit?.sync()
   fitFov()
   $('#sensorCheck').hidden=measure.active||cfg.expand!==3||!cfg.camera||!!quiz||!!panel||renderer.flat||trial.submitted
   const kerbButton=$('#kerbLook')
@@ -968,6 +974,7 @@ function inputAction(name,on,id,time){
   if(name==='brake'||name==='gas')recordPedalEdge()
 }
 function startHighway(){
+  cockpit?.clear();cockpit?.closeMedia()
   equipment?.close()
   kerbLook=false
   if(highway||renderer.flat||measure.active)return
@@ -989,14 +996,24 @@ function startHighway(){
     cfg.look=same?0:gaze.look
     cfg.headPitch=same?0:gaze.headPitch
   }
-  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,hasWipers:supportsWipers(car,localCars.has(car.id))})
+  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),hasWipers:supportsWipers(car,localCars.has(car.id))})
   refresh()
 }
 function initEvents(){
   equipment=bindEquipment({root:document,state:()=>s,
     available:()=>!!s&&!highway&&!renderer.flat&&!film&&!isLocked()&&!panel&&!measure?.active&&!localCars.has(car.id),
+    onSignal:bits=>{if(supportsWipers(car,localCars.has(car.id)))cockpit?.manualSignal(bits)},
     wiperAvailable:()=>supportsWipers(car,localCars.has(car.id)),
-    headlampAvailable:()=>supportsHeadlamps(car,layout,localCars.has(car.id)),changed:()=>{record();refresh()}})
+    headlampAvailable:()=>supportsHeadlamps(car,layout,localCars.has(car.id))||supportsSealHeadlamps(car,layout,localCars.has(car.id)),changed:()=>{record();refresh()}})
+  const sealCap=fn=>fn(car,highway?{highway:true}:layout,localCars.has(car.id))
+  cockpit=bindSealCockpit({app:$('#app'),world:$('#world'),sight:()=>renderer.sight,
+    active:()=>!!s&&!renderer.flat&&!film&&!panel&&!measure?.active&&!menu?.active()&&!document.body.classList.contains('showroom')
+      &&(highway?!highway.getControls().paused:!isLocked())&&supportsWipers(car,localCars.has(car.id)),
+    inside:()=>cfg.view===0&&cfg.expand<0,outside:()=>cfg.view!==0,highway:()=>highway,
+    beamAvailable:()=>sealCap(supportsSealHeadlamps),readingAvailable:()=>sealCap(supportsSealCabinLights),
+    equipment:()=>equipment,gear:changeGear,pedal:inputAction,read:()=>s,mirrors:()=>highway?.mirrorAngles?.()??cfg.mirror,
+    mirrorStep:(i,[x,y])=>{if(highway)highway.adjustMirror?.(i,x,y);else{const m=cfg.mirror[i];m[0]=clamp(m[0]+x,-12,12);m[1]=clamp(m[1]+y,-12,12);save()}refresh()},
+    changed:()=>{if(!highway&&!film&&s)record();refresh()},refresh,notify})
 
   $('#world').addEventListener('pointerdown',()=>highway?.cancelTurn())
   $('#highwayStart').hidden=renderer.flat
@@ -1106,6 +1123,7 @@ function initEvents(){
   $('#centerWheel').onclick=()=>{driving.cancel();aim(0)}
   const keys={a:'left',d:'right',w:'gas',s:'brake',arrowleft:'left',arrowright:'right',arrowup:'gas',arrowdown:'brake',' ':'brake'}
   window.onkeydown=e=>{
+    if(cockpit.keyDown(e))return
     if(highway)return highway.key(e)
     if($('#sensorView')||e.target.tagName==='TEXTAREA'&&e.key!=='Escape')return
     const k=e.key.toLowerCase()
@@ -1147,7 +1165,7 @@ function initEvents(){
     if(k==='4'&&!isLocked()){assisted();aim(dir*car.lock,false,e.timeStamp)}
     if(['r','n','f','p'].includes(k))changeGear(k==='f'?'D':k.toUpperCase(),e.timeStamp)
   }
-  window.onkeyup=e=>{if(highway)return;const key=e.key.toLowerCase();if(keys[key])inputAction(keys[key],false,key,e.timeStamp)}
+  window.onkeyup=e=>{cockpit.keyUp(e);if(highway)return;const key=e.key.toLowerCase();if(keys[key])inputAction(keys[key],false,key,e.timeStamp)}
   window.onblur=()=>{if(highway){driving.cancel();highway.pause(true)}else halt()}
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(highway)highway.pause(true);else halt()}})
   new ResizeObserver(refresh).observe($('#viewport'))
@@ -1191,6 +1209,7 @@ function tick(now){
   // only a changed edge. Old saved frames with no signals remain unlit.
   const flashing=!film&&!document.hidden&&selectedSignals(s)
   const signalEdge=flashing&&advanceSignals(s,now)
+  if(!film&&!paused&&!document.hidden&&supportsWipers(car,localCars.has(car.id)))cockpit?.indicator(s.indicatorBits||0)
   const wiping=!film&&!document.hidden&&supportsWipers(car,localCars.has(car.id))&&stepWiper(s,now,0)
   const changed=signalEdge||wiping
   if(film?.play&&!paused)jump(film.t+dt*rate)

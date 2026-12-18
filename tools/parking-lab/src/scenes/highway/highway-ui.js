@@ -1,5 +1,8 @@
 import {bindWiperPanel} from '../../controls/wiper-panel.js'
-import {stepWiper} from '../../controls/wipers.js'
+import {setWiperMode,stepWiper} from '../../controls/wipers.js'
+import {LEFT,RIGHT,BOTH,HALF_FLASH_MS,operateSignal,selectedSignals,litSignals} from '../../vehicles/turn-indicators.js'
+import {selectHeadlamp} from '../../controls/headlamp-panel.js'
+import {supportsSealHeadlamps,supportsSealCabinLights} from '../../vehicles/sealdmi-control-lamps.js'
 import {createHighway} from './highway-sim.js'
 import {shownLeader} from './highway-monitor.js'
 import {cabinPose} from './highway-chassis.js'
@@ -30,10 +33,13 @@ export function highwayFov(cfg,aspect,focus=0){
   return 2*Math.atan(Math.tan(field*Math.PI/360)/(1+focus))*180/Math.PI
 }
 
-export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,hasWipers=false}){
+export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,hasWipers=false,cancelHorn,enableCockpitSound}){
   const sim=createHighway(car),sound=highwaySound()
   const mirrors=cfg.mirror.map(([yaw,pitch],i)=>i!==1&&!yaw&&!pitch?[(i-1)*3.35,2.85]:[yaw,pitch])
   const layout={highway:true,outdoor:true,outdoorKind:'expressway',parked:[],bays:[],start:{...sim.ego}}
+  // The calling scene supplies hasWipers only for the unmodified stock DM-i.
+  const headlamps=hasWipers&&supportsSealHeadlamps(car,layout)
+  const readingLights=hasWipers&&supportsSealCabinLights(car,layout)
   const state={gear:'D',highway:sim,hold:false,roll:sim.ego.rolling}
   const root=document.createElement('section')
   root.id='highwayControls'
@@ -46,7 +52,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
       </div>
       <div class="hwPod hwTools">
         ${button('View','切换驾驶位与跟车视角 (V)','eye','<span>车外</span>')}
-        ${hasWipers?button('Wipers','前雨刷档位 (I)','wiper'):''}
+        ${hasWipers?button('Wipers','车灯与设备（转向、双闪、雨刷）','wiper'):''}
         ${button('Hud','抬头显示 (U)','hud')}
         ${button('Sound','开启行车声音','muted')}
         ${button('Hide','隐藏界面 (H)','hide')}
@@ -69,7 +75,13 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
         ${button('Fast','巡航设定加 5 km/h (↑)','plus')}
       </div>
     </div>
-    ${hasWipers?'<section id="hwWiperPanel" hidden aria-label="高速雨刷"><div data-wipers></div></section>':''}
+    ${hasWipers?`<section id="hwWiperPanel" hidden aria-label="高速车灯与设备">
+      <strong>转向灯</strong><div class="wiperModes" role="group" aria-label="转向和双闪">
+        <button data-road-signal="1">← 左转 (Q)</button><button data-road-signal="3">△ 双闪 (X)</button><button data-road-signal="2">右转 (E) →</button>
+      </div>
+      ${headlamps?'<strong>前照灯</strong><div class="wiperModes" role="group" aria-label="前照灯"><button data-road-beam="off">关闭</button><button data-road-beam="low">近光</button><button data-road-beam="high">远光</button></div>':''}
+      ${readingLights?'<strong>阅读灯</strong><div class="wiperModes" role="group" aria-label="前排阅读灯"><button data-reading="1">左</button><button data-reading="2">右</button></div>':''}
+      <div data-wipers></div></section>`:''}
     <div id="hwStopped" hidden>已暂停</div>
     <div id="hwTip" hidden></div>
   `
@@ -88,6 +100,25 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   const wipeButton=$('#hwWipers'),wipePanel=$('#hwWiperPanel')
   const wipers=hasWipers?bindWiperPanel(wipePanel.querySelector('[data-wipers]'),{
     state:()=>state,supported:()=>true,now:()=>sim.time*1000,changed:refresh}):null
+  const signalButtons=[...root.querySelectorAll('[data-road-signal]')]
+  const beamButtons=[...root.querySelectorAll('[data-road-beam]')],readingButtons=[...root.querySelectorAll('[data-reading]')]
+  function syncRoadControls(){
+    for(const b of signalButtons){
+      const value=+b.dataset.roadSignal
+      b.setAttribute('aria-pressed',String(value===BOTH?!!state.hazards:value===state.indicatorLever))
+    }
+    const beam=state.headlampMode||'off'
+    for(const b of beamButtons){
+      b.setAttribute('aria-pressed',String(beam===b.dataset.roadBeam))
+      b.disabled=beam==='off'&&b.dataset.roadBeam==='high'
+    }
+    for(const b of readingButtons)b.setAttribute('aria-pressed',String(!!(state.readingLights&+b.dataset.reading)))
+    wipers?.sync()
+  }
+  for(const b of signalButtons)b.onclick=()=>control('signal',+b.dataset.roadSignal)
+  for(const b of beamButtons)b.onclick=()=>control('beam',b.dataset.roadBeam)
+  for(const b of readingButtons)b.onclick=()=>control('reading',+b.dataset.reading)
+  syncRoadControls()
   function setWiperPanel(open){
     if(!wipePanel)return
     wipePanel.hidden=!open
@@ -110,6 +141,33 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   }
   const inside=document.getElementById('interior'),shrink=document.getElementById('shrink')
   let paused=false,clean=false,initial=true,lastSignal=0,blinkStart=0,turn=null
+  function signalPhase(){
+    const selected=selectedSignals(state),now=sim.time*1000
+    if(selected!==lastSignal){lastSignal=selected;blinkStart=now}
+    state.blink=!!selected&&(now-blinkStart)%(HALF_FLASH_MS*2)<HALF_FLASH_MS
+    return selected
+  }
+  function control(id,value){
+    if(id==='hud'){hud.click();return true}
+    if(id==='camera'){camera(cfg.view?0:2);return true}
+    if(!hasWipers)return false // Only the stock DM-i has these interactive controls.
+    if(id==='cruise'){
+      if(value!==5&&value!==-5)return false
+      setSpeed(value);return true
+    }else if(id==='signal'){
+      if(!operateSignal(state,value,sim.time*1000))return false
+      signalPhase()
+    }else if(id==='wiper'){
+      if(!['mist','off','auto','low','high','cycle'].includes(value))return false
+      setWiperMode(state,value,sim.time*1000)
+    }else if(id==='beam'||id==='power'){
+      if(!headlamps||!selectHeadlamp(state,id==='power'?'power':value))return false
+    }else if(id==='reading'){
+      if(!readingLights||!(value===1||value===2))return false
+      state.readingLights=(state.readingLights||0)^value
+    }else return false
+    syncRoadControls();refresh();return true
+  }
   const signal=(name,title,shape)=>{
     const b=$('#hw'+name)
     b.setAttribute('aria-label',title);b.title=title;b.innerHTML=icon(shape)
@@ -117,10 +175,11 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   }
   function pause(value=!paused){
     paused=value
+    if(paused)cancelHorn?.()
     signal('Pause',paused?'继续巡航 (空格)':'暂停 (空格)',paused?'play':'pause')
     pausedTag.hidden=!paused
     if(paused&&clean)hide()
-    sound.update(sim,!paused,state.blink)
+    sound.update(sim,!paused,state.blink,selectedSignals(state))
     refresh()
   }
   function hide(){
@@ -167,6 +226,12 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     $('#hwSlow').disabled=sim.target<=80;$('#hwFast').disabled=sim.target>=120
     refresh()
   }
+  function adjustMirror(i,dx,dy){
+    if(!hasWipers||(i!==0&&i!==2)||!Number.isFinite(dx)||!Number.isFinite(dy))return false
+    const glass=mirrors[i],stop=n=>Math.max(-12,Math.min(12,n))
+    glass[0]=stop(glass[0]+dx);glass[1]=stop(glass[1]+dy)
+    refresh();return true
+  }
   $('#hwExit').onclick=exit
   $('#hwPause').onclick=()=>pause()
   $('#hwView').onclick=()=>camera(cfg.view?0:2)
@@ -175,9 +240,13 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   $('#hwSlow').onclick=()=>setSpeed(-5)
   $('#hwSound').onclick=async()=>{
     try{
+      // Touch pointerdown does not unlock sound on every mobile browser.
+      // This completed tap is the highway's visible cold-start audio path.
+      // Unlock synchronously in the gesture, not after awaiting road audio.
+      if(hasWipers&&!sound.enabled)enableCockpitSound?.()
       await sound.toggle()
       signal('Sound',sound.enabled?'关闭行车声音':'开启行车声音',sound.enabled?'sound':'muted')
-      sound.update(sim,!paused,state.blink)
+      sound.update(sim,!paused,state.blink,selectedSignals(state))
     }catch{notify('当前浏览器无法播放行车声音')}
   }
   for(const b of root.querySelectorAll('[data-gaze]'))b.onclick=()=>gaze(+b.dataset.gaze)
@@ -185,6 +254,11 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     const k=e.key.toLowerCase()
     if(e.ctrlKey||e.metaKey||e.altKey)return
     if(wipers?.key(e))return
+    if(!e.repeat&&!e.target?.isContentEditable&&!e.target?.closest?.('input,textarea,select,[contenteditable]')){
+      const bits=k==='q'?LEFT:k==='e'?RIGHT:k==='x'?BOTH:0
+      if(bits&&control('signal',bits)){e.preventDefault();return}
+      if(k==='o'&&control('beam',e.shiftKey?'dip':'power')){e.preventDefault();return}
+    }
     if(k==='escape'&&wipePanel&&!wipePanel.hidden){setWiperPanel(false);wipeButton.focus();return}
     if(k===' '||k.startsWith('arrow'))e.preventDefault()
     if(k==='arrowup'||k==='+')return setSpeed(5)
@@ -227,10 +301,9 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     screenWidth=app.clientWidth;screenHeight=app.clientHeight;screenDpr=window.devicePixelRatio
     const {ego,gap,time}=sim
     if(hasWipers)stepWiper(state,time*1000,0)
-    if(ego.signal!==lastSignal){blinkStart=time;lastSignal=ego.signal}
-    const blink=!!ego.signal&&(time-blinkStart)%.78<.39
-    Object.assign(state,{pose:cabinPose(ego),v:ego.v,wheel:ego.wheel,gap,braking:ego.brake,gas:ego.a>.08,blink})
-    sound.update(sim,!paused,blink)
+    const selected=signalPhase()
+    Object.assign(state,{pose:cabinPose(ego),v:ego.v,wheel:ego.wheel,gap,braking:ego.brake,gas:ego.a>.08})
+    sound.update(sim,!paused,state.blink,selected)
     const speed=Math.round(ego.v*3.6)
     const action=paused?'已暂停':sim.status
     text(status,action)
@@ -264,7 +337,11 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   tip.textContent=matchMedia('(pointer:coarse)').matches?'自动跟车和变道 · 拖动画面转头':'自动跟车和变道 · ↑ ↓ 调速 · 拖动转头'
   tip.hidden=false
   hintTimer=setTimeout(()=>{tip.hidden=true},4200)
-  return {advance,draw,key,pause,cancelTurn(){turn=null},dispose(){
+  return {advance,draw,key,pause,control,adjustMirror,mirrorAngles:()=>mirrors.map(row=>[...row]),getControls:()=>({
+    paused,hazards:!!state.hazards,indicatorLever:state.indicatorLever||0,signalBits:litSignals(state),
+    wiperMode:state.wiperMode||'off',headlampMode:state.headlampMode||'off',readingLights:state.readingLights||0
+  }),cancelTurn(){turn=null},dispose(){
+    cancelHorn?.()
     if(wipePanel)app.removeEventListener('pointerdown',outsideWipers,true)
     clearTimeout(hintTimer);sound.dispose()
     root.remove();app.classList.remove('highwayMode')

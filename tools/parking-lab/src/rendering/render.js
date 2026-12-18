@@ -1,4 +1,6 @@
 import {supportsHeadlamps,headlampLevel} from '../vehicles/su7-headlamps.js'
+import {sealLampPoints,supportsSealHeadlamps} from '../vehicles/sealdmi-control-lamps.js'
+import {bindSealReadingLamps,makeSealOutdoorProjector} from './seal-control-lights.js'
 import {supportsWipers} from '../controls/wipers.js'
 import {makeDmiWiperRig} from '../vehicles/active-wipers.js'
 import {localCars} from '../vehicles/mod-mesh.js'
@@ -183,6 +185,7 @@ export function makeRenderer(canvas,cabin,textures){
  const physicsXray=makePhysicsXray(scene)
  const optic=new T.PerspectiveCamera(),convex=makeConvex(renderer,mirrorSamples),rearFeed=makeRearFeed(renderer)
  let wipers,cabinView,mirrors,dashboard,lap,sight,propObject,currentProp,worldBounds,laminate
+ let sealHeadlights=false,sealOutdoor,sealDome
  let garage,roof,target,player,traffic,glassCar,windowMask,garageKey,capture
  function disposeObject(obj){
    if(!obj)return
@@ -205,6 +208,10 @@ export function makeRenderer(canvas,cabin,textures){
    wipers=supportsWipers(car,localCars.has(car.id))?makeDmiWiperRig(car):null
    const bodySpec=wipers?{...car,separateFrontWipers:true}:car
    cabinView=makeCabin(bodySpec,textures,!!layout.highway)
+   sealOutdoor?.dispose();sealOutdoor=null
+   sealHeadlights=supportsSealHeadlamps(car,layout,localCars.has(car.id))
+   sealDome=sealHeadlights?bindSealReadingLamps(cabinView,car):null
+   if(sealHeadlights&&layout.outdoor)sealOutdoor=makeSealOutdoorProjector(scene)
    wipers?.attach(cabinView.getObjectByName('Bonnet'))
    mirrors=makeMirrors(car,ui.feeds,true)
    dashboard=makeDashboard(car,ui.feeds)
@@ -343,8 +350,10 @@ export function makeRenderer(canvas,cabin,textures){
      highway.update(s.highway)
      highway.reflect(s)
    }
-   const beams=!(config.measure||config.sensorCapture)&&supportsHeadlamps(car,layout,localCars.has(car.id))?headlampLevel(s.headlampMode):0
-   garage.userData.headlamps?.(p,beams)
+   const beams=!(config.measure||config.sensorCapture)&&(sealHeadlights||supportsHeadlamps(car,layout,localCars.has(car.id)))?headlampLevel(s.headlampMode):0
+   sealDome?.((config.measure||config.sensorCapture)?0:s.readingLights)
+   sealOutdoor?.update(p,beams)
+   garage.userData.headlamps?.(p,beams,sealHeadlights?sealLampPoints:undefined)
    player.userData.headlampLevel?.(beams);glassCar.userData.headlampLevel?.(beams)
    garage.userData.updateSensors?.(p,car,s.gear==='R',!!s.braking)
    updateWheels(player,a,s);updateWheels(glassCar,a,s)

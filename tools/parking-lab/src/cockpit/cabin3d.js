@@ -1,3 +1,4 @@
+import {controlZone} from './control-surfaces.js'
 import {restraint} from './upholstery.js'
 import {bonnetGeometry} from './bonnet.js'
 import {sideWidth,pillarDepth} from '../vehicles/front-shell.js'
@@ -92,7 +93,9 @@ export function makeCabin(car, textures = null, highway = false) {
   }
   const dmi=car.id==='sealdmi',black=0x080a0c,seal=0x14181e,vinyl=dmi?0x8d5654:0x282c31
   const fw=-.192*l,ft=windshield(crown)
-  addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad})
+  const zones=[]
+  const zone=(...args)=>zones.push(controlZone(...args))
+  addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad,zone})
   // The rear window stop, parcel shelf and seat tops share the rear
   // opening dimensions of the centre mirror pass.
   // Close the rear aperture at its edges. Keep the visible trim on the
@@ -163,7 +166,8 @@ export function makeCabin(car, textures = null, highway = false) {
     }
   }
   const trim=trimMaterial(car, textures, highway||!!textures?.interior)
-  finish(trim,true)
+  const batched=finish(trim,true)
+  if(zones.length)batched.userData.controlAt=p=>{for(const f of zones){const hit=f(p);if(hit)return hit}return null}
   if(car.id==='sealdmi'&&textures?.interior){
     // Like the other transparent panes these are render-only. The opaque
     // cross member and frame are part of the direct visibility geometry.

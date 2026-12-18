@@ -10,6 +10,7 @@ import {parkedGlass} from '../scenes/garage/parked-glass.js'
 import {turnOpticsGLSL} from './turn-optics.js'
 import {lampSampling} from './vehicle-optics.js'
 import {su7OpticalGLSL} from './su7-headlamps.js'
+import {sealHeadlampGLSL} from './sealdmi-control-lamps.js'
 import {dmiFritU,dmiFritV} from './sealdmi.js'
 
 // One shared, surface-tagged body mesh plus independent steering knuckles.
@@ -261,6 +262,7 @@ export function bonnetMaterial(car){
 const fragmentShader = `
 #ifdef SEAL_LAMPS
 uniform sampler2D sealLamps;
+${sealHeadlampGLSL}
 varying vec2 lampUV;
 #ifdef SHOWROOM
 varying vec3 panelNormal;
@@ -788,6 +790,9 @@ void main(){
     c+=roll*(paint*.15+.117*min(env,vec3(.66)));
   }
   #endif
+  #ifdef SEAL_LAMPS
+  c=sealLampFinish(c,pos,kind,lampUV,signalState.y);
+  #endif
   #ifdef FAIR_PAINT
   c+=su7FrontHeadlampEmission(local,kind);
   #endif
@@ -887,6 +892,7 @@ function material(color,w,h,l,id,suv,spec,kind){
   if(kind==='sealdmi'){
     uniforms.alloy={value:sealSidewall()}
     uniforms.sealLamps=sealLamps
+    uniforms.sealBeamLevel={value:0}
     defines.SEAL_LAMPS=1
   }
   if(kind==='su7'){
@@ -1266,6 +1272,7 @@ export function makeCar(car={},displayOptions){
     finish.dispose()
   }else{
   group.userData.contactPlane=finish.uniforms.contactPlane.value
+  if(finish.uniforms.sealBeamLevel)group.userData.headlampLevel=level=>{finish.uniforms.sealBeamLevel.value=level}
   if(finish.uniforms.su7LightMode)group.userData.headlampLevel=level=>{finish.uniforms.su7LightMode.value=level}
   group.userData.signal=(reverse,braking,indicators=0)=>{
     finish.uniforms.signalState.value.set(+!!reverse,+!!braking)

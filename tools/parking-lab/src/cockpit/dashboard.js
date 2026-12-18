@@ -258,6 +258,7 @@ export function wheelColumn(){
   column.add(stalk)
   for(const sign of [-1,1]){
     const lever=new T.Group()
+    lever.userData.cockpitControl=sign<0?'leftStalk':'rightStalk'
     lever.position.set(sign*.025,-.023,-.081)
     lever.rotation.order='YXZ'
     lever.rotation.z=sign<0?Math.PI-.214:.214
@@ -395,6 +396,19 @@ export function wheelRotor(tex=null,car=null){
     original.call(this,ray,found)
     for(const h of found)if(opaqueUV(h.uv.x,h.uv.y,car))hits.push(h)
   }
+  if(dmi){
+    hub.userData.cockpitControl='horn'
+    spokes.userData.controlAt=p=>{
+      // DM-i wheel skin: the two knurled wheels and their small +/- labels
+      // rotate with the spokes. Do not reassign the neighbouring track,
+      // phone or assistance icons to functions the simulation does not have.
+      const x=Math.abs(p.x),kind=p.x>0?'volume':'cruise'
+      if(x>=.099&&x<=.112&&p.y>=-.014&&p.y<=.005)return {id:kind}
+      if(x>=.091&&x<.099&&p.y>=-.012&&p.y<=.006)return {id:kind+(p.y>-.003?'Up':'Down')}
+      const v=(p.y+.012)/.064
+      return (p.x/(.063+.010*v))**4+v**4<=1?{id:'horn'}:null
+    }
+  }
   rotor.add(hub,rim,spokes)
   return {rotor,rim,spokes}
 }
@@ -499,7 +513,7 @@ export function makeDashboard(car,feeds){
         laneMap.value=new T.CanvasTexture(sprite)
         laneMap.value.colorSpace=T.SRGBColorSpace
       }
-      trafficDisplay(laneMap.value.image.getContext('2d'),s.highway,s.blink)
+      trafficDisplay(laneMap.value.image.getContext('2d'),s.highway,litSignals(s))
       laneMap.value.needsUpdate=true
     }
     if(dmi&&dc.roundRect){
@@ -595,6 +609,7 @@ export function makeDashboard(car,feeds){
         #include <colorspace_fragment>
       }`
   }),0,0,.0004)
+  if(dmi)standbyGlass.userData.cockpitControl='media'
   standbyGlass.material.addEventListener('dispose',()=>{
     portrait.dispose()
     statusMap.dispose()
@@ -610,13 +625,14 @@ export function makeDashboard(car,feeds){
     const speed=(Math.abs(s.v)*3.6).toFixed(s.highway?0:1)
     const info=gaugeText(s,cfg)
     const key=s.gear+speed+info+!!s.braking+'/'+litSignals(s)+(s.highway?s.highway.target+'/'+s.blink+'/'+Math.floor(s.highway.time*12):'')
-      +(dmi?'/'+dmiRoadPower(s)+'/'+Math.round(s.wheel||0)+'/'+!!s.hold:'')
+      +(dmi?'/'+dmiRoadPower(s)+'/'+Math.round(s.wheel||0)+'/'+!!s.hold+'/'+(s.headlampMode||'off'):'')
     if(last===key)return
     last=key
     status(s,speed)
     standbyGlass.material.uniforms.cruising.value=!!s.highway
     if(dmi&&ctx.roundRect){
       dmiCluster(ctx,s,speed,info)
+      drawBeamTelltale(ctx,s.headlampMode,395,40,.55,true)
       panel.material.map.needsUpdate=true
       return
     }
@@ -683,7 +699,8 @@ function screenBands(attach,group,w,h,picture,dmi){
     const map=new T.CanvasTexture(c)
     map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
     const mat=new T.MeshBasicMaterial({map})
-    attach(group,new T.PlaneGeometry(w-.002,band),mat,0,sign*(picture+band)*.5,.00045)
+    const bandMesh=attach(group,new T.PlaneGeometry(w-.002,band),mat,0,sign*(picture+band)*.5,.00045)
+    if(dmi&&sign===1)bandMesh.userData.controlAt=(_p,hit)=>hit.uv?.x<.32?{id:'media'}:null
     return {ctx:c.getContext('2d'),map}
   })
   if(dmi)return dmiBands(rows)

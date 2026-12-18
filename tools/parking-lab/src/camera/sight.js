@@ -1,6 +1,7 @@
 // All gaze-dependent interactions are derived from the meshes which the driver
 // camera renders. No fixed screen coordinates for the glazing or the monitors.
 import * as T from 'three'
+import {hitControl} from '../cockpit/control-surfaces.js'
 import {feedInside} from '../cockpit/display.js'
 const V=T.Vector3
 const inFrame=p=>Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<=1
@@ -89,7 +90,10 @@ export function makeSight(cabin,mirrors,dash){
     ray.setFromCamera({x:x*2-1,y:1-y*2},camera)
     ray.near=camera.near/Math.max(.01,ray.ray.direction.dot(camera.getWorldDirection(new V())))
     ray.far=8
-    return ray.intersectObject(cabin,true).find(h=>h.object.visible)
+    return ray.intersectObject(cabin,true).find(h=>{
+      for(let o=h.object;o&&o!==cabin;o=o.parent)if(!o.visible)return false
+      return true
+    })
   }
   function pick(x,y){
     const first=nearest(x,y)
@@ -168,6 +172,7 @@ export function makeSight(cabin,mirrors,dash){
     return enabled
   }
   return {pick,project,direct,sync,
+    control:(x,y)=>hitControl(nearest(x,y)),
     // A second finger can move the driver's head while the first is
     // steering. Keep its coordinate system fixed until that grip ends.
     gripPlane:()=>wheel?.point,

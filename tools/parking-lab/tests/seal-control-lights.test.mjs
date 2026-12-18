@@ -1,0 +1,109 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
+import {fleet} from '../src/vehicles/fleet.js'
+import {makeLayout} from '../src/scenes/garage/layout.js'
+import {sealProjectorMask,sealLampPoints,supportsSealHeadlamps,supportsSealCabinLights} from '../src/vehicles/sealdmi-control-lamps.js'
+import {su7LampPoints} from '../src/vehicles/su7-headlamps.js'
+import {drawBeamTelltale} from '../src/cockpit/headlamp-telltale.js'
+const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
+const hook=registerHooks({resolve(n,c,next){return next(n==='three'?vendor:n,c)}})
+const T=await import('three')
+const {exteriorBody,makeCar}=await import('../src/vehicles/cars.js')
+const {makeCabin}=await import('../src/cockpit/cabin3d.js')
+const {buildGarage}=await import('../src/scenes/garage/garage.js')
+const {bindSealReadingLamps,makeSealOutdoorProjector,sealOutdoorPattern}=await import('../src/rendering/seal-control-lights.js')
+hook.deregister()
+const car=fleet.find(c=>c.id==='sealdmi'),zero={x:0,y:0,z:0,yaw:0}
+function withCanvas(fn){
+  const grad=()=>({addColorStop(){}}),ctx=new Proxy({createRadialGradient:grad,createLinearGradient:grad,createImageData:()=>({data:[]}),measureText:()=>({width:5})},{get:(o,p)=>o[p]??(()=>{})}),doc=globalThis.document
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  try{return fn()}finally{if(doc)globalThis.document=doc;else delete globalThis.document}
+}
+test('Seal controls exclude the EV, custom lighting and imported bodies; no other fleet lights are enabled',()=>{
+  for(const vehicle of fleet)for(const layout of [{},{outdoor:true},{outdoor:true,highway:true}]){
+    for(const supported of [supportsSealHeadlamps,supportsSealCabinLights]){
+      assert.equal(supported(vehicle,layout),vehicle===car)
+      assert.equal(supported({...vehicle,custom:true},layout),false)
+      assert.equal(supported(vehicle,layout,true),false);assert.equal(supported(vehicle,null),false)
+    }
+  }
+})
+test('both UV-mapped front projector cores exist in both physical lens housings, no white output on recesses, indicators, rear or paint',()=>{
+  const g=exteriorBody(car).body,{position:p,surface:s,uv}=g.attributes
+  const counts=[[0,0],[0,0]],sums=counts.map(a=>a.map(()=>new T.Vector3())),v=new T.Vector3()
+  // Sample the actual triangulation, not an image bounding box.
+  for(let i=0;i<p.count;i+=3){
+    if(s.getX(i)!==10||p.getZ(i)>-1)continue
+    for(let j=0;j<=6;j++)for(let k=0;k<=6-j;k++){
+      const a=j/6,b=k/6,c=1-a-b
+      const U=a*uv.getX(i)+b*uv.getX(i+1)+c*uv.getX(i+2),V=a*uv.getY(i)+b*uv.getY(i+1)+c*uv.getY(i+2)
+      if(sealProjectorMask(p.getZ(i),10,U,V,1)<.35)continue
+      for(const [key,read] of [['x','getX'],['y','getY'],['z','getZ']])v[key]=a*p[read](i)+b*p[read](i+1)+c*p[read](i+2)
+      const side=+(v.x>0),which=+(U>.6);counts[side][which]++;sums[side][which].add(v)
+    }
+  }
+  for(const row of counts)assert.ok(row.every(n=>n>25),String(row))
+  for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+    const centre=sums[i][j].divideScalar(counts[i][j]),m=sealLampPoints(zero)[1-i]
+    assert.ok(Math.abs(centre.x-m[0])<.15&&Math.abs(centre.z-m[2])<.15&&Math.abs(centre.y-m[1])<.065)
+  }
+  assert.ok(sealProjectorMask(-2.3,10,.456,.725,2)>sealProjectorMask(-2.3,10,.456,.725,1))
+  for(const q of [[2.3,10,.456,.725,2],[-2.3,5,.456,.725,2],[-2.3,1,.748,.787,2],[-2.3,10,.748,.787,0],[-2.3,10,.56,.58,2]])assert.equal(sealProjectorMask(...q),0)
+})
+test('garage reuses directional cut-off and structural occluders but starts from this Seal, not the SU7; zero clears',()=>withCanvas(()=>{
+  const layout=makeLayout(0,car),garage=buildGarage(new T.Scene(),layout,{})
+  const mat=garage.userData.deck.material,shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};mat.onBeforeCompile(shader)
+  const u=shader.uniforms,p={x:1,y:.3,z:3,yaw:.63}
+  garage.userData.headlamps(p,1,sealLampPoints)
+  assert.deepEqual(u.su7DriverLamp.value.toArray(),sealLampPoints(p)[0]);assert.notDeepEqual(u.su7DriverLamp.value.toArray(),su7LampPoints(p)[0])
+  assert.equal(u.su7BeamLevel.value,1);assert.ok(u.su7ObstacleCount.value>0)
+  garage.userData.headlamps(p,2,sealLampPoints);assert.equal(u.su7BeamLevel.value,2)
+  garage.userData.headlamps(p,0,sealLampPoints);assert.equal(u.su7BeamLevel.value,0)
+  // Original two-argument entry is still the SU7 binding.
+  garage.userData.headlamps(p,2);assert.deepEqual(u.su7DriverLamp.value.toArray(),su7LampPoints(p)[0])
+}))
+test('outdoor paired lamps follow sprung pitch/roll and yaw; dip excludes oncoming eye, high extends reach',()=>{
+  assert.equal(sealOutdoorPattern(false,-.08,.08),0)
+  assert.ok(sealOutdoorPattern(true,-.08,.08)>.13)
+  assert.ok(sealOutdoorPattern(false,.09,-.05)>.45)
+  const scene=new T.Scene(),rig=makeSealOutdoorProjector(scene)
+  rig.update(zero,0);assert.equal(rig.rig.visible,false)
+  const p={x:14,y:2,z:24,yaw:.81,gradeAngle:.053,bankAngle:-.025}
+  rig.update(p,1);scene.updateMatrixWorld(true)
+  assert.deepEqual(rig.rig.position.toArray(),[14,2,24]);assert.deepEqual(rig.rig.rotation.toArray(),[.053,-.81,-.025,'YXZ'])
+  const lamps=rig.rig.children.filter(c=>c.isSpotLight),maps=lamps.map(l=>l.map)
+  assert.equal(lamps.length,2);assert.ok(lamps.every(l=>l.castShadow&&l.distance===25&&l.map.isDataTexture))
+  const forward=lamps[0].target.getWorldPosition(new T.Vector3()).sub(lamps[0].getWorldPosition(new T.Vector3())).normalize()
+  assert.ok(forward.y>.04&&forward.z<-.67&&forward.x>.70)
+  rig.update(p,2);assert.ok(lamps.every((l,i)=>l.distance===43&&l.map!==maps[i]))
+  rig.update(p,0);assert.equal(rig.rig.visible,false);rig.dispose();assert.equal(scene.children.length,0)
+})
+test('reading lights feed both compact and extended real cabin shaders and coincide with actual overhead lens faces',()=>{
+  for(const extended of [false,true]){
+    const textures=extended?{interior:{width:1,height:1}}:null
+    const cabin=makeCabin(car,textures,extended),mat=cabin.getObjectByName('Passenger backrest').material
+    const apply=bindSealReadingLamps(cabin,car),{sealDomeState:state,sealDomeOrigin:origin}=mat.uniforms
+    assert.equal(state.value,0);const centre=origin.value
+    assert.ok(mat.fragmentShader.includes('sealDomeFinish(c,local,N,albedo,kind)'))
+    const found=[0,0]
+    for(const m of cabin.children)if(m.material===mat){
+      const {position:p,finish:f}=m.geometry.attributes
+      for(let i=0;i<p.count;i++)if(f.getX(i)===4&&Math.abs(Math.abs(p.getX(i))-centre.x)<.0105&&Math.abs(p.getY(i)-centre.y)<.004&&Math.abs(p.getZ(i)-centre.z)<.051)found[+(p.getX(i)>0)]++
+    }
+    assert.ok(found.every(n=>n>10),found)
+    for(const [raw,expected] of [[1,1],[3,3],[2,2],[undefined,0]]){apply(raw);assert.equal(state.value,expected)}
+  }
+})
+test('manual beam mode leaves original brake, reverse and amber states independent; nearby car remains off',()=>withCanvas(()=>{
+  const player=makeCar(car),parked=makeCar({...car,x:8,z:2}),u=player.children[0].material.uniforms
+  for(const mode of [0,1,2])for(const reverse of [false,true])for(const brake of [false,true]){
+    player.userData.signal(reverse,brake,3);player.userData.headlampLevel(mode)
+    assert.equal(u.sealBeamLevel.value,mode);assert.deepEqual(u.indicatorState.value.toArray(),[1,1])
+    assert.deepEqual(u.signalState.value.toArray(),[+reverse,+brake])
+    assert.equal(parked.children[0].material.uniforms.sealBeamLevel.value,0)
+  }
+  const positions=[],tones=[],ctx=new Proxy({translate(x,y){positions.push([x,y])},stroke(){tones.push(this.strokeStyle)}},{get:(o,k)=>o[k]??(()=>{})})
+  drawBeamTelltale(ctx,'off');drawBeamTelltale(ctx,'low',395,40,.55,true);drawBeamTelltale(ctx,'high',395,40,.55,true)
+  assert.deepEqual(positions,[[395,40],[395,40]]);assert.notEqual(tones[0],tones.at(-1))
+}))

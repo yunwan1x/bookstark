@@ -771,11 +771,11 @@ export function buildGarage(scene,layout,textures={},hdr=false) {
   const beams={uniforms:{su7DriverLamp:{value:new T.Vector3()},su7PassengerLamp:{value:new T.Vector3()},
     su7Right:{value:new T.Vector2(1,0)},su7BeamLevel:{value:0},
     su7Obstacles:{value:occluders},su7ObstacleCount:{value:boxes.length/8}}}
-  garage.userData.headlamps=(pose,level)=>{
+  garage.userData.headlamps=(pose,level,sourcePoints=su7LampPoints)=>{
     const u=beams.uniforms
     u.su7BeamLevel.value=level
     if(!level)return
-    const [driver,passenger]=su7LampPoints(pose)
+    const [driver,passenger]=sourcePoints(pose)
     u.su7DriverLamp.value.fromArray(driver);u.su7PassengerLamp.value.fromArray(passenger)
     u.su7Right.value.set(Math.cos(pose.yaw),Math.sin(pose.yaw))
   }

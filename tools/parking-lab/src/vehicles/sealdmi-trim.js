@@ -44,7 +44,7 @@ export function sealWindshieldFrit(car,quad){
   }
 }
 
-export function sealHeadlining({car,lining,roof,span,ft,crown,quad,sweep,bezel}){
+export function sealHeadlining({zone,car,lining,roof,span,ft,crown,quad,sweep,bezel}){
   sealWindshieldFrit(car,quad)
   const half=.554,start=sealPanes[0][0]*car.l,finish=sealPanes[1][1]*car.l
   for(const side of [-1,1])sweep(roof,lining,side*half,side*span,9)
@@ -84,6 +84,7 @@ export function sealHeadlining({car,lining,roof,span,ft,crown,quad,sweep,bezel})
     [.018,.032,0x505054,satin],[.02,.032,0x1b1d20]
   ],0x17181b,satin)
   for(const s of [-1,1]){
+    zone?.(s<0?'readingLeft':'readingRight',pod,s*.083,-.004,.025,.102,.034,.004)
     bezel(pod,.083*s,-.004,.023,.102,.011,[
       [0,.032],[.002,.034,gun,satin],[.004,.035,0xb3b3b1,satin]
     ],0x878885,grille)
@@ -216,7 +217,7 @@ export function sealFascia({sweep,bezel,dash,rail,w,fw,base,wrap,joint,railY,sil
   ],0xc9bcac,0)
 }
 
-export function sealDoor({sweep,bezel,door,front,side,start,end,joint,sill,pad}){
+export function sealDoor({zone,sweep,bezel,door,front,side,start,end,joint,sill,pad}){
   const edge=front?joint:start
   const cx=edge+(front?.168:.24)
   const fold=z=>.025*smooth((z-edge)/.46)-.009*smooth((z-edge-.58)/.36)
@@ -299,6 +300,7 @@ export function sealDoor({sweep,bezel,door,front,side,start,end,joint,sill,pad})
       [0,-.005],[.002,.002,black],[.003,.002,0xb4a7a2,satin],[.005,.003,0x42454a]
     ],black)
     if(driver){
+      zone?.('mirrorPad',keys,.135,0,.047,.047,.01,.005)
       bezel(keys,.135,0,.047,.047,.023,[[0,.003],[.002,.007,gun,satin],
         [.003,.01,chrome,satin],[.005,.01,0x232527],[.011,.011,0x404347]],0x313336,satin,16)
       for(let i=0;i<4;i++){
@@ -309,6 +311,7 @@ export function sealDoor({sweep,bezel,door,front,side,start,end,joint,sill,pad})
       }
       for(const k of [-1,1]){
         const y=.014*k
+        zone?.(k<0?'mirrorLeft':'mirrorRight',keys,.171,y,.021,.026,.007,.004)
         bezel(keys,.171,y,.021,.026,.004,[[0,.003],[.001,.006,0x161718],
           [.002,.007,0x484644]],0x38383a)
         sweep(keys,[[y-.003,.0074,linen],[y+.003,.0074,linen]],.17,.174)
@@ -335,7 +338,7 @@ export function sealDoor({sweep,bezel,door,front,side,start,end,joint,sill,pad})
   ],0x353334,speaker,10)
 }
 
-export function sealConsole({sweep,bezel,h,fw,base}){
+export function sealConsole({zone,sweep,bezel,h,fw,base}){
   const centre=fw+.446
   const raised=z=>.084*smooth((-z-.315)/.244)
   const top=(x,z,d)=>[x,.351*h+raised(z)+d,z]
@@ -448,6 +451,10 @@ export function sealConsole({sweep,bezel,h,fw,base}){
       sweep(line,[[-.00052,y,0xfaf6ed],[.00052,y,0xfaf6ed]],0,1)
     }
   }
+  zone?.('hazard',shift,-.067,-.05,.059,.022,.007,.005)
+  zone?.('gearP',shift,0,.043,.054,.032,.014,.008)
+  zone?.('gear',key,0,0,.062,.066,.072,.016)
+  zone?.('volume',shift,.067,.041,.064,.048,.012,.008)
   // Millimetre-scale pad printing on the two banks of switches.
   function symbol(x,z,points,c=0xf6f5ed){
     for(let i=1;i<points.length;i++){

@@ -1,0 +1,214 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {highwayTrip} from '../src/scenes/highway/highway-ui.js'
+import {createHighway} from '../src/scenes/highway/highway-sim.js'
+import {trafficDisplay} from '../src/scenes/highway/highway-monitor.js'
+import {driverCars,defaultEye} from '../src/controls/drivers.js'
+import {LEFT,RIGHT,BOTH,litSignals} from '../src/vehicles/turn-indicators.js'
+
+// The production trip, keyboard/button handlers, automatic pilot and render
+// state run unmodified. No GPU, real AudioContext or network is required.
+class El{
+  nodes=new Map()
+  dataset={}
+  attrs=new Map()
+  hidden=false
+  classList={add(){},remove(){},toggle(){}}
+  querySelector(q){if(!this.nodes.has(q))this.nodes.set(q,new El());return this.nodes.get(q)}
+  querySelectorAll(q){
+    const values=q==='[data-road-signal]'?['1','3','2']:q==='[data-wipe]'?['mist','off','auto','low','high']:q==='[data-gaze]'?['0','1','2','-1']:[]
+    return values.map(v=>{
+      const el=this.querySelector(q+v)
+      el.dataset[q==='[data-road-signal]'?'roadSignal':q==='[data-wipe]'?'wipe':'gaze']=v
+      return el
+    })
+  }
+  setAttribute(k,v){this.attrs.set(k,v)}
+  getAttribute(k){return this.attrs.get(k)}
+  append(el){this.child=el}
+  addEventListener(){}
+  removeEventListener(){}
+  remove(){}
+  click(){return this.onclick?.()}
+}
+function open(t,hasWipers=true){
+  const globals=['document','window','matchMedia'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
+  t.after(()=>{for(const [k,descriptor] of globals){if(descriptor)Object.defineProperty(globalThis,k,descriptor);else delete globalThis[k]}})
+  const doc=new El(),app=new El()
+  doc.createElement=()=>new El()
+  doc.getElementById=id=>doc.querySelector('#'+id)
+  globalThis.document=doc;globalThis.window={devicePixelRatio:1}
+  globalThis.matchMedia=()=>({matches:false})
+  const cfg={...defaultEye(),view:0,expand:-1,headPitch:0,look:0,hud:true,mirror:[[0,0],[0,0],[0,0]]}
+  let state,poseCfg,cancel=0,unlocks=0
+  const renderer={load(){},draw(s,c){state=s;poseCfg=c}}
+  const trip=highwayTrip({app,car:driverCars.find(c=>c.id===(hasWipers?'sealdmi':'su7')),renderer,
+    cfg,refresh(){},focus(){},exit(){},notify(){},save(){},hasWipers,cancelHorn(){cancel++},enableCockpitSound(){unlocks++}})
+  t.after(()=>trip.dispose())
+  app.clientWidth=800;app.clientHeight=600
+  trip.draw()
+  const key=(name,extras={})=>{
+    const e={key:name,preventDefault(){this.prevented=true},...extras}
+    trip.key(e);return !!e.prevented
+  }
+  return {trip,app,parkCfg:cfg,get state(){return state},get config(){return poseCfg},key,get cancel(){return cancel},get unlocks(){return unlocks}}
+}
+test('Seal highway red triangle, X and Q/E use a shared simulator-time bitmask, without steering the car',t=>{
+  const {trip,app,state:s,key}=open(t)
+  const sim=s.highway,button=app.child.querySelectorAll('[data-road-signal]').find(b=>+b.dataset.roadSignal===BOTH)
+  const at=ms=>{sim.time=ms/1000;trip.draw();return litSignals(s)}
+  assert.equal(button.getAttribute('aria-pressed'),'false')
+  assert.equal(key('X',{repeat:true}),false)
+  assert.equal(key('x',{ctrlKey:true}),false)
+  assert.equal(key('q',{target:{isContentEditable:true}}),false)
+  assert.equal(key('x',{target:{closest:()=>({})}}),false)
+  assert.equal(trip.getControls().hazards,false)
+  button.click()
+  assert.equal(button.getAttribute('aria-pressed'),'true')
+  assert.equal(at(0),BOTH)
+  assert.equal(at(389),BOTH)
+  assert.equal(at(390),0)
+  assert.equal(at(610),0)
+  assert.equal(key('e'),true)
+  assert.equal(at(650),0,'moving a lever while hazards are on must not restart the flasher')
+  assert.equal(at(780),BOTH)
+  sim.ego.signal=-1 // Pilot plans a left change while hazards take priority.
+  assert.equal(at(1170),0,'new pilot intent must not restart hazards')
+  assert.equal(key('x'),true)
+  assert.equal(button.getAttribute('aria-pressed'),'false')
+  assert.equal(at(1170),RIGHT,'manual lever overrides pilot left')
+  assert.equal(sim.ego.signal,-1)
+  assert.equal(key('e'),true)
+  assert.equal(at(1180),LEFT,'release the lever to reveal the current pilot signal')
+  assert.equal(sim.ego.signal,-1)
+  assert.equal(at(1570),0)
+  assert.equal(trip.control('signal',99),false)
+  assert.equal(s.gear,'D')
+})
+test('stock highway cockpit controls route real wipers; changing view or pausing never shifts the pilot',t=>{
+  const env=open(t),{trip,state:s}=env
+  assert.equal(s.highway.target,105)
+  assert.ok(trip.control('cruise',5));assert.equal(s.highway.target,110)
+  assert.equal(trip.control('cruise',99),false)
+  for(let i=0;i<7;i++)trip.control('cruise',5)
+  assert.equal(s.highway.target,120,'physical cruise dial uses the same upper bound as the +/- UI')
+  for(let i=0;i<10;i++)trip.control('cruise',-5)
+  assert.equal(s.highway.target,80,'same lower bound as the +/- UI')
+  assert.equal(trip.control('wiper','mist'),true)
+  assert.equal(s.wiperActive,true)
+  s.highway.time=.3;trip.draw();assert.ok(s.wiperStroke>0)
+  assert.equal(trip.control('wiper','low'),true)
+  assert.equal(trip.getControls().wiperMode,'low')
+  assert.equal(trip.control('wiper','rear'),false)
+  assert.equal(trip.control('gear','R'),false)
+  assert.equal(trip.control('signal',BOTH),true)
+  assert.equal(trip.control('camera'),true)
+  trip.draw();assert.equal(env.config.view,2)
+  assert.equal(trip.getControls().hazards,true)
+  const before=env.cancel
+  trip.pause(true)
+  assert.ok(env.cancel>before,'held horn cancelled on pause/blur')
+  assert.ok(trip.getControls().paused);assert.equal(s.gear,'D')
+  trip.pause(false);assert.equal(trip.getControls().paused,false)
+  const c=env.cancel;trip.dispose();assert.ok(env.cancel>c)
+})
+test('changing switches during an actual automatic lane change leaves the uninterrupted reference trajectory intact',t=>{
+  const {trip,state:s}=open(t),sim=s.highway,ref=createHighway(driverCars.find(c=>c.id==='sealdmi'))
+  let seen=false,returned=false
+  trip.control('signal',BOTH)
+  for(let i=0;i<800;i++){
+    sim.tick(.1);ref.tick(.1);trip.draw()
+    assert.deepEqual([sim.ego.s,sim.ego.offset,sim.ego.lane,sim.ego.signal,sim.status,sim.target],
+                     [ref.ego.s,ref.ego.offset,ref.ego.lane,ref.ego.signal,ref.status,ref.target])
+    if(!seen&&sim.ego.signal){
+      seen=true
+      trip.control('signal',BOTH)
+      const expected=sim.ego.signal<0?LEFT:RIGHT
+      assert.equal(litSignals(s),expected,'turning hazards off restores live pilot turn without restarting the manoeuvre')
+      trip.control('signal',BOTH)
+    }else if(seen&&!sim.ego.signal){returned=true;break}
+  }
+  assert.ok(seen&&returned,'pilot completed its signalled pass during the test')
+})
+test('unsupported/non-stock highway cars keep automatic lamps and reject manual overrides',t=>{
+  const {trip,key,state:s}=open(t,false)
+  s.highway.ego.signal=1;trip.draw()
+  assert.equal(litSignals(s),RIGHT)
+  assert.equal(key('x'),false);assert.equal(key('e'),false)
+  assert.equal(trip.control('wiper','low'),false)
+  assert.equal(trip.control('signal',BOTH),false)
+  assert.equal(trip.control('cruise',5),false)
+  assert.equal(trip.control('beam','low'),false)
+  assert.equal(trip.control('reading',1),false)
+  assert.equal(trip.adjustMirror(0,3,-3),false)
+  assert.equal(litSignals(s),RIGHT)
+})
+test('highway beam master, beam lever and both reading lights remain independent of hazards',t=>{
+  const {trip,key,state:s}=open(t)
+  assert.equal(trip.control('beam','high'),false,'no high beam while master is off')
+  assert.ok(key('o'));assert.equal(trip.getControls().headlampMode,'low')
+  assert.ok(key('O',{shiftKey:true}));assert.equal(s.headlampMode,'high')
+  trip.control('reading',1);assert.equal(s.readingLights,1)
+  trip.control('signal',BOTH);trip.control('reading',2);trip.draw()
+  assert.equal(s.readingLights,3);assert.equal(litSignals(s),BOTH)
+  trip.control('reading',1);assert.equal(s.readingLights,2)
+  assert.equal(trip.control('reading',3),false)
+  assert.ok(trip.control('power'));assert.equal(s.headlampMode,'off')
+  assert.equal(trip.getControls().readingLights,2)
+  assert.equal(key('o',{target:{isContentEditable:true}}),false)
+})
+test('the mirror selector adjusts only the corresponding highway optical frame, independently of parked calibration',t=>{
+  const {trip,parkCfg,...env}=open(t)
+  assert.deepEqual(parkCfg.mirror,[[0,0],[0,0],[0,0]])
+  const initial=trip.mirrorAngles()
+  assert.deepEqual(initial,[[-3.35,2.85],[0,0],[3.35,2.85]])
+  assert.ok(trip.adjustMirror(0,-40,40))
+  assert.ok(trip.adjustMirror(2,.5,-1))
+  assert.equal(trip.adjustMirror(1,1,1),false,'door keys do not tilt the central interior mirror')
+  assert.equal(trip.adjustMirror(0,Infinity,0),false)
+  trip.draw()
+  assert.deepEqual(trip.mirrorAngles(),[[-12,12],[0,0],[3.85,1.85]])
+  assert.deepEqual(env.config.mirror,trip.mirrorAngles())
+  assert.deepEqual(parkCfg.mirror,[[0,0],[0,0],[0,0]])
+  const copy=trip.mirrorAngles();copy[0][0]=0;assert.equal(trip.mirrorAngles()[0][0],-12)
+})
+test('highway centre map shows two actual hazard lamps without changing its navigation lane hint',t=>{
+  const {trip,state:s}=open(t),sim=s.highway
+  sim.traffic.length=0;sim.ego.signal=-1
+  const colors=[],routes=[]
+  const ctx=new Proxy({createLinearGradient(){return {addColorStop(){}}},fill(){colors.push(this.fillStyle)},lineTo(x,y){routes.push([x,y])}},
+    {get:(o,k)=>o[k]??(()=>{})})
+  function lamps(){colors.length=routes.length=0;trafficDisplay(ctx,sim,litSignals(s));return [colors.filter(c=>c==='#ffbe4e').length,JSON.stringify(routes)]}
+  trip.draw()
+  const [single,route]=lamps()
+  assert.equal(single,1)
+  trip.control('signal',BOTH);trip.draw()
+  assert.deepEqual(lamps(),[2,route])
+  sim.time=.40;trip.draw()
+  assert.deepEqual(lamps(),[0,route])
+  assert.equal(sim.ego.signal,-1)
+})
+test('only real flasher edges generate a highway click when sound is enabled, even without an automatic turn',async t=>{
+  const env=open(t),{trip,state:s,app}=env,events=[]
+  const old=Object.getOwnPropertyDescriptor(globalThis,'AudioContext')
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'AudioContext',old);else delete globalThis.AudioContext})
+  function param(){return {setValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}}}
+  function node(){return {connect(){},disconnect(){},start(){},stop(){},gain:param(),frequency:param(),Q:param(),delayTime:param(),pan:param()}}
+  globalThis.AudioContext=class{
+    currentTime=0;sampleRate=64;destination={}
+    createGain=node;createBiquadFilter=node;createDelay=node;createStereoPanner=node;createBufferSource=node
+    createOscillator(){const n=node();n.frequency.setValueAtTime=f=>events.push(f);return n}
+    createBuffer(){return {getChannelData:()=>new Float32Array(64)}}
+    async resume(){}close(){}
+  }
+  assert.equal(s.highway.ego.signal,0)
+  const ready=app.child.querySelector('#hwSound').click()
+  assert.equal(env.unlocks,1,'the visible highway tap must also unlock cabin sounds before its first await')
+  await ready
+  trip.draw()
+  trip.control('signal',BOTH);trip.draw();trip.draw()
+  s.highway.time=.40;trip.draw();trip.draw()
+  s.highway.time=.80;trip.draw()
+  trip.control('signal',BOTH);trip.draw()
+  assert.deepEqual(events,[1260,960,1260],'both hazard sides share one audible relay')
+})

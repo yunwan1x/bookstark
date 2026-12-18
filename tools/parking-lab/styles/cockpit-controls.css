@@ -1,0 +1,7 @@
+#cockpitPicker{position:absolute;z-index:9;display:flex;flex-wrap:wrap;gap:5px;max-width:min(280px,calc(100% - 8px));padding:8px;border-radius:12px;background:#182329f5;box-shadow:0 3px 18px #0005;color:#fff;touch-action:manipulation}
+#cockpitPicker[hidden]{display:none}
+#cockpitPicker strong{flex-basis:100%;font-size:12px}
+#cockpitPicker button,#equipmentPanel :is(#cockpitSoundEnable,#cockpitMediaOpen){border:1px solid #ffffff35;padding:.42em .62em;background:#2a383b;color:#eff8f7;border-radius:7px}
+@media(pointer:coarse){#cockpitPicker button{min-height:36px}}
+
+#app.highwayMode>#cockpitPicker:not([hidden]){display:flex!important}

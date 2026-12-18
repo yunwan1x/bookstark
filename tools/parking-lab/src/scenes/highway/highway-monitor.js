@@ -1,4 +1,5 @@
 import {roadPose} from './highway-sim.js'
+import {LEFT,RIGHT,automaticSignalBits} from '../../vehicles/turn-indicators.js'
 
 // Both the compact status strip and the instrument display use bumper gap.
 // On a lane change the assistance target can switch before the car centre
@@ -10,8 +11,10 @@ export function shownLeader(sim){
 
 // The small display has a compressed perspective. Preserve the direction
 // of a bend relative to the car while keeping the furthest target in frame.
-export function trafficDisplay(ctx,sim,blink){
+export function trafficDisplay(ctx,sim,litBits){
   const {ego,traffic}=sim
+  // Accept legacy callers that supply only the automatic blinker phase.
+  const selfBits=typeof litBits==='boolean'?(litBits?automaticSignalBits(ego.signal):0):litBits||0
   const lead=shownLeader(sim)
   function gradient(x0,y0,x1,y1,stops){
     const p=ctx.createLinearGradient(x0,y0,x1,y1)
@@ -79,7 +82,7 @@ export function trafficDisplay(ctx,sim,blink){
     const trim=self?'#24858a':lock?'#42937f':'#758ca0'
     const tint=gradient(x-w*.52,y,x+w*.49,y,[[0,trim],[.22,'#e4f3fa'],[.51,body],[.8,body],[1,trim]])
     const shade=gradient(x,y-h*.31,x,y+h*.19,[[0,'#395869'],[1,'#0b1b25']])
-    const on=self?blink:v.signal&&((sim.time*1.5+v.id*.37)%1)<.5
+    const lit=self?selfBits:((sim.time*1.5+v.id*.37)%1)<.5?automaticSignalBits(v.signal):0
     rect(x-w*.58,y-h*.33,w*1.16,h*.97,w*.22,'#07141cc2')
     for(const sign of [-1,1]){
       rect(x+sign*w*.464-w*.078,y+h*.26,w*.156,h*.276,w*.054,'#071216')
@@ -100,7 +103,7 @@ export function trafficDisplay(ctx,sim,blink){
       rect(x-w*.12,y+h*.332,w*.24,h*.048,w*.012,'#e1f4fd')
     }
     for(const sign of [-1,1]){
-      const color=on&&v.signal===sign?'#ffbe4e':v.brake?'#ff4649':'#bd3b46'
+      const color=lit&(sign<0?LEFT:RIGHT)?'#ffbe4e':v.brake?'#ff4649':'#bd3b46'
       rect(x+sign*w*.329-w*.119,y+h*(tall?.386:.254),w*.238,h*.066,w*.027,color)
     }
     if(lock)rect(x-w*.704,y+h*.667,w*1.408,4,2,'#8cf7ae')

@@ -5,7 +5,7 @@ const shortcuts={q:LEFT,e:RIGHT,x:BOTH}
 
 // Separate from the tools menu: changing a stalk or switch while rolling
 // must not invoke the menu's emergency stop or swallow pedal pointerup.
-export function bindEquipment({root,state,available,wiperAvailable,headlampAvailable=()=>false,changed}){
+export function bindEquipment({root,state,available,wiperAvailable,headlampAvailable=()=>false,onSignal=()=>{},changed}){
   const toggle=root.querySelector('#equipmentToggle'),panel=root.querySelector('#equipmentPanel')
   const buttons=[...panel.querySelectorAll('[data-indicator]')]
   const headlamps=bindHeadlampPanel(panel.querySelector('[data-headlamps]'),{
@@ -23,7 +23,7 @@ export function bindEquipment({root,state,available,wiperAvailable,headlampAvail
   }
   function command(which,now){
     if(!available()||!operateSignal(state(),which,now))return false
-    changed();sync();return true
+    onSignal(state().indicatorBits||0);changed();sync();return true
   }
   for(const b of buttons)b.onclick=e=>command(+b.dataset.indicator,e.timeStamp)
   root.addEventListener('pointerdown',e=>{
@@ -49,5 +49,5 @@ export function bindEquipment({root,state,available,wiperAvailable,headlampAvail
     if(!command(which,e.timeStamp))return false
     e.preventDefault();return true
   }
-  return {key,sync,close}
+  return {key,sync,close,command,headlamps,wipers}
 }

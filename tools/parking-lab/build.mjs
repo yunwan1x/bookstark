@@ -12,7 +12,7 @@ const vendor=resolve('../../static/vendor/three/0.185.1')
 const esbuild=(entry,opts)=>execFileSync(process.env.ESBUILD||'esbuild',[entry,'--bundle','--minify','--charset=utf8',...opts],{maxBuffer:5000000})
 const three=vendor+'/three.module.min.js'
 const license=read(vendor+'/LICENSE','utf8')
-const css=read('styles/style.css','utf8')+read('styles/marks.css','utf8')+read('styles/blind.css','utf8')+read('styles/fleet.css','utf8')+read('styles/measure.css','utf8')+read('styles/sensor.css','utf8')+read('styles/minimal.css','utf8')+read('styles/seat-direct.css','utf8')+read('styles/quick-steer.css','utf8')+read('styles/free-look.css','utf8')+read('styles/outdoor-ui.css','utf8')+read('styles/highway.css','utf8')
+const css=read('styles/style.css','utf8')+read('styles/marks.css','utf8')+read('styles/blind.css','utf8')+read('styles/fleet.css','utf8')+read('styles/measure.css','utf8')+read('styles/sensor.css','utf8')+read('styles/minimal.css','utf8')+read('styles/seat-direct.css','utf8')+read('styles/quick-steer.css','utf8')+read('styles/free-look.css','utf8')+read('styles/outdoor-ui.css','utf8')+read('styles/highway.css','utf8')+read('styles/cockpit-controls.css','utf8')+read('styles/cockpit-media.css','utf8')
 let html=read('template.html','utf8')
 if(preview){
   // Same Three.js source as the fully bundled release, but one sharable

@@ -51,7 +51,7 @@ export function highwaySound(){
       if(enabled)await ac.resume()
       else master.gain.setTargetAtTime(0,ac.currentTime,.045)
     },
-    update(sim,running,blink){
+    update(sim,running,blink,activeSignals){
       if(!ac||!enabled)return
       const t=ac.currentTime
       master.gain.setTargetAtTime(running?.36:0,t,.05)
@@ -75,7 +75,7 @@ export function highwaySound(){
       pass.gain.gain.setTargetAtTime(peak*.68,t,.1)
       pass.filter.frequency.setTargetAtTime(hz||340,t,.09)
       pan.pan.setTargetAtTime(.74*side,t,.085)
-      if(phase!==blink&&ego.signal)click(blink)
+      if(phase!==blink&&activeSignals)click(blink)
       phase=blink
     },
     dispose(){enabled=false;ac?.close()}

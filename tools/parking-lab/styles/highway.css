@@ -83,7 +83,7 @@
  #highwayControls #hwTip{bottom:48px}
 }
 
-#hwWiperPanel{position:absolute;pointer-events:auto;top:52px;left:0;width:min(319px,100%);padding:12px;box-sizing:border-box;border-radius:16px;color:#f3f7f8;background:#14212af3}
+#hwWiperPanel{position:absolute;pointer-events:auto;top:52px;left:0;width:min(319px,100%);max-height:calc(100% - 56px);overflow-y:auto;overscroll-behavior:contain;padding:12px;box-sizing:border-box;border-radius:16px;color:#f3f7f8;background:#14212af3}
 #hwWiperPanel .wiperModes button{background:#ffffff12;font-size:14px;padding:0 5px;border-radius:9px}
 #hwWiperPanel .wiperModes button[aria-pressed=true]{color:var(--mint);background:#84f1cb27}
 #hwWiperPanel small{color:#c2cdd3;font-size:12px}

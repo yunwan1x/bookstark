@@ -34,5 +34,5 @@ export function bindHeadlampPanel(el,{state,supported,changed}){
     e.preventDefault();return true
   }
   sync()
-  return {sync,key}
+  return {sync,key,command}
 }
