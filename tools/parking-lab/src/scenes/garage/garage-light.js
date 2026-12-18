@@ -1,3 +1,5 @@
+import {garageHeadlampGLSL} from '../../vehicles/su7-headlamps.js'
+import {garageBeamOcclusionGLSL} from './beam-occluders.js'
 import * as T from 'three'
 
 // Illumination follows the actual two-tube luminaires. Use a broad diffuse
@@ -28,13 +30,14 @@ vec3 stock(vec2 uv,vec2 panel){
   return textureGrad(plaster,panel*.5+.009+q*.482,dFdx(uv)*.482,dFdy(uv)*.482).rgb;
 }
 `
-function finish(material,type,shared){
+function finish(material,type,shared,beams){
   const previous=material.onBeforeCompile
   const key=material.customProgramCacheKey()
+  const receivesBeams=beams&&(type==='wall'||type==='column')
   material.customProgramCacheKey=()=>key+'-garage-'+type
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer)
-    Object.assign(shader.uniforms,shared)
+    Object.assign(shader.uniforms,shared,receivesBeams?beams.uniforms:null)
     shader.vertexShader='varying vec3 buildingPoint;varying vec3 buildingNormal;\n'+shader.vertexShader
       .replace('#include <project_vertex>',`
         #include <project_vertex>
@@ -47,7 +50,7 @@ function finish(material,type,shared){
         buildingPoint=(modelMatrix*point).xyz;
         buildingNormal=normalize(mat3(modelMatrix)*face);
       `)
-    shader.fragmentShader=pools+relief+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader=(receivesBeams?garageBeamOcclusionGLSL+garageHeadlampGLSL:'')+pools+relief+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 p=buildingPoint,n=normalize(buildingNormal);
       vec2 metre=abs(n.y)>.55?p.xz:vec2(abs(n.x)>.55?p.z:p.x,p.y);
       vec3 illumination=lampColour(p);
@@ -82,6 +85,7 @@ function finish(material,type,shared){
           outgoingLight+=illumination*(grazing*grazing*.026+.005)*dust;
         `}
       `}
+      ${receivesBeams?'outgoingLight+=outgoingLight*su7GarageLight(p,n)*2.2;':''}
       #include <opaque_fragment>
     `)
   }
@@ -95,13 +99,13 @@ function map(image){
   return tex
 }
 
-export function garageFinish(root,textures,lights,hdr){
+export function garageFinish(root,textures,lights,hdr,beams){
   const finished=new WeakSet()
   const plaster=map(textures.basement),resin=map(textures.resin)
   const shared={plaster:{value:plaster},luminaireZ:{value:new T.Vector4(...lights)}}
   const reflection=reflectedFloor(hdr)
   root.userData.dispose=()=>{
-    plaster.dispose();resin.dispose();reflection.dispose()
+    plaster.dispose();resin.dispose();reflection.dispose();beams?.uniforms.su7Obstacles.value.dispose()
   }
   root.userData.reflection=reflection
   return {
@@ -109,7 +113,7 @@ export function garageFinish(root,textures,lights,hdr){
       // The two faces of a dividing wall share their paint. Inject the
       // shader only once, even when both faces are traversed separately.
       if(finished.has(material))return
-      finish(material,type,shared)
+      finish(material,type,shared,beams)
       finished.add(material)
     },
     deck:{...reflection.uniforms,resin:{value:resin},luminaireZ:shared.luminaireZ}
@@ -179,7 +183,7 @@ vec3 floorLustre(vec3 point,float scuff,vec3 base,vec3 eye,float fresnel){
 // Paint at the actual survey coordinates. Quad margins cover the footprint
 // of a pixel viewed down the lane. Filtering the analytic edge separately
 // from the resin avoids blurring a 9 cm marking into the floor mip chain.
-export function floorPaint(layout,marking,deck,floor){
+export function floorPaint(layout,marking,deck,floor,beams){
   const positions=[],local=[],extent=[],index=[]
   function decal(x,z,yaw,w,l,arrow=0){
     const c=Math.cos(yaw),s=Math.sin(yaw),n=positions.length/3
@@ -214,7 +218,7 @@ export function floorPaint(layout,marking,deck,floor){
   g.setAttribute('size',new T.Float32BufferAttribute(extent,3))
   g.setIndex(index)
   const m=new T.ShaderMaterial({
-    uniforms:{resin:deck.resin,luminaireZ:deck.luminaireZ,ground:{value:floor.map}},
+    uniforms:{...beams?.uniforms,resin:deck.resin,luminaireZ:deck.luminaireZ,ground:{value:floor.map}},
     depthWrite:false,transparent:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
     vertexShader:`attribute vec3 size;attribute vec2 offset;
     varying vec2 q,st;varying vec3 e;
@@ -223,7 +227,7 @@ export function floorPaint(layout,marking,deck,floor){
       st=vec2(position.x,-position.y);
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`,
-    fragmentShader:pools+`
+    fragmentShader:garageBeamOcclusionGLSL+garageHeadlampGLSL+pools+`
       uniform sampler2D resin,ground;
       varying vec2 q,st;varying vec3 e;
       void main(){
@@ -244,6 +248,7 @@ export function floorPaint(layout,marking,deck,floor){
         float dry=clamp(.94+(cut-.21)*.95+(scuff-.21)*.94,.49,1.);
         vec3 white=vec3(.838,.865,.801)*(.25+.81*shade)*dry;
         white*=.41+.59*smoothstep(.037,.161,value);
+        white+=white*su7GarageLight(vec3(st.x,.00024,st.y),vec3(0.,1.,0.));
         gl_FragColor=vec4(white,opacity*(.825+.15*dry));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

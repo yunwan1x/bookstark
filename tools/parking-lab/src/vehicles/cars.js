@@ -9,6 +9,7 @@ import {roadWheel,wheelFinish,wheelSpec,sealSidewall} from './alloys.js'
 import {parkedGlass} from '../scenes/garage/parked-glass.js'
 import {turnOpticsGLSL} from './turn-optics.js'
 import {lampSampling} from './vehicle-optics.js'
+import {su7OpticalGLSL} from './su7-headlamps.js'
 
 // One shared, surface-tagged body mesh plus independent steering knuckles.
 // Distances, including plate recesses and tyre contact patches, are metres.
@@ -267,6 +268,9 @@ varying vec3 panelNormal;
 uniform vec3 paint,dimensions;
 ${parkedGlass}
 ${lampSampling}
+#ifdef FAIR_PAINT
+${su7OpticalGLSL}
+#endif
 uniform vec4 contactPlane;
 uniform sampler2D plates;
 uniform float id,panorama,mirrorView;
@@ -755,9 +759,16 @@ void main(){
     c=c/(1.+max(vec3(0.),c-.67)*.625);
   }
   #endif
+  #ifdef FAIR_PAINT
+  c+=su7FrontHeadlampEmission(local,kind);
+  #endif
   float turnSide=pos.x<0.?indicatorState.x:indicatorState.y;
   if(turnSide>.5){
+    #ifdef FAIR_PAINT
+    float lens=pos.z<0.?su7FrontIndicator(pos,kind):turnLens(pos,kind,lampFamily);
+    #else
     float lens=turnLens(pos,kind,lampFamily);
+    #endif
     #ifdef SEAL_LAMPS
     // Only the two factory-style housing guides carry this untextured
     // metal tag; do not light the door chrome, mirror surface or camera.
@@ -850,6 +861,7 @@ function material(color,w,h,l,id,suv,spec,kind){
     defines.SEAL_LAMPS=1
   }
   if(kind==='su7'){
+    uniforms.su7LightMode={value:0}
     uniforms.doorNormal={value:doorGradient()}
     defines.FAIR_PAINT=1
   }
@@ -1223,6 +1235,7 @@ export function makeCar(car={}){
     finish.dispose()
   }else{
   group.userData.contactPlane=finish.uniforms.contactPlane.value
+  if(finish.uniforms.su7LightMode)group.userData.headlampLevel=level=>{finish.uniforms.su7LightMode.value=level}
   group.userData.signal=(reverse,braking,indicators=0)=>{
     finish.uniforms.signalState.value.set(+!!reverse,+!!braking)
     finish.uniforms.indicatorState.value.set(+(!!(indicators&1)),+(!!(indicators&2)))

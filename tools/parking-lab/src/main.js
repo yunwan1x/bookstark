@@ -1,3 +1,4 @@
+import {supportsHeadlamps} from './vehicles/su7-headlamps.js'
 import {supportsWipers,stepWiper} from './controls/wipers.js'
 import {practicePedals,pedalPresets} from './controls/pedal-force.js'
 import {bindEquipment} from './controls/vehicle-equipment.js'
@@ -993,8 +994,9 @@ function startHighway(){
 }
 function initEvents(){
   equipment=bindEquipment({root:document,state:()=>s,
-    available:()=>!!s&&!renderer.flat&&!film&&!isLocked()&&!panel&&!measure?.active&&!localCars.has(car.id),
-    wiperAvailable:()=>supportsWipers(car,localCars.has(car.id)),changed:()=>{record();refresh()}})
+    available:()=>!!s&&!highway&&!renderer.flat&&!film&&!isLocked()&&!panel&&!measure?.active&&!localCars.has(car.id),
+    wiperAvailable:()=>supportsWipers(car,localCars.has(car.id)),
+    headlampAvailable:()=>supportsHeadlamps(car,layout,localCars.has(car.id)),changed:()=>{record();refresh()}})
 
   $('#world').addEventListener('pointerdown',()=>highway?.cancelTurn())
   $('#highwayStart').hidden=renderer.flat
@@ -1202,7 +1204,7 @@ function tick(now){
     const gaze=previous?.eyes
     // Preserve a sustained stationary pedal in simulation time, but
     // append a frame only when its state actually changes.
-    if(previous?.braking||previous?.gas)lookTime+=dt
+    if(previous?.braking||previous?.gas||previous?.headlampMode)lookTime+=dt
     else if(flashing||wiping||gaze?.look||gaze?.headPitch||gaze?.inspection)lookTime=Math.min(6,lookTime+dt)
     if(changed)record()
   }

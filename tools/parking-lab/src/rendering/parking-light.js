@@ -198,6 +198,10 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
   const aim=layout.aisle?.center??0
   function sample(rt,pos,hideCars){
     const old=[renderer.autoClear,scene.fog,roof.visible,traffic.visible]
+    const garage=roof.parent
+    // Captures are cached by travelled distance, not each light toggle.
+    // Don't bake the live beam into a stale, omnidirectional reflection.
+    const resumeLights=garage?.userData.pauseHeadlamps?.()
     const mask=[...hidden,player,sideCar]
     const visible=mask.map(o=>o.visible)
     try{
@@ -213,6 +217,7 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
     }finally{
       ;[renderer.autoClear,scene.fog,roof.visible,traffic.visible]=old
       mask.forEach((o,i)=>o.visible=visible[i])
+      resumeLights?.()
     }
   }
   return {lens,probe,capture(p,config){

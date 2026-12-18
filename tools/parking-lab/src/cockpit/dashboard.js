@@ -1,3 +1,4 @@
+import {drawBeamTelltale} from './headlamp-telltale.js'
 import * as T from 'three'
 import {trafficDisplay} from '../scenes/highway/highway-monitor.js'
 import {screenMount,screenPanes} from './monitor.js'
@@ -708,7 +709,8 @@ function screenBands(attach,group,w,h,picture,dmi){
     const turn=Math.round(s.wheel||0)
     const freeway=s.highway
     const trip=freeway?(freeway.ego.s/1000).toFixed(1):''
-    const key=[turn,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,freeway?.target].join('/')
+    const beam=!freeway?s.headlampMode:'off'
+    const key=[turn,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,freeway?.target,beam].join('/')
     if(last===key)return
     last=key
     for(const [i,{ctx:c,map}] of rows.entries()){
@@ -724,6 +726,7 @@ function screenBands(attach,group,w,h,picture,dmi){
         c.strokeStyle=tint;c.lineWidth=width;c.stroke()
       }
       if(!i){
+        drawBeamTelltale(c,beam)
         line([[36,75],[45,30],[66,30],[76,75]])
         line([[56,38],[56,48]]);line([[56,56],[56,67]])
         label(freeway?'高速巡航':cfg.camera?'泊车影像':'驾驶状态',99,36)

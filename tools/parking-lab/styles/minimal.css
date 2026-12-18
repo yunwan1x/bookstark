@@ -255,9 +255,11 @@
 #equipmentPanel kbd{font:11px monospace;color:#bcc9c7}
 @media(max-width:455px){#equipmentPanel kbd{display:none}}
 
-#equipmentPanel [data-wipers]{margin-top:8px;padding-top:7px;border-top:1px solid #ffffff26}
+#equipmentPanel [data-wipers],#equipmentPanel [data-headlamps]{margin-top:8px;padding-top:7px;border-top:1px solid #ffffff26}
 .wiperModes{display:flex;gap:3px;margin:6px 0}
 .wiperModes button{flex:1;min-height:44px;min-width:0}
 
 #pedals button[data-strength]{position:relative}
 #pedals button[data-strength]::after{content:attr(data-strength);position:absolute;right:5px;bottom:2px;font:600 10px/1.1 sans-serif;opacity:.9;pointer-events:none}
+
+#equipmentPanel [data-beam]:disabled{opacity:.45}

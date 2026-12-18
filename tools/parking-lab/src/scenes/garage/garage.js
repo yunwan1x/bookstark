@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {garageFinish,floorLighting,floorPaint} from './garage-light.js'
+import {garageHeadlampGLSL,su7LampPoints} from '../../vehicles/su7-headlamps.js'
+import {garageBeamBoxes,packGarageBeams,garageBeamOcclusionGLSL} from './beam-occluders.js'
 
 // The architectural textures bake the fixed lighting, leaving the light budget
 // and most of the draw calls for vehicles. Distances in the plans are metres.
@@ -150,7 +152,7 @@ function grate(c,x,z){
   }
   c.restore()
 }
-function floorMaterial(layout,textures,lights,deck) {
+function floorMaterial(layout,textures,lights,deck,beams) {
   const lane=layout.aisle
   const floor=surface(4096,1620,(c,w,h)=>{
     rect(c,0,0,w,h,'#72777a')
@@ -299,13 +301,13 @@ function floorMaterial(layout,textures,lights,deck) {
     mode.set(+!!reverse,+!!braking,car.w*.30)
   }
   floor.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,deck)
+    Object.assign(shader.uniforms,deck,beams.uniforms)
     shader.uniforms.rearLight={value:rearLight}
     shader.uniforms.mode={value:mode}
     shader.uniforms.parkedAtlas={value:atlas}
     shader.uniforms.lightRows={value:new T.Vector4(...lights)}
     shader.vertexShader='varying vec3 vGarage;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGarage = position.xzy * vec3(1.,-1.,-1.);')
-    shader.fragmentShader=floorLighting+'uniform sampler2D parkedAtlas; uniform vec4 lightRows; uniform vec4 rearLight; uniform vec3 mode; varying vec3 vGarage;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader=garageBeamOcclusionGLSL+garageHeadlampGLSL+floorLighting+'uniform sampler2D parkedAtlas; uniform vec4 lightRows; uniform vec4 rearLight; uniform vec3 mode; varying vec3 vGarage;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 d = cameraPosition-vGarage;
       float scuff=wear(vGarage.xz);
       vec3 pool=lampColour(vGarage);
@@ -353,6 +355,8 @@ function floorMaterial(layout,textures,lights,deck) {
           outgoingLight+=clear*smoothstep(.0,.12,back)*(white*vec3(.058,.065,.071)+red*vec3(.108,.003,.001));
         }
       }
+      // Write light into the receiving surface, retaining epoxy texture and scuff.
+      outgoingLight+=diffuseColor.rgb*su7GarageLight(vGarage,vec3(0.,1.,0.))*(.69+.22*scuff);
       #include <opaque_fragment>
     `)
   }
@@ -760,7 +764,28 @@ export function buildGarage(scene,layout,textures={},hdr=false) {
   const garage=new T.Group(),ceiling=new T.Group()
   const lane=layout.aisle,center=lane?.center??0
   const lights=lane?[-6.2,-.23,center,layout.slot.z]:[-6.2,-2.35,2.35,6.2]
-  const finish=garageFinish(garage,textures,lights,hdr)
+  const boxes=packGarageBeams(garageBeamBoxes(layout))
+  const occluders=new T.DataTexture(boxes.length?boxes:new Float32Array(4),
+    Math.max(1,boxes.length/4),1,T.RGBAFormat,T.FloatType)
+  occluders.needsUpdate=true
+  const beams={uniforms:{su7DriverLamp:{value:new T.Vector3()},su7PassengerLamp:{value:new T.Vector3()},
+    su7Right:{value:new T.Vector2(1,0)},su7BeamLevel:{value:0},
+    su7Obstacles:{value:occluders},su7ObstacleCount:{value:boxes.length/8}}}
+  garage.userData.headlamps=(pose,level)=>{
+    const u=beams.uniforms
+    u.su7BeamLevel.value=level
+    if(!level)return
+    const [driver,passenger]=su7LampPoints(pose)
+    u.su7DriverLamp.value.fromArray(driver);u.su7PassengerLamp.value.fromArray(passenger)
+    u.su7Right.value.set(Math.cos(pose.yaw),Math.sin(pose.yaw))
+  }
+  garage.userData.pauseHeadlamps=()=>{
+    const u=beams.uniforms.su7BeamLevel,previous=u.value
+    if(!previous)return
+    u.value=0
+    return ()=>{u.value=previous}
+  }
+  const finish=garageFinish(garage,textures,lights,hdr,beams)
   const girders=lane?[layout.pillars[0].z,lane.right+.3]:[-3.63,3.63]
   garage.name='garage';ceiling.name='ceiling'
   garage.userData.sensorLabel='车库结构'
@@ -781,9 +806,9 @@ export function buildGarage(scene,layout,textures={},hdr=false) {
     group.add(m)
     return m
   }
-  const floor=floorMaterial(layout,textures,lights,finish.deck)
+  const floor=floorMaterial(layout,textures,lights,finish.deck,beams)
   garage.userData.deck=plane(garage,floor,46,18.2,0,0,0,0,-pi/2)
-  garage.userData.deck.add(floorPaint(layout,marking,finish.deck,floor))
+  garage.userData.deck.add(floorPaint(layout,marking,finish.deck,floor,beams))
   const end=walls(3072,608,true,textures)
   finish.apply(end,'wall')
   for(let s of [-1,1]) {

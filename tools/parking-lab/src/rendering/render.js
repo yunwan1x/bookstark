@@ -1,3 +1,4 @@
+import {supportsHeadlamps,headlampLevel} from '../vehicles/su7-headlamps.js'
 import {supportsWipers} from '../controls/wipers.js'
 import {makeDmiWiperRig} from '../vehicles/active-wipers.js'
 import {localCars} from '../vehicles/mod-mesh.js'
@@ -342,6 +343,9 @@ export function makeRenderer(canvas,cabin,textures){
      highway.update(s.highway)
      highway.reflect(s)
    }
+   const beams=!(config.measure||config.sensorCapture)&&supportsHeadlamps(car,layout,localCars.has(car.id))?headlampLevel(s.headlampMode):0
+   garage.userData.headlamps?.(p,beams)
+   player.userData.headlampLevel?.(beams);glassCar.userData.headlampLevel?.(beams)
    garage.userData.updateSensors?.(p,car,s.gear==='R',!!s.braking)
    updateWheels(player,a,s);updateWheels(glassCar,a,s)
    guides.forEach((g,i)=>{
