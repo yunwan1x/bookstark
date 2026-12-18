@@ -759,6 +759,15 @@ void main(){
     c=c/(1.+max(vec3(0.),c-.67)*.625);
   }
   #endif
+  #ifdef SEAL_LAMPS
+  // On the painted header only: retain the body tint on the rolled
+  // face and spread its sky reflection, rather than merging it with
+  // the sharp reflection of the glass below.
+  if(kind<1.5&&lampUV.x>0.){
+    float roll=lampUV.x*(.46+.54*F5);
+    c+=roll*(paint*.15+.117*min(env,vec3(.66)));
+  }
+  #endif
   #ifdef FAIR_PAINT
   c+=su7FrontHeadlampEmission(local,kind);
   #endif

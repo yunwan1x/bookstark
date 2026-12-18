@@ -45,6 +45,15 @@ const smooth=(x,a,b)=>{
   return f*f*(3-2*f)
 }
 const lateral=[0,.018,.055,.084,.119,.137,.155,.191,.243,.318,.4,.482,.566,.65,.732,.817,.906,1]
+// Millimetre-scale relief of the stamped front bow and its opaque
+// return. Entries are on existing cross-section rings. Clear windshield
+// metal/glass joins are ahead of these, and the roll ends before the
+// first optical roof opening. Material and longitudinal stations stay.
+const headerRoll=new Map([
+  [-.0095,.0005],[-.003,.0028],[.00125,.0046],[.012,.0076],[.014,.00785],
+  [.018,.0081],[.02075,.00834],[.029,.00452],[.0295,.00428],[.033,.00245]
+])
+
 // Fair the stock side elevation against the two wheel centres in the
 // 2023 DM-i photographs. Moving stations along the existing bow (rather
 // than adding height) keeps its single smooth apex, the cowl and boot.
@@ -136,7 +145,22 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
       const xu=1-t,k=(1-xu*xu)*(1+.467*xu*xu)
       return [s*ax*width*xu,(outer+(crown-outer)*(1-xu*xu))*h,(u+bow*k)*l]
     }
-    const roof=lateral.map(edgeAt)
+    // Carry the shallow roll into the dark mounting return, rather
+    // than hiding that return behind a ridge on the painted metal.
+    const header=headerRoll.get(u)||0
+    const shoulderRoll=.0008*smooth(u,-.011,.014)*(1-smooth(u,.014,.0203))
+    const headerCoat=smooth(u,-.013,-.010)*(1-smooth(u,.012,.014))
+    const roof=lateral.map(t=>{
+      const p=edgeAt(t)
+      if(header){
+        const shoulder=smooth(t,.26,.48)*(1-smooth(t,.55,.68))
+        p[1]+=header*smooth(t,.075,.30)+shoulderRoll*shoulder
+      }
+      // Only the original painted face carries the coat mask. The
+      // roof's dark weather seal and both optical panes keep theirs.
+      if(headerCoat)p.u=Math.round(65535*headerCoat*smooth(t,.045,.49))
+      return p
+    })
     const rail=[pane(1),...[.175,.358,.591,.813].map(t=>{
       const v=v1+(outer*h-v1)*t
       return [s*(xi(v1)+(ax*width-xi(v1))*t**1.84),v,z]

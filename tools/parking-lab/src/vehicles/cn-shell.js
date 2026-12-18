@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {doorMirrorPose} from '../physics/footprint.js'
 import {dmiCurtainPanel} from './sealdmi-side.js'
+import {dmiPedestalRows} from './sealdmi-mirror-pedestal.js'
 import {dmiEnds,dmiDetails,dmiGlass,dmiFlank,dmiDeck,dmiContour,dmiSide,dmiMount,dmiFloor,endSkin} from './sealdmi.js'
 
 // Surface IDs follow the shared garage paint shader in cars.js.
@@ -391,12 +392,8 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       if(!dmi)box(DARK,s*(ax-.064),y-.052,z,.175,.052,.063)
       else {
         let before
-        for(const [dx,dy,dz,ry,rz] of [[-.122,-.08,-.013,.036,.136],[-.093,-.081,-.015,.032,.109],
-          [-.041,-.083,-.018,.022,.063],[.004,-.071,-.012,.021,.061],[.055,-.056,-.011,.024,.053]]){
-          const row=Array.from({length:21},(_,i)=>{
-            const a=i*Math.PI/10
-            return [s*(ax+dx),y+dy+ry*Math.cos(a),z+dz+rz*Math.sin(a)]
-          })
+        for(const ring of dmiPedestalRows(ax,s,{y,z})){
+          const row=[...ring,ring[0]]
           if(before)strip(BLACK,before,row)
           before=row
         }

@@ -4,7 +4,8 @@ import * as T from 'three'
 import {mirrorGeometry} from './optics.js'
 import {rearOpening} from '../cockpit/rear-opening.js'
 import {windscreenDepth} from '../vehicles/front-shell.js'
-import {carrierRim,housingFront} from '../physics/footprint.js'
+import {carrierRim,housingFront,doorMirrorPose} from '../physics/footprint.js'
+import {dmiPedestalRows} from '../vehicles/sealdmi-mirror-pedestal.js'
 
 const identity={x:0,z:0,yaw:0}
 const V=T.Vector3
@@ -87,6 +88,12 @@ function stem(group,car,g,side,highway){
   // Side stalks end inside the door capping. The centre ball joint is
   // suspended from the roof header at the windscreen.
   const {h,l,w}=car
+  if(side&&car.id==='sealdmi'){
+    const rows=dmiPedestalRows(w/2,side,doorMirrorPose(car))
+    return sweep(group,'Door pedestal',rows.map(row=>row.map((p,i)=>[
+      new V(...p),Math.cos(i*Math.PI/12)>.26?0x202529:0x111418
+    ])))
+  }
   const {crown}=rearOpening(car)
   const lines=side?[
     // x from door centreline, y above sill, z from mirror, fore-aft and
