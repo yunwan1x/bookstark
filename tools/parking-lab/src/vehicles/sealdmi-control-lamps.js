@@ -7,6 +7,9 @@ export const supportsSealCabinLights=supportsSealHeadlamps
 // Mean of the two visible projector faces in each housing, slightly forward
 // of their cover, determined from the UV-mapped front shell (local metres).
 export const sealLightSource=Object.freeze([.717,.797,-2.354])
+// Centre of either short clear bumper optic in the modeled stock shell
+// (local metres), measured separately from the upper tail/brake band.
+export const sealRearLampSource=Object.freeze([.3703,.4816,2.4635])
 export function sealLampPoints({x,y=0,z,yaw}){
   const c=Math.cos(yaw),s=Math.sin(yaw),[ax,h,az]=sealLightSource
   return [1,-1].map(sign=>[x+c*ax*sign-s*az,y+h,z+s*ax*sign+c*az])

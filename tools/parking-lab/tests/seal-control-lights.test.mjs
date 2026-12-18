@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {fleet} from '../src/vehicles/fleet.js'
 import {makeLayout} from '../src/scenes/garage/layout.js'
-import {sealProjectorMask,sealLampPoints,supportsSealHeadlamps,supportsSealCabinLights} from '../src/vehicles/sealdmi-control-lamps.js'
+import {sealProjectorMask,sealLampPoints,sealRearLampSource,supportsSealHeadlamps,supportsSealCabinLights} from '../src/vehicles/sealdmi-control-lamps.js'
 import {su7LampPoints} from '../src/vehicles/su7-headlamps.js'
 import {drawBeamTelltale} from '../src/cockpit/headlamp-telltale.js'
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
@@ -62,6 +62,43 @@ test('garage reuses directional cut-off and structural occluders but starts from
   garage.userData.headlamps(p,0,sealLampPoints);assert.equal(u.su7BeamLevel.value,0)
   // Original two-argument entry is still the SU7 binding.
   garage.userData.headlamps(p,2);assert.deepEqual(u.su7DriverLamp.value.toArray(),su7LampPoints(p)[0])
+}))
+test('B2 keeps the reversing spill on the stock Seal right source; rear fog, brake and legacy cars stay independent',()=>withCanvas(()=>{
+  const garage=buildGarage(new T.Scene(),makeLayout(0,car),{})
+  const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader}
+  garage.userData.deck.material.onBeforeCompile(shader)
+  const u=shader.uniforms
+  const {position:p,surface:kind}=exteriorBody(car).body.attributes
+  for(const sign of [-1,1]){
+    const sum=new T.Vector3();let n=0
+    for(let i=0;i<p.count;i++)if(kind.getX(i)===4&&p.getZ(i)>car.l*.35&&p.getY(i)<car.h*.41&&p.getX(i)*sign>0){
+      sum.add(new T.Vector3(p.getX(i)*sign,p.getY(i),p.getZ(i)));n++
+    }
+    assert.ok(n>25&&sum.multiplyScalar(1/n).distanceTo(new T.Vector3(...sealRearLampSource))<.002)
+  }
+  for(const yaw of [0,Math.PI/2,.63,Math.PI,-.75]){
+    const pose={x:1,z:2,yaw},c=Math.cos(yaw),s=Math.sin(yaw),[ax,,z]=sealRearLampSource
+    for(const reverse of [false,true])for(const braking of [false,true])for(const fog of [false,true]){
+      garage.userData.updateSensors(pose,car,reverse,braking,true,fog)
+      assert.deepEqual(u.mode.value.toArray(),[0,+braking,car.w*.3])
+      assert.deepEqual(u.sealRearModes.value.toArray(),[+reverse,+fog])
+      if(reverse||fog){
+        const v=u.sealRearOrigins.value
+        const expected=[1+c*ax-s*z,2+s*ax+c*z,1-c*ax-s*z,2-s*ax+c*z]
+        assert.ok(v.toArray().every((a,i)=>Math.abs(a-expected[i])<1e-9))
+      }
+    }
+  }
+  for(const other of fleet)for(const r of [false,true])for(const brake of [false,true]){
+    garage.userData.updateSensors(zero,other,r,brake,false,true)
+    assert.deepEqual(u.sealRearModes.value.toArray(),[0,0])
+    assert.deepEqual(u.mode.value.toArray(),[+r,+brake,other.w*.30])
+  }
+  garage.userData.updateSensors(zero,car,true,true,true,true);garage.userData.updateSensors()
+  assert.deepEqual(u.sealRearModes.value.toArray(),[0,0])
+  assert.deepEqual(u.mode.value.toArray(),[0,0,0])
+  assert.match(shader.fragmentShader,/sealRearSpill\(vGarage\.xz,sealRearOrigins\.xy,false\)/)
+  assert.match(shader.fragmentShader,/sealRearSpill\(vGarage\.xz,sealRearOrigins\.zw,true\)/)
 }))
 test('outdoor paired lamps follow sprung pitch/roll and yaw; dip excludes oncoming eye, high extends reach',()=>{
   assert.equal(sealOutdoorPattern(false,-.08,.08),0)

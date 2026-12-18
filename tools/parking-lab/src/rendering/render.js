@@ -356,8 +356,9 @@ export function makeRenderer(canvas,cabin,textures){
    sealDome?.((config.measure||config.sensorCapture)?0:s.readingLights)
    sealOutdoor?.update(p,beams)
    garage.userData.headlamps?.(p,beams,sealHeadlights?sealLampPoints:undefined)
-   player.userData.headlampLevel?.(beams,s.rearFog);glassCar.userData.headlampLevel?.(beams,s.rearFog)
-   garage.userData.updateSensors?.(p,car,s.gear==='R',!!s.braking)
+   const rearFog=beams>0&&!!s.rearFog
+   player.userData.headlampLevel?.(beams,rearFog);glassCar.userData.headlampLevel?.(beams,rearFog)
+   garage.userData.updateSensors?.(p,car,s.gear==='R',!!s.braking,sealHeadlights,rearFog)
    updateWheels(player,a,s);updateWheels(glassCar,a,s)
    guides.forEach((g,i)=>{
      const width=tireWidth(car)

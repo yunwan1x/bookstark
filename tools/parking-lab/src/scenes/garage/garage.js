@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {sealRearLampSource} from '../../vehicles/sealdmi-control-lamps.js'
 import {garageFinish,floorLighting,floorPaint} from './garage-light.js'
 import {garageHeadlampGLSL,su7LampPoints} from '../../vehicles/su7-headlamps.js'
 import {garageBeamBoxes,packGarageBeams,garageBeamOcclusionGLSL} from './beam-occluders.js'
@@ -294,20 +295,56 @@ function floorMaterial(layout,textures,lights,deck,beams) {
   const atlas=reflectionAtlas(layout)
   floor.addEventListener('dispose',()=>atlas.dispose())
   const rearLight=new T.Vector4(),mode=new T.Vector3()
-  floor.userData.update=(pose,car,reverse,braking)=>{
-    if(!pose)return
+  const sealRearOrigins=new T.Vector4(),sealRearModes=new T.Vector2()
+  floor.userData.update=(pose,car,reverse,braking,stockSeal=false,rearFog=false)=>{
+    sealRearModes.set(+(!!pose&&stockSeal&&reverse),+(!!pose&&stockSeal&&rearFog))
+    if(!pose){mode.set(0,0,0);return}
     const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw)
     rearLight.set(pose.x-s*car.l/2,pose.z+c*car.l/2,c,s)
-    mode.set(+!!reverse,+!!braking,car.w*.30)
+    mode.set(+(!stockSeal&&!!reverse),+!!braking,car.w*.30)
+    if(stockSeal&&(reverse||rearFog)){
+      const span=sealRearLampSource[0]*car.w/1.89,back=sealRearLampSource[2]*car.l/4.98
+      const x=pose.x-s*back,z=pose.z+c*back,dx=c*span,dz=s*span
+      sealRearOrigins.set(x+dx,z+dz,x-dx,z-dz)
+    }
   }
   floor.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,deck,beams.uniforms)
     shader.uniforms.rearLight={value:rearLight}
     shader.uniforms.mode={value:mode}
+    shader.uniforms.sealRearOrigins={value:sealRearOrigins}
+    shader.uniforms.sealRearModes={value:sealRearModes}
     shader.uniforms.parkedAtlas={value:atlas}
     shader.uniforms.lightRows={value:new T.Vector4(...lights)}
     shader.vertexShader='varying vec3 vGarage;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGarage = position.xzy * vec3(1.,-1.,-1.);')
-    shader.fragmentShader=garageBeamOcclusionGLSL+garageHeadlampGLSL+floorLighting+'uniform sampler2D parkedAtlas; uniform vec4 lightRows; uniform vec4 rearLight; uniform vec3 mode; varying vec3 vGarage;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader=garageBeamOcclusionGLSL+garageHeadlampGLSL+floorLighting+`
+    uniform sampler2D parkedAtlas;
+    uniform vec4 lightRows,rearLight,sealRearOrigins;
+    uniform vec3 mode;
+    uniform vec2 sealRearModes;
+    varying vec3 vGarage;
+    const vec2 rearFloorScale=vec2(46.,-18.2);
+    float rearClear(vec2 floorPoint,vec2 lamp){
+      vec2 offset=floorPoint/rearFloorScale+.5;
+      vec2 toLamp=(lamp-floorPoint)/rearFloorScale;
+      float clear=1.;
+      for(int i=0;i<5;i++)clear*=1.-textureLod(parkedAtlas,offset+toLamp*float(i)*.20,0.).a;
+      return clear;
+    }
+    // The lamps have individual continuous lobes, not a half-plane mask.
+    // The left fog has only a small diffuse spill, not a projected beam.
+    float sealRearSpill(vec2 floorPoint,vec2 lamp,bool fog){
+      vec2 d=floorPoint-lamp;
+      float back=dot(d,vec2(-rearLight.w,rearLight.z));
+      float wing=abs(dot(d,rearLight.zw));
+      float reach=fog?.98:1.75, width=fog?.48:.65;
+      if(back<=0.||back>=reach||wing>=width)return 0.;
+      float du=back-(fog?.24:.52);
+      float fade=smoothstep(0.,.12,back)*(1.-smoothstep(reach*.7,reach,back))
+        *(1.-smoothstep(width*.57,width,wing));
+      return fade*rearClear(floorPoint,lamp)*exp(-(fog?6.2:2.8)*du*du-(fog?17.:9.5)*wing*wing);
+    }
+    `+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 d = cameraPosition-vGarage;
       float scuff=wear(vGarage.xz);
       vec3 pool=lampColour(vGarage);
@@ -344,17 +381,16 @@ function floorMaterial(layout,textures,lights,deck,beams) {
         float back=dot(fromRear,vec2(-rearLight.w,rearLight.z));
         float side=abs(horizontal)-mode.z;
         if(back>0. && back<1.75 && abs(side)<.87){
-          vec2 offset=vGarage.xz/vec2(46.,-18.2)+.5;
-          vec2 toLamp=(sign(horizontal)*mode.z*rearLight.zw-fromRear)/vec2(46.,-18.2);
-          float clear=1.;
-          for(int i=0;i<5;i++){
-            clear*=1.-textureLod(parkedAtlas,offset+toLamp*float(i)*.20,0.).a;
-          }
+          float clear=rearClear(vGarage.xz,rearLight.xy+sign(horizontal)*mode.z*rearLight.zw);
           float white=exp(-2.8*(back-.52)*(back-.52)-5.1*side*side)*mode.x;
           float red=exp(-5.1*(back-.28)*(back-.28)-7.4*side*side)*mode.y;
           outgoingLight+=clear*smoothstep(.0,.12,back)*(white*vec3(.058,.065,.071)+red*vec3(.108,.003,.001));
         }
       }
+      if(sealRearModes.x>.5)outgoingLight+=vec3(.058,.065,.071)
+        *sealRearSpill(vGarage.xz,sealRearOrigins.xy,false);
+      if(sealRearModes.y>.5)outgoingLight+=vec3(.029,.0012,.00025)
+        *sealRearSpill(vGarage.xz,sealRearOrigins.zw,true);
       // Write light into the receiving surface, retaining epoxy texture and scuff.
       outgoingLight+=diffuseColor.rgb*su7GarageLight(vGarage,vec3(0.,1.,0.))*(.69+.22*scuff);
       #include <opaque_fragment>
@@ -1030,8 +1066,8 @@ export function buildGarage(scene,layout,textures={},hdr=false) {
     }
   }
   ceiling.add(lamps,glows)
-  garage.userData.updateSensors=(pose,car,reverse,braking)=>{
-    floor.userData.update(pose,car,reverse,braking)
+  garage.userData.updateSensors=(pose,car,reverse,braking,stockSeal,rearFog)=>{
+    floor.userData.update(pose,car,reverse,braking,stockSeal,rearFog)
     for(const [i,s] of sensors.entries()){
       const occupied=s.static||!!pose&&coversDetector(s.bay,pose,car)
       if(s.state===occupied)continue
