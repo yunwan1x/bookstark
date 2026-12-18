@@ -1,4 +1,4 @@
-# 极简导航 & 随记 · 阳光书桌 v2.0.4
+# 极简导航 & 随记 · 阳光书桌 v2.0.5
 
 原型位于项目根目录的 `artifacts/nav-notes-styles/03-desk.png` 和 `artifacts/nav-notes-sunlit/`。实测截图位于 `artifacts/nav-notes/desk-*.png`。
 

@@ -103,7 +103,6 @@
 }
 .env-manage-btn,
 .group-tab,
-.paper-head button,
 #backup button {
   background: var(--key);
   box-shadow: var(--bevel);
@@ -114,15 +113,6 @@
 }
 .env-manage-btn::after {
   content: ' 管理环境';
-}
-#addLinkBtn {
-  flex: none;
-  height: auto;
-  min-height: 42px;
-  padding: 0.65em 1.25em;
-  line-height: 1.35;
-  font-size: 16px;
-  border-radius: 13px;
 }
 .group-tabs {
   flex: 1;
@@ -325,10 +315,6 @@ span.env-chip {
   }
   #addLinkBtn span {
     display: inline;
-  }
-  #addLinkBtn {
-    font-size: 14px;
-    padding: 10px;
   }
   .u-txt strong {
     font-size: 14px;
@@ -693,11 +679,6 @@ span.env-chip {
   [data-view='nav'] .board-right {
     padding-inline: 2.5cqw;
     gap: 1cqw;
-  }
-  [data-view='nav'] #addLinkBtn {
-    font-size: clamp(16px, 1.65cqw, 24px);
-    padding: 0.72em 1.6em;
-    gap: 0.45em;
   }
   [data-view='nav'] .board-card .url-grid {
     gap: 0.32cqw;

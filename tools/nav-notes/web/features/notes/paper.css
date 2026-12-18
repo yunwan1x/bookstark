@@ -48,9 +48,6 @@
   font-size: 24px;
   font-weight: 750;
 }
-.paper-head button {
-  padding: 5px 11px;
-}
 .tag-rail-list {
   margin-top: 20px;
   display: flex;
@@ -196,6 +193,28 @@
   flex-shrink: 0;
 }
 @media (max-width: 850px) {
+  .memo-body {
+    word-break: break-all;
+  }
+  /* Let the last line share spare space with the button, without reserving a column. */
+  .memo-body .code-chip-row {
+    display: flow-root;
+  }
+  .memo-body .copy-btn {
+    float: right;
+    margin: -3px 0 -3px 6px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    font-size: 0;
+  }
+  .memo-body .copy-btn::before {
+    content: '\f0c5';
+    font: 900 15px 'Font Awesome 6 Free';
+  }
+  .memo-body .copy-btn.copied::before {
+    content: '\f00c';
+  }
   .notes-layout {
     grid-template-columns: minmax(0, 1fr);
     padding: 30px 20px 20px;
@@ -364,13 +383,6 @@
     justify-content: space-between;
     border-bottom: 1px solid var(--border-strong);
     padding-bottom: 0.66em;
-  }
-  [data-view='notes'] #write {
-    background: var(--orange);
-    box-shadow: var(--hot-edge);
-    color: white;
-    white-space: nowrap;
-    padding: 0.35em 0.73em;
   }
   [data-view='notes'] .composer:not(:focus-within) {
     padding: 0;

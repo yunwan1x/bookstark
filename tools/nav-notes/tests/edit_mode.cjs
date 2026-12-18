@@ -26,6 +26,14 @@ module.exports = async function editMode({ browser, url, errors }) {
     const control = page.getByRole('switch', { name: '编辑' });
     const add = page.locator(view === 'nav' ? '#addLinkBtn' : '#write');
     const bounds = await control.boundingBox();
+    if (on) {
+      const create = await add.boundingBox();
+      assert.equal(create.height, bounds.height);
+      assert.equal(create.x + create.width, bounds.x);
+      for (const button of [add, control]) {
+        assert.equal(await button.evaluate((el) => getComputedStyle(el).boxShadow), 'none');
+      }
+    }
     await control.tap();
     assert.equal(await control.isChecked(), on);
     assert.equal(await add.isVisible(), !on);

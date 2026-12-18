@@ -515,8 +515,7 @@ body::before {
     font-size: 1.56vw;
   }
   .topbar .view-seg-btn.active,
-  .group-tab.active,
-  #addLinkBtn {
+  .group-tab.active {
     color: white;
     text-shadow: 0 1px 2px #823a00;
   }

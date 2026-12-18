@@ -16,7 +16,7 @@ export const board = `
 <div class="board-right">
       <div class="clock-face"><time id="clock"></time></div>
       <div class="env-bar" id="envBar" role="radiogroup" aria-label="当前环境"></div>
-      ${editControls('nav', `<button type="button" class="btn btn-primary btn-sm" id="addLinkBtn" aria-label="添加网址">
+      ${editControls('nav', `<button type="button" id="addLinkBtn" aria-label="添加网址">
         <i class="fa-solid fa-plus" aria-hidden="true"></i>
         <span>添加网址</span>
       </button>`)}
