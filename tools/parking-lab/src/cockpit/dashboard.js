@@ -266,17 +266,23 @@ export function wheelColumn(seal=false){
     lever.rotation.z=sign<0?Math.PI-.214:.214
     lever.rotation.y=-sign*.086
     column.add(lever)
+    const sealLeft=seal&&sign<0
+    // Expose the photographed second ring past the wheel rim without
+    // stealing a ray through the wheel. Only lengthen the plain shaft.
+    const extension=sealLeft?.027:0
     const section=[[0,.012],[.057,.0105],[.119,.0095],[.126,.015],[.132,.0158],[.142,.0164],
       [.143,.014],[.145,.014],[.146,.0166],[.169,.017],[.171,.0147],[.173,.0147],[.174,.017],
       [.195,.017],[.198,.015],[.200,.009],[.200,.0001]]
-    const shell=new T.LatheGeometry(section.map(([z,r])=>new T.Vector2(r,z)),28)
+    const shell=new T.LatheGeometry(section.map(([z,r])=>new T.Vector2(r,z+(z>.06?extension:0))),28)
     shell.rotateZ(-Math.PI/2)
     lever.add(new T.Mesh(shell,wheelLeatherMat(0x202226,.56)))
-    const sealLeft=seal&&sign<0
-    if(sealLeft)column.userData.rings=sealStalkRings(lever,wheelLeatherMat(0x393a3b,.55))
+    if(sealLeft){
+      const grip=new T.Group();grip.position.x=extension;lever.add(grip)
+      column.userData.rings=sealStalkRings(grip,wheelLeatherMat(0x393a3b,.55))
+    }
     for(const x of [.143,.172,.191]){
       const ring=new T.Mesh(new T.TorusGeometry(.0161,.00083,6,28),wheelLeatherMat(x===(sealLeft?.172:.191)?0x9b9fa0:0x42474d,.32))
-      ring.position.x=x;ring.rotation.y=Math.PI/2
+      ring.position.x=x+extension;ring.rotation.y=Math.PI/2
       lever.add(ring)
     }
   }

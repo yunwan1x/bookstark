@@ -1,12 +1,13 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
-import {driverCars} from '../src/controls/drivers.js'
+import {defaultEye,driverCars} from '../src/controls/drivers.js'
 import {bindCockpitInput} from '../src/controls/cockpit-input.js'
 import {cockpitSound} from '../src/controls/cockpit-sound.js'
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hook=registerHooks({resolve(name,ctx,next){const r=next(name==='three'?vendor:name,ctx);if(name==='three'||ctx.parentURL===vendor)r.format='module';return r}})
 const T=await import('three')
+const {driverCamera}=await import('../src/mirrors/optics.js')
 const {makeCabin}=await import('../src/cockpit/cabin3d.js')
 const {sealDoor}=await import('../src/vehicles/sealdmi-trim.js')
 const {wheelMount,wheelColumn,wheelRotor}=await import('../src/cockpit/dashboard.js')
@@ -78,10 +79,24 @@ test('Seal rear fog and headlamp sleeves are separate foremost physical hits on 
   }
   for(const on of [false,true]){
     column.userData.rings(on,on)
-    assert.equal(pick(.1576),'rearFogRing');assert.equal(pick(.182),'mainLampRing');assert.equal(pick(.080),'leftStalk')
+    assert.equal(pick(.1846),'rearFogRing');assert.equal(pick(.209),'mainLampRing');assert.equal(pick(.080),'leftStalk')
   }
   assert.equal(wheelColumn().getObjectByName('rearFogRing'),undefined)
   assert.equal(column.children[2].getObjectByName('rearFogRing'),undefined)
+})
+test('driver-camera rays really reach each ring past the opaque wheel rim in neutral and touch views',()=>{
+  const cabin=makeCabin(car),mount=wheelMount(car),column=wheelColumn(true),lever=column.children[1]
+  mount.add(column,wheelRotor(null,car).rotor);cabin.add(mount);cabin.updateMatrixWorld(true)
+  const ray=new T.Raycaster(),camera=new T.PerspectiveCamera()
+  for(const cfg of [{look:0,headPitch:0,aspect:16/9},{look:-.31,headPitch:-.42,aspect:16/9},{look:-.31,headPitch:-.42,aspect:.60}]){
+    driverCamera(camera,{x:0,z:0,yaw:0},car,{...defaultEye(),...cfg},cfg.aspect)
+    for(const [x,id] of [[.183,'rearFogRing'],[.188,'rearFogRing'],[.209,'mainLampRing']]){
+      const ndc=lever.localToWorld(new T.Vector3(x,-.004,.016)).project(camera)
+      assert.ok(Math.abs(ndc.x)<1&&Math.abs(ndc.y)<1)
+      ray.setFromCamera(ndc,camera)
+      assert.equal(hitControl(ray.intersectObject(cabin,true)[0])?.id,id,'do not raycast through the wheel')
+    }
+  }
 })
 test('touch cancel and multi-pointer ownership do not steer or click on cancelled or dragged-out controls',()=>{
  const ev={},capture=new Set(),held=[],commands=[],menus=[]
