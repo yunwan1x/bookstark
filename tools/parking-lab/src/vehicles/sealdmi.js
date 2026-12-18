@@ -44,14 +44,26 @@ const smooth=(x,a,b)=>{
   return f*f*(3-2*f)
 }
 const lateral=[0,.018,.055,.084,.119,.137,.155,.191,.243,.318,.4,.482,.566,.65,.732,.817,.906,1]
-function edge(u){
-  const [y,low,high,width]=sample(u)
-  // One smooth press from the scuttle to the top seal. Piecewise
-  // slopes only a few millimetres apart produced a false kink in glass
-  // reflections. The tangent flattens as it runs into the roof.
+// Fair the stock side elevation against the two wheel centres in the
+// 2023 DM-i photographs. Moving stations along the existing bow (rather
+// than adding height) keeps its single smooth apex, the cowl and boot.
+function crownAt(u,y){
   const t=(u+.223)/.235,b=(u+.239)/.016
-  const crown=t<0?.611+b*(.061-.016*b):t<=1?.656+t*(.424-t*(.014+.084*t)):y
-  const outer=crown-.009-.023*smooth(u,-.215,.006)+.014*smooth(u,.249,.40)
+  return t<0?.611+b*(.061-.016*b):t<=1?.656+t*(.424-t*(.014+.084*t)):y
+}
+function edge(u){
+  const [y,low,windowTop,width]=sample(u)
+  const front=.025*smooth(u,-.212,-.121)*(1-smooth(u,-.052,.071))
+  const rear=.026*smooth(u,.085,.254)*(1-smooth(u,.313,.426))
+  const fitted=u+front-rear
+  const lift=fitted===u?0:crownAt(fitted,sample(fitted)[0])-crownAt(u,y)
+  const crown=crownAt(u,y)+lift
+  // Raise the opening along with the crest, but leave a continuous
+  // body-colour cant rail above the glass and its bright moulding.
+  // Both the scuttle wiper rest and the fixed quarterlight tip stay put.
+  const rail=smooth(u,-.080,.022)*(1-smooth(u,.184,.298))
+  const high=windowTop+lift*(1-smooth(u,.286,.333))-.008*rail
+  const outer=crown-.009-.023*smooth(u,-.215,.006)+.014*smooth(u,.249,.40)+.005*rail
   const bow=-.024+.033*smooth(u,-.217,.09)+.006*smooth(u,.205,.347)
   return {crown,low,high,width,outer,bow}
 }
