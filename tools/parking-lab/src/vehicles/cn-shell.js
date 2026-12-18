@@ -69,7 +69,7 @@ function shell(optics){
   return {tri,quad,strip,box,build,shade,positions,surfaces,mounts}
 }
 
-export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,separateFrontWipers=false},r){
+export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,separateFrontWipers=false},r,displayMirror=false){
   const mesh=shell(id==='sealdmi'), {tri,quad,strip,box}=mesh
   const front=l/2-rear-wb, back=l/2-rear, ax=w/2
   let rightBody
@@ -406,18 +406,28 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
           const v=scale*dy
           const tilt=.016*dx*scale
           const b=depth<0?1.87:1.086
+          // Change only the turntable's passive rear rim. Sweep gradually
+          // after the painted nose so the deepest rings stay ordered and
+          // the unchanged repeater stays on the original forward surface.
+          const tail=displayMirror?.84*Math.max(0,depth-.006)*dx*scale:0
           return [s*(ax+.034+.1015*scale*dx),y+v*(v>0?.078:.057)-.008*dx*scale,
-            z+b*depth-tilt-(.003+.18*depth)*dx*scale]
+            z+b*depth-tilt-(.003+.18*depth)*dx*scale+tail]
         }
         return [s*(ax+.034+.1015*scale*dx),y+.067*scale*dy*(.95+.05*dx),
           z+depth-.017*dx*scale*(1-Math.abs(depth)/.067)]
       })
       for(const top of [0,20]){
         const casing=top?DARK:PAINT
+        // The painted upper cap rounds back into a narrow seal on the
+        // turntable. Both halves use the same rounded edge, so the painted
+        // top and dark underside meet without a break or a thick dark cap.
+        const tail=dmi&&displayMirror
+          ? [[.975,.047,casing],[.939,.056,casing],[.9,.064,casing]]
+          : [[.982,.054,DARK],[.955,.064,DARK],[.91,.067,DARK]]
         let before
         for(const [scale,depth,material] of [[.001,-.066],[.43,-.063,casing],[.65,-.055,casing],
           [.817,-.04,casing],[.934,-.019,casing],[.99,.005,casing],[1,.026,casing],
-          [.996,.035,casing],[.982,.054,DARK],[.955,.064,DARK],[.91,.067,DARK],
+          [.996,.035,casing],...tail,
           [.88,.065,BLACK],[.862,.058,DARK],[.841,.057,BLACK],[.53,.062,GLASS],[.001,.064,GLASS]]){
           const row=contour(scale,depth,top)
           if(before)strip(material,before,row)

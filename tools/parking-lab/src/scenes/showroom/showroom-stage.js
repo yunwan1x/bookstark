@@ -108,7 +108,7 @@ function cyclorama(camera,map,location){
 }
 export function showroomStage(renderer,car,photo,panorama,cabin){
   const camera=new T.PerspectiveCamera(23,1,.15,50),under=new T.PerspectiveCamera()
-  const display=new T.Scene(),vehicle=makeCar(car)
+  const display=new T.Scene(),vehicle=makeCar(car,{showroomMirrorShell:true})
   const floor=new T.Scene(),clear=new T.Color()
   const map=new T.WebGLRenderTarget(1,1,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const backdrop=photo?new T.Texture(photo):null

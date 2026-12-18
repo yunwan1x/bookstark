@@ -1204,18 +1204,20 @@ export function suspendBody(group,pose){
   const q=suspensionFrame.setFromEuler(bodyAngles.set(pose.gradeAngle,-pose.yaw,pose.bankAngle,'YXZ'))
   for(const mesh of sprung)mesh.quaternion.copy(group.quaternion).invert().multiply(q)
 }
-export function exteriorBody(car){
+export function exteriorBody(car,{showroomMirrorShell=false}={}){
   const {id:kind,w=1.82,l=4.66,wb=2.74,rear=.94,h=1.48,suv=false,noHousing=false,track=w-(suv?.27:.25),rearTrack=track}=car
   const r=car.tireRadius||(suv?.355:.32),rearWidth=tireWidth(car,true)
-  const key=[kind,w,l,wb,rear,h,suv,track,rearTrack,noHousing,!!car.separateFrontWipers,r,rearWidth].join('/')
+  const displayMirror=kind==='sealdmi'&&!noHousing&&showroomMirrorShell===true
+  const key=[kind,w,l,wb,rear,h,suv,track,rearTrack,noHousing,!!car.separateFrontWipers,r,rearWidth].join('/')+
+    (displayMirror?'/showroom-mirror':'')
   if(!cars.has(key)){
     const mod=kind&&unpack(car)
-    const body=mod||(kind?cnBody(car,r):build({w,l,wb,rear,h,suv,track,rearTrack,noHousing},r,rearWidth))
+    const body=mod||(kind?cnBody(car,r,displayMirror):build({w,l,wb,rear,h,suv,track,rearTrack,noHousing},r,rearWidth))
     cars.set(key,{body,imported:!!mod})
   }
   return cars.get(key)
 }
-export function makeCar(car={}){
+export function makeCar(car={},displayOptions){
   const {id:kind,x=0,z=0,w=1.82,l=4.66,wb=2.74,rear=.94,h=1.48,color=0xeef3f6,suv=false,noHousing=false,track=w-(suv?.27:.25),rearTrack=track}=car
   const r=car.tireRadius||(suv?.355:.32), width=tireWidth(car), rearWidth=tireWidth(car,true)
   const spec=wheelSpec(car,r)
@@ -1226,7 +1228,7 @@ export function makeCar(car={}){
   }
   const id=registrationIndex(car)
   const group = new T.Group(), finish = material(color,w,h,l,id,suv,spec,kind)
-  const {body,imported}=exteriorBody(car)
+  const {body,imported}=exteriorBody(car,displayOptions)
   const local=localCars.has(kind)
   if(local){
     const mod=cloneMod(car)
