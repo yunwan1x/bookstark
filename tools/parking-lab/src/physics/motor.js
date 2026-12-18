@@ -252,7 +252,7 @@ function reportImpact(notify,v,hit,frame){
   const {n}=frame
   const arm=(frame.x-hit.pose.x)*n.z-(frame.z-hit.pose.z)*n.x
   const closing=-(v.vx*n.x+v.vz*n.z+v.omega*arm)
-  if(closing>1e-7)notify(hit.obstacle,closing)
+  if(closing>1e-7)notify(hit.obstacle,closing,hit)
 }
 
 function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact) {
@@ -290,7 +290,7 @@ function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact) {
 
 // Sweep each steering knuckle about its own centre. Use the actual Ackermann
 // angle, then invert that angle back to handwheel degrees, including maps.
-function steer(s,layout,car,target,physical=false) {
+function steer(s,layout,car,target,physical=false,onSteerTouch) {
   if (target===s.wheel) return
   const from = s.wheel
   const a0 = angles(car,from), a1 = angles(car,target)
@@ -320,7 +320,7 @@ function steer(s,layout,car,target,physical=false) {
   }
   s.wheel=target
   if (hit) {
-    if(physical)touch(s,hit)
+    if(physical){touch(s,hit);onSteerTouch?.(hit.obstacle,0,hit)}
     else stop(s,hit)
     let retreat = .0001
     do {
@@ -355,10 +355,10 @@ function rigidHit(p,layout,car,wheel,v,dt){
 // One <= 1/120 s segment on/just leaving the contact manifold. Only a
 // centimetre-scale separation AND settled tyre motion switch the car back
 // to its usual no-slip model; held gas is not accumulated behind a wall.
-function contactStep(s,layout,car,wheelTarget,free,target,rate,dt,onImpact){
+function contactStep(s,layout,car,wheelTarget,free,target,rate,dt,onImpact,onSteerTouch){
   const v0=s.rigid,turn=free?returningWheel(s,s.v*dt,dt):
     s.wheel+Math.max(-TURN_RATE*dt,Math.min(TURN_RATE*dt,wheelTarget-s.wheel))
-  const tyreTime=steer(s,layout,car,turn,true)
+  const tyreTime=steer(s,layout,car,turn,true,onSteerTouch)
   s.targetReached=s.wheel===wheelTarget
   const k=curvature(car,s.wheel),p=s.pose
   let v=grounded(v0,p,car,k,target,rate,dt)
@@ -446,7 +446,7 @@ export function step(s, layout, car, input, dt) {
   for (let i = 0; i < count; i++) {
     if (s.gear === 'P') {
       const nextWheel = s.wheel + Math.max(-TURN_RATE*h, Math.min(TURN_RATE*h, wheelTarget - s.wheel));
-      const contactTime=steer(s,layout,car,nextWheel,physical);
+      const contactTime=steer(s,layout,car,nextWheel,physical,input.onSteerTouch);
       if(contactTime!==undefined){
         if(!physical)return i*h+contactTime;
         first??=i*h+contactTime;
@@ -469,7 +469,7 @@ export function step(s, layout, car, input, dt) {
       activeFrameTime=i*h+h-remaining;
       if(physical&&s.rigid){
         if(s.roll===previousRoll)s.roll=copyRoll(s);
-        const time=contactStep(s,layout,car,wheelTarget,free,target,rate,remaining,input.onImpact);
+        const time=contactStep(s,layout,car,wheelTarget,free,target,rate,remaining,input.onImpact,input.onSteerTouch);
         if(time!==undefined)first??=activeFrameTime+time;
         if(brake && !s.v && s.rigid?.still)s.hold=true;
         break;
@@ -496,7 +496,7 @@ export function step(s, layout, car, input, dt) {
       // Recorded frames share the old array. Copy only on this frame's first move.
       if (ds!==0 && s.roll===previousRoll) s.roll=copyRoll(s);
       const contactTime=ds!==0 ? move(s,layout,car,ds,nextWheel,prev,span,physical,input.onImpact)
-        : steer(s,layout,car,nextWheel,physical);
+        : steer(s,layout,car,nextWheel,physical,input.onSteerTouch);
       if(contactTime!==undefined){
         if(!physical)return activeFrameTime+contactTime;
         first??=activeFrameTime+contactTime;

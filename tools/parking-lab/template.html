@@ -5,6 +5,11 @@
 <main id="app">
  <div id="viewport">
   <canvas id="world"></canvas>
+  <div id="collisionWarning">
+   <span class="cwEdge" aria-hidden="true"></span>
+   <div class="cwPlate" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.1 4.2a2.2 2.2 0 0 1 3.8 0l8 14A2.2 2.2 0 0 1 20 21H4a2.2 2.2 0 0 1-1.9-2.8z" fill="currentColor"/><path d="M12 8.5v5.1m0 3.2v.2" stroke="#2c1c15" stroke-width="2.4" stroke-linecap="round"/></svg><strong></strong><span class="cwDetail"></span></div>
+   <span class="cwLive" role="status" aria-live="polite" aria-atomic="true"></span>
+  </div>
   <img hidden id="floorTex" src="@floor" alt=""><img hidden id="concreteTex" src="@concrete" alt=""><img hidden id="wallTex" src="@wall" alt=""><img hidden id="asphaltTex" src="@asphalt" alt="">
   <!--scene-images-->
 

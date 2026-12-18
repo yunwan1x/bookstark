@@ -1,6 +1,6 @@
 /* Only the simulator viewport and the cruise controls are active here. */
 #app.highwayMode>:not(#viewport,#highwayControls,#notice),
-#app.highwayMode #viewport>:not(#world,#interior,#zoomActions),
+#app.highwayMode #viewport>:not(#world,#interior,#zoomActions,#collisionWarning),
 #app.highwayMode #interior>:not(.glass),
 #app.highwayMode #zoomActions>:not(#shrink){display:none!important}
 #app.highwayMode #viewport{inset:0!important;width:100%;height:100%;margin:0}

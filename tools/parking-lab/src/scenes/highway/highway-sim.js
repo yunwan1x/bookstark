@@ -544,7 +544,7 @@ export function createHighway(car){
     const front=lead()
     sim.leadId=front?.id??null
     sim.gap=front?clearance(ego,front):Infinity
-    sim.status=ego.roadMotion?'接触后回稳':change?(change.t<indicate?'准备':'')+(ego.signal<0?'向左变道':'向右变道')
+    sim.status=ego.roadMotion?'恢复巡航':change?(change.t<indicate?'准备':'')+(ego.signal<0?'向左变道':'向右变道')
       :front&&ego.following?'跟随前车'
       :ego.a<-.18?'减速巡航':ego.a>.18?'加速巡航':'车道保持'
   }

@@ -76,8 +76,7 @@ export function createOutdoorCard({el, onToggleXray, onDemo, onRefresh}) {
         return
       }
 
-      const gapBadge = s.hit || gapCm <= 0 ? '<em class="bad">接触</em>'
-        : `<em${gapCm<20?' class="warn"':''}>最近净距 ${gapCm} cm${layout.includeMirrors?'（含镜）':''}</em>`
+      const gapBadge = `<em${gapCm<20?' class="warn"':''}>最近净距 ${gapCm} cm${layout.includeMirrors?'（含镜）':''}</em>`
 
       el.innerHTML = `
         <div class="ocHead">

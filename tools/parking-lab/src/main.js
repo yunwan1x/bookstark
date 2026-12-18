@@ -38,6 +38,7 @@ import {svg} from './ui/icons.js'
 import {openMarks,updateMarks} from './ui/marks.js'
 import {cockpitSound} from './controls/cockpit-sound.js'
 import {parkingAlertSession} from './controls/obstacle-audio.js'
+import {collisionWarning} from './ui/collision-warning.js'
 import {parkingSonar} from './physics/parking-sonar.js'
 import {createOutdoorCard} from './training/coach-card.js'
 import {carMetrics} from './scenes/outdoor/outdoor-layout.js'
@@ -68,16 +69,28 @@ const refresh=()=>{dirty=true}
 const carSound=cockpitSound({hint:notify,outside:()=>cfg.view!==0})
 const sonarDistance=parkingSonar()
 const parkAlerts=parkingAlertSession({radar:carSound.radar,impact:carSound.impact,silence:carSound.silenceWarnings})
+const impactHUD=collisionWarning($('#collisionWarning'))
 let soundFocused=true
 function alertLevel(){
   return soundFocused&&!document.hidden&&!film&&!isLocked()&&!panel&&!menu?.active()&&
     !measure?.active&&!document.body.classList.contains('showroom')&&carSound.ready?cfg.warningVolume/100:0
 }
-function updateParkingAudio(){
-  parkAlerts.update(s,alertLevel(),()=>sonarDistance(s,layout,car),
-    o=>!layout.obstacles.includes(o)||s.gap>.06||nearest(s.pose,layout,car,null,s.wheel,[o])>.06)
+function updateParkingCues(now){
+  // One common case is a stationary wheel or bumper pressed against the
+  // same wall for many frames. Share the per-object clearance query.
+  let last,clear
+  function separated(o){
+    if(o!==last){last=o;clear=!layout.obstacles.includes(o)||s.gap>.06||nearest(s.pose,layout,car,null,s.wheel,[o])>.06}
+    return clear
+  }
+  parkAlerts.update(s,alertLevel(),()=>sonarDistance(s,layout,car),separated)
+  impactHUD.prune(separated)
+  if(now!==undefined)impactHUD.draw(now)
 }
-function parkingImpact(object,normalMps){parkAlerts.contact(object,normalMps,alertLevel)}
+function parkingImpact(object,normalMps,hit){
+  parkAlerts.contact(object,normalMps,alertLevel)
+  impactHUD.parking(object,normalMps,hit)
+}
 let warnings=[]
 const state=()=>film?film.frames[film.i]:s
 // A lesson or replay can be many metres away from the live practice car.
@@ -181,7 +194,7 @@ function recordPedalEdge(){
   if(last.gas!==gas||last.braking!==braking)record(false,.000001)
 }
 function reset(rebuild=false,exam=false){
-  parkAlerts.reset()
+  parkAlerts.reset();impactHUD.reset()
   equipment?.close()
   kerbLook=false
   if(film)leaveFilm()
@@ -714,7 +727,7 @@ function changeGear(g,time){
   driveUntil(time)
   const reason=shiftGear(s,g,actions.has('gas'),brakes.size>0)
   if(reason)return notify(reason)
-  updateParkingAudio() // stop or change the leased tone on this input edge
+  updateParkingCues() // stop or change the leased tone on this input edge
   if(g==='R')cockpit?.closeMedia() // restoring the physical reversing display has priority
   clock+=.03;record();refresh()
 }
@@ -724,6 +737,7 @@ function play(demo){
   if(demo&&warnings[index]){close();return notify('自定义车型暂停本场景示范 · '+warnings[index],4500)}
   if(!demo&&history.length<2)return notify('先试开一段，再回看你的轨迹')
   if(!demo){assisted();if(lookTime>0)record()}
+  impactHUD.reset()
   close();halt()
   if(demo)setObstacle(layout,null)
   const frames=demo?demoFrames(layout,car).map(f=>({...f,eyes:{...captureEyes(),look:0,headPitch:0,inspection:null}})):history.map(f=>({...f,t:f.t-history[0].t}))
@@ -770,7 +784,7 @@ function play(demo){
   rate=1;view(!demo&&(film.prev===3||$('#lesson').childElementCount)?3:1)
 }
 function beginSegment(point){
-  parkAlerts.reset()
+  parkAlerts.reset();impactHUD.reset()
   fixedAngle=false
   film=null;quiz=null;cfg.exam=false
   trial=newAttempt('分段练习')
@@ -907,12 +921,10 @@ function sync(){
   if(!film)$('#stats').hidden=true
   const atEnd=film&&film.i===film.frames.length-1
   const coaching=cfg.coach&&(!cfg.exam||trial.assisted)
-  const touch=st.hit||st.gap<.00001
-  if(warnUntil<=performance.now()||touch||quiz||trial.submitted||st.gear==='P'&&trial.moved&&!film){
+  if(warnUntil<=performance.now()||quiz||trial.submitted||st.gear==='P'&&trial.moved&&!film){
     let status=''
     if(film&&film.mode==='示范')status=atEnd?'示范结束 · 可从起点练习':''
     else if(!film&&trial.submitted)status=resultText(trial,st,car,layout.target)
-    else if(touch||st.rigid&&!st.rigid.still)status=Math.abs(st.v)>.01?'接触后车辆仍在移动 · 可制动或转向':'已接触障碍 · 松开油门，可换挡驶离或复盘'
     else if(film)status=st.autoStopped?'系统代停 · 失焦、触控中断或打开菜单':atEnd?'复盘结束 · 历史记录':''
     else if(quiz)status=''
     else if(cfg.exam)status=st.gear==='P'?'已驻停 · 提交后查看结果':''
@@ -1002,13 +1014,14 @@ function startHighway(){
   equipment?.close()
   kerbLook=false
   if(highway||renderer.flat||measure.active)return
+  impactHUD.reset()
   if(film)leaveFilm()
   close();halt();head.close()
   $('#notice').hidden=true;warnUntil=0
   const parked={view:cfg.view,look:cfg.look,headPitch:cfg.headPitch,orbit:cfg.orbit,expand:cfg.expand}
   function exit(){
     driving.cancel()
-    highway?.dispose()
+    highway?.dispose();impactHUD.reset()
     highway=null
     Object.assign(cfg,parked)
     renderer.load(layout,car)
@@ -1020,7 +1033,7 @@ function startHighway(){
     cfg.look=same?0:gaze.look
     cfg.headPitch=same?0:gaze.headPitch
   }
-  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id))})
+  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id))})
   refresh()
 }
 function initEvents(){
@@ -1218,7 +1231,7 @@ const driveUntil=driveClock(dt=>{
     const elapsed=step(s,layout,car,{steering:+right- +left,target:lockTarget,
       held:driving.gripping()||left||right||fixedAngle,returnMode:cfg.returnMode,
       releaseTarget:lockTarget!=null&&!fixedAngle&&lockTarget!==0,
-      gas:pedals.gas,brake:pedals.braking,creep:cfg.creep,physicalContact:true,onImpact:parkingImpact},dt)??dt
+      gas:pedals.gas,brake:pedals.braking,creep:cfg.creep,physicalContact:true,onImpact:parkingImpact,onSteerTouch:parkingImpact},dt)??dt
     if(lockTarget!=null&&s.targetReached){lockTarget=null;dragTarget=false}
     const moved=s.pose.x!==prev.x||s.pose.z!==prev.z
     const newContact=s.hit&&(!previousContact||previousContact.name!==s.contact?.name||previousContact.part!==s.contact?.part)
@@ -1227,7 +1240,7 @@ const driveUntil=driveClock(dt=>{
       clock+=dt;record()
     }
     brakeTap=false
-    updateParkingAudio()
+    updateParkingCues()
     refresh()
   }
 })
@@ -1239,6 +1252,7 @@ function tick(now){
     if(highway.advance(dt)||dirty){
       dirty=false;highway.draw()
     }
+    impactHUD.draw(now)
     requestAnimationFrame(tick)
     return
   }
@@ -1253,7 +1267,7 @@ function tick(now){
   if(film?.play&&!paused)jump(film.t+dt*rate)
   const previous=history.at(-1)
   driveUntil(now)
-  updateParkingAudio()
+  updateParkingCues(now)
   // A held pedal (or a hand at full lock) is an input, not a displacement.
   // The physics step records any motion or actual steering change. Only
   // if it did not already record this frame, save the stationary flash

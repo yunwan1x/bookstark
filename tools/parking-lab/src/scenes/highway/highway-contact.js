@@ -196,7 +196,7 @@ export function highwayContacts(sim,heading){
     o.v=Math.hypot(m.vx,m.vy);o.travel+=Math.hypot(oldX+m.vx,oldY+m.vy)*dt/2
     o.yaw=heading(o.s)+m.angle
   }
-  function record(A,B,rail,out,time){
+  function record(A,B,rail,out,time,witness){
     if(out.j<=0)return
     const key=B?[A.obj.id,B.obj.id].sort((a,b)=>a-b).join(':'):A.obj.id+':'+rail.side
     if(!near.has(key)){
@@ -205,7 +205,11 @@ export function highwayContacts(sim,heading){
         time,closingMps:-out.vn,normalImpulseNs:out.j,tangentImpulseNs:out.jt}
       // NPC contacts can overwrite lastContact again inside this tick.
       // Deliver the ego edge directly at the same separation-gated manifold.
-      if(A.obj===sim.ego||B?.obj===sim.ego)sim.onPlayerContact?.(sim.lastContact)
+      const ego=A.obj===sim.ego?A:B?.obj===sim.ego?B:null
+      if(ego&&sim.onPlayerContact){
+        const x=witness.x-ego.x,y=witness.y-ego.y,c=Math.cos(ego.a),s=Math.sin(ego.a)
+        sim.onPlayerContact({...sim.lastContact,key,forward:2*(x*c+y*s)/ego.l,right:2*(-x*s+y*c)/ego.w})
+      }
     }
     near.set(key,{A,B,rail,time})
   }
@@ -243,7 +247,7 @@ export function highwayContacts(sim,heading){
       elapsed+=earliest;remaining-=earliest
       const f=geometry(A,B,rail,0,true),out=impact(A,B,f)
       separation(A,B,f);A.hit=true;if(B)B.hit=true
-      record(A,B,rail,out,sim.time+elapsed)
+      record(A,B,rail,out,sim.time+elapsed,f)
       for(const a of list){
         const x=a.x+a.vx*remaining,y=a.y+a.vy*remaining
         a.lo=Math.min(a.x,x)-a.r;a.hi=Math.max(a.x,x)+a.r
@@ -286,10 +290,11 @@ export function highwayContacts(sim,heading){
     }
     for(const [key,{A,B,rail,time}] of near){
       // Re-arm counting after genuine separation, not every solver tick.
-      if(!list.includes(A)||B&&!list.includes(B)){near.delete(key);continue}
+      const leave=()=>{near.delete(key);if(A.obj===sim.ego||B?.obj===sim.ego)sim.onPlayerSeparate?.(key)}
+      if(!list.includes(A)||B&&!list.includes(B)){leave();continue}
       const current=t=>({...t,x:t.obj.s,y:t.obj.offset,a:t.obj.roadMotion?.angle??((t.obj.opposite?Math.PI:0)+(t.obj.bodySlip||0))})
       const g=geometry(current(A),B&&current(B),rail,0).gap
-      if(g>.15||g>.025&&sim.time-time>.18)near.delete(key)
+      if(g>.15||g>.025&&sim.time-time>.18)leave()
     }
     list.length=0
     return changed

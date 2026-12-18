@@ -67,7 +67,7 @@ test('actual live tick records stationary brake-held flash edges, without double
   const live=src.slice(src.indexOf('let then=0\nfunction tick('),src.indexOf('async function start()'))
   const rec=src.slice(src.indexOf('function record(reset='),src.indexOf('function reset(rebuild='))
   for(const gear of ['D','R'])for(const motion of [true,false]){
-    const ctx={gear,motion,updateParkingAudio(){},advanceSignals,selectedSignals,operateSignal,BOTH,supportsWipers:()=>false,car:{},localCars:new Map()}
+    const ctx={gear,motion,updateParkingCues(){},advanceSignals,selectedSignals,operateSignal,BOTH,supportsWipers:()=>false,car:{},localCars:new Map()}
     runInNewContext(`
       const s={gear,pose:{x:0,z:0,yaw:0},v:0},brakeTap=false;let history=[]
       const actions=new Set(['brake']),freeLook={tick(){}},document={hidden:false}

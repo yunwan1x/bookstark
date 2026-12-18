@@ -33,7 +33,7 @@ export function highwayFov(cfg,aspect,focus=0){
   return 2*Math.atan(Math.tan(field*Math.PI/360)/(1+focus))*180/Math.PI
 }
 
-export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,hasWipers=false,cancelHorn,enableCockpitSound,screenMedia}){
+export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,hasWipers=false,cancelHorn,enableCockpitSound,screenMedia}){
   const sim=createHighway(car),sound=highwaySound()
   const mirrors=cfg.mirror.map(([yaw,pitch],i)=>i!==1&&!yaw&&!pitch?[(i-1)*3.35,2.85]:[yaw,pitch])
   const layout={highway:true,outdoor:true,outdoorKind:'expressway',parked:[],bays:[],start:{...sim.ego}}
@@ -142,8 +142,9 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   const inside=document.getElementById('interior'),shrink=document.getElementById('shrink')
   let paused=false,clean=false,initial=true,lastSignal=0,blinkStart=0,turn=null
   sim.onPlayerContact=e=>{
-    if(!paused&&!document.hidden)sound.impact(e.closingMps,(cfg.warningVolume??65)/100)
+    if(!paused&&!document.hidden){sound.impact(e.closingMps,(cfg.warningVolume??65)/100);impactHUD?.highway(e)}
   }
+  sim.onPlayerSeparate=key=>impactHUD?.leave(key)
   function signalPhase(){
     const selected=selectedSignals(state),now=sim.time*1000
     if(selected!==lastSignal){lastSignal=selected;blinkStart=now}
@@ -349,7 +350,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   }),cancelTurn(){turn=null},dispose(){
     cancelHorn?.()
     if(wipePanel)app.removeEventListener('pointerdown',outsideWipers,true)
-    sim.onPlayerContact=null;clearTimeout(hintTimer);sound.dispose()
+    sim.onPlayerContact=sim.onPlayerSeparate=null;clearTimeout(hintTimer);sound.dispose()
     root.remove();app.classList.remove('highwayMode')
   }}
 }

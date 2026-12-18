@@ -197,7 +197,7 @@ function vehicle(c,pose,car,s){
   }
   c.save();c.translate(pose.x,pose.z);c.rotate(pose.yaw)
   if(live){
-    halo(c,0,0,car.w*1.16,car.l*.9,s.hit?'#fa55389b':'#57fdd866')
+    halo(c,0,0,car.w*1.16,car.l*.9,'#57fdd866')
     const steer=angles(car,s.wheel)
     for(const side of [-1,1]){
       c.save();c.translate(side*car.track/2,car.l/2-car.rear-car.wb)
@@ -215,7 +215,7 @@ function vehicle(c,pose,car,s){
   c.restore()
   const paintwork=live?'#ebf8ff':'#'+car.color.toString(16).padStart(6,'0')
   const gloss=wash(c,-91,0,91,0,'#06102388','#f0faff13','#ffffff52','#ffffff15','#14212e12','#101c23a1')
-  paint(c,hull,paintwork,live?(s.hit?'#ff906c':mint):'#09172088',live?5:2)
+  paint(c,hull,paintwork,live?mint:'#09172088',live?5:2)
   paint(c,hull,gloss)
   paint(c,bonnet,'#f1faff13','#1725333b',1.8)
   paint(c,glass,wash(c,-76,-128,68,132,'#6a8895','#192633','#3b5361','#0b1621','#314753'),'#17212b',3)
