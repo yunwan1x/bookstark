@@ -111,7 +111,6 @@ a.home-stat:hover strong, a.home-stat:focus-visible strong { color: var(--color-
     color: var(--color-text-secondary);
 }
 .home-content-controls .home-calendar-toggle { display: none; }
-/* Use the same creation dialog as the mobile FAB. */
 .home-create-inline {
     display: inline-flex;
     align-items: center;
@@ -308,7 +307,11 @@ a.home-stat:hover strong, a.home-stat:focus-visible strong { color: var(--color-
 }
 @media (max-width: 640px) {
     .home-page { padding: 16px 12px 24px; }
-    .home-create-inline { display: none; }
+    .home-create-inline i { display: none; }
+    .home-create-inline { padding-inline: 8px; }
+    .home-content-heading { flex-wrap: wrap; }
+    .home-content-controls { gap: 5px; }
+    .home-content-controls #homeLimit { width: 90px; padding-inline: 4px; }
     .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; margin-bottom: 20px; }
     .home-stat { padding: 12px; }
     .home-stat:nth-child(2) { border-right: 0; }

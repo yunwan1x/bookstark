@@ -1,0 +1,472 @@
+/* Icon Picker Box inside Link Modal */
+.icon-config-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.icon-config-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.icon-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.icon-config-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+.icon-config-sub {
+  font-size: 11px;
+  color: var(--text-3);
+  margin-top: 1px;
+}
+.icon-mode-tabs {
+  display: inline-flex;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+.icon-mode-btn {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 6px;
+  color: var(--text-2);
+}
+.icon-mode-btn.active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+.icon-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.icon-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.icon-search {
+  width: 118px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+  outline: 0;
+}
+.icon-search:focus {
+  border-color: var(--primary);
+}
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+  max-height: 116px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.icon-choice {
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  transition:
+    border-color 0.12s,
+    background 0.12s,
+    color 0.12s;
+}
+.icon-choice:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.icon-choice.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.icon-choice.is-auto-chip {
+  grid-column: span 2;
+  font-size: 11px;
+  font-weight: 700;
+}
+@media (max-width: 540px) {
+  .icon-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+.env-urls-box {
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.env-urls-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.env-urls-head small {
+  font-weight: 500;
+  color: var(--text-3);
+}
+.env-url-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.env-url-row {
+  display: grid;
+  grid-template-columns: 120px 1fr 32px;
+  gap: 8px;
+  align-items: center;
+}
+.env-url-row input {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+}
+.row-del {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+}
+.row-del:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+@media (min-width: 910px) {
+  #linkDialog {
+    max-width: 990px;
+  }
+  #linkForm .modal-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    grid-template-rows: auto auto 1fr;
+    gap: 22px;
+    padding: 24px;
+  }
+  #linkForm .icon-config-box {
+    grid-area: 1/2/4/3;
+  }
+  #linkForm .form-row {
+    grid-template-columns: 1fr;
+  }
+  #linkForm .icon-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    max-height: 142px;
+  }
+  #linkForm .icon-choice {
+    box-shadow: var(--bevel);
+  }
+  #linkForm .icon-config-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #linkForm .icon-preview-wrap {
+    flex-direction: column;
+    text-align: center;
+  }
+  #linkForm .icon-mode-tabs {
+    align-self: center;
+  }
+  #linkIconPreview {
+    height: 93px;
+    width: 124px;
+    border-radius: 15px;
+    background: var(--key) !important;
+    box-shadow: var(--bevel);
+  }
+  #linkForm .env-urls-head {
+    flex-wrap: wrap;
+  }
+  #linkForm .field > span,
+  #linkForm .icon-config-title {
+    font-size: 15px;
+  }
+}
+@media (max-width: 540px) {
+  #linkForm .icon-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  #linkForm .icon-toolbar-right {
+    max-width: 100%;
+  }
+  .field,
+  .env-urls-box,
+  .icon-config-box,
+  .icon-search {
+    min-width: 0;
+  }
+  .env-add-row input,
+  .env-url-row input,
+  .env-url-row select {
+    width: 100%;
+  }
+}
+#linkIconPreview strong {
+  display: none;
+}
+@media (min-width: 910px) {
+  #linkDialog {
+    max-width: clamp(940px, 79vw, 1390px);
+  }
+  #linkForm {
+    font-size: clamp(17px, min(1.55vw, 2.45vh), 27px);
+  }
+  #linkForm .modal-body {
+    grid-template-columns: 1.32fr 1fr;
+    gap: 1.1em 1.8em;
+    padding: 1.15em 1.3em;
+  }
+  #linkForm .field:not(#customFaviconField) {
+    display: grid;
+    grid-template-columns: 5.7em minmax(0, 1fr);
+    align-items: center;
+  }
+  #linkForm .field > span,
+  #linkForm .icon-config-title,
+  #linkForm .env-urls-head {
+    font-size: 1em;
+  }
+  #linkForm :is(input, select) {
+    font-size: 0.96em;
+    height: 2.26em;
+    padding: 0 0.65em;
+    border-radius: 0.45em;
+    width: 100%;
+  }
+  #linkForm .form-row {
+    gap: 1em;
+  }
+  #linkForm .env-urls-box,
+  #linkForm .icon-config-box {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
+  #linkForm .env-urls-box {
+    border-top: 1px solid var(--border-strong);
+    padding-top: 1em;
+    gap: 1em;
+  }
+  #linkForm .env-url-row {
+    grid-template-columns: 4.7em minmax(0, 1fr) 2em;
+    font-size: 0.92em;
+    gap: 0.65em;
+  }
+  #linkForm .env-url-rows {
+    gap: 0.8em;
+  }
+  #linkForm .row-del {
+    background: var(--key);
+    box-shadow: var(--bevel);
+    width: 100%;
+    height: 1.8em;
+  }
+  #linkForm .icon-config-box {
+    border-left: 1px solid var(--border);
+    padding-left: 1.55em;
+    min-width: 0;
+  }
+  #linkForm #linkIconPreview {
+    width: 3em;
+    height: 2.58em;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 0.2em;
+    font-size: 2.55em;
+    background: var(--orange) !important;
+    box-shadow:
+      inset 3px 4px 4px #ffcf83,
+      inset -4px -6px 8px #ad390077,
+      0 0 0 4px #af4800,
+      0 9px #913e08,
+      0 13px 12px #42100088;
+    border-radius: 0.42em;
+    margin: 0.1em auto 0.28em;
+  }
+  #linkIconPreview strong {
+    display: block;
+    color: #301909;
+    font-size: 0.45em;
+    white-space: nowrap;
+    max-width: 90%;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  #linkForm .icon-config-sub {
+    font-size: 0.69em;
+  }
+  #linkForm .icon-mode-tabs {
+    width: 100%;
+    box-shadow: var(--well);
+    border-radius: 0.6em;
+  }
+  #linkForm .icon-mode-btn {
+    flex: 1;
+    font-size: 0.85em;
+    padding: 0.27em;
+  }
+  #linkForm .icon-mode-btn.active,
+  #linkForm .icon-choice.active {
+    background: var(--orange);
+    box-shadow: var(--hot-edge);
+    color: white;
+  }
+  #linkForm .icon-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    max-height: 6.42em;
+    gap: 0.45em;
+    padding: 0.27em;
+    scrollbar-width: thin;
+  }
+  #linkForm .icon-choice {
+    font-size: 1.17em;
+    height: 2.15em;
+    border-radius: 0.5em;
+    background-color: var(--surface-2);
+  }
+  #linkForm .icon-choice.is-auto-chip {
+    font-size: 0.83em;
+    height: 3em;
+  }
+  #linkForm .icon-toolbar-right {
+    flex: 1;
+    min-width: 10em;
+    font-size: 0.8em;
+  }
+  #linkForm .btn-xs,
+  #linkForm #customFaviconField {
+    font-size: 0.8em;
+  }
+}
+#linkForm .brand-choice {
+  font-size: 1.38em;
+  height: auto;
+  min-height: 1.85em;
+}
+#linkForm .icon-choice.brand-choice.active {
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 3px #ff7700,
+    var(--bevel);
+}
+@media (min-width: 910px) {
+  #linkForm .env-urls-head > span {
+    background: #cfe0be;
+    color: #21301c;
+    border-radius: 0.5em;
+    padding: 0.1em 0.38em;
+    font-size: 1.12em;
+  }
+  #linkForm .env-urls-head > span:before {
+    content: '\f5fd';
+    font: 900 0.94em 'Font Awesome 6 Free';
+    margin-right: 0.37em;
+  }
+  #linkForm .icon-toolbar {
+    order: 2;
+  }
+  #linkForm #customFaviconField {
+    order: 3;
+  }
+  #linkForm .icon-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  #linkForm .icon-config-title {
+    font-size: 1.06em;
+  }
+  #linkForm .icon-config-sub {
+    display: none;
+  }
+  #linkForm #linkIconPreview {
+    box-shadow:
+      inset 3px 4px 4px #ffcf83,
+      inset -4px -6px 8px #ad390077,
+      0 0 0 4px #af4800,
+      0 9px #913e08,
+      0 13px 12px #42100088,
+      0 0 0 13px #99765360,
+      0 0 0 16px #fff6;
+  }
+  #linkForm #linkDefaultUrlInput {
+    font-family: monospace;
+  }
+  #linkForm .field:not(#customFaviconField) > span:before {
+    content: '\f0c1';
+    font: 900 0.9em 'Font Awesome 6 Free';
+    margin-right: 0.44em;
+  }
+  #linkForm .form-row .field:not(#customFaviconField):first-child > span:before {
+    content: '\f02b';
+  }
+  #linkForm .form-row .field:not(#customFaviconField):nth-child(2) > span:before {
+    content: '\f07b';
+  }
+  #linkForm .field:not(#customFaviconField) {
+    grid-template-columns: 6.65em minmax(0, 1fr);
+  }
+}
+
+/* Keep header, scrollable fields and actions inside the raised frame. */
+#linkForm {
+  padding: var(--lip);
+}
+#linkForm :is(.modal-head, .modal-foot) {
+  padding: 0.8em 1.3em;
+}
+#linkForm .modal-foot {
+  padding-bottom: 1em;
+}
+#linkForm .modal-foot-right {
+  margin-left: auto;
+}
+@media (max-width: 540px) {
+  #linkForm :is(.modal-head, .modal-body, .modal-foot) {
+    padding-inline: 0.8em;
+  }
+  #linkForm .modal-foot {
+    flex-wrap: wrap;
+    gap: 0.7em;
+  }
+}

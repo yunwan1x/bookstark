@@ -1,4 +1,20 @@
 .assistant-launcher { position: fixed; right: 24px; bottom: calc(88px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border: 0; border-radius: 50%; z-index: 1000; cursor: pointer; touch-action: none; box-shadow: var(--surface-shadow-hover); }
+.assistant-launcher .fa-robot { display: none; }
+@media (max-width: 640px) {
+    .assistant-launcher {
+        right: calc(14px + env(safe-area-inset-right, 0px));
+        bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+        width: 48px;
+        height: 48px;
+        padding: 0;
+        font-size: 20px;
+        display: inline-grid;
+        place-items: center;
+    }
+    .assistant-launcher .fa-wand-magic-sparkles { display: none; }
+    .assistant-launcher .fa-robot { display: inline-block; }
+    .home-body:has(dialog:modal) .assistant-launcher { visibility: hidden; }
+}
 .assistant-launcher:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .assistant-indicator { position: absolute; right: 0; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--color-success); border: 2px solid var(--color-bg-card); }
 .assistant-launcher[data-busy="true"] .assistant-indicator { animation: assistant-pulse 1s ease-in-out infinite; }

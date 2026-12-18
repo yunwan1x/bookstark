@@ -113,7 +113,6 @@
     </div>
   </form>
 </dialog>
-<button type="button" class="mobile-fab" id="homeCreateFab" data-home-dialog="homeCreate" aria-label="{{call .T "home.new"}}" title="{{call .T "home.new"}}" aria-haspopup="dialog" aria-controls="homeCreate"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 <dialog class="home-dialog" id="homeCreate" aria-labelledby="homeCreateTitle"><div class="home-dialog-head"><h2 id="homeCreateTitle">{{call .T "home.create_title"}}</h2><button data-home-close aria-label="{{call .T "common.close"}}">×</button></div><p>{{call .T "home.create_hint"}}</p><div class="home-menu-grid"><a href="/notes?command=new-note">{{call .T "nav.create_note"}}</a><a href="/notes?command=new-article">{{call .T "nav.create_article"}}</a><a href="/notes?tab=tasks&command=new-task">{{call .T "nav.create_task"}}</a><a href="/books?command=new-book">{{call .T "nav.create_book"}}</a><a href="/bookmarks?command=new-bookmark">{{call .T "nav.create_bookmark"}}</a><a href="/topics?command=new-topic">{{call .T "nav.create_topic"}}</a></div></dialog>
 
 <script>

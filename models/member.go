@@ -31,6 +31,7 @@ var defaultHomeRoutes = map[string]string{
 	"articles":  "/notes?tab=articles",
 	"books":     "/books",
 	"bookmarks": "/bookmarks",
+	"shares":    "/shares",
 	"search":    "/search",
 }
 

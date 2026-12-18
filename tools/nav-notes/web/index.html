@@ -5,249 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>极简导航 &amp; 随记 · BookStark</title>
   <link rel="stylesheet" href="./font-awesome.css">
-  <link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="./styles/base.css">
+  <link rel="stylesheet" href="./ui/controls.css">
+  <link rel="stylesheet" href="./features/navigation/link-editor.css">
+  <link rel="stylesheet" href="./features/environments/manager.css">
+  <link rel="stylesheet" href="./features/navigation/quick-menu.css">
+  <link rel="stylesheet" href="./features/notes/feed.css">
+  <link rel="stylesheet" href="./styles/desk.css">
+  <link rel="stylesheet" href="./ui/surfaces.css">
+  <link rel="stylesheet" href="./features/navigation/board.css">
+  <link rel="stylesheet" href="./features/navigation/split.css">
+  <link rel="stylesheet" href="./features/navigation/groups.css">
+  <link rel="stylesheet" href="./features/notes/paper.css">
+  <link rel="stylesheet" href="./features/settings/drawer.css">
+  <link rel="stylesheet" href="./features/search/palette.css">
+  <link rel="stylesheet" href="./styles/night.css">
 </head>
 <body>
-  <div class="app" id="appRoot">
-    <!-- Top Header -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-logo" aria-hidden="true"><i class="fa-solid fa-compass"></i></div>
-        <div class="brand-text">
-          <h1>极简导航 &amp; 随记</h1>
-        </div>
-      </div>
-
-      <div class="view-seg" id="viewSeg" role="tablist" aria-label="视图切换">
-        <button type="button" class="view-seg-btn active" role="tab" aria-selected="true" data-view-tab="nav">
-          <i class="fa-solid fa-compass" aria-hidden="true"></i>
-          <span>导航</span>
-          <span class="view-seg-badge" id="navSearchBadge" hidden>0</span>
-        </button>
-        <button type="button" class="view-seg-btn" role="tab" aria-selected="false" data-view-tab="notes">
-          <i class="fa-solid fa-note-sticky" aria-hidden="true"></i>
-          <span>随记</span>
-          <span class="view-seg-badge" id="notesSearchBadge" hidden>0</span>
-        </button>
-        <button type="button" class="view-seg-btn" role="tab" aria-selected="false" data-view-tab="all">
-          <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
-          <span>全部</span>
-        </button>
-      </div>
-
-      <label class="search-wrap" for="globalSearch">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-        <input id="globalSearch" type="search" autocomplete="off" placeholder="搜索网址、#标签、路径、服务器或备忘…">
-        <kbd class="kbd" id="searchShortcut">⌘K</kbd>
-      </label>
-
-      <div class="top-actions">
-        <div class="dropdown" id="settingsDropdown">
-          <button type="button" class="btn btn-ghost" id="settingsMenuBtn" aria-haspopup="menu" aria-expanded="false" title="设置（视图、主题与数据）" aria-label="设置">
-            <i class="fa-solid fa-gear" aria-hidden="true"></i>
-            <span class="btn-label">设置</span>
-            <i class="fa-solid fa-chevron-down fa-xs btn-label" aria-hidden="true"></i>
-          </button>
-          <div class="dropdown-menu view-settings-menu" id="settingsMenu" role="menu" hidden>
-            <div class="menu-sec-title">启用模块</div>
-            <label class="menu-check-row" for="modNavCheck">
-              <span><i class="fa-solid fa-compass menu-ico-nav" aria-hidden="true"></i>网址导航</span>
-              <input type="checkbox" id="modNavCheck" checked>
-            </label>
-            <label class="menu-check-row" for="modNotesCheck">
-              <span><i class="fa-solid fa-note-sticky menu-ico-notes" aria-hidden="true"></i>标签随记</span>
-              <input type="checkbox" id="modNotesCheck" checked>
-            </label>
-            <p class="menu-hint">仅勾选 1 项时自动隐藏顶部 Tab，变身纯净单模块工具。</p>
-            <hr>
-            <div class="menu-sec-title">启动默认页</div>
-            <div class="default-view-pills" id="defaultViewPills" role="radiogroup" aria-label="启动默认页">
-              <button type="button" class="dv-pill active" data-default-view="last">记住上次</button>
-              <button type="button" class="dv-pill" data-default-view="nav">导航</button>
-              <button type="button" class="dv-pill" data-default-view="notes">随记</button>
-              <button type="button" class="dv-pill" data-default-view="all">全部</button>
-            </div>
-            <hr>
-            <div class="menu-sec-title">外观主题</div>
-            <div class="theme-pills" id="themePills" role="radiogroup" aria-label="外观主题">
-              <button type="button" class="dv-pill" id="themeLightBtn" data-theme-choice="light"><i class="fa-solid fa-sun" aria-hidden="true"></i> 浅色</button>
-              <button type="button" class="dv-pill" id="themeDarkBtn" data-theme-choice="dark"><i class="fa-solid fa-moon" aria-hidden="true"></i> 暗色</button>
-            </div>
-            <hr>
-            <div class="menu-sec-title">数据与备份</div>
-            <button type="button" role="menuitem" id="exportJsonBtn"><i class="fa-solid fa-download"></i> 导出 JSON 备份</button>
-            <button type="button" role="menuitem" id="importJsonBtn"><i class="fa-solid fa-upload"></i> 导入 JSON 恢复</button>
-            <button type="button" role="menuitem" id="saveSnapshotBtn"><i class="fa-solid fa-cloud-arrow-up"></i> 保存工作区快照</button>
-            <button type="button" role="menuitem" id="loadSnapshotBtn"><i class="fa-solid fa-cloud-arrow-down"></i> 从工作区快照恢复</button>
-            <hr>
-            <button type="button" role="menuitem" id="clearSamplesBtn" class="danger-item"><i class="fa-solid fa-broom"></i> 清空全部数据</button>
-          </div>
-        </div>
-        <input type="file" id="importFileInput" accept="application/json,.json" hidden>
-      </div>
-    </header>
-
-    <!-- Part 1: Multi-Environment URL Dashboard -->
-    <section class="board-card" id="urlBoardSection" aria-label="网址大盘">
-      <div class="board-head">
-        <div class="board-left">
-          <button type="button" class="collapse-btn" id="toggleBoardBtn" aria-expanded="true" title="折叠 / 展开网址大盘">
-            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-            <span class="sec-title">网址大盘</span>
-          </button>
-          <div class="group-tabs" id="groupTabs" role="tablist" aria-label="网址分组"></div>
-        </div>
-        <div class="board-right">
-          <div class="env-bar" id="envBar" role="radiogroup" aria-label="当前环境"></div>
-          <button type="button" class="btn btn-primary btn-sm" id="addLinkBtn">
-            <i class="fa-solid fa-plus" aria-hidden="true"></i>
-            <span>添加网址</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="board-body" id="urlBoardBody">
-        <div class="url-grid" id="urlGrid"></div>
-      </div>
-    </section>
-
-    <!-- Part 2: Tag + Content Scratchpad -->
-    <section class="notes-layout" id="notesSection" aria-label="标签随手记">
-      <!-- Left Tag Rail -->
-      <aside class="tag-rail" id="tagRail" aria-label="标签筛选"></aside>
-
-      <!-- Right Composer + Feed -->
-      <main class="feed-col">
-        <form class="composer" id="noteComposer">
-          <textarea id="noteInput" rows="3" placeholder="随手记一条… 输入 #服务器 #模型 #下载 #定时任务 #临时 自动打标签，路径或反引号命令自动支持一键复制（⌘↵ 发送）"></textarea>
-          <div class="composer-foot">
-            <div class="quick-tags" id="quickTagChips" aria-label="快捷标签"></div>
-            <div class="composer-right">
-              <span class="sync-badge" id="syncStatus"><i class="fa-solid fa-circle-check"></i> 已保存</span>
-              <button type="submit" class="btn btn-dark" id="submitNoteBtn">记下来 <span class="btn-hint">⌘↵</span></button>
-            </div>
-          </div>
-        </form>
-
-        <div class="active-filter-bar" id="activeFilterBar" hidden></div>
-        <div class="memo-grid" id="memoGrid"></div>
-      </main>
-    </section>
-  </div>
-
-  <!-- Single-card Quick Multi-Env Popover -->
-  <div class="env-popover" id="envPopover" hidden role="menu"></div>
-
-  <!-- Add / Edit URL Modal -->
-  <dialog class="modal" id="linkDialog" aria-labelledby="linkDialogTitle">
-    <form class="modal-box" id="linkForm">
-      <div class="modal-head">
-        <h2 id="linkDialogTitle">添加网址</h2>
-        <button type="button" class="icon-close" data-close-dialog aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div class="modal-body">
-        <input type="hidden" id="linkIdInput">
-        <div class="form-row">
-          <label class="field">
-            <span>网站名称 *</span>
-            <input type="text" id="linkTitleInput" required maxlength="60" placeholder="例如：ComfyUI 出图台">
-          </label>
-          <label class="field">
-            <span>所属分组</span>
-            <input type="text" id="linkGroupInput" list="groupSuggestions" maxlength="24" placeholder="例如：常用 / 自托管 / AI">
-            <datalist id="groupSuggestions"></datalist>
-          </label>
-        </div>
-
-        <label class="field">
-          <span>默认 / 通用网址 * <small>（未配置当前环境地址时自动兜底使用）</small></span>
-          <input type="url" id="linkDefaultUrlInput" required placeholder="https://example.com">
-        </label>
-
-        <div class="icon-config-box">
-          <div class="icon-config-head">
-            <div class="icon-preview-wrap">
-              <span class="u-ico tone-blue" id="linkIconPreview"><i class="fa-solid fa-globe"></i></span>
-              <div>
-                <div class="icon-config-title">图标设置</div>
-                <div class="icon-config-sub" id="linkIconHint">优先加载网站 Favicon，失败时回退为下方图标</div>
-              </div>
-            </div>
-            <div class="icon-mode-tabs" id="iconModeTabs" role="tablist">
-              <button type="button" class="icon-mode-btn active" data-icon-mode="auto">自动 Favicon</button>
-              <button type="button" class="icon-mode-btn" data-icon-mode="icon">自选图标</button>
-            </div>
-          </div>
-
-          <div class="icon-toolbar">
-            <div class="color-swatches" id="linkColorSwatches"></div>
-            <div class="icon-toolbar-right">
-              <input type="search" id="iconSearchInput" class="icon-search" placeholder="筛选图标…">
-              <button type="button" class="btn btn-soft btn-xs" id="randomIconBtn" title="按 Hash 或随机选一个图标"><i class="fa-solid fa-shuffle"></i> 换一个</button>
-            </div>
-          </div>
-
-          <div class="icon-grid" id="linkIconGrid" role="listbox" aria-label="FontAwesome 图标选择"></div>
-
-          <label class="field" id="customFaviconField">
-            <span>自定义 Favicon 地址 <small>（可选，留空自动尝试网站 /favicon.ico）</small></span>
-            <input type="url" id="linkFaviconUrlInput" placeholder="https://example.com/favicon.svg">
-          </label>
-        </div>
-
-        <div class="env-urls-box">
-          <div class="env-urls-head">
-            <span>分环境专属网址 <small>（可选，有内外网 / 测试服 / Tailscale 再添加）</small></span>
-            <button type="button" class="btn btn-soft btn-xs" id="addEnvUrlRowBtn"><i class="fa-solid fa-plus"></i> 添加环境地址</button>
-          </div>
-          <div class="env-url-rows" id="envUrlRows"></div>
-        </div>
-      </div>
-      <div class="modal-foot">
-        <button type="button" class="btn btn-danger-ghost" id="deleteLinkBtn" hidden><i class="fa-solid fa-trash"></i> 删除</button>
-        <div class="modal-foot-right">
-          <button type="button" class="btn btn-ghost" data-close-dialog>取消</button>
-          <button type="submit" class="btn btn-dark">保存网址</button>
-        </div>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Manage Environments Modal -->
-  <dialog class="modal" id="envDialog" aria-labelledby="envDialogTitle">
-    <div class="modal-box">
-      <div class="modal-head">
-        <h2 id="envDialogTitle">管理环境</h2>
-        <button type="button" class="icon-close" data-close-dialog aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div class="modal-body">
-        <p class="modal-desc">自由增删适合你的环境（如公网、内网、测试、生产、Tailscale）。不同设备独立记忆当前选中的环境。</p>
-        <div class="env-manage-list" id="envManageList"></div>
-        <form class="env-add-row" id="addEnvForm">
-          <input type="text" id="newEnvNameInput" maxlength="16" required placeholder="输入新环境名称，如：测试 / Tailscale">
-          <select id="newEnvColorInput" aria-label="环境颜色">
-            <option value="blue">蓝色</option>
-            <option value="green">绿色</option>
-            <option value="purple">紫色</option>
-            <option value="amber">橙色</option>
-            <option value="pink">粉色</option>
-            <option value="cyan">青色</option>
-          </select>
-          <button type="submit" class="btn btn-dark btn-sm">新增</button>
-        </form>
-      </div>
-      <div class="modal-foot">
-        <div></div>
-        <div class="modal-foot-right">
-          <button type="button" class="btn btn-dark" data-close-dialog>完成</button>
-        </div>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- Toast -->
+  <div class="app" id="appRoot"></div>
+  <div id="overlays"></div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-
-  <script src="./app.js"></script>
+  <script type="module" src="./main.js"></script>
 </body>
 </html>
