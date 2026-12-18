@@ -43,6 +43,23 @@ test('本帧直接高亮，慢软件帧至少看见亮边再到常亮；快速�
   d.frame(a,3,8032,false);assert.equal(d.phase,'steady','changing preference must not replay a held hit')
   d.reset();assert.equal(d.frame(null,0,8048,false),null)
 })
+test('同一 360ms 门限内 16 个不同物体/方位：文字立即更新，新边不继承亮相、无延迟补闪',()=>{
+  let t=0
+  const s=collisionSession(()=>t),d=collisionPresentation()
+  const directions=['front-left','rear-right','front','left','rear-left','front-right','rear','right']
+  for(let i=0;i<16;i++){
+    t=i*20;const side=directions[i%8],label='障碍 '+i
+    s.enter('surface'+i,1.5,'',label,side)
+    const item=d.frame(s.read(),s.generation,t,false)
+    assert.equal(item.side,side);assert.equal(item.name,label);assert.equal(s.generation,1)
+    assert.equal(d.phase,i===0?'impact':'steady')
+    s.leave('surface'+i)
+  }
+  t=390;d.frame(s.read(),s.generation,t,false);assert.equal(d.phase,'steady')
+  assert.equal(s.generation,1,'time alone cannot release a suppressed pulse')
+  t=420;s.enter('new',1.8,'','新障碍','front')
+  assert.equal(s.generation,2);d.frame(s.read(),s.generation,t,false);assert.equal(d.phase,'impact')
+})
 test('八向取真实部件/本车坐标；后视镜不是后保险杠，资料不足不猜',()=>{
   assert.deepEqual(['车头','车尾','右后视镜','左后视镜','左后轮','右前角','未识别'].map(parkingSide),
     ['front','rear','right','left','rear-left','front-right','unknown'])

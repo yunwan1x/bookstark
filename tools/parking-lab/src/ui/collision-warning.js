@@ -62,6 +62,10 @@ export function collisionPresentation(){
     get phase(){return phase},
     frame(current,seq,t,reduced){
       if(current){
+        // A different physical side is not entitled to the old side's
+        // highlight inside the global gate. Move the label/steady marker,
+        // but do not light up fresh pixels or queue a later pulse.
+        if(item&&seq===serial&&item.side!==current.side)phase='steady'
         item=current
         if(seq!==serial){
           serial=seq;start=last=t;chances=steadyPaints=0;phase=reduced?'steady':'impact'
