@@ -45,10 +45,8 @@ const smooth=(x,a,b)=>{
   return f*f*(3-2*f)
 }
 const lateral=[0,.018,.055,.084,.119,.137,.155,.191,.243,.318,.4,.482,.566,.65,.732,.817,.906,1]
-// Millimetre-scale relief of the stamped front bow and its opaque
-// return. Entries are on existing cross-section rings. Clear windshield
-// metal/glass joins are ahead of these, and the roll ends before the
-// first optical roof opening. Material and longitudinal stations stay.
+// Millimetre-scale relief of the stamped front bow and its opaque return.
+// It follows the roof skin and ends before the first optical roof opening.
 const headerRoll=new Map([
   [-.0095,.0005],[-.003,.0028],[.00125,.0046],[.012,.0076],[.014,.00785],
   [.018,.0081],[.02075,.00834],[.029,.00452],[.0295,.00428],[.033,.00245]
@@ -88,6 +86,17 @@ function edge(u){
 }
 // Shared with the active wiper contact patch; not a flat proxy windscreen.
 export {edge as dmiGlassSection}
+// The front windscreen ends before the roof starts to flatten. The ceramic
+// border and the metal joint follow the same curved skin as the pane. Both
+// are existing section rings: the roof contour and wiper contact stay put.
+export const dmiWindshieldTop={clear:-.085,bond:-.065}
+export function dmiWindshieldRim({id,h,w}){
+  if(id!=='sealdmi')return null
+  const {crown,outer,width}=edge(dmiWindshieldTop.clear)
+  return [crown*h,(crown-outer)*h,2/(w*width)]
+}
+export const dmiRimY=([crest,sag,invHalfWidth],x)=>
+  crest-sag*Math.min(1,Math.abs(x)*invHalfWidth)**2
 // Last strip of metal ahead of the exposed ceramic band, measured
 // at the same lateral station in the driver model and outside skin.
 export const dmiCowlStart=-.228
@@ -188,12 +197,12 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
         for(let k=1;k<=3;k++)quad(k===2?METAL:BLACK,
           last[which][k-1],row[which][k-1],row[which][k],last[which][k])
       }
-      const sky=span(.014,.208),light=span(.218,.397),screen=span(dmiCowlStart,-.013)
+      const sky=span(.014,.208),light=span(.218,.397),screen=span(dmiCowlStart,dmiWindshieldTop.bond)
       for(let j=1;j<lateral.length;j++){
         let k=PAINT
         if(screen||light){
           k=light&&j===1?PAINT:j===(light?2:1)||span(dmiCowlStart,-.224)||span(.393,.397)?RUBBER:
-            j===(light?3:2)||span(-.224,-.221)||span(-.019,-.013)||span(.218,.224)||span(.385,.393)?BLACK:glass
+            j===(light?3:2)||span(-.224,-.221)||span(dmiWindshieldTop.clear,dmiWindshieldTop.bond)||span(.218,.224)||span(.385,.393)?BLACK:glass
         }else if(sky&&j>4){
           k=j===5||span(.014,.018)||span(.119,.127)||span(.204,.208)?RUBBER:BLACK
         }

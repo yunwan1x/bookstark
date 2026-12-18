@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {registerHooks} from 'node:module'
 import {supportsWipers,setWiperMode,stepWiper} from '../src/controls/wipers.js'
-import {dmiGlass} from '../src/vehicles/sealdmi.js'
+import {dmiGlass,dmiRimY,dmiWindshieldRim} from '../src/vehicles/sealdmi.js'
 import {dmiWiperPivot} from '../src/vehicles/dmi-wiper-profile.js'
 import {fleet} from '../src/vehicles/fleet.js'
 import {windscreenGrid,windscreenPoint} from '../src/vehicles/front-shell.js'
@@ -150,7 +150,8 @@ test('actual triangulated driver pane and exterior windscreen clear both blades 
     if(k===2&&[a,b,c,d].every(p=>p[2]<0)){outer.add(a,b,c);outer.add(a,c,d)}
   }})
   const r=makeDmiWiperRig(car),p=pos(r.geometry),min=[Infinity,Infinity],n=[0,0]
-  let gap=Infinity
+  const rim=dmiWindshieldRim(car)
+  let gap=Infinity,rimClearance=Infinity
   for(let j=0;j<=40;j++){
     r.pose(j/40);let left=-3,right=3
     for(let i=0;i<p.count;i+=3){
@@ -160,12 +161,14 @@ test('actual triangulated driver pane and exterior windscreen clear both blades 
           const d=surf.z(x,y)-z
           if(Number.isFinite(d)){n[j]++;min[j]=Math.min(min[j],d)}
         }
+        rimClearance=Math.min(rimClearance,dmiRimY(rim,x)-y)
         if(i<p.count/2)left=Math.max(left,x);else right=Math.min(right,x)
       }
     }
     gap=Math.min(gap,right-left)
   }
-  t.diagnostic(JSON.stringify({surfaceSamples:n,minimumZClearanceMm:min.map(v=>1000*v),pairClearanceMm:gap*1000}))
+  t.diagnostic(JSON.stringify({surfaceSamples:n,minimumZClearanceMm:min.map(v=>1000*v),pairClearanceMm:gap*1000,upperRimClearanceMm:rimClearance*1000}))
   for(let i=0;i<2;i++){assert.ok(n[i]>50000,n[i]);assert.ok(min[i]>.00008,min[i])}
   assert.ok(gap>.12)
+  assert.ok(rimClearance>.09,rimClearance)
 })

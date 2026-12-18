@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {fleet} from '../src/vehicles/fleet.js'
-import {dmiGlassSection} from '../src/vehicles/sealdmi.js'
+import {windscreenDepth} from '../src/vehicles/front-shell.js'
+import {dmiGlassSection,dmiRimY,dmiWindshieldRim,dmiWindshieldTop} from '../src/vehicles/sealdmi.js'
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hook=registerHooks({resolve(name,context,next){
   const result=next(name==='three'?vendor:name,context)
@@ -12,15 +13,20 @@ const hook=registerHooks({resolve(name,context,next){
 const {PerspectiveCamera,Vector3,Matrix4}=await import('three')
 const {cnBody}=await import('../src/vehicles/cn-shell.js')
 const {showroomLens}=await import('../src/scenes/showroom/showroom-stage.js')
+const {sealWindshieldFrit}=await import('../src/vehicles/sealdmi-trim.js')
+const {windscreen}=await import('../src/scenes/highway/highway-glass.js')
+const {makeVision}=await import('../src/mirrors/visibility.js')
+const {driver}=await import('../src/mirrors/optics.js')
 hook.deregister()
 const car=fleet.find(c=>c.id==='sealdmi')
 const {position:P,surface:K,uv:UV}=cnBody(car,car.tireRadius,true).attributes
 
-test('the stamped header keeps the glass joins and the dark roof reveal at their original stations',()=>{
+test('the shortened sight opening meets its black border, the welded painted bow and the original roof reveal',()=>{
   const {l,h,w}=car
-  // From the location and section of each original material join,
-  // rather than estimating the whole glass length from a picture.
-  const marks=[[-.019,[2,15]],[-.013,[1,15]],[.014,[1,6]],[.018,[6,15]],[.03825,[15]],[.047,[15]]].flatMap(([u,kinds])=>{
+  // The cowl is unchanged and the new joins are cut on the original
+  // curved panel. The panoramic reveal and centre roof peak stay put.
+  const marks=[[-.221,[2,15]],[dmiWindshieldTop.clear,[2,15]],[dmiWindshieldTop.bond,[1,15]],
+    [-.019,[1]],[-.013,[1]],[.014,[1,6]],[.018,[6,15]],[.03825,[15]],[.047,[15]]].flatMap(([u,kinds])=>{
     const {crown,outer,width,bow}=dmiGlassSection(u)
     return [.4,.817,1].map(t=>{
       const a=1-t,b=1-a*a
@@ -31,11 +37,11 @@ test('the stamped header keeps the glass joins and the dark roof reveal at their
   for(let i=0;i<P.count;i++){
     const x=Math.abs(P.getX(i)),y=P.getY(i),z=P.getZ(i),kind=K.getX(i)
     height=Math.max(height,y)
-    if(y<1.39||Math.abs(z)>.29)continue
+    if(y<.95||y>car.h+1e-6||z<-1.4||z>.29)continue
     for(const m of marks)if(Math.abs(x-m.x)<1e-5&&Math.abs(z-m.z)<1e-5&&Math.abs(y-m.y)<.009){
       if(!m.kinds.includes(kind))continue
       if(m.rolled)assert.ok(y-m.y>.0072&&y-m.y<.009,'local roll rejoins the original dark edge')
-      else assert.ok(Math.abs(y-m.y)<1e-5,'an optical glass join cannot move')
+      else assert.ok(Math.abs(y-m.y)<1e-5,'the join must stay on the original curved skin')
       for(const adjacentY of m.seen.values())assert.ok(Math.abs(y-adjacentY)<1e-7,'unwelded seam')
       m.seen.set(kind,y)
       assert.deepEqual([UV.getX(i),UV.getY(i)],[0,0],'the paint mask must not run across the join')
@@ -56,7 +62,7 @@ test('the painted bow rises continuously, with only a shallow return below its d
   const crown=new Map()
   const zAt=u=>(u+dmiGlassSection(u).bow)*car.l
   for(let i=0;i<P.count;i++)if(Math.abs(P.getX(i))<1e-6&&P.getY(i)>1.4&&
-    P.getZ(i)>zAt(-.013)-1e-6&&P.getZ(i)<zAt(.047)+1e-6){
+    P.getZ(i)>zAt(dmiWindshieldTop.bond)-1e-6&&P.getZ(i)<zAt(.047)+1e-6){
     const z=P.getZ(i),y=P.getY(i)
     crown.set(z,Math.max(y,crown.get(z)??0))
   }
@@ -69,6 +75,54 @@ test('the painted bow rises continuously, with only a shallow return below its d
     // a repeated hump here would make the side view look like a spoiler.
     assert.ok(up-y<.0016,'the roll must return smoothly before the optical opening: '+JSON.stringify({z,y,up}))
     up=Math.max(up,y)
+  }
+})
+
+test('the opaque inner trim closes the curved opening without changing the laminated pane or another car',()=>{
+  const rim=dmiWindshieldRim(car)
+  const {h}=car,facets=[]
+  sealWindshieldFrit(car,(a,b,c,d)=>facets.push([a,b,c],[a,c,d]))
+  assert.ok(facets.length>150&&facets.length<1200,facets.length)
+  assert.ok(dmiRimY(rim,0)<.946*h&&dmiRimY(rim,.45)<dmiRimY(rim,0))
+  const covered=(x,y)=>facets.some(([a,b,c])=>{
+    const cross=(p,q)=>(q[0]-p[0])*(y-p[1])-(q[1]-p[1])*(x-p[0])
+    const t=[cross(a,b),cross(b,c),cross(c,a)]
+    return Math.abs(t[0]+t[1]+t[2])>1e-10&&(t.every(v=>v>=-1e-10)||t.every(v=>v<=1e-10))
+  })
+  for(const x of [-.51,-.38,-.2,0,.2,.38,.51]){
+    const top=dmiRimY(rim,x)
+    assert.ok(covered(x,top+.002),x+' missing opaque inner ceramic')
+    assert.ok(!covered(x,top-.002),x+' opaque material over the clear pane')
+  }
+  const pane=windscreen(car,{value:0})
+  const points=pane.geometry.attributes.position
+  assert.ok(Math.abs(points.getY(0)-.61*h)<1e-6)
+  assert.ok(Math.abs(points.getY(points.count-1)-.946*h)<1e-6)
+  pane.geometry.dispose()
+  pane.material.dispose()
+  for(const other of fleet)if(other!==car){
+    assert.equal(dmiWindshieldRim(other),null)
+    sealWindshieldFrit(other,()=>assert.fail('another car received DM-i trim'))
+  }
+})
+
+test('actual driver sight rays stop at the new ceramic border but still see the road and a front sign',()=>{
+  const rim=dmiWindshieldRim(car),pose={x:0,z:0,yaw:0}
+  for(const [height,seat] of [[-7,-10],[0,0],[10,10]]){
+    const cfg={height,seat,side:0,look:0,fov:104,convex:true,radius:120,camera:true,
+      mirror:[[0,0],[0,0],[0,0]],currentGaze:true,expand:-1,displayAspect:1536/900}
+    const eye=driver(car,cfg),vision=makeVision({},car,pose,cfg)
+    // The high/forward seat saw both above-edge rays before this change.
+    // Extend rays through the actual lamination, keeping the A-post and
+    // mirror clear. This exercises the opaque cabin ray tree, not a mask.
+    for(const x of [-.44,-.38])for(const offset of [-.018,.013]){
+      const y=dmiRimY(rim,x)+offset,z=windscreenDepth(car,x,y)
+      const f=(-3-eye.z)/(z-eye.z)
+      assert.equal(vision.direct(eye.x+f*(x-eye.x),-3,eye.y+f*(y-eye.y)),offset<0,
+        JSON.stringify({height,seat,x,offset}))
+    }
+    assert.equal(vision.direct(0,-15,0),true,'road marking')
+    assert.equal(vision.direct(0,-10,1.5),true,'front sign')
   }
 })
 

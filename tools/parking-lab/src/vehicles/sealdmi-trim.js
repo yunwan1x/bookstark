@@ -1,4 +1,5 @@
-import {windscreenDepth} from './front-shell.js'
+import {windscreenDepth,windscreenGrid,windscreenPoint} from './front-shell.js'
+import {dmiRimY,dmiWindshieldRim} from './sealdmi.js'
 // 2023 Seal DM-i. Upholstery, vent returns, switchgear and the high centre
 // bridge live in cabin space and share the sill, instrument and seat datums.
 const rubber=1,satin=2,cloth=3,grille=4,light=5,thread=6,stitch=7,wood=9,speaker=10,crystal=15,lacquer=16
@@ -9,7 +10,42 @@ const smooth=t=>t<0?0:t>1?1:t*t*(3-2*t)
 // The visible opening is smaller than the black frit on the outer glass.
 export const sealPanes=[[.044,.119],[.127,.204]]
 
+// Clip the existing inner lamination's top facets at the same curved
+// aperture as the exterior. These opaque ceramic facets are part of cabin
+// trim, so the rendered header and direct-vision ray tree close together.
+export function sealWindshieldFrit(car,quad){
+  const rim=dmiWindshieldRim(car)
+  if(!rim)return
+  const {nx,ny}=windscreenGrid
+  const first=Math.max(0,Math.floor(ny*((rim[0]-rim[1])/car.h-.61)/.336))
+  const section=j=>Array.from({length:nx+1},(_,i)=>{
+    const p=windscreenPoint(car,2*i/nx-1,j/ny)
+    const d=p[1]-dmiRimY(rim,p[0])
+    p[2]+=.0007 // the inner face, clear of the render-only pane
+    return {p,d}
+  })
+  const clip=tri=>{
+    const face=[]
+    for(let i=0;i<3;i++){
+      const {p,d}=tri[i],{p:q,d:e}=tri[(i+1)%3]
+      if(d>=0)face.push(p)
+      if((d>=0)!==(e>=0))face.push(p.map((v,k)=>v+(q[k]-v)*d/(d-e)))
+    }
+    if(face.length>=3)quad(face[0],face[1],face[2],face[3]??face[2],black,black)
+  }
+  let lower=section(first)
+  for(let j=first+1;j<=ny;j++){
+    const upper=section(j)
+    for(let i=0;i<nx;i++){
+      clip([lower[i],lower[i+1],upper[i]])
+      clip([lower[i+1],upper[i+1],upper[i]])
+    }
+    lower=upper
+  }
+}
+
 export function sealHeadlining({car,lining,roof,span,ft,crown,quad,sweep,bezel}){
+  sealWindshieldFrit(car,quad)
   const half=.554,start=sealPanes[0][0]*car.l,finish=sealPanes[1][1]*car.l
   for(const side of [-1,1])sweep(roof,lining,side*half,side*span,9)
   const join=z=>[z,.014,0x37393a,cloth]
