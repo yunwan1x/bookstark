@@ -1,14 +1,16 @@
+import {warningVoices} from '../../controls/obstacle-audio.js'
 import {underpassDistance} from './highway-route.js'
 
 // Synthesised cabin sound. The tyre and air bands have different speed
 // responses. Nearby vehicles add a directional, distance-limited pass-by.
 export function highwaySound(){
-  let ac,master,air,road,whine,level,pass,pan,returnLevel,phase=false,enabled=false
+  let ac,master,warnings,air,road,whine,level,pass,pan,returnLevel,phase=false,enabled=false
   function create(){
     ac=new AudioContext()
     master=ac.createGain()
     master.gain.value=0
     master.connect(ac.destination)
+    warnings=warningVoices(ac,master)
     const noise=ac.createBuffer(1,ac.sampleRate*4,ac.sampleRate)
     const raw=noise.getChannelData(0)
     for(let i=0;i<raw.length;i++)raw[i]=Math.random()*2-1
@@ -45,11 +47,13 @@ export function highwaySound(){
   }
   return {
     get enabled(){return enabled},
+    impact(normalMps,level){if(enabled)warnings?.impact(normalMps,level)},
+    stopWarnings(){warnings?.silence()},
     async toggle(){
       if(!ac)create()
       enabled=!enabled
       if(enabled)await ac.resume()
-      else master.gain.setTargetAtTime(0,ac.currentTime,.045)
+      else {warnings.silence();master.gain.setTargetAtTime(0,ac.currentTime,.045)}
     },
     update(sim,running,blink,activeSignals){
       if(!ac||!enabled)return
@@ -78,6 +82,6 @@ export function highwaySound(){
       if(phase!==blink&&activeSignals)click(blink)
       phase=blink
     },
-    dispose(){enabled=false;ac?.close()}
+    dispose(){enabled=false;warnings?.silence();ac?.close()}
   }
 }

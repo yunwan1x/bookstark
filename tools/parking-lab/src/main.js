@@ -36,6 +36,9 @@ import {createState,shiftGear,step,demoFrames,nearest,forecast} from './physics/
 import {makeRenderer,blind} from './rendering/render.js'
 import {svg} from './ui/icons.js'
 import {openMarks,updateMarks} from './ui/marks.js'
+import {cockpitSound} from './controls/cockpit-sound.js'
+import {parkingAlertSession} from './controls/obstacle-audio.js'
+import {parkingSonar} from './physics/parking-sonar.js'
 import {createOutdoorCard} from './training/coach-card.js'
 import {carMetrics} from './scenes/outdoor/outdoor-layout.js'
 
@@ -44,7 +47,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const cm=x=>Math.round(x*100)+' cm',speed=s=>(Math.abs(s.v)*3.6).toFixed(1)
 const degrees=a=>(Math.abs(a)*180/Math.PI).toFixed(1)+'°'
 const cfg={...defaultEye(),...pedalPresets({}),miniOnLook:matchMedia('(any-pointer: coarse)').matches,cut:.8,coach:false,modsOnly:false,view:0,look:0,headPitch:0,orbit:-.62,expand:-1,creep:true,returnMode:2,mirrorSize:0,assist:false,extraTracks:false,camera:false,xray:false}
-cfg.hud=true
+cfg.hud=true;cfg.warningVolume=65
 // A precise angle is a held command. A drag target is just the last motion
 // of the hand, which can finish after pointerup because the rack is limited.
 let highway
@@ -62,6 +65,15 @@ const assisted=()=>{if(cfg.exam&&!trial.submitted)trial.assisted=true}
 const isLocked=()=>!!highway||paused||!!quiz||trial.submitted
 const lessonHint=()=>warnings[index]?'仅手动练习 · '+warnings[index]:cfg.exam?'独立练习的起点有变化。请自行观察，停稳挂 P 后提交。':layout===standard?hintFor(index,layout,car):'本段从变化后的起点接管。请根据当前车位线、车头方向和镜面判断，标准示范的起打位置可能不适用。'
 const refresh=()=>{dirty=true}
+const carSound=cockpitSound({hint:notify,outside:()=>cfg.view!==0})
+const sonarDistance=parkingSonar()
+const parkAlerts=parkingAlertSession({radar:carSound.radar,impact:carSound.impact,silence:carSound.silenceWarnings})
+let soundFocused=true
+function alertLevel(){
+  return soundFocused&&!document.hidden&&!film&&!isLocked()&&!panel&&!menu?.active()&&
+    !measure?.active&&!document.body.classList.contains('showroom')&&carSound.ready?cfg.warningVolume/100:0
+}
+function parkingImpact(object,normalMps){parkAlerts.contact(object,normalMps,alertLevel)}
 let warnings=[]
 const state=()=>film?film.frames[film.i]:s
 // A lesson or replay can be many metres away from the live practice car.
@@ -128,6 +140,7 @@ function save(){
   try{localStorage.setItem('b2prefs',JSON.stringify(prefs))}catch{}
 }
 function halt(exitLook=true){
+  parkAlerts.quiet()
   cockpit?.clear()
   quick?.close()
   freeLook?.cancel(exitLook!==false)
@@ -164,6 +177,7 @@ function recordPedalEdge(){
   if(last.gas!==gas||last.braking!==braking)record(false,.000001)
 }
 function reset(rebuild=false,exam=false){
+  parkAlerts.reset()
   equipment?.close()
   kerbLook=false
   if(film)leaveFilm()
@@ -751,6 +765,7 @@ function play(demo){
   rate=1;view(!demo&&(film.prev===3||$('#lesson').childElementCount)?3:1)
 }
 function beginSegment(point){
+  parkAlerts.reset()
   fixedAngle=false
   film=null;quiz=null;cfg.exam=false
   trial=newAttempt('分段练习')
@@ -876,6 +891,8 @@ function sync(){
   $('#quickHud').parentElement.hidden=renderer.flat
   $('#quickHud').checked=cfg.hud
   $('#quickGuides').checked=cfg.assist
+  $('#warningVolume').value=String(cfg.warningVolume)
+  $('#warningLevel').value=cfg.warningVolume?cfg.warningVolume+'%':'静音'
   $('#quickXray').checked=!!cfg.xray
   $('#viewToggle').hidden=renderer.flat
   $('#viewToggle span').textContent=['视角','俯视','车外','盲区'][cfg.view]
@@ -1008,7 +1025,7 @@ function initEvents(){
     wiperAvailable:()=>supportsWipers(car,localCars.has(car.id)),
     headlampAvailable:()=>supportsHeadlamps(car,layout,localCars.has(car.id))||supportsSealHeadlamps(car,layout,localCars.has(car.id)),changed:()=>{record();refresh()}})
   const sealCap=fn=>fn(car,highway?{highway:true}:layout,localCars.has(car.id))
-  cockpit=bindSealCockpit({app:$('#app'),world:$('#world'),sight:()=>renderer.sight,
+  cockpit=bindSealCockpit({app:$('#app'),world:$('#world'),sight:()=>renderer.sight,sound:carSound,
     active:()=>!!s&&!renderer.flat&&!film&&!panel&&!measure?.active&&!menu?.active()&&!document.body.classList.contains('showroom')
       &&(highway?!highway.getControls().paused:!isLocked())&&supportsWipers(car,localCars.has(car.id)),
     inside:()=>cfg.view===0&&cfg.expand<0,outside:()=>cfg.view!==0,highway:()=>highway,
@@ -1017,6 +1034,21 @@ function initEvents(){
     mirrorStep:(i,[x,y])=>{if(highway)highway.adjustMirror?.(i,x,y);else{const m=cfg.mirror[i];m[0]=clamp(m[0]+x,-12,12);m[1]=clamp(m[1]+y,-12,12);save()}refresh()},
     changed:()=>{if(!highway&&!film&&s)record();refresh()},refresh,notify})
 
+  // No sounds or background contexts before an actual user gesture. Touch
+  // Safari can require the completed tap; a suspended context can be retried.
+  const unlockAlerts=e=>{if(e.isTrusted&&cfg.warningVolume>0&&!highway&&!document.hidden&&!carSound.ready)carSound.warm()}
+  for(const type of ['keydown','pointerdown','pointerup','click'])window.addEventListener(type,unlockAlerts,true)
+  const level=$('#warningVolume')
+  level.oninput=()=>{
+    cfg.warningVolume=clamp(Number(level.value)||0,0,100)
+    $('#warningLevel').value=cfg.warningVolume?cfg.warningVolume+'%':'静音'
+    if(!cfg.warningVolume)parkAlerts.quiet()
+    else if(!carSound.ready)carSound.warm()
+  }
+  level.onchange=save
+  window.addEventListener('focus',()=>{soundFocused=true})
+  window.addEventListener('pagehide',()=>{soundFocused=false;parkAlerts.quiet();if(highway)highway.pause(true)})
+  window.addEventListener('pageshow',()=>{soundFocused=true})
   $('#world').addEventListener('pointerdown',()=>highway?.cancelTurn())
   $('#highwayStart').hidden=renderer.flat
   $('#highwayStart').innerHTML=highwayTitle
@@ -1168,7 +1200,7 @@ function initEvents(){
     if(['r','n','f','p'].includes(k))changeGear(k==='f'?'D':k.toUpperCase(),e.timeStamp)
   }
   window.onkeyup=e=>{cockpit.keyUp(e);if(highway)return;const key=e.key.toLowerCase();if(keys[key])inputAction(keys[key],false,key,e.timeStamp)}
-  window.onblur=()=>{if(highway){driving.cancel();highway.pause(true)}else halt()}
+  window.onblur=()=>{soundFocused=false;parkAlerts.quiet();if(highway){driving.cancel();highway.pause(true)}else halt()}
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(highway)highway.pause(true);else halt()}})
   new ResizeObserver(refresh).observe($('#viewport'))
   window.addEventListener('resize',()=>{fitFov();syncFovSettings();refresh()})
@@ -1181,7 +1213,7 @@ const driveUntil=driveClock(dt=>{
     const elapsed=step(s,layout,car,{steering:+right- +left,target:lockTarget,
       held:driving.gripping()||left||right||fixedAngle,returnMode:cfg.returnMode,
       releaseTarget:lockTarget!=null&&!fixedAngle&&lockTarget!==0,
-      gas:pedals.gas,brake:pedals.braking,creep:cfg.creep,physicalContact:true},dt)??dt
+      gas:pedals.gas,brake:pedals.braking,creep:cfg.creep,physicalContact:true,onImpact:parkingImpact},dt)??dt
     if(lockTarget!=null&&s.targetReached){lockTarget=null;dragTarget=false}
     const moved=s.pose.x!==prev.x||s.pose.z!==prev.z
     const newContact=s.hit&&(!previousContact||previousContact.name!==s.contact?.name||previousContact.part!==s.contact?.part)
@@ -1215,6 +1247,9 @@ function tick(now){
   if(film?.play&&!paused)jump(film.t+dt*rate)
   const previous=history.at(-1)
   driveUntil(now)
+  const alert=alertLevel()
+  parkAlerts.update(s,alert,()=>sonarDistance(s,layout,car),
+    o=>!layout.obstacles.includes(o)||s.gap>.06||nearest(s.pose,layout,car,null,s.wheel,[o])>.06)
   // A held pedal (or a hand at full lock) is an input, not a displacement.
   // The physics step records any motion or actual steering change. Only
   // if it did not already record this frame, save the stationary flash

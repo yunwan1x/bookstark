@@ -141,6 +141,9 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   }
   const inside=document.getElementById('interior'),shrink=document.getElementById('shrink')
   let paused=false,clean=false,initial=true,lastSignal=0,blinkStart=0,turn=null
+  sim.onPlayerContact=e=>{
+    if(!paused&&!document.hidden)sound.impact(e.closingMps,(cfg.warningVolume??65)/100)
+  }
   function signalPhase(){
     const selected=selectedSignals(state),now=sim.time*1000
     if(selected!==lastSignal){lastSignal=selected;blinkStart=now}
@@ -177,7 +180,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   }
   function pause(value=!paused){
     paused=value
-    if(paused)cancelHorn?.()
+    if(paused){cancelHorn?.();sound.stopWarnings()}
     signal('Pause',paused?'继续巡航 (空格)':'暂停 (空格)',paused?'play':'pause')
     pausedTag.hidden=!paused
     if(paused&&clean)hide()
@@ -346,7 +349,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   }),cancelTurn(){turn=null},dispose(){
     cancelHorn?.()
     if(wipePanel)app.removeEventListener('pointerdown',outsideWipers,true)
-    clearTimeout(hintTimer);sound.dispose()
+    sim.onPlayerContact=null;clearTimeout(hintTimer);sound.dispose()
     root.remove();app.classList.remove('highwayMode')
   }}
 }

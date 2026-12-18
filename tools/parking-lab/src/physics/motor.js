@@ -38,14 +38,14 @@ function returningWheel(s,ds,span) {
 // Use the same height-aware pairs for stationary clearance and for motion.
 // The nominal body contains both rear wheels and the straight front wheels.
 // A body gap greater than the combined overhangs rules out the extra pairs.
-function pairs(pose,layout,car,wheel,visit,limit,turning=false) {
+function pairs(pose,layout,car,wheel,visit,limit,turning=false,obstacles=layout.obstacles) {
   const body = {x:pose.x,z:pose.z,yaw:pose.yaw,w:car.w,l:car.l}
   const own = layout.includeMirrors && car.wb && mirrors(pose,car)
   const tires = car.wb && (wheel || turning) && frontTires(pose,car,wheel)
   const overhang = Math.max(own ? mirrorWidth : 0,
     tires ? Math.hypot(tires[0].w,tires[0].l)/2 : 0)
   let full
-  for (const obstacle of layout.obstacles) {
+  for (const obstacle of obstacles) {
     const d = clearance(body,obstacle)
     const parked = layout.includeMirrors && (obstacle.wb || layout.parked?.includes(obstacle))
     if (d>limit()+overhang+(parked?mirrorWidth:0)) continue
@@ -84,13 +84,13 @@ function pairs(pose,layout,car,wheel,visit,limit,turning=false) {
   }
 }
 
-export function nearest(pose,layout,car,report=null,wheel=0) {
+export function nearest(pose,layout,car,report=null,wheel=0,obstacles=layout.obstacles) {
   let gap = Infinity
   pairs(pose,layout,car,wheel,(a,b,obstacle,d)=>{
     if (d>=gap) return
     gap=d
     if (report) Object.assign(report,{a,b,obstacle})
-  },()=>gap)
+  },()=>gap,false,obstacles)
   return gap
 }
 
@@ -245,11 +245,17 @@ function fixedState(s,v,car) {
   s.v=still?0:v.sign*Math.hypot(v.vx,v.vz)
   // Do not set hold, select Park, or release driver inputs here.
 }
-function bounce(v,hit,car){
-  return impulse(v,contactFrame(hit.a,hit.b,hit.pose),hit.pose,car)
+// Report the actual pre-impulse closing speed at the witness, including
+// angular velocity. An observational callback never selects the response.
+function reportImpact(notify,v,hit,frame){
+  if(!notify)return
+  const {n}=frame
+  const arm=(frame.x-hit.pose.x)*n.z-(frame.z-hit.pose.z)*n.x
+  const closing=-(v.vx*n.x+v.vz*n.z+v.omega*arm)
+  if(closing>1e-7)notify(hit.obstacle,closing)
 }
 
-function move(s,layout,car,ds,nextWheel,prev,span,physical=false) {
+function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact) {
   const wheel=(s.wheel+nextWheel)/2
   const turn=nextWheel===s.wheel ? null :
     rollingTurn(car,s.wheel,nextWheel,Math.abs(prev),Math.abs(s.v),Math.abs(ds))
@@ -274,7 +280,9 @@ function move(s,layout,car,ds,nextWheel,prev,span,physical=false) {
       const speed=prev+(s.v-prev)*elapsed/span
       s.returnMotion=null
       touch(s,hit)
-      fixedState(s,bounce(incoming(hit.pose,car,curvature(car,wheel),speed),hit,car),car)
+      const v=incoming(hit.pose,car,curvature(car,wheel),speed),frame=contactFrame(hit.a,hit.b,hit.pose)
+      fixedState(s,impulse(v,frame,hit.pose,car),car)
+      reportImpact(onImpact,v,hit,frame)
     }else stop(s,hit)
     return elapsed
   }
@@ -347,7 +355,7 @@ function rigidHit(p,layout,car,wheel,v,dt){
 // One <= 1/120 s segment on/just leaving the contact manifold. Only a
 // centimetre-scale separation AND settled tyre motion switch the car back
 // to its usual no-slip model; held gas is not accumulated behind a wall.
-function contactStep(s,layout,car,wheelTarget,free,target,rate,dt){
+function contactStep(s,layout,car,wheelTarget,free,target,rate,dt,onImpact){
   const v0=s.rigid,turn=free?returningWheel(s,s.v*dt,dt):
     s.wheel+Math.max(-TURN_RATE*dt,Math.min(TURN_RATE*dt,wheelTarget-s.wheel))
   const tyreTime=steer(s,layout,car,turn,true)
@@ -371,6 +379,7 @@ function contactStep(s,layout,car,wheelTarget,free,target,rate,dt){
     first??=dt-remaining+used
     touch(s,hit)
     const frame=contactFrame(hit.a,hit.b,hit.pose),after=impulse(v,frame,hit.pose,car)
+    reportImpact(onImpact,v,hit,frame)
     remaining-=used
     if(remaining>0&&!resting(after,car)){
       // A micron-scale contact skin handles the O(dt²) curvature of a
@@ -460,7 +469,7 @@ export function step(s, layout, car, input, dt) {
       activeFrameTime=i*h+h-remaining;
       if(physical&&s.rigid){
         if(s.roll===previousRoll)s.roll=copyRoll(s);
-        const time=contactStep(s,layout,car,wheelTarget,free,target,rate,remaining);
+        const time=contactStep(s,layout,car,wheelTarget,free,target,rate,remaining,input.onImpact);
         if(time!==undefined)first??=activeFrameTime+time;
         if(brake && !s.v && s.rigid?.still)s.hold=true;
         break;
@@ -486,7 +495,7 @@ export function step(s, layout, car, input, dt) {
       }
       // Recorded frames share the old array. Copy only on this frame's first move.
       if (ds!==0 && s.roll===previousRoll) s.roll=copyRoll(s);
-      const contactTime=ds!==0 ? move(s,layout,car,ds,nextWheel,prev,span,physical)
+      const contactTime=ds!==0 ? move(s,layout,car,ds,nextWheel,prev,span,physical,input.onImpact)
         : steer(s,layout,car,nextWheel,physical);
       if(contactTime!==undefined){
         if(!physical)return activeFrameTime+contactTime;

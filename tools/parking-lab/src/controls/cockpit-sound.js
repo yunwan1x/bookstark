@@ -1,15 +1,23 @@
+import {warningVoices} from './obstacle-audio.js'
+
 // Synthesized training horn, not a recording of BYD's factory horns.
 // Each pointer/key has independent ownership; a late AudioContext.resume()
 // must never produce a sound after the last owner releases its control.
 export function cockpitSound({create=()=>new AudioContext(),hint=()=>{},outside=()=>false}={}){
-  let context,voice,epoch=0,lastBits=0,enabled=false
+  let context,voice,warnings,epoch=0,lastBits=0,enabled=false
   const held=new Set()
   function audio(){return context??=create()}
-  function enable(){
+  function warm(){
     try{
-      const ac=audio();enabled=true
+      const ac=audio()
       return Promise.resolve(ac.state==='running'?true:ac.resume()).then(()=>ac.state==='running',()=>false)
     }catch{return Promise.resolve(false)}
+  }
+  function enable(){enabled=true;return warm()}
+  function cue(type,speedOrLevel,level){
+    if(context?.state!=='running')return
+    warnings??=warningVoices(context,context.destination)
+    warnings[type](speedOrLevel,level)
   }
   function start(){
     if(voice||!held.size||context?.state!=='running')return
@@ -56,5 +64,7 @@ export function cockpitSound({create=()=>new AudioContext(),hint=()=>{},outside=
     osc.connect(g);g.connect(context.destination);osc.onended=()=>{osc.disconnect();g.disconnect()}
     osc.start(t);osc.stop(t+.036)
   }
-  return {enable,press,release,clear,indicator,get sounding(){return !!voice},get ready(){return context?.state==='running'}}
+  return {enable,press,release,clear,indicator,warm,
+    radar:level=>cue('radar',level),impact:(speed,level)=>cue('impact',speed,level),
+    silenceWarnings:tag=>warnings?.silence(tag),get sounding(){return !!voice},get ready(){return context?.state==='running'}}
 }

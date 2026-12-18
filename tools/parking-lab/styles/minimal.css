@@ -158,6 +158,9 @@
  #app #moreMenu #tools button{min-height:38px}
 }
 #app{isolation:isolate}
+#warningSoundSetting{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px 9px;font-size:13px}
+#warningSoundSetting output{color:var(--mint)}
+#warningSoundSetting input{width:45%;accent-color:var(--mint)}
 #drivingAids{display:flex;grid-column:1/-1;margin-top:4px;border-block:1px solid #fff2}
 #drivingAids label{flex:auto;justify-content:space-between;gap:9px;border-radius:12px;padding:12px;margin:0;font-size:14px;cursor:pointer}
 #drivingAids input{appearance:none;position:relative;border-radius:22px;width:36px;height:22px;background:#4b585e;margin:0}

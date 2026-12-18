@@ -203,6 +203,9 @@ export function highwayContacts(sim,heading){
       sim.contactCount++
       sim.lastContact={kind:B?'vehicle':'guardrail',ids:B?[A.obj.id,B.obj.id]:[A.obj.id],side:rail?.side,
         time,closingMps:-out.vn,normalImpulseNs:out.j,tangentImpulseNs:out.jt}
+      // NPC contacts can overwrite lastContact again inside this tick.
+      // Deliver the ego edge directly at the same separation-gated manifold.
+      if(A.obj===sim.ego||B?.obj===sim.ego)sim.onPlayerContact?.(sim.lastContact)
     }
     near.set(key,{A,B,rail,time})
   }
