@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {dmiGlass} from '../src/vehicles/sealdmi.js'
+import {dmiGlass,dmiGlassSection} from '../src/vehicles/sealdmi.js'
 import {fleet} from '../src/vehicles/fleet.js'
 const car=fleet.find(c=>c.id==='sealdmi')
 const midpoint=(a,b)=>a.map((n,i)=>(n+b[i])/2)
@@ -47,9 +47,9 @@ test('the exterior quarter-light seam has the photo-supported foot, a fixed head
     const [headX,headY]=front(line[0]),[footX,footY]=front(line.at(-1))
     assert.ok(between(headX,627,633)&&between(headY,58,63),'keep upper pin; red/grey photos disagree here')
     assert.ok(between(footX,666,672),'real lower pin across all three side views; never follow the reflection')
-    // Its height still follows the unchanged low edge of this model;
-    // raising only the pillar to the photo would leave a floating end.
-    assert.ok(between(footY,111,116))
+    // The glass, bead and return share one foot at the raised belt: a
+    // raised post alone would float above the original glass edge.
+    assert.ok(between(footY,102,106))
     assert.ok(line.every((p,i)=>!i||p[2]>line[i-1][2]),'no folded or inverted post')
     assert.equal(joins.length,5,'include the little painted belt below the window')
     assert.ok(Math.hypot(...line.at(-1).map((v,k)=>v-joins[0][0][k]))<.005)
@@ -100,5 +100,38 @@ test('a slim exterior joint leaves real glass on both sides and does not thin th
         }
       }
     }
+  }
+})
+
+test('the window-to-paint edge matches eleven side-photo stations and never climbs through the upper bead',()=>{
+  // Median of 2023-trim side photographs 7945649, 7915437 and 7915433
+  // in pixels above the axle at a standardized 500-pixel wheelbase.
+  // The old trim edge missed each photo by about seven to ten pixels.
+  const refs=[[.40,113.78],[.45,115.11],[.50,116.14],[.60,119.19],
+    [.65,120.10],[.70,121.11],[.75,122.17],[.80,123.23],
+    [.85,124.39],[.95,129.50],[1,132.38]]
+  const y=refs.map(()=>-Infinity)
+  dmiGlass({...car,s:-1,separateFrontWipers:true,deckY:()=>.95,
+    shoulder:z=>[.854,car.h*(.631+.157*z/car.l)],strip:()=>{},
+    quad:(kind,a,b,c,d)=>{
+      if(kind!==15||a[0]>-.69||Math.abs(a[2]-d[2])>1e-9||
+        Math.abs(b[2]-c[2])>1e-9||Math.abs((d[1]-a[1])-.007)>.00001)return
+      // Use the lowest exposed edge of the black bead below the chrome,
+      // not the biggest bright reflection on the painted door.
+      const [x0,y0]=photoPoint(a),[x1,y1]=photoPoint(b)
+      for(const [i,[t]] of refs.entries()){
+        const f=(200+500*t-x0)/(x1-x0)
+        if(f>=0&&f<=1)y[i]=Math.max(y[i],y0+f*(y1-y0))
+      }
+    }})
+  const err=y.map((edge,i)=>Math.abs(235-edge-refs[i][1]))
+  assert.ok(Math.max(...err)<2.3,'side projection errors: '+JSON.stringify(err))
+  assert.ok(err.reduce((a,b)=>a+b,0)/err.length<1.15)
+  let prev=-Infinity
+  for(let i=-195;i<=335;i++){
+    const {low,high}=dmiGlassSection(i/1000)
+    assert.ok(low>=prev-1e-6,'belt turns downward: '+i)
+    assert.ok(high>low,'inside-out side glass: '+i)
+    prev=low
   }
 })

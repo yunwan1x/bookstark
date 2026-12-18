@@ -52,7 +52,7 @@ function crownAt(u,y){
   return t<0?.611+b*(.061-.016*b):t<=1?.656+t*(.424-t*(.014+.084*t)):y
 }
 function edge(u){
-  const [y,low,windowTop,width]=sample(u)
+  const [y,stockLow,windowTop,width]=sample(u)
   const front=.025*smooth(u,-.212,-.121)*(1-smooth(u,-.052,.071))
   const rear=.026*smooth(u,.085,.254)*(1-smooth(u,.313,.426))
   const fitted=u+front-rear
@@ -64,6 +64,15 @@ function edge(u){
   const rail=smooth(u,-.080,.022)*(1-smooth(u,.184,.298))
   const high=windowTop+lift*(1-smooth(u,.286,.333))-.008*rail
   const outer=crown-.009-.023*smooth(u,-.215,.006)+.014*smooth(u,.249,.40)+.005*rail
+  // Three matched side photographs put the lower black-to-paint edge
+  // above the old opening. Form the local belt from the door sheet to
+  // the bead, not by lifting the whole car or drawing over the glass.
+  const loRise=smooth(u,-.200,-.105)*(.0268+.0043*smooth(u,-.065,.082)+.0087*smooth(u,.192,.277))
+  // Blend into the existing fixed quarter-light point without turning
+  // the belt down or letting a raised sill cross the upper bead.
+  const room=Math.max(0,.758-stockLow)*.88
+  const blend=Math.max(0,.004-Math.abs(loRise-room))
+  const low=stockLow+(u>=-.204&&u<.336?Math.max(0,Math.min(loRise,room)-blend*blend/.016):0)
   const bow=-.024+.033*smooth(u,-.217,.09)+.006*smooth(u,.205,.347)
   return {crown,low,high,width,outer,bow}
 }
