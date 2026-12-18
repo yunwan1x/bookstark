@@ -105,7 +105,7 @@ module.exports = async function testPersonalLists(browser, origin, password) {
   await page.setViewportSize({width:390,height:844});
   await page.goto(origin+'/home',{waitUntil:'domcontentloaded'});
   await page.locator('#homeGrid .home-card').first().waitFor();
-  await page.locator('#homeCreateFab').click();await page.locator('#homeCreate').waitFor();
+  await page.locator('.home-create-inline').click();await page.locator('#homeCreate').waitFor();
   await page.keyboard.press('Escape'); await page.locator('#homeCreate').waitFor({state:'hidden'});
   await page.locator('#homeCalendarToggle').click();await page.locator('#homeCalendarDrawer').waitFor();
   await page.locator('#homeCalendarDrawer #homePrevMonth').click();

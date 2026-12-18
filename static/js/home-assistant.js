@@ -164,7 +164,7 @@
     launcher.addEventListener('pointermove', function (e) {
         if (!pointer || e.pointerId !== pointer.id) return;
         if (Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>8) dragged = true;
-        if (dragged) { position = {side:e.clientX<innerWidth/2?'left':'right',y:(e.clientY-26)/innerHeight}; place(); }
+        if (dragged) { position = {side:e.clientX<innerWidth/2?'left':'right',y:(e.clientY-launcher.offsetHeight/2)/innerHeight}; place(); }
     });
     function endDrag() { if (pointer && dragged) { try { localStorage.setItem('bookstark-assistant-position',JSON.stringify(position)); } catch (_) {} } pointer = null; }
     launcher.addEventListener('pointerup', endDrag); launcher.addEventListener('pointercancel', endDrag);

@@ -29,7 +29,7 @@ assert(origin && process.env.BOOKSTARK_TEST_PASSWORD, 'Pass the isolated browser
     console.log('Cold browser paint:', await page.evaluate(() => performance.getEntriesByName('first-contentful-paint').map(e => Math.round(e.startTime))), 'ms');
     console.log('Slowest cold resources:', await page.evaluate(() => performance.getEntriesByType('resource').sort((a,b) => b.duration-a.duration).slice(0,8).map(e => ({path:new URL(e.name).pathname, start:Math.round(e.startTime), ms:Math.round(e.duration), wait:Math.round(e.responseStart-e.requestStart), download:Math.round(e.responseEnd-e.responseStart), bytes:e.transferSize}))));
     assert.equal(await page.locator('.home-bottom-nav').count(),0);
-    await page.locator('#homeCreateFab').click();
+    await page.locator('.home-create-inline').click();
     await page.locator('#homeCreate').waitFor({state:'visible'});
     await page.locator('#homeCreate [data-home-close]').click();
     await page.waitForFunction(() => !!window.BookStarkPWA);

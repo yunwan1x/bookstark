@@ -41,8 +41,14 @@ const assert=require('node:assert/strict');
   await page.reload();assert.equal(await page.locator('#email').inputValue(),'retry@example.com');assert.equal(await page.locator('#background-mode').inputValue(),'image');
   // The moved reset still removes saved images only after the shared Save action.
   await page.locator('#background-reset').click();assert.equal((await background()).image_hash,stored.image_hash);await save();stored=await background();assert.equal(stored.image_hash,'');assert.equal(stored.mode,'dynamic');
+  await page.locator('#default-home').selectOption('shares');
+  await save();
+  await page.goto(origin+'/');
+  assert.equal(new URL(page.url()).pathname, '/shares');
   for(const lang of ['zh','en'])for(const width of [320,390,1440]){
    await context.addCookies([{name:'lang',value:lang,url:origin}]);await page.setViewportSize({width,height:1000});await page.goto(origin+'/profile');
+   assert.equal(await page.locator('#default-home').inputValue(), 'shares');
+   assert.equal(await page.locator('#default-home option:checked').textContent(), lang==='zh'?'广场':'Community');
    const saveButton=page.locator('#profile-save'),reset=page.locator('#background-reset');
    assert.equal(await saveButton.textContent(),lang==='zh'?'保存':'Save');assert.equal(await reset.textContent(),lang==='zh'?'恢复默认':'Restore default');
    assert.equal(await page.locator('#profile-theme option[value="hud-light"]').textContent(),lang==='zh'?'冰川蓝':'Glacier Blue');

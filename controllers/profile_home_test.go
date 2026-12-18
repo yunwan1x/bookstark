@@ -25,6 +25,7 @@ func TestDefaultHomeRedirectsByProfileSetting(t *testing.T) {
 		"articles":  "/notes?tab=articles",
 		"books":     "/books",
 		"bookmarks": "/bookmarks",
+		"shares":    "/shares",
 		"search":    "/search",
 	} {
 		w = adminAssetRequest(router, token, http.MethodPut, "/api/profile", map[string]any{

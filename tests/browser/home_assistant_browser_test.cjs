@@ -61,7 +61,7 @@ async function serviceWorkerChecks() {
         if(url.pathname==='/api/ai/assistant/reset'){session={id:'session-2',messages:[],drafts:[],busy:false};return route.fulfill({json:{code:0,session}});}
         // Load the shared renderer utilities; network behavior is mocked below.
         if(url.pathname==='/static/js/utils.js')return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('static/js/utils.js','utf8').split('// Read the live cookie')[0]});
-        if(url.pathname.startsWith('/static/'))return route.fulfill({path:'.'+url.pathname});
+        if(url.pathname.startsWith('/static/'))return fs.existsSync('.'+url.pathname) ? route.fulfill({path:'.'+url.pathname}) : route.fulfill({status:404});
         const translations=Object.fromEntries([...fs.readFileSync('i18n/'+lang+'.go','utf8').matchAll(/"([\w.]+)":\s*"([^"]*)"/g)].map(m=>[m[1],m[2]]));
         // Render an authenticated online homepage. Keeping the offline-only body
         // attributes would activate the PWA account lock and remove the launcher.
@@ -75,6 +75,14 @@ async function serviceWorkerChecks() {
         return route.fulfill({contentType:'text/html',body:html});
       });
       await page.goto('http://assistant.test/home');
+      assert.equal(await page.locator('#homeCreateFab').count(), 0);
+      const button = page.locator('#homeAssistantOpen');
+      assert.equal(await button.locator('.fa-robot').isVisible(), width <= 640);
+      assert.equal(await button.locator('.fa-wand-magic-sparkles').isVisible(), width > 640);
+      if (width <= 640) {
+        assert.deepEqual(await button.boundingBox(), {x:width-62, y:900-66, width:48, height:48});
+        assert.equal(await page.locator('.home-create-inline .fa-plus').isVisible(), false);
+      }
       await page.locator('#homeAssistantOpen').click();
       await page.waitForFunction(()=>!document.querySelector('#homeAssistantSend').disabled);
       assert.equal(await page.locator('#homeAssistantRefresh').isVisible(),false);

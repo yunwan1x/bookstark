@@ -21,6 +21,7 @@ func TestProfileDefaultHomeSettingUI(t *testing.T) {
 		`<option value="articles"`,
 		`<option value="books"`,
 		`<option value="bookmarks"`,
+		`<option value="shares"`,
 		`<option value="search"`,
 		`default_home:document.getElementById('default-home').value`,
 	} {
