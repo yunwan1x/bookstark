@@ -29,21 +29,21 @@ test('车头、车尾的近障测距不把侧墙、反方向、装饰或非泊�
 test('雷达四档、离开范围、静音、无追赶补响；已碰实物按独立距离解锁后才重响',()=>{
   assert.deepEqual([2,1.15,.75,.31,.22].map(radarPeriod),[Infinity,850,490,280,150])
   let t=0,d=1.5,away=false
-  const beeps=[],hits=[],a=parkingAlertSession({now:()=>t,radar:()=>beeps.push(t),impact:(v,l)=>hits.push([v,l]),silence(){}})
+  const bands=[],hits=[],a=parkingAlertSession({now:()=>t,radar:(period)=>bands.push([t,period]),impact:(v,l)=>hits.push([v,l]),silence(){}})
   const s={gear:'R',v:0},wall={},other={}
   function tick(v=1){a.update(s,v,()=>d,()=>away)}
-  tick();t=840;tick();t=851;tick();assert.deepEqual(beeps,[0,851])
-  t=1100;d=.2;tick();assert.equal(beeps.at(-1),1100)
-  t=3000;tick();assert.equal(beeps.length,4,'one pulse after low frame rate, not a burst')
+  tick();t=840;tick();t=851;tick();assert.deepEqual(bands,[[0,850],[840,850]])
+  t=1100;d=.2;tick();assert.deepEqual(bands.at(-1),[1100,150])
+  t=3000;tick();assert.equal(bands.length,4,'one fresh observation after low frame rate; no backlog')
   a.contact(wall,.8,.6)
   for(t=3200;t<7500;t+=70){a.contact(wall,.013,.6);tick()}
-  assert.deepEqual(hits,[[.8,.6]]);assert.equal(beeps.length,4)
+  assert.deepEqual(hits,[[.8,.6]]);assert.equal(bands.length,4)
   a.contact(other,1.7,.6);tick()
   assert.deepEqual(hits.at(-1),[1.7,.6])
   away=true;t+=400;tick(0);a.contact(wall,1.2,0);tick(0)
   assert.equal(hits.length,2,'do not replay an impact from mute')
   t+=400;a.contact(wall,1.02,.35);assert.deepEqual(hits.at(-1),[1.02,.35])
-  s.gear='N';tick();assert.equal(beeps.length,4)
+  s.gear='N';tick();assert.equal(bands.length,4)
 })
 test('真实车库求解器给出同一墙面的法向撞击速度；持续顶墙不连响、脱开后可再响，动力学不受回调影响',()=>{
   let t=0;const hits=[],a=parkingAlertSession({now:()=>t,radar(){},impact:(v,l)=>hits.push(v),silence(){}})
@@ -83,19 +83,34 @@ test('高速只提供首个主车受力事件；同一步 NPC 互撞不会发给
   assert.ok(sim.contactCount>=2);assert.equal(evt.length,1);assert.ok(evt[0].ids.includes(e.id))
   assert.ok(evt[0].closingMps>10);assert.ok(e.v>10)
 })
-test('雷达单音与撞击脉冲不同；撞击立即让开雷达且强度随法向速度增长，暂停释放音源',()=>{
-  const envelopes=[],osc=[],nodes=[]
+test('音频时钟在无帧期间重复实际 875Hz 音样、不积压；静音、换档、到期与撞击即时撤销',()=>{
+  const env=[],osc=[],bufs=[],sources=[],rate=24000
   const param=()=>({setValueAtTime(){},exponentialRampToValueAtTime(v){this.peak??=v}})
-  const make=()=>{const n={connect(){},disconnect(){this.detached=true},start(){},stop(){}};nodes.push(n);return n}
-  const ac={state:'running',currentTime:4,sampleRate:24000,createGain:()=>{const g={...make(),gain:param()};envelopes.push(g);return g},
+  const make=()=>({connect(){},disconnect(){this.detached=true},start(t){this.startTime=t},stop(t){this.stopTime=t}})
+  const ac={state:'running',currentTime:4,sampleRate:rate,createGain:()=>{const g={...make(),gain:param()};env.push(g);return g},
     createOscillator:()=>{const o={...make(),frequency:param()};osc.push(o);return o},
-    createBuffer:(n,size)=>({getChannelData:()=>new Float32Array(size)}),createBufferSource:make,createBiquadFilter:()=>({...make(),frequency:{},Q:{}})}
+    createBuffer:(n,len)=>{const w=new Float32Array(len);const b={getChannelData:()=>w};bufs.push(b);return b},
+    createBufferSource:()=>{const n=make();sources.push(n);return n},createBiquadFilter:()=>({...make(),frequency:{},Q:{}})}
   const v=warningVoices(ac,{})
-  v.radar(.65);assert.equal(osc[0].frequency.value,875)
-  v.impact(.45,.65);assert.ok(envelopes[0].detached);const light=envelopes.at(-1).gain.peak
-  v.impact(12,.65);assert.ok(envelopes.at(-1).gain.peak>light*2)
-  const n=osc.length;v.impact(1,0);v.radar(0);assert.equal(osc.length,n)
-  v.silence();assert.ok(envelopes.every(o=>o.detached))
+  v.radar(850,.65)
+  const far=sources[0],wave=far.buffer.getChannelData(0)
+  assert.ok(far.loop);assert.equal(wave.length,20400);assert.equal(far.stopTime,10)
+  let crossings=0
+  for(let i=1;i<rate*.024;i++)if(wave[i-1]<=0&&wave[i]>0)crossings++
+  assert.ok(crossings===21||crossings===22);assert.ok(wave.slice(rate*.075).every(n=>n===0))
+  ac.currentTime=7.93;v.radar(850,.65)
+  assert.equal(sources.length,1,'4 s without JS must not start a late second oscillator')
+  assert.equal(far.stopTime,13.93,'fresh real observation renews bounded audio-time lease')
+  ac.currentTime=7.95;v.radar(150,.35)
+  assert.ok(far.detached);assert.equal(sources[1].buffer.getChannelData(0).length,3600)
+  assert.equal(sources[1].startTime,7.95,'no catch-up queue')
+  v.silence('radar');assert.ok(sources[1].detached)
+  v.radar(280,.65);ac.currentTime+=7;v.radar(280,.65)
+  assert.ok(sources[2].detached&&sources[3].startTime===ac.currentTime,'only one current-band restart after timeout')
+  v.impact(.45,.65);assert.ok(sources[3].detached);const light=env.at(-1).gain.peak
+  v.impact(12,.65);assert.ok(env.at(-1).gain.peak>light*2)
+  const n=osc.length;v.impact(1,0);v.radar(150,0);assert.equal(osc.length,n)
+  v.silence();assert.ok(env.every(o=>o.detached))
 })
 test('独立音量保存静音值，历史未设置的配置仍使用运行时默认值',()=>{
   assert.equal(restoreDriver(driverPreferences(dm,{warningVolume:0},{})).settings.warningVolume,0)

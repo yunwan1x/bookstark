@@ -73,6 +73,10 @@ function alertLevel(){
   return soundFocused&&!document.hidden&&!film&&!isLocked()&&!panel&&!menu?.active()&&
     !measure?.active&&!document.body.classList.contains('showroom')&&carSound.ready?cfg.warningVolume/100:0
 }
+function updateParkingAudio(){
+  parkAlerts.update(s,alertLevel(),()=>sonarDistance(s,layout,car),
+    o=>!layout.obstacles.includes(o)||s.gap>.06||nearest(s.pose,layout,car,null,s.wheel,[o])>.06)
+}
 function parkingImpact(object,normalMps){parkAlerts.contact(object,normalMps,alertLevel)}
 let warnings=[]
 const state=()=>film?film.frames[film.i]:s
@@ -257,7 +261,7 @@ function close(){
 function show(title,type){
   quick?.close();freeLook?.cancel()
   if(panel===type){close();return false}
-  close();panel=type
+  close();panel=type;parkAlerts.quiet()
   if(type!=='precision'){halt();paused=true}
   document.body.classList.add('panel')
   document.body.classList.toggle('precision',type==='precision')
@@ -710,6 +714,7 @@ function changeGear(g,time){
   driveUntil(time)
   const reason=shiftGear(s,g,actions.has('gas'),brakes.size>0)
   if(reason)return notify(reason)
+  updateParkingAudio() // stop or change the leased tone on this input edge
   if(g==='R')cockpit?.closeMedia() // restoring the physical reversing display has priority
   clock+=.03;record();refresh()
 }
@@ -1222,6 +1227,7 @@ const driveUntil=driveClock(dt=>{
       clock+=dt;record()
     }
     brakeTap=false
+    updateParkingAudio()
     refresh()
   }
 })
@@ -1247,9 +1253,7 @@ function tick(now){
   if(film?.play&&!paused)jump(film.t+dt*rate)
   const previous=history.at(-1)
   driveUntil(now)
-  const alert=alertLevel()
-  parkAlerts.update(s,alert,()=>sonarDistance(s,layout,car),
-    o=>!layout.obstacles.includes(o)||s.gap>.06||nearest(s.pose,layout,car,null,s.wheel,[o])>.06)
+  updateParkingAudio()
   // A held pedal (or a hand at full lock) is an input, not a displacement.
   // The physics step records any motion or actual steering change. Only
   // if it did not already record this frame, save the stationary flash

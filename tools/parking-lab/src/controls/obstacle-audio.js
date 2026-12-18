@@ -3,7 +3,24 @@
 // adjusted when a learner changes or mutes these two training cues.
 export function warningVoices(ac,destination){
   const active=new Set()
-  let noise
+  const tones=new Map()
+  let noise,loop
+  function stopRadar(){
+    const v=loop
+    if(!v)return
+    loop=null;v.src.onended=null;v.gain.disconnect();v.src.stop();v.src.disconnect()
+  }
+  function tone(ms){
+    if(tones.has(ms))return tones.get(ms)
+    // One short chirp plus exactly one distance band's remainder of silence.
+    // The browser's audio renderer repeats it even if WebGL blocks JS frames.
+    const rate=ac.sampleRate,b=ac.createBuffer(1,Math.round(ms*rate/1000),rate),w=b.getChannelData(0)
+    for(let i=0;i<.075*rate;i++){
+      const u=i/rate,envelope=Math.min(1,u/.006)*Math.exp(-Math.max(0,u-.006)*118)
+      w[i]=.1*envelope*Math.sin(2*Math.PI*875*u)
+    }
+    tones.set(ms,b);return b
+  }
   function voice(tag,t,duration,peak){
     const gain=ac.createGain(),nodes=[],sources=[]
     gain.gain.setValueAtTime(.00001,t);gain.gain.exponentialRampToValueAtTime(peak,t+.006)
@@ -20,13 +37,34 @@ export function warningVoices(ac,destination){
     active.add(item)
     return {gain,nodes,source,end}
   }
-  function silence(tag){for(const v of active)if(!tag||v.tag===tag)v.stop()}
+  function silence(tag){
+    if(!tag||tag==='radar')stopRadar()
+    for(const v of active)if(!tag||v.tag===tag)v.stop()
+  }
   return {
-    radar(level){
-      if(!level||ac.state!=='running')return
-      silence('radar')
-      const t=ac.currentTime,v=voice('radar',t,.075,.10*level),osc=ac.createOscillator()
-      osc.type='sine';osc.frequency.value=875;v.source(osc);v.end()
+    radar(ms,level){
+      if(!level||ac.state!=='running'||!Number.isFinite(ms)){stopRadar();return}
+      const t=ac.currentTime,sec=ms/1000
+      if(loop&&t>=loop.deadline)stopRadar()
+      if(loop?.ms===ms){
+        if(loop.gain.gain.value!==level)loop.gain.gain.value=level
+        // The simulator itself stops advancing when JS stalls. Do not keep
+        // claiming proximity indefinitely if it never delivers a fresh read.
+        if(loop.deadline-t<5.5){loop.deadline=t+6;loop.src.stop(loop.deadline)}
+        return
+      }
+      // A new band uses the most recent regularly-timed beat as its origin;
+      // a late frame never adds a burst of missed beeps or a double onset.
+      let previous=-Infinity
+      if(loop){
+        previous=t>=loop.start?loop.start+Math.floor((t-loop.start)*1000/loop.ms)*loop.ms/1000:loop.previous
+        stopRadar()
+      }
+      const start=Math.max(t,previous+sec),src=ac.createBufferSource(),gain=ac.createGain()
+      src.buffer=tone(ms);src.loop=true;gain.gain.value=level;src.connect(gain);gain.connect(destination)
+      const v=loop={src,gain,ms,start,previous,deadline:t+6}
+      src.onended=()=>{if(loop===v)loop=null;src.disconnect();gain.disconnect()}
+      src.start(start);src.stop(v.deadline)
     },
     impact(speed,level){
       if(!level||!(speed>.025)||ac.state!=='running')return
@@ -50,12 +88,12 @@ export const radarPeriod=d=>d<=.25?150:d<=.55?280:d<=.90?490:d<=1.60+1e-8?850:In
 // the transient per-frame hit bit. Don't play an old collision after unmuting.
 export function parkingAlertSession({radar,impact,silence,now=()=>performance.now()}){
   const touching=new Set()
-  let last=-Infinity,nextScan=0,period=Infinity,blockedUntil=0,lastGear
-  function quiet(){last=-Infinity;nextScan=0;period=Infinity;silence()}
+  let nextScan=0,period=Infinity,blockedUntil=0,lastGear
+  function quiet(){nextScan=0;period=Infinity;silence()}
   function contact(object,normalMps,level){
     if(!(normalMps>1e-7)||touching.has(object))return
     touching.add(object)
-    blockedUntil=now()+300;last=-Infinity;nextScan=0;period=Infinity
+    blockedUntil=now()+300;nextScan=0;period=Infinity;silence('radar')
     const gain=typeof level==='function'?level():level
     if(gain>0)impact(normalMps,gain)
   }
@@ -66,14 +104,14 @@ export function parkingAlertSession({radar,impact,silence,now=()=>performance.no
       const t=now()
       if(!level||!['D','R'].includes(s.gear)||Math.abs(s.v)>10/3.6||touching.size||t<blockedUntil){
         if(period!==Infinity)silence('radar')
-        period=Infinity;last=-Infinity;nextScan=0;return
+        period=Infinity;nextScan=0;return
       }
       if(t>=nextScan||lastGear!==s.gear){
         const previous=period
         period=radarPeriod(distance());nextScan=t+75
-        if(period===Infinity){if(previous!==Infinity)silence('radar');last=-Infinity}
+        if(Number.isFinite(period))radar(period,level)
+        else if(previous!==Infinity)silence('radar')
         lastGear=s.gear
       }
-      if(Number.isFinite(period)&&t-last>=period){radar(level);last=t}
     }}
 }
