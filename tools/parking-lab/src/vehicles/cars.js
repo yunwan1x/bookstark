@@ -437,6 +437,9 @@ void main(){
     L=pos.z>.36?.32+signalState.x*1.35:.49+direct*.26+.11*band(fract(local.x*121.)-.5,.126,.058);
     #ifdef SEAL_LAMPS
     if(pos.z>.35&&pos.y<.41){
+      // Body coordinates: +X is vehicle right. Its clear bumper insert
+      // alone carries white reversing light; the left is the rear fog.
+      L=.32+(pos.x>0.?signalState.x*1.35:0.);
       // Five stepped facets in the clear insert of the bumper lamp.
       vec2 cell=vec2(abs(local.x)-local.y*.16,local.y)*vec2(38.5,221.);
       float cover=1.-smoothstep(.3,.92,fwidth(cell.x));
@@ -893,6 +896,7 @@ function material(color,w,h,l,id,suv,spec,kind){
     uniforms.alloy={value:sealSidewall()}
     uniforms.sealLamps=sealLamps
     uniforms.sealBeamLevel={value:0}
+    uniforms.sealRearFog={value:0}
     defines.SEAL_LAMPS=1
   }
   if(kind==='su7'){
@@ -1272,7 +1276,10 @@ export function makeCar(car={},displayOptions){
     finish.dispose()
   }else{
   group.userData.contactPlane=finish.uniforms.contactPlane.value
-  if(finish.uniforms.sealBeamLevel)group.userData.headlampLevel=level=>{finish.uniforms.sealBeamLevel.value=level}
+  if(finish.uniforms.sealBeamLevel)group.userData.headlampLevel=(level,rearFog=false)=>{
+    finish.uniforms.sealBeamLevel.value=level
+    finish.uniforms.sealRearFog.value=+(level>0&&!!rearFog)
+  }
   if(finish.uniforms.su7LightMode)group.userData.headlampLevel=level=>{finish.uniforms.su7LightMode.value=level}
   group.userData.signal=(reverse,braking,indicators=0)=>{
     finish.uniforms.signalState.value.set(+!!reverse,+!!braking)

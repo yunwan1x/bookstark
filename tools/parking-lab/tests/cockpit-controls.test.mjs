@@ -67,6 +67,22 @@ test('physical hub and both actual fixed stalk shells active; rigid CPU model co
   assert.equal(id(lap.group.getObjectByName('Accelerator pedal'),0,0),'gas')
   assert.equal(id(lap.group.getObjectByName('Footrest'),0,0),undefined)
 })
+test('Seal rear fog and headlamp sleeves are separate foremost physical hits on the fixed left stalk',()=>{
+  const column=wheelColumn(true),lever=column.children[1],ray=new T.Raycaster()
+  function pick(x){
+    column.updateMatrixWorld(true)
+    const pt=lever.localToWorld(new T.Vector3(x,0,.003))
+    const from=lever.localToWorld(new T.Vector3(x,0,.12))
+    ray.set(from,pt.sub(from).normalize())
+    return hitControl(ray.intersectObject(column,true)[0])?.id
+  }
+  for(const on of [false,true]){
+    column.userData.rings(on,on)
+    assert.equal(pick(.1576),'rearFogRing');assert.equal(pick(.182),'mainLampRing');assert.equal(pick(.080),'leftStalk')
+  }
+  assert.equal(wheelColumn().getObjectByName('rearFogRing'),undefined)
+  assert.equal(column.children[2].getObjectByName('rearFogRing'),undefined)
+})
 test('touch cancel and multi-pointer ownership do not steer or click on cancelled or dragged-out controls',()=>{
  const ev={},capture=new Set(),held=[],commands=[],menus=[]
  const world={getBoundingClientRect:()=>({left:0,top:0,width:100,height:100}),addEventListener:(n,f)=>ev[n]=f,
@@ -81,6 +97,11 @@ test('touch cancel and multi-pointer ownership do not steer or click on cancelle
  hit='rightStalk';send('pointerdown',4);send('pointerup',4,50,50);assert.equal(menus.at(-1)[0],'rightStalk')
  hit='hazard';send('pointerdown',5);hit=null;send('pointerup',5)
  assert.equal(commands.length,2)
+ hit='rearFogRing';send('pointerdown',7);send('pointerup',7);assert.deepEqual(commands.at(-1),['rearFog','toggle'])
+ send('pointerdown',7);send('pointerup',7,50,30);assert.deepEqual(commands.at(-1),['rearFog','on'])
+ send('pointerdown',7);send('pointerup',7,50,70);assert.deepEqual(commands.at(-1),['rearFog','off'])
+ send('pointerdown',7);send('pointercancel',7);assert.equal(commands.length,5)
+ hit='mainLampRing';send('pointerdown',8);send('pointerup',8);assert.deepEqual(commands.at(-1),['beam','power'])
  hit='brake';send('pointerdown',6);input.clear();assert.equal(held.at(-1)[1],false);assert.equal(capture.size,0)
 })
 function audioMock(running=false){

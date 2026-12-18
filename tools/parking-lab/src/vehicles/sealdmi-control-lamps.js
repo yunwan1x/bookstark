@@ -28,7 +28,7 @@ export function sealProjectorMask(z,kind,u,v,level){
   return (.5*face(u,v,boxes[0])+.82*face(u,v,boxes[1]))*(level===2?1.38:1)
 }
 export const sealHeadlampGLSL=`
-uniform float sealBeamLevel;
+uniform float sealBeamLevel,sealRearFog;
 float sealEmitter(vec2 uv,vec4 box,float slope){
   vec2 q=uv-box.xy;
   q.y-=slope*q.x;
@@ -37,6 +37,10 @@ float sealEmitter(vec2 uv,vec4 box,float slope){
 }
 vec3 sealLampFinish(vec3 c,vec3 pos,float surface,vec2 uv,float brake){
   if(sealBeamLevel<.5)return c;
+  // Only the short left clear optical insert. Preserve part of its facet
+  // pattern under the red emitter; the adjacent red strip is passive.
+  if(sealRearFog>.5 && pos.x<0. && pos.z>.35 && pos.y<.41 && abs(surface-4.)<.13)
+    return vec3(1.02+min(c.r,.9)*.29,.009+c.g*.018,.003+c.b*.008);
   if(pos.z<-.32 && abs(surface-10.)<.13){
     float a=sealEmitter(uv,vec4(.456,.725,.087,.016),.057);
     float b=sealEmitter(uv,vec4(.748,.787,.071,.018),.024);

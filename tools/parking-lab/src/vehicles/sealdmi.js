@@ -772,7 +772,7 @@ export function dmiEnds({s,ax,h,l,sideAt,line,panel,point,strip,lightGuide}){
     [.078,.017,LAMP],[.262,.02,LAMP],[.375,.022,LAMP],[.5,.023,LAMP],[.624,.022,LAMP],
     [.752,.021,LAMP],[.91,.018,LAMP],[.969,.013,LAMP],[.987,.006,BLACK],[1.016,-.002,DARK]])
   lightGuide(refine(rearGlass.map(([x,a,b,u,v,w,q])=>[x,q,x===.972?.19:1])),.0101)
-  // The bumper has two dark returns above a pair of reversing lights.
+  // Dark returns above the left rear fog/right reverse lamp assemblies.
   // Subdivide every curve before projecting it on the rolled corners.
   dmiRearCheek({l,h,ax,sideAt,point,strip})
   const apron=[[0,.278,.099],[.245,.277,.099],[.288,.273,.099],[.328,.271,.1],

@@ -8,7 +8,17 @@ export function selectHeadlamp(state,action){
   if(action==='dip')next=old==='high'?'low':old==='low'?'high':'off'
   if(!['off','low','high'].includes(next)||old===next||(old==='off'&&next==='high'))return false
   state.headlampMode=next
+  if(next==='off'&&state.rearFog)state.rearFog=false
   return true
+}
+
+// The training vehicle has no front fog lamps. Fog is selected separately
+// from low/high; turning the master lamps off clears the selection.
+export function selectRearFog(state,action='toggle'){
+  if(!state||!['on','off','toggle'].includes(action))return false
+  const old=!!state.rearFog,on=action==='toggle'?!old:action==='on'
+  if(on===old||(on&&state.headlampMode!=='low'&&state.headlampMode!=='high'))return false
+  state.rearFog=on;return true
 }
 
 export function bindHeadlampPanel(el,{state,supported,changed}){

@@ -1,5 +1,6 @@
 // Scene adapter for the stock Seal. The simulation state (not the widget)
 // remains the source of truth for keys, painted switches, exterior and HUD.
+import {selectRearFog} from './headlamp-panel.js'
 import {cockpitSound} from './cockpit-sound.js'
 import {bindCockpitInput,bindCockpitPicker} from './cockpit-input.js'
 import {bindCockpitMedia} from './cockpit-media.js'
@@ -23,6 +24,16 @@ export function bindSealCockpit({app,world,sight,active,inside,outside,highway,b
       return !!a
     }
     const hw=highway()
+    if(id==='rearFog'){
+      if(!beamAvailable())return false
+      const state=hw?hw.getControls():read()
+      if(!state?.rearFog&&(!state?.headlampMode||state.headlampMode==='off')&&value!=='off'){
+        notify('后雾灯未开启：先打开近光灯');return false
+      }
+      if(hw)return hw.control(id,value)
+      if(!selectRearFog(state,value))return false
+      changed();notify(state.rearFog?'后雾灯开启':'后雾灯关闭');return true
+    }
     if(hw)return hw.control(id,value)
     if(id==='signal')return equipment().command(value,performance.now())
     if(id==='wiper')return equipment().wipers.command(value)

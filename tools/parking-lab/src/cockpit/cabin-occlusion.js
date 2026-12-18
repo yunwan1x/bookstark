@@ -12,7 +12,7 @@ import {instrumentFrames,wheelMount,wheelRotor,wheelColumn,rotorAngle,opaqueSpok
 import {wheelSkin} from '../controls/wheel-input.js'
 
 const rotors={}
-let columnTree
+const columns={}
 
 // Nearest visible flat ground along the driver's forward meridian. Use the
 // selected eye at neutral gaze, independent of the field of view or a glance
@@ -112,7 +112,7 @@ export function cabinOcclusion(car,cfg,eye){
   const pitch=driverPitch(car,eye,cfg)
   const fx=Math.sin(cfg.look)*Math.cos(pitch),fy=-Math.sin(pitch),fz=-Math.cos(cfg.look)*Math.cos(pitch)
   const ray=new Ray(eye.clone()),point=new Vector3()
-  let body,mirrors,passenger,bonnet,near2,far2,skip,toColumn,toRotor,shell,rotorTree,hit
+  let body,mirrors,passenger,bonnet,near2,far2,skip,toColumn,toRotor,shell,columnTree,rotorTree,hit
   function blocked(node,sideMirror=false){
     if(!ray.intersectBox(node.box,point))return false
     if(!node.triangles)return blocked(node.left,sideMirror)||blocked(node.right,sideMirror)
@@ -157,7 +157,8 @@ export function cabinOcclusion(car,cfg,eye){
       mount.updateMatrix()
       toColumn=mount.matrix.invert()
       toRotor=new Matrix4().makeRotationZ(-rotorAngle(cfg.wheel??0))
-      columnTree??=trianglesOf(wheelColumn())
+      const seal=car.id==='sealdmi'
+      columnTree=columns[+seal]??=trianglesOf(wheelColumn(seal))
       rotorTree=rotors[wheelSkin(car)]??=trianglesOf(wheelRotor(null,car).rotor)
     }
     ray.applyMatrix4(toColumn)

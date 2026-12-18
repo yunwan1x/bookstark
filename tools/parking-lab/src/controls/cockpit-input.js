@@ -35,7 +35,9 @@ export function bindCockpitInput({world,available,pick,mediaPoint,mediaOpen=()=>
     const dx=e.clientX-g.x,dy=e.clientY-g.y,dist=Math.hypot(dx,dy)
     const menu=()=>open(id,g.x,g.y)
     if(dist>10){
-      if(id==='volume')command('volume',Math.sign(Math.abs(dy)>Math.abs(dx)?-dy:dx)*.1)
+      if(id==='mainLampRing'&&Math.abs(dy)>Math.abs(dx))command('beam',dy<0?'low':'off')
+      else if(id==='rearFogRing'&&Math.abs(dy)>Math.abs(dx))command('rearFog',dy<0?'on':'off')
+      else if(id==='volume')command('volume',Math.sign(Math.abs(dy)>Math.abs(dx)?-dy:dx)*.1)
       else if(id==='cruise'&&Math.abs(dy)>Math.abs(dx))command('cruise',dy<0?5:-5)
       else if(id==='leftStalk'&&Math.abs(dy)>Math.abs(dx))command('signal',dy<0?2:1)
       else if(id==='rightStalk'&&Math.abs(dy)>Math.abs(dx))command('wiper',dy<0?'mist':'cycle')
@@ -44,7 +46,9 @@ export function bindCockpitInput({world,available,pick,mediaPoint,mediaOpen=()=>
     }
     if(point(e)?.id!==id)return
     if(id.startsWith('screen')){if(id!=='screenSurface')command(id,g.hit.u);return}
-    if(id==='hazard')command('signal',3)
+    if(id==='mainLampRing')command('beam','power')
+    else if(id==='rearFogRing')command('rearFog','toggle')
+    else if(id==='hazard')command('signal',3)
     else if(id==='gearP')command('gear','P')
     else if(id==='readingLeft'||id==='readingRight')command('reading',id==='readingLeft'?1:2)
     else if(id==='mirrorLeft'||id==='mirrorRight')command('mirrorSelect',id==='mirrorLeft'?0:2)

@@ -1,7 +1,7 @@
 import {bindWiperPanel} from '../../controls/wiper-panel.js'
 import {setWiperMode,stepWiper} from '../../controls/wipers.js'
 import {LEFT,RIGHT,BOTH,HALF_FLASH_MS,operateSignal,selectedSignals,litSignals} from '../../vehicles/turn-indicators.js'
-import {selectHeadlamp} from '../../controls/headlamp-panel.js'
+import {selectHeadlamp,selectRearFog} from '../../controls/headlamp-panel.js'
 import {supportsSealHeadlamps,supportsSealCabinLights} from '../../vehicles/sealdmi-control-lamps.js'
 import {createHighway} from './highway-sim.js'
 import {shownLeader} from './highway-monitor.js'
@@ -162,6 +162,8 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
       setWiperMode(state,value,sim.time*1000)
     }else if(id==='beam'||id==='power'){
       if(!headlamps||!selectHeadlamp(state,id==='power'?'power':value))return false
+    }else if(id==='rearFog'){
+      if(!headlamps||!selectRearFog(state,value))return false
     }else if(id==='reading'){
       if(!readingLights||!(value===1||value===2))return false
       state.readingLights=(state.readingLights||0)^value
@@ -340,7 +342,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   hintTimer=setTimeout(()=>{tip.hidden=true},4200)
   return {advance,draw,key,pause,control,adjustMirror,mirrorAngles:()=>mirrors.map(row=>[...row]),getControls:()=>({
     paused,hazards:!!state.hazards,indicatorLever:state.indicatorLever||0,signalBits:litSignals(state),
-    wiperMode:state.wiperMode||'off',headlampMode:state.headlampMode||'off',readingLights:state.readingLights||0
+    wiperMode:state.wiperMode||'off',headlampMode:state.headlampMode||'off',rearFog:!!state.rearFog,readingLights:state.readingLights||0
   }),cancelTurn(){turn=null},dispose(){
     cancelHorn?.()
     if(wipePanel)app.removeEventListener('pointerdown',outsideWipers,true)

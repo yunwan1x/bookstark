@@ -103,6 +103,11 @@ test('manual beam mode leaves original brake, reverse and amber states independe
     assert.deepEqual(u.signalState.value.toArray(),[+reverse,+brake])
     assert.equal(parked.children[0].material.uniforms.sealBeamLevel.value,0)
   }
+  for(const level of [0,1,2])for(const reverse of [false,true])for(const brake of [false,true])for(const fog of [false,true]){
+    player.userData.signal(reverse,brake,0);player.userData.headlampLevel(level,fog)
+    assert.equal(u.sealRearFog.value,+(level!==0&&fog));assert.deepEqual(u.signalState.value.toArray(),[+reverse,+brake])
+    assert.equal(parked.children[0].material.uniforms.sealRearFog.value,0)
+  }
   const positions=[],tones=[],ctx=new Proxy({translate(x,y){positions.push([x,y])},stroke(){tones.push(this.strokeStyle)}},{get:(o,k)=>o[k]??(()=>{})})
   drawBeamTelltale(ctx,'off');drawBeamTelltale(ctx,'low',395,40,.55,true);drawBeamTelltale(ctx,'high',395,40,.55,true)
   assert.deepEqual(positions,[[395,40],[395,40]]);assert.notEqual(tones[0],tones.at(-1))

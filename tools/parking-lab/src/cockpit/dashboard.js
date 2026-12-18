@@ -1,5 +1,6 @@
 import {makeMediaScreen} from './media-screen.js'
-import {drawBeamTelltale} from './headlamp-telltale.js'
+import {sealStalkRings} from './seal-stalk-rings.js'
+import {drawBeamTelltale,drawRearFogTelltale} from './headlamp-telltale.js'
 import * as T from 'three'
 import {trafficDisplay} from '../scenes/highway/highway-monitor.js'
 import {screenMount,screenPanes} from './monitor.js'
@@ -248,7 +249,7 @@ function wheelFaceMat(tex,isSport){
       }`
   })
 }
-export function wheelColumn(){
+export function wheelColumn(seal=false){
   const stalk=new T.Mesh(new T.CylinderGeometry(.039,.041,.32,32),wheelLeatherMat(0x14171b,.65))
   stalk.position.set(0,-.03,-.16)
   stalk.rotation.x=Math.PI/2-.17
@@ -271,8 +272,10 @@ export function wheelColumn(){
     const shell=new T.LatheGeometry(section.map(([z,r])=>new T.Vector2(r,z)),28)
     shell.rotateZ(-Math.PI/2)
     lever.add(new T.Mesh(shell,wheelLeatherMat(0x202226,.56)))
+    const sealLeft=seal&&sign<0
+    if(sealLeft)column.userData.rings=sealStalkRings(lever,wheelLeatherMat(0x393a3b,.55))
     for(const x of [.143,.172,.191]){
-      const ring=new T.Mesh(new T.TorusGeometry(.0161,.00083,6,28),wheelLeatherMat(x===.191?0x73787a:0x42474d,.32))
+      const ring=new T.Mesh(new T.TorusGeometry(.0161,.00083,6,28),wheelLeatherMat(x===(sealLeft?.172:.191)?0x9b9fa0:0x42474d,.32))
       ring.position.x=x;ring.rotation.y=Math.PI/2
       lever.add(ring)
     }
@@ -626,7 +629,7 @@ export function makeDashboard(car,feeds){
     const speed=(Math.abs(s.v)*3.6).toFixed(s.highway?0:1)
     const info=gaugeText(s,cfg)
     const key=s.gear+speed+info+!!s.braking+'/'+litSignals(s)+(s.highway?s.highway.target+'/'+s.blink+'/'+Math.floor(s.highway.time*12):'')
-      +(dmi?'/'+dmiRoadPower(s)+'/'+Math.round(s.wheel||0)+'/'+!!s.hold+'/'+(s.headlampMode||'off'):'')
+      +(dmi?'/'+dmiRoadPower(s)+'/'+Math.round(s.wheel||0)+'/'+!!s.hold+'/'+(s.headlampMode||'off')+'/'+!!s.rearFog:'')
     if(last===key)return
     last=key
     status(s,speed)
@@ -634,6 +637,7 @@ export function makeDashboard(car,feeds){
     if(dmi&&ctx.roundRect){
       dmiCluster(ctx,s,speed,info)
       drawBeamTelltale(ctx,s.headlampMode,395,40,.55,true)
+      if(s.rearFog)drawRearFogTelltale(ctx,505,40,.58)
       panel.material.map.needsUpdate=true
       return
     }
@@ -673,7 +677,8 @@ export function makeDashboard(car,feeds){
   tex.needsUpdate=true
   const {rotor,rim,spokes}=wheelRotor(tex,car)
   spokes.material.addEventListener('dispose',()=>tex.dispose())
-  mount.add(wheelColumn(),rotor)
+  const column=wheelColumn(dmi)
+  mount.add(column,rotor)
   group.add(mount)
   // The centre marker rotates with the rim.
   const stitch=new T.Mesh(new T.TorusGeometry(.163,.0209,20,6,.05),wheelLeatherMat(0x75dbc3,.62))
@@ -684,6 +689,7 @@ export function makeDashboard(car,feeds){
   return {group,monitor,rim,spokes,captureCar,mediaFace:media?.mesh,update(s,cfg){
     media?.update(cfg.cockpitMedia)
     bands?.(s,cfg)
+    column.userData.rings?.(s.headlampMode==='low'||s.headlampMode==='high',!!s.rearFog)
     rotor.rotation.z=rotorAngle(s.wheel)
     stitch.visible=!s.highway&&!!cfg.assist
     for(const m of monitor)m.visible=!!cfg.camera
