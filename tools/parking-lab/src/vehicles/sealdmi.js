@@ -326,19 +326,25 @@ export function dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows}){
     return at(z,profile(z)[1]-.127+r*signPow(Math.cos(a),.828),.0022)
   })
   strip(RUBBER,ring(.084),ring(.088))
-  // Flush pulls. The thin horizontal bright return is slightly above the
-  // painted surface and the black reveal follows the contour of the door.
-  for(const u of [-.006,.207]){
-    let last
-    for(const [half,high,delta,finish] of [[.115,.017,.0004],[.113,.016,.003,BLACK],
-      [.109,.014,.005,DARK],[.102,.011,.007,BLACK],[.096,.009,.008,BLACK],[.023,.003,.009,BLACK],[.001,.001,.009,BLACK]]){
-      const next=Array.from({length:41},(_,j)=>{
-        const angle=j*Math.PI*.05,z=u*l+half*signPow(Math.sin(angle),.386)
-        const t=signPow(Math.cos(angle),.616)
-        return at(z,profile(z)[1]-(u<0?.094:.103)+t*high,delta-.0017*t)
-      })
-      if(last)strip(finish,last,next)
-      last=next
+  // Body-colour flush pulls sit above a slim, asymmetric shadow gap.
+  // The long lower edge curls up at the trailing end rather than closing
+  // in a symmetrical black oval. Stations stay within the original span.
+  const pulls=[
+    [-1,-.003,.001],[-.985,-.008,.007],[-.952,-.011,.010],[-.88,-.013,.011],
+    [-.68,-.013,.011],[-.44,-.013,.011],[-.22,-.013,.011],[0,-.013,.011],
+    [.22,-.013,.011],[.44,-.013,.011],[.65,-.013,.011],[.77,-.012,.011],
+    [.85,-.01,.011],[.92,-.007,.015],[.964,-.001,.018],[.987,.006,.020],[1,.017,.020]
+  ]
+  for(const [u,drop] of [[-.009,.049],[.201,.070]]){
+    let prior
+    for(const [t,lo,hi] of pulls){
+      const z=u*l+t*.115,y=profile(z)[1]-drop
+      const face=.56+.398*smooth(t,.73,.997)+.35*smooth(-t,.89,1)
+      const p=(v,d)=>at(z,y+lo+(hi-lo)*v,d)
+      const row=[p(0,.0022),p(.12,.0028),p(face,.0042),p(.98,.0042),p(1,.0022)]
+      if(prior)for(let i=1;i<row.length;i++)
+        strip(i===3?PAINT:i===4?DARK:BLACK,prior.slice(i-1,i+1),row.slice(i-1,i+1))
+      prior=row
     }
   }
   let previous
