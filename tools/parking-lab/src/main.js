@@ -696,6 +696,7 @@ function changeGear(g,time){
   driveUntil(time)
   const reason=shiftGear(s,g,actions.has('gas'),brakes.size>0)
   if(reason)return notify(reason)
+  if(g==='R')cockpit?.closeMedia() // restoring the physical reversing display has priority
   clock+=.03;record();refresh()
 }
 function play(demo){
@@ -915,7 +916,8 @@ function sync(){
   }
   // Inset inspection views never participate in the blind-zone, sensor,
   // or marker passes. They sample the same glass at the driver's actual eye.
-  const showGlass=normal&&!renderer.flat&&cfg.mirrorSize>0&&!cfg.look&&!cfg.headPitch&&
+  if(normal&&!film&&!panel&&!quiz)settings.cockpitMedia=cockpit?.screen()
+  const showGlass=!settings.cockpitMedia&&normal&&!renderer.flat&&cfg.mirrorSize>0&&!cfg.look&&!cfg.headPitch&&
     !panel&&!film&&!quiz&&!trial.submitted&&!settings.unassisted&&!freeLook.active()
   $('#glance').hidden=!showGlass
   $('#glance').dataset.size=cfg.mirrorSize
@@ -996,7 +998,7 @@ function startHighway(){
     cfg.look=same?0:gaze.look
     cfg.headPitch=same?0:gaze.headPitch
   }
-  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),hasWipers:supportsWipers(car,localCars.has(car.id))})
+  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id))})
   refresh()
 }
 function initEvents(){

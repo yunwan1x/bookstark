@@ -123,7 +123,9 @@ export function driverCamera(cam,p,car,cfg,aspect){
 // neck pivot this is an implicit equation. Iterate in radians and round only
 // the final UI setting, so repeated clicks do not accumulate rounding error.
 export function lookAtMirror(car,cfg,i){
-  const target=mirrorGeometry({x:0,z:0,yaw:0},car,cfg,i).center
+  return lookAtCabinPoint(car,cfg,mirrorGeometry({x:0,z:0,yaw:0},car,cfg,i).center)
+}
+export function lookAtCabinPoint(car,cfg,target){
   const pose={...cfg,look:0,headPitch:0}
   for(let n=0;n<(cfg.neck?16:1);n++){
     const eye=driver(car,pose),v=target.clone().sub(eye)

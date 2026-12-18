@@ -1,3 +1,4 @@
+import {makeMediaScreen} from './media-screen.js'
 import {drawBeamTelltale} from './headlamp-telltale.js'
 import * as T from 'three'
 import {trafficDisplay} from '../scenes/highway/highway-monitor.js'
@@ -679,7 +680,9 @@ export function makeDashboard(car,feeds){
   stitch.rotation.z=Math.PI/2-.025
   stitch.position.z=.002
   rotor.add(stitch)
-  return {group,monitor,rim,spokes,captureCar,update(s,cfg){
+  const media=dmi?makeMediaScreen(attach,center,width,height):null
+  return {group,monitor,rim,spokes,captureCar,mediaFace:media?.mesh,update(s,cfg){
+    media?.update(cfg.cockpitMedia)
     bands?.(s,cfg)
     rotor.rotation.z=rotorAngle(s.wheel)
     stitch.visible=!s.highway&&!!cfg.assist

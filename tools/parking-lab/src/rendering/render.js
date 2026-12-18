@@ -5,6 +5,7 @@ import {supportsWipers} from '../controls/wipers.js'
 import {makeDmiWiperRig} from '../vehicles/active-wipers.js'
 import {localCars} from '../vehicles/mod-mesh.js'
 import {streetCamera,updateWheels} from '../vehicles/exterior.js'
+import {focusForMedia} from '../camera/media-focus.js'
 import {glassView} from '../camera/windscreen-view.js'
 import {rearOpening} from '../cockpit/rear-opening.js'
 import {referenceTracks} from '../physics/footprint.js'
@@ -316,6 +317,7 @@ export function makeRenderer(canvas,cabin,textures){
    return {x:x+(u-.5)*sx,z:z+(v-.5)*sz}
  }
  function draw(s,config,layout,car,analysis){
+   if(config.cockpitMedia)config=focusForMedia(car,config,canvas.clientWidth,canvas.clientHeight)
    const {view,expand}=config,p=s.pose,a=angles(car,s.wheel)
    if(view!==0||expand>=0||!garage.userData.cornerRim||config.measure||config.showroom)placeMenu(null)
    const assist=config.assist&&!config.measure

@@ -1,7 +1,7 @@
 // Shared by manual parking and highway: the renderer resolves physical
 // surfaces, this layer owns only the gestures which actually started there.
 const heldIds=new Set(['horn','gas','brake'])
-export function bindCockpitInput({world,available,pick,command,hold,open,canUse=()=>true}){
+export function bindCockpitInput({world,available,pick,mediaPoint,mediaOpen=()=>false,command,hold,open,canUse=()=>true}){
   const active=new Map()
   const point=e=>{const r=world.getBoundingClientRect();return pick((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)}
   function down(e){
@@ -11,15 +11,25 @@ export function bindCockpitInput({world,available,pick,command,hold,open,canUse=
     e.preventDefault();e.stopImmediatePropagation()
     active.set(e.pointerId,{hit,x:e.clientX,y:e.clientY})
     world.setPointerCapture(e.pointerId)
+    if(hit.id==='screenVolume')command('screenVolume',hit.u)
     if(heldIds.has(hit.id))hold(hit.id,true,'touch:'+e.pointerId,e.timeStamp)
+  }
+  function slide(e){
+    if(active.get(e.pointerId)?.hit.id!=='screenVolume')return
+    e.preventDefault();e.stopImmediatePropagation()
+    if(!available())return
+    const r=world.getBoundingClientRect(),uv=mediaPoint?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)
+    if(uv)command('screenVolume',uv.u)
   }
   function finish(e){
     const g=active.get(e.pointerId)
     if(!g)return
+    if(e.type==='pointerup'&&g.hit.id==='screenVolume')slide(e)
     active.delete(e.pointerId)
     e.preventDefault();e.stopImmediatePropagation()
     if(world.hasPointerCapture?.(e.pointerId))world.releasePointerCapture(e.pointerId)
     const id=g.hit.id
+    if(id==='screenVolume')return
     if(heldIds.has(id))return hold(id,false,'touch:'+e.pointerId,e.timeStamp)
     if(e.type!=='pointerup'||!available()||!canUse(id))return
     const dx=e.clientX-g.x,dy=e.clientY-g.y,dist=Math.hypot(dx,dy)
@@ -33,6 +43,7 @@ export function bindCockpitInput({world,available,pick,command,hold,open,canUse=
       return
     }
     if(point(e)?.id!==id)return
+    if(id.startsWith('screen')){if(id!=='screenSurface')command(id,g.hit.u);return}
     if(id==='hazard')command('signal',3)
     else if(id==='gearP')command('gear','P')
     else if(id==='readingLeft'||id==='readingRight')command('reading',id==='readingLeft'?1:2)
@@ -56,7 +67,12 @@ export function bindCockpitInput({world,available,pick,command,hold,open,canUse=
     }
   }
   world.addEventListener('pointerdown',down,true)
+  world.addEventListener('pointermove',slide,true)
   for(const name of ['pointerup','pointercancel','lostpointercapture'])world.addEventListener(name,finish,true)
+  world.addEventListener('wheel',e=>{
+    if(!available()||!mediaOpen()||!e.deltaY||point(e)?.id!=='screenVolume')return
+    e.preventDefault();e.stopImmediatePropagation();command('volume',e.deltaY<0?.05:-.05)
+  },{capture:true,passive:false})
   // Suppress the underlying camera reset on a double-tap of a physical key.
   world.addEventListener('dblclick',e=>{
     if(available()&&pick&&point(e)){e.preventDefault();e.stopImmediatePropagation()}

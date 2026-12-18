@@ -1,6 +1,7 @@
 // All gaze-dependent interactions are derived from the meshes which the driver
 // camera renders. No fixed screen coordinates for the glazing or the monitors.
 import * as T from 'three'
+import {surfaceUV} from '../cockpit/media-screen.js'
 import {hitControl} from '../cockpit/control-surfaces.js'
 import {feedInside} from '../cockpit/display.js'
 const V=T.Vector3
@@ -143,7 +144,7 @@ export function makeSight(cabin,mirrors,dash){
   function sync(cam,cfg){
     camera.copy(cam)
     vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
-    const key=[cfg.camera,cam.aspect,cfg.look,cfg.headPitch,cfg.neck,cfg.neckDepth,cfg.neckDrop,cfg.eyeSide,cfg.ipd,cfg.binocular,cfg.levelPitch,cfg.seat,cfg.height,cfg.side,cfg.fov,cfg.radius,cfg.mirrorBase,cfg.convex,JSON.stringify(cfg.mirrorFit),...cfg.mirror.flat()].join('/')
+    const key=[cfg.camera,!cfg.cockpitMedia,cam.aspect,cfg.look,cfg.headPitch,cfg.neck,cfg.neckDepth,cfg.neckDrop,cfg.eyeSide,cfg.ipd,cfg.binocular,cfg.levelPitch,cfg.seat,cfg.height,cfg.side,cfg.fov,cfg.radius,cfg.mirrorBase,cfg.convex,JSON.stringify(cfg.mirrorFit),...cfg.mirror.flat()].join('/')
     if(key===last){
       const monitor=id('monitor')
       if(monitor)monitor.hidden=!enabled[3]
@@ -164,7 +165,7 @@ export function makeSight(cabin,mirrors,dash){
       const p=mon[m].geometry.attributes.position
       return path(mon[m],[p.getX(a),p.getY(a),0])
     })
-    const pts=cfg.camera?clip(corners):[]
+    const pts=cfg.camera&&!cfg.cockpitMedia?clip(corners):[]
     extent(id('monitor'),pts)
     enabled.push(!!pts.length,!!pts.length)
     wheel=steeringSurface(dash.rim,vp)
@@ -173,6 +174,7 @@ export function makeSight(cabin,mirrors,dash){
   }
   return {pick,project,direct,sync,
     control:(x,y)=>hitControl(nearest(x,y)),
+    mediaPoint(x,y){ray.setFromCamera({x:x*2-1,y:1-y*2},camera);return surfaceUV(ray.ray,dash.mediaFace)},
     // A second finger can move the driver's head while the first is
     // steering. Keep its coordinate system fixed until that grip ends.
     gripPlane:()=>wheel?.point,

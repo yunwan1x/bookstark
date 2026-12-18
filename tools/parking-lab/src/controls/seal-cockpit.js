@@ -5,13 +5,14 @@ import {bindCockpitInput,bindCockpitPicker} from './cockpit-input.js'
 import {bindCockpitMedia} from './cockpit-media.js'
 export function bindSealCockpit({app,world,sight,active,inside,outside,highway,beamAvailable,readingAvailable,
   equipment,gear,pedal,read,mirrors,mirrorStep,changed,refresh,notify}){
-  const horn=cockpitSound({hint:notify,outside}),media=bindCockpitMedia({app,notify,changed:refresh})
+  const horn=cockpitSound({hint:notify,outside}),media=bindCockpitMedia({app,notify,changed:refresh,screenChanged:on=>{app.classList.toggle('sealMediaInspect',on);refresh()}})
   let selectedMirror=0,previousActive=false
   const mirrorName=()=>selectedMirror===0?'左外镜':'右外镜'
   function command(id,value){
     if(!active())return false
     if(id==='media'){media.open();return true}
-    if(id==='mediaToggle'){media.toggle();return true}
+    if(id.startsWith('screen'))return media.handle(id,value)
+    if(id==='mediaToggle'){if(!media.state().fileName)return false;media.toggle();return true}
     if(id==='volume'){media.volume(value);return true}
     if(id==='mirrorSelect'){
       selectedMirror=value;notify('已选'+mirrorName()+' · 按方向键调节');return true
@@ -45,16 +46,15 @@ export function bindSealCockpit({app,world,sight,active,inside,outside,highway,b
     if(!highway())pedal(id,on,owner,time)
   }
   const physical=bindCockpitInput({world,available:()=>active()&&inside(),
-    pick:(x,y)=>sight()?.control?.(x,y),hold,command,open:picker.open,
+    pick:(x,y)=>sight()?.control?.(x,y),mediaPoint:(x,y)=>sight()?.mediaPoint?.(x,y),mediaOpen:media.isOpen,hold,command,open:picker.open,
     canUse(id){
       if(id.startsWith('reading'))return readingAvailable()
       if(id.startsWith('cruise'))return !!highway()
       if(highway()&&['gear','gearP','gas','brake'].includes(id))return false
       return true
     }})
-  const soundButton=app.querySelector('#cockpitSoundEnable'),mediaButton=app.querySelector('#cockpitMediaOpen')
+  const soundButton=app.querySelector('#cockpitSoundEnable')
   soundButton.onclick=async()=>{const ok=await horn.enable();notify(ok?'车内声音已启用':'声音未启用，请检查浏览器声音设置')}
-  mediaButton.onclick=()=>command('media')
   function keyDown(e){
     if(e.key.toLowerCase()!=='z'||!active()||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||
       e.target?.isContentEditable||e.target?.closest?.('input,textarea,select,[contenteditable]'))return false
@@ -64,10 +64,10 @@ export function bindSealCockpit({app,world,sight,active,inside,outside,highway,b
   function keyUp(e){if(e.key.toLowerCase()==='z')horn.release('key:Z')}
   function clear(){physical.clear();horn.clear();picker.close()}
   function reset(){clear();media.reset();selectedMirror=0}
-  function sync(){const on=active();soundButton.hidden=mediaButton.hidden=!on;if(previousActive&&!on){clear();media.close()}previousActive=on}
+  function sync(){const on=active();soundButton.hidden=!on;if(previousActive&&!on){clear();media.close()}previousActive=on}
   window.addEventListener('blur',clear)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()})
   window.addEventListener('pagehide',()=>{clear();media.reset()})
-  return {command,reset,clear,keyUp,keyDown,sync,indicator:bits=>horn.indicator(bits),
+  return {command,reset,clear,keyUp,keyDown,sync,screen:()=>media.isOpen()?media.state():null,indicator:bits=>horn.indicator(bits),
     enableSound:horn.enable,manualSignal:bits=>{horn.enable();horn.indicator(bits)},closePicker:picker.close,closeMedia:media.close}
 }

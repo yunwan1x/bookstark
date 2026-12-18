@@ -1,25 +1,5 @@
-/* A compact head-unit sheet opened from the stock car's physical media controls. */
-#cockpitMedia{position:absolute;right:var(--pad);top:50%;transform:translateY(-50%);z-index:6;width:min(335px,calc(100% - 2 * var(--pad)));max-height:calc(100% - 2 * var(--pad));overflow:auto;overscroll-behavior:contain;touch-action:pan-y;display:grid;gap:10px;padding:15px 16px;line-height:1.35;font-size:clamp(13px,1vw,16px);color:#e9f5f2;background:linear-gradient(145deg,#132b31fa,#0d181df9);border:1px solid #c8f7e844;border-radius:16px;box-shadow:0 7px 28px #0005}
-#app.highwayMode>#cockpitMedia:not([hidden]){display:grid!important}
+/* The only visible media controls are painted into the real center-screen mesh.
+   Keep native file-picker input and keyboard semantics without intercepting cockpit hits. */
+#cockpitMedia{position:absolute;left:0;top:0;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+#app.highwayMode>#cockpitMedia:not([hidden]){display:block!important}
 #cockpitMedia[hidden]{display:none!important}
-#cockpitMedia button,#cockpitMedia .cm-transport label,#cockpitMedia .cm-radio a{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:.4em .8em;border:1px solid #bbdcc744;border-radius:8px;color:#e4f3ec;background:#25403e;text-decoration:none}
-#cockpitMedia button:disabled{opacity:.43;cursor:default}
-#cockpitMedia .cm-title{display:flex;align-items:center;justify-content:space-between}
-#cockpitMedia .cm-title div,#cockpitMedia .cm-track{display:grid;gap:3px}
-#cockpitMedia .cm-title small,#cockpitMedia .cm-radio small{color:#a4bcb9;font-size:.83em}
-#cockpitMedia .cm-title strong{font-size:1.16em}
-#cockpitMedia .cm-track{min-width:0;border-left:3px solid #7fe2c1;padding:5px 9px;background:#0c1c204f}
-#cockpitMedia .cm-track b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#cockpitMedia .cm-track span{font-size:.91em;color:#b6d7cd}
-#cockpitMedia .cm-transport{display:flex;flex-wrap:wrap;gap:7px}
-#cockpitMedia .cm-transport label{position:relative;cursor:pointer}
-#cockpitMedia .cm-transport input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-#cockpitMedia .cm-transport label:focus-within,#cockpitMedia a:focus-visible{outline:2px solid #ffc264;outline-offset:2px}
-#cockpitMedia .cm-gain{display:flex;align-items:center;gap:6px}
-#cockpitMedia .cm-gain input{min-width:30px;flex:1;accent-color:#84f1cb}
-#cockpitMedia output{min-width:3ch;text-align:right}
-#cockpitMedia .cm-radio{border-top:1px solid #bbdcc735;padding-top:9px;display:grid;grid-template-columns:1fr auto;gap:3px 8px}
-#cockpitMedia .cm-radio a{grid-column:2;grid-row:1/3;align-self:center;color:#b0f6dd}
-#cockpitMedia .cm-radio span{font-size:.9em;color:#c2d3cf}
-#cockpitMedia .cm-radio small{grid-column:1/-1;user-select:text;-webkit-user-select:text}
-@media(max-height:400px){#cockpitMedia{gap:5px;padding:9px 12px}}

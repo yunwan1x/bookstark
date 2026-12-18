@@ -33,7 +33,7 @@ export function highwayFov(cfg,aspect,focus=0){
   return 2*Math.atan(Math.tan(field*Math.PI/360)/(1+focus))*180/Math.PI
 }
 
-export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,hasWipers=false,cancelHorn,enableCockpitSound}){
+export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,hasWipers=false,cancelHorn,enableCockpitSound,screenMedia}){
   const sim=createHighway(car),sound=highwaySound()
   const mirrors=cfg.mirror.map(([yaw,pitch],i)=>i!==1&&!yaw&&!pitch?[(i-1)*3.35,2.85]:[yaw,pitch])
   const layout={highway:true,outdoor:true,outdoorKind:'expressway',parked:[],bays:[],start:{...sim.ego}}
@@ -329,6 +329,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     const config={...cfg,highway:true,stopped:paused,ride,mirror:mirrors,camera:false,assist:false,coach:false,xray:false,measure:null,
       headPitch:cfg.headPitch+.064*Math.max(0,1-3*Math.abs(cfg.look))+.00055*Math.sin(d*.372)-.31*ego.pitchMotion,
       fov:highwayFov(cfg,app.clientWidth/app.clientHeight,focusAmount())}
+    if(!cfg.view&&cfg.expand<0&&!paused)config.cockpitMedia=screenMedia?.()
     renderer.draw(state,config,layout,car)
   }
   renderer.load(layout,car)
