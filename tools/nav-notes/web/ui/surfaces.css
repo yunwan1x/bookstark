@@ -1,0 +1,204 @@
+:root {
+  --panel-type: clamp(16px, min(1.65vw, 2.65dvh), 29px);
+  --panel-face:
+    linear-gradient(
+      53deg,
+      transparent 68%,
+      #8d5d3421 71%,
+      transparent 73%,
+      #7a502b16 75%,
+      transparent 79%,
+      #834e1a19 81%,
+      transparent 84%
+    ),
+    linear-gradient(128deg, #fff8eac4, #f5e3d1ad 62%, #ffe9c98a),
+    url(../assets/cap.webp) center 44%/145% 160%, var(--case);
+  --panel-depth:
+    inset 0.13em 0.18em 0.16em #ffffffe6, inset -0.15em -0.24em 0.27em #93654170,
+    inset 0 0 0.7em #d1a47680, 0 0.16em #cfaa82, 0 0.46em #ae875f, 0.11em 0.62em 0.34em #421c0275,
+    0.65em 1.42em 1.3em #3819098f;
+  --panel-radius: clamp(21px, 3.9vw, 69px);
+  --seam: #966d4594;
+  --edge-light: #fffefa;
+  --control-face: linear-gradient(155deg, #fffef8, #fff3e1 48%, #eddbc3);
+  --control-depth:
+    inset 1px 2px 2px #fffe, inset -2px -3px 3px #7a4a1d30, 0 2px #c4a784, 0 4px #9f805d,
+    1px 7px 6px #4b230659;
+  --groove: inset 0 2px 4px #55260036, 0 2px 1px #fff9;
+  --hot-edge:
+    inset 1px 2px 3px #fff9, inset -2px -3px 3px #c3480040, 0 2px #d75600, 0 4px #933400,
+    0 7px 8px #68310569;
+}
+[data-theme='dark'] {
+  --panel-face: var(--case);
+  --control-face: var(--key);
+  --control-depth: var(--bevel);
+  --edge-light: #ffdfad3b;
+  --seam: #100d09;
+  --panel-depth: var(--rim);
+  --groove: var(--well);
+}
+dialog.modal::backdrop {
+  background: #3316000a;
+  backdrop-filter: blur(2.9px);
+}
+.modal .modal-box,
+#settingsMenu,
+body .env-popover {
+  background: var(--panel-face);
+  box-shadow: var(--panel-depth);
+  border-radius: var(--panel-radius);
+  font-size: var(--panel-type);
+  scrollbar-width: thin;
+}
+.modal .btn,
+.modal kbd,
+#closeSettings,
+#backup button,
+.env-popover #quickEdit {
+  font: inherit;
+  font-weight: 600;
+  background: var(--control-face);
+  color: var(--text);
+  box-shadow: var(--control-depth);
+  border-radius: 0.52em;
+  border: 1px solid var(--border);
+}
+.modal .btn:is(.btn-primary, .btn-dark),
+#settingsTabs button.active,
+#backup #saveSnapshotBtn,
+.palette .destination:is(.selected, :hover) {
+  background: var(--orange);
+  box-shadow: var(--hot-edge);
+  color: white;
+  text-shadow: 0 1px 3px #963500;
+  font-weight: 700;
+  border-color: #e56700;
+}
+.modal kbd,
+#closeSettings {
+  display: inline-grid;
+  place-items: center;
+  padding: 0.1em 0.5em;
+  min-width: 1.65em;
+}
+.modal .modal-head,
+.modal .modal-foot {
+  padding: 0.68em 1.7em;
+  background: none;
+  border-color: var(--border-strong);
+}
+.modal .modal-head h2 {
+  font-size: 1.46em;
+}
+.modal .icon-close {
+  font-size: 1.1em;
+  width: 1.65em;
+  height: 1.55em;
+  background: var(--control-face);
+  box-shadow: var(--control-depth);
+  border-radius: 0.5em;
+}
+.modal .modal-foot .btn {
+  padding: 0.4em 1.2em;
+}
+.modal .modal-foot-right {
+  gap: 0.7em;
+}
+.modal .modal-body :is(input, select) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+#deleteLinkBtn,
+.modal .btn-danger-ghost {
+  color: var(--danger);
+}
+#linkDialogTitle:before,
+#envDialogTitle:before {
+  content: '\f0c1';
+  font: 900 0.74em 'Font Awesome 6 Free';
+  background: var(--orange);
+  color: white;
+  box-shadow: var(--hot-edge);
+  padding: 0.25em 0.52em;
+  margin-right: 0.6em;
+  border-radius: 0.6em;
+}
+#envDialogTitle:before {
+  content: '\f5fd';
+  color: #f6790a;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+.dot-blue {
+  background: #167cff;
+}
+.dot-green {
+  background: #47c82f;
+}
+.dot-purple {
+  background: #9e43f5;
+}
+.dot-pink {
+  background: #ff4896;
+}
+.dot-cyan {
+  background: #05c5de;
+}
+.dot-amber {
+  background: #ff8a00;
+}
+.dot-slate {
+  background: #898686;
+}
+@media (max-width: 540px) {
+  .modal .modal-head,
+  .modal .modal-foot {
+    padding: 0.85em;
+  }
+  .modal .modal-foot .btn {
+    padding: 0.5em 0.6em;
+    font-size: 14px;
+  }
+}
+.modal .btn {
+  height: auto;
+  min-height: 2em;
+}
+#backup .file-actions button {
+  padding: 1em 0;
+}
+
+/* The seam stays attached to the housing while the contents scroll. */
+dialog.modal::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: var(--lip);
+  border-radius: calc(var(--panel-radius) - var(--lip));
+  box-shadow:
+    inset 0 1px 2px var(--seam),
+    inset 0 -2px 1px var(--edge-light),
+    0 -2px 1px var(--edge-light),
+    0 2px 2px var(--seam);
+}
+dialog.modal {
+  --lip: clamp(6px, 1.23vw, 22px);
+}
+.modal .modal-box {
+  border: 1px solid var(--edge-light);
+  box-shadow:
+    var(--panel-depth),
+    inset 0.48em 0.42em 0.46em var(--edge-light),
+    inset -0.42em -0.48em 0.56em #7c4d2947;
+}
+.modal :is(.btn, .icon-close):active {
+  translate: 0 3px;
+  box-shadow: var(--well);
+}
+@media (max-width: 699px) {
+  dialog.modal:after {
+    inset: 4px;
+  }
+}

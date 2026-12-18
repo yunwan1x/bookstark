@@ -1,0 +1,328 @@
+#envDialog {
+  max-width: clamp(690px, 59.4vw, 1050px);
+}
+#envDialog .modal-head {
+  margin: 0 1.96em;
+  padding: 1.31em 0 0.62em 0.6em;
+  border-color: var(--text-3);
+  box-shadow: 0 2px var(--edge-light);
+}
+#envDialogTitle {
+  font-size: 1.62em;
+  font-weight: 680;
+  display: flex;
+  align-items: center;
+}
+#envDialog #envDialogTitle:before {
+  font-size: 1.04em;
+  border-radius: 0;
+  border-right: 1px solid var(--text-2);
+  padding: 0 0.62em 0 0;
+  margin-right: 0.65em;
+  filter: drop-shadow(0 2px 1px #8b3c1875);
+}
+#envDialog .icon-close {
+  width: 2.28em;
+  height: 1.96em;
+  border-radius: 0.45em;
+  border: 1px solid var(--border-strong);
+  margin-right: 0.16em;
+}
+#envDialog .modal-body {
+  padding: 0.94em 2.12em 1.56em;
+  gap: 1.42em;
+}
+.env-manage-list {
+  display: grid;
+  gap: 0.32em;
+}
+.env-manage-item,
+.env-manage-left,
+.env-actions,
+.env-add-row,
+#envColors {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+}
+.env-manage-item {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 0.49em 0.6em 0.49em 0.67em;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.8em;
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--surface) 79%, transparent),
+    color-mix(in srgb, var(--surface-2) 70%, transparent)
+  );
+  box-shadow:
+    inset 1px 2px 2px var(--edge-light),
+    inset 0 -0.11em 0.14em #6a39162e,
+    0 2px 0 var(--seam),
+    0 0.18em 0.24em #48200040;
+}
+.env-manage-left {
+  font-weight: 550;
+  font-size: 1.28em;
+  overflow-wrap: anywhere;
+  gap: 1.12em;
+}
+.env-manage-left small {
+  background: #cce5b9;
+  color: #2c4e1e;
+  border-radius: 0.45em;
+  font-size: 0.66em;
+  padding: 0.12em 0.39em;
+  white-space: nowrap;
+  box-shadow:
+    inset 1px 1px 2px #27400240,
+    0 1px 1px #fffa;
+  margin-left: -0.45em;
+}
+.grip {
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+  color: var(--text-3);
+  width: 1.3em;
+  height: 1.64em;
+  font-size: 0.86em;
+}
+.grip i {
+  display: block;
+  width: 0.83em;
+  height: 1.25em;
+  background: radial-gradient(circle at 53% 52%, #604e3f 12%, #b0977d 38%, #fff8 44%, transparent 60%) 0
+    0/50% 33.333%;
+  filter: drop-shadow(0 1px 0 var(--edge-light));
+}
+.grip i:before {
+  content: none;
+}
+.grip:active {
+  cursor: grabbing;
+}
+.env-manage-item.drop-target {
+  outline: 3px solid #ff8500;
+  background: var(--primary-soft);
+}
+.env-actions {
+  gap: 0.93em;
+}
+.env-actions button {
+  display: grid;
+  place-items: center;
+  width: 2.35em;
+  height: 1.72em;
+  border: 1px solid var(--border);
+  border-radius: 0.48em;
+  background: var(--control-face);
+  box-shadow: var(--control-depth);
+}
+.env-actions svg {
+  width: 1.24em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.95;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.env-actions button:hover {
+  color: var(--primary);
+}
+.env-actions button:active {
+  box-shadow: var(--well);
+}
+.env-manage-left .tag-dot,
+#envColors button {
+  width: 1.18em;
+  height: 1.18em;
+  border-radius: 50%;
+  flex: none;
+  margin: 0;
+  background-image:
+    radial-gradient(ellipse 28% 17% at 31% 21%, white 9%, #ffffff85 46%, transparent 95%),
+    radial-gradient(ellipse 48% 45% at 60% 80%, #fff9, transparent),
+    linear-gradient(135deg, #0002, transparent 45%, #0003);
+  box-shadow:
+    inset 0.06em 0.09em 0.12em #0005,
+    inset -0.08em -0.08em 0.09em #0004,
+    0 0.07em 0.13em #44270059,
+    0 0 0 0.11em #fff9ed;
+}
+.env-manage-left .tag-dot {
+  position: relative;
+  filter: saturate(1.45);
+  box-shadow:
+    inset 0 0.12em 0.18em #0007,
+    inset 0.04em -0.14em 0.16em #0004,
+    0 0 0 2px white,
+    0 0.11em 0.13em #6d390973;
+  background-image:
+    radial-gradient(ellipse 22% 14% at 35% 23%, #fff 20%, transparent 97%),
+    linear-gradient(155deg, #fff4, transparent 38%, #0003 78%);
+}
+.env-manage-left .tag-dot:before {
+  content: '';
+  position: absolute;
+  inset: 0.09em;
+  transform: rotate(-32deg);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 -0.09em 0.045em #ffffffd9,
+    inset 0 -0.16em 0.2em #fffa;
+  background: radial-gradient(ellipse 18% 11% at 36% 15%, white 18%, #fffc 44%, transparent 100%);
+}
+.env-manage-left .tag-dot:after {
+  content: '';
+  position: absolute;
+  inset: 96% 4% -17%;
+  border-radius: 50%;
+  background-color: inherit;
+  filter: blur(0.15em);
+  opacity: 0.52;
+}
+.env-add-row {
+  border-top: 1px solid var(--text-3);
+  box-shadow: inset 0 2px var(--edge-light);
+  padding-top: 1.52em;
+}
+#envDialog #newEnvNameInput {
+  min-width: 0;
+  flex: 1;
+  height: 2.34em;
+  padding: 0 0.77em;
+  font-size: 1.13em;
+  border-radius: 0.49em;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    inset 1px 3px 5px #66320042,
+    0 0 0 3px var(--surface-2),
+    0 -2px 2px 4px var(--border-strong),
+    0 3px 1px 3px var(--edge-light);
+}
+#envDialog #newEnvNameInput:focus {
+  border-color: var(--border-strong);
+  outline: none;
+  caret-color: var(--primary);
+}
+#envDialog #newEnvNameInput:focus-visible {
+  outline: 2px solid var(--primary-border);
+  outline-offset: 3px;
+}
+#envDialog .env-add-row .btn {
+  order: 2;
+  padding: 0.32em 1em;
+  font-size: 1.13em;
+}
+#addEnvForm:not([data-edit]) [type='submit']:before {
+  content: '+';
+  font-size: 1.3em;
+  line-height: 1;
+}
+#envColors {
+  gap: 0.7em;
+  margin-inline: 0.36em;
+}
+#envColors button {
+  width: 1.47em;
+  height: 1.47em;
+}
+#envColors button[aria-pressed='true'] {
+  box-shadow:
+    inset 1px 3px 4px #0004,
+    0 0 0 0.18em var(--surface),
+    0 0 0 0.23em var(--border-strong),
+    0 0.28em 0.38em #45210082;
+}
+#envColors button[aria-pressed='true']:after {
+  content: '✓';
+  font-weight: 800;
+  color: white;
+  text-shadow: 0 1px 2px #0007;
+}
+#envDialog .modal-foot {
+  border: 0;
+  position: relative;
+  justify-content: flex-end;
+  padding: 0.39em 1.93em 1.57em;
+}
+.foot-groove {
+  position: absolute;
+  top: -0.35em;
+  left: var(--lip);
+  width: calc(100% - 2 * var(--lip));
+  height: 1.72em;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--seam);
+  stroke-width: 0.9;
+  filter: drop-shadow(0 2px 0 var(--edge-light));
+}
+#envDialog .modal-foot .btn {
+  font-size: 1.24em;
+  padding: 0.31em 2.45em;
+  border-radius: 0.7em;
+  border: 1px solid var(--border-strong);
+}
+@media (min-width: 700px) {
+  #newEnvColorInput {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  #envDialog .modal-head {
+    padding: 0.85em 0 0.55em;
+    margin: 0 1em;
+  }
+  #envDialog .modal-body {
+    padding: 1em;
+    gap: 1em;
+  }
+  #envDialog .modal-foot {
+    padding: 0.8em 1em;
+    border-top: 1px solid var(--border);
+  }
+  #envDialog .modal-foot .btn {
+    padding: 0.3em 1.6em;
+    font-size: 1em;
+  }
+  #envColors,
+  .foot-groove {
+    display: none;
+  }
+  .env-manage-left {
+    gap: 0.52em;
+    font-size: 1em;
+  }
+  .env-manage-item {
+    padding: 0.54em;
+    gap: 0.32em;
+  }
+  #envDialogTitle {
+    font-size: 1.2em;
+  }
+  #envDialog .icon-close {
+    font-size: 1em;
+  }
+  #envDialog #newEnvNameInput {
+    font-size: 0.92em;
+  }
+  .env-actions {
+    gap: 0.42em;
+    margin-left: auto;
+  }
+  .env-add-row {
+    gap: 0.53em;
+  }
+  #newEnvColorInput {
+    width: 5em;
+  }
+  #envDialog .env-add-row .btn {
+    padding: 0.4em 0.64em;
+    font-size: 0.95em;
+  }
+}

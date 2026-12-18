@@ -1,0 +1,248 @@
+import { bundledMark, brandNames, brandMarkup } from '../../platform/brands.js';
+import { $, genId, esc, showToast } from '../../ui/dom.js';
+import { TONES, SWATCH_HEX, FA_ICONS, FA_ICON_SET, hashFaIcon } from '../../platform/icons.js';
+import { data, state, saveData } from '../../app/store.js';
+import { safeUrl } from './links.js';
+
+let selectedLinkColor = 'blue';
+let selectedIconMode = 'auto';
+let selectedLinkIcon = ''; // '' = deterministic hash by domain/title
+
+function currentPreviewFaIcon() {
+  if (selectedLinkIcon && FA_ICON_SET.has(selectedLinkIcon)) return selectedLinkIcon;
+  let hostSeed = '';
+  try {
+    hostSeed = new URL($('linkDefaultUrlInput').value.trim()).hostname;
+  } catch (_) {}
+  return hashFaIcon(hostSeed || $('linkTitleInput').value.trim() || 'site');
+}
+
+function renderIconPicker() {
+  const modeBtns = $('iconModeTabs').querySelectorAll('[data-icon-mode]');
+  modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.iconMode === selectedIconMode));
+  $('customFaviconField').hidden = selectedIconMode === 'icon';
+
+  const brand = bundledMark(
+    { iconMode: selectedIconMode, icon: selectedLinkIcon, faviconUrl: $('linkFaviconUrlInput').value },
+    $('linkDefaultUrlInput').value,
+  );
+  $('linkIconHint').textContent = brand
+    ? '内置网站图标'
+    : selectedIconMode === 'auto'
+      ? '网站图标不可用时显示下方图标'
+      : '使用所选图标';
+  const prev = $('linkIconPreview');
+  prev.className = 'u-ico tone-' + selectedLinkColor;
+  prev.innerHTML =
+    (brand || '<i class="fa-solid fa-' + esc(currentPreviewFaIcon()) + '" aria-hidden="true"></i>') +
+    '<strong>' +
+    esc($('linkTitleInput').value || '网站名称') +
+    '</strong>';
+  const q = ($('iconSearchInput').value || '').trim().toLowerCase();
+  const list = q
+    ? FA_ICONS.filter((ic) => ic.id.includes(q) || ic.kw.toLowerCase().includes(q))
+    : FA_ICONS;
+  const brands = brandNames
+    .filter((name) => name.includes(q))
+    .map((name) => {
+      const id = 'brand-' + name;
+      const active = selectedIconMode === 'icon' ? selectedLinkIcon === id : brand === brandMarkup(name);
+      return `<button type="button" title="${name}" aria-label="${name}" class="icon-choice brand-choice ${active ? 'active' : ''}" data-pick-icon="${id}">${brandMarkup(name)}</button>`;
+    })
+    .join('');
+  const autoChip = !q
+    ? '<button type="button" class="icon-choice is-auto-chip' +
+      (!brand && selectedLinkIcon === '' ? ' active' : '') +
+      '" data-pick-icon="" title="按域名自动 匹配图标">自动</button>'
+    : '';
+  $('linkIconGrid').innerHTML =
+    brands +
+    autoChip +
+    list
+      .map(
+        (ic) =>
+          '<button type="button" class="icon-choice' +
+          (selectedLinkIcon === ic.id ? ' active' : '') +
+          '" data-pick-icon="' +
+          esc(ic.id) +
+          '" title="fa-' +
+          esc(ic.id) +
+          '" aria-label="' +
+          esc(ic.id) +
+          '"><i class="fa-solid fa-' +
+          esc(ic.id) +
+          '"></i></button>',
+      )
+      .join('');
+}
+
+function renderLinkSwatches() {
+  $('linkColorSwatches').innerHTML = TONES.map(
+    (c) =>
+      '<button type="button" class="swatch' +
+      (selectedLinkColor === c ? ' active' : '') +
+      '" data-swatch="' +
+      c +
+      '" style="background:' +
+      SWATCH_HEX[c] +
+      '" aria-label="' +
+      c +
+      '"></button>',
+  ).join('');
+}
+
+function addEnvUrlRow(envId, urlValue) {
+  const container = $('envUrlRows');
+  const row = document.createElement('div');
+  row.className = 'env-url-row';
+  const opts = data.envs
+    .map(
+      (e) =>
+        '<option value="' +
+        esc(e.id) +
+        '"' +
+        (e.id === envId ? ' selected' : '') +
+        '>' +
+        esc(e.name) +
+        '</option>',
+    )
+    .join('');
+  row.innerHTML =
+    '<select class="env-row-select">' +
+    opts +
+    '</select>' +
+    '<input type="url" class="env-row-url" placeholder="https:// 或 http://192.168..." value="' +
+    esc(urlValue || '') +
+    '">' +
+    '<button type="button" class="row-del" title="移除此环境地址" aria-label="移除"><i class="fa-solid fa-xmark"></i></button>';
+  row.querySelector('.row-del').onclick = () => row.remove();
+  container.appendChild(row);
+}
+
+export function openLinkDialog(linkId) {
+  const link = linkId ? data.links.find((x) => x.id === linkId) : null;
+  $('linkDialogTitle').textContent = link ? '编辑网址' : '添加网址';
+  $('linkIdInput').value = link ? link.id : '';
+  $('linkTitleInput').value = link ? link.title : '';
+  $('linkGroupInput').value = link
+    ? link.group || '常用'
+    : state.activeGroup !== 'ALL'
+      ? state.activeGroup
+      : '常用';
+  $('linkDefaultUrlInput').value = link ? link.defaultUrl || '' : '';
+  $('linkFaviconUrlInput').value = link ? link.faviconUrl || '' : '';
+  $('iconSearchInput').value = '';
+  selectedLinkColor = link && TONES.includes(link.color) ? link.color : 'blue';
+  selectedIconMode = link && link.iconMode === 'icon' ? 'icon' : 'auto';
+  selectedLinkIcon =
+    link &&
+    typeof link.icon === 'string' &&
+    (FA_ICON_SET.has(link.icon) ||
+      (link.icon.startsWith('brand-') && brandNames.includes(link.icon.slice(6))))
+      ? link.icon
+      : '';
+  renderLinkSwatches();
+  renderIconPicker();
+
+  const rowsHost = $('envUrlRows');
+  rowsHost.innerHTML = '';
+  if (link && link.envUrls) {
+    for (const [eid, u] of Object.entries(link.envUrls)) {
+      if (u && data.envs.some((e) => e.id === eid)) addEnvUrlRow(eid, u);
+    }
+  }
+  $('deleteLinkBtn').hidden = !link;
+  $('linkDialog').showModal();
+  $('linkTitleInput').focus();
+}
+
+export function bindEditor(renderGroupTabs, renderUrlGrid) {
+  $('linkColorSwatches').onclick = (e) => {
+    const sw = e.target.closest('[data-swatch]');
+    if (!sw) return;
+    selectedLinkColor = sw.dataset.swatch;
+    renderLinkSwatches();
+    renderIconPicker();
+  };
+  $('iconModeTabs').onclick = (e) => {
+    const btn = e.target.closest('[data-icon-mode]');
+    if (!btn) return;
+    selectedIconMode = btn.dataset.iconMode;
+    if (selectedIconMode === 'auto' && selectedLinkIcon.startsWith('brand-')) selectedLinkIcon = '';
+    renderIconPicker();
+  };
+  $('linkIconGrid').onclick = (e) => {
+    const btn = e.target.closest('[data-pick-icon]');
+    if (!btn) return;
+    selectedLinkIcon = btn.dataset.pickIcon;
+    if (selectedLinkIcon) selectedIconMode = 'icon';
+    renderIconPicker();
+  };
+  $('iconSearchInput').oninput = () => renderIconPicker();
+  $('randomIconBtn').onclick = () => {
+    const pool = FA_ICONS.filter((x) => x.id !== selectedLinkIcon);
+    selectedIconMode = 'icon';
+    selectedLinkIcon = pool[Math.floor(Math.random() * pool.length)].id;
+    renderIconPicker();
+  };
+  $('linkTitleInput').oninput = renderIconPicker;
+  $('linkDefaultUrlInput').oninput = renderIconPicker;
+  $('linkFaviconUrlInput').oninput = renderIconPicker;
+  $('addEnvUrlRowBtn').onclick = () => {
+    const used = new Set(
+      Array.from($('envUrlRows').querySelectorAll('.env-row-select')).map((s) => s.value),
+    );
+    const next = data.envs.find((e) => !used.has(e.id)) || data.envs[0];
+    addEnvUrlRow(next ? next.id : 'public', '');
+  };
+  $('linkForm').onsubmit = (e) => {
+    e.preventDefault();
+    const id = $('linkIdInput').value;
+    const title = $('linkTitleInput').value.trim();
+    const group = $('linkGroupInput').value.trim() || '常用';
+    const defaultUrl = safeUrl($('linkDefaultUrlInput').value);
+    const faviconUrl = safeUrl($('linkFaviconUrlInput').value);
+    if (!title || !defaultUrl) {
+      showToast('请填写网站名称与有效的 http/https 网址');
+      return;
+    }
+    const envUrls = Object.create(null);
+    for (const row of $('envUrlRows').querySelectorAll('.env-url-row')) {
+      const eid = row.querySelector('.env-row-select').value;
+      const u = safeUrl(row.querySelector('.env-row-url').value);
+      if (u && envUrls[eid]) return showToast('同一环境只能填写一个网址');
+      if (eid && u) envUrls[eid] = u;
+    }
+    const patch = {
+      title,
+      group,
+      icon: selectedLinkIcon,
+      iconMode: selectedIconMode,
+      faviconUrl,
+      color: selectedLinkColor,
+      defaultUrl,
+      envUrls,
+    };
+    if (id) {
+      const idx = data.links.findIndex((x) => x.id === id);
+      if (idx >= 0) data.links[idx] = { ...data.links[idx], ...patch };
+    } else {
+      data.links.push({ id: genId(), ...patch });
+    }
+    saveData('网址已保存');
+    $('linkDialog').close();
+    renderGroupTabs();
+    renderUrlGrid();
+    showToast(id ? '网址已更新' : '已添加到网址大盘');
+  };
+  $('deleteLinkBtn').onclick = () => {
+    const id = $('linkIdInput').value;
+    if (!id || !confirm('删除这个网址？')) return;
+    data.links = data.links.filter((x) => x.id !== id);
+    saveData('网址已删除');
+    $('linkDialog').close();
+    renderGroupTabs();
+    renderUrlGrid();
+    showToast('已删除该网址');
+  };
+}

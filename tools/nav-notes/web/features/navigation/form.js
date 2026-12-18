@@ -1,0 +1,75 @@
+export const linkForm = `
+<dialog class="modal" id="linkDialog" aria-labelledby="linkDialogTitle">
+  <form class="modal-box" id="linkForm">
+    <div class="modal-head">
+      <h2 id="linkDialogTitle">添加网址</h2>
+      <button type="button" class="icon-close" data-close-dialog aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="linkIdInput">
+      <div class="form-row">
+        <label class="field">
+          <span>名称 *</span>
+          <input type="text" id="linkTitleInput" required maxlength="60" placeholder="例如：ComfyUI 出图台">
+        </label>
+        <label class="field">
+          <span>分组</span>
+          <input type="text" id="linkGroupInput" list="groupSuggestions" maxlength="24" placeholder="例如：常用 / 自托管 / AI">
+          <datalist id="groupSuggestions"></datalist>
+        </label>
+      </div>
+
+      <label class="field">
+        <span>默认网址 *</span>
+        <input type="url" id="linkDefaultUrlInput" required placeholder="https://example.com">
+      </label>
+
+      <div class="icon-config-box">
+        <div class="icon-config-head">
+          <div class="icon-preview-wrap">
+            <span class="u-ico tone-blue" id="linkIconPreview"><i class="fa-solid fa-globe"></i></span>
+            <div>
+              <div class="icon-config-title">图标设置</div>
+              <div class="icon-config-sub" id="linkIconHint">优先加载网站 Favicon，失败时回退为下方图标</div>
+            </div>
+          </div>
+          <div class="icon-mode-tabs" id="iconModeTabs" role="tablist">
+            <button type="button" class="icon-mode-btn active" data-icon-mode="auto">自动 Favicon</button>
+            <button type="button" class="icon-mode-btn" data-icon-mode="icon">自选图标</button>
+          </div>
+        </div>
+
+        <div class="icon-toolbar">
+          <div class="color-swatches" id="linkColorSwatches"></div>
+          <div class="icon-toolbar-right">
+            <input type="search" id="iconSearchInput" class="icon-search" placeholder="筛选图标…">
+            <button type="button" class="btn btn-soft btn-xs" id="randomIconBtn" title="按 Hash 或随机选一个图标"><i class="fa-solid fa-shuffle"></i> 换一个</button>
+          </div>
+        </div>
+
+        <div class="icon-grid" id="linkIconGrid" role="listbox" aria-label="FontAwesome 图标选择"></div>
+
+        <label class="field" id="customFaviconField">
+          <span>自定义 Favicon 地址（选填）</span>
+          <input type="url" id="linkFaviconUrlInput" placeholder="https://example.com/favicon.svg">
+        </label>
+      </div>
+
+      <div class="env-urls-box">
+        <div class="env-urls-head">
+          <span>分环境专属网址</span>
+          <button type="button" class="btn btn-soft btn-xs" id="addEnvUrlRowBtn"><i class="fa-solid fa-plus"></i> 添加环境地址</button>
+        </div>
+        <div class="env-url-rows" id="envUrlRows"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-danger-ghost" id="deleteLinkBtn" hidden><i class="fa-solid fa-trash"></i> 删除</button>
+      <div class="modal-foot-right">
+        <button type="button" class="btn btn-ghost" data-close-dialog>取消</button>
+        <button type="submit" class="btn btn-dark">保存网址</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+`;

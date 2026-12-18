@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || '/root/.npm/_npx/f15a2c6009a805b8/node_modules/playwright');
 
-const PKG_DIR = path.resolve(__dirname, '../../../../artifacts/nav-notes/package');
+const PKG_DIR = process.env.NAV_PACKAGE || path.resolve(__dirname, '../../../../artifacts/nav-notes/package');
 const SHOT_DIR = path.resolve(__dirname, '../../../../artifacts/nav-notes');
 
 const MIME = {
@@ -15,6 +15,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -49,7 +50,7 @@ function startStaticServer(root) {
   const { server, url } = await startStaticServer(PKG_DIR);
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || '/root/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome',
-    args: ['--no-sandbox'],
+    args: ['--no-sandbox','--enable-unsafe-swiftshader'],
   });
   const errors = [];
   try {
@@ -62,6 +63,9 @@ function startStaticServer(root) {
       }
     });
 
+    const legacy = (await import('./fixtures/legacy.mjs')).defaultData();
+    await page.goto(url + '/tool.json');
+    await page.evaluate(data => localStorage.setItem('bookstark_nav_notes_v1',JSON.stringify(data)),legacy);
     await page.goto(url, { waitUntil: 'networkidle' });
     // Force light theme first via unified settings dropdown
     if ((await page.locator('html').getAttribute('data-theme')) === 'dark') {
@@ -77,7 +81,7 @@ function startStaticServer(root) {
     assert.strictEqual(await page.locator('#notesSection').isVisible(), false, 'Notes hidden on default Nav tab');
     assert.strictEqual(await page.locator('#viewSeg').isVisible(), true, 'View segmented tab switcher visible');
     assert.strictEqual(await page.locator('.url-tile').count(), 5, '5 default URLs');
-    assert.strictEqual(await page.locator('.url-tile .u-ico i.fa-solid').count(), 5, 'every URL has deterministic FA fallback icon');
+    assert.strictEqual(await page.locator('.url-tile .u-ico :is(i.fa-solid,.mark)').count(), 5, 'every URL has a local icon');
 
     // Cross-module search badge test: searching ComfyUI on Nav tab lights up badge on 随记 tab!
     await page.fill('#globalSearch', 'ComfyUI');
@@ -111,7 +115,7 @@ function startStaticServer(root) {
     // 4. Add custom environment "Tailscale"
     await page.click('#openEnvManageBtn');
     await page.fill('#newEnvNameInput', 'Tailscale');
-    await page.selectOption('#newEnvColorInput', 'purple');
+    await page.click('#envColors [data-color=purple]');
     await page.click('#addEnvForm button[type="submit"]');
     assert.ok((await page.locator('#envBar').textContent()).includes('Tailscale'));
     await page.locator('#envDialog [data-close-dialog]').first().click();
@@ -161,6 +165,7 @@ function startStaticServer(root) {
     // 6. Switch to Notes tab and add tag + content scratchpad note with auto-detected path
     await page.click('[data-view-tab="notes"]');
     assert.strictEqual(await page.locator('.memo-card').count(), 4, '4 default memos');
+    await page.click("#write");
     await page.fill('#noteInput', '#模型 #新卡 DeepSeek-R1 量化权重\n/data/models/deepseek-r1-32b.gguf');
     await page.click('#submitNoteBtn');
     assert.strictEqual(await page.locator('.memo-card').count(), 5, '5 memos after add');
@@ -174,6 +179,7 @@ function startStaticServer(root) {
     assert.strictEqual(await page.locator('.memo-card').count(), 5, 'reset back to 5 memos');
 
     // 8. Inline edit note
+    await newCard.locator(".memo-more").click();
     await newCard.locator('[data-edit-note]').click();
     await page.fill('#inlineEditArea', '#模型 #新卡 DeepSeek-R1 32B 已校验\n/data/models/deepseek-r1-32b.gguf');
     await newCard.locator('[data-save-edit]').click();
@@ -234,10 +240,12 @@ function startStaticServer(root) {
     });
     assert.strictEqual(mob.overflow, false, 'no horizontal overflow at 390px');
     assert.strictEqual(mob.sameRow, true, 'Brand and Settings button share single top row on mobile');
+    await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(SHOT_DIR, 'live-e2e-mobile.png'), fullPage: true });
 
+    await require('./desk.cjs')({browser, url, shots: SHOT_DIR, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
-    console.log('PASS: NavNotes v1.2.0 E2E (3-way tab, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');
+    console.log('PASS: NavNotes v2.0.0 E2E (3-way tab, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');
   } finally {
     await browser.close();
     server.close();
