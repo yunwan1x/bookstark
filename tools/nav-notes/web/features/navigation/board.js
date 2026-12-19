@@ -7,11 +7,16 @@ import { TONES, resolveIconMeta, hydrateFavicons } from '../../platform/icons.js
 import { data, state } from '../../app/store.js';
 import { displayHost, resolveLink, listLinkEndpoints } from './links.js';
 import { openEnvPopover } from './quick-menu.js';
+import { linkMenu, recentLinks } from './link-menu.js';
+import { bindTileDrag } from './organize.js';
 import { openLinkDialog } from './link-editor.js';
 
 export function renderUrlGrid() {
   const q = state.searchQuery.trim().toLowerCase();
+  const recent = recentLinks();
   const list = data.links.filter((link) => {
+    if (state.linkView === 'recent' && !recent.includes(link.id)) return false;
+    if (state.linkView === 'pin' && !link.pinned) return false;
     const g = (link.group || '常用').trim() || '常用';
     if (state.activeGroup !== 'ALL' && g !== state.activeGroup) return false;
     if (!q) return true;
@@ -22,6 +27,9 @@ export function renderUrlGrid() {
       (link.title || '').toLowerCase().includes(q) || g.toLowerCase().includes(q) || allUrls.includes(q)
     );
   });
+  list.sort(state.linkView === 'recent'
+    ? (a, b) => recent.indexOf(a.id) - recent.indexOf(b.id)
+    : (a, b) => Number(!!b.pinned) - Number(!!a.pinned));
   state.lastUrlMatchCount = list.length;
 
   const grid = $('urlGrid');
@@ -29,6 +37,8 @@ export function renderUrlGrid() {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.textContent = data.links.length ? '当前筛选下没有匹配的网址' : '还没有网址';
+    if (!q && state.linkView !== 'all') empty.textContent =
+      state.linkView === 'pin' ? '长按网址即可置顶' : '打开过的网址会显示在这里';
     grid.replaceChildren(empty);
     return;
   }
@@ -59,6 +69,7 @@ export function renderUrlGrid() {
         '" data-link-id="' +
         esc(link.id) +
         '">' +
+        (link.pinned ? '<i class="fa-solid fa-thumbtack pin-mark" aria-label="已置顶"></i>' : '') +
         '<a class="url-tile-link" ' +
         target +
         ' title="' +
@@ -110,7 +121,17 @@ export function bindBoard() {
 
   // URL Grid delegation
   const grid = $('urlGrid');
-  bindItemEditing(grid, 'nav', (tile) => openLinkDialog(tile.dataset.linkId));
+  bindTileDrag(grid);
+  bindItemEditing(grid, 'nav', (tile) => openLinkDialog(tile.dataset.linkId),
+    (tile) => linkMenu(tile.dataset.linkId));
+  document.addEventListener('click', (event) => {
+    const anchor = event.target.closest('a[href]');
+    const id = anchor?.closest('[data-link-id]')?.dataset.linkId;
+    if (!id || event.defaultPrevented) return;
+    try {
+      sessionStorage.setItem('nav-recent', JSON.stringify([id, ...recentLinks().filter((x) => x !== id)].slice(0, 30)));
+    } catch { /* Browsing still works when device history is unavailable. */ }
+  });
   $('urlGrid').onclick = (e) => {
     if (e.target.closest('.add-key')) return openLinkDialog(null);
     const popBtn = e.target.closest('[data-open-env-pop]');

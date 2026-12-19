@@ -42,6 +42,12 @@ dialog.modal::backdrop {
   background: #3316000a;
   backdrop-filter: blur(2.9px);
 }
+/* Resolve the wood texture in --panel-face relative to this stylesheet. */
+@media (min-width: 960px) {
+  [data-view='notes'] .notes-layout {
+    background: var(--panel-face);
+  }
+}
 .modal .modal-box,
 #settingsMenu,
 body .env-popover {

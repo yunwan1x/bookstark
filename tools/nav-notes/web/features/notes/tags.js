@@ -2,8 +2,9 @@ import { $, esc } from '../../ui/dom.js';
 import { TONES } from '../../platform/icons.js';
 import { data, state } from '../../app/store.js';
 import { renderUrlGrid } from '../navigation/board.js';
+import { filterKey, filterName, parseTags } from './syntax.js';
 
-const PRESET_TAGS = ['服务器', '模型', '下载', '定时任务', '临时', '备忘'];
+export const PRESET_TAGS = ['服务器', '模型', '下载', '定时任务', '临时', '备忘'];
 export function tagTone(tag) {
   const fixed = {
     服务器: 'blue',
@@ -17,25 +18,10 @@ export function tagTone(tag) {
     临时: 'amber',
     备忘: 'cyan',
   };
-  if (fixed[tag]) return fixed[tag];
+  if (Object.hasOwn(fixed, tag)) return fixed[tag];
   let h = 0;
   for (let i = 0; i < tag.length; i++) h = (h * 31 + tag.charCodeAt(i)) >>> 0;
   return TONES[h % TONES.length];
-}
-
-export function parseTags(content) {
-  const re = /(?:^|[\s,，;；(（\[【])#([\u4e00-\u9fa5A-Za-z0-9_./-]{1,24})/g;
-  const found = [];
-  const seen = new Set();
-  let m;
-  while ((m = re.exec(String(content || ''))) !== null) {
-    const name = m[1].replace(/[.,;:!?。，；：！？]+$/, '');
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      found.push(name);
-    }
-  }
-  return found;
 }
 
 export function formatTime(ts) {
@@ -52,41 +38,53 @@ export function formatTime(ts) {
   );
 }
 
-function computeTagStats() {
+export function computeTagStats(includeArchived = false) {
   const counts = new Map();
   let totalActive = 0;
   let pinnedCount = 0;
   let archivedCount = 0;
+  let untaggedCount = 0;
   for (const n of data.notes) {
     if (n.archived) {
       archivedCount++;
-      continue;
+      if (!includeArchived) continue;
+    } else {
+      totalActive++;
+      if (n.pinned) pinnedCount++;
     }
-    totalActive++;
-    if (n.pinned) pinnedCount++;
-    for (const tg of parseTags(n.content)) {
+    const tags = parseTags(n.content);
+    if (!n.archived && !tags.length) untaggedCount++;
+    for (const tg of tags) {
       counts.set(tg, (counts.get(tg) || 0) + 1);
     }
   }
   const sortedTags = Array.from(counts.entries()).sort(
     (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'),
   );
-  return { totalActive, pinnedCount, archivedCount, sortedTags };
+  return { totalActive, pinnedCount, archivedCount, untaggedCount, sortedTags };
 }
 
 export function renderTagRail() {
   const { totalActive, pinnedCount, archivedCount, sortedTags } = computeTagStats();
-  const host = $('tagRail');
+  const host = $('tagRailList');
+  const name = filterName(state.activeTag);
+  if (name && !sortedTags.some(([tag]) => tag === name)) state.activeTag = 'ALL';
+  const byTag = !!filterName(state.activeTag) || state.activeTag === ':untagged';
+  $('openTags').classList.toggle('active', byTag);
+  $('openTags').setAttribute('aria-pressed', String(byTag));
   const item = (key, label, count, dotTone, iconHtml) =>
     '<button type="button" class="tag-btn' +
     (state.activeTag === key ? ' active' : '') +
-    '" data-filter-tag="' +
+    (dotTone && key !== 'ALL' ? ' user-tag' : '') +
+    '" aria-pressed="' + (state.activeTag === key) + '" data-filter-tag="' +
     esc(key) +
     '">' +
     '<span class="tag-btn-left">' +
     (iconHtml || '<span class="tag-dot dot-' + esc(dotTone || 'blue') + '"></span>') +
     '<span class="tag-btn-label">' +
-    esc(label) +
+    (key === 'ALL' || key === 'PINNED' || key === 'ARCHIVED'
+      ? '<span class="wide-label">' + label + '</span><span class="short-label">' + (key === 'ALL' ? '全部' : label.slice(1)) + '</span>'
+      : esc(label)) +
     '</span>' +
     '</span>' +
     '<span class="tag-count">' +
@@ -94,18 +92,15 @@ export function renderTagRail() {
     '</span>' +
     '</button>';
 
-  const tagButtons = sortedTags.map(([tg, c]) => item(tg, '#' + tg, c, tagTone(tg))).join('');
+  const tagButtons = sortedTags.map(([tg, c]) => item(filterKey(tg), '#' + tg, c, tagTone(tg))).join('');
   host.innerHTML =
-    '<div class="rail-section-label"><i class="fa-solid fa-tag"></i> 标签</div>' +
-    '<div class="tag-rail-list">' +
     item('ALL', '全部记录', totalActive, 'blue') +
     tagButtons +
     item('PINNED', '已置顶', pinnedCount, '', '<i class="fa-solid fa-thumbtack fa-xs"></i>') +
-    item('ARCHIVED', '已归档', archivedCount, '', '<i class="fa-solid fa-box-archive fa-xs"></i>') +
-    '</div>';
+    item('ARCHIVED', '已归档', archivedCount, '', '<i class="fa-solid fa-box-archive fa-xs"></i>');
 
   // Quick tags in composer
-  const mergedQuick = Array.from(new Set([...PRESET_TAGS, ...sortedTags.map(([tg]) => tg)]));
+  const mergedQuick = Array.from(new Set([...sortedTags.map(([tg]) => tg), ...PRESET_TAGS]));
   $('quickTagChips').innerHTML = mergedQuick
     .map(
       (tg, i) =>
@@ -125,8 +120,12 @@ export function bindTags(renderMemoGrid, updateSearchBadges) {
     const btn = e.target.closest('[data-filter-tag]');
     if (!btn) return;
     state.activeTag = btn.dataset.filterTag;
-    $('tagRail').querySelector('.active')?.classList.remove('active');
-    btn.classList.add('active');
+    state.todoOnly = false;
+    for (const entry of $('tagRail').querySelectorAll('[aria-pressed]')) {
+      const active = entry === btn || (entry.id === 'openTags' && !!filterName(state.activeTag));
+      entry.classList.toggle('active', active);
+      entry.setAttribute('aria-pressed', String(active));
+    }
     renderMemoGrid();
   };
   $('activeFilterBar').onclick = (e) => {

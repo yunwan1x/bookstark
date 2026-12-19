@@ -4,7 +4,7 @@ export const deleteDialog = `
 <dialog class="modal" id="deleteDialog" aria-labelledby="deleteHeading">
   <form method="dialog" class="modal-box">
     <h2 id="deleteHeading"></h2>
-    <p>删除后无法恢复。</p>
+    <p>移入回收站，可在「设置 → 数据与备份」中恢复。</p>
     <div class="modal-foot-right">
       <button class="btn" value="cancel" autofocus>取消</button>
       <button class="btn" value="delete">确认删除</button>

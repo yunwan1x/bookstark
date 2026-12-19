@@ -3,8 +3,10 @@ import { confirmDelete } from '../../ui/confirm-delete.js';
 import { bundledMark, brandNames, brandMarkup } from '../../platform/brands.js';
 import { $, genId, esc, showToast } from '../../ui/dom.js';
 import { TONES, SWATCH_HEX, FA_ICONS, FA_ICON_SET, hashFaIcon } from '../../platform/icons.js';
-import { data, state, saveData } from '../../app/store.js';
+import { data, state, commitData } from '../../app/store.js';
 import { safeUrl } from './links.js';
+import { recycle } from '../settings/trash.js';
+import { refresh } from '../../ui/sheet.js';
 
 let selectedLinkColor = 'blue';
 let selectedIconMode = 'auto';
@@ -119,19 +121,23 @@ function addEnvUrlRow(envId, urlValue) {
     '<button type="button" class="row-del" title="移除此环境地址" aria-label="移除"><i class="fa-solid fa-xmark"></i></button>';
   row.querySelector('.row-del').onclick = () => row.remove();
   container.appendChild(row);
+  if (!urlValue) row.querySelector('input').focus();
 }
 
-export function openLinkDialog(linkId) {
+export function openLinkDialog(linkId, preset = {}) {
   const link = linkId ? data.links.find((x) => x.id === linkId) : null;
   $('linkDialogTitle').textContent = link ? '编辑网址' : '添加网址';
   $('linkIdInput').value = link ? link.id : '';
-  $('linkTitleInput').value = link ? link.title : '';
+  $('linkTitleInput').value = link ? link.title : preset.title || '';
+  $('linkForm').dataset.note = preset.noteId || '';
   $('linkGroupInput').value = link
     ? link.group || '常用'
     : state.activeGroup !== 'ALL'
       ? state.activeGroup
       : '常用';
-  $('linkDefaultUrlInput').value = link ? link.defaultUrl || '' : '';
+  $('linkDefaultUrlInput').value = link ? link.defaultUrl || '' : preset.url || '';
+  $('iconOptions').open = false;
+  $('envOptions').open = !!link && Object.keys(link.envUrls || {}).length > 0;
   $('linkFaviconUrlInput').value = link ? link.faviconUrl || '' : '';
   $('iconSearchInput').value = '';
   selectedLinkColor = link && TONES.includes(link.color) ? link.color : 'blue';
@@ -155,10 +161,17 @@ export function openLinkDialog(linkId) {
   }
   $('deleteLinkBtn').hidden = !link;
   $('linkDialog').showModal();
-  $('linkTitleInput').focus();
+  $(link || preset.url ? 'linkTitleInput' : 'linkDefaultUrlInput').focus();
 }
 
-export function bindEditor(renderGroupTabs, renderUrlGrid) {
+export function bindEditor() {
+  $('linkDefaultUrlInput').addEventListener('change', () => {
+    const url = safeUrl($('linkDefaultUrlInput').value);
+    if (url && !$('linkTitleInput').value.trim()) {
+      $('linkTitleInput').value = new URL(url).hostname.slice(0, 60);
+      renderIconPicker();
+    }
+  });
   $('linkColorSwatches').onclick = (e) => {
     const sw = e.target.closest('[data-swatch]');
     if (!sw) return;
@@ -225,32 +238,25 @@ export function bindEditor(renderGroupTabs, renderUrlGrid) {
       defaultUrl,
       envUrls,
     };
-    const previous = data.links;
-    data.links = id
-      ? previous.map((link) => link.id === id ? { ...link, ...patch } : link)
-      : [...previous, { id: genId(), ...patch }];
-    if (!saveData('网址已保存')) {
-      data.links = previous;
-      return;
-    }
+    const linkId = id || genId();
+    const links = id
+      ? data.links.map((link) => link.id === id ? { ...link, ...patch } : link)
+      : [...data.links, { id: linkId, ...patch }];
+    const noteId = $('linkForm').dataset.note;
+    const notes = noteId ? data.notes.map((note) =>
+      note.id === noteId && !note.linkId ? { ...note, linkId } : note) : data.notes;
+    if (!commitData({ links, notes }, '网址已保存')) return;
     $('linkDialog').close();
-    renderGroupTabs();
-    renderUrlGrid();
+    if (!id) state.linkView = 'all';
+    refresh();
     showToast(id ? '网址已更新' : '已添加到网址大盘');
   };
   $('deleteLinkBtn').onclick = async () => {
     const id = $('linkIdInput').value;
     if (!id || !(await confirmDelete('网址'))) return;
-    const previous = data.links;
-    data.links = previous.filter((x) => x.id !== id);
-    if (!saveData('网址已删除')) {
-      data.links = previous;
-      return;
-    }
-    $('linkDialog').close();
-    renderGroupTabs();
-    renderUrlGrid();
-    if (!data.links.length) setEditing('');
-    showToast('已删除该网址');
+    recycle('links', new Set([id]), () => {
+      $('linkDialog').close();
+      if (!data.links.length) setEditing('');
+    });
   };
 }

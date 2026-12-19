@@ -1,17 +1,41 @@
 import { $, genId, showToast } from '../../ui/dom.js';
 import { data, state, saveData } from '../../app/store.js';
 import { renderTagRail } from './tags.js';
-import { renderMemoGrid } from './notebook.js';
+import { matchesView, renderMemoGrid } from './notebook.js';
+import { filterName } from './syntax.js';
+import { readDraft, writeDraft } from './drafts.js';
+
+const partialTag = (ta) =>
+  ta.value.slice(0, ta.selectionStart).match(/(?:^|[\s,，;；(（\[【])#([\u4e00-\u9fa5A-Za-z0-9_./-]*)$/);
 
 export function bindComposer() {
+  let prefill = '';
+  $('noteInput').value = readDraft('new')?.text || '';
+  function markDraft(saved) {
+    const exists = !!$('noteInput').value && $('noteInput').value !== prefill;
+    $('write').lastChild.textContent = exists ? ' 续写' : ' 新建';
+    $('syncStatus').textContent = !exists ? '' : saved ? '草稿已保存' : '草稿未保存';
+  }
+  markDraft(true);
   const fold = () => $('noteComposer').querySelector(':focus')?.blur();
+  // Some touch browsers blur the textarea before the tapped button receives a click.
+  $('noteComposer').addEventListener('mousedown', (event) => {
+    if (event.target.closest('button')) event.preventDefault();
+  });
   $('noteComposer').addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !e.isComposing) fold();
   });
   $('write').onclick = () => {
     const composer = $('noteComposer');
     composer.classList.add('opening');
-    $('noteInput').focus();
+    const input = $('noteInput');
+    const name = filterName(state.activeTag);
+    if (!input.value || input.value === prefill) {
+      prefill = name ? '#' + name + ' ' : '';
+      input.value = prefill;
+    }
+    input.focus();
+    input.dispatchEvent(new Event('input'));
     composer.classList.remove('opening');
   };
   $('quickTagChips').onclick = (e) => {
@@ -19,20 +43,21 @@ export function bindComposer() {
     if (!btn) return;
     const ta = $('noteInput');
     const tagText = '#' + btn.dataset.insertTag + ' ';
-    const partial = ta.value.slice(0, ta.selectionStart).match(/#[^#\s]*$/);
-    const start = ta.selectionStart - (partial?.[0].length || 0);
+    const partial = partialTag(ta);
+    const start = ta.selectionStart - (partial ? partial[1].length + 1 : 0);
     const end = ta.selectionEnd ?? ta.value.length;
     const prefix = start > 0 && !/\s/.test(ta.value[start - 1]) ? ' ' : '';
     ta.value = ta.value.slice(0, start) + prefix + tagText + ta.value.slice(end);
     const nextPos = start + prefix.length + tagText.length;
-    $('noteComposer').classList.remove('suggesting');
-    for (const chip of $('quickTagChips').children) chip.hidden = chip.dataset.extra === 'true';
     ta.focus();
     ta.setSelectionRange(nextPos, nextPos);
+    ta.dispatchEvent(new Event('input'));
   };
 
   $('noteInput').oninput = ({ target }) => {
-    const partial = target.value.slice(0, target.selectionStart).match(/#([^#\s]*)$/);
+    if (target.value !== prefill) prefill = '';
+    markDraft(writeDraft('new', { text: target.value === prefill ? '' : target.value }));
+    const partial = partialTag(target);
     $('noteComposer').classList.toggle('suggesting', !!partial);
     for (const chip of $('quickTagChips').children) {
       chip.hidden = partial
@@ -64,6 +89,10 @@ export function bindComposer() {
       return;
     }
     ta.value = '';
+    prefill = '';
+    writeDraft('new');
+    markDraft(true);
+    state.todoOnly = false;
     $('noteComposer').classList.remove('suggesting');
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       $('noteComposer').animate(
@@ -74,7 +103,7 @@ export function bindComposer() {
         { duration: 260 },
       );
     }
-    if (state.activeTag === 'ARCHIVED') state.activeTag = 'ALL';
+    if (!matchesView(data.notes[0], state.activeTag)) state.activeTag = 'ALL';
     fold();
     renderTagRail();
     renderMemoGrid();

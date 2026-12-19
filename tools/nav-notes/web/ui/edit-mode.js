@@ -38,7 +38,7 @@ export function syncTargets(grid, view) {
   }
 }
 
-export function bindItemEditing(grid, view, open) {
+export function bindItemEditing(grid, view, open, hold = open) {
   const find = (e) => e.target.closest('article');
   const editing = () => $('appRoot').dataset.editing === view;
   let timer, start, held;
@@ -50,13 +50,13 @@ export function bindItemEditing(grid, view, open) {
     cancel();
     held = null;
     const card = find(e);
-    if (!card || e.button !== 0 || !e.isPrimary || editing()) return;
+    if (card?.querySelector('[data-select-note]') || !card || e.button !== 0 || !e.isPrimary || editing()) return;
     start = e;
     timer = setTimeout(() => {
       cancel();
       if (!card.getClientRects().length || document.querySelector('dialog[open]')) return;
       held = card;
-      open(card);
+      hold(card);
     }, 550);
   });
   grid.addEventListener('pointermove', (e) => {
@@ -70,7 +70,7 @@ export function bindItemEditing(grid, view, open) {
     if (!card) return;
     e.preventDefault();
     cancel();
-    if (held !== card) open(card);
+    if (held !== card) hold(card);
     held = card;
   });
   grid.addEventListener(

@@ -56,6 +56,7 @@ function startStaticServer(root) {
   try {
     const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 2 });
     const page = await context.newPage();
+    page.setDefaultTimeout(7500);
     page.on('pageerror', (err) => errors.push('pageerror: ' + err.message));
     page.on('console', (msg) => {
       if (msg.type() === 'error' && !/Failed to load resource:/.test(msg.text())) {
@@ -128,6 +129,7 @@ function startStaticServer(root) {
     await page.fill('#linkTitleInput', 'NAS 管理');
     await page.fill('#linkGroupInput', '自托管');
     await page.fill('#linkDefaultUrlInput', url);
+    await page.click('#envOptions summary');
     await page.click('#addEnvUrlRowBtn');
     const firstRow = page.locator('#envUrlRows .env-url-row').nth(0);
     await firstRow.locator('select').selectOption('lan');
@@ -154,6 +156,7 @@ function startStaticServer(root) {
     await page.click('[data-edit-mode=nav]');
     assert.equal(await nasTile.getAttribute('role'), 'button');
     await nasTile.click();
+    await page.click('#iconOptions summary');
     await page.click('[data-icon-mode="icon"]');
     await page.click('[data-pick-icon="rocket"]');
     await page.screenshot({ path: path.join(SHOT_DIR, 'live-e2e-icon-picker.png') });
@@ -163,6 +166,7 @@ function startStaticServer(root) {
 
     // Switch NAS 管理 back to auto favicon for clean light screenshot
     await nasTile.click();
+    await page.click('#iconOptions summary');
     await page.click('[data-icon-mode="auto"]');
     await page.click('#linkForm button[type="submit"]');
     await nasTile.locator('.u-ico.has-favicon img.u-favicon').waitFor({ state: 'visible', timeout: 5000 });
@@ -257,6 +261,9 @@ function startStaticServer(root) {
     await page.screenshot({ path: path.join(SHOT_DIR, 'live-e2e-mobile.png'), fullPage: true });
 
     await require('./edit_mode.cjs')({browser, url, errors});
+    await require('./notes_tags.cjs')({browser, url, errors});
+    await require('./workflows.cjs')({browser, url, errors});
+    await require('./gestures.cjs')({browser, url, errors});
     await require('./desk.cjs')({browser, url, shots: SHOT_DIR, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
     console.log('PASS: NavNotes E2E (two separate tabs, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');

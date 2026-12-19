@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <title>极简导航 &amp; 随记 · BookStark</title>
   <link rel="stylesheet" href="./font-awesome.css">
   <link rel="stylesheet" href="./styles/base.css">
@@ -20,9 +20,14 @@
   <link rel="stylesheet" href="./features/search/palette.css">
   <link rel="stylesheet" href="./styles/night.css">
   <link rel="stylesheet" href="./ui/edit-mode.css">
+  <link rel="stylesheet" href="./features/notes/tags.css">
+  <link rel="stylesheet" href="./ui/sheet.css">
+  <link rel="stylesheet" href="./features/navigation/updates.css">
+  <link rel="stylesheet" href="./features/notes/actions.css">
 </head>
 <body>
   <div class="app" id="appRoot"></div>
+  <button id="toTop" aria-label="回到顶部" hidden><i class="fa-solid fa-arrow-up"></i></button>
   <div id="overlays"></div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script type="module" src="./main.js"></script>

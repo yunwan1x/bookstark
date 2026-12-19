@@ -1,0 +1,68 @@
+import { esc, showToast } from '../../ui/dom.js';
+import { sheet, button, refresh } from '../../ui/sheet.js';
+import { data, state, viewPrefs, commitData } from '../../app/store.js';
+import { focusMemo } from '../../app/layout.js';
+import { confirmDelete } from '../../ui/confirm-delete.js';
+import { setEditing } from '../../ui/edit-mode.js';
+import { recycle } from '../settings/trash.js';
+import { openNoteEditor } from '../notes/editor.js';
+import { openLinkDialog } from './link-editor.js';
+import { displayHost, listLinkEndpoints, resolveLink } from './links.js';
+import { openOrganizer } from './organize.js';
+import { copyText } from '../../platform/clipboard.js';
+
+export function recentLinks() {
+  try {
+    const list = JSON.parse(sessionStorage.getItem('nav-recent'));
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+
+export function linkMenu(id) {
+  const link = data.links.find((l) => l.id === id);
+  if (!link) return;
+  const current = resolveLink(link, data.envs, state.activeEnv);
+  const targets = listLinkEndpoints(link, data.envs, state.activeEnv);
+  const notes = data.notes.filter((n) => n.linkId === id);
+  const dialog = sheet('linkActions', link.title,
+    `<div class="destinations" data-link-id="${esc(id)}">${targets.map((ep) => `
+      <a class="desk-row" href="${esc(ep.url)}" target="_blank" rel="noopener noreferrer">
+      <div><strong>${esc(ep.name)}${ep.url === current.url ? ' · 当前' : ''}</strong>
+      <small>${esc(displayHost(ep.url))}</small></div><i class="fa-solid fa-arrow-up-right-from-square"></i></a>`).join('')}</div>
+      <div class="link-tools">
+        ${button('copyLink', '复制地址')}${button('pinLink', link.pinned ? '取消置顶' : '置顶网址')}
+        ${button('moveLink', '移动 / 排序')}${button('quickLinkEdit', '编辑网址')}
+      </div>
+      ${viewPrefs.showNotes ? `<div class="desk-row"><strong>相关速记 · ${notes.length}</strong>
+      <button class="text-action" id="addRelated">＋ 写一条</button></div>
+      ${notes.map((n) => `<button class="related-note" data-jump="${esc(n.id)}">${n.archived ? '归档 · ' : ''}${esc(n.content.slice(0, 76))}</button>`).join('')}` : ''}`,
+    button('trashLink', '删除网址', 'btn-danger-ghost') + '<button class="btn" data-dismiss>关闭</button>');
+  dialog.onclick = async (e) => {
+    const jump = e.target.closest('[data-jump]');
+    if (jump) {
+      dialog.close();
+      focusMemo(jump.dataset.jump);
+    } else if (e.target.closest('a')) {
+      dialog.close();
+    } else if (e.target.id === 'copyLink') {
+      copyText(current.url, e.target);
+    } else if (e.target.id === 'addRelated') {
+      dialog.close();
+      openNoteEditor(null, link);
+    } else if (e.target.id === 'quickLinkEdit') {
+      dialog.close();
+      openLinkDialog(id);
+    } else if (e.target.id === 'moveLink') {
+      dialog.close();
+      openOrganizer('', undefined, id);
+    } else if (e.target.id === 'pinLink') {
+      const links = data.links.map((l) => l === link ? { ...l, pinned: !l.pinned } : l);
+      if (!commitData({ links }, '已更新置顶')) return;
+      dialog.close();
+      refresh();
+      showToast(link.pinned ? '已取消置顶' : '网址已置顶');
+    } else if (e.target.id === 'trashLink' && await confirmDelete('网址')) {
+      recycle('links', new Set([id]), () => { dialog.close(); setEditing(''); });
+    }
+  };
+}

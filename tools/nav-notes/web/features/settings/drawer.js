@@ -4,12 +4,35 @@ import { DEVICE_THEME_KEY, writeDevicePref } from '../../platform/storage.js';
 import { viewPrefs, state, saveViewPrefs } from '../../app/store.js';
 import { applyViewLayout } from '../../app/layout.js';
 
-export function applyTheme(theme) {
-  const dark = theme === 'dark';
-  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  $('themeLightBtn')?.classList.toggle('active', !dark);
-  $('themeDarkBtn')?.classList.toggle('active', dark);
-  writeDevicePref(DEVICE_THEME_KEY, dark ? 'dark' : 'light');
+const system = matchMedia('(prefers-color-scheme: dark)');
+let themeChoice;
+let stopStage;
+
+export function applyTheme(theme = 'system') {
+  themeChoice = theme;
+  const dark = theme === 'dark' || (theme === 'system' && system.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  for (const button of document.querySelectorAll('[data-theme-choice]')) {
+    button.classList.toggle('active', button.dataset.themeChoice === theme);
+  }
+  writeDevicePref(DEVICE_THEME_KEY, theme);
+}
+
+async function updateDisplay() {
+  const root = document.documentElement;
+  root.dataset.density = viewPrefs.compact ? 'compact' : 'normal';
+  root.classList.toggle('lightweight', viewPrefs.lightweight);
+  $('compactMode').checked = viewPrefs.compact;
+  $('lightMode').checked = viewPrefs.lightweight;
+  if (viewPrefs.lightweight) {
+    stopStage?.();
+    stopStage = null;
+  } else if (!stopStage) {
+    try {
+      const { startStage } = await import('../../scene/stage.js');
+      if (!viewPrefs.lightweight && !stopStage) stopStage = startStage($('urlBoardSection'));
+    } catch { /* The CSS keyboard also works without WebGL. */ }
+  }
 }
 
 export function closeSettingsMenu() {
@@ -18,6 +41,15 @@ export function closeSettingsMenu() {
 }
 
 export function bindDrawer() {
+  system.addEventListener('change', () => { if (themeChoice === 'system') applyTheme('system'); });
+  for (const [id, key] of [['compactMode', 'compact'], ['lightMode', 'lightweight']]) {
+    $(id).onchange = () => {
+      viewPrefs[key] = $(id).checked;
+      if (!saveViewPrefs()) viewPrefs[key] = !viewPrefs[key];
+      updateDisplay();
+    };
+  }
+  updateDisplay();
   $('closeSettings').onclick = closeSettingsMenu;
   $('settingsTabs').onclick = ({ target }) => {
     if (!target.matches('button')) return;
@@ -43,12 +75,17 @@ export function bindDrawer() {
       showToast('至少保留 1 个显示模块');
       return;
     }
+    const previous = { ...viewPrefs };
     viewPrefs.showNav = nextNav;
     viewPrefs.showNotes = nextNotes;
+    if (!saveViewPrefs()) {
+      Object.assign(viewPrefs, previous);
+      applyViewLayout();
+      return;
+    }
     if (nextNav && nextNotes && viewPrefs.lastView) {
       state.activeView = viewPrefs.lastView;
     }
-    saveViewPrefs();
     applyViewLayout();
   };
   $('modNavCheck').onchange = () => onModuleToggle('nav', $('modNavCheck'));
@@ -56,8 +93,9 @@ export function bindDrawer() {
   $('defaultViewPills').onclick = (e) => {
     const btn = e.target.closest('[data-default-view]');
     if (!btn) return;
+    const previous = viewPrefs.defaultView;
     viewPrefs.defaultView = btn.dataset.defaultView;
-    saveViewPrefs();
+    if (!saveViewPrefs()) { viewPrefs.defaultView = previous; return; }
     applyViewLayout();
     showToast('已更新启动默认页');
   };

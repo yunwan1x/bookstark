@@ -7,11 +7,7 @@ export const board = `
   <button type="button" class="group-control group-arrow" id="groupPrev" aria-label="向左滚动分组" hidden><i class="fa-solid fa-chevron-left"></i></button>
   <div class="group-tabs" id="groupTabs" role="group" aria-label="网址分组"></div>
   <button type="button" class="group-control group-arrow" id="groupNext" aria-label="向右滚动分组" hidden><i class="fa-solid fa-chevron-right"></i></button>
-  <button type="button" class="group-control" id="groupMore" aria-label="全部分组" aria-controls="groupPicker" aria-expanded="false" hidden><i class="fa-solid fa-chevron-down"></i></button>
-  <section id="groupPicker" aria-label="全部分组" popover>
-    <h3><i class="fa-solid fa-folder-open"></i>全部分组<small id="groupCount"></small></h3>
-    <div id="groupChoices"></div>
-  </section>
+  <button type="button" class="group-control" id="groupMore" aria-label="全部分组" aria-controls="groupPicker" aria-haspopup="dialog" hidden><i class="fa-solid fa-chevron-down"></i></button>
 </div>
 <div class="board-right">
       <div class="clock-face"><time id="clock"></time></div>

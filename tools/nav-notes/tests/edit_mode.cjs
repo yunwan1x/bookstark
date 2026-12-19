@@ -43,7 +43,8 @@ module.exports = async function editMode({ browser, url, errors }) {
   await page.waitForSelector('.url-tile');
   assert.equal(await page.locator('.u-edit-btn,.memo-more,.memo-ops').count(), 0);
   const tile = page.locator('.url-tile').first();
-  await hold(tile, '#linkDialog');
+  await hold(tile, '#linkActions');
+  await page.tap('#quickLinkEdit');
   await page.tap('#linkDialog .icon-close');
   await toggle('nav', true);
   await tile.tap();

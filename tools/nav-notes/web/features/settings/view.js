@@ -29,9 +29,12 @@ export const settings = `
 <hr>
 <div class="menu-sec-title">外观主题</div>
 <div class="theme-pills" id="themePills" role="radiogroup" aria-label="外观主题">
+  <button type="button" class="dv-pill" data-theme-choice="system">跟随系统</button>
   <button type="button" class="dv-pill" id="themeLightBtn" data-theme-choice="light"><i class="fa-solid fa-sun" aria-hidden="true"></i> 浅色</button>
   <button type="button" class="dv-pill" id="themeDarkBtn" data-theme-choice="dark"><i class="fa-solid fa-moon" aria-hidden="true"></i> 暗色</button>
 </div>
+<label class="menu-check-row">紧凑排列<input type="checkbox" id="compactMode"></label>
+<label class="menu-check-row">轻量模式 · 关闭 3D 和动效<input type="checkbox" id="lightMode"></label>
 </div><div id="backup" hidden>
 <div id="workspaceStatus"></div><div class="file-actions">
 <button type="button" role="menuitem" id="exportJsonBtn"><i class="fa-solid fa-download"></i> 导出 JSON</button>
@@ -39,13 +42,13 @@ export const settings = `
 </div><hr><div class="snapshot-title">工作区快照
 <button type="button" role="menuitem" id="saveSnapshotBtn"><i class="fa-solid fa-plus"></i> 保存快照</button>
 </div>
+<label class="menu-check-row">自动快照<input type="checkbox" id="autoSnapshot"></label>
+<p class="quiet">有更改时每 30 分钟最多自动保存一次，保留最近 5 份，另保留 2 份手动快照。</p>
 <div id="snapshotHint" role="status"></div>
-<div id="snapshotRows">
-  <div hidden><i class="fa-solid fa-file-lines"></i><time></time><button id="loadSnapshotBtn" aria-label="恢复最近快照">恢复</button></div>
-  <div hidden><i class="fa-solid fa-file-lines"></i><time></time><button id="loadPreviousBtn" aria-label="恢复上一份快照">恢复</button></div>
-</div>
+<div id="snapshotRows"></div>
+<button type="button" id="trashBtn" class="btn">回收站</button>
 <hr>
-<button type="button" role="menuitem" id="clearSamplesBtn" class="danger-item"><i class="fa-solid fa-trash-can"></i> 清空全部数据</button>
+<button type="button" role="menuitem" id="clearSamplesBtn" class="danger-item"><i class="fa-solid fa-trash-can"></i> 清空网址、速记和回收站</button>
 </div>
     </div>
   </div>

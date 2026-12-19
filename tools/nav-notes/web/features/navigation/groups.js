@@ -1,16 +1,10 @@
 import { $, esc } from '../../ui/dom.js';
+import { openGroups, orderedGroups } from './organize.js';
 import { data, state } from '../../app/store.js';
 
 export function renderGroupTabs() {
-  const groups = [];
-  const seen = new Set();
-  for (const l of data.links) {
-    const g = (l.group || '常用').trim() || '常用';
-    if (!seen.has(g)) {
-      seen.add(g);
-      groups.push(g);
-    }
-  }
+  const groups = orderedGroups();
+  const seen = new Set(groups);
   if (state.activeGroup !== 'ALL' && !seen.has(state.activeGroup)) state.activeGroup = 'ALL';
   const host = $('groupTabs');
   host.hidden = data.links.length === 0;
@@ -20,7 +14,7 @@ export function renderGroupTabs() {
       button.type = 'button';
       button.className = 'group-tab';
       button.dataset.group = group;
-      button.textContent = i ? group : '全部 (' + data.links.length + ')';
+      button.textContent = i ? group : state.linkView === 'recent' ? '最近访问' : state.linkView === 'pin' ? '已置顶' : '全部 (' + data.links.length + ')';
       button.title = button.textContent;
       return button;
     }),
@@ -65,7 +59,8 @@ function centerTab(tab, smooth) {
 
 function measureGroups() {
   const tabs = $('groupTabs');
-  const controls = [$('groupPrev'), $('groupNext'), $('groupMore')];
+  const controls = [$('groupPrev'), $('groupNext')];
+  $('groupMore').hidden = !data.links.length;
   // Measure the full strip before reserving room for overflow controls.
   for (const button of controls) button.hidden = true;
   const overflow = tabs.clientWidth && tabs.scrollWidth > tabs.clientWidth + 1;
@@ -76,14 +71,15 @@ function measureGroups() {
 
 export function bindGroups(renderGrid) {
   const tabs = $('groupTabs');
-  const picker = $('groupPicker');
   const more = $('groupMore');
-  const choices = $('groupChoices');
+  more.onclick = openGroups;
   new ResizeObserver(measureGroups).observe(tabs.parentElement);
   document.fonts.ready.then(measureGroups);
   tabs.onscroll = updateEdges;
   function select(tab) {
     state.activeGroup = tab.dataset.group;
+    state.linkView = 'all';
+    tabs.firstElementChild.textContent = '全部 (' + data.links.length + ')';
     updateSelection();
     centerTab(tab, true);
     renderGrid();
@@ -141,45 +137,4 @@ export function bindGroups(renderGrid) {
     const tab = e.target.closest('[data-group]');
     if (tab && !(moved && e.detail)) select(tab);
   };
-
-  function closePicker() {
-    if (picker.matches(':popover-open')) picker.hidePopover();
-  }
-  picker.ontoggle = (event) => {
-    more.setAttribute('aria-expanded', String(event.newState === 'open'));
-    if (event.newState === 'open') picker.scrollTop = 0;
-  };
-  more.popoverTargetElement = picker;
-  picker.onbeforetoggle = (e) => {
-    if (e.newState !== 'open') return;
-    const groups = [...tabs.children].slice(1);
-    $('groupCount').textContent = groups.length + ' 个分组';
-    choices.replaceChildren(
-      ...groups.map((tab) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = tab.textContent;
-        button.setAttribute('aria-pressed', tab.getAttribute('aria-pressed'));
-        button.onclick = () => {
-          closePicker();
-          tab.focus({ preventScroll: true });
-          select(tab);
-        };
-        return button;
-      }),
-    );
-    const rect = more.getBoundingClientRect();
-    const top = document.querySelector('.topbar').getBoundingClientRect().bottom + 10;
-    const below = innerHeight - rect.bottom - 26;
-    const above = rect.top - top - 12;
-    const up = below < 310 && above > below;
-    const width = document.documentElement.clientWidth;
-    const maxRight = Math.max(12, width - 690 - 12);
-    picker.style.right = Math.min(maxRight, Math.max(12, width - rect.right)) + 'px';
-    picker.style.top = up ? 'auto' : rect.bottom + 12 + 'px';
-    picker.style.bottom = up ? innerHeight - rect.top + 12 + 'px' : 'auto';
-    picker.style.maxHeight = Math.max(100, up ? above : below) + 'px';
-  };
-  window.addEventListener('resize', closePicker);
-  window.addEventListener('scroll', closePicker);
 }

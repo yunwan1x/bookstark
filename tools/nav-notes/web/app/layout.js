@@ -1,6 +1,6 @@
 import { setEditing } from '../ui/edit-mode.js';
 import { $ } from '../ui/dom.js';
-import { viewPrefs, state, saveViewPrefs } from './store.js';
+import { data, viewPrefs, state, saveViewPrefs } from './store.js';
 import { renderEnvBar } from '../features/environments/switch.js';
 import { renderGroupTabs, renderUrlGrid } from '../features/navigation/board.js';
 import { closeEnvPopover } from '../features/navigation/quick-menu.js';
@@ -11,7 +11,14 @@ export function applyViewLayout() {
   const bothEnabled = viewPrefs.showNav && viewPrefs.showNotes;
   if (!bothEnabled) state.activeView = viewPrefs.showNav ? 'nav' : 'notes';
   const showNav = state.activeView === 'nav';
-  if ($('appRoot').dataset.view !== state.activeView) setEditing('');
+  if ($('appRoot').dataset.view !== state.activeView) {
+    setEditing('');
+    if (state.selecting) {
+      state.selecting = false;
+      state.selection.clear();
+      renderMemoGrid();
+    }
+  }
   $('appRoot').dataset.view = state.activeView;
   $('urlBoardSection').hidden = !showNav;
   $('notesSection').hidden = showNav;
@@ -75,7 +82,28 @@ export function renderAll() {
   applyViewLayout();
 }
 
+export function focusMemo(id) {
+  const note = data.notes.find((n) => n.id === id);
+  if (!note || !viewPrefs.showNotes) return;
+  setEditing('');
+  state.activeTag = note.archived ? 'ARCHIVED' : 'ALL';
+  state.todoOnly = state.selecting = false;
+  state.selection.clear();
+  state.searchQuery = $('globalSearch').value = '';
+  setActiveView('notes');
+  renderAll();
+  const card = [...$('memoGrid').querySelectorAll('article')].find((c) => c.dataset.noteId === id);
+  if (!card) return;
+  if (card.querySelector('.memo-body.collapsed')) card.querySelector('[data-expand]')?.click();
+  card.tabIndex = -1;
+  card.focus({ preventScroll: true });
+  card.scrollIntoView({ block: 'center' });
+  card.classList.add('located');
+  setTimeout(() => card.classList.remove('located'), 2400);
+}
+
 export function bindLayout() {
+  document.addEventListener('desk-refresh', renderAll);
   for (const button of document.querySelectorAll('[data-edit-mode]')) {
     button.onclick = () => {
       closeEnvPopover();

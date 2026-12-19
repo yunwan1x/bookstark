@@ -223,22 +223,94 @@
   .tag-rail {
     border: 0;
     padding: 0;
-  }
-  .rail-section-label {
-    display: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .tag-rail-list {
+    flex: 1;
+    min-width: 0;
     margin: 0;
-    flex-direction: row;
-    gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 3px;
+    gap: 2px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    box-shadow: var(--groove);
   }
   .tag-btn {
-    flex: none;
-    max-width: 90%;
-    padding: 10px;
+    padding: 0;
+    min-height: 40px;
+    justify-content: center;
+    gap: 5px;
     font-size: 14px;
+  }
+  .tag-btn.active {
+    color: var(--primary);
+    background: var(--control-face);
+    box-shadow: var(--shadow-sm), 0 1px 3px #6537133b;
+  }
+  .tag-btn .wide-label,
+  .tag-btn.user-tag,
+  .tag-btn-left :is(.tag-dot, i) {
+    display: none;
+  }
+  .tag-count {
+    font: 12px system-ui;
+    opacity: 0.8;
+  }
+  #openTags.rail-section-label {
+    order: 1;
+    min-height: 44px;
+    padding-inline: 10px;
+    border-radius: 12px;
+    font-size: 14px;
+    background: var(--control-face);
+    box-shadow: var(--control-depth);
+  }
+  #openTags.active {
+    color: var(--primary);
+    box-shadow: var(--groove);
+    background: var(--primary-soft);
+  }
+  .composer .quick-tags,
+  .composer #syncStatus,
+  .composer .btn-hint {
+    display: none;
+  }
+  .composer.suggesting .quick-tags:has(button:not([hidden])) {
+    display: flex;
+    flex-basis: 100%;
+    order: -1;
+  }
+  .composer :is(.qtag, #submitNoteBtn) {
+    min-height: 42px;
+  }
+  .active-filter-bar span,
+  .mtag {
+    overflow-wrap: anywhere;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .mtag {
+    min-height: 32px;
+  }
+  #resetFilterBtn {
+    min-height: 40px;
+  }
+}
+@media (max-width: 370px) {
+  .tag-count, #openTags .fa-tags {
+    display: none;
+  }
+}
+@media (width > 850px) {
+  .tag-btn .short-label {
+    display: none;
+  }
+  .composer .quick-tags {
+    flex: 1 1 10em;
   }
 }
 .rings {
@@ -384,18 +456,18 @@
     border-bottom: 1px solid var(--border-strong);
     padding-bottom: 0.66em;
   }
-  [data-view='notes'] .composer:not(:focus-within) {
+  [data-view='notes'] .composer:not(.opening):not(:focus-within) {
     padding: 0;
     background: none;
     box-shadow: none;
   }
-  [data-view='notes'] .composer:not(:focus-within) .composer-foot {
+  [data-view='notes'] .composer:not(.opening):not(:focus-within) .composer-foot {
     display: none;
   }
-  [data-view='notes'] .composer:not(:focus-within):after {
+  [data-view='notes'] .composer:not(.opening):not(:focus-within):after {
     display: none;
   }
-  [data-view='notes'] .composer:not(:focus-within) #noteInput {
+  [data-view='notes'] .composer:not(.opening):not(:focus-within) #noteInput {
     min-height: 0;
     height: 1.65em;
     font-size: 0.9em;
@@ -445,7 +517,6 @@
 @media (min-width: 960px) {
   [data-view='notes'] .notes-layout {
     isolation: isolate;
-    background: var(--panel-face);
     box-shadow: var(--panel-depth);
     --paper:
       linear-gradient(120deg, #fffaf0b0, #f5ebdfce), url(../../assets/cap.webp) center 41%/145% 160%;

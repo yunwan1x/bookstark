@@ -52,6 +52,9 @@ export function loadViewPrefs() {
     showNotes: true,
     defaultView: 'last',
     lastView: 'nav',
+    compact: false,
+    lightweight: false,
+    autoSnapshot: true,
   };
   try {
     const raw = localStorage.getItem(DEVICE_VIEW_PREFS_KEY);
@@ -69,6 +72,9 @@ export function loadViewPrefs() {
           showNotes,
           defaultView,
           lastView,
+          compact: p.compact === true,
+          lightweight: p.lightweight === true,
+          autoSnapshot: p.autoSnapshot !== false,
         };
       }
     }

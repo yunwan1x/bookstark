@@ -16,6 +16,7 @@ export function openEnvPopover(linkId, anchor) {
   const tile = anchor.closest('.url-tile') || anchor;
   tile.classList.add('menu-anchor');
   const pop = $('envPopover');
+  pop.dataset.linkId = linkId;
   const endpoints = listLinkEndpoints(link, data.envs, state.activeEnv);
 
   pop.innerHTML = `<div class="env-pop-head">${shortcutMark(link)}${esc(link.title)}</div>

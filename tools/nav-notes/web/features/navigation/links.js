@@ -30,7 +30,9 @@ export function resolveLink(link, envs, activeEnv) {
     };
   }
   const fallback = safeUrl(link.defaultUrl) || Object.values(envUrls).map(safeUrl).find(Boolean) || '#';
-  return { url: fallback, matched: false, envName: '通用', envColor: 'slate' };
+  const source = envs.find((env) => safeUrl(envUrls[env.id]) === fallback);
+  const envName = !safeUrl(link.defaultUrl) && source ? source.name : '默认';
+  return { url: fallback, matched: false, envName, envColor: 'slate' };
 }
 
 export function listLinkEndpoints(link, envs, activeEnv) {

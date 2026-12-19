@@ -1,108 +1,163 @@
 import { shortcutMark } from '../../platform/brands.js';
-import { parseTags } from '../notes/tags.js';
+import { looksLikeCommandOrPath, tagPrefix } from '../notes/syntax.js';
 import { $, esc } from '../../ui/dom.js';
 import { data, state, viewPrefs } from '../../app/store.js';
+import { focusMemo } from '../../app/layout.js';
 import { resolveLink, listLinkEndpoints } from '../navigation/links.js';
 import { copyText } from '../../platform/clipboard.js';
-import { looksLikeCommandOrPath } from '../notes/commands.js';
 
-function results(q) {
-  const includes = (text) => text.toLowerCase().includes(q);
-  const links = viewPrefs.showNav
-    ? data.links
-        .filter((link) =>
-          [link.title, link.group || '', link.defaultUrl, ...Object.values(link.envUrls || {})].some(
-            (s) => includes(String(s)),
-          ),
-        )
-        .slice(0, 8)
+const historyKey = 'nav-notes-searches';
+function recent() {
+  try { return JSON.parse(sessionStorage.getItem(historyKey)) || []; }
+  catch { return []; }
+}
+function remember(value) {
+  if (!value) return;
+  try {
+    sessionStorage.setItem(historyKey, JSON.stringify([value, ...recent().filter((s) => s !== value)].slice(0, 6)));
+  } catch { /* Search history is optional. */ }
+}
+
+function marked(text, q) {
+  const pos = q ? text.toLowerCase().indexOf(q) : -1;
+  if (pos < 0) return esc(text.slice(0, 100)) + (text.length > 100 ? '…' : '');
+  const start = Math.max(0, pos - 32);
+  const end = pos + q.length;
+  return (start ? '…' : '') + esc(text.slice(start, pos)) + '<mark>' +
+    esc(text.slice(pos, end)) + '</mark>' + esc(text.slice(end, end + 60)) +
+    (end + 60 < text.length ? '…' : '');
+}
+
+function commands(note) {
+  const body = note.content.slice(tagPrefix(note.content).length);
+  return body.split(/(```[\s\S]*?```|`[^`\n]+`)/).flatMap((part, i) => {
+    if (i % 2) return [part.startsWith('```')
+      ? part.slice(3, -3).replace(/^[\w-]*\n/, '').trim() : part.slice(1, -1)];
+    return part.split(/\r?\n/).filter(looksLikeCommandOrPath);
+  }).filter(Boolean);
+}
+
+function results(q, scope) {
+  const includes = (text) => String(text || '').toLowerCase().includes(q);
+  const links = viewPrefs.showNav && ['all', 'links'].includes(scope)
+    ? data.links.filter((l) => [l.title, l.group, l.defaultUrl, ...Object.values(l.envUrls || {})].some(includes))
     : [];
-  const notes = viewPrefs.showNotes
-    ? data.notes.filter((note) => !note.archived && includes(note.content)).slice(0, 8)
-    : [];
+  const notes = [];
+  if (viewPrefs.showNotes && scope !== 'links') {
+    for (const note of data.notes) {
+      if (!!note.archived !== (scope === 'archive') || !includes(note.content)) continue;
+      const parts = commands(note);
+      if (scope === 'commands') {
+        for (const part of parts.filter(includes)) notes.push({ note, snippet: part });
+      } else notes.push({ note, snippet: parts.find(includes) || (!q ? parts[0] : '') });
+    }
+  }
   return { links, notes };
 }
 
-function linkRow(link) {
+function linkRow(link, q) {
   const current = resolveLink(link, data.envs, state.activeEnv);
   const targets = listLinkEndpoints(link, data.envs, state.activeEnv);
-  const choices = targets
-    .map(
-      (ep) =>
-        `<a class="destination ${ep.current ? 'selected' : ''}" target="_blank" rel="noopener noreferrer" href="${esc(ep.url)}">${esc(ep.name)}</a>`,
-    )
-    .join('');
+  const hit = [link.group, link.defaultUrl, ...Object.values(link.envUrls || {})]
+    .find((value) => q && value?.toLowerCase().includes(q));
+  const choices = targets.map((ep) =>
+    `<a class="destination ${ep.current ? 'selected' : ''}" target="_blank" rel="noopener noreferrer" href="${esc(ep.url)}">${esc(ep.name)}</a>`,
+  ).join('');
   if (!targets.length) return '';
-  return `<div class="result"><a class="primary" href="${esc(current.url)}" target="_blank" rel="noopener noreferrer">${shortcutMark(link)}${esc(link.title)}</a>${choices}</div>`;
+  return `<div class="result" data-link-id="${esc(link.id)}">
+    <a class="primary" href="${esc(current.url)}" target="_blank" rel="noopener noreferrer">
+    ${shortcutMark(link)}<span>${marked(link.title, q)}${hit ? '<small>' + marked(hit, q) + '</small>' : ''}</span></a>${choices}</div>`;
 }
 
-function noteRow(note, index, notes) {
-  const lines = note.content.split(/\r?\n/);
-  const snippet =
-    note.content.match(/\x60\x60\x60[\w-]*\n([\s\S]+?)\x60\x60\x60/)?.[1] ||
-    note.content.match(/\x60([^\x60\n]+)\x60/)?.[1] ||
-    lines.find(looksLikeCommandOrPath);
-  const text = snippet?.trim() || note.content;
-
-  const tag = parseTags(note.content)[0];
-  const title = lines[0].replace(tag ? '#' + tag : '', '').trim();
-  const grouped =
-    !!tag && index > 0 && parseTags(notes[index - 1].content)[0] === tag && title && snippet;
-  const badge = grouped
-    ? '<i class="fa-solid fa-layer-group"></i> '
-    : tag
-      ? '<mark># ' + esc(tag) + '</mark>'
-      : '';
-  return `<div class="result note-result ${grouped ? 'related' : ''}">
-    <div>${badge}${esc(title)}</div>
-    <div class="excerpt">${snippet ? '<code>' + esc(text) + '</code>' : ''}
-    <button class="primary" aria-label="复制" data-copy="${esc(text)}">复制</button></div></div>`;
+function noteRow({ note, snippet }, q) {
+  const text = snippet || note.content;
+  return `<div class="result note-result">
+    <button class="jump-note" data-note-jump="${esc(note.id)}">
+      ${snippet ? '<code>' + marked(snippet, q) + '</code>' : marked(note.content, q)}
+    </button><button class="primary" aria-label="复制" data-copy="${esc(text)}">复制</button></div>`;
 }
 
 export function bindPalette() {
   const dialog = document.createElement('dialog');
   dialog.className = 'modal palette';
+  dialog.setAttribute('aria-label', '全局搜索');
   dialog.innerHTML = `<div class="modal-box">
     <div class="query"><i class="fa-solid fa-magnifying-glass"></i>
       <input type="search" aria-label="全局搜索" placeholder="搜索网址、速记或命令">
-      <button aria-label="关闭"><kbd>Esc</kbd></button>
+      <button aria-label="关闭"><kbd>关闭</kbd></button>
+    </div>
+    <div class="desk-tabs" id="scopes">
+      <button data-scope="all">全部</button><button data-scope="links">网址</button>
+      <button data-scope="notes">速记</button><button data-scope="commands">命令</button>
+      <button data-scope="archive">归档</button>
     </div><div id="matches"></div>
-    <footer><span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span><span><kbd>↵</kbd> 打开或复制</span><span><kbd>${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} C</kbd> 复制</span></footer></div>`;
+    <footer><span>↑ ↓ 选择</span><span>↵ 打开或复制</span><span>点击速记定位原文</span></footer></div>`;
   $('overlays').append(dialog);
   const input = dialog.querySelector('input');
-  let index, rows;
+  let index, rows, scope;
+  let limits;
   function select(i) {
     if (!rows.length) return;
     index = (i + rows.length) % rows.length;
     rows.forEach((row, n) => row.classList.toggle('highlight', n === index));
     rows[index].scrollIntoView({ block: 'nearest' });
   }
-  function render() {
-    const { links, notes } = results(input.value.trim().toLowerCase());
-    $('matches').innerHTML =
-      (links.length
-        ? '<h3><i class="fa-solid fa-link"></i>网址</h3>' + links.map(linkRow).join('')
-        : '') +
-        (notes.length
-          ? '<h3><i class="fa-solid fa-note-sticky"></i>速记</h3>' + notes.map(noteRow).join('')
-          : '') || '没有找到匹配项';
+  function render(append = false) {
+    if (!append) limits = { links: 8, notes: 8 };
+    const q = input.value.trim().toLowerCase();
+    const lists = results(q, scope);
+    const history = !q && recent().length ? `<div class="recent-search">${recent().map(
+      (s) => `<button data-recent="${esc(s)}">${esc(s)}</button>`).join('')}<button id="forget">清除历史</button></div>` : '';
+    const body = ['links', 'notes'].map((type) => {
+      const list = lists[type];
+      if (!list.length) return '';
+      const title = type === 'links' ? '网址' : scope === 'commands' ? '命令' : scope === 'archive' ? '归档' : '速记';
+      const row = type === 'links' ? linkRow : noteRow;
+      return `<h3>${title} · ${list.length}</h3>` +
+        list.slice(0, limits[type]).map((item) => row(item, q)).join('') +
+        (limits[type] < list.length ? `<button class="text-action" data-more="${type}">查看更多（还有 ${list.length - limits[type]} 条）</button>` : '');
+    }).join('');
+    $('matches').innerHTML = history + (body || '没有找到匹配项');
+    for (const btn of $('scopes').children) {
+      const type = btn.dataset.scope;
+      btn.hidden = type === 'links' ? !viewPrefs.showNav : type !== 'all' && !viewPrefs.showNotes;
+      btn.setAttribute('aria-pressed', type === scope);
+    }
     rows = [...dialog.querySelectorAll('.result')];
-    select(0);
+    index = 0;
+    rows[0]?.classList.add('highlight');
+    if (!append) $('matches').scrollTop = 0;
   }
-  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.querySelector('.query button').onclick = () => dialog.close();
   dialog.onclick = (e) => {
-    const btn = e.target.closest('[data-copy]');
-    if (btn) copyText(btn.dataset.copy, btn);
-    if (e.target === dialog || e.target.closest('a')) dialog.close();
+    if (e.target === dialog) return dialog.close();
+    const btn = e.target.closest('button,a');
+    if (!btn) return;
+    const { copy, noteJump, scope: tab, recent: query, more } = btn.dataset;
+    if (tab) { scope = tab; render(); }
+    else if (more) { limits[more] += 32; render(true); }
+    else if (query) { input.value = query; render(); }
+    else if (btn.id === 'forget') {
+      try { sessionStorage.removeItem(historyKey); } catch {}
+      render();
+    } else if (copy || noteJump || btn.matches('a')) {
+      remember(input.value.trim());
+      if (copy) copyText(copy, btn);
+      else {
+        dialog.close();
+        if (noteJump) focusMemo(noteJump);
+      }
+    }
   };
-  input.oninput = render;
+  input.oninput = () => render();
   input.onkeydown = (e) => {
+    if (e.isComposing) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       dialog.close();
       return;
     }
-    if (e.isComposing || !rows.length) return;
+    if (!rows.length) return;
     if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
       select(index + (e.key === 'ArrowDown' ? 1 : -1));
@@ -112,11 +167,8 @@ export function bindPalette() {
       e.preventDefault();
       action.click();
     }
-    if (
-      (e.ctrlKey || e.metaKey) &&
-      e.key.toLowerCase() === 'c' &&
-      input.selectionStart === input.selectionEnd
-    ) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' &&
+        input.selectionStart === input.selectionEnd) {
       e.preventDefault();
       if (action.dataset.copy) action.click();
       else copyText(action.href);
@@ -124,16 +176,12 @@ export function bindPalette() {
   };
   const open = () => {
     input.value = $('globalSearch').value;
+    scope = 'all';
     dialog.showModal();
     render();
     input.select();
   };
-  $('searchShortcut').onclick = (e) => {
-    e.preventDefault();
-    open();
-  };
-  $('globalSearch').onkeydown = (e) => {
-    if (!e.isComposing && e.key === 'Enter') open();
-  };
+  $('searchShortcut').onclick = (e) => { e.preventDefault(); open(); };
+  $('globalSearch').onkeydown = (e) => { if (!e.isComposing && e.key === 'Enter') open(); };
   return open;
 }

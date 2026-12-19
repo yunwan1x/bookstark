@@ -1,0 +1,107 @@
+.note-tools, .bulk-tools, .note-link-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.note-tools { margin-block: -6px; }
+.note-tools button, .bulk-tools button, .relation, .save-url {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  border-radius: 11px;
+  padding: 6px 11px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-2);
+  gap: 6px;
+}
+.note-tools button { background: var(--surface-2); }
+.note-tools [aria-pressed=true], .relation, .save-url {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.bulk-tools {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--desk-top) + 6px);
+  z-index: 3;
+  background: var(--control-face);
+  padding: 4px;
+  border-radius: 12px;
+  box-shadow: var(--bevel);
+}
+.bulk-tools button { padding-inline: 4px; flex: 1; }
+#bulkTrash { color: var(--danger); }
+.memo-card:has([data-select-note]) { cursor: pointer; padding-inline: 6px; }
+.memo-card:has([data-select-note]:checked), .memo-card.located {
+  background: var(--primary-soft);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px var(--primary-border);
+}
+[data-select-note] {
+  float: right;
+  margin: 3px 6px;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--primary);
+}
+#memoGrid .memo-card:has([data-select-note]) { display: flow-root; }
+#memoGrid .memo-card:has([data-select-note]) .memo-body { display: block; }
+#memoGrid .memo-body.collapsed {
+  max-height: 8.3em;
+  overflow: hidden;
+  display: block;
+  mask-image: linear-gradient(black 78%, transparent);
+}
+#memoGrid .memo-card:has([data-expand]), #memoGrid .memo-card:has(.relation) { display: flow-root; }
+.date-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--text-2);
+  padding-block: 8px;
+}
+.date-heading:after { content: ''; flex: 1; border-top: 1px solid var(--border); }
+.memo-card { touch-action: pan-y pinch-zoom; }
+.memo-card:has([data-select-note]) > :not([data-select-note]) { pointer-events: none; }
+.memo-card[data-swipe] { position: relative; background: var(--surface-2); overflow: clip; }
+.memo-card[data-swipe] > * { translate: var(--shift) 0; }
+.memo-card[data-swipe]::before {
+  content: attr(data-swipe);
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 13px;
+}
+.memo-card[data-swipe*="置顶"]::before { inset: 0 auto 0 0; }
+.note-link-field { flex: none; min-width: 0; }
+.note-link-field select { width: 100%; min-width: 0; border: 0; background: transparent; min-height: 28px; }
+.note-link-field option { background: var(--surface); color: var(--text); }
+.relation, .save-url { margin-top: 6px; overflow-wrap: anywhere; max-width: 100%; }
+#syncStatus:empty { display: none; }
+#noteDialog .modal-foot-right { margin-left: auto; }
+@media (max-height: 660px) {
+  #noteDialog #editNoteForm { gap: 8px; padding: 10px 16px 12px; }
+  #editNoteText { height: 22dvh; min-height: 94px; }
+  #noteDialog .modal-body { gap: 9px; }
+}
+#noteComposer:has(#noteInput:focus) #noteInput { min-height: 112px; }
+[data-density=compact] #memoGrid .memo-card { padding-block: 8px; }
+[data-density=compact] #memoGrid .memo-body { font-size: 15px; margin-top: 4px; }
+[data-density=compact] #memoGrid .memo-foot { margin-top: 4px; }
+[data-editing=notes] .note-tools, [data-editing=notes] .bulk-tools { display: none; }
+.notes-layout:has(#selectNotes[aria-pressed=true]) .edit-controls { visibility: hidden; }
+@media (max-width: 850px) {
+  #memoGrid .task { min-height: 38px; }
+  .memo-card { padding: 11px 0; }
+  .note-tools button { min-height: 40px; }
+  .date-heading { padding-block: 4px; }
+  .bulk-tools { gap: 1px; }
+  .bulk-tools button { font-size: 13px; }
+}

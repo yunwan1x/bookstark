@@ -10,6 +10,11 @@ import { closeSettingsMenu } from '../features/settings/drawer.js';
 
 export function bindShell() {
   const openPalette = bindPalette();
+  const top = $('toTop');
+  const checkScroll = () => { top.hidden = scrollY < innerHeight * 0.75; };
+  window.addEventListener('scroll', checkScroll, { passive: true });
+  top.onclick = () => window.scrollTo({ top: 0, behavior: 'instant' });
+  $('searchShortcut').onmousedown = (event) => event.preventDefault();
   const searchInput = $('globalSearch');
   searchInput.oninput = () => {
     state.searchQuery = searchInput.value;

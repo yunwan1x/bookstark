@@ -16,6 +16,10 @@ export const state = {
   activeView: resolveInitialView(viewPrefs),
   activeEnv: readDevicePref(DEVICE_ENV_KEY, data.defaultEnv),
   activeGroup: 'ALL',
+  linkView: 'all',
+  todoOnly: false,
+  selecting: false,
+  selection: new Set(),
   activeTag: 'ALL',
   searchQuery: '',
   lastUrlMatchCount: 0,
@@ -25,11 +29,16 @@ if (!data.envs.some((env) => env.id === state.activeEnv)) state.activeEnv = data
 export function saveViewPrefs() {
   try {
     localStorage.setItem(DEVICE_VIEW_PREFS_KEY, JSON.stringify(viewPrefs));
-  } catch (_) {}
+    return true;
+  } catch {
+    showToast('偏好未保存，请检查存储空间');
+    return false;
+  }
 }
 export function saveData(label) {
   try {
     localStorage.setItem(DATA_KEY, JSON.stringify(data));
+    document.dispatchEvent(new CustomEvent('desk-saved', { detail: Date.now() }));
     const badge = $('syncStatus');
     if (badge) {
       badge.innerHTML = '<i class="fa-solid fa-circle-check"></i> ' + esc(label || '已自动保存');
@@ -42,9 +51,27 @@ export function saveData(label) {
   }
 }
 
-export function restoreData(parsed) {
+// Always build replacements before changing live state, including nested records.
+export function commitData(changes, label, replace = false) {
+  const previous = data;
+  data = replace ? changes : { ...previous, ...changes };
+  if (saveData(label)) return true;
+  data = previous;
+  return false;
+}
+
+function invalidLink(link) {
+  if (link.group != null && typeof link.group !== 'string') return true;
+  if (link.defaultUrl != null && typeof link.defaultUrl !== 'string') return true;
+  const urls = link.envUrls;
+  return urls != null && (typeof urls !== 'object' || Array.isArray(urls) ||
+    Object.values(urls).some((url) => typeof url !== 'string'));
+}
+
+export function validateData(source) {
+  const parsed = structuredClone(source);
   if (!Array.isArray(parsed.links) || !Array.isArray(parsed.notes)) throw Error('invalid');
-  if (!parsed.envs?.length) parsed.envs = defaultData().envs;
+  if (parsed.envs == null || (Array.isArray(parsed.envs) && !parsed.envs.length)) parsed.envs = defaultData().envs;
   for (const [items, field] of [
     [parsed.links, 'title'],
     [parsed.notes, 'content'],
@@ -57,26 +84,27 @@ export function restoreData(parsed) {
     )
       throw Error('invalid');
   }
-  if (parsed.links.some((l) => l.group != null && typeof l.group !== 'string')) throw Error('invalid');
-  if (
-    parsed.links.some(
-      (l) =>
-        l.envUrls != null &&
-        (typeof l.envUrls !== 'object' ||
-          Array.isArray(l.envUrls) ||
-          Object.values(l.envUrls).some((url) => typeof url !== 'string')),
-    )
-  )
-    throw Error('invalid');
-  if (!confirm('恢复会替换当前网址、速记和环境，继续吗？')) return false;
-  try {
-    localStorage.setItem(DATA_KEY, JSON.stringify(parsed));
-  } catch {
-    showToast('存储空间不足，未覆盖当前数据');
-    return false;
+  if (parsed.links.some(invalidLink)) throw Error('invalid link');
+  if (parsed.trash != null) {
+    if (!Array.isArray(parsed.trash) || parsed.trash.some(
+      (x) => !x?.item?.id || typeof x.item.id !== 'string' || !x.id || typeof x.id !== 'string' ||
+        !['links', 'notes'].includes(x.kind) ||
+        typeof x.item[x.kind === 'notes' ? 'content' : 'title'] !== 'string' ||
+        (x.kind === 'links' && invalidLink(x.item)),
+    ) || new Set(parsed.trash.map((x) => x.id)).size !== parsed.trash.length) throw Error('invalid trash');
   }
-  data = parsed;
+  if (parsed.groupOrder != null && (!Array.isArray(parsed.groupOrder) ||
+      parsed.groupOrder.some((name) => typeof name !== 'string'))) throw Error('invalid groups');
+  if (!parsed.envs.some((env) => env.id === parsed.defaultEnv)) parsed.defaultEnv = parsed.envs[0].id;
+  return parsed;
+}
+
+export function restoreData(parsed) {
+  if (!commitData(validateData(parsed), '已恢复', true)) return false;
   if (!data.envs.some((env) => env.id === state.activeEnv)) state.activeEnv = data.envs[0].id;
   state.activeGroup = state.activeTag = 'ALL';
+  state.linkView = 'all';
+  state.selecting = state.todoOnly = false;
+  state.selection.clear();
   return true;
 }

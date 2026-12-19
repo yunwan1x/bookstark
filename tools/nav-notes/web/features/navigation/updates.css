@@ -1,0 +1,88 @@
+#chooseEnv { display: none; }
+[data-editing=nav] #urlGrid .url-tile { touch-action: none; user-select: none; }
+#urlGrid .moving { opacity: .5; }
+#urlGrid .drop-target, #groupTabs .drop-target {
+  outline: 3px dashed var(--primary);
+  outline-offset: -4px;
+}
+#linkForm details { min-width: 0; }
+#linkForm summary {
+  min-height: 44px;
+  cursor: pointer;
+  padding: 10px;
+  font-weight: 650;
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+#linkForm details[open] > summary { margin-bottom: 12px; color: var(--primary); }
+#linkForm .modal-body { min-height: 0; }
+#linkForm .modal-body > * { flex-shrink: 0; }
+#linkForm #addEnvUrlRowBtn { min-height: 42px; }
+#linkForm .row-del { min-height: 38px; }
+.pin-mark {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  color: var(--primary);
+  font-size: 13px;
+  pointer-events: none;
+}
+#urlGrid .env-chip.clickable { min-width: 48px; }
+@media (min-width: 910px) {
+  #iconOptions { grid-area: 1/2/4/3; }
+  #linkForm:not(:has(details[open])) .modal-body { grid-template-rows: auto auto; }
+  #linkForm:not(:has(details[open])) #iconOptions { grid-area: 1/2; }
+}
+@media (max-width: 850px) {
+  #chooseEnv {
+    display: flex;
+    justify-content: center;
+    min-height: 44px;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    padding-inline: 8px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+    color: var(--primary);
+    box-shadow: var(--bevel);
+    background: var(--key);
+  }
+  #envBar .env-scroll { display: none; }
+  #urlGrid .url-tile.multi-endpoint { min-height: 123px; }
+  #urlGrid .multi-endpoint .url-tile-link { padding-bottom: 47px; }
+  #urlGrid .multi-endpoint .u-right { inset: auto 4px 3px; justify-content: center; }
+  #urlGrid .env-chip.clickable {
+    max-width: 100%;
+    width: 100%;
+    min-height: 40px;
+    font-size: 13px;
+    border-radius: 10px;
+  }
+  #linkForm :is(input, select) { font-size: 16px; min-height: 42px; }
+  #openEnvManageBtn { min-height: 44px; min-width: 44px; }
+}
+[data-density=compact] #urlGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr));
+  gap: 7px;
+}
+[data-density=compact] #urlGrid :is(.url-tile,.add-key) { min-height: 94px; }
+[data-density=compact] #urlGrid .url-tile-link { gap: 4px; padding: 12px 5px; }
+[data-density=compact] #urlGrid .u-ico { font-size: 30px; }
+[data-density=compact] #urlGrid .u-host { display: none; }
+[data-density=compact] #urlGrid .u-txt strong { font-size: 14px; }
+[data-density=compact] #urlGrid .multi-endpoint .url-tile-link { padding-bottom: 44px; }
+[data-density=compact] #urlGrid .multi-endpoint .u-right { bottom: 3px; }
+@media (max-width: 850px) {
+  [data-density=compact] #urlGrid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 74px), 1fr));
+    gap: 5px;
+  }
+  [data-density=compact] #urlGrid :is(.url-tile,.add-key) { min-height: 79px; }
+  [data-density=compact] #urlGrid .u-ico { font-size: 24px; }
+  [data-density=compact] #urlGrid .u-txt strong { font-size: 12px; }
+  [data-density=compact] #urlGrid .pin-mark { font-size: 10px; top: 6px; right: 6px; }
+}

@@ -1,6 +1,4 @@
-# 极简导航 & 随记 · 阳光书桌 v2.0.5
-
-原型位于项目根目录的 `artifacts/nav-notes-styles/03-desk.png` 和 `artifacts/nav-notes-sunlit/`。实测截图位于 `artifacts/nav-notes/desk-*.png`。
+# 极简导航 & 随记 · 阳光书桌 v2.2.0
 
 ## 运行结构
 
@@ -9,11 +7,11 @@
 | 目录 | 责任 |
 | --- | --- |
 | app | mount 组装静态模板，shell 处理快捷键，layout 管理视图，store 管理业务数据、偏好和临时状态，defaults 提供新安装示例 |
-| features/navigation | board 渲染网址键帽，groups 管理分组选择、横向滚动与分组菜单，links 解析地址，quick-menu 处理临时直开，form 与 link-editor 管理编辑表单和图标 |
+| features/navigation | board 渲染网址键帽，groups 管理分组栏，organize 处理排序、移动和分组合并，links 解析地址，quick-menu 处理临时直开，link-menu 提供快捷操作和关联速记，form 与 link-editor 管理编辑表单和图标 |
 | features/environments | switch 处理拨杆与选择，manager 处理新增、修改、排序和删除 |
-| features/notes | tags 统计标签，commands 识别命令、路径与清单，notebook 展示速记，editor 在弹窗内修改、置顶、归档和删除，composer 处理新建输入 |
+| features/notes | syntax 识别标签、命令与路径，tags 统计标签，tag-picker 处理筛选和多选，tag-manager 处理改名、合并与移除。commands 渲染正文和清单，notebook 展示速记，actions 管理手势和批量操作，editor、composer 和 drafts 负责编辑、新建与草稿 |
 | features/search | palette 管理全局搜索、环境入口与复制操作 |
-| features/settings | drawer 管理视图和主题，backup 处理导入、导出、快照与清空确认 |
+| features/settings | drawer 管理视图和主题，backup 处理导入、导出与恢复预览，merge 合并数据，history 调度与展示快照，trash 管理删除和恢复 |
 | platform | storage、snapshots、clipboard、icons、brands 封装浏览器和宿主能力 |
 | scene | stage 管理正交相机、画布、光照与资源释放，keyboard 生成键帽网格和按压动画，lever 生成防滑槽纹理 |
 | ui、styles、assets | edit-mode 统一处理整条点击、键盘、右键和长按，confirm-delete 提供二次确认。另含时钟、通用控件、主题、布局和独立材质。功能样式随各自模块存放 |
@@ -31,13 +29,20 @@ DOM 决定排版、点击区域、链接和焦点。原生控件直接处理表�
 | 业务数据 | `bookstark_nav_notes_v1` | 保留 localStorage 中现有 JSON、ID、扩展字段和时间戳 |
 | 环境与主题 | `bookstark_nav_notes_device_env`、`bookstark_nav_notes_theme` | 沿用 sessionStorage 优先、localStorage 回退 |
 | 视图 | `bookstark_nav_notes_view_prefs_v1` | 保留模块开关、默认页、上次视图。新安装默认打开网址。旧版混合视图改为记住上次，缺少有效记录时打开网址 |
-| 工作区快照 | `backups/nav-notes-snapshot.json` | 最新文件保持原格式，上一份保存到 `backups/nav-notes-previous.json`，脱离宿主时提示不可用 |
-| 临时状态 | 仅内存 | 搜索词、弹层、拖动、焦点与未提交草稿不进入工作区数据 |
+| 工作区快照 | `backups/nav-notes-snapshot.json` | 上一份手动快照保存到 `backups/nav-notes-previous.json`。自动快照使用 `backups/nav-notes-auto-0.json` 到 `backups/nav-notes-auto-4.json`，优先使用空位，然后替换最早的自动快照 |
+| 正文草稿 | `bookstark_nav_notes_draft_` 前缀 | 独立的 localStorage 键，编辑已有速记时仅在原文未变的前提下恢复。草稿不进入 JSON 和快照 |
+| 临时状态 | sessionStorage 或内存 | 最近访问和搜索历史保留在当前会话中。当前筛选、弹层、拖动与焦点只在内存中 |
 
-导入和恢复共用校验，先解析、校验、确认，再持久化并替换内存状态。失败时保留原数据。界面分别显示本地保存与宿主确认的结果。图 10 的多版本快照列表属于扩展设想，首轮继续使用单快照。星标与置顶先共用现有置顶语义。
+旧版数据可以缺少 `groupOrder`、`trash`、网址置顶标记和速记的 `linkId`。导入和恢复共用校验和预览，合并时保留当前记录，处理环境和网址 ID 冲突后同步调整引用。覆盖恢复需单独确认。本地写入失败时保留原数据。保存提示仅反映浏览器存储写入结果，工作区同步由宿主异步处理。
+
+工具打开并连接工作区文件接口时，`desk-saved` 事件触发自动快照调度。距上次自动快照至少 30 分钟才会再次写入。待处理标记跨刷新保留，写入期间有新更改会继续排队。手动和自动快照独立轮换。
 
 ## 构建与验收
 
+标签仍保存在速记正文里。批量整理按完整标签匹配，保留速记 ID、时间戳、置顶、归档和扩展字段。`tests/notes_tags.cjs` 覆盖 320 和 390 像素触屏、同名标签合并、仅含标签的记录、代码和网址保护、存储失败回滚与刷新后的持久化。
+
 `build.py` 递归打包，保留相对路径。从仓库的 `static/vendor/three/0.185.1/` 复制模块、核心文件和 LICENSE，同时复制字体与许可证。按[工具包规范](../../docs/tool-package-format.md)核对文件上限与入口。
 
-`tests/package_test.py` 比对 ZIP 内外文件路径和字节，解压后运行浏览器测试。`tests/nav_notes_e2e.cjs` 使用 v1 示例数据覆盖旧版操作。`tests/desk.cjs` 在禁用外站请求的页面中检查新桌面、拨杆、搜索、工作区文件桥接模拟、WebGL 降级和小屏弹窗。`tests/edit_mode.cjs` 覆盖触摸长按、记录编辑、取消、置顶、归档恢复及删除确认。真实宿主中的安装升级、同步与工作区权限仍需独立验收。
+`tests/package_test.py` 比对 ZIP 内外文件路径和字节，解压后运行浏览器测试。`tests/nav_notes_e2e.cjs` 使用 v1 示例数据覆盖旧版操作。`tests/desk.cjs` 检查桌面、拨杆、搜索、工作区文件桥接模拟、WebGL 降级和小屏弹窗。`tests/edit_mode.cjs` 覆盖编辑、取消和删除确认。
+
+`tests/workflows.cjs` 检查环境迁移、分组、关联、待办、批量操作、回收站、搜索定位、备份轮换、异常导入与编号冲突合并。`tests/gestures.cjs` 检查触屏拖动、跨组移动、滑动和撤销。真实宿主的安装升级、同步与工作区权限需独立验收。

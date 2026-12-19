@@ -202,3 +202,61 @@ dialog.palette {
       inset 0 2px 1px #fff5;
   }
 }
+
+#matches .result .jump-note {
+  font-size: 1em;
+  background: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  box-shadow: none;
+  padding: 6px;
+}
+#matches .jump-note::before { display: none; }
+#matches mark {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: 4px;
+  padding: 0;
+  margin: 0;
+  display: inline;
+}
+#matches a small { display: block; font-size: .75em; font-weight: normal; }
+.recent-search { display: flex; flex-wrap: wrap; gap: 6px; }
+.recent-search button { background: var(--surface); padding: 8px 12px; border-radius: 12px; overflow-wrap: anywhere; }
+#forget { color: var(--primary); }
+#scopes { flex: none; }
+.palette #matches { min-height: 0; overscroll-behavior: contain; }
+.palette .query { flex-shrink: 0; }
+@media (max-width: 740px) {
+  dialog.palette { width: 100%; max-width: 100%; max-height: 100dvh; margin: 0; }
+  dialog.palette .modal-box {
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    font-size: 16px;
+    gap: 14px;
+    padding: calc(15px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+  }
+  .palette::after, .palette footer { display: none; }
+  #matches .destination, #matches .result button { min-height: 42px; min-width: 44px; }
+  .palette .query input { font-size: 16px; }
+  .palette .query button { min-height: 38px; font-size: 14px; }
+  .palette #scopes button { font-size: 14px; }
+  #matches .note-result { flex-wrap: nowrap; }
+  .topbar .search-wrap:focus-within #searchShortcut {
+    display: block;
+    font-size: 0;
+    flex: none;
+    cursor: pointer;
+  }
+  .search-wrap:focus-within #searchShortcut:after {
+    content: '全局搜索';
+    font-size: 13px;
+    white-space: nowrap;
+    padding: 8px 4px;
+    color: var(--primary);
+  }
+}

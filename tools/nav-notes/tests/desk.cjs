@@ -83,9 +83,11 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.hover('.url-tile:nth-child(3)');
   await shot('nav');
   await page.click('.url-tile:nth-child(2)', { button: 'right' });
+  await page.click('#quickLinkEdit');
   await page.waitForSelector('#linkDialog[open]');
   await page.fill('#linkDefaultUrlInput', 'https://docker.com');
   assert.equal(await page.locator('#linkIconPreview .mark-docker').count(), 1);
+  await page.click('#iconOptions summary');
   await page.click('[data-pick-icon=brand-github]');
   assert.equal(await page.locator('#linkIconPreview .mark-github').count(), 1);
   await page.keyboard.press('Escape');
@@ -132,8 +134,10 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   assert.equal(await page.locator('.url-tile').count(), 0);
   await backup('saveSnapshotBtn');
   await backup('loadSnapshotBtn');
+  await page.click('#replaceData');
   assert.equal(await page.locator('.url-tile').count(), 0);
   await backup('loadPreviousBtn');
+  await page.click('#replaceData');
   await page.waitForSelector('.url-tile');
   assert.equal(await page.locator('.url-tile').count(), 9);
   await page.click('#settingsMenuBtn');
@@ -269,6 +273,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   assert(await page.locator('#urlGrid .add-key').isVisible());
   assert.equal(await page.locator('[data-group=ALL]').textContent(), '全部 (1)');
   await page.click('.url-tile', { button: 'right' });
+  await page.click('#quickLinkEdit');
   await checkFrame();
   await page.click('#deleteLinkBtn');
   await page.click('#deleteDialog [value=cancel]');
@@ -312,7 +317,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
       getComputedStyle(el).gridTemplateColumns.split(' ').length), columns);
   }
   await page.click('#groupMore');
-  await page.click('#groupChoices button:nth-child(13)');
+  await page.click('#groupChoices .desk-row:nth-child(13) button');
   assert.equal(await tabs.locator('.active').innerText(), '测试分组12');
   assert.equal(await page.locator('.url-tile').count(), 1);
   await page.waitForFunction(() => {

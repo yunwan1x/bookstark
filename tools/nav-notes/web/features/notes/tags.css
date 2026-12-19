@@ -1,0 +1,277 @@
+#openTags {
+  width: 100%;
+  text-align: left;
+}
+#openTags .fa-chevron-down {
+  float: right;
+  font-size: 0.7em;
+  line-height: 2;
+  margin-left: 6px;
+}
+#openTags:hover {
+  color: var(--primary);
+}
+.tag-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 10px;
+  padding: 0 12px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 650;
+  background: #a9630c1c;
+}
+.tag-trigger span:not(:empty) {
+  font-size: 13px;
+  background: #fff6;
+  padding: 1px 6px;
+  border-radius: 12px;
+}
+#editTags {
+  flex: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+#editTags span:not(:empty) {
+  background: var(--surface-2);
+}
+#editTags .fa-chevron-right {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+html:has(#tagDialog[open]) {
+  overflow: hidden;
+}
+#tagDialog {
+  width: min(460px, 94vw);
+  max-width: none;
+  max-height: none;
+  --panel-radius: 24px;
+  --lip: 5px;
+}
+#tagDialog::backdrop {
+  background: #21140566;
+}
+#tagDialog .modal-box {
+  font-size: 16px;
+  padding: 10px 16px 16px;
+  max-height: min(82dvh, 680px);
+  overflow: hidden;
+  gap: 8px;
+}
+.tag-header,
+#tagSelection,
+.tag-actions,
+.tag-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.tag-header h2 {
+  font-size: 20px;
+  margin-right: auto;
+}
+.tag-header button {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+}
+#manageTags {
+  font-size: 15px;
+  color: var(--primary);
+  font-weight: 650;
+}
+#tagClose {
+  background: var(--surface-2);
+}
+#tagBrowser {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.tag-search,
+#renameTag {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--groove);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+}
+.tag-search > i {
+  color: var(--text-2);
+}
+.tag-search:focus-within {
+  outline: 2px solid var(--primary);
+}
+#tagSearch {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 16px;
+}
+#tagChoices {
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 4px;
+  height: min(49dvh, 440px);
+  overflow-wrap: anywhere;
+}
+#tagChoices p, #tagDetails p {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.65;
+}
+#tagChoices p {
+  padding: 16px;
+  text-align: center;
+}
+.tag-choice,
+.tag-create {
+  width: 100%;
+  border-radius: 11px;
+  text-align: left;
+  padding: 9px 12px;
+  min-height: 50px;
+}
+.tag-choice {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: 17px minmax(0, 1fr) auto 16px;
+}
+.tag-choice .tag-dot {
+  margin: auto;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+.tag-choice i {
+  font-size: 14px;
+  color: var(--text-2);
+  text-align: center;
+}
+.tag-choice small {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.tag-choice[aria-pressed='true'],
+.tag-create {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 650;
+}
+.tag-choice[aria-pressed='true'] i {
+  color: var(--primary);
+}
+.tag-choice:focus-visible, .tag-create:focus-visible {
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .tag-header button:hover,
+  .tag-choice:not([aria-pressed='true']):hover {
+    background: var(--surface-2);
+  }
+}
+#tagSelection, .tag-actions {
+  padding: 2px 2px 6px;
+  justify-content: space-between;
+}
+#tagSummary {
+  margin-right: auto;
+  font-size: 14px;
+}
+#tagDialog .btn {
+  min-height: 44px;
+  padding: 6px 16px;
+  font-size: 15px;
+}
+#tagDetails {
+  display: grid;
+  gap: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 4px;
+}
+#tagDetails h3 {
+  font-size: 19px;
+  margin-bottom: -10px;
+}
+#renameLabel {
+  font-size: 14px;
+  min-width: 0;
+}
+.tag-name-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#mergeTag {
+  color: var(--primary);
+  font-weight: 650;
+  width: 9em;
+  min-height: 42px;
+  border: none;
+  background: transparent;
+}
+#mergeTag option {
+  background: var(--surface);
+  color: var(--text);
+}
+#renameTag {
+  margin-top: 6px;
+  font-size: 16px;
+}
+#tagDialog .remove-confirm {
+  background: #ae2f24;
+  box-shadow: var(--control-depth);
+  border-color: #97281e;
+}
+#tagDialog .btn:disabled {
+  opacity: 0.52;
+  cursor: default;
+  box-shadow: none;
+}
+@media (max-width: 850px) {
+  #openTags {
+    width: auto;
+    flex: none;
+  }
+  #tagDialog {
+    width: min(100%, 540px);
+    margin: auto auto 0;
+  }
+  #tagDialog::after {
+    display: none;
+  }
+  #tagDialog .modal-box {
+    border-radius: 24px 24px 0 0;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    max-height: min(85dvh, 700px);
+  }
+}
+@media (max-height: 480px) {
+  #tagDialog .modal-box {
+    max-height: 96dvh;
+    padding-block: 3px 8px;
+    gap: 4px;
+  }
+  #tagBrowser {
+    gap: 5px;
+  }
+}

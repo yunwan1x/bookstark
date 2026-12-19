@@ -15,14 +15,31 @@ export function esc(str) {
 }
 let toastTimer = 0;
 
-export function showToast(msg) {
+export function showToast(msg, undo) {
   const el = $('toast');
-  const modal = document.querySelector('dialog[open]');
+  const modal = [...document.querySelectorAll('dialog[open]')].at(-1);
   (modal || document.body).append(el);
   el.textContent = msg;
+  if (undo) {
+    const btn = document.createElement('button');
+    btn.textContent = '撤销';
+    btn.onclick = () => {
+      el.hidden = true;
+      undo();
+    };
+    // A browser may suppress the synthetic click immediately after a horizontal swipe.
+    btn.addEventListener('touchend', (event) => {
+      const touch = event.changedTouches[0];
+      if (touch && document.elementFromPoint(touch.clientX, touch.clientY) === btn) {
+        event.preventDefault();
+        btn.click();
+      }
+    }, { passive: false });
+    el.append(btn);
+  }
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.hidden = true;
-  }, 2200);
+  }, undo ? 6500 : 2400);
 }

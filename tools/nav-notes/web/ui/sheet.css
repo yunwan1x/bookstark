@@ -1,0 +1,157 @@
+html:has(dialog[open]) { overflow: hidden; }
+html.lightweight *, html.lightweight *::before, html.lightweight *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+dialog.sheet {
+  width: min(94vw, 530px);
+  --panel-radius: 24px;
+  --lip: 6px;
+}
+dialog.sheet::backdrop, dialog.palette::backdrop { background: #21140566; }
+.sheet .modal-box {
+  padding: 8px;
+  font-size: 16px;
+  overflow: hidden;
+  max-height: min(86dvh, 760px);
+}
+.sheet .modal-head { padding: 6px 12px; gap: 12px; }
+.sheet .modal-head h2 { font-size: 20px; overflow-wrap: anywhere; }
+.sheet .modal-foot { padding: 12px 14px 16px; gap: 10px; }
+.sheet :is(.btn, .icon-close, input:not([type=checkbox]), select, .desk-row button) {
+  min-height: 44px;
+  min-width: 44px;
+}
+.sheet .icon-close { font-size: 24px; line-height: 1; }
+.sheet .modal-foot .btn { padding: 6px 12px; white-space: nowrap; }
+.sheet :is(.modal-head, .modal-foot) { flex: none; }
+.sheet .modal-body { padding: 14px; min-height: 0; overscroll-behavior: contain; }
+.sheet .modal-body > * { flex-shrink: 0; overflow-wrap: anywhere; }
+.sheet input:not([type=checkbox]), .sheet select, .note-link-field {
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  width: 100%;
+  font-size: 16px;
+}
+.sheet label input:not([type=checkbox]), .sheet label select { margin-top: 6px; }
+.sheet select { text-overflow: ellipsis; }
+.sheet ul { padding-left: 1.3em; }
+.sheet .btn:disabled, .desk-row button:disabled, .bulk-tools button:disabled { opacity: .45; }
+.quiet, .desk-row small { color: var(--text-2); font-size: 14px; }
+.text-action {
+  font-weight: 650;
+  color: var(--primary);
+  min-height: 40px;
+  font-size: 15px;
+}
+.desk-row, .related-note {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  min-height: 50px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.desk-row > div, .desk-row button.group-name { flex: 1; min-width: 0; text-align: left; }
+.desk-row > button { flex-shrink: 0; font-weight: 650; }
+.desk-row > div small, #snapshotRows time small { display: block; }
+.desk-row:is(a, button):hover, .related-note:hover, .desk-row:has(button:hover),
+.desk-row[aria-pressed=true], .desk-row:has([aria-pressed=true]) {
+  background: var(--primary-soft);
+  border-radius: 12px;
+}
+.desk-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-2);
+  border-radius: 14px;
+  padding: 4px;
+  box-shadow: var(--groove);
+}
+.desk-tabs button {
+  flex: 1;
+  padding: 8px 2px;
+  border-radius: 10px;
+  min-height: 40px;
+  font-size: 15px;
+}
+.desk-tabs button[aria-pressed=true] {
+  color: var(--primary);
+  background: var(--control-face);
+  box-shadow: var(--shadow-sm), 0 1px 3px #6537133b;
+  font-weight: 700;
+}
+.link-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.move-target { display: flex; flex: 1; min-width: 0; gap: 6px; }
+.sheet .move-target > :is(input, select) { min-width: 0; padding: 6px; }
+.sort-handle { touch-action: none; cursor: grab; }
+#sortRows label { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) auto; }
+#sortRows label small { grid-column: 1; }
+#sortRows input { grid-column: 2; grid-row: 1 / 3; width: 20px; height: 20px; align-self: center; box-shadow: none; accent-color: var(--primary); }
+#sortRows .moving { background: var(--primary-soft); }
+#sortRows .drop-target { box-shadow: 0 2px var(--primary); }
+#toast button {
+  pointer-events: auto;
+  min-height: 42px;
+  padding: 8px 12px;
+  font-weight: bold;
+  text-decoration: underline;
+}
+#toast:has(button) { width: max-content; max-width: 94vw; }
+#toTop {
+  position: fixed;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  right: 18px;
+  width: 46px;
+  height: 46px;
+  z-index: 9;
+  border-radius: 50%;
+  box-shadow: var(--control-depth);
+  background: var(--control-face);
+}
+#trashBtn { min-height: 44px; width: 100%; }
+#settingsMenu .theme-pills [data-theme-choice=system]::before {
+  background: linear-gradient(115deg, #ffebca 49%, #352921 50%);
+}
+#snapshotRows time { font-size: .9em; }
+#snapshotRows > div { gap: .5em; }
+@media (max-width: 740px) {
+  dialog.modal:not(.palette) {
+    width: min(100%, 540px);
+    max-width: 100%;
+    max-height: 100dvh;
+    margin: auto auto 0;
+    --lip: 5px;
+  }
+  dialog.modal:not(.palette)::after { display: none; }
+  dialog.modal:not(.palette) .modal-box {
+    max-height: 91dvh;
+    border-radius: 24px 24px 0 0;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  dialog.modal .modal-body { min-height: 0; overscroll-behavior: contain; }
+  dialog.modal :is(.modal-head, .modal-foot) { flex: none; }
+  dialog.modal .modal-foot .btn { min-height: 42px; }
+  dialog.modal .modal-head .icon-close { min-width: 40px; height: 40px; }
+  #organizer .modal-foot { flex-wrap: wrap; }
+  .move-target { flex-basis: 178px; }
+  .sheet .move-target > :is(input, select) { font-size: 14px; }
+  .sheet .modal-body, .sheet .modal-foot { padding: 10px; }
+  #settingsMenu .theme-pills button { text-align: center; font-size: 14px; }
+  #settingsMenu .theme-pills button::after { display: none; }
+  #settingsMenu .theme-pills i { margin: 0; }
+  #settingsMenu .menu-check-row { min-height: 44px; }
+}
+@media (max-height: 460px) {
+  dialog.modal:not(.palette) .modal-box { max-height: 98dvh; gap: 4px; }
+  dialog.modal:not(.palette) :is(.modal-head, .modal-foot) { padding-block: 5px; }
+}

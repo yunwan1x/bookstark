@@ -4,6 +4,7 @@ import { data, state } from '../../app/store.js';
 import { openEnvDialog } from './manager.js';
 import { renderUrlGrid } from '../navigation/board.js';
 import { closeEnvPopover } from '../navigation/quick-menu.js';
+import { sheet } from '../../ui/sheet.js';
 
 export function renderEnvBar() {
   const host = $('envBar');
@@ -32,6 +33,11 @@ export function renderEnvBar() {
       .join('') +
     '<div class="track"><div class="thumb"></div></div></div></div><button type="button" class="env-manage-btn" id="openEnvManageBtn" title="管理自定义环境" aria-label="管理环境"><i class="fa-solid fa-gear"></i></button>';
   const selected = host.querySelector('.active');
+  const choose = document.createElement('button');
+  choose.id = 'chooseEnv';
+  choose.type = 'button';
+  choose.textContent = '当前环境 · ' + selected.textContent.trim() + '  ▾';
+  host.prepend(choose);
   const scroll = host.querySelector('.env-scroll');
   scroll.scrollLeft = Math.max(0, selected.offsetLeft - (scroll.clientWidth - selected.offsetWidth) / 2);
   positionLever(host, selected);
@@ -79,6 +85,19 @@ export function bindSwitch() {
     positionLever(bar, bar.querySelector('.active'));
   };
   $('envBar').onclick = (e) => {
+    if (e.target.closest('#chooseEnv')) {
+      const dialog = sheet('envPicker', '选择环境', data.envs.map((env) =>
+        `<button class="desk-row" data-choose="${esc(env.id)}" aria-pressed="${state.activeEnv === env.id}">
+          <span>${esc(env.name)}</span><small>${data.links.filter((l) => l.envUrls?.[env.id]).length} 个专属地址</small></button>`,
+      ).join(''));
+      dialog.onclick = (event) => {
+        const option = event.target.closest('[data-choose]');
+        if (!option) return;
+        dialog.close();
+        [...bar.querySelectorAll('[data-env-id]')].find((p) => p.dataset.envId === option.dataset.choose)?.click();
+      };
+      return;
+    }
     if (e.target.closest('#openEnvManageBtn')) {
       openEnvDialog();
       return;
@@ -95,6 +114,7 @@ export function bindSwitch() {
     positionLever(bar, pill);
     renderUrlGrid();
     const envObj = data.envs.find((x) => x.id === state.activeEnv);
+    $('chooseEnv').textContent = '当前环境 · ' + envObj.name + '  ▾';
     if (envObj) showToast('已切换到「' + envObj.name + '」环境');
   };
 }

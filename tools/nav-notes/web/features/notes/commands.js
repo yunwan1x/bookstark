@@ -1,19 +1,5 @@
 import { esc } from '../../ui/dom.js';
-
-export function looksLikeCommandOrPath(line) {
-  const t = line.trim();
-  if (!t || t.length > 400) return false;
-  if (/^(\/[\w.@+-]|~\/|\\\\[A-Za-z0-9_.-]+\\|[A-Za-z]:\\)/.test(t)) return true;
-  if (
-    /^(ssh|scp|rsync|docker|docker-compose|curl|wget|git|ollama|kubectl|systemctl|nginx|caddy|python3?|pip3?|npm|pnpm|go|make|tar|chmod|chown|find|grep|tmux|screen|vllm)\s+/i.test(
-      t,
-    )
-  )
-    return true;
-  if (/^([*\d/, -]+\s+){4}[*\d/,-]+\s+\S+/.test(t)) return true; // cron line
-  if (/^[a-zA-Z0-9_.-]+:\/[\w./@-]+/.test(t)) return true; // host:/path
-  return false;
-}
+import { filterKey, looksLikeCommandOrPath, tagTokens } from './syntax.js';
 
 function renderRichTextLine(line) {
   // Handle inline backticks, URLs, and #tags safely
@@ -29,29 +15,36 @@ function renderRichTextLine(line) {
         esc(inner) +
         '">复制</button></span>';
     } else {
-      // Escape first, then linkify URLs & highlight #tags
-      let safe = esc(part);
-      safe = safe.replace(
+      let safe = '';
+      let offset = 0;
+      const linkify = (s) => esc(s).replace(
         /(https?:\/\/[^\s<>"]+)/g,
         '<a class="memo-ext-link" href="$1" target="_blank" rel="noopener noreferrer">$1</a>',
       );
-      safe = safe.replace(
-        /(^|[\s,，;；(（\[【])#([\u4e00-\u9fa5A-Za-z0-9_./-]{1,24})/g,
-        '$1<span class="memo-inline-tag" data-filter-tag="$2">#$2</span>',
-      );
+      for (const { name, start, end } of tagTokens(part)) {
+        safe += linkify(part.slice(offset, start)) +
+          '<button type="button" class="memo-inline-tag" data-filter-tag="' +
+          esc(filterKey(name)) + '">#' + esc(name) + '</button>';
+        offset = end;
+      }
+      safe += linkify(part.slice(offset));
       out += '<div class="memo-line">' + safe + '</div>';
     }
   }
   return out;
 }
 
-export function renderNoteBody(content) {
+export function renderNoteBody(content, tasksOnly = false) {
   const raw = String(content || '');
   // Split fenced code blocks ```...```
   const blocks = raw.split(/(```[\s\S]*?```)/g);
   let html = '';
+  let offset = 0;
   for (const blk of blocks) {
+    let lineStart = offset;
+    offset += blk.length;
     if (blk.startsWith('```') && blk.endsWith('```') && blk.length >= 6) {
+      if (tasksOnly) continue;
       const code = blk
         .slice(3, -3)
         .replace(/^[a-zA-Z0-9_-]*\n/, '')
@@ -66,13 +59,16 @@ export function renderNoteBody(content) {
       }
       continue;
     }
-    const lines = blk.split(/\r?\n/);
-    for (const line of lines) {
+    for (const rawLine of blk.split('\n')) {
+      const start = lineStart;
+      lineStart += rawLine.length + 1;
+      const line = rawLine.replace(/\r$/, '');
       if (!line.trim()) continue;
       const task = line.match(/^- \[([ xX])\] (.+)$/);
+      if (tasksOnly && task?.[1] !== ' ') continue;
       if (task) {
         html +=
-          '<label class="task"><input type="checkbox" data-task-line ' +
+          '<label class="task"><input type="checkbox" data-task-line="' + (start + 3) + '" ' +
           (task[1] === ' ' ? '' : 'checked') +
           '><span>' +
           esc(task[2]) +
@@ -90,5 +86,5 @@ export function renderNoteBody(content) {
       }
     }
   }
-  return html || '<div class="memo-line" style="color:var(--text-3)">（空记录）</div>';
+  return html || (tasksOnly ? '' : '<div class="memo-line" style="color:var(--text-3)">（空记录）</div>');
 }

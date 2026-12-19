@@ -7,6 +7,11 @@ export const linkForm = `
     </div>
     <div class="modal-body">
       <input type="hidden" id="linkIdInput">
+      <label class="field">
+        <span>默认网址 *</span>
+        <input type="url" autocomplete="url" id="linkDefaultUrlInput" required placeholder="https://example.com">
+      </label>
+
       <div class="form-row">
         <label class="field">
           <span>名称 *</span>
@@ -19,11 +24,7 @@ export const linkForm = `
         </label>
       </div>
 
-      <label class="field">
-        <span>默认网址 *</span>
-        <input type="url" id="linkDefaultUrlInput" required placeholder="https://example.com">
-      </label>
-
+      <details class="link-advanced" id="iconOptions"><summary>图标与颜色</summary>
       <div class="icon-config-box">
         <div class="icon-config-head">
           <div class="icon-preview-wrap">
@@ -55,6 +56,8 @@ export const linkForm = `
         </label>
       </div>
 
+      </details>
+      <details class="link-advanced" id="envOptions"><summary>多环境地址</summary>
       <div class="env-urls-box">
         <div class="env-urls-head">
           <span>分环境专属网址</span>
@@ -62,6 +65,7 @@ export const linkForm = `
         </div>
         <div class="env-url-rows" id="envUrlRows"></div>
       </div>
+      </details>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-danger-ghost" id="deleteLinkBtn" hidden><i class="fa-solid fa-trash"></i> 删除</button>

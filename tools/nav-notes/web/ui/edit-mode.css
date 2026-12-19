@@ -94,7 +94,7 @@
   text-align: center;
 }
 [data-editing='nav'] .board-card:has(.url-tile):after {
-  content: '点击网址进行编辑';
+  content: '点击编辑，拖动排序或移到分组';
   margin-top: 1em;
 }
 [data-editing='notes'] .memo-grid:has(.memo-card):after {

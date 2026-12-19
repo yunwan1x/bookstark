@@ -1,16 +1,38 @@
-import { refreshSnapshots } from './history.js';
+import { scheduleSnapshot, resumeSnapshots, refreshSnapshots } from './history.js';
 import { $, showToast } from '../../ui/dom.js';
 
-import { data, state, saveData, restoreData } from '../../app/store.js';
+import { data, state, viewPrefs, saveViewPrefs, commitData, restoreData, validateData } from '../../app/store.js';
 import { renderAll } from '../../app/layout.js';
 import { closeSettingsMenu } from './drawer.js';
 import { saveWorkspaceSnapshot, readSnapshot } from '../../platform/snapshots.js';
 
-function restore(parsed) {
-  if (!restoreData(parsed)) return;
-  $('globalSearch').value = state.searchQuery = '';
-  renderAll();
-  showToast('已恢复 ' + data.links.length + ' 个网址，' + data.notes.length + ' 条速记');
+import { mergeData } from './merge.js';
+import { openTrash } from './trash.js';
+import { sheet, button } from '../../ui/sheet.js';
+import { setEditing } from '../../ui/edit-mode.js';
+
+function restore(source) {
+  const parsed = validateData(source);
+  const merged = mergeData(data, parsed);
+  const summary = (d) => d.links.length + ' 个网址 · ' + d.notes.length + ' 条速记 · ' +
+    d.envs.length + ' 个环境 · 回收站 ' + (d.trash?.length || 0) + ' 项';
+  const dialog = sheet('restoreDialog', '恢复前预览',
+    '<p>当前数据</p><strong>' + summary(data) + '</strong><p>备份内容</p><strong>' +
+    summary(parsed) + '</strong><p>合并去重后</p><strong>' + summary(merged) +
+    '</strong><p class="quiet">合并保留当前记录。覆盖会替换当前网址、速记、环境和回收站。</p>',
+    button('replaceData', '覆盖恢复', 'btn-danger-ghost') + button('mergeData', '合并去重', 'btn-primary'));
+  function apply(next) {
+    if (!restoreData(next)) return;
+    dialog.close();
+    setEditing('');
+    $('globalSearch').value = state.searchQuery = '';
+    renderAll();
+    showToast('已恢复 ' + data.links.length + ' 个网址，' + data.notes.length + ' 条速记');
+  }
+  $('mergeData').onclick = () => apply(merged);
+  $('replaceData').onclick = () => {
+    if (confirm('确认使用备份覆盖当前数据？')) apply(parsed);
+  };
 }
 
 async function snapshot(save, slot = 0) {
@@ -60,20 +82,34 @@ export function bindBackup() {
         showToast('导入失败：JSON 格式无效');
       }
     };
+    reader.onerror = () => showToast('读取文件失败，请重新选择备份');
     reader.readAsText(file);
   };
   $('saveSnapshotBtn').onclick = () => snapshot(true);
-  $('loadSnapshotBtn').onclick = () => snapshot(false);
-  $('loadPreviousBtn').onclick = () => snapshot(false, 1);
+  $('snapshotRows').onclick = (event) => {
+    const target = event.target.closest('[data-slot]');
+    if (target) snapshot(false, Number(target.dataset.slot));
+  };
+  $('trashBtn').onclick = () => { closeSettingsMenu(); openTrash(); };
+  document.addEventListener('desk-saved', scheduleSnapshot);
+  resumeSnapshots();
+  $('autoSnapshot').onchange = (event) => {
+    viewPrefs.autoSnapshot = event.target.checked;
+    if (!saveViewPrefs()) event.target.checked = viewPrefs.autoSnapshot = !event.target.checked;
+    if (viewPrefs.autoSnapshot) scheduleSnapshot();
+  };
   $('clearSamplesBtn').onclick = () => {
     closeSettingsMenu();
-    if (!confirm('确定清空全部网址和随手记吗？建议先导出 JSON 备份。')) return;
-    data.links = [];
-    data.notes = [];
+    if (!confirm('确定永久清空全部网址、速记和回收站吗？建议先导出 JSON 备份。')) return;
+    if (!commitData({ links: [], notes: [], trash: [], groupOrder: [] }, '已清空')) return;
+    $('globalSearch').value = state.searchQuery = '';
+    state.linkView = 'all';
+    state.selecting = state.todoOnly = false;
+    state.selection.clear();
+    setEditing('');
     state.activeGroup = 'ALL';
     state.activeTag = 'ALL';
-    saveData('已清空');
     renderAll();
-    showToast('已清空全部数据');
+    showToast('已清空网址、速记和回收站');
   };
 }
