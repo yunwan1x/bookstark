@@ -305,7 +305,7 @@ function groundShade(material,contact,amount){
 
 // Geometry holds a thin, weathered thermoplastic strip. It retains its
 // physical 95 mm width at the closest wheel and under anisotropic filtering.
-function roadLines(layout,root,textures){
+function roadLines(layout,root,grit){
   const vertices=[],indices=[],uv=[]
   function stripe(x,z,xx,zz){
     const d=Math.hypot(xx-x,zz-z)
@@ -347,7 +347,9 @@ function roadLines(layout,root,textures){
   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   g.setIndex(indices);g.computeVertexNormals()
-  const paint=rough(photo(textures.asphalt,12),0xe5e2d8,0,.745)
+  // Same asphalt pixels and sampler as the road. The paint still owns
+  // its Texture and UV transform; only the immutable Source is shared.
+  const paint=rough(grit.clone(),0xe5e2d8,0,.745)
   paint.polygonOffset=true;paint.polygonOffsetFactor=-1;paint.polygonOffsetUnits=-1
   paint.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -363,7 +365,7 @@ export function streetSurface(layout,textures,root,resources){
   const contact=contactField(layout)
   const ground=cover(root,new T.PlaneGeometry(span,span),asphalt(layout,textures,resources,contact),0,0,0,'室外路面',false)
   ground.rotation.x=-Math.PI/2
-  roadLines(layout,root,textures)
+  roadLines(layout,root,ground.material.map)
   const stone=rough(tile(textures.paving,0),0xeceae6,.018)
   const tileFloor=rough(tile(textures.paving,1),0xf6f1eb,.029)
   const iron=rough(tile(textures.paving,2),0xb8b9b9,.007,.67,.17)
