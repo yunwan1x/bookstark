@@ -885,9 +885,13 @@ function sync(){
   })
   $$('[data-view]').forEach(b=>b.classList.toggle('active',+b.dataset.view===cfg.view))
   const err=assess(st.pose,car,layout.target)
-  $('#stats').hidden=normal&&!film
-  let w=Math.round(Math.abs(st.wheel))
-  $('#stats').innerHTML=(film?'<span>'+film.mode+'</span>':'')+'<span>'+st.gear+'　'+speed(st)+' km/h</span><span>最近<b class="'+(st.gap<.4?'warn':'')+'">'+cm(st.gap)+'</b></span>'+(film?'<span>'+(st.wheel<0?'左':'右')+w+'°</span>':'')+'<span class="extra">偏角<b>'+Math.abs(err.angle).toFixed(1)+'°</b></span>'
+  const stats=$('#stats')
+  // This strip belongs to replay; prepare the first frame before showing it.
+  if(film){
+    const w=Math.round(Math.abs(st.wheel))
+    stats.innerHTML='<span>'+film.mode+'</span><span>'+st.gear+'　'+speed(st)+' km/h</span><span>最近<b class="'+(st.gap<.4?'warn':'')+'">'+cm(st.gap)+'</b></span><span>'+(st.wheel<0?'左':'右')+w+'°</span><span class="extra">偏角<b>'+Math.abs(err.angle).toFixed(1)+'°</b></span>'
+    if(stats.hidden)stats.hidden=false
+  }else if(!stats.hidden)stats.hidden=true
   $('#lesson').hidden=!film||!$('#lesson').childElementCount||cfg.expand>=0
   const tip=$('#lessonTip')
   tip.hidden=film?.focus==null||film.folded||cfg.expand>=0
@@ -918,7 +922,6 @@ function sync(){
   $('#moreToggle').hidden=!!film||!!quiz
   $('#seatAdjust').hidden=renderer.flat||!!film||!!quiz||trial.submitted
   $('#faceFront').hidden=$('#headBar').hidden||(!cfg.look&&!cfg.headPitch)
-  if(!film)$('#stats').hidden=true
   const atEnd=film&&film.i===film.frames.length-1
   const coaching=cfg.coach&&(!cfg.exam||trial.assisted)
   if(warnUntil<=performance.now()||quiz||trial.submitted||st.gear==='P'&&trial.moved&&!film){
@@ -945,7 +948,6 @@ function sync(){
   if(!film&&(settings.quiz||!coaching&&cfg.view!==3&&panel!=='precision')){
     settings.coach=false
     if(settings.quiz||settings.unassisted)settings.assist=false
-    $('#stats').hidden=true
     $('#distance').textContent=st.hold?'驻停':'行驶中'
   }
   // Inset inspection views never participate in the blind-zone, sensor,
