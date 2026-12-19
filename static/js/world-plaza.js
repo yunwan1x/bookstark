@@ -1,7 +1,7 @@
+import {plaque} from './world-plaques.js';
 import * as T from '../vendor/three/0.185.1/three.module.min.js';
 
 const walnut=0x71351a, oak=0xb55d24, rim=0xec9a41, gold=0xffc045;
-const english=document.documentElement.lang.startsWith('en');
 
 // The court runs from the village gate to a shallow arc of public halls.
 const gateZ=-4.88, courtZ=-20.45, hallZ=-25.64;
@@ -87,130 +87,6 @@ function border(b,lamp,random){
             }
         }
     }
-}
-
-// The lettering lives on the board itself, so depth testing also clips the text.
-export function plaque(b,x,y,z,w,h,cn,en,green=false,finish=null) {
-    const texture=document.createElement('canvas');
-    texture.width=512;
-    texture.height=Math.round(512*h/w);
-    const ctx=texture.getContext('2d'), H=texture.height;
-    const gradient=ctx.createLinearGradient(0,0,0,H);
-    const colors=finish || (green?['#1a7964','#063e37']:['#99521d','#48200e']);
-    gradient.addColorStop(0,colors[0]);
-    gradient.addColorStop(1,colors[1]);
-    ctx.fillStyle=gradient;
-    ctx.fillRect(0,0,512,H);
-    for(let i=0;i<45;i++) {
-        ctx.fillStyle=i%2?'#ffdc7d15':'#1609001a';
-        ctx.fillRect(i*237%512,i*31%H,60+i*5%140,2);
-    }
-    // Gilt stepped corners, recessed face and brass tacks.
-    const bevel=Math.min(27,H*.16);
-    ctx.strokeStyle='#381606';
-    ctx.lineWidth=17;
-    ctx.strokeRect(5,5,502,H-10);
-    ctx.strokeStyle='#ffca70';
-    ctx.lineWidth=4;
-    ctx.strokeRect(11,11,490,H-22);
-    for (const u of [-1,1]) for (const v of [-1,1]) {
-        ctx.save();
-        ctx.translate(u<0?0:512,v<0?0:H);
-        ctx.scale(u,v);
-        ctx.fillStyle='#57260d';
-        ctx.fillRect(0,0,bevel*1.6,bevel*1.6);
-        ctx.strokeRect(4,4,bevel*1.6,bevel*1.6);
-        ctx.fillStyle='#ffc34d';
-        ctx.beginPath();
-        ctx.arc(bevel,bevel,bevel*.34,0,Math.PI*2);
-        ctx.fill();
-        ctx.restore();
-    }
-    if(finish){
-        // Inlaid key pattern and leaf-shaped brass studs.
-        ctx.strokeStyle='#edb052';
-        ctx.lineWidth=2;
-        ctx.strokeRect(21,21,470,H-42);
-        for(const s of [-1,1]){
-            ctx.save();
-            ctx.translate(s<0?0:512,H/2);
-            ctx.scale(-s,1);
-            ctx.fillStyle='#b36a27';
-            ctx.fillRect(32,-1,80,3);
-            ctx.fillStyle='#ffe097';
-            for(const [x,r] of [[57,7],[81,15],[105,7]]){
-                ctx.beginPath();
-                ctx.moveTo(x-r,0);
-                ctx.lineTo(x,-r*.73);
-                ctx.lineTo(x+r,0);
-                ctx.lineTo(x,r*.73);
-                ctx.fill();
-            }
-            ctx.restore();
-        }
-    }
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.font='bold '+Math.floor(H*.68)+'px sans-serif';
-    ctx.fillStyle='#fff1bc';
-    ctx.shadowColor='#401203';
-    ctx.shadowBlur=6;
-    ctx.shadowOffsetY=5;
-    if(finish) {
-        const label=english?en:cn;
-        ctx.font='900 '+Math.floor(H*.65)+'px "Noto Serif CJK SC",serif';
-        const metal=ctx.createLinearGradient(0,H*.22,0,H*.8);
-        metal.addColorStop(0,'#fffbd1');
-        metal.addColorStop(.44,'#ffd576');
-        metal.addColorStop(.58,'#f8b74e');
-        metal.addColorStop(1,'#ffedaa');
-        ctx.fillStyle='#612503';
-        ctx.fillText(label,256,H*.55,257);
-        ctx.shadowBlur=0;
-        ctx.shadowOffsetY=0;
-        // Give the gilding a separate raised face, leaving the carved shadow
-        // on the lacquered backing when viewed at an angle.
-        const lettering=document.createElement('canvas');
-        lettering.width=512;
-        lettering.height=H;
-        const face=lettering.getContext('2d');
-        face.font=ctx.font;
-        face.textBaseline='middle';
-        face.textAlign='center';
-        face.fillStyle=metal;
-        face.fillText(label,256,H*.515,257);
-        const glyphs=new T.CanvasTexture(lettering);
-        glyphs.colorSpace=T.SRGBColorSpace;
-        glyphs.anisotropy=4;
-        const relief=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:glyphs,transparent:true,depthWrite:false}));
-        relief.position.set(x,y,z+.154);
-        b.group.add(relief);
-        b(x,y-h/2-.16,z-.12,w+.41,h+.32,.32,0x40190f);
-        for(const s of [-1,1]){
-            b(x,y+s*(h/2+.084)-.04,z+.024,w+.36,.088,.21,0xb6752b);
-            for(const t of [-1,1]){
-                const u=x+s*(w/2+.027),v=y+t*(h/2+.008);
-                b(u,v-.138,z+.138,.28,.28,.086,0x915022,Math.PI/4);
-                b(u,v-.101,z+.19,.204,.204,.044,0xd49744,Math.PI/4);
-                b(u,v-.041,z+.223,.087,.087,.055,0xffe9a2);
-            }
-        }
-    } else ctx.fillText(english?en:cn,256,H*.535,405);
-    const map=new T.CanvasTexture(texture);
-    map.colorSpace=T.SRGBColorSpace;
-    map.anisotropy=4;
-    const mesh=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
-    mesh.position.set(x,y,z+.114);
-    b.group.add(mesh);
-    b(x,y-h/2-.07,z,w+.16,h+.14,.22,walnut);
-    for(const s of [-1,1]){
-        b(x,y+s*(h/2+.04)-.03,z+.104,w+.12,.052,.074,s===1?rim:oak);
-        b(x+s*(w/2+.03),y-h/2,z+.095,.075,h,.08,oak);
-        for(const t of [-1,1]){
-            b(x+s*(w/2-.025),y+t*(h/2-.032)-.053,z+.125,.106,.106,.076,gold,Math.PI/4);
-        }
-    }
-    return mesh;
 }
 
 // Concentric courses of cut stone stay flush with the open walking surface.

@@ -1,6 +1,6 @@
 import * as T from '../vendor/three/0.185.1/three.module.min.js';
 
-import {plaque} from './world-plaza.js';
+import {plaque} from './world-plaques.js';
 
 // Each display has a real bezel. Only the interactive type is projected to the
 // accessibility layer. The origin of a face is the middle of its glass.
@@ -245,7 +245,7 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
     fountain(1.47,1.35,.98,.09,1.23,.12,brass,-.39,-.45);
     fountain(1.74,2.38,.74,.15,.2,.15,gold,-.39,-.45);
     fountain(0,1.25,.62,.06,1.31,.06,brass,0,-.45);
-    plaque(fountain,0,.75,1.29,2.32,.63,'访客簿','Visitors');
+    plaque(fountain,-.21,.89,1.36,2.32,.63,'访客簿','Visitors');
     face('stats',fountain,-.02,1.96,.58,3.24,1.18);
     const bars=Array.from({length:7},(_,i)=>{
         const bar=model();
@@ -320,7 +320,7 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
     }
     mount(0,7.66,1,2.42,.09,.14,oak);
     signAt('study',0,3.39,.39,1.66,.73,'书房','Study');
-    signAt('files',0,3.86,2.49,2.47,.84,'文件仓库','File vault');
+    signAt('files',.24,4.68,2.58,2.47,.84,'文件仓库','File vault');
     signAt('tasks',0,3.16,.59,2.16,.74,'任务板','Tasks');
     signAt('tools',0,3.7,2.58,2.29,.81,'工具坊','Tools');
     signAt('articles',0,2.82,.04,2.16,.59,'文章架','Articles',true);

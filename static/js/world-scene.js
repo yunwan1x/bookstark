@@ -44,7 +44,7 @@ function walkTo(start, point, landmarks, garden) {
     return route;
 }
 
-// Flat glyphs on physical surfaces stay legible at an angle. Only the few
+// User-created titles change at runtime. Only the few
 // visible labels have a texture or action; the accessible list remains complete.
 function labelMesh([x,y,z,w,h,angle=0],item) {
     const surface = document.createElement('canvas');
@@ -191,14 +191,9 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     const gardenMesh=gardenWalk.group.getObjectByName('blocks');
     const terrain=[gardenMesh,...scenery,square.props,square.edge,square.avenue].map(group=>group.getObjectByName('blocks'));
     const labels = [];
-    const study=landmarks.get('study');
-    // The window remains a route to the study when browsing the library.
-    const upstairs=labelMesh([0,3.38,.416,1.41,.48],{
-        text:document.documentElement.lang.startsWith('en')?'Study':'书房',
-        run:()=>enter('study')
-    });
-    study.group.add(upstairs);
-    upstairs.visible=false;
+    // Reuse the visible board for the upstairs shortcut in the library.
+    const upstairs=market.signs.get('study');
+    upstairs.userData.run=()=>enter('study');
     function setItems(items) {
         for (const old of labels) {
             old.removeFromParent();
@@ -395,7 +390,6 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         const floor=groundHeight(person.position);
         person.position.y = floor+.004 + (route.length ? .115*Math.abs(Math.sin(time/82)) : 0);
         shadow.position.set(person.position.x-.11,floor+.003,person.position.z-.1);
-        upstairs.visible=place==='books';
         landmarks.get('articles').group.visible=place!=='books';
         landmarks.get('files').group.visible=place!=='plaza';
         for(const group of market.frame) group.visible=place!=='plaza';
