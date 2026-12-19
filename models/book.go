@@ -7,27 +7,32 @@ import (
 )
 
 type Book struct {
-	BookID              int64      `json:"book_id"`
-	BookName            string     `json:"book_name"`
-	ItemID              int        `json:"item_id"`
-	Identify            string     `json:"identify"`
-	OrderIndex          int        `json:"order_index"`
-	Description         string     `json:"description"`
-	Label               string     `json:"label"`
-	DocCount            int        `json:"doc_count"`
-	MemberID            int64      `json:"member_id"`
-	CreateTime          time.Time  `json:"create_time"`
-	ModifyTime          *time.Time `json:"modify_time"`
-	IsUseFirstDocument  int        `json:"is_use_first_document"`
+	BookID             int64      `json:"book_id"`
+	BookName           string     `json:"book_name"`
+	ItemID             int        `json:"item_id"`
+	Identify           string     `json:"identify"`
+	OrderIndex         int        `json:"order_index"`
+	Description        string     `json:"description"`
+	Label              string     `json:"label"`
+	DocCount           int        `json:"doc_count"`
+	MemberID           int64      `json:"member_id"`
+	CreateTime         time.Time  `json:"create_time"`
+	ModifyTime         *time.Time `json:"modify_time"`
+	IsUseFirstDocument int        `json:"is_use_first_document"`
 }
 
-func ListBooksPaged(memberID int64, page, pageSize int, keyword string) ([]Book, int64, error) {
+func ListBooksPaged(memberID int64, page, pageSize int, keyword string, searchChapters, byName bool) ([]Book, int64, error) {
 	where := "WHERE member_id = ?"
 	args := []interface{}{memberID}
 	if keyword != "" {
-		where += " AND (book_name LIKE ? OR label LIKE ?)"
+		where += " AND (book_name LIKE ? OR label LIKE ?"
 		kw := "%" + keyword + "%"
 		args = append(args, kw, kw)
+		if searchChapters {
+			where += " OR EXISTS (SELECT 1 FROM md_documents d WHERE d.book_id = md_books.book_id AND d.member_id = md_books.member_id AND d.document_name LIKE ?)"
+			args = append(args, kw)
+		}
+		where += ")"
 	}
 
 	var total int64
@@ -35,8 +40,12 @@ func ListBooksPaged(memberID int64, page, pageSize int, keyword string) ([]Book,
 		return nil, 0, err
 	}
 
+	order := "modify_time DESC, book_id DESC"
+	if byName {
+		order = "book_name COLLATE NOCASE, book_id"
+	}
 	offset := (page - 1) * pageSize
-	query := "SELECT book_id, book_name, identify, order_index, description, label, doc_count, member_id, create_time, modify_time FROM md_books " + where + " ORDER BY modify_time DESC LIMIT ? OFFSET ?"
+	query := "SELECT book_id, book_name, identify, order_index, description, label, doc_count, member_id, create_time, modify_time FROM md_books " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?"
 	args = append(args, pageSize, offset)
 
 	rows, err := DB.Query(query, args...)

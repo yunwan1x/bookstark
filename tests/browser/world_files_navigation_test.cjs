@@ -15,6 +15,8 @@ test('3D world-stations.js enters nested WebDAV directories and navigates back t
     '': [
       { name: 'docs', path: 'docs', type: 'dir' },
       { name: 'root.txt', path: 'root.txt', type: 'file' },
+      { name: 'window & lake.webp', path: 'window & lake.webp', type:'file', mime_type:'image/webp', size:200000 },
+      { name: 'archive.zip', path:'archive.zip', type:'file', mime_type:'application/zip' },
     ],
     docs: [
       { name: 'sub', path: 'docs/sub', type: 'dir' },
@@ -29,13 +31,23 @@ test('3D world-stations.js enters nested WebDAV directories and navigates back t
     const u = new URL(req.url, 'http://127.0.0.1');
     if (u.pathname === '/test.html') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(`<!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="/static/css/world.css"></head>
-        <body data-member="1"><div id="notice" hidden></div><div id="stationBody"></div>
+      res.end(`<!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="/static/css/world.css"><link rel="stylesheet" href="/static/css/world-study.css"><link rel="stylesheet" href="/static/css/world-desk.css"><link rel="stylesheet" href="/static/css/world-stations.css"></head>
+        <body data-member="1"><div id="notice" hidden></div><div id="desk"><section class="surface"></section></div>
         <script type="module">
-          import { createStations } from '/static/js/world-stations.js';
-          const st = createStations(() => {}, () => {});
-          window.__ready = st.show('files');
+          import { createStation } from '/static/js/world-stations.js';
+          const st = createStation('files',document.querySelector('#desk'));
+          window.__ready = st.show({surface:document.querySelector('.surface'),signal:new AbortController().signal});
         </script></body></html>`);
+      return;
+    }
+    if (u.pathname === '/api/webdav/files/preview' && u.searchParams.get('path')==='window & lake.webp') {
+      res.writeHead(200, { 'content-type': 'image/webp' });
+      fs.createReadStream(path.join(ROOT,'static/images/world-attic.webp')).pipe(res);
+      return;
+    }
+    if (u.pathname === '/api/webdav/files/content') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ code: 0, data: { content: '<b>'+u.searchParams.get('path')+'</b>' } }));
       return;
     }
     if (u.pathname === '/api/webdav/files') {
@@ -65,27 +77,46 @@ test('3D world-stations.js enters nested WebDAV directories and navigates back t
     await page.evaluate(() => window.__ready);
 
     // Root directory shows docs and root.txt, with no level-up button.
-    await page.waitForSelector('button.file:has-text("docs")');
-    assert.equal(await page.locator('.fa-level-up-alt').count(), 0);
+    await page.waitForSelector('button.listItem:has-text("docs")');
+    assert.equal(await page.locator('[data-action=up-folder]').count(), 0);
+
+    await page.click('.listItem:has-text("window & lake.webp")');
+    await page.waitForFunction(()=>document.querySelector('.file-preview img')?.naturalWidth>0);
+    await page.click('[data-action=expand-file]');
+    await page.locator('dialog[open] .file-preview img').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.folio .file-preview img').waitFor();
+    assert.equal(await page.locator('a[download]').getAttribute('href'),'/api/webdav/files/download?path=window%20%26%20lake.webp');
+    await page.click('.listItem:has-text("archive.zip")');
+    assert.ok(await page.locator('[data-action=expand-file]').isHidden());
+    assert.equal(await page.locator('a[download]').getAttribute('download'),'archive.zip');
 
     // Enter first-level subdirectory "docs".
-    await page.click('button.file:has-text("docs")');
-    await page.waitForSelector('button.file:has-text("sub")');
-    assert.equal(await page.locator('.fa-level-up-alt').count(), 1);
+    await page.click('button.listItem:has-text("docs")');
+    await page.waitForSelector('button.listItem:has-text("sub")');
+    assert.equal(await page.locator('[data-action=up-folder]').count(), 1);
 
     // Enter second-level subdirectory "docs/sub".
-    await page.click('button.file:has-text("sub")');
-    await page.waitForSelector('a.file:has-text("deep.txt")');
+    await page.click('button.listItem:has-text("sub")');
+    await page.waitForSelector('button.listItem:has-text("deep.txt")');
 
+    await page.locator('.previewText').filter({hasText:'<b>docs/sub/deep.txt</b>'}).waitFor();
+    assert.equal(await page.locator('.previewText b').count(),0);
+    assert.equal(await page.locator('a[download]').getAttribute('download'),'deep.txt');
+    await page.fill('#desk-filter-files','no match');
+    await page.locator('.station-list .empty').waitFor();
+    assert.equal(await page.locator('a[download]').count(),0);
+    await page.fill('#desk-filter-files','DEEP');
+    await page.locator('.listItem.on').waitFor();
     // Return to "docs".
-    await page.locator('button.file:has(.fa-level-up-alt)').click();
-    await page.waitForSelector('button.file:has-text("sub")');
+    await page.locator('[data-action=up-folder]').click();
+    await page.waitForSelector('button.listItem:has-text("sub")');
 
     // Return from "docs" to root "/". Before the fix, this requested path="doc" and 404ed.
-    await page.locator('button.file:has(.fa-level-up-alt)').click();
-    await page.waitForSelector('button.file:has-text("docs")');
-    await page.waitForSelector('a.file:has-text("root.txt")');
-    assert.equal(await page.locator('.fa-level-up-alt').count(), 0);
+    await page.locator('[data-action=up-folder]').click();
+    await page.waitForSelector('button.listItem:has-text("docs")');
+    await page.waitForSelector('button.listItem:has-text("root.txt")');
+    assert.equal(await page.locator('[data-action=up-folder]').count(), 0);
     assert.equal(await page.locator('.error').count(), 0);
     assert.deepEqual(requestedPaths, ['/', 'docs', 'docs/sub', 'docs', '/']);
   } finally {

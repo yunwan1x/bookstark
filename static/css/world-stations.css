@@ -1,0 +1,265 @@
+/* Illustrated pages inside the shared study. Keep the book and file styling local. */
+#desk .surface.folio { --pine:#105e52; --rule:#d9c8a9; --line:1px solid var(--rule); --muted:#736653; color:#2e3029; }
+#desk .folio :is(.sort,.navTitle,.crumb,.cap,.listItem,.meta,.stats,.heading,.row,.actions,.part) { display:flex; align-items:center; }
+#desk .folio :is(.space,.flex) { flex:1; }
+#desk .folio :is(.listItem b,.listItem small,.partTitle,.crumb button,.meta span,.cover strong,.cover em) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#desk .folio :is(h1,h2,h3) { margin:0; font:700 1em/1.35 var(--serif); color:#312d21; overflow-wrap:anywhere; }
+#desk .surface.folio { position:relative; width:min(1120px,100%); height:min(736px,100%); border-radius:21px; padding:9px; background:linear-gradient(95deg,#7e3920,#ac6232 22%,#713519 37%,#aa6030 67%,#773719); border:1px solid #e5a45e; box-shadow:inset 0 2px 3px #ffe49e87,0 2px #63301b,0 6px #482011,0 10px 9px #1c09075e,0 26px 56px #180800b3 }
+#desk .surface.folio:before { content:""; position:absolute; inset:3px; border:1px dashed #efbd737d; border-radius:17px; pointer-events:none }
+#desk .folio .paper { position:relative; isolation:isolate; border-radius:12px; height:100%; display:flex; flex-direction:column; background:linear-gradient(116deg,#fffaf0,#fff9eb 58%,#f9efd9); overflow:hidden; box-shadow:0 -1px 2px #50190260,0 1px #e0be7b,0 3px #fee4b0,0 5px #ae793e,0 6px 4px #3813005e }
+#desk .folio .paper:after, #desk .folio .leaf:after { content:"";position:absolute;inset:0;pointer-events:none;opacity:.046;background-image:url("data:image/svg+xml,%3Csvg width='176' height='176' viewBox='0 0 176 176' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.89' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");mix-blend-mode:multiply }
+#desk .folio .heading { min-height:85px; flex:none; padding:0 29px; gap:12px; background:linear-gradient(124deg,#fffae9,#f5e5c3); border-bottom:3px solid #175d50; position:relative; box-shadow:inset 0 1px #fff }
+#desk .folio .heading h1 { font-size:29px; letter-spacing:.045em }
+#desk .folio .navTitle { gap:13px; white-space:nowrap }
+#desk .folio .heading .study-object { width:44px; filter:drop-shadow(0 3px 2px #60210036) }
+#desk .folio .search, #desk .folio .sort { height:41px; gap:9px; border-radius:10px; background:#fffdf5cc; border:1px solid #cfbb93; color:#64583f; padding:0 14px; font-size:14px; white-space:nowrap }
+#desk .folio .search { width:clamp(215px,24vw,306px); box-shadow:inset 0 1px 3px #61340010 }
+#desk .folio .sort { position:relative; gap:8px; color:#3d5147; font-weight:550; justify-content:center }
+#desk .folio .sort i:last-of-type { font-size:10px; margin-left:2px }
+#desk .folio .sort select { position:absolute; inset:0; width:100%; opacity:0 }
+#desk .folio .sort:focus-within { outline:2px solid var(--pine) }
+#desk .folio .spread { --rail:35.2%; display:grid; flex:1; grid-template-columns:var(--rail) minmax(0,1fr); min-height:0; position:relative }
+#desk .folio .station-index, #desk .folio .detail, #desk .folio .leaf { min-height:0 }
+#desk .folio .station-index { background:linear-gradient(100deg,#f8ecd1,#f7eace 90%,#efddb8); border-right:1px solid #d6c099; box-shadow:inset -8px 0 16px -14px #7042146b; display:flex; flex-direction:column }
+#desk .folio .cap, #desk .folio .crumb { height:60px; gap:9px; flex:none; padding:0 29px; color:#6e5837; font-size:14px; font-weight:600 }
+#desk .folio .cap i, #desk .folio .crumb i { font-size:14px; color:#92662b }
+#desk .folio .cap .space+span { font-size:12px; font-weight:450; color:#806a4e }
+#desk .folio .crumb button { max-width:37%; text-align:left; color:var(--pine); line-height:2.4 }
+#desk .folio .crumb button:hover { text-decoration:underline }
+#desk .folio .crumb button:last-child { font-weight:650; color:#614b30 }
+#desk .folio .crumb .up { flex:none; padding-right:4px }
+#desk .folio .crumb .up i { color:#236658 }
+#desk .folio .station-list { display:flex; flex-direction:column; gap:4px; padding:0 20px 18px 18px; overflow:auto; scrollbar-width:thin; scrollbar-color:#b0a281 transparent }
+#desk .folio .listItem { position:relative; min-height:76px; flex:1 0 76px; max-height:92px; width:100%; padding:8px 15px; gap:16px; text-align:left; border-radius:10px; color:#443828; isolation:isolate }
+#desk .folio .listItem:not(:first-child):before { content:""; position:absolute; left:14px; right:12px; height:1px; top:-2px; background:#ad8d573b }
+#desk .folio .listItem.on:before, #desk .folio .listItem.on+.listItem:before, #desk .folio .listItem:hover:before { opacity:0 }
+#desk .folio .listItem:hover { background:#fff9e8a1 }
+#desk .folio .listItem.on { background:linear-gradient(120deg,#175f55,#105248); box-shadow:inset 0 1px 1px #d9ffed30,0 3px 6px #4a390d26; color:#fff9e8 }
+#desk .folio .listItem b, #desk .folio .listItem small { display:block }
+#desk .folio .listItem b { font-size:16.5px; font-weight:650; line-height:1.58 }
+#desk .folio .listItem small { margin-top:4px; font-size:13px; color:#7b705c; line-height:1.6 }
+#desk .folio .listItem.on small { color:#d6e7d8 }
+#desk .folio .listItem .tail { font-size:12px; color:#907953 }
+#desk .folio .listItem.on .tail { color:#fae4a4 }
+#desk .folio .listItem.on .fa-bookmark { position:absolute; right:17px; top:-2px; font-size:23px; color:#ffd884; filter:drop-shadow(0 2px 1px #23170045) }
+#desk .folio .listItem.on .fa-check { font-size:16px }
+#desk .folio .cover { position:relative; isolation:isolate; width:142px; aspect-ratio:.724; flex:none; border-radius:3px 6px 5px 3px; background:var(--c); color:#fff7df; box-shadow:1px 1px #7c5932,2px 3px #ead5a7,3px 5px #ab8a55,4px 6px #68432e,6px 13px 15px #53300f42; overflow:hidden; display:flex; align-items:center; flex-direction:column; transform:perspective(500px) rotateY(6deg) rotateZ(-4deg) }
+#desk .folio .cover:before { content:""; position:absolute; inset:0; background:linear-gradient(90deg,#190f164a,transparent 3%,#ffffff3a 5%,#001b213f 7%,transparent 9%,#fff0 94%,#fff2 98%,#0001); z-index:2; box-shadow:inset 0 0 0 1px #fff4 }
+#desk .folio .cover:after { content:""; position:absolute; inset:7% 7% 6% 11%; border:1px solid #fff4c385; z-index:1 }
+#desk .folio .cover strong { position:absolute; inset:13% 2% auto 7%; font:700 18px/1.3 var(--serif); text-align:center; color:#fff3c8; letter-spacing:.08em }
+#desk .folio .cover strong.long { font-size:14px }
+#desk .folio .cover em { font:600 7px/1.1 system-ui,sans-serif; position:absolute; top:29%; letter-spacing:.36em; left:6%; width:88%; text-align:center; color:#ffe3a1 }
+#desk .folio .cover svg { position:absolute; bottom:9%; width:100%; height:54%; left:0; display:block }
+#desk .folio .cover.tiny { width:42px; border-radius:2px 3px 3px 2px; box-shadow:0 1px #ffefcb,1px 2px #ac8451,2px 4px 5px #41200431; transform:perspective(200px) rotateY(7deg) rotateZ(-3deg) }
+#desk .folio .cover.tiny strong { font-size:5.8px; letter-spacing:0 }
+#desk .folio .cover.tiny strong.long { font-size:4.6px }
+#desk .folio .cover.tiny em { font-size:2.2px }
+#desk .folio .cover.tiny:after { border-width:.5px }
+#desk .folio .detail { overflow:auto; scrollbar-width:thin; scrollbar-color:#c8b287 transparent; box-shadow:inset 8px 0 15px -14px #63320975; position:relative }
+#desk .folio .rings { position:absolute; left:var(--rail); top:0; bottom:0; pointer-events:none; z-index:2 }
+#desk .folio .rings span { position:absolute; width:29px; height:7px; border-radius:8px; left:-15px; background:linear-gradient(#5f3114,#ffdd85 30%,#fff2ba 39%,#d2974d 63%,#703b14); box-shadow:0 1px 2px #43230185 }
+#desk .folio .rings span:before, #desk .folio .rings span:after { content:""; border-radius:100%; width:10px; height:10px; background:radial-gradient(#492407 30%,#683618 47%,#e0aa61 53%,#a5722f 68%,#fff3bf 72%); position:absolute; top:-2px; left:-3px; z-index:-1 }
+#desk .folio .rings span:after { left:auto; right:-3px }
+#desk .folio .leaf { padding:0 41px 22px 45px; position:relative; min-height:100% }
+#desk .folio .hero { position:relative; display:flex; align-items:center; gap:40px; padding:35px 3px 33px 10px }
+#desk .folio h2 { font-size:29px; letter-spacing:.02em }
+#desk .folio .meta, #desk .folio .stats, #desk .folio .row { gap:8px; color:var(--muted); font-size:14px }
+#desk .folio .meta { margin-top:9px; gap:12px }
+#desk .folio .meta span+span:before, #desk .folio .stats span+span:before { content:"·"; display:inline-block; margin-right:12px; color:#977547 }
+#desk .folio .progress-info { display:flex; justify-content:space-between; align-items:center; font-size:13px; margin:23px 0 8px; color:#3c6658; gap:8px }
+#desk .folio .progress-info b { font-family:system-ui; color:#146450 }
+#desk .folio .track { height:5px; border-radius:5px; background:#e7dcc1; overflow:hidden }
+#desk .folio .track div { height:100%; border-radius:4px; background:#328471 }
+#desk .folio .actions { gap:12px; margin-top:22px }
+#desk .folio .primary, #desk .folio .secondary { height:42px; gap:9px; border-radius:10px; white-space:nowrap; padding:0 18px; font-weight:600; font-size:14px; justify-content:center }
+#desk .folio .primary i, #desk .folio .secondary i { font-size:14px }
+#desk .folio .chapterHead { display:flex; align-items:center; gap:10px; color:#694927; margin-top:5px; padding:0 0 12px; border-bottom:1px solid #ccb891 }
+#desk .folio .chapterHead h3 { font-size:19px; letter-spacing:.04em }
+#desk .folio .chapterHead i { color:#96652d }
+#desk .folio .chapterHead .original { margin-left:auto; font-size:13px; font-weight:400; color:var(--muted) }
+#desk .folio .part { width:100%; height:clamp(45px,5.8vh,51px); gap:16px; text-align:left; border-bottom:1px solid #e2d4b8; color:#4b4234; padding:0 9px; font-size:15px }
+#desk .folio .part:hover { background:#f3ead4; color:var(--pine) }
+#desk .folio .part:last-of-type { border:0 }
+#desk .folio .partTitle { flex:1 }
+#desk .folio .part .no { font:italic 18px Georgia,serif; color:#aa8851; text-align:center; min-width:24px }
+#desk .folio .part .fa-chevron-right { font-size:10px; color:#a3906a }
+#desk .folio .part.active { font-weight:600; color:var(--pine); background:#e4ecda; border-radius:7px; border-bottom-color:transparent }
+#desk .folio .part.active .no { color:var(--pine) }
+#desk .folio .tag { display:inline-flex; gap:5px; align-items:center; color:#126154; font-size:12px; font-weight:500 }
+#desk .folio .tag i { font-size:11px }
+#desk .folio .folder { display:inline-block; flex:none; position:relative; width:45px; height:32px; border-radius:3px 5px 4px 4px; background:#db9131; box-shadow:0 2px #aa742b,0 4px 5px #905b192a }
+#desk .folio .folder:before { content:""; position:absolute; top:-5px; left:0; width:47%; height:7px; background:#db9131; border-radius:4px 6px 0 0 }
+#desk .folio .folder:after { content:""; position:absolute; inset:4px 0 0; border-radius:3px 3px 4px 4px; background:linear-gradient(#ffdb78,#edae43); box-shadow:0 -2px #fff3d3,inset 0 1px #fff5; transform:skew(-5deg); transform-origin:bottom left }
+#desk .folio .ficon { flex:none; position:relative; width:45px; height:48px; display:grid; place-items:center }
+#desk .folio .doc { width:35px; height:43px; position:relative; box-shadow:0 2px 4px #63370538; background:linear-gradient(135deg,#fff,#fbf5e5); border:1px solid #d5c7aa; border-radius:4px }
+#desk .folio .doc:before { position:absolute; content:""; width:19px; height:7px; left:6px; top:7px; background:repeating-linear-gradient(#cfbf9f 0 1px,transparent 1px 4px) }
+#desk .folio .doc b { position:absolute; bottom:4px; left:-4px; font:700 10px/17px system-ui,sans-serif; padding:0 5px; background:var(--t); border-radius:3px; color:white }
+#desk .folio .filehead { display:flex; gap:12px; align-items:center; padding:29px 0 23px }
+#desk .folio .filehead h2 { font-size:24px; overflow-wrap:anywhere }
+#desk .folio .filehead .actions { margin:0 }
+#desk .folio .filehead .stats { margin-top:6px; font-size:13px }
+#desk .folio .filehead .stats span+span:before { margin-right:8px }
+#desk .folio .filehead .primary, #desk .folio .filehead .secondary { padding:0 15px }
+#desk .folio .row { gap:10px; justify-content:space-between; min-height:56px; border-bottom:1px solid #e3d6bf; font-size:14px }
+#desk .folio .row:last-child { border:0 }
+#desk .folio .rowb { color:#4c4637; font-weight:500; text-align:right; overflow-wrap:anywhere; white-space:normal; padding-block:10px; }
+#desk .folio .row>span:first-child { white-space:nowrap }
+#desk .folio .row i { width:17px; margin-right:10px; font-size:13px; color:#a58655 }
+#desk .folio .fileLeaf { padding-bottom:10px }
+#desk .folio .empty { padding:32px 12px; text-align:center; color:#7e6951; font-size:14px }
+#desk .folio .miniTab { display:none }
+@media(max-width:1199px) {
+    #desk .folio .leaf { padding-inline:34px 26px }
+    #desk .folio .hero { gap:29px }
+    #desk .folio .hero .cover { width:128px }
+}
+@media(max-width:1040px) {
+    #desk .folio .spread { --rail:36% }
+    #desk .folio .listItem { gap:12px; padding-inline:11px }
+    #desk .folio .station-list { padding-inline:10px 17px }
+    #desk .folio .listItem b { font-size:15px }
+    #desk .folio .listItem small { font-size:12px }
+    #desk .folio .leaf { padding-inline:28px 21px }
+    #desk .folio .filehead .actions, #desk .folio .hero .actions { gap:7px }
+    #desk .folio .primary, #desk .folio .secondary, #desk .folio .filehead .primary, #desk .folio .filehead .secondary { padding:0 12px; font-size:14px }
+    #desk .folio .hero .cover { width:115px }
+    #desk .folio .hero { gap:21px; padding-inline:4px 0 }
+    #desk .folio .hero h2 { font-size:23px }
+    #desk .folio .progress-info { font-size:12px }
+    #desk .folio .hero .meta { font-size:13px }
+    #desk .folio .filehead h2 { font-size:22px }
+    #desk .folio .filehead .stats { font-size:12px }
+    #desk .folio .filehead { flex-wrap:wrap }
+}
+@media(max-width:870px) {
+    #desk .folio .hero .cover { width:99px }
+    #desk .folio .hero { gap:16px }
+    #desk .folio .primary, #desk .folio .secondary { padding:0 10px; font-size:13px }
+}
+@media(max-width:767px) {
+    #desk .surface.folio { height:100%; padding:5px; border-radius:15px }
+    #desk .surface.folio:before { display:none }
+    #desk .folio .paper { border-radius:10px }
+    #desk .folio .rings { display:none }
+    #desk .folio .spread { display:block; position:relative; min-height:0 }
+    #desk .folio .station-index, #desk .folio .detail { height:100% }
+    #desk .folio .detail { display:none }
+    #desk .folio.inside .detail { display:block }
+    #desk .folio.inside .station-index, #desk .folio.inside .heading { display:none }
+    #desk .folio .station-index { background:linear-gradient(110deg,#fff9eb,#faefdb); border:0; box-shadow:none }
+    #desk .folio .heading { padding:13px 16px 12px; min-height:0; display:grid; grid-template-columns:1fr auto; gap:11px }
+    #desk .folio .heading .navTitle { grid-column:1; grid-row:1; gap:8px }
+    #desk .folio .heading h1 { font-size:23px }
+    #desk .folio .heading .study-object { width:32px }
+    #desk .folio .heading>.space { display:none }
+    #desk .folio .sort { grid-column:2; grid-row:1; justify-self:end; font-size:12px; height:33px; gap:6px; padding:0 9px; border-radius:8px }
+    #desk .folio .search { width:100%; grid-column:1/3; height:39px; padding:0 11px; gap:8px; font-size:14px }
+    #desk .folio .cap, #desk .folio .crumb { height:49px; padding:0 20px; font-size:13px }
+    #desk .folio .station-list { padding:0 11px 11px; gap:4px }
+    #desk .folio .listItem { padding:8px 13px; gap:15px; max-height:93px; min-height:69px; flex-basis:69px }
+    #desk .folio .listItem b { font-size:16px }
+    #desk .folio .listItem small { font-size:13px }
+    #desk .folio .cover.tiny { width:39px }
+    #desk .folio .leaf { padding:0 20px 13px }
+    #desk .folio .detail { box-shadow:none }
+    #desk .folio .miniTab { position:sticky; top:0; z-index:3; display:flex; align-items:center; background:#fff9ec; gap:8px; font-size:14px; color:var(--pine); font-weight:600; min-height:49px; border-bottom:var(--line); width:100%; text-align:left }
+    #desk .folio .miniTab i { font-size:12px }
+    #desk .folio .hero { padding:25px 0 23px 5px; gap:22px; align-items:center }
+    #desk .folio .hero .cover { width:96px }
+    #desk .folio .hero .cover strong { font-size:12px }
+    #desk .folio .hero .cover strong.long { font-size:9px }
+    #desk .folio .hero .cover em { font-size:5px }
+    #desk .folio .hero h2 { font-size:21px }
+    #desk .folio .meta { gap:5px; font-size:12px; flex-wrap:wrap }
+    #desk .folio .meta span+span:before { margin-right:6px }
+    #desk .folio .progress-info { margin:12px 0 5px; font-size:12px }
+    #desk .folio .actions { margin-top:14px; gap:6px; flex-wrap:wrap }
+    #desk .folio .primary, #desk .folio .secondary, #desk .folio .filehead .primary, #desk .folio .filehead .secondary { font-size:13px; gap:6px; padding:0 12px; height:38px; border-radius:9px }
+    #desk .folio .actions i { font-size:12px }
+    #desk .folio .actions .restart { padding:0 10px }
+    #desk .folio .hero .actions .restart { display:none }
+    #desk .folio .chapterHead { padding:12px 0 }
+    #desk .folio .chapterHead h3 { font-size:17px }
+    #desk .folio .part { height:54px; padding-inline:6px; gap:10px; font-size:14px }
+    #desk .folio .part .no { font-size:15px }
+    #desk .folio .tag { font-size:11px }
+    #desk .folio .filehead { display:block; padding:23px 0 18px }
+    #desk .folio .filehead h2 { font-size:22px }
+    #desk .folio .filehead .stats { margin-top:5px; font-size:13px }
+    #desk .folio .filehead .actions { margin:17px 0 0; gap:10px }
+    #desk .folio .filehead .actions button { flex:1 }
+    #desk .folio .row { font-size:13px; min-height:54px }
+}
+@media(max-width:365px) {
+    #desk .folio .sort i:first-child, #desk .folio .hero .meta span:nth-child(2) { display:none }
+    #desk .folio .heading { padding-inline:12px }
+    #desk .folio .hero { gap:14px }
+    #desk .folio .hero .cover { width:80px }
+    #desk .folio .hero h2 { font-size:19px }
+    #desk .folio .hero .cover strong { font-size:10px }
+    #desk .folio .leaf { padding-inline:14px }
+}
+@media(min-width:768px) {
+    #desk .folio .fileLeaf .photo { width:min(100%,calc(100dvh * .655)); margin-inline:auto }
+    #desk .folio .fileLeaf .photo svg { aspect-ratio:1.5 }
+    #desk .folio .listItem b { font-weight:600 }
+    #desk .folio .filehead .flex { min-width:170px }
+    #desk .folio .filehead { flex-wrap:wrap }
+    #desk .folio .hero .cover strong { font-size:clamp(13px,1.46vw,18px) }
+    #desk .folio .hero .cover strong.long { font-size:clamp(10px,1.17vw,14px) }
+    #desk .folio .hero .actions { flex-wrap:wrap }
+    #desk .folio .hero .meta { flex-wrap:wrap; gap:6px }
+    #desk .folio .hero .meta span+span:before { margin-right:6px }
+}
+@media(min-width:768px) and (max-width:925px) {
+    #desk .folio .hero .actions .restart { display:none }
+    #desk .folio .listItem b { font-size:14px }
+    #desk .folio .listItem small { font-size:12px }
+    #desk .folio .listItem { gap:10px }
+    #desk .folio .listItem .cover.tiny { width:33px }
+    #desk .folio .part { gap:10px }
+}
+@media(max-width:767px) {
+    #desk .folio .station-list { padding-bottom:13px }
+    #desk .folio .part { height:clamp(48px,6.9dvh,58px) }
+    #desk .folio .filehead { padding-block:25px 21px }
+    #desk .folio .fileLeaf .row { min-height:56px }
+}
+
+#desk .folio .station-list { flex:1; min-height:0; overscroll-behavior:contain; }
+#desk .folio .detail { overscroll-behavior:contain; }
+#desk .folio .crumb > i.fa-chevron-right { font-size:10px; color:#a39273; }
+#desk .folio .crumb button { min-height:40px; }
+#desk .folio .crumb button[aria-current] { flex:1; max-width:none; }
+#desk .folio .listItem > .fa-chevron-right { color:#907953; font-size:12px; }
+#desk .folio[data-shelf=books] .listItem.on { padding-right:34px; }
+#desk .folio .cover em { font-style:normal; }
+#desk .folio .partTitle.matched { text-decoration:underline #c19335 2px; text-underline-offset:4px; }
+#desk .folio .chapterHead .original, #desk .original { font-size:13px; color:var(--teal); display:inline-flex; align-items:center; gap:6px; }
+#desk .original:hover { text-decoration:underline; }
+#desk .folio .chapterHead .original i { font-size:11px; color:inherit; }
+#desk .folio .ficon img { width:47px; height:40px; border-radius:4px; box-shadow:0 0 0 2px #fffaf1,1px 4px 7px #44240846; object-fit:cover; transform:rotate(-4deg); }
+#desk .folio .stats { flex-wrap:wrap; }
+#desk .file-preview { display:grid; place-items:center; background:#fffcf4; padding:7px; border-radius:9px; border:1px solid #d6c29e; box-shadow:0 4px 10px #3a1b061c,inset 0 1px white; }
+#desk .file-preview > button { margin:36px 0; }
+#desk .file-preview :is(img,video,iframe) { display:block; width:100%; object-fit:contain; border-radius:5px; max-height:44dvh; }
+#desk .file-preview iframe { height:44dvh; border:none; }
+#desk .file-preview audio { width:100%; margin:22px auto; }
+#desk .previewText { width:100%; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; max-height:44dvh; min-height:26dvh; padding:clamp(10px,2vw,24px); margin:0; font:15px/1.9 ui-monospace,monospace; }
+#desk dialog:is(.station-reader,.station-preview) { width:min(94vw,830px); max-height:92dvh; overflow-wrap:anywhere; }
+#desk dialog.station-preview { width:min(94vw,1150px); }
+#desk dialog.station-preview :is(img,video,iframe,.previewText) { max-height:70dvh; }
+#desk dialog.station-preview iframe { height:70dvh; }
+#desk dialog:is(.station-reader,.station-preview) .warn:empty { display:none; }
+#desk dialog:is(.station-reader,.station-preview) header h2 { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+#desk .station-reader .reading-page { max-height:60dvh; overflow:auto; overscroll-behavior:contain; line-height:1.85; font-size:17px; }
+#desk .station-reader .prose p { margin:0 0 .85em; }
+#desk .station-reader footer { flex-wrap:wrap; gap:8px; }
+#desk .station-reader footer .original { margin-right:auto; }
+@media(max-width:767px) {
+    #desk .folio .miniTab { padding:0 18px; }
+    #desk .folio .filehead .actions > * { flex:1; }
+    #desk .folio .heading h1:lang(en) { font-size:20px; }
+    #desk .folio .meta span { max-width:100%; }
+    #desk .station-reader footer :is(.primary,.secondary) { padding:0 10px; font-size:13px; }
+}

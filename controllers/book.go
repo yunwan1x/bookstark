@@ -50,7 +50,7 @@ func ListBooks(c *gin.Context) {
 	if page < 1 {
 		page = 1
 	}
-	books, total, err := models.ListBooksPaged(memberID, page, pageSize, keyword)
+	books, total, err := models.ListBooksPaged(memberID, page, pageSize, keyword, c.Query("scope") == "chapters", c.Query("sort") == "name")
 	if err != nil {
 		apiError(c, http.StatusInternalServerError, "获取书籍列表失败")
 		return

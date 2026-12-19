@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="/static/css/world.css?v={{assetVer "/static/css/world.css"}}">
 <link rel="stylesheet" href="/static/css/world-study.css?v={{assetVer "/static/css/world-study.css"}}">
 <link rel="stylesheet" href="/static/css/world-desk.css?v={{assetVer "/static/css/world-desk.css"}}">
+<link rel="stylesheet" href="/static/css/world-stations.css?v={{assetVer "/static/css/world-stations.css"}}">
 <link rel="stylesheet" href="/static/css/world-instruments.css?v={{assetVer "/static/css/world-instruments.css"}}">
 {{if .AIEnabled}}<link rel="stylesheet" href="/static/css/world-courier.css?v={{assetVer "/static/css/world-courier.css"}}">{{end}}
 <style>:root {
@@ -63,10 +64,6 @@
   <p id="sceneStatus" class="glass" role="status">{{call .T "world.loading"}}</p>
   <div id="camera"></div>
   <nav id="dock" aria-label="{{call .T "home.modules"}}"></nav>
-  <section id="station" aria-labelledby="stationTitle" hidden>
-    <div class="station-head"><h2 id="stationTitle" tabindex="-1"></h2><a id="viewAll" target="_blank" rel="noopener noreferrer">{{call .T "home.view_all"}} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></div>
-    <div id="stationBody"></div>
-  </section>
 </main>
 <section id="workshop" hidden aria-label="{{call .T "market.tools"}}"></section>
 <section id="study" hidden aria-label="{{call .T "world.study"}}">
@@ -85,7 +82,7 @@
     </form>
     <div id="hits" hidden></div>
   </div>
-  <div id="deskControls" hidden></div>
+  <div id="deskControls" hidden><a id="viewAll" class="round" target="_blank" rel="noopener noreferrer">{{call .T "home.view_all"}} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></div>
   <a id="exit" class="glass" href="/home"><span>{{call .T "world.exit"}}</span><b>2D</b></a>
   <button id="back" class="glass" type="button" hidden><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{{call .T "world.back"}} <kbd>Esc</kbd></button>
 </header>

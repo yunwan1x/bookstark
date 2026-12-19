@@ -1,3 +1,4 @@
+import {createStation} from './world-stations.js';
 import {tr, el, button, link, read, save, icon, notify, byId} from './world-ui.js';
 import {member, opId, action, tool, group, heading, field, labeled, search, collection, modal, safeUrl} from './world-desk-ui.js';
 import {createJournal} from './world-desk-notes.js';
@@ -408,7 +409,10 @@ export function createDesk({root,enter}) {
     const context={root,enter};
     const tasks=createBoard(context);
     context.plan=tasks.plan;
-    const sections={tasks,bookmarks:createIndex(context),articles:createReader(context),notes:createJournal(context)};
+    const sections={
+        tasks,bookmarks:createIndex(context),articles:createReader(context),notes:createJournal(context),
+        books:createStation('books',root),files:createStation('files',root)
+    };
     return {
         show(key,detail={}) {
             controller?.abort();

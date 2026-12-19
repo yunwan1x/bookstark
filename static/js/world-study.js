@@ -1,27 +1,32 @@
 import {byId, tr, el, button, read} from './world-ui.js';
 import {createDesk} from './world-desk.js';
 
-export const shelves = ['bookmarks','articles','notes','tasks'];
-export function createStudy(places,enter,back) {
+// The four objects on the landing stay in place. All six desks share the tab bar.
+const objects = ['bookmarks','articles','notes','tasks'];
+export const shelves = ['books',...objects,'files'];
+export function createStudy(places,enter,back,expandSearch) {
     const room=byId('study'), home=byId('studyHome'), tabs=byId('studyTabs'), root=byId('desk');
     const desk=createDesk({root,enter,back});
     const counts=new Map();
     let controller;
     for (const key of shelves) {
         const [name,short]=places[key];
-        const stand=button('',()=>enter(key),'study-stand');
-        const tab=button('',()=>enter(key),'study-tab');
-        for(const b of [stand,tab]){
+        function choice(cls) {
+            const b=button('',()=>enter(key),cls);
             b.dataset.shelf=key;
             b.setAttribute('aria-label',name);
             b.append(el('span','study-object'));
+            return b;
         }
+        const tab=choice('study-tab');
+        tab.append(el('span','',short));
+        tabs.append(tab);
+        if(!objects.includes(key))continue;
+        const stand=choice('study-stand');
         const plate=el('span','study-brass'),total=el('small');
         counts.set(key,total);
         plate.append(el('b','',name),total);
         stand.append(plate);
-        tab.append(el('span','',short));
-        tabs.append(tab);
         byId('studyItems').append(stand);
     }
     async function updateCounts() {
@@ -40,13 +45,10 @@ export function createStudy(places,enter,back) {
         }
     }
     const all=byId('deskControls');
-    const showSearch=button('',()=>{
-        byId('searchBox').hidden=false;
-        byId('query').focus();
-    },'round','magnifying-glass');
+    const showSearch=button('',expandSearch,'round','magnifying-glass');
     showSearch.title=tr('搜索全部内容','Search everything');
     showSearch.setAttribute('aria-label',showSearch.title);
-    all.append(showSearch);
+    all.prepend(showSearch);
     return {
         ...desk,
         show(key,detail,arrival){
@@ -63,13 +65,7 @@ export function createStudy(places,enter,back) {
                     if(b.dataset.shelf===key)b.setAttribute('aria-current','page');
                     else b.removeAttribute('aria-current');
                 }
-                all.append(byId('viewAll'));
-                byId('viewAll').classList.add('round');
                 byId('viewAll').title=places[key][0];
-            } else {
-                document.querySelector('.station-head').append(byId('viewAll'));
-                byId('viewAll').classList.remove('round');
-                byId('viewAll').removeAttribute('title');
             }
             desk.show(writing?key:'',detail);
         }

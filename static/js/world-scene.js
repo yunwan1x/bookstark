@@ -55,44 +55,7 @@ export function walkTo(start, point, landmarks, garden, avoid) {
     return route;
 }
 
-// User-created titles change at runtime. Only the few
-// visible labels have a texture or action; the accessible list remains complete.
-function labelMesh([x,y,z,w,h,angle=0],item) {
-    const surface = document.createElement('canvas');
-    const width = surface.width = 512, height = surface.height = Math.round(width*h/w);
-    const ctx = surface.getContext('2d');
-    const task = item.done !== undefined;
-    ctx.fillStyle = item.done || item.active ? '#17634d' : task ? '#ffedb9' : '#533018';
-    ctx.fillRect(0,0,width,height);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = task && !item.done ? '#543010' : '#fff4ce';
-    if (task) {
-        ctx.font = 'bold 128px sans-serif';
-        ctx.fillText(item.done?'✓':'□',width/2,166);
-    }
-    // Shrink short labels to fit before truncating genuinely long titles.
-    ctx.font = 'bold 90px sans-serif';
-    const size = task ? 112 : clamp(Math.floor(90*(width-40)/ctx.measureText(item.text.slice(0,80)).width),60,Math.min(90,Math.round(height*.6)));
-    ctx.font = `bold ${size}px sans-serif`;
-    const chars = Array.from(item.text.slice(0,80));
-    const lines = task?3:1;
-    for (let n=0;n<lines && chars.length;n++) {
-        let line = '';
-        while (chars.length && ctx.measureText(line+chars[0]).width < width-40) line += chars.shift();
-        if (chars.length && n === lines-1) line = Array.from(line).slice(0,-1).join('')+'…';
-        ctx.fillText(line,width/2,task?305+n*135:height/2);
-    }
-    const map = new T.CanvasTexture(surface);
-    map.colorSpace = T.SRGBColorSpace;
-    const label = new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
-    label.position.set(x,y,z);
-    label.rotation.z = angle;
-    label.userData.run = item.run;
-    return label;
-}
-
-export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRestore}) {
+export function initScene({canvas, pins, enter, instruments, onLoss, onRestore}) {
     const gl = canvas.getContext('webgl2', {antialias: true, alpha: false});
     if (!gl) throw new Error('WebGL 2');
     const renderer = new T.WebGLRenderer({canvas, context: gl, antialias: true});
@@ -203,28 +166,6 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     // Large decorative batches only need a full hit test for pointer picking.
     const gardenMesh=gardenWalk.group.getObjectByName('blocks');
     const terrain=[gardenMesh,...scenery,square.props,square.edge,square.avenue].map(group=>group.getObjectByName('blocks'));
-    const labels = [];
-    // Reuse the visible board for the upstairs shortcut in the library.
-    const upstairs=market.signs.get('study');
-    upstairs.userData.run=()=>enter('study');
-    function setItems(items) {
-        for (const old of labels) {
-            old.removeFromParent();
-            old.geometry.dispose();
-            old.material.map.dispose();
-            old.material.dispose();
-        }
-        labels.length = 0;
-        const location = landmarks.get(place);
-        if (!location) return;
-        for (const [i,face] of location.faces.entries()) {
-            if (!items[i]) break;
-            const label = labelMesh(face,items[i]);
-            location.group.add(label);
-            labels.push(label);
-        }
-        invalidate();
-    }
     const shadow = new T.Mesh(new T.CircleGeometry(.49, 12), new T.MeshBasicMaterial({color:0x442710, transparent:true, opacity:.28}));
     shadow.rotation.x = -Math.PI/2;
     scene.add(shadow);
@@ -288,17 +229,6 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         } else if(place==='ai'){
             target.copy(focus.group.position).setY(1.56);
             Object.assign(view,{yaw:focus.group.rotation.y,pitch:.16,distance:4,fov:45,reach:3.5,shiftX:0,shiftY:0});
-        } else if (focus && panel.clientWidth && panel.clientHeight) {
-            const rect = panel.getBoundingClientRect();
-            const bottomSheet = rect.width > w * .85;
-            const availableWidth = bottomSheet ? w : rect.left;
-            const availableHeight = bottomSheet ? rect.top : h;
-            const height = Math.max(focus.height*1.37 + focus.depth*.39, (focus.width*1.55 + .9)*availableHeight/availableWidth);
-            target.copy(focus.group.position);
-            target.y += focus.height * .5;
-            Object.assign(view, {yaw:place === 'notes' ? 0 : focus.group.rotation.y+.12, pitch:.23, distance:height*1.39,
-                reach:2.38+focus.depth*.43, fov:2*Math.atan(h/availableHeight*.364)*180/Math.PI,
-                shiftX:(w-availableWidth)/2, shiftY:(h-availableHeight-55)/2});
         } else {
             target.set(0,3.12,0);
             Object.assign(view,saved || overview(w,h));
@@ -435,7 +365,6 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         const floor=groundHeight(person.position);
         person.position.y = floor+.004 + father.stride(route.length ? budget-remaining : 0);
         shadow.position.set(person.position.x-.11,floor+.003,person.position.z-.1);
-        landmarks.get('articles').group.visible=place!=='books';
         landmarks.get('files').group.visible=place!=='plaza';
         for(const group of market.frame) group.visible=place!=='plaza';
         for(const clock of market.clocks) clock.visible=place!=='plaza';
@@ -472,10 +401,6 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     function pick(event) {
         cursor.set(2*event.clientX/canvas.clientWidth-1,1-2*event.clientY/canvas.clientHeight);
         ray.setFromCamera(cursor,camera);
-        if (place && place!=='plaza') {
-            const hit = ray.intersectObjects(place==='books' ? [upstairs,...labels] : labels,false)[0];
-            return hit?.object.userData.run;
-        }
         return frontKey(true);
     }
     function frontKey(checkTerrain) {
@@ -531,8 +456,7 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         const p = pointers.get(event.pointerId);
         if (!p) {
             if (event.pointerType === 'mouse') {
-                if (place && place!=='plaza') canvas.style.cursor = pick(event) ? 'pointer' : '';
-                else highlight(pick(event));
+                if (!place || place==='plaza') highlight(pick(event));
             }
             return;
         }
@@ -555,9 +479,8 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     canvas.addEventListener('pointerup',event => {
         const p = pointers.get(event.pointerId);
         pointers.delete(event.pointerId);
-        if (!p || p.drag || animation) return;
+        if (!p || p.drag || animation || (place && place!=='plaza')) return;
         const key = pick(event);
-        if (place && place!=='plaza') return key?.();
         if (key) return enter(key);
         const point = ray.intersectObject(gardenMesh,false)[0]?.point || ray.ray.intersectPlane(ground,new T.Vector3());
         if (!point) return;
@@ -580,7 +503,7 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     window.addEventListener('resize', resize);
     resize();
     const village = {
-        highlight, setItems,
+        highlight,
         zoom: factor=>adjust(0,0,factor),
         reset: ()=>{saved=null;fit(true)},
         visit(key) {

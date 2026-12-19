@@ -1,4 +1,4 @@
-/* Only the four immersive workspaces use this palette and these page bindings. */
+/* Shared palette and page bindings for the lakeside study. */
 #desk * { box-sizing: border-box; min-width: 0; scrollbar-width: thin; scrollbar-color: #b9a98e transparent; }
 #desk { --ink: #252f28; --muted: #706a59; --teal: #086459; --cream: #fdf6e3; --gold: #e8b760; --rule: #c9b59299; --paper: linear-gradient(120deg,#fff9e9,#f9f1df 70%,#f4e6cb); --serif: "Songti SC","Noto Serif CJK SC",serif; --float: 0 7px 15px #17080254; --shadow: 0 2px #e3cc9b,0 4px #b49769,0 7px #513125,0 24px 72px #18090091; --raised: inset 0 1px #fff3,0 2px 0 #073f36,0 4px 9px #4a2a151c; display: grid; grid-template-rows: minmax(0,1fr); grid-template-columns: minmax(0,1fr); place-items: center; color: var(--ink); font-weight: 450; }
 #desk button, #desk input, #desk textarea, #desk select { border: 0; background: none; font: inherit; color: inherit; padding: 0; border-radius: 0; }

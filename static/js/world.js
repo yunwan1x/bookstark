@@ -2,7 +2,6 @@ import {createCourier} from './world-courier.js';
 import {createStudy,shelves} from './world-study.js';
 import {createInstruments} from './world-instruments.js';
 import {byId, tr, el, icon, button, link, read, webLink, isStandalone} from './world-ui.js';
-import {createStations} from './world-stations.js';
 import {mountWorkshop, builtinHits} from './world-workshop.js';
 
 const places = {
@@ -21,7 +20,7 @@ if(byId('courier'))destinations.push('ai');
 places.study=[tr('湖畔书房','Lakeside study'),tr('书房','Study')];
 places.ai=[tr('✦ AI 助手','✦ AI assistant'),tr('✦ AI 助手','✦ AI')];
 const pins = new Map(), dock = byId('dock');
-const panel = byId('station'), workshop = byId('workshop'), status = byId('sceneStatus');
+const workshop = byId('workshop'), status = byId('sceneStatus');
 const camera = byId('camera'), back = byId('back'), guide = byId('guide');
 if (isStandalone()) {
     for (const node of [byId('viewAll'), byId('searchForm')]) {
@@ -30,13 +29,8 @@ if (isStandalone()) {
     }
 }
 let scene, place, loadingScene;
-let objects = [];
 const instruments=createInstruments();
-const study=createStudy(places,enter,goBack);
-const stations = createStations(items=>{
-    objects = items;
-    scene?.setItems(items);
-});
+const study=createStudy(places,enter,goBack,expandSearch);
 for (const [key,entry] of Object.entries(places)) {
     const index=keys.indexOf(key);
     const [name,short] = entry;
@@ -149,15 +143,14 @@ function restore(village) {
     instruments.show(!place,false);
     status.hidden = true;
     scene.visit(place);
-    scene.setItems(objects);
 }
 async function startScene() {
     if (loadingScene) return;
     loadingScene = true;
     try {
         const {initScene} = await import(document.body.dataset.scene);
-        scene = initScene({canvas:byId('landscape'),pins,panel,enter,instruments,onLoss:fallback,onRestore:restore});
-        if (place) {scene.visit(place); scene.setItems(objects);}
+        scene = initScene({canvas:byId('landscape'),pins,enter,instruments,onLoss:fallback,onRestore:restore});
+        if (place) scene.visit(place);
         status.hidden = true;
     } catch (error) { console.warn('Village',error); fallback(); }
 }
@@ -194,7 +187,6 @@ function showPlace(detail) {
     const workspace=shelves.includes(key),inside=key==='study';
     document.body.dataset.place=key;
     document.body.classList.toggle('at-desk',workspace);
-    panel.hidden=key!=='books' && key!=='files';
     byId('village').hidden=key==='tools';
     byId('village').inert=inside||workspace||key==='ai';
     byId('bar').hidden=key==='ai';
@@ -205,7 +197,6 @@ function showPlace(detail) {
     back.childNodes[1].textContent=workspace&&history.state?.study ? tr('返回书房','Study') : tr('返回村庄','Village');
     byId('placeName').textContent=key&&!inside?places[key][0]:'';
     if(key){
-        byId('stationTitle').textContent=places[key][0];
         if(places[key][2])byId('viewAll').href=places[key][2];
         if(key!=='ai')back.focus({preventScroll:true});
     }else if(previous){
@@ -215,7 +206,6 @@ function showPlace(detail) {
     instruments.show(!key,document.body.classList.contains('flat'));
     if(scene)scene.visit(key);
     else if(key!=='tools' && key!=='ai')startScene();
-    stations.show(panel.hidden?'':key);
     study.show(key,detail,inside&&!previous&&!!scene);
     courier?.show(key==='ai',!previous&&!!scene);
     if(key==='tools'&&!workshop.querySelector('.workbench'))mountWorkshop(workshop);
