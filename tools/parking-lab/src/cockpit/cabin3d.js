@@ -55,7 +55,7 @@ function computeCreaseNormals(positions, creaseCos = 0.42) {
 
 // First-person inspection cabin. Aperture dimensions are in the same
 // car-local (metres, +Z aft) system as directWindow() in visibility.js.
-export function makeCabin(car, textures = null, highway = false) {
+export function makeCabin(car, textures = null, highway = false, trimGeometry = null) {
   const group=new T.Group()
   group.name='Driver sight lines'
   const {w,l,h}=car
@@ -72,6 +72,7 @@ export function makeCabin(car, textures = null, highway = false) {
     lengths.push(Math.round(s*1e4))
   }
   function quad(a,b,c,d,left,right=left,finish=0,s=0,t=0) {
+    if(trimGeometry)return
     vertex(a,left,finish,s);vertex(b,right,finish,s);vertex(c,right,finish,t)
     vertex(a,left,finish,s);vertex(c,right,finish,t);vertex(d,left,finish,t)
   }
@@ -132,14 +133,17 @@ export function makeCabin(car, textures = null, highway = false) {
       rim(s*.347*w,rear-.022,0x3e4246),rim(s*half,rear,black)])
   }
   function finish(mat,trimmed=false){
-    const geo=new T.BufferGeometry()
-    geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
-    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-    if(trimmed){
-      geo.setAttribute('normal',new T.Float32BufferAttribute(computeCreaseNormals(points),3))
-      geo.setAttribute('finish',new T.Uint8BufferAttribute(finishes,1))
-      geo.setAttribute('stitchLength',new T.Uint16BufferAttribute(lengths,1))
+    const geo=trimGeometry??new T.BufferGeometry()
+    if(!trimGeometry){
+      geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+      geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+      if(trimmed){
+        geo.setAttribute('normal',new T.Float32BufferAttribute(computeCreaseNormals(points),3))
+        geo.setAttribute('finish',new T.Uint8BufferAttribute(finishes,1))
+        geo.setAttribute('stitchLength',new T.Uint16BufferAttribute(lengths,1))
+      }
     }
+    trimGeometry=null
     const mesh=new T.Mesh(geo,mat)
     group.add(mesh)
     points=[];colors=[];finishes=[];lengths=[]

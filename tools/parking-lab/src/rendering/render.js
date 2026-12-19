@@ -17,6 +17,7 @@ import {makeMirrors} from '../mirrors/mirror-mesh.js'
 import {makeDashboard} from '../cockpit/dashboard.js'
 import {makeDriverLap} from '../cockpit/driver-lap.js'
 import {makeCabin} from '../cockpit/cabin3d.js'
+import {makeCabinTrimHandoff,parkingCabinTrimKey} from '../cockpit/cabin-trim-handoff.js'
 import {makeField} from '../training/field.js'
 import {makeProp} from '../scenes/garage/practiceprops.js'
 import {makeConvex} from '../mirrors/convex.js'
@@ -200,7 +201,9 @@ export function makeRenderer(canvas,cabin,textures){
  const physicsXray=makePhysicsXray(scene)
  const optic=new T.PerspectiveCamera(),convex=makeConvex(renderer,mirrorSamples),rearFeed=makeRearFeed(renderer)
  const paneQuery=makePaneQuery(),screens=monitorFreshness(),sunDepth=makeStaticSunCache()
- canvas.addEventListener('webglcontextrestored',()=>{screens.clear();sunDepth.reset()})
+ const cabinTrim=makeCabinTrimHandoff()
+ canvas.addEventListener('webglcontextlost',cabinTrim.clear)
+ canvas.addEventListener('webglcontextrestored',()=>{screens.clear();sunDepth.reset();cabinTrim.clear()})
  function releaseExpanded(keep){
    for(const i of [3,4]){
      if(keep===i)continue
@@ -213,9 +216,13 @@ export function makeRenderer(canvas,cabin,textures){
  let wipers,cabinView,mirrors,dashboard,lap,sight,propObject,currentProp,worldBounds,laminate
  let sealHeadlights=false,sealOutdoor,sealDome
  let garage,roof,target,player,traffic,glassCar,windowMask,garageKey,capture
- function disposeObject(obj){
+ function disposeObject(obj,keepGeometry=null){
    if(!obj)return
-   obj.traverse(m=>{m.skeleton?.dispose();m.geometry?.dispose();m.material?.map?.dispose();m.material?.dispose()})
+   obj.traverse(m=>{
+     m.skeleton?.dispose()
+     if(m.geometry!==keepGeometry)m.geometry?.dispose()
+     m.material?.map?.dispose();m.material?.dispose()
+   })
    scene.remove(obj)
  }
  function load(layout,car){
@@ -231,10 +238,21 @@ export function makeRenderer(canvas,cabin,textures){
    highway=null
    lens.far=layout.highway?1700:80
    laminate?.dispose()
-   disposeObject(cabinView)
-   wipers=supportsWipers(car,localCars.has(car.id))?makeDmiWiperRig(car):null
+   const hasMod=localCars.has(car.id),dynamicWipers=supportsWipers(car,hasMod)
+   const generation=renderer.properties
+   const trimKey=parkingCabinTrimKey(layout,car,{hasMod,interior:!!textures?.interior,dynamicWipers})
+   const previousCabin=cabinView,trimGeometry=cabinTrim.take(previousCabin,trimKey,generation)
+   if(!trimGeometry){
+     cabinView=null
+     disposeObject(previousCabin)
+   }
+   wipers=dynamicWipers?makeDmiWiperRig(car):null
    const bodySpec=wipers?{...car,separateFrontWipers:true}:car
-   cabinView=makeCabin(bodySpec,textures,!!layout.highway)
+   // The previous mesh stays the owner if construction fails. No old
+   // material, control zones or articulated parts move with the geometry.
+   const nextCabin=makeCabin(bodySpec,textures,!!layout.highway,trimGeometry)
+   if(trimGeometry)disposeObject(previousCabin,trimGeometry)
+   cabinView=nextCabin
    sealOutdoor?.dispose();sealOutdoor=null
    sealHeadlights=supportsSealHeadlamps(car,layout,localCars.has(car.id))
    sealDome=sealHeadlights?bindSealReadingLamps(cabinView,car):null
@@ -322,6 +340,7 @@ export function makeRenderer(canvas,cabin,textures){
    shade(0,crown+.012,car.w,.024,.0004,rear+.0004)
    for(const sign of [-1,1])shade(sign*(car.w/2+.01),crown/2,.02,crown)
    traffic.add(windowMask)
+   if(renderer.properties===generation)cabinTrim.remember(cabinView,trimKey,generation)
  }
  function perspective(eye,to,hfov,aspect,up){
    if(up)lens.up.copy(up)
