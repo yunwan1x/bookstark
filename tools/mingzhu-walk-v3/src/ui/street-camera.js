@@ -10,12 +10,11 @@ function __mzClampCam(tx,ty,tz,cx,cy,cz,maxDist,radius){
   const dx=cx-tx,dz=cz-tz,dy=cy-ty;
   const hit=__mzFill?.cameraLimit(tx,ty,tz,cx,cy,cz,r,1)??1;
   const length=Math.hypot(dx,dy,dz);
-  const trees=Math.abs(a9)<1?__mzTrees():null;
   // The original collision grid uses local terrain heights. Overlapping ball
   // tests cover thin panels and long oblique convex hulls even on slopes.
   function blocked(q){
     const x=tx+dx*q,z=tz+dz*q,y=ty+dy*q-K(x,z);
-    return y<a9+.38||trees?.nearPlant(x,z,.74)||__mzFill?.transit?.cameraBlocked(x,z,y,r)||
+    return y<a9+.38||__mzFill?.transit?.cameraBlocked(x,z,y,r)||
       B9.intersectionWithShape({x,y,z},__mzUpright,__mzCamProbeBall);
   }
   let safe=hit;

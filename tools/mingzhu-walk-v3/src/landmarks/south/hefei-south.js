@@ -179,13 +179,11 @@ function plaza(ctx,scene,ground,frame,south,solid){
   for(const [i,v] of [-33,-63,-105,-141,south+47,south+85,south+129].entries())for(const side of [-1,1]){
     const u=side*(83-i%2*5),[x,z]=at(u,v),h=3.7+.58*noise(i+side);
     box(u,.27,v,3.39,.49,3.07,'#9c9b8b');box(u,.527,v,3.1,.027,2.78,'#635840');
-    solid(x,z,1.70,1.54,.63,0,yaw);
     kit.tree(x,z,h,['magnolia','ginkgo','osmanthus','goldenrain'][i%4],i+side,.55,.86,'pit');
   }
   for(const [i,v] of [south+42,south+93].entries())for(const side of [-1,1]){
     const u=side*(41+4*i),[x,z]=at(u,v),h=5.2+noise(i+side*7)*2;
     box(u,.228,v,2.26,.41,2.38,'#a3a098');box(u,.442,v,2.08,.027,2.20,'#6e6353');
-    solid(x,z,1.14,1.20,.62,0,yaw);
     kit.tree(x,z,h,side<0?(i?'ginkgo':'magnolia'):(i?'osmanthus':'goldenrain'),i+side*62,.46,.87,'pit');
   }
   for(const [v,angle,title] of [[-9,Math.PI,'北广场　／　公交、地铁'],[south+13,0,'南广场　／　景观步行']]){

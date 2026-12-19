@@ -66,6 +66,15 @@ export function roadLayout(features,details,widthFor=(_type,tags)=>Number(tags.w
     const dx=x-s.x,dz=z-s.z,along=Math.max(0,Math.min(s.len,dx*s.dx+dz*s.dz));
     return Math.hypot(dx-s.dx*along,dz-s.dz*along);
   }
+  // Check each carriageway separately so a gap between two one-way roads
+  // remains available for planting. The grid contains surface roads only.
+  function onPavement(x,z,margin=0){
+    for(const s of bins.get(key(x,z))??[]){
+      if(!s.road||s.road.tags.tunnel==='yes'||s.road.tags.bridge==='yes')continue;
+      if(distance(s,x,z)<=s.road.width*.5+margin)return true;
+    }
+    return false;
+  }
   function free(x,z,margin=0){
     for(const s of bins.get(key(x,z))??[]){
       if(s.building){if(contains(s.building,x,z))return false;continue;}
@@ -113,7 +122,7 @@ export function roadLayout(features,details,widthFor=(_type,tags)=>Number(tags.w
     }
     return match;
   };
-  return {ways,free,roadway,distance,around:(x,z)=>bins.get(key(x,z))??[]};
+  return {ways,free,roadway,onPavement,distance,around:(x,z)=>bins.get(key(x,z))??[]};
 }
 function roadsidePoint(s,along,side){return [s.x+s.dx*along+s.dz*side,s.z+s.dz*along-s.dx*side];}
 function strip(positions,uv,ground,s,lo,hi,l,r,y){
@@ -191,8 +200,6 @@ export function swanStreets(ctx,scene,features,roadDetails,mapped,ground,lake,re
               const h=5.65+4.55*grain(seed+13.71)+(green>3.5?1.17:0);
               materials.treeCover.add(px,ground(px,pz)+.217,pz,h,species,seed,green>3.5?1:.85,'pit');
               tile.props.push({kind,x:px,z:pz,yaw:s.yaw,h,id});
-              const radius=h*.033;
-              register(px,pz,radius,radius,2.65,0,0);
             }
           }
           const tag=road.name+'/'+tile.key;

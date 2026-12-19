@@ -81,7 +81,7 @@ export function carPool(T,scene,loadModel,glow,makePlate,label='小区车辆') {
     }
     if(v.variant!==model){
       v.variant=model;v.turn.set(model);const token=++v.token;
-      loadModel('car-'+model).then(asset=>{
+      v.ready=loadModel('car-'+model).then(asset=>{
         if(token!==v.token)return;
         if(v.body){releaseBody(v.body);v.root.remove(v.body)}
         for(const mat of v.owned??[])mat.dispose();
@@ -150,6 +150,23 @@ export function carPool(T,scene,loadModel,glow,makePlate,label='小区车辆') {
 
 export function createNeighborhoods({T,scene,ground,register,loadModel,makePerson,makePlate,glow,treeCover,touchesWalker,touchesCar,blockedByTraffic,roaming,roadHeight}){
   const materials=streetMaterials(T,glow),fleet=carPool(T,scene,loadModel,glow,makePlate);
+  // One indoor scene is active at a time. Reuse its cars across building visits.
+  const indoor=new T.Group();
+  let garage,visit=0;
+  materials.parkCars=(room,bays)=>{
+    const current=++visit;
+    room.add(indoor);
+    garage??=carPool(T,indoor,loadModel,glow,makePlate,'地库停放车辆');
+    garage.begin();
+    for(const [id,p] of bays.entries()){
+      const model=p.suv?'suv':'sedan',electric=!!p.electric;
+      const style={id,electric,plate:plateNumber(p.site,id,electric),scale:[.94,1,.96]};
+      const v=garage.add(p,p.y,model,p.color,0,false,false,0,0,style);
+      // Indoor bays are placed once, without a per-frame traffic update.
+      v.ready.then(()=>{if(current===visit)v.root.visible=v.loadedModel===model;});
+    }
+    garage.end();
+  };
   materials.treeCover=treeCover;
   const pedestrians=[[],[],[],[]],used=[0,0,0,0],shownCars=[],crossings=[],spots={};
   const light=new T.PointLight(0xffcd94,0,12,2);scene.add(light);
@@ -173,7 +190,6 @@ export function createNeighborhoods({T,scene,ground,register,loadModel,makePerso
     }
     function solid(x,z,hw,hl,h,level=0,bind){const p=s.world(x,z);register(p[0],p[1],hw,hl,h,level,yaw,bind);}
     solid(-edge-3.32,sz,.40,1.10,.98);solid(-edge-3.32,sz+1.76,.25,.25,.91);
-    solid(-edge-3.42,-4.1,.63,2.35,.78);solid(edge+3.25,4.9,.61,2.87,.78);
     if(index%3!==1)solid(-edge-3.65,10.5,.44,1.15,.58);
     const [px,pz]=s.world(edge+1.30,-7.50);
     const model=index%2?'suv':'sedan';
@@ -304,7 +320,10 @@ export function createNeighborhoods({T,scene,ground,register,loadModel,makePerso
             const c={...p,y:(roadHeight?.(p)??ground(p.x,p.z))+.14,halfWidth:.91,halfLength:2.20};
             return (!riding&&(driving?touchesCar(c,player,.28):touchesWalker(c,player,.26)))||blockedByTraffic(c,{...car.pose,y:roadHeight?.(car.pose)??c.y,halfLength:2.2,halfWidth:.91});
           });
-          impacts.vehicle(s.car,'pose','lane');
+          if(vehicleNear) {
+            Object.assign(car.pose,{y:(roadHeight?.(car.pose)??ground(car.pose.x,car.pose.z))+.145,halfWidth:.92,halfLength:2.20,speed:car.speed});
+            impacts.vehicle(s.car,'pose','lane');
+          }
           const p=s.car.pose;
           if(visibleCar(s,x,z)){
             const y=(roadHeight?.(p)??ground(p.x,p.z))+.145;

@@ -147,7 +147,7 @@ export function landCover(T,scene,height,trees,exclusions=[]){
           if(level===2&&n>0)continue;
           const X=x+1.1+((n*.38+hash(seed+1)*.29+hash(id*37))%1)*7.8;
           const Z=z+1.1+((n*.58+hash(seed+2)*.27+hash(id*41))%1)*7.8;
-          if(trees.nearPlant(X,Z,3.4))continue;
+          if(trees.onRoad(X,Z)||trees.nearPlant(X,Z,3.4))continue;
           const h=5.7+strength*.85+hash(seed+3)*5.6-Math.min(1.5,rough*.035);
           const speciesSeed=hash(seed+5)<.65?Math.floor(i/5)*613+Math.floor(j/5):seed+4;
           const kind=city.woodland(code,speciesSeed);

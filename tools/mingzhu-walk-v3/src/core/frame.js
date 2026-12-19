@@ -28,7 +28,7 @@ function q9(e){
   if(hiddenStreet){if(__mzQingyuan.race.active)__mzQingyuan.race.reset();if(__mzNanyan.football.state)__mzNanyan.football.reset();}__mzBus.step(t,n,o9,s9,hiddenStreet);
   const railEye=C9?S9?.railEye:null;
   const trafficObserver=railEye?{...railEye,y:railEye.y+coachFloor,heading:railEye.yaw,driving:false,radius:.0,aboardTaxi:true,speed:0}:
-    {x:o9,y:K(o9,s9)+a9,z:s9,heading:c9,driving:d9,radius:.40,aboardTaxi:__mzTaxi.aboard||!!__mzHitch,speed:Math.max(0,u9)};
+    {x:o9,y:K(o9,s9)+a9,z:s9,heading:c9,driving:d9,radius:.40,aboardTaxi:__mzTaxi.aboard||!!__mzHitch,speed:Math.abs(u9),reversing:u9<0||u9===0&&m9.axis("KeyW","KeyS",m9.forward,"ArrowUp","ArrowDown")<0};
   if(d9)Object.assign(trafficObserver,__mzBusDriver.active?{halfWidth:__mzBus.lines[0].bus.halfWidth,halfLength:__mzBus.lines[0].bus.halfLength}:Cy);
   const trafficObstacles=[...__mzBus.lines.map(line=>line.bus),__mzTaxi.body,...__mzRoadside.bodies,...z9.wasNear.map(actor=>actor.position)].filter(Boolean);
   if(__mzPersonalCar)trafficObstacles.push(__mzPersonalCar.pose);
@@ -118,15 +118,12 @@ function q9(e){
   }else if(__mzTaxi.aboard||__mzHitch){u9=0;__mzSteer=0;}else if(__mzBike.riding){
     steerIn=m9.axis('KeyA','KeyD',m9.left,'ArrowLeft','ArrowRight');
     __mzSteer=It.damp(__mzSteer,steerIn,10,t);
-    braking=o<0||m9.has('Space');
-    const electric=__mzBike.electric,cruise=electric?6.9:shiftOn?7.2:5.55;
-    u9=It.damp(u9,braking?0:o>0?cruise*o:0,braking?8.8:o>0?(electric?2.35:1.7):.89,t);
-    if(u9<.055)u9=0;
+    u9=cycleSpeed(u9,o,m9.has('Space'),__mzBike.electric,shiftOn,t);
     c9=__mzWrap(c9+It.clamp(u9*Math.tan(__mzSteer*.31)/1.10,-1.88,1.88)*t);
     vx=Math.sin(c9)*u9;vz=Math.cos(c9)*u9;
-    c=o9+vx*t;l=s9+vz*t;moveMag=u9;
+    c=o9+vx*t;l=s9+vz*t;moveMag=Math.abs(u9);
     if(__mzDragTimer>0)__mzDragTimer=Math.max(0,__mzDragTimer-t);
-    else if(__mzLook.follow&&u9>.5){l9=It.damp(l9,0,3.3,t);Q=It.damp(Q,.035,1.8,t);}
+    else if(__mzLook.follow&&moveMag>.5){l9=It.damp(l9,0,3.3,t);Q=It.damp(Q,.035,1.8,t);}
   }else if(d9){
     steerIn=m9.axis('KeyA','KeyD',m9.left,'ArrowLeft','ArrowRight');
     __mzSteer=It.damp(__mzSteer,steerIn,steerIn?9.5:13,t);
@@ -327,7 +324,7 @@ function q9(e){
     k9.canvas.classList.toggle(`estate-map`,t),N9.disabled=f9||Y9>=0,M9&&!N9.disabled?qie(k9,ext,o9,s9,c9):t||(k9.drawImage(j9,0,0),Txt(),k9.fillStyle=`#ffb965`,k9.beginPath(),k9.arc(98+(o9-cityMapCentreX)*cityMapScale,98+(s9-cityMapCentreZ)*cityMapScale,3,0,7),k9.fill());
     if(!t)__mzDrawMapAccess(M9&&!N9.disabled);
   }
-  let D=__mzHitch?'搭乘'+__mzHitch.name+' · '+Math.round(__mzHitch.speed*3.6)+' km/h':busDriving?(__mzFirstPerson?'公交驾驶舱':'公交车外')+' · '+Math.round(Math.abs(u9)*3.6)+' km/h':__mzTaxi.aboard?(__mzFirstPerson?'出租车 · 后座':'出租车 · 车外'):__mzBus.aboard?__mzBus.name+' · 乘车中':f9?`鸟瞰`:__mzBike.riding?(__mzBike.courier?`配送骑行 · `:__mzBike.electric?`电动车骑行 · `:`骑行 · `)+Math.round(u9*3.6)+` km/h`:d9?(__mzCabinOn?'车内 · ':'车外 · ')+Math.round(Math.abs(__mzActualSpeed)*3.6)+` km/h`:b?`步行 · 第一人称`:`步行 · 第三人称`,O=H(`mode`);
+  let D=__mzHitch?'搭乘'+__mzHitch.name+' · '+Math.round(__mzHitch.speed*3.6)+' km/h':busDriving?(__mzFirstPerson?'公交驾驶舱':'公交车外')+' · '+Math.round(Math.abs(u9)*3.6)+' km/h':__mzTaxi.aboard?(__mzFirstPerson?'出租车 · 后座':'出租车 · 车外'):__mzBus.aboard?__mzBus.name+' · 乘车中':f9?`鸟瞰`:__mzBike.riding?(__mzBike.courier?`配送骑行 · `:__mzBike.electric?`电动车骑行 · `:`骑行 · `)+(u9<0?'倒车 ':'')+Math.round(Math.abs(u9)*3.6)+` km/h`:d9?(__mzCabinOn?'车内 · ':'车外 · ')+Math.round(Math.abs(__mzActualSpeed)*3.6)+` km/h`:b?`步行 · 第一人称`:`步行 · 第三人称`,O=H(`mode`);
   if(carDriving&&!f9&&__mzChassis.surface.label)D+=' · '+__mzChassis.surface.label;
   O.textContent!==D&&(O.textContent=D);
   __mzTrackSun(e,moveMag);

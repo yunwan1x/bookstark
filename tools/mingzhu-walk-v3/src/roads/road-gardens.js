@@ -412,11 +412,9 @@ export function roadGardens(T,scene,layout,features,arrivals,water,ground,trees,
       }
     }
     const variant=median?p.style.median:p.style.edge;
-    if(w>1.01&&seed%(variant==='orchard'?2:4)===1&&!trees.nearPlant(x,z,4.2)&&!obscures?.(x,z,2.2)){
+    if(w>1.01&&seed%(variant==='orchard'?2:4)===1&&!trees.onRoad(x,z)&&!trees.nearPlant(x,z,4.2)&&!obscures?.(x,z,2.2)){
       const id=p.style.tree,tree=parts[id]??=pool(id,...trees.streetPlant(id,false),300);
       const H=(median?4.2:5.1)+rnd(seed)*1.9;
-      // The bed may be crossed at low speed. Its tree remains a separate solid.
-      if(tree.count<tree.instanceMatrix.count)barriers.add({x,z,heading:h,kind:'trunk',width:.42,length:.42});
       draw(tree,x,y+.16,z,seed%11,H*.91,H,H*.91,0xf1f8e4);
     }
   }

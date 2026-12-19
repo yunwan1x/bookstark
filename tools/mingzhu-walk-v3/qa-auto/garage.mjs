@@ -1,3 +1,7 @@
+const parking=await page.evaluate(()=>checkParkingModels());
+assert.ok(parking.total>=23);
+assert.deepEqual(parking.failures,[]);
+assert.deepEqual(parking.indoor,[2,4,2]);
 await page.evaluate(()=>drive.goto('parkingMallB'));
 await tick(4);if((await page.evaluate(()=>drive.status())).mode!=='car')await press('f');await tick(3);
 await page.evaluate(()=>{

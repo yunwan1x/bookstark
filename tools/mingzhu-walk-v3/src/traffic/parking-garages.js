@@ -32,7 +32,7 @@ const levels=[{name:'B1',z:19,color:'#507d76'},{name:'B2',z:61,color:'#576c96'}]
 function createRoom(T,materials,site,car){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(66,1,.07,118);
  scene.background=new T.Color('#626c6b');const sky=new T.HemisphereLight(0xf4f4de,0xa0aba3,1.84),sun=new T.DirectionalLight(0xf3ecd9,1.2);sun.position.set(-8,13,2);scene.add(sky,sun);
- const k=landmarkKit(T,materials,scene,()=>0),slots=[],pillars=[],lamps=[];
+ const k=landmarkKit(T,materials,scene,()=>0),slots=[],pillars=[],lamps=[],bays=[];
  function ramp(x,from,to,width){const a=floorAt(from),b=floorAt(to),pitch=Math.atan2(a-b,to-from);
    k.box(x,(a+b)/2-.13,(to+from)/2,width,.25,Math.hypot(a-b,to-from),'#707975',0,pitch);
    for(const s of [-1,1]){k.box(x+s*width/2,(a+b)/2+.54,(to+from)/2,.18,1.10,Math.hypot(a-b,to-from),'#9ea398',0,pitch);
@@ -51,7 +51,7 @@ function createRoom(T,materials,site,car){
     k.rod(x,y+3.40,Z,x,y+3.04,Z,.032,'#535c5a');
     const lamp=new T.Mesh(materials.ball,new T.MeshBasicMaterial({color:i===0?0xc85642:0x74d295}));lamp.scale.set(.19,.10,.18);lamp.position.set(x,y+3.02,Z);scene.add(lamp);lamps.push(lamp);
     k.face(x,y+2.55,Z+2.63,1,.36,sign(id,'车位',color),Math.PI,true,192);
-    if(i===0){k.box(x,y+.68,Z,1.79,.77,4.13,'#6e7b7d');k.box(x,y+1.16,Z-.15,1.57,.61,2.42,'#57696c');}
+    if(i===0)bays.push({x,y:y+.024,z:Z,heading:Math.PI,site:site.key,suv:l===1,electric:l===0,color:l?'#546778':'#b6bcbf'});
   }
   for(const x of [-9.65,2.45])for(const Z of [z+5.8,z+22.1]){
     k.box(x,y+1.7,Z,.55,3.4,.55,'#bdc0b3');k.box(x,y+1.48,Z,.57,.79,.57,color);pillars.push([x,Z]);
@@ -163,7 +163,7 @@ function createRoom(T,materials,site,car){
  }
  return {scene,pose,action,use,move,drawMap,autoPark,
   get assisting(){return !!assisted;},cancel(){assisted=null;speed=0;},
-  start(){assisted=null;x=z=heading=pitch=look=speed=opening=0;driving=true;ticket=null;slots.forEach((s,i)=>lamps[i].material.color.set(s.occupied?'#c85642':'#74d295'));scene.add(car);car.visible=true;},
+  start(){materials.parkCars(scene,bays);assisted=null;x=z=heading=pitch=look=speed=opening=0;driving=true;ticket=null;slots.forEach((s,i)=>lamps[i].material.color.set(s.occupied?'#c85642':'#74d295'));scene.add(car);car.visible=true;},
   returnLift(){const l=levels[ticket.level];x=-7.48;z=l.z+24;heading=Math.atan2(ticket.x-x,ticket.z-z);pitch=look=0;driving=false;},
   orbit(dx,dy,center,inside=true){
     if(center){this.center();return;}

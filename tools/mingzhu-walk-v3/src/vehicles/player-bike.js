@@ -4,6 +4,16 @@ import {landmarkKit,printBoard} from '../landmarks/landmark-kit.js';
 import {groundShadow} from '../environment/atmosphere.js';
 import {courierBox,dressCourier} from '../gameplay/courier.js';
 
+// Signed metres per second. Brake to a full stop before changing direction.
+export function cycleSpeed(speed,axis,brake,electric,sprint,dt){
+  const stopping=brake||axis*speed<0;
+  const cruise=axis<0?(electric?1.6:1.3):electric?6.9:sprint?7.2:5.55;
+  const target=stopping?0:axis*cruise;
+  const rate=stopping?8.8:axis<0?3.4:axis>0?(electric?2.35:1.7):speed<0?4:.89;
+  const next=target+(speed-target)*Math.exp(-rate*dt);
+  return target===0&&Math.abs(next)<.055?0:next;
+}
+
 export function playerBike({T, scene, ground, body, materials, glow, docks, street, toast}) {
   const root=new T.Group();
   const grip=cycleGrip(T);
@@ -114,7 +124,7 @@ export function playerBike({T, scene, ground, body, materials, glow, docks, stre
     get courier(){return Boolean(mounted?.dock?.courier);},
     nearby:parked,atDock:docked,
     prompt(x,z,speed,level=0,record=mounted?null:parked(x,z,level)){
-      if(mounted) return speed>1.2?'先刹车再下车':docked(x,z)?'归还'+name(mounted):'停车下车';
+      if(mounted) return Math.abs(speed)>1.2?'先刹车再下车':docked(x,z)?'归还'+name(mounted):'停车下车';
       return record?(record.away?'继续骑':'骑')+name(record):'';
     },
     use(x,z,heading,level,speed,canDismount,arrive,selected) {
@@ -129,11 +139,11 @@ export function playerBike({T, scene, ground, body, materials, glow, docks, stre
         }
         if(mounted.rental)mounted.rental.visible=false;
         arrive(...mounted.parking);
-        const controls=matchMedia('(pointer: coarse)').matches?'推摇杆骑行，停车后点下车':'W 前进，A / D 转向，S 或空格刹车';
+        const controls=matchMedia('(pointer: coarse)').matches?'上推前进，下拉减速并倒车，点刹车停下':'W 前进，按住 S 减速并倒车，A / D 转向，空格刹车';
         toast(name(mounted)+' · '+controls);
         return true;
       }
-      if(speed>1.2){toast('减速后再下车');return true;}
+      if(Math.abs(speed)>1.2){toast('减速后再下车');return true;}
       const cs=Math.cos(heading),sn=Math.sin(heading);
       const position=[[.94,0],[-.94,0],[0,1.38],[0,-1.38]].map(([side,ahead])=>[x+cs*side+sn*ahead,z-sn*side+cs*ahead])
         .find(([X,Z])=>canDismount(X,Z));

@@ -1,6 +1,5 @@
 import {seasonUniform} from '../world/district-mods.js';
 import {atmosphere} from './atmosphere.js';
-import {footprint} from '../roads/road-clearance.js';
 import {city} from '../core/city-kit.js';
 import {textureImage} from '../rendering/texture-image.js';
 // Tree meshes use metres at placement and a height of one metre in the reusable geometry.
@@ -493,16 +492,16 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
     parent.add(shadows);
   }
 
-  // The yard survey predates some procedural street planting. Reserve the
-  // paved corridor before tree batches and their trunk collisions are built.
-  let driveways;
-  function reserveRoads(lanes){
-    driveways=lanes;
+  // Some surveyed trees arrive before the roads. Apply the same clearance
+  // to those rows, later additions, streamed woodland and lake reflections.
+  let onRoad=()=>false;
+  function reserveRoads(yards,streets){
+    onRoad=(x,z)=>streets.onPavement(x,z,.28)||yards.occupied(x,z,0,1,.56,.56);
     for(const cell of cells.values())cell.trees=cell.trees.filter(t=>
-      t.site==='shrub'||!lanes.occupied(t.x,t.z,0,1,.12,.12));
+      t.site==='shrub'||!onRoad(t.x,t.z));
   }
   function add(x,y,z,h,kind,seed=0,width=1,site='soil',depth=width) {
-    if(site!=='shrub'&&driveways?.occupied(x,z,0,1,.12,.12))return;
+    if(site!=='shrub'&&onRoad(x,z))return;
     const a=Math.floor(x/pitch),b=Math.floor(z/pitch),key=a+','+b;
     if(!cells.has(key))cells.set(key,{x:a*pitch,z:b*pitch,trees:[],levels:[],shown:false});
     const rand=randomSequence(Math.imul(Math.floor(x*13),12721)^Math.imul(Math.floor(z*11),73253)^Math.floor(seed*931));
@@ -513,33 +512,6 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
 
   function shrub(x,y,z,width,height,depth,kind,seed){
     add(x,y,z,height,kind,seed,width/height,'shrub',depth/height);
-  }
-
-  // Use only trunks at the current level. Canopies, ground cover and
-  // low median hedges never acquire a collision from the tree renderer.
-  function trunkHit(x,z,y,yaw,body,previous){
-    const range=Math.hypot(body.halfLength,body.halfWidth)+.5;
-    let p,old;
-    for(let a=Math.floor((x-range)/pitch);a<=Math.floor((x+range)/pitch);a++)
-     for(let b=Math.floor((z-range)/pitch);b<=Math.floor((z+range)/pitch);b++){
-      const rows=cells.get(a+','+b)?.trees;
-      if(!rows)continue;
-      for(const tree of rows){
-        if(tree.site==='shrub'||Math.abs(x-tree.x)>range||Math.abs(z-tree.z)>range||Math.abs(y-tree.y)>.85)continue;
-        const radius=Math.min(.5,Math.max(.09,(species[tree.kind]?.stem??.03)*tree.h*Math.max(tree.width,tree.depth)));
-        const distance=q=>{
-          const dx=tree.x-q.x,dz=tree.z-q.z;
-          if(q.r)return Math.hypot(dx,dz)-q.r;
-          const X=Math.abs(dx*q.c-dz*q.s)-q.w,Z=Math.abs(dx*q.s+dz*q.c)-q.l;
-          return Math.hypot(Math.max(0,X),Math.max(0,Z))+Math.min(0,Math.max(X,Z));
-        };
-        const d=distance(p??=footprint(x,z,yaw,body));
-        if(d>=radius)continue;
-        if(previous&&d>distance(old??=footprint(previous.x,previous.z,previous.heading,body))+1e-6)continue;
-        return true;
-      }
-     }
-    return false;
   }
 
   function nearPlant(x,z,radius) {
@@ -625,7 +597,7 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
   function reflection(trees,ground) {
     const root=new T.Group(),material=new T.MeshBasicMaterial({map:atlas,vertexColors:true,side:T.DoubleSide,alphaTest:.37});
     // Match both the position and kind of the trees above the water.
-    const rows=trees.map(({x,z,h,kind})=>{
+    const rows=trees.filter(t=>!onRoad(t.x,t.z)).map(({x,z,h,kind})=>{
       const cell=cells.get(Math.floor(x/pitch)+','+Math.floor(z/pitch));
       return cell?.trees.find(t=>t.x===x&&t.z===z)??{x,y:ground(x,z)-.44,z,h,kind:kind??'camphor',width:1,yaw:0,variation:0,tone:.84};
     });
@@ -656,5 +628,5 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
         for(const p of cells.get(i+','+j)?.trees??[])if(p.h>1.9&&Math.abs(p.x-x)<r&&Math.abs(p.z-z)<r)collect(p);
       }
   }
-  return {add,shrub,reserveRoads,nearPlant,trunkHit,update,ready,reflection,dispose,streetPlant,stand,forestRange,nearbyCrowns};
+  return {add,shrub,reserveRoads,onRoad:(x,z)=>onRoad(x,z),nearPlant,update,ready,reflection,dispose,streetPlant,stand,forestRange,nearbyCrowns};
 }

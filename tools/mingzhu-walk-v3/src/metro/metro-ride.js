@@ -3,6 +3,40 @@ import {interiorFinish} from '../buildings/interior-finishes.js';
 import {metroReference,metroColors,metroTerminals} from './drive-metro.js';
 import {strapY,strapZ} from './platform-passengers.js';
 
+// A continuous tunnel lining replaces the bright individual lamps at eye
+// level. The pattern scrolls without moving geometry through the camera.
+export function metroTunnel(T,root){
+  const phase={value:0};
+  const lining=new T.ShaderMaterial({
+    uniforms:{phase},side:T.DoubleSide,
+    vertexShader:`
+      varying vec2 wall;
+      void main(){
+        wall=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 wall;
+      uniform float phase;
+      void main(){
+        float light=.5+.5*cos(wall.x*.19634954+phase);
+        float rail=1.-smoothstep(.015,.065,abs(wall.y+.52));
+        float wash=exp(-2.0*abs(wall.y+.52));
+        vec3 concrete=vec3(.011,.017,.024);
+        vec3 strip=vec3(.024,.036,.047)*(rail+.32*wash);
+        gl_FragColor=vec4(concrete+strip*(.74+.26*light),1.);
+        #include <colorspace_fragment>
+      }`
+  });
+  const panel=new T.PlaneGeometry(160,5.1);
+  for(const side of [-1,1]){
+    const mesh=new T.Mesh(panel,lining);
+    mesh.position.set(0,-11.45,side*7.88);
+    root.add(mesh);
+  }
+  return (seconds,direction)=>{phase.value=(seconds*22%32)*Math.PI/16*direction;};
+}
+
 export const line4Colors={sign:'#8a491d',display:'#eca267',paint:0xe96a24};
 // One reusable fleet factory for every enabled service. Keep line colour
 // separate from evidence about the actual vehicle and lazily allocate shells.

@@ -103,7 +103,6 @@ function plantedIsland(k,sc,x,z,rx,rz){
  for(const side of [-1,1]){
   const X=x+side*rx*.3,Z=z+side*rz*.32;
   k.tree(X,Z,side<0?1.92:2.12,side<0?'maple':'osmanthus',X*59+Z*61,.215,.76,'pit');
-  k.solid(X,Z,.27,.27,1.58);
  }
 }
 function lamp(k,x,z){

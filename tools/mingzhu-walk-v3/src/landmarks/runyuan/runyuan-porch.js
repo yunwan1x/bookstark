@@ -92,5 +92,4 @@ export function runyuanPorch(k,context,number){
  k.cyl(x,.23,z,.36,.38,.36,'#a18a68');k.cyl(x,.42,z,.45,.12,.45,'#b6a07c');
  k.cyl(x,.50,z,.48,.055,.48,'#bda887');k.cyl(x,.53,z,.42,.032,.42,'#514b3f');
  k.tree(x,z,.54,number%3===1?'maple':'osmanthus',number*83,.59,1.14,'pit');
- k.solid(x,z,.21,.21,.89);
 }

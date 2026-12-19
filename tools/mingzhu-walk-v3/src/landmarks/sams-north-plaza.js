@@ -175,7 +175,6 @@ export function samsNorthPlaza(ctx,scene,ground,solid){
     k.tree(x,z,4.7+i%3*.53,tree,810+i,.14,.71,'soil');
     k.cyl(x,.18,z,1.36,.045,1.36,'#79664c');
     k.cyl(x,.47,z,.143,.57,.143,'#6d8a70');
-    k.solid(x,z,.11,.11,1.67);
     for(let j=0;j<3;j++){
       const a=i*.95+j*2.094,s=Math.sin(a),c=Math.cos(a);
       k.rod(x+s*.69,.19,z+c*.69,x+s*.090,1.52,z+c*.090,.052,'#908068');

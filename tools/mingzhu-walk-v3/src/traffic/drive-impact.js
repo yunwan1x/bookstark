@@ -25,27 +25,66 @@ export function contactSystem(){
     }
     return q;
   }
+  // Keep the route clock running while the visible body and its collision
+  // footprint move aside. Hold the chosen side until the player has passed.
+  function giveWay(key,p){
+    const prior=states.get(key);
+    if(!viewer?.driving||!viewer.halfWidth||p.trailer||Math.abs(p.y-viewer.y)>1.6||
+       prior&&!prior.yielding||Math.abs(p.x-viewer.x)>38||Math.abs(p.z-viewer.z)>38)return;
+    const sin=Math.sin(viewer.heading),cos=Math.cos(viewer.heading);
+    const x=p.x-viewer.x,z=p.z-viewer.z,side=x*cos-z*sin;
+    const along=(x*sin+z*cos)*(viewer.reversing?-1:1);
+    const angle=p.heading-viewer.heading,a=Math.abs(Math.cos(angle)),b=Math.abs(Math.sin(angle));
+    const width=p.radius??(p.halfWidth*a+p.halfLength*b);
+    const nose=viewer.halfLength+(p.radius??(p.halfLength*a+p.halfWidth*b));
+    const gap=viewer.halfWidth+width+.48;
+    const reach=Math.min(32,6+Math.abs(viewer.speed??0)*1.4+(p.speed??0)*.65);
+    if(along< -nose-(prior?1.5:0)||along>nose+reach||Math.abs(side)>gap+(prior ? .55 : 0))return;
+    // Leave crossing traffic room to complete a turn instead of pushing it backwards.
+    if(!p.radius&&b>.72&&p.speed>1)return;
+    if(!prior&&!p.radius&&along>nose+1.5&&Math.cos(angle)*(viewer.reversing?-1:1)>.8&&
+       p.speed>Math.abs(viewer.speed??0)+.5)return;
+    const preferred=prior?.side||Math.sign(side)||1;
+    const dx=prior?.dx??0,dz=prior?.dz??0;
+    for(const sign of prior?[preferred]:[preferred,-preferred]){
+      const shift=sign*gap-side;
+      if(Math.abs(shift)>4.4||shift*sign<=0)continue;
+      const tx=cos*shift,tz=-sin*shift;
+      if(!prior){
+        const count=Math.ceil(Math.abs(shift)/.5);
+        let free=true;
+        for(let i=1;i<=count;i++){
+          if(!allowed(displaced(p,tx*i/count,tz*i/count,p.heading),p,key)){free=false;break;}
+        }
+        if(!free)continue;
+      }
+      states.set(key,{x:p.x,z:p.z,dx,dz,tx,tz,time:clock,seen:clock,spin:0,yielding:true,side:sign});
+      return;
+    }
+  }
   function offset(key,p){
+    if(states.has(key)&&Math.hypot(states.get(key).x-p.x,states.get(key).z-p.z)>4)states.delete(key);
+    giveWay(key,p);
     const s=states.get(key);
     if(!s)return p;
-    if(Math.hypot(s.x-p.x,s.z-p.z)>4){states.delete(key);return p;}
     s.x=p.x;s.z=p.z;s.seen=clock;
     const age=clock-s.time;
     // Don't spring back through a stopped car. Ease into traffic once clear.
-    const returning=age>.68&&(!viewer.driving||Math.hypot(viewer.x-p.x,viewer.z-p.z)>4.8);
-    const f=1-Math.exp(-(returning?2.6:9)*dt);
+    const returning=s.yielding?age>.36:age>.68&&(!viewer.driving||Math.hypot(viewer.x-p.x,viewer.z-p.z)>4.8);
+    const remaining=Math.hypot((returning?0:s.tx)-s.dx,(returning?0:s.tz)-s.dz);
+    const f=s.yielding?Math.min(1,dt*(returning?1.4:p.radius?2.6:2.15)/Math.max(.001,remaining)):1-Math.exp(-(returning?2.6:9)*dt);
     const dx=s.dx+((returning?0:s.tx)-s.dx)*f,dz=s.dz+((returning?0:s.tz)-s.dz)*f;
     if(returning&&Math.hypot(dx,dz)<.018){states.delete(key);return p;}
     const q=displaced(p,dx,dz,p.heading+s.spin*Math.sin(Math.min(1,age/.8)*Math.PI));
-    if(!allowed(q,p)){
-      if(!allowed(displaced(p,s.dx,s.dz,p.heading),p)){states.delete(key);return p;}
+    if(!allowed(q,p,key)){
+      if(!allowed(displaced(p,s.dx,s.dz,p.heading),p,key)){states.delete(key);return p;}
       s.tx=s.dx;s.tz=s.dz;return displaced(p,s.dx,s.dz,p.heading);
     }
     s.dx=dx;s.dz=dz;
     return q;
   }
   function vehicle(actor,field,group=field){
-    if(!states.has(actor)||!actor[field])return;
+    if(!actor[field]||(!viewer?.driving&&!states.has(actor)))return;
     const p=actor[field],q=offset(actor,p);
     if(q!==p){restore.push([actor,field,p,group]);actor[field]=q;}
   }
@@ -57,7 +96,7 @@ export function contactSystem(){
   }
   function hit(key,p,type,car,speed){
     const previous=states.get(key);
-    if(previous&&clock-previous.time<.48)return false;
+    if(previous&&!previous.yielding&&clock-previous.time<.48)return false;
     const h=car.heading,fx=Math.sin(h),fz=Math.cos(h);
     const lateral=(p.x-car.x)*fz-(p.z-car.z)*fx;
     const sign=Math.sign(lateral)||1;

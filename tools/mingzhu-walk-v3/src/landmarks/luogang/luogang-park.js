@@ -45,7 +45,6 @@ function parkApproach(ctx,scene,ground,roads,details,solid){
     for(let d=13;d<path.length-14;d+=23){
       const [x,z]=at(d,curb+2.4),h=4.1+sample(d)*2.1;
       k.tree(x,z,h,chooseTree('street',sample(d+51)),d,-.43,1,'street');
-      solid(x,z,.15,.15,h*.67);
       if(Math.round(d/23)%2===0){
         const [lx,lz,yaw]=at(d+9,curb-1.04);
         k.cyl(lx,2.41,lz,.106,4.82,.106,'#586b67');

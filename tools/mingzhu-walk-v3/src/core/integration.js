@@ -8,7 +8,7 @@ function __mzBusBody(x,z,level,heading){
   return {x,z,y:K(x,z)+level,heading,halfWidth,halfLength};
 }
 function __mzBusClear(p,level,previous){
-  if(!cityBounds(p.x,p.z,p.halfLength)||__mzGardens?.blocks(p,level,previous))return false;
+  if(!cityBounds(p.x,p.z,p.halfLength)||__mzGardens?.blocks(p,level,previous,true))return false;
   if(__mzTraffic.obstructsVehicle(p,previous)||__mzTaxiBlocksVehicle(p,previous)||
     __mzRoadsideBlocksVehicle(p,previous)||__mzBus.lines.slice(1).some(other=>__mzVehicleHits(other.bus,p,previous))||
     z9.blocksVehicle(p,previous)||__mzNeighborhoods.obstructsVehicle(p,previous)||__mzParkedCarBlocks(p,previous,true))return false;
@@ -754,9 +754,6 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   try{
     __mzCampusRoads=await campusNetwork(__mzTHREE,U,K,__mzTrees(),routed,roadDetails);
     routed=__mzCampusRoads.road;
-    const roadSpace=laneReservations();
-    for(const row of __mzCampusRoads.pavedStreets)if(row[2]!=='华地润园内部路')roadSpace.path(row[5],2.36);
-    __mzTrees().reserveRoads(roadSpace);
   }catch(error){console.warn('院内道路未载入',error);}
   if(outer){
     features=features.concat(outer.roads);
@@ -770,6 +767,14 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
     sharedRoadDecks.add(key);
     routed.push(['road',key,name,kind,1,points]);
   }
+  const footEdges=roadLayout(features,roadDetails,Sl);
+  __mzStreetGrid=footEdges;
+  // Use the asphalt strip drawn by runyuanServiceLane as a surface only.
+  // It is already modelled, so do not append it to the road mesh or graph.
+  const yards=[...(__mzCampusRoads?.pavedStreets??[]),['road','runyuan-service','华地润园南侧院路','service',0,runyuanServicePath]];
+  const roadSpace=laneReservations();
+  for(const row of yards)roadSpace.path(row[5],2.3);
+  __mzTrees().reserveRoads(roadSpace,footEdges);
   let walking;
   __mzFootNetwork=()=>walking??=streetNavigation(routed,roadDetails,sharedRoadDecks,'foot');
   const detached=new Set(outer?[]:__mzFill.detached);
@@ -959,11 +964,6 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   e9[runyuanEntry.key]=runyuanEntry.arrival;
   __mzCivic=createCivicLife(__mzTHREE,U,K,(...box)=>G.push(box),__mzPerson);
   __mzRegionalWaiting=regionalWaitingAreas(__mzTHREE,U,K,__mzNeighborhoods.materials,(...box)=>G.push(box),__mzPerson);
-  const footEdges=roadLayout(features,roadDetails,Sl);
-  __mzStreetGrid=footEdges;
-  // Use the asphalt strip drawn by runyuanServiceLane as a surface only.
-  // It is already modelled, so do not append it to the road mesh or graph.
-  const yards=[...(__mzCampusRoads?.pavedStreets??[]),['road','runyuan-service','华地润园南侧院路','service',0,runyuanServicePath]];
   __mzTerrain=driveTerrain(footEdges,{surface:(x,z)=>__mzSections?.surface(x,z)},features,yards,__mzCover);
   __mzWalkLayout={features,roadDetails,footEdges};
   __mzRoadSigns=installRoadSigns(__mzTHREE,U,K,__mzNeighborhoods.materials,(...box)=>G.push(box),
@@ -1951,6 +1951,22 @@ function __mzTouchAndJournalInside(time,escalatorHud,mallAction,mallExitDoor,mal
   H('speed-hud').hidden = true;
 }
 
+// Keep the original low-detail car under the world's distance culler.
+// Only hide that child when a matching full model has finished loading.
+const __mzParkingBays=[];
+function __mzRegisterParking(proxy){
+  const {x,y,z}=proxy.position,heading=proxy.rotation.y;
+  const group=new __mzTHREE.Group();
+  group.name=proxy.name||'路边停车位';
+  group.add(proxy);U.add(group);W.set(group,[x,z]);
+  const {trafficLook,trafficBody,plateLabel,paintCode:color}=proxy.userData;
+  const compact=trafficBody==='hatch';
+  const style={...trafficLook,id:'bay-'+__mzParkingBays.length,plate:plateLabel,color,
+    model:trafficLook?.model??(compact?'sedan':'suv'),
+    scale:trafficLook?.scale??(compact?[.84,1.02,.78]:[.95,1,1.01]),
+    electric:trafficLook?.electric??compact};
+  __mzParkingBays.push({proxy,pose:{x,y,z,heading},style});
+}
 let __mzNearFleet;
 const __mzCloseCars=[];
 function __mzDrawNearbyCars(dt,time,night){
@@ -1980,6 +1996,11 @@ function __mzDrawNearbyCars(dt,time,night){
     if(!f9&&(pose.x-o9)**2+(pose.z-s9)**2<(x7?60:91)**2)
       __mzNearFleet.add(pose,pose.y,style.model,style.color,0,false,false,dt,0,style);
   }
+  for(const {proxy,pose,style} of __mzParkingBays){
+    const reach=range+(proxy.visible?0:8);
+    const near=!f9&&(pose.x-o9)**2+(pose.z-s9)**2<reach**2;
+    proxy.visible=!near||!__mzNearFleet.add(pose,pose.y,style.model,style.color,0,false,false,dt,0,style).root.visible;
+  }
   if(__mzPersonalCar)showParked(__mzPersonalCar);
   __mzParkedStreetCars.forEach(showParked);
   __mzNearFleet.end();
@@ -2001,7 +2022,6 @@ function __mzPlayerBody(){
   return d9?F9.userData.collisionBody??defaultCarBody:__mzBike?.riding?cycleBody:walkingBody;
 }
 function __mzBodyHit(x,z,level,h,body,prev){
-  if(Math.abs(level)<.65&&__mzTrees().trunkHit(x,z,K(x,z)+level,h,body,prev))return true;
   let test=__mzBodies.get(body);
   if(!test){
     const bottom=.14,top=body.height??2.01,half=(top-bottom)/2;
@@ -2028,9 +2048,7 @@ function __mzNearParked(x,z,y,heading,body,prev){
 function __mzTightStride(x,z,h){
   const body=__mzStride,y=K(x,z)+a9;
   return __mzFill?.blocked(x,z,a9,false,body,h)||
-    __mzNearParked(x,z,y,h,body)||__mzBodyHit(x,z,a9,h,body)||
-    __mzGardens?.blocks({x,z,heading:h,...body},a9,null,true)||
-    __mzDetails?.blocks({x,z,heading:h,...body},a9,null);
+    __mzNearParked(x,z,y,h,body)||__mzBodyHit(x,z,a9,h,body);
 }
 function __mzLandingClear(x,z){
   if(!__mzStreetBounds(x,z,.42)||!__mzDoorClear(x,z,a9)||
@@ -2038,8 +2056,7 @@ function __mzLandingClear(x,z){
   const p={x,z,y:K(x,z)+a9,heading:c9,radius:.42,...walkingBody};
   return !(z9.blocksWalker(p)||__mzTraffic?.blocks(x,z,p.y,c9,false,.42,null)||
     __mzNeighborhoods?.blocks(x,z,p.y,c9,false,.42)||__mzBus?.blocks(x,z,.42,p.y)||
-    __mzParkedCarBlocks(p,null,false)||__mzGardens?.blocks(p,a9,null,true)||
-    __mzDetails?.blocks(p,a9)||__mzRoadside?.bodies.some(b=>Oy(b,p,.04))||
+    __mzParkedCarBlocks(p,null,false)||__mzRoadside?.bodies.some(b=>Oy(b,p,.04))||
     __mzTaxi?.body&&Oy(__mzTaxi.body,p,.04));
 }
 function __mzExitCarPoint(){
@@ -2062,7 +2079,7 @@ function __mzPassingSpace(p){
   const {x,z,heading}=p,level=p.y-K(x,z)-.095;
   if(Math.abs(level)>.65||!__mzTerrain||__mzTerrain(x,z,level).cost>10||__mzAtlas.waterAt(x,z))return false;
   if(__mzGardens?.blocks(p,level)||__mzDetails?.blocks(p,level)||__mzSiteBlocked(x,z,level,false)||
-    __mzLandmarks.blocks(x,z,heading,false)||__mzGateBlocks(x,z,false)||__mzTrees().nearPlant(x,z,.68))return false;
+    __mzLandmarks.blocks(x,z,heading,false)||__mzGateBlocks(x,z,false))return false;
   if(impacts.walkers.some(({p:q})=>Oy(p,q,.1)))return false;
   __mzCycleProbe??=new H9.Ball(.48);
   return !B9.intersectionWithShape({x,y:level+1,z},{x:0,y:0,z:0,w:1},__mzCycleProbe);
@@ -2096,7 +2113,13 @@ function __mzContactStep(x,z,heading,prev,blocked){
     }
   }
 }
-function __mzShiftValid(q,base){
+function __mzShiftValid(q,base,key){
+  const overlaps=p=>p&&p!==base&&(q.radius?Oy(p,q,.12):Dy(p,q,.12));
+  if(z9.wasNear.some(a=>a!==key&&overlaps(a.position))||
+    __mzTraffic.visible.some(a=>a!==key&&overlaps(a.pose))||
+    __mzNeighborhoods.crossingCars.some(s=>s.car!==key&&overlaps(s.car.pose))||
+    __mzBus.lines.some(line=>overlaps(line.bus))||overlaps(__mzTaxi.body)||
+    __mzRoadside.bodies.some(overlaps)||__mzParkedCarBlocks(q,base,!q.radius))return false;
   const level=(base.y??K(base.x,base.z))-K(base.x,base.z);
   if(Math.abs(level)<.7&&__mzAtlas.waterAt(q.x,q.z)&&!__mzNavigation.onRoad(q.x,q.z,2))return false;
   const body=q.radius?walkingBody:{halfWidth:q.halfWidth??1,halfLength:q.halfLength??2.2,height:1.8};
@@ -2571,7 +2594,7 @@ function __mzSetupAuto(){
       const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.375));
       for(let i=1;i<=steps;i++){
         const x=a.x+i*dx/steps,z=a.z+i*dz/steps;
-        if(__mzGardenHit(x,z,h,a9,null,true)||__mzBodyHit(x,z,a9,h,walkingBody)||
+        if(__mzBodyHit(x,z,a9,h,walkingBody)||
            __mzSiteBlocked(x,z,a9,false,walkingBody,h))return false;
         if(F9.visible&&Oy({x:F9.position.x,y:F9.position.y,z:F9.position.z,heading:F9.rotation.y,...Cy},
           {x,z,y:K(x,z)+a9,radius:V9.radius},.02))return false;
@@ -2702,8 +2725,6 @@ function __mzBlockedHint(x,z,h,attempt,time){
   if(!__mzStreetBounds(x,z,V9.radius))message='已到街区边界，请转向返回';
   else if(!Number.isFinite(level)||Math.abs(level-a9)>=.66)message='前方路面有高差，请从坡道通行';
   else if(__mzOffRoadSolid(x,z,h,level))message='前方是水域，请从桥面通行';
-  else if(Math.abs(level)<.65&&__mzTrees().trunkHit(x,z,K(x,z)+level,h,__mzPlayerBody()))message='前方有树木，请绕行';
-  else if(__mzGardenHit(x,z,h,level,null,true))message='前方有护栏或街边设施，请从缺口通行';
   else if(__mzGateBlocks(x,z,true,h,__mzPlayerBody()))message='车库入口，请在闸机前停车互动';
   else if(__mzSiteBlocked(x,z,level,true,__mzPlayerBody(),h)||cse(x,z)||Math.abs(level)<.66&&ec(x,z)||__mzLandmarks?.blocks(x,z,h,true))
     message=__mzAtlas.waterAt(x,z)?'前方是水域，请从桥面通行':'前方不允许车辆进入，可下车步行';

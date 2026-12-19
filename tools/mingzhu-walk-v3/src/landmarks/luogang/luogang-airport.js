@@ -160,7 +160,6 @@ export function airportEntrance(ctx,scene,ground,map,access,solid) {
     const X=x-offset,Z=z+11+.1*offset;
     if(paths.some(path=>path.locate(X,Z,3.8)!==null))continue;
     k.tree(X,Z,6.3+grain(i+12)*3.7,['camphor','goldenrain','plane','magnolia','ginkgo'][i],i);
-    solid(X,Z,.22,.23,2.3);
     for(let j=0;j<4;j++)k.leaves(X+Math.cos(j*1.77)*.69,.08,Z+Math.sin(j*1.77)*.82,.54,.32,j*.77);
   }
   k.bench(x-9,z+6.4,2.57,PI/2);

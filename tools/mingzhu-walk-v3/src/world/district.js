@@ -492,8 +492,6 @@ export function createDistrict({ THREE, scene, places, ground, loadModel, makeWa
         tree(secondTree, -.30, .94);
         shadowPatch(5.0, 1.06, 5, 5);
         shadowPatch(secondTree, -.30, 4.4, 3.8);
-        solid(5.0, 1.06, .72, .72, .93);
-        solid(secondTree, -.30, .65, .65, .93);
       }
       furnish('bench', -4.55, -2.75, Math.PI);
       furnish('trash', -5.85, -2.56);
@@ -509,7 +507,6 @@ export function createDistrict({ THREE, scene, places, ground, loadModel, makeWa
           tree(x, z, 1.44 - i * .105);
           shadowPatch(x + .42, z - .85, 6.5, 5.35);
           shadowPatch(x + .44, z + 3.57, 10, 9, true);
-          solid(x, z, .7, .7, .50);
         }
         furnish('bench', -8.6, 8.6, -.62);
       }

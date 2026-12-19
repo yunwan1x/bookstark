@@ -866,7 +866,7 @@ window.campusQA=async()=>{
     if(name==='华地润园内部路'&&Z<-299&&X>639&&X<648)__mzLandmarks.update(X,Z,1,1,true,false,'sunny');
     if(__mzCanMove(X,Z,h,null)===null){if(!bad.has(id)&&bad.size<128){
       const nd=Il(X,Z,a9),y=K(X,Z)+nd,body=__mzPlayerBody(),q={x:X,z:Z,y,heading:h,...Cy};
-      const hits={body:__mzBodyHit(X,Z,nd,h,body,null),trunk:__mzTrees().trunkHit(X,Z,y,h,body,null),
+      const hits={body:__mzBodyHit(X,Z,nd,h,body,null),
        traffic:__mzTraffic?.blocks(X,Z,y,h,d9,V9.radius,null,Cy),car:z9.blocksVehicle(q,null),edge:__mzOffRoadSolid(X,Z,h,nd),
        shop:__mzNeighborhoods?.blocks(X,Z,y,h,d9,V9.radius,Cy),parked:__mzParkedCarBlocks(q,null,d9),
        gate:__mzGateBlocks(X,Z,d9,h,body),site:__mzSiteBlocked(X,Z,nd,d9,body,h,null),
@@ -1582,4 +1582,40 @@ window.haulQA={
    }
    return {metres,drift,max};
  }
+};
+
+// Exercise both directions of the parking LOD switch with real loaded assets.
+window.checkParkingModels=async()=>{
+ const saved=[o9,s9,f9],failures=[];
+ await Promise.all(['sedan','suv'].map(model=>__mzLoadAsset('car-'+model)));
+ const draw=()=>__mzDrawNearbyCars(.016,0,false);
+ try{
+  f9=false;
+  for(const {proxy,pose,style} of __mzParkingBays){
+   o9=pose.x;s9=pose.z;draw();
+   await Promise.resolve();
+   draw();
+   const cars=U.children.filter(v=>v.visible&&v.name==='主城区 · 近景车辆'&&v.userData.plateLabel===style.plate);
+   if(proxy.visible||cars.length!==1||!cars[0].getObjectByName('body_shell')||
+      style.color==null||!style.plate||cars[0].position.distanceTo(proxy.position)>.01||
+      cars[0].rotation.y!==pose.heading)failures.push([style.id,'near']);
+   o9+=100;draw();
+   if(!proxy.visible||cars.some(v=>v.visible))failures.push([style.id,'far']);
+  }
+ }finally{[o9,s9,f9]=saved;draw();}
+ const T=__mzTHREE,m=__mzNeighborhoods.materials;
+ const room=garageRoom(T,m,{key:'parkingMallB',name:'正大广场'},new T.Group());
+ async function count(scene){
+  await new Promise(resolve=>setTimeout(resolve,0));
+  let cars=0;
+  scene.traverseVisible(o=>{if(o.name==='地库停放车辆'&&o.getObjectByName('body_shell'))cars++;});
+  return cars;
+ }
+ room.start();
+ const indoor=[await count(room.scene)];
+ const annex=new T.Scene();
+ m.parkCars(annex,Array.from({length:4},(_,i)=>({x:i*4,y:0,z:0,heading:0,site:123,suv:i%2,color:0xcc4422})));
+ indoor.push(await count(annex));
+ room.start();indoor.push(await count(room.scene));
+ return {total:__mzParkingBays.length,failures,indoor};
 };

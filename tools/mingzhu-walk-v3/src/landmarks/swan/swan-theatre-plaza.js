@@ -251,7 +251,6 @@ export function theatrePlaza(ctx,parent,map,ground,solid,entry,{inside,ringMesh,
   for(const [i,[x,z]] of [[-248,-4009.1],[-220,-4018.4],[-198.1,-4043.8],[-173,-4084.4],[-166,-4114],[-153,-4123.8],[-107.3,-4101.7]].entries())
     if(!inside(pool,x,z)&&!materials.treeCover.nearPlant(x,z,2.4)){
       kit.tree(x,z,6.35+(i%3)*1.02,i%3===0?'ginkgo':i%3===1?'camphor':'plane',224+i*3,.082,.94);
-      kit.solid(x,z,.235,.235,2.55);
     }
   kit.finish();
 

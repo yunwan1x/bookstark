@@ -139,6 +139,7 @@ export function facilityAnnex(ctx,label,back){
     toast('模拟停车 '+hours+' 小时 · ¥'+hours*tariff,'再次互动增加一小时 · 仅展示，不扣款');
    },1.27);
   }
+  const bays=[];
   B(0,H+.08,0,W*2,.16,D*2,'#b5b8b3');
   for(const s of [-1,1]){
    B(W*s,H/2,0,.19,H,2*D,'#c5c8bc');B(0,H/2,D*s,W*2,H,.17,'#bfbbb2');
@@ -176,13 +177,20 @@ export function facilityAnnex(ctx,label,back){
     }
     const mode=industry?'truck':type==='hospital'&&s<0&&j===0?'ambulance':'car';
     if(j!==0&&j===s)continue;
-    const vehicle=parkedFleet(v.T,mode,Math.abs(entry.seed+j+2*s)%5);
-    vehicle.position.set(x,.024,z);v.root.add(vehicle);
-    if(!industry)vehicle.rotation.y=-s*pi/2;
+    const variant=Math.abs(entry.seed+j+2*s)%5;
+    if(mode==='car'){
+     bays.push({x,y:.024,z,heading:-s*pi/2,site:entry.seed,suv:variant%2===0,electric:charging,
+       color:[0x537286,0xa84837,0xc1c6bf,0x425753,0x586180][variant]});
+    }else{
+     const vehicle=parkedFleet(v.T,mode,variant);
+     vehicle.position.set(x,.024,z);v.root.add(vehicle);
+     if(!industry)vehicle.rotation.y=-s*pi/2;
+    }
     block(x,z,industry?2.19:4.58,industry?6.1:2.19);
     if(mode!=='car')spot(x-s*(industry?1.5:2.62),z,industry?'核对货单':'查看转运车',toast=>toast(label,industry?'入库 • 装卸 • 分拣':'院内接驳车辆展示'));
    }
   }
+  if(bays.length)v.materials.parkCars(v.scene,bays);
   if(industry)for(let i=0;i<4;i++){
    prop(k,'cardboard_box_01',-2+i*1.2,0,-D+1,1.04,.85,.91);
    block(-2+i*1.2,-D+1,1.04,.91);
