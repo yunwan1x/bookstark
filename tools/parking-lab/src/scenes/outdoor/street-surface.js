@@ -368,7 +368,8 @@ export function streetSurface(layout,textures,root,resources){
   const tileFloor=rough(tile(textures.paving,1),0xf6f1eb,.029)
   const iron=rough(tile(textures.paving,2),0xb8b9b9,.007,.67,.17)
   const grate=rough(tile(textures.paving,3),0xffffff,.012,.72,.09)
-  const tactile=rough(tile(textures.paving,0),0xe7bc57,.008)
+  // Same tile pixels and sampler as the kerb, separate UV state and lifetime.
+  const tactile=rough(stone.map.clone(),0xe7bc57,.008)
   groundShade(tileFloor,contact,.91)
   groundShade(tactile,contact,.87)
   groundShade(stone,contact,.731)

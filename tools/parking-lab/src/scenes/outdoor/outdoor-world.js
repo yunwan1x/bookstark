@@ -189,7 +189,7 @@ export function buildOutdoor(scene, layout, textures) {
 
   // Shared PBR Materials
   const spec = layout.outdoorSpec || {theme: 'street'}
-  const yards=courtyard(root,ceiling,textures,resources,spec)
+  const yards=courtyard(root,ceiling,textures,resources,spec,curbMat.map)
   const garden=streetGarden(root,ceiling,textures,curbMat,shadeTrees)
   const bollardTex=bollardTexture()
   const metalMat = new T.MeshStandardMaterial({color: 0x9aa3aa, roughness: 0.34, metalness: 0.78})

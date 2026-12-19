@@ -60,13 +60,14 @@ function masonry(textures,resources){
   return m
 }
 
-export function courtyard(root,ceiling,textures,resources,spec){
+export function courtyard(root,ceiling,textures,resources,spec,pavingMap){
   const batch=streetBatch(root)
   const roof=rough(tile(textures.fixtures,1),0xdad8d3,.029,.77)
   const wall=masonry(textures,resources)
   const timber=rough(tile(textures.courtyard,0),0xf3ddd1,.023,.76)
   const steel=rough(tile(textures.courtyard,1),0xefeae0,.022,.71,.092)
-  const stone=rough(tile(textures.paving,0),0xb7b4ab,.015)
+  // Clone keeps a private Texture/transform but reuses this world's Source.
+  const stone=rough(pavingMap?.clone()??tile(textures.paving,0),0xb7b4ab,.015)
   const meter=rough(tile(textures.fixtures,2),0xfaf5ef,.014,.69,.11)
   const tone=c=>new T.MeshStandardMaterial({color:c,roughness:.83})
   const seal=tone(0x29282a),wood=tone(0x593c30),cement=tone(0x79776e),tube=tone(0x53534e)
