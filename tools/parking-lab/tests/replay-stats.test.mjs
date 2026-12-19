@@ -65,6 +65,23 @@ function rig(){
   return {c,$,paints}
 }
 
+test('unchanged live readouts stay in place and hidden distances never build warning markup',()=>{
+  const {c,$}=rig(),speed=$('#velocity'),gap=$('#distance')
+  for(let i=0;i<5;i++)c.sync()
+  assert.equal(speed.htmlWrites,1)
+  assert.equal(gap.htmlWrites,0)
+  assert.equal(gap.textContent,'行驶中')
+  c.cfg.coach=true
+  c.sync();c.sync()
+  assert.equal(gap.htmlWrites,1)
+  c.st=reverse
+  c.sync()
+  assert.equal(speed.htmlWrites,2)
+  assert.equal(gap.htmlWrites,2)
+  assert.match(gap.innerHTML,/class="warn"/)
+  assert.match(speed.innerHTML,/<span>R<\/span>/)
+})
+
 test('live driving never builds replay stats or rewrites their hidden attribute once hidden',()=>{
   const {c,$,paints}=rig(),stats=$('#stats')
   for(const [view,expand] of [[0,-1],[0,3],[1,-1],[2,-1],[3,-1]]){

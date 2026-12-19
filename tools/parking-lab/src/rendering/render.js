@@ -44,6 +44,7 @@ import {forecast} from '../physics/motor.js'
 import {plan} from '../ui/fallback.js'
 import {makeMeasureCamera} from '../training/measure-camera.js'
 import {makeStaticSunCache} from './static-sun-shadow.js'
+import {garageReflections} from './garage-reflections.js'
 
 const rad=Math.PI/180, V=T.Vector3
 function local(p,x,h,f){
@@ -202,8 +203,10 @@ export function makeRenderer(canvas,cabin,textures){
  const optic=new T.PerspectiveCamera(),convex=makeConvex(renderer,mirrorSamples),rearFeed=makeRearFeed(renderer)
  const paneQuery=makePaneQuery(),screens=monitorFreshness(),sunDepth=makeStaticSunCache()
  const cabinTrim=makeCabinTrimHandoff()
+ const reflections=garageReflections()
+ ui.feeds[1].addEventListener('dispose',reflections.invalidateMirror)
  canvas.addEventListener('webglcontextlost',cabinTrim.clear)
- canvas.addEventListener('webglcontextrestored',()=>{screens.clear();sunDepth.reset();cabinTrim.clear()})
+ canvas.addEventListener('webglcontextrestored',()=>{screens.clear();sunDepth.reset();cabinTrim.clear();reflections.reset()})
  function releaseExpanded(keep){
    for(const i of [3,4]){
      if(keep===i)continue
@@ -226,7 +229,7 @@ export function makeRenderer(canvas,cabin,textures){
    scene.remove(obj)
  }
  function load(layout,car){
-   releaseExpanded(-1);screens.clear();sunDepth.reset()
+   releaseExpanded(-1);screens.clear();sunDepth.reset();reflections.reset()
    measure.clear()
    showroom?.dispose()
    showroom=null
@@ -364,6 +367,9 @@ export function makeRenderer(canvas,cabin,textures){
  function draw(s,config,layout,car,analysis){
    if(config.cockpitMedia)config=focusForMedia(car,config,canvas.clientWidth,canvas.clientHeight)
    const {view,expand}=config,p=s.pose,a=angles(car,s.wheel)
+   const stillGarage=!layout.outdoor&&!highway&&s.v===0&&!s.prop&&view===0&&expand<0&&
+     !config.showroom&&!config.sensorCapture&&!config.measure&&Math.abs(config.look)<=1.58&&!car.custom&&!localCars.size
+   if(!stillGarage)reflections.reset()
    if(view!==0||expand>=0||!garage.userData.cornerRim||config.measure||config.showroom)placeMenu(null)
    const assist=config.assist&&!config.measure
    const dpr=Math.min(window.devicePixelRatio,1.75,1920/canvas.clientWidth,
@@ -425,6 +431,7 @@ export function makeRenderer(canvas,cabin,textures){
    // The teaching P faces the aisle. Keep the plan view north-up.
    target.rotation.y=layout.kind&&layout.side===1&&(view===0||view===2)?Math.PI:0
    target.visible=assist||!!(layout.exit&&!config.sensorCapture&&!config.measure)
+   if(stillGarage)reflections.begin(s,beams,rearFog,target.visible,W,H)
    if(assist){
      const poses=analysis?.path||forecast(s,layout,car)
      extras.visible=!!config.extraTracks&&(view===1||view===2)
@@ -460,7 +467,7 @@ export function makeRenderer(canvas,cabin,textures){
      if(highway&&!rt)highway.lens.render(scene,camera,highway.exposureScene,config.stopped)
      else if(parking&&!rt&&!config.measure&&(view===0||view===2)&&!config.sensorCapture){
        const {reflection,deck}=garage.userData
-       if(reflection)reflection.draw(renderer,scene,camera,[deck,cabinView,target,path,front,tread,physicsXray.group])
+       if(reflection)reflections.floor(camera,reflection,()=>reflection.draw(renderer,scene,camera,[deck,cabinView,target,path,front,tread,physicsXray.group]))
        try{parking.lens.render(scene,camera,null,true,layout.outdoor?2:1)}
        finally{reflection?.end()}
      }
@@ -468,7 +475,7 @@ export function makeRenderer(canvas,cabin,textures){
      if(windowMask.visible)cabinView.visible=false
    }
    const capturePaint=()=>{
-     ;(highway||parking).probe.draw(paint,s,config,W)
+     reflections.hood(()=>(highway||parking).probe.draw(paint,s,config,W))
    }
    function direct(ratio,preview=false){
      mirrors.group.visible=dashboard.group.visible=true
@@ -497,7 +504,11 @@ export function makeRenderer(canvas,cabin,textures){
          rt.samples=planar?mirrorSamples:0
        }
        if(g.radius>0)convex(g,g.radius,rt,(lens,buf)=>paint(lens,buf,false,false,false,true),highway?1150:120)
-       else paint(mirrorCamera(optic,g,highway?1150:80),rt,false)
+       else {
+         const eye=mirrorCamera(optic,g,highway?1150:80)
+         if(i===1&&stillGarage)reflections.mirror(eye,rt,s,()=>paint(eye,rt,false))
+         else paint(eye,rt,false)
+       }
      }else if(i===3){
        rearFeed(p,car,rt,s.gear==='R',paint);screens.drawn(0)
      }else {paint(map(p.x,p.z,p.yaw,10.5,rt.width/rt.height),rt,true,true);screens.drawn(1)}

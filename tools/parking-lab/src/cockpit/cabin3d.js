@@ -10,11 +10,17 @@ import * as T from 'three'
 
 // Compute crease-aware smooth vertex normals on unindexed cabin geometry:
 // smooths curved bolsters, headrests, armrests & handles while preserving crisp panel seams.
-function computeCreaseNormals(positions, creaseCos = 0.42) {
+function computeCreaseNormals(positions, buckets, creaseCos = 0.42) {
   const nVerts = positions.length / 3
   const faceNormals = new Float32Array(positions.length)
-  const buckets = new Map()
-  const keyOf = (x, y, z) => `${Math.round(x * 2000)},${Math.round(y * 2000)},${Math.round(z * 2000)}`
+  // The same half-millimetre cells fit in three signed 16-bit fields for a
+  // normal cabin. Keep the original key for out-of-range custom dimensions.
+  function keyOf(x,y,z){
+    const a=Math.round(x*2000),b=Math.round(y*2000),c=Math.round(z*2000)
+    if(a>=-32768&&a<32768&&b>=-32768&&b<32768&&c>=-32768&&c<32768)
+      return (a*65536+b)*65536+c
+    return `${a},${b},${c}`
+  }
   for (let i = 0; i < nVerts; i += 3) {
     const i0 = i * 3, i1 = i0 + 3, i2 = i0 + 6
     const ax = positions[i1] - positions[i0], ay = positions[i1 + 1] - positions[i0 + 1], az = positions[i1 + 2] - positions[i0 + 2]
@@ -32,10 +38,11 @@ function computeCreaseNormals(positions, creaseCos = 0.42) {
     }
   }
   const out = new Float32Array(positions.length)
-  for (let i = 0; i < nVerts; i++) {
+  // Each vertex belongs to one bucket. Iterate its neighbours in the same
+  // order as generation, without re-hashing the position for every corner.
+  for (const list of buckets.values()) for (const i of list) {
     const o = i * 3
     const fnx = faceNormals[o], fny = faceNormals[o + 1], fnz = faceNormals[o + 2]
-    const list = buckets.get(keyOf(positions[o], positions[o + 1], positions[o + 2]))
     let sx = 0, sy = 0, sz = 0
     for (const j of list) {
       const jo = j * 3
@@ -51,6 +58,46 @@ function computeCreaseNormals(positions, creaseCos = 0.42) {
     out[o] = sx / len; out[o + 1] = sy / len; out[o + 2] = sz / len
   }
   return out
+}
+
+// A smoothing cell is only a shortlist. Welding by distance alone would
+// erase crease normals, seams and stitch transitions. All shader attributes
+// must match bit for bit, including the sign of zero, before sharing a vertex.
+function indexTrim(geometry,buckets){
+  const {position,normal,color,finish,stitchLength}=geometry.attributes
+  const words=a=>new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length)
+  const p=words(position),n=words(normal),c=words(color)
+  const count=position.count,indices=new Uint32Array(count),first=new Uint32Array(count)
+  const same3=(v,a,b)=>v[a]===v[b]&&v[a+1]===v[b+1]&&v[a+2]===v[b+2]
+  let unique=0
+  for(const list of buckets.values()){
+    const start=unique
+    for(const i of list){
+      let slot=start
+      for(;slot<unique;slot++){
+        const j=first[slot]
+        if(finish.array[i]===finish.array[j]&&stitchLength.array[i]===stitchLength.array[j]&&
+           same3(p,i*3,j*3)&&same3(n,i*3,j*3)&&same3(c,i*3,j*3))break
+      }
+      if(slot===unique)first[unique++]=i
+      indices[i]=slot
+    }
+  }
+  // 0xffff is reserved by primitive restart. Preserve the original draw
+  // order and only compact if the complete mesh (including indices) shrinks.
+  const small=unique<=65535
+  const attributes=Object.values(geometry.attributes)
+  const bytesPerCorner=attributes.reduce((sum,a)=>sum+a.itemSize*a.array.BYTES_PER_ELEMENT,0)
+  if((count-unique)*bytesPerCorner<=count*(small?2:4))return
+  for(const attr of attributes){
+    const src=attr.itemSize===3?words(attr):attr.array
+    const compact=new src.constructor(unique*attr.itemSize)
+    for(let i=0;i<unique;i++)for(let k=0;k<attr.itemSize;k++)
+      compact[i*attr.itemSize+k]=src[first[i]*attr.itemSize+k]
+    attr.array=new attr.array.constructor(compact.buffer)
+    attr.count=unique
+  }
+  geometry.setIndex(new T.BufferAttribute(small?new Uint16Array(indices):indices,1))
 }
 
 // First-person inspection cabin. Aperture dimensions are in the same
@@ -138,9 +185,11 @@ export function makeCabin(car, textures = null, highway = false, trimGeometry = 
       geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
       geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
       if(trimmed){
-        geo.setAttribute('normal',new T.Float32BufferAttribute(computeCreaseNormals(points),3))
+        const buckets=new Map()
+        geo.setAttribute('normal',new T.BufferAttribute(computeCreaseNormals(points,buckets),3))
         geo.setAttribute('finish',new T.Uint8BufferAttribute(finishes,1))
         geo.setAttribute('stitchLength',new T.Uint16BufferAttribute(lengths,1))
+        if(textures?.interior)indexTrim(geo,buckets)
       }
     }
     trimGeometry=null

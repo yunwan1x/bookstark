@@ -846,13 +846,17 @@ function openMeasure(){
 }
 function sync(){
   equipment?.sync();cockpit?.sync()
+  // Leave unchanged HUD nodes in place. Replacing them before the renderer
+  // reads the canvas and mirror bounds can force layout on each frame.
+  const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value}
+  const setMarkup=(node,html)=>{if(node.innerHTML!==html)node.innerHTML=html}
   fitFov()
   $('#sensorCheck').hidden=measure.active||cfg.expand!==3||!cfg.camera||!!quiz||!!panel||renderer.flat||trial.submitted
   const kerbButton=$('#kerbLook')
   kerbButton.hidden=cfg.expand!==2||measure.active||!!quiz||trial.submitted||!!panel
   if(cfg.expand!==2)kerbLook=false
   kerbButton.setAttribute('aria-pressed',String(kerbLook))
-  kerbButton.textContent=kerbLook?'恢复右镜':'看路沿'
+  setText(kerbButton,kerbLook?'恢复右镜':'看路沿')
   if(measure.active){$('#glance').hidden=true;freeLook.sync();measure.draw();return}
   const camera=cfg.camera
   if(!camera&&cfg.expand===3)cfg.expand=-1
@@ -861,7 +865,8 @@ function sync(){
   const st=state(),inside=cfg.view===0,normal=inside&&cfg.expand<0
   const glancing=normal&&(Math.abs(cfg.look)>.42||Math.abs(cfg.headPitch)>.24)
   $('#sideSpeed').hidden=!glancing&&cfg.expand<0
-  $('#sideSpeed').textContent=speed(st)+' km/h'
+  const kmh=speed(st)
+  setText($('#sideSpeed'),kmh+' km/h')
   head.sync(inside&&cfg.expand<0&&!panel&&!renderer.flat&&!trial.submitted)
   $('#app').classList.toggle('out',!inside)
   $('#app').classList.toggle('planView',cfg.view===1)
@@ -870,9 +875,8 @@ function sync(){
   $('#app').classList.toggle('narrowLane',!!layout.narrowLane)
   $('#interior').hidden=!normal;$('#shrink').hidden=cfg.expand<0
   $('#mirrorAdjust').hidden=cfg.expand<0||cfg.expand>2||!!quiz||!!film||trial.submitted||!!panel
-  $('#velocity').innerHTML='<span>'+st.gear+'</span><b>'+speed(st)+'</b><small>km/h</small>'
-  $('#distance').innerHTML='<span class="'+(st.gap<.4?'warn':'')+'">最近 '+cm(st.gap)+'</span>　'+(st.hold?'驻停':'行驶中')
-  $('#angle').innerText=(Math.abs(st.wheel)<.5?'':st.wheel<0?'左':'右')+Math.round(Math.abs(st.wheel))+'°'
+  setMarkup($('#velocity'),'<span>'+st.gear+'</span><b>'+kmh+'</b><small>km/h</small>')
+  setText($('#angle'),(Math.abs(st.wheel)<.5?'':st.wheel<0?'左':'右')+Math.round(Math.abs(st.wheel))+'°')
   $$('#gears button').forEach(b=>b.classList.toggle('active',b.textContent===st.gear))
   $$('[data-action]').forEach(b=>{
     const key=b.dataset.action,percent=key==='brake'?cfg.brakePercent:cfg.gasPercent
@@ -918,7 +922,7 @@ function sync(){
   $('#warningLevel').value=cfg.warningVolume?cfg.warningVolume+'%':'静音'
   $('#quickXray').checked=!!cfg.xray
   $('#viewToggle').hidden=renderer.flat
-  $('#viewToggle span').textContent=['视角','俯视','车外','盲区'][cfg.view]
+  setText($('#viewToggle span'),['视角','俯视','车外','盲区'][cfg.view])
   $('#moreToggle').hidden=!!film||!!quiz
   $('#seatAdjust').hidden=renderer.flat||!!film||!!quiz||trial.submitted
   $('#faceFront').hidden=$('#headBar').hidden||(!cfg.look&&!cfg.headPitch)
@@ -934,7 +938,7 @@ function sync(){
     else if(st.gear==='P'&&st.hold&&trial.moved)status=resultText(trial,st,car,layout.target)
     else if(st.v===0&&err.inside&&Math.abs(err.angle)<=5&&(coaching||trial.moved)&&st.gear!=='P')status=(layout.exit?'已驶入达标区':'已停入目标位')+' · 挂 P 挡查看结果'
     $('#notice').classList.toggle('score',status.includes('车身距位线')||status.includes('车身距达标区边界'))
-    $('#notice').hidden=!status;$('#notice').textContent=status;warnUntil=0
+    $('#notice').hidden=!status;setText($('#notice'),status);warnUntil=0
   }
   syncTrial(st,err)
   if(panel==='garage')syncGallery()
@@ -945,10 +949,13 @@ function sync(){
   if(inspected)settings.expand=inspected.expand
   settings.kerb=kerbLook||!!inspected?.kerb
   if(settings.kerb)settings.mirror=kerbMirror(car,cfg)
+  const movement=st.hold?'驻停':'行驶中'
   if(!film&&(settings.quiz||!coaching&&cfg.view!==3&&panel!=='precision')){
     settings.coach=false
     if(settings.quiz||settings.unassisted)settings.assist=false
-    $('#distance').textContent=st.hold?'驻停':'行驶中'
+    setText($('#distance'),movement)
+  }else{
+    setMarkup($('#distance'),'<span class="'+(st.gap<.4?'warn':'')+'">最近 '+cm(st.gap)+'</span>　'+movement)
   }
   // Inset inspection views never participate in the blind-zone, sensor,
   // or marker passes. They sample the same glass at the driver's actual eye.

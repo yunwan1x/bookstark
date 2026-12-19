@@ -1254,6 +1254,7 @@ export function exteriorBody(car,{showroomMirrorShell=false}={}){
   const r=car.tireRadius||(suv?.355:.32),rearWidth=tireWidth(car,true)
   const displayMirror=kind==='sealdmi'&&!noHousing&&showroomMirrorShell===true
   const indexed=!displayMirror&&stockDmiShell(car)&&!localCars.has(kind)
+  const plainShell=!car.custom&&!localCars.has(kind)&&['seal','et5','l6','m03'].includes(kind)
   if(indexed&&car.separateFrontWipers===true&&!showroomMirrorShell){
     if(activeStockDmi===undefined){
       const spans=[],full=cnBody({...car,noHousing:false},r,false,spans)
@@ -1266,11 +1267,11 @@ export function exteriorBody(car,{showroomMirrorShell=false}={}){
     if(activeStockDmi)return noHousing?activeStockDmi.cutaway:activeStockDmi.full
   }
   const key=[kind,w,l,wb,rear,h,suv,track,rearTrack,noHousing,!!car.separateFrontWipers,r,rearWidth].join('/')+
-    (displayMirror?'/showroom-mirror':indexed?'/indexed':'')
+    (displayMirror?'/showroom-mirror':indexed||plainShell?'/indexed':'')
   if(!cars.has(key)){
     const mod=kind&&unpack(car)
     const body=mod||(kind?cnBody(car,r,displayMirror):build({w,l,wb,rear,h,suv,track,rearTrack,noHousing},r,rearWidth))
-    if(indexed&&!mod)indexStockShell(body)
+    if(!mod&&(indexed||plainShell))indexStockShell(body,!plainShell)
     cars.set(key,{body,imported:!!mod})
   }
   return cars.get(key)

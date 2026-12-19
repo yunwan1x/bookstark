@@ -46,6 +46,31 @@ test('cabin trim handoff consumes only the current owned geometry in the same ge
 })
 
 const raw=a=>Buffer.from(a.array.buffer,a.array.byteOffset,a.array.byteLength)
+test('textured trim shares only bit-identical corners, preserving all seams and triangle order',t=>{
+  const bytes=g=>Object.values(g.attributes).reduce((sum,a)=>sum+a.array.byteLength,g.index?.array.byteLength??0)
+  for(const car of [{...seal,separateFrontWipers:true},fleet[0]]){
+    // The highway detail flag gives the untextured reference the same footwells.
+    const reference=makeCabin(car,null,true),rendered=makeCabin(car,{interior:{width:1,height:1}})
+    for(const name of ['', 'Passenger backrest']){
+      const trim=cabin=>(name?cabin.getObjectByName(name):cabin.children[0]).geometry
+      const original=trim(reference),packed=trim(rendered)
+      assert.equal(original.index,null)
+      assert.equal(packed.index.count,original.attributes.position.count)
+      assert.ok(bytes(packed)<bytes(original))
+      const expanded=packed.toNonIndexed()
+      assert.deepEqual(Object.keys(expanded.attributes),Object.keys(original.attributes))
+      for(const [key,a] of Object.entries(original.attributes)){
+        const b=expanded.getAttribute(key)
+        assert.equal(b.array.constructor,a.array.constructor)
+        assert.equal(b.itemSize,a.itemSize)
+        assert.equal(b.normalized,a.normalized)
+        assert.equal(Buffer.compare(raw(a),raw(b)),0,car.id+' '+name+' '+key)
+      }
+      t.diagnostic([car.id,name||'main',bytes(original),bytes(packed)].join(' '))
+    }
+  }
+})
+
 test('borrowed main trim retains its original attributes and only the new cabin owns fresh surfaces',()=>{
   const spec={...seal,separateFrontWipers:true}
   const textures={interior:{width:1,height:1}}
