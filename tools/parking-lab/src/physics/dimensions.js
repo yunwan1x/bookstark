@@ -81,15 +81,49 @@ function evaluate(car,modsOnly=false,localIds=[]) {
   return {errors,warnings};
 }
 
-// Include the entire specification, calibration and neighbour selection.
-const warningCache = new Map();
+// The saved profile is plain data. Fall back to the original evaluator for
+// anything JSON could round, omit, or replace (NaN, -0, sparse arrays, etc.).
+// Check descriptors so a getter or toJSON cannot supply a different key than
+// the values the physics check reads.
+function exactData(value,parents) {
+  if(value===null || typeof value==='string' || typeof value==='boolean') return true;
+  if(typeof value==='number') return Number.isFinite(value) && !Object.is(value,-0);
+  if(typeof value!=='object' || parents.has(value)) return false;
+  const array=Array.isArray(value);
+  if(Object.getPrototypeOf(value)!==(array?Array.prototype:Object.prototype)) return false;
+  const keys=Reflect.ownKeys(value),count=array?value.length:keys.length;
+  if(array && (keys.length!==count+1 || keys[count]!=='length')) return false;
+  parents.add(value);
+  try {
+    for(let i=0;i<count;i++) {
+      const key=keys[i];
+      if(typeof key!=='string' || array && key!==String(i)) return false;
+      const d=Object.getOwnPropertyDescriptor(value,key);
+      if(!d.enumerable || !Object.hasOwn(d,'value') || !exactData(d.value,parents)) return false;
+    }
+    return true;
+  } finally { parents.delete(value) }
+}
+
+// The scene table and stock physics geometry are fixed by the module. The
+// complete vehicle profile and current neighbour filter/IDs are its inputs,
+// not the dimension-form display key. Preview, submit and the subsequent
+// scene reset all use the same immutable result for one exact configuration.
+const assessmentCache = new Map();
+function assessment(car,modsOnly,localIds) {
+  const data=[car,modsOnly,localIds];
+  const key=exactData(data,new Set())?JSON.stringify(data):null;
+  if(key!==null && assessmentCache.has(key)) return assessmentCache.get(key);
+  const result=evaluate(car,modsOnly,localIds);
+  if(key===null || result.errors.length) return result;
+  Object.freeze(result.errors);
+  Object.freeze(result.warnings);
+  if(assessmentCache.size>=24) assessmentCache.delete(assessmentCache.keys().next().value);
+  assessmentCache.set(key,Object.freeze(result));
+  return result;
+}
 export function routeWarnings(car,modsOnly=false,localIds=[]) {
-  const key = JSON.stringify([car,modsOnly,localIds]);
-  if (!warningCache.has(key)) {
-    if (warningCache.size>=24) warningCache.delete(warningCache.keys().next().value);
-    warningCache.set(key,evaluate(car,modsOnly,localIds).warnings);
-  }
-  return warningCache.get(key).slice();
+  return assessment(car,modsOnly,localIds).warnings.slice();
 }
 
 export function setupDimensions(parent,car,onSave,onDefault,modsOnly=false,localIds=[]) {
@@ -132,7 +166,7 @@ export function setupDimensions(parent,car,onSave,onDefault,modsOnly=false,local
     return candidate;
   }
   function check(candidate) {
-    const {errors,warnings}=evaluate(candidate,modsOnly,localIds);
+    const {errors,warnings}=assessment(candidate,modsOnly,localIds);
     if(errors.length) status.textContent=errors.join('。\n')+'。';
     else {
       const notes=warnings.flatMap((why,i)=>why ? [scenes[i].name+' · '+why] : []);
