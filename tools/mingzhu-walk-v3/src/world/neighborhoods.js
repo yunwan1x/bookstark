@@ -226,7 +226,7 @@ export function createNeighborhoods({T,scene,ground,register,loadModel,makePerso
   }
   function placeActor(s,side,along,yaw,walk,seated,role,time){
     let [x,z]=s.world(side,along);const a=actor((role+s.index)%4),y=ground(x,z)+.203;
-    const q=!seated&&impacts.pedestrian('street:'+s.index+':'+role,x,y,z,s.yaw+yaw);
+    const q=!seated&&impacts.pedestrian('street:'+s.index+':'+role,x,y,z,s.yaw+yaw,a.group);
     if(q){x=q.x;z=q.z;}
     a.group.visible=a.shade.visible=true;a.group.position.set(x,y-(seated?.395:0),z);
     a.group.rotation.y=s.yaw+yaw;

@@ -2,8 +2,10 @@
 // The route simulation gets its original pose back before the next update.
 export function contactSystem(){
   const states=new Map(),walkers=[],restore=[];
+  let listenerNeighbor;
   let clock=0,viewer,allowed,dt=0,last=-1,kick=0,side=1;
   function frame(seconds,player,valid){
+    listenerNeighbor=null;
     dt=Math.min(.08,seconds);clock+=dt;viewer=player;allowed=valid;
     for(const [key,s] of states)if(clock-s.seen>.4)states.delete(key);
     kick*=Math.exp(-12*dt);
@@ -88,8 +90,15 @@ export function contactSystem(){
     const p=actor[field],q=offset(actor,p);
     if(q!==p){restore.push([actor,field,p,group]);actor[field]=q;}
   }
-  function pedestrian(key,x,y,z,heading=0){
-    if(!viewer||(!viewer.driving&&!states.has(key))||Math.abs(x-viewer.x)>14||Math.abs(z-viewer.z)>14)return;
+  function pedestrian(key,x,y,z,heading=0,person=key){
+    if(!viewer||Math.abs(x-viewer.x)>14||Math.abs(z-viewer.z)>14)return;
+    // Track speech independently of physical impacts, including when walking.
+    const d2=(x-viewer.x)**2+(z-viewer.z)**2;
+    if(d2<(listenerNeighbor?.d2??12.25)&&Math.abs(y-viewer.y)<1.8){
+      const look=person?.userData?.mzPortrait;
+      if(!look?.child)listenerNeighbor={key,d2,p:{x,z},female:look?.gender==='female'};
+    }
+    if(!viewer.driving&&!states.has(key))return;
     const p=offset(key,{x,y,z,heading,radius:.36});
     walkers.push({key,p});
     return p;
@@ -125,6 +134,6 @@ export function contactSystem(){
     camera.translateY(.068*kick*Math.cos(68*(clock-last)));
     camera.rotateZ(.018*side*kick*Math.sin(47*(clock-last)+.7));
   }
-  return {frame,reset,vehicle,walkers,pedestrian,hit,feedback,shake};
+  return {get listenerNeighbor(){return listenerNeighbor;},frame,reset,vehicle,walkers,pedestrian,hit,feedback,shake};
 }
 export const impacts=contactSystem();

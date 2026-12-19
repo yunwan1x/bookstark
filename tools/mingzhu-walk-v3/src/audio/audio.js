@@ -5,6 +5,47 @@ import {venueSound} from './venue-cues.js';
 // Synthesizes engine RPM purr, dual-tone car horn, turn signal clicks,
 // brake hiss, footsteps, ambient city breeze/rain, and landmark/mission chimes.
 
+// Only consume a line when the mixer accepts it. A scene change can bring
+// the next thought forward, but never bypasses the quiet interval.
+export function thoughtRotation(play,random=Math.random){
+  const ids=Array.from({length:20},(_,i)=>i);
+  const school=new Set([2,4,6,7,8,9,13,14,15,18]);
+  // The nickname is a recurring aside, independent of the shuffled story.
+  let untilNickname=1+Math.floor(random()*2);
+  let remaining=ids.slice(),last=-1,scene,due=0,earliest=0;
+  try{
+    const s=JSON.parse(localStorage.getItem('mingzhu.thoughts'));
+    if(Number.isInteger(s?.untilNickname)&&s.untilNickname>=0&&s.untilNickname<=4)untilNickname=s.untilNickname;
+    if(ids.includes(s?.last)&&Array.isArray(s.remaining)&&s.remaining.every(i=>ids.includes(i)&&i!==s.last)
+      &&new Set(s.remaining).size===s.remaining.length)({remaining,last}=s);
+  }catch{}
+  return (now,location)=>{
+    if(!scene)due=now+12000+random()*10000;
+    else if(scene!==location&&location!=='street')
+      due=Math.min(due,Math.max(earliest,now+4000+random()*5000));
+    scene=location;
+    if(now<due)return false;
+    const nickname=untilNickname===0;
+    const pool=remaining.length?remaining:ids;
+    let choices=pool.filter(i=>i!==last);
+    if(location==='school'&&choices.some(i=>school.has(i)))choices=choices.filter(i=>school.has(i));
+    const index=choices[Math.floor(random()*choices.length)];
+    if(!play(nickname?'nickname':'kid'+String(index).padStart(2,'0'))){
+      due=now+2000;
+      return false;
+    }
+    if(nickname)untilNickname=2+Math.floor(random()*3);
+    else{
+      untilNickname--;
+      last=index;remaining=pool.filter(i=>i!==index);
+    }
+    try{localStorage.setItem('mingzhu.thoughts',JSON.stringify({remaining,last,untilNickname}));}catch{}
+    earliest=now+30000;
+    due=now+50000+random()*40000;
+    return true;
+  };
+}
+
 export function createAudioEngine() {
   let enabled = false;
   try {
@@ -39,6 +80,42 @@ export function createAudioEngine() {
       data[i] = (b0 + b1 + b2 + white * 0.08) * 0.55;
     }
     return buf;
+  }
+
+  // The compressed bank and its sample offsets share the existing audio module.
+  const cues=/* voice-index */{};
+  let voices=true,bank,activeVoice,serial=0,voicePriority=0;
+  try{voices=localStorage.getItem('mingzhu.voice')!=='off';}catch{}
+  function quiet(){
+    serial++;voicePriority=0;
+    if(activeVoice){activeVoice.stop();activeVoice=null;}
+    const caption=document.getElementById('voice-caption');
+    if(caption)caption.hidden=true;
+  }
+  function speak(id,{gain=1,pan=0,priority=1}={}){
+    const cue=cues[id];
+    if(!cue||!enabled||!voices||!ctx||document.hidden||voicePriority>=priority)return false;
+    quiet();
+    voicePriority=priority;
+    const request=serial;
+    const caption=document.getElementById('voice-caption');
+    const [start,duration,line,who]=cue;
+    bank??=ctx.decodeAudioData(Uint8Array.from(atob('VOICE_MP3_BASE64'),ch=>ch.charCodeAt(0)).buffer);
+    bank.then(buffer=>{
+      if(request!==serial||document.hidden)return;
+      const source=ctx.createBufferSource(),level=ctx.createGain(),stereo=ctx.createStereoPanner();
+      source.buffer=buffer;activeVoice=source;
+      stereo.pan.value=Math.max(-1,Math.min(1,pan));
+      level.gain.value=gain;
+      source.connect(stereo).connect(level).connect(master);
+      source.onended=()=>{
+        source.disconnect();stereo.disconnect();level.disconnect();
+        if(activeVoice===source){activeVoice=null;voicePriority=0;caption.hidden=true;}
+      };
+      caption.textContent=who+'　'+line;caption.hidden=false;
+      source.start(0,start,duration);
+    }).catch(error=>{if(request===serial){bank=null;quiet();console.warn('角色语音加载失败',error);}});
+    return true;
   }
 
   function setupGraph() {
@@ -145,11 +222,20 @@ export function createAudioEngine() {
   }
 
   return {
+    speak,quiet,
+    thought:thoughtRotation(id=>ctx?.state==='running'&&speak(id)),
+    get audible(){return enabled&&voices&&ctx?.state==='running';},
+    get voices(){return voices;},
+    setVoices(on){
+      voices=on;
+      if(!on)quiet();
+      try{localStorage.setItem('mingzhu.voice',on?'on':'off');}catch{}
+    },
     get enabled() { return enabled; },
     setEnabled(next) {
       enabled = Boolean(next);
       try { localStorage.setItem('mingzhu.v2.sound', String(enabled)); } catch {}
-      if (enabled) unlock();
+      if (enabled) unlock();else quiet();
       if (master && ctx) {
         master.gain.setTargetAtTime(enabled ? 0.65 : 0, ctx.currentTime, 0.04);
       }

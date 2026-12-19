@@ -346,7 +346,7 @@ export function swanStreets(ctx,scene,features,roadDetails,mapped,ground,lake,re
     inView.sort((a,b)=>a.gap-b.gap);inView.splice(smooth?10:15);
     for(const [i,p] of inView.entries()){
       const person=pedestrian(i);person.group.visible=true;
-      const y=ground(p.x,p.z)+.155,q=impacts.pedestrian(p.key,p.x,y,p.z,p.heading)??p;
+      const y=ground(p.x,p.z)+.155,q=impacts.pedestrian(p.key,p.x,y,p.z,p.heading,person.group)??p;
       walk(person,time+i*.12,q.x,y,q.z,q.heading,p.moving);
     }
     for(let i=inView.length;i<people.length;i++)people[i].group.visible=false;

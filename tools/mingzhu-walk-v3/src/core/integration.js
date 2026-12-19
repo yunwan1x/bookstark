@@ -50,7 +50,7 @@ function __mzBusUse(){
   if(d9||f9||C9||_9?.active||v9?.active||E9?.active||(!__mzBus.aboard&&Math.abs(a9)>.7))return false;
   const was=__mzBus.aboard,used=__mzBus.use(o9,s9,vxt/1000,__mzGame.showToast,__mzBusExit);
   if(was!==__mzBus.aboard)__mzAudio.playDoorChime();
-  if(!was&&__mzBus.aboard){__mzBusFirst=true;__mzBusLook=__mzWalkYaw;u9=0;m9.clear();D9(true);N9.disabled=true;}
+  if(!was&&__mzBus.aboard){__mzAudio.speak('bus',{priority:3});__mzBusFirst=true;__mzBusLook=__mzWalkYaw;u9=0;m9.clear();D9(true);N9.disabled=true;}
   return used;
 }
 function __mzTaxiPlayer(){
@@ -427,6 +427,7 @@ function __mzUseStreet(target=__mzStreetTarget()){
       dispatch:__mzDispatch,wallet:__mzMealWallet,serving:()=>!shop||trading(servicePhase(shop.hours,day.minute)),
     },shop&&!shop.legacy?__mzShopWindow(shop):null);
   }
+  if(target.door?.shop||target.door?.tenant)__mzAudio.speak('shop',{priority:3});
   C9=true;u9=0;m9.clear();D9(true);N9.disabled=true;k9.canvas.classList.remove('estate-map');
   H('tourStatus').textContent='';H('status').textContent='沿通道自由参观，回到出口按 F 返回街道。';return true;
 }
@@ -1095,7 +1096,51 @@ function __mzArriveMotorPool(key){
   }
   V9=new H9.Ball(d9?1.15:.42);Q=-.015;__mzResetView(heading,Q);
 }
+let __mzNextStreetVoice=0,__mzNextCheck=0,__mzLastSpeaker;
+function __mzInitVoices(){
+  const toggle=H('voiceBtn');
+  function label(){
+    toggle.textContent=__mzAudio.voices?'语音 · 开':'语音 · 关';
+    toggle.setAttribute('aria-pressed',String(__mzAudio.voices));
+  }
+  label();toggle.onclick=()=>{__mzAudio.setVoices(!__mzAudio.voices);label();};
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)__mzAudio.quiet();});
+}
+function __mzStreetVoices(now,viewer,yaw){
+  if(now<__mzNextCheck||!__mzAudio.audible||f9||__mzGame.photoMode)return;
+  __mzNextCheck=now+300;
+  if(document.hidden||H('menu-dock').classList.contains('open')||document.querySelector('dialog[open]'))return;
+  const riding=__mzBike.riding,passenger=__mzBus.aboard||__mzTaxi.aboard||!!__mzHitch;
+  const track=e9.mingzhuPrimaryTrackCorner;
+  const atSchool=track&&Math.hypot(viewer.x-track[0],viewer.z-track[1])<130;
+  const scene=passenger?'passenger':atSchool?'school':riding?'bike':d9?'car':__mzBench?'bench':'street';
+  if(__mzAudio.thought(now,scene)||passenger)return;
+  if(!impacts.listenerNeighbor)__mzLastSpeaker=null;
+  if(now<__mzNextStreetVoice)return;
+  function nearby(id,p){
+    const dx=p.x-viewer.x,dz=p.z-viewer.z,r=Math.hypot(dx,dz);
+    const pan=(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.max(1,r);
+    if(__mzAudio.speak(id,{gain:(1-r*.11)*(d9?.68:1),pan}))__mzNextStreetVoice=now+24000;
+  }
+  for(const row of __mzCyclists.couriers){
+    const p=row.actor.position;
+    if(!row.delivery||!p||p.speed<1||Math.abs(p.y-viewer.y)>2)continue;
+    const dx=viewer.x-p.x,dz=viewer.z-p.z;
+    if(dx*dx+dz*dz<25&&dx*Math.sin(p.heading)+dz*Math.cos(p.heading)>1){
+      nearby('courier',p);return;
+    }
+  }
+  const person=impacts.listenerNeighbor;
+  if(!person||person.key===__mzLastSpeaker)return;
+  const {p,female}=person;
+  if(d9||riding){
+    if(Math.abs(u9)>2)nearby(riding?'slow':female?'car':'look',p);
+  }else nearby(female?'walk':'reply',p);
+  if(__mzNextStreetVoice>now)__mzLastSpeaker=person.key;
+}
+
 function __mzInitV3() {
+  __mzInitVoices();
   __mzShadow = groundShadow(__mzTHREE, __mzGlow, 1.46, 1.22, .62);
   __mzCarShadow = groundShadow(__mzTHREE, __mzGlow, 3.62, 6.65, .74);
   U.add(__mzShadow, __mzCarShadow);

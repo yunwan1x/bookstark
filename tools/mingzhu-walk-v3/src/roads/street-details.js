@@ -67,7 +67,7 @@ export function streetDetails({T,world,materials:m,ground,person,city,...options
   unit.scarf.visible=climate.index===3;
   group.visible=true;phone.visible=!!state.phone;umbrella.visible=!!state.umbrella;
   snack.visible=!!state.parcel&&p.kind==='kiosk';parcel.visible=!!state.parcel&&!snack.visible;
-  const q=impacts.pedestrian(p,x,y,z,angle);
+  const q=impacts.pedestrian(p,x,y,z,angle,a.group);
   const running=state.key==='run'||state.key==='jog';
   walk(a,t,q?.x??x,y,q?.z??z,angle,state.turn?(running?1:.71*(state.speed??1)):0);
   const r=a.rig;

@@ -5005,6 +5005,10 @@ function Ie(){let t=je(),n=Ae(),a=Me();if(!services)services=stationDetails(__mz
       if(!ye&&liftLevel!==undefined)me=liftLevel;
       let u=Number(s.has(`KeyA`)||s.has(`ArrowLeft`)),d=Number(s.has(`KeyD`)||s.has(`ArrowRight`)),f=Number(s.has(`KeyW`)||s.has(`ArrowUp`))-Number(s.has(`KeyS`)||s.has(`ArrowDown`));ge+=c*(u-d)*1.9;let p=c*f*(s.has(`ShiftLeft`)?6:3.7),m=Le(),h=m?.key===`metroB`&&!ye?-gge(Ib(m,pe),me,Lb(he),kb):0,g=h||(Pe()&&!ye?fge(pe,me,he,kb,Ob):0),_=pe+Math.sin(ge)*p+g*c,v=he+Math.cos(ge)*p;if(ye){if(passengerSeat&&f)standMetro();let{direction:e,next:t,arrive:n}=ye;if(fe>=n&&ue!==t&&(ue=t,viaLift=false,groundExit=de=se()[t].surface,entryDefaultExit=false,We()),fe>=n+zge&&fe>=ye.leave){let t=ue+e;if(ce(t)){let r=n+zge;ye={direction:e,next:t,leave:r,arrive:r+le(ue,t)}}else $e()}let r=Math.abs((_+52.8)%17.6-8.8)>8.29;ye&&!passengerSeat&&Math.abs(_)<51.6&&Math.abs(v-e*jb)<(r?.68:.98)&&(pe=_,he=v),!passengerSeat&&Ze()&&Math.abs(v-e*jb)>.98&&Math.abs(v)<Math.abs(he)&&Math.abs(pe-zb(pe))<.55&&$e()}else{let e=et(_,v);e!==void 0&&(pe=_,he=v,me=e),f&&Math.abs(v)>4.1&&Math.abs(v)>Math.abs(he)&&Je()&&Qe(v<0?-1:1)}let y=!!(ye&&fe>=ye.leave&&fe<ye.arrive),b=ae===3&&je()&&!y;r.visible=!y&&!b;i.visible=y;
       if(Te){Te.root.visible=je()&&!y;if(Te.root.visible)Te.update(fe,b);}
+      if(y&&!ye.announced){
+        ye.announced=true;
+        __mzAudio.speak(se()[ye.next]?.name==='明珠广场'?'metro':'doors',{priority:3});
+      }
       if(y)moveTunnel(fe-ye.leave,ye.direction);
       let x=!1;for(let[e,t]of metroFleet().entries()){let n=e===0?-1:1,i=ye?.direction===n,a=kge(fe,n),{offset:o,open:s}=a;i&&(o=0,s=fe>=ye.arrive?Math.min(hb((fe-ye.arrive)/.65),ce(ye.next+n)?hb((ye.arrive+zge-fe)/.65):1):fe<ye.leave?hb((ye.leave-fe)/.65):0),t.root.position.set(b?_b.x+n*jb:o,r.position.y+(b?_b.y:Ob),b?_b.z-o:n*jb),t.root.rotation.y=b?Math.PI/2:0;const boarding=ce(ue+n),unloading=unloadingTrain?.direction===n&&unloadingTrain.line===ae&&
           unloadingTrain.stop===ue&&fe<unloadingTrain.until;

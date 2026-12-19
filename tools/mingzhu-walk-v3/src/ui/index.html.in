@@ -11,6 +11,7 @@
   <link rel="preload" href="./assets/district.json" as="fetch" crossorigin>
 </head>
 <body>
+  <output id="voice-caption" hidden aria-live="polite"></output>
   <div id="loading-screen" role="status" aria-live="polite">
     <div class="load-box">
       <svg class="skyline" viewBox="0 0 340 68" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -65,6 +66,7 @@
           <button id="light" type="button">天气 · 晴日</button>
           <button id="eco-quality" type="button" aria-pressed="false" title="降低 3D 分辨率和动态阴影，保留界面清晰度">省资源 · 关</button><button id="districtTime" type="button">10:30 · 午间</button><button id="districtSeason" type="button">春季 · 自动</button><button id="districtStyle" type="button">街区风格</button><button id="districtLife" type="button">街区活动</button><button id="arenaDay" type="button">奥体 · 比赛日</button><button id="quality" type="button" aria-pressed="true">画质 · 流畅</button>
           <button id="soundBtn" type="button" aria-pressed="true">音效 · 开</button>
+          <button id="voiceBtn" type="button" aria-pressed="true">语音 · 开</button>
           <button id="siteMap" type="button">位置核对</button><span id="render-status"></span>
         </div>
       </div>

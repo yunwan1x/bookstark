@@ -1174,3 +1174,10 @@ body.market-simulation-open > :not(#world,#market-simulation) { visibility:hidde
   touch-action:none;
 }
 @media (any-pointer:coarse) { .market-touch { display:grid; } }
+
+#voice-caption:not([hidden]) {
+ position:fixed;bottom:calc(19% + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);
+ z-index:45;pointer-events:none;width:max-content;max-width:78vw;text-align:center;
+ padding:.48em 1em;border-radius:12px;background:rgba(12,22,34,.82);color:#fff;
+ font-size:clamp(14px,1.45vw,19px);font-weight:600;line-height:1.55;text-shadow:0 1px 2px #000;
+}

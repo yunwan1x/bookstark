@@ -235,7 +235,7 @@ export function crossingViews(ctx,world,ground,sites,{clear,glow,cue}) {
         if (!person.group.visible) continue;
         const pose=crossingPose(site,arm,t,index,arm.walkReach);
         let {x:X,z:Z,heading,moving}=pose;
-        const Y=ground(X,Z)+.177,q=impacts.pedestrian('cross:'+site.id+':'+arm.index+':'+index,X,Y,Z,heading);
+        const Y=ground(X,Z)+.177,q=impacts.pedestrian('cross:'+site.id+':'+arm.index+':'+index,X,Y,Z,heading,person.group);
         if(q){X=q.x;Z=q.z;}
         walk(person,t,X,Y,Z,heading,moving?.80:0);
         const usePram=index===0&&view.pram.visible,useBike=index===3&&view.bike.visible;

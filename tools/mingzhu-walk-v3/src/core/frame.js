@@ -309,6 +309,7 @@ function q9(e){
   impacts.walkers.length=0;if(carDriving&&!f9){impacts.shake(_7);_7.position.y+=__mzChassis.bob*(__mzCabinOn?.72:.42);}w7.position.copy(_7.position),P9.userData.face(_7,c9,n,moveMag>.2?moveMag:0),fxt(n,_7),pxt(n,_7);
   __mzAimWalker(b,__mzCamPitch,C);__mzUpdateOutside(t,n,E,b,i===`上车 / 下车 F`?'':i.replace(/ F$/,''));
   __mzGame?.update({smooth:x7,dt:t,time:n,px:o9,py:E,pz:s9,heading:c9,camYaw:C,driving:d9,speed:__mzActualSpeed,steer:__mzSteer,braking,throttle:o,shift:shiftOn,overview:f9,inside:!1});
+  __mzStreetVoices(e,trafficObserver,C);
   const hired=__mzTaxi.aboard?__mzTaxi.trip:__mzHitch?.openSeat?null:__mzHitch;
   __mzAudio.update({dt:t,time:n,driving:d9||!!hired,speed:hired?.speed??u9,transit:busDriving?{kind:'bus',speed:Math.abs(u9)}:__mzBus.sound,
     throttle:hired?(hired.braking?0:.28):o,braking:hired?.braking??braking,steer:__mzSteer,weather:__mzGame?.weather??`sunny`,sportMode:shiftOn||preset?.id===`sport`,sprint:shiftOn,paused:!1,ambient:__mzRoofSound||__mzAmbientSite.sound});

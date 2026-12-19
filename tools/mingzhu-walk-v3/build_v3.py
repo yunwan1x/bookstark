@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent
 BASE = ROOT / "base"
 SOURCE = ROOT / "src"
 RELEASE = ROOT / "release"
-VERSION = "3.138.181"
+VERSION = "3.138.185"
 
 
 def engine_assets():
@@ -58,7 +58,11 @@ def build_gameplay():
 
 
 def build_audio():
-    (RELEASE / "audio.js").write_text(read_source("audio.js"))
+    folder = SOURCE / "audio"
+    cues = json.loads((folder / "voices.json").read_text())
+    bank = base64.b64encode((folder / "voices.mp3").read_bytes()).decode("ascii")
+    audio = read_source("audio.js").replace("/* voice-index */{}", json.dumps(cues, ensure_ascii=False))
+    (RELEASE / "audio.js").write_text(audio.replace("VOICE_MP3_BASE64", bank))
 
 
 def build_interface():
@@ -126,7 +130,7 @@ def write_manifest(version):
     manifest.update(
         version=version,
         description="走访合肥明珠广场、天鹅湖、淮河路、逍遥津、大蜀山、翡翠湖、骆岗公园和罍街。可开车听广播、骑车、乘公交地铁、逛场馆，从合肥西站东广场步行进站，也能在骆岗登机观景和驾驶客机。",
-        notes="路边停车带和地下车库的乘用车采用与行驶车辆相同的近景模型。清理车道内误种的树木，保留道路两侧与分隔带绿化。全地图树木可穿行，附近行人和车辆主动让路，减轻地铁行驶时车窗闪烁。电动车和自行车按住 S 或下拉摇杆可减速并倒车。步行和驾驶汽车时可穿过绿化带、树木、路边设施和道路隔离栏，保留建筑、水域和交通碰撞。",
+        notes="全部角色改用 Qwen3-TTS 离线配音，包含明珠小学男孩的二十一句心里话与十句街头、商店和公交地铁语音，随场景随机播放，穿插小猪沾的招牌台词。路边停车带和地下车库的乘用车采用与行驶车辆相同的近景模型。清理车道内误种的树木，保留道路两侧与分隔带绿化。全地图树木可穿行，附近行人和车辆主动让路，减轻地铁行驶时车窗闪烁。电动车和自行车按住 S 或下拉摇杆可减速并倒车。步行和驾驶汽车时可穿过绿化带、树木、路边设施和道路隔离栏，保留建筑、水域和交通碰撞。",
     )
     (RELEASE / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 

@@ -64,7 +64,7 @@ export function streetLife(T,scene,m,ground,person,glow){
   const yieldToPlayer=Math.abs(viewer.y-ground(nearX,nearZ))<2.4&&Math.hypot(viewer.x-nearX,viewer.z-nearZ)<(viewer.drive?3.45:1.02);
   if(!yieldToPlayer)v.clock+=dt;
   const f=familyAt(p,v.clock),walk=!yieldToPlayer&&f.moving,along=f.along;
-  const q=impacts.pedestrian(p,nearX,ground(nearX,nearZ),nearZ,f.yaw);
+  const q=impacts.pedestrian(p,nearX,ground(nearX,nearZ),nearZ,f.yaw,v.adult?.group);
   if(q)p={...p,x:p.x+q.x-nearX,z:p.z+q.z-nearZ};
   function place(node,side,step,heading=f.yaw,y=0){
    const x=p.x+p.cos*side+p.sin*(along+step),z=p.z-p.sin*side+p.cos*(along+step);
