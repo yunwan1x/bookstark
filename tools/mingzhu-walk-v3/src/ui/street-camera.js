@@ -39,11 +39,12 @@ function __mzChaseView(yaw,floor,speed,busDriving,dt){
   const taxi=__mzTaxi.aboard,bus=busDriving||__mzBus.aboard||__mzHitch?.bus;
   const vehicle=bus||taxi||d9||__mzHitch&&!__mzHitch.openSeat;
   const pitch=__mzCamPitch,zoom=__mzLook.zoom;
+  const walking=!vehicle&&!__mzHitch&&!__mzBike.riding;
   const longRig=__mzHitch?.actor?.profile?.trailer;
-  const normal=longRig?24.5:busDriving?11.85+speed*.064:bus?12:taxi?6.15:__mzHitch?(__mzHitch.openSeat?3.75:7):d9?6.7+Math.min(speed,24)*.080:4.38;
+  const normal=longRig?24.5:busDriving?11.85+speed*.064:bus?12:taxi?6.15:__mzHitch?(__mzHitch.openSeat?3.75:7):d9?6.7+Math.min(speed,24)*.080:walking?3.36:4.38;
   const distance=normal*Math.max(vehicle?.76:.35,zoom*Math.cos(pitch*.78));
-  const height=longRig?7.1:busDriving?4.72:bus?5:taxi?2.79:__mzHitch?(__mzHitch.openSeat?2.15:3.15):d9?2.86:2.45;
-  const focus=floor+(bus?1.86:vehicle?1.27:1.32),side=longRig?-3.2:busDriving?-1.25:vehicle?0:-.42;
+  const height=longRig?7.1:busDriving?4.72:bus?5:taxi?2.79:__mzHitch?(__mzHitch.openSeat?2.15:3.15):d9?2.86:walking?1.89:2.45;
+  const focus=floor+(bus?1.86:vehicle?1.27:walking?.97:1.32),side=longRig?-3.2:busDriving?-1.25:vehicle?0:-.42;
   const sn=Math.sin(yaw),cs=Math.cos(yaw),sx=cs*side,sz=-sn*side;
   const dx=-sn*distance+sx,dz=-cs*distance+sz;
   // Pitch the boom too. Clamp before testing the swept segment so the

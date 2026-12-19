@@ -214,7 +214,7 @@ export function createCharacterFactory(T){
     if(!models.has(modelKey))models.set(modelKey,cartoonRig(look));
     const model=models.get(modelKey),group=new T.Group();
     group.name='人物 · '+look.name;
-    group.userData.mzPortrait=Object.freeze({id:faceIdentity,design,gender,child,age,hair,cut,palette,pattern:residentPatterns[pattern],skin,physique,heightFactor});
+    group.userData.mzPortrait=Object.freeze({id:faceIdentity,design,gender,child,age,years:look.years,hair,cut,palette,pattern:residentPatterns[pattern],skin,physique,heightFactor});
     group.userData.mzModel=design;
     const material=materialFor(look,model),base=modelKey*2;
     const shape=close=>{

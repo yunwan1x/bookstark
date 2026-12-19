@@ -107,13 +107,20 @@ export function indoorView(T,makePerson){
   else if(!seated&&!look.free&&Math.abs(delta)>Math.PI/2)bodyYaw+=delta*(1-Math.exp(-9*dt));
   lastRoom=scene.id;prevX=x;prevZ=z;lastTime=time;
   const body=!first||pitch<-.50;
-  if(first&&!look.free&&!body)return render(scene,camera);
+  // Lower only the rendered view. Keep the original eye for interactions and restore it after drawing.
+  const playerEye=floor+(seated?1.01:1.10);
+  if(first&&!look.free&&!body){
+    camera.position.y=playerEye;
+    try{return render(scene,camera);}
+    finally{camera.position.copy(eye);camera.updateMatrixWorld();}
+  }
   if(body&&(!person||style!==opts.style)){
    person?.group.userData.releaseBones?.();style=opts.style;person=makePerson(style,false,'player');
+   person.group.scale.setScalar(.70);
    person.group.name='室内玩家';
   }
   if(body){
-   if(seated)seatActor(person,time,x,z,bodyYaw,floor+.47-.878*(person.stride??1));
+   if(seated)seatActor(person,time,x,z,bodyYaw,floor+.47-.878*(person.stride??1)*person.group.scale.y);
    else{
     const tight=camera.userData.tightStride||camera.userData.legroom?.(x,z)===false;
     walk(person,time,x,floor,z,bodyYaw,moving?1:0,tight?.25:1);
@@ -122,7 +129,8 @@ export function indoorView(T,makePerson){
    aimPlayer(person.rig,yaw-bodyYaw,pitch,first);
   }
   if(first){
-   camera.lookAt(x+dx,eye.y+Math.tan(pitch),z+dz);
+   camera.position.y=playerEye;
+   camera.lookAt(x+dx,playerEye+Math.tan(pitch),z+dz);
   }else{
   const reach=(seated?1.84:2.54)*look.zoom*Math.cos(pitch*.76);
   const lift=Math.max(.40-height,.48-Math.sin(pitch)*1.23*look.zoom);
@@ -141,7 +149,7 @@ export function indoorView(T,makePerson){
    if(raised<1)camera.position.lerp(eye,Math.min(1,1-raised+.085));
   }
   const lead=.32+dist*1.34+close*.92;
-  camera.lookAt(x+dx*lead,eye.y-.39+Math.tan(pitch*.83)*lead,z+dz*lead);
+  camera.lookAt(x+dx*lead,playerEye-.19+Math.tan(pitch*.83)*lead,z+dz*lead);
   }
   if(body)scene.add(person.group);
   try{return render(scene,camera);}

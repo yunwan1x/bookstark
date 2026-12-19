@@ -295,7 +295,7 @@ function q9(e){
   }else if(__mzHitch&&__mzFirstPerson){__mzPassengerCamera(E);}else if(!d9&&b){
     if(moveMag>.25)__mzBobPhase+=t*moveMag*2.6;
     let bob=moveMag>.25?Math.sin(__mzBobPhase)*.032:0;
-    let hy=E+(__mzBike.riding?1.89:1.68+bob);
+    let hy=E+(__mzBike.riding?1.32:1.13+bob);
     _7.position.set(o9,hy,s9);
     _7.lookAt(o9+Math.sin(C)*16,hy+Math.tan(__mzCamPitch)*16,s9+Math.cos(C)*16);
   }else{

@@ -219,6 +219,37 @@ function dress(g,look,model,tone){
       vertex(x,y,front(x,y)+.005,look.pants,.967,bones.torso,2,3,u,v);
     });
   }
+  if(look.schoolbag){
+    // Two shoulder straps and a small two-pocket satchel follow the torso.
+    const b=bones.torso,navy='#203c67',blue='#3275ac',gold='#ffb536';
+    for(const d of [-1,1]){
+      grid(21,8,(v,u)=>{
+        const angle=u*TAU,y=mix(.97,1.342,v),x=d*(.113-.025*v)+.016*sin(angle);
+        vertex(x,y,front(x,y)+.007+.008*cos(angle),navy,.95+.05*cos(angle),b,2);
+      },true);
+      strand([[d*.114,1.029,.066],[d*.158,.87,.023],[d*.154,.935,-.099],
+        [d*.109,1.019,-.15]],.014,.012,navy,b,2);
+      strand([[d*.09,1.302,.094],[d*.084,1.427,.006],[d*.103,1.358,-.112],
+        [d*.088,1.18,-.15]],.018,.017,navy,b,2);
+      oval(d*.095,1.237,front(.095,1.237)+.016,.018,.012,.009,gold,b);
+    }
+    strand([[-.063,1.299,-.151],[-.055,1.382,-.154],[.055,1.382,-.154],
+      [.063,1.299,-.151]],.012,.012,navy,b,2);
+    oval(0,1.117,-.141,.157,.231,.098,navy,b,2,22);
+    oval(0,1.123,-.158,.15,.211,.097,blue,b,2,22);
+    oval(0,1.023,-.217,.126,.099,.048,gold,b,2,20);
+    oval(0,1.012,-.218,.126,.096,.05,'#ed8f22',b,2,20);
+    // Pig patch on the upper flap, facing the follow camera.
+    for(const d of [-1,1])oval(d*.047,1.247,-.225,.024,.026,.012,'#f47570',b);
+    oval(0,1.194,-.247,.074,.063,.016,'#ffb89e',b,0,19);
+    oval(0,1.178,-.262,.034,.021,.008,'#ef796c',b);
+    for(const d of [-1,1]){
+      oval(d*.033,1.209,-.262,.007,.009,.004,'#372839',b);
+      oval(d*.012,1.178,-.27,.004,.006,.003,'#973e48',b);
+    }
+    oval(-.056,1.221,front(-.056,1.221)+.007,.024,.027,.005,'#fff4d6',b);
+    oval(-.056,1.221,front(-.056,1.221)+.012,.014,.016,.004,'#dc5143',b);
+  }
   if(look.badge)oval(-.077,1.231,front(-.077,1.231)+.007,.028,.013,.004,look.lining,bones.torso,0,12);
   if(look.skirt){
     const hem=look.long?.335:.515,wide=look.waist*1.69;

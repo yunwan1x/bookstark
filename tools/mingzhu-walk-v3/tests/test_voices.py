@@ -12,6 +12,10 @@ class VoiceTimelineTests(unittest.TestCase):
         self.assertEqual(len({line for _, _, line, _, _ in cues.values()}), len(cues))
         self.assertTrue({"slow", "look", "walk", "reply", "car", "bus", "courier", "metro", "doors", "shop"} <= cues.keys())
         self.assertEqual(cues["nickname"][2], "妈妈叫我小猪沾，大家都很喜欢我。")
+        family = [line for _, _, line, who, _ in cues.values()
+                  if who == "我" and ("妹妹" in line or "方怡" in line)]
+        self.assertEqual(len(family), 10)
+        self.assertTrue(any("汪方怡" in line for line in family))
         end = 0
         for key, (start, duration, line, speaker, mood) in cues.items():
             with self.subTest(key=key):

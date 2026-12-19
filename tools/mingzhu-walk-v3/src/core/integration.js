@@ -2370,7 +2370,7 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
     if(__mzFirstPerson&&!f9)__mzTaxi.view(_7,__mzWrap(__mzWalkYaw-__mzTaxiLook),__mzCamPitch,true);
   }
   if(__mzBench&&!__mzBenchFirst){
-    P9.position.y=K(o9,s9)-.39;
+    P9.position.y=K(o9,s9)+.488-P9.userData.mzRig.thighL.position.y*P9.scale.y;
     const rig=P9.userData.mzRig;
     if(rig)for(const side of ['L','R']){
       rig['thigh'+side].rotation.x=-1.54;rig['shin'+side].rotation.x=1.54;

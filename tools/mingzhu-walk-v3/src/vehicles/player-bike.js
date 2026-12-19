@@ -29,9 +29,13 @@ export function playerBike({T, scene, ground, body, materials, glow, docks, stre
       mesh.castShadow=mesh.receiveShadow=true;
       parts[key]=mesh;bike.add(mesh);
     }
-    const rider=body(electric?0:1,false,'player'),hip=electric?.94:1,seatZ=electric?-.235:-.19;
+    // Keep pedals, grips and rider in the same local frame on the junior bike.
+    bike.scale.setScalar(.76);
+    const rider=body(electric?0:1,false,'player'),hip=electric?.918:.979,seatZ=electric?-.196:-.156;
     rider.group.position.set(0,hip-rider.rig.thighL.position.y,seatZ);bike.add(rider.group);
-    cyclingHelmet(T,rider.rig.head,materials.ball,electric?0xe7af33:0x859a9b,!electric);
+    const helmet=new T.Group();
+    helmet.scale.set(1.29,1.34,1.17);rider.rig.head.add(helmet);
+    cyclingHelmet(T,helmet,materials.ball,electric?0xe7af33:0x859a9b,!electric);
     const outfit=courier?dressCourier(T,bike,rider.rig,materials,4):null;
     if(outfit)outfit.parcel.visible=false;
     const shadow=groundShadow(T,glow,1.07,2.02,.47);
@@ -45,7 +49,7 @@ export function playerBike({T, scene, ground, body, materials, glow, docks, stre
   let mounted=null,phase=0,roll=0;
   const name=record=>record.dock?.courier?'配送电动车':record.model?.electric||record.source?.electric?'共享电动车':'共享单车';
   function rentalModel(model,courier=false){
-    const rental=new T.Group();
+    const rental=new T.Group();rental.scale.copy(model.bike.scale);
     const rentalShadow=groundShadow(T,glow,.91,2.03,.40);rentalShadow.position.y=.011;rental.add(rentalShadow);
     rental.userData.shadow=rentalShadow;
     for(const {geometry,center} of Object.values(model.template)){
@@ -188,7 +192,7 @@ export function playerBike({T, scene, ground, body, materials, glow, docks, stre
       if(!mounted)return;
       const {bike,parts,rider,electric}=mounted.model;
       bike.visible=!hidden||pitch<-.22;
-      const distance=speed*dt,dx=Math.sin(heading)*.51,dz=Math.cos(heading)*.51;
+      const distance=speed*dt/bike.scale.y,dx=Math.sin(heading)*.51,dz=Math.cos(heading)*.51;
       phase=(phase+distance*2)%(Math.PI*2);
       roll+=(steer*speed*.027-roll)*(1-Math.exp(-9*dt));
       const slope=Math.atan2(ground(x-dx,z-dz)-ground(x+dx,z+dz),1.02);

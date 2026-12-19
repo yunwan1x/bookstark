@@ -110,12 +110,14 @@ const residents=[
   ['infant','male','romper','fuzz','mint','dot',11],
 ];
 
+// One second-grader across all four wardrobe slots. Only clothing changes.
 const playerLooks=[
-  ['young','male','jacket','sweep','slate','solid',4,{name:'短夹克与直筒牛仔裤'}],
-  ['young','male','jacket','sweep','clay','solid',4,{name:'砖红夹克'}],
-  ['young','male','shirt','sweep','sky','solid',4,{name:'蓝衬衫与卡其裤'}],
-  ['young','male','cardigan','sweep','fern','solid',4,{name:'青绿色针织开衫'}],
-];
+  ['cargo','reference','solid','蓝白校服与短裤'],
+  ['track','clay','solid','砖红运动服'],
+  ['overalls','cobalt','stripe','条纹背带裤'],
+  ['polo','fern','solid','青草绿翻领衫'],
+].map(([cut,palette,pattern,name])=>['child','male',cut,'crop',palette,pattern,8,
+  {name:'小猪沾 · '+name,years:7,baseFace:6,waist:.121,shoulder:.146,schoolbag:true}]);
 const staffLooks=[
   ['young','female','cardigan','bob','uniform','solid',0,{name:'门店工作装',badge:true}],
   ['adult','male','shirt','sidepart','uniform','solid',5,{name:'门店工作装',badge:true}],

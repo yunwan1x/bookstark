@@ -313,7 +313,7 @@ export function createGameplay(env) {
     outfitIndex = (outfitIndex + 1) % 4;
     persist();
     callbacks.onOutfitChange?.(outfitIndex);
-    const names = ['藏蓝飞行夹克', '沙色帽衫', '橄榄通勤外套', '酒红运动夹克'];
+    const names = ['蓝白校服与短裤', '砖红运动服', '条纹背带裤', '青草绿翻领衫'];
     showToast('已更换穿搭', names[outfitIndex]);
   });
   document.getElementById('soundBtn')?.addEventListener('click', () => {
