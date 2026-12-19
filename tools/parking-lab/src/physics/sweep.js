@@ -1,6 +1,16 @@
 import {corners} from './physics.js'
 import {convexGap} from './vehicle-outline.js'
 
+// A root candidate sees the exact current bound; leave all comparisons
+// and rounding in the same order as firstContact's original edge test.
+function closerRoot(q,h,limit,first,pz,u,v,halfLength) {
+  if (!(q>=0)) return first
+  const t = h ? Math.atan(h*q)/h : q
+  if (t>limit+1e-12 || t>=first) return first
+  const along = pz + q*(v+h*q*u)/(1+(h*q)**2)
+  return Math.abs(along)<=halfLength+1e-11 ? Math.min(t,limit) : first
+}
+
 // A rigid rectangle moves with constant angular velocity k. At t = 0 its
 // reference point (x,z) has velocity (vx,vz). For driving, t measures rear
 // axle travel in metres. For turning a stationary tyre, it is turn fraction.
@@ -15,17 +25,13 @@ export function firstContact(a,b,{x,z,vx,vz,k},limit) {
     function test(px,pz,u,v,halfWidth,halfLength,single=false) {
       // q = tan(k*t/2)/(k/2) tends to t for straight travel. Solving the
       // quadratic in q avoids subtracting distant turn centres near zero lock.
-      function root(q) {
-        if (!(q>=0)) return
-        const t = h ? Math.atan(h*q)/h : q
-        if (t>limit+1e-12 || t>=first) return
-        const along = pz + q*(v+h*q*u)/(1+(h*q)**2)
-        if (Math.abs(along)<=halfLength+1e-11) first = Math.min(t,limit)
-      }
-      for (const edge of single?[0]:[-halfWidth,halfWidth]) {
+      // The two signed edges are tested in the original order.
+      const edges = single ? 1 : 2
+      for (let i=0; i<edges; i++) {
+        const edge = single ? 0 : i===0 ? -halfWidth : halfWidth
         const d = px-edge, A = h*(d*h-v)
         if (!A) {
-          if (u) root(-d/u)
+          if (u) first = closerRoot(-d/u,h,limit,first,pz,u,v,halfLength)
           continue
         }
         const disc = u*u - 4*A*d
@@ -35,8 +41,8 @@ export function firstContact(a,b,{x,z,vx,vz,k},limit) {
         // undoing the half-angle denominator. Keep this below clearance EPS.
         if (disc < -4*Math.abs(A)*1e-12) continue
         const q = -.5*(u+(u<0?-1:1)*Math.sqrt(Math.max(0,disc)))
-        root(q/A)
-        if (q && disc>0) root(d/q)
+        first = closerRoot(q/A,h,limit,first,pz,u,v,halfLength)
+        if (q && disc>0) first = closerRoot(d/q,h,limit,first,pz,u,v,halfLength)
       }
     }
     if(dest.outline){
