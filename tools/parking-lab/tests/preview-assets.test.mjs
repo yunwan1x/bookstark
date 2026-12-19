@@ -10,6 +10,20 @@ function workspace(t){
   t.after(()=>rmSync(temp,{recursive:true,force:true}))
   return join(temp,'.parking-preview-v3')
 }
+test('分包贴图和样式在隔离来源下使用匿名跨域请求，已有设置与内联图不变',t=>{
+  const dir=workspace(t),preview=openPreview([],dir)
+  const image=preview.asset('webp',Buffer.from('image'))
+  const css=preview.asset('css',Buffer.from('style'))
+  preview.publish(`<link rel="stylesheet" href="${css.url}" integrity="${css.integrity}">
+    <img id="rim" src="${image.url}"><img hidden data-practice="resin" src="${image.url}">
+    <img crossorigin="anonymous" src="${image.url}"><img src="data:image/png;base64,AA==">`)
+  const html=readFileSync(join(dir,'current.html'),'utf8')
+  assert.equal(html.match(/crossorigin="anonymous"/g).length,4)
+  assert.ok(html.includes(`<link crossorigin="anonymous" rel="stylesheet" href="${css.url}" integrity="${css.integrity}">`))
+  assert.ok(html.includes('<img crossorigin="anonymous" id="rim"'))
+  assert.ok(html.includes('<img crossorigin="anonymous" hidden data-practice='))
+  assert.ok(html.includes('<img src="data:image/png;base64,AA==">'))
+})
 test('两个入口引用同一份资源，内容变更不会改旧资源',t=>{
   const dir=workspace(t),a=openPreview(['previous'],dir),b=openPreview([],dir)
   const data=Buffer.from('A'),first=a.asset('bin',data)

@@ -48,7 +48,15 @@ export function openPreview(args,dir=process.env.PARKING_PREVIEW_DIR||'.parking-
     const existing=stat(path)
     if(existing&&(!existing.isFile()||!readFileSync(path,'utf8').endsWith(marker)))
       throw Error('拒绝覆盖非预览文件：'+path)
-    const content=html+marker
+    // BookStark's sandbox can have an opaque origin even on the same host.
+    // Request bundled textures with CORS before decoding so canvas readback
+    // and WebGL uploads remain available. The stylesheet also uses SRI.
+    const content=html.replace(/<(img|link)\b[^>]*>/gi,tag=>{
+      if(/\scrossorigin\b/i.test(tag))return tag
+      const image=/^<img\b/i.test(tag)&&/\ssrc="assets\//.test(tag)
+      const style=/\srel="stylesheet"/.test(tag)&&/\shref="assets\//.test(tag)
+      return image||style?tag.replace(/^<\w+/,name=>name+' crossorigin="anonymous"'):tag
+    })+marker
     const manifest=join(root,slot+'.manifest.json')
     // The companion inventory is separate from runtime; consumers verify the
     // entry SHA before using it, including if another build interrupted us.
