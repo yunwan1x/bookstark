@@ -1,5 +1,6 @@
 import * as T from '../vendor/three/0.185.1/three.module.min.js';
 import {islandRadius} from './world-plaza.js';
+import {createResidents} from './world-family.js';
 import {buildVillage} from './world-models.js';
 
 const clamp = T.MathUtils.clamp;
@@ -8,27 +9,36 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Find a route on the square rather than walking through the bookcases. If the
 // visitor taps beyond the square, go as close as the walkable area permits.
-function walkTo(start, point, landmarks, garden) {
+export function walkTo(start, point, landmarks, garden, avoid) {
     const from = new T.Vector3(Math.round(start.x*2)/2, .07, Math.round(start.z*2)/2);
     const queue = [from], parent = new Map(), seen = new Set([from.x*100+from.z]);
     const local = new T.Vector3();
+    // Snapshot transforms once per search, including the current phone layout.
+    function inverse(group){
+        group.updateWorldMatrix(true,false);
+        return group.matrixWorld.clone().invert();
+    }
+    const gardenInverse=inverse(garden.group);
+    const obstacles=landmarks.map(({group,width,depth})=>({
+        matrix:inverse(group),steps:group.userData.steps,width,depth
+    }));
     let closest = from;
     for (const cell of queue) {
         if (cell.distanceToSquared(point) < closest.distanceToSquared(point)) closest = cell;
         if (closest.distanceTo(point) < .36) break;
-        const currentLevel=garden.height(garden.group.worldToLocal(local.copy(cell)));
+        const currentLevel=garden.height(local.copy(cell).applyMatrix4(gardenInverse));
         for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
             const x = cell.x + dx/2, z = cell.z + dz/2, id = x * 100 + z;
             if (z < -23 || z > 8.5 || seen.has(id)) continue;
             const next = new T.Vector3(x,.07,z);
-            const sidePath=x<0 ? garden.height(garden.group.worldToLocal(local.copy(next))) : 0;
+            const sidePath=x<0 ? garden.height(local.copy(next).applyMatrix4(gardenInverse)) : 0;
             if(Math.abs(sidePath-currentLevel)>.32) continue;
             if (!sidePath && (Math.abs(x)>10.5 || (z>0 && islandRadius(x,z)>.89))) continue;
             seen.add(id);
             if (!sidePath && z < -4 && Math.abs(x) > (z < -16 ? 7.8 : z < -10 ? 2.4 : 1.7)) continue;
-            const blocked = landmarks.some(({group,width,depth}) => {
-                group.worldToLocal(local.copy(next));
-                const steps=group.userData.steps;
+            if(avoid && (x-avoid.x)**2+(z-avoid.z)**2<.9) continue;
+            const blocked = obstacles.some(({matrix,steps,width,depth}) => {
+                local.copy(next).applyMatrix4(matrix);
                 if(steps && local.z>depth/2 && local.z<steps.front+.23 &&
                     Math.abs(Math.abs(local.x)-steps.halfWidth-.25)<.39) return true;
                 return Math.abs(local.x) < width/2 + .34 && Math.abs(local.z) < depth/2 + .45;
@@ -152,7 +162,7 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    const {landmarks,person,market,square,gardenWalk,lighting,layout,scenery} = buildVillage(scene);
+    const {landmarks,person,father,residents,market,square,gardenWalk,lighting,layout,scenery} = buildVillage(scene);
     function setTime(now){
         const day=now.getHours()>=6 && now.getHours()<18;
         if(daylight===day)return;
@@ -184,6 +194,8 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         }
         return y;
     }
+    const family=createResidents(residents,landmarks,square,
+        (start,end,avoid)=>walkTo(start,end,places,gardenWalk,avoid),groundHeight,person);
     const pickups = [...market.handles,...square.entrances,[square.arch,'plaza'],
         ...[...market.frame,person].map(group=>[group,'']),...Array.from(landmarks,([key,{group}])=>[group,key])]
         .map(([group,key])=>({key,mesh:group.children.find(child=>child.name==='blocks')}));
@@ -248,6 +260,7 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         paintSky(w/h);
         layout(w/h);
         market.layout({...overview(w,h),aimY:3.12,w,h});
+        family.layout(w/h);
         renderer.shadowMap.needsUpdate=true;
         saved=null;
         fit(false);
@@ -295,7 +308,26 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         }
         invalidate();
     }
+    let ambientTimer, fence, ambientOnly=false;
+    // Avoid queuing full scenery frames faster than a slow GPU can draw them.
+    // User input bypasses the wait and still renders on the next animation frame.
+    function ambientFrame(){
+        if(fence && gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+            ambientTimer=setTimeout(ambientFrame,32);
+            return;
+        }
+        invalidate();
+        ambientOnly=true;
+    }
+    reducedMotion.addEventListener('change',invalidate);
+    document.addEventListener('visibilitychange',invalidate);
     function invalidate() {
+        ambientOnly=false;
+        clearTimeout(ambientTimer);
+        if(fence){
+            gl.deleteSync(fence);
+            fence=null;
+        }
         if (!frame && !lost && place !== 'tools') frame = requestAnimationFrame(render);
     }
     const projected = new T.Vector3();
@@ -364,7 +396,10 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         // Cut away the near bank or a foreground lamp rather than looking
         // through it as the camera orbits and approaches a station.
         const reach = state.reach + Math.max(0,pitch-.42)*distance*2;
-        camera.near = clamp(distance-reach,.22,distance*.7);
+        // At steep pitches the cutaway disappears. Keep enough depth
+        // precision for thin steps even in an overview from 40 units away.
+        const minNear = Math.max(.22, distance*.04);
+        camera.near = clamp(distance-reach,minNear,distance*.7);
         ray.near = camera.near;
         camera.far = distance + 110;
         camera.setViewOffset(w,h,shiftX,shiftY,w,h);
@@ -376,19 +411,20 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         const dt = Math.min((time-lastTime)/1000 || 0,.09);
         lastTime = time;
         let remaining = dt * (place==='plaza' ? 10 : 6);
+        const budget=remaining;
         while (route.length && remaining > 0) {
             const next = route[0], p = person.position;
             person.rotation.y = Math.atan2(next.x-p.x,next.z-p.z);
             const length = Math.hypot(next.x-p.x,next.z-p.z);
             p.lerp(next,Math.min(1,remaining / length));
             if (length <= remaining) route.shift();
-            remaining -= length;
+            remaining -= Math.min(length,remaining);
         }
         shadow.visible = person.visible = !place || place==='plaza';
         destination.visible = route.length > 0;
         if (destination.visible) destination.position.copy(route.at(-1)).setY(groundHeight(route.at(-1))+.02);
         const floor=groundHeight(person.position);
-        person.position.y = floor+.004 + (route.length ? .115*Math.abs(Math.sin(time/82)) : 0);
+        person.position.y = floor+.004 + father.stride(route.length ? budget-remaining : 0);
         shadow.position.set(person.position.x-.11,floor+.003,person.position.z-.1);
         landmarks.get('articles').group.visible=place!=='books';
         landmarks.get('files').group.visible=place!=='plaza';
@@ -396,11 +432,19 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         for(const clock of market.clocks) clock.visible=place!=='plaza';
         square.frameHalls(T.MathUtils.smoothstep(-aim.z,5,18));
         square.arch.visible=place!=='plaza';
+        const roaming=person.visible && !reducedMotion.matches && !document.hidden;
+        family.tick(roaming?dt:0,person.visible,place==='plaza');
         renderer.render(scene,camera);
-        updateDisplays(w,h);
-        if(!place)updatePins(w,h);
+        if(!ambientOnly){
+            updateDisplays(w,h);
+            if(!place)updatePins(w,h);
+        }
         canvas.dataset.ready = 'true';
         if (animation || route.length) invalidate();
+        else if(roaming){
+            fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+            ambientTimer=setTimeout(ambientFrame,32);
+        }
     }
     function highlight(key) {
         if (key === hover) return;
@@ -482,8 +526,14 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
             }
             return;
         }
-        const dx = event.clientX-p.x, dy = event.clientY-p.y;
-        if (!p.drag && Math.hypot(dx,dy) < 6) return;
+        let dx = event.clientX-p.x, dy = event.clientY-p.y;
+        if (!p.drag) {
+            // The click threshold must not turn into a sudden camera jump.
+            const length = Math.hypot(dx,dy);
+            if (length < 6) return;
+            dx *= (length-6)/length;
+            dy *= (length-6)/length;
+        }
         const pinch = pointers.size === 2 ? pinchDistance() : 0;
         Object.assign(p,{x:event.clientX,y:event.clientY,drag:true});
         highlight('');

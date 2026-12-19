@@ -55,7 +55,7 @@ function border(b,lamp,random){
         }
         if(i===4 || i===68 || i===63 || (i>7 && i<64 && i%8===0)){
             b(x,0,z,.54,.31,.54,0xaa9185);
-            b(x,.3,z,.21,.9,.21,walnut);
+            b(x,.3,z,.23,.9,.23,walnut);
             lamp(b,x,1.2,z,.93);
         }else if(i%3===1){
             const [u,v]=point(angle,-.16);
@@ -131,11 +131,13 @@ function hall(b,key,cn,en,tiles,lamp) {
     const stone=[0x998372,0xd5b699,0xf0d3a6];
     for(let j=0;j<3;j++){
         b(0,.07+j*.16,0,2*r+.39-j*.14,.17,3.77-j*.09,stone[j]);
-        b(0,.07+j*.16,2.4-j*.23,2.68-j*.18,.17,.52,stone[j]);
+        // Terminate the tread at the corresponding plinth face.
+        const back=(3.77-j*.09)/2, front=2.66-j*.23;
+        b(0,.07+j*.16,(back+front)/2,2.68-j*.18,.17,front-back,stone[j]);
     }
     b(0,.55,-.19,r*2,eave-.55,2.84,walnut);
-    b(0,.57,1.28,r*2,.25,.67,oak);
-    b(0,.79,1.31,r*2,.09,.72,rim);
+    b(0,.57,1.28,r*2+.04,.25,.67,oak);
+    b(0,.79,1.31,r*2+.08,.09,.72,rim);
     // Recessed double doors, transom and patterned window grilles.
     b(0,.56,1.28,1.98,2.49,.23,dark);
     for(const s of [-1,1]){
@@ -154,7 +156,7 @@ function hall(b,key,cn,en,tiles,lamp) {
         }
         const x=s*(r+ .83)/2, w=r-1.56;
         b(x,.92,1.29,w,1.91,.16,dark);
-        b(x,2.19,1.4,w,.87,.08,0xfff69b);
+        b(x,2.19,1.4,w-.02,.87,.08,0xfff69b);
         for(let j=-2;j<=2;j++) b(x+j*w/5,2.15,1.48,.054,.95,.06,oak);
         for(const y of [.92,1.53,2.16,2.76,3.06]) b(x,y,1.5,w+.08,.079,.35,oak);
         for(let j=0;j<2;j++){
@@ -249,7 +251,7 @@ export function buildSquare({model,lamp,bush,random,tree,gable}) {
         planter(arch,side*2.04,.13,1);
         for(let i=0;i<13;i++){
             const u=side*(.2+i*.15);
-            arch(u,3.41+random()*.16,0,.34,.33,.48,i%2?0x638324:0x83a83b);
+            arch(u,3.41+random()*.16,0,.34,.33,.44+.02*(i%3),i%2?0x638324:0x83a83b);
             arch(u,3.54+random()*.18,.24,.14,.14,.14,i%2?0xffca3c:0xfff7d3);
         }
         const post=model(x*arch.group.scale.x,0,gateZ);
@@ -264,7 +266,7 @@ export function buildSquare({model,lamp,bush,random,tree,gable}) {
     arch(0,3.17,0,3.87,.24,.37,walnut);
     for (const side of [-1,1]) {
         for(let i=0;i<4;i++){
-            arch(side*(1.09+i*.17),3.15-i*.14,.13,.32,.18,.36,rim);
+            arch(side*(1.09+i*.17),3.15-i*.14,.13,.32,.18,.36+.02*(i%2),rim);
         }
         arch(side*1.85,2.61,.33,.59,.14,.83,walnut);
         arch(side*1.85,2.5,.47,.11,.16,.11,gold);
@@ -273,14 +275,14 @@ export function buildSquare({model,lamp,bush,random,tree,gable}) {
     for(const side of [-1,1]){
         for(let i=0;i<8;i++){
             const x=side*(1.88+random()*.31);
-            arch(x,.48+i*.34,.23,.35,.38,.37,i%2?0x599122:0x7cb32b);
+            arch(x,.48+i*.34,.23,.35,.38,.37+.02*(i%2),i%2?0x599122:0x7cb32b);
             arch(x,.6+i*.34,.47,.16,.17,.14,i%3?0xffefa1:0xff8051);
         }
     }
     for(const side of [-1,1]){
         for(let i=0;i<12;i++){
             const x=side*(.94+i*.093),y=3.49-.22*(i/12)+random()*.17;
-            arch(x,y,.36,.27,.19,.25,i%2?0x67951b:0x467725);
+            arch(x,y,.36,.27,.19,.23+.02*(i%3),i%2?0x67951b:0x467725);
             if(i%2) arch(x,y+.09,.54,.14,.14,.15,i%3?0xffbfa5:0xfff1aa);
         }
         for(let j=0;j<4;j++){
@@ -292,9 +294,9 @@ export function buildSquare({model,lamp,bush,random,tree,gable}) {
     for (const s of [-1,1]){
         for(let i=0;i<8;i++){
             const x=s*(2.59+i*.17),z=gateZ+.4+i*.36;
-            props(x,.04,z,.52,.26,.42,i%2?0xbc9e81:0x9c8070);
-            props(x,.28,z,.44,.2,.39,i%2?0x799c2b:0x587926);
-            for(let j=0;j<3;j++) props(x+random()*.42-.21,.46+random()*.15,z,.115,.105,.12,[0xffb9ac,0xffdf72,0xfffbdc][j]);
+            props(x,.04,z,.52,.26,.36,i%2?0xbc9e81:0x9c8070);
+            props(x,.28,z,.44,.2,.34,i%2?0x799c2b:0x587926);
+            for(let j=0;j<3;j++) props(x+random()*.42-.21,.46+random()*.15,z,.115,.105,.10+.015*j,[0xffb9ac,0xffdf72,0xfffbdc][j]);
         }
     }
     // Both approaches meet at a level landing under the arch.
@@ -304,7 +306,7 @@ export function buildSquare({model,lamp,bush,random,tree,gable}) {
         const z=gateZ+.46*(4-i), top=.07+level*.105;
         const width=4.16+.085*(3-level);
         terraces.push({z,top,width});
-        props(0,.045,z,width,top-.093,.46,0x786458);
+        props(0,.045,z,width,top-.095,.46,0x786458);
         for(let j=-2;j<=2;j++){
             props(j*width/5,top-.05,z,width/5-.009,.05,.455,
                 [0xd9b69a,0xb99f92,0xd1b69c][(i+j+3)%3]);
@@ -359,7 +361,7 @@ export function buildSquare({model,lamp,bush,random,tree,gable}) {
     }
     repair(-.21,1.08,.83,.1,.95,.11,gold,-.8);
     repair(-.56,1.08,.83,.1,.81,.11,gold);
-    repair(-.1,1.08,.83,1,.11,.11,rim);
+    repair(-.1,1.08,.83,1,.11,.13,rim);
     gable(repair,2.39,3.38,2.48,[0xb45622,0xda6626,0xfe9a32]);
     plaque(repair,0,2.79,1.33,1.91,.69,'⚙ 工具','Tools');
     entrances.set(repair.group,'tools');
@@ -405,7 +407,7 @@ export function buildSquare({model,lamp,bush,random,tree,gable}) {
         }
         for(let j=0;j<10;j++){
             const x=side*(11.51+.55*Math.sin(j*.62)),z=-23.74+j*1.45;
-            props(x,.06,z,.86,.28,1.5,j%2?0xc7ad92:0xb2997c);
+            props(x,.06,z,.86,.28,1.45,j%2?0xc7ad92:0xb2997c);
             bush(props,x,.3,z);
             for(let k=0;k<4;k++){
                 const u=x+.29*Math.sin(k+j), v=z+.17*(k-2);
@@ -424,7 +426,7 @@ export function buildSquare({model,lamp,bush,random,tree,gable}) {
     for(const s of [-1,1]){
         for(let i=0;i<13;i++){
             const z=9.75+i*.5;
-            avenue(5.32*s,.08,z,.47,.3,.49,i%2?0xceaf97:0x9e8479);
+            avenue(5.32*s,.08,z,.47,.3,.47,i%2?0xceaf97:0x9e8479);
             if(i%3===0) planter(avenue,s*6,z,1);
         }
         avenue(s*5.1,.12,10.62,.54,1.27,.52,oak);

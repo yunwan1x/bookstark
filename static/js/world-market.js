@@ -47,13 +47,13 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
     for(let i=0;i<3;i++) rack(-.31,.72+i*.07,.96-i*.02,.88,.06,.05,0x21628c+i*0x0c180a);
     for(let i=0;i<5;i++) rack(.39,.765+i*.09,.84-i*.026,.32,.035,.04,0x6b705a);
     for (const side of [-1,1]) {
-        for(let n=0;n<4;n++) news(1.04*side,.45,-.52+n*.355,.18,1.69-n*.34,.37,n%2?teal:0x0e8279);
+        for(let n=0;n<4;n++) news(1.04*side,.45,-.52+n*.355,.18,1.69-n*.34,.355,n%2?teal:0x0e8279);
         for(let z of [-.56,.61]) news(.99*side,.36,z,.23,.24,.24,0x105049);
         news(.99*side,.5,.69,.23,.51,.23,teal);
         news(.98*side,.65,.835,.15,.15,.08,gold);
     }
     news(0,.48,.78,2,.24,.18,teal);
-    news(0,.71,.78,2,.066,.18,0x27ac9a);
+    news(0,.72,.78,2,.066,.18,0x27ac9a);
     news(.88,.72,.34,.29,1.13,.28,0xd4532e,-.21);
     news(.975,1.68,.34,.32,.08,.31,white,-.21);
     news(.995,1.82,.34,.21,.055,.22,paper,-.21);
@@ -105,7 +105,7 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
         sign(0,y+.13,-.03,.52,.28,.49,brass);
         sign(.07*dir,y,.28,1.77,.54,.16,i===0?honey:i===1?teal:0xe9871e);
         sign(.94*dir,y+.08,.28,.38,.38,.15,i===0?honey:i===1?teal:0xe9871e,Math.PI/4);
-        sign(.07*dir,y,.27,1.77,.058,.19,bark);
+        sign(.07*dir,y,.27,1.79,.058,.19,bark);
         sign(-.66*dir,y+.21,.37,.12,.12,.07,gold);
     }
     for(const s of [-1,1]){
@@ -130,8 +130,8 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
     const bird = station('ai',.15,2.18,-.27,2.58,1.44,1.3);
     for(let i=0;i<14;i++){
         const a=i*Math.PI/7,x=1.79+Math.sin(a)*.85,z=.17+Math.cos(a)*.64;
-        bird(x,.04,z,.39,.21,.33,0xb17f54);
-        bird(x,.24,z,.32,.22,.32,i%2?0x87ac36:0x498523);
+        bird(x,.04,z,.36,.21,.26,0xb17f54);
+        bird(x,.24,z,.32,.22+.025*(i%2),.28,i%2?0x87ac36:0x498523);
         bird(x,.49,z,.14,.16,.14,i%2?white:gold);
     }
     bird(0,.05,0,1.12,.56,1.08,bark);
@@ -157,14 +157,14 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
     bird(0,1.875,.572,.25,.06,.216,brass);
     bird(.065,1.07,.47,.13,.79,.08,oak,-.62);
     bird(-.22,.94,.57,.48,.36,.21,0x9b471e);
-    bird(-.22,1.14,.68,.48,.15,.08,honey);
+    bird(-.22,1.14,.68,.5,.15,.08,honey);
     bird(-.22,1.09,.74,.103,.12,.05,gold);
     bird(0,1.565,.035,1.08,.22,1.02,mint);
     bird(0,1.54,.035,1.035,.063,1.03,teal);
     bird(-.64,1.55,0,.37,.22,.33,teal,.12);
     bird(-.86,1.54,-.08,.23,.22,.35,mint,-.27);
     bird(.73,2.23,0,.25,.059,.05,ember);
-    bird(.73,2.09,0,.055,.34,.05,ember);
+    bird(.73,2.09,0,.055,.34,.04,ember);
     halo(bird,.73,2.27,.12,.78);
 
     const van = model();
@@ -177,7 +177,7 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
     }
     van(0,.51,0,4.42,.36,1.93,bark);
     van(0,.69,0,4.52,.95,2.06,sage);
-    van(-.01,1.63,0,4.54,.13,2.08,cream);
+    van(-.01,1.63,0,4.56,.13,2.08,cream);
     van(.18,1.76,0,4.11,.86,1.97,cream);
     van(.12,2.56,0,4.37,.18,2.14,cream);
     van(.12,2.74,0,4.12,.077,2,0xffedcc);
@@ -270,8 +270,8 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
     const poles=[-1,1].map(()=>{
         const b=model();
         b(0,0,0,.44,1,.42,bark);
-        b(0,0,.22,.33,1,.06,oak);
-        b(-.15,0,.255,.032,1,.05,honey);
+        b(0,0,.22,.33,.995,.06,oak);
+        b(-.15,0,.255,.032,.99,.05,honey);
         return b.group;
     });
     const joints=[-1,1].map(side=>{
@@ -354,7 +354,7 @@ export function buildMarket({model, station, landmarks, halo, lightPool, person}
         move('files',blend(-5.55,-4.28),blend(-6.62,-7.93),blend(.85,.84));
         move('tools',blend(9.65,7.13),blend(-1.45,-1.88),blend(.91,.97));
         move('tasks',blend(5.53,3.86),blend(-4.26,-6.06),blend(.87,.93));
-        move('articles',blend(-5.86,-5.15),blend(1.57,1.53),blend(.87,1.08));
+        move('articles',blend(-5.86,-4.28),blend(1.57,1.53),blend(.87,1.08));
 
         move('bookmarks',blend(-3.47,-3.45),blend(4.83,10.26),blend(.92,.99));
         move('notes',blend(4.29,3.92),blend(2.12,1.44),blend(.93,1.22));
