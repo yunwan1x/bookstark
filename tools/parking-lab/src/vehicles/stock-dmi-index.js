@@ -1,7 +1,7 @@
 // The generated stock shell is shaded and fitted per triangle corner. Only
 // index *after* those operations. No position tolerance or normal smoothing:
 // each index must expand to the complete original bit pattern, in order.
-import {BufferAttribute} from 'three'
+import {Box3,BufferAttribute,BufferGeometry,Sphere,Vector3} from 'three'
 import {fleet} from './fleet.js'
 
 const stock=fleet.find(c=>c.id==='sealdmi')
@@ -49,4 +49,71 @@ export function indexStockShell(geometry){
   // 65535 is reserved for primitive restart in a WebGL2 unsigned-short draw.
   geometry.setIndex(new BufferAttribute(unique<=65535?new Uint16Array(index):index,1))
   return geometry
+}
+
+// Re-visit only the housing corners, using the builder's same material
+// bucket and final coordinates. A joint with retained corners makes the
+// complete shell's normal unsafe for a filtered shell.
+export function mixesDmiHousingNormals(spans,joints,keyAt){
+  const checked=new Set()
+  const inHousing=i=>spans.some(([a,b])=>i>=a&&i<b)
+  for(const [a,b] of spans)for(let i=a;i<b;i++){
+    const key=keyAt(i)
+    if(key===null||checked.has(key))continue
+    checked.add(key)
+    if(joints.get(key)?.some(p=>!inHousing(p.i)))return true
+  }
+  return false
+}
+
+function indexBounds(geometry,box){
+  box.makeEmpty()
+  const p=geometry.attributes.position,v=new Vector3()
+  for(const i of geometry.index.array)box.expandByPoint(v.fromBufferAttribute(p,i))
+  return box
+}
+
+// This cutaway's shared position attribute also contains the mirror
+// housings. The indexed faces, not those unused vertices, own its bounds.
+class StockDmiCutaway extends BufferGeometry {
+  computeBoundingBox(){
+    indexBounds(this,this.boundingBox??=new Box3())
+  }
+  computeBoundingSphere(){
+    const sphere=this.boundingSphere??=new Sphere()
+    indexBounds(this,new Box3()).getCenter(sphere.center)
+    const p=this.attributes.position,v=new Vector3()
+    let far=0
+    for(const i of this.index.array)
+      far=Math.max(far,sphere.center.distanceToSquared(v.fromBufferAttribute(p,i)))
+    sphere.radius=Math.sqrt(far)
+  }
+}
+
+export function shareStockDmiShell(full,spans){
+  const count=full.attributes.position.count
+  if(spans.length!==2||full.groups.length||full.drawRange.start||full.drawRange.count!==Infinity)return null
+  let end=0,size=count
+  for(const [a,b] of spans){
+    if(!Number.isInteger(a)||!Number.isInteger(b)||a%3||b%3||a<end||b<=a||b>count)return null
+    end=b
+    size-=b-a
+  }
+  indexStockShell(full)
+  const indices=full.index?.array
+  if(!indices||indices.length!==count||!(size>0))return null
+  // Preserve the complete and cutaway triangle order. Only the latter's
+  // index numbers change to address the unmodified, shared attributes.
+  const retained=new indices.constructor(size)
+  let from=0,to=0
+  for(const [a,b] of spans){
+    retained.set(indices.subarray(from,a),to)
+    to+=a-from
+    from=b
+  }
+  retained.set(indices.subarray(from),to)
+  const cutaway=new StockDmiCutaway()
+  for(const [key,attr] of Object.entries(full.attributes))cutaway.setAttribute(key,attr)
+  cutaway.setIndex(new BufferAttribute(retained,1))
+  return {full,cutaway}
 }

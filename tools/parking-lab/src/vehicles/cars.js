@@ -2,7 +2,7 @@ import * as T from 'three'
 import {worldLight} from '../rendering/world-light.js'
 import {unpack,localCars} from './mod-mesh.js'
 import {doorGradient,fairPaint} from '../cockpit/door-finish.js'
-import {indexStockShell,stockDmiShell} from './stock-dmi-index.js'
+import {indexStockShell,shareStockDmiShell,stockDmiShell} from './stock-dmi-index.js'
 import {cnBody,plateHeight,frontPlateHeight} from './cn-shell.js'
 import {wheelLoad} from '../physics/tire-load.js'
 import {tireWidth} from '../physics/footprint.js'
@@ -19,6 +19,11 @@ import {dmiFritU,dmiFritV} from './sealdmi.js'
 const PAINT=1, GLASS=2, METAL=3, LED=4, TAIL=5, RUBBER=6, DARK=7, PLATE=8
 const GRILLE=9, LAMP=10, LENS=12, AMBER=13, VENT=14, BLACK=15
 const cars = new Map(), wheels = new Map(), plateGeometry = new Map()
+// Like the other entries in cars, these immutable, module-owned bodies
+// stay resident for the renderer lifetime. Scene consumers dispose their
+// own materials, never either member's shared attributes.
+let activeStockDmi
+
 const alloy={value:null},lampMap={value:null},sealLamps={value:null}
 const lampTypes=['su7','golf','b17','seal','et5','l6','m03','sealdmi']
 export function wheelTexture(wheels,lights,dmi){
@@ -1249,6 +1254,17 @@ export function exteriorBody(car,{showroomMirrorShell=false}={}){
   const r=car.tireRadius||(suv?.355:.32),rearWidth=tireWidth(car,true)
   const displayMirror=kind==='sealdmi'&&!noHousing&&showroomMirrorShell===true
   const indexed=!displayMirror&&stockDmiShell(car)&&!localCars.has(kind)
+  if(indexed&&car.separateFrontWipers===true&&!showroomMirrorShell){
+    if(activeStockDmi===undefined){
+      const spans=[],full=cnBody({...car,noHousing:false},r,false,spans)
+      const pair=shareStockDmiShell(full,spans)
+      activeStockDmi=pair?{
+        full:{body:pair.full,imported:false},
+        cutaway:{body:pair.cutaway,imported:false}
+      }:null
+    }
+    if(activeStockDmi)return noHousing?activeStockDmi.cutaway:activeStockDmi.full
+  }
   const key=[kind,w,l,wb,rear,h,suv,track,rearTrack,noHousing,!!car.separateFrontWipers,r,rearWidth].join('/')+
     (displayMirror?'/showroom-mirror':indexed?'/indexed':'')
   if(!cars.has(key)){

@@ -7,7 +7,7 @@ const hook=registerHooks({resolve(s,c,next){return next(s==='three'?vendor:s,c)}
 const T=await import('three')
 const {exteriorBody}=await import('../src/vehicles/cars.js')
 const {cnBody}=await import('../src/vehicles/cn-shell.js')
-const {indexStockShell,stockDmiShell}=await import('../src/vehicles/stock-dmi-index.js')
+const {indexStockShell,mixesDmiHousingNormals,shareStockDmiShell,stockDmiShell}=await import('../src/vehicles/stock-dmi-index.js')
 hook.deregister()
 const car=fleet.find(c=>c.id==='sealdmi')
 const bytes=g=>(g.index?.array.byteLength??0)+Object.values(g.attributes).reduce((sum,a)=>sum+a.array.byteLength,0)
@@ -56,4 +56,44 @@ test('no merging across normal, UV, shade, or one-bit float seam; an unknown cor
   assert.ok(Object.is(body.attributes.position.getX(1),-0))
   const extra=fixture();extra.setAttribute('customTint',new T.Float32BufferAttribute(new Float32Array(8),1))
   assert.equal(indexStockShell(extra).index,null)
+})
+
+test('only stock active driving bodies share all four attributes; indices and bounds stay independent',()=>{
+  const d={...car,separateFrontWipers:true}, f=exteriorBody(d).body, s=exteriorBody({...d,noHousing:true}).body
+  assert.equal(exteriorBody(d).body,f)
+  assert.equal(exteriorBody({...d,noHousing:true}).body,s)
+  assert.notEqual(f,s)
+  assert.notEqual(f.index,s.index)
+  for(const key of ['position','normal','surface','uv'])assert.equal(f.attributes[key],s.attributes[key])
+  assert.equal(bytes(f)-f.index.array.byteLength,4088448)
+  assert.equal(bytes(f)+s.index.array.byteLength,6461328)
+  f.computeBoundingBox();s.computeBoundingBox()
+  assert.equal(f.boundingBox.max.x,1.0805000066757202)
+  assert.equal(s.boundingBox.max.x,.9576403498649597)
+  assert.notEqual(exteriorBody(car).body.attributes.position,exteriorBody({...car,noHousing:true}).body.attributes.position)
+  assert.notEqual(f,exteriorBody(d,{showroomMirrorShell:true}).body)
+})
+test('unexpected housing spans do not mutate or substitute the original unindexed geometry',()=>{
+  const f=new T.BufferGeometry()
+  f.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(36),3))
+  for(const spans of [[],[[0,4],[6,9]],[[0,6],[3,9]],[[0,6],[6,21]]]){
+    assert.equal(shareStockDmiShell(f,spans),null)
+    assert.equal(f.index,null)
+  }
+})
+
+test('a housing normal bucket touching a kept corner opts out of shared geometry',()=>{
+  const spans=[[3,6],[9,12]]
+  let keys=new Map([[3,'paint/0/0/0'],[10,'paint/0/0/0']])
+  let joints=new Map([['paint/0/0/0',[{i:3},{i:10}]]])
+  const keyAt=i=>keys.get(i)??null
+  assert.equal(mixesDmiHousingNormals(spans,joints,keyAt),false)
+  // The unchanged shade code could mix these normals (dot > .76).
+  // Different normals/angle weights on that shared key must not be
+  // allowed to pass through the full-shell attributes into the cutaway.
+  keys.set(7,'paint/0/0/0')
+  joints.set('paint/0/0/0',[
+    {i:3,n:[1,0,0],weight:1},{i:7,n:[.8,.6,0],weight:.7},{i:10,n:[1,0,0],weight:.3}
+  ])
+  assert.equal(mixesDmiHousingNormals(spans,joints,keyAt),true)
 })

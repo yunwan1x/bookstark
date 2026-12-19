@@ -2,6 +2,7 @@ import * as T from 'three'
 import {doorMirrorPose} from '../physics/footprint.js'
 import {dmiCurtainPanel} from './sealdmi-side.js'
 import {dmiPedestalRows} from './sealdmi-mirror-pedestal.js'
+import {mixesDmiHousingNormals} from './stock-dmi-index.js'
 import {dmiEnds,dmiDetails,dmiGlass,dmiFlank,dmiDeck,dmiContour,dmiSide,dmiMount,dmiFloor,endSkin,dmiFritU,dmiFritV} from './sealdmi.js'
 
 // Surface IDs follow the shared garage paint shader in cars.js.
@@ -38,22 +39,26 @@ function shell(optics){
     if(optics)g.setAttribute('uv',new T.Uint16BufferAttribute(film,2,true))
     return g
   }
-  function shade(g){
+  function shade(g,housingSpans){
     const p=g.attributes.position
     g.computeVertexNormals()
     // Curved highlights on the panels, crisp edges at trim and paint joints.
     // The mirrored half has the opposite winding, so orient normals together.
     const normals=g.attributes.normal, joints=new Map()
     const v=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3()
-    for(let i=0;i<surfaces.length;i++){
+    function jointKey(i){
       const part=surfaces[i]
       // The pigment is underneath the same laminate as the clear pane.
       // Give only the marked upper ceramic strip the neighbouring glass
       // normals. Bare gaskets, pillars and the dark camera stay separate.
       const smoothPart=part===BLACK&&optics&&film[i*2]===dmiFritU&&film[i*2+1]===dmiFritV?GLASS:part
-      if(smoothPart!==PAINT&&smoothPart!==GLASS&&smoothPart!==LAMP&&smoothPart!==LENS&&smoothPart!==TAIL)continue
+      if(smoothPart!==PAINT&&smoothPart!==GLASS&&smoothPart!==LAMP&&smoothPart!==LENS&&smoothPart!==TAIL)return null
       v.fromBufferAttribute(p,i)
-      const key=smoothPart+'/'+Math.round(v.x*1e5)+'/'+Math.round(v.y*1e5)+'/'+Math.round(v.z*1e5)
+      return smoothPart+'/'+Math.round(v.x*1e5)+'/'+Math.round(v.y*1e5)+'/'+Math.round(v.z*1e5)
+    }
+    for(let i=0;i<surfaces.length;i++){
+      const key=jointKey(i)
+      if(key===null)continue
       const j=i-i%3
       a.fromBufferAttribute(p,j+(i+1)%3).sub(v)
       b.fromBufferAttribute(p,j+(i+2)%3).sub(v)
@@ -62,6 +67,9 @@ function shell(optics){
       const cluster=joints.get(key)||[]
       cluster.push({i,n,weight}); joints.set(key,cluster)
     }
+    // Removing a housing must not change any kept angle-weighted normal.
+    // Invalidate the optional range metadata before the caller can pool it.
+    if(housingSpans?.length&&mixesDmiHousingNormals(housingSpans,joints,jointKey))housingSpans.length=0
     for(const cluster of joints.values())for(const {i,n} of cluster){
       const out=new T.Vector3()
       for(const {n:b,weight} of cluster){
@@ -76,7 +84,7 @@ function shell(optics){
   return {tri,quad,strip,box,build,shade,positions,surfaces,mounts}
 }
 
-export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,separateFrontWipers=false},r,displayMirror=false){
+export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,separateFrontWipers=false},r,displayMirror=false,housingSpans=null){
   const mesh=shell(id==='sealdmi'), {tri,quad,strip,box}=mesh
   const front=l/2-rear-wb, back=l/2-rear, ax=w/2
   let rightBody
@@ -393,6 +401,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     // A softly rounded mirror housing. Its extremity is exactly .1355 m
     // beyond the nominal body and the mirror centre matches optics.js.
     if(!noHousing){
+      const start=mesh.surfaces.length
       const {y,z}=doorMirrorPose({id,l,h})
       if(!dmi)box(DARK,s*(ax-.064),y-.052,z,.175,.052,.063)
       else {
@@ -451,6 +460,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
           })
         strip(METAL,seam(.0025),seam(-.0033))
       }else box(LED,s*(ax+.075),y-.005,z-.055,.092,.011,.004)
+      housingSpans?.push([start,mesh.surfaces.length])
     }
     // Strips wrap round the bumper corners. Each station specifies lateral
     // position, upper edge and lower edge, as fractions of half-width/height.
@@ -816,6 +826,6 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
   if(dmi)dmiMount(pos,mesh.surfaces,rightBody,mesh.mounts)
   // Compute the angle-weighted vertex normals on the finished surface.
   // The inset and the sweep rotate the tangents of every panel and lens.
-  return mesh.shade(result)
+  return mesh.shade(result,housingSpans)
 }
 
