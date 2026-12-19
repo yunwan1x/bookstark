@@ -65,17 +65,20 @@ function createIndex({root,enter,plan}) {
         },
         show({surface,signal}) {
             surface.classList.add('box');
+            const compact=matchMedia('(max-width: 1199px)');
+            const expanded=new Set();
             const name=heading(tr('书签路牌','Bookmarks'));
             const find=search('bookmarks',tr('搜索名称、介绍或网址','Search title, note or URL'),filters,reset);
             const searchInput=find.querySelector('input');
-            const toggleTags=action('toggle-tags',tr('标签','Tags'),()=>setDrawer(!drawerOpen),'secondary narrow tag-trigger','tags');
+            const toggleTags=action('toggle-tags',tr('标签','Tags'),()=>setDrawer(!drawerOpen),'secondary tag-trigger','tags');
             const toggleTagsText=el('span','',tr('标签','Tags'));
             toggleTags.replaceChildren(icon('tags'),toggleTagsText);
-            toggleTags.setAttribute('aria-expanded','false');
+            toggleTags.setAttribute('aria-controls','bookmark-tags');
 
             const backdrop=el('div','rail-backdrop');
             backdrop.onclick=()=>setDrawer(false);
             const rail=el('aside','bm-rail');
+            rail.id='bookmark-tags';
             rail.setAttribute('aria-label',tr('标签目录','Tag directory'));
             const railHead=group('div','rail-head',el('strong','',tr('标签目录','Tags')),tool('close-tags',tr('关闭标签','Close tags'),'xmark',()=>setDrawer(false)));
             const allBtn=button(tr('全部','All'),()=>{
@@ -107,12 +110,36 @@ function createIndex({root,enter,plan}) {
             surface.append(group('div','bar',name,find,toggleTags,action('add-bookmark',tr('添加书签','Add'),add,'primary','plus')),body);
 
             function setDrawer(open) {
-                drawerOpen=!!open;
+                const restoreFocus=drawerOpen && !open && compact.matches;
+                drawerOpen=!!open && compact.matches;
                 surface.classList.toggle('drawer-open',drawerOpen);
                 toggleTags.setAttribute('aria-expanded',String(drawerOpen));
+                rail.inert=compact.matches && !drawerOpen;
+                main.inert=drawerOpen;
+                if(drawerOpen)railHead.querySelector('button').focus({preventScroll:true});
+                else if(restoreFocus)toggleTags.focus({preventScroll:true});
             }
+            function fitBookmarks() {
+                surface.classList.toggle('compact-marks',compact.matches);
+                setDrawer(false);
+            }
+            fitBookmarks();
+            compact.addEventListener('change',fitBookmarks,{signal});
             closeDrawer=()=>setDrawer(false);
-            signal.addEventListener('abort',()=>{ drawerOpen=false; closeDrawer=null; },{once:true});
+
+            // A short description needs no control. Measure the actual wrapped text
+            // again after rotation, font loading, or a change to the available width.
+            const descriptions=new ResizeObserver(entries=>{
+                for(const {target} of entries) {
+                    const toggle=target.closest('.mark')?.querySelector('[data-action="expand-description"]');
+                    if(toggle)toggle.hidden=!target.classList.contains('expanded') && target.scrollHeight<=target.clientHeight+1;
+                }
+            });
+            signal.addEventListener('abort',()=>{
+                descriptions.disconnect();
+                drawerOpen=false;
+                closeDrawer=null;
+            },{once:true});
 
             const load=collection({node:list, signal, path:'/api/bookmarks', rowKey:'bookmark_id',
                 count:name.querySelector('small'),
@@ -124,6 +151,7 @@ function createIndex({root,enter,plan}) {
                 },
                 render(rows,total) {
                     lastTotal=Number(total)||0;
+                    descriptions.disconnect();
                     list.replaceChildren(...rows.map(row));
                     if(!rows.length)list.append(el('p','empty',tr('没有匹配的书签','No bookmarks matched')));
                     list.scrollTop=scroll;
@@ -231,8 +259,8 @@ function createIndex({root,enter,plan}) {
                 const host=path?.host||tr('无效网址','Invalid URL');
                 const desc=(item.description||'').trim();
                 const site=path?link('',path.href):el('span','site');
-                const title=el('b','',item.title);
-                if(path)title.append(' ',icon('arrow-up-right-from-square'));
+                const title=el('b','',item.title||host);
+                if(path)title.append('\u00a0',icon('arrow-up-right-from-square'));
                 const titleLine=group('span','title-line',title,desc && path ? el('span','host-tag',host) : null);
                 const sub=desc ? el('span','desc-2',desc) : el('span','host-fallback',host);
                 if(desc) sub.title=desc;
@@ -247,9 +275,34 @@ function createIndex({root,enter,plan}) {
                 });
                 star.setAttribute('aria-pressed',String(starred));
                 star.classList.add(starred?'gold':'muted');
+                star.append(el('span','mark-star-label',tr('常用','Starred')));
                 const more=tool('more',tr('书签操作','Actions')+' · '+item.title,'ellipsis',()=>actions(item,path));
                 more.classList.add('more');
-                return group('div','mark',stamp(item,path,true),site,star,more);
+                const domain=el('span','mark-domain',host);
+                domain.title=host;
+                const mark=group('div','mark',stamp(item,path,true),site,more,domain);
+                if(desc) {
+                    sub.id='bookmark-description-'+item.bookmark_id;
+                    const toggle=button('',()=> {
+                        if(expanded.has(item.bookmark_id))expanded.delete(item.bookmark_id);
+                        else expanded.add(item.bookmark_id);
+                        syncDescription();
+                    },'mark-expand');
+                    toggle.dataset.action='expand-description';
+                    toggle.setAttribute('aria-controls',sub.id);
+                    toggle.hidden=true;
+                    function syncDescription() {
+                        const open=expanded.has(item.bookmark_id);
+                        sub.classList.toggle('expanded',open);
+                        toggle.setAttribute('aria-expanded',String(open));
+                        toggle.replaceChildren(open?tr('收起','Show less'):tr('展开全文','Show more'),icon(open?'chevron-up':'chevron-down'));
+                    }
+                    syncDescription();
+                    mark.append(toggle);
+                    descriptions.observe(sub);
+                }
+                mark.append(star);
+                return mark;
             }
             function actions(item,url) {
                 const menu=el('div','menu');

@@ -197,6 +197,12 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
       is_public: false,
     });
 
+    const longTitle='从洱海骑到喜洲，一路看山也看水的周末慢行指南 · '+seed;
+    const longDesc='沿着湖边的小路慢慢骑，路上有旧码头、稻田和咖啡馆。日落前别忘了去海舌公园看看。'.repeat(5);
+    await api('/api/bookmarks', {
+      title:longTitle, url:'https://travel.invalid/'+seed, description:longDesc, is_public:false,
+    });
+
     await jump('bookmarks');
     const alphaRoot = page.locator('.mark').filter({ hasText: 'Alpha 首页 ' + seed });
     const alphaDocs = page.locator('.mark').filter({ hasText: 'Alpha 文档 ' + seed });
@@ -236,7 +242,49 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     await betaRow.waitFor();
     await shot('desktop-marks');
 
-    await page.setViewportSize({ width: 390, height: 844 });
+    // A small tablet used to show the tag rail and two narrow bookmark columns.
+    const longRow=page.locator('.mark').filter({hasText:longTitle});
+    const expand=longRow.locator('[data-action=expand-description]');
+    assert.equal(await page.locator('#marks').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),2);
+    await page.setViewportSize({width:1024,height:768});
+    await action('toggle-tags').waitFor();
+    assert.equal(await page.locator('.bm-rail').evaluate(n=>n.inert),true);
+    assert.equal(await page.locator('#marks').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),1);
+    await action('toggle-tags').click();
+    await page.locator('.box.drawer-open .bm-rail [data-group="开发"]').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await action('toggle-tags').getAttribute('aria-expanded'),'false');
+    await shot('tablet-marks');
+    for(const width of [320,390]) {
+      await page.setViewportSize({width,height:844});
+      await expand.waitFor();
+      await longRow.scrollIntoViewIfNeeded();
+      const measure=()=>longRow.evaluate(row=>{
+        const rect=s=>row.querySelector(s).getBoundingClientRect();
+        const title=rect('.title-line b'),desc=rect('.desc-2'),bounds=row.getBoundingClientRect();
+        return {height:bounds.height,lines:title.height/parseFloat(getComputedStyle(row.querySelector('b')).lineHeight),
+          copyWidth:desc.width,rowWidth:bounds.width,clipped:row.querySelector('.desc-2').scrollHeight>desc.height+1,
+          footerFits:rect('[data-action=star]').bottom<=bounds.bottom && rect('.mark-domain').top>=desc.bottom,
+          overflow:row.scrollWidth>row.clientWidth+1};
+      });
+      const short=await measure();
+      assert.ok(short.lines>1 && short.clipped && short.footerFits && !short.overflow);
+      assert.ok(short.copyWidth>=short.rowWidth-2);
+      assert.equal(await alphaRoot.locator('.mark-expand').isVisible(),false);
+      assert.equal(await betaRow.locator('.mark-domain').innerText(),'beta.invalid');
+      assert.equal(await longRow.locator('.mark-domain').innerText(),'travel.invalid');
+      assert.equal(await longRow.locator('.mark-star-label').isVisible(),true);
+      await expand.click();
+      assert.equal(await expand.getAttribute('aria-expanded'),'true');
+      const open=await measure();
+      assert.ok(open.height>short.height+25 && !open.clipped && open.footerFits && !open.overflow);
+      assert.equal(await longRow.locator('.desc-2').textContent(),longDesc);
+      if(width===390)await shot('mobile-marks-expanded');
+      await expand.click();
+      assert.equal(await expand.getAttribute('aria-expanded'),'false');
+      assert.equal((await measure()).height,short.height);
+    }
+    await shot('mobile-marks-list');
     const url = 'https://example.invalid/travel/' + seed;
     const desc = '沿着旧铁轨坐早班车去看海的路线备忘。';
     await action('add-bookmark').click();
