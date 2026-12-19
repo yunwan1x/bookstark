@@ -1,5 +1,6 @@
 import * as T from '../vendor/three/0.185.1/three.module.min.js';
 import {islandRadius} from './world-plaza.js';
+import {createBackdrop} from './world-backdrop.js';
 import {createResidents} from './world-family.js';
 import {buildVillage} from './world-models.js';
 
@@ -231,6 +232,9 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
     destination.rotation.x = -Math.PI/2;
     scene.add(destination);
     const ray = new T.Raycaster(), cursor = new T.Vector2();
+    ray.layers.enable(1);
+    const backdrop=createBackdrop(renderer,scene,camera,
+        [person,...residents.map(a=>a.group),shadow,destination,...family.shadows]);
     const aim = new T.Vector3();
     const target = new T.Vector3();
     const view = {}, state = {};
@@ -316,12 +320,16 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
             ambientTimer=setTimeout(ambientFrame,32);
             return;
         }
-        invalidate();
+        schedule();
         ambientOnly=true;
     }
     reducedMotion.addEventListener('change',invalidate);
     document.addEventListener('visibilitychange',invalidate);
     function invalidate() {
+        backdrop.invalidate();
+        schedule();
+    }
+    function schedule() {
         ambientOnly=false;
         clearTimeout(ambientTimer);
         if(fence){
@@ -384,6 +392,7 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         frame = 0;
         if (lost || place === 'tools') return;
         if (animation) {
+            backdrop.invalidate();
             const t = clamp((time-animation.start)/520,0,1), amount = t*t*(3-2*t);
             for (const k in view) state[k] = T.MathUtils.lerp(animation.pose[k],view[k],amount);
             aim.lerpVectors(animation.origin,target,amount);
@@ -434,13 +443,14 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
         square.arch.visible=place!=='plaza';
         const roaming=person.visible && !reducedMotion.matches && !document.hidden;
         family.tick(roaming?dt:0,person.visible,place==='plaza');
-        renderer.render(scene,camera);
+        if(person.visible) backdrop.draw();
+        else renderer.render(scene,camera);
         if(!ambientOnly){
             updateDisplays(w,h);
             if(!place)updatePins(w,h);
         }
         canvas.dataset.ready = 'true';
-        if (animation || route.length) invalidate();
+        if (animation || route.length) schedule();
         else if(roaming){
             fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
             ambientTimer=setTimeout(ambientFrame,32);
@@ -557,7 +567,7 @@ export function initScene({canvas, pins, panel, enter, instruments, onLoss, onRe
             person.position.copy(route.at(-1));
             route = [];
         }
-        invalidate();
+        schedule();
     });
     canvas.addEventListener('webglcontextlost',() => {lost = true; onLoss();});
     canvas.addEventListener('webglcontextrestored',() => {

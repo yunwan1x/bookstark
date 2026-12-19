@@ -207,5 +207,5 @@ export function createResidents(residents, landmarks, square, walk, groundHeight
             shadow.position.set(p.x,floor+.003,p.z);
         }
     }
-    return {layout,tick};
+    return {layout,tick,shadows:people.map(a=>a.shadow)};
 }

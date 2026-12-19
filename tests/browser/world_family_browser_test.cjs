@@ -86,7 +86,12 @@ const path = require('node:path');
       const canvas = document.createElement('canvas');
       canvas.style.cssText = 'position:fixed;inset:0;width:800px;height:500px';
       document.body.append(canvas);
-      T.Scene.prototype.onAfterRender = function () {
+      window.staticPasses = 0;
+      T.Scene.prototype.onAfterRender = function (renderer) {
+        if (renderer.getRenderTarget()) {
+          window.staticPasses++;
+          return;
+        }
         window.positions = ['dad', 'mom', 'girl', 'boy'].map((name) =>
           this.getObjectByName(name).position.toArray(),
         );
@@ -109,6 +114,16 @@ const path = require('node:path');
     assert.deepEqual(after.slice(1), before.slice(1));
     assert.ok(after[0][0] > before[0][0]);
     console.log('Ground click moved dad only');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction((x) => window.positions[1][0] !== x, after[1][0]);
+    const baseline = await page.evaluate(() => ({ passes: window.staticPasses, mom: window.positions[1] }));
+    assert.ok(baseline.passes > 0);
+    await page.waitForFunction(
+      ([x, , z]) => Math.hypot(window.positions[1][0] - x, window.positions[1][2] - z) > 0.6,
+      baseline.mom,
+    );
+    assert.equal(await page.evaluate(() => window.staticPasses), baseline.passes);
+    console.log('NPC motion reused the village backdrop');
   } finally {
     await browser.close();
   }
