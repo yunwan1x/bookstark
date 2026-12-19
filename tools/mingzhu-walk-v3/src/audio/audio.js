@@ -9,25 +9,35 @@ import {venueSound} from './venue-cues.js';
 // the next thought forward, but never bypasses the quiet interval.
 export function thoughtRotation(play,random=Math.random){
   const ids=Array.from({length:20},(_,i)=>i);
-  const school=new Set([2,4,6,7,8,9,13,14,15,18]);
+  const sayings=ids.map(i=>i+20);
+  const school=new Set([2,4,6,7,8,9,13,14,15,18,24,25,35]);
+  function validPool(pool,all,last){
+    return Array.isArray(pool)&&pool.every(i=>all.includes(i)&&i!==last)
+      &&new Set(pool).size===pool.length;
+  }
   // The nickname is a recurring aside, independent of the shuffled story.
   let untilNickname=1+Math.floor(random()*2);
   let remaining=ids.slice(),last=-1,scene,due=0,earliest=0;
+  // Older saves only have the story pool. Start the new sayings right away.
+  let phrases=sayings.slice(),lastPhrase=-1,sayNext=true;
   try{
     const s=JSON.parse(localStorage.getItem('mingzhu.thoughts'));
     if(Number.isInteger(s?.untilNickname)&&s.untilNickname>=0&&s.untilNickname<=4)untilNickname=s.untilNickname;
-    if(ids.includes(s?.last)&&Array.isArray(s.remaining)&&s.remaining.every(i=>ids.includes(i)&&i!==s.last)
-      &&new Set(s.remaining).size===s.remaining.length)({remaining,last}=s);
+    if(ids.includes(s?.last)&&validPool(s.remaining,ids,s.last))({remaining,last}=s);
+    if(sayings.includes(s?.lastPhrase)&&validPool(s.phrases,sayings,s.lastPhrase)){
+      ({phrases,lastPhrase}=s);
+      sayNext=s.sayNext===true;
+    }
   }catch{}
   return (now,location)=>{
-    if(!scene)due=now+12000+random()*10000;
+    if(!scene)due=now+4000+random()*4000;
     else if(scene!==location&&location!=='street')
       due=Math.min(due,Math.max(earliest,now+4000+random()*5000));
     scene=location;
     if(now<due)return false;
     const nickname=untilNickname===0;
-    const pool=remaining.length?remaining:ids;
-    let choices=pool.filter(i=>i!==last);
+    const pool=sayNext?(phrases.length?phrases:sayings):(remaining.length?remaining:ids);
+    let choices=pool.filter(i=>i!==(sayNext?lastPhrase:last));
     if(location==='school'&&choices.some(i=>school.has(i)))choices=choices.filter(i=>school.has(i));
     const index=choices[Math.floor(random()*choices.length)];
     if(!play(nickname?'nickname':'kid'+String(index).padStart(2,'0'))){
@@ -37,11 +47,14 @@ export function thoughtRotation(play,random=Math.random){
     if(nickname)untilNickname=2+Math.floor(random()*3);
     else{
       untilNickname--;
-      last=index;remaining=pool.filter(i=>i!==index);
+      const rest=pool.filter(i=>i!==index);
+      if(sayNext){lastPhrase=index;phrases=rest;}
+      else{last=index;remaining=rest;}
+      sayNext=!sayNext;
     }
-    try{localStorage.setItem('mingzhu.thoughts',JSON.stringify({remaining,last,untilNickname}));}catch{}
-    earliest=now+30000;
-    due=now+50000+random()*40000;
+    try{localStorage.setItem('mingzhu.thoughts',JSON.stringify({remaining,last,phrases,lastPhrase,sayNext,untilNickname}));}catch{}
+    earliest=now+10000;
+    due=now+10000+random()*10000;
     return true;
   };
 }

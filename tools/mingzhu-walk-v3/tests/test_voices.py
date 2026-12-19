@@ -8,7 +8,7 @@ class VoiceTimelineTests(unittest.TestCase):
     def test_character_bank(self):
         folder = SOURCE / "audio"
         cues = json.loads((folder / "voices.json").read_text())
-        self.assertEqual([k for k in cues if k.startswith("kid")], [f"kid{i:02}" for i in range(20)])
+        self.assertEqual([k for k in cues if k.startswith("kid")], [f"kid{i:02}" for i in range(40)])
         self.assertEqual(len({line for _, _, line, _, _ in cues.values()}), len(cues))
         self.assertTrue({"slow", "look", "walk", "reply", "car", "bus", "courier", "metro", "doors", "shop"} <= cues.keys())
         self.assertEqual(cues["nickname"][2], "妈妈叫我小猪沾，大家都很喜欢我。")
