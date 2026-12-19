@@ -251,6 +251,12 @@
                 {{template "admin-news" .}}
                 <!-- 用户管理 -->
                 <div id="panel-members" role="tabpanel" aria-labelledby="tab-members" class="bg-white rounded-b-lg shadow-sm p-4 sm:p-5">
+                    {{if .WorldRoom}}
+                    <div class="room-member-tools">
+                        <label><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="roomAccount" placeholder="{{call .T "world.find_member"}}" aria-label="{{call .T "world.find_member"}}"></label>
+                        <button type="button" id="roomPending" aria-pressed="false">{{call .T "admin.member.badge.pending"}} <b id="roomPendingCount">…</b></button>
+                    </div>
+                    {{end}}
                     <div id="member-list" class="space-y-3"></div>
                     <div id="member-pagination" class="mt-4 flex justify-center"></div>
                 </div>
@@ -1338,16 +1344,42 @@
         }).join('') + '</div>';
     }
 
+    var memberRequest = 0;
+    var accountFilter = document.getElementById('roomAccount');
+    var pendingFilter = document.getElementById('roomPending');
+    if (accountFilter) {
+        var memberTimer;
+        accountFilter.oninput = function() {
+            memberRequest++;
+            clearTimeout(memberTimer);
+            memberTimer = setTimeout(function() { memberPage = 1; loadMembers(); }, 200);
+        };
+        pendingFilter.onclick = function() {
+            clearTimeout(memberTimer);
+            pendingFilter.setAttribute('aria-pressed', String(pendingFilter.getAttribute('aria-pressed') !== 'true'));
+            memberPage = 1;
+            loadMembers();
+        };
+    }
     async function loadMembers() {
+        var request = ++memberRequest;
         var listEl = document.getElementById('member-list');
         listEl.innerHTML = renderMemberSkeleton();
         try {
-            var r = await csrfFetch('/api/admin/members?page=' + memberPage + '&pageSize=' + memberPageSize);
+            var path = '/api/admin/members?page=' + memberPage + '&pageSize=' + memberPageSize;
+            if (accountFilter) {
+                path += '&keyword=' + encodeURIComponent(accountFilter.value.trim());
+                if (pendingFilter.getAttribute('aria-pressed') === 'true') path += '&pending=1';
+            }
+            var r = await csrfFetch(path);
             var d = await r.json();
+            if (request !== memberRequest) return;
+            if (pendingFilter) document.getElementById('roomPendingCount').textContent = d.pending || '0';
             if (d.code && d.code !== 0) { listEl.innerHTML = '<div class="text-center py-8 text-slate-500">' + escHtml(d.message || window.__('admin.member.load_fail')) + '</div>'; return; }
             var members = d.data || [];
             var total = d.total || 0;
             memberTotalPages = d.total_pages || Math.ceil(total / memberPageSize) || 1;
+            if (memberPage > memberTotalPages) { memberPage = memberTotalPages; return loadMembers(); }
             if (members.length === 0) {
                 listEl.innerHTML = '<div class="text-center py-8 text-slate-500">' + window.__('admin.member.empty') + '</div>';
                 document.getElementById('member-pagination').innerHTML = '';
@@ -1373,6 +1405,15 @@
                     actions = '<span class="text-slate-300 text-xs">—</span>';
                 }
                 var joinTime = m.create_time ? m.create_time.substring(0, 10) : '';
+                if (accountFilter) {
+                    var identity = '<span class="avatar-circle ' + avatarClass + '">' + escHtml(initial) + '</span>' +
+                        '<span class="room-member-identity"><b>' + escHtml(m.account) + '</b><small>' + escHtml(joinTime) + '</small></span>' +
+                        '<span class="room-member-flags">' + badges + '</span>';
+                    if (m.status !== 0 && m.status !== 1) return '<div class="member-card"><div class="room-member-line">' + identity + '</div></div>';
+                    return '<details class="member-card"><summary class="room-member-line">' + identity +
+                        '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>' +
+                        '<div class="member-actions flex items-center gap-2">' + actions + '</div></details>';
+                }
                 return '<div class="member-card"><div class="flex items-start gap-3">' +
                     '<div class="avatar-circle ' + avatarClass + '">' + escHtml(initial) + '</div>' +
                     '<div class="flex-1 min-w-0">' +
@@ -1383,7 +1424,7 @@
             }).join('');
             renderMemberPagination();
         } catch(e) {
-            listEl.innerHTML = '<div class="text-center py-8 text-slate-500">' + window.__('admin.member.load_fail') + '</div>';
+            if (request === memberRequest) listEl.innerHTML = '<div class="text-center py-8 text-slate-500">' + window.__('admin.member.load_fail') + '</div>';
         }
     }
 

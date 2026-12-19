@@ -1,4 +1,17 @@
 {{define "head-assets"}}
+{{if .WorldRoom}}
+<script>
+(function(){
+    var root = document.documentElement, hour = new Date().getHours(), mode;
+    root.dataset.worldRoom = {{.WorldRoom}};
+    try { mode = localStorage.getItem('bookstark:world:lighting'); } catch (_) {}
+    root.dataset.roomLight = (mode === 'light' || mode === 'dark') ? mode : (hour >= 6 && hour < 18 ? 'light' : 'dark');
+})();
+</script>
+<link rel="stylesheet" href="/static/css/world-room.css?v={{assetVer "/static/css/world-room.css"}}">
+<style>html[data-world-room] { --room-view: url('/static/images/world-attic.webp?v={{assetVer "/static/images/world-attic.webp"}}'); }</style>
+<script defer src="/static/js/world-room.js?v={{assetVer "/static/js/world-room.js"}}"></script>
+{{end}}
 <link rel="stylesheet" href="/static/css/ai-speech.css?v={{assetVer "/static/css/ai-speech.css"}}">
 <script defer src="/static/js/ai-speech.js?v={{assetVer "/static/js/ai-speech.js"}}"></script>
 <meta name="csrf-token" content="{{.CSRFToken}}">
@@ -228,6 +241,7 @@ button, .page-btn, a.bg-blue-600 {
 {{end}}
 
 {{define "header"}}
+{{if .WorldRoom}}{{template "world-room-header" .}}{{else}}
 {{if .OfflineShell}}
 <style>
 body[data-local-state]:not([data-local-state="ready"]) > :not(#bs-shell-gate) { display:none!important; }
@@ -338,6 +352,7 @@ body[data-local-state="locked"] > #bs-shell-gate { display:block; }
     <a href="/login" class="header-login-link text-sm px-2 py-1">{{call .T "header.login"}}</a>
     {{end}}
 </header>
+{{end}}
 {{end}}
 
 {{define "footer-brand-icon"}}
@@ -803,4 +818,61 @@ window.addEventListener('pageshow', function(event) {
 @keyframes bs-dialog-slide-down { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes bs-dialog-slide-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
 </style>
+{{end}}
+
+{{/* The 3D workspaces use the original pages and their native forms. The
+     directory also works as plain links when scripts are unavailable. */}}
+{{define "world-room-header"}}
+{{$hall := or (eq .WorldRoom "/admin/system") (eq .WorldRoom "/admin/dashboard") (eq .WorldRoom "/admin/tool-market") (and .IsAdmin (eq .WorldRoom "/labels"))}}
+<div class="room-top" role="banner">
+    <a id="roomBack" class="room-return" href="/world" aria-label="{{call .T "world.back"}}"><i class="fa-solid fa-chevron-left"></i><span>{{call .T "world.back"}}</span></a>
+    <a id="roomSearch" href="/search?view=voxel" aria-label="{{call .T "page.search.title"}}"><i class="fa-solid fa-magnifying-glass"></i></a>
+    <nav class="room-switch" aria-label="{{call .T "world.title"}}">
+        <a id="user-menu-trigger" href="/profile?view=voxel" {{if not $hall}}aria-current="true"{{end}}>{{call .T "world.personal"}}</a>
+        {{if .IsAdmin}}<a href="/admin/system?view=voxel" {{if $hall}}aria-current="true"{{end}}>{{call .T "world.hall"}}</a>{{end}}
+    </nav>
+    <button type="button" id="roomLamp" aria-label="{{call .T "header.theme.toggle"}}" title="{{call .T "header.theme.toggle"}}"><i class="fa-solid fa-sun"></i></button>
+    <a id="roomFlat" href="{{.WorldRoom}}" aria-label="{{call .T "world.exit"}}">2D</a>
+</div>
+<aside id="roomRail" class="room-rail" aria-label="{{call .T "world.directory"}}">
+    <div class="room-plaque"><i class="fa-solid {{if $hall}}fa-building-columns{{else}}fa-book-open{{end}}"></i>
+        {{if $hall}}{{call .T "world.hall"}}{{else}}{{call .T "world.personal"}}{{end}}
+        <button type="button" id="roomClose" aria-label="{{call .T "common.close"}}"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <nav id="roomLinks">
+    {{if $hall}}
+        <h3>{{call .T "user.menu.system"}}</h3>
+        <a href="/admin/system?view=voxel&amp;tab=members"><i class="fa-solid fa-users"></i>{{call .T "admin.tab.members"}}</a>
+        <a href="/admin/system?view=voxel&amp;tab=comments"><i class="fa-solid fa-comments"></i>{{call .T "admin.tab.comments"}}</a>
+        <a href="/admin/system?view=voxel&amp;tab=settings"><i class="fa-solid fa-sliders"></i>{{call .T "admin.tab.settings"}}</a>
+        <a href="/admin/system?view=voxel&amp;tab=news"><i class="fa-solid fa-rss"></i>{{call .T "news.sources"}}</a>
+        <a href="/admin/system?view=voxel&amp;tab=ai"><i class="fa-solid fa-wand-magic-sparkles"></i>{{call .T "admin.tab.ai"}}</a>
+        <a href="/admin/system?view=voxel&amp;tab=data"><i class="fa-solid fa-database"></i>{{call .T "admin.tab.data"}}</a>
+        <h3>{{call .T "world.operations"}}</h3>
+        <a href="/admin/dashboard?view=voxel"><i class="fa-solid fa-chart-line"></i>{{call .T "user.menu.dashboard"}}</a>
+        <a href="/admin/tool-market?view=voxel"><i class="fa-solid fa-store"></i>{{call .T "world.market"}}</a>
+        <a href="/labels?view=voxel"><i class="fa-solid fa-tags"></i>{{call .T "page.labels.title"}}</a>
+    {{else}}
+        <h3>{{call .T "world.content"}}</h3>
+        <a href="/home?view=voxel"><i class="fa-solid fa-house"></i>{{call .T "home.title"}}</a>
+        <a href="/topics?view=voxel"><i class="fa-solid fa-layer-group"></i>{{call .T "nav.topics"}}</a>
+        <a href="/search?view=voxel"><i class="fa-solid fa-magnifying-glass"></i>{{call .T "page.search.title"}}</a>
+        <a href="/images?view=voxel"><i class="fa-solid fa-images"></i>{{call .T "user.menu.images"}}</a>
+        <a href="/trash?view=voxel"><i class="fa-solid fa-trash-can"></i>{{call .T "user.menu.trash"}}</a>
+        <h3>{{call .T "world.account"}}</h3>
+        <a href="/profile?view=voxel&amp;tab=profile"><i class="fa-solid fa-id-card"></i>{{call .T "profile.tab.profile"}}</a>
+        <a href="/profile?view=voxel&amp;tab=reminders"><i class="fa-solid fa-envelope"></i>{{call .T "profile.tab.reminders"}}</a>
+        <a href="/profile?view=voxel&amp;tab=pwa"><i class="fa-solid fa-rotate"></i>{{call .T "profile.tab.pwa"}}</a>
+        <a href="/profile?view=voxel&amp;tab=api"><i class="fa-solid fa-key"></i>{{call .T "profile.tab.api_token"}}</a>
+        {{if .IsAdmin}}<a href="/profile?view=voxel&amp;tab=friend-links"><i class="fa-solid fa-link"></i>{{call .T "profile.tab.friend_links"}}</a>{{end}}
+        <button type="button" onclick="logout(event)"><i class="fa-solid fa-right-from-bracket"></i>{{call .T "user.menu.logout"}}</button>
+    {{end}}
+    </nav>
+</aside>
+<dialog id="roomDrawer" aria-label="{{call .T "world.directory"}}"></dialog>
+<div class="room-heading">
+    <button type="button" id="roomMenu" aria-haspopup="dialog" aria-controls="roomDrawer"><i class="fa-solid fa-bars"></i>{{call .T "world.directory"}}</button>
+    <h1 id="roomTitle"></h1>
+    <i class="room-seal fa-solid {{if $hall}}fa-building-columns{{else}}fa-book-open{{end}}" aria-hidden="true"></i>
+</div>
 {{end}}

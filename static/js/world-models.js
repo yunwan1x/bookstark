@@ -7,7 +7,7 @@ import {buildMarket} from './world-market.js';
 // Local coordinates: +Z faces the visitor. The Y argument of a block is its base.
 // Keep the landmarks separate for picking; batch the scenery instead of making
 // thousands of independently animated/drawable scene nodes.
-export function buildVillage(scene) {
+export function buildVillage(scene, showHall = false) {
     let seed = 714;
     function random() {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -675,7 +675,7 @@ export function buildVillage(scene) {
     for(const [x,z,size] of [[-4.3,-2.5,5.3],[0,-2.1,7.8],[0,-8.1,6.1],[8.12,2.8,5.2],[-7.29,2.82,4.8],[1.1,4.3,6.3],[-3.4,6.45,5.6]]){
         lightPool(land,x,z,size);
     }
-    const square = buildSquare({model,lamp,bush,random,tree,gable});
+    const square = buildSquare({model,lamp,bush,random,tree,gable,showHall});
     const market = buildMarket({model,station,landmarks,halo,lightPool,person});
     // Small luminous insects are drawn as a single point cloud.
     const flecks = [];

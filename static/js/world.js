@@ -22,6 +22,16 @@ places.ai=[tr('✦ AI 助手','✦ AI assistant'),tr('✦ AI 助手','✦ AI')];
 const pins = new Map(), dock = byId('dock');
 const workshop = byId('workshop'), status = byId('sceneStatus');
 const camera = byId('camera'), back = byId('back'), guide = byId('guide');
+const account = byId('worldAccount');
+document.addEventListener('pointerdown', event => {
+    if (!account.contains(event.target)) account.open = false;
+});
+document.addEventListener('focusin', event => {
+    if (!account.contains(event.target)) account.open = false;
+});
+account.addEventListener('click', event => {
+    if (event.target.closest('a')) account.open = false;
+});
 if (isStandalone()) {
     for (const node of [byId('viewAll'), byId('searchForm')]) {
         node?.removeAttribute('target');
@@ -155,7 +165,8 @@ async function startScene() {
     } catch (error) { console.warn('Village',error); fallback(); }
 }
 function enter(key,detail) {
-    if(key==='topics'){location.assign('/topics');return;}
+    if(key==='topics'){location.assign('/topics?view=voxel');return;}
+    if(key==='hall' && document.body.dataset.roomAdmin==='true'){location.assign('/admin/system?view=voxel');return;}
     if(key==='ai'&&!courier){
         const hint=byId('aiDisabled');
         if(!hint.open)hint.showModal();
@@ -181,6 +192,8 @@ function showPlace(detail) {
     if(key===place && !detail)return;
     const previous=place;
     place=key;
+    account.open=false;
+    account.hidden=!!key && !['plaza','study'].includes(key);
     foldCamera();
     collapseSearch();
     document.querySelector('dialog[open]')?.close();
@@ -286,13 +299,19 @@ function search() {
             for (const b of (data.books || []).slice(0,2)) add('books',b.name,`/books/${encodeURIComponent(b.identify)}/edit`);
             for (const d of (data.documents || []).slice(0,2)) add('books',d.name,`/books/${encodeURIComponent(d.book_identify)}/edit?doc=${d.id}`);
             for (const t of (data.tasks || []).slice(0,3)) add('tasks',t.content,`/notes?tab=tasks&task_id=${t.id}`,t.id);
-            for (const t of (data.topics||[]).slice(0,3)) hits.append(link(tr('专题 · ','Topic · ')+t.title,'/topics?id='+t.id,'hit'));
+            for (const t of (data.topics||[]).slice(0,3)) {
+                const topic = el('a','hit',tr('专题 · ','Topic · ')+t.title);
+                topic.href = '/topics?view=voxel&id='+encodeURIComponent(t.id);
+                hits.append(topic);
+            }
             if (!hits.childElementCount) hits.textContent = tr('村庄里没有匹配的物件。','No matching items in this village.');
         } catch {
             if (signal.aborted) return;
             pending.textContent = tr('查询失败，请重试。','Could not search. Please retry.');
         }
-        hits.append(link(tr('查看全部搜索结果','See all results'),'/search?q='+q,'hit all'));
+        const all = el('a','hit all',tr('查看全部搜索结果','See all results'));
+        all.href = '/search?view=voxel&q='+q;
+        hits.append(all);
     },220);
 }
 query.addEventListener('input',search);
@@ -316,7 +335,8 @@ document.addEventListener('pointerdown',event=>{if (!event.target.closest('#sear
 document.addEventListener('keydown',event=>{
     if (place==='ai' || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') {
-        if(camera.classList.contains('expanded')){foldCamera();cameraToggle.focus();}
+        if(account.open){account.open=false;account.querySelector('summary').focus();}
+        else if(camera.classList.contains('expanded')){foldCamera();cameraToggle.focus();}
         else if (!hits.hidden || event.target === query || searchBox.classList.contains('expanded')) {event.preventDefault(); document.activeElement.blur(); collapseSearch();}
         else if (place && !study.escape()) goBack();
         else scene?.reset();
@@ -326,4 +346,14 @@ document.addEventListener('keydown',event=>{
     if (event.key === '/' && (!place || place==='study' || shelves.includes(place))) {event.preventDefault(); expandSearch();}
     else if (/^[1-7]$/.test(event.key)) enter(keys[Number(event.key)-1]);
 });
-showPlace();
+// A result from the full search or personal desk can target an existing record.
+// Consume the one-time parameter so changing shelves cannot reopen it elsewhere.
+const arrival = new URL(location.href);
+const record = arrival.searchParams.get('item');
+let initial;
+if (record && /^\d+$/.test(record) && ['#notes','#articles','#tasks'].includes(arrival.hash)) {
+    initial = {id:Number(record)};
+    arrival.searchParams.delete('item');
+    history.replaceState(history.state,'',arrival);
+}
+showPlace(initial);

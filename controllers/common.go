@@ -19,6 +19,20 @@ import (
 	"bookstark/models"
 )
 
+// Only opt in dedicated, authenticated pages. Embedded editors, public pages,
+// offline shells and tool runtimes have their own rendering and navigation.
+func worldRoom(c *gin.Context, memberID int64) string {
+	if memberID <= 0 || c.Query("view") != "voxel" {
+		return ""
+	}
+	switch path := c.Request.URL.Path; path {
+	case "/home", "/profile", "/topics", "/labels", "/images", "/trash", "/search",
+		"/admin/system", "/admin/dashboard", "/admin/tool-market":
+		return path
+	}
+	return ""
+}
+
 // commonData returns template data common to all pages
 func commonData(c *gin.Context, nav string) gin.H {
 	account := middleware.GetAccount(c)
@@ -45,6 +59,7 @@ func commonData(c *gin.Context, nav string) gin.H {
 	}
 
 	return gin.H{
+		"WorldRoom":         worldRoom(c, memberID),
 		"Account":           account,
 		"DefaultTheme":      defaultThemeForVisitor(c),
 		"Background":        background,

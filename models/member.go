@@ -26,6 +26,7 @@ const DefaultHomeNotes = "notes"
 
 var defaultHomeRoutes = map[string]string{
 	"home":      "/home",
+	"world":     "/world",
 	"notes":     "/notes",
 	"tasks":     "/notes?tab=tasks",
 	"articles":  "/notes?tab=articles",
@@ -194,7 +195,7 @@ func IsMemberAuthVersionCurrent(memberID int64, tokenVersion int) (bool, error) 
 	return status == 1 && current == tokenVersion, nil
 }
 
-func ListAllMembers(page, pageSize int) ([]Member, int64, error) {
+func ListAllMembers(page, pageSize int, keyword string, pendingOnly bool) ([]Member, int64, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -202,16 +203,32 @@ func ListAllMembers(page, pageSize int) ([]Member, int64, error) {
 		pageSize = 20
 	}
 
-	var total int64
-	DB.QueryRow("SELECT COUNT(*) FROM md_members").Scan(&total)
+	var total, pending int64
+	filter := ""
+	var args []any
+	if keyword = strings.TrimSpace(keyword); keyword != "" {
+		filter = " WHERE instr(lower(account), lower(?)) > 0"
+		args = append(args, keyword)
+	}
+	if err := DB.QueryRow("SELECT COUNT(*), COUNT(CASE WHEN status=0 THEN 1 END) FROM md_members"+filter, args...).Scan(&total, &pending); err != nil {
+		return nil, 0, 0, err
+	}
+	if pendingOnly {
+		total = pending
+		if filter == "" {
+			filter = " WHERE status=0"
+		} else {
+			filter += " AND status=0"
+		}
+	}
 
 	offset := (page - 1) * pageSize
 	rows, err := DB.Query(
-		"SELECT member_id, account, role, status, create_time, create_at, last_login_time FROM md_members ORDER BY member_id LIMIT ? OFFSET ?",
-		pageSize, offset,
+		"SELECT member_id, account, role, status, create_time, create_at, last_login_time FROM md_members"+filter+" ORDER BY member_id LIMIT ? OFFSET ?",
+		append(args, pageSize, offset)...,
 	)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	defer rows.Close()
 
@@ -220,11 +237,11 @@ func ListAllMembers(page, pageSize int) ([]Member, int64, error) {
 		var m Member
 		// 注意：不返回 email 字段
 		if err := rows.Scan(&m.MemberID, &m.Account, &m.Role, &m.Status, &m.CreateTime, &m.CreateAt, &m.LastLoginTime); err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		members = append(members, m)
 	}
-	return members, total, nil
+	return members, total, pending, rows.Err()
 }
 
 func UpdateMemberStatus(id int64, status int) error {

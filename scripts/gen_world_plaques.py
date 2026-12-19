@@ -87,7 +87,7 @@ def main():
     for name in ("world-market.js", "world-plaza.js"):
         js = (STATIC / "js" / name).read_text()
         labels.extend(re.findall(r"'([^'\n]*[\u4e00-\u9fff][^'\n]*)','([^'\n]+)'", js))
-    assert len(labels) == 16, labels
+    assert len(labels) == 17, labels
     for lang, names in zip(("zh", "en"), zip(*labels)):
         scene = trimesh.Scene()
         for text in names:

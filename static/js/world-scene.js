@@ -126,7 +126,9 @@ export function initScene({canvas, pins, enter, instruments, onLoss, onRestore})
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    const {landmarks,person,father,residents,market,square,gardenWalk,lighting,layout,scenery} = buildVillage(scene);
+    const showHall = document.body.dataset.roomAdmin === 'true';
+    const {landmarks,person,father,residents,market,square,gardenWalk,lighting,layout,scenery} =
+        buildVillage(scene, showHall);
     function setTime(now){
         const day=now.getHours()>=6 && now.getHours()<18;
         if(daylight===day)return;
@@ -219,7 +221,8 @@ export function initScene({canvas, pins, enter, instruments, onLoss, onRestore})
             // the court in front of the clipping plane.
             const narrow=clamp((1.45-w/h)/.85,0,1);
             const distance=18+3*narrow;
-            const span=Math.max(12.7,(21-2.2*narrow)*h/w);
+            // Leave room for the two near-side façades when the hall is present.
+            const span=Math.max(12.7,(showHall ? 25.8-1.2*narrow : 21-2.2*narrow)*h/w);
             target.set(0,2.47,-21.4);
             Object.assign(view,{yaw:0,pitch:.306+.26*narrow,distance,
                 fov:2*Math.atan(span/(2*distance))*180/Math.PI,reach:9+narrow*9,shiftX:0,shiftY:0});

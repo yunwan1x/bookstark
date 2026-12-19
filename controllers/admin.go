@@ -49,12 +49,21 @@ func ListMembers(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "20"))
 
-	members, total, err := models.ListAllMembers(page, pageSize)
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	members, total, pending, err := models.ListAllMembers(page, pageSize, c.Query("keyword"), c.Query("pending") == "1")
 	if err != nil {
 		apiError(c, http.StatusInternalServerError, "获取用户列表失败")
 		return
 	}
-	apiListSuccess(c, members, total, page, pageSize)
+	c.JSON(http.StatusOK, struct {
+		APIListResponse
+		Pending int64 `json:"pending"`
+	}{APIListResponse{Data: members, Total: total, Page: page, PageSize: pageSize, TotalPages: calcTotalPages(total, pageSize)}, pending})
 }
 
 func ApproveMember(c *gin.Context) {

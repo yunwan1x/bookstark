@@ -54,7 +54,7 @@
 </head>
 <body data-plaques-zh="/static/images/world-plaques-zh.glb?v={{assetVer "/static/images/world-plaques-zh.glb"}}"
       data-plaques-en="/static/images/world-plaques-en.glb?v={{assetVer "/static/images/world-plaques-en.glb"}}"
-      data-member="{{.MemberID}}" data-place="" data-scene="/static/js/world-scene.js?v={{assetVer "/static/js/world-scene.js"}}">
+      data-member="{{.MemberID}}" data-room-admin="{{.IsAdmin}}" data-place="" data-scene="/static/js/world-scene.js?v={{assetVer "/static/js/world-scene.js"}}">
 <main id="village" aria-label="{{call .T "world.title"}}">
   <canvas id="landscape" aria-hidden="true"></canvas>
   <div id="instruments" data-hls-src="/static/tv-preview/hls.min.js?v={{assetVer "/static/tv-preview/hls.min.js"}}" data-radio-sources-src="/static/js/radio-sources.js?v={{assetVer "/static/js/radio-sources.js"}}">
@@ -74,7 +74,8 @@
 <header id="bar">
   <div class="brand glass"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>BookStark</span><strong id="placeName"></strong></div>
   <div id="searchBox">
-    <form id="searchForm" class="glass" action="/search" role="search" target="_blank" rel="noopener noreferrer">
+    <form id="searchForm" class="glass" action="/search" role="search">
+      <input type="hidden" name="view" value="voxel">
       <button type="button" id="searchOpen" aria-label="{{call .T "world.search"}}" aria-controls="query" aria-expanded="false"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
       <input id="query" type="search" name="q" maxlength="100" aria-label="{{call .T "world.search"}}" placeholder="{{call .T "world.search"}}" autocomplete="off" aria-controls="hits" aria-expanded="false">
       <kbd>/</kbd>
@@ -83,10 +84,30 @@
     <div id="hits" hidden></div>
   </div>
   <div id="deskControls" hidden><a id="viewAll" class="round" target="_blank" rel="noopener noreferrer">{{call .T "home.view_all"}} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></div>
+  <details id="worldAccount">
+    <summary class="glass" aria-label="{{call .T "world.room_menu"}}" title="{{.Account}}"><i class="fa-solid fa-user"></i><span>{{call .T "world.personal"}}</span></summary>
+    <nav aria-label="{{call .T "world.room_menu"}}">
+      <strong>{{.Account}}</strong>
+      <a href="/profile?view=voxel"><i class="fa-solid fa-book-open"></i>{{call .T "world.personal"}}</a>
+      <a href="/home?view=voxel"><i class="fa-solid fa-house"></i>{{call .T "home.title"}}</a>
+      <a href="/topics?view=voxel"><i class="fa-solid fa-layer-group"></i>{{call .T "nav.topics"}}</a>
+      <a href="/search?view=voxel"><i class="fa-solid fa-magnifying-glass"></i>{{call .T "page.search.title"}}</a>
+      <a href="/images?view=voxel"><i class="fa-solid fa-images"></i>{{call .T "user.menu.images"}}</a>
+      <a href="/trash?view=voxel"><i class="fa-solid fa-trash-can"></i>{{call .T "user.menu.trash"}}</a>
+      {{if .IsAdmin}}
+      <a class="hall-link" href="/admin/system?view=voxel"><i class="fa-solid fa-building-columns"></i>{{call .T "world.hall"}}</a>
+      <a href="/admin/dashboard?view=voxel"><i class="fa-solid fa-chart-line"></i>{{call .T "user.menu.dashboard"}}</a>
+      <a href="/admin/tool-market?view=voxel"><i class="fa-solid fa-store"></i>{{call .T "world.market"}}</a>
+      <a href="/labels?view=voxel"><i class="fa-solid fa-tags"></i>{{call .T "page.labels.title"}}</a>
+      {{end}}
+    </nav>
+  </details>
   <a id="exit" class="glass" href="/home"><span>{{call .T "world.exit"}}</span><b>2D</b></a>
   <button id="back" class="glass" type="button" hidden><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{{call .T "world.back"}} <kbd>Esc</kbd></button>
 </header>
-<dialog id="guide"><form method="dialog"><button class="round" aria-label="{{call .T "common.close"}}">×</button><h2>{{call .T "world.title"}}</h2></form></dialog>
+<dialog id="guide"><form method="dialog"><button class="round" aria-label="{{call .T "common.close"}}">×</button><h2>{{call .T "world.title"}}</h2></form>
+  <p>{{call .T "world.room_hint"}}</p>{{if .IsAdmin}}<p>{{call .T "world.hall_hint"}}</p>{{end}}
+</dialog>
 <div id="notice" role="status" hidden></div>
 <noscript>{{call .T "home.noscript"}} <a href="/home">{{call .T "world.exit"}}</a></noscript>
 <script src="/static/js/utils.js?v={{assetVer "/static/js/utils.js"}}"></script>

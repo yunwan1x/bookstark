@@ -221,7 +221,35 @@ function hall(b,key,cn,en,tiles,lamp) {
     plaque(b,0,y,2.39,w,library?1.13:1.02,cn,en,false,finish);
 }
 
-export function buildSquare({model,lamp,bush,random,tree,gable}) {
+// The west-bank hall mirrors the repair stand. Its clock, columns and sign
+// share one picking target and the same baked lettering as the public halls.
+function townHall(b, lamp, gable) {
+    const jade = [0x093e37,0x135f51,0x1c8067];
+    for (let i=0;i<3;i++) b(0,.04+i*.12,.21,3.64-i*.24,.12,3.18-i*.29,0xc3af8f);
+    b(0,.4,-.22,2.92,2.1,2.04,0xf3d197);
+    b(0,.4,.83,1.03,1.68,.13,walnut);
+    b(0,.4,.91,.045,1.68,.04,rim);
+    for (const s of [-1,1]) {
+        b(s*.12,1.05,.96,.08,.1,.09,gold);
+        b(s*.98,.94,.83,.6,.92,.09,oak);
+        for (const x of [-.135,.135]) b(s*.98+x,1.04,.89,.205,.72,.04,0xffdb71);
+        b(s*1.31,.4,1.02,.21,2.1,.24,walnut);
+        b(s*1.31,.4,1.02,.34,.24,.34,rim);
+        lamp(b,s*1.31,1.71,1.25,.51);
+    }
+    gable(b,2.4,3.62,3.02,jade);
+    b(0,2.55,.32,1.35,1.93,1.32,0xcd873f);
+    b(0,3.29,1,1.06,1.06,.09,walnut);
+    b(0,3.38,1.06,.88,.88,.06,0xffe9ac);
+    b(0,3.8,1.11,.066,.35,.04,walnut);
+    b(.093,3.78,1.12,.25,.06,.04,walnut);
+    for (let i=0;i<4;i++) b(0,4.44+i*.19,.32,1.85-.4*i,.2,1.85-.4*i,jade[i%3]);
+    b(0,5.2,.32,.13,.39,.13,gold);
+    b(0,5.51,.32,.21,.2,.21,gold,Math.PI/4);
+    plaque(b,0,2.64,1.59,2.25,.74,'村务厅','Town hall',true);
+}
+
+export function buildSquare({model,lamp,bush,random,tree,gable,showHall}) {
     const arch=model(0,0,gateZ);
     arch.group.scale.set(1.30,.97,1);
     const props=model(), entrances=new Map();
@@ -366,6 +394,12 @@ export function buildSquare({model,lamp,bush,random,tree,gable}) {
     plaque(repair,0,2.79,1.33,1.91,.69,'⚙ 工具','Tools');
     entrances.set(repair.group,'tools');
     obstacles.push({group:repair.group,width:3.28,depth:2.54});
+    if (showHall) {
+        const office=model(-9.45,0,-19.65,.55);
+        townHall(office,lamp,gable);
+        entrances.set(office.group,'hall');
+        obstacles.push({group:office.group,width:3.64,depth:3.18});
+    }
     for(let i=-7;i<=7;i++){
         const x=i*1.5;
         tree(x,0,hallZ-3.42-random(),.35+random()*.35,false);

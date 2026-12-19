@@ -124,6 +124,7 @@
 
     function updateURL() {
         var url = '/search?q=' + encodeURIComponent(currentKeyword);
+        if (window.BookStarkRoom) url += '&view=voxel';
         if (currentTab && currentTab !== 'all') {
             url += '&tab=' + encodeURIComponent(currentTab);
         }
@@ -415,6 +416,10 @@
     }
 
     function renderItem(type, icon, title, meta, snippet, href) {
+        if (window.BookStarkRoom) {
+            var target = window.BookStarkRoom.destination(href, type);
+            if (target !== href) href = escAttr(target);
+        }
         var html = '<a href="' + href + '" class="search-item list-row">';
         html += '<div class="search-icon ' + type + '"><i class="fa-solid ' + icon + '"></i></div>';
         html += '<div class="search-body">';

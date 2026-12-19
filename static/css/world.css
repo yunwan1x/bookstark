@@ -292,3 +292,30 @@ body[data-place=""] #camera .round {
     body[data-place=""] #camera .round { width:34px; height:34px; }
     body[data-place=""] #dock { bottom:max(9px,env(safe-area-inset-bottom)); }
 }
+
+/* The account menu stays available even when the renderer is unavailable. */
+#worldAccount { margin-left:auto; color:#153e36; }
+#worldAccount summary.glass { display:flex; min-width:46px; padding:0; border-radius:50%; }
+#worldAccount summary::-webkit-details-marker { display:none; }
+#worldAccount summary span { display:none; }
+body[data-place="study"] #worldAccount summary.glass { border-radius:22px; padding:0 14px; gap:8px; }
+body[data-place="study"] #worldAccount summary span { display:inline; }
+#worldAccount[open] summary.glass { color:#fff1c8; background:#103e37; box-shadow:0 0 0 2px #e6b567; }
+#worldAccount nav {
+    position:absolute; top:calc(100% + 9px); right:0; width:min(270px,100%);
+    max-height:calc(100dvh - var(--top) - var(--bottom) - 62px);
+    overflow:auto; overscroll-behavior:contain; padding:8px; background:#fdf5e2;
+    border:2px solid #ce9c59; border-radius:17px; box-shadow:0 10px 25px #19070165;
+}
+#worldAccount nav strong { display:block; padding:8px 12px; overflow-wrap:anywhere; border-bottom:1px solid #dfd1b3; }
+#worldAccount nav a { display:flex; align-items:center; gap:12px; min-height:43px; padding:6px 12px; font-size:15px; font-weight:600; border-radius:8px; }
+#worldAccount nav i { width:20px; text-align:center; color:#0e6555; }
+#worldAccount nav .hall-link { border-top:1px solid #dfd1b3; border-radius:0; }
+#worldAccount nav a:is(:hover,:focus-visible) { background:#f3dfb8; }
+@media (max-width:900px) {
+    #worldAccount summary.glass { min-width:40px; min-height:40px; font-size:15px; }
+}
+@media (max-width:400px) {
+    body[data-place=""] #bar { gap:6px; }
+    body[data-place=""] #bar #searchForm { padding-inline:8px; }
+}

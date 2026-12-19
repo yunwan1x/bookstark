@@ -95,6 +95,23 @@ func TestWorldDeskBrowser(t *testing.T) {
 	runIsolatedBrowser(t, "world_desk_browser_test.cjs", setupRoomStorage)
 }
 
+func TestWorldManagementBrowser(t *testing.T) {
+	runIsolatedBrowser(t, "world_management_browser_test.cjs", setupRoomStorage, func(t *testing.T) {
+		for _, account := range []string{"staff", "shen"} {
+			member := models.Member{
+				Account: account, Email: account + "@example.org", Password: conf.App.AdminPassword,
+				Role: 1, Status: 1, CreateTime: time.Now(), CreateAt: time.Now().Unix(),
+			}
+			if account == "shen" {
+				member.Status = 0
+			}
+			if err := member.Insert(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}
+
 func runIsolatedBrowser(t *testing.T, script string, setup ...func(*testing.T)) {
 	if os.Getenv("BOOKSTARK_BROWSER_TEST") != "1" {
 		t.Skip("set BOOKSTARK_BROWSER_TEST=1 and make playwright available to Node")

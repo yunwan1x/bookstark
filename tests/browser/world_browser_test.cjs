@@ -277,6 +277,12 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     await back();
     await page.locator('#exit').click();
     await page.waitForURL(origin+'/home');
+    // Pick the actual clock tower on the left bank with a narrow viewport.
+    await page.goto(origin+'/world#plaza');
+    await page.locator('#landscape[data-ready]').waitFor();
+    await page.mouse.click(39,450);
+    await page.waitForURL(origin+'/admin/system?view=voxel');
+    await page.locator('#roomPending').waitFor();
     await page.addInitScript(()=>{const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...args){return t==='webgl2'?null:get.call(this,t,...args);};});
     await page.goto(origin+'/world');
     await page.waitForSelector('.flat #sceneStatus');

@@ -19,11 +19,11 @@
   }
 
   function isAuthed() {
-    return !!document.getElementById('searchTrigger');
+    return !!(document.getElementById('searchTrigger') || document.getElementById('roomSearch'));
   }
 
   function isAdmin() {
-    return !!document.querySelector('a[href="/admin/system"], a[href="/admin/dashboard"]');
+    return !!document.querySelector('a[href="/admin/system"], a[href="/admin/dashboard"], .room-switch a[href^="/admin/system?"]');
   }
 
   function icon(name) {
@@ -347,14 +347,14 @@
     if (typeof item.run === 'function') {
       item.run();
     } else if (item.href) {
-      window.location.href = item.href;
+      window.location.href = window.BookStarkRoom ? window.BookStarkRoom.destination(item.href) : item.href;
     }
   }
 
   function runGlobalSearch() {
     var q = state.query || '';
     if (!q) return;
-    window.location.href = '/search?q=' + encodeURIComponent(q);
+    window.location.href = '/search?q=' + encodeURIComponent(q) + (window.BookStarkRoom ? '&view=voxel' : '');
   }
 
   function newNote() {

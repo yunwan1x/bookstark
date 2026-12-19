@@ -46,8 +46,12 @@
     function applyTheme(theme) {
         var next = normalizeTheme(theme);
         var scheme = themeScheme(next);
+        // Keep the user's 2D preference in the profile form, independent of
+        // the desk lamp. HUD and glass overrides must not leak onto the paper.
+        var room = document.documentElement.hasAttribute('data-world-room');
+        if (room) scheme = document.documentElement.dataset.roomLight || 'light';
         document.documentElement.setAttribute('data-theme', scheme);
-        document.documentElement.setAttribute('data-theme-style', next);
+        document.documentElement.setAttribute('data-theme-style', room ? 'voxel' : next);
         var select = document.getElementById('profile-theme');
         if (select) select.value = next;
         updateToggleIcon(next);
@@ -1003,6 +1007,7 @@
     }
 
     function initScienceBackground() {
+        if (document.documentElement.hasAttribute('data-world-room')) return;
         if (window.BookStarkAppearance) { applyAppearance(window.BookStarkAppearance); return; }
         applyScienceBackground(getBackgroundEnabled());
         syncBackgroundControl();
@@ -1010,6 +1015,7 @@
 
     function applyAppearance(pref, previewURL) {
         window.BookStarkAppearance = Object.assign({}, pref);
+        if (document.documentElement.hasAttribute('data-world-room')) return;
         stopScienceFunctionGraphs();
         applyScienceBackground(pref.mode === 'dynamic');
         document.documentElement.setAttribute('data-background-static', pref.animated ? 'off' : 'on');
@@ -1059,7 +1065,10 @@
         toggle: toggleTheme,
         set: setTheme,
         apply: applyTheme,
-        get: function() { return document.documentElement.getAttribute('data-theme-style') || getPreferredTheme(); },
+        get: function() {
+            if (document.documentElement.hasAttribute('data-world-room')) return getPreferredTheme();
+            return document.documentElement.getAttribute('data-theme-style') || getPreferredTheme();
+        },
         normalize: normalizeTheme,
         isDark: isDarkTheme,
         observeCherry: observeCherryTheme
