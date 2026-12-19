@@ -12,6 +12,7 @@ import {referenceTracks} from '../physics/footprint.js'
 import {tireWidth,tireRadius} from '../physics/footprint.js'
 import {feedRect,previewRect,mirrorPixels} from '../cockpit/display.js'
 import {makeSight} from '../camera/sight.js'
+import {makePaneQuery,monitorFreshness} from '../camera/screen-consumers.js'
 import {makeMirrors} from '../mirrors/mirror-mesh.js'
 import {makeDashboard} from '../cockpit/dashboard.js'
 import {makeDriverLap} from '../cockpit/driver-lap.js'
@@ -41,6 +42,7 @@ import {angles,corners} from '../physics/physics.js'
 import {forecast} from '../physics/motor.js'
 import {plan} from '../ui/fallback.js'
 import {makeMeasureCamera} from '../training/measure-camera.js'
+import {makeStaticSunCache} from './static-sun-shadow.js'
 
 const rad=Math.PI/180, V=T.Vector3
 function local(p,x,h,f){
@@ -56,8 +58,10 @@ export {frontGroundBlind as blind} from '../cockpit/cabin-occlusion.js'
 // No additional camera, extra field of view, or second reflection.
 export function composite(floatRT=false,samples=2){
   const type=floatRT?T.HalfFloatType:T.UnsignedByteType
-  const feeds=[mirrorPixels(0),mirrorPixels(1),mirrorPixels(2),[600,330],[264,330]].map(([w,h])=>{
-    const rt=new T.WebGLRenderTarget(w,h,{samples,type})
+  const feeds=[mirrorPixels(0),mirrorPixels(1),mirrorPixels(2),[600,330],[264,330]].map(([w,h],i)=>{
+    // All five passes still depth-test against their own multisample depth
+    // storage. Only the two display-only feeds never consume resolved depth.
+    const rt=new T.WebGLRenderTarget(w,h,{samples,type,resolveDepthBuffer:i<3})
     rt.base=[w,h]
     return rt
   })
@@ -150,7 +154,17 @@ export function track(parent,color,width){
         pos.setXYZ(i*2+j,pts[i].x+(2*j-1)*dz*k,0,pts[i].z-(2*j-1)*dx*k)
       }
     }
-    center.needsUpdate=true;tangent.needsUpdate=true;pos.needsUpdate=true;g.setDrawRange(0,6*Math.max(0,pts.length-1))
+    // Each point above fully overwrites two xyz vertices. Repeated updates
+    // before drawing replace the pending prefix; an empty or clipped frame
+    // cannot make old vertices visible. Initial/context-restored uploads
+    // still allocate the entire attribute through the renderer.
+    const floats=Math.min(pos.array.length,pts.length*6)
+    if(floats)for(const attr of [center,tangent,pos]){
+      attr.clearUpdateRanges()
+      attr.addUpdateRange(0,floats)
+      attr.needsUpdate=true
+    }
+    g.setDrawRange(0,6*Math.max(0,pts.length-1))
   }
 }
 export function makeRenderer(canvas,cabin,textures){
@@ -185,6 +199,17 @@ export function makeRenderer(canvas,cabin,textures){
  const updateField=makeField(scene)
  const physicsXray=makePhysicsXray(scene)
  const optic=new T.PerspectiveCamera(),convex=makeConvex(renderer,mirrorSamples),rearFeed=makeRearFeed(renderer)
+ const paneQuery=makePaneQuery(),screens=monitorFreshness(),sunDepth=makeStaticSunCache()
+ canvas.addEventListener('webglcontextrestored',()=>{screens.clear();sunDepth.reset()})
+ function releaseExpanded(keep){
+   for(const i of [3,4]){
+     if(keep===i)continue
+     const rt=ui.feeds[i]
+     if(i===3)rearFeed.releaseExpanded(rt.base[0])
+     if(rt.width===rt.base[0]&&rt.height===rt.base[1])continue
+     rt.setSize(...rt.base);screens.clear(1<<(i-3))
+   }
+ }
  let wipers,cabinView,mirrors,dashboard,lap,sight,propObject,currentProp,worldBounds,laminate
  let sealHeadlights=false,sealOutdoor,sealDome
  let garage,roof,target,player,traffic,glassCar,windowMask,garageKey,capture
@@ -194,6 +219,7 @@ export function makeRenderer(canvas,cabin,textures){
    scene.remove(obj)
  }
  function load(layout,car){
+   releaseExpanded(-1);screens.clear();sunDepth.reset()
    measure.clear()
    showroom?.dispose()
    showroom=null
@@ -215,7 +241,7 @@ export function makeRenderer(canvas,cabin,textures){
    if(sealHeadlights&&layout.outdoor)sealOutdoor=makeSealOutdoorProjector(scene)
    wipers?.attach(cabinView.getObjectByName('Bonnet'))
    mirrors=makeMirrors(car,ui.feeds,true)
-   dashboard=makeDashboard(car,ui.feeds)
+   dashboard=makeDashboard(car,ui.feeds,!!layout.highway)
    lap=makeDriverLap(car)
    dashboard.group.add(lap.group)
    cabinView.add(mirrors.group,dashboard.group)
@@ -243,7 +269,7 @@ export function makeRenderer(canvas,cabin,textures){
    }
    if(nextKey!==garageKey)garage=layout.highway?buildHighway(scene,textures):
      layout.outdoor?buildOutdoor(scene,layout,textures):buildGarage(scene,layout,textures,floatRT)
-   if(layout.highway)highway=highwayLight(scene,textures,garage.getObjectByName('Mountain range').material.map,floatRT)
+   if(layout.highway)highway=highwayLight(scene,textures,garage.getObjectByName('Mountain range').material.map,floatRT,sealOutdoor)
    if(highway)highway.lens=drivingCamera(renderer,car,floatRT)
    garageKey=nextKey
    roof=garage.getObjectByName('ceiling')??new T.Group()
@@ -327,7 +353,16 @@ export function makeRenderer(canvas,cabin,textures){
    const W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr),aspect=W/H
    if(!W||!H)return
    if(W!==canvas.width||H!==canvas.height)renderer.setSize(W,H,false)
+   // The diagnostic read has independent raw targets. It must not evict
+   // the still displayed, enlarged buffer while the inspector is open.
+   if(!config.sensorCapture){
+     const full=view===0&&!config.showroom&&!config.measure?expand:-1
+     releaseExpanded(full)
+     if(view!==0||config.showroom||config.measure)screens.clear()
+     if(full>=0)screens.clear(full===3?2:full===4?1:3)
+   }
    if(config.showroom){
+     sunDepth.reset()
      wipers?.pose(0)
      showroom??=showroomStage(renderer,car,textures.courtfloor,textures.courtlight,cabinView)
      showroom.draw(config.orbit,W,H,!config.studio,config.closeCar)
@@ -383,7 +418,10 @@ export function makeRenderer(canvas,cabin,textures){
    const xrayActive=physicsXray.update(showXray,s,car,view===1)
    syncWorldLight(!!layout.outdoor,p.yaw,layout.outdoorSpec?.theme==='hutong',p.gradeAngle,p.bankAngle)
    if(highway)highway.capture(renderer,traffic)
-   else parking.capture(p,config)
+   else if(parking.capture(p,config))sunDepth.reset()
+   // Non-parking, moving, diagnostic and custom vehicles retain legacy updates.
+   const parkedSun=layout.outdoor&&!highway&&!s.v&&!config.measure&&!config.sensorCapture&&!localCars.has(car.id)&&garage.userData.parkingSun
+   if(!parkedSun)sunDepth.reset()
    let shadowPending=!!layout.outdoor&&!config.sensorCapture
    function paint(camera,rt=null,body=true,traces=false,overlay=false,sideFeed=false,cubeFace=0){
      glassCar.visible=sideFeed||rt===ui.feeds[0]||rt===ui.feeds[2];windowMask.visible=rt===ui.feeds[1]
@@ -396,7 +434,7 @@ export function makeRenderer(canvas,cabin,textures){
      // only) visible feed. Bind a current shadow depth texture before any
      // highway pass, including that mirror and the hood reflection camera.
      if(shadowPending&&(highway||body||glassCar.visible||!rt)){
-       renderer.shadowMap.needsUpdate=true
+       if(!parkedSun||sunDepth.needs(renderer,scene,camera,parkedSun))renderer.shadowMap.needsUpdate=true
        shadowPending=false
      }
      if(windowMask.visible)cabinView.visible=true
@@ -442,8 +480,8 @@ export function makeRenderer(canvas,cabin,textures){
        if(g.radius>0)convex(g,g.radius,rt,(lens,buf)=>paint(lens,buf,false,false,false,true),highway?1150:120)
        else paint(mirrorCamera(optic,g,highway?1150:80),rt,false)
      }else if(i===3){
-       rearFeed(p,car,rt,s.gear==='R',paint)
-     }else paint(map(p.x,p.z,p.yaw,10.5,rt.width/rt.height),rt,true,true)
+       rearFeed(p,car,rt,s.gear==='R',paint);screens.drawn(0)
+     }else {paint(map(p.x,p.z,p.yaw,10.5,rt.width/rt.height),rt,true,true);screens.drawn(1)}
    }
    const survey=measure.begin(config,aspect,s,car,layout)
    if(survey){
@@ -556,6 +594,15 @@ export function makeRenderer(canvas,cabin,textures){
      dashboard.update(s,config)
      cabinView.updateMatrixWorld(true)
      shown=sight.sync(driverCamera(lens,p,car,config,aspect),config)
+     // Keep sight.sync's original union for hit testing and screen controls.
+     if(!highway){
+       const on=config.camera&&!config.cockpitMedia
+       const directMask=on?paneQuery(dashboard.monitor,lens,W,H):0
+       const virtual=on?laminate.reflectionEye(lens,config):null
+       const reflected=paneQuery(dashboard.monitor,virtual,Math.round(416*Math.min(aspect,1)),Math.round(416*Math.min(1/aspect,1)))
+       const active=screens.demand(directMask,reflected,shown[3])
+       shown=[shown[0],shown[1],shown[2],!!(active&1),!!(active&2)]
+     }
      if(garage.userData.cornerRim)placeMenu(garage.userData.cornerRim,lens)
    }
    // Inset and inspection passes must use the same pixel bounds for the

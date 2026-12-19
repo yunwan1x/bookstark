@@ -1,0 +1,65 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
+const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
+const hook=registerHooks({resolve(name,context,next){
+  const out=next(name==='three'?vendor:name,context)
+  if(name==='three'||context.parentURL===vendor)out.format='module'
+  return out
+}})
+const T=await import('three')
+const {makeStaticSunCache,registerStreetCanopy}=await import('../src/rendering/static-sun-shadow.js')
+hook.deregister()
+function fixture(){
+  const scene=new T.Scene(),eye=new T.PerspectiveCamera(),sun=new T.DirectionalLight()
+  const mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial())
+  const parent=new T.Group();parent.add(mesh)
+  sun.castShadow=mesh.castShadow=true
+  sun.shadow.map=new T.WebGLRenderTarget(2048,2048)
+  scene.add(sun,parent)
+  const cache=makeStaticSunCache()
+  const renderer={shadowMap:{enabled:true,type:T.PCFShadowMap,autoUpdate:false}}
+  const needs=()=>cache.needs(renderer,scene,eye,sun)
+  return {cache,eye,scene,mesh,parent,sun,needs,renderer}
+}
+test('sun map reuse survives a head turn, not a displaced/hidden/replaced caster or shadow/light change',()=>{
+  const f=fixture(),{needs,eye,parent,mesh,sun}=f
+  const stable=()=>{assert.equal(needs(),true);assert.equal(needs(),false)}
+  stable();eye.rotateY(.3);eye.updateMatrixWorld();assert.equal(needs(),false)
+  parent.position.x+=.001;stable()
+  mesh.visible=false;stable();mesh.visible=true;stable()
+  mesh.geometry.attributes.position.needsUpdate=true;stable()
+  mesh.geometry.drawRange.count=3;stable()
+  mesh.material.side=T.DoubleSide;stable()
+  sun.position.x+=.002;stable()
+  sun.target.position.set(0,.2,0);sun.target.updateMatrixWorld();stable()
+  sun.shadow.camera.zoom=1.3;sun.shadow.camera.updateProjectionMatrix();stable()
+  sun.shadow.map.dispose();stable()
+  f.cache.reset();stable()
+  f.renderer.shadowMap.needsUpdate=true;assert.equal(needs(),true)
+  f.renderer.shadowMap.needsUpdate=false;assert.equal(needs(),false)
+})
+test('dynamic light, shader depth, skinned/animated or unknown alpha caster stays on native path',()=>{
+  const f=fixture(),{needs,mesh,scene}=f
+  const fresh=()=>{assert.equal(needs(),true);assert.equal(needs(),true)}
+  mesh.customDepthMaterial=new T.MeshDepthMaterial();fresh();delete mesh.customDepthMaterial
+  mesh.morphTargetInfluences=[.5];fresh();delete mesh.morphTargetInfluences
+  mesh.material.alphaMap=new T.Texture();fresh();mesh.material.alphaMap=null
+  const spot=new T.SpotLight();spot.castShadow=true;scene.add(spot);fresh()
+  spot.visible=false;assert.equal(needs(),true);assert.equal(needs(),false)
+  mesh.onBeforeShadow=()=>{};fresh()
+})
+test('only registered immutable foliage alpha atlas, specific texture/source and UV versions can be reused',()=>{
+  const {mesh,needs}=fixture()
+  const img={width:2048,height:2048,getContext(){}},map=new T.Texture(img)
+  const leaf=new T.MeshLambertMaterial({map,alphaTest:.32,alphaToCoverage:true,side:T.DoubleSide,shadowSide:T.DoubleSide})
+  mesh.material=leaf
+  assert.equal(needs(),true);assert.equal(needs(),true)
+  registerStreetCanopy(leaf,map)
+  assert.equal(needs(),true);assert.equal(needs(),false)
+  map.offset.x=.01;assert.equal(needs(),true);assert.equal(needs(),false)
+  map.matrixAutoUpdate=false;map.matrix.elements[6]=.03;assert.equal(needs(),true);assert.equal(needs(),false)
+  mesh.geometry.attributes.uv.needsUpdate=true;assert.equal(needs(),true);assert.equal(needs(),false)
+  map.needsUpdate=true;assert.equal(needs(),true);assert.equal(needs(),false)
+  map.image={...img};assert.equal(needs(),true);assert.equal(needs(),true)
+})

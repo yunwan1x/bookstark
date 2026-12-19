@@ -233,7 +233,8 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
       trim.ambientLevel.value=room?.62+.23*pool:.73+.27*direct
     }
     if(config.measure||config.sensorCapture)return
-    if(!fixed.ready.value){
+    const first=!fixed.ready.value
+    if(first){
       fixed.lotEye.value.set(room?0:layout.start.x,1.31,room?aim:layout.start.z)
       sample(stage,fixed.lotEye.value,true)
       fixed.lotImage.value=fixed.previousLot.value=stage.texture
@@ -261,6 +262,7 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
     }else{
       moving.progress.value=T.MathUtils.smoothstep(travel,.01,.86)
     }
+    return !room&&first // the empty-street probe wrote a different shadow map
   },dispose(){
     stage.dispose()
     for(const rt of rolling)releaseProbe(renderer,rt)

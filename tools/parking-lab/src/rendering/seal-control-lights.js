@@ -42,7 +42,7 @@ export function makeSealOutdoorProjector(scene){
   })
   scene.add(rig)
   let old=0,lastX=NaN,lastY=NaN,lastZ=NaN,lastA=NaN,lastPitch=NaN,lastRoll=NaN
-  return {rig,update(p,level){
+  return {rig,emitters,update(p,level){
     rig.visible=level>0
     if(!level){old=0;return}
     const y=p.y||0,pitch=p.gradeAngle||0,roll=p.bankAngle||0

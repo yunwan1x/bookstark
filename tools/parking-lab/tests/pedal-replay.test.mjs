@@ -12,13 +12,14 @@ const part=(a,z)=>src.slice(src.indexOf(a),src.indexOf(z,src.indexOf(a)))
 function live(gear,percent,wall=false){
   const layout={start:{x:0,z:0,yaw:0},obstacles:[]},car=driverCars.at(-1)
   if(wall)layout.obstacles.push({x:0,z:(gear==='R'?1:-1)*(car.l/2+.117),w:10,l:.2,name:'test wall'})
-  const c={updateParkingCues(){},parkingImpact(){},parkAlerts:{quiet(){}},practicePedals,step,driveClock,layout,car,s:{...createState(layout,car),gear},
+  const counts={steps:0,refreshes:0,cues:0}
+  const c={counts,updateParkingCues(){counts.cues++},parkingImpact(){},parkAlerts:{quiet(){}},practicePedals,step(...args){counts.steps++;return step(...args)},driveClock,layout,car,s:{...createState(layout,car),gear},
     cfg:{returnMode:2,creep:false,gasPercent:percent,brakePercent:percent},requestAnimationFrame(){},captureEyes:()=>({}),
     // halt() releases real cockpit holds before sampling the final pedal frame.
     // The VM has no HTML controls, but must represent that production boundary.
     cockpit:{clears:0,clear(){this.clears++}},
     freeLook:{tick(){},cancel(){}},driving:{gripping:()=>false,cancel(){}},quick:null,isLocked:()=>false,
-    assisted(){},refresh(){},notify(){},observeTrial(){},selectedSignals:()=>0,supportsWipers:()=>false,
+    assisted(){},refresh(){counts.refreshes++},notify(){},observeTrial(){},selectedSignals:()=>0,supportsWipers:()=>false,
     document:{hidden:false},clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),localCars:new Map()}
   runInNewContext(`
     const controls={gas:new Set(),brake:new Set(),left:new Set(),right:new Set()},brakes=controls.brake
@@ -72,6 +73,21 @@ test('rapid press/release in one simulation frame does not resurrect the pedal; 
   c.inputAction('brake',true,'s',50);c.halt();c.halt()
   assert.equal(c.cockpit.clears,2)
   assert.deepEqual(c.frames().map(a=>a[2]),[false,.45,false,.45,false])
+})
+
+test('P and N held-brake physics and radar run on unchanged frames without triggering new drawing; R/D still refresh',()=>{
+  for(const gear of ['P','N','R','D']){
+    const c=live(gear,100);c.tick(0);c.inputAction('brake',true,'keyboard',0)
+    c.tick(20);c.tick(40)
+    const before={...c.counts}
+    for(let t=60;t<=1240;t+=20)c.tick(t)
+    assert.equal(c.counts.steps-before.steps,60)
+    assert.ok(c.counts.cues-before.cues>=60)
+    assert.equal(c.counts.refreshes-before.refreshes,'PN'.includes(gear)?0:60)
+    const release=c.counts.refreshes
+    c.inputAction('brake',false,'keyboard',1240)
+    assert.ok(c.counts.refreshes>release)
+  }
 })
 
 test('a solid wall constrains speed without releasing the real pedal, changing gear or enabling auto-hold',()=>{

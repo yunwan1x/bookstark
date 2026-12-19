@@ -2,6 +2,7 @@ import * as T from 'three'
 import {worldLight} from '../rendering/world-light.js'
 import {unpack,localCars} from './mod-mesh.js'
 import {doorGradient,fairPaint} from '../cockpit/door-finish.js'
+import {indexStockShell,stockDmiShell} from './stock-dmi-index.js'
 import {cnBody,plateHeight,frontPlateHeight} from './cn-shell.js'
 import {wheelLoad} from '../physics/tire-load.js'
 import {tireWidth} from '../physics/footprint.js'
@@ -1247,11 +1248,13 @@ export function exteriorBody(car,{showroomMirrorShell=false}={}){
   const {id:kind,w=1.82,l=4.66,wb=2.74,rear=.94,h=1.48,suv=false,noHousing=false,track=w-(suv?.27:.25),rearTrack=track}=car
   const r=car.tireRadius||(suv?.355:.32),rearWidth=tireWidth(car,true)
   const displayMirror=kind==='sealdmi'&&!noHousing&&showroomMirrorShell===true
+  const indexed=!displayMirror&&stockDmiShell(car)&&!localCars.has(kind)
   const key=[kind,w,l,wb,rear,h,suv,track,rearTrack,noHousing,!!car.separateFrontWipers,r,rearWidth].join('/')+
-    (displayMirror?'/showroom-mirror':'')
+    (displayMirror?'/showroom-mirror':indexed?'/indexed':'')
   if(!cars.has(key)){
     const mod=kind&&unpack(car)
     const body=mod||(kind?cnBody(car,r,displayMirror):build({w,l,wb,rear,h,suv,track,rearTrack,noHousing},r,rearWidth))
+    if(indexed&&!mod)indexStockShell(body)
     cars.set(key,{body,imported:!!mod})
   }
   return cars.get(key)

@@ -24,7 +24,7 @@ test('展厅海豹 DM-i 的被动镜壳不混用驾驶、无壳镜像或其它�
   assert.equal(exteriorBody(car).body,before)
   for(const c of [{...car,noHousing:true},fleet.find(c=>c.id==='seal')])
     assert.equal(exteriorBody(c,display).body,exteriorBody(c).body)
-  const a=before.attributes,b=show.attributes
+  const a=(before.index?before.toNonIndexed():before).attributes,b=show.attributes
   assert.deepEqual(a.uv.array,b.uv.array)
   const [p,q]=[a.position,b.position]
   assert.equal(p.count,q.count)
@@ -55,19 +55,20 @@ test('展厅海豹 DM-i 的被动镜壳不混用驾驶、无壳镜像或其它�
 function coverage(geometry,angle,natural){
   const camera=new PerspectiveCamera(23,1091/900,.15,50),yaw=new Matrix4().makeRotationY(natural?angle:0)
   showroomLens(camera,car,angle,1091/900,natural)
-  const {position:p,surface}=geometry.attributes,near=Math.sign(angle)
+  const {position:p,surface}=geometry.attributes,{index}=geometry,near=Math.sign(angle)
   const project=v=>{
     v.applyMatrix4(yaw).project(camera)
     return [(v.x+1)*1091,(1-v.y)*900,v.z]
   }
   const result=new Map()
-  for(let i=0;i<p.count;i+=3){
-    const vs=[0,1,2].map(j=>new Vector3().fromBufferAttribute(p,i+j))
+  for(let i=0;i<(index?.count??p.count);i+=3){
+    const corners=[0,1,2].map(j=>index?index.getX(i+j):i+j)
+    const vs=corners.map(k=>new Vector3().fromBufferAttribute(p,k))
     if(vs.some(v=>near*v.x<.865||Math.abs(v.z-cz)>.172||Math.abs(v.y-cy)>.083))continue
     const [[a,b,x],[c,d,y],[e,f,z]]=vs.map(project)
     const det=(c-a)*(f-b)-(e-a)*(d-b)
     if(Math.abs(det)<1e-9)continue
-    const kind=repeater(geometry.attributes,i)?16:surface.getX(i)
+    const kind=repeater(geometry.attributes,corners[0])?16:surface.getX(corners[0])
     for(let u=Math.ceil(Math.min(a,c,e));u<=Math.max(a,c,e);u++)
       for(let v=Math.ceil(Math.min(b,d,f));v<=Math.max(b,d,f);v++){
         const h=((u-a)*(f-b)-(e-a)*(v-b))/det,k=((c-a)*(v-b)-(u-a)*(d-b))/det

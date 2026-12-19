@@ -578,6 +578,14 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
       mesh.geometry.attributes.trafficState.setXYZW(i,blink,+!!v.brake,v.id%32+(ev?32:0),coverage)
     }
   }
+  // All live instances are densely rewritten from zero every update. This
+  // survives sorting, respawns and missed draws: replace (don't append to)
+  // a pending range. Three still allocates the full array for new GL buffers.
+  function activePrefix(attribute,count){
+    attribute.clearUpdateRanges()
+    attribute.addUpdateRange(0,count*attribute.itemSize)
+    attribute.needsUpdate=true
+  }
   function place(x,y,z,rx,ry,w=1,l=1){
     local.rotation.set(rx,ry,0,'YXZ')
     local.position.set(x,y,z)
@@ -634,10 +642,10 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
     for(const m of batches){
       m.visible=m.count>0
       if(!m.visible)continue
-      m.instanceMatrix.needsUpdate=true
+      activePrefix(m.instanceMatrix,m.count)
       if(m.instanceColor){
-        m.instanceColor.needsUpdate=true
-        m.geometry.attributes.trafficState.needsUpdate=true
+        activePrefix(m.instanceColor,m.count)
+        activePrefix(m.geometry.attributes.trafficState,m.count)
       }
       m.boundingSphere=null
     }

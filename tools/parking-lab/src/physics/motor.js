@@ -208,19 +208,28 @@ export function sweep(pose,layout,car,wheel,ds,turn=null) {
     },bound,!!turn)
     if (first!==Infinity) {
       const distance = length*i+first
-      const report = {distance,pose:advance(pose,car,wheel,direction*distance)}
-      nearest(report.pose,layout,car,report,turn?turn.wheelAt(distance):wheel)
-      return contactInfo(report,layout,car)
+      return forecastContactAt(pose,layout,car,wheel,ds,distance,turn?turn.wheelAt(distance):wheel)
     }
   }
   return null
 }
 
+// Re-evaluate the current obstacle, contact point and body part at a known
+// swept distance. The motion solver and the observational forecast share
+// exactly the same witness calculation; no report is retained by a cache.
+export function forecastContactAt(pose,layout,car,wheel,ds,distance,atWheel=wheel) {
+  const report={distance,pose:advance(pose,car,wheel,(ds<0?-1:1)*distance)}
+  nearest(report.pose,layout,car,report,atWheel)
+  return contactInfo(report,layout,car)
+}
+
 // Only the visual guide uses an 8 cm sample interval.
-export function forecast(s,layout,car,report=null) {
+export function forecast(s,layout,car,report=null,{path=true,cast=sweep}={}) {
   if (s.gear!=='R' && s.gear!=='D') return []
-  const dir = s.gear==='D'?1:-1, hit = sweep(s.pose,layout,car,s.wheel,dir*8)
+  const dir = s.gear==='D'?1:-1, hit = cast(s.pose,layout,car,s.wheel,dir*8)
   if (hit && report) Object.assign(report,hit,{roll:rollBy(copyRoll(s),car,s.wheel,dir*hit.distance)})
+  // Never skip the exact sweep, even when no visible guide needs its samples.
+  if(!path)return []
   const poses = [s.pose]
   for (let i=1;i<=100 && (!hit || .08*i<hit.distance-1e-10);i++)
     poses.push(advance(s.pose,car,s.wheel,dir*.08*i))

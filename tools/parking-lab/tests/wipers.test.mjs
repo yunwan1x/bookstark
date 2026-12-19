@@ -110,7 +110,8 @@ test('separate active shell removes both moulded wipers from exterior and driver
   const ext=c=>exteriorBody(c).body
   const staticBody=ext(car),activeBody=ext(active)
   assert.equal(ext(car),staticBody);assert.equal(ext(active),activeBody)
-  assert.equal(pos(staticBody).count-pos(activeBody).count,pos(wipers.geometry).count)
+  const corners=g=>g.index?.count??pos(g).count
+  assert.equal(corners(staticBody)-corners(activeBody),corners(wipers.geometry))
   const bonnet=c=>bonnetGeometry(c,.61*c.h,-.192*c.l)
   const staticBonnet=bonnet(car),activeBonnet=bonnet(active)
   assert.ok(staticBonnet.index.count>activeBonnet.index.count)

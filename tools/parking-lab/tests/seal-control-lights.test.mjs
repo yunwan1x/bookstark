@@ -30,7 +30,7 @@ test('Seal controls exclude the EV, custom lighting and imported bodies; no othe
   }
 })
 test('both UV-mapped front projector cores exist in both physical lens housings, no white output on recesses, indicators, rear or paint',()=>{
-  const g=exteriorBody(car).body,{position:p,surface:s,uv}=g.attributes
+  const body=exteriorBody(car).body,{position:p,surface:s,uv}=(body.index?body.toNonIndexed():body).attributes
   const counts=[[0,0],[0,0]],sums=counts.map(a=>a.map(()=>new T.Vector3())),v=new T.Vector3()
   // Sample the actual triangulation, not an image bounding box.
   for(let i=0;i<p.count;i+=3){
@@ -68,7 +68,7 @@ test('B2 keeps the reversing spill on the stock Seal right source; rear fog, bra
   const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader}
   garage.userData.deck.material.onBeforeCompile(shader)
   const u=shader.uniforms
-  const {position:p,surface:kind}=exteriorBody(car).body.attributes
+  const body=exteriorBody(car).body,{position:p,surface:kind}=(body.index?body.toNonIndexed():body).attributes
   for(const sign of [-1,1]){
     const sum=new T.Vector3();let n=0
     for(let i=0;i<p.count;i++)if(kind.getX(i)===4&&p.getZ(i)>car.l*.35&&p.getY(i)<car.h*.41&&p.getX(i)*sign>0){

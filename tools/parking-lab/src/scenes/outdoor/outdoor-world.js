@@ -172,6 +172,7 @@ export function buildOutdoor(scene, layout, textures) {
   sun.shadow.normalBias = 0.016
   sun.shadow.radius = 2.6
   root.add(hemi, sun)
+  root.userData.parkingSun=sun
 
   const sunlight=worldLight.sunDirW.value
   const sky=skyVault(textures.sky,Math.atan2(sunlight.x,-sunlight.z),new T.Color(0xc4d5e2))

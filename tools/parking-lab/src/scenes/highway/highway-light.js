@@ -9,7 +9,7 @@ import {movingEnvironment} from './highway-environment.js'
 
 // The panorama supplies distant sky radiance only. The carriageways, passing
 // traffic, mountains, signs and vegetation are all world-space geometry.
-export function highwayLight(scene,textures,forest,hdr=false){
+export function highwayLight(scene,textures,forest,hdr=false,headlamps=null){
   const original=worldLight.sunDirW.value.clone()
   const sunDir=worldLight.sunDirW.value
   // Highway stations face their own world north, independent of the
@@ -28,7 +28,7 @@ export function highwayLight(scene,textures,forest,hdr=false){
   const fog=new T.FogExp2(0xb9cfe0,.00096)
   scene.background=fog.color
   const {sky,map,skyDrift}=skyVault(textures.sky,azimuth,fog.color)
-  const environment=movingEnvironment(hdr)
+  const environment=movingEnvironment(hdr,headlamps)
   const flow=makeHighwayTraffic(map,sky.material.uniforms.rotation.value,textures,forest,skyDrift,environment.uniforms)
   scene.add(hemi,sun,sun.target,sky,flow)
   return {fog,map,skyDrift,rotation:sky.material.uniforms.rotation.value,update(sim){

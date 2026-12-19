@@ -40,10 +40,11 @@ export function sampleObject(see,p,obstacle){
   if(h>1.8)for(let y=.09;y<h&&best!==1;y+=.18)sample(y)
   return best
 }
-export function predict(s,layout,car,cfg){
+export function predict(s,layout,car,cfg,options={}){
   const report={}
-  const path=forecast(s,layout,car,report)
-  const see=makeVision(layout,car,s.pose,{...cfg,wheel:s.wheel})
+  const path=forecast(s,layout,car,report,options)
+  // Field sampling and a contact report are the only consumers of optical rays.
+  const see=options.field!==false||report.obstacle?makeVision(layout,car,s.pose,{...cfg,wheel:s.wheel}):null
   const out={path,see,report:null}
   if(!report.obstacle||!['R','D'].includes(s.gear))return out
   const kind=sampleObject(see,report.pt,report.obstacle)

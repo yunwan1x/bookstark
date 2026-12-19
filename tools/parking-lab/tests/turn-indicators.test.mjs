@@ -94,7 +94,9 @@ test('only the two existing DM-i housing strips are marked to repeat the matchin
   for(const noHousing of [false,true]){
     const model=makeCar({...car,noHousing}),mesh=model.children[0]
     const {position:p,surface:k,uv}=mesh.geometry.attributes,side=[[],[]]
-    for(let i=0;i<p.count;i++){
+    const index=mesh.geometry.index
+    for(let corner=0;corner<(index?.count??p.count);corner++){
+      const i=index?index.getX(corner):corner
       if(uv.getX(i)>.9999&&uv.getY(i)<.0001){
         assert.equal(k.getX(i),3,'the designated guide is untextured metal when unlit')
         const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
@@ -106,6 +108,22 @@ test('only the two existing DM-i housing strips are marked to repeat the matchin
     // 7 strip segments × 2 triangles × 3 vertices, for each mirror.
     assert.deepEqual(side.map(s=>s.length),[42,42])
     assert.deepEqual(side[0],side[1])
+    // Two triangles per travelling segment share a diagonal and each pair
+    // meets the next one on a continuous strip (not seven duplicate quads).
+    const strip=side[0],area=(a,b,c)=>Math.hypot(
+      (b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]),
+      (b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]),
+      (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))
+    const ids=p=>p.join(',')
+    const segments=[]
+    for(let start=0;start<strip.length;start+=6){
+      const [a,b,c,d,e,f]=strip.slice(start,start+6)
+      assert.ok(area(a,b,c)>0&&area(d,e,f)>0)
+      const points=new Set([a,b,c,d,e,f].map(ids));assert.equal(points.size,4)
+      if(segments.length)assert.equal([...points].filter(p=>segments.at(-1).has(p)).length,2)
+      segments.push(points)
+    }
+    assert.equal(new Set(segments.map(s=>[...s].sort().join(';'))).size,7)
     const axis=j=>Math.max(...side[0].map(p=>p[j]))-Math.min(...side[0].map(p=>p[j]))
     assert.ok(axis(0)>.05 && axis(1)<.013 && axis(2)>.11)
     const body=mesh.material

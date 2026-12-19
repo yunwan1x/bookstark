@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {canopyAtlas,leafMaterial,photo} from '../highway/highway-texture.js'
 import {tile,rough,block,cover} from './street-kit.js'
+import {registerStreetCanopy} from '../../rendering/static-sun-shadow.js'
 
 // Tiered crowns, strapped trunks and ground planting. All clusters are
 // fixed in the street so two eyes, all mirrors and every shadow agree.
@@ -26,6 +27,7 @@ export function streetGarden(root,ceiling,textures,stone,shadeTrees){
   soil.customProgramCacheKey=()=> 'tree well'
   const atlas=canopyAtlas(textures)
   const foliage=leafMaterial(atlas)
+  registerStreetCanopy(foliage,atlas)
   const batches=[[],[]],axis=new V(0,1,0),p=new T.Object3D()
   const beds={a:[],v:[],c:[],i:[]},crowns={a:[],v:[],c:[],i:[]}
   function wood(a,b,r,high=true){

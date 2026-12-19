@@ -469,7 +469,7 @@ export function instrumentFrames(car){
   screen(center,width,height)
   return {group,center,cluster,clusterWidth,clusterHeight,width,height,videoHeight,attach}
 }
-export function makeDashboard(car,feeds){
+export function makeDashboard(car,feeds,highway=false){
   const {group,center,cluster,clusterWidth,clusterHeight,width,height,videoHeight,attach}=instrumentFrames(car)
   displayCover(cluster,car,clusterWidth,clusterHeight,true)
   displayCover(center,car,width,height,false)
@@ -493,8 +493,12 @@ export function makeDashboard(car,feeds){
   // The centre screen stays readable when the spokes cross the cluster.
   // Capture this car once before it is placed in traffic. No extra world
   // render on steering, no extra camera feed or distance aids.
-  const portrait=new T.WebGLRenderTarget(480,270,{samples:2})
+  // layout.highway is immutable for this dashboard lifetime. Its right
+  // pane always samples laneMap, never the standby portrait. Parking and
+  // showroom dashboards still own and capture their usual full-size target.
+  const portrait=highway?null:new T.WebGLRenderTarget(480,270,{samples:2})
   function captureCar(renderer,player){
+    if(!portrait)return
     const stage=new T.Scene(),view=new T.PerspectiveCamera(22,16/9,.1,30)
     const key=new T.DirectionalLight(0xfff9ef,2)
     key.position.set(-3,6,-4)
@@ -515,17 +519,17 @@ export function makeDashboard(car,feeds){
   const dc=dial.getContext('2d'),statusMap=new T.CanvasTexture(dial)
   statusMap.colorSpace=T.SRGBColorSpace
   const laneMap={value:null}
-  function status(s,speed){
-    if(s.highway){
-      if(!laneMap.value){
-        const sprite=document.createElement('canvas')
-        sprite.width=504;sprite.height=330
-        laneMap.value=new T.CanvasTexture(sprite)
-        laneMap.value.colorSpace=T.SRGBColorSpace
-      }
-      trafficDisplay(laneMap.value.image.getContext('2d'),s.highway,litSignals(s))
-      laneMap.value.needsUpdate=true
+  function traffic(s,signals){
+    if(!laneMap.value){
+      const sprite=document.createElement('canvas')
+      sprite.width=504;sprite.height=330
+      laneMap.value=new T.CanvasTexture(sprite)
+      laneMap.value.colorSpace=T.SRGBColorSpace
     }
+    trafficDisplay(laneMap.value.image.getContext('2d'),s.highway,signals)
+    laneMap.value.needsUpdate=true
+  }
+  function status(s,speed){
     if(dmi&&dc.roundRect){
       dmiStatus(dc,s,speed)
       statusMap.needsUpdate=true
@@ -566,7 +570,7 @@ export function makeDashboard(car,feeds){
     statusMap.needsUpdate=true
   }
   const standbyGlass=attach(center,new T.PlaneGeometry(width-.002,videoHeight-.001),new T.ShaderMaterial({
-    uniforms:{laneMap,cruising:{value:false},portrait:{value:portrait.texture},digits:{value:statusMap},outdoorEnv:worldLight.outdoorEnv,sunDirW:worldLight.sunDirW},
+    uniforms:{laneMap,cruising:{value:false},portrait:{value:portrait?.texture??null},digits:{value:statusMap},outdoorEnv:worldLight.outdoorEnv,sunDirW:worldLight.sunDirW},
     vertexShader:`varying vec2 vUv; varying vec3 nw,vw;
       void main(){
         vUv=uv;
@@ -621,7 +625,7 @@ export function makeDashboard(car,feeds){
   }),0,0,.0004)
   if(dmi)standbyGlass.userData.cockpitControl='media'
   standbyGlass.material.addEventListener('dispose',()=>{
-    portrait.dispose()
+    portrait?.dispose()
     statusMap.dispose()
     laneMap.value?.dispose()
   })
@@ -630,16 +634,38 @@ export function makeDashboard(car,feeds){
   const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   const panel=attach(cluster,new T.PlaneGeometry(clusterWidth,clusterHeight),new T.MeshBasicMaterial({map}),0,0,.001)
-  let last
+  let last,lastStatus,lastCluster
   function gauges(s,cfg){
     const speed=(Math.abs(s.v)*3.6).toFixed(s.highway?0:1)
-    const info=gaugeText(s,cfg)
-    const key=s.gear+speed+info+!!s.braking+'/'+litSignals(s)+(s.highway?s.highway.target+'/'+s.blink+'/'+Math.floor(s.highway.time*12):'')
-      +(dmi?'/'+dmiRoadPower(s)+'/'+Math.round(s.wheel||0)+'/'+!!s.hold+'/'+(s.headlampMode||'off')+'/'+!!s.rearFog:'')
-    if(last===key)return
+    const info=gaugeText(s,cfg),signals=litSignals(s),power=dmi?dmiRoadPower(s):null
+    // Preserve the original combined invalidation for the moving traffic
+    // map: controls/power can change it even within the same 12 Hz bucket.
+    const key=s.gear+speed+info+!!s.braking+'/'+signals+(s.highway?s.highway.target+'/'+s.blink+'/'+Math.floor(s.highway.time*12):'')
+      +(dmi?'/'+power+'/'+Math.round(s.wheel||0)+'/'+!!s.hold+'/'+(s.headlampMode||'off')+'/'+!!s.rearFog:'')
+    if(last===key){
+      // The camera may have hidden a parking standby update. Catch up on
+      // the first frame the mesh is actually drawn, even if state is stable.
+      if(dmi&&!s.highway&&standbyGlass.visible&&lastStatus!==key){
+        status(s,speed)
+        lastStatus=key
+      }
+      return
+    }
     last=key
-    status(s,speed)
+    if(s.highway)traffic(s,signals)
+    const split=dmi&&s.highway&&dc.roundRect&&ctx.roundRect
+    const statusKey=split?'highway/'+s.gear+'/'+speed+'/'+s.highway.target:key
+    if((!dmi||s.highway||standbyGlass.visible)&&lastStatus!==statusKey){
+      status(s,speed)
+      lastStatus=statusKey
+    }
     standbyGlass.material.uniforms.cruising.value=!!s.highway
+    // Neither the road animation, wheel angle nor an unlit blink phase
+    // changes the Seal highway cluster. Keep every actual digit and telltale.
+    const clusterKey=split?['highway',s.gear,speed,info,!!s.braking,signals,s.highway.target,power,
+      !!s.hold,s.headlampMode||'off',!!s.rearFog,info.includes('cm')&&s.gap<.4].join('/'):key
+    if(clusterKey===lastCluster)return
+    lastCluster=clusterKey
     if(dmi&&ctx.roundRect){
       dmiCluster(ctx,s,speed,info)
       drawBeamTelltale(ctx,s.headlampMode,395,40,.55,true)

@@ -169,3 +169,49 @@ test('十分钟连续巡航抽查，远近车辆无遗漏、无残影、实例�
     assert.equal(n,sim.traffic.length)
   }
 })
+
+test('每个活动批次上传实例前缀：扩容、缩短、重排及隔帧消费不会留下旧车',t=>{
+  const vehicles=[vehicle(2,'truck',30),vehicle(3,'truck',120),vehicle(4,'truck',290),
+    vehicle(5,'car',140),vehicle(6,'car',270)]
+  const {sim,group,update}=setup(t,...vehicles)
+  const batches=group.children.filter(o=>o.isInstancedMesh)
+  assert.equal(batches.length,7)
+  const attrs=m=>[m.instanceMatrix,m.instanceColor,m.geometry.attributes.trafficState].filter(Boolean)
+  const state=new Map()
+  let capacity=0,active=0
+  for(const m of batches){
+    assert.ok(m.count>0,m.name)
+    for(const a of attrs(m)){
+      const n=m.count*a.itemSize
+      assert.deepEqual(a.updateRanges,[{start:0,count:n}])
+      capacity+=a.array.byteLength;active+=n*a.array.BYTES_PER_ELEMENT
+      // Three's initial allocation (also after context restore) uses the
+      // whole typed array; only subsequent subData updates use ranges.
+      state.set(a,{copy:a.array.slice(),version:a.version});a.clearUpdateRanges()
+    }
+  }
+  assert.ok(active>0&&active<capacity/2)
+  function flush(){
+    for(const m of batches)for(const a of attrs(m)){
+      const record=state.get(a),n=m.count*a.itemSize
+      if(!m.visible)continue
+      assert.ok(record.version<a.version,m.name)
+      assert.deepEqual(a.updateRanges,[{start:0,count:n}])
+      record.copy.set(a.array.subarray(0,n),0)
+      assert.deepEqual(record.copy.subarray(0,n),a.array.subarray(0,n))
+      a.clearUpdateRanges();record.version=a.version
+    }
+  }
+  const truck=vehicles[0]
+  for(let i=0;i<3;i++){
+    sim.traffic=[...vehicles].reverse().map(v=>({...v,x:v.x+1+i,brake:!v.brake}))
+    sim.traffic.push({...truck,id:35,s:37,z:-37})
+    update()
+  }
+  flush()
+  sim.traffic=[];update()
+  for(const m of batches)for(const a of attrs(m)){
+    assert.equal(m.visible,false);assert.equal(a.version,state.get(a).version)
+  }
+  sim.traffic=[{...truck,id:36,signal:1,brake:false}];sim.time=.4;update();flush()
+})

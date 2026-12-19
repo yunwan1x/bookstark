@@ -50,7 +50,7 @@ export function makeRearFeed(renderer,nearest=false){
       }`
   })
   scene.add(new T.Mesh(new T.PlaneGeometry(2,2),shader))
-  return (p,car,rt,traces,paint)=>{
+  function draw(p,car,rt,traces,paint){
     const s=rearSpec(car)
     if(!s.multi)return paint(rearCamera(lens,p,car,s),rt,false,traces)
     const size=Math.round(rt.width*.8)
@@ -73,4 +73,11 @@ export function makeRearFeed(renderer,nearest=false){
     renderer.clear()
     renderer.render(scene,quad)
   }
+  // setSize releases attachments immediately; normal size is allocated
+  // lazily on the first actually observed fisheye frame.
+  draw.releaseExpanded=baseWidth=>{
+    const size=Math.round(baseWidth*.8)
+    if(cube.width>size)cube.setSize(size,size)
+  }
+  return draw
 }

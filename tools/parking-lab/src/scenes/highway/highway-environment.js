@@ -37,7 +37,7 @@ export function sceneUniforms(){
     spanAxis:{value:new T.Vector4()},soffit:{value:new T.Vector2()}}
 }
 
-export function movingEnvironment(hdr){
+export function movingEnvironment(hdr,headlamps=null){
   const targets=[0,1].map(()=>new T.WebGLCubeRenderTarget(160,{
     type:hdr?T.HalfFloatType:T.UnsignedByteType,generateMipmaps:true,
     minFilter:T.LinearMipmapLinearFilter
@@ -57,18 +57,53 @@ export function movingEnvironment(hdr){
     if(travelled>=interval||travelled<0||!uniforms.sampleReady.value){
       const fresh=travelled>interval*2.3||travelled<0||!uniforms.sampleReady.value
       const save=[scene.fog,renderer.autoClear,flow.visible,traffic.visible]
-      // Only scenery, the sky and the sun participate. The sampled paint
-      // and glass must never read a cubemap attached for writing.
-      flow.visible=traffic.visible=false
-      renderer.autoClear=true
-      if(!sun.shadow.map)renderer.shadowMap.needsUpdate=true
+      const shadowMap=renderer.shadowMap,gate=shadowMap.needsUpdate
+      const active=headlamps?.rig.visible?headlamps.emitters:null
+      const cold=active?.filter(l=>l.visible&&l.castShadow&&!l.shadow.map)
+      const held=[]
+      // Remember which target is actually filled. The paint uniforms blend
+      // the last two completed captures; never overwrite the one they read.
+      const previous=index
       index=1-index
-      // Allocate all mip levels before CubeCamera temporarily disables them.
-      renderer.initRenderTarget(targets[index])
-      camera.renderTarget=targets[index]
-      const p=roadPose(ego.s+3,ego.offset,ego.s)
-      camera.position.set(p.x,p.y+1.18,p.z)
-      try{camera.update(renderer,scene)}finally{
+      const target=targets[index],oldTarget=renderer.getRenderTarget(),oldFace=renderer.getActiveCubeFace(),
+        oldMip=renderer.getActiveMipmapLevel(),xr=renderer.xr.enabled,mips=target.texture.generateMipmaps
+      try{
+        // No traffic in its own reflection. A just-enabled pair of lamps
+        // still participates in the terrain's sampler2DShadow arrays.
+        flow.visible=traffic.visible=false
+        renderer.autoClear=true
+        if(cold?.length){
+          // Open the global gate only for the first missing depth images.
+          // Do not re-render a warm sun (or overwrite a warm driving beam
+          // with shadows from this deliberately incomplete caster mask).
+          for(const light of [sun,...active]){
+            const s=light.shadow
+            if(!s.map)continue
+            held.push([s,s.autoUpdate,s.needsUpdate])
+            s.autoUpdate=s.needsUpdate=false
+          }
+          for(const light of cold)light.shadow.needsUpdate=true
+        }
+        if(!sun.shadow.map||cold?.length)shadowMap.needsUpdate=true
+        renderer.initRenderTarget(target)
+        camera.renderTarget=targets[index]
+        const p=roadPose(ego.s+3,ego.offset,ego.s)
+        camera.position.set(p.x,p.y+1.18,p.z)
+        camera.update(renderer,scene)
+      }catch(error){
+        // CubeCamera normally restores these after face 5. A failed face
+        // must not be advertised as the next sample or stay bound.
+        index=previous;target.texture.generateMipmaps=mips
+        renderer.xr.enabled=xr;renderer.setRenderTarget(oldTarget,oldFace,oldMip)
+        throw error
+      }finally{
+        for(const [s,auto,pending] of held){s.autoUpdate=auto;s.needsUpdate=pending}
+        if(cold?.length){
+          shadowMap.needsUpdate=gate
+          // The first ordinary paint opens its regular global gate. Mark
+          // only the freshly primed beams to include the *restored* traffic.
+          for(const light of cold)light.shadow.needsUpdate=true
+        }
         ;[scene.fog,renderer.autoClear,flow.visible,traffic.visible]=save
       }
       interval=Math.abs(ego.s-span.bridge)<25?2.4:6.2

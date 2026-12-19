@@ -1226,6 +1226,8 @@ function initEvents(){
 const driveUntil=driveClock(dt=>{
   if(!film&&!isLocked()&&(actions.size||brakeTap||s.v||s.rigid&&!s.rigid.still||lockTarget!=null||!s.hold&&cfg.creep&&'RD'.includes(s.gear))){
     const before=s.wheel,prev=s.pose,previousSpeed=s.v,previousContact=s.hit&&s.contact
+    const previousHold=s.hold,previousGap=s.gap,previousAcceleration=s.driveAcceleration
+    const previousRigid=s.rigid,previousLock=lockTarget,previousReturn=s.returnMotion,previousHit=s.hit
     const left=actions.has('left'),right=actions.has('right')
     const pedals=pedalFrame(brakeTap)
     const elapsed=step(s,layout,car,{steering:+right- +left,target:lockTarget,
@@ -1241,7 +1243,13 @@ const driveUntil=driveClock(dt=>{
     }
     brakeTap=false
     updateParkingCues()
-    refresh()
+    // Brake/key edges already dirty the display. Keep stepping physics and
+    // leasing the radar tone. Only suppress the identical, settled P/N tick.
+    // Unknown gears, active contacts/steering and every R/D tick keep drawing.
+    const settled=(s.gear==='P'||s.gear==='N')&&!s.v&&!previousSpeed&&!moved&&s.pose.yaw===prev.yaw&&
+      s.wheel===before&&s.hold===previousHold&&s.gap===previousGap&&s.driveAcceleration===previousAcceleration&&
+      !previousHit&&!s.hit&&!previousRigid&&!s.rigid&&lockTarget===previousLock&&!s.returnMotion&&!previousReturn
+    if(!settled)refresh()
   }
 })
 let then=0
@@ -1304,7 +1312,9 @@ async function start(){
   for(let i=1;i<=4;i++){const el=$(`#facade${i}Tex`);if(el)textures[`facade${i}`]=el}
   await Promise.all([$('#rim'),...Object.values(textures)].map(i=>i.decode()))
   renderer=makeRenderer($('#world'),null,textures)
-  practice=setupPractice({cfg,api:()=>({s,renderer,layout,standard,car,film,panelType:panel,locked:!!quiz||trial.submitted,assisted}),save,refresh,notify,record,meter,view,reset})
+  practice=setupPractice({cfg,api:()=>({s,renderer,layout,standard,car,film,panelType:panel,locked:!!quiz||trial.submitted,assisted,
+    quietForecast:!isLocked()&&!measure?.active&&!menu?.active()&&!brakeTap&&!actions.size&&lockTarget==null&&
+      !dragTarget&&!driving?.gripping()&&driverCars.includes(car)&&!localCars.has(car.id)}),save,refresh,notify,record,meter,view,reset})
   if(renderer.flat){cfg.view=1;$('#views').hidden=true}
   const qScene=Number(new URLSearchParams(location.search).get('scene'))
   if(Number.isInteger(qScene)&&qScene>=0&&qScene<scenes.length)index=qScene

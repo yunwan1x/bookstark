@@ -121,7 +121,7 @@ function steeringIcon(c,fg){
   c.restore()
 }
 export function dmiBands(rows){
-  let last
+  const last=[null,null]
   return (s,cfg)=>{
     const hw=s.highway,dark=!!hw
     const angle=Math.round(s.wheel||0)
@@ -130,11 +130,15 @@ export function dmiBands(rows){
     // shows speed, so repeat it only alongside the parking camera feed.
     const camera=!!cfg.camera&&!hw
     const speed=camera?(Math.abs(s.v??0)*3.6).toFixed(1):''
-    const key=[dark,camera,angle,!!s.hold,!!s.braking,!!s.gas,s.gear,distance,hw?.target,speed].join('/')
-    if(key===last)return
-    last=key
+    const status=gearLabel(s.gear)??(hw?'巡航设定  '+hw.target+' km/h':s.braking?'制动':s.hold?'驻车保持':s.gas?'加速':'滑行')
+    // These are independent CanvasTextures: steering/speed only change
+    // the bottom strip; trip distance only changes the upper strip.
+    const top=hw?'h/'+distance:'p/'+camera+'/'+!!s.hold
+    const bottom=[dark,camera,s.gear,angle,speed,status].join('/')
     for(const [i,{ctx:c,map}] of rows.entries()){
-      if(!c.roundRect)continue
+      const key=i?bottom:top
+      if(key===last[i]||!c.roundRect)continue
+      last[i]=key
       const fg=dark?'#deedf1':ink,accent=dark?'#87d8cc':'#106863'
       wash(c,0,0,864,105,dark?'#14222a':i?'#d8e4f0':'#eceee5',dark?'#0b161e':i?'#e9eaf1':'#e5eff0')
       c.fillStyle=dark?'#284150':'#b4cdd1';c.fillRect(14,i?0:103,836,2)
@@ -152,7 +156,6 @@ export function dmiBands(rows){
           label(c,turn,273,71,45,fg,700)
           label(c,speed+' km/h',501,73,51,color,700)
         }else label(c,'方向盘   '+turn,311,71,43,fg,700)
-        const status=gearLabel(s.gear)??(hw?'巡航设定  '+hw.target+' km/h':s.braking?'制动':s.hold?'驻车保持':s.gas?'加速':'滑行')
         label(c,status,camera?746:680,71,41,fg,600)
       }
       map.needsUpdate=true

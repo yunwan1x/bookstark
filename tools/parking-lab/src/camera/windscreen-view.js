@@ -112,35 +112,41 @@ export function glassView(cabin,car){
   const data=glass.material.uniforms
   data.dashView.value=rt.texture
   const hud=headUp(glass,car)
-  return {draw(renderer,eye,state,cfg){
+  // Used both by the reflection renderer and by its two display producers.
+  // The latter must see the exact same virtual eye and oblique near plane.
+  function reflectionEye(eye,cfg){
+    if(cfg.sensorCapture||cfg.measure||Math.abs(cfg.look)>1.72)return null
+    plane.copy(pane).applyMatrix4(cabin.matrixWorld)
+    if(plane.distanceToPoint(eye.position)<=.012)return
+    lens.position.copy(eye.position).addScaledVector(plane.normal,-2*plane.distanceToPoint(eye.position))
+    up.set(0,1,0).applyQuaternion(eye.quaternion).reflect(plane.normal)
+    forward.set(0,0,-1).applyQuaternion(eye.quaternion).reflect(plane.normal)
+    lens.up.copy(up)
+    lens.lookAt(forward.add(lens.position))
+    lens.updateMatrixWorld()
+    lens.projectionMatrix.copy(eye.projectionMatrix)
+    plane.applyMatrix4(lens.matrixWorldInverse)
+    clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant)
+    q.set(Math.sign(clip.x),Math.sign(clip.y),1,1).applyMatrix4(eye.projectionMatrixInverse)
+    const divisor=clip.dot(q)
+    if(divisor<.001)return
+    clip.multiplyScalar(2/divisor)
+    const e=lens.projectionMatrix.elements
+    e[2]=clip.x;e[6]=clip.y;e[10]=clip.z+1;e[14]=clip.w
+    lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert()
+    return lens
+  }
+  return {reflectionEye,draw(renderer,eye,state,cfg){
     hud.update(state,cfg)
     data.dashReady.value=0
-    if(cfg.sensorCapture||cfg.measure||Math.abs(cfg.look)>1.72)return
+    cabin.updateMatrixWorld(true)
+    if(!reflectionEye(eye,cfg))return
     const old=renderer.getRenderTarget(),face=renderer.getActiveCubeFace()
     renderer.getClearColor(clearColor)
     const alpha=renderer.getClearAlpha()
     const shown=omitted.map(o=>o.visible)
     try{
       for(const obj of omitted)obj.visible=false
-      cabin.updateMatrixWorld(true)
-      plane.copy(pane).applyMatrix4(cabin.matrixWorld)
-      if(plane.distanceToPoint(eye.position)<=.012)return
-      lens.position.copy(eye.position).addScaledVector(plane.normal,-2*plane.distanceToPoint(eye.position))
-      up.set(0,1,0).applyQuaternion(eye.quaternion).reflect(plane.normal)
-      forward.set(0,0,-1).applyQuaternion(eye.quaternion).reflect(plane.normal)
-      lens.up.copy(up)
-      lens.lookAt(forward.add(lens.position))
-      lens.updateMatrixWorld()
-      lens.projectionMatrix.copy(eye.projectionMatrix)
-      plane.applyMatrix4(lens.matrixWorldInverse)
-      clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant)
-      q.set(Math.sign(clip.x),Math.sign(clip.y),1,1).applyMatrix4(eye.projectionMatrixInverse)
-      const divisor=clip.dot(q)
-      if(divisor<.001)return
-      clip.multiplyScalar(2/divisor)
-      const e=lens.projectionMatrix.elements
-      e[2]=clip.x;e[6]=clip.y;e[10]=clip.z+1;e[14]=clip.w
-      lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert()
       data.dashTransform.value.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse).multiply(cabin.matrixWorld)
       rt.setSize(Math.round(416*Math.min(eye.aspect,1)),Math.round(416*Math.min(1/eye.aspect,1)))
       // The reflected ray can go out of the side window. In that case

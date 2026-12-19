@@ -1,3 +1,4 @@
+import {canReuseForecast,stationaryForecast} from './stationary-forecast.js'
 import {clampPitch} from '../camera/eye-pose.js'
 import {practiceProp,propNames,sampleObject,predict,setObstacle,fits,challenge} from './risk.js'
 import {seatLimits} from '../controls/seat-limits.js'
@@ -83,9 +84,9 @@ export function setupPractice({cfg,api,save,refresh,notify,record,meter,view,res
     if(xy)updateProp(practiceProp(xy.x,xy.z,cfg.cut,s.pose.yaw))
   })
   const sign=n=>n<0?'左':n>0?'右':''
-  const hazard=$('#hazard')
+  const hazard=$('#hazard'),memo=stationaryForecast()
   return function sync(st,settings){
-    const {layout,car,film,renderer,panelType}=api()
+    const ctx=api(),{layout,car,film,renderer,panelType}=ctx
     const active=settings.view===3
     setObstacle(layout,st.prop)
     $('#app').classList.toggle('vision',active)
@@ -99,7 +100,11 @@ export function setupPractice({cfg,api,save,refresh,notify,record,meter,view,res
     settings.displayAspect=settings.view!==0&&driverFrame?.clientHeight?
       driverFrame.clientWidth/driverFrame.clientHeight:ratio
     settings.currentGaze=true
-    const analysis=predict(st,layout,car,settings)
+    const reuse=canReuseForecast(st,layout,settings,ctx)
+    if(!reuse)memo.clear()
+    const analysis=predict(st,layout,car,settings,{field:active,
+      path:!!settings.assist&&!settings.measure&&!settings.showroom&&!renderer.flat,
+      cast:reuse?memo.cast:undefined})
     const {see,report}=analysis
     if(active){
       preview.querySelector('span').textContent=settings.kerb?'右镜看路沿':panes[settings.expand]||'眼点视野'
