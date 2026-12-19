@@ -838,7 +838,9 @@ export function dmiMount(pos,materials,[start,end],mounts){
     const nx=Math.sin(theta),nz=Math.cos(theta)
     let best=-Infinity
     for(const tri of buckets[bucket(y,sz>0)]){
-      const [a,b,c,dx,dy,dz,ex,ey,ez]=tri
+      // Read the dense triangle record directly in this hot projection loop.
+      const a=tri[0],b=tri[1],c=tri[2]
+      const dx=tri[3],dy=tri[4],dz=tri[5],ex=tri[6],ey=tri[7],ez=tri[8]
       const h=dx*nz-dz*nx,w=ex*nz-ez*nx,det=h*ey-w*dy
       if(Math.abs(det)<1e-11)continue
       const across=(x-a)*nz-(z-c)*nx
