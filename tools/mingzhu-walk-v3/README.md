@@ -16,11 +16,19 @@ node --no-warnings qa-auto/life-rules.mjs
 
 构建生成 `release/` 和 `bookstark-mingzhu-walk-<版本>.zip`。工具市场使用 ZIP 安装，工具号为 295。版本与更新说明在 `build_v3.py` 维护。3.138.0 使用 Node.js 25、Bun 1.3.14、Python 3.8、NumPy 1.24.4、SciPy 1.10.1 和 Pillow 9.5.0 验证。不同版本的压缩器、编码器可能产生不同的字节。
 
-## 经开街景样板：明珠广场站到正大广场
+## 全城街景：车流、人流和小动物
 
-从明珠广场站 D1 沿繁华大道向西、穿过欧风东街到正大广场一号门。繁华大道和莲花路采用较密的双向地面车流，支路保留较稀疏的来车。新增车辆使用游戏现有道路方向、跟车和路口灯控；不在下穿隧道、高架或商场铺地上增加车流。近处复用原有车模，较远处按同一辆车的位置、颜色和灯态实例化显示。视野外补车，切进室内停画街景。人行道和店前增加分散客流，地铁口、商业前场有小动物。数量、行为和路线是游戏模拟，不代表实地调查的交通流量或动物活动。
+原经开样板仍保留：从明珠广场站 D1 沿繁华大道向西，经欧风东街到正大广场一号门。其他已建成的片区根据自己的道路和场所生成街景，无须逐处手放车辆或人物。欧风东街入口的停车线与实际铺设的斑马线对齐；前方容不下整车时，队列先在横道外等候。
 
-局部规则：`node --test qa-auto/jingkai-fleet-rules.mjs qa-auto/footfall-pilot-rules.mjs qa-auto/jingkai-sidewalk-animals.mjs`。试点限本段，不改变其他片区的默认车流数量。
+- **地面车辆**只使用导航图中的合法行驶方向。主路车多，支路和住宅街较清静；地铁口台阶、步行街、水域和专用车道不作为普通汽车的出生点。补车从可见范围外驶入，靠近玩家才切换到完整可交互车模。
+- **高架车辆**使用可驾驶桥面的实际高程、宽度、方向和坡度，在真实连接处换匝道，不因为两层路在俯视图里相交就换层。桥面和下层街道共享原有额外车流预算（白天流畅模式 16、精细模式 22；夜间减少），不能把全市槽位总数当作同屏车辆数。
+- **行人和动物**只在能落脚的步道、已建公园步道或前坪上活动。猫、牵绳的狗及其主人、少量鸽群按位置和时段分配；通行空间不足、过街等候区、车道、未铺路地块和水面不强行补满。客流与动物路线、车流量和未实测桥梁的净空都是游戏模拟，不是实地统计或工程测量。
+
+南二环—宿松路立交落地前的并行车道按游戏路网局部拟合，保留双向各三条主线车道、两条独立匝道及地面辅路。绘制、升降定位和导航使用同一组调整后的桥面，避免主线梁和护栏压入匝道。合肥项目建设方曾介绍该处主线、转向匝道和宿松路下穿的分层关系；[项目说明](https://ah.people.com.cn/n2/2020/1203/c358428-34452598.html)不提供本次拟合采用的精确宽度或高程。
+
+验证时分别检查地面主次道路、桥上和桥下、住宅、公共设施、商业步行区、公园和外围道路。运行
+`node --test qa-auto/{jingkai-fleet-rules,city-ground-fleet-rules,footfall-pilot-rules,footfall-city-rules,jingkai-sidewalk-animals,city-sidewalk-animals}.mjs`。
+原图与候选预览须用相同版本的 Bun 构建；真实浏览器另看同一视角的可见数、道路上下层实际行驶和每帧耗时，不把候选点数当作画面结果。
 
 ## 明珠广场站到华地润园
 
@@ -87,6 +95,17 @@ node --no-warnings qa-auto/district-rules.mjs
 MZ_WAIT_PLAN=1 MZ_UI_ONLY=1 node tests/qa_auto.mjs identity
 MZ_WAIT_PLAN=1 ARCADE=1 MZ_NEW_SHOP=1 node tests/qa_auto.mjs identity,bay-shop,estates mobile
 ```
+
+### 实际启动验收
+
+对拟提交的正式构建做一次无探针启动检查；规则单测与脚本语法检查不能替代它。用 Python Playwright（`pip install playwright`，`python3 -m playwright install chromium`）运行：
+
+```sh
+python3 build_v3.py --no-zip
+python3 tests/qa_release_boot.py release
+```
+
+检查按原样提供构建文件，等待真实页面首帧和「可探索」状态，同时捕获初始化错误、重试界面及本地资源加载失败。已装 Chromium 时，可传 `--chromium /path/to/chromium`；`--screenshot` 可留存首屏证据。此检查不代替各场景验收，也不测 FPS。
 
 ## 本地开发预览（不打 ZIP）
 

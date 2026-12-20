@@ -134,7 +134,9 @@ export function carPool(T,scene,loadModel,glow,makePlate,label='小区车辆') {
     v.root.rotation.z+=(Math.max(-.027,Math.min(.027,rate*speed*.0025))*stiffness-v.root.rotation.z)*damp;
     v.root.visible=v.loadedModel===model;
     v.root.position.set(p.x,y,p.z);v.root.rotation.y=p.heading;v.shade.position.y=.025;
-    v.root.rotation.x+=(lean*stiffness-v.root.rotation.x)*damp;
+    // Separate body pitch from road grade so a pooled shell leaving a ramp has no stale tilt.
+    const bodyPitch=v.root.rotation.x+(v.roadPitch??0),roadPitch=v.roadPitch=p.pitch??0;
+    v.root.rotation.x=bodyPitch+(lean*stiffness-bodyPitch)*damp-roadPitch;
     if(style.scale)v.root.scale.set(...style.scale);else v.root.scale.setScalar(1);
     v.paint?.color.set(color);v.bodyPaint?.color.set(color);
     if(v.tail)v.tail.emissiveIntensity=brake?4.1:night?1.6:.16;

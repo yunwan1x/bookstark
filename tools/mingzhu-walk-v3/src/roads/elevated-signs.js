@@ -1,6 +1,7 @@
 import {plazaPhysics} from './expressway-kit.js';
 import {tollPlaza} from './toll-plaza.js';
 import {elevatedPlan} from './elevated-guide.js';
+import {elevatedFleet} from './elevated-fleet.js';
 import {landmarkKit} from '../landmarks/landmark-kit.js';
 
 const floor=5.38;
@@ -52,6 +53,17 @@ function draw(p,branch,message){
     if(p.kind==='tollAhead'){
       text(p.name,c,.302,.344,width-.18);
       text('前方 '+p.distance+' m',c,.706,.268,width-.3);
+    }else if(['mergeAhead','bendAhead','rampAhead'].includes(p.kind)){
+      const merge=p.kind==='mergeAhead',bend=p.kind==='bendAhead';
+      const desc=merge?'前方并入主线':bend?(p.side<0?'前方左弯':'前方右弯'):'前方上匝道';
+      const sub=bend?'减速慢行':p.guide;
+      text(desc,c,.30,.342,width-.18);
+      if(merge){
+        // A pair of converging lanes, not a lane-change instruction.
+        g.strokeStyle=white;g.lineWidth=.046;g.beginPath();g.moveTo(.35,.88);g.lineTo(.35,.56);
+        g.moveTo(.53,.87);g.quadraticCurveTo(.53,.75,.35,.67);g.stroke();
+      }else arrow(g,.40,.72,.32,bend?p.side:0);
+      text(sub,c+.22,.705,.253,width-.88);
     }else if(branch){
       const name=branch.name||'连接匝道';
       const direction=branch.toward?'向'+branch.toward:'';
@@ -198,11 +210,17 @@ export function fanhuaFrames(k,ground,tunnels){
   return count;
 }
 export function elevatedSigns({T,materials},world,ground,nav,features,details,transport,guidance,widthOf,existing,blocked,tunnels){
-  const {plans,forks,plazas}=elevatedPlan(nav,features,details,transport,ground,undefined,guidance,widthOf,existing,blocked);
+  let roads;
+  const {plans,forks,plazas}=elevatedPlan(nav,features,details,transport,ground,undefined,guidance,widthOf,existing,blocked,r=>{roads=r;});
+  const plaza=plazaPhysics(plazas,ground),fleet=elevatedFleet(roads,nav,ground,plaza.distribute);
   const stats={guideSites:plans.length,diverges:forks.length,rampSigns:0};
+  stats.deckFleetWays=fleet.ways;stats.deckFleetSlots=fleet.slots;
+  stats.mergeWarnings=plans.filter(p=>p.kind==='mergeAhead').length;
+  stats.bendWarnings=plans.filter(p=>p.kind==='bendAhead').length;
+  stats.rampApproaches=plans.filter(p=>p.kind==='rampAhead').length;
   stats.tolls=plans.filter(p=>p.kind==='toll').length;
   for(const p of plans)if(rampKinds.has(p.kind))stats.rampSigns++;
-  const root=new T.Group();root.name='城市快速路 · 指路标志';world.add(root);
+  const root=new T.Group();root.name='城市快速路 · 指路标志';root.userData.streamedRoadSigns=true;world.add(root);
   // One instanced draw for all four frontages; no new texture or asset.
   const portals=new T.Group(),kit=landmarkKit(T,materials,portals,()=>0);
   stats.fanhuaFrames=fanhuaFrames(kit,ground,tunnels);
@@ -241,5 +259,5 @@ export function elevatedSigns({T,materials},world,ground,nav,features,details,tr
       root.add(s.group);active.set(p,s);
     }
   }
-  return {...plazaPhysics(plazas,ground),plazas,update,stats,plans,forks,active,get message(){return message;}};
+  return {...plaza,fleet,plazas,update,stats,plans,forks,active,get message(){return message;}};
 }

@@ -20,6 +20,24 @@ export function d1SidewalkPigeons(k,ctx){
   }};
 }
 
+// One reusable pair for the streamed city. In local axes the complete short
+// hop is longitudinal, not across the sidewalk or through the adjacent lane.
+export function citySidewalkPigeons({T,root,materials,ground}){
+ let holder,sim,home;
+ function floor(x,z){return home.deck!==undefined?home.deck-.065:ground(home.x+home.cos*x+home.sin*z,home.z-home.sin*x+home.cos*z)+(home.source==='curb'?.064:0);}
+ return {update(site,time,dt,weather,x,z){
+  const d=site?Math.hypot(x-site.x,z-site.z):Infinity;
+  if(!site||weather==='night'||d>=34){if(holder)holder.visible=false;return;}
+  if(!holder){holder=new T.Group();holder.name='城市步道上的灰鸽';root.add(holder);
+   sim=pigeonFlock({T,root:holder,materials,floor},[[-.12,-.66,0,1.31],[.14,-.24,0,1.12]]);
+  }
+  if(home!==site){home=site;holder.position.set(site.x,0,site.z);holder.rotation.y=site.yaw;sim.reset();}
+  holder.visible=true;
+  const X=x-site.x,Z=z-site.z;
+  sim.update(time,dt,d,weather,X*site.cos-Z*site.sin,X*site.sin+Z*site.cos);
+ }};
+}
+
 function pigeonFlock({T,root,materials,floor},pocket){
   const flock=new T.Group();flock.name=pocket?'站外步道旁的鸽群':'喷泉旁的鸽群';root.add(flock);
   const batches=new Map(),parts=[],birds=[];
@@ -56,7 +74,7 @@ function pigeonFlock({T,root,materials,floor},pocket){
     const mesh=new T.InstancedMesh(geo,coat,slots.length);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);
     slots.forEach(({color},i)=>mesh.setColorAt(i,new T.Color(color)));parts.push({mesh,slots});
   }
-  return {update(time,dt,near,weather,px,pz){
+  return {reset(){birds.forEach((b,i)=>{b.phase='ground';b.t=0;b.yaw=i*1.28;});},update(time,dt,near,weather,px,pz){
     flock.visible=near<(pocket?34:56)&&weather!=='night';
     for(const {mesh} of parts)mesh.visible=flock.visible;
     if(!flock.visible)return;

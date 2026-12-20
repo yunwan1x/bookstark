@@ -1,7 +1,10 @@
 // Ground-level intersections in the game road network. Each row describes an incoming carriageway.
 // Stop-line x/z, outward bearing, road and inbound widths, pole offset, phase axis, road-name index, paint bits.
+// The wide D1 forecourt zebra is already drawn in the original street mesh.
+// Keep the controlled Oufeng approach on its incoming side, not over the zebra.
+export const oufengD1Zebra = Object.freeze({west:217.6,east:239.4,north:241.3,south:245.8});
 export const junctionSites = [
-  [[195.5,284.1,-1.5856,6.5,6.5,4.15,1,3,3],[223.4,246.4,3.0166,7.0,3.5,2.65,0,38,3],[240.9,265.4,1.7331,6.5,6.5,4.85,1,3,3]],
+  [[195.5,284.1,-1.5856,6.5,6.5,4.15,1,3,3],[224.27,239.45,3.0166,7.0,3.5,2.65,0,38,3,undefined,oufengD1Zebra],[240.9,265.4,1.7331,6.5,6.5,4.85,1,3,3]],
   [[386.1,-20.7,-1.5658,7.0,3.5,2.65,0,37,3],[409.7,-43.4,3.0163,6.5,6.5,4.15,1,8,3],[442.8,-24.4,1.5733,7.0,3.5,5.55,0,37,3],[419.4,-1.7,-0.1162,6.5,6.5,4.15,1,8,3]],
   [[-571.3,-197.9,-0.6556,7.0,3.5,2.65,0,14,3],[-576.0,-229.0,-2.2653,6.5,6.5,4.15,1,3,3],[-538.4,-245.3,2.466,7.0,3.5,2.65,0,14,3],[-534.9,-213.5,0.8191,6.5,6.5,4.15,1,3,3]],
   [[-197.0,600.5,0.8763,7.0,3.5,11.25,0,4,3],[-227.4,604.8,-0.6742,9.0,9.0,5.4,1,11,3],[-237.3,571.4,-2.2694,7.0,3.5,2.65,0,4,3]],

@@ -999,8 +999,12 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
     dashuTraffic(__mzNavigation,roadDetails,sharedRoadDecks),
     botanicTraffic(__mzNavigation,roadDetails,sharedRoadDecks),oldTownTraffic(__mzNavigation,roadDetails,sharedRoadDecks),
     infillFleet(__mzFill.routes,__mzNavigation,roadDetails,sharedRoadDecks)),roadHeight,lakeSignal,
-    {simulation:__mzCity,roaming:__mzRoaming,commuterRoaming,commuterMap:{nav:__mzNavigation,tags:roadDetails},
-      validLane:p=>cityBounds(p.x,p.z,2)&&!__mzGardens?.blocks(p,0,null)&&!__mzDetails?.blocks(p,0,null)&&!__mzAtlas.waterAt(p.x,p.z),
+    {simulation:__mzCity,roaming:__mzRoaming,commuterRoaming,commuterMap:{nav:__mzNavigation,tags:roadDetails,bridges:sharedRoadDecks,ground:K,elevated:__mzElevated.fleet,
+        raisedLimit:p=>__mzElevated.pace(p.x,p.z,p.y),
+        raisedBlocked:(p,previous)=>__mzElevated.blocked(p.x,p.z,p.y-K(p.x,p.z),true)||__mzRoadsideBlocksVehicle(p,previous),
+        makeGroundRoaming:allowRoad=>roamingTraffic(__mzNavigation,{...trafficNetwork,distribute:undefined,allowRoad,minWidth:3.2,random:randomStream('hefei/ground-commuters')})},
+      validLane:p=>cityBounds(p.x,p.z,2)&&!crossingEnvelope(oufengD1Zebra,p)&&
+        !__mzGardens?.blocks(p,0,null)&&!__mzDetails?.blocks(p,0,null)&&!__mzAtlas.waterAt(p.x,p.z),
       load:__mzLoadAsset,glow:__mzGlow,makePlate:makePlateTexture,touchesCar:Dy,touchesWalker:Oy});
   const busSignal=withSignals((t,next,last)=>signal(t,next,last)||__mzRoadsideBlocksVehicle(next,last));
   const blocksBus=(next,last)=>__mzTraffic.obstructsVehicle(next,last)||__mzTaxiBlocksVehicle(next,last)||
@@ -1483,7 +1487,8 @@ function __mzInitV3() {
   const driveways=laneReservations();
   __mzCampusRoads?.reserve(driveways);
   __mzReserveCycleBays(driveways);
-  __mzGardens=roadGardens(__mzTHREE,U,footEdges,features,arrivals.concat(__mzBus.tour.map(stop=>stop.spawn)),__mzAtlas.waterAt,K,__mzTrees(),__mzU.dark,__mzReserveLanes(),__mzRoadSigns.obscures,[__mzOldTown.parkWalk]);
+  const sceneryLanes=__mzReserveLanes();
+  __mzGardens=roadGardens(__mzTHREE,U,footEdges,features,arrivals.concat(__mzBus.tour.map(stop=>stop.spawn)),__mzAtlas.waterAt,K,__mzTrees(),__mzU.dark,sceneryLanes,__mzRoadSigns.obscures,[__mzOldTown.parkWalk]);
   __mzSections=streetSections(__mzTHREE,U,K,footEdges,__mzGardens.plan,(x,z)=>__mzAtlas.waterAt(x,z)||__mzFill.blocked(x,z,0,false),__mzTrees(),driveways,__mzCycles.sites,__mzFill.districts.walks.concat(__mzFill.outer?.walks??[]));
   __mzDetails=streetDetails({T:__mzTHREE,world:U,materials:__mzNeighborhoods.materials,ground:K,
     person:__mzPerson,city:__mzCity,layout:footEdges,plan:__mzGardens.plan,trees:__mzTrees(),
@@ -1555,7 +1560,13 @@ function __mzInitV3() {
       }
     }
   }
-  __mzWalkLinks.startFootfall(e9);
+  const regionalWaterAt=__mzStreetLife.makeRegionalWater(__mzFill.regional.water);
+  const walkSurface=(x,z)=>__mzTerrain(x,z)===surfaces.walk,zoneAt=(x,z)=>__mzCity.at(x,z)?.zone;
+  __mzWalkLinks.startFootfall(e9,{sections:__mzSections,zoneAt,walkSurface,waterAt:regionalWaterAt,minute:()=>day.minute,
+    pavedSites:__mzSouth.pavedSites,
+    clearStreet:(x,z)=>!sceneryLanes.occupied(x,z,1,0,.5,.5)});
+  __mzStreetLife.startCityAnimals({features,roadDetails,sections:__mzSections,links:__mzWalkLinks.links,index:__mzWalkLinks.footfall.walkIndex,
+    places:e9,parks:__mzRegional.sites,pigeonFactory:__mzLandmarks.createCityPigeons,regionalWaterAt,walkSurface,zone:zoneAt,open:(x,z)=>cityBounds(x,z,.55)&&footEdges.free(x,z,.35)&&!sceneryLanes.occupied(x,z,1,0,.42,.42)&&!__mzAtlas.waterAt(x,z)&&__mzDoorClear(x,z,0)});
   for(const link of __mzWalkLinks.links.filter(link=>link.priority)){
     const key='walk-link-'+link.key,[x,z,yaw]=link.path.at(link.path.length-.19);
     e9[key]=[x,z,yaw+Math.PI];approachGroup.append(new Option(link.name+' · 步行连接',key));
@@ -2321,7 +2332,8 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
   __mzMarkets.update(o9,s9,f9,time,dt,__mzU.dark.value);
   __mzWalkLinks?.update(o9,s9,time,f9,{smooth:x7,street:!C9&&!_9?.active&&!v9?.active&&!E9?.active&&!__mzGarageActive&&Math.abs(a9)<1.3});
   __mzMarkets.carry(P9.userData.mzRig,time,!d9&&!f9&&!__mzBike.riding&&!__mzBus.aboard);
-  __mzTown.update(o9,s9,f9,time);__mzStreetLife.update(o9,s9,height,d9,f9,time,dt,x7);
+  __mzTown.update(o9,s9,f9,time);__mzStreetLife.update(o9,s9,height,d9,f9,time,dt,x7,
+    {street:!C9&&!_9?.active&&!v9?.active&&!E9?.active&&!__mzGarageActive&&Math.abs(a9)<1.3,weather:__mzGame.weather});
   __mzCivic.update(o9,s9,f9,x7,time);
   __mzFurniture.update(o9,s9,f9,x7,time);__mzMedia.update(o9,s9,f9,x7);
   __mzCycles.update(o9,s9,f9,day.minute);

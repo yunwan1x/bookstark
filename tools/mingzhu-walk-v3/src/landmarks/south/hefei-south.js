@@ -538,9 +538,12 @@ export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill}){
   const pathMat=cityFinish(new T.MeshStandardMaterial({color:0xa6a6a0,roughness:.93,side:T.DoubleSide}),'pavers');
   const parkingMat=cityFinish(new T.MeshStandardMaterial({color:0x87908f,roughness:.94,side:T.DoubleSide}),'asphalt');
   const water=new T.MeshStandardMaterial({color:0x4c7772,roughness:.24,metalness:.18,side:T.DoubleSide});
+  const pavedSites=[];
   for(const [side,ring] of Object.entries(map.squares)){
-    surface(T,root,ring,(x,z)=>ground(x,z)+.021,stoneTiles,'合肥南站 · '+(side==='north'?'北广场':'南广场'));
+    const square=side==='north'?'北广场':'南广场';
+    surface(T,root,ring,(x,z)=>ground(x,z)+.021,stoneTiles,'合肥南站 · '+square);
     mapFill('paved-area',ring,[]);
+    pavedSites.push({id:'south-station-'+side,name:'合肥南站'+square,ring,category:'transit'});
   }
   // Bridge just the missing game forecourt up to the existing door.
   const apron=[[-5.75,.78],[.2,.78],[.2,9.25],[-5.75,9.25],[-5.75,.78]].map(([u,d])=>frame.at(u,south+d));
@@ -567,7 +570,7 @@ export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill}){
   });
   const docks=[{key:'southRailBike',name:'合肥南站北广场共享单车',x:5993,z:-2532,yaw:frame.yaw}];
   for(const dock of docks)views[dock.key]={label:dock.name,pose:[dock.x+1.03,dock.z,dock.yaw]};
-  return {views,docks,track:rail.track,lightSites:furniture.lights,
+  return {views,docks,pavedSites,track:rail.track,lightSites:furniture.lights,
     entrances:{southRailNorthDoor:[...frame.at(3.0,-4.45),frame.yaw],
       southRailSouthDoor:[...frame.at(-2.0,south+4.45),frame.yaw+Math.PI]},
     blocked(x,z,level){return Math.abs(level)<1&&

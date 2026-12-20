@@ -6,6 +6,7 @@ import {guideProfile,signHardware,plazaLayout,plazaSpace,toLocal,plazaTrack} fro
 const built=new Map();
 const isLink=t=>t.endsWith('_link');
 const arterial=t=>t==='trunk'||t==='motorway';
+const trafficDeck=t=>/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service)(?:_link)?$/.test(t);
 const label=name=>name&&name!=='支路'?name.replace(/高架桥$/,'高架'):'';
 const gap=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -18,7 +19,7 @@ const guideCode=(name,tags)=>{
 const sourceId=id=>String(id).match(/^(?:(?:deck|fill|[a-z]+-road)-)?(\d+)(?:-\d+)?$/)?.[1];
 
 export function recordBridge(id,type,s,u,width,lanes){
-  if(!(arterial(type)||isLink(type)))return;
+  if(!trafficDeck(type))return;
   if(!built.has(id))built.set(id,[]);
   built.get(id).push([s.x,s.z,s.rise,u.x,u.z,u.rise,width,lanes]);
 }
@@ -107,7 +108,7 @@ export function roadLimits(tags){
   return badges;
 }
 
-export function elevatedPlan(nav,features,source,transport,ground,authored=built,guidance={},widthOf,existing,blocked){
+export function elevatedPlan(nav,features,source,transport,ground,authored=built,guidance={},widthOf,existing,blocked,withRoads){
   const roads=new Map(),lookup=new Map(),details=Object.create(source);
   const put=r=>{if(r){r.profile=guideProfile(r.type,r.tags,guidance.samples);roads.set(r.id,r);}};
   function attributes(id){
@@ -133,8 +134,8 @@ export function elevatedPlan(nav,features,source,transport,ground,authored=built
     const access=transport.access[id];
     if(access?.tunnel==='yes')continue;
     if(!access&&(!arterial(type)||!name))continue;
-    if(!isLink(type)&&!arterial(type)&&!/高架/.test(name))continue;
-    const tags=attributes(id);
+    if(!trafficDeck(type))continue;
+    const tags={...attributes(id),...access};
     const lanes=roadLanes(access,w);
     put(trace(id,name,type,tags,pts.slice(1).map(([X,Z,H=0],i)=>
       [pts[i][0],pts[i][1],pts[i][2]??0,X,Z,H,w,lanes]),ground,!access));
@@ -180,7 +181,7 @@ export function elevatedPlan(nav,features,source,transport,ground,authored=built
   function add(r,at,dir,kind,extra={},space=94){
     if(at<6||at>r.length-6)return;
     const p=r.point(at,dir);
-    if((p.h<1.1&&!highway(r.type))||p.width<3||overhead(p))return;
+    if((p.h<1.1&&!highway(r.type)&&kind!=='rampAhead')||p.width<3||overhead(p))return;
     // Keep sign posts clear of all splayed lanes, including those on a
     // neighbouring way. A short approach can have an overhead toll sign.
     for(const plaza of plazas){
@@ -352,6 +353,63 @@ export function elevatedPlan(nav,features,source,transport,ground,authored=built
       if(add(r,start+d*dir,dir,kind,{dest},70))break;
     }
   }
+  // Simulated advance warnings follow the *actual* directed joins/curves.
+  // They are intentionally unnumbered: imported way tags, not generator
+  // heuristics, are the only possible source of posted speeds or exit IDs.
+  for(const [i,ins] of incoming){
+    const n=nav.nodes[i],through=ins.filter(([,s])=>arterial(s.type));
+    if(!through.length||!n.edges.some(([,s])=>arterial(s.type)))continue;
+    for(const [from,link] of ins){
+      if(!isLink(link.type))continue;
+      const rr=roads.get(link.way),d=link.b===i?1:-1,a=rr.closest(n);
+      if(rr.scenic||rr.peak<1.4||a.dist>2.7)continue;
+      const q=rr.point(a.at,d);
+      const safe=through.map(([,s])=>roads.get(s.way)).filter(r=>!r.scenic&&r.id!==rr.id).find(r=>{
+        const v=r.closest(n);return v.dist<2.7&&Math.abs(r.point(v.at,1).y-q.y)<.6;
+      });
+      if(!safe)continue;
+      // Through traffic must continue forward out of the same merge nose.
+      const exit=n.edges.some(([j,s])=>{
+        const v=nav.nodes[j],len=Math.hypot(v.x-n.x,v.z-n.z);
+        return j!==from&&arterial(s.type)&&len>.1&&((v.x-n.x)*q.dx+(v.z-n.z)*q.dz)/len>.5;
+      });
+      if(!exit)continue;
+      const route=upstream(rr,a.at,d);
+      for(const distance of [78,58,98,41,23]){
+        const p=locate(route,distance);
+        if(p&&add(p.road,p.at,p.dir,'mergeAhead',{decision:i,guide:safe.name||'主线',distance},64))break;
+      }
+    }
+  }
+  for(const r of roads.values()){
+    if(r.scenic||r.peak<2.4||!isLink(r.type)||r.length<74)continue;
+    const spans=lookup.get(r.id),one=r.tags.oneway;
+    const dirs=spans?.length?(spans[0].forward?[1]:[]).concat(spans[0].backward?[-1]:[]):
+      one==='-1'?[-1]:['yes','1','true'].includes(one)?[1]:[1,-1];
+    for(const dir of dirs){
+      const sample=l=>r.point(dir===1?l:r.length-l,dir);
+      const start=sample(0),finish=sample(r.length);
+      if(start.h<1.2&&finish.h>start.h+2){
+        const target=r.name||'高架匝道';
+        for(const l of [24,14,36,9,52])if(add(r,dir===1?l:r.length-l,dir,'rampAhead',{guide:target},65))break;
+      }
+      // Find a coherent bend sustained across three chords; ignore isolated
+      // noisy survey vertices and never draw a warning beyond the bend.
+      let placed=-Infinity;
+      for(let l=36;l+36<r.length;l+=12){
+        if(l-placed<320)continue;
+        const a=sample(l-18),b=sample(l),c=sample(l+18),d=sample(l+36);
+        const yaw=(u,v)=>Math.atan2(v.x-u.x,v.z-u.z);
+        const angle=(u,v)=>Math.atan2(Math.sin(v-u),Math.cos(v-u));
+        const t=angle(yaw(a,b),yaw(b,c)),u=angle(yaw(b,c),yaw(c,d));
+        if(t*u<=0||Math.abs(t+u)<.47||Math.abs(t+u)>1.9)continue;
+        for(const advance of [48,64,33,78]){
+          const pos=l-advance;
+          if(pos>6&&add(r,dir===1?pos:r.length-pos,dir,'bendAhead',{side:t+u>0?-1:1},85)){placed=l;break;}
+        }
+      }
+    }
+  }
   for(const r of roads.values()){
     if(!arterial(r.type)||r.peak<2.4&&!highway(r.type)||r.length<125)continue;
     const spans=lookup.get(r.id);
@@ -369,5 +427,6 @@ export function elevatedPlan(nav,features,source,transport,ground,authored=built
       }
     }
   }
+  withRoads?.(roads);
   return {plans,forks,plazas};
 }

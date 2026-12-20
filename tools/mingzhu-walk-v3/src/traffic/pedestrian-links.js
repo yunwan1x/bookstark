@@ -254,7 +254,8 @@ export function pedestrianLinks(ctx,scene,features,roadDetails,streets,sites,{gr
   })),10);
   let footfall;
   return {links,root,activity,benches,get footfall(){return footfall;},
-    startFootfall(places){return footfall??=pilotFootfall(ctx,root,places,open,ground);},
+    startFootfall(places,local){return footfall??=pilotFootfall(ctx,root,places,open,ground,
+      local&&{...local,features,roadDetails,links,sites});},
     rest(x,z){return benches.find(b=>Math.hypot(x-b.fx,z-b.fz)<.72);},
     update(x,z,time,overview,{smooth=false,street=true}={}){
       root.visible=!overview;

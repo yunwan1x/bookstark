@@ -1,3 +1,4 @@
+import {localStreetBeats} from './city-footfall.js';
 // Simulated footfall (never a measured pedestrian count). These are short
 // pavement-only beats along the already walk-tested D1–Oufeng–Zhengda route.
 // The crossing controller alone owns the zebra stripes and their signal clock.
@@ -109,7 +110,7 @@ export function footfallRoutes(places,open,ground){
 // Rounded, two-sided loop: no vanishing at the station, no two pedestrians
 // colliding head-on during the return. World time survives walking away.
 export function footfallPose(r,index,t){
- const bend=Math.PI*width,L=r.length;
+ const width=r.radius??.58,bend=Math.PI*width,L=r.length;
  const fraction=index/r.count+(index%2?.22/r.count:0);
  const distance=mod(t*r.speed+r.perimeter*fraction+(r.x*.083+r.z*.061),r.perimeter);
  let u,v,yaw;
@@ -123,35 +124,46 @@ export function footfallPose(r,index,t){
  const [x,z]=point(r,u,v);return {x,z,yaw};
 }
 
-export function pilotFootfall(ctx,parent,places,open,ground){
+export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
  const routes=footfallRoutes(places,open,ground);
+ const city=cityConfig?.walkSurface?localStreetBeats({...cityConfig,places},open,ground,routes):null;
  const grid=new Map(),assigned=new Map(),pool=[],root=new ctx.T.Group();
  root.name='明珠街区 · 人行道客流（模拟）';parent.add(root);
  for(const r of routes)for(let i=cell(Math.min(r.x,r.X)-81);i<=cell(Math.max(r.x,r.X)+81);i++)
    for(let j=cell(Math.min(r.z,r.Z)-81);j<=cell(Math.max(r.z,r.Z)+81);j++){
      const key=cellKey(i,j),bin=grid.get(key)??[];bin.push(r);grid.set(key,bin);
    }
- const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{}};
+ const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{},city:city?.stats,cityVisible:0};
  function update(x,z,t,hidden,smooth){
    const rows=hidden?null:grid.get(cellKey(cell(x),cell(z)));
    const cap=smooth?10:16,near=smooth?55:70;
-   if(!rows&&!assigned.size){root.visible=false;stats.visible=stats.available=0;stats.cap=cap;return;}
+   if(!rows&&!assigned.size&&(hidden||!city)){root.visible=false;stats.visible=stats.available=stats.cityVisible=0;stats.byArea={};stats.cap=cap;return;}
    const choices=[];
-   if(rows&&ctx.streetActor&&ctx.camera)for(const r of rows)for(let i=0;i<r.count;i++){
+   function add(r){
+    const minute=ctx.minute?.()??cityConfig?.minute?.()??720;
+    const count=r.city&&(minute<330||minute>=1370)?Math.min(1,r.count):r.count;
+    for(let i=0;i<count;i++){
      const pos=footfallPose(r,i,t),d2=(pos.x-x)**2+(pos.z-z)**2;
      const id=r.id+':'+i,active=assigned.has(id);
      if(d2>(near+(active?8:0))**2)continue;
      // Hold an already visible actor near a budget boundary, with no swapping
      // based on gaze direction. Even skipped actors keep their route phase.
      choices.push({id,r,pos,score:d2*(active?.64:1)});
+    }
    }
-   choices.sort((a,b)=>a.score-b.score||a.id.localeCompare(b.id));
+   if(!hidden&&ctx.streetActor&&ctx.camera){
+    if(rows)for(const r of rows)add(r);
+    // Previously verified D1 and Zhengda sequences keep their precise choice
+    // of actors. The whole map shares that SAME pool, never a second budget.
+    if(city&&choices.length<cap)for(const r of city.update(x,z))add(r);
+   }
+   choices.sort((a,b)=>Number(!!a.r.city)-Number(!!b.r.city)||a.score-b.score||a.id.localeCompare(b.id));
    stats.cap=cap;stats.available=choices.length;
    const selected=choices.slice(0,cap),keys=new Set(selected.map(e=>e.id));
    for(const [id,a] of assigned)if(!keys.has(id)){
      a.visible=false;assigned.delete(id);pool.push(a);
    }
-   root.visible=!!selected.length;stats.visible=selected.length;stats.byArea={};
+   root.visible=!!selected.length;stats.visible=selected.length;stats.byArea={};stats.cityVisible=0;
    for(const {id,r,pos} of selected){
      let a=assigned.get(id);
      if(!a){
@@ -159,6 +171,7 @@ export function pilotFootfall(ctx,parent,places,open,ground){
        if(!a){a=ctx.streetActor((assigned.size+1)*719);root.add(a);}
        assigned.set(id,a);
      }
+     if(r.city)stats.cityVisible++;
      a.name=r.group+' · 步行客流';a.visible=true;
      a.userData.footfallId=id;
      a.position.set(pos.x,ground(pos.x,pos.z)+.14,pos.z);
@@ -166,5 +179,5 @@ export function pilotFootfall(ctx,parent,places,open,ground){
      stats.byArea[r.group]=(stats.byArea[r.group]??0)+1;
    }
  }
- return {routes,stats,root,update};
+ return {routes,stats,root,update,get walkIndex(){return city?.index;}};
 }

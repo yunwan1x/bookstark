@@ -3,7 +3,7 @@ import {runyuanSites} from './runyuan/runyuan-gardens.js';
 import {arenaPortal} from './venues/olympic-hall.js';
 import {parkCourtSites} from '../gameplay/basketball-activity.js';
 import {fanExercise} from '../gameplay/plaza-exercise.js';
-import {plazaPigeons,d1SidewalkPigeons} from '../environment/plaza-pigeons.js';
+import {plazaPigeons,d1SidewalkPigeons,citySidewalkPigeons} from '../environment/plaza-pigeons.js';
 import {gardenDetails} from './chess-garden.js';
 import {gateResidents} from '../characters/gate-residents.js';
 import {parcelLockers} from '../gameplay/parcel-lockers.js';
@@ -880,7 +880,7 @@ export function createLandmarks({runyuanBlocks,estatePaths,T,scene,ground,regist
   });
   for(const [x,z,w,d,step,,rise] of anlanForms)register(x,z,w/2+.4,d/2+.4,10.2+(13+rise)*step,0,0);
   let current,porch,homes;
-  return {sites,
+  return {sites,createCityPigeons:citySidewalkPigeons,
     createAnlanPlan(targetScene,datum=()=>0){
       if(!targetScene?.isScene||targetScene===scene||targetScene.parent||targetScene.getObjectByName(anlanTitle))
         throw new Error('安澜府规划示意须使用独立场景');

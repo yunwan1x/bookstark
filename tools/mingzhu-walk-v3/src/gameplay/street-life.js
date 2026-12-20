@@ -1,7 +1,8 @@
 import {climate,roll} from '../world/district-mods.js';
 import {impacts} from '../traffic/drive-impact.js';
 import {walk as movePerson} from './daily-life.js';
-import {familyPaths} from './street-families.js';
+import {familyPaths,coreSidewalkPetRuns} from './street-families.js';
+import {cityAnimalHabitat,regionalAnimalWater} from '../environment/city-sidewalk-animals.js';
 import {streetAnimal} from '../environment/street-animals.js';
 import {landmarkKit} from '../landmarks/landmark-kit.js';
 import {groundShadow} from '../environment/atmosphere.js';
@@ -30,7 +31,7 @@ export function streetLife(T,scene,m,ground,person,glow){
  function material(col){if(!shaders.has(col))shaders.set(col,new T.MeshStandardMaterial({color:col,roughness:.77}));return shaders.get(col);}
  function make(kind,variant){
   const root=new T.Group();root.name=lifeNames[kind];scene.add(root);
-  const state={root,variant,hand:new T.Vector3(),collar:new T.Vector3(),delta:new T.Vector3(),normal:new T.Vector3()};
+  const state={root,variant,kind,hand:new T.Vector3(),collar:new T.Vector3(),delta:new T.Vector3(),normal:new T.Vector3()};
   function addResident(style,child=false,role){const v=person(style,child,role);root.add(v.group);return v;}
   if(kind!==2)state.adult=addResident({staff:roll(kind+'/'+variant,'adult',8192)},false,'adult');
   if(kind===0||kind===2){
@@ -60,6 +61,7 @@ export function streetLife(T,scene,m,ground,person,glow){
   return state;
  }
  function animate(p,v,time,dt,viewer){
+  const seed=p.seed??p.id;
   const current=familyAt(p,v.clock),nearX=p.x+p.sin*current.along,nearZ=p.z+p.cos*current.along;
   const yieldToPlayer=Math.abs(viewer.y-ground(nearX,nearZ))<2.4&&Math.hypot(viewer.x-nearX,viewer.z-nearZ)<(viewer.drive?3.45:1.02);
   if(!yieldToPlayer)v.clock+=dt;
@@ -68,21 +70,21 @@ export function streetLife(T,scene,m,ground,person,glow){
   if(q)p={...p,x:p.x+q.x-nearX,z:p.z+q.z-nearZ};
   function place(node,side,step,heading=f.yaw,y=0){
    const x=p.x+p.cos*side+p.sin*(along+step),z=p.z-p.sin*side+p.cos*(along+step);
-   node.position.set(x,ground(x,z)+.079+y,z);node.rotation.y=heading;
+   node.position.set(x,(p.deck??(ground(x,z)+(p.source==='curb'?.129:.079)))+y,z);node.rotation.y=heading;
   }
 
   if(v.adult){
    const a=v.adult;place(a.group,p.kind===3?-.16:-.43,0);
    const {x,y,z}=a.group.position;movePerson(a,time,x,y,z,f.yaw,walk?.66:0);
    if(!walk){
-    a.rig.head.rotation.y+=.29*Math.sin(.94*time+p.id);
+    a.rig.head.rotation.y+=.29*Math.sin(.94*time+seed);
     if(p.kind!==3)a.rig.head.rotation.x+=.148;
    }
    if(p.kind===0){a.rig.armR.rotation.x=-.26;a.rig.forearmR.rotation.x=-.55;}
   }
   if(v.pet){
    const pet=v.pet,lead=walk?.27*f.sign:0;place(pet.root,p.kind===0?.49+.12*Math.sin(v.clock*1.5):.13*Math.sin(v.clock),lead);
-   pet.animate(time,walk,p.id);
+   pet.animate(time,walk,seed);
    if(v.leash){
     v.hand.fromArray(v.adult.rig.palms[1]);v.adult.rig.forearmR.localToWorld(v.hand);
     v.collar.set(0,-.062,.011);pet.head.localToWorld(v.collar);
@@ -97,24 +99,44 @@ export function streetLife(T,scene,m,ground,person,glow){
   }else{place(v.trolley,.31,-.32*f.sign);v.adult.rig.armR.rotation.x=.16;v.adult.rig.forearmR.rotation.x=-.35;}
   function contact(shadow,target){
    const {x,z}=target.position;
-   v.normal.set((ground(x-.20,z)-ground(x+.20,z))/.40,1,(ground(x,z-.20)-ground(x,z+.20))/.40).normalize();
-   shadow.position.set(x,ground(x,z)+.096,z);shadow.quaternion.setFromUnitVectors(up,v.normal);shadow.rotateY(f.yaw);
+   if(p.deck!==undefined)v.normal.set(0,1,0);
+   else v.normal.set((ground(x-.20,z)-ground(x+.20,z))/.40,1,(ground(x,z-.20)-ground(x,z+.20))/.40).normalize();
+   shadow.position.set(x,(p.deck??(ground(x,z)+(p.source==='curb'?.129:.079)))+.017,z);shadow.quaternion.setFromUnitVectors(up,v.normal);shadow.rotateY(f.yaw);
   }
   contact(v.shadow,v.adult?.group??v.pet.root);
   if(v.secondShadow)contact(v.secondShadow,v.pet?.root??v.child?.group??v.trolley);
  }
- let chosen=[],lastX=Infinity,lastZ=Infinity,wasMap,lastShift;
+ let chosen=[],lastX=Infinity,lastZ=Infinity,wasMap,lastShift,lastMode,city,birds,cityRows={pets:[],bird:null},
+     sampleTime=-Infinity,sampleX=Infinity,sampleZ=Infinity,sampleFlags,lastSelected='';
+ function startCityAnimals(ctx){
+  if(city)return city;
+  const start=paths.length-coreSidewalkPetRuns.length;
+  city=cityAnimalHabitat(ctx,ground,paths.map((p,i)=>({x:p.x,z:p.z,half:p.half,core:i>=start})));
+  birds=ctx.pigeonFactory({T,root:scene,materials:m,ground});return city;
+ }
  function onStreet(p,shift){
   if(shift===3)return p.kind===2||p.kind===0&&p.id%4===0;
   if(shift===1&&p.kind===1&&climate.day%7<5)return p.id%3===0;
   return true;
  }
- function update(x,z,height,drive,map,time,dt,smooth){
+ function update(x,z,height,drive,map,time,dt,smooth,view={}){
   const hour=climate.minute/60,shift=hour<6||hour>=21?3:hour<9?0:hour<16?1:2;
-  if(wasMap!==map||lastShift!==shift||(x-lastX)**2+(z-lastZ)**2>10){
+  const outside=!map&&view.street!==false,day=hour>=6&&hour<20&&view.weather!=='night';
+  const flags=(outside?2:0)+(day?1:0);let changed=false;
+  if(city&&(flags!==sampleFlags||time-sampleTime>.55||(x-sampleX)**2+(z-sampleZ)**2>13**2)){
+   cityRows=city.update(x,z,outside,day);sampleTime=time;sampleX=x;sampleZ=z;sampleFlags=flags;
+   const ids=cityRows.pets.map(p=>p.id).join('|');changed=ids!==lastSelected;lastSelected=ids;
+  }
+  if(birds)birds.update(outside&&day?cityRows.bird:null,time,dt,view.weather,x,z);
+  if(changed||wasMap!==map||lastMode!==smooth||lastShift!==shift||(x-lastX)**2+(z-lastZ)**2>10){
    lastShift=shift;
-   lastX=x;lastZ=z;wasMap=map;chosen=map?[]:nearby(x,z).filter(p=>onStreet(p,shift)).slice(0,smooth?7:10);const wanted=new Set(chosen.map(p=>p.id));
-   for(const [id,v] of slots)if(!wanted.has(id)){slots.delete(id);v.root.visible=false;pool[paths[id].kind].push(v);}
+   lastX=x;lastZ=z;wasMap=map;lastMode=smooth;
+   // The original families retain priority. New animals use spare slots
+   // instead of raising the existing 7/10 animated family rig budget.
+   chosen=map?[]:nearby(x,z).filter(p=>onStreet(p,shift)).concat(cityRows.pets).slice(0,smooth?7:10);
+   if(city)city.stats.visiblePets=chosen.reduce((n,p)=>n+(p.city?1:0),0);
+   const wanted=new Set(chosen.map(p=>p.id));
+   for(const [id,v] of slots)if(!wanted.has(id)){slots.delete(id);v.root.visible=false;pool[v.kind].push(v);}
    for(const p of chosen)if(!slots.has(p.id)){
     const bin=pool[p.kind],idx=bin.findIndex(v=>v.variant===p.style);
     let v=idx>=0?bin.splice(idx,1)[0]:make(p.kind,p.style);
@@ -123,5 +145,5 @@ export function streetLife(T,scene,m,ground,person,glow){
   }
   for(const p of chosen)animate(p,slots.get(p.id),time,dt,{x,z,y:height,drive});
  }
- return {paths,slots,update};
+ return {paths,slots,update,startCityAnimals,makeRegionalWater:regionalAnimalWater,get cityAnimals(){return city?.stats;}};
 }

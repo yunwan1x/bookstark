@@ -71,7 +71,7 @@ export function corridorBudget(smooth,minute){
 // detail instanced draw replace many copies of a full GLB, but share each car's
 // exact pose/colour. The chassis, windows, wheels and paired lamps read separately.
 export function distantCommuters(T,scene,capacity=30){
-  const group=new T.Group();group.name='经开区 · 远处车流';scene.add(group);
+  const group=new T.Group();group.name='街区 · 远处车流';scene.add(group);
   const body=[], trim=[],colours=[],lens=[],colorTable=new Map();
   function quad(out,a,b,c,d,tint){
     let k;
@@ -131,7 +131,7 @@ export function distantCommuters(T,scene,capacity=30){
   detail.material.customProgramCacheKey=()=> 'jingkai-commuter-lamps-v1';
   return {begin(){n=0;},add(c,night){
     if(n===capacity)return;
-    const p=c.pose;stamp.position.set(p.x,p.y+.093,p.z);stamp.rotation.y=p.heading;stamp.scale.set(c.suv?1.05:1,c.suv?1.14:1,1);stamp.updateMatrix();
+    const p=c.pose;stamp.position.set(p.x,p.y+.093,p.z);stamp.rotation.set(-(p.pitch??0),p.heading,0,'YXZ');stamp.scale.set(c.suv?1.05:1,c.suv?1.14:1,1);stamp.updateMatrix();
     lights.setXY(n,night?1:0,c.braking?1:night?.36:0);
     shell.setMatrixAt(n,stamp.matrix);detail.setMatrixAt(n,stamp.matrix);shell.setColorAt(n,tint.set(c.colour));n++;
   },end(){shell.count=detail.count=n;group.visible=n>0;if(n){lights.needsUpdate=true;shell.instanceMatrix.needsUpdate=detail.instanceMatrix.needsUpdate=true;shell.instanceColor.needsUpdate=true;}},get count(){return n;}};

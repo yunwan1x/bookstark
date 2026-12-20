@@ -208,9 +208,9 @@ def _compile_scripts(staged, only, embedded_inputs):
 
         # Keep the new catalogs inside the consumer modules. Share the
         # renderer, clock, map and material caches across bundle boundaries.
-        for entry, embedded in (("station-details","station-restroom"),("station-hall","station-security"),("district-mods","precinct-kits"),("tenants","market-mix"),("building-life","frontage-plan"),("metro-art", "metro-kit"), ("shared-cycles", "mobility-kit"), ("cyclists", "rider-districts"), ("roof-profile", "estate-kit"), ("building-plan", "home-kit"), ("room-furniture", "interior-parts"), ("city-rooms", "facility-annex"), ("cycle-bays", "connection-bays"), ("swan-traffic", "jingkai-fleet"), ("pedestrian-links", "footfall-pilot")):
+        for entry, embedded in (("station-details","station-restroom"),("station-hall","station-security"),("district-mods","precinct-kits"),("tenants","market-mix"),("building-life","frontage-plan"),("metro-art", "metro-kit"), ("shared-cycles", "mobility-kit"), ("cyclists", "rider-districts"), ("roof-profile", "estate-kit"), ("building-plan", "home-kit"), ("room-furniture", "interior-parts"), ("city-rooms", "facility-annex"), ("cycle-bays", "connection-bays"), ("swan-traffic", "jingkai-fleet"), ("pedestrian-links", "footfall-pilot"), ("elevated-signs", "elevated-fleet"), ("street-life", "city-sidewalk-animals")):
             files = [staged / (n + ".js") for n in (entry, embedded)]
-            extras = {"building-plan":["facility-plan","decor-styles"],
+            extras = {"swan-traffic":["city-ground-fleet"],"pedestrian-links":["city-footfall"],"building-plan":["facility-plan","decor-styles"],
                       "room-furniture":["facility-parts","decor-details"],
                       "city-rooms":["room-surfaces","museum-art","museum-catalog"]}
             files.extend(staged / (name+".js") for name in extras.get(entry,()))
@@ -388,6 +388,13 @@ def main():
                 transit["decks"].extend(outer.pop("extra"))
                 transit["access"].update(outer.pop("access"))
                 fill["outer"] = outer
+            from scripts.bridge_clearance import separate_road_decks
+            from scripts.bridge_piers import correct_deck_piers
+            from scripts.parallel_bridge_fit import fit_parallel_landing
+            surface_ways = [*district["features"], *fill.get("outer", {}).get("roads", [])]
+            raised = separate_road_decks(fill["transport"], surface_ways)
+            fit_parallel_landing(fill["transport"], surface_ways)
+            correct_deck_piers(fill["transport"], raised)
             compile_sections(district,report=os.getenv("MZ_ROAD_REPORT"))
             from scripts.pack_swan_in77 import split_swan_in77
             split_swan_in77(district)
@@ -604,7 +611,7 @@ from the same stylized 3D meshes and share one lightweight texture.
                  "qingyuan-campus", "qingyuan-terrain", "campus-track",
                  "qingyuan-transit", "bus-journey", "regional-fares",
                  "courier-shifts", "bicycle-navigation", "street-lighting", "road-gardens", "street-sections", "road-clearance", "drive-surface", "water-surface", "lake-reflections", "city-commerce",
-                 "junction-surface", "vehicle-surfaces", "facade-finishes", "pedestrian-links", "footfall-pilot", "dashu-shuttle", "dashu-frontage", "zoo-entry", "zoo-parking",
+                 "junction-surface", "vehicle-surfaces", "facade-finishes", "pedestrian-links", "footfall-pilot", "city-footfall", "city-ground-fleet", "elevated-fleet", "city-sidewalk-animals", "dashu-shuttle", "dashu-frontage", "zoo-entry", "zoo-parking",
                  "nanyan-lake", "nanyan-access", "nanyan-greenway", "nanyan-terrain", "nanyan-football", "nanyan-streets", "arena-stands", "basketball-activity",
                  "luogang-park", "luogang-terrain", "luogang-terminal", "luogang-transit", "luogang-airport",
                  "rail-landmarks", "rail-yard", "transport-profiles", "vehicle-shell", "ship-model", "regional-park", "ride-window", "harbour", "rolling-stock", "regional-system", "regional-rail", "terminal-fitout", "terminal-plan", "terminal-shell", "airport-fleet", "airport-plan", "airfield", "hub-interior", "hub-kit", "terminal-two", "terminal-transfer", "terminal-shuttle", "airport-aircraft", "airport-boarding", "airport-arrivals", "airport-ground", "airport-cabin", "airport-cockpit", "airport-flight", "infill", "outer-city", "infill-transport", "flight-city", "airport-trainer",

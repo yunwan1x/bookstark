@@ -8,7 +8,7 @@ import {junctionExits,laneDirections,junctionSurface,junctionSurfaceMaterial} fr
 
 const red=0,green=2,cellSize=160;
 function approaches(rows,names,roadway){
-  return rows.map(([x,z,yaw,width,inbound,reach,axis,name,paint,outbound],index)=>{
+  return rows.map(([x,z,yaw,width,inbound,reach,axis,name,paint,outbound,authoredZebra],index)=>{
     const sn=Math.sin(yaw),cs=Math.cos(yaw);
     const match=roadway?.approach?.(x,z,sn,cs,names?.[name]);
     if(match){
@@ -18,7 +18,7 @@ function approaches(rows,names,roadway){
     }
     const at=(u,v)=>[x+cs*u+sn*v,z-sn*u+cs*v];
     return {x,z,yaw,width,inbound,reach,axis,name,roadName:names?.[name],paint,index,sn,cs,
-      outbound,cycleTrack:match?.cycleTrack,speed:match?.speed,laneCount:match?.count,way:match?.id,turns:match?.turns,at,oppositePost:paint&1?at(inbound/2-width-.72,-5.53):null};
+      outbound,authoredZebra,cycleTrack:match?.cycleTrack,speed:match?.speed,laneCount:match?.count,way:match?.id,turns:match?.turns,at,oppositePost:paint&1?at(inbound/2-width-.72,-5.53):null};
   });
 }
 

@@ -15,6 +15,71 @@ export function crossingMargin(p,other,normal){
   const forward=(other.x-p.x)*Math.sin(p.heading)+(other.z-p.z)*Math.cos(p.heading);
   return forward<p.halfLength?.045:normal;
 }
+// Project the two rectangles on all four separating axes. A returned
+// scalar is the far edge of the interval in the requested travel direction;
+// undefined means no overlap. This clearance probe does not allocate.
+function crossingExit(box,pose,s,c,pad=0){
+  if(Number.isFinite(box.floor)&&Number.isFinite(pose.y)&&Math.abs(pose.y-box.floor)>1.55)return;
+  const dx=pose.x-(box.west+box.east)*.5,dz=pose.z-(box.north+box.south)*.5;
+  const X=(box.east-box.west)*.5+pad,Z=(box.south-box.north)*.5+pad;
+  const a=Math.sin(pose.heading),b=Math.cos(pose.heading),w=pose.halfWidth??.94,l=pose.halfLength??2.18;
+  let min=-Infinity,max=Infinity;
+  for(let i=0;i<4;i++){
+    const x=i===0?1:i===1?0:i===2?a:b,z=i===0?0:i===1?1:i===2?b:-a;
+    const at=dx*x+dz*z,rate=s*x+c*z;
+    const range=X*Math.abs(x)+Z*Math.abs(z)+w*Math.abs(x*b-z*a)+l*Math.abs(x*a+z*b);
+    if(Math.abs(rate)<1e-8){if(Math.abs(at)>=range)return;continue;}
+    const t1=(-range-at)/rate,t2=(range-at)/rate;
+    min=Math.max(min,Math.min(t1,t2));max=Math.min(max,Math.max(t1,t2));
+    if(min>=max)return;
+  }
+  return max;
+}
+
+export function crossingEnvelope(box,pose,pad=0){
+  if(!pose)return false;
+  return crossingExit(box,pose,0,0,pad)!==undefined||
+    !!(pose.trailer&&crossingExit(box,pose.trailer,0,0,pad)!==undefined);
+}
+
+function blocksExit(p,next,s,c,width,length,exit,v=p?.speed){
+  if(!p||p===next||Number.isFinite(p.y)&&Number.isFinite(next.y)&&Math.abs(p.y-next.y)>1.55)return false;
+  const dx=p.x-next.x,dz=p.z-next.z,forward=dx*s+dz*c;
+  if(forward<=.03)return false;
+  const side=Math.abs(dx*c-dz*s),a=p.heading-next.heading,C=Math.cos(a),S=Math.abs(Math.sin(a));
+  const l=p.halfLength??2.18,w=p.halfWidth??.94;
+  const same=C>.64;
+  // Don't hold for moving cross traffic in the other direction. It obeys
+  // the existing arm signal and physical sweep; a stopped body is different.
+  if(!same&&(v??0)>.65)return false;
+  if(side>=width+w*Math.abs(C)+l*S+(same?.13:.05))return false;
+  const clearance=forward-length-l*Math.abs(C)-w*S;
+  return clearance+1e-5<exit+(same?1.37:.26);
+}
+
+// Keep a closely following queue off the zebra until it can fit completely
+// on the far side. A driver already over the paint must be able to leave;
+// ordinary collision checks, pedestrian yield and signals still apply.
+export function crossingClearance(box,old,next,traffic){
+  if(!traffic?.length||!old||!next||!crossingEnvelope(box,next)||crossingEnvelope(box,old))return false;
+  const s=Math.sin(next.heading),c=Math.cos(next.heading);
+  const rear=crossingExit(box,next,s,c);
+  const tail=next.trailer?crossingExit(box,next.trailer,s,c):undefined;
+  const exit=Math.max(rear??-Infinity,tail??-Infinity);
+  if(!(exit>=0))return false;
+  const width=next.halfWidth??.94,length=next.halfLength??2.18;
+  for(let i=0;i<traffic.length;i++){
+    const actor=traffic[i];
+    if(!actor||actor.taken||actor.active===false)continue;
+    // Accept both live fleets' arrays directly (no mapped reconstruction).
+    const p=actor.position??actor.pose??actor;
+    if(p===old)continue;
+    if(blocksExit(p,next,s,c,width,length,exit)||
+       p?.trailer&&blocksExit(p.trailer,next,s,c,width,length,exit,p.speed))return true;
+  }
+  return false;
+}
+
 export function followSpeed(pose,other,wet=0){
   if(other.trailer)return Math.min(approachBody(pose,other,wet),approachBody(pose,other.trailer,wet));
   return approachBody(pose,other,wet);

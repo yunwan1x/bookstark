@@ -211,6 +211,8 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
      function register(type,offset,width){
       const l=bend(d-len/2),r=bend(d+len/2),[X,Z]=point(d,offset+(l+r)/2);
       bands.push({x:X,z:Z,a,b,half:len/2,radius:width/2,slope:(r-l)/len,type});
+      if(type==='walk')bands.at(-1).walk={key:[s.road.id,s.x,s.z,sign].join('/'),
+       index:k,roadId:s.road.id,name:s.road.name,side:sign};
      }
      register('cycle',u,bike);
      if(bike>=1.85&&!bend(d)&&!bend(d-len/2)&&!bend(d+len/2)){
@@ -319,5 +321,15 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
   }
   if(pending&&!todo.length)revision++;
  }
- return {root,update,surface,crossings,cycleRoutes,get revision(){return revision},get ready(){return !todo.length}};
+ // Expose only actual streamed paving to scenery controllers. A location query
+ // spans a handful of cells; never scan the whole city or invent a shoulder.
+ function walkBandsNear(x,z,radius){
+  const result=new Set(),r=Math.max(0,Math.min(160,radius));
+  for(let i=Math.floor((x-r-5)/16);i<=Math.floor((x+r+5)/16);i++)
+   for(let j=Math.floor((z-r-5)/16);j<=Math.floor((z+r+5)/16);j++)
+    for(const p of strips.get(i*8192+j)??[])if(p.walk&&
+      (x-p.x)**2+(z-p.z)**2<=(r+p.half+2)**2)result.add(p);
+  return [...result];
+ }
+ return {root,update,surface,crossings,cycleRoutes,walkBandsNear,get revision(){return revision},get ready(){return !todo.length}};
 }

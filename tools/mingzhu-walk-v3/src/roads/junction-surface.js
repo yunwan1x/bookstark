@@ -106,7 +106,7 @@ export function junctionSurface(T,root,site,ground,roadway,material){
   }
   for(const arm of site.arms){
     const result={arrows:[],drains:0}, center=(arm.inbound-arm.width)/2, edge=arm.inbound/2;
-    if(arm.paint&1){
+    if((arm.paint&1)&&!arm.authoredZebra){
       const {span,stripes}=zebra(arm.width,Math.abs(Math.floor(arm.x+arm.z)),
         (u,v,w,l,col)=>paint(arm,rectangle(center+u,-3.14+v,w,l),col));
       result.stripes=stripes;

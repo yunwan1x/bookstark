@@ -270,6 +270,12 @@ function leisureKit(k,{x,z,h,depth},mix){
    }
  }
 }
+// The north spoke starts at the park centre and ends on the existing outer
+// loop. Its flat surface is also the source of a small, off-centre animal walk.
+export function parkNorthWalk(r){
+ const large=r>26,loopWidth=large?4.85:Math.min(2.44,r*.22);
+ return {end:-r*.81,loopWidth,width:loopWidth*.83,centreHeight:.142,top:.142+.066/2};
+}
 function garden(ctx,parent,s,ground){
  const {T,materials}=ctx,{x,z,r,kind}=s,theme=kind==='theme',large=r>26,y=ground(x,z);
  let elevation=0;
@@ -277,20 +283,20 @@ function garden(ctx,parent,s,ground){
  const rng=randomStream(s.key),[label,tint]=themes[kind],motors={},actors=[];
  const at=(u,h,v)=>({x:x+u,z:z+v,y:y+h});
  const mix=gardenMix(s);
- const radius=r*.81,original=kind==='wetland'?wood:rng()<.4?'#cdb598':'#c3bfae';
+ const north=parkNorthWalk(r),radius=-north.end,original=kind==='wetland'?wood:rng()<.4?'#cdb598':'#c3bfae';
  const paving=mix&&kind!=='wetland'&&mix.edging===1?mix.ground:original;
  const petals=2+Math.floor(rng()*4),wave=theme?0:.055+rng()*.079;
  const route=linePose(Array.from({length:52},(_,j)=>{
   const a=j*tau/52,rad=radius*(1-wave*(1-Math.cos(petals*a)));return [rad*Math.sin(a),-rad*Math.cos(a)];
  }),true);
  const mark=(x,z,X,Z,w,c,h=.108)=>k.box((x+X)/2,h,(z+Z)/2,w,.066,Math.hypot(X-x,Z-z)+.12,c,Math.atan2(X-x,Z-z));
- const w=large?4.85:Math.min(2.44,r*.22);
+ const w=north.loopWidth;
  k.cyl(0,-.16,0,2*r,.41,2*r,kind==='wetland'?'#75875c':'#799659');
  for(let i=0;i<52;i++){
   const [u,v]=route.point(route.length*i/52),[U,V]=route.point(route.length*(i+1)/52);
   mark(u,v,U,V,w,paving);
   if(mix?.edging===2)mark(u*.89,v*.89,U*.89,V*.89,.18,mix.tone,.149);
-  if(i%13===0)mark(0,0,u,v,w*.83,paving,.142);
+  if(i%13===0)mark(0,0,u,v,north.width,paving,north.centreHeight);
   if(large&&i%4===2){
    const lamp=s.id%2?4.65:3.6;
    k.cyl(u*1.09,lamp*.5,v*1.09,.13,lamp,.13,charcoal);

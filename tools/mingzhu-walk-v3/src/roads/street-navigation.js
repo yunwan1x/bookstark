@@ -40,7 +40,7 @@ export function streetNavigation(features,details={},bridges=new Set(),profile='
     const forward=foot||tags.oneway!=='-1',backward=foot||tags.oneway==='-1'||(!['yes','1','true'].includes(tags.oneway)&&tags.junction!=='roundabout');
     for(let i=1;i<points.length;i++){
       const a=vertex(...points[i-1]),b=vertex(...points[i]);if(a===b)continue;
-      const A=nodes[a],B=nodes[b],len=metric(A,B),s={a,b,len,name:name||'支路',way:id,type,forward,backward,lanes,forwardLanes};
+      const A=nodes[a],B=nodes[b],len=metric(A,B),s={a,b,len,ordinal:segments.length,name:name||'支路',way:id,type,forward,backward,lanes,forwardLanes};
       if(tags.tidal||tags.priority||tags.frontage||tags['turn:lanes']||tags['turn:lanes:forward']||tags['turn:lanes:backward'])s.policy=tags;
       segments.push(s);
       if(forward)A.edges.push([b,s]);if(backward)B.edges.push([a,s]);
@@ -196,7 +196,14 @@ export function streetNavigation(features,details={},bridges=new Set(),profile='
     }
     return snap;
   }
-  return {route,plan,segments,nodes,onRoad,nearby,carIndex,setTraffic,streetPoint,publicStreets};
+  // The existing centreline bins serve localized city life without duplicating the road atlas.
+  function segmentsIn(x0,z0,x1,z1){
+    const result=new Set();
+    for(let i=Math.floor(x0/cell);i<=Math.floor(x1/cell);i++)for(let j=Math.floor(z0/cell);j<=Math.floor(z1/cell);j++)
+      for(const segment of grid.get(i+','+j)??[])result.add(segment);
+    return result;
+  }
+  return {route,plan,segments,nodes,onRoad,nearby,segmentsIn,carIndex,setTraffic,streetPoint,publicStreets};
 }
 export function directions(points,minTurnDistance=8,incoming=null){
   let length=0,turn='',until=0;let bearing=incoming;

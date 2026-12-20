@@ -1,3 +1,4 @@
+import {cityGroundFeed,localGroundBudget} from '../../traffic/city-ground-fleet.js';
 import {jingkaiFeed,corridorRange,corridorBudget,distantCommuters} from '../../traffic/jingkai-fleet.js';
 import {commercialVehicle,fitCommercial} from '../../commerce/commercial.js';
 import {fleetPrint,roadProfile,dutyFor,districtRole,reserveCampaign} from '../../vehicles/fleet-art.js';
@@ -78,7 +79,18 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
   });
   const fixed=cars.length,levels=[0,0,0,0];
   const pilot=commuterMap&&jingkaiFeed(commuterMap.nav,commuterMap.tags);
-  let lastPopulate=-Infinity,lastView,far;
+  const cityGround=commuterMap&&cityGroundFeed(commuterMap.nav,commuterMap.tags,commuterMap.bridges);
+  const groundRoutes=cityGround&&commuterMap.makeGroundRoaming(cityGround.allows),decks=commuterMap?.elevated;
+  // Emissive city traffic and full interactive shells use the same actor IDs and physical poses.
+  const onRaisedDeck=p=>(p.deckHeight??0)>2;
+  // Grade-separated roads do not obey traffic lamps below them. Toll islands and
+  // plaza approach limits belong to their own measured level and still apply.
+  const speedLimit=(t,p,wet)=>onRaisedDeck(p)?commuterMap.raisedLimit?.(p)??Infinity:signal.speedLimit?.(t,p,wet)??Infinity;
+  const stopped=(t,p,old)=>onRaisedDeck(p)?commuterMap.raisedBlocked?.(p,old):signal(t,p,old);
+  const groundY=p=>commuterMap?.ground?.(p.x,p.z)??height(p.x,p.z,false);
+  const sameLayer=(a,b)=>Math.abs((a.y??groundY(a))-(b.y??groundY(b)))<1.85;
+  let lastPopulate=-Infinity,lastView,lastDemandView,lastMinuteBand,far,activeBudget=0,deckBudget=0;
+  const stats=()=>({budget:activeBudget,deckBudget,groundCache:cityGround?.cachedTiles??0,elevatedWays:decks?.ways??0,elevatedSlots:decks?.slots??0});
   function populate(player,obstacles,time,smooth,minute){
     if(!simulation||time>=lastPopulate&&time-lastPopulate<1.2)return;
     lastPopulate=time;
@@ -92,25 +104,55 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
     for(let i=fixed;i<cars.length;i++)if(cars[i].pilot)pilots++;
     const initial=!lastView||distance(lastView,player)>320;
     lastView={x:player.x,z:player.z};
-    if(pilot&&corridorRange(player.x,player.z,60)){
-      const budget=corridorBudget(smooth,minute);
-      for(const source of pilot.sources(player,initial)){
-        if(pilots>=budget)break;
-        if(!validLane({...source,halfLength:2.35,halfWidth:1})||
-          cars.some(c=>c.index===source.id||(!c.taken&&c.active!==false&&distance(c.pose,source)<(c.truck?12:9)))||
-          obstacles.some(p=>distance(p,source)<12))continue;
+    const minuteBand=+(minute<360||minute>=1350)+2*Number(smooth);
+    if(pilot&&(!lastDemandView||pilots<activeBudget||initial||distance(lastDemandView,player)>=24||
+        Math.abs((lastDemandView.y??0)-(player.y??0))>2||lastMinuteBand!==minuteBand)){
+      lastDemandView={x:player.x,y:player.y,z:player.z};lastMinuteBand=minuteBand;
+      const inPilot=corridorRange(player.x,player.z,60);
+      const deckNear=decks?.nearby(player,150)??false;
+      const deckSources=deckNear?decks.sources(player,initial):[];
+      const up=(player.y??groundY(player))-groundY(player)>2;
+      // Query the finite ground working set only as often as the 1.2-s population tick.
+      const ground=inPilot?null:cityGround.select(player,initial);
+      const budget=activeBudget=inPilot?corridorBudget(smooth,minute):Math.max(localGroundBudget(ground.rank,smooth,minute),
+        deckNear?corridorBudget(smooth,minute):0);
+      const quota=deckBudget=deckNear?Math.ceil(budget*(up?.72:.43)):0;
+      let upper=0,lower=0;
+      for(let i=fixed;i<cars.length;i++)if(cars[i].pilot){if(cars[i].pose.deckY!=null)upper++;else lower++;}
+      // As a different layer comes within range, recycle surplus vacancies only beyond the visible radius.
+      // Without this a full ground pool could perpetually starve the bridge over the very same street.
+      if(quota&&upper<quota&&pilots>=budget){
+        for(let i=cars.length-1;i>=fixed&&pilots>=budget&&lower>budget-quota;i--){
+          const c=cars[i];if(!c.pilot||c.pose.deckY!=null||distance(c.pose,player)<=168)continue;
+          cars.splice(i,1);pilots--;lower--;
+        }
+      }
+      function admit(source){
+        const level={...source,y:source.elevated?source.deckY:groundY(source)};
+        if(!source.elevated&&!validLane({...level,halfLength:2.35,halfWidth:1})||
+          cars.some(c=>c.index===source.id||(!c.taken&&c.active!==false&&sameLayer(c.pose,level)&&distance(c.pose,source)<(c.truck?12:9)))||
+          obstacles.some(p=>sameLayer(p,level)&&distance(p,source)<12))return false;
         const index=source.id,suv=index%4===1,role=index%9===0?'taxi':suv?'suv':'electric';
-        const duty=dutyFor(source.zone,role,index,minute),course=commuterRoaming.create(source,false,duty);
-        if(!course)continue;
-        const cruise=(source.main?8.2:5.6)+(index%6)*.43;
-        const car={pilot:true,ambient:true,course,name:source.name+' · 通勤车流',role,index,progress:0,speed:cruise,cruise,suv,
+        const duty=dutyFor(source.zone,role,index,minute),course=source.elevated?
+          decks.create(source,seed=>groundRoutes.create(seed,false,duty)):
+          (source.citywide?groundRoutes:commuterRoaming).create(source,false,duty);
+        if(!course)return false;
+        const cruise=(source.elevated?source.main?14.2:9:source.main?8.2:5.6)+(index%6)*.43;
+        const car={pilot:true,citywide:!!(source.citywide||source.elevated),elevatedSeed:!!source.elevated,ambient:true,course,
+          name:source.name+(source.elevated?' · 高架车流':' · 通勤车流'),role,index,progress:0,speed:cruise,cruise,suv,
           active:true,model:suv?'suv':role==='taxi'?'taxi':'sedan',colour:colours[index%colours.length],
           style:{id:index,taxi:role==='taxi',electric:role==='electric'}};
-        assign(car,source.zone,minute);
-        car.pose=location(car,0,cruise);
-        // If this slot starts up behind a red it must be able to stop in time.
-        car.speed=car.pose.speed=Math.max(0,Math.min(cruise,signal.speedLimit?.(time,car.pose,0)??cruise));
-        cars.push(car);pilots++;
+        assign(car,source.zone,minute);car.pose=location(car,0,cruise);
+        car.speed=car.pose.speed=Math.max(0,Math.min(cruise,speedLimit(time,car.pose,0)));
+        cars.push(car);pilots++;return true;
+      }
+      if(upper<quota)for(const source of deckSources){
+        if(upper>=quota||pilots>=budget)break;
+        if(admit(source))upper++;
+      }
+      if(pilots<budget)for(const source of inPilot?pilot.sources(player,initial):ground.sources){
+        if(pilots>=budget)break;
+        if(admit(source))lower++;
       }
     }
     const cap=smooth?6:11;
@@ -136,7 +178,7 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
   const bins=new Map(),otherBins=new Map(),visible=[],samples=[];
   function location(car,progress,speed){
     const p=car.course.at(progress);
-    p.y=height(p.x,p.z,p.bridge);p.speed=speed;p.halfLength=car.truck?3.3:car.suv?2.24:2.18;p.halfWidth=car.truck?1.1:car.suv?1.02:.94;
+    p.y=p.deckY??(car.citywide?groundY(p):height(p.x,p.z,p.bridge));p.speed=speed;p.halfLength=car.truck?3.3:car.suv?2.24:2.18;p.halfWidth=car.truck?1.1:car.suv?1.02:.94;
     return p;
   }
   function put(grid,p,value){
@@ -220,11 +262,11 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
         old.exitAt=distance=>car.course.preview?car.course.preview(car.progress+distance):car.course.at(car.progress+distance);
         const obstacles=nearby(old.x,old.z,3).filter(c=>c!==car).map(c=>c.pose).concat(external);
         let target=ahead.turn>.54?Math.min(car.cruise,6.3-wet*.64):car.cruise*(1-wet*.105);
-        target=Math.min(target,old.limit??Infinity,car.cruise/(1+.22*Math.max(0,(simulation?.demand(old.x,old.z)??1)-.8)),signal.speedLimit?.(time,old,wet)??Infinity);
+        target=Math.min(target,old.limit??Infinity,car.cruise/(1+.22*Math.max(0,(simulation?.demand(old.x,old.z)??1)-.8)),speedLimit(time,old,wet));
         const pace=target;
         for(const other of obstacles)target=Math.min(target,followSpeed(old,other,wet));
         const probe=location(car,car.progress+Math.max(.85,car.speed*.31),car.speed);
-        if(signal(time,probe,old))target=0;
+        if(stopped(time,probe,old))target=0;
         if(car.course.pass&&car.speed>3.5&&target>0&&target<pace-.5&&time>(car.checkLane??0)){
           car.checkLane=time+.73;
           car.course.pass(car.progress,old,obstacles,validLane);
@@ -235,7 +277,7 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
         const hits=obstacles.some(obstacle=>touchesCar(obstacle,next,.06)&&
           (!touchesCar(obstacle,old,0)||distance(obstacle,next)<distance(obstacle,old)));
         const wouldHitWalker=!player.driving&&!player.aboardTaxi&&touchesWalker(next,player,.23);
-        if(signal(time,next,old)||hits||wouldHitWalker)car.speed=0;
+        if(stopped(time,next,old)||hits||wouldHitWalker)car.speed=0;
         else{car.progress=(car.progress+car.speed*dt)%car.course.total;car.pose=next;}
         car.pose.speed=car.speed;
         car.braking=previous-car.speed>dt*.88||car.speed<1&&target<.9;
@@ -274,7 +316,7 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
     }
     for(const f of fleets)f.end();far?.end();
   }
-  return {get commuterProxies(){return far?.count??0;},update,samples,cars,visible,levels,
+  return {get cityDemand(){return stats();},get commuterProxies(){return far?.count??0;},update,samples,cars,visible,levels,
     blocks(x,z,y,heading,driving,radius,previous,body){
 
       const point={x,z,y,heading,radius,halfWidth:body?.halfWidth??1.01,halfLength:body?.halfLength??2.20};

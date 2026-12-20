@@ -8,7 +8,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
 const minor=s=>/^(service|living_street|residential)$/.test(s.type);
 
-export function roamingTraffic(nav,{simulation,width,bridges,inside,distribute,allowRoad,random=Math.random}){
+export function roamingTraffic(nav,{simulation,width,bridges,inside,distribute,allowRoad,minWidth=3.4,random=Math.random}){
   const {nodes,nearby}=nav,cache=new Map();
   function edge(s,from){
     let pair=cache.get(s);
@@ -16,7 +16,7 @@ export function roamingTraffic(nav,{simulation,width,bridges,inside,distribute,a
     const side=+(from===s.b);
     if(pair[side])return pair[side];
     const to=side?s.a:s.b,a=nodes[from],b=nodes[to],w=width(s);
-    const legal=w>=3.4&&inside(b.x,b.z)&&(!allowRoad||allowRoad(s));
+    const legal=w>=minWidth&&inside(b.x,b.z)&&(!allowRoad||allowRoad(s));
     return pair[side]={from,to,s,w,heading:bearing(a,b),live:legal?undefined:false};
   }
   function exits(e){
