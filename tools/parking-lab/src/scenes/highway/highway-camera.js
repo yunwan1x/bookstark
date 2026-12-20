@@ -82,10 +82,11 @@ void main(){
   float depth=texture2D(depthImage,coord).r;
   vec3 eye=reconstruct(coord,depth);
   float z=-eye.z;
+  vec3 col=texture2D(image,coord).rgb;
+  #ifndef PARKING_LENS
   vec3 world=(worldFromEye*vec4(eye,1.)).xyz;
   float scenery;
   vec2 flow=trail(world,eye,z,scenery);
-  vec3 col=texture2D(image,coord).rgb;
   if(dot(flow/stepUV,flow/stepUV)>.13){
     // Short shutter. A depth gate prevents a background rail from dragging
     // the A pillar, a mirror rim or a foreground vehicle into its trail.
@@ -139,6 +140,7 @@ void main(){
       col=mix(col,overlay/max(.001,alpha),min(.59,alpha)*.79);
     }
   }
+  #endif
   if(z<48.){
     float r=clamp(z*stepUV.y*7.,.005,.32);
     float occ=contact(coord,stepUV*vec2(2.75,.0),z,r)
@@ -153,6 +155,7 @@ void main(){
     float thickness=(practice>.5?.176:.121)*occ*(1.-smoothstep(18.,48.,z));
     col*=exp(-thickness);
   }
+  #ifndef PARKING_LENS
   vec2 axis=bridge.zw,delta=world.xz-bridge.xy;
   float lateral=dot(delta,vec2(-axis.y,axis.x))+7.125;
   float longitudinal=dot(delta,axis)-skew*lateral;
@@ -162,6 +165,7 @@ void main(){
   float pier=min(abs(lateral),abs(abs(lateral)-24.875));
   float corner=length(vec2(pier,abs(longitudinal)-3.12));
   col*=1.-.282*roof-.34*roof*(1.-smoothstep(.54,2.31,corner))*(1.-smoothstep(.01,1.42,relativeY));
+  #endif
   vec2 st=stepUV*8.;
   vec3 spill=texture2D(scatterImage,coord).rgb*.36;
   spill+=(texture2D(scatterImage,coord+st).rgb+texture2D(scatterImage,coord-st).rgb
@@ -209,7 +213,7 @@ export function sampleCount(renderer,hdr,preferred=4){
   if(best)return best
   return choices.includes(4)?4:0
 }
-export function drivingCamera(renderer,car,highPrecision){
+export function drivingCamera(renderer,car,highPrecision,parking=false){
   const type=highPrecision?T.HalfFloatType:T.UnsignedByteType
   const depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType)
   const samples=sampleCount(renderer,highPrecision)
@@ -232,6 +236,9 @@ export function drivingCamera(renderer,car,highPrecision){
   }
   const bloom=stage(scatter,{stepUV:uniforms.stepUV,image:uniforms.image})
   const view=stage(develop,uniforms)
+  // A parking lens always uses zero shutter travel and no overpass.
+  // Specialise the program once, keeping contact, glare and colour intact.
+  if(parking)view.material.defines.PARKING_LENS=1
   function vehicle(i,v,w,l,h){
     uniforms.vertical.value[i].set(v.y||0,Math.tan(v.gradeAngle||0),Math.tan(v.bankAngle||0)/Math.cos(v.gradeAngle||0))
     uniforms.vehicles.value[i].set(v.x,v.z,v.yaw,v.v)
@@ -262,6 +269,7 @@ export function drivingCamera(renderer,car,highPrecision){
       uniforms.bridge.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))
     }
     renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,eye)
+    if(practice&&compact)renderer.getContext().flush()
     uniforms.inverseProjection.value=eye.projectionMatrixInverse
     uniforms.worldFromEye.value=eye.matrixWorld
     uniforms.eyeProjection.value.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse)

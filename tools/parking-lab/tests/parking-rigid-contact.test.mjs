@@ -13,6 +13,47 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const input={physicalContact:true,creep:false,gas:true}
 const kinetic=(v,car)=>(v.vx**2+v.vz**2+(car.w**2+car.l**2)/12*v.omega**2)/2
 
+test('a settled bumper still rechecks the obstacle on every input, even with no change to the pedals',()=>{
+  const wall={x:0,z:-seal.l/2-.3,w:12,l:.2,name:'挡墙'}
+  const room={start:{x:0,z:0,yaw:0},walls:[wall],obstacles:[wall]}
+  const s={...createState(room,seal),gear:'D'}
+  const pedal={...input,realistic:true}
+  step(s,room,seal,pedal,3)
+  assert.ok(s.hit&&s.rigid.still)
+  const stopped=structuredClone(s),pose=s.pose
+  step(s,room,seal,pedal,.25)
+  for(let i=0;i<30;i++)step(stopped,room,seal,pedal,1/120)
+  assert.deepEqual(s,stopped)
+  assert.equal(s.pose,pose)
+  room.obstacles.length=0
+  step(s,room,seal,pedal,.08)
+  assert.ok(!s.hit&&s.v>0&&s.pose.z<pose.z)
+})
+
+test('narrow alley: sustained pressure on the L6 settles without creeping sideways or locking out reverse',()=>{
+  const layout=makeLayout(21,seal)
+  layout.includeMirrors=true
+  for(const fps of [20,30,59,120])for(const gas of [false,true]){
+    const s=createState(layout,seal)
+    s.gear='D'
+    const cmd={physicalContact:true,realistic:true,creep:true,gas}
+    step(s,layout,seal,{...cmd,gas:.25},.5)
+    for(let i=0;i<2*fps;i++)step(s,layout,seal,cmd,1/fps)
+    assert.match(s.contact.name,/L6/)
+    assert.ok(s.rigid.still&&s.hit&&!s.hold&&s.gap>=0)
+    const {pose,roll}=s
+    for(let i=0;i<10;i++){
+      step(s,layout,seal,{...cmd,onImpact:()=>assert.fail('repeated bump')},1/fps)
+      assert.equal(s.v,0)
+      assert.deepEqual(s.pose,pose)
+      assert.deepEqual(s.roll,roll)
+    }
+    assert.equal(shiftGear(s,'R',false,true),undefined)
+    step(s,layout,seal,{...cmd,gas:true},.6)
+    assert.ok(s.v<0&&s.gap>.1&&!s.hit)
+  }
+})
+
 test('inelastic single-contact impulse removes only closing speed, changes yaw at a corner and cannot add kinetic energy',()=>{
   const a={x:0,z:0,w:2,l:4,yaw:0},body={...a,rear:.8},wall={x:0,z:-2.1,w:12,l:.2}
   let frame=contactFrame(a,wall,a)

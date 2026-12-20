@@ -282,7 +282,7 @@ ${su7OpticalGLSL}
 #endif
 uniform vec4 contactPlane;
 uniform sampler2D plates;
-uniform float id,panorama,mirrorView;
+uniform float id,panorama;
 uniform vec2 signalState,indicatorState;
 ${turnOpticsGLSL}
 varying float kind;
@@ -331,8 +331,11 @@ void main(){
   vec3 R=inverseTransformDirection(reflect(-E,N),viewMatrix);
   float F=pow(1.-clamp(dot(E,N),0.,1.),4.);
   vec3 pos=local/dimensions;
-  // Remove geometry in front of the physical glass from the side-view feed.
-  if(mirrorView>.5 && pos.z<-.088 && pos.y>.56 && abs(pos.x)>.40)discard;
+  // Only the imported wing-mirror copy needs cutouts. Keep the ordinary
+  // opaque vehicle shaders free of discard for early depth rejection.
+  #ifdef MIRROR_CUTOUT
+  if(pos.z<-.088 && pos.y>.56 && abs(pos.x)>.40)discard;
+  #endif
   float up=normalW.y;
   float overhead=cos(1.25664*p.x)+cos(1.56*abs(p.z)+2.60);
   vec3 sDir=outdoorEnv>.5?normalize(sunDirW):vec3(.49,.83,-.26);
@@ -896,7 +899,7 @@ function material(color,w,h,l,id,suv,spec,kind){
     lampMap,lampFamily:{value:lampTypes.indexOf(kind)+1},occupied:{value:0},
     contactPlane:{value:new T.Vector4(0,1,0,0)},
     dimensions:{value:new T.Vector3(w,h,l)},plates:{value:plateSheet(kind==='sealdmi',id===32)},outdoorEnv:envMode,sunDirW:worldLight.sunDirW,
-    signalState:{value:new T.Vector2()},indicatorState:{value:new T.Vector2()},id:{value:id},mirrorView:{value:0},panorama:{value:+(kind!=='sealdmi'&&(suv||id%3===0))}}
+    signalState:{value:new T.Vector2()},indicatorState:{value:new T.Vector2()},id:{value:id},panorama:{value:+(kind!=='sealdmi'&&(suv||id%3===0))}}
   const defines={}
   if(kind==='sealdmi'){
     uniforms.alloy={value:sealSidewall()}
@@ -1307,7 +1310,7 @@ export function makeCar(car={},displayOptions){
   }
   group.add(new T.Mesh(body,finish))
   if(imported){
-    finish.uniforms.mirrorView.value=noHousing?1:0
+    if(noHousing)finish.defines.MIRROR_CUTOUT=1
     finish.uniforms.panorama.value=0
     const key=h+'/'+l
     if(!plateGeometry.has(key)){

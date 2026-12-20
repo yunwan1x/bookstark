@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {defaultRearLens,validateRearLens,rearPixel,rearSpec,rearRay,rearGround} from '../src/camera/camera.js'
 import {driverCars} from '../src/controls/drivers.js'
+import {parkingBodyPose} from '../src/physics/parking-drive.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hook=registerHooks({resolve(name,context,next){
@@ -11,11 +12,49 @@ const hook=registerHooks({resolve(name,context,next){
   return r
 }})
 const {makeVision}=await import('../src/mirrors/visibility.js')
-const {rearCamera}=await import('../src/mirrors/optics.js')
+const {rearCamera,transform}=await import('../src/mirrors/optics.js')
+const {makeRearFeed}=await import('../src/mirrors/rear-feed.js')
 const {Vector3,PerspectiveCamera}=await import('three')
 hook.deregister()
 const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-8,x+' != '+y)
 const pose={x:0,z:0,yaw:0}
+test('a body-mounted rear lens pitches and banks with the chassis but the ground and obstacles do not',()=>{
+  const state={pose:{x:2,z:3,yaw:.63},pitchMotion:-.011,rollMotion:.004}
+  for(const cfg of [{view:0,measure:true},{view:0,sensorCapture:true},{view:1},{view:3}])
+    assert.equal(parkingBodyPose(state,cfg),state.pose)
+  const p=parkingBodyPose(state,{view:0})
+  const cam=new PerspectiveCamera()
+  for(const car of driverCars){
+    const q=new Vector3(.5,.13,car.l/2+2)
+    const world=transform(p,q)
+    const pix=rearPixel(car,q)
+    const read=makeVision({},car,p).rearDisplay(world.x,world.z,world.y)
+    const ndc=world.clone().project(rearCamera(cam,p,car))
+    close(pix.u,read.u);close(pix.v,read.v)
+    close(pix.u,(1-ndc.x)/2);close(pix.v,(1-ndc.y)/2)
+    const spec=rearSpec(car)
+    const middle=transform(p,new Vector3(spec.offset,spec.height,spec.back)).lerp(world,.5)
+    const block=h=>makeVision({obstacles:[{x:middle.x,z:middle.z,w:.02,l:.02,h}]},car,p)
+    assert.equal(block(middle.y+.012).rear(world.x,world.z,world.y),false)
+    assert.equal(block(middle.y-.012).rear(world.x,world.z,world.y),true)
+  }
+})
+
+test('the fisheye cube uses the same tilted sensor origin and axes as the optical model',()=>{
+  const car={...driverCars[0],rearLens:defaultRearLens(driverCars[0],'fisheye')}
+  const p={x:-6,y:0,z:4,yaw:-1.1,gradeAngle:.01,bankAngle:-.003}
+  const feed=makeRearFeed({setRenderTarget(){},clear(){},render(){}})
+  const spec=rearSpec(car),origin=transform(p,new Vector3(spec.offset,spec.height,spec.back))
+  const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1]]
+  let calls=0
+  feed(p,car,{width:600},false,(cam,rt,body,traces,overlay,side,i)=>{
+    const expected=transform(p,new Vector3(...axes[i])).sub(new Vector3(p.x,p.y,p.z))
+    close(expected.distanceTo(cam.getWorldDirection(new Vector3())),0)
+    close(cam.position.distanceTo(origin),0)
+    calls++
+  })
+  assert.equal(calls,5)
+})
 test('lens validation rejects incomplete, nonfinite, singular, folded and inconsistent calibrations',()=>{
   const c=driverCars[0],pin=defaultRearLens(c),fish=defaultRearLens(c,'fisheye')
   assert.equal(validateRearLens(c,pin),'')

@@ -98,7 +98,7 @@ export function makeConvex(renderer,inspectionSamples=0){
    gl_FragColor=coverage(p);
  }`})
  scene.add(new T.Mesh(new T.PlaneGeometry(2,2),mat))
- return function reflect(g,r,target,renderScene,far=120,compact=false){
+ function reflect(g,r,target,renderScene,far=120,compact=false){
    lens.far=far
    const [w,h]=compact?[512,360]:convexPixels(target.width,target.height)
    if(w!==buffer.width||h!==buffer.height){
@@ -145,4 +145,6 @@ export function makeConvex(renderer,inspectionSamples=0){
    uniforms.range.value.set(lens.near,lens.far)
    renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,cam)
  }
+ reflect.releaseTarget=()=>buffer.dispose()
+ return reflect
 }

@@ -89,6 +89,13 @@
 #app:not(.vision) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
 #app:not(.vision) #taskBar,#app:not(.vision) #turnCoach{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
 #app:not(.vision):has(#taskBar:not([hidden]),#shrink:not([hidden])) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 54px)!important}
+/* Keep the live clearance below both rows of mirror controls. On a tall
+   screen the viewport itself already starts below the navigation row. */
+@media(min-aspect-ratio:6/5){
+ #app:not(.out):has(#faceFront:not([hidden]),#shrink:not([hidden])) #parkingZone{
+  top:calc(max(var(--pad),env(safe-area-inset-top,0px)) + var(--btn) + max(var(--btn),44px) + 16px)
+ }
+}
 /* The exit action must never occupy the same spot as "close mirror". */
 #app:not(.out):has(#shrink:not([hidden])) :is(#taskBar,#turnCoach){display:none}
 #app:not(.out):has(#shrink:not([hidden]),#faceFront:not([hidden])) #hazard.mirrorRisk{
@@ -214,20 +221,27 @@
 #moreMenu #tools #mirrorSizes button{flex:0 1 22%;padding:0 .55em;min-height:36px;justify-content:center;font-size:14px}
 #moreMenu #tools #mirrorSizes button[aria-pressed=true]{background:#84f1cb23;box-shadow:inset 0 0 0 1px #84f1cb6e;color:var(--mint)}
 #app:has(#glance:not([hidden])) :is(#notice,#turnCoach,#taskBar,#hazard){z-index:1}
-#app:has(#glance:not([hidden])) #hazard{top:calc(10cqw + 14px)!important}
+#app:has(#glance:not([hidden])) :is(#hazard,#parkingZone){top:calc(10cqw + 14px)!important}
 @container(min-width:951px) and (max-width:1150px){
  #glance [data-peek="1"]{left:43%;width:23cqw}
  #glance[data-size="2"] [data-peek="1"]{width:28cqw}
 }
 @container(max-width:950px){
  #glance [data-peek="1"]{left:50%;width:var(--inside-glass);top:calc(var(--btn) + var(--pad) + 6px)}
- #app:has(#glance:not([hidden])) #hazard{top:calc(10cqw + var(--btn) + var(--pad) + 10px)!important}
+ #app:has(#glance:not([hidden])) :is(#hazard,#parkingZone){top:calc(10cqw + var(--btn) + var(--pad) + 10px)!important}
 }
 @media(max-aspect-ratio:6/5){
  #app:not(.out):not(.adjusting):not(.measuring):not(.mark-mode) #viewport,#app #driverFrame{inset:calc(var(--btn) + var(--pad) + 8px) 0 calc(var(--dial) + 2 * var(--pad) + var(--bottom));height:auto}
  #app #glance{--side-glass:31cqw;--inside-glass:54cqw}
  #app #glance[data-size="2"]{--side-glass:39cqw;--inside-glass:68cqw}
  #app #glance [data-peek="1"]{top:3%;left:50%}
+ /* Fit the label between the side panes and below the 276:65 centre pane. */
+ #app:has(#glance:not([hidden])) #parkingZone{
+  --pane:54cqw;--gap:38cqw;top:calc(3% + var(--pane) * 65 / 276 + 6px)!important;
+  max-width:calc(var(--gap) - 6px);padding:4px;white-space:normal;text-align:center;
+  font-size:clamp(11px,2.6cqw,13px);word-break:keep-all
+ }
+ #app:has(#glance[data-size="2"]:not([hidden])) #parkingZone{--pane:68cqw;--gap:22cqw}
  #app #glance button:not([data-peek="1"]){top:56%}
  #app #glance[data-size="2"] button:not([data-peek="1"]){top:73%}
  #app #glance.withCamera[data-size] button[data-peek="2"]{top:39%}

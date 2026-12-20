@@ -27,7 +27,7 @@ import {setupPractice} from './training/practice.js'
 import {readout} from './cockpit/steering-readout.js'
 import {calibrationForm} from './cockpit/steering.js'
 import {newAttempt,observeTrial,resultText,evaluateTrial,hintFor,reverseAngle,randomStart,unwind} from './training/training.js'
-import {setObstacle,practiceProp,fits} from './training/risk.js'
+import {setObstacle,practiceProp,fits,warningRange} from './training/risk.js'
 import {setupDimensions,routeWarnings} from './physics/dimensions.js'
 import {milestones,laneGuide} from './training/lesson.js'
 import {sceneMenu,sceneTitle,siteInfo} from './ui/scene-picker.js'
@@ -184,7 +184,8 @@ function halt(exitLook=true){
   const stopped=!film&&(s.v!==0||!s.hold)
   for(const name in controls)release(name)
   brakeTap=false;lockTarget=null;dragTarget=false;s.returnMotion=null;delete s.rigid;s.v=0;s.hold=true
-  delete s.traction;delete s.pitchMotion;delete s.rollMotion
+  delete s.traction;delete s.brakeRise
+  delete s.pitchMotion;delete s.rollMotion;delete s.pitchRate;delete s.rollRate
   if(!s.wheel)fixedAngle=false
   if(film)film.play=false
   if(stopped){
@@ -1014,7 +1015,7 @@ function sync(){
   if(!film&&!renderer.flat&&!trial.submitted&&!quiz&&panel!=='seat'&&panel!=='tune'&&!$('#app').classList.contains('mark-mode')){
     if(JSON.stringify(captureEyes())!==JSON.stringify(history.at(-1)?.eyes))record()
     const risk=analysis.report
-    history.at(-1).blindRisk=!!(risk&&risk.distance<2.6&&risk.kind===0&&!st.hit&&st.gap>.00001)
+    history.at(-1).blindRisk=!!(risk&&risk.distance<warningRange&&risk.kind===0&&!st.hit&&st.gap>.00001)
   }
   const stage=renderer.draw(film?st:{...st,...pedalFrame()},settings,layout,car,analysis)
   if(!$('#faceFront').hidden)placeGaze($('#gazeActions'),normal)
@@ -1023,7 +1024,7 @@ function sync(){
   heightView.hidden=cfg.view!==2||!!panel||!!quiz
   heightView.setAttribute('aria-pressed',String(stage==='low'))
   heightView.textContent=!cfg.low?'低机位':stage==='low'?'返回高位':'空间不足 · 取消低机位'
-  driving.sync(st)
+  driving.sync(st,settings.viewportWidth,settings.viewportHeight)
   quick.sync(st)
   updateMarks(markApi())
   freeLook.sync()
@@ -1366,6 +1367,8 @@ async function start(){
   for(let i=1;i<=4;i++){const el=$(`#facade${i}Tex`);if(el)textures[`facade${i}`]=el}
   await Promise.all([$('#rim'),...Object.values(textures)].map(i=>i.decode()))
   renderer=makeRenderer($('#world'),null,textures)
+  // A settled car may have no input or motion left to request a redraw.
+  $('#world').addEventListener('webglcontextrestored',refresh)
   practice=setupPractice({cfg,api:()=>({s,renderer,layout,standard,car,film,panelType:panel,locked:!!quiz||trial.submitted,assisted,
     quietForecast:!isLocked()&&!measure?.active&&!menu?.active()&&!brakeTap&&!actions.size&&lockTarget==null&&
       !dragTarget&&!driving?.gripping()&&driverCars.includes(car)&&!localCars.has(car.id)}),save,refresh,notify,record,meter,view,reset})

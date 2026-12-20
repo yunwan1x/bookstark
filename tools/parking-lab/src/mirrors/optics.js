@@ -5,7 +5,7 @@ import {mirrorShell,doorMirrorPose} from '../physics/footprint.js'
 import * as T from 'three'
 import {rearSpec} from '../camera/camera.js'
 const V=T.Vector3, X=new V(1,0,0), Y=new V(0,1,0), Z=new V(0,0,1),rad=Math.PI/180
-function orient(v,p){
+export function orient(v,p){
   if(p.bankAngle)v.applyAxisAngle(Z,p.bankAngle)
   if(p.gradeAngle)v.applyAxisAngle(X,p.gradeAngle)
   return v.applyAxisAngle(Y,-p.yaw)

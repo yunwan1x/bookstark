@@ -152,10 +152,9 @@ export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim
     if(el!==mini)wire(el)
   }
   dial(mini)
-  function sync(st){
+  function sync(st,width=world.clientWidth,height=world.clientHeight){
     if(miniSkin!==wheelSkin(vehicle?.()))dial(mini)
     const b=cfg.view===0&&cfg.expand===-1?renderer.sight?.wheelBounds:null
-    const width=world.clientWidth,height=world.clientHeight
     const glance=cfg.view===0&&cfg.expand<0&&(Math.abs(cfg.look)>.12||Math.abs(cfg.headPitch)>.12)
     const small=(!glance||cfg.miniOnLook!==false)&&(!b||b.h*height<98||b.w*width<122||b.cx<.2||b.cx>.8)
     mini.hidden=!small

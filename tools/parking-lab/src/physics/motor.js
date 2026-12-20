@@ -1,4 +1,4 @@
-import {parkingDrive,pedalRate,settleRide} from './parking-drive.js'
+import {parkingDrive,pedalRate,settleRide,turningCreep} from './parking-drive.js'
 import {wheelLoad} from './tire-load.js'
 import { advance, angles, clearance, curvature, measuredWheels } from './physics.js'
 import { frontTires, rearTires, mirrors, mirrorWidth, tireRadius, tireWidth } from './footprint.js'
@@ -128,6 +128,7 @@ export function shiftGear(s, gear, gas, serviceBrake=false) {
   if (s.gear==='P' && gear!=='P' && !pedalLevel(serviceBrake)) return '请踩住刹车，再挂出 P 挡。单指可从刹车拖到目标挡位'
   s.gear=gear
   delete s.traction
+  delete s.brakeRise
   delete s.rigid
   s.hold=true
   s.returnMotion=null
@@ -429,15 +430,28 @@ function contactStep(s,layout,car,wheelTarget,free,target,rate,dt,onImpact,onSte
     if(bound<1e-12)break
     const from=s.pose,hit=rigidHit(from,layout,car,s.wheel,v,remaining)
     const used=hit?hit.time:remaining
+    const atContact=twistVelocity(v,used)
+    const frame=hit&&contactFrame(hit.a,hit.b,hit.pose)
+    const after=hit&&impulse(atContact,frame,hit.pose,car)
+    // A nearly head-on load can leave a tiny lateral/yaw residual on
+    // curved bumpers. Static tyre friction resists this only on a verified
+    // contact. Keep rolling along a wall or separating from it freely.
+    const stick=hit&&bound<.02&&edgeSpeed(after,car)<=Math.min(.003,.2*bound)
+    const restingLoad=stick&&v0.still&&used*bound<=4e-6
     const safe=hit?Math.max(0,used-2e-7/bound):used
-    s.pose=twistPose(from,v,safe)
-    rollTwist(s.roll,car,s.wheel,from,v,safe)
-    v=twistVelocity(v,used)
-    if(!hit){remaining=0;break}
+    if(safe&&!restingLoad){
+      s.pose=twistPose(from,v,safe)
+      rollTwist(s.roll,car,s.wheel,from,v,safe)
+    }
+    if(!hit){v=atContact;remaining=0;break}
     first??=dt-remaining+used
     touch(s,hit)
-    const frame=contactFrame(hit.a,hit.b,hit.pose),after=impulse(v,frame,hit.pose,car)
-    reportImpact(onImpact,v,hit,frame)
+    if(!restingLoad)reportImpact(onImpact,atContact,hit,frame)
+    if(stick){
+      v={vx:0,vz:0,omega:0,sign:v.sign}
+      remaining=0
+      break
+    }
     remaining-=used
     if(remaining>0&&!resting(after,car)){
       // A micron-scale contact skin handles the O(dt²) curvature of a
@@ -475,15 +489,18 @@ function contactStep(s,layout,car,wheelTarget,free,target,rate,dt,onImpact,onSte
 // travels at most the axle path plus the yaw arc and any knuckle rotation.
 // Never trust a previous frame's gap to rule out a freshly edited obstacle.
 function clearFrame(s,layout,car,dt,turning,profile,gas){
-  const k=Math.max(Math.abs(curvature(car,-car.lock)),Math.abs(curvature(car,car.lock)))
+  // Bound only the arc reachable from this pose, still allowing full
+  // throttle and the fastest steering or self-centring rate for all dt.
+  const span=turning?dt*Math.max(TURN_RATE,profile.steer):0
+  const k=Math.max(Math.abs(curvature(car,s.wheel-span)),Math.abs(curvature(car,s.wheel+span)))
   const radius=Math.hypot(tireRadius(car),tireWidth(car)/2)
   const reach=Math.hypot(car.w/2+mirrorWidth,car.l-car.rear)+radius
-  const stationary=!s.v&&s.hold&&!gas
-  let bound=stationary?1e-8:dt*Math.max(MAX_SPEED,Math.abs(s.v))*(1+k*reach)+1e-8
+  const v=Math.abs(s.v)
+  const speed=!v&&s.hold&&!gas?0:Math.min(Math.max(MAX_SPEED,v),v+dt*profile.gas)
+  let bound=dt*speed*(1+k*reach)+1e-8
   if(turning){
     // Both road-wheel angles are monotone in the handwheel angle.
     // This interval also covers switching to self-centring mid-frame.
-    const span=dt*Math.max(TURN_RATE,profile.steer)
     const lo=angles(car,s.wheel-span),hi=angles(car,s.wheel+span)
     bound+=radius*Math.max(hi.left-lo.left,hi.right-lo.right)
   }
@@ -548,11 +565,13 @@ export function step(s, layout, car, input, dt) {
       s.targetReached=s.wheel===wheelTarget;
       s.v = 0;
       s.hold = true;
-      if(profile)settleRide(s,startSpeed,0,h)
+      if(profile)settleRide(s,startSpeed,0,h,car)
       continue;
     }
     if (gas) s.hold = false;
-    const target = s.hold || brake || !demandSpeed ? 0 : direction * demandSpeed;
+    const creep=profile&&!gas&&baseSpeed&&s.wheel
+      ?turningCreep(baseSpeed,car.wb,curvature(car,s.wheel)):demandSpeed
+    const target = s.hold || brake || !demandSpeed ? 0 : direction * creep;
     // Above a reduced setpoint, backing off the throttle coasts; it does not
     // apply the service brake. Preserve the historical full-pedal endpoint.
     const rate = profile?pedalRate(s,profile,h,gas,brake,target,demandRate):brake ? brakeRate : !gas || (gas < 1 && Math.abs(s.v) > demandSpeed)
@@ -563,9 +582,15 @@ export function step(s, layout, car, input, dt) {
     while (remaining>0) {
       activeFrameTime=i*h+h-remaining;
       if(physical&&s.rigid){
+        const restingLoad=s.rigid.still&&target!==0&&s.wheel===wheelTarget&&remaining===h&&
+          !s.pitchMotion&&!s.rollMotion&&!s.pitchRate&&!s.rollRate
         if(s.roll===previousRoll)s.roll=copyRoll(s);
         const time=contactStep(s,layout,car,wheelTarget,free,target,rate,remaining,input.onImpact,input.onSteerTouch,turnRate,profile);
         if(time!==undefined)first??=activeFrameTime+time;
+        // A full substep verified the same stationary constraint. Repeating
+        // identical pressure on a fixed obstacle within this frame cannot
+        // move it. Recheck from scratch on the very next input/frame.
+        if(restingLoad&&s.rigid?.still&&s.pose===startPose&&time!==undefined)return first
         // Contact recovery may already have removed the settled rigid state.
         if(brake && !s.v && (!s.rigid||s.rigid.still))s.hold=true;
         break;
@@ -599,7 +624,7 @@ export function step(s, layout, car, input, dt) {
       }
       remaining-=s.rigid&&contactTime!==undefined?contactTime:span;
     }
-    if(profile)settleRide(s,startSpeed,curvature(car,s.wheel),h)
+    if(profile)settleRide(s,startSpeed,curvature(car,s.wheel),h,car)
   }
   // The free-motion integrator consumes the exact sweep, not the distance
   // readout. Measure that once at the final pose. Contacts still refresh

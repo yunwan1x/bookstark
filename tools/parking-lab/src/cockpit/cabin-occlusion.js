@@ -101,7 +101,7 @@ export function cabinOcclusion(car,cfg,eye){
   let body,mirrors,passenger,bonnet,near2,far2,skip,toColumn,toRotor,shell,columnTree,rotorTree
   const {test,hit}=sightTrace(ray,point)
   function accept(t,face,sideMirror){
-    // Identical to the mirrorView discard in the exterior paint shader.
+    // Identical to MIRROR_CUTOUT in the exterior paint shader.
     if(sideMirror&&point.z<-.088*car.l&&point.y>.56*car.h&&Math.abs(point.x)>.40*car.w)return false
     const d2=point.distanceToSquared(ray.origin)
     return d2>=near2&&d2<far2&&(!face||opaqueSpoke(point,t,car))

@@ -1,6 +1,6 @@
 import {canReuseForecast,stationaryForecast} from './stationary-forecast.js'
 import {clampPitch} from '../camera/eye-pose.js'
-import {practiceProp,propNames,sampleObject,predict,setObstacle,fits,challenge} from './risk.js'
+import {practiceProp,propNames,sampleObject,predict,setObstacle,fits,challenge,warningRange} from './risk.js'
 import {seatLimits} from '../controls/seat-limits.js'
 import {nearest} from '../physics/motor.js'
 
@@ -93,7 +93,11 @@ export function setupPractice({cfg,api,save,refresh,notify,record,meter,view,res
     $('#fieldLegend').hidden=panel.hidden=!active
     panel.classList.toggle('rewinding',!!film)
     const screen=$('#world')
-    const ratio=screen.clientWidth/Math.max(1,screen.clientHeight)
+    // The parking viewport is fixed for the remainder of this frame.
+    // Share a single layout read with WebGL and the steering overlay.
+    settings.viewportWidth=screen.clientWidth
+    settings.viewportHeight=screen.clientHeight
+    const ratio=settings.viewportWidth/Math.max(1,settings.viewportHeight)
     // Use the actual cockpit layout even in a different view. The old
     // 61%-of-width estimate cropped much of the portrait field of view.
     const driverFrame=$('#driverFrame')
@@ -102,7 +106,7 @@ export function setupPractice({cfg,api,save,refresh,notify,record,meter,view,res
     settings.currentGaze=true
     const reuse=canReuseForecast(st,layout,settings,ctx)
     if(!reuse)memo.clear()
-    const analysis=predict(st,layout,car,settings,{field:active,
+    const analysis=predict(st,layout,car,settings,{field:active,liveWarning:!active&&!film,
       path:!!settings.assist&&!settings.measure&&!settings.showroom&&!renderer.flat,
       cast:reuse?memo.cast:undefined})
     const {see,report}=analysis
@@ -126,7 +130,7 @@ export function setupPractice({cfg,api,save,refresh,notify,record,meter,view,res
       const current=prop?prop.name+' · '+reach[sampleObject(see,prop,prop)]+'　':''
       $('#placeHint').textContent=current+(film?'回放中，暂停可调视角。':!name?'颜色对应地面测点，环视不参与判定。':(prop?(prop.name===name?'停稳后点空地移动':'停稳后点空地替换为'):'停稳后点空地放置')+name+'。')
     }
-    const show=!settings.quiz&&report&&(active||film||report.distance<2.6)&&!st.hit&&st.gap>.00001&&(!panelType||panelType==='precision')
+    const show=!settings.quiz&&report&&(active||film||report.distance<warningRange)&&!st.hit&&st.gap>.00001&&(!panelType||panelType==='precision')
     hazard.hidden=!show
     if(show){
       const {distance,part,name,kind}=report

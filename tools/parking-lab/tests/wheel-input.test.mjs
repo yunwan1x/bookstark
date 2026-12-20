@@ -16,7 +16,8 @@ const hook=registerHooks({resolve(name,ctx,next){
 const T=await import('three')
 const {makeSight}=await import('../src/camera/sight.js')
 const {wheelMount,wheelRotor,rotorAngle}=await import('../src/cockpit/dashboard.js')
-const {driverCamera}=await import('../src/mirrors/optics.js')
+const {driverCamera,lookAtMirror}=await import('../src/mirrors/optics.js')
+const {makeMirrors}=await import('../src/mirrors/mirror-mesh.js')
 hook.deregister()
 
 const rad=Math.PI/180
@@ -57,20 +58,22 @@ test('经过轴心、隔空重抓、中心抖动和快速直穿不能触发错�
 })
 
 // Exercise the same mount, torus, camera and matrices used in WebGL.
-function rig(t,car){
+function rig(t,car,mirrors){
   const prior=globalThis.document
   globalThis.document={getElementById:()=>null,querySelectorAll:()=>[]}
   t.after(()=>{if(prior)globalThis.document=prior;else delete globalThis.document})
   const cabin=new T.Group(),mount=wheelMount(car),rot=wheelRotor()
   const monitor=[0,1].map(()=>new T.Mesh(new T.PlaneGeometry(.24,.13)))
   mount.add(rot.rotor);cabin.add(mount)
-  const eye=makeSight(cabin,{glasses:[]},{...rot,monitor})
+  if(mirrors)cabin.add(mirrors.group)
+  const eye=makeSight(cabin,mirrors||{glasses:[]},{...rot,monitor})
   const camera=new T.PerspectiveCamera()
   function draw(w,h,extra={},wheel=0,pose=home){
     const cfg={...defaultEye(),look:0,headPitch:0,...extra}
     cabin.position.set(pose.x,0,pose.z)
     cabin.rotation.y=-pose.yaw
     rot.rotor.rotation.z=rotorAngle(wheel)
+    mirrors?.update(cfg)
     cabin.updateMatrixWorld(true)
     driverCamera(camera,pose,car,cfg,w/h)
     eye.sync(camera,cfg)
@@ -83,6 +86,23 @@ function rig(t,car){
   }
   return {eye,draw,project}
 }
+
+test('镜面刷新优先级跟随实际注视位置，横竖屏和侧身不误判边缘露出的镜片',t=>{
+  const car=driverCars.find(c=>c.id==='sealdmi')
+  const {eye,draw}=rig(t,car,makeMirrors(car,[{},{},{}],true))
+  for(const [w,h] of [[1280,720],[390,844]])for(const side of [-5,0,8]){
+    const cfg={...defaultEye(),fov:112,neck:true,side,seat:-4}
+    draw(w,h,cfg)
+    assert.equal(eye.centralMirror,-1)
+    for(let i=0;i<3;i++){
+      const aim=lookAtMirror(car,cfg,i)
+      draw(w,h,{...cfg,...aim})
+      assert.equal(eye.centralMirror,i)
+      draw(w,h,{...cfg,...aim},210,{x:6,z:-2,yaw:1.8})
+      assert.equal(eye.centralMirror,i)
+    }
+  }
+})
 
 for(const car of driverCars)test(car.name+' · 可见盘沿按真实盘心和眼点解算，转动、移车及屏外盘心均不产生漂移',t=>{
   const {eye,draw,project}=rig(t,car)

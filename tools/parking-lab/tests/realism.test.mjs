@@ -19,7 +19,7 @@ const hook=registerHooks({resolve(name,context,next){
   if(name==='three'||context.parentURL===vendor)r.format='module'
   return r
 }})
-const {PerspectiveCamera,Vector3,Ray,Group,DataUtils}=await import('three')
+const {PerspectiveCamera,Vector3,Ray,Group,DataUtils,WebGLCoordinateSystem}=await import('three')
 const {doorGradient}=await import('../src/cockpit/door-finish.js')
 const {unpack}=await import('../src/vehicles/mod-mesh.js')
 const {streetGarden}=await import('../src/scenes/outdoor/street-garden.js')
@@ -27,11 +27,70 @@ const {makeVision}=await import('../src/mirrors/visibility.js')
 const {cabinOcclusion}=await import('../src/cockpit/cabin-occlusion.js')
 const {mirrorGeometry,kerbMirror,lookAtMirror}=await import('../src/mirrors/optics.js')
 const {reflectedFloor}=await import('../src/scenes/garage/garage-light.js')
-const {releaseProbe}=await import('../src/rendering/parking-light.js')
+const {releaseProbe,parkingLight}=await import('../src/rendering/parking-light.js')
 const {cnBody}=await import('../src/vehicles/cn-shell.js')
 hook.deregister()
 const origin={x:0,z:0,yaw:0}
 const close=(a,b,e=1e-6)=>assert.ok(Math.abs(a-b)<e,a+' != '+b)
+
+test('rolling lot probe captures from a single eye, swaps complete colour/depth pairs and restores GL targets',()=>{
+  const base={},scene=new Group(),cabin=new Group(),roof=new Group(),traffic=new Group()
+  const player=new Group(),side=new Group(),uniforms={paint:{}}
+  side.material={uniforms,fragmentShader:'vec3 probe(){}'}
+  const draws=[],initialized=[]
+  let target=base,face=2,mip=1,interrupt=false
+  const renderer={
+    xr:{enabled:false},autoClear:false,capabilities:{maxSamples:0},coordinateSystem:WebGLCoordinateSystem,
+    initRenderTarget(rt){assert.ok(rt.texture.generateMipmaps);initialized.push(rt)},
+    getRenderTarget:()=>target,getActiveCubeFace:()=>face,getActiveMipmapLevel:()=>mip,
+    setRenderTarget(t,f=0,m=0){target=t;face=f;mip=m},
+    render(_,eye){
+      assert.ok(!player.visible&&!side.visible&&this.autoClear)
+      if(interrupt)throw Error('lost frame')
+      draws.push({target,face,x:eye.matrixWorld.elements[12],mips:target.texture.generateMipmaps})
+    }
+  }
+  const light=parkingLight(renderer,scene,{parked:[]},driverCars[0],traffic,player,side,cabin,roof,[],true)
+  const tick=(x,compact=true)=>{
+    draws.length=0
+    light.capture({...origin,x},{},compact)
+    assert.equal(target,base)
+    assert.deepEqual([face,mip,renderer.autoClear,player.visible,side.visible],[2,1,false,true,true])
+    return draws.map(d=>d.face)
+  }
+  assert.equal(tick(0).length,12)
+  assert.equal(new Set(initialized).size,3)
+  const prior=draws.at(-1).target
+  assert.deepEqual(tick(.89),[])
+  assert.deepEqual(tick(.92),[0,2])
+  const next=draws[0].target
+  assert.notEqual(prior,next)
+  assert.equal(uniforms.lotImage.value,prior.texture)
+  assert.ok(draws.every(d=>!d.mips))
+  interrupt=true
+  assert.throws(()=>tick(.93),/lost frame/)
+  interrupt=false
+  assert.equal(target,base)
+  assert.equal(next.texture.generateMipmaps,true)
+  assert.deepEqual(tick(.94),[1,3])
+  assert.equal(uniforms.lotDepth.value,prior.depthTexture)
+  assert.deepEqual(tick(.96),[4,5])
+  assert.ok(draws.every(d=>d.x===.92&&d.target===next))
+  assert.deepEqual(draws.map(d=>d.mips),[false,true])
+  assert.equal(uniforms.lotImage.value,next.texture)
+  assert.equal(uniforms.lotDepth.value,next.depthTexture)
+  assert.equal(uniforms.previousDepth.value,prior.depthTexture)
+  assert.deepEqual(tick(1.85),[0,2])
+  assert.equal(uniforms.previousLot.value,next.texture)
+  assert.equal(uniforms.previousDepth.value,next.depthTexture)
+  assert.equal(tick(1.88,false).length,6)
+  assert.equal(uniforms.lotEye.value.x,1.88)
+  assert.equal(tick(8).length,6)
+  assert.equal(uniforms.progress.value,1)
+  assert.deepEqual(tick(9),[0,2])
+  assert.equal(initialized.length,3)
+  light.dispose()
+})
 
 test('SU7 车门高光曲面贴合两侧外板，保留门把手、轮拱和接缝的实车网格',()=>{
   const car=driverCars.find(c=>c.id==='su7')

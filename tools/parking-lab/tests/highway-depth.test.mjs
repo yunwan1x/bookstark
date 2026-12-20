@@ -258,8 +258,32 @@ test('短曝光只在行驶时启用，重新分配视口后保持颜色、深�
     assert.equal(target.height,renderer.domElement.height)
     assert.equal(uniforms.depthImage.value,target.depthTexture)
     assert.equal(uniforms.duration.value,stop?0:1/800)
+    assert.equal(frames[2][0].material.defines.PARKING_LENS,undefined)
     assert.equal(frames[2][1],null)
     Object.assign(renderer.domElement,{width:412,height:915})
+  }
+  lens.dispose()
+})
+
+test('停车相机只在分帧驾驶时提前提交场景，保留色彩、深度、接触阴影和泛光',()=>{
+  const scene=new T.Scene(),eye=new T.PerspectiveCamera(65,16/9,.045,80),events=[]
+  const context={flush:()=>events.push('flush')}
+  const renderer={capabilities:{maxSamples:4},domElement:{width:1280,height:720},getContext:()=>context,
+    setRenderTarget(rt){this.target=rt},clear(){},render(obj){events.push({obj,rt:this.target})}}
+  const lens=drivingCamera(renderer,driverCars[0],true,true)
+  for(const mode of [1,2])for(const compact of [false,true,false]){
+    events.length=0
+    lens.render(scene,eye,null,true,mode,compact)
+    assert.equal(events.length,compact?4:3)
+    if(compact)assert.equal(events[1],'flush')
+    const {rt}=events[0],glare=events.at(-2).rt,mat=events.at(-1).obj.material
+    assert.equal(rt.samples,compact?0:4)
+    assert.equal(mat.defines.PARKING_LENS,1)
+    assert.equal(mat.uniforms.duration.value,0)
+    assert.equal(mat.uniforms.practice.value,mode)
+    assert.equal(mat.uniforms.image.value,rt.texture)
+    assert.equal(mat.uniforms.depthImage.value,rt.depthTexture)
+    assert.equal(mat.uniforms.scatterImage.value,glare.texture)
   }
   lens.dispose()
 })

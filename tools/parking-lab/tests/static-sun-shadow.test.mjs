@@ -79,6 +79,32 @@ test('sun scissor restores old and new vehicle pixels without touching the proje
   cache.end()
   assert.equal(rt.scissorTest,true,'leave an externally owned scissor untouched')
 })
+test('partial sun pass drops only distant caster draws, including restoration after an interrupted colour pass',()=>{
+  const {needs,cache,scene,parent,sun}=fixture()
+  const add=x=>{
+    const o=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial())
+    o.castShadow=true;o.position.x=x;scene.add(o);return o
+  }
+  const old=add(-2),next=add(2),far=add(4),overlap=add(3)
+  parent.position.x=-2
+  sun.position.set(0,0,10);scene.updateMatrixWorld();sun.shadow.updateMatrices(sun)
+  cache.track(parent)
+  assert.ok(needs());cache.end()
+  parent.position.x=2
+  try{
+    assert.ok(needs())
+    assert.ok(sun.shadow.map.scissorTest)
+    assert.ok(old.castShadow&&next.castShadow&&overlap.castShadow)
+    assert.ok(far.visible&&!far.castShadow)
+    cache.reset()
+  }finally{cache.end()}
+  assert.ok(far.castShadow)
+  assert.ok(needs());cache.end()
+  assert.equal(needs(),false)
+  far.position.x=0;parent.position.x=1
+  assert.ok(needs());assert.equal(sun.shadow.map.scissorTest,false)
+  assert.ok(far.castShadow)
+})
 test('dynamic light, shader depth, skinned/animated or unknown alpha caster stays on native path',()=>{
   const f=fixture(),{needs,mesh,scene}=f
   const fresh=()=>{assert.equal(needs(),true);assert.equal(needs(),true)}

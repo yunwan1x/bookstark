@@ -1,6 +1,6 @@
 import {nearest} from './motor.js'
 import {convexGap} from './vehicle-outline.js'
-import {corners} from './physics.js'
+import {corners,curvature} from './physics.js'
 import {sonarDistance,sonarRange} from './parking-sonar.js'
 
 // Keep the axial sensor's longer range. Add short-range corner and side
@@ -24,10 +24,19 @@ export function zoneReading(s,layout,car){
     if(Math.abs(u)<car.w*.27)continue
     const side=u<0?'左':'右'
     const end=Math.abs(f)>car.l*.34
-    // A bumper just left behind must not mask an obstacle ahead.
-    if(end&&f*dir<0)continue
+    // On the trailing end, warn only if the corner is actually sweeping
+    // towards this obstacle. The velocity per metre of rear-axle travel
+    // is (k * forwardFromAxle, 1 - k * right) in car coordinates.
+    const swing=end&&f*dir<0
+    if(swing){
+      const k=curvature(car,s.wheel||0)
+      const dx=pair[1].x-p.x,dz=pair[1].z-p.z
+      const lateral=dir*k*(f+car.l/2-car.rear)
+      const closing=lateral*(dx*cs+dz*sn)+dir*(1-k*u)*(dx*sn-dz*cs)
+      if(!(lateral*u>0&&closing>.02*distance))continue
+    }
     if(!end&&distance>.25)continue
-    const label=a.part?.includes('后视镜')?side+'镜':side+(end?(f>0?'前角':'后角'):'侧')
+    const label=a.part?.includes('后视镜')?side+'镜':side+(end?(f>0?'前角':'后角'):'侧')+(swing?'外摆':'')
     best={label,distance}
   }
   return best

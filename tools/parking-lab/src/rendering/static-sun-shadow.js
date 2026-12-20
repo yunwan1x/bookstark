@@ -14,12 +14,12 @@ export function registerStreetCanopy(material,map){
 // particular, the exterior body and the housing-free mirror body are not
 // interchangeable. Never change Three's per-light auto/needsUpdate flags.
 export function makeStaticSunCache(){
-  const saved=[]
+  const saved=[],fixed=[],skipped=[]
   let valid=false,lastTarget=null,i,changed,unknown,countSun
   let moving,actor,full,restricted=false
   const current=new Box3(),previous=new Box3(),bounds=new Box3(),local=new WeakMap()
   const clip=new Matrix4(),project=new Matrix4(),oldRect=new Vector4()
-  const reset=()=>{valid=false;saved.length=0;previous.makeEmpty()}
+  const reset=()=>{valid=false;saved.length=fixed.length=0;previous.makeEmpty()}
   function track(...roots){
     reset()
     moving=new WeakSet()
@@ -31,15 +31,17 @@ export function makeStaticSunCache(){
   }
   // The native shadow pass uses the original position buffer, even for
   // wheels. Include the whole mesh, plus any updated wiper vertices.
-  function include(o){
+  function projectedBounds(o){
     const pos=o.geometry.attributes.position
-    if(o.isInstancedMesh||!pos||pos.isInterleavedBufferAttribute){unknown=true;return}
+    if(o.isInstancedMesh||!pos||pos.isInterleavedBufferAttribute)return
     let item=local.get(pos)
-    if(!item||item.version!==pos.version||item.array!==pos.array||item.count!==pos.count){
-      item={version:pos.version,array:pos.array,count:pos.count,box:new Box3().setFromBufferAttribute(pos)}
+    if(!item||item.version!==pos.version||item.array!==pos.array||item.count!==pos.count||
+       item.size!==pos.itemSize||item.normalized!==pos.normalized){
+      item={version:pos.version,array:pos.array,count:pos.count,size:pos.itemSize,
+        normalized:pos.normalized,box:new Box3().setFromBufferAttribute(pos)}
       local.set(pos,item)
     }
-    current.union(bounds.copy(item.box).applyMatrix4(project.multiplyMatrices(clip,o.matrixWorld)))
+    return bounds.copy(item.box).applyMatrix4(project.multiplyMatrices(clip,o.matrixWorld))
   }
   // WebGLRenderer clears the shadow target just before drawing into it.
   // Scissor BOTH operations to the union of old and new silhouettes. This
@@ -53,9 +55,22 @@ export function makeStaticSunCache(){
     oldRect.copy(rt.scissor)
     rt.scissor.set(x,y,r-x,t-y)
     rt.scissorTest=restricted=true
+    // Scissoring alone still runs all the vertex shaders. Exclude static
+    // meshes whose complete projection misses the padded update rectangle.
+    // Keep their colour pass, and leave instanced and wide lines alone.
+    const left=2*x/w-1,right=2*r/w-1,bottom=2*y/h-1,top=2*t/h-1
+    for(const o of fixed){
+      const box=projectedBounds(o)
+      if(box&&(box.min.x>right||box.max.x<left||box.min.y>top||box.max.y<bottom)){
+        o.castShadow=false
+        skipped.push(o)
+      }
+    }
   }
   function end(){
     if(!restricted)return
+    for(const o of skipped)o.castShadow=true
+    skipped.length=0
     lastTarget.scissor.copy(oldRect)
     lastTarget.scissorTest=restricted=false
   }
@@ -109,6 +124,7 @@ export function makeStaticSunCache(){
     note(scene);note(sun);note(shadow);note(shadow.map);note(shadow.mapSize.x);note(shadow.mapSize.y);note(camera.layers.mask)
     const sc=shadow.camera
     current.makeEmpty()
+    fixed.length=0
     if(moving)clip.multiplyMatrices(sc.projectionMatrix,sc.matrixWorldInverse)
     note(sc);values(sc.projectionMatrix.elements);note(sc.up.x);note(sc.up.y);note(sc.up.z)
     note(sc.left);note(sc.right);note(sc.top);note(sc.bottom);note(sc.near);note(sc.far);note(sc.zoom)
@@ -129,7 +145,12 @@ export function makeStaticSunCache(){
         note(o)
         actor=moving?.has(o)
         caster(o)
-        if(actor&&!unknown)include(o)
+        if(actor&&!unknown){
+          const box=projectedBounds(o)
+          if(box)current.union(box)
+          else unknown=true
+        }else if(moving&&!unknown&&!o.isInstancedMesh&&!Array.isArray(o.material)&&!o.material.wireframe)
+          fixed.push(o)
         actor=false
       }
     })

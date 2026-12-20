@@ -26,6 +26,13 @@ the selected gear, releases a held pedal/steering control, or applies auto-hold.
   chassis from Auto Hold and suspends the free-rolling power estimate.
   No unchecked displacement is committed in a jammed corner. The service brake
   and normal stopped-vehicle gear interlock still work.
+* Under sustained pressure at a verified contact, static tyre friction can
+  arrest the tiny sideways motion left by a curved bumper. The fastest
+  point must enter below 20 mm/s and leave at no more than 3 mm/s and 20%
+  of its incoming speed. A stopped body then ignores up to 4 micrometres
+  of approach to that contact. Each new frame checks for a separating
+  motion, steering input or a moved obstacle before it can reuse a result.
+  A glancing contact still slides along the wall.
 * Assumptions: representative planar yaw inertia per unit mass (L²+W²)/12,
   contact friction coefficient 0.28, inelastic normal impact, finite lateral
   and yaw tyre recovery (3.4 m/s² and 1.3 rad/s²). These are **simulation

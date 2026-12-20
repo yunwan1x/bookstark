@@ -1,4 +1,5 @@
 import {rearOpening,throughRear} from '../cockpit/rear-opening.js'
+import {Euler,Quaternion,Vector3} from 'three'
 import {fleet} from '../vehicles/fleet.js'
 // Geometric point visibility, in metres. +X right, +Z aft in vehicle space.
 // One closure per car pose precomputes the cabin, blockers and optical data;
@@ -154,7 +155,7 @@ function directWindow(car,eye,cfg,opening){
 // With the sphere centre as origin, that normal is parallel to
 // (1-t) E + t P, where t satisfies t|P-M| = (1-t)|E-M|. Solve this single
 // equation by safeguarded Newton iteration instead of sampling a pixel grid.
-function reflector(g,cfg,i,boxes,own,opening,wind,occluded){
+function reflector(g,cfg,i,obstructed,own,opening,wind,occluded){
   const {n,right:X,up:Y,center:C}=g
   const e=g.eye.clone().sub(C)
   const ex=e.dot(X),ey=e.dot(Y),en=e.dot(n),ed=e.length()
@@ -213,7 +214,7 @@ function reflector(g,cfg,i,boxes,own,opening,wind,occluded){
     }else if(i===1){
       if(!throughRear(opening,ax,ay,az,x,y,z)||occluded.passenger(ax,ay,az,x,y,z))return false
     }else if(blocked(own,ax,ay,az,x,y,z,null))return false
-    if(blocked(boxes,ax,ay,az,x,y,z,ignore))return false
+    if(obstructed(ax,ay,az,x,y,z,ignore))return false
     if(hit){hit.u=.5+mx/g.w;hit.v=.5-my/g.h}
     return true
   }
@@ -241,12 +242,23 @@ function singleEye(layout,car,pose,config){
   // without a scanned bonnet. Retain the analytic path for dimension-only
   // examples which have no vehicle mesh.
   const boxes=blockers(layout,pose,c,s),own=modelled.has(car.id)?null:[]
+  // The optics move with the sprung shell. The obstacle slabs stay upright
+  // in the yaw-only frame, so transform both ends back for occlusion tests.
+  const sprung=pose.gradeAngle||pose.bankAngle
+  const tilt=sprung&&new Quaternion().setFromEuler(new Euler(pose.gradeAngle||0,0,pose.bankAngle||0,'YXZ'))
+  const inverse=tilt&&tilt.clone().invert(),from=tilt&&new Vector3(),to=tilt&&new Vector3()
+  function obstructed(ax,ay,az,x,y,z,ignore){
+    if(!tilt)return blocked(boxes,ax,ay,az,x,y,z,ignore)
+    from.set(ax,ay,az).applyQuaternion(tilt)
+    to.set(x,y,z).applyQuaternion(tilt)
+    return blocked(boxes,from.x,from.y,from.z,to.x,to.y,to.z,ignore)
+  }
   if(own)carBoxes(own,car,0,0,1,0)
   const opening=rearOpening(car)
   const eye=driver(car,cfg),wind=directWindow(car,eye,cfg,opening)
   const glass=[0,1,2].map(i=>mirrorGeometry(IDENTITY,car,cfg,i))
   const occluded=cabinOcclusion(car,cfg,eye)
-  const mirrors=glass.map((g,i)=>reflector(g,cfg,i,boxes,own,opening,wind,occluded))
+  const mirrors=glass.map((g,i)=>reflector(g,cfg,i,obstructed,own,opening,wind,occluded))
   const shown=cfg.currentGaze&&screenTest(car,(x,y,z)=>wind.inFrame(x,y,z)&&!occluded.wheel(x,y,z))
   const camera=rearSpec(car),sample={}
   function direct(x,y,z,ignore){
@@ -256,7 +268,7 @@ function singleEye(layout,car,pose,config){
     if(actual){
       if((cfg.currentGaze&&cfg.expand>=0)||!wind.inFrame(x,y,z))return false
     }else if(!wind.pass(x,y,z))return false
-    if(blocked(boxes,eye.x,eye.y,eye.z,x,y,z,ignore))return false
+    if(obstructed(eye.x,eye.y,eye.z,x,y,z,ignore))return false
     return actual?!occluded.all(x,y,z):!occluded.passenger(eye.x,eye.y,eye.z,x,y,z)
   }
   function mirror(x,y,z,ignore){
@@ -268,30 +280,34 @@ function singleEye(layout,car,pose,config){
     const {u,v,clipDepth}=projectRear(camera,x,y,z,sample)
     if(!(clipDepth>=.045&&clipDepth<=80&&u>=0&&u<=1&&v>=0&&v<=1))return false
     if(cfg.currentGaze&&(cfg.expand>=0?cfg.expand!==3:!shown(u,v)))return false
-    return !blocked(boxes,camera.offset,camera.height,camera.back,x,y,z,ignore)
+    return !obstructed(camera.offset,camera.height,camera.back,x,y,z,ignore)
   }
-  function see(x,z,h=0,ignoreObstacle=null){
-    const a=(x-px)*c+(z-pz)*s,b=(z-pz)*c-(x-px)*s
-    if(abs(a)<car.w/2&&abs(b)<car.l/2)return 0
+  function kind(a,h,b,ignoreObstacle){
     if(direct(a,h,b,ignoreObstacle))return 1
     if(mirror(a,h,b,ignoreObstacle)!==-1)return 2
     if(rear(a,h,b,ignoreObstacle))return 3
     return 0
   }
   function world(fn){
-    return (x,z,h=0,ignore=null)=>fn((x-px)*c+(z-pz)*s,h,(z-pz)*c-(x-px)*s,ignore)
+    return (x,z,h=0,ignore=null,hit)=>{
+      const a=(x-px)*c+(z-pz)*s,b=(z-pz)*c-(x-px)*s
+      if(fn===kind&&abs(a)<car.w/2&&abs(b)<car.l/2)return 0
+      if(!tilt)return fn(a,h,b,ignore,hit)
+      to.set(a,h,b).applyQuaternion(inverse)
+      return fn(to.x,to.y,to.z,ignore,hit)
+    }
   }
-  see.eyeHeight=eye.y
+  const see=world(kind)
+  see.eyeHeight=tilt?from.copy(eye).applyQuaternion(tilt).y:eye.y
   see.direct=world(direct)
   see.mirror=world(mirror)
   see.mirrorViews=mirrors.map(world)
   see.reflection=(i,x,z,h=0,ignore=null)=>{
     const frame={i}
-    return mirrors[i]((x-px)*c+(z-pz)*s,h,(z-pz)*c-(x-px)*s,ignore,frame)?frame:null
+    return see.mirrorViews[i](x,z,h,ignore,frame)?frame:null
   }
   see.rearDisplay=(x,z,h=0)=>{
-    const a=(x-px)*c+(z-pz)*s,b=(z-pz)*c-(x-px)*s
-    return rear(a,h,b)?{...sample}:null
+    return see.rear(x,z,h)?{...sample}:null
   }
   see.rear=world(rear)
   return see

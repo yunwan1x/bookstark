@@ -86,7 +86,7 @@ export function makeSight(cabin,mirrors,dash){
   const id=s=>document.getElementById(s)
   const buttons=Array.from(document.querySelectorAll('#interior [data-expand]'))
   const panes=mirrors.glasses
-  let last,enabled=[],wheel
+  let last,enabled=[],wheel,centralMirror=-1
   function nearest(x,y){
     ray.setFromCamera({x:x*2-1,y:1-y*2},camera)
     ray.near=camera.near/Math.max(.01,ray.ray.direction.dot(camera.getWorldDirection(new V())))
@@ -152,12 +152,23 @@ export function makeSight(cabin,mirrors,dash){
     }
     last=key
     const path=(obj,point)=>new T.Vector4(...point,1).applyMatrix4(obj.matrixWorld).applyMatrix4(vp)
+    centralMirror=-1
+    let best=Math.tan(12*Math.PI/180)**2
     enabled=panes.map((m,i)=>{
       const xyz=m.geometry.attributes.position
       const outline=[]
       for(let j=xyz.count-m.userData.edgeCount;j<xyz.count;j++)outline.push(path(m,[xyz.getX(j),xyz.getY(j),xyz.getZ(j)]))
       const pts=clip(outline)
       extent(buttons[i],pts)
+      // Promote only a mirror within 12 degrees of the gaze. Use the pole
+      // of the actual glass and remove the projection scale, so a wide FOV
+      // or a sliver at the edge cannot promote a peripheral pane.
+      if(pts.length){
+        const pole=path(m,[0,0,0]),projection=cam.projectionMatrix.elements
+        const dx=pole.x/projection[0],dy=pole.y/projection[5]
+        const distance=(dx*dx+dy*dy)/(pole.w*pole.w)
+        if(pole.w>0&&distance<best){centralMirror=i;best=distance}
+      }
       return !!pts.length
     })
     const mon=dash.monitor[0].position.x>0?[dash.monitor[1],dash.monitor[0]]:dash.monitor
@@ -173,6 +184,7 @@ export function makeSight(cabin,mirrors,dash){
     return enabled
   }
   return {pick,project,direct,sync,
+    get centralMirror(){return centralMirror},
     control:(x,y)=>hitControl(nearest(x,y)),
     mediaPoint(x,y){ray.setFromCamera({x:x*2-1,y:1-y*2},camera);return surfaceUV(ray.ray,dash.mediaFace)},
     // A second finger can move the driver's head while the first is

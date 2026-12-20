@@ -1,7 +1,9 @@
 import {advance,corners} from '../physics/physics.js'
 import {forecast,nearest,sweep} from '../physics/motor.js'
 import {makeVision} from '../mirrors/visibility.js'
+import {parkingBodyPose} from '../physics/parking-drive.js'
 export const kinds=['盲区','直接可见','镜中可见','仅后摄可见']
+export const warningRange=2.6
 export const propNames={0.3:'矮桩',0.8:'锥桶',1.7:'人形模型'}
 export function practiceProp(x,z,h,yaw=0){
   const [w,l]=h===.3?[.25,.25]:h===.8?[.42,.42]:[.5,.38]
@@ -43,8 +45,12 @@ export function sampleObject(see,p,obstacle){
 export function predict(s,layout,car,cfg,options={}){
   const report={}
   const path=forecast(s,layout,car,report,options)
+  // Keep the exact 8 m sweep and all visible track points. Outside the
+  // live warning range, neither the banner nor the trip log needs rays.
+  if(options.liveWarning&&options.field===false&&report.distance>=warningRange)
+    return {path,see:null,report:null}
   // Field sampling and a contact report are the only consumers of optical rays.
-  const see=options.field!==false||report.obstacle?makeVision(layout,car,s.pose,{...cfg,wheel:s.wheel}):null
+  const see=options.field!==false||report.obstacle?makeVision(layout,car,parkingBodyPose(s,cfg),{...cfg,wheel:s.wheel}):null
   const out={path,see,report:null}
   if(!report.obstacle||!['R','D'].includes(s.gear))return out
   const kind=sampleObject(see,report.pt,report.obstacle)

@@ -19,6 +19,23 @@ if(previous===undefined)delete globalThis.Path2D
 hook?.deregister()
 
 const eye={...defaultEye(),currentGaze:true,view:0,expand:-1,camera:true,displayAspect:1.6}
+test('live warning skips distant visibility rays without shortening the guide or masking a nearby obstacle',()=>{
+  const car=driverCars[0]
+  for(const sign of [-1,1])for(const distance of [2.5,2.7,6]){
+    const obstacle={x:0,z:-sign*(car.l/2+distance+.1),w:3,l:.2,h:2,yaw:0,name:'墙'}
+    const layout={start:{x:0,z:0,yaw:0},obstacles:[obstacle],walls:[obstacle]}
+    const s={...createState(layout,car),gear:sign>0?'D':'R'}
+    const full=predict(s,layout,car,eye),near=distance<2.6
+    assert.ok(Math.abs(full.report.distance-distance)<.05)
+    const live=predict(s,layout,car,eye,{field:false,liveWarning:true})
+    assert.deepEqual(live.path,full.path)
+    assert.deepEqual(live.report,near?full.report:null)
+    assert.equal(!!live.see,near)
+    const field=predict(s,layout,car,eye,{field:true,liveWarning:true})
+    assert.deepEqual(field.report,full.report)
+  }
+})
+
 test('disabling painted guides does not remove the 8 m collision or classify using stale eyes',()=>{
   let reports=0,clear=0,paths=0
   for(const car of driverCars)for(const id of [0,1,2,5,6,14])for(const gear of ['D','R']){

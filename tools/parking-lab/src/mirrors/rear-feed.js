@@ -4,9 +4,9 @@
 // fisheye rays approaching 90 degrees. Only one side of the lens is exposed.
 import * as T from 'three'
 import {rearSpec} from '../camera/camera.js'
-import {rearCamera,transform} from './optics.js'
+import {orient,rearCamera,transform} from './optics.js'
 
-const V=T.Vector3,up=new V(0,1,0)
+const V=T.Vector3
 const directions=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1]]
 const tops=[[0,-1,0],[0,-1,0],[0,0,1],[0,0,-1],[0,-1,0]]
 export function makeRearFeed(renderer,nearest=false){
@@ -57,7 +57,7 @@ export function makeRearFeed(renderer,nearest=false){
     if(cube.width!==size)cube.setSize(size,size)
     lens.fov=90;lens.aspect=1;lens.updateProjectionMatrix()
     lens.position.copy(transform(p,new V(s.offset,s.height,s.back)))
-    const axis=v=>new V(...v).applyAxisAngle(up,-p.yaw)
+    const axis=v=>orient(new V(...v),p)
     for(let i=0;i<5;i++){
       lens.up.copy(axis(tops[i]))
       lens.lookAt(axis(directions[i]).add(lens.position))
@@ -79,5 +79,6 @@ export function makeRearFeed(renderer,nearest=false){
     const size=Math.round(baseWidth*.8)
     if(cube.width>size)cube.setSize(size,size)
   }
+  draw.releaseTarget=()=>cube.dispose()
   return draw
 }

@@ -5,6 +5,52 @@ import {driverCars,defaultEye,restoreDriver,driverPreferences} from '../src/cont
 
 const cockpit={view:0,expand:-1,look:0,headPitch:0,camera:true}
 const car={v:1,gear:'D'}
+test('the braking rebound finishes at driving cadence, then restores inspection precision',()=>{
+  const b=parkingBudget()
+  const stopped={...car,v:0,pitchMotion:-.007}
+  assert.equal(b.plan(stopped,cockpit,0,true),null)
+  const moving=b.plan(car,cockpit,30,true)
+  const rebound=b.plan(stopped,cockpit,60,true)
+  assert.equal(moving.width,rebound.width)
+  assert.equal(b.plan({...stopped,pitchMotion:0},cockpit,90,true),null)
+})
+
+test('a glance prioritises the nearest visible mirror while peripheral glass never skips two frames',()=>{
+  const b=parkingBudget()
+  const c={...cockpit,look:.8}
+  const previous=[true,true,true]
+  let deferred=0
+  for(let i=0;i<45;i++){
+    const centre=Math.floor(i/9)%3
+    const frame=b.plan(car,c,i*33,true)
+    for(let j=0;j<3;j++){
+      const now=frame.feed(j,24,centre)
+      if(j===centre)assert.ok(now)
+      assert.ok(now||previous[j])
+      if(!now)deferred++
+      previous[j]=now
+    }
+  }
+  assert.ok(deferred>0)
+})
+
+test('a continuous scrape does not make every frame a first impact, and the hood avoids the shadow pass',()=>{
+  const b=parkingBudget(),hit={...car,hit:true,contact:{name:'邻车',part:'左侧'}}
+  b.plan(car,cockpit,0,true)
+  const first=b.plan(hit,cockpit,30,true)
+  assert.ok(first.hood&&first.shadow)
+  let hood=0,shadow=0
+  for(let i=2;i<10;i++){
+    const frame=b.plan(hit,cockpit,30*i,true)
+    assert.ok(!frame.hood||!frame.shadow&&!frame.glass)
+    if(frame.hood)hood++
+    if(frame.shadow)shadow++
+  }
+  assert.equal(hood,2)
+  assert.equal(shadow,4)
+  const newHit=b.plan({...hit,contact:{name:'墙面',part:'左前角'}},cockpit,300,true)
+  assert.ok(newHit.hood&&newHit.shadow)
+})
 test('normal inspection and all non-driving passes bypass the moving budget',()=>{
   const b=parkingBudget()
   for(const cfg of [{view:1},{view:2},{expand:2},{expand:4},{measure:true},{sensorCapture:true},
@@ -49,6 +95,34 @@ test('slow frames lower the pixel budget and recovery requires sustained headroo
   assert.ok(low<initial)
   assert.equal(drive(95,16),low)
   assert.equal(drive(1,16),initial)
+})
+
+test('resizing the main canvas reuses compact feeds until the target format changes',()=>{
+  const b=parkingBudget()
+  let time=0
+  function drive(n,interval){
+    let plan,feeds
+    for(let i=0;i<n;i++){
+      plan=b.plan(car,cockpit,time+=interval,true)
+      feeds=[0,1,2,3,4].filter(index=>plan.feed(index,24))
+    }
+    return {plan,feeds}
+  }
+  const start=drive(1,16)
+  const up=drive(96,16)
+  assert.ok(up.plan.width>start.plan.width&&up.plan.compact)
+  assert.deepEqual(up.feeds,[0,1,2])
+  assert.ok(!up.plan.hood&&!up.plan.glass)
+  const finalCompact=drive(96,16)
+  assert.ok(finalCompact.plan.compact)
+  assert.deepEqual(finalCompact.feeds,[0,1,2])
+  const full=drive(96,16)
+  assert.equal(full.plan.compact,false)
+  assert.deepEqual(full.feeds,[0,1,2,3,4])
+  const down=drive(24,45)
+  assert.ok(down.plan.compact&&down.plan.hood&&down.plan.glass)
+  assert.deepEqual(down.feeds,full.feeds)
+  assert.deepEqual(drive(24,45).feeds,[0,1,2])
 })
 
 test('quality target persists across vehicle changes and rejects invalid saves',()=>{

@@ -153,6 +153,28 @@ function cube(n,type,depth=false){
   if(depth)rt.depthTexture=new T.CubeDepthTexture(n,T.UnsignedIntType)
   return rt
 }
+
+// CubeCamera.update initialises the six face cameras on the first full
+// capture. Reuse those axes and one fixed origin for subsequent batches.
+// Pair the expensive street views with the ceiling and ground.
+const faces=[0,2,1,3,4,5]
+function capturePair(renderer,scene,camera,start){
+  const rt=camera.renderTarget,texture=rt.texture
+  const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel()
+  const mip=texture.generateMipmaps
+  camera.updateMatrixWorld()
+  try{
+    for(let i=start;i<start+2;i++){
+      texture.generateMipmaps=mip&&i===5
+      renderer.setRenderTarget(rt,faces[i])
+      renderer.render(scene,camera.children[faces[i]])
+    }
+    if(start===4)texture.needsPMREMUpdate=true
+  }finally{
+    texture.generateMipmaps=mip
+    renderer.setRenderTarget(target,face,level)
+  }
+}
 // In the bundled Three r185 the separate cube depth attachment is created
 // directly by WebGLTextures, outside the texture-source cache. Its dispose
 // callback clears the properties without deleting that GL object. Keep the
@@ -170,16 +192,12 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
   const room=!layout.outdoor
   const type=hdr?T.HalfFloatType:T.UnsignedByteType
   const stage=cube(384,type),rolling=[cube(224,type,true),cube(224,type,true)]
-  // CubeCamera disables mip generation for its first five faces. Allocate
-  // the full mip chain before it changes that flag. Otherwise a newly
-  // created static cube can sample black while pixel readback is valid.
-  for(const rt of [stage,...rolling])renderer.initRenderTarget(rt)
   const camera=new T.CubeCamera(near,far,stage)
   const bounds=room?new T.Vector4(-23,23,-9.1,9.1):new T.Vector4(-26,26,-8.3,8.3)
   const fixed=samples(room,bounds),moving=samples(room,bounds)
   const lotDepth={value:null},previousDepth={value:null}
   const buildings=[...(layout.outdoorSpec?.buildings??[]),...(layout.walls??[])]
-  const lens=drivingCamera(renderer,car,hdr),probe=reflectionCamera(car,hdr)
+  const lens=drivingCamera(renderer,car,hdr,true),probe=reflectionCamera(car,hdr)
   const shade={value:room?.49:.92}
   const windowGlass=windscreen(car,shade),sideGlass=sidePanes(car,shade)
   cabin.add(windowGlass,sideGlass)
@@ -194,9 +212,10 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
   attachCoat(player,moving)
   attachCoat(sideCar,{...moving,lotDepth,previousDepth},null,true)
   attachCoat(cabin,moving,probe)
-  let index=0,lastX,lastZ,travel=0
+  let index=0,lastX,lastZ,travel=0,pending=0
+  const origin=new T.Vector3()
   const aim=layout.aisle?.center??0
-  function sample(rt,pos,hideCars){
+  function sample(rt,pos,hideCars,partial=false){
     const old=[renderer.autoClear,scene.fog,roof.visible,traffic.visible]
     const garage=roof.parent
     // Captures are cached by travelled distance, not each light toggle.
@@ -213,14 +232,15 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
       renderer.autoClear=true
       scene.fog=null
       if(!room&&!fixed.ready.value)renderer.shadowMap.needsUpdate=true
-      camera.update(renderer,scene)
+      if(partial)capturePair(renderer,scene,camera,pending)
+      else camera.update(renderer,scene)
     }finally{
       ;[renderer.autoClear,scene.fog,roof.visible,traffic.visible]=old
       mask.forEach((o,i)=>o.visible=visible[i])
       resumeLights?.()
     }
   }
-  return {lens,probe,capture(p,config){
+  return {lens,probe,capture(p,config,compact=false){
     const sun=worldLight.sunDirW.value
     const direct=room?0:sunVisibility(p,buildings,sun)
     const pool=.5+.5*Math.cos(p.x*Math.PI*.4)
@@ -235,6 +255,9 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
     if(config.measure||config.sensorCapture)return
     const first=!fixed.ready.value
     if(first){
+      // Also after context restoration, allocate all mip levels before
+      // CubeCamera temporarily disables them for its first five faces.
+      for(const rt of [stage,...rolling])renderer.initRenderTarget(rt)
       fixed.lotEye.value.set(room?0:layout.start.x,1.31,room?aim:layout.start.z)
       sample(stage,fixed.lotEye.value,true)
       fixed.lotImage.value=fixed.previousLot.value=stage.texture
@@ -245,23 +268,39 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
     const distance=Math.hypot(p.x-moving.lotEye.value.x,p.z-moving.lotEye.value.z)
     if(lastX!==undefined)travel+=Math.hypot(p.x-lastX,p.z-lastZ)
     lastX=p.x;lastZ=p.z
-    if(!moving.ready.value||distance>.91){
+    if(pending||!moving.ready.value||distance>.91){
       const fresh=!moving.ready.value||distance>2.15
+      const partial=compact&&!fresh&&!renderer.xr.enabled
+      if(!pending||!partial){
+        origin.set(p.x,car.eye+.07,p.z)
+        travel=0
+      }
+      // At .91 m the old .86 m blend has finished. Retire both samplers
+      // before writing that buffer. Publish colour and depth together only
+      // after the final pair, including when the car stops mid-capture.
+      if(partial){
+        moving.progress.value=1
+        moving.previousLot.value=moving.lotImage.value
+        previousDepth.value=lotDepth.value
+      }
+      sample(rolling[1-index],origin,false,partial)
+      if(partial){
+        pending+=2
+        if(pending<6)return false
+      }
+      pending=0
       moving.previousEye.value.copy(moving.lotEye.value)
-      moving.lotEye.value.set(p.x,car.eye+.07,p.z)
+      moving.lotEye.value.copy(origin)
       index=1-index
-      sample(rolling[index],moving.lotEye.value,false)
       moving.lotImage.value=rolling[index].texture
       moving.previousLot.value=rolling[fresh?index:1-index].texture
       lotDepth.value=rolling[index].depthTexture
       previousDepth.value=rolling[fresh?index:1-index].depthTexture
       if(fresh)moving.previousEye.value.copy(moving.lotEye.value)
       moving.ready.value=1
-      travel=fresh?.86:0
-      moving.progress.value=fresh?1:0
-    }else{
-      moving.progress.value=T.MathUtils.smoothstep(travel,.01,.86)
+      if(fresh)travel=.86
     }
+    moving.progress.value=T.MathUtils.smoothstep(travel,.01,.86)
     return !room&&first // the empty-street probe wrote a different shadow map
   },dispose(){
     stage.dispose()
