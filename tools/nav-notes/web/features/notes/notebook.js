@@ -1,7 +1,7 @@
 import { bindItemEditing, syncTargets } from '../../ui/edit-mode.js';
 import { bindNoteEditor, openNoteEditor } from './editor.js';
 import { $, esc } from '../../ui/dom.js';
-import { data, state, commitData, viewPrefs } from '../../app/store.js';
+import { data, networks, state, commitData, viewPrefs } from '../../app/store.js';
 import { copyText } from '../../platform/clipboard.js';
 import { filterKey, filterName, parseTags, tagPrefix } from './syntax.js';
 import { tagTone, formatTime, renderTagRail } from './tags.js';
@@ -32,7 +32,7 @@ function renderRelations(note, byId) {
   if (!viewPrefs.showNav) return '';
   const link = byId.get(note.linkId);
   if (link) {
-    const target = resolveLink(link, data.envs, state.activeEnv);
+    const target = resolveLink(link, networks, state.activeEnv);
     return '<a class="relation" target="_blank" rel="noopener noreferrer" data-link-id="' +
       esc(link.id) + '" href="' + esc(target.url) + '"><i class="fa-solid fa-link"></i> ' +
       esc(link.title) + ' · ' + esc(target.envName) + '</a>';

@@ -4,13 +4,12 @@ export const board = `
 <section class="board-card" id="urlBoardSection" aria-label="网址大盘">
   <div class="board-head">
     <div class="board-left">
-  <button type="button" class="group-control group-arrow" id="groupPrev" aria-label="向左滚动分组" hidden><i class="fa-solid fa-chevron-left"></i></button>
-  <div class="group-tabs" id="groupTabs" role="group" aria-label="网址分组"></div>
-  <button type="button" class="group-control group-arrow" id="groupNext" aria-label="向右滚动分组" hidden><i class="fa-solid fa-chevron-right"></i></button>
-  <button type="button" class="group-control" id="groupMore" aria-label="全部分组" aria-controls="groupPicker" aria-haspopup="dialog" hidden><i class="fa-solid fa-chevron-down"></i></button>
-</div>
-<div class="board-right">
-      <div class="clock-face"><time id="clock"></time></div>
+      <button type="button" class="group-control group-arrow" id="groupPrev" aria-label="向左滚动分组" hidden><i class="fa-solid fa-chevron-left"></i></button>
+      <div class="group-tabs" id="groupTabs" role="group" aria-label="网址分组"></div>
+      <button type="button" class="group-control group-arrow" id="groupNext" aria-label="向右滚动分组" hidden><i class="fa-solid fa-chevron-right"></i></button>
+      <button type="button" class="group-control" id="groupMore" aria-label="全部分组" aria-controls="groupPicker" aria-haspopup="dialog" hidden><i class="fa-solid fa-chevron-down"></i></button>
+    </div>
+    <div class="board-right">
       <div class="env-bar" id="envBar" role="radiogroup" aria-label="当前环境"></div>
       ${editControls('nav', `<button type="button" id="addLinkBtn" aria-label="添加网址">
         <i class="fa-solid fa-plus" aria-hidden="true"></i>

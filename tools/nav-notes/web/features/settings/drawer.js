@@ -6,7 +6,6 @@ import { applyViewLayout } from '../../app/layout.js';
 
 const system = matchMedia('(prefers-color-scheme: dark)');
 let themeChoice;
-let stopStage;
 
 export function applyTheme(theme = 'system') {
   themeChoice = theme;
@@ -18,21 +17,12 @@ export function applyTheme(theme = 'system') {
   writeDevicePref(DEVICE_THEME_KEY, theme);
 }
 
-async function updateDisplay() {
+function updateDisplay() {
   const root = document.documentElement;
   root.dataset.density = viewPrefs.compact ? 'compact' : 'normal';
   root.classList.toggle('lightweight', viewPrefs.lightweight);
   $('compactMode').checked = viewPrefs.compact;
   $('lightMode').checked = viewPrefs.lightweight;
-  if (viewPrefs.lightweight) {
-    stopStage?.();
-    stopStage = null;
-  } else if (!stopStage) {
-    try {
-      const { startStage } = await import('../../scene/stage.js');
-      if (!viewPrefs.lightweight && !stopStage) stopStage = startStage($('urlBoardSection'));
-    } catch { /* The CSS keyboard also works without WebGL. */ }
-  }
 }
 
 export function closeSettingsMenu() {

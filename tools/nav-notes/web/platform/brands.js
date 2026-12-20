@@ -16,6 +16,8 @@ const marks = new Map([
   ['github.com', 'github'],
   ['figma.com', 'figma'],
   ['docker.com', 'docker'],
+  ['hub.docker.com', 'docker'],
+  ['dash.cloudflare.com', 'cloudflare'],
   ['notion.so', 'notion'],
   ['linear.app', 'linear'],
   ['youtube.com', 'youtube'],

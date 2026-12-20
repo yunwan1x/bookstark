@@ -1,13 +1,13 @@
 import { esc, showToast } from '../../ui/dom.js';
 import { sheet, button, refresh } from '../../ui/sheet.js';
-import { data, state, viewPrefs, commitData } from '../../app/store.js';
+import { data, networks, state, viewPrefs, commitData } from '../../app/store.js';
 import { focusMemo } from '../../app/layout.js';
 import { confirmDelete } from '../../ui/confirm-delete.js';
 import { setEditing } from '../../ui/edit-mode.js';
 import { recycle } from '../settings/trash.js';
 import { openNoteEditor } from '../notes/editor.js';
 import { openLinkDialog } from './link-editor.js';
-import { displayHost, listLinkEndpoints, resolveLink } from './links.js';
+import { displayHost, resolveLink } from './links.js';
 import { openOrganizer } from './organize.js';
 import { copyText } from '../../platform/clipboard.js';
 
@@ -21,11 +21,12 @@ export function recentLinks() {
 export function linkMenu(id) {
   const link = data.links.find((l) => l.id === id);
   if (!link) return;
-  const current = resolveLink(link, data.envs, state.activeEnv);
-  const targets = listLinkEndpoints(link, data.envs, state.activeEnv);
+  const current = resolveLink(link, networks, state.activeEnv);
+  const targets = current.endpoints;
   const notes = data.notes.filter((n) => n.linkId === id);
   const dialog = sheet('linkActions', link.title,
-    `<div class="destinations" data-link-id="${esc(id)}">${targets.map((ep) => `
+    `${link.description ? '<p class="link-intro">' + esc(link.description) + '</p>' : ''}
+      <div class="destinations" data-link-id="${esc(id)}">${targets.map((ep) => `
       <a class="desk-row" href="${esc(ep.url)}" target="_blank" rel="noopener noreferrer">
       <div><strong>${esc(ep.name)}${ep.url === current.url ? ' · 当前' : ''}</strong>
       <small>${esc(displayHost(ep.url))}</small></div><i class="fa-solid fa-arrow-up-right-from-square"></i></a>`).join('')}</div>

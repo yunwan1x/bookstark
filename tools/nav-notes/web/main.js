@@ -1,7 +1,6 @@
 import { mount } from './app/mount.js';
 import { DEVICE_THEME_KEY, readDevicePref } from './platform/storage.js';
-import { bindSwitch, renderEnvBar } from './features/environments/switch.js';
-import { bindManager } from './features/environments/manager.js';
+import { bindSwitch } from './features/environments/switch.js';
 import { bindBoard, renderUrlGrid } from './features/navigation/board.js';
 import { bindEditor } from './features/navigation/link-editor.js';
 import { bindTags } from './features/notes/tags.js';
@@ -17,7 +16,6 @@ mount();
 const savedTheme = readDevicePref(DEVICE_THEME_KEY, '');
 applyTheme(savedTheme || 'system');
 bindSwitch();
-bindManager(renderEnvBar);
 bindBoard();
 bindEditor();
 bindTags(renderMemoGrid, updateSearchBadges);

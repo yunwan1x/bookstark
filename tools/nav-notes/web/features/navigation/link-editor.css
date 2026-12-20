@@ -119,56 +119,13 @@
   }
 }
 
-.env-urls-box {
-  background: var(--surface-2);
-  border: 1px dashed var(--border-strong);
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
+.address-fields {
+  display: grid;
+  gap: 0.8em;
+  min-width: 0;
 }
-.env-urls-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
+.address-fields small {
   color: var(--text-2);
-}
-.env-urls-head small {
-  font-weight: 500;
-  color: var(--text-3);
-}
-.env-url-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.env-url-row {
-  display: grid;
-  grid-template-columns: 120px 1fr 32px;
-  gap: 8px;
-  align-items: center;
-}
-.env-url-row input {
-  font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: 12px;
-}
-.row-del {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-3);
-  display: grid;
-  place-items: center;
-}
-.row-del:hover {
-  color: var(--danger);
-  border-color: var(--danger);
 }
 @media (min-width: 910px) {
   #linkDialog {
@@ -178,12 +135,12 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto 1fr;
     gap: 22px;
     padding: 24px;
   }
-  #linkForm .icon-config-box {
-    grid-area: 1/2/4/3;
+  #iconOptions {
+    grid-area: 1/2/3/3;
   }
   #linkForm .form-row {
     grid-template-columns: 1fr;
@@ -213,9 +170,6 @@
     background: var(--key) !important;
     box-shadow: var(--bevel);
   }
-  #linkForm .env-urls-head {
-    flex-wrap: wrap;
-  }
   #linkForm .field > span,
   #linkForm .icon-config-title {
     font-size: 15px;
@@ -229,15 +183,9 @@
     max-width: 100%;
   }
   .field,
-  .env-urls-box,
   .icon-config-box,
   .icon-search {
     min-width: 0;
-  }
-  .env-add-row input,
-  .env-url-row input,
-  .env-url-row select {
-    width: 100%;
   }
 }
 #linkIconPreview strong {
@@ -261,8 +209,7 @@
     align-items: center;
   }
   #linkForm .field > span,
-  #linkForm .icon-config-title,
-  #linkForm .env-urls-head {
+  #linkForm .icon-config-title {
     font-size: 1em;
   }
   #linkForm :is(input, select) {
@@ -275,31 +222,11 @@
   #linkForm .form-row {
     gap: 1em;
   }
-  #linkForm .env-urls-box,
   #linkForm .icon-config-box {
     background: none;
     border: 0;
     border-radius: 0;
     padding: 0;
-  }
-  #linkForm .env-urls-box {
-    border-top: 1px solid var(--border-strong);
-    padding-top: 1em;
-    gap: 1em;
-  }
-  #linkForm .env-url-row {
-    grid-template-columns: 4.7em minmax(0, 1fr) 2em;
-    font-size: 0.92em;
-    gap: 0.65em;
-  }
-  #linkForm .env-url-rows {
-    gap: 0.8em;
-  }
-  #linkForm .row-del {
-    background: var(--key);
-    box-shadow: var(--bevel);
-    width: 100%;
-    height: 1.8em;
   }
   #linkForm .icon-config-box {
     border-left: 1px solid var(--border);
@@ -392,18 +319,6 @@
     var(--bevel);
 }
 @media (min-width: 910px) {
-  #linkForm .env-urls-head > span {
-    background: #cfe0be;
-    color: #21301c;
-    border-radius: 0.5em;
-    padding: 0.1em 0.38em;
-    font-size: 1.12em;
-  }
-  #linkForm .env-urls-head > span:before {
-    content: '\f5fd';
-    font: 900 0.94em 'Font Awesome 6 Free';
-    margin-right: 0.37em;
-  }
   #linkForm .icon-toolbar {
     order: 2;
   }
@@ -429,7 +344,7 @@
       0 0 0 13px #99765360,
       0 0 0 16px #fff6;
   }
-  #linkForm #linkDefaultUrlInput {
+  #linkForm .address-fields input {
     font-family: monospace;
   }
   #linkForm .field:not(#customFaviconField) > span:before {

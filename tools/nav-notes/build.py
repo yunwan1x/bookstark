@@ -10,9 +10,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
-THREE = "static/vendor/three/0.185.1"
 SHARED = {
-    **{f"{THREE}/{f}": f"vendor/three/{f}" for f in ("three.module.min.js", "three.core.min.js", "LICENSE")},
     "static/webfonts/fa-brands-400.woff2": "fa-brands-400.woff2",
     "static/webfonts/fa-solid-900.woff2": "fa-solid-900.woff2",
     "static/webfonts/font-awesome-license.txt": "LICENSE-font-awesome.txt",

@@ -7,10 +7,17 @@ export const linkForm = `
     </div>
     <div class="modal-body">
       <input type="hidden" id="linkIdInput">
-      <label class="field">
-        <span>默认网址 *</span>
-        <input type="url" autocomplete="url" id="linkDefaultUrlInput" required placeholder="https://example.com">
-      </label>
+      <div class="address-fields">
+        <label class="field">
+          <span>公网网址</span>
+          <input type="url" autocomplete="url" id="linkDefaultUrlInput" placeholder="https://example.com">
+        </label>
+        <label class="field">
+          <span>内网网址</span>
+          <input type="url" autocomplete="off" id="linkLanUrlInput" placeholder="http://192.168.1.10">
+        </label>
+        <small>只填一个网址时，两档共用。</small>
+      </div>
 
       <div class="form-row">
         <label class="field">
@@ -21,6 +28,10 @@ export const linkForm = `
           <span>分组</span>
           <input type="text" id="linkGroupInput" list="groupSuggestions" maxlength="24" placeholder="例如：常用 / 自托管 / AI">
           <datalist id="groupSuggestions"></datalist>
+        </label>
+        <label class="field link-description">
+          <span>简介</span>
+          <textarea id="linkDescriptionInput" rows="3" maxlength="240" placeholder="选填，记下这个网站的用途"></textarea>
         </label>
       </div>
 
@@ -57,15 +68,12 @@ export const linkForm = `
       </div>
 
       </details>
-      <details class="link-advanced" id="envOptions"><summary>多环境地址</summary>
-      <div class="env-urls-box">
-        <div class="env-urls-head">
-          <span>分环境专属网址</span>
-          <button type="button" class="btn btn-soft btn-xs" id="addEnvUrlRowBtn"><i class="fa-solid fa-plus"></i> 添加环境地址</button>
+      <div id="padPreview" aria-hidden="true">
+        <div class="url-tile-link">
+          <span class="u-ico" id="padIcon"></span>
+          <span class="u-txt"><strong id="padTitle"></strong><span class="intro" id="padIntro"></span></span>
         </div>
-        <div class="env-url-rows" id="envUrlRows"></div>
       </div>
-      </details>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-danger-ghost" id="deleteLinkBtn" hidden><i class="fa-solid fa-trash"></i> 删除</button>

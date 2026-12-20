@@ -1,120 +1,82 @@
-import { $, esc, showToast } from '../../ui/dom.js';
+import { $, esc } from '../../ui/dom.js';
 import { DEVICE_ENV_KEY, writeDevicePref } from '../../platform/storage.js';
-import { data, state } from '../../app/store.js';
-import { openEnvDialog } from './manager.js';
+import { networks, state } from '../../app/store.js';
 import { renderUrlGrid } from '../navigation/board.js';
-import { closeEnvPopover } from '../navigation/quick-menu.js';
-import { sheet } from '../../ui/sheet.js';
+import { renderMemoGrid } from '../notes/notebook.js';
 
 export function renderEnvBar() {
   const host = $('envBar');
-  host.innerHTML =
-    '<div class="env-scroll"><div class="env-options">' +
-    data.envs
-      .map((env) => {
-        const active = env.id === state.activeEnv;
-        return (
-          '<button type="button" class="env-pill' +
-          (active ? ' active' : '') +
-          '" role="radio" aria-checked="' +
-          active +
-          '" data-env-id="' +
-          esc(env.id) +
-          '">' +
-          '<span class="dot dot-' +
-          esc(env.color || 'blue') +
-          '"></span>' +
-          '<span>' +
-          esc(env.name) +
-          '</span>' +
-          '</button>'
-        );
-      })
-      .join('') +
-    '<div class="track"><div class="thumb"></div></div></div></div><button type="button" class="env-manage-btn" id="openEnvManageBtn" title="管理自定义环境" aria-label="管理环境"><i class="fa-solid fa-gear"></i></button>';
-  const selected = host.querySelector('.active');
-  const choose = document.createElement('button');
-  choose.id = 'chooseEnv';
-  choose.type = 'button';
-  choose.textContent = '当前环境 · ' + selected.textContent.trim() + '  ▾';
-  host.prepend(choose);
-  const scroll = host.querySelector('.env-scroll');
-  scroll.scrollLeft = Math.max(0, selected.offsetLeft - (scroll.clientWidth - selected.offsetWidth) / 2);
-  positionLever(host, selected);
+  host.innerHTML = `<div class="env-scroll"><div class="env-options">
+    ${networks.map((env) => `<button type="button" class="env-pill" role="radio" data-env-id="${esc(env.id)}">
+      <span class="dot" aria-hidden="true"></span><span>${env.name}</span>
+    </button>`).join('')}
+    <div class="track" aria-hidden="true"><div class="thumb"></div></div>
+  </div></div>`;
+  syncSwitch(host);
 }
 
-function positionLever(host, selected) {
-  const track = host.querySelector('.track');
-  const thumb = host.querySelector('.thumb');
-  const pills = [...host.querySelectorAll('[data-env-id]')];
-  const step = 100 / pills.length;
-  thumb.style.width = Math.min(34, step * 0.82) + '%';
-  thumb.style.left =
-    (pills.length === 1
-      ? 33
-      : ((100 - parseFloat(thumb.style.width)) * pills.indexOf(selected)) / (pills.length - 1)) + '%';
-  track.dataset.env = selected.dataset.envId;
+function syncSwitch(bar) {
+  for (const option of bar.querySelectorAll('[data-env-id]')) {
+    const active = option.dataset.envId === state.activeEnv;
+    option.classList.toggle('active', active);
+    option.setAttribute('aria-checked', String(active));
+    option.tabIndex = active ? 0 : -1;
+  }
+  bar.querySelector('.track').classList.toggle('right', state.activeEnv === networks[1].id);
 }
 
 export function bindSwitch() {
   const bar = $('envBar');
+  function select(env) {
+    if (env.id === state.activeEnv) return;
+    state.activeEnv = env.id;
+    writeDevicePref(DEVICE_ENV_KEY, env.id);
+    syncSwitch(bar);
+    renderUrlGrid();
+    if ($('memoGrid').querySelector('.relation')) renderMemoGrid();
+  }
+
+  bar.onclick = (e) => {
+    const option = e.target.closest('[data-env-id]');
+    if (option) select(networks.find((env) => env.id === option.dataset.envId));
+  };
+  bar.onkeydown = (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    select(networks.find((env) => env.id !== state.activeEnv));
+    bar.querySelector('.active').focus();
+  };
+
   let drag;
+  function preview(e) {
+    if (drag?.id !== e.pointerId) return;
+    const rect = drag.track.getBoundingClientRect();
+    drag.track.classList.toggle('right', e.clientX >= rect.left + rect.width / 2);
+  }
   bar.onpointerdown = (e) => {
-    if (!e.target.closest('.track')) return;
     const track = e.target.closest('.track');
+    if (!track || drag || e.button !== 0) return;
     track.setPointerCapture(e.pointerId);
-    drag = track;
+    drag = { track, id: e.pointerId };
     preview(e);
   };
-  function preview(e) {
-    if (!drag) return;
-    const rect = drag.getBoundingClientRect();
-    const pills = bar.querySelectorAll('[data-env-id]');
-    const index = Math.floor(((e.clientX - rect.left) * pills.length) / rect.width);
-    positionLever(bar, pills[Math.max(0, Math.min(index, pills.length - 1))]);
-  }
   bar.onpointermove = preview;
-  bar.onpointerup = () => {
-    if (!drag) return;
-    const id = drag.dataset.env;
-    drag = null;
-    [...bar.querySelectorAll('[data-env-id]')].find((p) => p.dataset.envId === id)?.click();
-  };
-  bar.onpointercancel = () => {
-    drag = null;
-    positionLever(bar, bar.querySelector('.active'));
-  };
-  $('envBar').onclick = (e) => {
-    if (e.target.closest('#chooseEnv')) {
-      const dialog = sheet('envPicker', '选择环境', data.envs.map((env) =>
-        `<button class="desk-row" data-choose="${esc(env.id)}" aria-pressed="${state.activeEnv === env.id}">
-          <span>${esc(env.name)}</span><small>${data.links.filter((l) => l.envUrls?.[env.id]).length} 个专属地址</small></button>`,
-      ).join(''));
-      dialog.onclick = (event) => {
-        const option = event.target.closest('[data-choose]');
-        if (!option) return;
-        dialog.close();
-        [...bar.querySelectorAll('[data-env-id]')].find((p) => p.dataset.envId === option.dataset.choose)?.click();
-      };
+  bar.onpointerup = (e) => {
+    // A browser may suppress the first synthetic click immediately after a swipe.
+    if (!drag && e.pointerType === 'touch' && e.isPrimary) {
+      const button = e.target.closest('[data-env-id]');
+      if (button?.contains(document.elementFromPoint(e.clientX, e.clientY))) button.click();
       return;
     }
-    if (e.target.closest('#openEnvManageBtn')) {
-      openEnvDialog();
-      return;
-    }
-    const pill = e.target.closest('[data-env-id]');
-    if (!pill) return;
-    state.activeEnv = pill.dataset.envId;
-    writeDevicePref(DEVICE_ENV_KEY, state.activeEnv);
-    closeEnvPopover();
-    for (const option of bar.querySelectorAll('[data-env-id]')) {
-      option.classList.toggle('active', option === pill);
-      option.setAttribute('aria-checked', String(option === pill));
-    }
-    positionLever(bar, pill);
-    renderUrlGrid();
-    const envObj = data.envs.find((x) => x.id === state.activeEnv);
-    $('chooseEnv').textContent = '当前环境 · ' + envObj.name + '  ▾';
-    if (envObj) showToast('已切换到「' + envObj.name + '」环境');
+    if (drag?.id !== e.pointerId) return;
+    preview(e);
+    const right = drag.track.classList.contains('right');
+    drag = null;
+    select(networks[right ? 1 : 0]);
+  };
+  bar.onlostpointercapture = bar.onpointercancel = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    drag = null;
+    syncSwitch(bar);
   };
 }

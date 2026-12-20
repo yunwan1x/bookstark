@@ -20,7 +20,12 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     });
   });
   await page.goto(url);
-  await page.waitForSelector('[data-gl=ready]');
+  await page.waitForSelector('.url-tile');
+  assert.equal(await page.locator('canvas').count(), 0);
+  assert.equal(await page.locator('.url-tile .intro').count(), 12);
+  await page.hover('.url-tile:nth-child(3)');
+  await page.waitForFunction(() => getComputedStyle(
+    document.querySelector('.url-tile:nth-child(3) a')).transform !== 'none');
   const shot = async (name) => {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(450);
@@ -58,7 +63,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.keyboard.press('Alt+1');
   assert(await page.locator('#urlBoardSection').isVisible());
   assert(await page.locator('#notesSection').isHidden());
-  assert.equal(await page.locator('.url-tile').count(), 9);
+  assert.equal(await page.locator('.url-tile').count(), 12);
   await page.click('#settingsMenuBtn');
   assert((await page.locator('#settingsMenu').boundingBox()).width > 620);
   await page.click('#themeDarkBtn');
@@ -77,7 +82,8 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   const bar = await page.locator('.track').boundingBox();
   await page.mouse.move(bar.x + 4, bar.y + 6);
   await page.mouse.down();
-  await page.mouse.move(bar.x + bar.width / 2, bar.y + 6, { steps: 5 });
+  await page.mouse.move(bar.x + bar.width - 4, bar.y + 6, { steps: 5 });
+  assert.equal(await page.locator('.env-pill.active').getAttribute('data-env-id'), 'public');
   await page.mouse.up();
   assert.equal(await page.locator('.env-pill.active').getAttribute('data-env-id'), 'lan');
   await page.hover('.url-tile:nth-child(3)');
@@ -109,21 +115,11 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await shot('search');
   await page.keyboard.press('Escape');
   await page.click('[data-view-tab=nav]');
-  await page.click('#openEnvManageBtn');
-  await page.click('[data-rename="2"]');
-  await page.fill('#newEnvNameInput', '预发布');
-  await page.click('#addEnvForm button');
-  const source = await page.locator('[data-up="2"]').boundingBox();
-  const target = await page.locator('[data-up="1"]').boundingBox();
-  await page.mouse.move(source.x + 5, source.y + 5);
-  await page.mouse.down();
-  await page.mouse.move(target.x + 5, target.y + 5, { steps: 5 });
-  await page.mouse.up();
-  assert.match(await page.locator('.env-manage-item').nth(1).innerText(), /预发布/);
-  await page.locator('[data-up="1"]').press('ArrowDown');
-  await page.click('[data-up="2"]');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.env-pill').nth(1).innerText(), '预发布');
+  assert.deepEqual(await page.locator('.env-pill').allInnerTexts(), ['公网', '内网']);
+  await page.locator('.env-pill.active').press('ArrowLeft');
+  assert.equal(await page.locator('.env-pill:focus[aria-checked=true]').innerText(), '公网');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('.env-pill:focus[aria-checked=true]').innerText(), '内网');
   const backup = async (id) => {
     await page.click('#settingsMenuBtn');
     await page.click('#settingsTabs button:last-child');
@@ -139,7 +135,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await backup('loadPreviousBtn');
   await page.click('#replaceData');
   await page.waitForSelector('.url-tile');
-  assert.equal(await page.locator('.url-tile').count(), 9);
+  assert.equal(await page.locator('.url-tile').count(), 12);
   await page.click('#settingsMenuBtn');
   await page.click('#settingsTabs button:first-child');
   assert((await page.locator('#settingsMenu').boundingBox()).width > 620);
@@ -151,23 +147,13 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.waitForTimeout(380);
   await page.click('#write');
   await page.fill('#noteInput', '草稿');
-  await page.evaluate(() =>
-    document
-      .querySelector('canvas')
-      .getContext('webgl2')
-      .getExtension('WEBGL_lose_context')
-      .loseContext(),
-  );
-  await page.waitForSelector('canvas', { state: 'detached' });
+  await page.click('#settingsMenuBtn');
+  await page.check('#lightMode');
+  assert(await page.locator('html.lightweight').count());
+  await page.keyboard.press('Escape');
   assert.equal(await page.inputValue('#noteInput'), '草稿');
   await page.click('[data-view-tab=nav]');
   await page.click('.env-pill[data-env-id=public]');
-  await page.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      return type === 'webgl2' ? null : get.call(this, type, ...args);
-    };
-  });
   await page.reload({ waitUntil: 'networkidle' });
   assert.equal(await page.locator('canvas').count(), 0);
   assert.equal(await page.locator('.memo-card').count(), 3);
@@ -196,16 +182,15 @@ module.exports = async function desk({ browser, url, shots, errors }) {
       await page.locator('.palette .modal-box').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     );
     await page.keyboard.press('Escape');
-    for (const button of ['addLinkBtn', 'openEnvManageBtn']) {
-      await page.click('#' + button);
-      assert(
-        await page
-          .locator('dialog[open] .modal-body')
-          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-        button + ' overflow at ' + width,
-      );
-      await page.keyboard.press('Escape');
-    }
+    const switches = page.locator('#envBar [role=radio]:visible');
+    assert.deepEqual(await switches.allInnerTexts(), ['公网', '内网']);
+    assert(await switches.evaluateAll((buttons) => buttons.every((b) =>
+      b.clientHeight >= 44 && b.scrollWidth <= b.clientWidth)));
+    await page.click('#addLinkBtn');
+    assert(await page.isVisible('#linkLanUrlInput'));
+    assert(await page.locator('#linkDialog .modal-body').evaluate(
+      (el) => el.scrollWidth <= el.clientWidth + 1), 'Link dialog overflow at ' + width);
+    await page.keyboard.press('Escape');
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -267,13 +252,26 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   };
   await checkFrame();
   await page.fill('#linkTitleInput', '示例网址');
-  await page.fill('#linkDefaultUrlInput', 'https://example.org');
+  await page.fill('#linkDescriptionInput', '说明文字');
+  assert(await page.locator('#padPreview').isVisible());
+  assert.equal(await page.innerText('#padTitle'), '示例网址');
+  assert.equal(await page.innerText('#padIntro'), '说明文字');
+  await page.click('#linkForm [type=submit]');
+  assert(await page.isVisible('#linkDialog'), 'An address is required');
+  await page.fill('#linkLanUrlInput', 'http://192.168.1.200');
   await page.click('#linkForm [type=submit]');
   assert(await page.locator('#groupTabs').isVisible());
-  assert(await page.locator('#urlGrid .add-key').isVisible());
+  for (const id of ['public', 'lan']) {
+    await page.click('[data-env-id=' + id + ']');
+    assert.equal(await page.getAttribute('.url-tile-link', 'href'), 'http://192.168.1.200/');
+  }
+  assert.equal(await page.getByRole('button', { name: '添加网址', exact: true }).count(), 1);
+  assert.equal(await page.locator('#urlGrid > *').count(), 1);
   assert.equal(await page.locator('[data-group=ALL]').textContent(), '全部 (1)');
   await page.click('.url-tile', { button: 'right' });
   await page.click('#quickLinkEdit');
+  assert.equal(await page.inputValue('#linkDefaultUrlInput'), '');
+  assert.equal(await page.inputValue('#linkLanUrlInput'), 'http://192.168.1.200/');
   await checkFrame();
   await page.click('#deleteLinkBtn');
   await page.click('#deleteDialog [value=cancel]');
@@ -281,7 +279,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.click('#deleteLinkBtn');
   await page.click('#deleteDialog [value=delete]');
   await page.locator('#urlGrid .empty-state').waitFor();
-  assert.equal(await page.locator('#urlGrid .add-key').count(), 0);
+  assert(await page.isVisible('#addLinkBtn'));
   assert(await page.locator('.board-left').isHidden());
   await page.evaluate(async () => {
     const { data } = await import('./app/store.js');
@@ -296,17 +294,20 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.mouse.wheel(0, 240);
   await page.waitForFunction(() => document.querySelector('#groupTabs').scrollLeft >= 200);
   const strip = await tabs.boundingBox();
-  await page.mouse.move(strip.x + 400, strip.y + 18);
+  await page.mouse.move(strip.x + strip.width - 10, strip.y + 18);
   await page.mouse.down();
-  await page.mouse.move(strip.x + 180, strip.y + 18, { steps: 8 });
+  await page.mouse.move(strip.x + strip.width - 230, strip.y + 18, { steps: 8 });
   await page.mouse.up();
   assert(await tabs.evaluate((el) => el.scrollLeft > 400));
   assert.equal(await page.locator('.url-tile').count(), 20);
+  const startLeft = await tabs.evaluate(el => el.scrollLeft);
+  const step = strip.width * .68;
   await page.click('#groupPrev');
-  await page.waitForFunction(() => document.querySelector('#groupTabs').scrollLeft < 20);
+  await page.waitForFunction(limit => document.querySelector('#groupTabs').scrollLeft <= limit,
+    Math.max(0, startLeft - step) + 1);
   await page.click('#groupNext');
-  await page.waitForFunction(() => document.querySelector('#groupTabs').scrollLeft > 40);
-  for (const [width, columns] of [[390, 3], [360, 3], [320, 2]]) {
+  await page.waitForFunction(limit => document.querySelector('#groupTabs').scrollLeft >= limit, startLeft - 1);
+  for (const [width, columns] of [[1440, 4], [768, 3], [390, 2], [360, 2], [320, 2]]) {
     await page.setViewportSize({ width, height: 820 });
     await page.click('#groupMore');
     const menu = await page.locator('#groupPicker').boundingBox();
@@ -326,5 +327,5 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     return tab.left >= box.left && tab.right <= box.right;
   });
   await page.close();
-  console.log('PASS: 3D, drag, quick menu, palette, workspace bridge mock, fallback, mobile dialogs');
+  console.log('PASS: paper pads, drag, quick menu, palette, workspace bridge mock, lightweight mode, mobile dialogs');
 };

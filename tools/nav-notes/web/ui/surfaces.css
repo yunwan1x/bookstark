@@ -49,8 +49,7 @@ dialog.modal::backdrop {
   }
 }
 .modal .modal-box,
-#settingsMenu,
-body .env-popover {
+#settingsMenu {
   background: var(--panel-face);
   box-shadow: var(--panel-depth);
   border-radius: var(--panel-radius);
@@ -60,8 +59,7 @@ body .env-popover {
 .modal .btn,
 .modal kbd,
 #closeSettings,
-#backup button,
-.env-popover #quickEdit {
+#backup button {
   font: inherit;
   font-weight: 600;
   background: var(--control-face);
@@ -119,8 +117,7 @@ body .env-popover {
 .modal .btn-danger-ghost {
   color: var(--danger);
 }
-#linkDialogTitle:before,
-#envDialogTitle:before {
+#linkDialogTitle:before {
   content: '\f0c1';
   font: 900 0.74em 'Font Awesome 6 Free';
   background: var(--orange);
@@ -129,13 +126,6 @@ body .env-popover {
   padding: 0.25em 0.52em;
   margin-right: 0.6em;
   border-radius: 0.6em;
-}
-#envDialogTitle:before {
-  content: '\f5fd';
-  color: #f6790a;
-  background: none;
-  box-shadow: none;
-  padding: 0;
 }
 .dot-blue {
   background: #167cff;

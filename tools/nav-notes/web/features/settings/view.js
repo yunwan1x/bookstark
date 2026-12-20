@@ -34,7 +34,7 @@ export const settings = `
   <button type="button" class="dv-pill" id="themeDarkBtn" data-theme-choice="dark"><i class="fa-solid fa-moon" aria-hidden="true"></i> 暗色</button>
 </div>
 <label class="menu-check-row">紧凑排列<input type="checkbox" id="compactMode"></label>
-<label class="menu-check-row">轻量模式 · 关闭 3D 和动效<input type="checkbox" id="lightMode"></label>
+<label class="menu-check-row">轻量模式 · 减少阴影和动效<input type="checkbox" id="lightMode"></label>
 </div><div id="backup" hidden>
 <div id="workspaceStatus"></div><div class="file-actions">
 <button type="button" role="menuitem" id="exportJsonBtn"><i class="fa-solid fa-download"></i> 导出 JSON</button>

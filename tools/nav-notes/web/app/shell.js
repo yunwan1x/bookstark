@@ -3,7 +3,6 @@ import { setEditing } from '../ui/edit-mode.js';
 import { $ } from '../ui/dom.js';
 import { viewPrefs, state } from './store.js';
 import { renderUrlGrid } from '../features/navigation/board.js';
-import { closeEnvPopover } from '../features/navigation/quick-menu.js';
 import { renderMemoGrid } from '../features/notes/notebook.js';
 import { updateSearchBadges, setActiveView } from './layout.js';
 import { closeSettingsMenu } from '../features/settings/drawer.js';
@@ -37,7 +36,6 @@ export function bindShell() {
       e.preventDefault();
       searchInput.focus();
     } else if (e.key === 'Escape') {
-      closeEnvPopover();
       closeSettingsMenu();
       if ($('appRoot').dataset.editing) {
         setEditing('');
@@ -54,9 +52,6 @@ export function bindShell() {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#settingsDropdown')) {
       closeSettingsMenu();
-    }
-    if (!e.target.closest('#envPopover') && !e.target.closest('[data-open-env-pop]')) {
-      closeEnvPopover();
     }
   });
   document.querySelectorAll('[data-close-dialog]').forEach((btn) => {

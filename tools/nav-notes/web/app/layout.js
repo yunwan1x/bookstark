@@ -3,7 +3,6 @@ import { $ } from '../ui/dom.js';
 import { data, viewPrefs, state, saveViewPrefs } from './store.js';
 import { renderEnvBar } from '../features/environments/switch.js';
 import { renderGroupTabs, renderUrlGrid } from '../features/navigation/board.js';
-import { closeEnvPopover } from '../features/navigation/quick-menu.js';
 import { renderTagRail } from '../features/notes/tags.js';
 import { renderMemoGrid } from '../features/notes/notebook.js';
 
@@ -69,7 +68,6 @@ export function setActiveView(view) {
   state.activeView = view;
   viewPrefs.lastView = view;
   saveViewPrefs();
-  closeEnvPopover();
   applyViewLayout();
 }
 
@@ -106,7 +104,6 @@ export function bindLayout() {
   document.addEventListener('desk-refresh', renderAll);
   for (const button of document.querySelectorAll('[data-edit-mode]')) {
     button.onclick = () => {
-      closeEnvPopover();
       setEditing(button.getAttribute('aria-checked') === 'true' ? '' : button.dataset.editMode);
     };
   }

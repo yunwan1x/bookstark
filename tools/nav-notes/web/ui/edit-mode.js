@@ -4,7 +4,9 @@ export function editControls(view, createButton) {
   return `<div class="edit-controls">
     ${createButton}
     <button type="button" class="mode-switch" role="switch" data-edit-mode="${view}" aria-checked="false">
-      编辑<span class="mode-track" aria-hidden="true"></span>
+      ${view === 'nav'
+        ? '<i class="fa-solid fa-pen" aria-hidden="true"></i>编辑'
+        : '编辑<span class="mode-track" aria-hidden="true"></span>'}
     </button>
   </div>`;
 }

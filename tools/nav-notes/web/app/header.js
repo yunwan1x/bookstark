@@ -22,7 +22,7 @@ export const header = `
 
 <label class="search-wrap" for="globalSearch">
   <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-  <input id="globalSearch" aria-label="搜索网址或速记" type="search" autocomplete="off" placeholder="搜索网址或速记">
+  <input id="globalSearch" aria-label="搜索网址、简介或速记" type="search" autocomplete="off" placeholder="搜索网址、简介或速记">
   <kbd class="kbd" id="searchShortcut">⌘K</kbd>
 </label>
 `;

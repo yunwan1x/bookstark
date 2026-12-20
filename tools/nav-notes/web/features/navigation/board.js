@@ -4,9 +4,8 @@ import { bundledMark } from '../../platform/brands.js';
 import { bindItemEditing, syncTargets } from '../../ui/edit-mode.js';
 import { $, esc } from '../../ui/dom.js';
 import { TONES, resolveIconMeta, hydrateFavicons } from '../../platform/icons.js';
-import { data, state } from '../../app/store.js';
-import { displayHost, resolveLink, listLinkEndpoints } from './links.js';
-import { openEnvPopover } from './quick-menu.js';
+import { data, networks, state } from '../../app/store.js';
+import { resolveLink } from './links.js';
 import { linkMenu, recentLinks } from './link-menu.js';
 import { bindTileDrag } from './organize.js';
 import { openLinkDialog } from './link-editor.js';
@@ -24,7 +23,8 @@ export function renderUrlGrid() {
       .join(' ')
       .toLowerCase();
     return (
-      (link.title || '').toLowerCase().includes(q) || g.toLowerCase().includes(q) || allUrls.includes(q)
+      (link.title || '').toLowerCase().includes(q) ||
+      (link.description || '').toLowerCase().includes(q) || g.toLowerCase().includes(q) || allUrls.includes(q)
     );
   });
   list.sort(state.linkView === 'recent'
@@ -35,8 +35,8 @@ export function renderUrlGrid() {
   const grid = $('urlGrid');
   if (!list.length) {
     const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = data.links.length ? '当前筛选下没有匹配的网址' : '还没有网址';
+    empty.className = 'empty-state paper-0';
+    empty.textContent = data.links.length ? '当前筛选下没有匹配的网址' : '点击右上角的 ＋ 添加第一个网址';
     if (!q && state.linkView !== 'all') empty.textContent =
       state.linkView === 'pin' ? '长按网址即可置顶' : '打开过的网址会显示在这里';
     grid.replaceChildren(empty);
@@ -44,18 +44,15 @@ export function renderUrlGrid() {
   }
 
   grid.innerHTML = list
-    .map((link) => {
-      const res = resolveLink(link, data.envs, state.activeEnv);
+    .map((link, index) => {
+      const paper = Number.isInteger(link.paper) ? link.paper : index;
+      const res = resolveLink(link, networks, state.activeEnv);
       const target =
         res.url === '#'
           ? 'aria-disabled="true"'
           : 'href="' + esc(res.url) + '" target="_blank" rel="noopener noreferrer"';
-      const endpoints = listLinkEndpoints(link, data.envs, state.activeEnv);
-      const multi = endpoints.length > 1;
       const tone = TONES.includes(link.color) ? link.color : 'blue';
       const iconMeta = resolveIconMeta(link, res.url);
-      const envTone = res.matched ? res.envColor : 'slate';
-      const chipLabel = multi ? res.envName + ' ▾' : res.envName;
       const mark = bundledMark(link, link.defaultUrl) || bundledMark(link, res.url);
       const favAttr =
         !mark && iconMeta.favicons.length
@@ -63,10 +60,7 @@ export function renderUrlGrid() {
           : '';
 
       return (
-        '<article class="url-tile' +
-        (multi ? ' multi-endpoint' : '') +
-        (res.matched ? ' env-matched tone-' + esc(envTone) : '') +
-        '" data-link-id="' +
+        '<article class="url-tile pad paper-' + (paper % 12) + '" data-link-id="' +
         esc(link.id) +
         '">' +
         (link.pinned ? '<i class="fa-solid fa-thumbtack pin-mark" aria-label="已置顶"></i>' : '') +
@@ -82,34 +76,12 @@ export function renderUrlGrid() {
         '>' +
         (mark || '<i class="fa-solid fa-' + esc(iconMeta.faIcon) + '" aria-hidden="true"></i>') +
         '</span>' +
-        '<span class="u-txt"><strong class="' +
-        (link.title.length > 10 ? 'wide-title' : '') +
-        '">' +
-        esc(link.title) +
-        '</strong><span class="u-host">' +
-        esc(displayHost(res.url)) +
-        '</span></span>' +
-        '</a>' +
-        '<div class="u-right">' +
-        (multi
-          ? '<button type="button" class="env-chip clickable tone-' +
-            esc(envTone) +
-            '" data-open-env-pop="' +
-            esc(link.id) +
-            '" title="点击直开其他环境">' +
-            esc(chipLabel) +
-            '</button>'
-          : '<span class="env-chip tone-' + esc(envTone) + '">' + esc(chipLabel) + '</span>') +
-        '</div>' +
-        '</article>'
+        '<span class="u-txt"><strong>' + esc(link.title) + '</strong>' +
+        (link.description ? '<span class="intro">' + esc(link.description) + '</span>' : '') +
+        '</span></a></article>'
       );
     })
     .join('');
-  if (!q)
-    grid.insertAdjacentHTML(
-      'beforeend',
-      '<button class="add-key" title="添加网址" aria-label="添加网址"><i class="fa-solid fa-plus"></i></button>',
-    );
   syncTargets(grid, 'nav');
   hydrateFavicons(grid);
 }
@@ -132,14 +104,4 @@ export function bindBoard() {
       sessionStorage.setItem('nav-recent', JSON.stringify([id, ...recentLinks().filter((x) => x !== id)].slice(0, 30)));
     } catch { /* Browsing still works when device history is unavailable. */ }
   });
-  $('urlGrid').onclick = (e) => {
-    if (e.target.closest('.add-key')) return openLinkDialog(null);
-    const popBtn = e.target.closest('[data-open-env-pop]');
-    if (popBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      openEnvPopover(popBtn.dataset.openEnvPop, popBtn);
-      return;
-    }
-  };
 }

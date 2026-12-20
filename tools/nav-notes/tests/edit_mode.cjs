@@ -26,7 +26,11 @@ module.exports = async function editMode({ browser, url, errors }) {
     const control = page.getByRole('switch', { name: '编辑' });
     const add = page.locator(view === 'nav' ? '#addLinkBtn' : '#write');
     const bounds = await control.boundingBox();
-    if (on) {
+    if (on && view === 'nav') {
+      const create = await add.boundingBox();
+      assert(bounds.x + bounds.width <= create.x);
+      assert(create.x + create.width <= 390);
+    } else if (on) {
       const create = await add.boundingBox();
       assert.equal(create.height, bounds.height);
       assert.equal(create.x + create.width, bounds.x);

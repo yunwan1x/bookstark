@@ -20,7 +20,7 @@ export function mergeData(current, incoming) {
     )),
   });
   const linkKey = (link) => JSON.stringify([
-    safeUrl(link.defaultUrl) || link.defaultUrl, link.title,
+    safeUrl(link.defaultUrl) || link.defaultUrl, link.title, link.description || '',
     Object.entries(link.envUrls || {}).sort(([a], [b]) => a.localeCompare(b)),
   ]);
   const linkIndex = new Map(result.links.map((l) => [linkKey(l), l.id]));

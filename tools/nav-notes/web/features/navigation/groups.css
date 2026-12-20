@@ -29,13 +29,10 @@
 }
 .group-control {
   flex: none;
-  background: var(--key);
-  box-shadow: var(--bevel);
   border-radius: 13px;
   width: clamp(38px, 3.7cqw, 52px);
   aspect-ratio: 1;
   font-size: clamp(15px, 1.45cqw, 21px);
-  margin-bottom: 5px;
 }
 .group-control:disabled {
   visibility: hidden;
@@ -55,15 +52,29 @@
     color: white;
   }
 }
-@container board (min-width:880px) {
-  [data-view='nav'] .board-left .group-tab {
-    font-size: clamp(15px, 1.53cqw, 23px);
-    padding: 0.72em 1.08em;
-  }
-  [data-view='nav'] .board-left .group-tabs {
-    padding-bottom: 10px;
-    gap: 12px;
-  }
+.group-tabs {
+  flex: 1;
+  overflow: auto;
+  gap: clamp(8px, 1.55cqw, 28px);
+}
+.group-tab {
+  flex: none;
+  position: relative;
+  white-space: nowrap;
+  padding: 0 .32em;
+  min-height: max(44px, 2.85em);
+  font-size: clamp(15px, 1.5cqw, 22px);
+  font-weight: 650;
+  outline-offset: -3px;
+}
+.group-tab.active { color: var(--primary); }
+.group-tab.active::after {
+  content: '';
+  position: absolute;
+  inset: auto .32em 1px;
+  height: .2em;
+  border-radius: 4px;
+  background: var(--orange);
 }
 @container board (max-width: 540px) {
   .board-left {

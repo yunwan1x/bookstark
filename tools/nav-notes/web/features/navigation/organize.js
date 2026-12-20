@@ -208,6 +208,7 @@ export function bindTileDrag(grid) {
   let gesture, suppressClick = false;
   const clear = () => {
     gesture?.tile.classList.remove('moving');
+    gesture?.tile.style.removeProperty('transform');
     gesture?.target?.classList.remove('drop-target');
     gesture = null;
   };
@@ -226,6 +227,7 @@ export function bindTileDrag(grid) {
       grid.setPointerCapture(e.pointerId);
       tile.classList.add('moving');
     }
+    tile.style.transform = `translate(${e.clientX - x}px, ${e.clientY - y}px) rotate(-3deg)`;
     gesture.target?.classList.remove('drop-target');
     gesture.target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.url-tile,.group-tab');
     if (gesture.target !== tile) gesture.target?.classList.add('drop-target');

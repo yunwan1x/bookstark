@@ -23,6 +23,14 @@ module.exports = async function gestures({browser, url, errors}) {
     const {x,y,width,height} = await locator.boundingBox();
     return {x:x+width/2, y:y+height/2};
   };
+  const thumb = await point(p.locator('.thumb'));
+  const lan = await point(p.locator('[data-env-id=lan] .dot'));
+  await touchDrag(thumb, {x: lan.x, y: thumb.y});
+  assert.equal(await p.getAttribute('.env-pill.active', 'data-env-id'), 'lan');
+  await p.waitForFunction(() => !document.querySelector('.thumb').getAnimations().length);
+  assert(Math.abs((await point(p.locator('.thumb'))).x - lan.x) < 1);
+  await p.tap('[data-env-id=public] .dot');
+  assert.equal(await p.getAttribute('.env-pill.active', 'data-env-id'), 'public');
   const first = p.locator('.url-tile').first();
   const second = p.locator('.url-tile').nth(1);
   const title = (locator) => locator.locator('strong').textContent();

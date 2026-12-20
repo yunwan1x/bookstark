@@ -17,50 +17,26 @@ export function displayHost(raw) {
   }
 }
 
-export function resolveLink(link, envs, activeEnv) {
-  const envUrls = link.envUrls || {};
-  const specific = safeUrl(envUrls[activeEnv]);
-  const envObj = envs.find((e) => e.id === activeEnv);
-  if (specific) {
-    return {
-      url: specific,
-      matched: true,
-      envName: envObj ? envObj.name : activeEnv,
-      envColor: envObj ? envObj.color : 'blue',
-    };
-  }
-  const fallback = safeUrl(link.defaultUrl) || Object.values(envUrls).map(safeUrl).find(Boolean) || '#';
-  const source = envs.find((env) => safeUrl(envUrls[env.id]) === fallback);
-  const envName = !safeUrl(link.defaultUrl) && source ? source.name : '默认';
-  return { url: fallback, matched: false, envName, envColor: 'slate' };
+// A legacy default can serve either network. Do not show it as a third choice.
+export function networkUrls(link, [external, internal]) {
+  const pub = safeUrl(link.envUrls?.[external.id]);
+  const lan = safeUrl(link.envUrls?.[internal.id]);
+  const fallback = safeUrl(link.defaultUrl);
+  return [
+    pub || (fallback !== lan ? fallback : ''),
+    lan || (pub && fallback !== pub ? fallback : ''),
+  ];
 }
 
-export function listLinkEndpoints(link, envs, activeEnv) {
-  const items = [];
-  const seen = new Set();
-  const envUrls = link.envUrls || {};
-  for (const env of envs) {
-    const u = safeUrl(envUrls[env.id]);
-    if (u) {
-      items.push({
-        id: env.id,
-        name: env.name,
-        color: env.color,
-        url: u,
-        current: env.id === activeEnv,
-      });
-      seen.add(u);
-    }
-  }
-  const def = safeUrl(link.defaultUrl);
-  if (def && !seen.has(def)) {
-    items.push({
-      id: '__default',
-      name: '默认 / 通用',
-      color: 'slate',
-      url: def,
-      current: !items.some((x) => x.current),
-    });
-  }
-  return items;
+export function resolveLink(link, networks, activeEnv) {
+  const urls = networkUrls(link, networks);
+  const endpoints = networks.map((env, i) => ({ ...env, url: urls[i], current: env.id === activeEnv }))
+    .filter((ep) => ep.url);
+  const current = endpoints.find((ep) => ep.current) || endpoints[0];
+  if (current) current.current = true;
+  return {
+    url: current?.url || '#',
+    envName: current?.name || '未设置',
+    endpoints: urls[0] && urls[0] === urls[1] ? [current] : endpoints,
+  };
 }

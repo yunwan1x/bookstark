@@ -1,9 +1,9 @@
 import { shortcutMark } from '../../platform/brands.js';
 import { looksLikeCommandOrPath, tagPrefix } from '../notes/syntax.js';
 import { $, esc } from '../../ui/dom.js';
-import { data, state, viewPrefs } from '../../app/store.js';
+import { data, networks, state, viewPrefs } from '../../app/store.js';
 import { focusMemo } from '../../app/layout.js';
-import { resolveLink, listLinkEndpoints } from '../navigation/links.js';
+import { resolveLink } from '../navigation/links.js';
 import { copyText } from '../../platform/clipboard.js';
 
 const historyKey = 'nav-notes-searches';
@@ -40,7 +40,7 @@ function commands(note) {
 function results(q, scope) {
   const includes = (text) => String(text || '').toLowerCase().includes(q);
   const links = viewPrefs.showNav && ['all', 'links'].includes(scope)
-    ? data.links.filter((l) => [l.title, l.group, l.defaultUrl, ...Object.values(l.envUrls || {})].some(includes))
+    ? data.links.filter((l) => [l.title, l.description, l.group, l.defaultUrl, ...Object.values(l.envUrls || {})].some(includes))
     : [];
   const notes = [];
   if (viewPrefs.showNotes && scope !== 'links') {
@@ -56,9 +56,9 @@ function results(q, scope) {
 }
 
 function linkRow(link, q) {
-  const current = resolveLink(link, data.envs, state.activeEnv);
-  const targets = listLinkEndpoints(link, data.envs, state.activeEnv);
-  const hit = [link.group, link.defaultUrl, ...Object.values(link.envUrls || {})]
+  const current = resolveLink(link, networks, state.activeEnv);
+  const targets = current.endpoints;
+  const hit = [link.description, link.group, link.defaultUrl, ...Object.values(link.envUrls || {})]
     .find((value) => q && value?.toLowerCase().includes(q));
   const choices = targets.map((ep) =>
     `<a class="destination ${ep.current ? 'selected' : ''}" target="_blank" rel="noopener noreferrer" href="${esc(ep.url)}">${esc(ep.name)}</a>`,
@@ -83,7 +83,7 @@ export function bindPalette() {
   dialog.setAttribute('aria-label', '全局搜索');
   dialog.innerHTML = `<div class="modal-box">
     <div class="query"><i class="fa-solid fa-magnifying-glass"></i>
-      <input type="search" aria-label="全局搜索" placeholder="搜索网址、速记或命令">
+      <input type="search" aria-label="全局搜索" placeholder="搜索网址、简介、速记或命令">
       <button aria-label="关闭"><kbd>关闭</kbd></button>
     </div>
     <div class="desk-tabs" id="scopes">

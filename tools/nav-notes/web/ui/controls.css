@@ -86,11 +86,6 @@
   border-radius: 14px;
   font-size: 13px;
 }
-.url-grid .empty-state {
-  padding: 20px;
-  background: var(--surface-2);
-}
-
 /* Color utility tokens for badges/tags */
 .tone-blue {
   background: var(--primary-soft);
@@ -248,11 +243,7 @@ dialog.modal::backdrop {
 }
 .field input[type='text'],
 .field input[type='url'],
-.field select,
-.env-url-row input,
-.env-url-row select,
-.env-add-row input,
-.env-add-row select {
+.field select {
   width: 100%;
   height: 36px;
   padding: 0 11px;
@@ -263,10 +254,7 @@ dialog.modal::backdrop {
   font-size: 13px;
   outline: 0;
 }
-.field input:focus,
-.env-url-row input:focus,
-.env-url-row select:focus,
-.env-add-row input:focus {
+.field input:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px var(--primary-soft);
 }

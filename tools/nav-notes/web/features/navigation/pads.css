@@ -1,0 +1,176 @@
+.board-body {
+  --shade: linear-gradient(116deg, #ffce851c, #c1793426 55%, #a04c0d40);
+  padding: clamp(14px, 1.8cqw, 28px) clamp(10px, 1.6cqw, 24px) clamp(18px, 2.2cqw, 36px);
+  border-radius: clamp(14px, 1.65cqw, 26px);
+  background: var(--shade), url(../../assets/maple.webp) center / 160% auto;
+  box-shadow: inset 2px 5px 10px #632805a6, inset 0 0 6px #64270091, 0 2px 2px #fff9;
+}
+.url-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(22px, 2.25cqw, 34px) clamp(13px, 1.8cqw, 28px);
+}
+.paper-0 { --paper: #ffefbb; }
+.paper-1 { --paper: #ffdbc5; }
+.paper-2 { --paper: #e2f2cc; }
+.paper-3, .paper-9 { --paper: #eedff7; }
+.paper-4 { --paper: #ffeaa2; }
+.paper-5, .paper-10 { --paper: #d5ecfc; }
+.paper-6 { --paper: #ffe4cf; }
+.paper-7 { --paper: #dcf2dc; }
+.paper-8 { --paper: #ffdac0; }
+.paper-11 { --paper: #edf2ba; }
+
+/* Offset edges of the lower sheets stay on the desk when the cover lifts. */
+.pad {
+  --text: #301d11;
+  --edge: color-mix(in srgb, var(--paper), #361b04 32%);
+  --corner: 18% 6%;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  background: var(--paper);
+  border-radius: 5px 5px 10px 9px;
+  box-shadow:
+    0 1px var(--edge), 1px 3px var(--paper),
+    1px 4px var(--edge), 2px 6px var(--paper),
+    2px 7px var(--edge), 3px 9px var(--paper),
+    3px 10px var(--edge), 4px 12px 4px #61300f8a, 8px 15px 12px #49170173;
+}
+.url-tile-link {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: start;
+  justify-content: flex-start;
+  gap: clamp(7px, .9cqw, 14px);
+  padding: clamp(14px, 1.46cqw, 24px) clamp(12px, 1.65cqw, 25px);
+  border-radius: 4px 4px 12px 8px;
+  border-bottom-right-radius: var(--corner);
+  color: var(--text);
+  text-decoration: none;
+  background: linear-gradient(124deg, #fff5, transparent 40%, #80380707 85%, #fffe),
+    var(--paper) url(../../assets/cap.webp) center / 155% 175%;
+  background-blend-mode: normal, luminosity;
+  box-shadow: inset 1px 2px 2px #fffc, 2px 3px 3px #3915004f;
+}
+.pad .u-ico {
+  font-size: clamp(26px, 2.65cqw, 40px);
+  height: 1em;
+  line-height: 1;
+  filter: none;
+}
+.u-txt {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.u-txt strong, .intro {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.u-txt strong {
+  font-weight: 800;
+  font-size: clamp(17px, 1.65cqw, 25px);
+  line-height: 1.25;
+}
+.intro {
+  margin-top: .34em;
+  font-size: clamp(14px, 1.3cqw, 19px);
+  font-weight: 500;
+  line-height: 1.48;
+  white-space: pre-line;
+  text-wrap: balance;
+}
+
+/* A strip of torn paper tape on a few pads. */
+:is(.paper-0, .paper-3, .paper-9)::after {
+  content: '';
+  position: absolute;
+  left: 39%;
+  top: -8px;
+  width: 27%;
+  height: clamp(17px, 2.18cqw, 34px);
+  pointer-events: none;
+  transform: rotate(-5deg);
+  border-block: 1px solid #fffa;
+  background: linear-gradient(161deg, #fffa, #f1cfaaad 66%, #fff5), repeating-linear-gradient(100deg, #f0d7bc70 0 2px, transparent 3px 5px);
+  box-shadow: 0 2px 4px #76381055;
+  mask: conic-gradient(from 45deg at left, #000 90deg, transparent 0) left / 3px 5px repeat-y,
+    linear-gradient(#000 0 0) center / calc(100% - 4px) 100% no-repeat,
+    conic-gradient(from 225deg at right, #000 90deg, transparent 0) right / 3px 5px repeat-y;
+}
+.paper-3::after { transform: rotate(6deg); }
+:is(.paper-3, .paper-5, .paper-10) { --corner: 36% 26%; }
+:is(.paper-3, .paper-5, .paper-10) .url-tile-link {
+  position: relative;
+  box-shadow: inset 1px 2px 2px #fffc, 1px 2px 2px #39150040, 6px 9px 9px -4px #28100487;
+}
+:is(.paper-3, .paper-5, .paper-10) .url-tile-link::after {
+  content: '';
+  position: absolute;
+  right: 1%;
+  bottom: 0;
+  width: 30%;
+  height: 21%;
+  border-radius: 100% 0 100% 0;
+  background: linear-gradient(157deg, transparent 42%, #fff7 54%, #fffe 59%, #0002 69%, transparent 78%);
+  pointer-events: none;
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  html:not(.lightweight) .url-tile-link { transition: transform .18s, box-shadow .18s; }
+  html:not(.lightweight) .url-tile:is(:hover, :focus-within) .url-tile-link {
+    transform: translateY(-4px) rotate(-.45deg);
+    box-shadow: inset 1px 2px 2px #fffb, 3px 7px 8px #3915005c;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.lightweight) .url-tile:not(.moving):active .url-tile-link {
+    transform: translateY(2px) scale(.99);
+    transition-duration: .07s;
+  }
+  #linkActions[open] { animation: unfold .17s ease-out; }
+}
+@keyframes unfold { from { transform: scale(.93) translateY(10px); } }
+#urlGrid .moving { z-index: 3; pointer-events: none; filter: drop-shadow(4px 10px 8px #270e0366); }
+.lightweight .pad { box-shadow: 1px 4px 0 var(--edge), 2px 6px 6px #32170459; }
+[data-theme=dark] .board-body {
+  --shade: linear-gradient(115deg, #77290079, #1a0c07c9 52%, #0c1019de);
+  box-shadow: inset 1px 4px 10px #000c, 0 1px 2px #ffdca078;
+}
+[data-theme=dark] .pad { filter: brightness(.78) sepia(.13); }
+[data-theme=dark] .url-tile:hover { filter: brightness(.94); }
+
+@container board (max-width: 920px) {
+  .url-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container board (max-width: 620px) {
+  .url-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .url-tile-link { padding: 14px clamp(9px, 3cqw, 15px); }
+  .u-txt strong { font-size: clamp(15px, 4.5cqw, 18px); }
+  .intro { font-size: clamp(13px, 3.95cqw, 15px); -webkit-line-clamp: 3; }
+}
+[data-density=compact] .url-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(43%, 180px), 1fr));
+  gap: 19px 12px;
+}
+[data-density=compact] .url-tile-link { padding: 12px 10px; gap: 6px; }
+[data-density=compact] .pad .u-ico { font-size: 23px; }
+[data-density=compact] .u-txt strong { font-size: 15px; }
+[data-density=compact] .intro { font-size: 13px; -webkit-line-clamp: 1; }
+
+.url-grid .empty-state {
+  position: relative;
+  justify-self: center;
+  margin: clamp(14px, 4cqw, 55px) 0;
+  padding: clamp(35px, 4cqw, 60px) clamp(15px, 4cqw, 60px);
+  color: #573816;
+  font-weight: 600;
+  font-size: clamp(14px, 1.3cqw, 20px);
+  border: 0;
+  background: linear-gradient(135deg, #fff6, transparent), var(--paper);
+  border-radius: 4px 4px 18% 8px;
+  box-shadow: 1px 3px #d5af71, 2px 6px var(--paper), 4px 11px 9px #56280466;
+}

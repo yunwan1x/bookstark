@@ -15,11 +15,11 @@ function restore(source) {
   const parsed = validateData(source);
   const merged = mergeData(data, parsed);
   const summary = (d) => d.links.length + ' 个网址 · ' + d.notes.length + ' 条速记 · ' +
-    d.envs.length + ' 个环境 · 回收站 ' + (d.trash?.length || 0) + ' 项';
+    '回收站 ' + (d.trash?.length || 0) + ' 项';
   const dialog = sheet('restoreDialog', '恢复前预览',
     '<p>当前数据</p><strong>' + summary(data) + '</strong><p>备份内容</p><strong>' +
     summary(parsed) + '</strong><p>合并去重后</p><strong>' + summary(merged) +
-    '</strong><p class="quiet">合并保留当前记录。覆盖会替换当前网址、速记、环境和回收站。</p>',
+    '</strong><p class="quiet">合并保留当前记录。覆盖会替换当前网址、速记和回收站。</p>',
     button('replaceData', '覆盖恢复', 'btn-danger-ghost') + button('mergeData', '合并去重', 'btn-primary'));
   function apply(next) {
     if (!restoreData(next)) return;

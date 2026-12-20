@@ -1,5 +1,5 @@
 import { $, esc, showToast } from '../ui/dom.js';
-import { defaultData } from './defaults.js';
+import { defaultData, ensureNetworks } from './defaults.js';
 import {
   DATA_KEY,
   DEVICE_ENV_KEY,
@@ -11,6 +11,7 @@ import {
 } from '../platform/storage.js';
 
 export let data = loadData();
+export let networks = ensureNetworks(data);
 export const viewPrefs = loadViewPrefs();
 export const state = {
   activeView: resolveInitialView(viewPrefs),
@@ -25,7 +26,7 @@ export const state = {
   lastUrlMatchCount: 0,
   lastMemoMatchCount: 0,
 };
-if (!data.envs.some((env) => env.id === state.activeEnv)) state.activeEnv = data.envs[0].id;
+if (!networks.some((env) => env.id === state.activeEnv)) state.activeEnv = networks[0].id;
 export function saveViewPrefs() {
   try {
     localStorage.setItem(DEVICE_VIEW_PREFS_KEY, JSON.stringify(viewPrefs));
@@ -61,6 +62,7 @@ export function commitData(changes, label, replace = false) {
 }
 
 function invalidLink(link) {
+  if (link.description != null && typeof link.description !== 'string') return true;
   if (link.group != null && typeof link.group !== 'string') return true;
   if (link.defaultUrl != null && typeof link.defaultUrl !== 'string') return true;
   const urls = link.envUrls;
@@ -100,8 +102,11 @@ export function validateData(source) {
 }
 
 export function restoreData(parsed) {
-  if (!commitData(validateData(parsed), '已恢复', true)) return false;
-  if (!data.envs.some((env) => env.id === state.activeEnv)) state.activeEnv = data.envs[0].id;
+  const next = validateData(parsed);
+  const nextNetworks = ensureNetworks(next);
+  if (!commitData(next, '已恢复', true)) return false;
+  networks = nextNetworks;
+  if (!networks.some((env) => env.id === state.activeEnv)) state.activeEnv = networks[0].id;
   state.activeGroup = state.activeTag = 'ALL';
   state.linkView = 'all';
   state.selecting = state.todoOnly = false;

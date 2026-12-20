@@ -1,4 +1,4 @@
-# 极简导航 & 随记 · 阳光书桌 v2.2.0
+# 极简导航 & 随记 · 阳光书桌 v2.3.0
 
 ## 运行结构
 
@@ -7,20 +7,21 @@
 | 目录 | 责任 |
 | --- | --- |
 | app | mount 组装静态模板，shell 处理快捷键，layout 管理视图，store 管理业务数据、偏好和临时状态，defaults 提供新安装示例 |
-| features/navigation | board 渲染网址键帽，groups 管理分组栏，organize 处理排序、移动和分组合并，links 解析地址，quick-menu 处理临时直开，link-menu 提供快捷操作和关联速记，form 与 link-editor 管理编辑表单和图标 |
-| features/environments | switch 处理拨杆与选择，manager 处理新增、修改、排序和删除 |
+| features/navigation | board 渲染网址便签，groups 管理分组栏，organize 处理排序、移动和分组合并，links 解析地址，link-menu 提供临时直开、快捷操作和关联速记，form 与 link-editor 管理编辑表单和图标 |
+| features/environments | switch 处理公网、内网两档指示灯、拨杆和键盘操作 |
 | features/notes | syntax 识别标签、命令与路径，tags 统计标签，tag-picker 处理筛选和多选，tag-manager 处理改名、合并与移除。commands 渲染正文和清单，notebook 展示速记，actions 管理手势和批量操作，editor、composer 和 drafts 负责编辑、新建与草稿 |
 | features/search | palette 管理全局搜索、环境入口与复制操作 |
 | features/settings | drawer 管理视图和主题，backup 处理导入、导出与恢复预览，merge 合并数据，history 调度与展示快照，trash 管理删除和恢复 |
 | platform | storage、snapshots、clipboard、icons、brands 封装浏览器和宿主能力 |
-| scene | stage 管理正交相机、画布、光照与资源释放，keyboard 生成键帽网格和按压动画，lever 生成防滑槽纹理 |
-| ui、styles、assets | edit-mode 统一处理整条点击、键盘、右键和长按，confirm-delete 提供二次确认。另含时钟、通用控件、主题、布局和独立材质。功能样式随各自模块存放 |
+| ui、styles、assets | edit-mode 统一处理整条点击、键盘、右键和长按，confirm-delete 提供二次确认。另含通用控件、主题、布局和独立材质。功能样式随各自模块存放 |
 
 ## 渲染与交互
 
-DOM 决定排版、点击区域、链接和焦点。原生控件直接处理表单与中文输入。键盘面板中的透明 WebGL 画布穿透指针事件。场景仅根据控件尺寸和状态绘制可见的键帽和拨杆，复用几何体与纹理。木桌、树影、金属环纸本和便签由独立贴图与 CSS 呈现。灯光效果包括贴图中的静态明暗。网页不加载原型截图。
+DOM 决定排版、点击区域、链接和焦点。原生控件直接处理表单与中文输入。网址便签由原生链接、纸张贴图和 CSS 阴影组成。桌面显示四列，平板三列，小屏两列。紧凑模式自动调整列数。轻量模式减少阴影并关闭动画。
 
-先渲染 CSS 层，再动态导入场景。WebGL 不可用、资源加载失败或上下文丢失时保留 CSS 控件和输入状态。静止时停止绘制。拖动拨杆只预览，松开后更新全局环境。单键菜单直接使用对应网址。网址解析优先使用当前环境的有效地址，再尝试默认地址和其他有效地址。只接受 HTTP 和 HTTPS。
+拖动拨杆只预览，松开后更新全局环境、网址和关联速记。长按或右键可查看完整简介和可用地址。只接受 HTTP 和 HTTPS。
+
+加载和恢复时，`ensureNetworks` 匹配公网和内网，补齐缺失环境。`networkUrls` 解析两档地址。只有一个地址时两档共用。每张便签的可选 `description` 字段参与顶栏筛选、全局搜索和导入去重。
 
 ## 数据兼容
 
@@ -41,8 +42,8 @@ DOM 决定排版、点击区域、链接和焦点。原生控件直接处理表�
 
 标签仍保存在速记正文里。批量整理按完整标签匹配，保留速记 ID、时间戳、置顶、归档和扩展字段。`tests/notes_tags.cjs` 覆盖 320 和 390 像素触屏、同名标签合并、仅含标签的记录、代码和网址保护、存储失败回滚与刷新后的持久化。
 
-`build.py` 递归打包，保留相对路径。从仓库的 `static/vendor/three/0.185.1/` 复制模块、核心文件和 LICENSE，同时复制字体与许可证。按[工具包规范](../../docs/tool-package-format.md)核对文件上限与入口。
+`build.py` 递归打包，保留相对路径。从仓库复制图标字体与许可证。按[工具包规范](../../docs/tool-package-format.md)核对文件上限与入口。
 
-`tests/package_test.py` 比对 ZIP 内外文件路径和字节，解压后运行浏览器测试。`tests/nav_notes_e2e.cjs` 使用 v1 示例数据覆盖旧版操作。`tests/desk.cjs` 检查桌面、拨杆、搜索、工作区文件桥接模拟、WebGL 降级和小屏弹窗。`tests/edit_mode.cjs` 覆盖编辑、取消和删除确认。
+`tests/package_test.py` 比对 ZIP 内外文件路径和字节，解压后运行浏览器测试。`tests/nav_notes_e2e.cjs` 使用 v1 示例数据覆盖旧版操作。`tests/desk.cjs` 检查桌面、拨杆、搜索、工作区文件桥接模拟、轻量模式和小屏弹窗。`tests/edit_mode.cjs` 覆盖编辑、取消和删除确认。
 
-`tests/workflows.cjs` 检查环境迁移、分组、关联、待办、批量操作、回收站、搜索定位、备份轮换、异常导入与编号冲突合并。`tests/gestures.cjs` 检查触屏拖动、跨组移动、滑动和撤销。真实宿主的安装升级、同步与工作区权限需独立验收。
+`tests/workflows.cjs` 检查小屏环境切换、分组、关联、待办、批量操作、回收站、搜索定位、备份轮换、异常导入与编号冲突合并。`tests/gestures.cjs` 检查触屏拨杆、跨组移动、滑动和撤销。真实宿主的安装升级、同步与工作区权限需独立验收。

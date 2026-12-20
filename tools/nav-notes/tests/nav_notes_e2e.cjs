@@ -8,7 +8,7 @@ const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || '/root/.npm/_npx/f15a2c6009a805b8/node_modules/playwright');
 
 const PKG_DIR = process.env.NAV_PACKAGE || path.resolve(__dirname, '../../../../artifacts/nav-notes/package');
-const SHOT_DIR = path.resolve(__dirname, '../../../../artifacts/nav-notes');
+const SHOT_DIR = process.env.NAV_SHOTS || path.resolve(__dirname, '../../../../artifacts/nav-notes');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -50,7 +50,8 @@ function startStaticServer(root) {
   const { server, url } = await startStaticServer(PKG_DIR);
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || '/root/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome',
-    args: ['--no-sandbox','--enable-unsafe-swiftshader'],
+    // Allow the loopback favicon fixture without sending requests to sample sites.
+    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--proxy-server=http://127.0.0.1:1'],
   });
   const errors = [];
   try {
@@ -68,6 +69,7 @@ function startStaticServer(root) {
     await page.goto(url + '/tool.json');
     await page.evaluate(data => {
       localStorage.setItem('bookstark_nav_notes_v1',JSON.stringify(data));
+      sessionStorage.setItem('bookstark_nav_notes_device_env', 'test');
       localStorage.setItem('bookstark_nav_notes_view_prefs_v1',JSON.stringify({defaultView:'all',lastView:'all'}));
     },legacy);
     await page.goto(url, { waitUntil: 'networkidle' });
@@ -101,6 +103,8 @@ function startStaticServer(root) {
     await page.click('[data-view-tab="nav"]');
 
     // 2. Switch environment: 公网 -> 内网
+    assert.deepStrictEqual(await page.locator('#envBar [role=radio]').allInnerTexts(), ['公网','内网']);
+    assert.strictEqual(await page.locator('#envBar [aria-checked=true]').getAttribute('data-env-id'), 'public');
     const bsLink = page.locator('.url-tile', { hasText: 'BookStark 云市场' }).locator('a.url-tile-link');
     assert.strictEqual(await bsLink.getAttribute('href'), 'https://cloud.vs2010wy.top/');
     await page.click('.env-pill[data-env-id="lan"]');
@@ -109,44 +113,43 @@ function startStaticServer(root) {
     const ghLink = page.locator('.url-tile', { hasText: 'GitHub' }).locator('a.url-tile-link');
     assert.strictEqual(await ghLink.getAttribute('href'), 'https://github.com/');
 
-    // 3. Single-card quick multi-env popover on ComfyUI
-    await page.locator('.url-tile', { hasText: 'ComfyUI 出图台' }).locator('[data-open-env-pop]').click();
-    await page.locator('#envPopover').waitFor({ state: 'visible' });
-    assert.strictEqual(await page.locator('#envPopover .env-pop-item').count(), 3, 'ComfyUI has 3 env endpoints');
-    await page.keyboard.press('Escape');
-    await page.locator('#envPopover').waitFor({ state: 'hidden' });
+    // 3. Keep tile faces clear. Alternate addresses are available through long press/right click.
+    assert.strictEqual(await page.locator('#urlGrid .env-chip, #urlGrid [data-open-env-pop]').count(), 0);
+    const comfy = page.locator('.url-tile', { hasText: 'ComfyUI 出图台' });
+    assert.strictEqual(await comfy.innerText(), 'ComfyUI 出图台');
+    await comfy.click({ button: 'right' });
+    assert.deepStrictEqual(await page.locator('#linkActions .destinations strong').allInnerTexts(), ['公网', '内网 · 当前']);
+    assert.strictEqual(await page.locator('#linkActions .destinations a').last().getAttribute('href'), 'http://192.168.10.25:8188/');
 
-    // 4. Add custom environment "Tailscale"
-    await page.click('#openEnvManageBtn');
-    await page.fill('#newEnvNameInput', 'Tailscale');
-    await page.click('#envColors [data-color=purple]');
-    await page.click('#addEnvForm button[type="submit"]');
-    assert.ok((await page.locator('#envBar').textContent()).includes('Tailscale'));
-    await page.locator('#envDialog [data-close-dialog]').first().click();
+    // 4. The editor has only two network fields.
+    await page.click('#quickLinkEdit');
+    assert.strictEqual(await page.inputValue('#linkDefaultUrlInput'), 'https://comfy.example.com/');
+    assert.strictEqual(await page.inputValue('#linkLanUrlInput'), 'http://192.168.10.25:8188/');
+    await page.fill('#linkLanUrlInput', 'http://192.168.10.26:8188');
+    await page.click('#linkForm [type=submit]');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bookstark_nav_notes_v1')));
+    assert.deepStrictEqual(saved.envs, legacy.envs);
+    assert.strictEqual(saved.links[1].envUrls.test, legacy.links[1].envUrls.test);
+    assert.strictEqual(saved.links[1].envUrls.lan, 'http://192.168.10.26:8188/');
 
-    // 5. Add new multi-env URL "本地测试站" pointing to our local server (real favicon!) + custom FA icon test
+    // 5. A new URL has just two fixed address fields.
     await page.click('#addLinkBtn');
     await page.fill('#linkTitleInput', 'NAS 管理');
     await page.fill('#linkGroupInput', '自托管');
     await page.fill('#linkDefaultUrlInput', url);
-    await page.click('#envOptions summary');
-    await page.click('#addEnvUrlRowBtn');
-    const firstRow = page.locator('#envUrlRows .env-url-row').nth(0);
-    await firstRow.locator('select').selectOption('lan');
-    await firstRow.locator('input').fill('http://192.168.10.10:5000');
-    await page.click('#addEnvUrlRowBtn');
-    const secondRow = page.locator('#envUrlRows .env-url-row').nth(1);
-    const tsVal = await secondRow.locator('select option', { hasText: 'Tailscale' }).getAttribute('value');
-    await secondRow.locator('select').selectOption(tsVal);
-    await secondRow.locator('input').fill('http://100.64.0.10:5000');
+    const intro = '每周维护 <磁盘> & 快照';
+    await page.fill('#linkDescriptionInput', intro);
+    await page.fill('#linkLanUrlInput', 'http://192.168.10.10:5000');
     await page.click('#linkForm button[type="submit"]');
 
     assert.strictEqual(await page.locator('.url-tile').count(), 6, '6 URLs after add');
     const nasTile = page.locator('.url-tile', { hasText: 'NAS 管理' });
     const nasLink = nasTile.locator('a.url-tile-link');
+    assert.equal(await nasTile.locator('.intro').textContent(), intro);
+    await nasTile.click({ button: 'right' });
+    assert.equal(await page.textContent('#linkActions .link-intro'), intro);
+    await page.keyboard.press('Escape');
     assert.strictEqual(await nasLink.getAttribute('href'), 'http://192.168.10.10:5000/');
-    await page.click(`.env-pill[data-env-id="${tsVal}"]`);
-    assert.strictEqual(await nasLink.getAttribute('href'), 'http://100.64.0.10:5000/');
     await page.click('.env-pill[data-env-id="public"]');
     assert.strictEqual(await nasLink.getAttribute('href'), url + '/');
     // Real favicon loaded on local test server!
@@ -198,6 +201,9 @@ function startStaticServer(root) {
     await page.click('[data-view-tab="nav"]');
     assert.strictEqual(await page.locator('#urlBoardSection').isVisible(), true);
     assert.strictEqual(await page.locator('#notesSection').isVisible(), false);
+    await page.fill('#globalSearch', '每周维护');
+    assert.equal(await page.locator('.url-tile').count(), 1);
+    assert(await nasTile.isVisible());
     await page.fill('#globalSearch', 'ComfyUI');
     assert.strictEqual(await page.locator('.url-tile').count(), 1);
     assert.strictEqual(await page.locator('.memo-card').count(), 1);
@@ -233,6 +239,11 @@ function startStaticServer(root) {
     assert.strictEqual(await page.locator('#urlBoardSection').isVisible(), true, 'defaultView=nav respected on reload');
     assert.strictEqual(await page.locator('#notesSection').isVisible(), false, 'notes hidden on reload');
     assert.strictEqual(await page.locator('.url-tile').count(), 6, 'links persisted');
+    assert.equal(await nasTile.locator('.intro').textContent(), intro);
+    await page.keyboard.press('Control+k');
+    await page.fill('.palette input', '每周维护');
+    assert.equal(await page.locator('.palette .result small').first().textContent(), intro);
+    await page.keyboard.press('Escape');
     await page.click('[data-view-tab="notes"]');
     assert.strictEqual(await page.locator('.memo-card').count(), 5, 'notes persisted');
 
@@ -252,6 +263,9 @@ function startStaticServer(root) {
     assert(mob.brandHidden && mob.sameRow, 'Mobile toolbar fits on one row without branding');
     await page.click('.search-wrap');
     assert(await page.locator('#viewSeg').isHidden());
+    await page.fill('#globalSearch', '每周维护');
+    assert.equal(await page.locator('.url-tile').count(), 1);
+    assert(await nasTile.isVisible());
     await page.fill('#globalSearch', 'ComfyUI');
     assert.strictEqual(await page.locator('.url-tile').count(), 1);
     await page.fill('#globalSearch', '');

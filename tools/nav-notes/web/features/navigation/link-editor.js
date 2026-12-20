@@ -3,10 +3,18 @@ import { confirmDelete } from '../../ui/confirm-delete.js';
 import { bundledMark, brandNames, brandMarkup } from '../../platform/brands.js';
 import { $, genId, esc, showToast } from '../../ui/dom.js';
 import { TONES, SWATCH_HEX, FA_ICONS, FA_ICON_SET, hashFaIcon } from '../../platform/icons.js';
-import { data, state, commitData } from '../../app/store.js';
-import { safeUrl } from './links.js';
+import { data, networks, state, commitData } from '../../app/store.js';
+import { networkUrls, safeUrl } from './links.js';
 import { recycle } from '../settings/trash.js';
 import { refresh } from '../../ui/sheet.js';
+
+function addressInputs() {
+  return [$('linkDefaultUrlInput'), $('linkLanUrlInput')];
+}
+
+function previewUrl() {
+  return addressInputs().map((input) => input.value.trim()).find(Boolean) || '';
+}
 
 let selectedLinkColor = 'blue';
 let selectedIconMode = 'auto';
@@ -14,9 +22,10 @@ let selectedLinkIcon = ''; // '' = deterministic hash by domain/title
 
 function currentPreviewFaIcon() {
   if (selectedLinkIcon && FA_ICON_SET.has(selectedLinkIcon)) return selectedLinkIcon;
+  if (!previewUrl() && !$('linkTitleInput').value) return 'globe';
   let hostSeed = '';
   try {
-    hostSeed = new URL($('linkDefaultUrlInput').value.trim()).hostname;
+    hostSeed = new URL(previewUrl()).hostname;
   } catch (_) {}
   return hashFaIcon(hostSeed || $('linkTitleInput').value.trim() || 'site');
 }
@@ -28,7 +37,7 @@ function renderIconPicker() {
 
   const brand = bundledMark(
     { iconMode: selectedIconMode, icon: selectedLinkIcon, faviconUrl: $('linkFaviconUrlInput').value },
-    $('linkDefaultUrlInput').value,
+    previewUrl(),
   );
   $('linkIconHint').textContent = brand
     ? '内置网站图标'
@@ -37,11 +46,12 @@ function renderIconPicker() {
       : '使用所选图标';
   const prev = $('linkIconPreview');
   prev.className = 'u-ico tone-' + selectedLinkColor;
-  prev.innerHTML =
-    (brand || '<i class="fa-solid fa-' + esc(currentPreviewFaIcon()) + '" aria-hidden="true"></i>') +
-    '<strong>' +
-    esc($('linkTitleInput').value || '网站名称') +
-    '</strong>';
+  const icon = brand || '<i class="fa-solid fa-' + esc(currentPreviewFaIcon()) + '" aria-hidden="true"></i>';
+  const title = $('linkTitleInput').value.trim() || '网站名称';
+  prev.innerHTML = icon + '<strong>' + esc(title) + '</strong>';
+  $('padIcon').className = prev.className;
+  $('padIcon').innerHTML = icon;
+  $('padTitle').textContent = title;
   const q = ($('iconSearchInput').value || '').trim().toLowerCase();
   const list = q
     ? FA_ICONS.filter((ic) => ic.id.includes(q) || ic.kw.toLowerCase().includes(q))
@@ -95,33 +105,20 @@ function renderLinkSwatches() {
   ).join('');
 }
 
-function addEnvUrlRow(envId, urlValue) {
-  const container = $('envUrlRows');
-  const row = document.createElement('div');
-  row.className = 'env-url-row';
-  const opts = data.envs
-    .map(
-      (e) =>
-        '<option value="' +
-        esc(e.id) +
-        '"' +
-        (e.id === envId ? ' selected' : '') +
-        '>' +
-        esc(e.name) +
-        '</option>',
-    )
-    .join('');
-  row.innerHTML =
-    '<select class="env-row-select">' +
-    opts +
-    '</select>' +
-    '<input type="url" class="env-row-url" placeholder="https:// 或 http://192.168..." value="' +
-    esc(urlValue || '') +
-    '">' +
-    '<button type="button" class="row-del" title="移除此环境地址" aria-label="移除"><i class="fa-solid fa-xmark"></i></button>';
-  row.querySelector('.row-del').onclick = () => row.remove();
-  container.appendChild(row);
-  if (!urlValue) row.querySelector('input').focus();
+function showAddresses(link, preset) {
+  const urls = link ? networkUrls(link, networks) : [preset.url || '', ''];
+  addressInputs().forEach((input, i) => { input.value = urls[i]; });
+}
+
+function addressChanges(link, urls) {
+  const previous = link && networkUrls(link, networks);
+  if (previous && previous.every((url, i) => url === urls[i])) return {};
+  const envUrls = Object.assign(Object.create(null), link?.envUrls);
+  networks.forEach(({ id }, i) => {
+    if (urls[i]) envUrls[id] = urls[i];
+    else delete envUrls[id];
+  });
+  return { defaultUrl: urls[0] || urls[1], envUrls };
 }
 
 export function openLinkDialog(linkId, preset = {}) {
@@ -129,15 +126,18 @@ export function openLinkDialog(linkId, preset = {}) {
   $('linkDialogTitle').textContent = link ? '编辑网址' : '添加网址';
   $('linkIdInput').value = link ? link.id : '';
   $('linkTitleInput').value = link ? link.title : preset.title || '';
+  $('linkDescriptionInput').value = link?.description || '';
+  $('padIntro').textContent = $('linkDescriptionInput').value;
+  const paper = Number.isInteger(link?.paper) ? link.paper : (link ? data.links.indexOf(link) : data.links.length);
+  $('padPreview').className = 'pad paper-' + (paper % 12);
   $('linkForm').dataset.note = preset.noteId || '';
   $('linkGroupInput').value = link
     ? link.group || '常用'
     : state.activeGroup !== 'ALL'
       ? state.activeGroup
       : '常用';
-  $('linkDefaultUrlInput').value = link ? link.defaultUrl || '' : preset.url || '';
+  showAddresses(link, preset);
   $('iconOptions').open = false;
-  $('envOptions').open = !!link && Object.keys(link.envUrls || {}).length > 0;
   $('linkFaviconUrlInput').value = link ? link.faviconUrl || '' : '';
   $('iconSearchInput').value = '';
   selectedLinkColor = link && TONES.includes(link.color) ? link.color : 'blue';
@@ -152,21 +152,14 @@ export function openLinkDialog(linkId, preset = {}) {
   renderLinkSwatches();
   renderIconPicker();
 
-  const rowsHost = $('envUrlRows');
-  rowsHost.innerHTML = '';
-  if (link && link.envUrls) {
-    for (const [eid, u] of Object.entries(link.envUrls)) {
-      if (u && data.envs.some((e) => e.id === eid)) addEnvUrlRow(eid, u);
-    }
-  }
   $('deleteLinkBtn').hidden = !link;
   $('linkDialog').showModal();
   $(link || preset.url ? 'linkTitleInput' : 'linkDefaultUrlInput').focus();
 }
 
 export function bindEditor() {
-  $('linkDefaultUrlInput').addEventListener('change', () => {
-    const url = safeUrl($('linkDefaultUrlInput').value);
+  for (const input of addressInputs()) input.addEventListener('change', () => {
+    const url = safeUrl(input.value);
     if (url && !$('linkTitleInput').value.trim()) {
       $('linkTitleInput').value = new URL(url).hostname.slice(0, 60);
       renderIconPicker();
@@ -200,48 +193,41 @@ export function bindEditor() {
     selectedLinkIcon = pool[Math.floor(Math.random() * pool.length)].id;
     renderIconPicker();
   };
-  $('linkTitleInput').oninput = renderIconPicker;
-  $('linkDefaultUrlInput').oninput = renderIconPicker;
-  $('linkFaviconUrlInput').oninput = renderIconPicker;
-  $('addEnvUrlRowBtn').onclick = () => {
-    const used = new Set(
-      Array.from($('envUrlRows').querySelectorAll('.env-row-select')).map((s) => s.value),
-    );
-    const next = data.envs.find((e) => !used.has(e.id)) || data.envs[0];
-    addEnvUrlRow(next ? next.id : 'public', '');
+  $('linkDescriptionInput').oninput = (event) => {
+    $('padIntro').textContent = event.target.value.trim();
   };
+  $('linkTitleInput').oninput = renderIconPicker;
+  for (const input of addressInputs()) input.oninput = renderIconPicker;
+  $('linkFaviconUrlInput').oninput = renderIconPicker;
   $('linkForm').onsubmit = (e) => {
     e.preventDefault();
     const id = $('linkIdInput').value;
     const title = $('linkTitleInput').value.trim();
     const group = $('linkGroupInput').value.trim() || '常用';
-    const defaultUrl = safeUrl($('linkDefaultUrlInput').value);
+    const link = data.links.find((item) => item.id === id);
+    const inputs = addressInputs();
+    const urls = inputs.map((input) => safeUrl(input.value));
     const faviconUrl = safeUrl($('linkFaviconUrlInput').value);
-    if (!title || !defaultUrl) {
-      showToast('请填写网站名称与有效的 http/https 网址');
-      return;
+    const invalid = inputs.find((input, i) => input.value.trim() && !urls[i]);
+    if (invalid || !urls.some(Boolean)) {
+      (invalid || inputs[0]).focus();
+      return showToast('请填写有效的 http 或 https 网址');
     }
-    const envUrls = Object.create(null);
-    for (const row of $('envUrlRows').querySelectorAll('.env-url-row')) {
-      const eid = row.querySelector('.env-row-select').value;
-      const u = safeUrl(row.querySelector('.env-row-url').value);
-      if (u && envUrls[eid]) return showToast('同一环境只能填写一个网址');
-      if (eid && u) envUrls[eid] = u;
-    }
+    if (!title) return showToast('请填写网站名称');
     const patch = {
       title,
+      description: $('linkDescriptionInput').value.trim(),
       group,
       icon: selectedLinkIcon,
       iconMode: selectedIconMode,
       faviconUrl,
       color: selectedLinkColor,
-      defaultUrl,
-      envUrls,
+      ...addressChanges(link, urls),
     };
     const linkId = id || genId();
     const links = id
       ? data.links.map((link) => link.id === id ? { ...link, ...patch } : link)
-      : [...data.links, { id: linkId, ...patch }];
+      : [...data.links, { id: linkId, paper: data.links.length % 12, ...patch }];
     const noteId = $('linkForm').dataset.note;
     const notes = noteId ? data.notes.map((note) =>
       note.id === noteId && !note.linkId ? { ...note, linkId } : note) : data.notes;
