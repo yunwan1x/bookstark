@@ -40,6 +40,7 @@ import {openMarks,updateMarks} from './ui/marks.js'
 import {cockpitSound} from './controls/cockpit-sound.js'
 import {parkingAlertSession} from './controls/obstacle-audio.js'
 import {collisionWarning} from './ui/collision-warning.js'
+import {parkingZones} from './physics/parking-zones.js'
 import {parkingSonar} from './physics/parking-sonar.js'
 import {createOutdoorCard} from './training/coach-card.js'
 import {carMetrics} from './scenes/outdoor/outdoor-layout.js'
@@ -48,7 +49,7 @@ const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const cm=x=>Math.round(x*100)+' cm',speed=s=>(Math.abs(s.v)*3.6).toFixed(1)
 const degrees=a=>(Math.abs(a)*180/Math.PI).toFixed(1)+'°'
-const cfg={...defaultEye(),...pedalPresets({}),miniOnLook:matchMedia('(any-pointer: coarse)').matches,cut:.8,coach:false,modsOnly:false,view:0,look:0,headPitch:0,orbit:-.62,expand:-1,creep:true,returnMode:2,mirrorSize:0,assist:false,extraTracks:false,camera:false,xray:false}
+const cfg={...defaultEye(),...pedalPresets({}),miniOnLook:matchMedia('(any-pointer: coarse)').matches,cut:.8,coach:false,modsOnly:false,view:0,look:0,headPitch:0,orbit:-.62,expand:-1,parkingQuality:1,realistic:true,autoDip:false,radarZones:true,creep:true,returnMode:2,mirrorSize:0,assist:false,extraTracks:false,camera:false,xray:false}
 cfg.hud=true;cfg.warningVolume=65
 // A precise angle is a held command. A drag target is just the last motion
 // of the hand, which can finish after pointerup because the rack is limited.
@@ -68,7 +69,8 @@ const isLocked=()=>!!highway||paused||!!quiz||trial.submitted
 const lessonHint=()=>warnings[index]?'仅手动练习 · '+warnings[index]:cfg.exam?'独立练习的起点有变化。请自行观察，停稳挂 P 后提交。':layout===standard?hintFor(index,layout,car):'本段从变化后的起点接管。请根据当前车位线、车头方向和镜面判断，标准示范的起打位置可能不适用。'
 const refresh=()=>{dirty=true}
 const carSound=cockpitSound({hint:notify,outside:()=>cfg.view!==0})
-const sonarDistance=parkingSonar()
+const sonarDistance=parkingSonar(),zones=parkingZones()
+const proximity=$('#parkingZone'),hazardPanel=$('#hazard')
 const parkAlerts=parkingAlertSession({radar:carSound.radar,impact:carSound.impact,silence:carSound.silenceWarnings})
 const impactHUD=collisionWarning($('#collisionWarning'))
 let soundFocused=true
@@ -84,7 +86,23 @@ function updateParkingCues(now){
     if(o!==last){last=o;clear=!layout.obstacles.includes(o)||s.gap>.06||nearest(s.pose,layout,car,null,s.wheel,[o])>.06}
     return clear
   }
-  parkAlerts.update(s,alertLevel(),()=>sonarDistance(s,layout,car),separated)
+  const enabled=cfg.radarZones&&!cfg.exam&&!film&&!panel&&!quiz&&!measure?.active&&!trial.submitted&&cfg.view!==3
+  const reading=enabled?zones(s,layout,car):null
+  if(now!==undefined){
+    const hidden=!reading||!!s.hit||!!s.rigid?.still||paused
+    if(proximity.hidden!==hidden)proximity.hidden=hidden
+    const message=hidden?'':reading.label+' · '+cm(reading.distance)
+    // The prediction already displays forward/reverse travel. Keep a
+    // separate side clearance on that same panel when paths differ.
+    const side=hidden||reading.label.endsWith('方')?'':message
+    if(side!==hazardPanel.dataset.zone)hazardPanel.dataset.zone=side
+    if(!hidden){
+      if(proximity.textContent!==message)proximity.textContent=message
+      const level=reading.distance<.25?'close':reading.distance<.55?'near':'clear'
+      if(proximity.dataset.level!==level)proximity.dataset.level=level
+    }
+  }
+  parkAlerts.update(s,alertLevel(),()=>enabled?(reading?.distance??Infinity):sonarDistance(s,layout,car),separated)
   impactHUD.prune(separated)
   if(now!==undefined)impactHUD.draw(now)
 }
@@ -100,7 +118,7 @@ const parkingOrbit=()=>initialOrbit(state().pose,car,layout,$('#world').clientWi
 function captureEyes(){
   const {look,headPitch,seat,side,height,fov,convex,radius,mirror,camera,cut}=cfg
   const expand=cfg.view===0?cfg.expand:-1
-  return {...humanSettings(cfg),look,headPitch,seat,side,height,fov,autoFov:cfg.autoFov,convex,radius,mirror:mirror.map(a=>a.slice()),camera,cut,
+  return {...humanSettings(cfg),look,headPitch,seat,side,height,fov,autoFov:cfg.autoFov,autoDip:cfg.autoDip,convex,radius,mirror:mirror.map(a=>a.slice()),camera,cut,
     inspection:expand>=0?{expand,kerb:expand===2&&kerbLook}:null}
 }
 function restoreEyes(eyes){
@@ -166,6 +184,7 @@ function halt(exitLook=true){
   const stopped=!film&&(s.v!==0||!s.hold)
   for(const name in controls)release(name)
   brakeTap=false;lockTarget=null;dragTarget=false;s.returnMotion=null;delete s.rigid;s.v=0;s.hold=true
+  delete s.traction;delete s.pitchMotion;delete s.rollMotion
   if(!s.wheel)fixedAngle=false
   if(film)film.play=false
   if(stopped){
@@ -512,6 +531,21 @@ function tune(){
       options.insertAdjacentHTML('beforeend','<h3>驾驶视野</h3>')
       fovSettings()
       check('转头时显示小方向盘','miniOnLook')
+      options.insertAdjacentHTML('beforeend','<h3>低速驾驶画质</h3><p>数字为目标帧率（FPS）。驾驶位行驶时自动调整清晰度，镜面与中控可隔帧更新。停车或放大时恢复原画质。</p>')
+      const quality=seg(['原画','均衡 30','流畅 45','优先 60'],cfg.parkingQuality,i=>{
+        cfg.parkingQuality=i
+        syncQuality();save();refresh()
+      })
+      quality.id='parkingQuality'
+      quality.setAttribute('role','group')
+      quality.setAttribute('aria-label','低速驾驶画质')
+      function syncQuality(){
+        Array.from(quality.children).forEach((button,i)=>{
+          button.classList.toggle('active',cfg.parkingQuality===i)
+          button.setAttribute('aria-pressed',String(cfg.parkingQuality===i))
+        })
+      }
+      syncQuality()
     }
     options.insertAdjacentHTML('beforeend','<h3>低速练习踏板力度</h3><p>只设置按下按钮或按键时的模拟行程；松开不施力。默认全踩，不读取屏幕按压力，不影响高速自动巡航。</p>')
     for(const [key,label] of [['gasPercent','油门行程'],['brakePercent','制动行程']]){
@@ -584,6 +618,9 @@ function tune(){
       check('倒车影像与环视屏','camera')
     }else options.insertAdjacentHTML('beforeend','<p>当前浏览器无法使用 WebGL 2，已启用俯视练习。</p>')
     if(!renderer.flat)check('练习读数与辅助提示','coach')
+    check('按车型模拟低速动力、转向与车身起伏','realistic')
+    check('倒车时右外镜自动下翻','autoDip')
+    check('四角与侧面近距提示','radarZones')
     check('转向引导线与车位标记','assist');check('车外显示轮心与镜壳轨迹','extraTracks');check('松油门后低速蠕行','creep')
     options.insertAdjacentHTML('beforeend','<button class="wide primary" id="saved">保存并试驾</button><button class="wide" id="default">恢复默认坐姿与镜面</button>')
     $('#saved').onclick=()=>{
@@ -948,7 +985,8 @@ function sync(){
   // the seat calibration nor overwrites a saved mirror angle.
   const inspected=cfg.view!==0&&film?.inspection
   if(inspected)settings.expand=inspected.expand
-  settings.kerb=kerbLook||!!inspected?.kerb
+  settings.kerb=kerbLook||!!inspected?.kerb||
+    !!(cfg.autoDip&&st.gear==='R'&&normal&&!measure.active&&!panel&&!quiz&&!settings.unassisted)
   if(settings.kerb)settings.mirror=kerbMirror(car,cfg)
   const movement=movementText(st)
   if(!film&&(settings.quiz||!coaching&&cfg.view!==3&&panel!=='precision')){
@@ -1234,8 +1272,9 @@ function initEvents(){
   window.addEventListener('resize',()=>{fitFov();syncFovSettings();refresh()})
 }
 const driveUntil=driveClock(dt=>{
-  if(!film&&!isLocked()&&(actions.size||brakeTap||s.v||s.rigid&&!s.rigid.still||lockTarget!=null||!s.hold&&cfg.creep&&'RD'.includes(s.gear))){
+  if(!film&&!isLocked()&&(actions.size||brakeTap||s.v||s.pitchMotion||s.rollMotion||s.rigid&&!s.rigid.still||lockTarget!=null||!s.hold&&cfg.creep&&'RD'.includes(s.gear))){
     const before=s.wheel,prev=s.pose,previousSpeed=s.v,previousContact=s.hit&&s.contact
+    const pitch=s.pitchMotion,roll=s.rollMotion
     const previousHold=s.hold,previousGap=s.gap,previousAcceleration=s.driveAcceleration,previousRoll=s.roll
     const previousRigid=s.rigid,previousLock=lockTarget,previousReturn=s.returnMotion,previousHit=s.hit
     const left=actions.has('left'),right=actions.has('right')
@@ -1243,12 +1282,13 @@ const driveUntil=driveClock(dt=>{
     const elapsed=step(s,layout,car,{steering:+right- +left,target:lockTarget,
       held:driving.gripping()||left||right||fixedAngle,returnMode:cfg.returnMode,
       releaseTarget:lockTarget!=null&&!fixedAngle&&lockTarget!==0,
-      gas:pedals.gas,brake:pedals.braking,creep:cfg.creep,physicalContact:true,onImpact:parkingImpact,onSteerTouch:parkingImpact},dt)??dt
+      gas:pedals.gas,brake:pedals.braking,creep:cfg.creep,realistic:cfg.realistic&&!localCars.has(car.id),physicalContact:true,onImpact:parkingImpact,onSteerTouch:parkingImpact},dt)??dt
     if(s.indicatorLever)cancelOnReturn(s,before)
     if(lockTarget!=null&&s.targetReached){lockTarget=null;dragTarget=false}
     const moved=s.pose.x!==prev.x||s.pose.z!==prev.z
     const newContact=s.hit&&(!previousContact||previousContact.name!==s.contact?.name||previousContact.part!==s.contact?.part)
-    if(moved||before!==s.wheel||newContact||s.pose.yaw!==prev.yaw||s.v!==previousSpeed){
+    const rocking=(pitch||0)!==(s.pitchMotion||0)||(roll||0)!==(s.rollMotion||0)
+    if(rocking||moved||before!==s.wheel||newContact||s.pose.yaw!==prev.yaw||s.v!==previousSpeed){
       observeTrial(trial,s,clock+lookTime+elapsed,moved)
       clock+=dt;record()
     }
@@ -1260,7 +1300,7 @@ const driveUntil=driveClock(dt=>{
     const sameConstraint=previousRigid?.still&&s.rigid?.still&&previousHit===s.hit&&!newContact&&
       previousRoll?.every((angle,i)=>angle===s.roll?.[i])
     const resting=previousHit||s.hit||previousRigid||s.rigid?sameConstraint:s.hold
-    const settled=resting&&!s.v&&!previousSpeed&&!moved&&s.pose.yaw===prev.yaw&&
+    const settled=!rocking&&resting&&!s.v&&!previousSpeed&&!moved&&s.pose.yaw===prev.yaw&&
       s.wheel===before&&s.hold===previousHold&&s.gap===previousGap&&s.driveAcceleration===previousAcceleration&&
       lockTarget===previousLock&&!s.returnMotion&&!previousReturn
     if(!settled)refresh()

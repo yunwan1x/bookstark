@@ -237,8 +237,10 @@ export function drivingCamera(renderer,car,highPrecision){
     uniforms.vehicles.value[i].set(v.x,v.z,v.yaw,v.v)
     uniforms.bounds.value[i].set(w/2+.33,l/2+.105,h+.11,(l*l+w*w)*.25+3)
   }
-  return {render(scene,eye,sim,stopped,practice=0){
+  return {render(scene,eye,sim,stopped,practice=0,compact=false){
     const w=renderer.domElement.width,h=renderer.domElement.height
+    const coverage=practice&&compact?0:samples
+    if(target.samples!==coverage){target.dispose();target.samples=coverage}
     target.setSize(w,h)
     glare.setSize(Math.ceil(w/6),Math.ceil(h/6))
     // A framebuffer resize can reattach the depth image.

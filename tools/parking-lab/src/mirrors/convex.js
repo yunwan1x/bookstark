@@ -98,9 +98,9 @@ export function makeConvex(renderer,inspectionSamples=0){
    gl_FragColor=coverage(p);
  }`})
  scene.add(new T.Mesh(new T.PlaneGeometry(2,2),mat))
- return function reflect(g,r,target,renderScene,far=120){
+ return function reflect(g,r,target,renderScene,far=120,compact=false){
    lens.far=far
-   const [w,h]=convexPixels(target.width,target.height)
+   const [w,h]=compact?[512,360]:convexPixels(target.width,target.height)
    if(w!==buffer.width||h!==buffer.height){
      buffer.setSize(w,h)
      // Sample coverage at the original silhouettes, before the nonlinear

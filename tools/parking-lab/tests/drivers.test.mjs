@@ -128,3 +128,14 @@ test('三面镜放大级别单独保存且不改变镜面几何',()=>{
   }
   assert.equal(restoreDriver({mirrorSize:9}).settings.mirrorSize,undefined)
 })
+
+test('parking response, right mirror dip and zone warning preferences survive a vehicle change',()=>{
+  for(const enabled of [false,true]){
+    const prefs={...defaultEye(),realistic:enabled,autoDip:!enabled,radarZones:enabled}
+    const saved=roundtrip(driverPreferences(driverCars[0],prefs,{}))
+    for(const car of driverCars){
+      const {settings}=restoreDriver({...saved,vehicleId:car.id})
+      for(const key of ['realistic','autoDip','radarZones'])assert.equal(settings[key],prefs[key])
+    }
+  }
+})

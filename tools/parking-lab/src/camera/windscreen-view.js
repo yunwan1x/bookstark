@@ -136,8 +136,9 @@ export function glassView(cabin,car){
     lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert()
     return lens
   }
-  return {reflectionEye,draw(renderer,eye,state,cfg,trimViews){
+  return {reflectionEye,draw(renderer,eye,state,cfg,trimViews,reuse=false){
     hud.update(state,cfg)
+    if(reuse)return
     data.dashReady.value=0
     cabin.updateMatrixWorld(true)
     if(!reflectionEye(eye,cfg))return

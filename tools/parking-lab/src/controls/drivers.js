@@ -48,7 +48,7 @@ export function profileFor(next,profiles){
   return {car:baseDriver(custom)===base?custom:base,eyes:readEyes(entry?.eyes)}
 }
 
-const shared=['creep','assist','camera','coach','extraTracks','modsOnly','miniOnLook','hud']
+const shared=['realistic','autoDip','radarZones','creep','assist','camera','coach','extraTracks','modsOnly','miniOnLook','hud']
 const globals=cfg=>Object.fromEntries(shared.filter(k=>typeof cfg[k]==='boolean').map(k=>[k,cfg[k]]))
 
 // The 121 km 尊荣型 has no factory HUD. Its optional training overlay and
@@ -81,6 +81,7 @@ export function restoreDriver(prefs={}){
   // save, even just moving the seat. Only honour explicit new choices.
   const settings={...globals(prefs),...savedPedals(prefs),...eyes}
   if(Number.isFinite(prefs.warningVolume))settings.warningVolume=Math.max(0,Math.min(100,prefs.warningVolume))
+  if([0,1,2,3].includes(prefs.parkingQuality))settings.parkingQuality=prefs.parkingQuality
   if([0,1,2].includes(prefs.mirrorSize))settings.mirrorSize=prefs.mirrorSize
   if([0,1,2].includes(prefs.returnMode))settings.returnMode=prefs.returnMode
   if(prefs.aidSettings!==1){
@@ -102,5 +103,5 @@ export function driverPreferences(car,cfg,profiles){
     if(typeof cfg.camera==='boolean')profiles[car.id].parkingScreen=cfg.camera
     cfg={...cfg,hud:cfg.generalHud??cfg.hud,camera:cfg.generalCamera??cfg.camera}
   }
-  return {profiles,aidSettings:1,...(Number.isFinite(cfg.warningVolume)?{warningVolume:cfg.warningVolume}:{}),mirrorSize:cfg.mirrorSize,returnMode:cfg.returnMode,...eyes,...globals(cfg),...savedPedals(cfg),vehicleId:car.id,vehicle:legacy.indexOf(base),customCar}
+  return {profiles,aidSettings:1,...(Number.isFinite(cfg.warningVolume)?{warningVolume:cfg.warningVolume}:{}),parkingQuality:cfg.parkingQuality,mirrorSize:cfg.mirrorSize,returnMode:cfg.returnMode,...eyes,...globals(cfg),...savedPedals(cfg),vehicleId:car.id,vehicle:legacy.indexOf(base),customCar}
 }

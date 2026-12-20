@@ -1,3 +1,4 @@
+import {parkingBudget} from './parking-budget.js'
 import {supportsHeadlamps,headlampLevel} from '../vehicles/su7-headlamps.js'
 import {sealLampPoints,supportsSealHeadlamps} from '../vehicles/sealdmi-control-lamps.js'
 import {bindSealReadingLamps,makeSealOutdoorProjector} from './seal-control-lights.js'
@@ -223,24 +224,28 @@ export function makeRenderer(canvas,cabin,textures){
  const optic=new T.PerspectiveCamera(),convex=makeConvex(renderer,mirrorSamples),rearFeed=makeRearFeed(renderer)
  const paneQuery=makePaneQuery(),screens=monitorFreshness(),sunDepth=makeStaticSunCache()
  const cabinTrim=makeCabinTrimHandoff()
- const reflections=garageReflections()
+ const reflections=garageReflections(),budget=parkingBudget()
  ui.feeds[1].addEventListener('dispose',reflections.invalidateMirror)
  for(const i of [0,2])ui.feeds[i].addEventListener('dispose',()=>reflections.invalidateSide(i))
  ui.feeds[3].addEventListener('dispose',reflections.invalidateRear)
  canvas.addEventListener('webglcontextlost',cabinTrim.clear)
- canvas.addEventListener('webglcontextrestored',()=>{screens.clear();sunDepth.reset();cabinTrim.clear();reflections.reset()})
- function releaseExpanded(keep){
+ canvas.addEventListener('webglcontextrestored',()=>{budget.reset();screens.clear();sunDepth.reset();cabinTrim.clear();reflections.reset()})
+ function releaseExpanded(keep,compact=false){
    for(const i of [3,4]){
      if(keep===i)continue
      const rt=ui.feeds[i]
      if(i===3)rearFeed.releaseExpanded(rt.base[0])
-     if(rt.width===rt.base[0]&&rt.height===rt.base[1])continue
-     rt.setSize(...rt.base);screens.clear(1<<(i-3))
+     const samples=compact?0:mirrorSamples
+     if(rt.samples!==samples){rt.dispose();rt.samples=samples;screens.clear(1<<(i-3))}
+     const scale=compact?2/3:1
+     const w=Math.round(rt.base[0]*scale),h=Math.round(rt.base[1]*scale)
+     if(rt.width===w&&rt.height===h)continue
+     rt.setSize(w,h);screens.clear(1<<(i-3))
    }
  }
  let wipers,cabinView,mirrors,dashboard,lap,sight,propObject,currentProp,worldBounds,laminate,trimViews,sideViews
  let sealHeadlights=false,sealOutdoor,sealDome
- let garage,roof,target,player,traffic,glassCar,windowMask,garageKey,capture
+ let bodyTilted=false,garage,roof,target,player,traffic,glassCar,windowMask,garageKey,capture
  function disposeObject(obj,keepGeometry=null){
    if(!obj)return
    obj.traverse(m=>{
@@ -251,6 +256,7 @@ export function makeRenderer(canvas,cabin,textures){
    scene.remove(obj)
  }
  function load(layout,car){
+   budget.reset()
    releaseExpanded(-1);screens.clear();sunDepth.reset();reflections.reset()
    measure.clear()
    showroom?.dispose()
@@ -322,6 +328,18 @@ export function makeRenderer(canvas,cabin,textures){
    roof=garage.getObjectByName('ceiling')??new T.Group()
    target=garage.getObjectByName('target')??new T.Group()
    traffic=new T.Group();scene.add(traffic)
+   function addParked(obj,p){
+     place(obj,p)
+     traffic.add(obj)
+     // Stock parked cars stay under the identity traffic root. Their
+     // transforms are shared by the driver, parking screen and mirrors.
+     if(layout.highway||localCars.size)return
+     obj.updateMatrixWorld(true)
+     for(const part of obj.children)if(part.isMesh&&!part.children.length){
+       part.matrixAutoUpdate=false
+       part.matrixWorldAutoUpdate=false
+     }
+   }
    const enableCarShadows=obj=>{
      if(!layout.outdoor)return
      obj.traverse(m=>{if(m.isMesh&&m.name!=='Wheel contact')m.castShadow=true})
@@ -330,12 +348,12 @@ export function makeRenderer(canvas,cabin,textures){
      const obj=makeCar(p),bay=layout.bays.find(b=>b.x===p.x&&b.z===p.z)
      obj.userData.sensorLabel=(bay?bay.id+' 号位 · ':'邻车 · ')+p.name
      enableCarShadows(obj)
-     place(obj,p);traffic.add(obj)
+     addParked(obj,p)
    }
    for(const p of backgroundParking(layout.outdoorSpec?.theme)){
      const obj=makeCar(p)
      enableCarShadows(obj)
-     place(obj,p);traffic.add(obj)
+     addParked(obj,p)
    }
    player=makeCar({...bodySpec,color:car.color||0xf4f7fa})
    wipers?.attach(player.children[0])
@@ -396,23 +414,31 @@ export function makeRenderer(canvas,cabin,textures){
  }
  function draw(s,config,layout,car,analysis){
    if(config.cockpitMedia)config=focusForMedia(car,config,canvas.clientWidth,canvas.clientHeight)
-   const {view,expand}=config,p=s.pose,a=angles(car,s.wheel)
-   const stillGarage=!layout.outdoor&&!highway&&s.v===0&&!s.prop&&view===0&&expand<0&&
+   const {view,expand}=config,a=angles(car,s.wheel)
+   // Keep wheel carriers and swept collision sections on the ground.
+   // Use the same sprung frame for glass, occupant and exterior shell.
+   const sprung=!highway&&!config.measure&&!config.sensorCapture&&!config.showroom&&
+     (view===0||view===2)&&!!(s.pitchMotion||s.rollMotion)
+   const p=sprung?{...s.pose,y:0,gradeAngle:s.pitchMotion||0,bankAngle:s.rollMotion||0}:s.pose
+   const stillGarage=!sprung&&!layout.outdoor&&!highway&&s.v===0&&!s.prop&&view===0&&expand<0&&
      !config.showroom&&!config.sensorCapture&&!config.measure&&Math.abs(config.look)<=1.58&&!car.custom&&!localCars.size
    if(!stillGarage)reflections.reset()
    if(view!==0||expand>=0||!garage.userData.cornerRim||config.measure||config.showroom)placeMenu(null)
    const assist=config.assist&&!config.measure
+   const plan=budget.plan(s,config,performance.now(),!highway&&!localCars.size)
+   const compact=!!plan?.compact
    const dpr=Math.min(window.devicePixelRatio,1.75,1920/canvas.clientWidth,
      2160/canvas.clientHeight,
      Math.sqrt(2304000/(canvas.clientWidth*canvas.clientHeight)))
-   const W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr),aspect=W/H
+   const density=plan?Math.min(dpr,plan.width/canvas.clientWidth,Math.max(dpr*plan.scale,Math.min(dpr,672/canvas.clientWidth))):dpr
+   const W=Math.round(canvas.clientWidth*density),H=Math.round(canvas.clientHeight*density),aspect=W/H
    if(!W||!H)return
    if(W!==canvas.width||H!==canvas.height)renderer.setSize(W,H,false)
    // The diagnostic read has independent raw targets. It must not evict
    // the still displayed, enlarged buffer while the inspector is open.
    if(!config.sensorCapture){
      const full=view===0&&!config.showroom&&!config.measure?expand:-1
-     releaseExpanded(full)
+     releaseExpanded(full,compact)
      if(view!==0||config.showroom||config.measure)screens.clear()
      if(full>=0)screens.clear(full===3?2:full===4?1:3)
    }
@@ -434,10 +460,14 @@ export function makeRenderer(canvas,cabin,textures){
    place(cabinView,p)
    // Do not sample a render target while it is attached to the framebuffer.
    mirrors.group.visible=dashboard.group.visible=false
-   const ground=highway?s.highway.ego:p
+   const ground=highway?s.highway.ego:s.pose
    place(player,ground);place(glassCar,ground);place(windowMask,p)
+   if(!highway&&bodyTilted&&!sprung){
+     for(const obj of [player,glassCar])for(const part of obj.userData.sprung||[])part.quaternion.identity()
+   }
+   bodyTilted=sprung
+   if(highway||sprung){suspendBody(player,p);suspendBody(glassCar,p)}
    if(highway){
-     suspendBody(player,p);suspendBody(glassCar,p)
      garage.userData.update(s.highway.ego.s)
      highway.update(s.highway)
      highway.reflect(s)
@@ -479,7 +509,7 @@ export function makeRenderer(canvas,cabin,textures){
    const parkedSun=layout.outdoor&&!highway&&!config.measure&&!config.sensorCapture&&
      !car.custom&&!localCars.size&&!s.prop&&garage.userData.parkingSun
    if(!parkedSun)sunDepth.reset()
-   let shadowPending=!!layout.outdoor&&!config.sensorCapture
+   let shadowPending=!!layout.outdoor&&!config.sensorCapture&&(!parkedSun||!plan||plan.shadow)
    function paint(camera,rt=null,body=true,traces=false,overlay=false,sideFeed=false,cubeFace=0){
      glassCar.visible=sideFeed||rt===ui.feeds[0]||rt===ui.feeds[2];windowMask.visible=rt===ui.feeds[1]
      player.visible=body;roof.visible=layout.outdoor?!camera.isOrthographicCamera:camera.position.y<(config.measure&&view===2?2.35:2.78)
@@ -500,8 +530,11 @@ export function makeRenderer(canvas,cabin,textures){
        if(highway&&!rt)highway.lens.render(scene,camera,highway.exposureScene,config.stopped)
        else if(parking&&!rt&&!config.measure&&(view===0||view===2)&&!config.sensorCapture){
          const {reflection,deck}=garage.userData
-         if(reflection)reflections.floor(camera,reflection,()=>reflection.draw(renderer,scene,camera,[deck,cabinView,target,path,front,tread,physicsXray.group]))
-         try{parking.lens.render(scene,camera,null,true,layout.outdoor?2:1)}
+         if(reflection){
+           if(plan&&!plan.floor)reflection.uniforms.planar.value=1
+           else reflections.floor(camera,reflection,()=>reflection.draw(renderer,scene,camera,[deck,cabinView,target,path,front,tread,physicsXray.group]))
+         }
+         try{parking.lens.render(scene,camera,null,true,layout.outdoor?2:1,compact)}
          finally{reflection?.end()}
        }
        else{renderer.setRenderTarget(rt,cubeFace);renderer.clear();renderer.render(scene,camera)}
@@ -514,7 +547,7 @@ export function makeRenderer(canvas,cabin,textures){
      }
    }
    const capturePaint=()=>{
-     reflections.hood(()=>(highway||parking).probe.draw(paint,s,config,W))
+     if(!plan||plan.hood)reflections.hood(()=>(highway||parking).probe.draw(paint,s,config,W))
    }
    function direct(ratio,preview=false){
      mirrors.group.visible=dashboard.group.visible=true
@@ -526,7 +559,7 @@ export function makeRenderer(canvas,cabin,textures){
      }
      cabinView.visible=true
      const eye=driverCamera(lens,p,car,config,ratio)
-     laminate.draw(renderer,eye,s,config,trimViews)
+     laminate.draw(renderer,eye,s,config,trimViews,plan?.glass===false)
      trimViews.draw('driver',eye,()=>paint(eye,null,false))
      if(preview)for(const glass of mirrors.glasses)glass.material.uniforms.directOnly.value=false
      cabinView.visible=false
@@ -537,10 +570,10 @@ export function makeRenderer(canvas,cabin,textures){
        // The curved-mirror pass only writes a full-screen quadrilateral
        // here. Its geometry and depth have already been rendered upstream.
        const planar=!(g.radius>0)
-       if(rt.depthBuffer!==planar){
+       if(rt.depthBuffer!==planar||planar&&rt.samples!==(compact?0:mirrorSamples)){
          rt.dispose()
          rt.depthBuffer=planar
-         rt.samples=planar?mirrorSamples:0
+         rt.samples=planar&&!compact?mirrorSamples:0
        }
        if(i===1&&planar){
          const eye=mirrorCamera(optic,g,highway?1150:80)
@@ -557,7 +590,7 @@ export function makeRenderer(canvas,cabin,textures){
              hidden=stillGarage&&frontWheelsHidden(eye,glassCar,car)
            }
            if(planar)capture(mirrorCamera(optic,g,highway?1150:80),rt)
-           else convex(g,g.radius,rt,capture,highway?1150:120)
+           else convex(g,g.radius,rt,capture,highway?1150:120,compact)
            return hidden
          }
          if(stillGarage&&i!==1)reflections.side(i,g,rt,s,side)
@@ -565,8 +598,8 @@ export function makeRenderer(canvas,cabin,textures){
        }
      }else if(i===3){
        const reverse=s.gear==='R'
-       if(stillGarage)reflections.rear(rt,assist&&reverse,()=>rearFeed(p,car,rt,reverse,paint))
-       else rearFeed(p,car,rt,reverse,paint)
+       if(stillGarage)reflections.rear(rt,assist&&reverse,()=>rearFeed(s.pose,car,rt,reverse,paint))
+       else rearFeed(s.pose,car,rt,reverse,paint)
        screens.drawn(0)
      }else {paint(map(p.x,p.z,p.yaw,10.5,rt.width/rt.height),rt,true,true);screens.drawn(1)}
    }
@@ -678,7 +711,7 @@ export function makeRenderer(canvas,cabin,textures){
    let shown
    if(expand<0){
      mirrors.update(config)
-     dashboard.update(s,config)
+     dashboard.update(s,config,plan?.instruments===false)
      cabinView.updateMatrixWorld(true)
      shown=sight.sync(driverCamera(lens,p,car,config,aspect),config)
      // Keep sight.sync's original union for hit testing and screen controls.
@@ -705,19 +738,23 @@ export function makeRenderer(canvas,cabin,textures){
        insets[i]={x,y,w,h,margin:i===1?.029:.025}
      }
    }
+   const monitorMask=plan?(shown[3]?8:0)|(shown[4]?16:0):0
    for(let i=0;i<=4;i++){
      const rt=ui.feeds[i],inset=insets[i]
      if(i<3){
        // Shrink the previously enlarged target even when its pane is now
        // off screen. Only the selected mirror needs a full-size texture.
-       const size=expand===i?mirrorPixels(i,W,H):inset?mirrorPixels(i,inset.w,inset.h,inset.margin):rt.base
+       const size=expand===i?mirrorPixels(i,W,H):inset?mirrorPixels(i,inset.w,inset.h,inset.margin):compact?(i===1?[468,110]:[306,201]):rt.base
        if(rt.width!==size[0]||rt.height!==size[1])rt.setSize(...size)
      }
      if(expand>=0 ? expand!==i : !shown[i]&&!inset)continue
+     if(plan&&!plan.feed(i,monitorMask))continue
      if(i>=3){
-       // The rear sensor retains its calibrated sampling grid.
-       const scale=expand===i?2:1
-       rt.setSize(rt.base[0]*scale,rt.base[1]*scale)
+       // The inspector and sensor keep the original calibrated grid.
+       if(expand===i){
+         if(rt.samples!==mirrorSamples){rt.dispose();rt.samples=mirrorSamples}
+         rt.setSize(rt.base[0]*2,rt.base[1]*2)
+       }
      }
      drawFeed(i,rt)
    }

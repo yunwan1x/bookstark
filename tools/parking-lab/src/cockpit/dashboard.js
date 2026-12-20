@@ -517,7 +517,8 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
   }
   const dial=document.createElement('canvas')
   dial.width=360;dial.height=330
-  const dc=dial.getContext('2d'),statusMap=new T.CanvasTexture(dial)
+  // Frequently uploaded CanvasTextures avoid a GPU-to-CPU round trip.
+  const dc=dial.getContext('2d',{willReadFrequently:true}),statusMap=new T.CanvasTexture(dial)
   statusMap.colorSpace=T.SRGBColorSpace
   const laneMap={value:null}
   function traffic(s,signals){
@@ -632,7 +633,7 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
   })
   const canvas=document.createElement('canvas')
   canvas.width=900;canvas.height=dmi?338:250
-  const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas)
+  const ctx=canvas.getContext('2d',{willReadFrequently:true}),map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   const panel=attach(cluster,new T.PlaneGeometry(clusterWidth,clusterHeight),new T.MeshBasicMaterial({map}),0,0,.001)
   let last,lastStatus,lastCluster
@@ -716,15 +717,15 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
   stitch.position.z=.002
   rotor.add(stitch)
   const media=dmi?makeMediaScreen(attach,center,width,height):null
-  return {group,monitor,rim,spokes,captureCar,mediaFace:media?.mesh,update(s,cfg){
+  return {group,monitor,rim,spokes,captureCar,mediaFace:media?.mesh,update(s,cfg,reuseDigits=false){
     media?.update(cfg.cockpitMedia)
-    bands?.(s,cfg)
+    if(!reuseDigits)bands?.(s,cfg)
     column.userData.rings?.(s.headlampMode==='low'||s.headlampMode==='high',!!s.rearFog)
     rotor.rotation.z=rotorAngle(s.wheel)
     stitch.visible=!s.highway&&!!cfg.assist
     for(const m of monitor)m.visible=!!cfg.camera
     standbyGlass.visible=!cfg.camera
-    gauges(s,cfg)
+    if(!reuseDigits)gauges(s,cfg)
   }}
 }
 
@@ -740,7 +741,7 @@ function screenBands(attach,group,w,h,picture,dmi){
     const mat=new T.MeshBasicMaterial({map})
     const bandMesh=attach(group,new T.PlaneGeometry(w-.002,band),mat,0,sign*(picture+band)*.5,.00045)
     if(dmi&&sign===1)bandMesh.userData.controlAt=(_p,hit)=>hit.uv?.x<.32?{id:'media'}:null
-    return {ctx:c.getContext('2d'),map}
+    return {ctx:c.getContext('2d',{willReadFrequently:true}),map}
   })
   if(dmi)return dmiBands(rows)
   // The front edge of the screen and the knurled centre rocker below it

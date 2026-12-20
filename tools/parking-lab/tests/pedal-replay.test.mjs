@@ -52,14 +52,22 @@ test('live pedals at rest record press and final release once, retain long holds
   }
 })
 test('drive, brake to a stop, release and immediately replay never leaves fractional brake lit',()=>{
-  for(const gear of ['R','D'])for(const pct of [25,100]){
+  for(const gear of ['R','D'])for(const pct of [25,100])for(const realistic of [false,true]){
     const c=live(gear,pct)
+    c.cfg.realistic=realistic
     c.tick(0);c.inputAction('gas',true,'w',0)
     for(let t=10;t<=500;t+=10)c.tick(t)
+    if(realistic)assert.equal(Math.sign(c.s.pitchMotion),gear==='D'?1:-1)
     c.inputAction('gas',false,'w',500);c.inputAction('brake',true,'s',500)
     for(let t=510;t<=2000;t+=10)c.tick(t)
     assert.equal(c.s.v,0)
-    c.inputAction('brake',false,'s',2000);const before=c.frames();c.halt()
+    if(realistic){
+      assert.equal(c.s.pitchMotion,0)
+      const {refreshes}=c.counts
+      for(let t=2010;t<=2200;t+=10)c.tick(t)
+      assert.equal(c.counts.refreshes,refreshes)
+    }
+    c.inputAction('brake',false,'s',realistic?2200:2000);const before=c.frames();c.halt()
     assert.deepEqual(c.frames(),before)
     assert.deepEqual(before.at(-1).slice(1),[false,false])
     assert.equal(before.at(-2)[2],pct===100?true:pct/100)
