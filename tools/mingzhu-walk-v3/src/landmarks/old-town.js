@@ -416,6 +416,73 @@ function parkWalks(ctx,parent,ground,rows,pavers){
   });
 }
 
+// The two blockers were measured in a continuous keyboard walk along OSM
+// 89922674. Keep the original link and 1.34m transit board with both solid
+// posts, but use the same 22m stone promenade's side furnishing band.
+const huaiheGuidePositions=new Map([
+  ['visit-oldTownLi',{post:[6020.9722,-9466.6426],side:-1,shifts:[3.5,6.5,-3.5,9.5,-6.5,0]}],
+  ['oldTownStreet',{post:[6620.3257,-9491.0928],side:1,shifts:[0,3.5,-3.5,6.5,-6.5,9.5,-9.5]}],
+]);
+const sideOffsets=[6.05,6.8,7.55];
+const entries=[
+  ['oldTownHuaiheWest','淮河路步行街 · 西口（宿州路侧）',7.45,1],
+  ['oldTownHuaiheEast','淮河路步行街 · 东口（环城东路侧）',6.2,-1],
+];
+const from=(x,z,yaw,side,along)=>[
+  x+Math.cos(yaw)*side+Math.sin(yaw)*along,
+  z-Math.sin(yaw)*side+Math.cos(yaw)*along,
+];
+
+// Includes the face, posts and post feet, not just the centre of the panel.
+export function huaiheBoardFootprint({x,z,yaw,side}){
+  const face=yaw-side*Math.PI*.5;
+  return [-.74,0,.74].flatMap(u=>[-.15,.15].map(v=>from(x,z,face,u,v)));
+}
+
+export function huaihePublicWalk(path){
+  function board(link,clear){
+    const known=huaiheGuidePositions.get(link.key);
+    if(!known||Math.hypot(link.pose[0]-known.post[0],link.pose[1]-known.post[1])>30)return;
+    const run=path.locate(...known.post,3);
+    if(run===null)return;
+    const [lx,lz,yaw]=link.path.at(link.path.length*.60);
+    for(const side of [known.side,-known.side]){
+      for(const offset of sideOffsets){
+        for(const shift of known.shifts){
+          const at=run+shift;
+          if(at<8||at>path.length-8)continue;
+          const [cx,cz,heading]=path.at(at),[x,z]=from(cx,cz,heading,offset*side,0);
+          const linkSide=(x-lx)*Math.cos(yaw)-(z-lz)*Math.sin(yaw)<0?-1:1;
+          const placement={x,z,yaw,side:linkSide};
+          const outline=huaiheBoardFootprint(placement);
+          const withinPaving=outline.every(([a,b])=>
+            path.locate(a,b,10.4)!==null&&path.locate(a,b,4.5)===null);
+          if(withinPaving&&clear(x,z,.80)&&outline.every(([a,b])=>clear(a,b,.12)))return placement;
+        }
+      }
+    }
+  }
+  function walkingEntries(clear){
+    return Object.fromEntries(entries.flatMap(([key,label,inset,dir])=>{
+      const run=dir>0?inset:path.length-inset;
+      const [x,z,heading]=path.at(run),yaw=heading+(dir<0?Math.PI:0);
+      const safe=[0,.7,1.4].every(v=>[-.42,0,.42].every(u=>clear(...from(x,z,yaw,u,v))));
+      return safe?[[key,{label,pose:[x,z,yaw]}]]:[];
+    }));
+  }
+  // Use both actual ends of the existing paved connection. They can be
+  // on the same side when a sign is placed alongside its former crossing.
+  function guideRows(link,{x,z,yaw,side}){
+    const face=yaw-side*Math.PI*.5,c=Math.cos(face),s=Math.sin(face);
+    return [[link.path.at(0),link.name],[link.path.at(link.path.length),link.target.segment.name]].map(([[X,Z],name])=>{
+      const dx=X-x,dz=Z-z,right=dx*c-dz*s;
+      const arrow=Math.abs(right)>.30?(right<0?'←':'→'):(dx*s+dz*c<=1.85?'↑':'↓');
+      return [arrow,name];
+    });
+  }
+  return {board,entries:walkingEntries,guideRows};
+}
+
 export function oldTown(ctx,scene,map,ground,{mapFill,solid,streetEdge}){
   const {T,materials}=ctx,root=new T.Group();root.name='淮河路与逍遥津';root.visible=false;scene.add(root);
   const pavement=shoreMaterial(T,'stone'),alley=shoreMaterial(T,'stone');
@@ -425,6 +492,7 @@ export function oldTown(ctx,scene,map,ground,{mapFill,solid,streetEdge}){
   const lanes=Object.values(map.lanes).map(line=>pathLine(line));
   const publicLanes=streetEdge.map(([kind,id,name,type,level,points])=>pathLine(points));
   const main=pathLine(map.lanes['89922674']);
+  const publicWalk=huaihePublicWalk(main);
   const paths=map.walks.map(([width,points])=>({path:pathLine(points),width}));
   const squares=new Map(),cell=(x,z)=>Math.floor(x/180)+':'+Math.floor(z/180);
   function batch(x,z){
@@ -646,7 +714,7 @@ export function oldTown(ctx,scene,map,ground,{mapFill,solid,streetEdge}){
     pathLine([[6539,-10050],[6580,-10040],[6622,-10023],[6671,-10010],[6701,-10002]]),
     pathLine([[6501,-9864],[6543,-9855],[6600,-9851],[6661,-9850],[6703,-9838]]),
   ];
-  return {views,entryPlaces,guideRoute,parkWalk,benches,lightSites,stalls,mapTrails:[...Object.values(map.lanes),museumWalk],paths,cross,street,parkDecks,
+  return {views,publicWalk,entryPlaces,guideRoute,parkWalk,benches,lightSites,stalls,mapTrails:[...Object.values(map.lanes),museumWalk],paths,cross,street,parkDecks,
     eastExitYaw:direction(...start,...point),
     deckLevel(x,z,level,reach){
       if(x<5920||x>6920||z< -10480||z> -9440)return null;

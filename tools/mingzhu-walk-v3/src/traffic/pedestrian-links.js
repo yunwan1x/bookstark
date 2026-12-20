@@ -190,7 +190,7 @@ function plan(sites,features,roadDetails,streets,ground,open){
   return selected;
 }
 
-export function pedestrianLinks(ctx,scene,features,roadDetails,streets,sites,{ground,open,solid,fixtureClear}){
+export function pedestrianLinks(ctx,scene,features,roadDetails,streets,sites,{ground,open,solid,fixtureClear,huaiheWalk}){
   const {T,materials}=ctx;
   const root=new T.Group();root.name='楼门与人行步道连接';scene.add(root);
   const pavers=interiorFinish(T,'outdoorPavers',0xc0b8a6),granite=interiorFinish(T,'outdoorPavers',0xbac0bb);
@@ -227,11 +227,12 @@ export function pedestrianLinks(ctx,scene,features,roadDetails,streets,sites,{gr
         if(canFit(x,z,margin))return {x,z,yaw,side};
       }
     }
-    const board=link.priority&&beside([.60,.43,.74],half+1.09,.65);
+    const moved=link.priority&&huaiheWalk?.board(link,canFit);
+    const board=moved??(link.priority&&beside([.60,.43,.74],half+1.09,.65));
     if(board){
       const {x,z,yaw,side}=board;
-      transitBoard(kit,group,x,z,yaw-side*Math.PI*.5,{title,
-        rows:[[side>0?'→':'←',name],[side>0?'←':'→',target.segment.name]],color,width:1.34,height:.86,level:1.26});
+      const rows=moved?huaiheWalk.guideRows(link,board):[[side>0?'→':'←',name],[side>0?'←':'→',target.segment.name]];
+      transitBoard(kit,group,x,z,yaw-side*Math.PI*.5,{title,rows,color,width:1.34,height:.86,level:1.26});
       occupied.add(Math.round(x*.5)+','+Math.round(z*.5));link.sign=true;
     }
     const seat=link.priority&&path.length>7&&kind!=='works'&&beside([.34,.49],half+1.67,.99);

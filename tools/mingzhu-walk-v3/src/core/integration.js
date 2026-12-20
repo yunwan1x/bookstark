@@ -1466,6 +1466,7 @@ function __mzInitV3() {
   __mzWalkLinks=pedestrianLinks({T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson,streetActor:seed=>ip({staff:seed},false,'adult'),camera:_7},
     U,features.concat(binhuGuides),roadDetails,footEdges,footSites.concat(pedestrianLinkSites(e9,__mzDoors,__mzBus.tour)),{
       ground:K,
+      huaiheWalk:__mzOldTown.publicWalk,
       open:(x,z)=>cityBounds(x,z,.48)&&footEdges.free(x,z,.12)&&!__mzAtlas.waterAt(x,z)&&__mzDoorClear(x,z,0),
       fixtureClear(x,z,radius){
         if(__mzNavigation.nearby({x,z},s=>String(s.way).startsWith('yard-'),null,1)[0]?.gap<radius+2.7)return false;
@@ -1494,6 +1495,13 @@ function __mzInitV3() {
     person:__mzPerson,city:__mzCity,layout:footEdges,plan:__mzGardens.plan,trees:__mzTrees(),
     clear:(x,z)=>cityBounds(x,z,1)&&__mzDoorClear(x,z,0),water:__mzAtlas.waterAt,obscures:__mzRoadSigns.obscures,
     streetscape:new URLSearchParams(location.search).get('streetscape')==='sample'?'sample':'all'});
+  // These are passive, ground-level menu arrivals on the existing street.
+  // Add them after reserving furniture and paving so they don't cut holes.
+  for(const [key,{label,pose}] of Object.entries(__mzOldTown.publicWalk.entries((x,z)=>
+    footEdges.free(x,z,.12)&&!__mzAtlas.waterAt(x,z)&&__mzDoorClear(x,z,0)))){
+    e9[key]=pose;
+    oldPlaces.insertBefore(new Option(label,key),oldPlaces.querySelector('[value=oldTownStreet]'));
+  }
   __mzNavigation.setTraffic(__mzCity);
   const flightPlan=__mzLuogang.airfield.plan;
   function airportLoad(t){
