@@ -2,7 +2,7 @@ import {roadLanes,laneSplit} from '../roads/street-navigation.js';
 import {landmarkKit} from '../landmarks/landmark-kit.js';
 import {bridgeMaterial} from '../roads/bridge-details.js';
 import {rollingStock,railClass,runConsist,trainKinds} from '../transit/rolling-stock.js';
-import {linePose} from '../landmarks/hub-kit.js';
+import {linePose,paiheRailKey,paiheRailProfile,paiheRailWay} from '../landmarks/hub-kit.js';
 import {vessel} from '../vehicles/ship-model.js';
 import {airliner} from '../airport/airport-aircraft.js';
 import {laneLoop} from '../landmarks/swan/swan-mobility.js';
@@ -66,9 +66,10 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
   const dir=tags?.oneway==='-1'?-1:['yes','1','true'].includes(tags?.oneway)?1:0;
   line(pts,w,'road',!!tags,{ramp,lanes,split:laneSplit(tags,lanes),dir,tunnel:tags?.tunnel==='yes'});
  }
- for(const [j,[,,,pts]] of data.rail.entries()){
+ const paihe=paiheRailProfile(regional?.stations?.find(s=>s.key===paiheRailKey),data.rail,ground,linePose);
+ for(const [j,[id,,,pts]] of data.rail.entries()){
   const type=regional?.trackTypes[j]??'p';
-  line(pts,3.65,'rail',false,{type});
+  line(paihe&&String(id)===paiheRailWay?paihe.points:pts,3.65,'rail',false,{type});
  }
  for(const [j,[,w,pts]] of data.rivers.entries()){
   const mask=regional?.riverMask?.[j];

@@ -1,6 +1,8 @@
 import {interiorFinish,interiorContact} from '../buildings/interior-finishes.js';
 import {landmarkKit} from './landmark-kit.js';
 import {seedOf} from '../core/city-simulation.js';
+// Bind the single-site grade profile to the same path sampler used elsewhere.
+export {paiheRailKey,paiheRailWay,paiheFrame,paiheRailProfile} from '../transit/paihe-rail-level.js';
 
 export const steel='#d3dfe2',rubber='#252e37',charcoal='#283e50',cloud='#f0f2eb',ocean='#23546b';
 export function panel(title,sub='',bg=charcoal,accent='#ffc758'){

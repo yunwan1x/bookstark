@@ -5,6 +5,8 @@ import {landmarkKit} from '../landmarks/landmark-kit.js';
 import {coachSpacing,coachDoor,southTrain} from '../landmarks/south/south-rail.js';
 import {pivot,hubFinish,cloud,steel,rubber,charcoal,panel} from '../landmarks/hub-kit.js';
 import {seedOf} from '../core/city-simulation.js';
+import {paiheCarrier,paiheCarrierBody} from './paihe-auto-loading.js';
+export {paiheLoadingYard} from './paihe-auto-loading.js';
 
 export const trainKinds={emu:['高速动车组',6,66],express:['普速客车',5,31],freight:['货运机车',7,19],metro:['市域列车',4,23]};
 export function railClass(name){
@@ -110,7 +112,7 @@ function coachBody(T,materials,car,k,L,p,i,doors){
  }
  k.finishBox(interiorFinish(T,'ribbedMetal'),0,2.458,right+.22,1.96,2.53,.622,rubber);
 }
-export function rollingStock(ctx,parent,kind,id,count){
+export function rollingStock(ctx,parent,kind,id,count,{paihe=false,loading=false}={}){
  const {T,materials}=ctx,seed=seedOf(id),p=railProfile(kind,id);
  const [name,n,speed]=trainKinds[kind];count??=n;
  if(kind==='emu'){
@@ -118,15 +120,19 @@ export function rollingStock(ctx,parent,kind,id,count){
   model.root.name=name+' · '+id;return {...model,spacing:coachSpacing,speed,kind};
  }
  const root=pivot(T,parent,name+' · '+id),freight=kind==='freight',metro=kind==='metro',doors=[];
- const spacing=freight?19.78:metro?20:coachSpacing;
- root.userData.variant=freight?p.stock+' '+p.wagon:metro?'市域':p.stock+' 客车';
+ const spacing=freight?paiheCarrier.spacing:metro?20:coachSpacing;
+ const auto=freight&&paihe&&count===paiheCarrier.count;
+ root.userData.variant=freight?p.stock+' '+(auto?'商品车双层运输车':p.wagon):metro?'市域':p.stock+' 客车';
  if(metro)p.coach='#3d888e';
+ let loadingGate;
 
  for(let i=0;i<count;i++){
-  const engine=!i&&!metro,car=pivot(T,root,engine?'电力机车':freight?'平车':'客车',0,0,-i*spacing);
-  const k=landmarkKit(T,materials,car,()=>0),L=spacing-.56;
+  const engine=!i&&!metro,carrier=auto&&i>=count-paiheCarrier.slots;
+  const car=pivot(T,root,engine?'电力机车':carrier?'封闭式双层商品车车厢':freight?'平车':'客车',0,0,-i*spacing);
+  let finishCarrier;
+  const k=landmarkKit(T,materials,car,()=>0),L=auto?paiheCarrier.length:spacing-.56;
   // Reference point matches the first passenger door offset in rail-cabin.
-  const box=(x,y,z,...a)=>k.box(x,y,z-8,...a);
+  const box=(x,y,z,...a)=>k.box(x,y,z+paiheCarrier.zero,...a);
   box(0,.92,0,2.88,.51,L,rubber);box(0,1.26,0,3.16,.14,L,steel);
   box(0,.77,L/2,.43,.34,1.13,charcoal);
   for(const side of [-1,1]){
@@ -137,7 +143,8 @@ export function rollingStock(ctx,parent,kind,id,count){
   if(engine||!freight){
    if(engine)locomotiveBody(T,k,car,L,p);
    else coachBody(T,materials,car,k,L,p,i,doors);
-  }else if(p.wagon==='罐车'){
+  }else if(carrier)finishCarrier=paiheCarrierBody(T,k,car,materials,loading&&i===count-1);
+  else if(p.wagon==='罐车'){
    k.cyl(0,2.77,-8,2.76,L-1.65,2.76,p.tank,0,Math.PI/2);
    for(const a of [-1,1])k.ball(0,2.77,-8+a*(L/2-.88),2.76,2.76,1.21,steel);
    box(0,4.2,0,.91,.25,.97,charcoal);
@@ -155,9 +162,9 @@ export function rollingStock(ctx,parent,kind,id,count){
     if(van)box(a*1.598,2.77,0,.071,2.67,3.21,rubber);
    }
   }else for(const j of [-1,0,1])container(k,(seed+i*3+j)>>>0,0,1.34,j*6.22-8);
-  k.finish();
+  k.finish();if(finishCarrier)loadingGate=finishCarrier();
  }
- return {root,kind,spacing,speed,door(f){for(const d of doors)d.leaf.position.z=d.z+d.b*1.36*f;},dispose(){
+ return {root,kind,spacing,speed,loadingGate,door(f){for(const d of doors)d.leaf.position.z=d.z+d.b*1.36*f;},dispose(){
   // Only the locomotive's painted serials belong to a single interior visit.
   root.traverse(o=>{
    if(o.isMesh&&!o.isInstancedMesh&&o.material.toneMapped===false&&o.material.map?.isCanvasTexture){
@@ -181,7 +188,7 @@ export function runConsist(model,path,d,ground){
   const a=d-i*model.spacing;
   car.visible=a>0&&a<path.length;
   if(!car.visible)continue;
-  const p=path.at(a,8);
-  car.position.set(p.x,ground(p.x,p.z)+p.y+.22,p.z);car.rotation.set(p.pitch,p.heading,0,'YXZ');
+  const aligned=path.carAt?.(a),p=aligned??path.at(a,8);
+  car.position.set(p.x,aligned?p.y:ground(p.x,p.z)+p.y+.22,p.z);car.rotation.set(p.pitch,p.heading,0,'YXZ');
  }
 }

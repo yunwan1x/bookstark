@@ -3,12 +3,12 @@ import {vehicleCamera} from './ride-window.js';
 import {westHall,westShell,westPlaza} from './rail-landmarks.js';
 import {interiorFinish} from '../buildings/interior-finishes.js';
 import {landmarkKit} from '../landmarks/landmark-kit.js';
-import {rollingStock,trainKinds,runConsist,container} from './rolling-stock.js';
+import {rollingStock,trainKinds,runConsist,container,paiheLoadingYard} from './rolling-stock.js';
 import {railShift,railRidePhase} from '../landmarks/south/south-rail.js';
 import {railCabin} from './rail-cabin.js';
 import {venueScene,venueWalker,venueMap} from '../landmarks/venues/venue-walk.js';
 import {concourse,timetable,hallPeople} from '../landmarks/hub-interior.js';
-import {hubFinish,linePose,pivot,panel,cloud,steel,charcoal,hubVehicle} from '../landmarks/hub-kit.js';
+import {hubFinish,linePose,pivot,panel,cloud,steel,charcoal,hubVehicle,paiheRailKey,paiheRailProfile} from '../landmarks/hub-kit.js';
 import {seedOf} from '../core/city-simulation.js';
 
 const pi=Math.PI,cream='#f2e0b3',ochre='#dfae45',blue='#195986';
@@ -24,13 +24,20 @@ export function corridor(s,rail){
  return {path,start,limit:Math.min(path.length-start-14,trainKinds[s.kind][2]*20)};
 }
 function service(s,rail,ground){
- const {path,start,limit}=corridor(s,rail);
+ const course=corridor(s,rail),{start,limit}=course;
+ const path=paiheRailProfile(s,rail,ground,linePose)?.path??course.path;
  const seed=seedOf(s.key),label=trainKinds[s.kind][0],platform=s.kind==='freight'?'装卸线':'1A';
  const number=({emu:'G',express:'K',freight:'货'})[s.kind]+(1100+seed%7640);
  const offset=seed%108;
  let bias=0;
  const track={path,start,limit,eyeFloor:s.kind==="freight"?1.78:undefined,platform,number,origin:s.name,label,
-  shift:t=>railShift(t+offset+bias),call(t){bias=21-t-offset;},
+  shift(t){
+   const q=railShift(t+offset+bias);
+   // The Paihe spur ends behind the loading bridge. Back in from the same
+   // positive section used for the departure; never drive through its buffer.
+   if(s.key===paiheRailKey&&path.carAt&&q.offset<0)q.offset=-q.offset;
+   return q;
+  },call(t){bias=21-t-offset;},
   phase(time){
    const q=railRidePhase(time,limit);
    if(time>=51&&time<82)q.phase=s.line+' · 区间运行';
@@ -38,8 +45,8 @@ function service(s,rail,ground){
    return q;
   },
   at(run){
-   const q=path.at(start+run,8);
-   return {x:q.x,z:q.z,y:ground(q.x,q.z)+q.y+.22,yaw:q.heading};
+   const aligned=path.carAt?.(start+run),q=aligned??path.at(start+run,8);
+   return {x:q.x,z:q.z,y:aligned?q.y:ground(q.x,q.z)+q.y+.22,yaw:q.heading};
   }};
  return track;
 }
@@ -176,26 +183,30 @@ function stationExterior(ctx,parent,s,ground){
   const other=rollingStock(ctx,parent,'emu',id,6);
   runConsist(other,path,path.length*.5+68+i*38,ground);
  }
- const stock=rollingStock(ctx,parent,s.kind,s.stockId);
+ const paihe=s.key===paiheRailKey;
+ const yard=paihe?paiheLoadingYard(ctx,root,s,ground):null;
+ const stock=rollingStock(ctx,parent,s.kind,s.stockId,undefined,{paihe,loading:!!yard});
  s.track.showRide=(run,door)=>{
   stock.root.visible=true;
   runConsist(stock,s.track.path,s.track.start+run,ground);
   stock.door(door);
   return stock.root;
  };
- return {update(t){
+ return {update(t,viewer){
   if(lighting)lighting.update(t,ctx.dark.value);
-  const q=s.track.shift(t);
-  if(q.visible&&!s.track.hidden)s.track.showRide(q.offset,q.door);
+  const q=s.track.shift(t),shown=q.visible&&!s.track.hidden;
+  if(yard)stock.loadingGate?.(yard.update(q,viewer,shown));
+  if(shown)s.track.showRide(q.offset,q.door);
   else stock.root.visible=false;
  },blocked(x,z,vehicle){
   const c=Math.cos(s.yaw),b=Math.sin(s.yaw),a=(x-s.x)*c-(z-s.z)*b,v=(x-s.x)*b+(z-s.z)*c;
+  if(yard?.blocked(a,v,vehicle))return true;
   const margin=vehicle?1.18:.36;
   if(high&&Math.abs(a-face-41.6)<10.2+margin&&Math.abs(Math.abs(v-d)-40.8)<24.6+margin)return true;
   if(high&&Math.abs(a-face-61)<3.11+margin&&Math.abs(Math.abs(v-d)-40.8)<10+margin)return true;
   if(s.major)return Math.abs(v-d)<V*.5+margin&&Math.abs(Math.abs(a-cp)-wing*.5)<margin+.65;
   return Math.abs(v-d)<V*.5+margin&&Math.abs(a-cp)<wing*.5+margin;
- },dispose(){lighting?.dispose();delete s.track.showRide;},stock};
+ },dispose(){lighting?.dispose();yard?.dispose();delete s.track.showRide;},stock};
 }
 // The same surveyed route feeds both the cab instruments and the windscreen.
 function locomotive(ctx,entry,audio,view){
@@ -291,7 +302,7 @@ function stationHall(ctx,entry,s,audio,windowFor){
   {x:6*a,count:4,pose:(t,i)=>({x:6*a,z:(i*6.42+t*.84)%30-16,h:0,s:.84})},
   {x:-5,level:1.58,count:6,pose:(t,i)=>({x:-4.8+a*.68,z:((i*9.26+t*.73)%48-24)*a,h:a>0?0:pi,s:.73})}
  ]),h.seats,freight?6:18);
- const train=rollingStock(ctx,v.root,s.kind,s.stockId),window=windowFor(track);
+ const train=rollingStock(ctx,v.root,s.kind,s.stockId,undefined,{paihe:s.key===paiheRailKey}),window=windowFor(track);
  const walker=venueWalker(v,[0,-18.35,0,Y,west?.206:.054],(x,z,y)=>y>2?h.free(x,z,y)?Y:null:x> -13.72&&x<-2.12&&Math.abs(z)<192&&yard?.free(x,z)?1.58:null);
  const p=walker.p;
  let phase='hall',ticket=false,t=0,cabin,shift=track.shift(t),count=0,returned=false;
