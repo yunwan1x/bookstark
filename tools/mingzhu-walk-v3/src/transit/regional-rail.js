@@ -3,7 +3,7 @@ import {vehicleCamera} from './ride-window.js';
 import {westHall,westShell,westPlaza} from './rail-landmarks.js';
 import {interiorFinish} from '../buildings/interior-finishes.js';
 import {landmarkKit} from '../landmarks/landmark-kit.js';
-import {rollingStock,trainKinds,runConsist,container,paiheLoadingYard} from './rolling-stock.js';
+import {rollingStock,trainKinds,runConsist,container,paiheLoadingYard,northRailKey,northLoadingYard,northShuntPlan,northShuntTrain} from './rolling-stock.js';
 import {railShift,railRidePhase} from '../landmarks/south/south-rail.js';
 import {railCabin} from './rail-cabin.js';
 import {venueScene,venueWalker,venueMap} from '../landmarks/venues/venue-walk.js';
@@ -56,12 +56,13 @@ export function railwaySites(data,rail,ground){
   const at=(l,v)=>[x+c*l+b*v,z-b*l+c*v];
   const sign=Math.sign(u),color=s.kind==='emu'?blue:s.kind==='express'?'#235548':'#855224';
   const door=at(u,d),track=service(s,rail,ground);
+  const northShunt=northShuntPlan(s,rail,ground);
   // Two independent siding centrelines west of the terminal. Only place
   // waiting trains if these ways are present in the same survey.
   const sidings=s.key==='railWest'?rail.filter(([id])=>['1186643436','1452637779'].includes(String(id)))
    .map(([id,,,pts])=>({id,path:linePose(pts)})).filter(q=>q.path.length>530):[];
-  return {...s,x,z,yaw,at,sign,color,track,sidings,stockId:s.name.includes('港')?'port/'+s.id:s.id,group:'rail',range:s.major?425:231,
-   title:s.name+' · '+stationLabel[s.kind]+' · '+s.line+(s.kind==='freight'?' · 机车体验':s.key==='railWest'?' · 东广场 · 东进站口':' · 进站乘车'),
+  return {...s,x,z,yaw,at,sign,color,track,sidings,northShunt,stockId:s.name.includes('港')?'port/'+s.id:s.id,group:'rail',range:s.major?425:231,
+   title:s.name+' · '+stationLabel[s.kind]+' · '+s.line+(northShunt?' · 集装箱调车（模拟）':'')+(s.kind==='freight'?' · 机车体验':s.key==='railWest'?' · 东广场 · 东进站口':' · 进站乘车'),
    sourceDoor:s.door,door:[...door,yaw-sign*pi/2],build:stationExterior,enter:stationHall};
  });
 }
@@ -174,7 +175,8 @@ function stationExterior(ctx,parent,s,ground){
   if(i%2)k.box(u+sign*14,.133,d+2.16*i,10,.029,1.08,cloud);
  }
  for(const a of [-1,1])for(let i=0;i<3;i++)k.bench(u+sign*4,d+a*(12+i*3),2.38,sign*pi/2);
- if(s.kind==='freight'){
+ const norther=s.key===northRailKey&&s.northShunt?northLoadingYard(ctx,root,s,ground):null;
+ if(s.kind==='freight'&&!norther){
   for(let i=0;i<7;i++)for(let j=0;j<2+(i%2);j++)container(k,i+3*j,u+sign*13,.15+2.56*j,31+6.39*i);
   const fork=hubVehicle(ctx,root,'fork',s.id);fork.position.set(u+sign*7,.15,31);
  }
@@ -185,6 +187,7 @@ function stationExterior(ctx,parent,s,ground){
  }
  const paihe=s.key===paiheRailKey;
  const yard=paihe?paiheLoadingYard(ctx,root,s,ground):null;
+ const shunt=northShuntTrain(ctx,parent,s);
  const stock=rollingStock(ctx,parent,s.kind,s.stockId,undefined,{paihe,loading:!!yard});
  s.track.showRide=(run,door)=>{
   stock.root.visible=true;
@@ -196,11 +199,12 @@ function stationExterior(ctx,parent,s,ground){
   if(lighting)lighting.update(t,ctx.dark.value);
   const q=s.track.shift(t),shown=q.visible&&!s.track.hidden;
   if(yard)stock.loadingGate?.(yard.update(q,viewer,shown));
+  norther?.update(t,viewer);shunt?.update(t,viewer);
   if(shown)s.track.showRide(q.offset,q.door);
   else stock.root.visible=false;
  },blocked(x,z,vehicle){
   const c=Math.cos(s.yaw),b=Math.sin(s.yaw),a=(x-s.x)*c-(z-s.z)*b,v=(x-s.x)*b+(z-s.z)*c;
-  if(yard?.blocked(a,v,vehicle))return true;
+  if(yard?.blocked(a,v,vehicle)||norther?.blocked(a,v,vehicle))return true;
   const margin=vehicle?1.18:.36;
   if(high&&Math.abs(a-face-41.6)<10.2+margin&&Math.abs(Math.abs(v-d)-40.8)<24.6+margin)return true;
   if(high&&Math.abs(a-face-61)<3.11+margin&&Math.abs(Math.abs(v-d)-40.8)<10+margin)return true;

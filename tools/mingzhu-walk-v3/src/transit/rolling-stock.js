@@ -7,6 +7,8 @@ import {pivot,hubFinish,cloud,steel,rubber,charcoal,panel} from '../landmarks/hu
 import {seedOf} from '../core/city-simulation.js';
 import {paiheCarrier,paiheCarrierBody} from './paihe-auto-loading.js';
 export {paiheLoadingYard} from './paihe-auto-loading.js';
+export {northRailKey,northLoadingYard} from './hefei-north-freight.js';
+export {northShuntPlan,northShuntTrain} from './hefei-north-shunt.js';
 
 export const trainKinds={emu:['高速动车组',6,66],express:['普速客车',5,31],freight:['货运机车',7,19],metro:['市域列车',4,23]};
 export function railClass(name){

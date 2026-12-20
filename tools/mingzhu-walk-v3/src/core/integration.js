@@ -1587,6 +1587,16 @@ function __mzInitV3() {
     const key='infillStreet'+i;
     e9[key]=[x,z,yaw];streets.append(new Option(name+' · 街边',key));
   });
+  // A verified walking viewpoint, not a station entrance, drop-off or curb cut.
+  // It enters the location picker only after the street and doorway plans are sealed.
+  const northYardSite=__mzRegional.sites.find(s=>s.northShunt);
+  if(northYardSite){
+    const [x,z]=northYardSite.at(-64,31.5),yaw=Math.atan2(-Math.cos(northYardSite.yaw),Math.sin(northYardSite.yaw));
+    if(__mzDoorClear(x,z,0)){
+      e9.northFreightView=[x,z,yaw];
+      regionalPlaces[0].append(new Option('合肥北站 · 公共侧看货场调车（游戏模拟）','northFreightView'));
+    }
+  }
   place.append(streets,feicuiPlaces,qingyuanPlaces,swanPlaces,culturePlaces,hechaiPlaces,nanyanPlaces,binhuPlaces,luogangPlaces,southPlaces,...regionalPlaces,leijiePlaces,oldPlaces,oldMetro,dashuPlaces,zooPlaces,botanicPlaces,poolPlaces,westMetroPlaces,taxiPlaces,roadsidePlaces,courierPlaces,racing,motorGroup);place.value=selectedPlace;
   if(__mzDispatch.state.parked){d9=false;__mzArriveMotorPool('motorPool-home');}
   const fun=document.createElement('optgroup');fun.label='玩具与小家';
