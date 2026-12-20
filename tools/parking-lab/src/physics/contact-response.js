@@ -106,6 +106,15 @@ export function twistPose(p,v,t){
   return {x:p.x+t*(c*v.vx-s*v.vz),z:p.z+t*(s*v.vx+c*v.vz),yaw:p.yaw+a}
 }
 
+// The swept motion is a constant twist in the body frame. The derivative
+// of twistPose at impact is the initial velocity rotated by the swept yaw.
+export function twistVelocity(v,t){
+  const a=v.omega*t
+  if(!a)return v
+  const c=Math.cos(a),s=Math.sin(a)
+  return {...v,vx:c*v.vx-s*v.vz,vz:s*v.vx+c*v.vz}
+}
+
 const toward=(v,target,max)=>v+Math.max(-max,Math.min(max,target-v))
 // Ground constraints recover the rolling bicycle model after an impact, at
 // finite tyre force. Pedals, gear and handwheel remain the driver's inputs.

@@ -5,7 +5,7 @@ import {paintedBays} from '../scenes/garage/bay-paint.js'
 import {wheelLoad} from '../physics/tire-load.js'
 import {corners,clearance as planGap} from '../physics/physics.js'
 import {frontTires,rearTires,mirrorShell,mirrors} from '../physics/footprint.js'
-import {section,isKerb,builtObstacle,convexGap,obstacleContour} from '../physics/vehicle-outline.js'
+import {section,isKerb,builtObstacle,convexGap,obstacleContour,bodyPart} from '../physics/vehicle-outline.js'
 
 export function metric(points) {
   let distance=0,horizontal=0
@@ -193,15 +193,6 @@ function tyrePair(wheel,b,hub){
   return boxPair(section((lo+hi)/2),b)
 }
 
-function bodyPart(p,pose,car){
-  const c=Math.cos(pose.yaw||0),s=Math.sin(pose.yaw||0)
-  const x=(p.x-pose.x)*c+(p.z-pose.z)*s,z=(p.z-pose.z)*c-(p.x-pose.x)*s
-  const side=x<0?'左':'右'
-  if(Math.abs(z)<car.l*.36)return side+'侧车身'
-  if(Math.abs(x)<car.w*.28)return z<0?'车头':'车尾'
-  return side+(z<0?'前角':'后角')
-}
-
 // Use the same body section as the collision solver. At a kerb include
 // both axles, since the upper body can pass above its top edge.
 // When enabled, include the housings on BOTH cars. This is static spatial
@@ -229,7 +220,7 @@ export function clearance(layout,car,s,object,includeMirrors=true) {
         const points=isTyre?tyrePair(a,b,wheelLoad(car,rear).hub):boxPair(a,b)
         const {distance}=metric(points)
         if(!best||distance<best.distance)best={object:o,points,distance,
-          part:a.part||bodyPart(points[0],pose,car),name:b.part?targetName+b.part:targetName}
+          part:a.part||bodyPart(points[0],pose,car,o),name:b.part?targetName+b.part:targetName}
       }
       consider(envelope?{...own[0],outline:envelope.outline,top:low?o.h:own[0].top}:own[0],false)
       for(let i=1;i<own.length;i++)consider(own[i],false)

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {svg} from '../src/ui/icons.js'
+import {movementText} from '../src/vehicles/drive-status.js'
 
 // Run the actual driving and replay UI methods, without a renderer or a DOM
 // implementation that happens to optimise same-value attribute setters.
@@ -48,7 +49,7 @@ function rig(){
   const layout={target:{}}
   const frames=[forward,reverse,{...reverse,t:.4}]
   const cfg={view:0,expand:-1,camera:true,look:0,headPitch:0,warningVolume:65,mirrorSize:0}
-  const c={svg,$,$$,cfg,layout,car:{id:'su7'},film:null,st:forward,rate:1,lookTime:0,history:frames,
+  const c={svg,$,$$,cfg,layout,movementText,car:{id:'su7'},film:null,st:forward,rate:1,lookTime:0,history:frames,
     get s(){return c.st},
     renderer:{draw(){paints.push([$('#stats').hidden,$('#stats').innerHTML])}},
     state:()=>c.film?c.film.frames[c.film.i]:c.st,
@@ -80,6 +81,16 @@ test('unchanged live readouts stay in place and hidden distances never build war
   assert.equal(gap.htmlWrites,2)
   assert.match(gap.innerHTML,/class="warn"/)
   assert.match(speed.innerHTML,/<span>R<\/span>/)
+})
+
+test('a stationary wall contact reads blocked without asserting brake or Auto Hold',()=>{
+  const {c,$}=rig()
+  c.st={...c.st,v:0,hold:false,rigid:{still:true},gas:true}
+  c.sync()
+  assert.equal($('#distance').textContent,'受阻')
+  c.st.hold=true
+  c.sync()
+  assert.equal($('#distance').textContent,'驻停')
 })
 
 test('live driving never builds replay stats or rewrites their hidden attribute once hidden',()=>{

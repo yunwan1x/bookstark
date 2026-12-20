@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {bindHeadlampPanel,selectHeadlamp} from '../src/controls/headlamp-panel.js'
+import {blocked} from '../src/vehicles/drive-status.js'
 
 function rig(){
   let allowed=true,current={},changes=0
@@ -69,7 +70,7 @@ test('the training centre status bar refreshes only on change, using four level 
   }
   const T=new Proxy({},{get:()=>class {}})
   const src=readFileSync(new URL('../src/cockpit/dashboard.js',import.meta.url),'utf8')
-  const c={T,drawBeamTelltale,wheelLeatherMat:()=>({}),document:{createElement(){
+  const c={T,drawBeamTelltale,blocked,wheelLeatherMat:()=>({}),document:{createElement(){
     const ctx=context();rows.push(ctx);return {getContext:()=>ctx}
   }},attach:()=>({rotation:{}})}
   runInNewContext(src.slice(src.indexOf('function screenBands('))+'\n globalThis.draw=screenBands(attach,{},1,.7,.48,false)',c)

@@ -20,6 +20,10 @@ the selected gear, releases a held pedal/steering control, or applies auto-hold.
 * Continue sweeping the post-impact rigid motion, including possible secondary
   contacts, with substeps no longer than 1/120 s. Ground tyre forces, steering
   and the live pedals recover rolling motion as the vehicle clears the contact.
+  Rotate the centre velocity to the time of each impact before resolving it.
+  During slip, each wheel spins according to the component of hub velocity
+  along its own rolling direction. The display distinguishes a blocked
+  chassis from Auto Hold and suspends the free-rolling power estimate.
   No unchecked displacement is committed in a jammed corner. The service brake
   and normal stopped-vehicle gear interlock still work.
 * Assumptions: representative planar yaw inertia per unit mass (L²+W²)/12,

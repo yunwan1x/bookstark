@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {curvature, innerRadii} from './physics.js'
+import {curvature, innerRadii, turnArcs} from './physics.js'
 
 const PI = Math.PI
 
@@ -74,6 +74,9 @@ export function makePhysicsXray(scene) {
     trackMat(new T.LineBasicMaterial({color: 0x84f1cb, transparent: true, opacity: 0.85, depthWrite: false}))
   )
   rays.renderOrder = 18
+  // These small buffers are rewritten in world space each frame. Their
+  // first bounding sphere becomes stale on a turn or a switch of lock.
+  rays.frustumCulled = false
   group.add(rays)
 
   // 3. Coral-red Inner-Wheel Difference ribbon (between rear-inner & front-inner tire arcs)
@@ -92,6 +95,7 @@ export function makePhysicsXray(scene) {
     trackMat(new T.MeshBasicMaterial({color: 0xff6b6b, side: T.DoubleSide, transparent: true, opacity: 0.36, depthWrite: false}))
   )
   innerRibbon.renderOrder = 16
+  innerRibbon.frustumCulled = false
   group.add(innerRibbon)
 
   // Ribbon inner/outer border arcs + Amber front-outer swing arc + Mint rear-axle arc
@@ -105,6 +109,7 @@ export function makePhysicsXray(scene) {
       trackMat(new T.MeshBasicMaterial({color, side: T.DoubleSide, transparent: true, opacity: 0.94, depthWrite: false}))
     )
     mesh.renderOrder = 17
+    mesh.frustumCulled = false
     group.add(mesh)
     return (cx, cz, radius, a0, a1, y = 0.036) => {
       const hw = width * 0.5
@@ -134,7 +139,7 @@ export function makePhysicsXray(scene) {
     const pose = s.pose
     const R = 1 / k
     const sign = Math.sign(R), absR = Math.abs(R)
-    const dir = s.gear === 'R' ? -1 : 1
+    const dir = Math.sign(s.v) || (s.gear === 'R' ? -1 : 1)
     const rearZ = car.l / 2 - car.rear
     const frontZ = rearZ - car.wb
 
@@ -154,8 +159,7 @@ export function makePhysicsXray(scene) {
 
     // Arcs centered at single ICR
     const baseA = Math.atan2(rz - iz, rx - ix)
-    const sweep = 0.85 * sign * dir
-    const a0 = baseA - sweep * 0.22, a1 = baseA + sweep
+    const {sweep, start:a0, end:a1} = turnArcs(car, R, baseA, dir)
     const {rear:rRearIn, front:rFrontIn} = innerRadii(car, absR)
 
     for (let i = 0; i <= SEGS; i++) {
@@ -167,13 +171,13 @@ export function makePhysicsXray(scene) {
     ribbonPos.needsUpdate = true
     drawInnerEdgeA(ix, iz, rRearIn, a0, a1, 0.035)
     drawInnerEdgeB(ix, iz, rFrontIn, a0, a1, 0.035)
-    drawRearArc(ix, iz, absR, a0, a1, 0.038)
+    drawRearArc(ix, iz, absR, baseA, baseA + sweep, 0.038)
 
     // Front outer corner swing arc (amber)
     const [ox, oz] = localToWorld(pose, -sign * car.w / 2, -car.l / 2)
     const rOut = Math.hypot(ox - ix, oz - iz)
     const aOut = Math.atan2(oz - iz, ox - ix)
-    drawSwingArc(ix, iz, rOut, aOut, aOut + sweep * 1.05, 0.040)
+    drawSwingArc(ix, iz, rOut, aOut, aOut + sweep, 0.040)
     return true
   }
 

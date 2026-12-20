@@ -39,6 +39,46 @@ test('sun map reuse survives a head turn, not a displaced/hidden/replaced caster
   f.renderer.shadowMap.needsUpdate=true;assert.equal(needs(),true)
   f.renderer.shadowMap.needsUpdate=false;assert.equal(needs(),false)
 })
+test('sun scissor restores old and new vehicle pixels without touching the projection or a later full redraw',()=>{
+  const {needs,cache,scene,parent,sun,mesh}=fixture()
+  const fixed=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial())
+  fixed.castShadow=true;scene.add(fixed)
+  sun.position.set(0,0,10);scene.updateMatrixWorld();sun.shadow.updateMatrices(sun)
+  const rt=sun.shadow.map,rect=rt.scissor.clone(),projection=sun.shadow.camera.projectionMatrix.clone()
+  cache.track(parent)
+  const full=()=>{
+    assert.equal(needs(),true);assert.equal(rt.scissorTest,false)
+    cache.end();assert.equal(needs(),false)
+  }
+  full()
+  parent.position.x=2
+  assert.equal(needs(),true)
+  const {x,y,z:w,w:h}=rt.scissor
+  assert.equal(rt.scissorTest,true)
+  assert.ok(x<.45*rt.width&&x+w>.75*rt.width)
+  assert.ok(y<.45*rt.height&&y+h>.55*rt.height)
+  assert.ok(w*h<rt.width*rt.height*.1)
+  assert.ok(projection.equals(sun.shadow.camera.projectionMatrix))
+  cache.end()
+  assert.equal(rt.scissorTest,false)
+  assert.ok(rt.scissor.equals(rect))
+  assert.equal(needs(),false)
+  // A moving blade edits its buffer in place, without a matrix change.
+  const vertices=mesh.geometry.attributes.position
+  vertices.setX(0,-5);vertices.needsUpdate=true
+  assert.equal(needs(),true)
+  assert.ok(rt.scissorTest&&rt.scissor.x<rt.width*.2)
+  cache.end()
+  fixed.position.y+=.3;parent.position.x=1;full()
+  sun.position.y=.1;full()
+  mesh.visible=false;full()
+  mesh.visible=true;full()
+  rt.dispose();full()
+  rt.scissorTest=true
+  assert.equal(needs(),true)
+  cache.end()
+  assert.equal(rt.scissorTest,true,'leave an externally owned scissor untouched')
+})
 test('dynamic light, shader depth, skinned/animated or unknown alpha caster stays on native path',()=>{
   const f=fixture(),{needs,mesh,scene}=f
   const fresh=()=>{assert.equal(needs(),true);assert.equal(needs(),true)}

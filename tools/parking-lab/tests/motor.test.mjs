@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { angles, assess, clearance } from '../src/physics/physics.js';
 import { cars, makeLayout, scenes } from '../src/scenes/garage/layout.js';
-import { section } from '../src/physics/vehicle-outline.js'
+import { obstacleContour } from '../src/physics/vehicle-outline.js'
 import { createState, shiftGear, step, demoFrames, forecast } from '../src/physics/motor.js';
 
 const car = cars[0], straight = makeLayout(1, car);
@@ -219,9 +219,9 @@ for (const [index, scene] of scenes.entries()) {
       const layout = makeLayout(index, vehicle);
       layout.includeMirrors = false; // independent body and steered-tyre clearance check
       // The generic training cars still use a rectangular envelope.
-      // Neighbours are production meshes with rounded bumper sections.
-      const obstacles=layout.obstacles.map(o=>
-        layout.parked.includes(o)?{...o,...section(o,o)}:o)
+      // Use the solid footprints of neighbours and round stone posts.
+      // Independently check all four rectangle corners and steered tyres.
+      const obstacles=layout.obstacles.map(o=>obstacleContour(layout,o))
       const frames = demoFrames(layout, vehicle);
       assert.deepEqual(frames[0], {...createState(layout, vehicle), t:0});
       for (let i = 1; i < frames.length; i++) {

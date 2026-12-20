@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
-import {LEFT,RIGHT,BOTH,HALF_FLASH_MS as H,operateSignal,advanceSignals,litSignals,selectedSignals} from '../src/vehicles/turn-indicators.js'
+import {LEFT,RIGHT,BOTH,HALF_FLASH_MS as H,operateSignal,advanceSignals,litSignals,selectedSignals,cancelOnReturn} from '../src/vehicles/turn-indicators.js'
 import {driverCars} from '../src/controls/drivers.js'
 import {updateWheels} from '../src/vehicles/exterior.js'
 import {dmiCluster} from '../src/vehicles/sealdmi-display.js'
@@ -36,6 +36,40 @@ test('a remembered lever is exclusive, while hazards override without altering g
   const trip={ego:{signal:-1}}
   assert.equal(litSignals({...s,indicatorBits:BOTH,highway:trip,blink:false}),0)
   assert.equal(litSignals({...s,indicatorBits:BOTH,highway:trip,blink:true}),LEFT)
+})
+test('a substantial turn cancels on return through the detent even in reverse, off phase or a long frame',()=>{
+  for(const [bits,dir] of [[LEFT,-1],[RIGHT,1]])for(const gear of ['D','R']){
+    const s={gear,wheel:0}
+    operateSignal(s,bits,0)
+    function steer(deg){
+      const prev=s.wheel
+      s.wheel=deg*dir
+      return cancelOnReturn(s,prev)
+    }
+    for(const deg of [-200,0,75,10,90,450,21])assert.equal(steer(deg),false)
+    assert.equal(selectedSignals(s),bits)
+    advanceSignals(s,H)
+    assert.equal(steer(20),true)
+    assert.equal(selectedSignals(s),0)
+    assert.equal(advanceSignals(s,2*H),false)
+    steer(125);operateSignal(s,bits,3*H)
+    assert.equal(steer(-30),true)
+    assert.equal(litSignals(s),0)
+  }
+})
+test('hazards, an opposite request and highway controls cannot inherit an armed return',()=>{
+  const s={wheel:130}
+  operateSignal(s,RIGHT,0);cancelOnReturn(s,0)
+  operateSignal(s,BOTH,1);s.wheel=0
+  assert.equal(cancelOnReturn(s,130),false)
+  operateSignal(s,BOTH,2)
+  assert.equal(litSignals(s),RIGHT)
+  s.wheel=100;cancelOnReturn(s,0);operateSignal(s,LEFT,3)
+  s.wheel=0
+  assert.equal(cancelOnReturn(s,-45),false)
+  s.highway={ego:{signal:1}}
+  assert.equal(cancelOnReturn(s,-145),false)
+  assert.equal(selectedSignals(s),LEFT)
 })
 test('all five built-in vehicles keep independent brake/reverse/left/right uniform values without new draws',()=>{
   for(const car of driverCars){

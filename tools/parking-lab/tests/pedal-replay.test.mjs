@@ -75,7 +75,7 @@ test('rapid press/release in one simulation frame does not resurrect the pedal; 
   assert.deepEqual(c.frames().map(a=>a[2]),[false,.45,false,.45,false])
 })
 
-test('P and N held-brake physics and radar run on unchanged frames without triggering new drawing; R/D still refresh',()=>{
+test('all gears keep held-brake physics and radar live, draw steering and release, and skip identical frames',()=>{
   for(const gear of ['P','N','R','D']){
     const c=live(gear,100);c.tick(0);c.inputAction('brake',true,'keyboard',0)
     c.tick(20);c.tick(40)
@@ -83,9 +83,15 @@ test('P and N held-brake physics and radar run on unchanged frames without trigg
     for(let t=60;t<=1240;t+=20)c.tick(t)
     assert.equal(c.counts.steps-before.steps,60)
     assert.ok(c.counts.cues-before.cues>=60)
-    assert.equal(c.counts.refreshes-before.refreshes,'PN'.includes(gear)?0:60)
+    assert.equal(c.counts.refreshes-before.refreshes,0)
+    c.inputAction('right',true,'arrow',1240)
+    const turning=c.counts.refreshes
+    c.tick(1260);c.tick(1280)
+    assert.ok(c.s.wheel>0)
+    assert.ok(c.counts.refreshes>=turning+2)
+    c.inputAction('right',false,'arrow',1280)
     const release=c.counts.refreshes
-    c.inputAction('brake',false,'keyboard',1240)
+    c.inputAction('brake',false,'keyboard',1280)
     assert.ok(c.counts.refreshes>release)
   }
 })
@@ -99,11 +105,54 @@ test('a solid wall constrains speed without releasing the real pedal, changing g
     const frames=c.frames()
     assert.deepEqual(frames.at(-1).slice(1),[pct===100?true:pct/100,false])
     assert.equal(c.s.hold,false);assert.equal(c.s.gear,gear)
-    const x=c.s.pose.x,z=c.s.pose.z
+    const x=c.s.pose.x,z=c.s.pose.z,before={...c.counts}
     for(let t=1010;t<=4500;t+=10)c.tick(t)
+    assert.equal(c.counts.steps-before.steps,350)
+    assert.ok(c.counts.cues-before.cues>=350)
+    assert.equal(c.counts.refreshes,before.refreshes)
     assert.deepEqual(c.frames(),frames) // no fabricated pedal event or stuck-key history spam
     assert.ok(Math.hypot(c.s.pose.x-x,c.s.pose.z-z)<1e-7)
     c.inputAction('gas',false,'w',4500)
+    assert.ok(c.counts.refreshes>before.refreshes)
     assert.deepEqual(c.frames().at(-1).slice(1),[false,false])
+  }
+})
+
+test('a contact starts and ends with fresh frames, even at zero speed',()=>{
+  const c=live('D',100,true)
+  c.tick(0);c.inputAction('gas',true,'w',0)
+  for(let t=20;t<=1000;t+=20)c.tick(t)
+  assert.ok(c.s.rigid.still&&c.s.hit)
+  const before=c.counts.refreshes
+  c.s.contact={part:'右前角',name:'other wall'}
+  c.tick(1020)
+  assert.equal(c.counts.refreshes,before+1)
+  c.inputAction('brake',true,'s',1020)
+  const edge=c.counts.refreshes
+  c.tick(1040)
+  assert.ok(c.s.hold&&!c.s.hit)
+  assert.equal(c.counts.refreshes,edge+1)
+  c.tick(1060);c.tick(1080)
+  assert.equal(c.counts.refreshes,edge+1)
+  c.inputAction('left',true,'arrow',1080)
+  const turning=c.counts.refreshes
+  c.tick(1100)
+  assert.ok(c.s.wheel<0&&c.counts.refreshes>turning)
+})
+
+test('holding the steering key at full lock while stopped refreshes only when the wheel changes',()=>{
+  for(const gear of ['D','R']){
+    const c=live(gear,100)
+    c.tick(0);c.inputAction('right',true,'arrow',0)
+    for(let t=20;t<=2400;t+=20)c.tick(t)
+    assert.equal(c.s.wheel,c.car.lock)
+    const before=c.counts.refreshes
+    c.tick(2420);c.tick(2440)
+    assert.equal(c.counts.refreshes,before)
+    c.inputAction('right',false,'arrow',2440)
+    c.inputAction('left',true,'arrow',2440)
+    const edge=c.counts.refreshes
+    c.tick(2460)
+    assert.ok(c.s.wheel<c.car.lock&&c.counts.refreshes>edge)
   }
 })

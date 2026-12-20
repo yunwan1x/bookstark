@@ -204,6 +204,9 @@ export function makeCabin(car, textures = null, highway = false, trimGeometry = 
     box(s*width(base),.31*h,shoulder,.038,.61*h,.071,black)
     box(s*width(base),.63*h,shoulder,.066,.035*h,.065,0x171b20)
   }
+  // The visibility model ends here. Preserve its exact prefix when
+  // render-only footwell detail is appended and the vertices are indexed.
+  const sightCount=points.length/3
   if(highway||textures?.interior){
     // Dark recessed footwells and the shelf below the central display.
     for(const side of [-1,1]){
@@ -220,6 +223,7 @@ export function makeCabin(car, textures = null, highway = false, trimGeometry = 
   }
   const trim=trimMaterial(car, textures, highway||!!textures?.interior)
   const batched=finish(trim,true)
+  if(sightCount)batched.geometry.userData.sightCount=sightCount
   if(zones.length)batched.userData.controlAt=p=>{for(const f of zones){const hit=f(p);if(hit)return hit}return null}
   if(car.id==='sealdmi'&&textures?.interior){
     // Like the other transparent panes these are render-only. The opaque

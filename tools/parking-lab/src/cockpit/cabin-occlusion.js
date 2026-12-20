@@ -1,7 +1,8 @@
 // The direct-vision map uses the same cabin trim, glass, gaskets, housings and
 // stalks and wheel as the driver render. A car-local bounding volume hierarchy avoids
 // walking every triangle for every map cell. Rebuild only for geometry edits.
-import {Box3,Vector3,Ray,Matrix4,DoubleSide,BackSide} from 'three'
+import {Vector3,Ray,Matrix4} from 'three'
+import {trianglesOf,sightTrace} from './sight-index.js'
 import {makeCabin} from './cabin3d.js'
 import {makeCar} from '../vehicles/cars.js'
 import {rearOpening,clearsMirrorMask} from './rear-opening.js'
@@ -45,58 +46,43 @@ export function frontGroundBlind(car,config){
 
 const cache=new WeakMap()
 
-function build(triangles) {
-  const box=new Box3()
-  for(const {a,b,c} of triangles)box.expandByPoint(a).expandByPoint(b).expandByPoint(c)
-  if(triangles.length<=8)return {box,triangles}
-  const extent=box.getSize(new Vector3())
-  const axis=extent.x>extent.y&&extent.x>extent.z?'x':extent.y>extent.z?'y':'z'
-  const split=(box.min[axis]+box.max[axis])*1.5
-  let l=[],r=[]
-  for(const t of triangles)(t.a[axis]+t.b[axis]+t.c[axis]<split?l:r).push(t)
-  if(!l.length||!r.length){
-    const mid=triangles.length>>1
-    l=triangles.slice(0,mid)
-    r=triangles.slice(mid)
-  }
-  return {box,left:build(l),right:build(r)}
+const shapeKey=car=>[car.w,car.l,car.h,car.suv,car.eye,car.id].join('/')
+
+// Index at rest before the wheel is mounted or the optional alignment
+// marker added. Only the vertex data is retained, never the render objects.
+export function prepareWheelSight(car,column,rotor){
+  columns[+(car.id==='sealdmi')]??=trianglesOf(column)
+  rotors[wheelSkin(car)]??=trianglesOf(rotor)
 }
 
-function trianglesOf(root){
-  root.updateMatrixWorld(true)
-  const triangles=[]
-  root.traverseVisible(obj=>{
-    if(!obj.isMesh||obj.name==='Wheel contact')return
-    const {geometry,material}=obj,position=geometry.attributes.position,index=geometry.index
-    const vertices=Array.from({length:position.count},(_,i)=>
-      new Vector3().fromBufferAttribute(position,i).applyMatrix4(obj.matrixWorld))
-    const vertex=i=>vertices[index?index.getX(i):i]
-    const cull=material.side!==DoubleSide,back=material.side===BackSide
-    const pane=obj.userData.mirror,face=obj.userData.wheelFace
-    if(face){
-      const uv=geometry.attributes.uv
-      for(let i=0;i<vertices.length;i++){
-        vertices[i].u=uv.getX(i)
-        vertices[i].v=uv.getY(i)
-      }
-    }
-    for(let i=0;i<(index?.count??position.count);i+=3){
-      triangles.push({a:vertex(i+(back?2:0)),b:vertex(i+1),c:vertex(i+(back?0:2)),cull,pane,face})
-    }
-  })
-  return build(triangles)
+// The first forecast crossing the 8 m horizon can happen mid-manoeuvre.
+// Reuse the parked mesh in car space before the renderer positions it.
+// Exclude the glass tint, driving aids and footwell detail. Movable blades
+// are copied at rest to match the moulded ones in the optical model.
+export function prepareCabinSight(car,cabin,exterior){
+  const bodyKey=shapeKey(car),previous=cache.get(car)
+  if(previous?.bodyKey===bodyKey&&previous.shell)return
+  const trim=cabin.children[0],count=trim.geometry?.userData.sightCount
+  if(!count)return
+  const passenger=trianglesOf(cabin.getObjectByName('Passenger backrest'),undefined,true)
+  const bonnet=trianglesOf(cabin.getObjectByName('Bonnet'),undefined,true)
+  const body=[...trianglesOf(trim,count,true),...passenger,...bonnet,...trianglesOf(instrumentFrames(car).group)]
+  cache.set(car,{bodyKey,body,passenger,bonnet,shell:trianglesOf(exterior,undefined,true)})
 }
 
 function trees(car,cfg){
-  const bodyKey=[car.w,car.l,car.h,car.suv,car.eye,car.id].join('/')
+  const bodyKey=shapeKey(car)
   let state=cache.get(car)
   if(!state||state.bodyKey!==bodyKey){
+    // Independent measurements, flat mode and uncalibrated models have
+    // no live renderer to share. Use the same sight geometry on demand.
     const cabin=makeCabin(car)
     cabin.add(instrumentFrames(car).group)
     state={bodyKey,body:trianglesOf(cabin),passenger:trianglesOf(cabin.getObjectByName('Passenger backrest')),
-      bonnet:trianglesOf(cabin.getObjectByName('Bonnet')),mirrors:makeMirrors(car,[{},{},{}],true)}
+      bonnet:trianglesOf(cabin.getObjectByName('Bonnet'))}
     cache.set(car,state)
   }
+  state.mirrors??=makeMirrors(car,[{},{},{}],true)
   const key=[cfg.mirrorBase,cfg.convex,cfg.radius,JSON.stringify(cfg.mirrorFit),...cfg.mirror.flat()].join('/')
   if(state.key!==key){
     state.mirrors.update(cfg)
@@ -112,21 +98,16 @@ export function cabinOcclusion(car,cfg,eye){
   const pitch=driverPitch(car,eye,cfg)
   const fx=Math.sin(cfg.look)*Math.cos(pitch),fy=-Math.sin(pitch),fz=-Math.cos(cfg.look)*Math.cos(pitch)
   const ray=new Ray(eye.clone()),point=new Vector3()
-  let body,mirrors,passenger,bonnet,near2,far2,skip,toColumn,toRotor,shell,columnTree,rotorTree,hit
-  function blocked(node,sideMirror=false){
-    if(!ray.intersectBox(node.box,point))return false
-    if(!node.triangles)return blocked(node.left,sideMirror)||blocked(node.right,sideMirror)
-    for(const t of node.triangles){
-      if(t.pane===skip||!ray.intersectTriangle(t.a,t.b,t.c,t.cull,point))continue
-      // Identical to the mirrorView discard in the exterior paint shader.
-      if(sideMirror&&point.z<-.088*car.l&&point.y>.56*car.h&&Math.abs(point.x)>.40*car.w)continue
-      const d2=point.distanceToSquared(ray.origin)
-      if(d2>=near2&&d2<far2&&(!t.face||opaqueSpoke(point,t,car))){
-        hit=t
-        return true
-      }
-    }
-    return false
+  let body,mirrors,passenger,bonnet,near2,far2,skip,toColumn,toRotor,shell,columnTree,rotorTree
+  const {test,hit}=sightTrace(ray,point)
+  function accept(t,face,sideMirror){
+    // Identical to the mirrorView discard in the exterior paint shader.
+    if(sideMirror&&point.z<-.088*car.l&&point.y>.56*car.h&&Math.abs(point.x)>.40*car.w)return false
+    const d2=point.distanceToSquared(ray.origin)
+    return d2>=near2&&d2<far2&&(!face||opaqueSpoke(point,t,car))
+  }
+  function blocked(meshes,sideMirror=false){
+    return test(meshes,skip,accept,sideMirror)
   }
   function setRay(x,y,z,glass=-1){
     const a=x-eye.x,b=y-eye.y,c=z-eye.z

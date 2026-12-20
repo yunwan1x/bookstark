@@ -10,7 +10,7 @@ import {initialOrbit} from '../src/vehicles/exterior.js'
 import {alleyLines} from '../src/scenes/garage/alley-lines.js'
 import {milestones} from '../src/training/lesson.js'
 import {sceneMenu,siteInfo} from '../src/ui/scene-picker.js'
-import {assess,curvature} from '../src/physics/physics.js'
+import {advance,assess,curvature} from '../src/physics/physics.js'
 
 const vendor = new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hook=nodeModule.registerHooks?.({
@@ -177,6 +177,23 @@ test('车型结构物理指标：长轴距车型满舵内轮差显著大于短�
   assert.ok(Math.abs(golf.innerDiff-0.948)<0.0001,'Golf innerDiff '+golf.innerDiff)
   assert.ok(su7.innerDiff-golf.innerDiff>0.22)
   assert.ok(su7.sweptWidth>3.3 && golf.sweptWidth>2.9)
+})
+
+test('内轮差带从当前拖后轮心延伸到同一次转动后的领前轮心，浅转向不超出 8 米预览',()=>{
+  const xray=makePhysicsXray(new T.Scene())
+  const hub=(p,x,z)=>[p.x+Math.cos(p.yaw)*x-Math.sin(p.yaw)*z,p.z+Math.sin(p.yaw)*x+Math.cos(p.yaw)*z]
+  for(const car of driverCars)for(const side of [-1,1])for(const dir of [-1,1])for(const wheel of [side*car.lock,side*9]){
+    const pose={x:13,z:-18,yaw:side*2.9}
+    xray.update(true,{pose,wheel,gear:dir<0?'R':'D'},car)
+    const ribbon=xray.group.children[2].geometry.attributes.position
+    const ds=dir*Math.min(.85/Math.abs(curvature(car,wheel)),8)
+    const end=advance(pose,car,wheel,ds)
+    const at=(p,front)=>hub(p,side*(front?car.track:car.rearTrack)/2,car.l/2-car.rear-(front?car.wb:0))
+    for(const [i,[x,z]] of [[dir<0?1:0,at(pose,dir<0)],[ribbon.count-(dir<0?2:1),at(end,dir>0)]]){
+      assert.ok(Math.hypot(ribbon.getX(i)-x,ribbon.getZ(i)-z)<3e-6)
+    }
+    for(const mesh of xray.group.children.slice(1))assert.equal(mesh.frustumCulled,false)
+  }
 })
 
 test('内轮差及透视带与左右打满时前后轮各自轮心到瞬心的距离一致',()=>{

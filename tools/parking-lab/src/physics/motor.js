@@ -3,7 +3,7 @@ import { advance, angles, clearance, curvature, measuredWheels } from './physics
 import { frontTires, rearTires, mirrors, mirrorWidth, tireRadius, tireWidth } from './footprint.js'
 import {section,isKerb,builtObstacle,obstacleContour} from './vehicle-outline.js'
 import { contactInfo, firstContact } from './sweep.js'
-import {contactFrame,edgeSpeed,grounded,impulse,incoming,relocate,resting,staysOutside,twistPose} from './contact-response.js'
+import {contactFrame,edgeSpeed,grounded,impulse,incoming,relocate,resting,staysOutside,twistPose,twistVelocity} from './contact-response.js'
 export { mirrors }
 
 const TURN_RATE = 360 // steering wheel degrees per second
@@ -38,14 +38,22 @@ function returningWheel(s,ds,span) {
 // Use the same height-aware pairs for stationary clearance and for motion.
 // The nominal body contains both rear wheels and the straight front wheels.
 // A body gap greater than the combined overhangs rules out the extra pairs.
-function pairs(pose,layout,car,wheel,visit,limit,turning=false,obstacles=layout.obstacles) {
+function pairs(pose,layout,car,wheel,visit,limit,turning=false,obstacles=layout.obstacles,first=0) {
   const body = {x:pose.x,z:pose.z,yaw:pose.yaw,w:car.w,l:car.l}
   const own = layout.includeMirrors && car.wb && mirrors(pose,car)
   const tires = car.wb && (wheel || turning) && frontTires(pose,car,wheel)
   const overhang = Math.max(own ? mirrorWidth : 0,
     tires ? Math.hypot(tires[0].w,tires[0].l)/2 : 0)
+  const c=Math.abs(Math.cos(pose.yaw||0)),s=Math.abs(Math.sin(pose.yaw||0))
+  const halfX=(c*car.w+s*car.l)/2,halfZ=(s*car.w+c*car.l)/2
   let full
-  for (const obstacle of obstacles) {
+  for (let j=0;j<obstacles.length;j++) {
+    const index=j===0?first:j===first?0:j
+    const obstacle=obstacles[index]
+    // Reject only when even the expanded world boxes cannot meet.
+    // (w+l)/2 bounds either projected half extent at every orientation.
+    const reach=limit()+overhang+(layout.includeMirrors?mirrorWidth:0)+(obstacle.w+obstacle.l)/2+1e-9
+    if(!obstacle.outline&&(Math.abs(obstacle.x-pose.x)>halfX+reach||Math.abs(obstacle.z-pose.z)>halfZ+reach))continue
     const d = clearance(body,obstacle)
     const parked = layout.includeMirrors && (obstacle.wb || layout.parked?.includes(obstacle))
     if (d>limit()+overhang+(parked?mirrorWidth:0)) continue
@@ -84,13 +92,23 @@ function pairs(pose,layout,car,wheel,visit,limit,turning=false,obstacles=layout.
   }
 }
 
+// Only a search-order hint for scalar distances. No cached gap or geometry:
+// recheck the candidate and every possible challenger even after in-place
+// edits. Reports and continuous sweeps retain the original tie order.
+const nearIndex=new WeakMap()
 export function nearest(pose,layout,car,report=null,wheel=0,obstacles=layout.obstacles) {
   let gap = Infinity
+  if(!Array.isArray(obstacles))obstacles=Array.from(obstacles)
+  const hint=!report&&obstacles.length>1?nearIndex.get(obstacles):0
+  const first=hint<obstacles.length?hint:0
+  let closest
   pairs(pose,layout,car,wheel,(a,b,obstacle,d)=>{
     if (d>=gap) return
-    gap=d
+    gap=d;closest=obstacle
     if (report) Object.assign(report,{a,b,obstacle})
-  },()=>gap,false,obstacles)
+  },()=>gap,false,obstacles,first)
+  if(!report&&closest&&obstacles.length>1&&closest!==obstacles[first])
+    nearIndex.set(obstacles,obstacles.indexOf(closest))
   return gap
 }
 
@@ -130,6 +148,24 @@ export function rollBy(roll,car,wheel,ds) {
   }
   roll[2]+=rearSpin*(1+rear)
   roll[3]+=rearSpin*(1-rear)
+  return roll
+}
+
+// After impact the steering rack no longer determines the centre of
+// rotation. Integrate each hub's velocity along its rolling direction.
+// Side slip contributes to the steered wheels only. The projections are
+// constant over a body-fixed twist, even if it is cut short by a second hit.
+export function rollTwist(roll,car,wheel,pose,v,dt){
+  const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw)
+  const fore=s*v.vx-c*v.vz,side=c*v.vx+s*v.vz
+  const yaw=v.omega,frontSide=side+yaw*(car.wb+car.rear-car.l/2)
+  const front=yaw*car.track/2,rear=yaw*(car.rearTrack??car.track)/2
+  const {left,right}=angles(car,wheel)
+  const f=-dt/wheelLoad(car).rolling,r=-dt/wheelLoad(car,true).rolling
+  roll[0]+=f*((fore+front)*Math.cos(left)+frontSide*Math.sin(left))
+  roll[1]+=f*((fore-front)*Math.cos(right)+frontSide*Math.sin(right))
+  roll[2]+=r*(fore+rear)
+  roll[3]+=r*(fore-rear)
   return roll
 }
 
@@ -252,6 +288,9 @@ function fixedState(s,v,car) {
   const still=resting(v,car)
   s.rigid=still?{vx:0,vz:0,omega:0,sign:v.sign,still:true}:{...v,still:false}
   s.v=still?0:v.sign*Math.hypot(v.vx,v.vz)
+  // Free-drive acceleration is no longer a tyre power estimate during
+  // an impulse or sideways slide. The next free step supplies a new one.
+  if(car.id==='sealdmi')s.driveAcceleration=undefined
   // Do not set hold, select Park, or release driver inputs here.
 }
 // Report the actual pre-impulse closing speed at the witness, including
@@ -275,10 +314,11 @@ function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact) {
     travel = hit ? Math.sign(ds)*Math.max(0,hit.distance-retreat) : ds
     s.pose = advance(start,car,wheel,travel)
     s.wheel = hit&&turn ? turn.wheelAt(Math.abs(travel)) : nextWheel
+    if(!hit)break
     s.gap = nearest(s.pose,layout,car,null,s.wheel)
     // Clearance treats almost touching edges as contact. On a grazing arc,
     // leave just enough positive clearance to drive back along that arc.
-    if (!hit || travel===0 || s.gap>0) break
+    if (travel===0 || s.gap>0) break
     retreat*=2
   } while (true)
   rollBy(s.roll,car,wheel,travel)
@@ -305,13 +345,20 @@ function steer(s,layout,car,target,physical=false,onSteerTouch) {
   const a0 = angles(car,from), a1 = angles(car,target)
   const delta = [a1.left-a0.left,a1.right-a0.right]
   const tires = frontTires(s.pose,car,from)
+  // Each upright pivots about a fixed hub. Its full-height swept disc
+  // also encloses every shorter chord used for low pavement edges.
+  const radius=Math.hypot(tires[0].w,tires[0].l)/2
   let u=1, hit
   for (const obstacle of layout.obstacles) {
-    const boxes = obstacle.h<tireRadius(car) ? frontTires(s.pose,car,from,obstacle.h) : tires
-    const contour=obstacleContour(layout,obstacle)
+    const reach=radius+(obstacle.w+obstacle.l)/2+1e-9
+    let boxes
     for (let i=0;i<2;i++) {
-      const a=boxes[i], k=delta[i]
-      if (!k || clearance(a,obstacle)>Math.abs(k)*Math.hypot(a.w,a.l)/2+1e-10) continue
+      const hub=tires[i], k=delta[i]
+      if (!k || !obstacle.outline&&(Math.abs(hub.x-obstacle.x)>reach||Math.abs(hub.z-obstacle.z)>reach)) continue
+      boxes??=obstacle.h<tireRadius(car) ? frontTires(s.pose,car,from,obstacle.h) : tires
+      const a=boxes[i]
+      if (clearance(a,obstacle)>Math.abs(k)*radius+1e-10) continue
+      const contour=obstacleContour(layout,obstacle)
       const t = firstContact(a,contour,{x:a.x,z:a.z,k,vx:0,vz:0},1)
       if (t===Infinity) continue
       const key = i?'right':'left', end = a0[key]+t*k
@@ -323,7 +370,7 @@ function steer(s,layout,car,target,physical=false,onSteerTouch) {
       }
       if (hi<=u) {
         u=hi
-        hit=contactInfo({a,b:contour,pose:s.pose,obstacle},layout,car)
+        hit=contactInfo({a:{...a,yaw:a.yaw+t*k},b:contour,pose:s.pose,obstacle},layout,car)
       }
     }
   }
@@ -335,10 +382,10 @@ function steer(s,layout,car,target,physical=false,onSteerTouch) {
     do {
       s.wheel=from+Math.sign(target-from)*Math.max(0,u*Math.abs(target-from)-retreat)
       retreat*=2
-    } while (s.wheel!==from && nearest(s.pose,layout,car,null,s.wheel)===0)
+      s.gap=nearest(s.pose,layout,car,null,s.wheel)
+    } while (s.wheel!==from && s.gap===0)
+    return u*Math.abs(target-from)/TURN_RATE
   }
-  s.gap=nearest(s.pose,layout,car,null,s.wheel)
-  if (hit) return u*Math.abs(target-from)/TURN_RATE
 }
 // CCD for the post-impact rigid twist. Use exactly the same height-aware
 // proxies as normal driving, including mirror housings, wheel chords and
@@ -381,9 +428,8 @@ function contactStep(s,layout,car,wheelTarget,free,target,rate,dt,onImpact,onSte
     const used=hit?hit.time:remaining
     const safe=hit?Math.max(0,used-2e-7/bound):used
     s.pose=twistPose(from,v,safe)
-    const mid=(from.yaw+s.pose.yaw)/2
-    const ds=(s.pose.x-from.x)*Math.sin(mid)-(s.pose.z-from.z)*Math.cos(mid)
-    rollBy(s.roll,car,s.wheel,ds)
+    rollTwist(s.roll,car,s.wheel,from,v,safe)
+    v=twistVelocity(v,used)
     if(!hit){remaining=0;break}
     first??=dt-remaining+used
     touch(s,hit)
@@ -449,6 +495,7 @@ export function step(s, layout, car, input, dt) {
   let free=released&&wheelTarget===s.wheel;
   s.targetReached=wheelTarget===s.wheel;
   const previousRoll=s.roll,physical=input.physicalContact===true;
+  const startPose=s.pose,startWheel=s.wheel;
   let first, activeFrameTime=0;
   s.hit = false;
   delete s.contact;
@@ -480,7 +527,8 @@ export function step(s, layout, car, input, dt) {
         if(s.roll===previousRoll)s.roll=copyRoll(s);
         const time=contactStep(s,layout,car,wheelTarget,free,target,rate,remaining,input.onImpact,input.onSteerTouch);
         if(time!==undefined)first??=activeFrameTime+time;
-        if(brake && !s.v && s.rigid?.still)s.hold=true;
+        // Contact recovery may already have removed the settled rigid state.
+        if(brake && !s.v && (!s.rigid||s.rigid.still))s.hold=true;
         break;
       }
       const prev=s.v, ramp=Math.abs(target-prev)/rate;
@@ -513,6 +561,11 @@ export function step(s, layout, car, input, dt) {
       remaining-=s.rigid&&contactTime!==undefined?contactTime:span;
     }
   }
+  // The free-motion integrator consumes the exact sweep, not the distance
+  // readout. Measure that once at the final pose. Contacts still refresh
+  // clearance immediately for retreat, solver recovery and early returns.
+  if(!s.rigid&&(s.pose!==startPose||s.wheel!==startWheel))
+    s.gap=nearest(s.pose,layout,car,null,s.wheel);
   return first;
 }
 
@@ -538,6 +591,7 @@ export function demoFrames(layout, car, {keyframesOnly=false}={}) {
     const start = s.wheel, startTime=t;
     animate(Math.abs(wheel - start) / TURN_RATE, u => {
       steer(s,layout,car,u===1?wheel:start + (wheel - start) * u);
+      if(!s.hit)s.gap=nearest(s.pose,layout,car,null,s.wheel);
       if (s.hit) t=startTime+Math.abs(s.wheel-start)/TURN_RATE;
     });
   }

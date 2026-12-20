@@ -1,24 +1,28 @@
 import {corners} from './physics.js'
-import {convexGap} from './vehicle-outline.js'
+import {bodyPart,convexGap} from './vehicle-outline.js'
 
 // A root candidate sees the exact current bound; leave all comparisons
 // and rounding in the same order as firstContact's original edge test.
-function closerRoot(q,h,limit,first,pz,u,v,halfLength) {
-  if (!(q>=0)) return first
+function closerRoot(q,h,limit,first,pz,u,v,halfLength,maxQ) {
+  if (!(q>=0&&q<=maxQ)) return first
   const t = h ? Math.atan(h*q)/h : q
   if (t>limit+1e-12 || t>=first) return first
   const along = pz + q*(v+h*q*u)/(1+(h*q)**2)
   return Math.abs(along)<=halfLength+1e-11 ? Math.min(t,limit) : first
 }
 
-// A rigid rectangle moves with constant angular velocity k. At t = 0 its
+// A rigid footprint moves with constant angular velocity k. At t = 0 its
 // reference point (x,z) has velocity (vx,vz). For driving, t measures rear
 // axle travel in metres. For turning a stationary tyre, it is turn fraction.
-// The first contact of two disjoint rectangles must be a vertex on an edge.
+// The first contact of two disjoint polygons must be a vertex on an edge.
 // Test vertices of each in the other's rest frame (the inverse motion has
 // opposite velocities). The caller limits each rotation to less than pi.
 export function firstContact(a,b,{x,z,vx,vz,k},limit) {
   let first = Infinity
+  // Bound tan(x)/x by 1/(1-x²/2) for |x| < 1. Reject late roots
+  // before atan. Leave ample room for the solver's endpoint tolerance.
+  const dt=limit+1e-9,dt2=dt*dt,angle=Math.abs(k)*dt
+  const maxQ=angle<2?dt/(1-angle*angle/8):Infinity
   function vertices(src,dest,sign) {
     const c = Math.cos(dest.yaw||0), s = Math.sin(dest.yaw||0)
     const h = sign*k/2
@@ -31,7 +35,7 @@ export function firstContact(a,b,{x,z,vx,vz,k},limit) {
         const edge = single ? 0 : i===0 ? -halfWidth : halfWidth
         const d = px-edge, A = h*(d*h-v)
         if (!A) {
-          if (u) first = closerRoot(-d/u,h,limit,first,pz,u,v,halfLength)
+          if (u) first = closerRoot(-d/u,h,limit,first,pz,u,v,halfLength,maxQ)
           continue
         }
         const disc = u*u - 4*A*d
@@ -41,8 +45,8 @@ export function firstContact(a,b,{x,z,vx,vz,k},limit) {
         // undoing the half-angle denominator. Keep this below clearance EPS.
         if (disc < -4*Math.abs(A)*1e-12) continue
         const q = -.5*(u+(u<0?-1:1)*Math.sqrt(Math.max(0,disc)))
-        first = closerRoot(q/A,h,limit,first,pz,u,v,halfLength)
-        if (q && disc>0) first = closerRoot(d/q,h,limit,first,pz,u,v,halfLength)
+        first = closerRoot(q/A,h,limit,first,pz,u,v,halfLength,maxQ)
+        if (q && disc>0) first = closerRoot(d/q,h,limit,first,pz,u,v,halfLength,maxQ)
       }
     }
     if(dest.outline){
@@ -56,7 +60,12 @@ export function firstContact(a,b,{x,z,vx,vz,k},limit) {
         for(const p of pts){
           const dx=p.x-midX,dz=p.z-midZ
           const ux=vx-k*(p.z-z),uz=vz+k*(p.x-x)
-          test(c*dx+s*dz,c*dz-s*dx,sign*(c*ux+s*uz),sign*(c*uz-s*ux),0,len*.5,true)
+          // Each vertex has constant speed along its arc. If even that
+          // arc length falls short of the nearest point on this finite
+          // edge, no quadratic solve is needed. Include grazing contacts.
+          const px=c*dx+s*dz,pz=c*dz-s*dx,over=Math.max(0,Math.abs(pz)-len*.5)
+          if(px*px+over*over>(ux*ux+uz*uz)*dt2+1e-9)continue
+          test(px,pz,sign*(c*ux+s*uz),sign*(c*uz-s*ux),0,len*.5,true)
         }
       }
       return
@@ -99,10 +108,7 @@ function atContact(a,b) {
 
 export function contactInfo(report,layout,car) {
   const {a,b,pose,obstacle}=report,pt=atContact(a,b)
-  const c=Math.cos(pose.yaw||0),u=Math.sin(pose.yaw||0)
-  const x=(pt.x-pose.x)*c+(pt.z-pose.z)*u,f=(pt.x-pose.x)*u-(pt.z-pose.z)*c
-  const side=Math.abs(x)<car.w*.28?'':x>0?'右':'左'
-  const part=a.part || (Math.abs(f)<car.l*.36?side+'侧车身':side?side+(f>0?'前角':'后角'):(f>0?'车头':'车尾'))
+  const part=a.part||bodyPart(pt,pose,car,obstacle)
   const name=obstacle.name || (layout.parked?.includes(obstacle)?'邻车':layout.pillars?.includes(obstacle)?'立柱':'墙面')
   return {...report,pt,part,name}
 }

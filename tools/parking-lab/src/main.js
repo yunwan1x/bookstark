@@ -4,7 +4,8 @@ import {supportsHeadlamps} from './vehicles/su7-headlamps.js'
 import {supportsWipers,stepWiper} from './controls/wipers.js'
 import {practicePedals,pedalPresets} from './controls/pedal-force.js'
 import {bindEquipment} from './controls/vehicle-equipment.js'
-import {advanceSignals,selectedSignals,HALF_FLASH_MS} from './vehicles/turn-indicators.js'
+import {advanceSignals,selectedSignals,cancelOnReturn,HALF_FLASH_MS} from './vehicles/turn-indicators.js'
+import {movementText} from './vehicles/drive-status.js'
 import {highwayTrip,highwayTitle} from './scenes/highway/highway-ui.js'
 import {initialOrbit} from './vehicles/exterior.js'
 import {bindDriving,bindGearPedals,menus,bindGlance,driveClock} from './controls/driving-input.js'
@@ -949,7 +950,7 @@ function sync(){
   if(inspected)settings.expand=inspected.expand
   settings.kerb=kerbLook||!!inspected?.kerb
   if(settings.kerb)settings.mirror=kerbMirror(car,cfg)
-  const movement=st.hold?'驻停':'行驶中'
+  const movement=movementText(st)
   if(!film&&(settings.quiz||!coaching&&cfg.view!==3&&panel!=='precision')){
     settings.coach=false
     if(settings.quiz||settings.unassisted)settings.assist=false
@@ -1235,7 +1236,7 @@ function initEvents(){
 const driveUntil=driveClock(dt=>{
   if(!film&&!isLocked()&&(actions.size||brakeTap||s.v||s.rigid&&!s.rigid.still||lockTarget!=null||!s.hold&&cfg.creep&&'RD'.includes(s.gear))){
     const before=s.wheel,prev=s.pose,previousSpeed=s.v,previousContact=s.hit&&s.contact
-    const previousHold=s.hold,previousGap=s.gap,previousAcceleration=s.driveAcceleration
+    const previousHold=s.hold,previousGap=s.gap,previousAcceleration=s.driveAcceleration,previousRoll=s.roll
     const previousRigid=s.rigid,previousLock=lockTarget,previousReturn=s.returnMotion,previousHit=s.hit
     const left=actions.has('left'),right=actions.has('right')
     const pedals=pedalFrame(brakeTap)
@@ -1243,6 +1244,7 @@ const driveUntil=driveClock(dt=>{
       held:driving.gripping()||left||right||fixedAngle,returnMode:cfg.returnMode,
       releaseTarget:lockTarget!=null&&!fixedAngle&&lockTarget!==0,
       gas:pedals.gas,brake:pedals.braking,creep:cfg.creep,physicalContact:true,onImpact:parkingImpact,onSteerTouch:parkingImpact},dt)??dt
+    if(s.indicatorLever)cancelOnReturn(s,before)
     if(lockTarget!=null&&s.targetReached){lockTarget=null;dragTarget=false}
     const moved=s.pose.x!==prev.x||s.pose.z!==prev.z
     const newContact=s.hit&&(!previousContact||previousContact.name!==s.contact?.name||previousContact.part!==s.contact?.part)
@@ -1252,12 +1254,15 @@ const driveUntil=driveClock(dt=>{
     }
     brakeTap=false
     updateParkingCues()
-    // Brake/key edges already dirty the display. Keep stepping physics and
-    // leasing the radar tone. Only suppress the identical, settled P/N tick.
-    // Unknown gears, active contacts/steering and every R/D tick keep drawing.
-    const settled=(s.gear==='P'||s.gear==='N')&&!s.v&&!previousSpeed&&!moved&&s.pose.yaw===prev.yaw&&
+    // Pedal edges, signals, wipers and head motion dirty their own frames.
+    // Physics, radar and the contact HUD keep running. A stopped chassis
+    // alone isn't enough: recheck the contact, rack and all four wheels.
+    const sameConstraint=previousRigid?.still&&s.rigid?.still&&previousHit===s.hit&&!newContact&&
+      previousRoll?.every((angle,i)=>angle===s.roll?.[i])
+    const resting=previousHit||s.hit||previousRigid||s.rigid?sameConstraint:s.hold
+    const settled=resting&&!s.v&&!previousSpeed&&!moved&&s.pose.yaw===prev.yaw&&
       s.wheel===before&&s.hold===previousHold&&s.gap===previousGap&&s.driveAcceleration===previousAcceleration&&
-      !previousHit&&!s.hit&&!previousRigid&&!s.rigid&&lockTarget===previousLock&&!s.returnMotion&&!previousReturn
+      lockTarget===previousLock&&!s.returnMotion&&!previousReturn
     if(!settled)refresh()
   }
 })
@@ -1278,12 +1283,12 @@ function tick(now){
   // only a changed edge. Old saved frames with no signals remain unlit.
   const flashing=!film&&!document.hidden&&selectedSignals(s)
   const signalEdge=flashing&&advanceSignals(s,now)
-  if(!film&&!paused&&!document.hidden&&supportsWipers(car,localCars.has(car.id)))cockpit?.indicator(s.indicatorBits||0)
   const wiping=!film&&!document.hidden&&supportsWipers(car,localCars.has(car.id))&&stepWiper(s,now,0)
   const changed=signalEdge||wiping
   if(film?.play&&!paused)jump(film.t+dt*rate)
   const previous=history.at(-1)
   driveUntil(now)
+  if(!film&&!paused&&!document.hidden&&supportsWipers(car,localCars.has(car.id)))cockpit?.indicator(s.indicatorBits||0)
   updateParkingCues(now)
   // A held pedal (or a hand at full lock) is an input, not a displacement.
   // The physics step records any motion or actual steering change. Only

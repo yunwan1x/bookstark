@@ -55,6 +55,17 @@ export function innerRadii(car, radius) {
   };
 }
 
+// The front hub leads the rear hub in azimuth around the ICR. The
+// difference band spans both paths, from the trailing hub now to the
+// leading hub after the same vehicle rotation. Limit gentle turns by
+// metres of rear-axle travel, not a fixed angle covering several blocks.
+export function turnArcs(car,radius,base,direction) {
+  const r=Math.abs(radius),sign=Math.sign(radius)
+  const front=base+sign*Math.atan2(car.wb,r-car.track/2)
+  const sweep=sign*direction*Math.min(.85,8/r)
+  return {sweep,start:direction<0?front:base,end:(direction<0?base:front)+sweep}
+}
+
 // ds is signed travel at the rear axle midpoint. Integrate its circular arc
 // via the chord, then add the displacement due to rotating the body offset.
 export function advance(pose, car, wheel, ds) {

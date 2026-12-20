@@ -2,6 +2,7 @@ import * as T from 'three'
 import {dmiHem} from '../vehicles/sealdmi.js'
 import {windscreenDepth} from '../vehicles/front-shell.js'
 import {exteriorBody} from '../vehicles/cars.js'
+import {localCars} from '../vehicles/mod-mesh.js'
 import {grids,nx,nz,stations} from './bonnet-tables.js'
 
 const cache=new Map()
@@ -13,10 +14,21 @@ function elevationMap(id){
   return table
 }
 
+// Keep only the last stock fit. It never enters the scene. Each new
+// render owns its buffers and can dispose or edit them independently.
+let lastFit
 // The driver renderer, the point-visibility solver and the seat inspector
 // all consume this same measured section. No camera-dependent displacement.
 export function bonnetGeometry(car,base,fw){
   const {w,l,h}=car,table=grids[car.id]&&elevationMap(car.id)
+  const body=table&&exteriorBody({...car,noHousing:true}).body
+  let key
+  if(body&&!car.custom&&!localCars.has(car.id)){
+    key=[car.id,w,l,h,car.suv,base,fw,body]
+    for(const a of [body.attributes.position,body.attributes.surface,body.index])
+      key.push(a,a?.array,a?.version,a?.count)
+    if(lastFit&&key.every((v,i)=>Object.is(v,lastFit.key[i])))return lastFit.template.clone()
+  }
   const cols=table?2*nx:32,rows=table?nz:10
   const verts=[],colour=[],index=[]
   const gutter=new Int16Array(cols+1).fill(rows+1)
@@ -124,7 +136,7 @@ export function bonnetGeometry(car,base,fw){
     // Recess the closed backing by a millimetre, keeping the original
     // painted panel above it and eliminating coplanar depth flicker.
     if(!continuous)for(let i=1;i<verts.length;i+=3)verts[i]-=.0012
-    paintedNose(car,verts,colour,index)
+    paintedNose(body,car,verts,colour,index)
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(verts,3))
@@ -194,11 +206,12 @@ export function bonnetGeometry(car,base,fw){
       n.setXYZ(k,raw.x,raw.y,raw.z)
     }
   }
+  if(key)lastFit={key,template:g.clone()}
   return g
 }
 
-function paintedNose(car,positions,colours,indices){
-  const {w,h,l}=car,{body}=exteriorBody({...car,noHousing:true})
+function paintedNose(body,car,positions,colours,indices){
+  const {w,h,l}=car
   // Leave the driver's continuous rear panel as the only visible layer.
   // The original triangles are still needed at the nose and its undercuts.
   const dmi=car.id==='sealdmi',limit=car.id==='su7'||dmi?.295:.205

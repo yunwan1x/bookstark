@@ -20,11 +20,18 @@ function cameraStamp(){
   }
 }
 
+// mirrorGeometry supplies a fresh set of axes in world space. Changing
+// the seat, mirror carrier, curvature or aim changes this key.
+function sameSide(a,b){
+  return a.w===b.w&&a.h===b.h&&a.radius===b.radius&&a.center.equals(b.center)&&
+    a.eye.equals(b.eye)&&a.n.equals(b.n)&&a.right.equals(b.right)&&a.up.equals(b.up)
+}
 export function garageReflections(){
   const floorEye=cameraStamp(),mirrorEye=cameraStamp()
-  let previous=null,hood=false,floor=false,mirror=false
+  const sides=[null,null,null]
+  let previous=null,hood=false,floor=false,mirror=false,rear=null
   let width,height,wiper,reading
-  function reset(){previous=null;hood=floor=mirror=false}
+  function reset(){previous=null;hood=floor=mirror=false;sides.fill(null);rear=null}
   return {
     reset,
     begin(state,beams,fog,target,w,h){
@@ -34,7 +41,7 @@ export function garageReflections(){
          previous.gradeAngle!==gradeAngle||previous.bankAngle!==bankAngle||
          previous.beams!==beams||previous.reverse!==reverse||previous.braking!==braking||
          previous.fog!==fog||previous.target!==target||previous.w!==w||previous.h!==h){
-        hood=floor=mirror=false
+        reset()
         previous={x,y,z,yaw,gradeAngle,bankAngle,beams,reverse,braking,fog,target,w,h}
       }
     },
@@ -69,6 +76,29 @@ export function garageReflections(){
       wiper=state.wiperStroke;reading=state.readingLights
       mirror=true
     },
-    invalidateMirror(){mirror=false}
+    invalidateMirror(){mirror=false},
+    // The camera sees all four wheels. Steering can be ignored only if
+    // both front wheels and their shadows are fully outside its frustum.
+    side(i,g,rt,s,draw){
+      const last=sides[i],spin=s.roll
+      if(last&&last.rt===rt&&last.w===rt.width&&last.h===rt.height&&
+         last.wiper===s.wiperStroke&&last.lamps===s.indicatorBits&&last.dome===s.readingLights&&
+         (last.hidden||last.wheel===s.wheel)&&last.roll.every((x,j)=>x===spin?.[j])&&sameSide(last.g,g))return
+      sides[i]=null
+      const hidden=draw()
+      if(previous)sides[i]={g,rt,w:rt.width,h:rt.height,hidden,wheel:s.wheel,
+        wiper:s.wiperStroke,lamps:s.indicatorBits,dome:s.readingLights,
+        roll:[spin?.[0],spin?.[1],spin?.[2],spin?.[3]]}
+    },
+    invalidateSide(i){sides[i]=null},
+    // The bumper camera excludes the host vehicle. Its only moving
+    // geometry in a stopped garage is the optional steering guide.
+    rear(rt,guides,draw){
+      if(!guides&&rear===rt)return
+      rear=null
+      draw()
+      if(previous&&!guides)rear=rt
+    },
+    invalidateRear(){rear=null}
   }
 }

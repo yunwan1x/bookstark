@@ -14,11 +14,24 @@ export function operateSignal(s,command,now){
   if(command===BOTH)s.hazards=!s.hazards
   else if(command===LEFT||command===RIGHT)s.indicatorLever=s.indicatorLever===command?0:command
   else return false
+  s.indicatorArmed=false
   const next=selectedSignals(s)
   if(next!==old){
     s.indicatorBits=next
     s.indicatorEdge=next?now+HALF_FLASH_MS:0
   }
+  return true
+}
+// Training detent in steering-wheel degrees, independent of speed, gear
+// and blink phase. A small correction must not cancel a deliberate signal.
+export function cancelOnReturn(s,before){
+  if(!s.indicatorLever||s.hazards||s.highway||s.wheel===before)return false
+  const side=s.indicatorLever===LEFT?-1:1
+  const from=side*before,to=side*s.wheel
+  if(Math.max(from,to)>=90)s.indicatorArmed=true
+  if(!s.indicatorArmed||from<=20||to>20)return false
+  s.indicatorArmed=false
+  s.indicatorLever=s.indicatorBits=s.indicatorEdge=0
   return true
 }
 export function advanceSignals(s,now){

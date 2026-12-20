@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PerspectiveCamera} from '../../../static/vendor/three/0.185.1/three.module.min.js'
+import {PerspectiveCamera,Vector3} from '../../../static/vendor/three/0.185.1/three.module.min.js'
 import {garageReflections} from '../src/rendering/garage-reflections.js'
 
 function fixture(){
@@ -64,6 +64,56 @@ test('lighting, gear, markers, viewport and pose invalidate the indoor captures 
     n++
     assert.equal(frame(still).floor,n)
   }
+})
+
+test('side mirrors reuse only a valid target and matching optics, lights, wheels and swept steering visibility',()=>{
+  const {cache,rt,state,frame}=fixture()
+  state.roll=[0,0,0,0]
+  const g={w:.18,h:.12,radius:1.3,center:new Vector3(),eye:new Vector3(),n:new Vector3(1,0,0),
+    right:new Vector3(0,0,1),up:new Vector3(0,1,0)}
+  const counts=[0,0,0]
+  function draw(){
+    frame()
+    for(const i of [0,2])cache.side(i,{...g},rt,state,()=>{counts[i]++;return i===0})
+    return [counts[0],counts[2]]
+  }
+  assert.deepEqual(draw(),[1,1])
+  state.wheel=150
+  assert.deepEqual(draw(),[1,2])
+  assert.deepEqual(draw(),[1,2])
+  for(const update of [()=>state.roll[3]++,()=>state.indicatorBits=1,()=>state.wiperStroke=.4,()=>state.braking=true,
+    ()=>state.pose.x++,()=>rt.width++,()=>g.radius=0,()=>g.eye=new Vector3(.03,0,0),
+    ()=>g.center=new Vector3(.02,0,0),()=>g.n=new Vector3(.94,.2,0),()=>cache.reset()]){
+    const [a,b]=draw();update()
+    assert.deepEqual(draw(),[a+1,b+1])
+  }
+  const [a,b]=draw()
+  cache.invalidateSide(2)
+  assert.deepEqual(draw(),[a,b+1])
+  cache.invalidateSide(0)
+  assert.throws(()=>cache.side(0,g,rt,state,()=>{throw Error('failed')}),/failed/)
+  assert.deepEqual(draw(),[a+1,b+1])
+})
+
+test('fixed rear feed never retains a previous path, disposed attachment or old light state',()=>{
+  const {cache,state,frame,rt}=fixture()
+  let n=0
+  function rear(guides=false){
+    frame()
+    cache.rear(rt,guides,()=>n++)
+    return n
+  }
+  assert.equal(rear(),1)
+  state.wheel=38
+  assert.equal(rear(),1)
+  assert.equal(rear(true),2)
+  assert.equal(rear(true),3)
+  assert.equal(rear(),4)
+  assert.equal(rear(),4)
+  cache.invalidateRear();assert.equal(rear(),5)
+  state.braking=true;assert.equal(rear(),6)
+  state.pose.z-=.0001;assert.equal(rear(),7)
+  cache.reset();assert.equal(rear(),8)
 })
 
 test('a rejected or failed floor capture is retried before reuse',()=>{

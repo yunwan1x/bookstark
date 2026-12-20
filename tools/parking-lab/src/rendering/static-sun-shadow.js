@@ -1,4 +1,4 @@
-import {Object3D,PCFShadowMap} from 'three'
+import {Box3,Matrix4,Object3D,PCFShadowMap,Vector4} from 'three'
 
 // The garden bakes this canvas once. No other alpha-sampled caster, canvas
 // or external image gets an exemption merely for having the same dimensions.
@@ -16,8 +16,49 @@ export function registerStreetCanopy(material,map){
 export function makeStaticSunCache(){
   const saved=[]
   let valid=false,lastTarget=null,i,changed,unknown,countSun
-  const reset=()=>{valid=false;saved.length=0}
-  const note=v=>{if(saved[i]!==v)changed=true;saved[i++]=v}
+  let moving,actor,full,restricted=false
+  const current=new Box3(),previous=new Box3(),bounds=new Box3(),local=new WeakMap()
+  const clip=new Matrix4(),project=new Matrix4(),oldRect=new Vector4()
+  const reset=()=>{valid=false;saved.length=0;previous.makeEmpty()}
+  function track(...roots){
+    reset()
+    moving=new WeakSet()
+    for(const root of roots)root.traverse(o=>{if(o.isMesh)moving.add(o)})
+  }
+  const note=v=>{
+    if(saved[i]!==v){changed=true;if(!actor)full=true}
+    saved[i++]=v
+  }
+  // The native shadow pass uses the original position buffer, even for
+  // wheels. Include the whole mesh, plus any updated wiper vertices.
+  function include(o){
+    const pos=o.geometry.attributes.position
+    if(o.isInstancedMesh||!pos||pos.isInterleavedBufferAttribute){unknown=true;return}
+    let item=local.get(pos)
+    if(!item||item.version!==pos.version||item.array!==pos.array||item.count!==pos.count){
+      item={version:pos.version,array:pos.array,count:pos.count,box:new Box3().setFromBufferAttribute(pos)}
+      local.set(pos,item)
+    }
+    current.union(bounds.copy(item.box).applyMatrix4(project.multiplyMatrices(clip,o.matrixWorld)))
+  }
+  // WebGLRenderer clears the shadow target just before drawing into it.
+  // Scissor BOTH operations to the union of old and new silhouettes. This
+  // also redraws the static depth revealed by a departing car. Never move
+  // the shadow camera, change the texel grid or reduce the PCF kernel.
+  function restrict(rt){
+    const {min,max}=bounds.copy(previous).union(current),w=rt.width,h=rt.height
+    const x=Math.max(0,Math.floor((1+min.x)*w*.5)-2),y=Math.max(0,Math.floor((1+min.y)*h*.5)-2)
+    const r=Math.min(w,Math.ceil((1+max.x)*w*.5)+2),t=Math.min(h,Math.ceil((1+max.y)*h*.5)+2)
+    if(!(r>x&&t>y)||(r-x)*(t-y)>=w*h)return
+    oldRect.copy(rt.scissor)
+    rt.scissor.set(x,y,r-x,t-y)
+    rt.scissorTest=restricted=true
+  }
+  function end(){
+    if(!restricted)return
+    lastTarget.scissor.copy(oldRect)
+    lastTarget.scissorTest=restricted=false
+  }
   const values=a=>{for(let n=0;n<a.length;n++)note(a[n])}
   function attr(a){note(a);if(!a)return;const b=a.isInterleavedBufferAttribute?a.data:a;note(b);note(b.version);note(b.array);note(a.count);note(a.offset);note(b.stride);note(a.itemSize);note(a.normalized)}
   function sphere(s){note(s);if(s){note(s.center.x);note(s.center.y);note(s.center.z);note(s.radius)}}
@@ -43,7 +84,7 @@ export function makeStaticSunCache(){
        o.onAfterShadow!==Object3D.prototype.onAfterShadow){unknown=true;return}
     const g=o.geometry
     if(!g?.attributes?.position){unknown=true;return}
-    note(o);values(o.matrixWorld.elements);note(o.layers.mask);note(o.frustumCulled)
+    values(o.matrixWorld.elements);note(o.layers.mask);note(o.frustumCulled)
     note(g);attr(g.attributes.position);attr(g.index);note(g.drawRange.start);note(g.drawRange.count)
     if(o.frustumCulled)sphere(o.boundingSphere===undefined?g.boundingSphere:o.boundingSphere)
     if(o.isInstancedMesh){note(o.count);attr(o.instanceMatrix)}
@@ -56,7 +97,7 @@ export function makeStaticSunCache(){
   function needs(renderer,scene,camera,sun){
     const state=renderer.shadowMap,shadow=sun?.shadow
     if(!shadow||!sun.castShadow||state.type!==PCFShadowMap||!state.enabled||state.autoUpdate||!shadow.autoUpdate||
-       renderer.localClippingEnabled||renderer.clippingPlanes?.length||scene.overrideMaterial||!shadow.map||
+       renderer.localClippingEnabled||renderer.clippingPlanes?.length||scene.overrideMaterial||!shadow.map||shadow.map.scissorTest||
        scene.onBeforeRender!==Object3D.prototype.onBeforeRender&&Object.hasOwn(scene,'onBeforeRender')){
       reset();return true
     }
@@ -64,9 +105,11 @@ export function makeStaticSunCache(){
       lastTarget?.removeEventListener('dispose',reset)
       lastTarget=shadow.map;lastTarget.addEventListener('dispose',reset);valid=false
     }
-    i=0;changed=!valid||!!state.needsUpdate||!!shadow.needsUpdate;unknown=false;countSun=0
+    i=0;full=changed=!valid||!!state.needsUpdate||!!shadow.needsUpdate;unknown=false;countSun=0;actor=false
     note(scene);note(sun);note(shadow);note(shadow.map);note(shadow.mapSize.x);note(shadow.mapSize.y);note(camera.layers.mask)
     const sc=shadow.camera
+    current.makeEmpty()
+    if(moving)clip.multiplyMatrices(sc.projectionMatrix,sc.matrixWorldInverse)
     note(sc);values(sc.projectionMatrix.elements);note(sc.up.x);note(sc.up.y);note(sc.up.z)
     note(sc.left);note(sc.right);note(sc.top);note(sc.bottom);note(sc.near);note(sc.far);note(sc.zoom)
     note(shadow.bias);note(shadow.normalBias);note(shadow.radius);note(sc.coordinateSystem);note(sc.reversedDepth)
@@ -81,12 +124,22 @@ export function makeStaticSunCache(){
       if(o.isLight&&o.castShadow){
         if(o===sun)countSun++
         else unknown=true // dynamic/projected light: use the original pass
-      }else if(o.castShadow&&(o.isMesh||o.isLine||o.isPoints))caster(o)
+      }else if(o.castShadow&&(o.isMesh||o.isLine||o.isPoints)){
+        // Membership/order changes also invalidate the static region.
+        note(o)
+        actor=moving?.has(o)
+        caster(o)
+        if(actor&&!unknown)include(o)
+        actor=false
+      }
     })
     if(unknown||countSun!==1){reset();return true}
-    if(i!==saved.length)changed=true
+    if(i!==saved.length)full=changed=true
     saved.length=i;valid=true
+    if(moving&&changed&&!full&&sc.isOrthographicCamera&&!shadow.map.isWebGLCubeRenderTarget)
+      restrict(shadow.map)
+    previous.copy(current)
     return changed
   }
-  return {needs,reset}
+  return {needs,reset,track,end}
 }

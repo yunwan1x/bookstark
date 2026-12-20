@@ -1,8 +1,9 @@
 import {mirrors,tireRadius,tireWidth,referenceTracks} from '../physics/footprint.js'
-import {advance,angles,corners,curvature,innerRadii} from '../physics/physics.js'
+import {advance,angles,corners,curvature,innerRadii,turnArcs} from '../physics/physics.js'
 import {paintWallApron,protrudes} from '../scenes/garage/garage.js'
 
 import {forecast} from '../physics/motor.js'
+import {roundPost} from '../physics/vehicle-outline.js'
 import {paintedBays} from '../scenes/garage/bay-paint.js'
 // Orthographic plan for browsers without WebGL2. All geometry uses the same
 // metre coordinates and clockwise heading as the driving model.
@@ -84,6 +85,9 @@ function outdoorLot(c,layout,assist,measure){
     if(d.kind==='tree'){
       box(c,-d.w/2,-d.l/2,d.w,d.l,'#5a4c3f')
       c.beginPath();c.arc(0,0,.95,0,pi*2);c.fillStyle='#3c744370';c.fill()
+    }else if(roundPost(d)){
+      c.beginPath();c.arc(0,0,d.w/2,0,pi*2);c.fillStyle='#f2be32';c.fill()
+      c.lineWidth=.025;c.strokeStyle='#1e2328';c.stroke()
     }else if(d.kind==='bollard'){
       box(c,-d.w/2,-d.l/2,d.w,d.l,'#f2be32');rectangle(c,-d.w/2,-d.l/2,d.w,d.l,'#1e2328',.04)
     }else{
@@ -95,12 +99,12 @@ function outdoorLot(c,layout,assist,measure){
 function xray2d(c,car,s){
   const k=curvature(car,s.wheel)
   if(Math.abs(k)<1e-4)return
-  const p=s.pose,R=1/k,sign=Math.sign(R),absR=Math.abs(R),dir=s.gear==='R'?-1:1
+  const p=s.pose,R=1/k,sign=Math.sign(R),absR=Math.abs(R),dir=Math.sign(s.v)||(s.gear==='R'?-1:1)
   const cs=Math.cos(p.yaw||0),sn=Math.sin(p.yaw||0)
   const pt=(lx,lz)=>[p.x+cs*lx-sn*lz,p.z+sn*lx+cs*lz]
   const rearZ=car.l/2-car.rear,frontZ=rearZ-car.wb
   const [ix,iz]=pt(R,rearZ),[rx,rz]=pt(0,rearZ),[flx,flz]=pt(-car.track/2,frontZ),[frx,frz]=pt(car.track/2,frontZ)
-  const baseA=Math.atan2(rz-iz,rx-ix),sweep=.85*sign*dir,a0=baseA-sweep*.22,a1=baseA+sweep
+  const baseA=Math.atan2(rz-iz,rx-ix),{sweep,start:a0,end:a1}=turnArcs(car,R,baseA,dir)
   const {rear:rRi,front:rFi}=innerRadii(car,absR)
   c.save()
   c.beginPath();c.arc(ix,iz,rFi,a0,a1,sweep<0);c.arc(ix,iz,rRi,a1,a0,sweep>0);c.closePath()
@@ -227,7 +231,7 @@ function vehicle(c,pose,car,s){
     box(c,81,-66,2,135,'#10202c5f')
     for(let z of [-27,76])box(c,84,z,4,17,'#eaf6ff73')
     paint(c,new Path2D('M38 -215 Q72 -220 82 -196 L69 -200 46 -207Z'),'#f4fcff','#365062',2)
-    paint(c,new Path2D('M30 219 L69 213 87 192 85 215 70 225 32 226Z'),live&&s.hold?'#ff3b24':'#bd3131','#7f241f',2)
+    paint(c,new Path2D('M30 219 L69 213 87 192 85 215 70 225 32 226Z'),live&&s.braking?'#ff3b24':'#bd3131','#7f241f',2)
     if(live&&s.gear==='R')box(c,33,218,14,5,'#fffbe9')
     c.restore()
   }

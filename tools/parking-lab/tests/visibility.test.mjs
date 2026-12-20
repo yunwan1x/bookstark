@@ -41,6 +41,15 @@ test('front blind boundary follows independent hood intercept as seat moves',()=
   assert.equal(v(0,-3,1.7),1)
 })
 
+test('a sight line clearing the shoulder of a round post is not hidden by its old square corner',()=>{
+  const eye=driver(car,cfg),post={kind:'bollard',w:.28,l:.28,h:1.8,x:eye.x+.16,z:-3.5,yaw:Math.PI/4}
+  const visible=o=>makeVision({obstacles:[o]},car,pose,cfg).direct(eye.x,-6,eye.y)
+  assert.equal(visible({...post,kind:'wall'}),false)
+  assert.equal(visible(post),true)
+  assert.equal(visible({...post,x:eye.x+.10}),false)
+  assert.equal(visible({...post,x:eye.x+.10,h:.7}),true)
+})
+
 test('A pillar parallax, B post, rear pillar and near door sill',()=>{
   const front=makeVision({},car,pose)
   const lean=makeVision({},car,pose,{side:-10})

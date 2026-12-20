@@ -43,6 +43,25 @@ function setup(t){
   }
 }
 
+test('方向和灯光变化不重传待机数字，同为 40 cm 的警戒色仍及时更新',t=>{
+  const {dash,digits,cluster,lower}=setup(t)()
+  const s={gear:'D',v:0,hold:true,gap:.401,wheel:0},cfg={coach:true,camera:false}
+  dash.update(s,cfg)
+  const start=digits.version,init=cluster.version,band=lower.version
+  for(const key of [{wheel:144},{indicatorBits:2},{headlampMode:'low'}]){
+    Object.assign(s,key);dash.update(s,cfg)
+  }
+  assert.equal(cluster.version,init+3)
+  assert.ok(lower.version>band)
+  s.gap=.399;dash.update(s,cfg)
+  assert.equal(cluster.version,init+4)
+  assert.equal(digits.version,start)
+  s.braking=true;dash.update(s,cfg)
+  assert.equal(digits.version,start+1)
+  s.v=.6;dash.update(s,cfg)
+  assert.equal(digits.version,start+2)
+})
+
 test('DM-i 分开更新上下沿；倒车时不上传被相机替代的待机数字，重现首帧是最新状态',t=>{
   const {dash,upper,lower,digits,cluster,standby}=setup(t)()
   const s={gear:'R',v:-1,wheel:0},cfg={camera:true}

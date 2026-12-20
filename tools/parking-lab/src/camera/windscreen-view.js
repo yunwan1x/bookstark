@@ -136,7 +136,7 @@ export function glassView(cabin,car){
     lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert()
     return lens
   }
-  return {reflectionEye,draw(renderer,eye,state,cfg){
+  return {reflectionEye,draw(renderer,eye,state,cfg,trimViews){
     hud.update(state,cfg)
     data.dashReady.value=0
     cabin.updateMatrixWorld(true)
@@ -154,7 +154,8 @@ export function glassView(cabin,car){
       // colour left by the outside render as an opaque reflection.
       renderer.setClearColor(0,0)
       renderer.setRenderTarget(rt);renderer.clear()
-      renderer.render(cabin,lens)
+      if(trimViews)trimViews.draw('windscreen',lens,()=>renderer.render(cabin,lens))
+      else renderer.render(cabin,lens)
       data.dashReady.value=1
     }finally{
       omitted.forEach((obj,i)=>obj.visible=shown[i])

@@ -3,8 +3,8 @@
 const firmMps=1.2 // Presentation threshold for normal closing speed, not a damage/OEM rating.
 const textBySide={front:'车头',rear:'车尾',left:'左侧',right:'右侧','front-left':'左前角','front-right':'右前角','rear-left':'左后角','rear-right':'右后角'}
 export function parkingSide(part=''){
-  if(part==='车头')return 'front'
-  if(part==='车尾')return 'rear'
+  if(part==='车头'||part==='前部底盘')return 'front'
+  if(part==='车尾'||part==='后部底盘')return 'rear'
   const side=part.startsWith('左')?'left':part.startsWith('右')?'right':''
   if(!side)return 'unknown'
   if(part.includes('后视镜'))return side // mirror is on the side, not on the rear bumper

@@ -127,6 +127,8 @@ test('海豹 DM-i 挡位提示保留制动、倒车、行车和高速巡航显�
   for(const [state,mode,status,band] of [
     [{gear:'R',v:-.8},'倒车','倒车','滑行'],
     [{gear:'D',v:.6,gas:true},'行车','低速行驶','加速'],
+    [{gear:'D',v:0,gas:true,rigid:{still:true}},'受阻','受阻','受阻'],
+    [{gear:'R',v:0,gas:true,rigid:{still:true}},'受阻','受阻','受阻'],
     [{gear:'R',v:-.4,braking:true},'制动','制动','制动'],
     [{gear:'D',v:1,braking:true},'制动','制动','制动'],
     [{gear:'D',v:28,highway:{target:105,ego:{s:112}}},'巡航','巡航设定  105','巡航设定  105 km/h']

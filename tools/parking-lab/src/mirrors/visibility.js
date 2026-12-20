@@ -11,6 +11,7 @@ import {driverPitch,feedInside} from '../cockpit/display.js'
 import {driverNear} from '../camera/eye-pose.js'
 import {parkedTrace} from '../scenes/garage/parked-occlusion.js'
 import {mirrorWidth} from '../physics/footprint.js'
+import {postBlocks,roundPost} from '../physics/vehicle-outline.js'
 
 const modelled=new Set(fleet.map(car=>car.id))
 const IDENTITY={x:0,z:0,yaw:0}
@@ -49,7 +50,11 @@ function blockers(layout,pose,c,s) {
     const dx=obj.x-pose.x,dz=obj.z-pose.z,angle=(obj.yaw||0)-(pose.yaw||0)
     const x=dx*c+dz*s,z=dz*c-dx*s,bc=cos(angle),bs=sin(angle)
     if(obj.wb || layout.parked?.includes(obj))carBoxes(boxes,obj,x,z,bc,bs)
-    else boxes.push(volume(obj,x,z,bc,bs,obj.w,obj.l,0,obj.h??3.6))
+    else{
+      const b=volume(obj,x,z,bc,bs,obj.w,obj.l,0,obj.h??3.6)
+      b.post=roundPost(obj)
+      boxes.push(b)
+    }
   }
   return boxes
 }
@@ -79,8 +84,10 @@ function blocked(boxes,ax,ay,az,x,y,z,ignore){
     }
     if(abs(dy)>=1e-12){
       const a=(b.bottom-ay)/dy,d=(b.top-ay)/dy
-      if(max(lo,min(a,d))>=min(hi,max(a,d)))continue
+      lo=max(lo,min(a,d));hi=min(hi,max(a,d))
+      if(lo>=hi)continue
     }
+    if(b.post&&!postBlocks(b.rx,u,v,du,dv,lo,hi))continue
     if(!b.parked)return true
     b.trace??=parkedTrace(b.obj)
     if(b.trace(u,ay,v,du,dy,dv))return true
