@@ -2,6 +2,7 @@ import {roadLanes,laneSplit} from '../roads/street-navigation.js';
 import {landmarkKit} from '../landmarks/landmark-kit.js';
 import {bridgeMaterial} from '../roads/bridge-details.js';
 import {rollingStock,railClass,runConsist,trainKinds} from '../transit/rolling-stock.js';
+import {hefeiNorthHsrPair} from '../transit/hefei-north-hsr-pair.js';
 import {linePose,paiheRailKey,paiheRailProfile,paiheRailWay} from '../landmarks/hub-kit.js';
 import {vessel} from '../vehicles/ship-model.js';
 import {airliner} from '../airport/airport-aircraft.js';
@@ -205,6 +206,9 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
   k.finish();root.add(group);return group;
  }
  const actors=[...data.train.map(([name,p])=>({name,path:linePose(p),train:true,kind:railClass(name)})),...data.ships.map(p=>({path:course(p)}))];
+ // Append only this surveyed companion; the original seven slots and all ship phases stay exact.
+ const northHsr=hefeiNorthHsrPair(data,linePose);
+ if(northHsr){actors.push(northHsr);stats.train++;}
  let plane,lastX=Infinity,lastZ=Infinity,lastRange=0,queue=[],live=new Set();
  function update(x,z,alt,time,flight){
   const range=flight?Math.min(5700,3000+500*Math.floor(alt/500)):1380;
@@ -232,10 +236,10 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
   actors.forEach((actor,i)=>{
    const {path,train,kind}=actor;
    if(train){
-    const d=(time*trainKinds[kind][2]+path.length*(.25+i*.137))%(path.length+145);
+    const d=actor.headAt?.(time)??(time*trainKinds[kind][2]+path.length*(.25+i*.137))%(path.length+145);
     const [a,b]=path.point(d);
     if(Math.hypot(a-x,b-z)>range){if(actor.stock)actor.stock.root.visible=false;return;}
-    actor.stock??=rollingStock({T,materials},root,kind,actor.name);
+    actor.stock??=rollingStock({T,materials},root,kind,actor.stockId??actor.name);
     actor.stock.root.visible=true;actor.stock.door(0);runConsist(actor.stock,path,d,ground);return;
    }
    const d=(time*4.3+path.length*(.25+i*.137))%path.length;
