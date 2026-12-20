@@ -8,7 +8,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
 const minor=s=>/^(service|living_street|residential)$/.test(s.type);
 
-export function roamingTraffic(nav,{simulation,width,bridges,inside,distribute,random=Math.random}){
+export function roamingTraffic(nav,{simulation,width,bridges,inside,distribute,allowRoad,random=Math.random}){
   const {nodes,nearby}=nav,cache=new Map();
   function edge(s,from){
     let pair=cache.get(s);
@@ -16,7 +16,7 @@ export function roamingTraffic(nav,{simulation,width,bridges,inside,distribute,r
     const side=+(from===s.b);
     if(pair[side])return pair[side];
     const to=side?s.a:s.b,a=nodes[from],b=nodes[to],w=width(s);
-    const legal=w>=3.4&&inside(b.x,b.z);
+    const legal=w>=3.4&&inside(b.x,b.z)&&(!allowRoad||allowRoad(s));
     return pair[side]={from,to,s,w,heading:bearing(a,b),live:legal?undefined:false};
   }
   function exits(e){
@@ -63,7 +63,7 @@ export function roamingTraffic(nav,{simulation,width,bridges,inside,distribute,r
       const f=Math.max(0,Math.min(1,(d-change.begin)/change.length));
       return change.start+(change.end-change.start)*f*f*(3-2*f);
     }
-    const recent=[],path=[{...p,at:0}],lane=random();
+    const recent=[],path=[{...p,at:0}],lane=p.fleetLane??random();
     function pick(){
       const here=nodes[current.to];
       if(remaining<=0||distance(here,goal)<200){
@@ -75,7 +75,8 @@ export function roamingTraffic(nav,{simulation,width,bridges,inside,distribute,r
       for(const t of exits(current)){
         if(!viable(t))continue;
         const turn=Math.abs(delta(current.heading,t.heading));
-        const score=1.65*Math.cos(t.heading-aim)-.53*turn-(minor(t.s)?1.55:0)
+        const staying=p.fleetLane!==undefined&&t.s.name===current.s.name&&turn<.82;
+        const score=(staying?3.8:0)+1.65*Math.cos(t.heading-aim)-.53*turn-(minor(t.s)?1.55:0)
           -(recent.includes(t.to)?9:0)+2.6*random()-(simulation?.queue(t.s,t.from)??0);
         const weight=duty?.trailer?score-(minor(t.s)?14:0)-turn*3.3-(t.w<6?3:0):score;
         if(weight>best){best=weight;choice=t;}

@@ -782,9 +782,16 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   __mzNavigation=streetNavigation(routed.filter(r=>!detached.has(r[1])),roadDetails,sharedRoadDecks);
   __mzCity=citySimulation(__mzFill.districts,__mzNavigation,roadDetails,s=>Sl(s.type,roadDetails[s.way]??{}),K);
   __mzCity.advance(day,false,false);
-  __mzRoaming=roamingTraffic(__mzNavigation,{simulation:__mzCity,random:randomStream('hefei/traffic'),width:s=>Sl(s.type,roadDetails[s.way]??{}),
+  const trafficNetwork={simulation:__mzCity,width:s=>Sl(s.type,roadDetails[s.way]??{}),
     distribute:(point,seed)=>__mzElevated?.distribute(point,seed),
-    inside:(x,z)=>cityBounds(x,z,1),bridges:sharedRoadDecks});
+    inside:(x,z)=>cityBounds(x,z,1),bridges:sharedRoadDecks};
+  __mzRoaming=roamingTraffic(__mzNavigation,{...trafficNetwork,random:randomStream('hefei/traffic')});
+  // Keep this new simulation on visible ground roads. The mall apron overlaps
+  // a former motor access; B2 and viaducts have different height ownership.
+  const commuterRoaming=roamingTraffic(__mzNavigation,{...trafficNetwork,random:randomStream('jingkai/commuters'),
+    allowRoad:s=>!sharedRoadDecks.has(s.way)&&!roadDetails[s.way]?.tunnel&&!roadDetails[s.way]?.bridge&&
+      !__mzNavigation.nodes[s.a].elevation&&!__mzNavigation.nodes[s.b].elevation&&s.way!=='325126419'&&
+      !/^(?:pedestrian|footway|steps|cycleway|track|path)$/.test(s.type)});
   const airportLink=airportAccess(features,luogangMap);
   let bikeNetwork;
   __mzBikeNavigation=()=>bikeNetwork??=bicycleNavigation(routed,roadDetails,nanyanMap,luogangMap,sharedRoadDecks,airportLink);
@@ -992,7 +999,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
     dashuTraffic(__mzNavigation,roadDetails,sharedRoadDecks),
     botanicTraffic(__mzNavigation,roadDetails,sharedRoadDecks),oldTownTraffic(__mzNavigation,roadDetails,sharedRoadDecks),
     infillFleet(__mzFill.routes,__mzNavigation,roadDetails,sharedRoadDecks)),roadHeight,lakeSignal,
-    {simulation:__mzCity,roaming:__mzRoaming,
+    {simulation:__mzCity,roaming:__mzRoaming,commuterRoaming,commuterMap:{nav:__mzNavigation,tags:roadDetails},
       validLane:p=>cityBounds(p.x,p.z,2)&&!__mzGardens?.blocks(p,0,null)&&!__mzDetails?.blocks(p,0,null)&&!__mzAtlas.waterAt(p.x,p.z),
       load:__mzLoadAsset,glow:__mzGlow,makePlate:makePlateTexture,touchesCar:Dy,touchesWalker:Oy});
   const busSignal=withSignals((t,next,last)=>signal(t,next,last)||__mzRoadsideBlocksVehicle(next,last));
@@ -1452,7 +1459,7 @@ function __mzInitV3() {
     binhuGuides.push(['road',key+'-guide',street+'人行道','footway',0,strip]);
     footSites.push({key,kind:'transit',name:name+'站（示意）',pose,metro:true,priority:true});
   }
-  __mzWalkLinks=pedestrianLinks({T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson},
+  __mzWalkLinks=pedestrianLinks({T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson,streetActor:seed=>ip({staff:seed},false,'adult'),camera:_7},
     U,features.concat(binhuGuides),roadDetails,footEdges,footSites.concat(pedestrianLinkSites(e9,__mzDoors,__mzBus.tour)),{
       ground:K,
       open:(x,z)=>cityBounds(x,z,.48)&&footEdges.free(x,z,.12)&&!__mzAtlas.waterAt(x,z)&&__mzDoorClear(x,z,0),
@@ -1548,6 +1555,7 @@ function __mzInitV3() {
       }
     }
   }
+  __mzWalkLinks.startFootfall(e9);
   for(const link of __mzWalkLinks.links.filter(link=>link.priority)){
     const key='walk-link-'+link.key,[x,z,yaw]=link.path.at(link.path.length-.19);
     e9[key]=[x,z,yaw+Math.PI];approachGroup.append(new Option(link.name+' · 步行连接',key));
@@ -2311,7 +2319,7 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
   __mzStadium.update(o9,s9,f9);__mzStadiumApproach.update(o9,s9,f9,time);
   __mzHechai.update({x:o9,z:s9,overview:f9},time);
   __mzMarkets.update(o9,s9,f9,time,dt,__mzU.dark.value);
-  __mzWalkLinks?.update(o9,s9,time,f9);
+  __mzWalkLinks?.update(o9,s9,time,f9,{smooth:x7,street:!C9&&!_9?.active&&!v9?.active&&!E9?.active&&!__mzGarageActive&&Math.abs(a9)<1.3});
   __mzMarkets.carry(P9.userData.mzRig,time,!d9&&!f9&&!__mzBike.riding&&!__mzBus.aboard);
   __mzTown.update(o9,s9,f9,time);__mzStreetLife.update(o9,s9,height,d9,f9,time,dt,x7);
   __mzCivic.update(o9,s9,f9,x7,time);

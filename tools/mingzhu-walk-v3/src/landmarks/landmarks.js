@@ -3,7 +3,7 @@ import {runyuanSites} from './runyuan/runyuan-gardens.js';
 import {arenaPortal} from './venues/olympic-hall.js';
 import {parkCourtSites} from '../gameplay/basketball-activity.js';
 import {fanExercise} from '../gameplay/plaza-exercise.js';
-import {plazaPigeons} from '../environment/plaza-pigeons.js';
+import {plazaPigeons,d1SidewalkPigeons} from '../environment/plaza-pigeons.js';
 import {gardenDetails} from './chess-garden.js';
 import {gateResidents} from '../characters/gate-residents.js';
 import {parcelLockers} from '../gameplay/parcel-lockers.js';
@@ -858,7 +858,7 @@ const locations=[
   {key:'runyuanParcels',name:'华地润园 · 南门快递柜（游戏布置）',x:615,z:-42.5,yaw:.06,spawn:[615.6,-38.25,-3.01],build:parcelLockers},
   {key:'samsConstruction',name:'山姆西侧 · 住宅建设工地',x:1094,z:122,yaw:Math.PI/2,spawn:[1149.5,139,-1.86],distance:340,build:samsWorksite},
   {key:'mingzhuWaterWalk',name:'明珠广场 · 喷泉观景步道',x:66.8,z:85.8,yaw:.89,spawn:[70.6,89.4,-2.32],build:overlook},
-  {key:'mingzhuD1Guide',name:'明珠广场站 · D1 出口导览',x:316.2,z:249.3,yaw:.32,spawn:[316.8,253.2,-2.99],build:d1Corner},
+  {key:'mingzhuD1Guide',name:'明珠广场站 · D1 出口导览',x:316.2,z:249.3,yaw:.32,spawn:[316.8,253.2,-2.99],build:(k,ctx)=>{d1Corner(k);return d1SidewalkPigeons(k,ctx);}},
   {key:'runyuanCharge',name:'华地润园 · 东院充电位（游戏布置）',x:762.6,z:-238.2,yaw:0,spawn:[764.1,-231.1,-2.93],build:charging},
   {key:'timesBeihai',name:'金大地·时代天街 · 北海路街面（立面拟合）',x:508.9,z:0,yaw:Math.PI-Math.atan2(.6,43),spawn:[509.08,-12.9,-.014],distance:158,build:timesBeihai},
   {key:'runyuanBooks',name:'华地润园 · 北海路公共街面（邻里书架为场景布置）',x:519.1,z:-47.7,yaw:.04,spawn:[519.15,-43.7,3.14],build:bookCorner},

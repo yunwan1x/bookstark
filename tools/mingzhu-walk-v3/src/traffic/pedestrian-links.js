@@ -2,6 +2,7 @@ import {pathLine,pathStrip} from '../landmarks/parks/feicui-lake.js';
 import {interiorFinish} from '../buildings/interior-finishes.js';
 import {landmarkKit} from '../landmarks/landmark-kit.js';
 import {arrivingPeople,tactileStrip,transitBoard} from '../transit/transit-frontage.js';
+import {pilotFootfall} from './footfall-pilot.js';
 
 const cellSize=40;
 const cell=(x,z)=>Math.floor(x/cellSize)+','+Math.floor(z/cellSize);
@@ -251,9 +252,13 @@ export function pedestrianLinks(ctx,scene,features,roadDetails,streets,sites,{gr
     points:entry.points.slice().reverse(),height:()=>.199,pace:.88+(i%4)*.085,
     wait:2.3+(i%4)*1.02,hide:4+(i%5)*.6,case:entry.case,
   })),10);
-  return {links,root,activity,benches,rest(x,z){return benches.find(b=>Math.hypot(x-b.fx,z-b.fz)<.72);},
-    update(x,z,time,overview){
+  let footfall;
+  return {links,root,activity,benches,get footfall(){return footfall;},
+    startFootfall(places){return footfall??=pilotFootfall(ctx,root,places,open,ground);},
+    rest(x,z){return benches.find(b=>Math.hypot(x-b.fx,z-b.fz)<.72);},
+    update(x,z,time,overview,{smooth=false,street=true}={}){
       root.visible=!overview;
+      footfall?.update(x,z,time,overview||!street,smooth);
       if(overview)return;
       for(const link of links)link.group.visible=Math.hypot(x-link.points[0][0],z-link.points[0][1])<132;
       people({x,z,overview},time);

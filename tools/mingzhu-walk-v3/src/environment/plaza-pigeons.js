@@ -1,6 +1,27 @@
-// A single flock uses three instanced geometries for articulated bodies, feathers and feet.
-export function plazaPigeons(k,{T,root,materials,floor}){
-  const flock=new T.Group();flock.name='喷泉旁的鸽群';root.add(flock);
+// The fountain keeps its original eight-bird formation and flight path.
+// A second small, narrow flock can reuse the same rig without a new model.
+export function plazaPigeons(k,ctx){return pigeonFlock(ctx);}
+
+// A pocket beside the existing walking line, not a new attraction or collision.
+// Coordinates are local to the D1 guide's site. Four birds move along a strip,
+// not radially toward the station stairs or the carriageway.
+const d1BirdCentre=[-9.0233,2.8777],d1BirdYaw=.88;
+export function d1BirdPocket(){
+  const sn=Math.sin(d1BirdYaw),cs=Math.cos(d1BirdYaw);
+  return [[-1.25,-.32,.42],[-.80,.31,1.32],[-.18,-.19,1.05],[.27,.29,1.48]].map(([a,b,end])=>
+    [d1BirdCentre[0]+sn*a+cs*b,d1BirdCentre[1]+cs*a-sn*b,sn*(end-a),cs*(end-a)]);
+}
+export function d1SidewalkPigeons(k,ctx){
+  let flock;
+  return {update(time,dt,_near,weather,px,pz){
+    const d=Math.hypot(px-d1BirdCentre[0],pz-d1BirdCentre[1]);
+    if(!flock&&(d>=34||weather==='night'))return;
+    flock??=pigeonFlock(ctx,d1BirdPocket());flock.update(time,dt,d,weather,px,pz);
+  }};
+}
+
+function pigeonFlock({T,root,materials,floor},pocket){
+  const flock=new T.Group();flock.name=pocket?'站外步道旁的鸽群':'喷泉旁的鸽群';root.add(flock);
   const batches=new Map(),parts=[],birds=[];
   const coat=new T.MeshStandardMaterial({roughness:.86});
   function node(parent,x,y,z){const n=new T.Object3D();n.position.set(x,y,z);parent.add(n);return n;}
@@ -10,9 +31,9 @@ export function plazaPigeons(k,{T,root,materials,floor}){
     batches.get(geometry).push({n,color});
     return n;
   }
-  for(let i=0;i<8;i++){
-    const a=i*2.4,x=Math.cos(a)*(1.1+(i%3)*.34),z=Math.sin(a)*1.23;
-    const base=node(flock,x,0,z);base.name='池畔灰鸽'+(i+1);
+  for(let i=0;i<(pocket?.length??8);i++){
+    const a=i*2.4,[x,z,dx,dz]=pocket?.[i]??[Math.cos(a)*(1.1+(i%3)*.34),Math.sin(a)*1.23,4.1+Math.cos(a)*2.0,-4.1+Math.sin(a)*1.85];
+    const base=node(flock,x,0,z);base.name=(pocket?'步道灰鸽':'池畔灰鸽')+(i+1);
     const body=node(base,0,.208,0),head=node(body,0,.032,.14),wings=[],feet=[];
     const tint=['#81858a','#6b7176','#a39e95','#787d7b'][i%4];
     const ball=(p,...a)=>part(p,materials.ball,...a),box=(p,...a)=>part(p,materials.unit,...a);
@@ -29,14 +50,14 @@ export function plazaPigeons(k,{T,root,materials,floor}){
       const foot=node(base,s*.04,.13,0);feet.push(foot);box(foot,0,-.051,-.005,.013,.09,.018,'#b08075');box(foot,0,-.088,.009,.028,.012,.061,'#b18276');
     }
     for(let f=-2;f<=2;f++){const tail=ball(body,f*.022,-.016,-.208,.061,.024,.19,'#666c72',-.11);tail.rotation.y=-f*.08;}
-    birds.push({base,body,head,wings,feet,x,z,phase:'ground',t:0,yaw:i*1.28,dx:4.1+Math.cos(a)*2.0,dz:-4.1+Math.sin(a)*1.85});
+    birds.push({base,body,head,wings,feet,x,z,phase:'ground',t:0,yaw:i*1.28,dx,dz});
   }
   for(const [geo,slots] of batches){
     const mesh=new T.InstancedMesh(geo,coat,slots.length);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);
     slots.forEach(({color},i)=>mesh.setColorAt(i,new T.Color(color)));parts.push({mesh,slots});
   }
   return {update(time,dt,near,weather,px,pz){
-    flock.visible=near<56&&weather!=='night';
+    flock.visible=near<(pocket?34:56)&&weather!=='night';
     for(const {mesh} of parts)mesh.visible=flock.visible;
     if(!flock.visible)return;
     birds.forEach((b,i)=>{
@@ -47,12 +68,12 @@ export function plazaPigeons(k,{T,root,materials,floor}){
       let progress=0,lift=0,flapping=false;
       if(b.phase==='out'||b.phase==='back'){
         const back=b.phase==='back',f=Math.min(1,b.t/(1.9+i*.073)),p=f*f*(3-2*f);
-        progress=back?1-p:p;lift=Math.sin(Math.PI*f)*(1.55+.10*i);flapping=true;
+        progress=back?1-p:p;lift=Math.sin(Math.PI*f)*(pocket ? .72+.06*i : 1.55+.10*i);flapping=true;
         b.yaw=Math.atan2(back?-b.dx:b.dx,back?-b.dz:b.dz);
         if(f===1){b.phase=back?'ground':'perch';b.t=0;}
       }else if(b.phase==='perch')progress=1;
       const x=b.x+progress*b.dx,z=b.z+progress*b.dz;
-      b.base.position.set(x,floor(x,z)+.15+lift,z);b.base.rotation.y=b.yaw;
+      b.base.position.set(x,floor(x,z)+(pocket ? .065 : .15)+lift,z);b.base.rotation.y=b.yaw;
       const peck=flapping?0:Math.pow(Math.max(0,Math.sin(time*2.5+i*1.83)),4);
       b.body.rotation.x=flapping?-.12:peck*.42;b.head.rotation.x=peck*.58;b.head.position.y=.032-peck*.04;
       for(const foot of b.feet)foot.rotation.x=flapping?1.20:0;

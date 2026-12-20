@@ -1,3 +1,4 @@
+import {jingkaiFeed,corridorRange,corridorBudget,distantCommuters} from '../../traffic/jingkai-fleet.js';
 import {commercialVehicle,fitCommercial} from '../../commerce/commercial.js';
 import {fleetPrint,roadProfile,dutyFor,districtRole,reserveCampaign} from '../../vehicles/fleet-art.js';
 import {city} from '../../core/city-kit.js';
@@ -14,7 +15,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 const trafficLoad=minute=>minute<360||minute>=1350?.48:minute<450?.73:1;
 
-export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane=()=>true,roaming,load,glow,makePlate,touchesCar,touchesWalker}){
+export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane=()=>true,roaming,commuterRoaming,commuterMap,load,glow,makePlate,touchesCar,touchesWalker}){
   const {T}=ctx;
   const fleets=[carPool(T,scene,load,glow,makePlate,'政务区 · 轿车'),carPool(T,scene,load,glow,makePlate,'政务区 · SUV')];
   // Reuse a small pool per livery. An actor keeps its colour and campaign
@@ -76,7 +77,8 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
     });
   });
   const fixed=cars.length,levels=[0,0,0,0];
-  let lastPopulate=-Infinity;
+  const pilot=commuterMap&&jingkaiFeed(commuterMap.nav,commuterMap.tags);
+  let lastPopulate=-Infinity,lastView,far;
   function populate(player,obstacles,time,smooth,minute){
     if(!simulation||time>=lastPopulate&&time-lastPopulate<1.2)return;
     lastPopulate=time;
@@ -84,13 +86,40 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
       const car=cars[i];
       if(car.taken||distance(car.pose,player)>320)cars.splice(i,1);
     }
+    // Start nearby on the first view / a true scene jump. Replenish only from
+    // beyond our draw radius; never materialise a queue immediately in view.
+    let pilots=0;
+    for(let i=fixed;i<cars.length;i++)if(cars[i].pilot)pilots++;
+    const initial=!lastView||distance(lastView,player)>320;
+    lastView={x:player.x,z:player.z};
+    if(pilot&&corridorRange(player.x,player.z,60)){
+      const budget=corridorBudget(smooth,minute);
+      for(const source of pilot.sources(player,initial)){
+        if(pilots>=budget)break;
+        if(!validLane({...source,halfLength:2.35,halfWidth:1})||
+          cars.some(c=>c.index===source.id||(!c.taken&&c.active!==false&&distance(c.pose,source)<(c.truck?12:9)))||
+          obstacles.some(p=>distance(p,source)<12))continue;
+        const index=source.id,suv=index%4===1,role=index%9===0?'taxi':suv?'suv':'electric';
+        const duty=dutyFor(source.zone,role,index,minute),course=commuterRoaming.create(source,false,duty);
+        if(!course)continue;
+        const cruise=(source.main?8.2:5.6)+(index%6)*.43;
+        const car={pilot:true,ambient:true,course,name:source.name+' · 通勤车流',role,index,progress:0,speed:cruise,cruise,suv,
+          active:true,model:suv?'suv':role==='taxi'?'taxi':'sedan',colour:colours[index%colours.length],
+          style:{id:index,taxi:role==='taxi',electric:role==='electric'}};
+        assign(car,source.zone,minute);
+        car.pose=location(car,0,cruise);
+        // If this slot starts up behind a red it must be able to stop in time.
+        car.speed=car.pose.speed=Math.max(0,Math.min(cruise,signal.speedLimit?.(time,car.pose,0)??cruise));
+        cars.push(car);pilots++;
+      }
+    }
     const cap=smooth?6:11;
-    let count=cars.filter(c=>c.active&&!c.taken&&distance(c.pose,player)<215).length;
+    let count=cars.filter(c=>!c.pilot&&c.active&&!c.taken&&distance(c.pose,player)<215).length;
     // Existing street and transit fleets also count toward the visible budget.
     count+=obstacles.filter(p=>distance(p,player)<190).length;
     if(count>=cap)return;
     for(const source of simulation.sources(player.x,player.z)){
-      if(count>=cap||cars.length>=fixed+cap)break;
+      if(count>=cap||cars.length-pilots>=fixed+cap)break;
       if(cars.some(c=>c.index===source.id||distance(c.pose,source)<16)||obstacles.some(p=>distance(p,source)<15))continue;
       if(!validLane({...source,halfLength:3.3,halfWidth:1.1}))continue;
       const index=source.id,role=districtRole(source.zone,city.pick(index,'traffic',districtMods(source.zone).traffic),index,minute);
@@ -131,9 +160,9 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
     visible.length=0;samples.length=0;
     for(const f of fleets)f.begin();
     for(const slots of vans)for(const body of slots)body.visible=false;
-    levels.fill(0);
+    levels.fill(0);far?.begin();
     if(hidden){
-      bins.clear();levels[3]=cars.length;
+      bins.clear();levels[3]=cars.length;far?.end();
       for(const f of fleets)f.end();
       return;
     }
@@ -185,7 +214,7 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
       }
 
       const external=gap<215?nearby(old.x,old.z,3,otherBins):[];
-      const observe=car.active&&(gap<100||gap<170&&external.some(p=>distance(old,p)<63));
+      const observe=car.active&&(car.pilot&&gap<235||gap<100||gap<170&&external.some(p=>distance(old,p)<63));
       if(observe){
         const ahead=location(car,car.progress+Math.max(6,car.speed*1.36),car.speed);
         old.exitAt=distance=>car.course.preview?car.course.preview(car.progress+distance):car.course.at(car.progress+distance);
@@ -216,19 +245,36 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
         car.progress=(car.progress+car.speed*dt)%car.course.total;
         car.pose=location(car,car.progress,car.speed);car.braking=false;car.blink=0;
       }
-      if(car.active&&!hidden&&gap<(smooth?139:188))visible.push(car);
+      if(car.active&&!hidden&&gap<(car.pilot?162:smooth?139:188))visible.push(car);
     }
     index();
     visible.sort((a,b)=>distance(a.pose,player)-distance(b.pose,player));
-    visible.splice(smooth?12:19);
+    // Keep the original interactive fleet budget. A separate bounded batch
+    // takes the supplemental distant cars; the same simulation feeds both.
+    let ordinary=0,close=0;
+    for(let i=0;i<visible.length;){
+      const car=visible[i];
+      if(!car.pilot&&++ordinary>(smooth?12:19)){visible.splice(i,1);continue;}
+      if(car.pilot){
+        const dist=distance(car.pose,player);
+        const near=dist<14||dist<(car.fullShell?64:53)&&close<(smooth?4:6);
+        car.fullShell=near;
+        if(near)close++;
+      }
+      i++;
+    }
     for(const car of visible){
       impacts.vehicle(car,'pose');
+      if(car.pilot&&!car.fullShell){
+        far??=distantCommuters(T,scene);far.add(car,night);car.shell=null;samples.push({actor:{position:car.pose}});continue;
+      }
       const p=car.pose;car.shell=car.truck?freight(car,dt):fleets[+car.suv].add(p,p.y+.093,car.suv?'suv':'sedan',car.colour,car.speed,night,car.braking,dt,car.blink,car.style).root;
+      if(car.pilot&&!car.shell.visible){far??=distantCommuters(T,scene);far.add(car,night);}
       samples.push({actor:{position:p}});
     }
-    for(const f of fleets)f.end();
+    for(const f of fleets)f.end();far?.end();
   }
-  return {update,samples,cars,visible,levels,
+  return {get commuterProxies(){return far?.count??0;},update,samples,cars,visible,levels,
     blocks(x,z,y,heading,driving,radius,previous,body){
 
       const point={x,z,y,heading,radius,halfWidth:body?.halfWidth??1.01,halfLength:body?.halfLength??2.20};
@@ -245,7 +291,7 @@ export function swanTraffic(ctx,scene,routes,height,signal,{simulation,validLane
         if(car.taken)continue;
         let d=car.progress+car.cruise*seconds,p=location(car,d,car.cruise);
         for(let i=0;i<14&&touchesCar(bus,p,.58);i++){d-=1.35;p=location(car,d,0);}
-        car.progress=car.home?Math.max(0,d):((d%car.course.total)+car.course.total)%car.course.total;car.pose=p;car.speed=p.speed;
+        car.progress=car.home||!Number.isFinite(car.course.total)?Math.max(0,d):((d%car.course.total)+car.course.total)%car.course.total;car.pose=p;car.speed=p.speed;
       }
       index();
     },
