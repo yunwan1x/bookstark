@@ -13,7 +13,7 @@ import {botanicBounds} from '../parks/botanic-terrain.js';
 import {oldTownBounds} from '../old-town-terrain.js';
 import {applyFinish} from '../../buildings/interior-finishes.js';
 import {groundFinish} from '../../rendering/ground-finishes.js';
-import {swanShoreLife} from './swan-shore-life.js';
+import {swanDeckFooting,swanShelterDetour,swanShelterSignInstaller,swanShoreLife,swanWaterGuard} from './swan-shore-life.js';
 import {theatreEntrance,theatrePlaza} from './swan-theatre-plaza.js';
 import {line4Colors} from '../../metro/metro-ride.js';
 
@@ -475,22 +475,26 @@ function southScreen(T,tower,fromNorth,base,screen){
   relief.name='安徽广电新中心 · 南弧篆纹屏';relief.receiveShadow=true;tower.add(relief);
 }
 
-export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Set()}){
+export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Set(),bridgeSpans=()=>null,roadDetails={}}){
   const {T,materials}=ctx,root=new T.Group();root.name='天鹅湖及政务区';scene.add(root);
   const shoreBounds=boxFor(map.outer),[west,east,north,south]=shoreBounds;
   const water=(x,z)=>x>west&&x<east&&z>north&&z<south&&inside(map.outer,x,z)&&!map.islands.some(ring=>inside(ring,x,z));
   const buildings=Object.values(map.parts).map(part=>({ring:part.points,bounds:boxFor(part.points)}));
+  const lakeY=.24,footing=swanDeckFooting(map.features,bridgeSpans,ground,lakeY);
+  const shelterDetour=swanShelterDetour(map.features,roadDetails),shelterPoses=shelterDetour?.poses??{};
   let shoreLife,theatreCampus;
   function blocked(x,z,height,vehicle){
     if(z>-2950)return false;
-    if(height<.55&&water(x,z))return true;
+    if(height<.55){
+      if(water(x,z)&&swanWaterGuard(true,height,vehicle,footing(x,z,height)))return true;
+    }else if(vehicle&&footing(x,z,height)!==null&&water(x,z))return true;
     if(theatreCampus?.blocked(x,z,height,vehicle))return true;
     const deck=shoreLife?.terraceRise(x,z);
     if(deck!=null&&(vehicle||Math.abs(deck-height)>.21))return true;
     return buildings.some(({ring,bounds:[w,e,n,s]})=>x>w&&x<e&&z>n&&z<s&&inside(ring,x,z));
   }
   mapFill('lake-water',map.outer,map.islands);
-  const updateWater=openWater(T,root,map,ringMesh,{level:.24,name:'天鹅湖 · OSM 岸线与湖中岛',palette:'city'});
+  const updateWater=openWater(T,root,map,ringMesh,{level:lakeY,name:'天鹅湖 · OSM 岸线与湖中岛',palette:'city'});
   const meadow=shoreMaterial(T,'grass');
   for(const ring of map.shoreParks)paintShore(T,root,ground,'grass',[ring],.019,meadow);
   for(const island of map.islands)paintShore(T,root,ground,'grass',[island],.085,meadow);
@@ -701,6 +705,8 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   props.finish();
   shoreLife=swanShoreLife(ctx,root,ground,solid,{water,beach,entrance,paintShore,sandBase:sandSurface.material});
   lightSites.push(...shoreLife.lights,...theatreCampus.emitters);benches.push(...shoreLife.benches);
+  const installShelterSigns=swanShelterSignInstaller(ctx,root,ground,shelterDetour,
+    (x,z)=>!water(x,z)&&!blocked(x,z,0,false));
 
   const promenade=map.features.filter(f=>f[0]==='road'&&['pedestrian','footway','path'].includes(f[3])&&f[5].length>=3)
     .map(f=>f[5].filter(([x,z])=>!water(x,z)));
@@ -714,7 +720,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
       return {path:segments,length,walker,x,z,offset:i*12+j*27,speed:j===2?2.12:.81+j*.17};
     });
   });
-  const poses={...Object.fromEntries(sights.map(([key,label,x,z,tx,tz,pitch])=>[key,{label,pose:[x,z,yawTo(x,z,tx,tz)],pitch}])),...stationPoses,
+  const poses={...Object.fromEntries(sights.map(([key,label,x,z,tx,tz,pitch])=>[key,{label,pose:[x,z,yawTo(x,z,tx,tz)],pitch}])),...stationPoses,...shelterPoses,
     swanIn77:{label:'合肥银泰in77 · 祁门路侧外观',pose:[...in77Front(20),in77Yaw],pitch:.22},
     swanTheatre:{label:'合肥大剧院 · 观众入口',pose:theatreCampus.entryPose,pitch:.105},...theatreCampus.poses};
   function update(x,z,t,dark,wet,overview){
@@ -743,8 +749,8 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
     }
   }
   const mirrorObjects=root.children.filter(o=>o.isMesh&&/^(安徽广电新中心|合肥大剧院 ·)/.test(o.name));
-  return {poses,blocked,water,update,street:map.street,lightSites,benches,shoreLife,theatreCampus,
-    footDestination:key=>key==='swanIn77'||key==='swanTheatre'||Object.hasOwn(theatreCampus.poses,key)||sights.some(([id])=>id===key),
+  return {poses,blocked,water,update,street:map.street,lightSites,benches,shoreLife,theatreCampus,installShelterSigns,
+    footDestination:key=>key==='swanIn77'||key==='swanTheatre'||Object.hasOwn(theatreCampus.poses,key)||Object.hasOwn(shelterPoses,key)||sights.some(([id])=>id===key),
     deckLevel(x,z,level,reach){
       const deck=theatreCampus.level(x,z)??shoreLife.terraceRise(x,z);
       return deck!=null&&Math.abs(deck-level)<reach?deck:null;

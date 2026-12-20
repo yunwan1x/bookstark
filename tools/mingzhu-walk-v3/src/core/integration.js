@@ -864,7 +864,15 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   e9.samsNorthPlaza=__mzSamsNorth.pose;
   const plan=swanMobility(lakeRoads,roadDetails,swanMap.street);
   __mzSwan=swanLake(ctx,U,{...swanMap,features:lakeRoads,shoreParks},K,
-    {mapFill:R,solid:(...box)=>G.push(box),serviceStops:new Set(plan.bus?.stops.map(s=>s.id))});
+    {mapFill:R,solid:(...box)=>G.push(box),serviceStops:new Set(plan.bus?.stops.map(s=>s.id)),roadDetails,
+      bridgeSpans(row){
+        if(roadDetails[row[1]]?.bridge!=='yes')return null;
+        // Ml/Ol are the same deck vertices and widths used by the existing
+        // rendered slab, railings and Pl collision height. No replacement span.
+        const deck=Ml(row[5]);
+        return deck?.slice(1).map((b,i)=>({a:deck[i],b,width:Ol(deck,i+1).width}));
+      },
+    });
   __mzSwanStreets=swanStreets(ctx,U,aroundLake,roadDetails,swanMap.street,K,__mzSwan,(...box)=>G.push(box));
   Object.assign(__mzSwan.poses,__mzSwanStreets.spots);
   for(const [key,spot] of Object.entries(__mzSwan.poses))e9[key]=spot.pose;
@@ -1452,6 +1460,12 @@ function __mzInitV3() {
     e9[key]=view.arrival;(view.group==='mark'?townGroup:lifeGroup).append(new Option(view.label,key));
   }
   const {features,roadDetails,footEdges}=__mzWalkLayout;
+  function registerFixture(x,z,w,d,h,level=0,yaw=0){
+    const shape=H9.ColliderDesc.cuboid(w,h*.5,d).setTranslation(x,level+h*.5,z);
+    if(yaw)shape.setRotation({x:0,y:Math.sin(yaw*.5),z:0,w:Math.cos(yaw*.5)});
+    const radius=Math.hypot(w,d);
+    B9.createCollider(shape,[x-radius,level,z-radius,x+radius,level+h,z+radius]);
+  }
   const arrivals=[...Object.values(e9),...__mzDoors.shops.map(door=>door.arrival)].filter(p=>!p[3]||Math.abs(p[3])<.65);
   // Target the rendered pedestrian band instead of crossing the cycle
   // track to a generic kerb anchor. Only the walkway planner sees these
@@ -1478,12 +1492,7 @@ function __mzInitV3() {
           return (dx-p.sin*closest)**2+(dz-p.cos*closest)**2>=clearance**2;
         });
       },
-      solid(x,z,w,d,h,level=0,yaw=0){
-        const shape=H9.ColliderDesc.cuboid(w,h*.5,d).setTranslation(x,level+h*.5,z);
-        if(yaw)shape.setRotation({x:0,y:Math.sin(yaw*.5),z:0,w:Math.cos(yaw*.5)});
-        const radius=Math.hypot(w,d);
-        B9.createCollider(shape,[x-radius,level,z-radius,x+radius,level+h,z+radius]);
-      },
+      solid:registerFixture,
     });
   const driveways=laneReservations();
   __mzCampusRoads?.reserve(driveways);
@@ -1495,6 +1504,9 @@ function __mzInitV3() {
     person:__mzPerson,city:__mzCity,layout:footEdges,plan:__mzGardens.plan,trees:__mzTrees(),
     clear:(x,z)=>cityBounds(x,z,1)&&__mzDoorClear(x,z,0),water:__mzAtlas.waterAt,obscures:__mzRoadSigns.obscures,
     streetscape:new URLSearchParams(location.search).get('streetscape')==='sample'?'sample':'all'});
+  // The lake was planned before Rapier existed. Resolve the two optional
+  // signs against the live scene and register their legs in the live world.
+  __mzSwan.installShelterSigns(registerFixture,(x,z)=>footEdges.free(x,z,.38)&&__mzDoorClear(x,z,0));
   // These are passive, ground-level menu arrivals on the existing street.
   // Add them after reserving furniture and paving so they don't cut holes.
   for(const [key,{label,pose}] of Object.entries(__mzOldTown.publicWalk.entries((x,z)=>

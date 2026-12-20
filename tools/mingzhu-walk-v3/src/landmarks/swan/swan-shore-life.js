@@ -6,6 +6,144 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const routeYaw=(a,b)=>Math.atan2(b[0]-a[0],b[1]-a[1]);
 const rainBlue='#41666a',sandRed='#b64733',ink='#385552';
 
+const shoreBridgeBounds={
+  // Only these two existing pedestrian structures. A source ID reused for a
+  // reshaped or relocated way must not silently create a water exception.
+  '1539328526':[-343,-299,-3826,-3795],
+  '497885468':[-958,-947,-3673,-3611],
+};
+const sq=v=>v*v;
+const distance=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+const point=(x,z,dx,dz)=>[x+dx,z+dz];
+
+export function swanDeckFooting(features,spanFor,ground,waterY){
+  const bridges=[];
+  for(const row of features){
+    const [kind,id,,type,layer,line]=row,bounds=shoreBridgeBounds[id];
+    if(!bounds||kind!=='road'||type!=='footway'||layer!==1||!Array.isArray(line)||line.length<2||
+       line.some(([x,z])=>x<bounds[0]||x>bounds[1]||z<bounds[2]||z>bounds[3]))continue;
+    const source=spanFor(row);
+    if(!source?.length)continue;
+    const spans=source.map(({a,b,width})=>{
+      const dx=b.x-a.x,dz=b.z-a.z,L2=sq(dx)+sq(dz);
+      // Retain the real renderer's square span ends and stay inside the
+      // guardrails. This never inserts a new movement surface.
+      return {a,b,dx,dz,L2,half:width*.5-.13};
+    });
+    if(spans.some(({a,b,L2,half})=>!(L2>.0001&&half>.4&&half<1.5)||a.rise<0||b.rise<0||
+      !Number.isFinite(a.rise+b.rise)))continue;
+    bridges.push({id,bounds,spans});
+  }
+  return (x,z,level)=>{
+    if(!Number.isFinite(level))return null;
+    for(const {id,bounds:[west,east,north,south],spans} of bridges){
+      if(x<west-1.5||x>east+1.5||z<north-1.5||z>south+1.5)continue;
+      for(const {a,b,dx,dz,L2,half} of spans){
+        const lx=x-a.x,lz=z-a.z,t=(lx*dx+lz*dz)/L2;
+        if(t< -1e-8||t>1+1e-8||sq(lx-t*dx)+sq(lz-t*dz)>sq(half))continue;
+        // In the original pedestrian slab the visible top is rise + .03.
+        if(Math.abs(level-(a.rise+(b.rise-a.rise)*t))<=.035&&ground(x,z)+level+.03>=waterY+.007)return id;
+      }
+    }
+    return null;
+  };
+}
+
+export function swanWaterGuard(wet,level,vehicle,footing){
+  // Off the existing bridge footprints, ordinary water and unrelated
+  // higher roads keep the previous rule. Bikes use the vehicle guard.
+  return wet&&(footing!=null?!!vehicle:level<.55);
+}
+
+const shelterWays=[
+  ['1461774154','footway',true],
+  ['1461774152','steps',true],
+  ['1461774153','footway',false],
+  ['1461774151','footway',true],
+];
+const shelterBounds=[-861,-818,-3557,-3503];
+const same=(a,b)=>distance(a,b)<.02;
+
+export function swanShelterDetour(features,tags){
+  const route=[];
+  for(const [id,type,reverse] of shelterWays){
+    const row=features.find(r=>r[0]==='road'&&r[1]===id&&r[3]===type&&r[4]===0);
+    if(!row||tags[id]?.access==='private'||tags[id]?.foot==='no'||row[5].length<2)return null;
+    const points=reverse?[...row[5]].reverse():row[5];
+    if(points.some(([x,z])=>x<shelterBounds[0]||x>shelterBounds[1]||z<shelterBounds[2]||z>shelterBounds[3])||
+      route.length&&!same(route.at(-1),points[0]))return null;
+    route.push(...points.slice(route.length?1:0));
+  }
+  if(!same(route[0],[-859.1,-3535.9])||!same(route.at(-1),[-835.8,-3504.7]))return null;
+  const length=route.slice(1).reduce((sum,b,i)=>sum+distance(route[i],b),0);
+  if(length<90||length>105)return null;
+  return {
+    route,length,
+    poses:{
+      swanShelterStepsWest:{label:'天鹅湖南岸 · 绕行西端（游戏引导）',pose:[...route[0],routeYaw(route[0],route[1])],pitch:.016},
+      swanShelterStepsEast:{label:'天鹅湖南岸 · 绕行东端（游戏引导）',pose:[...route.at(-1),routeYaw(route.at(-1),route.at(-2))],pitch:.016},
+    },
+  };
+}
+
+function segmentDistanceSquared(p,a,b){
+  const dx=b[0]-a[0],dz=b[1]-a[1],L2=sq(dx)+sq(dz),x=p[0]-a[0],z=p[1]-a[1];
+  const t=Math.max(0,Math.min(1,(x*dx+z*dz)/(L2||1)));
+  return sq(x-dx*t)+sq(z-dz*t);
+}
+
+export function swanShelterSignSites(detour,fixtureClear){
+  if(!detour)return [];
+  const {route}=detour,signs=[];
+  const outsideWalk=p=>route.slice(1).every((q,i)=>segmentDistanceSquared(p,route[i],q)>sq(2.16));
+  for(const [side,a,b] of [['西端',route[0],route[1]],['东端',route.at(-1),route.at(-2)]]){
+    const yaw=routeYaw(a,b),sin=Math.sin(yaw),cos=Math.cos(yaw);
+    let found;
+    for(const along of [2.8,3.65,4.55]){
+      for(const normal of [2.82,-2.82,3.47,-3.47]){
+        const p=point(...a,sin*along+cos*normal,cos*along-sin*normal);
+        // Candidate frame, legs, and a walker-sized margin must remain
+        // outside the original path and clear of the water and roads.
+        if([p,point(...p,.63,0),point(...p,-.63,0),point(...p,0,.63),point(...p,0,-.63)]
+          .every(q=>outsideWalk(q)&&fixtureClear(...q))){found=p;break;}
+      }
+      if(found)break;
+    }
+    if(found)signs.push({side,found,face:routeYaw(found,a)});
+  }
+  return signs;
+}
+
+function drawSwanShelterSigns(ctx,root,ground,solid,detour,fixtureClear){
+  const signs=swanShelterSignSites(detour,fixtureClear);
+  if(!signs.length)return;
+  const {T,materials}=ctx,kit=landmarkKit(T,materials,root,ground,solid);
+  for(const {side,found,face} of signs){
+    const [x,z]=found,cs=Math.cos(face),sn=Math.sin(face);
+    kit.box(x,1.12,z,.98,.51,.12,ink,face);
+    kit.face(x+sn*.066,1.12,z+cs*.066,.91,.45,printBoard({
+      tag:'天鹅湖南岸 · '+side,title:'顺原步道绕行',sub:'游戏引导 · 沿现有铺装步道',color:'#385954',
+    }),face,true,352);
+    for(const u of [-.36,.36]){
+      const X=x+cs*u,Z=z-sn*u;
+      kit.box(X,.49,Z,.079,.98,.08,'#5a6b65',face);
+      kit.solid(X,Z,.045,.045,.99,0,face);
+    }
+  }
+  kit.finish();
+}
+
+// Planning the location does not touch physics or create a collider. The
+// caller supplies the live world's clearance query and registration once.
+export function swanShelterSignInstaller(ctx,root,ground,detour,dry){
+  let installed=false;
+  return (registerFixture,clear)=>{
+    if(installed||!detour)return;
+    installed=true;
+    drawSwanShelterSigns(ctx,root,ground,registerFixture,detour,(x,z)=>dry(x,z)&&clear(x,z));
+  };
+}
+
 function wetSand(T,root,ground,points,base){
   const position=[],colors=[],uv=[],index=[];
   const widths=[.06,.77,2.09,4.27,6.70],tones=[.62,.70,.81,.94,1];
