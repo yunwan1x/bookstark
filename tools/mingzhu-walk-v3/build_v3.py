@@ -214,7 +214,8 @@ def _compile_scripts(staged, only, embedded_inputs):
             extras = {"swan-traffic":["city-ground-fleet"],"pedestrian-links":["city-footfall"],"building-plan":["facility-plan","decor-styles"],
                       "room-furniture":["facility-parts","decor-details"],
                       "city-rooms":["room-surfaces","museum-art","museum-catalog"],
-                      "rolling-stock":["hefei-north-freight","hefei-north-shunt"]}
+                      "rolling-stock":["hefei-north-freight","hefei-north-shunt"],
+                      "infill-transport":["hefei-xin-lixin-service"]}
             files.extend(staged / (name+".js") for name in extras.get(entry,()))
             if only is not None and files[0].name not in only:
                 continue
@@ -620,7 +621,7 @@ from the same stylized 3D meshes and share one lightweight texture.
                  "junction-surface", "vehicle-surfaces", "facade-finishes", "pedestrian-links", "footfall-pilot", "city-footfall", "city-ground-fleet", "elevated-fleet", "city-sidewalk-animals", "dashu-shuttle", "dashu-frontage", "zoo-entry", "zoo-parking",
                  "nanyan-lake", "nanyan-access", "nanyan-greenway", "nanyan-terrain", "nanyan-football", "nanyan-streets", "arena-stands", "basketball-activity",
                  "luogang-park", "luogang-terrain", "luogang-terminal", "luogang-transit", "luogang-airport",
-                 "rail-landmarks", "rail-yard", "transport-profiles", "vehicle-shell", "ship-model", "regional-park", "ride-window", "harbour", "rolling-stock", "paihe-auto-loading", "paihe-rail-level", "hefei-north-freight", "hefei-north-shunt", "regional-system", "regional-rail", "terminal-fitout", "terminal-plan", "terminal-shell", "airport-fleet", "airport-plan", "airfield", "hub-interior", "hub-kit", "terminal-two", "terminal-transfer", "terminal-shuttle", "airport-aircraft", "airport-boarding", "airport-arrivals", "airport-ground", "airport-cabin", "airport-cockpit", "airport-flight", "infill", "outer-city", "infill-transport", "hefei-north-hsr-pair", "flight-city", "airport-trainer",
+                 "rail-landmarks", "rail-yard", "transport-profiles", "vehicle-shell", "ship-model", "regional-park", "ride-window", "harbour", "rolling-stock", "paihe-auto-loading", "paihe-rail-level", "hefei-north-freight", "hefei-north-shunt", "regional-system", "regional-rail", "terminal-fitout", "terminal-plan", "terminal-shell", "airport-fleet", "airport-plan", "airfield", "hub-interior", "hub-kit", "terminal-two", "terminal-transfer", "terminal-shuttle", "airport-aircraft", "airport-boarding", "airport-arrivals", "airport-ground", "airport-cabin", "airport-cockpit", "airport-flight", "infill", "outer-city", "infill-transport", "hefei-north-hsr-pair", "hefei-xin-lixin-service", "flight-city", "airport-trainer",
                  "hefei-south", "south-terrain", "south-mobility", "south-rail", "south-arrivals", "south-concourse", "rail-cabin", "leijie", "dashu-terrain", "dashu-park", "wildlife-park", "zoo-observations", "zoo-animals", "botanic-terrain", "botanic-transit", "botanic-garden", "pool-transit", "pool-streets",
                  "old-town", "old-town-terrain", "old-town-metro", "heritage-architecture", "old-town-venues", "reading-room", "render-budget", "roof-profile",
                  "taxi", "taxi-network", "taxi-world", "roadside", "roadside-sites",

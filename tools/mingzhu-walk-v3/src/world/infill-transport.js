@@ -3,6 +3,7 @@ import {landmarkKit} from '../landmarks/landmark-kit.js';
 import {bridgeMaterial} from '../roads/bridge-details.js';
 import {rollingStock,railClass,runConsist,trainKinds} from '../transit/rolling-stock.js';
 import {hefeiNorthHsrPair} from '../transit/hefei-north-hsr-pair.js';
+import {hefeiXinLixinService,prepareLixinStock} from '../transit/hefei-xin-lixin-service.js';
 import {linePose,paiheRailKey,paiheRailProfile,paiheRailWay} from '../landmarks/hub-kit.js';
 import {vessel} from '../vehicles/ship-model.js';
 import {airliner} from '../airport/airport-aircraft.js';
@@ -206,9 +207,12 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
   k.finish();root.add(group);return group;
  }
  const actors=[...data.train.map(([name,p])=>({name,path:linePose(p),train:true,kind:railClass(name)})),...data.ships.map(p=>({path:course(p)}))];
- // Append only this surveyed companion; the original seven slots and all ship phases stay exact.
+ // Keep the original seven slots and all ship phases exact.
  const northHsr=hefeiNorthHsrPair(data,linePose);
  if(northHsr){actors.push(northHsr);stats.train++;}
+ const lixin=hefeiXinLixinService(data,linePose);
+ stats.railShuttles=lixin?1:0;
+ let lixinStock,lixinLamps,lixinUnavailable=false;
  let plane,lastX=Infinity,lastZ=Infinity,lastRange=0,queue=[],live=new Set();
  function update(x,z,alt,time,flight){
   const range=flight?Math.min(5700,3000+500*Math.floor(alt/500)):1380;
@@ -255,6 +259,23 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
     obj.position.set(a,ground(a,b)+h,b);obj.rotation.set(pitch,yaw,0,'YXZ');
    });
   });
+  // This service has its own world phase; never insert it among legacy slots.
+  if(lixin&&!lixinUnavailable){
+   if(lixin.nearby(x,z,flight?range:720)){
+    if(!lixinStock){
+     lixinStock=rollingStock({T,materials},root,'emu',lixin.stockId,lixin.cars);
+     lixinLamps=prepareLixinStock({T,materials},lixinStock);
+     if(!lixinLamps){
+      root.remove(lixinStock.root);lixinStock.dispose();
+      lixinUnavailable=true;stats.railShuttles=0;lixinStock=null;
+     }
+    }
+    if(lixinStock){
+     const {d,reverse}=lixin.stateAt(time);
+     lixinStock.root.visible=true;lixinStock.door(0);lixinLamps(reverse);runConsist(lixinStock,lixin.path,d,ground);
+    }
+   }else if(lixinStock)lixinStock.root.visible=false;
+  }
   if(flight){
    if(!plane){plane=airliner(T,materials,new T.Group(),undefined,false);root.add(plane);plane.userData.gear.visible=false;}
    const f=time*.012;
