@@ -36,13 +36,13 @@ export function highwayLight(scene,textures,forest,hdr=false,headlamps=null){
     const sunlit=daylightAt(sim.ego.s,sim.time)
     sun.intensity=2.69*sunlit
     hemi.intensity=.872+.097*(1-sunlit)
-    const p=roadPose(sim.ego.s+20,0,sim.ego.s)
+    const p=(sim.network?.pose??roadPose)(sim.ego.s+20,0,sim.ego.s)
     // Snap in light space to keep roadside shadows stable as the origin moves.
     const unit=110/2048
     sun.target.position.set(Math.round(p.x/unit)*unit,p.y,p.z)
     sun.position.copy(sun.target.position).addScaledVector(sunDir,91)
     const crossing=crossingTraffic(sim)
-    this.exposureScene=crossing.length?{ego:sim.ego,time:sim.time,traffic:sim.traffic.concat(crossing)}:sim
+    this.exposureScene=crossing.length?{ego:sim.ego,time:sim.time,network:sim.network,traffic:sim.traffic.concat(crossing)}:sim
     flow.userData.update(this.exposureScene)
   },capture(renderer,traffic){
     scene.fog=fog

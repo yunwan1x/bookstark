@@ -57,10 +57,19 @@ for(const [token,url] of embedded)html=html.replace('@'+token,url)
 let extraImgs='<img hidden id="skyTex" src="'+image('webp',read('assets/textures/highway-sky.webp'))+'" alt="">'
 // Keep full-resolution optical surfaces and encode fine-grained materials in
 // AVIF so the entire scene remains available inside the offline HTML file.
-for(const name of ['forest','thicket','hill','hillside','verge','lane','pier','zinc','driver','grille','cargo','aluminium','interior','cooler','lamps','ridge','copse','cut','hamlet','paddy','sprays','homestead','strata','chassis']){
+for(const name of ['forest','thicket','hill','hillside','lane','driver','grille','cargo','aluminium','interior','cooler','lamps','ridge','copse','hamlet','paddy','sprays','homestead','strata','chassis']){
   const format=existsSync('assets/textures/highway-'+name+'.avif')?'avif':'webp'
   const data=read('assets/textures/highway-'+name+'.'+format)
   extraImgs+='<img hidden data-highway="'+name+'" src="'+image(format,data)+'" alt="">'
+}
+// The street scene still uses highway-lane. Only the expressway uses the
+// metre-scaled aggregate and the paired linear surface controls.
+for(const name of ['lane','pier','zinc','cut','verge']){
+  const slot=name==='lane'?'motorway':name
+  for(const suffix of ['','-surface']){
+    const data=read('assets/textures/expressway-'+name+suffix+'.webp')
+    extraImgs+='<img hidden data-highway="'+slot+(suffix?'Surface':'')+'" src="'+image('webp',data)+'" alt="">'
+  }
 }
 for(const name of ['resin','basement','inlays','courtyard','paving','estates','fixtures','alloys','sportwheel','dmiwheel','dmioptics','courtfloor','courtlight','optics','alley','groundcover']){
   extraImgs+='<img hidden data-practice="'+name+'" src="'+image('avif',read('assets/textures/parking-'+name+'.avif'))+'" alt="">'

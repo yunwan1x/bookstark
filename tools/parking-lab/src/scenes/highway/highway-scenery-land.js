@@ -24,7 +24,7 @@ function shift(p,x,y,z){
 
 // The footprint, elevation and azimuth of each bough are fixed in road
 // coordinates. There is no camera-facing rotation when looking in a mirror.
-function crown(batch,p,r,h,tile,angle,color,n){
+export function crown(batch,p,r,h,tile,angle,color,n){
   const near=batch.near
   for(let i=0;i<n;i++){
     batch.near=near||tile===7||tile===11||i>0
@@ -577,6 +577,7 @@ function terrain(Batch,cell){
         c:tint([.86,.92,1.04],light),u:(i-135)*.031-(cell*30*.031%2)+side*.791}
     })
   }
+  const firstSpur=land.levels.length
   for(let k=cell-4;k<=cell+4;k++){
     const where=(cell-k)*interval-372-257*hash(613+k)
     const height=661+733*hash(k+29)
@@ -611,7 +612,8 @@ function terrain(Batch,cell){
       return {p:[x+centre,y,z],c:tint([.85,.926,1.024],light),u:origin+(i-87)/57}
     },2)
   }
-  return land.geometry()
+  land.levels.fill(1,firstSpur)
+  return land.geometry(true)
 }
 export function mountains(Batch,texture,ridgeMap){
   const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,map:texture,
@@ -623,13 +625,24 @@ export function mountains(Batch,texture,ridgeMap){
     // Compress *depth only* into the last part of the near camera frustum.
     // Normalised X/Y projection is unchanged. The cabin and mirror depth
     // buffers keep their existing near/far precision.
-    shader.vertexShader='uniform vec2 distanceOrigin; varying float ridgeDistance,altitude;\n'+shader.vertexShader
+    shader.vertexShader='attribute float level; uniform vec2 distanceOrigin; varying float ridgeDistance,altitude;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         altitude=position.y;
         bool distant=length(position.xz)>9110.;
         if(distant)transformed.xz+=cameraPosition.xz;
-        else transformed.yz+=distanceOrigin;
+        else {
+          transformed.yz+=distanceOrigin;
+          // A connector can look along a transverse mountain ribbon.
+          // Taper the near, edge-on spurs into the side ridges so they
+          // never project as a vertical wall in the middle of the sky.
+          if(level>.5){
+            float setback=abs(transformed.z);
+            float broadside=setback/max(1.,length(transformed.xz));
+            float visibility=smoothstep(.18,.57,broadside)*smoothstep(260.,1170.,setback);
+            transformed.y=mix(-91.,transformed.y,visibility);
+          }
+        }
       `).replace('#include <project_vertex>',`
         #include <project_vertex>
         float radius=length(mvPosition.xyz);

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {nearestStructure} from './highway-route.js'
+import {overpass} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
 
 // Positions below are in this frame's floating road coordinates. Store the
@@ -262,8 +263,8 @@ export function drivingCamera(renderer,car,highPrecision,parking=false){
         vehicle(n++,v,v.w,v.l,v.h??(v.type==='truck'?3.85:1.91))
       uniforms.count.value=n
       const s=sim.ego.s
-      const site=nearestStructure(s)
-      const b=roadPose(site.bridge,0,s)
+      const site=overpass(sim,nearestStructure(s))
+      const b=(sim.network?.pose??roadPose)(site.bridge,0,s)
       uniforms.skew.value=site.skew
       uniforms.bridgeY.value=b.y
       uniforms.bridge.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))

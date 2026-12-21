@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {overpass} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
 import {nearestStructure} from './highway-route.js'
 
@@ -47,8 +48,8 @@ export function movingEnvironment(hdr,headlamps=null){
   let last=-Infinity,index=0,interval=6
   return {uniforms,capture(renderer,scene,flow,traffic,sun,sim){
     const {ego}=sim
-    const span=nearestStructure(ego.s)
-    const b=roadPose(span.bridge,0,ego.s)
+    const span=overpass(sim,nearestStructure(ego.s))
+    const b=(sim.network?.pose??roadPose)(span.bridge,0,ego.s)
     uniforms.spanAxis.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))
     uniforms.soffit.value.set(b.y+6.54,span.skew)
     const near=sim.traffic.some(o=>Math.abs(o.s-ego.s)<(o.type==='truck'?43:69))
@@ -87,7 +88,7 @@ export function movingEnvironment(hdr,headlamps=null){
         if(!sun.shadow.map||cold?.length)shadowMap.needsUpdate=true
         renderer.initRenderTarget(target)
         camera.renderTarget=targets[index]
-        const p=roadPose(ego.s+3,ego.offset,ego.s)
+        const p=(sim.network?.pose??roadPose)(ego.s+3,ego.offset,ego.s)
         camera.position.set(p.x,p.y+1.18,p.z)
         camera.update(renderer,scene)
       }catch(error){

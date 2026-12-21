@@ -599,7 +599,7 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
     for(const car of nearby.values())car.body.visible=false
     for(const v of sim.traffic){
       const isTruck=v.type==='truck'
-      const d=Math.abs(v.s-sim.ego.s)
+      const d=sim.network?.current?Math.hypot(v.x-sim.ego.x,v.z-sim.ego.z):Math.abs(v.s-sim.ego.s)
       const travel=v.travel??(v.opposite?-v.s:v.s)
       const blink=v.signal&&((sim.time*1.5+v.id*.37)%1)<.5?v.signal:0
       const colors=isTruck?cabColors:carColors

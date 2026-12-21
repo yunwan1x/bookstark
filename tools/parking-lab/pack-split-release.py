@@ -19,7 +19,7 @@ from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 MIB = 1024 * 1024
 ZIP_LIMIT, TOTAL_LIMIT, FILE_LIMIT, ENTRY_LIMIT, MAX_MEMBERS = 64*MIB, 256*MIB, 64*MIB, 20*MIB, 256
 LEGACY_HTML_SHA = "4c037337bdb7bcc60afef4f95f8c907bddfa78cf121100a6281006a64c3d8b19"
-TOOL_560_SHA = "a6c160148af864b71a7cba871777e9ac26b183c1612d051e27c6888f66d64923"
+TOOL_570_SHA = "a2827a777cf5acc1c38ab573a439576c36cacd2c8501cede17c20d4deb1bb075"
 TOOL_542_SHA = "b9444f2347cc115c119f2f772a8738ec6772b20177c5eb3fe8a304a572fe33ff"
 ATTRIBUTION_SHA = "259fbad474e82d531b26d3daf2056ea0a4129040191199357bd223249353bcc9"
 MIT_SHA = "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc"
@@ -225,8 +225,8 @@ def packing_inputs(args):
     lic=read_plain(args.three_mit,1081)
     version_line = re.compile(rb'(?m)^  "version": "[0-9A-Za-z.+-]+",\n')
     legacy, replacements = version_line.subn(b'  "version": "5.4.2",\n',tool)
-    current = version_line.sub(b'  "version": "5.6.0",\n',tool)
-    need(replacements==1 and (digest(current)==TOOL_560_SHA or digest(legacy)==TOOL_542_SHA),
+    current = version_line.sub(b'  "version": "5.7.0",\n',tool)
+    need(replacements==1 and (digest(current)==TOOL_570_SHA or digest(legacy)==TOOL_542_SHA),
          "tool.json differs from verified metadata beyond the version field")
     need(len(attr)==3970 and digest(attr)==ATTRIBUTION_SHA,"not the exact 5.4.2 attribution")
     need(len(lic)==1081 and digest(lic)==MIT_SHA,"not the exact repository Three.js 0.185.1 MIT notice")

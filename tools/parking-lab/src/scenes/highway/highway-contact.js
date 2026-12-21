@@ -1,3 +1,4 @@
+import {join} from './highway-junction.js'
 // Planar road-surface contact, in metres, radians, seconds and kilograms.
 // +s = forward along the middle of the road; +y = across it to the right.
 // These are the road-facing ridges of the two *rendered* W-beams. The
@@ -217,6 +218,12 @@ export function highwayContacts(sim,heading){
     }
     near.set(key,{A,B,rail,time})
   }
+  function separateRoads(a,b){
+    const h=sim.network?.current
+    if(!h||(a.lane===2)===(b.lane===2))return false
+    const d=(a.lane===2?a:b).s-h.s
+    return h.swapped?d<join-40:d>40
+  }
   function finish(dt){
     let remaining=dt,elapsed=0
     // Broad phase is a short sweep in station. On the normal cruising path
@@ -234,13 +241,13 @@ export function highwayContacts(sim,heading){
         if(t<earliest){earliest=t;A=a;B=b;rail=r}
       }
       for(let i=0;i<list.length;i++){
-        const a=list[i],e=edges[a.obj.opposite?1:0]
+        const a=list[i],e=sim.network?.rails(a.obj)??edges[a.obj.opposite?1:0]
         if(a.bottom<=e[0]+skin)check(a,null,{y:e[0],sign:1,side:a.obj.opposite?'shoulder':'median'})
         if(a.top>=e[1]-skin)check(a,null,{y:e[1],sign:-1,side:a.obj.opposite?'median':'shoulder'})
         for(let j=i+1;j<list.length&&list[j].lo<=a.hi+skin;j++){
           const b=list[j]
           // A continuous median physically separates the two carriageways.
-          if(b.obj.opposite!==a.obj.opposite||a.top<b.bottom-skin||b.top<a.bottom-skin)continue
+          if(b.obj.opposite!==a.obj.opposite||separateRoads(a.obj,b.obj)||a.top<b.bottom-skin||b.top<a.bottom-skin)continue
           check(a,b,null)
         }
       }
@@ -274,12 +281,12 @@ export function highwayContacts(sim,heading){
           a.hit=true;if(b)b.hit=true;overlaps=true
         }
         for(let k=0;k<list.length;k++){
-          const a=list[k],e=edges[a.obj.opposite?1:0]
+          const a=list[k],e=sim.network?.rails(a.obj)??edges[a.obj.opposite?1:0]
           if(a.hit&&a.y-a.r<e[0])repair(a,null,{y:e[0],sign:1,side:a.obj.opposite?'shoulder':'median'})
           if(a.hit&&a.y+a.r>e[1])repair(a,null,{y:e[1],sign:-1,side:a.obj.opposite?'median':'shoulder'})
           for(let j=k+1;j<list.length;j++){
             const b=list[j],r=a.r+b.r
-            if((a.hit||b.hit)&&a.obj.opposite===b.obj.opposite&&Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r)repair(a,b,null)
+            if((a.hit||b.hit)&&!separateRoads(a.obj,b.obj)&&a.obj.opposite===b.obj.opposite&&Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r)repair(a,b,null)
           }
         }
         if(!overlaps)break

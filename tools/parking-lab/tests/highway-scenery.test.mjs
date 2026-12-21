@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
+import {junctionNetwork,designs,firstExit,join,auxiliary} from '../src/scenes/highway/highway-junction.js'
 import {roadPose} from '../src/scenes/highway/highway-sim.js'
 import {infrastructure,blockLength} from '../src/scenes/highway/highway-route.js'
 
@@ -10,25 +11,56 @@ const hooks=registerHooks({resolve(name,ctx,next){
   if(name==='three'||ctx.parentURL===vendor)result.format='module'
   return result
 }})
-const {Scene,Vector3,Raycaster,Frustum,Matrix4,PerspectiveCamera}=await import('three')
+const {NoColorSpace,SRGBColorSpace,RepeatWrapping,Scene,Vector3,Raycaster,Frustum,Matrix4,PerspectiveCamera}=await import('three')
 const {buildHighway}=await import('../src/scenes/highway/highway-world.js')
 hooks.deregister()
 
 const labels=[]
-function fixture(){
+function fixture(check,textures={}){
   const document=globalThis.document
   const brush={fillRect(){},fillText(value){labels.push(value)},beginPath(){},moveTo(){},lineTo(){},ellipse(){},
-    arc(){},roundRect(){},fill(){},save(){},restore(){},translate(){},scale(){}}
+    arc(){},roundRect(){},fill(){},save(){},restore(){},translate(){},scale(){},rotate(){},strokeRect(){},stroke(){},drawImage(){}}
   globalThis.document={createElement:()=>({getContext:()=>brush})}
   try{
-    const scene=new Scene(),root=buildHighway(scene,{})
+    const scene=new Scene(),root=buildHighway(scene,textures)
     assert.equal(root.parent,scene)
+    check?.(root)
     return root
   }finally{
     if(document===undefined)delete globalThis.document
     else globalThis.document=document
   }
 }
+test('高速材质与停车场分离，颜色贴图和线性表面数据独立采样并释放',()=>{
+  const images={lane:{}}
+  const slots={pavement:'motorway',steel:'zinc',stone:'pier',land:'verge'}
+  for(const key of [...Object.values(slots),'cut']){
+    images[key]={width:4,height:4}
+    images[key+'Surface']={width:2,height:2}
+  }
+  const world=fixture(undefined,images)
+  world.userData.update(0)
+  const land=world.getObjectByName('land').material
+  for(const [name,slot] of Object.entries(slots)){
+    const mat=world.getObjectByName(name).material
+    assert.equal(mat.map.image,images[slot])
+    assert.equal(mat.map.colorSpace,SRGBColorSpace)
+    const surface=name==='land'?land.userData.turfSurface:mat.roughnessMap
+    assert.equal(surface.image,images[slot+'Surface'])
+    assert.equal(surface.colorSpace,NoColorSpace)
+    assert.equal(surface.wrapS,RepeatWrapping)
+    assert.equal(surface.wrapT,RepeatWrapping)
+  }
+  assert.equal(land.userData.cut.image,images.cut)
+  assert.equal(land.userData.cliffSurface.image,images.cutSurface)
+  const released=[]
+  for(const key of ['turfSurface','cliffSurface']){
+    land.userData[key].addEventListener('dispose',()=>released.push(key))
+  }
+  world.userData.dispose()
+  assert.deepEqual(released.sort(),['cliffSurface','turfSurface'])
+})
+
 const root=fixture()
 const sections=()=>root.children.filter(g=>g.name==='Road section')
 function move(s){
@@ -169,4 +201,38 @@ test('里程牌按行驶距离递增，循环路段采用通用提示，不重�
     }
     assert.equal(digits,expected)
   }
+})
+
+test('all four interchange meshes support the simulated ramp and leave room for a truck',()=>{
+  fixture(world=>{
+    const down=new Vector3(0,-1,0)
+    for(const design of designs){
+      const n=junctionNetwork(roadPose)
+      n.advance({s:0,offset:0})
+      n.select(design.id)
+      n.advance({s:firstExit,offset:auxiliary})
+      const origin=firstExit+425
+      for(let i=0;i<60;i++)world.userData.update(origin,n)
+      world.updateMatrixWorld(true)
+      const site=world.getObjectByName('Interchange')
+      const surfaces=site.children.filter(m=>m.name==='pavement')
+      const obstacles=site.children.filter(m=>m.name!=='pavement'&&m.name!=='foliage')
+      for(const mesh of site.children){
+        assert.ok(Number.isFinite(mesh.geometry.boundingSphere.radius))
+      }
+      for(let d=1;d<join;d+=8){
+        const p=n.pose(firstExit+d,auxiliary,origin)
+        const ray=new Raycaster(new Vector3(p.x,p.y+4.25,p.z),down,0,4.3)
+        const first=ray.intersectObjects(surfaces)[0]
+        assert.ok(first&&Math.abs(first.distance-4.25)<.036,design.id+' pavement '+d)
+        ray.far=4.18
+        const hit=ray.intersectObjects(obstacles)[0]
+        assert.ok(!hit,design.id+' obstruction '+d+' '+hit?.object.name)
+      }
+      n.advance({s:firstExit+3200,offset:0})
+      world.userData.update(firstExit+3200,n)
+      assert.equal(world.getObjectByName('Interchange'),undefined)
+    }
+    world.userData.dispose()
+  })
 })

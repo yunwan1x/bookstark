@@ -33,6 +33,10 @@
 #hwTray:has(.hwGaze[hidden]):not(:has(#hwWipers)){width:auto}
 .hwGaze,.hwSwitches,.hwInfo,.hwCruise{display:flex;align-items:center;gap:5px}
 .hwModes{display:grid;gap:4px}
+.hwLayouts:not([hidden]){display:flex;gap:3px;align-items:center;font-size:13px;margin-top:6px}
+.hwLayouts span{font-size:12px;color:#c4d1d6;margin:0 3px;white-space:nowrap}
+#highwayControls .hwPanel .hwLayouts button{padding-inline:4px;min-width:0}
+.hwChoices:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px}
 #highwayControls .hwPanel button{flex:auto;background:#ffffff0d;padding:0 7px;white-space:nowrap}
 #highwayControls .hwPanel button[aria-pressed=true]{background:#84f1cb1a}
 #highwayControls .hwModes button{justify-content:start;gap:14px;font-weight:600;padding-inline:12px}

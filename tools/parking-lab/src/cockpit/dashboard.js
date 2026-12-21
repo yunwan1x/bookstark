@@ -767,7 +767,7 @@ function screenBands(attach,group,w,h,picture,dmi){
     const freeway=s.highway
     const trip=freeway?(freeway.ego.s/1000).toFixed(1):''
     const beam=!freeway?s.headlampMode:'off'
-    const key=[turn,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,blocked(s),freeway?.mode,freeway?.target,beam].join('/')
+    const key=[turn,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,blocked(s),freeway?.mode,freeway?.target,freeway?.guidance,beam].join('/')
     if(last===key)return
     last=key
     for(const [i,{ctx:c,map}] of rows.entries()){
@@ -787,6 +787,7 @@ function screenBands(attach,group,w,h,picture,dmi){
         line([[36,75],[45,30],[66,30],[76,75]])
         line([[56,38],[56,48]]);line([[56,56],[56,67]])
         label(freeway?(freeway.mode==='manual'?'手动驾驶':freeway.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'泊车影像':'驾驶状态',99,36)
+        if(freeway?.guidance)label(freeway.guidance,470,34,'#92eed8','center')
         label(freeway?trip+' km':cfg.camera?'后方    |    俯视':s.hold?'驻车保持':blocked(s)?'受阻':'低速行驶',821,30,'#a0c1d4','right')
       }else{
         c.save();c.translate(102,54);c.rotate(turn*Math.PI/180)

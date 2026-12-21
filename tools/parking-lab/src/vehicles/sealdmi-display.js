@@ -134,7 +134,7 @@ export function dmiBands(rows){
     const status=gearLabel(s.gear)??(hw?.mode==='manual'?hw.status:hw?'巡航设定  '+hw.target+' km/h':s.braking?'制动':s.hold?'驻车保持':blocked(s)?'受阻':s.gas?'加速':'滑行')
     // These are independent CanvasTextures: steering/speed only change
     // the bottom strip; trip distance only changes the upper strip.
-    const top=hw?'h/'+hw.mode+'/'+distance:'p/'+camera+'/'+!!s.hold
+    const top=hw?'h/'+hw.mode+'/'+distance+'/'+(hw.guidance||''):'p/'+camera+'/'+!!s.hold
     const bottom=[dark,camera,s.gear,angle,speed,status].join('/')
     for(const [i,{ctx:c,map}] of rows.entries()){
       const key=i?bottom:top
@@ -146,7 +146,7 @@ export function dmiBands(rows){
       if(!i){
         label(c,'海豹 DM-i',124,43,32,fg,600)
         label(c,'收音机',124,81,28,accent,600)
-        label(c,hw?(hw.mode==='manual'?'手动驾驶':hw.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'俯视    |    后方':'驾驶状态',450,68,40,fg,600)
+        label(c,hw?hw.guidance||(hw.mode==='manual'?'手动驾驶':hw.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'俯视    |    后方':'驾驶状态',450,68,hw?.guidance?35:40,hw?.guidance?accent:fg,600)
         label(c,hw?distance+' km':s.hold?'AUTO HOLD':'READY',742,67,34,accent,700)
       }else{
         rect(c,32,22,81,61,22,dark?'#1e404d':'#b3dadd')

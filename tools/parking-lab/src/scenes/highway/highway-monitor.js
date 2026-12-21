@@ -1,3 +1,4 @@
+import {join,mergeEnd} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
 import {LEFT,RIGHT,automaticSignalBits} from '../../vehicles/turn-indicators.js'
 
@@ -31,19 +32,24 @@ export function trafficDisplay(ctx,sim,litBits){
   }
   const sky=gradient(0,0,0,330,[[0,'#223644'],[.20,'#1b323e'],[1,'#06121b']])
   ctx.fillStyle=sky;ctx.fillRect(0,0,504,330)
-  const home=Math.max(-1,Math.min(1,ego.lane+(ego.signal||0)))
-  const base=roadPose(ego.s),sine=Math.sin(base.yaw),cosine=Math.cos(base.yaw)
+  const hub=sim.network?.current,station=ego.s-hub?.s
+  const ramp=hub?.chosen&&station<join
+  const aux=station>=-260&&station<0||hub?.chosen&&station<mergeEnd
+  const centre=ramp?7.5:aux?1.875:0,half=ramp?1.875:aux?7.5:5.625
+  const home=ramp?2:Math.max(-1,Math.min(aux?2:1,ego.lane+(ego.signal||0)))
+  const pose=sim.network?.pose??roadPose
+  const base=pose(ego.s,0,ego.s),sine=Math.sin(base.yaw),cosine=Math.cos(base.yaw)
   const cache=new Map()
   function bend(d){
     if(cache.has(d))return cache.get(d)
-    const p=roadPose(ego.s+d,0,ego.s)
+    const p=pose(ego.s+d,0,ego.s)
     const offset=2.2*Math.tanh(((p.x-base.x)*cosine+p.z*sine)*.127)
     cache.set(d,offset)
     return offset
   }
   function point(x,d){
     const f=1/(1+Math.max(-14,d)*.020)
-    return [252+35*(x-.42*ego.offset+bend(d))*f,d>=0?15+223*f:238-d*4.]
+    return [252+35*(x-.42*ego.offset-.58*centre+bend(d))*f,d>=0?15+223*f:238-d*4.]
   }
   function edge(x,a,b){
     const pts=[point(x,a)]
@@ -55,27 +61,29 @@ export function trafficDisplay(ctx,sim,litBits){
   function strip(a,b,col){
     poly([...edge(a,-24,304),...edge(b,-24,304).reverse()],col)
   }
-  strip(-5.98,5.98,'#3b5665')
+  strip(centre-half-.35,centre+half+.35,'#3b5665')
   const asphalt=gradient(0,32,0,330,[[0,'#304854'],[.54,'#1c3242'],[1,'#0b1d29']])
-  strip(-5.625,5.625,asphalt)
+  strip(centre-half,centre+half,asphalt)
   const route=gradient(0,42,0,330,[[0,'#3a6070'],[.50,'#207688'],[1,'#164760']])
   const c=3.75*home
   const auto=!sim.mode||sim.mode==='auto'
   if(auto)strip(c-1.74,c+1.74,route)
   for(const sign of [-1,1]){
     if(auto)strip(c+sign*1.66,c+sign*1.73,'#63c6d4')
-    strip(sign*5.625-.047,sign*5.625+.047,'#b8c7cd')
+    strip(centre+sign*half-.047,centre+sign*half+.047,'#b8c7cd')
+  }
+  for(let x=centre-half+3.75;x<centre+half;x+=3.75){
     ctx.strokeStyle='#adc3cc'
     for(let d=-24-(ego.s%15);d<290;d+=15){
       ctx.lineWidth=Math.min(3.6,2.9/(1+.009*Math.max(0,d)))
-      ctx.beginPath();ctx.moveTo(...point(sign*1.875,d));ctx.lineTo(...point(sign*1.875,d+6));ctx.stroke()
+      ctx.beginPath();ctx.moveTo(...point(x,d));ctx.lineTo(...point(x,d+6));ctx.stroke()
     }
   }
   const mist=gradient(0,20,0,118,[[0,'#223644'],[.4,'#22364476'],[1,'#23384900']])
   ctx.fillStyle=mist;ctx.fillRect(0,0,504,118)
   function vehicle(v){
     const d=v.s-ego.s,self=v===ego,lock=lead===v
-    if(v.opposite||d< -23||d>leadRange&&!lock)return
+    if(!self&&ramp&&v.lane!==2||v.opposite||d< -23||d>leadRange&&!lock)return
     const [x,y]=point(v.offset,d),tall=v.type==='truck'
     const k=self?1:.32+.61/(1+.036*Math.max(d,0))
     const w=(tall?74:61)*k,h=(tall?104:72)*k

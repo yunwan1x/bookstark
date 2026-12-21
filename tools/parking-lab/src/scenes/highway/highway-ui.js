@@ -3,6 +3,7 @@ import {setWiperMode,stepWiper} from '../../controls/wipers.js'
 import {LEFT,RIGHT,BOTH,HALF_FLASH_MS,operateSignal,selectedSignals,litSignals} from '../../vehicles/turn-indicators.js'
 import {selectHeadlamp,selectRearFog} from '../../controls/headlamp-panel.js'
 import {supportsSealHeadlamps,supportsSealCabinLights} from '../../vehicles/sealdmi-control-lamps.js'
+import {guidance,designs,firstExit} from './highway-junction.js'
 import {createHighway} from './highway-sim.js'
 import {shownLeader} from './highway-monitor.js'
 import {cabinPose} from './highway-chassis.js'
@@ -34,7 +35,7 @@ export function highwayFov(cfg,aspect,focus=0){
 }
 
 export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,hasWipers=false,cancelDrive,cancelHorn,enableCockpitSound,screenMedia}){
-  const sim=createHighway(car),sound=highwaySound()
+  const sim=createHighway(car,{interchanges:true}),sound=highwaySound()
   const mirrors=cfg.mirror.map(([yaw,pitch],i)=>i!==1&&!yaw&&!pitch?[(i-1)*3.35,2.85]:[yaw,pitch])
   const layout={highway:true,outdoor:true,outdoorKind:'expressway',parked:[],bays:[],start:{...sim.ego}}
   // The calling scene supplies hasWipers only for the unmodified stock DM-i.
@@ -64,6 +65,13 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
         <button id="hwAuto">自动<small>自动跟车、转向与变道</small></button>
         <button id="hwAssist">辅助<small>自己转向，自动跟车调速</small></button>
         <button id="hwManual">手动<small>自己控制方向、油门与刹车</small></button>
+      </div>
+      <div class="hwLayouts" role="group" aria-label="选择首个互通">
+        <span>首个互通</span>
+        ${designs.map(d=>'<button id="hwSite-'+d.id+'">'+d.name+'</button>').join('')}
+      </div>
+      <div class="hwChoices" role="group" aria-label="下个互通选路">
+        <button id="hwThrough"></button><button id="hwTurn"></button>
       </div>
       <div class="hwCruise">
         ${button('Slow','巡航设定减 5 km/h (↓)','minus')}
@@ -322,6 +330,16 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     glass[0]=stop(glass[0]+dx);glass[1]=stop(glass[1]+dy)
     refresh();return true
   }
+  const sites=$('.hwLayouts')
+  const siteButtons=designs.map(({id})=>{
+    const button=$('#hwSite-'+id)
+    button.onclick=()=>{if(sim.network.select(id))refresh()}
+    return button
+  })
+  let displayedSite
+  const straight=$('#hwThrough'),turnButton=$('#hwTurn'),choices=$('.hwChoices')
+  straight.onclick=()=>{sim.network.choose(true);refresh()}
+  turnButton.onclick=()=>{sim.network.choose(false);refresh()}
   $('#hwExit').onclick=exit
   $('#hwPause').onclick=()=>pause()
   $('#hwView').onclick=()=>camera(cfg.view?0:2)
@@ -412,11 +430,25 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     Object.assign(state,{pose:cabinPose(ego),v:ego.v,wheel:ego.wheel,gap,braking:ego.brake,gas:sim.mode==='manual'?sim.throttle:ego.a>.08})
     sound.update(sim,!paused,state.blink,selected)
     const speed=Math.round(ego.v*3.6)
+    sim.guidance=guidance(sim)
+    const h=sim.network.current,remaining=h?.s-ego.s
+    sites.hidden=h?.s!==firstExit||!!h.side
+    if(!sites.hidden&&displayedSite!==h.design){
+      displayedSite=h.design
+      siteButtons.forEach((button,i)=>button.setAttribute('aria-pressed',String(designs[i]===displayedSite)))
+    }
+    choices.hidden=!(sim.mode==='auto'&&remaining>300)
+    if(!choices.hidden){
+      text(straight,'↑ 直行 '+h.from[0])
+      text(turnButton,'↗ 转入 '+h.to[0])
+      straight.setAttribute('aria-pressed',String(sim.network.through))
+      turnButton.setAttribute('aria-pressed',String(!sim.network.through))
+    }
     const action=paused?'已暂停':sim.status
     text(status,action)
     text(actual,speed+' km/h')
     const lead=shownLeader(sim)
-    const lane=lead?['左道','中道','右道'][Math.round(lead.offset/3.75)+1]:''
+    const lane=lead?['左道','中道','右道','匝道'][Math.round(lead.offset/3.75)+1]:''
     text(detail,lead?lane+'前车 '+Math.round(gap)+' m':sim.mode==='manual'?'手动驾驶':sim.mode==='assist'?'自行转向':'自动巡航')
     text(odometer,(ego.s/1000).toFixed(1)+' km')
     const zoom=cfg.expand>=0

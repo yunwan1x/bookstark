@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {overpass} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
 import {daylightAt,skySample} from './highway-weather.js'
 import {nearestStructure} from './highway-route.js'
@@ -283,14 +284,14 @@ export function vehicleReflections(cabin,player,sideCar,road,car,sky,rotation,pr
       m.needsUpdate=true
     })
   }
-  function reference(dst,origin,s,axis){
-    const {x,y,z,yaw}=roadPose(s,0,origin)
+  function reference(dst,origin,s,axis,network){
+    const {x,y,z,yaw}= (network?.pose??roadPose)(s,0,origin)
     uniforms.roadHeight.value[axis]=y
     dst.value.set(x,z,Math.sin(yaw),-Math.cos(yaw))
     return s-origin
   }
   return state=>{
-    const {ego,traffic}=state.highway
+    const {ego,traffic,network}=state.highway
     for(const b of sideBodies.value)b.set(0,0,0,0)
     const sn=Math.sin(ego.yaw),cs=Math.cos(ego.yaw)
     for(const v of traffic){
@@ -307,10 +308,10 @@ export function vehicleReflections(cabin,player,sideCar,road,car,sky,rotation,pr
     const portal=nearestStructure(ego.s,'sign')
     const [first,other]=signFaces(portal.kind)
     atlas(first,uniforms.firstPanel);atlas(other,uniforms.truckPanel)
-    const {bridge,skew}=nearestStructure(ego.s)
+    const {bridge,skew}=overpass(state.highway,nearestStructure(ego.s))
     uniforms.bridgeSkew.value=skew
-    const a=reference(uniforms.gantry,ego.s,portal.sign,'x')-.645
-    const b=reference(uniforms.bridge,ego.s,bridge,'y')
+    const a=reference(uniforms.gantry,ego.s,network?.locate(portal.sign)?ego.s-500:portal.sign,'x',network)-.645
+    const b=reference(uniforms.bridge,ego.s,bridge,'y',network)
     const sun=worldLight.sunDirW.value
     const tangent=uniforms.bridge.value
     const slope=(sun.x*tangent.z+sun.z*tangent.w)/sun.y

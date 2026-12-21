@@ -1,4 +1,5 @@
 import {warningVoices} from '../../controls/obstacle-audio.js'
+import {overpass} from './highway-junction.js'
 import {underpassDistance} from './highway-route.js'
 
 // Synthesised cabin sound. The tyre and air bands have different speed
@@ -67,11 +68,14 @@ export function highwaySound(){
       const load=ego.driveAcceleration??ego.a??0
       whine.frequency.setTargetAtTime(235*v,t,.12)
       level.gain.setTargetAtTime(.0031+.0028*Math.max(0,load)+.00035*Math.abs(load),t,.12)
-      const bridge=underpassDistance(ego.s,ego.offset)
+      const hub=sim.network?.locate(ego.s)
+      const bridge=hub?Math.abs(ego.s-overpass(sim,{}).bridge):underpassDistance(ego.s,ego.offset)
       returnLevel.gain.setTargetAtTime(.365*Math.max(0,Math.min(1,(10-bridge)/5)),t,.061)
       let peak=0,side=0,hz=0
       for(const c of traffic){
-        const dx=c.offset-ego.offset,d=c.s-ego.s
+        const x=c.x-ego.x,z=c.z-ego.z
+        const dx=hub?x*Math.cos(ego.yaw)+z*Math.sin(ego.yaw):c.offset-ego.offset
+        const d=hub?x*Math.sin(ego.yaw)-z*Math.cos(ego.yaw):c.s-ego.s
         const closing=c.opposite?c.v+ego.v:ego.v-c.v
         const gain=(c.type==='truck'?1.45:1)*Math.min(1,.26+Math.abs(closing)/18)*16/(16+dx*dx+d*d*.36)
         if(gain>peak){peak=gain;side=Math.sign(dx);hz=(c.type==='truck'?173:340)*(1+Math.sign(d)*closing/343)}

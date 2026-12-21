@@ -496,7 +496,7 @@ export function makeRenderer(canvas,cabin,textures){
    bodyTilted=sprung
    if(highway||sprung){suspendBody(player,p);suspendBody(glassCar,p)}
    if(highway){
-     garage.userData.update(s.highway.ego.s)
+     garage.userData.update(s.highway.ego.s,s.highway.network)
      highway.update(s.highway)
      highway.reflect(s)
    }

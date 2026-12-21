@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {photo,canopyAtlas,hillsideMaterial,leafMaterial} from './highway-texture.js'
+import {photo,surfaceMap,relief,signMaterial,canopyAtlas,hillsideMaterial,leafMaterial} from './highway-texture.js'
 
 export function sequence(seed){
   let x=seed|0
@@ -22,16 +22,15 @@ function canvasMap(width,height,paint){
 // Meter-space UVs are also used for road paint. Keeping it in the asphalt
 // pass avoids coplanar triangles and moiré on the horizon, including mirrors.
 function roadMaterial(textures){
-  const map=photo(textures.lane,8)
-  // A second, finer-grain map also controls the roughness of the binder.
-  const grit=photo(textures.asphalt,4)
+  const map=photo(textures.motorway,8)
+  const grit=surfaceMap(textures.motorwaySurface)
   const mat=new T.MeshStandardMaterial({map,roughnessMap:grit,roughness:.9,metalness:0})
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec3 rock;varying vec3 profile;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       profile=rock;
     `)
-    shader.fragmentShader='varying vec3 profile;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='varying vec3 profile;\n'+shader.fragmentShader.replace('void main() {',relief+'void main() {').replace('#include <map_fragment>',`
       vec2 meter=vMapUv*4.;
       float x=abs(meter.x+7.125)-7.125;
       float lateral=abs(x);
@@ -43,14 +42,20 @@ function roadMaterial(textures){
       float wave=sin(z*.17453293+.46*laneId);
       float shoulder=smoothstep(5.69,5.77,lateral);
       float edge=1.-smoothstep(.0,.68,min(abs(x+6.33),abs(x-8.97)));
+      if(profile.x<0.&&x>3.75){
+        float outer=profile.x< -1.5?9.375:5.625+3.75*profile.y;
+        shoulder=smoothstep(outer+.07,outer+.15,x);
+        edge=1.-smoothstep(.0,.65,abs(x-(8.97+profile.y*1.65)));
+      }
       // Separate wheel paths, a broad worn base and granular material.
       // 15, 30, 60 and 90 metres are all factors of the section length.
-      vec2 uv=vec2(x/3.75+.5+.012*wave,z/15.+.31*laneId);
+      vec2 uv=vec2(x+.024*sin(z*.17453293),z)*.5;
+      vec4 surface=texture2D(roughnessMap,uv);
       vec3 base=texture2D(map,uv).rgb;
-      float salt=clamp((texture2D(roughnessMap,vMapUv*vec2(2.,2.)).r-.07)*6.,-.22,.31);
+      float salt=clamp((base.g-.078)*2.,-.105,.175);
       float patina=texture2D(map,vec2(x*.146,z/90.+.67)).g;
       float spread=texture2D(map,vec2(x*.631,z/30.+.47)).r;
-      float grains=texture2D(roughnessMap,vec2(x*.33,z/60.)).g;
+      float grains=texture2D(map,vec2(x*.33,z/60.)).g;
       float wheel=1.-smoothstep(.06,.43,abs(lane-.838+.051*wave+salt*.081));
       wheel*=1.-shoulder;
       float tar=abs(lane-1.43+.04*wave+.041*sin(z*.87266462)+.24*spread);
@@ -58,9 +63,9 @@ function roadMaterial(textures){
       float joint=1.-smoothstep(.004,.021+dx,abs(lane-1.73+salt*.055));
       float wear=clamp((grains-.072)*3.2+(spread-.089)*2.9,-.15,.19);
       float nearFade=1.-smoothstep(.06,.62,dz);
-      vec3 pavement=mix(vec3(dot(base,vec3(.3,.55,.15))),base,.50)*.582+vec3(patina*.121);
+      vec3 pavement=mix(vec3(dot(base,vec3(.3,.55,.15))),base,.50)*.74+vec3(patina*.121);
       pavement*=vec3(.97,.996,1.)*(1.+salt*.87+wear-.108*wheel-.15*shoulder-.42*edge);
-      pavement*=1.-(.244*fix+.26*joint)*nearFade;
+      pavement*=mix(1.,surface.a,nearFade)*(1.-(.244*fix+.26*joint)*nearFade);
       // An inset rectangle with a dark hot-bitumen seal. Keep all repairs
       // within their owning section. Edges break up at the aggregate scale.
       float repairedLane=floor(2.99*profile.x)-1.;
@@ -81,11 +86,41 @@ function roadMaterial(textures){
       float lineDist=min(abs(lateral-1.875),abs(lateral-5.625));
       float white=min(min(.16/dx,1.),clamp(.5+(.080-lineDist+salt*.023)/dx,0.,1.));
       white*=mix(dash,1.,step(3.75,lateral));
-      float scuff=(1.-smoothstep(.038,.081,base.r+salt*.071))*nearFade;
+      // Negative profiles encode a fourth lane or a single-lane ramp.
+      if(profile.x<0. && x>3.75){
+        float edge=profile.x< -1.5 ? 9.375 : 5.625+3.75*profile.y;
+        float border=abs(x-edge);
+        float dotted=0.;
+        if(profile.x< -1.5)border=min(border,abs(x-5.625));
+        else if(profile.y>.06)dotted=dash*clamp(.5+(.10-abs(x-5.625))/dx,0.,1.);
+        white=min(.17/dx,max(dotted,clamp(.5+(.085-border)/dx,0.,1.)));
+      }
+      if(profile.x<0.){
+        // A thermoplastic arrow in the acceleration lane, integrated in
+        // the paint pass to avoid coplanar flicker at grazing angles.
+        float along=mod(z+10.,96.)-10.;
+        if(profile.x> -1.5&&profile.y>.99&&x>5.625&&along>0.&&along<6.){
+          float side=z<0.?1.:-1.;
+          float u=(x-7.5)*side;
+          float tip=clamp((along-3.25)/2.75,0.,1.);
+          float width=along>3.25?.53*(1.-tip):.14;
+          white=max(white,clamp(.5+(width-abs(u+.31-.19*max(0.,along-1.8)))/dx,0.,1.));
+        }
+        float gap=abs(mod(z+.08,96.)-.08);
+        float seal=1.-smoothstep(.028,.064+dz,gap);
+        float joint=1.-smoothstep(.012,.018+dz,abs(gap-.092));
+        float onDeck=step(1.5,-profile.x)*step(224.,z);
+        pavement*=1.+(.24*joint-.63*seal)*onDeck*nearFade;
+        white*=1.-onDeck*seal*nearFade;
+      }
+      float scuff=(1.-smoothstep(.021,.067,base.r+salt*.071))*nearFade;
       vec3 paint=vec3(.51,.505,.46)*(1.+salt*.63+wear*.68-.57*scuff);
       diffuseColor.rgb*=mix(pavement,paint,white);
     `).replace('#include <roughnessmap_fragment>',`
-      float roughnessFactor=clamp(roughness-.11*wheel+.19*salt-.16*white-.062*resurfaced,.53,1.);
+      float roughnessFactor=clamp(surface.b-.105*wheel-.17*white-.062*resurfaced,.53,1.);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      normal=reliefNormal(normal,uv,surface.rg,.52*(1.-.72*white)*nearFade);
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       // Damp the sky bounce on markings under an occluder as well as the
@@ -101,8 +136,8 @@ function roadMaterial(textures){
 
 // Metre-based mapping uses the local position before rebasing, so weathering
 // remains fixed on the concrete or steel while the car crosses a section.
-function structureMaterial(image,metal){
-  const mat=new T.MeshStandardMaterial({map:photo(image),vertexColors:true,side:T.DoubleSide,
+function structureMaterial(image,metal,packed){
+  const mat=new T.MeshStandardMaterial({map:photo(image),roughnessMap:surfaceMap(packed),vertexColors:true,side:T.DoubleSide,
     metalness:metal?.57:0,roughness:metal?.47:.94})
   mat.customProgramCacheKey=()=>metal?'road-metal':'road-masonry'
   mat.onBeforeCompile=shader=>{
@@ -111,15 +146,18 @@ function structureMaterial(image,metal){
       #include <begin_vertex>
       localPoint=position;localPoint.y-=level;axisN=normal;
     `)
-    shader.fragmentShader=varying+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=varying+shader.fragmentShader.replace('void main() {',relief+'void main() {').replace('#include <map_fragment>',`
       vec3 baseN=abs(axisN);
       vec3 p=localPoint;
       vec2 st=baseN.y>.66?p.xz:vec2(baseN.x>baseN.z?p.z:p.x,p.y);
       float luma=dot(vColor.rgb,vec3(.3,.59,.11));
+      vec2 materialUv=st*${metal?'.85':'.25'};
+      vec4 surface=texture2D(roughnessMap,materialUv);
+      diffuseColor.rgb*=surface.a;
       ${metal?`
-      vec3 zinc=texture2D(map,st*vec2(.75,1.1)).rgb;
+      vec3 zinc=texture2D(map,materialUv).rgb;
       float oxide=texture2D(map,st*.12+vec2(.121,.372)).r;
-      float grain=clamp((zinc.g-.371)*1.32,-.26,.41);
+      float grain=clamp((zinc.g-.425)*1.32,-.26,.41);
       float fold=1.,bump=0.,patina=.0;
       diffuseColor.rgb*=vec3(.94,.963,.966)*(.89+grain+oxide*.21);
       float post=smoothstep(.27,.85,p.y);
@@ -158,7 +196,7 @@ function structureMaterial(image,metal){
         bump=clamp(grain*.092-patina*.057+detail*(lip*.08-lap*.176+bolt*fastener.y*41.*sign(p.y-.724)),-.72,.72);
       }
       `:`
-      vec3 stone=texture2D(map,st*vec2(.234,.215)+vec2(.118,.023)).rgb;
+      vec3 stone=texture2D(map,materialUv).rgb;
       vec3 patchy=texture2D(map,st*.069+vec2(.327,.341)).rgb;
       float ao=.57+.43*smoothstep(-.2,1.3,p.y);
       // Open sides admit daylight under the bridge; the bearings, corbels
@@ -168,14 +206,23 @@ function structureMaterial(image,metal){
         ao*=1.-.42*overhang;
         ao*=1.-.31*smoothstep(.73,.95,-axisN.y*(gl_FrontFacing?1.:-1.));
       }
-      vec3 mottling=clamp(.29+stone*1.21+patchy*.29,vec3(.245),vec3(1.53));
+      // Sheet joints and rain wash are attached to vertical formwork.
+      vec2 seam=abs(mod(st+vec2(1.2,.6),vec2(2.4,1.2))-vec2(1.2,.6));
+      vec2 footprint=max(fwidth(st),vec2(.001));
+      vec2 line=clamp(.5+(.006-seam)/footprint,0.,1.)*min(.012/footprint,vec2(1.));
+      float wash=(1.-smoothstep(.01,.17,seam.x))*smoothstep(.22,.61,patchy.r);
+      ao*=1.-(1.-step(.66,baseN.y))*(.25*max(line.x,line.y)+.13*wash);
+      vec3 mottling=clamp(.231+stone*1.18+patchy*.27,vec3(.245),vec3(1.53));
       diffuseColor.rgb*=mix(vec3(.82,.81,.78),vec3(.88,.865,.85),step(1.,p.y))*mottling*ao;
       `}
     `)
-    if(metal)shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
-      #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+.039+patina*.24-grain*.26,.342,.85);
-    `).replace('#include <normal_fragment_begin>',`
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      float roughnessFactor=${metal?'clamp(surface.b+patina*.24-grain*.18,.342,.85)':'surface.b'};
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      normal=reliefNormal(normal,materialUv,surface.rg,${metal?'.26':'.56'});
+    `)
+    if(metal)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
       if(vMapUv.x>1.5){
         vec3 up=mat3(viewMatrix)*vec3(0.,1.,0.);
@@ -199,7 +246,7 @@ export function signFaces(kind){
   if(kind===2)return [signs.guidance,signs.right]
   return [signs.through,signs.truck]
 }
-function signsAtlas(c){
+function signsAtlas(c,route='G3'){
   const white='#f5f8ea'
   const text=(str,x,y,size,width,weight='bold')=>{
     c.font=weight+' '+size+'px "Noto Sans CJK SC","Microsoft Yahei",sans-serif'
@@ -220,7 +267,7 @@ function signsAtlas(c){
     box(0,0,234,180,15,white)
     box(6,6,222,168,10,'#00683e')
     box(6,6,222,55,9,'#bc302d');text('国家高速',117,30,39,194)
-    text('G86',117,112,81,202)
+    text(route,117,112,81,202)
     c.restore()
   }
   for(const [name,[x,y,w,h]] of Object.entries(signs)){
@@ -260,7 +307,7 @@ function signsAtlas(c){
       }else if(name==='route'){
         shield(55,52,1.24)
       }else if(name==='marker'){
-        text('G86',w/2,71,81,w-56)
+        text(route,w/2,71,81,w-56)
         box(16,127,w-32,112,1,white)
       }
     }
@@ -283,6 +330,13 @@ function signsAtlas(c){
 export function highwayMaterials(textures,shade){
   const leaves=canopyAtlas(textures)
   const board=canvasMap(signPixels,signPixels,signsAtlas)
+  board.userData.setRoute=route=>{
+    if(board.userData.route===route)return
+    board.userData.route=route
+    signsAtlas(board.image.getContext('2d'),route)
+    board.needsUpdate=true
+  }
+  board.userData.route='G3'
   const turf=hillsideMaterial(textures,shade)
   const houses=textures.hamlet&&textures.homestead?canvasMap(2048,1024,c=>{
     c.drawImage(textures.hamlet,0,0,1024,1024)
@@ -290,9 +344,9 @@ export function highwayMaterials(textures,shade){
   }):photo(null)
   return {
     pavement:roadMaterial(textures),
-    stone:structureMaterial(textures.pier,false),
-    steel:structureMaterial(textures.zinc,true),
-    boards:new T.MeshStandardMaterial({map:board,roughness:.64,emissive:0x080a08,emissiveMap:board,
+    stone:structureMaterial(textures.pier,false,textures.pierSurface),
+    steel:structureMaterial(textures.zinc,true,textures.zincSurface),
+    boards:signMaterial({map:board,emissive:0x080a08,emissiveMap:board,
       polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),
     land:turf,
     settlement:new T.MeshLambertMaterial({map:houses,vertexColors:true,side:T.DoubleSide}),

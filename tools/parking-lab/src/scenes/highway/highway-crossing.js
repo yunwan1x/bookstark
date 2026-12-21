@@ -7,8 +7,9 @@ import {roadPose} from './highway-sim.js'
 export function crossingTraffic(sim){
   const {ego,time}=sim
   const {bridge:s,skew,index}=nearestStructure(ego.s)
+  if(sim.network?.locate(s)||sim.network?.crossing?.length)return sim.network.crossing??[]
   if(Math.abs(ego.s-s)>350)return []
-  const site=roadPose(s,-7.125,ego.s)
+  const site=(sim.network?.pose??roadPose)(s,-7.125,ego.s)
   const cs=Math.cos(site.yaw),sn=Math.sin(site.yaw)
   const factor=Math.hypot(1,skew),traffic=[]
   for(const dir of [1,-1]){

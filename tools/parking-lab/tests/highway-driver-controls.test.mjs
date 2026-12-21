@@ -310,3 +310,32 @@ test('模式、工具和灯光面板互斥，Esc 先收起，手动接管同步�
   key('Escape')
   assert.equal(el('Hide').getAttribute('aria-pressed'),'false')
 })
+
+test('the pilot menu switches itineraries and hides the selector during manual driving',t=>{
+  const {trip,app,state:{highway:sim}}=open(t)
+  const el=id=>app.child.querySelector(id)
+  sim.tick(.1);trip.draw()
+  assert.equal(el('.hwChoices').hidden,false)
+  assert.match(el('#hwTurn').textContent,/G40/)
+  el('#hwThrough').click();trip.draw()
+  assert.equal(sim.network.through,true)
+  assert.equal(el('#hwThrough').getAttribute('aria-pressed'),'true')
+  el('#hwTurn').click();trip.draw()
+  assert.equal(sim.network.through,false)
+  sim.setMode('manual');trip.draw()
+  assert.equal(el('.hwChoices').hidden,true)
+})
+
+test('select the first interchange only while there is still a common approach',t=>{
+  const {trip,app,state:{highway:sim}}=open(t)
+  const el=id=>app.child.querySelector(id)
+  const before={...sim.ego}
+  el('#hwSite-stack').click();trip.draw()
+  assert.equal(sim.network.current.design.id,'stack')
+  assert.equal(el('#hwSite-stack').getAttribute('aria-pressed'),'true')
+  assert.deepEqual(sim.ego,before)
+  sim.tick(45);trip.draw()
+  assert.equal(el('.hwLayouts').hidden,true)
+  el('#hwSite-semi').click()
+  assert.equal(sim.network.current.design.id,'stack')
+})

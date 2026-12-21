@@ -2,6 +2,8 @@ import * as T from 'three'
 import {photo} from './highway-texture.js'
 import {groundOcclusion} from './highway-ground.js'
 import {infrastructure} from './highway-route.js'
+import {junctionWorld} from './highway-junction-world.js'
+import {departure,routes} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
 import {railFaces} from './highway-contact.js'
 import {highwayMaterials,signs,signPixels,signFaces} from './highway-scenery-materials.js'
@@ -327,10 +329,13 @@ export function buildHighway(scene,textures){
   const ridge=photo(textures.ridge,4,false)
   ridge.wrapS=T.MirroredRepeatWrapping
   const skyline=mountains(Batch,photo(textures.hillside,2),ridge)
+  let junction
   root.userData.dispose=()=>{
+    junction?.dispose()
     ridge.dispose();shade.map.dispose()
-    const {canopy,cut,paddy,strata}=materials.land.userData
+    const {canopy,cut,paddy,strata,cliffSurface,turfSurface}=materials.land.userData
     canopy.dispose();cut.dispose();paddy.dispose();strata.dispose()
+    cliffSurface.dispose();turfSurface.dispose()
     // The settlement material can be out of the live mesh pool.
     if(!root.getObjectByName('settlement')){
       materials.settlement.map.dispose();materials.settlement.dispose()
@@ -343,15 +348,32 @@ export function buildHighway(scene,textures){
     root.add(group)
     return group
   })
-  root.userData.update=s=>{
+  root.userData.update=(s,network)=>{
+    const h=network?.current,origin=network?.point(s)
+    if(h!==junction?.hub){
+      junction?.dispose()
+      junction=h?junctionWorld(root,Batch,materials,network):null
+    }
+    junction?.update(origin)
+    if(network)materials.boards.map.userData.setRoute(h?.chosen?h.to[0]:routes[network.route][0])
     const {y,z}=roadPose(s)
     let newRoad=false
     const first=Math.floor(s/span)-5
     for(let i=first;i<first+slots.length;i++){
       const slot=slots[(i%slots.length+slots.length)%slots.length]
+      if(network?.locate(i*span)){
+        slot.visible=false
+        slot.userData.plants??=[]
+        continue
+      }
       if(slot.userData.index!==i){section(slot,materials,i);newRoad=true}
-      slot.position.z=slot.userData.z-z
-      slot.position.y=slot.userData.y-y
+      const frame=h&&i*span>=h.s+departure?h.after:network?.frame()
+      if(frame){
+        const z0=slot.userData.z
+        slot.rotation.y=-frame.yaw
+        slot.position.set(frame.x-z0*Math.sin(frame.yaw)-origin.x,
+          frame.y+slot.userData.y-origin.y,frame.z+z0*Math.cos(frame.yaw)-origin.z)
+      }else slot.position.set(0,slot.userData.y-y,slot.userData.z-z)
       // At 200 m a 12 cm post occupies under half a pixel across a 1920
       // pixel, 104 degree view. Keep the continuous rails and skyline, and
       // let the nearer stretches cast into the 110 m directional shadow map.
