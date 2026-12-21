@@ -5,6 +5,7 @@ import {rollingStock,railClass,runConsist,trainKinds} from '../transit/rolling-s
 import {hefeiNorthHsrPair} from '../transit/hefei-north-hsr-pair.js';
 import {hefeiXinLixinService,prepareLixinStock} from '../transit/hefei-xin-lixin-service.js';
 import {hefeiTaodongWestService,prepareTaodongWestStock} from '../transit/hefei-taodong-west-service.js';
+import {feidongYunhewanFreight,prepareFeidongYunhewanStock,feidongFirstView} from '../transit/hefei-feidong-yunhewan-freight.js';
 import {linePose,paiheRailKey,paiheRailProfile,paiheRailWay} from '../landmarks/hub-kit.js';
 import {vessel} from '../vehicles/ship-model.js';
 import {airliner} from '../airport/airport-aircraft.js';
@@ -218,6 +219,32 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
  stats.taodongWest=taodong?1:0;
  let westStock,westLamps,lastWestDistance,westUnavailable=false;
  const tileIDs=taodong?.trackTiles.map(([x,z])=>bucket(Math.floor(x/800),Math.floor(z/800)));
+ const feidong=feidongYunhewanFreight(data,regional,linePose,ground);
+ stats.feidongFreight=feidong?1:0;
+ let containerStock,containerLamps,lastContainerDistance,containerUnavailable=false;
+ const containerTile=feidong?.railTile.map(x=>Math.floor(x/800));
+ const containerTileID=containerTile&&bucket(...containerTile);
+ const firstFeidongView=feidong&&feidongFirstView(T,world,root,feidong.outside,phase=>{
+  showContainers(phase);
+  // Three's scene has already updated matrices but has not projected its
+  // objects or rendered shadows yet. First visible frame uses the real pose.
+  containerStock?.root.updateMatrixWorld(true);
+ });
+ function showContainers({d,reverse}){
+  if(!containerStock){
+   containerStock=rollingStock({T,materials},root,'freight',feidong.stockId,feidong.cars);
+   containerLamps=prepareFeidongYunhewanStock({T,materials},containerStock);
+   if(!containerLamps){
+    root.remove(containerStock.root);containerStock.root.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+    containerStock.dispose();containerStock=null;containerUnavailable=true;stats.feidongFreight=0;
+   }
+  }
+  if(containerStock){
+   containerStock.root.visible=true;containerLamps(reverse);
+   if(d!==lastContainerDistance){lastContainerDistance=d;runConsist(containerStock,feidong.path,d,ground);}
+  }
+ }
+
  let plane,lastX=Infinity,lastZ=Infinity,lastRange=0,queue=[],live=new Set();
  function update(x,z,alt,time,flight){
   const range=flight?Math.min(5700,3000+500*Math.floor(alt/500)):1380;
@@ -300,6 +327,19 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
      }
     }
    }else if(westStock)westStock.root.visible=false;
+  }
+  // No legacy slot or phase changes: only stream one freight train where
+  // its original track tile is loaded and the camera can reach this block.
+  if(feidong&&!containerUnavailable){
+   const active=feidong.nearby(x,z,flight?range:640)&&tiles.get(containerTileID)?.group?.visible;
+   if(active){
+    const phase=feidong.stateAt(time);
+    if(containerStock||flight||!firstFeidongView.defer(phase)){
+     firstFeidongView.stop();showContainers(phase);
+    }
+   }else{
+    firstFeidongView.stop();if(containerStock)containerStock.root.visible=false;
+   }
   }
   if(flight){
    if(!plane){plane=airliner(T,materials,new T.Group(),undefined,false);root.add(plane);plane.userData.gear.visible=false;}
