@@ -4,6 +4,7 @@ import {bridgeMaterial} from '../roads/bridge-details.js';
 import {rollingStock,railClass,runConsist,trainKinds} from '../transit/rolling-stock.js';
 import {hefeiNorthHsrPair} from '../transit/hefei-north-hsr-pair.js';
 import {hefeiXinLixinService,prepareLixinStock} from '../transit/hefei-xin-lixin-service.js';
+import {hefeiTaodongWestService,prepareTaodongWestStock} from '../transit/hefei-taodong-west-service.js';
 import {linePose,paiheRailKey,paiheRailProfile,paiheRailWay} from '../landmarks/hub-kit.js';
 import {vessel} from '../vehicles/ship-model.js';
 import {airliner} from '../airport/airport-aircraft.js';
@@ -213,6 +214,10 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
  const lixin=hefeiXinLixinService(data,linePose);
  stats.railShuttles=lixin?1:0;
  let lixinStock,lixinLamps,lixinUnavailable=false;
+ const taodong=hefeiTaodongWestService(data,regional,linePose,ground);
+ stats.taodongWest=taodong?1:0;
+ let westStock,westLamps,lastWestDistance,westUnavailable=false;
+ const tileIDs=taodong?.trackTiles.map(([x,z])=>bucket(Math.floor(x/800),Math.floor(z/800)));
  let plane,lastX=Infinity,lastZ=Infinity,lastRange=0,queue=[],live=new Set();
  function update(x,z,alt,time,flight){
   const range=flight?Math.min(5700,3000+500*Math.floor(alt/500)):1380;
@@ -275,6 +280,26 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
      lixinStock.root.visible=true;lixinStock.door(0);lixinLamps(reverse);runConsist(lixinStock,lixin.path,d,ground);
     }
    }else if(lixinStock)lixinStock.root.visible=false;
+  }
+  // Own clock and actor slot: never shift any original train or ship.
+  if(taodong&&!westUnavailable){
+   if(taodong.nearby(x,z,flight?range:640)&&tileIDs.every(id=>tiles.get(id)?.group?.visible)){
+    if(!westStock){
+     westStock=rollingStock({T,materials},root,'express',taodong.stockId,taodong.cars);
+     westStock.door(0);westLamps=prepareTaodongWestStock({T,materials},westStock);
+     if(!westLamps){
+      root.remove(westStock.root);westStock.root.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+      westStock.dispose();westStock=null;westUnavailable=true;stats.taodongWest=0;
+     }
+    }
+    if(westStock){
+     const {d,reverse}=taodong.stateAt(time);
+     westStock.root.visible=true;westLamps(reverse);
+     if(d!==lastWestDistance){
+      lastWestDistance=d;runConsist(westStock,taodong.path,d,ground);
+     }
+    }
+   }else if(westStock)westStock.root.visible=false;
   }
   if(flight){
    if(!plane){plane=airliner(T,materials,new T.Group(),undefined,false);root.add(plane);plane.userData.gear.visible=false;}
