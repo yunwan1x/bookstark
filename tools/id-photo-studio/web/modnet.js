@@ -63,12 +63,12 @@ async function localCache() {
 }
 export async function readStored(v, report) {
   const cache = await localCache();
-  const hit = await cache?.match(cacheKey(v));
+  const hit = await cache?.match(cacheKey(v)).catch(() => null);
   if (hit) {
     try {
       return { bytes: await validate(v, new Uint8Array(await hit.arrayBuffer())), source: '本地缓存' };
     } catch {
-      await cache.delete(cacheKey(v));
+      await cache.delete(cacheKey(v)).catch(() => {});
     }
   }
   if (window.BookStark?.files) {

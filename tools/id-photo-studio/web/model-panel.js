@@ -30,6 +30,7 @@ export function initModels(state, toast, apply) {
     address = $('modelAddress'),
     link = $('modelOpen');
   const sources = new Map();
+  const mirrors = new Map();
   // Only retain the most recent verified weights while switching to the built-in mask.
   let last = null;
   let active = null,
@@ -49,7 +50,7 @@ export function initModels(state, toast, apply) {
     $('currentModel').textContent = active?.variant.title || '内置 · MediaPipe';
     $('modelCancel').hidden = !job || job.sync;
     $('modelClear').hidden = !window.isSecureContext || window.origin === 'null';
-    $('modelSync').hidden = !window.BookStark?.files;
+    $('modelSync').hidden = !window.BookStark?.files || (selection === active?.variant && active.stored);
     $('modelSync').disabled = busy || !active || selection !== active.variant;
     const canReuse = last && selection === last.variant;
     $('modelLoad').textContent = window.BookStark?.files ? '缓存 / WebDAV' : '读取缓存';
@@ -101,7 +102,7 @@ export function initModels(state, toast, apply) {
       selectedRow?.setAttribute('aria-pressed', 'false');
       selectedRow = button;
       button.setAttribute('aria-pressed', 'true');
-      address.value = url;
+      address.value = mirrors.get(button) ?? url;
       if (variant) choose(variant);
       updateDownload();
     };
@@ -135,8 +136,14 @@ export function initModels(state, toast, apply) {
     ),
   );
   builtin.click();
-  address.oninput = updateDownload;
-  $('modelReset').onclick = () => selectedRow.click();
+  address.oninput = () => {
+    mirrors.set(selectedRow, address.value);
+    updateDownload();
+  };
+  $('modelReset').onclick = () => {
+    mirrors.delete(selectedRow);
+    selectedRow.click();
+  };
   $('modelCopy').onclick = async () => {
     address.select();
     try {
@@ -148,8 +155,10 @@ export function initModels(state, toast, apply) {
   };
   select.onchange = () => {
     const v = variants.find((v) => v.id === select.value);
-    if (v) sources.get(v).click();
-    else {
+    if (v) {
+      sources.get(v).click();
+      if (active?.variant !== v) load('auto');
+    } else {
       choose(null);
       builtin.click();
     }
@@ -166,16 +175,28 @@ export function initModels(state, toast, apply) {
     update();
     try {
       let bytes, source;
-      if (kind === 'download' && last?.variant === v) {
+      let stored = false;
+      if ((kind === 'auto' || kind === 'download') && last?.variant === v) {
+        stored = last.stored;
         bytes = last.bytes;
         source = '本次会话';
-      } else if (kind === 'cache') {
-        ({ bytes, source } = await readStored(v, report));
+      } else if (kind === 'cache' || kind === 'auto') {
+        try {
+          ({ bytes, source } = await readStored(v, report));
+          stored = source !== '本地缓存';
+        } catch (error) {
+          if (signal.aborted || kind === 'cache' || !navigator.onLine) throw error;
+          // Only the model dropdown initiates automatic fallback. Browsing
+          // source links and explicitly reading WebDAV never contact a mirror.
+          report('本地和 WebDAV 均未命中，正在连接模型源…');
+        }
       } else if (kind === 'file') {
         if (file.size !== v.size) throw Error('文件大小不符，请选择对应版本');
         bytes = await validate(v, new Uint8Array(await file.arrayBuffer()));
         source = '导入';
-      } else {
+      }
+      if (signal.aborted) return;
+      if (!bytes) {
         const url = selectedRow.variant === v ? link.getAttribute('href') : v.url;
         if (!url) throw Error('请检查下载地址');
         report('正在连接模型源…');
@@ -188,8 +209,8 @@ export function initModels(state, toast, apply) {
       const mask = resize(await net.predict(state.srcCanvas), state.srcCanvas);
       if (signal.aborted || state.srcCanvas !== previous) return;
       stop();
-      active = { variant: v, net, bytes };
-      last = { variant: v, bytes };
+      active = { variant: v, net, bytes, stored };
+      last = { variant: v, bytes, stored };
       current.net = null;
       apply(mask);
       $('modelCancel').hidden = true;
@@ -198,14 +219,19 @@ export function initModels(state, toast, apply) {
         return;
       }
       const cached = source === '本地缓存' || (await cacheBytes(v, bytes));
-      if (kind === 'cache') report('已从' + source + '加载');
+      if (stored || source === '本地缓存') report('已从' + source + '加载');
       else if (cached) report(source + '成功 · 已缓存到本机');
       else
         report(
           window.BookStark?.files ? '本次会话可用，保存到 WebDAV 可供下次读取' : '本次会话可用，本机缓存不可用',
         );
     } catch (e) {
-      if (!signal.aborted) report(e.message || '模型加载失败', true);
+      if (!signal.aborted) {
+        if (kind === 'auto' && !active) {
+          select.value = 'builtin';
+          report('继续使用内置模型 · ' + (e.message || '模型加载失败'), true);
+        } else report(e.message || '模型加载失败', true);
+      }
     } finally {
       current.net?.close();
       if (job === current) {
@@ -219,6 +245,7 @@ export function initModels(state, toast, apply) {
     job.abort.abort();
     job.net?.close();
     job = null;
+    select.value = active?.variant.id || 'builtin';
     report('已取消，当前模型未改变');
     update();
   };
@@ -271,6 +298,7 @@ export function initModels(state, toast, apply) {
       } catch {
         if (active === current) {
           stop();
+          select.value = 'builtin';
           report('推理中断，已回到内置抠图', true);
           update();
         }
