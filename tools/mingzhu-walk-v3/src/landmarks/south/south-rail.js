@@ -55,6 +55,133 @@ export function railRidePhase(time,limit){
   return {run:0,speed:0,door:smooth((time-117)/1.4),arrived:true,phase:'已返回合肥南站'};
 }
 
+
+const dispatchDoorTime=1.4;
+const simDrive={max:26,drive:1.34,brake:2.12,drag:.08};
+const up=1,down=-1;
+
+// Game-only controls for the one rideable 12A consist. No outgoing dispatch or
+// route selection: the original automatic service remains the sole clock
+// before take-over and after an exact, stationary hand-back.
+export function southCabDrive(limit,automatic=t=>railRidePhase(t,limit)){
+  let hand=null,owner=0,used=false,brakeToStop=false,blocked=false;
+  const held=new Map();
+  const endpoint=(ride)=>ride.speed!==0?0:ride.run===0?up:ride.run===limit?down:0;
+  const settled=ride=>ride.door===0||ride.door===1;
+  const exact=()=>endpoint(hand);
+  const canAct=(cab,ride)=>Number.isFinite(limit)&&limit>0&&cab===endpoint(ride)&&settled(ride);
+  const setDoor=progress=>Math.max(0,Math.min(dispatchDoorTime,progress));
+  const controls=()=>[...held.values()];
+  function pause(){
+    held.clear();
+    if(hand?.speed>0)brakeToStop=true;
+  }
+  function take(cab,ride,matchTime){
+    if(owner||!canAct(cab,ride))return false;
+    if(!hand){
+      hand={...ride,doorTime:ride.door*dispatchDoorTime,wantDoor:ride.door===1,
+        elapsed:0,startedAt:matchTime,departed:false,
+        arrivalAge:ride.arrived?Math.max(dispatchDoorTime,matchTime-117):null};
+    }
+    held.clear();owner=cab;used=true;brakeToStop=blocked=false;
+    return true;
+  }
+  function stand(){
+    if(!owner||!exact()||!settled(hand))return false;
+    pause();owner=0;return true;
+  }
+  function stationDoor(){
+    if(!owner||blocked||exact()!==up||!settled(hand))return false;
+    hand.wantDoor=hand.door===0;
+    return true;
+  }
+  function input(token,kind){
+    if(!kind){held.delete(token);return;}
+    if(owner&&!blocked&&(kind==='power'||kind==='brake'))held.set(token,kind);
+  }
+  function releaseTime(){
+    if(!hand||!exact()||!settled(hand))return null;
+    const resume=exact()===down?82:
+      hand.arrived?hand.door===0?117:117+Math.max(dispatchDoorTime+1e-6,hand.arrivalAge??0):
+      hand.door===1?Math.max(27.5,Math.min(hand.startedAt,46.25)):49;
+    const a=automatic(resume);
+    return a.run===hand.run&&a.speed===hand.speed&&a.door===hand.door&&a.arrived===hand.arrived?resume:null;
+  }
+  function release(){
+    const resume=releaseTime();
+    if(resume===null)return null;
+    pause();owner=0;hand=null;blocked=brakeToStop=false;
+    return resume;
+  }
+  function step(dt,allowInput=true){
+    if(!hand)return;
+    if(owner&&!allowInput)pause();
+    blocked=!allowInput;
+    const buttons=controls(),brake=brakeToStop||buttons.includes('brake');
+    const requested=owner&&allowInput&&!brake&&buttons.includes('power');
+    // Keep movement and door animation on the existing game clock, including
+    // its bounded raf dt. Substep so the same braking envelope is used at a
+    // slow browser frame rate; no teleport or reversal inside the route.
+    let left=Math.max(0,Math.min(.1,dt));
+    hand.elapsed+=left;
+    while(left>1e-9){
+      const h=Math.min(left,1/120),berth=exact(),power=requested&&(!berth||berth===owner);
+      left-=h;
+      const opening=berth===up&&hand.wantDoor&&!power;
+      if(power&&berth===up)hand.wantDoor=false;
+      const doorBefore=hand.doorTime;
+      hand.doorTime=setDoor(doorBefore+(opening?h:-h));
+      hand.door=smooth(hand.doorTime/dispatchDoorTime);
+      if(hand.arrived)hand.arrivalAge+=h;
+      if(!owner||doorBefore>0||hand.doorTime>0)continue;
+      const end=owner===up?limit:0,distance=(end-hand.run)*owner,v=hand.speed,b=simDrive.brake;
+      if(distance<=0)continue;
+      // A legal next velocity leaves room for this frame's travel AND a full
+      // subsequent brake. Automatically guard the physical end, even if
+      // traction is still held. Service brake always wins over traction.
+      const half=b*h*.5,cap=Math.max(0,Math.sqrt(Math.max(0,half*half+b*(2*distance-h*v)))-half);
+      const vNext=Math.max(0,Math.min(simDrive.max,cap,v+h*(brake?-b:power?simDrive.drive:-simDrive.drag)));
+      const move=(v+vNext)*h*.5;
+      // Only the final sub-centimetre of an already almost stationary stop
+      // can be snapped to its own end marker for exact door alignment.
+      const park=distance-move<.0015&&vNext<.15;
+      hand.run=park?end:hand.run+owner*Math.min(move,distance);
+      hand.speed=park?0:vNext;
+      if(move>0&&hand.run>0){
+        hand.departed=true;hand.arrived=false;hand.arrivalAge=null;
+      }
+      if(park&&owner===down&&hand.departed){
+        hand.arrived=true;hand.arrivalAge=0;hand.wantDoor=true;
+      }
+    }
+    // An interrupted powered move comes to a stop without silently reapplying
+    // keys that were held at interruption. New presses are accepted at rest.
+    if(brakeToStop&&hand.speed===0){brakeToStop=false;held.clear();}
+  }
+  return {take,canAct,stand,stationDoor,release,step,input,pause,
+    get owner(){return owner;},get used(){return used;},get active(){return !!hand;},
+    get canRelease(){return releaseTime()!==null;},get canUseDoor(){return !!owner&&!blocked&&exact()===up&&settled(hand);},
+    get station(){return hand?exact():0;},
+    get flowTime(){return hand?hand.startedAt+hand.elapsed:0;},
+    get leaveTime(){return 117+(hand?.arrivalAge??0);},
+    get ride(){
+      if(!hand)return null;
+      const {run,speed,door,arrived,wantDoor}=hand,berth=exact();
+      const phase=berth===up?(door<1&&wantDoor?'12A · 正在开门':door>0&&!wantDoor?'12A · 正在关门':
+        arrived?'已返回合肥南站':'12A · 模拟驾驶待发'):
+        berth===down?'东端停稳 · 换端折返':brakeToStop?'牵引中断 · 安全制动':
+        owner===up?'手动驶向站场东侧':'手动返回合肥南站';
+      return {run,speed,door,arrived,phase};
+    },
+    get status(){
+      if(!hand)return null;
+      const berth=exact(),direction=owner||berth;
+      return {station:berth,owner,direction,elapsed:hand.elapsed,waiting:!owner,interrupted:brakeToStop,
+        remaining:Math.max(0,direction===up?limit-hand.run:hand.run),ending:direction===up?'站场东端':'12A 站台'};
+    },
+  };
+}
+
 // Only the boardable 12A service uses the reduced set of passenger doors.
 // Yard and regional trains keep the rolling stock's default behaviour.
 export function southPassengerTrain(T,materials,parent){

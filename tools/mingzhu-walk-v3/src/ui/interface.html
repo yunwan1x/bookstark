@@ -60,6 +60,19 @@
 <div id="air-links" hidden role="group" aria-label="骆岗机场快捷通道">
   <button type="button" data-air="lounge">候机厅</button><button type="button" data-air="passenger">乘机观景</button><button type="button" data-air="pilot">驾驶飞机</button><button type="button" id="t2-flights" data-air="board" hidden>航班与楼层</button>
 </div>
+<section id="south-cab" aria-label="高铁模拟驾驶" hidden>
+  <header><span>观景 01 · 游戏驾驶</span><strong id="south-cab-metrics"></strong></header>
+  <small id="south-cab-brief"></small>
+  <div class="south-cab-drive">
+    <button type="button" data-south-drive="power" aria-label="按住牵引，键盘 W 或上箭头">牵引 <kbd>W</kbd></button>
+    <button type="button" data-south-drive="brake" aria-label="按住制动，键盘 S 或空格">制动 <kbd>S</kbd></button>
+  </div>
+  <div class="south-cab-station">
+    <button type="button" id="south-cab-doors">开启站台门</button>
+    <button type="button" id="south-cab-auto">交还自动</button>
+    <button type="button" id="south-cab-stand">起身 <kbd>F</kbd></button>
+  </div>
+</section>
 <div id="travel-hud" hidden><span><strong id="travel-place"></strong><small id="travel-progress"></small></span><button id="travel-stop" type="button">停止</button></div>
 <div class="hud-pill" id="campus-timing" hidden></div>
 <div id="bus-journey" hidden>

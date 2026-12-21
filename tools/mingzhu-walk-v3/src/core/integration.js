@@ -451,6 +451,7 @@ function __mzRailWindow(track=__mzSouth.track){
   const outside=new Za(62,1,_7.near,_7.far),frame=new yn();
   let lastX=Infinity,lastZ=Infinity,lastUpdate=-10;
   return {label:track.label,origin:track.origin,platform:track.platform,phase:track.phase,limit:track.limit,pose:track.at,
+    controlsAllowed:__mzSouthCabInputAllowed,
     render(renderer,local,run,t,outerDoor,alignedRoomPose,trimOutside){
       const pose=alignedRoomPose??track.at(run);
       frame.position.set(pose.x,pose.y+(track.eyeFloor??coachFloor),pose.z);frame.rotation.y=pose.yaw;
@@ -1250,6 +1251,7 @@ function __mzInitV3() {
   H('nearby-prompt').onclick = __mzCycleStreetChoice;
   __mzRadio=carRadio(()=>m9.clear());
   __mzTouch = setupTouch({ keys: m9, onRide: gxt, onView: __mzToggleCam, audio: __mzAudio });
+  __mzSetupSouthCab();
   __mzJourney=busJourney(__mzBus,()=>E9?.trip,__mzGame.showToast,()=>{
     __mzCloseDock('menu');__mzCloseDock('map');__mzJournal.setOpen(false);m9.clear();
   });
@@ -2028,7 +2030,79 @@ function __mzShowMallEscalatorHint(hud) {
   if(__mzMallEscalatorNote.textContent!==hud.hint)__mzMallEscalatorNote.textContent=hud.hint;
   if(__mzMallEscalatorNote.hidden)__mzMallEscalatorNote.hidden=false;
 }
+// The cab has its own momentary controls. It never converts walking or
+// synthesized/repeated keys into traction, including a held W on entering.
+let __mzSyncSouthCab=()=>{};
+function __mzSouthCabInputAllowed(){
+  return !document.hidden&&document.hasFocus()&&!__mzGame.photoMode&&!__mzJournal?.active&&
+    !__mzDispatch?.active&&!__mzTaxi?.active&&!document.querySelector('dialog[open]')&&
+    !document.activeElement?.closest('input,textarea,select,[contenteditable=true]')&&
+    !H('menu-dock').classList.contains('open')&&!H('map-dock').classList.contains('open');
+}
+function __mzSetupSouthCab(){
+  const panel=H('south-cab'),metrics=H('south-cab-metrics'),brief=H('south-cab-brief');
+  const door=H('south-cab-doors'),back=H('south-cab-auto'),stand=H('south-cab-stand');
+  const held=new Map(),active=()=>C9?S9?.southCab:null;
+  function interrupt(){
+    const controls=active();controls?.interrupt();
+    for(const button of held.values())button.classList.remove('held');
+    held.clear();
+  }
+  for(const button of panel.querySelectorAll('[data-south-drive]')){
+    button.addEventListener('pointerdown',event=>{
+      const controls=active();
+      if(event.button!==0||!controls||!__mzSouthCabInputAllowed()||held.has(event.pointerId))return;
+      event.preventDefault();
+      if([...held.values()].includes(button))return;
+      try{button.setPointerCapture(event.pointerId);}catch{return;}
+      held.set(event.pointerId,button);button.classList.add('held');
+      controls.input('pointer:'+event.pointerId,button.dataset.southDrive);
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture']){
+      button.addEventListener(type,event=>{
+        if(held.get(event.pointerId)!==button)return;
+        if(type!=='pointerup'){interrupt();return;}
+        held.delete(event.pointerId);button.classList.remove('held');
+        active()?.input('pointer:'+event.pointerId);
+      });
+    }
+  }
+  window.addEventListener('keydown',event=>{
+    const controls=active();
+    if(!controls||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||!__mzSouthCabInputAllowed())return;
+    const code=event.code,button=event.target.closest?.('[data-south-drive]');
+    const kind=/^(KeyW|ArrowUp)$/.test(code)?'power':(code==='Space'||code==='Enter')&&button?button.dataset.southDrive:
+      /^(KeyS|ArrowDown)$/.test(code)||code==='Space'&&event.target.tagName!=='BUTTON'?'brake':'';
+    if(!kind)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(!event.repeat)controls.input('key:'+code,kind);
+  },true);
+  window.addEventListener('keyup',e=>active()?.input('key:'+e.code),true);
+  window.addEventListener('blur',interrupt);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();});
+  document.addEventListener('focusin',()=>{if(active()&&!__mzSouthCabInputAllowed())interrupt();});
+  door.onclick=()=>{if(__mzSouthCabInputAllowed())active()?.stationDoor();};
+  back.onclick=()=>{
+    if(!__mzSouthCabInputAllowed()||!active()?.handover())return;
+    interrupt();m9.clear();__mzSyncSouthCab();__mzGame.showToast('已交还自动','车仍停在原处，按原线路继续。');
+  };
+  stand.onclick=()=>{if(__mzSouthCabInputAllowed())gxt();};
+  function paint(node,text){if(node.textContent!==text)node.textContent=text;}
+  __mzSyncSouthCab=()=>{
+    const state=active();
+    if(!state||!__mzSouthCabInputAllowed()){
+      if(!panel.hidden){interrupt();panel.hidden=true;}
+      return;
+    }
+    panel.hidden=false;
+    paint(metrics,state.speed+' km/h · 距 '+state.ending+' '+state.remaining+' m');
+    paint(brief,state.phase);
+    paint(door,state.door===1?'关闭站台门':'开启站台门');
+    door.disabled=!state.canDoor;back.disabled=stand.disabled=!state.canGiveBack;
+  };
+}
 function __mzTouchAndJournalInside(time,escalatorHud,mallAction,mallExitDoor,mallLiftFloor) {
+  __mzSyncSouthCab();
   H("t2-flights").hidden=!S9?.terminal;
   H('air-links').hidden=!(C9&&S9?.quick&&!S9.flying&&!S9.shopping);
   H('hail').hidden=H('nearby-prompt').hidden=H('street-target').hidden=true;
@@ -2403,6 +2477,7 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
   __mzDrawStreetChoice(choices,choice);
   const actionPrompt=prompt||action||choice?.prompt||(__mzStreetCar?(Math.abs(u9)>1.3?'先刹车再下车':'停车下车'):taxiPrompt);
   H('air-links').hidden=true;
+  __mzSyncSouthCab();
   __mzHailButton();
   const entry=__mzMetroDoor();
   __mzShowAction(__mzHitch?'下车':entry?(entry.viaLift?'直梯进站 · ':'扶梯进站 · ')+entry.name:__mzAccessOnFoot()&&__mzAtTerminal()?'进入'+__mzTerminalDoor.name:actionPrompt);

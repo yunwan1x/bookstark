@@ -384,7 +384,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
       if(insideTrain){
         const car=cabin.use(toast);
         if(Number.isInteger(car)){
-          if(cabin.status.arrived)returnedUntil=stationTime+13.5;
+          if(cabin.status.arrived||cabin.status.driven)returnedUntil=stationTime+13.5;
           insideTrain=false;walker.place(boardX(car),-65.54,0,0,platform);
           setSurface('platform');toast('已到 12A 站台','沿西侧标识下到 B1 出站，或从东侧返回二层候车厅。');
         }
@@ -421,9 +421,9 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
       }
       if(key==='board'){
         if(!canBoard()){toast('12A 观景车',shift.phase+'。请在黄线以内等待开门。');return true;}
-        cabin??=railCabin(T,materials,entry,makePerson,audio,railView,{fullSouth:true});
+        cabin??=railCabin(T,materials,entry,makePerson,audio,railView,{fullSouth:true,driveSouth:true});
         cabin.board(boardingCar(),returned()?35:shift.t);insideTrain=true;audio.playDoorChime();
-        toast('已登上站场观景车','六节车厢可走动和入座，列车沿站场东侧折返，从 01 或 02 车下车。');
+        toast('已登上站场观景车','可自由换座。想试驾驶，去 01 车首端；正常乘车仍从 01 或 02 车下。');
       }
       if(key==='up'){walker.place(21.6,-26.5,0,0,upper);setSurface('waiting');}
       return true;
@@ -431,6 +431,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
     get position(){return insideTrain?cabin.position:walker.position;},
     get transportView(){return insideTrain?cabin.transportView:null;},
     get railEye(){return insideTrain?cabin.windowPose:null;},
+    get southCab(){return insideTrain?cabin.driving:null;},
     get compassYaw(){return insideTrain?cabin.compassYaw:p.yaw;},
     get prompt(){
       if(insideTrain)return cabin.prompt;

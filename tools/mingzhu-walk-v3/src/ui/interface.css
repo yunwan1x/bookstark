@@ -628,6 +628,29 @@ body:has(dialog[open],.dock.open,#journal:not([hidden]),#dispatch-hud:not([hidde
 @media(max-height:480px){#green-party header,#green-party footer{padding:5px 12px}#green-party header small,#green-party footer{display:none}#green-party h2{font-size:17px}#green-party .party-body{padding:7px}#green-party .party-body>canvas{max-height:46dvh}#green-party .show-controls{margin-top:4px}}
 #hail {color:var(--hud-mint);touch-action:manipulation}
 @media(pointer:coarse){#hail{min-height:44px;min-width:68px}}
+#south-cab:not([hidden]){display:grid;gap:5px;box-sizing:border-box;position:fixed;z-index:6;
+ left:max(14px,env(safe-area-inset-left,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));
+ width:min(370px,calc(100% - 28px));padding:8px;color:#e9f3ec;background:#122a30f5;
+ border:1px solid #486365;border-radius:14px;box-shadow:0 4px 20px #10212666;user-select:none}
+#south-cab header{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 3px;font-size:12px}
+#south-cab strong{color:#f2d394;font-variant-numeric:tabular-nums;text-align:right}
+#south-cab-brief{min-height:16px;padding:0 3px;font-size:12px;color:#c1d9d4}
+.south-cab-drive,.south-cab-station{display:grid;gap:5px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.south-cab-station{grid-template-columns:repeat(3,minmax(0,1fr))}
+#south-cab button{cursor:pointer;color:inherit;background:#263f44;border:1px solid #527171;
+ border-radius:8px;min-height:44px;line-height:1.2;padding:4px;touch-action:none}
+#south-cab button[data-south-drive=power]{background:#2b584f}
+#south-cab button[data-south-drive=brake]{background:#654443}
+#south-cab button.held,#south-cab button:active{background:#bbd4c8;color:#202e2f}
+#south-cab button:disabled{opacity:.55;cursor:default}
+#south-cab :focus-visible{outline:2px solid #f2d394;outline-offset:1px}
+body:has(#south-cab:not([hidden])) :is(#touch-stick,#touch-pace,#touch-ride,#indoor-prompt){display:none}
+.photo-mode #south-cab:not([hidden]){display:none}
+@media(pointer:coarse){
+ #south-cab:not([hidden]){left:50%;transform:translateX(-50%);
+  bottom:max(67px,calc(env(safe-area-inset-bottom,0px) + 62px))}
+ #south-cab kbd{display:none}
+}
 #air-links:not([hidden]){display:flex;position:fixed;top:clamp(84px,14vh,124px);left:50%;transform:translateX(-50%);z-index:5;gap:4px;padding:4px;border-radius:15px;background:#102e32eb;box-shadow:0 4px 16px #10202d38;white-space:nowrap}
 #air-links button{background:transparent;color:#f8f8ef;border:0;border-radius:11px;min-height:42px;padding:0 13px}
 #air-links button:last-child{background:#b4ead3;color:#14362f}

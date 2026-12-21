@@ -1,7 +1,7 @@
 import {vehicleCamera} from './ride-window.js';
 import {actor,seatActor,walk} from '../gameplay/daily-life.js';
 import {interiorFinish,interiorLight} from '../buildings/interior-finishes.js';
-import {coachDoor,coachSpacing,railRidePhase,southBoardingCars,southRideCoaches} from '../landmarks/south/south-rail.js';
+import {coachDoor,coachSpacing,railRidePhase,southBoardingCars,southCabDrive,southRideCoaches} from '../landmarks/south/south-rail.js';
 import {clamp01,inRect,venueContactShadow,venueMap,venueScene,venueWalker} from '../landmarks/venues/venue-walk.js';
 
 const half=Math.PI/2,first=-14.30,pitch=1.42,rows=10;
@@ -679,20 +679,63 @@ function gangway(v,rib,rubber,index,named){
   k.finishBox(interiorLight(v.T),0,2.135,centre,.29,.046,2.86,'#fff8e5');
 }
 
-function staffDoor(v,index,front,materials,signs){
+function staffDoor(v,index,front,materials,signs,drivable){
   const root=new v.T.Group(),s=front?-1:1,z=carriage(index)+(front?1.785:-18.04);
-  root.name='动车 · '+(front?'前':'后')+'端驾驶室门（暂未开放）';v.root.add(root);
+  root.name='动车 · '+(front?'前':'后')+'端驾驶室门'+(drivable?'':'（暂未开放）');v.root.add(root);
   const k=v.kit(root);
   k.finishBox(materials.enamel,0,1.105,z,.878,2.21,.124,'#c2cdca');
   for(const x of [-.427,.427])k.finishBox(materials.steel,x,1.105,z+s*.071,.029,2.21,.044,'#6e8586');
   k.box(0,1.64,z+s*.066,.303,.348,.029,'#54727a');
   k.box(.314,1.03,z+s*.081,.106,.029,.054,'#698481');
   k.face(0,1.31,z+s*.072,.60,.176,
-    (g,w,h)=>cabinArt(g,w,h,'驾驶室','暂未开放','#43616c'),front?Math.PI:0,true,384);
+    (g,w,h)=>cabinArt(g,w,h,'驾驶室',drivable?'游戏模拟':'暂未开放','#43616c'),front?Math.PI:0,true,384);
   fixedSign(signs,'staff',root);
+  return {root,z,facing:front?1:-1,open:false,room:null};
 }
 
-export function railCabin(T,kit,entry,makePerson,audio,viewWindow,{fullSouth=false}={}){
+function driverRoom(v,end,m){
+  const root=new v.T.Group();root.name='动车 · '+(end.facing>0?'01':'06')+' 端模拟驾驶室';
+  root.position.z=end.z;root.rotation.y=end.facing>0?0:Math.PI;v.root.add(root);
+  const k=v.kit(root),part=k.finishBox;
+  part(m.rubber,0,-.043,1.275,2.61,.086,2.82,'#56666a');
+  part(m.acoustic,0,2.197,1.10,2.57,.14,2.53,'#b9c9ca');
+  part(m.enamel,0,.33,2.62,2.53,.65,.083,'#657a80');
+  part(m.enamel,0,1.997,2.62,2.48,.456,.105,'#8b9ea0');
+  part(m.lamp,0,2.113,.91,.76,.044,.115,'#edf4ef');
+  for(const side of [-1,1]){
+    part(m.enamel,side*.91,1.071,-.018,.91,2.14,.172,'#a6b8ba');
+    part(m.enamel,side*1.299,1.02,1.273,.104,2.16,2.72,'#a8bbba');
+    part(m.enamel,side*1.076,1.083,2.62,.448,1.75,.115,'#a0b2b3');
+    part(m.steel,side*.438,1.07,.071,.041,2.14,.041,'#8c9fa0');
+    part(m.steel,side*1.259,.726,.752,.044,.037,.77,'#688188');
+    part(m.steel,side*1.263,.66,1.95,.055,.59,.68,'#677f83');
+  }
+  // The aperture is on the actual vehicle-facing end; it sees the existing
+  // moving world using the same surveyed car frame as the passenger windows.
+  part(m.steel,0,.615,2.54,1.83,.128,.066,'#697f83');
+  const glazing=v.glass(0xc9dfdf);
+  const pane=v.mesh(root,v.materials.panel,glazing,'动车驾驶室 · 前窗');
+  pane.rotation.y=Math.PI;pane.scale.set(1.72,.941,1);pane.position.set(0,1.074,2.575);
+  part(m.steel,0,1.096,2.56,.047,.932,.051,'#718589');
+  part(m.rubber,0,.835,2.101,1.92,.142,.635,'#37565d');
+  part(m.enamel,0,.534,2.25,1.85,.64,.345,'#6a8185');
+  part(m.steel,0,.951,2.278,1.013,.14,.245,'#263c43');
+  const paint=k.face(0,.988,2.142,.829,.243,(g,w,h)=>cabinArt(g,w,h,'观景 01','游戏模拟','#1a353b'),Math.PI,true,512);
+  for(const [i,tint] of ['#f0bc70','#9dceb0','#94a4a5','#b67d70'].entries()){
+    part(m.rubber,.586+i*.094,.905,1.966,.073,.045,.054,tint);
+  }
+  part(m.steel,-.675,.943,1.947,.236,.05,.20,'#4b656a');
+  part(m.rubber,-.675,1.026,1.923,.070,.157,.059,'#283b42');
+  part(m.enamel,-.675,1.115,1.923,.126,.04,.063,'#bcc4bd');
+  part(m.steel,0,.245,1.63,.13,.49,.133,'#6c8285');
+  part(m.cloth,0,.512,1.58,.49,.104,.41,'#5a737b');
+  part(m.cloth,0,.752,1.372,.494,.443,.093,'#586d75');
+  v.finish();
+  return {root,paint,text:''};
+}
+const cabLocal=(cab,z)=>(z-cab.z)*cab.facing;
+
+export function railCabin(T,kit,entry,makePerson,audio,viewWindow,{fullSouth=false,driveSouth=false}={}){
   const v=venueScene(T,kit,entry,0xc4d3db);
   const platform=viewWindow.platform??'12A',label=viewWindow.label??'动车',origin=viewWindow.origin??'合肥南站';
   const phase=t=>viewWindow.phase?.(t)??railRidePhase(t,viewWindow.limit);
@@ -709,7 +752,10 @@ export function railCabin(T,kit,entry,makePerson,audio,viewWindow,{fullSouth=fal
   v.platform=platform;
   const coaches=Array.from({length:cars},(_,i)=>coachFitout(v,i,materials,i<boardable,signs));
   for(let i=0;i<cars-1;i++)gangway(v,materials.rib,materials.rubber,i,fullSouth);
-  if(fullSouth){staffDoor(v,0,true,materials,signs);staffDoor(v,cars-1,false,materials,signs);}
+  const staff=fullSouth?[staffDoor(v,0,true,materials,signs,driveSouth),
+    staffDoor(v,cars-1,false,materials,signs,driveSouth)]:[];
+  let control=fullSouth&&driveSouth?southCabDrive(viewWindow.limit,phase):null;
+  let desk=null,dispatchAge=0,exitAge=117;
   const chairs=coaches.flatMap(c=>c.seats),ctx={T,materials:kit,seated:makePerson};
   const crowd=chairs.filter((s,i)=>i%9===4||i%13===7).map((seat,i)=>{
     const person=actor(ctx,v.root,i%4);
@@ -720,6 +766,12 @@ export function railCabin(T,kit,entry,makePerson,audio,viewWindow,{fullSouth=fal
   const bounds=[-1.58,carriage(cars-1)-18.01,1.58,1.80],doors=coaches.flatMap(c=>c.doors);
   const pCase=(x,z)=>coaches.some((_,i)=>inRect(x,z,[-1.34,carriage(i)-17.90,1.34,carriage(i)-15.20],.07));
   const walker=venueWalker(v,[-.9,coachDoor,half],(x,z)=>{
+    if(control)for(const end of staff){
+      if(!end.room)continue;
+      const d=cabLocal(end,z);
+      if(end.open&&d>=-.24&&d<.55&&Math.abs(x)<.374)return 0;
+      if(d>=.27&&d<=1.30&&Math.abs(x)<(d<.55?.374:1.03))return 0;
+    }
     return pCase(x,z)||inRect(x,z,bounds,.142)&&Math.abs(x)<=.408?0:null;
   }),p=walker.p;
   const zones=coaches.map((_,i)=>[-1.46,carriage(i)-17.98,1.46,carriage(i)+1.75,
@@ -729,7 +781,20 @@ export function railCabin(T,kit,entry,makePerson,audio,viewWindow,{fullSouth=fal
   const atDoor=()=>coaches.findIndex((_,i)=>p.x<-.49&&Math.abs(p.z-(carriage(i)+coachDoor))<.93);
   const currentCoach=()=>vehicleNumber(p.z,cars);
   const atStaffDoor=()=>fullSouth&&Math.abs(p.x)<.47&&(p.z>.49||p.z<carriage(cars-1)-16.79);
+  const cabDoor=()=>staff.find(c=>Math.abs(p.x)<.42&&cabLocal(c,p.z)>-1.21&&cabLocal(c,p.z)<.56);
+  const cabDesk=()=>staff.find(c=>c.room&&Math.abs(p.x)<=.54&&cabLocal(c,p.z)>=.70&&cabLocal(c,p.z)<=1.30);
   const windowFrame=()=>southPassengerFrame(viewWindow.pose,ride.run,p.z,cars);
+  const canAlight=()=>control?.active?ride.run===0&&ride.speed===0&&ride.door===1:ride.door>.84&&(ride.arrived||time<46.8);
+  function giveBack(){
+    const resume=control.release();
+    if(resume===null)return false;
+    time=resume;ride=phase(time);
+    return true;
+  }
+  function leaveDesk(){
+    walker.place(desk.before[0],desk.before[1],p.yaw,p.pitch);
+    desk=null;
+  }
   function nearSeat(){
     const side=Math.sign(Math.sin(p.yaw)),chooseWindow=Math.abs(Math.sin(p.yaw))>.55;
     const available=chairs.filter(c=>!c.occupied&&Math.abs(p.z-c.z)<.70&&(!chooseWindow||Math.sign(c.x)===side));
@@ -741,11 +806,42 @@ export function railCabin(T,kit,entry,makePerson,audio,viewWindow,{fullSouth=fal
   }
   function use(notify){
     if(seat){stand();return;}
-    if(atStaffDoor()){notify('司机室暂未开放','可在六节车厢内走动，像平时一样乘车。');return;}
+    if(control){
+      if(transportView.external&&(desk||cabDesk()||cabDoor())){notify('请先切回车内','按 V 切回驾驶室。');return;}
+      if(desk){
+        if(control.owner&&!control.stand()){notify('请停稳并对标','可在站场东端换到 06 端，或在 12A 交还自动。');return;}
+        leaveDesk();return;
+      }
+      const end=cabDesk();
+      if(end){
+        if(!control.take(end.facing,ride,time)){
+          notify('目前不能接管','列车停稳、车门动作完成后，在 12A 用 01 端发车、在站场东端用 06 端返程。');
+          return;
+        }
+        desk={end,before:[p.x,p.z]};
+        walker.place(0,end.z+end.facing*1.62,end.facing>0?0:Math.PI,-.08,0,true);
+        ride=control.ride;
+        notify('已接管 · '+(end.facing>0?'01':'06')+' 端','按住 W 牵引，S 或空格制动。停车对标后可起身换端或交还自动。');
+        return;
+      }
+      const gate=cabDoor();
+      if(gate){
+        const d=cabLocal(gate,p.z);
+        if(gate.open&&d>-.17&&d<.26){notify('请先走过门口');return;}
+        gate.room??=driverRoom(v,gate,materials);
+        gate.open=!gate.open;gate.root.position.x=gate.open?1.02:0;
+        gate.room.root.visible=gate.open||d>=.26;
+        audio.playDoorChime();
+        return;
+      }
+    }else if(atStaffDoor()){notify('司机室暂未开放','可在六节车厢内走动，像平时一样乘车。');return;}
     const car=atDoor();
     if(car>=0){
       if(car>=boardable){notify('本车门不办理上下车','请从 01 或 02 车进出 12A 站台。');return;}
-      if(ride.door>.84&&(ride.arrived||time<46.8))return car;
+      if(canAlight()){
+        if(control?.active&&!giveBack())return;
+        return car;
+      }
       notify('车门锁定',ride.arrived?'正在开门，请稍等。':'列车回到 '+platform+' 站台后开门。');
       return;
     }
@@ -764,34 +860,81 @@ export function railCabin(T,kit,entry,makePerson,audio,viewWindow,{fullSouth=fal
   const transportView=vehicleCamera(T,'列车',24,.88);
   return {use,transportView,orbit(...args){(transportView.external?transportView:walker).orbit(...args);},dispose:v.dispose,
     board(car,start){
-      time=boardedAt=start;seat=null;transportView.external=false;transportView.forward=false;prevDoor=0;
+      time=boardedAt=dispatchAge=start;exitAge=117;seat=desk=null;transportView.external=false;transportView.forward=false;prevDoor=0;
+      if(control){
+        control=southCabDrive(viewWindow.limit,phase);
+        for(const end of staff){end.open=false;end.root.position.x=0;if(end.room)end.room.root.visible=false;}
+      }
       ride=phase(time);
       walker.place(-.558,carriage(car)+coachDoor,.18,-.11);
     },
     get position(){return walker.position;},
     get windowPose(){return fullSouth&&!transportView.external?windowFrame().eye:viewWindow.pose(ride.run);},
     get compassYaw(){return p.yaw+this.windowPose.yaw;},
-    get status(){return {time,seat:seat?seatName(seat):null,car:currentCoach(),...(fullSouth?{coaches:cars}:{}),...ride};},
+    get status(){return {time,seat:seat?seatName(seat):null,car:currentCoach(),...(fullSouth?{coaches:cars}:{}),...ride,
+      ...(control?.used?{driven:true,manual:control.status}:{}),};},
+    get driving(){
+      if(!control?.owner||!desk||transportView.external)return null;
+      const {ending,remaining}=control.status;
+      return {speed:Math.round(ride.speed*3.6),phase:ride.phase,ending,remaining:Math.ceil(remaining),
+        canDoor:control.canUseDoor,door:ride.door,canGiveBack:control.canRelease,
+        input:(key,kind)=>control.input(key,kind),interrupt:()=>control.pause(),
+        stationDoor:()=>control.stationDoor(),handover:giveBack};
+    },
     get prompt(){
       if(seat)return '起身';
-      if(atStaffDoor())return '查看驾驶室门';
+      if(control){
+        if(desk)return transportView.external?'查看视角提示':!control.owner?'退出驾驶座':
+          control.canRelease?'起身离开驾驶座':'查看驾驶状态';
+        const end=cabDesk();
+        if(end)return control.canAct(end.facing,ride)?'接管 '+(end.facing>0?'01':'06')+' 端':'查看接管条件';
+        const gate=cabDoor();
+        if(gate)return (gate.open?'关上':'打开')+'驾驶室门';
+      }else if(atStaffDoor())return '查看驾驶室门';
       const car=atDoor();
       if(car>=boardable)return '从 01 或 02 车上下车';
-      if(car>=0)return ride.door>.84&&(ride.arrived||time<46.8)?'下车到 '+platform+' 站台':'查看车门状态';
+      if(car>=0)return canAlight()?'下车到 '+platform+' 站台':'查看车门状态';
       const open=nearSeat();
       return open?'入座 '+seatName(open):'';
     },
-    get mode(){return label+' · '+number(currentCoach())+' 车'+(ride.speed>1?' · '+Math.round(ride.speed*3.6)+' km/h':'');},
-    get detail(){return ride.phase+(transportView.forward?' · 线路前视，拖动环顾':seat?' · '+seatName(seat):
-      fullSouth?' · 六节可走动，从 01 或 02 车下车 · V 切换视角':' · 可走动换座，V 切换车外和线路前视');},
+    get mode(){return desk?(desk.end.facing>0?'01':'06')+' 端驾驶室 · '+(control.owner?'手动':'自动'):
+      label+' · '+number(currentCoach())+' 车'+(ride.speed>1?' · '+Math.round(ride.speed*3.6)+' km/h':'');},
+    get detail(){
+      if(desk)return ride.phase+(control.owner?
+        ' · W 牵引 / S 或空格制动'+(control.canRelease?' · F 起身':''):
+        ' · 自动运行 · F 起身');
+      if(control?.active&&control.status.waiting)return ride.phase+' · 步行到'+(control.status.station<0?' 06':' 01')+' 端接管';
+      return ride.phase+(transportView.forward?' · 线路前视，拖动环顾':seat?' · '+seatName(seat):
+        fullSouth?' · 六节可走动，从 01 或 02 车下车 · V 切换视角':' · 可走动换座，V 切换车外和线路前视');
+    },
     get sound(){return {kind:'rail',speed:ride.speed};},
     frame(renderer,aspect,keys,dt,t){
-      time+=dt;ride=phase(time);
+      if(control?.active){
+        control.step(dt,!transportView.external&&(viewWindow.controlsAllowed?.()??true));ride=control.ride;
+        dispatchAge=Math.max(dispatchAge,control.flowTime);
+        if(ride.arrived)exitAge=Math.max(exitAge,control.leaveTime);
+      }else {
+        time+=dt;ride=phase(time);
+        if(control?.used){dispatchAge=Math.max(dispatchAge,time);if(ride.arrived)exitAge=Math.max(exitAge,time);}
+      }
       if((prevDoor>.64&&ride.door<.64)||(prevDoor<.28&&ride.door>.28&&ride.arrived))audio.playDoorChime();
       prevDoor=ride.door;
       if(transportView.external)return transportView.render(viewWindow,renderer,aspect,ride.run,t,ride.door);
       if(seat&&(keys.has('KeyW')||keys.has('ArrowUp')))stand();
       walker.step(keys,dt);
+      if(control)for(const end of staff){
+        if(!end.room)continue;
+        const room=end.room,d=cabLocal(end,p.z);
+        // Close the internal door behind a departing player rather than
+        // keeping both unused cab interiors open for the rest of the ride.
+        if(end.open&&d<-1.43){end.open=false;end.root.position.x=0;}
+        room.root.visible=end.open||d>=.26;
+        if(!room.root.visible||d<-.4)continue;
+        const speed=Math.round(ride.speed*3.6),state=control.owner===end.facing?'手动':'自动',caption=state+' · '+speed+' km/h';
+        const note=ride.door>0?'站台门 '+Math.round(ride.door*100)+'%':ride.phase;
+        const tag=caption+' / '+note;
+        if(room.text!==tag){room.text=tag;room.paint((g,w,h)=>cabinArt(g,w,h,caption,note,'#1a353b'));}
+      }
       for(const door of doors)door.leaf.position.z=door.join+door.move*(.319+(door.opens?ride.door*.66:0));
       const text=ride.phase+'/'+Math.round(ride.speed*3.6);
       if(text!==screen){
@@ -799,14 +942,15 @@ export function railCabin(T,kit,entry,makePerson,audio,viewWindow,{fullSouth=fal
         coaches.forEach(({paint},i)=>paint((g,w,h)=>cabinArt(g,w,h,ride.phase,ride.speed>1?Math.round(ride.speed*3.6)+' km/h':number(i)+' 车')));
       }
       const cullSeated=fullSouth&&Math.abs(p.pitch)<.75,fx=cullSeated?Math.sin(p.yaw):0,fz=cullSeated?Math.cos(p.yaw):0;
+      const driven=control?.used,enterTime=driven?dispatchAge:time,leaveTime=driven?exitAge:time;
       for(const {seat:spot,person,slot} of crowd){
         const start=carriage(spot.car)+coachDoor;
-        const entry=spot.car<boardable&&slot%4===0&&boardedAt<42&&time<47;
-        const leave=spot.car<boardable&&ride.arrived&&slot%4===0;
+        const entry=spot.car<boardable&&slot%4===0&&boardedAt<42&&enterTime<47;
+        const leave=spot.car<boardable&&slot%4===0&&(ride.arrived||driven&&exitAge>118);
         if(entry||leave){
-          const k=entry?clamp01((time-boardedAt-slot*.17)/4.9):1-clamp01((time-118-slot*.14)/5.6);
+          const k=entry?clamp01((enterTime-boardedAt-slot*.17)/4.9):1-clamp01((leaveTime-118-slot*.14)/5.6);
           const moving=k>0&&k<1;
-          person.group.visible=leave?k>0:time>=boardedAt+slot*.17;
+          person.group.visible=leave?k>0:enterTime>=boardedAt+slot*.17;
           if(!person.group.visible)continue;
           const x=k<.81?mixPath(-1.35,0,k/.22):mixPath(0,spot.x,(k-.81)/.19);
           const z=mixPath(start,spot.z,clamp01((k-.22)/.59));
@@ -827,7 +971,10 @@ export function railCabin(T,kit,entry,makePerson,audio,viewWindow,{fullSouth=fal
         try{
           gpu.autoClear=false;
           gpu.clear();
-          const crop=trimOutside&&ride.run===0&&ride.speed===0&&(ride.door===0||ride.door===1)?trimOutside:undefined;
+          // The stock proof covers the passenger shell, not a newly opened
+          // cab room. Never apply it while either cab can be seen/occupied.
+          const cabInView=control&&staff.some(c=>c.open||c.room?.root.visible);
+          const crop=trimOutside&&!cabInView&&ride.run===0&&ride.speed===0&&(ride.door===0||ride.door===1)?trimOutside:undefined;
           viewWindow.render(gpu,camera,ride.run,t,undefined,fullSouth?windowFrame().anchor:undefined,crop);
           gpu.clearDepth();
           seatsInView?.(camera);
