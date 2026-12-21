@@ -42,7 +42,9 @@ export function chassis(car,ego,heading){
       // Disturbed lane-centering servo. A slowly changing crosswind and
       // residual cornering load give bounded, time-continuous corrections.
       const gust=.053*Math.sin(.787*time)+.029*Math.sin(1.227*time)+.018*Math.sin(.013*ego.s+time*.176)
-      const a=gust-.047*ego.lateralLoad-2.78*ego.correctionRate-2.65*ego.correction
+      // Limit lateral correction after taking over a turn from the player.
+      const demand=gust-.047*ego.lateralLoad-2.78*ego.correctionRate-2.65*ego.correction
+      const a=Math.max(-4.5,Math.min(4.5,demand))
       ego.correction+=dt*(ego.correctionRate+.5*a*dt)
       ego.correctionRate+=dt*a
       return ego.correction
@@ -66,6 +68,29 @@ export function chassis(car,ego,heading){
         ego.rolling[i]-=(fx*dx+fy*dy+fz*dz)/(Math.hypot(fx,fy,fz)*radii[i>>1])
       }
       prior=q
+    },
+    // Forward bicycle model for both player-steered modes. Unlike steer(),
+    // the driver supplies curvature, not a path prescribed by the planner.
+    drive(dt,travel,command,start){
+      const speed=travel/dt
+      const k=command/(1+speed*speed*(1/frontStiffness-1/rearStiffness)/base)
+      const bank=gravity*Math.sin(start.bankAngle)
+      const load=k*speed*speed+bank
+      const blend=-Math.expm1(-travel/.66)
+      ego.frontSlip+=(load/frontStiffness-ego.frontSlip)*blend
+      ego.rearSlip+=(load/rearStiffness-ego.rearSlip)*blend
+      ego.yaw+=travel*k
+      // Advance the velocity vector with the turn before relaxing slip.
+      // Snapping it to the static slip angle at speed steers into the
+      // barrier for the first frames when counter-steering away from it.
+      ego.pathYaw+=travel*k
+      const error=ego.yaw+Math.atan(rear*k)-ego.rearSlip-ego.pathYaw
+      const align=-Math.expm1(-travel/(.66+.31*speed))
+      ego.pathYaw+=align*Math.atan2(Math.sin(error),Math.cos(error))
+      ego.lateralAcceleration=k*speed*speed
+      ego.lateralLoad=load
+      ego.rollMotion=roll(dt,load*(car.suv?.0071:.0055))
+      ego.pitchMotion=pitch(dt,(ego.a+gravity*Math.sin(start.gradeAngle))*(car.suv?.0044:.0036))
     },
     steer(dt,start,end,tangent){
       const dx=end.x-start.x,dz=end.z-start.z

@@ -33,8 +33,8 @@ test('新坐姿保留在分车档，旧零位内镜、旧俯仰策略和镜架�
   }
 })
 
-test('五款驾驶车，地库默认保留八款邻车，MOD 筛选保留轩逸',()=>{
-  assert.deepEqual(driverCars.map(c=>c.id),['su7','golf','seal','l6','sealdmi'])
+test('三款驾驶车，地库默认保留六款邻车，MOD 筛选保留轩逸',()=>{
+  assert.deepEqual(driverCars.map(c=>c.id),['su7','golf','sealdmi'])
   assert.deepEqual(parkedOnly.map(c=>c.id),['b17','et5','m03'])
   for(const driver of driverCars)for(const i of scenes.keys()){
     const ids=mods=>new Set(makeLayout(i,driver,mods).parked.map(c=>c.id))
@@ -49,7 +49,7 @@ test('五款驾驶车，地库默认保留八款邻车，MOD 筛选保留轩逸'
 })
 
 test('旧存档继续用原索引读写，新增稳定车型标识，校准与坐姿分车保存',()=>{
-  for(const [slot,id] of [[3,'su7'],[4,'golf'],[6,'seal'],[8,'l6'],[10,'sealdmi']]){
+  for(const [slot,id] of [[3,'su7'],[4,'golf'],[8,'sealdmi']]){
     const c=driverCars.find(c=>c.id===id)
     assert.equal(restoreDriver({vehicle:slot}).car,c)
     const previous={vehicle:slot,...prefs,...eyes,customCar:custom(c)}
@@ -72,7 +72,7 @@ test('旧存档继续用原索引读写，新增稳定车型标识，校准与�
 })
 
 test('旧驾驶车降为邻车后，保留原参数和镜面，自动恢复小米自身的座椅与转向曲线',()=>{
-  for(const slot of [0,1,2,5,7,9]){
+  for(const slot of [0,1,2,5,6,7]){
     const c=[...cars,...fleet][slot],su7=driverCars[0]
     assert.equal(baseDriver(c),undefined)
     assert.equal(restoreDriver({vehicle:slot}).retired,c.name)

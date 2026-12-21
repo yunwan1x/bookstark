@@ -66,7 +66,7 @@ export function dmiCluster(c,s,speed,info){
   label(c,s.gear,450,67,67,ink,700)
   label(c,'DM-i',326,48,31,color,700)
   label(c,s.hold?'HOLD':'READY',582,48,29,color,700)
-  const cruising=s.highway
+  const cruising=s.highway?.mode==='manual'?null:s.highway
   const turn=Math.round(s.wheel||0)
   // Live indicator arrows stay on the appropriate side of the centre stack.
   for(const sign of [-1,1])if(litSignals(s)&(sign<0?LEFT:RIGHT)){
@@ -94,7 +94,7 @@ export function dmiCluster(c,s,speed,info){
   label(c,info,450,265,34,info.includes('cm')&&s.gap<.4?'#9d381d':ink,600)
   c.fillStyle='#bdcece';c.fillRect(35,279,830,1.7)
   label(c,cruising?'巡航 '+cruising.target+' km/h':(turn>0?'右转 ':turn<0?'左转 ':'方向盘 ')+Math.abs(turn)+'°',165,317,35,ink,700)
-  const mode=gearLabel(s.gear)??(s.braking?'制动':cruising?'巡航':blocked(s)?'受阻':s.gear==='R'?'倒车':'行车')
+  const mode=gearLabel(s.gear)??(s.braking?'制动':cruising?'巡航':s.highway?'手动':blocked(s)?'受阻':s.gear==='R'?'倒车':'行车')
   label(c,mode,778,316,32,mode==='制动'?'#932313':muted,600)
 }
 export function dmiStatus(c,s,speed){
@@ -108,7 +108,7 @@ export function dmiStatus(c,s,speed){
   }
   label(c,speed,144,202,92,text,600)
   label(c,'km/h',275,195,29,text)
-  const status=gearLabel(s.gear)??(s.highway?'巡航设定  '+s.highway.target:s.braking?'制动':s.hold?'驻车保持':blocked(s)?'受阻':s.gear==='R'?'倒车':'低速行驶')
+  const status=gearLabel(s.gear)??(s.highway?.mode==='manual'?'手动驾驶':s.highway?'巡航设定  '+s.highway.target:s.braking?'制动':s.hold?'驻车保持':blocked(s)?'受阻':s.gear==='R'?'倒车':'低速行驶')
   label(c,status,180,272,34,active)
 }
 // The physical strip below the camera is shallower than its texture.
@@ -131,10 +131,10 @@ export function dmiBands(rows){
     // shows speed, so repeat it only alongside the parking camera feed.
     const camera=!!cfg.camera&&!hw
     const speed=camera?(Math.abs(s.v??0)*3.6).toFixed(1):''
-    const status=gearLabel(s.gear)??(hw?'巡航设定  '+hw.target+' km/h':s.braking?'制动':s.hold?'驻车保持':blocked(s)?'受阻':s.gas?'加速':'滑行')
+    const status=gearLabel(s.gear)??(hw?.mode==='manual'?hw.status:hw?'巡航设定  '+hw.target+' km/h':s.braking?'制动':s.hold?'驻车保持':blocked(s)?'受阻':s.gas?'加速':'滑行')
     // These are independent CanvasTextures: steering/speed only change
     // the bottom strip; trip distance only changes the upper strip.
-    const top=hw?'h/'+distance:'p/'+camera+'/'+!!s.hold
+    const top=hw?'h/'+hw.mode+'/'+distance:'p/'+camera+'/'+!!s.hold
     const bottom=[dark,camera,s.gear,angle,speed,status].join('/')
     for(const [i,{ctx:c,map}] of rows.entries()){
       const key=i?bottom:top
@@ -146,7 +146,7 @@ export function dmiBands(rows){
       if(!i){
         label(c,'海豹 DM-i',124,43,32,fg,600)
         label(c,'收音机',124,81,28,accent,600)
-        label(c,hw?'高速巡航':cfg.camera?'俯视    |    后方':'驾驶状态',450,68,40,fg,600)
+        label(c,hw?(hw.mode==='manual'?'手动驾驶':hw.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'俯视    |    后方':'驾驶状态',450,68,40,fg,600)
         label(c,hw?distance+' km':s.hold?'AUTO HOLD':'READY',742,67,34,accent,700)
       }else{
         rect(c,32,22,81,61,22,dark?'#1e404d':'#b3dadd')

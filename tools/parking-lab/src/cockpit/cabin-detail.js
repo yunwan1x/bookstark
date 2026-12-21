@@ -13,7 +13,7 @@ const veneer=9,speaker=10
 const dark=0x090c0f,seal=0x17191c,steel=0x90989d,edge=0xc8ced2
 
 function trimShapes(car,quad){
-  const panel=car.id==='sealdmi'?0x8a5452:car.suv?0x655247:car.id==='seal'?0x3b4656:0x363b41
+  const panel=car.id==='sealdmi'?0x8a5452:car.suv?0x655247:0x363b41
   function sweep(map,section,low,high,count=1) {
     const lengths=[]
     for(let i=0;i<count;i++){
@@ -751,7 +751,7 @@ export function trimMaterial(car, textures = null, highway = false) {
       size:{value:new T.Vector3(car.w,car.h,car.l)},
       twoTone:{value:car.id==='sealdmi'},
       postProfile:{value:glazingSections(car).map(s=>new T.Vector4(...s))},
-      reveal:{value:car.id==='l6'?.055:.004},
+      reveal:{value:.004},
       finishMap:{value:finish},hasInlays:{value:!!finish},
       sideBodies:{value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]},
       keyLevel:{value:1},ambientLevel:{value:1},

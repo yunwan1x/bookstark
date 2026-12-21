@@ -63,13 +63,14 @@ export function bindGearPedals(gears,pedals,{gear,brakeHeld,change,input,cancel,
   }
 }
 
-export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim,refresh,pauseFilm,editMirror,front,stop,vehicle}){
+export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim,releaseWheel,refresh,pauseFilm,editMirror,front,stop,vehicle}){
   const world=$('#world'),mini=$('#miniWheel')
   let hold
   function free(){
     if(!hold)return
-    const {el,id}=hold
+    const {el,id,steer}=hold
     hold=null
+    if(steer)releaseWheel?.()
     if(el.hasPointerCapture(id))el.releasePointerCapture(id)
     el.classList.remove('turning')
   }

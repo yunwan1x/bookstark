@@ -25,7 +25,7 @@ const cars = new Map(), wheels = new Map(), plateGeometry = new Map()
 let activeStockDmi
 
 const alloy={value:null},lampMap={value:null},sealLamps={value:null}
-const lampTypes=['su7','golf','b17','seal','et5','l6','m03','sealdmi']
+const lampFamilies={su7:1,golf:2,b17:3,et5:5,m03:7,sealdmi:8}
 export function wheelTexture(wheels,lights,dmi){
   for(const [uniform,image] of [[alloy,wheels],[lampMap,lights],[sealLamps,dmi]]){
     if(!image||uniform.value?.image===image)continue
@@ -503,7 +503,7 @@ void main(){
   }
   else if(kind<8.5){
     float front=step(local.z,0.);
-    float rear=lampFamily==6.?${plateHeight('l6')}:lampFamily==7.?${plateHeight('m03')}:
+    float rear=lampFamily==7.?${plateHeight('m03')}:
       lampFamily==8.?${plateHeight('sealdmi')}:.396;
     vec2 q=vec2(sign(local.z)*local.x,local.y-dimensions.y*mix(rear,lampFamily==8.?${frontPlateHeight('sealdmi')}:.319,front));
     q=q/(lampFamily==8.?vec2(.480,.140):vec2(.443,.139))+.5;
@@ -896,7 +896,7 @@ function drawFleetPlates(canvas,plugIn){
 function material(color,w,h,l,id,suv,spec,kind){
   const uniforms={...T.UniformsUtils.clone(T.UniformsLib.fog),paint:{value:new T.Color(color)},
     alloy,alloyCentre:{value:spec.centres},tyreSize:{value:spec.sidewall},style:{value:spec.style},tallRoof:{value:+(suv||l<4.35)},
-    lampMap,lampFamily:{value:lampTypes.indexOf(kind)+1},occupied:{value:0},
+    lampMap,lampFamily:{value:lampFamilies[kind]??0},occupied:{value:0},
     contactPlane:{value:new T.Vector4(0,1,0,0)},
     dimensions:{value:new T.Vector3(w,h,l)},plates:{value:plateSheet(kind==='sealdmi',id===32)},outdoorEnv:envMode,sunDirW:worldLight.sunDirW,
     signalState:{value:new T.Vector2()},indicatorState:{value:new T.Vector2()},id:{value:id},panorama:{value:+(kind!=='sealdmi'&&(suv||id%3===0))}}
@@ -1257,7 +1257,7 @@ export function exteriorBody(car,{showroomMirrorShell=false}={}){
   const r=car.tireRadius||(suv?.355:.32),rearWidth=tireWidth(car,true)
   const displayMirror=kind==='sealdmi'&&!noHousing&&showroomMirrorShell===true
   const indexed=!displayMirror&&stockDmiShell(car)&&!localCars.has(kind)
-  const plainShell=!car.custom&&!localCars.has(kind)&&['seal','et5','l6','m03'].includes(kind)
+  const plainShell=!car.custom&&!localCars.has(kind)&&['et5','m03'].includes(kind)
   if(indexed&&car.separateFrontWipers===true&&!showroomMirrorShell){
     if(activeStockDmi===undefined){
       const spans=[],full=cnBody({...car,noHousing:false},r,false,spans)

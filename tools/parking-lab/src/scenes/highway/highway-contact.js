@@ -142,6 +142,10 @@ function physical(a,dt,heading){
   const o=a.obj
   a.x=a.s0;a.y=a.y0
   a.vx=(o.s-a.s0)/dt;a.vy=(o.offset-a.y0)/dt
+  // The sweep uses mean station speed. Preserve the difference from
+  // end-of-step road speed so repeated scrapes cannot add engine power
+  // or discard half the braking impulse on each step.
+  a.speedDelta=o.v-Math.hypot(a.vx,a.vy)
   let from,to
   if(o.roadMotion){
     from=a.local0;to=o.roadMotion.angle
@@ -285,6 +289,11 @@ export function highwayContacts(sim,heading){
       const o=a.obj
       if(!o.roadMotion)o.travel-=Math.hypot(o.s-a.s0,o.offset-a.y0)
       if(!o.roadMotion)o.travel+=Math.hypot(a.x-a.s0,a.y-a.y0)
+      if(o===sim.ego&&sim.mode&&sim.mode!=='auto'){
+        const speed=Math.hypot(a.vx,a.vy)
+        const scale=speed>epsilon?Math.max(0,1+a.speedDelta/speed):0
+        a.vx*=scale;a.vy*=scale
+      }
       o.s=a.x;o.offset=a.y;o.yaw=heading(o.s)+a.a;o.v=Math.hypot(a.vx,a.vy)
       o.roadMotion={angle:a.a,vx:a.vx,vy:a.vy,omega:a.omega,last:sim.time+elapsed}
     }
@@ -292,7 +301,7 @@ export function highwayContacts(sim,heading){
       // Re-arm counting after genuine separation, not every solver tick.
       const leave=()=>{near.delete(key);if(A.obj===sim.ego||B?.obj===sim.ego)sim.onPlayerSeparate?.(key)}
       if(!list.includes(A)||B&&!list.includes(B)){leave();continue}
-      const current=t=>({...t,x:t.obj.s,y:t.obj.offset,a:t.obj.roadMotion?.angle??((t.obj.opposite?Math.PI:0)+(t.obj.bodySlip||0))})
+      const current=t=>({...t,x:t.obj.s,y:t.obj.offset,a:t.obj.roadMotion?.angle??(t.obj===sim.ego?t.obj.yaw-heading(t.obj.s):(t.obj.opposite?Math.PI:0)+(t.obj.bodySlip||0))})
       const g=geometry(current(A),B&&current(B),rail,0).gap
       if(g>.15||g>.025&&sim.time-time>.18)leave()
     }

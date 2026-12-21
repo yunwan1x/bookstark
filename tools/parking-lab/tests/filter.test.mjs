@@ -7,11 +7,11 @@ for(const [index,scene] of scenes.entries())test(scene.name+' · filter neighbou
  const ids=(...args)=>new Set(makeLayout(index,...args).parked.map(c=>c.id))
  if(scene.outdoor){
    for(const id of ids(fleet[0],true))assert.ok(id in credits)
-   for(const id of ids(fleet[0],true,['seal']))assert.ok(id in credits||id==='seal')
+   for(const id of ids(fleet[0],true,['sealdmi']))assert.ok(id in credits||id==='sealdmi')
    for(const id of ids(fleet[0],false))assert.ok(fleet.some(c=>c.id===id))
  }else{
    assert.deepEqual(ids(fleet[0],true),new Set(Object.keys(credits)))
-   assert.deepEqual(ids(fleet[0],true,['seal']),new Set([...Object.keys(credits),'seal']))
+   assert.deepEqual(ids(fleet[0],true,['sealdmi']),new Set([...Object.keys(credits),'sealdmi']))
    assert.deepEqual(ids(fleet[0],false),new Set(fleet.map(c=>c.id)))
  }
 })

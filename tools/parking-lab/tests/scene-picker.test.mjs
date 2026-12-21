@@ -1,12 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {scenes,makeLayout} from '../src/scenes/garage/layout.js'
-import {sceneTitle,sceneMenu,siteInfo} from '../src/ui/scene-picker.js'
+import {adjacentScene,sceneTitle,sceneMenu,siteInfo} from '../src/ui/scene-picker.js'
 
 test('场景菜单的顺序独立于存档编号，左右成对展示，手动限制只出现在对应按钮上',()=>{
   const order=[3,0,7,4,9,8,11,10,13,12,1,2,5,6,14,15,16,17,18,19,20,21]
   assert.equal(new Set(order.map(sceneTitle)).size,scenes.length)
-  for(const i of scenes.keys()){
+  for(const [pos,i] of order.entries()){
+    assert.equal(adjacentScene(i,1),order[(pos+1)%order.length])
+    assert.equal(adjacentScene(i,-1),order.at(pos-1))
     const menu=sceneMenu(i,scenes.map((_,j)=>j===i?'起点不可用':''))
     const entries=[...menu.matchAll(/<button data-scene="(\d+)"[^>]*>.*?<\/button>/gs)]
     assert.deepEqual(entries.map(m=>Number(m[1])),order)

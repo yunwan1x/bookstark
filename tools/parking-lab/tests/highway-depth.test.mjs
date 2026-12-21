@@ -246,14 +246,18 @@ test('机盖反射相机按分辨率重设深度图，放大后视镜时不绘�
 test('短曝光只在行驶时启用，重新分配视口后保持颜色、深度与主画布一致',()=>{
   const car=driverCars[0],sim=createHighway(car)
   const cam=new T.PerspectiveCamera(65,1.6,.045,1700),scene=new T.Scene(),frames=[]
+  let flushes=0
   const renderer={capabilities:{maxSamples:4},domElement:{width:1280,height:720},
+    getContext:()=>({flush(){flushes++}}),
     setRenderTarget(rt){this.target=rt},clear(){},render(obj,eye){eye.updateMatrixWorld(true);frames.push([obj,this.target])}}
   const lens=drivingCamera(renderer,car,true)
-  for(const stop of [false,true]){
-    frames.length=0
-    lens.render(scene,cam,sim,stop)
+  for(const [stop,compact] of [[false,false],[false,true],[true,false]]){
+    frames.length=flushes=0
+    lens.render(scene,cam,sim,stop,0,compact)
+    assert.equal(flushes,compact?1:0)
     assert.equal(frames.length,3)
     const target=frames[0][1],uniforms=frames[2][0].material.uniforms
+    assert.equal(target.samples,compact?0:4)
     assert.equal(target.width,renderer.domElement.width)
     assert.equal(target.height,renderer.domElement.height)
     assert.equal(uniforms.depthImage.value,target.depthTexture)

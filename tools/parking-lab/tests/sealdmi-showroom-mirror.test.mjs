@@ -22,7 +22,7 @@ test('展厅海豹 DM-i 的被动镜壳不混用驾驶、无壳镜像或其它�
   const before=exteriorBody(car).body,show=exteriorBody(car,display).body
   assert.notEqual(show,before)
   assert.equal(exteriorBody(car).body,before)
-  for(const c of [{...car,noHousing:true},fleet.find(c=>c.id==='seal')])
+  for(const c of [{...car,noHousing:true},fleet.find(c=>c.id==='et5')])
     assert.equal(exteriorBody(c,display).body,exteriorBody(c).body)
   const a=(before.index?before.toNonIndexed():before).attributes,b=show.attributes
   assert.deepEqual(a.uv.array,b.uv.array)

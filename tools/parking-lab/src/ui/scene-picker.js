@@ -10,6 +10,20 @@ const outdoorGroups=[
   ['escape','极窄出库与避让'],
 ]
 
+const pairs=Object.entries(typeLabel).map(([kind,label])=>{
+  const index=side=>scenes.findIndex(d=>!d.outdoor&&d.kind===kind&&d.side===side)
+  return {kind,label,left:index(-1),right:index(1)}
+})
+const ids=filter=>scenes.flatMap((s,i)=>filter(s)?[i]:[])
+const order=[
+  ...pairs.flatMap(({left,right})=>[left,right]),
+  ...ids(s=>!s.outdoor&&!typeLabel[s.kind]),
+  ...outdoorGroups.flatMap(([group])=>ids(s=>s.outdoor&&s.group===group))
+]
+export function adjacentScene(current,step){
+  return order[(order.indexOf(current)+step+order.length)%order.length]
+}
+
 // Keep the saved course number independent of the on-screen grouping.
 export function sceneTitle(i){
   const {kind,side,name}=scenes[i]
@@ -29,7 +43,7 @@ export function siteInfo(layout){
   return text
 }
 
-export function sceneMenu(current,warnings){
+export function sceneMenu(current,warnings,highwayEntry=''){
   const isOutdoor=!!scenes[current]?.outdoor
   const indoorCount=scenes.filter(s=>!s.outdoor).length
   const outdoorCount=scenes.length-indoorCount
@@ -38,9 +52,8 @@ export function sceneMenu(current,warnings){
     return `<button data-scene="${i}" aria-label="${sceneTitle(i)}${manual?' · '+manual:''}" aria-pressed="${i===current}"
       class="choice${i===current?' active':''}">${label}${manual?'<small>'+manual+'</small>':''}</button>`
   }
-  const groups=Object.entries(typeLabel).map(([kind,label])=>{
-    const index=side=>scenes.findIndex(d=>!d.outdoor&&d.kind===kind&&d.side===side)
-    const left=index(-1),right=index(1),scene=scenes[right]
+  const groups=pairs.map(({kind,label,left,right})=>{
+    const scene=scenes[right]
     const detail=scene.intrusion?'突出 '+Math.round(scene.intrusion*100)+' cm':(kind==='double'?'净宽 ':'宽 ')+scene.width.toFixed(2)+' m'
     return `<div class="bayPair" role="group" aria-label="${label}">
       <span>${label}<small>${detail}</small></span>
@@ -61,9 +74,10 @@ export function sceneMenu(current,warnings){
     return `<h4>${gLabel}</h4><div class="outdoorList">${cards}</div>`
   }).join('')
   return `<div class="sceneMenu">
-    <div class="sceneTabs" role="tablist" aria-label="场景场地">
-      <button type="button" role="tab" data-env="indoor" aria-selected="${!isOutdoor}" class="${!isOutdoor?'active':''}">地下车库 B2 (${indoorCount})</button>
-      <button type="button" role="tab" data-env="outdoor" aria-selected="${isOutdoor}" class="${isOutdoor?'active':''}">室外极限工况 (${outdoorCount})</button>
+    <div class="sceneTabs"><div role="tablist" aria-label="场景场地">
+      <button type="button" role="tab" data-env="indoor" aria-selected="${!isOutdoor}" class="${!isOutdoor?'active':''}">地库 <small>${indoorCount}</small></button>
+      <button type="button" role="tab" data-env="outdoor" aria-selected="${isOutdoor}" class="${isOutdoor?'active':''}">室外 <small>${outdoorCount}</small></button>
+      </div>${highwayEntry}
     </div>
     <div class="sceneGroup" data-env-panel="indoor"${isOutdoor?' hidden':''}>
       <h3>垂直倒车入库</h3>${groups.join('')}

@@ -87,7 +87,7 @@ export function collisionPresentation(){
   }
 }
 
-const placementExclusions='header button,#glance [data-peek],#interior .glass,#monitor,#zoomActions button,#highwayControls .hwPod,#hwWiperPanel,#pedals button,#gears,#miniWheel,#wheelValue,#gazeActions button,#taskBar,#turnCoach,#outdoorCard,#quickSteer,#heightView,#carAngles,#lessonTip'
+const placementExclusions='header button,#glance [data-peek],#interior .glass,#monitor,#zoomActions button,#highwayControls .hwPod,#highwayControls .hwPanel,#hwWiperPanel,#pedals button,#gears,#miniWheel,#wheelValue,#gazeActions button,#taskBar,#turnCoach,#outdoorCard,#quickSteer,#heightView,#carAngles,#lessonTip'
 function place(root,plate){
   const host=root.getBoundingClientRect(),w=plate.offsetWidth,h=plate.offsetHeight
   if(!host.width||!w)return

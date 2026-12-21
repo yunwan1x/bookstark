@@ -131,7 +131,8 @@ test('海豹 DM-i 挡位提示保留制动、倒车、行车和高速巡航显�
     [{gear:'R',v:0,gas:true,rigid:{still:true}},'受阻','受阻','受阻'],
     [{gear:'R',v:-.4,braking:true},'制动','制动','制动'],
     [{gear:'D',v:1,braking:true},'制动','制动','制动'],
-    [{gear:'D',v:28,highway:{target:105,ego:{s:112}}},'巡航','巡航设定  105','巡航设定  105 km/h']
+    [{gear:'D',v:28,highway:{target:105,ego:{s:112}}},'巡航','巡航设定  105','巡航设定  105 km/h'],
+    [{gear:'D',v:28,highway:{mode:'manual',status:'滑行',target:105,ego:{s:112}}},'手动','手动驾驶','滑行']
   ]){
     dmiCluster(gauge.ctx,state,'0.0','')
     dmiStatus(screen.ctx,state,'0.0')
@@ -182,7 +183,7 @@ test('海豹 DM-i 的指定车牌只在主车和对应的镜像车身绘制，�
     assert.deepEqual([own.width,own.height],[960,280])
     assert.equal(registrationIndex(car),32)
     assert.equal(labels({...car,noHousing:true}),own)
-    const ev=labels(fleet.find(c=>c.id==='seal'))
+    const ev=labels(fleet.find(c=>c.id==='et5'))
     assert.notEqual(ev,own)
     assert.ok(!ev.words.includes('皖'))
     let other=0

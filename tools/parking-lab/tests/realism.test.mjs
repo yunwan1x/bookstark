@@ -158,7 +158,7 @@ test('远处街区的停放车辆含镜壳均在练习区外，与人行道和�
   }
 })
 
-for(const [id,level] of Object.entries({seal:.396,sealdmi:.311,et5:.396,l6:.223,m03:.201})){
+for(const [id,level] of Object.entries({sealdmi:.311,et5:.396,m03:.201})){
   test(id+' 尾门、车牌和灯罩在整车长高内，后牌照平整、光导有厚度',()=>{
     const c=fleet.find(c=>c.id===id)
     const body=cnBody(c,c.tireRadius)
@@ -368,11 +368,11 @@ test('高尔夫右后胎在 8° 斜墙的接触点，标尺和碰撞检测一致
 
 test('左看 45° 时，邻车镜壳遮住后方目标，镜壳前的目标仍然可见',()=>{
   const car=driverCars.find(c=>c.id==='su7'),layout=makeLayout(0,car)
-  const neighbor=layout.parked.find(c=>c.id==='l6'&&c.x===5.5&&c.z<0)
+  const neighbor=layout.parked.find(c=>c.id==='et5'&&c.x===5.5&&c.z<0)
   const see=makeVision(layout,car,layout.start,{...defaultEye(),displayAspect:16/9,
     look:-Math.PI/4,headPitch:0,currentGaze:true,expand:-1,camera:false})
-  assert.equal(see.direct(6.676,-6.208,1.170),false)
-  assert.equal(see.direct(6.676,-6.208,1.170,neighbor),true)
+  assert.equal(see.direct(6.676,-6.208,1.00),false)
+  assert.equal(see.direct(6.676,-6.208,1.00,neighbor),true)
   assert.equal(see.direct(6.49,-5.29,1.16),true)
 })
 

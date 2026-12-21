@@ -19,8 +19,6 @@ hooks.deregister()
 const baseline={
   su7:'d87b4bd72719d63e5a09ede8e3dda7c88fa10a4f88ca089d976f4cf583a46aee',
   golf:'852f62a06e6c3b5d28f715dc12b4d2158eac4ff0d155126e81213a94be3b2a25',
-  seal:'72780c47d90bdeda69eb1f8f0cc3767a60f496c7421d92df8ab2020c552028f7',
-  l6:'c6dff3a3b4d9629b39a0f44e753c604d34e335174275dda07c7d429d2299bd0a',
   sealdmi:'ee5ea4b1a1162d5c7f392e8d1f57ab2841249440e75be7b248f0e9d7c83717c3'
 }
 test('驾驶位仅有原来的座垫、脚垫、歇脚板、制动和油门，无人体网格',()=>{

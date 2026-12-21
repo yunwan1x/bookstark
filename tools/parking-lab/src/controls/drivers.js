@@ -3,8 +3,7 @@ import {humanDefaults,humanSettings} from './human-profile.js'
 import {fleet,drivable} from '../vehicles/fleet.js'
 import {cars} from '../scenes/garage/layout.js'
 
-// Keep the original ten slots stable for numeric saves. New cars append
-// after them. Never index the filtered showroom with a legacy slot.
+// Numeric records use the full catalogue, including parked models.
 const legacy=[...cars,...fleet]
 const key=c=>c.id||c.name
 export const driverCars=fleet.filter(drivable)
@@ -52,7 +51,7 @@ const shared=['realistic','autoDip','radarZones','creep','assist','camera','coac
 const globals=cfg=>Object.fromEntries(shared.filter(k=>typeof cfg[k]==='boolean').map(k=>[k,cfg[k]]))
 
 // The 121 km 尊荣型 has no factory HUD. Its optional training overlay and
-// parking feeds have defaults independent of the other four cars.
+// parking feeds have defaults independent of the other cars.
 export function setDriverDisplays(cfg,car,profiles){
   const dmi=car.id==='sealdmi'
   cfg.hud=dmi?profiles.sealdmi?.trainingHud===true:cfg.generalHud??cfg.hud

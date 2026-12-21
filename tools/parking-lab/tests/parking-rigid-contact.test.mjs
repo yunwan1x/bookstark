@@ -30,7 +30,7 @@ test('a settled bumper still rechecks the obstacle on every input, even with no 
   assert.ok(!s.hit&&s.v>0&&s.pose.z<pose.z)
 })
 
-test('narrow alley: sustained pressure on the L6 settles without creeping sideways or locking out reverse',()=>{
+test('narrow alley: sustained pressure on the ET5 settles without creeping sideways or locking out reverse',()=>{
   const layout=makeLayout(21,seal)
   layout.includeMirrors=true
   for(const fps of [20,30,59,120])for(const gas of [false,true]){
@@ -39,7 +39,7 @@ test('narrow alley: sustained pressure on the L6 settles without creeping sidewa
     const cmd={physicalContact:true,realistic:true,creep:true,gas}
     step(s,layout,seal,{...cmd,gas:.25},.5)
     for(let i=0;i<2*fps;i++)step(s,layout,seal,cmd,1/fps)
-    assert.match(s.contact.name,/L6/)
+    assert.match(s.contact.name,/ET5/)
     assert.ok(s.rigid.still&&s.hit&&!s.hold&&s.gap>=0)
     const {pose,roll}=s
     for(let i=0;i<10;i++){
@@ -156,7 +156,7 @@ test('fixed high-dt glancing sweep retains tangential travel but does not penetr
   assert.ok(distance(b.pose,pose)<.2)
 })
 
-test('without contact all five cars retain exact original free-space trajectory, pedals, steering and wheel roll both forward and reverse',()=>{
+test('without contact all three cars retain exact original free-space trajectory, pedals, steering and wheel roll both forward and reverse',()=>{
   for(const car of driverCars)for(const gear of ['D','R']){
     const l={start:{x:0,z:0,yaw:.32},obstacles:[]},a=createState(l,car),b=createState(l,car)
     a.gear=b.gear=gear

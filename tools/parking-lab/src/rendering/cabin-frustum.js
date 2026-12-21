@@ -1,4 +1,4 @@
-import {BufferAttribute,BufferGeometry,DynamicDrawUsage,Frustum,Matrix4,Mesh,ShaderMaterial} from 'three'
+import {BufferAttribute,BufferGeometry,DynamicDrawUsage,Frustum,Matrix4} from 'three'
 
 // The cabin and exterior shell span most of the vehicle. Their bounding
 // spheres intersect even narrow mirror views. Work in car space so that
@@ -47,7 +47,7 @@ export function cabinFrustum(mesh,exterior=false){
     !pos.isInterleavedBufferAttribute&&!source.groups.length&&index.count>30000&&
     source.drawRange.start===0&&source.drawRange.count>=index.count
   const frustum=new Frustum(),matrix=new Matrix4(),views=new Map()
-  let codes,radius,depth
+  let codes,radius
   function geometryFor(key,camera){
     mesh.updateWorldMatrix(true,false)
     matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld)
@@ -86,30 +86,16 @@ export function cabinFrustum(mesh,exterior=false){
   }
   function draw(key,camera,render){
     if(!eligible||mesh.geometry!==source)return render()
-    const geometry=geometryFor(key,camera)
-    // The opaque trim has overlapping panels and many stitched layers.
-    // Resolve depth first, with the same vertex program and MSAA coverage,
-    // so hidden layers don't run the leather and glass lighting shader.
-    const mat=mesh.material
-    const prepass=!exterior&&key==='driver'&&mat?.isShaderMaterial&&!mat.transparent&&mat.depthWrite
-    if(prepass&&!depth){
-      depth=new Mesh(geometry,new ShaderMaterial({
-        colorWrite:false,side:mat.side,vertexColors:mat.vertexColors,
-        vertexShader:mat.vertexShader,fragmentShader:'void main(){gl_FragColor=vec4(0.);}'
-      }))
-      depth.renderOrder=-1
-    }
-    // Only swap for this pass. Picking and measurements see the full cabin.
-    mesh.geometry=geometry
-    if(prepass){depth.geometry=geometry;mesh.add(depth)}
+    // Write trim colour and depth in one draw. Separately linked shaders
+    // can round clip positions differently, so a depth-only copy can
+    // reject the visible triangles of its own colour pass as the car moves.
+    // Restore the full geometry for picking and measurements.
+    mesh.geometry=geometryFor(key,camera)
     try{return render()}finally{
-      if(prepass)depth.removeFromParent()
       mesh.geometry=source
     }
   }
   return {draw,dispose(){
-    depth?.material.dispose()
-    depth=null
     for(const {geometry:g} of views.values())if(g){
       // The source mesh owns the attributes and may survive a scene switch.
       for(const name of Object.keys(g.attributes))g.deleteAttribute(name)

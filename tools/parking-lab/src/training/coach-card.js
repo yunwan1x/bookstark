@@ -33,7 +33,7 @@ function activePhaseIndex(layout, car, pose) {
 }
 
 export function createOutdoorCard({el, onToggleXray, onDemo, onRefresh}) {
-  let collapsed = false
+  let collapsed = true
   let expanded = false
   let lastKey = ''
 
@@ -63,7 +63,7 @@ export function createOutdoorCard({el, onToggleXray, onDemo, onRefresh}) {
       const ph = layout.phases[idx]
       const m = carMetrics(car)
       const gapCm = Math.round((s.gap || 0) * 100)
-      const key = `${layout.outdoorKind}|${car.id}|${idx}|${collapsed}|${expanded}|${!!xray}|${gapCm}`
+      const key = `${layout.outdoorKind}|${car.id}|${idx}|${collapsed}|${expanded}|${!!xray}|${collapsed?"":gapCm}`
       if (key === lastKey) return
       lastKey = key
 

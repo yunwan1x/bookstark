@@ -1,5 +1,5 @@
 import {curvature} from '../../physics/physics.js'
-import {fleet,credits} from '../../vehicles/fleet.js'
+import {fleet,credits,trafficFleet as neighbours} from '../../vehicles/fleet.js'
 import {outdoorScenes,makeOutdoorLayout} from '../outdoor/outdoor-layout.js'
 // Representative dimensions in metres. Eye height is measured from the ground.
 export const cars = [
@@ -80,10 +80,12 @@ function perimeter() {
   ]);
 }
 
+// Course layouts use seven placement codes, independently of showroom order.
+const hybrid=fleet.find(c=>c.id==='sealdmi')
 function neighbour(type,n,modsOnly,localIds) {
   // Add the hybrid at the far end of B2 without moving either car next to
   // a practice bay. Outdoor layouts use their own explicit vehicle types.
-  const model=fleet[n===1?7:type];
+  const model=n===1?hybrid:neighbours[type];
   return modsOnly&&!credits[model.id]&&!localIds.includes(model.id)
     ? fleet[[2,1,0,2,1,0,1][n % 7]] : model;
 }

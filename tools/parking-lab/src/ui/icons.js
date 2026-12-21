@@ -1,4 +1,6 @@
 const icons={
+  hideUI:'M3 9V4h5M16 4h5v5M3 15v5h5M21 15v5h-5',
+  showUI:'M3 8h5V3M16 3v5h5M3 16h5v5M16 21v-5h5',
   seat:'M5 3c1-1 3-1 3 1l1 3-4 1-1-3q0-1 1-2zm1 7 3-1 2 6 7-1c3 0 4 3 1 4H10q-2 0-2.5-2L6 10zm3 11h11',
   more:'M4 12h.5m7.25 0h.5m7.25 0h.5M4 11.5h.5v1H4zM11.75 11.5h.5v1h-.5zM19.5 11.5h.5v1h-.5z',
   ruler:'M3 16L16 3l5 5L8 21zM6 13l2.5 2.5M9 10l1.6 1.6M12 7l2.5 2.5M15 4l1.6 1.6',

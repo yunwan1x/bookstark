@@ -22,7 +22,7 @@ const paths={
 }
 const icon=name=>paths[name]?'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>':svg(name)
 const button=(id,label,name,text='')=>'<button type="button" id="hw'+id+'" aria-label="'+label+'" title="'+label+'">'+icon(name)+text+'</button>'
-export const highwayTitle=icon('road')+'<span>高速巡航</span>'
+export const highwayTitle=icon('road')+'<span>高速驾驶</span>'
 
 // A deliberate glance centres the mirror and narrows the automatic field of
 // view. Dragging away restores peripheral vision without altering any saved
@@ -33,7 +33,7 @@ export function highwayFov(cfg,aspect,focus=0){
   return 2*Math.atan(Math.tan(field*Math.PI/360)/(1+focus))*180/Math.PI
 }
 
-export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,hasWipers=false,cancelHorn,enableCockpitSound,screenMedia}){
+export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,hasWipers=false,cancelDrive,cancelHorn,enableCockpitSound,screenMedia}){
   const sim=createHighway(car),sound=highwaySound()
   const mirrors=cfg.mirror.map(([yaw,pitch],i)=>i!==1&&!yaw&&!pitch?[(i-1)*3.35,2.85]:[yaw,pitch])
   const layout={highway:true,outdoor:true,outdoorKind:'expressway',parked:[],bays:[],start:{...sim.ego}}
@@ -43,36 +43,55 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   const state={gear:'D',highway:sim,hold:false,roll:sim.ego.rolling}
   const root=document.createElement('section')
   root.id='highwayControls'
-  root.setAttribute('aria-label','高速自动巡航')
+  root.setAttribute('aria-label','高速驾驶')
   root.innerHTML=`
     <div class="hwBar hwTop">
       <div class="hwPod hwRoute">
-        ${button('Exit','返回停车练习 (Esc)','left','<span>停车练习</span>')}
-        <span class="hwSep"></span><span class="hwKm">0.0 km</span>
+        ${button('Exit','返回停车练习 (Esc)','left')}
+        <button id="hwMode" aria-controls="hwPilot" title="驾驶模式与巡航设定 (M)"><strong></strong>${icon('down')}</button>
+        <span class="hwActual"></span>
+        ${button('Pause','暂停 (空格)','pause')}
       </div>
       <div class="hwPod hwTools">
         ${button('View','切换驾驶位与跟车视角 (V)','eye','<span>车外</span>')}
-        ${hasWipers?button('Wipers','车灯与设备（转向、双闪、雨刷）','wiper'):''}
-        ${button('Hud','抬头显示 (U)','hud')}
-        ${button('Sound','开启行车声音','muted')}
-        ${button('Hide','隐藏界面 (H)','hide')}
+        ${button('More','更多驾驶工具','more')}
+        ${button('Hide','精简界面 (G / H)','hide')}
       </div>
     </div>
-    <div class="hwBar hwBottom">
-      <div class="hwPod hwGaze" aria-label="转头看镜">
+    <section id="hwPilot" class="hwPanel" hidden aria-label="驾驶模式与巡航设定">
+      <div class="hwInfo"><strong></strong><small></small><span class="hwKm"></span></div>
+      <div class="hwModes" role="group" aria-label="驾驶模式 (M)">
+        <button id="hwAuto">自动<small>自动跟车、转向与变道</small></button>
+        <button id="hwAssist">辅助<small>自己转向，自动跟车调速</small></button>
+        <button id="hwManual">手动<small>自己控制方向、油门与刹车</small></button>
+      </div>
+      <div class="hwCruise">
+        ${button('Slow','巡航设定减 5 km/h (↓)','minus')}
+        <span class="hwLimit" aria-label="巡航设定">巡航 <b></b> km/h</span>
+        ${button('Fast','巡航设定加 5 km/h (↑)','plus')}
+      </div>
+    </section>
+    <section id="hwTray" class="hwPanel" hidden aria-label="更多驾驶工具">
+      <div class="hwGaze" aria-label="转头看镜">
         <button title="左后视镜 (J)" data-gaze="0">左镜</button>
         <button title="车内后视镜 (K)" data-gaze="1">内镜</button>
         <button title="右后视镜 (L)" data-gaze="2">右镜</button>
         <button title="视线回正 (0)" data-gaze="-1" hidden>回正</button>
       </div>
-      <div class="hwPod hwPilot">
-        ${button('Pause','暂停 (空格)','pause')}
-        <span class="hwActual"></span>
-        <div class="hwInfo"><strong></strong><small></small></div>
-        <span class="hwSep"></span>
-        ${button('Slow','巡航设定减 5 km/h (↓)','minus')}
-        <span class="hwLimit" aria-label="巡航设定"><small>设定</small><b></b><small>km/h</small></span>
-        ${button('Fast','巡航设定加 5 km/h (↑)','plus')}
+      <div class="hwSwitches">
+        ${hasWipers?button('Wipers','车灯与设备（转向、双闪、雨刷）','wiper','灯光雨刷'):''}
+        ${button('Hud','抬头显示 (U)','hud','抬头显示')}
+        ${button('Sound','开启行车声音','muted','声音')}
+      </div>
+    </section>
+    <div class="hwBar hwDrive">
+      <div class="hwPod hwSteer">
+        <button id="hwLeft" aria-label="左转 (A)" title="左转 (A)">◀</button>
+        <button id="hwRight" aria-label="右转 (D)" title="右转 (D)">▶</button>
+      </div>
+      <div class="hwPod hwPedals">
+        <button id="hwBrake" title="刹车 (S)">刹车</button>
+        <button id="hwGas" title="油门 (W)">油门</button>
       </div>
     </div>
     ${hasWipers?`<section id="hwWiperPanel" hidden aria-label="高速车灯与设备">
@@ -119,18 +138,25 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   for(const b of beamButtons)b.onclick=()=>control('beam',b.dataset.roadBeam)
   for(const b of readingButtons)b.onclick=()=>control('reading',+b.dataset.reading)
   syncRoadControls()
-  function setWiperPanel(open){
-    if(!wipePanel)return
-    wipePanel.hidden=!open
-    wipeButton.setAttribute('aria-expanded',String(open))
+  const panels=[['Mode','Pilot'],['More','Tray'],...(hasWipers?[['Wipers','WiperPanel']]:[])].map(([trigger,id])=>{
+    const button=$('#hw'+trigger),panel=$('#hw'+id)
+    button.setAttribute('aria-controls','hw'+id)
+    button.onclick=()=>showPanel(panel.hidden?panel:null)
+    return {button,panel}
+  })
+  function showPanel(active){
+    for(const {button,panel} of panels){
+      panel.hidden=panel!==active
+      button.setAttribute('aria-expanded',String(!panel.hidden))
+    }
+    if(active)tip.hidden=true
   }
-  if(wipeButton){
-    setWiperPanel(false)
-    wipeButton.setAttribute('aria-controls','hwWiperPanel')
-    wipeButton.onclick=()=>setWiperPanel(wipePanel.hidden)
+  showPanel(null)
+  function outsidePanel(e){
+    const open=panels.find(p=>!p.panel.hidden)
+    if(open&&!open.panel.contains(e.target)&&!open.button.contains(e.target))showPanel(null)
   }
-  function outsideWipers(e){if(wipePanel&&!wipePanel.hidden&&!wipePanel.contains(e.target)&&!wipeButton.contains(e.target))setWiperPanel(false)}
-  if(wipePanel)app.addEventListener('pointerdown',outsideWipers,true)
+  app.addEventListener('pointerdown',outsidePanel,true)
   let hintTimer,seen=false,attention=null
   function focusAmount(){
     if(turn)return turn.zoom
@@ -156,6 +182,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     if(id==='camera'){camera(cfg.view?0:2);return true}
     if(!hasWipers)return false // Only the stock DM-i has these interactive controls.
     if(id==='cruise'){
+      if(sim.mode==='manual')return false
       if(value!==5&&value!==-5)return false
       setSpeed(value);return true
     }else if(id==='signal'){
@@ -176,26 +203,83 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   }
   const signal=(name,title,shape)=>{
     const b=$('#hw'+name)
-    b.setAttribute('aria-label',title);b.title=title;b.innerHTML=icon(shape)
+    b.setAttribute('aria-label',title);b.title=title;b.innerHTML=icon(shape)+(name==='Sound'?'声音':'')
     b.setAttribute('aria-pressed',String(name==='Pause'?paused:name==='Sound'?sound.enabled:clean))
   }
+  const modeLabel=$('#hwMode strong')
+  const modes={auto:$('#hwAuto'),assist:$('#hwAssist'),manual:$('#hwManual')}
+  const pads={left:$('#hwLeft'),right:$('#hwRight'),gas:$('#hwGas'),brake:$('#hwBrake')}
+  const held=new Map()
+  let angle=null,displayedMode
+  function syncMode(){
+    if(displayedMode===sim.mode)return
+    displayedMode=sim.mode
+    text(modeLabel,{auto:'自动',assist:'辅助',manual:'手动'}[sim.mode])
+    for(const [mode,b] of Object.entries(modes))b.setAttribute('aria-pressed',String(mode===sim.mode))
+    root.classList.toggle('hwManual',sim.mode==='manual')
+    tip.hidden=true
+  }
+  function apply(){
+    const keys=new Set(held.values())
+    sim.setInput({steer:Number(keys.has('right'))-Number(keys.has('left')),angle,gas:keys.has('gas'),brake:keys.has('brake')})
+    for(const [id,b] of Object.entries(pads))b.setAttribute('aria-pressed',String(keys.has(id)))
+    syncMode()
+    refresh()
+  }
+  function hold(id,on,owner){
+    if(on){
+      if(paused||held.has(owner))return
+      held.set(owner,id)
+    }else if(!held.delete(owner))return
+    apply()
+  }
+  function turnWheel(value){
+    if(paused||angle===value||(angle===null&&Math.abs(value-sim.ego.wheel)<.2))return
+    angle=value
+    apply()
+  }
+  function clearDrive(){
+    held.clear();angle=null
+    cancelDrive?.()
+    apply()
+  }
+  function choose(mode){
+    clearDrive()
+    showPanel(null)
+    sim.setMode(mode)
+    syncMode()
+  }
+  for(const [mode,b] of Object.entries(modes))b.onclick=()=>choose(mode)
+  for(const [id,b] of Object.entries(pads)){
+    b.onpointerdown=e=>{
+      if(paused||e.button!==0)return
+      e.preventDefault()
+      b.setPointerCapture(e.pointerId)
+      hold(id,true,'pad:'+e.pointerId)
+    }
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>hold(id,false,'pad:'+e.pointerId)
+    b.oncontextmenu=e=>e.preventDefault()
+  }
+  syncMode()
   function pause(value=!paused){
     paused=value
-    if(paused){cancelHorn?.();sound.stopWarnings()}
-    signal('Pause',paused?'继续巡航 (空格)':'暂停 (空格)',paused?'play':'pause')
+    if(paused){clearDrive();cancelHorn?.();sound.stopWarnings()}
+    signal('Pause',paused?'继续驾驶 (空格)':'暂停 (空格)',paused?'play':'pause')
     pausedTag.hidden=!paused
     if(paused&&clean)hide()
     sound.update(sim,!paused,state.blink,selectedSignals(state))
     refresh()
   }
   function hide(){
-    setWiperPanel(false)
+    showPanel(null)
+    if(!clean)releasePads()
     clean=!clean
     root.classList.toggle('clean',clean)
-    signal('Hide',clean?'显示界面 (H)':'隐藏界面 (H)',clean?'show':'hide')
+    signal('Hide',clean?'恢复界面 (G / H)':'精简界面 (G / H)',clean?'show':'hide')
     refresh()
   }
   function camera(view){
+    showPanel(null)
     turn=attention=null
     cfg.view=view;cfg.orbit=0;cfg.expand=-1
     cfg.look=cfg.headPitch=0
@@ -255,20 +339,37 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
       sound.update(sim,!paused,state.blink,selectedSignals(state))
     }catch{notify('当前浏览器无法播放行车声音')}
   }
-  for(const b of root.querySelectorAll('[data-gaze]'))b.onclick=()=>gaze(+b.dataset.gaze)
+  for(const b of root.querySelectorAll('[data-gaze]'))b.onclick=()=>{showPanel(null);gaze(+b.dataset.gaze)}
+  function releasePads(){
+    for(const owner of held.keys())if(String(owner).startsWith('pad:'))hold(null,false,owner)
+  }
+  const keys={a:'left',d:'right',arrowleft:'left',arrowright:'right',w:'gas',s:'brake'}
+  function keyUp(e){hold(null,false,'key:'+e.key.toLowerCase())}
   function key(e){
     const k=e.key.toLowerCase()
-    if(e.ctrlKey||e.metaKey||e.altKey)return
+    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||
+      e.target?.isContentEditable||e.target?.closest?.('input,textarea,select,[contenteditable]'))return
     if(wipers?.key(e))return
-    if(!e.repeat&&!e.target?.isContentEditable&&!e.target?.closest?.('input,textarea,select,[contenteditable]')){
+    const manual=sim.mode==='manual'
+    const action=keys[k]||(manual&&(k==='arrowup'?'gas':k==='arrowdown'?'brake':null))
+    if(action){
+      e.preventDefault()
+      if(!e.repeat)hold(action,true,'key:'+k)
+      return
+    }
+    if(!e.repeat){
+      if(k==='m'){e.preventDefault();choose({auto:'assist',assist:'manual',manual:'auto'}[sim.mode]);return}
       const bits=k==='q'?LEFT:k==='e'?RIGHT:k==='x'?BOTH:0
       if(bits&&control('signal',bits)){e.preventDefault();return}
       if(k==='o'&&control('beam',e.shiftKey?'dip':'power')){e.preventDefault();return}
     }
-    if(k==='escape'&&wipePanel&&!wipePanel.hidden){setWiperPanel(false);wipeButton.focus();return}
+    if(k==='escape'){
+      const open=panels.find(p=>!p.panel.hidden)
+      if(open){showPanel(null);(open.button===wipeButton?$('#hwMore'):open.button).focus?.();return}
+    }
     if(k===' '||k.startsWith('arrow'))e.preventDefault()
-    if(k==='arrowup'||k==='+')return setSpeed(5)
-    if(k==='arrowdown'||k==='-')return setSpeed(-5)
+    if(!manual&&(k==='arrowup'||k==='+'))return setSpeed(5)
+    if(!manual&&(k==='arrowdown'||k==='-'))return setSpeed(-5)
     if(e.repeat)return
     if(k==='escape'){
       if(cfg.expand>=0){cfg.expand=-1;refresh()}
@@ -276,7 +377,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
       else if(cfg.look||cfg.headPitch)gaze(-1)
       else exit()
     }else if(k===' ')pause()
-    else if(k==='h')hide()
+    else if(k==='h'||k==='g')hide()
     else if(k==='u')hud.click()
     else if(k==='v')camera(cfg.view?0:2)
     else if(k==='0')gaze(-1)
@@ -308,22 +409,25 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     const {ego,gap,time}=sim
     if(hasWipers)stepWiper(state,time*1000,0)
     const selected=signalPhase()
-    Object.assign(state,{pose:cabinPose(ego),v:ego.v,wheel:ego.wheel,gap,braking:ego.brake,gas:ego.a>.08})
+    Object.assign(state,{pose:cabinPose(ego),v:ego.v,wheel:ego.wheel,gap,braking:ego.brake,gas:sim.mode==='manual'?sim.throttle:ego.a>.08})
     sound.update(sim,!paused,state.blink,selected)
     const speed=Math.round(ego.v*3.6)
     const action=paused?'已暂停':sim.status
     text(status,action)
-    actual.hidden=!cfg.view&&Math.abs(cfg.look)<.25&&Math.abs(cfg.headPitch)<.15
     text(actual,speed+' km/h')
     const lead=shownLeader(sim)
     const lane=lead?['左道','中道','右道'][Math.round(lead.offset/3.75)+1]:''
-    text(detail,lead?lane+'前车 '+Math.round(gap)+' m':'自动巡航')
+    text(detail,lead?lane+'前车 '+Math.round(gap)+' m':sim.mode==='manual'?'手动驾驶':sim.mode==='assist'?'自行转向':'自动巡航')
     text(odometer,(ego.s/1000).toFixed(1)+' km')
     const zoom=cfg.expand>=0
     hud.hidden=!!cfg.view||zoom
     inside.hidden=cfg.view!==0||zoom;shrink.hidden=!zoom
     root.classList.toggle('hwZoom',zoom)
-    if(zoom){tip.hidden=true;setWiperPanel(false);if(clean)hide()}
+    if(zoom){
+      if(held.size)releasePads()
+      tip.hidden=true;if(panels.some(p=>!p.panel.hidden))showPanel(null)
+      if(clean)hide()
+    }
     $('[data-gaze="-1"]').hidden=!(cfg.look||cfg.headPitch)
     const d=ego.s
     // Gentle head movement in metres. Vibration follows travel, never wall time.
@@ -341,15 +445,15 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   renderer.load(layout,car)
   app.append(root);app.classList.add('highwayMode')
   camera(0);setSpeed(0)
-  tip.textContent=matchMedia('(pointer:coarse)').matches?'自动跟车和变道 · 拖动画面转头':'自动跟车和变道 · ↑ ↓ 调速 · 拖动转头'
+  tip.textContent=matchMedia('(pointer:coarse)').matches?'转向接管方向 · 踩踏板切到手动':'A / D 转向 · W / S 油门与刹车 · M 切换模式'
   tip.hidden=false
   hintTimer=setTimeout(()=>{tip.hidden=true},4200)
-  return {advance,draw,key,pause,control,adjustMirror,mirrorAngles:()=>mirrors.map(row=>[...row]),getControls:()=>({
-    paused,hazards:!!state.hazards,indicatorLever:state.indicatorLever||0,signalBits:litSignals(state),
+  return {advance,draw,key,keyUp,hold,turnWheel,wheel:()=>sim.ego.wheel,pause,control,adjustMirror,mirrorAngles:()=>mirrors.map(row=>[...row]),getControls:()=>({
+    paused,mode:sim.mode,hazards:!!state.hazards,indicatorLever:state.indicatorLever||0,signalBits:litSignals(state),
     wiperMode:state.wiperMode||'off',headlampMode:state.headlampMode||'off',rearFog:!!state.rearFog,readingLights:state.readingLights||0
   }),cancelTurn(){turn=null},dispose(){
-    cancelHorn?.()
-    if(wipePanel)app.removeEventListener('pointerdown',outsideWipers,true)
+    clearDrive();cancelHorn?.()
+    app.removeEventListener('pointerdown',outsidePanel,true)
     sim.onPlayerContact=sim.onPlayerSeparate=null;clearTimeout(hintTimer);sound.dispose()
     root.remove();app.classList.remove('highwayMode')
   }}

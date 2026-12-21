@@ -8,7 +8,7 @@ export function readout(car,aimMagnitude,openCalibration){
   const guide=document.getElementById('angleGuide')
   const {id,lock,ratio,steeringMap}=car
   const ref=baseDriver(car)
-  const source=lock!==ref.lock?'自设限位':id==='su7'||id==='l6'?'同代参考':'模拟设定'
+  const source=lock!==ref.lock?'自设限位':id==='su7'?'同代参考':'模拟设定'
   const mode=measuredWheels(car)?'双轮分测':steeringMap?'自填曲线':ratio!==ref.ratio?'自设固定比':'固定比估算'
   document.getElementById('steerBasis').textContent=mode+' · 单侧 '+lock+'°（'+source+'）'
   const knots=new Set(steeringMap?steeringPoints(car):[])

@@ -2,9 +2,7 @@
 // in m/s², torque rise in seconds, steering wheel speed in degrees/s.
 const profiles={
   su7:    {creep:2.2,gas:1.58,coast:1.06,brake:3.65,rise:.10,steer:380,returnGain:1.07},
-  seal:   {creep:2.4,gas:1.48,coast:1.00,brake:3.55,rise:.12,steer:370,returnGain:1.04},
   golf:   {creep:3.0,gas:1.28,coast:.72, brake:3.40,rise:.24,steer:365,returnGain:1.00},
-  l6:     {creep:2.3,gas:1.26,coast:.86, brake:3.30,rise:.18,steer:330,returnGain:.91},
   sealdmi:{creep:2.5,gas:1.35,coast:.90, brake:3.40,rise:.16,steer:360,returnGain:.98}
 }
 export function parkingDrive(car){

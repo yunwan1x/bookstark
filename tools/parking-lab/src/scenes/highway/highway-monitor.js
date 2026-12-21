@@ -60,9 +60,10 @@ export function trafficDisplay(ctx,sim,litBits){
   strip(-5.625,5.625,asphalt)
   const route=gradient(0,42,0,330,[[0,'#3a6070'],[.50,'#207688'],[1,'#164760']])
   const c=3.75*home
-  strip(c-1.74,c+1.74,route)
+  const auto=!sim.mode||sim.mode==='auto'
+  if(auto)strip(c-1.74,c+1.74,route)
   for(const sign of [-1,1]){
-    strip(c+sign*1.66,c+sign*1.73,'#63c6d4')
+    if(auto)strip(c+sign*1.66,c+sign*1.73,'#63c6d4')
     strip(sign*5.625-.047,sign*5.625+.047,'#b8c7cd')
     ctx.strokeStyle='#adc3cc'
     for(let d=-24-(ego.s%15);d<290;d+=15){

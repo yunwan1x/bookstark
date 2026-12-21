@@ -37,7 +37,7 @@ export const outdoorScenes = [
   },
   {
     outdoor: true, outdoorKind: 'squeezed-bay-exit', group: 'escape', side: -1, exit: true, diff: 4, badge: '侧距42cm',
-    name: '贴停夹死垂直出库', desc: '左右两台大 SUV 贴身夹停 · 4.85 m 窄通道退一把借角',
+    name: '贴停夹死垂直出库', desc: '左右两台邻车 贴身夹停 · 4.85 m 窄通道退一把借角',
     hint: '「直出不过肩，千万别打盘；窄道退一把换角度」严格直行至肩膀越过邻车车头再左打满，快近对排车时停稳挂 R 右满短退借角，再左满驶出。'
   },
   {
@@ -579,12 +579,12 @@ export function makeOutdoorLayout(scene, car, neighbourFn) {
     const mouthZ = slot.z - bayL / 2 // 2.50
     const oppZ = mouthZ - aisleW     // -2.40
     const gapSide = 0.44
-    const leftSUV = neighbourFn(5, 71) // Li L6 or wide SUV
-    const rightSUV = neighbourFn(4, 72)
-    const lx = -(car.w / 2 + gapSide + leftSUV.w / 2)
-    const rx =  (car.w / 2 + gapSide + rightSUV.w / 2)
-    const leftZ = Math.min(6.35, slot.z + leftSUV.l / 2 - car.l / 2 + 0.72)
-    const rightZ = Math.min(6.35, slot.z + rightSUV.l / 2 - car.l / 2 + 0.66)
+    const leftCar = neighbourFn(5, 71)
+    const rightCar = neighbourFn(4, 72)
+    const lx = -(car.w / 2 + gapSide + leftCar.w / 2)
+    const rx =  (car.w / 2 + gapSide + rightCar.w / 2)
+    const leftZ = Math.min(6.35, slot.z + leftCar.l / 2 - car.l / 2 + 0.72)
+    const rightZ = Math.min(6.35, slot.z + rightCar.l / 2 - car.l / 2 + 0.66)
     addParked(bays, parked, neighbourFn, 71, 5, lx, leftZ, 0, 0x2c343e, 'W02')
     addParked(bays, parked, neighbourFn, 72, 4, rx, rightZ, 0, 0x434c54, 'W03')
     ;[-6.8, -3.9, -1.0, 1.9, 4.8].forEach((ox, i) =>
@@ -619,20 +619,20 @@ export function makeOutdoorLayout(scene, car, neighbourFn) {
     const target = {...best.res.end, w: 2.40, l: 5.5, id: '驶出', exit: true, target: true}
     const phases = [
       {label: '直出过肩', koujue: '「直出不过肩，千万别打盘」',
-        principle: '旋转圆心恒在后轴延长线上。直行 ' + best.d0.toFixed(1) + ' m 前后轴仍被左右 SUV 夹住，此时打方向内侧后门必然向内切入啃上左车！',
-        ref: '方向盘死守 0° 居中直出，直到肩膀 / B 柱越过左侧 SUV 车头再动方向。',
-        trap: '看见对排车近就心急早打方向，左后门瞬间刮花左侧 SUV（停车场最高发事故）！'},
+        principle: '旋转圆心恒在后轴延长线上。直行 ' + best.d0.toFixed(1) + ' m 前后轴仍被左右邻车 夹住，此时打方向内侧后门必然向内切入啃上左车！',
+        ref: '方向盘死守 0° 居中直出，直到肩膀 / B 柱越过左侧邻车 车头再动方向。',
+        trap: '看见对排车近就心急早打方向，左后门瞬间刮花左侧邻车（停车场最高发事故）！'},
       {label: '左满前探', koujue: '「过肩左打满，右前角守对排车」',
         principle: `过肩后左打满顺出 ${best.a1}°，因通道仅 ${aisleW.toFixed(1)} m，留足右前角与对排车间距后刹停。`,
         ref: '左镜确认左后门安全绕过左车，视线切向右前角距对排车约 25 cm 停稳。',
         trap: '试图一把硬拧出去，右前角直接撞上对排停放车。'},
       {label: '退右借角', koujue: '「窄道一把出不去，退一把换出大角度」',
         principle: `停稳挂 R 右打满短退借出 ${best.a2}° 偏角，瞬间解开窄通道死锁。`,
-        ref: '看内镜/右镜防车尾逼近右侧 SUV，短退到位即刹停。',
+        ref: '看内镜/右镜防车尾逼近右侧邻车，短退到位即刹停。',
         trap: '挂 R 忘了反打（保持左满倒回原位）。'},
       {label: '左满驶顺', koujue: '「再挂 D 左满，丝滑顺出窄通道」',
         principle: `剩余 ${best.a3}° 转角可轻松绕开对排车并平行切入通道。`,
-        ref: '右前角扫视对排车，左镜确认左后轮远离左 SUV。',
+        ref: '右前角扫视对排车，左镜确认左后轮远离左侧邻车。',
         trap: '出库过快忽略两侧余量。'},
       {label: '回正驶离', koujue: '「车正轮正，停稳挂 P 达标」',
         principle: '车身与通道完全平行后回正车轮，驶入出库达标区。',

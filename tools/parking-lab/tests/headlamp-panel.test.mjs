@@ -108,7 +108,7 @@ test('production equipment menu connects stock underground SU7 controls, not mod
   assert.deepEqual(states,['low','high'])
 })
 
-test('only the stock SU7 gets manual beams in the 14 underground exercises in the 5 × 22 fleet grid',async()=>{
+test('only the stock SU7 gets manual beams in the 14 underground exercises in the 3 × 22 fleet grid',async()=>{
   const {driverCars}=await import('../src/controls/drivers.js')
   const {scenes,makeLayout}=await import('../src/scenes/garage/layout.js')
   const {supportsHeadlamps}=await import('../src/vehicles/su7-headlamps.js')
@@ -122,5 +122,5 @@ test('only the stock SU7 gets manual beams in the 14 underground exercises in th
     assert.equal(supportsHeadlamps(car,{...layout,highway:true}),false)
     active+=+expected;total++
   }
-  assert.deepEqual([active,total],[14,110])
+  assert.deepEqual([active,total],[14,66])
 })

@@ -89,12 +89,9 @@
 #app:not(.vision) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
 #app:not(.vision) #taskBar,#app:not(.vision) #turnCoach{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
 #app:not(.vision):has(#taskBar:not([hidden]),#shrink:not([hidden])) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 54px)!important}
-/* Keep the live clearance below both rows of mirror controls. On a tall
-   screen the viewport itself already starts below the navigation row. */
-@media(min-aspect-ratio:6/5){
- #app:not(.out):has(#faceFront:not([hidden]),#shrink:not([hidden])) #parkingZone{
+/* Both mirror controls and the clearance label now share the full viewport. */
+#app:not(.out):has(#faceFront:not([hidden]),#shrink:not([hidden])) #parkingZone{
   top:calc(max(var(--pad),env(safe-area-inset-top,0px)) + var(--btn) + max(var(--btn),44px) + 16px)
- }
 }
 /* The exit action must never occupy the same spot as "close mirror". */
 #app:not(.out):has(#shrink:not([hidden])) :is(#taskBar,#turnCoach){display:none}
@@ -131,9 +128,8 @@
  #app #drive #gears button{width:clamp(34px,6cqw,42px)}
 }
 @container(max-width:640px){
- #app header #seatAdjust span,#app header #viewToggle i:first-child,#app header #scenePick b{display:none!important}
+ #app header #scenePick b{display:none!important}
  #app header #scenePick{padding-inline:.7em}
- #app header #seatAdjust{width:var(--btn);padding:0}
  #app header nav:last-child{flex:none}
  #app header #scenePick span{display:block;font-size:13px}
  #app header #gazeActions{left:0;transform:none}
@@ -150,8 +146,7 @@
  #app.mini #drive #steering{bottom:var(--bottom);left:var(--pad)}
  #app.mini #drive #gears{left:calc(var(--pad) + var(--dial) + 12px);transform:none;bottom:calc(var(--bottom) + max(60px,var(--dial) - 52px))}
  #app.mini #drive #gears button{width:min(11.4cqw,52px);height:42px}
- body:not(.showroom) #app.mini.out:not(.vision):not(.measuring):not(.mark-mode) #viewport{bottom:calc(var(--dial) + 2 * var(--pad) + var(--bottom))}
- #app.mini:not(.out) #zoomActions{top:8px}
+ body:not(.showroom) #app.mini.out:not(.vision):not(.measuring):not(.mark-mode) #viewport{bottom:0}
  #app #notice{bottom:calc(var(--dial) + var(--pad) + var(--bottom) + 8px);font-size:13px}
  #app header #gazeActions{top:calc(100% + 10px)}
 }
@@ -231,13 +226,12 @@
  #app:has(#glance:not([hidden])) :is(#hazard,#parkingZone){top:calc(10cqw + var(--btn) + var(--pad) + 10px)!important}
 }
 @media(max-aspect-ratio:6/5){
- #app:not(.out):not(.adjusting):not(.measuring):not(.mark-mode) #viewport,#app #driverFrame{inset:calc(var(--btn) + var(--pad) + 8px) 0 calc(var(--dial) + 2 * var(--pad) + var(--bottom));height:auto}
  #app #glance{--side-glass:31cqw;--inside-glass:54cqw}
  #app #glance[data-size="2"]{--side-glass:39cqw;--inside-glass:68cqw}
- #app #glance [data-peek="1"]{top:3%;left:50%}
+ #app #glance [data-peek="1"]{top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + 6px);left:50%}
  /* Fit the label between the side panes and below the 276:65 centre pane. */
  #app:has(#glance:not([hidden])) #parkingZone{
-  --pane:54cqw;--gap:38cqw;top:calc(3% + var(--pane) * 65 / 276 + 6px)!important;
+  --pane:54cqw;--gap:38cqw;top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + var(--pane) * 65 / 276 + 12px)!important;
   max-width:calc(var(--gap) - 6px);padding:4px;white-space:normal;text-align:center;
   font-size:clamp(11px,2.6cqw,13px);word-break:keep-all
  }
@@ -253,9 +247,12 @@
  #app #moreMenu #tools #fleetBtn,#app #moreMenu #tools #guide{min-height:33px}
  #app #moreMenu #drivingAids label{padding-block:8px}
 }
-/* On tall phones the lower corners clear the projected rim completely. */
+/* Stack all three optional mirrors above the road on tall phones. */
 @media(max-aspect-ratio:3/5){
- #app #glance[data-size="2"] button:not([data-peek="1"]){top:87.5%}
+ #app #glance[data-size] button:is([data-peek="0"],[data-peek="2"]),
+ #app #glance.withCamera[data-size] button[data-peek="2"]{
+  top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + 14px + var(--inside-glass) * 65 / 276 + var(--side-glass) * 59 / 179)
+ }
 }
 
 #app:not(:has(.fly:not([hidden]))) header nav:last-child{translate:0 var(--cornerDrop,0px)}

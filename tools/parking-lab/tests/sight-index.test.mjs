@@ -22,7 +22,7 @@ const {bonnetGeometry}=await import('../src/cockpit/bonnet.js')
 hook?.deregister()
 
 test('parked vehicle sight lines match independent mesh picks, including parallel and reflected wheel rays',()=>{
-  for(const id of ['su7','golf','seal']){
+  for(const id of ['su7','golf','sealdmi']){
     const car=driverCars.find(c=>c.id===id),model=makeCar(car),trace=parkedTrace(car)
     assert.equal(trace,parkedTrace({...car,x:200,z:-6,color:0x777777}))
     model.updateMatrixWorld(true)

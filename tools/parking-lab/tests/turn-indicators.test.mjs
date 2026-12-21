@@ -71,7 +71,7 @@ test('hazards, an opposite request and highway controls cannot inherit an armed 
   assert.equal(cancelOnReturn(s,-145),false)
   assert.equal(selectedSignals(s),LEFT)
 })
-test('all five built-in vehicles keep independent brake/reverse/left/right uniform values without new draws',()=>{
+test('all three built-in driver vehicles keep independent brake/reverse/left/right uniform values without new draws',()=>{
   for(const car of driverCars){
     const model=makeCar(car),u=model.children[0].material.uniforms,n=model.children.length
     for(const gear of ['P','R'])for(const braking of [true,false])for(const bits of [BOTH,RIGHT,LEFT,0]){

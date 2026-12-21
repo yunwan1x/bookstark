@@ -246,7 +246,7 @@ export function drivingCamera(renderer,car,highPrecision,parking=false){
   }
   return {render(scene,eye,sim,stopped,practice=0,compact=false){
     const w=renderer.domElement.width,h=renderer.domElement.height
-    const coverage=practice&&compact?0:samples
+    const coverage=compact?0:samples
     if(target.samples!==coverage){target.dispose();target.samples=coverage}
     target.setSize(w,h)
     glare.setSize(Math.ceil(w/6),Math.ceil(h/6))
@@ -269,7 +269,7 @@ export function drivingCamera(renderer,car,highPrecision,parking=false){
       uniforms.bridge.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))
     }
     renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,eye)
-    if(practice&&compact)renderer.getContext().flush()
+    if(compact)renderer.getContext().flush()
     uniforms.inverseProjection.value=eye.projectionMatrixInverse
     uniforms.worldFromEye.value=eye.matrixWorld
     uniforms.eyeProjection.value.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse)

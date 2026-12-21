@@ -1,13 +1,11 @@
 // Built-in cars have different outer optical surfaces, including imported
-// SU7 material 11 and the L6 guide. Select only an existing lens, not paint,
+// SU7 material 11. Select only an existing lens, not paint,
 // a bumper reflector, the central stop lamp or the white reversing element.
 // Rows are [surface ids, minimum abs(x/width), centre y/height there,
 // lateral slope, half-band height]. Shapes are a documented training fit.
 const contours={
   1:[[[11],.325,.431,.42,.031],[[5],.348,.562,.09,.060]], // SU7
   2:[[[10],.315,.448,.16,.044],[[5],.347,.568,.08,.062]], // Golf
-  4:[[[4,10],.320,.406,.32,.029],[[5,10],.373,.582,.20,.049]], // Seal EV
-  6:[[[4,13],.360,.477,.09,.045],[[5,10],.350,.574,.05,.028]], // L6
   8:[[[10],.318,.477,.50,.031],[[10],.350,.632,.09,.028]], // Seal DM-i
 }
 const gl=n=>Number(n).toFixed(4)

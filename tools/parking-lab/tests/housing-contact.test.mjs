@@ -17,9 +17,9 @@ hook.deregister()
 const origin={x:0,z:0,yaw:0}
 const near=(a,b,epsilon=1e-8)=>assert.ok(Math.abs(a-b)<epsilon,a+' != '+b)
 
-test('the original Golf, Seal and L6 columns cannot pass through a rendered mirror',()=>{
- for(const [id,x,z] of [['golf',1.114,-.265],['seal',1.1575,-.328],['l6',1.2,-.343625]]){
-   const car=driverCars.find(c=>c.id===id)
+test('columns just outside each vehicle body cannot pass through a rendered mirror',()=>{
+ for(const car of driverCars){
+   const x=car.w/2+.22,z=mirrorShell(car,1).z+.25
    const column={x,z,w:.36,l:.36,h:2.5,yaw:0}
    const layout={obstacles:[column],includeMirrors:true}
    const report={}

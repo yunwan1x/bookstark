@@ -10,7 +10,7 @@ import {dmiEnds,dmiDetails,dmiGlass,dmiFlank,dmiDeck,dmiContour,dmiSide,dmiMount
 const PAINT=1, GLASS=2, METAL=3, LED=4, TAIL=5, RUBBER=6, DARK=7, PLATE=8
 const GRILLE=9, LAMP=10, RIM=11, LENS=12, AMBER=13, VENT=14, BLACK=15
 
-export const plateHeight=id=>id==='l6'?.223:id==='m03'?.201:id==='sealdmi'?.311:.396
+export const plateHeight=id=>id==='m03'?.201:id==='sealdmi'?.311:.396
 export const frontPlateHeight=id=>id==='sealdmi'?.296:.319
 
 function shell(optics){
@@ -88,9 +88,9 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
   const mesh=shell(id==='sealdmi'), {tri,quad,strip,box}=mesh
   const front=l/2-rear-wb, back=l/2-rear, ax=w/2
   let rightBody
-  const seal=id==='seal', et5=id==='et5', l6=id==='l6', mona=id==='m03', dmi=id==='sealdmi'
-  const nose=l6?.595:seal?.456:mona?.48:dmi?.457:.483
-  const tail=l6?.663:seal?.614:mona?.649:dmi?.626:.643
+  const et5=id==='et5', mona=id==='m03', dmi=id==='sealdmi'
+  const nose=mona?.48:dmi?.457:.483
+  const tail=mona?.649:dmi?.626:.643
   const stations = dmi?[
     [-.5,.805,nose],[-.492,.873,.487],[-.47,.944,.522],[-.447,.977,.545],
     [-.422,.991,.557],[-.39,.997,.568],[-.34,1,.58],[-.3,1,.585],
@@ -99,10 +99,10 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     [.406,.992,.664],[.438,.976,.652],[.457,.958,.647],[.476,.931,.643],[.49,.897,.636],[.5,.805,tail]
   ]:[
     [-.5,.805,nose],[-.492,.888,nose+.022],[-.47,.954,nose+.055],
-    [-.43,.989,l6?.633:.564],[-.32,1,l6?.627:.585],
-    [-.228,.999,l6?.625:.593],[-.18,1,l6?.622:.606],
-    [.03,seal?.995:1,l6?.622:et5?.629:.631],[.26,1,l6?.631:seal?.658:.668],
-    [.36,1,l6?.638:tail+.027],[.45,.988,tail+.027],[.49,.913,tail+.017],[.5,.805,tail]
+    [-.43,.989,.564],[-.32,1,.585],
+    [-.228,.999,.593],[-.18,1,.606],
+    [.03,1,et5?.629:.631],[.26,1,.668],
+    [.36,1,tail+.027],[.45,.988,tail+.027],[.49,.913,tail+.017],[.5,.805,tail]
   ]
   const profile=z=>{
     const t=z/l
@@ -226,7 +226,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
               :T.MathUtils.lerp(crease[1],rim[1],(t-crown)/(1-crown))
             return [t*sx,sy+(top-rim[1])*height,z]
           })
-          if(before&&(l6||dmi)&&z>0){
+          if(before&&dmi&&z>0){
             // Trace the return below the light and the rolled edge above
             // the bumper even where there is no longitudinal body station.
             for(const f of dmi?[.25,.285,.311,.335,.365,.386,.44,.49,.53,.57,.611]:[.317,.373,.432,.502,.53]){
@@ -257,13 +257,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     }
     if(dmi)dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers})
     else{
-      const overhead = l6 ? [
-        [-.215,0,1],[-.204,.045,.99],[-.078,.89,.874],[-.056,.981,.853],
-        [.052,1,.852],[.219,1,.858],[.352,.98,.854],[.407,.93,.879],[.46,.1,.989],[.465,0,1]
-      ] : seal ? [
-        [-.224,0,1],[-.2,.058,.982],[-.044,.802,.835],[-.009,.912,.813],
-        [.055,1,.803],[.126,.99,.803],[.197,.927,.815],[.268,.74,.857],[.39,.07,.987],[.401,0,1]
-      ] : et5 ? [
+      const overhead = et5 ? [
         [-.235,0,1],[-.209,.07,.986],[-.07,.746,.842],[-.025,.881,.815],
         [.05,1,.803],[.141,.979,.81],[.205,.871,.83],[.286,.591,.856],[.384,.056,.995],[.409,0,1]
       ] : [
@@ -281,7 +275,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
           [sx*.54,top+f*.049,z+f*(i<4?-.018:.018)],[0,top+.052*f,z+f*(i<4?-.023:.023)]
         ].map(side)
         if(prior){
-          const k=i>=2 && i<=(l6?8:7)?GLASS:PAINT
+          const k=i>=2 && i<=7?GLASS:PAINT
           const pane=([a,b])=>[a,...[.19,.44,.7,.88].map(t=>[
             a[0]+(b[0]-a[0])*t+s*(b[1]-a[1])*.019*Math.sin(t*Math.PI),
             a[1]+(b[1]-a[1])*t,a[2]]),b]
@@ -298,7 +292,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
             strip(et5?METAL:DARK,ridge,outer)
             strip(PAINT,outer,b)
           }else strip(k,a,b)
-          strip(l6?BLACK:PAINT,prior.slice(1,5),row.slice(1,5))
+          strip(PAINT,prior.slice(1,5),row.slice(1,5))
           // Compound-curved backlight. Keep the same top and bottom edges
           // as the painted surround, with a slight crown between the rails.
           if(i>=6){
@@ -318,12 +312,12 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
               const t=j/14
               const a=glassAt(prior,t),b=glassAt(row,t)
               const [x,y,z]=a.map((x,k)=>T.MathUtils.lerp(x,b[k],v))
-              const bow=(l6?i===8?.018:0:i===7||i===8?.025:0)
-                *Math.sin((l6?v:(i-7+v)*.5)*Math.PI)*t*(2-t)
-              return [x,y+bow*(l6?.43:1)+trim,z+bow*(l6?1:.68)+trim]
+              const bow=(i===7||i===8?.025:0)
+                *Math.sin(((i-7+v)*.5)*Math.PI)*t*(2-t)
+              return [x,y+bow+trim,z+bow*.68+trim]
             })
             let before=shape(0)
-            const pane=i===8||i===7&&!l6
+            const pane=i===8||i===7
             for(const u of pane?[.15,.32,.5,.69,.83,.932,.975,1]:[1]){
               const next=shape(u)
               if(pane&&!(i===8&&u>.95)){
@@ -335,11 +329,11 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
             if(i===8)strip(RUBBER,shape(.994,.0015),shape(1,.003))
           }else strip(i===1?PAINT:i>=4?BLACK:GLASS,prior.slice(4),row.slice(4))
           const offset=(p,oy,ox)=>[p[0]+s*ox,p[1]+oy,p[2]]
-          if(i>=2&&i<=(l6?8:7)){
+          if(i>=2&&i<=7){
             const end=i===7?(et5?.19:mona?.946:1):1
             const at=(j,t)=>prior[j].map((x,n)=>x+(row[j][n]-x)*t)
             const lip=mona&&i===7?.019:.015
-            quad(seal||et5?METAL:BLACK,offset(prior[0],0,.002),offset(at(0,end),0,.002),offset(at(0,end),lip,.002),offset(prior[0],lip,.002))
+            quad(et5?METAL:BLACK,offset(prior[0],0,.002),offset(at(0,end),0,.002),offset(at(0,end),lip,.002),offset(prior[0],lip,.002))
             const cap=at(1,i===7&&et5?.19:i===7&&mona?.12:1)
             quad(DARK,offset(prior[1],0,.004),offset(cap,0,.004),offset(cap,-.018,.012),offset(prior[1],-.018,.012))
             if(et5)quad(METAL,offset(prior[1],0,.005),offset(cap,0,.005),offset(cap,.011,.002),offset(prior[1],.011,.002))
@@ -365,7 +359,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     }
     if(dmi)dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows})
     else{
-      for (const f of [-.143,middle,l6?.235:.216]){
+      for (const f of [-.143,middle,.216]){
         const z=f*l, [x,y]=profile(z), line=[
           [x*.913,y,z],[x*.943,y-.011,z],[x*.968,y-.034,z],[x*.99,y-.070,z],
           [Math.min(ax,x+.002),y-.108,z],[Math.min(ax,x+.002),y-.14,z],[x*.997,.48,z-.022],[x*.998,.27,z-.044]
@@ -393,10 +387,10 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
         }
       }
       // The rocker spans the free space between the front and rear arches.
-      const skirt=[[front+arch,.19],[front+arch+.16,.222],[back-arch-.22,l6?.224:.253],[back-arch,.304]]
+      const skirt=[[front+arch,.19],[front+arch+.16,.222],[back-arch-.22,.253],[back-arch,.304]]
       const sill=skirt.map(([z,y])=>side([profile(z)[0]*.99,y,z]))
       strip(BLACK,sill,sill.map(([x,y,z])=>[x*.98,base,z]))
-      strip(l6?METAL:PAINT,sill,sill.map(([x,y,z])=>[x*.996,y+.015,z]))
+      strip(PAINT,sill,sill.map(([x,y,z])=>[x*.996,y+.015,z]))
     }
     // A softly rounded mirror housing. Its extremity is exactly .1355 m
     // beyond the nominal body and the mirror centre matches optics.js.
@@ -542,44 +536,6 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     const F=false,R=true
     if(dmi){
       dmiEnds({s,ax,h,l,sideAt:shoulderAt,line,panel,point,strip,lightGuide})
-    }else if(seal){
-      // Shark nose, sloping projector housings and twin wave running lights.
-      const shark=[[.397,.395,.391],[.53,.44,.389],[.73,.461,.394],[.806,.46,.399],
-        [.884,.489,.41],[.949,.508,.424],[.976,.519,.477]]
-      panel(LAMP,F,shark)
-      line(LED,F,[[.427,.395],[.72,.406],[.806,.41],[.884,.427],[.949,.449],[.97,.489]],.009)
-      line(METAL,F,[[.438,.408],[.535,.437],[.74,.455],[.806,.453],[.884,.48]],.006)
-      lens(.709,.432,.025,1.22)
-      lens(.814,.437,.027,1.13)
-      panel(BLACK,F,[[0,.334,.292],[.436,.338,.278],[.565,.356,.264],[.692,.373,.234],
-        [.806,.325,.202],[.884,.277,.183],[.949,.228,.209]])
-      panel(VENT,F,[[.518,.309,.29],[.688,.349,.256],[.806,.301,.232],[.884,.254,.224]],.015)
-      for(const t of [0,.029]){
-        line(LED,F,[[.544,.302-t*.45],[.673,.337-t],[.728,.326-t],[.806,.286-t],[.883,.236-t]],.007,.022)
-      }
-      panel(GRILLE,F,[[0,.23,.114],[.331,.225,.12],[.482,.192,.13],[.71,.144,.137]])
-      for(let i=0;i<3;i++)line(BLACK,F,[[0,.154+i*.021],[.432-.026*i,.154+i*.021]],.006)
-      line(METAL,F,[[0,.135],[.43,.14],[.646,.161],[.806,.162]],.007)
-      // Dual staggered rows of individual drops along the tail.
-      backLamp([[0,.565,.503],[.431,.567,.49],[.725,.588,.479],[.805,.588,.487],
-        [.884,.603,.51],[.91,.611,.526],[.949,.62,.553],[.977,.634,.61]])
-      lightGuide([[0,.539],[.431,.541],[.725,.55],[.805,.556],[.884,.57],[.91,.579],[.949,.597],[.974,.621,.31]],.009)
-      for(let i=0;i<21;i++){
-        const x=.454+i*.021, y=.537+.015*(x-.45)/.42+Math.max(0,x-.76)*.126
-        const a=Math.min(1,.09*i), b=Math.min(1,.18*i)
-        line(TAIL,R,[[x,y+.011],[x+.012,y+.029*a]],.006,.026)
-        line(TAIL,R,[[x,y-.012],[x+.012,y-.051*b]],.006,.026)
-      }
-      line(METAL,R,[[.49,.542],[.795,.554],[.884,.569],[.947,.596]],.004,.024)
-      panel(BLACK,R,[[0,.22,.111],[.41,.218,.111],[.80,.195,.113],[.884,.206,.125],
-        [.939,.328,.162],[.973,.34,.208]])
-      for(let i=0;i<3;i++)box(DARK,s*ax*(.29+.128*i),.213,l/2+.01,.022,.137,.033)
-      line(TAIL,R,[[.706,.194],[.80,.197],[.881,.208],[.936,.285]],.013)
-      // Compact BYD lettering.
-      for(const y of [.401,.424])line(METAL,F,[[.047,y],[.102,y]],.004)
-      line(METAL,F,[[.053,.421],[.056,.404],[.099,.404],[.103,.421]],.004)
-      line(METAL,F,[[0,.411],[.033,.425]],.004)
-      line(METAL,F,[[0,.411],[.002,.399]],.004)
     }else if(et5){
       // Slim swept DRLs separated from the twin vertical projector stack.
       panel(LAMP,F,[[.546,.44,.412],[.644,.468,.419],[.804,.491,.438],
@@ -607,34 +563,6 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
         [.884,.224,.146],[.949,.176,.15]])
       line(TAIL,R,[[.573,.20],[.803,.194],[.883,.176]],.009)
       for(const x of [.26,.47,.72])box(DARK,s*ax*x,.218,l/2+.012,.026,.111,.031)
-    }else if(l6){
-      // Li Auto's continuous floating horizon, rounded corners and low intake.
-      const horizon=[[0,.542],[.48,.544],[.804,.549],[.884,.554],[.949,.568],[.974,.602]]
-      line(BLACK,F,horizon,.057,.009)
-      line(LED,F,horizon,.016,.024)
-      line(AMBER,F,[[.949,.566],[.974,.605]],.011,.026)
-      panel(BLACK,F,[[.733,.412,.229],[.767,.422,.223],[.804,.423,.222],[.884,.423,.215],
-        [.917,.406,.212],[.932,.383,.229]])
-      lens(.83,.365,.043,1.24)
-      lens(.83,.296,.039,1.29)
-      line(METAL,F,[[.753,.249],[.885,.247]],.006,.022)
-      panel(BLACK,F,[[0,.248,.109],[.724,.247,.115],[.804,.251,.123],[.884,.253,.136],[.933,.27,.174]])
-      panel(VENT,F,[[0,.234,.12],[.624,.234,.12],[.705,.226,.139]],.016)
-      for(const x of [.032,.362,.636])box(DARK,s*ax*x,.307,-l/2-.018,.019,.185,.016)
-      line(METAL,F,[[0,.11],[.668,.116],[.804,.124],[.884,.142]],.008,.02)
-      for(const rearFace of [F,R]){
-        const y=rearFace?.65:.602
-        line(METAL,rearFace,[[.012,y-.018],[.034,y+.004]],.009)
-        line(METAL,rearFace,[[.014,y-.018],[.06,y-.018]],.007)
-      }
-      backLamp([[0,.601,.531],[.25,.601,.531],[.57,.601,.53],[.703,.601,.53],[.805,.602,.531],
-        [.884,.603,.535],[.91,.606,.542],[.94,.61,.553],[.96,.612,.581],[.971,.613,.609]])
-      lightGuide([[0,.576],[.25,.576],[.57,.576],[.703,.576],[.805,.577],[.884,.578],
-        [.91,.58],[.934,.584,.36]],.009)
-      line(LED,R,[[.595,.551],[.703,.551],[.805,.553],[.884,.555]],.003,.024)
-      panel(DARK,R,[[0,.188,.091],[.804,.19,.091],[.884,.208,.127],[.957,.223,.175]])
-      line(TAIL,R,[[.546,.181],[.804,.179],[.884,.19]],.014)
-      line(METAL,R,[[0,.13],[.804,.134],[.884,.151]],.009)
     }else{
       // MONA's mirrored T outline and split air dam.
       for(const rearFace of [F,R]){
@@ -678,16 +606,11 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       [.646,.51,.016],[.645,.49,.014],[.643,.464],[.639,.444],[.635,.427],
       [.626,.403],[.616,.385],[.602,.368],[.588,.356],[.567,.344],[.544,.338],
       [.521,.335],[.482,.334],[.25,.334],[0,.334]
-    ]:l6?
-      [[.63,.677],[.702,.612],[.704,.602,.017],[.706,.593,.022],[.707,.576,.028],
-       [.71,.55,.023],[.712,.532,.015],[.728,.515],[.739,.503],[.741,.477],[.736,.432],[.731,.391],
-       [.72,.362],[.701,.343],[.666,.332],[.611,.327],[.25,.325],[0,.325]]:
+    ]:
       et5?[[.698,.645],[.722,.581,.014],[.722,.554,.028],[.72,.519,.014],[.716,.498],
        [.715,.355],[.704,.33],[.681,.318],[.641,.312],[.25,.31],[0,.31]]:
-      mona?[[.705,.664],[.716,.599],[.719,.58,.02],[.727,.547,.03],[.728,.512,.021],
-       [.723,.503],[.669,.486],[.52,.458],[.25,.451],[0,.448]]:
-      [[.636,.623],[.66,.588,.017],[.666,.557,.028],[.667,.486,.013],[.645,.368],
-       [.623,.309],[.60,.295],[.53,.288],[.25,.286],[0,.286]]
+      [[.705,.664],[.716,.599],[.719,.58,.02],[.727,.547,.03],[.728,.512,.021],
+       [.723,.503],[.669,.486],[.52,.458],[.25,.451],[0,.448]]
     const edge=offset=>seams.map(([x,y,d=dmi?.008:.0035],i)=>{
       const [a,b]=seams[Math.max(0,i-1)],[c,e]=seams[Math.min(seams.length-1,i+1)]
       const angle=Math.atan2((e-b)*h,(c-a)*ax)
@@ -695,7 +618,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     })
     strip(RUBBER,edge(-.0022),edge(.0022))
     strip(DARK,edge(.0022),edge(.0036))
-    // The M03 and pre-facelift L6 have bumper-mounted plates. The ET5
+    // The M03 has bumper-mounted plates. The ET5
     // has a wider, high mounting pocket with a raised upper return.
     // On the DM-i these points follow the bumper before the final lift.
     const py=dmi?.224:plateHeight(id)
@@ -703,17 +626,16 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     const width=(et5?.357:.304)/ax
     const recess=[[0,upper,bottomEdge],[.25/ax,upper,bottomEdge],[width-.024,upper-.016,bottomEdge+.006],
                   [width,upper-.048,bottomEdge+.014]]
-    panel(mona||l6||dmi?BLACK:DARK,R,recess,.013)
+    panel(mona||dmi?BLACK:DARK,R,recess,.013)
     const lip=recess.map(([x,a])=>[x,a])
     line(DARK,R,lip,.013,.022)
     line(PAINT,R,lip.map(([x,a])=>[x,a+.010]),.007,.021)
-    if(et5||seal){
+    if(et5){
       const flange=[[0,upper+.021],[.25/ax,upper+.021],[width+.054,upper+.005],[width+.143,bottomEdge+.001]]
       line(PAINT,R,flange,.016,.012)
     }
     // Boot shut line, bonnet edge and stamped body ridges.
     for(const [a,b] of [[-.50,-.198],[.394,.50]]){
-      if(a>0&&l6)continue
       const seams=nodes.filter(t=>t>=a*l&&t<=b*l).map(t=>{
         const [x,y]=hood(t)
         if(dmi&&a<0){
@@ -735,17 +657,6 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
         strip(RUBBER,top(-.002),top(.002))
       }
     }
-    if(l6){
-      const rail=rows.slice(3,8).map(row=>row[4])
-      const edge=rail.map(([x,y,z],i)=>[x,y+([.0015,.017,.017,.017,.0015][i]),z])
-      const inner=edge.map(([x,y,z])=>[x-s*.049,y,z])
-      strip(DARK,rail,edge)
-      strip(METAL,edge,inner)
-      strip(DARK,inner,rail.map(([x,y,z])=>[x-s*.049,y,z]))
-      const [u,v,z]=rows[7][4]
-      quad(BLACK,[0,v,z],[u,v,z],[u,v+.025,z+.126],[0,v+.025,z+.126])
-      box(TAIL,s*.124,v+.015,z+.126,.248,.014,.007)
-    }
   }
   const floorStart=mesh.surfaces.length
   if(dmi)dmiFloor({front,back,strip,quad,box})
@@ -754,7 +665,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
 
   // Roof sensor pods are kept inside the nominal overall height.
   if(!mona&&!dmi){
-    const z=(l6?-.071:seal?-.024:-.033)*l
+    const z=-.033*l
     function sensor(x,y,half){
       const loop=(a,b,d)=>Array.from({length:17},(_,i)=>{
         const t=i*Math.PI/8
@@ -764,7 +675,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       strip(LENS,loop(1,-.042,.11),loop(.82,-.012,.105))
       strip(BLACK,loop(.82,-.012,.105),loop(.001,0,.002))
     }
-    sensor(0,h,l6?.125:.113)
+    sensor(0,h,.113)
     if(et5)for(const s of [-1,1])sensor(s*ax*.64,h-.039,.063)
   }
   const plateStart=mesh.surfaces.length
@@ -801,27 +712,19 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     const x=Math.abs(pos.getX(i))/ax
     const bow=(Math.max(0,x-.25)*.75 + 3.1*Math.max(0,x-.8))*(z<0?.094:.063)
     const y=pos.getY(i)/h
-    const rake=z<0?Math.max(0,y-(l6?.39:.36))*(l6?.13:.16):Math.max(0,y-.43)*.105
+    const rake=z<0?Math.max(0,y-(.36))*(.16):Math.max(0,y-.43)*.105
     const undercut=Math.max(0,.253-y)*.14
     // Roll the tailgate out from under the light, back into the recess
     // and out over the sill. The plate itself must stay completely flat.
     const part=result.attributes.surface.getX(i)
     const bead=(a,b)=>Math.exp(-(((y-a)/b)**2))
     const rear=z>0&&part!==PLATE&&inset>0
-    const relief=rear&&!dmi?(.023*bead(l6?.503:.491,.028)+.021*bead(l6?.317:.286,.033)
+    const relief=rear&&!dmi?(.023*bead(.491,.028)+.021*bead(.286,.033)
       -.014*bead(.379,.083)-.016*bead(.537,.021)+.009*bead(.622,.03))
       *(1-.45*x)*(1-T.MathUtils.smoothstep(x,.748,.97)):0
     const flat=part===PLATE
     pos.setZ(i,z-Math.sign(z)*inset*(.0405+(flat?0:bow+rake+undercut-relief)))
     if(dmi&&(i<floorStart||i>=floorEnd))dmiContour(pos,i,part,ax,h,l)
-    // A swept nose drops below the belt line towards the headlights.
-    // Carry the lights, brightwork and side returns with the sheet metal.
-    // The shoulder at the foot of the windscreen and the undertray stay put.
-    if((l6||seal)&&z<-.223*l&&y>.26){
-      const t=Math.min(1,(-z/l-.223)/.247),v=Math.min(1,(y-.26)/.365)
-      const drop=(l6?.096:.037)*t*t*(3-2*t)*v*v*(3-2*v)
-      pos.setY(i,(y-drop)*h)
-    }
   }
   if(dmi)dmiMount(pos,mesh.surfaces,rightBody,mesh.mounts)
   // Compute the angle-weighted vertex normals on the finished surface.

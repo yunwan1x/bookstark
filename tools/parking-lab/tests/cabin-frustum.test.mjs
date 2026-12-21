@@ -31,7 +31,7 @@ test('clip by a shared separating plane, retaining crossings, near-edge padding,
   }
 })
 
-test('only stable views reuse indices, depth covers identical geometry, and picking always recovers the full shell',()=>{
+test('stable views reuse indices, trim draws once and picking recovers the full shell',()=>{
   const root=new T.Group(),source=new T.BufferGeometry(),eye=new T.PerspectiveCamera(75,1,.1,55)
   source.setAttribute('position',new T.Float32BufferAttribute([0,0,-1,0,.3,-1,.3,0,-1,0,0,1,0,.3,1,.3,0,1],3))
   source.setAttribute('stitchLength',new T.Uint16BufferAttribute(new Uint16Array(6),1))
@@ -42,13 +42,9 @@ test('only stable views reuse indices, depth covers identical geometry, and pick
   function pass(key='driver'){
     root.updateMatrixWorld(true)
     const geometry=cache.draw(key,eye,()=>{
-      if(key==='driver'){
-        const pre=m.children[0]
-        assert.equal(pre.geometry,m.geometry)
-        assert.equal(pre.material.colorWrite,false)
-        assert.equal(pre.material.vertexShader,m.material.vertexShader)
-        assert.equal(pre.material.side,m.material.side)
-      }else assert.equal(m.children.length,0)
+      assert.equal(m.children.length,0,'no depth-only duplicate of the driver trim')
+      assert.equal(m.material.colorWrite,true)
+      assert.equal(m.material.depthWrite,true)
       return m.geometry
     })
     assert.equal(m.geometry,source)

@@ -24,7 +24,7 @@ export function gaugeText(s,cfg){
 // mount and opaque torus. The spokes are a separate alpha-tested layer.
 export function wheelMount({w,h,l,id}){
   const mount=new T.Group()
-  const lift=id==='golf'?-.016:id==='l6'?.018:0
+  const lift=id==='golf'?-.016:0
   mount.position.set(-.21*w,.61*h-.104+lift,Math.min(-.456,-.192*l+.30+.175))
   mount.rotation.x=-.297
   return mount
@@ -449,7 +449,7 @@ export function instrumentFrames(car){
   const cluster=new T.Group(),center=new T.Group()
   group.add(cluster,center)
   const dmi=car.id==='sealdmi'
-  const lift=car.id==='golf'?.029:car.id==='l6'?-.014:car.id==='seal'?-.007:dmi?-.006:0
+  const lift=car.id==='golf'?.029:dmi?-.006:0
   // The top of the inclined panel tucks just behind the overhanging lip.
   cluster.position.set(dx,base-.066+lift,front+(dmi?.069:.022))
   cluster.rotation.x=-.30
@@ -562,7 +562,7 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
       dc.strokeStyle='#85dfca';dc.lineWidth=4
       dc.beginPath();dc.arc(66,273,20,.82*Math.PI,2.18*Math.PI);dc.stroke()
       dc.beginPath();dc.moveTo(66,276);dc.lineTo(80,261);dc.stroke()
-      dc.fillText('巡航设定   '+s.highway.target,207,283)
+      dc.fillText(s.highway.mode==='manual'?'手动驾驶':'巡航设定   '+s.highway.target,207,283)
     }else{
       dc.fillText(s.braking?'制动':s.hold?'驻停':blocked(s)?'受阻':s.gear==='R'?'倒车':'行驶中',92,283)
       dc.font='bold 26px Arial'
@@ -642,13 +642,13 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
     const info=gaugeText(s,cfg),signals=litSignals(s),power=dmi?dmiRoadPower(s):null
     // Preserve the original combined invalidation for the moving traffic
     // map: controls/power can change it even within the same 12 Hz bucket.
-    const key=s.gear+speed+info+!!s.braking+'/'+signals+'/'+(info.includes('cm')&&s.gap<.4)+(s.highway?s.highway.target+'/'+s.blink+'/'+Math.floor(s.highway.time*12):'')
+    const key=s.gear+speed+info+!!s.braking+'/'+signals+'/'+(info.includes('cm')&&s.gap<.4)+(s.highway?s.highway.mode+'/'+s.highway.target+'/'+s.blink+'/'+Math.floor(s.highway.time*12):'')
       +(dmi?'/'+power+'/'+Math.round(s.wheel||0)+'/'+!!s.hold+'/'+(s.headlampMode||'off')+'/'+!!s.rearFog:'')
     const split=dmi&&s.highway&&dc.roundRect&&ctx.roundRect
     // The DM-i standby card has no wheel angle, power gauge or lamps.
     // Check this independent key even when the cluster didn't change:
     // switching off the camera must reveal the latest hidden value.
-    const statusKey=split?'highway/'+s.gear+'/'+speed+'/'+s.highway.target:
+    const statusKey=split?'highway/'+s.highway.mode+'/'+s.gear+'/'+speed+'/'+s.highway.target:
       dmi&&!s.highway&&dc.roundRect?[s.gear,speed,!!s.hold,!!s.braking,blocked(s)].join('/'):key
     if((!dmi||s.highway||standbyGlass.visible)&&lastStatus!==statusKey){
       status(s,speed)
@@ -658,9 +658,9 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
     last=key
     if(s.highway)traffic(s,signals)
     standbyGlass.material.uniforms.cruising.value=!!s.highway
-    // Neither the road animation, wheel angle nor an unlit blink phase
-    // changes the Seal highway cluster. Keep every actual digit and telltale.
-    const clusterKey=split?['highway',s.gear,speed,info,!!s.braking,signals,s.highway.target,power,
+    // Manual mode shows steering angle in place of cruise speed.
+    const clusterKey=split?['highway',s.highway.mode,s.gear,speed,info,!!s.braking,signals,s.highway.target,power,
+      s.highway.mode==='manual'?Math.round(s.wheel||0):0,
       !!s.hold,s.headlampMode||'off',!!s.rearFog,info.includes('cm')&&s.gap<.4].join('/'):key
     if(clusterKey===lastCluster)return
     lastCluster=clusterKey
@@ -682,7 +682,7 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
       ctx.textAlign='center';ctx.font='500 '+size+'px Arial,"Noto Sans CJK SC",sans-serif'
       ctx.fillStyle=color;ctx.fillText(str,x,y)
     }
-    const compact=car.id==='golf'||car.id==='l6'
+    const compact=car.id==='golf'
     text(s.gear,245,compact?118:128,77,'#8df3ce')
     text(speed,436,compact?125:138,compact?105:116,'#f5ffff')
     text('km/h',622,compact?116:126,44,'#cadddf')
@@ -767,7 +767,7 @@ function screenBands(attach,group,w,h,picture,dmi){
     const freeway=s.highway
     const trip=freeway?(freeway.ego.s/1000).toFixed(1):''
     const beam=!freeway?s.headlampMode:'off'
-    const key=[turn,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,blocked(s),freeway?.target,beam].join('/')
+    const key=[turn,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,blocked(s),freeway?.mode,freeway?.target,beam].join('/')
     if(last===key)return
     last=key
     for(const [i,{ctx:c,map}] of rows.entries()){
@@ -786,7 +786,7 @@ function screenBands(attach,group,w,h,picture,dmi){
         drawBeamTelltale(c,beam)
         line([[36,75],[45,30],[66,30],[76,75]])
         line([[56,38],[56,48]]);line([[56,56],[56,67]])
-        label(freeway?'高速巡航':cfg.camera?'泊车影像':'驾驶状态',99,36)
+        label(freeway?(freeway.mode==='manual'?'手动驾驶':freeway.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'泊车影像':'驾驶状态',99,36)
         label(freeway?trip+' km':cfg.camera?'后方    |    俯视':s.hold?'驻车保持':blocked(s)?'受阻':'低速行驶',821,30,'#a0c1d4','right')
       }else{
         c.save();c.translate(102,54);c.rotate(turn*Math.PI/180)

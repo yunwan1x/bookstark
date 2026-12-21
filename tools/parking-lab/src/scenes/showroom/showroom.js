@@ -21,10 +21,8 @@ export function vehicleInfo(car){
   golf:['中国版配置','公告尺寸和轮距','海外转向机介绍（仅参考）'],
   b17:['公告尺寸','2014 款配置','同代半径参考'],
   m03:['原厂转向参数','公告尺寸和轮距'],
-  seal:['中国版配置','公告尺寸和轮距','海外规格（仅参考）'],
   sealdmi:['尊荣型配置与半径','1.5T 公告尺寸与轮距','年款与轮胎','亚特兰蒂斯灰实拍','美态香红内饰实拍'],
   et5:['国内配置','公告尺寸和轮距','海外转弯直径'],
-  l6:['中国版配置','公告尺寸和轮距','同代转向行程','2025 Pro 原厂尺寸']
  }
  const outer=Math.hypot(R+track/2,wb)
  const row=(key,v)=>'<div><span>'+key+'</span><b>'+v+'</b></div>'
@@ -40,7 +38,6 @@ export function vehicleInfo(car){
  '<details class="mod"><summary>参数来源与模型许可</summary><p>'+sources[id].map((u,i)=>link(u,desc[id][i])).join('　')+'</p><p>'+licenseInfo(id)+'</p></details>'
 }
 const downloads={
-  seal:['https://sketchfab.com/3d-models/2024-byd-seal-2e82d2aaaa3d47debf39b1160d3fe376','海豹 2024 · Ddiaz Design · CC BY-NC-SA'],
   m03:['https://sketchfab.com/3d-models/xpeng-mona-m03-2025-508f8d6b66a8478b8677d88a1c73db99','MONA M03 2025 · MimmoLagonigro · CC BY']
 }
 function neighborInfo(){
@@ -60,7 +57,7 @@ export function showCars(car,change,drive,flat,modsOnly,onFilter){
  options.innerHTML='<div id="modelList" role="group" aria-label="驾驶车型与邻车筛选">'+list+
  '<button id="onlyMods" aria-pressed="'+modsOnly+'">邻车仅用 MOD<small>'+(modsOnly?'已开启':'已关闭')+' · '+neighbors.length+' 款邻车</small></button></div>'+
  '<p class="edition">分车保存参数、坐姿和镜面角度。</p>'+
- vehicleInfo(car)+neighborInfo()+
+ '<details class="mod"><summary>车型参数与来源</summary>'+vehicleInfo(car)+'</details>'+neighborInfo()+
  (flat?'':'<details class="mod" id="modImport"><summary>导入本地车模 · GLB</summary><p>仅选有权使用的自包含 GLB。需 Y 轴朝上、车身居中，不含展台。仅本次会话替换所选车型的外观，包含所有同款邻车。轮心和镜壳未经对齐验收。物理与镜面参数独立计算。</p>'+
  '<p><label>替换车型　<select id="modTarget">'+[car,...parkedOnly].map(c=>'<option value="'+c.id+'">'+c.name+(c.id===car.id?' · 驾驶车':' · 仅邻车')+'</option>').join('')+'</select></label></p><div id="modFields"></div></details>')+
  '<div id="driveConfirm"><small id="resetWarning">换车或更改邻车将重置本次练习</small>'+

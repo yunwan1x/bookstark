@@ -208,11 +208,8 @@ test('automatic selection minimizes each full 3D scene over all obstacle pairs, 
     const best=clearance(l,v,s)
     const expected=Math.min(...l.obstacles.map(o=>clearance(l,v,s,o).distance))
     near(best.distance,expected)
-    // The motor counts only horizontally overlapping height bands. In the
-    // L6 parallel scene the two housings can pass vertically, giving a
-    // shorter positive diagonal than the nearest horizontal collision pair.
-    assert.ok(best.distance<=s.gap+1e-9&&best.distance>0)
-    if(i!==2||v.id!=='l6')near(best.distance,s.gap)
+    assert.ok(best.distance>0)
+    near(best.distance,s.gap)
     assert.equal(JSON.stringify([l,v,s]),snapshot)
   }
 })

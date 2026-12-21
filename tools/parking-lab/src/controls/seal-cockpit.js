@@ -54,14 +54,16 @@ export function bindSealCockpit({app,world,sight,active,inside,outside,highway,b
       if(on)horn.press(owner);else horn.release(owner)
       return
     }
-    if(!highway())pedal(id,on,owner,time)
+    const hw=highway()
+    if(hw)hw.hold(id,on,owner)
+    else pedal(id,on,owner,time)
   }
   const physical=bindCockpitInput({world,available:()=>active()&&inside(),
     pick:(x,y)=>sight()?.control?.(x,y),mediaPoint:(x,y)=>sight()?.mediaPoint?.(x,y),mediaOpen:media.isOpen,hold,command,open:picker.open,
     canUse(id){
       if(id.startsWith('reading'))return readingAvailable()
-      if(id.startsWith('cruise'))return !!highway()
-      if(highway()&&['gear','gearP','gas','brake'].includes(id))return false
+      if(id.startsWith('cruise'))return !!highway()&&highway().getControls().mode!=='manual'
+      if(highway()&&['gear','gearP'].includes(id))return false
       return true
     }})
   const soundButton=app.querySelector('#cockpitSoundEnable')

@@ -12,7 +12,7 @@ hook.deregister()
 const car=fleet.find(c=>c.id==='sealdmi')
 const bytes=g=>(g.index?.array.byteLength??0)+Object.values(g.attributes).reduce((sum,a)=>sum+a.array.byteLength,0)
 test('non-optical catalogue shells preserve every corner in driving and mirror geometry',()=>{
-  for(const car of fleet.filter(c=>['seal','l6','et5','m03'].includes(c.id)))for(const noHousing of [false,true]){
+  for(const car of fleet.filter(c=>['et5','m03'].includes(c.id)))for(const noHousing of [false,true]){
     const spec={...car,noHousing},raw=cnBody(spec,car.tireRadius),packed=exteriorBody(spec).body
     assert.equal(packed.index.count,raw.attributes.position.count)
     assert.ok(bytes(packed)<bytes(raw))

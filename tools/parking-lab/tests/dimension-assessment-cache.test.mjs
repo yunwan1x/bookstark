@@ -135,12 +135,12 @@ test('a fresh exact key includes lens, tyre, geometry, all wheel knots, stock id
     [car,false,[]],
     [changed(c=>c.w=1.96),false,[]],
     [changed(c=>c.front+=.002),false,[]],
-    [changed(c=>c.id='seal'),false,[]],
+    [changed(c=>c.id='et5'),false,[]],
     [changed(c=>c.steeringMap.left[0][2]+=.01),false,[]],
     [changed(c=>c.steeringMap.right[1][1]+=.002),false,[]],
     [changed(c=>c.rearLens.fx+=.1),false,[]],
     [changed(c=>c.tireLoad.rearK+=1),false,[]],
-    [car,true,[]],[car,true,['sealdmi']],[car,true,['sealdmi','seal']],[car,true,['seal','sealdmi']],
+    [car,true,[]],[car,true,['sealdmi']],[car,true,['sealdmi','et5']],[car,true,['et5','sealdmi']],
     [stock,false,[]],
   ]
   await count(async reads=>{

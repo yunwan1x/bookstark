@@ -455,7 +455,7 @@ export function makeRenderer(canvas,cabin,textures){
    if(!stillGarage)reflections.reset()
    if(view!==0||expand>=0||!garage.userData.cornerRim||config.measure||config.showroom)placeMenu(null)
    const assist=config.assist&&!config.measure
-   const plan=budget.plan(s,config,performance.now(),!highway&&!localCars.size)
+   const plan=budget.plan(s,config,performance.now(),!localCars.size)
    const compact=!!plan?.compact
    const dpr=Math.min(window.devicePixelRatio,1.75,1920/width,2160/height,Math.sqrt(2304000/(width*height)))
    const density=plan?Math.min(dpr,plan.width/width,Math.max(dpr*plan.scale,Math.min(dpr,672/width))):dpr
@@ -555,7 +555,7 @@ export function makeRenderer(canvas,cabin,textures){
          shadowPending=false
        }
        if(windowMask.visible)cabinView.visible=true
-       if(highway&&!rt)highway.lens.render(scene,camera,highway.exposureScene,config.stopped)
+       if(highway&&!rt)highway.lens.render(scene,camera,highway.exposureScene,config.stopped,0,plan?.antialias===false)
        else if(parking&&!rt&&!config.measure&&(view===0||view===2)&&!config.sensorCapture){
          const {reflection,deck}=garage.userData
          if(reflection){

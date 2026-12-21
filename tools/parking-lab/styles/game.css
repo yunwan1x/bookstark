@@ -1,0 +1,107 @@
+/* Two control clusters, with an open line of sight between them. */
+#app{--pod:linear-gradient(155deg,#16252ee8,#10191fd9);--rim-line:inset 0 0 0 1px #ebffff30,0 2px 8px #0002}
+#app:has(#shrink:not([hidden])) header{display:none}
+#app:not(.out):has(#shrink:not([hidden])) #zoomActions{top:max(var(--pad),env(safe-area-inset-top))}
+#app header nav{gap:0;background:var(--pod);box-shadow:var(--rim-line);border-radius:16px}
+#app header nav button.pill{background:none;box-shadow:none;backdrop-filter:none;border-radius:15px}
+#app header nav button.pill:is(:focus-visible,[aria-expanded=true]),#app header nav button.pill:active{background:#84f1cb20;color:var(--mint)}
+#app header nav button+button:not([hidden]){position:relative}
+#app header nav button:not([hidden])+button:before{content:'';position:absolute;left:0;top:28%;height:44%;width:1px;background:#ffffff25}
+#app header #scenePick{touch-action:none;padding-inline:.85em}
+#app header #viewToggle{padding:0;width:var(--btn);flex:none;justify-content:center}
+#app header #viewToggle :is(span,i:last-child){display:none}
+#app header #hudToggle[aria-pressed=true]{color:var(--mint)}
+#app.hudQuiet header nav:first-child,#app.hudQuiet header nav:last-child button:not(#hudToggle),
+#app.hudQuiet :is(#outdoorCard,#turnCoach,#firstDrive,#heightView){display:none}
+#app.hudQuiet header nav:last-child{margin-left:auto;opacity:.62}
+#app.hudQuiet header nav:last-child button:before{display:none}
+#app #drive #gears,#app #drive #wheelValue button{background:var(--pod);backdrop-filter:none;box-shadow:var(--rim-line)}
+#app #drive #pedals button:not(.pressed){backdrop-filter:none;box-shadow:var(--rim-line)}
+#app #drive #pedals [data-action=brake]:not(.pressed){background:var(--pod)}
+#app #drive #pedals [data-action=gas]:not(.pressed){background:#123d35d9}
+@media(pointer:fine){
+ #app.hudQuiet:not(.mini) #drive{visibility:hidden}
+}
+@media(max-height:460px){
+ #app header nav button.round,#app header #viewToggle{width:40px}
+}
+#toolTabs{display:flex;padding:3px;border-radius:14px;background:#0003;margin-bottom:8px}
+#toolTabs button{flex:1;min-height:38px;font-size:14px;border-radius:11px;color:#b6c4cb}
+#toolTabs button[aria-pressed=true]{background:#84f1cb20;color:var(--mint);font-weight:650}
+#moreMenu.aids #tools>button,#moreMenu:not(.aids) #tools>:not(button){display:none}
+#moreMenu #tools #highwayStart svg{color:var(--mint)}
+#moreMenu #tools #seatAdjust{color:inherit}
+#app #moreMenu{background:#121e25fa}
+#app #moreMenu #tools button{padding-inline:.8em}
+#app #moreMenu #tools i{display:inline-flex}
+#app #moreMenu #tools #guide{min-height:38px}
+@media(max-height:460px) and (min-width:485px){
+ #app #moreMenu #tools{grid-template-columns:repeat(3,1fr)}
+ #app #moreMenu{width:min(398px,100cqw - 2 * var(--pad))}
+ #app #moreMenu #tools #guide{grid-column:auto}
+ #app #moreMenu #tools>button{padding-inline:.5em;gap:.38em;font-size:14px}
+ #app #moreMenu #tools button i{font-size:15px}
+ #app #moreMenu #tools>:not(button){grid-column:1/-1}
+}
+/* Browsing scenes leaves the parking camera and its render size untouched. */
+body[data-panel=scene] #app{right:0}
+body[data-panel=scene] #sceneShade{position:absolute;inset:0;z-index:5;background:#030a1036;touch-action:manipulation}
+body[data-panel=scene]:not(.precision) #panel{z-index:6;inset:max(10px,env(safe-area-inset-top)) auto auto max(10px,env(safe-area-inset-left));width:min(396px,100vw - 20px);max-height:calc(100dvh - max(10px,env(safe-area-inset-top)) - max(10px,env(safe-area-inset-bottom)));padding:0 16px 14px;border-radius:21px;background:#142027;box-shadow:0 12px 54px #0006,inset 0 0 0 1px #ffffff21}
+body[data-panel=scene] .panelTitle{background:#142027;padding:10px 0}
+body[data-panel=scene] .panelTitle h2{font-size:18px}
+body[data-panel=scene] #close{width:40px;height:40px}
+.sceneStep,.practiceModes,.sceneMenu .sceneTabs,.sceneTabs [role=tablist]{display:flex;align-items:center;gap:5px}
+.sceneStep{justify-content:space-between;background:#ffffff09;border-radius:13px;margin-bottom:10px}
+.sceneStep button{width:46px;min-height:42px;color:var(--mint)}
+.sceneStep strong{font-size:15px}
+.sceneMenu .sceneTabs{margin-bottom:10px;background:#0d171d;position:sticky;top:60px;z-index:1}
+.sceneTabs [role=tablist]{flex:2}
+.sceneTabs button{flex:1;white-space:nowrap;gap:5px;font-size:14px}
+.sceneTabs button small{font-size:12px;opacity:.8}
+#options .sceneTabs #highwayMenu{flex:1;margin:0;width:auto;justify-content:center;padding:0 5px;gap:5px;color:var(--mint);background:#84f1cb15;border:0;border-radius:10px}
+#options .sceneTabs #highwayMenu svg{width:17px}
+.sceneMenu h3{margin:10px 0 6px;font-size:13px}
+.sceneMenu .bayPair{margin-bottom:5px}
+.sceneMenu .choice{min-height:41px}
+.sceneMenu{padding-bottom:10px}
+.practiceModes{margin:10px 0}
+.practiceModes button{flex:1;min-height:40px;border-radius:11px;background:#84f1cb13;color:var(--mint);font-size:14px}
+body[data-panel=scene] summary{padding:8px 0;cursor:pointer;font-size:14px;color:#bbccd6}
+@media(max-height:480px) and (min-width:570px){
+ body[data-panel=scene]:not(.precision) #panel{width:min(680px,100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+ body[data-panel=scene] .panelTitle{padding:5px 0}
+ body[data-panel=scene] .sceneStep{position:absolute;top:4px;left:25%;width:52%;z-index:2}
+ .sceneMenu .sceneTabs{top:50px}
+ .sceneGroup[data-env-panel=indoor]{display:grid;grid-template-columns:1.15fr 1fr;column-gap:14px}
+ .sceneGroup[data-env-panel=indoor]>:nth-child(-n+6){grid-column:1}
+ .sceneGroup[data-env-panel=indoor] h3:nth-of-type(2){grid-area:1/2;margin:0 0 6px}
+ .sceneGroup .otherBays{grid-area:2/2/7/3;align-content:start}
+}
+body.panel #panel{scrollbar-width:thin;scrollbar-color:#607582 transparent}
+body[data-panel=scene] #panel{scroll-padding-top:116px}
+body[data-panel=tune] #panel{scroll-padding-block:72px}
+body[data-panel=tune] .panelTitle{padding:10px 0}
+body[data-panel=tune] #close{width:40px;height:40px}
+body[data-panel=tune] #saved{position:sticky;bottom:0;box-shadow:0 14px 0 10px #182025,0 -6px 12px #182025}
+.tuneGroup{font-size:14px;padding:0 12px;border-radius:13px;background:#ffffff09;margin-block:6px}
+.tuneGroup[open]{padding-bottom:12px}
+.tuneGroup summary{cursor:pointer;padding:14px 0;font-weight:600}
+.tuneGroup[open] summary{color:var(--mint)}
+.tuneGroup summary+label,.tuneGroup summary+p{margin-top:0}
+@media(max-height:480px) and (min-width:570px){
+ .sceneGroup[data-env-panel=outdoor]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .sceneGroup[data-env-panel=outdoor] h4{display:none}
+ .sceneGroup .outdoorList{display:contents}
+ .sceneMenu .outdoorChoice{padding:7px 9px!important;min-height:51px}
+}
+@media(max-width:380px){
+ .sceneTabs button{padding:0 3px}
+ #options .sceneTabs #highwayMenu svg{display:none}
+ #app #moreMenu #tools button{padding-inline:.48em}
+}
+#sceneLoading{color:#effffa;background:#132128f5;border:1px solid #ffffff30;border-radius:18px;padding:16px 22px;box-shadow:0 6px 30px #0004;font-size:15px}
+#sceneLoading::backdrop{background:#07111961}
+#sceneLoading span{display:flex;align-items:center;gap:12px}
+#sceneLoading span:before{content:'';width:15px;height:15px;border-radius:50%;border:2px solid #ffffff30;border-top-color:var(--mint);animation:sceneSpin .95s linear infinite}
+@keyframes sceneSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#sceneLoading span:before{animation:none}}

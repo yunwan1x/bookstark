@@ -11,15 +11,13 @@ const nominalDepth=(car,y)=>{
 // Horizontal sections of the upper windscreen opening. Coordinates are
 // fractions of width and length, sampled from the exterior paint edge.
 // Rows below the glass joint and above the roof rail are faired into trim.
-// The L6 has no separate painted post in its low-detail exterior.
 const rails={
   su7:[[.61,.418,-.204],[.66,.405,-.184],[.70,.397,-.166],[.74,.388,-.147],
     [.78,.378,-.127],[.82,.368,-.107],[.86,.358,-.084],[.90,.346,-.059],[.946,.328,-.024]],
   golf:[[.61,.425,-.232],[.66,.412,-.216],[.70,.402,-.193],[.74,.390,-.169],
     [.78,.378,-.145],[.82,.364,-.119],[.86,.351,-.091],[.90,.336,-.061],[.946,.316,-.022]],
   sealdmi:dmiRailSamples,
-  seal:[[.61,.414,-.207],[.66,.403,-.180],[.70,.394,-.159],[.74,.386,-.138],
-    [.78,.377,-.116],[.82,.369,-.095],[.86,.360,-.074],[.90,.352,-.052],[.946,.342,-.026]]
+
 }
 const fit=(a,b,c,d,t)=>{
   const u=t*t,v=u*t
@@ -66,9 +64,9 @@ export function pillarProfile(car,t){
   const head=Math.max(0,1-(1-t)/.107)**2.2
   const edge=railPoint(car,y)
   const boot=.058*foot+.038*head
-  const outer=edge?edge.x+(car.id==='seal'?.068:car.id==='sealdmi'?.056:.034):sideWidth(car,y)
+  const outer=edge?edge.x+(car.id==='sealdmi'?.056:.034):sideWidth(car,y)
   const span=car.id==='su7'?.075+.014*t:car.id==='golf'?.087+.014*t:
-    car.id==='seal'?.055+.068*Math.max(0,t-.54):car.id==='sealdmi'?.064+.022*t:.055
+    car.id==='sealdmi'?.064+.022*t:.055
   const x=outer+(sideWidth(car,y)-outer)*foot
   return {x,z:pillarDepth(car,y),y,foot,head,boot,span,inner:edge?edge.x-.004:x-.055}
 }

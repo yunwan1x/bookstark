@@ -159,3 +159,49 @@ test('a slow device keeps a minimum driving resolution and never suppresses a fe
     }
   }
 })
+
+test('高速均衡优先保留主视角抗锯齿，驾驶模式和跟车视角改变时立即更新',()=>{
+  const b=parkingBudget(),c={...cockpit,highway:true,camera:false}
+  let t=0
+  const drive=(mode,options={})=>b.plan({...car,v:28,highway:{mode}},{...c,...options},t+=26,true)
+  const first=drive('auto')
+  assert.ok(first.compact&&first.antialias)
+  assert.equal(first.width,960)
+  assert.ok(first.hood&&first.glass&&first.instruments)
+  assert.deepEqual([0,1,2].filter(i=>first.feed(i,0)),[0,1,2])
+  for(const mode of ['assist','manual','auto']){
+    const change=drive(mode)
+    assert.ok(change.hood&&change.instruments&&change.glass)
+    const feeds=[0,1,2]
+    assert.deepEqual(feeds.filter(i=>change.feed(i,0)),feeds)
+    const a=drive(mode)
+    for(const i of [0,2])assert.ok(a.feed(i,0))
+    assert.equal(a.feed(1,0),!a.hood)
+    const d=drive(mode)
+    for(const i of [0,2])assert.ok(d.feed(i,0))
+    assert.equal(d.feed(1,0),!d.hood)
+    assert.notEqual(a.hood,d.hood)
+  }
+  assert.ok(drive('manual',{view:2}).hood)
+  assert.ok(drive('manual').instruments)
+  for(const opt of [{stopped:true},{expand:1},{parkingQuality:0}])assert.equal(drive('assist',opt),null)
+  assert.equal(drive('assist',{parkingQuality:2}).antialias,false)
+  assert.equal(drive('auto',{parkingQuality:3}).antialias,false)
+  assert.equal(b.plan(car,cockpit,t+=33,true).width,832)
+})
+
+test('高速连续掉帧降低像素预算，恢复清晰度需要持续余量',()=>{
+  const b=parkingBudget(),c={...cockpit,highway:true,camera:false}
+  let now=0
+  const road={...car,v:28,highway:{mode:'manual'}}
+  const drive=dt=>b.plan(road,c,now+=dt,true)
+  const start=drive(30)
+  for(let i=0;i<96;i++)assert.equal(drive(i%3===0?16.7:34).width,start.width)
+  for(let i=0;i<24;i++)assert.equal(drive(33.33).width,start.width)
+  for(let i=0;i<23;i++)drive(40)
+  const lower=drive(40)
+  assert.ok(lower.width<start.width&&lower.antialias)
+  for(let i=0;i<95;i++)drive(16)
+  assert.equal(drive(16).width,start.width)
+  assert.equal(b.plan({...road,v:0},c,now+=30,true),null)
+})

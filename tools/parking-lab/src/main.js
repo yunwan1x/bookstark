@@ -30,7 +30,7 @@ import {newAttempt,observeTrial,resultText,evaluateTrial,hintFor,reverseAngle,ra
 import {setObstacle,practiceProp,fits,warningRange} from './training/risk.js'
 import {setupDimensions,routeWarnings} from './physics/dimensions.js'
 import {milestones,laneGuide} from './training/lesson.js'
-import {sceneMenu,sceneTitle,siteInfo} from './ui/scene-picker.js'
+import {adjacentScene,sceneMenu,sceneTitle,siteInfo} from './ui/scene-picker.js'
 import {scenes,makeLayout} from './scenes/garage/layout.js'
 import {angles,assess,curvature} from './physics/physics.js'
 import {createState,shiftGear,step,demoFrames,nearest,forecast} from './physics/motor.js'
@@ -289,14 +289,21 @@ function close(){
     view(returnTo)
   }
   panel='';paused=false
+  delete document.body.dataset.panel
   document.body.classList.remove('panel','precision','showroom')
-  $('#panel').hidden=true;$('#options').replaceChildren();refresh()
+  $('#panel').hidden=true;$('#options').replaceChildren()
+  if($('#app').inert){
+    $('#app').inert=false
+    $('#scenePick').focus({preventScroll:true})
+  }
+  refresh()
 }
 function show(title,type){
   quick?.close();freeLook?.cancel()
   if(panel===type){close();return false}
   close();panel=type;parkAlerts.quiet()
   if(type!=='precision'){halt();paused=true}
+  document.body.dataset.panel=type
   document.body.classList.add('panel')
   document.body.classList.toggle('precision',type==='precision')
   $('#panel').hidden=false;$('#panel').scrollTop=0
@@ -305,20 +312,61 @@ function show(title,type){
 }
 const options=$('#options')
 const goalLabel=()=>layout.exit?'出库达标区':layout.target.id+' 号车位'
+// Paint the destination before synchronous world construction and shader uploads.
+function enterScene(title,load){
+  const overlay=$('#sceneLoading')
+  if(overlay.open)return
+  overlay.querySelector('span').textContent='正在进入 · '+title
+  overlay.oncancel=e=>e.preventDefault()
+  overlay.showModal()
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    try{load()}
+    finally{requestAnimationFrame(()=>overlay.close())}
+  }))
+}
+function switchScene(next){
+  enterScene(sceneTitle(next),()=>{index=next;reset(true)})
+}
+function stepScene(step){
+  if(panel||menu.active()||film||quiz||cfg.exam||measure.active||cfg.expand>=0||trial.mode==='分段练习')return
+  if(s.v||actions.size||!s.hold)return notify('停稳后再切换场景')
+  switchScene(adjacentScene(index,step))
+}
+function bindScenePick(button){
+  let start,swiped=false
+  button.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return
+    swiped=false
+    start={id:e.pointerId,x:e.clientX,y:e.clientY}
+    button.setPointerCapture(e.pointerId)
+  }
+  button.onpointercancel=()=>{start=null}
+  button.onpointerup=e=>{
+    if(start?.id!==e.pointerId)return
+    const dx=e.clientX-start.x,dy=e.clientY-start.y
+    start=null
+    swiped=Math.max(Math.abs(dx),Math.abs(dy))>14
+    if(Math.abs(dx)>42&&Math.abs(dx)>1.5*Math.abs(dy))stepScene(dx<0?1:-1)
+  }
+  button.onclick=e=>{if(!swiped||!e.detail)selectScene()}
+}
 function selectScene(){
   if(film)leaveFilm()
-  if(!show('驾驶场景','scene'))return
+  if(!show('切换场景','scene'))return
+  $('#app').inert=true
+  $('#close').focus({preventScroll:true})
   const m=layout.outdoor?carMetrics(car):null
   const carStrip=m?`<div class="carPhysicsStrip"><b>${car.name}</b> · 车长 ${car.l.toFixed(2)} m · 轴距 ${car.wb.toFixed(2)} m · 满舵内轮差 <b>${m.innerDiff.toFixed(2)} m</b> · 外前角扫掠半径 <b>${m.outerFront.toFixed(2)} m</b></div>`:''
-  const highwayEntry=renderer.flat?'':'<button id="highwayMenu">'+highwayTitle+'<small>自动跟车 · 变道</small></button>'
-  options.innerHTML=highwayEntry+sceneMenu(index,warnings)+
-    '<h3>当前练习 · '+sceneTitle(index)+'</h3><p class="siteInfo">'+siteInfo(layout)+'</p>'+carStrip+'<p>'+lessonHint()+'</p>'+
-    '<button class="wide primary" id="examStart">随机起点 · 独立练习</button>'+
-    '<button class="wide" id="blindQuiz">观察题 · 判断倒车路径</button>'+
-    '<button class="wide" id="startDemo">观看标准示范</button>'+
+  const highwayEntry=renderer.flat?'':'<button id="highwayMenu" aria-label="进入高速驾驶">'+highwayTitle+'</button>'
+  const stepButton=(n,icon,label)=>'<button data-step="'+n+'" aria-label="'+label+'" title="'+label+' · '+sceneTitle(adjacentScene(index,n))+'">'+svg(icon)+'</button>'
+  options.innerHTML='<div class="sceneStep">'+stepButton(-1,'left','上一场景')+'<strong>'+sceneTitle(index)+'</strong>'+stepButton(1,'right','下一场景')+'</div>'+
+    sceneMenu(index,warnings,highwayEntry)+
+    '<div class="practiceModes"><button id="examStart">独立练习</button><button id="blindQuiz">观察题</button><button id="startDemo">看示范</button></div>'+
+    '<details><summary>场地尺寸与练习要点</summary><p class="siteInfo">'+siteInfo(layout)+'</p>'+carStrip+'<p>'+lessonHint()+'</p>'+
     '<p>独立练习先隐藏轨迹线、口诀卡片和定位读数，出库保留固定达标区。提交后显示四边余量与接触记录。观察题可切换视角判断锥桶是否挡路。</p>'+
-    '<p>本次使用 · 独立无接触 '+examScore.right+' / '+examScore.count+'　观察答对 '+quizScore.right+' / '+quizScore.count+'</p>'
-  if(highwayEntry)$('#highwayMenu').onclick=startHighway
+    '<p>本次使用 · 独立无接触 '+examScore.right+' / '+examScore.count+'　观察答对 '+quizScore.right+' / '+quizScore.count+'</p></details>'
+  for(const b of options.querySelectorAll('[data-step]'))b.onclick=()=>switchScene(adjacentScene(index,+b.dataset.step))
+  if(highwayEntry)$('#highwayMenu').onclick=()=>enterScene('高速驾驶',startHighway)
   for(const tab of options.querySelectorAll('.sceneTabs button[data-env]')){
     tab.onclick=()=>{
       const env=tab.dataset.env
@@ -330,7 +378,7 @@ function selectScene(){
     }
   }
   for(const item of options.querySelectorAll('[data-scene]')){
-    item.onclick=()=>{index=Number(item.dataset.scene);reset(true)}
+    item.onclick=()=>switchScene(Number(item.dataset.scene))
   }
   $('#startDemo').hidden=$('#examStart').hidden=!!warnings[index]
   $('#examStart').onclick=()=>reset(false,true)
@@ -520,7 +568,19 @@ function syncFovSettings(){
 }
 function tune(){
   if(film)leaveFilm()
-  if(!show('驾驶位校准','tune'))return
+  if(!show('驾驶设置','tune'))return
+  // Keep the live inputs and handlers intact when folding a section.
+  function foldAfter(anchor,title,open=false){
+    const group=document.createElement('details')
+    const summary=document.createElement('summary')
+    summary.textContent=title
+    group.className='tuneGroup'
+    group.open=open
+    group.append(summary)
+    while(anchor.nextSibling)group.append(anchor.nextSibling)
+    options.append(group)
+    return group
+  }
   if(cfg.view!==3){
     tuneLook={look:cfg.look,headPitch:cfg.headPitch}
     view(0);cfg.look=cfg.headPitch=0
@@ -529,17 +589,18 @@ function tune(){
     options.insertAdjacentHTML('beforeend','<button class="choice" id="openGarage"><span>'+car.name+'<small>换车与模型来源</small></span>'+svg('right')+'</button>')
     $('#openGarage').onclick=garage
     if(!renderer.flat){
-      options.insertAdjacentHTML('beforeend','<h3>驾驶视野</h3>')
+      const beforeView=options.lastElementChild
       fovSettings()
       check('转头时显示小方向盘','miniOnLook')
-      options.insertAdjacentHTML('beforeend','<h3>低速驾驶画质</h3><p>数字为目标帧率（FPS）。驾驶位行驶时自动调整清晰度，镜面与中控可隔帧更新。停车或放大时恢复原画质。</p>')
+      const viewGroup=foldAfter(beforeView,'驾驶视野')
+      options.insertAdjacentHTML('beforeend','<h3>驾驶画质</h3>')
       const quality=seg(['原画','均衡 30','流畅 45','优先 60'],cfg.parkingQuality,i=>{
         cfg.parkingQuality=i
         syncQuality();save();refresh()
       })
       quality.id='parkingQuality'
       quality.setAttribute('role','group')
-      quality.setAttribute('aria-label','低速驾驶画质')
+      quality.setAttribute('aria-label','驾驶画质')
       function syncQuality(){
         Array.from(quality.children).forEach((button,i)=>{
           button.classList.toggle('active',cfg.parkingQuality===i)
@@ -547,8 +608,11 @@ function tune(){
         })
       }
       syncQuality()
+      options.insertAdjacentHTML('beforeend','<p>停车与高速共用。数字为目标帧率，行驶时自动调整清晰度，停车或放大镜片后恢复原画质。</p>')
+      options.append(viewGroup)
     }
-    options.insertAdjacentHTML('beforeend','<h3>低速练习踏板力度</h3><p>只设置按下按钮或按键时的模拟行程；松开不施力。默认全踩，不读取屏幕按压力，不影响高速自动巡航。</p>')
+    const beforeControl=options.lastElementChild
+    options.insertAdjacentHTML('beforeend','<p>只设置按下按钮或按键时的模拟行程；松开不施力。默认全踩，不读取屏幕按压力，不影响高速驾驶。</p>')
     for(const [key,label] of [['gasPercent','油门行程'],['brakePercent','制动行程']]){
       range(key,label,25,100,cfg[key],n=>n+'%',n=>{cfg[key]=n})
     }
@@ -567,7 +631,9 @@ function tune(){
     }
     syncModes()
     options.insertAdjacentHTML('beforeend','<p>车辆滚动时渐回，倒车时模拟较弱的助力。停稳、按住轮圈或设定精确角度时保持。回正强度未经实车标定。</p>')
+    const controlsGroup=foldAfter(beforeControl,'踏板力度与方向盘回正')
     options.insertAdjacentHTML('beforeend','<p>车长 '+car.l+' m　车宽 '+car.w+' m　轴距 '+car.wb+' m<br>前轮距 '+car.track+' m　'+(car.steeringMap?'自填曲线':'固定比估算 '+Number(car.ratio.toFixed(2))+'∶1')+'　限位 ±'+car.lock+'°<br>切换车型会重新开始练习。</p>')
+    foldAfter(controlsGroup,'当前车辆尺寸与转向参数')
     const signed=n=>(n>0?'+':'')+n
     const dimensions=setupDimensions(options,car,candidate=>{
       car=candidate;limitSeat();save();reset(true);tune()
@@ -591,6 +657,7 @@ function tune(){
   function fields(){
     // Keep the unsaved dimensions, curve inputs and validation messages in place.
     const curve=$('#curveForm')
+    const seatOpen=$('#seatSettings')?.open,mirrorOpen=$('#mirrorSettings')?.open,aidsOpen=$('#aidSettings')?.open
     while(curve.nextSibling)curve.nextSibling.remove()
     if(!renderer.flat){
       const update=()=>{
@@ -601,7 +668,10 @@ function tune(){
       range('height','座椅高低 · 眼点离地',seatLimits(car).min,seatLimits(car).max,cfg.height,n=>Math.round(car.eye*100+n)+' cm',n=>{cfg.height=n;update();syncEyes(true)})
       range('seat','座椅前后',-14,14,cfg.seat,n=>n?(n>0?'前移 ':'后移 ')+Math.abs(n)+' cm':'默认',n=>{cfg.seat=n;update()})
       range('side','身体侧移',-10,10,cfg.side,n=>signed(n)+' cm',n=>{cfg.side=n;update();syncEyes()})
-      options.insertAdjacentHTML('beforeend','<p id="blind"></p><h3>后视镜</h3><p>内镜为平面镜。锁定基准朝向后，切换外镜类型只改变曲率。取消锁定时会随镜型调整朝向。「座椅调镜」可修正三镜位置，单独指定的左右镜半径优先。平面模式下暂停凸面效果。</p>');update()
+      options.insertAdjacentHTML('beforeend','<p id="blind"></p>');update()
+      const seatGroup=foldAfter(curve,'座椅与眼点',seatOpen)
+      seatGroup.id='seatSettings'
+      options.insertAdjacentHTML('beforeend','<p>内镜为平面镜。锁定基准朝向后，切换外镜类型只改变曲率。取消锁定时会随镜型调整朝向。「座椅调镜」可修正三镜位置，单独指定的左右镜半径优先。平面模式下暂停凸面效果。</p>')
       const fixed=document.createElement('label')
       fixed.innerHTML='切换镜型时锁定当前基准朝向<input type="checkbox" id="holdAim">'
       fixed.lastElementChild.checked=!!cfg.mirrorBase
@@ -617,13 +687,16 @@ function tune(){
       })
       for(let i=0;i<2;i++)range('mirror'+i,i?'镜面俯仰':'镜面水平',-12,12,cfg.mirror[mirror][i],n=>signed(n)+'°',n=>{cfg.mirror[mirror][i]=n;if(cfg.view===0)Object.assign(cfg,lookAtMirror(car,cfg,mirror))})
       check('倒车影像与环视屏','camera')
+      foldAfter(seatGroup,'后视镜与倒车影像',mirrorOpen).id='mirrorSettings'
     }else options.insertAdjacentHTML('beforeend','<p>当前浏览器无法使用 WebGL 2，已启用俯视练习。</p>')
+    const beforeAids=options.lastElementChild
     if(!renderer.flat)check('练习读数与辅助提示','coach')
     check('按车型模拟低速动力、转向与车身起伏','realistic')
     check('倒车时右外镜自动下翻','autoDip')
     check('四角与侧面近距提示','radarZones')
     check('转向引导线与车位标记','assist');check('车外显示轮心与镜壳轨迹','extraTracks');check('松油门后低速蠕行','creep')
-    options.insertAdjacentHTML('beforeend','<button class="wide primary" id="saved">保存并试驾</button><button class="wide" id="default">恢复默认坐姿与镜面</button>')
+    foldAfter(beforeAids,'模拟与练习辅助',aidsOpen).id='aidSettings'
+    options.insertAdjacentHTML('beforeend','<button class="wide" id="default">恢复默认坐姿与镜面</button><button class="wide primary" id="saved">保存并试驾</button>')
     $('#saved').onclick=()=>{
       const draft=readDraft()
       if(!draft)return
@@ -657,11 +730,12 @@ function positionEditor(tab,entryRect){
 function guide(){
   if(!show('操作与看点','help'))return
   options.innerHTML='<h3>'+sceneTitle(index)+' · '+goalLabel()+'</h3><p class="siteInfo">'+siteInfo(layout)+'</p><p>'+lessonHint()+'</p>'+
+  '<p>停稳后左右滑动左上角场景名，或按 [ / ] 切换相邻练习。点场景名可直接选场地或进入高速驾驶。按 G 精简或恢复界面。</p>'+
   '<h3>有柱和靠墙车位</h3><p>打开左上角场景菜单，按起点处车位在车身哪一侧选择左入库或右入库。车位宽度按白线中心计算。打开「测量」查看入口净宽，比较柱面或墙面与车位线之间的距离。转头看镜时也要留意另一侧的车头外摆。</p>'+
   '<h3>随机起点与观察题</h3><p>点左上角场景名，可选独立练习或观察题。独立练习中切换俯视、车外、盲区、精确转向（含数字键）、记点、复盘或行车中系统代停会记为辅助。结果按车身四角计算。每次分段重练单独计时和记录接触。</p>'+
-  '<h3>驾驶位和后视镜</h3><p>按 U 或在「更多」里开关抬头显示。按 J、K、L 转头看左镜、内镜、右镜，再按一次或按 0 回正。在「更多」选择原车、大、加大。点镜片放大，长按可在松开后返回。放大右镜时，点「看路沿」临时下调镜面，点「恢复右镜」或收起即可恢复原角度。</p>'+
-  '<p>点「座椅」拖动座椅图标调整前后和高低，或点放大镜面旁的「调镜」。选择一面镜，直接在镜片上拖动或展开微调。整车和放大显示共用同一块镜片。点完成按车型保存，取消会撤销本次调整。调节时车辆驻停。</p>'+
-  '<h3>换车</h3><p>点右上角「更多」里的「换车」，从 '+driverCars.length+' 款驾驶车中选择。纯电海豹和海豹 DM-i 分别保存坐姿、后视镜和转向设置。车库默认展示 8 款邻车。轩逸、ET5 和 MONA M03 仅作邻车，旧记录仍可查看。车库中可查模型许可和转向假设。换车会重置练习。</p>'+
+  '<h3>驾驶位和后视镜</h3><p>按 U 或在「更多 → 驾驶辅助」里开关抬头显示。按 J、K、L 转头看左镜、内镜、右镜，再按一次或按 0 回正。在「更多 → 驾驶辅助」选择原车、大、加大。点镜片放大，长按可在松开后返回。放大右镜时，点「看路沿」临时下调镜面，点「恢复右镜」或收起即可恢复原角度。</p>'+
+  '<p>点「更多 → 座椅调镜」拖动座椅图标调整前后和高低，或点放大镜面旁的「调镜」。选择一面镜，直接在镜片上拖动或展开微调。整车和放大显示共用同一块镜片。点完成按车型保存，取消会撤销本次调整。调节时车辆驻停。</p>'+
+  '<h3>换车</h3><p>点右上角「更多」里的「换车」，从 '+driverCars.length+' 款驾驶车中选择。各车分别保存坐姿、后视镜和转向设置。车库默认展示 6 款邻车。轩逸、ET5 和 MONA M03 仅作邻车，旧记录仍可查看。车库中可查模型许可和转向假设。换车会重置练习。</p>'+
   '<h3>先试一次</h3><p>点示范，再点起打、观察、回正或停稳，对照镜面与俯视图。点「从这里重练」可以接管车辆。四角入位、朝向误差不超过 5° 后，停车挂 P 挡完成练习。</p>'+
   '<h3>窄路侧方停车与出库</h3><p>两关在同一条窄路练习。入位时留意对排车与立柱，出库时交替观察前后车。虚线箭头标出出库达标区，驶离原车位并摆正，停稳挂 P 挡查看结果。量车位时仍以实体白线为准。</p>'+
   '<h3>后摄同帧核对</h3><p>在「更多」开启倒车影像，点中控屏放大后选择「同帧核对」，也可以从驾驶位校准里的后摄镜头进入。切换原图、距离和物体，点同一处核对表面。采样将暂停驾驶或回放，并计为使用辅助。采样采用最近像素，边缘与驾驶画面可能略有差异。</p>'+
@@ -672,7 +746,7 @@ function guide(){
   '<p>车外视角可拖动小方向盘，转头时是否显示小盘可在驾驶设置中选择。点盘角，选左转或右转，再点半圈、一圈或打满。每次选择都是相对正中的目标角。点「精确转向」可输入任意角度，查看两前轮偏角。定角后点「松手」或重新抓盘即可解除。引导线按当前转角预测，两端随实际转角更新。</p>'+
   '<h3>自由观察</h3><p>点「视角」里的「自由观察」或按 G。拖摇杆连续转头，松开保持。点快捷视角可以持续看镜或看向后方，长按松开回到先前方向。按 0 看正前方。按 G 或 Esc 退出观察。还可在风挡上按住鼠标右键拖动。</p>'+
   '<p>「驾驶设置」可选择水平视野或自行微调。自动模式横屏 104°、竖屏 96°。旧版已保存的视野保持原值。</p>'+
-  '<p>点镜面放大。倒车影像和转向引导线默认关闭，在「更多」里可以分别打开。拖动前挡转头，松手保持。点「看前方」或双击前挡回正视线。点「视角」里的「转头」或按 H 选左右、回头、抬头、低头，设置时可直接拖动画面，按 0 回正视线。向下最多 40°，向上最多 35°。转身观察最远可看正后方，视角可达左右各 180°。开启绕颈转头时，大幅回头会近似模拟躯干转动。车外视角拖动可环绕，点「低机位」贴近车辆观察轮胎和车位线。低机位会避开障碍，空间不足时回到高位。点「记点」标记车窗或镜中的参照物。</p>'+
+  '<p>点镜面放大。倒车影像和转向引导线默认关闭，在「更多 → 驾驶辅助」里可以分别打开。拖动前挡转头，松手保持。点「看前方」或双击前挡回正视线。点「视角」里的「转头」或按 H 选左右、回头、抬头、低头，设置时可直接拖动画面，按 0 回正视线。向下最多 40°，向上最多 35°。转身观察最远可看正后方，视角可达左右各 180°。开启绕颈转头时，大幅回头会近似模拟躯干转动。车外视角拖动可环绕，点「低机位」贴近车辆观察轮胎和车位线。低机位会避开障碍，空间不足时回到高位。点「记点」标记车窗或镜中的参照物。</p>'+
   '<p>点「测量」或按 M 暂停，选两点量距，或量高度、净距和多段总长。车外拖动画面旋转，双指或右键拖动平移，滚轮或双指缩放。测量记录保留到车辆移动或场景重置。按 Esc 返回。</p><h3>键盘</h3><p>方向键或 WASD 控制方向、油门和刹车。空格刹车，Q 左转向灯，E 右转向灯，X 双闪，C 回正，R 倒车，F 前进，P 驻车，V 切换视角，T 重置。数字 1 / 2 / 3 依次为半圈、一圈、一圈半，4 为打满，受当前车型限位约束。</p>'+
   '<hr><p>此工具模拟平地低速运动。按车身、镜壳和轮胎包络连续检测接触；低速碰撞按平面刚体的法向冲量、摩擦和偏心力矩响应。障碍及邻车固定，不模拟钣金变形。平面镜按虚眼投影，凸面镜用球面反射与单层深度图近似遮挡。内饰遮挡与车型均为模拟值，练习点位不能直接套用到真车。</p><h3>仿真依据</h3><p>场景与驾驶位使用 Three.js 透视相机、三维网格和射线拾取。车辆使用低速无侧滑运动学。开发验收用 CommonRoad 单轨模型复算前进、倒车和反打，用 Mitsuba 3 复算平面镜与球面镜反射。对照采用相同的模拟参数，未经过实车标定。</p>'
 }
@@ -1082,7 +1156,7 @@ function startHighway(){
     cfg.look=same?0:gaze.look
     cfg.headPitch=same?0:gaze.headPitch
   }
-  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id))})
+  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,cancelDrive:()=>driving.cancel(),cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id))})
   refresh()
 }
 function initEvents(){
@@ -1117,9 +1191,26 @@ function initEvents(){
   window.addEventListener('pagehide',()=>{soundFocused=false;parkAlerts.quiet();if(highway)highway.pause(true)})
   window.addEventListener('pageshow',()=>{soundFocused=true})
   $('#world').addEventListener('pointerdown',()=>highway?.cancelTurn())
+  const quiet=$('#hudToggle')
+  function toggleHud(){
+    const on=$('#app').classList.toggle('hudQuiet')
+    quiet.setAttribute('aria-pressed',String(on))
+    const title=on?'恢复界面':'精简界面'
+    quiet.setAttribute('aria-label',title)
+    quiet.title=title+' (G)'
+    quiet.innerHTML=svg(on?'showUI':'hideUI')
+    refresh()
+  }
+  quiet.onclick=toggleHud
+  const tabs=$('#toolTabs').querySelectorAll('button')
+  for(const tab of tabs)tab.onclick=()=>{
+    $('#moreMenu').classList.toggle('aids',tab.dataset.tools==='aids')
+    for(const b of tabs)b.setAttribute('aria-pressed',String(tab===b))
+    $('#moreMenu').scrollTop=0
+  }
   $('#highwayStart').hidden=renderer.flat
   $('#highwayStart').innerHTML=highwayTitle
-  $('#highwayStart').onclick=startHighway
+  $('#highwayStart').onclick=()=>enterScene('高速驾驶',startHighway)
   measure=createMeasure({renderer,refresh,exit(){paused=false;refresh()}})
   $('#sensorCheck').onclick=openFrame
   $('#measure').onclick=openMeasure
@@ -1148,7 +1239,8 @@ function initEvents(){
   $('#taskSubmit').onclick=()=>trial.submitted?reset(false,true):submitTrial()
   $$('i[data-icon]').forEach(el=>el.innerHTML=svg(el.dataset.icon))
   $$('[data-view]').forEach(b=>b.onclick=()=>view(+b.dataset.view))
-  $('#fleetBtn').onclick=garage;$('#scenePick').onclick=selectScene;$('#reset').onclick=()=>reset()
+  $('#fleetBtn').onclick=garage;bindScenePick($('#scenePick'));$('#reset').onclick=()=>reset()
+  $('#sceneShade').onclick=close
   $('#tune').onclick=tune;$('#guide').onclick=guide;$('#close').onclick=close
   $('#mark').onclick=()=>{if(quiz)return;assisted();if(show('参照点练习','marks'))openMarks(markApi())}
   $('#precise').onclick=precision
@@ -1184,9 +1276,11 @@ function initEvents(){
     gear:()=>s.gear,brakeHeld:id=>id?brakes.has(id):brakes.size>0,change:changeGear,
     input:inputAction,cancel:halt,hit:(x,y)=>document.elementFromPoint(x,y)})
   driving=bindDriving({cfg,renderer,vehicle:()=>car,
-    canDrive:()=>!measure.active&&!film&&!isLocked()&&!menu.active(),
+    canDrive:()=>highway?!highway.getControls().paused:!measure.active&&!film&&!isLocked()&&!menu.active(),
     canLook:()=>!measure.active&&panel!=='seat'&&panel!=='marks'&&!menu.active(),
-    target:()=>lockTarget??s.wheel,limit:()=>car.lock,grip,aim:(d,t)=>aim(d,true,t),refresh,stop:halt,
+    target:()=>highway?highway.wheel():lockTarget??s.wheel,limit:()=>car.lock,
+    grip:t=>{if(!highway)grip(t)},aim:(d,t)=>highway?highway.turnWheel(d):aim(d,true,t),
+    releaseWheel:()=>highway?.turnWheel(null),refresh,stop:()=>{if(!highway)halt()},
     editMirror:positionEditor,pauseFilm:()=>{if(film)film.play=false},
     front:()=>head.change(0,0)})
   bindGlance({cfg,refresh,driving})
@@ -1224,13 +1318,14 @@ function initEvents(){
   $('#centerWheel').onclick=()=>{driving.cancel();aim(0)}
   const keys={a:'left',d:'right',w:'gas',s:'brake',arrowleft:'left',arrowright:'right',arrowup:'gas',arrowdown:'brake',' ':'brake'}
   window.onkeydown=e=>{
-    if(cockpit.keyDown(e))return
+    if($('#sceneLoading').open||cockpit.keyDown(e))return
     if(highway)return highway.key(e)
     if($('#sensorView')||e.target.tagName==='TEXTAREA'&&e.key!=='Escape')return
     const k=e.key.toLowerCase()
     if(e.defaultPrevented)return
     if(e.metaKey||e.ctrlKey||e.altKey)return
     if(measure.active){measure.keydown(e);return}
+    if(panel==='scene'){if(k==='escape')close();return}
     if(panel==='seat'){if(k==='escape')$('#seatCancel').click();return}
     if(menu.active()){
       if(k==='escape'){menu.close();return}
@@ -1254,6 +1349,10 @@ function initEvents(){
       if(k==='0'){head.change(0,0);head.close();return}
     }
     if(e.target.tagName==='INPUT'&&k!=='escape'&&!(e.target.closest('#headBox')&&['w','a','s','d','r','f','p','c'].includes(k)))return
+    if(!e.repeat&&!panel&&(k==='g'||k==='escape'&&$('#app').classList.contains('hudQuiet')&&cfg.expand<0&&!quick.active())){
+      toggleHud();return
+    }
+    if(!e.repeat&&(k==='['||k===']')){stepScene(k==='['?-1:1);return}
     if(k==='escape'){if(quick.active())quick.close();else if(panel)close();else view(cfg.view);return}
     if(e.repeat||paused)return
     if(k==='v')view((cfg.view+1)%4)
@@ -1266,7 +1365,7 @@ function initEvents(){
     if(k==='4'&&!isLocked()){assisted();aim(dir*car.lock,false,e.timeStamp)}
     if(['r','n','f','p'].includes(k))changeGear(k==='f'?'D':k.toUpperCase(),e.timeStamp)
   }
-  window.onkeyup=e=>{cockpit.keyUp(e);if(highway)return;const key=e.key.toLowerCase();if(keys[key])inputAction(keys[key],false,key,e.timeStamp)}
+  window.onkeyup=e=>{cockpit.keyUp(e);if(highway)return highway.keyUp(e);const key=e.key.toLowerCase();if(keys[key])inputAction(keys[key],false,key,e.timeStamp)}
   window.onblur=()=>{soundFocused=false;parkAlerts.quiet();if(highway){driving.cancel();highway.pause(true)}else halt()}
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(highway)highway.pause(true);else halt()}})
   new ResizeObserver(refresh).observe($('#viewport'))
