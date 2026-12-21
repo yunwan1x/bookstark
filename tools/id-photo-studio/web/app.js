@@ -1,6 +1,7 @@
 // 证件照工坊 · 100% 本地离线 AI 抠图、人脸校准与冲印排版引擎
 import { ImageSegmenter, FaceDetector } from './mediapipe/vision_bundle.mjs';
 
+import { initModels } from './model-panel.js';
 import { autoMatte, createMatte } from './matte.js';
 import { initRetouch } from './retouch.js';
 
@@ -59,6 +60,7 @@ let segmenter = null;
 let faceDetector = null;
 let aiReady = false;
 let aiInitPromise = null;
+let models;
 let cameraStream = null;
 let toastTimer = null;
 let imageRequest = 0;
@@ -80,6 +82,7 @@ function mmToPx(mm, dpi = state.dpi) {
 
 function setProcessing(visible, text = '本地 AI 正在精细抠图...') {
   $('processingText').textContent = text;
+  models?.setPhotoBusy(visible);
   $('processingMask').hidden = !visible;
   $('btnRetouch').disabled = visible;
 }
@@ -112,7 +115,7 @@ async function ensureAI() {
         minDetectionConfidence: 0.45,
       });
       aiReady = true;
-      $('aiStatusText').textContent = '100% 本地 AI 离线抠图 · 不上传人脸';
+      $('aiStatusText').textContent = '本地 AI 抠图 · 照片不上传';
       return true;
     } catch (err) {
       console.warn('MediaPipe local init fallback:', err);
@@ -326,7 +329,7 @@ function createDemoPortrait() {
 
   state.isDemo = true;
   state.srcCanvas = c;
-  state.alphaMask = mask;
+  state.alphaMask = state.builtinMask = mask;
   state.edits = [];
   state.faceInfo = {
     box: { x: 222, y: 245, w: 276, h: 343 },
@@ -463,10 +466,18 @@ async function loadUserImage(imgEl, request = ++imageRequest) {
 
   state.compareOrig = false;
   $('btnCompare').classList.remove('is-active');
+  state.builtinMask = alphaMask;
+  if (models.active()) {
+    setProcessing(true, 'MODNet 正在本地抠图…');
+    const next = await models.predict(c);
+    if (request !== imageRequest) return;
+    if (next) { alphaMask = next; usedAI = true; }
+  }
   state.isDemo = false;
   state.srcCanvas = c;
   state.edits = [];
   state.alphaMask = alphaMask;
+  state.softAlpha = alphaMask !== state.builtinMask;
   state.faceInfo = faceInfo;
   applyAutoFraming();
   setProcessing(false);
@@ -515,9 +526,9 @@ function applyAutoFraming() {
 let cached;
 function getMatte() {
   const {srcCanvas, alphaMask, feather, edits} = state;
-  if (cached?.srcCanvas !== srcCanvas || cached.feather !== feather) {
-    const base = autoMatte(srcCanvas, alphaMask, feather);
-    cached = {srcCanvas, feather, base};
+  if (cached?.srcCanvas !== srcCanvas || cached.feather !== feather || cached.alphaMask !== alphaMask) {
+    const base = autoMatte(srcCanvas, alphaMask, feather, state.softAlpha);
+    cached = {srcCanvas, feather, base, alphaMask};
   }
   if (cached.edits !== edits) {
     if (!edits.length) cached.alpha = cached.base;
@@ -1386,9 +1397,17 @@ function bindEvents() {
     runKbCompression();
   });
 
+  models = initModels(state, showToast, mask => {
+    state.alphaMask = mask;
+    state.softAlpha = mask !== state.builtinMask;
+    state.compareOrig = false;
+    $('btnCompare').classList.remove('is-active');
+    renderAll();
+  });
+
   // Upload / Drop / Paste
   const handleFile = (file) => {
-    if ($('retouch').open) return;
+    if ($('retouch').open || models.busy()) return;
     if (!file || (file.type && !file.type.startsWith('image/'))) {
       showToast('请选择有效的图片文件');
       return;
@@ -1421,7 +1440,8 @@ function bindEvents() {
     if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]);
   });
   window.addEventListener('paste', (e) => {
-    if ($('retouch').open) return;
+    if (e.target === $('modelAddress')) return;
+    if ($('retouch').open || models.busy()) return;
     const items = e.clipboardData?.items || [];
     for (const item of items) {
       if (item.type.startsWith('image/')) {

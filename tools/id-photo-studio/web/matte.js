@@ -48,7 +48,16 @@ function estimate(data, prior, w, h, x, y, radius, fallback, unit = 1) {
   return fallback + (255 * a - fallback) * clamp(1 - residual / 3600, 0, 1) * Math.min(1, length / 4900);
 }
 
-export function autoMatte(src, prior, feather) {
+export function autoMatte(src, prior, feather, softAlpha = false) {
+  // MODNet predicts alpha, not class confidence. At the default slider
+  // position keep all partial coverage, including fine hair.
+  if (softAlpha) {
+    const strength = (feather - 35) / 100;
+    return Uint8ClampedArray.from(prior, a => {
+      const soft = a + strength * 4 * a * (1-a) * (.5-a);
+      return 255 * clamp(soft, 0, 1);
+    });
+  }
   const { width: w, height: h } = src;
   const data = src.getContext('2d').getImageData(0, 0, w, h).data;
   const alpha = new Uint8ClampedArray(w * h);

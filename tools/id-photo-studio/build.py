@@ -44,6 +44,15 @@ def build(output: Path) -> Path:
             css.replace("../webfonts/", "./"), encoding="utf-8"
         )
 
+        # Reuse the pinned ONNX Runtime distribution. Weights are opt-in and
+        # remain outside the archive and application source tree.
+        ort_src = HERE.parent / "ai-upscaler/vendor/ort"
+        (dist / "ort").mkdir()
+        for fn in ("ort.webgpu.min.mjs", "ort-wasm-simd-threaded.jsep.mjs",
+                   "ort-wasm-simd-threaded.jsep.wasm"):
+            shutil.copy2(ort_src / fn, dist / "ort" / fn)
+        shutil.copy2(HERE / "vendor/LICENSE-onnxruntime.txt", dist)
+
         mp_dst = dist / "mediapipe"
         mp_dst.mkdir(parents=True, exist_ok=True)
         mp_src = HERE / "vendor/mediapipe"

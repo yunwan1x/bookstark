@@ -112,3 +112,109 @@ test('standalone secure page still supports live preview and stops on close',asy
   await page.locator('#toast').filter({hasText:'抠图'}).waitFor();
   assert.equal(await page.evaluate(()=>stream.active),false);
 });
+
+test('model source links support temporary HTTPS mirrors without fetching on selection',async t=>{
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const {page,tool}=await open(browser);
+  const requests=[];
+  page.on('request',req=>{if(!req.url().startsWith('https://test.local/'))requests.push(req.url());});
+  await tool.locator('#modelLinks summary').click();
+  const input=tool.locator('#modelAddress');
+  const link=tool.locator('#modelOpen');
+  assert.match(await input.inputValue(),/selfie_segmenter\.tflite$/);
+  await tool.getByText('MODNet · 量化',{exact:true}).click();
+  const original=await link.getAttribute('href');
+  assert.match(original,/Xenova\/modnet.*model_quantized\.onnx/);
+  await input.fill('javascript:void(0)');
+  assert.equal(await link.getAttribute('href'),null);
+  await input.fill('https://dav.example/models/portrait.onnx');
+  assert.equal(await link.getAttribute('href'),'https://dav.example/models/portrait.onnx');
+  await tool.locator('#modelReset').click();
+  assert.equal(await link.getAttribute('href'),original);
+  assert.deepEqual(requests,[]);
+});
+
+// Optional real inference fixture (no weights committed). Run with MODNET_TEST_DIR
+// containing the Xenova model.onnx saved as modnet.onnx.
+test('MODNet in the opaque runner preserves edits, verifies files and reloads through the tool file bridge',
+  {skip:!process.env.MODNET_TEST_DIR},async t=>{
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const {page,tool}=await open(browser);
+  page.setDefaultTimeout(35000);
+  page.on('console',m=>{if(m.type()==='error') console.error(m.text().slice(0,160))});
+  const id=key=>tool.locator('#'+key);
+  const model=path.join(process.env.MODNET_TEST_DIR,'modnet.onnx');
+  await page.evaluate(()=>{
+    const storage=new Map();
+    BookStarkMarketStore.file=async(id,revision,instance,method,name,content)=>{
+      if(method==='PUT'){
+        storage.set(name,content);
+        window.saved={name,size:content.byteLength};
+      }else return storage.get(name);
+    };
+  });
+  await id('btnRetouch').click();
+  await tool.locator('[data-tool=pen]').click();
+  for(const [x,y] of [[330,300],[405,320],[400,410]]) await id('rtCanvas').click({position:{x,y}});
+  await id('rtClose').click();await id('rtErase').click();await id('rtDone').click();
+  const png=()=>id('previewCanvas').evaluate(el=>el.toDataURL());
+  const original=await png();
+  await id('modelSelect').selectOption('model');
+  await id('modelFile').setInputFiles(model);
+  await id('modelSelect').evaluate(el=>new Promise(resolve=>{setTimeout(resolve,22000);
+    const check=()=>{if(!el.disabled)return resolve();setTimeout(check,50)};check();
+  }));
+  assert.equal(await id('currentModel').innerText(),'MODNet · 完整',await id('modelReport').innerText());
+  const modnet=await png();
+  assert.ok(original!==modnet);
+  await id('modelSync').click();
+  await id('modelReport').filter({hasText:'已提交'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.saved),{name:'models/modnet-07c308cf0fc7.onnx',size:25888640});
+  await id('modelSelect').selectOption('builtin');
+  assert.ok(await png()===original);
+  await id('modelSelect').selectOption('model');
+  await id('modelLoad').click();
+  await id('currentModel').filter({hasText:'MODNet'}).waitFor();
+  assert.ok(await png()===modnet);
+  await id('modelFile').setInputFiles({name:'bad.onnx',mimeType:'application/octet-stream',buffer:Buffer.alloc(32)});
+  await id('modelReport').filter({hasText:'大小不符'}).waitFor();
+  assert.ok(await png()===modnet);
+  await id('btnRetouch').click();await tool.locator('[data-tool=pen]').click();
+  assert.equal(await id('rtPaths').locator('option').count(),2);
+});
+
+test('verified MODNet mirror download, local cache, and cache deletion', {skip:!process.env.MODNET_TEST_DIR}, async t=>{
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const {page}=await open(browser);
+  page.setDefaultTimeout(30000);
+  let count=0;
+  await page.route('https://dav.example/model.onnx',route=>{
+    count++;
+    assert.equal(route.request().method(),'GET');
+    assert.equal(route.request().postData(),null);
+    return route.fulfill({path:path.join(process.env.MODNET_TEST_DIR,'model_quantized.onnx'),headers:{'Access-Control-Allow-Origin':'*'}});
+  });
+  await page.goto('https://test.local/api/tool-assets/test/index.html');
+  await page.selectOption('#modelSelect','model_quantized');
+  await page.click('#modelLinks summary');
+  await page.fill('#modelAddress','https://dav.example/model.onnx');
+  await page.click('#modelFetch');
+  await page.locator('#modelReport').filter({hasText:'已缓存到本机'}).waitFor();
+  assert.equal(count,1);
+  assert.ok(!await page.isVisible('#modelFetch'));
+  await page.reload();
+  await page.selectOption('#modelSelect','model_quantized');
+  await page.click('#modelLoad');
+  await page.locator('#modelReport').filter({hasText:'已从本地缓存加载'}).waitFor();
+  assert.equal(count,1);
+  await page.click('#modelClear');
+  await page.locator('#modelReport').filter({hasText:'已清除本地缓存'}).waitFor();
+  await page.reload();
+  await page.selectOption('#modelSelect','model_quantized');
+  await page.click('#modelLoad');
+  await page.locator('#modelReport').filter({hasText:'没有可用缓存'}).waitFor();
+  assert.equal(count,1);
+});

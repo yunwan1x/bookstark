@@ -17,9 +17,9 @@
           <i class="fa-solid fa-id-card"></i>
         </div>
         <span class="brand-title">证件照工坊</span>
-        <span class="privacy-badge" id="aiStatusBadge" title="所有 AI 抠图、人脸检测与冲印排版均在浏览器本地完成，照片不上传服务器">
+        <span class="privacy-badge" id="aiStatusBadge" title="模型按需下载，照片仅在浏览器本地处理">
           <span class="status-dot"></span>
-          <span id="aiStatusText">100% 本地 AI 离线抠图 · 不上传人脸</span>
+          <span id="aiStatusText">本地 AI 抠图 · 照片不上传</span>
         </span>
       </div>
 
@@ -94,6 +94,45 @@
             <h2>AI 精修与人像校准</h2>
             <button class="link-btn" id="btnResetAdjust">重置</button>
           </div>
+
+          <div class="model-panel">
+            <div class="model-heading"><b>人像抠图</b><span id="currentModel">内置 · MediaPipe</span></div>
+            <select id="modelSelect" aria-label="抠图模型">
+              <option value="builtin">MediaPipe · 内置</option>
+            </select>
+            <div id="modelActions" hidden>
+              <div class="model-actions">
+                <button class="chip-btn" id="modelLoad">缓存 / WebDAV</button>
+                <button class="chip-btn" id="modelImport">导入文件</button>
+                <input type="file" id="modelFile" accept=".onnx" hidden>
+              </div>
+              <button class="btn btn-primary" id="modelFetch">下载并使用</button>
+              <div class="model-actions">
+                <button class="link-btn" id="modelSync">保存到 WebDAV</button>
+                <button class="link-btn" id="modelClear">清除本地缓存</button>
+              </div>
+            </div>
+            <div id="modelReport" role="status" hidden></div>
+            <button id="modelCancel" class="link-btn" hidden>取消</button>
+          </div>
+          <details class="model-links" id="modelLinks">
+            <summary>模型来源与下载地址</summary>
+            <strong>内置 · MediaPipe</strong>
+            <div id="bundledModels"></div>
+            <strong>可切换 · MODNet</strong>
+            <div id="optionalModels"></div>
+            <p>可用对应版本的镜像直链或本地文件。校验通过后仅在本机推理。</p>
+            <strong>仅供下载 · RMBG 1.4</strong>
+            <div id="rmbgModels"></div>
+            <p>RMBG 仅限非商业使用，<a href="https://huggingface.co/briaai/RMBG-1.4" target="_blank" rel="noopener noreferrer">查看许可</a>。</p>
+            <label for="modelAddress">下载地址 · 可临时替换为自己的 HTTPS 直链</label>
+            <input id="modelAddress" type="url" autocomplete="off" spellcheck="false" aria-label="模型下载地址">
+            <div class="model-actions">
+              <button class="link-btn" id="modelReset">恢复原址</button>
+              <button class="link-btn" id="modelCopy">复制地址</button>
+              <a id="modelOpen" target="_blank" rel="noopener noreferrer">下载 ↗</a>
+            </div>
+          </details>
 
           <div class="control-item">
             <div class="control-label">
