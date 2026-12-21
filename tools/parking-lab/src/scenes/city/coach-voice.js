@@ -50,8 +50,11 @@ export function coachVoice({enabled=true,unavailable,load=decodeBank}={}){
    stop()
    unlock()
    const ticket=generation,issued=performance.now()
+   // Starting a lesson can require a cold network fetch. A newer cue or a
+   // pause still supersedes the greeting immediately. Road advice expires fast.
+   const lifetime=id==='train'||id==='exam'||id==='on'?5500:1400
    bank?.then(data=>{
-     if(!data||ticket!==generation||disposed||document.hidden||performance.now()-issued>1400)return
+     if(!data||ticket!==generation||disposed||document.hidden||performance.now()-issued>lifetime)return
      const cue=data.cues[id]
      if(!cue||context.state!=='running')return
      const active=context.createBufferSource()

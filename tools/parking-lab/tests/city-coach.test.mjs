@@ -251,3 +251,28 @@ test('voice playback cancels late decodes, mute and the active scene without ove
   voice.dispose()
   assert.deepEqual(calls.slice(-3),[cues.on.slice(0,2),'stop','closed'])
 })
+
+test('a slow first download allows a greeting but never revives a stale driving cue',async t=>{
+  let now=0
+  t.mock.method(performance,'now',()=>now)
+  const heard=[]
+  globalThis.document=Object.assign(new EventTarget(),{getElementById(){}})
+  globalThis.AudioContext=class {
+    state='running'
+    createBufferSource(){
+      return {connect(){},disconnect(){},start(_,s){heard.push(s)},stop(){}}
+    }
+    async close(){}
+  }
+  t.after(()=>{delete globalThis.document;delete globalThis.AudioContext})
+  for(const [id,delay] of [['train',2300],['exam',3100],['area',2300],['train',6000]]){
+    const loading=Promise.withResolvers()
+    const voice=coachVoice({load:()=>loading.promise})
+    voice.play(id)
+    now+=delay
+    loading.resolve({cues,buffer:{}})
+    await new Promise(resolve=>setImmediate(resolve))
+    voice.dispose()
+  }
+  assert.deepEqual(heard,[cues.train[0],cues.exam[0]])
+})
