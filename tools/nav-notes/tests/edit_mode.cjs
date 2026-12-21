@@ -1,3 +1,4 @@
+const typeNote = require('./type-note.cjs');
 const assert = require('node:assert/strict');
 
 module.exports = async function editMode({ browser, url, errors }) {
@@ -50,27 +51,32 @@ module.exports = async function editMode({ browser, url, errors }) {
   const note = page.locator('.memo-card').first();
   await hold(note, '#noteDialog');
   const original = await page.inputValue('#editNoteText');
-  await page.fill('#editNoteText', '不要保存');
+  await typeNote(page, '#editNoteText', '不要保存');
+  if (!await page.isVisible('#archiveNote')) await page.tap('#editExtras summary');
   await page.tap('#archiveNote');
   await page.tap('#editNoteForm .modal-foot [data-cancel-edit]');
   await note.tap();
   assert.equal(await page.inputValue('#editNoteText'), original);
   assert.equal(await page.getAttribute('#archiveNote', 'aria-pressed'), 'false');
-  await page.fill('#editNoteText', '#测试 需要归档');
+  await typeNote(page, '#editNoteText', '#测试 需要归档');
+  if (!await page.isVisible('#archiveNote')) await page.tap('#editExtras summary');
   await page.tap('#archiveNote');
   await page.tap('#editNoteForm [type=submit]');
   await page.tap('#tagRail [data-filter-tag=ARCHIVED]');
   await page.locator('.memo-card', { hasText: '需要归档' }).tap();
   assert.equal(await page.getAttribute('#archiveNote', 'aria-pressed'), 'true');
+  if (!await page.isVisible('#pinNote')) await page.tap('#editExtras summary');
   await page.tap('#pinNote');
   assert.equal(await page.getAttribute('#archiveNote', 'aria-pressed'), 'false');
   await page.tap('#editNoteForm [type=submit]');
   await page.tap('#tagRail [data-filter-tag=PINNED]');
   const pinned = page.locator('.memo-card', { hasText: '需要归档' });
   await pinned.press('Enter');
+  if (!await page.isVisible('#deleteNote')) await page.tap('#editExtras summary');
   await page.tap('#deleteNote');
   await page.tap('#deleteDialog [value=cancel]');
   assert(await page.isVisible('#memoGrid #editNoteForm'));
+  if (!await page.isVisible('#deleteNote')) await page.tap('#editExtras summary');
   await page.tap('#deleteNote');
   await page.tap('#deleteDialog [value=delete]');
   await pinned.waitFor({ state: 'detached' });

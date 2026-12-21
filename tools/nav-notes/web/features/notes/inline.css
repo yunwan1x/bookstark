@@ -70,7 +70,13 @@ html[data-theme=light] { --text: #111827; --text-2: #414e64; --text-3: #56657a; 
 #editStatus { margin-left: auto; font-size: 13px; color: var(--text-3); }
 #editNoteForm[data-inline] .btn { min-height: 38px; border-radius: 9px; font-size: 14px; padding-inline: 12px; }
 #editNoteForm .btn-primary { background: var(--accent); color: white; }
-#editTags { white-space: nowrap; }
+#editTags { white-space: nowrap; min-width:0; max-width:35%; }
+#editTags span:not(:empty) { overflow:hidden; text-overflow:ellipsis; background:transparent; padding:0; font-size:14px; }
+#editExtras.has-options summary { color:var(--primary); background:var(--primary-soft); }
+#editNoteForm .modal-foot-right { flex:none; }
+#editNoteForm .modal-foot { gap:6px; }
+#editNoteForm #editStatus { flex:none; }
+#editNoteForm #editExtras { flex:none; }
 .note-link-field { padding: 5px 10px; min-height: 42px; }
 .note-options { flex-wrap: wrap; }
 .format-bar { position: relative; min-width: 0; color: var(--text-2); }
@@ -108,7 +114,7 @@ html[data-theme=light] { --text: #111827; --text-2: #414e64; --text-3: #56657a; 
   .mtag { font-size: 13px; }
   #editNoteForm[data-inline], #noteComposer { padding: 10px; }
   #editNoteForm[data-inline] .modal-body { grid-template-columns: auto minmax(0,1fr); }
-  #editNoteForm[data-inline] .note-options { grid-column: 1/-1; }
+
   #editNoteForm[data-inline] .btn { padding-inline: 10px; min-height: 42px; }
   #editNoteForm[data-inline] #editTags { padding: 0 8px; }
   #editNoteForm[data-inline] .note-link-field { padding: 4px; }
@@ -142,4 +148,50 @@ html[data-theme=light] { --text: #111827; --text-2: #414e64; --text-3: #56657a; 
   #filterHeading { max-width: calc(100% - 178px); }
   #editNoteForm[data-inline] .modal-head { padding-bottom: 4px; }
   #editNoteForm[data-inline] .modal-body { gap: 5px; }
+}
+
+/* Inline editing keeps the same footprint as the note wherever possible. */
+#editNoteForm[data-inline] { position:relative; }
+#editNoteForm[data-inline] .modal-head { position:absolute; top:20px; right:20px; z-index:1; padding:0; }
+#editNoteForm[data-inline] .modal-head h2 { display:none; }
+#editNoteForm[data-inline] .insert-tools { padding-right:40px; }
+#editNoteForm[data-inline] .modal-foot { justify-content:start; align-items:center; }
+#editNoteForm .modal-foot-right { margin-left:0; }
+#editNoteForm #editTags { color:var(--primary); background:var(--primary-soft); border:0; min-height:38px; }
+#editExtras summary { cursor:pointer; font-size:22px; list-style:none; text-align:center; width:38px; line-height:38px; border-radius:9px; }
+#editExtras summary::-webkit-details-marker { display:none; }
+#editExtras[open] summary, #editExtras summary:hover { background:var(--surface-3); }
+#editNoteForm .modal-foot { position:relative; }
+.editor-actions {
+  position:absolute; bottom:100%; left:0; width:min(320px,100%); z-index:6;
+  background:var(--surface); padding:10px; border-radius:14px;
+  border:1px solid var(--border); box-shadow:var(--shadow-lg);
+  display:grid; gap:6px; max-height:40dvh; overflow:auto;
+}
+#editExtras .note-options { display:flex; }
+#editExtras .btn { flex:1; justify-content:start; }
+#editExtras .btn:hover { background:var(--surface-2); }
+#editNoteForm .insert-tools button { font-size:16px; }
+@media(max-width:850px) {
+  #editNoteForm[data-inline] .modal-head { position:static; order:3; }
+  #editNoteForm[data-inline] .modal-head .icon-close { position:absolute; right:8px; top:12px; background:var(--surface); }
+  #editNoteForm[data-inline] #editNoteText { padding-right:30px; }
+  #editNoteForm[data-inline] .insert-tools { padding-right:4px; }
+  #editNoteForm .modal-foot { gap:4px; }
+
+  #editNoteForm .modal-foot-right { margin-left:auto; }
+  #editNoteForm #editStatus { font-size:11px; }
+  #editNoteForm #editTags { padding-inline:7px; max-width:26%; }
+}
+@media(max-width:370px) {
+  #editNoteForm #editStatus { position:absolute; bottom:100%; right:0; background:var(--surface); }
+}
+@media(min-width:851px) {
+  #selectNotes:before { content:''; width:13px; height:13px; border:1.6px solid currentColor; border-radius:4px; }
+  #selectNotes[aria-pressed=true]:before { background:var(--accent); border-color:var(--accent); }
+  .memo-body .code-chip-row { padding:5px 9px 5px 14px; background:var(--surface-3); border:none; }
+  .memo-body .code-chip-row code { font-size:15px; }
+  .memo-body .copy-btn { font-size:0; width:34px; padding:0; }
+  .memo-body .copy-btn:before { content:'\f0c5'; font:900 15px 'Font Awesome 6 Free'; }
+  .memo-body .copy-btn.copied:before { content:'\f00c'; }
 }

@@ -40,6 +40,7 @@ module.exports = async function unified({browser, url, errors}) {
   await click('#batchDelete');
   assert.equal((await read()).trash.length, 2);
   await click('#settingsMenuBtn');
+    assert.equal(await p.locator("#themePills .theme-sample").count(), 4);
   await click('#trashBtn');
   await click('[data-type=notes]');
   assert.equal(await p.locator('#trashRows .desk-row').count(), 0);
@@ -69,6 +70,7 @@ module.exports = async function unified({browser, url, errors}) {
     await click('[data-view-tab=nav]');
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow at '+width);
     await click('#settingsMenuBtn');
+    assert.equal(await p.locator("#themePills .theme-sample").count(), 4);
     assert(await p.locator('#settingsTabs button').evaluateAll(nodes => nodes.every(b => b.scrollHeight <= b.clientHeight)));
     await p.keyboard.press('Escape');
     await click('[data-view-tab=notes]');

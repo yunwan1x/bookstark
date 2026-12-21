@@ -1,3 +1,4 @@
+import { outline } from '../../ui/outline.js';
 import { recycle } from '../settings/trash.js';
 import { confirmDelete } from '../../ui/confirm-delete.js';
 import { bindItemEditing } from '../../ui/edit-mode.js';
@@ -266,8 +267,8 @@ export function bindNotebook() {
 function noteMenu(note) {
   return `<button class="note-more" aria-label="速记操作" popovertarget="actions-${esc(note.id)}">⋯</button>
     <div popover class="note-menu" id="actions-${esc(note.id)}">
-      <button data-act="pin">${note.pinned ? '取消置顶' : '置顶'}</button>
-      <button data-act="tags">编辑标签</button>
-      <button data-act="archive">${note.archived ? '恢复' : '归档'}</button>
-      <button data-act="delete">删除</button></div>`;
+      <button data-act="pin">${outline("pin")} ${note.pinned ? '取消置顶' : '置顶'}</button>
+      <button data-act="tags">${outline("tag")} 编辑标签</button>
+      <button data-act="archive">${outline("archive")} ${note.archived ? '恢复' : '归档'}</button>
+      <button data-act="delete">${outline("trash")} 删除</button></div>`;
 }

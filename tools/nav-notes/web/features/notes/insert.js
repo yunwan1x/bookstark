@@ -1,3 +1,5 @@
+import { mountEditor } from './live-markdown.js';
+import { outline } from '../../ui/outline.js';
 import { format, continueList } from './format.js';
 import { renderNoteBody } from './commands.js';
 import { tagPrefix } from './syntax.js';
@@ -15,16 +17,18 @@ const actions = [
   ['block', '代码块', 'terminal'], ['highlight', '高亮', 'highlighter'],
   ['table', '表格', 'table'], ['rule', '分割线', 'minus'], ['clear', '清除格式', 'eraser'],
 ];
+const strokes = {task:'check', bullet:'list', link:'link', undo:'undo', redo:'redo', code:'code'};
 function tool([key, title, icon, shortcut], label = false) {
   const hint = shortcut ? ' · ' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+') + shortcut : '';
   return `<button type="button" data-insert="${key}" title="${title}${hint}" aria-label="${title}">
-    ${key.startsWith('h') && key.length === 2 ? key.toUpperCase() : '<i aria-hidden="true" class="fa-solid fa-' + icon + '"></i>'}
+    ${key.startsWith('h') && key.length === 2 ? key.toUpperCase() : strokes[key] ? outline(strokes[key]) : '<i aria-hidden="true" class="fa-solid fa-' + icon + '"></i>'}
     ${label ? title : ''}</button>`;
 }
 export const insertTools = `<div class="format-bar">
   <div class="insert-tools" role="group" aria-label="Markdown 格式">
     ${actions.slice(0,12).map(a => tool(a)).join('')}
-    <button type="button" data-preview aria-label="预览" title="预览" aria-pressed="false"><i class="fa-solid fa-eye"></i></button>
+    <button type="button" data-preview aria-label="预览" title="预览" aria-pressed="false">${outline("eye")}</button>
+    <button type="button" data-source aria-pressed="false" aria-label="Markdown 源码" title="查看 Markdown 源码">MD</button>
     <button type="button" data-more-tools aria-label="更多格式" aria-expanded="false" title="更多格式"><i class="fa-solid fa-ellipsis"></i></button>
   </div>
   <div class="format-menu" hidden>${actions.map(a => tool(a,true)).join('')}</div>
@@ -71,6 +75,7 @@ export function bindInsertTools(input) {
   bar.onclick = e => {
     const button = e.target.closest('button');
     if (!button) return;
+    if (button.hasAttribute("data-source")) return;
     if (button === more) return showMenu(menu.hidden);
     const removeSlash = slash && input.value[input.selectionStart - 1] === '/';
     showMenu(false);
@@ -86,12 +91,18 @@ export function bindInsertTools(input) {
     const open = !e.isComposing && e.data === '/' && /(^|\n)\/$/.test(prefix);
     showMenu(open, open);
   });
-  input.addEventListener('keydown', e => {
+  const content = mountEditor(input, e => {
     if (e.isComposing) return;
     if (e.key === 'Escape' && !menu.hidden) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return showMenu(false);
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      form.requestSubmit();
+      return;
     }
     if (!e.metaKey && !e.ctrlKey) {
       if (e.key === 'Enter' && !e.shiftKey && !e.altKey && continueList(input)) e.preventDefault();
@@ -111,7 +122,7 @@ export function bindInsertTools(input) {
     const lift = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
     bar.style.setProperty('--keyboard', lift + 'px');
   }
-  input.addEventListener('focus', dock);
+  content.addEventListener('focus', dock);
   window.visualViewport?.addEventListener('resize', dock);
   window.visualViewport?.addEventListener('scroll', dock);
 }

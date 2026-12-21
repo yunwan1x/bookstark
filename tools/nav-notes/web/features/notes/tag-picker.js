@@ -1,3 +1,4 @@
+import { focusText } from './live-markdown.js';
 import { $, esc } from '../../ui/dom.js';
 import { state } from '../../app/store.js';
 import { computeTagStats, PRESET_TAGS, renderTagRail, tagTone } from './tags.js';
@@ -128,8 +129,12 @@ export function bindTagPicker(renderMemoGrid, updateSearchBadges) {
   for (const [button, field] of [['composeTags', 'noteInput'], ['editTags', 'editNoteText']]) {
     $(button).onclick = () => open($(field));
     $(field).addEventListener('input', () => {
-      const count = parseTags($(field).value).length;
-      $(button).querySelector('span').textContent = count ? String(count) : '';
+      const tags = parseTags($(field).value);
+      const label = $(button).querySelector('span');
+      if (button === 'editTags') {
+        label.textContent = tags.length ? '#' + tags[0] + (tags.length > 1 ? ' +' + (tags.length - 1) : '') : '＋ 标签';
+        $(button).title = tags.length ? '编辑标签 · ' + tags.join('、') : '添加标签';
+      } else label.textContent = tags.length ? String(tags.length) : '';
     });
   }
   $('manageTags').onclick = () => showList(mode === 'manage' ? 'filter' : 'manage', false);
@@ -146,7 +151,7 @@ export function bindTagPicker(renderMemoGrid, updateSearchBadges) {
   };
   dialog.onclose = () => {
     if (dialog.open) return;
-    if (input) input.focus({ preventScroll: true });
+    if (input) focusText(input);
     $('noteComposer').classList.remove('opening');
   };
 

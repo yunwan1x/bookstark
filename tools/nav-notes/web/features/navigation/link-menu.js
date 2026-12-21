@@ -1,3 +1,5 @@
+import { outline } from '../../ui/outline.js';
+import { shortcutMark } from '../../platform/brands.js';
 import { esc, showToast } from '../../ui/dom.js';
 import { sheet, button, refresh } from '../../ui/sheet.js';
 import { data, networks, state, viewPrefs, commitData } from '../../app/store.js';
@@ -38,6 +40,10 @@ export function linkMenu(id) {
       <button class="text-action" id="addRelated">＋ 写一条</button></div>
       ${notes.map((n) => `<button class="related-note" data-jump="${esc(n.id)}">${n.archived ? '归档 · ' : ''}${esc(n.content.slice(0, 76))}</button>`).join('')}` : ''}`,
     button('trashLink', '删除网址', 'btn-danger-ghost') + '<button class="btn" data-dismiss>关闭</button>');
+  dialog.querySelector('h2').insertAdjacentHTML('afterbegin', shortcutMark(link));
+  for (const [id, icon] of [['copyLink','copy'], ['pinLink','pin'], ['moveLink','move'], ['quickLinkEdit','edit']]) {
+    dialog.querySelector('#' + id).insertAdjacentHTML('afterbegin', outline(icon));
+  }
   if (matchMedia('(min-width:851px)').matches) {
     const tile = [...document.querySelectorAll('.url-tile')].find(t => t.dataset.linkId === id);
     if (tile) {
@@ -53,7 +59,7 @@ export function linkMenu(id) {
       focusMemo(jump.dataset.jump);
     } else if (e.target.closest('a')) {
       dialog.close();
-    } else if (e.target.id === 'copyLink') {
+    } else if (e.target.id === "copyLink") {
       copyText(current.url, e.target);
     } else if (e.target.id === 'addRelated') {
       dialog.close();

@@ -1,3 +1,4 @@
+const typeNote = require('./type-note.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
@@ -99,12 +100,12 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.keyboard.press('Escape');
   await page.click('[data-view-tab=notes]');
   await page.click('#write');
-  await page.fill('#noteInput', '临时草稿');
+  await typeNote(page, '#noteInput', '临时草稿');
   await page.click('[data-view-tab=nav]');
   await page.click('[data-view-tab=notes]');
   await page.click('#write');
   assert.equal(await page.inputValue('#noteInput'), '临时草稿');
-  await page.fill('#noteInput', '#运维 检查镜像\ndocker images');
+  await typeNote(page, '#noteInput', '#运维 检查镜像\ndocker images');
   await page.keyboard.press('Control+Enter');
   await page.keyboard.press('Control+k');
   await page.fill('.palette input', 'docker');
@@ -146,7 +147,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await shot('notes');
   await page.waitForTimeout(380);
   await page.click('#write');
-  await page.fill('#noteInput', '草稿');
+  await typeNote(page, '#noteInput', '草稿');
   await page.click('#settingsMenuBtn');
   await page.check('#lightMode');
   assert(await page.locator('html.lightweight').count());

@@ -1,3 +1,4 @@
+import { outline } from '../../ui/outline.js';
 export const board = `
 <section class="board-card" id="urlBoardSection" aria-label="网址大盘">
 
@@ -11,14 +12,14 @@ export const board = `
     <div class="board-right">
       <h2 id="linkHeading"></h2><button id="selectLinks" hidden>全选</button>
       <div class="env-bar" id="envBar" role="radiogroup" aria-label="当前环境"></div>
-      <div class="layouts"><button id="showGrid" aria-label="图标模式"><i class="fa-solid fa-border-all"></i></button>
-      <button id="linkLayout" aria-label="列表模式"><i class="fa-solid fa-list"></i></button></div>
+      <div class="layouts"><button id="showGrid" aria-label="图标模式">${outline("grid")}</button>
+      <button id="linkLayout" aria-label="列表模式">${outline("list")}</button></div>
       <div class="edit-controls">
       <button type="button" class="mode-switch" role="switch" data-edit-mode="nav" aria-checked="false">
-        <i class="fa-solid fa-sliders" aria-hidden="true"></i><span id="linkMode">整理</span>
+        ${outline("sort")}<span id="linkMode">整理</span>
       </button>
       <button type="button" id="addLinkBtn" aria-label="添加网址">
-        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+        ${outline("plus")}
         <span>新建</span>
       </button></div>
     </div>

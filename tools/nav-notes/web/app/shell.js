@@ -23,7 +23,7 @@ export function bindShell() {
     updateSearchBadges();
   };
   document.addEventListener('keydown', (e) => {
-    if (document.querySelector('dialog:modal') || e.isComposing) return;
+    if (document.querySelector('dialog:modal') || e.isComposing || e.target.isContentEditable) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openPalette();

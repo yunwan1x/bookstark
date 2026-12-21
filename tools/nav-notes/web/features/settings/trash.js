@@ -1,3 +1,5 @@
+import { outline } from '../../ui/outline.js';
+import { shortcutMark } from '../../platform/brands.js';
 import { esc, genId, showToast } from '../../ui/dom.js';
 import { data, commitData } from '../../app/store.js';
 import { refresh, sheet, button } from '../../ui/sheet.js';
@@ -51,7 +53,7 @@ export function openTrash() {
     for (const tab of dialog.querySelectorAll('[data-type]')) tab.setAttribute('aria-pressed', tab.dataset.type === kind);
     dialog.querySelector('#pickTrash').textContent = picking ? '取消' : '多选';
     dialog.querySelector('#trashRows').innerHTML = rows.map(({ id, item, deletedAt, kind }) =>
-      `<div class="desk-row"><div><strong>${esc((item.title || item.content || '').slice(0, 76))}</strong>
+      `<div class="desk-row"><span class="trash-icon">${kind === 'links' ? shortcutMark(item) : outline('note')}</span><div><strong>${esc((item.title || item.content || '').slice(0, 76))}</strong>
       <small>${kind === 'links' ? '网址' : '速记'} · ${new Date(deletedAt).toLocaleDateString()}</small></div>
       ${picking ? `<input type="checkbox" aria-label="选择记录" value="${esc(id)}">` :
         `<button class="text-action" data-recover="${esc(id)}">恢复</button>`}</div>`,

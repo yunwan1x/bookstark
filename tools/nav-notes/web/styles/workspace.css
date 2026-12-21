@@ -12,10 +12,10 @@ body, .topbar { background:var(--bg); }
   position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0; border:0;
 }
 .topbar:has(.search-wrap:focus-within,.search-wrap input:not(:placeholder-shown)) #openSearch { display:none; }
-.workspace { width:min(1400px,94%); padding-top:0; }
+.workspace { width:min(1240px,95%); padding-top:0; }
 .links-main, .feed-col { min-width:0; padding-top:26px; }
 .board-right, .paper-head { min-height:44px; gap:12px; }
-#linkHeading { margin-right:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:23px; }
+#linkHeading { margin-right:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(23px,2vw,30px); }
 #linkHeading small { color:var(--text-2); font-size:16px; font-weight:500; }
 .board-right > :not(h2) { flex:none; }
 .layouts, .env-options, .mode-switch, #selectNotes, #selectLinks {
@@ -33,8 +33,8 @@ body, .topbar { background:var(--bg); }
 .mode-switch, #selectNotes, #selectLinks { padding-inline:14px; height:44px; order:-1; color:var(--text); }
 [data-editing=nav] :is(#addLinkBtn,.layouts,#envBar,.pin-mark) { display:none; }
 [data-editing=nav] .mode-switch { color:white; background:var(--accent); }
-[data-editing=nav] .mode-switch i { display:none; }
-#urlGrid { gap:14px; padding-top:20px; }
+[data-editing=nav] .mode-switch :is(i,svg) { display:none; }
+#urlGrid { gap:12px; padding-top:22px; }
 #urlGrid[data-layout=list] { --cols:1; }
 #urlGrid[data-layout=list] .u-ico { box-sizing:content-box; padding-right:18px; border-right:1px solid var(--border); }
 [data-layout=list] .link-more { opacity:1; pointer-events:auto; }
@@ -102,7 +102,7 @@ body, .topbar { background:var(--bg); }
   #settingsTabs { flex-direction:column; gap:6px; border:0; }
   #settingsTabs button { text-align:left; padding-left:14px; border-radius:10px; }
   #settingsTabs button.active { background:var(--primary-soft); border:none; }
-  #general,#backup { padding:0 18px 16px; background:var(--surface); border:1px solid var(--border); border-radius:14px; }
+  #general,#backup { padding:18px; background:var(--surface); border:1px solid var(--border); border-radius:14px; }
 }
 @media(max-width:850px) {
   .desktop,.group-tab :is(i,svg,small),#linkHeading { display:none; }
@@ -118,12 +118,12 @@ body, .topbar { background:var(--bg); }
   .tag-rail { padding:10px 0 0; margin:0; border:0; }
   .tag-rail-list button,#openTags,#todoFilter { flex:none; padding:0 10px; text-align:center; width:auto; font-size:14px; }
   #openTags { order:5; }
-  #todoCount,#todoFilter i,#openTags .fa-tags { display:none; }
+  #todoCount,#todoFilter svg,.tag-btn .outline,#openTags .fa-tags { display:none; }
   #urlGrid { gap:8px; padding-top:14px; }
   .url-tile { border-radius:11px; }
-  .url-tile-link { min-height:94px; padding:12px 4px; gap:9px; }
-  .url-tile .u-ico { font-size:32px; }
-  .u-txt strong { font-size:13px; }
+  .url-tile-link { min-height:94px; padding:10px 4px; gap:8px; }
+  .url-tile .u-ico { font-size:clamp(32px,9.8vw,46px); }
+  .u-txt strong { font-size:14px; }
   #linkBatch { font-size:14px; gap:6px; }
   #batchDelete,#batchGroup { padding-inline:6px; }
   #settingsTabs button { white-space:nowrap; font-size:14px; }
@@ -135,7 +135,7 @@ body, .topbar { background:var(--bg); }
   .env-pill { width:clamp(45px,13vw,62px); font-size:13px; }
   .layouts button,#linkLayout { min-width:31px; }
   .mode-switch,#addLinkBtn,#selectNotes { padding-inline:10px; font-size:14px; }
-  .mode-switch i { display:none; }
+  .mode-switch :is(i,svg) { display:none; }
   .board-right .edit-controls { margin-left:auto; }
   .env-bar { margin:0; }
   .search-wrap:has(input:not(:placeholder-shown)):not(:focus-within) { margin-left:auto; }
@@ -143,21 +143,13 @@ body, .topbar { background:var(--bg); }
 @media(max-width:370px) {
   .board-right,.board-right .edit-controls { gap:4px; }
   .board-right #addLinkBtn { font-size:0; gap:0; padding:0; }
-  #addLinkBtn i { font-size:16px; }
+  #addLinkBtn svg { font-size:19px; }
   .mode-switch { padding-inline:6px; }
   .layouts button,#linkLayout { min-width:28px; }
 }
 @media(max-width:740px){.env-pill {height:44px}}
 #selectLinks { order:0; }
 #settingsTabs button.active { box-shadow:none; color:var(--primary); }
-.theme-pills button { position:relative; }
-.theme-pills button:after {
-  position:absolute; content:''; inset:17px 18px auto; height:31px;
-  background:linear-gradient(var(--accent) 0 0) 0 0 / 22% 6px no-repeat,
-    repeating-linear-gradient(to right,#96a6bd50 0 18%,transparent 18% 21%) right bottom/72% 22px no-repeat,
-    linear-gradient(#aab6c85e 0 0) left bottom/22% 18px no-repeat;
-}
-.theme-pills button.active { outline:1px solid var(--primary); }
 #snapshotRows { border-left:1px solid var(--border); padding-left:12px; margin:0 0 10px 6px; }
 #snapshotRows i { margin-left:-17px; font-size:9px; color:var(--primary); }
 #backup #saveSnapshotBtn { background:var(--accent); color:#fff; padding-inline:14px; }
@@ -173,3 +165,58 @@ body, .topbar { background:var(--bg); }
 #trashDialog .desk-tabs button { white-space:nowrap; padding-inline:6px; }
 #trashRows input { width:20px; height:20px; flex:none; }
 #linkDialog.inline-link { overflow:hidden; }
+
+/* Optical sizing across the two workspaces. */
+.outline { flex:none; pointer-events:none; vertical-align:-.17em; font-size:1.18em; }
+#openSearch, #settingsMenuBtn { color:var(--text); font-size:19px; }
+.brand { font-size:25px; }
+.view-seg-btn { font-size:18px; font-weight:700; }
+#linkHeading, #filterHeading { letter-spacing:-.035em; font-weight:750; }
+#linkHeading small { margin-left:4px; font-weight:550; }
+#urlGrid .url-tile { box-shadow:0 2px 4px #16285105,0 1px 1px #16285106; }
+#urlGrid .url-tile:is(:focus-within,:hover) { background:var(--primary-soft); border-color:var(--primary-border); }
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .url-tile:not(.moving) { transition:background .14s,border-color .14s,box-shadow .14s; }
+  #urlGrid .url-tile:hover { box-shadow:0 3px 12px #125de615; }
+}
+#urlGrid .u-txt strong { font-weight:700; letter-spacing:-.025em; }
+html[data-theme=dark] { --bg:#101115; --surface:#1b1d23; --surface-2:#16181e; --border:#30333c; --text:#f5f6fa; --primary-soft:#17294a; }
+html[data-theme=dark] .topbar { background:#14161b; }
+html[data-theme=dark] .url-tile { background:linear-gradient(150deg,#202229,#191b20); }
+html[data-theme=dark] #urlGrid .url-tile[aria-pressed=true] { background:var(--primary-soft); }
+@media(min-width:851px) {
+  .topbar { padding-inline:max(2.5%,(100% - 1240px)/2); }
+  .view-seg-btn { padding-inline:32px; }
+  #filterHeading { font-size:clamp(23px,2vw,30px); }
+  .board-left, .tag-rail { padding-right:18px; }
+  #groupTabs .group-tab, .tag-btn, #todoFilter { font-size:17px; font-weight:570; min-height:47px; gap:14px; }
+  .tag-btn-left { gap:14px; }
+  .tag-dot { width:11px; height:11px; }
+  #todoFilter svg { margin-right:6px; }
+  #groupTabs .group-tab.active, .tag-btn.active { font-weight:700; }
+  .rail-label,#openTags { font-size:16px; }
+  #urlGrid[data-layout=grid] { gap:clamp(9px,.85vw,13px); }
+  [data-density=normal] [data-layout=grid] .url-tile-link {
+    min-height:120px; aspect-ratio:1.06; gap:clamp(9px,1vw,16px); padding:10px 5px;
+  }
+  [data-density=normal] [data-layout=grid] .url-tile .u-ico { font-size:clamp(46px,5vw,69px); }
+  [data-density=normal] #urlGrid .u-txt strong { font-size:clamp(16px,1.38vw,20px); }
+  [data-layout=list] .url-tile .u-ico { font-size:45px; }
+  #urlGrid .link-more { font-size:17px; }
+  .memo-body { font-size:18px; }
+  .memo-body h3 { font-size:23px; }
+  .memo-card { padding:18px 22px; }
+  .memo-foot { font-size:14px; }
+  .memo-grid { gap:12px; }
+  .mtag { font-size:15px; }
+}
+@media(max-width:850px) {
+  #openSearch, #settingsMenuBtn { font-size:17px; }
+  .view-seg-btn { font-size:17px; }
+  #filterHeading { font-size:21px; }
+  #urlGrid[data-layout=grid] { gap:7px; }
+  [data-layout=grid] .url-tile-link { min-height:clamp(85px,24vw,128px); }
+  [data-layout=list] .url-tile-link { padding-left:6px; }
+  [data-layout=list] .url-tile .u-txt strong { font-size:17px; }
+  .memo-body h3 { font-size:19px; }
+}

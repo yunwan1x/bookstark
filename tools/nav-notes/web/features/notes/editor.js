@@ -1,3 +1,5 @@
+import { focusText } from './live-markdown.js';
+import { outline } from '../../ui/outline.js';
 import { insertTools, bindInsertTools } from './insert.js';
 import { setEditing } from '../../ui/edit-mode.js';
 import { $, genId, showToast } from '../../ui/dom.js';
@@ -12,25 +14,31 @@ export const noteDialog = `
   <form class="modal-box" id="editNoteForm" aria-label="编辑速记">
     <div class="modal-head">
       <h2 id="editNoteTitle">编辑速记</h2>
-      <span id="editStatus" role="status"></span>
-      <button type="button" class="icon-close" data-fold-edit aria-label="收起并保留草稿" title="收起并保留草稿"><i class="fa-solid fa-xmark"></i></button>
+
+      <button type="button" class="icon-close" data-fold-edit aria-label="收起并保留草稿" title="收起并保留草稿">${outline("close")}</button>
     </div>
     <div class="modal-body">
       ${insertTools}
       <textarea id="editNoteText" aria-label="速记内容" required autofocus></textarea>
-      <button type="button" id="editTags" class="tag-trigger" aria-haspopup="dialog">
-        <i class="fa-solid fa-tags"></i> 标签<span></span><i class="fa-solid fa-chevron-right"></i>
-      </button>
-      <label id="noteLinkField" class="note-link-field"><i class="fa-solid fa-link"></i>
-        <select id="noteLink" aria-label="关联网址"></select>
-      </label>
-      <div class="note-options">
-        <button type="button" class="btn" id="pinNote" aria-pressed="false"><i class="fa-solid fa-thumbtack"></i> 置顶</button>
-        <button type="button" class="btn" id="archiveNote" aria-pressed="false"><i class="fa-solid fa-box-archive"></i> 归档</button>
-      </div>
     </div>
     <div class="modal-foot">
-      <button type="button" class="btn btn-danger-ghost" id="deleteNote"><i class="fa-solid fa-trash"></i> 删除</button>
+      <button type="button" id="editTags" class="tag-trigger" aria-haspopup="dialog">
+        <span>＋ 标签</span>
+      </button>
+      <details id="editExtras">
+        <summary aria-label="更多速记操作" title="关联网址、置顶、归档和删除">⋯</summary>
+        <div class="editor-actions">
+          <label id="noteLinkField" class="note-link-field">${outline("link")}
+            <select id="noteLink" aria-label="关联网址"></select>
+          </label>
+          <div class="note-options">
+            <button type="button" class="btn" id="pinNote" aria-pressed="false">${outline("pin")} 置顶</button>
+            <button type="button" class="btn" id="archiveNote" aria-pressed="false">${outline("archive")} 归档</button>
+          </div>
+          <button type="button" class="btn btn-danger-ghost" id="deleteNote">${outline("trash")} 删除</button>
+        </div>
+      </details>
+      <span id="editStatus" role="status"></span>
       <div class="modal-foot-right">
         <button type="button" class="btn" data-cancel-edit>取消</button>
         <button type="submit" class="btn btn-primary">保存</button>
@@ -44,6 +52,7 @@ function updateOptions(pinned, archived) {
   $('archiveNote').setAttribute('aria-pressed', String(archived));
   $('pinNote').title = pinned ? '取消置顶' : '置顶';
   $('archiveNote').title = archived ? '恢复到列表' : '归档';
+  $('editExtras').classList.toggle('has-options', pinned || archived || !!$('noteLink').value);
 }
 
 // The same form is used for a new linked note from the URL menu and inline edits.
@@ -63,6 +72,7 @@ export function openNoteEditor(id, link) {
   const note = id ? data.notes.find((n) => n.id === id) : { content: '', linkId: link?.id };
   if (!note) return;
   const form = $('editNoteForm');
+  $('editExtras').open = false;
   form.dataset.id = id || '';
   form.dataset.key = id ? 'edit-' + id : 'link-' + link.id;
   const draft = readDraft(form.dataset.key);
@@ -92,7 +102,7 @@ export function openNoteEditor(id, link) {
   form.dataset.loading = 'true';
   $('editNoteText').dispatchEvent(new Event('input'));
   delete form.dataset.loading;
-  $('editNoteText').focus({ preventScroll: true });
+  focusText($('editNoteText'));
   form.scrollIntoView({ block: 'nearest' });
   $('editNoteText').setSelectionRange(text.length, text.length);
   if (restored) showToast('已恢复未提交的草稿');
@@ -101,6 +111,10 @@ export function openNoteEditor(id, link) {
 export function bindNoteEditor() {
   bindInsertTools($('editNoteText'));
   const form = $('editNoteForm');
+  const extras = $('editExtras');
+  document.addEventListener('pointerdown', e => {
+    if (extras.open && !extras.contains(e.target) && !document.querySelector('#deleteDialog[open]')) extras.open = false;
+  });
   const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true';
   const field = $('editNoteText');
   function draft() {
@@ -112,11 +126,13 @@ export function bindNoteEditor() {
   }
   $('pinNote').onclick = () => { updateOptions(!pressed('pinNote'), false); draft(); };
   $('archiveNote').onclick = () => { updateOptions(false, !pressed('archiveNote')); draft(); };
-  $('noteLink').onchange = draft;
+  $('noteLink').onchange = () => {
+    updateOptions(pressed('pinNote'), pressed('archiveNote'));
+    draft();
+  };
   field.oninput = () => {
     if (!form.dataset.loading) draft();
-    field.style.height = 'auto';
-    field.style.height = Math.max(146, field.scrollHeight + 4) + 'px';
+
   };
   function fold() {
     parkEditor();
@@ -135,7 +151,8 @@ export function bindNoteEditor() {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      fold();
+      if (extras.open) extras.open = false;
+      else fold();
     } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       form.requestSubmit();

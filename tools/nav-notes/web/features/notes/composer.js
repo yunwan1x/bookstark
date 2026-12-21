@@ -1,3 +1,4 @@
+import { focusText } from './live-markdown.js';
 import { bindInsertTools } from './insert.js';
 import { $, genId, showToast } from '../../ui/dom.js';
 import { data, state, saveData } from '../../app/store.js';
@@ -37,7 +38,7 @@ export function bindComposer() {
       input.value = prefill;
     }
     composer.dispatchEvent(new Event('editor-reset'));
-    input.focus();
+    focusText(input);
     input.dispatchEvent(new Event('input'));
     composer.classList.remove('opening');
   };
@@ -52,7 +53,7 @@ export function bindComposer() {
     const prefix = start > 0 && !/\s/.test(ta.value[start - 1]) ? ' ' : '';
     ta.value = ta.value.slice(0, start) + prefix + tagText + ta.value.slice(end);
     const nextPos = start + prefix.length + tagText.length;
-    ta.focus();
+    focusText(ta);
     ta.setSelectionRange(nextPos, nextPos);
     ta.dispatchEvent(new Event('input'));
   };
@@ -75,7 +76,7 @@ export function bindComposer() {
     const content = ta.value.trim();
     if (!content) {
       showToast('先写点内容再记下来吧');
-      ta.focus();
+      focusText(ta);
       return;
     }
     const now = Date.now();
@@ -92,6 +93,7 @@ export function bindComposer() {
       return;
     }
     ta.value = '';
+    ta.form.dispatchEvent(new Event('editor-reset'));
     prefill = '';
     writeDraft('new');
     markDraft(true);

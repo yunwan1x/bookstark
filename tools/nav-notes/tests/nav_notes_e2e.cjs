@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const typeNote = require('./type-note.cjs');
 'use strict';
 
 const assert = require('assert');
@@ -178,7 +179,7 @@ function startStaticServer(root) {
     await page.click('[data-view-tab="notes"]');
     assert.strictEqual(await page.locator('.memo-card').count(), 4, '4 default memos');
     await page.click("#write");
-    await page.fill('#noteInput', '#模型 #新卡 DeepSeek-R1 量化权重\n/data/models/deepseek-r1-32b.gguf');
+    await typeNote(page, '#noteInput', '#模型 #新卡 DeepSeek-R1 量化权重\n/data/models/deepseek-r1-32b.gguf');
     await page.click('#submitNoteBtn');
     assert.strictEqual(await page.locator('.memo-card').count(), 5, '5 memos after add');
     const newCard = page.locator('.memo-card', { hasText: 'DeepSeek-R1' });
@@ -192,7 +193,7 @@ function startStaticServer(root) {
 
     // 8. Edit a note inline
     await newCard.click();
-    await page.fill('#editNoteText', '#模型 #新卡 DeepSeek-R1 32B 已校验\n/data/models/deepseek-r1-32b.gguf');
+    await typeNote(page, '#editNoteText', '#模型 #新卡 DeepSeek-R1 32B 已校验\n/data/models/deepseek-r1-32b.gguf');
     await page.click('#editNoteForm [type=submit]');
     assert.ok((await newCard.textContent()).includes('已校验'));
 
@@ -287,6 +288,7 @@ function startStaticServer(root) {
     await require('./desk.cjs')({browser, url, shots: SHOT_DIR, errors});
     await require('./modern.cjs')({browser, url, errors});
     await require('./inline.cjs')({browser, url, errors});
+    await require("./live.cjs")({browser,url,errors});
     await require("./unified.cjs")({browser, url, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
     console.log('PASS: NavNotes E2E (two separate tabs, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');

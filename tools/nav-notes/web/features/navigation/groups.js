@@ -1,3 +1,4 @@
+import { outline } from '../../ui/outline.js';
 import { setEditing } from '../../ui/edit-mode.js';
 import { $, esc } from '../../ui/dom.js';
 import { openGroups, orderedGroups, groupOf, changeGroup, groupEditor } from './organize.js';
@@ -14,9 +15,9 @@ export function renderGroupTabs() {
   const counts = new Map();
   for (const link of data.links) counts.set(groupOf(link), (counts.get(groupOf(link)) || 0) + 1);
   host.innerHTML = `
-    <button class="group-tab" data-group="ALL"><i class="fa-solid fa-link"></i><span>全部<span class="desktop">网址</span></span></button>
-    <button class="group-tab desktop" data-kind="pin"><i class="fa-solid fa-thumbtack"></i>置顶</button>
-    <button class="group-tab desktop" data-kind="recent"><i class="fa-solid fa-clock-rotate-left"></i>最近访问</button>
+    <button class="group-tab" data-group="ALL">${outline("link")}<span>全部<span class="desktop">网址</span></span></button>
+    <button class="group-tab desktop" data-kind="pin">${outline("pin")}置顶</button>
+    <button class="group-tab desktop" data-kind="recent">${outline("history")}最近访问</button>
     <div class="rail-label desktop">分组<button id="newGroup" aria-label="新建分组">＋</button></div>
     ${groups.map((group,i) => `<div class="group-row" draggable="${wide.matches && $('appRoot').dataset.editing === 'nav'}">
       <button class="group-tab" data-group="${esc(group)}">

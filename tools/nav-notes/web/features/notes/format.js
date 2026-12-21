@@ -1,3 +1,4 @@
+import { editorFor, focusText } from './live-markdown.js';
 import { tagPrefix } from './syntax.js';
 
 const marks = { bold: '**', italic: '*', strike: '~~', highlight: '==', code: '`' };
@@ -10,20 +11,14 @@ function clearFormat(text) {
     .replace(/(\*\*|~~|==|`|\*)(.+?)\1/g, '$2')).join('\n');
 }
 
-// One native editing operation keeps toolbar changes in the text area's undo stack.
+// One transaction per toolbar action keeps Markdown offsets and undo in sync.
 function replace(input, start, end, value, left = value.length, right = left) {
-  input.focus({ preventScroll: true });
-  input.setSelectionRange(start, end);
-  if (!document.execCommand?.(value ? 'insertText' : 'delete', false, value)) {
-    input.setRangeText(value, start, end, 'end');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-  input.setSelectionRange(start + left, start + right);
+  editorFor(input).replace(start, end, value, left, right);
 }
 
 export function format(input, type, slash = false) {
-  input.focus({ preventScroll: true });
-  if (type === 'undo' || type === 'redo') return document.execCommand(type);
+  focusText(input);
+  if (type === 'undo' || type === 'redo') return editorFor(input).history(type);
   const { value, selectionEnd: end } = input;
   const start = input.selectionStart - (slash ? 1 : 0);
   const selected = slash ? '' : value.slice(start, end);

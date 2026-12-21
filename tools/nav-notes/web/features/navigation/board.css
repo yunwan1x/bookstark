@@ -57,9 +57,7 @@
   width: 1em;
   height: 1em;
   border-radius: 50%;
-  background:
-    linear-gradient(45deg, transparent 41%, #6862ed 41%),
-    repeating-linear-gradient(45deg, #6862ed 0 8%, transparent 8% 11%);
+
 }
 .mark-chrome:before {
   background:
@@ -181,3 +179,11 @@
 [data-editing=nav] .link-more { display: none; }
 .url-tile .pin-mark { left: 5px; top: 5px; right: auto; }
 [data-layout=list] .url-tile-link { padding-right: 40px; }
+.mark-spotify:before { color:#12bf59; }
+.mark-trello:before,.mark-dropbox:before { color:#0866ed; }
+.mark-discord:before { color:#5865f2; }
+.mark-gitlab:before { background:linear-gradient(135deg,#e6421f,#ff901f); background-clip:text; color:transparent; }
+.mark-linear:before {
+  background:linear-gradient(45deg,transparent 43%,#6468ed 43%),
+    repeating-linear-gradient(45deg,#6468ed 0 7%,transparent 7% 11%);
+}

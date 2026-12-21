@@ -1,3 +1,4 @@
+import { outline } from '../../ui/outline.js';
 import { $, esc } from '../../ui/dom.js';
 import { TONES } from '../../platform/icons.js';
 import { data, state } from '../../app/store.js';
@@ -96,9 +97,9 @@ export function renderTagRail() {
   const todo = $('todoFilter');
   const open = $('openTags');
   host.innerHTML =
-    item('ALL', '全部速记', totalActive, '', '<i class="fa-solid fa-file-lines"></i>') +
-    item('PINNED', '已置顶', pinnedCount, '', '<i class="fa-solid fa-thumbtack fa-xs"></i>') +
-    item('ARCHIVED', '已归档', archivedCount, '', '<i class="fa-solid fa-box-archive fa-xs"></i>');
+    item('ALL', '全部速记', totalActive, '', outline("note")) +
+    item('PINNED', '已置顶', pinnedCount, '', outline("pin")) +
+    item('ARCHIVED', '已归档', archivedCount, '', outline("archive"));
 
   host.children[1].after(todo);
   host.querySelector('[data-filter-tag=ARCHIVED]').after(open);

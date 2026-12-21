@@ -1,3 +1,4 @@
+const typeNote = require('./type-note.cjs');
 const assert = require('node:assert/strict');
 
 module.exports = async function notesTags({ browser, url, errors }) {
@@ -68,7 +69,7 @@ module.exports = async function notesTags({ browser, url, errors }) {
   await row('工作').tap();
   await tap('#applyTags');
   assert.equal(await page.inputValue('#noteInput'), '');
-  await page.fill('#noteInput', '#工作 草稿');
+  await typeNote(page, '#noteInput', '#工作 草稿');
   await tap('#composeTags');
   await row('工作').tap();
   await tap('#tagCancel');

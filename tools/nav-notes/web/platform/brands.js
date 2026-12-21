@@ -2,6 +2,18 @@ import { resolveIconMeta } from './icons.js';
 
 // Bundled marks stay sharp offline. Explicit icon choices take precedence.
 const marks = new Map([
+  ['notion.com', 'notion'],
+  ['mail.google.com', 'gmail'],
+  ['gmail.com', 'gmail'],
+  ['drive.google.com', 'drive'],
+  ['spotify.com', 'spotify'],
+  ['open.spotify.com', 'spotify'],
+  ['chrome.google.com', 'chrome'],
+  ['reddit.com', 'reddit'],
+  ['discord.com', 'discord'],
+  ['trello.com', 'trello'],
+  ['jira.com', 'jira'],
+  ['dropbox.com', 'dropbox'],
   ['gitlab.com', 'gitlab'],
   ['cloudflare.com', 'cloudflare'],
   ['atlassian.com', 'jira'],
@@ -26,6 +38,7 @@ const marks = new Map([
 ]);
 
 export const brandNames = [
+  'gmail', 'drive', 'spotify', 'reddit', 'discord', 'trello', 'dropbox',
   'docker',
   'github',
   'youtube',
@@ -50,6 +63,9 @@ export const brandNames = [
 ];
 // Small vector marks avoid relying on glyphs missing from the bundled brand font.
 const symbols = {
+  gmail: '<path fill="#4285f4" d="M1 9h6v20H3q-2 0-2-2Z"/><path fill="#34a853" d="M25 9h6v18q0 2-2 2h-4Z"/><path fill="#ea4335" d="M7 6l9 7 9-7v8l-9 7-9-7Z"/><path fill="#c5221f" d="M1 10V7q0-6 6-1v8Z"/><path fill="#fbbc04" d="M31 10V7q0-6-6-1v8Z"/>',
+  drive: '<path fill="#00ac47" d="M1 21 11 3h10L11 21Z"/><path fill="#ffba00" d="M11 3h10l10 18H21Z"/><path fill="#2684fc" d="M1 21h30l-5 8H6Z"/><path fill="#00832d" d="M11 3h10l-5 9Z"/><path fill="#0066da" d="M1 21h10l-5 8Z"/><path fill="#ea4335" d="M21 21h10l-5 8Z"/>',
+  reddit: '<circle cx="16" cy="16" r="16" fill="#ff4500"/><g fill="white"><ellipse cx="16" cy="18" rx="10" ry="7"/><circle cx="7" cy="15" r="3"/><circle cx="25" cy="15" r="3"/><circle cx="23" cy="8" r="2"/></g><path fill="none" stroke="white" stroke-width="1.5" d="M16 12l1-6 6 2"/><path fill="none" stroke="#ff4500" stroke-linecap="round" d="M12 21q4 3 8 0"/><g fill="#ff4500"><circle cx="12" cy="17" r="1.7"/><circle cx="20" cy="17" r="1.7"/></g>',
   redis:
     [10, 5, 0]
       .map(
@@ -86,7 +102,8 @@ export function bundledMark(link, url) {
     const { hostname, pathname } = new URL(url);
     const domain = hostname.replace(/^www\./, '');
     const name =
-      domain === 'google.com' && pathname.startsWith('/chrome/') ? 'chrome' : marks.get(domain);
+      domain === 'google.com' && /^\/chrome(?:\/|$)/.test(pathname) ? 'chrome' :
+      domain.endsWith('.atlassian.net') && pathname.startsWith('/jira') ? 'jira' : marks.get(domain);
     return brandMarkup(name);
   } catch {
     return '';

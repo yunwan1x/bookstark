@@ -23,3 +23,25 @@ dialog.palette { max-width: 680px; }
   .palette footer { display: none; }
   .palette #scopes button { padding-inline: 4px; font-size: 14px; }
 }
+.palette .query { background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:9px 12px; }
+.palette .query:focus-within { border-color:var(--primary-border); }
+#scopes { background:transparent; border-bottom:1px solid var(--border); border-radius:0; gap:10px; padding:0; }
+#scopes button { flex:0 1 68px; border-radius:0; color:var(--text-2); }
+#scopes [aria-pressed=true] { background:none; color:var(--primary); box-shadow:inset 0 -3px currentColor; }
+#matches .result { border:1px solid var(--border); margin-bottom:6px; gap:6px; }
+#matches .result.highlight { border-color:var(--primary-border); }
+.result .jump-note { display:flex; align-items:center; gap:12px; }
+.result :is(.jump-note,a.primary) > span:not(.mark) {
+  min-width:0; display:block; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.result small { font-weight:450; overflow:hidden; text-overflow:ellipsis; }
+.result .jump-note small { color:var(--primary); }
+.jump-note code { white-space:pre-wrap; word-break:break-all; }
+.result .jump-note .outline { font-size:25px; color:var(--text-2); }
+.destination.selected { box-shadow:inset 0 0 0 1px var(--primary-border); }
+@media(max-width:740px) {
+  #scopes { gap:4px; }
+  .palette .query input { font-size:16px; }
+  #matches .result { padding:8px; gap:4px; }
+  #matches .destination { padding:8px 4px; font-size:13px; }
+}

@@ -1,9 +1,10 @@
+import { outline } from '../../ui/outline.js';
 import { shortcutMark } from '../../platform/brands.js';
-import { looksLikeCommandOrPath, tagPrefix } from '../notes/syntax.js';
+import { looksLikeCommandOrPath, tagPrefix, parseTags } from '../notes/syntax.js';
 import { $, esc } from '../../ui/dom.js';
 import { data, networks, state, viewPrefs } from '../../app/store.js';
 import { focusMemo } from '../../app/layout.js';
-import { resolveLink } from '../navigation/links.js';
+import { resolveLink, displayHost } from '../navigation/links.js';
 import { copyText } from '../../platform/clipboard.js';
 
 const historyKey = 'nav-notes-searches';
@@ -63,20 +64,26 @@ function linkRow(link, q) {
   const targets = current.endpoints;
   const hit = [link.description, link.group, link.defaultUrl, ...Object.values(link.envUrls || {})]
     .find((value) => q && value?.toLowerCase().includes(q));
+  const subtitle = hit || displayHost(current.url);
   const choices = targets.map((ep) =>
     `<a class="destination ${ep.current ? 'selected' : ''}" target="_blank" rel="noopener noreferrer" href="${esc(ep.url)}">${esc(ep.name)}</a>`,
   ).join('');
   if (!targets.length) return '';
   return `<div class="result" data-link-id="${esc(link.id)}">
     <a class="primary" href="${esc(current.url)}" target="_blank" rel="noopener noreferrer">
-    ${shortcutMark(link)}<span>${marked(link.title, q)}${hit ? '<small>' + marked(hit, q) + '</small>' : ''}</span></a>${choices}</div>`;
+    ${shortcutMark(link)}<span>${marked(link.title, q)}${subtitle ? '<small>' + marked(subtitle, q) + '</small>' : ''}</span></a>${choices}</div>`;
 }
 
 function noteRow({ note, snippet }, q) {
   const text = snippet || note.content;
+  const tag = parseTags(note.content)[0];
+  const title = note.content.slice(tagPrefix(note.content).length).trimStart().replace(/^#{1,3} /, '');
+  const summary = !q || title.toLowerCase().includes(q) ? title || note.content : note.content;
+  const label = tag ? '<small>#' + esc(tag) + '</small>' : '';
+  const noteTitle = outline('note') + '<span>' + marked(summary, q) + label + '</span>';
   return `<div class="result note-result">
     <button class="jump-note" data-note-jump="${esc(note.id)}">
-      ${snippet ? '<code>' + marked(snippet, q) + '</code>' : marked(note.content, q)}
+      ${snippet ? '<code>' + marked(snippet, q) + '</code>' : noteTitle}
     </button><button class="primary" aria-label="复制" data-copy="${esc(text)}">复制</button></div>`;
 }
 
@@ -85,7 +92,7 @@ export function bindPalette() {
   dialog.className = 'modal palette';
   dialog.setAttribute('aria-label', '全局搜索');
   dialog.innerHTML = `<div class="modal-box">
-    <div class="query"><i class="fa-solid fa-magnifying-glass"></i>
+    <div class="query">${outline("search")}
       <input type="search" aria-label="全局搜索" placeholder="搜索网址、简介、速记或命令">
       <button aria-label="关闭"><kbd>关闭</kbd></button>
     </div>

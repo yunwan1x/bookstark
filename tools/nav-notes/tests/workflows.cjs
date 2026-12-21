@@ -1,3 +1,4 @@
+const typeNote = require('./type-note.cjs');
 const assert = require('node:assert/strict');
 
 module.exports = async function workflows({ browser, url, errors }) {
@@ -85,7 +86,7 @@ module.exports = async function workflows({ browser, url, errors }) {
   assert.equal(await page.locator('.url-tile').first().getAttribute('data-link-id'), 'l0');
   await menu('l0');
   await click('#addRelated');
-  await page.fill('#editNoteText', '关联记录');
+  await typeNote(page, '#editNoteText', '关联记录');
   await click('#editNoteForm [type=submit]');
   assert.equal((await read()).notes[0].linkId, 'l0');
   await menu('l0');
@@ -96,11 +97,11 @@ module.exports = async function workflows({ browser, url, errors }) {
   await click('[data-view-tab=notes]');
   assert.equal(await page.getAttribute('.relation[data-link-id=l0]', 'href'), 'https://example.net/');
   await click('#write');
-  await page.fill('#noteInput', '刷新保留这条草稿');
+  await typeNote(page, '#noteInput', '刷新保留这条草稿');
   await page.reload();
   await click('#write');
   assert.equal(await page.inputValue('#noteInput'), '刷新保留这条草稿');
-  await page.fill('#noteInput', '');
+  await typeNote(page, '#noteInput', '');
   await escape();
   assert.equal(await page.textContent('#todoCount'), '1');
   await click('#todoFilter');
