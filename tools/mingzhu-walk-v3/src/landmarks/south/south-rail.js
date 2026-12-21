@@ -18,6 +18,7 @@ export function railShift(now){
 }
 
 export const coachSpacing=23.5,coachDoor=-16.85,coachFloor=1.50;
+export const southRideCoaches=6,southBoardingCars=2;
 
 export function southTrack(map,railHeight){
   const west=map.rail['295054400:0'];
@@ -54,7 +55,15 @@ export function railRidePhase(time,limit){
   return {run:0,speed:0,door:smooth((time-117)/1.4),arrived:true,phase:'已返回合肥南站'};
 }
 
-export function southTrain(T,materials,parent,cars=4,scale=1,nose=noses[0]){
+// Only the boardable 12A service uses the reduced set of passenger doors.
+// Yard and regional trains keep the rolling stock's default behaviour.
+export function southPassengerTrain(T,materials,parent){
+  const train=southTrain(T,materials,parent,southRideCoaches,1,noses[0],southBoardingCars);
+  train.door(0);
+  return train;
+}
+
+export function southTrain(T,materials,parent,cars=4,scale=1,nose=noses[0],boardable=cars){
   const root=new T.Group();root.name='合肥南站 · 高速列车';root.scale.setScalar(scale);parent.add(root);
   root.userData.variant=nose.name;
   const lamp=interiorLight(T);
@@ -108,7 +117,7 @@ export function southTrain(T,materials,parent,cars=4,scale=1,nose=noses[0]){
         part.box(side*1.817,1.867,0,.031,.134,.657,color.blue);
         part.box(side*1.824,2.55,-sign*.318,.028,2.057,.021,color.join);
         part.box(side*1.845,2.11,sign*.164,.024,.065,.106,color.blue);
-        part.finish();doors.push({leaf,sign,opens:side<0});
+        part.finish();doors.push({leaf,sign,opens:side<0&&i<boardable});
       }
       k.box(side*1.68,2.57,-17.784,.06,2.17,.461,color.body);
       k.box(side*1.68,2.53,-15.86,.06,2.05,.606,color.body);

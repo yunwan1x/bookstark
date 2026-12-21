@@ -4473,7 +4473,7 @@ void main() {
   probeScene.add(new I(new _a(24,36,18),material));
   const pmrem=new xo(renderer), probes=new Map();
   let active, loadedVersion=-1;
-  return weather=>{
+  const update=weather=>{
     const key=typeof weather==='string'?weather:weather?'dusk':'sunny';
     const source=sky.material.uniforms, version=source.clouds.value.version;
     if(active===key&&version===loadedVersion)return;
@@ -4487,11 +4487,36 @@ void main() {
       const target=pmrem.fromScene(probeScene,.022,.1,40,{size:128});
       scene.environment=target.texture;
       cached?.target.dispose();
-      probes.set(key,{version,target});
+      // This producer has finished writing its private sky-only PMREM. Mark
+      // the exact target, never a texture chosen by its name or mapping alone.
+      const texture=target.texture,properties=renderer.properties,entry={version,target,texture,properties,
+        framebuffer:properties.has(target)&&properties.get(target).__webglFramebuffer,
+        binding:properties.has(texture)&&properties.get(texture).__webglTexture,
+        clouds:source.clouds.value,source:texture.source,sourceVersion:texture.source.version,
+        pixels:texture.source.data,mapping:texture.mapping,textureVersion:texture.version,pmremVersion:texture.pmremVersion,
+        width:target.width,height:target.height,ready:true};
+      const invalidate=()=>{entry.ready=false;};
+      target.addEventListener('dispose',invalidate);texture.addEventListener('dispose',invalidate);
+      probes.set(key,entry);
     }
     scene.environmentIntensity=key==='night'?.72:key==='rain'?.69:.83;
     active=key;loadedVersion=version;
   };
+  update.preparedTexture=(owner,world)=>{
+    if(owner!==renderer||world!==scene||owner.getContext().isContextLost())return null;
+    const baked=probes.get(active),texture=scene.environment,clouds=sky.material.uniforms.clouds.value;
+    if(!baked?.ready||!baked.framebuffer||!baked.binding||baked.properties!==owner.properties||
+      baked.clouds!==clouds||baked.version!==clouds.version||
+      baked.version!==loadedVersion||baked.texture!==texture||baked.target.texture!==texture||
+      baked.target.width!==baked.width||baked.target.height!==baked.height||texture.source!==baked.source||
+      texture.source.version!==baked.sourceVersion||texture.version!==baked.textureVersion||
+      texture.source.data!==baked.pixels||texture.mapping!==baked.mapping||texture.pmremVersion!==baked.pmremVersion||
+      !baked.properties.has(baked.target)||!baked.properties.has(texture)||
+      baked.properties.get(baked.target).__webglFramebuffer!==baked.framebuffer||
+      baked.properties.get(texture).__webglTexture!==baked.binding)return null;
+    return baked.target.isWebGLCubeRenderTarget&&texture.isPMREMTexture&&texture.isCubeTexture&&texture.isRenderTargetTexture?texture:null;
+  };
+  return update;
 }function B(e,t,n=!1,r=!1){let i={road:.93,stone:.82,wall:.85,metal:.47}[t];const material=new L({color:new P(e).multiplyScalar(t===`road`?.76:t===`stone`?.92:1),roughness:i,metalness:t===`metal`?.38:0,envMapIntensity:t===`metal`?.85:t===`road`?.3:.49,side:n?0:2,vertexColors:r});return t===`wall`?cityFinish(material,'concrete'):material}function zs(e,t){return z(new Ea({color:e,map:t??null,roughness:.32,metalness:.14,clearcoat:.24,clearcoatRoughness:.25,envMapIntensity:.97}),`glass`)}function oae(e){let t=new Map;function n(n,r,i,a=.245){let o=Math.floor(n[0]/360)+`,`+Math.floor(n[1]/360),s=t.get(o);s||(s={x:n[0],z:n[1],positions:[],colors:[]},t.set(o,s));for(let[t,o,c]of[n,r,i])s.positions.push(t,e(t,o)+a,o),s.colors.push(.11,.095,.08,c)}function r(e,t,r,i,a){let o=t[0]-e[0],s=t[1]-e[1],c=Math.hypot(o,s);if(c<.35||!Rs((e[0]+t[0])*.5,(e[1]+t[1])*.5))return;let l=-s/c,u=o/c,d=Math.ceil(c/8);for(let t=0;t<d;t++){let c=(t,n,r)=>[e[0]+o*t/d+l*n,e[1]+s*t/d+u*n,r];for(let e of[-1,1]){let o=c(t,a,i),s=c(t+1,a,i),l=c(t,a+r*e,0),u=c(t+1,a+r*e,0);n(o,s,l),n(s,u,l)}}}return{wall(e,t){r(e,t,.72,.24,0)},curb(e,t,n){r(e,t,.46,.15,n/2),r(e,t,.46,.15,-n/2)},treeFoot(e,t,r,i){for(let a=0;a<12;a++){let o=(n,r,i)=>{let a=n*Math.PI/6;return[e+r*Math.cos(a),t+r*Math.sin(a),i]},s=o(a,r,.43),c=o(a+1,r,.43),l=o(a,i,0),u=o(a+1,i,0);n(s,l,u,.094),n(s,u,c,.094)}},tree(e,t,r){if(!Rs(e,t))return;let i=(e,t,r,i,a)=>{let o=[e,t,a];for(let a=0;a<14;a++){let s=n=>[e+r*Math.cos(n),t+i*Math.sin(n),0];n(o,s(a/14*Math.PI*2),s((a+1)/14*Math.PI*2))}};i(e+.3,t-.24,Math.min(3.55,r*.49),Math.min(2.74,r*.35),.21),i(e,t,.87,.69,.36)},build(e,n){let r=new Dr({vertexColors:!0,transparent:!0,depthWrite:!1,side:2,forceSinglePass:!0,toneMapped:!1,polygonOffset:!0,polygonOffsetFactor:-1,polygonOffsetUnits:-1});for(let{x:i,z:a,positions:o,colors:s}of t.values()){let t=new _r;t.setAttribute(`position`,new F(o,3)),t.setAttribute(`color`,new F(s,4));let c=ws(t,1e-7);t.dispose();let l=new I(c,r);l.name=`街面接触阴影`,l.renderOrder=3,e.add(l),n.set(l,[i,a])}t.clear()}}}var Bs={value:0};function Vs(e,t=1){let n=e.onBeforeCompile.bind(e);e.onBeforeCompile=(e,r)=>{n(e,r),e.uniforms.lakeTime=Bs,e.uniforms.lakeRippleStrength={value:t},e.vertexShader=`varying vec3 lakePoint;
 `+e.vertexShader.replace(`#include <begin_vertex>`,`#include <begin_vertex>
 lakePoint=(modelMatrix*vec4(position,1.)).xyz;`),e.fragmentShader=`varying vec3 lakePoint; uniform float lakeTime; uniform float lakeRippleStrength;

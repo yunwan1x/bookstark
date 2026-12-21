@@ -2,7 +2,7 @@ import {platformScene} from '../../transit/rail-yard.js';
 import {southHall} from '../../transit/rail-landmarks.js';
 import {actor,model,seatActor,walk} from '../../gameplay/daily-life.js';
 import {pathLine} from '../parks/feicui-lake.js';
-import {coachDoor,coachSpacing,railShift,southTrain} from './south-rail.js';
+import {coachDoor,coachSpacing,railShift,southPassengerTrain} from './south-rail.js';
 import {railCabin,railCoaches} from '../../transit/rail-cabin.js';
 import {clamp01,inRect,venueMap,venueScene,venueWalker,venueContactShadow} from '../venues/venue-walk.js';
 import {interiorFinish,interiorLight} from '../../buildings/interior-finishes.js';
@@ -295,7 +295,7 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
     bag.rotation.y=yaw+.13;return {person,bag,x,z,yaw};
   });
 
-  const train=southTrain(T,materials,v.root,6);
+  const train=southPassengerTrain(T,materials,v.root);
   let yard;
   const trackZ=-68.57;
   for(const [x,X] of [[-46.6,stairLeft-.055],[stairRight+.055,46.6]])k.box((x+X)*.5,2.38,-49.03,X-x,2.38,.44,'#758d98');
@@ -421,9 +421,9 @@ export function southConcourse(T,materials,entry,makePerson,audio,clock,enterMet
       }
       if(key==='board'){
         if(!canBoard()){toast('12A 观景车',shift.phase+'。请在黄线以内等待开门。');return true;}
-        cabin??=railCabin(T,materials,entry,makePerson,audio,railView);
+        cabin??=railCabin(T,materials,entry,makePerson,audio,railView,{fullSouth:true});
         cabin.board(boardingCar(),returned()?35:shift.t);insideTrain=true;audio.playDoorChime();
-        toast('已登上站场观景车','两节车厢可走动和入座，列车沿站场东侧折返。');
+        toast('已登上站场观景车','六节车厢可走动和入座，列车沿站场东侧折返，从 01 或 02 车下车。');
       }
       if(key==='up'){walker.place(21.6,-26.5,0,0,upper);setSurface('waiting');}
       return true;

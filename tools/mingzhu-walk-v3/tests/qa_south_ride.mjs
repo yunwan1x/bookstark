@@ -65,7 +65,7 @@ export async function reviewRide({page,cdp,step,snap,touch,errors,chooseFrontage
   assert.match(await page.locator('#game-toast').textContent(),/等待开门/);
   await shift(35);await use();
   const onboard=await state();
-  assert.ok(onboard.ride&&onboard.ride.car===0&&onboard.ride.door>.96);
+  assert.ok(onboard.ride&&onboard.ride.car===0&&onboard.ride.coaches===6&&onboard.ride.door>.96);
   assert.match(onboard.ridePrompt,/下车到 12A/);
   if(!touch){
     await use();assert.equal((await state()).ride,null);
@@ -76,7 +76,7 @@ export async function reviewRide({page,cdp,step,snap,touch,errors,chooseFrontage
   assert.equal(view.length,2,JSON.stringify(view));
   assert.equal(view[0].world,true,JSON.stringify(view));
   assert.equal(view[0].skyInRange,true,JSON.stringify(view[0]));
-  assert.ok(view[1].windows===40&&view[1].people>=10,JSON.stringify(view));
+  assert.ok(view[1].windows===120&&view[1].people>=10,JSON.stringify(view));
   for(const finish of ['coachCarpet','coachMoquette','powderCoat'])
     assert.equal(view[1].finishes[finish],true,JSON.stringify(view));
   console.log('Boarded at 12A and rendered the existing district through the train windows',JSON.stringify(view));

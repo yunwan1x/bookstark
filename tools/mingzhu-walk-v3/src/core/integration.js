@@ -451,8 +451,8 @@ function __mzRailWindow(track=__mzSouth.track){
   const outside=new Za(62,1,_7.near,_7.far),frame=new yn();
   let lastX=Infinity,lastZ=Infinity,lastUpdate=-10;
   return {label:track.label,origin:track.origin,platform:track.platform,phase:track.phase,limit:track.limit,pose:track.at,
-    render(renderer,local,run,t,outerDoor){
-      const pose=track.at(run);
+    render(renderer,local,run,t,outerDoor,alignedRoomPose,trimOutside){
+      const pose=alignedRoomPose??track.at(run);
       frame.position.set(pose.x,pose.y+(track.eyeFloor??coachFloor),pose.z);frame.rotation.y=pose.yaw;
       outside.position.copy(local.position).applyQuaternion(frame.quaternion).add(frame.position);
       outside.quaternion.copy(frame.quaternion).multiply(local.quaternion);
@@ -475,7 +475,11 @@ function __mzRailWindow(track=__mzSouth.track){
         lastUpdate=t;
       }
       w7.position.copy(outside.position);
-      if(outerDoor==null||!track.showRide)return renderer.render(U,outside);
+      if(outerDoor==null||!track.showRide){
+        if(trimOutside&&track===__mzSouth.track&&alignedRoomPose&&run===0)
+          return trimOutside(renderer,local,U,outside,()=>renderer.render(U,outside),gbt.preparedTexture(renderer,U));
+        return renderer.render(U,outside);
+      }
       const model=track.showRide(run,outerDoor);
       try{renderer.render(U,outside);}finally{model.visible=false;}
     },

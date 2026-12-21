@@ -8,7 +8,7 @@ import {insideRing} from '../parks/qingyuan-terrain.js';
 import {ringMesh} from '../swan/swan-lake.js';
 import {interiorFinish} from '../../buildings/interior-finishes.js';
 import {hubFinish,linePose,pivot} from '../hub-kit.js';
-import {coachSpacing,coachFloor,railShift,southTrack,southTrain} from './south-rail.js';
+import {coachSpacing,coachFloor,railShift,southPassengerTrain,southTrack,southTrain} from './south-rail.js';
 import {southMetroStops} from './south-terrain.js';
 import {regionalSites,transferPose} from '../../transit/regional-fares.js';
 import {cityFinish} from '../../rendering/city-surfaces.js';
@@ -494,7 +494,7 @@ function railYard(ctx,root,ground,map,frame){
     return {line,start,offset:46*i+7};
   });
   kit.finish();
-  const train=southTrain(T,materials,root,6);
+  const train=southPassengerTrain(T,materials,root);
   function drawTrain(run,door){
     train.root.visible=true;
     train.root.children.forEach((car,i)=>{
