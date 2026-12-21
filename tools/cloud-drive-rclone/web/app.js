@@ -130,6 +130,7 @@
   const directLinkProviders = new Set(['alipan', 'baidupan', 'pan115', 'pan123', 'onedrive', 's3']);
 
   const savedConfig = 'rclone_conf_v2';
+  const lastFolderKey = 'cloud-drive.last-folder.v1';
   const oauthProviders = new Set(['drive', 'onedrive']);
   const state = {
     ready: false,
@@ -342,7 +343,30 @@
     node.value = available().some(remote => remote.name === selected) ? selected : '';
   }
 
-  async function reloadBrowse() {
+  // The runner scopes localStorage to this installation. Searches and transfer panes
+  // never replace the last successfully listed folder.
+  function startupFolder(remotes) {
+    const first = remotes.find(remote => remote.supported);
+    if (!first) return null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(lastFolderKey));
+      if (typeof saved?.path === 'string' &&
+          remotes.some(r => r.supported && r.name === saved.remote && r.type === saved.type) &&
+          (!saved.path || saved.path.split('/').every(part => part && part !== '.' && part !== '..'))) {
+        return saved;
+      }
+    } catch (_) { /* Missing or unavailable preferences should not block startup. */ }
+    return { remote: first.name, path: '' };
+  }
+
+  function rememberFolder(remote, path) {
+    try {
+      const value = JSON.stringify({ remote, type: remoteByName(remote).type, path });
+      if (localStorage.getItem(lastFolderKey) !== value) localStorage.setItem(lastFolderKey, value);
+    } catch (_) { /* Browsing still works without storage. */ }
+  }
+
+  async function reloadBrowse({ restoring = false } = {}) {
     if (!state.active) return search(false);
     if (busy || !state.ready) {
       if (state.browseLoading) {
@@ -362,6 +386,7 @@
         remote: state.active,
         path: state.path,
         set(items) {
+          rememberFolder(targetRemote, state.path);
           state.results = items;
           state.browseError = '';
           // Reconcile selection & focused item with refreshed listing
@@ -375,6 +400,13 @@
           }
         }
       });
+      if (!ok && !cancelled && restoring && state.path && !persistenceFailed) {
+        // Retry only this drive, once. Keep ordinary navigation errors in place.
+        state.path = '';
+        await reloadBrowse();
+        if (!state.browseError) report('status', '上次目录无法打开，已返回该网盘根目录');
+        return;
+      }
       if (!ok && cancelled) state.browseError = '已取消读取，请刷新后重试';
       if (!ok && !cancelled) {
         state.browseError = $('status').textContent || '读取目录失败，请稍后重试。';
@@ -454,7 +486,7 @@
     state.selected.clear();
   }
 
-  function selectRemote(name, path = '') {
+  function selectRemote(name, path = '', restoring = false) {
     if (busy || !state.ready) return;
     closeContextMenu();
     state.browseDirty = false;
@@ -474,7 +506,7 @@
     setView('browse');
     $('search-drive').value = name;
     renderQuota();
-    reloadBrowse();
+    return reloadBrowse({ restoring });
   }
 
   async function loadQuotaIfNeeded(remoteName) {
@@ -3019,9 +3051,14 @@
     const config = await call('load', { raw });
     state.ready = true;
     setProgress(null);
-    normalizeRemotes(config);
-    if (available().length) await reloadBrowse();
-    else document.querySelector('.status-dock').hidden = true;
+    const folder = startupFolder(config);
+    if (folder) {
+      state.remotes = config;
+      await selectRemote(folder.remote, folder.path, true);
+    } else {
+      normalizeRemotes(config);
+      document.querySelector('.status-dock').hidden = true;
+    }
   }
 
   start().catch(error => {

@@ -77,6 +77,7 @@ async function run() {
       };
       // Stub fzstd so boot completes instantaneously
       window.fzstd = { decompress: (u) => u };
+      window.__requests = [];
       window.__listGate = null;
       window.__listErrorNext = false;
 
@@ -103,6 +104,8 @@ async function run() {
 
       window.runCloudDrive = (raw, _file, cb) => {
         const req = JSON.parse(raw);
+        if (['list', 'search', 'about'].includes(req.op)) window.__requests.push([req.op, req.name, req.path]);
+
         if (req.op === 'load') {
           return setTimeout(() => cb(JSON.stringify([{ name: '阿里云盘', type: 'alipan', supported: true }, { name: '备份盘', type: 'onedrive', supported: true }]), null), 10);
         }
@@ -121,6 +124,7 @@ async function run() {
           return cb('null', null);
         }
         if (req.op === 'list') {
+          if (req.path === '已删除') return cb(null, '目录已删除');
           if (req.name === '备份盘') return cb('[]', null);
           const finish = () => {
             if (window.__listErrorNext) {
@@ -165,15 +169,45 @@ async function run() {
           }
           return setTimeout(() => cb(new Blob(['%PDF-1.4\n%mock\n'], { type: 'application/pdf' }), null), 20);
         }
-        if (req.op === 'search') {
-          return setTimeout(() => cb(JSON.stringify({ items: fsTree[''], limited: false, failed: [] }), null), 20);
-        }
         cb(JSON.stringify({}), null);
       };
     });
 
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForSelector('.drive-btn');
+
+    const requests = () => page.evaluate(() => window.__requests.filter(([op]) => op !== 'about'));
+    const restart = async () => {
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('.drive-btn');
+    };
+    const seed = data => page.evaluate(value => localStorage.setItem('cloud-drive.last-folder.v1', value), data);
+    const firstDrive = [['list', '阿里云盘', '']];
+    assert.deepEqual(await requests(), firstDrive);
+    assert.equal(await page.inputValue('#search-drive'), '阿里云盘');
+    await page.click('.file-open[title="工作文档"]');
+    await page.waitForSelector('.file-open[title="Q4规划.pdf"]');
+    await page.click('#all-drives-nav button');
+    await page.waitForSelector('#browse-files .source-cell');
+    assert.equal((await requests()).at(-1)[0], 'search');
+    await restart();
+    assert.deepEqual(await requests(), [['list', '阿里云盘', '工作文档']]);
+    assert.equal(await page.textContent('#browse-title'), '工作文档');
+    await page.click('.drive-btn:has-text("备份盘")');
+    await page.waitForSelector('#browse-files .empty-title');
+    await restart();
+    assert.deepEqual(await requests(), [['list', '备份盘', '']]);
+    await seed(JSON.stringify({ remote: '阿里云盘', type: 'alipan', path: '已删除' }));
+    await restart();
+    assert.deepEqual(await requests(), [['list', '阿里云盘', '已删除'], ...firstDrive]);
+    await restart();
+    assert.deepEqual(await requests(), firstDrive);
+    for (const bad of ['{', JSON.stringify({ remote: '已移除', type: 'alipan', path: '文档' }),
+                       JSON.stringify({ remote: '备份盘', type: 'sftp', path: '文档' })]) {
+      await seed(bad);
+      await restart();
+      assert.deepEqual(await requests(), firstDrive);
+    }
 
     // Track ANY flash of "当前目录为空" during folder transitions via MutationObserver
     await page.evaluate(() => {
