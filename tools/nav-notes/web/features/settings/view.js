@@ -8,7 +8,7 @@ export const settings = `
     </button>
     <dialog id="settingsMenu" aria-label="设置" hidden>
 <div class="settings-title">设置<button id="closeSettings" aria-label="关闭">×</button></div>
-<nav id="settingsTabs"><button class="active">通用</button><button>数据与备份</button></nav>
+<nav id="settingsTabs"><button class="active">通用</button><button>数据与备份</button><button type="button" id="trashBtn">回收站</button></nav>
 <div id="general">
 <div class="menu-sec-title">启用模块</div>
 <label class="menu-check-row" for="modNavCheck">
@@ -46,7 +46,7 @@ export const settings = `
 <p class="quiet">有更改时每 30 分钟最多自动保存一次，保留最近 5 份，另保留 2 份手动快照。</p>
 <div id="snapshotHint" role="status"></div>
 <div id="snapshotRows"></div>
-<button type="button" id="trashBtn" class="btn">回收站</button>
+
 <hr>
 <button type="button" id="clearSamplesBtn" class="danger-item"><i class="fa-solid fa-trash-can"></i> 清空网址、速记和回收站</button>
 </div>

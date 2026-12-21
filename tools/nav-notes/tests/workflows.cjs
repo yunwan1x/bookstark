@@ -53,8 +53,7 @@ module.exports = async function workflows({ browser, url, errors }) {
   assert.equal(await page.getAttribute('[data-link-id=l0] a', 'href'), 'https://example.net/');
   await click('[data-env-id=public]');
   assert.equal(await page.getAttribute('[data-link-id=l0] a', 'href'), 'https://example.org/0');
-  await click('[data-edit-mode=nav]');
-  await click('[data-link-id=l0]');
+  await page.click('[data-link-id=l0]', {button:'right'}); await click('#quickLinkEdit');
   await page.fill('#linkLanUrlInput', 'https://other.example.net/');
   await failWrites(true);
   await click('#linkForm [type=submit]');
@@ -62,7 +61,6 @@ module.exports = async function workflows({ browser, url, errors }) {
   assert.deepEqual(await read(), before);
   await failWrites(false);
   await escape();
-  await click('[data-edit-mode=nav]');
   await click('#groupMore');
   await click('#manageGroups');
   await click('[data-name=甲组]');
@@ -136,7 +134,7 @@ module.exports = async function workflows({ browser, url, errors }) {
   await page.reload();
   const backup = async (selector) => {
     await click('#settingsMenuBtn');
-    await click('#settingsTabs button:last-child');
+    await click('#settingsTabs button:nth-child(2)');
     await click(selector);
   };
   await backup('#trashBtn');

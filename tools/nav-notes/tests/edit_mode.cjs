@@ -22,26 +22,18 @@ module.exports = async function editMode({ browser, url, errors }) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForSelector(dialog === '#noteDialog' ? '#memoGrid #editNoteForm' : dialog + '[open]');
   }
-  async function toggle(view, on) {
-    const control = page.getByRole('switch', { name: '编辑' });
-    const add = page.locator(view === 'nav' ? '#addLinkBtn' : '#write');
+  async function toggle(on) {
+    const control = page.getByRole('switch', { name: on ? '整理' : '完成' });
+    const add = page.locator('#addLinkBtn');
     const bounds = await control.boundingBox();
-    if (on && view === 'nav') {
+    if (on) {
       const create = await add.boundingBox();
       assert(bounds.x + bounds.width <= create.x);
       assert(create.x + create.width <= 390);
-    } else if (on) {
-      const create = await add.boundingBox();
-      assert.equal(create.height, bounds.height);
-      assert.equal(create.x + create.width, bounds.x);
-      for (const button of [add, control]) {
-        assert.equal(await button.evaluate((el) => getComputedStyle(el).boxShadow), 'none');
-      }
     }
     await control.tap();
-    assert.equal(await control.isChecked(), on);
+    assert.equal(await page.locator('[data-edit-mode=nav]').isChecked(), on);
     assert.equal(await add.isVisible(), !on);
-    assert.deepEqual(await control.boundingBox(), bounds);
   }
   await page.goto(url);
   await page.waitForSelector('.url-tile');
@@ -50,10 +42,9 @@ module.exports = async function editMode({ browser, url, errors }) {
   await hold(tile, '#linkActions');
   await page.tap('#quickLinkEdit');
   await page.tap('#linkDialog .icon-close');
-  await toggle('nav', true);
-  await tile.tap();
-  await page.tap('#linkDialog .icon-close');
-  await toggle('nav', false);
+  await toggle(true);
+  await tile.tap(); assert.equal(await tile.getAttribute('aria-pressed'), 'true');
+  await toggle(false);
   assert.equal(await tile.getAttribute('role'), null);
   await page.tap('[data-view-tab=notes]');
   const note = page.locator('.memo-card').first();
@@ -62,7 +53,6 @@ module.exports = async function editMode({ browser, url, errors }) {
   await page.fill('#editNoteText', '不要保存');
   await page.tap('#archiveNote');
   await page.tap('#editNoteForm .modal-foot [data-cancel-edit]');
-  await toggle('notes', true);
   await note.tap();
   assert.equal(await page.inputValue('#editNoteText'), original);
   assert.equal(await page.getAttribute('#archiveNote', 'aria-pressed'), 'false');
@@ -87,7 +77,7 @@ module.exports = async function editMode({ browser, url, errors }) {
   await page.reload();
   await page.waitForSelector('#notesSection');
   assert.equal(await page.locator('.memo-card').count(), 1);
-  assert.equal(await page.getAttribute('[data-edit-mode=notes]', 'aria-checked'), 'false');
+  assert.equal(await page.locator('[data-edit-mode=notes]').count(), 0);
   await page.close();
   console.log('PASS: touch hold, edit mode, cancel, archive, restore, pin and confirmed delete');
 };

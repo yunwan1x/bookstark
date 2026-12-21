@@ -58,7 +58,7 @@ export async function refreshSnapshots() {
   $('saveSnapshotBtn').disabled = !connected;
   $('autoSnapshot').disabled = !connected;
   $('autoSnapshot').checked = viewPrefs.autoSnapshot;
-  $('trashBtn').textContent = '回收站（' + (data.trash?.length || 0) + '）';
+  $('trashBtn').title = '回收站（' + (data.trash?.length || 0) + '）';
   const host = $('snapshotRows');
   host.replaceChildren();
   const hint = $('snapshotHint');

@@ -151,3 +151,18 @@
   #randomIconBtn { white-space: nowrap; }
 }
 #linkIconPreview strong { display: none; }
+@media(min-width:851px) {
+  #linkDialog.inline-link #linkForm { border:0; box-shadow:none; }
+  .inline-link #linkForm .modal-body { display:grid; grid-template-columns:100px minmax(0,1fr); gap:10px 20px; }
+  .inline-link #linkForm .modal-body > * { grid-column:2; }
+  .inline-link #linkForm #padPreview { display:block; grid-area:1/1/5; background:none; border-right:1px solid var(--border); }
+  .inline-link #padPreview .url-tile-link { flex-direction:column; padding:12px 10px 0 0; }
+  .inline-link #padIcon { font-size:46px; }
+  .inline-link #padIntro { display:none; }
+  .inline-link #linkForm :is(.modal-head,.modal-foot) { padding-block:10px; }
+  .inline-link #linkForm .modal-foot { background:var(--surface); }
+}
+@media(max-width:740px) {
+  #linkDialog:not(.inline-link) { width:100%; margin:auto 0 0; max-width:none; }
+  #linkDialog:not(.inline-link) #linkForm { border-radius:20px 20px 0 0; }
+}

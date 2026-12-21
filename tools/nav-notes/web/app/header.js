@@ -20,6 +20,7 @@ export const header = `
 </button>
 </div>
 
+<button id="openSearch" aria-label="全局搜索" title="全局搜索 (Ctrl / ⌘ K)"><i class="fa-solid fa-magnifying-glass"></i></button>
 <label class="search-wrap" for="globalSearch">
   <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
   <input id="globalSearch" aria-label="搜索网址、简介或速记" type="search" autocomplete="off" placeholder="搜索网址、简介或速记">

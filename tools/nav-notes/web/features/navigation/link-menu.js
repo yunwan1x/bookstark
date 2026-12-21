@@ -38,6 +38,14 @@ export function linkMenu(id) {
       <button class="text-action" id="addRelated">＋ 写一条</button></div>
       ${notes.map((n) => `<button class="related-note" data-jump="${esc(n.id)}">${n.archived ? '归档 · ' : ''}${esc(n.content.slice(0, 76))}</button>`).join('')}` : ''}`,
     button('trashLink', '删除网址', 'btn-danger-ghost') + '<button class="btn" data-dismiss>关闭</button>');
+  if (matchMedia('(min-width:851px)').matches) {
+    const tile = [...document.querySelectorAll('.url-tile')].find(t => t.dataset.linkId === id);
+    if (tile) {
+      const box = tile.getBoundingClientRect();
+      dialog.style.left = Math.max(10, Math.min(innerWidth - dialog.offsetWidth - 12, box.right - dialog.offsetWidth)) + 'px';
+      dialog.style.top = Math.max(10, Math.min(innerHeight - dialog.offsetHeight - 12, box.bottom + 4)) + 'px';
+    }
+  }
   dialog.onclick = async (e) => {
     const jump = e.target.closest('[data-jump]');
     if (jump) {

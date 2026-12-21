@@ -274,3 +274,7 @@ html:has(#tagDialog[open]) {
     gap: 5px;
   }
 }
+#tagChoices #tagDetails { padding:10px; border-radius:12px; background:var(--surface-2); gap:8px; }
+.tag-choice:has(+ #tagDetails) { color:var(--primary); background:var(--primary-soft); }
+#tagChoices #tagDetails p { padding:0; text-align:left; }
+#tagChoices #tagDetails h3 { display:none; }

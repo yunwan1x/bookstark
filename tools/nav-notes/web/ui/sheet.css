@@ -1,4 +1,4 @@
-html:has(dialog[open]) { overflow: hidden; }
+html:has(dialog:modal) { overflow: hidden; }
 html.lightweight *, html.lightweight *::before, html.lightweight *::after {
   animation: none !important;
   transition: none !important;
@@ -116,7 +116,6 @@ dialog.sheet::backdrop, dialog.palette::backdrop { background: #11182755; }
   box-shadow: var(--shadow-md);
   background: var(--surface);
 }
-#trashBtn { min-height: 44px; width: 100%; }
 #snapshotRows time { font-size: .9em; }
 #snapshotRows > div { gap: .5em; }
 @media (max-width: 740px) {

@@ -90,6 +90,7 @@ function startStaticServer(root) {
     assert.strictEqual(await page.locator('.url-tile .u-ico :is(i.fa-solid,.mark)').count(), 5, 'every URL has a local icon');
 
     // Cross-module search badge test: searching ComfyUI on Nav tab lights up badge on 随记 tab!
+    await page.focus('#globalSearch');
     await page.fill('#globalSearch', 'ComfyUI');
     assert.strictEqual(await page.locator('.url-tile').count(), 1);
     assert.strictEqual(await page.locator('#notesSearchBadge').isVisible(), true, 'notes search badge visible');
@@ -99,6 +100,7 @@ function startStaticServer(root) {
     assert.strictEqual(await page.locator('#notesSection').isVisible(), true, 'Notes visible on Notes tab');
     assert.strictEqual(await page.locator('.memo-card').count(), 1);
     assert.strictEqual(await page.locator('#navSearchBadge').isVisible(), true, 'nav search badge visible');
+    await page.focus('#globalSearch');
     await page.fill('#globalSearch', '');
     await page.click('[data-view-tab="nav"]');
 
@@ -156,9 +158,7 @@ function startStaticServer(root) {
     await nasTile.locator('.u-ico.has-favicon img.u-favicon').waitFor({ state: 'visible', timeout: 5000 });
 
     // Edit NAS 管理 to test manual FA icon picker (choose fa-rocket in custom icon mode)
-    await page.click('[data-edit-mode=nav]');
-    assert.equal(await nasTile.getAttribute('role'), 'button');
-    await nasTile.click();
+    await nasTile.click({button:'right'}); await page.click('#quickLinkEdit');
     await page.click('#iconOptions summary');
     await page.click('[data-icon-mode="icon"]');
     await page.click('[data-pick-icon="rocket"]');
@@ -168,7 +168,7 @@ function startStaticServer(root) {
     assert.strictEqual(await nasTile.locator('.u-ico.has-favicon').count(), 0, 'custom icon mode disables favicon overlay');
 
     // Switch NAS 管理 back to auto favicon for clean light screenshot
-    await nasTile.click();
+    await nasTile.click({button:'right'}); await page.click('#quickLinkEdit');
     await page.click('#iconOptions summary');
     await page.click('[data-icon-mode="auto"]');
     await page.click('#linkForm button[type="submit"]');
@@ -190,8 +190,7 @@ function startStaticServer(root) {
     await page.click('#resetFilterBtn');
     assert.strictEqual(await page.locator('.memo-card').count(), 5, 'reset back to 5 memos');
 
-    // 8. Edit a note via the shared mode switch
-    await page.click('[data-edit-mode=notes]');
+    // 8. Edit a note inline
     await newCard.click();
     await page.fill('#editNoteText', '#模型 #新卡 DeepSeek-R1 32B 已校验\n/data/models/deepseek-r1-32b.gguf');
     await page.click('#editNoteForm [type=submit]');
@@ -201,12 +200,15 @@ function startStaticServer(root) {
     await page.click('[data-view-tab="nav"]');
     assert.strictEqual(await page.locator('#urlBoardSection').isVisible(), true);
     assert.strictEqual(await page.locator('#notesSection').isVisible(), false);
+    await page.focus('#globalSearch');
     await page.fill('#globalSearch', '每周维护');
     assert.equal(await page.locator('.url-tile').count(), 1);
     assert(await nasTile.isVisible());
+    await page.focus('#globalSearch');
     await page.fill('#globalSearch', 'ComfyUI');
     assert.strictEqual(await page.locator('.url-tile').count(), 1);
     assert.strictEqual(await page.locator('.memo-card').count(), 1);
+    await page.focus('#globalSearch');
     await page.fill('#globalSearch', '');
 
     // 9b. Unified Settings dropdown: module checkboxes hide #viewSeg when only 1 module enabled
@@ -251,7 +253,7 @@ function startStaticServer(root) {
     await page.click('[data-view-tab="nav"]');
     await page.setViewportSize({ width: 390, height: 844 });
     const mob = await page.evaluate(() => {
-      const controls = document.querySelectorAll('.view-seg, .search-wrap');
+      const controls = document.querySelectorAll('.view-seg, #openSearch');
       const gear = document.querySelector('#settingsMenuBtn').getBoundingClientRect();
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -261,13 +263,17 @@ function startStaticServer(root) {
     });
     assert.strictEqual(mob.overflow, false, 'no horizontal overflow at 390px');
     assert(mob.brandHidden && mob.sameRow, 'Mobile toolbar fits on one row without branding');
-    await page.click('.search-wrap');
-    assert(await page.locator('#viewSeg').isHidden());
+    await page.click("#openSearch");
+    assert(await page.locator(".palette").isVisible());
+    await page.keyboard.press("Escape");
+    await page.focus('#globalSearch');
     await page.fill('#globalSearch', '每周维护');
     assert.equal(await page.locator('.url-tile').count(), 1);
     assert(await nasTile.isVisible());
+    await page.focus('#globalSearch');
     await page.fill('#globalSearch', 'ComfyUI');
     assert.strictEqual(await page.locator('.url-tile').count(), 1);
+    await page.focus('#globalSearch');
     await page.fill('#globalSearch', '');
     await page.locator('#globalSearch').blur();
     assert(await page.locator('#viewSeg').isVisible());
@@ -281,6 +287,7 @@ function startStaticServer(root) {
     await require('./desk.cjs')({browser, url, shots: SHOT_DIR, errors});
     await require('./modern.cjs')({browser, url, errors});
     await require('./inline.cjs')({browser, url, errors});
+    await require("./unified.cjs")({browser, url, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
     console.log('PASS: NavNotes E2E (two separate tabs, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');
   } finally {

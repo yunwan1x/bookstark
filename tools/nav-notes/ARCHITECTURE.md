@@ -1,4 +1,4 @@
-# 极简导航 & 随记 · v2.5.0
+# 极简导航 & 随记 · v2.6.0
 
 ## 运行结构
 
@@ -7,7 +7,7 @@
 | 目录 | 责任 |
 | --- | --- |
 | app | mount 组装静态模板，shell 处理快捷键，layout 管理视图，store 管理业务数据、偏好和临时状态，defaults 提供新安装示例 |
-| features/navigation | board 渲染网址网格和列表，groups 管理分组栏，organize 处理排序、移动和分组合并，links 解析地址，link-menu 提供临时直开、快捷操作和关联速记，form 与 link-editor 管理编辑表单和图标 |
+| features/navigation | board 渲染网址网格和列表，groups 管理分组栏，batch 管理可见网址的批量选择、移动和删除，organize 处理排序、移动和分组合并，links 解析地址，link-menu 提供临时直开、快捷操作和关联速记，form 与 link-editor 管理编辑表单和图标 |
 | features/environments | switch 处理公网、内网两档指示灯、分段开关和键盘操作 |
 | features/notes | syntax 识别标签、命令与路径，tags 统计标签，tag-picker 处理筛选和多选，tag-manager 处理改名、合并与移除。commands 渲染正文和清单，notebook 展示速记，actions 管理手势和批量操作，editor、composer 和 drafts 负责编辑、新建与草稿。insert 处理工具栏和快捷键，format 处理 Markdown 选区变换 |
 | features/search | palette 管理全局搜索、环境入口与复制操作 |
@@ -52,4 +52,4 @@ DOM 决定排版、点击区域、链接和焦点。原生控件直接处理表�
 
 已有速记在原条目位置挂载编辑表单，切换记录、重绘列表时将表单移回宿主。网址菜单新建关联速记仍使用弹窗。正文以纯文本存储，预览和保存后的正文共用受限 Markdown 渲染器。
 
-`tests/inline.cjs` 覆盖原地编辑、快捷键、草稿恢复、触屏工具栏和表格后的待办位置。
+`tests/unified.cjs` 覆盖网址表单、批量操作、分类恢复和多尺寸布局。`tests/inline.cjs` 覆盖原地编辑、快捷键、草稿恢复、触屏工具栏和表格后的待办位置。

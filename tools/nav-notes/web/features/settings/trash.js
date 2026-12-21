@@ -38,27 +38,50 @@ function recover(ids) {
 }
 
 export function openTrash() {
-  const dialog = sheet('trashDialog', '回收站', '',
+  const dialog = sheet('trashDialog', '回收站',
+    `<div class="desk-tabs"><button data-type="">全部</button><button data-type="links">网址</button>
+      <button data-type="notes">速记</button><button id="pickTrash">多选</button></div>
+      <div id="trashRows"></div>`,
     button('emptyTrash', '清空回收站', 'btn-danger-ghost') + button('recoverAll', '全部恢复', 'btn-primary'));
-  const body = dialog.querySelector('.modal-body');
+  const selected = new Set();
+  let kind = '', picking = false;
+  const visible = () => (data.trash || []).filter(item => !kind || item.kind === kind);
   function draw() {
-    const trash = data.trash || [];
-    body.innerHTML = trash.map(({ id, item, deletedAt, kind }) =>
+    const rows = visible();
+    for (const tab of dialog.querySelectorAll('[data-type]')) tab.setAttribute('aria-pressed', tab.dataset.type === kind);
+    dialog.querySelector('#pickTrash').textContent = picking ? '取消' : '多选';
+    dialog.querySelector('#trashRows').innerHTML = rows.map(({ id, item, deletedAt, kind }) =>
       `<div class="desk-row"><div><strong>${esc((item.title || item.content || '').slice(0, 76))}</strong>
       <small>${kind === 'links' ? '网址' : '速记'} · ${new Date(deletedAt).toLocaleDateString()}</small></div>
-      <button class="text-action" data-recover="${esc(id)}">恢复</button></div>`,
+      ${picking ? `<input type="checkbox" aria-label="选择记录" value="${esc(id)}">` :
+        `<button class="text-action" data-recover="${esc(id)}">恢复</button>`}</div>`,
     ).join('') || '<p class="quiet">暂无删除的记录</p>';
-    dialog.querySelector('.modal-foot').hidden = !trash.length;
+    dialog.querySelector('.modal-foot').hidden = !rows.length;
+    dialog.querySelector('#emptyTrash').hidden = !!kind || picking;
+    dialog.querySelector('#recoverAll').textContent = picking ? '恢复所选' : kind ? '恢复本类' : '全部恢复';
+    dialog.querySelector('#recoverAll').disabled = picking;
+    selected.clear();
   }
-  body.onclick = (e) => {
-    const btn = e.target.closest('[data-recover]');
-    if (btn && recover([btn.dataset.recover])) draw();
+  dialog.onchange = ({target}) => {
+    if (target.checked) selected.add(target.value);
+    else selected.delete(target.value);
+    dialog.querySelector('#recoverAll').disabled = !selected.size;
   };
-  dialog.querySelector('#recoverAll').onclick = () => {
-    if (recover(data.trash.map((entry) => entry.id))) draw();
-  };
-  dialog.querySelector('#emptyTrash').onclick = () => {
-    if (confirm('永久删除回收站中的 ' + data.trash.length + ' 项？此操作不可撤销。') &&
+  dialog.onclick = (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.hasAttribute('data-type')) {
+      kind = btn.dataset.type;
+      picking = false;
+      draw();
+    } else if (btn.id === 'pickTrash') {
+      picking = !picking;
+      draw();
+    } else if (btn.dataset.recover && recover([btn.dataset.recover])) draw();
+    else if (btn.id === 'recoverAll' && recover(picking ? selected : visible().map(x => x.id))) {
+      picking = false;
+      draw();
+    } else if (btn.id === 'emptyTrash' && confirm('永久删除回收站中的 ' + data.trash.length + ' 项？此操作不可撤销。') &&
         commitData({ trash: [] }, '已清空回收站')) draw();
   };
   draw();

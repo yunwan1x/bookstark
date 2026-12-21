@@ -43,7 +43,7 @@ export function bindDrawer() {
   updateDisplay();
   $('closeSettings').onclick = closeSettingsMenu;
   $('settingsTabs').onclick = ({ target }) => {
-    if (!target.matches('button')) return;
+    if (target.id === 'trashBtn' || !target.matches('button')) return;
     for (const tab of target.parentNode.children) tab.classList.toggle('active', tab === target);
     $('general').hidden = target !== target.parentNode.firstElementChild;
     $('backup').hidden = !$('general').hidden;

@@ -74,16 +74,16 @@ export function renderTagRail() {
   $('openTags').setAttribute('aria-pressed', String(byTag));
   const item = (key, label, count, dotTone, iconHtml) =>
     '<button type="button" class="tag-btn' +
-    (state.activeTag === key ? ' active' : '') +
+    (!state.todoOnly && state.activeTag === key ? ' active' : '') +
     (dotTone && key !== 'ALL' ? ' user-tag' : '') +
-    '" aria-pressed="' + (state.activeTag === key) + '" data-filter-tag="' +
+    '" aria-pressed="' + (!state.todoOnly && state.activeTag === key) + '" data-filter-tag="' +
     esc(key) +
     '">' +
     '<span class="tag-btn-left">' +
     (iconHtml || '<span class="tag-dot dot-' + esc(dotTone || 'blue') + '"></span>') +
     '<span class="tag-btn-label">' +
     (key === 'ALL' || key === 'PINNED' || key === 'ARCHIVED'
-      ? '<span class="wide-label">' + label + '</span><span class="short-label">' + (key === 'ALL' ? '全部' : label.slice(1)) + '</span>'
+      ? '<span class="wide-label">' + label + '</span><span class="short-label">' + (key === 'ALL' ? '最近' : label.slice(1)) + '</span>'
       : esc(label)) +
     '</span>' +
     '</span>' +
@@ -93,11 +93,16 @@ export function renderTagRail() {
     '</button>';
 
   const tagButtons = sortedTags.map(([tg, c]) => item(filterKey(tg), '#' + tg, c, tagTone(tg))).join('');
+  const todo = $('todoFilter');
+  const open = $('openTags');
   host.innerHTML =
-    item('ALL', '全部记录', totalActive, 'blue') +
-    tagButtons +
+    item('ALL', '全部速记', totalActive, '', '<i class="fa-solid fa-file-lines"></i>') +
     item('PINNED', '已置顶', pinnedCount, '', '<i class="fa-solid fa-thumbtack fa-xs"></i>') +
     item('ARCHIVED', '已归档', archivedCount, '', '<i class="fa-solid fa-box-archive fa-xs"></i>');
+
+  host.children[1].after(todo);
+  host.querySelector('[data-filter-tag=ARCHIVED]').after(open);
+  host.insertAdjacentHTML('beforeend', tagButtons);
 
   // Quick tags in composer
   const mergedQuick = Array.from(new Set([...sortedTags.map(([tg]) => tg), ...PRESET_TAGS]));

@@ -5,23 +5,15 @@
 }
 #linkLayout, .mode-switch { color: var(--text-2); }
 #linkLayout:hover, .mode-switch:hover { background: var(--surface-3); }
-.board-head .mode-switch { order: -1; font-size: 0; gap: 0; }
 .mode-switch i { font-size: 16px; }
 #addLinkBtn, #write { background: var(--accent); color: white; padding: 0 20px; }
 #addLinkBtn:hover, #write:hover { background: #074ed1; }
 .mode-switch[aria-checked=true] { color: var(--primary); background: var(--primary-soft); }
-[data-editing=nav] #addLinkBtn, [data-editing=notes] #write { visibility: hidden; }
 article[role=button] { cursor: pointer; outline: 1px dashed var(--primary-border); outline-offset: -2px; }
 article[role=button]:is(:hover,:focus) { outline-color: var(--primary); }
 article[role=button] > * { pointer-events: none; }
 .paper-head .edit-controls { gap: 0; }
-.paper-head .mode-switch { padding: 0 12px; }
-.mode-track { background: var(--border-strong); width: 30px; border-radius: 16px; padding: 3px; }
-.mode-track:before { content: ''; display: block; background: white; width: 14px; height: 14px; border-radius: 50%; }
-[aria-checked=true] .mode-track { background: var(--accent); }
-[aria-checked=true] .mode-track:before { translate: 10px; }
 @media (max-width: 420px) {
   #addLinkBtn, #write { padding: 0 12px; }
   .edit-controls { gap: 2px; }
-  .paper-head .mode-switch { padding-inline: 8px; }
 }

@@ -33,7 +33,7 @@ module.exports = async function modern({ browser, url, errors }) {
       document.querySelector('.u-txt strong').textContent = '很长的网址名称'.repeat(8);
     });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.click('#linkLayout');
+    await page.click('#showGrid');
     assert(await description.isHidden());
     await page.click('[data-view-tab=notes]');
     await page.click('#write');
@@ -49,7 +49,6 @@ module.exports = async function modern({ browser, url, errors }) {
     const memo = page.locator('.memo-card').first();
     await memo.locator('.task').waitFor();
     assert.equal(await memo.locator('code').textContent(), 'docker ps');
-    await page.click('[data-edit-mode=notes]');
     await memo.click();
     await page.click('#editNoteForm [data-insert=link]');
     assert((await page.inputValue('#editNoteText')).endsWith('[链接文字](https://)'));

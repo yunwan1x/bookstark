@@ -62,9 +62,7 @@ module.exports = async function gestures({browser, url, errors}) {
   await p.tap('#toast button');
   await p.waitForTimeout(120);
   assert.equal(await p.locator('.memo-card').count(),2);
-  await p.tap('.search-wrap');
-  await p.fill('#globalSearch','今天');
-  await p.tap('#searchShortcut');
+  await p.tap('#openSearch'); await p.fill('.palette input','今天');
   assert(await p.isVisible('.palette'));
   assert.equal(await p.inputValue('.palette input'),'今天');
   await p.keyboard.press('Escape');

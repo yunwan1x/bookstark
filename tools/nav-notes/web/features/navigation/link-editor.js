@@ -122,6 +122,17 @@ function addressChanges(link, urls) {
 }
 
 export function openLinkDialog(linkId, preset = {}) {
+  const dialog = $('linkDialog');
+  if (dialog.open) {
+    if ($('linkIdInput').value === (linkId || '') && !preset.url) {
+      dialog.scrollIntoView({block:'center'});
+      return;
+    }
+    if (!confirm('放弃当前网址的未保存修改？')) return;
+    dialog.close();
+    dialog.classList.remove('inline-link');
+    $('overlays').append(dialog);
+  }
   const link = linkId ? data.links.find((x) => x.id === linkId) : null;
   $('linkDialogTitle').textContent = link ? '编辑网址' : '添加网址';
   $('linkIdInput').value = link ? link.id : '';
@@ -151,11 +162,27 @@ export function openLinkDialog(linkId, preset = {}) {
   renderIconPicker();
 
   $('deleteLinkBtn').hidden = !link;
-  $('linkDialog').showModal();
+  if (state.activeView === 'nav' && matchMedia('(min-width:851px)').matches) {
+    const tile = [...$('urlGrid').children].find(el => el.dataset.linkId === linkId);
+    if (tile) tile.after(dialog);
+    else $('urlGrid').prepend(dialog);
+    dialog.classList.add('inline-link');
+    dialog.show();
+    dialog.scrollIntoView({block:'nearest'});
+  } else dialog.showModal();
   $(link || preset.url ? 'linkTitleInput' : 'linkDefaultUrlInput').focus();
 }
 
 export function bindEditor() {
+  const dialog = $('linkDialog');
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    dialog.classList.remove('inline-link');
+    $('overlays').append(dialog);
+  };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.activeView === 'nav' && dialog.open && !document.querySelector('dialog:modal')) dialog.close();
+  });
   for (const input of addressInputs()) input.addEventListener('change', () => {
     const url = safeUrl(input.value);
     if (url && !$('linkTitleInput').value.trim()) {
@@ -204,6 +231,7 @@ export function bindEditor() {
     const title = $('linkTitleInput').value.trim();
     const group = $('linkGroupInput').value.trim() || '常用';
     const link = data.links.find((item) => item.id === id);
+    if (id && !link) return showToast('该网址已移除，请关闭编辑器');
     const inputs = addressInputs();
     const urls = inputs.map((input) => safeUrl(input.value));
     const faviconUrl = safeUrl($('linkFaviconUrlInput').value);

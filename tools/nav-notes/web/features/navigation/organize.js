@@ -9,7 +9,7 @@ export function orderedGroups() {
   return [...new Set([...(data.groupOrder || []).filter((g) => groups.has(g)), ...groups])];
 }
 
-function changeGroup(ids, target, rename = '') {
+export function changeGroup(ids, target, rename = '') {
   const group = target.trim();
   if (!group || group === 'ALL' || group.length > 24) return showToast('请填写有效分组名，最多 24 个字');
   const links = data.links.map((l) => ids.has(l.id) ? { ...l, group } : l);
@@ -21,7 +21,7 @@ function changeGroup(ids, target, rename = '') {
   return true;
 }
 
-function groupEditor(name, done) {
+export function groupEditor(name, done) {
   const members = data.links.filter((l) => groupOf(l) === name);
   const targets = orderedGroups().filter((g) => g !== name);
   const dialog = sheet('groupEditor', '整理分组',
@@ -203,7 +203,7 @@ export function openOrganizer(group = '', done = () => {}, selectedId = '') {
   draw();
 }
 
-// In edit mode an ordinary tap still edits a tile. Start dragging only after movement.
+// In edit mode an ordinary tap selects a tile. Start dragging only after movement.
 export function bindTileDrag(grid) {
   let gesture, suppressClick = false;
   const clear = () => {
@@ -215,6 +215,7 @@ export function bindTileDrag(grid) {
   grid.addEventListener('pointerdown', (e) => {
     suppressClick = false;
     const tile = e.target.closest('.url-tile');
+    if (e.pointerType === 'touch' && !e.target.closest('.drag-zone')) return;
     if (!tile || $('appRoot').dataset.editing !== 'nav' || e.button || !e.isPrimary) return;
     gesture = { tile, x: e.clientX, y: e.clientY, pointer: e.pointerId };
   });

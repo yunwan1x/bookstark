@@ -1,16 +1,5 @@
 import { $ } from './dom.js';
 
-export function editControls(view, createButton) {
-  return `<div class="edit-controls">
-    ${createButton}
-    <button type="button" class="mode-switch" role="switch" data-edit-mode="${view}" aria-checked="false">
-      ${view === 'nav'
-        ? '<i class="fa-solid fa-pen" aria-hidden="true"></i>编辑'
-        : '编辑<span class="mode-track" aria-hidden="true"></span>'}
-    </button>
-  </div>`;
-}
-
 export function setEditing(view) {
   const root = $('appRoot');
   root.dataset.editing = view;
@@ -18,7 +7,7 @@ export function setEditing(view) {
     button.setAttribute('aria-checked', String(button.dataset.editMode === view));
   }
   syncTargets($('urlGrid'), 'nav');
-  syncTargets($('memoGrid'), 'notes');
+  document.dispatchEvent(new Event('edit-mode-change'));
 }
 
 // While editing, each card is a single keyboard target. Its links, tags and
@@ -30,13 +19,13 @@ export function syncTargets(grid, view) {
       card.setAttribute('role', 'button');
       card.tabIndex = 0;
       const label = card.querySelector('.u-txt strong,.memo-body')?.textContent || card.textContent;
-      card.setAttribute('aria-label', '编辑 ' + label.trim().slice(0, 64));
+      card.setAttribute('aria-label', '选择 ' + label.trim().slice(0, 64));
     } else {
       card.removeAttribute('role');
       card.removeAttribute('tabindex');
       card.removeAttribute('aria-label');
     }
-    for (const child of card.children) child.inert = editing;
+    for (const child of card.children) child.inert = editing && !child.classList.contains("drag-zone");
   }
 }
 
@@ -52,11 +41,11 @@ export function bindItemEditing(grid, view, open, hold = open) {
     cancel();
     held = null;
     const card = find(e);
-    if (card?.querySelector('[data-select-note]') || !card || e.button !== 0 || !e.isPrimary || editing()) return;
+    if (e.target.closest('button,input,label') || card?.querySelector('[data-select-note]') || !card || e.button !== 0 || !e.isPrimary || editing()) return;
     start = e;
     timer = setTimeout(() => {
       cancel();
-      if (!card.getClientRects().length || document.querySelector('dialog[open]')) return;
+      if (!card.getClientRects().length || document.querySelector('dialog:modal')) return;
       held = card;
       hold(card);
     }, 550);
@@ -69,7 +58,7 @@ export function bindItemEditing(grid, view, open, hold = open) {
   }
   grid.addEventListener('contextmenu', (e) => {
     const card = find(e);
-    if (!card) return;
+    if (!card || editing()) return;
     e.preventDefault();
     cancel();
     if (held !== card) hold(card);

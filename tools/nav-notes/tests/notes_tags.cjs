@@ -39,7 +39,7 @@ module.exports = async function notesTags({ browser, url, errors }) {
       return el.scrollWidth <= el.clientWidth + 1;
     }));
   assert(await fits());
-  assert.equal(await page.locator('#tagRail button:visible').count(), 4);
+  assert.equal(await page.locator('#tagRail button:visible').count(), 5);
   await tap('#openTags');
   assert(await fits());
   assert.equal(await row('工作').locator('small').textContent(), '2');
@@ -88,7 +88,6 @@ module.exports = async function notesTags({ browser, url, errors }) {
   assert.equal((await read())[0].content, '#新标签 #项目 #工作 草稿');
 
   // A nested picker must not save or cancel its parent editor.
-  await tap('[data-edit-mode=notes]');
   await note(0).tap();
   await tap('#editTags');
   await row('工作').tap();
@@ -97,7 +96,6 @@ module.exports = async function notesTags({ browser, url, errors }) {
   assert.equal(await page.inputValue('#editNoteText'), '#项目 周报\n' + literal);
   await tap('#editNoteForm .icon-close');
   assert.deepEqual((await read()).slice(1), notes);
-  await tap('[data-edit-mode=notes]');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await tap('#openTags');

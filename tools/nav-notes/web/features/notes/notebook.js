@@ -1,4 +1,6 @@
-import { bindItemEditing, syncTargets } from '../../ui/edit-mode.js';
+import { recycle } from '../settings/trash.js';
+import { confirmDelete } from '../../ui/confirm-delete.js';
+import { bindItemEditing } from '../../ui/edit-mode.js';
 import { bindNoteEditor, openNoteEditor, parkEditor } from './editor.js';
 import { $, esc } from '../../ui/dom.js';
 import { data, networks, state, commitData, viewPrefs } from '../../app/store.js';
@@ -6,7 +8,7 @@ import { copyText } from '../../platform/clipboard.js';
 import { filterKey, filterName, parseTags, tagPrefix } from './syntax.js';
 import { tagTone, formatTime, renderTagRail } from './tags.js';
 import { renderNoteBody } from './commands.js';
-import { bindActions, updateSelection } from './actions.js';
+import { changeFlags, bindActions, updateSelection } from './actions.js';
 import { openLinkDialog } from '../navigation/link-editor.js';
 import { resolveLink, safeUrl } from '../navigation/links.js';
 
@@ -77,8 +79,8 @@ export function renderMemoGrid() {
   state.lastMemoMatchCount = filtered.length;
 
   $('filterHeading').textContent =
-    state.activeTag === 'ALL'
-      ? '全部记录'
+    state.todoOnly ? '待办' : state.activeTag === 'ALL'
+      ? filtered.length ? dayLabel(filtered[0]) : '全部速记'
       : state.activeTag === 'PINNED'
         ? '已置顶'
         : state.activeTag === 'ARCHIVED'
@@ -112,7 +114,8 @@ export function renderMemoGrid() {
         ? '没有匹配的随手记，换个标签或关键词试试'
         : '点击「新建」写下第一条速记，用 #标签 分类') +
       '</div>';
-    updateSelection();
+    if (!state.selecting) for (const card of host.querySelectorAll('article')) card.tabIndex = 0;
+  updateSelection();
     return;
   }
 
@@ -143,7 +146,7 @@ export function renderMemoGrid() {
         (state.todoOnly ? tasks.get(note.id) : renderNoteBody(body)) + '</div>' +
         (long ? '<button data-expand class="text-action">' + (isOpen ? '收起' : '展开全文') + '</button>' : '');
       const section = dayLabel(note);
-      const heading = section !== lastSection ? '<h3 class="date-heading">' + section + '</h3>' : '';
+      const heading = section !== lastSection && (lastSection || section !== $('filterHeading').textContent) ? '<h3 class="date-heading">' + section + '</h3>' : '';
       lastSection = section;
       return (
         heading +
@@ -153,6 +156,7 @@ export function renderMemoGrid() {
         esc(note.id) +
         '">' +
         (state.selecting ? '<input type="checkbox" data-select-note aria-label="选择速记">' : '') +
+        (state.selecting ? '' : noteMenu(note)) +
         bodyHtml + renderRelations(note, byId) +
         '<div class="memo-foot"><div class="memo-tags">' + tagsHtml + '</div><span>' +
         esc(formatTime(note.updatedAt || note.createdAt)) +
@@ -180,7 +184,7 @@ export function renderMemoGrid() {
       a.after(save);
     }
   }
-  syncTargets(host, 'notes');
+  if (!state.selecting) for (const card of host.querySelectorAll('article')) card.tabIndex = 0;
   updateSelection();
 }
 
@@ -188,7 +192,10 @@ export function bindNotebook() {
   bindNoteEditor();
   bindActions(renderMemoGrid);
   bindItemEditing($('memoGrid'), 'notes', (card) => openNoteEditor(card.dataset.noteId));
-  $('memoGrid').onclick = (e) => {
+  $('memoGrid').onkeydown = e => {
+    if (e.target.matches('article') && e.key === 'Enter') openNoteEditor(e.target.dataset.noteId);
+  };
+  $('memoGrid').onclick = async (e) => {
     const card = e.target.closest('article');
     if (!card) return;
     if (state.selecting) {
@@ -199,6 +206,24 @@ export function bindNotebook() {
       return;
     }
     const id = card.dataset.noteId;
+    if (e.target.matches('.note-more')) {
+      const box = e.target.getBoundingClientRect();
+      const menu = card.querySelector('.note-menu');
+      menu.style.left = Math.max(4, box.right - 144) + 'px';
+      menu.style.top = Math.max(4, Math.min(box.bottom, innerHeight - 200)) + 'px';
+      return;
+    }
+    const act = e.target.dataset.act;
+    if (act) {
+      card.querySelector('.note-menu').hidePopover();
+      const note = data.notes.find(n => n.id === id);
+      const ids = new Set([id]);
+      if (act === 'pin') changeFlags(ids, { pinned: !note.pinned, archived:false }, note.pinned ? '已取消置顶' : '已置顶');
+      if (act === 'archive') changeFlags(ids, { archived: !note.archived, pinned:false }, note.archived ? '已恢复' : '已归档');
+      if (act === 'tags') { openNoteEditor(id); $('editTags').click(); }
+      if (act === 'delete' && await confirmDelete('速记')) recycle('notes', ids);
+      return;
+    }
     if (e.target.matches('[data-expand]')) {
       if (expanded.has(id)) expanded.delete(id);
       else expanded.add(id);
@@ -236,4 +261,13 @@ export function bindNotebook() {
     if (e.target.closest('button, a, label, input') || !window.getSelection().isCollapsed) return;
     openNoteEditor(id);
   };
+}
+
+function noteMenu(note) {
+  return `<button class="note-more" aria-label="速记操作" popovertarget="actions-${esc(note.id)}">⋯</button>
+    <div popover class="note-menu" id="actions-${esc(note.id)}">
+      <button data-act="pin">${note.pinned ? '取消置顶' : '置顶'}</button>
+      <button data-act="tags">编辑标签</button>
+      <button data-act="archive">${note.archived ? '恢复' : '归档'}</button>
+      <button data-act="delete">删除</button></div>`;
 }

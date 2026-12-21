@@ -52,7 +52,10 @@ function results(q, scope) {
       } else notes.push({ note, snippet: parts.find(includes) || (!q ? parts[0] : '') });
     }
   }
-  return { links, notes };
+  const snippets = scope === 'all' ? notes.flatMap(({note}) =>
+    commands(note).filter(includes).map(snippet => ({note, snippet}))) : [];
+  if (scope === 'all' || scope === 'notes') for (const row of notes) row.snippet = '';
+  return { links, notes, snippets };
 }
 
 function linkRow(link, q) {
@@ -91,7 +94,7 @@ export function bindPalette() {
       <button data-scope="notes">速记</button><button data-scope="commands">命令</button>
       <button data-scope="archive">归档</button>
     </div><div id="matches"></div>
-    <footer><span>↑ ↓ 选择</span><span>↵ 打开或复制</span><span>点击速记定位原文</span></footer></div>`;
+    <footer><span>↑ ↓ 选择</span><span>↵ 打开或复制</span><span>Ctrl / ⌘ C 复制</span></footer></div>`;
   $('overlays').append(dialog);
   const input = dialog.querySelector('input');
   let index, rows, scope;
@@ -103,15 +106,15 @@ export function bindPalette() {
     rows[index].scrollIntoView({ block: 'nearest' });
   }
   function render(append = false) {
-    if (!append) limits = { links: 8, notes: 8 };
+    if (!append) limits = { links: 8, notes: 8, snippets: 8 };
     const q = input.value.trim().toLowerCase();
     const lists = results(q, scope);
     const history = !q && recent().length ? `<div class="recent-search">${recent().map(
       (s) => `<button data-recent="${esc(s)}">${esc(s)}</button>`).join('')}<button id="forget">清除历史</button></div>` : '';
-    const body = ['links', 'notes'].map((type) => {
+    const body = ['links', 'notes', 'snippets'].map((type) => {
       const list = lists[type];
       if (!list.length) return '';
-      const title = type === 'links' ? '网址' : scope === 'commands' ? '命令' : scope === 'archive' ? '归档' : '速记';
+      const title = type === 'links' ? '网址' : scope === 'commands' || type === 'snippets' ? '命令' : scope === 'archive' ? '归档' : '速记';
       const row = type === 'links' ? linkRow : noteRow;
       return `<h3>${title} · ${list.length}</h3>` +
         list.slice(0, limits[type]).map((item) => row(item, q)).join('') +
@@ -163,6 +166,11 @@ export function bindPalette() {
       select(index + (e.key === 'ArrowDown' ? 1 : -1));
     }
     const action = rows[index].querySelector('.primary');
+    if (e.altKey && ['1','2'].includes(e.key)) {
+      e.preventDefault();
+      rows[index].querySelectorAll('.destination')[Number(e.key) - 1]?.click();
+      return;
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       action.click();

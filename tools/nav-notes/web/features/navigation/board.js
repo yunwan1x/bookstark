@@ -1,3 +1,4 @@
+import { bindBatch, toggleTile, syncBatch } from './batch.js';
 import { bindGroups } from './groups.js';
 export { renderGroupTabs } from './groups.js';
 import { bundledMark } from '../../platform/brands.js';
@@ -33,13 +34,34 @@ export function renderUrlGrid() {
   state.lastUrlMatchCount = list.length;
 
   const grid = $('urlGrid');
+  const editor = $('linkDialog');
+  if (grid.contains(editor)) {
+    if (editor.open) grid.before(editor);
+    else $('overlays').append(editor);
+  }
+  const label = state.activeGroup !== 'ALL' ? state.activeGroup :
+    { all: '全部网址', pin: '置顶', recent: '最近访问' }[state.linkView];
+  $('linkHeading').innerHTML = esc(label) + ' <small>' + list.length + '</small>';
+  $('urlBoardSection').classList.toggle('blank', !data.links.length);
+  const controls = document.querySelector('.board-right .edit-controls');
+  if (!controls.contains($('addLinkBtn'))) controls.append($('addLinkBtn'));
   if (!list.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.textContent = data.links.length ? '当前筛选下没有匹配的网址' : '点击右上角的 ＋ 添加第一个网址';
     if (!q && state.linkView !== 'all') empty.textContent =
       state.linkView === 'pin' ? '长按网址即可置顶' : '打开过的网址会显示在这里';
+    if (!data.links.length) {
+      empty.innerHTML = `<svg viewBox="0 0 160 110" width="154" fill="none" stroke="currentColor" stroke-width="1.6">
+        <path d="M9 99h142M42 62l9-51 66 6-6 43M60 24l40 4M58 32l28 3" opacity=".4"/>
+        <path d="M29 95l-8-51h35l7 8h67l-8 43zM29 95l5-38h99l-11 38z" fill="var(--primary-soft)"/>
+        <path d="M94 68h14v17l-7-5-7 5zM24 13v16M16 21h16M143 53v12M137 59h12"/></svg>
+        <h2>还没有收藏网址</h2><button id="importEmpty">从备份导入</button>`;
+      empty.lastElementChild.before($('addLinkBtn'));
+      empty.lastElementChild.onclick = () => $('importJsonBtn').click();
+    }
     grid.replaceChildren(empty);
+    syncBatch(true);
     return;
   }
 
@@ -62,6 +84,7 @@ export function renderUrlGrid() {
         '<article class="url-tile" data-link-id="' +
         esc(link.id) +
         '">' +
+        '<span class="drag-zone" aria-hidden="true"></span>' +
         (link.pinned ? '<i class="fa-solid fa-thumbtack pin-mark" aria-label="已置顶"></i>' : '') +
         '<a class="url-tile-link" ' +
         target +
@@ -84,7 +107,13 @@ export function renderUrlGrid() {
       );
     })
     .join('');
+  if (editor.open && editor.classList.contains('inline-link')) {
+    const tile = [...grid.children].find(el => el.dataset.linkId === $('linkIdInput').value);
+    if (tile) tile.after(editor);
+    else grid.prepend(editor);
+  }
   syncTargets(grid, 'nav');
+  syncBatch(true);
   hydrateFavicons(grid);
 }
 
@@ -92,15 +121,15 @@ function applyLinkLayout() {
   const list = viewPrefs.linkLayout === 'list';
   const button = $('linkLayout');
   $('urlGrid').dataset.layout = viewPrefs.linkLayout;
-  button.title = list ? '切换到图标模式' : '切换到列表模式';
-  button.setAttribute('aria-label', button.title);
-  button.innerHTML = '<i aria-hidden="true" class="fa-solid fa-' + (list ? 'grip' : 'list') + '"></i>';
+  button.setAttribute('aria-pressed', list);
+  $('showGrid').setAttribute('aria-pressed', !list);
 }
 
 export function bindBoard() {
+  bindBatch();
   applyLinkLayout();
-  $('linkLayout').onclick = () => {
-    viewPrefs.linkLayout = viewPrefs.linkLayout === 'grid' ? 'list' : 'grid';
+  for (const id of ['showGrid','linkLayout']) $(id).onclick = () => {
+    viewPrefs.linkLayout = id === 'showGrid' ? 'grid' : 'list';
     applyLinkLayout();
     saveViewPrefs();
   };
@@ -115,7 +144,7 @@ export function bindBoard() {
     const more = event.target.closest('.link-more');
     if (more) linkMenu(more.closest('article').dataset.linkId);
   });
-  bindItemEditing(grid, 'nav', (tile) => openLinkDialog(tile.dataset.linkId),
+  bindItemEditing(grid, 'nav', toggleTile,
     (tile) => linkMenu(tile.dataset.linkId));
   document.addEventListener('click', (event) => {
     const anchor = event.target.closest('a[href]');

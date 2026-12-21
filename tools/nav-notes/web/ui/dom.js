@@ -17,7 +17,7 @@ let toastTimer = 0;
 
 export function showToast(msg, undo) {
   const el = $('toast');
-  const modal = [...document.querySelectorAll('dialog[open]')].at(-1);
+  const modal = [...document.querySelectorAll('dialog:modal')].at(-1);
   (modal || document.body).append(el);
   el.textContent = msg;
   if (undo) {

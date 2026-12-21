@@ -108,7 +108,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.keyboard.press('Control+Enter');
   await page.keyboard.press('Control+k');
   await page.fill('.palette input', 'docker');
-  await page.keyboard.press('ArrowDown');
+  await page.click('[data-scope=commands]'); await page.locator('.palette input').focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.lastCopy === 'docker images');
   assert.equal(await page.locator('.palette .copied').count(), 1);
@@ -122,7 +122,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   assert.equal(await page.locator('.env-pill:focus[aria-checked=true]').innerText(), '内网');
   const backup = async (id) => {
     await page.click('#settingsMenuBtn');
-    await page.click('#settingsTabs button:last-child');
+    await page.click('#settingsTabs button:nth-child(2)');
     await page.click('#' + id);
   };
   await backup('saveSnapshotBtn');
@@ -267,7 +267,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   }
   assert.equal(await page.getByRole('button', { name: '添加网址', exact: true }).count(), 1);
   assert.equal(await page.locator('#urlGrid > *').count(), 1);
-  assert.equal(await page.locator('[data-group=ALL]').textContent(), '全部 (1)');
+  assert.equal(await page.locator('[data-group=ALL]').textContent(), '全部网址');
   await page.click('.url-tile', { button: 'right' });
   await page.click('#quickLinkEdit');
   assert.equal(await page.inputValue('#linkDefaultUrlInput'), '');
@@ -289,6 +289,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     }));
     (await import('./app/layout.js')).renderAll();
   });
+  await page.setViewportSize({ width: 800, height: 900 });
   const tabs = page.locator('#groupTabs');
   await tabs.hover();
   await page.mouse.wheel(0, 240);

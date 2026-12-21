@@ -10,7 +10,7 @@ export function stopSelection() {
   state.selection.clear();
 }
 
-function changeFlags(ids, flags, message) {
+export function changeFlags(ids, flags, message) {
   const originals = new Map();
   const notes = data.notes.map((n) => {
     if (!ids.has(n.id)) return n;
@@ -124,7 +124,7 @@ export function bindActions(render) {
     const { card, x, y } = gesture;
     const dx = e.changedTouches[0].clientX - x;
     const ok = card.dataset.swipe && Math.abs(dx) >= 72 &&
-      Math.abs(e.changedTouches[0].clientY - y) < 26 && !document.querySelector('dialog[open]');
+      Math.abs(e.changedTouches[0].clientY - y) < 26 && !document.querySelector('dialog:modal');
     reset();
     if (!ok) return;
     const note = data.notes.find((n) => n.id === card.dataset.noteId);

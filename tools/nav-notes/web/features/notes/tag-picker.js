@@ -49,7 +49,7 @@ export function bindTagPicker(renderMemoGrid, updateSearchBadges) {
     const query = search.value.trim().replace(/^#/, '');
     const rows = [];
     function addRow(key, label, count, checked) {
-      const mark = managing ? 'chevron-right' : checked ? 'check' : '';
+      const mark = managing ? 'ellipsis' : checked ? 'check' : '';
       rows.push(`<button type="button" class="tag-choice" data-key="${esc(key)}"
         ${managing ? '' : 'aria-pressed="' + checked + '"'}>
         ${label}<small>${count ?? ''}</small>
@@ -71,6 +71,12 @@ export function bindTagPicker(renderMemoGrid, updateSearchBadges) {
       if (!name.toLowerCase().includes(query.toLowerCase())) continue;
       const key = filterKey(name);
       addRow(key, labelFor(name), count, selecting ? selection.has(name) : state.activeTag === key);
+    }
+    const details = $('tagDetails');
+    if (list.contains(details)) {
+      $('tagBrowser').after(details);
+      details.hidden = $('tagBack').hidden = true;
+      $('manageTags').hidden = selecting;
     }
     list.innerHTML = rows.join('') || '<p>' +
       (query ? '找不到这个标签' : '还没有标签，写速记时可以添加。') + '</p>';
@@ -158,25 +164,29 @@ export function bindTagPicker(renderMemoGrid, updateSearchBadges) {
   };
 
   list.onclick = (event) => {
+    if (event.target.closest('#tagDetails')) return;
     const button = event.target.closest('button');
     if (!button) return;
     const { key, create } = button.dataset;
     if (mode === 'filter') {
       state.activeTag = key;
+      state.todoOnly = false;
       dialog.close();
       refreshNotes();
       return;
     }
     const name = create || key.replace(/^#/, '');
     if (mode === 'manage') {
-      $('tagBrowser').hidden = $('manageTags').hidden = true;
+      $('manageTags').hidden = true;
+      button.after($('tagDetails'));
       $('tagDetails').hidden = $('tagBack').hidden = false;
-      $('tagTitle').textContent = '整理标签';
+
       editTag(name, choices, () => {
         refreshNotes();
         showList('manage');
         $('manageTags').focus();
       });
+      $('tagDetails').scrollIntoView({block:'nearest'});
       return;
     }
     if (selection.has(name)) selection.delete(name);
