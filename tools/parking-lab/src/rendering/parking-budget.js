@@ -23,7 +23,10 @@ export function parkingBudget(){
     // targets at zero wheel speed. The first settled frame is full size.
     const settling=active&&(s.pitchMotion||s.rollMotion)
     const chase=road&&c.view===2
-    if(!eligible||!goals[mode]||c.stopped||(!s.v&&!settling)||(c.view!==0&&!chase)||
+    // At an urban stop only the ego car is stationary. A crossing stream
+    // still needs live mirrors. Pausing continues to give a full-size still.
+    const crossing=road&&s.highway?.city?.s>0
+    if(!eligible||!goals[mode]||c.stopped||(!s.v&&!settling&&!crossing)||(c.view!==0&&!chase)||
        c.expand>=0||c.measure||c.sensorCapture||c.showroom||c.cockpitMedia||c.quiz||c.glance||s.prop){
       reset()
       return null

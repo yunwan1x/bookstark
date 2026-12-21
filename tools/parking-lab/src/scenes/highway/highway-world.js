@@ -6,7 +6,7 @@ import {junctionWorld} from './highway-junction-world.js'
 import {departure,routes} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
 import {railFaces} from './highway-contact.js'
-import {highwayMaterials,signs,signPixels,signFaces} from './highway-scenery-materials.js'
+import {highwayMaterials,signs,signPixels,signFaces,railSection,railFinish} from './highway-scenery-materials.js'
 import {landscape,mountains} from './highway-scenery-land.js'
 
 // One batch per material and stretch of road. All dimensions, including
@@ -127,8 +127,7 @@ function pavement({pavement,stone,steel,boards},at,start){
         const post=edge+.181*side
         // Rolled lips and two projecting ridges. The continuous curved
         // normal at each fold is reconstructed in the zinc material.
-        const section=[[.068,.884],[0,.801],[.068,.724],[0,.647],[.068,.564],[.103,.569]]
-        const silver=[0xa1aaab,0x939ea0,0x9da7a9,0x8e999b,0x9fa9a8]
+        const section=railSection,silver=railFinish
         for(let j=1;j<section.length;j++){
           const [dx,h]=section[j-1],[ex,k]=section[j]
           strip(edge+dx*side,h,edge+ex*side,k,silver[j-1],steel)

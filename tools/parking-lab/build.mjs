@@ -13,7 +13,7 @@ const vendor=resolve('../../static/vendor/three/0.185.1')
 const esbuild=(entry,opts)=>execFileSync(process.env.ESBUILD||'esbuild',[entry,'--bundle','--minify','--charset=utf8',...opts],{maxBuffer:5000000})
 const three=vendor+'/three.module.min.js'
 const license=read(vendor+'/LICENSE','utf8')
-const css=read('styles/style.css','utf8')+read('styles/marks.css','utf8')+read('styles/blind.css','utf8')+read('styles/fleet.css','utf8')+read('styles/measure.css','utf8')+read('styles/sensor.css','utf8')+read('styles/minimal.css','utf8')+read('styles/seat-direct.css','utf8')+read('styles/quick-steer.css','utf8')+read('styles/free-look.css','utf8')+read('styles/outdoor-ui.css','utf8')+read('styles/highway.css','utf8')+read('styles/cockpit-controls.css','utf8')+read('styles/cockpit-media.css','utf8')+read('styles/collision-warning.css','utf8')+read('styles/game.css','utf8')
+const css=read('styles/style.css','utf8')+read('styles/marks.css','utf8')+read('styles/blind.css','utf8')+read('styles/fleet.css','utf8')+read('styles/measure.css','utf8')+read('styles/sensor.css','utf8')+read('styles/minimal.css','utf8')+read('styles/seat-direct.css','utf8')+read('styles/quick-steer.css','utf8')+read('styles/free-look.css','utf8')+read('styles/outdoor-ui.css','utf8')+read('styles/highway.css','utf8')+read('styles/cockpit-controls.css','utf8')+read('styles/cockpit-media.css','utf8')+read('styles/collision-warning.css','utf8')+read('styles/game.css','utf8')+read('styles/city.css','utf8')
 const presetJson=JSON.stringify(carRadioPresets()).replaceAll('<','\\u003c')
 let html=read('template.html','utf8').replace('<!--seal-radio-->','<script type="application/json" id="sealRadioStations">'+presetJson+'</script>')
 if(preview){
@@ -73,6 +73,10 @@ for(const name of ['lane','pier','zinc','cut','verge']){
 }
 for(const name of ['resin','basement','inlays','courtyard','paving','estates','fixtures','alloys','sportwheel','dmiwheel','dmioptics','courtfloor','courtlight','optics','alley','groundcover']){
   extraImgs+='<img hidden data-practice="'+name+'" src="'+image('avif',read('assets/textures/parking-'+name+'.avif'))+'" alt="">'
+}
+for(const name of ['signs','shop','blocks','kit','transit','faces']){
+  const data=read('assets/textures/city-'+name+'.webp')
+  extraImgs+='<img hidden data-city="'+name+'" src="'+image('webp',data)+'" alt="">'
 }
 for (let i=1;i<=4;i++) {
   const f=`assets/textures/outdoor-facade-${i}.png`

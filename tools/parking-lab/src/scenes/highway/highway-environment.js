@@ -51,7 +51,7 @@ export function movingEnvironment(hdr,headlamps=null){
     const span=overpass(sim,nearestStructure(ego.s))
     const b=(sim.network?.pose??roadPose)(span.bridge,0,ego.s)
     uniforms.spanAxis.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))
-    uniforms.soffit.value.set(b.y+6.54,span.skew)
+    uniforms.soffit.value.set(sim.city?1e5:b.y+6.54,span.skew)
     const near=sim.traffic.some(o=>Math.abs(o.s-ego.s)<(o.type==='truck'?43:69))
     if(!near){uniforms.sampleReady.value=0;return}
     const travelled=ego.s-last

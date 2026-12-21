@@ -9,13 +9,13 @@ import {movingEnvironment} from './highway-environment.js'
 
 // The panorama supplies distant sky radiance only. The carriageways, passing
 // traffic, mountains, signs and vegetation are all world-space geometry.
-export function highwayLight(scene,textures,forest,hdr=false,headlamps=null){
+export function highwayLight(scene,textures,forest,hdr=false,headlamps=null,urban=false){
   const original=worldLight.sunDirW.value.clone()
   const sunDir=worldLight.sunDirW.value
   // Highway stations face their own world north, independent of the
   // orientation used for the street parking blocks.
-  const azimuth=Math.atan2(.55,.60)
-  const elevation=47.7*Math.PI/180
+  const azimuth=urban?1.967:Math.atan2(.55,.60)
+  const elevation=(urban?58:47.7)*Math.PI/180
   sunDir.set(Math.sin(azimuth)*Math.cos(elevation),Math.sin(elevation),-Math.cos(azimuth)*Math.cos(elevation))
   const hemi=new T.HemisphereLight(0xdceaff,0x928576,.90)
   const sun=new T.DirectionalLight(0xfff0d8,2.61)
@@ -25,13 +25,13 @@ export function highwayLight(scene,textures,forest,hdr=false,headlamps=null){
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.bias=-.00024
   sun.shadow.normalBias=.022
-  const fog=new T.FogExp2(0xb9cfe0,.00096)
+  const fog=urban?new T.Fog(0xbfcfdb,79,336):new T.FogExp2(0xb9cfe0,.00096)
   scene.background=fog.color
   const {sky,map,skyDrift}=skyVault(textures.sky,azimuth,fog.color)
   const environment=movingEnvironment(hdr,headlamps)
   const flow=makeHighwayTraffic(map,sky.material.uniforms.rotation.value,textures,forest,skyDrift,environment.uniforms)
   scene.add(hemi,sun,sun.target,sky,flow)
-  return {fog,map,skyDrift,rotation:sky.material.uniforms.rotation.value,update(sim){
+  return {fog,map,skyDrift,batches:flow.userData.batches,viewRange:urban?370:1700,rotation:sky.material.uniforms.rotation.value,update(sim){
     skyDrift.value.fromArray(cloudDrift(sim.ego.s,sim.time))
     const sunlit=daylightAt(sim.ego.s,sim.time)
     sun.intensity=2.69*sunlit
@@ -41,7 +41,7 @@ export function highwayLight(scene,textures,forest,hdr=false,headlamps=null){
     const unit=110/2048
     sun.target.position.set(Math.round(p.x/unit)*unit,p.y,p.z)
     sun.position.copy(sun.target.position).addScaledVector(sunDir,91)
-    const crossing=crossingTraffic(sim)
+    const crossing=urban?[]:crossingTraffic(sim)
     this.exposureScene=crossing.length?{ego:sim.ego,time:sim.time,network:sim.network,traffic:sim.traffic.concat(crossing)}:sim
     flow.userData.update(this.exposureScene)
   },capture(renderer,traffic){

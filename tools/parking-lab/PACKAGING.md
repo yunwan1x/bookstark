@@ -1,8 +1,7 @@
 # Parking Lab web package layout
 
-The 5.4.3 package change separates the web application from its assets without
-changing the driving model. Building the ZIP is local; it does not publish a
-release, replace the standalone fallback, or change BookStark server settings.
+The 5.8.0 distribution separates the web application from its assets without
+changing the driving model. Building the ZIP writes local files only.
 
 ## Source and responsibility
 
@@ -15,7 +14,7 @@ textures and styles. The split entry and chunk grouping are maintained in
 | App shell and composition | template.html, main.js: page elements, scene and account-independent state wiring |
 | Drive and practice core | driving-input.js, motor.js, physics.js, training.js, practice.js: control, stepping and scoring |
 | Vehicles and equipment | cars.js, drivers.js, mod-mesh.js, cabin3d.js and per-vehicle optics/lights/wipers: data/geometry and equipment behavior on the selected baseline |
-| Scenes | layout.js, garage.js, outdoor-layout.js, highway*: world, presets, materials and traffic |
+| Scenes | layout.js, garage.js, outdoor-layout.js, scenes/highway and scenes/city with shared car models, road materials and optics |
 | UI and persistence | fleet.js, scene-picker.js, marks.js, quick-steer.js, drivers.js and the existing storage writes: views, event binding and unchanged key/value contracts |
 | Vendor | the repository's exact Three.js 0.185.1 source with MIT license; GLTFLoader and all application entry/chunk modules resolve to the same engine URL |
 
@@ -41,8 +40,9 @@ missing from the source baseline is not added in this packaging change.
    its read-only object root. Only inventory records explicitly marked reused
    qualify; the packer verifies their bytes and puts all of them in the ZIP.
 3. Package with the standard-library script, with no dependency install or
-   server access. Use tool.json, the pinned 3,970-byte packaging/ATTRIBUTION.md
-   (from the official 5.4.2 package), and the repository's Three.js LICENSE.
+   server access. Use tool.json, its matching packaging/ATTRIBUTION.md and the
+   repository's Three.js LICENSE. The 5.8.0 attribution adds the city atlases
+   and traffic diagrams. Earlier manifests retain their original digest.
    The market title, permissions and entry stay fixed with this refactor. Names/path relationships
    in the generated web assets stay as emitted by the producer. Never
    hand-edit a staged chunk or derive a second asset manifest from UI heuristics.
@@ -57,7 +57,7 @@ the final ZIP:
     python3 pack-split-release.py --root .parking-preview-v3 --entry current.html \
       --inventory "$manifest" --inventory-sha "$sha" --source-root ../.. \
       --tool-json tool.json --attribution packaging/ATTRIBUTION.md \
-      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.4.3.zip
+      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.8.0.zip
 
 A reviewer can replay a sparse frozen candidate instead using its source-pinned
 inventory and optional read-only reuse root. In either case the package stores
@@ -126,4 +126,3 @@ acceptance uses the real market path in an **isolated** BookStark work area:
    split ZIP is local/held and the existing standalone default remains the
    fallback. Do not overwrite the existing release or change saved state to
    make the split appear successful.
-

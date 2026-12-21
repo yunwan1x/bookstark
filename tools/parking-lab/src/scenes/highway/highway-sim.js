@@ -142,7 +142,7 @@ function stationStep(s,offset,distance,delta=0){
 
 // Invert the same calibrated curvature knots as the parking model. The
 // driver's wheel angle is relative to centre and right turns are positive.
-function wheelAngle(car,k){
+export function wheelAngle(car,k){
   if(!k)return 0
   const knots=car.steeringMap?.[k<0?'left':'right']
   if(knots){
@@ -157,6 +157,7 @@ function wheelAngle(car,k){
 }
 
 const laneOffset={2:auxiliary,[-1]:-laneWidth,0:0,1:laneWidth,[-2]:-10.5,[-3]:-14.25,[-4]:-18}
+export const freightSize={l:11.8,w:2.5,h:3.85,wb:8.28,track:2.128,rear:1.97}
 export const trafficModel=id=>trafficFleet[(id*3)%trafficFleet.length]
 const clearance=(behind,ahead)=>Math.abs(ahead.s-behind.s)-(behind.l+ahead.l)/2
 // Leave extra room for a closing speed. A low-gain position loop plus
@@ -284,9 +285,9 @@ export function createHighway(car,{interchanges=false}={}){
   function add(lane,s,kmh,truck=false,behind=false){
     const v=kmh/3.6,opposite=lane<=-2
     const spec=trafficModel(next)
-    const obj={id:next++,travel:0,massKg:highwayMass(spec,truck),type:truck?'truck':'car',l:truck?11.8:spec.l,w:truck?2.5:spec.w,
-      h:truck?3.85:spec.h,wb:truck?8.28:spec.wb,track:truck?2.128:spec.track,
-      rear:truck?1.97:spec.rear,turnTravel:0,
+    const obj={id:next++,travel:0,massKg:highwayMass(spec,truck),type:truck?'truck':'car',l:truck?freightSize.l:spec.l,w:truck?freightSize.w:spec.w,
+      h:truck?freightSize.h:spec.h,wb:truck?freightSize.wb:spec.wb,track:truck?freightSize.track:spec.track,
+      rear:truck?freightSize.rear:spec.rear,turnTravel:0,
       opposite,lane,s,v,cruise:v,nominal:v,a:0,signal:0,brake:false,restUntil:0,offset:laneOffset[lane]}
     traffic.push(obj)
     if(behind)lanes.get(lane).unshift(obj)

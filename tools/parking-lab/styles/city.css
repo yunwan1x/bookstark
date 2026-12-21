@@ -1,0 +1,91 @@
+/* Two road trips sit next to the parking tabs, including with 320px of space. */
+#options .sceneTabs:has(#cityMenu){display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px}
+#options .sceneTabs:has(#cityMenu) [role=tablist]{grid-column:1/-1}
+#options .sceneTabs #cityMenu{margin:0;width:auto;justify-content:center;gap:5px;padding:0 4px;background:#84f1cb15;color:var(--mint);border:0;border-radius:10px}
+#options #cityMenu svg{width:18px;height:18px}
+#highwayControls.cityTrip .hwCruise,#highwayControls.cityTrip .hwLayouts,#highwayControls.cityTrip .hwChoices{display:none}
+#highwayControls.cityTrip .hwRoute{white-space:nowrap}
+#highwayControls #cityGuide{color:var(--mint);gap:7px}
+#cityGuide i{display:none;font-style:normal}
+#cityGuide b{font-size:19px}
+#cityGuide small{font-size:12px;color:#dae4e8}
+#highwayControls #cityRate{font-variant-numeric:tabular-nums}
+#highwayControls #cityReady,#cityToast{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);padding:10px 14px;border-radius:19px;background:#0f1d25ee;color:#f1f8fa;box-shadow:var(--rim-line);white-space:nowrap;display:flex;align-items:center;gap:16px;pointer-events:auto}
+#highwayControls #cityReady div{display:flex;align-items:center;gap:6px}
+#highwayControls #cityReady div:first-child{display:grid;gap:2px}
+#cityReady strong{font-size:16px}
+#cityReady small{font-size:12px;color:#c4d1d6}
+#highwayControls #cityReady button,#highwayControls #cityBook button{padding:0 12px;background:#ffffff0a}
+#highwayControls #cityReady #cityGo,#highwayControls #cityBook [data-return]{background:var(--mint);color:#0f2724;font-weight:650}
+#highwayControls #cityReady[hidden],#highwayControls #cityToast[hidden],#highwayControls:is(.clean,.hwZoom) :is(#cityReady,#cityToast){display:none}
+#highwayControls #cityToast{bottom:76px;font-size:14px;pointer-events:none}
+#cityBook{color:#eff6fa;background:#14232c;border:1px solid #ffffff29;box-shadow:0 16px 50px #0005;pointer-events:auto;padding:0;margin:auto;width:min(855px,100vw - 24px);height:min(720px,100dvh - 28px);max-width:100%;max-height:100%;overflow:hidden;border-radius:22px;text-align:left;font-size:14px}
+#cityBook[open]{display:flex;flex-direction:column}
+#cityBook::backdrop{background:#071115a6}
+#cityBook :is(.bookTop,.bookTabs,.bookBottom){display:flex;align-items:center;gap:5px;padding:9px 17px;flex:none}
+#cityBook .bookTop{justify-content:space-between}
+#cityBook .bookTop strong{font-size:18px}
+#cityBook .bookTabs{padding-top:0;border-bottom:1px solid #ffffff1a}
+#cityBook .bookBottom{border-top:1px solid #ffffff1a;justify-content:space-between}
+#cityBook .bookTabs button{flex:1}
+#highwayControls #cityBook .bookTabs button[aria-pressed=true]{background:#84f1cb24;color:var(--mint)}
+#cityBook article{min-height:0;flex:1;padding:15px 20px 22px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-color:#405866 transparent;user-select:text}
+#cityBook article :is(p,h3,h4,figure){margin:0;text-align:left}
+#cityBook article h3{margin:16px 0 8px;font-size:15px;color:var(--mint)}
+#cityBook article h4{font-size:15px}
+#cityBook article p{font-size:13px;line-height:1.72;color:#cbd6dc;margin:5px 0}
+#cityBook article small{color:#a0b4bd;font-size:12px}
+#cityBook .meta,#cityBook .row h4{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#cityBook .meta{margin-bottom:10px;justify-content:space-between}
+#cityBook .row small{margin-left:auto;font-weight:400}
+#cityBook .atlas,#cityBook .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#cityBook .mapPane{position:sticky;top:0;align-self:start}
+#highwayControls #cityBook .mapPane svg{width:100%;height:auto;border-radius:14px}
+#cityBook :is(.row,.entry){padding:12px;border-radius:13px;background:#20333e;overflow:hidden}
+#cityBook .row+.row{margin-top:7px}
+#cityBook .row{box-shadow:inset 3px 0 var(--road,transparent)}
+#cityBook .pair figure{display:grid;place-items:center;width:100%;height:100px;margin:0 0 11px;background:#384a55;border-radius:9px;overflow:hidden}
+#highwayControls #cityBook figure :is(svg,img){height:100%;max-width:100%;width:auto;object-fit:contain;max-height:100px}
+#cityBook .ok,#cityBook .sources a{color:#8ce7ca}
+#cityBook .bad{color:#ffbb7d}
+#highwayControls #cityBook .mini{color:var(--mint);font-size:12px;min-height:34px}
+#cityBook kbd{background:#334953;border-radius:5px;padding:2px 4px}
+#cityBook .sources{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+@media(max-width:960px){
+ #highwayControls #cityReady{display:grid;text-align:center;gap:7px}
+ #cityGuide:not(.timed) small{display:none}
+ #cityGuide.timed span{display:none}
+}
+@media(max-width:710px){
+ #cityGuide span,#cityGuide b{display:none}
+ #cityGuide:not(.timed) i{display:block}
+ #highwayControls #cityToast{white-space:normal;text-align:center;padding:8px;width:max-content;max-width:calc(100% - 12px);font-size:12px}
+ #highwayControls #cityReady{bottom:57px}
+ #highwayControls.cityTrip .hwTop button{padding:0 5px;min-width:34px}
+ #highwayControls.cityTrip .hwActual{min-width:4.5em}
+ #highwayControls.cityTrip #hwMode svg{display:none}
+ #cityBook .atlas{grid-template-columns:1fr}
+ #cityBook .mapPane{position:static}
+ #cityBook article{padding:10px}
+ #cityBook :is(.bookTop,.bookTabs,.bookBottom){padding:6px 9px}
+ #highwayControls #cityBook button{padding:0 8px;font-size:13px}
+ #cityBook .pair{gap:6px}
+ #cityBook .entry{padding:8px}
+ #cityBook .entry h4{font-size:14px}
+}
+@media(max-width:387px){
+ #highwayControls.cityTrip .hwTop #hwHide{display:none}
+ #highwayControls.cityTrip.clean .hwTop #hwHide{display:flex}
+ #cityBook .pair{grid-template-columns:1fr}
+ #cityBook .bookBottom button{font-size:12px}
+}
+@media(max-height:480px){
+ #cityBook .entry{padding:8px 11px}
+ #highwayControls #cityBook .entry figure{float:left;width:106px;height:69px;margin:0 12px 6px 0}
+ #highwayControls #cityBook .entry figure :is(img,svg){height:64px}
+ #cityBook .entry p{line-height:1.55}
+ #cityBook :is(.bookTop,.bookTabs,.bookBottom){padding:3px 10px}
+ #highwayControls #cityBook button{min-height:34px}
+ #cityBook .atlas .mapPane{position:static}
+ #highwayControls #cityReady{bottom:0}
+}

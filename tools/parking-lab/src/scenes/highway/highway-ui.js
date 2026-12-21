@@ -4,6 +4,8 @@ import {LEFT,RIGHT,BOTH,HALF_FLASH_MS,operateSignal,selectedSignals,litSignals} 
 import {selectHeadlamp,selectRearFog} from '../../controls/headlamp-panel.js'
 import {supportsSealHeadlamps,supportsSealCabinLights} from '../../vehicles/sealdmi-control-lamps.js'
 import {guidance,designs,firstExit} from './highway-junction.js'
+import {createCity} from '../city/city-sim.js'
+import {bindCity,cityModes} from '../city/city-ui.js'
 import {createHighway} from './highway-sim.js'
 import {shownLeader} from './highway-monitor.js'
 import {cabinPose} from './highway-chassis.js'
@@ -23,6 +25,7 @@ const paths={
 }
 const icon=name=>paths[name]?'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>':svg(name)
 const button=(id,label,name,text='')=>'<button type="button" id="hw'+id+'" aria-label="'+label+'" title="'+label+'">'+icon(name)+text+'</button>'
+export const cityTitle='<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M12 22V2M3 4h15l4 4-4 4H3ZM12 15H5l-3 3 3 3h7"/></svg><span>综合训练</span>'
 export const highwayTitle=icon('road')+'<span>高速驾驶</span>'
 
 // A deliberate glance centres the mirror and narrows the automatic field of
@@ -34,32 +37,34 @@ export function highwayFov(cfg,aspect,focus=0){
   return 2*Math.atan(Math.tan(field*Math.PI/360)/(1+focus))*180/Math.PI
 }
 
-export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,hasWipers=false,cancelDrive,cancelHorn,enableCockpitSound,screenMedia}){
-  const sim=createHighway(car,{interchanges:true}),sound=highwaySound()
+export function highwayTrip({city=false,app,car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,hasWipers=false,cancelDrive,cancelHorn,enableCockpitSound,screenMedia}){
+  const sim=city?createCity(car):createHighway(car,{interchanges:true}),sound=highwaySound()
   const mirrors=cfg.mirror.map(([yaw,pitch],i)=>i!==1&&!yaw&&!pitch?[(i-1)*3.35,2.85]:[yaw,pitch])
-  const layout={highway:true,outdoor:true,outdoorKind:'expressway',parked:[],bays:[],start:{...sim.ego}}
+  const layout={highway:true,city,outdoor:true,outdoorKind:city?'city':'expressway',parked:[],bays:[],start:{...sim.ego}}
   // The calling scene supplies hasWipers only for the unmodified stock DM-i.
   const headlamps=hasWipers&&supportsSealHeadlamps(car,layout)
   const readingLights=hasWipers&&supportsSealCabinLights(car,layout)
   const state={gear:'D',highway:sim,hold:false,roll:sim.ego.rolling}
   const root=document.createElement('section')
   root.id='highwayControls'
-  root.setAttribute('aria-label','高速驾驶')
+  root.setAttribute('aria-label',city?'综合训练 · 下班接人':'高速驾驶')
+  if(city)root.classList.add('cityTrip')
   root.innerHTML=`
     <div class="hwBar hwTop">
       <div class="hwPod hwRoute">
         ${button('Exit','返回停车练习 (Esc)','left')}
-        <button id="hwMode" aria-controls="hwPilot" title="驾驶模式与巡航设定 (M)"><strong></strong>${icon('down')}</button>
+        <button id="hwMode" aria-controls="hwPilot" title="驾驶模式 (M)"><strong></strong>${icon('down')}</button>
         <span class="hwActual"></span>
+        ${city?'<button id="cityGuide" aria-label="路线、图鉴与复盘 (B)"></button>':''}
         ${button('Pause','暂停 (空格)','pause')}
       </div>
       <div class="hwPod hwTools">
-        ${button('View','切换驾驶位与跟车视角 (V)','eye','<span>车外</span>')}
+        ${button('View',city?'切换驾驶位、跟车与俯瞰视角 (V)':'切换驾驶位与跟车视角 (V)','eye','<span>车外</span>')}
         ${button('More','更多驾驶工具','more')}
         ${button('Hide','精简界面 (G / H)','hide')}
       </div>
     </div>
-    <section id="hwPilot" class="hwPanel" hidden aria-label="驾驶模式与巡航设定">
+    <section id="hwPilot" class="hwPanel" hidden aria-label="驾驶模式">
       <div class="hwInfo"><strong></strong><small></small><span class="hwKm"></span></div>
       <div class="hwModes" role="group" aria-label="驾驶模式 (M)">
         <button id="hwAuto">自动<small>自动跟车、转向与变道</small></button>
@@ -102,7 +107,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
         <button id="hwGas" title="油门 (W)">油门</button>
       </div>
     </div>
-    ${hasWipers?`<section id="hwWiperPanel" hidden aria-label="高速车灯与设备">
+    ${hasWipers?`<section id="hwWiperPanel" hidden aria-label="车灯与设备">
       <strong>转向灯</strong><div class="wiperModes" role="group" aria-label="转向和双闪">
         <button data-road-signal="1">← 左转 (Q)</button><button data-road-signal="3">△ 双闪 (X)</button><button data-road-signal="2">右转 (E) →</button>
       </div>
@@ -187,10 +192,10 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   }
   function control(id,value){
     if(id==='hud'){hud.click();return true}
-    if(id==='camera'){camera(cfg.view?0:2);return true}
+    if(id==='camera'){nextCamera();return true}
     if(!hasWipers)return false // Only the stock DM-i has these interactive controls.
     if(id==='cruise'){
-      if(sim.mode==='manual')return false
+      if(city||sim.mode==='manual')return false
       if(value!==5&&value!==-5)return false
       setSpeed(value);return true
     }else if(id==='signal'){
@@ -222,7 +227,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   function syncMode(){
     if(displayedMode===sim.mode)return
     displayedMode=sim.mode
-    text(modeLabel,{auto:'自动',assist:'辅助',manual:'手动'}[sim.mode])
+    text(modeLabel,city?cityModes[sim.mode]:{auto:'自动',assist:'辅助',manual:'手动'}[sim.mode])
     for(const [mode,b] of Object.entries(modes))b.setAttribute('aria-pressed',String(mode===sim.mode))
     root.classList.toggle('hwManual',sim.mode==='manual')
     tip.hidden=true
@@ -286,12 +291,13 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     signal('Hide',clean?'恢复界面 (G / H)':'精简界面 (G / H)',clean?'show':'hide')
     refresh()
   }
+  function nextCamera(){camera(!cfg.view?2:city&&cfg.view===2?1:0)}
   function camera(view){
     showPanel(null)
     turn=attention=null
     cfg.view=view;cfg.orbit=0;cfg.expand=-1
     cfg.look=cfg.headPitch=0
-    text($('#hwView span'),view?'驾驶位':'车外')
+    text($('#hwView span'),city&&view===2?'俯瞰':view?'驾驶位':'车外')
     $('.hwGaze').hidden=!!view
     refresh()
   }
@@ -319,6 +325,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     refresh()
   }
   function setSpeed(delta){
+    if(city)return
     sim.setSpeed(sim.target+delta)
     text(target,String(sim.target))
     $('#hwSlow').disabled=sim.target<=80;$('#hwFast').disabled=sim.target>=120
@@ -342,7 +349,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   turnButton.onclick=()=>{sim.network.choose(false);refresh()}
   $('#hwExit').onclick=exit
   $('#hwPause').onclick=()=>pause()
-  $('#hwView').onclick=()=>camera(cfg.view?0:2)
+  $('#hwView').onclick=()=>nextCamera()
   $('#hwHide').onclick=hide
   $('#hwFast').onclick=()=>setSpeed(5)
   $('#hwSlow').onclick=()=>setSpeed(-5)
@@ -367,8 +374,8 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     const k=e.key.toLowerCase()
     if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||
       e.target?.isContentEditable||e.target?.closest?.('input,textarea,select,[contenteditable]'))return
-    if(wipers?.key(e))return
-    const manual=sim.mode==='manual'
+    if(cityUI?.key(e,k)||wipers?.key(e))return
+    const manual=city||sim.mode==='manual'
     const action=keys[k]||(manual&&(k==='arrowup'?'gas':k==='arrowdown'?'brake':null))
     if(action){
       e.preventDefault()
@@ -397,7 +404,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     }else if(k===' ')pause()
     else if(k==='h'||k==='g')hide()
     else if(k==='u')hud.click()
-    else if(k==='v')camera(cfg.view?0:2)
+    else if(k==='v')nextCamera()
     else if(k==='0')gaze(-1)
     else if(['j','k','l'].includes(k))gaze('jkl'.indexOf(k))
   }
@@ -419,18 +426,23 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     // on rotation. In pause, repaint changed optics without advancing traffic.
     if(paused)return turning||screenWidth!==app.clientWidth||screenHeight!==app.clientHeight||screenDpr!==window.devicePixelRatio
     if(!initial)sim.tick(dt)
+    cityUI?.step()
     initial=false
     return true
   }
   function draw(){
     screenWidth=app.clientWidth;screenHeight=app.clientHeight;screenDpr=window.devicePixelRatio
     const {ego,gap,time}=sim
+    if(city){
+      state.roll=ego.rolling
+      cityUI.draw()
+    }
     if(hasWipers)stepWiper(state,time*1000,0)
     const selected=signalPhase()
     Object.assign(state,{pose:cabinPose(ego),v:ego.v,wheel:ego.wheel,gap,braking:ego.brake,gas:sim.mode==='manual'?sim.throttle:ego.a>.08})
     sound.update(sim,!paused,state.blink,selected)
     const speed=Math.round(ego.v*3.6)
-    sim.guidance=guidance(sim)
+    if(!city)sim.guidance=guidance(sim)
     const h=sim.network.current,remaining=h?.s-ego.s
     sites.hidden=h?.s!==firstExit||!!h.side
     if(!sites.hidden&&displayedSite!==h.design){
@@ -449,7 +461,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     text(actual,speed+' km/h')
     const lead=shownLeader(sim)
     const lane=lead?['左道','中道','右道','匝道'][Math.round(lead.offset/3.75)+1]:''
-    text(detail,lead?lane+'前车 '+Math.round(gap)+' m':sim.mode==='manual'?'手动驾驶':sim.mode==='assist'?'自行转向':'自动巡航')
+    text(detail,city?sim.guidance:lead?lane+'前车 '+Math.round(gap)+' m':sim.mode==='manual'?'手动驾驶':sim.mode==='assist'?'自行转向':'自动巡航')
     text(odometer,(ego.s/1000).toFixed(1)+' km')
     const zoom=cfg.expand>=0
     hud.hidden=!!cfg.view||zoom
@@ -476,10 +488,14 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
   }
   renderer.load(layout,car)
   app.append(root);app.classList.add('highwayMode')
+  const cityUI=city?bindCity({root,sim,refresh,choose,syncMode,pause,exit,
+    isPaused:()=>paused,closeMenus:()=>showPanel(null)}):null
   camera(0);setSpeed(0)
+  if(!city){
   tip.textContent=matchMedia('(pointer:coarse)').matches?'转向接管方向 · 踩踏板切到手动':'A / D 转向 · W / S 油门与刹车 · M 切换模式'
   tip.hidden=false
   hintTimer=setTimeout(()=>{tip.hidden=true},4200)
+  }
   return {advance,draw,key,keyUp,hold,turnWheel,wheel:()=>sim.ego.wheel,pause,control,adjustMirror,mirrorAngles:()=>mirrors.map(row=>[...row]),getControls:()=>({
     paused,mode:sim.mode,hazards:!!state.hazards,indicatorLever:state.indicatorLever||0,signalBits:litSignals(state),
     wiperMode:state.wiperMode||'off',headlampMode:state.headlampMode||'off',rearFog:!!state.rearFog,readingLights:state.readingLights||0
@@ -487,6 +503,7 @@ export function highwayTrip({app,car,renderer,cfg,refresh,focus,exit,notify,save
     clearDrive();cancelHorn?.()
     app.removeEventListener('pointerdown',outsidePanel,true)
     sim.onPlayerContact=sim.onPlayerSeparate=null;clearTimeout(hintTimer);sound.dispose()
+    cityUI?.dispose()
     root.remove();app.classList.remove('highwayMode')
   }}
 }

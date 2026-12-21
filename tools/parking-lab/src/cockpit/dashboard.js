@@ -562,7 +562,7 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
       dc.strokeStyle='#85dfca';dc.lineWidth=4
       dc.beginPath();dc.arc(66,273,20,.82*Math.PI,2.18*Math.PI);dc.stroke()
       dc.beginPath();dc.moveTo(66,276);dc.lineTo(80,261);dc.stroke()
-      dc.fillText(s.highway.mode==='manual'?'手动驾驶':'巡航设定   '+s.highway.target,207,283)
+      dc.fillText(s.highway.city?'限速   '+s.highway.target:s.highway.mode==='manual'?'手动驾驶':'巡航设定   '+s.highway.target,207,283)
     }else{
       dc.fillText(s.braking?'制动':s.hold?'驻停':blocked(s)?'受阻':s.gear==='R'?'倒车':'行驶中',92,283)
       dc.font='bold 26px Arial'
@@ -786,7 +786,7 @@ function screenBands(attach,group,w,h,picture,dmi){
         drawBeamTelltale(c,beam)
         line([[36,75],[45,30],[66,30],[76,75]])
         line([[56,38],[56,48]]);line([[56,56],[56,67]])
-        label(freeway?(freeway.mode==='manual'?'手动驾驶':freeway.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'泊车影像':'驾驶状态',99,36)
+        label(freeway?.city?'综合训练':freeway?(freeway.mode==='manual'?'手动驾驶':freeway.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'泊车影像':'驾驶状态',99,36)
         if(freeway?.guidance)label(freeway.guidance,470,34,'#92eed8','center')
         label(freeway?trip+' km':cfg.camera?'后方    |    俯视':s.hold?'驻车保持':blocked(s)?'受阻':'低速行驶',821,30,'#a0c1d4','right')
       }else{

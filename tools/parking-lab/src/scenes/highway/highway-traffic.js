@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makeCar,alignContact} from '../../vehicles/cars.js'
+import {streetBody,streetFinish} from '../city/vehicle-lod.js'
 import {trafficModel} from './highway-sim.js'
 import {siding,doors,cowl,door,tyre as tyreSide,mirror,hardware,lampL,lampR,flap,cabinSkin,cargoSkin,rearFittings} from './highway-freight.js'
 import {skySample} from './highway-weather.js'
@@ -452,15 +453,14 @@ function contactFinish(){
 
 // A makeCar body and the rubber geometry are shared with parking mode.
 // Only the finish and add-on plate belong to this vehicle.
-function passenger(base,color,id,environment,l,w){
+function passenger(base,color,id,environment,l,w,stockTraffic=false){
   const body=makeCar({...base,l,w,color,wb:base.wb*l/base.l,rear:base.rear*l/base.l,
-    track:base.track*w/base.w,rearTrack:base.rearTrack*w/base.w})
+    track:base.track*w/base.w,rearTrack:base.rearTrack*w/base.w},{stockTraffic})
   body.name='Highway car '+id
   body.traverse(mesh=>{if(mesh.isMesh&&mesh.name!=='Wheel contact')mesh.castShadow=true})
   const {signal,left,right,rearLeft,rearRight}=body.userData
   const lamps={value:0},mix={value:1}
   const finish=signal&&body.children[0].material
-  const extra=signal&&body.children[1]!==left&&body.children[1].geometry
   if(finish){
     Object.assign(finish.uniforms,environment)
     finish.uniforms.id.value=(base.ev?32:0)+1+id%31
@@ -528,7 +528,7 @@ function passenger(base,color,id,environment,l,w){
   },dispose(){
     body.removeFromParent()
     if(finish)finish.dispose()
-    if(extra)extra.dispose()
+    // Optional registration inserts share the module-owned body cache.
   }}
 }
 
@@ -542,7 +542,7 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
   const atlas={...environment,skyDrift,reflectedForest:{value:forest},station:{value:0}}
   for(const [key,value] of Object.entries(maps))atlas[key]={value}
   const finish=trafficFinish(plates,sky,rotation,atlas),shadow=contactFinish()
-  const batches=[],nearby=new Map()
+  const batches=[],nearby=new Map(),cityModels=new Map()
   const root=new T.Object3D(),local=new T.Object3D(),world=new T.Matrix4()
   const tint=new T.Color()
   function batch(name,geom,count,material=finish,cast=false){
@@ -553,7 +553,7 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
     mesh.castShadow=cast
     mesh.receiveShadow=material===finish
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    if(material===finish){
+    if(material!==shadow){
       geom.setAttribute('trafficState',new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage))
       mesh.setColorAt(0,tint)
       mesh.instanceColor.setUsage(T.DynamicDrawUsage)
@@ -570,12 +570,21 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
   const trucks=[0,1,2].map(i=>batch('Truck LOD '+i,truck(i),96,finish,i===2))
   const cars=[0,1].map(i=>batch('Car LOD '+i,simpleCar(i),96))
   const shade=batch('Traffic contact',new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),128,shadow)
-  function instance(mesh,mat,v,blink,coverage=0,ev=false){
+  function cityModel(base){
+    if(!cityModels.has(base.id)){
+      const car=passenger(base,0xffffff,1,environment,base.l,base.w,true)
+      const material=streetFinish(car.body.children[0].material)
+      const mesh=batch('City '+base.id,streetBody(car.body,base),96,material,true)
+      cityModels.set(base.id,mesh)
+    }
+    return cityModels.get(base.id)
+  }
+  function instance(mesh,mat,v,blink,coverage=0,ev=false,street=false){
     const i=mesh.count++
     mesh.setMatrixAt(i,mat)
     if(mesh.instanceColor){
       mesh.setColorAt(i,tint)
-      mesh.geometry.attributes.trafficState.setXYZW(i,blink,+!!v.brake,v.id%32+(ev?32:0),coverage)
+      mesh.geometry.attributes.trafficState.setXYZW(i,blink,+!!v.brake,(street?1+v.id%31:v.id%32)+(ev?32:0),coverage)
     }
   }
   // All live instances are densely rewritten from zero every update. This
@@ -593,37 +602,45 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
     local.updateMatrix()
     return world.multiplyMatrices(root.matrix,local.matrix)
   }
+  group.userData.batches=batches
   group.userData.update=sim=>{
     atlas.station.value=sim.ego.s
     for(const m of batches)m.count=0
     for(const car of nearby.values())car.body.visible=false
     for(const v of sim.traffic){
+      if(v.type==='bus')continue
       const isTruck=v.type==='truck'
-      const d=sim.network?.current?Math.hypot(v.x-sim.ego.x,v.z-sim.ego.z):Math.abs(v.s-sim.ego.s)
+      const d=sim.city||sim.network?.current?Math.hypot(v.x-sim.ego.x,v.z-sim.ego.z):Math.abs(v.s-sim.ego.s)
       const travel=v.travel??(v.opposite?-v.s:v.s)
       const blink=v.signal&&((sim.time*1.5+v.id*.37)%1)<.5?v.signal:0
       const colors=isTruck?cabColors:carColors
       const color=colors[(v.id*13+Math.floor(v.id/7))%colors.length]
       const base=trafficModel(v.id)
       let coverage=0
-      if(!v.crossing&&!isTruck&&d<76){
+      const close=sim.city?29:76
+      if(!v.crossing&&!isTruck&&d<close){
         let car=nearby.get(v.id)
         if(!car){
-          car=passenger(base,color,v.id,environment,v.l,v.w)
+          car=passenger(base,color,v.id,environment,v.l,v.w,!!sim.city)
           nearby.set(v.id,car)
           group.add(car.body)
         }
         car.body.visible=true
-        coverage=car.canBlend?Math.min(1,(76-d)/18):1
+        coverage=car.canBlend?Math.min(1,(close-d)/(sim.city?6:18)):1
         car.update(v,blink,travel,coverage)
         if(coverage===1)continue
       }
       tint.setHex(color)
       root.position.set(v.x,v.y||0,v.z)
       root.rotation.set(v.gradeAngle||0,-v.yaw,v.bankAngle||0,'YXZ')
-      if(isTruck)root.scale.setScalar(1)
+      if(isTruck||sim.city)root.scale.setScalar(1)
       else root.scale.set(v.w/1.88,(v.h??base.h)/1.47,v.l/4.85)
       root.updateMatrix()
+      if(sim.city&&!isTruck){
+        instance(cityModel(base),root.matrix,v,blink,coverage,base.ev,true)
+        if(!coverage)instance(shade,place(0,.012,0,0,0,v.w*1.57,v.l*1.27),v)
+        continue
+      }
       const lod=isTruck&&d<88?2:d<210?1:0
       instance((isTruck?trucks:cars)[lod],root.matrix,v,blink,coverage,!isTruck&&base.ev)
       if(!coverage)instance(shade,place(0,.005,0,0,0,v.w*1.54/root.scale.x,v.l*1.25/root.scale.z),v)
@@ -653,6 +670,8 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
   group.userData.dispose=()=>{
     for(const car of nearby.values())car.dispose()
     nearby.clear()
+    for(const m of cityModels.values())m.material.dispose()
+    cityModels.clear()
     for(const m of batches){m.dispose();m.geometry.dispose()}
     for(const map of Object.values(maps))map.dispose()
     plates.dispose();finish.dispose();shadow.dispose()

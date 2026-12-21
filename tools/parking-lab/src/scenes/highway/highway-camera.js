@@ -262,12 +262,20 @@ export function drivingCamera(renderer,car,highPrecision,parking=false){
       for(const v of sim.traffic)if(n<maxNear&&Math.abs(v.s-sim.ego.s)<39)
         vehicle(n++,v,v.w,v.l,v.h??(v.type==='truck'?3.85:1.91))
       uniforms.count.value=n
-      const s=sim.ego.s
-      const site=overpass(sim,nearestStructure(s))
-      const b=(sim.network?.pose??roadPose)(site.bridge,0,s)
-      uniforms.skew.value=site.skew
-      uniforms.bridgeY.value=b.y
-      uniforms.bridge.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))
+      if(sim.city){
+        // Keep the motorway's synthetic under-deck occlusion outside
+        // the urban frustum, including rays reconstructed at sky depth.
+        uniforms.bridge.value.set(0,-1e5,0,-1)
+        uniforms.skew.value=0
+        uniforms.bridgeY.value=-1e5
+      }else{
+        const s=sim.ego.s
+        const site=overpass(sim,nearestStructure(s))
+        const b=(sim.network?.pose??roadPose)(site.bridge,0,s)
+        uniforms.skew.value=site.skew
+        uniforms.bridgeY.value=b.y
+        uniforms.bridge.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))
+      }
     }
     renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,eye)
     if(compact)renderer.getContext().flush()

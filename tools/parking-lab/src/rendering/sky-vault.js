@@ -22,7 +22,11 @@ export function skyVault(image,azimuth,haze){
       void main(){
         vec3 d=normalize(direction);
         vec2 uv=atmosphereUV(d,rotation);
-        vec3 col=texture2D(sky,uv).rgb;
+        // The longitude of adjacent pixels can jump by one full turn
+        // at atan's branch cut. Keep their footprint local for mipmapping.
+        vec2 dx=dFdx(uv),dy=dFdy(uv);
+        dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
+        vec3 col=textureGrad(sky,uv,dx,dy).rgb;
         // Restore daylight luminance in the brightest photographic highlights.
         col*=vec3(1.25,1.31,1.38)+.42*pow(col,vec3(2.));
         col=mix(haze,col,smoothstep(-.025,.118,d.y));

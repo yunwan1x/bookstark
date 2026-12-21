@@ -6,7 +6,7 @@ import {practicePedals,pedalPresets} from './controls/pedal-force.js'
 import {bindEquipment} from './controls/vehicle-equipment.js'
 import {advanceSignals,selectedSignals,cancelOnReturn,HALF_FLASH_MS} from './vehicles/turn-indicators.js'
 import {movementText} from './vehicles/drive-status.js'
-import {highwayTrip,highwayTitle} from './scenes/highway/highway-ui.js'
+import {highwayTrip,highwayTitle,cityTitle} from './scenes/highway/highway-ui.js'
 import {initialOrbit} from './vehicles/exterior.js'
 import {bindDriving,bindGearPedals,menus,bindGlance,driveClock} from './controls/driving-input.js'
 import {quickSteering,precisionTurns} from './controls/quick-steer.js'
@@ -357,7 +357,7 @@ function selectScene(){
   $('#close').focus({preventScroll:true})
   const m=layout.outdoor?carMetrics(car):null
   const carStrip=m?`<div class="carPhysicsStrip"><b>${car.name}</b> · 车长 ${car.l.toFixed(2)} m · 轴距 ${car.wb.toFixed(2)} m · 满舵内轮差 <b>${m.innerDiff.toFixed(2)} m</b> · 外前角扫掠半径 <b>${m.outerFront.toFixed(2)} m</b></div>`:''
-  const highwayEntry=renderer.flat?'':'<button id="highwayMenu" aria-label="进入高速驾驶">'+highwayTitle+'</button>'
+  const highwayEntry=renderer.flat?'':'<button id="highwayMenu" aria-label="进入高速驾驶">'+highwayTitle+'</button><button id="cityMenu" aria-label="进入综合训练，下班接人">'+cityTitle+'</button>'
   const stepButton=(n,icon,label)=>'<button data-step="'+n+'" aria-label="'+label+'" title="'+label+' · '+sceneTitle(adjacentScene(index,n))+'">'+svg(icon)+'</button>'
   options.innerHTML='<div class="sceneStep">'+stepButton(-1,'left','上一场景')+'<strong>'+sceneTitle(index)+'</strong>'+stepButton(1,'right','下一场景')+'</div>'+
     sceneMenu(index,warnings,highwayEntry)+
@@ -366,6 +366,7 @@ function selectScene(){
     '<p>独立练习先隐藏轨迹线、口诀卡片和定位读数，出库保留固定达标区。提交后显示四边余量与接触记录。观察题可切换视角判断锥桶是否挡路。</p>'+
     '<p>本次使用 · 独立无接触 '+examScore.right+' / '+examScore.count+'　观察答对 '+quizScore.right+' / '+quizScore.count+'</p></details>'
   for(const b of options.querySelectorAll('[data-step]'))b.onclick=()=>switchScene(adjacentScene(index,+b.dataset.step))
+  if(highwayEntry)$('#cityMenu').onclick=()=>enterScene('综合训练',()=>startHighway(true))
   if(highwayEntry)$('#highwayMenu').onclick=()=>enterScene('高速驾驶',startHighway)
   for(const tab of options.querySelectorAll('.sceneTabs button[data-env]')){
     tab.onclick=()=>{
@@ -1132,7 +1133,7 @@ function inputAction(name,on,id,time){
   }else if(sources.delete(id)&&!sources.size)action(name,false)
   if(name==='brake'||name==='gas')recordPedalEdge()
 }
-function startHighway(){
+function startHighway(city=false){
   cockpit?.clear();cockpit?.closeMedia()
   equipment?.close()
   kerbLook=false
@@ -1156,7 +1157,7 @@ function startHighway(){
     cfg.look=same?0:gaze.look
     cfg.headPitch=same?0:gaze.headPitch
   }
-  highway=highwayTrip({app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,cancelDrive:()=>driving.cancel(),cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id))})
+  highway=highwayTrip({city:city===true,app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,cancelDrive:()=>driving.cancel(),cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id))})
   refresh()
 }
 function initEvents(){
@@ -1462,6 +1463,7 @@ async function start(){
   limitSeat()
   const textures=Object.fromEntries(['wall','concrete','floor','asphalt','sky'].map(name=>[name,$('#'+name+'Tex')]))
   for(const img of document.querySelectorAll('img[data-highway]'))textures[img.dataset.highway]=img
+  for(const img of document.querySelectorAll('img[data-city]'))textures['city_'+img.dataset.city]=img
   for(const img of document.querySelectorAll('img[data-practice]'))textures[img.dataset.practice]=img
   for(let i=1;i<=4;i++){const el=$(`#facade${i}Tex`);if(el)textures[`facade${i}`]=el}
   await Promise.all([$('#rim'),...Object.values(textures)].map(i=>i.decode()))
@@ -1479,7 +1481,8 @@ async function start(){
   if(retired){
     notify(retired+' 暂停试驾，已切换到 '+car.name+'。原标定和记录保留。'+(renderer.flat?'当前为二维俯视。':''),5000)
   }else if(renderer.flat)notify('当前设备使用二维俯视模式')
-  if(new URLSearchParams(location.search).get('mode')==='highway'||location.hash==='#highway')startHighway()
+  if(new URLSearchParams(location.search).get('mode')==='city'||location.hash==='#city')startHighway(true)
+  else if(new URLSearchParams(location.search).get('mode')==='highway'||location.hash==='#highway')startHighway()
   tick(performance.now());$('#loading').hidden=true
   // Only before the first interaction in a new garage session. Stay clear
   // of the screen, mirrors and trial overlays as soon as practice begins.

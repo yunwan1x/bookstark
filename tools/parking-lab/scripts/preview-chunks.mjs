@@ -11,6 +11,7 @@ const anchors=[
   'driver-ui=src/controls/driving-input.js','driver-profile=src/controls/drivers.js',
   'physics=src/physics/physics.js','motor=src/physics/motor.js',
   'garage=src/scenes/garage/garage.js','outdoor=src/scenes/outdoor/outdoor-world.js','highway=src/scenes/highway/highway-world.js',
+  'city=src/scenes/city/city-world.js',
   'lighting=src/rendering/parking-light.js','optics=src/vehicles/vehicle-optics.js',
   'vehicle=src/vehicles/cars.js','render=src/rendering/render.js'
 ]
@@ -21,6 +22,7 @@ const groups={
   'vehicle-models':/^(?:cars|fleet|mod-mesh|mesh-packet|cn-shell|cabin3d|alloys)/,
   'garage-scene':/^(?:garage|layout|court)/,
   'outdoor-scene':/^(?:outdoor|street|courtyard)/,
+  'city-scene':/^(?:city-|scenery|panels|furniture|people|pavement|geom|route|flow)/,
   'highway-scene':/^highway(?!-(?:light|radiance|glass))/,
   'vehicle-lighting-optics':/^(?:world-light|garage-light|parking-light|highway-light|highway-radiance|highway-glass|vehicle-optics|optics)/,
   'render-views':/^(?:render|windscreen|mirror|sensor|convex|rear-feed|display|dashboard)/,

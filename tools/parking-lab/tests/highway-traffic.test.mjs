@@ -133,9 +133,12 @@ test('接近与驶离的交接区使用互补像素，车牌颜色和接地阴�
   }
 })
 
-test('驶离与卸载时释放私有车牌和材质，停车场共用车模、车轮、接地阴影不受影响',t=>{
-  const {sim,obj,update}=setup(t,vehicle(7,'car',5))
-  const car=obj('Highway car 7')
+test('驶离与卸载时释放私有材质，保留共用车牌、车身、车轮和接地阴影',t=>{
+  const other=vehicle(14,'car',14)
+  const {sim,obj,update}=setup(t,vehicle(7,'car',5),other)
+  const car=obj('Highway car 7'),remaining=obj('Highway car 14')
+  assert.equal(car.children[1].geometry,remaining.children[1].geometry)
+  assert.notEqual(car.children[0].material,remaining.children[0].material)
   const seen=[]
   function watch(resource,key){resource.addEventListener('dispose',()=>seen.push(key))}
   watch(car.children[0].geometry,'body')
@@ -143,13 +146,15 @@ test('驶离与卸载时释放私有车牌和材质，停车场共用车模、�
   watch(car.children[1].geometry,'plate')
   watch(car.userData.left.geometry,'wheel')
   watch(car.getObjectByName('Wheel contact').material,'shadow')
-  sim.traffic=[]
+  watch(remaining.children[0].material,'other')
+  sim.traffic=[other]
   update()
-  assert.deepEqual(seen,['finish','plate'])
+  assert.deepEqual(seen,['finish'])
+  assert.ok(remaining.visible)
   assert.equal(obj('Highway car 7'),undefined)
   watch(obj('Truck LOD 2').geometry,'cargo')
   watch(obj('Truck wheel').material,'common')
-  t.after(()=>assert.deepEqual(seen,['finish','plate','cargo','common']))
+  t.after(()=>assert.deepEqual(seen,['finish','other','cargo','common']))
 })
 
 test('十分钟连续巡航抽查，远近车辆无遗漏、无残影、实例容量有效',t=>{

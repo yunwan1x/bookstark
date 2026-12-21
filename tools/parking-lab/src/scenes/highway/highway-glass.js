@@ -223,7 +223,7 @@ function atlas([x,y,w,h],dst={value:new T.Vector4()}){
 export function vehicleReflections(cabin,player,sideCar,road,car,sky,rotation,probe,skyDrift={value:new T.Vector2()}){
   const shade={value:1}
   const sideBodies={value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]}
-  const uniforms={skyDrift,journeySky:{value:sky},guideSigns:{value:road.getObjectByName('boards').material.map},
+  const uniforms={skyDrift,journeySky:{value:sky},guideSigns:{value:road.getObjectByName('boards')?.material.map??sky},
     skyRotation:{value:rotation},daylight:shade,blinkSide:{value:0},bridgeSkew:{value:0},
     firstPanel:atlas(signs.through),truckPanel:atlas(signs.truck),
     roadHeight:{value:new T.Vector2()},gantry:{value:new T.Vector4()},bridge:{value:new T.Vector4()}}
@@ -304,6 +304,16 @@ export function vehicleReflections(cabin,player,sideCar,road,car,sky,rotation,pr
       plane.set(x-Math.sign(x)*v.w/2,z,
         (v.h??(v.type==='truck'?3.851:1.54))+v.y-ego.y+z*Math.tan(ego.gradeAngle)
           -x*Math.tan(ego.bankAngle??0)/Math.cos(ego.gradeAngle),v.l/2)
+    }
+    if(state.highway.city){
+      // No fictitious motorway bridge or green direction panels in town.
+      uniforms.gantry.value.set(0,-1e5,0,-1)
+      uniforms.bridge.value.set(0,-1e5,0,-1)
+      shade.value=.53+.47*daylightAt(ego.s,state.highway.time)
+      worldLight.illumination.value=.33+.67*shade.value
+      uniforms.blinkSide.value=state.blink?ego.signal:0
+      glass.visible=true
+      return
     }
     const portal=nearestStructure(ego.s,'sign')
     const [first,other]=signFaces(portal.kind)

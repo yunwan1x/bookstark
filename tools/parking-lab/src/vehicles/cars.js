@@ -1291,7 +1291,9 @@ export function makeCar(car={},displayOptions){
   const id=registrationIndex(car)
   const group = new T.Group(), finish = material(color,w,h,l,id,suv,spec,kind)
   const {body,imported}=exteriorBody(car,displayOptions)
-  const local=localCars.has(kind)
+  // City traffic is instanced from the stock body. A private replacement
+  // may be an arbitrary hierarchy without our surface or lamp attributes.
+  const local=!displayOptions?.stockTraffic&&localCars.has(kind)
   if(local){
     const mod=cloneMod(car)
     group.add(mod)

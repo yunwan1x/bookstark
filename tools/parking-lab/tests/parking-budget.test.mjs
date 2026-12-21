@@ -205,3 +205,14 @@ test('高速连续掉帧降低像素预算，恢复清晰度需要持续余量',
   assert.equal(drive(16).width,start.width)
   assert.equal(b.plan({...road,v:0},c,now+=30,true),null)
 })
+
+test('city traffic continues moving at a red light, pause and the starting card still use full resolution',()=>{
+  const b=parkingBudget(),c={...cockpit,highway:true,camera:false}
+  const wait={...car,v:0,highway:{city:{s:0}}}
+  assert.equal(b.plan(wait,c,0,true),null)
+  wait.highway.city.s=1330
+  const drive=b.plan({...wait,v:3},c,30,true)
+  assert.equal(b.plan(wait,c,64,true).width,drive.width)
+  assert.equal(b.plan(wait,{...c,stopped:true},94,true),null)
+  assert.equal(b.plan({...wait,highway:{}},c,124,true),null)
+})

@@ -34,6 +34,8 @@ import {backgroundParking} from '../scenes/outdoor/street-extension.js'
 import {syncWorldLight,makeOutdoorPMREM} from './world-light.js'
 import {buildGarage} from '../scenes/garage/garage.js'
 import {cornerMenu} from '../mirrors/corner-mirror.js'
+import {cityVisibility} from '../scenes/city/visibility.js'
+import {buildCity} from '../scenes/city/city-world.js'
 import {buildHighway} from '../scenes/highway/highway-world.js'
 import {vehicleReflections} from '../scenes/highway/highway-glass.js'
 import {drivingCamera,sampleCount} from '../scenes/highway/highway-camera.js'
@@ -277,6 +279,7 @@ export function makeRenderer(canvas,cabin,textures){
    showroom=null
    parking?.dispose()
    parking=null
+   highway?.visibility?.dispose()
    highway?.lens?.dispose()
    highway?.probe?.dispose()
    highway?.dispose()
@@ -344,9 +347,11 @@ export function makeRenderer(canvas,cabin,textures){
    renderer.toneMappingExposure=layout.outdoor?1.08:1.0
    const nextKey=JSON.stringify([layout.outdoorKind||'',layout.bays,layout.target,layout.aisle,layout.pillars,layout.walls,layout.decor,layout.parked])
    releaseWorld(nextKey===garageKey)
-   if(nextKey!==garageKey)garage=layout.highway?buildHighway(scene,textures):
+   if(nextKey!==garageKey)garage=layout.city?buildCity(scene,textures):layout.highway?buildHighway(scene,textures):
      layout.outdoor?buildOutdoor(scene,layout,textures):buildGarage(scene,layout,textures,floatRT)
-   if(layout.highway)highway=highwayLight(scene,textures,garage.getObjectByName('Mountain range').material.map,floatRT,sealOutdoor)
+   if(layout.highway)highway=highwayLight(scene,textures,garage.userData.canopy??garage.getObjectByName('Mountain range').material.map,floatRT,sealOutdoor,layout.city)
+   if(layout.city)highway.visibility=cityVisibility(garage,highway.batches)
+   if(highway)lens.far=highway.viewRange
    if(highway)highway.lens=drivingCamera(renderer,car,floatRT)
    garageKey=nextKey
    roof=garage.getObjectByName('ceiling')??new T.Group()
@@ -420,7 +425,7 @@ export function makeRenderer(canvas,cabin,textures){
  function perspective(eye,to,hfov,aspect,up){
    if(up)lens.up.copy(up)
    else lens.up.set(0,1,0)
-   lens.near=.045;lens.far=highway?1700:120
+   lens.near=.045;lens.far=highway?.viewRange??120
    lens.position.copy(eye);lens.lookAt(to);lens.aspect=aspect
    lens.fov=2*Math.atan(Math.tan(rad*hfov/2)/aspect)/rad
    lens.updateProjectionMatrix();return lens
@@ -496,7 +501,8 @@ export function makeRenderer(canvas,cabin,textures){
    bodyTilted=sprung
    if(highway||sprung){suspendBody(player,p);suspendBody(glassCar,p)}
    if(highway){
-     garage.userData.update(s.highway.ego.s,s.highway.network)
+     if(layout.city)garage.userData.update(s.highway)
+     else garage.userData.update(s.highway.ego.s,s.highway.network)
      highway.update(s.highway)
      highway.reflect(s)
    }
@@ -549,7 +555,9 @@ export function makeRenderer(canvas,cabin,textures){
      // only) visible feed. Bind a current shadow depth texture before any
      // highway pass, including that mirror and the hood reflection camera.
      const shadowPass=shadowPending&&(highway||body||glassCar.visible||!rt)
+     const visibility=!shadowPass&&highway?.visibility
      try{
+       if(visibility)visibility.begin(camera)
        if(shadowPass){
          if(!parkedSun||sunDepth.needs(renderer,scene,camera,parkedSun))renderer.shadowMap.needsUpdate=true
          shadowPending=false
@@ -576,6 +584,7 @@ export function makeRenderer(canvas,cabin,textures){
        sunDepth.reset()
        throw error
      }finally{
+       if(visibility)visibility.end()
        if(shadowPass&&parkedSun)sunDepth.end()
        if(windowMask.visible)cabinView.visible=false
      }
@@ -599,6 +608,9 @@ export function makeRenderer(canvas,cabin,textures){
      if(preview)for(const glass of mirrors.glasses)glass.material.uniforms.directOnly.value=false
      cabinView.visible=false
    }
+   // The urban fog is opaque at 336 m. Do not submit distant blocks
+   // to the rear-view cameras beyond the end of that range.
+   const mirrorFar=layout.city?360:highway?1150:0
    function drawFeed(i,rt){
      if(i<3){
        const g=mirrorGeometry(p,car,config,i)
@@ -611,7 +623,7 @@ export function makeRenderer(canvas,cabin,textures){
          rt.samples=planar&&!compact?mirrorSamples:0
        }
        if(i===1&&planar){
-         const eye=mirrorCamera(optic,g,highway?1150:80)
+         const eye=mirrorCamera(optic,g,mirrorFar||80)
          const centre=()=>trimViews.draw('centre',eye,()=>paint(eye,rt,false))
          if(stillGarage)reflections.mirror(eye,rt,s,centre)
          else centre()
@@ -624,8 +636,8 @@ export function makeRenderer(canvas,cabin,textures){
              else render()
              hidden=stillGarage&&frontWheelsHidden(eye,glassCar,car)
            }
-           if(planar)capture(mirrorCamera(optic,g,highway?1150:80),rt)
-           else convex(g,g.radius,rt,capture,highway?1150:120,compact)
+           if(planar)capture(mirrorCamera(optic,g,mirrorFar||80),rt)
+           else convex(g,g.radius,rt,capture,mirrorFar||120,compact)
            return hidden
          }
          if(stillGarage&&i!==1)reflections.side(i,g,rt,s,side)
@@ -693,6 +705,16 @@ export function makeRenderer(canvas,cabin,textures){
    }
    updateField(false)
    if(view!==1)garage.userData.captureCorner?.(paint,p,s.prop,target,player,car)
+   if(view===1&&layout.city){
+     // Keep the approach, stop bar and crossing traffic in frame together.
+     // Align to the street instead of swinging with every steering correction.
+     const frame={...ground,yaw:s.highway.origin.yaw}
+     const boulevard=s.highway.lanes
+     const eye=local(frame,-5.8*boulevard,ground.y+24+1.7*boulevard,-7.1-7.6*boulevard)
+     const aim=local(frame,.42*boulevard,ground.y+1.24,7.8+6.5*boulevard)
+     paint(perspective(eye,aim,Math.max(45,Math.min(85,aspect*46.5)),aspect))
+     return
+   }
    if(view===1){
      const b=layout.target
      const dx=Math.abs(p.x-b.x),dz=Math.abs(p.z-b.z)

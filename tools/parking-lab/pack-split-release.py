@@ -19,6 +19,8 @@ from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 MIB = 1024 * 1024
 ZIP_LIMIT, TOTAL_LIMIT, FILE_LIMIT, ENTRY_LIMIT, MAX_MEMBERS = 64*MIB, 256*MIB, 64*MIB, 20*MIB, 256
 LEGACY_HTML_SHA = "4c037337bdb7bcc60afef4f95f8c907bddfa78cf121100a6281006a64c3d8b19"
+TOOL_580_SHA = "31ed6ef4876586f640cb762cb931e715fac3b91e3a02f3e2778cc9439273ed4c"
+ATTRIBUTION_580_SHA = "c80c2f141aa49ed4d302eaccc3e4caf25f78ba8e553321a3b32917c584cce8da"
 TOOL_570_SHA = "a2827a777cf5acc1c38ab573a439576c36cacd2c8501cede17c20d4deb1bb075"
 TOOL_542_SHA = "b9444f2347cc115c119f2f772a8738ec6772b20177c5eb3fe8a304a572fe33ff"
 ATTRIBUTION_SHA = "259fbad474e82d531b26d3daf2056ea0a4129040191199357bd223249353bcc9"
@@ -221,14 +223,17 @@ def packing_inputs(args):
     need(digest(assets[engine])==THREE_RUNTIME_SHA,"changed Three.js output; approve an updated engine lock first")
     refs=reference_graph(assets,declared,engine)
     tool=read_plain(args.tool_json,16*1024)
-    attr=read_plain(args.attribution,3970)
+    attr=read_plain(args.attribution,4817)
     lic=read_plain(args.three_mit,1081)
     version_line = re.compile(rb'(?m)^  "version": "[0-9A-Za-z.+-]+",\n')
     legacy, replacements = version_line.subn(b'  "version": "5.4.2",\n',tool)
     current = version_line.sub(b'  "version": "5.7.0",\n',tool)
-    need(replacements==1 and (digest(current)==TOOL_570_SHA or digest(legacy)==TOOL_542_SHA),
+    city = version_line.sub(b'  "version": "5.8.0",\n',tool)
+    has_city = digest(city)==TOOL_580_SHA
+    need(replacements==1 and (has_city or digest(current)==TOOL_570_SHA or digest(legacy)==TOOL_542_SHA),
          "tool.json differs from verified metadata beyond the version field")
-    need(len(attr)==3970 and digest(attr)==ATTRIBUTION_SHA,"not the exact 5.4.2 attribution")
+    expected = ATTRIBUTION_580_SHA if has_city else ATTRIBUTION_SHA
+    need(digest(attr)==expected,"attribution does not match the verified tool metadata")
     need(len(lic)==1081 and digest(lic)==MIT_SHA,"not the exact repository Three.js 0.185.1 MIT notice")
     metadata=parse_json(tool)
     version=args.version or metadata.get("version","")
@@ -341,4 +346,3 @@ def main():
     print(json.dumps(report,sort_keys=True,ensure_ascii=False,indent=2))
 if __name__=="__main__":
     main()
-

@@ -134,9 +134,13 @@ function roadMaterial(textures){
   return mat
 }
 
+// The highway and the elevated city road share the same rolled W beam.
+export const railSection=[[.068,.884],[0,.801],[.068,.724],[0,.647],[.068,.564],[.103,.569]]
+export const railFinish=[0xa1aaab,0x939ea0,0x9da7a9,0x8e999b,0x9fa9a8]
+
 // Metre-based mapping uses the local position before rebasing, so weathering
 // remains fixed on the concrete or steel while the car crosses a section.
-function structureMaterial(image,metal,packed){
+export function structureMaterial(image,metal,packed){
   const mat=new T.MeshStandardMaterial({map:photo(image),roughnessMap:surfaceMap(packed),vertexColors:true,side:T.DoubleSide,
     metalness:metal?.57:0,roughness:metal?.47:.94})
   mat.customProgramCacheKey=()=>metal?'road-metal':'road-masonry'
