@@ -1,5 +1,7 @@
-import {junctions,crossStop,edge,far} from './route.js'
-import {point} from './geom.js'
+import {tactile} from './kerb.js'
+import {junctions,crossStop,edge,far,armLength,pose,clamp} from './route.js'
+import {point,offset,rand} from './geom.js'
+import {foliageAt} from './greenery.js'
 import {sideStreet} from './side-street.js'
 import {footway} from './cycleway.js'
 import {trackCorner} from './cycle-paving.js'
@@ -152,12 +154,43 @@ function crosswalk(b,j){
  }
 }
 
+// Match the mouth metre by metre, then continue along the tangent of
+// each corner. Following the main route's curvature this far sideways
+// can fold the next street back onto itself on the inside of a bend.
+function nextBlock(b,{s,half},side,length){
+ const at=(d,x,h)=>{
+   const k=clamp(d,-half,half)
+   return offset(pose(s+k,side*x,h),0,0,d-k)
+ }
+ const strip=(id,x,z,h,tint,scale,a=-56,t=56)=>{
+   for(let u=a;u<t;){
+     const v=u< -half?-half:u<half?u+1:t
+     b.quad(id,at(u,x,h),at(u,z,h),at(v,z,h),at(v,x,h),tint,
+       [x/scale,u/scale,z/scale,u/scale,z/scale,v/scale,x/scale,v/scale])
+     u=v
+   }
+ }
+ strip('grass',98,length+58,-.43,0xb5bca1,8)
+ strip('road',length,length+12,0,surface,5.2)
+ strip('pave',length+12,length+18,kerb,0xe5e8ec,2.55)
+ strip('paint',length+5.91,length+6.09,.008,yellow,1)
+ strip('paint',length+11.61,length+11.75,.008,paint,1)
+ strip('paint',length+.25,length+.39,.008,paint,1,-56,-half)
+ strip('paint',length+.25,length+.39,.008,paint,1,half,56)
+ b.line(side>0?s-half:s,side>0?s:s+half,side*(length-1.6),.28)
+ for(let i=-5;i<=5;i++){
+   const size=9+rand(s+i,side)*5
+   const [x,y,z]=at(i*8.7,length+14,.12+size/2)
+   foliageAt(b,{x,y,z,yaw:pose(s).yaw},size,Math.abs(i)%3,.7,0xd5e2ca)
+ }
+}
+
 function arm(b,j,side){
  const {s,half,r,key,rows}=j
  for(const dir of [-1,1])corner(b,j,side,dir)
  // Sweep the whole width of the side road. Buildings, drains and stop
  // lines then remain parallel in both directions, even at a tapered entry.
- const end=side*136
+ const length=armLength(j),end=side*length
  const limit=x=>side*outer(x,side)
  b.strip('road',s-half,s+half,side>0?limit:end,side>0?end:limit,0,surface,1,5.2)
  const stop=key?crossStop(j,side)-2.95:0
@@ -170,13 +203,12 @@ function arm(b,j,side){
    const mouth=side*footway(s+d*(half+r),side)
    const begin=side*(mouth+(key==='centre'?5.78:r))
    const v=s+half*d
-   const urban=s<4400||s>5510
-   if(urban){
+   if(!j.rural){
      const t=v+6*d,l=Math.min(t,v),h=Math.max(t,v)
      b.strip('pave',l,h,Math.min(begin,end),Math.max(begin,end),kerb,0xe5e8ec,1,2.55)
      b.bar(v+d*.1,begin,end,.2,0xe4e4de,kerb+.004,'slab')
      b.quad('slab',point(v,begin),point(v,end),point(v,end,kerb),point(v,begin,kerb),0xd4d6da)
-     b.bar(v+d*1.64,begin,end,.34,0xf3bb5f,kerb+.006,'pave')
+     tactile(b,begin,end,(x,k)=>point(v+d*(1.985+.33*k),x,kerb+.006))
    }
    b.bar(v-d*.25,key==='centre'?side*mouth:begin,end,.115)
    if(!key)continue
@@ -185,14 +217,14 @@ function arm(b,j,side){
    if(rows===2){
      const u=s+d*3.6
      b.bar(u,start*side,side*(start+22),.146)
-     for(let x=start+26;x<128;x+=9)b.bar(u,x*side,(x+3)*side,.143)
+     for(let x=start+26;x<length-6;x+=9)b.bar(u,x*side,(x+3)*side,.143)
    }
    // Short coloured waiting areas on the cycle approaches. The coloured
    // surface stops at the crossing rather than covering the zebra.
    const stripe=s+d*(arterial+half-.26)*.5
    const apron=key==='centre'?side*start:begin
    b.strip('pave',stripe-1.01,stripe+1.01,Math.min(apron,side*(start+19)),Math.max(apron,side*(start+19)),.005,cycle,.5,3)
-   for(let x=start+3;x<124;x+=9)b.bar(s+d*(arterial+.23),x*side,(x+2.5)*side,.113)
+   for(let x=start+3;x<length-6;x+=9)b.bar(s+d*(arterial+.23),x*side,(x+2.5)*side,.113)
    for(let lane=0;lane<rows;lane++){
      const u=s+d*(1.8+lane*3.6),z=d*side>0?1:-1
      for(const dist of [9,35]){
@@ -202,6 +234,7 @@ function arm(b,j,side){
      }
    }
  }
+ if(!j.rural)nextBlock(b,j,side,length)
  if(key){
    const from=stop-4.51,to=stop-.92
    for(let d=-half+.54;d<half-.19;d+=.9)b.bar(s+d,side*from,side*to,.473)

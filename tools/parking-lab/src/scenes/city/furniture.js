@@ -1,6 +1,6 @@
 import {portal,windsock} from './portals.js'
 import {plates} from './signs.js'
-import {avenue,edge,rise,list,signals,center,median} from './route.js'
+import {avenue,edge,rise,list,signals,center,median,speedPlates} from './route.js'
 import {point} from './geom.js'
 import {white,yellow} from './pavement.js'
 import {arm,base,part,pole,gantry,signPlate,panel,steel} from './roadside.js'
@@ -233,7 +233,7 @@ export function furniture(b,a,z){
  function at(s,cb){if(s>=a&&s<z)cb(s)}
  for(let it of list)at(it.s,()=>{if(it.sign)sign(b,it);else marking(b,it);b.feature(it.key)})
  for(let [s,id,x,y,w,h] of [[64,'street',3.81],[262,'work',-5.88,2.34,2.8,1.06],[559,'north',3.99],[989,'station',9.41,3.16,2.52,.94],[1444,'roadTitle',edge(1444)+1.42],[1595,'vms',edge(1595)+1.64,2.96,3.08,1.14],[1895,'tide',edge(1895)+1.68,3.27,3.16,1.2],[2614,'remain',8.64,3.1,3.51,1.34],[4460,'river',3.03],[4891,'br1',3.23],[5291,'br2',3.23],[6381,'east',edge(6381)+1.17,3.1,2.84,1.1]])at(s,()=>curbPlate(b,id,s,x,y,w,h))
- for(let [s,v] of [[616,40],[1430,50],[2340,60],[3875,60],[4196,40],[4627,30],[5605,40]])at(s,()=>{let x=edge(s)+.75;pole(b,s+.164,x,3.01);signPlate(b,'max'+v,s,x,2.76,1.08,1.08)})
+ for(let [s,v] of speedPlates)at(s,()=>{let x=edge(s)+.75;pole(b,s+.164,x,3.01);signPlate(b,'max'+v,s,x,2.76,1.08,1.08)})
  at(1207,s=>busBoard(b,s))
  at(2983,()=>windsock(b))
  at(avenue.out,()=>portal(b,1))

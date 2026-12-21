@@ -31,7 +31,7 @@ export function highwayLight(scene,textures,forest,hdr=false,headlamps=null,urba
   const environment=movingEnvironment(hdr,headlamps)
   const flow=makeHighwayTraffic(map,sky.material.uniforms.rotation.value,textures,forest,skyDrift,environment.uniforms)
   scene.add(hemi,sun,sun.target,sky,flow)
-  return {fog,map,skyDrift,batches:flow.userData.batches,viewRange:urban?370:1700,rotation:sky.material.uniforms.rotation.value,update(sim){
+  return {fog,map,skyDrift,sun,landscape:environment.uniforms,batches:flow.userData.batches,viewRange:urban?370:1700,rotation:sky.material.uniforms.rotation.value,update(sim){
     skyDrift.value.fromArray(cloudDrift(sim.ego.s,sim.time))
     const sunlit=daylightAt(sim.ego.s,sim.time)
     sun.intensity=2.69*sunlit
@@ -44,9 +44,14 @@ export function highwayLight(scene,textures,forest,hdr=false,headlamps=null,urba
     const crossing=urban?[]:crossingTraffic(sim)
     this.exposureScene=crossing.length?{ego:sim.ego,time:sim.time,network:sim.network,traffic:sim.traffic.concat(crossing)}:sim
     flow.userData.update(this.exposureScene)
-  },capture(renderer,traffic){
+  },capture(renderer,traffic,actors){
     scene.fog=fog
-    environment.capture(renderer,scene,flow,traffic,sun,this.exposureScene)
+    // Don't capture the riders in their own paint probe. Leaving a moving
+    // rider in a cube would also freeze them in the next car's reflection.
+    const visible=actors?.visible
+    if(actors)actors.visible=false
+    try{environment.capture(renderer,scene,flow,traffic,sun,this.exposureScene)}
+    finally{if(actors)actors.visible=visible}
   },dispose(){
     scene.remove(hemi,sun,sun.target,sky,flow)
     flow.userData.dispose?.()

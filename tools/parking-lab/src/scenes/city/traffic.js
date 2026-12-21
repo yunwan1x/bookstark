@@ -133,9 +133,9 @@ export function passengers(q,crowd,v,o){
   move(false,from+1,doors[1])
 }
 
-export function traffic(scene,images){
+export function traffic(scene,images,paint){
  const photo=tex(images.city_transit,false,6)
- const coaches=new Map(),crowd=pedestrians(scene,images),riders=cycles(scene,crowd)
+ const coaches=new Map(),crowd=pedestrians(scene),riders=cycles(scene,crowd,paint)
  // The driver, mirrors and position checks all see the same actual buses.
  function transit(sim){
   for(const o of coaches.values())o.visible=false
@@ -198,7 +198,7 @@ export function traffic(scene,images){
     const walk=Math.min(1,distance*1.35)
     const r=phase<d?0:PI
     const yaw=r+(1-walk)*PI*.5*((phase<d*.5||phase>=d&&phase<1.5*d)?-1:1)
-    const position=street+side*(2.3+.13*Math.sin(site+t*.82))
+    const position=street+side*(2.5+.13*Math.sin(site+t*.82))
     crowd.add(site,u,position,.156,yaw,t*v*.84,walk)
     if(rand(site,3)>.6)crowd.add(site+5,u+.2,position+side*.81,.156,yaw,t*v*.805,walk,false,.19)
   }

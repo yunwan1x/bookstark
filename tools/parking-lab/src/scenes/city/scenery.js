@@ -1,18 +1,20 @@
 import {Batch,point,offset,rand} from './geom.js'
-import {pose,list,edge,center,express,junctions,signals,rise} from './route.js'
+import {pose,list,edge,center,express,junctions,signals,rise,speedPlates} from './route.js'
 import {pavement,bridge,expressZone,west} from './pavement.js'
-import {skyline} from './skyline.js'
+import {skyline,fitCanopy} from './skyline.js'
 import {address} from './neighbourhood.js'
 import {furniture} from './furniture.js'
 import {foliage,tree} from './greenery.js'
 import {riverside,canal,surface,villageHouse} from './waterside.js'
 import {rod} from './roadside.js'
-import {footway,inPlaza,inTrack} from './cycleway.js'
+import {inPlaza,inTrack} from './cycleway.js'
+import {streetLot} from './building-plan.js'
 const urban=s=>s<2340||s>=5550
 const base=s=>-.18-express(s)*7.2
 const occupies=(s,side,padding)=>junctions.some(j=>(!j.side||side===j.side)&&Math.abs(s-j.s)<j.half+padding)
 const valid=(s,side)=>!occupies(s,side,14)&&!bridge(s)
-const signs=[64,262,559,616,989,1061,1207,1430,1444,1595,1895,2340,2614,2700,2750,2800,3875,4196,4460,4627,4891,5291,5605,6381,...list.filter(it=>it.sign).map(it=>it.s)]
+const signs=[64,262,559,989,1061,1207,1444,1595,1895,2614,2700,2750,2800,4460,4891,5291,6381,
+ ...speedPlates.map(([s])=>s),...list.filter(it=>it.sign).map(it=>it.s)]
 const frames=[1612,1680,1810,1975,2078,2024,2298,2510,3430,3730,3902]
 const overhead=[1061,1207,...frames,...signals.map(j=>j.s+j.walk+4.75)]
 function free(s,side){
@@ -48,8 +50,17 @@ function ground(b,a,z){
   if(!urban(s)&&!canal(s)&&s%16===0&&s>=3984){
    for(let side of [-1,1]){
     if(side<0&&s>=3750&&s<4144)continue
-    const hill=(u,k)=>point(u,side*(55+k*44),base(u)+k*rise(12,34,Math.abs(u-4490))*(21+7*Math.sin(u/35+side*1.67)+4*Math.cos(u/14.7))-.7)
-    b.quad('hills',hill(s,0),hill(s+16,0),hill(s+16,1),hill(s,1),0xa4b1ab,[s/104,0,(s+16)/104,0,(s+16)/104,1,s/104,1])
+    const hill=(u,k)=>{
+      const gap=Math.abs(u-4490),shoulder=rise(14,69,gap)
+      const high=(19+7*Math.sin(u/35+side*1.67)+4*Math.cos(u/14.7))*shoulder
+      return point(u,side*(55+k*44),base(u)+k*high-.7)
+    }
+    // Round off the near shoulders of the cut visible at the give-way
+    // line without increasing the density of the rest of the valley.
+    const step=Math.abs(s-4490)<92?4:16
+    for(let t=s;t<s+16;t+=step){
+      b.quad('hills',hill(t,0),hill(t+step,0),hill(t+step,1),hill(t,1),0xa4b1ab,[t/104,0,(t+step)/104,0,(t+step)/104,1,t/104,1])
+    }
    }
   }
  }
@@ -117,10 +128,8 @@ function buildings(b,a,z){
    const x=side===1?edge(s):west(s)
    const gap=side>0?0:4
    if(urban(s)){
-    if((s+gap)%18===0&&valid(s,side)&&!inPlaza(s)){
-     const at=Math.max(...[-9,0,9].map(d=>side*footway(s+d,side)))
-     address(b,s,side,at+4.35+rand(s,side)*1.17,17.32)
-    }
+    const site=streetLot(s,side)
+    if(site)address(b,site)
     if(inPlaza(s))continue
     if((s+gap)%10===0&&valid(s,side)&&free(s,side)){
      const pruned=side>0&&overhead.some(u=>s>u-45&&s<u)
@@ -134,8 +143,8 @@ function buildings(b,a,z){
     if((s+gap)%39===0&&free(s,side)&&!((s>=3875&&s<4250)&&side<0))lamp(b,s,x+side*.33,side,9.8)
     if((s+gap)%11===0&&!(s>3780&&s<4410&&side<0)){
      const size=9+rand(s,side)*9
-     const u=x+side*(size*.553+1.81+rand(s,2)*6)
-     foliage(b,s,u,base(s)-.1,size,Math.floor(rand(s,6)*4),rand(s,8),0xd5e4cd)
+     const crown=fitCanopy(s,x,side,size*.56+1.81+rand(s,2)*6,size)
+     if(crown)foliage(b,s,crown.x,base(s)-.1,crown.height,Math.floor(rand(s,6)*4),rand(s,8),0xd5e4cd)
     }
    }else if(valid(s,side)){
     if((s+gap)%9===0&&free(s,side))tree(b,s,x+side*(1.9+rand(s)*2),base(s),8+rand(s+side)*4.6,false)
@@ -146,8 +155,8 @@ function buildings(b,a,z){
    }
    if((s+gap)%17===0&&!urban(s)&&!canal(s)&&!occupies(s,side,8)&&!(side<0&&s>3780&&s<4390)){
     for(let i=0;i<2;i++){
-     let r=22+rand(s,i)*34
-     foliage(b,s,x+side*r,base(s)-1,11+rand(s,i+20)*12,[0,2][i],rand(s),0xc8d9c6)
+     const crown=fitCanopy(s,x,side,22+rand(s,i)*34,11+rand(s,i+20)*12)
+     if(crown)foliage(b,s,crown.x,base(s)-1,crown.height,i*2,rand(s),0xc8d9c6)
     }
    }
   }

@@ -15,7 +15,9 @@ function spray(b,p,width,height,kind,turn,ink,lean=0,uv=leaves[kind]){
    offset(p,u,v,lean,turn),offset(p,-u,v,lean,turn),ink,uv)
 }
 export function foliage(b,s,x,h,size,kind,rot,rgb){
- const p=pose(s,x,h+size*.5)
+ foliageAt(b,pose(s,x,h+size*.5),size,kind,rot,rgb)
+}
+export function foliageAt(b,p,size,kind,rot,rgb){
  const k=[1.12,.624,1.03,.905,1.13,.94,1.14,1.08][kind%8]
  for(const a of [rot,rot+PI*.5])spray(b,p,size*k,size,kind,a,rgb)
 }

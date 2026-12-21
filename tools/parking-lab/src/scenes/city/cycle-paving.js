@@ -1,3 +1,4 @@
+import {kerbstone,tactile} from './kerb.js'
 import {track,crossing,trackCentre,trackPoint,trackRun,divider,roadside,footway} from './cycleway.js'
 import {point,rand} from './geom.js'
 import {rise} from './route.js'
@@ -25,12 +26,8 @@ function separator(b,s,t,side){
  const u=s+.5,inner=a=>roadside(a,side),outer=a=>divider(a,side)+side*bed
  const limit=(a,z)=>side>0?[a,z]:[z,a]
  b.strip('grass',s,t,...limit(inner,outer),.134,0x9b986b)
- const gap=s%2===0?.012:0
- for(const [f,d] of [[inner,side],[outer,-side]]){
-   const lip=a=>f(a)+d*.165
-   b.wall('slab',s,t,f,0,curb,0xb6b7ad,1)
-   b.strip('slab',s+gap,t,...(d>0?[f,lip]:[lip,f]),curb,grey)
- }
+ kerbstone(b,s,t,inner,side,curb)
+ kerbstone(b,s,t,outer,-side,curb)
  const w=Math.abs(outer(u)-inner(u)),span=Math.abs(u-crossing.s)
  const size=(.77+.35*rand(s,side))*(.41+.59*rise(16,37,span))
  const n=Math.ceil(w/2.2)
@@ -67,7 +64,7 @@ function turnout(b,at,sign,side){
    const top=edge+side*from,to=top+side*5.76
    const ramp=(k,x)=>point(v+d*k,x,curb*(1-k/1.44))
    b.quad('pave',ramp(0,top),ramp(0,to),ramp(1.44,to),ramp(1.44,top),0xe1e2da,[0,0,2.26,0,2.26,.56,0,.56])
-   b.bar(v+.38*d,top,to,.32,0xebbf70,.124,'pave')
+   tactile(b,top,to,(x,k)=>{const p=ramp(.22+.32*k,x);p[1]+=.006;return p},true)
  }
  for(const k of [1.22,10.78])for(let j=0;j<10;j++){
    const x=edge+side*(14.4+j*2.1),v=at+sign*k
@@ -124,5 +121,8 @@ export function trackCorner(b,j,dir,side){
    if(d===arm)b.quad('slab',at(d,base+a,0),at(d,base+z,0),p(d,z),p(d,a),grey)
    if(x===1)b.quad('slab',at(d,base,0),at(d+1,base,0),p(d+1,0),p(d,0),grey)
  }
- b.bar(s+dir*(arm+.38),side*(base+1.66),side*(base+4.65),.342,0xebbf70,.043,'pave')
+ tactile(b,base+1.66,base+4.65,(x,k)=>{
+   const u=.21+k*.34
+   return at(arm+u,x,.026+(curb-.02)*rise(0,1.8,1)*u)
+ },true)
 }

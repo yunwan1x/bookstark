@@ -10,6 +10,7 @@ export const stages=[
  [5630,'回城接人','滨河街','越过不能停的路段，寻找接人点。']
 ].map(([start,name,road,hint],i)=>({start,name,road,hint,i}))
 export const sector=s=>stages.findLast(r=>s>=r.start)||stages[0]
+export const speedPlates=[[616,40],[1430,50],[2340,60],[3875,60],[4196,40],[4627,30],[5605,40]]
 export const list=[
  ['S42',18,'区域限制速度','进入榆林巷的限速区域。这一段按 30 km/h 控制车速。'],
  ['M16',32,'车行道边缘线','沿路边的白线勾出行驶范围，右侧还有路缘和人行道。'],
@@ -159,10 +160,13 @@ export const junctions=[
  {s:1350,half:10,r:6,key:'queue',stop:[18.8,14.4],walk:13.8,base:310,rows:2,releases:6},
  // Both side-street queues wait beyond the two-way cycle tracks and zebra.
  {s:1844,half:10,r:6,key:'centre',stop:[37.63,31.76],walk:12.3,base:360,rows:2,releases:6},
- {s:4490,half:4,r:4},{s:5650,half:6,r:4},
+ {s:4490,half:4,r:4,rural:true},{s:5650,half:6,r:4},
  {s:6030,half:6,r:6,key:'home',stop:[13.6,10.4],walk:9.8,base:410,rows:1,releases:4}
 ]
 export const crossStreets=junctions.map(j=>j.s)
+// At the next block an urban side road meets another cross street. Keep
+// this visual extent separate from the playable route and traffic timing.
+export const armLength=j=>j.rural?136:j.key?204:178
 export const signals=junctions.filter(j=>j.key)
 export const crossStop=(j,side)=>j.stop[side>0?1:0]
 // Changqing Avenue has five approach lanes each way. The outside two

@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // The bounding sphere of an instanced batch can cover a whole intersection.
-// Keep its full shadow pass, but omit invisible instances from each lens.
+// Keep off-camera shadow casters without drawing them into the first lens.
 // A separate output stream matters here. Three caches the uploaded buffers
 // for the shadow draw through the next projection, even if their CPU arrays
 // change in between. Only the per-instance data needs a second buffer.
@@ -19,6 +19,9 @@ function stream(source){
   draw.frustumCulled=false
   draw.matrixAutoUpdate=false
   draw.receiveShadow=source.receiveShadow
+  // Shadows run first. Only the prefix of the same buffer is visible in
+  // colour, so neither draw needs the matrix of an unrelated instance.
+  draw.onBeforeRender=()=>{draw.count=draw.userData.lensCount}
   draw.instanceMatrix.setUsage(T.DynamicDrawUsage)
   draw.instanceColor=source.instanceColor?.clone()??null
   draw.visible=false
@@ -39,11 +42,12 @@ function gather(dst,src,order,n){
 export function cityVisibility(streets,vehicles){
   const clip=new T.Matrix4(),local=new T.Matrix4(),model=new T.Matrix4()
   const frustum=new T.Frustum(),sphere=new T.Sphere()
+  const sunClip=new T.Matrix4(),lit=new T.Frustum()
   // A mirror, the bonnet and the windscreen can all be queued on the GPU
   // at once. Reuse a small set of instance buffers by pass number so a
   // later projection never has to wait to overwrite an earlier one.
   const actors=[],changed=[],views=[]
-  let streams
+  let streams,shadowPass,onlySun
   let order=new Uint32Array(160)
   streets.traverse(o=>{if(o.isInstancedMesh)actors.push(o)})
   function limit(o){
@@ -53,26 +57,33 @@ export function cityVisibility(streets,vehicles){
     if(!geometry.boundingSphere)geometry.computeBoundingSphere()
     o.updateWorldMatrix(true,false)
     frustum.setFromProjectionMatrix(local.multiplyMatrices(clip,o.matrixWorld))
-    let n=0
+    const cast=shadowPass&&o.castShadow
+    if(cast&&onlySun)lit.setFromProjectionMatrix(local.multiplyMatrices(sunClip,o.matrixWorld))
+    let n=0,tail=count
     for(let i=0;i<count;i++){
       model.fromArray(instanceMatrix.array,i*16)
       sphere.copy(geometry.boundingSphere).applyMatrix4(model)
       sphere.radius+=.15
       if(frustum.intersectsSphere(sphere))order[n++]=i
+      else if(cast&&(!onlySun||lit.intersectsSphere(sphere)))order[--tail]=i
     }
     if(n===count)return
     o.visible=false
     changed.push(o)
-    if(!n)return
+    const total=n+count-tail
+    if(!total)return
+    if(tail<count)order.copyWithin(n,tail,count)
     let draw=streams.get(o)
     if(!draw){draw=stream(o);streams.set(o,draw)}
     draw.matrix.copy(o.matrix)
     draw.matrixWorldNeedsUpdate=true
-    draw.count=n
+    draw.castShadow=cast
+    draw.userData.lensCount=n
+    draw.count=total
     draw.visible=true
-    gather(draw.instanceMatrix,instanceMatrix,order,n)
-    gather(draw.instanceColor,o.instanceColor,order,n)
-    gather(draw.geometry.attributes.trafficState,geometry.attributes.trafficState,order,n)
+    gather(draw.instanceMatrix,instanceMatrix,order,total)
+    gather(draw.instanceColor,o.instanceColor,order,total)
+    gather(draw.geometry.attributes.trafficState,geometry.attributes.trafficState,order,total)
   }
   function end(){
     for(const o of changed){
@@ -83,7 +94,18 @@ export function cityVisibility(streets,vehicles){
     changed.length=0
   }
   return {
-    begin(camera,pass=0){
+    begin(camera,pass=0,withShadows=false,sun=null){
+      shadowPass=withShadows
+      // If headlamps also cast shadows the union must cover their individual
+      // projectors, so keep the whole caster set in that case.
+      onlySun=shadowPass&&sun
+      if(onlySun){
+        sun.updateWorldMatrix(true,false)
+        sun.target.updateWorldMatrix(true,false)
+        sun.shadow.updateMatrices(sun)
+        const view=sun.shadow.camera
+        sunClip.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse)
+      }
       streams=views[pass]??=new Map()
       if(!camera.parent&&camera.matrixWorldAutoUpdate)camera.updateMatrixWorld()
       clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)

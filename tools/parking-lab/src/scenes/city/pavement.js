@@ -1,3 +1,4 @@
+import {kerbstone,tactile} from './kerb.js'
 import {splitStrip} from './portals.js'
 import {pose,edge,median,far,express,lanes,tidal,center,pinch,crossStreets,clamp,rise,kerbHeight} from './route.js'
 import {railSection,railFinish} from '../highway/highway-scenery-materials.js'
@@ -39,7 +40,10 @@ function sidewalk(b,s,t,side,offsetX){
    patch('slab',0,.17,0xedeeee)
    patch('pave',.17,1.41,0xe5ebf1)
    patch('pave',1.41,span,0xe5ebf1)
-   patch('pave',.31,.67,0xf4bf70,.009)
+   tactile(b,s,t,(u,k)=>{
+     const x=.31+.36*k
+     return point(u,offsetX(u)+side*x,kerbHeight(x)+.007)
+   },true)
    b.wall('slab',s,t,offsetX,0,kerbHeight(0),0xe3e8ec,1)
    for(const u of [805,811])if(u===s||u===t){
      const at=(x,y)=>point(u,offsetX(u)+side*x,y)
@@ -47,8 +51,7 @@ function sidewalk(b,s,t,side,offsetX){
    }
  }else{
    b.strip('pave',s,t,side>0?l:r,side>0?r:l,h,0xe5ebf1,1,2.55)
-   b.strip('slab',s,t,a=>offsetX(a)+(side>0?-.015:-.18),a=>offsetX(a)+(side>0?.18:.015),h+.005,0xedeeee,1,3)
-   b.wall('slab',s,t,offsetX,0,h,0xe3e8ec,1)
+   kerbstone(b,s,t,offsetX,side,h+.005)
  }
  if(yellowing){
    b.strip('curbLine',s,t,a=>offsetX(a)-.03,a=>offsetX(a)+.165,h+.009,yellow,1)
@@ -59,7 +62,8 @@ function sidewalk(b,s,t,side,offsetX){
    b.piece('kit',s,s+.51,x-.092,x+.092,x-.092,x+.092,.003,0xc4c7cb,cell(1,3))
  }
  if(!conflict(s,12,side)){
-  b.line(s,t,a=>offsetX(a)+side*1.72,.33,0xf2bb64,'pave',h+.003)
+  // Guide pedestrians past the outer end of parked bicycles.
+  tactile(b,s,t,(u,k)=>point(u,offsetX(u)+side*(1.98+.33*k),h+.004))
   b.line(s,t,a=>offsetX(a)-side*.09,.16,0x334052,'lineShade',.004)
  }
 }

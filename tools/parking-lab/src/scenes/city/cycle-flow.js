@@ -80,10 +80,16 @@ export function cycleFlow(q,put){
       const line=stagger?cruise*(1-stagger)+((rank%2?1.75:.688)+.25*(noise(key)-.5))*stagger:cruise
       const p=trackPoint(u,side,dir*line)
       if(p.s<q.s-82||p.s>q.s+138)continue
+      // Roll into the curved entrances gradually. Each direction has a
+      // different turn radius and leans towards the same centre.
+      const arc=Math.max(begin-u,u-end),quarter=track.radius*Math.PI/2
+      const lean=arc>0?rise(0,2.5,arc)*(1-rise(quarter-2.5,quarter,arc)):0
+      const bank=lean?-dir*side*lean*Math.atan(v*v/(9.81*(track.radius-side*dir*line)))*.68:0
+      const correction=arc>0?(u<begin?-1:1)*side*line*Math.min(arc,quarter)/track.radius:0
       const style=noise(key+14)
       const kind=style<.31?0:style<.48?1:style<.76?2:3
       put({id:4*i+(side>0?2:0)+(dir>0?1:0),side,dir,kind,s:p.s,x:p.x,
-        yaw:p.yaw+(dir<0?Math.PI:0),v,travel:d+key*.84})
+        yaw:p.yaw+(dir<0?Math.PI:0),v,bank,travel:d+key*.84-correction})
     }
   }
 }

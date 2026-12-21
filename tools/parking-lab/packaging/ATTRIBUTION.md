@@ -40,7 +40,7 @@
 
 ## 城市综合训练
 
-「下班接人」沿用上述网格与许可。城市车流使用原车外观，并由相同几何生成中远景网格。独立 HTML 将资源内嵌，分包 ZIP 将相同资源存于 assets 目录。公交车、道路、信号灯与沿街设施由程序建模。街道构件、店铺、住宅、玻璃幕墙、行人面部和公交细节使用为此场景生成的六张 ImageGen 材质图集。
+「下班接人」沿用上述网格与许可。城市车流的中远景网格源自原车外观。公交车、两轮车、卡通脸、道路、信号灯与沿街设施由程序建模。街道构件、店铺、住宅、玻璃幕墙和公交细节使用为此场景生成的五张 ImageGen 材质图集。
 
 交通标志图集取材于[北京市公安局公安交通管理局《图解交通标志线》](https://jtgl.beijing.gov.cn/jgj/lszt/659722/10860935/index.html)，按场景裁切、排版并压缩为 WebP，另绘数字限速牌和路面图例。标志与标线参考[道路交通标志和标线第 2 部分](https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=15B1FC09EE1AE92F1A9EC97BA3C9E451)和[道路交通标志和标线第 3 部分](https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=A9BE85F3DDD0EC531B98C84B3312E240)。路口造型参考合肥的[分向信号灯](https://www.thepaper.cn/newsDetail_forward_34328268)和[可变车道](https://m.thepaper.cn/newsDetail_forward_9266700)，包内未收录报道照片。虚构路线中的路牌尺寸、信号时序、路况与反馈仅供模拟练习。
 

@@ -6,7 +6,7 @@ import {expressZone,west} from './pavement.js'
 // Posts, housings and brackets all share the tile's existing metal batch.
 // Local +x points right as seen from the approach, +d goes behind the face.
 const {sin,cos,PI}=Math
-export const zinc=0xb6bfc1,steel=0x707c80,frame=0x394246
+export const zinc=0xb3babe,steel=0x727c81,frame=0x394246
 export function base(s,x,y=0,turn=0){
   const p=pose(s,x,y)
   p.yaw+=turn
@@ -17,17 +17,22 @@ export function part(b,p,x,y,d,w,h,t,color){
   b.cuboid({x:X,y:Y,z:Z,yaw:p.yaw},w,h,t,color,'post')
 }
 export function rod(b,p,A,B,r,R=r,color=zinc,n=8){
-  // The half-cell rotation gives the octagonal section a broad front face.
+  // Keep a broad front facet on the shaft. A U offset of two distinguishes
+  // its unrolled metre coordinates from ordinary 0..1 box UVs.
   const [x,y,z]=A,dx=B[0]-x,dy=B[1]-y,dz=B[2]-z,l=Math.hypot(dx,dz)||1
   const a=dx||dz?-dz/l:1,c=dx/l,h=Math.hypot(dx,dy,dz)
   const u=dy*c/h,v=(dz*a-dx*c)/h,w=-dy*a/h
+  const pitch=PI*(r+R)/n,start=dy>2?4:2
   let prev,end
   for(let i=0;i<=n;i++){
     const angle=(i+.5)*2*PI/n,m=cos(angle),t=sin(angle)
     const X=a*m+u*t,Y=v*t,Z=c*m+w*t
     const P=offset(p,x+X*r,y+Y*r,z+Z*r)
     const Q=offset(p,B[0]+X*R,B[1]+Y*R,B[2]+Z*R)
-    if(i)b.quad('post',prev,end,Q,P,color)
+    if(i){
+      const s=start+pitch*(i-1),t=s+pitch
+      b.quad('post',prev,end,Q,P,color,[s,0,s,h,t,h,t,0])
+    }
     prev=P;end=Q
   }
 }
@@ -47,7 +52,7 @@ export function pole(b,s,x,h,w=.111){
   }else if(s>4400&&s<5540){
     part(b,p,0,-.146,0,w*2.72,.287,w*2.72,0x787c79)
   }
-  rod(b,p,[0,.18,0],[0,h,0],t*collar,t,zinc,10)
+  rod(b,p,[0,.18,0],[0,h,0],t*collar,t,zinc,big?14:10)
   part(b,p,0,.078,0,w*2.62,.22,w*2.62,0x8a8e8d)
   part(b,p,0,.207,0,w*2.28,.049,w*2.28,steel)
   const cap=big?.68:.43
@@ -58,8 +63,11 @@ export function pole(b,s,x,h,w=.111){
   for(const i of [-1,1])for(const j of [-1,1])
     part(b,p,i*w*.862,.246,j*w*.862,w*.237,.04,w*.237,0x555e61)
   if(big){
-    part(b,p,0,.992,-t*1.24,.138,.39,.026,steel)
-    part(b,p,0,.992,-t*1.31,.107,.342,.02,0x9eaaae)
+    // Gasket and service hatch below the first cable joint.
+    part(b,p,0,1.02,-t*1.44,.134,.411,.029,frame)
+    part(b,p,0,1.02,-t*1.50,.118,.385,.031,0x9eaaae)
+    for(const d of [-1,1])part(b,p,0,1.02+d*.154,-t*1.64,.015,.015,.016,frame)
+    rod(b,p,[0,.696,0],[0,.739,0],t*1.59,t*1.59,0x536065)
   }
   return p
 }
@@ -82,9 +90,15 @@ export function gantry(b,s,l,r,h=6.5){
 export function arm(b,s,x,w,h,turn=0){
   const p=base(s,x,0,turn),r=Math.abs(w)>6?.134:.106,k=Math.sign(w)
   pole(b,s,x,h+.32,r*2)
-  rod(b,p,[0,h,0],[w,h,0],r,.073,zinc)
+  rod(b,p,[0,h,0],[w,h,0],r,.073,zinc,12)
   part(b,p,w,h,0,.047,.145,.143,steel)
-  part(b,p,k*.23,h,0,.096,r*3.4,r*3.4,steel)
+  // Separate the two flanges and expose the end of each through bolt.
+  part(b,p,k*.215,h,0,.086,r*3.27,r*3.27,frame)
+  for(const side of [-1,1]){
+    const at=k*.215+side*.025
+    part(b,p,at,h,0,.037,r*3.43,r*3.43,steel)
+    for(const d of [-1,1])part(b,p,at+side*.028,h+d*r*1.31,-r*1.33,.026,.036,.037,zinc)
+  }
   rod(b,p,[0,h-.51,0],[k*Math.min(1.39,Math.abs(w)*.47),h,0],.071,.067,0x949fa6)
   for(const y of [h,h-.51])rod(b,p,[0,y-.095,0],[0,y+.095,0],1.18*r,1.18*r,steel)
 }
@@ -122,13 +136,16 @@ export function signPlate(b,key,s,x,y,w,h,turn=0){
 }
 
 export function panel(b,key,s,x,y,w,h,choose=null){
-  const p=base(s,x,y),led=key.startsWith('led')
+  const p=base(s,x,y),led=key.startsWith('led')||key==='courtesy'
   const border=led?.056:.031
   part(b,p,0,0,.049,w+border,h+border,.105,led?frame:steel)
   for(const d of [-1,1])part(b,p,0,d*h*.30,.136,w*.93,.051,.079,steel)
   if(led){
     part(b,p,0,h*.5,-.069,w+.053,.031,.165,0x20282a)
     for(const d of [-1,1])part(b,p,d*w*.38,0,.159,.056,h*.91,.095,steel)
+  }else if(w>1.5){
+    part(b,p,0,h*.5+.008,-.011,w+.032,.017,.054,0xbdc4c5)
+    part(b,p,0,-h*.5-.008,-.011,w+.032,.017,.054,0x596468)
   }
   if(!choose)b.face(key,s-.022,x,y,w,h)
   else{

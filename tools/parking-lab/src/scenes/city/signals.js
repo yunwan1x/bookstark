@@ -30,23 +30,35 @@ function head(b,p,group,stage,pedestrian=false,bike=false){
   const face=pedestrian?-.205:-.258,back=pedestrian?-.074:-.043
   const n=pedestrian?2:3,r=pedestrian?.144:bike?.137:.214
   const at=(x,y,d=face)=>offset(p,x,y,d)
-  // Hood edges curl down on both sides, leaving the lower viewing cone open.
-  part(b,p,0,0,(face+back)/2+.008,w,h,back-face-.014,0x202727)
+  // A powder-coated door covers the slightly narrower rear casting. Its
+  // leading face sits behind the lens atlas so the two cannot z-fight.
+  part(b,p,0,0,face+.023,w,h,.038,0x313a41)
+  part(b,p,0,0,(face+back+.042)*.5,w-.024,h-.032,back-face-.042,0x222a2f)
   for(let i=0;i<n;i++){
     const y=(.5*(n-1)-i)*h/n
-    part(b,p,0,y,back,w*.77,r*1.76,.087,frame)
-    let end,lip
-    for(let j=-4;j<=4;j++){
-      const a=PI*j/8,x=r*sin(a),v=y+r*cos(a)
-      const P=at(x,v),Q=at(x,v,face-r*(.28+.72*cos(a)))
-      if(j>-4)b.quad('post',end,P,Q,lip,0x14191b)
-      end=P;lip=Q
+    part(b,p,0,y,back,w*.77,r*1.79,.087,0x2d373d)
+    // A tapered half visor shields the lens from sunlight. Fold the
+    // leading edge outward so it catches a thin highlight in profile.
+    const half=pedestrian?4:bike?6:7
+    let end,lip,fold
+    for(let j=-half;j<=half;j++){
+      const a=PI*j/(2*half),x=sin(a),v=cos(a),depth=face-r*(.34+.75*v)
+      const P=at(x*r,y+r*v),Q=at(x*r,y+r*v,depth)
+      const R=at(x*(r+.005),y+(r+.005)*v,depth+.005)
+      if(j>-half){
+        b.quad('post',end,P,Q,lip,0x151b1e)
+        b.quad('post',lip,Q,R,fold,0x434b4e)
+      }
+      end=P;lip=Q;fold=R
     }
   }
   if(!pedestrian&&!bike){
-    // Rigid hanger on the rear casting ties the signal to the round arm.
-    part(b,p,0,.106,.044,.127,1.12,.118,steel)
-    part(b,p,0,.666,.02,.205,.131,.264,frame)
+    part(b,p,0,0,.057,.123,1.31,.125,frame)
+    part(b,p,0,0,.138,.239,.353,.126,steel)
+    for(const d of [-1,1]){
+      part(b,p,0,d*.615,.027,.209,.099,.24,frame)
+      part(b,p,d*(w*.5-.006),0,face+.075,.036,.246,.062,0x404749)
+    }
   }
   b.quad('lamps',at(-w/2,-h/2),at(w/2,-h/2),at(w/2,h/2),at(-w/2,h/2),0xffffff,tiles[stage])
   group.push(b.parts.get('lamps').uv.length-8)
@@ -69,10 +81,13 @@ export function redSeconds(q,key){
 
 function countdown(b,key,s,x,y){
   const p=base(s,x,y)
-  part(b,p,0,0,-.048,.93,.68,.217,frame)
+  part(b,p,0,0,-.04,.91,.664,.211,frame)
+  part(b,p,0,0,-.147,.875,.641,.022,0x161c20)
+  part(b,p,0,.328,-.16,.918,.024,.133,0x262e34)
+  for(const d of [-1,1])part(b,p,.394*d,0,-.16,.021,.615,.011,0x47525b)
   const starts=[]
   for(const sign of [-1,1]){
-    b.face('seconds',s-.164,x+.184*sign,y,.367,.61)
+    b.face('seconds',s-.169,x+.184*sign,y,.367,.61)
     starts.push(b.parts.get('seconds').uv.length-8)
   }
   let uv,last=-1

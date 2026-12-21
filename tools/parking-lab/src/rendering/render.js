@@ -540,7 +540,7 @@ export function makeRenderer(canvas,cabin,textures){
    const showXray=!!config.xray&&!config.measure&&!config.sensorCapture&&!config.showroom&&(view===1||view===2)
    const xrayActive=physicsXray.update(showXray,s,car,view===1)
    syncWorldLight(!!layout.outdoor,p.yaw,layout.outdoorSpec?.theme==='hutong',p.gradeAngle,p.bankAngle)
-   if(highway)highway.capture(renderer,traffic)
+   if(highway)highway.capture(renderer,traffic,garage.userData.cityActors)
    else if(parking.capture(p,config,compact))sunDepth.reset()
    // Only built-in parking scenes have a known set of moving shadow casters.
    const parkedSun=layout.outdoor&&!highway&&!config.measure&&!config.sensorCapture&&
@@ -559,9 +559,9 @@ export function makeRenderer(canvas,cabin,textures){
      // only) visible feed. Bind a current shadow depth texture before any
      // highway pass, including that mirror and the hood reflection camera.
      const shadowPass=shadowPending&&(highway||body||glassCar.visible||!rt)
-     const visibility=!shadowPass&&highway?.visibility
+     const visibility=highway?.visibility
      try{
-       if(visibility)visibility.begin(camera,cityView++)
+       if(visibility)visibility.begin(camera,cityView++,!!shadowPass,beams?null:highway.sun)
        if(shadowPass){
          if(!parkedSun||sunDepth.needs(renderer,scene,camera,parkedSun))renderer.shadowMap.needsUpdate=true
          shadowPending=false

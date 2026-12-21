@@ -1,3 +1,4 @@
+import {kerbAtlas} from './kerb.js'
 import {curtainGlass} from './skyline.js'
 import * as T from 'three'
 import {sheet,tex,stroke,label,rad} from './geom.js'
@@ -6,6 +7,7 @@ import {asphalt} from './asphalt.js'
 import {waterMaterial} from './waterside.js'
 import {signboards} from './neighbourhood.js'
 import {canopyAtlas,leafMaterial} from '../highway/highway-texture.js'
+import {signalAtlas,secondsAtlas,digital,messageBoard} from './signal-optics.js'
 const DS=T.DoubleSide
 const solid=(options={})=>new T.MeshLambertMaterial({vertexColors:true,side:DS,...options})
 const lit=(options={})=>new T.MeshBasicMaterial({vertexColors:true,side:DS,...options})
@@ -18,14 +20,26 @@ function paving(image){
 function reflective(c,w,h){
   c.save()
   c.globalCompositeOperation='source-atop'
-  const film=c.createLinearGradient(w*.2,0,w*.29,h)
-  for(const [v,color] of [[0,'#0b172b50'],[.05,'#8dafcf29'],[.36,'#9acaf20c'],[.86,'#02193016'],[1,'#0a1b304d']])
+  // Keep the fine prismatic marks below the letter strokes in contrast.
+  // The existing mip chain removes them in the driving view.
+  const foil=sheet(6,8,p=>{
+    p.scale(.6,2/3)
+    p.fillStyle='#d6edff0a'
+    p.fill(new Path2D('M0 0H5L2.5 5ZM5 6H10L7.5 11Z'))
+    p.fillStyle='#05213408'
+    p.fill(new Path2D('M5 0H10L7.5 5ZM0 6H5L2.5 11Z'))
+  })
+  c.fillStyle=c.createPattern(foil,'repeat');c.fillRect(0,0,w,h)
+  const film=c.createLinearGradient(w*.25,0,w*.31,h)
+  for(const [v,color] of [[0,'#0b172b76'],[.045,'#acc3dd34'],[.25,'#bddfff0f'],[.53,'#08396019'],[.86,'#06172820'],[1,'#0a1b3060']])
     film.addColorStop(v,color)
   c.fillStyle=film
   c.fillRect(0,0,w,h)
+  stroke(c,3,3,w-6,h-6,12,null,'#dbeaf374',1.6)
   for(const u of [.026,.974])for(const v of [.079,.921]){
-    stroke(c,w*u-2.8,h*v-2.8,5.6,5.6,3,'#7892a4','#35516d',.9)
-    stroke(c,w*u-1.65,h*v-2.2,3,2,1,'#e8edf0')
+    stroke(c,w*u-3.9,h*v-3.15,7.8,7.8,4,'#0d253282')
+    stroke(c,w*u-3.1,h*v-3.1,6.2,6.2,3.1,'#7d94a1','#405268',.85)
+    stroke(c,w*u-2.35,h*v-2.5,4.5,2.8,1.25,'#d9e2e8')
   }
   c.restore()
 }
@@ -48,86 +62,6 @@ function direction(text,sub,dir,dist='',col='#00744c'){
   label(c,sub,493,dist?204:260,56,'#fff',536,600)
   if(dist){stroke(c,60,266,710,3,1,'#ffffff99');label(c,dist,415,309,58,'#fff',690)}
   reflective(c,w,h)
- })
-}
-function digital(symbol){
- return sheet(256,256,(c,w,h)=>{
-  const bg='#11171c'
-  stroke(c,1,1,w-2,h-2,8,bg,'#50585c',4)
-  stroke(c,7,7,w-14,h-14,6,null,'#677077',3)
-  const color=symbol==='x'?'#ff3736':symbol==='down'?'#37ff91':'#f3ffff'
-  c.strokeStyle=c.fillStyle=c.shadowColor=color;c.lineWidth=20;c.shadowBlur=9;c.lineJoin='round'
-  if(symbol==='right'){c.translate(w,0);c.scale(-1,1);symbol='left'}
-  if(symbol==='x')c.stroke(new Path2D('M51 51L205 205 M51 205L205 51'))
-  else if(symbol==='left')c.fill(new Path2D('M169 222V137Q169 114 139 114H105V151L37 99L105 42V80H150Q202 80 202 137V222Z'))
-  else{
-    if(symbol==='down'){c.translate(0,h);c.scale(1,-1)}
-    c.fill(new Path2D('M109 223V110H54L128 33L202 110H147V223Z'))
-  }
-  c.shadowBlur=0;c.fillStyle='#08172a66'
-  for(let i=16;i<245;i+=6){c.fillRect(i,15,1,227);c.fillRect(15,i,227,1)}
- })
-}
-function signalAtlas(){
- const w=240,h=560
- return sheet(w*3,h*5,c=>{
-   for(let row=0;row<5;row++)for(let phase=0;phase<3;phase++){
-     c.save()
-     const ped=row===1,H=ped?462:h,n=ped?2:3,r=ped?91:79
-     c.translate(phase*w,row*h);c.scale(1,h/H)
-     stroke(c,0,0,w,H,14,'#15191b','#b8c0c1',8)
-     stroke(c,9,9,w-18,H-18,10,null,'#41494c',3)
-     for(let i=0;i<n;i++){
-       const y=(i+.5)*H/n,active=i===phase
-       const hue=ped&&i===1?2:i,ink=['#ff211b','#ffbf12','#13ffa1'][hue]
-       c.save();c.translate(w/2,y)
-       stroke(c,-r-10,-r-10,(r+10)*2,(r+10)*2,r+10,'#070b0c','#303638',4)
-       const lens=c.createRadialGradient(-5,3,3,0,0,r),lit=active&&row===0
-       lens.addColorStop(0,lit?['#ff614d','#fff5a5','#56ffbf'][hue]:'#22292b')
-       lens.addColorStop(.8,lit?ink:['#21191c','#212324','#122123'][hue])
-       lens.addColorStop(1,lit?['#bd0a08','#b96503','#03865a'][hue]:'#090b0e')
-       if(active){c.shadowColor=ink;c.shadowBlur=row===0?18:7}
-       stroke(c,-r,-r,r*2,r*2,r,lens)
-       if(active){
-         c.fillStyle=c.strokeStyle=ink;c.lineWidth=15;c.lineCap=c.lineJoin='round'
-         if(ped){
-           stroke(c,i?0:-16,-78,32,32,16,ink)
-           c.stroke(new Path2D(i?'M-52 6L-34-26L4-33L-12 10L-55 58 M-12 10L18 26L34 65 M-1-7L42 12L56 1':'M-36 17V-22L-23-32H23L36-22V17 M-15 63V-27H15V63 M0-25V13'))
-         }else if(row===2||row===3){
-           if(row===3)c.scale(-1,1)
-           c.stroke(new Path2D('M-11-47L-61 0L-11 47M-58 0H61'))
-         }else if(row===4){
-           c.lineWidth=8
-           for(const x of [-39,39]){
-             c.beginPath();c.arc(x,21,23,0,Math.PI*2);c.stroke()
-           }
-           c.stroke(new Path2D('M-39 21L-15-16H24L0 21H-39M0 21L-22-33H-32H-14M39 21L16-43H32'))
-         }
-       }
-       c.shadowBlur=0
-       if(active){
-         c.fillStyle='#080d102d'
-         for(let a=-80;a<=80;a+=7)for(let v=-80;v<=80;v+=7)if(a*a+v*v<r*r)c.fillRect(a,v,3.6,3.6)
-       }
-       c.restore()
-     }
-     c.restore()
-   }
- })
-}
-function secondsAtlas(){
- return sheet(1100,172,c=>{
-   c.fillStyle='#13181b';c.fillRect(0,0,1100,172)
-   const glyphs=[119,36,93,109,46,107,123,37,127,111]
-   for(let i=0;i<10;i++){
-     c.save();c.translate(i*100+10,12)
-     const cols=[[9,0,62,12],[0,9,12,57],[68,9,12,57],[9,68,62,12],[0,81,12,57],[68,81,12,57],[9,136,62,12]]
-     for(const [j,v] of cols.entries()){
-       c.fillStyle=glyphs[i]&(1<<j)?'#ff3429':'#271c1d'
-       stroke(c,...v,4,c.fillStyle)
-     }
-     c.restore()
-   }
  })
 }
 // The dark insert is an LED face inside a single blue lane assignment sign.
@@ -164,16 +98,39 @@ function roadPaint(grit){
  }
  return paint
 }
+// Share the guardrail's sRGB zinc map. Rods carry circumference and axial
+// distance, with U starting at four on tall posts and two on braces.
+// Project flat parts in the tile frame so the grain survives rebasing.
+function metalwork(map){
+ const post=new T.MeshPhongMaterial({vertexColors:true,side:DS,specular:0x535a5d,shininess:34})
+ post.onBeforeCompile=shader=>{
+   shader.uniforms.zincSheet={value:map}
+   const varying='varying highp vec3 metalCoord;\n'
+   shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     vec3 an=abs(normal);
+     vec2 plane=an.y>.69?position.xz:vec2(an.x>an.z?position.z:position.x,position.y);
+     metalCoord=vec3(uv.x>1.5?uv:plane,uv.x>3.9?uv.y:2.);
+   `)
+   shader.fragmentShader=varying+'uniform sampler2D zincSheet;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+     float flakes=texture2D(zincSheet,metalCoord.xy*1.16).g;
+     float zinc=clamp(.925+1.54*(flakes-.425),.66,1.23);
+     float splash=1.-smoothstep(.25,1.04,metalCoord.z);
+     diffuseColor.rgb*=zinc*(1.-splash*vec3(.16,.20,.23));
+   `)
+ }
+ return post
+}
 export function materials(images){
  const m={solid:solid(),slab:solid({map:tex(images.slab,true)}),road:asphalt(images),grass:solid({map:tex(images.grass,true)}),
    rail:structureMaterial(images.zinc,true,images.zincSurface),
    pave:solid({map:tex(paving(images.city_kit),true,6)}),
+   kerb:solid({map:tex(kerbAtlas(images.slab),true,6)}),
    towers:curtainGlass(images.city_towers),crown:solid(),
    trim:solid(),blocks:solid({map:tex(images.city_blocks,false,6),emissive:0x141519}),
    shop:solid({map:tex(images.city_shop,false,8),emissive:0x171713}),
    fascia:solid({map:tex(signboards(),false,8),emissive:0x111316}),
    kit:solid({map:tex(images.city_kit,false,6),polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),
-   post:new T.MeshPhongMaterial({vertexColors:true,side:DS,specular:0x484f54,shininess:25}),
    bark:solid({map:tex(images.cut,true,4)}),glass:solid({color:0xb7d2ea}),
    curbLine:lit({polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),
    lineShade:lit({transparent:true,depthWrite:false,opacity:.11,polygonOffset:true,polygonOffsetFactor:-.67,polygonOffsetUnits:-1}),water:waterMaterial(images),
@@ -181,6 +138,7 @@ export function materials(images){
    hills:solid({map:tex(images.hills,true,2)}),
    glow:lit(),wall:solid(),leaf:leafMaterial(canopyAtlas(images))}
  m.paint=roadPaint(m.road.map)
+ m.post=metalwork(m.rail.map)
  function board(id,img,options={}){if(m[id])throw Error(id+' duplicate');m[id]=lit({map:tex(img,false,6),side:T.FrontSide,alphaTest:.43,...options});return m[id]}
  // All static regulatory, warning and service plates share a single draw
  // per street tile. The clear coat is evaluated in cell-local coordinates.
@@ -188,22 +146,23 @@ export function materials(images){
    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
      vec2 cellPos=fract(vMapUv*8.);
-     diffuseColor.rgb*=.86+.19*cellPos.y+.035*cellPos.x;
+     float foil=dot(cellPos,vec2(.16,.84));
+     float glint=1.-smoothstep(.0,.21,abs(foil-.77));
+     diffuseColor.rgb*=.82+.19*cellPos.y+.039*cellPos.x+.101*glint;
    `)
  }
  for(let speed of [30,40,50,60]){
   board('max'+speed,sheet(256,256,c=>{stroke(c,1,1,254,254,127,'white');stroke(c,18,18,220,220,110,null,'#e82131',24);label(c,''+speed,128,125,144,'#0c1017',180,800)}))
  }
- board('lamps',signalAtlas(),{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}).color.multiplyScalar(1.18)
- for(let symbol of ['x','up','left','right','down'])board('led'+symbol,digital(symbol))
- board('seconds',secondsAtlas())
+ // Retain saturated LED colours in the outdoor ACES pass. Fog still
+ // attenuates the entire fixture together with its arm and nearby signs.
+ const led={toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}
+ board('lamps',signalAtlas(),led)
+ for(let symbol of ['x','up','left','right','down'])board('led'+symbol,digital(symbol),led)
+ board('seconds',secondsAtlas(),led)
  board('lanesBoard',lanesBoard())
- for(const [key,title] of [['courtesy','各行其道'],['enterLeft','左转进待转区']])board(key,sheet(480,124,(c,w,h)=>{
-    stroke(c,0,0,w,h,6,'#0a1419','#66747b',4)
-    label(c,title,240,61,99,'#58ffa6',431)
-    c.fillStyle='#131c2347'
-    for(let i=11;i<w;i+=6)c.fillRect(i,3,1.13,h-6)
- }))
+ board('courtesy',messageBoard('各行其道'),led)
+ board('enterLeft',messageBoard('左转进待转区'),led)
  let signs=[
   ['localTunnel','长 青 隧 道','','#23484d'],
   ['street','榆 林 巷','YULIN XIANG'],['work','前 方 封 闭','道路施工','#d26008'],

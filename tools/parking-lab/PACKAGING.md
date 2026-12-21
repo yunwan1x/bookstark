@@ -1,6 +1,6 @@
 # Parking Lab web package layout
 
-The 5.11.0 distribution separates the web application from its assets.
+The 5.12.0 distribution separates the web application from its assets.
 Building the ZIP writes local files only.
 
 ## Source and responsibility
@@ -41,9 +41,9 @@ missing from the source baseline is not added in this packaging change.
    qualify; the packer verifies their bytes and puts all of them in the ZIP.
 3. Package with the standard-library script, with no dependency install or
    server access. Use tool.json, its matching packaging/ATTRIBUTION.md and the
-   repository's Three.js LICENSE. The 5.11.0 release reuses the 5.10.0 attribution for the city
-   coach recording, building atlases, traffic sign atlas and urban signal
-   references. Earlier manifests retain their original digest.
+   repository's Three.js LICENSE. The 5.12.0 attribution covers five city
+   texture atlases. Cartoon heads are modelled in code and the old face
+   atlas is excluded from both builds. Earlier releases retain their original digests.
    The market title, permissions and entry stay fixed with this refactor. Names/path relationships
    in the generated web assets stay as emitted by the producer. Never
    hand-edit a staged chunk or derive a second asset manifest from UI heuristics.
@@ -58,7 +58,7 @@ the final ZIP:
     python3 pack-split-release.py --root .parking-preview-v3 --entry current.html \
       --inventory "$manifest" --inventory-sha "$sha" --source-root ../.. \
       --tool-json tool.json --attribution packaging/ATTRIBUTION.md \
-      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.11.0.zip
+      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.12.0.zip
 
 A reviewer can replay a sparse frozen candidate instead using its source-pinned
 inventory and optional read-only reuse root. In either case the package stores

@@ -88,8 +88,8 @@ export class Batch{
    g.setIndex(b.idx);g.computeVertexNormals();g.computeBoundingSphere()
    let mesh=new T.Mesh(g,mat)
    mesh.name=id
-   if(['solid','rail','slab','bark','hamlet','homestead','leaf','post','glass','wall','fence','trim'].includes(id))mesh.castShadow=true
-   if(['solid','rail','slab','bark','hamlet','homestead','road','grass','post','pave','paint','turnPaint','wall','blocks','shop','kit','fascia','trim'].includes(id))mesh.receiveShadow=true
+   if(['solid','rail','slab','kerb','bark','hamlet','homestead','leaf','post','glass','wall','fence','trim'].includes(id))mesh.castShadow=true
+   if(['solid','rail','slab','kerb','bark','hamlet','homestead','road','grass','post','pave','paint','turnPaint','wall','blocks','shop','kit','fascia','trim'].includes(id))mesh.receiveShadow=true
    if(id==='paint'||id==='turnPaint'||id==='letters'||id==='curbLine')mesh.renderOrder=2
    this.root.add(mesh)
    this.parts.delete(id)

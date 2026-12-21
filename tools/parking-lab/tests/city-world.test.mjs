@@ -336,7 +336,7 @@ test('two-way riders stop, clear the turn and cross without jumps on a repeated 
 })
 
 test('crowded cycle approaches and their articulated riders fit the instance buffers',()=>{
-  const scene=new T.Group(),crowd=pedestrians(scene,{city_faces:{}}),update=cycles(scene,crowd)
+  const scene=new T.Group(),crowd=pedestrians(scene),update=cycles(scene,crowd)
   let peak=0
   for(const seed of [0,1,8,9]){
     const q=start(seed)
@@ -563,7 +563,36 @@ test('mirrors and forward cameras never overwrite the instance buffer used by th
     assert.ok(batch.visible&&!draw.visible)
     assert.equal(batch.count,3)
   }
+  // With an extra projector, the first lens must keep all three casters.
+  // Three reads them before onBeforeRender limits colour to the first slot.
+  camera.rotation.y=0
+  batch.castShadow=true
+  const first=slots[0]
+  view.begin(camera,0,true)
+  assert.ok(!batch.visible&&first.visible&&first.castShadow)
+  assert.equal(first.count,3)
+  first.onBeforeRender()
+  assert.equal(first.count,1)
+  assert.equal(first.geometry.attributes.trafficState.getZ(0),18)
+  view.end()
+  assert.ok(batch.visible&&!first.visible)
+  assert.deepEqual(batch.instanceMatrix.array,all)
+  // This light sees only the caster at z=16 behind the camera. Keep it in
+  // the depth buffer, but leave the one at z=24 out of both projections.
+  const sun=new T.DirectionalLight()
+  sun.position.set(0,12,16)
+  sun.target.position.set(0,0,16)
+  view.begin(camera,0,true,sun)
+  assert.equal(first.count,2)
+  assert.equal(first.geometry.attributes.trafficState.getZ(1),17)
+  first.onBeforeRender()
+  assert.equal(first.count,1)
+  view.end()
+  view.begin(camera,0)
+  assert.ok(first.visible&&!first.castShadow)
+  assert.equal(first.count,1)
   view.dispose()
+  assert.equal(batch.count,3)
   assert.deepEqual(road.children,[batch])
   geometry.dispose();batch.material.dispose();batch.dispose()
 })
