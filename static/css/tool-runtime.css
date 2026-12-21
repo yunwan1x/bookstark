@@ -451,3 +451,12 @@ html:has(.tool-runtime-body){height:100%;overflow:hidden}
     .tool-runtime-state[data-voxel] { padding: 16px; }
     .tool-runtime-state[data-voxel] .tool-runtime-launch { padding: 24px 18px 20px; }
 }
+
+.runtime-camera{margin:auto;width:min(520px,94vw);max-height:94dvh;overflow:auto;padding:18px;border:0;border-radius:16px;color:var(--color-text);background:var(--color-bg)}
+.runtime-camera::backdrop{background:rgb(15 23 42 / .6)}
+.runtime-camera h2{font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.runtime-camera p{margin:10px 0;font-size:14px}
+.runtime-camera div{position:relative;width:fit-content;margin:auto}
+.runtime-camera video{display:block;max-width:100%;max-height:55dvh;transform:scaleX(-1);border-radius:10px}
+.runtime-camera div::after{content:"";position:absolute;inset:13% 28% 21%;border:2px dashed #fffd;border-radius:50%}
+.runtime-camera footer{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}

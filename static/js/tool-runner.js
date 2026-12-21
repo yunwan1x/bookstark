@@ -165,7 +165,7 @@
   if(meta._offline||navigator.onLine===false){BSDialog.toast(t('run_clear_offline'),'error');return;}
   if(!await BSDialog.confirm2(t('run_clear_confirm'),{description:t('run_clear_desc'),confirmLabel:t('run_clear_data')}))return;
   clearDataButton.disabled=true;
-  const prevStale=stale;stale=true;operations.length=0;failed=false;banner.hidden=true;activeCloseSockets();
+  const prevStale=stale;stale=true;cancelPhoto?.();operations.length=0;failed=false;banner.hidden=true;activeCloseSockets();
   try{
    await store.clearData(id,meta.revision,meta.instance);
    Object.keys(values).forEach(key=>delete values[key]);
@@ -183,7 +183,89 @@
   finally{draining=false;retrySave.disabled=false;if(!failed)banner.hidden=true;settled();}
  }
  retrySave.onclick=drain;
-  function storageBootstrap(initial,token,parentOrigin,assetBase,offlinePackage) {
+ // An opaque sandbox cannot call getUserMedia. Keep the stream in the host
+ // and return one confirmed still to the requesting document's private port.
+ let cancelPhoto = null;
+ function requestPhoto(port) {
+  const reply = result => { port.postMessage(result); port.close(); };
+  if (meta.permissions?.camera !== true || !frame.isConnected || document.hidden ||
+      (navigator.userActivation && !navigator.userActivation.isActive)) {
+   return reply({error:'NotAllowedError'});
+  }
+  if (cancelPhoto) return reply({error:'AbortError'});
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+   return reply({error:window.isSecureContext ? 'NotSupportedError' : 'InsecureContext'});
+  }
+  const dialog = document.createElement('dialog');
+  dialog.className = 'runtime-camera';
+  dialog.setAttribute('aria-labelledby','runtimeCameraTitle');
+  dialog.innerHTML = '<h2 id="runtimeCameraTitle"></h2><p></p><div hidden><video muted playsinline autoplay></video></div>'+
+    '<footer><button type="button" class="bs-btn bs-btn-cancel"></button><button type="button" class="bs-btn bs-btn-primary"></button></footer>';
+  const video = dialog.querySelector('video'), [cancel, action] = dialog.querySelectorAll('button');
+  dialog.querySelector('h2').textContent = U.text('拍照 · ','Camera · ') + meta.title;
+  dialog.querySelector('p').textContent = U.text('仅在你点击「拍摄并使用」后将照片交给此工具。','Only the photo you take will be shared with this tool.');
+  cancel.textContent = U.text('取消','Cancel');
+  action.textContent = U.text('打开摄像头','Open camera');
+  let stream, done = false;
+  function finish(result) {
+   if (done) return;
+   done = true;
+   cancelPhoto = null;
+   window.removeEventListener('pagehide', abort);
+   document.removeEventListener('visibilitychange', onVisibility);
+   frame.removeEventListener('load', abort);
+   stream?.getTracks().forEach(track => track.stop());
+   video.srcObject = null;
+   dialog.close();
+   dialog.remove();
+   reply(result);
+  }
+  const abort = () => finish({error:'AbortError'});
+  const onVisibility = () => { if (document.hidden) abort(); };
+  cancelPhoto = abort;
+  cancel.onclick = dialog.oncancel = abort;
+  window.addEventListener('pagehide', abort);
+  document.addEventListener('visibilitychange', onVisibility);
+  frame.addEventListener('load', abort);
+  action.onclick = async event => {
+   if (!event.isTrusted || done || stale || !frame.isConnected) return abort();
+   action.disabled = true;
+   try {
+    if (!stream) {
+     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:960}}});
+     if (done) return stream.getTracks().forEach(track => track.stop());
+     stream.getVideoTracks()[0].onended = () => finish({error:'NotReadableError'});
+     video.parentElement.hidden = false;
+     video.srcObject = stream;
+     await video.play();
+     action.textContent = U.text('拍摄并使用','Take photo');
+     action.disabled = false;
+     return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    if (!canvas.width || video.readyState < 2) return finish({error:'NotReadableError'});
+    const ctx = canvas.getContext('2d');
+    ctx.translate(canvas.width,0);
+    ctx.scale(-1,1);
+    ctx.drawImage(video,0,0);
+    canvas.toBlob(photo => finish(photo ? {photo} : {error:'NotReadableError'}));
+   } catch (err) { finish({error:err.name || 'NotReadableError'}); }
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+ }
+  function storageBootstrap(initial,token,parentOrigin,assetBase,offlinePackage,canTakePhoto) {
+    if (canTakePhoto) window.BookStarkTakePhoto = () => new Promise((resolve,reject) => {
+      const {port1,port2} = new MessageChannel();
+      port1.onmessage = ({data}) => {
+        port1.close();
+        if (data.error) reject(new DOMException(data.error,data.error));
+        else resolve(data.photo);
+      };
+      parent.postMessage({market:token,takePhoto:true},parentOrigin,[port2]);
+    });
     const values=Object.assign(Object.create(null),initial);
     window.addEventListener('load',()=>parent.postMessage({market:token,op:'runtime-ready'},parentOrigin),{once:true});
     const send=(op,key,value)=>parent.postMessage({market:token,op,key,value},parentOrigin);
@@ -422,13 +504,14 @@
     }
    }
    if(packageTool&&!isolated){doc.querySelectorAll('base').forEach(el=>el.remove());const base=doc.createElement('base');const baseHref=new URL('./',new URL(meta.entry||'index.html',location.origin+meta.asset_base)).href;base.href=baseHref;doc.head.prepend(base);if(meta._offline)await inlineOfflineAssets(doc,baseHref);}
-   const script=doc.createElement('script');script.textContent='('+storageBootstrap.toString()+')('+json(meta.values||{})+','+json(token)+','+json(location.origin)+','+json(location.origin+meta.asset_base)+','+json(Boolean(meta._offline&&packageTool))+');';doc.head.insertBefore(script,policy.nextSibling);
+   const script=doc.createElement('script');script.textContent='('+storageBootstrap.toString()+')('+json(meta.values||{})+','+json(token)+','+json(location.origin)+','+json(location.origin+meta.asset_base)+','+json(Boolean(meta._offline&&packageTool))+','+json(!isolated&&meta.permissions?.camera===true)+');';doc.head.insertBefore(script,policy.nextSibling);
    const sockets=new Map(),closeSockets=()=>{for(const record of sockets.values()){clearTimeout(record.timer);record.ws.close();}sockets.clear();};activeCloseSockets=closeSockets;
    window.addEventListener('pagehide',closeSockets,{once:true});
    window.addEventListener('message',event=>{
     const item=event.data;if(stale||event.source!==frame.contentWindow||event.origin!==(isolated?runtime.origin:'null')||!item)return;
     if(isolated&&item.toolFrame===runtime.nonce&&item.ready===true){frame.contentWindow.postMessage({toolFrame:runtime.nonce,html:'<!doctype html>'+doc.documentElement.outerHTML},runtime.origin);return;}
     if(item.market!==token)return;
+    if(!isolated && item.takePhoto===true && event.ports.length===1) return requestPhoto(event.ports[0]);
     if(item.assetFetch===true&&typeof item.url==='string'&&Number.isSafeInteger(item.request)){
      const reply=(payload,transfer)=>frame.contentWindow?.postMessage({market:token,assetReply:true,request:item.request,...payload},targetOrigin,transfer);
      (async()=>{
@@ -567,7 +650,7 @@
     refreshOfflineBanner();
    });
    if(!meta._offline&&!offlineCacheLimitation()&&store.warmToolAssets)store.warmToolAssets(meta);
-   const check=async()=>{if(stale||navigator.onLine===false||meta._offline)return;try{const current=await store.get('tools',id);if(!current||current.revision!==meta.revision||current.instance!==meta.instance){stale=true;closeSockets();frame.remove();showState('stale');}}catch(_){}};
+   const check=async()=>{if(stale||navigator.onLine===false||meta._offline)return;try{const current=await store.get('tools',id);if(!current||current.revision!==meta.revision||current.instance!==meta.instance){stale=true;cancelPhoto?.();closeSockets();frame.remove();showState('stale');}}catch(_){}};
    window.addEventListener('tool-market-changed',check);const timer=setInterval(()=>{if(!document.hidden&&navigator.onLine!==false)check();},15000);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
    if(!meta._offline)store.patch(id,{used:Date.now()}).catch(()=>{});
   }catch(error){showState(error.message==='not_found'?'not_installed':'failed');}

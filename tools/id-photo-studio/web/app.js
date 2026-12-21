@@ -1442,7 +1442,7 @@ function bindEvents() {
     img.src = url;
   };
   $('btnUpload').addEventListener('click', () => $('fileInput').click());
-  $('fileInput').addEventListener('change', (e) => {
+  for (const input of [$('fileInput'), $('cameraInput')]) input.addEventListener('change', (e) => {
     if (e.target.files?.[0]) handleFile(e.target.files[0]);
     e.target.value = '';
   });
@@ -1462,29 +1462,63 @@ function bindEvents() {
     }
   });
 
-  // Camera capture
+  // Native capture must be requested from the original tap, before any await.
+  const video = $('cameraVideo');
+  const snap = $('btnSnapPhoto');
+  const cameraInput = $('cameraInput');
   const stopCamera = () => {
-    if (cameraStream) {
-      cameraStream.getTracks().forEach((t) => t.stop());
-      cameraStream = null;
-    }
+    cameraStream?.getTracks().forEach(track => track.stop());
+    cameraStream = null;
+    video.srcObject = null;
     $('cameraModal').hidden = true;
+    snap.disabled = true;
+  };
+  const cameraErrors = {
+    InsecureContext: '拍照需要 HTTPS 安全连接，也可以直接上传照片',
+    NotAllowedError: '未获摄像头授权，请在网站设置中允许相机后重试',
+    NotFoundError: '没有检测到摄像头，请连接设备或上传照片',
+    NotReadableError: '摄像头不可用，请关闭占用相机的应用后重试',
+    NotSupportedError: '当前窗口不支持相机预览，请使用系统相机拍摄后上传',
   };
   $('btnCamera').addEventListener('click', async () => {
+    if (matchMedia('(pointer: coarse)').matches && 'capture' in cameraInput) {
+      cameraInput.click();
+      return;
+    }
+    $('btnCamera').disabled = true;
     try {
+      if (window.BookStarkTakePhoto) {
+        handleFile(await window.BookStarkTakePhoto());
+        return;
+      }
+      if (!window.isSecureContext) return showToast(cameraErrors.InsecureContext);
+      if (window.origin === 'null' || !navigator.mediaDevices?.getUserMedia) {
+        return showToast(cameraErrors.NotSupportedError);
+      }
       cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } } });
-      $('cameraVideo').srcObject = cameraStream;
+      if (document.hidden) return stopCamera();
+      cameraStream.getVideoTracks()[0].onended = stopCamera;
+      snap.disabled = true;
+      video.srcObject = cameraStream;
       $('cameraModal').hidden = false;
+      await video.play();
+      snap.disabled = false;
     } catch (err) {
-      showToast('无法访问摄像头，请检查浏览器权限或直接上传照片');
+      stopCamera();
+      if (err.name !== 'AbortError') showToast(cameraErrors[err.name] || cameraErrors.NotSupportedError);
+    } finally {
+      $('btnCamera').disabled = false;
     }
   });
+  window.addEventListener('pagehide', stopCamera);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
   $('btnCloseCamera').addEventListener('click', stopCamera);
-  $('btnSnapPhoto').addEventListener('click', () => {
-    const v = $('cameraVideo');
+  snap.addEventListener('click', () => {
+    const v = video;
+    if (v.readyState < 2 || !v.videoWidth) return showToast('请等待相机画面加载');
     const c = document.createElement('canvas');
-    c.width = v.videoWidth || 1280;
-    c.height = v.videoHeight || 960;
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
     const ctx = c.getContext('2d');
     ctx.translate(c.width, 0);
     ctx.scale(-1, 1);
