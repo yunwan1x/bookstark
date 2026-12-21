@@ -1,6 +1,9 @@
 // 证件照工坊 · 100% 本地离线 AI 抠图、人脸校准与冲印排版引擎
 import { ImageSegmenter, FaceDetector } from './mediapipe/vision_bundle.mjs';
 
+import { autoMatte, createMatte } from './matte.js';
+import { initRetouch } from './retouch.js';
+
 const SPECS = [
   { id: '1inch', name: '一寸', wMm: 25, hMm: 35, desc: '25×35mm' },
   { id: 'small2inch', name: '小二寸', wMm: 33, hMm: 48, desc: '33×48mm' },
@@ -35,7 +38,7 @@ const state = {
   autoCenter: true,
   showGuides: true,
   compareOrig: false,
-  brushMode: null, // null | 'keep' | 'erase'
+  edits: [],
   paper: '6inch',
   mixColor: false,
   cropMarks: true,
@@ -46,7 +49,7 @@ const state = {
   isDemo: true,
   srcCanvas: null,
   alphaMask: null,      // Float32Array (srcW * srcH) 0..1
-  manualMask: null,     // Int8Array (srcW * srcH): 0=auto, 1=keep, -1=erase
+
   faceInfo: null,       // { box, leftEye, rightEye, rollRad }
   compressedBlob: null,
   compressedUrl: null,
@@ -78,6 +81,7 @@ function mmToPx(mm, dpi = state.dpi) {
 function setProcessing(visible, text = '本地 AI 正在精细抠图...') {
   $('processingText').textContent = text;
   $('processingMask').hidden = !visible;
+  $('btnRetouch').disabled = visible;
 }
 
 // ---------- MediaPipe Local AI Initialization ----------
@@ -323,7 +327,7 @@ function createDemoPortrait() {
   state.isDemo = true;
   state.srcCanvas = c;
   state.alphaMask = mask;
-  state.manualMask = new Int8Array(w * h);
+  state.edits = [];
   state.faceInfo = {
     box: { x: 222, y: 245, w: 276, h: 343 },
     leftEye: { x: 422, y: 398 },
@@ -371,8 +375,8 @@ function fallbackSegment(canvas) {
 // ---------- Process Uploaded / Captured Image ----------
 async function loadUserImage(imgEl, request = ++imageRequest) {
   setProcessing(true, '正在加载本地 AI 模型并精细抠图...');
-  // Normalize large photos to <= 1600px on longest side for fast, crisp processing
-  const maxSide = 1600;
+  // Limit working memory on mobile while retaining detail for local retouching.
+  const maxSide = matchMedia('(pointer: coarse)').matches ? 2048 : 2560;
   const scale = Math.min(1, maxSide / Math.max(imgEl.naturalWidth || imgEl.width, imgEl.naturalHeight || imgEl.height));
   const w = Math.max(1, Math.round((imgEl.naturalWidth || imgEl.width) * scale));
   const h = Math.max(1, Math.round((imgEl.naturalHeight || imgEl.height) * scale));
@@ -457,9 +461,11 @@ async function loadUserImage(imgEl, request = ++imageRequest) {
     alphaMask = fallbackSegment(c);
   }
 
+  state.compareOrig = false;
+  $('btnCompare').classList.remove('is-active');
   state.isDemo = false;
   state.srcCanvas = c;
-  state.manualMask = new Int8Array(w * h);
+  state.edits = [];
   state.alphaMask = alphaMask;
   state.faceInfo = faceInfo;
   applyAutoFraming();
@@ -506,7 +512,46 @@ function applyAutoFraming() {
 }
 
 // ---------- Composite Single ID Photo to Any Canvas ----------
-function renderIdPhotoToCanvas(outCanvas, overrideBg = null, transparentBg = false) {
+let cached;
+function getMatte() {
+  const {srcCanvas, alphaMask, feather, edits} = state;
+  if (cached?.srcCanvas !== srcCanvas || cached.feather !== feather) {
+    const base = autoMatte(srcCanvas, alphaMask, feather);
+    cached = {srcCanvas, feather, base};
+  }
+  if (cached.edits !== edits) {
+    if (!edits.length) cached.alpha = cached.base;
+    else {
+      const layer = createMatte(srcCanvas, cached.base);
+      layer.replay(edits);
+      cached.alpha = layer.alpha;
+    }
+    cached.edits = edits;
+    cached.foreground = null;
+  }
+  return cached;
+}
+
+function foreground() {
+  const cache = getMatte();
+  if (cache.foreground && cache.brightness === state.brightness) return cache.foreground;
+  const fg = document.createElement('canvas');
+  fg.width = state.srcCanvas.width;
+  fg.height = state.srcCanvas.height;
+  const pixels = state.srcCanvas.getContext('2d').getImageData(0,0,fg.width,fg.height);
+  const gain = 1 + state.brightness/100;
+  for (let i=0; i<cache.alpha.length; i++) {
+    const offset = 4*i;
+    for (let j=0; j<3; j++) pixels.data[offset+j] *= gain;
+    pixels.data[offset+3] = cache.alpha[i];
+  }
+  fg.getContext('2d').putImageData(pixels,0,0);
+  cache.brightness = state.brightness;
+  cache.foreground = fg;
+  return cache.foreground;
+}
+
+function renderIdPhotoToCanvas(outCanvas, overrideBg = null, transparentBg = false, draft = null) {
   const tw = outCanvas.width, th = outCanvas.height;
   const ctx = outCanvas.getContext('2d');
   ctx.clearRect(0, 0, tw, th);
@@ -534,7 +579,7 @@ function renderIdPhotoToCanvas(outCanvas, overrideBg = null, transparentBg = fal
   const refTw = mmToPx(state.spec.wMm, 300);
   const resRatio = tw / Math.max(1, refTw);
 
-  if (state.compareOrig && !overrideBg && !transparentBg) {
+  if (state.compareOrig && outCanvas === $('previewCanvas') && !draft) {
     ctx.save();
     ctx.translate(tw / 2 + state.offsetX * resRatio, th / 2 + state.offsetY * resRatio);
     ctx.rotate(state.rotation);
@@ -544,58 +589,19 @@ function renderIdPhotoToCanvas(outCanvas, overrideBg = null, transparentBg = fal
     return;
   }
 
-  // Build matted foreground offscreen canvas
-  const fg = document.createElement('canvas');
-  fg.width = sw;
-  fg.height = sh;
-  const fctx = fg.getContext('2d');
-  fctx.drawImage(state.srcCanvas, 0, 0);
-
-  const imgData = fctx.getImageData(0, 0, sw, sh);
-  const d = imgData.data;
-  const mask = state.alphaMask;
-  const manual = state.manualMask;
-
-  // Feather controls soft transition width around 0.5 confidence
-  const featherSpan = 0.06 + (state.feather / 100) * 0.44;
-  const low = Math.max(0.02, 0.5 - featherSpan * 0.55);
-  const high = Math.min(0.98, 0.5 + featherSpan * 0.45);
-  const invSpan = 1 / Math.max(0.01, high - low);
-
-  const brightMul = 1 + state.brightness / 100;
-
-  for (let i = 0; i < sw * sh; i++) {
-    let a = mask ? mask[i] : 1;
-    if (manual) {
-      if (manual[i] === 1) a = 1;
-      else if (manual[i] === -1) a = 0;
-    }
-    // Smoothstep alpha curve for clean hair edges
-    let t = (a - low) * invSpan;
-    if (t <= 0) t = 0;
-    else if (t >= 1) t = 1;
-    else t = t * t * (3 - 2 * t);
-
-    const p = i * 4;
-    if (brightMul !== 1) {
-      d[p] = Math.min(255, Math.max(0, d[p] * brightMul));
-      d[p + 1] = Math.min(255, Math.max(0, d[p + 1] * brightMul));
-      d[p + 2] = Math.min(255, Math.max(0, d[p + 2] * brightMul));
-    }
-    d[p + 3] = Math.round(t * 255);
-  }
-  fctx.putImageData(imgData, 0, 0);
+  const fg = draft || foreground();
 
   ctx.save();
   ctx.translate(tw / 2 + state.offsetX * resRatio, th / 2 + state.offsetY * resRatio);
   ctx.rotate(state.rotation);
   ctx.scale(scale, scale);
+  if (draft) ctx.filter = `brightness(${100 + state.brightness}%)`;
   ctx.drawImage(fg, -sw / 2, -sh / 2);
 
   // Gentle skin smoothing / soft glow pass
   if (state.smooth > 0) {
     ctx.globalAlpha = (state.smooth / 100) * 0.28;
-    ctx.filter = `blur(${Math.max(1, (state.smooth / 100) * 3.5)}px) saturate(1.04)`;
+    ctx.filter = `brightness(${draft ? 100 + state.brightness : 100}%) blur(${Math.max(1, (state.smooth / 100) * 3.5)}px) saturate(1.04)`;
     ctx.drawImage(fg, -sw / 2, -sh / 2);
     ctx.filter = 'none';
     ctx.globalAlpha = 1;
@@ -1278,66 +1284,26 @@ function bindEvents() {
     renderAll();
   });
 
-  // Brush touch-up
-  const setBrush = (mode) => {
-    state.brushMode = state.brushMode === mode ? null : mode;
-    $('btnBrushKeep').classList.toggle('is-active', state.brushMode === 'keep');
-    $('btnBrushErase').classList.toggle('is-active', state.brushMode === 'erase');
-    $('portraitFrame').classList.toggle('brush-mode', !!state.brushMode);
-    $('brushCanvas').classList.toggle('is-active', !!state.brushMode);
-  };
-  $('btnBrushKeep').addEventListener('click', () => setBrush('keep'));
-  $('btnBrushErase').addEventListener('click', () => setBrush('erase'));
-  $('btnBrushClear').addEventListener('click', () => {
-    if (state.manualMask) state.manualMask.fill(0);
+  initRetouch(state, () => getMatte().base, renderIdPhotoToCanvas, (edits, alpha) => {
+    // Reuse the committed mask instead of replaying every operation on closing.
+    const cache = getMatte();
+    state.edits = cache.edits = edits;
+    cache.alpha = alpha;
+    cache.foreground = null;
+    state.compareOrig = false;
+    $('btnCompare').classList.remove('is-active');
     renderAll();
-    showToast('已清除手动修补笔迹');
   });
 
-  // Pan & Brush interaction on portrait canvas
   let dragging = false, lastX = 0, lastY = 0;
-  const paintAt = (clientX, clientY) => {
-    if (!state.srcCanvas || !state.manualMask || !state.brushMode) return;
-    const pc = $('previewCanvas');
-    const rect = pc.getBoundingClientRect();
-    const px = ((clientX - rect.left) / rect.width) * pc.width;
-    const py = ((clientY - rect.top) / rect.height) * pc.height;
-
-    const sw = state.srcCanvas.width, sh = state.srcCanvas.height;
-    const scale = Math.max(pc.width / sw, pc.height / sh) * (state.zoom / 100);
-    const dx = px - (pc.width / 2 + state.offsetX);
-    const dy = py - (pc.height / 2 + state.offsetY);
-    const cos = Math.cos(-state.rotation), sin = Math.sin(-state.rotation);
-    const sx = (dx * cos - dy * sin) / scale + sw / 2;
-    const sy = (dx * sin + dy * cos) / scale + sh / 2;
-
-    const rad = Math.max(10, Math.round(sw * 0.03));
-    const val = state.brushMode === 'keep' ? 1 : -1;
-    const x0 = Math.max(0, Math.floor(sx - rad)), x1 = Math.min(sw - 1, Math.ceil(sx + rad));
-    const y0 = Math.max(0, Math.floor(sy - rad)), y1 = Math.min(sh - 1, Math.ceil(sy + rad));
-    const r2 = rad * rad;
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if ((x - sx) * (x - sx) + (y - sy) * (y - sy) <= r2) {
-          state.manualMask[y * sw + x] = val;
-        }
-      }
-    }
-    renderAll();
-  };
-
   $('portraitFrame').addEventListener('pointerdown', (e) => {
     dragging = true;
     lastX = e.clientX;
     lastY = e.clientY;
-    if (state.brushMode) paintAt(e.clientX, e.clientY);
   });
   window.addEventListener('pointermove', (e) => {
     if (!dragging) return;
-    if (state.brushMode) {
-      paintAt(e.clientX, e.clientY);
-      return;
-    }
+
     const preview = $('previewCanvas');
     const box = preview.getBoundingClientRect();
     state.offsetX += (e.clientX - lastX) * preview.width / box.width;
@@ -1422,11 +1388,13 @@ function bindEvents() {
 
   // Upload / Drop / Paste
   const handleFile = (file) => {
+    if ($('retouch').open) return;
     if (!file || (file.type && !file.type.startsWith('image/'))) {
       showToast('请选择有效的图片文件');
       return;
     }
     const request = ++imageRequest;
+    setProcessing(true, '正在读取照片…');
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -1453,6 +1421,7 @@ function bindEvents() {
     if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]);
   });
   window.addEventListener('paste', (e) => {
+    if ($('retouch').open) return;
     const items = e.clipboardData?.items || [];
     for (const item of items) {
       if (item.type.startsWith('image/')) {

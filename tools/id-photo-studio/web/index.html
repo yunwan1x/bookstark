@@ -6,6 +6,7 @@
   <title>证件照工坊 · 本地 AI 抠图与冲印排版</title>
   <link rel="stylesheet" href="./font-awesome.css">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./retouch.css">
 </head>
 <body>
   <div class="app-shell">
@@ -139,14 +140,6 @@
             </label>
           </div>
 
-          <div class="brush-bar">
-            <span class="brush-title">抠图修补画笔</span>
-            <div class="brush-actions">
-              <button class="chip-btn" id="btnBrushKeep" title="涂抹保留前景人物"><i class="fa-solid fa-paintbrush"></i> 保留</button>
-              <button class="chip-btn" id="btnBrushErase" title="涂抹擦除多余背景"><i class="fa-solid fa-eraser"></i> 擦除</button>
-              <button class="chip-btn" id="btnBrushClear" title="清除手动修补"><i class="fa-solid fa-rotate-left"></i></button>
-            </div>
-          </div>
         </section>
       </aside>
 
@@ -156,7 +149,7 @@
           <div class="portrait-frame" id="portraitFrame">
             <canvas id="previewCanvas"></canvas>
             <canvas id="guideCanvas" class="overlay-canvas"></canvas>
-            <canvas id="brushCanvas" class="overlay-canvas brush-layer"></canvas>
+
             <div class="processing-mask" id="processingMask" hidden>
               <div class="spinner"></div>
               <span id="processingText">本地 AI 正在精细抠图...</span>
@@ -164,7 +157,8 @@
           </div>
 
           <div class="floating-pill-bar">
-            <button class="pill-btn" id="btnCompare" title="按住查看原图">
+            <button class="pill-btn" id="btnRetouch"><i class="fa-solid fa-pen-nib"></i> 精细抠图</button>
+            <button class="pill-btn" id="btnCompare" title="切换原图对比">
               <i class="fa-solid fa-clone"></i> 原图对比
             </button>
             <button class="pill-btn is-active" id="btnGuides">
@@ -377,6 +371,59 @@
       </section>
     </main>
   </div>
+
+  <dialog id="retouch" aria-label="精细抠图">
+    <div class="rt-top">
+      <strong><i class="fa-solid fa-id-card"></i> 证件照工坊</strong><b>精细抠图</b>
+      <button id="rtUndo" title="撤销 (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i></button>
+      <button id="rtRedo" title="重做 (Ctrl+Shift+Z)"><i class="fa-solid fa-rotate-right"></i></button>
+      <button id="rtCompare" title="原图对比"><i class="fa-solid fa-clone"></i> 对比</button>
+      <button id="rtCancel">取消</button><button class="primary" id="rtDone">完成</button>
+    </div>
+    <nav class="rt-tools" aria-label="精修工具">
+      <button data-tool="move"><i class="fa-regular fa-hand"></i>移动</button>
+      <button data-tool="keep"><i class="fa-solid fa-paintbrush"></i>保留</button>
+      <button data-tool="erase"><i class="fa-solid fa-eraser"></i>擦除</button>
+      <button data-tool="edge"><i class="fa-solid fa-wand-magic-sparkles"></i>智能边缘</button>
+      <button data-tool="pen"><i class="fa-solid fa-pen-nib"></i>钢笔</button>
+    </nav>
+    <div class="rt-view">
+      <canvas id="rtCanvas" aria-label="精修画布"></canvas>
+      <canvas id="rtLoupe" width="288" height="288" hidden></canvas>
+      <div id="rtNotice" role="status" hidden></div>
+      <div class="rt-zoom">
+        <button id="rtMinus" title="缩小"><i class="fa-solid fa-minus"></i></button>
+        <button id="rtScale" title="原始尺寸">100%</button>
+        <button id="rtPlus" title="放大"><i class="fa-solid fa-plus"></i></button>
+        <button id="rtFit" title="适应画布"><i class="fa-solid fa-expand"></i></button>
+        <button id="rtShow" title="效果预览" aria-pressed="false"><i class="fa-solid fa-image"></i></button>
+        <button id="rtBg" title="切换预览背景"><i class="fa-solid fa-circle-half-stroke"></i></button>
+      </div>
+    </div>
+    <aside class="rt-inspector">
+      <h2 id="rtHeading"></h2>
+      <div id="rtBrush"></div>
+      <div id="rtPen" hidden>
+        <div class="rt-line">
+          <select id="rtPaths" aria-label="选择路径"></select>
+          <button id="rtDeletePath">删除路径</button>
+        </div>
+        <div class="rt-line">
+          <button id="rtSmooth">平滑点</button><button id="rtCorner">角点</button><button id="rtRemove">删除点</button>
+        </div>
+        <div id="rtFeather"></div>
+        <div class="rt-line">
+          <button id="rtClose">闭合路径</button>
+          <button id="rtInvert">反选</button>
+        </div>
+        <div class="rt-line"><button id="rtKeep">保留内部</button><button id="rtErase">擦除内部</button></div>
+      </div>
+      <p id="rtHint"></p>
+      <section class="rt-bg"><h3>背景预览</h3><div class="rt-swatches"></div></section>
+      <section class="rt-thumb"><h3>效果预览</h3><canvas id="rtPreview"></canvas></section>
+      <button id="rtClear">重置修补</button>
+    </aside>
+  </dialog>
 
   <!-- Local Camera Modal -->
   <div class="modal-backdrop" id="cameraModal" hidden>

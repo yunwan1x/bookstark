@@ -457,26 +457,6 @@ input[type="range"] {
   transform: translateX(15px);
 }
 
-/* Brush Bar */
-.brush-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 8px;
-  border-top: 1px dashed var(--border);
-  gap: 8px;
-}
-
-.brush-title {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.brush-actions {
-  display: flex;
-  gap: 5px;
-}
-
 .chip-btn {
   border: 1px solid var(--border);
   background: var(--surface-soft);
@@ -533,7 +513,6 @@ input[type="range"] {
 }
 
 .portrait-frame:active { cursor: grabbing; }
-.portrait-frame.brush-mode { cursor: crosshair; }
 
 #previewCanvas {
   display: block;
@@ -551,9 +530,6 @@ input[type="range"] {
   pointer-events: none;
 }
 
-.overlay-canvas.brush-layer.is-active {
-  pointer-events: auto;
-}
 
 .processing-mask {
   position: absolute;

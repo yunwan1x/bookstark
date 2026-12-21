@@ -70,6 +70,12 @@ test('opaque tool captures only a confirmed still and releases video on cancel o
   await dialog.getByText('拍摄并使用',{exact:true}).click();
   await tool.locator('#toast').filter({hasText:'抠图'}).waitFor();
   assert.equal(await page.evaluate(()=>stream.active),false);
+  // Exercise the built package in the same opaque frame as an installed tool.
+  await tool.locator('#btnRetouch').click();
+  await tool.locator('[data-tool=erase]').click();
+  await tool.locator('#rtCanvas').click();
+  assert.ok(await tool.locator('#rtUndo').isEnabled());
+  await tool.locator('#rtDone').click();
   await page.evaluate(()=>window.deny=true);
   await button.click();
   await dialog.getByText('打开摄像头').click();

@@ -1,0 +1,398 @@
+#btnRetouch {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+body:has(#retouch[open]) {
+  overflow: hidden;
+}
+#retouch {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: #fff;
+  color: var(--text);
+  border: none;
+  padding: 0;
+  overflow: hidden;
+  user-select: none;
+  grid-template: 'header header header' 62px 'tools view controls' minmax(0, 1fr) / 88px minmax(0, 1fr) clamp(
+      260px,
+      24vw,
+      350px
+    );
+}
+#retouch[open] {
+  display: grid;
+}
+#retouch [hidden] {
+  display: none;
+}
+#retouch button,
+#retouch select {
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  color: inherit;
+  gap: 6px;
+  padding: 8px 12px;
+  min-height: 36px;
+  border-radius: 8px;
+  background: white;
+  border: 1px solid var(--border);
+}
+#retouch button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+#retouch button:hover:not(:disabled),
+#retouch button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+#retouch button.primary,
+#retouch .rt-tools button[aria-pressed='true'] {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.rt-top {
+  grid-area: header;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  gap: 10px;
+}
+.rt-top strong {
+  font-size: 18px;
+  border-right: 1px solid var(--border-strong);
+  padding-right: 18px;
+}
+.rt-top strong i {
+  color: var(--accent);
+  margin-right: 6px;
+}
+.rt-top b {
+  font-size: 16px;
+  margin-right: auto;
+}
+#retouch .rt-top button[id^='rt']:nth-of-type(-n + 3) {
+  border: none;
+  font-size: 15px;
+}
+#retouch #rtCancel {
+  margin-left: auto;
+}
+.rt-tools {
+  grid-area: tools;
+  padding: 12px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: auto;
+}
+#retouch .rt-tools button {
+  flex-direction: column;
+  font-size: 13px;
+  border: 0;
+  padding: 9px 3px;
+  min-height: 62px;
+}
+.rt-tools i {
+  font-size: 20px;
+}
+.rt-tools button[data-tool='keep'][aria-pressed='false'] i {
+  color: #198a48;
+}
+.rt-view {
+  grid-area: view;
+  position: relative;
+  overflow: hidden;
+  background: #eef1f6;
+}
+#rtCanvas,
+#rtLoupe,
+.rt-swatches button:first-child {
+  background: repeating-conic-gradient(#dcdfe5 0 25%, #fff 0 50%) 0 0/18px 18px;
+}
+#rtCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#rtLoupe {
+  position: absolute;
+  top: 14px;
+  pointer-events: none;
+  width: min(34vw, 134px, 36vh);
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 3px 16px #12264a4d;
+}
+.rt-zoom,
+#rtNotice {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 30px;
+  white-space: nowrap;
+  box-shadow: 0 3px 16px #152f542a;
+}
+.rt-zoom {
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  background: white;
+}
+#retouch .rt-zoom button {
+  border: 0;
+  border-radius: 24px;
+  min-width: 38px;
+  padding: 7px;
+}
+#retouch #rtScale {
+  min-width: 60px;
+}
+#rtNotice {
+  top: 14px;
+  background: #0f172ae6;
+  color: white;
+  padding: 8px 12px;
+  pointer-events: none;
+  max-width: 96%;
+  white-space: normal;
+  width: max-content;
+  text-align: center;
+}
+.rt-inspector {
+  grid-area: controls;
+  padding: 20px;
+  overflow: auto;
+  border-left: 1px solid var(--border);
+}
+.rt-inspector h2 {
+  font-size: 18px;
+  margin: 0 0 15px;
+}
+.rt-inspector h3 {
+  font-size: 15px;
+  margin: 0 0 14px;
+}
+.rt-inspector p {
+  color: var(--text-muted);
+  margin: 12px 0;
+  line-height: 1.6;
+}
+.rt-inspector section {
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.rt-inspector label {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 4.2em minmax(0, 1fr) 52px 16px;
+  gap: 6px;
+  min-height: 42px;
+}
+.rt-inspector input {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.rt-inspector input[type='number'] {
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 5px 2px;
+  text-align: center;
+  color: inherit;
+}
+.rt-line,
+.rt-swatches {
+  display: flex;
+  gap: 8px;
+  margin: 7px 0;
+}
+#retouch .rt-line > * {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 2px;
+}
+#retouch .rt-swatches button {
+  min-height: 32px;
+  width: 34px;
+  border: 1px solid var(--border-strong);
+}
+#retouch .rt-swatches button:first-child {
+  background: repeating-conic-gradient(#d5d9df 0 25%, #fff 0 50%) 0 0/12px 12px;
+}
+#retouch .rt-swatches button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#rtPreview {
+  display: block;
+  max-width: 100%;
+  max-height: 34vh;
+  margin: auto;
+  border-radius: 6px;
+}
+#retouch #rtClear {
+  margin-top: 18px;
+  color: var(--text-muted);
+  width: 100%;
+}
+#retouch #rtKeep {
+  color: #087042;
+  background: #eafaf1;
+}
+#retouch #rtErase {
+  color: #bf283e;
+  background: #fff0ef;
+}
+@media (max-width: 760px) {
+  #retouch {
+    grid-template: 'header' 52px 'view' minmax(0, 1fr) 'tools' 60px 'controls' auto/100%;
+  }
+  .rt-top {
+    gap: 3px;
+    padding: 0 8px;
+  }
+  .rt-top strong,
+  .rt-inspector h2,
+  .rt-inspector section,
+  .rt-inspector p {
+    display: none;
+  }
+  .rt-top b {
+    font-size: 14px;
+  }
+  #retouch .rt-top button {
+    padding: 6px 8px;
+    font-size: 13px !important;
+  }
+  .rt-tools {
+    flex-direction: row;
+    padding: 2px 6px;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  #retouch .rt-tools button {
+    flex: 1;
+    min-height: 50px;
+    padding: 5px 0;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .rt-tools i {
+    font-size: 18px;
+  }
+  .rt-inspector {
+    max-height: 34dvh;
+    padding: 4px 14px calc(6px + env(safe-area-inset-bottom));
+    border: 0;
+  }
+  .rt-inspector label {
+    min-height: 36px;
+  }
+  #retouch #rtClear {
+    margin: 0;
+    display: none;
+  }
+  #retouch:has([data-tool='move'][aria-pressed='true']) #rtClear {
+    display: flex;
+  }
+  .rt-line {
+    margin: 4px 0;
+  }
+  .rt-zoom {
+    bottom: 8px;
+  }
+  .floating-pill-bar {
+    border-radius: 16px;
+    padding: 4px;
+    gap: 2px;
+  }
+  .pill-btn {
+    padding: 6px;
+  }
+}
+@media (max-width: 360px) {
+  .rt-top b {
+    display: none;
+  }
+  #retouch .rt-top button {
+    padding: 5px 6px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #retouch {
+    grid-template: 'header header header' 44px 'tools view controls' minmax(0, 1fr) / 65px minmax(0, 1fr) 220px;
+  }
+  .rt-tools {
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+  }
+  #retouch .rt-tools button {
+    min-height: 52px;
+    font-size: 11px;
+  }
+  .rt-inspector {
+    max-height: none;
+    padding: 8px;
+  }
+  .rt-inspector label {
+    grid-template-columns: 4em minmax(0, 1fr) 42px 15px;
+  }
+  .rt-top strong {
+    display: none;
+  }
+}
+#retouch #rtShow {
+  display: none;
+}
+.rt-inspector input[type='range'] {
+  height: 28px;
+  margin: 0;
+}
+@media (max-width: 760px) {
+  #retouch #rtShow {
+    display: flex;
+  }
+  #retouch.show-thumb .rt-thumb {
+    position: absolute;
+    z-index: 2;
+    top: 62px;
+    left: 10px;
+    display: block;
+    margin: 0;
+    padding: 4px;
+    background: white;
+    box-shadow: var(--shadow-md);
+    border-radius: 8px;
+    pointer-events: none;
+  }
+  .rt-thumb h3 {
+    display: none;
+  }
+  #rtPreview {
+    max-width: 24vw;
+    max-height: 18dvh;
+  }
+  #retouch:has(#rtLoupe:not([hidden])) .rt-thumb {
+    visibility: hidden;
+  }
+}
