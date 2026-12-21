@@ -609,7 +609,7 @@
         '<option value="watchtower">Watchtower</option>' +
         '</select></label>' +
         '<label>docker-compose.yml<textarea id="dkNewYaml" class="dialog-input" rows="8" style="font-family:monospace;font-size:12px">' + e(COMPOSE_TEMPLATES.blank) + '</textarea></label>' +
-        '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">' +
+        '<div class="bs-dialog-actions" style="margin-top:8px">' +
         '<button type="button" class="bs-btn bs-btn-cancel" id="dkNewCancel">' + e(L("取消", "Cancel")) + '</button>' +
         '<button type="button" class="bs-btn bs-btn-primary" id="dkNewSubmit">' + e(L("创建并部署 (Up -d)", "Create & Up -d")) + '</button>' +
         '</div></div>';

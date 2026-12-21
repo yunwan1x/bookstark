@@ -33,7 +33,7 @@
 .bs-btn {
     box-sizing: border-box;
     min-height: var(--ui-control);
-    padding: 6px var(--spacing-lg);
+    padding: 6px var(--spacing-lg, 16px);
     border: 0;
     border-radius: var(--radius-md);
     font-family: var(--ui-font);

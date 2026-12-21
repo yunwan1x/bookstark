@@ -266,6 +266,20 @@ function startStaticServer(rootDir) {
     assert.equal(await page.locator("#deleteHost").isVisible(), true, "#deleteHost must be visible when editing a saved host");
     await page.screenshot({ path: path.join(SHOT_DIR, "e2e_05_clean_ssh_form.png") });
 
+    // The standalone package loads components.css without the host's variables.css.
+    async function checkDialogButtons(name) {
+      const dialog = page.locator("#bs-dialog-overlay.active #bs-dialog-box");
+      await dialog.waitFor();
+      const buttons = await dialog.locator(".bs-btn").evaluateAll(nodes => nodes.map(b => {
+        const style = getComputedStyle(b);
+        return [style.paddingLeft, style.paddingRight, b.offsetHeight, b.scrollWidth <= b.clientWidth];
+      }));
+      const height = page.viewportSize().width <= 768 ? 40 : 36;
+      assert.deepEqual(buttons, Array(2).fill(["16px", "16px", height, true]), name);
+      assert.ok(await dialog.evaluate(b => b.scrollWidth <= b.clientWidth), name);
+      await dialog.screenshot({ path: path.join(SHOT_DIR, name + ".png"), animations: "disabled" });
+    }
+
     // Each row opens the editor without overlaying controls on the host address.
     const nas = page.locator('#hostList .host-item[data-host-id="host-nas-lan"]');
     await nas.hover();
@@ -274,7 +288,7 @@ function startStaticServer(rootDir) {
     assert.equal(await page.locator("#hostID").inputValue(), "host-nas-lan");
     assert.equal(await nas.locator("button").count(), 1);
     await page.locator("#deleteHost").click();
-    await page.locator("#bs-dialog-overlay.active").waitFor();
+    await checkDialogButtons("delete-host");
     await page.locator("#bs-dialog-overlay button").last().click();
     await page.waitForTimeout(120);
     assert.equal(await page.locator("#hostList .host-item").count(), 1, "Editor deletion removes host cleanly");
@@ -299,6 +313,11 @@ function startStaticServer(rootDir) {
     await page.locator("#connect").click();
     await page.locator("#sessionStatus").filter({ hasText: "已连接" }).waitFor({ timeout: 10000 });
     await page.waitForTimeout(180);
+
+    await page.locator(".close-tab").click();
+    await checkDialogButtons("close");
+    await page.click("#bs-confirm-cancel");
+    assert.equal(await page.locator(".tab.active").count(), 1);
 
     // 3. Verify theme menu structure & full-chrome synchronization across Dark and Light themes!
     const themeBtn = page.locator("#terminalThemeButton");
@@ -430,6 +449,14 @@ function startStaticServer(rootDir) {
     const dkBg = await page.evaluate(() => getComputedStyle(document.getElementById("dockerWorkbench")).backgroundColor);
     assert.equal(dkBg, hexToRgbCss("#282a36"), "Docker workbench background matches Dracula!");
     await page.screenshot({ path: path.join(SHOT_DIR, "e2e_04_dracula_docker.png") });
+    await page.click("#dkNewComposeBtn");
+    await page.setViewportSize({ width: 320, height: 568 });
+    const composeDialog = page.locator("dialog:has(#dkNewSubmit)");
+    await composeDialog.waitFor();
+    assert.ok(await composeDialog.evaluate(d => d.scrollWidth <= d.clientWidth), "Compose dialog fits on phone");
+    await composeDialog.screenshot({ path: path.join(SHOT_DIR, "compose-mobile.png") });
+    await page.click("#dkNewCancel");
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.click(".sidebar-foot .room-toggle");
     const box = page.locator(".cargo-slot");
@@ -496,6 +523,11 @@ function startStaticServer(rootDir) {
       await page.keyboard.press("Escape");
     }
 
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator(".close-tab").click();
+    await checkDialogButtons("close-mobile");
+    await page.click("#bs-confirm-cancel");
+
     // Mobile screenshots in Dark (Atom One Dark) and Light (Catppuccin Latte)
     await page.setViewportSize({ width: 390, height: 844 });
     await mobileThemeBtn.click();
@@ -549,6 +581,10 @@ function startStaticServer(rootDir) {
     await page.fill("#dkContainerSearch", "");
     assert.equal(await box.count(), 4);
     console.log("PASS 3D console and Docker layout from 320px through 1440px, English filter and empty state");
+    await page.locator(".close-tab").click();
+    await checkDialogButtons("close-english-3d");
+    await page.click("#bs-confirm-ok");
+    await page.locator(".close-tab").waitFor({ state: "detached" });
     assert.deepEqual(errors, [], "Zero page/console errors expected");
     console.log("ALL CHECKS PASSED WITH ZERO ERRORS!");
   } finally {
