@@ -5,6 +5,66 @@ import {museumExhibits} from './museum-collection.js';
 
 const distance=(p,x,z)=>Math.hypot(x-p.x,z-p.z);
 const pi=Math.PI;
+const studyPrompt='查看地质研学卡';
+
+// Paraphrased from the museum's public research: ahgm.org.cn/display.php?id=177
+// (the Huangshan sauropod) and ahgm.org.cn/display.php?id=1007 (marine fossils).
+// These describe the animals, not where any real specimen is on display today.
+const studyCards=[
+  ['蜥脚类恐龙','陆地 · 蜥脚类恐龙','地博安徽龙属于蜥脚类恐龙，研究材料来自黄山地区的中侏罗世地层。看看游戏里复原骨架的长颈，以及支撑身体的四肢。'],
+  ['巢湖鱼龙','海洋 · 巢湖鱼龙','巢湖鱼龙是海生爬行动物，不是恐龙。安徽巢湖的早三叠世海相地层保存了这类化石。看看游戏模型的细长头骨与桨状四肢。'],
+];
+
+function geologyStudyPanel(releaseInput){
+  const add=(tag,text='')=>{
+    const el=document.createElement(tag);el.textContent=text;return el;
+  };
+  const panel=add('dialog');panel.id='museum-study';
+  const title=add('h2','地质研学 · 陆地和海洋');title.id='museum-study-title';
+  panel.setAttribute('aria-labelledby',title.id);
+  const header=add('header'),dismiss=add('button','返回展厅');
+  dismiss.type='button';header.append(title,dismiss);
+  const intro=add('p','游戏模拟 · 选一类来比较，不计入展品印章。');
+  const choices=add('div');choices.className='study-choices';
+  const result=add('section');result.className='study-result';
+  result.setAttribute('aria-live','polite');
+  const heading=add('strong'),body=add('p');
+  result.append(heading,body);
+  const foot=add('small','科普资料：安徽省地质博物馆。');
+  const buttons=studyCards.map(([label,caption,text])=>{
+    const button=add('button',label);button.type='button';
+    button.onclick=()=>{
+      if(!panel.open)return;
+      for(const b of buttons)b.setAttribute('aria-pressed',String(b===button));
+      heading.textContent=caption;body.textContent=text;result.hidden=false;
+    };
+    choices.append(button);return button;
+  });
+  panel.append(header,intro,choices,result,foot);
+  document.body.append(panel);
+  let previousFocus;
+  function restore(){
+    if(panel.open||previousFocus===undefined)return;
+    const previous=previousFocus;previousFocus=undefined;releaseInput();
+    if(previous?.isConnected&&!document.querySelector('dialog[open]'))previous.focus({preventScroll:true});
+  }
+  function close(){
+    if(panel.open){panel.close();restore();}
+  }
+  dismiss.onclick=close;
+  panel.addEventListener('close',restore);
+  panel.addEventListener('keydown',event=>{
+    event.stopPropagation();
+    if(event.key==='Escape'){event.preventDefault();close();}
+  });
+  return {show(){
+    previousFocus=document.activeElement??null;
+    if(document.pointerLockElement)document.exitPointerLock?.();
+    releaseInput();result.hidden=true;heading.textContent=body.textContent='';
+    for(const b of buttons)b.setAttribute('aria-pressed','false');
+    panel.showModal();buttons[0].focus({preventScroll:true});
+  },get open(){return panel.open;},dispose(){close();panel.remove();}};
+}
 
 function museumElevator(v,chime){
   const shaft=liftPoint;
@@ -144,6 +204,7 @@ function visitors(v,makePerson,history){
 
 export function museumRoom(T,materials,entry,makePerson,audio,journal){
   const history=entry.key==='visit-cultureHistory';
+  const geology=entry.key==='visit-cultureGeology';
   const v=venueScene(T,materials,entry,history?'#a9a498':'#788f89');
   const lift=history?museumElevator(v,()=>audio.playDoorChime()):null;
   const plan=history?historyInterior(v,lift.landing):geologyInterior(v);
@@ -158,19 +219,25 @@ export function museumRoom(T,materials,entry,makePerson,audio,journal){
   }
   const walker=venueWalker(v,entrance,support),p=walker.p;
   let level=history?plan.levels[0]:null,spin=0,angle=0;
+  let study,held;
   const area=()=>history?level.id+'F · '+level.label:plan.section(p.x,p.z,p.y);
   const exhibit=()=>history?level.spots.find(s=>distance(p,s.x,s.z)<s.range):
     p.y<.75?plan.spots.find(s=>distance(p,s.x,s.z)<s.range):null;
   const onExit=()=>p.y<.4&&distance(p,plan.exit.x,plan.exit.z)<2.0;
   const atDesk=()=>history&&level.id===1&&distance(p,plan.desk.x,plan.desk.z)<1.82;
+  // The real game cabinet faces the entrance (+Z). Do not reach through it
+  // from the gallery, or from the overlook directly above the desk.
+  const atStudy=()=>geology&&Math.abs(p.y)<.25&&p.z>22.9&&distance(p,-17.39,24.14)<1.5;
   function action(){
+    if(study?.open)return '';
     if(onExit())return '走出展馆';
     const call=lift?.prompt(p,level);if(call)return call;
     const near=exhibit();
     if(near)return near.id==='mineral-cluster'?'转动紫水晶晶簇':'查看 '+museumExhibits.find(row=>row.id===near.id).name;
-    return atDesk()?'查看参观路线':'';
+    return atDesk()?'查看参观路线':atStudy()?studyPrompt:'';
   }
   function use(toast){
+    if(study?.open)return true;
     if(onExit())return false;
     const command=action();
     if(command==='呼叫电梯'||command==='电梯选层')lift.use(command,level);
@@ -182,12 +249,16 @@ export function museumRoom(T,materials,entry,makePerson,audio,journal){
       toast(info.name,info.text+mark);
     }else if(atDesk()){
       toast('安徽博物院 · 参观路线','从电梯前往 2F 青铜展陈、4F 徽州古宅和 5F 文房四宝。双馆印章可在街区手记里查看。');
+    }else if(command===studyPrompt&&!document.querySelector('dialog[open]')){
+      study??=geologyStudyPanel(()=>held?.clear());
+      study.show();
     }
     return true;
   }
   function frame(renderer,aspect,keys,dt,time){
     if(history)lift.update(p,dt);
-    if(!lift?.modal&&!lift?.locked)walker.step(keys,dt);
+    if(geology)held=keys;
+    if(!lift?.modal&&!lift?.locked&&!study?.open)walker.step(keys,dt);
     if(history){
       level=floorAt(p.y);
       v.sky.intensity=level.id===2?1.55:1.92;v.key.intensity=level.id===2?1.01:1.29;
@@ -200,7 +271,8 @@ export function museumRoom(T,materials,entry,makePerson,audio,journal){
   const mapZones=history?[[-27.5,-25.5,27.5,28.5,'#807465',''],[-9,-11,9,10,'#6d7169','中庭']]:
     [[-19.7,-25.5,22.5,26.5,'#697c77','恐龙厅'],[-19.7,-25.5,22.5,-15.6,'#5e7478','生命演化厅'],[-29.4,-25.5,-19.7,26.5,'#8b8070','矿物厅']];
   v.finish();
-  return {visit:entry,frame,use,orbit:walker.orbit,positionAt:walker.place,support,
+  const orbit=geology?(dx,dy,center)=>{if(!study?.open)walker.orbit(dx,dy,center);}:walker.orbit;
+  return {visit:entry,frame,use,orbit,positionAt:walker.place,support,
     get position(){return walker.position;},get mode(){return entry.name+' · '+area();},get prompt(){return action();},
     get detail(){return history?(lift.locked?'客梯运行中':level.id===1?'从右侧廊道搭电梯上楼':'靠近展品导览牌收集印章'):
       '恐龙厅可上二楼俯看骨架。往前到生命演化厅，左侧通往矿物厅。';},
@@ -210,6 +282,6 @@ export function museumRoom(T,materials,entry,makePerson,audio,journal){
       if(history)marks.push([liftPoint.x,liftPoint.face+.8,'#92cfcb']);
       venueMap(g,p,mapZones,plan.bounds,history?level.id+'F · '+level.label:area(),marks);
     },
-    dispose(){lift?.dispose();v.dispose();},
+    dispose(){study?.dispose();lift?.dispose();v.dispose();},
   };
 }
