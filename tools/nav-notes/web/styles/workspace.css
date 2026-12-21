@@ -3,10 +3,6 @@ html[data-theme=dark] { --bg:#101216; --surface:#1d2026; --surface-2:#181b20; --
 body, .topbar { background:var(--bg); }
 .topbar { border-bottom:1px solid var(--border); }
 .topbar:before { display:none; }
-.view-seg { gap:6px; }
-.view-seg-btn { height:38px; padding:0 24px; justify-content:center; border-radius:10px; position:relative; }
-.view-seg-btn.active { background:var(--primary-soft); color:var(--primary); box-shadow:none; }
-.view-seg-btn.active:after { content:""; position:absolute; bottom:-8px; width:92%; height:3px; border-radius:3px; background:currentColor; }
 #openSearch { grid-area:1/3; justify-self:end; margin-right:52px; width:44px; height:44px; font-size:18px; }
 .search-wrap:not(:focus-within):has(input:placeholder-shown) {
   position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0; border:0;
@@ -18,20 +14,13 @@ body, .topbar { background:var(--bg); }
 #linkHeading { margin-right:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(23px,2vw,30px); }
 #linkHeading small { color:var(--text-2); font-size:16px; font-weight:500; }
 .board-right > :not(h2) { flex:none; }
-.layouts, .env-options, .mode-switch, #selectNotes, #selectLinks {
+.mode-switch, #selectNotes, #selectLinks {
   display:flex; align-items:center; background:var(--surface); border:1px solid var(--border);
   border-radius:10px; padding:2px; box-shadow:var(--shadow-sm);
 }
-.layouts button, #linkLayout { height:36px; min-width:38px; border-radius:8px; color:var(--text-2); }
-.layouts [aria-pressed=true], #linkLayout[aria-pressed=true], .thumb {
-  color:var(--primary); background:var(--primary-soft); box-shadow:inset 0 0 0 1px var(--primary-border);
-}
-.env-pill { height:36px; }
-.env-pill.active { padding-left:10px; }
-.env-pill.active .dot:before { left:calc(50% - 18px); }
 .edit-controls { gap:12px; }
 .mode-switch, #selectNotes, #selectLinks { padding-inline:14px; height:44px; order:-1; color:var(--text); }
-[data-editing=nav] :is(#addLinkBtn,.layouts,#envBar,.pin-mark) { display:none; }
+[data-editing=nav] :is(#addLinkBtn,#linkLayout,#linkHeading,#envBar,.pin-mark) { display:none; }
 [data-editing=nav] .mode-switch { color:white; background:var(--accent); }
 [data-editing=nav] .mode-switch :is(i,svg) { display:none; }
 #urlGrid { gap:12px; padding-top:22px; }
@@ -47,8 +36,6 @@ body, .topbar { background:var(--bg); }
 .url-tile[aria-pressed]:before { content:""; position:absolute; right:7px; top:7px; width:19px; height:19px; border-radius:50%; background:var(--surface); border:1px solid var(--border-strong); text-align:center; font:600 14px/19px sans-serif; }
 .url-tile[aria-pressed=true] { background:var(--primary-soft); border-color:var(--primary); }
 .url-tile[aria-pressed=true]:before { content:"✓"; background:var(--accent); color:white; border-color:var(--accent); }
-#linkBatch { position:sticky; bottom:12px; display:flex; align-items:center; justify-content:center; gap:12px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:10px; box-shadow:var(--shadow-md); z-index:4; }
-#batchGroup, #batchDelete { border:1px solid currentColor; color:var(--primary); background:var(--surface); height:40px; border-radius:9px; padding-inline:12px; max-width:46%; }
 #batchDelete, [data-act=delete] { color:var(--danger); }
 #linkBatch :disabled { opacity:.55; }
 .blank .board-right,.blank .board-left { display:none; }
@@ -124,20 +111,13 @@ body, .topbar { background:var(--bg); }
   .url-tile-link { min-height:94px; padding:10px 4px; gap:8px; }
   .url-tile .u-ico { font-size:clamp(32px,9.8vw,46px); }
   .u-txt strong { font-size:14px; }
-  #linkBatch { font-size:14px; gap:6px; }
-  #batchDelete,#batchGroup { padding-inline:6px; }
   #settingsTabs button { white-space:nowrap; font-size:14px; }
   #settingsTabs { gap:6px; justify-content:space-between; }
 }
 @media(max-width:740px) {
   #openSearch { margin:0 0 0 auto; }
-  .view-seg-btn { padding-inline:14px; }
-  .env-pill { width:clamp(45px,13vw,62px); font-size:13px; }
-  .layouts button,#linkLayout { min-width:31px; }
   .mode-switch,#addLinkBtn,#selectNotes { padding-inline:10px; font-size:14px; }
   .mode-switch :is(i,svg) { display:none; }
-  .board-right .edit-controls { margin-left:auto; }
-  .env-bar { margin:0; }
   .search-wrap:has(input:not(:placeholder-shown)):not(:focus-within) { margin-left:auto; }
 }
 @media(max-width:370px) {
@@ -145,9 +125,7 @@ body, .topbar { background:var(--bg); }
   .board-right #addLinkBtn { font-size:0; gap:0; padding:0; }
   #addLinkBtn svg { font-size:19px; }
   .mode-switch { padding-inline:6px; }
-  .layouts button,#linkLayout { min-width:28px; }
 }
-@media(max-width:740px){.env-pill {height:44px}}
 #selectLinks { order:0; }
 #settingsTabs button.active { box-shadow:none; color:var(--primary); }
 #snapshotRows { border-left:1px solid var(--border); padding-left:12px; margin:0 0 10px 6px; }
@@ -169,8 +147,6 @@ body, .topbar { background:var(--bg); }
 /* Optical sizing across the two workspaces. */
 .outline { flex:none; pointer-events:none; vertical-align:-.17em; font-size:1.18em; }
 #openSearch, #settingsMenuBtn { color:var(--text); font-size:19px; }
-.brand { font-size:25px; }
-.view-seg-btn { font-size:18px; font-weight:700; }
 #linkHeading, #filterHeading { letter-spacing:-.035em; font-weight:750; }
 #linkHeading small { margin-left:4px; font-weight:550; }
 #urlGrid .url-tile { box-shadow:0 2px 4px #16285105,0 1px 1px #16285106; }
@@ -186,7 +162,6 @@ html[data-theme=dark] .url-tile { background:linear-gradient(150deg,#202229,#191
 html[data-theme=dark] #urlGrid .url-tile[aria-pressed=true] { background:var(--primary-soft); }
 @media(min-width:851px) {
   .topbar { padding-inline:max(2.5%,(100% - 1240px)/2); }
-  .view-seg-btn { padding-inline:32px; }
   #filterHeading { font-size:clamp(23px,2vw,30px); }
   .board-left, .tag-rail { padding-right:18px; }
   #groupTabs .group-tab, .tag-btn, #todoFilter { font-size:17px; font-weight:570; min-height:47px; gap:14px; }
@@ -212,7 +187,6 @@ html[data-theme=dark] #urlGrid .url-tile[aria-pressed=true] { background:var(--p
 }
 @media(max-width:850px) {
   #openSearch, #settingsMenuBtn { font-size:17px; }
-  .view-seg-btn { font-size:17px; }
   #filterHeading { font-size:21px; }
   #urlGrid[data-layout=grid] { gap:7px; }
   [data-layout=grid] .url-tile-link { min-height:clamp(85px,24vw,128px); }

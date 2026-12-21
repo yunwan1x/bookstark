@@ -43,8 +43,9 @@ module.exports = async function workflows({ browser, url, errors }) {
     Storage.prototype.setItem = fail ? () => { throw Error('quota'); } : window.normalSave;
   }, fail);
   const before = await read();
+  await click('#envTrigger');
   assert.deepEqual(await page.locator('#envBar [role=radio]:visible').allInnerTexts(), ['公网', '内网']);
-  assert.equal(await page.locator('#chooseEnv, #openEnvManageBtn').count(), 0);
+  assert(await page.isVisible('#manageNetworks'));
   await click('[data-env-id=lan] .dot');
   assert.equal(await page.getAttribute('[data-link-id=l0] a', 'href'), 'https://example.net/');
   assert.equal(await page.getAttribute('[data-env-id=lan]', 'aria-checked'), 'true');
@@ -52,6 +53,7 @@ module.exports = async function workflows({ browser, url, errors }) {
   assert.deepEqual(await read(), before);
   await page.reload();
   assert.equal(await page.getAttribute('[data-link-id=l0] a', 'href'), 'https://example.net/');
+  await click('#envTrigger');
   await click('[data-env-id=public]');
   assert.equal(await page.getAttribute('[data-link-id=l0] a', 'href'), 'https://example.org/0');
   await page.click('[data-link-id=l0]', {button:'right'}); await click('#quickLinkEdit');
@@ -93,6 +95,7 @@ module.exports = async function workflows({ browser, url, errors }) {
   await click('[data-jump]');
   assert(await page.isVisible('.located .relation[data-link-id=l0]'));
   await click('[data-view-tab=nav]');
+  await click('#envTrigger');
   await click('[data-env-id=lan]');
   await click('[data-view-tab=notes]');
   assert.equal(await page.getAttribute('.relation[data-link-id=l0]', 'href'), 'https://example.net/');
@@ -227,7 +230,8 @@ module.exports = async function workflows({ browser, url, errors }) {
   await page.waitForSelector('html[data-theme=dark][data-density=compact].lightweight');
   await escape();
   await click('[data-view-tab=nav]');
-  assert.deepEqual(await page.locator('.env-pill:visible').allInnerTexts(), ['公网', '内网']);
+  await click('#envTrigger');
+  assert.deepEqual(await page.locator('.env-pill:visible').allInnerTexts(), ['公网', '内网', '公司']);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.close();
   console.log('PASS: mobile network switch, groups, ordering, relations, drafts, tasks, bulk actions, trash, search, automatic backup, merge and appearance');

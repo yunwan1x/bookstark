@@ -1,15 +1,16 @@
 import { setEditing } from '../../ui/edit-mode.js';
 import { confirmDelete } from '../../ui/confirm-delete.js';
-import { bundledMark, brandNames, brandMarkup } from '../../platform/brands.js';
+import { iconPicker } from './icon-picker.js';
+import { bundledMark, brandNames } from '../../platform/brands.js';
 import { $, genId, esc, showToast } from '../../ui/dom.js';
-import { TONES, SWATCH_HEX, FA_ICONS, FA_ICON_SET, hashFaIcon } from '../../platform/icons.js';
+import { TONES, SWATCH_HEX, faMarkup, FA_ICON_SET, hashFaIcon } from '../../platform/icons.js';
 import { data, networks, state, commitData } from '../../app/store.js';
 import { networkUrls, safeUrl } from './links.js';
 import { recycle } from '../settings/trash.js';
 import { refresh } from '../../ui/sheet.js';
 
 function addressInputs() {
-  return [$('linkDefaultUrlInput'), $('linkLanUrlInput')];
+  return [...$('linkForm').querySelectorAll('.address-fields input')];
 }
 
 function previewUrl() {
@@ -17,6 +18,7 @@ function previewUrl() {
 }
 
 let selectedLinkColor = 'blue';
+let picker;
 let selectedIconMode = 'auto';
 let selectedLinkIcon = ''; // '' = deterministic hash by domain/title
 
@@ -46,48 +48,13 @@ function renderIconPicker() {
       : '使用所选图标';
   const prev = $('linkIconPreview');
   prev.className = 'u-ico tone-' + selectedLinkColor;
-  const icon = brand || '<i class="fa-solid fa-' + esc(currentPreviewFaIcon()) + '" aria-hidden="true"></i>';
+  const icon = brand || faMarkup(currentPreviewFaIcon());
   const title = $('linkTitleInput').value.trim() || '网站名称';
   prev.innerHTML = icon + '<strong>' + esc(title) + '</strong>';
   $('padIcon').className = prev.className;
   $('padIcon').innerHTML = icon;
   $('padTitle').textContent = title;
-  const q = ($('iconSearchInput').value || '').trim().toLowerCase();
-  const list = q
-    ? FA_ICONS.filter((ic) => ic.id.includes(q) || ic.kw.toLowerCase().includes(q))
-    : FA_ICONS;
-  const brands = brandNames
-    .filter((name) => name.includes(q))
-    .map((name) => {
-      const id = 'brand-' + name;
-      const active = selectedIconMode === 'icon' ? selectedLinkIcon === id : brand === brandMarkup(name);
-      return `<button type="button" title="${name}" aria-label="${name}" class="icon-choice brand-choice ${active ? 'active' : ''}" data-pick-icon="${id}">${brandMarkup(name)}</button>`;
-    })
-    .join('');
-  const autoChip = !q
-    ? '<button type="button" class="icon-choice is-auto-chip' +
-      (!brand && selectedLinkIcon === '' ? ' active' : '') +
-      '" data-pick-icon="" title="按域名自动 匹配图标">自动</button>'
-    : '';
-  $('linkIconGrid').innerHTML =
-    brands +
-    autoChip +
-    list
-      .map(
-        (ic) =>
-          '<button type="button" class="icon-choice' +
-          (selectedLinkIcon === ic.id ? ' active' : '') +
-          '" data-pick-icon="' +
-          esc(ic.id) +
-          '" title="fa-' +
-          esc(ic.id) +
-          '" aria-label="' +
-          esc(ic.id) +
-          '"><i class="fa-solid fa-' +
-          esc(ic.id) +
-          '"></i></button>',
-      )
-      .join('');
+  picker.update(selectedLinkIcon,selectedIconMode === 'auto' ? brand : '');
 }
 
 function renderLinkSwatches() {
@@ -106,8 +73,13 @@ function renderLinkSwatches() {
 }
 
 function showAddresses(link, preset) {
+  const fields = $('linkForm').querySelector('.address-fields');
+  fields.querySelectorAll('.custom-address').forEach(field => field.remove());
+  fields.querySelector('small').insertAdjacentHTML('beforebegin',networks.slice(2).map(env =>
+    `<label class="field custom-address"><span>${esc(env.name)}网址</span>
+      <input type="url" autocomplete="off" placeholder="https://example.com"></label>`).join(''));
   const urls = link ? networkUrls(link, networks) : [preset.url || '', ''];
-  addressInputs().forEach((input, i) => { input.value = urls[i]; });
+  addressInputs().forEach((input, i) => { input.value = urls[i] || ''; });
 }
 
 function addressChanges(link, urls) {
@@ -115,10 +87,11 @@ function addressChanges(link, urls) {
   if (previous && previous.every((url, i) => url === urls[i])) return {};
   const envUrls = Object.assign(Object.create(null), link?.envUrls);
   networks.forEach(({ id }, i) => {
+    if (previous?.[i] === urls[i] && envUrls[id]) return;
     if (urls[i]) envUrls[id] = urls[i];
     else delete envUrls[id];
   });
-  return { defaultUrl: urls[0] || urls[1], envUrls };
+  return { defaultUrl: urls.find(Boolean), envUrls };
 }
 
 export function openLinkDialog(linkId, preset = {}) {
@@ -148,7 +121,7 @@ export function openLinkDialog(linkId, preset = {}) {
   showAddresses(link, preset);
   $('iconOptions').open = false;
   $('linkFaviconUrlInput').value = link ? link.faviconUrl || '' : '';
-  $('iconSearchInput').value = '';
+  picker.reset();
   selectedLinkColor = link && TONES.includes(link.color) ? link.color : 'blue';
   selectedIconMode = link && link.iconMode === 'icon' ? 'icon' : 'auto';
   selectedLinkIcon =
@@ -170,7 +143,8 @@ export function openLinkDialog(linkId, preset = {}) {
     dialog.show();
     dialog.scrollIntoView({block:'nearest'});
   } else dialog.showModal();
-  $(link || preset.url ? 'linkTitleInput' : 'linkDefaultUrlInput').focus();
+  if (link || preset.url) $('linkTitleInput').focus();
+  else addressInputs()[networks.findIndex(env => env.id === state.activeEnv)].focus();
 }
 
 export function bindEditor() {
@@ -183,13 +157,15 @@ export function bindEditor() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && state.activeView === 'nav' && dialog.open && !document.querySelector('dialog:modal')) dialog.close();
   });
-  for (const input of addressInputs()) input.addEventListener('change', () => {
+  const fields = dialog.querySelector('.address-fields');
+  function suggestName(input) {
     const url = safeUrl(input.value);
     if (url && !$('linkTitleInput').value.trim()) {
       $('linkTitleInput').value = new URL(url).hostname.slice(0, 60);
       renderIconPicker();
     }
-  });
+  }
+  fields.addEventListener('change', e => suggestName(e.target));
   $('linkColorSwatches').onclick = (e) => {
     const sw = e.target.closest('[data-swatch]');
     if (!sw) return;
@@ -204,26 +180,20 @@ export function bindEditor() {
     if (selectedIconMode === 'auto' && selectedLinkIcon.startsWith('brand-')) selectedLinkIcon = '';
     renderIconPicker();
   };
-  $('linkIconGrid').onclick = (e) => {
-    const btn = e.target.closest('[data-pick-icon]');
-    if (!btn) return;
-    selectedLinkIcon = btn.dataset.pickIcon;
-    if (selectedLinkIcon) selectedIconMode = 'icon';
-    renderIconPicker();
-  };
-  $('iconSearchInput').oninput = () => renderIconPicker();
-  $('randomIconBtn').onclick = () => {
-    const pool = FA_ICONS.filter((x) => x.id !== selectedLinkIcon);
+  picker = iconPicker(id => {
+    selectedLinkIcon = id;
     selectedIconMode = 'icon';
-    selectedLinkIcon = pool[Math.floor(Math.random() * pool.length)].id;
     renderIconPicker();
-  };
+  });
   $('linkDescriptionInput').oninput = (event) => {
     $('padIntro').textContent = event.target.value.trim();
     $('introCount').textContent = event.target.value.length + ' / 240';
   };
   $('linkTitleInput').oninput = renderIconPicker;
-  for (const input of addressInputs()) input.oninput = renderIconPicker;
+  fields.oninput = e => {
+    if (e.inputType === 'insertFromPaste') suggestName(e.target);
+    renderIconPicker();
+  };
   $('linkFaviconUrlInput').oninput = renderIconPicker;
   $('linkForm').onsubmit = (e) => {
     e.preventDefault();

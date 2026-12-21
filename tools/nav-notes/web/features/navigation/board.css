@@ -98,7 +98,7 @@
 .mark-jira:before {
   color: #0067dd;
 }
-.board-head, .board-left, .group-tabs, .board-right, .env-options, .env-pill {
+.board-head, .board-left, .group-tabs, .board-right {
   display: flex;
   align-items: center;
 }
@@ -106,14 +106,6 @@
 .board-left { min-width: 0; }
 .board-left:has(#groupTabs[hidden]) { display: none; }
 .board-right { margin-left: auto; gap: 8px; }
-.env-scroll { overflow: hidden; }
-.env-options { position: relative; border-radius: 10px; background: var(--surface-3); padding: 3px; }
-.env-pill { width: 65px; justify-content: center; height: 34px; gap: 6px; color: var(--text-2); font-size: 14px; }
-.env-pill.active { color: var(--text); font-weight: 600; padding-left: 6px; }
-.track { position: absolute; inset: 3px; pointer-events: none; }
-.thumb { height: 100%; width: 50%; border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-sm); transition: translate .14s; }
-.env-options { touch-action: pan-y; user-select: none; }
-.track.right .thumb { translate: 100%; }
 .url-grid { --cols: 5; display: grid; grid-template-columns: repeat(var(--cols),minmax(0,1fr)); gap: 20px; padding-block: 28px; }
 [data-density=compact] .url-grid { --cols: 7; gap: 6px; }
 .url-tile { min-width: 0; position: relative; border-radius: 14px; }
@@ -148,8 +140,6 @@
 @media (max-width: 740px) {
   .board-head { flex-direction: column; align-items: stretch; gap: 8px; }
   .board-right { margin: 0; gap: 4px; }
-  .env-bar { margin-right: auto; }
-  .env-pill { width: clamp(52px,15vw,64px); height: 44px; }
   .url-grid { gap: 10px 2px; padding-top: 16px; }
   .url-tile-link { min-height: 100px; padding: 12px 4px; gap: 10px; }
   .u-ico { font-size: 36px; }
@@ -162,9 +152,6 @@
   .url-grid { --cols: 3; }
   [data-density=compact] .url-grid[data-layout=grid] { --cols: 4; }
 }
-.env-pill { position: relative; z-index: 1; }
-.env-pill .dot { position: absolute; inset: 0; }
-.env-pill.active .dot:before { content: ''; position: absolute; width: 6px; height: 6px; background: #14b36b; border-radius: 50%; top: calc(50% - 3px); left: calc(50% - 21px); }
 .u-ico.has-favicon i { display: none; }
 .url-tile.moving { pointer-events: none; opacity: .7; z-index: 2; background: var(--primary-soft); }
 .link-more {

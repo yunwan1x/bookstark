@@ -1,4 +1,4 @@
-import { resolveIconMeta } from './icons.js';
+import { faMarkup, resolveIconMeta } from './icons.js';
 
 // Bundled marks stay sharp offline. Explicit icon choices take precedence.
 const marks = new Map([
@@ -113,8 +113,6 @@ export function bundledMark(link, url) {
 export function shortcutMark(link) {
   return (
     bundledMark(link, link.defaultUrl) ||
-    '<i class="fa-solid fa-' +
-      resolveIconMeta(link, link.defaultUrl).faIcon +
-      '" aria-hidden="true"></i>'
+    faMarkup(resolveIconMeta(link, link.defaultUrl).faIcon)
   );
 }

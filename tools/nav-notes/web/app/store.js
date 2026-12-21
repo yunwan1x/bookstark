@@ -61,6 +61,13 @@ export function commitData(changes, label, replace = false) {
   return false;
 }
 
+export function saveNetworks(envs) {
+  const defaultEnv = envs.some(e => e.id === data.defaultEnv) ? data.defaultEnv : networks[0].id;
+  if (!commitData({envs,defaultEnv},'已保存环境')) return false;
+  networks = ensureNetworks(data);
+  return true;
+}
+
 function invalidLink(link) {
   if (link.description != null && typeof link.description !== 'string') return true;
   if (link.group != null && typeof link.group !== 'string') return true;

@@ -17,13 +17,14 @@ module.exports = async function unified({browser, url, errors}) {
   assert(await p.isVisible('#urlGrid #linkForm'));
   assert(await p.evaluate(() => getComputedStyle(document.documentElement).overflowY !== 'hidden'));
   await p.fill('#linkDescriptionInput', '尚未保存的介绍');
+  await click('#envTrigger');
   await click('[data-env-id=lan]');
   await click('[data-group="设计"]');
   assert.equal(await p.inputValue('#linkDescriptionInput'), '尚未保存的介绍');
   await click('#linkForm [type=submit]');
   assert.equal((await read()).links[0].description, '尚未保存的介绍');
   await click('[data-group=ALL]');
-  await click('#showGrid');
+  await click('#linkLayout');
   await click('[data-edit-mode=nav]');
   await cards.nth(0).click();
   await cards.nth(1).click();

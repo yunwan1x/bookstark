@@ -1,0 +1,78 @@
+#envBar { position:relative; }
+.net-green { --dot:#13b96a; }
+.net-blue { --dot:#287aff; }
+.net-amber { --dot:#ef9410; }
+.net-purple { --dot:#8650ff; }
+.net-cyan { --dot:#00a6bd; }
+.net-pink { --dot:#e85190; }
+:is(#envBar,.net-row) .dot { width:9px; height:9px; flex:none; border-radius:50%; background:var(--dot); }
+#envTrigger,#envMenu button,.net-row {
+  display:flex; align-items:center; gap:9px; height:44px; padding:0 14px;
+  color:var(--text); font-weight:600;
+}
+#envTrigger {
+  background:color-mix(in srgb,var(--dot) 10%,var(--surface));
+  border:1px solid color-mix(in srgb,var(--dot) 18%,transparent); border-radius:16px;
+  max-width:170px;
+}
+#envTrigger span+span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#envTrigger i { font-size:12px; margin-left:3px; }
+#envTrigger[aria-expanded=true] i { transform:rotate(180deg); }
+#envMenu {
+  position:absolute; left:0; top:calc(100% + 7px); width:202px; z-index:7;
+  background:var(--surface); border:1px solid var(--border); border-radius:16px;
+  padding:6px; box-shadow:0 10px 32px #14264a20,0 2px 6px #14264a0d;
+}
+#envMenu [role=radiogroup] { overflow:auto; max-height:min(270px,38dvh); }
+#envMenu button { width:100%; border-radius:10px; font-weight:500; text-align:left; height:auto; min-height:44px; overflow-wrap:anywhere; }
+#envMenu button:hover { background:var(--surface-3); }
+#envMenu button.active { background:var(--primary-soft); font-weight:650; }
+.env-pill svg { margin-left:auto; color:var(--primary); flex:none; }
+#envMenu #manageNetworks { border-top:1px solid var(--border); border-radius:0 0 10px 10px; margin-top:5px; }
+.net-row { padding:0; margin-bottom:10px; }
+.net-row input { flex:1; min-width:0; }
+.net-row button,.net-row small { width:44px; height:44px; display:grid; place-items:center; color:var(--text-2); }
+#linkLayout { font-size:21px; color:var(--text); }
+#linkLayout + .edit-controls { border-left:1px solid var(--border); padding-left:12px; }
+.board-right .mode-switch,#selectLinks {
+  border:none; box-shadow:none; background:transparent; display:inline-flex; gap:7px; align-items:center;
+}
+.board-right .mode-switch:hover,#selectLinks:hover { background:var(--surface-3); }
+#selectLinks { padding:0 6px; }
+#selectLinks:before { content:''; width:18px; height:18px; border-radius:5px; border:1px solid var(--text-3); }
+#selectLinks[aria-pressed=true]:before { content:'✓'; background:var(--accent); color:white; border-color:transparent; }
+#selectedCount { margin-right:auto; font-size:15px; }
+[data-editing=nav] #linkLayout + .edit-controls { border:0; padding:0; }
+[data-editing=nav] .board-right .mode-switch { color:white; background:var(--accent); padding:0 20px; }
+#linkBatch { display:flex; align-items:center; gap:10px; }
+#linkBatch :is(label,button) {
+  display:flex; align-items:center; justify-content:center; gap:7px; font-weight:600;
+  height:44px; padding:0 15px; position:relative; background:var(--surface);
+  border:1px solid var(--border); border-radius:10px;
+}
+#batchGroup { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+#linkBatch label:focus-within { outline:2px solid var(--primary); }
+#linkBatch label:has(:disabled) { opacity:.55; }
+@media(max-width:850px) {
+  #envBar { margin-right:auto; }
+  #envTrigger { max-width:min(40vw,170px); }
+  #linkLayout + .edit-controls { padding:0; border:none; gap:10px; }
+  .board-right .edit-controls button,#linkLayout { width:44px; padding:0; }
+  .board-right .mode-switch svg { display:block; font-size:20px; }
+  .board-right #addLinkBtn span,.board-right .mode-switch[aria-checked=false] span { display:none; }
+  .board-right #addLinkBtn svg { font-size:21px; }
+  .board-right #addLinkBtn { gap:0; }
+  #linkLayout,.board-right .mode-switch[aria-checked=false] { background:var(--surface); border:1px solid var(--border); box-shadow:var(--shadow-sm); }
+  [data-editing=nav] .board-right .mode-switch { width:auto; color:var(--primary); background:transparent; padding:0 6px; }
+  [data-editing=nav] .board-right .mode-switch svg { display:none; }
+  #selectedCount { margin:0; }
+  #linkBatch {
+    position:fixed; z-index:8; inset:auto 12px calc(12px + env(safe-area-inset-bottom));
+    padding:6px; background:var(--surface); border:1px solid var(--border); border-radius:15px;
+    box-shadow:0 5px 26px #13234522; gap:0;
+  }
+  #linkBatch :is(label,button) { flex:1; border:0; font-size:16px; }
+  #linkBatch label { border-right:1px solid var(--border); border-radius:0; }
+  [data-editing=nav] #urlGrid { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
+  [data-editing=nav] ~ #toTop { bottom:100px; }
+}

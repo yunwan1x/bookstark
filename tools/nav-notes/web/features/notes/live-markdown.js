@@ -1,3 +1,6 @@
+import { tableTools } from './table-tools.js';
+import { tableAt, fenceAt } from './blocks.js';
+import { highlight } from './highlight.js';
 import {
   EditorState, EditorView, StateField, Decoration, WidgetType, Compartment,
   keymap, defaultKeymap, history, historyKeymap, undo, redo, placeholder,
@@ -23,6 +26,31 @@ class TaskBox extends WidgetType {
   }
 }
 
+function selectCell(view,a,b) {
+  // Adjacent hidden pipes have no DOM text node for a native caret.
+  if (a === b) {
+    view.dispatch({changes:{from:a,insert:'  '},selection:{anchor:a+1},scrollIntoView:true});
+    return;
+  }
+  const text = view.state.sliceDoc(a,b);
+  const anchor = a + text.length - text.trimStart().length;
+  view.dispatch({selection:{anchor,head:anchor+text.trim().length},scrollIntoView:true});
+}
+
+class EmptyCell extends WidgetType {
+  constructor(at) { super(); this.at = at; }
+  toDOM(view) {
+    const cell = document.createElement('span');
+    cell.className = 'live-cell';
+    cell.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      selectCell(view,this.at,this.at);
+      view.focus();
+    });
+    return cell;
+  }
+}
+
 const styles = {'**':'bold', '*':'italic', '~~':'strike', '==':'highlight', '`':'code'};
 
 // Decorations only affect presentation. Document offsets always refer to Markdown.
@@ -36,7 +64,14 @@ function decorate(doc) {
   const mark = (from, to, name) => {
     if (to > from) ranges.push(Decoration.mark({class:'live-' + name}).range(from, to));
   };
-  let fenced = false;
+  const cells = [], code = [];
+  const paint = (start,text,hint) => {
+    const {lang,tokens} = highlight(text,hint);
+    for (const {from,to,color} of tokens) {
+      ranges.push(Decoration.mark({class:'syntax-' + color}).range(start+from,start+to));
+    }
+    return lang;
+  };
   for (let i = 1; i <= doc.lines; i++) {
     const row = doc.line(i);
     const tags = i === 1 ? tagPrefix(row.text) : '';
@@ -47,13 +82,54 @@ function decorate(doc) {
       if (body) hide(row.from, from);
       else mark(row.from, from, 'tag');
     }
-    if (body.startsWith('```')) {
-      if (!/^```.+```$/.test(body)) fenced = !fenced;
-      line('fence');
+    const next = n => i+n <= doc.lines ? doc.line(i+n).text : undefined;
+    const block = fenceAt(body,next);
+    if (block) {
+      if (block.inline) {
+        line('code');
+        hide(from,from+3);
+        hide(row.to-3,row.to);
+        paint(from+3,block.text);
+      } else {
+        const lang = paint(row.to+1,block.text,block.hint);
+        ranges.push(Decoration.line({class:'live-fence',
+          attributes:{'data-lang':block.hint ? '' : lang || '代码'}}).range(row.from));
+        hide(from,from+3);
+        for (let j = 1; j < block.size; j++) {
+          const end = block.closed && j === block.size-1;
+          if (end) hide(doc.line(i+j).from,doc.line(i+j).to);
+          ranges.push(Decoration.line({class:end ? 'live-end' : 'live-block'}).range(doc.line(i+j).from));
+        }
+      }
+      i += block.size-1;
+      code.push([from,doc.line(i).to]);
       continue;
     }
-    if (fenced || looksLikeCommandOrPath(body)) {
+    const grid = tableAt(body,next);
+    if (grid) {
+      grid.rows.forEach((columns,r) => {
+        const cur = r ? doc.line(i+r+1) : row;
+        const base = r ? cur.from : from;
+        ranges.push(Decoration.line({class:'live-row' + (r ? '' : ' live-head'),
+          attributes:{style:'--cols:'+columns.length}}).range(cur.from));
+        let pos = base;
+        columns.forEach((cell,j) => {
+          const a = base+cell.from, b = base+cell.to;
+          if (a > pos) hide(pos,a);
+          if (a === b) ranges.push(Decoration.widget({widget:new EmptyCell(a)}).range(a));
+          else mark(a,b,'cell cell-'+grid.align[j]);
+          cells.push({a,b,row:r,col:j,start:from,columns:columns.length,table:i,exit:doc.line(i+grid.rows.length).to});
+          pos = b;
+        });
+        if (pos < cur.to) hide(pos,cur.to);
+      });
+      hide(row.to,doc.line(i+1).to);
+      i += grid.rows.length;
+      continue;
+    }
+    if (looksLikeCommandOrPath(body)) {
       line('code');
+      paint(from,body);
       continue;
     }
     const prefix = body.match(/^(#{1,3} |-[ ]\[[ xX]\] |[-*] |\d+\. |> )/);
@@ -82,10 +158,16 @@ function decorate(doc) {
       const start = from + match.index, end = start + match[0].length;
       hide(start, start + token.length);
       mark(start + token.length, end - token.length, styles[token]);
+      if (match[1]) paint(start+1,match[2]);
       hide(end - token.length, end);
     }
   }
-  return {visible:Decoration.set(ranges,true), atomic:Decoration.set(hidden,true)};
+  return {cells,code,visible:Decoration.set(ranges,true), atomic:Decoration.set(hidden,true)};
+}
+
+function activeCell(state) {
+  const {from,to} = state.selection.main;
+  return state.field(live,false)?.cells.find(({a,b}) => from >= a && to <= b);
 }
 
 const live = StateField.define({
@@ -93,6 +175,12 @@ const live = StateField.define({
   update: (value, tr) => tr.docChanged ? decorate(tr.newDoc) : value,
   provide: field => [
     EditorView.decorations.from(field, value => value.visible),
+    EditorView.decorations.compute(['selection',field], state => {
+      const cell = activeCell(state);
+      if (!cell) return Decoration.none;
+      const active = Decoration.line({class:'live-current',attributes:{style:'--col:'+cell.col}});
+      return Decoration.set([active.range(state.doc.lineAt(cell.a).from)]);
+    }),
     EditorView.atomicRanges.of(view => view.state.field(field).atomic),
   ],
 });
@@ -116,7 +204,9 @@ export function mountEditor(input, keydown) {
   input.required = false;
   input.autofocus = false;
   let syncing = false;
+  const refreshTable = tableTools(host,activeCell);
   function sync(update) {
+    if (update.docChanged || update.selectionSet || update.startState.field(live,false) !== update.state.field(live,false)) refreshTable(update.view);
     if (!update.docChanged && !update.selectionSet) return;
     const {from, to} = update.state.selection.main;
     if (update.docChanged) input.value = update.state.doc.toString();
@@ -143,7 +233,34 @@ export function mountEditor(input, keydown) {
     });
   }
   const view = new EditorView({state:state(), parent:host});
-  view.contentDOM.addEventListener('keydown', keydown, true);
+  refreshTable(view);
+  view.contentDOM.addEventListener('keydown', e => {
+    const layout = view.state.field(live,false);
+    const {from,to} = view.state.selection.main;
+    if (layout && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Enter' && layout.code.some(([a,b]) => from >= a && from <= b)) return;
+      if (e.key === 'Tab' || e.key === 'Enter') {
+        const index = layout.cells.findIndex(({a,b}) => from >= a && to <= b);
+        if (index >= 0) {
+          const step = e.key === 'Tab' ? 1 : layout.cells[index].columns;
+          const target = layout.cells[index + (e.shiftKey ? -step : step)];
+          const current = layout.cells[index];
+          if (target?.table === current.table) {
+            e.preventDefault();
+            selectCell(view,target.a,target.b);
+            return;
+          }
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            view.dispatch({changes:{from:current.exit,insert:'\n'},selection:{anchor:current.exit+1},
+              scrollIntoView:true,userEvent:'input'});
+            return;
+          }
+        }
+      }
+    }
+    keydown(e);
+  }, true);
   editors.set(input, {
     focus: () => view.focus(),
     history: type => (type === 'undo' ? undo : redo)(view),
@@ -160,6 +277,7 @@ export function mountEditor(input, keydown) {
   });
   form.addEventListener('editor-reset', () => {
     view.setState(state());
+    refreshTable(view);
     input.setSelectionRange(input.value.length, input.value.length);
     view.requestMeasure();
   });

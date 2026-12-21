@@ -166,3 +166,20 @@
   #linkDialog:not(.inline-link) { width:100%; margin:auto 0 0; max-width:none; }
   #linkDialog:not(.inline-link) #linkForm { border-radius:20px 20px 0 0; }
 }
+.icon-filters,.icon-pages { display:flex; align-items:center; gap:4px; font-size:13px; }
+.icon-filters button,.icon-pages button { padding:0 10px; min-height:34px; border-radius:8px; font-weight:600; }
+.icon-filters button[aria-pressed=true] { background:var(--primary-soft); color:var(--primary); }
+.icon-pages button { background:var(--surface); border:1px solid var(--border); }
+.icon-pages button:disabled { opacity:.45; }
+#iconCount { margin-right:auto; color:var(--text-2); font-size:12px; }
+#linkIconGrid { position:relative; max-height:179px; grid-template-columns:repeat(auto-fill,minmax(39px,1fr)); overscroll-behavior:contain; }
+#linkIconGrid .icon-choice { height:40px; font-size:18px; }
+#linkIconGrid .is-auto-chip { font-size:13px; }
+#linkIconGrid .brand-choice { font-size:22px; }
+#linkForm .icon-toolbar-right { flex:1; min-width:min(230px,100%); }
+#iconSearchInput { flex:1; width:0; }
+@media(max-width:540px) {
+  .icon-filters button { flex:1; padding:0; }
+  .icon-pages button { padding:0 6px; }
+  #linkForm #linkIconGrid { grid-template-columns:repeat(6,minmax(0,1fr)); }
+}

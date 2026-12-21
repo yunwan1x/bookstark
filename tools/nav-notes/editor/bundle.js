@@ -19,3 +19,16 @@ const notices = [...packages].sort().map(name => {
   return name + '\n' + license;
 });
 writeFileSync(dir + '/LICENSE-codemirror.txt', notices.join('\n'));
+
+// Run only Prism's tokenizer. Keep it isolated from the host page and its DOM.
+const prism = 'node_modules/prismjs';
+const grammars = ['core','markup','css','clike','javascript','typescript','jsx','tsx',
+  'python','bash','go','java','c','cpp','csharp','rust','sql','json','yaml','docker',
+  'ruby','kotlin','swift','powershell','diff','ini','toml','lua','markup-templating','php'];
+const source = grammars.map(name => readFileSync(prism + '/components/prism-' + name + '.js','utf8'));
+await build({
+  stdin:{contents:source.join('\n;\n') + '\nexport default Prism;'},
+  define:{window:'undefined',document:'undefined',global:'undefined',module:'undefined',WorkerGlobalScope:'undefined'},
+  outfile:dir + '/prism.js', format:'esm', minify:true
+});
+writeFileSync(dir + '/LICENSE-prism.txt', readFileSync(prism + '/LICENSE'));

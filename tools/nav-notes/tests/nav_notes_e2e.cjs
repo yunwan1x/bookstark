@@ -17,6 +17,7 @@ const MIME = {
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -83,6 +84,8 @@ function startStaticServer(root) {
 
     // 1. Initial sample data & default single-tab view (导航 only, 随记 hidden!)
     assert.strictEqual((await page.locator('h1').textContent()).trim(), '极简导航 & 随记', 'brand renamed to 极简导航 & 随记');
+    assert(await page.locator('.brand img').evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }), 'Local logo loaded');
+    assert.equal(await page.locator('#viewSeg button svg').count(),2, 'Both view tabs have icons');
     assert.strictEqual(await page.locator('.brand-sub').count(), 0, 'no subtitle in header');
     assert.strictEqual(await page.locator('#urlBoardSection').isVisible(), true, 'URL board visible by default');
     assert.strictEqual(await page.locator('#notesSection').isVisible(), false, 'Notes hidden on default Nav tab');
@@ -106,10 +109,11 @@ function startStaticServer(root) {
     await page.click('[data-view-tab="nav"]');
 
     // 2. Switch environment: 公网 -> 内网
-    assert.deepStrictEqual(await page.locator('#envBar [role=radio]').allInnerTexts(), ['公网','内网']);
-    assert.strictEqual(await page.locator('#envBar [aria-checked=true]').getAttribute('data-env-id'), 'public');
+    assert.deepStrictEqual(await page.locator('#envBar [role=radio]').allInnerTexts(), ['公网','内网','测试']);
+    assert.strictEqual(await page.locator('#envBar [aria-checked=true]').getAttribute('data-env-id'), 'test');
     const bsLink = page.locator('.url-tile', { hasText: 'BookStark 云市场' }).locator('a.url-tile-link');
     assert.strictEqual(await bsLink.getAttribute('href'), 'https://cloud.vs2010wy.top/');
+    await page.click('#envTrigger');
     await page.click('.env-pill[data-env-id="lan"]');
     assert.strictEqual(await bsLink.getAttribute('href'), 'http://192.168.10.10:8089/');
     // Fallback URL (GitHub has no LAN url) still works with default URL
@@ -121,10 +125,10 @@ function startStaticServer(root) {
     const comfy = page.locator('.url-tile', { hasText: 'ComfyUI 出图台' });
     assert.strictEqual(await comfy.innerText(), 'ComfyUI 出图台');
     await comfy.click({ button: 'right' });
-    assert.deepStrictEqual(await page.locator('#linkActions .destinations strong').allInnerTexts(), ['公网', '内网 · 当前']);
-    assert.strictEqual(await page.locator('#linkActions .destinations a').last().getAttribute('href'), 'http://192.168.10.25:8188/');
+    assert.deepStrictEqual(await page.locator('#linkActions .destinations strong').allInnerTexts(), ['公网', '内网 · 当前', '测试']);
+    assert.strictEqual(await page.locator('#linkActions .destinations a').nth(1).getAttribute('href'), 'http://192.168.10.25:8188/');
 
-    // 4. The editor has only two network fields.
+    // 4. Existing custom addresses survive editing another environment.
     await page.click('#quickLinkEdit');
     assert.strictEqual(await page.inputValue('#linkDefaultUrlInput'), 'https://comfy.example.com/');
     assert.strictEqual(await page.inputValue('#linkLanUrlInput'), 'http://192.168.10.25:8188/');
@@ -135,7 +139,7 @@ function startStaticServer(root) {
     assert.strictEqual(saved.links[1].envUrls.test, legacy.links[1].envUrls.test);
     assert.strictEqual(saved.links[1].envUrls.lan, 'http://192.168.10.26:8188/');
 
-    // 5. A new URL has just two fixed address fields.
+    // 5. A new URL can leave custom environments empty.
     await page.click('#addLinkBtn');
     await page.fill('#linkTitleInput', 'NAS 管理');
     await page.fill('#linkGroupInput', '自托管');
@@ -153,6 +157,7 @@ function startStaticServer(root) {
     assert.equal(await page.textContent('#linkActions .link-intro'), intro);
     await page.keyboard.press('Escape');
     assert.strictEqual(await nasLink.getAttribute('href'), 'http://192.168.10.10:5000/');
+    await page.click('#envTrigger');
     await page.click('.env-pill[data-env-id="public"]');
     assert.strictEqual(await nasLink.getAttribute('href'), url + '/');
     // Real favicon loaded on local test server!
@@ -287,8 +292,11 @@ function startStaticServer(root) {
     await require('./gestures.cjs')({browser, url, errors});
     await require('./desk.cjs')({browser, url, shots: SHOT_DIR, errors});
     await require('./modern.cjs')({browser, url, errors});
+    await require('./toolbar.cjs')({browser, url, errors});
+    await require('./icons.cjs')({browser, url, errors, shots:SHOT_DIR});
     await require('./inline.cjs')({browser, url, errors});
     await require("./live.cjs")({browser,url,errors});
+    await require("./blocks.cjs")({browser,url,errors});
     await require("./unified.cjs")({browser, url, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
     console.log('PASS: NavNotes E2E (two separate tabs, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');

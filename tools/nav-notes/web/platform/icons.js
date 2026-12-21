@@ -1,3 +1,4 @@
+import { families } from './fa-index.js';
 import { safeUrl } from '../features/navigation/links.js';
 
 export const TONES = ['blue', 'green', 'purple', 'amber', 'pink', 'cyan'];
@@ -9,7 +10,7 @@ export const SWATCH_HEX = {
   pink: '#db2777',
   cyan: '#0891b2',
 };
-export const FA_ICONS = [
+const frequent = [
   { id: 'globe', kw: 'globe web 网站 网页 公网' },
   { id: 'server', kw: 'server 主机 服务器 vps' },
   { id: 'cloud', kw: 'cloud 云 网盘 服务' },
@@ -59,7 +60,21 @@ export const FA_ICONS = [
   { id: 'paper-plane', kw: 'plane 传输 邮件 消息 推送' },
   { id: 'link', kw: 'link 链接 入口 跳转' },
 ];
-export const FA_ICON_SET = new Set(FA_ICONS.map((x) => x.id));
+// Preserve the original solid IDs and stable automatic choices across upgrades.
+const keywords = new Map(frequent.map(({id,kw}) => [id,kw]));
+export const FA_ICONS = Object.entries(families).flatMap(([family,entries]) =>
+  entries.map(entry => {
+    const name = entry.split(' ')[0];
+    const id = family === 'solid' ? name : family + ':' + name;
+    return {id,name,family,kw:entry + ' ' + (keywords.get(name) || '')};
+  }));
+const byId = new Map(FA_ICONS.map(icon => [icon.id,icon]));
+export const FA_ICON_SET = new Set(byId.keys());
+export function faMarkup(id) {
+  const {family,name} = byId.get(id) || byId.get('globe');
+  return `<i class="fa-${family} fa-${name}" aria-hidden="true"></i>`;
+}
+export const frequentIcons = frequent.map(icon => byId.get(icon.id)).filter(Boolean);
 
 function hashSeed(str) {
   let h = 2166136261;
@@ -72,7 +87,7 @@ function hashSeed(str) {
 }
 
 export function hashFaIcon(seed) {
-  return FA_ICONS[hashSeed(seed) % FA_ICONS.length].id;
+  return frequent[hashSeed(seed) % frequent.length].id;
 }
 
 export function resolveIconMeta(link, resolvedUrl) {

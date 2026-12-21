@@ -11,9 +11,13 @@ export const board = `
     <main class="links-main">
     <div class="board-right">
       <h2 id="linkHeading"></h2><button id="selectLinks" hidden>全选</button>
-      <div class="env-bar" id="envBar" role="radiogroup" aria-label="当前环境"></div>
-      <div class="layouts"><button id="showGrid" aria-label="图标模式">${outline("grid")}</button>
-      <button id="linkLayout" aria-label="列表模式">${outline("list")}</button></div>
+      <strong id="selectedCount" aria-live="polite" hidden></strong>
+      <div id="linkBatch" hidden>
+        <label>${outline('folder')}移动<select id="batchGroup" aria-label="移动到分组"></select></label>
+        <button id="batchDelete">${outline('trash')}删除</button>
+      </div>
+      <div class="env-bar" id="envBar"></div>
+      <button id="linkLayout"></button>
       <div class="edit-controls">
       <button type="button" class="mode-switch" role="switch" data-edit-mode="nav" aria-checked="false">
         ${outline("sort")}<span id="linkMode">整理</span>
@@ -26,8 +30,6 @@ export const board = `
   <div class="board-body" id="urlBoardBody">
     <div class="url-grid" id="urlGrid"></div>
   </div>
-  <div id="linkBatch" hidden><strong id="selectedCount"></strong>
-    <select id="batchGroup" aria-label="移动到分组"></select><button id="batchDelete">删除</button></div>
   </main>
 </section>
 `;

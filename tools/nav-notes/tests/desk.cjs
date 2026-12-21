@@ -48,11 +48,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
       await page.click('[data-view-tab=' + view + ']');
       assert.deepEqual(await bounds(), original, 'Stable header in ' + view);
     }
-    const scroll = page.locator('.env-scroll');
-    assert.equal(await scroll.evaluate((el) => getComputedStyle(el).overflowY), 'hidden');
-    assert(await scroll.evaluate((el) =>
-      el.querySelector('.thumb').getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom,
-    ));
+    assert(await page.locator('#envTrigger').isVisible());
   }
   await checkHeader();
   assert.deepEqual(await page.locator('[data-view-tab]').evaluateAll(nodes => nodes.map(el => el.dataset.viewTab)), ['nav','notes']);
@@ -80,12 +76,8 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.check('.task input >> nth=0');
   await page.uncheck('.task input >> nth=0');
   await page.click('[data-view-tab=nav]');
-  const bar = await page.locator('.track').boundingBox();
-  await page.mouse.move(bar.x + 4, bar.y + 6);
-  await page.mouse.down();
-  await page.mouse.move(bar.x + bar.width - 4, bar.y + 6, { steps: 5 });
-  assert.equal(await page.locator('.env-pill.active').getAttribute('data-env-id'), 'public');
-  await page.mouse.up();
+  await page.click('#envTrigger');
+  await page.click('[data-env-id=lan]');
   assert.equal(await page.locator('.env-pill.active').getAttribute('data-env-id'), 'lan');
   await page.hover('.url-tile:nth-child(3)');
   await shot('nav');
@@ -117,6 +109,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.keyboard.press('Escape');
   await page.click('[data-view-tab=nav]');
   assert.deepEqual(await page.locator('.env-pill').allInnerTexts(), ['公网', '内网']);
+  await page.click('#envTrigger');
   await page.locator('.env-pill.active').press('ArrowLeft');
   assert.equal(await page.locator('.env-pill:focus[aria-checked=true]').innerText(), '公网');
   await page.keyboard.press('ArrowRight');
@@ -154,6 +147,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.keyboard.press('Escape');
   assert.equal(await page.inputValue('#noteInput'), '草稿');
   await page.click('[data-view-tab=nav]');
+  await page.click('#envTrigger');
   await page.click('.env-pill[data-env-id=public]');
   await page.reload({ waitUntil: 'networkidle' });
   assert.equal(await page.locator('canvas').count(), 0);
@@ -183,6 +177,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
       await page.locator('.palette .modal-box').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     );
     await page.keyboard.press('Escape');
+    await page.click('#envTrigger');
     const switches = page.locator('#envBar [role=radio]:visible');
     assert.deepEqual(await switches.allInnerTexts(), ['公网', '内网']);
     assert(await switches.evaluateAll((buttons) => buttons.every((b) =>
@@ -263,6 +258,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.click('#linkForm [type=submit]');
   assert(await page.locator('#groupTabs').isVisible());
   for (const id of ['public', 'lan']) {
+    await page.click('#envTrigger');
     await page.click('[data-env-id=' + id + ']');
     assert.equal(await page.getAttribute('.url-tile-link', 'href'), 'http://192.168.1.200/');
   }

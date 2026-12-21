@@ -1,3 +1,5 @@
+import { tableAt, fenceAt } from './blocks.js';
+import { highlight, codeHTML } from './highlight.js';
 import { esc } from '../../ui/dom.js';
 import { safeUrl } from '../navigation/links.js';
 import { filterKey, looksLikeCommandOrPath, tagTokens } from './syntax.js';
@@ -14,8 +16,10 @@ function plain(text) {
   return html + esc(text.slice(offset));
 }
 
-function codeRow(text) {
-  return '<div class="code-chip-row"><code>' + esc(text) +
+function codeRow(text, hint) {
+  const {lang,tokens} = highlight(text,hint);
+  const label = hint !== undefined && lang ? '<small>' + esc(lang) + '</small>' : '';
+  return '<div class="code-chip-row">' + label + '<code>' + codeHTML(text,tokens) +
     '</code><button type="button" class="copy-btn" data-copy="' + esc(text) + '">复制</button></div>';
 }
 
@@ -28,7 +32,7 @@ function inline(line, depth = 0) {
     const [raw, code, label, address, marker, inner] = match;
     html += plain(line.slice(offset, match.index));
     if (code) {
-      html += '<code>' + esc(code) + '</code>';
+      html += '<code>' + codeHTML(code, highlight(code).tokens) + '</code>';
     } else if (marker) {
       const tag = styles[marker];
       html += '<' + tag + '>' + inline(inner, depth + 1) + '</' + tag + '>';
@@ -42,34 +46,30 @@ function inline(line, depth = 0) {
   return html + plain(line.slice(offset));
 }
 
-function cells(line) {
-  return line.trim().slice(1, -1).split('|').map(s => s.trim());
-}
-
-function table(rows) {
-  return '<div class="table-scroll"><table>' + rows.map((row, i) => {
-    const cell = i ? 'td' : 'th';
-    return '<tr>' + cells(row).map(s => '<' + cell + '>' + inline(s) + '</' + cell + '>').join('') + '</tr>';
+function table({rows,align}) {
+  return '<div class="table-scroll"><table>' + rows.map((row,i) => {
+    const tag = i ? 'td' : 'th';
+    return '<tr>' + row.map(({text},j) => '<' + tag + ' class="cell-' + align[j] + '">' +
+      inline(text.replace(/\\\|/g,'|')) + '</' + tag + '>').join('') + '</tr>';
   }).join('') + '</table></div>';
 }
 
 export function renderNoteBody(content, tasksOnly = false) {
   const lines = String(content || '').split('\n');
-  let offset = 0, html = '', fence = null;
+  let offset = 0, html = '';
   for (let i = 0; i < lines.length; i++) {
     const start = offset;
     offset += lines[i].length + 1;
     const line = lines[i].replace(/\r$/, '');
-    if (/^```.+```$/.test(line) && !fence) {
-      if (!tasksOnly) html += codeRow(line.slice(3, -3));
+    const next = n => lines[i+n]?.replace(/\r$/, '');
+    const fence = fenceAt(line,next);
+    const grid = !fence && tableAt(line,next);
+    if (fence || grid) {
+      if (!tasksOnly) html += fence ? codeRow(fence.text,fence.hint) : table(grid);
+      const skip = fence ? fence.size - 1 : grid.rows.length;
+      for (let j = 0; j < skip; j++) offset += lines[++i].length + 1;
       continue;
     }
-    if (/^```/.test(line)) {
-      if (fence && !tasksOnly) html += codeRow(fence.join('\n'));
-      fence = fence ? null : [];
-      continue;
-    }
-    if (fence) { fence.push(line); continue; }
     if (!line.trim()) continue;
     const task = line.match(/^- \[([ xX])\] (.+)$/);
     if (tasksOnly && task?.[1] !== ' ') continue;
@@ -81,14 +81,6 @@ export function renderNoteBody(content, tasksOnly = false) {
     } else if (heading) {
       const tag = 'h' + (1 + heading[1].length);
       html += '<' + tag + '>' + inline(heading[2]) + '</' + tag + '>';
-    } else if (/^\|.*\|$/.test(line) && /^\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(lines[i + 1])) {
-      const rows = [line];
-      offset += lines[++i].length + 1;
-      while (/^\|.*\|\s*$/.test(lines[i + 1])) {
-        rows.push(lines[++i]);
-        offset += lines[i].length + 1;
-      }
-      html += table(rows);
     } else if (line === '---') {
       html += '<hr>';
     } else if (line.startsWith('> ')) {
@@ -102,6 +94,5 @@ export function renderNoteBody(content, tasksOnly = false) {
       html += '<div class="memo-line">' + inline(line) + '</div>';
     }
   }
-  if (fence && !tasksOnly) html += codeRow(fence.join('\n'));
   return html || (tasksOnly ? '' : '<div class="memo-line">（空记录）</div>');
 }

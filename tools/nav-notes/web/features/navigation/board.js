@@ -1,10 +1,11 @@
+import { outline } from '../../ui/outline.js';
 import { bindBatch, toggleTile, syncBatch } from './batch.js';
 import { bindGroups } from './groups.js';
 export { renderGroupTabs } from './groups.js';
 import { bundledMark } from '../../platform/brands.js';
 import { bindItemEditing, syncTargets } from '../../ui/edit-mode.js';
 import { $, esc } from '../../ui/dom.js';
-import { TONES, resolveIconMeta, hydrateFavicons } from '../../platform/icons.js';
+import { TONES, faMarkup, resolveIconMeta, hydrateFavicons } from '../../platform/icons.js';
 import { data, networks, state, viewPrefs, saveViewPrefs } from '../../app/store.js';
 import { resolveLink } from './links.js';
 import { linkMenu, recentLinks } from './link-menu.js';
@@ -96,7 +97,7 @@ export function renderUrlGrid() {
         '"' +
         favAttr +
         '>' +
-        (mark || '<i class="fa-solid fa-' + esc(iconMeta.faIcon) + '" aria-hidden="true"></i>') +
+        (mark || faMarkup(iconMeta.faIcon)) +
         '</span>' +
         '<span class="u-txt"><strong>' + esc(link.title) + '</strong>' +
         (link.description ? '<span class="intro">' + esc(link.description) + '</span>' : '') +
@@ -121,15 +122,16 @@ function applyLinkLayout() {
   const list = viewPrefs.linkLayout === 'list';
   const button = $('linkLayout');
   $('urlGrid').dataset.layout = viewPrefs.linkLayout;
-  button.setAttribute('aria-pressed', list);
-  $('showGrid').setAttribute('aria-pressed', !list);
+  button.innerHTML = outline(list ? 'list' : 'grid');
+  button.title = list ? '切换到图标模式' : '切换到列表模式';
+  button.setAttribute('aria-label',button.title);
 }
 
 export function bindBoard() {
   bindBatch();
   applyLinkLayout();
-  for (const id of ['showGrid','linkLayout']) $(id).onclick = () => {
-    viewPrefs.linkLayout = id === 'showGrid' ? 'grid' : 'list';
+  $('linkLayout').onclick = () => {
+    viewPrefs.linkLayout = viewPrefs.linkLayout === 'list' ? 'grid' : 'list';
     applyLinkLayout();
     saveViewPrefs();
   };

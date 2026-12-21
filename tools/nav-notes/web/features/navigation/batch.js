@@ -12,9 +12,14 @@ export function syncBatch(rebuild = false) {
   const cards = tiles();
   const visible = new Set(cards.map(c => c.dataset.linkId));
   for (const id of selected) if (!active || !visible.has(id)) selected.delete(id);
-  $('linkBatch').hidden = $('selectLinks').hidden = !active;
+  $('selectedCount').hidden = $('linkBatch').hidden = $('selectLinks').hidden = !active;
   $('linkMode').textContent = active ? '完成' : '整理';
-  $('selectLinks').textContent = cards.length && selected.size === cards.length ? '全不选' : '全选';
+  $('linkMode').parentElement.setAttribute('aria-label',$('linkMode').textContent);
+  $('linkMode').parentElement.title = $('linkMode').textContent;
+  const all = cards.length > 0 && selected.size === cards.length;
+  $('selectLinks').setAttribute('aria-pressed',String(all));
+  $('selectLinks').disabled = !cards.length;
+  $('selectLinks').textContent = all ? '全不选' : '全选';
   $('selectedCount').textContent = '已选 ' + selected.size + ' 项';
   $('batchGroup').disabled = $('batchDelete').disabled = !selected.size;
   if (active && rebuild) {

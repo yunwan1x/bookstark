@@ -33,7 +33,7 @@ module.exports = async function modern({ browser, url, errors }) {
       document.querySelector('.u-txt strong').textContent = '很长的网址名称'.repeat(8);
     });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.click('#showGrid');
+    await page.click('#linkLayout');
     assert(await description.isHidden());
     await page.click('[data-view-tab=notes]');
     await page.click('#write');

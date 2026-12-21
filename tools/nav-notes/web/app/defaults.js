@@ -8,7 +8,7 @@ const networks = [
 // A previous version allowed deleting and recreating a network under a new ID.
 // Keep those IDs and any other records so old addresses survive exports and edits.
 export function ensureNetworks(record) {
-  return networks.map((network) => {
+  const fixed = networks.map((network) => {
     const existing = record.envs.find((env) => env.name === network.name);
     if (existing) return { ...network, id: existing.id };
     const taken = record.envs.some((env) => env.id === network.id);
@@ -16,6 +16,7 @@ export function ensureNetworks(record) {
     record.envs.push(added);
     return added;
   });
+  return [...fixed,...record.envs.filter(env => !fixed.some(f => f.id === env.id))];
 }
 
 const examples = [

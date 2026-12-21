@@ -27,7 +27,7 @@ export const linkForm = `
           <span>内网网址</span>
           <input type="url" autocomplete="off" id="linkLanUrlInput" placeholder="http://192.168.1.10">
         </label>
-        <small>只填一个网址时，两档共用。</small>
+        <small>只填一个网址时，所有环境共用。</small>
       </div>
 
       <label class="field link-description">
@@ -54,12 +54,24 @@ export const linkForm = `
         <div class="icon-toolbar">
           <div class="color-swatches" id="linkColorSwatches"></div>
           <div class="icon-toolbar-right">
-            <input type="search" id="iconSearchInput" class="icon-search" placeholder="筛选图标…">
-            <button type="button" class="btn btn-soft btn-xs" id="randomIconBtn" title="按 Hash 或随机选一个图标"><i class="fa-solid fa-shuffle"></i> 换一个</button>
+            <input type="search" id="iconSearchInput" class="icon-search" aria-label="搜索图标" placeholder="搜索名称或别名">
+            <button type="button" class="btn btn-soft btn-xs" id="randomIconBtn" title="从当前结果随机选择图标"><i class="fa-solid fa-shuffle"></i> 换一个</button>
           </div>
         </div>
 
-        <div class="icon-grid" id="linkIconGrid" role="listbox" aria-label="FontAwesome 图标选择"></div>
+        <div class="icon-filters" id="iconFilters" role="group" aria-label="图标分类">
+          <button type="button" data-family="all">全部</button>
+          <button type="button" data-family="solid">实心</button>
+          <button type="button" data-family="regular">常规</button>
+          <button type="button" data-family="brands">品牌</button>
+          <button type="button" data-family="color">彩色</button>
+        </div>
+        <div class="icon-grid" id="linkIconGrid" role="group" aria-label="图标选择"></div>
+        <div class="icon-pages">
+          <span id="iconCount" aria-live="polite"></span>
+          <button type="button" id="prevIcons">上一页</button>
+          <button type="button" id="nextIcons">下一页</button>
+        </div>
 
         <label class="field" id="customFaviconField">
           <span>自定义 Favicon 地址（选填）</span>
