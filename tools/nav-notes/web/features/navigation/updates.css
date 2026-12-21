@@ -27,29 +27,6 @@
 @media (max-width: 850px) {
   #linkForm :is(input, select, textarea) { font-size: 16px; min-height: 42px; }
 }
-.board-head .board-right .edit-controls {
-  background: none;
-  box-shadow: none;
-  font-size: clamp(14px, 1.32cqw, 20px);
-  gap: .45em;
-}
-.board-head .mode-switch { order: -1; padding-inline: .65em; }
-.board-head .mode-switch::before { display: none; }
-.board-head .mode-switch[aria-checked=true] { color: var(--primary); }
-#addLinkBtn {
-  background: var(--orange);
-  border-radius: .8em;
-  color: #2b1704;
-  box-shadow: inset 1px 2px 2px #fff7, 0 3px #ae4400, 0 5px 6px #45200060;
-}
-@container board (max-width: 450px) {
-  .board-head .edit-controls button { padding-inline: .52em; }
-  .board-head .board-right .edit-controls { gap: .1em; }
-}
-@container board (max-width: 312px) {
-  #addLinkBtn span { display: none; }
-  #addLinkBtn { width: 44px; }
-}
 .link-description { grid-column: 1 / -1; }
 #linkDescriptionInput {
   font: inherit;
@@ -63,17 +40,3 @@
   color: var(--text);
 }
 #padPreview { display: none; }
-@media (min-width: 910px) {
-  #linkForm .form-row .link-description:not(#customFaviconField) > span:before { content: '\f249'; }
-  #iconOptions:not([open]) + #padPreview {
-    display: flex;
-    grid-area: 1/2/3/3;
-    place-self: center;
-    width: 86%;
-    margin-top: 3em;
-    pointer-events: none;
-  }
-  #padPreview .url-tile-link { min-height: 8em; }
-}
-@media (max-width: 850px) { #linkDescriptionInput { font-size: 16px; } }
-.link-intro { overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.55; margin: 0; }

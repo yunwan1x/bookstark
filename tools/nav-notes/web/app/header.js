@@ -1,7 +1,7 @@
 export const header = `
 <header class="topbar">
   <div class="brand">
-    <div class="brand-logo" aria-hidden="true"><i class="fa-solid fa-book-open"></i></div>
+    <div class="brand-logo" aria-hidden="true"><i class="fa-solid fa-bookmark"></i></div>
     <div class="brand-text">
       <h1>极简导航 &amp; 随记</h1><strong>BookStark</strong>
     </div>

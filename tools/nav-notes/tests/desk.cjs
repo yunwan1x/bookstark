@@ -25,7 +25,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   assert.equal(await page.locator('.url-tile .intro').count(), 12);
   await page.hover('.url-tile:nth-child(3)');
   await page.waitForFunction(() => getComputedStyle(
-    document.querySelector('.url-tile:nth-child(3) a')).transform !== 'none');
+    document.querySelector('.url-tile:nth-child(3)')).backgroundColor !== 'rgba(0, 0, 0, 0)');
   const shot = async (name) => {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(450);
@@ -174,7 +174,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     }
     await page.click('#settingsMenuBtn');
     const menu = await page.locator('#settingsMenu').boundingBox();
-    assert(menu.x >= 0 && menu.x + menu.width <= width + 1);
+    assert(Math.abs(menu.x) < 1 && Math.abs(menu.width - width) < 1);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+k');
     await page.fill('.palette input', 'docker');
@@ -197,7 +197,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(shots, 'desk-mobile.png'), fullPage: true });
   for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 600 });
+    await page.setViewportSize({ width, height: 450 });
     await page.evaluate(() => scrollTo(0, 0));
     const bar = page.locator('.topbar');
     const start = await bar.boundingBox();
@@ -240,7 +240,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   const checkFrame = async () => {
     const frame = await page.locator('#linkForm').boundingBox();
     const lip = await page.locator('#linkDialog').evaluate((el) =>
-      parseFloat(getComputedStyle(el, '::after').top),
+      parseFloat(getComputedStyle(el).paddingTop),
     );
     for (const selector of ['#linkDialogTitle', '.icon-close', '.modal-foot .btn:visible']) {
       for (const control of await page.locator('#linkForm ' + selector).all()) {
@@ -307,7 +307,7 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     Math.max(0, startLeft - step) + 1);
   await page.click('#groupNext');
   await page.waitForFunction(limit => document.querySelector('#groupTabs').scrollLeft >= limit, startLeft - 1);
-  for (const [width, columns] of [[1440, 4], [768, 3], [390, 2], [360, 2], [320, 2]]) {
+  for (const [width, columns] of [[1440, 5], [768, 4], [390, 4], [360, 4], [320, 3]]) {
     await page.setViewportSize({ width, height: 820 });
     await page.click('#groupMore');
     const menu = await page.locator('#groupPicker').boundingBox();
@@ -327,5 +327,5 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     return tab.left >= box.left && tab.right <= box.right;
   });
   await page.close();
-  console.log('PASS: paper pads, drag, quick menu, palette, workspace bridge mock, lightweight mode, mobile dialogs');
+  console.log('PASS: flat bookmarks, drag, quick menu, palette, workspace bridge mock, lightweight mode, mobile dialogs');
 };

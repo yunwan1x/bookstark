@@ -39,8 +39,7 @@ export function defaultData() {
     schema: 1,
     envs: networks.map((env) => ({ ...env })),
     defaultEnv: 'public',
-    links: examples.map(([title, host, group, description], index) => ({
-      paper: index,
+    links: examples.map(([title, host, group, description]) => ({
       id: genId(),
       title,
       description,

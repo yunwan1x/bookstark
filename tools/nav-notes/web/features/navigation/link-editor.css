@@ -127,261 +127,27 @@
 .address-fields small {
   color: var(--text-2);
 }
-@media (min-width: 910px) {
-  #linkDialog {
-    max-width: 990px;
-  }
-  #linkForm .modal-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    grid-template-rows: auto 1fr;
-    gap: 22px;
-    padding: 24px;
-  }
-  #iconOptions {
-    grid-area: 1/2/3/3;
-  }
-  #linkForm .form-row {
-    grid-template-columns: 1fr;
-  }
-  #linkForm .icon-grid {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    max-height: 142px;
-  }
-  #linkForm .icon-choice {
-    box-shadow: var(--bevel);
-  }
-  #linkForm .icon-config-head {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  #linkForm .icon-preview-wrap {
-    flex-direction: column;
-    text-align: center;
-  }
-  #linkForm .icon-mode-tabs {
-    align-self: center;
-  }
-  #linkIconPreview {
-    height: 93px;
-    width: 124px;
-    border-radius: 15px;
-    background: var(--key) !important;
-    box-shadow: var(--bevel);
-  }
-  #linkForm .field > span,
-  #linkForm .icon-config-title {
-    font-size: 15px;
-  }
-}
-@media (max-width: 540px) {
-  #linkForm .icon-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  #linkForm .icon-toolbar-right {
-    max-width: 100%;
-  }
-  .field,
-  .icon-config-box,
-  .icon-search {
-    min-width: 0;
-  }
-}
-#linkIconPreview strong {
-  display: none;
-}
-@media (min-width: 910px) {
-  #linkDialog {
-    max-width: clamp(940px, 79vw, 1390px);
-  }
-  #linkForm {
-    font-size: clamp(17px, min(1.55vw, 2.45vh), 27px);
-  }
-  #linkForm .modal-body {
-    grid-template-columns: 1.32fr 1fr;
-    gap: 1.1em 1.8em;
-    padding: 1.15em 1.3em;
-  }
-  #linkForm .field:not(#customFaviconField) {
-    display: grid;
-    grid-template-columns: 5.7em minmax(0, 1fr);
-    align-items: center;
-  }
-  #linkForm .field > span,
-  #linkForm .icon-config-title {
-    font-size: 1em;
-  }
-  #linkForm :is(input, select) {
-    font-size: 0.96em;
-    height: 2.26em;
-    padding: 0 0.65em;
-    border-radius: 0.45em;
-    width: 100%;
-  }
-  #linkForm .form-row {
-    gap: 1em;
-  }
-  #linkForm .icon-config-box {
-    background: none;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
-  }
-  #linkForm .icon-config-box {
-    border-left: 1px solid var(--border);
-    padding-left: 1.55em;
-    min-width: 0;
-  }
-  #linkForm #linkIconPreview {
-    width: 3em;
-    height: 2.58em;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 0.2em;
-    font-size: 2.55em;
-    background: var(--orange) !important;
-    box-shadow:
-      inset 3px 4px 4px #ffcf83,
-      inset -4px -6px 8px #ad390077,
-      0 0 0 4px #af4800,
-      0 9px #913e08,
-      0 13px 12px #42100088;
-    border-radius: 0.42em;
-    margin: 0.1em auto 0.28em;
-  }
-  #linkIconPreview strong {
-    display: block;
-    color: #301909;
-    font-size: 0.45em;
-    white-space: nowrap;
-    max-width: 90%;
-    text-overflow: ellipsis;
-    overflow: hidden;
-  }
-  #linkForm .icon-config-sub {
-    font-size: 0.69em;
-  }
-  #linkForm .icon-mode-tabs {
-    width: 100%;
-    box-shadow: var(--well);
-    border-radius: 0.6em;
-  }
-  #linkForm .icon-mode-btn {
-    flex: 1;
-    font-size: 0.85em;
-    padding: 0.27em;
-  }
-  #linkForm .icon-mode-btn.active,
-  #linkForm .icon-choice.active {
-    background: var(--orange);
-    box-shadow: var(--hot-edge);
-    color: white;
-  }
-  #linkForm .icon-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    max-height: 6.42em;
-    gap: 0.45em;
-    padding: 0.27em;
-    scrollbar-width: thin;
-  }
-  #linkForm .icon-choice {
-    font-size: 1.17em;
-    height: 2.15em;
-    border-radius: 0.5em;
-    background-color: var(--surface-2);
-  }
-  #linkForm .icon-choice.is-auto-chip {
-    font-size: 0.83em;
-    height: 3em;
-  }
-  #linkForm .icon-toolbar-right {
-    flex: 1;
-    min-width: 10em;
-    font-size: 0.8em;
-  }
-  #linkForm .btn-xs,
-  #linkForm #customFaviconField {
-    font-size: 0.8em;
-  }
-}
 #linkForm .brand-choice {
   font-size: 1.38em;
   height: auto;
   min-height: 1.85em;
 }
-#linkForm .icon-choice.brand-choice.active {
-  background: var(--surface);
-  box-shadow:
-    inset 0 0 0 3px #ff7700,
-    var(--bevel);
-}
+#introCount { float: right; }
+#linkForm #linkDescriptionInput { background: var(--surface); }
+#linkDescriptionInput:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+.link-intro { overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.55; }
+#linkForm .form-row { grid-template-columns: minmax(0,1.45fr) minmax(0,1fr); }
+#linkForm .icon-toolbar { flex-wrap: wrap; }
+#linkForm .icon-toolbar-right { min-width: 0; }
+#linkForm .icon-search { min-width: 0; }
+#linkForm .icon-choice { min-width: 0; }
 @media (min-width: 910px) {
-  #linkForm .icon-toolbar {
-    order: 2;
-  }
-  #linkForm #customFaviconField {
-    order: 3;
-  }
-  #linkForm .icon-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  #linkForm .icon-config-title {
-    font-size: 1.06em;
-  }
-  #linkForm .icon-config-sub {
-    display: none;
-  }
-  #linkForm #linkIconPreview {
-    box-shadow:
-      inset 3px 4px 4px #ffcf83,
-      inset -4px -6px 8px #ad390077,
-      0 0 0 4px #af4800,
-      0 9px #913e08,
-      0 13px 12px #42100088,
-      0 0 0 13px #99765360,
-      0 0 0 16px #fff6;
-  }
-  #linkForm .address-fields input {
-    font-family: monospace;
-  }
-  #linkForm .field:not(#customFaviconField) > span:before {
-    content: '\f0c1';
-    font: 900 0.9em 'Font Awesome 6 Free';
-    margin-right: 0.44em;
-  }
-  #linkForm .form-row .field:not(#customFaviconField):first-child > span:before {
-    content: '\f02b';
-  }
-  #linkForm .form-row .field:not(#customFaviconField):nth-child(2) > span:before {
-    content: '\f07b';
-  }
-  #linkForm .field:not(#customFaviconField) {
-    grid-template-columns: 6.65em minmax(0, 1fr);
-  }
-}
-
-/* Keep header, scrollable fields and actions inside the raised frame. */
-#linkForm {
-  padding: var(--lip);
-}
-#linkForm :is(.modal-head, .modal-foot) {
-  padding: 0.8em 1.3em;
-}
-#linkForm .modal-foot {
-  padding-bottom: 1em;
-}
-#linkForm .modal-foot-right {
-  margin-left: auto;
+  #iconOptions:not([open]) + #padPreview { display: block; background: var(--surface-2); border-radius: 10px; order: -1; }
+  #padPreview .url-tile-link { padding: 8px 12px; }
 }
 @media (max-width: 540px) {
-  #linkForm :is(.modal-head, .modal-body, .modal-foot) {
-    padding-inline: 0.8em;
-  }
-  #linkForm .modal-foot {
-    flex-wrap: wrap;
-    gap: 0.7em;
-  }
+  #linkForm .icon-grid { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  #linkForm .icon-config-box { padding: 8px; }
+  #randomIconBtn { white-space: nowrap; }
 }
+#linkIconPreview strong { display: none; }

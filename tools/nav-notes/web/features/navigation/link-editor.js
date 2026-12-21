@@ -127,9 +127,7 @@ export function openLinkDialog(linkId, preset = {}) {
   $('linkIdInput').value = link ? link.id : '';
   $('linkTitleInput').value = link ? link.title : preset.title || '';
   $('linkDescriptionInput').value = link?.description || '';
-  $('padIntro').textContent = $('linkDescriptionInput').value;
-  const paper = Number.isInteger(link?.paper) ? link.paper : (link ? data.links.indexOf(link) : data.links.length);
-  $('padPreview').className = 'pad paper-' + (paper % 12);
+  $('linkDescriptionInput').dispatchEvent(new Event('input'));
   $('linkForm').dataset.note = preset.noteId || '';
   $('linkGroupInput').value = link
     ? link.group || '常用'
@@ -195,6 +193,7 @@ export function bindEditor() {
   };
   $('linkDescriptionInput').oninput = (event) => {
     $('padIntro').textContent = event.target.value.trim();
+    $('introCount').textContent = event.target.value.length + ' / 240';
   };
   $('linkTitleInput').oninput = renderIconPicker;
   for (const input of addressInputs()) input.oninput = renderIconPicker;
@@ -227,7 +226,7 @@ export function bindEditor() {
     const linkId = id || genId();
     const links = id
       ? data.links.map((link) => link.id === id ? { ...link, ...patch } : link)
-      : [...data.links, { id: linkId, paper: data.links.length % 12, ...patch }];
+      : [...data.links, { id: linkId, ...patch }];
     const noteId = $('linkForm').dataset.note;
     const notes = noteId ? data.notes.map((note) =>
       note.id === noteId && !note.linkId ? { ...note, linkId } : note) : data.notes;

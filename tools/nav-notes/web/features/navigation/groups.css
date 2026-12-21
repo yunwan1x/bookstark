@@ -40,50 +40,13 @@
 #groupMore[aria-expanded='true'] i {
   rotate: 180deg;
 }
-.group-control[aria-expanded='true'],
-#groupChoices button[aria-pressed='true'] {
-  background: var(--orange);
-  color: white;
+.group-tabs { overflow-x: auto; gap: 4px; }
+.group-tab { flex: none; white-space: nowrap; padding: 0 16px; height: 38px; border-radius: 10px; font-weight: 500; outline-offset: -3px; }
+.group-control:hover, .group-tab:hover { background: var(--surface-3); }
+.group-tab.active { color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+@media (max-width: 740px) {
+  .group-arrow { display: none; }
+  .board-left { gap: 2px; }
+  .group-tab { padding-inline: 11px; font-size: 14px; }
 }
-@media (hover: hover) {
-  .group-control:hover,
-  #groupChoices button:hover {
-    background: var(--orange);
-    color: white;
-  }
-}
-.group-tabs {
-  flex: 1;
-  overflow: auto;
-  gap: clamp(8px, 1.55cqw, 28px);
-}
-.group-tab {
-  flex: none;
-  position: relative;
-  white-space: nowrap;
-  padding: 0 .32em;
-  min-height: max(44px, 2.85em);
-  font-size: clamp(15px, 1.5cqw, 22px);
-  font-weight: 650;
-  outline-offset: -3px;
-}
-.group-tab.active { color: var(--primary); }
-.group-tab.active::after {
-  content: '';
-  position: absolute;
-  inset: auto .32em 1px;
-  height: .2em;
-  border-radius: 4px;
-  background: var(--orange);
-}
-@container board (max-width: 540px) {
-  .board-left {
-    gap: 6px;
-  }
-  .group-arrow {
-    display: none;
-  }
-  .board-left .group-tab {
-    min-height: 38px;
-  }
-}
+.group-name small { margin-inline-start: 8px; font-weight: 400; }

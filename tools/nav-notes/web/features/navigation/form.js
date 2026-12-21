@@ -7,6 +7,17 @@ export const linkForm = `
     </div>
     <div class="modal-body">
       <input type="hidden" id="linkIdInput">
+      <div class="form-row">
+        <label class="field">
+          <span>名称 *</span>
+          <input type="text" id="linkTitleInput" required maxlength="60" placeholder="例如：ComfyUI 出图台">
+        </label>
+        <label class="field">
+          <span>分组</span>
+          <input type="text" id="linkGroupInput" list="groupSuggestions" maxlength="24" placeholder="例如：常用 / 自托管 / AI">
+          <datalist id="groupSuggestions"></datalist>
+        </label>
+      </div>
       <div class="address-fields">
         <label class="field">
           <span>公网网址</span>
@@ -19,21 +30,10 @@ export const linkForm = `
         <small>只填一个网址时，两档共用。</small>
       </div>
 
-      <div class="form-row">
-        <label class="field">
-          <span>名称 *</span>
-          <input type="text" id="linkTitleInput" required maxlength="60" placeholder="例如：ComfyUI 出图台">
-        </label>
-        <label class="field">
-          <span>分组</span>
-          <input type="text" id="linkGroupInput" list="groupSuggestions" maxlength="24" placeholder="例如：常用 / 自托管 / AI">
-          <datalist id="groupSuggestions"></datalist>
-        </label>
-        <label class="field link-description">
-          <span>简介</span>
-          <textarea id="linkDescriptionInput" rows="3" maxlength="240" placeholder="选填，记下这个网站的用途"></textarea>
-        </label>
-      </div>
+      <label class="field link-description">
+        <span>简介（选填）<small id="introCount"></small></span>
+        <textarea id="linkDescriptionInput" rows="3" maxlength="240" placeholder="选填，记下这个网站的用途"></textarea>
+      </label>
 
       <details class="link-advanced" id="iconOptions"><summary>图标与颜色</summary>
       <div class="icon-config-box">

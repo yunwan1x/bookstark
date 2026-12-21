@@ -53,6 +53,7 @@ export function loadViewPrefs() {
     defaultView: 'last',
     lastView: 'nav',
     compact: false,
+    linkLayout: 'grid',
     lightweight: false,
     autoSnapshot: true,
   };
@@ -73,6 +74,7 @@ export function loadViewPrefs() {
           defaultView,
           lastView,
           compact: p.compact === true,
+          linkLayout: p.linkLayout === 'list' ? 'list' : 'grid',
           lightweight: p.lightweight === true,
           autoSnapshot: p.autoSnapshot !== false,
         };

@@ -26,10 +26,10 @@
   position: sticky;
   top: calc(var(--topbar-height) + var(--desk-top) + 6px);
   z-index: 3;
-  background: var(--control-face);
+  background: var(--surface);
   padding: 4px;
   border-radius: 12px;
-  box-shadow: var(--bevel);
+  box-shadow: var(--shadow-sm);
 }
 .bulk-tools button { padding-inline: 4px; flex: 1; }
 #bulkTrash { color: var(--danger); }

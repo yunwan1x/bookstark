@@ -54,20 +54,14 @@ export function bindSwitch() {
     drag.track.classList.toggle('right', e.clientX >= rect.left + rect.width / 2);
   }
   bar.onpointerdown = (e) => {
-    const track = e.target.closest('.track');
+    const track = e.target.closest('.env-options')?.querySelector('.track');
     if (!track || drag || e.button !== 0) return;
-    track.setPointerCapture(e.pointerId);
+    bar.setPointerCapture(e.pointerId);
     drag = { track, id: e.pointerId };
     preview(e);
   };
   bar.onpointermove = preview;
   bar.onpointerup = (e) => {
-    // A browser may suppress the first synthetic click immediately after a swipe.
-    if (!drag && e.pointerType === 'touch' && e.isPrimary) {
-      const button = e.target.closest('[data-env-id]');
-      if (button?.contains(document.elementFromPoint(e.clientX, e.clientY))) button.click();
-      return;
-    }
     if (drag?.id !== e.pointerId) return;
     preview(e);
     const right = drag.track.classList.contains('right');

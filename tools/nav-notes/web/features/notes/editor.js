@@ -1,3 +1,4 @@
+import { insertTools, bindInsertTools } from './insert.js';
 import { setEditing } from '../../ui/edit-mode.js';
 import { $, genId, showToast } from '../../ui/dom.js';
 import { data, commitData, viewPrefs } from '../../app/store.js';
@@ -14,6 +15,7 @@ export const noteDialog = `
       <button type="button" class="icon-close" data-close-dialog aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="modal-body">
+      ${insertTools}
       <textarea id="editNoteText" aria-label="速记内容" required autofocus></textarea>
       <button type="button" id="editTags" class="tag-trigger" aria-haspopup="dialog">
         <i class="fa-solid fa-tags"></i> 编辑标签<span></span><i class="fa-solid fa-chevron-right"></i>
@@ -69,6 +71,7 @@ export function openNoteEditor(id, link) {
 }
 
 export function bindNoteEditor() {
+  bindInsertTools($('editNoteText'));
   const form = $('editNoteForm');
   const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true';
   $('pinNote').onclick = () => updateOptions(!pressed('pinNote'), false);

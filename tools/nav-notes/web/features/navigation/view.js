@@ -11,9 +11,10 @@ export const board = `
     </div>
     <div class="board-right">
       <div class="env-bar" id="envBar" role="radiogroup" aria-label="当前环境"></div>
+      <button type="button" id="linkLayout" aria-label="切换到列表模式"></button>
       ${editControls('nav', `<button type="button" id="addLinkBtn" aria-label="添加网址">
         <i class="fa-solid fa-plus" aria-hidden="true"></i>
-        <span>添加网址</span>
+        <span>新建</span>
       </button>`)}
     </div>
   </div>

@@ -1,9 +1,8 @@
-import { binding } from './binding.js';
+import { insertTools } from './insert.js';
 import { editControls } from '../../ui/edit-mode.js';
 
 export const notebook = `
 <section class="notes-layout" id="notesSection" hidden aria-label="标签随手记">
-  ${binding}
   <!-- Left Tag Rail -->
   <aside class="tag-rail" id="tagRail" aria-label="标签筛选">
     <button type="button" id="openTags" class="rail-section-label" aria-haspopup="dialog" aria-controls="tagDialog">
@@ -16,7 +15,8 @@ export const notebook = `
   <main class="feed-col">
 <div class="paper-head"><h2>速记</h2><h2 id="filterHeading"></h2>${editControls('notes', '<button id="write" title="新建速记"><i class="fa-solid fa-plus"></i> 新建</button>')}</div>
 <form class="composer" id="noteComposer">
-<textarea id="noteInput" aria-label="新建速记" rows="2" placeholder="✎  写点什么..."></textarea>
+      ${insertTools}
+<textarea id="noteInput" aria-label="新建速记" rows="2" placeholder="写点什么，输入 # 添加标签"></textarea>
       <div class="composer-foot">
         <button type="button" id="composeTags" class="tag-trigger" aria-haspopup="dialog">
           <i class="fa-solid fa-tags"></i> 标签<span></span>

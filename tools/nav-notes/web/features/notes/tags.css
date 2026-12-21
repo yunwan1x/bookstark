@@ -20,11 +20,11 @@
   min-height: 44px;
   font-size: 15px;
   font-weight: 650;
-  background: #a9630c1c;
+  background: var(--primary-soft);
 }
 .tag-trigger span:not(:empty) {
   font-size: 13px;
-  background: #fff6;
+  background: var(--surface);
   padding: 1px 6px;
   border-radius: 12px;
 }
@@ -53,7 +53,7 @@ html:has(#tagDialog[open]) {
   --lip: 5px;
 }
 #tagDialog::backdrop {
-  background: #21140566;
+  background: #11182755;
 }
 #tagDialog .modal-box {
   font-size: 16px;
@@ -101,7 +101,6 @@ html:has(#tagDialog[open]) {
   padding: 0 14px;
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--groove);
   border: 1px solid var(--border-strong);
   border-radius: 14px;
 }
@@ -127,7 +126,7 @@ html:has(#tagDialog[open]) {
   background: var(--surface);
   border-radius: 16px;
   padding: 4px;
-  height: min(49dvh, 440px);
+  max-height: min(49dvh, 440px);
   overflow-wrap: anywhere;
 }
 #tagChoices p, #tagDetails p {
@@ -239,7 +238,7 @@ html:has(#tagDialog[open]) {
 }
 #tagDialog .remove-confirm {
   background: #ae2f24;
-  box-shadow: var(--control-depth);
+  box-shadow: var(--shadow-md);
   border-color: #97281e;
 }
 #tagDialog .btn:disabled {

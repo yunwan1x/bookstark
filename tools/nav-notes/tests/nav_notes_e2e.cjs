@@ -225,7 +225,7 @@ function startStaticServer(root) {
     await page.click('[data-default-view="nav"]');
 
     // Capture live light screenshot (Nav tab with settings dropdown visible)
-    await page.click('[data-view-tab="nav"]');
+    await page.click('#closeSettings');
     await page.click('#settingsMenuBtn');
     await page.screenshot({ path: path.join(SHOT_DIR, 'live-e2e-light.png'), fullPage: true });
 
@@ -279,6 +279,7 @@ function startStaticServer(root) {
     await require('./workflows.cjs')({browser, url, errors});
     await require('./gestures.cjs')({browser, url, errors});
     await require('./desk.cjs')({browser, url, shots: SHOT_DIR, errors});
+    await require('./modern.cjs')({browser, url, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
     console.log('PASS: NavNotes E2E (two separate tabs, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');
   } finally {

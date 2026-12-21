@@ -1,3 +1,4 @@
+import { bindInsertTools } from './insert.js';
 import { $, genId, showToast } from '../../ui/dom.js';
 import { data, state, saveData } from '../../app/store.js';
 import { renderTagRail } from './tags.js';
@@ -9,6 +10,7 @@ const partialTag = (ta) =>
   ta.value.slice(0, ta.selectionStart).match(/(?:^|[\s,，;；(（\[【])#([\u4e00-\u9fa5A-Za-z0-9_./-]*)$/);
 
 export function bindComposer() {
+  bindInsertTools($('noteInput'));
   let prefill = '';
   $('noteInput').value = readDraft('new')?.text || '';
   function markDraft(saved) {
@@ -94,15 +96,6 @@ export function bindComposer() {
     markDraft(true);
     state.todoOnly = false;
     $('noteComposer').classList.remove('suggesting');
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      $('noteComposer').animate(
-        [
-          { transform: 'rotateX(-12deg) translateY(-12px)', opacity: 0.6 },
-          { transform: 'none', opacity: 1 },
-        ],
-        { duration: 260 },
-      );
-    }
     if (!matchesView(data.notes[0], state.activeTag)) state.activeTag = 'ALL';
     fold();
     renderTagRail();

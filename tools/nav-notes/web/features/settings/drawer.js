@@ -26,6 +26,7 @@ function updateDisplay() {
 }
 
 export function closeSettingsMenu() {
+  $('settingsMenu').close();
   $('settingsMenu').hidden = true;
   $('settingsMenuBtn').setAttribute('aria-expanded', 'false');
 }
@@ -53,10 +54,18 @@ export function bindDrawer() {
     const menu = $('settingsMenu');
     const open = menu.hidden;
     if (open && !$('backup').hidden) refreshSnapshots();
-    menu.hidden = !open;
+    if (!open) return closeSettingsMenu();
+    menu.hidden = false;
+    menu.showModal();
     $('settingsMenuBtn').setAttribute('aria-expanded', String(open));
   };
-  $('settingsMenu').onclick = (e) => e.stopPropagation();
+  $('settingsMenu').oncancel = closeSettingsMenu;
+  $('settingsMenu').onclick = (e) => {
+    if (e.target !== e.currentTarget) return;
+    const box = e.target.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+      closeSettingsMenu();
+  };
   const onModuleToggle = (key, inputEl) => {
     const nextNav = key === 'nav' ? inputEl.checked : viewPrefs.showNav;
     const nextNotes = key === 'notes' ? inputEl.checked : viewPrefs.showNotes;

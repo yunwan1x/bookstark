@@ -9,7 +9,7 @@ dialog.sheet {
   --panel-radius: 24px;
   --lip: 6px;
 }
-dialog.sheet::backdrop, dialog.palette::backdrop { background: #21140566; }
+dialog.sheet::backdrop, dialog.palette::backdrop { background: #11182755; }
 .sheet .modal-box {
   padding: 8px;
   font-size: 16px;
@@ -74,7 +74,6 @@ dialog.sheet::backdrop, dialog.palette::backdrop { background: #21140566; }
   background: var(--surface-2);
   border-radius: 14px;
   padding: 4px;
-  box-shadow: var(--groove);
 }
 .desk-tabs button {
   flex: 1;
@@ -85,8 +84,8 @@ dialog.sheet::backdrop, dialog.palette::backdrop { background: #21140566; }
 }
 .desk-tabs button[aria-pressed=true] {
   color: var(--primary);
-  background: var(--control-face);
-  box-shadow: var(--shadow-sm), 0 1px 3px #6537133b;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm), 0 1px 3px #152a501a;
   font-weight: 700;
 }
 .link-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -114,13 +113,10 @@ dialog.sheet::backdrop, dialog.palette::backdrop { background: #21140566; }
   height: 46px;
   z-index: 9;
   border-radius: 50%;
-  box-shadow: var(--control-depth);
-  background: var(--control-face);
+  box-shadow: var(--shadow-md);
+  background: var(--surface);
 }
 #trashBtn { min-height: 44px; width: 100%; }
-#settingsMenu .theme-pills [data-theme-choice=system]::before {
-  background: linear-gradient(115deg, #ffebca 49%, #352921 50%);
-}
 #snapshotRows time { font-size: .9em; }
 #snapshotRows > div { gap: .5em; }
 @media (max-width: 740px) {
