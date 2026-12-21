@@ -1,6 +1,8 @@
 import {junctions,crossStop,edge,far} from './route.js'
 import {point} from './geom.js'
 import {sideStreet} from './side-street.js'
+import {footway} from './cycleway.js'
+import {trackCorner} from './cycle-paving.js'
 
 const paint=0xfffdf2,yellow=0xffc33d
 const outer=(u,side)=>side>0?edge(u):-far(u)
@@ -15,6 +17,7 @@ export const opening=(u,side)=>junctions.find(j=>(!j.side||side===j.side)&&Math.
 // the extra right-turn lane ends. A flat rectangular slab would cut across
 // the dropped kerb and float on sloping approaches.
 function corner(b,j,side,dir){
+ if(j.key==='centre')return trackCorner(b,j,dir,side)
  const {s,half,r}=j,n=12
  const end=s+dir*(half+r)
  const u=outer(end,side)
@@ -94,16 +97,17 @@ function refugeIsland(b,u,d){
 }
 
 function cycleCrossing(b,j,d){
- const v=j.s+d*(j.half-1.32),from=-(crossStop(j,-1)-3.65),to=crossStop(j,1)-3.65
+ const v=j.s+d*(j.half-1.32),main=j.key==='centre'
+ const from=main?footway(v,-1):-(crossStop(j,-1)-3.65),to=main?footway(v,1):crossStop(j,1)-3.65
  for(const side of [-1,1])for(let x=Math.ceil(from);x<to;x+=2)b.bar(v+side,x,Math.min(x+1,to),.098,paint,.013)
  // White bicycle stencils are oriented to the riders, including on the
  // outbound pavement. Instanced riders travel on this exact axis.
- for(const x of [from+2.1,to-2.1]){
+ for(const x of main?[-15.33,7.2]:[from+2.1,to-2.1]){
    const pt=(delta,a)=>point(v-d*a,x-d*delta,.017)
    b.quad('cycleInk',pt(-1,-.67),pt(-1,.67),pt(1,.67),pt(1,-.67),0xfbfbf9)
  }
  for(const side of [-1,1]){
-   const x=side*(crossStop(j,side)-5.12)
+   const x=side*(crossStop(j,side)-(main?2.48:5.12))
    const a=v-d*1.01,z=v+d*1.01
    for(const u of [a,z])for(let i=0;i<5;i++){
      const k=x+side*1.96*i
@@ -136,11 +140,12 @@ function crosswalk(b,j){
  for(const d of [-1,1]){
    const u=s+d*walk,l=far(u),r=edge(u)
    if(j.rows===2)cycleCrossing(b,j,d)
-   const stripes=Math.round((r-l)/.925)
+   const west=footway(u,-1),east=footway(u,1)
+   const stripes=Math.round((east-west)/.925)
    for(let i=0;i<stripes;i++){
-     const x=l+(i+.5)*(r-l)/stripes
+     const x=west+(i+.5)*(east-west)/stripes
      if(j.key==='centre'&&x> -4.24&&x< -1.88)continue
-     b.line(u-1.91,u+1.91,x,.474)
+     b.line(u-1.91,u+1.91,x,.474,paint,'paint',j.key==='centre'?.016:.008)
    }
    if(d>0)b.bar(u+3.19,l+.27,-(s===6030?2.06:j.key==='centre'?4.27:3.17),.365)
    else b.bar(u-3.02,-1.68,r-.26,.365)
@@ -162,8 +167,8 @@ function arm(b,j,side){
    for(const d of stripes)b.bar(s+d,start*side,end,.132,yellow)
  }
  for(const d of [-1,1]){
-   const mouth=outer(s+d*(half+r),side)
-   const begin=side*(mouth+r)
+   const mouth=side*footway(s+d*(half+r),side)
+   const begin=side*(mouth+(key==='centre'?5.78:r))
    const v=s+half*d
    const urban=s<4400||s>5510
    if(urban){
@@ -173,7 +178,7 @@ function arm(b,j,side){
      b.quad('slab',point(v,begin),point(v,end),point(v,end,kerb),point(v,begin,kerb),0xd4d6da)
      b.bar(v+d*1.64,begin,end,.34,0xf3bb5f,kerb+.006,'pave')
    }
-   b.bar(v-d*.25,begin,end,.115)
+   b.bar(v-d*.25,key==='centre'?side*mouth:begin,end,.115)
    if(!key)continue
    const arterial=3.6*rows
    b.bar(s+d*arterial,start*side,end,.149)
@@ -185,7 +190,8 @@ function arm(b,j,side){
    // Short coloured waiting areas on the cycle approaches. The coloured
    // surface stops at the crossing rather than covering the zebra.
    const stripe=s+d*(arterial+half-.26)*.5
-   b.strip('pave',stripe-1.01,stripe+1.01,Math.min(begin,side*(start+19)),Math.max(begin,side*(start+19)),.005,cycle,.5,3)
+   const apron=key==='centre'?side*start:begin
+   b.strip('pave',stripe-1.01,stripe+1.01,Math.min(apron,side*(start+19)),Math.max(apron,side*(start+19)),.005,cycle,.5,3)
    for(let x=start+3;x<124;x+=9)b.bar(s+d*(arterial+.23),x*side,(x+2.5)*side,.113)
    for(let lane=0;lane<rows;lane++){
      const u=s+d*(1.8+lane*3.6),z=d*side>0?1:-1

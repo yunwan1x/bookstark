@@ -7,6 +7,7 @@ import {furniture} from './furniture.js'
 import {foliage,tree} from './greenery.js'
 import {riverside,canal,surface,villageHouse} from './waterside.js'
 import {rod} from './roadside.js'
+import {footway,inPlaza,inTrack} from './cycleway.js'
 const urban=s=>s<2340||s>=5550
 const base=s=>-.18-express(s)*7.2
 const occupies=(s,side,padding)=>junctions.some(j=>(!j.side||side===j.side)&&Math.abs(s-j.s)<j.half+padding)
@@ -116,13 +117,14 @@ function buildings(b,a,z){
    const x=side===1?edge(s):west(s)
    const gap=side>0?0:4
    if(urban(s)){
-    if((s+gap)%18===0&&valid(s,side)){
-     const at=Math.max(...[-9,0,9].map(d=>side>0?edge(s+d):-west(s+d)))
+    if((s+gap)%18===0&&valid(s,side)&&!inPlaza(s)){
+     const at=Math.max(...[-9,0,9].map(d=>side*footway(s+d,side)))
      address(b,s,side,at+4.35+rand(s,side)*1.17,17.32)
     }
+    if(inPlaza(s))continue
     if((s+gap)%10===0&&valid(s,side)&&free(s,side)){
      const pruned=side>0&&overhead.some(u=>s>u-45&&s<u)
-     tree(b,s,x+side*.877,.154,9.81+rand(s)*2.52,true,pruned)
+     tree(b,s,x+side*(inTrack(s)?1:.877),.154,9.81+rand(s)*2.52,!inTrack(s),pruned)
     }
     if((s+gap)%30===7&&valid(s,side)&&free(s,side)){
      lamp(b,s,x+side*.52,side,s<520?6.9:8.2)

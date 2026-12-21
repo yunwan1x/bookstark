@@ -19,6 +19,7 @@ from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 MIB = 1024 * 1024
 ZIP_LIMIT, TOTAL_LIMIT, FILE_LIMIT, ENTRY_LIMIT, MAX_MEMBERS = 64*MIB, 256*MIB, 64*MIB, 20*MIB, 256
 LEGACY_HTML_SHA = "4c037337bdb7bcc60afef4f95f8c907bddfa78cf121100a6281006a64c3d8b19"
+TOOL_5110_SHA = "029329fe51fb9be438bb143364fb5aad7c1b44c8ea2b68ac9c790ef911ba979a"
 TOOL_5100_SHA = "80fefdb62b8cfcee951caa84e2626c6f4d51901572ce657253d65f7864274d11"
 ATTRIBUTION_5100_SHA = "4038c816be698f844e6fc80db7eb12e513484fdf19eb82976adafc3d4d73ebf2"
 TOOL_590_SHA = "a7debbddcf8c7a0cdaf91e30ff5c6380b5044a7317cc781933ea7b910e00a389"
@@ -232,6 +233,7 @@ def packing_inputs(args):
     version_line = re.compile(rb'(?m)^  "version": "[0-9A-Za-z.+-]+",\n')
     expected = None
     for number, tool_hash, attr_hash in (
+        (b'5.11.0', TOOL_5110_SHA, ATTRIBUTION_5100_SHA),
         (b'5.10.0', TOOL_5100_SHA, ATTRIBUTION_5100_SHA),
         (b'5.9.0', TOOL_590_SHA, ATTRIBUTION_590_SHA),
         (b'5.8.0', TOOL_580_SHA, ATTRIBUTION_580_SHA),

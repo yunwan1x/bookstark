@@ -8,6 +8,9 @@ import {createCity} from '../src/scenes/city/city-sim.js'
 import {actorState,start,step} from '../src/scenes/city/drive.js'
 import {vehicleStream} from '../src/scenes/city/flow.js'
 import {pose,list,signals,LEN,crossStop,refuge,edge,far} from '../src/scenes/city/route.js'
+import {track,trackPoint,trackCentre,trackRun,footway,crossing,roadside} from '../src/scenes/city/cycleway.js'
+import {cycleFlow,cycleAspect} from '../src/scenes/city/cycle-flow.js'
+import {forecourts,lotMid} from '../src/scenes/city/lots.js'
 import {lightTime,protectedLeft,clearance,throughTime,stagingTime,stagingLine} from '../src/scenes/city/platoon.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
@@ -24,7 +27,9 @@ const {city}=await import('../src/scenes/city/scenery.js')
 const {skylinePlan,separate}=await import('../src/scenes/city/skyline.js')
 const {plates}=await import('../src/scenes/city/signs.js')
 const {aspects,turnLights,redSeconds}=await import('../src/scenes/city/signals.js')
-const {walkers,passengers}=await import('../src/scenes/city/traffic.js')
+const {walkers,passengers,pathWalkers}=await import('../src/scenes/city/traffic.js')
+const {cycles}=await import('../src/scenes/city/cycles.js')
+const {pedestrians}=await import('../src/scenes/city/pedestrians.js')
 hooks.deregister()
 for(const id of Object.keys(credits)){
   const bytes=readFileSync(new URL('../mods/'+id+'.bin',import.meta.url))
@@ -148,11 +153,67 @@ test('apartment buildings and glass towers leave separate footprints beyond the 
     for(let j=0;j<i;j++)assert.ok(separate(a,sites[j],5))
     const [u,v,d]=a.axes[0]
     for(let s=Math.max(a.s-185,0);s<=Math.min(a.s+185,LEN);s+=2){
-      const p=pose(s,a.side>0?edge(s):far(s))
+      const p=pose(s,footway(s,a.side))
       const x=p.x-a.p.x,z=p.z-a.p.z
       assert.ok(Math.abs(u*x+v*z)>d+5||Math.abs(v*x-u*z)>a.d/2+5)
     }
   }
+})
+
+test('both planted cycleways run outside the ten lanes and turn off before the expressway',()=>{
+  assert.equal(edge(1712),16.26)
+  assert.ok(far(1712)<-21)
+  for(const side of [-1,1]){
+    const {begin,end,width,bed}=track
+    for(let s=begin;s<=end;s+=.5){
+      const x=trackCentre(s,side)
+      assert.ok(side*(x-roadside(s,side))>=bed+width/2-.001)
+      assert.ok(Math.abs(side*(footway(s,side)-x)-width/2)<.001)
+      if(Math.abs(s-crossing.s)<=16)assert.ok(Math.abs(x-trackCentre(crossing.s,side))<.001)
+    }
+    assert.ok(crossStop(crossing,side)-7.46>side*footway(crossing.s,side))
+    for(const dir of [-1,1]){
+      let last
+      for(let u=begin-trackRun;u<=end+trackRun;u+=.2){
+        const cur=trackPoint(u,side,dir*1.19)
+        assert.ok(cur.s>1366&&cur.s<2318&&side*(cur.x-roadside(cur.s,side))>3)
+        if(last){
+          const dist=Math.hypot(cur.s-last.s,cur.x-last.x)
+          assert.ok(dist>.14&&dist<.26&&Math.abs(cur.yaw-last.yaw)<.035)
+        }
+        last=cur
+      }
+    }
+    for(const [s,d] of forecourts)if(d===side&&s>=begin&&s<=end)
+      assert.ok(side*(lotMid(s,side)-footway(s,side))>5.9)
+  }
+})
+
+test('both paths carry opposing mixed traffic and occasional walkers, with deterministic replay',()=>{
+  const q={...start(1),s:1660,t:204}
+  const bikes=()=>{const rows=[];cycleFlow(q,r=>rows.push(r));return rows}
+  const people=[]
+  pathWalkers(q,{add(id,s,x){people.push({s,x})}})
+  const sample=bikes()
+  assert.ok(sample.length>=35&&people.length>1&&people.length<sample.length/3)
+  for(const side of [-1,1]){
+    assert.ok(people.some(p=>Math.sign(p.x)===side))
+    for(const dir of [-1,1]){
+      const lane=sample.filter(v=>v.side===side&&v.dir===dir)
+      assert.ok(lane.length>=6&&lane.some(v=>!v.kind)&&lane.some(v=>v.kind))
+      for(const r of lane){
+        const offset=(r.x-trackCentre(r.s,side))*dir
+        assert.ok(offset>.5&&offset<2&&Math.cos(r.yaw)*dir>.94)
+      }
+    }
+  }
+  for(const {s,x} of people)assert.ok(Math.abs(x-trackCentre(s,Math.sign(x)))<track.width/2)
+  q.t+=8
+  assert.notDeepEqual(bikes(),sample)
+  q.t-=8
+  assert.deepEqual(bikes(),sample)
+  q.s=2510
+  assert.deepEqual(bikes(),[])
 })
 
 test('streamed tiles carry all guide entries and switch their lights in place even after a seek',()=>{
@@ -229,6 +290,75 @@ function overlap(a,b){
   }
   return true
 }
+
+test('two-way riders stop, clear the turn and cross without jumps on a repeated green',()=>{
+  for(const seed of [0,9]){
+    const q=start(seed,true),passed=new Set(),waiting=new Set()
+    while(q.s<1790&&q.t<410)step(q)
+    q.auto=false;q.brake=true
+    let prior=new Map(),peak=0
+    for(let i=0;i<60*203;i++){
+      step(q)
+      if(i%6)continue
+      const cars=vehicleStream(q).filter(v=>v.crossStreet||Math.abs(v.offset)>6)
+      const people=[],now=new Map()
+      const crowd={add(id,s,x){people.push({...pose(s,x),l:.52,w:.52})}}
+      walkers(q,crowd)
+      pathWalkers(q,crowd)
+      cycleFlow(q,r=>{
+        const p=pose(r.s,r.x),last=prior.get(r.id)
+        const bike={...p,yaw:p.yaw+r.yaw,w:.635,l:1.79,s:r.s}
+        // The front tyre reaches the line before the saddle. A lamp can
+        // change during the 100 ms between samples.
+        const dist=(r.s-crossing.s)*r.dir+track.stop+.77
+        const lamp=cycleAspect(q,r.side),lane=r.side+'/'+r.dir
+        if(r.v===0&&lamp===0&&dist<0)waiting.add(lane)
+        if(last){
+          assert.ok(Math.hypot(p.x-last.x,p.z-last.z)<.97)
+          if(dist>=0&&last.dist<0){
+            const time=q.t-.1*dist/(dist-last.dist)
+            assert.ok(cycleAspect({...q,t:time},r.side)!==0)
+            if(q.rounds.centre)passed.add(lane)
+          }
+        }else if(prior.size)assert.ok(r.s<q.s-80||r.s>q.s+136)
+        for(const v of cars)assert.ok(!overlap(v,bike),'rider and vehicle '+v.id)
+        for(const v of people)assert.ok(!overlap(v,bike),'rider and pedestrian')
+        for(const v of now.values())assert.ok(!overlap(v,bike),'two riders')
+        now.set(r.id,{...bike,dist})
+      })
+      peak=Math.max(peak,now.size)
+      prior=now
+    }
+    assert.equal(waiting.size,4)
+    assert.equal(passed.size,4)
+    assert.ok(peak>=75)
+  }
+})
+
+test('crowded cycle approaches and their articulated riders fit the instance buffers',()=>{
+  const scene=new T.Group(),crowd=pedestrians(scene,{city_faces:{}}),update=cycles(scene,crowd)
+  let peak=0
+  for(const seed of [0,1,8,9]){
+    const q=start(seed)
+    q.s=crossing.s
+    q.starts.centre=200
+    for(q.t=218;q.t<310;q.t+=1.5){
+      crowd.begin()
+      update(q)
+      walkers(q,crowd)
+      pathWalkers(q,crowd)
+      crowd.end()
+      scene.traverse(o=>{
+        if(!o.isInstancedMesh||!o.visible)return
+        assert.ok(o.count<=o.instanceMatrix.count)
+        if(o.name==='Cycle contact')peak=Math.max(peak,o.count)
+        for(let i=0;i<o.count*16;i++)assert.ok(Number.isFinite(o.instanceMatrix.array[i]))
+      })
+    }
+  }
+  assert.ok(peak>=90)
+})
+
 test('crossing traffic, pedestrians, buses and lorries clear the same intersections',()=>{
   const routes=new Set()
   let lorries=0,waiting=0,peak=0,across=false,yielding=false
@@ -410,11 +540,19 @@ test('mirrors and forward cameras never overwrite the instance buffer used by th
   road.updateMatrixWorld()
   const view=cityVisibility(road,[])
   const all=batch.instanceMatrix.array.slice()
+  const slots=[]
   for(let i=0;i<4;i++){
     camera.rotation.y=i%2?Math.PI:0
-    view.begin(camera)
+    view.begin(camera,i%2)
     const draw=road.children.find(o=>o.visible)
     assert.notEqual(draw,batch)
+    if(i<2)slots.push(draw)
+    assert.equal(draw,slots[i%2])
+    if(i>0){
+      assert.notEqual(slots[0].instanceMatrix,slots[1].instanceMatrix)
+      assert.equal(slots[0].geometry.attributes.trafficState.getZ(0),18)
+      assert.equal(slots[1].geometry.attributes.trafficState.getZ(0),17)
+    }
     assert.equal(draw.count,i%2?2:1)
     assert.equal(draw.geometry.attributes.trafficState.getZ(0),i%2?17:18)
     assert.equal(draw.instanceColor.getY(0),i%2?0:1)

@@ -1,6 +1,6 @@
 // A forecourt belongs to an address. Scenery and parked cars share this
 // source, so changing the street alignment moves the bays and their occupants.
-import {edge,far} from './route.js'
+import {footway} from './cycleway.js'
 
 export const forecourts=[
   [54,1,2],[104,-1,1],[198,1,2],[302,-1,2],[432,1,1],[464,-1,2],
@@ -9,7 +9,7 @@ export const forecourts=[
   [2250,1,2],[5760,1,1],[5810,-1,2],[5940,1,1],[6116,-1,1],[6210,1,2],[6314,-1,2]
 ]
 export const lotAt=(s,side)=>forecourts.find(([k,d])=>s===k&&d===side)
-export const kerb=(s,side)=>side>0?edge(s):far(s)
+export const kerb=footway
 export const school=(s,side)=>side===1&&s>=701&&s<=794
 export const entrance=(s,side)=>side>0&&s===756||compound(s,side)?.[0]===s
 export const lotMid=(s,side)=>kerb(s,side)+6.08*side

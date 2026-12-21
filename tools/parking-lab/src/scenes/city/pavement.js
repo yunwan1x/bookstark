@@ -3,6 +3,8 @@ import {pose,edge,median,far,express,lanes,tidal,center,pinch,crossStreets,clamp
 import {railSection,railFinish} from '../highway/highway-scenery-materials.js'
 import {opening,intersections} from './junctions.js'
 import {hedge} from './greenery.js'
+import {inPlaza,track,footway} from './cycleway.js'
+import {cyclePaving} from './cycle-paving.js'
 import {cell,point,offset} from './geom.js'
 export const yellow=0xffc33d,white=0xfffcf1
 export const conflict=(s,width=10,side=0)=>crossStreets.some(a=>Math.abs(a-s)<width&&!(a===145&&side<0||a===269&&side>0))
@@ -187,8 +189,11 @@ function roadways(b,s,t){
  for(let side of [-1,1]){
   const f=side===1?edge:left,sign=side===1?1:-1
   const deflect=bridge(s)
+  if(s>=track.begin&&s<=track.end)cyclePaving(b,s,side)
   if(!opening((s+t)/2,side)){
    if(deflect||expressZone(s)){if(!(side===-1&&s>=3930&&s<3984))rails(b,s,t,side,f,deflect)}
+   else if(s>=track.begin&&s<track.end)sidewalk(b,s,t,side,u=>footway(u,side))
+   else if(inPlaza(s))b.line(s,t,a=>f(a)-side*.069,.137,0x41423d,'lineShade',.004)
    else if(s<4415||s>5530)sidewalk(b,s,t,side,f)
    else {
     b.strip('slab',s,t,a=>f(a)-.2,a=>f(a)+.2,.025,0x95928b,1)

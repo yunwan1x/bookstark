@@ -2,11 +2,13 @@ import * as T from 'three'
 import {pose,clamp} from './route.js'
 import {tex,rand} from './geom.js'
 import {kit} from './people.js'
+import {nearRiders,allRiders} from './cycle-flow.js'
 
 const {PI,sin,cos}=Math
 const coats=[0xe1a154,0xf27425,0x23546e,0x269881,0xb64f38,0x426974,0xefd9bd,0x5f594d,
   0x6e817a,0xc3a085,0x36425a,0xb19a97,0x486958,0x738ca9,0xa78758,0x663b49]
 const pants=[0x334250,0x484547,0x414854,0x2f383b,0x605750,0x505663,0x827664,0x393e44]
+const caps=[0xf2f0e8,0x293644,0xd7e5e1,0x973c33,0xf0e3c8,0x368ba0,0xe8e9ed,0x414549]
 const skin=0xd19b79
 const shape=(a,b,n=10)=>new T.CylinderGeometry(a,b,1,n)
 // Low-cost elliptical profiles give sleeves, hems and bags rounded seams.
@@ -58,22 +60,30 @@ export function pedestrians(scene,images){
   const skinMap=new T.MeshLambertMaterial({map:tex(images.city_faces,false,3),emissive:0x0f0905})
   const shade=new T.MeshBasicMaterial({color:0x14141a,vertexColors:true,transparent:true,depthWrite:false})
   const garment=new T.MeshLambertMaterial({vertexColors:true})
-  function batch(geo,mat=plain){
-    const m=new T.InstancedMesh(geo,mat,limit*2)
+  function batch(geo,mat=plain,capacity=limit*2){
+    const m=new T.InstancedMesh(geo,mat,capacity)
     m.instanceMatrix.setUsage(T.DynamicDrawUsage)
     m.castShadow=mat!==shade;m.receiveShadow=mat!==shade
     m.frustumCulled=false
     m.count=0;body.add(m);parts.push(m)
     return m
   }
-  const jacket=batch(torso(),garment),faces=[0,1,2,3].map(i=>batch(head(i),skinMap))
+  const both=limit+nearRiders
+  const jacket=batch(torso(),garment,both),faces=[0,1,2,3].map(i=>batch(head(i),skinMap,both))
+  const distant=batch(new T.SphereGeometry(1,7,5).scale(.216,.33,.156).translate(0,1.137,0),plain,allRiders)
   const hair=kit()
   hair.egg(0,1.636,.005,.119,.108,.135,0x25231f)
   hair.egg(0,1.594,.064,.113,.128,.081,0x292523)
   hair.cyl(0,1.432,0,.068,.082,.152,skin)
   for(const d of [-1,1])hair.egg(d*.111,1.56,-.007,.017,.036,.025,skin)
   hair.egg(0,1.553,-.14,.014,.021,.013,skin)
-  const hairBatch=batch(hair.geometry(),garment)
+  const hairBatch=batch(hair.geometry(),garment,both)
+  const shell=kit()
+  shell.egg(0,1.669,.003,.139,.118,.168,0xffffff)
+  shell.egg(0,1.635,-.129,.129,.016,.081,0x3d4142)
+  shell.box(0,1.671,.166,.136,.017,.008,0xd1d4d8)
+  for(const d of [-1,1])shell.box(d*.104,1.546,-.029,.018,.154,.018,0x292828,0,.38)
+  const helmet=batch(shell.geometry(),garment,nearRiders)
   const bun=batch(new T.SphereGeometry(1,10,7).scale(.077,.093,.071).translate(0,1.55,.14))
   const bag=kit()
   bag.add(profile([[-.187,.01,.01],[-.179,.122,.053],[-.154,.151,.074],
@@ -93,9 +103,9 @@ export function pedestrians(scene,images){
   const shin=batch(shape(.073,.055).scale(1,.404,1).translate(0,-.196,0))
   const shoe=batch(new T.SphereGeometry(1,10,6).scale(.065,.061,.126).translate(0,-.397,-.055))
   const shoulder=batch(profile([[-.31,.056,.057,.68],[-.301,.073,.071,.87],
-    [-.264,.066,.069],[-.109,.081,.085],[-.02,.079,.077],[.025,.061,.062],[.048,.008,.008,.86]],8),garment)
-  const arm=batch(shape(.058,.041).scale(1,.241,1).translate(0,-.113,0))
-  const hand=batch(new T.SphereGeometry(1,8,6).scale(.046,.077,.047).translate(0,-.271,0))
+    [-.264,.066,.069],[-.109,.081,.085],[-.02,.079,.077],[.025,.061,.062],[.048,.008,.008,.86]],8),garment,both*2)
+  const arm=batch(shape(.058,.041).scale(1,.241,1).translate(0,-.113,0),plain,both*2)
+  const hand=batch(new T.SphereGeometry(1,8,6).scale(.046,.077,.047).translate(0,-.271,0),plain,both*2)
   const contact=new T.CircleGeometry(.393,14).rotateX(-PI/2)
   const fade=Array.from({length:contact.attributes.position.count},(_,i)=>[1,1,1,i?0:.57])
   contact.setAttribute('color',new T.Float32BufferAttribute(fade.flat(),4))
@@ -110,8 +120,39 @@ export function pedestrians(scene,images){
   }
   return {
     begin(){for(const part of parts)part.count=0},
+    // Seated riders reuse the walkers' faces, jackets and sleeves. Fit both
+    // arms to the real grips while the head can glance across the junction.
+    rider(id,frame,powered,delivery,t,stopped,close){
+      const n=Math.floor(rand(id,37)*16384),lift=powered?0:.132
+      const scale=.879+rand(n,13)*.112,lean=powered?.235:.41
+      const top=delivery?0xf5b326:coats[n%coats.length]
+      const hip=.764+lift,back=powered?.149:.183
+      parent.makeRotationX(-lean).multiply(joint.makeScale(.974,scale,1))
+        .setPosition(0,hip-.849*scale*cos(lean),back+.849*scale*sin(lean))
+      chest.multiplyMatrices(frame,parent)
+      if(!close)return put(distant,chest,top)
+      put(jacket,chest,top)
+      const angle=sin(t*.87+n*2.39)*(stopped?.314:.069)
+      parent.makeRotationY(angle).setPosition(0,hip+.665*scale-1.573,back-.704*sin(lean))
+      look.multiplyMatrices(frame,parent)
+      put(faces[n%4],look)
+      put(hairBatch,look)
+      put(helmet,look,delivery?0xffbc25:caps[Math.floor(rand(n,23)*caps.length)])
+      const y=hip+.477*scale*cos(lean),z=back-.477*scale*sin(lean)
+      const dy=1.035-y,dz=-.314-z,len=Math.hypot(dy,dz)
+      const bend=Math.sqrt(Math.max(0,.254**2-len*len/4))/len
+      const ey=y+dy/2+dz*bend,ez=z+dz/2-dy*bend
+      for(const d of [-1,1]){
+        parent.makeRotationX(Math.atan2(z-ez,y-ey)).multiply(joint.makeScale(1,.84,1)).setPosition(d*.178,y,z)
+        limb.multiplyMatrices(frame,parent)
+        put(shoulder,limb,top)
+        parent.makeRotationX(Math.atan2(ez+.314,ey-1.035)).multiply(joint.makeScale(1,.94,1)).setPosition(d*.178,ey,ez)
+        limb.multiplyMatrices(frame,parent)
+        put(arm,limb,top);put(hand,limb,skin)
+      }
+    },
     add(id,s,x,h,yaw,t,walk=0,wave=false,glance=0,frame=null){
-      if(jacket.count>=limit)return
+      if(shadow.count>=limit)return
       const p=frame??pose(s,x,h)
       const scale=.9+rand(id,7)*.166
       const top=coats[id%coats.length],legs=pants[(id*3)%pants.length]
@@ -145,9 +186,15 @@ export function pedestrians(scene,images){
       for(const part of parts){
         part.visible=!!part.count
         if(!part.visible)continue
-        part.instanceMatrix.needsUpdate=true
-        if(part.instanceColor)part.instanceColor.needsUpdate=true
+        upload(part.instanceMatrix,part.count)
+        if(part.instanceColor)upload(part.instanceColor,part.count)
       }
     }
   }
+}
+
+function upload(buffer,count){
+  buffer.clearUpdateRanges()
+  buffer.addUpdateRange(0,count*buffer.itemSize)
+  buffer.needsUpdate=true
 }

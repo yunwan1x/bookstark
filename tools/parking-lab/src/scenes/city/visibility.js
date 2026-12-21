@@ -39,7 +39,11 @@ function gather(dst,src,order,n){
 export function cityVisibility(streets,vehicles){
   const clip=new T.Matrix4(),local=new T.Matrix4(),model=new T.Matrix4()
   const frustum=new T.Frustum(),sphere=new T.Sphere()
-  const actors=[],changed=[],streams=new Map()
+  // A mirror, the bonnet and the windscreen can all be queued on the GPU
+  // at once. Reuse a small set of instance buffers by pass number so a
+  // later projection never has to wait to overwrite an earlier one.
+  const actors=[],changed=[],views=[]
+  let streams
   let order=new Uint32Array(160)
   streets.traverse(o=>{if(o.isInstancedMesh)actors.push(o)})
   function limit(o){
@@ -79,7 +83,8 @@ export function cityVisibility(streets,vehicles){
     changed.length=0
   }
   return {
-    begin(camera){
+    begin(camera,pass=0){
+      streams=views[pass]??=new Map()
       if(!camera.parent&&camera.matrixWorldAutoUpdate)camera.updateMatrixWorld()
       clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
       for(const o of actors)limit(o)
@@ -88,12 +93,13 @@ export function cityVisibility(streets,vehicles){
     end,
     dispose(){
       end()
-      for(const [source,draw] of streams){
+      for(const view of views)for(const [source,draw] of view){
         draw.removeFromParent()
         draw.dispose()
         if(draw.geometry!==source.geometry)draw.geometry.dispose()
       }
-      streams.clear()
+      views.length=0
+      streams=null
     }
   }
 }

@@ -6,6 +6,7 @@ import {bus} from './people.js'
 import {doors} from './bus.js'
 import {Vector3} from 'three'
 import {cycles} from './cycles.js'
+import {footway,trackCentre,laneYaw,inPlaza,crossing} from './cycleway.js'
 import {pedestrians} from './pedestrians.js'
 import {conflict} from './pavement.js'
 const {PI,cos,sin}=Math
@@ -18,18 +19,19 @@ export function walkers(q,crowd){
    const elapsed=phaseTime(q,j.key),grid=j.key==='queue',centre=j.key==='centre'
    const round=q.rounds[j.key]?.n||0,direction=round%2?-1:1
    for(const d of [-1,1]){
-     const v=j.s+d*j.walk,left=far(v),right=edge(v)
+     const v=j.s+d*j.walk,left=footway(v,-1),right=footway(v,1)
      const n=centre?4:grid?3:2,spacing=centre?.56:.63
      for(let i=0;i<n;i++){
        const id=j.s+d*8+i,dir=(i%2?1:-1)*direction
        // Fan out onto the pavement in pairs, clear of the signal pole.
        const verge=.6*Math.floor(i/2)
        // Return from the same pavement without snapping back to a spawn.
-       const begin=round?(dir>0?left-3.68-verge:right+3.62+verge):dir>0?left-3.08:right+3.18
-       const end=dir>0?right+3.62:left-3.68
+       const begin=centre?(dir>0?left:right)-dir*(1.08+(round?verge:0)):
+         round?(dir>0?left-3.68-verge:right+3.62+verge):dir>0?left-3.08:right+3.18
+       const end=centre?(dir>0?right:left)+dir*1.08:dir>0?right+3.62:left-3.68
        // A pair crosses the long boulevard together, in parallel files.
        // The outside file starts first so paths never cross at the corner.
-       const speed=centre?1.46+rand(j.s+d,7)*.078:1.26+rand(id,7)*.31
+       const speed=centre?1.69+rand(j.s+d,7)*.078:1.26+rand(id,7)*.31
        const duration=Math.abs(begin-end)/speed
        const available=lightTime(q,j.key)-3.51
        const delay=centre?1.04+(d<0?i:3-i)*.54:Math.max(0,Math.min(1.2+i*1.46+(d>0?.3:0),available-duration)-.49*i)
@@ -41,10 +43,12 @@ export function walkers(q,crowd){
        const turn=rise(duration-.42,duration+.82,time),along=clamp(time-duration,0,9.31)
        const offset=along*rise(0,1.22,along)+9.31*approach*rise(0,.12,approach)
        const station=v+(i-(n-1)*.5)*spacing+d*speed*offset
-       const y=.012+.144*rise(1.32,2.87,Math.max(cross-right,left-cross))
+       const y=centre?.02+.136*rise(0,1.58,Math.max(cross-right,left-cross)+turn*verge+offset):
+         .012+.144*rise(1.32,2.87,Math.max(cross-right,left-cross))
        const away=approach?rise(0,.14,approach)-2*(1-rise(-clearance,-clearance+.92,elapsed)):0
        const yaw=dir*PI*.5*(1+(away-turn)*d)
-       const x=cross+dir*turn*verge
+       const bank=cross<0?-1:1
+       const x=cross+dir*turn*verge+(centre?footway(station,bank)-footway(v,bank):0)
        crowd.add(id,station,x,y,yaw,t*speed*.77+i,walk,false,.3*Math.sin(i+t*.52))
      }
      for(const side of [-1,1]){
@@ -56,7 +60,7 @@ export function walkers(q,crowd){
        const limit=j.half+(centre?3.86:grid?2.35:3),distance=2*limit
        const u=clamp(since*(1.29+rand(id+7)*.224),0,distance)
        const a=j.s+d*direction*(limit-u)
-       const inset=grid?(side===d?4.58:5.7):side===d?5.39:6.24
+       const inset=grid?(side===d?4.58:5.7):centre?(side===d?4.42:5.28):side===d?5.39:6.24
        const x=side*(crossStop(j,side)-inset)
        crowd.add(id,a,x,.014+.141*rise(j.half+1.3,j.half+2.54,Math.abs(a-j.s)),d*direction>0?PI:0,t+id,
          u>.03&&u<distance?1:0,false,Math.sin(t*.43+id)*.55)
@@ -67,6 +71,23 @@ export function walkers(q,crowd){
        const p=side*(corner+Math.min(phase,52-phase)*1.29)
        crowd.add(id+78,j.s+d*(j.half+2.59),p,.159,(phase<26?1:-1)*side*PI*.5,t,1)
      }
+   }
+ }
+}
+
+// A few people walk along the outer margin of the cycleway. Keep the
+// signal approaches clear and leave room for the cyclists on the inside.
+export function pathWalkers(q,crowd){
+ if(q.s<1240||q.s>2420)return
+ for(const side of [-1,1]){
+   for(let site=side>0?1430:1457;site<2270;site+=77){
+     if(Math.abs(site-crossing.s)<82||site<q.s-104||site>q.s+151)continue
+     const speed=1.06+.36*rand(site,4),len=41
+     const phase=(q.t*speed+site*.77)%(2*len)
+     const s=site+Math.min(phase,2*len-phase)-len/2
+     const walk=rise(0,1.05,Math.min(phase,Math.abs(phase-len),2*len-phase))
+     const yaw=laneYaw(s,side)+PI*(rise(len-.97,len+.97,phase)-.5*(1-rise(0,.97,phase))+.5*rise(2*len-.97,2*len,phase))
+     crowd.add(7000+site,s,trackCentre(s,side)+side*(2.08+.076*Math.sin(q.t*.76+site)),.015,yaw,q.t*speed*.84,walk)
    }
  }
 }
@@ -114,7 +135,7 @@ export function passengers(q,crowd,v,o){
 
 export function traffic(scene,images){
  const photo=tex(images.city_transit,false,6)
- const coaches=new Map(),crowd=pedestrians(scene,images),riders=cycles(scene)
+ const coaches=new Map(),crowd=pedestrians(scene,images),riders=cycles(scene,crowd)
  // The driver, mirrors and position checks all see the same actual buses.
  function transit(sim){
   for(const o of coaches.values())o.visible=false
@@ -138,6 +159,7 @@ export function traffic(scene,images){
  for(const side of [-1,1]){
    for(let s=side>0?14:27;s<6650;s+=21+Math.round(rand(s,side)*14)){
      if(s>2290&&s<5590||conflict(s,32,side)||side>0&&s>956&&s<1034)continue
+     if(inPlaza(s)||inPlaza(s-12)||inPlaza(s+12))continue
      passers.push([s,side])
    }
  }
@@ -165,12 +187,13 @@ export function traffic(scene,images){
     crowd.add(24+id,a,edge(a)+delta,platform?.234:.156,face,t+id,0,false,Math.sin(id+t*.7)*.37)
   }
   walkers(q,crowd)
+  pathWalkers(q,crowd)
   for(const [site,side] of passers){
     if(site<s-92||site>s+148)continue
     const v=.89+rand(site,2)*.55,d=21+rand(site)*7
     const phase=(site*1.49+t*v)%(2*d)
     const u=site+Math.min(phase,2*d-phase)-d*.5
-    const street=side===1?edge(u):far(u)
+    const street=footway(u,side)
     const distance=Math.min(phase,Math.abs(phase-d),2*d-phase)
     const walk=Math.min(1,distance*1.35)
     const r=phase<d?0:PI

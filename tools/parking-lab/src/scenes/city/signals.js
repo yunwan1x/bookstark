@@ -1,6 +1,8 @@
 import {edge,far,crossStop} from './route.js'
 import {phaseTime,lightTime,protectedLeft,walkDelay,stagingTime} from './platoon.js'
 import {offset} from './geom.js'
+import {trackCentre,track} from './cycleway.js'
+import {cycleAspect} from './cycle-flow.js'
 import {arm,base,frame,part,pole,panel,steel} from './roadside.js'
 
 const {PI,sin,cos}=Math
@@ -90,7 +92,7 @@ function countdown(b,key,s,x,y){
 
 export function junctionLights(b,j){
   const {s,half,key,walk}=j,home=key==='home',centre=key==='centre'
-  const holders=Array.from({length:9},()=>[])
+  const holders=Array.from({length:centre?11:9},()=>[])
   const u=s+walk+4.75,y=5.96
   const right=edge(u)+1.21,x=home?0:centre?6.17:1.8
   arm(b,u,right,centre?-right+.76:-right-1.17,y)
@@ -124,15 +126,22 @@ export function junctionLights(b,j){
       head(b,base(station,px,2.42,angle),holders[2],WALK,true)
       head(b,base(station,px,2.42,dir<0?PI:0),holders[side>0?5:3],WAIT,true)
       if(bike)head(b,base(station,px,3.44,angle),holders[8],14,false,true)
+      if(centre){
+        const at=s+dir*(half+j.r-.49)
+        const island=trackCentre(at,side)-side*(track.width/2+.71)
+        pole(b,at,island,3.224)
+        head(b,base(at,island,2.823,dir<0?PI:0),holders[side>0?10:9],12,false,true)
+      }
     }
   }
-  const previous=[RED,GREEN,WALK,WAIT,RED,WAIT,6,9,14]
+  const previous=[RED,GREEN,WALK,WAIT,RED,WAIT,6,9,14,12,12]
   let uv
   b.live.push(q=>{
     const state=aspects(q,key)
     if(centre){
       const [left,right]=turnLights(q)
       state[6]=6+left;state[7]=9+right
+      state[9]=12+cycleAspect(q,-1);state[10]=12+cycleAspect(q,1)
     }
     state[8]=12+state[1]
     for(let i=0;i<holders.length;i++){

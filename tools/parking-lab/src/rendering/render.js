@@ -547,6 +547,7 @@ export function makeRenderer(canvas,cabin,textures){
      !car.custom&&!localCars.size&&!s.prop&&garage.userData.parkingSun
    if(!parkedSun)sunDepth.reset()
    let shadowPending=!!layout.outdoor&&!config.sensorCapture&&(!parkedSun||!plan||plan.shadow)
+   let cityView=0
    function paint(camera,rt=null,body=true,traces=false,overlay=false,sideFeed=false,cubeFace=0){
      glassCar.visible=sideFeed||rt===ui.feeds[0]||rt===ui.feeds[2];windowMask.visible=rt===ui.feeds[1]
      player.visible=body;roof.visible=layout.outdoor?!camera.isOrthographicCamera:camera.position.y<(config.measure&&view===2?2.35:2.78)
@@ -560,7 +561,7 @@ export function makeRenderer(canvas,cabin,textures){
      const shadowPass=shadowPending&&(highway||body||glassCar.visible||!rt)
      const visibility=!shadowPass&&highway?.visibility
      try{
-       if(visibility)visibility.begin(camera)
+       if(visibility)visibility.begin(camera,cityView++)
        if(shadowPass){
          if(!parkedSun||sunDepth.needs(renderer,scene,camera,parkedSun))renderer.shadowMap.needsUpdate=true
          shadowPending=false

@@ -119,3 +119,19 @@ export function hedge(b,s){
  spray(b,pose(t-.09,x,.865*scale),1.32,.34,bronze?14:4,PI*.5,.75<a?0xffdda7:tone,.367)
  spray(b,pose(t+.14,x,.72*scale),.91,.68*scale,bronze?14:6,a*.29,tone,.151)
 }
+
+// Keep the avenue's side hedges below handlebar height. In the driver's
+// sight triangle the planting drops away to a flush pedestrian refuge.
+export function verge(b,s,x,side,width,scale){
+ const seed=s+side*31,tone=foliageTones[Math.floor(rand(seed,8)*4)]
+ const high=.38*scale,leaf=sin(seed*.144)>.36?10:6
+ const trim=rand(seed,12)
+ const top=pose(s,x,.166+high)
+ for(const d of [-1,1]){
+   const p=pose(s,x+d*width*.29,.113+high*.52)
+   spray(b,p,1.47,high*1.55,leaf,PI*.5+d*.18,tone,d*.09)
+ }
+ spray(b,top,1.38+.47*trim,.265,leaf===6?4:14,PI*.5+.41*(trim-.5),tone,width*.33)
+ if(trim>.32)spray(b,pose(s-.11,x,.107+high*.52),width*.87,high*1.53,leaf,.41,tone,.117)
+ if(Math.floor(seed)%5===0)foliage(b,s,x,.121,high*1.78,leaf===6?4:10,.6,tone)
+}

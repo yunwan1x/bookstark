@@ -1,9 +1,10 @@
-import {edge,far,pose} from './route.js'
+import {pose} from './route.js'
+import {footway} from './cycleway.js'
 import {cell,rand,offset} from './geom.js'
 import {tree,foliage} from './greenery.js'
 import {base,rod} from './roadside.js'
 
-const curb=(s,side)=>side>0?edge(s):-far(s)
+const curb=(s,side)=>side*footway(s,side)
 
 // Return frontages face the crossing road. A corner lot starts at the back
 // of the footway and ends at the first main-street building on that block.
