@@ -1253,24 +1253,54 @@ async function handleRender(jobId, payload) {
   const baseMess = LEVEL_MESS[level] || 2.0;
   const slipRate = ((Number(o.slips) || 0) * (0.5 + 0.25 * level)) / 100;
 
-  // Load needed fonts into Worker FontFaceSet
-  const latinFiles = [o.font, ...FALLBACK_LATIN_FONTS.filter((f) => f !== o.font)];
-  const zhFiles = [o.zhFont, ...ZH_FONTS.map((z) => z.file).filter((f) => f !== o.zhFont)];
-  const cursiveFile = CJK_CURSIVE_MAP[o.zhFont] || null;
-  const uniqueFiles = [...new Set([...latinFiles, ...zhFiles, ...(cursiveFile ? [cursiveFile] : [])])];
-
+  // Lazy-load only required fonts in parallel: active Latin + active Chinese first.
+  // Fallback and cursive companion fonts are fetched only when actually needed.
+  const mainLatin = o.font;
+  const mainZh = o.zhFont;
   const loaded = new Map();
-  for (const fn of uniqueFiles) {
+
+  self.postMessage({ type: 'status', jobId, phase: 'fonts' });
+  const initialFiles = [...new Set([mainLatin, mainZh])];
+  const initialEntries = await Promise.all(initialFiles.map((fn) => ensureFontLoaded(fn)));
+  if (jobId !== activeJobId) return;
+  initialEntries.forEach((entry) => loaded.set(entry.filename, entry));
+
+  // Check if any visible character requires fallback fonts, or if high messiness needs cursive companion
+  const visibleChars = collectVisibleChars(blocks);
+  const initialCovered = new Set();
+  for (const entry of loaded.values()) {
+    for (const cp of entry.cmap) initialCovered.add(cp);
+  }
+  const hasUncoveredLatin = visibleChars.some((c) => !isCjk(c) && !initialCovered.has(c.codePointAt(0)));
+  const hasUncoveredCjk = visibleChars.some((c) => isCjk(c) && !initialCovered.has(c.codePointAt(0)));
+  const needCursive = baseMess > 3.0 && Boolean(CJK_CURSIVE_MAP[mainZh]);
+
+  const extraFiles = new Set();
+  if (hasUncoveredLatin) {
+    for (const fn of FALLBACK_LATIN_FONTS) if (!loaded.has(fn)) extraFiles.add(fn);
+  }
+  if (hasUncoveredCjk) {
+    for (const z of ZH_FONTS) if (!loaded.has(z.file)) extraFiles.add(z.file);
+  }
+  if (needCursive && !loaded.has(CJK_CURSIVE_MAP[mainZh])) {
+    extraFiles.add(CJK_CURSIVE_MAP[mainZh]);
+  }
+  if (extraFiles.size > 0) {
+    const extraEntries = await Promise.all([...extraFiles].map((fn) => ensureFontLoaded(fn)));
     if (jobId !== activeJobId) return;
-    loaded.set(fn, await ensureFontLoaded(fn));
+    extraEntries.forEach((entry) => loaded.set(entry.filename, entry));
   }
 
-  // Detect characters missing from bundled fonts (will use browser system fallback)
+  const latinFiles = [mainLatin, ...FALLBACK_LATIN_FONTS.filter((f) => f !== mainLatin && loaded.has(f))];
+  const zhFiles = [mainZh, ...ZH_FONTS.map((z) => z.file).filter((f) => f !== mainZh && loaded.has(f))];
+  const cursiveFile = (needCursive && loaded.has(CJK_CURSIVE_MAP[mainZh])) ? CJK_CURSIVE_MAP[mainZh] : null;
+
+  // Detect characters missing from loaded bundled fonts (will use browser system fallback)
   const covered = new Set();
   for (const entry of loaded.values()) {
     for (const cp of entry.cmap) covered.add(cp);
   }
-  const missing = collectVisibleChars(blocks).filter((c) => !covered.has(c.codePointAt(0))).sort();
+  const missing = visibleChars.filter((c) => !covered.has(c.codePointAt(0))).sort();
 
   const spec = PAPER_MAP[o.paper] || PAPER_MAP.lined;
   const xh = spec.xhMm * MM;
@@ -1403,3 +1433,6 @@ self.addEventListener('message', (e) => {
     activeJobId = -1;
   }
 });
+
+// Signal readiness after module imports complete (essential inside opaque-origin blob Worker shims)
+self.postMessage({ type: 'ready' });

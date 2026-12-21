@@ -42,11 +42,14 @@ const state = {
 };
 
 let worker = null;
+let workerReady = false;
+let pendingRenderMsg = null;
 let renderTimer = null;
 let toastTimer = null;
 
 function createWorker() {
   if (worker) worker.terminate();
+  workerReady = false;
   worker = new Worker(new URL('./render-worker.js', import.meta.url), { type: 'module' });
   worker.addEventListener('message', onWorkerMessage);
   worker.addEventListener('error', (err) => {
@@ -188,24 +191,41 @@ function startRender() {
   state.missing = [];
   clearPages();
   setExportEnabled(false);
-  setSpinner(true, t(state.lang, 'writingProgress', { n: 1 }));
-  $('renderStatusPill').textContent = t(state.lang, 'writingProgress', { n: 1 });
+  setSpinner(true, workerReady ? t(state.lang, 'writingProgress', { n: 1 }) : t(state.lang, 'writingInit'));
+  $('renderStatusPill').textContent = workerReady ? t(state.lang, 'writingProgress', { n: 1 }) : t(state.lang, 'writingInit');
 
-  worker.postMessage({
+  const msg = {
     type: 'render',
     jobId,
     text: state.text,
     options: state.options,
     seed: state.seed,
     habitSeed: codeToSeed(state.code),
-  });
+  };
+  if (workerReady) {
+    worker.postMessage(msg);
+  } else {
+    pendingRenderMsg = msg;
+  }
 }
 
 function onWorkerMessage(e) {
   const msg = e.data || {};
+  if (msg.type === 'ready') {
+    workerReady = true;
+    if (pendingRenderMsg) {
+      const next = pendingRenderMsg;
+      pendingRenderMsg = null;
+      worker.postMessage(next);
+    }
+    return;
+  }
   if (msg.jobId !== state.jobId) return;
 
-  if (msg.type === 'page') {
+  if (msg.type === 'status' && msg.phase === 'fonts') {
+    setSpinner(true, t(state.lang, 'writingInit'));
+    $('renderStatusPill').textContent = t(state.lang, 'writingInit');
+  } else if (msg.type === 'page') {
     const previewBlob = new Blob([msg.previewBuf], { type: 'image/jpeg' });
     const previewUrl = URL.createObjectURL(previewBlob);
     const jpegBytes = new Uint8Array(msg.jpegBuf);

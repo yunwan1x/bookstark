@@ -1,8 +1,8 @@
 {
   "title": "手写工坊",
   "description": "100% 本地离线圆珠笔手写仿真工坊（移植自开源 Handwrite）：拖入 Word (.docx)、PDF、TXT 或 Markdown，一键生成逼真的手写作业与纸质笔记 PDF。内置 13 款 SIL OFL 中英手写字库、10 种纸张（横线/方格/点阵/活页/四线格等）、10 种纸质纹理、10 种笔色、1-10 档潦草程度、涂改划掉与 ^ 补字模拟、数学公式（分数/求和/上下标/帽子横线）、手机扫描光影与专属笔迹 ID；全程浏览器本地 Web Worker 渲染，文件不上传，支持多页 PDF、高清 PNG、图片 ZIP 导出及 BookStark 文件库直存。",
-  "version": "1.0.0",
-  "notes": "首次发布：完整移植 Handwrite 核心手写仿真引擎至浏览器本地 Web Worker，支持 13 款 OFL 离线字库、.docx/.pdf/.txt/.md 离线解析、公式快捷编辑、中英双语、桌面与移动端响应式布局及多格式导出。",
+  "version": "1.0.1",
+  "notes": "修复隔离沙箱中异步 blob Worker 启动握手竞态，改为就绪握手后派发渲染任务；同时将离线手写字库改为按需并行加载，显著提升公网首屏出图速度。",
   "category": "document",
   "icon": "pen-nib",
   "icon_style": "solid",
