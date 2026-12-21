@@ -7,6 +7,7 @@ import {hefeiXinLixinService,prepareLixinStock} from '../transit/hefei-xin-lixin
 import {hefeiTaodongWestService,prepareTaodongWestStock} from '../transit/hefei-taodong-west-service.js';
 import {feidongYunhewanFreight,prepareFeidongYunhewanStock,feidongFirstView} from '../transit/hefei-feidong-yunhewan-freight.js';
 import {taohuadianFreight,prepareTaohuadianStock} from '../transit/hefei-taohuadian-freight.js';
+import {hefeiChanganjiPassenger,prepareChanganjiPassengerStock} from '../transit/hefei-changanji-passenger.js';
 import {linePose,paiheRailKey,paiheRailProfile,paiheRailWay} from '../landmarks/hub-kit.js';
 import {vessel} from '../vehicles/ship-model.js';
 import {airliner} from '../airport/airport-aircraft.js';
@@ -30,7 +31,7 @@ function course(points){
  }
  return {length:distances.at(-1),at};
 }
-export function installTransit({T,materials},world,data,ground,clearPier,regional){
+export function installTransit({T,materials,changanjiStreetView},world,data,ground,clearPier,regional){
  const root=new T.Group();root.name='合肥 · 高架、铁路与航运';root.userData.infillTransit=true;world.add(root);
  const concrete=bridgeMaterial(T,'concrete'),asphalt=bridgeMaterial(T,'asphalt');
  const stats=Object.fromEntries(Object.entries(data).map(([k,v])=>[k,Object.keys(v).length]));
@@ -267,6 +268,29 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
    if(d!==lastTankDistance){lastTankDistance=d;runConsist(tankStock,taohua.path,d,ground);}
   }
  }
+ const changanji=hefeiChanganjiPassenger(data,regional,linePose,ground);
+ stats.changanjiPassenger=changanji?1:0;
+ let ningxiStock,ningxiLamps,lastNingxiDistance,ningxiPhase,ningxiUnavailable=false;
+ const ningxiTile=changanji&&bucket(...changanji.railTile.map(x=>Math.floor(x/800)));
+ const firstNingxiView=changanji&&feidongFirstView(T,world,root,camera=>
+  changanjiStreetView?.(camera)===true&&changanji.outside(camera,ningxiPhase),phase=>{
+   showNingxi(phase);ningxiStock?.root.updateMatrixWorld(true);
+ });
+ function showNingxi({d,reverse}){
+  if(!ningxiStock){
+   ningxiStock=rollingStock({T,materials},root,'express',changanji.stockId,changanji.cars);
+   ningxiLamps=prepareChanganjiPassengerStock({T,materials},ningxiStock);
+   if(!ningxiLamps){
+    root.remove(ningxiStock.root);ningxiStock.root.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+    ningxiStock.dispose();ningxiStock=null;ningxiUnavailable=true;stats.changanjiPassenger=0;
+   }
+  }
+  if(ningxiStock){
+   ningxiStock.root.visible=true;ningxiLamps(reverse);
+   if(d!==lastNingxiDistance){lastNingxiDistance=d;runConsist(ningxiStock,changanji.path,d,ground);}
+  }
+ }
+
  let plane,lastX=Infinity,lastZ=Infinity,lastRange=0,queue=[],live=new Set();
  function update(x,z,alt,time,flight){
   const range=flight?Math.min(5700,3000+500*Math.floor(alt/500)):1380;
@@ -370,6 +394,16 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
     if(tankStock||flight||!firstTankView.defer(phase)){firstTankView.stop();showTanks(phase);}
    }else{
     firstTankView.stop();if(tankStock)tankStock.root.visible=false;
+   }
+  }
+  // An independent actor and continuous phase, on the original near chord only.
+  if(changanji&&!ningxiUnavailable){
+   if(changanji.nearby(x,z,flight?range:640)&&tiles.get(ningxiTile)?.group?.visible){
+    const phase=changanji.stateAt(time);
+    if(!ningxiStock)ningxiPhase=phase;
+    if(ningxiStock||flight||!firstNingxiView.defer(phase)){firstNingxiView.stop();showNingxi(phase);}
+   }else{
+    ningxiPhase=null;firstNingxiView.stop();if(ningxiStock)ningxiStock.root.visible=false;
    }
   }
   if(flight){

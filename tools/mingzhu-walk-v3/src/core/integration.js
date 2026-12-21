@@ -853,7 +853,8 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   const lakeRoads=aroundLake.filter(f=>f[0]==='road');
   const shoreParks=features.filter(f=>f[0]==='land'&&['grass','forest','recreation_ground'].includes(f[3])&&f[5].some(([,z])=>z< -3240)).map(f=>f[5]);
   const ctx={T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson};
-  __mzFill.transit=installTransit(ctx,U,__mzFill.transport,K,(x,z)=>{
+  __mzFill.transit=installTransit({...ctx,changanjiStreetView:camera=>camera===_7&&
+    __mzGame?.photoMode===false&&__mzJournal?.capturePending===false},U,__mzFill.transport,K,(x,z)=>{
     const [axis]=__mzNavigation.nearby({x,z},s=>!String(s.way).startsWith('deck-'),null,1);
     return !axis||axis.gap>1.32+Sl(axis.s.type,roadDetails[axis.s.way]??{})/2;
   },__mzFill.regional);
