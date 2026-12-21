@@ -104,7 +104,7 @@ async function run() {
       window.runCloudDrive = (raw, _file, cb) => {
         const req = JSON.parse(raw);
         if (req.op === 'load') {
-          return setTimeout(() => cb(JSON.stringify([{ name: '阿里云盘', type: 'alipan', supported: true }]), null), 10);
+          return setTimeout(() => cb(JSON.stringify([{ name: '阿里云盘', type: 'alipan', supported: true }, { name: '备份盘', type: 'onedrive', supported: true }]), null), 10);
         }
         if (req.op === 'persist') {
           return setTimeout(() => cb(JSON.stringify('[alipan]\ntype = alipan\n'), null), 5);
@@ -112,7 +112,16 @@ async function run() {
         if (req.op === 'about') {
           return setTimeout(() => cb(JSON.stringify({ used: 320 * 1024 ** 3, total: 1024 * 1024 ** 3 }), null), 10);
         }
+        if (req.op === 'search') {
+          window.__lastSearch = req;
+          return cb(JSON.stringify({ items: req.query ? [] : fsTree[''] }), null);
+        }
+        if (req.op === 'copy') {
+          window.__copy = req;
+          return cb('null', null);
+        }
         if (req.op === 'list') {
+          if (req.name === '备份盘') return cb('[]', null);
           const finish = () => {
             if (window.__listErrorNext) {
               window.__listErrorNext = false;
@@ -196,6 +205,30 @@ async function run() {
     await page.evaluate(() => window.__releaseList());
     await page.waitForSelector('.file-open[title="工作文档"]');
 
+    // More and right-click should never open a second surface behind the menu.
+    const menu = page.locator('#context-menu');
+    const inspector = page.locator('#inspector');
+    const file = page.locator('.file-open[title="会议纪要.md"]');
+    const more = page.getByRole('button', { name: '更多操作 会议纪要.md' });
+    const checkbox = page.getByRole('checkbox', { name: '选择 会议纪要.md' });
+    await checkbox.check();
+    await file.click();
+    assert.ok(await inspector.isHidden());
+    await more.click();
+    assert.ok(await menu.isVisible());
+    assert.ok(await inspector.isHidden());
+    await menu.getByText('详情', { exact: true }).click();
+    assert.ok(await menu.isHidden());
+    assert.ok(await inspector.isVisible());
+    await page.locator('tr[data-item-key]').filter({ hasText: '工作文档' }).click({ button: 'right' });
+    assert.ok(await menu.isVisible());
+    assert.ok(await inspector.isHidden());
+    await page.keyboard.press('F2');
+    assert.equal(await page.inputValue('#rename-input'), '工作文档');
+    await page.keyboard.press('Escape');
+    assert.ok(await checkbox.isChecked());
+    await checkbox.uncheck();
+
     // 2. Click into non-empty folder "工作文档" -> must show loading animation immediately & NEVER flash empty
     await page.evaluate(() => { window.__sawEmptyFlash = false; });
     await page.click('.file-open[title="工作文档"]');
@@ -220,8 +253,7 @@ async function run() {
 
     // 2b. Preview error state & retry recovery: must NOT stay stuck on "正在加载…"!
     await page.evaluate(() => { window.__downloadErrorNext = true; });
-    await page.click('.file-open[title="Q4规划.pdf"]');
-    await page.click('#inspector .btn-primary');
+    await page.dblclick('.file-open[title="Q4规划.pdf"]');
     await page.waitForSelector('#preview-stage .preview-error .preview-error-msg');
     const previewErrText = await page.locator('#preview-stage .preview-error-msg').textContent();
     assert.ok(previewErrText.includes('HTTP 403'), `Expected preview error detail, got: ${previewErrText}`);
@@ -235,6 +267,8 @@ async function run() {
 
     // Case A: browser_direct = true -> shows green banner + "新窗口打开", hides curl/aria2 section
     await page.evaluate(() => { window.__linkHeaderMode = false; });
+    await page.getByRole('button', { name: '更多操作 Q4规划.pdf' }).click();
+    await menu.getByText('详情', { exact: true }).click();
     await page.click('#inspector .ins-qbtn:has-text("直链")');
     await page.waitForSelector('#link-dialog[open]');
     const directState = await page.evaluate(() => ({
@@ -279,7 +313,7 @@ async function run() {
 
     // 3. Switch to Grid view and navigate back to root -> verify grid skeleton cards
     await page.click('#view-grid');
-    await page.click('.crumb-btn:has-text("根目录")');
+    await page.click('.crumb-btn:has-text("阿里云盘")');
     await page.waitForSelector('#browse-files .loading-state .skeleton-card');
     const gridSkeletonCount = await page.locator('#browse-files .skeleton-card').count();
     assert.equal(gridSkeletonCount, 6);
@@ -311,7 +345,8 @@ async function run() {
 
     // 6. Dual-pane transfer mode: selecting drive + clicking folder must show compact loading animation
     await page.click('#transfer-tab');
-    await page.selectOption('#left-pane select', '阿里云盘');
+    assert.equal(await page.inputValue('#left-pane select'), '阿里云盘');
+    await page.click('#left-pane [title="上级"]');
     await page.waitForSelector('#left-pane .loading-state.is-compact .loading-spinner');
     assert.equal(await page.locator('#left-pane .empty-title').count(), 0, 'Dual pane must not flash empty while loading');
     await page.screenshot({ path: path.join(OUT_DIR, '03_dual_pane_loading.png') });
@@ -325,13 +360,92 @@ async function run() {
     // 7. Mobile 390px check
     await page.setViewportSize({ width: 390, height: 844 });
     await page.click('#browse-tab');
-    await page.click('#single-refresh');
+    await page.click('.crumb-btn:has-text("阿里云盘")');
     await page.waitForSelector('#browse-files .loading-state');
     const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(mobileOverflow, false, 'Mobile loading state has zero horizontal overflow');
     await page.screenshot({ path: path.join(OUT_DIR, '04_mobile_loading_folder.png') });
     await page.evaluate(() => window.__releaseList());
 
+    await page.waitForSelector('.file-open[title="工作文档"]');
+    await page.click('#tools-toggle');
+    for (const view of ['list', 'grid']) {
+      await page.click('#view-' + view);
+      await more.click();
+      assert.ok(await menu.isVisible());
+      assert.ok(await inspector.isHidden());
+      await page.locator('#sheet-backdrop').click({ position: { x: 5, y: 5 } });
+      assert.ok(await menu.isHidden());
+      assert.ok(await inspector.isHidden());
+      assert.ok(await page.locator('#sheet-backdrop').isHidden());
+    }
+
+    // Long press selects without preview, even when the click is synthesized on release.
+    await page.click('#view-list');
+    await page.click('#tools-toggle');
+    const box = await file.boundingBox();
+    await page.mouse.move(box.x + 15, box.y + 12);
+    await page.mouse.down();
+    await page.waitForTimeout(550);
+    await page.mouse.up();
+    assert.equal(await page.textContent('#selected-total'), '已选 1 项');
+    assert.ok(await page.isHidden('#preview-dialog'));
+    assert.ok(await page.isHidden('#mobile-nav'));
+    assert.equal(await page.locator('#batch-bar button:visible').count(), 4);
+    await page.click('#select-all');
+    assert.equal(await page.textContent('#selected-total'), '已选 3 项');
+    await page.click('#select-cancel');
+    await file.click();
+    await page.waitForSelector('#preview-dialog[open]');
+    await page.click('#preview-dialog .modal-close');
+    await page.click('#mobile-nav [data-page="drives"]');
+    assert.ok(await page.isVisible('#add'));
+    await page.click('#mobile-nav [data-page="browse"]');
+    await page.click('#create');
+    assert.equal(await page.locator('#create-menu button:visible').count(), 3);
+    await page.keyboard.press('Escape');
+    assert.ok(await page.isHidden('#create-menu'));
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => { window.__holdList = false; });
+    await checkbox.check();
+    await page.fill('#query', '不存在');
+    await page.press('#query', 'Enter');
+    await page.waitForSelector('#browse-files .empty-state');
+    assert.ok(await page.isHidden('#batch-bar'));
+    await page.click('#single-refresh');
+    await page.waitForSelector('#browse-files .empty-state');
+    assert.deepEqual(await page.evaluate(() => [window.__lastSearch.query, window.__lastSearch.name]), ['不存在', '阿里云盘']);
+    await page.click('#browse-back');
+    await checkbox.check();
+    await page.click('#batch-copy');
+    await page.waitForSelector('#transfer-status:has-text("请选择其他目录")');
+    assert.ok(await page.isDisabled('#transfer-confirm'));
+    await page.keyboard.press('Escape');
+
+    // The dual pane inherits the current folder and checks the destination before dispatch.
+    await page.click('#transfer-tab');
+    await page.selectOption('#right-pane select', '阿里云盘');
+    await page.waitForSelector('#right-pane .file-open');
+    assert.ok(await page.isDisabled('#copy'));
+    await page.getByRole('checkbox', { name: '选择 工作文档', exact: true }).check();
+    await page.click('#right-pane .file-open[title="工作文档"]');
+    await page.waitForSelector('#right-pane .file-open[title="Q4规划.pdf"]');
+    assert.ok(await page.isDisabled('#copy'));
+    assert.match(await page.textContent('#copy-count'), /子目录/);
+    await page.selectOption('#right-pane select', '备份盘');
+    await page.waitForSelector('#copy:enabled');
+    await page.click('#swap');
+    assert.equal(await page.inputValue('#left-pane select'), '备份盘');
+    assert.ok(await page.isDisabled('#copy'));
+    await page.click('#swap');
+    await page.dragAndDrop('#left-pane .file-open[title="工作文档"]', '#right-pane .drop-hint');
+    await page.waitForFunction(() => window.__copy?.dir);
+    assert.deepEqual(await page.evaluate(() => [window.__copy.path, window.__copy.target]), ['工作文档', '备份盘']);
+    await page.waitForSelector('#job-count');
+    await page.click('#jobs-toggle');
+    assert.match(await page.textContent('#job-list'), /阿里云盘 → 备份盘/);
+    await page.click('#jobs-close');
     assert.deepEqual(errors, [], `Uncaught errors: ${errors.join('; ')}`);
     await context.close();
     console.log('ALL CLOUD-DRIVE LOADING STATE BROWSER TESTS PASSED!');

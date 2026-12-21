@@ -6,8 +6,9 @@
   <meta name="color-scheme" content="light">
   <title>云盘聚合</title>
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="workspace.css">
 </head>
-<body>
+<body data-page="browse">
   <div class="app-shell">
     <aside class="sidebar" aria-label="网盘导航">
       <div class="sidebar-head">
@@ -25,18 +26,22 @@
             </svg>
           </span>
           <span class="brand-title">云盘聚合</span>
-          <span class="brand-badge">Rust</span>
+
         </a>
       </div>
 
       <div class="sidebar-scroll">
         <div class="sidebar-group">
-          <div class="sidebar-label">浏览</div>
+
           <div id="all-drives-nav"></div>
         </div>
         <div class="sidebar-group">
-          <div class="sidebar-label">我的网盘</div>
+          <div class="sidebar-label">我的网盘<button id="add" class="btn-icon-only" aria-label="接入网盘" title="接入网盘" disabled><span data-ui-icon="plus"></span></button></div>
           <div id="drives" class="drive-list"></div>
+        </div>
+        <div class="sidebar-group side-tools">
+          <button class="nav-item" id="transfer-tab" aria-pressed="false"><span data-ui-icon="swap"></span>双栏传输</button>
+          <button class="nav-item" id="jobs-toggle"><span data-ui-icon="history"></span>传输记录<span id="job-count" hidden></span></button>
         </div>
       </div>
 
@@ -52,7 +57,8 @@
         </div>
       </div>
 
-      <div class="sidebar-footer">
+      <details class="sidebar-footer">
+        <summary><span data-ui-icon="settings"></span>网盘管理</summary>
         <button type="button" id="import" class="sidebar-util" disabled>
           <span class="btn-icon" data-ui-icon="importConf"></span>
           <span>导入 rclone.conf</span>
@@ -61,45 +67,45 @@
           <span class="btn-icon" data-ui-icon="exportConf"></span>
           <span>导出 rclone.conf</span>
         </button>
-      </div>
+      </details>
     </aside>
 
     <div class="main-column">
-      <header class="topbar">
-        <nav aria-label="工作台视图" class="segmented">
-          <button type="button" id="browse-tab" aria-pressed="true">全部文件</button>
-          <button type="button" id="transfer-tab" aria-pressed="false">双栏跨盘</button>
-        </nav>
-
-        <form id="search-form" class="search-pill" role="search">
-          <span class="search-icon" data-ui-icon="search"></span>
-          <input id="query" type="search" aria-label="搜索文件或文件夹" placeholder="搜索所有网盘中的文件或文件夹…">
-          <span class="search-divider" aria-hidden="true"></span>
-          <select id="search-drive" aria-label="搜索范围"></select>
-          <button type="submit" class="search-submit" aria-label="搜索" disabled>搜索</button>
-        </form>
-
-        <button class="btn-primary" id="add" type="button" disabled>
-          <span class="btn-icon" data-ui-icon="plus"></span>
-          <span>接入网盘</span>
-        </button>
-      </header>
-
       <main class="content">
         <section id="browse" class="view-section" aria-labelledby="browse-title">
-          <header class="section-heading">
-            <div class="heading-left">
-              <div class="title-row">
-                <button id="browse-back" class="btn-icon-only" type="button" hidden title="返回上级" aria-label="返回上级">
-                  <span data-ui-icon="arrowLeft"></span>
-                </button>
-                <h1 id="browse-title">全部文件</h1>
-              </div>
-              <div class="subtitle-row">
-                <span id="browse-meta" class="meta-text">正在初始化引擎…</span>
-                <nav class="crumbs" id="browse-path" aria-label="当前路径" hidden></nav>
-              </div>
+          <header class="section-heading browse-heading">
+            <button id="browse-back" class="btn-icon-only" type="button" hidden title="返回上级" aria-label="返回上级"><span data-ui-icon="arrowLeft"></span></button>
+            <div class="location">
+              <h1 id="browse-title">全部网盘</h1>
+              <nav class="crumbs" id="browse-path" aria-label="当前路径" hidden></nav>
+              <span id="browse-meta" class="sr-only" aria-live="polite"></span>
             </div>
+            <button id="search-toggle" class="btn-icon-only mobile" aria-label="搜索" aria-expanded="false"><span data-ui-icon="search"></span></button>
+            <button id="tools-toggle" class="btn-icon-only mobile" aria-label="视图与排序" aria-expanded="false"><span data-ui-icon="more"></span></button>
+            <form id="search-form" class="search-pill" role="search">
+                <input id="query" type="search" aria-label="搜索文件或文件夹" placeholder="搜索文件或文件夹">
+                <span class="search-divider" aria-hidden="true"></span>
+                <select id="search-drive" aria-label="搜索范围"></select>
+                <button type="submit" class="search-submit" aria-label="搜索" disabled><span data-ui-icon="search"></span></button>
+              </form>
+            <button id="create" class="btn-primary" aria-label="新建" aria-expanded="false" hidden><span data-ui-icon="plus"></span><span>新建</span><span data-ui-icon="down"></span></button>
+            <div id="create-menu" class="create-menu" hidden>
+              <button id="single-upload" class="btn-secondary" type="button" disabled>
+                <span class="btn-icon" data-ui-icon="upload"></span>
+                <span>上传文件</span>
+              </button>
+              <button id="single-folder" class="btn-secondary" type="button" disabled>
+                <span class="btn-icon" data-ui-icon="folderUp"></span>
+                <span>上传文件夹</span>
+              </button>
+              <button id="single-mkdir" class="btn-secondary" type="button" disabled>
+                <span class="btn-icon" data-ui-icon="folderPlus"></span>
+                <span>新建文件夹</span>
+              </button>
+            </div>
+          </header>
+          <div class="view-tools">
+            <span id="result-label"></span>
             <div class="toolbar">
               <div class="view-group" role="group" aria-label="视图切换">
                 <button id="view-list" type="button" aria-pressed="true" title="列表视图">
@@ -117,23 +123,14 @@
                 <option value="size:desc">文件大小 ↓</option>
                 <option value="size:asc">文件大小 ↑</option>
               </select>
-              <button id="single-upload" class="btn-secondary" type="button" disabled>
-                <span class="btn-icon" data-ui-icon="upload"></span>
-                <span>上传文件</span>
-              </button>
-              <button id="single-folder" class="btn-secondary" type="button" disabled>
-                <span class="btn-icon" data-ui-icon="folderUp"></span>
-                <span>上传文件夹</span>
-              </button>
-              <button id="single-mkdir" class="btn-secondary" type="button" disabled>
-                <span class="btn-icon" data-ui-icon="folderPlus"></span>
-                <span>新建文件夹</span>
-              </button>
               <button id="single-refresh" class="btn-icon-only" type="button" disabled title="刷新" aria-label="刷新">
                 <span data-ui-icon="refresh"></span>
               </button>
             </div>
-          </header>
+          </div>
+          <div id="selection-head" class="mobile" hidden>
+            <button id="select-cancel">取消</button><strong id="selected-total"></strong><button id="select-all">全选</button>
+          </div>
 
           <div id="batch-bar" class="batch-bar" hidden>
             <span id="batch-count" class="batch-count">已选 0 项</span>
@@ -141,10 +138,10 @@
               <span class="btn-icon" data-ui-icon="download"></span><span>下载</span>
             </button>
             <button id="batch-move" class="batch-btn" type="button">
-              <span class="btn-icon" data-ui-icon="move"></span><span>移动到…</span>
+              <span class="btn-icon" data-ui-icon="move"></span><span>移动</span>
             </button>
             <button id="batch-copy" class="batch-btn" type="button">
-              <span class="btn-icon" data-ui-icon="copy"></span><span>复制到…</span>
+              <span class="btn-icon" data-ui-icon="copy"></span><span>复制</span>
             </button>
             <button id="batch-rename" class="batch-btn" type="button">
               <span class="btn-icon" data-ui-icon="rename"></span><span>重命名</span>
@@ -161,7 +158,7 @@
               <header class="ins-head">
                 <div class="ins-head-title">
                   <h3>文件详情</h3>
-                  <span class="ins-tip">单击不下载</span>
+
                 </div>
                 <button id="inspector-close" type="button" class="btn-icon-only btn-icon-sm" aria-label="关闭详情">
                   <span data-ui-icon="close"></span>
@@ -173,24 +170,23 @@
         </section>
 
         <section id="transfer" class="view-section" aria-labelledby="transfer-title" hidden>
-          <header class="section-heading">
-            <div class="heading-left">
-              <h1 id="transfer-title">双栏跨盘工作台</h1>
-              <p class="meta-text">勾选左侧源网盘文件，一键跨盘复制到右侧目标目录</p>
-            </div>
+          <header class="section-heading transfer-heading">
+            <button id="browse-tab" class="btn-icon-only" title="返回文件" aria-label="返回文件"><span data-ui-icon="arrowLeft"></span></button>
+            <h1 id="transfer-title">双栏传输</h1>
+            <button id="swap" class="btn-secondary"><span data-ui-icon="swap"></span><span id="swap-label">交换左右</span></button>
           </header>
 
           <div class="split">
             <section id="left-pane" class="pane-card" aria-label="源网盘"></section>
+            <section id="right-pane" class="pane-card" aria-label="目标网盘"></section>
+          </div>
             <div class="copy-bridge">
               <button id="copy" class="btn-primary btn-copy" type="button" disabled>
-                <span>复制到右侧</span>
+                <span id="copy-label">复制到右侧</span>
                 <span class="btn-icon" data-ui-icon="arrowRight"></span>
               </button>
               <span id="copy-count" class="selected-pill" hidden>已选 0 项</span>
             </div>
-            <section id="right-pane" class="pane-card" aria-label="目标网盘"></section>
-          </div>
         </section>
       </main>
 
@@ -221,13 +217,19 @@
             </div>
           </div>
           <div class="dock-right">
-            <button id="jobs-toggle" type="button" class="dock-link">传输记录 (0)</button>
+
             <button id="cancel" type="button" class="dock-cancel" hidden>取消</button>
           </div>
         </footer>
       </div>
     </div>
   </div>
+
+  <nav id="mobile-nav" class="mobile" aria-label="主导航">
+    <button data-page="browse" aria-pressed="true"><span data-ui-icon="folder"></span>文件</button>
+    <button data-page="transfer"><span data-ui-icon="swap"></span>传输</button>
+    <button data-page="drives"><span data-ui-icon="cloud"></span>网盘</button>
+  </nav>
 
   <input id="pick-files" type="file" multiple hidden>
   <input id="pick-directory" type="file" webkitdirectory multiple hidden>

@@ -140,11 +140,14 @@
     results: [],
     selected: new Map(),
     focused: null,
+    inspecting: false,
+    search: null,
     viewMode: 'list',
     sortBy: 'name:asc',
     browseLoading: false,
     browseLoadingText: '',
     browseError: '',
+    browseDirty: false,
     quotas: new Map(),
     left: { remote: '', path: '', items: [], chosen: new Set(), loading: false, loadingText: '', error: '' },
     right: { remote: '', path: '', items: [], chosen: new Set(), loading: false, loadingText: '', error: '' },
@@ -188,12 +191,17 @@
     return state.remotes.find(r => r.name === name);
   }
 
+  let noticeTimer;
   function report(id, message, error = false) {
     const node = $(id);
     if (!node) return;
     node.textContent = message;
     node.dataset.error = String(error);
     if (id === 'status') {
+      const dock = document.querySelector('.status-dock');
+      clearTimeout(noticeTimer);
+      dock.hidden = false;
+      noticeTimer = setTimeout(() => { dock.hidden = true; }, error ? 8000 : 2200);
       const dot = $('status-dot');
       const engine = $('status-label');
       if (error) {
@@ -283,6 +291,7 @@
   async function work(callback, status = 'status', canCancel = true) {
     if (busy || !state.ready) return false;
     busy = true;
+    renderControls();
     cancelled = false;
     $('cancel').hidden = !canCancel || status !== 'status';
     document.body.setAttribute('aria-busy', 'true');
@@ -319,7 +328,7 @@
       const items = await call('list', { name: options.remote, path: options.path });
       options.set(items);
       await persist();
-      report(status, `${options.remote} · ${items.length} 项`);
+      document.querySelector('.status-dock').hidden = true;
     }, status);
   }
 
@@ -366,6 +375,7 @@
           }
         }
       });
+      if (!ok && cancelled) state.browseError = '已取消读取，请刷新后重试';
       if (!ok && !cancelled) {
         state.browseError = $('status').textContent || '读取目录失败，请稍后重试。';
       }
@@ -410,6 +420,7 @@
           pane.error = '';
         }
       });
+      if (!ok && cancelled) pane.error = '已取消读取，请刷新后重试';
       if (!ok && !cancelled) {
         pane.error = $('status').textContent || '读取目录失败，请稍后重试。';
       }
@@ -446,6 +457,8 @@
   function selectRemote(name, path = '') {
     if (busy || !state.ready) return;
     closeContextMenu();
+    state.browseDirty = false;
+    state.search = null;
     state.active = name;
     state.path = path;
     state.results = [];
@@ -656,7 +669,8 @@
     renderBatchBar();
   }
 
-  function focusItem(item) {
+  function focusItem(item, details = false) {
+    state.inspecting = details;
     state.focused = item;
     renderInspector();
     for (const el of $('browse-files').querySelectorAll('[data-item-key]')) {
@@ -682,11 +696,27 @@
     syncSheetBackdrop();
   }
 
-  function openContextMenu(item, x, y) {
+  function moreButton(item, className) {
+    const more = button(undefined, event => {
+      event.stopPropagation();
+      openContextMenu(item, event);
+    }, { class: className, title: '更多操作', 'aria-label': `更多操作 ${item.name}`, 'aria-haspopup': 'menu' });
+    more.append(Icons.ui('more'));
+    return more;
+  }
+
+  function openContextMenu(item, event) {
+    // Closing the inspector can resize the file list. Measure the trigger afterwards.
+    toggleCreate(false);
+    if (state.focused) focusItem(null);
     const menu = $('context-menu');
     const info = remoteByName(item.remote);
     const supportsLink = !item.dir && directLinkProviders.has(info?.type);
     const entries = [];
+    if (mobile.matches) entries.push({ icon: 'list', label: '多选', action: () => {
+      toggleItemSelected(item, true);
+      renderBrowse();
+    } });
     if (item.dir) {
       entries.push({ icon: 'folderPlus', label: '打开文件夹', action: () => selectRemote(item.remote, item.path) });
     } else {
@@ -697,6 +727,7 @@
       }
     }
     entries.push({ sep: true });
+    entries.push({ icon: 'info', label: '详情', action: () => focusItem(item, true) });
     entries.push({ icon: 'rename', label: '重命名', kbd: 'F2', action: () => openRename(item) });
     entries.push({ icon: 'move', label: '移动到…', action: () => openTransfer([item], 'move') });
     entries.push({ icon: 'copy', label: '复制到…', action: () => openTransfer([item], 'copy') });
@@ -711,7 +742,10 @@
         if (!busy) entry.action();
       }, { class: 'ctx-item' + (entry.danger ? ' danger' : ''), role: 'menuitem' });
       btn.append(Icons.ui(entry.icon), element('span', entry.label));
-      if (entry.kbd) btn.append(element('span', entry.kbd, { class: 'ctx-kbd' }));
+      if (entry.kbd) {
+        btn.dataset.shortcut = entry.kbd;
+        btn.append(element('span', entry.kbd, { class: 'ctx-kbd' }));
+      }
       return btn;
     }));
 
@@ -719,6 +753,9 @@
     menu.hidden = false;
     if (window.innerWidth > 640) {
       const rect = menu.getBoundingClientRect();
+      const anchor = event.type === 'click' ? event.currentTarget.getBoundingClientRect() : null;
+      const x = anchor ? anchor.right - rect.width : event.clientX;
+      const y = anchor ? anchor.bottom + 6 : event.clientY;
       const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
       const top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
       menu.style.left = `${left}px`;
@@ -733,14 +770,20 @@
   function renderBatchBar() {
     const bar = $('batch-bar');
     const items = [...state.selected.values()];
-    if (!items.length || state.view !== 'browse') {
+    const selecting = items.length > 0 && state.view === 'browse';
+    document.body.classList.toggle('selecting', selecting);
+    $('selection-head').hidden = !selecting;
+    $('selected-total').textContent = `已选 ${items.length} 项`;
+    if (!selecting) {
       bar.hidden = true;
       return;
     }
     bar.hidden = false;
     $('batch-count').textContent = `已选 ${items.length} 项`;
-    const hasFiles = items.some(it => !it.dir);
-    $('batch-download').disabled = busy || !hasFiles;
+    const fileCount = items.filter(it => !it.dir).length;
+    $('batch-download').lastElementChild.textContent = fileCount && fileCount < items.length ? `下载(${fileCount})` : '下载';
+    $('batch-download').title = fileCount < items.length ? '仅下载选中的文件，跳过文件夹' : '';
+    $('batch-download').disabled = busy || !fileCount;
     $('batch-move').disabled = busy;
     $('batch-copy').disabled = busy;
     $('batch-rename').disabled = busy || items.length !== 1;
@@ -751,7 +794,7 @@
     const drawer = $('inspector');
     const ws = $('browse-workspace');
     const item = state.focused;
-    if (!item || state.view !== 'browse') {
+    if (!state.inspecting || !item || state.view !== 'browse') {
       drawer.hidden = true;
       ws.classList.remove('with-inspector');
       syncSheetBackdrop();
@@ -785,9 +828,7 @@
     if (item.dir) {
       const openBtn = button(undefined, () => selectRemote(item.remote, item.path), { class: 'btn-primary btn-sm' });
       openBtn.append(Icons.ui('folderPlus'), element('span', '打开目录'));
-      const moveBtn = button(undefined, () => openTransfer([item], 'move'), { class: 'btn-secondary btn-sm' });
-      moveBtn.append(Icons.ui('move'), element('span', '移动到…'));
-      primary.append(openBtn, moveBtn);
+      primary.append(openBtn);
     } else {
       const pvBtn = button(undefined, () => openPreview(item), { class: 'btn-primary btn-sm' });
       pvBtn.append(Icons.ui('eye'), element('span', '全屏预览'));
@@ -814,25 +855,61 @@
     body.append(quick);
 
     const meta = element('div', undefined, { class: 'ins-meta' });
-    const caps = [
-      !item.dir ? '预览' : '浏览',
-      supportsLink ? '直链' : null,
-      '重命名',
-      '移动',
-      trashProviders.has(pType) ? '回收站' : '永久删除'
-    ].filter(Boolean).join(' · ');
     for (const [k, v] of [
       ['所在路径', displayPath(parent(item.path))],
       ['文件大小', item.dir ? '—' : `${size(item.size)}${item.size >= 0 ? ` (${item.size.toLocaleString('zh-CN')} B)` : ''}`],
       ['修改时间', formatTime(item.time)],
       ['网盘类型', providerLabel(pType)],
-      ['支持操作', caps]
     ]) {
       const row = element('div', undefined, { class: 'ins-meta-row' });
       row.append(element('span', k, { class: 'ins-meta-k' }), element('span', v, { class: 'ins-meta-v' }));
       meta.append(row);
     }
     body.append(meta);
+  }
+
+  const mobile = matchMedia('(max-width: 960px)');
+
+  function bindItem(node, item) {
+    const ignore = e => e.target.closest('input, button:not(.file-open)');
+    const open = () => item.dir ? selectRemote(item.remote, item.path) : openPreview(item);
+    let timer, held = false, start;
+    const cancel = () => clearTimeout(timer);
+    node.addEventListener('pointerdown', e => {
+      held = false;
+      if (!mobile.matches || busy || ignore(e) || e.button !== 0) return;
+      start = [e.clientX, e.clientY];
+      timer = setTimeout(() => {
+        if (busy || !node.isConnected) return;
+        held = true;
+        focusItem(null);
+        node.querySelector('input').click();
+      }, 480);
+    });
+    node.addEventListener('pointermove', e => {
+      if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) cancel();
+    });
+    for (const event of ['pointerup', 'pointercancel', 'pointerleave']) node.addEventListener(event, cancel);
+    node.addEventListener('click', e => {
+      if (busy || ignore(e) || (held && e.detail)) return;
+      closeContextMenu();
+      if (mobile.matches && state.selected.size) node.querySelector('input').click();
+      else if (mobile.matches || (item.dir && e.target.closest('.file-open')) || !e.detail) open();
+      else focusItem(item);
+    });
+    node.addEventListener('dblclick', e => {
+      if (!busy && !mobile.matches && !ignore(e)) open();
+    });
+    node.addEventListener('keydown', e => {
+      if (e.target === node && e.key === 'Enter' && !busy) open();
+    });
+    node.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      if (!busy && (!mobile.matches || e.button === 2 && e.pointerType !== 'touch')) {
+        cancel();
+        openContextMenu(item, e);
+      }
+    });
   }
 
   function fileGrid(items, options = {}) {
@@ -854,36 +931,15 @@
         card.classList.toggle('is-selected', cb.checked);
       });
 
-      const more = button(undefined, e => {
-        e.stopPropagation();
-        focusItem(item);
-        const r = more.getBoundingClientRect();
-        openContextMenu(item, r.right - 210, r.bottom + 6);
-      }, { class: 'grid-more', title: '更多操作', 'aria-label': '更多操作' });
-      more.append(Icons.ui('more'));
-
       card.append(
         cb,
-        more,
+        moreButton(item, 'grid-more'),
         Icons.file(item.name, item.dir, 'icon-file'),
         element('div', item.name, { class: 'grid-name', title: item.name }),
         element('div', item.dir ? (global ? item.remote : '文件夹') : `${size(item.size)}${global ? ' · ' + item.remote : ''}`, { class: 'grid-meta' })
       );
 
-      card.addEventListener('click', () => {
-        closeContextMenu();
-        focusItem(item);
-      });
-      card.addEventListener('dblclick', () => {
-        if (busy) return;
-        if (item.dir) selectRemote(item.remote, item.path);
-        else openPreview(item);
-      });
-      card.addEventListener('contextmenu', e => {
-        e.preventDefault();
-        focusItem(item);
-        openContextMenu(item, e.clientX, e.clientY);
-      });
+      bindItem(card, item);
       grid.append(card);
     }
     return grid;
@@ -896,7 +952,7 @@
     const sorted = browseMode
       ? sortItems(items)
       : [...items].sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, 'zh-CN'));
-    const selectableFiles = selection ? sorted.filter(item => !item.dir) : [];
+    const selectableFiles = selection ? sorted : [];
 
     const wrapper = element('table', undefined, { class: 'files-table' });
     const head = element('tr');
@@ -907,7 +963,9 @@
       selectAll.checked = sorted.length > 0 && sorted.every(item => isSelected(item));
       selectAll.indeterminate = !selectAll.checked && sorted.some(item => isSelected(item));
       selectAll.addEventListener('change', () => {
-        for (const item of sorted) toggleItemSelected(item, selectAll.checked);
+        if (selectAll.checked) {
+          for (const item of sorted) state.selected.set(itemKey(item), item);
+        } else clearSelection();
         renderBrowse();
       });
       thCheck.append(selectAll);
@@ -973,30 +1031,43 @@
         if (selection.has(item.path)) row.classList.add('is-checked');
         const cell = row.insertCell();
         cell.className = 'col-check';
-        if (!item.dir) {
-          const control = element('input', undefined, { type: 'checkbox', 'aria-label': `选择 ${item.name}` });
-          control.checked = selection.has(item.path);
-          control.addEventListener('click', e => e.stopPropagation());
-          control.addEventListener('change', () => {
-            if (control.checked) selection.add(item.path);
-            else selection.delete(item.path);
-            row.classList.toggle('is-checked', control.checked);
+        row.draggable = true;
+        row.addEventListener('dragstart', event => {
+          if (busy) { event.preventDefault(); return; }
+          if (!selection.has(item.path)) {
+            selection.clear();
+            selection.add(item.path);
+            for (const tr of body.rows) {
+              tr.classList.toggle('is-checked', tr === row);
+              tr.querySelector('input').checked = tr === row;
+            }
             renderControls();
-          });
-          cell.append(control);
-        }
+          }
+          event.dataTransfer.effectAllowed = 'copy';
+          event.dataTransfer.setData('application/x-cloud-row', 'copy');
+          $('right-pane').classList.add('dragging');
+        });
+        row.addEventListener('dragend', () => {
+          $('right-pane').classList.remove('dragging');
+          renderPane('left');
+        });
+        const control = element('input', undefined, { type: 'checkbox', 'aria-label': `选择 ${item.name}` });
+        control.checked = selection.has(item.path);
+        control.addEventListener('click', e => e.stopPropagation());
+        control.addEventListener('change', () => {
+          if (control.checked) selection.add(item.path);
+          else selection.delete(item.path);
+          row.classList.toggle('is-checked', control.checked);
+          const all = head.querySelector('input');
+          all.checked = selection.size === selectableFiles.length;
+          all.indeterminate = !all.checked && selection.size > 0;
+          renderControls();
+        });
+        cell.append(control);
       }
 
-      const nameBtn = button(undefined, e => {
-        e.stopPropagation();
-        closeContextMenu();
-        if (browseMode) {
-          if (item.dir) selectRemote(item.remote, item.path);
-          else focusItem(item);
-        } else {
-          onOpen(item);
-        }
-      }, { class: 'file-open', title: item.name });
+      const nameBtn = element('button', undefined, { type: 'button', class: 'file-open', title: item.name });
+      if (!browseMode) nameBtn.onclick = () => onOpen(item);
       const stack = element('span', undefined, { class: 'file-name-stack' });
       stack.append(element('span', item.name, { class: 'file-label' }));
       if (!compact) {
@@ -1011,7 +1082,9 @@
       row.insertCell().append(nameBtn);
 
       if (global) {
-        row.insertCell().append(sourcePill(item.remote));
+        const source = row.insertCell();
+        source.className = 'source-cell';
+        source.append(sourcePill(item.remote));
         const location = row.insertCell();
         location.className = 'place-cell';
         const locText = displayPath(parent(item.path));
@@ -1032,47 +1105,17 @@
         actionCell.className = 'col-action';
         const actions = element('div', undefined, { class: 'row-actions' });
         if (!item.dir) {
-          const pv = button(undefined, e => { e.stopPropagation(); openPreview(item); }, {
-            class: 'row-act row-act-desktop', title: '预览 (Space)', 'aria-label': `预览 ${item.name}`
-          });
-          pv.append(Icons.ui('eye'));
           const dl = button(undefined, e => { e.stopPropagation(); downloadFile(item); }, {
             class: 'row-act row-act-desktop', title: '下载到本地', 'aria-label': `下载 ${item.name}`
           });
           dl.append(Icons.ui('download'));
-          actions.append(pv, dl);
+          actions.append(dl);
         }
-        const rn = button(undefined, e => { e.stopPropagation(); openRename(item); }, {
-          class: 'row-act row-act-desktop', title: '重命名 (F2)', 'aria-label': `重命名 ${item.name}`
-        });
-        rn.append(Icons.ui('rename'));
-        const more = button(undefined, e => {
-          e.stopPropagation();
-          if (window.innerWidth > 960) focusItem(item);
-          const r = more.getBoundingClientRect();
-          openContextMenu(item, r.right - 210, r.bottom + 6);
-        }, { class: 'row-act row-act-more', title: '更多操作', 'aria-label': `更多操作 ${item.name}` });
-        more.append(Icons.ui('more'));
-        actions.append(rn, more);
+        actions.append(moreButton(item, 'row-act row-act-more'));
         actionCell.append(actions);
       }
 
-      if (browseMode) {
-        row.addEventListener('click', () => {
-          closeContextMenu();
-          focusItem(item);
-        });
-        row.addEventListener('dblclick', () => {
-          if (busy) return;
-          if (item.dir) selectRemote(item.remote, item.path);
-          else openPreview(item);
-        });
-        row.addEventListener('contextmenu', e => {
-          e.preventDefault();
-          focusItem(item);
-          openContextMenu(item, e.clientX, e.clientY);
-        });
-      }
+      if (browseMode) bindItem(row, item);
     }
     return wrapper;
   }
@@ -1086,7 +1129,7 @@
     }
     nav.hidden = false;
     const parts = currentPath ? currentPath.split('/').filter(Boolean) : [];
-    const rootBtn = button('根目录', () => selectRemote(remoteName, ''), {
+    const rootBtn = button(remoteName, () => selectRemote(remoteName, ''), {
       class: 'crumb-btn' + (parts.length ? '' : ' current')
     });
     nav.append(rootBtn);
@@ -1104,8 +1147,11 @@
 
   function renderBrowse() {
     const activeInfo = state.active ? remoteByName(state.active) : null;
-    $('browse-title').textContent = state.active || '全部文件';
-    $('browse-back').hidden = !state.active;
+    $('browse-title').textContent = state.search ? `搜索「${state.search.query}」` : base(state.path) || state.active || '全部网盘';
+    $('browse-back').hidden = !state.active && !state.search;
+    $('create').hidden = !state.active;
+    $('result-label').textContent = state.browseLoading ? '' : `${state.results.length} 项`;
+    $('browse').classList.toggle('nested', !!state.path);
 
     const meta = $('browse-meta');
     if (state.browseLoading) {
@@ -1134,12 +1180,11 @@
     } else if (state.browseError && !state.results.length) {
       contentNode = errorState(state.browseError, () => reloadBrowse(), false);
     } else {
-      contentNode = state.viewMode === 'grid'
+      if (state.search && !state.results.length) {
+        contentNode = element('div', '未找到匹配的文件或文件夹', { class: 'empty-state' });
+      } else contentNode = state.viewMode === 'grid'
         ? fileGrid(state.results, { global: !state.active })
-        : fileTable(state.results, item => {
-          if (item.dir) selectRemote(item.remote, item.path);
-          else focusItem(item);
-        }, { global: !state.active, browseMode: true });
+        : fileTable(state.results, null, { global: !state.active, browseMode: true });
     }
     $('browse-files').replaceChildren(contentNode);
     renderBatchBar();
@@ -1184,14 +1229,12 @@
     const actions = element('div', undefined, { class: 'pane-actions' });
     for (const [iconName, label, action] of [
       ['arrowLeft', '上级', () => { pane.path = parent(pane.path); pane.items = []; pane.chosen.clear(); reloadPane(side); }],
-      ['upload', '上传文件', () => selectUpload(pane, false)],
-      ['folderUp', '上传目录', () => selectUpload(pane, true)],
       ['folderPlus', '新建', () => openFolder(pane)],
       ['refresh', '刷新', () => reloadPane(side)]
     ]) {
       const ctrl = button(undefined, () => { if (!busy) action(); }, {
         class: 'pane-btn' + (iconName === 'refresh' && pane.loading ? ' is-spinning' : ''),
-        'data-pane-action': ''
+        'data-pane-action': '', title: label, 'aria-label': label
       });
       ctrl.append(Icons.ui(iconName), element('span', label));
       ctrl.disabled = !pane.remote;
@@ -1200,7 +1243,9 @@
     header.append(actions);
 
     const body = element('div', undefined, { class: 'pane-body' });
-    if (pane.loading) {
+    if (!pane.remote) {
+      body.append(element('div', side === 'left' ? '请选择源网盘' : '请选择目标网盘', { class: 'empty-state' }));
+    } else if (pane.loading) {
       body.append(loadingState(pane.loadingText || '正在读取目录…', { compact: true }));
     } else if (pane.error && !pane.items.length) {
       body.append(errorState(pane.error, () => reloadPane(side), true));
@@ -1224,12 +1269,17 @@
       }, { selection: side === 'left' ? pane.chosen : null, compact: true }));
     }
 
+    if (side === 'right' && pane.remote && !pane.loading && !pane.error) {
+      const hint = element('div', undefined, { class: 'drop-hint' });
+      hint.append(Icons.ui('cloud'), element('span', '拖到这里复制'));
+      body.append(hint);
+    }
     container.replaceChildren(header, body);
     renderControls();
   }
 
   function renderRemotes() {
-    const previous = $('search-drive').value;
+    const previous = state.search?.scope ?? $('search-drive').value;
     remoteSelect($('search-drive'), previous, '全部网盘');
 
     const allNav = $('all-drives-nav');
@@ -1243,7 +1293,7 @@
     const drives = $('drives');
     drives.replaceChildren();
     if (!state.remotes.length) {
-      drives.append(element('div', '尚未接入网盘，点击右上角「接入网盘」开始。', { class: 'drive-empty' }));
+      drives.append(element('div', '尚未接入网盘，点击「我的网盘」旁的 + 接入。', { class: 'drive-empty' }));
       return;
     }
 
@@ -1304,26 +1354,50 @@
     $('export').disabled = blocked || !state.remotes.length;
     $('search-form').querySelector('button').disabled = blocked || !available().length;
 
-    const chosenCount = state.left.chosen.size;
-    $('copy').disabled = blocked || !state.right.remote || !chosenCount;
+    const stacked = window.innerWidth <= 700;
+    $('copy-label').textContent = stacked ? '复制到下方' : '复制到右侧';
+    $('swap-label').textContent = stacked ? '交换上下' : '交换左右';
+    const chosen = selectedSource();
+    const chosenCount = chosen.length;
+    const reason = copyProblem(chosen);
+    for (const control of document.querySelectorAll('#transfer input, #transfer select')) {
+      control.disabled = blocked;
+    }
+    $('swap').disabled = blocked;
+    $('copy').disabled = blocked || !!reason;
+    $('copy').title = reason;
+    $('create').disabled = blocked;
+    $('query').disabled = blocked;
+    $('search-drive').disabled = blocked;
     const countPill = $('copy-count');
     countPill.hidden = !chosenCount;
-    countPill.textContent = `已选 ${chosenCount} 项`;
+    const total = chosen.every(it => !it.dir && it.size >= 0)
+      ? ' · ' + size(chosen.reduce((sum, it) => sum + it.size, 0)) : '';
+    countPill.textContent = `已选 ${chosenCount} 项${total}${reason ? ' · ' + reason : ''}`;
 
     $('connect-submit').disabled = blocked;
     $('oauth-generate').disabled = blocked;
     $('oauth-verify').disabled = blocked;
     $('qr-generate').disabled = blocked;
-    $('jobs-toggle').textContent = `传输记录 (${state.jobs.length})`;
   }
 
   function setView(name) {
+    closeContextMenu();
+    focusItem(null);
     state.view = name;
+    state.jobsOpen = false;
+    renderJobs();
+    showPage(name);
+    renderBatchBar();
     $('browse').hidden = name !== 'browse';
     $('transfer').hidden = name !== 'transfer';
     for (const view of ['browse', 'transfer']) $(`${view}-tab`).setAttribute('aria-pressed', String(view === name));
     if (name === 'browse') {
       renderBrowse();
+      if (state.browseDirty && !busy && !state.browseLoading) {
+        state.browseDirty = false;
+        reloadBrowse();
+      }
     } else {
       renderPane('left');
       renderPane('right');
@@ -1332,9 +1406,12 @@
   }
 
   function normalizeRemotes(result) {
+    clearSelection();
     state.remotes = result;
     const supported = available().map(remote => remote.name);
     if (!supported.includes(state.active)) {
+      state.search = null;
+      $('query').value = '';
       state.active = '';
       state.path = '';
       state.results = [];
@@ -1352,8 +1429,9 @@
   }
 
   async function search(recursive) {
-    const scope = $('search-drive').value;
-    const query = recursive ? $('query').value.trim() : '';
+    const scope = recursive ? $('search-drive').value : state.search?.scope || '';
+    const query = recursive ? $('query').value.trim() : state.search?.query || '';
+    if (recursive && !query) return leaveSearch();
     if (!available().length) {
       state.browseLoading = false;
       state.browseLoadingText = '';
@@ -1368,6 +1446,13 @@
       }
       return;
     }
+    if (query) state.search = { scope, query, origin: state.search?.origin || activeTarget() };
+    state.active = '';
+    state.path = '';
+    state.results = [];
+    clearSelection();
+    focusItem(null);
+    closeContextMenu();
     state.browseLoading = true;
     state.browseLoadingText = query ? `正在搜索「${query}」…` : '正在读取全部网盘…';
     state.browseError = '';
@@ -1377,13 +1462,13 @@
         report('status', query ? `正在搜索「${query}」…` : '正在读取全部网盘…');
         setProgress({});
         const { items, limited, failed } = await call('search', { name: scope, query });
-        state.active = '';
-        state.path = '';
         state.results = items || [];
         await persist();
         const errors = failed?.length ? ` · 无法读取 ${failed.join('、')}` : '';
-        report('status', `已找到 ${state.results.length} 项${limited ? '（达到单次上限）' : ''}${errors}`, !!errors);
+        if (!errors && !limited) document.querySelector('.status-dock').hidden = true;
+        else report('status', `已找到 ${state.results.length} 项${limited ? '（达到单次上限）' : ''}${errors}`, !!errors);
       });
+      if (!ok && cancelled) state.browseError = '已取消读取，请刷新后重试';
       if (!ok && !cancelled) {
         state.browseError = $('status').textContent || '搜索失败，请稍后重试。';
       }
@@ -1597,7 +1682,7 @@
   }
 
   function previewableSiblings() {
-    return sortItems(state.results).filter(it => !it.dir);
+    return sortItems(state.view === 'transfer' ? state.right.items : state.results).filter(it => !it.dir);
   }
 
   function closePreview() {
@@ -1757,8 +1842,8 @@
     const srcRemotes = new Set(transferCtx.items.map(it => it.remote));
     const sameRemote = srcRemotes.size === 1 && srcRemotes.has(transferCtx.remote);
     $('transfer-mode-badge').textContent = sameRemote
-      ? (isMove ? '同盘秒级服务端移动' : '同盘服务端复制')
-      : (isMove ? '跨盘流式移动' : '跨盘流式复制');
+      ? (isMove ? '同盘移动' : '同盘服务端复制')
+      : (isMove ? '跨盘移动' : '跨盘复制');
     const summary = transferCtx.items.length === 1
       ? `已选「${transferCtx.items[0].name}」 · 目标目录：${transferCtx.remote || '未选择'}${displayPath(transferCtx.path)}`
       : `已选 ${transferCtx.items.length} 个项目 · 目标目录：${transferCtx.remote || '未选择'}${displayPath(transferCtx.path)}`;
@@ -1806,6 +1891,9 @@
   }
 
   async function loadTransferDir(remoteName, path) {
+    if (busy) return;
+    $('transfer-confirm').disabled = true;
+    report('transfer-status', '');
     transferCtx.remote = remoteName;
     transferCtx.path = path;
     transferCtx.folders = [];
@@ -1814,15 +1902,24 @@
     const loadBox = element('div', undefined, { class: 'transfer-loading', role: 'status', 'aria-live': 'polite' });
     loadBox.append(element('span', undefined, { class: 'loading-spinner sm', 'aria-hidden': 'true' }), element('span', path ? `正在打开「${base(path)}」…` : '正在读取目录…'));
     $('transfer-list').replaceChildren(loadBox);
-    if (!remoteName) return;
-    await work(async () => {
+    if (!remoteName) {
+      $('transfer-list').replaceChildren();
+      return;
+    }
+    $('transfer-remote').disabled = true;
+    const ok = await work(async () => {
       const items = await call('list', { name: remoteName, path });
       transferCtx.folders = items
         .filter(it => it.dir)
         .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
       renderTransferFolders();
       await persist();
+      const reason = destinationProblem(transferCtx.items, remoteName, path, items);
+      report('transfer-status', reason, !!reason);
+      $('transfer-confirm').disabled = !!reason;
     }, 'transfer-status', false);
+    $('transfer-remote').disabled = false;
+    if (!ok) $('transfer-list').replaceChildren();
   }
 
   async function openTransfer(items, mode) {
@@ -1869,6 +1966,7 @@
   async function reloadTarget(target) {
     if (state.view === 'browse' && sameTarget(activeTarget(), target)) await reloadBrowse();
     if (state.view === 'transfer') {
+      if (sameTarget(activeTarget(), target) || !state.active) state.browseDirty = true;
       for (const side of ['left', 'right']) if (sameTarget(state[side], target)) await reloadPane(side);
     }
   }
@@ -1881,7 +1979,8 @@
       list.replaceChildren(...state.jobs.map(job => element('li', job)));
     }
     $('jobs').hidden = !state.jobsOpen;
-    $('jobs-toggle').textContent = `传输记录 (${state.jobs.length})`;
+    $('job-count').hidden = !state.jobs.length;
+    $('job-count').textContent = state.jobs.length;
   }
 
   function updateJobs(label) {
@@ -1939,37 +2038,106 @@
     $('folder-name').focus();
   }
 
+  function selectedSource() {
+    return state.left.items.filter(it => state.left.chosen.has(it.path));
+  }
+
+  function destinationProblem(items, remote, path, existing) {
+    if (!remote) return '请选择目标网盘';
+    const names = new Set(existing.map(it => it.name));
+    for (const item of items) {
+      if (remote === item.remote) {
+        if (path === parent(item.path)) return '请选择其他目录';
+        if (item.dir && (path === item.path || path.startsWith(item.path + '/'))) return '不能放入自身或子目录';
+      }
+      if (names.has(item.name)) return `存在同名项目「${item.name}」`;
+      names.add(item.name);
+    }
+    return '';
+  }
+
+  function copyProblem(items) {
+    const dest = state.right;
+    if (!items.length) return '请先选择文件或文件夹';
+    if (state.left.error || dest.error || dest.loading || state.left.loading) return '请等待读取成功';
+    return destinationProblem(items, dest.remote, dest.path, dest.items);
+  }
+
+  async function enterTransfer() {
+    if (busy || !state.ready) return;
+    if (state.view === 'transfer') return setView('transfer');
+    const selected = [...state.selected.values()];
+    if (selected.some(it => it.remote !== selected[0].remote || parent(it.path) !== parent(selected[0].path))) {
+      report('status', '双栏传输需要同一目录的项目，跨目录请选择批量复制', true);
+      return;
+    }
+    const remote = state.active || selected[0]?.remote || state.left.remote || available()[0]?.name;
+    const path = state.active ? state.path : selected.length ? parent(selected[0].path) : '';
+    const inherit = !!state.active && !state.browseError;
+    const chosen = new Set(selected.map(it => it.path));
+    Object.assign(state.left, { remote: remote || '', path, items: inherit ? state.results : [], error: '', chosen: new Set(chosen) });
+    setView('transfer');
+    if (!inherit && remote) {
+      await reloadPane('left');
+      state.left.chosen = new Set(state.left.items.filter(it => chosen.has(it.path)).map(it => it.path));
+      renderPane('left');
+    }
+    if (state.right.remote) await reloadPane('right');
+  }
+
+  $('swap').onclick = () => {
+    if (busy) return;
+    [state.left, state.right] = [state.right, state.left];
+    state.right.chosen.clear();
+    renderPane('left');
+    renderPane('right');
+  };
+  const destination = $('right-pane');
+  destination.addEventListener('dragover', e => {
+    if (!destination.classList.contains('dragging')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = copyProblem(selectedSource()) ? 'none' : 'copy';
+  });
+  destination.addEventListener('drop', e => {
+    e.preventDefault();
+    if (!destination.classList.contains('dragging')) return;
+    destination.classList.remove('dragging');
+    copySelected();
+  });
+
   async function copySelected() {
+    const items = selectedSource();
+    if (busy || copyProblem(items)) return;
     const src = paneTarget(state.left);
     const dest = paneTarget(state.right);
-    const paths = [...state.left.chosen];
     let count = 0;
     const route = `${src.remote} → ${dest.remote}`;
     await work(async () => {
-      for (const path of paths) {
+      for (const { path, dir } of items) {
         if (cancelled) break;
-        const pct = Math.round((count / paths.length) * 100);
-        report('status', `正在复制 ${base(path)} (${count + 1}/${paths.length})`);
+        const pct = Math.round((count / items.length) * 100);
+        report('status', `正在复制 ${base(path)} (${count + 1}/${items.length})`);
         setProgress({ percent: Math.max(8, pct), route });
         try {
-          await call('copy', { name: src.remote, path, target: dest.remote, targetPath: join(dest.path, base(path)) });
+          await call('copy', { name: src.remote, path, target: dest.remote, targetDir: dest.path, dir: !!dir });
         } catch (error) {
-          updateJobs(`复制中断 · ${base(path)} (${count}/${paths.length})`);
+          updateJobs(`复制中断 · ${base(path)} (${count}/${items.length})`);
           throw error;
         }
         state.left.chosen.delete(path);
         count++;
-        setProgress({ percent: Math.round((count / paths.length) * 100), route });
+        setProgress({ percent: Math.round((count / items.length) * 100), route });
       }
       await persist();
-      updateJobs(`${route} · ${count}/${paths.length} 项`);
+      updateJobs(`${route} · ${count}/${items.length} 项`);
       report('status', cancelled ? '复制已取消' : `已复制 ${count} 项到 ${dest.remote}`);
     });
     if (count) {
       const previous = $('status').textContent;
       const error = $('status').dataset.error === 'true';
+      state.quotas.delete(dest.remote);
       await reloadTarget(dest);
-      if (error) report('status', previous, true);
+      if (error || !state.right.error) report('status', previous, error);
       renderPane('left');
     }
   }
@@ -2472,7 +2640,8 @@
       if ($('preview-dialog').open) closePreview();
       state.selected.clear();
       state.focused = null;
-      await reloadBrowse();
+      if (state.view === 'transfer') await reloadTarget(paneTarget(state.right));
+      else await reloadBrowse();
     }
   });
 
@@ -2481,11 +2650,11 @@
     loadTransferDir(event.target.value, '');
   });
   $('transfer-mkdir').addEventListener('click', () => {
-    if (!transferCtx.remote) return;
+    if (busy || !transferCtx.remote) return;
     openFolder({ remote: transferCtx.remote, path: transferCtx.path });
   });
   $('transfer-confirm').addEventListener('click', async () => {
-    if (busy || !transferCtx.remote || !transferCtx.items.length) return;
+    if (busy || $('transfer-confirm').disabled || !transferCtx.remote || !transferCtx.items.length) return;
     const isMove = transferCtx.mode === 'move';
     const items = [...transferCtx.items];
     const destRemote = transferCtx.remote;
@@ -2540,7 +2709,8 @@
       for (const it of items) state.quotas.delete(it.remote);
       state.selected.clear();
       state.focused = null;
-      await reloadBrowse();
+      if (state.view === 'transfer') await reloadTarget(paneTarget(state.right));
+      else await reloadBrowse();
     }
   });
 
@@ -2637,10 +2807,11 @@
     const menu = $('context-menu');
     if (!menu.hidden && !menu.contains(event.target)) closeContextMenu();
   });
-  window.addEventListener('scroll', () => {
-    if (window.innerWidth > 640 && Date.now() - ctxOpenedAt > 200) closeContextMenu();
+  window.addEventListener('scroll', event => {
+    if (event.target !== $('context-menu') && window.innerWidth > 640 && Date.now() - ctxOpenedAt > 200) closeContextMenu();
   }, true);
   window.addEventListener('resize', syncSheetBackdrop);
+  matchMedia('(max-width: 700px)').addEventListener('change', renderControls);
   document.addEventListener('keydown', event => {
     const tag = event.target?.tagName;
     const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable;
@@ -2651,12 +2822,26 @@
       return;
     }
     if (editing || document.querySelector('dialog[open]')) return;
+    if (!$('create-menu').hidden) {
+      if (event.key === 'Escape') toggleCreate(false);
+      return;
+    }
     if (event.key === 'Escape') {
       if (!$('context-menu').hidden) { closeContextMenu(); return; }
       if (state.selected.size) { clearSelection(); renderBrowse(); return; }
       if (state.focused) { focusItem(null); return; }
     }
-    if (state.view !== 'browse' || busy) return;
+    if (document.body.dataset.page !== 'browse' || busy) return;
+    // While the menu is open, shortcuts belong to its item, not the batch selection.
+    if (!$('context-menu').hidden) {
+      const shortcut = { ' ': 'Space', F2: 'F2', Delete: 'Del' }[event.key];
+      if (shortcut && !(event.key === ' ' && event.target.closest('#context-menu button'))) {
+        event.preventDefault();
+        $('context-menu').querySelector(`[data-shortcut="${shortcut}"]`)?.click();
+      }
+      return;
+    }
+    if (event.key === ' ' && event.target.closest('button:not(.file-open)')) return;
     if (event.key === ' ' && state.focused && !state.focused.dir) {
       event.preventDefault();
       openPreview(state.focused);
@@ -2683,8 +2868,55 @@
   }));
 
   $('browse-tab').addEventListener('click', () => { if (!busy) setView('browse'); });
-  $('transfer-tab').addEventListener('click', () => { if (!busy) setView('transfer'); });
+  function showPage(page) {
+    document.body.dataset.page = page;
+    for (const btn of $('mobile-nav').children) btn.setAttribute('aria-pressed', String(btn.dataset.page === page));
+    for (const id of ['tools-toggle', 'search-toggle']) $(id).setAttribute('aria-expanded', 'false');
+    toggleCreate(false);
+    window.scrollTo(0, 0);
+  }
+
+  function toggleCreate(open) {
+    $('create-menu').hidden = !open;
+    $('create').setAttribute('aria-expanded', String(open));
+  }
+
+  function leaveSearch() {
+    const target = state.search?.origin || activeTarget();
+    selectRemote(target.remote, target.path);
+  }
+
+  $('query').addEventListener('input', () => {
+    if (!$('query').value && state.search && !busy) leaveSearch();
+  });
+  $('create').addEventListener('click', () => toggleCreate($('create-menu').hidden));
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#create')) toggleCreate(false);
+  });
+  $('select-cancel').onclick = () => $('batch-clear').click();
+  $('select-all').onclick = () => {
+    for (const item of state.results) state.selected.set(itemKey(item), item);
+    renderBrowse();
+  };
+  for (const id of ['tools-toggle', 'search-toggle']) $(id).onclick = () => {
+    const open = $(id).getAttribute('aria-expanded') !== 'true';
+    $(id).setAttribute('aria-expanded', String(open));
+    if (id === 'search-toggle' && open) $('query').focus();
+  };
+  $('mobile-nav').onclick = e => {
+    const page = e.target.closest('button')?.dataset.page;
+    if (!page || busy || !state.ready) return;
+    if (page === 'drives') {
+      focusItem(null);
+      closeContextMenu();
+      showPage(page);
+    } else if (page === 'transfer') enterTransfer();
+    else setView('browse');
+  };
+  mobile.addEventListener('change', () => showPage(state.view));
+  $('transfer-tab').addEventListener('click', enterTransfer);
   $('browse-back').addEventListener('click', () => {
+    if (state.search) return leaveSearch();
     if (!busy) selectRemote(state.path ? state.active : '', parent(state.path));
   });
   document.querySelector('.brand').addEventListener('click', event => {
@@ -2788,7 +3020,8 @@
     state.ready = true;
     setProgress(null);
     normalizeRemotes(config);
-    report('status', config.length ? '请选择网盘，或直接搜索全盘文件' : '尚未接入网盘，点击右上角接入或导入 rclone.conf');
+    if (available().length) await reloadBrowse();
+    else document.querySelector('.status-dock').hidden = true;
   }
 
   start().catch(error => {

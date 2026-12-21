@@ -82,6 +82,7 @@
   const FILE_SVG = {
     folder: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M2.5 6.4A2.4 2.4 0 0 1 4.9 4h4.25c.65 0 1.26.3 1.65.82l1.05 1.38h7.25A2.4 2.4 0 0 1 21.5 8.6v9.8a2.4 2.4 0 0 1-2.4 2.4H4.9a2.4 2.4 0 0 1-2.4-2.4V6.4Z" fill="#3B82F6"/>
+      <rect x="4" y="7.3" width="16" height="5" rx="1" fill="#edf8ff"/>
       <path d="M2.5 9.2h19v9.2a2.4 2.4 0 0 1-2.4 2.4H4.9a2.4 2.4 0 0 1-2.4-2.4V9.2Z" fill="#60A5FA"/>
       <path d="M2.5 9.2h19" stroke="#93C5FD" stroke-width="1"/>
     </svg>`,
@@ -124,6 +125,14 @@
   };
 
   const UI_SVG = {
+    ...Object.fromEntries(Object.entries({
+      down: 'M5 8l5 5 5-5',
+      folder: 'M2 6V4h6l2 2h8v10H2z',
+      cloud: 'M5 16a4 4 0 0 1-.6-8A5.7 5.7 0 0 1 15.5 8a4 4 0 0 1-.5 8Z',
+      swap: 'M2 6h15l-4-4M18 14H3l4 4',
+      history: 'M2 4v5h5M2.5 8a7.7 7.7 0 1 1 1 6M10 6v5l3 1',
+      settings: 'M10 2l2 .3.8 2 2.1-.3 2.3 3.6-1.4 1.7v1.5l1.4 1.7-2.3 3.6-2.1-.3-.8 2-4 .1-.8-2-2.1.3-2.3-3.6 1.4-1.7V9.3L2.8 7.6 5.1 4l2.1.3.8-2ZM13 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'
+    }).map(([key, path]) => [key, `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`])),
     grid: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5.5" height="5.5" rx="1.4"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.4"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.4"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.4"/></svg>`,
     search: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.2" cy="9.2" r="5.7"/><path d="m13.6 13.6 3.4 3.4"/></svg>`,
     plus: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>`,
