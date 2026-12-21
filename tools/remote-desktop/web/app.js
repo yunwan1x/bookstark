@@ -275,8 +275,8 @@
         if (w >= 640 && h >= 480) return { width: w & ~1, height: h & ~1 };
       }
       const rect = $("viewportHost").getBoundingClientRect();
-      const w = Math.max(800, Math.min(2560, Math.floor(rect.width || window.innerWidth - 280))) & ~1;
-      const h = Math.max(600, Math.min(1440, Math.floor(rect.height || window.innerHeight - 60))) & ~1;
+      const w = Math.max(800, Math.min(2560, Math.floor(rect.width || window.innerWidth))) & ~1;
+      const h = Math.max(600, Math.min(1440, Math.floor(rect.height || window.innerHeight - 48))) & ~1;
       return { width: w, height: h };
     }
 
@@ -419,7 +419,7 @@
           this.viewportEl.focus();
           this.app.refreshChrome();
           this.app.renderFileDrawer();
-          toast("已连接 RDP：" + this.profile.name + " (" + this.width + "×" + this.height + ")", "ok");
+          this.app.recordConnection(this);
           break;
         }
         case "frame_rect": {
@@ -867,7 +867,7 @@
           }
           this.rfb.focus();
           this.app.refreshChrome();
-          toast("已连接 VNC：" + this.profile.name, "ok");
+          this.app.recordConnection(this);
         });
 
         this.rfb.addEventListener("desktopname", () => {
@@ -1194,7 +1194,7 @@
         this.overlayEl.hidden = true;
         this.viewportEl.focus();
         this.app.refreshChrome();
-        toast("已连接 Android：" + this.deviceName, "ok");
+        this.app.recordConnection(this);
       } catch (err) {
         const msg = (err && (err.message || err.code)) || String(err);
         this.setError("Android 连接失败：" + msg);
@@ -1427,6 +1427,7 @@
       this.profiles = loadJson(PROFILES_KEY, []);
       this.filterProto = "all";
       this.searchQuery = "";
+      this.libraryOpen = false;
       this.sessions = new Map();
       this.activeSessionId = null;
       this.scaleMode = "fit";
@@ -1465,32 +1466,25 @@
         button.onclick = () => setPasswordVisibility(button, $(button.getAttribute("aria-controls")).type === "password");
       });
 
-      // Sidebar controls
-      $("btnNewConn").onclick = () => this.openConnModal(null, "rdp");
-      $("btnWelcomeNewRdp").onclick = () => this.openConnModal(null, "rdp");
-      $("btnWelcomeNewVnc").onclick = () => this.openConnModal(null, "vnc");
-      $("btnWelcomeNewAndroid").onclick = () => this.openConnModal(null, "android");
-      $("btnCollapseSidebar").onclick = () => this.toggleSidebar(false);
-      $("btnExpandSidebar").onclick = () => this.toggleSidebar();
-      $("sidebarBackdrop").onclick = () => this.toggleSidebar(false);
-
-      $("searchInput").addEventListener("input", (e) => {
-        this.searchQuery = e.target.value.trim().toLowerCase();
+      this.renderHostList = window.createDeviceLibrary(this, {
+        loadJson, saveJson, saveProfiles: () => saveJson(PROFILES_KEY, this.profiles)
+      });
+      this.wakeDock = window.initSessionDock(this);
+      $("newSession").onclick = $("btnNewConn").onclick = () => this.openConnModal(null);
+      $("devicesToggle").onclick = () => {
+        this.resetInputs();
+        if (!this.activeSession()) return;
+        this.libraryOpen = !this.libraryOpen;
+        this.refreshChrome();
         this.renderHostList();
-      });
-
-      document.querySelectorAll(".filter-pills .pill").forEach((btn) => {
-        btn.onclick = () => {
-          document.querySelectorAll(".filter-pills .pill").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          this.filterProto = btn.dataset.filter || "all";
-          this.renderHostList();
-        };
-      });
+      };
 
       // Connection Modal
-      $("btnCloseConnModal").onclick = () => ($("connModal").hidden = true);
-      $("btnCancelConn").onclick = () => ($("connModal").hidden = true);
+      $("btnCloseConnModal").onclick = $("btnCancelConn").onclick = () => {
+        $("connModal").hidden = true;
+        for (const id of ["fPassword","fProxyPassword","fSshPassword","fSshKey","fSshPassphrase"]) $(id).value = "";
+        maskPasswords($("connForm"));
+      };
       document.querySelectorAll(".proto-opt").forEach((btn) => {
         btn.onclick = () => this.setModalProtocol(btn.dataset.proto, true);
       });
@@ -1511,10 +1505,29 @@
         }
         e.target.value = "";
       };
-      $("btnSaveOnly").onclick = () => this.submitConnForm(false);
+      const submit = async connect => {
+        if ($("btnSaveOnly").disabled) return;
+        $("btnSaveOnly").disabled = $("btnSaveConnect").disabled = true;
+        try {
+          await this.submitConnForm(connect);
+        } catch (error) {
+          toast(error.message || "无法保存连接", "err");
+        } finally {
+          $("btnSaveOnly").disabled = $("btnSaveConnect").disabled = false;
+        }
+      };
+      $("btnSaveOnly").onclick = () => submit(false);
+      for (const id of ["clipDropArea", "androidDropArea"]) {
+        $(id).onkeydown = event => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            $(id).click();
+          }
+        };
+      }
       $("connForm").onsubmit = (e) => {
         e.preventDefault();
-        this.submitConnForm(true);
+        submit(true);
       };
 
       // TLS Modal
@@ -1588,12 +1601,6 @@
         if (this.activeSessionId) this.startOsPip(this.activeSessionId);
       };
 
-      document.addEventListener("click", (e) => {
-        if (!e.target.closest(".dropdown-wrap")) {
-          this.closeAllPopovers();
-        }
-      });
-
       // Clipboard Popover actions
       $("btnClipSync").onclick = () => {
         const s = this.activeSession();
@@ -1651,9 +1658,10 @@
       // File Transfer Drawer
       $("btnFiles").onclick = () => {
         const drawer = $("fileDrawer");
-        drawer.hidden = !drawer.hidden;
+        const open = drawer.hidden;
+        this.closeAllPopovers();
+        drawer.hidden = !open;
         $("btnFiles").classList.toggle("active", !drawer.hidden);
-        $("stage").classList.toggle("drawer-open", !drawer.hidden);
         if (!drawer.hidden) {
           const s = this.activeSession();
           if (s && s.protocol === "android") s.loadAdbDir(s.adbPath);
@@ -1663,14 +1671,13 @@
       $("btnCloseFileDrawer").onclick = () => {
         $("fileDrawer").hidden = true;
         $("btnFiles").classList.remove("active");
-        $("stage").classList.remove("drawer-open");
       };
       $("clipDropArea").onclick = () => $("clipFileInput").click();
       $("clipFileInput").onchange = (e) => {
         const s = this.activeSession();
         if (s && s.protocol === "rdp" && e.target.files.length) {
           s.advertiseLocalFiles(e.target.files);
-          toast("已注入远端剪贴板，在 Windows 按 Ctrl+V 粘贴", "ok");
+          $("fdPaneClip").classList.remove("receiving");
         }
         e.target.value = "";
       };
@@ -1719,8 +1726,9 @@
       const stage = $("stage");
       stage.addEventListener("dragenter", (e) => {
         const s = this.activeSession();
-        if (!s || (s.protocol !== "rdp" && s.protocol !== "android") || s.status !== "connected") return;
+        if (this.libraryOpen || !s || (s.protocol !== "rdp" && s.protocol !== "android") || s.status !== "connected") return;
         e.preventDefault();
+        $("dropOverlayDesc").textContent = s.protocol === "android" ? "上传至当前目录，APK 将自动安装" : "在远端按 Ctrl+V 粘贴";
         dragDepth++;
         $("dropOverlay").hidden = false;
       });
@@ -1736,7 +1744,7 @@
         dragDepth = 0;
         $("dropOverlay").hidden = true;
         const s = this.activeSession();
-        if (!s || s.status !== "connected") return;
+        if (this.libraryOpen || !s || s.status !== "connected") return;
         const files = e.dataTransfer && e.dataTransfer.files;
         if (!files || !files.length) return;
         if (s.protocol === "rdp") {
@@ -1750,7 +1758,7 @@
       // Screenshot, Fullscreen, Touchpad, Reconnect, Disconnect
       $("btnScreenshot").onclick = () => this.takeScreenshot();
       $("btnFullscreen").onclick = () => this.toggleFullscreen();
-      $("btnTouchMode").onclick = () => this.toggleTouchpad();
+      $("desktopTouch").onclick = $("btnTouchMode").onclick = () => this.toggleTouchpad();
       $("btnCloseTouchpad").onclick = () => this.toggleTouchpad(false);
       $("btnReconnect").onclick = () => {
         if (this.activeSessionId) this.reconnectSession(this.activeSessionId);
@@ -1769,14 +1777,23 @@
     // =========================================================================
     initVirtualKeyboard() {
       $("btnVkbd").onclick = () => {
-        this.vkbdVisible = !this.vkbdVisible;
+        this.closeAllPopovers();
+        if (this.vkbdVisible) return $("btnCloseVkbd").click();
+        this.toggleTouchpad(false);
+        this.vkbdVisible = true;
         $("vkbdContainer").hidden = !this.vkbdVisible;
-        $("btnVkbd").classList.toggle("active", this.vkbdVisible);
+        $("btnVkbd").classList.add("active");
+        if (matchMedia("(pointer: coarse)").matches) $("vkbdImeInput").focus();
+        this.wakeDock();
       };
       $("btnCloseVkbd").onclick = () => {
         this.vkbdVisible = false;
+        $("vkbdImeInput").blur();
+        this.wakeDock();
         $("vkbdContainer").hidden = true;
         $("btnVkbd").classList.remove("active");
+        this.vkbdFloating = false;
+        $("vkbdContainer").classList.remove("floating");
         this.releaseAllStickyMods();
       };
       $("btnToggleFullKbd").onclick = () => {
@@ -1789,6 +1806,7 @@
       $("btnVkbdFloatToggle").onclick = () => {
         this.vkbdFloating = !this.vkbdFloating;
         $("vkbdContainer").classList.toggle("floating", this.vkbdFloating);
+        this.wakeDock();
       };
 
       const sendImeText = () => {
@@ -2010,102 +2028,31 @@
 
     toggleTouchpad(force) {
       this.touchpadEnabled = typeof force === "boolean" ? force : !this.touchpadEnabled;
+      this.closeAllPopovers();
+      if (this.touchpadEnabled && this.vkbdVisible) $("btnCloseVkbd").click();
       $("touchpadDeck").hidden = !this.touchpadEnabled;
+      this.wakeDock();
       $("btnTouchMode").classList.toggle("active", this.touchpadEnabled);
     }
 
     // =========================================================================
     // Profiles CRUD & Host List Rendering
     // =========================================================================
-    renderHostList() {
-      const rdpCount = this.profiles.filter((p) => p.protocol === "rdp").length;
-      const vncCount = this.profiles.filter((p) => p.protocol === "vnc").length;
-      const androidCount = this.profiles.filter((p) => p.protocol === "android").length;
-      $("cntAll").textContent = String(this.profiles.length);
-      $("cntRdp").textContent = String(rdpCount);
-      $("cntVnc").textContent = String(vncCount);
-      $("cntAndroid").textContent = String(androidCount);
-
-      const list = $("hostList");
-      const filtered = this.profiles.filter((p) => {
-        if (this.filterProto !== "all" && p.protocol !== this.filterProto) return false;
-        if (this.searchQuery) {
-          const hay = (
-            p.name + " " + p.host + " " + p.port + " " + p.protocol + " " +
-            (p.username || "") + " " + (p.proxyType || "") + " " +
-            (p.proxyHost || "") + " " + (p.sshHost || "")
-          ).toLowerCase();
-          if (!hay.includes(this.searchQuery)) return false;
-        }
-        return true;
-      });
-
-      if (!filtered.length) {
-        list.innerHTML =
-          '<div class="host-empty">' +
-          (this.profiles.length === 0
-            ? '暂无保存的主机。<br>点击上方 <strong>+ 新建</strong> 添加 Windows RDP、Linux VNC 或 Android 手机。'
-            : "没有匹配的主机。") +
-          "</div>";
-        return;
-      }
-
-      list.innerHTML = "";
-      for (const p of filtered) {
-        const activeSess = Array.from(this.sessions.values()).find((s) => s.profile.id === p.id);
-        const card = document.createElement("div");
-        card.className = "host-card" + (activeSess && activeSess.id === this.activeSessionId ? " connected" : "");
-        const dotClass = !activeSess
-          ? ""
-          : activeSess.status === "connected"
-          ? "ok"
-          : activeSess.status === "error"
-          ? "err"
-          : "busy";
-        const ch = window.RemoteDesktopTunnel.describeChannel(p);
-        const chBadgeHtml = ch.badge
-          ? '<span class="channel-tag ' + (ch.type === "socks5" ? "channel-socks5" : "channel-ssh") + '" title="' + escapeHtml(ch.label) + '">' + escapeHtml(ch.badge) + "</span>"
-          : "";
-        const hasAnySavedSecret = Boolean(p.hasSecret || p.hasProxySecret || p.hasSshSecret || p.hasSshKey);
-        card.innerHTML =
-          '<div class="hc-top">' +
-          '<div class="hc-name"><span class="status-dot ' + dotClass + '"></span><span>' + escapeHtml(p.name) + "</span></div>" +
-          '<div class="hc-tags">' + chBadgeHtml + protocolBadge(p.protocol) + "</div>" +
-          "</div>" +
-          '<div class="hc-addr">' + escapeHtml(p.host + ":" + p.port) + (p.username ? " · " + escapeHtml(p.username) : "") + (ch.type !== "direct" ? " · " + escapeHtml(ch.label) : "") + "</div>" +
-          '<div class="hc-foot">' +
-          (p.protocol === "android"
-            ? '<span class="hc-secret"><i class="fa fa-lock"></i> ' + (hasAnySavedSecret ? "ADB + 通道凭据已加密" : "ADB RSA 托管") + "</span>"
-            : hasAnySavedSecret
-            ? '<span class="hc-secret"><i class="fa fa-lock"></i> 凭据已加密</span>'
-            : "<span>连接时输入密码</span>") +
-          '<div class="hc-actions">' +
-          '<button type="button" class="hc-act-btn js-edit" title="编辑"><i class="fa fa-pencil"></i></button>' +
-          '<button type="button" class="hc-act-btn del js-del" title="删除"><i class="fa fa-trash"></i></button>' +
-          "</div></div>";
-
-        card.onclick = (e) => {
-          if (e.target.closest(".js-edit")) {
-            this.openConnModal(p);
-            return;
-          }
-          if (e.target.closest(".js-del")) {
-            this.deleteProfile(p.id);
-            return;
-          }
-          if (activeSess) {
-            this.selectSession(activeSess.id);
-          } else {
-            this.connectProfile(p);
-          }
-          if (window.innerWidth <= 860) this.toggleSidebar(false);
-        };
-        list.appendChild(card);
-      }
+    recordConnection(session) {
+      const profile = this.profiles.find(p => p.id === session.profile.id);
+      if (!profile) return;
+      profile.lastUsed = Date.now();
+      saveJson(PROFILES_KEY, this.profiles);
+      this.renderHostList();
     }
 
-    openConnModal(profile, defaultProto = "rdp") {
-      $("connModalTitle").textContent = profile ? "编辑远程桌面连接" : "新建远程桌面连接";
+    openConnModal(profile, defaultProto = "rdp", copy = false) {
+      if (copy) {
+        profile = { ...profile, id: "", name: profile.name + " 副本", hasSecret: false,
+          hasProxySecret: false, hasSshSecret: false, hasSshKey: false, hasSshPassphrase: false };
+      }
+      $("advanced").open = !!profile;
+      $("connModalTitle").textContent = copy ? "复制配置" : profile ? "编辑连接" : "新建连接";
       $("fId").value = profile ? profile.id : "";
       const proto = profile ? profile.protocol : defaultProto;
       this.setModalProtocol(proto, false);
@@ -2152,7 +2099,8 @@
       this.updateSecretCheckVisibility();
       maskPasswords($("connForm"));
       $("connModal").hidden = false;
-      $("fName").focus();
+      $("connModal").querySelector(".modal-card").scrollTop = 0;
+      $(profile ? "fName" : "fHost").focus();
     }
 
     setModalProtocol(proto, updateDefaultPort) {
@@ -2206,11 +2154,12 @@
       const activeChBtn = document.querySelector(".channel-opt.active");
       const proxyType = (activeChBtn && activeChBtn.dataset.channel) || "direct";
 
-      const name = $("fName").value.trim();
+      if (!$("connForm").reportValidity()) return;
       const host = $("fHost").value.trim();
+      const name = $("fName").value.trim() || host;
       const port = Number($("fPort").value) || (protocol === "rdp" ? 3389 : protocol === "android" ? 5555 : 5900);
-      if (!name || !host) {
-        toast("请填写连接名称和主机地址", "err");
+      if (!host) {
+        toast("请填写主机地址", "err");
         return;
       }
 
@@ -2231,15 +2180,18 @@
       const existing = this.profiles.find((p) => p.id === existingId);
 
       if (proxyType === "socks5" && !proxyHost) {
+        $("advanced").open = true;
         toast("请填写 SOCKS5 代理主机地址", "err");
         return;
       }
       if (proxyType === "ssh") {
         if (!sshHost || !sshUser) {
+          $("advanced").open = true;
           toast("请填写 SSH 跳板机地址和用户名", "err");
           return;
         }
         if (sshAuth === "key" && !sshKeyInput && !(existing && existing.hasSshKey)) {
+          $("advanced").open = true;
           toast("请粘贴或导入 SSH 私钥文件", "err");
           return;
         }
@@ -2335,6 +2287,8 @@
         hasSshSecret,
         hasSshKey,
         hasSshPassphrase,
+        favorite: !!existing?.favorite,
+        lastUsed: existing?.lastUsed || 0,
         updatedAt: Date.now(),
       };
 
@@ -2345,9 +2299,9 @@
         this.profiles.unshift(profile);
       }
       saveJson(PROFILES_KEY, this.profiles);
-      $("connModal").hidden = true;
+      $("btnCancelConn").click();
       this.renderHostList();
-      toast("已保存连接：" + name, "ok");
+      if (!connectImmediately) toast("已保存连接：" + name, "ok");
 
       if (connectImmediately) {
         const overrideTunnelCreds = {
@@ -2438,7 +2392,18 @@
       session.connect();
     }
 
+    resetInputs() {
+      if (this.vkbdVisible) $("btnCloseVkbd").click();
+      if (this.touchpadEnabled) this.toggleTouchpad(false);
+      this.closeAllPopovers();
+      $("vkbdImeInput").value = "";
+      $("clipStatusBadge").textContent = "";
+      $("fdPaneClip").classList.remove("receiving");
+    }
+
     selectSession(sessionId) {
+      this.resetInputs();
+      this.libraryOpen = false;
       if (this.inAppPips.has(sessionId)) {
         this.restoreInAppPip(sessionId, false);
       }
@@ -2454,6 +2419,7 @@
       this.refreshChrome();
       this.renderHostList();
       this.renderFileDrawer();
+      $("sessionTabs").querySelector(".active")?.scrollIntoView({block:"nearest",inline:"nearest"});
       const s = this.activeSession();
       if (s) {
         $("clipTextarea").value = s.remoteClipText || "";
@@ -2479,6 +2445,7 @@
       }
       const sess = this.sessions.get(sessionId);
       if (!sess) return;
+      if (this.activeSessionId === sessionId) this.resetInputs();
       sess.destroy();
       this.sessions.delete(sessionId);
       if (this.activeSessionId === sessionId) {
@@ -2502,12 +2469,13 @@
         return;
       }
 
+      if (this.activeSessionId === sessionId) this.resetInputs();
       const stageRect = $("stage").getBoundingClientRect();
       const isPortrait = sess.protocol === "android" && (sess.height || 1280) > (sess.width || 720);
       const w = Math.min(isPortrait ? 268 : 420, Math.max(220, Math.floor(stageRect.width * 0.44)));
       const h = Math.min(isPortrait ? 500 : 286, Math.max(180, Math.floor(stageRect.height * 0.68)));
       const offset = this.inAppPips.size * 28;
-      const drawerShift = !$("fileDrawer").hidden && window.innerWidth > 860 ? 364 : 16;
+      const drawerShift = 16;
       const left = Math.max(12, Math.floor(stageRect.width - w - drawerShift - offset));
       const top = Math.max(54, Math.floor(stageRect.height - h - 18 - offset));
 
@@ -2629,7 +2597,7 @@
       } else {
         this.refreshChrome();
       }
-      toast("已开启工作台画中画（可直接拖拽缩放与点击操控）：" + sess.profile.name, "ok");
+
     }
 
     restoreInAppPip(sessionId, selectAfter = true) {
@@ -2758,17 +2726,18 @@
           '<span class="status-dot ' + dotClass + '"></span>' +
           protocolBadge(sess.protocol) +
           '<span class="s-tab-name">' + escapeHtml(sess.profile.name) + "</span>" +
-          (isInPip || isOsPip
-            ? '<span class="s-tab-pip-badge">' + (isOsPip ? "桌面PiP" : "小窗") + "</span>"
-            : '<button type="button" class="s-tab-pip-btn" title="缩为悬浮画中画小窗"><i class="fa fa-clone"></i></button>') +
+          (isInPip || isOsPip ? '<span class="s-tab-pip-badge">小窗</span>' : "") +
           '<button type="button" class="s-tab-close" title="关闭会话" aria-label="关闭会话"><i class="fa fa-xmark" aria-hidden="true"></i></button>';
+        tab.tabIndex = 0;
+        tab.onkeydown = e => {
+          if (e.target === tab && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            this.selectSession(sess.id);
+          }
+        };
         tab.onclick = (e) => {
           if (e.target.closest(".s-tab-close")) {
             this.closeSession(sess.id);
-            return;
-          }
-          if (e.target.closest(".s-tab-pip-btn")) {
-            this.openInAppPip(sess.id);
             return;
           }
           this.selectSession(sess.id);
@@ -2777,14 +2746,20 @@
       }
 
       const active = this.activeSession();
-      const hasActive = !!active;
+      const hasActive = !!active && !this.libraryOpen;
+      document.querySelector(".tabbar").hidden = !this.sessions.size;
+      $("devicesToggle").classList.toggle("active", !hasActive);
+      $("devicesToggle").disabled = !active;
+      $("devicesToggle").title = hasActive ? "设备列表" : "返回会话";
+      $("newSession").hidden = !hasActive;
+      $("viewportHost").inert = !hasActive;
       $("welcomeView").hidden = hasActive;
       $("viewportHost").hidden = !hasActive;
       $("floatingToolbar").hidden = !hasActive;
       $("telemetryPill").hidden = !hasActive;
 
       if (!hasActive) {
-        $("fileDrawer").hidden = true;
+        this.closeAllPopovers();
         $("audioUnlockBanner").hidden = true;
         $("androidNavBar").hidden = true;
         return;
@@ -2798,7 +2773,6 @@
       if (!isRdp && !isAndroid) {
         $("fileDrawer").hidden = true;
         $("audioUnlockBanner").hidden = true;
-        $("stage").classList.remove("drawer-open");
       }
 
       // Telemetry Pill
@@ -2809,7 +2783,9 @@
       const chLabel = ch.type !== "direct" ? ch.badge : "";
       const dim = active.width && active.height ? active.width + "×" + active.height : "";
       const extra = isRdp && active.tlsInfo ? active.tlsInfo.split(" ")[0] : isAndroid ? active.deviceName || "" : "";
-      $("telemetryText").textContent = [engineLabel, chLabel, dim, extra].filter(Boolean).join(" · ");
+      $("telemetryText").textContent = {connected:"已连接", error:"连接失败", disconnected:"已断开"}[active.status] || "连接中";
+      $("connectionInfo").textContent = [engineLabel, chLabel, dim, extra].filter(Boolean).join(" · ");
+      $("telemetryPill").title = $("connectionInfo").textContent;
 
       if (isRdp) {
         const badge = $("fileBadge");
@@ -2850,7 +2826,7 @@
     }
 
     onSessionRemoteClipboard(sess, text) {
-      if (sess.id !== this.activeSessionId) return;
+      if (sess.id !== this.activeSessionId || this.libraryOpen) return;
       $("clipTextarea").value = text;
       $("clipStatusBadge").textContent = "已同步";
       if (navigator.clipboard && navigator.clipboard.writeText && text) {
@@ -2908,7 +2884,7 @@
       $("remoteFilesCount").textContent = s.remoteFiles.length + " 个";
       const rList = $("remoteFilesList");
       if (!s.remoteFiles.length) {
-        rList.innerHTML = '<div class="fd-empty">在远端 Windows 选中文件按 Ctrl+C，这里会自动出现下载卡片。</div>';
+        rList.innerHTML = '<div class="fd-empty">在远端复制文件后即可下载</div>';
       } else {
         rList.innerHTML = "";
         for (const f of s.remoteFiles) {
@@ -2926,7 +2902,7 @@
               : '<button type="button" class="btn btn-ok btn-xs js-dl"><i class="fa fa-download"></i> 下载</button>') +
             "</div>" +
             (dl && dl.active ? '<div class="fd-pbar"><div class="fd-pbar-fill" style="width:' + pct + '%"></div></div>' : "") +
-            '<div class="fd-item-meta"><span>' + formatBytes(f.size) + "</span><span>CLIPRDR 按需拉取</span></div>";
+            '<div class="fd-item-meta"><span>' + formatBytes(f.size) + "</span><span></span></div>";
           const btn = item.querySelector(".js-dl");
           if (btn) btn.onclick = () => s.startDownloadRemoteFile(f.index);
           rList.appendChild(item);
@@ -2937,7 +2913,7 @@
       $("localFilesCount").textContent = s.localFiles.length + " 个";
       const lList = $("localFilesList");
       if (!s.localFiles.length) {
-        lList.innerHTML = '<div class="fd-empty">暂未注入本地文件。</div>';
+        lList.innerHTML = '<div class="fd-empty"></div>';
       } else {
         lList.innerHTML = "";
         for (const f of s.localFiles) {
@@ -3044,7 +3020,8 @@
     }
 
     closeAllPopovers() {
-      ["comboMenu", "clipboardPopover", "audioPopover", "scaleMenu", "pipMenu"].forEach((id) => {
+      if (!$("fileDrawer").hidden) $("btnCloseFileDrawer").click();
+      ["moreMenu", "comboMenu", "clipboardPopover", "audioPopover", "scaleMenu", "pipMenu"].forEach((id) => {
         const el = $(id);
         if (el) el.hidden = true;
       });
@@ -3092,18 +3069,6 @@
       }
     }
 
-    toggleSidebar(force) {
-      const sb = $("sidebar");
-      const mobile = window.innerWidth <= 860;
-      if (mobile) {
-        const open = typeof force === "boolean" ? force : !sb.classList.contains("mobile-open");
-        sb.classList.toggle("mobile-open", open);
-        $("sidebarBackdrop").hidden = !open;
-      } else {
-        const collapse = typeof force === "boolean" ? !force : !sb.classList.contains("collapsed");
-        sb.classList.toggle("collapsed", collapse);
-      }
-    }
   }
 
   function triggerBrowserDownload(blob, filename) {

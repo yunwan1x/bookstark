@@ -40,6 +40,7 @@ test('remote desktop offers only the picture-in-picture modes available to the b
           app.refreshChrome();
         });
 
+        await page.locator("#moreTools").click();
         await page.locator('#btnPip').click();
         if (systemPip) {
           assert.equal(await page.locator('#btnPipSystem').isVisible(), true);
@@ -66,9 +67,9 @@ test('password toggles mask new dialogs and protocol buttons use library icons',
   try {
     const page = await browser.newPage();
     await openTool(page);
-    assert.equal(await page.locator('#btnWelcomeNewRdp i.fa-brands.fa-windows').count(), 1);
-    assert.equal(await page.locator('#btnWelcomeNewAndroid i.fa-brands.fa-android').count(), 1);
-    await page.locator('#btnNewConn').click();
+    assert.equal(await page.locator('.proto-opt[data-proto=rdp] i.fa-brands.fa-windows').count(), 1);
+    assert.equal(await page.locator('.proto-opt[data-proto=android] i.fa-brands.fa-android').count(), 1);
+    await page.locator('.device-empty button').click();
     const connection = page.locator('#connModal');
     const password = page.locator('#fPassword');
     const toggle = page.locator('button[aria-controls="fPassword"]');
@@ -83,7 +84,7 @@ test('password toggles mask new dialogs and protocol buttons use library icons',
     assert.equal(await password.getAttribute('type'), 'password');
     await toggle.click();
     await page.locator('#btnCancelConn').click();
-    await page.locator('#btnNewConn').click();
+    await page.locator('.device-empty button').click();
     assert.equal(await password.getAttribute('type'), 'password');
     assert.equal(await password.inputValue(), '');
     assert.equal(await page.locator('#connForm .password-toggle').count(), 4);
@@ -137,6 +138,156 @@ test('the full keyboard shows US shifted characters and sends the underlying key
     assert.deepEqual(await page.evaluate(() => window.virtualKeyEvents), [
       ['ShiftLeft', true], ['Digit1', true], ['Digit1', false], ['ShiftLeft', false],
     ]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('device library, protocol forms and isolated device actions', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(4000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const shot = async name => {
+      if (process.env.RD_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.RD_SCREENSHOTS, name + '.png') });
+    };
+    await page.addInitScript(() => {
+      const key = 'bookstark.remoteDesktop.profiles.v1';
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, JSON.stringify(['办公电脑', '家庭服务器', '小米手机', '设计工作站', '测试机'].map((name, i) => ({
+        name, id: String(i), protocol: ['rdp','vnc','android'][i % 3], host: '192.168.1.' + (i + 1) * 10,
+        port: [3389,5900,5555][i % 3], lastUsed: Date.now() - i * 3600000, hasSecret: i === 0
+      }))));
+    });
+    await openTool(page);
+    await page.waitForSelector('.device-card img');
+    await page.waitForFunction(() => Array.from(document.images).every(img => img.naturalWidth));
+    await page.hover('.device-row');
+    await shot('library');
+    assert.equal(await page.locator('#recentList .device-card').count(), 3);
+    await page.click('[data-filter=vnc]');
+    assert.equal(await page.locator('.device-row').count(), 2);
+    await page.click('[data-filter=all]');
+    await page.fill('#searchInput', '办公');
+    assert.equal(await page.locator('.device-row').count(), 1);
+    await page.click('#hostList .device-more');
+    await page.getByText('复制配置', {exact:true}).click();
+    assert.equal(await page.inputValue('#fId'), '');
+    assert.equal(await page.inputValue('#fPassword'), '');
+    assert.equal(await page.isChecked('#fSaveSecret'), false);
+    await page.click('#btnCancelConn');
+    await page.fill('#searchInput', '');
+    await page.click('#btnNewConn');
+    await page.fill('#fHost', 'test.local');
+    await shot('new');
+    assert.ok(await page.isHidden('#fName'));
+    await page.click('#advanced summary');
+    await shot('advanced');
+    await page.click('[data-channel=ssh]');
+    await page.selectOption('#fSshAuth', 'key');
+    assert.ok(await page.isVisible('#fSshKey'));
+    await page.click('[data-channel=direct]');
+    await page.click('[data-proto=android]');
+    assert.equal(await page.inputValue('#fPort'), '5555');
+    assert.ok(await page.isHidden('#fUsername'));
+    await page.click('#btnSaveOnly');
+    await page.waitForSelector('#connModal[hidden]', {state:'attached'});
+    await page.click('[data-layout=grid]');
+    await page.reload();
+    assert.equal(await page.locator('#hostList .device-card').count(), 6);
+    await page.click('[data-layout=list]');
+    await page.setViewportSize({width:390,height:844});
+    await shot('mobile-devices');
+    await page.fill('#searchInput', 'test.local');
+    await page.click('#hostList .device-more');
+    await page.click('#deviceMenu button:last-child');
+    await page.click('#confirmDelete');
+    await page.waitForSelector('.device-empty');
+    assert.equal(await page.evaluate(() => window.__remoteDesktopApp.sessions.size), 0);
+    await page.click('#btnNewConn');
+    await page.click('#advanced summary');
+    await page.click('[data-channel=ssh]');
+    await shot('mobile-ssh');
+    assert.ok(await page.evaluate(() => {
+      const el = document.querySelector('#connModal .modal-card');
+      return el.scrollWidth <= el.clientWidth;
+    }));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('dock switches surfaces, snaps to edges and clears input state across sessions', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({viewport:{ width:390, height:844 }, hasTouch:true});
+    page.setDefaultTimeout(5500);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await openTool(page);
+    await page.evaluate(() => {
+      const app = window.__remoteDesktopApp;
+      window.actions = [];
+      for (const protocol of ['android','rdp','vnc']) {
+        const viewportEl = document.createElement('div');
+        document.querySelector('#viewportHost').append(viewportEl);
+        app.sessions.set(protocol, {
+          protocol, id:protocol, status:'connected', profile:{ id:protocol, name:protocol, protocol },
+          viewportEl, adbPath:'/sdcard', adbFiles:[], remoteFiles:[], localFiles:[], downloads:new Map(),
+          sendAction(action) { window.actions.push(action); },
+          loadAdbDir(dir) { window.actions.push(dir); },
+          setScaleMode() {}, sendKeyCode() {}, destroy() {}
+        });
+      }
+      app.selectSession('android');
+    });
+    await page.tap('[data-act=home]');
+    await page.tap('#btnFiles');
+    assert.ok(await page.isVisible('#fdPaneAndroid'));
+    assert.deepEqual(await page.evaluate(() => window.actions), ['home','/sdcard']);
+    await page.tap('#btnClipboard');
+    assert.ok(await page.isHidden('#fileDrawer'));
+    await page.fill('#clipTextarea','fixture');
+    await page.tap('#btnTouchMode');
+    assert.ok(await page.isHidden('#clipboardPopover'));
+    assert.ok(await page.isVisible('#touchpadDeck'));
+    await page.tap('#btnVkbd');
+    assert.ok(await page.isHidden('#touchpadDeck'));
+    await page.fill('#vkbdImeInput', 'pending');
+    await page.locator('.s-tab').nth(1).tap();
+    assert.ok(await page.isHidden('#vkbdContainer'));
+    assert.equal(await page.inputValue('#vkbdImeInput'), '');
+    assert.equal(await page.inputValue('#clipTextarea'), '');
+    await page.tap('#btnFiles');
+    await page.tap('[data-files=receive]');
+    assert.ok(await page.isVisible('#remoteFilesList'));
+    assert.ok(await page.isHidden('#clipDropArea'));
+    await page.tap('#btnCloseFileDrawer');
+    await page.tap('#devicesToggle');
+    assert.ok(await page.isVisible('#welcomeView'));
+    assert.ok(await page.isHidden('#floatingToolbar'));
+    await page.tap('#devicesToggle');
+    await page.setViewportSize({width:1280,height:800});
+    const grip = page.locator('#grip');
+    const start = await grip.boundingBox();
+    await page.mouse.move(start.x+8, start.y+8);
+    await page.mouse.down();
+    await page.mouse.move(38,75,{steps:5});
+    await page.mouse.up();
+    await page.mouse.move(900,400);
+    await page.waitForSelector('#floatingToolbar.resting');
+    await grip.tap();
+    await page.click('#btnClipboard');
+    const pop = await page.locator('#clipboardPopover').boundingBox();
+    assert.ok(pop.x >= 0 && pop.y >= 0 && pop.x+pop.width <= 1280);
+    assert.ok((await grip.boundingBox()).y < 120);
+    await page.locator('.s-tab').last().click();
+    assert.ok(await page.isHidden('#btnFiles'));
+    assert.ok(await page.isHidden('#audioControlWrap'));
+    assert.deepEqual(errors, []);
   } finally {
     await browser.close();
   }

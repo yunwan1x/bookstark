@@ -4,12 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { chromium } = require("/root/.agents/skills/gstack/node_modules/playwright");
+const { chromium } = require("playwright");
 
-const PKG_DIR = "/root/changhui/poc/bookstark/artifacts/remote-desktop/package";
-const OUT_DIR = "/root/changhui/poc/bookstark/artifacts/remote-desktop-e2e";
+const artifacts = fileURLToPath(new URL("../../../../artifacts/", import.meta.url));
+const PKG_DIR = process.env.BOOKSTARK_REMOTE_DESKTOP_TEST_DIR || path.join(artifacts, "remote-desktop/package");
+const OUT_DIR = path.join(artifacts, "remote-desktop-e2e");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const MIME = {
@@ -17,6 +19,7 @@ const MIME = {
   ".js": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".wasm": "application/wasm",
+  ".webp": "image/webp",
   ".woff2": "font/woff2",
   ".json": "application/json; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
@@ -151,6 +154,7 @@ function startTestServer() {
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
     const page = await context.newPage();
+    page.setDefaultTimeout(12000);
 
     // Inject BookStark.sockets + BookStark.secrets shim pointing to our localhost WS<->TCP relay
     await page.addInitScript((wsPort) => {
@@ -222,7 +226,8 @@ function startTestServer() {
     // ---------------------------------------------------------
     // TEST 1: Live RDP against localhost xrdp (127.0.0.1:3389)
     // ---------------------------------------------------------
-    await page.click("#btnWelcomeNewRdp");
+    await page.click(".device-empty button");
+    await page.click("#advanced summary");
     await page.fill("#fName", "本机 xrdp 测试机");
     await page.fill("#fHost", "127.0.0.1");
     await page.fill("#fPort", "3389");
@@ -252,11 +257,13 @@ function startTestServer() {
         if (data[i] + data[i + 1] + data[i + 2] > 60) nonDark++;
       }
       return nonDark > 30;
-    }, { timeout: 15000 });
+    }, null, { timeout: 15000 });
     await page.waitForTimeout(500);
     console.log("3. Live RDP connected & real xrdp pixels rendered on canvas!");
 
     // Open Virtual Keyboard strip + File Transfer Drawer to verify full UI over live RDP
+    await page.screenshot({ path: path.join(OUT_DIR, "01-session.png") });
+    await page.hover("#grip");
     await page.click("#btnVkbd");
     await page.click("#btnFiles");
     await page.waitForTimeout(300);
@@ -265,91 +272,100 @@ function startTestServer() {
     await page.click("#btnCloseVkbd");
 
     // ---------------------------------------------------------
-    // TEST 2: Live Android against localhost Redroid (127.0.0.1:15555) in Tab 2!
-    // ---------------------------------------------------------
-    await page.click("#btnNewConn");
-    await page.click('.proto-opt[data-proto="android"]');
-    await page.fill("#fName", "本机 Redroid Android");
-    await page.fill("#fHost", "127.0.0.1");
-    await page.fill("#fPort", "15555");
-    await page.click("#btnSaveConnect");
+    if (process.env.SKIP_ANDROID !== "1") {
+      // TEST 2: Live Android against localhost Redroid (127.0.0.1:15555) in Tab 2!
+      // ---------------------------------------------------------
+      await page.click("#newSession");
+      await page.click('.proto-opt[data-proto="android"]');
+      await page.click("#advanced summary");
+      await page.fill("#fName", "本机 Android");
+      await page.fill("#fHost", "127.0.0.1");
+      await page.fill("#fPort", process.env.ANDROID_PORT || "15555");
+      await page.click("#btnSaveConnect");
 
-    await page.waitForFunction(() => {
-      const app = window.__remoteDesktopApp;
-      const s = app && app.activeSession();
-      if (!s || s.protocol !== "android") return false;
-      if (s.status === "error") throw new Error("Android connect error: " + s.statusDetail);
-      if (s.status !== "connected") return false;
-      const c = s.canvas;
-      if (!c || c.width < 100 || c.height < 100) return false;
-      try {
-        const data = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-        let nonZero = 0;
-        for (let i = 0; i < data.length; i += 400) {
-          if (data[i] + data[i + 1] + data[i + 2] > 30) nonZero++;
+      await page.waitForFunction(() => {
+        const app = window.__remoteDesktopApp;
+        const s = app && app.activeSession();
+        if (!s || s.protocol !== "android") return false;
+        if (s.status === "error") throw new Error("Android connect error: " + s.statusDetail);
+        if (s.status !== "connected") return false;
+        const c = s.canvas;
+        if (!c || c.width < 100 || c.height < 100) return false;
+        try {
+          const data = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+          let nonZero = 0;
+          for (let i = 0; i < data.length; i += 400) {
+            if (data[i] + data[i + 1] + data[i + 2] > 30) nonZero++;
+          }
+          return nonZero > 20;
+        } catch (_) {
+          // BitmapImageRenderer uses bitmaprenderer context (getImageData unavailable); verify dimensions + rendered frames
+          return s.width > 100 && s.height > 100;
         }
-        return nonZero > 20;
-      } catch (_) {
-        // BitmapImageRenderer uses bitmaprenderer context (getImageData unavailable); verify dimensions + rendered frames
-        return s.width > 100 && s.height > 100;
+      }, null, { timeout: 45000 });
+      await page.waitForTimeout(800);
+      const androidInfo = await page.evaluate(() => {
+        const s = window.__remoteDesktopApp.activeSession();
+        return { deviceName: s.deviceName, width: s.width, height: s.height, status: s.status };
+      });
+      console.log("4a. Live Android connected & WebCodecs H.264 streaming:", androidInfo);
+
+      // Open Android ADB file browser drawer and verify directory listing!
+      await page.hover("#grip");
+      await page.click("#btnFiles");
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: path.join(OUT_DIR, "04-live-android.png") });
+      await page.click("#btnCloseFileDrawer");
+
+      // ---------------------------------------------------------
+      // TEST 2b: In-App Interactive Picture-in-Picture (Android PiP floating over live RDP!)
+      // ---------------------------------------------------------
+      await page.hover("#grip");
+      await page.click("#moreTools");
+      await page.click("#btnPip");
+      await page.click("#btnPipInApp");
+      await page.waitForTimeout(500);
+      const pipState1 = await page.evaluate(() => {
+        const app = window.__remoteDesktopApp;
+        return {
+          mainProto: app.activeSession()?.protocol,
+          pipCount: app.inAppPips.size,
+          pipVisible: document.querySelectorAll(".pip-win").length,
+        };
+      });
+      console.log("4a-PiP. Android floating over live RDP:", pipState1);
+      if (pipState1.mainProto !== "rdp" || pipState1.pipCount !== 1) {
+        throw new Error("In-App PiP state mismatch: " + JSON.stringify(pipState1));
       }
-    }, { timeout: 25000 });
-    await page.waitForTimeout(800);
-    const androidInfo = await page.evaluate(() => {
-      const s = window.__remoteDesktopApp.activeSession();
-      return { deviceName: s.deviceName, width: s.width, height: s.height, status: s.status };
-    });
-    console.log("4a. Live Android Redroid connected & WebCodecs H.264 streaming:", androidInfo);
+      await page.screenshot({ path: path.join(OUT_DIR, "05-live-pip-rdp-plus-android.png") });
 
-    // Open Android ADB file browser drawer and verify directory listing!
-    await page.click("#btnFiles");
-    await page.waitForTimeout(800);
-    await page.screenshot({ path: path.join(OUT_DIR, "04-live-android-redroid.png") });
-    await page.click("#btnCloseFileDrawer");
+      // Swap PiP with Main (Android -> Main, RDP -> Landscape PiP!) and verify swap
+      await page.click(".js-pip-swap");
+      await page.waitForTimeout(350);
+      const pipState2 = await page.evaluate(() => {
+        const app = window.__remoteDesktopApp;
+        return {
+          mainProto: app.activeSession()?.protocol,
+          pipProtos: Array.from(app.inAppPips.keys()).map((id) => app.sessions.get(id)?.protocol),
+        };
+      });
+      console.log("4a-PiP Swap check:", pipState2);
+      if (pipState2.mainProto !== "android" || pipState2.pipProtos[0] !== "rdp") {
+        throw new Error("PiP swap failed: " + JSON.stringify(pipState2));
+      }
+      // Restore PiP cleanly
+      await page.click(".js-pip-restore");
+      await page.waitForTimeout(200);
 
-    // ---------------------------------------------------------
-    // TEST 2b: In-App Interactive Picture-in-Picture (Android PiP floating over live RDP!)
-    // ---------------------------------------------------------
-    await page.click("#btnPip");
-    await page.click("#btnPipInApp");
-    await page.waitForTimeout(500);
-    const pipState1 = await page.evaluate(() => {
-      const app = window.__remoteDesktopApp;
-      return {
-        mainProto: app.activeSession()?.protocol,
-        pipCount: app.inAppPips.size,
-        pipVisible: document.querySelectorAll(".pip-win").length,
-      };
-    });
-    console.log("4a-PiP. Android floating over live RDP:", pipState1);
-    if (pipState1.mainProto !== "rdp" || pipState1.pipCount !== 1) {
-      throw new Error("In-App PiP state mismatch: " + JSON.stringify(pipState1));
+      // ---------------------------------------------------------
+    } else {
+      console.log("Android skipped by SKIP_ANDROID");
     }
-    await page.screenshot({ path: path.join(OUT_DIR, "05-live-pip-rdp-plus-android.png") });
-
-    // Swap PiP with Main (Android -> Main, RDP -> Landscape PiP!) and verify swap
-    await page.click(".js-pip-swap");
-    await page.waitForTimeout(350);
-    const pipState2 = await page.evaluate(() => {
-      const app = window.__remoteDesktopApp;
-      return {
-        mainProto: app.activeSession()?.protocol,
-        pipProtos: Array.from(app.inAppPips.keys()).map((id) => app.sessions.get(id)?.protocol),
-      };
-    });
-    console.log("4a-PiP Swap check:", pipState2);
-    if (pipState2.mainProto !== "android" || pipState2.pipProtos[0] !== "rdp") {
-      throw new Error("PiP swap failed: " + JSON.stringify(pipState2));
-    }
-    // Restore PiP cleanly
-    await page.click(".js-pip-restore");
-    await page.waitForTimeout(200);
-
-    // ---------------------------------------------------------
     // TEST 3: Live VNC against localhost Xtigervnc (127.0.0.1:5901) in Tab 3!
     // ---------------------------------------------------------
-    await page.click("#btnNewConn");
+    await page.click("#newSession");
     await page.click('.proto-opt[data-proto="vnc"]');
+    await page.click("#advanced summary");
     await page.fill("#fName", "本机 TigerVNC 桌面");
     await page.fill("#fHost", "127.0.0.1");
     await page.fill("#fPort", "5901");
@@ -382,19 +398,23 @@ function startTestServer() {
       return sessions.map((s) => ({ proto: s.protocol, status: s.status }));
     });
     const rdpStillConnected = multiStatus.some((s) => s.proto === "rdp" && s.status === "connected");
-    console.log("5. 3-Protocol Multi-tab check:", { tabCount, multiStatus });
+    console.log("5. Multi-tab check:", { tabCount, multiStatus });
 
     // ---------------------------------------------------------
     // TEST 3: Mobile Viewport (390x844) + Touchpad + Full Virtual Keyboard
     // ---------------------------------------------------------
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(250);
+    await page.hover("#grip");
     await page.click("#btnTouchMode");
+    await page.screenshot({ path: path.join(OUT_DIR, "03-mobile-touchpad.png") });
     await page.click("#btnVkbd");
     await page.click("#btnToggleFullKbd");
     await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(OUT_DIR, "03-mobile-touchpad-vkbd.png") });
+    await page.screenshot({ path: path.join(OUT_DIR, "03-mobile-vkbd.png") });
 
+    if (await page.isVisible("#touchpadDeck")) throw new Error("Keyboard and trackpad overlap");
+    if (vncResult !== "connected" && vncResult !== "auth_prompt") throw new Error(vncResult);
     console.log("Console errors:", consoleErrors);
     console.log("Page errors:", pageErrors);
     if (consoleErrors.length > 0 || pageErrors.length > 0) {

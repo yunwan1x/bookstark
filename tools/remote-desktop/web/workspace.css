@@ -1,0 +1,233 @@
+:root {
+  color-scheme: dark;
+  --bg:#101215; --panel:#191c21; --surface:#24272e; --border:#30343b;
+  --border-hi:#474c55; --text:#f3f4f7; --muted:#a6adb9; --pri:#1476f6; --ok:#37d890;
+  --gutter:clamp(24px,3.2vw,60px);
+}
+button, input, select { font-family:inherit }
+button:focus-visible, summary:focus-visible { outline:2px solid #54a3ff; outline-offset:-2px }
+button { cursor:pointer }
+.library { height:100%; overflow:auto; background:var(--bg); color:var(--text); scrollbar-color:#41454b transparent }
+.library button { border:0; color:inherit; background:transparent; font-size:14px }
+.library-head, #deviceFilters { display:flex; align-items:center; gap:14px }
+.library-head { padding:0 var(--gutter); height:76px; border-bottom:1px solid var(--border); background:#101215f7; position:sticky; top:0; z-index:2 }
+.library h1, .library h2 { letter-spacing:-.025em; font-size:21px; font-weight:620 }
+.library h1 { display:flex; gap:12px; margin-right:auto; align-items:center }
+.library h1 i { background:linear-gradient(145deg,#2595ff,#0654ee); border-radius:10px; width:36px; height:36px; display:grid; place-items:center; font-size:17px }
+.search { display:flex; align-items:center; gap:10px; padding:0 14px; background:var(--panel); border:1px solid var(--border); border-radius:9px; color:var(--muted); height:39px; font-size:14px }
+.search:focus-within { border-color:var(--pri) }
+.search input { width:clamp(155px,17vw,330px); outline:none; border:0; font-size:14px; background:none }
+.library .btn-pri, .device-empty button, #btnSaveConnect, #btnVkbdSendText { background:linear-gradient(#2086ff,#0966eb); padding:0 17px; height:39px; font-weight:550; border-radius:9px; box-shadow:inset 0 1px #ffffff30; border:none }
+.library button:hover, .btn-pri:hover { filter:brightness(1.15) }
+.library-body { max-width:1620px; margin:auto; padding:32px var(--gutter) 50px }
+.device-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px }
+#recent { margin-bottom:36px }
+#recent h2 { margin-bottom:18px }
+.device-card, .device-row { position:relative; min-width:0 }
+.device-card { background:linear-gradient(135deg,#202328,#191c21); border:1px solid #42464e; border-radius:15px; overflow:hidden; transition:border-color .18s,transform .18s }
+.device-card:hover { border-color:#647b9c; transform:translateY(-2px) }
+.device-card::before { content:""; position:absolute; bottom:2%; right:7%; width:36%; height:15%; background:radial-gradient(ellipse,#288aff52,transparent 70%) }
+.device-card.android::before { background:radial-gradient(ellipse,#2ed9bf52,transparent 70%) }
+.device-card.vnc::before { opacity:.45 }
+.device-art { width:43%; height:82%; object-fit:contain; position:absolute; right:4%; top:10%; pointer-events:none }
+.device-open { width:100%; text-align:left; position:relative }
+.device-card .device-open { display:flex; flex-direction:column; align-items:start; justify-content:center; height:clamp(155px,13.7vw,220px); gap:12px; padding:0 46% 0 6% }
+.device-name { display:flex; gap:10px; align-items:center; width:100%; min-width:0 }
+.device-name strong, .address, .last-used { display:block; overflow:hidden; text-overflow:ellipsis; max-width:100%; white-space:nowrap }
+.device-name strong { font-weight:550; font-size:15px }
+.device-card strong { font-size:clamp(16px,1.4vw,22px) }
+.address, .last-used { color:#bcc2cc; font-variant-numeric:tabular-nums }
+.protocol { justify-self:start; border:1px solid #474b54; border-radius:7px; padding:3px 9px; font-size:12px; background:#ffffff08 }
+.device-card .protocol { margin-top:6px }
+.library .device-more { position:absolute; right:8px; top:6px; width:38px; height:38px; border-radius:10px; color:#cfd6dd; font-size:17px }
+.device-more:hover { background:#ffffff19 }
+#deviceFilters { margin-bottom:16px }
+#deviceFilters h2 { margin-right:auto }
+.filter-pills, .layouts, #fileTabs { display:flex; background:var(--panel); border:1px solid var(--border-hi); border-radius:9px; padding:3px; gap:2px }
+.filter-pills button, .layouts button, #fileTabs button { border-radius:6px; padding:6px 16px; color:#cdd2dc; font-size:13px }
+.filter-pills .active { background:var(--pri); color:white }
+.layouts button { padding:6px 11px; font-size:15px }
+.layouts .active { background:#263956; color:#6bb2ff }
+.device-list { border-radius:14px; background:#17191d; overflow:hidden; border:1px solid var(--border) }
+.device-columns, .device-row .device-open { display:grid; align-items:center; grid-template-columns:32% 23% 16% 1fr 60px; gap:4px; padding:0 70px 0 22px }
+.device-columns { height:46px; color:#aeb6c3; background:#1e2127; font-size:13px }
+.device-columns button { text-align:left; font-size:13px }
+.device-row { border-top:1px solid var(--border) }
+.device-row .device-open { min-height:63px }
+.device-row:hover, .device-row:focus-within { background:#1e2c41 }
+.device-row .device-more { top:50%; transform:translateY(-50%) }
+.device-name i { font-size:20px; color:#57acff; width:24px; text-align:center }
+.device-name .fa-android { color:#86d54e }
+.device-name .fa-star { color:#ffbf45; font-size:13px; width:auto }
+.connect-link { visibility:hidden; color:#76b6ff; border:1px solid #4289ea; padding:4px; text-align:center; border-radius:7px }
+.device-row:is(:hover,:focus-within) .connect-link { visibility:visible }
+.device-empty { grid-column:1/-1; display:grid; justify-items:center; align-content:center; gap:22px; min-height:50dvh; color:var(--muted) }
+.device-empty>i { font-size:54px; color:#626e81 }
+.device-empty button { color:white }
+.device-empty button i { margin-right:8px }
+.library-body:has(#deviceFilters[hidden]) .device-list { background:none; border:0 }
+#deviceMenu { position:fixed; z-index:39; display:grid; min-width:160px; border-radius:12px; padding:5px; background:#24272d; border:1px solid var(--border-hi); box-shadow:0 15px 40px #0008 }
+#deviceMenu button { text-align:left; padding:11px 15px; border-radius:7px }
+#deviceMenu i { width:27px }
+#deviceMenu button:hover { background:#ffffff12 }
+#deviceMenu button:last-child { color:#ff8282 }
+#deleteDevice { margin:auto; width:min(370px,92vw); color:white }
+#deleteDevice::backdrop { background:#0008 }
+#deleteName { overflow-wrap:anywhere }
+#confirmDelete { background:#d53842; border:0 }
+
+/* Connection sheet */
+.modal-mask { background:#07090cc9 }
+.modal-card.modal-lg { width:min(540px,100%); max-height:94dvh; scrollbar-width:thin }
+.modal-head h3 { font-size:18px }
+#connForm { gap:17px; padding:20px }
+#connForm .proto-switch { grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; background:#23262c; border-radius:10px; border:1px solid var(--border-hi); overflow:hidden }
+.proto-opt { align-items:center; background:none; padding:12px 0; border:0; border-radius:0 }
+.proto-opt strong { font-weight:550; font-size:14px }
+.proto-opt.active { background:var(--pri) }
+#connForm .form-grid { grid-template-columns:minmax(0,1fr); gap:13px }
+#connForm .form-field:not(.form-host-port), .form-host-port>div { display:grid; align-items:center; grid-template-columns:86px minmax(0,1fr); gap:8px }
+#connForm .form-host-port { grid-template-columns:1fr 127px; gap:14px }
+#connForm .form-host-port>div+div { grid-template-columns:auto 1fr }
+#connForm .form-field label { color:#d8dce3; font-size:14px; font-weight:500 }
+#connForm .form-field input:not([type=checkbox]), #connForm select, #connForm textarea { min-width:0; font-size:14px; height:39px; background:#22252a; border-color:#474b52 }
+#connForm .form-field input:focus, #connForm select:focus { border-color:var(--pri-hi); box-shadow:0 0 0 2px #1879ff27 }
+#connForm textarea { height:auto }
+#connForm .secret-check { background:none; border:0; padding:0 0 0 94px; font-size:13px }
+.secret-check i { display:none }
+#connForm input[type=checkbox] { accent-color:var(--pri); width:17px; height:17px }
+summary { cursor:pointer; color:#d3d8df; font-size:14px }
+#advanced[open] summary { margin-bottom:14px }
+#advanced .channel-section, #advanced .rdp-toggles { background:#141619; padding:12px; margin-top:12px }
+#advanced .inline-check { flex-direction:row-reverse; justify-content:space-between; font-size:14px }
+#advanced .inline-check input { appearance:none; width:36px; height:21px; background:#434854; border-radius:14px; padding:3px; cursor:pointer }
+#advanced .inline-check input::after { content:""; display:block; background:white; width:15px; height:15px; border-radius:50%; transition:transform .15s }
+#advanced .inline-check input:checked { background:var(--pri) }
+#advanced .inline-check input:checked::after { transform:translateX(15px) }
+#connForm .modal-foot { border-top:1px solid var(--border); padding-top:16px }
+#connForm .modal-foot button { font-size:14px; min-width:82px; height:39px; font-weight:500 }
+.btn-sec { background:#292d33; border-color:var(--border-hi) }
+
+/* Session controls */
+.tabbar { height:48px; background:#14171c }
+.tabbar-left, .session-tabs { scrollbar-width:none }
+.session-tabs { overflow:auto; gap:4px }
+.s-tab { flex:none; height:35px; font-weight:500; font-size:14px; padding:0 12px; background:none; color:#cdd1d8; border-color:transparent }
+.s-tab.active,.tab-icon-btn.active { background:#21324b; border-color:#307ce1 }
+.s-tab .proto-tag { font-size:0; padding:0; border:0; background:none; color:inherit }
+.s-tab .proto-tag i { font-size:14px }
+.s-tab-close { width:24px; height:28px }
+.telemetry-pill { background:none; border:none }
+.floating-toolbar, .stage .popover, .stage .file-drawer {
+  background:linear-gradient(125deg,#242834ed,#11131ce8); backdrop-filter:blur(24px) saturate(135%);
+  border:1px solid #ffffff42; box-shadow:inset 0 1px 1px #ffffff17,0 10px 28px #0005;
+}
+.floating-toolbar { z-index:44; padding:6px 10px; gap:5px; border-radius:32px; transform:none; overflow:visible; width:max-content }
+#grip { background:none; border:0; color:#aab6c6; height:39px; width:25px; font-size:16px; cursor:grab; touch-action:none }
+.floating-toolbar.resting { opacity:.58; padding:2px 7px; transition:opacity .25s }
+.floating-toolbar.resting>:not(#grip) { display:none }
+.floating-toolbar .tb-btn { position:relative; background:none; justify-content:center; font-size:18px; padding:0; width:53px; height:40px; border:0; color:#f6f8ff }
+.floating-toolbar .tb-btn:hover, .floating-toolbar .active,
+.stage:has(#clipboardPopover:not([hidden])) #btnClipboard, .stage:has(#audioPopover:not([hidden])) #btnAudio,
+.stage:has(#moreMenu:not([hidden])) #moreTools { background:#176de084 }
+.floating-toolbar .tb-btn span:not(.count-badge) { display:none }
+#fileBadge { position:absolute; top:0; right:0 }
+#btnTouchMode { display:none }
+.stage .popover, .stage .file-drawer { border-radius:16px; max-width:calc(100% - 16px); right:auto; bottom:auto; overflow:auto; z-index:47; scrollbar-width:thin }
+.tool-menu { display:grid; width:215px; gap:3px }
+.tool-menu .tb-btn { background:none; height:38px; font-size:14px; font-weight:500; gap:10px }
+.tool-menu .tb-btn:hover { background:#ffffff10 }
+.tool-menu .tb-btn i:first-child { width:19px }
+#connectionInfo { border-top:1px solid var(--border-hi); color:var(--muted); font-size:11px; padding:8px 5px; overflow-wrap:anywhere }
+#clipboardPopover, #audioPopover { width:360px; padding:17px }
+#clipboardPopover .pop-head, #audioPopover .pop-head { font-size:16px }
+#clipTextarea { font-size:15px; padding:12px; background:#090d1460; border-color:#ffffff42 }
+.close-panel { position:absolute; top:10px; right:10px; font-size:22px }
+#clipStatusBadge { margin-right:32px }
+#btnClipType { order:-1 }
+.pop-actions button { height:38px; font-size:14px }
+#fileDrawer { width:380px }
+#fileTabs button { flex:1; background:none; border:0 }
+#fdPaneClip:not(.receiving) [data-files=send], .receiving [data-files=receive] { background:var(--pri); color:white }
+#fdPaneClip .fd-section-title, #fdPaneClip.receiving :is(#clipDropArea,#localFilesList),
+#fdPaneClip:not(.receiving) #remoteFilesList, #localFilesList:has(.fd-empty) { display:none }
+.fd-dropzone { padding:24px; justify-content:center }
+.fd-dropzone strong { font-size:15px }
+.vkbd-container,.touchpad-deck,.android-nav-bar { background:#16181e }
+.vk-key,.vk-ctl-btn,.tp-btn,.anav-btn { background:#30343d; border-color:#474d58 }
+.tp-surface { height:min(28dvh,240px); background:radial-gradient(#ffffff0e 1px,transparent 1px) 0 0/8px 8px,#20232a; border:1px solid #424854; font-size:28px }
+.tp-buttons { grid-template-columns:1fr 48px 1fr }
+@media (max-width:960px) {
+  .device-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .device-columns,.device-row .device-open { grid-template-columns:36% 29% 15% 20%; padding:0 58px 0 14px }
+  .connect-link { display:none }
+  #recentList { grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+}
+@media (max-width:860px), (pointer:coarse) {
+  #btnTouchMode { display:flex }
+  .floating-toolbar { padding:4px 5px; gap:0 }
+  .floating-toolbar .tb-btn { width:clamp(36px,11.5vw,48px); font-size:16px }
+  #grip { width:23px }
+  .vkbd-container { max-height:48dvh; overflow:auto }
+  .android-nav-bar { justify-content:safe center }
+  .anav-btn { padding:0 8px }
+}
+@media (max-width:720px) {
+  :root { --gutter:16px }
+  .library-head { flex-wrap:wrap; height:auto; gap:12px; padding-block:14px }
+  .search { order:3; width:100% }
+  .search input { flex:1; font-size:16px }
+  .library-body { padding-top:18px }
+  .library h1,.library h2 { font-size:18px }
+  #recent { margin-bottom:24px }
+  #recentList { display:flex; overflow:auto; scroll-snap-type:x mandatory; scrollbar-width:none }
+  #recentList article { flex:0 0 min(80vw,330px); scroll-snap-align:start }
+  .device-grid { grid-template-columns:1fr }
+  #deviceFilters { flex-wrap:wrap; gap:10px }
+  .filter-pills { order:3; width:100% }
+  .filter-pills button { flex:1; padding:7px }
+  .device-columns, .device-row .last-used { display:none }
+  .device-row .device-open { grid-template-columns:minmax(0,1fr) auto; grid-template-rows:23px 19px; padding-block:12px; gap:3px }
+  .device-row .address { grid-column:1; padding-left:34px; font-size:12px }
+  .device-row .protocol { grid-column:2; grid-row:1/3; font-size:11px }
+  .modal-mask { padding:8px }
+  #connForm { padding:14px }
+  #connForm .form-field:not(.form-host-port), #connForm .form-host-port>div { grid-template-columns:1fr; min-width:0; gap:5px }
+  #connForm .form-host-port { grid-template-columns:minmax(0,1fr) 82px; gap:10px }
+  #connForm .secret-check { padding:0 }
+  #connForm .proto-opt strong { font-size:12px }
+  #connForm .channel-switch { width:100%; grid-template-columns:repeat(3,1fr) }
+  .channel-opt { padding:7px 1px; justify-content:center }
+  .channel-opt i { display:none }
+  #connForm .modal-foot button { min-width:0; padding-inline:13px }
+  #connForm .modal-foot { position:sticky; bottom:-14px; padding-block:12px; background:var(--panel) }
+}
+#advanced .form-field:has(#fSshKey) { display:flex; align-items:stretch }
+#advanced .form-host-port>div+div { grid-template-columns:1fr }
+#advanced .form-host-port { grid-template-columns:minmax(0,1fr) 92px; align-items:end }
+#advanced .form-host-port>div:first-child { grid-template-columns:1fr }
+#advanced .key-label-row { flex-wrap:wrap }
+#clipStatusBadge:empty { display:none }
+#vkbdImeInput { min-width:0; font-size:15px }
+#btnVkbdSendText { height:34px }
+#fdPaneClip.receiving #remoteFilesList { min-height:64px }
+#moreMenu .tb-danger { color:#ff8c8c }
+#moreMenu .tb-btn { border:0 }
+#moreMenu .tb-btn:hover { background:#ffffff12 }
+#moreMenu .fa-caret-down { margin-left:auto }
+@media (max-width:860px), (pointer:coarse) {
+  #desktopTouch { display:none }
+}
+@media (max-width:720px) {
+  #connForm .form-host-port>div+div { grid-template-columns:1fr; min-width:0 }
+  #connForm .form-field input[type=number] { appearance:textfield; padding-inline:7px }
+  #connForm input::-webkit-inner-spin-button { appearance:none }
+  #connForm .form-field input:not([type=checkbox]), #connForm select, #connForm textarea, #vkbdImeInput { font-size:16px }
+  .tabbar-left:has(.s-tab:only-child) .session-tabs { justify-content:center; flex:1 }
+  .s-tab:only-child { background:none; border:0 }
+  .s-tab:only-child .proto-tag { display:none }
+  .tabbar { height:47px }
+  .vkbd-strip-keys { scrollbar-width:none }
+  #btnVkbdFloatToggle { display:none }
+}
+body:has(.modal-mask:not([hidden])) .toast-root { top: 12px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: 92vw; }
