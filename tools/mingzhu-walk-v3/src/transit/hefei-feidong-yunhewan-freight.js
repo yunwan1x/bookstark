@@ -17,6 +17,38 @@ function segmentGap2(a,b,c,d){
  return Math.min(gap2(a,c,d),gap2(b,c,d),gap2(c,a,b),gap2(d,a,b));
 }
 
+// Geometry-only helpers for the surveyed, level freight chords. The
+// observer rule still belongs to the actual renderer pass below.
+export {gap2 as pointRailDistanceSq,segmentGap2 as railSegmentsDistanceSq};
+export function straightRailOutside(path,start,end){
+ const a=path.point(start),b=path.point(end);
+ const h=(end-start)/8,alongX=(b[0]-a[0])/(end-start),alongZ=(b[1]-a[1])/(end-start);
+ const y0=Math.min(a[2],b[2])-1,y1=Math.max(a[2],b[2])+7;
+ const sweep=Array.from({length:8},(_,i)=>path.point(start+(i+.5)*h));
+ function outsideWithMargin(a,b,c,d){
+  const scale=Math.hypot(a,b,c);
+  // Padded across the real track and slightly overlapping at the ends.
+  return {a,c,d:b*(b>=0?y0:y1)+d-2*scale-
+   Math.abs(a*alongX+c*alongZ)*(h/2+.03)-3*Math.abs(a*alongZ-c*alongX),valid:Number.isFinite(scale)&&scale>0};
+ }
+ const excludes=(plane,x,z)=>plane.valid&&(plane.a*x+plane.c*z+plane.d)>0;
+ return camera=>{
+   if(camera?.isPerspectiveCamera!==true||camera.isArrayCamera||camera.reversedDepth)return false;
+   const p=camera.projectionMatrix?.elements,m=camera.matrixWorldInverse?.elements;
+   if(!p||!m||!Number.isFinite(p[0])||!Number.isFinite(p[8])||!(p[0]>0)||
+    p[3]!==0||p[4]!==0||p[7]!==0||p[11]!==-1||p[12]!==0||p[15]!==0||
+    m[3]!==0||m[7]!==0||m[11]!==0||m[15]!==1)return false;
+   // Camera-space +Z is behind; clip X = p[0]*X + p[8]*Z and w = -Z.
+   // Test each complete padded prism against one plane, before dividing by
+   // w. Every part must miss the view, even with a 2 m guard per plane.
+   const eye=outsideWithMargin(m[2],m[6],m[10],m[14]);
+   const a=p[0],l=p[8]-1,r=p[8]+1;
+   const left=outsideWithMargin(-a*m[0]-l*m[2],-a*m[4]-l*m[6],-a*m[8]-l*m[10],-a*m[12]-l*m[14]);
+   const right=outsideWithMargin(a*m[0]+r*m[2],a*m[4]+r*m[6],a*m[8]+r*m[10],a*m[12]+r*m[14]);
+   return sweep.every(([x,z])=>excludes(eye,x,z)||excludes(left,x,z)||excludes(right,x,z));
+ };
+}
+
 export function feidongYunhewanFreight(data,regional,linePose,ground){
  const rail=data?.rail,types=regional?.trackTypes;
  if(!Array.isArray(rail)||!types||!Array.isArray(regional?.stations))return null;
@@ -33,16 +65,6 @@ export function feidongYunhewanFreight(data,regional,linePose,ground){
  if(path.length-chord>=start||end>=path.length||Math.abs(p[2]-q[2])>.009)return null;
  const a=path.point(start),b=path.point(end),x0=Math.min(a[0],b[0]),z0=Math.min(a[1],b[1]),
   x1=Math.max(a[0],b[0]),z1=Math.max(a[1],b[1]);
- const h=(end-start)/8,alongX=(b[0]-a[0])/(end-start),alongZ=(b[1]-a[1])/(end-start);
- const y0=Math.min(a[2],b[2])-1,y1=Math.max(a[2],b[2])+7;
- const sweep=Array.from({length:8},(_,i)=>path.point(start+(i+.5)*h));
- function outsideWithMargin(a,b,c,d){
-  const scale=Math.hypot(a,b,c);
-  // Padded across the real track and slightly overlapping at the ends.
-  return {a,c,d:b*(b>=0?y0:y1)+d-2*scale-
-   Math.abs(a*alongX+c*alongZ)*(h/2+.03)-3*Math.abs(a*alongZ-c*alongX),valid:Number.isFinite(scale)&&scale>0};
- }
- const excludes=(plane,x,z)=>plane.valid&&(plane.a*x+plane.c*z+plane.d)>0;
  function close(rows,clear){
   for(let i=1;i<rows.length;i++){
    const u=rows[i-1],v=rows[i];
@@ -64,21 +86,7 @@ export function feidongYunhewanFreight(data,regional,linePose,ground){
  path.carAt=d=>{const pose=path.at(d,8);pose.y+=.23;return pose;};
  return {path,track,cars,railTile:[(p[0]+q[0])/2,(p[1]+q[1])/2],period,stockId:'云河湾 · 肥东联络线',
   nearby(x,z,r){return x>=x0-r&&x<=x1+r&&z>=z0-r&&z<=z1+r&&gap2([x,z],a,b)<=r*r;},
-  outside(camera){
-   if(camera?.isPerspectiveCamera!==true||camera.isArrayCamera||camera.reversedDepth)return false;
-   const p=camera.projectionMatrix?.elements,m=camera.matrixWorldInverse?.elements;
-   if(!p||!m||!Number.isFinite(p[0])||!Number.isFinite(p[8])||!(p[0]>0)||
-    p[3]!==0||p[4]!==0||p[7]!==0||p[11]!==-1||p[12]!==0||p[15]!==0||
-    m[3]!==0||m[7]!==0||m[11]!==0||m[15]!==1)return false;
-   // Camera-space +Z is behind; clip X = p[0]*X + p[8]*Z and w = -Z.
-   // Test each complete padded prism against one plane, before dividing by
-   // w. Every part must miss the view, even with a 2 m guard per plane.
-   const eye=outsideWithMargin(m[2],m[6],m[10],m[14]);
-   const a=p[0],l=p[8]-1,r=p[8]+1;
-   const left=outsideWithMargin(-a*m[0]-l*m[2],-a*m[4]-l*m[6],-a*m[8]-l*m[10],-a*m[12]-l*m[14]);
-   const right=outsideWithMargin(a*m[0]+r*m[2],a*m[4]+r*m[6],a*m[8]+r*m[10],a*m[12]+r*m[14]);
-   return sweep.every(([x,z])=>excludes(eye,x,z)||excludes(left,x,z)||excludes(right,x,z));
-  },
+  outside:straightRailOutside(path,start,end),
   stateAt(time){
    const t=((time%period)+period)%period;
    const fraction=t<stop?0:t<stop+run?ease((t-stop)/run):t<2*stop+run?1:1-ease((t-2*stop-run)/run);
@@ -125,9 +133,14 @@ export function feidongFirstView(T,world,parent,outside,show){
  }};
 }
 
-export function prepareFeidongYunhewanStock({T,materials},stock){
+export function prepareFeidongYunhewanStock(ctx,stock){
+ return prepareSurveyedFreightStock(ctx,stock,{
+  variant:'HX 1 箱车',title:'肥东联络线 · 云河湾集装箱货列',railWay:track,tailName:'云河湾货列 · 端部标灯'
+ });
+}
+export function prepareSurveyedFreightStock({T,materials},stock,{variant,title,railWay,tailName}){
  const {root}=stock,[engine,...wagons]=root.children;
- if(stock.kind!=='freight'||stock.spacing!==spacing||root.userData.variant!=='HX 1 箱车'||
+ if(stock.kind!=='freight'||stock.spacing!==spacing||root.userData.variant!==variant||
   wagons.length!==cars-1||!engine.getObjectByName('双端司机室 · HX 1'))return null;
  const L=spacing-.56,roof=[],lights=[],pose=new T.Matrix4(),color=new T.Color();
  const near=(a,b)=>Math.abs(a-b)<.001;
@@ -153,11 +166,11 @@ export function prepareFeidongYunhewanStock({T,materials},stock){
  for(const {mesh,i} of roof){mesh.getMatrixAt(i,pose);mesh.setMatrixAt(i,pose.premultiply(fit));}
  for(const mesh of new Set(roof.map(p=>p.mesh))){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.computeBoundingBox();}
  const tail=new T.InstancedMesh(materials.unit,materials.shape,4);
- tail.name='云河湾货列 · 端部标灯';
+ tail.name=tailName;
  for(let i=0;i<4;i++)tail.setMatrixAt(i,pose.makeScale(.214,.112,.052)
   .setPosition(i%2?1.073:-1.073,i<2?1.55:1.81,-8-L/2-.096));
  tail.computeBoundingSphere();tail.computeBoundingBox();wagons.at(-1).add(tail);
- root.name='肥东联络线 · 云河湾集装箱货列';root.userData.railWay=track;
+ root.name=title;root.userData.railWay=railWay;
  const blank=0x34373a,white=0xfff5c2,red=0xe4503e,lightBatches=new Set(lights.map(p=>p.mesh));
  let last;
  return reverse=>{

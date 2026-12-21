@@ -6,6 +6,7 @@ import {hefeiNorthHsrPair} from '../transit/hefei-north-hsr-pair.js';
 import {hefeiXinLixinService,prepareLixinStock} from '../transit/hefei-xin-lixin-service.js';
 import {hefeiTaodongWestService,prepareTaodongWestStock} from '../transit/hefei-taodong-west-service.js';
 import {feidongYunhewanFreight,prepareFeidongYunhewanStock,feidongFirstView} from '../transit/hefei-feidong-yunhewan-freight.js';
+import {taohuadianFreight,prepareTaohuadianStock} from '../transit/hefei-taohuadian-freight.js';
 import {linePose,paiheRailKey,paiheRailProfile,paiheRailWay} from '../landmarks/hub-kit.js';
 import {vessel} from '../vehicles/ship-model.js';
 import {airliner} from '../airport/airport-aircraft.js';
@@ -245,6 +246,27 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
   }
  }
 
+ const taohua=taohuadianFreight(data,regional,linePose,ground);
+ stats.taohuadianFreight=taohua?1:0;
+ let tankStock,tankLamps,lastTankDistance,tankUnavailable=false;
+ const tankTile=taohua&&bucket(...taohua.railTile.map(x=>Math.floor(x/800)));
+ const firstTankView=taohua&&feidongFirstView(T,world,root,taohua.outside,phase=>{
+  showTanks(phase);tankStock?.root.updateMatrixWorld(true);
+ });
+ function showTanks({d,reverse}){
+  if(!tankStock){
+   tankStock=rollingStock({T,materials},root,'freight',taohua.stockId,taohua.cars);
+   tankLamps=prepareTaohuadianStock({T,materials},tankStock);
+   if(!tankLamps){
+    root.remove(tankStock.root);tankStock.root.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+    tankStock.dispose();tankStock=null;tankUnavailable=true;stats.taohuadianFreight=0;
+   }
+  }
+  if(tankStock){
+   tankStock.root.visible=true;tankLamps(reverse);
+   if(d!==lastTankDistance){lastTankDistance=d;runConsist(tankStock,taohua.path,d,ground);}
+  }
+ }
  let plane,lastX=Infinity,lastZ=Infinity,lastRange=0,queue=[],live=new Set();
  function update(x,z,alt,time,flight){
   const range=flight?Math.min(5700,3000+500*Math.floor(alt/500)):1380;
@@ -339,6 +361,15 @@ export function installTransit({T,materials},world,data,ground,clearPier,regiona
     }
    }else{
     firstFeidongView.stop();if(containerStock)containerStock.root.visible=false;
+   }
+  }
+  // One ground freight chord only; the station is still its original ride.
+  if(taohua&&!tankUnavailable){
+   if(taohua.nearby(x,z,flight?range:640)&&tiles.get(tankTile)?.group?.visible){
+    const phase=taohua.stateAt(time);
+    if(tankStock||flight||!firstTankView.defer(phase)){firstTankView.stop();showTanks(phase);}
+   }else{
+    firstTankView.stop();if(tankStock)tankStock.root.visible=false;
    }
   }
   if(flight){
