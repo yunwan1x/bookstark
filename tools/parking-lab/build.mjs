@@ -84,7 +84,15 @@ for (let i=1;i<=4;i++) {
   const {data}=await sharp(f).webp({quality:85,smartSubsample:true,effort:5}).toBuffer({resolveWithObject:true})
   extraImgs+=`<img hidden id="facade${i}Tex" src="${image('webp',data)}" alt="">`
 }
-html=html.replace('<!--scene-images-->',extraImgs)
+// Keep the voice bank inert until the player starts a city lesson. Both
+// distribution formats have the same cue sheet and audio bytes.
+const voice=read('assets/audio/city-coach.mp3')
+const cues=JSON.parse(read('assets/audio/city-coach.json','utf8'))
+const bank=preview?.asset('mp3',voice)
+const cueAttrs=bank?' data-audio="'+bank.url+'" data-integrity="'+bank.integrity+'"':''
+extraImgs+='<script id="coachCues" type="application/json"'+cueAttrs+'>'+JSON.stringify(cues).replaceAll('<','\\u003c')+'</script>'
+if(!preview)extraImgs+='<script id="coachRecording" type="application/octet-stream">'+voice.toString('base64')+'</script>'
+html=html.replace('<!--scene-images-->',()=>extraImgs)
 for(const id of ['su7','golf','b17']){
   const raw=read('mods/'+id+'.bin'),packet=packMesh(raw)
   if(!raw.equals(Buffer.from(expandMesh(packet))))throw new Error(id+' 车模校验失败')

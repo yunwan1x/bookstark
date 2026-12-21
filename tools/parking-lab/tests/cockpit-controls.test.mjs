@@ -133,8 +133,8 @@ test('cold first touch never honks after release, and mixed physical/key ownersh
  horn.press('touch:1');horn.release('touch:1');unlock();await new Promise(queueMicrotask)
  assert.equal(trace.start.length,0);assert.equal(horn.sounding,false)
  horn.press('touch:2');horn.press('key:Z');horn.press('key:Z');assert.equal(trace.start.length,2)
- horn.release('touch:2');assert.equal(horn.sounding,true)
- horn.release('key:Z');assert.equal(horn.sounding,false);assert.equal(trace.stop.length,2)
+ horn.release('touch:2');assert.equal(horn.sounding,true);assert.equal(horn.pressed,true)
+ horn.release('key:Z');assert.equal(horn.sounding,false);assert.equal(horn.pressed,false);assert.equal(trace.stop.length,2)
  horn.press('key:Z');horn.clear();assert.equal(horn.sounding,false);assert.equal(trace.stop.length,4)
 })
 test('parking signal tick follows one effective flash edge (never one click per side or animation frame)',async()=>{

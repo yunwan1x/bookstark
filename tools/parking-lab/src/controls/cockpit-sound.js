@@ -64,7 +64,7 @@ export function cockpitSound({create=()=>new AudioContext(),hint=()=>{},outside=
     osc.connect(g);g.connect(context.destination);osc.onended=()=>{osc.disconnect();g.disconnect()}
     osc.start(t);osc.stop(t+.036)
   }
-  return {enable,press,release,clear,indicator,warm,
+  return {enable,press,release,clear,indicator,warm,get pressed(){return held.size>0},
     radar:(period,level)=>cue('radar',period,level),impact:(speed,level)=>cue('impact',speed,level),
     silenceWarnings:tag=>warnings?.silence(tag),get sounding(){return !!voice},get ready(){return context?.state==='running'}}
 }

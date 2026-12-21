@@ -2,7 +2,8 @@ import {chassis} from '../highway/highway-chassis.js'
 import {wheelAngle} from '../highway/highway-sim.js'
 import {curvature} from '../../physics/physics.js'
 import {LEN,clamp,pose,rise,edge,throughLane,lanes,limits} from './route.js'
-import {start,step,SZ,requestLane,note,cue,passClear} from './drive.js'
+import {start,step,SZ,requestLane,cue,passClear} from './drive.js'
+import {note,boundary} from './coach.js'
 import {turns} from './platoon.js'
 import {vehicleStream} from './flow.js'
 
@@ -20,13 +21,28 @@ const network={locate:()=>null,current:null,pose(s,x=0,origin=0){
   return p
 }}
 
-const laneAt=(s,x)=>lanes(s)<.5?0:clamp(Math.round(x/3.6),0,throughLane(s))
+// During a steering takeover recover the physical lane first. The sign
+// already points through traffic left before the local lanes split off.
+const laneAt=(s,x)=>lanes(s)<.5?0:clamp(Math.round(x/3.6),0,s>=2030&&s<2142?3:throughLane(s))
 export function createCity(car,seed=0){
-  let q=start(seed),ride,elapsed=0,frames=0,mode='assist',input={},history=[]
+  let q=start(seed),ride,elapsed=0,frames=0,mode='assist',input={},history=[],hornHeld=false
   const ego={id:0,l:car.l,w:car.w,h:car.h}
   const sim={network,ego,get city(){return q},get mode(){return mode},get throttle(){return q.gas},
-    setMode,setInput,tick,retry,reset,rate:1,traffic:[],time:0}
+    setMode,setInput,tick,retry,reset,begin,horn,rate:1,traffic:[],time:0}
+  function begin(exam=false){
+    if(q.finish||q.s>0)return
+    q.exam=exam
+    // Leave room for the opening announcement when the pedal is pressed
+    // immediately. Mistakes still interrupt it without a delay.
+    q.introUntil=q.t+2.45
+    setMode('assist')
+  }
+  function horn(pressed=true){
+    hornHeld=pressed
+    if(pressed&&!q.auto&&!q.finish&&q.s>=722&&q.s<851)note(q,'horn',false,'禁鸣区鸣笛','经过校门前的禁止鸣喇叭标志后，应减速观察，避免鸣笛。')
+  }
   function setMode(value){
+    if(q.exam&&value==='auto')return
     if(!['assist','auto','manual'].includes(value)||value===mode)return
     if(mode==='manual'){
       // Take over gradually, even if control changed halfway through a turn.
@@ -36,6 +52,7 @@ export function createCity(car,seed=0){
     }
     mode=value;q.manual=mode==='manual';q.auto=mode==='auto'
     if(q.manual)q.blink=0
+    if(q.auto){q.feedback=q.pending=null;q.flashUntil=0}
     if(!q.auto)sim.rate=1
     input={};q.gas=q.brake=false
     update()
@@ -64,7 +81,7 @@ export function createCity(car,seed=0){
     if(saved)q=copyTrip(saved)
     frames=snapshot?.frames||0;elapsed=0
     mode='assist';q.manual=q.auto=q.gas=q.brake=q.finish=false
-    input={};q.parked=0;sim.rate=1
+    input={};hornHeld=false;q.parked=0;sim.rate=1
     const p=road(q.s,q.off)
     Object.assign(ego,p,{s:q.s,offset:q.off,v:q.v,a:0,wheel:snapshot?.wheel||0,yaw:snapshot?.heading??p.yaw})
     ride=chassis(car,ego,snapshot?.path??p.yaw)
@@ -74,13 +91,16 @@ export function createCity(car,seed=0){
     q=start(next&31);history=[];restore();remember()
   }
   function retry({s,t=q.t}={}){
+    if(q.exam&&!q.finish)return false
     const i=Math.max(0,history.findLastIndex(h=>s===undefined?h.q.t<=t-8:h.q.s<=s-80))
     history.length=i+1
     restore(history[i])
+    q.exam=false;q.rehearsal=true;q.feedback=q.pending=null;q.flashUntil=0;q.lastCoach=q.t-5
+    update()
+    return true
   }
   function intervene(id,title,text){
-    note(q,id,false,title,text)
-    q.flashed='循迹辅助介入';q.flashUntil=q.t+2
+    note(q,id,false,title,text,'steer')
     setMode('assist')
   }
   function sideConflict(s,off,half){
@@ -129,12 +149,23 @@ export function createCity(car,seed=0){
     if(s>=3760&&s<3890&&off<2.45)return intervene('exit','提前准备出口','在导流线前预留距离，提前进入右侧出口车道。')
     if(s>=1645&&s<1692&&q.leftOnly&&off<2.2)return intervene('lateLane','可变车道','上方指示要求左转，前往滨河街需要提前进入直行车道。')
     if(s>=6340&&off<1.1)return intervene('pickup','靠边接人','减速后靠右驶入东门的临停区。')
+    if(!conflict&&(off<left||off>right)){
+      const rightSide=off>right
+      const restricted=boundary(s,Number(rightSide),q.to)
+      if(restricted)return intervene(restricted[3],restricted[3],restricted[4])
+      if(rightSide&&q.peak&&s>=930&&s<1395)return intervene('专用时段','公交专用时段','当前时段内请走普通车道。')
+      if(!rightSide&&q.leftOnly&&s>=1692&&s<1850)return intervene('可变导向车道','可变导向车道','最左车道只允许左转，请留在直行车道。')
+      if(rightSide&&s>=1590&&s<1828)return intervene('rightOnly','右转专用车道','最外侧车道只允许右转，请沿直行车道通行。')
+    }
     if(conflict||off<left||off>right||Math.abs(angle)>.36){
       return intervene('edge'+Math.floor(s/100),conflict?'侧后方来车':'行驶边界',
         conflict?'并线前留意相邻车道车辆的速度与间距。':'车身接近路缘、受限车道或偏离了行驶方向，已恢复循迹。')
     }
-    if(s>=1460&&s<=1602&&off<=1.8&&q.off>1.8)note(q,'white',false,'白色虚实线','请观察本侧的实线，待允许并线时再向左。')
-    if(s>1690&&s<1870&&laneAt(s,off)!==laneAt(s,q.off))note(q,'solid',false,'实线变道','路口导向线内要保持车道。')
+    if(s>=1490&&s<1602&&off<=1.8&&q.off>1.8)note(q,'white',false,'白色虚实线','请观察本侧的实线，待允许并线时再向左。')
+    if(laneAt(s,off)!==laneAt(s,q.off)){
+      if(s>=1286&&s<1340||s>=1705&&s<1828)note(q,'solid',false,'实线变道','路口导向线内要保持车道。')
+      if(s>=3840&&s<3928)note(q,'rampSolid',false,'出口实线变道','应在白色虚线段提前变道。')
+    }
     const bend=pose(s).yaw-from.yaw
     q.s=clamp(ego.s+travel*Math.cos(angle)*Math.cos(mid.pitch)+q.off*bend,ego.s,LEN)
     q.off=off
@@ -170,7 +201,7 @@ export function createCity(car,seed=0){
     sim.time=q.t;sim.target=limits(q.s)
     const [,arrow,name,hint]=cue(q.s)
     sim.guidance=arrow+' '+name
-    sim.status=q.finish?'到达东门':q.flashUntil>q.t?q.flashed:hint
+    sim.status=q.finish?'到达东门':q.feedback?.title||(q.flashUntil>q.t?q.flashed:q.exam?'独立考核':hint)
     const base=sim.origin=pose(q.s)
     const local=network.pose(q.s,q.off,q.s)
     ego.x=local.x;ego.y=local.y;ego.z=local.z
@@ -188,6 +219,7 @@ export function createCity(car,seed=0){
   function tick(dt){
     elapsed+=dt*(q.auto?sim.rate:1)
     while(elapsed>=SZ&&!q.finish){elapsed-=SZ;physics()}
+    if(hornHeld&&!q.done.horn)horn()
     update()
   }
   reset(seed)

@@ -29,10 +29,10 @@ export function openPreview(args,dir=process.env.PARKING_PREVIEW_DIR||'.parking-
   }
   const assets=new Map()
   function asset(format,data,metadata={}){
-    const role=metadata.role||{webp:'texture',avif:'texture',bin:'vehicle-mesh',css:'stylesheet'}[format]
+    const role=metadata.role||{webp:'texture',avif:'texture',bin:'vehicle-mesh',mp3:'city-coach',css:'stylesheet'}[format]
     if(!role)throw Error('预览资源角色缺失')
 
-    if(!['webp','avif','bin','css','mjs'].includes(format))throw Error('异常预览资源类型')
+    if(!['webp','avif','bin','mp3','css','mjs'].includes(format))throw Error('异常预览资源类型')
     const digest=createHash('sha256').update(data).digest()
     const url='assets/'+digest.toString('hex')+'.'+format
     const path=join(root,url)

@@ -49,9 +49,14 @@ export function bindSealCockpit({app,world,sight,active,inside,outside,highway,b
     return false
   }
   const picker=bindCockpitPicker({app,command,beamsAvailable:beamAvailable,mirrorName})
+  function honk(owner,on){
+    if(on)horn.press(owner)
+    else horn.release(owner)
+    if(on||!horn.pressed)highway()?.onHorn?.(on)
+  }
   function hold(id,on,owner,time){
     if(id==='horn'){
-      if(on)horn.press(owner);else horn.release(owner)
+      honk(owner,on)
       return
     }
     const hw=highway()
@@ -69,13 +74,17 @@ export function bindSealCockpit({app,world,sight,active,inside,outside,highway,b
   const soundButton=app.querySelector('#cockpitSoundEnable')
   soundButton.onclick=async()=>{const ok=await horn.enable();notify(ok?'车内声音已启用':'声音未启用，请检查浏览器声音设置')}
   function keyDown(e){
-    if(e.key.toLowerCase()!=='z'||!active()||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||
+    if(e.key.toLowerCase()!=='z'||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||
       e.target?.isContentEditable||e.target?.closest?.('input,textarea,select,[contenteditable]'))return false
-    if(!e.repeat)horn.press('key:Z')
+    // All three city cars share the training horn. The physical steering
+    // wheel button still belongs to the model that has a cockpit picker.
+    const trip=highway()
+    if(!active()&&(!trip?.onHorn||trip.getControls().paused))return false
+    if(!e.repeat)honk('key:Z',true)
     e.preventDefault();return true
   }
-  function keyUp(e){if(e.key.toLowerCase()==='z')horn.release('key:Z')}
-  function clear(){physical.clear();horn.clear();picker.close()}
+  function keyUp(e){if(e.key.toLowerCase()==='z')honk('key:Z',false)}
+  function clear(){physical.clear();horn.clear();highway()?.onHorn?.(false);picker.close()}
   function reset(){clear();media.reset();selectedMirror=0}
   function sync(){
     const wasActive=previousActive,on=active();previousActive=on;soundButton.hidden=!on

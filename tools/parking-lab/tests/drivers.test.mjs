@@ -10,6 +10,18 @@ const eyes={...defaultEye(),height:7,seat:9,side:3,mirror:[[-1,5],[2,3],[.5,-.5]
 const custom=c=>({...c,custom:true,l:c.l+.02,steeringMap:{left:[[180,12],[c.lock,4.8]],right:[[180,11],[c.lock,4.9]]}})
 const roundtrip=x=>JSON.parse(JSON.stringify(x))
 
+test('综合训练语音单独记忆，更换车辆不改变，旧版偏好不强制改写',()=>{
+  for(const coachVoice of [true,false]){
+    const saved=roundtrip(driverPreferences(driverCars[0],{...eyes,coachVoice,coach:!coachVoice},{}))
+    for(const car of driverCars){
+      const {settings}=restoreDriver({...saved,vehicleId:car.id})
+      assert.equal(settings.coachVoice,coachVoice)
+      assert.equal(settings.coach,!coachVoice)
+    }
+  }
+  for(const coachVoice of [undefined,'false',0])assert.equal(restoreDriver({coachVoice}).settings.coachVoice,undefined)
+})
+
 test('抬头显示的开关跨车型记忆，旧存档保留默认值',()=>{
   for(const hud of [true,false]){
     const saved=roundtrip(driverPreferences(driverCars[0],{...eyes,hud},{}))

@@ -1,3 +1,4 @@
+import {guideDriver,note,boundary,blocked} from './coach.js'
 import {age,platoon,joinFlow,updatePlatoon,gridRelease,cycleSignals,opens,centreLine,aheadOfEgo,passingLimit,homeQueue,cornerLine,updateHome} from './platoon.js'
 import {LEN,clamp,rise,throughLane,limits,list,sector,opposite,lanes,pinch,refuge,far} from './route.js'
 export const SZ=1/60
@@ -20,7 +21,8 @@ export function start(seed=0,auto=false){
    slot:!!(seed&1),crossing:!(seed&2),peak:!(seed&4),leftOnly:!(seed&8),entered:!!(seed&16),
    scout:32,scoutV:0,scoutWait:0,tail:-27,tailV:0,tailX:0,busS:755,busV:0,busBrake:true,coachS:994.6,coachV:0,coachBrake:true,starts:{},rounds:{},done:{},events:[],visited:0,flashed:'',flashUntil:0,notices:0,
    stopped:false,finish:false,eased:0,parked:0,braking:false,gas:false,brake:false,
-   minSpeed:0,maxSpeed:0,protect:0,autoM:0,platoon:platoon(),homeCars:homeQueue(),passSpeed:0,sideOffset:-35,passBay:false,passConflict:!(seed&1)}
+   minSpeed:0,maxSpeed:0,speedZone:0,speedCap:limits(0),speeding:false,recovered:0,protect:0,autoM:0,
+   exam:false,ahead:0,feedback:null,pending:null,lastCoach:-10,introUntil:0,gridWait:0,bayWait:0,platoon:platoon(),homeCars:homeQueue(),passSpeed:0,sideOffset:-35,passBay:false,passConflict:!(seed&1)}
 }
 export const moment=age
 export function past(q,key){return q.starts[key]!==undefined}
@@ -49,14 +51,8 @@ export function actorState(q){
   overtaking:!q.merged&&q.passS!==undefined?q.passS:null}
 }
 function say(q,msg,seconds=2.0){q.flashed=msg;q.flashUntil=q.t+seconds}
-export function note(q,id,ok,title,reason){
- if(q.done[id])return
- q.done[id]=true
- q.events.push({s:q.s,t:q.t,speed:q.v*3.6,auto:q.auto,lane:q.to,id,ok,title,reason})
- if(!ok)q.notices++
-}
 function protect(q,id,name,text){
- if(!q.done[id]){note(q,id,false,name,text);q.protect++;say(q,'辅助制动',1.6)}
+ if(!q.done[id]){note(q,id,false,name,text,'brake');q.protect++}
 }
 function checkLane(q,side){
  const s=q.s,fail=(name,reason)=>({name,reason})
@@ -87,25 +83,15 @@ function move(q,side){
 export function requestLane(q,side){
  if(q.finish||q.elapsed<2.6)return
  const s=q.s
- if(s>=4695&&s<4743&&side===1&&!q.passBay){q.passBay=true;q.dir=1;q.blink=3.5;say(q,'准备进入错车道');return}
- const fixed=[
-  [94,152,1,'禁止驶入','这条支路是单向出口。红底白横杠朝向我们，不能从这里进入。'],
-  [219,278,0,'禁止通行','支路已经封闭。空白红圈限制车辆和行人进入。'],
-  [332,394,2,'直行指示','此处看圆形箭头，按当前方向直行。'],
-  [940,1030,1,'港湾式停靠站','右侧的凹进区是公交站，不能进入接人。'],
-  [1940,2195,0,'潮汐车道','左边双黄虚线之间有红叉。保持在开放的车道内。'],
-  [3050,3220,1,'紧急停车带','加宽的应急区域不作普通变道或停靠使用。'],
-  [3892,4030,0,'导流线','进入出口后不能再跨导流线切回主路。'],
-  [4575,4690,0,'黄色虚实线','我方靠实线，不能越过中心线。']
- ]
- const wrong=fixed.find(([a,z,d])=>s>=a&&s<=z&&(d===2||d===side)&&
-    (s<900||s>3900||s>1930&&s<2196&&q.to===0||s>3000&&q.to===1||s<1040&&q.to===1))
- if(wrong){note(q,wrong[3],false,wrong[3],wrong[4]+' 本次操作已被阻止。');say(q,'保持原路线');return}
+ if(s>=4695&&s<4743&&side===1&&!q.passBay){q.passBay=true;q.dir=1;q.blink=3.5;if(!q.exam)say(q,'准备进入错车道');return}
+ const wrong=boundary(s,side,q.to)
+ if(wrong){blocked(q,wrong[3],wrong[4]);return}
  if(s>=1550&&s<2110){
    const target=q.to+(side?1:-1)
    if(target<0)return
    if(target>throughLane(s)||side&&s>1910&&target>1){
-     say(q,s<1854?'最右车道右转，保持直行':'右侧去长青隧道，请靠左')
+     if(s<1854)blocked(q,'rightOnly','最右车道只允许右转，去滨河街要直行。','右转专用车道')
+     else blocked(q,'tunnel','右侧两车道去长青隧道，请靠左进入快速路。','快速路选道')
      return
    }
    side=target
@@ -113,9 +99,9 @@ export function requestLane(q,side){
  if(q.v<.4||q.to===side)return
  const why=checkLane(q,side)
  if(!why){move(q,side);return}
- if(why.name)say(q,'保持原车道')
  if(['白色虚实线','临近路口','专用时段','右侧间距不足','前车占道','可变导向车道','相邻车辆'].includes(why.name))
-  note(q,why.name,false,why.name,why.reason+' 本次并线已被阻止。')
+   blocked(q,why.name,why.reason)
+ else if(why.name)say(q,why.reason||why.name)
 }
 // The first car runs its own stop at the end of the one-way street. It
 // turns away before the training car enters, yielding to cross traffic.
@@ -218,9 +204,33 @@ function depart(q,dt){
  q.coachS+=q.coachV*dt
 }
 export function busLane(s){return 3.6+3.4*rise(945,977,s)}
+// The thresholds are training tolerances. A single continuous episode
+// produces one observation. Never ask the driver to speed up into a queue.
+function checkPace(q,dt,s,kmh,line){
+ const cap=limits(s)
+ if(q.speedCap!==cap){
+   q.speedCap=cap;q.speedZone++;q.maxSpeed=0;q.speeding=false
+ }
+ if(kmh>cap+2.5){
+   q.maxSpeed+=dt;q.recovered=0
+   if(q.maxSpeed>2.2&&!q.speeding){
+     q.speeding=true
+     note(q,'speed',false,'超速','当时车速 '+Math.round(kmh)+' km/h，本段限速 '+cap+' km/h。进入限速更低的路段前请提前减速。')
+   }
+ }else{
+   q.maxSpeed=0
+   if(kmh<=cap)q.recovered+=dt
+   if(q.recovered>2)q.speeding=false
+ }
+ const following=line&&line[0]-s<65&&(line[5]||0)<60/3.6
+ if(s>2630&&s<3510&&kmh<58&&!following)q.minSpeed+=dt
+ else q.minSpeed=0
+ if(q.minSpeed>5.5)note(q,'minimum',false,'低于最低限速','本次通畅路段持续低于 60 km/h。遇到拥堵和紧急情况应优先保证安全。')
+}
 export function step(q,dt=SZ){
  if(q.finish)return
  q.t+=dt
+ guideDriver(q)
  for(const [k,s] of Object.entries(thresholds))if(q.s>=s&&q.starts[k]===undefined)q.starts[k]=q.t
  cycleSignals(q)
  joinFlow(q);updatePlatoon(q,dt);updateHome(q,dt);depart(q,dt)
@@ -262,6 +272,10 @@ export function step(q,dt=SZ){
  [1330,!cleared(q),'green','出口尚未腾空','绿灯还要看网格后的剩余空间，不能在路口内排队。'],
  [1685,q.leftOnly&&q.to===0&&!q.manual&&q.sideOffset<=12,'merge','并线时机','相邻车尚未离开，保持间距，不要强行挤入。'],
  [centreLine,!opens(q,'centre'),'centreLight','长青大道红灯','在停止线前等候，信号放行后还要确认转向车流与前车动向。'],
+ // Reserve a separate gap for each of the two local lanes. A lane
+ // change advances with distance, so the first one must be allowed to
+ // finish before holding the car for the next merge.
+ [1984,q.to>2,'localMerge','隧道前并线','提前离开外侧车道，确认相邻车道有安全间距。'],
  [2048,q.to>1,'localMerge','隧道前并线','等待左侧间距足够再并入快速路方向。'],
  [4476,a.sideWait,'yield','减速让行','双白虚线前观察主路，必要时停车让行。'],
  [4775,!passClear(q),'passHold','错车道等候','让对向车完全驶离窄路，再从加宽处安全驶回。'],
@@ -273,7 +287,7 @@ export function step(q,dt=SZ){
  let line=stops.find(([p,test])=>test&&p>=s-.005)
  if(s<511.6&&q.scout<524){
    const limit=q.scout-7.75
-   if(!line||limit<line[0])line=[limit,true,'following','跟车间距','注意前车的刹车灯，在停车线前给前车留出起步空间。']
+   if(!line||limit<line[0])line=[limit,true,'following','跟车间距','注意前车的刹车灯，在停车线前给前车留出起步空间。',q.scoutV]
  }
  if((q.to===1||q.off>1)&&s>900&&s<1347&&!(q.coachS===994.6&&s>975)&&q.coachS>=s&&q.coachS<1339&&(!line||line[0]>q.coachS-11.34)){
     line=[q.coachS-11.34,true,'coachLane','公交车出站','看公交车的左转灯，与出站的车辆保持间距。',q.coachV]
@@ -308,14 +322,19 @@ export function step(q,dt=SZ){
  const prev=q.v
  q.v=clamp(q.v+dt*acc,0,cap)
  if(line){
-  let [p,,key,title,why]=line
-  const gap=p-s
-  if(!q.auto&&q.v>.35&&(q.v*q.v-(line[5]||0)**2)/14+.15>=gap&&p!==1685)protect(q,key,title,why)
-  if(gap<=.035){
+  const [p,,key,title,why,speed=0]=line
+  // Traffic has already advanced one step. Only the closing velocity
+  // consumes the remaining gap. Matching a moving car must not set our
+  // speed to zero or cause a spurious minimum-speed penalty.
+  const gap=p-s,spare=gap-speed*dt
+  if(!q.auto&&q.v>Math.max(.35,speed+.05)&&(q.v*q.v-speed*speed)/14+.15>=spare&&p!==1685)protect(q,key,title,why)
+  if(speed<=.01&&gap<=.035){
     if(p===511.6)q.stopped=true
     q.v=0
-  }else q.v=Math.min(q.v,Math.sqrt((line[5]||0)**2+14*Math.max(0,gap-.025)))
-  if(q.v*dt>=gap)q.v=0
+  }else{
+    const safe=Math.sqrt(speed*speed+14*Math.max(0,spare-.025))
+    q.v=Math.min(q.v,safe,Math.max(0,gap-.025)/dt)
+  }
  }
  q.braking=q.v<prev-dt*.96||q.v<.05||q.brake
  if(q.auto)q.autoM+=dt*q.v
@@ -323,17 +342,16 @@ export function step(q,dt=SZ){
  if(q.passS!==undefined&&!q.merged)q.sideOffset=(q.overtaking?q.passS:q.tail)-q.s
  if(!q.manual)q.off=lateral(q)
  if(q.s>=4020){q.to=q.from=q.lane=0}
- if(kmh>limits(s)+2.5)q.maxSpeed+=dt
- else q.maxSpeed=Math.max(0,q.maxSpeed-dt)
- if(q.maxSpeed>2.2)note(q,'speed',false,'速度管理','这段设定的上限为 '+limits(s)+' km/h。进入新区段之前就应预留降速距离。')
- if(s>2630&&s<3510&&kmh<58)q.minSpeed+=dt
- else q.minSpeed=0
- if(q.minSpeed>5.5)note(q,'minimum',false,'快速路速度带','本次通畅路段持续低于蓝牌下限。遇到拥堵和紧急情况应优先保证安全。')
+ checkPace(q,dt,s,kmh,line)
  if(s>=524)note(q,'stopSign',true,'支路停车','停车观察后通过，区分后面的减速让行路口。')
  if(s>=769)note(q,'anticipate',kmh<=27,'公交车遮挡','到达遮挡前的接近速度为 '+Math.round(kmh)+' km/h。'+(kmh<=27?'给自己留出了观察的时间。':'可以在看到行人前先松油减速。这里是训练观察值，不是法定限速。'))
  if(s>=817)note(q,'person',true,'人行横道',q.crossing?'行人离开后通过。':'本次无人走出，提前减速仍然有意义。')
  if(s>=1260&&!q.done['专用时段'])note(q,'busLane',true,'公交专用时段',q.peak?'经过公交车道时处于限定时段。':'本次到达时在公示时段之外。')
- if(s>=1365)note(q,'green',true,'黄网格与绿灯','出口腾空再驶入，避免了在网格中停车。')
+ if(!q.auto&&s>=1340&&s<1360&&q.v<.1&&(!line||line[0]-s>10)){
+   q.gridWait+=dt
+   if(q.gridWait>1.25&&!q.done.green)note(q,'gridStop',false,'黄网格内停车','遇到拥堵时在网格外等候，预留足够的驶出空间。')
+ }else q.gridWait=0
+ if(s>=1365&&!q.done.gridStop)note(q,'green',true,'黄网格与绿灯','出口腾空再驶入，避免了在网格中停车。')
  if(s>=1857)note(q,'centreLight',true,'长青大道路口','确认信号放行，随前车依次通过。')
  if(s>=1850)note(q,'lateLane',true,'可变车道',q.leftOnly?'选到了直行车道。':'本次可变车道允许直行。')
  if(s>=4025&&!q.done['导流线'])note(q,'exit',true,'分流出口','沿右侧支路驶出，未跨越导流区。')
@@ -342,9 +360,13 @@ export function step(q,dt=SZ){
  if(s>=4806&&!q.done.passHold)note(q,'pullout',true,'错车道',q.passConflict?'进入加宽处，让对向车先过。':'这次没有来车，经过加宽段。')
  if(s>=5010)note(q,'meet',true,'一号桥','让对向车先过桥。')
  if(s>=5410)note(q,'prior',true,'二号桥',q.entered?'优先通行方向已被占用，等待后通过。':'确认对方让行后通过。')
- if(s>=5790&&s<5960&&q.v<.1)q.eased+=dt
- if(s>=5790&&s<5960&&q.v>=.1)q.eased=0
+ if(s>=5790&&s<5960&&q.v<.1&&(!line||line[0]-s>13))q.eased+=dt
+ else q.eased=0
  if(q.eased>1.25)note(q,'kerb',false,'禁停路缘','这段路有红叉和路缘黄实线。请继续到东门允许临停的区域。')
+ if(!q.auto&&s>=6340&&s<6387&&q.off>=1.7&&q.v<.1&&(!line||line[0]-s>10)){
+   q.bayWait+=dt
+   if(q.bayWait>=20)note(q,'longPark',false,'临停等候过久','还没到接人点就等了 20 秒。请在东门接到乘客后及时离开。20 秒是本次练习的观察值。')
+ }else q.bayWait=0
  if(s>=6048)note(q,'homeLight',true,'滨河街队尾','与前车保持停车间隔，顺序通过路口。')
  if(s>=6000)note(q,'kerb',true,'路缘辨认','经过禁停段，继续去东门。')
  while(q.visited<list.length&&q.s>=list[q.visited].s)q.visited++

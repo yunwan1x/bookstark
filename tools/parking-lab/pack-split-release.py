@@ -19,6 +19,8 @@ from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 MIB = 1024 * 1024
 ZIP_LIMIT, TOTAL_LIMIT, FILE_LIMIT, ENTRY_LIMIT, MAX_MEMBERS = 64*MIB, 256*MIB, 64*MIB, 20*MIB, 256
 LEGACY_HTML_SHA = "4c037337bdb7bcc60afef4f95f8c907bddfa78cf121100a6281006a64c3d8b19"
+TOOL_5100_SHA = "80fefdb62b8cfcee951caa84e2626c6f4d51901572ce657253d65f7864274d11"
+ATTRIBUTION_5100_SHA = "4038c816be698f844e6fc80db7eb12e513484fdf19eb82976adafc3d4d73ebf2"
 TOOL_590_SHA = "a7debbddcf8c7a0cdaf91e30ff5c6380b5044a7317cc781933ea7b910e00a389"
 ATTRIBUTION_590_SHA = "8859a84d4d7074449f187f1d41cbe93955edc355056d441ae3f6c058e5d17cae"
 TOOL_580_SHA = "31ed6ef4876586f640cb762cb931e715fac3b91e3a02f3e2778cc9439273ed4c"
@@ -31,7 +33,7 @@ THREE_VERSION = "0.185.1"
 THREE_RUNTIME_SHA = "fddcf8e37ff6fcd956cc3f54f03ab684e428a40a632cbb7bba507dcabf80505d"
 HEX = re.compile(r"[a-f0-9]{64}\Z")
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\Z")
-PATH_SUFFIX = r"(?:m?js|css|json|avif|webp|png|jpe?g|svg|bin|wasm|woff2?|ttf)"
+PATH_SUFFIX = r"(?:m?js|css|json|avif|webp|png|jpe?g|svg|mp3|bin|wasm|woff2?|ttf)"
 HASHED_REF = re.compile(r"(['\"])((?:(?:\.{1,2}/)+|/)?(?:assets/)?[a-f0-9]{64}\." + PATH_SUFFIX + r")\1")
 JS_REF = re.compile(r"\b(?:from\s*|import\s*(?:\(\s*)?|new\s+URL\s*\()\s*(['\"])([^'\"\s]+)\1")
 CSS_REF = re.compile(r"\burl\(\s*(['\"]?)([^)'\"\s]+)\1\s*\)|@import\s*(['\"])([^'\"\s]+)\3", re.I)
@@ -79,7 +81,7 @@ class Markup(HTMLParser):
         a=dict(attrs)
         if tag=="base":
             raise ValueError("staging entry must not override the platform resource base")
-        keys={"script":["src"],"link":["href"],"img":["src"],"source":["src"],"video":["src","poster"],"audio":["src"],"track":["src"]}.get(tag,[])
+        keys={"script":["src","data-mesh","data-audio"],"link":["href"],"img":["src"],"source":["src"],"video":["src","poster"],"audio":["src"],"track":["src"]}.get(tag,[])
         for k in keys:
             if a.get(k):
                 self.refs.append(a[k])
@@ -225,11 +227,12 @@ def packing_inputs(args):
     need(digest(assets[engine])==THREE_RUNTIME_SHA,"changed Three.js output; approve an updated engine lock first")
     refs=reference_graph(assets,declared,engine)
     tool=read_plain(args.tool_json,16*1024)
-    attr=read_plain(args.attribution,5218)
+    attr=read_plain(args.attribution,5521)
     lic=read_plain(args.three_mit,1081)
     version_line = re.compile(rb'(?m)^  "version": "[0-9A-Za-z.+-]+",\n')
     expected = None
     for number, tool_hash, attr_hash in (
+        (b'5.10.0', TOOL_5100_SHA, ATTRIBUTION_5100_SHA),
         (b'5.9.0', TOOL_590_SHA, ATTRIBUTION_590_SHA),
         (b'5.8.0', TOOL_580_SHA, ATTRIBUTION_580_SHA),
         (b'5.7.0', TOOL_570_SHA, ATTRIBUTION_SHA),
@@ -302,8 +305,9 @@ def publish_local(target, objects):
         if name is not None: name.unlink(missing_ok=True)
 
 def self_test():
-    images={"assets/tex.webp":b"RIFF-test-data", "assets/car.bin":b"signed synthetic"}
-    sample={"index.html":b'<link rel="stylesheet" href="./assets/app.css"><script type="module" src="./assets/main.mjs"></script>',
+    images={"assets/tex.webp":b"RIFF-test-data", "assets/car.bin":b"signed synthetic", "assets/coach.mp3":b"audio fixture"}
+    sample={"index.html":b'<link rel="stylesheet" href="./assets/app.css"><script type="module" src="./assets/main.mjs"></script>'
+                         b'<script type="application/json" data-audio="assets/coach.mp3">{}</script>',
             "assets/app.css":b'body{background:url("./tex.webp")}',"assets/main.mjs":b'import {a} from "./engine.mjs";import "./chunks/drive.mjs";',
             "assets/engine.mjs":b'export const a=1;', "assets/chunks/drive.mjs":b'const car=new URL("../car.bin", import.meta.url);', **images}
     e="assets/engine.mjs"
@@ -315,14 +319,15 @@ def self_test():
         try: action()
         except ValueError: return
         raise AssertionError("bad fixture passed")
-    rejects(lambda:reference_graph({p:b for p,b in sample.items() if p!="assets/car.bin"},{},e))
+    for required in ("assets/car.bin","assets/coach.mp3"):
+        rejects(lambda:reference_graph({p:b for p,b in sample.items() if p!=required},{},e))
     rejects(lambda:reference_graph({**sample,"assets/app.css":b"body{background:url(/tex.webp);}"},{},e))
     rejects(lambda:reference_graph({**sample,"assets/main.mjs":b'import "three";'},{},e))
     rejects(lambda:reference_graph({**sample,"index.html":b'<base href="/"><script src="./assets/main.mjs"></script>'},{},e))
     rejects(lambda:reference_graph({**sample,"assets/orphan.bin":b"orphan"},{},e))
     rejects(lambda:safe("../not-in-package"))
     rejects(lambda:verify(good,{**sample,"assets/car.bin":b"altered"}))
-    print("fixture only: varied module graph, repeatable ZIP, 7 rejection guards; no application or market runtime tested")
+    print("fixture only: varied module graph, repeatable ZIP, 8 rejection guards; no application or market runtime tested")
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

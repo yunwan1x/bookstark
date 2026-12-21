@@ -12,13 +12,50 @@
 #highwayControls #cityRate{font-variant-numeric:tabular-nums}
 #highwayControls #cityReady,#cityToast{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);padding:10px 14px;border-radius:19px;background:#0f1d25ee;color:#f1f8fa;box-shadow:var(--rim-line);white-space:nowrap;display:flex;align-items:center;gap:16px;pointer-events:auto}
 #highwayControls #cityReady div{display:flex;align-items:center;gap:6px}
-#highwayControls #cityReady div:first-child{display:grid;gap:2px}
+#highwayControls #cityReady .cityName{display:grid;gap:2px}
 #cityReady strong{font-size:16px}
 #cityReady small{font-size:12px;color:#c4d1d6}
 #highwayControls #cityReady button,#highwayControls #cityBook button{padding:0 12px;background:#ffffff0a}
 #highwayControls #cityReady #cityGo,#highwayControls #cityBook [data-return]{background:var(--mint);color:#0f2724;font-weight:650}
 #highwayControls #cityReady[hidden],#highwayControls #cityToast[hidden],#highwayControls:is(.clean,.hwZoom) :is(#cityReady,#cityToast){display:none}
-#highwayControls #cityToast{bottom:76px;font-size:14px;pointer-events:none}
+#highwayControls #cityToast{bottom:74px;font-size:14px;pointer-events:none}
+#highwayControls #cityReady{gap:11px;padding:9px 11px}
+#highwayControls #cityReady .cityName{padding:0 4px;gap:3px}
+#highwayControls #cityReady .cityActs{gap:5px}
+#highwayControls #cityReady :is(#cityGo,#cityExam){display:grid;gap:1px;line-height:1.25;min-height:47px;padding:5px 13px;font-size:14px;font-weight:650}
+#highwayControls #cityReady #cityExam{background:#ffca791a;color:#ffd392}
+#highwayControls #cityReady button small{color:inherit;opacity:.86;font-size:11px;font-weight:500}
+#highwayControls #cityReady .coachSwitch,#highwayControls #cityBook .coachSwitch{width:38px;height:38px;min-width:38px;min-height:38px;border-radius:50%;padding:0}
+#highwayControls #cityBook .coachSwitch{margin-left:auto;margin-right:4px}
+#highwayControls :is(#cityReady,#cityBook) .coachSwitch span,
+#highwayControls .coachSwitch[aria-pressed=false] .soundOn,
+#highwayControls .coachSwitch[aria-pressed=true] .soundOff{display:none}
+#highwayControls :is(#cityReady,#cityBook) .coachSwitch[aria-pressed=true]{background:#84f1cb18;color:var(--mint)}
+#highwayControls.cityExam #hwMode strong{color:#ffcf87}
+#highwayControls.cityExam #hwMode strong:after{content:" · 考核";font-size:12px}
+#highwayControls #cityToast[data-level]{
+ --tone:#ffcc76;display:flex;align-items:center;justify-content:flex-start;gap:11px;
+ width:max-content;min-width:min(272px,100%);max-width:100%;padding:10px 15px 10px 11px;border-radius:17px;
+ border:1px solid #ffffff26;background:linear-gradient(105deg,#223340f7,#10212bf7);box-shadow:0 4px 22px #0003;
+ color:#fff;text-align:left;white-space:normal;line-height:1.35;overflow:hidden;box-sizing:border-box
+}
+#highwayControls #cityToast[data-level=bad]{--tone:#ff9887}
+#highwayControls #cityToast[data-level=ok]{--tone:#8af0c7}
+#highwayControls #cityToast[data-level][hidden],
+#highwayControls:is(.clean,.hwZoom) #cityToast[data-level]{display:none}
+:is(#cityToast,.cityLearn) .coachIcon{flex:none;display:grid;place-items:center;width:43px;height:43px}
+:is(#cityToast,.cityLearn) .coachIcon canvas{display:block;max-width:100%;max-height:43px}
+#highwayControls :is(#cityToast,.cityLearn) .coachIcon>svg{border-radius:6px;width:58px;height:auto}
+:is(#cityToast,.cityLearn) .coachIcon:has(>svg){width:58px}
+:is(#cityToast,.cityLearn) .coachLimit{display:grid;place-items:center;background:#fff;color:#16232e;width:41px;height:41px;box-sizing:border-box;border:5px solid #ec3435;border-radius:50%;font:bold 20px Arial,sans-serif}
+#cityToast .coachCopy{flex:1;min-width:0}
+#cityToast .coachCopy div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#cityToast .coachCopy span{font-size:12px;font-weight:600;color:var(--tone);white-space:nowrap}
+#cityToast .coachCopy em{font-style:normal;min-width:3.1em;display:inline-block}
+#cityToast .coachCopy b{font-size:16px}
+#cityToast .coachCopy small{font-size:13px;color:#e1ecf3;display:block;margin-top:3px}
+#cityToast .coachCopy:after{content:"";position:absolute;bottom:0;left:12px;right:12px;height:2px;background:var(--tone);border-radius:2px}
+@media(min-width:760px){#highwayControls #cityToast[data-level]{bottom:6px}}
 #cityBook{color:#eff6fa;background:#14232c;border:1px solid #ffffff29;box-shadow:0 16px 50px #0005;pointer-events:auto;padding:0;margin:auto;width:min(855px,100vw - 24px);height:min(720px,100dvh - 28px);max-width:100%;max-height:100%;overflow:hidden;border-radius:22px;text-align:left;font-size:14px}
 #cityBook[open]{display:flex;flex-direction:column}
 #cityBook::backdrop{background:#071115a6}
@@ -53,13 +90,31 @@
 #cityBook #cityResults .notice{margin-top:0}
 #cityBook .pair figure{display:grid;place-items:center;width:100%;height:100px;margin:0 0 11px;background:#384a55;border-radius:9px;overflow:hidden}
 #highwayControls #cityBook figure :is(svg,img){height:100%;max-width:100%;width:auto;object-fit:contain;max-height:100px}
+#cityBook .cityScore{display:grid;grid-template-columns:1.2fr repeat(3,1fr);align-items:center;border-radius:16px;margin-bottom:14px;padding:17px 0;background:linear-gradient(105deg,#244b48,#203540)}
+#cityBook .cityScore div{padding:1px 16px;border-left:1px solid #c2f0ef25;font-size:13px;color:#c9dadf}
+#cityBook .cityScore span{display:block;margin-bottom:5px}
+#cityBook .cityScore b{font-weight:600;font-size:21px;color:white}
+#cityBook .cityScore .scoreTotal{border:0;padding-left:23px}
+#cityBook .scoreTotal strong{font-size:34px;color:var(--mint);line-height:1}
+#cityBook details{font-size:13px;color:#a9d8cb}
+#cityBook summary{cursor:pointer;min-height:26px}
+#cityBook .cityLearn{display:inline-block;vertical-align:middle}
+#cityBook .cityLearn[open]{display:block}
+#cityBook .cityLearn summary{display:inline-flex;align-items:center;font-size:12px;color:var(--mint);padding:0 12px;border-radius:13px;min-height:34px;background:#ffffff0a;margin-left:7px}
+#cityBook .cityLearn[open] summary{margin:6px 0}
+#cityBook .cityLearn[open] summary:after{content:"  ▴";padding-left:4px}
+#cityBook .cityLearn>div{display:flex;gap:12px;align-items:center;background:#0e1d2577;border-radius:9px;padding:6px 10px}
+#cityBook .deduction{color:#ffb09d;font-size:13px;font-weight:500}
 #cityBook .ok,#cityBook .sources a{color:#8ce7ca}
 #cityBook .bad{color:#ffbb7d}
 #highwayControls #cityBook .mini{color:var(--mint);font-size:12px;min-height:34px}
 #cityBook kbd{background:#334953;border-radius:5px;padding:2px 4px}
 #cityBook .sources{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 @media(max-width:960px){
- #highwayControls #cityReady{display:grid;text-align:center;gap:7px}
+ #highwayControls #cityReady{display:grid;grid-template-columns:1fr auto;text-align:left;gap:5px}
+ #highwayControls #cityReady .cityActs{grid-column:1/-1;grid-row:2}
+ #highwayControls #cityReady .coachSwitch{grid-column:2;grid-row:1;justify-self:end}
+ #highwayControls #cityReady .cityActs button{flex:1}
  #cityGuide:not(.timed) small{display:none}
  #cityGuide.timed span{display:none}
 }
@@ -68,6 +123,12 @@
  #cityGuide:not(.timed) i{display:block}
  #highwayControls #cityToast{white-space:normal;text-align:center;padding:8px;width:max-content;max-width:calc(100% - 12px);font-size:12px}
  #highwayControls #cityReady{bottom:57px}
+ #highwayControls.cityExam #hwMode strong{line-height:1.1}
+ #highwayControls.cityExam #hwMode strong:after{display:block;content:"考核";font-size:10px;margin-top:2px}
+ #highwayControls #cityBook .coachSwitch{min-width:32px;width:32px;min-height:32px;height:32px;margin-right:0}
+ #cityBook .cityScore div{padding:2px 9px;font-size:12px}
+ #cityBook .cityScore .scoreTotal{padding-left:12px}
+ #cityBook .scoreTotal strong{font-size:28px}
  #highwayControls.cityTrip .hwTop button{padding:0 5px;min-width:34px}
  #highwayControls.cityTrip .hwActual{min-width:4.5em}
  #highwayControls.cityTrip #hwMode svg{display:none}
@@ -86,6 +147,22 @@
  #cityBook .cityIndex{grid-template-columns:1fr 1fr;gap:5px}
  #cityBook .cityIndex input{grid-column:1/-1;font-size:16px}
 }
+@media(max-width:540px){
+ #highwayControls #cityReady{width:min(310px,100%);padding:8px}
+ #highwayControls #cityReady .cityActs{display:grid;grid-template-columns:1.18fr 1.18fr 1fr .82fr;gap:4px}
+ #highwayControls #cityReady .cityActs button{padding:0 7px;font-size:13px}
+ #highwayControls #cityReady :is(#cityGo,#cityExam){padding-inline:8px;font-size:13px}
+ #highwayControls #cityToast[data-level]{padding:8px 10px;gap:8px;bottom:62px}
+ #cityToast .coachCopy b{font-size:14px}
+ #cityToast .coachCopy span,#cityToast .coachCopy small{font-size:12px}
+ #cityBook .cityScore{grid-template-columns:repeat(3,1fr);text-align:center;padding:10px 0}
+ #cityBook .cityScore .scoreTotal{grid-column:1/-1;margin-bottom:9px}
+ #cityBook .cityScore .scoreTotal span{display:inline-block;margin:0 9px 0 0}
+ #cityBook .cityScore div:nth-child(2){border:0}
+ #cityBook .cityScore b{font-size:17px}
+ #cityBook .cityScore span{margin-bottom:3px}
+ #cityBook .bookTop strong{font-size:15px}
+}
 @media(max-width:387px){
  #highwayControls.cityTrip .hwTop #hwHide{display:none}
  #highwayControls.cityTrip.clean .hwTop #hwHide{display:flex}
@@ -103,4 +180,10 @@
  #highwayControls #cityBook button{min-height:34px}
  #cityBook .atlas .mapPane{position:static}
  #highwayControls #cityReady{bottom:0}
+ #highwayControls #cityToast[data-level]{bottom:2px;padding:7px 10px}
+ #cityToast .coachCopy b{font-size:14px}
+ #cityToast .coachCopy small{font-size:12px}
+}
+@media(max-width:550px) and (max-height:480px){
+ #highwayControls #cityReady,#highwayControls #cityToast[data-level]{bottom:56px}
 }

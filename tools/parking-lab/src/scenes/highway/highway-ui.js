@@ -94,7 +94,7 @@ export function highwayTrip({city=false,app,car,renderer,cfg,refresh,focus,exit,
       <div class="hwSwitches">
         ${hasWipers?button('Wipers','车灯与设备（转向、双闪、雨刷）','wiper','灯光雨刷'):''}
         ${button('Hud','抬头显示 (U)','hud','抬头显示')}
-        ${button('Sound','开启行车声音','muted','声音')}
+        ${button('Sound','开启行车声音','muted',city?'行车声':'声音')}
       </div>
     </section>
     <div class="hwBar hwDrive">
@@ -216,7 +216,7 @@ export function highwayTrip({city=false,app,car,renderer,cfg,refresh,focus,exit,
   }
   const signal=(name,title,shape)=>{
     const b=$('#hw'+name)
-    b.setAttribute('aria-label',title);b.title=title;b.innerHTML=icon(shape)+(name==='Sound'?'声音':'')
+    b.setAttribute('aria-label',title);b.title=title;b.innerHTML=icon(shape)+(name==='Sound'?(city?'行车声':'声音'):'')
     b.setAttribute('aria-pressed',String(name==='Pause'?paused:name==='Sound'?sound.enabled:clean))
   }
   const modeLabel=$('#hwMode strong')
@@ -276,7 +276,7 @@ export function highwayTrip({city=false,app,car,renderer,cfg,refresh,focus,exit,
   syncMode()
   function pause(value=!paused){
     paused=value
-    if(paused){clearDrive();cancelHorn?.();sound.stopWarnings()}
+    if(paused){clearDrive();cancelHorn?.();sound.stopWarnings();cityUI?.silence()}
     signal('Pause',paused?'继续驾驶 (空格)':'暂停 (空格)',paused?'play':'pause')
     pausedTag.hidden=!paused
     if(paused&&clean)hide()
@@ -383,7 +383,7 @@ export function highwayTrip({city=false,app,car,renderer,cfg,refresh,focus,exit,
       return
     }
     if(!e.repeat){
-      if(k==='m'){e.preventDefault();choose({auto:'assist',assist:'manual',manual:'auto'}[sim.mode]);return}
+      if(k==='m'){e.preventDefault();choose({auto:'assist',assist:'manual',manual:sim.city?.exam?'assist':'auto'}[sim.mode]);return}
       const bits=k==='q'?LEFT:k==='e'?RIGHT:k==='x'?BOTH:0
       if(bits&&control('signal',bits)){e.preventDefault();return}
       if(k==='o'&&control('beam',e.shiftKey?'dip':'power')){e.preventDefault();return}
@@ -488,7 +488,7 @@ export function highwayTrip({city=false,app,car,renderer,cfg,refresh,focus,exit,
   }
   renderer.load(layout,car)
   app.append(root);app.classList.add('highwayMode')
-  const cityUI=city?bindCity({root,sim,refresh,choose,syncMode,pause,exit,
+  const cityUI=city?bindCity({root,sim,refresh,choose,syncMode,pause,exit,cfg,save,notify,
     isPaused:()=>paused,closeMenus:()=>showPanel(null)}):null
   camera(0);setSpeed(0)
   if(!city){
@@ -496,7 +496,7 @@ export function highwayTrip({city=false,app,car,renderer,cfg,refresh,focus,exit,
   tip.hidden=false
   hintTimer=setTimeout(()=>{tip.hidden=true},4200)
   }
-  return {advance,draw,key,keyUp,hold,turnWheel,wheel:()=>sim.ego.wheel,pause,control,adjustMirror,mirrorAngles:()=>mirrors.map(row=>[...row]),getControls:()=>({
+  return {advance,draw,key,keyUp,hold,turnWheel,onHorn:sim.horn,wheel:()=>sim.ego.wheel,pause,control,adjustMirror,mirrorAngles:()=>mirrors.map(row=>[...row]),getControls:()=>({
     paused,mode:sim.mode,hazards:!!state.hazards,indicatorLever:state.indicatorLever||0,signalBits:litSignals(state),
     wiperMode:state.wiperMode||'off',headlampMode:state.headlampMode||'off',rearFog:!!state.rearFog,readingLights:state.readingLights||0
   }),cancelTurn(){turn=null},dispose(){

@@ -47,7 +47,7 @@ export function profileFor(next,profiles){
   return {car:baseDriver(custom)===base?custom:base,eyes:readEyes(entry?.eyes)}
 }
 
-const shared=['realistic','autoDip','radarZones','creep','assist','camera','coach','extraTracks','modsOnly','miniOnLook','hud']
+const shared=['realistic','autoDip','radarZones','creep','assist','camera','coach','coachVoice','extraTracks','modsOnly','miniOnLook','hud']
 const globals=cfg=>Object.fromEntries(shared.filter(k=>typeof cfg[k]==='boolean').map(k=>[k,cfg[k]]))
 
 // The 121 km 尊荣型 has no factory HUD. Its optional training overlay and

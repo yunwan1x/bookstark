@@ -1,3 +1,5 @@
+import {graphic} from './coach-card.js'
+import {points,groups,scoreTrip} from './coach.js'
 import {list,pairs,stages,byKey,LEN} from './route.js'
 import {signCount,plates} from './signs.js'
 import {roadicon} from './icons.js'
@@ -36,14 +38,14 @@ function entry(it,q,art){
  const picture=it.sign?'<img class="'+it.key+'" alt="'+it.name+'" src="'+art[it.key]+'">':roadicon(it.id)
  return '<div class="entry" data-entry="'+it.key+'"><figure>'+picture+'</figure><h4>'+it.name+'</h4>'+
   '<small class="'+(seen?'ok':'')+'">'+(seen?'✓ ':'')+it.s+' m · '+stages[it.stage].road+'</small><p>'+note+'</p>'+
-  (seen?'<button class="mini" data-marker="'+it.key+'">回到前方重练</button>':'')+'</div>'
+  (seen&&(!q.exam||q.finish)?'<button class="mini" data-marker="'+it.key+'">回到前方重练</button>':'')+'</div>'
 }
 export function guideResults(q,art,options={}){
  const groups=guideSections(q,options)
  if(!groups.length)return '<p class="notice">没有符合条件的项目。</p><button data-page="guide">查看全部</button>'
  const total=groups.reduce((sum,g)=>sum+g.items.length,0)
  return '<p class="notice">'+(options.type==='易混对照'?groups.length+' 组 · 保留成对图例':total===list.length?summary:'找到 '+total+' 项')+
-  (q.visited?'　✓ 已经过，可回到前方重练':'　里程从起点算起')+'</p>'+
+  (q.visited?(q.exam&&!q.finish?'　考核结束后可重练':'　✓ 已经过，可回到前方重练'):'　里程从起点算起')+'</p>'+
   groups.map(({title,items})=>'<h3>'+title+'<small>'+items.length+' 项</small></h3><div class="pair">'+items.map(it=>entry(it,q,art)).join('')+'</div>').join('')
 }
 function guide(q,art,road){
@@ -54,7 +56,7 @@ function guide(q,art,road){
   '<div id="cityResults">'+guideResults(q,art,{road})+'</div>'+sources()
 }
 export function routeBook(tab,q,art,mode,road=-1){
- const isHome=mode==='intro',demo=q.autoM>10.2
+ const isHome=mode==='intro'
  const count=Math.round(q.s/LEN*100)
  if(tab==='trip'){
   const map=trace(700,570),here=map.p(q.s)
@@ -65,22 +67,44 @@ export function routeBook(tab,q,art,mode,road=-1){
    return '<div class="row" style="--road:'+colors[i]+'"><h4><span style="color:var(--road)">'+mm(i+1)+'</span> '+st.name+'<small>'+short(st.start/1000)+'　'+(isHome?bits.length+' 项':passed+' / '+bits.length)+'</small></h4><p>'+st.hint+'</p><button class="mini" data-road="'+i+'">'+st.road+' · 查看图鉴 ›</button></div>'
   }).join('')
   return '<div class="meta"><b>'+(isHome?'6.4 公里 · 一路开到底':short(q.s/1000)+' · '+count+'%')+'</b><span>榆林巷　→　滨河街东门</span></div>'+
-  '<div class="atlas"><div class="mapPane">'+image+'<p><b>'+summary+'</b></p><p>到达公交专用道的设定时间为 '+busTime(q)+'。'+(isHome?'途经 6 段道路，中途不切关。':'蓝点是你的位置。点图鉴里已经过的项目可以回到前面重练。')+'</p></div><div>'+rows+'</div></div>'
+  '<div class="atlas"><div class="mapPane">'+image+'<p><b>'+summary+'</b></p><p>到达公交专用道的设定时间为 '+busTime(q)+'。'+(isHome?'途经 6 段道路，中途不切关。':q.exam&&!q.finish?'蓝点是你的位置。考核结束后可复盘、重练。':'蓝点是你的位置。点图鉴里已经过的项目可以回到前面重练。')+'</p></div><div>'+rows+'</div></div>'
  }
  if(tab==='guide')return guide(q,art,road)
- if(tab==='recap'){
-  const mistakes=q.events.filter(e=>!e.ok),clear=q.events.filter(e=>e.ok)
-  let result='<div class="meta"><b>已遇到 '+q.visited+' / '+list.length+' 项</b><span>辅助制动 '+q.protect+' 次　·　建议复练 '+q.notices+' 处</span></div>'
-  if(demo)result+='<p class="notice">示范驾驶 '+short(q.autoM/1000)+'。标记为示范的记录供观察，不计为个人成绩。</p>'
-  else if(!q.events.length)return result+'<p class="notice">开到第一个需要判断的地方，这里就会记录操作和当时的速度。沿途没有弹题。</p>'
-  const box=e=>'<div class="row"><h4><span class="'+(e.ok?'ok':'bad')+'">'+(e.ok?'✓':'！')+'</span>'+e.title+'<small>'+(e.auto?'示范 · ':'')+short(e.s/1000)+' · '+Math.round(e.speed)+' km/h</small></h4><p>'+e.reason+'</p><button class="mini" data-replay="'+e.t+'">回到这里之前重练</button></div>'
-  return result+(mistakes.length?'<h3>值得重练</h3>'+mistakes.map(box).join(''):'')+(clear.length?'<h3>沿途记录</h3>'+clear.map(box).join(''):'')+'<p class="subway">仅根据车速、车道、时机和辅助介入记录。模拟器无法判断你是否真的看了后视镜或读懂了每一块牌。</p>'
- }
+ if(tab==='recap')return recap(q)
  return '<p class="notice">从榆林巷出发，到滨河街东门临停接人。路线经过六个街区，沿途不弹题。点击上方路名，随时查看进度和复盘。</p>'+
+  '<h3>训练与考核</h3><p>训练会提前提醒，在关键位置反馈操作。考核只提示失误，全程自己控制油门和刹车，结束后可以回退重练。在「更多」或路书顶部可单独开关教练语音。</p>'+
+  '<p>'+scoreRule+' 这是游戏训练分，仅评价能从驾驶操作中判断的项目。示范与中途接管示范的行程不计总分。</p>'+
   '<h3>循迹</h3><p><kbd>W / ↑</kbd> 加速，松开滑行。<kbd>S / ↓</kbd> 制动。<kbd>A / D</kbd> 或左右方向键申请变道。观察后方来车，在允许变道处打灯并线。遇到来车，可提前向右驶入错车道。到东门乘客旁停稳约一秒。</p>'+
-  '<h3>手动和示范</h3><p><kbd>M</kbd> 切换模式。手动时自己转动方向盘，或按住 <kbd>A / D</kbd> 转向。触屏用左侧方向键和右侧踏板。示范可调倍速，操作方向键或踏板即接管，拖动方向盘进入手动。</p>'+
+  '<h3>手动和示范</h3><p><kbd>M</kbd> 切换模式。手动时自己转动方向盘，或按住 <kbd>A / D</kbd> 转向。触屏用左侧方向键和右侧踏板。按住 <kbd>Z</kbd> 鸣笛，海豹 DM-i 也可按住方向盘中央。示范可调倍速，操作方向键或踏板即接管，拖动方向盘进入手动。</p>'+
   '<h3>观察和重练</h3><p><kbd>V</kbd> 切换驾驶位、跟车和俯瞰视角。<kbd>J / K / L</kbd> 看镜，<kbd>0</kbd> 回正。<kbd>R</kbd> 回退八秒，<kbd>空格</kbd> 暂停。<kbd>B</kbd> 打开路书，选择已遇到的标志、标线或判断点重练。</p>'+
   '<h3>辅助范围</h3><p>路线固定，冲突点设有辅助制动。偏离道路或错过必经车道时，系统会介入并记录。虚构道路上部分标牌有放大，速度和反馈仅用于本次训练，不能作为执法依据。</p>'+sources()
+}
+const scoreRule='从 100 分起算，辅助制动每次减 '+points.brake+' 分，违反标志标线减 '+points.rule+' 分，预判与操控失误减 '+points.skill+' 分，最低 0 分。连续触发同一处错误只扣一次。'
+function recap(q){
+ const mistakes=q.events.filter(e=>!e.ok&&!e.auto)
+ const clear=q.events.filter(e=>e.ok||e.auto)
+ const {losses,score,demo}=scoreTrip(q)
+ const meta='<div class="meta"><b>已遇到 '+q.visited+' / '+list.length+' 项</b><span>辅助制动 '+q.protect+' 次　·　建议复练 '+q.notices+' 处</span></div>'
+ if(q.exam&&!q.finish)return meta+'<p class="notice">考核进行中。到东门接人后查看成绩、失误原因和复练位置。</p>'
+ let result=''
+ if(demo)result+='<p class="notice">示范驾驶 '+short(q.autoM/1000)+'。本趟包含示范，不计个人总分。</p>'
+ else if(q.finish){
+   const title=q.exam?'考核成绩':q.rehearsal?'复练成绩':'训练成绩'
+   const costs=Object.entries(groups).map(([key,name])=>'<div><span>'+name+'</span><b>'+(losses[key]?'−'+losses[key]:'0')+'</b></div>').join('')
+   result+='<section class="cityScore" aria-label="'+title+'"><div class="scoreTotal"><span>'+title+'</span><strong>'+score+'</strong> / 100</div>'+costs+'</section>'
+ }
+ result+=meta
+ if(!q.events.length)return result+'<p class="notice">开到第一个需要判断的地方，这里会记录操作和当时的速度。沿途不弹题。</p>'
+ if(!demo&&q.finish)result+='<details><summary>查看计分规则</summary><p>'+scoreRule+' 本次分数只用于模拟练习。</p></details>'
+ function entry(e){
+   const action=e.action==='brake'?'辅助制动':e.action==='block'?'操作已阻止':e.action==='steer'?'循迹介入':''
+   const label=e.auto?'示范 · ':action?action+' · ':''
+   const points=e.cost&&!demo?'<b class="deduction">−'+e.cost+' 分</b>':''
+   const learn=e.sign?'<details class="cityLearn"><summary>查看图例</summary><div>'+graphic(e.sign,e.limit)+
+     '<p>'+(e.limit?'事发路段限速 '+e.limit+' km/h。请在限速变化前平稳调整车速。':byKey[e.sign].name+' · '+byKey[e.sign].note)+'</p></div></details>':''
+   return '<div class="row"><h4><span class="'+(e.ok?'ok':'bad')+'">'+(e.ok?'✓':'！')+'</span>'+e.title+points+'<small>'+label+short(e.s/1000)+' · '+Math.round(e.speed)+' km/h</small></h4><p>'+e.reason+'</p><button class="mini" data-replay="'+e.t+'">回到这里之前重练</button>'+learn+'</div>'
+ }
+ return result+(mistakes.length?'<h3>值得重练</h3>'+mistakes.map(entry).join(''):'')+(clear.length?'<h3>沿途记录</h3>'+clear.map(entry).join(''):'')+'<p class="subway">遇到的条目按沿途位置统计。复盘仅依据车速、车道、时机和辅助介入记录，无法判断是否读懂每块牌或查看后视镜。</p>'
 }
 function sources(){
  return '<h3>图样与参考</h3><div class="sources">'+[
