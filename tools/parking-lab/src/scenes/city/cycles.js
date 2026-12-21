@@ -1,3 +1,4 @@
+import {compounds} from './lots.js'
 import * as T from 'three'
 import {pose,edge,far,rise,junctions,signals,crossStop,list} from './route.js'
 import {rand} from './geom.js'
@@ -76,6 +77,7 @@ const racks=[]
 for(const side of [-1,1]){
   for(let s=side>0?4:20;s<6510;s+=40){
     if(s>2300&&s<5590||s>954&&s<1040||s>6380&&s<6440||rand(s,side)<.22)continue
+    if(compounds.some(([u,d])=>side===d&&Math.abs(s-u)<8))continue
     if(junctions.some(j=>Math.abs(j.s-s)<j.half+11)||list.some(o=>o.sign&&Math.abs(o.s-s)<4))continue
     const n=3+Math.floor(2*rand(s,2))
     for(let i=0;i<n;i++){

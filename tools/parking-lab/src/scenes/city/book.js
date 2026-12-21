@@ -1,4 +1,5 @@
-import {list,pairs,stages,byKey,LEN,sector,clamp} from './route.js'
+import {list,pairs,stages,byKey,LEN} from './route.js'
+import {signCount,plates} from './signs.js'
 import {roadicon} from './icons.js'
 import {trace,colors} from './map.js'
 export const mm=v=>String(Math.floor(v)).padStart(2,'0')
@@ -8,7 +9,51 @@ export const duration=t=>mm(t/60)+'′'+mm(t%60)+'″'
 export const busTime=q=>q.peak?'17:35':'16:35'
 const short=x=>x.toFixed(2)+' km'
 const books=['入口限制','临时停靠','支路让行','道路与动作','速度范围','行人活动','路侧加宽','窄桥优先权','路口前的双线','路缘禁停线','分流与防堵','变向与潮汐','减速提醒','虚线在哪边','公交停靠与行驶','车距与横道']
-export function routeBook(tab,q,art,mode){
+export const categories=['全部类型','易混对照','禁令','指示','警告','指路与提示','地面标线','已经过']
+const summary=signCount+' 种标志 · '+(list.length-signCount)+' 项标线'
+const normal=t=>t.normalize('NFKC').toLowerCase().replace(/\s+/g,'')
+const aliases={
+ S31:'禁停 禁止停车',S32:'禁止长时间停车',S48:'只准直行',S62:'单行道',S38:'最高限制速度',S60:'最低限制速度',
+ M2:'禁停 禁止停车',M3:'禁止长时间停车',M5:'黄网格 黄色网格线',M13:'公交专用道',M15:'斑马线',M29:'左转待转区',
+ M6:'锯齿线',M7:'双黄虚线',M22:'菱形标记',S64:'斑马线',S187:'轨道交通',S186:'充电桩'
+}
+const keywords=list.map(it=>normal([it.name,aliases[it.key]||'',it.note,stages[it.stage].road,it.s+'m'].join('|')))
+export function guideSections(q,{type=categories[0],road=-1,term=''}={}){
+ const query=normal(term)
+ const matches=it=>(road<0||it.stage===road)&&keywords[it.i].includes(query)
+ if(type==='易混对照')return pairs.map((keys,i)=>({title:mm(i+1)+'　'+books[i],items:keys.map(k=>byKey[k])}))
+  .filter(group=>group.items.some(matches))
+ return stages.map(st=>{
+  const items=list.filter(it=>it.stage===st.i&&matches(it)&&(
+   type===categories[0]||(type==='已经过'?it.i<q.visited:type===(it.sign?plates[it.key].type:'地面标线'))
+  ))
+  return {title:mm(st.i+1)+'　'+st.road,items}
+ }).filter(group=>group.items.length)
+}
+function entry(it,q,art){
+ const seen=q.visited>it.i
+ const note=it.key==='M29'&&!q.leftOnly?'本趟可变车道放行直行，待转区不启用。可在左转模式下对照观察。':it.note
+ const picture=it.sign?'<img class="'+it.key+'" alt="'+it.name+'" src="'+art[it.key]+'">':roadicon(it.id)
+ return '<div class="entry" data-entry="'+it.key+'"><figure>'+picture+'</figure><h4>'+it.name+'</h4>'+
+  '<small class="'+(seen?'ok':'')+'">'+(seen?'✓ ':'')+it.s+' m · '+stages[it.stage].road+'</small><p>'+note+'</p>'+
+  (seen?'<button class="mini" data-marker="'+it.key+'">回到前方重练</button>':'')+'</div>'
+}
+export function guideResults(q,art,options={}){
+ const groups=guideSections(q,options)
+ if(!groups.length)return '<p class="notice">没有符合条件的项目。</p><button data-page="guide">查看全部</button>'
+ const total=groups.reduce((sum,g)=>sum+g.items.length,0)
+ return '<p class="notice">'+(options.type==='易混对照'?groups.length+' 组 · 保留成对图例':total===list.length?summary:'找到 '+total+' 项')+
+  (q.visited?'　✓ 已经过，可回到前方重练':'　里程从起点算起')+'</p>'+
+  groups.map(({title,items})=>'<h3>'+title+'<small>'+items.length+' 项</small></h3><div class="pair">'+items.map(it=>entry(it,q,art)).join('')+'</div>').join('')
+}
+function guide(q,art,road){
+ const option=(name,value,selected)=>'<option value="'+value+'"'+(selected?' selected':'')+'>'+name+'</option>'
+ return '<div class="cityIndex"><input id="citySearch" aria-label="搜索图鉴" placeholder="搜标志、标线或路名" type="search" autocomplete="off">'+
+  '<select id="cityType" aria-label="图鉴类型">'+categories.map(t=>option(t,t)).join('')+'</select>'+
+  '<select id="cityRoad" aria-label="所在路段">'+option('全部路段',-1)+stages.map(st=>option(st.road,st.i,road===st.i)).join('')+'</select></div>'+
+  '<div id="cityResults">'+guideResults(q,art,{road})+'</div>'+sources()
+}
+export function routeBook(tab,q,art,mode,road=-1){
  const isHome=mode==='intro',demo=q.autoM>10.2
  const count=Math.round(q.s/LEN*100)
  if(tab==='trip'){
@@ -17,22 +62,15 @@ export function routeBook(tab,q,art,mode){
   let image=map.html.replace('</svg>',needle+'</svg>')
   let rows=stages.map((st,i)=>{
    const bits=list.filter(it=>it.stage===i),passed=bits.filter(it=>it.i<q.visited).length
-   return '<div class="row" style="--road:'+colors[i]+'"><h4><span style="color:var(--road)">'+mm(i+1)+'</span> '+st.name+'<small>'+short(st.start/1000)+'　'+(isHome?bits.length+' 项':passed+' / '+bits.length)+'</small></h4><p>'+bits.map(it=>it.i<q.visited?'<span style="color:var(--road)">'+it.name+'</span>':it.name).join(' · ')+'</p></div>'
+   return '<div class="row" style="--road:'+colors[i]+'"><h4><span style="color:var(--road)">'+mm(i+1)+'</span> '+st.name+'<small>'+short(st.start/1000)+'　'+(isHome?bits.length+' 项':passed+' / '+bits.length)+'</small></h4><p>'+st.hint+'</p><button class="mini" data-road="'+i+'">'+st.road+' · 查看图鉴 ›</button></div>'
   }).join('')
   return '<div class="meta"><b>'+(isHome?'6.4 公里 · 一路开到底':short(q.s/1000)+' · '+count+'%')+'</b><span>榆林巷　→　滨河街东门</span></div>'+
-  '<div class="atlas"><div class="mapPane">'+image+'<p>本趟到达公交专用道的设定时间为 '+busTime(q)+'。'+(isHome?'途经 6 段道路，中途不切关。':'蓝点是你的位置。点图鉴里已经过的项目可以回到前面重练。')+'</p></div><div>'+rows+'</div></div>'
+  '<div class="atlas"><div class="mapPane">'+image+'<p><b>'+summary+'</b></p><p>到达公交专用道的设定时间为 '+busTime(q)+'。'+(isHome?'途经 6 段道路，中途不切关。':'蓝点是你的位置。点图鉴里已经过的项目可以回到前面重练。')+'</p></div><div>'+rows+'</div></div>'
  }
- if(tab==='guide')return '<p class="notice">按易混项成对排列。里程指本次去东门的路线位置，浅绿色表示已经过。</p>'+pairs.map(([x,y],i)=>{
-  const entry=k=>{
-   const it=byKey[k]
-   const picture=it.sign?'<img class="'+k+'" alt="'+it.name+'" src="'+art[k]+'">':roadicon(it.id)
-   return '<div class="entry"><figure>'+picture+'</figure><h4>'+it.name+'</h4><small class="'+(q.visited>it.i?'ok':'')+'">'+short(it.s/1000)+'　'+stages[it.stage].road+'</small><p>'+it.note+'</p>'+(q.visited>it.i?'<button class="mini" data-marker="'+it.key+'">回到前方重练</button>':'')+'</div>'
-  }
-  return '<h3>'+mm(i+1)+'　'+books[i]+'</h3><div class="pair">'+entry(x)+entry(y)+'</div>'
- }).join('')+sources()
+ if(tab==='guide')return guide(q,art,road)
  if(tab==='recap'){
   const mistakes=q.events.filter(e=>!e.ok),clear=q.events.filter(e=>e.ok)
-  let result='<div class="meta"><b>已遇到 '+q.visited+' / 32 项</b><span>辅助制动 '+q.protect+' 次　·　建议复练 '+q.notices+' 处</span></div>'
+  let result='<div class="meta"><b>已遇到 '+q.visited+' / '+list.length+' 项</b><span>辅助制动 '+q.protect+' 次　·　建议复练 '+q.notices+' 处</span></div>'
   if(demo)result+='<p class="notice">示范驾驶 '+short(q.autoM/1000)+'。标记为示范的记录供观察，不计为个人成绩。</p>'
   else if(!q.events.length)return result+'<p class="notice">开到第一个需要判断的地方，这里就会记录操作和当时的速度。沿途没有弹题。</p>'
   const box=e=>'<div class="row"><h4><span class="'+(e.ok?'ok':'bad')+'">'+(e.ok?'✓':'！')+'</span>'+e.title+'<small>'+(e.auto?'示范 · ':'')+short(e.s/1000)+' · '+Math.round(e.speed)+' km/h</small></h4><p>'+e.reason+'</p><button class="mini" data-replay="'+e.t+'">回到这里之前重练</button></div>'
@@ -47,6 +85,9 @@ export function routeBook(tab,q,art,mode){
 function sources(){
  return '<h3>图样与参考</h3><div class="sources">'+[
   ['北京交管局 · 标志图例','https://jtgl.beijing.gov.cn/jgj/lszt/659722/10860935/index.html'],
+  ['道路交通标志标准','https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=15B1FC09EE1AE92F1A9EC97BA3C9E451'],
+  ['合肥 · 路口分向信号','https://www.thepaper.cn/newsDetail_forward_34328268'],
+  ['合肥 · 可变车道','https://m.thepaper.cn/newsDetail_forward_9266700'],
   ['道路交通标线标准','https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=A9BE85F3DDD0EC531B98C84B3312E240'],
   ['标线颜色调整','https://www.samr.gov.cn/xw/sj/art/2025/art_4d9cbb4359e547d59122b95352d5fd47.html'],
   ['道路交通安全法实施条例','https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/bgt/art/2023/art_92d27a3736be4585af2357930349374c.html']

@@ -27,10 +27,12 @@ export function walkers(q,crowd){
        // Return from the same pavement without snapping back to a spawn.
        const begin=round?(dir>0?left-3.68-verge:right+3.62+verge):dir>0?left-3.08:right+3.18
        const end=dir>0?right+3.62:left-3.68
-       const speed=1.26+rand(id,7)*.31
+       // A pair crosses the long boulevard together, in parallel files.
+       // The outside file starts first so paths never cross at the corner.
+       const speed=centre?1.46+rand(j.s+d,7)*.078:1.26+rand(id,7)*.31
        const duration=Math.abs(begin-end)/speed
        const available=lightTime(q,j.key)-3.51
-       const delay=Math.max(0,Math.min(1.2+i*1.46+(d>0?.3:0),available-duration)-.49*i)
+       const delay=centre?1.04+(d<0?i:3-i)*.54:Math.max(0,Math.min(1.2+i*1.46+(d>0?.3:0),available-duration)-.49*i)
        const time=elapsed-delay,progress=clamp(time/duration)
        const cross=begin+progress*(end-begin)
        const approach=round?clamp(-elapsed/(clearance-.92)):0
@@ -59,7 +61,10 @@ export function walkers(q,crowd){
        crowd.add(id,a,x,.014+.141*rise(j.half+1.3,j.half+2.54,Math.abs(a-j.s)),d*direction>0?PI:0,t+id,
          u>.03&&u<distance?1:0,false,Math.sin(t*.43+id)*.55)
        const phase=(t+rand(id,2)*66)%52
-       const p=side*(Math.abs(near)+6.62+Math.min(phase,52-phase)*1.29)
+       // The dropped kerb widens along the rounded corner. Turn back
+       // outside the parallel files even on later, reversed crossings.
+       const corner=Math.max(Math.abs(near)+6.62,crossStop(j,side)-(grid?3.91:4.7))
+       const p=side*(corner+Math.min(phase,52-phase)*1.29)
        crowd.add(id+78,j.s+d*(j.half+2.59),p,.159,(phase<26?1:-1)*side*PI*.5,t,1)
      }
    }

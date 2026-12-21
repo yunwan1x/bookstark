@@ -1,4 +1,4 @@
-import {pose,clamp,rise,opposite,lanes,pinch,signals,crossStop,truckApron,refuge} from './route.js'
+import {avenue,pose,clamp,rise,opposite,lanes,pinch,signals,crossStop,truckApron,refuge} from './route.js'
 import {actorState,moment,busLane} from './drive.js'
 import {turns,bend,phaseTime,clearance,lightTime,protectedLeft} from './platoon.js'
 import {forecourts,lotMid} from './lots.js'
@@ -77,7 +77,7 @@ export function vehicleStream(q){
  if(s>1060&&s<4610){
    for(const car of q.platoon){
      const {s:u,lane,id,brake,signal,v}=car
-     if(u>4567||turns(q,car)&&u>1922||u<3940&&u<s-155||u>s+310)continue
+     if(car.branch==='local'&&u>avenue.out+avenue.covered-4||u>4567||turns(q,car)&&u>1936||u<3940&&u<s-155||u>s+310)continue
      if(lane||u<3930){
        const [at,x,yaw]=bend(car,q)
        add(id,at,x,yaw,brake,u,signal,v,car.transit?126:car.freight?-1:0)
@@ -91,6 +91,19 @@ export function vehicleStream(q){
      const x=3.6*rise(1368,1412,u)
      const yaw=Math.atan(1.8*(rise(1368,1412,u+1)-rise(1368,1412,u-1)))
      add(q.overtaking?11:91,u,x,yaw,q.passBrake,u,u>1342&&u<1412?1:0,q.passSpeed)
+   }
+ }
+ // Three additional queues occupy the far half of the boulevard. They
+ // clear the protected left before entering the covered westbound lanes.
+ if(s>1592&&s<2050){
+   const elapsed=phaseTime(q,'centre')-lightTime(q,'centre')-protectedLeft(q)-1.65
+   if(!q.rounds.centre)for(let lane=2;lane<=4;lane++){
+     for(let i=0;i<7-lane%2;i++){
+       const time=elapsed-i*1.16-lane*.28
+       const speed=11.54-lane*.28,u=1865.61+i*8.23-move(time,speed,2.28)
+       if(u<avenue.west-avenue.covered+4)continue
+       add(530+lane*9+i,u,opposite(u)-lane*3.6,PI,time<=0,null,0,clamp(time*2.28,0,speed))
+     }
    }
  }
  for(const c of q.homeCars)add(c.id,c.s,0,0,c.brake,c.s,0,c.v)
@@ -164,7 +177,8 @@ export function vehicleStream(q){
  function approach(u,key,gate,v,at,spacing){
    const start=q.starts[key+'Gate']
    if(start===undefined)return u
-   const until=q.starts[key]+lightTime(q,key)+(key==='centre'?protectedLeft(q)+1.5:1.2)
+   const release=lightTime(q,key)+(key==='centre'?protectedLeft(q)+1.5:1.2)
+   const until=q.starts[key]+release
    let next=hold(u,gate,start,until,v,at)
    const round=q.rounds[key]
    if(!round)return next
@@ -180,7 +194,7 @@ export function vehicleStream(q){
      if(hold(raw,gate,start,until,v,amber)<limit)return next
      let place=Math.max(0,Math.floor((raw-limit)/spacing))
      while(hold(raw-spacing*(place+1),gate,start,until,v,amber)>=limit)place++
-     return hold(next,gate,amber,time+lightTime(q,key)+1.2,v,at,place)
+     return hold(next,gate,amber,time+release,v,at,place)
    }
  }
  function upstream(a,u,v,at,index,outer){

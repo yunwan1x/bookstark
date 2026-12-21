@@ -25,7 +25,7 @@ export function highwayLight(scene,textures,forest,hdr=false,headlamps=null,urba
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.bias=-.00024
   sun.shadow.normalBias=.022
-  const fog=urban?new T.Fog(0xbfcfdb,79,336):new T.FogExp2(0xb9cfe0,.00096)
+  const fog=urban?new T.Fog(0xbfcfdb,110,352):new T.FogExp2(0xb9cfe0,.00096)
   scene.background=fog.color
   const {sky,map,skyDrift}=skyVault(textures.sky,azimuth,fog.color)
   const environment=movingEnvironment(hdr,headlamps)

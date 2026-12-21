@@ -1,3 +1,4 @@
+import {splitStrip} from './portals.js'
 import {pose,edge,median,far,express,lanes,tidal,center,pinch,crossStreets,clamp,rise,kerbHeight} from './route.js'
 import {railSection,railFinish} from '../highway/highway-scenery-materials.js'
 import {opening,intersections} from './junctions.js'
@@ -172,6 +173,7 @@ function med(b,s,t){
 }
 function roadways(b,s,t){
  const k=state(s),left=k===2?west:far
+ splitStrip(b,s)
  b.strip('road',s,t,left,edge,0,0xe1e3e7,1,5.2)
  if((s<2200||s>5570)&&s%57===27&&!conflict(s,18)){
    const x=.39*(s%2?-1:1)
@@ -201,7 +203,7 @@ function roadways(b,s,t){
     if(side===1&&s>=950&&s<1030||side===1&&s>=3080&&s<3210||side===1&&s>=4740&&s<4800){
      b.line(s,t,a=>edge(a)-.25,.144)
      if(s%5<=1)b.line(s,t,a=>edge(a)-(edge(a)-roadR(a))-.05,.13)
-    }else b.line(s,t,a=>f(a)-sign*(expressZone(s)?(side>0?1.02:.28):.268),.124)
+    }else if(!(side===1&&s>=2142&&s<2254||side===-1&&s>1390&&s<=1484))b.line(s,t,a=>f(a)-sign*(expressZone(s)?(side>0?1.02:.28):.268),.124)
    }
   }
  }
@@ -221,19 +223,35 @@ function roadways(b,s,t){
    b.line(s,t,a=>center(a)+.24,.127,yellow)
    b.line(s,t,a=>center(a)-median(a)-.24,.127,yellow)
    if(tidal(s)>.05&&s<1970||s>2180&&tidal(s)>.05)b.line(s,t,-1.86,.14,yellow)
+  }else if(s>=5480&&s<5580){
+   if(s%9<4)b.line(s,t,center,.139,yellow)
+  }else if(s>=5670&&s<5780){
+   for(const dx of [-.131,.131])b.line(s,t,u=>center(u)+dx,.143,yellow)
   }else b.line(s,t,center,.139,yellow)
  }
  if(k===3)med(b,s,t)
  if(lanes(s)>.51){
-   if(s>=1642&&s<1828&&(s>=1705||s%6<3))b.line(s,t,5.4,.155)
+   // Terminate each dashed lane at the actual taper, then lock its
+   // alignment before the stop bar. The outside lane turns right.
+   if(s>=1410&&s<2142)for(const x of [5.4,9,12.6]){
+     if(x+1>edge(s)||x>12&&s>1828||x===5.4&&s>=2096)continue
+     const change=x===12.6&&s<1705
+     if(s>=1705&&s<1828||x===5.4&&s>=2077||(change?s%2===0:s%9<3))b.line(s,t,x,.153)
+   }
+   if(s>=1484&&s<2200)for(let n=2;n<5;n++){
+     const line=u=>center(u)-median(u)-3.60*n
+     if(line(s)>far(s)+1&&(s>=1860&&s<1948||s%9<3))b.line(s,t,line,.151)
+   }
    const solid=s>=1286&&s<1340||s>=1710&&s<1844||s>=3840
    if(s>=1490&&s<1602){
     b.line(s,t,1.93,.144)
     if(s%7<4)b.line(s,t,1.67,.144)
+   }else if(s>=3760&&s<3840){
+    if((s-3760)%6<3)b.line(s,t,1.8,.305)
    }else if(s>=1080&&s<1290){
     if((s-1080)%15<10)b.line(s,t,1.8,.225)
    }else if(solid||s%(expressZone(s)?15:9)<(expressZone(s)?6:3))b.line(s,t,1.8,.152)
-   if(s%(expressZone(s)?15:9)<(expressZone(s)?6:3))b.line(s,t,a=>center(a)-median(a)-3.60,.136)
+   if(s>=1860&&s<1948||s%(expressZone(s)?15:9)<(expressZone(s)?6:3))b.line(s,t,a=>center(a)-median(a)-3.60,.136)
  }
 }
 // Continue the left expressway on an independent tangent beyond the ramp gore.

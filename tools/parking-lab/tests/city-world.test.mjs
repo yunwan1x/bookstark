@@ -7,8 +7,8 @@ import {trafficModel} from '../src/scenes/highway/highway-sim.js'
 import {createCity} from '../src/scenes/city/city-sim.js'
 import {actorState,start,step} from '../src/scenes/city/drive.js'
 import {vehicleStream} from '../src/scenes/city/flow.js'
-import {pose,list,signals,LEN,crossStop,refuge,far} from '../src/scenes/city/route.js'
-import {lightTime,protectedLeft} from '../src/scenes/city/platoon.js'
+import {pose,list,signals,LEN,crossStop,refuge,edge,far} from '../src/scenes/city/route.js'
+import {lightTime,protectedLeft,clearance,throughTime,stagingTime,stagingLine} from '../src/scenes/city/platoon.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hooks=registerHooks({resolve(name,ctx,next){
@@ -21,7 +21,9 @@ const {makeHighwayTraffic}=await import('../src/scenes/highway/highway-traffic.j
 const {registerMesh,localCars}=await import('../src/vehicles/mod-mesh.js')
 const {cityVisibility}=await import('../src/scenes/city/visibility.js')
 const {city}=await import('../src/scenes/city/scenery.js')
-const {aspects}=await import('../src/scenes/city/signals.js')
+const {skylinePlan,separate}=await import('../src/scenes/city/skyline.js')
+const {plates}=await import('../src/scenes/city/signs.js')
+const {aspects,turnLights,redSeconds}=await import('../src/scenes/city/signals.js')
 const {walkers,passengers}=await import('../src/scenes/city/traffic.js')
 hooks.deregister()
 for(const id of Object.keys(credits)){
@@ -106,11 +108,59 @@ test('signal faces, pedestrian clearance and opposing queues share a single cloc
   }
 })
 
-test('streamed tiles carry all 32 features and switch their lights in place even after a seek',()=>{
+test('protected left stages a single car and displays only the last thirty red seconds',()=>{
+  const q=start(0,true),key='centre'
+  while(q.s<1660&&q.t<300)step(q)
+  const green=q.starts[key]+lightTime(q,key)
+  const first=q.platoon.find(c=>c.branch==='left'&&c.order===0)
+  const second=q.platoon.find(c=>c.branch==='left'&&c.order===1)
+  const go=t=>{while(q.t<t)step(q)}
+  assert.equal(redSeconds(q,key),null)
+  go(green-29.98)
+  assert.equal(redSeconds(q,key),30)
+  go(green-.6)
+  assert.equal(redSeconds(q,key),1)
+  assert.deepEqual(turnLights(q),[0,0])
+  go(green+.08)
+  assert.equal(redSeconds(q,key),null)
+  assert.deepEqual(turnLights(q),[0,2])
+  go(green+stagingTime-.14)
+  assert.ok(Math.abs(first.s-stagingLine)<.02&&first.v===0)
+  assert.ok(second.s<1826.01)
+  go(green+stagingTime+.22)
+  assert.deepEqual(turnLights(q),[2,2])
+  assert.ok(first.v>0)
+  go(green+protectedLeft(q)-2.5)
+  assert.deepEqual(turnLights(q),[1,0])
+  assert.equal(aspects(q,key)[4],0)
+  go(green+protectedLeft(q)+.1)
+  assert.deepEqual(turnLights(q),[0,0])
+  assert.equal(aspects(q,key)[4],2)
+})
+
+test('apartment buildings and glass towers leave separate footprints beyond the kerbs',()=>{
+  const {sites}=skylinePlan()
+  const route=sites.filter(a=>a.s>=0&&a.s<=LEN)
+  assert.ok(route.filter(a=>a.business).length>=100)
+  assert.ok(route.filter(a=>!a.business).length>=150)
+  assert.ok(route.filter(a=>a.floors>=50).length>=8)
+  for(const [i,a] of sites.entries()){
+    for(let j=0;j<i;j++)assert.ok(separate(a,sites[j],5))
+    const [u,v,d]=a.axes[0]
+    for(let s=Math.max(a.s-185,0);s<=Math.min(a.s+185,LEN);s+=2){
+      const p=pose(s,a.side>0?edge(s):far(s))
+      const x=p.x-a.p.x,z=p.z-a.p.z
+      assert.ok(Math.abs(u*x+v*z)>d+5||Math.abs(v*x-u*z)>a.d/2+5)
+    }
+  }
+})
+
+test('streamed tiles carry all guide entries and switch their lights in place even after a seek',()=>{
   const scene=new T.Group()
   const mats=new Proxy({},{get(object,id){return object[id]??=new T.MeshBasicMaterial({name:id})}})
   const world=city(scene,mats)
   const q=start()
+  const tiles=new Set()
   let lit=0
   for(let s=0;s<=LEN;s+=100){
     q.s=s
@@ -121,6 +171,17 @@ test('streamed tiles carry all 32 features and switch their lights in place even
     const root=world.cache.get(s).root
     for(const m of root.children){
       const g=m.geometry
+      if(m.name==='signs'){
+        const uv=g.attributes.uv
+        for(let i=0;i<uv.count;i+=4){
+          const x=Math.floor(uv.getX(i)*8),y=Math.floor((1-uv.getY(i))*8)
+          for(let k=1;k<4;k++){
+            assert.equal(Math.floor(uv.getX(i+k)*8),x)
+            assert.equal(Math.floor((1-uv.getY(i+k))*8),y)
+          }
+          tiles.add(y*8+x)
+        }
+      }
       if(m.name==='rail')assert.equal(g.attributes.level.count,g.attributes.position.count)
       if(!g.boundingSphere)g.computeBoundingSphere()
       assert.ok(Number.isFinite(g.boundingSphere.radius),m.name+' at '+s)
@@ -135,10 +196,17 @@ test('streamed tiles carry all 32 features and switch their lights in place even
       world.update(q)
       assert.notDeepEqual(uv.array,red)
       assert.equal(root.getObjectByName('lamps'),lamps)
+      if(signal.key==='centre'){
+        const pocket=root.getObjectByName('turnPaint')
+        assert.ok(pocket.visible)
+        world.update({...q,leftOnly:false})
+        assert.ok(!pocket.visible)
+      }
       lit++
     }
   }
   assert.equal(lit,signals.length)
+  assert.deepEqual(tiles,new Set(Object.values(plates).map(({x,y})=>y*8+x)))
   assert.deepEqual([...world.seen].sort(),list.map(it=>it.key).sort())
   for(const s of [42,1837,3200,1300]){
     world.update({...start(),s})
@@ -246,7 +314,9 @@ test('a missed green releases the waiting cars again, with time to clear and no 
       junction.s+dir*(junction.walk+1.28),side*(crossStop(junction,side)-5.69)
     ]))
     let last=new Map(),amber=false,allRed=false,moving=false,ready=false
-    for(let i=0;i<60*198;i++){
+    // The longer ten-lane pedestrian clearance is part of every cycle.
+    const budget=3*lightTime(q,key)+2*(throughTime(q,key)+clearance)+12
+    for(let i=0;i<60*budget;i++){
       step(q)
       if(i%6)continue
       const phase=q.rounds[key]

@@ -350,7 +350,10 @@ export function makeRenderer(canvas,cabin,textures){
    if(nextKey!==garageKey)garage=layout.city?buildCity(scene,textures):layout.highway?buildHighway(scene,textures):
      layout.outdoor?buildOutdoor(scene,layout,textures):buildGarage(scene,layout,textures,floatRT)
    if(layout.highway)highway=highwayLight(scene,textures,garage.userData.canopy??garage.getObjectByName('Mountain range').material.map,floatRT,sealOutdoor,layout.city)
-   if(layout.city)highway.visibility=cityVisibility(garage,highway.batches)
+   if(layout.city){
+     garage.userData.bindSky(highway)
+     highway.visibility=cityVisibility(garage,highway.batches)
+   }
    if(highway)lens.far=highway.viewRange
    if(highway)highway.lens=drivingCamera(renderer,car,floatRT)
    garageKey=nextKey
@@ -608,7 +611,7 @@ export function makeRenderer(canvas,cabin,textures){
      if(preview)for(const glass of mirrors.glasses)glass.material.uniforms.directOnly.value=false
      cabinView.visible=false
    }
-   // The urban fog is opaque at 336 m. Do not submit distant blocks
+   // The urban fog is opaque at 352 m. Do not submit distant blocks
    // to the rear-view cameras beyond the end of that range.
    const mirrorFar=layout.city?360:highway?1150:0
    function drawFeed(i,rt){
@@ -749,7 +752,9 @@ export function makeRenderer(canvas,cabin,textures){
      if(highway){
        capturePaint()
        const {eye,aim,up}=roadOrbit(ground,config.orbit,car)
-       paint(perspective(eye,aim,Math.min(87,Math.max(57,aspect*46)),aspect,up))
+       // Leave room above the signal heads in the urban chase view.
+       if(layout.city)aim.addScaledVector(up,.66*Math.min(1,1.95/aspect))
+       paint(perspective(eye,aim,layout.city?Math.min(92,Math.max(60,aspect*49)):Math.min(87,Math.max(57,aspect*46)),aspect,up))
        return
      }
      if(config.low){

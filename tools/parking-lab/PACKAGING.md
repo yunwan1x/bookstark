@@ -1,6 +1,6 @@
 # Parking Lab web package layout
 
-The 5.8.0 distribution separates the web application from its assets without
+The 5.9.0 distribution separates the web application from its assets without
 changing the driving model. Building the ZIP writes local files only.
 
 ## Source and responsibility
@@ -41,8 +41,8 @@ missing from the source baseline is not added in this packaging change.
    qualify; the packer verifies their bytes and puts all of them in the ZIP.
 3. Package with the standard-library script, with no dependency install or
    server access. Use tool.json, its matching packaging/ATTRIBUTION.md and the
-   repository's Three.js LICENSE. The 5.8.0 attribution adds the city atlases
-   and traffic diagrams. Earlier manifests retain their original digest.
+   repository's Three.js LICENSE. The 5.9.0 attribution covers the new building
+   atlases, the traffic sign atlas and the urban signal references. Earlier manifests retain their original digest.
    The market title, permissions and entry stay fixed with this refactor. Names/path relationships
    in the generated web assets stay as emitted by the producer. Never
    hand-edit a staged chunk or derive a second asset manifest from UI heuristics.
@@ -57,7 +57,7 @@ the final ZIP:
     python3 pack-split-release.py --root .parking-preview-v3 --entry current.html \
       --inventory "$manifest" --inventory-sha "$sha" --source-root ../.. \
       --tool-json tool.json --attribution packaging/ATTRIBUTION.md \
-      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.8.0.zip
+      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.9.0.zip
 
 A reviewer can replay a sparse frozen candidate instead using its source-pinned
 inventory and optional read-only reuse root. In either case the package stores
@@ -68,7 +68,7 @@ Typical generated files:
     parking-lab-split.zip
       index.html                      # DOM and small loader
       tool.json                       # same entry, identity metadata & permissions
-      ATTRIBUTION.md                  # exact 3,970 published bytes
+      ATTRIBUTION.md                  # verified notice for this metadata version
       licenses/three-MIT.txt          # exact pinned vendor license
       assets/
         content-addressed stylesheet, vendor engine, app entry and feature chunks

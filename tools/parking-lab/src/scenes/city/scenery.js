@@ -1,6 +1,7 @@
 import {Batch,point,offset,rand} from './geom.js'
 import {pose,list,edge,center,express,junctions,signals,rise} from './route.js'
 import {pavement,bridge,expressZone,west} from './pavement.js'
+import {skyline} from './skyline.js'
 import {address} from './neighbourhood.js'
 import {furniture} from './furniture.js'
 import {foliage,tree} from './greenery.js'
@@ -10,15 +11,17 @@ const urban=s=>s<2340||s>=5550
 const base=s=>-.18-express(s)*7.2
 const occupies=(s,side,padding)=>junctions.some(j=>(!j.side||side===j.side)&&Math.abs(s-j.s)<j.half+padding)
 const valid=(s,side)=>!occupies(s,side,14)&&!bridge(s)
-const signs=[18,83,262,559,616,989,1061,1207,1430,1444,1595,1895,2340,2614,2700,2750,2800,3875,4196,4460,4627,4891,5291,5605,6381,...list.filter(it=>it.sign).map(it=>it.s)]
-const frames=[1680,1810,1975,2078,2173,2298,2510,3430,3730,3902]
+const signs=[64,262,559,616,989,1061,1207,1430,1444,1595,1895,2340,2614,2700,2750,2800,3875,4196,4460,4627,4891,5291,5605,6381,...list.filter(it=>it.sign).map(it=>it.s)]
+const frames=[1612,1680,1810,1975,2078,2024,2298,2510,3430,3730,3902]
 const overhead=[1061,1207,...frames,...signals.map(j=>j.s+j.walk+4.75)]
 function free(s,side){
  if(Math.abs(s-808)<9||signals.some(j=>Math.abs(s-j.s)<j.walk+10))return false
  // The closed side road at 269, one-way exit at 145 and the approach
  // round the bend to the pedestrian warning at 691 need longer sight lines.
  if(side<0)return s<234||s>274
- if(s>114&&s<140||s>664&&s<692)return false
+ if(s>114&&s<140||s>622&&s<652||s>664&&s<692)return false
+ // Leave the outside of the final bend open to the garage and e-bike signs.
+ if(s>=5817&&s<=5982&&[5850,5940,5982].some(u=>s>u-32&&s<u))return false
  if(s>6375&&s<6420||s>949&&s<1038)return false
  return !signs.some(x=>s>x-17&&s<x+5)&&!frames.some(x=>s>x-19&&s<x+6)
 }
@@ -41,7 +44,7 @@ function ground(b,a,z){
   if(bridge(s)&&s%16===0){
     for(let side of [-1,1])b.box(s,side*1.21,-2.98,1.1,4.7,1.49,0xc3b6a4,'slab')
   }
-  if(!urban(s)&&!canal(s)&&s%16===0){
+  if(!urban(s)&&!canal(s)&&s%16===0&&s>=3984){
    for(let side of [-1,1]){
     if(side<0&&s>=3750&&s<4144)continue
     const hill=(u,k)=>point(u,side*(55+k*44),base(u)+k*rise(12,34,Math.abs(u-4490))*(21+7*Math.sin(u/35+side*1.67)+4*Math.cos(u/14.7))-.7)
@@ -92,21 +95,6 @@ function lamp(b,s,x,side,height){
  b.box(s,x-side*2.32,height+.077,.536,.109,.287,0x626a70,'post')
  b.box(s,x-side*2.378,height-.051,.665,.036,.252,0xe5e3da,'glow')
 }
-function skyline(b,s,side){
- const y=base(s),x=side*(38+rand(s,7)*36),p=pose(s,x,y),w=13+rand(s,12)*9,h=21+rand(s,4)*41
- const tone=[0xbcc7c6,0xadaeab,0xcfc7bd,0xb0bfca][Math.floor(rand(s,5)*4)]
- b.box(s,x,h/2+y,w,h,w,tone,'wall')
- b.box(s,x,h+y+1.35,w*.5,2.7,w*.68,0x9da2a5)
- for(let k=0;k<4;k++){
-  let a=k*Math.PI/2,dx=-w*.497,r=w*.497
-  for(let j=0;j<2;j++)for(let f=0;f<h;f+=11){
-    let l=j===0?dx:0,u=j===0?0:r,cap=Math.min(f+11,h)
-    const left=(s%2?.505:.005),v=s%3?.007:.506
-    const uv=[left,v,left+.49,v,left+.49,v+.486,left,v+.486]
-    b.quad('blocks',offset(p,l,f,-w*.5-.067,a),offset(p,u,f,-w*.5-.067,a),offset(p,u,cap,-w*.5-.067,a),offset(p,l,cap,-w*.5-.067,a),0xd1dce2,uv)
-  }
- }
-}
 function shelter(b,s){
  let x=9.68
  b.box(s,x,.19,2.15,.085,13,0xb6bbb8,'slab')
@@ -120,6 +108,7 @@ function shelter(b,s){
 }
 function buildings(b,a,z){
  for(let s=a;s<z;s++){
+  skyline(b,s)
   if(s===1005)shelter(b,s)
   if(s%43===2&&(s>624&&s<727||s>841&&s<1218||s>1430&&s<1580))
     tree(b,s,center(s)-.575,.26,8.98+rand(s,6)*1.38,false)
@@ -129,11 +118,7 @@ function buildings(b,a,z){
    if(urban(s)){
     if((s+gap)%18===0&&valid(s,side)){
      const at=Math.max(...[-9,0,9].map(d=>side>0?edge(s+d):-west(s+d)))
-     const v=rand(s,side),sunlit=side>0&&(s>695&&s<925||s>1250&&s<1395||s>1635&&s<1880)
-     // Taller blocks sit behind low retail frontages on these boulevards.
-     // Intervening gaps let sunlight through the planted canopy.
-     const floors=(s<540?4:5)+Math.floor(rand(s,side+15)*(sunlit?2:s>550&&s<2240?7:4))
-     address(b,s,side,at+4.35+v*1.17,17.32,floors)
+     address(b,s,side,at+4.35+rand(s,side)*1.17,17.32)
     }
     if((s+gap)%10===0&&valid(s,side)&&free(s,side)){
      const pruned=side>0&&overhead.some(u=>s>u-45&&s<u)
@@ -157,7 +142,6 @@ function buildings(b,a,z){
         !canal(s+49)&&!canal(s-49))
       villageHouse(b,s,x+side*(12+rand(s)*4),side*Math.PI*.5)
    }
-   if((s+gap)%33===0&&(urban(s)||expressZone(s))&&valid(s,side)&&!(side<0&&s>3690&&s<4470))skyline(b,s,side)
    if((s+gap)%17===0&&!urban(s)&&!canal(s)&&!occupies(s,side,8)&&!(side<0&&s>3780&&s<4390)){
     for(let i=0;i<2;i++){
      let r=22+rand(s,i)*34

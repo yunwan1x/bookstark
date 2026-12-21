@@ -1,3 +1,4 @@
+import {plates} from './signs.js'
 import {pose,center,edge,median} from './route.js'
 import {offset} from './geom.js'
 import {expressZone,west} from './pavement.js'
@@ -90,18 +91,18 @@ export function arm(b,s,x,w,h,turn=0){
 
 function shape(key){
   if(key==='S0')return Array.from({length:8},(_,j)=>[(cos((j+.5)*PI/4)/cos(PI/8)),sin((j+.5)*PI/4)/cos(PI/8)])
-  if(key==='S1'||key==='S116'){
-    const d=key==='S116'?1:-1
+  if(plates[key]?.shape==='triangle'){
+    const d=key==='S1'?-1:1
     return [[-1,-d*.84],[-.925,-d*.98],[.925,-d*.98],[1,-d*.84],[.085,d*.91],[0,d*.97],[-.085,d*.91]]
   }
-  if(['S61','S62','S64','S190','S191'].includes(key))return [[-1,-1],[1,-1],[1,1],[-1,1]]
+  if(plates[key]?.shape==='rect')return [[-1,-1],[1,-1],[1,1],[-1,1]]
   return Array.from({length:28},(_,i)=>[cos(PI*i/14),sin(PI*i/14)])
 }
 
 // Back the atlas silhouette, not its transparent bounding box. Brackets and
 // rails remain visible from the return direction and through the mirrors.
-export function signPlate(b,key,s,x,y,w,h){
-  const p=base(s,x,y),poly=shape(key),a=offset(p,0,0,.054)
+export function signPlate(b,key,s,x,y,w,h,turn=0){
+  const p=base(s,x,y,turn),poly=shape(key),a=offset(p,0,0,.054)
   const ring=(i,d)=>offset(p,poly[i][0]*w*.503,poly[i][1]*h*.503,d)
   for(let i=0;i<poly.length;i++){
     const j=(i+1)%poly.length
@@ -111,12 +112,13 @@ export function signPlate(b,key,s,x,y,w,h){
   }
   for(const d of [-1,1]){
     const dy=d*h*.19
-    const span=key==='S1'||key==='S116'?.35:.70
+    const span=plates[key]?.shape==='triangle'?.35:.70
     part(b,p,0,dy,.076,w*span,.047,.045,steel)
     part(b,p,0,dy,.16,.173,.084,.202,0x8e9595)
     if(w>1.5)part(b,p,0,dy+.053,.269,.156,.197,.13,steel)
   }
-  b.face(key,s,x,y,w,h,0xf0f1f2)
+  const plate=plates[key]
+  b.face(plate?'signs':key,s,x,y,w,h,0xf5f6f7,turn,plate?.uv)
 }
 
 export function panel(b,key,s,x,y,w,h,choose=null){

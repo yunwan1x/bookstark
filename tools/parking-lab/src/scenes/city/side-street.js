@@ -18,16 +18,16 @@ function frontage(b,s,x,dir,width,depth,levels,index){
   const box=(t,u,y,...props)=>b.cuboid(local(t,u,y),...props)
   const face=(id,t,u,y,...props)=>b.plane(id,local(t,u,y),...props)
   const tint=0xe1e6e9,r=dir===1?0:Math.PI,mid=s+dir*depth*.5,h=3.88+levels*3.08
-  box(mid,x,h*.5-.33,width,h+.66,depth,0xbdb5a7,'wall')
+  box(mid,x,h*.5-.33,width,h+.66,depth,0xd3d3d1,'wall')
   box(mid,x,h+.15,width+.38,.36,depth+.4,0xbfc1c2,'slab')
   if(depth>6)box(mid,x+width*.15,h+1.08,width*.39,1.74,depth*.42,0x878984,'slab')
   for(const sign of [-1,1]){
     const a=x+sign*width*.25,i=(index+(sign<0?3:0))%8
     face('shop',s-dir*.051,a,1.59,width*.5-.21,2.88,tint,r,cell(i,2,4))
-    face('fascia',s-dir*.171,a,3.48,width*.5-.17,.82,tint,r,cell(i+8*(index%3),4,7))
+    face('fascia',s-dir*.171,a,3.48,width*.5-.17,.82,tint,r,cell(i+8*(index%3),4,10))
     const lip=x+sign*(width*.5+.042),angle=-sign*Math.PI*.5
     face('shop',mid,lip,1.58,depth-.18,2.82,0xe6e7e4,angle,cell((i+3)%8,2,4))
-    face('fascia',mid,lip,3.45,depth-.13,.89,0xf4f2ec,angle,cell((i+3)%8,4,7))
+    face('fascia',mid,lip,3.45,depth-.13,.89,0xf4f2ec,angle,cell((i+3)%8,4,10))
     box(mid,lip,3.016,.21,.136,depth,0x787a75)
   }
   // Narrow piers, fascia returns and a shadow gap at the shopfront.
@@ -39,9 +39,9 @@ function frontage(b,s,x,dir,width,depth,levels,index){
     const n=Math.min(4,levels-i),y=3.88+3.08*(i+n*.5)
     const uv=cell(front,2)
     uv[7]=uv[5]=uv[1]+.49*n/4
-    face('blocks',s-dir*.035,x,y,width-.13,n*3.08,0xe5e4e5,r,uv)
+    for(const d of [-1,1])face('blocks',s-dir*.035,x+d*width*.25,y,width*.5,n*3.08,0xf3f4f5,r,uv)
     for(const d of [-1,1])face('blocks',mid,x+d*(width*.5+.032),y,depth-.1,n*3.08,0xb9c1c3,-d*Math.PI*.5,uv)
-    box(s-dir*.04,x,y+1.54*n,width+.24,.164,.28,0xa39f99,'slab')
+    box(s-dir*.04,x,y+1.54*n,width+.24,.164,.28,0xb4c2ca,'slab')
   }
   box(s-dir*.324,x,.119,width,.232,.74,0x949997,'slab')
 }

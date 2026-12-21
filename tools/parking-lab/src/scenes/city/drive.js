@@ -1,5 +1,5 @@
 import {age,platoon,joinFlow,updatePlatoon,gridRelease,cycleSignals,opens,centreLine,aheadOfEgo,passingLimit,homeQueue,cornerLine,updateHome} from './platoon.js'
-import {LEN,clamp,rise,limits,list,sector,opposite,lanes,pinch,refuge,far} from './route.js'
+import {LEN,clamp,rise,throughLane,limits,list,sector,opposite,lanes,pinch,refuge,far} from './route.js'
 export const SZ=1/60
 export const target=(s,q)=>s<230?29:s<520?26:s<643?36:s<698?32:s<763?23:s<822?16:
  s<935?31:s<1420?38:s<1710?44:s<1870?32:s<2280?47:s<2340?49:s<2510?58:
@@ -10,7 +10,7 @@ const thresholds={stop:454,coach:644,ped:771,station:933,queueGate:1078,queue:11
 export const CUES=[
  [0,'↑','榆林巷','沿单行路出发'],[96,'↑','榆林巷','沿主街行驶'],[411,'↑','明珠路','前方支路出口'],
  [541,'↑','明珠路','途经公交站'],[849,'↑','明珠路','保持直行'],[1060,'↑','长青大道','前方路口直行'],
- [1370,'↑','长青大道','沿主路直行'],[1870,'↑','南环快速路','继续直行'],[2330,'↑','南环快速路','前往滨河出口'],
+ [1370,'↑','长青大道','沿主路直行'],[1870,'↖','南环快速路','走左侧两车道'],[2330,'↑','南环快速路','前往滨河出口'],
  [3240,'↗','滨河出口','靠右驶离快速路'],[3950,'↗','双桥路','沿匝道下行'],[4310,'↑','双桥路','注意主路来车'],
  [4503,'↑','双桥路','沿河过桥'],[5050,'↑','二号桥','前往滨河街'],[5550,'↑','滨河街','寻找接人位置'],
  [6000,'↑','滨河街','前往东门'],[6240,'↗','滨河街东门','靠边接人']]
@@ -69,10 +69,10 @@ function checkLane(q,side){
  if(s>1600&&s<1870&&!side&&q.leftOnly)return fail('可变导向车道','本车需要直行，左车道已切换为左转。')
  if((s>1278&&s<1385)||(s>1690&&s<1870))return fail('临近路口','导向车道实线段不可随意跨线。')
  if(s>=1460&&s<1602&&!side)return fail('白色虚实线','本侧是实线。应先核对本侧线型，再找间隙。')
- if(s>=1410&&s<1680&&side&&q.sideOffset<12&&q.sideOffset> -Math.max(23,10+(18-q.v)*3.25))return fail('右侧间距不足','邻车正在接近。应看相对速度，不能只看前方有没有空位。')
- if(s>=1735&&s<3920){
+ if(s>=1410&&s<1680&&side===1&&q.sideOffset<12&&q.sideOffset> -Math.max(23,10+(18-q.v)*3.25))return fail('右侧间距不足','邻车正在接近。应看相对速度，不能只看前方有没有空位。')
+ if(s>=1550&&s<3920){
    for(const c of q.platoon){
-     if(c.lane!==side||c.branch==='right'||!side&&q.leftOnly&&c.branch==='left')continue
+     if((c.branch==='right'?Math.abs(c.offset-side*3.6)>2.55:c.lane!==side)||!side&&q.leftOnly&&c.branch==='left')continue
      const gap=c.s-s
      if(gap<(c.freight?14:10)+Math.max(0,q.v-c.v)*2.5&&gap>(c.freight?-16:-12)-Math.max(0,c.v-q.v)*2.8)
         return fail('相邻车辆','相邻车道前后间距不足，等车流拉开后再变道。')
@@ -82,7 +82,7 @@ function checkLane(q,side){
  return null
 }
 function move(q,side){
- q.from=q.to;q.to=side;q.elapsed=0;q.blink=3.25;q.dir=side?1:-1
+ q.from=q.to;q.to=side;q.elapsed=0;q.blink=3.25;q.dir=q.to>q.from?1:-1
 }
 export function requestLane(q,side){
  if(q.finish||q.elapsed<2.6)return
@@ -101,6 +101,15 @@ export function requestLane(q,side){
  const wrong=fixed.find(([a,z,d])=>s>=a&&s<=z&&(d===2||d===side)&&
     (s<900||s>3900||s>1930&&s<2196&&q.to===0||s>3000&&q.to===1||s<1040&&q.to===1))
  if(wrong){note(q,wrong[3],false,wrong[3],wrong[4]+' 本次操作已被阻止。');say(q,'保持原路线');return}
+ if(s>=1550&&s<2110){
+   const target=q.to+(side?1:-1)
+   if(target<0)return
+   if(target>throughLane(s)||side&&s>1910&&target>1){
+     say(q,s<1854?'最右车道右转，保持直行':'右侧去长青隧道，请靠左')
+     return
+   }
+   side=target
+ }
  if(q.v<.4||q.to===side)return
  const why=checkLane(q,side)
  if(!why){move(q,side);return}
@@ -162,7 +171,7 @@ function passingCar(q,dt){
    q.passS=tail;q.passSpeed=tailV;q.passBrake=tailBrake
  }
  const u=q.passS,before=q.passSpeed
- let limit=passingLimit(q),lead=q.platoon.at(-1).v
+ let limit=passingLimit(q),lead=q.platoon.findLast(c=>c.lane===1).v
  if(!q.overtaking){
    lead=q.tailV
    limit=Math.min(limit,q.tail-9.5)
@@ -232,6 +241,10 @@ export function step(q,dt=SZ){
     move(q,1)
    }
  }
+ if(s>=1886&&s<2130&&q.to>1&&q.elapsed>=2.6&&!checkLane(q,q.to-1)){
+   if(!q.auto&&s>=1960)note(q,'tunnel',false,'快速路选道','外侧两车道通向长青隧道，循迹辅助已帮你提前向左并线。')
+   move(q,q.to-1)
+ }
  if(s>=2890&&s<3130&&q.to===1&&q.elapsed>=2.6&&q.auto&&!checkLane(q,0))move(q,0)
  if(s>=3310&&s<3780&&q.to===0&&q.elapsed>=2.6&&(q.auto||s>=3700)){
    if(!q.auto)note(q,'exit',false,'出口准备','本次由循迹辅助提前进入出口车道。实际错过出口应继续顺路行驶，不能穿越导流线。')
@@ -249,6 +262,7 @@ export function step(q,dt=SZ){
  [1330,!cleared(q),'green','出口尚未腾空','绿灯还要看网格后的剩余空间，不能在路口内排队。'],
  [1685,q.leftOnly&&q.to===0&&!q.manual&&q.sideOffset<=12,'merge','并线时机','相邻车尚未离开，保持间距，不要强行挤入。'],
  [centreLine,!opens(q,'centre'),'centreLight','长青大道红灯','在停止线前等候，信号放行后还要确认转向车流与前车动向。'],
+ [2048,q.to>1,'localMerge','隧道前并线','等待左侧间距足够再并入快速路方向。'],
  [4476,a.sideWait,'yield','减速让行','双白虚线前观察主路，必要时停车让行。'],
  [4775,!passClear(q),'passHold','错车道等候','让对向车完全驶离窄路，再从加宽处安全驶回。'],
  [4933,!bridgeFree(q),'meet','会车让行','红圈内上行的红箭头指本方向，应该在进入窄桥前让对方先过。'],

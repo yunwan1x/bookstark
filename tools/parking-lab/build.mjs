@@ -74,7 +74,7 @@ for(const name of ['lane','pier','zinc','cut','verge']){
 for(const name of ['resin','basement','inlays','courtyard','paving','estates','fixtures','alloys','sportwheel','dmiwheel','dmioptics','courtfloor','courtlight','optics','alley','groundcover']){
   extraImgs+='<img hidden data-practice="'+name+'" src="'+image('avif',read('assets/textures/parking-'+name+'.avif'))+'" alt="">'
 }
-for(const name of ['signs','shop','blocks','kit','transit','faces']){
+for(const name of ['signs','shop','blocks','towers','kit','transit','faces']){
   const data=read('assets/textures/city-'+name+'.webp')
   extraImgs+='<img hidden data-city="'+name+'" src="'+image('webp',data)+'" alt="">'
 }

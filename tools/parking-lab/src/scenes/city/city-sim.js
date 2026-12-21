@@ -1,7 +1,7 @@
 import {chassis} from '../highway/highway-chassis.js'
 import {wheelAngle} from '../highway/highway-sim.js'
 import {curvature} from '../../physics/physics.js'
-import {LEN,clamp,pose,rise,edge,lanes,limits} from './route.js'
+import {LEN,clamp,pose,rise,edge,throughLane,lanes,limits} from './route.js'
 import {start,step,SZ,requestLane,note,cue,passClear} from './drive.js'
 import {turns} from './platoon.js'
 import {vehicleStream} from './flow.js'
@@ -20,6 +20,7 @@ const network={locate:()=>null,current:null,pose(s,x=0,origin=0){
   return p
 }}
 
+const laneAt=(s,x)=>lanes(s)<.5?0:clamp(Math.round(x/3.6),0,throughLane(s))
 export function createCity(car,seed=0){
   let q=start(seed),ride,elapsed=0,frames=0,mode='assist',input={},history=[]
   const ego={id:0,l:car.l,w:car.w,h:car.h}
@@ -29,7 +30,7 @@ export function createCity(car,seed=0){
     if(!['assist','auto','manual'].includes(value)||value===mode)return
     if(mode==='manual'){
       // Take over gradually, even if control changed halfway through a turn.
-      q.lane=q.to=q.from=Number(q.off>1.8&&lanes(q.s)>.6)
+      q.lane=q.to=q.from=laneAt(q.s,q.off)
       if(q.s>=3690&&q.s<4020)q.lane=q.to=q.from=1
       q.elapsed=3
     }
@@ -114,6 +115,10 @@ export function createCity(car,seed=0){
     if(s>=3928&&s<4020)left+=lanes(s)*3.6
     if((s>=623&&s<850)||(s>=930&&s<1395&&q.peak))right=Math.min(right,1.84-half)
     if(s>900&&s<1070||s>2940&&s<3270)right=Math.min(right,5.46-half)
+    if(s>1392&&s<2270){
+      if(s>=1940&&off>5.4-half)return intervene('tunnel','快速路选道','外侧两车道去长青隧道，回到快速路方向。')
+      right=Math.min(right,1.86+3.6*throughLane(s)-half)
+    }
     const conflict=sideConflict(s,off,half)
     if(s>=1692&&s<1850&&q.leftOnly)left=1.8+half
     if(s>=4750&&s<=4785&&off>1.9)q.passBay=true
@@ -129,11 +134,11 @@ export function createCity(car,seed=0){
         conflict?'并线前留意相邻车道车辆的速度与间距。':'车身接近路缘、受限车道或偏离了行驶方向，已恢复循迹。')
     }
     if(s>=1460&&s<=1602&&off<=1.8&&q.off>1.8)note(q,'white',false,'白色虚实线','请观察本侧的实线，待允许并线时再向左。')
-    if(s>1690&&s<1870&&(off>1.8)!==(q.off>1.8))note(q,'solid',false,'实线变道','路口导向线内要保持车道。')
+    if(s>1690&&s<1870&&laneAt(s,off)!==laneAt(s,q.off))note(q,'solid',false,'实线变道','路口导向线内要保持车道。')
     const bend=pose(s).yaw-from.yaw
     q.s=clamp(ego.s+travel*Math.cos(angle)*Math.cos(mid.pitch)+q.off*bend,ego.s,LEN)
     q.off=off
-    q.to=q.lane=q.from=Number(off>1.8&&lanes(s)>.5)
+    q.to=q.lane=q.from=laneAt(s,off)
   }
   function physics(){
     const from=road(q.s,q.off),v=q.v

@@ -1,13 +1,4 @@
-const lines=[
-['停车让行线','减速让行线','双白实线前必须先停稳再观察，双白虚线前先减速让行，必要时停车。'],
-['禁止车辆停放线','禁止长时停放线','先看黄线是否沿路缘。实线段不能临停接人，虚线段也要核对其他限制，不能停车离开。'],
-['导流线','黄色网状线','错过出口就顺路绕行，不能压过导流区。网格可以通过，但出口没有整车空间时应留在外面。'],
-['可变导向车道线','潮汐车道线','白色锯齿提示路口去向可能变化。双黄虚线提示车道通行方向可能变化。两者都要核对当前指示。'],
-['纵向减速标线','横向减速标线','两者都提醒减速。纵向菱形块看起来有空隙，不代表可以变道。另看旁边的分界线与标志。'],
-['白色虚实线','黄色虚实线','白色分隔同向，黄色分隔对向。先看自己靠实线还是虚线。虚线侧仍须核对其他限制和来车。'],
-['港湾式停靠站标线','专用车道线','港湾用来停靠，专用车道用来行驶。看路面文字、车型和适用时段，不能把公交站当接客区。'],
-['车距确认标线','人行横道线','左图为折线式，另有半圆式。车距标线用于估计间距；横道前减速，遇行人正在通过时停车让行。'.replace('；','。')]
-]
+import {byKey} from './route.js'
 export function roadicon(i){
  const W='#fffefa',Y='#ffcc55',n=(k,cb)=>Array.from({length:k},(_,i)=>cb(i)).join('')
  const line=(d,w=2,c=W,dash='')=>'<path fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-dasharray="'+(dash||'none')+'" d="'+d+'"/>'
@@ -28,5 +19,37 @@ export function roadicon(i){
  if(i===13)svg+=line('M41 0V100 M151 0V100',2)+line('M86 0V100',3,W,'25 7')+arr(62,49)+n(4,j=>txt('公交专用'[j],118,25+j*21,18))
  if(i===14)svg+=side+line('M54 76L95 11 136 76 M54 96L95 31 136 96',5)
  if(i===15)svg+=line('M12 0V25 M12 74V100 M178 0V25 M178 74V100',2)+n(12,j=>line('M'+(19+j*14)+' 30V70',8))
- return '<svg viewBox="0 0 190 100" role="img" aria-label="'+lines[i>>1][i%2]+'">'+svg+'</svg>'
+ if(i===16)svg+=line('M35 0V100 M156 0V100',3.4)+arr(95,50)
+ if(i===17)svg+=line('M36 0V100 M98 0V100 M98 7H143V93H98 M98 50H143',2.4)+arr(66,53)+txt('P',121,38,22)+txt('P',121,81,22)
+ if(i===18||i===24){
+   svg+=side+line('M60 21L85 80 M60 80L85 21',5,Y)
+   svg+=line(i===18?'M105 80V46L129 22 M114 23L129 22L128 37':'M130 80V32C130 15 104 15 104 32V60 M95 48L104 60L114 48',4.7,Y)
+ }
+ if(i===19)svg+=side+line('M48 17H142 M48 23H142',3)+txt('停',95,78,42)
+ if(i===20)svg+=side+n(7,j=>line('M'+(52+14*j)+' 8v24',7))+line('M48 45H142',5)+arr(95,76)
+ if([21,25,26,27,31,36].includes(i)){
+   const opposite=i===25||i===36
+   svg+=line('M24 0V100 M166 0V100',2)
+   if(i===25)svg+=line('M92 0V100 M98 0V100',3,Y)
+   else svg+=line('M95 0V100',3,opposite?Y:W,i===21||i===36?'15 12':i===26?'6 6':'')
+   svg+=arr(60,51,opposite?180:0)
+   svg+=i===26||i===27?line('M122 69V51Q122 37 145 37 M136 29L145 37L136 45',5):arr(130,51)
+ }
+ if(i===22)svg+=side+line('M95 14L114 50L95 86L76 50Z',4)
+ if(i===23||i===39){
+   if(i===23)svg+=line('M0 23H190 M0 71H190',2.5,W,'10 10')+n(11,j=>line('M'+(5+17*j)+' 77v22',8))+arr(39,47,90)
+   else svg+='<g transform="translate(95 45) scale(1.83) translate(-95 -47)">'
+   svg+='<circle cx="76" cy="53" r="11" fill="none" stroke="white" stroke-width="3"/><circle cx="114" cy="53" r="11" fill="none" stroke="white" stroke-width="3"/>'+line('M76 53L86 38H108L95 53H76 M95 53L84 32H91H78 M114 53L104 29H113',3)
+   if(i===39)svg+='</g>'
+ }
+ if(i===28)svg+=line('M17 0V100 M69 0V100 M121 0V100 M173 0V100',2)+arr(95,51)+line('M50 72V42H30 M40 32L30 42L40 52 M140 72V42H160 M150 32L160 42L150 52',5)
+ if(i===29)svg+=line('M63 68L36 21',2.5,Y,'5 4')+line('M128 68L101 21',2.5,W,'5 4')+line('M36 21H101 M63 90H128',4)+line('M95 62L80 37H62 M71 29L62 37L71 45',4)+n(9,j=>line('M'+(48+j*11)+' 72v10',5))
+ if(i===30)svg+=line('M23 100Q23 13 157 13 M79 100Q79 60 157 60',2.6,W,'8 6')+arr(100,43,74)
+ if(i===32)svg+=side+n(3,j=>'<path fill="white" d="M'+(52+30*j)+' 68l13-40 13 40Z"/>')
+ if(i===33)svg+=line('M61 0L95 89L129 0',2.4,Y)+n(4,j=>line('M'+(66+6*j)+' '+(12+j*17)+'l'+(58-12*j)+' 0',2,Y))+'<rect x="82" y="0" width="26" height="15" fill="#111a24"/>'
+ if(i===34)svg+=line('M33 0V100 M154 100V71L181 0 M90 0V100',2)+line('M154 0V70',5,W,'15 9')+arr(119,71)+arr(150,37,20)
+ if(i===35)svg+=line('M26 100V86L74 20V0 M143 100V0',3)+arr(107,48)
+ if(i===37)svg+='<rect x="105" width="40" height="100" fill="#1c242d"/>'+n(6,j=>line('M105 '+(17+j*19)+'l40-23',9,Y))+arr(66,50)
+ if(i===38)svg+='<circle cx="95" cy="50" r="25" fill="none" stroke="white" stroke-width="3"/><circle cx="95" cy="50" r="13" fill="none" stroke="white" stroke-width="3"/>'+arr(145,50)+arr(45,50,180)
+ return '<svg viewBox="0 0 190 100" role="img" aria-label="'+byKey['M'+i].name+'">'+svg+'</svg>'
 }

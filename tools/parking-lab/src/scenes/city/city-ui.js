@@ -1,4 +1,4 @@
-import {routeBook,busTime} from './book.js'
+import {routeBook,guideResults,busTime} from './book.js'
 import {byKey,LEN} from './route.js'
 import {cue} from './drive.js'
 import {signImages} from './signs.js'
@@ -39,15 +39,24 @@ export function bindCity({root,sim,refresh,choose,syncMode,pause,exit,isPaused,c
   $('#cityInfo').onclick=()=>open('trip')
   guide.onclick=()=>open('trip')
   rate.onclick=()=>{sim.rate=sim.rate===8?1:sim.rate*2;refresh()}
-  function page(name){
+  function page(name,road=-1){
     if(name==='guide'&&!art){
       const atlas=document.querySelector('img[data-city="signs"]')
-      art=Object.fromEntries(Object.entries(signImages(atlas)).map(([key,c])=>[key,c.toDataURL()]))
+      art=signImages(atlas)
     }
     for(const b of book.querySelectorAll('[data-page]'))b.setAttribute('aria-pressed',String(b.dataset.page===name))
-    body.innerHTML=routeBook(name,sim.city,art,ready.hidden?'drive':'intro')
+    body.innerHTML=routeBook(name,sim.city,art,ready.hidden?'drive':'intro',road)
     body.scrollTop=0
   }
+  // Keep the active controls in place, including focus and the IME composition.
+  body.oninput=e=>{
+    if(e.isComposing||!e.target.closest('.cityIndex'))return
+    $('#cityResults').innerHTML=guideResults(sim.city,art,{
+      term:$('#citySearch').value,type:$('#cityType').value,road:Number($('#cityRoad').value)
+    })
+    body.scrollTop=0
+  }
+  body.oncompositionend=body.oninput
   function open(name){
     if(book.open)return
     closeMenus()
@@ -81,6 +90,7 @@ export function bindCity({root,sim,refresh,choose,syncMode,pause,exit,isPaused,c
     if(!el)return
     const d=el.dataset
     if(d.page)page(d.page)
+    if('road' in d)page('guide',Number(d.road))
     if(d.replay)retry({t:Number(d.replay)})
     if(d.marker)retry({s:byKey[d.marker].s})
     if('return' in d)sim.city.finish?restart(sim.city.seed):close()
@@ -91,6 +101,14 @@ export function bindCity({root,sim,refresh,choose,syncMode,pause,exit,isPaused,c
   return {
     key(e,k){
       if(book.open){
+        if(e.target.closest?.('.cityIndex')){
+          if(k==='escape'&&e.target.value&&e.target.type==='search'&&!e.isComposing){
+            e.preventDefault()
+            e.target.value=''
+            body.oninput(e)
+          }
+          return true
+        }
         if((k==='b'||k==='escape')&&!e.repeat&&!sim.city.finish){e.preventDefault();close()}
         return true
       }

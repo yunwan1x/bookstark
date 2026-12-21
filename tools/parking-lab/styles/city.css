@@ -44,6 +44,13 @@
 #cityBook :is(.row,.entry){padding:12px;border-radius:13px;background:#20333e;overflow:hidden}
 #cityBook .row+.row{margin-top:7px}
 #cityBook .row{box-shadow:inset 3px 0 var(--road,transparent)}
+#cityBook .cityIndex{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;position:sticky;top:-15px;z-index:1;background:#14232c;padding:10px 0;margin-top:-10px}
+#cityBook .cityIndex :is(input,select){width:100%;min-width:0;border-radius:10px;border:1px solid #ffffff24;color:inherit;background:#20333e;min-height:38px;padding:0 10px;font-family:inherit;font-size:14px;touch-action:manipulation;color-scheme:dark}
+#cityBook .cityIndex input{cursor:text;user-select:text}
+#cityBook .cityIndex input::placeholder{color:#a0b4bd}
+#cityBook .cityIndex select{cursor:pointer}
+#cityBook #cityResults h3 small{margin-left:12px;font-weight:400}
+#cityBook #cityResults .notice{margin-top:0}
 #cityBook .pair figure{display:grid;place-items:center;width:100%;height:100px;margin:0 0 11px;background:#384a55;border-radius:9px;overflow:hidden}
 #highwayControls #cityBook figure :is(svg,img){height:100%;max-width:100%;width:auto;object-fit:contain;max-height:100px}
 #cityBook .ok,#cityBook .sources a{color:#8ce7ca}
@@ -72,6 +79,12 @@
  #cityBook .pair{gap:6px}
  #cityBook .entry{padding:8px}
  #cityBook .entry h4{font-size:14px}
+ #cityBook .cityIndex{top:-10px}
+ #cityBook .cityIndex :is(input,select){padding:0 5px}
+}
+@media(max-width:530px){
+ #cityBook .cityIndex{grid-template-columns:1fr 1fr;gap:5px}
+ #cityBook .cityIndex input{grid-column:1/-1;font-size:16px}
 }
 @media(max-width:387px){
  #highwayControls.cityTrip .hwTop #hwHide{display:none}
@@ -80,6 +93,8 @@
  #cityBook .bookBottom button{font-size:12px}
 }
 @media(max-height:480px){
+ #cityBook .cityIndex{position:static}
+ #cityBook .cityIndex :is(input,select){min-height:33px}
  #cityBook .entry{padding:8px 11px}
  #highwayControls #cityBook .entry figure{float:left;width:106px;height:69px;margin:0 12px 6px 0}
  #highwayControls #cityBook .entry figure :is(img,svg){height:64px}

@@ -80,7 +80,7 @@ export class Batch{
  *bake(){
   let n=0
   for(let [id,b] of this.parts){
-   const mat=this.m[id]
+   const mat=this.m[id==='turnPaint'?'paint':id]
    if(!mat)throw Error('Unknown material '+id)
    const g=new T.BufferGeometry()
    for(const [key,k,n] of [['position','p',3],['color','c',3],['uv','uv',2]])g.setAttribute(key,new T.Float32BufferAttribute(b[k],n))
@@ -89,8 +89,8 @@ export class Batch{
    let mesh=new T.Mesh(g,mat)
    mesh.name=id
    if(['solid','rail','slab','bark','hamlet','homestead','leaf','post','glass','wall','fence','trim'].includes(id))mesh.castShadow=true
-   if(['solid','rail','slab','bark','hamlet','homestead','road','grass','post','pave','paint','wall','blocks','shop','kit','fascia','trim'].includes(id))mesh.receiveShadow=true
-   if(id==='paint'||id==='letters'||id==='curbLine')mesh.renderOrder=2
+   if(['solid','rail','slab','bark','hamlet','homestead','road','grass','post','pave','paint','turnPaint','wall','blocks','shop','kit','fascia','trim'].includes(id))mesh.receiveShadow=true
+   if(id==='paint'||id==='turnPaint'||id==='letters'||id==='curbLine')mesh.renderOrder=2
    this.root.add(mesh)
    this.parts.delete(id)
    if(++n%5===0)yield

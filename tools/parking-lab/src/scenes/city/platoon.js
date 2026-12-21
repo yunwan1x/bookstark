@@ -1,15 +1,19 @@
-import {clamp,lanes,rise} from './route.js'
+import {avenue,clamp,lanes,outbound,rise} from './route.js'
 
 // The queue upstream of Changqing Avenue originates at the yellow box.
 // Follow each vehicle through the next junction instead of creating a
 // different set at every marker. Longitudinal units are metres and seconds.
-export const protectedLeft=q=>q.leftOnly?13.3:0
+// During the early through phase only the first left-turning car can
+// stage beyond the zebra. The rest stay behind the original stop bar.
+export const stagingTime=6.2
+export const stagingLine=1837.65
+export const protectedLeft=q=>q.leftOnly?stagingTime+13.3:0
 export const gridGreen=21.4
 export const gridRelease=q=>q.slot?33.8:29.8
-export const centreGreen=q=>q.slot?28.7:25.3
+export const centreGreen=q=>q.slot?42.7:39.5
 export const stationGreen=q=>q.slot?19.8:16.8
 // Reserve the side-road crossing for the tail of the turning buses.
-export const walkDelay=(key,side)=>key==='centre'?12:key==='queue'&&side>0?8:0
+export const walkDelay=(key,side)=>key==='centre'?(side<0?22:14):key==='queue'&&side>0?8:0
 export const centreLine=1826
 export const cornerLine=6014
 export const age=(q,k)=>q.starts[k]===undefined?0:q.t-q.starts[k]
@@ -18,6 +22,10 @@ export const lightTime=(q,key)=>key==='centre'?centreGreen(q):key==='home'?stati
 // before repeating, and only change to amber if the driver can still stop.
 // A new phase map keeps earlier replay snapshots independent.
 export const clearance=7.6
+// Keep a full through phase after the protected left. At a five-lane
+// crossing, cutting that phase short leaves the opposing queue inside
+// the intersection as cross traffic starts its next green.
+export const throughTime=(q,key)=>42+(key==='centre'?protectedLeft(q):0)
 const approaches=[['queue',1330],['centre',centreLine],['home',cornerLine]]
 export const phaseTime=(q,key)=>q.rounds[key]?q.t-q.rounds[key].at:age(q,key)
 export const opens=(q,key)=>phaseTime(q,key)>=lightTime(q,key)
@@ -28,7 +36,7 @@ export function cycleSignals(q){
     // A driver may pull up early, while the opposing stream is already
     // queuing. Do not let that queue grow until the car moves again.
     if(q.starts[key]===undefined&&age(q,key+'Gate')>14)q.starts[key]=q.t
-    if(phaseTime(q,key)<lightTime(q,key)+42)continue
+    if(phaseTime(q,key)<lightTime(q,key)+throughTime(q,key))continue
     const last=q.rounds[key]
     q.rounds={...q.rounds,[key]:{at:q.t+clearance,n:(last?.n||0)+1,previous:last?.at}}
   }
@@ -51,6 +59,15 @@ export function platoon(){
         stop:centreLine-order*7.32-reserve-(transit?3.21:0),signal:0,v:0,brake:true,turn:0})
     }
   }
+  // The local lanes have their own queues. Keep them in the same car
+  // following model, including following the player after a lane change.
+  for(let lane=2;lane<=3;lane++){
+    for(let order=0;order<(lane===2?6:5);order++){
+      const stop=centreLine-order*7.58
+      cars.push({id:500+(lane-2)*10+order,lane,branch:'local',order,j:0,
+        s:stop,offset:3.6*lane,stop,signal:0,v:0,brake:true})
+    }
+  }
   return cars
 }
 
@@ -61,7 +78,7 @@ export function platoon(){
 export function joinFlow(q){
   if(q.s>=1735&&!q.merged){
     q.merged=true
-    q.platoon.push({id:11,lane:1,branch:'through',order:4,j:0,
+    q.platoon.splice(q.platoon.findIndex(c=>c.branch==='local'),0,{id:11,lane:1,branch:'through',order:4,j:0,
       s:q.s+q.sideOffset,v:q.passSpeed,offset:3.6,stop:centreLine-4*7.32-7.04,signal:0,brake:q.passSpeed<.1})
   }
   if(q.s>=1889&&!q.expressArrivals){
@@ -110,8 +127,11 @@ export function updatePlatoon(q,dt){
   const departure=age(q,'centre')-centreGreen(q)
   let last=null
   for(const c of q.platoon){
-    if(c.s>4576||turns(q,c)&&c.s>1934)continue
-    const red=departure<c.order*1.01
+    if(c.s>4576||c.branch==='local'&&c.s>avenue.out+avenue.covered-4||turns(q,c)&&c.s>1934)continue
+    const left=q.leftOnly&&c.branch==='left'
+    const staging=left&&departure>=0&&departure<stagingTime
+    const stop=staging?(c.order?c.stop+7.32:stagingLine):c.stop
+    const red=staging||departure<0||(!left&&departure<c.order*1.01+(c.branch==='local'?c.lane*.21:0))
     const wait=elapsed+1.15+c.j*1.14+c.lane*.42<0
     const samePath=last&&last.lane===c.lane&&
       (last.branch===c.branch||last.s<1710||c.branch==='main'&&!q.leftOnly)
@@ -120,13 +140,13 @@ export function updatePlatoon(q,dt){
       (c.lane||q.s<3930)&&(Math.abs(c.offset-q.off)<2.3||q.to===c.lane||c.lane&&q.s>=3490)){
       predecessor=q
     }
-    const target=red?Math.min(pace(c,q),Math.sqrt(Math.max(0,c.stop-c.s)*4.18)):pace(c,q)
+    const target=red?Math.min(pace(c,q),Math.sqrt(Math.max(0,stop-c.s)*4.18)):pace(c,q)
     follow(c,predecessor,wait,target,dt)
-    if(red&&c.s>=c.stop){c.s=c.stop;c.v=0;c.brake=true}
+    if(red&&c.s>=stop){c.s=stop;c.v=0;c.brake=true}
     c.signal=0
     if(c.branch==='right'){
-      c.offset=3.6+3.6*rise(1656,1715,c.s)
-      c.signal=c.s>1635?1:0
+      c.offset=rightLane(c.s)
+      c.signal=c.s>1400?1:0
     }else{
       c.offset=c.lane*3.6*lanes(c.s)
       if(c.branch==='left'&&q.leftOnly&&c.s>=1715)c.signal=-1
@@ -135,6 +155,7 @@ export function updatePlatoon(q,dt){
     last=c
   }
 }
+const rightLane=s=>3.6*(1+Math.min(3,outbound(Math.min(s-17,1630))))
 export function bend(c,q){
   // Arc length parametrisation prevents a speed-up halfway through the
   // corner. Outbound trajectories stay on the right half of each street.
@@ -145,7 +166,7 @@ export function bend(c,q){
   }
   const sign=c.branch==='left'?-1:1
   const r=sign<0?15.8:c.transit?13.17:10.8,travel=c.s-(sign<0?1830:c.transit?1829.03:1831.4)
-  if(!turns(q,c)||travel<0)return [c.s,c.offset,c.branch==='right'?Math.atan((rise(1656,1715,c.s+1)-rise(1656,1715,c.s-1))*1.8):0]
+  if(!turns(q,c)||travel<0)return [c.s,c.offset,c.branch==='right'?Math.atan(.5*(rightLane(c.s+1)-rightLane(c.s-1))):0]
   const a=clamp(travel/r,0,Math.PI/2)
   return [c.s-travel+r*Math.sin(a),c.offset+sign*(r*(1-Math.cos(a))+Math.max(0,travel-r*Math.PI/2)),sign*a]
 }
@@ -158,6 +179,7 @@ export function aheadOfEgo(q){
     lead={s,v,oversize}
   }
   for(const c of q.platoon){
+    if(c.branch==='local'&&c.s>avenue.out+avenue.covered-4)continue
     if(c.s>=4478&&c.lane){
       const [s,x]=bend(c,q);test(s,x,c.v,c.freight||c.transit)
     }else if(turns(q,c)&&c.s>=1830){
@@ -172,7 +194,7 @@ export function aheadOfEgo(q){
 }
 export function passingLimit(q){
   // The passing car catches the right-lane queue and brakes with it.
-  return q.platoon.at(-1).s-8
+  return q.platoon.findLast(c=>c.lane===1).s-8
 }
 
 // The final neighbourhood junction operates independently of the city centre.

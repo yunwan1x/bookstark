@@ -1,21 +1,25 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createCity} from '../src/scenes/city/city-sim.js'
-import {LEN,edge,far,list,pairs,pose,stages} from '../src/scenes/city/route.js'
+import {LEN,edge,far,center,median,list,pairs,pose,stages} from '../src/scenes/city/route.js'
 import {start,step,requestLane,actorState,cleared,bridgeFree,secondClear,moment} from '../src/scenes/city/drive.js'
 import {opens} from '../src/scenes/city/platoon.js'
 import {vehicleStream} from '../src/scenes/city/flow.js'
-import {busTime} from '../src/scenes/city/book.js'
+import {busTime,routeBook,guideSections} from '../src/scenes/city/book.js'
+import {plates,signCount} from '../src/scenes/city/signs.js'
 import {fleet} from '../src/vehicles/fleet.js'
 
 const car=fleet.find(c=>c.id==='sealdmi')
 const keys=list.map(it=>it.key)
-test('city route has one continuous path through 16 sign and 16 marking encounters',()=>{
-  assert.equal(keys.length,32)
-  assert.equal(list.filter(it=>it.sign).length,16)
-  assert.equal(new Set(keys).size,32)
-  assert.deepEqual([...pairs.flat()].sort(),[...keys].sort())
-  assert.deepEqual(stages.map(st=>list.filter(it=>it.stage===st.i).length),[6,7,3,6,6,4])
+test('city route has one continuous path through all signed and painted encounters',()=>{
+  assert.equal(signCount,64)
+  assert.deepEqual(list.filter(o=>o.sign).map(o=>o.key).sort(),Object.keys(plates).sort())
+  assert.equal(list.filter(o=>!o.sign).length,40)
+  assert.equal(new Set(keys).size,list.length)
+  assert.equal(pairs.length,16)
+  assert.ok(pairs.flat().every(k=>keys.includes(k)))
+  assert.ok(list.every(({s},i)=>!i||list[i-1].s<=s))
+  assert.deepEqual(stages.map(st=>list.filter(it=>it.stage===st.i).length),[22,22,18,15,18,9])
   let p=pose(0)
   for(let s=.5;s<=LEN;s+=.5){
     const v=pose(s)
@@ -23,6 +27,58 @@ test('city route has one continuous path through 16 sign and 16 marking encounte
     assert.ok(Math.abs(v.yaw-p.yaw)<.006)
     assert.ok(Math.abs(v.y-p.y)<.05)
     p=v
+  }
+})
+
+test('the road book displays every plate and marking and keeps comparison partners together',()=>{
+  const q=start(),art=Object.fromEntries(Object.keys(plates).map(key=>[key,key+'.webp']))
+  const html=routeBook('guide',q,art,'intro')
+  assert.equal(html.match(/<img /g).length,signCount)
+  assert.equal(html.match(/<figure><svg /g).length,40)
+  assert.ok(!html.includes('undefined')&&!html.includes('data-marker='))
+  const filter=opts=>guideSections(q,opts).flatMap(group=>group.items.map(it=>it.key))
+  assert.deepEqual(filter({}),keys)
+  for(const it of list){
+    const label=it.sign?'alt="'+it.name+'"':'aria-label="'+it.name+'"'
+    assert.ok(html.includes(label),it.key)
+    assert.ok(filter({term:it.name}).includes(it.key))
+    assert.ok(filter({road:it.stage}).includes(it.key))
+  }
+  const ids=['禁令','警告','指示','指路与提示','地面标线'].flatMap(type=>filter({type}))
+  assert.deepEqual(ids.sort(),keys.slice().sort())
+  assert.deepEqual(filter({type:'易混对照'}),pairs.flat())
+  assert.deepEqual(filter({type:'易混对照',term:'停车让行线'}),['M0','M1'])
+  assert.deepEqual(filter({term:'左转待转区'}),['M29'])
+  assert.deepEqual(filter({term:'长青大道'}),filter({road:2}))
+  assert.ok(filter({term:'斑马线'}).includes('M15'))
+  assert.deepEqual(filter({type:'已经过'}),[])
+  q.visited=29
+  assert.deepEqual(filter({type:'已经过'}),keys.slice(0,29))
+  const midway=routeBook('guide',q,art,'drive')
+  assert.equal(midway.match(/data-marker=/g).length,29)
+  assert.match(routeBook('recap',q,art,'drive'),/29 \/ 104 项/)
+})
+
+test('five lanes in each direction, four through choices and a return before the covered cut',()=>{
+  for(let s=1590;s<=1828;s++){
+    assert.ok(edge(s)+1.8>=5*3.6)
+    assert.ok(center(s)-median(s)-far(s)>=5*3.6)
+  }
+  for(const seed of [0,9]){
+    const q=start(seed,true),lanes=[0]
+    for(let i=0;q.s<2142&&i<24000;i++){
+      if(q.s>1398&&q.s<1685&&q.to<3&&q.elapsed>=2.6)requestLane(q,1)
+      const off=q.off
+      step(q)
+      if(q.s<1398)continue
+      assert.ok(Math.abs(q.off-off)<.04)
+      if(q.lane!==lanes.at(-1))lanes.push(q.lane)
+      if(q.s>1705&&q.s<1860)assert.equal(q.lane,3)
+      if(q.s>2096)assert.ok(q.off+car.w/2<4.82)
+    }
+    assert.ok(q.s>=2142)
+    assert.deepEqual(lanes,[0,1,2,3,2,1])
+    assert.equal(q.notices,0)
   }
 })
 
@@ -115,7 +171,7 @@ test('rewind restores queues and traffic identities, including across the expres
   sim.retry({s:1750})
   assert.equal(sim.mode,'assist')
   assert.ok(sim.city.s<=1670&&!sim.city.merged)
-  assert.equal(sim.city.platoon.length,12)
+  assert.equal(sim.city.platoon.length,23)
   const snapshot=()=>vehicleStream(sim.city).map(c=>[c.id,c.s,c.offset,c.v])
   const old=snapshot()
   visit(2140)

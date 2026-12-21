@@ -52,16 +52,97 @@ function corner(b,j,side,dir){
  }
 }
 
+// The same circular arc as the front of the left-turn queue. The pocket
+// fits one car beyond the zebra, with a fresh stop bar at its far end.
+function waitingArea(b,s){
+ const radius=15.8,origin=s-14
+ const at=(d,u)=>{
+   const theta=d/radius
+   return [origin+(radius+u)*Math.sin(theta),(radius+u)*Math.cos(theta)-radius]
+ }
+ const stripe=(a,u,z,v,width,color=paint)=>b.slash(...at(a,u),...at(z,v),width,color,.009,'turnPaint')
+ for(const side of [-1,1]){
+   for(let d=4.18;d<10.33;d++)stripe(d,side*1.61,d+.5,side*1.61,.15,side<0?yellow:paint)
+   for(let d=12.7;d<29;d+=3)stripe(d,side*1.61,d+1.43,side*1.61,.136)
+ }
+ stripe(10.7,-1.64,10.7,1.64,.345)
+ stripe(5.86,.39,8.81,.39,.227)
+ stripe(8.81,.445,8.81,-.58,.23)
+ const pt=(d,u)=>point(...at(d,u),.018)
+ b.quad('turnPaint',pt(8.34,-.48),pt(8.8,-1.23),pt(8.86,-1.23),pt(9.35,-.48),paint)
+ // When lane one carries through traffic the changeable lane board,
+ // waiting-pocket paint and left-arrow signal all switch together.
+ let pocket
+ b.live.push(q=>{
+   pocket??=b.root.getObjectByName('turnPaint')
+   pocket.visible=q.leftOnly
+ })
+}
+
+// Interrupt the planting at a flush refuge and carry the dashed cycle
+// crossing right across the junction. The yellow paving is out of the
+// turning envelope, clear of the wheel tracks on both carriageways.
+function refugeIsland(b,u,d){
+ const lo=-3.98,hi=-2.07
+ b.strip('pave',u-2.04,u+2.04,lo,hi,.023,0xffbf43,.75)
+ for(const a of [lo+.17,hi-.17])b.line(u-1.97,u+1.97,a,.17,0xf9dc7b,'pave',.028)
+ for(const sign of [-1,1]){
+   const v=u+d*sign*2.37
+   b.box(v,-3.047,.124,1.785,.24,.608,0xc6c1ad,'slab')
+   for(let k=-2;k<=2;k++)b.box(v,-3.047+k*.347,.251,.342,.023,.616,k%2?0xffc13d:0x383631)
+ }
+}
+
+function cycleCrossing(b,j,d){
+ const v=j.s+d*(j.half-1.32),from=-(crossStop(j,-1)-3.65),to=crossStop(j,1)-3.65
+ for(const side of [-1,1])for(let x=Math.ceil(from);x<to;x+=2)b.bar(v+side,x,Math.min(x+1,to),.098,paint,.013)
+ // White bicycle stencils are oriented to the riders, including on the
+ // outbound pavement. Instanced riders travel on this exact axis.
+ for(const x of [from+2.1,to-2.1]){
+   const pt=(delta,a)=>point(v-d*a,x-d*delta,.017)
+   b.quad('cycleInk',pt(-1,-.67),pt(-1,.67),pt(1,.67),pt(1,-.67),0xfbfbf9)
+ }
+ for(const side of [-1,1]){
+   const x=side*(crossStop(j,side)-5.12)
+   const a=v-d*1.01,z=v+d*1.01
+   for(const u of [a,z])for(let i=0;i<5;i++){
+     const k=x+side*1.96*i
+     b.bar(u,k,k+side,.087,paint,.014)
+   }
+ }
+}
+
+function arterial(b,j){
+ waitingArea(b,j.s)
+ for(let d of [-1,1])refugeIsland(b,j.s+d*j.walk,d)
+ for(const x of [1.8,5.4,9]){
+   for(let u=j.s-9.6;u<j.s+9;u+=3)b.line(u,u+1.47,x,.137)
+ }
+ // Return guide around the outer right corner.
+ const bend=t=>[j.s-12.6+10.8*Math.sin(t),14.4+10.8*(1-Math.cos(t))]
+ for(let i=2;i<10;i+=2)b.slash(...bend(i*.15),...bend(i*.15+.137),.126)
+}
+
+function centreCircle(b){
+ const v=5650,pt=(i,r)=>point(v+r*Math.sin(i*Math.PI/16),-1.86+r*Math.cos(i*Math.PI/16),.016)
+ for(let i=0;i<32;i++){
+   b.quad('paint',pt(i,1.04),pt(i,1.23),pt(i+1,1.23),pt(i+1,1.04),paint)
+   b.quad('paint',pt(i,.49),pt(i,.627),pt(i+1,.627),pt(i+1,.49),paint)
+ }
+}
+
 function crosswalk(b,j){
  const {s,walk}=j
  for(const d of [-1,1]){
    const u=s+d*walk,l=far(u),r=edge(u)
+   if(j.rows===2)cycleCrossing(b,j,d)
    const stripes=Math.round((r-l)/.925)
    for(let i=0;i<stripes;i++){
      const x=l+(i+.5)*(r-l)/stripes
+     if(j.key==='centre'&&x> -4.24&&x< -1.88)continue
      b.line(u-1.91,u+1.91,x,.474)
    }
-   if(d>0)b.bar(u+3.19,l+.27,-(s===6030?2.06:3.17),.365)
+   if(d>0)b.bar(u+3.19,l+.27,-(s===6030?2.06:j.key==='centre'?4.27:3.17),.365)
    else b.bar(u-3.02,-1.68,r-.26,.365)
  }
 }
@@ -134,6 +215,8 @@ export function intersections(b,a,z){
  for(const j of junctions){
    if(j.s<a||j.s>=z)continue
    if(j.key)crosswalk(b,j)
+   if(j.key==='centre')arterial(b,j)
+   if(j.s===5650)centreCircle(b)
    for(const side of [-1,1])if(!j.side||side===j.side){arm(b,j,side);sideStreet(b,j,side)}
  }
 }

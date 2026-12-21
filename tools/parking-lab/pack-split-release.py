@@ -19,6 +19,8 @@ from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 MIB = 1024 * 1024
 ZIP_LIMIT, TOTAL_LIMIT, FILE_LIMIT, ENTRY_LIMIT, MAX_MEMBERS = 64*MIB, 256*MIB, 64*MIB, 20*MIB, 256
 LEGACY_HTML_SHA = "4c037337bdb7bcc60afef4f95f8c907bddfa78cf121100a6281006a64c3d8b19"
+TOOL_590_SHA = "a7debbddcf8c7a0cdaf91e30ff5c6380b5044a7317cc781933ea7b910e00a389"
+ATTRIBUTION_590_SHA = "8859a84d4d7074449f187f1d41cbe93955edc355056d441ae3f6c058e5d17cae"
 TOOL_580_SHA = "31ed6ef4876586f640cb762cb931e715fac3b91e3a02f3e2778cc9439273ed4c"
 ATTRIBUTION_580_SHA = "c80c2f141aa49ed4d302eaccc3e4caf25f78ba8e553321a3b32917c584cce8da"
 TOOL_570_SHA = "a2827a777cf5acc1c38ab573a439576c36cacd2c8501cede17c20d4deb1bb075"
@@ -223,16 +225,21 @@ def packing_inputs(args):
     need(digest(assets[engine])==THREE_RUNTIME_SHA,"changed Three.js output; approve an updated engine lock first")
     refs=reference_graph(assets,declared,engine)
     tool=read_plain(args.tool_json,16*1024)
-    attr=read_plain(args.attribution,4817)
+    attr=read_plain(args.attribution,5218)
     lic=read_plain(args.three_mit,1081)
     version_line = re.compile(rb'(?m)^  "version": "[0-9A-Za-z.+-]+",\n')
-    legacy, replacements = version_line.subn(b'  "version": "5.4.2",\n',tool)
-    current = version_line.sub(b'  "version": "5.7.0",\n',tool)
-    city = version_line.sub(b'  "version": "5.8.0",\n',tool)
-    has_city = digest(city)==TOOL_580_SHA
-    need(replacements==1 and (has_city or digest(current)==TOOL_570_SHA or digest(legacy)==TOOL_542_SHA),
-         "tool.json differs from verified metadata beyond the version field")
-    expected = ATTRIBUTION_580_SHA if has_city else ATTRIBUTION_SHA
+    expected = None
+    for number, tool_hash, attr_hash in (
+        (b'5.9.0', TOOL_590_SHA, ATTRIBUTION_590_SHA),
+        (b'5.8.0', TOOL_580_SHA, ATTRIBUTION_580_SHA),
+        (b'5.7.0', TOOL_570_SHA, ATTRIBUTION_SHA),
+        (b'5.4.2', TOOL_542_SHA, ATTRIBUTION_SHA),
+    ):
+        normalized, replacements = version_line.subn(b'  "version": "'+number+b'",\n',tool)
+        if replacements == 1 and digest(normalized) == tool_hash:
+            expected = attr_hash
+            break
+    need(expected is not None,"tool.json differs from verified metadata beyond the version field")
     need(digest(attr)==expected,"attribution does not match the verified tool metadata")
     need(len(lic)==1081 and digest(lic)==MIT_SHA,"not the exact repository Three.js 0.185.1 MIT notice")
     metadata=parse_json(tool)

@@ -11,5 +11,14 @@ export const forecourts=[
 export const lotAt=(s,side)=>forecourts.find(([k,d])=>s===k&&d===side)
 export const kerb=(s,side)=>side>0?edge(s):far(s)
 export const school=(s,side)=>side===1&&s>=701&&s<=794
-export const entrance=(s,side)=>side>0&&(s===756||s===6408)
+export const entrance=(s,side)=>side>0&&s===756||compound(s,side)?.[0]===s
 export const lotMid=(s,side)=>kerb(s,side)+6.08*side
+
+// Give compounds a contiguous perimeter, with landscaped openings to the
+// towers behind. Don't put a second ground-floor shop across their drive.
+export const compounds=[
+  [612,1,32],[1220,-1,33],[5850,1,34],[6170,-1,35],[6408,1,25]
+]
+export function compound(s,side){
+  return compounds.find(([mid,dir])=>dir===side&&Math.abs(mid-s)<=36)
+}
