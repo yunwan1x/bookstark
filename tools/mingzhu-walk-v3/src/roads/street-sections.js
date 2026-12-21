@@ -14,13 +14,16 @@ const themes=[
  {id:'brick',color:'#ba9987',band:'#885f51',joint:'pavers'},
 ];
 const white='#f2efdc',step=48;
-export function streetSections(T,world,ground,layout,plan,water,trees,access,bays,walks=[]){
+export function streetSections(T,world,ground,layout,plan,water,trees,access,bays,walks=[],clearLanding){
  const material=()=>new T.MeshStandardMaterial({vertexColors:true,roughness:.94,side:T.DoubleSide});
  const mats=[cityFinish(material(),'asphalt'),groundFinish(material(),'pavers'),groundFinish(material(),'concrete'),cityFinish(material(),'roadPaint')];
  const root=new T.Group();root.name='街道 · 骑行道与商铺前铺装';world.add(root);
  // Snap the baked crossing to the rendered road width, which can vary
  // with the lane count. Do not stretch paint onto a bridge or a driveway.
  const paths=new Map(),crossings=[];
+ // This replaces one missing walking surface, not any part of either road.
+ // Anchor to the existing crossing and the rendered west sidewalk below.
+ let taodong;
  for(const [x,z,yaw] of walks){
   const seg=layout.around(x,z).find(s=>s.road&&Math.abs(s.dx*Math.sin(yaw)+s.dz*Math.cos(yaw))>.998&&
      layout.distance(s,x,z)<.14&&s.road.tags.bridge!=='yes'&&s.road.tags.tunnel!=='yes');
@@ -31,6 +34,10 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
   if(!paths.has(key))paths.set(key,[]);
   const path={x,z,w,yaw,s,c,name:seg.road.name};
   paths.get(key).push(path);crossings.push(path);plan.reserveWalk(path);
+  if(clearLanding&&seg.road.id==='rim-828421113-3123'&&x===9398.9&&z===-15551.46&&yaw===-1.97604&&w===7){
+   const u=w/2+.71,X=x-c*u,Z=z+s*u;
+   if(layout.free(X,Z,.57)&&!water(X,Z))taodong={x,z,seg};
+  }
  }
  const live=new Map(),todo=[],tint=new T.Color();
  // Keep a small spatial lookup for the same curved strips we actually draw.
@@ -124,8 +131,8 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
    let bend=()=>0,apron;
    function quad(points,paint,h,batch=3){
     const first=xyz.length/3;tint.set(paint);
-    for(const [d,u] of points){
-     const [x,z]=point(d,u+bend(d));xyz.push(x,ground(x,z)+h,z);colors.push(tint.r,tint.g,tint.b);
+    for(const [d,u,rise=0] of points){
+     const [x,z]=point(d,u+bend(d));xyz.push(x,ground(x,z)+h+rise,z);colors.push(tint.r,tint.g,tint.b);
     }
     faces[batch].push(first,first+2,first+1,first,first+3,first+2);
    }
@@ -147,6 +154,36 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
      for(const pt of corners)if(Math.abs(pt[0]-joint.at)<1e-6)pt[0]+=pt[1]*joint.slope;
     }
     quad(corners,paint,h,batch);
+   }
+   function joinTaodong(seam,v,batch){
+    // Local d follows Xinbianhe Rd east; positive u faces the railway.
+    const dx=taodong.x-s.x,dz=taodong.z-s.z,at=dx*a+dz*b,side=dx*b-dz*a;
+    if(Math.abs(seam-at+3.871)>.025||Math.abs(v-8.79)>.02||Math.abs(side)>.02||
+       !plan.reserved(...point(seam+len*.5,6.29)))return;
+    const left=at+.365,right=left+1.30,pad=side+4.77,turn=side+8.50,lo=turn-.65,hi=turn+.65;
+    const pieces=[[left,right,pad,hi],[seam,left,lo,hi]],grade=ground(taodong.x,taodong.z);
+    if(!Number.isFinite(grade))return;
+    for(const [d,D,u,U] of pieces){
+     if(access.occupied(...point((d+D)/2,(u+U)/2),a,b,U-u,D-d))return;
+     const n=Math.ceil((D-d)/.40),m=Math.ceil((U-u)/.40);
+     for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){
+      const [x,z]=point(d+(D-d)*i/n,u+(U-u)*j/m);
+      const y=ground(x,z);
+      if(!layout.free(x,z,.12)||water(x,z)||trees.nearPlant(x,z,.16)||!clearLanding(x,z)||
+         !Number.isFinite(y)||Math.abs(y-grade)>.12)return;
+     }
+    }
+    // Same ground, paving batch and spatial index as the adjacent real strip.
+    // The first half metre ramps down 2.6cm from the existing tactile pad.
+    const ramp=pad+.50;
+    quad([[left,pad,.026],[left,ramp],[right,ramp],[right,pad,.026]],theme.color,.123,batch);
+    quad([[left,ramp],[left,hi],[right,hi],[right,ramp]],theme.color,.123,batch);
+    quad([[seam,lo],[seam,hi],[left,hi],[left,lo]],theme.color,.123,batch);
+    for(const [d,D,u,U] of pieces){
+     const [x,z]=point((d+D)/2,(u+U)/2);
+     // Do not seed a new cycle lane or new background actors.
+     bands.push({x,z,a,b,half:(D-d)/2,radius:(U-u)/2,slope:0,type:'walk'});
+    }
    }
    function cycle(d,u,side){
     // Bicycle stencil in local lane coordinates, aligned with traffic.
@@ -258,6 +295,8 @@ export function streetSections(T,world,ground,layout,plan,water,trees,access,bay
       strip(d,v,walk,len,theme.color,.123,theme.joint==='pavers'?1:2);
       for(const side of [-1,1])strip(d,v+side*(walk*.5-.16),.18,len,theme.band,.145);
      }
+     if(taodong?.seg===s&&sign===1&&k===25&&walk===2.8&&!shifted&&!parking.length)
+      joinTaodong((k+1)*len,v,theme.joint==='pavers'?1:2);
      if(theme.id==='brick')strip(d,v,walk,.15,theme.band,.146);
      const zone=zoneAt(x,z);
      if(zone){
