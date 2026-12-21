@@ -51,20 +51,21 @@ export function rollingWheel(model){
 }
 
 // Roll the painted crown down either side of the tyre.
-function mudguard(b,z,r,front,wide,color){
+function mudguard(b,z,r,front,wide,color,coarse=false){
   const a=front?-1.047:-1.15,span=front?2.58:3.16
-  const w=wide?.071:.044
+  const w=wide?.071:.044,steps=coarse?6:12
+  const section=coarse?[-1,0,1]:[-1.04,-1,-.72,.72,1,1.04],n=section.length
   const vs=[],idx=[]
-  for(let i=0;i<=12;i++){
-    const t=a+span*i/12
-    for(const d of [-1.04,-1,-.72,.72,1,1.04]){
+  for(let i=0;i<=steps;i++){
+    const t=a+span*i/steps
+    for(const d of section){
       const radius=r+(Math.abs(d)>1?-.012:Math.abs(d)===1?.009:.033)
       vs.push(w*d,r+radius*cos(t),z+radius*sin(t))
     }
     if(i===0)continue
-    for(let j=0;j<5;j++){
-      const k=i*6+j
-      idx.push(k-6,k,k+1,k-6,k+1,k-5)
+    for(let j=0;j<n-1;j++){
+      const k=i*n+j
+      idx.push(k-n,k,k+1,k-n,k+1,k-n+1)
     }
   }
   const g=new T.BufferGeometry()
@@ -308,43 +309,75 @@ function cityFrame(b,ink,detail,shared){
 
 // At street distances the paint, carrier, lamps, helmet and wheel travel
 // must still agree with the close model. Omit cables and small fittings.
-function distanceModel(b,m,ink,delivery,sport){
+function distanceModel(b,m,ink,delivery,sport,shared){
   const {front,rear,radius:r,powered,gripY:y,gripZ:z}=m
-  b.tube([0,r,front],[0,.726,-.421],.031,ink,5)
+  mudguard(b,front,r,true,powered,powered?ink:steel,true)
+  mudguard(b,rear,r,false,powered,dark,true)
+  // Keep the fork, suspension and stays on opposite sides of the tyre
+  // envelope when the smaller batches replace the full chassis.
+  for(const d of sides){
+    const u=d*(powered?.085:.064),tip=[u,2*r+.027,-.46]
+    b.tube([u,r,front],tip,powered?.025:.018,powered?steel:ink,5)
+    b.tube(tip,[0,.726,-.421],.017,ink,4)
+  }
   b.tube([0,.7,-.423],[0,y,-.38],.023,dark,5)
   b.tube([-.303,y,z],[.303,y,z],.022,dark,5)
+  // The wrist is fixed to the grip even when the elbow is animated.
+  for(const d of sides)b.add(new T.SphereGeometry(1,6,4).scale(.052,.041,.041),
+    0xf2ba8d,d*m.gripX,y,z-.014)
   if(powered){
-    b.add(profile([[.15,.155,.2,-.07],[.22,.18,.235,-.085],
-      [.228,.144,.23,-.079]],6,.45),dark,0,0,0)
-    b.add(profile([[.18,.137,.123,.169],[.491,.188,.241,.289],
-      [.571,.195,.342,.349],[.693,.172,.311,.317]],8,.57),ink,0,0,0)
-    b.add(profile([[.19,.16,.045,-.247],[.55,.185,.087,-.389],
-      [.655,.17,.133,-.416],[.85,.074,.061,-.39]],8,.64),ink,0,0,0)
-    b.tube([0,.211,rear],[0,.551,.37],.058,steel,5)
+    b.add(profile([[.15,.155,.185,-.07],[.22,.18,.197,-.075],
+      [.228,.144,.18,-.064]],8,.45),dark,0,0,0)
+    b.add(profile([[.18,.134,.1,.157],[.412,.178,.115,.157],
+      [.498,.182,.136,.164]],8,.57),dark,0,0,0)
+    b.add(profile([[.497,.137,.277,.316],[.571,.195,.342,.349],
+      [.646,.187,.327,.332],[.693,.164,.284,.312]],8,.57),ink,0,0,0)
+    b.add(profile([[.19,.16,.039,-.234],[.385,.183,.057,-.282],
+      [.511,.183,.09,-.366],[.575,.179,.121,-.402],
+      [.655,.17,.133,-.416],[.785,.126,.08,-.401],[.945,.052,.051,-.39]],8,.64),ink,0,0,0)
+    for(const d of sides){
+      b.add(profile([[.265,.026,.071,.167],[.421,.05,.182,.238],
+        [.576,.059,.26,.31]],6,.61),ink,d*.139,0,0)
+      b.tube([d*.102,r,rear],[d*.114,.546,.37],.031,steel,5)
+      b.tube([d*.082,r,rear],[d*.078,.276,.145],.023,steel,5)
+    }
     if(sport){
-      b.box(0,y,-.394,.338,.141,.179,ink)
-      b.box(0,y,-.49,.24,.052,.032,0xdbe7f0)
+      b.add(profile([[y-.094,.096,.063],[y-.054,.171,.097],[y+.031,.163,.09],
+        [y+.068,.002,.003]],8,.5),ink,0,0,-.394)
+      b.box(0,y-.009,-.486,.257,.073,.044,dark)
+      for(const d of sides)b.box(.06*d,y-.006,-.51,.11,.037,.014,0xf1f9ff,0,0,d*.08)
     }else{
-      b.tube([0,y,-.342],[0,y,-.497],.089,ink,7)
-      b.tube([0,y,-.491],[0,y,-.525],.064,0xfff4d9,7)
+      // Closed housing and lens. A tube alone leaves a hole in the
+      // headlamp when another rider approaches the camera head-on.
+      b.add(new T.CylinderGeometry(.089,.089,.155,10),ink,0,y,-.4195,0,PI/2)
+      b.tube([0,y,-.491],[0,y,-.525],.069,alloy,10)
+      b.add(new T.CircleGeometry(.069,10),0xfff4d9,0,y,-.525,PI)
     }
     b.add(new T.SphereGeometry(1,8,4).scale(.17,.06,.32),rubber,0,.688,.319)
     for(const d of sides){
       b.tube([d*.169,y,z],[d*.254,1.178,-.391],.01,rubber,3)
-      b.box(d*.254,1.178,-.391,.103,.068,.032,rubber)
+      b.add(new T.SphereGeometry(1,6,3).scale(.058,.039,.024),rubber,d*.254,1.178,-.391)
+      b.add(new T.SphereGeometry(1,6,3).scale(.025,.052,.018),amber,d*.135,.639,-.511,-d*.73)
     }
     b.box(0,.628,.696,.17,.05,.034,tail)
     b.box(0,.506,.728,.19,.11,.016,0xc2d9d2,0,-.22)
   }else{
-    b.tube([0,r,rear],[0,.304,.057],.022,ink,5)
-    b.tube([0,.304,.057],[0,.726,-.423],.041,ink,6)
+    for(const d of sides){
+      b.tube([d*.064,r,rear],[d*.067,.304,.057],.016,ink,5)
+      b.tube([d*.064,r,rear],[d*.033,.68,.166],.014,ink,5)
+      b.tube([d*.063,r,rear],[d*.069,.717,.615],.012,steel,4)
+    }
+    b.tube([0,.304,.057],[0,.479,-.173],.036,ink,5)
+    b.tube([0,.479,-.173],[0,.726,-.423],.036,ink,5)
+    if(shared){
+      b.add(profile([[.27,.011,.253,.301],[.314,.02,.281,.306],[.388,.016,.21,.281]],6,.48),ink,.093,0,0)
+      b.box(0,.644,.344,.125,.05,.069,dark,0,.45)
+    }else b.tube([0,.451,.101],[0,.521,-.199],.02,ink,4)
     b.tube([0,.3,.057],[0,.877,.211],.026,ink,6)
-    b.tube([0,r,rear],[0,.68,.166],.019,ink,5)
     b.box(0,.867,.211,.167,.05,.24,dark)
     b.box(0,.718,.503,.14,.026,.345,dark)
-    b.tube([0,r,rear],[0,.717,.615],.012,steel,4)
     for(const h of [.694,.789,.875])
-      b.add(profile([[h,.153,.123],[h+.022,.153,.123]],8,.5),dark,0,0,-.636)
+      b.add(profile([[h,.153,.123],[h+.022,.153,.123]],8,.5),shared&&h===.694?ink:dark,0,0,-.636)
     for(const d of sides)b.tube([d*.065,r,front],[d*.142,.895,-.61],.01,steel,4)
   }
   if(delivery){
@@ -372,7 +405,7 @@ export function cycleModel(ink,m,{delivery=false,parked=false,far=false,sport=de
     tint===steel||tint===tail||tint===amber?.56:tint===0xffffff?.33:0
   const b=kit(coat),{radius,front,rear,powered}=m
   if(far){
-    distanceModel(b,m,ink,delivery,sport)
+    distanceModel(b,m,ink,delivery,sport,shared)
     return b.geometry()
   }
   if(parked){

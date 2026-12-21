@@ -2,7 +2,7 @@ import * as T from 'three'
 import {pose,rise} from './route.js'
 import {rand} from './geom.js'
 import {kit,profile} from './people.js'
-import {cartoonHead,complexion,helmetMesh} from './cartoon-head.js'
+import {cartoonHead,complexion,distantHead,helmetMesh} from './cartoon-head.js'
 import {links,armPose,fitLink} from './cycle-pose.js'
 import {nearRiders,allRiders} from './cycle-flow.js'
 
@@ -50,11 +50,8 @@ export function pedestrians(scene){
   const distant=batch(cloth([[.85,.18,.14],[1.18,.185,.154],
     [1.337,.205,.114],[1.401,.077,.082]],8),garment,allRiders)
   const remoteSleeve=batch(shape(.072,.055,5).scale(1,.31,1).translate(0,-.143,0),plain,allRiders*4)
-  const remoteHead=kit()
-  remoteHead.egg(0,1.561,-.021,.12,.134,.126,0xe8ad80)
-  remoteHead.add(profile([[1.485,.083,.056],[1.584,.13,.087],[1.646,.123,.081]],8),0x332a29,0,0,.057)
-  remoteHead.cyl(0,1.419,0,.064,.071,.106,0xe8ad80)
-  const distantHeads=batch(remoteHead.geometry(),garment,allRiders)
+  const distantHeads=batch(distantHead(),garment,allRiders)
+  distantHeads.name='Distant cartoon head'
   const distantCaps=batch(cloth([[1.621,.148,.164,.42],[1.653,.147,.161],
     [1.739,.102,.114],[1.775,.007,.008]],8),garment,allRiders)
   const helmet=batch(helmetMesh(),garment,nearRiders)

@@ -39,6 +39,51 @@ test('walkers and riders share four self-contained cartoon heads',()=>{
   crowd.end()
   assert.ok(heads.every(m=>m.count>0))
   assert.equal(heads.reduce((n,m)=>n+m.count,0),24)
+  crowd.begin()
+  crowd.rider(7,new T.Matrix4(),bicycle,false,2,5,.5,false)
+  crowd.end()
+  const far=root.getObjectByName('Distant cartoon head')
+  assert.equal(far.count,1)
+  assert.equal(far.material.map,null)
+  const {position,color}=far.geometry.attributes
+  const eyes=new Set()
+  for(let i=0;i<position.count;i++){
+    if(position.getZ(i)<-.119&&position.getY(i)>1.53&&position.getY(i)<1.59&&color.getX(i)<.07){
+      eyes.add(Math.sign(position.getX(i)))
+    }
+  }
+  assert.deepEqual([...eyes].sort(),[-1,1])
+  assert.ok(far.geometry.index.count/3<=228)
+})
+
+test('distant cycle variants retain the mudguards and separate lamp and frame silhouettes',()=>{
+  for(const model of [scooter,bicycle]){
+    const simple=cycleModel(0x327688,model,{far:true})
+    const alternate=cycleModel(0x327688,model,{far:true,sport:true,shared:true})
+    assert.notDeepEqual(simple.attributes.position.array,alternate.attributes.position.array)
+    if(model.powered){
+      const lamp=new T.Mesh(simple),ray=new T.Raycaster()
+      for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
+        if(i*i+j*j>20)continue
+        ray.set(new T.Vector3(i*.013,model.gripY+j*.013,-1),new T.Vector3(0,0,1))
+        const [hit]=ray.intersectObject(lamp)
+        assert.ok(hit&&Math.abs(hit.point.z+.525)<.0001,'open lens at '+[i,j])
+      }
+      lamp.material.dispose()
+    }
+    for(const geo of [simple,alternate]){
+      const {position}=geo.attributes
+      assert.ok(geo.index.count/3<900)
+      for(const z of [model.front,model.rear]){
+        let guard=0
+        for(let i=0;i<position.count;i++){
+          if(Math.abs(position.getZ(i)-z)<.115&&position.getY(i)>2*model.radius&&
+             position.getY(i)<2*model.radius+.04&&Math.abs(position.getX(i))<.08)guard++
+        }
+        assert.ok(guard>=3,'guard at '+z)
+      }
+    }
+  }
 })
 
 test('hands land on the grips, feet follow the crank and a stopped rider braces on the left',()=>{
@@ -78,8 +123,9 @@ test('hands land on the grips, feet follow the crank and a stopped rider braces 
 
 test('rolling tyres have clearance at the fork crown, mudguards and battery housing',()=>{
   const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),p=new T.Vector3()
-  for(const [model,style] of [[bicycle,{}],[bicycle,{shared:true}],[scooter,{}],[scooter,{sport:true,delivery:true}]]){
-    const g=cycleModel(0x418890,model,style)
+  const variants=[[bicycle,{}],[bicycle,{shared:true}],[scooter,{}],[scooter,{sport:true}],[scooter,{sport:true,delivery:true}]]
+  for(const [model,style] of variants)for(const far of [false,true]){
+    const g=cycleModel(0x418890,model,{...style,far})
     const positions=g.attributes.position,index=g.index.array
     const r=model.radius,tyre=model.powered?.043:.024
     for(const z of [model.front,model.rear]){

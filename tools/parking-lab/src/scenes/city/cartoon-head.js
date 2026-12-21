@@ -6,6 +6,22 @@ const hair=[0x302b2b,0x482f27,0x262633,0x53433e]
 const skin=[0xf2ba8d,0xffc697,0xda9968,0xeeb487]
 export const complexion=id=>skin[id&3]
 
+// Distant riders still need a readable face in a queue. The lower-poly
+// dome and open neck leave room for eyes and straps in the same draw.
+export function distantHead(){
+  const b=kit(),ink=0x31232b,tone=complexion(0)
+  b.add(new T.SphereGeometry(1,12,6).scale(.12,.137,.126),tone,0,1.569,-.021)
+  b.add(profile([[1.485,.083,.056],[1.584,.13,.087],[1.646,.123,.081]],8),0x332a29,0,0,.057)
+  b.tube([0,1.366,0],[0,1.476,0],.067,tone,6)
+  b.add(profile([[1.616,.148,.165],[1.628,.15,.166]],10),ink,0,0,0)
+  for(const d of [-1,1]){
+    b.add(new T.CircleGeometry(1,7).scale(.013,.018,1),ink,d*.046,1.558,-.14,PI-d*.41)
+    b.tube([0,1.505,-.136],[d*.024,1.515,-.137],.004,0x883f39,3)
+    b.tube([d*.123,1.621,-.051],[d*.088,1.463,-.047],.007,ink,3)
+  }
+  return b.geometry()
+}
+
 // The eyes, brows and smile follow the head in profile and in the mirrors.
 // All features share a single instanced draw, with no image or billboard.
 export function cartoonHead(style){
