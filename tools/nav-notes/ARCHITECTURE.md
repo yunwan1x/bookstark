@@ -1,4 +1,4 @@
-# 极简导航 & 随记 · v2.4.0
+# 极简导航 & 随记 · v2.5.0
 
 ## 运行结构
 
@@ -9,7 +9,7 @@
 | app | mount 组装静态模板，shell 处理快捷键，layout 管理视图，store 管理业务数据、偏好和临时状态，defaults 提供新安装示例 |
 | features/navigation | board 渲染网址网格和列表，groups 管理分组栏，organize 处理排序、移动和分组合并，links 解析地址，link-menu 提供临时直开、快捷操作和关联速记，form 与 link-editor 管理编辑表单和图标 |
 | features/environments | switch 处理公网、内网两档指示灯、分段开关和键盘操作 |
-| features/notes | syntax 识别标签、命令与路径，tags 统计标签，tag-picker 处理筛选和多选，tag-manager 处理改名、合并与移除。commands 渲染正文和清单，notebook 展示速记，actions 管理手势和批量操作，editor、composer 和 drafts 负责编辑、新建与草稿 |
+| features/notes | syntax 识别标签、命令与路径，tags 统计标签，tag-picker 处理筛选和多选，tag-manager 处理改名、合并与移除。commands 渲染正文和清单，notebook 展示速记，actions 管理手势和批量操作，editor、composer 和 drafts 负责编辑、新建与草稿。insert 处理工具栏和快捷键，format 处理 Markdown 选区变换 |
 | features/search | palette 管理全局搜索、环境入口与复制操作 |
 | features/settings | drawer 管理视图和主题，backup 处理导入、导出与恢复预览，merge 合并数据，history 调度与展示快照，trash 管理删除和恢复 |
 | platform | storage、snapshots、clipboard、icons、brands 封装浏览器和宿主能力 |
@@ -49,3 +49,7 @@ DOM 决定排版、点击区域、链接和焦点。原生控件直接处理表�
 `tests/workflows.cjs` 检查小屏环境切换、分组、关联、待办、批量操作、回收站、搜索定位、备份轮换、异常导入与编号冲突合并。`tests/gestures.cjs` 检查触屏分段开关、跨组移动、滑动和撤销。真实宿主的安装升级、同步与工作区权限需独立验收。
 
 `tests/modern.cjs` 覆盖 1440、390、320 像素下的列表偏好、长简介、快捷菜单和速记插入工具。
+
+已有速记在原条目位置挂载编辑表单，切换记录、重绘列表时将表单移回宿主。网址菜单新建关联速记仍使用弹窗。正文以纯文本存储，预览和保存后的正文共用受限 Markdown 渲染器。
+
+`tests/inline.cjs` 覆盖原地编辑、快捷键、草稿恢复、触屏工具栏和表格后的待办位置。

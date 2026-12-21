@@ -9,7 +9,7 @@ export function readDraft(key) {
 
 export function writeDraft(key, draft) {
   try {
-    if (draft?.text) localStorage.setItem(prefix + key, JSON.stringify(draft));
+    if (draft?.text || draft?.base !== undefined) localStorage.setItem(prefix + key, JSON.stringify(draft));
     else localStorage.removeItem(prefix + key);
     return true;
   } catch {

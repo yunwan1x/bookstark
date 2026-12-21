@@ -1,5 +1,5 @@
 import { bindItemEditing, syncTargets } from '../../ui/edit-mode.js';
-import { bindNoteEditor, openNoteEditor } from './editor.js';
+import { bindNoteEditor, openNoteEditor, parkEditor } from './editor.js';
 import { $, esc } from '../../ui/dom.js';
 import { data, networks, state, commitData, viewPrefs } from '../../app/store.js';
 import { copyText } from '../../platform/clipboard.js';
@@ -50,6 +50,7 @@ export function matchesView(note, key) {
 }
 
 export function renderMemoGrid() {
+  parkEditor();
   const q = state.searchQuery.trim().toLowerCase();
   const name = filterName(state.activeTag);
   const tasks = new Map();
@@ -152,15 +153,8 @@ export function renderMemoGrid() {
         esc(note.id) +
         '">' +
         (state.selecting ? '<input type="checkbox" data-select-note aria-label="选择速记">' : '') +
-        '<div class="memo-head">' +
-        '<div class="memo-tags' +
-        (tags.length === 1 && tags[0] === name && body ? ' same-tag' : '') +
-        '">' +
-        tagsHtml +
-        '</div>' +
-        '</div>' +
         bodyHtml + renderRelations(note, byId) +
-        '<div class="memo-foot"><span>' +
+        '<div class="memo-foot"><div class="memo-tags">' + tagsHtml + '</div><span>' +
         esc(formatTime(note.updatedAt || note.createdAt)) +
         '</span><span>' +
         (note.pinned ? '<i class="fa-solid fa-thumbtack"></i> 已置顶' : note.archived ? '已归档' : '') +
@@ -239,5 +233,7 @@ export function bindNotebook() {
       renderMemoGrid();
       return;
     }
+    if (e.target.closest('button, a, label, input') || !window.getSelection().isCollapsed) return;
+    openNoteEditor(id);
   };
 }

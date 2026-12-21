@@ -25,7 +25,7 @@ export function bindComposer() {
     if (event.target.closest('button')) event.preventDefault();
   });
   $('noteComposer').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.isComposing) fold();
+    if (e.key === "Escape" && !e.isComposing) { e.stopPropagation(); fold(); }
   });
   $('write').onclick = () => {
     const composer = $('noteComposer');
@@ -36,6 +36,7 @@ export function bindComposer() {
       prefill = name ? '#' + name + ' ' : '';
       input.value = prefill;
     }
+    composer.dispatchEvent(new Event('editor-reset'));
     input.focus();
     input.dispatchEvent(new Event('input'));
     composer.classList.remove('opening');
@@ -107,7 +108,7 @@ export function bindComposer() {
     submitComposer();
   };
   $('noteInput').addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    if (!e.isComposing && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       submitComposer();
     }

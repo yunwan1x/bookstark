@@ -53,7 +53,8 @@ export function defaultData() {
     })),
     notes: ['#服务器 查看日志\ndocker logs -f web', '#今天\n- [ ] 整理书签\n- [ ] 同步笔记'].map(
       (content, i) => ({
-        id: genId(),
+        // Sample notes can be edited before the first data save. Keep draft keys stable.
+        id: 'sample-note-' + i,
         content,
         pinned: false,
         archived: false,

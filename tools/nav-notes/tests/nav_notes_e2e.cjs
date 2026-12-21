@@ -280,6 +280,7 @@ function startStaticServer(root) {
     await require('./gestures.cjs')({browser, url, errors});
     await require('./desk.cjs')({browser, url, shots: SHOT_DIR, errors});
     await require('./modern.cjs')({browser, url, errors});
+    await require('./inline.cjs')({browser, url, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
     console.log('PASS: NavNotes E2E (two separate tabs, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');
   } finally {

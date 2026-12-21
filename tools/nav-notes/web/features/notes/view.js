@@ -13,7 +13,12 @@ export const notebook = `
 
   <!-- Right Composer + Feed -->
   <main class="feed-col">
-<div class="paper-head"><h2>速记</h2><h2 id="filterHeading"></h2>${editControls('notes', '<button id="write" title="新建速记"><i class="fa-solid fa-plus"></i> 新建</button>')}</div>
+<div class="paper-head"><h2>速记</h2><h2 id="filterHeading"></h2>
+    <div class="note-tools">
+      <button id="todoFilter" aria-pressed="false"><i class="fa-solid fa-list-check"></i> 待办 <span id="todoCount"></span></button>
+      <button id="selectNotes" aria-pressed="false">多选</button>
+    </div>
+${editControls('notes', '<button id="write" title="新建速记"><i class="fa-solid fa-plus"></i> 新建</button>')}</div>
 <form class="composer" id="noteComposer">
       ${insertTools}
 <textarea id="noteInput" aria-label="新建速记" rows="2" placeholder="写点什么，输入 # 添加标签"></textarea>
@@ -29,10 +34,6 @@ export const notebook = `
       </div>
     </form>
 
-    <div class="note-tools">
-      <button id="todoFilter" aria-pressed="false"><i class="fa-solid fa-list-check"></i> 待办 <span id="todoCount"></span></button>
-      <button id="selectNotes" aria-pressed="false">多选</button>
-    </div>
     <div class="bulk-tools" id="bulkBar" hidden>
       <button id="checkAll">全选</button><button id="bulkTags">加标签</button>
       <button id="bulkArchive">归档</button><button id="bulkTrash">删除</button>

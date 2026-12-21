@@ -93,9 +93,9 @@ module.exports = async function notesTags({ browser, url, errors }) {
   await tap('#editTags');
   await row('工作').tap();
   await tap('#applyTags');
-  assert(await page.isVisible('#noteDialog'));
+  assert(await page.isVisible('#memoGrid #editNoteForm'));
   assert.equal(await page.inputValue('#editNoteText'), '#项目 周报\n' + literal);
-  await tap('#noteDialog .icon-close');
+  await tap('#editNoteForm .icon-close');
   assert.deepEqual((await read()).slice(1), notes);
   await tap('[data-edit-mode=notes]');
 

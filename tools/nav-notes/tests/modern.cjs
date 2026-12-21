@@ -40,6 +40,8 @@ module.exports = async function modern({ browser, url, errors }) {
     await page.click('#noteComposer [data-insert=task]');
     await page.keyboard.insertText('整理网址');
     await page.keyboard.press('Enter');
+    assert.equal(await page.inputValue('#noteInput'), '- [ ] 整理网址\n- [ ] ');
+    await page.keyboard.press('Enter'); // Empty task ends the list.
     await page.click('#noteComposer [data-insert=code]');
     await page.keyboard.insertText('docker ps');
     assert.equal(await page.inputValue('#noteInput'), '- [ ] 整理网址\n`docker ps`');
@@ -50,7 +52,7 @@ module.exports = async function modern({ browser, url, errors }) {
     await page.click('[data-edit-mode=notes]');
     await memo.click();
     await page.click('#editNoteForm [data-insert=link]');
-    assert((await page.inputValue('#editNoteText')).endsWith(' https://'));
+    assert((await page.inputValue('#editNoteText')).endsWith('[链接文字](https://)'));
     await page.close();
   }
   console.log('PASS: grid/list preferences, long descriptions, quick menu and note insertion at 1440/390/320');

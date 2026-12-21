@@ -20,7 +20,7 @@ module.exports = async function editMode({ browser, url, errors }) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await page.waitForTimeout(650);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.waitForSelector(dialog + '[open]');
+    await page.waitForSelector(dialog === '#noteDialog' ? '#memoGrid #editNoteForm' : dialog + '[open]');
   }
   async function toggle(view, on) {
     const control = page.getByRole('switch', { name: '编辑' });
@@ -61,7 +61,7 @@ module.exports = async function editMode({ browser, url, errors }) {
   const original = await page.inputValue('#editNoteText');
   await page.fill('#editNoteText', '不要保存');
   await page.tap('#archiveNote');
-  await page.tap('#editNoteForm .modal-foot [data-close-dialog]');
+  await page.tap('#editNoteForm .modal-foot [data-cancel-edit]');
   await toggle('notes', true);
   await note.tap();
   assert.equal(await page.inputValue('#editNoteText'), original);
@@ -80,7 +80,7 @@ module.exports = async function editMode({ browser, url, errors }) {
   await pinned.press('Enter');
   await page.tap('#deleteNote');
   await page.tap('#deleteDialog [value=cancel]');
-  assert(await page.isVisible('#noteDialog'));
+  assert(await page.isVisible('#memoGrid #editNoteForm'));
   await page.tap('#deleteNote');
   await page.tap('#deleteDialog [value=delete]');
   await pinned.waitFor({ state: 'detached' });
