@@ -1,7 +1,7 @@
 {
   "title": "知识卡片",
   "description": "从模板画廊开始，制作名言、概念、步骤和长文卡片，实时预览并导出 PNG。",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "category": "image",
   "icon": "book-open",
   "icon_style": "solid",
@@ -18,5 +18,5 @@
     "forms": true,
     "fullscreen": true
   },
-  "notes": "独立工具版。新增模板画廊、实时预览和分步导出。"
+  "notes": "修复导入 JSON 备份时当前卡片的本地上传背景丢失的问题。"
 }

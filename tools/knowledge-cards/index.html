@@ -9966,6 +9966,16 @@ function importJson(event){
       normalizeCardPresentationState();
       normalizeCapacityState();
       normalizeTextFontState();
+      // JSON exports store uploaded backgrounds in the individual card, not twice in the draft.
+      const presentation = currentCard()?.presentation;
+      if(state.bgImageSource === "none" && !state.bgImage
+        && presentation?.bgImageSource === "upload" && typeof presentation.bgImage === "string"
+        && /^data:image\//i.test(presentation.bgImage)){
+        state.bgImage = presentation.bgImage;
+        state.bgImageName = presentation.bgImageName;
+        state.bgImageSource = "upload";
+        state.bgImageUrl = "";
+      }
       normalizeBackgroundState();
       normalizeEffectState();
       normalizeCornerState();
