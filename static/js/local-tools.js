@@ -198,9 +198,20 @@
       const workbook=JSON.parse(content()); const active=sheet && sheet.getActiveSheet && sheet.getActiveSheet();
       const id=active && active.getSheetId ? active.getSheetId() : workbook.sheetOrder[0];
       const cells=workbook.sheets[id].cellData||{};
-      const rowKeys=Object.keys(cells).map(Number); const maxRow=Math.max(-1,...rowKeys);
-      let maxCol=-1; rowKeys.forEach(r=>{maxCol=Math.max(maxCol,...Object.keys(cells[r]).map(Number));});
-      if((maxRow+1)*(maxCol+1)>1000000)throw new Error(t('native_hint'));
+      const cellLimit=1000000;
+      const cellIndex=key=>{
+        const index=Number(key);
+        return Number.isSafeInteger(index) && index>=0 && String(index)===key ? index : -1;
+      };
+      let maxRow=-1, maxCol=-1;
+      for(const rowKey of Object.keys(cells)){
+        const r=cellIndex(rowKey), row=cells[rowKey];
+        if(r<0 || !row || typeof row!=='object')continue;
+        maxRow=Math.max(maxRow,r);
+        for(const colKey of Object.keys(row))maxCol=Math.max(maxCol,cellIndex(colKey));
+        // Empty rows still have to be emitted, even when there are no columns.
+        if((maxRow+1)*Math.max(1,maxCol+1)>cellLimit)throw new Error(t('native_hint'));
+      }
       const rows=[];for(let r=0;r<=maxRow;r++){const row=[];for(let c=0;c<=maxCol;c++){
         const cell=(cells[r]||{})[c]||{}; let v=cell.v == null ? '' : String(cell.v);
         // Prevent spreadsheet formula injection in exported text cells.
