@@ -21,11 +21,23 @@ const domains = {
 const {books, cards, coverage, scenes, verification, records} = JSON.parse(document.getElementById('catalog-data').textContent);
 const byId = id => document.getElementById(id);
 const storageKey = 'living-scenes:saved';
+const savedCardPrefix = storageKey + ':card:';
+function readSaved(){
+ const raw = localStorage.getItem(storageKey);
+ let stored;
+ try { stored = JSON.parse(raw || '[]'); }
+ catch (error) { console.warn('Could not read saved cards', error); }
+ const favorites = new Set(Array.isArray(stored) ? stored : []);
+ for (const {id} of cards) {
+   const choice = localStorage.getItem(savedCardPrefix + id);
+   if (choice === '1') favorites.add(id);
+   else if (choice === '0') favorites.delete(id);
+ }
+ return favorites;
+}
 let saved = new Set();
-try {
-  const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
-  if (Array.isArray(stored)) saved = new Set(stored);
-} catch (error) { console.warn('Could not read saved cards', error); }
+try { saved = readSaved(); }
+catch (error) { console.warn('Could not read saved cards', error); }
 let selected = cards[0].id;
 let activeDomain = '';
 let activeTag = '';
@@ -305,6 +317,15 @@ function render(){
  drawList(list,false);
  drawCard(list.find(card => card.id===selected));
 }
+function refreshSaved(){
+ try {
+   const latest = readSaved();
+   if (latest.size !== saved.size || [...latest].some(id => !saved.has(id))) {
+     saved = latest;
+     render();
+   }
+ } catch (error) { console.warn('Could not refresh saved cards', error); }
+}
 function notify(message){
  clearTimeout(toastTimer);
  byId('toast').textContent = message;
@@ -419,11 +440,11 @@ byId('detail').addEventListener('click',async event=>{
      byId('detail').querySelector('[data-action="evidence"]').focus();
      break;
    case 'save':
-     const changed = new Set(saved);
-     if (changed.has(card.id)) changed.delete(card.id); else changed.add(card.id);
-     try { localStorage.setItem(storageKey,JSON.stringify([...changed])); }
+     const add = !saved.has(card.id);
+     // Write just this explicit choice. A cancellation also overrides the old array.
+     try { localStorage.setItem(savedCardPrefix + card.id, add ? '1' : '0'); }
      catch { notify('保存失败，请重试'); break; }
-     saved = changed;
+     if (add) saved.add(card.id); else saved.delete(card.id);
      render();
      (byId('detail').querySelector('[data-action="save"]') || byId('kit')).focus();
      notify(saved.has(card.id) ? '已加入我的急救箱' : '已取消收藏');
@@ -439,4 +460,8 @@ byId('detail').addEventListener('click',async event=>{
      break;
  }
 });
+window.addEventListener('storage', ({key}) => {
+ if (key === null || key === storageKey || key?.startsWith(savedCardPrefix)) refreshSaved();
+});
+window.addEventListener('pageshow', refreshSaved);
 render();
