@@ -286,11 +286,16 @@
       fractionalLiteral(tokens,i,i+1) && !literalRatio(text))) return NaN;
     return value;
   }
+  function isRational(exact) {
+    return exact && exact !== exactEuler && !exact.square && exact[2] === 0;
+  }
+  function rationalNumber(value, exact) {
+    return isRational(exact) ? exact[0]/exact[1] : value;
+  }
   function rationalValue(value, tokens, start, end, knownX) {
     // Do not perturb normal literals or estimate mathematical zero by size.
     if (end === start + 1 && typeof tokens[start] === 'number') return value;
-    const exact = expressionProof(tokens, start, end, knownX);
-    return exact && exact !== exactEuler && !exact.square && !exact[2] ? exact[0]/exact[1] : value;
+    return rationalNumber(value, expressionProof(tokens, start, end, knownX));
   }
 
   function quarterTurnValue(name, turns) {
@@ -511,8 +516,15 @@
           value = proof ? proveBinary('/',value,y) : divide(value,rationalValue(y,tokens,right,index,knownX));
         } else if (take('mod')) {
           const right = index, y = unary();
-          value = proof ? proveBinary('mod',value,y) : modulo(rationalValue(value,tokens,from,right-1,knownX),
-            rationalValue(y,tokens,right,index,knownX));
+          if (proof) value = proveBinary('mod',value,y);
+          else {
+            const leftExact = expressionProof(tokens,from,right-1,knownX);
+            const rightExact = expressionProof(tokens,right,index,knownX);
+            // Take the remainder on a common integer denominator before
+            // rounding either operand; unknown proofs keep the old fallback.
+            const exact = isRational(leftExact) && isRational(rightExact) ? exactBinary('mod',leftExact,rightExact) : null;
+            value = exact ? exact[0]/exact[1] : modulo(rationalNumber(value,leftExact),rationalNumber(y,rightExact));
+          }
         } else {
           break;
         }
@@ -1001,15 +1013,27 @@
     }
   }
 
+  function moduloContinuation(exact) {
+    if (!isRational(exact) || exact[1] === 1) return null;
+    const [n,d] = exact, decimal = String(Math.abs(n)/d);
+    const literal = literalRatio(decimal);
+    // Keep the familiar decimal when it proves the same value; otherwise
+    // reuse the exact fraction rather than a rounded display or binary value.
+    if (literal?.[0] === Math.abs(n) && literal[1] === d) return n < 0 ? '(-' + decimal + ')' : decimal;
+    return '(' + n + '/' + d + ')';
+  }
+
   function prepareInsertion(key) {
     const end = input.value.length;
     const [start, stop] = selectionIn(input);
     if (operation || !submitted || input.hasAttribute('aria-invalid') ||
         start !== end || stop !== end) return;
-    if (continuation.test(key.trim())) {
-      const integer = answerTokens ? certifiedInteger(answerTokens) : NaN;
-      const prior = Number.isSafeInteger(integer) ? integer : answer;
-      input.value = prior < 0 ? '(' + prior + ')' : String(prior);
+    const action = key.trim();
+    if (continuation.test(action)) {
+      const proof = answerTokens && expressionProof(answerTokens);
+      const integer = whole(proof), prior = Number.isSafeInteger(integer) ? integer : answer;
+      const rational = action === 'mod' ? moduloContinuation(proof) : null;
+      input.value = rational ?? (prior < 0 ? '(' + prior + ')' : String(prior));
     } else input.value = '';
     placeCaret(input, input.value.length);
   }

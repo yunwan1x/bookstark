@@ -633,3 +633,92 @@ test('unproved rounded fractional sum bounds and collapsed distinct decimal inte
   approx(integral(a,a),0);
   error(integral(a,'pi/2'),'domain');
 });
+
+
+for (const [expression, expected] of [
+  ['0.3 mod 0.1', 0], ['0.6 mod 0.2', 0], ['0.9 mod 0.3', 0],
+  ['1 mod 0.1', 0], ['3e-1 mod 1E−1', 0], ['(0.1+0.2) mod 0.1', 0],
+  ['−0.3 mod 0.1', 0], ['0.3 mod −0.1', 0], ['−0.3 mod −0.1', 0],
+  ['0.3 mod 0.2', 0.1], ['−0.35 mod 0.1', 0.05], ['0.35 mod −0.1', -0.05],
+  ['(3/10) mod (1/30)', 0], ['(15/7) mod (−4/7)', -0.142857142857143],
+  ['0.300000000000001 mod 0.1', 1e-15], ['0.299999999999999 mod 0.1', 0.099999999999999],
+  ['2 + 13 mod 5', 5], ['0.31 mod 0.1 mod 0.004', 0.002],
+  ['9007199254740991 mod 3', 1], ['50%', 0.5],
+]) test('certified rational remainder: ' + expression, () => exact(open()('expression',expression),expected));
+
+test('unknown or out-of-range proofs keep the existing numeric remainder', () => {
+  const display = n => String(Number(n.toPrecision(15)));
+  for (const [expression, expected] of [
+    ['sqrt(2) mod 1', Math.SQRT2 % 1], ['π mod 1', Math.PI % 1],
+    ['sin(45) mod 0.25', Math.SQRT1_2 % 0.25],
+    ['0.30000000000000004 mod 0.1', 0.30000000000000004 % 0.1],
+    ['0.3 mod 0.10000000000000001', 0.3 % 0.10000000000000001],
+    ['1e30 mod 3', 1e30 % 3],
+    ['9007199254740991 mod 0.1', 9007199254740991 % 0.1],
+    ['(1/100000001) mod (1/100000007)', (1/100000001) % (1/100000007)],
+  ]) exact(open()('expression',expression),display(expected));
+});
+
+test('remainder keeps divisor sign and error precedence', () => {
+  for (const [expression,expected] of [['−5 mod 3',1],['5 mod −3',-1],['−5 mod −3',-2]])
+    exact(open()('expression',expression),expected);
+  for (const expression of ['7 mod 0','7 mod −0','sqrt(2) mod (0.1+0.2−0.3)','0.3 mod (1/0)'])
+    error(open()('expression',expression),'divide_zero','Expression');
+  error(open()('expression','sqrt(-1) mod 0'),'domain','Expression');
+  error(open()('expression','1e309 mod 0'),'overflow','Expression');
+});
+
+test('shifted modulo key and entered operators continue from the previous result', () => {
+  const keypad = open();
+  exact(keypad('expression','0.1+0.2'),0.3);
+  keypad.shift();
+  assert.equal(keypad.press('%'),'0.3 mod ');
+  for (const key of ['0','.','1']) keypad.press(key);
+  exact(keypad.submit(),0);
+  const keyboard = open();
+  exact(keyboard('expression','−0.3'),-0.3);
+  assert.match(keyboard.physical(' mod '),/^\(-0\.3\) mod $/);
+  keyboard.physical('0.2');
+  exact(keyboard.submit(),0.1);
+  const fraction = open();
+  exact(fraction('expression','1/3'),'0.333333333333333');
+  fraction.shift();
+  assert.equal(fraction.press('%'),'(1/3) mod ');
+  fraction.physical('(1/6)');
+  exact(fraction.submit(),0);
+  const unknown = open();
+  exact(unknown('expression','0.30000000000000004'),0.3);
+  unknown.shift();
+  assert.equal(unknown.press('%'),'0.30000000000000004 mod ');
+  unknown.physical('0.1');
+  assert.ok(Number(unknown.submit().output) > 0);
+});
+
+test('modulo inside higher operations retains angle mode and per-term variable semantics', () => {
+  exact(open()('expression','cos(π/2+(0.3 mod 0.1))','','','rad'),0);
+  exact(open()('expression','cos(90+(0.3 mod 0.1))','','','deg'),0);
+  exact(open()('sum','(x*3/10) mod (1/5)','0','4','rad'),0.2);
+  approx(open()('integral','0.6 mod 0.2','0','1','rad'),0);
+  approx(open()('integral','x mod 2','0','1','rad'),0.5);
+  approx(open()('derivative','x mod 2','0.5','','rad'),1);
+});
+
+
+test('modulo continuation never reuses a stale or merely displayed fraction', () => {
+  const run = open();
+  const copied = run('expression','1/3').output;
+  exact(run.submit(),copied);
+  run.shift();
+  assert.equal(run.press('%'),'(1/3) mod ');
+  run.physical('(1/6)');
+  exact(run.submit(),0);
+  exact(run.submit(),0);
+  exact(run('expression',copied+' mod (1/6)'),0.166666666666666);
+
+  exact(run('expression','0.1+0.2'),0.3);
+  run.type('0.30000000000000004');
+  run.shift();
+  assert.equal(run.press('%'),'0.30000000000000004 mod ');
+  run.physical('0.1');
+  assert.ok(Number(run.submit().output) > 0);
+});
