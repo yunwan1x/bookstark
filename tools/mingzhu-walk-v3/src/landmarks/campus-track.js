@@ -104,7 +104,33 @@ function pitch(T,root,kit,base){
   }
 }
 
+// The renovated east courts have a three-point line at both baskets. Keep
+// the old basket centres and court footprint; the paint is only visual.
+function threePointPaint(kit,x,y,back,side,rimDepth){
+  const width=.05;
+  const radius=6.75-width*.5; // The 6.75 m dimension is to the outer edge.
+  const corner=7.51-.055*.5-.90-width*.5; // Match the existing sideline.
+  const swing=Math.asin(corner/radius),pieces=18;
+  function stroke(a,u,b,v){
+    const dx=b-a,dz=-side*(v-u),len=Math.hypot(dx,dz);
+    // A small overlap closes the joins without changing the court boundaries.
+    kit.box(x+(a+b)*.5,y+.226,back-side*(u+v)*.5,
+      len+.012,.014,width,'#d4e9e1',Math.atan2(-dz,dx));
+  }
+  const join=rimDepth+Math.sqrt(radius*radius-corner*corner);
+  let a=-corner,u=join;
+  for(let i=1;i<=pieces;i++){
+    const angle=(i/pieces*2-1)*swing;
+    const b=radius*Math.sin(angle),v=rimDepth+radius*Math.cos(angle);
+    stroke(a,u,b,v);
+    a=b;u=v;
+  }
+  // The overlap starts at the inside edge of the existing 0.048 m endline.
+  for(const s of [-1,1])stroke(s*corner,.030,s*corner,join);
+}
+
 function courts(kit,y){
+  const rimDepth=.97;
   for(let i=0;i<6;i++){
     const x=-3943.93,z=590+i*34.5;
     kit.box(x,y+.09,z,20.4,.14,32.8,i%2?'#295592':'#345d9a');
@@ -120,10 +146,11 @@ function courts(kit,y){
       kit.box(x,y+3.42,back-v*.63,1.61,.89,.061,'#bfcdd0');
       kit.box(x,y+3.41,back-v*.69,.53,.41,.028,'#f4f1e6');
       for(let j=0;j<12;j++){
-        const a=j*Math.PI/6,b=(j+.5)*Math.PI/6,center=back-v*.97;
+        const a=j*Math.PI/6,b=(j+.5)*Math.PI/6,center=back-v*rimDepth;
         kit.rod(x+.246*Math.cos(a),y+3.045,center+.246*Math.sin(a),x+.246*Math.cos(a+Math.PI/6),y+3.045,center+.246*Math.sin(a+Math.PI/6),.028,'#d18350');
         kit.rod(x+.234*Math.cos(a),y+3.024,center+.234*Math.sin(a),x+.142*Math.cos(b),y+2.73,center+.142*Math.sin(b),.012,'#dfebde');
       }
+      threePointPaint(kit,x,y,back,v,rimDepth);
     }
     for(const side of [-1,1])kit.box(x+side*7.51,y+.231,z,.055,.016,28.2,'#d4e9e1');
     kit.box(x,y+.224,z,15,.015,.058,'#d4e9e1');
