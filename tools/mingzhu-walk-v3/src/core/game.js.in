@@ -4651,7 +4651,9 @@ function Vle(style,child=false,role){
   return characterFactory(style,child,role);
 }
 function ip(style=0,child=false,role){
-  const group=new yn(),body=Vle(style,child,role??'pedestrian'),{proxy}=body;
+  const group=new yn(),body=Vle(style,child,role??'pedestrian');
+  if(!body)return null;
+  const {proxy}=body;
   const stature=body.group.userData.mzPortrait.age==='child'?.70:1;
   group.scale.setScalar(stature);
   const impostor=new I(proxy.front,proxy.material);

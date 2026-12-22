@@ -263,6 +263,14 @@ export function createCharacterFactory(T,{faceRandom=Math.random,bagRandom=Math.
     return body;
   };
   const avatar=(style=0,child=false,role)=>{
+    // Authored, unnamed local walkers use the existing base rig and atlas.
+    // Explicit identity leaves the ordinary bag, faces and pose serial alone.
+    if(role==='campusWalker'){
+      const look=Number.isInteger(style?.catalogue)?residentProfiles[style.catalogue]:null;
+      if(!look||look.age!==style.age||!['child','teen','adult'].includes(look.age)||
+         !Number.isSafeInteger(style.localPose)||style.localPose<0)return null;
+      return create(look,style);
+    }
     if(role==='swimmer')return create(swimmerProfiles[(Math.trunc(style)>>>0)%swimmerProfiles.length]);
     if(role==='rider'&&Number.isInteger(style?.rider)){
       const {design}=select(style,child,role);

@@ -29,7 +29,8 @@ export function contactSystem(){
   }
   // Keep the route clock running while the visible body and its collision
   // footprint move aside. Hold the chosen side until the player has passed.
-  function giveWay(key,p){
+  const canShift=(p,base,key,localFootfall)=>(!localFootfall||localFootfall(p))&&allowed(p,base,key);
+  function giveWay(key,p,localFootfall){
     const prior=states.get(key);
     if(!viewer?.driving||!viewer.halfWidth||p.trailer||Math.abs(p.y-viewer.y)>1.6||
        prior&&!prior.yielding||Math.abs(p.x-viewer.x)>38||Math.abs(p.z-viewer.z)>38)return;
@@ -56,7 +57,7 @@ export function contactSystem(){
         const count=Math.ceil(Math.abs(shift)/.5);
         let free=true;
         for(let i=1;i<=count;i++){
-          if(!allowed(displaced(p,tx*i/count,tz*i/count,p.heading),p,key)){free=false;break;}
+          if(!canShift(displaced(p,tx*i/count,tz*i/count,p.heading),p,key,localFootfall)){free=false;break;}
         }
         if(!free)continue;
       }
@@ -64,9 +65,9 @@ export function contactSystem(){
       return;
     }
   }
-  function offset(key,p){
+  function offset(key,p,localFootfall){
     if(states.has(key)&&Math.hypot(states.get(key).x-p.x,states.get(key).z-p.z)>4)states.delete(key);
-    giveWay(key,p);
+    giveWay(key,p,localFootfall);
     const s=states.get(key);
     if(!s)return p;
     s.x=p.x;s.z=p.z;s.seen=clock;
@@ -78,8 +79,8 @@ export function contactSystem(){
     const dx=s.dx+((returning?0:s.tx)-s.dx)*f,dz=s.dz+((returning?0:s.tz)-s.dz)*f;
     if(returning&&Math.hypot(dx,dz)<.018){states.delete(key);return p;}
     const q=displaced(p,dx,dz,p.heading+s.spin*Math.sin(Math.min(1,age/.8)*Math.PI));
-    if(!allowed(q,p,key)){
-      if(!allowed(displaced(p,s.dx,s.dz,p.heading),p,key)){states.delete(key);return p;}
+    if(!canShift(q,p,key,localFootfall)){
+      if(!canShift(displaced(p,s.dx,s.dz,p.heading),p,key,localFootfall)){states.delete(key);return p;}
       s.tx=s.dx;s.tz=s.dz;return displaced(p,s.dx,s.dz,p.heading);
     }
     s.dx=dx;s.dz=dz;
@@ -92,14 +93,16 @@ export function contactSystem(){
   }
   function pedestrian(key,x,y,z,heading=0,person=key){
     if(!viewer||Math.abs(x-viewer.x)>14||Math.abs(z-viewer.z)>14)return;
-    // Track speech independently of physical impacts, including when walking.
+    // The authored campus walkers are quiet; they do not replace an
+    // existing street speaker. They still take part in ordinary contact.
+    const localFootfall=person?.userData?.localFootfall;
     const d2=(x-viewer.x)**2+(z-viewer.z)**2;
-    if(d2<(listenerNeighbor?.d2??12.25)&&Math.abs(y-viewer.y)<1.8){
+    if(!localFootfall&&d2<(listenerNeighbor?.d2??12.25)&&Math.abs(y-viewer.y)<1.8){
       const look=person?.userData?.mzPortrait;
       if(!look?.child)listenerNeighbor={key,d2,p:{x,z},female:look?.gender==='female'};
     }
     if(!viewer.driving&&!states.has(key))return;
-    const p=offset(key,{x,y,z,heading,radius:.36});
+    const p=offset(key,{x,y,z,heading,radius:.36},localFootfall);
     walkers.push({key,p});
     return p;
   }

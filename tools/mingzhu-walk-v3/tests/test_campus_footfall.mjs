@@ -7,6 +7,7 @@ import {pathToFileURL} from 'node:url';
 import * as T from '../../../static/vendor/three/0.185.1/three.module.min.js';
 import {localStreetBeats,streetBeat} from '../src/traffic/city-footfall.js';
 import {footfallPose,pilotFootfall} from '../src/traffic/footfall-pilot.js';
+import {contactSystem} from '../src/traffic/drive-impact.js';
 
 const baseline=process.env.MZ_CAMPUS_BASELINE_SOURCE;
 const A=baseline?(await import(pathToFileURL(resolve(baseline,'traffic/footfall-pilot.js')))).pilotFootfall:null;
@@ -16,17 +17,18 @@ const row=(id,z,slot)=>({id,slot,campus:true,verifiedPaving:true,source:'plaza',
 const south=row('south',0,10),north=row('north',18,13),day={minute:720};
 function setup({runner=pilotFootfall,paths=[south,north],features=[],open=healthy,clearStreet=healthy,
  waterAt=()=>false,campusClear=healthy,section=false,minute=()=>day.minute,groundFn=ground,places={},
- camera=new T.PerspectiveCamera(),campusPriorityAt,garden,poseLog=[]}={}){
+ camera=new T.PerspectiveCamera(),campusPriorityAt,garden,school,poseLog=[]}={}){
  const world=new T.Group(),made=[],released=[],scopes=[];
- const ctx={T,camera,minute,streetActor(seed,pose){
+ function actor(seed,pose){
    const a=new T.Group(),state={seed,pose};made.push(state);
    a.userData={seed,pose,face(_c,y,t){a.rotation.y=y;poseLog.push({id:a.userData.footfallId,seed,t});},releaseBones(){released.push(state);},beginCampus(id,local){
      scopes.push(['enter',id,seed,local]);const prev=a.userData.footfallId;
      return ()=>{scopes.push(['leave',id,seed,local]);a.userData.footfallId=prev;};
    }};return a;
- }};
+ }
+ const ctx={T,camera,minute,streetActor:actor,schoolActor:(profile,pose)=>actor(profile.design,pose)};
  const p=runner(ctx,world,places,open,groundFn,{features,sections:section||undefined,
-  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,garden,waterAt,clearStreet});
+  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,garden,school,waterAt,clearStreet});
  const visible=()=>p.root.children.filter(a=>a.visible).map(a=>({id:a.userData.footfallId,seed:a.userData.seed,
    x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y})).sort((a,b)=>a.id.localeCompare(b.id));
  const step=(x,z,t,hidden=false,smooth=true)=>{p.update(x,z,t,hidden,smooth);return visible();};
@@ -352,4 +354,102 @@ test('garden never steals a legal authored lane and fails closed for curb/ground
    const h=patch(a);for(let i=0;i<12;i++)h.step(12,1,30+i*.1);
    assert.deepEqual(extraPose(h).map(p=>p.id),[0,1,2].map(i=>'park:near-east:'+i));
  });
+});
+
+function schoolFixture(level=()=>true){
+ const dx=220,dz=135;
+ const translated=([x,z])=>[x+dx,z+dz];
+ const ring=[[-4,-4],[43,-4],[43,11],[-4,11]].map(translated);
+ const row=(id,a,b,profiles,firstPose)=>({id,a:translated(a),b:translated(b),profiles,firstPose,
+  ring,excluded:[],name:'fixture school',source:'plaza',verifiedPaving:true,campus:true,lift:.09});
+ return {bounds:[dx,dz,dx+39,dz+8],enter:24,exit:32,perBand:2,level,clear:healthy,bands:[
+  row('school-near',[0,0],[18,1],[{design:6,age:'child'},{design:7,age:'child'}],31200),
+  row('school-far',[27,7],[39,7],[{design:14,age:'teen'},{design:25,age:'adult'}],31203),
+ ]};
+}
+const schoolNode=h=>h.world.children.find(a=>a.name==='fixture school · 场内客流（模拟）');
+const localPose=h=>(schoolNode(h)?.children??[]).map(a=>[a.userData.footfallId,a.userData.seed,a.position.toArray()]);
+const oldStrip=x=>Array.from({length:9},(_,i)=>['road','keep-old-'+i,'legacy sidewalk','footway',0,
+ [[x-5,161+i*3.2],[x+45,161+i*3.2]]]);
+
+test('school uses four separate slots at full 10/16; old pool, IDs, route positions and shared index match A',()=>{
+ for(const smooth of [true,false]){
+  const conf={paths:[],garden:pierFixture(3),features:oldStrip(220)};
+  const a=setup({...conf,runner:A??pilotFootfall}),b=setup({...conf,school:schoolFixture()});
+  for(let i=0;i<50;i++){
+   const t=11+i*.09,n=b.p.stats.schoolVisible;
+   assert.deepEqual(b.step(235,139,t,false,smooth),a.step(235,139,t,false,smooth));
+   assert(b.p.stats.schoolVisible<=4&&b.p.stats.schoolVisible-n<=1);
+   assert.equal(b.p.stats.gardenVisible,0);
+  }
+  assert.equal(a.p.stats.visible,smooth?10:16);assert.equal(b.p.stats.schoolVisible,4);
+  assert.deepEqual(localPose(b).map(([id,seed])=>[id,seed]),[
+   ['school:school-near:0',6],['school:school-near:1',7],['school:school-far:0',14],['school:school-far:1',25]]);
+  assert(localPose(b).every(([, ,[x,y,z]])=>Math.abs(y-ground(x,z)-.09)<1e-9));
+  assert.deepEqual(b.p.walkIndex.bySource,a.p.walkIndex.bySource);
+  assert.deepEqual(b.p.walkIndex.near(230,139,110),a.p.walkIndex.near(230,139,110));
+  assert.deepEqual(b.made.filter(a=>a.pose===undefined),a.made);
+  assert.equal(b.p.root.children.length,a.p.root.children.length);
+ }
+});
+
+test('school and unchanged garden never co-reside on direct jump; near/far phases, night adult, scope and idempotent release',()=>{
+ let minute=720,validLevel=true;
+ const h=setup({paths:[],garden:pierFixture(3),school:schoolFixture(()=>validLevel),minute:()=>minute});
+ const tick=(x,z,t)=>{for(let i=0;i<8;i++)h.step(x,z,t+i*.11);};
+ tick(12,2,7);assert.equal(extraPose(h).length,6);assert(!schoolNode(h));
+ const park=extraPose(h);
+ h.step(235,139,10);assert(!extraNode(h));assert.equal(h.released.length,6);
+ tick(235,139,11);assert.equal(localPose(h).length,4);
+ const old=localPose(h).map(v=>v.slice(0,2));
+ const handled=schoolNode(h).children.map(a=>a.userData.localFootfall);
+ assert(handled.every(f=>typeof f==='function'));
+ assert(localPose(h).every(([, ,[x,,z]],i)=>handled[i]({x,z})));
+ assert(handled.every(f=>!f({x:222,z:164})));
+ minute=1385;tick(235,139,15);
+ assert.deepEqual(localPose(h).map(v=>v.slice(0,2)),[['school:school-far:1',25]]);
+ assert.equal(h.p.stats.schoolCap,1);
+ assert.equal(h.released.length,9);
+ h.step(189,139,16);assert.equal(h.p.stats.schoolVisible,1,'within held 32m from the site');
+ h.step(187,139,17);assert(!schoolNode(h));assert.equal(h.released.length,10);
+ h.step(189,139,18);assert(!schoolNode(h),'outside cold 24m');
+ minute=720;tick(235,139,20);assert.deepEqual(localPose(h).map(v=>v.slice(0,2)),old);
+ validLevel=false;h.step(235,139,23);assert(!schoolNode(h));assert.equal(h.released.length,14);
+ validLevel=true;tick(235,139,24);assert.equal(localPose(h).length,4);
+ h.step(12,2,26);assert(!schoolNode(h));assert.equal(h.released.length,18);
+ tick(12,2,27);assert.deepEqual(extraPose(h).map(v=>[v.id,v.seed]),park.map(v=>[v.id,v.seed]));
+ h.step(12,2,29,true);h.p.clearLocalGarden();h.p.clearLocalGarden();
+ assert(!schoolNode(h)&&!extraNode(h));assert.equal(h.released.length,24);
+ assert.equal(h.released.length,h.made.filter(v=>v.pose!==undefined).length);
+});
+
+test('when a verified original route overlaps a school band it wins and the other band is not displaced or abandoned',()=>{
+ const school=schoolFixture();
+ const overlap=['road','school-overlap','original active stone strip','footway',0,[school.bands[0].a,school.bands[0].b]];
+ const h=setup({paths:[],school,features:[overlap]});
+ for(let i=0;i<12;i++)h.step(235,139,24+i*.13);
+ assert(h.visible().some(v=>v.id.startsWith('city:walk/school-overlap/')));
+ assert.deepEqual(localPose(h).map(v=>v[0]),['school:school-far:0','school:school-far:1']);
+ const blocked=setup({paths:[],school,open:(x,z)=>!(x>=224&&x<=229&&z>=134&&z<=137)});
+ for(let i=0;i<12;i++)blocked.step(235,139,24+i*.13);
+ assert.deepEqual(localPose(blocked).map(v=>v[0]),['school:school-far:0','school:school-far:1']);
+});
+
+test('school walkers use ordinary contact but stay in their verified strip and leave street conversation unchanged',()=>{
+ const c=contactSystem(),plain={userData:{mzPortrait:{age:'adult',child:false}}};
+ const local={userData:{mzPortrait:{age:'teen',child:false},localFootfall:q=>Math.abs(q.x)<=.10}};
+ const player={x:0,z:0,y:0,heading:0,driving:false,radius:.42};
+ c.frame(.06,player,healthy);
+ c.pedestrian('old',1,0,2,0,plain);
+ c.pedestrian('quiet',0,0,1,0,local);
+ assert.equal(c.listenerNeighbor.key,'old');
+ const car={...player,driving:true,halfWidth:.90,halfLength:2.25,speed:4};
+ c.frame(.06,car,healthy);
+ const original=c.pedestrian('old',0,0,3,0,plain);
+ const newcomer=c.pedestrian('quiet',0,0,3,0,local);
+ assert(Math.abs(original.x)>.1&&newcomer.x===0);
+ assert(c.walkers.some(v=>v.key==='quiet'&&v.p===newcomer));
+ assert(c.hit('quiet',newcomer,'person',car,4));
+ c.frame(.06,car,healthy);
+ assert(Math.abs(c.pedestrian('quiet',0,0,3,0,local).x)<=.10);
 });

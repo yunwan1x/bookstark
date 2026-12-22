@@ -273,3 +273,39 @@ if(!old)test('each domain is an independent local stream on one session seed, wi
   assert.equal(r.entropy(),1);assert.equal(b.entropy(),1);assert.equal(fallback.entropy(),0);
   assert.equal(Math.random,nativeRandom);
 });
+
+if(!old&&entry.includes("false,'campusWalker'"))test('the four actual school avatars retain catalog, rig, shadows and old bag/face/serial',()=>{
+  const profiles=[[6,'child'],[7,'child'],[14,'teen'],[25,'adult']];
+  const shot=o=>({look:o.userData.mzPortrait,bones:['torso','thighL','shinR'].map(n=>{
+    const j=o.userData.mzRig[n];return [...j.position.toArray(),...j.quaternion.toArray()];
+  })});
+  function legacy(seed,interleave){
+    const r=runtime(seed),all=[];
+    for(let i=0;i<20;i++){
+      if(interleave){
+        const [catalogue,age]=profiles[i%profiles.length],id=31200+i;
+        const a=r.walker({catalogue,age,localPose:id},false,'campusWalker');
+        assert.equal(a.userData.mzPortrait.design,catalogue);assert.equal(a.userData.mzPortrait.age,age);
+        assert.equal(a.scale.y,age==='child'?.7:1);
+        const restore=a.userData.beginCampus('school:'+i,id),stock=a.children[0].material;
+        assert.equal(atDetail(a,15,i)[0],true);assert.equal(a.children[0].visible,false);
+        assert.equal(atDetail(a,17,i)[0],true);assert.equal(a.children[0].visible,false);
+        assert.equal(atDetail(a,19,i)[0],false);assert.equal(a.children[0].visible,true);
+        assert.equal(atDetail(a,17,i)[0],false);assert.equal(a.children[0].visible,true);
+        assert(a.children[0].castShadow&&a.children[0].receiveShadow);
+        assert.equal(a.children[0].material,stock);
+        checkLOD(a);restore();a.userData.releaseBones();
+      }
+      const a=r.walker(i%4,i%5===0,i%5===0?'child':'adult');
+      atDetail(a,12,i);all.push(shot(a));
+    }
+    return all;
+  }
+  assert.deepEqual(legacy(18763,false),legacy(18763,true));
+  assert.deepEqual(legacy(41226,false),legacy(41226,true));
+  const r=runtime();
+  for(const style of [{catalogue:6,age:'adult',localPose:1},{catalogue:1,age:'toddler',localPose:1},
+    {catalogue:25,age:'adult'},{catalogue:14,age:'teen',localPose:-1},{catalogue:25,age:'adult',localPose:NaN}]){
+    assert.equal(r.walker(style,false,'campusWalker'),null);
+  }
+});

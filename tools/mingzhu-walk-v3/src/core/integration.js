@@ -1491,7 +1491,9 @@ function __mzInitV3() {
     binhuGuides.push(['road',key+'-guide',street+'人行道','footway',0,strip]);
     footSites.push({key,kind:'transit',name:name+'站（示意）',pose,metro:true,priority:true});
   }
-  __mzWalkLinks=pedestrianLinks({T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson,streetActor:(seed,localPose)=>ip({staff:seed,streetSlot:true,localPose},false,'adult'),camera:_7},
+  __mzWalkLinks=pedestrianLinks({T:__mzTHREE,materials:__mzNeighborhoods.materials,seated:__mzPerson,
+    streetActor:(seed,localPose)=>ip({staff:seed,streetSlot:true,localPose},false,'adult'),
+    schoolActor:({design,age},localPose)=>ip({catalogue:design,age,localPose},false,'campusWalker'),camera:_7},
     U,features.concat(binhuGuides),roadDetails,footEdges,footSites.concat(pedestrianLinkSites(e9,__mzDoors,__mzBus.tour)),{
       ground:K,
       huaiheWalk:__mzOldTown.publicWalk,
@@ -1606,6 +1608,9 @@ function __mzInitV3() {
   const gardenArrivals=arrivals.filter(([x,z])=>x>-2835&&x<-2763&&z>150&&z<181);
   const gardenPaving={ring:h6e,excluded:vQ,lift:.091+.013,
     name:'翡翠公园 · 湖东接岸园路',source:'plaza',verifiedPaving:true,campus:true};
+  const schoolArrivals=arrivals.filter(([x,z])=>x>-1480&&x<-1425&&z>1270&&z<1325);
+  const schoolPaving={ring:fut[1],excluded:hut,lift:.077+.013,
+    name:'肥西经开区中心学校本部 · 楼间广场',source:'plaza',verifiedPaving:true,campus:true};
   __mzWalkLinks.startFootfall(e9,{sections:__mzSections,zoneAt,walkSurface,waterAt:regionalWaterAt,minute:()=>day.minute,
     pavedSites:__mzSouth.pavedSites,
     clearStreet:(x,z)=>!sceneryLanes.occupied(x,z,1,0,.5,.5),
@@ -1619,6 +1624,20 @@ function __mzInitV3() {
       bands:[
         {...gardenPaving,id:'feicui-pier-west',a:[-2817,165.5],b:[-2795,165.5],staff:[3,6,8],firstPose:31000},
         {...gardenPaving,id:'feicui-pier-east',a:[-2791,162],b:[-2778,162],staff:[10,15,12],firstPose:31003},
+      ],
+    },
+    // Two existing stone bands at the main school (not the east campus).
+    // The four profiles are anonymous catalogue models, not real students.
+    school:{
+      bounds:[-1469.09,1286.80,-1436.44,1307.16],enter:24,exit:32,perBand:2,
+      level:()=>Math.abs(a9)<.66&&!__mzHitch&&!__mzTaxi?.aboard&&!__mzBus?.aboard,
+      clear:(x,z)=>schoolArrivals.every(([X,Z])=>(x-X)**2+(z-Z)**2>=3.2**2)&&
+        !__mzBodyHit(x,z,0,0,walkingBody),
+      bands:[
+        {...schoolPaving,id:'feixi-main-yard-near',a:[-1469.09,1286.80],b:[-1451.13,1288.07],firstPose:31200,
+          profiles:[{design:6,age:'child'},{design:7,age:'child'}]},
+        {...schoolPaving,id:'feixi-main-yard-far',a:[-1448.41,1306.31],b:[-1436.44,1307.16],firstPose:31203,
+          profiles:[{design:14,age:'teen'},{design:25,age:'adult'}]},
       ],
     },
     // Only the ordinary ground-level walker on the original south forecourt.
