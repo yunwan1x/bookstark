@@ -185,7 +185,7 @@ export function localStreetBeats(config,open,ground,pilot){
     tested=true;
     const r=streetBeat(s,canStandOnPlaza,ground,config.walkSurface,'school',
       (x,z)=>clearArrival(x,z)&&config.campusClear(x,z),pilot);
-    row.route=r&&{...r,id:'campus:'+s.id,slot:s.slot,campus:true,priority:s.priority};
+    row.route=r&&{...r,id:'campus:'+s.id,slot:s.slot,campus:true,priority:s.priority,lift:s.lift};
    }
    // New optional footfall always yields to overlapping original beats.
    if(row.route&&!street.some(r=>fit(s,r,1.76)))out.push(row.route);

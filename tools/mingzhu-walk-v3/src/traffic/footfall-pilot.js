@@ -167,7 +167,7 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
  function releaseCampusAll(){for(const slot of campusActive.keys())releaseCampus(slot);}
  function pose(actor,id,r,pos,t){
    actor.name=r.group+' · 步行客流';actor.visible=true;actor.userData.footfallId=id;
-   actor.position.set(pos.x,ground(pos.x,pos.z)+.14,pos.z);
+   actor.position.set(pos.x,ground(pos.x,pos.z)+(r.lift??.14),pos.z);
    actor.userData.face(ctx.camera,pos.yaw,t,true);
  }
  function show(actor,id,r,pos,t){

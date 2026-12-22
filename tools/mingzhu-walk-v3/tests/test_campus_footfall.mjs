@@ -221,3 +221,56 @@ test('overnight, same route model is capped at one, and only actual spare/sealed
  assert(h.onlyOld(b).every(p=>a.some(q=>p.id===q.id&&p.x===q.x&&p.z===q.z&&p.seed===q.seed)));
  h.policy.walk=false;assert.deepEqual(h.bStep(4.16),h.aStep(4.16));
 });
+
+test('short west-shore route matches its own paving height, uses only three idle slots and dims to one at night',()=>{
+ const shore={...row('west-shore',0,3),b:[10.998709,0],lift:.087+.013};
+ const early={...row('other-campus',178,7),ring:[[-3,175],[39,175],[39,181],[-3,181]]};
+ const clock={minute:720},h=setup({paths:[shore,early],minute:()=>clock.minute});
+ const first=h.step(4,0,52);
+ assert.equal(first.length,3);
+ assert(first.every(a=>a.id.startsWith('campus:west-shore:')&&Math.abs(a.y-ground(a.x,a.z)-.10)<1e-10));
+ assert.deepEqual(first.map(a=>a.seed),[4*719,5*719,6*719]);
+ assert(first.every(a=>a.x>=.31-1e-8&&a.x<=10.998709-.31+1e-8&&Math.abs(a.z)<=.42000001));
+ const other=h.step(10,178,53);
+ assert(other.every(a=>a.id.startsWith('campus:other-campus:')&&Math.abs(a.y-ground(a.x,a.z)-.14)<1e-10));
+ assert.equal(other.length,3);
+ assert.notEqual(first[0].seed,other[0].seed);
+ const returned=h.step(4,0,54);
+ assert.deepEqual(returned.map(a=>[a.id,a.seed]),first.map(a=>[a.id,a.seed]));
+ assert(returned.some((a,i)=>hypot(a.x-first[i].x,a.z-first[i].z)>.3));
+ clock.minute=1386;
+ const night=h.step(4,0,55);
+ assert.equal(night.length,1);assert.equal(night[0].id,first[0].id);
+ assert.equal(night[0].seed,first[0].seed);
+ assert.equal(h.p.stats.campusBorrowed,0);
+});
+
+test('a no-loan west-shore band keeps protected ordinary occupants and never changes the shared slot high-water',()=>{
+ const features=oldDistrict();
+ const testRoute={...row('west-shore',178,3),b:[10.998709,178],lift:.10,
+   ring:[[-3,175],[39,175],[39,181],[-3,181]]};
+ const area=[4,178],estate=[229,168];
+ const a=setup({paths:[],features}),b=setup({paths:[testRoute],features});
+ let shown;
+ for(const smooth of [true,false]){
+  for(let i=0;i<30;i++){
+   const [x,z]=estate,time=5+i*.11;
+   assert.deepEqual(b.step(x,z,time,false,smooth),a.step(x,z,time,false,smooth));
+  }
+  const cap=smooth?10:16;
+  assert.equal(a.visible().length,cap);
+  for(let i=0;i<12;i++){
+   shown=b.step(...area,9+i*.09,false,smooth);
+   assert.equal(shown.length,3);
+   assert(shown.every(a=>a.id.startsWith('campus:west-shore:')));
+   assert.equal(b.p.stats.campusBorrowed,0);
+   assert.equal(b.p.root.children.length,cap);
+   a.step(...area,9+i*.09,false,smooth);
+  }
+  for(let i=0;i<24;i++){
+   const time=13+i*.08;
+   assert.deepEqual(b.step(...estate,time,false,smooth),a.step(...estate,time,false,smooth));
+  }
+  assert.deepEqual(b.made.filter(actor=>actor.pose===undefined),a.made);
+ }
+});

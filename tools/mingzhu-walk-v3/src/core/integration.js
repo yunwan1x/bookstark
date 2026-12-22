@@ -1599,7 +1599,8 @@ function __mzInitV3() {
   const walkSurface=(x,z)=>__mzTerrain(x,z)===surfaces.walk,zoneAt=(x,z)=>__mzCity.at(x,z)?.zone;
   // Two game-only pedestrian bands on the existing CUA Jingkai stone court.
   // Keep the planted infields and all arrivals clear; no map/road/animal entry.
-  const campusArrivals=arrivals.filter(([x,z])=>x>609&&x<740&&z>1975&&z<2098);
+  const campusArrivals=arrivals.filter(([x,z])=>(x>609&&x<740&&z>1975&&z<2098)||
+    (x>-2290&&x<-2220&&z>1385&&z<1440));
   const campusPaving={ring:yst,excluded:[bst,u4],name:'安城院经开校区',source:'plaza',verifiedPaving:true,campus:true};
   const [cuaX,cuaZ]=Cst;
   __mzWalkLinks.startFootfall(e9,{sections:__mzSections,zoneAt,walkSurface,waterAt:regionalWaterAt,minute:()=>day.minute,
@@ -1611,7 +1612,11 @@ function __mzInitV3() {
       __mzGame?.photoMode&&Y(yst,x,z)&&!Y(bst,x,z)&&!Y(u4,x,z),
     campusBeats:[
       {...campusPaving,id:'cua-jingkai-south',slot:7,priority:true,a:[633.5,2050.9],b:[670.7,2050.9]},
-      {...campusPaving,id:'cua-jingkai-arc',slot:13,a:[666.9,2001.4],b:[719,2001.4]}
+      {...campusPaving,id:'cua-jingkai-arc',slot:13,a:[666.9,2001.4],b:[719,2001.4]},
+      // Only the original west-shore paving, not the radial approach seam.
+      // These idle slots are separate from both existing CUA bands; no lending.
+      {id:'hfut-liren-west-shore',slot:3,a:[-2236,1410],b:[-2239.4,1420.46],lift:.087+.013,
+        ring:R8e,excluded:[],name:'翡翠湖 · 励人湖西岸',source:'plaza',verifiedPaving:true,campus:true}
     ]});
   __mzStreetLife.startCityAnimals({features,roadDetails,sections:__mzSections,links:__mzWalkLinks.links,index:__mzWalkLinks.footfall.walkIndex,
     places:e9,parks:__mzRegional.sites,pigeonFactory:__mzLandmarks.createCityPigeons,regionalWaterAt,walkSurface,zone:zoneAt,open:(x,z)=>cityBounds(x,z,.55)&&footEdges.free(x,z,.35)&&!sceneryLanes.occupied(x,z,1,0,.42,.42)&&!__mzAtlas.waterAt(x,z)&&__mzDoorClear(x,z,0)});
