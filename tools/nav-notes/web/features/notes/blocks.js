@@ -1,3 +1,5 @@
+export const cellBreak = /<br\s*\/?>/gi;
+
 // Keep source offsets so live cells can be edited without rebuilding Markdown.
 function cells(line) {
   if (!line?.includes('|') || line.startsWith('```')) return null;

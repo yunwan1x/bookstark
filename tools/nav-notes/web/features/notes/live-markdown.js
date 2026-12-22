@@ -1,5 +1,5 @@
-import { tableTools } from './table-tools.js';
-import { tableAt, fenceAt } from './blocks.js';
+import { tableTools, breakCell } from './table-tools.js';
+import { tableAt, fenceAt, cellBreak } from './blocks.js';
 import { highlight } from './highlight.js';
 import {
   EditorState, EditorView, StateField, Decoration, WidgetType, Compartment,
@@ -35,6 +35,15 @@ function selectCell(view,a,b) {
   const text = view.state.sliceDoc(a,b);
   const anchor = a + text.length - text.trimStart().length;
   view.dispatch({selection:{anchor,head:anchor+text.trim().length},scrollIntoView:true});
+}
+
+class CellBreak extends WidgetType {
+  toDOM() {
+    const span = document.createElement('span');
+    span.className = 'live-break';
+    span.textContent = '\n';
+    return span;
+  }
 }
 
 class EmptyCell extends WidgetType {
@@ -109,20 +118,25 @@ function decorate(doc) {
     }
     const grid = tableAt(body,next);
     if (grid) {
+      const exit = doc.line(i+grid.rows.length).to;
       grid.rows.forEach((columns,r) => {
         const cur = r ? doc.line(i+r+1) : row;
         const base = r ? cur.from : from;
-        ranges.push(Decoration.line({class:'live-row' + (r ? '' : ' live-head'),
-          attributes:{style:'--cols:'+columns.length}}).range(cur.from));
+        ranges.push(Decoration.line({class:'live-row' + (r ? '' : ' live-head') + (r === grid.rows.length-1 ? ' live-bottom' : ''),
+          attributes:{style:'--cols:'+columns.length,'data-table-end':String(exit)}}).range(cur.from));
         let pos = base;
         columns.forEach((cell,j) => {
           const a = base+cell.from, b = base+cell.to;
           if (a > pos) hide(pos,a);
           if (a === b) ranges.push(Decoration.widget({widget:new EmptyCell(a)}).range(a));
-          else mark(a,b,'cell cell-'+grid.align[j]);
+          else {
+            mark(a,b,'cell cell-'+grid.align[j]+(j===columns.length-1 ? ' cell-last' : ''));
+            for (const m of doc.sliceString(a,b).matchAll(cellBreak))
+              hide(a+m.index,a+m.index+m[0].length,new CellBreak());
+          }
           cells.push({a,b,row:r,col:j,start:from,columns:columns.length,table:i,
             left:j ? a : base, right:j < columns.length-1 ? b : r ? cur.to : doc.line(i+1).to,
-            exit:doc.line(i+grid.rows.length).to});
+            exit});
           pos = b;
         });
         if (pos < cur.to) hide(pos,cur.to);
@@ -233,19 +247,50 @@ export function mountEditor(input, keydown) {
   const exitButton = document.createElement('button');
   exitButton.type = 'button';
   exitButton.className = 'continue-text';
-  exitButton.title = '在下方继续正文 · Shift+Enter';
-  exitButton.textContent = '↳ 继续正文';
+  exitButton.hidden = true;
+  exitButton.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v9a3 3 0 0 0 3 3h12m-5-5 5 5-5 5"/></svg>';
   exitButton.onpointerdown = e => e.preventDefault();
   exitButton.onclick = () => {
     const block = activeBlock(view.state);
     if (block) continueText(view,block);
   };
+  // Measure in editor coordinates so the button follows its block during scroll.
+  function positionExit(editor) {
+    const block = activeBlock(editor.state);
+    exitButton.hidden = !block;
+    if (!block) return;
+    const code = 'closed' in block;
+    exitButton.title = code ? '退出代码块 · Shift+Enter' : '退出表格';
+    exitButton.setAttribute('aria-label',code ? '退出代码块' : '退出表格');
+    editor.requestMeasure({
+      key:exitButton,
+      read(v) {
+        const active = activeBlock(v.state);
+        if (!active) return null;
+        const hostBox = host.getBoundingClientRect();
+        const scroller = v.scrollDOM.getBoundingClientRect();
+        const top = v.documentTop + v.lineBlockAt(active.start).top;
+        const bottom = v.documentTop + v.lineBlockAt(active.exit).bottom;
+        const y = Math.max(top,scroller.top);
+        if (y+30 > Math.min(bottom,scroller.bottom)) return null;
+        return {top:y-hostBox.top+1,right:hostBox.right-scroller.left-v.scrollDOM.clientWidth+2};
+      },
+      write(pos) {
+        exitButton.hidden = !pos;
+        if (pos) {
+          exitButton.style.top = pos.top+'px';
+          exitButton.style.right = pos.right+'px';
+        }
+      }
+    });
+  }
   function refreshTools(editor) {
     refreshTable(editor);
-    exitButton.hidden = !activeBlock(editor.state);
+    positionExit(editor);
   }
   function sync(update) {
     if (update.docChanged || update.selectionSet || update.startState.field(live,false) !== update.state.field(live,false)) refreshTools(update.view);
+    else if (update.geometryChanged || update.viewportChanged) positionExit(update.view);
     if (!update.docChanged && !update.selectionSet) return;
     const {from, to} = update.state.selection.main;
     if (update.docChanged) input.value = update.state.doc.toString();
@@ -274,13 +319,52 @@ export function mountEditor(input, keydown) {
   const view = new EditorView({state:state(), parent:host});
   refreshTools(view);
   host.append(exitButton);
-  // Replacing the rendered DOM can merge grid rows or keep a hidden delimiter.
-  // Let CodeMirror replace the entire source in a single undoable transaction.
+  view.scrollDOM.addEventListener('scroll', () => positionExit(view), {passive:true});
+  view.contentDOM.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !view.state.field(live,false)) return;
+    const row = e.target.closest('.live-bottom');
+    if (row && e.clientY >= row.getBoundingClientRect().bottom-18) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      continueText(view,{exit:Number(row.dataset.tableEnd)});
+    }
+  },true);
   view.contentDOM.addEventListener('beforeinput', e => {
     if (!e.cancelable || e.isComposing || view.composing || e.inputType !== 'insertText' || e.data == null) return;
     const {doc,selection} = view.state;
     const range = selection.main;
-    if (range.empty || range.from !== 0 || range.to !== doc.length || !view.state.field(live,false)) return;
+    const layout = view.state.field(live,false);
+    if (!layout) return;
+
+    // Pair a typed opening fence before the parser can consume later paragraphs.
+    // Keep the caret on the opening line so the user can still type a language.
+    if (range.empty && e.data.startsWith('`') && !e.data.includes('\n')) {
+      const row = doc.lineAt(range.from);
+      const offset = range.from-row.from;
+      const prefix = row.text.slice(0,offset);
+      const tags = row.number === 1 ? tagPrefix(prefix) : '';
+      const typed = prefix.slice(tags.length)+e.data;
+      if (/^```[^\s`]*$/.test(typed) && !prefix.includes('```')) {
+        const block = activeBlock(view.state);
+        if (!block) {
+          e.preventDefault();
+          const suffix = range.from < row.to ? '\n' : '';
+          view.dispatch({changes:{from:range.from,insert:e.data+'\n```'+suffix},
+            selection:{anchor:range.from+e.data.length},scrollIntoView:true,userEvent:'input.fence'});
+          return;
+        }
+        // Typing the closing fence immediately above an existing one reuses it.
+        if (typed === '```' && block.closed && row.to === block.last && range.from === row.to) {
+          e.preventDefault();
+          const reuse = block.exit < doc.length && !doc.lineAt(block.exit+1).length;
+          view.dispatch({changes:{from:row.from,to:block.exit,insert:reuse ? '```' : '```\n'},
+            selection:{anchor:row.from+4},scrollIntoView:true,userEvent:'input.fence'});
+          return;
+        }
+      }
+    }
+    // Replacing the rendered DOM can merge grid rows or keep a hidden delimiter.
+    if (range.empty || range.from !== 0 || range.to !== doc.length) return;
     e.preventDefault();
     view.dispatch({...view.state.replaceSelection(e.data),scrollIntoView:true,userEvent:'input.replace'});
   }, true);
@@ -289,6 +373,15 @@ export function mountEditor(input, keydown) {
     const {from,to} = view.state.selection.main;
     if (layout && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const block = activeBlock(view.state);
+      // Removing an empty opener must not leave its closing line as a new opener.
+      if (e.key === 'Backspace' && from === to && block?.closed && from === block.start+3 &&
+          block.last === from && block.exit === from+4) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        view.dispatch({changes:{from:block.start,to:block.exit},selection:{anchor:block.start},
+          scrollIntoView:true,userEvent:'delete.backward'});
+        return;
+      }
       const enter = e.key === 'Enter';
       // End and touch can land just before the invisible closing Markdown.
       const after = layout.endings.get(from);
@@ -298,11 +391,18 @@ export function mountEditor(input, keydown) {
       if (block && (enter || e.key === 'Tab' || e.key === 'ArrowDown')) {
         const code = 'closed' in block;
         const down = e.key === 'ArrowDown' && !e.shiftKey && from === to;
-        const step = enter ? block.columns : (e.shiftKey ? -1 : 1);
+        if (enter && e.shiftKey && !code) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          breakCell(view,block);
+          return;
+        }
+        const step = enter || down ? block.columns : (e.shiftKey ? -1 : 1);
         const target = code ? null : layout.cells[layout.cells.indexOf(block)+step];
         const sameTable = target && target.table === block.table;
         const exitOnEnter = e.shiftKey || (code ? block.closed && from === block.exit : !sameTable);
-        const exitOnDown = code ? from >= block.last : from === block.exit;
+        const exitOnDown = code ? from >= block.last : !sameTable &&
+          !/<br\s*\/?>/i.test(view.state.sliceDoc(Math.min(from,block.b),block.b));
         if ((enter && exitOnEnter) || (down && exitOnDown)) {
           e.preventDefault();
           e.stopImmediatePropagation();

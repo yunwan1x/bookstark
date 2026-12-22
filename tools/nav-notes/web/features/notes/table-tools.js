@@ -1,6 +1,7 @@
 import { tableAt } from './blocks.js';
 
 const actions = [
+  ['break','换行'],
   ['above','上方插行'], ['below','下方插行'], ['dropRow','删除行'],
   ['left','左侧插列'], ['right','右侧插列'], ['dropCol','删除列'],
 ];
@@ -40,6 +41,18 @@ function changeTable(view, cell, action) {
   view.focus();
 }
 
+export function breakCell(view,cell) {
+  const {from,to} = view.state.selection.main;
+  const pos = Math.min(cell.b,Math.max(cell.a,from));
+  const end = Math.max(pos,Math.min(to,cell.b));
+  // Keep a native text node between the break widget and either hidden pipe.
+  const left = pos === cell.a ? ' ' : '';
+  const right = end === cell.b ? ' ' : '';
+  view.dispatch({changes:{from:pos,to:end,insert:left+'<br>'+right},
+    selection:{anchor:pos+left.length+4},scrollIntoView:true,userEvent:'table.break'});
+  view.focus();
+}
+
 export function tableTools(host, active) {
   const bar = document.createElement('div');
   bar.className = 'table-tools';
@@ -58,7 +71,9 @@ export function tableTools(host, active) {
   bar.onclick = e => {
     const action = e.target.dataset.tableAction;
     const cell = active(view.state);
-    if (cell && action && !disabled(action,cell)) changeTable(view,cell,action);
+    if (!cell || !action || disabled(action,cell)) return;
+    if (action === 'break') breakCell(view,cell);
+    else changeTable(view,cell,action);
   };
   let view;
   return editor => {

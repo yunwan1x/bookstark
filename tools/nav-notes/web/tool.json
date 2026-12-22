@@ -1,7 +1,7 @@
 {
   "title": "极简导航 & 随记",
   "description": "用分组侧栏、图标网格和简介列表管理网址，切换公网与内网，批量整理收藏。支持 Markdown 速记、标签、待办、全局搜索和离线使用。",
-  "version": "2.6.3",
+  "version": "2.6.4",
   "category": "productivity",
   "icon": "compass",
   "icon_style": "solid",
@@ -14,5 +14,5 @@
     "socket_tcp": false,
     "schema": 1
   },
-  "notes": "简化速记工具栏，保留 MD 源码切换。代码块和表格可点「继续正文」或按 Shift+Enter 退出。修复连续全选替换表格、行内格式换行和代码块后列表续写异常。"
+  "notes": "代码块和表格改用右上角退出图标。表格支持 Shift+Enter 或点击换行在单元格内分行，点击表格下方继续正文。实时编辑时输入三个反引号自动闭合，保护后续内容。"
 }

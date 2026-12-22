@@ -15,7 +15,7 @@ module.exports = async function blocks({browser,url,errors}) {
     await page.keyboard.type("```js");
     await page.keyboard.press("Enter");
     await page.keyboard.type("const x = 2;");
-    assert.equal(await page.inputValue("#noteInput"),"```js\nconst x = 2;");
+    assert.equal(await page.inputValue("#noteInput"),"```js\nconst x = 2;\n```");
     assert.equal(await form.locator(".live-block .syntax-keyword").textContent(),"const");
     const code = 'const port = 8080;\nconsole.log("<img src=x>", port);\n// - [ ] example';
     const text = '| 服务 | 状态 |\n| --- | ---: |\n| API | 正常 |\n```js\n'+code+'\n```\n- [ ] 发布';

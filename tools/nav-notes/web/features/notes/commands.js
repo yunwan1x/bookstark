@@ -1,4 +1,4 @@
-import { tableAt, fenceAt } from './blocks.js';
+import { tableAt, fenceAt, cellBreak } from './blocks.js';
 import { highlight, codeHTML } from './highlight.js';
 import { esc } from '../../ui/dom.js';
 import { safeUrl } from '../navigation/links.js';
@@ -50,7 +50,7 @@ function table({rows,align}) {
   return '<div class="table-scroll"><table>' + rows.map((row,i) => {
     const tag = i ? 'td' : 'th';
     return '<tr>' + row.map(({text},j) => '<' + tag + ' class="cell-' + align[j] + '">' +
-      inline(text.replace(/\\\|/g,'|')) + '</' + tag + '>').join('') + '</tr>';
+      text.replace(/\\\|/g,'|').split(cellBreak).map(part => inline(part)).join('<br>') + '</' + tag + '>').join('') + '</tr>';
   }).join('') + '</table></div>';
 }
 
