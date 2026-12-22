@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -157,23 +156,6 @@ func RevokeLocalDAVPassword(c *gin.Context) {
 		return
 	}
 	apiSuccessMsg(c, "应用密码已撤销")
-}
-
-func BackupLocalDAVDatabase(c *gin.Context) {
-	temp, err := os.CreateTemp("", "bookstark-webdav-backup-*.db")
-	if err != nil {
-		apiError(c, http.StatusInternalServerError, "创建备份失败")
-		return
-	}
-	name := temp.Name()
-	_ = temp.Close()
-	_ = os.Remove(name)
-	defer os.Remove(name)
-	if err := models.BackupWebDAVDatabase(name); err != nil {
-		apiError(c, http.StatusInternalServerError, "备份 WebDAV 数据库失败")
-		return
-	}
-	c.FileAttachment(name, "bookstark-webdav.db")
 }
 
 func ListLocalDAVFiles(c *gin.Context) {

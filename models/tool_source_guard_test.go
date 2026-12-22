@@ -76,12 +76,6 @@ func TestToolSourceBulkDeletionPreservesAssociations(t *testing.T) {
 					}
 				}
 			}
-			result := &ImportResult{}
-			_, err := importBlogs(&ExportData{Blogs: []ExportBlog{{BlogTitle: "Overwrite", BlogIdentify: b.BlogIdentify, BlogContent: "replacement", BlogType: "article"}}}, 1, func(string, string) string { return "overwrite" }, result)
-			if err != nil || result.BlogsImported != 0 || result.BlogsSkipped != 1 {
-				t.Fatalf("protected import not skipped: %+v %v", result, err)
-			}
-			assertOriginal()
 			tx, err := DB.Begin()
 			if err != nil {
 				t.Fatal(err)

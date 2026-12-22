@@ -564,15 +564,11 @@ func Setup() *gin.Engine {
 			admin.POST("/settings/ai/reset", controllers.ResetAISetting)
 			admin.POST("/settings/ai/test", controllers.TestAIConnection)
 			admin.POST("/settings/mail/test", controllers.TestAdminMail)
-			admin.GET("/webdav/backup", controllers.BackupLocalDAVDatabase)
 			admin.GET("/mail/status", controllers.GetAdminMailStatus)
 			admin.GET("/share-comments", controllers.ListAdminShareComments)
 			admin.POST("/share-comments/delete", controllers.HardDeleteAdminShareComments)
 
-			// Export/Import APIs
-			admin.GET("/export", controllers.ExportData)
-			admin.POST("/import/check", controllers.ImportCheck)
-			admin.POST("/import/execute", controllers.ImportExecute)
+			// Bookmark import API
 			admin.POST("/bookmarks/import", controllers.ImportBookmarkHTML)
 
 			// Dashboard APIs

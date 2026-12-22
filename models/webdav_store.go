@@ -1924,15 +1924,6 @@ func clearDAVAuthCache() {
 	})
 }
 
-func BackupWebDAVDatabase(destination string) error {
-	if WebDAVDB == nil || strings.TrimSpace(destination) == "" {
-		return errors.New("webdav db is not initialized")
-	}
-	_ = os.Remove(destination)
-	_, err := WebDAVDB.Exec("VACUUM INTO ?", destination)
-	return err
-}
-
 func RepairDAVBlobReferences() error {
 	tx, err := WebDAVDB.Begin()
 	if err != nil {

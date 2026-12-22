@@ -229,30 +229,6 @@ func TestDAVStoreSupportsNamesWithSpaces(t *testing.T) {
 	}
 }
 
-func TestDAVStoreBackupIsReadable(t *testing.T) {
-	setupWebDAVStoreTest(t)
-	if _, err := CreateDAVDirectory(1, "backup"); err != nil {
-		t.Fatalf("CreateDAVDirectory() error = %v", err)
-	}
-	if _, _, err := PutDAVFile(1, "backup/readme.txt", "text/plain", strings.NewReader("backup content"), 1<<20, 1<<20); err != nil {
-		t.Fatalf("PutDAVFile() error = %v", err)
-	}
-	destination := filepath.Join(t.TempDir(), "backup.db")
-	if err := BackupWebDAVDatabase(destination); err != nil {
-		t.Fatalf("BackupWebDAVDatabase() error = %v", err)
-	}
-	oldDB := WebDAVDB
-	if err := InitWebDAVDB(destination); err != nil {
-		t.Fatalf("open backup error = %v", err)
-	}
-	node, err := GetDAVNode(1, "backup/readme.txt")
-	if err != nil || node.Size != int64(len("backup content")) {
-		t.Fatalf("backup node = %#v, error %v", node, err)
-	}
-	_ = WebDAVDB.Close()
-	WebDAVDB = oldDB
-}
-
 func TestDAVQuotaUsesCompressedDeduplicatedStorage(t *testing.T) {
 	setupWebDAVStoreTest(t)
 	if _, err := CreateDAVDirectory(1, "files"); err != nil {

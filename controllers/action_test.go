@@ -124,32 +124,6 @@ func TestTaskAPIs(t *testing.T) {
 		t.Fatalf("task search result = %#v, want child task", searchResult.Tasks)
 	}
 
-	exported, err := models.ExportAllData(parent.MemberID)
-	if err != nil {
-		t.Fatalf("ExportAllData() error = %v", err)
-	}
-	if len(exported.Tasks) < 2 || exported.Manifest.Stats.Tasks < 2 {
-		t.Fatalf("exported tasks len=%d stats=%d, want at least 2", len(exported.Tasks), exported.Manifest.Stats.Tasks)
-	}
-
-	importResult, err := models.ImportExecuteData(&models.ExportData{Tasks: []models.ExportTask{
-		{TaskID: 1001, Content: "导入父待办", DueDate: "2026-06-20"},
-		{TaskID: 1002, Content: "导入子待办", ParentID: 1001},
-	}}, parent.MemberID, nil, "")
-	if err != nil {
-		t.Fatalf("ImportExecuteData(tasks) error = %v", err)
-	}
-	if importResult.TasksImported != 2 {
-		t.Fatalf("TasksImported=%d, want 2; errors=%v", importResult.TasksImported, importResult.Errors)
-	}
-	importedChildren, importedTotal, err := models.ListTasks(parent.MemberID, models.TaskFilter{Keyword: "导入子待办", Page: 1, PageSize: 20})
-	if err != nil {
-		t.Fatalf("ListTasks(imported child) error = %v", err)
-	}
-	if importedTotal != 1 || len(importedChildren) != 1 || importedChildren[0].ParentID == 0 {
-		t.Fatalf("imported child total=%d tasks=%v, want child with parent", importedTotal, importedChildren)
-	}
-
 	w = adminAssetRequest(router, token, http.MethodPut, "/api/tasks/"+itoa(parentResp.Data.TaskID), map[string]any{
 		"content":   "重新设计待办模型",
 		"due_date":  "2026-06-12",

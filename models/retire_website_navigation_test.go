@@ -1,8 +1,6 @@
 package models
 
 import (
-	"bytes"
-	"encoding/json"
 	"testing"
 	"time"
 )
@@ -84,29 +82,8 @@ func TestRetiredWebsiteNavigationMigratesExistingDatabase(t *testing.T) {
 	}
 }
 
-func TestRetiredWebsiteNavigationBackupsAndTrash(t *testing.T) {
+func TestRetiredWebsiteNavigationTrash(t *testing.T) {
 	initAssetTestDB(t)
-
-	var oldBackup ExportData
-	if err := json.Unmarshal([]byte(`{"bookmarks":[{"title":"Old bookmark","url":"https://example.com/backup","order_sort":42,"is_pinned":1,"is_public":1,"nav_visible":0}]}`), &oldBackup); err != nil {
-		t.Fatal(err)
-	}
-	result, err := ImportExecuteData(&oldBackup, 1, nil, "")
-	if err != nil || result.BookmarksImported != 1 || len(result.Errors) != 0 {
-		t.Fatalf("import legacy bookmark: %+v, %v", result, err)
-	}
-	exported, err := ExportAllData(1)
-	if err != nil || len(exported.Bookmarks) != 1 {
-		t.Fatalf("export bookmark: %+v, %v", exported, err)
-	}
-	link := exported.Bookmarks[0]
-	if link.Title != "Old bookmark" || link.OrderSort != 42 || link.IsPinned != 1 || link.IsPublic != 1 {
-		t.Fatalf("retained fields changed: %+v", link)
-	}
-	data, err := json.Marshal(exported.Bookmarks)
-	if err != nil || bytes.Contains(data, []byte("nav_visible")) {
-		t.Fatalf("new backup contains retired property: %s, %v", data, err)
-	}
 
 	const oldSnapshot = `{"bookmark":{"bookmark_id":50,"title":"From trash","url":"https://example.com/restore","member_id":1,"is_public":true,"is_pinned":true,"nav_visible":true,"order_sort":50,"create_time":"2026-01-02T03:04:05Z","modify_time":"2026-01-02T03:04:05Z"}}`
 	if _, err := DB.Exec(`INSERT INTO md_trash (trash_id, resource_type, resource_name, snapshot, member_id, delete_time)

@@ -16,16 +16,8 @@ func TestAdminDataPanelUsesAccordionSections(t *testing.T) {
 	for _, required := range []string{
 		`id="panel-data"`,
 		`<details class="ai-action-section" open>`,
-		`{{call .T "admin.data.export.title"}}`,
-		`{{call .T "admin.data.import.title"}}`,
 		`{{call .T "admin.data.bm_import.title"}}`,
 		`{{call .T "admin.data.cleanup.title"}}`,
-		`id="export-member"`,
-		`id="export-include-uploads"`,
-		`id="btn-export"`,
-		`id="import-target-user"`,
-		`id="import-drop-zone"`,
-		`id="import-file-input"`,
 		`id="bm-import-target-user"`,
 		`id="bm-import-custom-date"`,
 		`id="bm-import-drop-zone"`,
@@ -40,6 +32,21 @@ func TestAdminDataPanelUsesAccordionSections(t *testing.T) {
 			t.Fatalf("admin data accordion missing %q", required)
 		}
 	}
+	for _, forbidden := range []string{
+		`id="export-member"`,
+		`id="export-include-uploads"`,
+		`id="btn-export"`,
+		`id="import-target-user"`,
+		`id="import-drop-zone"`,
+		`id="import-file-input"`,
+		`/api/admin/export`,
+		`/api/admin/import/`,
+		`/api/admin/webdav/backup`,
+	} {
+		if strings.Contains(html, forbidden) {
+			t.Fatalf("admin data panel should not contain removed export/import markup %q", forbidden)
+		}
+	}
 
 	panelStart := strings.Index(html, `id="panel-data"`)
 	if panelStart < 0 {
@@ -50,7 +57,7 @@ func TestAdminDataPanelUsesAccordionSections(t *testing.T) {
 		t.Fatalf("panel-data end marker not found")
 	}
 	panel := html[panelStart : panelStart+panelEnd]
-	if count := strings.Count(panel, `class="ai-action-section"`); count != 4 {
-		t.Fatalf("expected 4 data accordion sections, got %d", count)
+	if count := strings.Count(panel, `class="ai-action-section"`); count != 2 {
+		t.Fatalf("expected 2 data accordion sections, got %d", count)
 	}
 }

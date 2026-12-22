@@ -35,28 +35,13 @@ func TestFooterGroupsPersistenceAndLegacy(t *testing.T) {
 	if len(groups) != 2 || groups[0].Name != "Follow" || !groups[0].HasQR || groups[0].Title != "Follow our channels" || groups[0].Description != "Scan to follow" || len(groups[0].QRCodes) != 2 || len(groups[0].Links) != 0 {
 		t.Fatalf("groups: %+v", groups)
 	}
-	exported, err := exportFriendLinks()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = ReplaceFriendLinks(nil, 1); err != nil {
-		t.Fatal(err)
-	}
-	result := &ImportResult{}
-	if err = importFriendLinks(&ExportData{FriendLinks: exported}, 1, result); err != nil {
-		t.Fatal(err)
-	}
-	restored, err := ListEnabledFriendLinks()
-	if err != nil || len(restored) != 3 || restored[0].QRCode != "/upload-files/editor/code.png" {
-		t.Fatal(restored, err)
-	}
 	// Invalid input must not clear the existing configuration.
 	invalid := items[1]
 	invalid.QRCode = "/upload-files/../secret.png"
 	if ReplaceFriendLinks([]FriendLink{invalid}, 1) == nil {
 		t.Fatal("accepted traversal")
 	}
-	restored, _ = ListEnabledFriendLinks()
+	restored, _ := ListEnabledFriendLinks()
 	if len(restored) != 3 {
 		t.Fatal("invalid save changed configuration")
 	}
