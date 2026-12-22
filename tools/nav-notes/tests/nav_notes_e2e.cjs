@@ -297,6 +297,8 @@ function startStaticServer(root) {
     await require('./inline.cjs')({browser, url, errors});
     await require("./live.cjs")({browser,url,errors});
     await require("./blocks.cjs")({browser,url,errors});
+    await require('./exit-block.cjs')({browser,url,errors});
+    await require('./replace-markdown.cjs')({browser,url,errors});
     await require("./unified.cjs")({browser, url, errors});
     assert.deepStrictEqual(errors, [], 'no console or page errors: ' + errors.join('; '));
     console.log('PASS: NavNotes E2E (two separate tabs, cross-search badge, unified settings dropdown, module toggles, default view, dark mode, 390px compact topbar)');

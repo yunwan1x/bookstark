@@ -54,8 +54,8 @@ module.exports = async function inline({ browser, url, errors }) {
       '[文档](https://example.org)\n---\n| A | B |\n| --- | --- |\n| 甲 | 乙 |\n' +
       '- [ ] 发布\n```sh\n- [ ] 示例\n```\n<img src=x> [拒绝](javascript:void)';
     await typeNote(page, '#editNoteText', text);
-    await click('#editNoteForm [data-preview]');
-    assert.equal(await form.locator('.md-preview td').count(), 2);
+    assert.equal(await form.locator('[data-preview], .md-preview').count(), 0);
+    assert.equal(await form.locator('.live-cell').count(), 4);
     if (mobile) {
       await page.setViewportSize({ width, height: 420 });
       await input.focus();
@@ -77,5 +77,5 @@ module.exports = async function inline({ browser, url, errors }) {
     assert(await page.isHidden('#editNoteForm'));
     await page.close();
   }
-  console.log('PASS: inline Markdown, preview, draft recovery, hotkeys, touch toolbar and task offsets');
+  console.log('PASS: inline Markdown, live formatting, draft recovery, hotkeys, touch toolbar and task offsets');
 };

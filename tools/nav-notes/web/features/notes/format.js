@@ -1,4 +1,5 @@
 import { editorFor, focusText } from './live-markdown.js';
+import { fenceAt } from './blocks.js';
 import { tagPrefix } from './syntax.js';
 
 const marks = { bold: '**', italic: '*', strike: '~~', highlight: '==', code: '`' };
@@ -75,10 +76,19 @@ export function continueList(input) {
   const { value, selectionStart: pos, selectionEnd } = input;
   if (pos !== selectionEnd) return false;
   const text = value.slice(0, pos);
-  if ((text.match(/^```/gm) || []).length % 2) return false;
-  const row = text.slice(tagPrefix(text).length).split('\n').pop();
+  const row = text.slice(Math.max(text.lastIndexOf('\n')+1,tagPrefix(text).length));
   const prefix = row.match(/^(- \[[ xX]\] |[-*] |(\d+)\. )/);
   if (!prefix) return false;
+  // Match the renderer's tagged, single-line and unfinished fences in source mode.
+  if (text.includes('```')) {
+    const lines = text.slice(tagPrefix(text).length).split('\n');
+    for (let i=0; i<lines.length-1; i++) {
+      const block = fenceAt(lines[i],n => lines[i+n]);
+      if (!block) continue;
+      if (!block.inline && !block.closed) return false;
+      i += block.size-1;
+    }
+  }
   if (row === prefix[0]) replace(input, pos - row.length, pos, '');
   else replace(input, pos, pos, '\n' + (prefix[2] ? Number(prefix[2]) + 1 + '. ' : prefix[0].replace(/[xX]/, ' ')));
   return true;

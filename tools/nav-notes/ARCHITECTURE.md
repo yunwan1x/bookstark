@@ -1,4 +1,4 @@
-# 极简导航 & 随记 · v2.6.2
+# 极简导航 & 随记 · v2.6.3
 
 ## 运行结构
 
@@ -50,16 +50,16 @@ DOM 决定排版、点击区域、链接和焦点。原生控件直接处理表�
 
 `tests/modern.cjs` 覆盖 1440、390、320 像素下的列表偏好、长简介、快捷菜单和速记插入工具。
 
-已有速记在原条目位置挂载编辑表单，切换记录、重绘列表时将表单移回宿主。网址菜单新建关联速记仍使用弹窗。正文以纯文本存储，预览和保存后的正文共用受限 Markdown 渲染器。
+已有速记在原条目位置挂载编辑表单，切换记录、重绘列表时将表单移回宿主。网址菜单新建关联速记仍使用弹窗。正文以纯文本存储，保存后的正文使用受限 Markdown 渲染器。
 
 `tests/unified.cjs` 覆盖网址表单、批量操作、分类恢复和多尺寸布局。`tests/inline.cjs` 覆盖原地编辑、快捷键、草稿恢复、触屏工具栏和表格后的待办位置。
 
 ## 速记编辑器
 
-`features/notes/live-markdown.js` 使用 CodeMirror 6 的行样式、区间标记和复选框显示 Markdown。原始文本及选区同步到表单字段，标签、草稿、正文预览和保存沿用已有逻辑。切换 MD 模式只改变显示，打开另一条速记时会重置撤销历史。
+`features/notes/live-markdown.js` 使用 CodeMirror 6 的行样式、区间标记和复选框显示 Markdown。原始文本及选区同步到表单字段，标签、草稿和保存沿用已有逻辑。切换 MD 模式只改变显示，打开另一条速记时会重置撤销历史。
 
 `web/vendor/` 中包含编辑器运行库和许可证。常规打包依旧使用 `python3 build.py`。需要更新运行库时，在 `editor/` 执行 `npm ci` 和 `node bundle.js`，再从工具目录执行 `python3 tests/package_test.py`。其中 `tests/live.cjs` 检查排版、源码往返、勾选和撤销。
 
-`features/notes/blocks.js` 统一解析表格和代码围栏。编辑区按原文位置标记单元格，预览和卡片输出 HTML 表格。`highlight.js` 将 Prism 的分词转换为文本区间，编辑区用 CodeMirror 标记，静态视图转义后输出。单段超过 50,000 个字符时跳过分词。语言清单与离线构建在 `editor/bundle.js`。
+`features/notes/blocks.js` 统一解析表格和代码围栏。编辑区按原文位置标记单元格，保存后的卡片输出 HTML 表格。`highlight.js` 将 Prism 的分词转换为文本区间，编辑区用 CodeMirror 标记，静态视图转义后输出。单段超过 50,000 个字符时跳过分词。语言清单与离线构建在 `editor/bundle.js`。
 
 图标清单来自 npm 包 `@fortawesome/fontawesome-free@6.5.1`，可用 `python3 editor/fontawesome.py /path/to/package/metadata/icon-families.json` 重新生成 `web/platform/fa-index.js`。更新时须同步核对项目 CSS 和三种 woff2 字体。实心图标保留原名称，常规和品牌图标分别以 `regular:`、`brands:` 为前缀。彩色标志沿用 `brand-`。自动匹配仍使用原常用图标池，避免已有网址的默认图标变化。

@@ -36,14 +36,15 @@ module.exports = async function blocks({browser,url,errors}) {
     await form.locator('[data-source]').click();
     assert.equal(await cells.count(),0);
     await form.locator('[data-source]').click();
-    await form.locator('[data-preview]').click();
-    const preview = form.locator('.md-preview');
-    assert.equal(await preview.locator('td.cell-right').textContent(),'正常');
-    assert.equal(await preview.locator('code .syntax-value').textContent(),'8080');
-    assert.equal(await preview.locator('img').count(),0);
-    assert.equal(await preview.locator('[data-copy]').getAttribute('data-copy'),code);
+    assert.equal(await form.locator('[data-preview], .md-preview').count(),0);
+    assert.equal(await cells.count(),4);
+    assert.equal(await page.inputValue('#noteInput'),text);
     await page.click('#submitNoteBtn');
     const card = page.locator('.memo-card').first();
+    assert.equal(await card.locator('td.cell-right').textContent(),'正常');
+    assert.equal(await card.locator('code .syntax-value').textContent(),'8080');
+    assert.equal(await card.locator('img').count(),0);
+    assert.equal(await card.locator('[data-copy]').getAttribute('data-copy'),code);
     assert.equal(await card.locator('td').count(),2);
     assert.equal(await card.locator('code .syntax-keyword').textContent(),'const');
     assert.equal(Number(await card.locator('[data-task-line]').getAttribute('data-task-line')),text.lastIndexOf('[ ]')+1);
@@ -88,5 +89,5 @@ module.exports = async function blocks({browser,url,errors}) {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.close();
   }
-  console.log('PASS: live tables, cell editing, offline syntax colors, preview, copy and source');
+  console.log('PASS: live tables, cell editing, offline syntax colors, saved cards, copy and source');
 };

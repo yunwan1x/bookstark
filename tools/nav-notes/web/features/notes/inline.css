@@ -61,7 +61,7 @@ html[data-theme=light] { --text: #111827; --text-2: #414e64; --text-3: #56657a; 
 #editNoteForm[data-inline] .modal-head { padding-bottom: 10px; }
 #editNoteForm[data-inline] .modal-foot { padding-top: 10px; border-top: 1px solid var(--border); margin-top: 10px; }
 #editNoteForm[data-inline] .modal-body { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; }
-#editNoteForm[data-inline] :is(.format-bar, textarea, .md-preview) { grid-column: 1/-1; }
+#editNoteForm[data-inline] :is(.format-bar, textarea) { grid-column: 1/-1; }
 #editNoteForm[data-inline] #editNoteText, #noteComposer #noteInput {
   width: 100%; max-height: 50dvh; padding: 8px 4px; border: 0; outline: none;
   background: transparent; font-size: 17px; line-height: 1.75; color: var(--text); resize: vertical;
@@ -88,7 +88,7 @@ html[data-theme=light] { --text: #111827; --text-2: #414e64; --text-3: #56657a; 
 .insert-tools button:is(:hover,[aria-pressed=true],[aria-expanded=true]), .format-menu button:hover {
   background: var(--primary-soft); color: var(--primary);
 }
-.insert-tools [data-preview] { margin-left: auto; }
+.insert-tools [data-source] { margin-left: auto; }
 .insert-tools :is([data-insert=task],[data-insert=quote],[data-insert=undo]) { margin-left: 7px; }
 .format-menu {
   position: absolute; z-index: 5; right: 0; top: calc(100% + 6px);
@@ -99,8 +99,6 @@ html[data-theme=light] { --text: #111827; --text-2: #414e64; --text-3: #56657a; 
 .format-menu:not(.slash-menu) button:nth-child(-n+12) { display: none; }
 .format-menu button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; min-height: 42px; border-radius: 8px; font-size: 14px; }
 .format-menu button i { width: 22px; }
-.md-preview { border-top: 1px solid var(--border); padding: 12px 4px; max-height: 40dvh; overflow: auto; }
-.md-preview .copy-btn { display: none; }
 #noteDialog .modal-body { display: block; }
 #noteDialog .modal-body > * { margin-bottom: 8px; }
 #noteDialog textarea { width: 100%; max-height: 36dvh; }

@@ -64,7 +64,7 @@ function decorate(doc) {
   const mark = (from, to, name) => {
     if (to > from) ranges.push(Decoration.mark({class:'live-' + name}).range(from, to));
   };
-  const cells = [], code = [];
+  const cells = [], code = [], endings = new Map();
   const paint = (start,text,hint) => {
     const {lang,tokens} = highlight(text,hint);
     for (const {from,to,color} of tokens) {
@@ -102,7 +102,9 @@ function decorate(doc) {
         }
       }
       i += block.size-1;
-      code.push([from,doc.line(i).to]);
+      const exit = doc.line(i).to;
+      const closed = Boolean(block.closed || block.inline);
+      code.push({start:from,exit,closed,last:block.closed ? doc.line(i-1).to : exit});
       continue;
     }
     const grid = tableAt(body,next);
@@ -118,7 +120,9 @@ function decorate(doc) {
           if (a > pos) hide(pos,a);
           if (a === b) ranges.push(Decoration.widget({widget:new EmptyCell(a)}).range(a));
           else mark(a,b,'cell cell-'+grid.align[j]);
-          cells.push({a,b,row:r,col:j,start:from,columns:columns.length,table:i,exit:doc.line(i+grid.rows.length).to});
+          cells.push({a,b,row:r,col:j,start:from,columns:columns.length,table:i,
+            left:j ? a : base, right:j < columns.length-1 ? b : r ? cur.to : doc.line(i+1).to,
+            exit:doc.line(i+grid.rows.length).to});
           pos = b;
         });
         if (pos < cur.to) hide(pos,cur.to);
@@ -160,14 +164,35 @@ function decorate(doc) {
       mark(start + token.length, end - token.length, styles[token]);
       if (match[1]) paint(start+1,match[2]);
       hide(end - token.length, end);
+      endings.set(end - token.length,end);
     }
   }
-  return {cells,code,visible:Decoration.set(ranges,true), atomic:Decoration.set(hidden,true)};
+  return {cells,code,endings,visible:Decoration.set(ranges,true), atomic:Decoration.set(hidden,true)};
 }
 
 function activeCell(state) {
   const {from,to} = state.selection.main;
-  return state.field(live,false)?.cells.find(({a,b}) => from >= a && to <= b);
+  // Include hidden outer pipes and the separator row when tapping a cell edge.
+  return state.field(live,false)?.cells.find(({left,right}) => from >= left && to <= right);
+}
+
+function activeBlock(state) {
+  const {from,to} = state.selection.main;
+  return state.field(live,false)?.code.find(c => from >= c.start && to <= c.exit) || activeCell(state);
+}
+
+function continueText(view, block) {
+  const {doc} = view.state;
+  const {exit} = block;
+  // Reuse an empty paragraph if present, and never insert into the next line's text.
+  const reuse = exit < doc.length && !doc.lineAt(exit+1).length;
+  const close = block.closed === false ? (doc.lineAt(exit).length ? '\n```' : '```') : '';
+  const insert = close + (reuse ? '' : '\n');
+  view.dispatch({
+    changes:insert ? {from:exit,insert} : undefined,
+    selection:{anchor:exit+close.length+1},scrollIntoView:true,userEvent:'exit.block',
+  });
+  view.focus();
 }
 
 const live = StateField.define({
@@ -205,8 +230,22 @@ export function mountEditor(input, keydown) {
   input.autofocus = false;
   let syncing = false;
   const refreshTable = tableTools(host,activeCell);
+  const exitButton = document.createElement('button');
+  exitButton.type = 'button';
+  exitButton.className = 'continue-text';
+  exitButton.title = '在下方继续正文 · Shift+Enter';
+  exitButton.textContent = '↳ 继续正文';
+  exitButton.onpointerdown = e => e.preventDefault();
+  exitButton.onclick = () => {
+    const block = activeBlock(view.state);
+    if (block) continueText(view,block);
+  };
+  function refreshTools(editor) {
+    refreshTable(editor);
+    exitButton.hidden = !activeBlock(editor.state);
+  }
   function sync(update) {
-    if (update.docChanged || update.selectionSet || update.startState.field(live,false) !== update.state.field(live,false)) refreshTable(update.view);
+    if (update.docChanged || update.selectionSet || update.startState.field(live,false) !== update.state.field(live,false)) refreshTools(update.view);
     if (!update.docChanged && !update.selectionSet) return;
     const {from, to} = update.state.selection.main;
     if (update.docChanged) input.value = update.state.doc.toString();
@@ -233,29 +272,49 @@ export function mountEditor(input, keydown) {
     });
   }
   const view = new EditorView({state:state(), parent:host});
-  refreshTable(view);
+  refreshTools(view);
+  host.append(exitButton);
+  // Replacing the rendered DOM can merge grid rows or keep a hidden delimiter.
+  // Let CodeMirror replace the entire source in a single undoable transaction.
+  view.contentDOM.addEventListener('beforeinput', e => {
+    if (!e.cancelable || e.isComposing || view.composing || e.inputType !== 'insertText' || e.data == null) return;
+    const {doc,selection} = view.state;
+    const range = selection.main;
+    if (range.empty || range.from !== 0 || range.to !== doc.length || !view.state.field(live,false)) return;
+    e.preventDefault();
+    view.dispatch({...view.state.replaceSelection(e.data),scrollIntoView:true,userEvent:'input.replace'});
+  }, true);
   view.contentDOM.addEventListener('keydown', e => {
     const layout = view.state.field(live,false);
     const {from,to} = view.state.selection.main;
     if (layout && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.key === 'Enter' && layout.code.some(([a,b]) => from >= a && from <= b)) return;
-      if (e.key === 'Tab' || e.key === 'Enter') {
-        const index = layout.cells.findIndex(({a,b}) => from >= a && to <= b);
-        if (index >= 0) {
-          const step = e.key === 'Tab' ? 1 : layout.cells[index].columns;
-          const target = layout.cells[index + (e.shiftKey ? -step : step)];
-          const current = layout.cells[index];
-          if (target?.table === current.table) {
-            e.preventDefault();
-            selectCell(view,target.a,target.b);
-            return;
-          }
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            view.dispatch({changes:{from:current.exit,insert:'\n'},selection:{anchor:current.exit+1},
-              scrollIntoView:true,userEvent:'input'});
-            return;
-          }
+      const block = activeBlock(view.state);
+      const enter = e.key === 'Enter';
+      // End and touch can land just before the invisible closing Markdown.
+      const after = layout.endings.get(from);
+      if (enter && from === to && after !== undefined) {
+        view.dispatch({selection:{anchor:after}});
+      }
+      if (block && (enter || e.key === 'Tab' || e.key === 'ArrowDown')) {
+        const code = 'closed' in block;
+        const down = e.key === 'ArrowDown' && !e.shiftKey && from === to;
+        const step = enter ? block.columns : (e.shiftKey ? -1 : 1);
+        const target = code ? null : layout.cells[layout.cells.indexOf(block)+step];
+        const sameTable = target && target.table === block.table;
+        const exitOnEnter = e.shiftKey || (code ? block.closed && from === block.exit : !sameTable);
+        const exitOnDown = code ? from >= block.last : from === block.exit;
+        if ((enter && exitOnEnter) || (down && exitOnDown)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          continueText(view,block);
+          return;
+        }
+        if (code && enter) return;
+        if (sameTable && (enter || e.key === 'Tab')) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          selectCell(view,target.a,target.b);
+          return;
         }
       }
     }
@@ -277,7 +336,7 @@ export function mountEditor(input, keydown) {
   });
   form.addEventListener('editor-reset', () => {
     view.setState(state());
-    refreshTable(view);
+    refreshTools(view);
     input.setSelectionRange(input.value.length, input.value.length);
     view.requestMeasure();
   });

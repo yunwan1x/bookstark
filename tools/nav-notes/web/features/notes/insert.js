@@ -1,8 +1,6 @@
 import { mountEditor } from './live-markdown.js';
 import { outline } from '../../ui/outline.js';
 import { format, continueList } from './format.js';
-import { renderNoteBody } from './commands.js';
-import { tagPrefix } from './syntax.js';
 
 const actions = [
   ['h2', '二级标题', 'heading', 'Alt+2'],
@@ -27,7 +25,6 @@ function tool([key, title, icon, shortcut], label = false) {
 export const insertTools = `<div class="format-bar">
   <div class="insert-tools" role="group" aria-label="Markdown 格式">
     ${actions.slice(0,12).map(a => tool(a)).join('')}
-    <button type="button" data-preview aria-label="预览" title="预览" aria-pressed="false">${outline("eye")}</button>
     <button type="button" data-source aria-pressed="false" aria-label="Markdown 源码" title="查看 Markdown 源码">MD</button>
     <button type="button" data-more-tools aria-label="更多格式" aria-expanded="false" title="更多格式"><i class="fa-solid fa-ellipsis"></i></button>
   </div>
@@ -39,12 +36,6 @@ export function bindInsertTools(input) {
   const bar = form.querySelector('.format-bar');
   const menu = bar.querySelector('.format-menu');
   const more = bar.querySelector('[data-more-tools]');
-  const eye = bar.querySelector('[data-preview]');
-  const preview = document.createElement('div');
-  preview.className = 'memo-body md-preview';
-  preview.hidden = true;
-  preview.inert = true;
-  input.after(preview);
   let slash = false;
   function showMenu(on, fromSlash = false) {
     slash = fromSlash;
@@ -57,14 +48,8 @@ export function bindInsertTools(input) {
         bar.getBoundingClientRect().top > menu.offsetHeight);
     }
   }
-  function togglePreview(on) {
-    preview.hidden = !on;
-    eye.setAttribute('aria-pressed', String(on));
-    if (on) preview.innerHTML = renderNoteBody(input.value.slice(tagPrefix(input.value).length).trimStart());
-  }
   form.addEventListener('editor-reset', () => {
     showMenu(false);
-    togglePreview(false);
     bar.querySelector('.insert-tools').scrollLeft = 0;
   });
   bar.onmousedown = e => e.preventDefault();
@@ -79,14 +64,12 @@ export function bindInsertTools(input) {
     if (button === more) return showMenu(menu.hidden);
     const removeSlash = slash && input.value[input.selectionStart - 1] === '/';
     showMenu(false);
-    if (button === eye) return togglePreview(preview.hidden);
     format(input, button.dataset.insert, removeSlash);
   };
   document.addEventListener('pointerdown', e => {
     if (!menu.hidden && !bar.contains(e.target)) showMenu(false);
   });
   input.addEventListener('input', e => {
-    if (!preview.hidden) togglePreview(true);
     const prefix = input.value.slice(0, input.selectionStart);
     const open = !e.isComposing && e.data === '/' && /(^|\n)\/$/.test(prefix);
     showMenu(open, open);
