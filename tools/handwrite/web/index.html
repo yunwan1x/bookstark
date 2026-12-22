@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>手写工坊 · Handwrite</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Slim Toolbar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-logo" aria-hidden="true">✎</div>
+        <h1 class="brand-title" data-i18n="appTitle">手写工坊</h1>
+        <span class="brand-sub" data-i18n="appSubtitle">Handwrite</span>
+        <span class="privacy-badge" id="privacyBadge">
+          <span class="privacy-dot" aria-hidden="true"></span>
+          <span data-i18n="privacyBadge">本地离线 · 文件不上传</span>
+        </span>
+      </div>
+
+      <nav class="mode-tabs" role="tablist" aria-label="工作模式">
+        <button type="button" class="mode-tab is-active" id="tabPreview" data-view="preview" role="tab" aria-selected="true">
+          <span class="tab-num" aria-hidden="true">1</span>
+          <span data-i18n="tabPreview">纸面预览</span>
+        </button>
+        <button type="button" class="mode-tab" id="tabEditor" data-view="editor" role="tab" aria-selected="false">
+          <span class="tab-num" aria-hidden="true">2</span>
+          <span data-i18n="tabEditor">文本与公式</span>
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <button type="button" class="lang-pill" id="btnLang" aria-label="切换语言 / Switch language">中 / EN</button>
+        <button type="button" class="btn btn-secondary" id="btnOpen">
+          <span class="hide-xs" data-i18n="btnOpenFile">打开文件</span>
+          <span class="show-xs" data-i18n="btnImportShort">导入</span>
+        </button>
+        <div class="export-split">
+          <button type="button" class="btn btn-primary" id="btnExportMain" disabled>
+            <span data-i18n="btnExportPdf">导出 PDF</span>
+          </button>
+          <button type="button" class="btn btn-primary btn-caret" id="btnExportMenu" disabled aria-label="更多导出方式" aria-haspopup="menu" aria-expanded="false">▾</button>
+          <div class="export-menu hidden" id="exportMenu" role="menu">
+            <button type="button" class="menu-item is-highlight" data-export="pdf" role="menuitem">
+              <span data-i18n="menuExportPdf">导出多页 PDF</span>
+              <small data-i18n="menuExportPdfSub">推荐 · 可直接打印</small>
+            </button>
+            <button type="button" class="menu-item" data-export="png" role="menuitem">
+              <span data-i18n="menuExportPng">导出当前页 PNG</span>
+              <small data-i18n="menuExportPngSub">1654×2339 高清</small>
+            </button>
+            <button type="button" class="menu-item" data-export="zip" role="menuitem">
+              <span data-i18n="menuExportZip">导出全部页图片 ZIP</span>
+              <small data-i18n="menuExportZipSub">多页打包下载</small>
+            </button>
+            <div class="menu-sep" role="separator"></div>
+            <button type="button" class="menu-item" data-export="bookstark" role="menuitem">
+              <span data-i18n="menuSaveBookStark">保存到 BookStark 文件</span>
+              <small data-i18n="menuSaveBookStarkSub">files 桥接存储</small>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mobile Secondary Bar (shown on <= 768px) -->
+    <div class="mobile-subbar">
+      <div class="mobile-seg" role="tablist" aria-label="移动端模式切换">
+        <button type="button" class="m-seg-btn is-active" data-view="preview" role="tab" aria-selected="true" data-i18n="tabPreview">纸面预览</button>
+        <button type="button" class="m-seg-btn" data-view="editor" role="tab" aria-selected="false" data-i18n="tabEditorShort">文本公式</button>
+      </div>
+      <span class="mobile-offline"><span class="privacy-dot" aria-hidden="true"></span><span data-i18n="privacyShort">本地离线</span></span>
+    </div>
+
+    <!-- Main Workspace -->
+    <main class="workspace" role="main">
+      <!-- Left Main Stage -->
+      <section class="stage" id="stage">
+        <!-- Preview View -->
+        <div class="view-pane" id="viewPreview">
+          <div class="stage-top" id="stageTop">
+            <div class="doc-chip">
+              <strong id="docNameLabel">手写文稿</strong>
+              <span class="doc-sep" aria-hidden="true">|</span>
+              <span id="docStatsLabel">0 字 · 共 0 页</span>
+              <span class="doc-sep hide-md" aria-hidden="true">|</span>
+              <span class="hide-md" data-i18n="stageHint">支持拖入 .docx / .pdf / .txt / .md</span>
+            </div>
+            <div class="render-pill" id="renderStatusPill">Web Worker 本地渲染</div>
+          </div>
+
+          <!-- Empty State -->
+          <div class="empty-card hidden" id="emptyState">
+            <div class="empty-icon" aria-hidden="true">✎</div>
+            <h2 data-i18n="emptyTitle">把文稿变成逼真手写页</h2>
+            <p data-i18n="emptyDesc">拖入 Word (.docx)、PDF 或文本文件，或直接载入示例开始体验。全程在浏览器本地离线完成，文件不会上传。</p>
+            <div class="empty-actions">
+              <button type="button" class="btn btn-primary" id="btnEmptyChoose" data-i18n="btnChooseFile">选择本地文件</button>
+              <button type="button" class="btn btn-secondary" id="btnEmptySample" data-i18n="btnLoadSample">载入示例作业</button>
+            </div>
+          </div>
+
+          <!-- Paper Viewer -->
+          <div class="viewer" id="viewer">
+            <div class="paper-frame" id="paperFrame">
+              <div class="paper-sheet" id="paperSheet">
+                <img id="pageImg" alt="手写纸面预览">
+                <div class="spinner hidden" id="spinner" role="status" aria-live="polite">
+                  <div class="ring" aria-hidden="true"></div>
+                  <span id="spinnerText">正在书写…</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Missing-char banner (preview) -->
+            <div class="warn-banner compact hidden" id="missingPreviewBanner" role="status">
+              <span id="missingPreviewText"></span>
+              <button type="button" class="warn-link" id="btnLocateMissingPreview" data-i18n="missingLocate">定位字符</button>
+            </div>
+
+            <div class="stage-toolbar">
+              <button type="button" class="pager-btn" id="btnPrev" aria-label="上一页">‹</button>
+              <span class="pager-text" id="pageLabel">1 / 1</span>
+              <button type="button" class="pager-btn" id="btnNext" aria-label="下一页">›</button>
+              <span class="toolbar-div hide-xs" aria-hidden="true"></span>
+              <button type="button" class="toolbar-chip is-active hide-xs" id="btnZoomFit" data-i18n="btnFit">适合窗口</button>
+              <button type="button" class="toolbar-chip hide-xs" id="btnZoom100" data-i18n="btnActual">100%</button>
+              <span class="toolbar-div hide-xs" aria-hidden="true"></span>
+              <button type="button" class="toolbar-chip accent hide-xs" id="btnShuffleStage">↻ <span data-i18n="btnShuffle">重新排一版</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Text & Formula Editor View -->
+        <div class="view-pane hidden" id="viewEditor">
+          <div class="editor-wrap">
+            <div class="editor-card">
+              <div class="editor-toolbar">
+                <div class="fmt-group" id="fmtGroup">
+                  <button type="button" class="fmt-btn primary-tag" data-ins="heading" data-i18n="fmtHeading"># 标题</button>
+                  <button type="button" class="fmt-btn" data-ins="indent" data-i18n="fmtIndent">段首缩进</button>
+                  <button type="button" class="fmt-btn" data-ins="sup" data-i18n="fmtSup">x^2 上标</button>
+                  <button type="button" class="fmt-btn" data-ins="sub" data-i18n="fmtSub">H_{2}O 下标</button>
+                  <button type="button" class="fmt-btn" data-ins="frac" data-i18n="fmtFrac">\frac{a}{b} 分数</button>
+                  <button type="button" class="fmt-btn" data-ins="sum" data-i18n="fmtSum">\sum 求和</button>
+                  <button type="button" class="fmt-btn" data-ins="hat" data-i18n="fmtHat">\hat{x} 帽子</button>
+                  <button type="button" class="fmt-btn" data-ins="bar" data-i18n="fmtBar">\bar{x} 横线</button>
+                </div>
+                <div class="fmt-group">
+                  <button type="button" class="fmt-btn" id="btnLoadSampleEditor" data-i18n="btnLoadSample">载入示例作业</button>
+                  <button type="button" class="fmt-btn" id="btnClearEditor" data-i18n="btnClear">清空</button>
+                </div>
+              </div>
+
+              <label for="textInput" class="sr-only">手写文稿内容</label>
+              <textarea id="textInput" class="editor-textarea" spellcheck="false"></textarea>
+
+              <div class="editor-bottom">
+                <span id="editorStats">共 0 字</span>
+                <button type="button" class="btn btn-primary btn-sm" id="btnRenderNow" data-i18n="btnRenderNow">立即生成手写预览 →</button>
+              </div>
+            </div>
+
+            <div class="warn-banner hidden" id="missingEditorBanner" role="status">
+              <span id="missingEditorText"></span>
+              <button type="button" class="warn-link" id="btnLocateMissingEditor" data-i18n="missingLocate">定位字符</button>
+            </div>
+
+            <div class="drop-hint-strip">
+              <span data-i18n="dropStripText">支持直接拖入 .docx / .pdf（可选中文本）/ .txt（UTF-8 &amp; GBK）/ .md，全程本地解析</span>
+              <button type="button" class="link-btn" id="btnOpenStrip" data-i18n="dropStripAction">从本地选择文件</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Desktop Right Control Panel / Mobile Bottom Sheet -->
+      <div class="panel-backdrop hidden" id="panelBackdrop" aria-hidden="true"></div>
+      <aside class="panel" id="controlPanel" aria-label="纸笔与书写参数">
+        <div class="sheet-chrome">
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="sheet-head">
+            <strong data-i18n="sheetTitle">纸笔与书写设置</strong>
+            <button type="button" class="link-btn" id="btnCloseSheet" data-i18n="btnDone">完成</button>
+          </div>
+          <div class="sheet-tabs" role="tablist" aria-label="参数分组">
+            <button type="button" class="sheet-tab is-active" data-stab="paper" role="tab" aria-selected="true" data-i18n="sheetTabPaper">纸张</button>
+            <button type="button" class="sheet-tab" data-stab="pen" role="tab" aria-selected="false" data-i18n="sheetTabPen">笔与写法</button>
+            <button type="button" class="sheet-tab" data-stab="finish" role="tab" aria-selected="false" data-i18n="sheetTabFinish">成品</button>
+            <button type="button" class="sheet-tab" data-stab="id" role="tab" aria-selected="false" data-i18n="sheetTabId">笔迹 ID</button>
+          </div>
+        </div>
+
+        <div class="panel-scroll">
+          <!-- 1. Paper & Stock -->
+          <section class="section" data-group="paper">
+            <div class="sec-head">
+              <h2 class="sec-title" data-i18n="secPaper">纸张与纸质</h2>
+              <span class="sec-meta" id="paperMetaLabel">标准横线 · 米白道林纸</span>
+            </div>
+            <div class="paper-grid" id="paperGrid" role="radiogroup" aria-label="纸张样式"></div>
+            <div class="ctl-row">
+              <span class="ctl-label" data-i18n="lblTexture">纸质纹理</span>
+              <div class="stepper">
+                <button type="button" class="st-btn" id="btnTexturePrev" aria-label="上一种纸质">‹</button>
+                <span class="st-val" id="textureVal">米白道林纸<small>2 / 10</small></span>
+                <button type="button" class="st-btn" id="btnTextureNext" aria-label="下一种纸质">›</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. Pen & Fonts -->
+          <section class="section" data-group="pen">
+            <div class="sec-head">
+              <h2 class="sec-title" data-i18n="secPen">笔与字迹</h2>
+              <span class="sec-meta" data-i18n="metaFontsReady">13 款 OFL 离线字库</span>
+            </div>
+            <div class="seg-3" id="zhFontGroup" role="radiogroup" aria-label="中文字迹"></div>
+            <div class="ctl-row">
+              <span class="ctl-label" data-i18n="lblLatinFont">英文字迹</span>
+              <div class="stepper">
+                <button type="button" class="st-btn" id="btnFontPrev" aria-label="上一款英文字迹">‹</button>
+                <span class="st-val" id="latinFontVal">Reenie Beanie<small>1 / 10</small></span>
+                <button type="button" class="st-btn" id="btnFontNext" aria-label="下一款英文字迹">›</button>
+              </div>
+            </div>
+            <div class="swatch-bar">
+              <span class="ctl-label" data-i18n="lblInk">笔色</span>
+              <div class="swatches" id="inkSwatches" role="radiogroup" aria-label="笔色"></div>
+            </div>
+          </section>
+
+          <!-- 3. Handwriting Style & Finish -->
+          <section class="section" data-group="pen finish">
+            <div class="sec-head">
+              <h2 class="sec-title" data-i18n="secStyle">书写习惯与成品</h2>
+              <span class="sec-meta" id="styleMetaLabel">笔压：适中 · 涂改：偶有</span>
+            </div>
+
+            <div class="slider-box" data-subgroup="pen">
+              <div class="slider-top">
+                <label for="levelRange" data-i18n="lblLevel">潦草程度</label>
+                <span class="slider-desc" id="levelDesc">2 档 · 自然</span>
+              </div>
+              <input type="range" id="levelRange" min="1" max="10" step="1" value="2" class="range-input">
+              <div class="track-ticks">
+                <span data-i18n="tick1">1 工整</span>
+                <span data-i18n="tick3">3 自然</span>
+                <span data-i18n="tick6">6 赶时间</span>
+                <span data-i18n="tick10">10 鬼画符</span>
+              </div>
+            </div>
+
+            <div class="micro-grid" data-subgroup="pen">
+              <div class="micro-cell">
+                <span data-i18n="lblSize">字号</span>
+                <div class="micro-ctl">
+                  <button type="button" class="mini-btn" data-step="size" data-dir="-1" aria-label="减小字号">−</button>
+                  <strong id="valSize">100%</strong>
+                  <button type="button" class="mini-btn" data-step="size" data-dir="1" aria-label="增大字号">+</button>
+                </div>
+              </div>
+              <div class="micro-cell">
+                <span data-i18n="lblSlant">倾斜</span>
+                <div class="micro-ctl">
+                  <button type="button" class="mini-btn" data-step="slant" data-dir="-1" aria-label="向左倾斜">−</button>
+                  <strong id="valSlant">0°</strong>
+                  <button type="button" class="mini-btn" data-step="slant" data-dir="1" aria-label="向右倾斜">+</button>
+                </div>
+              </div>
+              <div class="micro-cell">
+                <span data-i18n="lblLetterGap">字距</span>
+                <div class="micro-ctl">
+                  <button type="button" class="mini-btn" data-step="letterGap" data-dir="-1" aria-label="缩小字距">−</button>
+                  <strong id="valLetterGap">1.0x</strong>
+                  <button type="button" class="mini-btn" data-step="letterGap" data-dir="1" aria-label="加大字距">+</button>
+                </div>
+              </div>
+              <div class="micro-cell">
+                <span data-i18n="lblWordGap">词距</span>
+                <div class="micro-ctl">
+                  <button type="button" class="mini-btn" data-step="wordGap" data-dir="-1" aria-label="缩小词距">−</button>
+                  <strong id="valWordGap">1.0x</strong>
+                  <button type="button" class="mini-btn" data-step="wordGap" data-dir="1" aria-label="加大词距">+</button>
+                </div>
+              </div>
+              <div class="micro-cell">
+                <span data-i18n="lblPressure">笔压</span>
+                <div class="micro-ctl">
+                  <button type="button" class="mini-btn" data-step="pressure" data-dir="-1" aria-label="减轻笔压">‹</button>
+                  <strong id="valPressure">适中</strong>
+                  <button type="button" class="mini-btn" data-step="pressure" data-dir="1" aria-label="加重笔压">›</button>
+                </div>
+              </div>
+              <div class="micro-cell">
+                <span data-i18n="lblSlips">涂改</span>
+                <div class="micro-ctl">
+                  <button type="button" class="mini-btn" data-step="slips" data-dir="-1" aria-label="减少涂改">‹</button>
+                  <strong id="valSlips">偶有</strong>
+                  <button type="button" class="mini-btn" data-step="slips" data-dir="1" aria-label="增加涂改">›</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="seg-3 scan-group" id="scanGroup" data-subgroup="finish" role="radiogroup" aria-label="扫描质感">
+              <button type="button" class="seg-btn" data-scan="0"><span data-i18n="scanOff">扫描关</span><small data-i18n="scanOffSub">适合打印</small></button>
+              <button type="button" class="seg-btn is-active" data-scan="1"><span data-i18n="scanLight">轻度扫描</span><small data-i18n="scanLightSub">自然光影</small></button>
+              <button type="button" class="seg-btn" data-scan="2"><span data-i18n="scanStrong">手机随拍</span><small data-i18n="scanStrongSub">微倾暗角</small></button>
+            </div>
+          </section>
+
+          <!-- 4. Handwriting Identity -->
+          <section class="section" data-group="id">
+            <div class="sec-head">
+              <h2 class="sec-title" data-i18n="secIdentity">专属笔迹 ID</h2>
+              <span class="sec-meta" data-i18n="metaAutoSave">本地自动记忆</span>
+            </div>
+            <div class="id-row">
+              <label for="codeInput" class="sr-only">笔迹 ID</label>
+              <input type="text" class="id-input" id="codeInput" maxlength="16" spellcheck="false" autocomplete="off" value="K7F2-9Q">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnNewCode" data-i18n="btnNewCode">换笔迹</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnShufflePanel" data-i18n="btnShuffleShort">重排</button>
+            </div>
+            <p class="id-hint" data-i18n="identityHint">同一 ID 保持每个字固定的倾斜与大小习惯；重排仅刷新行尾松紧与涂改位置。</p>
+          </section>
+        </div>
+
+        <div class="sheet-apply">
+          <button type="button" class="btn btn-primary btn-wide" id="btnApplySheet" data-i18n="btnApplyPreview">应用并重新书写</button>
+        </div>
+
+        <div class="panel-footer">
+          <span class="ok-badge">● <span data-i18n="footerReady">离线字体 13/13 已就绪</span></span>
+          <span>MIT / SIL OFL 1.1</span>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Mobile Fixed Bottom Bar -->
+    <div class="mobile-bottom">
+      <div class="m-summary">
+        <span id="mobileSummary">横线 · 龙藏体 · 圆珠笔蓝 · 2档</span>
+        <span class="m-id" id="mobileIdLabel">ID: K7F2-9Q</span>
+      </div>
+      <div class="m-actions">
+        <button type="button" class="btn btn-primary" id="btnOpenSheet">⚙ <span data-i18n="btnSettingsMobile">纸笔设置</span></button>
+        <button type="button" class="btn btn-secondary" id="btnNewCodeMobile" data-i18n="btnNewCode">换笔迹</button>
+        <button type="button" class="btn btn-ghost" id="btnShuffleMobile">↻ <span data-i18n="btnShuffleShort">重排</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Drag & Drop Overlay -->
+  <div class="drop-overlay hidden" id="dropOverlay" aria-hidden="true">
+    <div class="drop-card">
+      <div class="drop-icon">✎</div>
+      <strong data-i18n="dropTitle">松开即可开始书写</strong>
+      <span data-i18n="dropSub">支持 .docx / .pdf / .txt / .md，全程本地解析</span>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="fileInput" accept=".docx,.pdf,.txt,.md" hidden>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

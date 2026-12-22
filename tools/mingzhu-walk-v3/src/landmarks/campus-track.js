@@ -183,6 +183,8 @@ export function stadiumScene(ctx,scene,ground,solid){
 }
 
 const bestKey='mingzhu.qingyuan.400';
+const runnerRadius=radius+2*laneWidth,runnerCircuit=2*straight+2*Math.PI*runnerRadius;
+const jog=2.18,runPace=4.71,paceChange=1.7;
 const fmt=s=>s.toFixed(1)+' 秒';
 export function campusRun(ctx,venue,toast,audio){
   const {T}=ctx,{root,y,start,runners}=venue;
@@ -191,12 +193,13 @@ export function campusRun(ctx,venue,toast,audio){
     new T.MeshBasicMaterial({color:0x75c4a1,transparent:true,opacity:.28,depthWrite:false}));
   marker.visible=false;root.add(marker);
   let active=null,best=0;
+  let runnerMeters=47,runnerSpeed=jog,runnerClock,runnerPacing=false;
   try{best=Math.max(0,Number(localStorage.getItem(bestKey))||0);}catch{}
   const gap=p=>Math.hypot(p.x-start[0],p.z-start[1]);
   const outside=p=>p.outside&&!p.driving&&!p.cycling&&!p.overview;
   function reset(message){
     if(active&&message)toast(message);
-    active=null;marker.visible=false;hud.hidden=true;
+    active=null;runnerPacing=false;marker.visible=false;hud.hidden=true;
   }
   function use(p){
     if(!outside(p)||gap(p)>3.8)return false;
@@ -205,14 +208,33 @@ export function campusRun(ctx,venue,toast,audio){
     audio.playMissionStart();
     return true;
   }
+  function moveRunner(time,dt){
+    if(!Number.isFinite(time))return;
+    if(runnerClock===undefined){
+      runnerClock=time;runnerMeters=time*jog+47;return;
+    }
+    const elapsed=time-runnerClock;
+    if(elapsed<=0)return;
+    runnerClock=time;
+    // Ordinary frames use the same clock as the other joggers. After a long
+    // pause resume one game step instead of trying to cover the missed track.
+    const step=elapsed<=1?elapsed:Math.max(0,Math.min(.05,Number.isFinite(dt)?dt:0));
+    const target=runnerPacing&&active?.phase==='running'?runPace:jog;
+    const change=target-runnerSpeed,duration=Math.abs(change)/paceChange;
+    const ramp=Math.min(step,duration),next=ramp<duration?runnerSpeed+Math.sign(change)*paceChange*ramp:target;
+    runnerMeters+=(runnerSpeed+next)*.5*ramp+next*(step-ramp);
+    runnerSpeed=next;
+  }
   function update(p,time,dt){
-    root.visible=Math.hypot(p.x-cx,p.z-cz)<520||p.overview;
+    const distance=Math.hypot(p.x-cx,p.z-cz),inView=!p.overview&&distance<165;
+    root.visible=distance<520||p.overview;
+    if(inView||runnerClock!==undefined)moveRunner(time,dt);
     for(const [i,r] of runners.entries()){
-      r.group.visible=root.visible&&!p.overview&&Math.hypot(p.x-cx,p.z-cz)<165;
+      r.group.visible=inView;
       if(!r.group.visible)continue;
-      const run=active&&i===0?active.elapsed*4.71:time*(2.18+i*.21)+i*91+47;
+      const run=i===0?runnerMeters:time*(2.18+i*.21)+i*91+47;
       const [x,z,yaw]=trackPoint(run,radius+(i+2)*laneWidth);
-      walk(r,time+i,x,y+.076,z,yaw,active&&i===0?(active.phase==='running'?.93:0):.60);
+      walk(r,time+i,x,y+.076,z,yaw,i===0?.60+.33*(runnerSpeed-jog)/(runPace-jog):.60);
     }
     if(!active)return;
     if(!outside(p)||!root.visible){reset();return;}
@@ -221,7 +243,12 @@ export function campusRun(ctx,venue,toast,audio){
       if(gap(p)>4.2){reset('请站在内侧起跑线');return;}
       active.countdown-=dt;
       text='400 米计时 · '+Math.max(1,Math.ceil(active.countdown));
-      if(active.countdown<=0){active.phase='running';active.previous=meterAt(p.x,p.z).s;}
+      if(active.countdown<=0){
+        active.phase='running';active.previous=meterAt(p.x,p.z).s;
+        // Run faster only when already passing the start in the original
+        // lane. The athlete is never placed at the line or tied to the timer.
+        runnerPacing=Math.abs(wrap(runnerMeters+runnerCircuit*.5,runnerCircuit)-runnerCircuit*.5)<=4;
+      }
     }else{
       active.elapsed+=dt;
       const {s,width}=meterAt(p.x,p.z);

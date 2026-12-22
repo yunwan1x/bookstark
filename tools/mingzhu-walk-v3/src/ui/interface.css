@@ -400,17 +400,25 @@ body:has(#bus-journey:not([hidden])) .game-toast {
 :is(#runyuan-lift,#museum-lift) button {min-height:36px; border:1px solid #809085; border-radius:5px; background:#405149; color:#fff5df; cursor:pointer}
 :is(#runyuan-lift,#museum-lift) button:focus-visible,:is(#runyuan-lift,#museum-lift) button[aria-current=true] {outline:2px solid #d6bb83}
 
-:is(#dispatch-phone,#taxi-phone) {
+:is(#dispatch-phone,#taxi-phone,#museum-study) {
   box-sizing:border-box;width:min(380px,calc(100vw - 26px));max-height:calc(100dvh - 36px);
   padding:19px 19px 12px;border:1px solid #698279;border-radius:17px;background:#192c29;
   color:#f3f0e6;font-size:14px;line-height:1.45;font-family:inherit;box-shadow:0 12px 50px #0714118a;overflow:auto;
 }
-:is(#dispatch-phone,#taxi-phone)::backdrop{background:#08120f69}
-:is(#dispatch-phone,#taxi-phone) header,.dispatch-account{display:flex;align-items:center;justify-content:space-between;gap:12px}
+:is(#dispatch-phone,#taxi-phone,#museum-study)::backdrop{background:#08120f69}
+:is(#dispatch-phone,#taxi-phone,#museum-study) header,.dispatch-account{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #dispatch-phone header small,#dispatch-phone p,#taxi-phone p,#dispatch-count{color:#bbc9bf}
-:is(#dispatch-phone,#taxi-phone) h2{font-size:23px;line-height:1.25;margin:2px 0 0}
-:is(#dispatch-phone,#taxi-phone) button{font:inherit;border:1px solid #7a9284;border-radius:8px;color:inherit;background:#31463f;padding:6px 10px;cursor:pointer}
+:is(#dispatch-phone,#taxi-phone,#museum-study) h2{font-size:23px;line-height:1.25;margin:2px 0 0}
+:is(#dispatch-phone,#taxi-phone,#museum-study) button{font:inherit;border:1px solid #7a9284;border-radius:8px;color:inherit;background:#31463f;padding:6px 10px;cursor:pointer}
 :is(#dispatch-phone,#taxi-phone) button:disabled{opacity:.6;cursor:default}
+#museum-study header button{flex-shrink:0}
+#museum-study button{min-height:44px}
+#museum-study .study-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#museum-study button:focus-visible{outline:2px solid #e2ce9c;outline-offset:2px}
+#museum-study button[aria-pressed=true]{background:#485a48;color:#ffedba}
+#museum-study .study-result{margin-top:14px;padding:10px;border-radius:8px;background:#263b34}
+#museum-study .study-result p{margin:5px 0 0}
+#museum-study small{display:block;margin-top:10px;color:#bbc9bf}
 :is(#dispatch-close,#taxi-close){font-size:21px!important;line-height:1.1!important}
 .dispatch-account{margin:13px 0 4px;padding:8px 0;border-top:1px solid #495b52;border-bottom:1px solid #495b52}
 #dispatch-money{font-size:20px;color:#f1ca83}

@@ -1,0 +1,346 @@
+// End-to-end Playwright QA test against the built offline tool package.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ARTIFACTS = path.resolve(__dirname, '../../../../artifacts/handwrite');
+const PKG_DIR = process.env.HANDWRITE_PACKAGE || path.join(ARTIFACTS, 'package');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.ttf': 'font/ttf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+};
+
+function startStaticServer(rootDir) {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const cleanUrl = (req.url || '/').split('?')[0];
+      const rel = cleanUrl === '/' ? 'index.html' : cleanUrl.replace(/^\/+/, '');
+      const full = path.resolve(rootDir, rel);
+      if (!full.startsWith(rootDir) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+        res.writeHead(404);
+        res.end('Not Found');
+        return;
+      }
+      const ext = path.extname(full).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+      fs.createReadStream(full).pipe(res);
+    });
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, baseUrl: `http://127.0.0.1:${port}` });
+    });
+  });
+}
+
+async function waitForRenderIdle(page, prevSrc = null) {
+  await page.waitForFunction((oldSrc) => {
+    const sp = document.getElementById('spinner');
+    const img = document.getElementById('pageImg');
+    const btn = document.getElementById('btnExportMain');
+    const ready = sp && sp.classList.contains('hidden') && img && img.src.startsWith('blob:') && btn && !btn.disabled;
+    if (!ready) return false;
+    return oldSrc ? img.src !== oldSrc : true;
+  }, prevSrc, { timeout: 25000 });
+}
+
+// Minimal valid .docx binary (ZIP STORE with word/document.xml containing heading, paragraph, OMML fraction)
+function buildSampleDocxBuffer() {
+  const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+  <w:body>
+    <w:p>
+      <w:pPr><w:pStyle w:val="Heading1"/></w:pPr>
+      <w:r><w:t>Word 导入测试标题</w:t></w:r>
+    </w:p>
+    <w:p>
+      <w:r><w:t>已知样本公式 </w:t></w:r>
+      <m:oMath>
+        <m:f><m:num><m:r><m:t>a+b</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>
+      </m:oMath>
+      <w:r><w:t> 与生僻字龘。</w:t></w:r>
+    </w:p>
+  </w:body>
+</w:document>`;
+
+  // Simple ZIP STORE writer
+  const nameBytes = Buffer.from('word/document.xml', 'utf8');
+  const data = Buffer.from(xml, 'utf8');
+  const crcTable = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[i] = c >>> 0;
+  }
+  let crc = 0xFFFFFFFF;
+  for (const b of data) crc = crcTable[(crc ^ b) & 0xFF] ^ (crc >>> 8);
+  crc = (crc ^ 0xFFFFFFFF) >>> 0;
+
+  const lh = Buffer.alloc(30 + nameBytes.length);
+  lh.writeUInt32LE(0x04034b50, 0);
+  lh.writeUInt16LE(20, 4);
+  lh.writeUInt16LE(0, 8);
+  lh.writeUInt32LE(crc, 14);
+  lh.writeUInt32LE(data.length, 18);
+  lh.writeUInt32LE(data.length, 22);
+  lh.writeUInt16LE(nameBytes.length, 26);
+  nameBytes.copy(lh, 30);
+
+  const cdOffset = lh.length + data.length;
+  const ch = Buffer.alloc(46 + nameBytes.length);
+  ch.writeUInt32LE(0x02014b50, 0);
+  ch.writeUInt16LE(20, 4);
+  ch.writeUInt16LE(20, 6);
+  ch.writeUInt32LE(crc, 16);
+  ch.writeUInt32LE(data.length, 20);
+  ch.writeUInt32LE(data.length, 24);
+  ch.writeUInt16LE(nameBytes.length, 28);
+  ch.writeUInt32LE(0, 42);
+  nameBytes.copy(ch, 46);
+
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(ch.length, 12);
+  eocd.writeUInt32LE(cdOffset, 16);
+
+  return Buffer.concat([lh, data, ch, eocd]);
+}
+
+// Minimal valid PDF with selectable ASCII text for offline pdf.js extraction test
+function buildSamplePdfBuffer() {
+  const stream = 'BT /F1 14 Tf 72 720 Td (Hello Offline PDF Extraction) Tj ET';
+  const parts = [
+    '%PDF-1.4\n',
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    `5 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`,
+  ];
+  const offsets = [0];
+  let out = parts[0];
+  for (let i = 1; i < parts.length; i++) {
+    offsets.push(Buffer.byteLength(out, 'latin1'));
+    out += parts[i];
+  }
+  const xrefPos = Buffer.byteLength(out, 'latin1');
+  out += `xref\n0 ${offsets.length}\n0000000000 65535 f \n`;
+  for (let i = 1; i < offsets.length; i++) {
+    out += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  out += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
+test('desktop E2E: render, controls, docx/pdf/txt import, missing char, exports, i18n, BookStark bridge', async (t) => {
+  const { server, baseUrl } = await startStaticServer(PKG_DIR);
+  t.after(() => server.close());
+
+  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 2,
+    acceptDownloads: true,
+    locale: 'zh-CN',
+  });
+  const page = await context.newPage();
+
+  const errors = [];
+  const externalRequests = [];
+  page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+  });
+  page.on('request', (req) => {
+    const u = req.url();
+    if (!u.startsWith(baseUrl) && !u.startsWith('blob:') && !u.startsWith('data:')) {
+      externalRequests.push(u);
+    }
+  });
+
+  // Inject mock BookStark.files bridge to test workspace save flow
+  await page.addInitScript(() => {
+    window.__savedFiles = [];
+    window.BookStark = {
+      files: {
+        async write(p, bytes) {
+          window.__savedFiles.push({ path: p, size: bytes.byteLength || bytes.length });
+        },
+      },
+    };
+  });
+
+  await page.goto(`${baseUrl}/index.html`, { waitUntil: 'domcontentloaded' });
+  await waitForRenderIdle(page);
+
+  // Verify real rendered page dimensions
+  const naturalSize = await page.evaluate(() => {
+    const img = document.getElementById('pageImg');
+    return { w: img.naturalWidth, h: img.naturalHeight };
+  });
+  assert.ok(naturalSize.w >= 900 && naturalSize.h >= 1200, `Unexpected preview image size: ${JSON.stringify(naturalSize)}`);
+
+  // Screenshot 1: Desktop preview state
+  await page.screenshot({ path: path.join(ARTIFACTS, 'qa-desktop-preview.png') });
+
+  // Switch paper to dotted, ink to red, level to 5, Chinese font to ZhiMangXing
+  const firstSrc = await page.getAttribute('#pageImg', 'src');
+  await page.click('[data-paper="dotted"]');
+  await page.click('[data-zh-font="ZhiMangXing.ttf"]');
+  await page.click('[data-ink="red"]');
+  await page.locator('#levelRange').fill('5');
+  await page.locator('#levelRange').dispatchEvent('input');
+  await waitForRenderIdle(page, firstSrc);
+  const secondSrc = await page.getAttribute('#pageImg', 'src');
+  assert.notEqual(secondSrc, firstSrc, 'Changing style should produce a fresh rendered page');
+
+  // Switch back to standard lined + blue + LongCang for clean editor/export screenshots
+  await page.click('[data-paper="lined"]');
+  await page.click('[data-zh-font="LongCang.ttf"]');
+  await page.click('[data-ink="blue"]');
+  await page.locator('#levelRange').fill('4');
+  await page.locator('#levelRange').dispatchEvent('input');
+  await waitForRenderIdle(page, secondSrc);
+
+  // Test DOCX import with OMML formula & rare char '龘'
+  const beforeDocxSrc = await page.getAttribute('#pageImg', 'src');
+  const docxPath = '/tmp/hw_test_sample.docx';
+  fs.writeFileSync(docxPath, buildSampleDocxBuffer());
+  await page.setInputFiles('#fileInput', docxPath);
+  await waitForRenderIdle(page, beforeDocxSrc);
+  const importedText = await page.inputValue('#textInput');
+  assert.match(importedText, /# Word 导入测试标题/);
+  assert.match(importedText, /\\frac\{a\+b\}\{2\}/);
+  assert.match(importedText, /龘/);
+
+  // Missing-char warning should be visible for '龘'
+  await page.waitForSelector('#missingPreviewBanner:not(.hidden)');
+  await page.click('#btnLocateMissingPreview');
+  // Clicking locate switches to editor and selects '龘'
+  await page.waitForSelector('#viewEditor:not(.hidden)');
+  const selected = await page.evaluate(() => {
+    const ta = document.getElementById('textInput');
+    return ta.value.slice(ta.selectionStart, ta.selectionEnd);
+  });
+  assert.equal(selected, '龘');
+
+  // Test formula toolbar insertion & capture desktop editor + open export menu screenshot
+  const beforeSampleSrc = await page.getAttribute('#pageImg', 'src');
+  await page.click('#btnLoadSampleEditor');
+  await waitForRenderIdle(page, beforeSampleSrc);
+  await page.click('#tabEditor');
+  await page.click('#btnExportMenu');
+  await page.waitForSelector('#exportMenu:not(.hidden)');
+  await page.screenshot({ path: path.join(ARTIFACTS, 'qa-desktop-editor.png') });
+
+  // Test BookStark.files save
+  await page.click('[data-export="bookstark"]');
+  await page.waitForFunction(() => window.__savedFiles.length === 1);
+  const saved = await page.evaluate(() => window.__savedFiles[0]);
+  assert.match(saved.path, /^handwrite\/.*\.pdf$/);
+  assert.ok(saved.size > 10000, `Saved PDF too small: ${saved.size}`);
+
+  // Test PDF download
+  const [pdfDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#btnExportMain'),
+  ]);
+  const pdfFile = await pdfDl.path();
+  const pdfHead = fs.readFileSync(pdfFile).subarray(0, 8).toString('latin1');
+  assert.ok(pdfHead.startsWith('%PDF-1.4'), `Expected PDF header, got ${pdfHead}`);
+
+  // Test PNG download
+  await page.click('#btnExportMenu');
+  const [pngDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('[data-export="png"]'),
+  ]);
+  const pngFile = await pngDl.path();
+  const pngHead = fs.readFileSync(pngFile).subarray(0, 4);
+  assert.deepEqual([...pngHead], [0x89, 0x50, 0x4E, 0x47]);
+
+  // Test ZIP download
+  await page.click('#btnExportMenu');
+  const [zipDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('[data-export="zip"]'),
+  ]);
+  const zipFile = await zipDl.path();
+  const zipHead = fs.readFileSync(zipFile).subarray(0, 4);
+  assert.deepEqual([...zipHead], [0x50, 0x4B, 0x03, 0x04]);
+
+  // Test PDF import via offline pdf.js
+  const beforePdfSrc = await page.getAttribute('#pageImg', 'src');
+  const pdfInPath = '/tmp/hw_test_sample.pdf';
+  fs.writeFileSync(pdfInPath, buildSamplePdfBuffer());
+  await page.setInputFiles('#fileInput', pdfInPath);
+  await waitForRenderIdle(page, beforePdfSrc);
+  const pdfExtracted = await page.inputValue('#textInput');
+  assert.match(pdfExtracted, /Hello Offline PDF Extraction/);
+
+  // Test bilingual EN switch
+  await page.click('#btnLang');
+  assert.equal(await page.textContent('.brand-title'), 'Handwrite Studio');
+  await page.click('#btnLang');
+  assert.equal(await page.textContent('.brand-title'), '手写工坊');
+
+  assert.deepEqual(externalRequests, [], `Tool must be 100% offline, saw: ${externalRequests}`);
+  assert.deepEqual(errors, [], `Unexpected console/page errors: ${errors.join('; ')}`);
+});
+
+test('mobile E2E (390x844): preview layout and bottom sheet interaction', async (t) => {
+  const { server, baseUrl } = await startStaticServer(PKG_DIR);
+  t.after(() => server.close());
+
+  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    isMobile: true,
+    locale: 'zh-CN',
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto(`${baseUrl}/index.html`, { waitUntil: 'domcontentloaded' });
+  await waitForRenderIdle(page);
+
+  // Ensure no horizontal overflow on 390px phone
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 1, `Horizontal overflow detected on mobile: ${overflow}px`);
+
+  await page.screenshot({ path: path.join(ARTIFACTS, 'qa-mobile-preview.png') });
+
+  // Open mobile bottom sheet & switch tabs
+  await page.click('#btnOpenSheet');
+  await page.waitForSelector('#controlPanel.is-sheet-open');
+  await page.click('[data-stab="pen"]');
+  await page.waitForTimeout(260); // wait for sheet slide-up transition
+  await page.screenshot({ path: path.join(ARTIFACTS, 'qa-mobile-sheet.png') });
+
+  // Apply & close
+  await page.click('#btnApplySheet');
+  await page.waitForSelector('#controlPanel:not(.is-sheet-open)');
+  await waitForRenderIdle(page);
+
+  assert.deepEqual(errors, []);
+});

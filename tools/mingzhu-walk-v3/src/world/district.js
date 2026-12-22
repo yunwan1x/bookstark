@@ -87,6 +87,10 @@ export const WALKS = [
     ['qingyuanWendiange','文典阁东门'],['qingyuanMingqing','鸣磬广场'],
     ['qingyuanGeese','鹅池'],['qingyuanRun','北体育场起跑线'],
   ] },
+  // End at the registered entrance approach, not the campus tour's facade waypoint.
+  { id:'qingyuan-library-east-walk',name:'文典阁东广场到东门阅览（游戏步行线）',radius:1,stopRadii:[2],groundOnly:true,stops:[
+    ['qingyuanLibrarySquare','文典阁东广场'],['visit-qingyuanWendiange','沿石铺直走到文典阁东门外'],
+  ],finishHint:'已到东门外。按 F 进馆，沿中轴找馆藏索引，取书后可在阅览席坐下。' },
 ];
 
 // Use registered place IDs and existing weather/season art; the route adds no assets.
