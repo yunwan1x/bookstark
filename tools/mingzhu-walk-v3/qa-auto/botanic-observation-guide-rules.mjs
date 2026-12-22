@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import * as T from '../../../static/vendor/three/0.185.1/three.module.min.js';
 import {areaAtlas,placeFinder} from '../src/world/area-atlas.js';
 import {pathLine} from '../src/landmarks/parks/feicui-lake.js';
+import {autoTravel} from '../src/vehicles/auto-travel.js';
 import {configureBotanicGround,botanicGround,botanicWaterAt} from '../src/landmarks/parks/botanic-terrain.js';
 
 const script=new URL('../src/landmarks/parks/botanic-garden.js',import.meta.url);
@@ -269,4 +270,78 @@ test('the east-water-garden bed uses only the old shape batches and preserves th
     const [[a,b],[X,Z]]=map.walks['835707271'][2];
     return (X-a)*(z-b)-(Z-b)*(x-a);
   }
+});
+
+const southGarden='botanicSouth',magnoliaGarden='botanic-magnolia';
+const oldPaths=['305870540','266506988'].map(id=>pathLine(map.walks[id][2]));
+function travelFixture(f){
+  const {area,barriers}=f,events=[],hud=[],arrivals=[],networks=[];
+  const option=(key)=>({key,coords:area.views[key].pose,text:area.views[key].label});
+  const start=(key)=>({...player(area.views[key].pose),level:0,speed:0,bodyYaw:area.views[key].pose[2]});
+  const clear=(a,b,limit=Infinity)=>{
+    const dx=b.x-a.x,dz=b.z-a.z,total=Math.hypot(dx,dz),len=Math.min(total,limit);
+    const count=Math.max(1,Math.ceil(len/.175));
+    for(let i=1;i<=count;i++){
+      const d=len*i/count,f=total?d/total:0,x=a.x+dx*f,z=a.z+dz*f;
+      if(botanicWaterAt(x,z)||!oldPaths.some(path=>path.locate(x,z,1.05)!==null))return false;
+      for(const [X,Z,w,l,_h,_base,rot=0] of barriers){
+        const a=x-X,b=z-Z,c=Math.cos(rot),s=Math.sin(rot);
+        if(Math.abs(a*c-b*s)<w+.22&&Math.abs(a*s+b*c)<l+.22)return false;
+      }
+    }
+    return true;
+  };
+  const create=(footSurface=clear)=>autoTravel({network:mode=>{
+    networks.push(mode);
+    return {route:(p,t)=>[p,{x:p.x+2.5,z:p.z+1},{...t,local:true,way:'existing-graph'}]};
+  },footSurface,placeWalk:(p,item,ok)=>area.walkingRoute(p,item,ok),clear,
+  arrive:(item,gap,mode)=>arrivals.push([item.key,gap,mode]),notify:(...notes)=>events.push(notes),hud:(...m)=>hud.push(m)});
+  function advance(auto,p,ticks){
+    for(let j=0;j<ticks&&auto.active;j++){
+      const n=auto.tick(p,.035);
+      if(!n){p.speed=0;continue;}
+      const x=p.x+Math.sin(n.heading)*n.speed*.035,z=p.z+Math.cos(n.heading)*n.speed*.035;
+      assert.ok(clear(p,{x,z}),'travel controller stays on original paving even as it turns');
+      Object.assign(p,{x,z,bodyYaw:n.heading,speed:n.speed});
+    }
+  }
+  return {create,option,start,advance,clear,events,hud,arrivals,networks};
+}
+
+test('both south garden auto-walk directions take the actual connected paving and keep the original interaction',()=>{
+  fixture(undefined,f=>{
+    const {create,option,start,advance,arrivals,hud,networks}=travelFixture(f),auto=create();
+    for(const [from,to] of [[southGarden,magnoliaGarden],[magnoliaGarden,southGarden]]){
+      const p=start(from),target=option(to);
+      // The map's prepared state has no live heading or camera fields.
+      const preview=auto.preview({x:p.x,z:p.z,level:p.level,outside:p.outside,mode:'foot'},target,'foot');
+      assert.ok(Math.abs(preview.distance-81.5)<.001);
+      assert.equal(preview.away,0);assert.equal(preview.points.length,3);
+      assert.ok(preview.points.every(point=>point.local===true));
+      assert.ok(auto.start(p,target,'foot'));assert.equal(auto.mode,'foot');
+      advance(auto,p,2500);
+      assert.equal(auto.active,false);assert.deepEqual(hud.at(-1),[null]);
+      const [x,z,yaw]=target.coords;assert.ok(Math.hypot(x-p.x,z-p.z)<.59);
+      assert.equal(f.area.prompt({...p,cameraYaw:yaw})?.text,to===magnoliaGarden?'拍摄玉兰':guide);
+    }
+    assert.deepEqual(arrivals,[[magnoliaGarden,1,'foot'],[southGarden,1,'foot']]);
+    assert.deepEqual(networks,[],'the old city graph has no work for the two verified park endpoints');
+  });
+});
+
+test('park walking obeys the original stop control and falls back outside this verified pair or when blocked',()=>{
+  fixture(undefined,f=>{
+    const {create,option,start,advance,events,hud,arrivals,networks}=travelFixture(f),auto=create();
+    const p=start(southGarden),target=option(magnoliaGarden);
+    assert.ok(auto.start(p,target,'foot'));advance(auto,p,80);
+    assert.ok(auto.active&&Math.hypot(p.x-target.coords[0],p.z-target.coords[1])>70);
+    auto.stop('已停止自动前往');assert.deepEqual(events.at(-1),['已停止自动前往',undefined]);
+    assert.deepEqual(hud.at(-1),[null]);assert.equal(auto.tick(p,1),null);assert.deepEqual(arrivals,[]);
+    for(const [origin,item,mode] of [[p,option('botanicEast'),'foot'],[p,target,'car'],[p,target,'bike'],
+      [p,{...target,task:true},'foot'],[{...p,level:1},target,'foot'],[{...p,x:p.x+3.3},target,'foot']]){
+      assert.equal(auto.preview(origin,item,mode).points.some(q=>q.way==='existing-graph'),true);
+    }
+    assert.equal(create(()=>false).preview(start(southGarden),target,'foot').points.some(q=>q.way==='existing-graph'),true);
+    assert.equal(networks.length,7);
+  });
 });

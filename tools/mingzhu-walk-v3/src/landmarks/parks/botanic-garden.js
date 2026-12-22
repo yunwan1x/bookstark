@@ -179,6 +179,36 @@ function eastPondLotus(k,map,ground){
   }
 }
 
+// One walk-tested connection, on the same centre lines used to draw the paving.
+// The east bridge and the unverified climbs elsewhere do not enter this route.
+function southMagnoliaTrail(paths,views,magnolia,ground){
+  const forecourt=paths.get('305870540'),grove=paths.get('266506988');
+  if(!forecourt||!grove||magnolia?.way!=='266506988'||Math.min(forecourt.width,grove.width)<2.6)return null;
+  const gate=views.botanicSouth.pose,[x,z]=forecourt.path.at(forecourt.path.length),[X,Z]=grove.path.at(0);
+  const start=forecourt.path.locate(gate[0],gate[1],.08);
+  if(start===null||Math.hypot(x-X,z-Z)>.01)return null;
+  const spans=[[forecourt.path,start,forecourt.path.length],[grove.path,0,magnolia.run]],points=[];
+  for(const [path,a,b] of spans){
+    const breaks=path.breaks.filter(run=>run>a+.01&&run<b-.01);
+    for(const run of [a,...breaks,b]){
+      const [x,z]=path.at(run),last=points.at(-1);
+      if(!last||Math.hypot(x-last[0],z-last[1])>.01)points.push([x,z]);
+    }
+  }
+  for(let i=1;i<points.length;i++){
+    const [x,z]=points[i-1],dx=points[i][0]-x,dz=points[i][1]-z;
+    const length=Math.hypot(dx,dz),steps=Math.ceil(length/.35);
+    let y=ground(x,z);
+    for(let j=0;j<=steps;j++){
+      const f=j/steps,X=x+f*dx,Z=z+f*dz,Y=ground(X,Z);
+      if(!Number.isFinite(Y)||Math.abs(Y-y)>.20*length/steps||
+        [-.90,0,.90].some(side=>botanicWaterAt(X+side*dz/length,Z-side*dx/length)))return null;
+      y=Y;
+    }
+  }
+  return pathLine(points);
+}
+
 export function botanicGarden(ctx,scene,map,ground,{mapFill,solid,toast,audio,survey}){
   const {T,materials}=ctx;
   const root=new T.Group();root.name='合肥植物园 · 步道与水面';root.userData.botanicVisibility=true;root.visible=false;scene.add(root);
@@ -295,7 +325,26 @@ export function botanicGarden(ctx,scene,map,ground,{mapFill,solid,toast,audio,su
     const {path,width}=paths.get(id);
     for(let i=0;i<count;i++)visitors.push({path,width,i,count,person:actor(ctx,root,i%4)});
   }
-  let visible=false;
+  let visible=false,walkTrail;
+  function walkingRoute(p,item,clear){
+    const forward=item.key==='botanic-magnolia';
+    if((!forward&&item.key!=='botanicSouth')||!p.outside||p.overview||p.driving||p.cycling||p.photo||
+      Math.abs(p.level??0)>.10||Math.abs(item.coords[3]??0)>.10)return null;
+    const end=views[item.key].pose;
+    if(Math.hypot(item.coords[0]-end[0],item.coords[1]-end[1])>.08||!botanicBounds(p.x,p.z))return null;
+    if(walkTrail===undefined)walkTrail=southMagnoliaTrail(paths,views,sites.find(s=>s.id==='magnolia'),ground);
+    if(!walkTrail)return null;
+    const run=walkTrail.locate(p.x,p.z,.42);
+    if(run===null)return null;
+    const stop=forward?walkTrail.length:0,breaks=walkTrail.breaks.filter(s=>forward?s>run+.01&&s<stop-.01:s<run-.01&&s>stop+.01);
+    const points=[{x:p.x,z:p.z}];
+    for(const distance of [run,...(forward?breaks:breaks.reverse()),stop]){
+      const [x,z]=walkTrail.at(distance),last=points.at(-1);
+      if(Math.hypot(x-last.x,z-last.z)>.02)points.push({x,z,local:true});
+    }
+    if(points.length<2||!clear(p,points[1]))return null;
+    return points;
+  }
   function nearby(p){
     if(!p.outside||p.overview||p.driving||p.cycling)return null;
     return sites.find(s=>Math.hypot(s.x-p.x,s.z-p.z)<4.6);
@@ -306,7 +355,7 @@ export function botanicGarden(ctx,scene,map,ground,{mapFill,solid,toast,audio,su
   function progress(){
     return {count:book.size,total:sites.length,observations:[...book]};
   }
-  return {views,sites,progress,lightSites,reflections:{water,trees:reflectionTrees},
+  return {views,sites,progress,walkingRoute,lightSites,reflections:{water,trees:reflectionTrees},
     mapTrails:[...paths.values()].map(({ring})=>ring),
     blocked(x,z,level,vehicle){
       return Math.abs(level)<.58&&botanicBounds(x,z)&&(botanicWaterAt(x,z)||vehicle&&botanicGardenAt(x,z));

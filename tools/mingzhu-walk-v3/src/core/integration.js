@@ -1694,7 +1694,7 @@ function __mzInitV3() {
         !['countdown','running'].includes(__mzDispatch.raceSnapshot().phase);
       const own=available&&__mzDriveMode()==='foot'&&__mzStreetChoices().some(c=>c.own);
       const point=own?F9.position:p;
-      return {x:point.x,z:point.z,level:own?0:p.level,vehicle:__mzDimensions(),mode:C9&&S9?.location?.inHome?'home':!available?'preview':own?'own':__mzDriveMode()};
+      return {x:point.x,z:point.z,level:own?0:p.level,outside:p.outside,vehicle:__mzDimensions(),mode:C9&&S9?.location?.inHome?'home':!available?'preview':own?'own':__mzDriveMode()};
     },
     go(item,index,mode,transfer){
       if(mode==='home'){
@@ -2739,6 +2739,7 @@ function __mzSetupAuto(){
       x:p.x,z:p.z,y:K(p.x,p.z)+p.level,heading:p.bodyYaw,exitAt,cycling:p.cycling,halfLength:p.cycling?.84:Cy.halfLength,
     },atmosphere.wet.value)),
     network:mode=>mode==='foot'?__mzFootNetwork():mode==='car'?__mzNavigation:__mzBikeNavigation(),
+    placeWalk:(p,item,clear)=>__mzBotanic?.walkingRoute(p,item,clear),
     footPace:__mzFootPace,
     // A parked bike may have room to roll, but no room to pivot between
     // its neighbours. Insert one checked motion in the existing route.

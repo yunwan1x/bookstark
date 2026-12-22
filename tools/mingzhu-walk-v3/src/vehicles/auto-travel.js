@@ -186,7 +186,7 @@ export function* maneuver(t,p,canDrive,weight){
  return null;
 }
 
-export function autoTravel({simulation,network,clear,hud,notify,arrive,speedLimit,carLanes,footSurface,footPace,surface,entrances,dropoff,cycleExit}){
+export function autoTravel({simulation,network,clear,hud,notify,arrive,speedLimit,carLanes,footSurface,placeWalk,footPace,surface,entrances,dropoff,cycleExit}){
   let trip=null;
   function stop(reason,detail){
     if(!trip)return;
@@ -219,12 +219,14 @@ export function autoTravel({simulation,network,clear,hud,notify,arrive,speedLimi
         item.key==='anlanPorch'&&x===840.7&&z===72&&gap(p,{x:872,z:81.1})<=.6)){
       return {error:'前庭有水池，自动步行路线暂未核验',detail:'请留意来车，手动绕开水池。'};
     }
+    const placePath=foot&&!item.task&&!item.leg&&!item.exact&&!item.doors&&!item.roadPoint&&footSurface&&
+      placeWalk?.(p,item,footSurface);
     const direct=foot&&range<48||item.exact&&range<12;
-    const net=direct?null:(index??network(mode));
+    const net=direct||placePath?null:(index??network(mode));
     // The higher cost of campus streets discourages through traffic. It
     // must not move a building's own drop-off point to a parallel road.
     const way=!direct&&car&&(item.roadPoint?.way||item.building&&dropoff?.(item.seed));
-    let path=way&&net.route(p,{...target,way});
+    let path=placePath||(way&&net.route(p,{...target,way}));
     if(!path||path.length<2)path=direct?[here(p),target]:net.route(p,target);
     if(!path)path=net.route(p,target,null,45);
     if(car&&!direct&&!path&&!item.roadPoint&&range>130){
