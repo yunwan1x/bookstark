@@ -52,6 +52,9 @@
     epgOpen: true,
     epgDayOffset: 0,
     epgCache: new Map(), // `${epgCode}:${ymd}` -> { items, fetchedAt }
+    epgRequestId: 0,
+    epgLive: null,
+    epgSidebar: null,
 
     // Active multi-view playback
     layout: 1, // 1 | 2 | 4
@@ -63,6 +66,8 @@
     hudTimer: null,
     telemetryTimer: null,
     worldPulling: false,
+    worldLocalImportSequence: 0,
+    worldLocalImportRevision: 0,
     pipWindow: null,
     pipPlaceholder: null,
 
@@ -1317,6 +1322,7 @@
   function startTelemetryLoop() {
     clearInterval(state.telemetryTimer);
     state.telemetryTimer = setInterval(() => {
+      advanceEpgClock();
       const slot = activeSlotObj();
       if (!slot || !slot.channelId) return;
       const video = slot.video;
@@ -1571,9 +1577,8 @@
   }
 
   /* ==================== EPG PROGRAM GUIDE ==================== */
-  async function fetchEpg(epgCode, dayOffset = 0) {
+  async function fetchEpg(epgCode, ymd) {
     if (!epgCode) return null;
-    const ymd = dateYMD(dayOffset);
     const key = `${epgCode}:${ymd}`;
     const hit = state.epgCache.get(key);
     if (hit && Date.now() - hit.fetchedAt < 10 * 60 * 1000) return hit.items;
@@ -1594,9 +1599,8 @@
     return items;
   }
 
-  function currentProgramInfo(items) {
+  function currentProgramInfo(items, now = Date.now()) {
     if (!Array.isArray(items) || !items.length) return null;
-    const now = Date.now();
     const idx = items.findIndex(p => now >= p.start && now < p.end);
     if (idx < 0) return null;
     const cur = items[idx];
@@ -1612,7 +1616,125 @@
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
-  async function renderEpgPanel(ch) {
+  function paintEpgRow(row, mode, pct) {
+    if (row.mode !== mode) {
+      row.mode = mode;
+      row.card.className = 'epg-item' + (mode ? ' ' + mode : '');
+      if (mode) {
+        if (!row.tag) row.top.appendChild(row.tag = el('span'));
+        row.tag.textContent = mode === 'current' ? '播出中' : '已播';
+        row.tag.className = 'epg-tag' + (mode === 'current' ? ' live' : '');
+      } else if (row.tag) {
+        row.tag.remove();
+        row.tag = null;
+      }
+      if (mode === 'current' && !row.progress) {
+        row.progress = el('div', '', 'ch-progress');
+        row.fill = document.createElement('i');
+        row.progress.appendChild(row.fill);
+        row.card.appendChild(row.progress);
+      } else if (mode !== 'current' && row.progress) {
+        row.progress.remove();
+        row.progress = row.fill = null;
+      }
+    }
+    if (row.fill) row.fill.style.width = `${pct}%`;
+  }
+
+  function nextEpgBoundary(items, now) {
+    let boundary = Infinity;
+    for (const p of items) {
+      if (p.start > now) boundary = Math.min(boundary, p.start);
+      if (p.end > now) boundary = Math.min(boundary, p.end);
+    }
+    return boundary;
+  }
+
+  function paintSidebarEpgRow(row, ymd, now) {
+    const ch = row.channel;
+    const cached = state.epgCache.get(`${ch.epgCode}:${ymd}`);
+    const items = cached?.items || [];
+    const info = currentProgramInfo(items, now);
+    const subtitle = info
+      ? `${info.cur.title} · ${hhmm(info.cur.start, info.cur.showTime)}-${hhmm(info.cur.end)}`
+      : `${ch.lines.length} 条可用线路`;
+    if (row.subtitle.textContent !== subtitle) row.subtitle.textContent = subtitle;
+    if (info && ch.id === state.activeChannelId) {
+      if (!row.progress) {
+        row.progress = el('div', '', 'ch-progress');
+        row.fill = document.createElement('i');
+        row.progress.appendChild(row.fill);
+        row.content.appendChild(row.progress);
+      }
+      row.fill.style.width = `${info.pct}%`;
+    } else if (row.progress) {
+      row.progress.remove();
+      row.progress = row.fill = null;
+    }
+    row.nextChangeAt = nextEpgBoundary(items, now);
+  }
+
+  function updateSidebarEpg(ymd, now, changedCode) {
+    const view = state.epgSidebar;
+    if (!view?.rows.length || state.epgDayOffset !== 0) return;
+    const allDue = view.ymd !== ymd || now < view.checkedAt;
+    if (!allDue && now < view.nextChangeAt && !changedCode) return;
+    const host = $('channel-list');
+    const scrollTop = host.scrollTop;
+    view.nextChangeAt = Infinity;
+    for (const row of view.rows) {
+      if (allDue || now >= row.nextChangeAt || row.channel.epgCode === changedCode) {
+        paintSidebarEpgRow(row, ymd, now);
+      }
+      view.nextChangeAt = Math.min(view.nextChangeAt, row.nextChangeAt);
+    }
+    if (host.scrollTop !== scrollTop) host.scrollTop = scrollTop;
+    view.checkedAt = now;
+    view.ymd = ymd;
+  }
+
+  function updateTodayEpg(view, now) {
+    const info = currentProgramInfo(view.items, now);
+    const next = info ? info.next : view.items.find(p => p.start > now);
+    $('stage-now-program').textContent = info
+      ? `正在播出：${info.cur.title} (${hhmm(info.cur.start, info.cur.showTime)} - ${hhmm(info.cur.end)})`
+      : '暂无节目单';
+    $('stage-next-program').textContent = next ? `下一档：${next.title} (${hhmm(next.start, next.showTime)})` : '';
+    let currentRow;
+    for (const row of view.rows) {
+      const p = row.program;
+      const current = p === info?.cur;
+      paintEpgRow(row, current ? 'current' : p.end <= now ? 'past' : '', info?.pct);
+      if (current) currentRow = row.card;
+    }
+    view.nextChangeAt = nextEpgBoundary(view.items, now);
+    view.checkedAt = now;
+    return currentRow;
+  }
+
+  function advanceEpgClock() {
+    if (state.epgDayOffset !== 0 || (!state.epgLive && !state.epgSidebar?.rows.length)) return;
+    const ymd = dateYMD(0);
+    const now = Date.now();
+    updateSidebarEpg(ymd, now);
+    const view = state.epgLive;
+    if (!view || state.activeChannelId !== view.channel.id) return;
+    if (view.ymd !== ymd) {
+      // Refresh once when "today" changes; renderEpgPanel clears epgLive while the request is pending.
+      renderEpgPanel(view.channel, { automatic: true });
+      return;
+    }
+    if (view.rows.length && (now >= view.nextChangeAt || now < view.checkedAt)) {
+      const body = $('epg-body');
+      const scrollTop = body.scrollTop;
+      updateTodayEpg(view, now);
+      body.scrollTop = scrollTop;
+    }
+  }
+
+  async function renderEpgPanel(ch, { automatic = false } = {}) {
+    const requestId = ++state.epgRequestId;
+    state.epgLive = null;
     const body = $('epg-body');
     const datesEl = $('epg-dates');
     $('epg-heading').textContent = ch.kind === 'world' ? '频道详情' : '节目单';
@@ -1661,56 +1783,60 @@
       return;
     }
 
-    body.replaceChildren(el('p', '正在加载节目单…', 'empty-tip'));
     const day = state.epgDayOffset;
-    if (!day || body.dataset.channel !== ch.id) {
-      body.dataset.channel = ch.id;
-      $('stage-now-program').textContent = day ? '节目单' : '正在查询节目单…';
-      $('stage-next-program').textContent = '';
+    const ymd = dateYMD(day);
+    if (!automatic) {
+      body.replaceChildren(el('p', '正在加载节目单…', 'empty-tip'));
+      if (!day || body.dataset.channel !== ch.id) {
+        body.dataset.channel = ch.id;
+        $('stage-now-program').textContent = day ? '节目单' : '正在查询节目单…';
+        $('stage-next-program').textContent = '';
+      }
     }
+    let items;
+    let unavailable = false;
     try {
-      const items = await fetchEpg(ch.epgCode, day);
-      if (state.activeChannelId !== ch.id || state.epgDayOffset !== day) return;
-      if (!day) $('stage-now-program').textContent = '暂无节目单';
-      if (!items || !items.length) {
-        body.replaceChildren(el('p', '当天暂无节目单安排', 'empty-tip'));
-        return;
-      }
-
-      const now = Date.now();
-      const info = state.epgDayOffset === 0 ? currentProgramInfo(items) : null;
-      if (info) {
-        $('stage-now-program').textContent = `正在播出：${info.cur.title} (${hhmm(info.cur.start, info.cur.showTime)} - ${hhmm(info.cur.end)})`;
-        $('stage-next-program').textContent = info.next ? `下一档：${info.next.title} (${hhmm(info.next.start, info.next.showTime)})` : '';
-        renderChannelList(); // Refresh sidebar progress bar
-      }
-
-      body.replaceChildren();
-      let activeRow = null;
-      for (const p of items) {
-        const isCurrent = state.epgDayOffset === 0 && now >= p.start && now < p.end;
-        const isPast = state.epgDayOffset < 0 || (state.epgDayOffset === 0 && p.end <= now);
-        const card = el('div', '', 'epg-item' + (isCurrent ? ' current' : isPast ? ' past' : ''));
-        const top = el('div', '', 'epg-item-top');
-        top.appendChild(el('span', `${hhmm(p.start, p.showTime)} - ${hhmm(p.end)}`));
-        if (isCurrent) top.appendChild(el('span', '播出中', 'epg-tag live'));
-        else if (isPast) top.appendChild(el('span', '已播', 'epg-tag'));
-        card.append(top, el('div', p.title, 'epg-item-title'));
-        if (isCurrent && info) {
-          const bar = el('div', '', 'ch-progress');
-          const fill = document.createElement('i');
-          fill.style.width = `${info.pct}%`;
-          bar.appendChild(fill);
-          card.appendChild(bar);
-          activeRow = card;
-        }
-        body.appendChild(card);
-      }
-      if (activeRow) activeRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      items = await fetchEpg(ch.epgCode, ymd);
     } catch {
-      if (state.activeChannelId !== ch.id || state.epgDayOffset !== day) return;
-      if (!day) $('stage-now-program').textContent = '节目单暂时无法读取（不影响直播观看）';
-      body.replaceChildren(el('p', '节目单暂时无法读取，请稍后重试', 'empty-tip'));
+      unavailable = true;
+    }
+    if (requestId !== state.epgRequestId || state.activeChannelId !== ch.id || state.epgDayOffset !== day) return;
+    if (!day && ymd !== dateYMD(0)) return renderEpgPanel(ch, { automatic: true });
+
+    const now = Date.now();
+    const scrollTop = body.scrollTop;
+    const view = { channel: ch, ymd, items: items || [], rows: [], nextChangeAt: Infinity, checkedAt: now };
+    if (!day) {
+      state.epgLive = view;
+      updateSidebarEpg(ymd, now, ch.epgCode);
+    }
+    if (unavailable || !view.items.length) {
+      if (!day) {
+        $('stage-now-program').textContent = unavailable ? '节目单暂时无法读取（不影响直播观看）' : '暂无节目单';
+        $('stage-next-program').textContent = '';
+      }
+      body.replaceChildren(el('p', unavailable ? '节目单暂时无法读取，请稍后重试' : '当天暂无节目单安排', 'empty-tip'));
+      return;
+    }
+
+    body.replaceChildren();
+    for (const p of view.items) {
+      const card = el('div', '', 'epg-item');
+      const top = el('div', '', 'epg-item-top');
+      top.appendChild(el('span', `${hhmm(p.start, p.showTime)} - ${hhmm(p.end)}`));
+      const row = { program: p, card, top, mode: '' };
+      card.append(top, el('div', p.title, 'epg-item-title'));
+      body.appendChild(card);
+      view.rows.push(row);
+      if (day) paintEpgRow(row, day < 0 ? 'past' : '', 0);
+    }
+
+    const activeRow = !day ? updateTodayEpg(view, now) : null;
+    if (automatic) {
+      body.scrollTop = scrollTop;
+    } else if (activeRow) {
+      renderChannelList();
+      activeRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
   }
 
@@ -1758,6 +1884,8 @@
     const MAX_RENDER = 300;
     const slice = items.slice(0, MAX_RENDER);
     const todayYmd = dateYMD(0);
+    const now = Date.now();
+    const sidebar = state.epgSidebar = { rows: [], ymd: todayYmd, nextChangeAt: Infinity, checkedAt: now };
 
     for (const ch of slice) {
       const active = ch.id === state.activeChannelId;
@@ -1774,30 +1902,17 @@
       nameLine.appendChild(el('span', ch.kind === 'cctv' && ch.displayName !== ch.name ? ch.displayName : ch.name, 'ch-name'));
       info.appendChild(nameLine);
 
-      let subText = '';
-      let pct = null;
+      const subtitle = el('span', '', 'ch-sub');
+      info.appendChild(subtitle);
       if (ch.kind === 'world') {
-        subText = `${ch.countryLabel} · ${ch.group}`;
+        subtitle.textContent = `${ch.countryLabel} · ${ch.group}`;
       } else if (ch.epgCode) {
-        const hit = state.epgCache.get(`${ch.epgCode}:${todayYmd}`);
-        const cur = hit ? currentProgramInfo(hit.items) : null;
-        if (cur) {
-          subText = `${cur.cur.title} · ${hhmm(cur.cur.start, cur.cur.showTime)}-${hhmm(cur.cur.end)}`;
-          pct = cur.pct;
-        } else {
-          subText = `${ch.lines.length} 条可用线路`;
-        }
+        const row = { channel: ch, subtitle, content: info, nextChangeAt: Infinity };
+        paintSidebarEpgRow(row, todayYmd, now);
+        sidebar.rows.push(row);
+        sidebar.nextChangeAt = Math.min(sidebar.nextChangeAt, row.nextChangeAt);
       } else {
-        subText = ch.externalOnly ? '官网入口' : `${ch.lines.length} 条可用线路`;
-      }
-      info.appendChild(el('span', subText, 'ch-sub'));
-
-      if (active && pct !== null) {
-        const prog = el('div', '', 'ch-progress');
-        const fill = document.createElement('i');
-        fill.style.width = `${pct}%`;
-        prog.appendChild(fill);
-        info.appendChild(prog);
+        subtitle.textContent = ch.externalOnly ? '官网入口' : `${ch.lines.length} 条可用线路`;
       }
 
       const right = el('div', '', 'ch-right');
@@ -1879,6 +1994,7 @@
   async function hydrateWorldChannels() {
     if (state.worldPulling) return;
     // If never pulled, try loading fast server cache first, then fall back to direct M3U pull
+    const importRevision = state.worldLocalImportRevision;
     if (!state.worldCache.channels.length) {
       try {
         const resp = await fetch(`${detectApiBase()}/upload-files/worldtv/channels.json`, {
@@ -1888,6 +2004,7 @@
         });
         if (resp.ok) {
           const data = await resp.json();
+          if (importRevision !== state.worldLocalImportRevision) return;
           if (Array.isArray(data?.channels) && data.channels.length) {
             state.worldCache = {
               source: data.source || state.worldConfig.source,
@@ -1906,7 +2023,7 @@
           }
         }
       } catch {}
-      await pullWorldChannels(false);
+      if (importRevision === state.worldLocalImportRevision) await pullWorldChannels(false);
     } else if (state.worldConfig.autoRefresh) {
       const last = new Date(state.worldCache.checkedAt || state.worldCache.updatedAt || 0).getTime();
       const periodMs = Math.max(1, Number(state.worldConfig.intervalHours || 6)) * 3600 * 1000;
@@ -1927,6 +2044,7 @@
       return;
     }
 
+    const importRevision = state.worldLocalImportRevision;
     state.worldPulling = true;
     renderManageWorldStatus();
     renderChannelList();
@@ -1941,6 +2059,7 @@
       });
       if (!resp.ok) throw new Error(`上游订阅返回 HTTP ${resp.status}`);
       const text = await resp.text();
+      if (importRevision !== state.worldLocalImportRevision) return;
       const channels = M3U.parseM3U(text);
       const nowIso = new Date().toISOString();
       state.worldCache = {
@@ -1956,16 +2075,19 @@
       populateManageWorldCountries();
       if (interactive) toast(`全球频道拉取成功：共 ${channels.length} 个频道`, 'ok');
     } catch (e) {
+      if (importRevision !== state.worldLocalImportRevision) return;
       // Keep previous successful channel list on error
       state.worldCache.checkedAt = new Date().toISOString();
       state.worldCache.error = e?.message || '拉取失败（可能是网络或目标源不支持 CORS）';
       saveWorldCache();
       if (interactive) toast('拉取失败：' + state.worldCache.error, 'error');
     } finally {
-      state.worldPulling = false;
-      renderManageWorldStatus();
-      renderManageWorldList();
-      renderChannelList();
+      if (importRevision === state.worldLocalImportRevision) {
+        state.worldPulling = false;
+        renderManageWorldStatus();
+        renderManageWorldList();
+        renderChannelList();
+      }
     }
   }
 
@@ -3027,9 +3149,14 @@
       const file = e.target.files?.[0];
       e.target.value = '';
       if (!file) return;
+      const importId = ++state.worldLocalImportSequence;
       try {
         const text = await file.text();
+        if (importId < state.worldLocalImportRevision) return;
         const channels = M3U.parseM3U(text);
+        // A successful local import supersedes any network pull that began before it.
+        state.worldLocalImportRevision = importId;
+        state.worldPulling = false;
         const nowIso = new Date().toISOString();
         state.worldCache = {
           source: `本地导入：${file.name}`,
@@ -3046,7 +3173,9 @@
         renderChannelList();
         toast(`已从本地导入 ${channels.length} 个全球频道`, 'ok');
       } catch (err) {
-        toast('导入失败：' + (err?.message || '格式无效'), 'error');
+        if (importId >= state.worldLocalImportRevision) {
+          toast('导入失败：' + (err?.message || '格式无效'), 'error');
+        }
       }
     };
 
