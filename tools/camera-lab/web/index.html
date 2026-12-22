@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>摄像头实验室</title>
+<style>
+  :root{
+    --ink:#e8e4da;
+    --paper:#0e0e10;
+    --card:#18181b;
+    --line:#333338;
+    --accent:#38b26f;
+    --accent2:#c94f2e;
+    --muted:#8a8a92;
+    --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+  }
+  *{box-sizing:border-box;}
+  html{background:var(--paper);}
+  body{
+    margin:0;
+    background:var(--paper);color:var(--ink);
+    font-family:var(--mono);padding:32px 16px;
+  }
+  .sheet{max-width:1000px;margin:0 auto;border:1px solid var(--line);background:var(--card);}
+  .header{
+    padding:20px 24px;border-bottom:1px solid var(--line);
+    display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;
+  }
+  .header h1{font-size:17px;font-weight:700;letter-spacing:2px;margin:0;text-transform:uppercase;}
+  .header .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);display:inline-block;margin-right:8px;box-shadow:0 0 8px var(--accent);}
+
+  .cam-bar{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+  .btn{
+    font-family:var(--mono);font-size:12px;padding:9px 18px;
+    border:1px solid var(--accent);background:var(--accent);color:#0e0e10;
+    cursor:pointer;letter-spacing:0.5px;font-weight:700;
+  }
+  .btn.secondary{background:transparent;color:var(--ink);border-color:var(--line);}
+  .btn.danger{background:var(--accent2);border-color:var(--accent2);}
+  .btn:disabled{opacity:0.35;cursor:not-allowed;}
+  .btn:active:not(:disabled){transform:translateY(1px);}
+  .cam-status{font-size:12px;color:var(--muted);}
+
+  .mode-tabs{display:flex;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+  .mode-tab{
+    flex:1;min-width:140px;padding:13px 8px;text-align:center;font-size:12px;
+    letter-spacing:0.5px;cursor:pointer;color:var(--muted);border-right:1px solid var(--line);
+  }
+  .mode-tab:last-child{border-right:none;}
+  .mode-tab.active{color:var(--accent);background:#1c231d;font-weight:700;}
+
+  .panel{display:none;padding:24px;}
+  .panel.active{display:block;}
+
+  .controls{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px;}
+  .ctrl{display:flex;flex-direction:column;gap:4px;}
+  .ctrl label{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);}
+  .ctrl input[type=range]{width:150px;}
+  .ctrl select, .ctrl input[type=color]{
+    font-family:var(--mono);background:#111;color:var(--ink);
+    border:1px solid var(--line);padding:6px 8px;font-size:12px;
+  }
+  .radio-row{display:flex;gap:12px;font-size:12px;align-items:center;}
+  .radio-row label{display:flex;gap:5px;align-items:center;color:var(--ink);text-transform:none;letter-spacing:0;font-size:12px;}
+
+  .stage{
+    position:relative;border:1px solid var(--line);background:
+      repeating-conic-gradient(#222 0% 25%, #2a2a2a 0% 50%) 50% / 20px 20px;
+    display:inline-block;max-width:100%;
+  }
+  .stage canvas{display:block;max-width:100%;cursor:crosshair;}
+  .stage .flash{
+    position:absolute;inset:0;border:6px solid transparent;pointer-events:none;
+    transition:border-color 0.08s;
+  }
+  .stage .flash.on{border-color:var(--accent2);}
+
+  .swatch-row{display:flex;align-items:center;gap:10px;}
+  .swatch-preview{width:28px;height:28px;border:1px solid var(--line);}
+  .color-card{
+    min-width:150px;border:1px solid var(--line);background:#111;padding:10px;
+    display:flex;align-items:center;gap:10px;font-size:12px;
+  }
+  .color-chip{width:34px;height:34px;border:1px solid var(--line);background:#000;}
+  .meter{
+    width:170px;height:8px;border:1px solid var(--line);background:#090909;overflow:hidden;
+  }
+  .meter-fill{height:100%;width:0;background:var(--accent);}
+
+  .note{font-size:11px;color:var(--muted);margin-top:12px;line-height:1.6;}
+  .stat-row{display:flex;gap:24px;margin-top:14px;flex-wrap:wrap;}
+  .stat{font-size:12px;color:var(--ink);}
+  .stat .n{font-size:20px;font-weight:700;color:var(--accent);display:block;}
+</style>
+</head>
+<body>
+
+<div class="sheet">
+  <div class="header">
+    <h1><span class="dot"></span>摄像头实验室</h1>
+    <span style="font-size:11px;color:var(--muted);">全部处理在本地浏览器完成,不上传任何画面</span>
+  </div>
+
+  <div class="cam-bar">
+    <button class="btn" id="cam-start">开启摄像头</button>
+    <button class="btn secondary" id="cam-stop" disabled>关闭摄像头</button>
+    <button class="btn secondary" id="shot-download" disabled>下载当前画面</button>
+    <span class="cam-status" id="cam-status">摄像头未开启</span>
+  </div>
+
+  <div class="mode-tabs">
+    <div class="mode-tab active" data-mode="filter">实时滤镜</div>
+    <div class="mode-tab" data-mode="chroma">绿幕抠图</div>
+    <div class="mode-tab" data-mode="motion">动作触发</div>
+    <div class="mode-tab" data-mode="trace">轨迹绘画</div>
+    <div class="mode-tab" data-mode="analyzer">光色分析</div>
+  </div>
+
+  <!-- 实时滤镜 -->
+  <div class="panel active" id="panel-filter">
+    <div class="controls">
+      <div class="ctrl">
+        <label>滤镜</label>
+        <select id="f-select">
+          <option value="none">原始画面</option>
+          <option value="gray">黑白</option>
+          <option value="comic">漫画/二值化海报</option>
+          <option value="thermal">热成像伪彩色</option>
+          <option value="glitch">故障艺术 Glitch</option>
+          <option value="neon">赛博霓虹描边</option>
+          <option value="trail">延迟残影</option>
+          <option value="shadow">影子分身</option>
+          <option value="depth3d">3D深度假效果</option>
+          <option value="paint">水墨/油画滤镜</option>
+          <option value="scanner">扫描仪增强</option>
+          <option value="edgeglow">边缘发光可调</option>
+          <option value="lut">LUT调色预设</option>
+          <option value="pixel">像素头像模式</option>
+          <option value="ascii">ASCII 字符画</option>
+          <option value="crt">复古CRT扫描线</option>
+          <option value="mosaic">马赛克</option>
+          <option value="sobel">边缘检测(Sobel)</option>
+        </select>
+      </div>
+      <div class="ctrl" id="f-mosaic-ctrl" style="display:none;">
+        <label>块/采样大小 <span id="f-mosaic-out">12</span></label>
+        <input type="range" id="f-mosaic" min="4" max="40" value="12">
+      </div>
+      <div class="ctrl" id="f-threshold-ctrl" style="display:none;">
+        <label>阈值 <span id="f-threshold-out">132</span></label>
+        <input type="range" id="f-threshold" min="40" max="220" value="132">
+      </div>
+      <div class="ctrl" id="f-strength-ctrl" style="display:none;">
+        <label>强度 <span id="f-strength-out">70</span></label>
+        <input type="range" id="f-strength" min="10" max="100" value="70">
+      </div>
+      <div class="ctrl" id="f-edge-color-ctrl" style="display:none;">
+        <label>发光颜色</label>
+        <input type="color" id="f-edge-color" value="#38f7ff">
+      </div>
+      <div class="ctrl" id="f-glow-ctrl" style="display:none;">
+        <label>发光半径 <span id="f-glow-out">7</span></label>
+        <input type="range" id="f-glow" min="1" max="16" value="7">
+      </div>
+      <div class="ctrl" id="f-line-ctrl" style="display:none;">
+        <label>线条粗细 <span id="f-line-out">2</span></label>
+        <input type="range" id="f-line" min="1" max="6" value="2">
+      </div>
+      <div class="ctrl" id="f-lut-ctrl" style="display:none;">
+        <label>LUT调色预设</label>
+        <select id="f-lut">
+          <option value="cinema">电影感</option>
+          <option value="cool">冷色</option>
+          <option value="warm">暖色</option>
+          <option value="retro">复古</option>
+          <option value="night">夜视</option>
+        </select>
+      </div>
+    </div>
+    <div class="stage"><canvas id="filter-canvas" width="640" height="480"></canvas></div>
+    <div class="note">新增效果都在本地Canvas逐帧处理:漫画模式用亮度阈值+边缘叠加做海报化;热成像把亮度映射成伪彩色;Glitch做横向错位和RGB通道偏移;霓虹描边把Sobel边缘变成发光线;残影和影子分身保留历史帧;3D假深度按亮度位移;油画/水墨做局部色块量化;扫描仪增强白纸/白板;LUT按预设重映射颜色。</div>
+  </div>
+
+  <!-- 绿幕抠图 -->
+  <div class="panel" id="panel-chroma">
+    <div class="controls">
+      <div class="ctrl">
+        <label>关键色(点击画面取色,或手动选择)</label>
+        <div class="swatch-row">
+          <input type="color" id="c-color" value="#00ff00">
+          <span class="swatch-preview" id="c-preview" style="background:#00ff00;"></span>
+        </div>
+      </div>
+      <div class="ctrl">
+        <label>容差 <span id="c-tol-out">60</span></label>
+        <input type="range" id="c-tol" min="5" max="150" value="60">
+      </div>
+      <div class="ctrl">
+        <label>替换背景</label>
+        <div class="radio-row">
+          <label><input type="radio" name="c-bg" value="transparent" checked>透明棋盘格</label>
+          <label><input type="radio" name="c-bg" value="color">纯色</label>
+        </div>
+      </div>
+      <div class="ctrl" id="c-bgcolor-ctrl" style="display:none;">
+        <label>背景色</label>
+        <input type="color" id="c-bgcolor" value="#1a1a2e">
+      </div>
+    </div>
+    <div class="stage"><canvas id="chroma-canvas" width="640" height="480"></canvas></div>
+    <div class="note">原理:计算每个像素与关键色的欧氏距离,小于容差就判定为"背景色",把它的alpha设为0(或替换成指定颜色)。点击画面任意位置可以直接吸取当前帧该点的颜色作为关键色,比手动调色更准。</div>
+  </div>
+
+  <!-- 动作触发 -->
+  <div class="panel" id="panel-motion">
+    <div class="controls">
+      <div class="ctrl">
+        <label>灵敏度(越低越敏感) <span id="m-sens-out">25</span></label>
+        <input type="range" id="m-sens" min="5" max="80" value="25">
+      </div>
+      <div class="ctrl">
+        <label>显示差异热力图</label>
+        <div class="radio-row">
+          <label><input type="checkbox" id="m-heatmap">开启</label>
+        </div>
+      </div>
+      <button class="btn secondary" id="m-reset">重置计数</button>
+    </div>
+    <div class="stage">
+      <canvas id="motion-canvas" width="640" height="480"></canvas>
+      <div class="flash" id="motion-flash"></div>
+    </div>
+    <div class="stat-row">
+      <div class="stat"><span class="n" id="m-count">0</span>触发次数</div>
+      <div class="stat"><span class="n" id="m-level">0%</span>当前画面变化幅度</div>
+    </div>
+    <div class="note">原理:每帧降采样成小分辨率灰度图,和上一帧逐像素比较差值,统计"变化幅度超过阈值"的像素占比。占比超过灵敏度设定值就判定为"检测到动作",触发红色边框闪烁并计数+1。</div>
+  </div>
+
+  <!-- 轨迹绘画 -->
+  <div class="panel" id="panel-trace">
+    <div class="controls">
+      <div class="ctrl">
+        <label>动作阈值 <span id="t-sens-out">28</span></label>
+        <input type="range" id="t-sens" min="8" max="80" value="28">
+      </div>
+      <div class="ctrl">
+        <label>笔刷大小 <span id="t-brush-out">18</span></label>
+        <input type="range" id="t-brush" min="4" max="48" value="18">
+      </div>
+      <div class="ctrl">
+        <label>轨迹衰减 <span id="t-fade-out">18</span></label>
+        <input type="range" id="t-fade" min="0" max="80" value="18">
+      </div>
+      <div class="ctrl">
+        <label>颜色模式</label>
+        <select id="t-color">
+          <option value="rainbow">彩虹</option>
+          <option value="heat">速度热力</option>
+          <option value="ink">绿光墨水</option>
+        </select>
+      </div>
+      <button class="btn secondary" id="t-clear">清空轨迹</button>
+    </div>
+    <div class="stage"><canvas id="trace-canvas" width="640" height="480"></canvas></div>
+    <div class="stat-row">
+      <div class="stat"><span class="n" id="t-level">0%</span>当前动作面积</div>
+      <div class="stat"><span class="n" id="t-strokes">0</span>绘制笔画</div>
+    </div>
+    <div class="note">玩法:系统用帧差找出画面中变化最明显的区域,把变化中心当成笔尖。挥手、移动物体或身体动作都会留下彩色轨迹;动作越连贯,线条越完整。</div>
+  </div>
+
+  <!-- 光色分析 -->
+  <div class="panel" id="panel-analyzer">
+    <div class="controls">
+      <div class="ctrl">
+        <label>采样范围</label>
+        <select id="a-scope">
+          <option value="full">整幅画面</option>
+          <option value="center">中心区域</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <label>辅助网格</label>
+        <div class="radio-row">
+          <label><input type="checkbox" id="a-grid" checked>开启</label>
+        </div>
+      </div>
+    </div>
+    <div class="stage"><canvas id="analyzer-canvas" width="640" height="480"></canvas></div>
+    <div class="stat-row">
+      <div class="color-card"><span class="color-chip" id="a-avg-chip"></span><span>平均色<br><b id="a-avg-hex">#000000</b></span></div>
+      <div class="color-card"><span class="color-chip" id="a-center-chip"></span><span>中心色<br><b id="a-center-hex">#000000</b></span></div>
+      <div class="stat"><span class="n" id="a-bright">0%</span>亮度 <span id="a-bright-note">-</span></div>
+      <div class="stat"><span class="n" id="a-contrast">0</span>对比度 <span id="a-contrast-note">-</span></div>
+      <div class="stat"><span class="n" id="a-bias">中性</span>色彩倾向</div>
+    </div>
+    <div class="note">用途:检查当前摄像头环境是否太暗、背光、偏暖或偏冷。平均色来自选定采样范围,中心色来自画面中心点,所有数值只在本地浏览器计算。</div>
+  </div>
+</div>
+
+<script>
+const video = document.createElement('video');
+video.autoplay = true; video.playsInline = true; video.muted = true;
+let stream = null;
+let rafId = null;
+let currentMode = 'filter';
+
+const camStart = document.getElementById('cam-start');
+const camStop = document.getElementById('cam-stop');
+const shotDownload = document.getElementById('shot-download');
+const camStatus = document.getElementById('cam-status');
+
+camStart.addEventListener('click', async () => {
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width:640, height:480 }, audio:false });
+    video.srcObject = stream;
+    await video.play();
+    camStatus.textContent = '摄像头运行中';
+    camStart.disabled = true;
+    camStop.disabled = false;
+    shotDownload.disabled = false;
+    startLoop();
+  }catch(e){
+    camStatus.textContent = '无法访问摄像头: ' + e.message + '(如果是本地file://打开,部分浏览器会拦截摄像头权限,建议用本地服务器或HTTPS打开)';
+  }
+});
+
+camStop.addEventListener('click', () => {
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  if(rafId) cancelAnimationFrame(rafId);
+  camStatus.textContent = '摄像头未开启';
+  camStart.disabled = false;
+  camStop.disabled = true;
+  shotDownload.disabled = true;
+});
+
+shotDownload.addEventListener('click', () => {
+  const canvas = getCurrentCanvas();
+  if(!canvas) return;
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `webcam-lab-${currentMode}-${Date.now()}.png`;
+  a.click();
+});
+
+function getCurrentCanvas(){
+  if(currentMode==='filter') return document.getElementById('filter-canvas');
+  if(currentMode==='chroma') return document.getElementById('chroma-canvas');
+  if(currentMode==='motion') return document.getElementById('motion-canvas');
+  if(currentMode==='trace') return document.getElementById('trace-canvas');
+  if(currentMode==='analyzer') return document.getElementById('analyzer-canvas');
+  return null;
+}
+
+function startLoop(){
+  function tick(){
+    if(video.readyState >= 2){
+      if(currentMode==='filter') renderFilter();
+      else if(currentMode==='chroma') renderChroma();
+      else if(currentMode==='motion') renderMotion();
+      else if(currentMode==='trace') renderTrace();
+      else if(currentMode==='analyzer') renderAnalyzer();
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+  tick();
+}
+
+/* ---------- Tab切换 ---------- */
+document.querySelectorAll('.mode-tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.mode-tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    document.getElementById('panel-'+tab.dataset.mode).classList.add('active');
+    currentMode = tab.dataset.mode;
+  });
+});
+
+/* ================= 实时滤镜 ================= */
+const filterCanvas = document.getElementById('filter-canvas');
+const fctx = filterCanvas.getContext('2d', {willReadFrequently:true});
+const fSelect = document.getElementById('f-select');
+const fMosaicCtrl = document.getElementById('f-mosaic-ctrl');
+const fMosaic = document.getElementById('f-mosaic');
+const fThresholdCtrl = document.getElementById('f-threshold-ctrl');
+const fThreshold = document.getElementById('f-threshold');
+const fStrengthCtrl = document.getElementById('f-strength-ctrl');
+const fStrength = document.getElementById('f-strength');
+const fEdgeColorCtrl = document.getElementById('f-edge-color-ctrl');
+const fEdgeColor = document.getElementById('f-edge-color');
+const fGlowCtrl = document.getElementById('f-glow-ctrl');
+const fGlow = document.getElementById('f-glow');
+const fLineCtrl = document.getElementById('f-line-ctrl');
+const fLine = document.getElementById('f-line');
+const fLutCtrl = document.getElementById('f-lut-ctrl');
+const fLut = document.getElementById('f-lut');
+document.getElementById('f-mosaic-out').textContent = fMosaic.value;
+document.getElementById('f-threshold-out').textContent = fThreshold.value;
+document.getElementById('f-strength-out').textContent = fStrength.value;
+document.getElementById('f-glow-out').textContent = fGlow.value;
+document.getElementById('f-line-out').textContent = fLine.value;
+fMosaic.addEventListener('input', ()=> document.getElementById('f-mosaic-out').textContent = fMosaic.value);
+fThreshold.addEventListener('input', ()=> document.getElementById('f-threshold-out').textContent = fThreshold.value);
+fStrength.addEventListener('input', ()=> document.getElementById('f-strength-out').textContent = fStrength.value);
+fGlow.addEventListener('input', ()=> document.getElementById('f-glow-out').textContent = fGlow.value);
+fLine.addEventListener('input', ()=> document.getElementById('f-line-out').textContent = fLine.value);
+fSelect.addEventListener('change', ()=>{
+  updateFilterControls();
+  trailCtx.clearRect(0,0,trailCanvas.width,trailCanvas.height);
+  resetShadowFrames();
+});
+
+let scanlineOffset = 0;
+const trailCanvas = document.createElement('canvas');
+trailCanvas.width = filterCanvas.width;
+trailCanvas.height = filterCanvas.height;
+const trailCtx = trailCanvas.getContext('2d', {willReadFrequently:true});
+const pixelCanvas = document.createElement('canvas');
+const pixelCtx = pixelCanvas.getContext('2d', {willReadFrequently:true});
+const shadowFrames = Array.from({length:6}, () => {
+  const c = document.createElement('canvas');
+  c.width = filterCanvas.width;
+  c.height = filterCanvas.height;
+  return c;
+});
+let shadowTick = 0;
+
+function updateFilterControls(){
+  const mode = fSelect.value;
+  fMosaicCtrl.style.display = ['mosaic','pixel','ascii','paint'].includes(mode) ? 'flex' : 'none';
+  fThresholdCtrl.style.display = ['comic','neon','scanner','edgeglow'].includes(mode) ? 'flex' : 'none';
+  fStrengthCtrl.style.display = ['glitch','trail','neon','comic','shadow','depth3d','paint','scanner','lut','edgeglow'].includes(mode) ? 'flex' : 'none';
+  const edgeMode = mode === 'edgeglow';
+  fEdgeColorCtrl.style.display = edgeMode ? 'flex' : 'none';
+  fGlowCtrl.style.display = edgeMode ? 'flex' : 'none';
+  fLineCtrl.style.display = edgeMode ? 'flex' : 'none';
+  fLutCtrl.style.display = mode === 'lut' ? 'flex' : 'none';
+}
+updateFilterControls();
+
+function renderFilter(){
+  const mode = fSelect.value;
+  if(mode==='trail'){
+    renderTrail();
+    return;
+  }
+  if(mode==='pixel'){
+    renderPixelAvatar();
+    return;
+  }
+  if(mode==='ascii'){
+    renderAscii();
+    return;
+  }
+  if(mode==='shadow'){
+    renderShadowClones();
+    return;
+  }
+
+  fctx.drawImage(video, 0, 0, filterCanvas.width, filterCanvas.height);
+  if(mode==='none') return;
+
+  if(mode==='gray'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    const d = imageData.data;
+    for(let i=0;i<d.length;i+=4){
+      const v = d[i]*0.299 + d[i+1]*0.587 + d[i+2]*0.114;
+      d[i]=d[i+1]=d[i+2]=v;
+    }
+    fctx.putImageData(imageData,0,0);
+  } else if(mode==='comic'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(comicFilter(imageData, parseInt(fThreshold.value,10), parseInt(fStrength.value,10)),0,0);
+  } else if(mode==='thermal'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(thermalFilter(imageData),0,0);
+  } else if(mode==='glitch'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(glitchFilter(imageData, parseInt(fStrength.value,10)),0,0);
+  } else if(mode==='neon'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(neonFilter(imageData, parseInt(fThreshold.value,10), parseInt(fStrength.value,10)),0,0);
+  } else if(mode==='depth3d'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(depth3dFilter(imageData, parseInt(fStrength.value,10)),0,0);
+  } else if(mode==='paint'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(paintFilter(imageData, parseInt(fMosaic.value,10), parseInt(fStrength.value,10)),0,0);
+  } else if(mode==='scanner'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(scannerFilter(imageData, parseInt(fThreshold.value,10), parseInt(fStrength.value,10)),0,0);
+  } else if(mode==='edgeglow'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(edgeGlowFilter(imageData, {
+      color: hexToRgb(fEdgeColor.value),
+      threshold: parseInt(fThreshold.value,10),
+      strength: parseInt(fStrength.value,10),
+      radius: parseInt(fGlow.value,10),
+      line: parseInt(fLine.value,10)
+    }),0,0);
+  } else if(mode==='lut'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(lutFilter(imageData, fLut.value, parseInt(fStrength.value,10)),0,0);
+  } else if(mode==='mosaic'){
+    const block = parseInt(fMosaic.value,10);
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    const d = imageData.data;
+    const w = filterCanvas.width, h = filterCanvas.height;
+    for(let by=0;by<h;by+=block){
+      for(let bx=0;bx<w;bx+=block){
+        let r=0,g=0,b=0,count=0;
+        for(let y=by;y<Math.min(by+block,h);y++){
+          for(let x=bx;x<Math.min(bx+block,w);x++){
+            const idx=(y*w+x)*4;
+            r+=d[idx]; g+=d[idx+1]; b+=d[idx+2]; count++;
+          }
+        }
+        r=r/count; g=g/count; b=b/count;
+        for(let y=by;y<Math.min(by+block,h);y++){
+          for(let x=bx;x<Math.min(bx+block,w);x++){
+            const idx=(y*w+x)*4;
+            d[idx]=r; d[idx+1]=g; d[idx+2]=b;
+          }
+        }
+      }
+    }
+    fctx.putImageData(imageData,0,0);
+  } else if(mode==='sobel'){
+    const imageData = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.putImageData(sobelFilter(imageData),0,0);
+  } else if(mode==='crt'){
+    scanlineOffset = (scanlineOffset+1) % 4;
+    fctx.save();
+    fctx.globalAlpha = 0.18;
+    fctx.fillStyle = '#000';
+    for(let y=scanlineOffset; y<filterCanvas.height; y+=3){
+      fctx.fillRect(0,y,filterCanvas.width,1);
+    }
+    fctx.restore();
+    const grad = fctx.createRadialGradient(
+      filterCanvas.width/2, filterCanvas.height/2, filterCanvas.height/2.2,
+      filterCanvas.width/2, filterCanvas.height/2, filterCanvas.height/1.1
+    );
+    grad.addColorStop(0,'rgba(0,0,0,0)');
+    grad.addColorStop(1,'rgba(0,0,0,0.45)');
+    fctx.fillStyle = grad;
+    fctx.fillRect(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.save();
+    fctx.globalAlpha = 0.06;
+    fctx.fillStyle = '#7fffd4';
+    fctx.fillRect(0,0,filterCanvas.width,filterCanvas.height);
+    fctx.restore();
+  }
+}
+
+function renderTrail(){
+  const strength = parseInt(fStrength.value,10);
+  const fade = 0.23 - strength * 0.0019;
+  trailCtx.save();
+  trailCtx.globalCompositeOperation = 'source-over';
+  trailCtx.fillStyle = `rgba(8,8,12,${Math.max(0.035, fade)})`;
+  trailCtx.fillRect(0,0,trailCanvas.width,trailCanvas.height);
+  trailCtx.globalAlpha = 0.44;
+  trailCtx.drawImage(video, 0, 0, trailCanvas.width, trailCanvas.height);
+  trailCtx.restore();
+
+  fctx.clearRect(0,0,filterCanvas.width,filterCanvas.height);
+  fctx.drawImage(trailCanvas,0,0);
+  fctx.save();
+  fctx.globalAlpha = 0.36;
+  fctx.drawImage(video,0,0,filterCanvas.width,filterCanvas.height);
+  fctx.restore();
+}
+
+function renderPixelAvatar(){
+  const block = parseInt(fMosaic.value,10);
+  const w = Math.max(16, Math.floor(filterCanvas.width / block));
+  const h = Math.max(12, Math.floor(filterCanvas.height / block));
+  pixelCanvas.width = w;
+  pixelCanvas.height = h;
+  pixelCtx.imageSmoothingEnabled = true;
+  pixelCtx.drawImage(video,0,0,w,h);
+  const imageData = pixelCtx.getImageData(0,0,w,h);
+  const d = imageData.data;
+  for(let i=0;i<d.length;i+=4){
+    d[i] = Math.round(d[i] / 48) * 48;
+    d[i+1] = Math.round(d[i+1] / 48) * 48;
+    d[i+2] = Math.round(d[i+2] / 48) * 48;
+  }
+  pixelCtx.putImageData(imageData,0,0);
+  fctx.imageSmoothingEnabled = false;
+  fctx.clearRect(0,0,filterCanvas.width,filterCanvas.height);
+  fctx.drawImage(pixelCanvas,0,0,filterCanvas.width,filterCanvas.height);
+  fctx.imageSmoothingEnabled = true;
+  fctx.save();
+  fctx.globalAlpha = 0.22;
+  fctx.strokeStyle = '#050505';
+  for(let x=0;x<filterCanvas.width;x+=block) {
+    fctx.beginPath(); fctx.moveTo(x,0); fctx.lineTo(x,filterCanvas.height); fctx.stroke();
+  }
+  for(let y=0;y<filterCanvas.height;y+=block) {
+    fctx.beginPath(); fctx.moveTo(0,y); fctx.lineTo(filterCanvas.width,y); fctx.stroke();
+  }
+  fctx.restore();
+}
+
+function renderAscii(){
+  const step = parseInt(fMosaic.value,10);
+  const charH = Math.max(8, Math.round(step * 1.45));
+  fctx.drawImage(video,0,0,filterCanvas.width,filterCanvas.height);
+  const frame = fctx.getImageData(0,0,filterCanvas.width,filterCanvas.height);
+  const d = frame.data;
+  const chars = ' .,:;irsXA253hMHGS#9B&@';
+  fctx.fillStyle = '#07090a';
+  fctx.fillRect(0,0,filterCanvas.width,filterCanvas.height);
+  fctx.font = `${Math.max(8, step)}px ${getComputedStyle(document.body).fontFamily}`;
+  fctx.textBaseline = 'top';
+  for(let y=0;y<filterCanvas.height;y+=charH){
+    for(let x=0;x<filterCanvas.width;x+=step){
+      const idx = (Math.min(filterCanvas.height-1,y) * filterCanvas.width + Math.min(filterCanvas.width-1,x)) * 4;
+      const lum = d[idx]*0.299 + d[idx+1]*0.587 + d[idx+2]*0.114;
+      const ci = Math.floor((lum / 255) * (chars.length - 1));
+      fctx.fillStyle = `rgb(${Math.min(255,lum+35)},${Math.min(255,lum*1.25+60)},${Math.min(255,lum+85)})`;
+      fctx.fillText(chars[ci], x, y);
+    }
+  }
+}
+
+function resetShadowFrames(){
+  shadowFrames.forEach((canvas) => canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height));
+  shadowTick = 0;
+}
+
+function renderShadowClones(){
+  shadowTick++;
+  if(shadowTick % 3 === 0){
+    for(let i=shadowFrames.length-1;i>0;i--){
+      shadowFrames[i].getContext('2d').drawImage(shadowFrames[i-1],0,0);
+    }
+    shadowFrames[0].getContext('2d').drawImage(video,0,0,filterCanvas.width,filterCanvas.height);
+  }
+  fctx.fillStyle = '#050608';
+  fctx.fillRect(0,0,filterCanvas.width,filterCanvas.height);
+  const strength = parseInt(fStrength.value,10) / 100;
+  for(let i=shadowFrames.length-1;i>=0;i--){
+    const alpha = (0.08 + (shadowFrames.length-i) * 0.035) * strength;
+    const offset = (i - 2.5) * 8 * strength;
+    fctx.save();
+    fctx.globalAlpha = alpha;
+    fctx.filter = `hue-rotate(${i*38}deg) saturate(1.5)`;
+    fctx.drawImage(shadowFrames[i], offset, -offset * 0.35, filterCanvas.width, filterCanvas.height);
+    fctx.restore();
+  }
+  fctx.save();
+  fctx.globalAlpha = 0.72;
+  fctx.drawImage(video,0,0,filterCanvas.width,filterCanvas.height);
+  fctx.restore();
+}
+
+function sobelFilter(imageData){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const gray = new Float32Array(w*h);
+  for(let i=0;i<w*h;i++){
+    const idx=i*4;
+    gray[i] = src[idx]*0.299 + src[idx+1]*0.587 + src[idx+2]*0.114;
+  }
+  const out = new Uint8ClampedArray(src.length);
+  const gx = [-1,0,1,-2,0,2,-1,0,1];
+  const gy = [-1,-2,-1,0,0,0,1,2,1];
+  for(let y=1;y<h-1;y++){
+    for(let x=1;x<w-1;x++){
+      let sx=0, sy=0, k=0;
+      for(let ky=-1;ky<=1;ky++){
+        for(let kx=-1;kx<=1;kx++){
+          const v = gray[(y+ky)*w+(x+kx)];
+          sx += v*gx[k]; sy += v*gy[k]; k++;
+        }
+      }
+      const mag = Math.min(255, Math.sqrt(sx*sx+sy*sy));
+      const idx=(y*w+x)*4;
+      out[idx]=out[idx+1]=out[idx+2]=mag;
+      out[idx+3]=255;
+    }
+  }
+  return new ImageData(out, w, h);
+}
+
+function computeEdges(imageData){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const gray = new Float32Array(w*h);
+  const mag = new Float32Array(w*h);
+  for(let i=0;i<w*h;i++){
+    const idx=i*4;
+    gray[i] = src[idx]*0.299 + src[idx+1]*0.587 + src[idx+2]*0.114;
+  }
+  const gx = [-1,0,1,-2,0,2,-1,0,1];
+  const gy = [-1,-2,-1,0,0,0,1,2,1];
+  for(let y=1;y<h-1;y++){
+    for(let x=1;x<w-1;x++){
+      let sx=0, sy=0, k=0;
+      for(let ky=-1;ky<=1;ky++){
+        for(let kx=-1;kx<=1;kx++){
+          const v = gray[(y+ky)*w+(x+kx)];
+          sx += v*gx[k]; sy += v*gy[k]; k++;
+        }
+      }
+      mag[y*w+x] = Math.min(255, Math.sqrt(sx*sx+sy*sy));
+    }
+  }
+  return {gray, mag};
+}
+
+function comicFilter(imageData, threshold, strength){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const {gray, mag} = computeEdges(imageData);
+  const out = new Uint8ClampedArray(src.length);
+  const edgeThreshold = 225 - strength * 1.45;
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const i = y*w+x;
+      const idx = i*4;
+      const lum = gray[i];
+      let tone = lum > threshold ? 246 : (lum > threshold * 0.62 ? 178 : 38);
+      if(tone === 178 && ((x + y) % 7 < 2)) tone = 218;
+      if(mag[i] > edgeThreshold) tone = 8;
+      out[idx]=out[idx+1]=out[idx+2]=tone;
+      out[idx+3]=255;
+    }
+  }
+  return new ImageData(out,w,h);
+}
+
+function thermalFilter(imageData){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const out = new Uint8ClampedArray(src.length);
+  for(let i=0;i<src.length;i+=4){
+    const lum = (src[i]*0.299 + src[i+1]*0.587 + src[i+2]*0.114) / 255;
+    const color = thermalColor(lum);
+    out[i]=color[0]; out[i+1]=color[1]; out[i+2]=color[2]; out[i+3]=255;
+  }
+  return new ImageData(out,w,h);
+}
+
+function thermalColor(t){
+  const stops = [
+    [0.00, 18, 16, 80],
+    [0.25, 20, 92, 190],
+    [0.50, 24, 205, 170],
+    [0.72, 248, 210, 72],
+    [0.88, 242, 82, 36],
+    [1.00, 255, 248, 210]
+  ];
+  for(let i=0;i<stops.length-1;i++){
+    const a = stops[i], b = stops[i+1];
+    if(t >= a[0] && t <= b[0]){
+      const k = (t-a[0]) / (b[0]-a[0]);
+      return [
+        a[1] + (b[1]-a[1]) * k,
+        a[2] + (b[2]-a[2]) * k,
+        a[3] + (b[3]-a[3]) * k
+      ];
+    }
+  }
+  return [255,248,210];
+}
+
+function glitchFilter(imageData, strength){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const out = new Uint8ClampedArray(src.length);
+  const maxShift = Math.max(2, Math.round(strength / 2));
+  for(let y=0;y<h;y++){
+    const strip = Math.floor(y / 12);
+    const shift = (Math.sin(strip * 8.13 + performance.now() * 0.006) * maxShift + (Math.random()-0.5) * maxShift) | 0;
+    for(let x=0;x<w;x++){
+      const sx = clampInt(x + shift, 0, w-1);
+      const rx = clampInt(sx - Math.round(maxShift * 0.35), 0, w-1);
+      const bx = clampInt(sx + Math.round(maxShift * 0.35), 0, w-1);
+      const idx = (y*w+x)*4;
+      const si = (y*w+sx)*4;
+      const ri = (y*w+rx)*4;
+      const bi = (y*w+bx)*4;
+      const noise = Math.random() < strength/220 ? Math.random()*80 : 0;
+      out[idx] = Math.min(255, src[ri] + noise);
+      out[idx+1] = Math.min(255, src[si+1] + noise * 0.45);
+      out[idx+2] = Math.min(255, src[bi+2] + noise);
+      out[idx+3] = 255;
+    }
+  }
+  return new ImageData(out,w,h);
+}
+
+function neonFilter(imageData, threshold, strength){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const {mag} = computeEdges(imageData);
+  const out = new Uint8ClampedArray(src.length);
+  const glow = strength / 100;
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const i = y*w+x;
+      const idx = i*4;
+      const edge = mag[i];
+      out[idx] = src[idx] * 0.12;
+      out[idx+1] = src[idx+1] * 0.14;
+      out[idx+2] = src[idx+2] * 0.18;
+      if(edge > threshold * 0.55){
+        const hot = Math.min(1, edge / 255) * glow;
+        const cyan = Math.sin((x+y) * 0.025) > 0;
+        out[idx] = Math.min(255, out[idx] + (cyan ? 40 : 235) * hot);
+        out[idx+1] = Math.min(255, out[idx+1] + (cyan ? 255 : 50) * hot);
+        out[idx+2] = Math.min(255, out[idx+2] + (cyan ? 210 : 255) * hot);
+      }
+      if(edge > threshold){
+        out[idx] = Math.min(255, out[idx] + 80);
+        out[idx+1] = 255;
+        out[idx+2] = 245;
+      }
+      out[idx+3] = 255;
+    }
+  }
+  return new ImageData(out,w,h);
+}
+
+function depth3dFilter(imageData, strength){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const out = new Uint8ClampedArray(src.length);
+  const depth = Math.max(2, Math.round(strength / 7));
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const idx = (y*w+x)*4;
+      const lum = (src[idx]*0.299 + src[idx+1]*0.587 + src[idx+2]*0.114) / 255;
+      const shift = Math.round((lum - 0.5) * depth * 2);
+      const hi = samplePixel(src,w,h,x-shift,y-shift);
+      const lo = samplePixel(src,w,h,x+shift,y+shift);
+      out[idx] = clampInt(128 + (hi[0]-lo[0]) * 1.3 + src[idx] * 0.22,0,255);
+      out[idx+1] = clampInt(128 + (hi[1]-lo[1]) * 1.3 + src[idx+1] * 0.22,0,255);
+      out[idx+2] = clampInt(128 + (hi[2]-lo[2]) * 1.3 + src[idx+2] * 0.22,0,255);
+      out[idx+3] = 255;
+    }
+  }
+  return new ImageData(out,w,h);
+}
+
+function paintFilter(imageData, block, strength){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const out = new Uint8ClampedArray(src.length);
+  const step = Math.max(4, Math.round(block * 0.85));
+  const levels = strength > 70 ? 5 : 7;
+  for(let by=0;by<h;by+=step){
+    for(let bx=0;bx<w;bx+=step){
+      let r=0,g=0,b=0,count=0;
+      for(let y=by;y<Math.min(by+step,h);y++){
+        for(let x=bx;x<Math.min(bx+step,w);x++){
+          const idx=(y*w+x)*4;
+          r+=src[idx]; g+=src[idx+1]; b+=src[idx+2]; count++;
+        }
+      }
+      r = quantize(r/count, levels);
+      g = quantize(g/count, levels);
+      b = quantize(b/count, levels);
+      for(let y=by;y<Math.min(by+step,h);y++){
+        for(let x=bx;x<Math.min(bx+step,w);x++){
+          const idx=(y*w+x)*4;
+          const paper = ((x+y) % 11) < 2 ? 10 : 0;
+          out[idx]=clampInt(r+paper,0,255);
+          out[idx+1]=clampInt(g+paper,0,255);
+          out[idx+2]=clampInt(b+paper,0,255);
+          out[idx+3]=255;
+        }
+      }
+    }
+  }
+  return new ImageData(out,w,h);
+}
+
+function scannerFilter(imageData, threshold, strength){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const out = new Uint8ClampedArray(src.length);
+  const contrast = 1 + strength / 36;
+  const whitePoint = threshold;
+  for(let i=0;i<src.length;i+=4){
+    const gray = src[i]*0.299 + src[i+1]*0.587 + src[i+2]*0.114;
+    let v = (gray - whitePoint) * contrast + 220;
+    v = gray > whitePoint ? Math.min(255, v + 25) : Math.max(0, v - 26);
+    const ink = gray < whitePoint * 0.72;
+    out[i] = out[i+1] = out[i+2] = ink ? Math.max(0, v * 0.45) : clampInt(v,0,255);
+    out[i+3] = 255;
+  }
+  return new ImageData(out,w,h);
+}
+
+function edgeGlowFilter(imageData, options){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const {mag} = computeEdges(imageData);
+  const out = new Uint8ClampedArray(src.length);
+  const radius = options.radius;
+  const edge = new Float32Array(w*h);
+  const blurX = new Float32Array(w*h);
+  const glow = new Float32Array(w*h);
+  for(let i=0;i<mag.length;i++){
+    edge[i] = mag[i] > options.threshold ? mag[i] / 255 : 0;
+  }
+  for(let y=0;y<h;y++){
+    let sum = 0;
+    for(let x=-radius;x<w+radius;x++){
+      if(x+radius < w) sum += edge[y*w+Math.max(0,x+radius)];
+      if(x-radius-1 >= 0) sum -= edge[y*w+(x-radius-1)];
+      if(x >= 0 && x < w) blurX[y*w+x] = sum / (radius*2+1);
+    }
+  }
+  for(let x=0;x<w;x++){
+    let sum = 0;
+    for(let y=-radius;y<h+radius;y++){
+      if(y+radius < h) sum += blurX[Math.max(0,y+radius)*w+x];
+      if(y-radius-1 >= 0) sum -= blurX[(y-radius-1)*w+x];
+      if(y >= 0 && y < h) glow[y*w+x] = sum / (radius*2+1);
+    }
+  }
+  for(let i=0;i<mag.length;i++){
+    if(edge[i] > 0){
+      const x = i % w, y = Math.floor(i / w);
+      for(let yy=-options.line;yy<=options.line;yy++){
+        for(let xx=-options.line;xx<=options.line;xx++){
+          const nx=x+xx, ny=y+yy;
+          if(nx>=0 && nx<w && ny>=0 && ny<h) glow[ny*w+nx] = Math.max(glow[ny*w+nx], edge[i]);
+        }
+      }
+    }
+  }
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const i = y*w+x;
+      const idx = i*4;
+      const lineBoost = mag[i] > options.threshold ? options.line * 0.28 : 0;
+      const g = Math.min(1, glow[i] * options.strength / 95 + lineBoost);
+      out[idx] = clampInt(src[idx]*0.08 + options.color.r * g,0,255);
+      out[idx+1] = clampInt(src[idx+1]*0.08 + options.color.g * g,0,255);
+      out[idx+2] = clampInt(src[idx+2]*0.08 + options.color.b * g,0,255);
+      out[idx+3] = 255;
+    }
+  }
+  return new ImageData(out,w,h);
+}
+
+function lutFilter(imageData, preset, strength){
+  const w = imageData.width, h = imageData.height;
+  const src = imageData.data;
+  const out = new Uint8ClampedArray(src.length);
+  const mix = strength / 100;
+  for(let i=0;i<src.length;i+=4){
+    const mapped = applyLut(src[i],src[i+1],src[i+2],preset);
+    out[i] = src[i] * (1-mix) + mapped[0] * mix;
+    out[i+1] = src[i+1] * (1-mix) + mapped[1] * mix;
+    out[i+2] = src[i+2] * (1-mix) + mapped[2] * mix;
+    out[i+3] = 255;
+  }
+  return new ImageData(out,w,h);
+}
+
+function applyLut(r,g,b,preset){
+  let nr=r, ng=g, nb=b;
+  if(preset === 'cinema'){
+    nr = r*1.08 + 12; ng = g*1.02 + 3; nb = b*0.92 - 8;
+    const teal = Math.max(0, 128 - (r+g+b)/3) * 0.18;
+    ng += teal; nb += teal*1.8;
+  } else if(preset === 'cool'){
+    nr = r*0.84; ng = g*1.02 + 8; nb = b*1.22 + 14;
+  } else if(preset === 'warm'){
+    nr = r*1.18 + 18; ng = g*1.05 + 8; nb = b*0.82;
+  } else if(preset === 'retro'){
+    nr = r*1.12 + 18; ng = g*0.94 + 10; nb = b*0.72 + 18;
+    const grain = ((r*13 + g*7 + b*3) % 17) - 8;
+    nr += grain; ng += grain; nb += grain;
+  } else if(preset === 'night'){
+    const lum = r*0.299 + g*0.587 + b*0.114;
+    nr = lum*0.12; ng = lum*1.55 + 22; nb = lum*0.18;
+  }
+  return [clampInt(nr,0,255), clampInt(ng,0,255), clampInt(nb,0,255)];
+}
+
+function samplePixel(src,w,h,x,y){
+  const sx = clampInt(Math.round(x),0,w-1);
+  const sy = clampInt(Math.round(y),0,h-1);
+  const idx = (sy*w+sx)*4;
+  return [src[idx],src[idx+1],src[idx+2]];
+}
+
+function quantize(value, levels){
+  const step = 255 / Math.max(2, levels-1);
+  return Math.round(value / step) * step;
+}
+
+function clampInt(v,min,max){
+  return v < min ? min : (v > max ? max : v);
+}
+
+/* ================= 绿幕抠图 ================= */
+const chromaCanvas = document.getElementById('chroma-canvas');
+const cctx = chromaCanvas.getContext('2d', {willReadFrequently:true});
+const cColor = document.getElementById('c-color');
+const cPreview = document.getElementById('c-preview');
+const cTol = document.getElementById('c-tol');
+const cBgColorCtrl = document.getElementById('c-bgcolor-ctrl');
+const cBgColor = document.getElementById('c-bgcolor');
+
+let keyColor = hexToRgb(cColor.value);
+cColor.addEventListener('input', ()=>{
+  keyColor = hexToRgb(cColor.value);
+  cPreview.style.background = cColor.value;
+});
+cTol.addEventListener('input', ()=> document.getElementById('c-tol-out').textContent = cTol.value);
+document.querySelectorAll('input[name="c-bg"]').forEach(r=>{
+  r.addEventListener('change', ()=>{
+    cBgColorCtrl.style.display = document.querySelector('input[name="c-bg"]:checked').value==='color' ? 'flex':'none';
+  });
+});
+
+chromaCanvas.addEventListener('click', (e)=>{
+  const rect = chromaCanvas.getBoundingClientRect();
+  const scaleX = chromaCanvas.width/rect.width;
+  const scaleY = chromaCanvas.height/rect.height;
+  const x = Math.floor((e.clientX-rect.left)*scaleX);
+  const y = Math.floor((e.clientY-rect.top)*scaleY);
+  const px = cctx.getImageData(x,y,1,1).data;
+  keyColor = {r:px[0],g:px[1],b:px[2]};
+  const hex = '#'+[px[0],px[1],px[2]].map(v=>v.toString(16).padStart(2,'0')).join('');
+  cColor.value = hex;
+  cPreview.style.background = hex;
+});
+
+function hexToRgb(hex){
+  const v = parseInt(hex.slice(1),16);
+  return {r:(v>>16)&255, g:(v>>8)&255, b:v&255};
+}
+
+function renderChroma(){
+  cctx.drawImage(video, 0,0,chromaCanvas.width, chromaCanvas.height);
+  const imageData = cctx.getImageData(0,0,chromaCanvas.width, chromaCanvas.height);
+  const d = imageData.data;
+  const tol = parseInt(cTol.value,10);
+  const bgMode = document.querySelector('input[name="c-bg"]:checked').value;
+  const bgRgb = hexToRgb(cBgColor.value);
+
+  for(let i=0;i<d.length;i+=4){
+    const dr = d[i]-keyColor.r, dg = d[i+1]-keyColor.g, db = d[i+2]-keyColor.b;
+    const dist = Math.sqrt(dr*dr+dg*dg+db*db);
+    if(dist < tol){
+      if(bgMode==='transparent'){
+        d[i+3] = 0;
+      } else {
+        d[i]=bgRgb.r; d[i+1]=bgRgb.g; d[i+2]=bgRgb.b; d[i+3]=255;
+      }
+    }
+  }
+  cctx.putImageData(imageData,0,0);
+}
+
+/* ================= 动作触发 ================= */
+const motionCanvas = document.getElementById('motion-canvas');
+const mctx = motionCanvas.getContext('2d', {willReadFrequently:true});
+const motionFlash = document.getElementById('motion-flash');
+const mSens = document.getElementById('m-sens');
+const mHeatmap = document.getElementById('m-heatmap');
+const mCountEl = document.getElementById('m-count');
+const mLevelEl = document.getElementById('m-level');
+mSens.addEventListener('input', ()=> document.getElementById('m-sens-out').textContent = mSens.value);
+
+const sampleW = 80, sampleH = 60;
+const sampleCanvas = document.createElement('canvas');
+sampleCanvas.width = sampleW; sampleCanvas.height = sampleH;
+const sctx2 = sampleCanvas.getContext('2d', {willReadFrequently:true});
+let prevGray = null;
+let motionCount = 0;
+let flashTimer = null;
+
+document.getElementById('m-reset').addEventListener('click', ()=>{
+  motionCount = 0;
+  mCountEl.textContent = '0';
+});
+
+function renderMotion(){
+  mctx.drawImage(video, 0,0,motionCanvas.width, motionCanvas.height);
+
+  sctx2.drawImage(video, 0,0,sampleW, sampleH);
+  const sample = sctx2.getImageData(0,0,sampleW,sampleH).data;
+  const gray = new Uint8ClampedArray(sampleW*sampleH);
+  for(let i=0;i<sampleW*sampleH;i++){
+    const idx=i*4;
+    gray[i] = sample[idx]*0.299 + sample[idx+1]*0.587 + sample[idx+2]*0.114;
+  }
+
+  if(prevGray){
+    let changed = 0;
+    const diffMap = new Uint8ClampedArray(sampleW*sampleH);
+    for(let i=0;i<gray.length;i++){
+      const diff = Math.abs(gray[i]-prevGray[i]);
+      diffMap[i] = diff;
+      if(diff > 25) changed++;
+    }
+    const pct = changed/(sampleW*sampleH)*100;
+    mLevelEl.textContent = pct.toFixed(1)+'%';
+
+    if(mHeatmap.checked){
+      mctx.save();
+      mctx.globalAlpha = 0.5;
+      const bw = motionCanvas.width/sampleW, bh = motionCanvas.height/sampleH;
+      for(let y=0;y<sampleH;y++){
+        for(let x=0;x<sampleW;x++){
+          const v = diffMap[y*sampleW+x];
+          if(v>20){
+            mctx.fillStyle = `rgba(255,${Math.max(0,80-v)},0,${Math.min(1,v/120)})`;
+            mctx.fillRect(x*bw,y*bh,bw,bh);
+          }
+        }
+      }
+      mctx.restore();
+    }
+
+    const sensitivity = parseInt(mSens.value,10);
+    if(pct > sensitivity){
+      triggerFlash();
+    }
+  }
+  prevGray = gray;
+}
+
+function triggerFlash(){
+  motionFlash.classList.add('on');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(()=> motionFlash.classList.remove('on'), 180);
+  if(!triggerFlash._cooldown){
+    motionCount++;
+    mCountEl.textContent = motionCount;
+    triggerFlash._cooldown = true;
+    setTimeout(()=> triggerFlash._cooldown = false, 400);
+  }
+}
+
+/* ================= 轨迹绘画 ================= */
+const traceCanvas = document.getElementById('trace-canvas');
+const tctx = traceCanvas.getContext('2d', {willReadFrequently:true});
+const tSens = document.getElementById('t-sens');
+const tBrush = document.getElementById('t-brush');
+const tFade = document.getElementById('t-fade');
+const tColor = document.getElementById('t-color');
+const tLevelEl = document.getElementById('t-level');
+const tStrokesEl = document.getElementById('t-strokes');
+const traceLayer = document.createElement('canvas');
+traceLayer.width = traceCanvas.width;
+traceLayer.height = traceCanvas.height;
+const traceLayerCtx = traceLayer.getContext('2d', {willReadFrequently:true});
+const traceSampleW = 80, traceSampleH = 60;
+const traceSampleCanvas = document.createElement('canvas');
+traceSampleCanvas.width = traceSampleW;
+traceSampleCanvas.height = traceSampleH;
+const traceSampleCtx = traceSampleCanvas.getContext('2d', {willReadFrequently:true});
+let prevTraceGray = null;
+let lastTracePoint = null;
+let traceStrokeCount = 0;
+
+tSens.addEventListener('input', ()=> document.getElementById('t-sens-out').textContent = tSens.value);
+tBrush.addEventListener('input', ()=> document.getElementById('t-brush-out').textContent = tBrush.value);
+tFade.addEventListener('input', ()=> document.getElementById('t-fade-out').textContent = tFade.value);
+document.getElementById('t-clear').addEventListener('click', clearTrace);
+
+function clearTrace(){
+  traceLayerCtx.clearRect(0,0,traceLayer.width,traceLayer.height);
+  prevTraceGray = null;
+  lastTracePoint = null;
+  traceStrokeCount = 0;
+  tStrokesEl.textContent = '0';
+  tLevelEl.textContent = '0%';
+}
+
+function renderTrace(){
+  traceSampleCtx.drawImage(video,0,0,traceSampleW,traceSampleH);
+  const sample = traceSampleCtx.getImageData(0,0,traceSampleW,traceSampleH).data;
+  const gray = new Uint8ClampedArray(traceSampleW*traceSampleH);
+  for(let i=0;i<traceSampleW*traceSampleH;i++){
+    const idx = i*4;
+    gray[i] = sample[idx]*0.299 + sample[idx+1]*0.587 + sample[idx+2]*0.114;
+  }
+
+  const fade = parseInt(tFade.value,10) / 460;
+  if(fade > 0){
+    traceLayerCtx.save();
+    traceLayerCtx.globalCompositeOperation = 'destination-out';
+    traceLayerCtx.fillStyle = `rgba(0,0,0,${fade})`;
+    traceLayerCtx.fillRect(0,0,traceLayer.width,traceLayer.height);
+    traceLayerCtx.restore();
+  }
+
+  if(prevTraceGray){
+    let changed = 0, sx = 0, sy = 0, energy = 0;
+    const threshold = parseInt(tSens.value,10);
+    for(let y=0;y<traceSampleH;y++){
+      for(let x=0;x<traceSampleW;x++){
+        const i = y*traceSampleW+x;
+        const diff = Math.abs(gray[i]-prevTraceGray[i]);
+        if(diff > threshold){
+          changed++;
+          sx += x * diff;
+          sy += y * diff;
+          energy += diff;
+        }
+      }
+    }
+    const pct = changed/(traceSampleW*traceSampleH)*100;
+    tLevelEl.textContent = pct.toFixed(1)+'%';
+    if(energy > 0 && changed > 6){
+      const point = {
+        x: sx / energy / traceSampleW * traceCanvas.width,
+        y: sy / energy / traceSampleH * traceCanvas.height
+      };
+      drawTracePoint(point, pct);
+      lastTracePoint = point;
+    } else if(pct < 0.4){
+      lastTracePoint = null;
+    }
+  }
+  prevTraceGray = gray;
+
+  tctx.fillStyle = '#090909';
+  tctx.fillRect(0,0,traceCanvas.width,traceCanvas.height);
+  tctx.save();
+  tctx.globalAlpha = 0.28;
+  tctx.drawImage(video,0,0,traceCanvas.width,traceCanvas.height);
+  tctx.restore();
+  tctx.drawImage(traceLayer,0,0);
+}
+
+function drawTracePoint(point, pct){
+  const brush = parseInt(tBrush.value,10);
+  const color = traceColor(point, pct);
+  traceLayerCtx.save();
+  traceLayerCtx.lineCap = 'round';
+  traceLayerCtx.lineJoin = 'round';
+  traceLayerCtx.shadowColor = color;
+  traceLayerCtx.shadowBlur = brush * 1.4;
+  traceLayerCtx.strokeStyle = color;
+  traceLayerCtx.fillStyle = color;
+  traceLayerCtx.lineWidth = brush;
+  if(lastTracePoint){
+    traceLayerCtx.beginPath();
+    traceLayerCtx.moveTo(lastTracePoint.x,lastTracePoint.y);
+    traceLayerCtx.lineTo(point.x,point.y);
+    traceLayerCtx.stroke();
+  } else {
+    traceStrokeCount++;
+    tStrokesEl.textContent = traceStrokeCount;
+    traceLayerCtx.beginPath();
+    traceLayerCtx.arc(point.x,point.y,brush/2,0,Math.PI*2);
+    traceLayerCtx.fill();
+  }
+  traceLayerCtx.restore();
+}
+
+function traceColor(point, pct){
+  if(tColor.value === 'ink') return '#49ff9a';
+  if(tColor.value === 'heat'){
+    const k = Math.min(1, pct / 18);
+    const r = 80 + k * 175;
+    const g = 255 - k * 120;
+    return `rgb(${r|0},${g|0},45)`;
+  }
+  const hue = (performance.now() * 0.055 + point.x * 0.18 + point.y * 0.08) % 360;
+  return `hsl(${hue}, 95%, 62%)`;
+}
+
+/* ================= 光色分析 ================= */
+const analyzerCanvas = document.getElementById('analyzer-canvas');
+const actx = analyzerCanvas.getContext('2d', {willReadFrequently:true});
+const aScope = document.getElementById('a-scope');
+const aGrid = document.getElementById('a-grid');
+let lastAnalyzerDomUpdate = 0;
+
+function renderAnalyzer(){
+  actx.drawImage(video,0,0,analyzerCanvas.width,analyzerCanvas.height);
+  const frame = actx.getImageData(0,0,analyzerCanvas.width,analyzerCanvas.height);
+  const stats = analyzeFrame(frame, aScope.value);
+  drawAnalyzerOverlay(stats);
+  if(performance.now() - lastAnalyzerDomUpdate > 140){
+    updateAnalyzerStats(stats);
+    lastAnalyzerDomUpdate = performance.now();
+  }
+}
+
+function analyzeFrame(imageData, scope){
+  const w = imageData.width, h = imageData.height, d = imageData.data;
+  const region = scope === 'center'
+    ? {x0:Math.floor(w*0.3), y0:Math.floor(h*0.25), x1:Math.floor(w*0.7), y1:Math.floor(h*0.75)}
+    : {x0:0, y0:0, x1:w, y1:h};
+  let r=0,g=0,b=0,lum=0,lum2=0,count=0;
+  for(let y=region.y0;y<region.y1;y+=4){
+    for(let x=region.x0;x<region.x1;x+=4){
+      const idx=(y*w+x)*4;
+      const pr=d[idx], pg=d[idx+1], pb=d[idx+2];
+      const l=pr*0.299+pg*0.587+pb*0.114;
+      r+=pr; g+=pg; b+=pb; lum+=l; lum2+=l*l; count++;
+    }
+  }
+  r/=count; g/=count; b/=count; lum/=count;
+  const variance = Math.max(0, lum2/count - lum*lum);
+  const cx = Math.floor(w/2), cy = Math.floor(h/2);
+  const centerIdx = (cy*w+cx)*4;
+  return {
+    region,
+    avg:{r,g,b,hex:rgbToHex(r,g,b)},
+    center:{r:d[centerIdx],g:d[centerIdx+1],b:d[centerIdx+2],hex:rgbToHex(d[centerIdx],d[centerIdx+1],d[centerIdx+2])},
+    brightness: lum / 255 * 100,
+    contrast: Math.sqrt(variance),
+    bias: colorBias(r,g,b)
+  };
+}
+
+function drawAnalyzerOverlay(stats){
+  if(aGrid.checked){
+    actx.save();
+    actx.strokeStyle = 'rgba(56,178,111,.28)';
+    actx.lineWidth = 1;
+    for(let x=0;x<analyzerCanvas.width;x+=80){
+      actx.beginPath(); actx.moveTo(x,0); actx.lineTo(x,analyzerCanvas.height); actx.stroke();
+    }
+    for(let y=0;y<analyzerCanvas.height;y+=60){
+      actx.beginPath(); actx.moveTo(0,y); actx.lineTo(analyzerCanvas.width,y); actx.stroke();
+    }
+    actx.restore();
+  }
+  const r = stats.region;
+  actx.save();
+  actx.strokeStyle = '#38b26f';
+  actx.lineWidth = 3;
+  actx.strokeRect(r.x0+1,r.y0+1,r.x1-r.x0-2,r.y1-r.y0-2);
+  actx.strokeStyle = '#fff';
+  actx.lineWidth = 1.5;
+  actx.beginPath();
+  actx.moveTo(analyzerCanvas.width/2-18, analyzerCanvas.height/2);
+  actx.lineTo(analyzerCanvas.width/2+18, analyzerCanvas.height/2);
+  actx.moveTo(analyzerCanvas.width/2, analyzerCanvas.height/2-18);
+  actx.lineTo(analyzerCanvas.width/2, analyzerCanvas.height/2+18);
+  actx.stroke();
+  actx.fillStyle = 'rgba(0,0,0,.62)';
+  actx.fillRect(12,12,252,82);
+  actx.fillStyle = '#e8e4da';
+  actx.font = '12px '+getComputedStyle(document.body).fontFamily;
+  actx.fillText(`AVG ${stats.avg.hex}`, 24, 36);
+  actx.fillText(`BRIGHT ${stats.brightness.toFixed(1)}%`, 24, 58);
+  actx.fillText(`CONTRAST ${stats.contrast.toFixed(1)}`, 24, 80);
+  actx.fillStyle = stats.avg.hex;
+  actx.fillRect(190,28,52,42);
+  actx.strokeStyle = '#333338';
+  actx.strokeRect(190,28,52,42);
+  actx.restore();
+}
+
+function updateAnalyzerStats(stats){
+  document.getElementById('a-avg-chip').style.background = stats.avg.hex;
+  document.getElementById('a-center-chip').style.background = stats.center.hex;
+  document.getElementById('a-avg-hex').textContent = stats.avg.hex;
+  document.getElementById('a-center-hex').textContent = stats.center.hex;
+  document.getElementById('a-bright').textContent = stats.brightness.toFixed(1)+'%';
+  document.getElementById('a-contrast').textContent = stats.contrast.toFixed(1);
+  document.getElementById('a-bias').textContent = stats.bias;
+  document.getElementById('a-bright-note').textContent = stats.brightness < 35 ? '偏暗' : (stats.brightness > 76 ? '偏亮' : '舒适');
+  document.getElementById('a-contrast-note').textContent = stats.contrast < 28 ? '偏平' : (stats.contrast > 70 ? '强烈' : '正常');
+}
+
+function rgbToHex(r,g,b){
+  return '#'+[r,g,b].map(v => clampInt(Math.round(v),0,255).toString(16).padStart(2,'0')).join('');
+}
+
+function colorBias(r,g,b){
+  if(r - b > 24 && r > g * 0.92) return '偏暖';
+  if(b - r > 24) return '偏冷';
+  if(g - Math.max(r,b) > 18) return '偏绿';
+  if(r + g + b < 120) return '低光';
+  return '中性';
+}
+</script>
+
+</body>
+</html>
