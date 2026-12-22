@@ -65,18 +65,20 @@ function normalize(value) {
   };
 }
 
-function persist(immediate = false) {
+function persist(immediate = false, nextSaved) {
   clearTimeout(savePending);
   const write = () => {
     try {
       const entries = Object.fromEntries(Object.entries(imports).filter(([, item]) => item.persisted));
-      localStorage.setItem(storageKey, JSON.stringify({ mix, saved, imports: entries }));
+      localStorage.setItem(storageKey, JSON.stringify({ mix, saved: nextSaved ?? saved, imports: entries }));
+      return true;
     } catch (_) {
       notice("设备存储不可用，可以复制配方留存。");
+      return false;
     }
   };
-  if (immediate) write();
-  else savePending = setTimeout(write, 180);
+  if (immediate) return write();
+  savePending = setTimeout(write, 180);
 }
 
 function notice(text) {
@@ -292,12 +294,12 @@ function renderTracks() {
   }
 }
 
-function useMix(next) {
+function useMix(next, { keepTimer = false } = {}) {
   mix = normalize(next);
   if (!mix.tracks.length) stop();
   if (engaged) {
     audio.level(mix.master);
-    audio.time(mix.minutes, mix.fade);
+    if (!keepTimer) audio.time(mix.minutes, mix.fade);
   }
   renderScene();
   renderTracks();
@@ -548,7 +550,7 @@ async function copyRecipe(value) {
 }
 
 for (const preset of scenePresets) {
-  const scene = button(preset.name, () => useMix({ ...mix, name: preset.name, tracks: sceneTracks(preset) }));
+  const scene = button(preset.name, () => useMix({ ...mix, name: preset.name, tracks: sceneTracks(preset) }, { keepTimer: true }));
   scene.className = "scene art " + preset.art;
   scene.dataset.scene = preset.name;
   $("scenes").append(scene);
@@ -625,8 +627,15 @@ $("save-form").addEventListener("submit", event => {
     $("recipe-name").focus();
     return;
   }
-  saved.unshift({ mix: { ...mix, name, tracks: mix.tracks.map(track => ({ ...track })) }, note: $("recipe-note").value.trim() });
-  persist(true);
+  const entry = { mix: { ...mix, name, tracks: mix.tracks.map(track => ({ ...track })) }, note: $("recipe-note").value.trim() };
+  const nextSaved = [entry, ...saved];
+  if (!persist(true, nextSaved)) {
+    $("save-dialog").close();
+    openText(true, formatRecipe(entry.mix, true));
+    $("recipe-error").textContent = "配方未收藏。可以复制配方文字留存。";
+    return;
+  }
+  saved = nextSaved;
   $("save-dialog").close();
   notice("已收藏「" + name + "」。");
 });

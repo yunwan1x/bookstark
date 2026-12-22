@@ -1,7 +1,7 @@
 {
   "title": "眠声",
   "description": "离线助眠混音。雨声、远雷、海浪、风扇、轻钢琴等可独立调节，支持本地音频、睡眠定时淡出和一行配方。",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "category": "media",
   "icon": "moon",
   "icon_style": "solid",
@@ -15,5 +15,5 @@
     "save_files": true,
     "socket_tcp": false
   },
-  "notes": "夜班火车改用实录轮轨咔嗒声和车厢底声，保留自然循环。"
+  "notes": "切换场景不重置剩余睡眠定时；收藏写入失败时明确提示，并提供配方文字供复制。"
 }
