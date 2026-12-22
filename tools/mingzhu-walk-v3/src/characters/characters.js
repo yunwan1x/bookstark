@@ -207,8 +207,8 @@ export function createCharacterFactory(T,{faceRandom=Math.random,bagRandom=Math.
   });
   let serial=0;
   const pendingGeometry=new T.BufferGeometry();
-  const create=look=>{
-    const identity=serial++,{design,faceIdentity,gender,child,age,hair,cut,palette,pattern,skin,physique,heightFactor}=look;
+  const create=(look,street)=>{
+    const identity=street?.localPose??serial++,{design,faceIdentity,gender,child,age,hair,cut,palette,pattern,skin,physique,heightFactor}=look;
     // Close-range geometry is shared by face and outfit. The distant sprite is shared by outfit.
     const modelKey=look===residentProfiles[design]||look.cut==='swim'?design:faceIdentity;
     if(!models.has(modelKey))models.set(modelKey,cartoonRig(look));
@@ -251,9 +251,16 @@ export function createCharacterFactory(T,{faceRandom=Math.random,bagRandom=Math.
       bones.push(joint);rig[name]=joint;
     }
     group.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));
-    const pose=state=>poseAvatar(rig,model,identity*.713,state);
+    let poseIdentity=identity;
+    const pose=state=>poseAvatar(rig,model,poseIdentity*.713,state);
     pose({time:0});group.userData.releaseBones=()=>mesh.skeleton.dispose();
-    return {group,rig,pose,stride:model.stride,proxy:proxies[design]};
+    const body={group,rig,pose,stride:model.stride,proxy:proxies[design]};
+    if(street)body.beginLocalPose=local=>{
+      const prev=[poseIdentity,close,geometry];
+      poseIdentity=local;close=false;geometry=undefined;
+      return ()=>{[poseIdentity,close,geometry]=prev;};
+    };
+    return body;
   };
   const avatar=(style=0,child=false,role)=>{
     if(role==='swimmer')return create(swimmerProfiles[(Math.trunc(style)>>>0)%swimmerProfiles.length]);
@@ -263,7 +270,7 @@ export function createCharacterFactory(T,{faceRandom=Math.random,bagRandom=Math.
     }
     if((role==='staff'||role==='adult')&&Number.isInteger(style?.staff)){
       const choice=select(style,child,role);
-      return create(looks[choice.design][(style.staff>>>8)%residentFaceVariants]);
+      return create(looks[choice.design][(style.staff>>>8)%residentFaceVariants],style.streetSlot?style:undefined);
     }
     const wardrobe=Number.isFinite(style)?((Math.trunc(style)%4)+4)%4:style;
     const look=select(wardrobe,child,role),{design}=look;

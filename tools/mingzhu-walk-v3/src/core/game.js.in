@@ -4662,10 +4662,25 @@ function ip(style=0,child=false,role){
   group.userData.mzRig=body.rig;
   group.userData.mzMotion={stride:(typeof style==='number'?style*.17:0)%1};
   group.userData.releaseBones=body.group.userData.releaseBones;
+  let campusId;
+  if(body.beginLocalPose)group.userData.beginCampus=(id,pose)=>{
+    const motion=group.userData.mzMotion,detail=body.group.visible,proxyVisible=impostor.visible;
+    const label=group.name,previousId=group.userData.footfallId;
+    const restore=body.beginLocalPose(pose);
+    campusId=id;group.userData.mzMotion={stride:(pose*.17)%1};
+    body.group.visible=false;impostor.visible=true;
+    return ()=>{
+      restore();campusId=undefined;group.userData.mzMotion=motion;
+      group.name=label;
+      if(previousId===undefined)delete group.userData.footfallId;
+      else group.userData.footfallId=previousId;
+      body.group.visible=detail;impostor.visible=proxyVisible;
+    };
+  };
   group.userData.face=(camera,yaw,time,moving)=>{
     const {x,z}=group.position,dx=camera.position.x-x,dz=camera.position.z-z;
     if(role!=='player'&&group.visible){
-      const q=impacts.pedestrian(group,x,group.position.y,z,yaw);
+      const q=impacts.pedestrian(campusId??group,x,group.position.y,z,yaw,group);
       if(q)group.position.set(q.x,q.y,q.z);
     }
     const detail=role==='player'||dx*dx+dz*dz<(body.group.visible?18:16)**2;

@@ -120,20 +120,22 @@ function separation(x,z,r,limit){
 // cover hair/body during the turn, not just a sampled centre on the strip.
 export function streetBeat(spec,canStand,ground,walkingSurface,zone,clearArrival,neighbours){
  const L=span(spec.a,spec.b);if(!(L>6))return null;
- const dx=(spec.b[0]-spec.a[0])/L,dz=(spec.b[1]-spec.a[1])/L,n=Math.ceil(L/.72),step=L/n;
+ const dx=(spec.b[0]-spec.a[0])/L,dz=(spec.b[1]-spec.a[1])/L,n=Math.ceil(L/(spec.campus?.36:.72)),step=L/n;
+ const shoulders=spec.campus?[-.80,-radius,0,radius,.80]:[-shoulder,0,shoulder];
  const group=siteGroups[spec.category]??zoneGroups[zone]??zoneGroups.mixed;
  let since,lo=0,hi=-1,prev;
  for(let j=0;j<=n;j++){
   const X=spec.a[0]+j*step*dx,Z=spec.a[1]+j*step*dz,h=ground(X,Z);
   const ok=Number.isFinite(h)&&(prev===undefined||Math.abs(h-prev)<step*.23+.016)&&
    clearArrival(X,Z)&&!neighbours.some(r=>separation(X,Z,r,1.76))&&
-   [-shoulder,0,shoulder].every(side=>{
+   shoulders.every(side=>{
     const x=X+dz*side,z=Z-dx*side;
     return (!spec.ring||inRing(x,z,spec.ring))&&
+       (!spec.campus||clearArrival(x,z)&&!spec.excluded.some(r=>inRing(x,z,r)))&&
        (spec.source==='landing'||spec.verifiedPaving||walkingSurface(x,z))&&canStand(x,z);
    });
   prev=h;
-  if(!ok){since=undefined;continue;}
+  if(!ok){if(spec.campus)return null;since=undefined;continue;}
   if(since===undefined)since=j;
   if(j-since>hi-lo){lo=since;hi=j;}
  }
@@ -166,6 +168,30 @@ export function localStreetBeats(config,open,ground,pilot){
  // Do not apply the scenery placement reservations to mapped/entry routes:
  // those include the verified walking strip itself and would veto every gate.
  const canStandOnPlaza=config.clearStreet?(x,z)=>config.clearStreet(x,z)&&canStand(x,z):canStand;
+ // Campus lanes do not enter the shared mapped/animal index. Check at most
+ // one nearby band per update, on the original ground/physics/reservations.
+ const campus=(config.campusBeats??[]).map(spec=>({spec,route:undefined}));
+ const fit=(a,b,margin)=>Math.max(a.a[0],a.b[0])+margin>=Math.min(b.x,b.X)&&
+    Math.min(a.a[0],a.b[0])-margin<=Math.max(b.x,b.X)&&
+    Math.max(a.a[1],a.b[1])+margin>=Math.min(b.z,b.Z)&&
+    Math.min(a.a[1],a.b[1])-margin<=Math.max(b.z,b.Z);
+ function campusNear(x,z,reach,street,priorityOnly=false){
+  const out=[];let tested=false;
+  for(const row of campus){
+   const s=row.spec;
+   if(priorityOnly&&!s.priority||!fit(s,{x,z,X:x,Z:z},reach)||row.route===null)continue;
+   if(row.route===undefined){
+    if(tested||sections&&!sections.ready)continue;
+    tested=true;
+    const r=streetBeat(s,canStandOnPlaza,ground,config.walkSurface,'school',
+      (x,z)=>clearArrival(x,z)&&config.campusClear(x,z),pilot);
+    row.route=r&&{...r,id:'campus:'+s.id,slot:s.slot,campus:true,priority:s.priority};
+   }
+   // New optional footfall always yields to overlapping original beats.
+   if(row.route&&!street.some(r=>fit(s,r,1.76)))out.push(row.route);
+  }
+  return out;
+ }
  const empty=[],cache=new Map();
  let last='',rows=empty,pending=[],todo=0;
  const stats={...index.bySource,mappedCells:index.cells,tested:0,active:0};
@@ -198,5 +224,5 @@ export function localStreetBeats(config,open,ground,pilot){
   }
   stats.active=rows.length;return rows;
  }
- return {update,stats,index};
+ return {update,stats,index,campusNear};
 }

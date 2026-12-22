@@ -124,21 +124,122 @@ export function footfallPose(r,index,t){
  const [x,z]=point(r,u,v);return {x,z,yaw};
 }
 
+// Classification is local to one walk-only viewpoint family. All candidates
+// and legacy occupants are classified at their route positions, not by the
+// reused object's transform (which can still belong to last frame's role).
+function campusView(camera,ground,x,z){
+ if(camera?.isPerspectiveCamera!==true||camera.isArrayCamera||camera.reversedDepth)return null;
+ camera.updateMatrixWorld();
+ const m=camera.matrixWorldInverse?.elements,p=camera.projectionMatrix?.elements,w=camera.matrixWorld?.elements;
+ if(!m||!p||!w||p[3]!==0||p[7]!==0||p[11]!==-1||p[15]!==0||!Number.isFinite(w[12])||!Number.isFinite(w[14]))return null;
+ const height=pos=>ground(pos.x,pos.z)+.14+.85;
+ const depth=(pos,y)=>-(m[2]*pos.x+m[6]*y+m[10]*pos.z+m[14]);
+ return {
+   front(pos){
+     const y=height(pos),d=depth(pos,y);
+     if(!(d>camera.near&&d<camera.far))return false;
+     const vx=m[0]*pos.x+m[4]*y+m[8]*pos.z+m[12],vy=m[1]*pos.x+m[5]*y+m[9]*pos.z+m[13];
+     return Math.abs(p[0]*vx+p[4]*vy-p[8]*d+p[12])<=d&&Math.abs(p[1]*vx+p[5]*vy-p[9]*d+p[13])<=d;
+   },
+   donor({r,pos},held){
+     // Footfall contact/speech uses a 14m square. At >20m and beyond both
+     // character-detail thresholds this original actor has no near effects.
+     // Keep the complete figure behind the camera even at the release margin.
+     return r.city&&r.source==='curb'&&(pos.x-x)**2+(pos.z-z)**2>20**2&&
+       (pos.x-w[12])**2+(pos.z-w[14])**2>=18.5**2&&depth(pos,height(pos))<(held?-4:-6);
+   }
+ };
+}
+
 export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
  const routes=footfallRoutes(places,open,ground);
  const city=cityConfig?.walkSurface?localStreetBeats({...cityConfig,places},open,ground,routes):null;
  const grid=new Map(),assigned=new Map(),pool=[],root=new ctx.T.Group();
+ // Slots are the old sequential staff seeds, not a second pedestrian pool.
+ // Borrowed idle actors remain in the original LIFO; the old pass always wins.
+ const slots=[],slotOf=new WeakMap(),campusActive=new Map();
+ let previouslyLent=new Set();
+ function releaseCampus(slot){
+   const entry=campusActive.get(slot);if(!entry)return;
+   campusActive.delete(slot);entry.actor.visible=false;entry.restore();
+   if(entry.temporary){root.remove(entry.actor);entry.actor.userData.releaseBones();}
+ }
+ function releaseCampusAll(){for(const slot of campusActive.keys())releaseCampus(slot);}
+ function pose(actor,id,r,pos,t){
+   actor.name=r.group+' · 步行客流';actor.visible=true;actor.userData.footfallId=id;
+   actor.position.set(pos.x,ground(pos.x,pos.z)+.14,pos.z);
+   actor.userData.face(ctx.camera,pos.yaw,t,true);
+ }
+ function show(actor,id,r,pos,t){
+   pose(actor,id,r,pos,t);
+   stats.byArea[r.group]=(stats.byArea[r.group]??0)+1;
+ }
+ function campusChoices(routes,x,z,t,near,ordinary,view){
+   if(!routes.length)return [];
+   const choices=[],minute=ctx.minute?.()??cityConfig?.minute?.()??720;
+   for(const r of routes){
+    const count=minute<330||minute>=1370?1:r.count;
+    for(let i=0;i<count;i++){
+     const slot=r.slot+i,active=campusActive.has(slot);
+     if(!ordinary&&slots[slot]?.visible&&!active)continue;
+     const pos=footfallPose(r,i,t),d2=(pos.x-x)**2+(pos.z-z)**2;
+     if(d2<=(near+(active?8:0))**2)choices.push({slot,id:r.id+':'+i,r,pos,score:d2*(active?.64:1),
+       inView:!!(r.priority&&view?.front(pos))});
+    }
+   }
+   return choices.sort((a,b)=>a.score-b.score||a.slot-b.slot);
+ }
+ function drawCampus(selected,t){
+   if(!selected.length){releaseCampusAll();return 0;}
+   const keep=new Set(selected.map(e=>e.slot));
+   for(const slot of campusActive.keys())if(!keep?.has(slot))releaseCampus(slot);
+   for(const {slot,id,r,pos} of selected){
+     let entry=campusActive.get(slot);
+     if(!entry){
+       const previous=slots[slot],pose=20000+slot;
+       const actor=previous??ctx.streetActor((slot+1)*719,pose);
+       if(!previous)root.add(actor);
+       entry={actor,temporary:!previous,restore:actor.userData.beginCampus(id,pose)};
+       campusActive.set(slot,entry);
+     }
+     show(entry.actor,id,r,pos,t);
+   }
+   return selected.length;
+ }
+ function shareSlots(choices,ordinary,view,room){
+   const reserved=[],shown=new Set(),lent=new Set();
+   const choose=c=>{reserved.push(c);shown.add(c.slot);};
+   // Spend natural spare room first; an occupied slot cannot lend its look if
+   // its original actor is protected. A new physical body never creates a loan.
+   for(const c of choices)if(room>0&&!ordinary.has(c.slot)){choose(c);room--;}
+   if(!choices.some(c=>c.inView&&!shown.has(c.slot)))return {reserved,shown,lent};
+   const eligible=new Set();
+   for(const [slot,e] of ordinary)if(view.donor(e,previouslyLent.has(e.id)))eligible.add(slot);
+   for(const c of choices)if(lent.size<3&&c.inView&&!shown.has(c.slot)&&eligible.has(c.slot)){
+     lent.add(c.slot);choose(c);
+   }
+   // A preferred existing slot can be idle in a warm pool. If necessary, take
+   // one drawable seat from a different eligible legacy occupant, not its ID.
+   for(const c of choices)if(lent.size<3&&c.inView&&!shown.has(c.slot)&&!ordinary.has(c.slot)&&slots[c.slot]){
+     for(const donor of eligible)if(!lent.has(donor)){
+       lent.add(donor);choose(c);break;
+     }
+   }
+   return {reserved,shown,lent};
+ }
  root.name='明珠街区 · 人行道客流（模拟）';parent.add(root);
  for(const r of routes)for(let i=cell(Math.min(r.x,r.X)-81);i<=cell(Math.max(r.x,r.X)+81);i++)
    for(let j=cell(Math.min(r.z,r.Z)-81);j<=cell(Math.max(r.z,r.Z)+81);j++){
      const key=cellKey(i,j),bin=grid.get(key)??[];bin.push(r);grid.set(key,bin);
    }
- const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{},city:city?.stats,cityVisible:0};
+ const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{},city:city?.stats,cityVisible:0,campusVisible:0,campusBorrowed:0};
  function update(x,z,t,hidden,smooth){
    const rows=hidden?null:grid.get(cellKey(cell(x),cell(z)));
    const cap=smooth?10:16,near=smooth?55:70;
-   if(!rows&&!assigned.size&&(hidden||!city)){root.visible=false;stats.visible=stats.available=stats.cityVisible=0;stats.byArea={};stats.cap=cap;return;}
-   const choices=[];
+   if(!rows&&!assigned.size&&(hidden||!city)){releaseCampusAll();root.visible=false;
+     previouslyLent.clear();stats.visible=stats.available=stats.cityVisible=stats.campusVisible=stats.campusBorrowed=0;
+     stats.byArea={};stats.cap=cap;return;}
+   const choices=[];let street=[];
    function add(r){
     const minute=ctx.minute?.()??cityConfig?.minute?.()??720;
     const count=r.city&&(minute<330||minute>=1370)?Math.min(1,r.count):r.count;
@@ -155,29 +256,62 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
     if(rows)for(const r of rows)add(r);
     // Previously verified D1 and Zhengda sequences keep their precise choice
     // of actors. The whole map shares that SAME pool, never a second budget.
-    if(city&&choices.length<cap)for(const r of city.update(x,z))add(r);
+    if(city&&choices.length<cap){street=city.update(x,z);for(const r of street)add(r);}
    }
    choices.sort((a,b)=>Number(!!a.r.city)-Number(!!b.r.city)||a.score-b.score||a.id.localeCompare(b.id));
    stats.cap=cap;stats.available=choices.length;
    const selected=choices.slice(0,cap),keys=new Set(selected.map(e=>e.id));
    for(const [id,a] of assigned)if(!keys.has(id)){
+     if(campusActive.size)releaseCampus(slotOf.get(a));
      a.visible=false;assigned.delete(id);pool.push(a);
    }
-   root.visible=!!selected.length;stats.visible=selected.length;stats.byArea={};stats.cityVisible=0;
-   for(const {id,r,pos} of selected){
+   const view=!hidden&&city&&ctx.streetActor&&cityConfig?.campusPriorityAt?.(x,z)?campusView(ctx.camera,ground,x,z):null;
+   const ordinary=view?new Map():null;
+   root.visible=!!selected.length;stats.visible=selected.length;stats.byArea={};stats.cityVisible=stats.campusBorrowed=0;
+   for(const e of selected){
+     const {id,r,pos}=e;
      let a=assigned.get(id);
      if(!a){
        a=pool.pop();
-       if(!a){a=ctx.streetActor((assigned.size+1)*719);root.add(a);}
+       const slot=a?slotOf.get(a):assigned.size;
+       releaseCampus(slot);
+       if(!a){a=ctx.streetActor((slot+1)*719);slots[slot]=a;slotOf.set(a,slot);root.add(a);}
        assigned.set(id,a);
      }
-     if(r.city)stats.cityVisible++;
-     a.name=r.group+' · 步行客流';a.visible=true;
-     a.userData.footfallId=id;
-     a.position.set(pos.x,ground(pos.x,pos.z)+.14,pos.z);
-     a.userData.face(ctx.camera,pos.yaw,t,true);
-     stats.byArea[r.group]=(stats.byArea[r.group]??0)+1;
+     const slot=slotOf.get(a);
+     if(ordinary){e.actor=a;ordinary.set(slot,e);}
+     else{
+       if(campusActive.size)releaseCampus(slot);
+       if(r.city)stats.cityVisible++;
+       show(a,id,r,pos,t);
+     }
    }
+   const room=cap-selected.length;
+   const nearby=!hidden&&city&&(room>0||view)&&ctx.streetActor&&ctx.camera&&cityConfig?.campusBeats?.length?
+     city.campusNear(x,z,near+8,street,room===0):[];
+   const campus=campusChoices(nearby,x,z,t,near,ordinary,view);
+   let draws;
+   if(view){
+     const {reserved,shown,lent}=shareSlots(campus,ordinary,view,room),next=new Set();
+     for(const [slot,e] of ordinary){
+       const {actor,id,r,pos}=e;
+       if(!lent.has(slot)){
+         // Restore the cached original state before this frame's normal pose.
+         releaseCampus(slot);if(r.city)stats.cityVisible++;show(actor,id,r,pos,t);
+       }else{
+         if(!shown.has(slot))releaseCampus(slot);
+         // At first loan, synchronize the original far LOD state once. Beyond
+         // the guard the ordinary rig would not advance gait until returned.
+         if(!previouslyLent.has(id))pose(actor,id,r,pos,t);
+         if(!shown.has(slot))actor.visible=false;
+         next.add(id);
+       }
+     }
+     previouslyLent=next;stats.campusBorrowed=lent.size;draws=reserved;
+   }else{previouslyLent.clear();draws=campus.slice(0,room);}
+   stats.campusVisible=drawCampus(draws,t);
+   stats.visible+=stats.campusVisible-stats.campusBorrowed;stats.available+=stats.campusVisible;
+   root.visible=stats.visible>0;
  }
  return {routes,stats,root,update,get walkIndex(){return city?.index;}};
 }
