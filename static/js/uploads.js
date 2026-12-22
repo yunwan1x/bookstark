@@ -228,7 +228,7 @@ var ImagesPage = (function() {
     }
 
     // === Load images ===
-    function loadImages(page, delay) {
+    function loadImages(page, delay, keyword) {
         // Invalidate at input time, not after the debounce: an old JSON body
         // may still resolve while the latest search is waiting to start.
         clearTimeout(searchTimer);
@@ -245,15 +245,15 @@ var ImagesPage = (function() {
         var request = activeRequest = typeof AbortController === 'function' ? new AbortController() : {};
         currentPage = page;
         if (delay) {
-            searchTimer = setTimeout(function() { fetchImages(page, request); }, delay);
+            searchTimer = setTimeout(function() { fetchImages(page, request, keyword); }, delay);
         } else {
-            fetchImages(page, request);
+            fetchImages(page, request, keyword);
         }
     }
 
-    function fetchImages(page, request) {
+    function fetchImages(page, request, keyword) {
         if (request !== activeRequest) return;
-        var keyword = (document.getElementById('img-search').value || '').trim();
+        if (keyword === undefined) keyword = (document.getElementById('img-search').value || '').trim();
         var params = 'page=' + page + '&page_size=' + PAGE_SIZE;
         if (keyword) params += '&keyword=' + encodeURIComponent(keyword);
 
@@ -266,9 +266,16 @@ var ImagesPage = (function() {
             .then(function(res) {
                 if (request !== activeRequest) return;
                 if (res.code !== 0 || !Array.isArray(res.data)) throw new Error('加载图片失败');
+                var lastPage = Math.max(1, res.total_pages || 1);
+                // A removal can make this page disappear without emptying the filtered list.
+                if (!res.data.length && res.total > 0 && page > lastPage) {
+                    loadImages(lastPage, 0, keyword);
+                    return;
+                }
+                if (!res.total) currentPage = 1;
                 currentData = res.data;
                 totalItems = res.total || 0;
-                totalPages = res.total_pages || 1;
+                totalPages = lastPage;
                 totalSize = 0;
                 for (var i = 0; i < currentData.length; i++) {
                     totalSize += currentData[i].file_size || 0;
@@ -542,7 +549,7 @@ var ImagesPage = (function() {
                         return;
                     }
                     BSDialog.toast('图片已删除', 'success');
-                    loadImages(currentData.length === 0 && currentPage > 1 ? currentPage - 1 : currentPage);
+                    loadImages(currentPage);
                 })
                 .catch(function() {
                     BSDialog.toast('删除失败', 'error');

@@ -247,7 +247,8 @@
         listEl.innerHTML = skeletonHtml;
         listEl.style.display = '';
 
-        var params = 'page=' + currentPage + '&page_size=20';
+        var page = currentPage;
+        var params = 'page=' + page + '&page_size=20';
         if (currentType) params += '&type=' + currentType;
 
         try {
@@ -259,6 +260,13 @@
             if (d.code !== 0 || !Array.isArray(d.data)) throw new Error('加载失败');
             var items = d.data;
             totalItems = d.total || 0;
+            totalPages = Math.max(1, d.total_pages || Math.ceil(totalItems / 20));
+            // Restoring or deleting the last row can remove this page, not the list.
+            if (!items.length && totalItems > 0 && page > totalPages) {
+                currentPage = totalPages;
+                return loadTrash();
+            }
+            if (!totalItems) currentPage = 1;
 
             document.getElementById('trash-count').textContent = totalItems > 0 ? ('共 ' + totalItems + ' 项') : '';
             purgeBtn.style.display = totalItems > 0 ? '' : 'none';
@@ -290,7 +298,6 @@
                 '</div>';
             }).join('');
 
-            totalPages = Math.ceil(totalItems / 20) || 1;
             renderPagination('trash-pagination', currentPage, totalPages, function(page) { currentPage = page; loadTrash(); });
 
             // In selectAllMode, auto-select all rows on current page
