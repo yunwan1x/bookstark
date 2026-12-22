@@ -418,6 +418,12 @@ export function roadGardens(T,scene,layout,features,arrivals,water,ground,trees,
       draw(tree,x,y+.16,z,seed%11,H*.91,H,H*.91,0xf1f8e4);
     }
   }
+  function uploadActiveInstances(attribute,count){
+    // Each rebuild replaces the live prefix, including any region not submitted yet.
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0,count*attribute.itemSize);
+    attribute.needsUpdate=true;
+  }
   function update(x,z,overview,smooth){
     group.visible=!overview;
     if(overview)return;
@@ -445,7 +451,10 @@ export function roadGardens(T,scene,layout,features,arrivals,water,ground,trees,
     }
     for(const mesh of Object.values(parts)){
       mesh.visible=mesh.count>0;
-      if(mesh.visible){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
+      if(mesh.visible){
+        uploadActiveInstances(mesh.instanceMatrix,mesh.count);
+        uploadActiveInstances(mesh.instanceColor,mesh.count);
+      }
     }
   }
   return {update,plan,blocks:barriers.blocks,planted:barriers.planted,get stats(){return {...stats,trees:hefei.avenues.reduce((n,id)=>n+(parts?.[id]?.count??0),0),tiles:cache.size,beds:[0,1,2,3].map(i=>parts?.[i].count+parts?.['low'+i].count),curbs:parts?.curb.count,leafMap:base.width,atlas:texture.image?.width};}};
