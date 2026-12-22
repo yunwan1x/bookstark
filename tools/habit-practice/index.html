@@ -291,8 +291,8 @@ function week(end) {
 function weekIndex() {
   return Math.max(0,Math.floor((today()-state.plan.start)/7));
 }
-function weekEnd() {
-  return state.plan.start+(weekIndex()+weekOffset)*7+6;
+function currentWeekEnd(index = weekIndex()) {
+  return state.plan.start+index*7+6;
 }
 function summary(end) {
   const rows = week(end).map(day => state.logs[day]).filter(Boolean);
@@ -370,16 +370,17 @@ function render() {
   const existing = state.logs[today()];
   $("today-result").textContent = existing ? "今天已记为「"+statusLabels[existing.status]+"」。" : " ";
   $("undo-today").hidden = !undoToday || undoToday.day!==today();
-  const currentEnd = state.plan.start+weekIndex()*7+6;
+  const currentWeek = weekIndex();
+  const currentEnd = currentWeekEnd(currentWeek);
   const currentExperiment = state.reviews[currentEnd-7]?.experiment;
   $("today-adjustment").hidden = !currentExperiment;
   $("today-adjustment").textContent = currentExperiment ? "这周试一件事 · "+currentExperiment : "";
-  const end = weekEnd();
+  const end = currentEnd+weekOffset*7;
   const range = dateLabel(end-6)+" – "+dateLabel(end);
   $("week-range").textContent = range;
   $("review-range").textContent = range;
   $("next").disabled = weekOffset===0;
-  $("prev").disabled = weekIndex()+weekOffset===0;
+  $("prev").disabled = currentWeek+weekOffset===0;
   const grid = $("week-grid");
   grid.replaceChildren(...week(end).map(day => {
     const item = state.logs[day];
@@ -411,12 +412,14 @@ function render() {
   const last = state.reviews[end-7];
   const reviewed = state.reviews[end];
   const reviewForm = $("review-form");
+  // Keep the displayed period with the form, even if midnight passes before submission.
+  reviewForm.dataset.weekEnd = String(end);
   reviewForm.elements.ease.value = reviewed?.ease || "";
   reviewForm.elements.experiment.value = reviewed?.experiment || "";
   reviewForm.elements.experiment.disabled = weekOffset!==0;
   const previous = summary(end-7);
   const comparison = [periodText("所选周",counts)];
-  if (weekIndex()+weekOffset>0) comparison.push(periodText("前一周",previous));
+  if (currentWeek+weekOffset>0) comparison.push(periodText("前一周",previous));
   if (last?.ease && reviewed?.ease) comparison.push("自然开始自评 · "+last.ease+" → "+reviewed.ease);
   $("week-comparison").replaceChildren(...comparison.map(text => {
     const line = document.createElement("p");
@@ -498,11 +501,18 @@ $("remove-record").addEventListener("click", () => {
 });
 $("review-form").addEventListener("submit", event => {
   event.preventDefault();
-  const {ease,experiment} = Object.fromEntries(new FormData(event.currentTarget));
-  const end = weekEnd();
+  const form = event.currentTarget;
+  const end = Number(form.dataset.weekEnd);
+  if (!Number.isInteger(end)) return;
+  const {ease,experiment} = Object.fromEntries(new FormData(form));
   const adjustment = experiment?.trim() ?? state.reviews[end]?.experiment ?? "";
   state.reviews[end] = {ease,experiment:adjustment};
-  savedMessage = adjustment && weekOffset===0 ? "已保存，下周会出现在今日卡。" : "已保存复盘。";
+  const currentEnd = currentWeekEnd();
+  savedMessage = "已保存复盘。";
+  if (adjustment && experiment !== undefined) {
+    if (end===currentEnd) savedMessage = "已保存，下周会出现在今日卡。";
+    else if (end===currentEnd-7) savedMessage = "已保存，这周会出现在今日卡。";
+  }
   persist();
   render();
 });
