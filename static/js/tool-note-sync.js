@@ -95,25 +95,51 @@
     if (!response.ok) throw Error('无法读取同步配置，请检查登录状态和宿主版本');
     return response.json();
   };
+  const RETRY_DELAYS = [600, 1800];
+  const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+  const isRetryableRemote = (query, key) =>
+    Boolean(key) || (query && ['info', 'changes', 'missing'].includes(query.op));
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   async function remote(binding, query, key, bytes) {
-    const response = await fetch(binding.origin + '/api/note-sync' + (key ? '/images/' + key : ''), {
-      method: key ? (bytes ? 'PUT' : 'GET') : 'POST',
-      credentials: 'omit',
-      redirect: 'error',
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
-      signal: AbortSignal.timeout(60000),
-      headers: {
-        Authorization: 'Bearer ' + binding.token,
-        'Content-Type': key ? 'application/octet-stream' : 'application/json',
-      },
-      body: key ? bytes : JSON.stringify(query),
-    });
-    if (response.status === 401) throw Error('远端令牌无效或已撤销，请重新绑定');
-    if (response.status === 409) throw Error('同步期间有新修改，请重试');
-    if (response.status === 413) throw Error('数据超出限制，请检查远端剩余空间');
-    if (!response.ok) throw Error('远端请求失败（' + response.status + '），请检查地址、图片和版本');
-    return key && !bytes ? response.arrayBuffer() : response.json();
+    const retryable = isRetryableRemote(query, key);
+    for (let attempt = 0; ; attempt++) {
+      let response;
+      try {
+        response = await fetch(binding.origin + '/api/note-sync' + (key ? '/images/' + key : ''), {
+          method: key ? (bytes ? 'PUT' : 'GET') : 'POST',
+          credentials: 'omit',
+          redirect: 'error',
+          cache: 'no-store',
+          referrerPolicy: 'no-referrer',
+          signal: AbortSignal.timeout(60000),
+          headers: {
+            Authorization: 'Bearer ' + binding.token,
+            'Content-Type': key ? 'application/octet-stream' : 'application/json',
+          },
+          body: key ? bytes : JSON.stringify(query),
+        });
+      } catch (err) {
+        if (
+          retryable &&
+          attempt < RETRY_DELAYS.length &&
+          (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+          (err instanceof TypeError || err?.name === 'TypeError' || err?.name === 'TimeoutError' || err?.name === 'AbortError')
+        ) {
+          await wait(RETRY_DELAYS[attempt]);
+          continue;
+        }
+        throw err;
+      }
+      if (retryable && attempt < RETRY_DELAYS.length && RETRY_STATUS.has(response.status)) {
+        await wait(RETRY_DELAYS[attempt]);
+        continue;
+      }
+      if (response.status === 401) throw Error('远端令牌无效或已撤销，请重新绑定');
+      if (response.status === 409) throw Error('同步期间有新修改，请重试');
+      if (response.status === 413) throw Error('数据超出限制，请检查远端剩余空间');
+      if (!response.ok) throw Error('远端请求失败（' + response.status + '），请检查地址、图片和版本');
+      return key && !bytes ? response.arrayBuffer() : response.json();
+    }
   }
   // Include the issuing origin in the copied token so a mistyped address never receives it.
   const stamp = async (origin) => (await digest(origin)).slice(0, 24);
@@ -406,5 +432,5 @@
       running.delete(meta.instance);
     }
   }
-  window.BookStarkSync = { run, merge, collapse };
+  window.BookStarkSync = { run, merge, collapse, remote };
 })();

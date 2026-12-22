@@ -14,6 +14,7 @@ export function bindSync() {
     running = false,
     timer,
     queued = false,
+    failed = false,
     error = '',
     refresh = false;
   panel.hidden = false;
@@ -71,6 +72,7 @@ export function bindSync() {
       status = next;
       if (action !== 'status') error = '';
       if (status.completed) {
+        failed = false;
         refresh ||= status.received > 0;
         if (status.conflicts) showToast('有 ' + status.conflicts + ' 条冲突，请到数据与备份处理');
         else if (action !== 'auto') showToast('同步完成，合并重复速记 ' + status.duplicates + ' 条');
@@ -82,10 +84,12 @@ export function bindSync() {
       }
       if (['mode', 'init', 'bind', 'unbind'].includes(action)) {
         queued = false;
+        if (action === 'unbind' || action === 'bind') failed = false;
         schedule();
       }
     } catch (e) {
       error = e.message || '同步失败';
+      if (syncing && !/令牌无效|已撤销/.test(error)) failed = true;
       if (syncing && action !== 'auto') showToast(error);
     } finally {
       controls.forEach((el) => (el.disabled = false));
@@ -109,8 +113,19 @@ export function bindSync() {
     await run('init');
     if (status.mode === 'open') auto();
   }
+  function catchUp() {
+    if (!status.origin || status.mode === 'manual') return;
+    if (queued || failed || (status.pending || 0) > 0) auto();
+  }
   window.addEventListener('online', () => {
-    if (!running && !status.origin) init();
+    if (!status.origin) {
+      if (!running) init();
+      return;
+    }
+    catchUp();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && navigator.onLine) catchUp();
   });
   init();
 }
