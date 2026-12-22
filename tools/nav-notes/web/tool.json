@@ -1,7 +1,7 @@
 {
   "title": "极简导航 & 随记",
   "description": "用分组侧栏、图标网格和简介列表管理网址，切换公网与内网，批量整理收藏。支持 Markdown 速记、标签、待办、全局搜索和离线使用。",
-  "version": "3.2.2",
+  "version": "3.2.3",
   "category": "productivity",
   "icon": "compass",
   "icon_style": "solid",

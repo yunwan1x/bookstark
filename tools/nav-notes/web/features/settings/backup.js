@@ -1,10 +1,10 @@
 import { bindSync } from './sync.js';
 import { pack, unpack } from './archive.js';
-import { settled } from '../../platform/records.js';
+import { needsNotes, settled } from '../../platform/records.js';
 import { scheduleSnapshot, resumeSnapshots, refreshSnapshots } from './history.js';
 import { $, showToast } from '../../ui/dom.js';
 
-import { data, state, viewPrefs, saveViewPrefs, commitData, restoreData, validateData } from '../../app/store.js';
+import { data, state, viewPrefs, saveViewPrefs, commitData, restoreData, validateData, ensureNotes } from '../../app/store.js';
 import { renderAll } from '../../app/layout.js';
 import { closeSettingsMenu } from './drawer.js';
 import { saveWorkspaceSnapshot, readSnapshot } from '../../platform/snapshots.js';
@@ -107,6 +107,8 @@ export function bindBackup() {
     $('importZipBtn').disabled = true;
     try {
       const backup = await unpack(file);
+      // The empty navigation board also opens this picker, without opening Settings first.
+      if (needsNotes() && !(await ensureNotes())) return;
       closeSettingsMenu();
       restore(backup.data, backup.images);
     } catch {

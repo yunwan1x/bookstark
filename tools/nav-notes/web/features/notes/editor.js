@@ -4,6 +4,7 @@ import { insertTools, bindInsertTools } from './insert.js';
 import { setEditing } from '../../ui/edit-mode.js';
 import { $, genId, showToast } from '../../ui/dom.js';
 import { data, commitData, viewPrefs } from '../../app/store.js';
+import { settled, usingRecords } from '../../platform/records.js';
 import { options, refresh } from '../../ui/sheet.js';
 import { recycle } from '../settings/trash.js';
 import { readDraft, writeDraft } from './drafts.js';
@@ -58,6 +59,44 @@ function updateOptions(pinned, archived) {
 }
 
 const changedDraft = '原文已变化，草稿仍保留。请先复制草稿，或取消后重新打开原文。';
+const changedMetadata = '归档、置顶或关联网址有变化，草稿仍保留。请核对后再保存。';
+const waitingSave = '正在保存速记…';
+const failedSave = '保存未完成，草稿留在当前页面。';
+const offlineSave = '已存入本机待同步队列。';
+const pendingEdits = new Set();
+let activeEdit, deferredRefresh;
+
+function metadata(note) {
+  return {
+    flags: (note?.pinned ? 1 : 0) | (note?.archived ? 2 : 0),
+    linkId: typeof note?.linkId === 'string' ? note.linkId : '',
+  };
+}
+
+function isMetadata(value) {
+  return Number.isInteger(value?.flags) && value.flags >= 0 && value.flags <= 3 && typeof value.linkId === 'string';
+}
+
+function mergeMetadata(current, base, draft) {
+  const value = {}, nextBase = {};
+  let conflict = false;
+  // Pin and archive are one choice; never combine two incompatible choices.
+  for (const key of ['flags', 'linkId']) {
+    const bothChanged = current[key] !== base[key] && draft[key] !== base[key] && draft[key] !== current[key];
+    value[key] = draft[key] === base[key] ? current[key] : draft[key];
+    nextBase[key] = bothChanged ? base[key] : current[key];
+    conflict ||= bothChanged;
+  }
+  return { value, base: nextBase, conflict };
+}
+
+export function refreshAfterNoteSave(render = refresh) {
+  if (activeEdit?.open) deferredRefresh = render;
+  else {
+    deferredRefresh = null;
+    render();
+  }
+}
 
 function taskMarks(content) {
   // Match the editable checkboxes in a saved card, excluding code and tables.
@@ -130,6 +169,7 @@ function mergeDraftTaskMarks(base, saved, draft) {
 export function parkEditor() {
   const form = $('editNoteForm');
   if (!form.closest('#memoGrid')) return;
+  if (activeEdit) activeEdit.open = false;
   form.previousElementSibling.hidden = false;
   $('noteDialog').append(form);
   form.removeAttribute('data-inline');
@@ -147,31 +187,41 @@ export function openNoteEditor(id, link) {
   form.dataset.key = id ? 'edit-' + id : 'link-' + link.id;
   const draft = readDraft(form.dataset.key);
   const hasDraft = typeof draft?.base === 'string' && typeof draft?.text === 'string';
-  const merged = !hasDraft ? null : draft.base === note.content ? draft.text
+  const merged = !hasDraft ? null : draft.base === note.content || draft.text.trim() === note.content ? draft.text
     : mergeDraftTaskMarks(draft.base, note.content, draft.text);
   const restored = merged !== null;
   const conflict = hasDraft && !restored;
-  const text = restored ? merged : conflict ? draft.text : note.content;
+  const text = hasDraft ? merged ?? draft.text : note.content;
+  const currentMeta = metadata(note);
+  const knownBase = hasDraft && isMetadata(draft.baseMeta);
+  // Old drafts never recorded which option the user changed. Recover their
+  // text but do not use those stale defaults to replace a saved setting.
+  const meta = knownBase ? mergeMetadata(currentMeta, draft.baseMeta, metadata(draft))
+    : { value: currentMeta, base: currentMeta, conflict: false };
+  const legacy = hasDraft && !knownBase &&
+    (metadata(draft).flags !== currentMeta.flags || metadata(draft).linkId !== currentMeta.linkId);
+  activeEdit = { key: form.dataset.key, id, baseMeta: meta.base, open: true };
   $('editNoteTitle').textContent = id ? '编辑速记' : '新建关联速记';
   $('deleteNote').hidden = !id;
   $('noteLinkField').hidden = !viewPrefs.showNav || !data.links.length;
   const choices = data.links.map((l) => ({ id: l.id, name: l.title }));
-  if (note.linkId && !choices.some((item) => item.id === note.linkId)) {
-    choices.push({ id: note.linkId, name: '原网址已移除' });
+  for (const linkId of [currentMeta.linkId, meta.value.linkId]) {
+    if (linkId && !choices.some((item) => item.id === linkId)) choices.push({ id: linkId, name: '原网址已移除' });
   }
-  $('noteLink').innerHTML = '<option value="">关联网址（可选）</option>' + options(choices, note.linkId);
+  $('noteLink').innerHTML = '<option value="">关联网址（可选）</option>' + options(choices, meta.value.linkId);
+  $('noteLink').value = meta.value.linkId;
   if (id) {
     card.after(form);
     form.dataset.inline = '';
     card.hidden = true;
   }
   $('editNoteText').value = text;
-  $('editStatus').textContent = conflict ? changedDraft : restored ? '草稿已恢复' : '';
+  $('editStatus').textContent = pendingEdits.has(activeEdit.key) ? waitingSave
+    : conflict ? changedDraft : meta.conflict ? changedMetadata
+      : legacy ? '草稿已恢复；置顶、归档和关联网址沿用已保存的设置。' : restored ? '草稿已恢复' : '';
   // A real conflict must not become writable just because the editor reopened.
   form.dataset.base = conflict ? draft.base : note.content;
-  if (hasDraft && draft.linkId !== undefined) $('noteLink').value = draft.linkId;
-  const flags = hasDraft ? draft : note;
-  updateOptions(flags.pinned ?? !!note.pinned, flags.archived ?? !!note.archived);
+  updateOptions(!!(meta.value.flags & 1), !!(meta.value.flags & 2));
   form.dispatchEvent(new Event('editor-reset'));
   if (!id) $('noteDialog').showModal();
   form.dataset.loading = 'true';
@@ -180,7 +230,9 @@ export function openNoteEditor(id, link) {
   focusText($('editNoteText'));
   form.scrollIntoView({ block: 'nearest' });
   $('editNoteText').setSelectionRange(text.length, text.length);
+  if (pendingEdits.has(activeEdit.key)) return;
   if (conflict) showToast(changedDraft);
+  else if (meta.conflict) showToast(changedMetadata);
   else if (restored) showToast('已恢复未提交的草稿');
 }
 
@@ -193,13 +245,19 @@ export function bindNoteEditor() {
   });
   const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true';
   const field = $('editNoteText');
-  const hasConflict = () => form.dataset.id && data.notes.find(n => n.id === form.dataset.id)?.content !== form.dataset.base;
+  const currentNote = () => data.notes.find(n => n.id === form.dataset.id);
+  const hasConflict = () => form.dataset.id && currentNote()?.content !== form.dataset.base;
+  const draftValue = () => ({
+    base: form.dataset.base, baseMeta: activeEdit.baseMeta, text: field.value,
+    pinned: pressed('pinNote'), archived: pressed('archiveNote'), linkId: $('noteLink').value,
+  });
   function draft() {
-    const saved = writeDraft(form.dataset.key, {
-      base: form.dataset.base, text: field.value, pinned: pressed('pinNote'),
-      archived: pressed('archiveNote'), linkId: $('noteLink').value,
-    });
-    $('editStatus').textContent = saved ? hasConflict() ? changedDraft : '草稿已保存' : '暂未保存';
+    if (!activeEdit) return;
+    const value = draftValue();
+    const saved = writeDraft(activeEdit.key, value);
+    const metaConflict = form.dataset.id && mergeMetadata(metadata(currentNote()), value.baseMeta, metadata(value)).conflict;
+    $('editStatus').textContent = !saved ? '暂未保存'
+      : pendingEdits.has(activeEdit.key) ? waitingSave : hasConflict() ? changedDraft : metaConflict ? changedMetadata : '草稿已保存';
   }
   $('pinNote').onclick = () => { updateOptions(!pressed('pinNote'), false); draft(); };
   $('archiveNote').onclick = () => { updateOptions(false, !pressed('archiveNote')); draft(); };
@@ -212,15 +270,20 @@ export function bindNoteEditor() {
 
   };
   function fold() {
+    if (activeEdit) activeEdit.open = false;
     parkEditor();
     $('noteDialog').close();
     if (!data.notes.length) setEditing('');
+    if (deferredRefresh) refreshAfterNoteSave(deferredRefresh);
   }
   function finish() {
     writeDraft(form.dataset.key);
     fold();
   }
-  form.querySelector('[data-cancel-edit]').onclick = finish;
+  form.querySelector('[data-cancel-edit]').onclick = () => {
+    if (activeEdit && pendingEdits.has(activeEdit.key)) return showToast(waitingSave);
+    finish();
+  };
   form.querySelector('[data-fold-edit]').onclick = fold;
   $('noteDialog').oncancel = fold;
   form.addEventListener('keydown', (e) => {
@@ -235,14 +298,19 @@ export function bindNoteEditor() {
       form.requestSubmit();
     }
   });
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
+    const edit = activeEdit;
+    if (!edit || pendingEdits.has(edit.key)) return;
     const content = field.value.trim();
     if (hasConflict()) return showToast(changedDraft);
     if (!content) return showToast('内容不能为空');
-    const archived = pressed('archiveNote');
-    const changes = { content, pinned: pressed('pinNote'), archived };
-    const linkId = $('noteLink').value;
+    const desired = metadata(draftValue());
+    const result = edit.id ? mergeMetadata(metadata(currentNote()), edit.baseMeta, desired) : { value: desired };
+    if (result.conflict) return showToast(changedMetadata);
+    const { flags, linkId } = result.value;
+    const archived = !!(flags & 2);
+    const changes = { content, pinned: !!(flags & 1), archived };
     const now = Date.now();
     const update = (n) => {
       const next = { ...n, ...changes, updatedAt: content === n.content ? n.updatedAt : now };
@@ -254,12 +322,54 @@ export function bindNoteEditor() {
       ? data.notes.map((n) => n.id === form.dataset.id ? update(n) : n)
       : [update({ id: genId(), createdAt: now }), ...data.notes];
     const message = archived ? '已保存到归档' : '速记已保存';
+    const host = usingRecords();
+    if (host) draft();
+    const submittedDraft = host && readDraft(edit.key);
     if (!commitData({ notes }, message)) return;
-    finish();
-    refresh();
-    showToast(message);
+    if (!host) {
+      finish();
+      refresh();
+      showToast(message);
+      return;
+    }
+    // Snapshot this write, rather than waiting for unrelated submissions.
+    const confirmation = settled();
+    pendingEdits.add(edit.key);
+    $('editStatus').textContent = waitingSave;
+    let response;
+    try {
+      response = await confirmation;
+    } catch {
+      if (activeEdit?.key === edit.key && activeEdit.open) $('editStatus').textContent = failedSave;
+      showToast(failedSave);
+      return;
+    } finally {
+      pendingEdits.delete(edit.key);
+    }
+    const latestDraft = readDraft(edit.key);
+    if (latestDraft === submittedDraft) {
+      writeDraft(edit.key);
+      if (activeEdit?.key === edit.key && activeEdit.open) fold();
+    } else if (edit.id && latestDraft && submittedDraft &&
+        latestDraft.base === submittedDraft.base &&
+        JSON.stringify(latestDraft.baseMeta) === JSON.stringify(submittedDraft.baseMeta) &&
+        data.notes.find(n => n.id === edit.id)?.content === content) {
+      // Text typed during this write belongs to a newer draft. Keep it, but
+      // move that draft's baseline to the just-confirmed version.
+      writeDraft(edit.key, { ...latestDraft, base: content, baseMeta: result.value });
+      if (activeEdit?.key === edit.key && activeEdit.open) {
+        form.dataset.base = content;
+        activeEdit.baseMeta = result.value;
+        $('editStatus').textContent = '本次保存已完成，之后的改动仍留在草稿。';
+      }
+    }
+    refreshAfterNoteSave();
+    // A receipt for a different card must not look like confirmation of
+    // the note that is currently open or still waiting for its own receipt.
+    if (!activeEdit?.open || activeEdit.key === edit.key) showToast(response?.offlineQueued ? offlineSave : message);
   };
   $('deleteNote').onclick = async () => {
+    if (activeEdit && pendingEdits.has(activeEdit.key)) return showToast(waitingSave);
     if (await confirmDelete('速记')) recycle('notes', new Set([form.dataset.id]), finish);
   };
 }

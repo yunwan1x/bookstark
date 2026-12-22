@@ -192,35 +192,143 @@ function pick(callback, multiple = true) {
       input.click();
     };
 }
-export function bindPictures(view, form) {
-  let busy = false;
-  async function insert(files) {
-    if (busy) return;
-    busy = true;
-    const state = view.state,
-      range = state.selection.main;
-    try {
-      const lines = [];
-      for (const file of files) lines.push(markdown(await saveImage(file)));
-      if (view.state.doc !== state.doc || !view.dom.isConnected) throw Error('正文已变动，请重新插入');
-      const value = (state.doc.lineAt(range.from).from === range.from ? '' : '\n') + lines.join('\n') + '\n';
-      view.dispatch({
-        changes: { from: range.from, to: range.to, insert: value },
-        selection: { anchor: range.from + value.length },
-        scrollIntoView: true,
-        userEvent: 'input.image',
-      });
-      view.focus();
-    } catch (err) {
-      showToast(err.message);
-    } finally {
-      busy = false;
+function clipboardParts(transfer, count) {
+  // Capture the trusted event data synchronously. Never insert clipboard HTML.
+  const plain = transfer.getData('text/plain').replace(/\r\n?/g, '\n');
+  const html = transfer.getData('text/html');
+  const hasPlain = !!plain.trim();
+  const segments = [''];
+  if (html && (!hasPlain || (html.length < 2 * 1024 * 1024 && /<img(?:\s|\/?>)/i.test(html)))) {
+    // A detached template is inert. Even external image URLs are never loaded.
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const append = (text) => { segments[segments.length - 1] += text; };
+    const newline = () => {
+      const last = segments.at(-1);
+      if (last && !last.endsWith('\n')) append('\n');
+    };
+    const walk = (node) => {
+      if (node.nodeType === 3) return append(node.nodeValue);
+      if (node.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT|HEAD|OBJECT|IFRAME|LINK|META)$/.test(node.tagName)) return;
+      if (node.tagName === 'IMG') return segments.push('');
+      if (node.tagName === 'BR') return append('\n');
+      const block = /^(P|DIV|LI|TR|SECTION|FIGURE|FIGCAPTION|BLOCKQUOTE|PRE|H[1-6])$/.test(node.tagName);
+      if (block) newline();
+      for (const child of node.childNodes) walk(child);
+      if (block) newline();
+    };
+    for (const node of template.content.childNodes) walk(node);
+  }
+  const defaultText = hasPlain ? plain : segments.join('\n').trim();
+  if (segments.length !== count + 1) return [defaultText, ...Array.from({length: count}, (_, i) => i)];
+  let texts = segments;
+  if (hasPlain) {
+    // Keep *exactly* the plain text; consult HTML only for matching image slots.
+    const compact = (s) => s.replace(/\s/g, '');
+    if (compact(plain) !== compact(segments.join(''))) {
+      return [plain, ...Array.from({length: count}, (_, i) => i)];
+    }
+    const positions = Array.from(plain.matchAll(/\S/g), (m) => m.index);
+    let chars = 0, from = 0;
+    texts = segments.map((s, i) => {
+      chars += compact(s).length;
+      const to = i === count || chars === positions.length ? plain.length :
+        chars === 0 ? 0 : positions[chars];
+      const part = plain.slice(from, to);
+      from = to;
+      return part;
+    });
+  } else {
+    texts[0] = texts[0].trimStart();
+    texts[count] = texts[count].trimEnd();
+  }
+  return texts.flatMap((part, at) => at < count ? [part, at] : [part]);
+}
+
+function picturePaste(parts, lines, atLineStart) {
+  let value = '', afterImage = false;
+  for (const part of parts) {
+    if (typeof part === 'string') {
+      if (!part) continue;
+      if (afterImage && !part.startsWith('\n')) value += '\n';
+      value += part;
+      afterImage = false;
+    } else if (lines[part]) {
+      if (value ? !value.endsWith('\n') : !atLineStart) value += '\n';
+      value += lines[part];
+      afterImage = true;
     }
   }
+  return value + (afterImage ? '\n' : '');
+}
+
+export function bindPictures(view, form) {
+  let active, revision = 0, focusRevision = 0;
+  const current = (batch) => view.dom.isConnected && batch.revision === revision &&
+    view.state.doc === batch.state.doc && (!batch.paste || (
+      batch.focusRevision === focusRevision && view.hasFocus &&
+      view.state.selection.eq(batch.state.selection)
+    ));
+  form.addEventListener('editor-reset', () => { revision++; });
+  view.dom.addEventListener('focusout', (event) => {
+    if (!view.dom.contains(event.relatedTarget)) focusRevision++;
+  });
+
+  async function run(batch) {
+    try {
+      while (batch.jobs.length) {
+        const { files, parts } = batch.jobs.shift();
+        if (!current(batch)) throw Error('编辑位置已变化，请重新粘贴或插入图片');
+        const lines = [];
+        const hasText = parts.some((part) => typeof part === 'string' && part.trim());
+        let failure;
+        for (const file of files) {
+          try { lines.push(markdown(await saveImage(file))); }
+          catch (error) {
+            if (!batch.paste || !hasText) throw error;
+            failure ||= error;
+            lines.push('');
+          }
+          if (!current(batch)) throw Error('编辑位置已变化，请重新粘贴或插入图片');
+        }
+        const { doc, selection: { main: range } } = batch.state;
+        const value = picturePaste(parts, lines, doc.lineAt(range.from).from === range.from);
+        if (value) {
+          view.dispatch({
+            changes: { from: range.from, to: range.to, insert: value },
+            selection: { anchor: range.from + value.length },
+            scrollIntoView: true,
+            userEvent: batch.paste ? 'input.paste' : 'input.image',
+          });
+          batch.state = view.state;
+          if (!batch.paste) view.focus();
+        }
+        if (failure) showToast(value ? '部分图片未保存，已保留可粘贴内容：' + failure.message : failure.message);
+      }
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      active = null;
+    }
+  }
+
+  function insert(files, parts = files.map((_, i) => i), paste = false) {
+    const job = { files, parts };
+    if (active) {
+      // Multiple trusted pastes at the same caret queue in click order, then
+      // use the caret left by the previous insertion instead of a stale range.
+      if (paste && active.paste && active.jobs.length < 4 && current(active)) active.jobs.push(job);
+      else showToast('图片保存中，请稍后重试');
+      return;
+    }
+    active = { paste, revision, focusRevision, state: view.state, jobs: [job] };
+    void run(active);
+  }
+
   form.addEventListener(
     'submit',
     (event) => {
-      if (busy) {
+      if (active) {
         event.preventDefault();
         event.stopImmediatePropagation();
         showToast('图片保存中');
@@ -234,10 +342,13 @@ export function bindPictures(view, form) {
       type,
       (e) => {
         const transfer = e.clipboardData || e.dataTransfer;
-        if (!transfer?.types.includes('Files')) return;
+        if (!transfer?.types.includes('Files') || (type === 'paste' && !view.contentDOM.contains(e.target))) return;
+        const files = type === 'dragover' ? [] : Array.from(transfer.files);
+        if (type !== 'dragover' && !files.length) return;
+        const parts = type === 'paste' ? clipboardParts(transfer, files.length) : undefined;
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (type !== 'dragover') insert([...transfer.files]);
+        if (type !== 'dragover') insert(files, parts, type === 'paste');
       },
       true,
     );

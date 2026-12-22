@@ -18,7 +18,8 @@ export async function ensureNotes(){
   catch {showToast('读取速记失败，请联网后重试');return false;}
 }
 try {
-  data = await openRecords(window.BookStark?.db ? defaultData() : loadData(),validateData,resolveInitialView(viewPrefs)==='nav');
+  data = await openRecords(window.BookStark?.db ? defaultData() : loadData(), validateData,
+    resolveInitialView(viewPrefs) === 'nav', () => data);
 } catch (err) {
   document.body.textContent = '无法安全读取速记数据库，已停止写入。请检查网络与工作区权限后刷新。' + err.message;
   throw err;

@@ -4,6 +4,8 @@ import { $, genId, showToast } from '../../ui/dom.js';
 import { data, state, saveData } from '../../app/store.js';
 import { renderTagRail } from './tags.js';
 import { matchesView, renderMemoGrid } from './notebook.js';
+import { refreshAfterNoteSave } from './editor.js';
+import { settled, usingRecords } from '../../platform/records.js';
 import { filterName } from './syntax.js';
 import { readDraft, writeDraft } from './drafts.js';
 
@@ -12,12 +14,12 @@ const partialTag = (ta) =>
 
 export function bindComposer() {
   bindInsertTools($('noteInput'));
-  let prefill = '';
+  let prefill = '', saving = false;
   $('noteInput').value = readDraft('new')?.text || '';
   function markDraft(saved) {
     const exists = !!$('noteInput').value && $('noteInput').value !== prefill;
     $('write').lastChild.textContent = exists ? ' 续写' : ' 新建';
-    $('syncStatus').textContent = !exists ? '' : saved ? '草稿已保存' : '草稿未保存';
+    $('syncStatus').textContent = saving ? '正在保存速记…' : !exists ? '' : saved ? '草稿已保存' : '草稿未保存';
   }
   markDraft(true);
   const fold = () => $('noteComposer').querySelector(':focus')?.blur();
@@ -71,39 +73,57 @@ export function bindComposer() {
   };
 
   // Note Composer Submit
-  function submitComposer() {
+  async function submitComposer() {
+    if (saving) return;
     const ta = $('noteInput');
-    const content = ta.value.trim();
+    const submitted = ta.value;
+    const content = submitted.trim();
     if (!content) {
       showToast('先写点内容再记下来吧');
       focusText(ta);
       return;
     }
+    const host = usingRecords();
+    if (host) writeDraft('new', { text: submitted });
     const now = Date.now();
-    data.notes.unshift({
-      id: genId(),
-      content,
-      pinned: false,
-      archived: false,
-      createdAt: now,
-      updatedAt: now,
-    });
+    const note = { id: genId(), content, pinned: false, archived: false, createdAt: now, updatedAt: now };
+    data.notes.unshift(note);
     if (!saveData('速记已保存')) {
       data.notes.shift();
       return;
     }
-    ta.value = '';
-    ta.form.dispatchEvent(new Event('editor-reset'));
-    prefill = '';
-    writeDraft('new');
+    const tag = state.activeTag, todo = state.todoOnly;
+    let response;
+    if (host) {
+      const confirmation = settled();
+      saving = true;
+      markDraft(true);
+      try {
+        response = await confirmation;
+      } catch {
+        $('syncStatus').textContent = '保存未完成，草稿留在当前页面。';
+        showToast($('syncStatus').textContent);
+        return;
+      } finally {
+        saving = false;
+      }
+    }
+    if (ta.value === submitted) {
+      ta.value = '';
+      ta.form.dispatchEvent(new Event('editor-reset'));
+      prefill = '';
+      writeDraft('new');
+      $('noteComposer').classList.remove('suggesting');
+      fold();
+    }
     markDraft(true);
-    state.todoOnly = false;
-    $('noteComposer').classList.remove('suggesting');
-    if (!matchesView(data.notes[0], state.activeTag)) state.activeTag = 'ALL';
-    fold();
+    if (state.activeTag === tag && state.todoOnly === todo) {
+      state.todoOnly = false;
+      if (!matchesView(note, state.activeTag)) state.activeTag = 'ALL';
+    }
     renderTagRail();
-    renderMemoGrid();
-    showToast('已记下来');
+    refreshAfterNoteSave(renderMemoGrid);
+    showToast(response?.offlineQueued ? '已存入本机待同步队列。' : '已记下来');
   }
   $('noteComposer').onsubmit = (e) => {
     e.preventDefault();

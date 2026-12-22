@@ -280,6 +280,8 @@ export function bindNotebook() {
     const tagBtn = e.target.closest('[data-filter-tag]');
     if (tagBtn) {
       state.activeTag = tagBtn.dataset.filterTag;
+      // Like the sidebar, choosing a tag leaves the dedicated to-do view.
+      state.todoOnly = false;
       renderTagRail();
       renderMemoGrid();
       return;

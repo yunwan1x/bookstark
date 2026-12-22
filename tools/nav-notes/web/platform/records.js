@@ -6,6 +6,7 @@ const rows = new Map();
 let db,
   pending = Promise.resolve(),
   failure,
+  getLiveWorkspace,
   busy = 0;
 export const usingRecords = () => !!db;
 export const settled = () => pending;
@@ -56,34 +57,47 @@ function changes(data) {
     }
   }
   for (const [k, row] of rows)
-    if (collections.includes(row.bucket) && row.value && !seen.has(k)) put(row.bucket, row.id, null);
+    if (collections.includes(row.bucket) && row.value && !seen.has(k) && !(row.bucket === 'notes' && unloadedNotes))
+      put(row.bucket, row.id, null);
   return batch;
 }
 
-let lazy = false,
-  loading;
-export const needsNotes = () => lazy;
+// The empty array belongs to the incomplete view; it is not an authoritative empty notebook.
+let unloadedNotes = null, loading;
+export const needsNotes = () => unloadedNotes !== null;
+const orderedItems = slice => slice.filter(r => r.value).sort((a,b) => a.value.rank-b.value.rank).map(r => r.value.item);
+function noteItems(slice) {
+  const ids = new Set();
+  for (const row of slice) {
+    if (row.bucket !== 'notes' || !row.id || ids.has(row.id) ||
+        (row.value && (row.value.item?.id !== row.id || typeof row.value.item?.content !== 'string')))
+      throw Error('速记记录异常');
+    ids.add(row.id);
+  }
+  return orderedItems(slice);
+}
+function installSlice(target, bucket, slice, items) {
+  for (const [id,row] of rows) if (row.bucket === bucket) rows.delete(id);
+  for (const row of slice) rows.set(key(bucket, row.id), row);
+  target[bucket] = items;
+}
 export async function hydrateNotes(data) {
-  if (!lazy) return;
-  if (!loading)
-    loading = db
-      .snapshot('notes')
-      .then((snapshot) => {
-        const notes = snapshot.rows
-          .filter((r) => r.value)
-          .sort((a, b) => a.value.rank - b.value.rank)
-          .map((r) => r.value.item);
-        if (notes.some((n) => typeof n?.content !== 'string' || !n.id)) throw Error('速记记录异常');
-        for (const r of snapshot.rows) rows.set(key(r.bucket, r.id), r);
-        data.notes = notes;
-        lazy = false;
-      })
-      .finally(() => {
-        loading = null;
-      });
+  if (!unloadedNotes) return;
+  if (!loading) {
+    const request = unloadedNotes;
+    loading = db.snapshot('notes').then(snapshot => {
+      if (unloadedNotes !== request) return; // A newer complete sync already installed the notes.
+      const items = noteItems(snapshot.rows);
+      installSlice(getLiveWorkspace?.() ?? data, 'notes', snapshot.rows, items);
+      unloadedNotes = null;
+    }).catch(err => {
+      if (unloadedNotes === request) throw err;
+    }).finally(() => { loading = null; });
+  }
   await loading;
 }
-export async function openRecords(initial, validate, navOnly) {
+export async function openRecords(initial, validate, navOnly, currentWorkspace) {
+  getLiveWorkspace = currentWorkspace;
   if (!window.BookStark?.db) return initial;
   db = window.BookStark.db.open('nav-notes');
   if (navOnly) {
@@ -92,7 +106,7 @@ export async function openRecords(initial, validate, navOnly) {
       const slices = await Promise.all(['links', 'trash'].map((k) => db.snapshot(k)));
       const partial = unpack([settings, ...slices].flatMap((x) => x.rows));
       validate(partial);
-      lazy = true;
+      unloadedNotes = partial.notes;
       return partial;
     }
   }
@@ -119,7 +133,7 @@ function syncStatus(text) {
 export function persist(getCurrentData, label) {
   if (failure) throw failure;
   const data = getCurrentData();
-  if (lazy && data.notes.length) throw Error('请等待速记加载完成');
+  if (unloadedNotes && (data.notes !== unloadedNotes || data.notes.length)) throw Error('请等待速记加载完成');
   const batch = changes(data);
   if (!batch.length) return;
   // Freeze the wire values before another edit can touch this view.
@@ -132,6 +146,7 @@ export function persist(getCurrentData, label) {
       const response = await db.batch(payload);
       document.dispatchEvent(new CustomEvent('desk-saved', { detail: Date.now() }));
       if (busy === 1) syncStatus(response.offlineQueued ? '离线保存 · 待同步' : label || '已保存');
+      return response;
     })
     .catch((err) => {
       if (!failure) {
@@ -194,15 +209,19 @@ export function snapshotParts() {
 
 // Refresh only the two collections the sync host can change. Never swap an
 // editor's backing rows while a user edit is pending.
+let syncRequest = 0;
 export async function refreshSynced(data, canApply) {
-  await settled();
+  const request = ++syncRequest, writes = pending, partial = unloadedNotes;
+  await writes;
   const snapshot = await db.snapshot();
-  if (busy || failure || snapshot.offline || !canApply()) return false;
-  for (const bucket of ['notes', 'trash']) {
-    const slice = snapshot.rows.filter(r => r.bucket === bucket);
-    for (const r of slice) rows.set(key(bucket, r.id), r);
-    data[bucket] = slice.filter(r => r.value).sort((a,b) => a.value.rank-b.value.rank).map(r => r.value.item);
-  }
-  lazy = false;
+  if (request !== syncRequest || writes !== pending || partial !== unloadedNotes ||
+      busy || failure || snapshot.offline || !canApply()) return false;
+  const current = getLiveWorkspace?.() ?? data;
+  const notes = snapshot.rows.filter(r => r.bucket === 'notes');
+  const trash = snapshot.rows.filter(r => r.bucket === 'trash');
+  const items = noteItems(notes), discarded = orderedItems(trash);
+  installSlice(current, 'notes', notes, items);
+  installSlice(current, 'trash', trash, discarded);
+  unloadedNotes = null;
   return true;
 }

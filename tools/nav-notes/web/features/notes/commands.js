@@ -25,24 +25,82 @@ function codeRow(text, hint) {
 }
 
 const styles = { '**': 'strong', '*': 'em', '~~': 's', '==': 'mark' };
+const linkScheme = /^https?:\/\//i;
+const stopURL = /[\s<>"]/;
+const sentenceBreak = /[。！？、；：，…“”‘’「」『』《》〈〉【】〔〕（）]/;
+const trailingProse = /[.,;:!?'\u2026]+$/;
+const pairs = { '(': ')', '[': ']', '{': '}' };
+
+function bareLink(line, start) {
+  const stack = [];
+  let at = start;
+  for (; at < line.length; at++) {
+    const ch = line[at];
+    if (stopURL.test(ch) || sentenceBreak.test(ch)) break;
+    if (pairs[ch]) stack.push(pairs[ch]);
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      if (stack.at(-1) !== ch) break;
+      stack.pop();
+    }
+  }
+  // Interior dots, commas, colons and other query punctuation are significant.
+  // At a bare token's prose boundary a literal trailing mark is ambiguous;
+  // keep it via an explicit Markdown destination or percent-encoding.
+  const address = line.slice(start, at).replace(trailingProse, '');
+  return { address, end: start + address.length };
+}
+
+function namedLink(line, start) {
+  if (line[start] === '<') {
+    const close = line.indexOf('>', start + 1);
+    if (close < 0 || line[close + 1] !== ')') return null;
+    const address = line.slice(start + 1, close);
+    return linkScheme.test(address) && !stopURL.test(address) ? { address, end: close + 2 } : null;
+  }
+  let depth = 0, address = '';
+  for (let at = start; at < line.length; at++) {
+    const ch = line[at];
+    if (stopURL.test(ch)) return null;
+    if (ch === '\\' && /[()]/.test(line[at + 1] || '')) {
+      address += line[++at];
+      continue;
+    }
+    if (ch === ')' && depth === 0) return { address, end: at + 1 };
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    address += ch;
+  }
+  return null;
+}
+
 function inline(line, depth = 0) {
   if (depth > 4) return plain(line);
-  const patterns = /`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s<>"]+?)\)|https?:\/\/[^\s<>"]+|(\*\*|~~|==|\*)([^\s].*?)\4/gi;
+  const patterns = /`([^`]+)`|\[([^\[\]]+)\]\(<?https?:\/\/|https?:\/\/|(\*\*|~~|==|\*)([^\s].*?)\3/gi;
   let html = '', offset = 0;
-  for (const match of line.matchAll(patterns)) {
-    const [raw, code, label, address, marker, inner] = match;
-    html += plain(line.slice(offset, match.index));
+  for (let match; (match = patterns.exec(line));) {
+    const [lead, code, label, marker, inner] = match;
+    const start = match.index;
+    const link = code || marker ? null : label
+      ? namedLink(line, start + label.length + 3) : bareLink(line, start);
+    if ((!code && !marker && !link) || (link && link.end < start + lead.length)) {
+      // A malformed explicit link may still contain a normal bare URL.
+      patterns.lastIndex = label ? start + label.length + 3 : start + lead.length;
+      continue;
+    }
+    html += plain(line.slice(offset, start));
     if (code) {
       html += '<code>' + codeHTML(code, highlight(code).tokens) + '</code>';
     } else if (marker) {
       const tag = styles[marker];
       html += '<' + tag + '>' + inline(inner, depth + 1) + '</' + tag + '>';
     } else {
-      const href = safeUrl(address || raw);
+      const raw = line.slice(start, link.end);
+      const href = safeUrl(link.address);
       html += href ? '<a class="memo-ext-link" target="_blank" rel="noopener noreferrer" href="' +
         esc(href) + '">' + esc(label || raw) + '</a>' : esc(raw);
+      patterns.lastIndex = link.end;
     }
-    offset = match.index + raw.length;
+    offset = patterns.lastIndex;
   }
   return html + plain(line.slice(offset));
 }
@@ -88,7 +146,7 @@ export function renderNoteBody(content, tasksOnly = false) {
       html += '<hr>';
     } else if (line.startsWith('> ')) {
       html += '<blockquote>' + inline(line.slice(2)) + '</blockquote>';
-    } else if (looksLikeCommandOrPath(line) || /^`[^`]+`$/.test(line)) {
+    } else if ((!linkScheme.test(line.trimStart()) && looksLikeCommandOrPath(line)) || /^`[^`]+`$/.test(line)) {
       html += codeRow(line.startsWith('`') ? line.slice(1,-1) : line.trim());
     } else if (list) {
       const bullet = /\d/.test(list[1]) ? list[1] : '•';
