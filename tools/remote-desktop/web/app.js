@@ -1628,17 +1628,17 @@
         }
       };
       $("audioVolumeSlider").oninput = (e) => {
-        const val = Number(e.target.value);
-        $("audioVolumeVal").textContent = val + "%";
         const s = this.activeSession();
-        if (s && s.audioPlayer) s.audioPlayer.setVolume(val / 100);
+        if (!s?.audioPlayer) return;
+        s.audioPlayer.setVolume(Number(e.target.value) / 100);
+        this.refreshAudioUi();
       };
       $("audioBufferGroup").querySelectorAll(".seg-btn").forEach((btn) => {
         btn.onclick = () => {
-          $("audioBufferGroup").querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
           const s = this.activeSession();
-          if (s && s.audioPlayer) s.audioPlayer.setBufferMs(Number(btn.dataset.ms));
+          if (!s?.audioPlayer) return;
+          s.audioPlayer.setBufferMs(Number(btn.dataset.ms));
+          this.refreshAudioUi();
         };
       });
       $("btnUnlockAudio").onclick = () => {
@@ -1949,65 +1949,120 @@
     // =========================================================================
     initTouchpad() {
       const surface = $("touchpadSurface");
-      let lastX = 0;
-      let lastY = 0;
-      let startTime = 0;
-      let moved = false;
-      let touchCount = 0;
+      const tapSlop = 5;
+      let gesture = null;
+      let pendingTap = null;
 
-      surface.addEventListener(
-        "touchstart",
-        (e) => {
-          e.preventDefault();
-          touchCount = e.touches.length;
-          lastX = e.touches[0].clientX;
-          lastY = e.touches[0].clientY;
-          startTime = Date.now();
-          moved = false;
-        },
-        { passive: false }
-      );
-
-      surface.addEventListener(
-        "touchmove",
-        (e) => {
-          e.preventDefault();
-          const s = this.activeSession();
-          if (!s || s.status !== "connected") return;
-          const t = e.touches[0];
-          const dx = t.clientX - lastX;
-          const dy = t.clientY - lastY;
-          lastX = t.clientX;
-          lastY = t.clientY;
-          if (Math.hypot(dx, dy) > 2) moved = true;
-
-          if (e.touches.length >= 2) {
-            // Two-finger scroll
-            if (Math.abs(dy) >= 4) {
-              s.sendWheel(s.cursorX, s.cursorY, dy > 0 ? -60 : 60, false);
-            }
-            return;
+      // Ignore fingers on neighbouring controls, but count touches on the pad's children.
+      const padTouches = (list) => Array.from(list).filter(t => surface.contains(t.target));
+      const noteMovement = (current, touches) => {
+        for (const t of touches) {
+          const start = current.origins.get(t.identifier);
+          if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > tapSlop) {
+            current.moved = true;
           }
-          // One-finger relative pointer glide (1.6x acceleration)
-          const maxW = s.width || 1280;
-          const maxH = s.height || 800;
-          s.cursorX = Math.max(0, Math.min(maxW - 1, Math.round(s.cursorX + dx * 1.6)));
-          s.cursorY = Math.max(0, Math.min(maxH - 1, Math.round(s.cursorY + dy * 1.6)));
-          s.sendMouse(s.cursorX, s.cursorY, PTR_MOVE);
-        },
-        { passive: false }
-      );
-
-      surface.addEventListener("touchend", () => {
-        const s = this.activeSession();
-        if (!s || s.status !== "connected") return;
-        const dt = Date.now() - startTime;
-        if (!moved && dt < 240) {
-          const btn = touchCount >= 2 ? PTR_BUTTON2 : PTR_BUTTON1;
-          s.sendMouse(s.cursorX, s.cursorY, PTR_DOWN | btn);
-          setTimeout(() => s.sendMouse(s.cursorX, s.cursorY, btn), 35);
         }
-      });
+      };
+      const releasePendingTap = () => {
+        if (!pendingTap) return;
+        const { session, x, y, button, timer } = pendingTap;
+        pendingTap = null;
+        clearTimeout(timer);
+        session.sendMouse(x, y, button);
+      };
+      this.cancelTouchpadGesture = () => {
+        if (gesture) gesture.cancelled = true;
+        releasePendingTap();
+      };
+
+      surface.addEventListener("touchstart", (event) => {
+        event.preventDefault();
+        const s = this.activeSession();
+        if (!this.touchpadEnabled || !s || s.status !== "connected") return;
+        const touches = padTouches(event.touches);
+        const started = padTouches(event.changedTouches);
+        if (!touches.length || !started.length) return;
+
+        // A new tap must not move the cursor with the previous tap still held down.
+        releasePendingTap();
+        const startedIds = new Set(started.map(t => t.identifier));
+        const hasOldContact = gesture && touches.some(t =>
+          gesture.origins.has(t.identifier) && !startedIds.has(t.identifier));
+        if (!gesture || !hasOldContact) {
+          gesture = { session: s, startedAt: Date.now(), origins: new Map(),
+            moved: false, ending: false, cancelled: false };
+        }
+        if (gesture.session !== s || gesture.ending) gesture.cancelled = true;
+        for (const t of touches) {
+          if (!gesture.origins.has(t.identifier)) {
+            gesture.origins.set(t.identifier, { x: t.clientX, y: t.clientY });
+          }
+        }
+        if (gesture.origins.size > 2) gesture.cancelled = true;
+
+        const anchor = touches.find(t => t.identifier === gesture.anchorId) || touches[0];
+        gesture.anchorId = anchor.identifier;
+        gesture.lastX = anchor.clientX;
+        gesture.lastY = anchor.clientY;
+      }, { passive: false });
+
+      surface.addEventListener("touchmove", (event) => {
+        event.preventDefault();
+        const s = this.activeSession();
+        if (!this.touchpadEnabled || !gesture || gesture.cancelled ||
+            gesture.session !== s || s.status !== "connected") return;
+        const touches = padTouches(event.touches);
+        noteMovement(gesture, touches);
+        // After one finger lifts, wait for the whole gesture to finish. Don't jump to
+        // the other finger's position or turn the remainder of a scroll into a drag.
+        if (gesture.ending) return;
+        const anchor = touches.find(t => t.identifier === gesture.anchorId);
+        if (!anchor) return;
+        const dx = anchor.clientX - gesture.lastX;
+        const dy = anchor.clientY - gesture.lastY;
+        gesture.lastX = anchor.clientX;
+        gesture.lastY = anchor.clientY;
+        if (Math.hypot(dx, dy) > 2) gesture.moved = true;
+
+        if (touches.length === 2) {
+          if (Math.abs(dy) >= 4) s.sendWheel(s.cursorX, s.cursorY, dy > 0 ? -60 : 60, false);
+          return;
+        }
+        if (touches.length !== 1) return;
+        const maxW = s.width || 1280;
+        const maxH = s.height || 800;
+        s.cursorX = Math.max(0, Math.min(maxW - 1, Math.round(s.cursorX + dx * 1.6)));
+        s.cursorY = Math.max(0, Math.min(maxH - 1, Math.round(s.cursorY + dy * 1.6)));
+        s.sendMouse(s.cursorX, s.cursorY, PTR_MOVE);
+      }, { passive: false });
+
+      const endGesture = (event, cancelled) => {
+        if (!gesture) return;
+        const ended = padTouches(event.changedTouches);
+        if (!ended.some(t => gesture.origins.has(t.identifier))) return;
+        noteMovement(gesture, ended);
+        if (cancelled) gesture.cancelled = true;
+        if (padTouches(event.touches).length) {
+          gesture.ending = true;
+          return;
+        }
+        const done = gesture;
+        gesture = null;
+        const s = this.activeSession();
+        if (done.cancelled || done.moved || !this.touchpadEnabled ||
+            done.session !== s || s.status !== "connected" || Date.now() - done.startedAt >= 240) return;
+
+        const button = done.origins.size === 2 ? PTR_BUTTON2 : PTR_BUTTON1;
+        const { cursorX: x, cursorY: y } = s;
+        s.sendMouse(x, y, PTR_DOWN | button);
+        const tap = { session: s, x, y, button };
+        pendingTap = tap;
+        tap.timer = setTimeout(() => {
+          if (pendingTap === tap) releasePendingTap();
+        }, 35);
+      };
+      surface.addEventListener("touchend", event => endGesture(event, false));
+      surface.addEventListener("touchcancel", event => endGesture(event, true));
 
       const bindTpBtn = (el, flag) => {
         el.addEventListener("pointerdown", (e) => {
@@ -2028,6 +2083,7 @@
 
     toggleTouchpad(force) {
       this.touchpadEnabled = typeof force === "boolean" ? force : !this.touchpadEnabled;
+      if (!this.touchpadEnabled) this.cancelTouchpadGesture();
       this.closeAllPopovers();
       if (this.touchpadEnabled && this.vkbdVisible) $("btnCloseVkbd").click();
       $("touchpadDeck").hidden = !this.touchpadEnabled;
@@ -2801,8 +2857,16 @@
 
     refreshAudioUi() {
       const s = this.activeSession();
-      if (!s || (s.protocol !== "rdp" && s.protocol !== "android")) return;
+      if (!s?.audioPlayer || (s.protocol !== "rdp" && s.protocol !== "android")) return;
       $("audioEnabledToggle").checked = s.audioEnabled;
+      // The player owns these settings even before its audio context starts.
+      // Reflect them without writing to the player or unlocking audio on a tab change.
+      const volume = Math.round(s.audioPlayer.volume * 100);
+      $("audioVolumeSlider").value = String(volume);
+      $("audioVolumeVal").textContent = volume + "%";
+      $("audioBufferGroup").querySelectorAll(".seg-btn").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.ms) === s.audioPlayer.bufferMs);
+      });
       $("audioFormatMeta").textContent = s.audioFormat;
       $("audioBtnIco").className = s.audioEnabled ? "fa fa-volume-up" : "fa fa-volume-off";
       $("btnAudio").classList.toggle("audio-live", s.audioEnabled && s.status === "connected");
