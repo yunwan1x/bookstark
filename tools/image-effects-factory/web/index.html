@@ -1636,6 +1636,11 @@ function applySettingsToControls(settings){
   updatePointOverlay();
 }
 
+function centerPercentOrDefault(raw){
+  const value = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+  return Number.isFinite(value) && value >= 0 && value <= 100 ? value : 50;
+}
+
 function applyEffectDefaults(effect){
   const d = effect.defaults || {};
   applySettingsToControls({
@@ -1649,8 +1654,8 @@ function applyEffectDefaults(effect){
     colorA:d.colorA || '#16130f',
     colorB:d.colorB || '#e7b45a',
     seed:$('seed').value || 'CANVAS-2026',
-    centerX:+$('center-x').value || 50,
-    centerY:+$('center-y').value || 50,
+    centerX:centerPercentOrDefault($('center-x').value),
+    centerY:centerPercentOrDefault($('center-y').value),
     pointRadius:+$('point-radius').value || 48,
     points:samplePoints
   });
