@@ -227,7 +227,7 @@ function southGate(k,K){
   part(0,0,4.66,25.12,.83,1.13,'#b3b2a5');
   const [X,Z]=rot(x,z,yaw,0,.597);
   k.face(X,y+4.64,Z,12.0,.70,(g,w,h)=>{
-    g.fillStyle='#b5b3a5';g.fillRect(0,0,w,h);g.fillStyle='#a58b59';
+    g.fillStyle='#b5b3a5';g.fillRect(0,0,w,h);g.fillStyle='#6a4d2d';
     g.font='650 '+Math.round(h*.76)+'px "Noto Sans CJK SC", sans-serif';g.textAlign='center';g.textBaseline='middle';
     g.fillText('安徽大学',w*.5,h*.54,w*.94);
   },yaw,true,768);
