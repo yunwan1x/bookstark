@@ -442,17 +442,26 @@ export function dashuPark(ctx,scene,map,ground,{mapFill,solid,toast,features,met
   mark.box(0,2.14,0,.28,.29,.28,'#e7a34f');mark.finish();marker.visible=false;scene.add(marker);
   let progress=null,rendered=true;
   function reset(){progress=null;marker.visible=false;}
+  function start(time){
+    if(progress)return;
+    progress={at:time,index:0};
+    toast('东线徒步开始','约 '+Math.round(main.length)+' 米  ·  下一站 林间歇脚点');
+  }
   return {views,lightSites,checkpoints,main,
+    get hikePrompt(){return progress?'取消东线徒步':'开始东线徒步';},
     mapTrails:Object.entries(map.trails).filter(([id])=>trails.get(id).path.length>45).map(([,entry])=>entry[3]),
     blocked(x,z,level,vehicle){
       return Math.abs(level)<.65&&dashuBounds(x,z)&&(dashuPondAt(x,z)||vehicle&&inDashuForest(x,z));
     },
     read(x,z){return reading.find(b=>Math.hypot(x-b.x,z-b.z)<3.7);},
     rest(x,z){return rest.find(b=>Math.hypot(x-b.x,z-b.z)<1.8);},
-    start(time){
-      if(progress)return;
-      progress={at:time,index:0};
-      toast('东线徒步开始','约 '+Math.round(main.length)+' 米  ·  下一站 林间歇脚点');
+    start,
+    useHike(time){
+      if(!progress){start(time);return;}
+      // A double tap at the entrance is not a deliberate cancellation.
+      if(time-progress.at<.65)return;
+      reset();
+      toast('已取消东线徒步','可在东线登山口重新开始');
     },
     reset,
     update(p,time,dark,wet,smooth){

@@ -296,7 +296,7 @@ function __mzStreetTarget(collect){
   const plant=__mzBotanic?.prompt(__mzBotanicPlayer());
   if(plant)return {plant,prompt:plant.text};
   const reading=Math.abs(a9)<.60&&(__mzDashu.read(o9,s9)??__mzLeijie.read(o9,s9)??__mzNanyan.read(o9,s9));
-  if(reading)return {reading,prompt:reading.hike?'开始东线徒步':'查看'+reading.title+'铭牌'};
+  if(reading)return {reading,prompt:reading.hike?__mzDashu.hikePrompt:'查看'+reading.title+'铭牌'};
   const bench=Math.abs(a9)<.60&&(__mzSamsNorth.rest(o9,s9)??__mzFeicui.rest(o9,s9)??__mzCulture.rest(o9,s9)??__mzSwan.rest(o9,s9)??__mzSwanStreets.rest(o9,s9)??__mzNanyan.rest(o9,s9)??__mzLuogang.rest(o9,s9)??__mzSouth.rest(o9,s9)??__mzLeijie.rest(o9,s9)??__mzDashu.rest(o9,s9)??__mzBotanic.rest(o9,s9)??__mzPool.rest(o9,s9)??__mzZoo.rest(o9,s9)??__mzOldTown.rest(o9,s9)??__mzWalkLinks?.rest(o9,s9));
   if(bench)return {bench,prompt:'坐在街边长椅上'};
   const detail=Math.abs(a9)<.6&&__mzDetails?.closest(o9,s9);
@@ -345,8 +345,11 @@ function __mzUseStreet(target=__mzStreetTarget()){
   if(target.plant)return __mzBotanic.use(__mzBotanicPlayer(),()=>__mzJournal.requestPhoto());
   if(target.marker){__mzTown.use(target.marker,(a,b)=>__mzGame.showToast(a,b));return true;}
   if(target.reading){
-    if(target.reading.hike)__mzDashu.start(vxt/1000);
-    else __mzGame.showToast(target.reading.title,target.reading.sub);
+    if(target.reading.hike){
+      const shown=H('indoor-prompt');
+      // A second input before the HUD redraw still belongs to the old label.
+      if(!shown.hidden&&shown.textContent===target.prompt+' F')__mzDashu.useHike(vxt/1000);
+    }else __mzGame.showToast(target.reading.title,target.reading.sub);
     return true;
   }
   if(target.civic)return __mzCivic.interact(target.civic,vxt/1000,(title,line)=>__mzGame.showToast(title,line));
