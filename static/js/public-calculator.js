@@ -464,7 +464,9 @@
   }
 
   function showAnswer() {
-    const number = String(Number(answer.toPrecision(approximate ? 10 : 15)));
+    // Rounding to fifteen significant digits can change a safe integer.
+    const number = !approximate && Number.isSafeInteger(answer) ? String(answer)
+      : String(Number(answer.toPrecision(approximate ? 10 : 15)));
     const display = approximate ? '≈ ' + number : number;
     editors.forEach(field => field.removeAttribute('aria-invalid'));
     output.classList.remove('is-error');

@@ -81,6 +81,15 @@ function open() {
     return {output: out.textContent, error: out.classList.contains('is-error'), calls,
       invalid: [...nodes.values()].filter(node => node.hasAttribute('aria-invalid')).map(node => node.id)};
   }
+  run.press = key => {
+    click(buttons.find(button => button.dataset.calcKey === key));
+    return nodes.get('publicCalculatorExpression').value;
+  };
+  run.closeOperands = () => {
+    nodes.get('publicCalculatorCloseOperands').fire('click', {detail: 0});
+    assert.equal(nodes.get('publicCalculatorOperands').hidden, true);
+    return nodes.get('publicCalculatorExpression').value;
+  };
   return run;
 }
 function approx(result, expected, tolerance = Math.max(1e-12, Math.abs(expected) * 1e-8)) {
@@ -170,4 +179,47 @@ test('prior lexer and integral refinements still run through the same form', () 
   approx(open()('integral', 'cos(64*pi*x)', '1', '0', 'rad'), 0, 1e-10);
   approx(open()('integral', 'x^2', '0', '1'), 1 / 3, 1e-10);
   error(open()('integral', 'cos(12345*pi*x+0.31)', '0', '1', 'rad'), 'numeric');
+});
+
+for (const [expression, display] of [
+  ['1000000000000000+1', '1000000000000001'],
+  ['-1000000000000000−1', '-1000000000000001'],
+  ['9007199254740991', '9007199254740991'],
+  ['−9007199254740991', '-9007199254740991'],
+]) {
+  test('safe-integer result is not rounded for display: ' + expression, () =>
+    exact(open()('expression', expression), display));
+}
+
+test('keypad continuation still uses the unrounded answer', () => {
+  const run = open();
+  run('expression', '1000000000000000+1');
+  const continuation = run.press('−');
+  assert.equal(continuation, '1000000000000001−');
+  exact(run('expression', continuation + '1000000000000000'), 1);
+});
+
+test('SHIFT-selected finite sum displays and returns the exact safe integer', () => {
+  const run = open();
+  exact(run('sum', '1000000000000000+x', '1', '1'), '1000000000000001');
+  assert.equal(run.closeOperands(), '1000000000000001');
+  exact(run('expression', run.press('−') + '1000000000000000'), 1);
+  exact(open()('sum', '-9007199254740991+x', '0', '0'), '-9007199254740991');
+});
+
+test('fraction, small exponent, very large number and zero formatting retain their old behavior', () => {
+  for (const [expression, display] of [
+    ['0.1+0.2', '0.3'], ['999999999999999', '999999999999999'],
+    ['1e-17', '1e-17'], ['1e22', '1e+22'], ['−0', '0'],
+  ]) exact(open()('expression', expression), display);
+  error(open()('expression', '1e308*10'), 'overflow', 'Expression');
+  error(open()('expression', '1÷0'), 'divide_zero', 'Expression');
+});
+
+test('large integral and derivative stay approximate with the same rounding', () => {
+  const area = open()('integral', '1000000000000001', '0', '1');
+  const slope = open()('derivative', '1000000000000001*x', '0');
+  assert.equal(area.error, false); assert.equal(slope.error, false);
+  assert.equal(area.output, '≈ 1000000000000000');
+  assert.equal(slope.output, '≈ 1000000000000000');
 });
