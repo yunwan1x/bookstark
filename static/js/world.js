@@ -11,7 +11,9 @@ const places = {
     notes: [tr('笔记本','Notebook'),tr('笔记','Notes'),'/notes'],
     tasks: [tr('任务板','Task board'),tr('任务','Tasks'),'/notes?tab=tasks'],
     files: [tr('文件仓库','File vault'),tr('文件','Files'),'/webdav'],
-    tools: [tr('工具坊','Workshop'),tr('工具','Tools'),'/market']
+    tools: [tr('工具坊','Workshop'),tr('工具','Tools'),'/market'],
+    topics: [tr('专题案卷','Topics'),tr('专题','Topics'),'/topics'],
+    labels: [tr('标签索引','Labels'),tr('标签','Labels'),'/labels']
 };
 // Preserve the original 1–6 keyboard shortcuts and the six-column icon atlas.
 const keys = ['books','bookmarks','notes','tasks','files','tools','articles'];
@@ -30,7 +32,14 @@ document.addEventListener('focusin', event => {
     if (!account.contains(event.target)) account.open = false;
 });
 account.addEventListener('click', event => {
-    if (event.target.closest('a')) account.open = false;
+    const a = event.target.closest('a');
+    if (!a) return;
+    account.open = false;
+    const href = a.getAttribute('href') || '';
+    if (href === '#topics' || href === '#labels') {
+        event.preventDefault();
+        enter(href.slice(1));
+    }
 });
 if (isStandalone()) {
     for (const node of [byId('viewAll'), byId('searchForm')]) {
@@ -44,31 +53,33 @@ const study=createStudy(places,enter,goBack,expandSearch);
 for (const [key,entry] of Object.entries(places)) {
     const index=keys.indexOf(key);
     const [name,short] = entry;
-    const pin = button(['study','bookmarks'].includes(key)?short:name,()=>enter(key),'pin');
-    pin.hidden = true;
-    pin.dataset.pin = key;
-    pin.dataset.short = short;
-    pin.setAttribute('aria-label',name);
-    byId('markers').append(pin);
-    pins.set(key,pin);
-    const shortcut = button('',()=>enter(key),'shortcut');
-    shortcut.dataset.key = key;
-    shortcut.style.setProperty('--item',index);
-    shortcut.title = `${index+1} · ${name}`;
-    shortcut.setAttribute('aria-label',name);
-    shortcut.append(el('span','item'),el('span','caption',short));
-    if (index>=0) dock.append(shortcut);
-    else {
-        shortcut.title=name;
-        shortcut.replaceChildren(document.createTextNode(short));
-        if (key==='ai') {
-            for (const target of [pin,shortcut]) target.append(el('span','mailDot'));
+    if (!['topics','labels'].includes(key)) {
+        const pin = button(['study','bookmarks'].includes(key)?short:name,()=>enter(key),'pin');
+        pin.hidden = true;
+        pin.dataset.pin = key;
+        pin.dataset.short = short;
+        pin.setAttribute('aria-label',name);
+        byId('markers').append(pin);
+        pins.set(key,pin);
+        const shortcut = button('',()=>enter(key),'shortcut');
+        shortcut.dataset.key = key;
+        shortcut.style.setProperty('--item',index);
+        shortcut.title = `${index+1} · ${name}`;
+        shortcut.setAttribute('aria-label',name);
+        shortcut.append(el('span','item'),el('span','caption',short));
+        if (index>=0) dock.append(shortcut);
+        else {
+            shortcut.title=name;
+            shortcut.replaceChildren(document.createTextNode(short));
+            if (key==='ai') {
+                for (const target of [pin,shortcut]) target.append(el('span','mailDot'));
+            }
+            byId('extraPlaces').append(shortcut);
         }
-        byId('extraPlaces').append(shortcut);
-    }
-    for (const b of [pin,shortcut]) {
-        b.onpointerenter = () => scene?.highlight(key);
-        b.onpointerleave = () => scene?.highlight('');
+        for (const b of [pin,shortcut]) {
+            b.onpointerenter = () => scene?.highlight(key);
+            b.onpointerleave = () => scene?.highlight('');
+        }
     }
 }
 places.plaza=[tr('广场','Plaza')];
@@ -165,7 +176,6 @@ async function startScene() {
     } catch (error) { console.warn('Village',error); fallback(); }
 }
 function enter(key,detail) {
-    if(key==='topics'){location.assign('/topics?view=voxel');return;}
     if(key==='hall' && document.body.dataset.roomAdmin==='true'){location.assign('/admin/system?view=voxel');return;}
     if(key==='ai'&&!courier){
         const hint=byId('aiDisabled');
@@ -301,7 +311,12 @@ function search() {
             for (const t of (data.tasks || []).slice(0,3)) add('tasks',t.content,`/notes?tab=tasks&task_id=${t.id}`,t.id);
             for (const t of (data.topics||[]).slice(0,3)) {
                 const topic = el('a','hit',tr('专题 · ','Topic · ')+t.title);
-                topic.href = '/topics?view=voxel&id='+encodeURIComponent(t.id);
+                topic.href = '#topics';
+                topic.onclick = event => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    enter('topics', { id: t.id });
+                };
                 hits.append(topic);
             }
             if (!hits.childElementCount) hits.textContent = tr('村庄里没有匹配的物件。','No matching items in this village.');
@@ -351,7 +366,7 @@ document.addEventListener('keydown',event=>{
 const arrival = new URL(location.href);
 const record = arrival.searchParams.get('item');
 let initial;
-if (record && /^\d+$/.test(record) && ['#notes','#articles','#tasks'].includes(arrival.hash)) {
+if (record && /^\d+$/.test(record) && ['#notes','#articles','#tasks','#topics','#labels'].includes(arrival.hash)) {
     initial = {id:Number(record)};
     arrival.searchParams.delete('item');
     history.replaceState(history.state,'',arrival);

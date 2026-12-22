@@ -4,6 +4,8 @@ import {member, opId, action, tool, group, heading, field, labeled, search, coll
 import {createJournal} from './world-desk-notes.js';
 import {createReader} from './world-desk-reader.js';
 import {createBoard} from './world-desk-tasks.js';
+import {createTopics} from './world-desk-topics.js';
+import {createLabels} from './world-desk-labels.js';
 
 const FAVICON_TIMEOUT = 5000;
 
@@ -464,7 +466,8 @@ export function createDesk({root,enter}) {
     context.plan=tasks.plan;
     const sections={
         tasks,bookmarks:createIndex(context),articles:createReader(context),notes:createJournal(context),
-        books:createStation('books',root),files:createStation('files',root)
+        books:createStation('books',root),files:createStation('files',root),
+        topics:createTopics(context),labels:createLabels(context)
     };
     return {
         show(key,detail={}) {

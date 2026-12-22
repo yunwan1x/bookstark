@@ -1,9 +1,10 @@
-import {byId, tr, el, button, read} from './world-ui.js';
+import {byId, tr, el, button, icon, read} from './world-ui.js';
 import {createDesk} from './world-desk.js';
 
-// The four objects on the landing stay in place. All six desks share the tab bar.
+// The four objects on the landing stay in place. All eight desks share the tab bar.
 const objects = ['bookmarks','articles','notes','tasks'];
-export const shelves = ['books',...objects,'files'];
+const tabGlyphs = { topics: 'layer-group', labels: 'tags' };
+export const shelves = ['books',...objects,'files','topics','labels'];
 export function createStudy(places,enter,back,expandSearch) {
     const room=byId('study'), home=byId('studyHome'), tabs=byId('studyTabs'), root=byId('desk');
     const desk=createDesk({root,enter,back});
@@ -15,7 +16,9 @@ export function createStudy(places,enter,back,expandSearch) {
             const b=button('',()=>enter(key),cls);
             b.dataset.shelf=key;
             b.setAttribute('aria-label',name);
-            b.append(el('span','study-object'));
+            const obj=el('span','study-object'+(tabGlyphs[key]?' study-glyph':''));
+            if(tabGlyphs[key])obj.append(icon(tabGlyphs[key]));
+            b.append(obj);
             return b;
         }
         const tab=choice('study-tab');
@@ -62,7 +65,10 @@ export function createStudy(places,enter,back,expandSearch) {
             if(key==='study')updateCounts();
             if(writing){
                 for(const b of tabs.children) {
-                    if(b.dataset.shelf===key)b.setAttribute('aria-current','page');
+                    if(b.dataset.shelf===key){
+                        b.setAttribute('aria-current','page');
+                        b.scrollIntoView?.({inline:'nearest',block:'nearest'});
+                    }
                     else b.removeAttribute('aria-current');
                 }
                 byId('viewAll').title=places[key][0];

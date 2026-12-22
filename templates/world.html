@@ -45,6 +45,8 @@
     "/static/js/world-desk-art.js":"/static/js/world-desk-art.js?v={{assetVer "/static/js/world-desk-art.js"}}",
     "/static/js/world-desk-notes.js":"/static/js/world-desk-notes.js?v={{assetVer "/static/js/world-desk-notes.js"}}",
     "/static/js/world-desk-tasks.js":"/static/js/world-desk-tasks.js?v={{assetVer "/static/js/world-desk-tasks.js"}}",
+    "/static/js/world-desk-topics.js":"/static/js/world-desk-topics.js?v={{assetVer "/static/js/world-desk-topics.js"}}",
+    "/static/js/world-desk-labels.js":"/static/js/world-desk-labels.js?v={{assetVer "/static/js/world-desk-labels.js"}}",
     "/static/js/world-desk-reader.js":"/static/js/world-desk-reader.js?v={{assetVer "/static/js/world-desk-reader.js"}}",
     "/static/js/world-desk-ui.js":"/static/js/world-desk-ui.js?v={{assetVer "/static/js/world-desk-ui.js"}}",
     "/static/js/world-backdrop.js":"/static/js/world-backdrop.js?v={{assetVer "/static/js/world-backdrop.js"}}",
@@ -90,7 +92,8 @@
       <strong>{{.Account}}</strong>
       <a href="/profile?view=voxel"><i class="fa-solid fa-book-open"></i>{{call .T "world.personal"}}</a>
       <a href="/home?view=voxel"><i class="fa-solid fa-house"></i>{{call .T "home.title"}}</a>
-      <a href="/topics?view=voxel"><i class="fa-solid fa-layer-group"></i>{{call .T "nav.topics"}}</a>
+      <a href="#topics"><i class="fa-solid fa-layer-group"></i>{{call .T "nav.topics"}}</a>
+      <a href="#labels"><i class="fa-solid fa-tags"></i>{{call .T "page.labels.title"}}</a>
       <a href="/search?view=voxel"><i class="fa-solid fa-magnifying-glass"></i>{{call .T "page.search.title"}}</a>
       <a href="/images?view=voxel"><i class="fa-solid fa-images"></i>{{call .T "user.menu.images"}}</a>
       <a href="/trash?view=voxel"><i class="fa-solid fa-trash-can"></i>{{call .T "user.menu.trash"}}</a>
@@ -98,7 +101,6 @@
       <a class="hall-link" href="/admin/system?view=voxel"><i class="fa-solid fa-building-columns"></i>{{call .T "world.hall"}}</a>
       <a href="/admin/dashboard?view=voxel"><i class="fa-solid fa-chart-line"></i>{{call .T "user.menu.dashboard"}}</a>
       <a href="/admin/tool-market?view=voxel"><i class="fa-solid fa-store"></i>{{call .T "world.market"}}</a>
-      <a href="/labels?view=voxel"><i class="fa-solid fa-tags"></i>{{call .T "page.labels.title"}}</a>
       {{end}}
     </nav>
   </details>

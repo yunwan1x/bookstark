@@ -181,7 +181,7 @@ const shots = process.env.BOOKSTARK_WORLD_SHOTS;
     await page.locator('#studyHome').waitFor();
     await back();
     await page.locator('[data-key=books]').click();
-    assert.deepEqual(await page.locator('#studyTabs .study-tab').evaluateAll(items=>items.map(b=>b.dataset.shelf)),['books','bookmarks','articles','notes','tasks','files']);
+    assert.deepEqual(await page.locator('#studyTabs .study-tab').evaluateAll(items=>items.map(b=>b.dataset.shelf)),['books','bookmarks','articles','notes','tasks','files','topics','labels']);
     await page.locator('.folio .listItem').filter({hasText:'城市慢行指南'}).click();
     const chapterRow=page.locator('.folio .part').filter({hasText:'洱海边的清晨'});
     await chapterRow.click();

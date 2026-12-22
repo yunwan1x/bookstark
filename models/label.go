@@ -531,6 +531,7 @@ func GetLabelDetail(id int64) (*LabelDetail, error) {
 			CASE r.relation_type
 				WHEN 'book' THEN COALESCE((SELECT b.identify FROM md_books b WHERE b.book_id = r.resource_id), '')
 				WHEN 'blog' THEN COALESCE((SELECT bl.blog_identify FROM md_blogs bl WHERE bl.blog_id = r.resource_id), '')
+				WHEN 'bookmark' THEN COALESCE((SELECT bm.url FROM md_bookmark bm WHERE bm.bookmark_id = r.resource_id), '')
 				ELSE ''
 			END as identify
 		FROM md_label_relation r
