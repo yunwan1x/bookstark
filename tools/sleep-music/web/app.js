@@ -1,7 +1,11 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const storageKey = "miansheng-v1";
+const legacyKey = "miansheng-v1";
+const savePrefix = "miansheng-v2.";
+const favoritePrefix = savePrefix + "favorite.";
+const importPrefix = savePrefix + "audio.";
+const mixFields = ["scene", "master", "minutes", "fade", "frequency"];
 const maxTracks = 8;
 const embeddedImportBudget = 3 * 1024 * 1024;
 const defaultMix = {
@@ -12,24 +16,22 @@ const frequencies = { rare: "少量", normal: "适中", often: "频繁" };
 const validTimes = [0, 15, 30, 60];
 const validFades = [0, 1, 3, 5];
 const sessionImports = new Map();
-let previous;
-try {
-  previous = JSON.parse(localStorage.getItem(storageKey) || "null");
-} catch (_) {
-  previous = null;
-}
+const previous = readValue(legacyKey, null);
 const imports = Object.assign(Object.create(null), previous?.imports);
-let mix = normalize(previous?.mix || defaultMix);
+for (const [id, item] of readRecords(importPrefix)) {
+  if (item && typeof item.name === "string" && item.persisted) imports[id] = item;
+}
+let mix = readMix();
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let motionScene = "";
 let motionRequest = 0;
 let captionTimer;
-let saved = Array.isArray(previous?.saved)
-  ? previous.saved.filter(item => item?.mix && Array.isArray(item.mix.tracks)) : [];
+let saved = readFavorites();
 let starting = false;
 let engaged = false;
 let libraryCategory = "全部";
 let savePending;
+const pendingMixFields = new Set();
 let syncSequence = 0;
 const audio = new SleepAudio(() => stop("定时结束，播放已停止。"), renderTransport);
 
@@ -65,20 +67,107 @@ function normalize(value) {
   };
 }
 
-function persist(immediate = false, nextSaved) {
-  clearTimeout(savePending);
-  const write = () => {
-    try {
-      const entries = Object.fromEntries(Object.entries(imports).filter(([, item]) => item.persisted));
-      localStorage.setItem(storageKey, JSON.stringify({ mix, saved: nextSaved ?? saved, imports: entries }));
-      return true;
-    } catch (_) {
-      notice("设备存储不可用，可以复制配方留存。");
-      return false;
+function readValue(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw !== null) return JSON.parse(raw);
+  } catch (_) {}
+  return fallback;
+}
+
+function readRecords(prefix) {
+  const result = [];
+  try {
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(prefix)) result.push([key.slice(prefix.length), readValue(key, undefined)]);
     }
-  };
-  if (immediate) return write();
-  savePending = setTimeout(write, 180);
+  } catch (_) {}
+  return result;
+}
+
+const mixStorageKey = field => savePrefix + "mix." + field;
+
+function readMix() {
+  const result = { ...(previous?.mix || defaultMix) };
+  for (const field of mixFields) {
+    const value = readValue(savePrefix + "mix." + field, undefined);
+    if (field === "scene") {
+      if (value && typeof value.name === "string" && Array.isArray(value.tracks)) {
+        result.name = value.name;
+        result.tracks = value.tracks;
+      }
+    } else if (value !== undefined) {
+      result[field] = value;
+    }
+  }
+  return normalize(result);
+}
+
+function validFavorite(entry) {
+  return entry?.mix && Array.isArray(entry.mix.tracks);
+}
+
+function readFavorites() {
+  const entries = new Map();
+  // The old array stays read-only, so its positions are stable legacy IDs.
+  if (Array.isArray(previous?.saved)) {
+    previous.saved.forEach((entry, index) => {
+      const id = "legacy-" + index;
+      if (validFavorite(entry)) entries.set(id, { ...entry, id, createdAt: 0 });
+    });
+  }
+  for (const [id, entry] of readRecords(favoritePrefix)) {
+    if (entry === null) entries.delete(id);
+    else if (validFavorite(entry)) entries.set(id, { ...entry, id });
+  }
+  return [...entries.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0) ||
+    a.id.localeCompare(b.id, "en", { numeric: true }));
+}
+
+function makeId(prefix) {
+  return prefix + Array.from(crypto.getRandomValues(new Uint8Array(12)),
+    value => value.toString(16).padStart(2, "0")).join("");
+}
+
+function writeValue(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch (_) {
+    notice("设备存储不可用，可以复制配方留存。");
+    return false;
+  }
+}
+
+function deleteFavorite(entry) {
+  if (entry.id.startsWith("legacy-")) return writeValue(favoritePrefix + entry.id, null);
+  try {
+    localStorage.removeItem(favoritePrefix + entry.id);
+    return true;
+  } catch (_) {
+    notice("设备存储不可用，收藏未移除。");
+    return false;
+  }
+}
+
+function flushMix() {
+  clearTimeout(savePending);
+  savePending = undefined;
+  for (const field of pendingMixFields) {
+    const value = field === "scene" ? { name: mix.name, tracks: mix.tracks } : mix[field];
+    writeValue(mixStorageKey(field), value);
+  }
+  pendingMixFields.clear();
+}
+
+function persistMix(fields, immediate = false) {
+  for (const field of fields) pendingMixFields.add(field);
+  if (immediate) flushMix();
+  else {
+    clearTimeout(savePending);
+    savePending = setTimeout(flushMix, 180);
+  }
 }
 
 function notice(text) {
@@ -239,7 +328,7 @@ function renderTracks() {
       toggle.setAttribute("aria-pressed", track.muted);
       audio.setGain(track, info);
       renderInfo();
-      persist(true);
+      persistMix(["scene"], true);
     }, "静音：" + info.name);
     toggle.className = "mute";
     toggle.setAttribute("aria-pressed", track.muted);
@@ -259,7 +348,7 @@ function renderTracks() {
       value.value = track.volume + "%";
       audio.setGain(track, info);
       renderInfo();
-      persist();
+      persistMix(["scene"]);
     });
     const level = el("div", undefined, "slider-row");
     level.append(slider, value);
@@ -276,7 +365,7 @@ function renderTracks() {
       select.value = mix.frequency;
       select.addEventListener("change", () => {
         mix.frequency = audio.frequency = select.value;
-        persist(true);
+        persistMix(["frequency"], true);
       });
       thunder.append(select);
       control.append(thunder);
@@ -304,7 +393,7 @@ function useMix(next, { keepTimer = false } = {}) {
   renderScene();
   renderTracks();
   renderInfo();
-  changeMix();
+  changeMix(keepTimer ? ["scene"] : mixFields);
 }
 
 async function readImport(id) {
@@ -327,8 +416,8 @@ async function syncAudio() {
   renderTransport();
 }
 
-function changeMix() {
-  persist(true);
+function changeMix(fields = ["scene"]) {
+  persistMix(fields, true);
   if (engaged) syncAudio();
 }
 
@@ -440,8 +529,7 @@ async function importAudio(file) {
     const decoder = new Decoder(1, 1, 24000);
     const decoded = await decoder.decodeAudioData(bytes.slice().buffer);
     if (decoded.duration > 900) throw Error("请选取不超过 15 分钟的音频。");
-    const id = "local-" + Array.from(crypto.getRandomValues(new Uint8Array(12)),
-      value => value.toString(16).padStart(2, "0")).join("");
+    const id = makeId("local-");
     const nameBase = file.name.replace(/\.[^.]+$/, "").replace(/[|｜+%％()（）\s]+/g, " ").trim().slice(0, 36) || "本地音频";
     let name = nameBase;
     for (let number = 2; idForName(name); number++) name = nameBase + " " + number;
@@ -468,6 +556,12 @@ async function importAudio(file) {
         // Offline browsers can still mix a selected file for this session.
       }
     }
+    if (persisted && !writeValue(importPrefix + id, { name, persisted, embedded })) {
+      // Keep the selected audio available here; don't claim the library entry
+      // was saved, or remove any previously written workspace file.
+      persisted = false;
+      embedded = undefined;
+    }
     imports[id] = { name, persisted, embedded };
     sessionImports.set(id, bytes);
     libraryCategory = "我的音频";
@@ -476,7 +570,6 @@ async function importAudio(file) {
     status.textContent = embedded ? "已导入，可离线重播。"
       : persisted ? "已导入并保存到工作区。断网时可重新选择文件播放。"
       : "已导入本次会话。下次打开时可重新选择这个文件。";
-    persist(true);
   } catch (error) {
     status.textContent = error?.message?.includes("15 分钟") ? error.message : "此文件无法解码，请试试 MP3、WAV 或 M4A。";
   } finally {
@@ -498,17 +591,20 @@ function renderSaved() {
       row.append(el("p", "部分本地音频未随配方保存。", "muted"));
     }
     const actions = el("div", undefined, "saved-actions");
+    let removeArmed = false;
     actions.append(button("载入", () => {
       useMix(recipe);
       showView("player");
     }), button("复制配方", () => copyRecipe(recipe)), button("移除收藏", event => {
       const action = event.currentTarget;
-      action.textContent = "确认移除";
-      action.onclick = () => {
-        saved = saved.filter(entry => entry !== item);
-        persist(true);
-        renderSaved();
-      };
+      if (!removeArmed) {
+        removeArmed = true;
+        action.textContent = "确认移除";
+        return;
+      }
+      if (!deleteFavorite(item)) return;
+      saved = saved.filter(entry => entry.id !== item.id);
+      renderSaved();
     }));
     actions.firstChild.disabled = !recipe.tracks.length;
     actions.children[1].disabled = !recipe.tracks.length;
@@ -596,7 +692,7 @@ $("master").addEventListener("input", event => {
   mix.master = Number(event.target.value);
   audio.level(mix.master);
   renderInfo();
-  persist();
+  persistMix(["master"]);
 });
 $("timers").addEventListener("click", event => {
   const selected = event.target.closest("button[data-minutes]");
@@ -604,7 +700,7 @@ $("timers").addEventListener("click", event => {
   mix.minutes = Number(selected.dataset.minutes);
   if (engaged) audio.time(mix.minutes, mix.fade);
   renderInfo();
-  persist(true);
+  persistMix(["minutes"], true);
 });
 $("fade").addEventListener("change", event => {
   mix.fade = Number(event.target.value);
@@ -613,7 +709,7 @@ $("fade").addEventListener("change", event => {
     audio.time(minutes, mix.fade);
   }
   renderInfo();
-  persist(true);
+  persistMix(["fade"], true);
 });
 $("favorite").addEventListener("click", () => {
   $("recipe-name").value = mix.name;
@@ -627,15 +723,18 @@ $("save-form").addEventListener("submit", event => {
     $("recipe-name").focus();
     return;
   }
-  const entry = { mix: { ...mix, name, tracks: mix.tracks.map(track => ({ ...track })) }, note: $("recipe-note").value.trim() };
-  const nextSaved = [entry, ...saved];
-  if (!persist(true, nextSaved)) {
+  const entry = {
+    id: makeId("recipe-"), createdAt: Date.now(),
+    mix: { ...mix, name, tracks: mix.tracks.map(track => ({ ...track })) },
+    note: $("recipe-note").value.trim()
+  };
+  if (!writeValue(favoritePrefix + entry.id, entry)) {
     $("save-dialog").close();
     openText(true, formatRecipe(entry.mix, true));
     $("recipe-error").textContent = "配方未收藏。可以复制配方文字留存。";
     return;
   }
-  saved = nextSaved;
+  saved.unshift(entry);
   $("save-dialog").close();
   notice("已收藏「" + name + "」。");
 });
@@ -654,11 +753,11 @@ $("text-form").addEventListener("submit", event => {
   }
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && savePending) persist(true);
+  if (document.hidden && savePending) flushMix();
   renderMotion();
 });
 window.addEventListener("pagehide", () => {
-  if (savePending) persist(true);
+  if (savePending) flushMix();
 });
 setInterval(() => {
   if (engaged) renderTransport();

@@ -1,7 +1,7 @@
 {
   "title": "眠声",
   "description": "离线助眠混音。雨声、远雷、海浪、风扇、轻钢琴等可独立调节，支持本地音频、睡眠定时淡出和一行配方。",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "category": "media",
   "icon": "moon",
   "icon_style": "solid",
@@ -15,5 +15,5 @@
     "save_files": true,
     "socket_tcp": false
   },
-  "notes": "切换场景不重置剩余睡眠定时；收藏写入失败时明确提示，并提供配方文字供复制。"
+  "notes": "混音设置、每份收藏和每个导入音频分开保存，旧页面调音量不会覆盖另一页添加的收藏或声音。"
 }
