@@ -7,6 +7,9 @@ import {stadiumScene,campusRun} from '../campus-track.js';
 
 const [trackX,trackZ]=trackCentre;
 const south=[-3399.0,2158.8,.84];
+const geeseBench=[-4211,1114];
+const geeseSeat=Object.freeze({x:geeseBench[0],z:geeseBench[1],yaw:0,
+  stand:Object.freeze([geeseBench[0],geeseBench[1]+.92])});
 const labelFor=(g,w,h,title,fill='#bda16a')=>{
   g.clearRect(0,0,w,h);g.fillStyle='#3d4b43';g.fillRect(0,0,w,h);g.fillStyle=fill;
   g.font='650 '+Math.round(h*.59)+'px "Noto Sans CJK SC", sans-serif';g.textAlign='center';g.textBaseline='middle';
@@ -328,7 +331,7 @@ export function qingyuanCampus(ctx,scene,atlas,K,{mapFill,solid,toast,audio}){
   ]);
   walks(T,root,campusWalks,K,stone);
   const lightSites=[];
-  for(const [X,Z] of [[-3398,2146],[-3430,2119],[-4088,1378],[-4117,1351.8],[-4358,1387],[-4211,1114],[-4173,1107],
+  for(const [X,Z] of [[-3398,2146],[-3430,2119],[-4088,1378],[-4117,1351.8],[-4358,1387],geeseBench,[-4173,1107],
     [-3962,488],[-3931,553],[-3932,782],[-3866,1773]]){
     kit.bench(X,Z,2.40);
     kit.cyl(X+3.0,1.98,Z,.104,3.96,.10,'#788a84');
@@ -370,6 +373,11 @@ export function qingyuanCampus(ctx,scene,atlas,K,{mapFill,solid,toast,audio}){
   const blockers=[atlas.library,atlas.gym].map(ring=>({ring,xs:ring.map(p=>p[0]),zs:ring.map(p=>p[1])}))
     .map(({ring,xs,zs})=>({ring,w:Math.min(...xs),e:Math.max(...xs),n:Math.min(...zs),s:Math.max(...zs)}));
   return {views,race,docks,lightSites,
+    rest(x,z){
+      // This existing bench faces +Z. Stay outside its original collision body.
+      const front=z-geeseSeat.z;
+      return front>.75&&front<1.35&&Math.abs(x-geeseSeat.x)<=.88?geeseSeat:null;
+    },
     lightPaths:campusWalks.filter(([name])=>name).map(([,width,points])=>[points,width,34]),
     blocked(x,z,driving){
       if(x>-3260||x< -4530||z<360||z>2020)return false;

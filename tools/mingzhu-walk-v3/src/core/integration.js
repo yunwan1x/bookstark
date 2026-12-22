@@ -306,7 +306,9 @@ function __mzStreetTarget(collect){
   }
   if(detail)return {...detail,prompt:detail.stall?__mzMarkets.prompt(detail.stall,vxt/1000):'坐在街边长椅上'};
   const marker=Math.abs(a9)<.6&&__mzTown.nearest(o9,s9);
-  return marker?{marker,prompt:marker.kind==='order'?'查看餐架':'阅读地标铭牌'}:null;
+  if(marker)return {marker,prompt:marker.kind==='order'?'查看餐架':'阅读地标铭牌'};
+  const campusBench=Math.abs(a9)<.60&&__mzQingyuan?.rest?.(o9,s9);
+  return campusBench&&__mzAccessOnFoot()?{bench:campusBench,prompt:'坐在鹅池边长椅上'}:null;
 }
 const __mzMealWallet={
   get cash(){return __mzDispatch.state.cash;},
