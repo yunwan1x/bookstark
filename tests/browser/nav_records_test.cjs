@@ -15,9 +15,11 @@ const assert = require('node:assert/strict');
       if (msg.type() === 'error') console.log(msg.text().slice(0, 230));
     });
     page.on('response', async (r) => {
-      if (r.status() >= 400 && r.status() !== 404) console.log(r.url(), (await r.text()).slice(0, 128));
+      if (r.status() >= 400 && r.status() !== 404)
+        console.log(r.url(), (await r.text().catch(() => '')).slice(0, 128));
     });
-    const batches = [], urls = [];
+    const batches = [],
+      urls = [];
     page.on('request', (req) => {
       urls.push(req.url());
       if (req.url().endsWith('/db')) {
@@ -99,7 +101,7 @@ const assert = require('node:assert/strict');
       dt.items.add(new File([bytes], 'a.png', { type: 'image/png' }));
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     });
-    await frame.locator('.editor-picture img[src]').evaluate(img => img.decode());
+    await frame.locator('.editor-picture img[src]').evaluate((img) => img.decode());
     await context.setOffline(false);
     await page.evaluate(() => BookStarkMarketStore.flushOfflineQueue(244));
     await editor.press('Control+Enter');
@@ -144,69 +146,196 @@ const assert = require('node:assert/strict');
     );
     await other.goto(remoteOrigin + '/tools/run/245');
     await other.frameLocator('#marketFrameHost iframe').locator('#write').waitFor({ state: 'attached' });
-    await other.close();
-    const popup = page.waitForEvent('popup');
-    const result = page.evaluate(
-      (address) => BookStarkMarketStore.get('', 244).then((meta) => BookStarkSync.start(meta, address)),
-      remoteOrigin + '/tools/run/245',
-    );
-    await page.locator('.tool-transfer .bs-btn-primary').click();
-    const peer = await popup;
-    peer.setDefaultTimeout(9000);
-    await peer.locator('.tool-transfer .bs-btn-primary').click();
-    await page.locator('.tool-transfer .bs-btn-primary').click();
-    await peer.locator('.tool-transfer .bs-btn-primary').click();
-    assert.equal(await result, '同步完成');
+    const peer = other;
+    const remote = peer.frameLocator('#marketFrameHost iframe');
+    const openBackup = async (f) => {
+      await f.locator('#settingsMenuBtn').click();
+      await f.locator('#settingsTabs button').nth(1).click();
+    };
+    const confirm = async (p) => p.locator('.tool-transfer .bs-btn-primary').click();
+    await openBackup(remote);
+    await remote.locator('#syncManage summary').click();
+    await remote.locator('#issueToken').click();
+    await confirm(peer);
+    const token = await peer.locator('.tool-transfer input').inputValue();
+    assert.ok(token.startsWith('bsn1_'));
+    await peer.locator('.tool-transfer .bs-btn-cancel').click();
+    await openBackup(frame);
+    await frame.locator('#syncNotesBtn').click();
+    await page.locator('.tool-transfer input').first().fill(remoteOrigin);
+    await page.locator('.tool-transfer input').last().fill(token);
+    await confirm(page);
+    await frame.getByText('立即同步', { exact: true }).waitFor();
+    await frame.locator('#syncNotesBtn').click();
+    await frame.locator('#syncSummary').filter({ hasText: '上次同步' }).waitFor();
+    console.log(await frame.locator('#syncSummary').innerText());
+    if (process.env.NAV_SHOTS) {
+      await frame.locator('#toast').waitFor({ state: 'hidden' });
+      await frame.locator('#settingsMenu').screenshot({ path: process.env.NAV_SHOTS + '/sync-desktop.png' });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await frame.locator('#settingsMenu').screenshot({ path: process.env.NAV_SHOTS + '/sync-mobile.png' });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+    await frame.locator('#closeSettings').click();
     await page.reload();
+    await peer.reload();
     await frame.locator('#memoGrid article').first().waitFor({ state: 'attached' });
     assert.equal(await frame.locator('#memoGrid article').count(), 4);
-    await peer.waitForTimeout(800);
-    const remote = peer.frameLocator('#marketFrameHost iframe');
     await remote.locator('[data-view-tab=notes]').click();
     await remote.locator('.memo-image img[src]').evaluate((img) => img.decode());
     assert.equal(await remote.locator('#memoGrid article').count(), 4);
     console.log('PASS two-way merge with attachments');
-    assert.ok(urls.some(u => /images\/[a-f0-9]{64}\?preview=1/.test(u)));
-    assert.ok(!urls.some(u => decodeURIComponent(u).includes('/files/attachments/')));
-    const openBackup = async f => {
-      await f.locator('#settingsMenuBtn').click();
-      await f.locator('#settingsTabs button').nth(1).click();
-    };
+    assert.ok(urls.some((u) => /images\/[a-f0-9]{64}\?preview=1/.test(u)));
+    assert.ok(!urls.some((u) => decodeURIComponent(u).includes('/files/attachments/')));
     await openBackup(frame);
     const download = page.waitForEvent('download');
     await frame.locator('#exportZipBtn').click();
     const zip = require('node:fs').readFileSync(await (await download).path());
+    await frame.locator('#closeSettings').click();
     const damaged = Buffer.from(zip);
     const offset = damaged.indexOf(Buffer.from('89504e47', 'hex'));
     assert.ok(offset > 0);
     damaged[offset] ^= 1;
+    const sync = (action) =>
+      page.evaluate(
+        async (action) => BookStarkSync.run(await BookStarkMarketStore.get('', 244), action),
+        action,
+      );
+    const records = async (p, id, changes = []) =>
+      p.evaluate(
+        async ({ id, changes }) => {
+          const m = await BookStarkMarketStore.get('', id);
+          const db = (q) => BookStarkMarketStore.database(id, m.revision, m.instance, 'nav-notes', q);
+          if (changes.length)
+            await db({
+              op: 'batch',
+              rows: changes.map(
+                ([id, version, content, pinned = false, archived = false, createdAt = 1]) => ({
+                  bucket: 'notes',
+                  id,
+                  version,
+                  value:
+                    content === null
+                      ? null
+                      : { rank: 1, item: { id, content, pinned, archived, createdAt, updatedAt: createdAt } },
+                }),
+              ),
+            });
+          const { rows } = await db({ op: 'snapshot' });
+          return rows
+            .filter((r) => r.bucket === 'notes' || r.bucket === 'trash')
+            .sort((a, b) => a.id.localeCompare(b.id));
+        },
+        { id, changes },
+      );
+    await records(page, 244, [
+      ['zz-dup', 0, '一样的正文', true, true, 10],
+      ['ww-space', 0, '一样的正文 '],
+    ]);
+    await records(peer, 245, [
+      ['aa-dup', 0, '一样的正文', false, false, 20],
+      ['mm-dup', 0, '一样的正文', false, false, 15],
+    ]);
+    assert.equal((await sync('sync')).duplicates, 2);
+    const both = () => Promise.all([records(page, 244), records(peer, 245)]);
+    const snapshot = await both();
+    for (const rows of snapshot) {
+      const active = rows.filter((r) => r.bucket === 'notes' && r.value).map((r) => r.value.item);
+      const same = active.filter((r) => r.content === '一样的正文');
+      assert.equal(same.length, 1);
+      assert.deepEqual(same[0], {
+        id: 'aa-dup',
+        content: '一样的正文',
+        createdAt: 10,
+        updatedAt: 20,
+        pinned: true,
+        archived: false,
+      });
+      assert.ok(active.some((r) => r.content === '一样的正文 '));
+      const trash = rows.filter((r) => r.bucket === 'trash');
+      assert.equal(trash.length, 1);
+      assert.equal(trash[0].value.item.reason, 'dedup');
+    }
+    for (let i = 0; i < 2; i++) {
+      const r = await sync('sync');
+      assert.deepEqual([r.duplicates, r.sent, r.received, r.conflicts], [0, 0, 0, 0]);
+      assert.deepEqual(await both(), snapshot);
+    }
+    console.log('PASS deterministic exact dedup, metadata union, whitespace, two idempotent repeats');
+    const version = (rows) => rows.find((r) => r.id === 'aa-dup').version;
+    await records(page, 244, [['aa-dup', version(snapshot[0]), '本站修改']]);
+    await records(peer, 245, [['aa-dup', version(snapshot[1]), '远端修改']]);
+    assert.equal((await sync('sync')).conflicts, 1);
+    await openBackup(frame);
+    await frame.locator('#syncConflicts').click();
+    await page.locator('.tool-transfer').getByText('采用远端').click();
+    await frame.locator('#syncConflicts').waitFor({ state: 'hidden' });
+    await frame.locator('#closeSettings').click();
+    for (const rows of await both())
+      assert.equal(rows.find((r) => r.id === 'aa-dup').value.item.content, '远端修改');
+    await page.evaluate(async () =>
+      BookStarkSync.run(await BookStarkMarketStore.get('', 244), 'mode', 'open'),
+    );
+    await records(peer, 245, [['auto', 0, '自动同步']]);
+    await page.reload();
+    await frame.locator('[data-view-tab=notes]').click();
+    await frame.getByText('自动同步', { exact: true }).first().waitFor();
+    await page.bringToFront();
+    await frame.locator('#settingsMenuBtn').evaluate((el) => {
+      const w = el.ownerDocument.defaultView;
+      const interval = w.setInterval.bind(w);
+      w.setInterval = (cb, ms, ...rest) => {
+        if (ms === 900000) w.testTick = cb;
+        return interval(cb, ms, ...rest);
+      };
+    });
+    await openBackup(frame);
+    await frame.locator('#syncMode').selectOption('15');
+    await frame.locator('#syncHint').waitFor();
+    await records(peer, 245, [['auto', 1, '定时更新']]);
+    await frame.locator('#syncHint').evaluate((el) => el.ownerDocument.defaultView.testTick());
+    await frame.locator('#syncSummary').filter({ hasText: '上次同步' }).waitFor();
+    await frame.locator('#closeSettings').click();
+    await frame.getByText('定时更新', { exact: true }).first().waitFor();
+    console.log('PASS scheduled 15-minute callback');
+    await openBackup(remote);
+    if (!(await remote.locator('#syncManage').evaluate((el) => el.open)))
+      await remote.locator('#syncManage summary').click();
+    await remote.locator('#revokeToken').click();
+    await confirm(peer);
+    await remote.locator('#revokeToken').waitFor({ state: 'hidden' });
+    await assert.rejects(sync('sync'), /撤销/);
+    console.log('PASS conflict center, sync on open, remote token revocation');
     await peer.evaluate(async () => {
       const m = await BookStarkMarketStore.get('', 245);
       await BookStarkMarketStore.clearData(245, m.revision, m.instance);
     });
     await peer.reload();
     await openBackup(remote);
-    const upload = buffer => remote.locator('#zipInput').setInputFiles({
-      name: 'test.zip', mimeType: 'application/zip', buffer,
-    });
+    const upload = (buffer) =>
+      remote.locator('#zipInput').setInputFiles({
+        name: 'test.zip',
+        mimeType: 'application/zip',
+        buffer,
+      });
     await upload(damaged);
     await remote.getByText(/ZIP 校验失败/).waitFor();
     assert.equal(await remote.locator('#restoreDialog').count(), 0);
     await upload(zip);
     await remote.getByText(/1 张原图/).waitFor();
     await remote.locator('#mergeData').click();
-    await remote.locator('#restoreDialog').waitFor({state:'detached'});
+    await remote.locator('#restoreDialog').waitFor({ state: 'detached' });
     await remote.locator('[data-view-tab=notes]').click();
     assert.equal(await remote.locator('#memoGrid article').count(), 6); // includes two starter notes
     await openBackup(remote);
     await upload(zip);
     await remote.locator('#replaceData').click();
     await remote.locator('#confirmReplace').click();
-    await remote.locator('#restoreDialog').waitFor({state:'detached'});
+    await remote.locator('#restoreDialog').waitFor({ state: 'detached' });
     await peer.waitForLoadState('networkidle');
     await peer.reload();
     await remote.locator('[data-view-tab=notes]').click();
-    await remote.locator('.memo-image img[src]').evaluate(img => img.decode());
+    await remote.locator('.memo-image img[src]').evaluate((img) => img.decode());
     assert.equal(await remote.locator('#memoGrid article').count(), 4);
     console.log('PASS image ZIP validated, damaged image rejected, clean install restored');
     await page.evaluate(async () => {

@@ -18,13 +18,14 @@
       throw Error('permission_denied');
     return {
       meta,
+      member,
       request: (options, name = 'nav-notes') =>
         store.database(...args, name, { ...options, onlineOnly: true }),
       image: (method, key, data) => store.file(...args, method, key, data, 'image'),
       file: (method, path, data) => store.file(...args, method, path, data),
     };
   }
-  function ask(title, text, actions, initial) {
+  function ask(title, text, actions, initial, options = {}) {
     return new Promise((resolve) => {
       const dialog = document.createElement('dialog');
       dialog.className = 'tool-transfer';
@@ -45,6 +46,21 @@
           'width:100%;padding:10px;border-radius:8px;border:1px solid #8597ac80;margin-bottom:12px';
         dialog.append(field);
       }
+      if (options.readOnly) {
+        field.readOnly = true;
+        field.onclick = () => field.select();
+      }
+      const secret = document.createElement('input');
+      if (options.token) {
+        field.placeholder = 'https://notes.example.com';
+        field.setAttribute('aria-label', '远端地址');
+        secret.style.cssText = field.style.cssText;
+        secret.type = 'password';
+        secret.autocomplete = 'new-password';
+        secret.placeholder = '粘贴远端生成的随记令牌';
+        secret.setAttribute('aria-label', '随记令牌');
+        dialog.append(secret);
+      }
       const bar = document.createElement('div');
       bar.style.cssText = 'display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px';
       for (const [index, label] of ['取消', ...actions].entries()) {
@@ -57,7 +73,11 @@
       dialog.append(bar);
       dialog.onclose = () => {
         dialog.remove();
-        resolve({ choice: Number(dialog.returnValue), value: field.value.trim() });
+        resolve({
+          choice: Number(dialog.returnValue),
+          value: field.value.trim(),
+          token: secret.value.trim(),
+        });
       };
       document.body.append(dialog);
       dialog.showModal();

@@ -344,7 +344,7 @@
     rename:(name,to)=>fileRequest('rename',name,undefined,{to}),move:(name,to)=>fileRequest('move',name,undefined,{to}),
     copy:(name,to)=>fileRequest('copy',name,undefined,{to})},secrets:{get:name=>fileRequest('secret_get',name),set:(name,value)=>typeof value==='string'&&value.length<=1024*1024?fileRequest('secret_set',name,undefined,{value}):Promise.reject(Error('invalid_secret')),remove:name=>fileRequest('secret_remove',name)}};
 
-    window.BookStark.syncNotes=address=>fileRequest('syncNotes',address);
+    window.BookStark.syncNotes=(action,mode)=>fileRequest('syncNotes',action,undefined,{mode});
     window.BookStark.images={
       read:(key,preview=false)=>fileRequest('imageRead',key,undefined,{preview}),
       write:async(key,value)=>{
@@ -459,7 +459,6 @@
   try{
    meta=await store.snapshot(id);
    updateIdentity(meta);
-   if(location.hash.startsWith('#note-sync='))BookStarkSync.receive(meta).catch(()=>BSDialog.toast('连接失败，请先登录对方站点','warning'));
    if(meta.spatial?.template)pullRoot.dataset.room=meta.spatial.template;
    values=Object.assign(Object.create(null),meta.values||{});info.disabled=false;exportButton.disabled=false;clearDataButton.disabled=false;document.getElementById("toolRuntimeExportPackage").hidden=meta.distribution!=="files";
    newTab.hidden=!!window.BookStarkHost?.available;if(window.BookStarkClient)Promise.resolve(BookStarkClient.ready).then(ready=>{if(ready)newTab.hidden=true;}).catch(()=>{});
@@ -600,10 +599,7 @@
      const options=item.options||{},operation={op:item.method,path:item.name,to:options.to,recursive:options.recursive===true,value:options.value};
      const task=item.method==='imageRead'?store.file(id,meta.revision,meta.instance,'GET',item.name,undefined,options.preview===true?'preview':'image').then(content=>({content})):
        item.method==='imageWrite'?store.file(id,meta.revision,meta.instance,'PUT',item.name,item.content,'image').then(result=>({result})):
-       item.method==='syncNotes'?BookStarkSync.start(meta,item.name).then(result=>{
-         if(result==='同步完成')setTimeout(()=>location.reload(),500);
-         return {result};
-       }):
+       item.method==='syncNotes'?BookStarkSync.run(meta,item.name,options.mode).then(result=>({result})):
        item.method==='publishNote'?Promise.resolve().then(()=>BookStarkTransfer.publish(BookStarkTransfer.context(meta),item.name)).then(result=>({result})):
        item.method==='database'&&item.name.startsWith('host_')?Promise.reject(Error('reserved_database')):
        item.method==='database'?store.database(id,meta.revision,meta.instance,item.name,options).then(result=>({result})):['GET','PUT'].includes(item.method)?store.file(id,meta.revision,meta.instance,item.method,item.name,item.content).then(content=>content?.offlineQueued?{result:content}:{content}):store.fileOperation(id,meta.revision,meta.instance,operation).then(result=>({result}));

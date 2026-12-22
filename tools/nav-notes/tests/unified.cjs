@@ -77,6 +77,50 @@ module.exports = async function unified({browser, url, errors}) {
     await click('[data-view-tab=notes]');
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'notes overflow at '+width);
   }
+  await p.evaluate(() => {
+    const key = 'bookstark_nav_notes_v1';
+    const data = JSON.parse(localStorage.getItem(key));
+    data.trash = ['周末采购清单 · 咖啡豆、燕麦奶', 'Figma', '项目评审记录', 'GitHub', '下周出行计划'].map((title,i)=>({
+      id:'trash-'+i, kind:i%2?'links':'notes', index:i, deletedAt:Date.now()-86400000*i,
+      item:i%2?{...data.links[0],id:'link-'+i,title,iconMode:'icon',defaultUrl:'https://'+title.toLowerCase()+'.com',icon:'brand-'+title.toLowerCase()}:{id:'note-'+i,content:title},
+      reason:i===0?'dedup':undefined
+    }));
+    localStorage.setItem(key,JSON.stringify(data));
+  });
+  await p.reload();
+  for (const width of [1280,390,320]) {
+    await p.setViewportSize({width,height:844});
+    await click('#settingsMenuBtn');
+    await click('[aria-controls=general]');
+    const box = await p.locator('#settingsMenu').boundingBox();
+    await click('#trashCount');
+    assert.deepEqual(await p.locator('#settingsMenu').boundingBox(),box);
+    assert.equal(await p.locator('dialog[open]').count(),1);
+    assert.equal(await p.locator('#trashCount').innerText(),'5');
+    assert.equal(await p.locator('#trashPanel .trash-tag').innerText(),'同步去重');
+    assert.ok(await p.locator('#trashPanel').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    if(process.env.NAV_SHOTS)await p.locator('#settingsMenu').screenshot({path:process.env.NAV_SHOTS+'/trash-'+width+'.png'});
+    await click('[data-purge]');
+    await p.keyboard.press('Escape');
+    assert(await p.isVisible('#trashPanel'));
+    assert.equal((await read()).trash.length,5);
+    await click('#closeSettings');
+  }
+  await click('#settingsMenuBtn');
+  await click('[data-purge]');
+  await click('#confirmPurge');
+  assert.equal((await read()).trash.length,4);
+  await click('#emptyTrash');
+  await click('#cancelPurge');
+  assert.equal((await read()).trash.length,4);
+  await click('#emptyTrash');
+  await click('#confirmPurge');
+  assert.equal((await read()).trash.length,0);
+  assert(await p.isHidden('#trashCount'));
+  await click('[aria-controls=backup]');
+  assert(await p.isVisible('#backup'));
+  await p.reload();
+  assert.equal((await read()).trash.length,0);
   await p.close();
   console.log('PASS: inline URL persistence, batch move/delete, selective restore, note actions, responsive workspace');
 };

@@ -76,3 +76,56 @@ html:has(#settingsMenu:not([hidden])) { overflow: hidden; }
 @media(max-width:380px) {
   .theme-pills button { font-size:12px; }
 }
+
+#crossSite { border:1px solid var(--border); padding:14px; border-radius:14px; margin-bottom:16px; }
+#crossSite .snapshot-title { margin-bottom:4px; }
+#crossSite .quiet { font-size:13px; line-height:1.65; margin:6px 0 10px; }
+#peerName { font-size:14px; font-weight:550; overflow-wrap:anywhere; }
+#backup #syncNotesBtn { background:var(--primary); color:white; padding:8px 15px; }
+#backup #syncConflicts { background:var(--primary-soft); color:var(--primary); width:100%; margin:4px 0 10px; }
+#syncModeRow:not([hidden]) { display:flex; align-items:center; justify-content:space-between; font-size:14px; }
+#syncMode { font:inherit; padding:7px; border-radius:9px; border:1px solid var(--border); color:var(--text); background:var(--surface); }
+#syncManage { border-top:1px solid var(--border); padding-top:10px; margin-top:10px; font-size:14px; }
+#syncManage summary { cursor:pointer; color:var(--text-2); }
+#syncManage .file-actions { flex-wrap:wrap; }
+#syncManage button { flex:auto; }
+#syncSummary[data-error] { color:var(--danger); }
+
+#trashCount, .trash-tag {
+  display:inline-block; margin-left:6px; font-size:12px; font-weight:600;
+  line-height:20px; color:var(--primary); background:var(--primary-soft);
+  padding-inline:7px; border-radius:12px; vertical-align:middle;
+}
+#trashPanel {
+  display:flex; flex-direction:column; min-width:0; min-height:0;
+  padding:14px 2px 0; gap:8px; flex:1;
+}
+#trashPanel .desk-tabs { flex:none; }
+#trashPanel #pickTrash { color:var(--primary); }
+#trashRows { overflow:auto; overscroll-behavior:contain; min-height:0; flex:1; }
+#trashRows strong { font-size:15px; overflow-wrap:anywhere; }
+#trashRows small { margin-top:4px; font-size:13px; }
+#trashRows .trash-icon { display:flex; align-items:center; color:var(--text-2); }
+#trashRows button { min-height:40px; min-width:38px; color:var(--primary); font-size:14px; border-radius:9px; }
+#trashRows [data-purge] { color:var(--text-2); font-size:18px; }
+#trashRows [data-purge]:hover { color:var(--danger); background:var(--surface); }
+#trashActions, #trashConfirm {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px; flex:none;
+  border-top:1px solid var(--border); padding-top:12px; justify-content:flex-end;
+}
+#trashWarning { margin:0; flex:1 1 180px; font-size:14px; overflow-wrap:anywhere; }
+#emptyTrash { margin-right:auto; }
+#confirmPurge { color:white; background:var(--danger); }
+.trash-empty { color:var(--text-2); text-align:center; padding-top:clamp(24px,12vh,120px); }
+.trash-empty svg { font-size:32px; margin-bottom:8px; }
+@media (max-width:850px) {
+  #settingsMenu[open] { height:min(700px,88dvh); }
+  #settingsMenu .settings-title, #settingsTabs { flex:none; }
+  #trashRows .desk-row { padding:10px 6px; gap:4px; }
+  #trashRows .trash-icon { display:none; }
+  #trashRows .desk-row > div { padding-left:4px; }
+  #trashCount { margin-left:3px; padding-inline:5px; }
+}
+#trashBtn.active #trashCount { background:var(--accent); color:#fff; }
+#trashRows .trash-icon .mark { width:24px; height:24px; }
+#trashActions .btn, #trashConfirm .btn { min-height:40px; font-size:14px; }

@@ -36,7 +36,7 @@ func InitFilesDB(path string) error {
  CREATE VIRTUAL TABLE IF NOT EXISTS record_search USING fts5(text,tokenize='trigram');
  CREATE TRIGGER IF NOT EXISTS records_drop AFTER DELETE ON records WHEN old.body IS NOT NULL BEGIN
  DELETE FROM record_search WHERE rowid=old.seq; END;
- ` + imageSchema)
+ ` + imageSchema + noteSyncSchema)
 	if err != nil {
 		db.Close()
 		return err
@@ -84,6 +84,9 @@ func ClearToolRecords(member, id int64, root string) error {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err = tx.Exec("DELETE FROM note_sync WHERE owner=? AND tool=?", member, id); err != nil {
+		return err
+	}
 	if _, err = tx.Exec("DELETE FROM records WHERE owner=? AND tool=? AND root=?", member, id, root); err != nil {
 		return err
 	}

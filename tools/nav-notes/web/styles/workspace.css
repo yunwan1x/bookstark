@@ -89,7 +89,7 @@ body, .topbar { background:var(--bg); }
   #settingsTabs { flex-direction:column; gap:6px; border:0; }
   #settingsTabs button { text-align:left; padding-left:14px; border-radius:10px; }
   #settingsTabs button.active { background:var(--primary-soft); border:none; }
-  #general,#backup { padding:18px; background:var(--surface); border:1px solid var(--border); border-radius:14px; }
+  #general,#backup,#trashPanel { padding:18px; background:var(--surface); border:1px solid var(--border); border-radius:14px; }
 }
 @media(max-width:850px) {
   .desktop,.group-tab :is(i,svg,small),#linkHeading { display:none; }
@@ -140,7 +140,7 @@ body, .topbar { background:var(--bg); }
 #urlGrid .url-tile:focus-visible { outline:2px solid var(--primary); }
 #urlGrid:has(.inline-link[open]) { align-items:start; }
 #appRoot:has(.inline-link[open]) .mode-switch { display:none; }
-#trashDialog .desk-tabs button { white-space:nowrap; padding-inline:6px; }
+#trashPanel .desk-tabs button { white-space:nowrap; padding-inline:6px; }
 #trashRows input { width:20px; height:20px; flex:none; }
 #linkDialog.inline-link { overflow:hidden; }
 

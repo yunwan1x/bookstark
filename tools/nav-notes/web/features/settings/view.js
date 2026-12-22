@@ -17,7 +17,11 @@ export const settings = `
     </button>
     <dialog id="settingsMenu" aria-label="设置" hidden>
 <div class="settings-title">设置<button id="closeSettings" aria-label="关闭">×</button></div>
-<nav id="settingsTabs"><button class="active">通用</button><button>数据与备份</button><button type="button" id="trashBtn">回收站</button></nav>
+<nav id="settingsTabs" aria-label="设置页面">
+  <button class="active" aria-controls="general" aria-pressed="true">通用</button>
+  <button aria-controls="backup" aria-pressed="false">数据与备份</button>
+  <button id="trashBtn" aria-controls="trashPanel" aria-pressed="false">回收站<span id="trashCount" hidden></span></button>
+</nav>
 <div id="general">
 <div class="menu-sec-title">外观主题</div>
 <div class="theme-pills" id="themePills" role="radiogroup" aria-label="外观主题">
@@ -46,10 +50,19 @@ export const settings = `
 <label class="menu-check-row">紧凑排列<input type="checkbox" id="compactMode"></label>
 <label class="menu-check-row">轻量模式 · 减少阴影和动效<input type="checkbox" id="lightMode"></label>
 </div><div id="backup" hidden>
-<div id="crossSite" hidden><div class="snapshot-title">跨站双向同步
-<button type="button" id="syncNotesBtn">连接站点</button></div>
-<p class="quiet">仅速记与图片 · 两端确认后合并</p></div>
-<div id="workspaceStatus"></div>
+<section id="crossSite" hidden>
+<div class="snapshot-title"><span>跨站同步</span>
+<button type="button" id="syncNotesBtn">绑定远端</button></div>
+<div id="peerName" hidden></div>
+<p id="syncSummary" role="status" class="quiet">仅同步已保存的速记和图片，正文完全相同会合并。</p>
+<button type="button" hidden id="syncConflicts"></button>
+<label id="syncModeRow" hidden>同步方式
+<select id="syncMode"><option value="manual">手动</option><option value="open">打开时</option><option value="15">每 15 分钟</option><option value="60">每小时</option></select></label>
+<p id="syncHint" class="quiet" hidden>定时同步仅在工具打开时运行。</p>
+<details id="syncManage"><summary>本站令牌与连接管理</summary>
+<p class="quiet">在被连接的站点生成令牌，再到另一站绑定。只需绑定一端。</p>
+<div class="file-actions"><button type="button" id="issueToken">生成本站令牌</button><button type="button" id="revokeToken" hidden>撤销令牌</button><button type="button" id="unbindSite" hidden>解除绑定</button></div>
+</details></section><div id="workspaceStatus"></div>
 <div id="zipBackup" hidden>
 <div class="file-actions">
 <button type="button" id="exportZipBtn"><i class="fa-solid fa-download"></i> 导出 ZIP</button>
@@ -71,6 +84,22 @@ export const settings = `
 <hr>
 <button type="button" id="clearSamplesBtn" class="danger-item"><i class="fa-solid fa-trash-can"></i> 清空网址、速记和回收站</button>
 </div>
+<section id="trashPanel" aria-label="回收站" hidden>
+  <div class="desk-tabs">
+    <button data-type="">全部</button><button data-type="links">网址</button>
+    <button data-type="notes">速记</button><button id="pickTrash">多选</button>
+  </div>
+  <div id="trashRows"></div>
+  <div id="trashActions">
+    <button id="emptyTrash" class="btn btn-danger-ghost">清空回收站</button>
+    <button id="recoverAll" class="btn btn-primary">全部恢复</button>
+  </div>
+  <div id="trashConfirm" hidden>
+    <p id="trashWarning" role="alert"></p>
+    <button id="cancelPurge" class="btn">取消</button>
+    <button id="confirmPurge" class="btn">永久删除</button>
+  </div>
+</section>
     </dialog>
   </div>
   <input type="file" id="importFileInput" accept="application/json,.json" hidden>

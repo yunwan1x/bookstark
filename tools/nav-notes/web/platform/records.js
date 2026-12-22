@@ -184,3 +184,18 @@ export function snapshotParts() {
   }
   return { settings: rows.get(key('settings', 'workspace')).value, output };
 }
+
+// Refresh only the two collections the sync host can change. Never swap an
+// editor's backing rows while a user edit is pending.
+export async function refreshSynced(data, canApply) {
+  await settled();
+  const snapshot = await db.snapshot();
+  if (busy || failure || snapshot.offline || !canApply()) return false;
+  for (const bucket of ['notes', 'trash']) {
+    const slice = snapshot.rows.filter(r => r.bucket === bucket);
+    for (const r of slice) rows.set(key(bucket, r.id), r);
+    data[bucket] = slice.filter(r => r.value).sort((a,b) => a.value.rank-b.value.rank).map(r => r.value.item);
+  }
+  lazy = false;
+  return true;
+}

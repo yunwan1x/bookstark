@@ -1,3 +1,4 @@
+import { bindTrash, refreshTrash } from './trash.js';
 import { needsNotes } from '../../platform/records.js';
 import { ensureNotes } from '../../app/store.js';
 import { refreshSnapshots } from './history.js';
@@ -44,25 +45,39 @@ export function bindDrawer() {
   }
   updateDisplay();
   $('closeSettings').onclick = closeSettingsMenu;
-  $('settingsTabs').onclick = ({ target }) => {
-    if (target.id === 'trashBtn' || !target.matches('button')) return;
-    for (const tab of target.parentNode.children) tab.classList.toggle('active', tab === target);
-    $('general').hidden = target !== target.parentNode.firstElementChild;
-    $('backup').hidden = !$('general').hidden;
-    if (!$('backup').hidden) refreshSnapshots();
+  const cancelPurge = bindTrash();
+  $('settingsMenu').oncancel = (event) => {
+    if (cancelPurge()) event.preventDefault();
+    else closeSettingsMenu();
   };
-  $('settingsMenuBtn').onclick = async (e) => {
-    e.stopPropagation();
-    if(needsNotes()&&!await ensureNotes())return;
+  function updatePanel() {
+    refreshTrash();
+    if (!$('backup').hidden) {
+      refreshSnapshots();
+      document.dispatchEvent(new Event('sync-status'));
+    }
+  }
+  $('settingsTabs').onclick = ({ target }) => {
+    const selected = target.closest('button');
+    if (!selected || selected.classList.contains('active')) return;
+    for (const tab of $('settingsTabs').children) {
+      const active = tab === selected;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-pressed', String(active));
+      $(tab.getAttribute('aria-controls')).hidden = !active;
+    }
+    updatePanel();
+  };
+  $('settingsMenuBtn').onclick = async () => {
+    if (needsNotes() && !await ensureNotes()) return;
     const menu = $('settingsMenu');
     const open = menu.hidden;
-    if (open && !$('backup').hidden) refreshSnapshots();
+    if (open) updatePanel();
     if (!open) return closeSettingsMenu();
     menu.hidden = false;
     menu.showModal();
     $('settingsMenuBtn').setAttribute('aria-expanded', String(open));
   };
-  $('settingsMenu').oncancel = closeSettingsMenu;
   $('settingsMenu').onclick = (e) => {
     if (e.target !== e.currentTarget) return;
     const box = e.target.getBoundingClientRect();

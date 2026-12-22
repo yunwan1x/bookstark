@@ -286,6 +286,9 @@ func Setup() *gin.Engine {
 	controllers.RegisterWebRTCSignalingRoutes(r)
 
 	// Auth required
+	r.POST("/api/note-sync", controllers.NoteExchange)
+	r.GET("/api/note-sync/images/:digest", controllers.NoteExchange)
+	r.PUT("/api/note-sync/images/:digest", controllers.NoteExchange)
 	auth := r.Group("/")
 	auth.Use(middleware.OfflineHeaders, middleware.AuthRequired(), middleware.CheckOfflineOwner)
 	// CSRF 中间件仅保护需要认证的路由
@@ -318,6 +321,7 @@ func Setup() *gin.Engine {
 		auth.GET("/api/tool-installs/:id", controllers.GetToolInstall)
 		auth.GET("/api/tool-installs/:id/storage", controllers.GetToolInstallStorage)
 		auth.POST("/api/tool-installs/:id/db", controllers.ToolDatabase)
+		auth.POST("/api/tool-installs/:id/note-sync", controllers.NoteSyncConfig)
 		auth.GET("/api/tool-installs/:id/images/:digest", controllers.ToolImage)
 		auth.PUT("/api/tool-installs/:id/images/:digest", controllers.ToolImage)
 		auth.GET("/api/tool-installs/:id/export", controllers.ExportToolInstall)
