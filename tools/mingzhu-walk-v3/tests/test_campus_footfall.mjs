@@ -17,7 +17,7 @@ const row=(id,z,slot)=>({id,slot,campus:true,verifiedPaving:true,source:'plaza',
 const south=row('south',0,10),north=row('north',18,13),day={minute:720};
 function setup({runner=pilotFootfall,paths=[south,north],features=[],open=healthy,clearStreet=healthy,
  waterAt=()=>false,campusClear=healthy,section=false,minute=()=>day.minute,groundFn=ground,places={},
- camera=new T.PerspectiveCamera(),campusPriorityAt,garden,school,greenway,poseLog=[]}={}){
+ camera=new T.PerspectiveCamera(),campusPriorityAt,garden,school,greenway,publishing,poseLog=[]}={}){
  const world=new T.Group(),made=[],released=[],scopes=[];
  function actor(seed,pose){
    const a=new T.Group(),state={seed,pose};made.push(state);
@@ -28,7 +28,7 @@ function setup({runner=pilotFootfall,paths=[south,north],features=[],open=health
  }
  const ctx={T,camera,minute,streetActor:actor,schoolActor:(profile,pose)=>actor(profile.design,pose)};
  const p=runner(ctx,world,places,open,groundFn,{features,sections:section||undefined,
-  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,garden,school,greenway,waterAt,clearStreet});
+  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,garden,school,greenway,publishing,waterAt,clearStreet});
  const visible=()=>p.root.children.filter(a=>a.visible).map(a=>({id:a.userData.footfallId,seed:a.userData.seed,
    x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y})).sort((a,b)=>a.id.localeCompare(b.id));
  const step=(x,z,t,hidden=false,smooth=true)=>{p.update(x,z,t,hidden,smooth);return visible();};
@@ -518,4 +518,99 @@ test('garden, school and greenway direct switches own one live group; the origin
  for(let i=0;i<14;i++)b.step(436,101,32+i*.14);
  assert(b.visible().some(a=>a.id.startsWith('city:walk/keep-greenway-overlap/')));
  assert(!greenNode(b));
+});
+
+function publishingFixture(level=()=>true){
+ const bands=[['north',160,31600,[8,17]],['south',162.8,31603,[14,13]]].map(([side,z,firstPose,staff])=>({
+   id:'publishing-arcade-'+side,name:'fixture arcade',a:[630,z],b:[644.9,z],firstPose,staff,
+   ring:[[626,156],[649,156],[649,168],[626,168]],excluded:[],source:'plaza',
+   campus:true,verifiedPaving:true,lift:.164}));
+ return {bounds:[630,160,644.9,162.8],enter:24,exit:32,perBand:2,nightCap:1,level,clear:healthy,bands};
+}
+const arcadeNode=h=>h.world.children.find(a=>a.name==='fixture arcade · 场内客流（模拟）');
+const arcadeActors=h=>arcadeNode(h)?.children.filter(a=>a.visible)??[];
+
+test('library arcade adds four moving adults at most, without replacing or reordering legacy actors or indexing the stone lanes',()=>{
+ const features=Array.from({length:12},(_,i)=>['road','old-arcade-'+i,'fixture original road','footway',0,
+  [[610,181+i*3.3],[659,181+i*3.3]]]);
+ for(const smooth of [true,false]){
+  const conf={features,paths:[]},stock=setup({...conf,runner:A??pilotFootfall}),arcade=setup({...conf,publishing:publishingFixture()});
+  const count=smooth?10:16;
+  const between=new Map(),carried=new Map();let motion=0,peak=0;
+  for(let i=0;i<340;i++){
+   const t=70+i*.105;
+   assert.deepEqual(arcade.step(629,160,t,false,smooth),stock.step(629,160,t,false,smooth));
+   const local=arcadeActors(arcade);
+   assert(local.length<=4&&local.length-peak<=1);peak=local.length;
+   assert(local.every(actor=>actor.userData.localFootfall(actor.position)));
+   for(const [j,actor] of local.entries()){
+    const {x,y,z}=actor.position;
+    assert(Math.abs(y-ground(x,z)-.164)<1e-9);
+    for(const next of local.slice(j+1)){
+     const otherBand=actor.userData.footfallId.split(':')[1]!==next.userData.footfallId.split(':')[1];
+     // The ordinary bidirectional strip separates the .36m contact
+     // hulls on parallel lanes; the two distinct strips are 2.8m apart.
+     assert(hypot(next.position.x-x,next.position.z-z)>=(otherBand?1.96:.84)-1e-8);
+    }
+    const id=actor.userData.footfallId;
+    const before=between.get(id);
+    if(before&&hypot(x-before[0],z-before[1])>.04)motion++;
+    between.set(id,[x,z]);carried.set(id,actor);
+   }
+  }
+  assert.equal(arcade.p.stats.visible,count);
+  assert.equal(arcade.p.stats.publishingCap,4);
+  assert.equal(arcade.p.stats.publishingVisible,4);
+  assert(motion>1000);
+  assert.deepEqual(Array.from(carried,([id,actor])=>[id,actor.userData.seed,actor.userData.pose]),[
+   ['school:publishing-arcade-north:0',9*719,31600],
+   ['school:publishing-arcade-north:1',18*719,31601],
+   ['school:publishing-arcade-south:0',15*719,31603],
+   ['school:publishing-arcade-south:1',14*719,31604],
+  ]);
+  assert.deepEqual(arcade.p.walkIndex.near(636,160,75),stock.p.walkIndex.near(636,160,75));
+  assert.deepEqual(arcade.made.filter(x=>x.pose===undefined),stock.made);
+ }
+});
+
+test('both library arcade bands share one late visitor; leaving, entering a room and switching the four sites release only local actors',()=>{
+ let minute=735,level=true;
+ const h=setup({paths:[],minute:()=>minute,garden:pierFixture(3),school:schoolFixture(),greenway:greenwayFixture(),
+  publishing:publishingFixture(()=>level)});
+ const walk=(x,z,t)=>{for(let i=0;i<9;i++)h.step(x,z,t+i*.133);};
+ walk(12,2,15);assert.equal(extraPose(h).length,6);
+ walk(235,139,22);assert(!extraNode(h));assert.equal(localPose(h).length,4);
+ walk(435,100,28);assert(!schoolNode(h));assert.equal(greenNode(h).children.length,3);
+ walk(636,160,45);assert(!greenNode(h));assert.equal(arcadeActors(h).length,4);
+ assert.equal(h.released.length,13);
+ minute=1386;walk(636,160,65);
+ assert.equal(h.p.stats.publishingCap,1);
+ assert.deepEqual(arcadeActors(h).map(a=>a.userData.footfallId),['school:publishing-arcade-north:0']);
+ assert.equal(h.released.length,16);
+ h.step(675,160,71);assert(arcadeNode(h),'held at 30.1m');
+ h.step(677,160,72);assert(!arcadeNode(h),'release past 32m');
+ h.step(675,160,73);assert(!arcadeNode(h),'outside a cold entrance');
+ level=false;walk(636,160,80);assert(!arcadeNode(h),'not on the same elevation');
+ level=true;minute=750;walk(636,160,86);assert.equal(arcadeActors(h).length,4);
+ h.step(636,160,94,true);assert(!arcadeNode(h),'old indoor flag clears the local crowd');
+ h.p.clearLocalGarden();h.p.clearLocalGarden();
+ assert.equal(h.p.stats.publishingVisible,0);assert.equal(h.p.stats.publishingCap,0);
+ assert.equal(h.released.filter(x=>x.pose>=31000).length,h.made.filter(x=>x.pose>=31000).length);
+});
+
+test('a source old route and any checked shoulder, furniture or water fault veto only the overlapping library strip',()=>{
+ const publishing=publishingFixture();
+ const oldPath=['road','stock-arcade-path','fixture original conflicting route','footway',0,[[626,162.8],[649,162.8]]];
+ for(const patch of [
+   {features:[oldPath]},
+   {open:(x,z)=>x<633||x>637||z<163.48||z>163.65},
+   {waterAt:(x,z)=>x>=633&&x<=637&&z>161.92&&z<163.68},
+   {publishing:{...publishing,clear:(x,z)=>x<633||x>637||z<162.74||z>162.86}},
+ ]){
+   const h=setup({paths:[],publishing,...patch});
+   for(let i=0;i<36;i++)h.step(637,160,4+i*.08);
+   assert.deepEqual(arcadeActors(h).map(a=>a.userData.footfallId),[
+    'school:publishing-arcade-north:0','school:publishing-arcade-north:1']);
+   if(patch.features)assert(h.visible().some(a=>a.id.startsWith('city:walk/stock-arcade-path/')));
+ }
 });

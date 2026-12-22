@@ -198,11 +198,13 @@ export function localStreetBeats(config,open,ground,pilot){
   garden:(config.garden?.bands??[]).map(spec=>({spec,route:undefined})),
   school:(config.school?.bands??[]).map(spec=>({spec,route:undefined})),
   greenway:(config.greenway?.bands??[]).map(spec=>({spec,route:undefined})),
+  publishing:(config.publishing?.bands??[]).map(spec=>({spec,route:undefined})),
  };
  function localCrowdNear(site,street){
   const out=[];let tested=false;
-  const zone=site==='school'?'school':'park',clear=config[site].clear;
-  const contained=site==='school'||site==='greenway';
+  const school=site==='school'||site==='publishing';
+  const zone=school?'school':'park',clear=config[site].clear;
+  const contained=school||site==='greenway';
   for(const row of extras[site]){
    const s=row.spec;
    if(row.route===null||street.some(r=>fit(s,r,1.76)))continue;

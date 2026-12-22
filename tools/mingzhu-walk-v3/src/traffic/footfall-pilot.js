@@ -176,7 +176,7 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
  }
  // At most one original site can own this optional local supplement.
  // Ground strips and world phases are stable; they do not own legacy slots.
- const localSites=city?['garden','school','greenway'].filter(key=>cityConfig[key]&&
+ const localSites=city?['garden','school','greenway','publishing'].filter(key=>cityConfig[key]&&
    (key==='school'?ctx.schoolActor:ctx.streetActor)):[];
  const localActors=new Map();
  let localRoot,activeSite;
@@ -191,7 +191,7 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
    }
    activeSite=undefined;
    stats.gardenVisible=stats.gardenCap=stats.schoolVisible=stats.schoolCap=
-     stats.greenwayVisible=stats.greenwayCap=0;
+     stats.greenwayVisible=stats.greenwayCap=stats.publishingVisible=stats.publishingCap=0;
  }
  function insideLocalSite(key,x,z,held){
    const site=cityConfig[key],[loX,loZ,hiX,hiZ]=site.bounds,reach=held?site.exit:site.enter;
@@ -209,11 +209,12 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
    }
    const site=cityConfig[key],school=key==='school';
    const minute=ctx.minute?.()??cityConfig.minute?.()??720,night=minute<330||minute>=1370;
-   const n=night&&!school?1:site.perBand;
+   const n=night&&!school?1:site.perBand,nightCap=night?site.nightCap:undefined;
    const routes=city.localCrowdNear(key,street),keep=new Set();
-   stats[key+'Cap']=night&&school?1:n*site.bands.length;
+   stats[key+'Cap']=nightCap??(night&&school?1:n*site.bands.length);
    let made=false;
    for(const r of routes)for(let i=0;i<n;i++){
+     if(nightCap!=null&&keep.size>=nightCap)break;
      const profile=school?r.profiles?.[i]:null;
      if(school&&(!profile||night&&profile.age!=='adult'))continue;
      const id=r.id+':'+i;
@@ -295,7 +296,7 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
    for(let j=cell(Math.min(r.z,r.Z)-81);j<=cell(Math.max(r.z,r.Z)+81);j++){
      const key=cellKey(i,j),bin=grid.get(key)??[];bin.push(r);grid.set(key,bin);
    }
- const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{},city:city?.stats,cityVisible:0,campusVisible:0,campusBorrowed:0,gardenVisible:0,gardenCap:0,schoolVisible:0,schoolCap:0,greenwayVisible:0,greenwayCap:0};
+ const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{},city:city?.stats,cityVisible:0,campusVisible:0,campusBorrowed:0,gardenVisible:0,gardenCap:0,schoolVisible:0,schoolCap:0,greenwayVisible:0,greenwayCap:0,publishingVisible:0,publishingCap:0};
  function update(x,z,t,hidden,smooth){
    const rows=hidden?null:grid.get(cellKey(cell(x),cell(z)));
    const cap=smooth?10:16,near=smooth?55:70;
