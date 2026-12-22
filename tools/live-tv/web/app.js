@@ -137,22 +137,14 @@
   function detectApiBase() {
     const custom = (state.prefs.apiBase || '').trim().replace(/\/+$/, '');
     if (custom && /^https?:\/\//i.test(custom)) return custom;
-    let refOrigin = '';
+    if (location.origin && location.origin !== 'null' && /^https?:\/\//i.test(location.origin) && !/^tool-[a-f0-9]{32}\./i.test(location.hostname)) {
+      return location.origin.replace(/\/+$/, '');
+    }
     try {
       if (document.referrer && /^https?:\/\//i.test(document.referrer)) {
-        refOrigin = new URL(document.referrer).origin.replace(/\/+$/, '');
+        return new URL(document.referrer).origin;
       }
     } catch {}
-    const locOrigin = (location.origin && location.origin !== 'null' && /^https?:\/\//i.test(location.origin))
-      ? location.origin.replace(/\/+$/, '')
-      : '';
-    // Isolated tool sandbox origins (tool-<32hex>.*) only serve static assets,
-    // never BookStark /api/* endpoints; prefer parent app origin from referrer.
-    if (refOrigin && (!locOrigin || /^tool-[a-f0-9]{32}\./i.test(location.hostname))) {
-      return refOrigin;
-    }
-    if (locOrigin) return locOrigin;
-    if (refOrigin) return refOrigin;
     return 'https://cloud.vs2010wy.top';
   }
 
