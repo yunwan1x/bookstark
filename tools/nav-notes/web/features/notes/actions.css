@@ -54,6 +54,8 @@
   display: block;
   mask-image: linear-gradient(black 78%, transparent);
 }
+/* The fade creates a stacking context over the preceding menu button. */
+#memoGrid .memo-card:has(> .memo-body.collapsed) > .note-more { z-index: 1; }
 #memoGrid .memo-card:has([data-expand]), #memoGrid .memo-card:has(.relation) { display: flow-root; }
 .date-heading {
   display: flex;

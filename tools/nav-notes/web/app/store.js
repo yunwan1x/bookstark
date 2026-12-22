@@ -51,7 +51,7 @@ export function saveViewPrefs() {
 export function saveData(label) {
   try {
     if(usingRecords()){
-      persist(data,label);
+      persist(() => data, label);
       return true;
     }
     localStorage.setItem(DATA_KEY, JSON.stringify(data));

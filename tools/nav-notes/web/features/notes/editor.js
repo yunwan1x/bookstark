@@ -7,6 +7,8 @@ import { data, commitData, viewPrefs } from '../../app/store.js';
 import { options, refresh } from '../../ui/sheet.js';
 import { recycle } from '../settings/trash.js';
 import { readDraft, writeDraft } from './drafts.js';
+import { fenceAt, tableAt } from './blocks.js';
+import { tagPrefix } from './syntax.js';
 import { confirmDelete } from '../../ui/confirm-delete.js';
 
 export const noteDialog = `
@@ -55,6 +57,74 @@ function updateOptions(pinned, archived) {
   $('editExtras').classList.toggle('has-options', pinned || archived || !!$('noteLink').value);
 }
 
+const changedDraft = '原文已变化，草稿仍保留。请先复制草稿，或取消后重新打开原文。';
+
+function taskMarks(content) {
+  // Match the editable checkboxes in a saved card, excluding code and tables.
+  const body = content.slice(tagPrefix(content).length).trimStart();
+  let offset = content.length - body.length;
+  const lines = body.split('\n'), result = [];
+  const lineAt = index => lines[index]?.replace(/\r$/, '');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lineAt(i), start = offset;
+    offset += lines[i].length + 1;
+    const next = delta => lineAt(i + delta);
+    const fence = fenceAt(line, next);
+    const table = !fence && tableAt(line, next);
+    if (fence || table) {
+      const skip = fence ? fence.size - 1 : table.rows.length;
+      for (let j = 0; j < skip; j++) offset += lines[++i].length + 1;
+      continue;
+    }
+    const task = line.match(/^- \[([ xX])\] (.+)$/);
+    if (task) result.push({ offset: start + 3, label: task[2] });
+  }
+  return result;
+}
+
+function mergeDraftTaskMarks(base, saved, draft) {
+  if (base.length !== saved.length) return null;
+  const before = taskMarks(base);
+  const changes = [];
+  let start = 0;
+  for (let i = 0; i < before.length; i++) {
+    const { offset, label } = before[i];
+    if (base.slice(start, offset) !== saved.slice(start, offset)) return null;
+    if (base[offset] !== saved[offset]) {
+      // The card only writes a checked x or an unchecked space.
+      if (saved[offset] !== ' ' && saved[offset] !== 'x') return null;
+      changes.push({ i, label, mark: saved[offset] });
+    }
+    start = offset + 1;
+  }
+  if (!changes.length || base.slice(start) !== saved.slice(start)) return null;
+
+  const after = taskMarks(draft);
+  const sameOrder = before.length === after.length && before.every((task, i) => task.label === after[i].label);
+  const uniqueByLabel = (tasks) => {
+    const index = new Map();
+    for (const task of tasks) index.set(task.label, index.has(task.label) ? null : task);
+    return index;
+  };
+  const beforeLabels = !sameOrder && uniqueByLabel(before);
+  const afterLabels = !sameOrder && uniqueByLabel(after);
+  const patch = [];
+  for (const { i, label, mark } of changes) {
+    // Whole ordered task lists can keep repeated labels by occurrence. If the
+    // draft adds or moves tasks, only match a uniquely named task.
+    const task = sameOrder ? after[i] : beforeLabels.get(label) && afterLabels.get(label);
+    if (!task) return null;
+    patch.push({ offset: task.offset, mark });
+  }
+  patch.sort((a, b) => a.offset - b.offset);
+  let merged = '', at = 0;
+  for (const { offset, mark } of patch) {
+    merged += draft.slice(at, offset) + mark;
+    at = offset + 1;
+  }
+  return merged + draft.slice(at);
+}
+
 // The same form is used for a new linked note from the URL menu and inline edits.
 // Park it back outside the feed before replacing the list, retaining its listeners.
 export function parkEditor() {
@@ -76,8 +146,12 @@ export function openNoteEditor(id, link) {
   form.dataset.id = id || '';
   form.dataset.key = id ? 'edit-' + id : 'link-' + link.id;
   const draft = readDraft(form.dataset.key);
-  const restored = draft && draft.base === note.content;
-  const text = restored ? draft.text : note.content;
+  const hasDraft = typeof draft?.base === 'string' && typeof draft?.text === 'string';
+  const merged = !hasDraft ? null : draft.base === note.content ? draft.text
+    : mergeDraftTaskMarks(draft.base, note.content, draft.text);
+  const restored = merged !== null;
+  const conflict = hasDraft && !restored;
+  const text = restored ? merged : conflict ? draft.text : note.content;
   $('editNoteTitle').textContent = id ? '编辑速记' : '新建关联速记';
   $('deleteNote').hidden = !id;
   $('noteLinkField').hidden = !viewPrefs.showNav || !data.links.length;
@@ -92,10 +166,11 @@ export function openNoteEditor(id, link) {
     card.hidden = true;
   }
   $('editNoteText').value = text;
-  $('editStatus').textContent = restored ? '草稿已恢复' : '';
-  form.dataset.base = note.content;
-  if (restored && draft.linkId !== undefined) $('noteLink').value = draft.linkId;
-  const flags = restored ? draft : note;
+  $('editStatus').textContent = conflict ? changedDraft : restored ? '草稿已恢复' : '';
+  // A real conflict must not become writable just because the editor reopened.
+  form.dataset.base = conflict ? draft.base : note.content;
+  if (hasDraft && draft.linkId !== undefined) $('noteLink').value = draft.linkId;
+  const flags = hasDraft ? draft : note;
   updateOptions(flags.pinned ?? !!note.pinned, flags.archived ?? !!note.archived);
   form.dispatchEvent(new Event('editor-reset'));
   if (!id) $('noteDialog').showModal();
@@ -105,7 +180,8 @@ export function openNoteEditor(id, link) {
   focusText($('editNoteText'));
   form.scrollIntoView({ block: 'nearest' });
   $('editNoteText').setSelectionRange(text.length, text.length);
-  if (restored) showToast('已恢复未提交的草稿');
+  if (conflict) showToast(changedDraft);
+  else if (restored) showToast('已恢复未提交的草稿');
 }
 
 export function bindNoteEditor() {
@@ -117,12 +193,13 @@ export function bindNoteEditor() {
   });
   const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true';
   const field = $('editNoteText');
+  const hasConflict = () => form.dataset.id && data.notes.find(n => n.id === form.dataset.id)?.content !== form.dataset.base;
   function draft() {
     const saved = writeDraft(form.dataset.key, {
       base: form.dataset.base, text: field.value, pinned: pressed('pinNote'),
       archived: pressed('archiveNote'), linkId: $('noteLink').value,
     });
-    $('editStatus').textContent = saved ? '草稿已保存' : '暂未保存';
+    $('editStatus').textContent = saved ? hasConflict() ? changedDraft : '草稿已保存' : '暂未保存';
   }
   $('pinNote').onclick = () => { updateOptions(!pressed('pinNote'), false); draft(); };
   $('archiveNote').onclick = () => { updateOptions(false, !pressed('archiveNote')); draft(); };
@@ -161,8 +238,7 @@ export function bindNoteEditor() {
   form.onsubmit = (e) => {
     e.preventDefault();
     const content = field.value.trim();
-    if (form.dataset.id && data.notes.find(n => n.id === form.dataset.id)?.content !== form.dataset.base)
-      return showToast('原文有变化，请复制草稿后重新打开');
+    if (hasConflict()) return showToast(changedDraft);
     if (!content) return showToast('内容不能为空');
     const archived = pressed('archiveNote');
     const changes = { content, pinned: pressed('pinNote'), archived };

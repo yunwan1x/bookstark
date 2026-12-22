@@ -111,8 +111,14 @@ export async function openRecords(initial, validate, navOnly) {
   return unpack([...rows.values()]);
 }
 
-export function persist(data, label) {
+function syncStatus(text) {
+  const badge = document.getElementById('syncStatus');
+  if (badge) badge.textContent = text;
+}
+
+export function persist(getCurrentData, label) {
   if (failure) throw failure;
+  const data = getCurrentData();
   if (lazy && data.notes.length) throw Error('请等待速记加载完成');
   const batch = changes(data);
   if (!batch.length) return;
@@ -120,17 +126,17 @@ export function persist(data, label) {
   const payload = structuredClone(batch);
   for (const row of batch) rows.set(key(row.bucket, row.id), { ...row, version: row.version + 1 });
   busy++;
+  syncStatus('正在保存…');
   pending = pending
     .then(async () => {
       const response = await db.batch(payload);
       document.dispatchEvent(new CustomEvent('desk-saved', { detail: Date.now() }));
-      const badge = document.getElementById('syncStatus');
-      if (badge && busy === 1)
-        badge.textContent = response.offlineQueued ? '离线保存 · 待同步' : label || '已保存';
+      if (busy === 1) syncStatus(response.offlineQueued ? '离线保存 · 待同步' : label || '已保存');
     })
     .catch((err) => {
       if (!failure) {
         failure = err;
+        syncStatus('未保存');
         const banner = document.createElement('div');
         banner.className = 'record-failure';
         banner.setAttribute('role', 'alert');
@@ -142,7 +148,8 @@ export function persist(data, label) {
         download.textContent = '导出当前数据后刷新';
         download.onclick = () => {
           const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+          // Other accepted edits may have replaced the workspace while this batch was in flight.
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(getCurrentData())], { type: 'application/json' }));
           a.download = 'nav-notes-recovery.json';
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 1000);
