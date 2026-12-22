@@ -15,6 +15,18 @@ const entrances=new Map([
  ['greenHome','runyuanBlock3'],['airportHall','airportT2'],
  ['olympicHallInside','arenaHallDoor'],['mingzhuPrimaryHallPreview','mingzhuPrimaryEntry']
 ]);
+// UI shortcuts to existing map points, not venue types or new entrances.
+const outdoorCategory={id:'campus-outdoors',label:'校园与游园外景'};
+const outdoorGroups=[
+ ['安徽城市管理职业学院经开校区',['cuaJingkaiPlaza','cuaJingkaiEast','maoyiCourts']],
+ ['肥西经开区中心学校本部',['feixiMainEntry','feixiMainYard'],'本部'],
+ ['肥西经开区中心学校东校区',['feixiEastEntry','feixiEastCourts'],'东校区'],
+ ['大学城体育中心',['universityEastAxis','universityCentreCourts']],
+ ['安徽第二医学院芙蓉路校区',['furongMedicalCourts','oval-353374576']],
+ ['文峰中心',['wenfengGarden']]
+];
+const outdoorCampus=new Map(outdoorGroups.flatMap(([,keys,campus])=>campus?keys.map(key=>[key,campus]):[]));
+const venueSearch='搜场馆、用途、路名';
 // Fact cards document the real place without implying that an in-game doorway is surveyed.
 const mallReality={
  title:'正大广场 · 现实位置',
@@ -120,10 +132,21 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   }
   return out.sort((a,b)=>a.distance-b.distance);
  }
- for(const t of [{id:'',label:'全部场馆'},...catalog]){
+ const outdoorDistance=p=>Math.hypot(p.coords[0]-start.x,p.coords[1]-start.z);
+ function outdoorList(q){
+  const normalize=s=>s.toLowerCase().replace(/[\s·]/g,'');
+  const terms=q.split(/\s+/).map(normalize).filter(Boolean);
+  return outdoorGroups.flatMap(([group,keys])=>keys.map(key=>byKey.get(key)).filter(p=>{
+   if(!p)return false;
+   const text=normalize(p.text+group);
+   return terms.every(term=>text.includes(term));
+  }).sort((a,b)=>outdoorDistance(a)-outdoorDistance(b)));
+ }
+ for(const t of [{id:'',label:'全部场馆'},outdoorCategory,...catalog]){
   const b=document.createElement('button');b.textContent=t.label;b.dataset.venue=t.id;
   b.onclick=()=>{
    category=t.id;nearby=null;query.value='';
+   query.placeholder=category===outdoorCategory.id?'搜校园、游园或外景点':venueSearch;
    refresh();reset(false);browse(true);
   };
   venueBar.append(b);
@@ -241,6 +264,10 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
     note.textContent=t.label+' · '+(item.generated?'游戏设定':item.building?'组合内景':'专属入口')+' · '+metres(item.distance??Math.hypot(item.coords[0]-start.x,item.coords[1]-start.z));
     if(item.building)note.textContent+=' · '+t.verb;
    }
+   if(category===outdoorCategory.id){
+    const campus=outdoorCampus.get(item.key);
+    note.textContent=(campus?campus+' · ':'')+'地图外景点 · 直线 '+metres(outdoorDistance(item));
+   }
    if(item.tenant){
     const where=item.unitNumber?(item.spec?'商场':'沿街')+' · '+item.unitNumber+'室 · '+item.tenant.name:item.bay?item.label+' · '+item.tenant.label:item.hint??'沿街门店';
     const oneGate=item.key==='mallInterior'&&item.entrance?.key==='mallGateOne'&&
@@ -261,7 +288,8 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
  }
  function refresh(){
   const q=query.value.trim().replace(/([一二三四七])号线/g,(_,n)=>('12347'['一二三四七'.indexOf(n)])+'号线'),allReady=plans.size===all.length;
-  let rows=nearby??(mode==='shops'?storeList(q):mode==='venues'?venueList(q):mode==='blocks'?buildings()?.search(q,start)??[]:q?places.match(q).map(i=>byKey.get(i.key)).filter(Boolean):all);
+  const outdoor=category===outdoorCategory.id;
+  let rows=nearby??(outdoor?outdoorList(q):mode==='shops'?storeList(q):mode==='venues'?venueList(q):mode==='blocks'?buildings()?.search(q,start)??[]:q?places.match(q).map(i=>byKey.get(i.key)).filter(Boolean):all);
   if(mode==='all'&&!nearby&&q&&filter.value==='all')rows=rows.concat(roadSearch(q));
   if(mode==='metro'&&!nearby&&q&&!q.includes('号线')){
    const term=q.replace(/地铁|\s/g,'');
@@ -290,8 +318,10 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   if(mode==='blocks'&&!nearby)el('count').textContent=!buildings()?'正在加载楼宇…':rows.length?'按距离显示 '+rows.length+' 栋 · 可搜路名、楼名或用途':'没有匹配的楼宇';
   if(mode==='venues'&&!nearby){
    for(const b of venueBar.children)b.setAttribute('aria-pressed',String(category===b.dataset.venue));
-   el('count').textContent=(category?types[category].label:'30 类场馆')+' · '+rows.length+' 个入口 · 按距离排序';
+   if(!outdoor)el('count').textContent=(category?types[category].label:'30 类场馆')+' · '+rows.length+' 个入口 · 按距离排序';
   }
+  if(outdoor)el('count').textContent=nearby?'此处有 '+rows.length+' 处外景，选择地图点位':
+   rows.length?rows.length+' 处游戏外景点 · 按地点分组':'没有匹配的外景点，请更换关键词';
   filtered=rows;shown=cursor=0;list.replaceChildren();next();list.scrollTop=0;
  }
  function star(){
@@ -389,7 +419,7 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
  }
  function tab(next){
   mode=next;line='';category='';venueBar.hidden=mode!=='venues';lineBar.hidden=mode!=='metro';el('metro-real').hidden=mode!=='metro';filter.hidden=mode==='metro'||mode==='blocks'||mode==='shops'||mode==='venues';
-  query.placeholder=mode==='shops'?'搜店名、商品或路名':mode==='venues'?'搜场馆、用途、路名':mode==='blocks'?'搜索路名、楼名或用途':'搜地点、路名或地铁站';
+  query.placeholder=mode==='shops'?'搜店名、商品或路名':mode==='venues'?venueSearch:mode==='blocks'?'搜索路名、楼名或用途':'搜地点、路名或地铁站';
   if(filter.hidden)filter.value='all';
   for(const b of el('quick').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
  }
