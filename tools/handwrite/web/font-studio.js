@@ -83,6 +83,7 @@ export class FontStudioController {
     this.scanPageIndex = 0;
     this.scanThreshold = 62;
     this.scanPageCache = new Map(); // pageKey -> { sourceImg, corners, detectedCount }
+    this.scanRequests = new Map();  // pageKey -> newest pending request
     this.scanActiveKey = '';
     this.scanSourceImg = null; // { rgba, width, height, canvas }
     this.scanCorners = null;   // [[x,y], [x,y], [x,y], [x,y]] in source image coords
@@ -491,15 +492,14 @@ export class FontStudioController {
     return list.slice(start, start + CELLS_PER_PAGE).map((x) => x.ch);
   }
 
-  _getScanPageKey() {
-    const chars = this._getScanPageChars();
+  _getScanPageKey(chars = this._getScanPageChars()) {
     return `${this.packId}:${this.scanPageIndex}:${chars.join('')}`;
   }
 
   _saveScanPageCache() {
     if (!this.scanSourceImg || !this.scanCorners) return;
-    const key = this._getScanPageKey();
-    this.scanActiveKey = key;
+    const key = this.scanActiveKey;
+    if (key !== this._getScanPageKey()) return;
     this.scanPageCache.set(key, {
       sourceImg: this.scanSourceImg,
       corners: this.scanCorners.map((pt) => [...pt]),
@@ -529,17 +529,35 @@ export class FontStudioController {
 
   _syncScanPageState() {
     const key = this._getScanPageKey();
-    if (key === this.scanActiveKey && this.scanSourceImg) return;
-    this.scanActiveKey = key;
     const cached = this.scanPageCache.get(key);
     if (cached) {
-      this.scanSourceImg = cached.sourceImg;
-      this.scanCorners = cached.corners.map((pt) => [...pt]);
-      this.scanDetectedCount = cached.detectedCount;
-      this._runScanSlice();
+      if (key !== this.scanActiveKey || this.scanSourceImg !== cached.sourceImg) {
+        this._showScanPage(key, cached, this._extractScanCells(cached.sourceImg, cached.corners));
+      } else {
+        this._updateScanOutputButtons();
+      }
     } else {
+      this.scanActiveKey = key;
       this._clearScanView();
     }
+  }
+
+  _showScanPage(key, page, extracted) {
+    this.scanActiveKey = key;
+    this.scanSourceImg = page.sourceImg;
+    this.scanCorners = page.corners.map((pt) => [...pt]);
+    this.scanDetectedCount = page.detectedCount;
+    this.scanExtracted = extracted;
+    this.draggingCorner = -1;
+    this._drawScanOverlay();
+    this._renderScanReview();
+  }
+
+  _updateScanOutputButtons(hasOk = this.scanExtracted.some((item) => item.status === 'ok')) {
+    const key = this._getScanPageKey();
+    const disabled = !hasOk || this.scanActiveKey !== key || this.scanRequests.has(key);
+    $('btnScanCommitAll').disabled = disabled;
+    $('btnScanExportPageTtf').disabled = disabled;
   }
 
   _refreshScanPageHeader() {
@@ -575,43 +593,78 @@ export class FontStudioController {
     this.showToast(t(this.getLang(), 'toastTemplatePdfReady', { pages: totalPages }));
   }
 
-  async loadScanImageFile(file) {
+  async _loadScanForPage(readImage, chars = this._getScanPageChars()) {
+    // Uploads and demos can both finish after the user changes page or template.
+    // Write only to the original page, and let its newest selection win.
+    const key = this._getScanPageKey(chars);
+    const request = {};
+    this.scanRequests.set(key, request);
+    const isLatest = () => this.scanRequests.get(key) === request;
+    const isViewing = () => this.channel === 'scan' && this._getScanPageKey() === key;
+    if (isViewing()) this._updateScanOutputButtons();
     try {
-      const bmp = await createImageBitmap(file);
-      const maxDim = 1400;
-      const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
-      const w = Math.max(320, Math.round(bmp.width * scale));
-      const h = Math.max(320, Math.round(bmp.height * scale));
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(bmp, 0, 0, w, h);
-      bmp.close();
-
-      const rgba = ctx.getImageData(0, 0, w, h).data;
-      this.scanSourceImg = { rgba, width: w, height: h, canvas };
-      const { corners, detectedCount } = detectCornerMarkers(rgba, w, h);
-      this.scanCorners = corners;
-      this.scanDetectedCount = detectedCount;
-      this._saveScanPageCache();
-      this._runScanSlice();
-      this.showToast(t(this.getLang(), 'toastScanDetected', { n: detectedCount }));
+      const sourceImg = await readImage(isLatest);
+      if (!sourceImg || !isLatest()) return;
+      const { rgba, width, height } = sourceImg;
+      const { corners, detectedCount } = detectCornerMarkers(rgba, width, height);
+      const page = { sourceImg, corners, detectedCount };
+      const show = isViewing();
+      // Prepare before replacing the last good photo. Inactive pages only cache the image.
+      const extracted = show ? this._extractScanCells(sourceImg, corners, chars) : null;
+      this.scanPageCache.set(key, page);
+      if (show) {
+        this._showScanPage(key, page, extracted);
+        this.showToast(t(this.getLang(), 'toastScanDetected', { n: detectedCount }));
+      }
     } catch (err) {
-      this.showToast(t(this.getLang(), 'toastParseError', { err: err?.message || String(err) }));
+      if (isLatest() && isViewing()) {
+        this.showToast(t(this.getLang(), 'toastParseError', { err: err?.message || String(err) }));
+      }
+    } finally {
+      if (isLatest()) {
+        this.scanRequests.delete(key);
+        if (isViewing()) this._updateScanOutputButtons();
+      }
     }
+  }
+
+  loadScanImageFile(file) {
+    return this._loadScanForPage(async (isLatest) => {
+      const bmp = await createImageBitmap(file);
+      try {
+        if (!isLatest()) return null;
+        const maxDim = 1400;
+        const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+        const w = Math.max(320, Math.round(bmp.width * scale));
+        const h = Math.max(320, Math.round(bmp.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(bmp, 0, 0, w, h);
+        return { rgba: ctx.getImageData(0, 0, w, h).data, width: w, height: h, canvas };
+      } finally {
+        bmp.close();
+      }
+    });
   }
 
   /**
    * Generate a realistic slightly-tilted photographed A4 template filled with handwritten glyphs
    * so users can test the full perspective dewarp & auto-slicing flow in one click!
    */
-  async loadSimulatedDemoPhoto() {
+  loadSimulatedDemoPhoto() {
     const chars = this._getScanPageChars();
+    const pageNum = this.scanPageIndex + 1;
+    const totalPages = this._getScanTotalPages();
+    return this._loadScanForPage((isLatest) => this._makeDemoScan(chars, pageNum, totalPages, isLatest), chars);
+  }
+
+  async _makeDemoScan(chars, pageNum, totalPages, isLatest) {
     const sheet = document.createElement('canvas');
     drawTemplatePage(sheet, chars, {
-      pageNum: this.scanPageIndex + 1,
-      totalPages: this._getScanTotalPages(),
+      pageNum,
+      totalPages,
       title: 'BookStark 手写采字模板（演示样张）',
     });
 
@@ -630,6 +683,7 @@ export class FontStudioController {
       await f.load();
       document.fonts.add(f);
     } catch { /* fallback to system font */ }
+    if (!isLatest()) return null;
 
     for (let idx = 0; idx < chars.length; idx++) {
       const r = Math.floor(idx / TEMPLATE_COLS);
@@ -670,26 +724,17 @@ export class FontStudioController {
     pctx.fillStyle = grad;
     pctx.fillRect(0, 0, pw, ph);
 
-    const rgba = pctx.getImageData(0, 0, pw, ph).data;
-    this.scanSourceImg = { rgba, width: pw, height: ph, canvas: photo };
-    const { corners, detectedCount } = detectCornerMarkers(rgba, pw, ph);
-    this.scanCorners = corners;
-    this.scanDetectedCount = detectedCount;
-    this._saveScanPageCache();
-    this._runScanSlice();
-    this.showToast(t(this.getLang(), 'toastScanDetected', { n: detectedCount }));
+    return { rgba: pctx.getImageData(0, 0, pw, ph).data, width: pw, height: ph, canvas: photo };
+  }
+
+  _extractScanCells(source, corners, chars = this._getScanPageChars()) {
+    const warped = warpTemplateSheet(source.rgba, source.width, source.height, corners);
+    return sliceTemplateCells(warped, chars, this.scanThreshold);
   }
 
   _runScanSlice() {
-    if (!this.scanSourceImg || !this.scanCorners) return;
-    const chars = this._getScanPageChars();
-    const warped = warpTemplateSheet(
-      this.scanSourceImg.rgba,
-      this.scanSourceImg.width,
-      this.scanSourceImg.height,
-      this.scanCorners
-    );
-    this.scanExtracted = sliceTemplateCells(warped, chars, this.scanThreshold);
+    if (!this.scanSourceImg || !this.scanCorners || this.scanActiveKey !== this._getScanPageKey()) return;
+    this.scanExtracted = this._extractScanCells(this.scanSourceImg, this.scanCorners);
     this._drawScanOverlay();
     this._renderScanReview();
   }
@@ -757,8 +802,7 @@ export class FontStudioController {
     $('scanStatWarn').textContent = `${warnCount}`;
     $('scanStatSize').textContent = `~${Math.max(4, Math.round(okCount * 0.9))} KB`;
     $('scanSuccessRate').textContent = t(lang, 'scanRateLabel', { pct: rate });
-    $('btnScanCommitAll').disabled = okCount === 0;
-    $('btnScanExportPageTtf').disabled = okCount === 0;
+    this._updateScanOutputButtons(okCount > 0);
     $('btnScanFixWarn').disabled = warnCount === 0;
 
     const grid = $('scanExtractGrid');
@@ -848,7 +892,7 @@ export class FontStudioController {
    * without writing to or overwriting the user's local font store.
    */
   exportScannedPageTtf() {
-    if (!this.scanSourceImg || this._getScanPageKey() !== this.scanActiveKey) return;
+    if (!this.scanSourceImg || this._getScanPageKey() !== this.scanActiveKey || this.scanRequests.has(this.scanActiveKey)) return;
     const valid = this.scanExtracted.filter((x) => x.status === 'ok' || x.status === 'warn');
     if (!valid.length) {
       this.showToast(t(this.getLang(), 'toastNoCustomGlyphs'));
@@ -870,7 +914,7 @@ export class FontStudioController {
   }
 
   async commitScannedGlyphs(goPreview = true) {
-    if (!this.scanSourceImg || this._getScanPageKey() !== this.scanActiveKey) return;
+    if (!this.scanSourceImg || this._getScanPageKey() !== this.scanActiveKey || this.scanRequests.has(this.scanActiveKey)) return;
     const valid = this.scanExtracted.filter((x) => x.status === 'ok' || x.status === 'warn');
     if (!valid.length) return;
     let added = 0;
