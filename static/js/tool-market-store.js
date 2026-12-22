@@ -7,7 +7,7 @@
   // Legacy file_op records can contain plaintext credentials. Keep them in
   // quarantine: never count, restore, export, migrate, or replay those records.
   const dataWrite=item=>item?.kind==='data'||item?.kind==='data_gzip';
-  const safeWrite=item=>dataWrite(item)||item?.kind==='file_put';
+  const safeWrite=item=>dataWrite(item)||item?.kind==='file_put'||item?.kind==='records';
   const sameInstall=(item,revision,instance)=>!!revision&&!!instance&&item?.revision===revision&&item.instance===instance;
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('bookstark-market-'+workspace):null;
   const DB_NAME='bookstark-tool-offline-v1',DB_VERSION=1;
@@ -158,6 +158,8 @@
           rec.updatedAt=Date.now();
           store.put(rec);
         };
+      }else if(item.kind==='records'){
+        cacheRecords(tx.objectStore('resources'),item,item.rows.map(r=>({...r,version:r.version+1})));
       }else if(item.kind==='file_put'){
         tx.objectStore('resources').put({key:resourceKey(item.toolId,item.revision,item.instance,'file',item.name),workspace,revision:item.revision,instance:item.instance,toolId:item.toolId,kind:'file',name:item.name,value:item.content,updatedAt:Date.now()});
       }
@@ -351,6 +353,8 @@
         const target=item;
         if(dataWrite(item)){
           await request('/'+item.toolId+'/data','POST',{revision:target.revision,instance:target.instance,op:item.op,key:item.key,value:await unpackValue(item.value)});
+        }else if(item.kind==='records'){
+          await request('/'+item.toolId+'/db','POST',{revision:item.revision,instance:item.instance,name:item.name,epoch:item.epoch,op:'batch',rows:item.rows});
         }else if(item.kind==='file_put'){
           await sendFileDirect(item.toolId,target.revision,target.instance,'PUT',item.name,item.content);
         }else continue;
@@ -426,7 +430,7 @@
   async function invalidateToolFileMeta(id,revision,instance){
     const all=await idbGetAll('resources');
     for(const item of all){
-      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)&&item.kind!=='secret'){
+      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)&&item.kind!=='secret'&&item.kind!=='records'){
         await idbDelete('resources',item.key);
       }
     }
@@ -543,6 +547,84 @@
       if(isNetworkFailure(err))return;
       throw err;
     }
+  }
+
+  // Store each row separately. Advance the remote cursor only after a complete
+  // page of changes is durable, never on a local write (other tabs may race).
+  function recordKey(id,revision,instance,name){
+    return resourceKey(id,revision,instance,'records',name)+':';
+  }
+  function cacheRecords(store,item,rows,cursor){
+    const {toolId,revision,instance,name}=item;
+    const prefix=recordKey(toolId,revision,instance,name);
+    const put=(suffix,value)=>store.put({key:prefix+suffix,kind:'records',workspace,toolId,revision,instance,name,value});
+    for(const row of rows)put(JSON.stringify([row.bucket,row.id]),row);
+    if(cursor!=null)put('cursor'+(item.bucket||''),cursor);
+    if(item.epoch!=null)put('epoch',item.epoch);
+  }
+  async function saveRecords(item,rows,cursor){
+    const db=await openDB();
+    if(!db)return;
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('resources','readwrite');
+      tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('cache_failed'));
+      cacheRecords(tx.objectStore('resources'),item,rows,cursor);
+    });
+  }
+  async function database(id,revision,instance,name,options){
+    const item={toolId:Number(id),revision,instance,name,kind:'records'};
+    const prefix=recordKey(id,revision,instance,name);
+    const previousEpoch=(await idbGet('resources',prefix+'epoch'))?.value;
+    item.epoch=previousEpoch;
+    const send=q=>request('/'+id+'/db','POST',{...q,revision,instance,name});
+    if(!authenticated)throw Error('login');
+    if(options.op==='batch'){
+      const rows=options.rows.map(r=>({...r,version:r.version+1}));
+      try{
+        const result=await send({...options,epoch:previousEpoch});
+        await saveRecords(item,rows);
+        return result;
+      }catch(err){
+        if(!isNetworkFailure(err)||options.onlineOnly)throw err;
+        await enqueueOp({...item,rows:options.rows});
+        return {rows,offlineQueued:true};
+      }
+    }
+    if(options.op!=='snapshot')return send(options);
+    const db=await openDB();
+    const bucket=options.bucket||'';
+    if(bucket&&!/^[a-zA-Z0-9_-]{1,64}$/.test(bucket))throw Error('invalid_bucket');
+    item.bucket=bucket;
+    const cached=await idbGet('resources',prefix+'cursor'+bucket)||await idbGet('resources',prefix+'cursor');
+    let after=cached?.value||0,offline=false;
+    const pending=(await idbGetAll('queue')).filter(x=>x.workspace===workspace&&x.toolId===Number(id)&&sameInstall(x,revision,instance)&&x.kind==='records'&&x.name===name);
+    const updates=[];
+    try{
+      if(pending.length)throw new TypeError('offline');
+      for(;;){
+        const page=await send({op:'changes',bucket,after,limit:500});
+        if(db && item.epoch!=null && item.epoch!==page.epoch){
+          // A clear in another browser invalidates all bucket cursors and mirrors.
+          await idbDelete('resources',IDBKeyRange.bound(prefix,prefix+'\uffff'));
+          return database(id,revision,instance,name,options);
+        }
+        item.epoch=page.epoch;
+        updates.push(...page.rows);
+        if(page.rows.length)after=page.rows.at(-1).seq;
+        if(!page.more)break;
+      }
+      if(!cached||updates.length)await saveRecords(item,updates,after);
+    }catch(err){
+      if(!cached||!isNetworkFailure(err))throw err;
+      offline=true;
+    }
+    if(!db)return {rows:updates,offline};
+    const range=prefix+(bucket?'['+JSON.stringify(bucket)+',':'[');
+    const entries=await new Promise((resolve,reject)=>{
+      const req=db.transaction('resources').objectStore('resources').getAll(IDBKeyRange.bound(range,range+'\uffff'));
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+    });
+    return {rows:entries.map(x=>x.value),offline};
   }
 
   async function writeData(id,revision,instance,op,key,value){
@@ -764,7 +846,7 @@
   });
 
   window.BookStarkMarketStore={
-    authenticated,list,get,install,remove,patch,writeData,storage,clearData,file,fileOperation,
+    authenticated,list,get,install,remove,patch,writeData,database,storage,clearData,file,fileOperation,
     snapshot,flushOfflineQueue,pendingCount,warmToolAssets,clearOfflineData,
     toolUsage,setPinned,markOpened
   };

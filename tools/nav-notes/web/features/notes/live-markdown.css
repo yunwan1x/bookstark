@@ -106,3 +106,15 @@
   .table-tools:not([hidden]) { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .table-tools [data-table-action=break] { grid-row:span 2; border-right:1px solid var(--border); border-radius:0; }
 }
+.editor-picture,.memo-image{position:relative;display:inline-block;vertical-align:top;max-width:100%;margin:6px 0;text-align:center;white-space:normal}
+.editor-picture img,.memo-image img,.picture-full{display:block;max-width:100%;max-height:320px;object-fit:contain;border-radius:12px;cursor:zoom-in}
+.memo-image+.memo-image{margin-left:4px}
+.memo-body:has(.memo-image+.memo-image) .memo-image{width:calc(33% - 5px)}
+.memo-body:has(.memo-image+.memo-image) img{width:100%;aspect-ratio:1.4;object-fit:cover}
+.editor-picture small,.memo-image figcaption{font-size:13px;color:var(--text-2);display:block}
+.picture-actions{position:absolute;right:6px;top:6px;background:var(--surface,#fff);border:1px solid var(--border);box-shadow:0 3px 10px #0002;border-radius:9px;display:flex}
+.picture-actions button{font:13px system-ui;padding:8px;color:var(--text);cursor:pointer}
+.picture-actions button:last-child{color:#d33737}
+.picture-options{display:grid;gap:12px}
+#pictureView .modal-box{width:min(94vw,1100px)}
+.picture-full{max-height:72dvh;margin:auto;cursor:auto}

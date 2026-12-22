@@ -317,6 +317,7 @@ func Setup() *gin.Engine {
 		auth.GET("/api/tool-installs", controllers.ListToolInstalls)
 		auth.GET("/api/tool-installs/:id", controllers.GetToolInstall)
 		auth.GET("/api/tool-installs/:id/storage", controllers.GetToolInstallStorage)
+		auth.POST("/api/tool-installs/:id/db", controllers.ToolDatabase)
 		auth.GET("/api/tool-installs/:id/export", controllers.ExportToolInstall)
 		auth.PUT("/api/tool-installs/:id", controllers.InstallMarketTool(r))
 		auth.POST("/api/blogs/:id/tool", controllers.PublishMarketTool(r))

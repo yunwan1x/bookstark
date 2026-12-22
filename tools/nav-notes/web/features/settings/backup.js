@@ -1,3 +1,4 @@
+import { settled } from '../../platform/records.js';
 import { scheduleSnapshot, resumeSnapshots, refreshSnapshots } from './history.js';
 import { $, showToast } from '../../ui/dom.js';
 
@@ -55,6 +56,30 @@ async function snapshot(save, slot = 0) {
 }
 
 export function bindBackup() {
+  if(window.BookStark?.syncNotes){
+    $('crossSite').hidden=false;
+    $('syncNotesBtn').onclick=()=>{
+      closeSettingsMenu();
+      const dlg=sheet('connectSite','跨站双向同步',
+        '<label>另一站的 HTTPS 地址或速记工具运行地址<input type="url" placeholder="https://notes.example.com"></label><p>请先登录对方站点。若两站工具编号不同，请填完整运行地址。同步时请勿编辑。</p><p role="status"></p>',
+        button('doSync','对比速记','btn-primary'));
+      const field=dlg.querySelector('input'),status=dlg.querySelector('[role=status]');
+      field.value=localStorage.getItem('sync_address')||'';
+      $('doSync').onclick=async event=>{
+        const b=event.currentTarget;
+        b.disabled=true;
+        try{
+          await settled();
+          status.textContent='请在两个站点确认同步';
+          const result=await window.BookStark.syncNotes(field.value.trim());
+          status.textContent=result||'已取消';
+          if(result)localStorage.setItem('sync_address',field.value.trim());
+
+        }catch(e){status.textContent='同步未完成，请核对两端后重试。'+e.message}
+        finally{b.disabled=false}
+      };
+    };
+  }
   $('exportJsonBtn').onclick = () => {
     closeSettingsMenu();
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });

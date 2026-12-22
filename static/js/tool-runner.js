@@ -143,6 +143,7 @@
    storageEl.innerHTML='<strong>'+e(totalText)+'</strong>'+actualNote
     +'<ul class="tool-runtime-storage-breakdown">'
     +'<li>'+e(t('run_storage_values').replace('%s',formatBytes(data.values_bytes)).replace('%d',String(data.values_key_count||0)))+'</li>'
+    +(data.record_count?'<li>files.db · '+e(formatBytes(data.record_bytes))+' · '+Number(data.record_count)+'</li>':'')
     +'<li>'+e(t('run_storage_files').replace('%s',formatBytes(data.data_logical_bytes)).replace('%d',String(data.data_file_count||0)))+'</li>'
     +'<li>'+e(t('run_storage_assets').replace('%s',formatBytes(data.asset_logical_bytes)).replace('%d',String(data.asset_file_count||0)))+'</li>'
     +'</ul>';
@@ -307,7 +308,7 @@
       return new Promise((resolve,reject)=>{
         if(typeof name!=='string'||name.length>2048||(['rename','move','copy'].includes(method)&&typeof options?.to!=='string'))return reject(Object.assign(Error('invalid_path'),{code:'invalid_path'}));
         if(files.size>=32)return reject(Error('Too many file requests'));
-        const request=++fileSequence,timer=setTimeout(()=>{files.delete(request);reject(Error('File request timed out'));},30000);
+        const request=++fileSequence,timer=setTimeout(()=>{files.delete(request);reject(Error('File request timed out'));},method==='syncNotes'?600000:method==='publishNote'?180000:30000);
         files.set(request,{resolve,reject,timer});parent.postMessage({market:token,file:true,request,method,name,content,options},parentOrigin);
       });
     }
@@ -342,6 +343,25 @@
     remove:(name,options={})=>fileRequest('remove',name,undefined,{recursive:options.recursive===true}),
     rename:(name,to)=>fileRequest('rename',name,undefined,{to}),move:(name,to)=>fileRequest('move',name,undefined,{to}),
     copy:(name,to)=>fileRequest('copy',name,undefined,{to})},secrets:{get:name=>fileRequest('secret_get',name),set:(name,value)=>typeof value==='string'&&value.length<=1024*1024?fileRequest('secret_set',name,undefined,{value}):Promise.reject(Error('invalid_secret')),remove:name=>fileRequest('secret_remove',name)}};
+
+    window.BookStark.syncNotes=address=>fileRequest('syncNotes',address);
+    window.BookStark.publishNote=id=>fileRequest('publishNote',id);
+    window.BookStark.db={open(name){
+      const call=options=>fileRequest('database',name,undefined,options);
+      const batch=(rows,options={})=>call({op:'batch',rows,onlineOnly:!!options.onlineOnly});
+      const get=async(bucket,id)=>(await call({op:'get',bucket,id})).rows[0]||null;
+      const put=(bucket,value,version=0)=>batch([{bucket,id:value.id,version,value}]);
+      return {batch,get,put,remove:(bucket,id,version)=>batch([{bucket,id,version,value:null}]),
+        async update(bucket,id,patch){
+          const row=await get(bucket,id);
+          if(!row?.value)throw Error('not_found');
+          return put(bucket,{...row.value,...patch,id},row.version);
+        },
+        query:(bucket,opts={})=>call({...opts,op:'query',bucket}),
+        search:(bucket,search,opts={})=>call({...opts,op:'query',bucket,search}),
+        changes:(after=0,limit=100)=>call({op:'changes',after,limit}),
+        snapshot:(bucket='')=>call({op:'snapshot',bucket})};
+    }};
 
     let socketSequence=0;
     const sockets=new Map();
@@ -432,6 +452,7 @@
   try{
    meta=await store.snapshot(id);
    updateIdentity(meta);
+   if(location.hash.startsWith('#note-sync='))BookStarkSync.receive(meta).catch(()=>BSDialog.toast('连接失败，请先登录对方站点','warning'));
    if(meta.spatial?.template)pullRoot.dataset.room=meta.spatial.template;
    values=Object.assign(Object.create(null),meta.values||{});info.disabled=false;exportButton.disabled=false;clearDataButton.disabled=false;document.getElementById("toolRuntimeExportPackage").hidden=meta.distribution!=="files";
    newTab.hidden=!!window.BookStarkHost?.available;if(window.BookStarkClient)Promise.resolve(BookStarkClient.ready).then(ready=>{if(ready)newTab.hidden=true;}).catch(()=>{});
@@ -564,13 +585,19 @@
      return;
     }
     if(item.file===true){
-     const requirements={GET:[true,false],PUT:[false,true],list:[true,false],stat:[true,false],exists:[true,false],mkdir:[false,true],remove:[false,true],rename:[false,true],move:[false,true],copy:[true,true],secret_get:[true,false],secret_set:[false,true],secret_remove:[false,true]},required=Object.hasOwn(requirements,item.method)?requirements[item.method]:null;
+     const requirements={syncNotes:[true,true],publishNote:[true,true],database:[true,item.options?.op==='batch'],GET:[true,false],PUT:[false,true],list:[true,false],stat:[true,false],exists:[true,false],mkdir:[false,true],remove:[false,true],rename:[false,true],move:[false,true],copy:[true,true],secret_get:[true,false],secret_set:[false,true],secret_remove:[false,true]},required=Object.hasOwn(requirements,item.method)?requirements[item.method]:null;
      if(!required||typeof item.name!=='string'||item.name.length>2048||!Number.isSafeInteger(item.request)||(item.method==='PUT'&&!(item.content instanceof ArrayBuffer)))return;
      const reply=value=>frame.contentWindow?.postMessage({market:token,fileReply:true,request:item.request,...value},targetOrigin);
      if(required[0]&&!meta.permissions?.read_files||required[1]&&!meta.permissions?.save_files){reply({error:'permission_denied'});return;}
      if(required[1])pendingFiles++;
      const options=item.options||{},operation={op:item.method,path:item.name,to:options.to,recursive:options.recursive===true,value:options.value};
-     const task=['GET','PUT'].includes(item.method)?store.file(id,meta.revision,meta.instance,item.method,item.name,item.content).then(content=>({content})):store.fileOperation(id,meta.revision,meta.instance,operation).then(result=>({result}));
+     const task=item.method==='syncNotes'?BookStarkSync.start(meta,item.name).then(result=>{
+         if(result==='同步完成')setTimeout(()=>location.reload(),500);
+         return {result};
+       }):
+       item.method==='publishNote'?Promise.resolve().then(()=>BookStarkTransfer.publish(BookStarkTransfer.context(meta),item.name)).then(result=>({result})):
+       item.method==='database'&&item.name.startsWith('host_')?Promise.reject(Error('reserved_database')):
+       item.method==='database'?store.database(id,meta.revision,meta.instance,item.name,options).then(result=>({result})):['GET','PUT'].includes(item.method)?store.file(id,meta.revision,meta.instance,item.method,item.name,item.content).then(content=>content?.offlineQueued?{result:content}:{content}):store.fileOperation(id,meta.revision,meta.instance,operation).then(result=>({result}));
      task.then(reply).catch(error=>{
       if(error.code==='secret_online_required'){
        reply({error:'secret_online_required'});

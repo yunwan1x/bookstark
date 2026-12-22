@@ -67,7 +67,7 @@ export async function refreshSnapshots() {
   const versions = await availableSnapshots();
   if (request !== generation) return;
   hint.textContent = lastError || (versions.length ? '' : '暂无可用快照');
-  for (const { slot, time, data: snapshot } of versions) {
+  for (const { slot, time, counts } of versions) {
     const row = document.createElement('div');
     const id = slot === 0 ? 'loadSnapshotBtn' : slot === 1 ? 'loadPreviousBtn' : 'loadAuto' + slot;
     const stamp = new Date(time);
@@ -75,7 +75,7 @@ export async function refreshSnapshots() {
       month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }) : '历史版本';
     row.innerHTML = `<i class="fa-solid fa-file-lines"></i><time>${slot < 2 ? '手动' : '自动'} · ${when}
-      <small>${snapshot.links.length} 个网址 · ${snapshot.notes.length} 条速记</small></time>
+      <small>${counts.links} 个网址 · ${counts.notes} 条速记</small></time>
       <button id="${id}" data-slot="${slot}">预览</button>`;
     host.append(row);
   }

@@ -1,3 +1,4 @@
+import { openRecords, persist, usingRecords, hydrateNotes } from '../platform/records.js';
 import { $, esc, showToast } from '../ui/dom.js';
 import { defaultData, ensureNetworks } from './defaults.js';
 import {
@@ -10,9 +11,20 @@ import {
   resolveInitialView,
 } from '../platform/storage.js';
 
-export let data = loadData();
-export let networks = ensureNetworks(data);
 export const viewPrefs = loadViewPrefs();
+export let data;
+export async function ensureNotes(){
+  try {await hydrateNotes(data);document.dispatchEvent(new Event('desk-refresh'));return true;}
+  catch {showToast('读取速记失败，请联网后重试');return false;}
+}
+try {
+  data = await openRecords(window.BookStark?.db ? defaultData() : loadData(),validateData,resolveInitialView(viewPrefs)==='nav');
+} catch (err) {
+  document.body.textContent = '无法安全读取速记数据库，已停止写入。请检查网络与工作区权限后刷新。' + err.message;
+  throw err;
+}
+export let networks = ensureNetworks(data);
+
 export const state = {
   activeView: resolveInitialView(viewPrefs),
   activeEnv: readDevicePref(DEVICE_ENV_KEY, data.defaultEnv),
@@ -38,6 +50,10 @@ export function saveViewPrefs() {
 }
 export function saveData(label) {
   try {
+    if(usingRecords()){
+      persist(data,label);
+      return true;
+    }
     localStorage.setItem(DATA_KEY, JSON.stringify(data));
     document.dispatchEvent(new CustomEvent('desk-saved', { detail: Date.now() }));
     const badge = $('syncStatus');

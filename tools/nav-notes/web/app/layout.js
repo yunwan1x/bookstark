@@ -1,10 +1,11 @@
+import { needsNotes } from '../platform/records.js';
 import { setEditing } from '../ui/edit-mode.js';
 import { $ } from '../ui/dom.js';
-import { data, viewPrefs, state, saveViewPrefs } from './store.js';
+import { ensureNotes, data, viewPrefs, state, saveViewPrefs } from './store.js';
 import { renderEnvBar } from '../features/environments/switch.js';
 import { renderGroupTabs, renderUrlGrid } from '../features/navigation/board.js';
 import { renderTagRail } from '../features/notes/tags.js';
-import { renderMemoGrid } from '../features/notes/notebook.js';
+import { renderMemoGrid, revealMemo } from '../features/notes/notebook.js';
 
 export function applyViewLayout() {
   const bothEnabled = viewPrefs.showNav && viewPrefs.showNotes;
@@ -62,9 +63,14 @@ export function updateSearchBadges() {
 }
 
 export function setActiveView(view) {
+  if(view==='notes'&&needsNotes()){
+    ensureNotes().then(ok=>{if(ok)setActiveView(view)});
+    return;
+  }
   if (!['nav', 'notes'].includes(view)) return;
   if (view === 'nav' && !viewPrefs.showNav) return;
   if (view === 'notes' && !viewPrefs.showNotes) return;
+  if(view==='notes'){renderTagRail();renderMemoGrid();}
   state.activeView = view;
   viewPrefs.lastView = view;
   saveViewPrefs();
@@ -90,6 +96,7 @@ export function focusMemo(id) {
   state.searchQuery = $('globalSearch').value = '';
   setActiveView('notes');
   renderAll();
+  if (![...$('memoGrid').querySelectorAll('article')].some(c=>c.dataset.noteId===id)) { revealMemo(id); renderMemoGrid(); }
   const card = [...$('memoGrid').querySelectorAll('article')].find((c) => c.dataset.noteId === id);
   if (!card) return;
   if (card.querySelector('.memo-body.collapsed')) card.querySelector('[data-expand]')?.click();

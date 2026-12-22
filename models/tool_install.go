@@ -331,6 +331,11 @@ func DeleteInstalledTool(member, id int64, revision, instance string, keep ...bo
 	if err = tx.Commit(); err != nil {
 		return err
 	}
+	if len(keep) == 0 || !keep[0] {
+		if err = ClearToolRecords(member, id, dataRoot); err != nil {
+			return err
+		}
+	}
 	return ToolCleanupError(cleanupToolResources(member, id))
 }
 
@@ -457,6 +462,8 @@ func WriteInstalledToolValue(member, id int64, revision, instance, op, key, valu
 }
 
 type ToolStorageUsage struct {
+	RecordCount       int64  `json:"record_count"`
+	RecordBytes       int64  `json:"record_bytes"`
 	ValuesBytes       int64  `json:"values_bytes"`
 	ValuesStoredBytes int64  `json:"values_stored_bytes"`
 	ValuesKeyCount    int    `json:"values_key_count"`
@@ -525,8 +532,14 @@ func GetInstalledToolStorage(member, id int64) (*ToolStorageUsage, error) {
 		usage.AssetLogicalBytes = assetUsage.LogicalBytes
 		usage.AssetStoredBytes = assetUsage.StoredBytes
 	}
-	usage.TotalLogicalBytes = usage.ValuesBytes + usage.DataLogicalBytes + usage.AssetLogicalBytes
-	usage.TotalStoredBytes = usage.ValuesStoredBytes + usage.DataStoredBytes + usage.AssetStoredBytes
+	if FilesDB != nil {
+		err = FilesDB.QueryRow("SELECT count(*),COALESCE(SUM(length(CAST(body AS BLOB))),0) FROM records WHERE owner=? AND tool=? AND root=? AND body IS NOT NULL", member, id, dataRoot).Scan(&usage.RecordCount, &usage.RecordBytes)
+		if err != nil {
+			return nil, err
+		}
+	}
+	usage.TotalLogicalBytes = usage.RecordBytes + usage.ValuesBytes + usage.DataLogicalBytes + usage.AssetLogicalBytes
+	usage.TotalStoredBytes = usage.RecordBytes + usage.ValuesStoredBytes + usage.DataStoredBytes + usage.AssetStoredBytes
 	return usage, nil
 }
 
@@ -543,6 +556,9 @@ func ClearInstalledToolData(member, id int64, revision, instance string) error {
 		return ErrToolConflict
 	}
 	dataRoot := toolDataRoot(t)
+	if err = ClearToolRecords(member, id, dataRoot); err != nil {
+		return err
+	}
 	if WebDAVDB != nil {
 		if err = DeleteDAVNode(member, dataRoot, true); err != nil && !errors.Is(err, ErrDAVNotFound) {
 			return err

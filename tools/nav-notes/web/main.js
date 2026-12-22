@@ -1,3 +1,4 @@
+import { initDrafts } from "./features/notes/drafts.js";
 import { mount } from './app/mount.js';
 import { DEVICE_THEME_KEY, readDevicePref } from './platform/storage.js';
 import { bindSwitch } from './features/environments/switch.js';
@@ -12,6 +13,7 @@ import { applyTheme, bindDrawer } from './features/settings/drawer.js';
 import { bindBackup } from './features/settings/backup.js';
 import { bindShell } from './app/shell.js';
 
+try { await initDrafts(); } catch { document.body.textContent="无法读取草稿，请联网刷新后重试"; throw Error("Drafts unavailable"); }
 mount();
 const savedTheme = readDevicePref(DEVICE_THEME_KEY, '');
 applyTheme(savedTheme || 'system');

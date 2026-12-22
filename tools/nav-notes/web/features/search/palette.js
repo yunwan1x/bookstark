@@ -1,3 +1,5 @@
+import { needsNotes } from '../../platform/records.js';
+import { ensureNotes } from '../../app/store.js';
 import { outline } from '../../ui/outline.js';
 import { shortcutMark } from '../../platform/brands.js';
 import { looksLikeCommandOrPath, tagPrefix, parseTags } from '../notes/syntax.js';
@@ -189,7 +191,8 @@ export function bindPalette() {
       else copyText(action.href);
     }
   };
-  const open = () => {
+  const open = async () => {
+    if(needsNotes()&&!await ensureNotes())return;
     input.value = $('globalSearch').value;
     scope = 'all';
     dialog.showModal();

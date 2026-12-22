@@ -58,3 +58,5 @@
 .insert-tools button:hover { background: var(--primary-soft); color: var(--primary); }
 #noteInput { padding: 8px; }
 #noteComposer .quick-tags { max-width: 100%; }
+.record-failure{position:fixed;inset:auto 0 0;z-index:99999;background:#aa281d;color:white;padding:14px;text-align:center}
+.record-failure button{margin-left:12px;color:white;text-decoration:underline}

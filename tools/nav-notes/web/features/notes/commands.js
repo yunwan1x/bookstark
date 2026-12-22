@@ -1,3 +1,4 @@
+import { picture, renderImage } from './images.js';
 import { tableAt, fenceAt, cellBreak } from './blocks.js';
 import { highlight, codeHTML } from './highlight.js';
 import { esc } from '../../ui/dom.js';
@@ -71,6 +72,8 @@ export function renderNoteBody(content, tasksOnly = false) {
       continue;
     }
     if (!line.trim()) continue;
+    const image=line.match(picture);
+    if (image) { if(!tasksOnly)html+=renderImage(image); continue; }
     const task = line.match(/^- \[([ xX])\] (.+)$/);
     if (tasksOnly && task?.[1] !== ' ') continue;
     const heading = line.match(/^(#{1,3})\s+(.+)$/);

@@ -46,6 +46,9 @@ export const settings = `
 <label class="menu-check-row">紧凑排列<input type="checkbox" id="compactMode"></label>
 <label class="menu-check-row">轻量模式 · 减少阴影和动效<input type="checkbox" id="lightMode"></label>
 </div><div id="backup" hidden>
+<div id="crossSite" hidden><div class="snapshot-title">跨站双向同步
+<button type="button" id="syncNotesBtn">连接站点</button></div>
+<p class="quiet">仅速记与图片 · 两端确认后合并</p></div>
 <div id="workspaceStatus"></div><div class="file-actions">
 <button type="button" id="exportJsonBtn"><i class="fa-solid fa-download"></i> 导出 JSON</button>
 <button type="button" id="importJsonBtn"><i class="fa-solid fa-upload"></i> 导入 JSON</button>

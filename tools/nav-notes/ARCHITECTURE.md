@@ -1,4 +1,4 @@
-# 极简导航 & 随记 · v2.6.4
+# 极简导航 & 随记 · v3.0.0
 
 ## 运行结构
 
@@ -23,20 +23,39 @@ DOM 决定排版、点击区域、链接和焦点。原生控件直接处理表�
 
 加载和恢复时，`ensureNetworks` 匹配公网和内网，补齐缺失环境。`networkUrls` 按环境 ID 解析地址。只有一个地址时所有环境共用。每个网址的可选 `description` 字段参与顶栏筛选、全局搜索和导入去重。
 
+## 记录存储
+
+宿主在主库同目录初始化独立 SQLite 文件 `files.db`。应用数据库、WebDAV 文件和工具记录各自独立。权限沿用工具安装的 read_files 和 save_files，读写均校验登录用户、工具编号、安装实例与修订版本。逻辑隔离还包括持久化数据根目录，保留数据重装时沿用原目录。清空数据时清理记录并更新缓存代次。
+
+工具通过 `BookStark.db.open(name)` 访问记录。名称以 host_ 开头的空间仅供宿主。每一行包含 bucket、id、version、value。新建传版本 0，更新或删除传上次读取版本，删除写入空值标记。批次中任意一行冲突会回滚，重试内容与已写入的下一版本完全相同时返回已有结果。每次请求最大 16 MiB。query 按变更序号分页，changes 返回游标之后每条记录的最新状态，search 检索标题、正文、网址和说明。长度至少为三个字符使用 SQLite FTS5 trigram，短词回退到子串查询。
+
+```js
+const db = BookStark.db.open('example');
+await db.put('notes', { id: 'n1', content: '第一条' });
+const row = await db.get('notes', 'n1');
+await db.batch([{ ...row, value: { ...row.value, content: '修改后' } }]);
+const page = await db.query('notes', { limit: 30, desc: true });
+const delta = await db.changes(0, 100);
+```
+
+宿主把 IndexedDB 记录按账号、安装实例、工具版本和命名空间隔离，在线时按游标拉取变化，离线写入和本地镜像通过同一个事务进入队列。首次打开需联网。工具的 `platform/records.js` 用对象引用识别变化，编辑时必须创建新的记录对象。网址默认页按需加载速记。进入速记、搜索或需要关联数据时，当前版本将该集合还原到内存，用于标签统计、关联查找和本地搜索，卡片每次展示 30 条。首次访问集合与全库筛选仍有线性开销。
+
+跨站同步通过已登录的两个顶层窗口和一次性 MessageChannel 交换摘要、差异与附件，不向工具发放账号凭据。每端分别按版本提交，两个站点之间没有分布式事务。合并前的独立快照保存在 `backups/before-sync-*.json`。跨站中断可能只完成一端，重试时以两边实际版本为准。
+
 ## 数据兼容
 
 | 范围 | 沿用的键或路径 | 约定 |
 | --- | --- | --- |
-| 业务数据 | `bookstark_nav_notes_v1` | 保留 localStorage 中现有 JSON、ID、扩展字段和时间戳 |
+| 业务数据 | `bookstark_nav_notes_v1` | 仅独立预览使用此键。数据库模式直接读取 records 表，空库仅初始化示例数据 |
 | 环境与主题 | `bookstark_nav_notes_device_env`、`bookstark_nav_notes_theme` | 沿用 sessionStorage 优先、localStorage 回退 |
 | 视图 | `bookstark_nav_notes_view_prefs_v1` | 保留模块开关、默认页、上次视图和 linkLayout 网格或列表偏好。新安装默认打开网址。旧版混合视图改为记住上次，缺少有效记录时打开网址 |
 | 工作区快照 | `backups/nav-notes-snapshot.json` | 上一份手动快照保存到 `backups/nav-notes-previous.json`。自动快照使用 `backups/nav-notes-auto-0.json` 到 `backups/nav-notes-auto-4.json`，优先使用空位，然后替换最早的自动快照 |
-| 正文草稿 | `bookstark_nav_notes_draft_` 前缀 | 独立的 localStorage 键，编辑已有速记时仅在原文未变的前提下恢复。草稿不进入 JSON 和快照 |
+| 正文草稿 | `bookstark_nav_notes_draft_` 前缀 | 仅独立预览使用此键。宿主使用 nav-drafts 空间。编辑已有速记时仅在原文未变的前提下恢复。草稿不进入 JSON 和快照 |
 | 临时状态 | sessionStorage 或内存 | 最近访问和搜索历史保留在当前会话中。当前筛选、弹层、拖动与焦点只在内存中 |
 
-旧版数据可以缺少 `groupOrder`、`trash`、网址置顶标记和速记的 `linkId`。导入和恢复共用校验和预览，合并时保留当前记录，处理环境和网址 ID 冲突后同步调整引用。覆盖恢复需单独确认。本地写入失败时保留原数据。保存提示仅反映浏览器存储写入结果，工作区同步由宿主异步处理。
+旧版数据可以缺少 `groupOrder`、`trash`、网址置顶标记和速记的 `linkId`。导入和恢复共用校验和预览，合并时保留当前记录，处理环境和网址 ID 冲突后同步调整引用。覆盖恢复需单独确认。本地写入失败时保留原数据。保存提示仅反映浏览器存储写入结果，记录写入由宿主异步处理。冲突时提示导出恢复数据。
 
-工具打开并连接工作区文件接口时，`desk-saved` 事件触发自动快照调度。距上次自动快照至少 30 分钟才会再次写入。待处理标记跨刷新保留，写入期间有新更改会继续排队。手动和自动快照独立轮换。
+工具打开并连接工作区文件接口时，`desk-saved` 事件触发自动快照调度。距上次自动快照至少 30 分钟才会再次写入。待处理标记跨刷新保留，写入期间有新更改会继续排队。手动和自动快照独立轮换。新版自动快照按 ID 分片，每片最多 256 条，写入新内容后发布清单。只在预览时读取完整分片。旧格式快照仍可读取。历史分片和附件暂不自动物理清理。
 
 ## 构建与验收
 

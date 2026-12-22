@@ -1,3 +1,5 @@
+import { needsNotes } from '../../platform/records.js';
+import { ensureNotes } from '../../app/store.js';
 import { refreshSnapshots } from './history.js';
 import { $, showToast } from '../../ui/dom.js';
 import { DEVICE_THEME_KEY, writeDevicePref } from '../../platform/storage.js';
@@ -49,8 +51,9 @@ export function bindDrawer() {
     $('backup').hidden = !$('general').hidden;
     if (!$('backup').hidden) refreshSnapshots();
   };
-  $('settingsMenuBtn').onclick = (e) => {
+  $('settingsMenuBtn').onclick = async (e) => {
     e.stopPropagation();
+    if(needsNotes()&&!await ensureNotes())return;
     const menu = $('settingsMenu');
     const open = menu.hidden;
     if (open && !$('backup').hidden) refreshSnapshots();

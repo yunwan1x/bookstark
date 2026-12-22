@@ -1,0 +1,186 @@
+// In-memory view shared by the existing editor, tag index and command palette.
+// Only changed rows cross the bridge. Identity and ordering are independent.
+const collections = ['notes', 'links', 'trash'];
+const key = (bucket, id) => JSON.stringify([bucket, id]);
+const rows = new Map();
+let db,
+  pending = Promise.resolve(),
+  failure,
+  busy = 0;
+export const usingRecords = () => !!db;
+export const settled = () => pending;
+
+function config(data) {
+  const { notes, links, trash, ...settings } = data;
+  return settings;
+}
+
+function unpack(list) {
+  rows.clear();
+  for (const row of list) rows.set(key(row.bucket, row.id), row);
+  const data = rows.get(key('settings', 'workspace'))?.value;
+  if (!data) return null;
+  const result = { ...data };
+  for (const bucket of collections) {
+    result[bucket] = list
+      .filter((r) => r.bucket === bucket && r.value)
+      .sort((a, b) => a.value.rank - b.value.rank)
+      .map((r) => r.value.item);
+  }
+  return result;
+}
+
+function changes(data) {
+  const batch = [],
+    seen = new Set();
+  function put(bucket, id, value) {
+    const k = key(bucket, id),
+      previous = rows.get(k);
+    seen.add(k);
+    if (previous?.value === value) return;
+    batch.push({ bucket, id, version: previous?.version || 0, value });
+  }
+  const settings = config(data);
+  if (JSON.stringify(settings) !== JSON.stringify(rows.get(key('settings', 'workspace'))?.value))
+    put('settings', 'workspace', settings);
+  for (const bucket of collections) {
+    const list = data[bucket] || [];
+    // Common edits, prepends and removals leave existing ranks untouched.
+    let rank;
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i],
+        old = rows.get(key(bucket, item.id))?.value;
+      if (rank == null) rank = old?.rank ?? (rows.get(key(bucket, list[i + 1]?.id))?.value?.rank ?? 1) - 1;
+      else rank = old && old.rank > rank ? old.rank : rank + 1;
+      put(bucket, item.id, old?.item === item && old.rank === rank ? old : { rank, item });
+    }
+  }
+  for (const [k, row] of rows)
+    if (collections.includes(row.bucket) && row.value && !seen.has(k)) put(row.bucket, row.id, null);
+  return batch;
+}
+
+let lazy = false,
+  loading;
+export const needsNotes = () => lazy;
+export async function hydrateNotes(data) {
+  if (!lazy) return;
+  if (!loading)
+    loading = db
+      .snapshot('notes')
+      .then((snapshot) => {
+        const notes = snapshot.rows
+          .filter((r) => r.value)
+          .sort((a, b) => a.value.rank - b.value.rank)
+          .map((r) => r.value.item);
+        if (notes.some((n) => typeof n?.content !== 'string' || !n.id)) throw Error('速记记录异常');
+        for (const r of snapshot.rows) rows.set(key(r.bucket, r.id), r);
+        data.notes = notes;
+        lazy = false;
+      })
+      .finally(() => {
+        loading = null;
+      });
+  await loading;
+}
+export async function openRecords(initial, validate, navOnly) {
+  if (!window.BookStark?.db) return initial;
+  db = window.BookStark.db.open('nav-notes');
+  if (navOnly) {
+    const settings = await db.snapshot('settings');
+    if (settings.rows.some((r) => r.value && r.id === 'workspace')) {
+      const slices = await Promise.all(['links', 'trash'].map((k) => db.snapshot(k)));
+      const partial = unpack([settings, ...slices].flatMap((x) => x.rows));
+      validate(partial);
+      lazy = true;
+      return partial;
+    }
+  }
+  const snapshot = await db.snapshot();
+  const current = unpack(snapshot.rows);
+  if (current) {
+    validate(current);
+    return current;
+  }
+  if (snapshot.offline || snapshot.rows.length) throw Error('数据库未就绪');
+  const batch = changes(validate(initial));
+  const result = await db.batch(batch, { onlineOnly: true });
+  for (const [i,row] of batch.entries()) {
+    rows.set(key(row.bucket, row.id), {...row, version: result.rows[i].version});
+  }
+  return unpack([...rows.values()]);
+}
+
+export function persist(data, label) {
+  if (failure) throw failure;
+  if (lazy && data.notes.length) throw Error('请等待速记加载完成');
+  const batch = changes(data);
+  if (!batch.length) return;
+  // Freeze the wire values before another edit can touch this view.
+  const payload = structuredClone(batch);
+  for (const row of batch) rows.set(key(row.bucket, row.id), { ...row, version: row.version + 1 });
+  busy++;
+  pending = pending
+    .then(async () => {
+      const response = await db.batch(payload);
+      document.dispatchEvent(new CustomEvent('desk-saved', { detail: Date.now() }));
+      const badge = document.getElementById('syncStatus');
+      if (badge && busy === 1)
+        badge.textContent = response.offlineQueued ? '离线保存 · 待同步' : label || '已保存';
+    })
+    .catch((err) => {
+      if (!failure) {
+        failure = err;
+        const banner = document.createElement('div');
+        banner.className = 'record-failure';
+        banner.setAttribute('role', 'alert');
+        banner.textContent =
+          err.message === 'record_conflict'
+            ? '其他设备已修改，当前更改未提交。'
+            : '写入失败，当前更改未提交。';
+        const download = document.createElement('button');
+        download.textContent = '导出当前数据后刷新';
+        download.onclick = () => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+          a.download = 'nav-notes-recovery.json';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        };
+        banner.append(download);
+        document.body.append(banner);
+      }
+      throw err;
+    })
+    .finally(() => busy--);
+  pending.catch(() => {});
+}
+window.addEventListener('beforeunload', (e) => {
+  if (busy || failure) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+// Stable shards avoid shifting every subsequent page on a prepend.
+export function snapshotParts() {
+  const parts = new Map();
+  for (const row of rows.values()) {
+    if (!row.value || !collections.includes(row.bucket)) continue;
+    let hash = 0;
+    for (const c of row.id) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
+    const prefix = row.bucket + '-' + (hash & 15);
+    if (!parts.has(prefix)) parts.set(prefix, []);
+    parts.get(prefix).push(row);
+  }
+  const output = new Map();
+  for (const [name, items] of parts) {
+    items.sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (let i = 0; i < items.length; i += 256)
+      output.set(
+        name + '-' + i,
+        items.slice(i, i + 256).map((r) => r.value),
+      );
+  }
+  return { settings: rows.get(key('settings', 'workspace')).value, output };
+}

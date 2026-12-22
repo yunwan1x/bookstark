@@ -1,3 +1,5 @@
+import { needsNotes } from '../../platform/records.js';
+import { ensureNotes } from '../../app/store.js';
 import { outline } from '../../ui/outline.js';
 import { shortcutMark } from '../../platform/brands.js';
 import { esc, showToast } from '../../ui/dom.js';
@@ -20,7 +22,8 @@ export function recentLinks() {
   } catch { return []; }
 }
 
-export function linkMenu(id) {
+export async function linkMenu(id) {
+    if(needsNotes()&&!await ensureNotes())return;
   const link = data.links.find((l) => l.id === id);
   if (!link) return;
   const current = resolveLink(link, networks, state.activeEnv);

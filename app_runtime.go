@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"path/filepath"
 
 	"bookstark/conf"
 	"bookstark/models"
@@ -35,6 +36,9 @@ func applyBuildMetadata() {
 func initDatabases() error {
 	if err := models.InitDB(conf.App.DBPath); err != nil {
 		return fmt.Errorf("init db: %w", err)
+	}
+	if err := models.InitFilesDB(filepath.Join(filepath.Dir(conf.App.DBPath), "files.db")); err != nil {
+		return fmt.Errorf("init files.db: %w", err)
 	}
 	if err := models.InitWebDAVDB(conf.App.WebDAVDBPath); err != nil {
 		return fmt.Errorf("init webdav db: %w", err)

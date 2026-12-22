@@ -1,3 +1,4 @@
+import { Picture, picture, bindPictures } from './images.js';
 import { tableTools, breakCell } from './table-tools.js';
 import { tableAt, fenceAt, cellBreak } from './blocks.js';
 import { highlight } from './highlight.js';
@@ -92,6 +93,8 @@ function decorate(doc) {
       else mark(row.from, from, 'tag');
     }
     const next = n => i+n <= doc.lines ? doc.line(i+n).text : undefined;
+    const image=body.match(picture);
+    if(image){hide(from,row.to,new Picture(image));continue;}
     const block = fenceAt(body,next);
     if (block) {
       if (block.inline) {
@@ -420,6 +423,7 @@ export function mountEditor(input, keydown) {
     }
     keydown(e);
   }, true);
+  bindPictures(view,form);
   editors.set(input, {
     focus: () => view.focus(),
     history: type => (type === 'undo' ? undo : redo)(view),

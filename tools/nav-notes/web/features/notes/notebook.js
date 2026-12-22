@@ -1,9 +1,11 @@
+import { settled } from '../../platform/records.js';
+import { hydrateImages } from './images.js';
 import { outline } from '../../ui/outline.js';
 import { recycle } from '../settings/trash.js';
 import { confirmDelete } from '../../ui/confirm-delete.js';
 import { bindItemEditing } from '../../ui/edit-mode.js';
 import { bindNoteEditor, openNoteEditor, parkEditor } from './editor.js';
-import { $, esc } from '../../ui/dom.js';
+import { $, esc, showToast } from '../../ui/dom.js';
 import { data, networks, state, commitData, viewPrefs } from '../../app/store.js';
 import { copyText } from '../../platform/clipboard.js';
 import { filterKey, filterName, parseTags, tagPrefix } from './syntax.js';
@@ -13,6 +15,10 @@ import { changeFlags, bindActions, updateSelection } from './actions.js';
 import { openLinkDialog } from '../navigation/link-editor.js';
 import { resolveLink, safeUrl } from '../navigation/links.js';
 
+let pageKey='', visible=30, requested;
+export function revealMemo(id) {
+  requested = id;
+}
 const expanded = new Set();
 
 function splitNote(note) {
@@ -77,6 +83,13 @@ export function renderMemoGrid() {
       return (note.content || '').toLowerCase().includes(q);
     })
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || (b.updatedAt || 0) - (a.updatedAt || 0));
+  const nextKey=JSON.stringify([state.activeTag,state.todoOnly,q]);
+  if(nextKey!==pageKey){visible=30;pageKey=nextKey;}
+  if(requested){
+    const index=filtered.findIndex(item=>item.id===requested);
+    visible=Math.max(visible,index+1);
+    requested=null;
+  }
   state.lastMemoMatchCount = filtered.length;
 
   $('filterHeading').textContent =
@@ -122,7 +135,7 @@ export function renderMemoGrid() {
 
   let lastSection = '';
   const byId = new Map(data.links.map((l) => [l.id, l]));
-  host.innerHTML = filtered
+  host.innerHTML = filtered.slice(0,visible)
     .map((note) => {
       const tags = parseTags(note.content);
       const tagsHtml = tags.length
@@ -169,6 +182,13 @@ export function renderMemoGrid() {
     })
     .join('');
 
+  hydrateImages(host);
+  if(filtered.length>visible){
+    const more=document.createElement('button');
+    more.className='btn'; more.textContent='加载更多 · '+(filtered.length-visible);
+    more.onclick=()=>{visible+=30;renderMemoGrid();};
+    host.append(more);
+  }
   if (viewPrefs.showNav) {
     const urls = host.querySelectorAll('.memo-ext-link');
     const existing = new Set();
@@ -219,6 +239,11 @@ export function bindNotebook() {
       card.querySelector('.note-menu').hidePopover();
       const note = data.notes.find(n => n.id === id);
       const ids = new Set([id]);
+      if(act==='publish'){
+        try{await settled();showToast(await window.BookStark.publishNote(id))}
+        catch(e){showToast(e.message)}
+        return;
+      }
       if (act === 'pin') changeFlags(ids, { pinned: !note.pinned, archived:false }, note.pinned ? '已取消置顶' : '已置顶');
       if (act === 'archive') changeFlags(ids, { archived: !note.archived, pinned:false }, note.archived ? '已恢复' : '已归档');
       if (act === 'tags') { openNoteEditor(id); $('editTags').click(); }
@@ -269,6 +294,7 @@ function noteMenu(note) {
     <div popover class="note-menu" id="actions-${esc(note.id)}">
       <button data-act="pin">${outline("pin")} ${note.pinned ? '取消置顶' : '置顶'}</button>
       <button data-act="tags">${outline("tag")} 编辑标签</button>
+      ${window.BookStark?.publishNote?'<button data-act="publish"><i class="fa-regular fa-file-lines"></i> 同步为笔记</button>':''}
       <button data-act="archive">${outline("archive")} ${note.archived ? '恢复' : '归档'}</button>
       <button data-act="delete">${outline("trash")} 删除</button></div>`;
 }

@@ -1,3 +1,5 @@
+import { needsNotes } from '../platform/records.js';
+import { ensureNotes } from '../app/store.js';
 import { bindPalette } from '../features/search/palette.js';
 import { setEditing } from '../ui/edit-mode.js';
 import { $ } from '../ui/dom.js';
@@ -16,7 +18,8 @@ export function bindShell() {
   top.onclick = () => window.scrollTo({ top: 0, behavior: 'instant' });
   $('searchShortcut').onmousedown = (event) => event.preventDefault();
   const searchInput = $('globalSearch');
-  searchInput.oninput = () => {
+  searchInput.oninput = async () => {
+    if(needsNotes()&&!await ensureNotes())return;
     state.searchQuery = searchInput.value;
     renderUrlGrid();
     renderMemoGrid();

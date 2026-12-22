@@ -24,6 +24,7 @@ function tool([key, title, icon, shortcut], label = false) {
 }
 export const insertTools = `<div class="format-bar">
   <div class="insert-tools" role="group" aria-label="Markdown 格式">
+    <button type="button" aria-label="插入图片" title="插入图片" data-picture-insert><i class="fa-regular fa-image"></i></button>
     ${actions.slice(0,12).map(a => tool(a)).join('')}
     <button type="button" data-source aria-pressed="false" aria-label="Markdown 源码" title="查看 Markdown 源码">MD</button>
     <button type="button" data-more-tools aria-label="更多格式" aria-expanded="false" title="更多格式"><i class="fa-solid fa-ellipsis"></i></button>
@@ -60,6 +61,7 @@ export function bindInsertTools(input) {
   bar.onclick = e => {
     const button = e.target.closest('button');
     if (!button) return;
+    if(button.hasAttribute("data-picture-insert"))return form.dispatchEvent(new Event("pick-image"));
     if (button.hasAttribute("data-source")) return;
     if (button === more) return showMenu(menu.hidden);
     const removeSlash = slash && input.value[input.selectionStart - 1] === '/';

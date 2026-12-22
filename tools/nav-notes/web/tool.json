@@ -1,7 +1,7 @@
 {
   "title": "极简导航 & 随记",
   "description": "用分组侧栏、图标网格和简介列表管理网址，切换公网与内网，批量整理收藏。支持 Markdown 速记、标签、待办、全局搜索和离线使用。",
-  "version": "2.6.4",
+  "version": "3.0.0",
   "category": "productivity",
   "icon": "compass",
   "icon_style": "solid",
@@ -14,5 +14,5 @@
     "socket_tcp": false,
     "schema": 1
   },
-  "notes": "代码块和表格改用右上角退出图标。表格支持 Shift+Enter 或点击换行在单元格内分行，点击表格下方继续正文。实时编辑时输入三个反引号自动闭合，保护后续内容。"
+  "notes": "使用 files.db 按条存储。旧版用户请先导出 JSON 备份。支持图文速记、转为私有笔记和手动跨站双向合并。请先升级 BookStark 宿主。"
 }

@@ -377,7 +377,8 @@ func GetToolInstallStorage(c *gin.Context) {
 	webdavInstallURL := absoluteRequestURL(c, "/dav"+usage.InstallPath)
 	webdavDataURL := absoluteRequestURL(c, "/dav"+usage.DataPath)
 	c.JSON(200, gin.H{
-		"id":                  id,
+		"id":           id,
+		"record_count": usage.RecordCount, "record_bytes": usage.RecordBytes,
 		"values_bytes":        usage.ValuesBytes,
 		"values_stored_bytes": usage.ValuesStoredBytes,
 		"values_key_count":    usage.ValuesKeyCount,
@@ -488,4 +489,31 @@ func ToolInstallFileOperation(c *gin.Context) {
 		return
 	}
 	c.JSON(200, gin.H{"result": result})
+}
+
+func ToolDatabase(c *gin.Context) {
+	member, id, ok := installIdentity(c)
+	if !ok {
+		return
+	}
+	var req models.RecordRequest
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<20)
+	if c.ShouldBindJSON(&req) != nil {
+		c.JSON(400, gin.H{"error": "invalid_record"})
+		return
+	}
+	page, err := models.ToolRecords(c.Request.Context(), member, id, req)
+	if errors.Is(err, models.ErrRecordConflict) {
+		c.JSON(409, gin.H{"error": "record_conflict"})
+		return
+	}
+	if errors.Is(err, models.ErrRecordInput) {
+		c.JSON(400, gin.H{"error": "invalid_record"})
+		return
+	}
+	if err != nil {
+		toolAPIError(c, err)
+		return
+	}
+	c.JSON(200, gin.H{"ok": true, "rows": page.Rows, "more": page.More, "epoch": page.Epoch})
 }
