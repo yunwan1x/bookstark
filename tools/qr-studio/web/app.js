@@ -39,6 +39,16 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
+  function loadSvgImage(svg) {
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("无法读取二维码图像"));
+      img.src = url;
+    }).finally(() => URL.revokeObjectURL(url));
+  }
+
   // Built-in crisp center SVG icons
   const BUILTIN_LOGOS = {
     wifi: '<path d="M12 18.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-4.24-3.18a6 6 0 0 1 8.48 0l-1.41 1.41a4 4 0 0 0-5.66 0l-1.41-1.41zm-3.54-3.54a11 11 0 0 1 15.56 0l-1.42 1.42a9 9 0 0 0-12.72 0l-1.42-1.42zm-3.53-3.53a16 16 0 0 1 22.62 0l-1.41 1.41a14 14 0 0 0-19.8 0L.69 8.25z" fill="#2563eb"/>',
@@ -135,7 +145,9 @@
       $("btnDownloadPng").onclick = () => this.exportPng();
       $("btnDownloadSvg").onclick = () => this.exportSvg();
       $("btnCopyPng").onclick = () => this.copyPngToClipboard();
-      $("btnPrintCard").onclick = () => window.print();
+      $("btnPrintCard").onclick = () => {
+        if (this.currentSvg) window.print();
+      };
 
       // Quick dropzone & Decode view
       const wireDrop = (zoneEl, fileInputEl) => {
@@ -175,7 +187,9 @@
 
       // Batch controls
       $("btnBatchRender").onclick = () => this.renderBatch();
-      $("btnBatchZip").onclick = () => this.downloadBatchZip();
+      $("btnBatchZip").onclick = () => this.downloadBatchZip().catch((err) => {
+        toast("批量打包失败：" + err.message, "err");
+      });
 
       // Camera scan controls
       $("btnStartCam").onclick = () => this.startCamera();
@@ -348,38 +362,37 @@
     }
 
     render() {
-      const payload = this.buildPayload();
-      this.currentPayload = payload;
-      const showCard = $("inShowCard").checked;
-      const frame = $("printCardWrap");
-      frame.classList.toggle("plain-qr", !showCard);
-      $("cardHeader").hidden = !showCard;
-      $("cardFooter").hidden = !showCard;
-      $("cardHeader").textContent = payload.cardTitle;
-      $("cardMainLabel").textContent = payload.mainLabel;
-      $("cardSubLabel").textContent = payload.subLabel;
-
+      this.currentSvg = "";
       try {
+        const payload = this.buildPayload();
+        this.currentPayload = payload;
+        const showCard = $("inShowCard").checked;
+        const frame = $("printCardWrap");
+        frame.classList.toggle("plain-qr", !showCard);
+        $("cardHeader").hidden = !showCard;
+        $("cardFooter").hidden = !showCard;
+        $("cardHeader").textContent = payload.cardTitle;
+        $("cardMainLabel").textContent = payload.mainLabel;
+        $("cardSubLabel").textContent = payload.subLabel;
+
         const svg = this.buildQrSvg(payload.text);
         this.currentSvg = svg;
         $("qrSvgHost").innerHTML = svg;
       } catch (err) {
         $("qrSvgHost").innerHTML = '<div style="color:#ef4444;font-size:12px;padding:24px;">内容过长或无法编码</div>';
       }
+      for (const id of ["btnDownloadPng", "btnDownloadSvg", "btnCopyPng", "btnPrintCard"]) {
+        $(id).disabled = !this.currentSvg;
+      }
     }
 
     async renderToCanvas(size = 2048) {
+      const svg = this.currentSvg;
+      if (!svg) throw new Error("请先生成有效的二维码");
+      const payload = this.currentPayload;
       const showCard = $("inShowCard").checked;
       const canvas = document.createElement("canvas");
-      const svgBlob = new Blob([this.currentSvg], { type: "image/svg+xml;charset=utf-8" });
-      const svgUrl = URL.createObjectURL(svgBlob);
-      const img = await new Promise((resolve, reject) => {
-        const im = new Image();
-        im.onload = () => resolve(im);
-        im.onerror = reject;
-        im.src = svgUrl;
-      });
-      URL.revokeObjectURL(svgUrl);
+      const img = await loadSvgImage(svg);
 
       if (!showCard) {
         canvas.width = size;
@@ -407,18 +420,18 @@
       ctx.fillStyle = "#1e293b";
       ctx.font = 'bold 56px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.textAlign = "center";
-      ctx.fillText(this.currentPayload.cardTitle, w / 2, 150, w - 120);
+      ctx.fillText(payload.cardTitle, w / 2, 150, w - 120);
 
       const qrSize = 1120;
       ctx.drawImage(img, (w - qrSize) / 2, 260, qrSize, qrSize);
 
       ctx.fillStyle = "#0f172a";
       ctx.font = 'bold 68px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(this.currentPayload.mainLabel, w / 2, 1520, w - 120);
+      ctx.fillText(payload.mainLabel, w / 2, 1520, w - 120);
 
       ctx.fillStyle = "#64748b";
       ctx.font = '40px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(this.currentPayload.subLabel, w / 2, 1620, w - 120);
+      ctx.fillText(payload.subLabel, w / 2, 1620, w - 120);
 
       return canvas;
     }
@@ -441,12 +454,20 @@
     }
 
     exportSvg() {
+      if (!this.currentSvg) {
+        toast("请先生成有效的二维码", "err");
+        return;
+      }
       const blob = new Blob([this.currentSvg], { type: "image/svg+xml;charset=utf-8" });
       triggerDownload(blob, "qrcode.svg");
       toast("已导出矢量 SVG", "ok");
     }
 
     async copyPngToClipboard() {
+      if (!this.currentSvg) {
+        toast("请先生成有效的二维码", "err");
+        return;
+      }
       if (window.isSecureContext === false) {
         return this.exportPng("当前页面不在安全上下文，无法复制图片，已改为下载 PNG");
       }
@@ -503,30 +524,42 @@
         toast("请先输入至少一行内容", "err");
         return;
       }
+      const stems = items.map((item, i) =>
+        item.name.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, "_") || ("qr_" + (i + 1))
+      );
+      // Do not overwrite another entry or take a suffix explicitly requested by a later row.
+      const requested = new Set(stems.map((stem) => stem.toLowerCase()));
+      const used = new Set();
+      const nextSuffix = new Map();
       const files = {};
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         const svg = this.buildQrSvg(item.content, { logoMode: "none" });
-        const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const img = await new Promise((res, rej) => {
-          const im = new Image();
-          im.onload = () => res(im);
-          im.onerror = rej;
-          im.src = url;
-        });
-        URL.revokeObjectURL(url);
+        const img = await loadSvgImage(svg);
         const c = document.createElement("canvas");
         c.width = 1024;
         c.height = 1024;
         c.getContext("2d").drawImage(img, 0, 0, 1024, 1024);
-        const pngBlob = await new Promise((res) => c.toBlob(res, "image/png"));
-        const safeName = item.name.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, "_") || ("qr_" + (i + 1));
-        files[safeName + ".png"] = new Uint8Array(await pngBlob.arrayBuffer());
+        const pngBlob = await new Promise((resolve, reject) => c.toBlob(
+          (blob) => blob ? resolve(blob) : reject(new Error("无法生成 PNG")), "image/png"
+        ));
+        const base = stems[i];
+        const baseKey = base.toLowerCase();
+        let stem = base;
+        if (used.has(baseKey)) {
+          let suffix = nextSuffix.get(baseKey) || 2;
+          do {
+            stem = base + "_" + suffix++;
+          } while (used.has(stem.toLowerCase()) || requested.has(stem.toLowerCase()));
+          nextSuffix.set(baseKey, suffix);
+        }
+        used.add(stem.toLowerCase());
+        files[stem + ".png"] = new Uint8Array(await pngBlob.arrayBuffer());
       }
       const zipped = window.QREngine.zipFiles(files);
-      triggerDownload(new Blob([zipped], { type: "application/zip" }), "qrcodes-batch-" + items.length + ".zip");
-      toast("已打包下载 " + items.length + " 张高清二维码 ZIP", "ok");
+      const count = Object.keys(files).length;
+      triggerDownload(new Blob([zipped], { type: "application/zip" }), "qrcodes-batch-" + count + ".zip");
+      toast("已打包下载 " + count + " 张高清二维码 ZIP", "ok");
     }
 
     // =========================================================================
