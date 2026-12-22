@@ -15,14 +15,19 @@ const levels = [
 ];
 const guard = { depth: 10, budget: 850_000, timeLimit: 2400 };
 const hintLevel = { depth: 10, budget: 720_000, timeLimit: 2200 };
-const saveKey = 'xiangqi-3d.v1';
-const storage = readStorage();
+const legacyKey = 'xiangqi-3d.v1';
+const savePrefix = 'xiangqi-3d.v2.';
+const legacy = readValue(legacyKey, {});
+const readPreference = name => readValue(savePrefix + 'preference.' + name, legacy?.[name]);
 const flat = createFlatBoard(selectSquare);
-let mode = ['ai', 'local', 'puzzle'].includes(storage.mode) ? storage.mode : 'ai';
-let stageIndex = Math.max(0, STAGES.findIndex(stage => stage.id === storage.stage));
-let humanSide = storage.humanSide === -1 ? -1 : 1;
-let level = Number.isInteger(storage.level) && levels[storage.level] ? storage.level : 1;
-let sound = storage.sound !== false;
+const savedMode = readPreference('mode');
+const savedStage = readPreference('stage');
+const savedLevel = readPreference('level');
+let mode = ['ai', 'local', 'puzzle'].includes(savedMode) ? savedMode : 'ai';
+let stageIndex = Math.max(0, STAGES.findIndex(stage => stage.id === savedStage));
+let humanSide = readPreference('humanSide') === -1 ? -1 : 1;
+let level = Number.isInteger(savedLevel) && levels[savedLevel] ? savedLevel : 1;
+let sound = readPreference('sound') !== false;
 const soundFx = createSoundEngine(sound);
 let flipped = mode === 'ai' && humanSide === -1;
 let engineBytes;
@@ -38,7 +43,7 @@ let aiError = '';
 let advice = null;
 let renderedGame;
 let renderedPly = -1;
-let saveError = false;
+const unsavedKeys = new Set();
 let temporaryNotice = '';
 let noticeTimer;
 let checkBannerTimer;
@@ -50,30 +55,47 @@ if (initialMode === 'puzzle' || initialMode === 'local') {
   flipped = false;
 }
 
-function readStorage() {
+function readValue(key, fallback) {
   try {
-    const value = JSON.parse(localStorage.getItem(saveKey));
-    if (value && typeof value === 'object') return value;
+    const value = localStorage.getItem(key);
+    if (value !== null) return JSON.parse(value);
   } catch {}
-  return {};
+  return fallback;
 }
-const movesByGame = new Map(Object.entries(storage.games ?? {}).filter(([, moves]) => Array.isArray(moves)));
-const cleared = new Set(Array.isArray(storage.cleared) ? storage.cleared.filter(id => STAGES.some(stage => stage.id === id)) : []);
+
+// The old aggregate remains read-only. Only the affected preference, game or
+// stage is written, including in a hosted tab with an older launch snapshot.
+const stageIds = STAGES.map(stage => stage.id);
+const movesByGame = new Map();
+for (const key of ['ai:1', 'ai:-1', 'local', ...stageIds]) {
+  const saved = readValue(savePrefix + 'game.' + key, legacy?.games?.[key]);
+  if (Array.isArray(saved)) movesByGame.set(key, saved);
+}
+const cleared = new Set(stageIds.filter(id =>
+  readValue(savePrefix + 'cleared.' + id, Array.isArray(legacy?.cleared) && legacy.cleared.includes(id)) === true));
 const sideName = side => side === 1 ? '红方' : '黑方';
 const gameKey = () => mode === 'puzzle' ? STAGES[stageIndex].id : mode + (mode === 'ai' ? ':' + humanSide : '');
 const humanTurn = () => mode === 'local' || game.head.side === (mode === 'puzzle' ? 1 : humanSide);
 
-function persist() {
-  if (game) movesByGame.set(gameKey(), game.savedMoves);
+function writeValue(key, value) {
   try {
-    localStorage.setItem(saveKey, JSON.stringify({
-      mode, humanSide, stage: STAGES[stageIndex].id, level, sound,
-      games: Object.fromEntries(movesByGame), cleared: [...cleared],
-    }));
-    saveError = false;
+    localStorage.setItem(savePrefix + key, JSON.stringify(value));
+    unsavedKeys.delete(key);
   } catch {
-    saveError = true;
+    unsavedKeys.add(key);
   }
+}
+
+function savePreference(name, value) {
+  writeValue('preference.' + name, value);
+}
+
+function saveGame(moves = game.savedMoves) {
+  const key = gameKey();
+  movesByGame.set(key, moves);
+  // A deliberate move, undo or reset replaces this one game's complete move
+  // list. Concurrent edits to the same game are not merged into an invalid line.
+  writeValue('game.' + key, moves);
 }
 
 function cancelSearch() {
@@ -123,7 +145,6 @@ function loadGame() {
   const fen = mode === 'puzzle' ? STAGES[stageIndex].fen : INITIAL;
   game = new Game(engine, fen, movesByGame.get(gameKey()));
   checkProgress();
-  persist();
   renderState();
   if (mode === 'puzzle') renderStages(true);
   queueComputer();
@@ -131,16 +152,16 @@ function loadGame() {
 
 function switchMode(next) {
   if (next === mode) return;
-  persist();
   mode = next;
+  savePreference('mode', mode);
   flipped = mode === 'ai' && humanSide === -1;
   loadGame();
 }
 
 function showStage(index) {
   if (index < 0 || index >= STAGES.length || index === stageIndex) return;
-  persist();
   stageIndex = index;
+  savePreference('stage', STAGES[stageIndex].id);
   flipped = false;
   loadGame();
 }
@@ -157,7 +178,13 @@ function puzzleOutcome() {
 }
 
 function checkProgress() {
-  if (puzzleOutcome() === 'clear') cleared.add(STAGES[stageIndex].id);
+  if (puzzleOutcome() !== 'clear') return;
+  const id = STAGES[stageIndex].id;
+  const key = 'cleared.' + id;
+  if (!cleared.has(id) || unsavedKeys.has(key)) {
+    cleared.add(id);
+    writeValue(key, true);
+  }
 }
 
 function soundOutcomeForEnd() {
@@ -177,8 +204,8 @@ function commitMove(move) {
   temporaryNotice = '';
   resultDismissed = false;
   clearTimeout(noticeTimer);
+  saveGame();
   checkProgress();
-  persist();
 
   const endOutcome = soundOutcomeForEnd();
   if (endOutcome) {
@@ -324,7 +351,7 @@ function undo() {
   advice = null;
   aiError = '';
   resultDismissed = false;
-  persist();
+  saveGame();
   renderState();
   queueComputer();
 }
@@ -586,7 +613,7 @@ function updateStatus() {
     message = sideName(position.side) + '走棋';
   }
   status.className = ['status', !temporaryNotice && stateClass, temporaryNotice && !end && position.check && 'is-check'].filter(Boolean).join(' ');
-  status.textContent = [temporaryNotice || message, saveError ? '本地进度保存失败' : ''].filter(Boolean).join(' · ');
+  status.textContent = [temporaryNotice || message, unsavedKeys.size ? '本地进度保存失败' : ''].filter(Boolean).join(' · ');
 }
 
 function renderState() {
@@ -645,7 +672,8 @@ function renderState() {
 }
 
 function restartCurrentGame() {
-  movesByGame.delete(gameKey());
+  // An explicit empty list shadows legacy history; replay and opening a tab do not.
+  saveGame([]);
   loadGame();
 }
 
@@ -660,8 +688,8 @@ function bindControls() {
   });
   for (const button of modes) button.addEventListener('click', () => switchMode(button.dataset.mode));
   $('side-select').addEventListener('change', event => {
-    persist();
     humanSide = Number(event.target.value);
+    savePreference('humanSide', humanSide);
     flipped = humanSide === -1;
     loadGame();
   });
@@ -669,7 +697,7 @@ function bindControls() {
     level = Number(event.target.value);
     cancelSearch();
     aiError = '';
-    persist();
+    savePreference('level', level);
     renderState();
     queueComputer();
   });
@@ -691,7 +719,7 @@ function bindControls() {
     sound = !sound;
     soundFx.setEnabled(sound);
     if (sound) soundFx.playToggle();
-    persist();
+    savePreference('sound', sound);
     renderState();
   });
   $('hint').addEventListener('click', () => {
