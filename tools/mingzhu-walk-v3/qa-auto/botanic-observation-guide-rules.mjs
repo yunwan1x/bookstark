@@ -33,9 +33,9 @@ class Element {
       {get:(o,k)=>o[k]??(()=>{})});
   }
 }
-function fixture(start,run){
+function fixture(start,run,garden=botanicGarden){
   const values=new Map(start===undefined?[]:[[key,JSON.stringify(start)]]),notices=[],written=[],chimes=[],barriers=[];
-  const scene=new T.Scene(),nodes=new Map();
+  const scene=new T.Scene(),nodes=new Map(),actors=[];
   const document={getElementById(id){
     if(!nodes.has(id))nodes.set(id,new Element());
     return nodes.get(id);
@@ -52,7 +52,9 @@ function fixture(start,run){
     const material=()=>new T.MeshStandardMaterial();
     const materials={unit:new T.BoxGeometry(),round:new T.CylinderGeometry(),ball:new T.SphereGeometry(),
       panel:new T.PlaneGeometry(),shape:material(),plant:material(),grass:material(),treeCover:{add(){}}};
-    const area=botanicGarden({T:THREE,materials,seated:()=>({group:new T.Group(),pose(){}})},
+    const area=garden({T:THREE,materials,seated:()=>{
+      const person={group:new T.Group(),pose(){}};actors.push(person.group);return person;
+    }},
       scene,map,ground,{mapFill(){},solid:(...box)=>barriers.push(box),toast:(...copy)=>notices.push(copy),
         audio:()=>({playCheckpoint:()=>chimes.push('checkpoint'),playMissionComplete:()=>chimes.push('complete')}),
         survey:{show(){}}});
@@ -63,7 +65,7 @@ function fixture(start,run){
     }
     atlas.index(select,coords);
     const finder=placeFinder(select,atlas,document.getElementById('go'),()=>{},()=>{});
-    run({area,finder,notices,written,chimes,barriers});
+    run({area,finder,notices,written,chimes,barriers,scene,materials,actors});
   }finally{
     for(const id of Object.keys(globals))
       if(previous[id])Object.defineProperty(globalThis,id,previous[id]);else delete globalThis[id];
@@ -173,4 +175,98 @@ test('reopen archived progress, finish the last unchanged photo, and keep the co
     assert.deepEqual(useGuide(f),['植物观察手记 · 5/5','五种植物已全部收录']);
     assert.deepEqual(area.progress(),{count:5,total:5,observations:ids});
   });
+});
+
+// Run the same constructor without the one decoration entry point. The formal
+// previous file is also accepted here for source/bundle acceptance comparisons.
+const eastPondHook='  eastPondLotus(k,map,ground);\n';
+const parkBefore=process.env.MZ_BOTANIC_LOTUS_BASE?readFileSync(process.env.MZ_BOTANIC_LOTUS_BASE,'utf8'):
+  readFileSync(script,'utf8').replace(eastPondHook,'');
+const baseModule=parkBefore.replace(/from '(\.[^']+)'/g,(_,path)=>"from '"+new URL(path,script).href+"'");
+const priorGarden=(await import('data:text/javascript;base64,'+Buffer.from(baseModule).toString('base64'))).botanicGarden;
+
+function materialBatches(scene,materials){
+  const turf=scene.children.find(g=>g.name==='合肥植物园 · 展区绿化与设施');
+  return Object.fromEntries(turf.children.filter(n=>n.isInstancedMesh&&n.material===materials.shape).map(n=>
+    [n.geometry.type,{bounds:[...n.boundingSphere.center.toArray(),n.boundingSphere.radius],count:n.count,
+      transforms:Array.from(n.instanceMatrix.array),colours:Array.from(n.instanceColor.array)}]));
+}
+function measure(garden){
+  const original=Math.random;
+  let calls=0,state=0x72616e64,result;
+  Math.random=()=>{calls++;state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+  try{
+    fixture(undefined,({area,scene,materials,actors,barriers,notices,written})=>{
+      const view=area.views.botanicEast.pose,approach=pathLine(map.walks['835707270'][2]);
+      const start=approach.locate(...view.slice(0,2),.1),bridge=pathLine(map.walks['835707271'][2]);
+      const inner=pathLine(map.walks['93411994'][2]);
+      assert.ok(start!==null,'the east entry is on the old exterior pavement');
+      assert.ok(Math.abs(start-30.724)<.025);
+      assert.deepEqual(approach.at(0).slice(0,2),bridge.at(bridge.length).slice(0,2));
+      assert.ok(inner.locate(...bridge.at(0).slice(0,2),.11)!==null,'the original bridge reaches inner paving');
+      for(const [path,a,b] of [[approach,0,start],[bridge,0,bridge.length]])for(const sign of [-1,1]){
+        for(let d=0;d<=b-a+.25;d+=.25){
+          const s=sign>0?Math.min(b,a+d):Math.max(a,b-d),[x,z,yaw]=path.at(s);
+          for(const shoulder of [-.85,0,.85]){
+            const xSafe=x+Math.cos(yaw)*shoulder,zSafe=z-Math.sin(yaw)*shoulder;
+            assert.equal(area.blocked(xSafe,zSafe,0,false),false,'original east approach/deck stays dry');
+            assert.ok(barriers.every(([X,Z,w,l,_h,_base,rot=0])=>{
+              const dx=xSafe-X,dz=zSafe-Z,c=Math.cos(rot),s=Math.sin(rot);
+              return Math.abs(dx*c-dz*s)>w+.19||Math.abs(dx*s+dz*c)>l+.19;
+            }),'walkers stay clear of all garden solids');
+          }
+        }
+      }
+      assert.equal(area.prompt(player(view)),null,'no new east entrance F action');
+      assert.equal(area.prompt(player(area.views.botanicSouth.pose)).text,guide);
+      const actorPoses=[];
+      for(const [s,t,fast] of [[bridge.length,7,true],[bridge.length/2,18,false],[0,49,true]]){
+        area.update(player(bridge.at(s)),t,false,false,fast);
+        actorPoses.push(actors.map(g=>[g.name,g.visible,...g.position.toArray(),g.rotation.y]));
+      }
+      result={batches:materialBatches(scene,materials),calls,barriers,actorPoses,notices,written,
+        places:area.views,sites:area.sites,routeLength:start+bridge.length};
+    },garden);
+    return result;
+  }finally{Math.random=original;}
+}
+
+test('the east-water-garden bed uses only the old shape batches and preserves the original route, actors and RNG',()=>{
+  const A=measure(priorGarden),B=measure(botanicGarden);
+  for(const key of ['calls','barriers','actorPoses','notices','written','places','sites','routeLength']){
+    assert.deepEqual(B[key],A[key],key);
+  }
+  assert.equal(B.actorPoses[0].length,38);
+  const names=Object.keys(A.batches);assert.deepEqual(Object.keys(B.batches),names);
+  const trail=pathLine(map.walks['835707271'][2]),[level]=map.ponds['95475353'];
+  const M=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3(),newParts={};
+  const stemColours=new Set(['#617859','#70804b'].map(c=>new T.Color(c).toArray().map(Math.fround).join(',')));
+  for(const name of names){
+    const A1=A.batches[name],B1=B.batches[name];
+    assert.deepEqual(B1.bounds,A1.bounds,'shared batch frustum bounds '+name);
+    assert.deepEqual(B1.transforms.slice(0,16*A1.count),A1.transforms,`original ${name} matrices`);
+    assert.deepEqual(B1.colours.slice(0,3*A1.count),A1.colours,`original ${name} paints`);
+    newParts[name]=B1.count-A1.count;
+    for(let i=A1.count;i<B1.count;i++){
+      M.fromArray(B1.transforms,i*16).decompose(p,q,scale);
+      assert.ok([p.x,p.y,p.z,scale.x,scale.y,scale.z].every(Number.isFinite));
+      assert.ok(p.y>level&&p.y<level+1.1,'whole pond feature is near the old water surface');
+      for(const x of [-.38,0,.38])for(const z of [-.38,0,.38]){
+        assert.equal(botanicWaterAt(p.x+x,p.z+z),true,'plant footprint never leaves the pond');
+        assert.ok(trail.locate(p.x+x,p.z+z,5.7)===null,'plant footprint never reaches the walking strip');
+      }
+      if(name==='CylinderGeometry'&&stemColours.has(B1.colours.slice(i*3,i*3+3).join(','))){
+        assert.ok(Math.abs(p.y-scale.y*.5-level)<.00001,'each stem rises continuously from the real water');
+      }
+      assert.ok(bridgeNorth(p.x,p.z)>0,'the whole patch is on the south side of the east bridge');
+    }
+  }
+  assert.deepEqual(newParts,{BoxGeometry:0,CylinderGeometry:96,SphereGeometry:40});
+  assert.ok(Math.abs(B.routeLength-46.761)<.025);
+  console.log('East pond vegetation: old geometry / actor hashes and random calls unchanged',
+    {rng:A.calls,count:newParts,eastApproachAndBridge:B.routeLength});
+  function bridgeNorth(x,z){
+    const [[a,b],[X,Z]]=map.walks['835707271'][2];
+    return (X-a)*(z-b)-(Z-b)*(x-a);
+  }
 });

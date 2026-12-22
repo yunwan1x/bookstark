@@ -142,6 +142,43 @@ function gateway(k,origin,yaw,name,waypoint){
   return [x+s*9.5,z+c*9.5,yaw+Math.PI];
 }
 
+// Summer planting in the mapped water-garden pond beside the original east footbridge.
+// Keep the walking strip, the educational pot and the water surface independent.
+function eastPondLotus(k,map,ground){
+  const pond=map.ponds?.['95475353'],bridge=map.walks?.['835707271']?.[2];
+  if(!pond||bridge?.length!==2)return;
+  const [level,ring]=pond,[[x,z],[X,Z]]=bridge[0][0]<bridge[1][0]?bridge:bridge.slice().reverse();
+  const span=Math.hypot(X-x,Z-z),cx=(x+X)/2,cz=(z+Z)/2;
+  if(span<12||span>22||!insideRing(ring,cx,cz))return;
+  const dx=(X-x)/span,dz=(Z-z)/span;
+  const floor=(px,pz)=>level-ground(px,pz);
+  const wet=(px,pz)=>botanicWaterAt(px,pz)&&floor(px,pz)>.07&&
+    [-.62,.62].every(a=>[-.62,.62].every(b=>insideRing(ring,px+a,pz+b)));
+  const beds=[[-2.2,9.25,4.10,2.25,21],[1.1,15.8,4.25,3.25,19]];
+  for(const [b,[along,south,w,d,count]] of beds.entries())for(let i=0;i<count;i++){
+    const a=i*2.399+b*.83,r=Math.sqrt((i+.42)/count),seed=b*81+i;
+    const u=along+Math.cos(a)*r*w,v=south+Math.sin(a)*r*d;
+    const px=cx+dx*u-dz*v,pz=cz+dz*u+dx*v;
+    if(!wet(px,pz))continue;
+    const h=.17+sample(seed+112)*.33,leaf=.43+sample(seed+201)*.26,y=floor(px,pz);
+    k.cyl(px,y+h*.50,pz,.025,h,.025,'#617859');
+    k.cyl(px,y+h,pz,leaf,.027,leaf*.86,['#476c47','#627e4e','#76915e','#527b54'][i%4],a,Math.sin(a)*.105);
+    if(i%5!==(b?0:2))continue;
+    const fx=px+Math.cos(a)*.46,fz=pz+Math.sin(a)*.46;
+    if(!wet(fx,fz))continue;
+    const height=.58+sample(seed+94)*.30,top=floor(fx,fz)+height;
+    k.cyl(fx,top-height*.50,fz,.025,height,.025,'#70804b');
+    const pale=(i+b)%3===0;
+    const petals=pale?['#fff3dd','#e9d8cb']:['#efb4ca','#d982a4'];
+    for(let j=0;j<5;j++){
+      const t=j*2*Math.PI/5+a;
+      const A=fx+Math.sin(t)*.105,B=fz+Math.cos(t)*.105;
+      k.ball(A,top+.034+(j%2)*.021,B,.091,.135,.245,petals[j%2],t,-.43);
+    }
+    k.cyl(fx,top+.072,fz,.098,.039,.098,pale?'#d9ad4a':'#e1ae51');
+  }
+}
+
 export function botanicGarden(ctx,scene,map,ground,{mapFill,solid,toast,audio,survey}){
   const {T,materials}=ctx;
   const root=new T.Group();root.name='合肥植物园 · 步道与水面';root.userData.botanicVisibility=true;root.visible=false;scene.add(root);
@@ -241,6 +278,7 @@ export function botanicGarden(ctx,scene,map,ground,{mapFill,solid,toast,audio,su
       veg.finish();chunk.userData.zone=[x0+100,z0+100];
     }else turf.remove(chunk);
   }
+  eastPondLotus(k,map,ground);
   k.finish();
   const bankX=map.garden.map(p=>p[0]),bankZ=map.garden.map(p=>p[1]);
   const shoreDetail={bounds:[Math.min(...bankX)-190,Math.min(...bankZ)-220,
