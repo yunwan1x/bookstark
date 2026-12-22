@@ -137,14 +137,22 @@
   function detectApiBase() {
     const custom = (state.prefs.apiBase || '').trim().replace(/\/+$/, '');
     if (custom && /^https?:\/\//i.test(custom)) return custom;
-    if (location.origin && location.origin !== 'null' && /^https?:\/\//i.test(location.origin)) {
-      return location.origin.replace(/\/+$/, '');
-    }
+    let refOrigin = '';
     try {
       if (document.referrer && /^https?:\/\//i.test(document.referrer)) {
-        return new URL(document.referrer).origin;
+        refOrigin = new URL(document.referrer).origin.replace(/\/+$/, '');
       }
     } catch {}
+    const locOrigin = (location.origin && location.origin !== 'null' && /^https?:\/\//i.test(location.origin))
+      ? location.origin.replace(/\/+$/, '')
+      : '';
+    // Isolated tool sandbox origins (tool-<32hex>.*) only serve static assets,
+    // never BookStark /api/* endpoints; prefer parent app origin from referrer.
+    if (refOrigin && (!locOrigin || /^tool-[a-f0-9]{32}\./i.test(location.hostname))) {
+      return refOrigin;
+    }
+    if (locOrigin) return locOrigin;
+    if (refOrigin) return refOrigin;
     return 'https://cloud.vs2010wy.top';
   }
 
@@ -1993,37 +2001,8 @@
   /* ==================== WORLD TV M3U PULL & HYDRATION ==================== */
   async function hydrateWorldChannels() {
     if (state.worldPulling) return;
-    // If never pulled, try loading fast server cache first, then fall back to direct M3U pull
-    const importRevision = state.worldLocalImportRevision;
     if (!state.worldCache.channels.length) {
-      try {
-        const resp = await fetch(`${detectApiBase()}/upload-files/worldtv/channels.json`, {
-          credentials: 'omit',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(5000)
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          if (importRevision !== state.worldLocalImportRevision) return;
-          if (Array.isArray(data?.channels) && data.channels.length) {
-            state.worldCache = {
-              source: data.source || state.worldConfig.source,
-              checkedAt: data.checkedAt || new Date().toISOString(),
-              updatedAt: data.updatedAt || new Date().toISOString(),
-              durationMs: 0,
-              error: '',
-              channels: data.channels
-            };
-            saveWorldCache();
-            populateWatchCountryFilter();
-            populateManageWorldCountries();
-            renderChannelList();
-            if (state.manageOpen && state.manageTab === 'world') renderManageWorld();
-            return;
-          }
-        }
-      } catch {}
-      if (importRevision === state.worldLocalImportRevision) await pullWorldChannels(false);
+      await pullWorldChannels(false);
     } else if (state.worldConfig.autoRefresh) {
       const last = new Date(state.worldCache.checkedAt || state.worldCache.updatedAt || 0).getTime();
       const periodMs = Math.max(1, Number(state.worldConfig.intervalHours || 6)) * 3600 * 1000;
@@ -2031,6 +2010,53 @@
         pullWorldChannels(false);
       }
     }
+  }
+
+  async function fetchWorldSourceText(url, interactive) {
+    if (M3U.isServerProxiedURL(url)) {
+      const qs = new URLSearchParams({ url });
+      if (interactive) qs.set('refresh', '1');
+      const proxyUrl = `${detectApiBase()}/api/proxy/fetch?${qs.toString()}`;
+      let proxyErr = '';
+      try {
+        const resp = await fetch(proxyUrl, {
+          credentials: 'omit',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(35000)
+        });
+        if (resp.ok) return await resp.text();
+        try {
+          const payload = await resp.json();
+          proxyErr = payload?.error || payload?.message || `服务端代理返回 HTTP ${resp.status}`;
+        } catch {
+          proxyErr = `服务端代理返回 HTTP ${resp.status}`;
+        }
+      } catch (e) {
+        proxyErr = e?.message || '服务端代理请求失败';
+      }
+      // Fallback to direct browser fetch when running standalone without backend
+      try {
+        const direct = await fetch(url, {
+          mode: 'cors',
+          credentials: 'omit',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(20000)
+        });
+        if (direct.ok) return await direct.text();
+        throw new Error(`上游订阅返回 HTTP ${direct.status}`);
+      } catch (directErr) {
+        throw new Error(proxyErr || directErr?.message || '拉取失败');
+      }
+    }
+
+    const resp = await fetch(url, {
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!resp.ok) throw new Error(`上游订阅返回 HTTP ${resp.status}`);
+    return await resp.text();
   }
 
   async function pullWorldChannels(interactive = true) {
@@ -2051,14 +2077,7 @@
 
     const started = performance.now();
     try {
-      const resp = await fetch(url, {
-        mode: 'cors',
-        credentials: 'omit',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(30000)
-      });
-      if (!resp.ok) throw new Error(`上游订阅返回 HTTP ${resp.status}`);
-      const text = await resp.text();
+      const text = await fetchWorldSourceText(url, interactive);
       if (importRevision !== state.worldLocalImportRevision) return;
       const channels = M3U.parseM3U(text);
       const nowIso = new Date().toISOString();

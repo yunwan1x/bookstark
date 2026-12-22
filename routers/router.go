@@ -183,6 +183,10 @@ func Setup() *gin.Engine {
 	// Favicon proxy (public, no auth required)
 	r.GET("/api/favicon", controllers.FaviconProxy)
 
+	// Unified external fetch proxy for allowlisted public hosts (e.g. GitHub),
+	// triggered on demand by frontend tools (public, SSRF-pinned, host-allowlisted).
+	r.GET("/api/proxy/fetch", controllers.ExternalFetchProxy)
+
 	// Language switch API (public, no auth/CSRF required)
 	r.POST("/api/lang", controllers.SetLangAPI)
 	r.GET("/api/lang/bundle", controllers.GetLangBundle)

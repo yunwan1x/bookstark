@@ -65,10 +65,12 @@ async function fixtures(route) {
     }));
     return route.fulfill({ headers, json: { travel: { program } } });
   }
-  if (url.pathname === '/upload-files/worldtv/channels.json') {
-    return route.fulfill({ headers, json: { channels: ['FR','IT'].map(country => ({
-      id: 'test-' + country, country, group: '旅行', name: 'Travel ' + country, url: 'https://video.example.invalid/travel.m3u8'
-    })) } });
+  if (url.pathname === '/api/proxy/fetch') {
+    const body = ['#EXTM3U', ...['FR', 'IT'].flatMap(country => [
+      `#EXTINF:-1 tvg-id="test-${country}" tvg-country="${country}" group-title="旅行",Travel ${country}`,
+      'https://video.example.invalid/travel.m3u8'
+    ])].join('\n');
+    return route.fulfill({ headers, contentType: 'application/vnd.apple.mpegurl; charset=utf-8', body });
   }
   if (local || ['blob:', 'data:'].includes(url.protocol)) return route.continue();
   return route.abort();

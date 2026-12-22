@@ -24,6 +24,26 @@
   const MAX_BYTES = 8 * 1024 * 1024;
   const MAX_CHANNELS = 20000;
   const EXTERNAL_DOMAINS = ['youtube.com', 'youtu.be', 'twitch.tv', 'dailymotion.com'];
+  const SERVER_PROXY_EXACT_HOSTS = new Set([
+    'github.com',
+    'raw.githubusercontent.com',
+    'gist.githubusercontent.com',
+    'api.github.com',
+    'codeload.github.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com'
+  ]);
+
+  function isServerProxiedURL(raw) {
+    if (!isHttpsURL(raw)) return false;
+    try {
+      const h = new URL(raw).hostname.toLowerCase().replace(/\.$/, '');
+      if (SERVER_PROXY_EXACT_HOSTS.has(h)) return true;
+      return h.endsWith('.github.io') && h.length > '.github.io'.length;
+    } catch {
+      return false;
+    }
+  }
 
   const regionNames = typeof Intl.DisplayNames === 'function'
     ? new Intl.DisplayNames(['zh-CN'], { type: 'region' })
@@ -173,6 +193,7 @@
     countryCode,
     isSafeWebURL,
     isHttpsURL,
+    isServerProxiedURL,
     parseM3U
   });
 })();
