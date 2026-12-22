@@ -104,6 +104,24 @@ function getAppTheme() {
   var e = document.documentElement.getAttribute("data-theme");
   return e === "dark" ? "dark" : "light";
 }
+function drawingGridSettings(appState) {
+  const grid = {};
+  const enabled = typeof appState.gridModeEnabled === "boolean"
+    ? appState.gridModeEnabled : appState.gridMode;
+  if (typeof enabled === "boolean") grid.gridModeEnabled = enabled;
+  // Match Excalidraw's restore rules: finite numbers, rounded and clamped to 1–100.
+  for (const key of ["gridSize", "gridStep"]) {
+    const value = appState[key];
+    if (Number.isFinite(value)) grid[key] = Math.min(100, Math.max(1, Math.round(value)));
+  }
+  return grid;
+}
+function restoreDrawingAppState(appState) {
+  appState = appState || {};
+  // Do not pass obsolete or invalid grid fields to Excalidraw's restore.
+  const { gridMode, gridModeEnabled, gridSize, gridStep, ...rest } = appState;
+  return { ...rest, ...drawingGridSettings(appState) };
+}
 function mountEditor(e, t, n) {
   var a = document.getElementById(e);
   if (!a) return;
@@ -115,7 +133,7 @@ function mountEditor(e, t, n) {
   } catch {
     i = { elements: [], appState: {} };
   }
-  i.elements || (i.elements = []), i.appState || (i.appState = {}), editorTheme = getAppTheme();
+  i.elements || (i.elements = []), i.appState = restoreDrawingAppState(i.appState), editorTheme = getAppTheme();
   var r = debounce(function() {
     n && n();
   }, 500);
@@ -154,7 +172,7 @@ function mountPreview(e, t) {
   } catch {
     a = { elements: [], appState: {} };
   }
-  a.elements || (a.elements = []), a.appState || (a.appState = {}), editorTheme = getAppTheme();
+  a.elements || (a.elements = []), a.appState = restoreDrawingAppState(a.appState), editorTheme = getAppTheme();
   var i = hydrateSceneImages(a);
   function r() {
     var h = React.useState(editorTheme), s = h[0], d = h[1];
@@ -175,7 +193,7 @@ function serializeScene() {
   if (!editorAPI) return JSON.stringify({ elements: [], appState: {} });
   var e = editorAPI.getSceneElements(), t = editorAPI.getAppState(), n = {
     viewBackgroundColor: t.viewBackgroundColor,
-    gridMode: t.gridMode,
+    ...drawingGridSettings(t),
     theme: t.theme,
     exportBackground: t.exportBackground
   }, a = editorAPI.getFiles(), i = {};
