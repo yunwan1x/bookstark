@@ -619,7 +619,9 @@
 
     _abortPeerTransfers(peerId) {
       for (const tr of this.transfers.values()) {
-        if (tr.peerId === peerId && (tr.status === 'pending' || tr.status === 'transferring' || tr.status === 'verifying')) {
+        if (tr.peerId === peerId &&
+            (tr.status === 'pending' || tr.status === 'awaiting_accept' ||
+             tr.status === 'transferring' || tr.status === 'verifying')) {
           tr.status = 'failed';
           tr.error = 'peer_disconnected';
           this._emitTransfer(tr);
