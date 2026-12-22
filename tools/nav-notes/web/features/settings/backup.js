@@ -27,6 +27,7 @@ function restore(source, images = new Map()) {
     const controls = dialog.querySelectorAll('button');
     controls.forEach(b => b.disabled = true);
     try {
+      if (images.size && !window.BookStark?.images) throw Error('未连接工作区，无法写入图片');
       for (const [id, bytes] of images) {
         if (!dialog.open) return;
         await window.BookStark.images.write(id, bytes);
@@ -86,59 +87,33 @@ export function bindBackup() {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     showToast('已导出 ' + ext.toUpperCase() + ' 备份');
   }
-  if (window.BookStark?.images) {
-    $('zipBackup').hidden = false;
-    $('exportZipBtn').onclick = async () => {
-      $('exportZipBtn').disabled = true;
-      try {
-        await settled();
-        download(await pack(data), 'zip');
-      } catch (error) {
-        showToast('导出失败，请检查图片和备份大小。' + error.message);
-      } finally {
-        $('exportZipBtn').disabled = false;
-      }
-    };
-    $('importZipBtn').onclick = () => $('zipInput').click();
-    $('zipInput').onchange = async ({target}) => {
-      const file = target.files[0];
-      target.value = '';
-      if (!file) return;
-      $('importZipBtn').disabled = true;
-      try {
-        const backup = await unpack(file);
-        closeSettingsMenu();
-        restore(backup.data, backup.images);
-      } catch {
-        showToast('ZIP 校验失败，请选择完整的速记备份（最大 256 MiB）');
-      } finally {
-        $('importZipBtn').disabled = false;
-      }
-    };
-  }
-  $('exportJsonBtn').onclick = () => {
-    closeSettingsMenu();
-    download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'json');
+  $('exportZipBtn').onclick = async () => {
+    $('exportZipBtn').disabled = true;
+    try {
+      await settled();
+      closeSettingsMenu();
+      download(await pack(data), 'zip');
+    } catch (error) {
+      showToast('导出失败，请检查图片和备份大小。' + error.message);
+    } finally {
+      $('exportZipBtn').disabled = false;
+    }
   };
-  $('importJsonBtn').onclick = () => {
-    closeSettingsMenu();
-    $('importFileInput').click();
-  };
-  $('importFileInput').onchange = (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
+  $('importZipBtn').onclick = () => $('zipInput').click();
+  $('zipInput').onchange = async ({target}) => {
+    const file = target.files[0];
+    target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || ''));
-        restore(parsed);
-      } catch (_) {
-        showToast('导入失败：JSON 格式无效');
-      }
-    };
-    reader.onerror = () => showToast('读取文件失败，请重新选择备份');
-    reader.readAsText(file);
+    $('importZipBtn').disabled = true;
+    try {
+      const backup = await unpack(file);
+      closeSettingsMenu();
+      restore(backup.data, backup.images);
+    } catch {
+      showToast('ZIP 校验失败，请选择完整的速记备份（最大 256 MiB）');
+    } finally {
+      $('importZipBtn').disabled = false;
+    }
   };
   $('saveSnapshotBtn').onclick = () => snapshot(true);
   $('snapshotRows').onclick = (event) => {

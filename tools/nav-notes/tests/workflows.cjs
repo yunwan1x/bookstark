@@ -186,14 +186,21 @@ module.exports = async function workflows({ browser, url, errors }) {
   assert.equal((await read()).links.length, saved.links.length);
   assert.equal((await read()).notes.length, saved.notes.length);
   assert.equal((await read()).custom, 99);
-  const importFile = (object) => page.setInputFiles('#importFileInput', {
-    name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(object)),
-  });
+  const importFile = async (object) => {
+    const bytes = await page.evaluate(async (data) => {
+      const { pack } = await import('./features/settings/archive.js');
+      const blob = await pack(data);
+      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+    }, object);
+    await page.setInputFiles('#zipInput', {
+      name: 'backup.zip', mimeType: 'application/zip', buffer: Buffer.from(bytes),
+    });
+  };
   const beforeImport = await read();
   await importFile({ links: [], notes: [], trash: [{
     id: 't1', kind: 'links', item: { id: 'l1', title: '坏数据', defaultUrl: [] },
   }] });
-  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('导入失败'));
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('校验失败'));
   assert.deepEqual(await read(), beforeImport);
   await importFile({
     envs: [{ id: 'public', name: '公司' }],

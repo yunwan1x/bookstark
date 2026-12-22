@@ -39,7 +39,7 @@ export function scheduleSnapshot() {
       $('snapshotHint').textContent = '自动快照已写入工作区';
       if (!$('settingsMenu').hidden && !$('backup').hidden) refreshSnapshots();
     } catch {
-      lastError = '自动快照失败，请检查工作区空间或导出 JSON';
+      lastError = '自动快照失败，请检查工作区空间或导出 ZIP';
       $('snapshotHint').textContent = lastError;
       pending = true;
       timer = setTimeout(() => { timer = null; scheduleSnapshot(); }, period);
@@ -53,7 +53,7 @@ export function scheduleSnapshot() {
 export async function refreshSnapshots() {
   const request = ++generation;
   const connected = !!window.BookStark?.files;
-  $('workspaceStatus').textContent = connected ? '已连接工作区 · 使用数据由宿主同步' : '本地模式 · 可用 JSON 备份';
+  $('workspaceStatus').textContent = connected ? '已连接工作区 · 使用数据由宿主同步' : '本地模式 · 可用 ZIP 备份';
   $('workspaceStatus').classList.toggle('connected', connected);
   $('saveSnapshotBtn').disabled = !connected;
   $('autoSnapshot').disabled = !connected;

@@ -37,7 +37,7 @@ body, .topbar { background:var(--bg); }
 .url-tile[aria-pressed=true] { background:var(--primary-soft); border-color:var(--primary); }
 .url-tile[aria-pressed=true]:before { content:"✓"; background:var(--accent); color:white; border-color:var(--accent); }
 #batchDelete, [data-act=delete] { color:var(--danger); }
-#linkBatch :disabled { opacity:.55; }
+#linkBatch button:disabled { opacity:.55; }
 .blank .board-right,.blank .board-left { display:none; }
 .blank .links-main { grid-column:1/-1; }
 .blank .empty-state { display:grid; justify-items:center; gap:20px; padding:12vh 0; color:var(--text); background:none; border:0; }

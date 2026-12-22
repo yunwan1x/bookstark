@@ -63,16 +63,13 @@ export const settings = `
 <p class="quiet">在被连接的站点生成令牌，再到另一站绑定。只需绑定一端。</p>
 <div class="file-actions"><button type="button" id="issueToken">生成本站令牌</button><button type="button" id="revokeToken" hidden>撤销令牌</button><button type="button" id="unbindSite" hidden>解除绑定</button></div>
 </details></section><div id="workspaceStatus"></div>
-<div id="zipBackup" hidden>
+<div id="zipBackup">
 <div class="file-actions">
 <button type="button" id="exportZipBtn"><i class="fa-solid fa-download"></i> 导出 ZIP</button>
 <button type="button" id="importZipBtn"><i class="fa-solid fa-upload"></i> 导入 ZIP</button>
 </div>
 <input type="file" hidden id="zipInput" accept=".zip,application/zip">
-<p class="quiet">ZIP 包含网址、速记、回收站和原图，最大 256 MiB。JSON 仅保留图片引用。</p>
-</div><div class="file-actions">
-<button type="button" id="exportJsonBtn"><i class="fa-solid fa-download"></i> 导出 JSON</button>
-<button type="button" id="importJsonBtn"><i class="fa-solid fa-upload"></i> 导入 JSON</button>
+<p class="quiet">ZIP 包含网址、速记、回收站和原图，最大 256 MiB。</p>
 </div><hr><div class="snapshot-title">工作区快照
 <button type="button" id="saveSnapshotBtn">${outline("plus")} 保存快照</button>
 </div>
@@ -102,6 +99,5 @@ export const settings = `
 </section>
     </dialog>
   </div>
-  <input type="file" id="importFileInput" accept="application/json,.json" hidden>
 </div>
 `;

@@ -54,7 +54,7 @@ const delta = await db.changes(0, 100);
 | 环境与主题 | `bookstark_nav_notes_device_env`、`bookstark_nav_notes_theme` | 沿用 sessionStorage 优先、localStorage 回退 |
 | 视图 | `bookstark_nav_notes_view_prefs_v1` | 保留模块开关、默认页、上次视图和 linkLayout 网格或列表偏好。新安装默认打开网址。旧版混合视图改为记住上次，缺少有效记录时打开网址 |
 | 工作区快照 | `backups/nav-notes-snapshot.json` | 上一份手动快照保存到 `backups/nav-notes-previous.json`。自动快照使用 `backups/nav-notes-auto-0.json` 到 `backups/nav-notes-auto-4.json`，优先使用空位，然后替换最早的自动快照 |
-| 正文草稿 | `bookstark_nav_notes_draft_` 前缀 | 仅独立预览使用此键。宿主使用 nav-drafts 空间。编辑已有速记时仅在原文未变的前提下恢复。草稿不进入 JSON 和快照 |
+| 正文草稿 | `bookstark_nav_notes_draft_` 前缀 | 仅独立预览使用此键。宿主使用 nav-drafts 空间。编辑已有速记时仅在原文未变的前提下恢复。草稿不进入 ZIP 备份和快照 |
 | 临时状态 | sessionStorage 或内存 | 最近访问和搜索历史保留在当前会话中。当前筛选、弹层、拖动与焦点只在内存中 |
 
 旧版数据可以缺少 `groupOrder`、`trash`、网址置顶标记和速记的 `linkId`。导入和恢复共用校验和预览，合并时保留当前记录，处理环境和网址 ID 冲突后同步调整引用。覆盖恢复需单独确认。本地写入失败时保留原数据。保存提示仅反映浏览器存储写入结果，记录写入由宿主异步处理。冲突时提示导出恢复数据。

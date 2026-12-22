@@ -26,6 +26,7 @@ module.exports = async function unified({browser, url, errors}) {
   await click('[data-group=ALL]');
   await click('#linkLayout');
   await click('[data-edit-mode=nav]');
+  assert.equal(await p.locator('#batchGroup').evaluate(el => getComputedStyle(el).opacity), '0');
   await cards.nth(0).click();
   await cards.nth(1).click();
   assert.equal(await p.innerText('#selectedCount'), '已选 2 项');

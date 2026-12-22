@@ -17,7 +17,9 @@ export async function pack(data) {
   const entries = { [name]: bytes, 'workspace.sha256': encoder.encode(await imageID(bytes)) };
   let size = bytes.length;
   checkSize(size);
-  for (const id of keys(text)) {
+  const ids = keys(text);
+  if (ids.size && !window.BookStark?.images) throw Error('未连接工作区，无法导出图片');
+  for (const id of ids) {
     const original = new Uint8Array(await window.BookStark.images.read(id));
     size += original.length + 170;
     checkSize(size);

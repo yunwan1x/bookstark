@@ -50,7 +50,8 @@
   height:44px; padding:0 15px; position:relative; background:var(--surface);
   border:1px solid var(--border); border-radius:10px;
 }
-#batchGroup { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+#batchGroup, #batchGroup:disabled { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+#batchGroup:disabled { cursor:default; }
 #linkBatch label:focus-within { outline:2px solid var(--primary); }
 #linkBatch label:has(:disabled) { opacity:.55; }
 @media(max-width:850px) {

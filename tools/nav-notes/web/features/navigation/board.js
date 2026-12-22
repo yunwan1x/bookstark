@@ -59,7 +59,7 @@ export function renderUrlGrid() {
         <path d="M94 68h14v17l-7-5-7 5zM24 13v16M16 21h16M143 53v12M137 59h12"/></svg>
         <h2>还没有收藏网址</h2><button id="importEmpty">从备份导入</button>`;
       empty.lastElementChild.before($('addLinkBtn'));
-      empty.lastElementChild.onclick = () => $('importJsonBtn').click();
+      empty.lastElementChild.onclick = () => $('importZipBtn').click();
     }
     grid.replaceChildren(empty);
     syncBatch(true);
