@@ -98,7 +98,7 @@ export function makePlateTexture(THREE, text, bg, fg) {
 }
 
 export function createGameplay(env) {
-  const { THREE, scene, vehicle, getGroundY, places, audio, callbacks, onWeatherChange } = env;
+  const { THREE, scene, vehicle, getGroundY, places, audio, callbacks, onWeatherChange, missionRandom = Math.random } = env;
 
   let saved = { visited: [], deliveries: 0, carIndex: 0, outfitIndex: 0 };
   try {
@@ -287,7 +287,7 @@ export function createGameplay(env) {
     });
     const pool = candidates.length ? candidates : landmarks.filter(lm => Math.hypot(lm.x - px, lm.z - pz) > 120);
     if (!pool.length) return;
-    const target = pool[Math.floor(Math.random() * pool.length)];
+    const target = pool[Math.floor(missionRandom() * pool.length)];
     const dist = Math.hypot(target.x - px, target.z - pz);
     const timeLimit = Math.round(Math.max(40, dist / 11 + 22));
     activeMission = { target, dist, timeLimit, remaining: timeLimit };

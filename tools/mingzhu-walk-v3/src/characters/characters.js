@@ -98,11 +98,11 @@ function photoAtlas(T,filename,name){
   return {texture,ready};
 }
 
-export function createCharacterFactory(T){
+export function createCharacterFactory(T,{faceRandom=Math.random,bagRandom=Math.random}={}){
   const distance=photoAtlas(T,'character-distance.webp','动画居民 · 同模渲染的远景贴图');
   const fabric=photoAtlas(T,'character-cloth.webp','动画居民 · 棉布与针织');
   const looks=residentProfiles.map(look=>Array.from({length:residentFaceVariants},(_,i)=>alternateResidentFace(look,i)));
-  const select=residentSelector(),faceOrder=residentProfiles.map(()=>Math.floor(Math.random()*residentFaceVariants)),models=new Map();
+  const select=residentSelector(bagRandom),faceOrder=residentProfiles.map(()=>Math.floor(faceRandom()*residentFaceVariants)),models=new Map();
   const variants=new Map(),materials=new Map();
   function materialFor(look,model){
     const code=look.pattern;

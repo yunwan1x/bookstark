@@ -156,7 +156,7 @@ export function alternateResidentFace(look,variant=1){
   return {...look,faceVariant:variant,baseFace:look.faceIdentity,faceIdentity:variant*residentProfiles.length+look.design};
 }
 
-export function residentSelector(){
+export function residentSelector(random=Math.random){
   const citizens=residentProfiles.slice(0,residents.length);
   const byAge=(...ages)=>citizens.filter(person=>ages.includes(person.age));
   const adults=byAge('young','adult','senior');
@@ -177,7 +177,7 @@ export function residentSelector(){
     if(!bags[key]?.length){
       const bag=choices.slice();
       for(let i=bag.length-1;i>0;i--){
-        const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];
+        const j=Math.floor(random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];
       }
       bags[key]=bag;
     }

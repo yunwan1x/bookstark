@@ -1179,6 +1179,7 @@ function __mzInitV3() {
   });
   __mzGame = __mzCreateGameplay({
     THREE: __mzTHREE, scene: U, getGroundY: K, places: e9, audio: __mzAudio, vehicle,
+    missionRandom: __mzDomainRandom('delivery'),
     callbacks: { onOutfitChange: __mzSetOutfit },
     onWeatherChange(key, cfg) {
       const stage=['dawn','sunny','dusk','night'].indexOf(key);

@@ -59,7 +59,7 @@ export function thoughtRotation(play,random=Math.random){
   };
 }
 
-export function createAudioEngine() {
+export function createAudioEngine({thoughtRandom=Math.random}={}) {
   let enabled = false;
   try {
     enabled = localStorage.getItem('mingzhu.v2.sound') !== 'false';
@@ -236,7 +236,7 @@ export function createAudioEngine() {
 
   return {
     speak,quiet,
-    thought:thoughtRotation(id=>ctx?.state==='running'&&speak(id)),
+    thought:thoughtRotation(id=>ctx?.state==='running'&&speak(id),thoughtRandom),
     get audible(){return enabled&&voices&&ctx?.state==='running';},
     get voices(){return voices;},
     setVoices(on){
