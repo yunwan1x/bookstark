@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const airdropHTMLPath = "tmp/share-1783432865442847645.html"
+const airdropHTMLPath = "tools/airdrop-share/web/index.html"
 
 func readAirdropHTML(t *testing.T) string {
 	t.Helper()

@@ -2270,7 +2270,6 @@ const state = {
   transfers:[],
   activities:[],
   received:[],
-  incoming:null,
   sentBytes:0,
   receivedBytes:0,
   lastSpeedAt:Date.now(),
@@ -2914,12 +2913,15 @@ function createPeer(peerId, peerName){
 }
 
 function setupDataChannel(peer, channel){
+  if(peer.channel && peer.channel !== channel) resetPeerFiles(peer, "连接已更换");
   peer.channel = channel;
+  const isCurrent = () => state.peers.get(peer.id) === peer && peer.channel === channel;
   peer.channelState = channel.readyState;
   setPrimaryPeer(peer);
   channel.binaryType = "arraybuffer";
   channel.bufferedAmountLowThreshold = 512 * 1024;
   channel.onopen = () => {
+    if(!isCurrent()) return;
     peer.channelState = "open";
     peer.directState = "direct";
     clearDirectTimeout(peer);
@@ -2931,17 +2933,21 @@ function setupDataChannel(peer, channel){
     updateAll();
   };
   channel.onclose = () => {
+    if(!isCurrent()) return;
+    resetPeerFiles(peer, "连接已关闭");
     peer.channelState = "closed";
     if(state.channel === channel) state.channelState = "closed";
     addActivity("channel", "数据通道已关闭", peer.name || peer.id);
     updateAll();
   };
   channel.onerror = () => {
+    if(!isCurrent()) return;
+    resetPeerFiles(peer, "数据通道错误");
     peer.channelState = "error";
     addActivity("error", "数据通道错误", peer.name || peer.id);
     updateAll();
   };
-  channel.onmessage = event => handleChannelMessage(event.data, peer.id);
+  channel.onmessage = event => { if(isCurrent()) handleChannelMessage(event.data, peer.id); };
   updateAll();
 }
 
@@ -3027,7 +3033,7 @@ function handleChannelMessage(data, peerId = ""){
     if(message.type === "file-start"){
       startIncomingFile(message, peerId);
     }
-    if(message.type === "file-end"){
+    if(message.type === "file-end" || message.type === "file-abort"){
       finishIncomingFile(message, peerId);
     }
     if(message.type === "ping") sendJson({type:"pong", id:message.id, sentAt:message.sentAt}, peerId);
@@ -3051,83 +3057,112 @@ async function sendFiles(files){
     toast("还没有可发送的设备");
     return;
   }
-  if(!selectedTargetPeers().length){
+  const targets = selectedTargetPeers();
+  if(!targets.length){
     toast("请选择接收设备");
     return;
   }
   const maxBytes = Math.max(1, Number(state.settings.maxFileMB) || 200) * 1024 * 1024;
+  // Snapshot the selection and enqueue the whole drop before yielding to another input.
+  const tasks = [];
   for(const file of files){
     if(file.size > maxBytes){
       addActivity("error", "文件超过上限", `${file.name} · ${formatBytes(file.size)}`);
-      continue;
+    }else{
+      tasks.push(sendFile(file, targets));
     }
-    await sendFile(file);
   }
+  await Promise.all(tasks);
 }
 
-async function sendFile(file){
-  const targets = selectedTargetPeers();
-  if(!targets.length){
-    toast("请选择接收设备");
-    updateAll();
-    return;
-  }
-  const jobs = targets.map(peer => ({peer, transfer:createOutgoingTransfer(file, peer), active:true}));
+function refreshFileSending(){
+  state.sending = [...state.peers.values()].some(peer => peer.fileQueue?.pending > 0);
+}
+
+async function sendFile(file, targets){
   addActivity("file", "开始发送文件", `${file.name} · ${formatBytes(file.size)} · ${targets.length} 台设备`);
-  state.sending = true;
+  const jobs = targets.map(peer => queueFileForPeer(file, peer));
   updateAll();
-  const chunkSize = Number(state.settings.chunkSize) || 65536;
-  jobs.forEach(job => {
-    const sent = sendJsonToPeer(job.peer, {type:"file-start", id:job.transfer.id, name:file.name, size:file.size, mime:file.type || "application/octet-stream", lastModified:file.lastModified || 0, fromName:localDeviceName(), originId:state.peerId});
-    if(!sent) failOutgoingTransfer(job, "连接已断开");
-  });
-  let offset = 0;
-  while(offset < file.size){
-    const chunk = await file.slice(offset, offset + chunkSize).arrayBuffer();
-    for(const job of jobs){
-      if(!job.active) continue;
-      const channel = job.peer.channel;
-      if(!channel || channel.readyState !== "open"){
-        failOutgoingTransfer(job, "连接已断开");
-        continue;
-      }
-      try{
-        await waitForBuffer(channel);
-        channel.send(chunk.slice(0));
-        state.sentBytes += chunk.byteLength;
-      }catch(error){
-        failOutgoingTransfer(job, error?.message || "发送失败");
-      }
-    }
-    offset += chunk.byteLength;
-    const progress = file.size ? Math.min(100, Math.round(offset / file.size * 100)) : 100;
-    jobs.filter(job => job.active).forEach(job => {
-      job.transfer.progress = progress;
-      setDeviceFeedback(job.peer.id, "sending", progress);
-      updateTransferRow(job.transfer);
-    });
-    const activeCount = jobs.filter(job => job.active).length;
-    setLiveTransfer(`正在发送给 ${activeCount} 台设备 · ${progress}%`, progress, "sending");
-    updateSpeed();
-    if(!activeCount) break;
+  const results = await Promise.all(jobs);
+  const ok = results.filter(Boolean).length;
+  if(!state.sending && targets.some(peer => state.peers.get(peer.id) === peer)){
+    setLiveTransfer(ok === targets.length ? `已送达 ${ok} 台设备` : `已送达 ${ok} 台，${targets.length - ok} 台失败`, 100, ok === targets.length ? "sent" : "failed");
   }
-  jobs.filter(job => job.active).forEach(job => {
-    const sent = sendJsonToPeer(job.peer, {type:"file-end", id:job.transfer.id, fromName:localDeviceName(), originId:state.peerId});
-    if(!sent){
-      failOutgoingTransfer(job, "完成确认失败");
-      return;
-    }
-    job.transfer.progress = 100;
-    job.transfer.status = "已发送";
-    updateTransferRow(job.transfer);
-    setDeviceFeedback(job.peer.id, "sent", 100);
-  });
-  const successCount = jobs.filter(job => job.transfer.status === "已发送").length;
-  const failedCount = jobs.length - successCount;
-  setLiveTransfer(failedCount ? `已送达 ${successCount} 台，${failedCount} 台失败` : `已送达 ${successCount} 台设备`, 100, failedCount ? "failed" : "sent");
-  state.sending = false;
-  addActivity(failedCount ? "error" : "file", failedCount ? "文件部分发送失败" : "文件发送完成", `${file.name} · 成功 ${successCount} / ${jobs.length}`);
+  addActivity(ok === targets.length ? "file" : "error", ok === targets.length ? "文件发送完成" : "文件部分发送失败", `${file.name} · 成功 ${ok} / ${targets.length}`);
   updateAll();
+}
+
+function queueFileForPeer(file, peer){
+  // Binary messages have no file ID. Serialize their complete start/chunks/end
+  // stream on each ordered channel, not per drop and not across unrelated peers.
+  const channel = peer.channel;
+  let q = peer.fileQueue;
+  if(!q || q.channel !== channel){
+    q = {channel, stop:new AbortController(), pending:0, tail:Promise.resolve()};
+    peer.fileQueue = q;
+  }
+  q.pending++;
+  refreshFileSending();
+  const transfer = createOutgoingTransfer(file, peer);
+  const task = q.tail.then(async () => {
+    const signal = q.stop.signal;
+    const live = () => !signal.aborted && state.peers.get(peer.id) === peer && peer.channel === channel && channel?.readyState === "open";
+    let started = false;
+    try{
+      if(!live()) throw new Error("连接已断开");
+      transfer.status = "发送中";
+      updateTransferRow(transfer);
+      started = sendJsonToPeer(peer, {type:"file-start", id:transfer.id, name:file.name, size:file.size, mime:file.type || "application/octet-stream", lastModified:file.lastModified || 0, fromName:localDeviceName(), originId:state.peerId});
+      if(!started) throw new Error("连接已断开");
+      const chunkSize = Number(state.settings.chunkSize) || 65536;
+      for(let offset = 0; offset < file.size;){
+        const chunk = await readFileChunk(file.slice(offset, offset + chunkSize), signal);
+        if(!chunk.byteLength || chunk.byteLength > file.size - offset) throw new Error("读取文件不完整");
+        await waitForBuffer(channel, signal);
+        if(!live()) throw new Error("连接已断开");
+        channel.send(chunk);
+        offset += chunk.byteLength;
+        state.sentBytes += chunk.byteLength;
+        transfer.progress = Math.min(100, Math.round(offset / file.size * 100));
+        setDeviceFeedback(peer.id, "sending", transfer.progress);
+        updateTransferRow(transfer);
+        setLiveTransfer(`正在发送给 ${peer.name || peer.id} · ${transfer.progress}%`, transfer.progress, "sending");
+        updateSpeed();
+      }
+      if(!live() || !sendJsonToPeer(peer, {type:"file-end", id:transfer.id, fromName:localDeviceName(), originId:state.peerId})) throw new Error("完成确认失败");
+      transfer.progress = 100;
+      transfer.status = "已发送";
+      setDeviceFeedback(peer.id, "sent", 100);
+      return true;
+    }catch(error){
+      // Optional failure-only notice: older receivers ignore it. Never send an
+      // ordinary end for a partial file, which an old receiver would publish.
+      if(started && live()) sendJsonToPeer(peer, {type:"file-abort", id:transfer.id});
+      transfer.status = "发送失败";
+      transfer.error = error?.message || "发送失败";
+      if(live()) setDeviceFeedback(peer.id, "failed", transfer.progress);
+      return false;
+    }finally{
+      q.pending--;
+      if(!q.pending && peer.fileQueue === q) peer.fileQueue = null;
+      refreshFileSending();
+      updateTransferRow(transfer);
+    }
+  });
+  q.tail = task.catch(() => {});
+  return task;
+}
+
+function readFileChunk(slice, signal){
+  if(signal.aborted) return Promise.reject(new Error("连接已断开"));
+  // A File read may finish after the room is gone. Release the queue immediately,
+  // and never deliver that late result to a reconnected device.
+  return new Promise((resolve, reject) => {
+    const cancel = () => reject(new Error("连接已断开"));
+    signal.addEventListener("abort", cancel, {once:true});
+    Promise.resolve().then(() => slice.arrayBuffer()).then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", cancel));
+  });
 }
 
 function createOutgoingTransfer(file, peer){
@@ -3140,63 +3175,94 @@ function createOutgoingTransfer(file, peer){
     name:file.name,
     size:file.size,
     progress:0,
-    status:"发送中"
+    status:"排队中"
   });
 }
 
-function failOutgoingTransfer(job, reason){
-  if(!job?.active) return;
-  job.active = false;
-  job.transfer.status = "发送失败";
-  job.transfer.error = reason || "发送失败";
-  updateTransferRow(job.transfer);
-  setDeviceFeedback(job.peer.id, "failed", job.transfer.progress || 0);
-}
-
-function startIncomingFile(message, peerId = ""){
-  const peer = state.peers.get(peerId) || {id:peerId,name:"远端"};
-  peer.incoming = {
-    id:message.id,
-    name:message.name || "未命名文件",
-    size:Number(message.size) || 0,
-    mime:message.mime || "application/octet-stream",
-    fromName:message.fromName || peer.name || "远端",
-    chunks:[],
-    received:0,
-    transfer:addTransfer({id:message.id, peerId, peerName:message.fromName || peer.name || "远端", direction:"in", kind:"file", name:message.name || "未命名文件", size:Number(message.size) || 0, progress:0, status:"接收中"})
-  };
-  if(peerId && state.peers.has(peerId)) state.peers.set(peerId, peer);
-  state.incoming = peer.incoming;
-  addActivity("file", "开始接收文件", `${peer.incoming.fromName} · ${peer.incoming.name} · ${formatBytes(peer.incoming.size)}`);
-}
-
-function receiveFileChunk(buffer, peerId = ""){
-  const peer = state.peers.get(peerId);
-  const incoming = peer?.incoming || state.incoming;
+function failIncomingFile(peer, reason){
+  const incoming = peer.incoming;
   if(!incoming) return;
+  peer.incoming = null;
+  incoming.transfer.status = "接收失败";
+  incoming.transfer.error = reason;
+  updateTransferRow(incoming.transfer);
+}
+
+function resetPeerFiles(peer, reason){
+  if(peer.fileQueue){
+    peer.fileQueue.stop.abort();
+    peer.fileQueue = null;
+    refreshFileSending();
+  }
+  failIncomingFile(peer, reason);
+  peer.fileDrain = null;
+}
+
+function startIncomingFile(message, peerId){
+  const peer = state.peers.get(peerId);
+  if(!peer || !message.id) return;
+  const size = Number(message.size);
+  if(!Number.isSafeInteger(size) || size < 0) return;
+  const name = message.name || "未命名文件";
+  const fromName = message.fromName || peer.name || "远端";
+  const transfer = addTransfer({id:message.id, peerId, peerName:fromName, direction:"in", kind:"file", name, size, progress:0, status:"接收中"});
+  if(peer.incoming || peer.fileDrain){
+    // An older sender can overlap unnamed chunks. Neither file can safely be
+    // reconstructed. Discard this ambiguous span until all its IDs terminate.
+    const reason = "发送端文件重叠，请重新发送";
+    const drain = peer.fileDrain || new Set([peer.incoming.id]);
+    peer.fileDrain = drain;
+    failIncomingFile(peer, reason);
+    drain.add(message.id);
+    transfer.status = "接收失败";
+    transfer.error = reason;
+    updateTransferRow(transfer);
+    return;
+  }
+  peer.incoming = {id:message.id, name, size, mime:message.mime || "application/octet-stream", fromName, chunks:[], received:0, transfer};
+  addActivity("file", "开始接收文件", `${fromName} · ${name} · ${formatBytes(size)}`);
+}
+
+function receiveFileChunk(buffer, peerId){
+  const peer = state.peers.get(peerId);
+  const incoming = peer?.incoming;
+  if(!incoming) return;
+  if(buffer.byteLength > incoming.size - incoming.received){
+    peer.fileDrain = new Set([incoming.id]);
+    failIncomingFile(peer, "文件长度不符，请重新发送");
+    return;
+  }
   incoming.chunks.push(buffer);
   incoming.received += buffer.byteLength;
   state.receivedBytes += buffer.byteLength;
-  const transfer = incoming.transfer;
-  transfer.progress = incoming.size ? Math.min(100, Math.round(incoming.received / incoming.size * 100)) : 100;
-  updateTransferRow(transfer);
+  incoming.transfer.progress = incoming.size ? Math.min(100, Math.round(incoming.received / incoming.size * 100)) : 100;
+  updateTransferRow(incoming.transfer);
   updateSpeed();
 }
 
-function finishIncomingFile(message, peerId = ""){
+function finishIncomingFile(message, peerId){
   const peer = state.peers.get(peerId);
-  const incoming = peer?.incoming || state.incoming;
+  if(!peer) return;
+  if(peer.fileDrain){
+    peer.fileDrain.delete(message.id);
+    if(!peer.fileDrain.size) peer.fileDrain = null;
+    return;
+  }
+  const incoming = peer.incoming;
   if(!incoming || incoming.id !== message.id) return;
+  if(message.type === "file-abort" || incoming.received !== incoming.size){
+    failIncomingFile(peer, message.type === "file-abort" ? "发送中止，请重新发送" : "文件长度不符，请重新发送");
+    return;
+  }
   const blob = new Blob(incoming.chunks, {type:incoming.mime});
   const url = URL.createObjectURL(blob);
   incoming.transfer.progress = 100;
   incoming.transfer.status = "已接收";
   incoming.transfer.url = url;
   updateTransferRow(incoming.transfer);
-  state.received.push({id:incoming.id, peerId, peerName:incoming.fromName || peer?.name || "远端", kind:"file", name:incoming.name, size:blob.size, url, at:Date.now()});
-  addActivity("file", "文件接收完成", `${incoming.fromName || "远端"} · ${incoming.name}`);
-  if(peer) peer.incoming = null;
-  if(state.incoming === incoming) state.incoming = null;
+  state.received.push({id:incoming.id, peerId, peerName:incoming.fromName, kind:"file", name:incoming.name, size:blob.size, url, at:Date.now()});
+  addActivity("file", "文件接收完成", `${incoming.fromName} · ${incoming.name}`);
+  peer.incoming = null;
   updateAll();
 }
 
@@ -3327,6 +3393,7 @@ function cleanupConnection(showToast){
 function closePeer(peerId, reason){
   const peer = state.peers.get(peerId);
   if(!peer) return;
+  resetPeerFiles(peer, reason || "连接已关闭");
   clearDirectTimeout(peer);
   if(peer.channel){
     try{peer.channel.close();}catch{}
@@ -3591,14 +3658,22 @@ function isActiveRoom(){
   return Boolean(state.roomId || state.signaling || state.peers.size);
 }
 
-function waitForBuffer(channel){
-  if(!channel || channel.bufferedAmount < 8 * 1024 * 1024) return Promise.resolve();
-  return new Promise(resolve => {
-    const done = () => {
+function waitForBuffer(channel, signal){
+  if(signal.aborted || channel.readyState !== "open") return Promise.reject(new Error("连接已断开"));
+  if(channel.bufferedAmount < 8 * 1024 * 1024) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const done = () => { cleanup(); resolve(); };
+    const cancel = () => { cleanup(); reject(new Error("连接已断开")); };
+    const cleanup = () => {
       channel.removeEventListener("bufferedamountlow", done);
-      resolve();
+      channel.removeEventListener("close", cancel);
+      channel.removeEventListener("error", cancel);
+      signal.removeEventListener("abort", cancel);
     };
     channel.addEventListener("bufferedamountlow", done, {once:true});
+    channel.addEventListener("close", cancel, {once:true});
+    channel.addEventListener("error", cancel, {once:true});
+    signal.addEventListener("abort", cancel, {once:true});
   });
 }
 
