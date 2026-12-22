@@ -43,13 +43,13 @@
   }
 
   function tokenize(expression) {
-    const scanner = new RegExp(String.raw`\s*(?:(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?|(${namedTokens}|ⁿ√|⁻¹|[a-z]|[π√∛²³!%()+*/×÷^−-]))`, 'iy');
+    const scanner = new RegExp(String.raw`\s*(?:(\d+(?:\.\d*)?|\.\d+)(e[+−-]?\d+)?|(${namedTokens}|ⁿ√|⁻¹|[a-z]|[π√∛²³!%()+*/×÷^−-]))`, 'iy');
     const tokens = [];
     const source = expression.trim();
     for (let offset = 0; offset < source.length;) {
       const match = scanner.exec(source);
       if (!match) throw new CalculationError('syntax');
-      if (match[1]) tokens.push(Number(match[1] + (match[2] || '')));
+      if (match[1]) tokens.push(Number(match[1] + (match[2] || '').replace('−', '-')));
       else {
         const token = match[3].toLowerCase();
         tokens.push(inverseNames.get(token) || token);
@@ -180,6 +180,30 @@
     return answer;
   }
 
+  // Clenshaw–Curtis on nonuniform cosine nodes (weights for unit width).
+  // The lower-order rule reuses every other sample of the higher-order rule.
+  function integralWeights(order) {
+    const endpoint = 1 / (order * order - 1);
+    const weights = [endpoint / 2];
+    for (let i = 1; i < order; i++) {
+      const theta = Math.PI * i / order;
+      let weight = 1 - endpoint * (i % 2 ? -1 : 1);
+      for (let k = 1; k < order / 2; k++) {
+        weight -= 2 * Math.cos(2 * k * theta) / (4 * k * k - 1);
+      }
+      weights.push(weight / order);
+    }
+    weights.push(endpoint / 2);
+    return weights;
+  }
+
+  const integralOrder = 32;
+  const integralCoarse = integralWeights(integralOrder / 2);
+  const integralFine = integralWeights(integralOrder);
+  const integralNodes = integralFine.map((_, i) =>
+    i === integralOrder / 2 ? 0.5 : (1 - Math.cos(Math.PI * i / integralOrder)) / 2
+  );
+
   function integral(fn, a, b) {
     if (a === b) {
       fn(a);
@@ -190,43 +214,74 @@
     const pieceCount = 8;
     const step = checked(hi - lo) / pieceCount;
     let evaluations = 0;
+
     function sample(x) {
       if (++evaluations > 8192) throw new CalculationError('numeric');
       return fn(x);
     }
-    function simpson(width, first, middle, last) {
-      return checked(width * (first / 6 + middle * (2 / 3) + last / 6));
-    }
-    function refine(first, last, fa, fm, fb, whole, tolerance, depth) {
+
+    function estimate(first, last, fa, fb) {
       const width = last - first;
-      const half = first + width / 2;
-      const quarter = sample(first + width / 4);
-      const threeQuarters = sample(last - width / 4);
-      const left = simpson(width / 2, fa, quarter, fm);
-      const right = simpson(width / 2, fm, threeQuarters, fb);
-      const delta = checked(left + right - whole);
-      if (Math.abs(delta) <= 15 * tolerance) return checked(left + right + delta / 15);
-      if (!depth || half === first || half === last) throw new CalculationError('numeric');
-      return checked(
-        refine(first, half, fa, quarter, fm, left, tolerance / 2, depth - 1) +
-        refine(half, last, fm, threeQuarters, fb, right, tolerance / 2, depth - 1)
-      );
+      let coarse = fa * integralCoarse[0] + fb * integralCoarse[0];
+      let fine = fa * integralFine[0] + fb * integralFine[0];
+      for (let i = 1; i < integralOrder; i++) {
+        const value = sample(first + width * integralNodes[i]);
+        fine += value * integralFine[i];
+        if (i % 2 === 0) coarse += value * integralCoarse[i / 2];
+      }
+      const value = checked(width * fine);
+      return {first, last, fa, fb, value, error: Math.abs(value - checked(width * coarse))};
     }
 
-    let result = 0;
+    function panel(whole, depth) {
+      // The asymmetric split tests two more grids before accepting a panel.
+      // A dyadic subdivision can keep all probes at the same phase of f.
+      const {first, last, fa, fb} = whole;
+      const split = first + (last - first) * (0.5 - Math.SQRT2 / 64);
+      if (split <= first || split >= last) throw new CalculationError('numeric');
+      const fm = sample(split);
+      const left = estimate(first, split, fa, fm);
+      const right = estimate(split, last, fm, fb);
+      const value = checked(left.value + right.value);
+      const error = Math.max(left.error + right.error, Math.abs(value - whole.value));
+      return {left, right, value, error, depth};
+    }
+
+    const panels = [];
     let first = lo;
     let fa = sample(lo);
     for (let piece = 1; piece <= pieceCount; piece++) {
       const last = piece === pieceCount ? hi : lo + piece * step;
-      const width = last - first;
-      const fm = sample(first + width / 2);
       const fb = sample(last);
-      const whole = simpson(width, fa, fm, fb);
-      result = checked(result + refine(first, last, fa, fm, fb, whole, 1e-10 * Math.max(1, Math.abs(whole)) / pieceCount, 20));
+      panels.push(panel(estimate(first, last, fa, fb), 0));
       first = last;
       fa = fb;
     }
-    return a < b ? result : -result;
+
+    for (;;) {
+      let result = 0;
+      let correction = 0;
+      let error = 0;
+      let worst = 0;
+
+      for (let i = 0; i < panels.length; i++) {
+        const p = panels[i];
+        const next = result + p.value;
+        // Preserve small areas when positive and negative contributions cancel.
+        correction += Math.abs(result) >= Math.abs(p.value) ? (result - next) + p.value : (p.value - next) + result;
+        result = next;
+        error += p.error;
+        if (p.error > panels[worst].error) worst = i;
+      }
+      result = checked(result + correction);
+
+      // Only return an approximation when the estimated total error fits.
+      if (error <= 1e-10 * Math.max(1, Math.abs(result))) return a < b ? result : -result;
+
+      const {left, right, depth} = panels[worst];
+      if (depth >= 20) throw new CalculationError('numeric');
+      panels.splice(worst, 1, panel(left, depth + 1), panel(right, depth + 1));
+    }
   }
 
   function derivative(fn, point) {
