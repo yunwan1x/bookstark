@@ -50,19 +50,11 @@ func commonData(c *gin.Context, nav string) gin.H {
 
 	lang := middleware.GetLang(c)
 	t := i18n.MakeT(lang)
-	var background *models.BackgroundPreference
-	if memberID > 0 {
-		p, e := models.GetBackgroundPreference(memberID)
-		if e == nil {
-			background = &p
-		}
-	}
 
 	return gin.H{
 		"WorldRoom":         worldRoom(c, memberID),
 		"Account":           account,
 		"DefaultTheme":      defaultThemeForVisitor(c),
-		"Background":        background,
 		"MemberID":          memberID,
 		"IsAdmin":           isAdmin,
 		"Nav":               nav,

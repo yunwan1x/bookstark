@@ -23,7 +23,6 @@ function isNoCacheAPIRequest(url) {
     path === '/api/profile' || path.indexOf('/api/profile/') === 0 ||
     path.indexOf('/api/webdav/') === 0 ||
     /^\/api\/blogs\/[^/]+\/tool$/.test(path) ||
-    path.indexOf('/api/profile/background') === 0 ||
     path.indexOf('/api/tool-assets/') === 0 || path.indexOf('/api/tool-sources') === 0 ||
     path === '/api/tool-market' || path.indexOf('/api/tool-market/') === 0 ||
     path === '/api/tool-installs' || path.indexOf('/api/tool-installs/') === 0 ||

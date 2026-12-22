@@ -23,7 +23,6 @@ html[data-theme-style="hud"][data-theme="dark"] {
   --surface-radius:3px; --surface-border:var(--color-border); --surface-shadow-hover:var(--hud-glow);
 }
 html:is([data-theme-style="hud"][data-theme="dark"],[data-theme-style="hud-light"][data-theme="light"]) body { background:var(--color-bg)!important; color:var(--color-text); }
-html:is([data-theme-style="hud"][data-theme="dark"],[data-theme-style="hud-light"][data-theme="light"]) :where(.bookstark-science-bg,#personal-background) { display:none!important; }
 html:is([data-theme-style="hud"][data-theme="dark"],[data-theme-style="hud-light"][data-theme="light"]) body::after {
   content:""; position:fixed; inset:var(--spacing-sm); pointer-events:none; z-index:1;
   border-inline:1px dotted var(--hud-grid);

@@ -25,11 +25,6 @@ html[data-theme-style="glass"][data-theme="light"] body {
   background: var(--glass-backdrop) center / cover fixed !important;
   color: var(--color-text);
 }
-/* Keep optional scientific drawings unobtrusive without changing the preference. */
-html[data-theme-style="glass"][data-theme="light"] .bookstark-science-bg { opacity: .15; }
-html[data-theme-style="glass"][data-theme="light"] .bookstark-science-bg::before,
-html[data-theme-style="glass"][data-theme="light"] .bookstark-science-bg::after { background: none; }
-html[data-theme-style="glass"][data-theme="light"] #personal-background { opacity: .12; }
 html[data-theme-style="glass"][data-theme="light"] :where(body > header,body > footer,.local-tools-header,#editor-toolbar,#sidebar,.editor-toolbar,.cherry-toolbar) {
   background: var(--glass-panel),#edf1f660 !important;
   border-color: var(--color-border) !important;

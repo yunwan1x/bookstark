@@ -19,11 +19,16 @@ func TestAdminAIPanelDarkThemeOverridesLightCards(t *testing.T) {
 		`[data-theme="dark"] #panel-ai .ai-subtabs { background: var(--color-gray-100, #1e293b); border-color: var(--color-border, #334155); }`,
 		`[data-theme="dark"] #panel-ai .ai-subtab.active { background-color: var(--color-bg-hover, #334155) !important; color: var(--color-primary, #3b82f6); box-shadow: none; }`,
 		`[data-theme="dark"] #panel-ai .ai-stat-card`,
+		`[data-theme="dark"] #panel-ai .ai-usage-footer`,
 		`[data-theme="dark"] #panel-ai .bg-purple-50`,
 		`[data-theme="dark"] #panel-ai .bg-blue-50`,
 		`[data-theme="dark"] #panel-ai .bg-emerald-50`,
 		`[data-theme="dark"] #panel-ai .bg-amber-50`,
 		`[data-theme="dark"] #panel-ai .ai-test-result-detail`,
+		`id="aiUsageCard"`,
+		`class="ai-usage-grid"`,
+		`class="ai-usage-ratio-track"`,
+		`function initAIUsageStats()`,
 	} {
 		if !strings.Contains(text, required) {
 			t.Fatalf("admin AI dark theme override missing %q", required)
@@ -34,6 +39,10 @@ func TestAdminAIPanelDarkThemeOverridesLightCards(t *testing.T) {
 		"rgba(147,51,234,0.16)",
 		"rgba(37,99,235,0.16)",
 		"#c4b5fd",
+		"#faf5ff",
+		"#e9d5ff",
+		"#6d28d9",
+		"sm:grid-cols-3",
 		"review-role-key-badge",
 	} {
 		if strings.Contains(text, removed) {

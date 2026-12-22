@@ -633,10 +633,6 @@ func TestTopicPageUsesLabelStyleDetailLayout(t *testing.T) {
 	if !strings.Contains(css, "  .topic-detail-sticky-controls.is-stuck {\n    background: var(--color-bg);\n  }") {
 		t.Fatalf("mobile sticky controls should restate the stuck background after the mobile transparent base rule")
 	}
-	if !strings.Contains(css, "[data-science-background=\"on\"] .topic-detail-sticky-controls.is-stuck") ||
-		!strings.Contains(css, "background: var(--color-bg) !important;") {
-		t.Fatalf("stuck topic controls should override science-background transparency")
-	}
 	if !strings.Contains(js, "updateTopicStickyControls: function()") ||
 		!strings.Contains(js, "topic-detail-sticky-controls") ||
 		!strings.Contains(js, "is-stuck") ||
@@ -720,9 +716,6 @@ func TestTopicPageUsesLabelStyleDetailLayout(t *testing.T) {
 	}
 	if !strings.Contains(css, "  .topic-rail {\n    position: fixed;\n    top: 0;\n    bottom: 0;\n    left: 0;\n    right: auto;\n    width: min(88vw, 360px);\n    height: 100dvh;") {
 		t.Fatalf("mobile topic rail should be a full-height left drawer")
-	}
-	if !strings.Contains(css, "  [data-science-background=\"on\"] body.topic-mobile-topic-open .topic-rail,\n  [data-science-background=\"on\"] body.topic-mobile-topic-open .topic-list {\n    background: var(--color-bg-card) !important;") {
-		t.Fatalf("mobile topic drawer should remain opaque when the science background is enabled")
 	}
 	if !strings.Contains(css, "  .topics-body {\n    height: auto;\n    overflow: visible;") ||
 		!strings.Contains(css, "  .topics-page {\n    flex: 1 1 auto;\n    display: block;\n    height: auto;\n    max-height: none;\n    min-height: calc(100vh - 40px);\n    overflow: visible;") {

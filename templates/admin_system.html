@@ -176,9 +176,32 @@
     .toggle-switch input:checked + .toggle-track { background: var(--color-primary); }
     .toggle-switch input:checked + .toggle-track::after { transform: translateX(16px); }
     .toggle-switch input:focus-visible + .toggle-track { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-    .ai-stat-card { background: linear-gradient(135deg, #faf5ff, #eef2ff); border: 1px solid #e9d5ff; border-radius: 10px; padding: 14px 16px; }
-    .ai-stat-label { font-size: 11px; color: var(--color-gray-500); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
-    .ai-stat-value { font-size: 22px; font-weight: 600; color: #6d28d9; font-variant-numeric: tabular-nums; }
+    .ai-usage-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    .ai-usage-icon { width: 28px; height: 28px; border-radius: var(--radius-lg, 8px); background: var(--color-primary-light); color: var(--color-primary); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ai-usage-reset-btn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--color-text-secondary); background: transparent; border: 1px solid var(--color-border); border-radius: var(--radius-md, 6px); padding: 4px 10px; cursor: pointer; transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease; }
+    .ai-usage-reset-btn:hover { color: var(--color-text); border-color: var(--color-primary); background: var(--color-bg-hover); }
+    .ai-usage-reset-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+    .ai-usage-body { padding-left: 36px; }
+    .ai-stat-card { background: var(--color-gray-50); border: 1px solid var(--color-border); border-radius: var(--radius-xl, 10px); overflow: hidden; }
+    .ai-usage-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ai-usage-cell { padding: 14px 18px; min-width: 0; }
+    .ai-usage-cell + .ai-usage-cell { border-left: 1px solid var(--color-border); }
+    .ai-stat-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-secondary); margin-bottom: 6px; }
+    .ai-usage-dot { width: 7px; height: 7px; border-radius: var(--radius-full, 9999px); flex-shrink: 0; }
+    .ai-usage-dot--muted { background: var(--color-text-secondary); }
+    .ai-usage-dot--primary { background: var(--color-primary); }
+    .ai-usage-dot--soft { background: var(--color-primary); opacity: 0.42; }
+    .ai-stat-value { font-size: 22px; font-weight: 700; color: var(--color-text); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ai-stat-value--primary { color: var(--color-primary); }
+    .ai-usage-sub { font-size: 11px; color: var(--color-text-secondary); margin-top: 4px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ai-usage-footer { padding: 10px 18px 13px; border-top: 1px solid var(--color-border); background: var(--color-bg-card); }
+    .ai-usage-ratio-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--color-text-secondary); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+    .ai-usage-ratio-total { color: var(--color-text); font-weight: 600; }
+    .ai-usage-ratio-track { height: 6px; border-radius: var(--radius-full, 9999px); background: var(--color-border); overflow: hidden; display: flex; gap: 2px; }
+    .ai-usage-ratio-in { height: 100%; background: var(--color-primary); border-radius: var(--radius-full, 9999px) 0 0 var(--radius-full, 9999px); transition: width 0.2s ease-out; }
+    .ai-usage-ratio-out { height: 100%; background: var(--color-primary); opacity: 0.42; border-radius: 0 var(--radius-full, 9999px) var(--radius-full, 9999px) 0; transition: width 0.2s ease-out; }
+    .ai-usage-ratio-in[style*="width: 0%"], .ai-usage-ratio-in[style*="width:0%"],
+    .ai-usage-ratio-out[style*="width: 0%"], .ai-usage-ratio-out[style*="width:0%"] { display: none; }
     .ai-prompt-textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 13px; line-height: 1.55; font-family: 'SF Mono','Fira Code',Consolas,monospace; resize: vertical; min-height: 96px; color: var(--color-text); background: var(--color-bg-card); outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
     .ai-prompt-textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 2px rgba(37,99,235,0.15); }
     [data-theme="dark"] #panel-ai { background: var(--color-bg-card, #1e293b) !important; border: 1px solid var(--color-border, #334155); }
@@ -186,8 +209,10 @@
     [data-theme="dark"] #panel-ai .ai-subtab.active { background-color: var(--color-bg-hover, #334155) !important; color: var(--color-primary, #3b82f6); box-shadow: none; }
     [data-theme="dark"] #panel-ai .ai-subtab:hover:not(.active) { background-color: var(--color-gray-200, #334155) !important; color: var(--color-text, #f1f5f9); }
     [data-theme="dark"] #panel-ai .ai-stat-card { background: var(--color-gray-100, #1e293b); border-color: var(--color-border, #334155); }
+    [data-theme="dark"] #panel-ai .ai-usage-footer { background: var(--color-bg-card, #0f172a); border-top-color: var(--color-border, #334155); }
     [data-theme="dark"] #panel-ai .ai-stat-label { color: var(--color-text-secondary, #94a3b8); }
-    [data-theme="dark"] #panel-ai .ai-stat-value { color: var(--color-primary, #3b82f6); }
+    [data-theme="dark"] #panel-ai .ai-stat-value { color: var(--color-text, #f1f5f9); }
+    [data-theme="dark"] #panel-ai .ai-stat-value--primary { color: var(--color-primary, #3b82f6); }
     [data-theme="dark"] #panel-ai .bg-purple-50,
     [data-theme="dark"] #panel-ai .bg-blue-50,
     [data-theme="dark"] #panel-ai .bg-emerald-50,
@@ -211,6 +236,14 @@
         .comment-admin-toolbar { grid-template-columns: 1fr; }
         .comment-admin-card { grid-template-columns: auto 1fr; }
         .comment-admin-delete { grid-column: 2; justify-self: start; }
+        .ai-usage-body { padding-left: 0; }
+        .ai-usage-cell { padding: 12px 10px; }
+        .ai-stat-label { font-size: 11px; gap: 4px; }
+        .ai-stat-value { font-size: 17px; }
+        .ai-usage-footer { padding: 9px 12px 11px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .ai-usage-ratio-in, .ai-usage-ratio-out, .ai-usage-reset-btn { transition: none; }
     }
     /* Focus ring for admin inputs that use focus:outline-none */
     select:focus-visible, input[type="date"]:focus-visible, input[type="number"]:focus-visible {
@@ -718,26 +751,43 @@
                         <div id="ai-subpanel-base" role="tabpanel" aria-labelledby="aitab-base">
                         <!-- Token 统计 -->
                         <div class="mb-6">
-                            <div class="flex items-center gap-2 mb-3">
-                                <div class="w-7 h-7 rounded-lg bg-purple-50 flex items-center justify-center"><i class="fa-solid fa-chart-column text-purple-500" style="font-size:12px"></i></div>
-                                <span class="text-sm font-semibold text-slate-700">{{call .T "admin.settings.ai.usage"}}</span>
+                            <div class="ai-usage-header">
+                                <div class="flex items-center gap-2">
+                                    <div class="ai-usage-icon"><i class="fa-solid fa-chart-column" style="font-size:12px"></i></div>
+                                    <span class="text-sm font-semibold text-slate-700">{{call .T "admin.settings.ai.usage"}}</span>
+                                </div>
+                                <button type="button" class="ai-usage-reset-btn" onclick="resetAIUsage()"><i class="fa-solid fa-rotate-left" style="font-size:10px"></i>{{call .T "admin.settings.ai.usage.reset"}}</button>
                             </div>
-                            <div class="pl-9 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div class="ai-stat-card">
-                                    <div class="ai-stat-label">{{call .T "admin.settings.ai.usage.requests"}}</div>
-                                    <div class="ai-stat-value">{{$treq}}</div>
+                            <div class="ai-usage-body">
+                                <div id="aiUsageCard" class="ai-stat-card ai-usage-card" data-requests="{{$treq}}" data-prompt="{{$tpt}}" data-completion="{{$tct}}">
+                                    <div class="ai-usage-grid">
+                                        <div class="ai-usage-cell">
+                                            <div class="ai-stat-label"><span class="ai-usage-dot ai-usage-dot--muted" aria-hidden="true"></span><span>{{call .T "admin.settings.ai.usage.requests"}}</span></div>
+                                            <div id="aiUsageReqVal" class="ai-stat-value ai-stat-value--primary">{{$treq}}</div>
+                                            <div id="aiUsageAvgSub" class="ai-usage-sub"></div>
+                                        </div>
+                                        <div class="ai-usage-cell">
+                                            <div class="ai-stat-label"><span class="ai-usage-dot ai-usage-dot--primary" aria-hidden="true"></span><span>{{call .T "admin.settings.ai.usage.prompt_tokens"}}</span></div>
+                                            <div id="aiUsagePromptVal" class="ai-stat-value">{{$tpt}}</div>
+                                            <div id="aiUsagePromptSub" class="ai-usage-sub"></div>
+                                        </div>
+                                        <div class="ai-usage-cell">
+                                            <div class="ai-stat-label"><span class="ai-usage-dot ai-usage-dot--soft" aria-hidden="true"></span><span>{{call .T "admin.settings.ai.usage.completion_tokens"}}</span></div>
+                                            <div id="aiUsageCompVal" class="ai-stat-value">{{$tct}}</div>
+                                            <div id="aiUsageCompSub" class="ai-usage-sub"></div>
+                                        </div>
+                                    </div>
+                                    <div class="ai-usage-footer">
+                                        <div class="ai-usage-ratio-meta">
+                                            <span id="aiUsageTotalText"></span>
+                                            <span id="aiUsageRatioText"></span>
+                                        </div>
+                                        <div class="ai-usage-ratio-track" role="img" aria-label="{{call .T "admin.settings.ai.usage"}}">
+                                            <div id="aiUsageRatioIn" class="ai-usage-ratio-in" style="width:0%"></div>
+                                            <div id="aiUsageRatioOut" class="ai-usage-ratio-out" style="width:0%"></div>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div class="ai-stat-card">
-                                    <div class="ai-stat-label">{{call .T "admin.settings.ai.usage.prompt_tokens"}}</div>
-                                    <div class="ai-stat-value">{{$tpt}}</div>
-                                </div>
-                                <div class="ai-stat-card">
-                                    <div class="ai-stat-label">{{call .T "admin.settings.ai.usage.completion_tokens"}}</div>
-                                    <div class="ai-stat-value">{{$tct}}</div>
-                                </div>
-                            </div>
-                            <div class="pl-9 mt-2">
-                                <button type="button" class="text-xs text-slate-400 hover:text-slate-600" onclick="resetAIUsage()"><i class="fa-solid fa-rotate-left" style="font-size:10px;margin-right:4px"></i>{{call .T "admin.settings.ai.usage.reset"}}</button>
                             </div>
                         </div>
                         <!-- 模型连接 -->
@@ -1631,6 +1681,74 @@
         }
     }
 
+    function formatUsageCount(n, compact) {
+        if (!Number.isFinite(n) || n < 0) n = 0;
+        if (compact && n >= 1000000) return (n / 1000000).toFixed(n >= 10000000 ? 1 : 2).replace(/\.0+$/, '') + 'M';
+        if (compact && n >= 10000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+        return Math.round(n).toLocaleString();
+    }
+
+    function initAIUsageStats() {
+        var card = document.getElementById('aiUsageCard');
+        if (!card) return;
+        var req = Math.max(0, parseInt(card.getAttribute('data-requests'), 10) || 0);
+        var prompt = Math.max(0, parseInt(card.getAttribute('data-prompt'), 10) || 0);
+        var comp = Math.max(0, parseInt(card.getAttribute('data-completion'), 10) || 0);
+        var total = prompt + comp;
+        var compact = window.innerWidth <= 640;
+
+        var reqEl = document.getElementById('aiUsageReqVal');
+        var promptEl = document.getElementById('aiUsagePromptVal');
+        var compEl = document.getElementById('aiUsageCompVal');
+        if (reqEl) { reqEl.textContent = formatUsageCount(req, compact); reqEl.title = req.toLocaleString(); }
+        if (promptEl) { promptEl.textContent = formatUsageCount(prompt, compact); promptEl.title = prompt.toLocaleString(); }
+        if (compEl) { compEl.textContent = formatUsageCount(comp, compact); compEl.title = comp.toLocaleString(); }
+
+        var avgSub = document.getElementById('aiUsageAvgSub');
+        if (avgSub) {
+            if (req > 0) {
+                var avg = Math.round(total / req);
+                avgSub.textContent = (window.__('admin.settings.ai.usage.avg_per_req') || '平均 {n} tokens / 次').replace('{n}', avg.toLocaleString());
+            } else {
+                avgSub.textContent = window.__('admin.settings.ai.usage.no_requests') || '暂无调用记录';
+            }
+        }
+
+        var inPct = total > 0 ? Math.round((prompt / total) * 1000) / 10 : 0;
+        var outPct = total > 0 ? Math.round((100 - inPct) * 10) / 10 : 0;
+        var promptSub = document.getElementById('aiUsagePromptSub');
+        var compSub = document.getElementById('aiUsageCompSub');
+        var shareTpl = window.__('admin.settings.ai.usage.share') || '占总消耗 {pct}%';
+        if (promptSub) promptSub.textContent = shareTpl.replace('{pct}', inPct.toFixed(total > 0 ? 1 : 0));
+        if (compSub) compSub.textContent = shareTpl.replace('{pct}', outPct.toFixed(total > 0 ? 1 : 0));
+
+        var totalText = document.getElementById('aiUsageTotalText');
+        if (totalText) {
+            var totalTpl = window.__('admin.settings.ai.usage.total_tokens') || '总消耗 {n} tokens';
+            var parts = totalTpl.split('{n}');
+            totalText.textContent = '';
+            totalText.appendChild(document.createTextNode(parts[0] || ''));
+            var strong = document.createElement('strong');
+            strong.className = 'ai-usage-ratio-total';
+            strong.textContent = total.toLocaleString();
+            totalText.appendChild(strong);
+            if (parts[1]) totalText.appendChild(document.createTextNode(parts[1]));
+        }
+
+        var ratioText = document.getElementById('aiUsageRatioText');
+        if (ratioText) {
+            var ratioTpl = window.__('admin.settings.ai.usage.ratio_summary') || '输入 {in}% · 输出 {out}%';
+            ratioText.textContent = ratioTpl
+                .replace('{in}', inPct.toFixed(total > 0 ? 1 : 0))
+                .replace('{out}', outPct.toFixed(total > 0 ? 1 : 0));
+        }
+
+        var inBar = document.getElementById('aiUsageRatioIn');
+        var outBar = document.getElementById('aiUsageRatioOut');
+        if (inBar) inBar.style.width = inPct + '%';
+        if (outBar) outBar.style.width = outPct + '%';
+    }
+
     async function resetAIUsage() {
         var ok = await BSDialog.confirm2(window.__('admin.settings.ai.usage.reset.confirm') || '确定要清零 AI 使用统计吗？');
         if (!ok) return;
@@ -1643,7 +1761,17 @@
                 ai_total_requests: '0'
             })
         });
-        if (r.ok) location.reload();
+        if (r.ok) {
+            var card = document.getElementById('aiUsageCard');
+            if (card) {
+                card.setAttribute('data-requests', '0');
+                card.setAttribute('data-prompt', '0');
+                card.setAttribute('data-completion', '0');
+                initAIUsageStats();
+            } else {
+                location.reload();
+            }
+        }
         else BSDialog.alert2(window.__('admin.settings.save_fail'));
     }
 
@@ -1657,6 +1785,8 @@
         if (aiTab) switchAITab(aiTab, { updateUrl: false });
     })();
     loadMembers();
+    initAIUsageStats();
+    window.addEventListener('resize', initAIUsageStats);
     initAINoteActionsUI();
     _hookResetForDynamicAIPanels();
 
