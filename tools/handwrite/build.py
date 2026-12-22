@@ -31,6 +31,9 @@ def build(output: Path) -> Path:
         # Bundle offline pdf.js text extraction runtime + Apache-2.0 license
         shutil.copytree(HERE / "vendor/pdfjs", dist / "pdfjs")
 
+        # Bundle opentype.js pure-JS TTF compiler + MIT license
+        shutil.copytree(HERE / "vendor/opentype", dist / "opentype")
+
         files = sorted(item for item in dist.rglob("*") if item.is_file())
         unpacked_bytes = sum(f.stat().st_size for f in files)
         if len(files) > MAX_FILES:

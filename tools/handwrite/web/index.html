@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>手写工坊 · Handwrite</title>
+  <title>手写工坊 v2.0 · Handwrite</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
       <div class="topbar-left">
         <div class="brand-logo" aria-hidden="true">✎</div>
         <h1 class="brand-title" data-i18n="appTitle">手写工坊</h1>
-        <span class="brand-sub" data-i18n="appSubtitle">Handwrite</span>
+        <span class="brand-sub">v2.0</span>
         <span class="privacy-badge" id="privacyBadge">
           <span class="privacy-dot" aria-hidden="true"></span>
           <span data-i18n="privacyBadge">本地离线 · 文件不上传</span>
@@ -29,10 +29,15 @@
           <span class="tab-num" aria-hidden="true">2</span>
           <span data-i18n="tabEditor">文本与公式</span>
         </button>
+        <button type="button" class="mode-tab" id="tabStudio" data-view="studio" role="tab" aria-selected="false">
+          <span class="tab-num" aria-hidden="true">3</span>
+          <span data-i18n="tabStudio">我的字库</span>
+          <span class="tab-new" data-i18n="tabStudioTag">造字</span>
+        </button>
       </nav>
 
       <div class="topbar-right">
-        <button type="button" class="lang-pill" id="btnLang" aria-label="切换语言 / Switch language">中 / EN</button>
+        <button type="button" class="lang-pill" id="btnLang" aria-label="切换语言 / Switch language">EN</button>
         <button type="button" class="btn btn-secondary" id="btnOpen">
           <span class="hide-xs" data-i18n="btnOpenFile">打开文件</span>
           <span class="show-xs" data-i18n="btnImportShort">导入</span>
@@ -70,15 +75,16 @@
       <div class="mobile-seg" role="tablist" aria-label="移动端模式切换">
         <button type="button" class="m-seg-btn is-active" data-view="preview" role="tab" aria-selected="true" data-i18n="tabPreview">纸面预览</button>
         <button type="button" class="m-seg-btn" data-view="editor" role="tab" aria-selected="false" data-i18n="tabEditorShort">文本公式</button>
+        <button type="button" class="m-seg-btn" data-view="studio" role="tab" aria-selected="false" data-i18n="tabStudioShort">我的字库</button>
       </div>
       <span class="mobile-offline"><span class="privacy-dot" aria-hidden="true"></span><span data-i18n="privacyShort">本地离线</span></span>
     </div>
 
     <!-- Main Workspace -->
     <main class="workspace" role="main">
-      <!-- Left Main Stage -->
+      <!-- Left Main Stage (Tabs 1 & 2) -->
       <section class="stage" id="stage">
-        <!-- Preview View -->
+        <!-- View 1: Preview -->
         <div class="view-pane" id="viewPreview">
           <div class="stage-top" id="stageTop">
             <div class="doc-chip">
@@ -88,7 +94,10 @@
               <span class="doc-sep hide-md" aria-hidden="true">|</span>
               <span class="hide-md" data-i18n="stageHint">支持拖入 .docx / .pdf / .txt / .md</span>
             </div>
-            <div class="render-pill" id="renderStatusPill">Web Worker 本地渲染</div>
+            <div class="stage-top-right">
+              <div class="my-font-pill hidden" id="activeMyFontPill"></div>
+              <div class="render-pill" id="renderStatusPill">Web Worker 本地渲染</div>
+            </div>
           </div>
 
           <!-- Empty State -->
@@ -114,7 +123,6 @@
               </div>
             </div>
 
-            <!-- Missing-char banner (preview) -->
             <div class="warn-banner compact hidden" id="missingPreviewBanner" role="status">
               <span id="missingPreviewText"></span>
               <button type="button" class="warn-link" id="btnLocateMissingPreview" data-i18n="missingLocate">定位字符</button>
@@ -127,13 +135,15 @@
               <span class="toolbar-div hide-xs" aria-hidden="true"></span>
               <button type="button" class="toolbar-chip is-active hide-xs" id="btnZoomFit" data-i18n="btnFit">适合窗口</button>
               <button type="button" class="toolbar-chip hide-xs" id="btnZoom100" data-i18n="btnActual">100%</button>
+              <button type="button" class="toolbar-chip hide-xs hidden" id="btnCompareBuiltIn" data-i18n="myHandCompareOn">对比内置字库</button>
               <span class="toolbar-div hide-xs" aria-hidden="true"></span>
-              <button type="button" class="toolbar-chip accent hide-xs" id="btnShuffleStage">↻ <span data-i18n="btnShuffle">重新排一版</span></button>
+              <button type="button" class="toolbar-chip accent hide-xs" id="btnStageFillMissing">✎ <span id="stageFillMissingLabel" data-i18n="myHandStartBtn">采写我的真迹</span></button>
+              <button type="button" class="toolbar-chip hide-xs" id="btnShuffleStage">↻ <span data-i18n="btnShuffle">重新排一版</span></button>
             </div>
           </div>
         </div>
 
-        <!-- Text & Formula Editor View -->
+        <!-- View 2: Text & Formula Editor -->
         <div class="view-pane hidden" id="viewEditor">
           <div class="editor-wrap">
             <div class="editor-card">
@@ -176,7 +186,257 @@
         </div>
       </section>
 
-      <!-- Desktop Right Control Panel / Mobile Bottom Sheet -->
+      <!-- View 3: My Font Studio (Full-width workspace) -->
+      <section class="studio-shell hidden" id="viewStudio" aria-label="我的字库造字工坊">
+        <!-- Channel A: Screen Handwriting Collector -->
+        <div class="studio-pad-mode" id="studioPadMode">
+          <!-- Left Rail: Character Packs & Coverage Grid -->
+          <aside class="studio-left">
+            <div class="sec-head" style="margin-bottom:0">
+              <h2 class="sec-title" data-i18n="studioPackTitle">采字字表模式</h2>
+              <button type="button" class="link-btn" id="btnToggleCustomAdd" data-i18n="studioAddCustom">+ 添加自定义字</button>
+            </div>
+
+            <div class="custom-add-box hidden" id="customAddBox">
+              <label for="customCharInput" class="sr-only">自定义字符</label>
+              <input type="text" id="customCharInput" class="custom-add-input" placeholder="输入姓名/常用字…" maxlength="60">
+              <button type="button" class="btn btn-primary btn-sm" id="btnConfirmCustomChars">+</button>
+            </div>
+
+            <div class="pack-tabs" role="tablist" aria-label="采字词表">
+              <button type="button" class="pack-btn is-active" data-pack="doc">
+                <span data-i18n="packDocTitle">本文专属用字</span>
+                <small id="packDocMeta">精准采写</small>
+              </button>
+              <button type="button" class="pack-btn" data-pack="latin">
+                <span data-i18n="packLatinTitle">英文 &amp; 数字</span>
+                <small data-i18n="packLatinSub">94 字 · 2 分钟搞定</small>
+              </button>
+              <button type="button" class="pack-btn" data-pack="zh100">
+                <span data-i18n="packZh100Title">中文高频 100</span>
+                <small data-i18n="packZh100Sub">覆盖日常 42% 文稿</small>
+              </button>
+              <button type="button" class="pack-btn" data-pack="signature">
+                <span data-i18n="packSigTitle">签名与常用词</span>
+                <small data-i18n="packSigSub">姓名 / 学号 / 日期</small>
+              </button>
+            </div>
+
+            <div class="cov-card">
+              <div class="cov-top">
+                <strong data-i18n="studioCovTitle">本文真迹覆盖率</strong>
+                <span id="studioCovPct">0% (0 / 0)</span>
+              </div>
+              <div class="progress-bar"><div class="progress-fill" id="studioCovBar" style="width:0%"></div></div>
+              <div class="cov-sub">
+                <span id="studioCovSub">已采 0 字</span>
+                <button type="button" class="filter-chip" id="btnToggleOnlyMissing" data-i18n="studioOnlyMissing">只看未采</button>
+              </div>
+            </div>
+
+            <div class="glyph-grid" id="studioGlyphGrid" role="listbox" aria-label="采字字格清单"></div>
+          </aside>
+
+          <!-- Center Stage: Tianzige Pad + Live Sentence Check -->
+          <div class="studio-center">
+            <div class="channel-switch" role="tablist" aria-label="采字方式">
+              <button type="button" class="ch-btn is-active" data-studio-channel="pad" role="tab" aria-selected="true" data-i18n="channelPad">✎ 屏幕直接手写（触控 / 压感笔 / 鼠标）</button>
+              <button type="button" class="ch-btn" data-studio-channel="scan" role="tab" aria-selected="false" data-i18n="channelScan">📷 打印 A4 纸模板 · 拍照自动切格提取</button>
+            </div>
+
+            <div class="pad-card">
+              <div class="pad-header">
+                <div class="target-meta">
+                  <div class="target-badge" id="padTargetBadge">概</div>
+                  <div class="target-info">
+                    <strong id="padTargetTitle">当前采写：概</strong>
+                    <span id="padTargetMeta">本文中出现 1 次</span>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnPadGhost">参考淡影：开</button>
+              </div>
+
+              <div class="tianzige">
+                <div class="tianzige-diag" aria-hidden="true"></div>
+                <div class="tianzige-inner" aria-hidden="true"></div>
+                <div class="ghost-glyph" id="padGhostChar" aria-hidden="true">概</div>
+                <canvas id="padCanvas" width="696" height="696" aria-label="手写采字画布"></canvas>
+                <div class="pen-pill" id="padPenPill">压感笔锋 · 0 笔画 · 自动居中对齐</div>
+              </div>
+
+              <div class="pad-controls">
+                <div class="ctl-left">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnPadUndo" data-i18n="padUndo">↶ 撤销</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnPadClear" data-i18n="padClear">清空重写</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnPadPenSize">笔锋：中</button>
+                </div>
+                <div class="ctl-right">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnPadSkip" data-i18n="padSkip">跳过</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnPadSaveNext">保存并下一字 →</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="sentence-preview">
+              <span class="sent-label" data-i18n="sentenceCheckLabel">入句实时校验</span>
+              <div class="sent-line" id="sentencePreviewLine">第三单元 概率论作业</div>
+            </div>
+          </div>
+
+          <!-- Right Panel: Profile & TTF Compiler -->
+          <aside class="studio-right">
+            <div class="studio-right-scroll">
+              <div class="profile-card">
+                <div class="profile-top">
+                  <label for="profileNameInput" class="sr-only">个人字库名称</label>
+                  <input type="text" id="profileNameInput" class="profile-name-input" value="我的日常圆珠笔" maxlength="32">
+                  <span class="profile-tag" data-i18n="profileActiveTag">当前激活</span>
+                </div>
+                <div class="profile-sub" id="profileStatsLine">已收录 0 字</div>
+                <div class="profile-sub" id="profileSyncLine">保存在本地浏览器</div>
+              </div>
+
+              <section class="section">
+                <div class="sec-head">
+                  <h2 class="sec-title" data-i18n="secAutoNorm">自动规范化与衔接</h2>
+                  <span class="sec-meta" data-i18n="metaAutoNorm">无需手动调格</span>
+                </div>
+                <div class="row-item">
+                  <span data-i18n="lblFallbackPair">未采写字回退字库</span>
+                  <strong id="studioFallbackPair">龙藏体 + Reenie</strong>
+                </div>
+                <label class="row-item row-check" for="chkNormalizeSize">
+                  <span data-i18n="lblAutoNormalize">大小与基线自动归一化</span>
+                  <input type="checkbox" id="chkNormalizeSize" checked>
+                </label>
+                <div class="row-item">
+                  <span data-i18n="lblKeepWobble">复用手写引擎微弯扰动</span>
+                  <strong class="ok-badge">✓ ON</strong>
+                </div>
+                <div class="row-item">
+                  <span data-i18n="lblVectorEngine">笔画平滑与矢量拟真</span>
+                  <strong>Chaikin + Bezier</strong>
+                </div>
+              </section>
+
+              <section class="section">
+                <div class="sec-head">
+                  <h2 class="sec-title" data-i18n="secFontOutput">字库输出与跨端复用</h2>
+                  <span class="sec-meta">opentype.js</span>
+                </div>
+                <div class="export-stack">
+                  <button type="button" class="btn btn-primary btn-wide" id="btnStudioCompileApply" disabled data-i18n="btnCompileApply">⚡ 编译并应用到手写工坊预览</button>
+                  <button type="button" class="btn btn-secondary btn-wide" id="btnStudioExportTtf" disabled data-i18n="btnExportMyTtf">⬇ 导出个人标准字体 (.ttf)</button>
+                  <button type="button" class="btn btn-soft btn-wide" id="btnStudioSyncBookStark" disabled data-i18n="btnSyncMyFont">☁ 保存字库到 BookStark 文件</button>
+                  <button type="button" class="btn btn-ghost btn-wide" id="btnStudioImportTtf" data-i18n="myHandImportTtf">+ 导入外部 .ttf</button>
+                </div>
+                <p class="id-hint" data-i18n="fontOutputNote">导出的 .ttf 可直接安装到 Windows / macOS / Word / PPT 打字，也可随时导入外部手写 .ttf。</p>
+              </section>
+            </div>
+            <div class="panel-footer">
+              <span class="ok-badge">● <span data-i18n="studioFooterReady">纯前端编译 · 零上传</span></span>
+              <span>opentype.js</span>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Channel B: Printable A4 Template & Photo Scan Auto-Slice -->
+        <div class="studio-scan-mode hidden" id="studioScanMode">
+          <div class="scan-top">
+            <div class="channel-switch" role="tablist" aria-label="采字方式">
+              <button type="button" class="ch-btn" data-studio-channel="pad" role="tab" aria-selected="false" data-i18n="channelPad">✎ 屏幕直接手写</button>
+              <button type="button" class="ch-btn is-active" data-studio-channel="scan" role="tab" aria-selected="true" data-i18n="channelScan">📷 打印 A4 纸模板 · 拍照自动切格提取</button>
+            </div>
+
+            <div class="steps-bar hide-md">
+              <span class="step-item is-done"><span class="step-dot">1</span><span data-i18n="scanStep1">1. 下载 A4 采字表</span></span>
+              <span class="step-arrow" aria-hidden="true">→</span>
+              <span class="step-item is-done"><span class="step-dot">2</span><span data-i18n="scanStep2">2. 真纸写完拍照</span></span>
+              <span class="step-arrow" aria-hidden="true">→</span>
+              <span class="step-item is-active"><span class="step-dot">3</span><span data-i18n="scanStep3">3. 自动透视切格 &amp; 生成 TTF</span></span>
+            </div>
+
+            <div class="scan-top-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnDownloadTemplatePdf" data-i18n="btnDownloadTemplate">🖨 下载 A4 采字模板 PDF</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnUploadScanPhoto" data-i18n="btnUploadScan">上传手写拍照 / 扫描件</button>
+            </div>
+          </div>
+
+          <div class="scan-main">
+            <!-- Left: Photo Viewport & Draggable 4-Corner Perspective Overlay -->
+            <section class="scan-panel">
+              <div class="scan-panel-head">
+                <div>
+                  <strong data-i18n="scanLeftTitle">拍照识别与自动透视矫正</strong>
+                  <span id="scanStatusMeta" class="scan-meta-sub"></span>
+                </div>
+                <div class="stepper">
+                  <button type="button" class="st-btn" id="btnScanPrevPage" aria-label="上一页模板">‹</button>
+                  <span class="st-val" id="scanPageLabel" style="min-width:94px">1 / 1 (42 字)</span>
+                  <button type="button" class="st-btn" id="btnScanNextPage" aria-label="下一页模板">›</button>
+                </div>
+              </div>
+
+              <div class="photo-viewport" id="photoViewport">
+                <div class="scan-empty" id="scanEmptyHint">
+                  <div class="empty-icon" aria-hidden="true">📷</div>
+                  <p data-i18n="scanLeftEmpty">先下载 A4 采字模板打印书写后拍照上传，或点击「载入模拟拍照样张体验」立即查看自动透视切格效果。</p>
+                  <div class="empty-actions">
+                    <button type="button" class="btn btn-primary btn-sm" id="btnLoadDemoScan" data-i18n="btnLoadDemoScan">载入模拟拍照样张体验</button>
+                  </div>
+                </div>
+                <canvas id="scanOverlayCanvas" class="scan-overlay-canvas hidden" aria-label="拍照透视对齐画布"></canvas>
+                <div class="detect-badge hidden" id="scanDetectBadge"></div>
+              </div>
+
+              <div class="scan-panel-foot">
+                <span class="scan-meta-sub">42 字/页 A4 网格 · 支持手机直拍与拖拽四角精调</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnScanResetCorners" data-i18n="scanResetCorners">重新自动识别四角</button>
+              </div>
+            </section>
+
+            <!-- Right: Extracted Vector Glyphs Review -->
+            <section class="scan-panel">
+              <div class="scan-panel-head">
+                <strong data-i18n="scanRightTitle">字形去噪提取与矢量化审查</strong>
+                <span class="ok-badge" id="scanSuccessRate">—</span>
+              </div>
+
+              <div class="stat-strip">
+                <div class="stat-box"><strong id="scanStatOk">0 / 0</strong><span data-i18n="scanStatOkSub">有效提取字形</span></div>
+                <div class="stat-box"><strong id="scanStatWarn" style="color:var(--color-warning)">0</strong><span data-i18n="scanStatWarnSub">待重拍或屏幕补写</span></div>
+                <div class="stat-box"><strong id="scanStatSize" style="color:var(--color-primary)">0 KB</strong><span data-i18n="scanStatSizeSub">预计增量 TTF</span></div>
+              </div>
+
+              <div class="thresh-box">
+                <div class="slider-top">
+                  <label for="scanThresholdRange" data-i18n="scanThresholdLabel">墨迹提取阈值（去纸张底色与阴影）</label>
+                  <span class="slider-desc" id="scanThresholdVal">62%</span>
+                </div>
+                <input type="range" id="scanThresholdRange" class="range-input" min="20" max="90" step="2" value="62">
+                <div class="track-ticks">
+                  <span data-i18n="scanThLow">保留细铅笔笔触</span>
+                  <span data-i18n="scanThMid">自动去除灰底噪点</span>
+                  <span data-i18n="scanThHigh">仅留浓墨主笔画</span>
+                </div>
+              </div>
+
+              <div class="sec-title" data-i18n="scanPreviewTitle">提取字形预览（点击任意字可回屏幕重写精修）</div>
+              <div class="ext-grid" id="scanExtractGrid"></div>
+
+              <div class="scan-commit-actions">
+                <button type="button" class="btn btn-primary btn-wide" id="btnScanCommitAll" disabled data-i18n="btnScanCommit">⚡ 一键矢量化并入我的字库并预览</button>
+                <div class="scan-commit-row">
+                  <button type="button" class="btn btn-secondary" id="btnScanExportPageTtf" disabled data-i18n="btnScanExportOnly">仅导出此页 .ttf</button>
+                  <button type="button" class="btn btn-soft" id="btnScanFixWarn" disabled data-i18n="btnScanFixWarn">去屏幕补写异常字</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- Desktop Right Control Panel / Mobile Bottom Sheet (for Tabs 1 & 2) -->
       <div class="panel-backdrop hidden" id="panelBackdrop" aria-hidden="true"></div>
       <aside class="panel" id="controlPanel" aria-label="纸笔与书写参数">
         <div class="sheet-chrome">
@@ -194,6 +454,41 @@
         </div>
 
         <div class="panel-scroll">
+          <!-- Hero Linkage Card: My True Hand -->
+          <section class="my-hand-card" id="myHandCard" data-group="pen">
+            <!-- Empty prompt state -->
+            <div id="myHandEmpty">
+              <div class="mh-head">
+                <span class="mh-title">★ <span data-i18n="myHandEmptyTitle">把你的亲笔字做成字体</span></span>
+              </div>
+              <p class="mh-desc" data-i18n="myHandEmptyDesc">2 分钟屏幕手写或拍照切格，即可让本文按你的真迹排版，并可导出标准 .ttf 字体。</p>
+              <div class="mh-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="btnStartMyHand" data-i18n="myHandStartBtn">✎ 2 分钟采写我的真迹 →</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnImportTtfEmpty" data-i18n="myHandImportTtf">+ 导入外部 .ttf</button>
+              </div>
+            </div>
+
+            <!-- Active captured font state -->
+            <div id="myHandActive" class="hidden">
+              <div class="mh-head">
+                <span class="mh-title">★ <span id="mhProfileTitle">我的日常圆珠笔</span></span>
+                <button type="button" class="mh-toggle is-on" id="btnToggleMyHand">已启用</button>
+              </div>
+              <div class="mh-cov">
+                <div class="mh-cov-row">
+                  <span id="mhCovRowText">本文真迹覆盖：0 / 0 字</span>
+                  <strong id="mhCovPct">0%</strong>
+                </div>
+                <div class="progress-bar"><div class="progress-fill" id="mhCovBar" style="width:0%"></div></div>
+                <div class="mh-hint" id="mhCovHint">未采字自动平滑回退「龙藏体」</div>
+              </div>
+              <div class="mh-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="btnFillMissing">✎ 补写剩余字 →</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnQuickExportTtf" data-i18n="myHandExportTtf">⬇ 导出 .ttf</button>
+              </div>
+            </div>
+          </section>
+
           <!-- 1. Paper & Stock -->
           <section class="section" data-group="paper">
             <div class="sec-head">
@@ -215,7 +510,7 @@
           <section class="section" data-group="pen">
             <div class="sec-head">
               <h2 class="sec-title" data-i18n="secPen">笔与字迹</h2>
-              <span class="sec-meta" data-i18n="metaFontsReady">13 款 OFL 离线字库</span>
+              <button type="button" class="link-btn" id="btnImportTtfPanel" data-i18n="myHandImportTtf">+ 导入外部 .ttf</button>
             </div>
             <div class="seg-3" id="zhFontGroup" role="radiogroup" aria-label="中文字迹"></div>
             <div class="ctl-row">
@@ -338,8 +633,8 @@
       </aside>
     </main>
 
-    <!-- Mobile Fixed Bottom Bar -->
-    <div class="mobile-bottom">
+    <!-- Mobile Fixed Bottom Bar (hidden when in studio tab) -->
+    <div class="mobile-bottom" id="mobileBottomBar">
       <div class="m-summary">
         <span id="mobileSummary">横线 · 龙藏体 · 圆珠笔蓝 · 2档</span>
         <span class="m-id" id="mobileIdLabel">ID: K7F2-9Q</span>
@@ -363,6 +658,8 @@
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
   <input type="file" id="fileInput" accept=".docx,.pdf,.txt,.md" hidden>
+  <input type="file" id="ttfFileInput" accept=".ttf,.otf" hidden>
+  <input type="file" id="scanFileInput" accept="image/*" hidden>
 
   <script type="module" src="./app.js"></script>
 </body>

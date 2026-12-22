@@ -1,10 +1,13 @@
-// BookStark Handwrite Studio — Main UI controller & worker orchestrator.
+// BookStark Handwrite Studio v2.0 — Main UI controller, My Font Studio linkage & Worker orchestrator.
 
 import {
   DEFAULT_OPTIONS, INKS, INK_MAP, LATIN_FONTS, LEVEL_LABELS,
   PAPERS, PAPER_MAP, SAMPLE_TEXT_EN, SAMPLE_TEXT_ZH, TEXTURES, TEXTURE_MAP, ZH_FONTS,
 } from './constants.js';
 import { parseDocumentFile } from './doc-parser.js';
+import { computeDocCoverage } from './font-packs.js';
+import { MyFontStore } from './font-store.js';
+import { FontStudioController } from './font-studio.js';
 import { detectLang, t } from './i18n.js';
 import { cleanCode, codeToSeed, newCode } from './markup.js';
 import { buildPdfFromJpegs } from './pdf-export.js';
@@ -25,14 +28,14 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   lang: detectLang(),
-  view: 'preview',
+  view: 'preview', // 'preview' | 'editor' | 'studio'
   zoom: 'fit',
   fileName: '',
   text: '',
   options: { ...DEFAULT_OPTIONS },
   code: '',
   seed: 4201,
-  pages: [], // Array<{ previewUrl, jpegBytes, width, height }>
+  pages: [],
   pageIndex: 0,
   missing: [],
   elapsedMs: 0,
@@ -41,15 +44,20 @@ const state = {
   sheetTab: 'paper',
 };
 
+const fontStore = new MyFontStore();
+let fontStudio = null;
+
 let worker = null;
 let workerReady = false;
 let pendingRenderMsg = null;
+let syncedFontVersion = -1;
 let renderTimer = null;
 let toastTimer = null;
 
 function createWorker() {
   if (worker) worker.terminate();
   workerReady = false;
+  syncedFontVersion = -1;
   worker = new Worker(new URL('./render-worker.js', import.meta.url), { type: 'module' });
   worker.addEventListener('message', onWorkerMessage);
   worker.addEventListener('error', (err) => {
@@ -57,6 +65,26 @@ function createWorker() {
     setSpinner(false);
     showToast(t(state.lang, 'toastRenderError', { err: err.message || 'Worker error' }));
   });
+}
+
+function pushCustomFontToWorker() {
+  if (!worker || !workerReady) return;
+  if (!fontStore.hasAnyGlyphs()) {
+    if (syncedFontVersion !== 0) {
+      worker.postMessage({ type: 'setCustomFont', id: 'none', name: '', buffer: null });
+      syncedFontVersion = 0;
+    }
+    return;
+  }
+  const buf = fontStore.compileActiveTtf();
+  if (!buf) return;
+  if (syncedFontVersion === fontStore.compiledVersion) return;
+  const copy = buf.slice(0);
+  worker.postMessage(
+    { type: 'setCustomFont', id: String(fontStore.compiledVersion), name: fontStore.profileName, buffer: copy },
+    [copy]
+  );
+  syncedFontVersion = fontStore.compiledVersion;
 }
 
 function loadSavedState() {
@@ -79,6 +107,7 @@ function loadSavedState() {
     state.text = state.lang === 'en' ? SAMPLE_TEXT_EN : SAMPLE_TEXT_ZH;
     state.fileName = state.lang === 'en' ? 'Problem_Set_3' : '第三单元概率论作业';
   }
+  fontStore.loadLocal();
 }
 
 function persistState() {
@@ -156,6 +185,72 @@ function updateDocStats() {
   $('docNameLabel').textContent = state.fileName || t(state.lang, 'defaultFileName');
   $('docStatsLabel').textContent = t(state.lang, 'wordCountPages', { chars, pages });
   $('editorStats').textContent = t(state.lang, 'wordCountEst', { chars, pages: estPages });
+  updateMyHandCard();
+}
+
+function updateMyHandCard() {
+  const hasAny = fontStore.hasAnyGlyphs();
+  const isZh = state.lang === 'zh';
+  const curZh = ZH_FONTS.find((x) => x.file === state.options.zhFont) || ZH_FONTS[0];
+  const fallbackName = isZh ? curZh.nameZh : curZh.nameEn;
+
+  $('myHandEmpty').classList.toggle('hidden', hasAny);
+  $('myHandActive').classList.toggle('hidden', !hasAny);
+
+  const cov = computeDocCoverage(state.text, fontStore.getCollectedSet());
+  const rem = Math.max(0, cov.totalUnique - cov.coveredUnique);
+
+  if (hasAny) {
+    $('mhProfileTitle').textContent = fontStore.profileName;
+    const toggleBtn = $('btnToggleMyHand');
+    toggleBtn.classList.toggle('is-on', fontStore.enabled);
+    toggleBtn.textContent = fontStore.enabled ? t(state.lang, 'myHandActive') : t(state.lang, 'myHandPaused');
+
+    $('mhCovRowText').textContent = t(state.lang, 'myHandCovRow', {
+      done: cov.coveredUnique,
+      total: cov.totalUnique,
+    });
+    $('mhCovPct').textContent = `${cov.pctUnique}%`;
+    $('mhCovBar').style.width = `${cov.pctUnique}%`;
+    $('mhCovHint').textContent = t(state.lang, 'myHandCovHint', { fallback: fallbackName });
+
+    $('btnFillMissing').textContent = rem > 0
+      ? t(state.lang, 'myHandFillBtn', { n: rem })
+      : t(state.lang, 'myHandFullBtn');
+  }
+
+  // Stage top active pill & stage toolbar shortcuts
+  const pill = $('activeMyFontPill');
+  const compareBtn = $('btnCompareBuiltIn');
+  if (hasAny && fontStore.enabled) {
+    pill.textContent = t(state.lang, 'myHandPillActive', {
+      name: fontStore.profileName,
+      pct: cov.pctUnique,
+      fallback: fallbackName,
+    });
+    pill.classList.remove('hidden');
+    compareBtn.classList.remove('hidden');
+    compareBtn.textContent = t(state.lang, 'myHandCompareOn');
+  } else if (hasAny && !fontStore.enabled) {
+    pill.classList.add('hidden');
+    compareBtn.classList.remove('hidden');
+    compareBtn.textContent = t(state.lang, 'myHandCompareOff');
+  } else {
+    pill.classList.add('hidden');
+    compareBtn.classList.add('hidden');
+  }
+
+  $('stageFillMissingLabel').textContent = hasAny && rem > 0
+    ? t(state.lang, 'myHandFillBtn', { n: rem }).replace(/^✎\s*/, '').replace(/\s*→$/, '')
+    : hasAny
+      ? t(state.lang, 'tabStudio')
+      : t(state.lang, 'myHandTitle');
+
+  // Update fallback pair readout in Studio panel
+  const curLatin = LATIN_FONTS.find((x) => x.file === state.options.font) || LATIN_FONTS[0];
+  if ($('studioFallbackPair')) {
+    $('studioFallbackPair').textContent = `${fallbackName} + ${curLatin.name.split(' ')[0]}`;
+  }
 }
 
 function updateMissingBanners() {
@@ -201,8 +296,10 @@ function startRender() {
     options: state.options,
     seed: state.seed,
     habitSeed: codeToSeed(state.code),
+    useCustomFont: fontStore.enabled && fontStore.hasAnyGlyphs(),
   };
   if (workerReady) {
+    if (msg.useCustomFont) pushCustomFontToWorker();
     worker.postMessage(msg);
   } else {
     pendingRenderMsg = msg;
@@ -213,6 +310,7 @@ function onWorkerMessage(e) {
   const msg = e.data || {};
   if (msg.type === 'ready') {
     workerReady = true;
+    if (fontStore.hasAnyGlyphs()) pushCustomFontToWorker();
     if (pendingRenderMsg) {
       const next = pendingRenderMsg;
       pendingRenderMsg = null;
@@ -220,6 +318,7 @@ function onWorkerMessage(e) {
     }
     return;
   }
+  if (msg.type === 'customFontReady') return;
   if (msg.jobId !== state.jobId) return;
 
   if (msg.type === 'status' && msg.phase === 'fonts') {
@@ -256,7 +355,6 @@ function onWorkerMessage(e) {
 }
 
 function buildStaticControls() {
-  // 10 Paper cards
   const paperGrid = $('paperGrid');
   paperGrid.innerHTML = '';
   for (const p of PAPERS) {
@@ -275,7 +373,6 @@ function buildStaticControls() {
     paperGrid.appendChild(btn);
   }
 
-  // 3 Chinese fonts
   const zhGroup = $('zhFontGroup');
   zhGroup.innerHTML = '';
   for (const zf of ZH_FONTS) {
@@ -294,7 +391,6 @@ function buildStaticControls() {
     zhGroup.appendChild(btn);
   }
 
-  // 10 Ink swatches + custom color picker
   const swWrap = $('inkSwatches');
   swWrap.innerHTML = '';
   for (const ink of INKS) {
@@ -344,7 +440,7 @@ function slipsLabel(val) {
 
 function applyTranslations() {
   document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
-  document.title = `${t(state.lang, 'appTitle')} · Handwrite`;
+  document.title = `${t(state.lang, 'appTitle')} v2.0 · Handwrite`;
   $('btnLang').textContent = state.lang === 'zh' ? 'EN' : '中';
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
@@ -355,13 +451,13 @@ function applyTranslations() {
   updateDocStats();
   updatePager();
   updateMissingBanners();
+  if (fontStudio) fontStudio.refresh();
 }
 
 function syncControls() {
   const o = state.options;
   const isZh = state.lang === 'zh';
 
-  // Paper cards
   document.querySelectorAll('#paperGrid .paper-opt').forEach((btn) => {
     const p = PAPER_MAP[btn.dataset.paper];
     const active = p.id === o.paper;
@@ -376,7 +472,6 @@ function syncControls() {
   $('paperMetaLabel').textContent = `${isZh ? curPaper.zhFull : curPaper.enFull} · ${isZh ? curTex.zh : curTex.en}`;
   $('textureVal').innerHTML = `${isZh ? curTex.zh : curTex.en}<small>${texIdx + 1} / ${TEXTURES.length} · ${isZh ? curTex.noteZh : curTex.noteEn}</small>`;
 
-  // Chinese fonts
   document.querySelectorAll('#zhFontGroup .seg-btn').forEach((btn) => {
     const zf = ZH_FONTS.find((x) => x.file === btn.dataset.zhFont);
     const active = zf.file === o.zhFont;
@@ -386,12 +481,10 @@ function syncControls() {
     btn.querySelector('.zf-note').textContent = isZh ? zf.noteZh : zf.noteEn;
   });
 
-  // Latin font stepper
   const fIdx = Math.max(0, LATIN_FONTS.findIndex((x) => x.file === o.font));
   const curFont = LATIN_FONTS[fIdx];
   $('latinFontVal').innerHTML = `${curFont.name}<small>${fIdx + 1} / ${LATIN_FONTS.length} · ${isZh ? curFont.noteZh : curFont.noteEn}</small>`;
 
-  // Ink swatches
   document.querySelectorAll('#inkSwatches .sw').forEach((btn) => {
     const ink = INK_MAP[btn.dataset.ink];
     const active = ink.id === o.ink;
@@ -401,12 +494,10 @@ function syncControls() {
     btn.setAttribute('aria-label', isZh ? ink.zh : ink.en);
   });
 
-  // Level slider
   $('levelRange').value = String(o.level);
   const lvlText = (LEVEL_LABELS[state.lang] || LEVEL_LABELS.zh)[o.level] || '';
   $('levelDesc').textContent = isZh ? `${o.level} 档 · ${lvlText}` : `Lv.${o.level} · ${lvlText}`;
 
-  // Micro metrics
   $('valSize').textContent = STEP_SPECS.size.fmt(o.size);
   $('valSlant').textContent = STEP_SPECS.slant.fmt(o.slant);
   $('valLetterGap').textContent = STEP_SPECS.letterGap.fmt(o.letterGap);
@@ -415,39 +506,54 @@ function syncControls() {
   $('valSlips').textContent = slipsLabel(o.slips);
   $('styleMetaLabel').textContent = `${t(state.lang, 'lblPressure')}：${pressureLabel(o.pressure)} · ${t(state.lang, 'lblSlips')}：${slipsLabel(o.slips)}`;
 
-  // Scan buttons
   document.querySelectorAll('#scanGroup .seg-btn').forEach((btn) => {
     const active = Number(btn.dataset.scan) === Number(o.scan);
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-checked', String(active));
   });
 
-  // Identity
   $('codeInput').value = state.code;
   $('mobileIdLabel').textContent = `ID: ${state.code}`;
 
-  // Mobile summary strip
   const curZh = ZH_FONTS.find((x) => x.file === o.zhFont) || ZH_FONTS[0];
   const curInk = INK_MAP[o.ink];
   const inkName = curInk ? (isZh ? curInk.zh : curInk.en) : o.ink;
+  const handTag = (fontStore.enabled && fontStore.hasAnyGlyphs()) ? `★${fontStore.profileName.slice(0, 6)}` : (isZh ? curZh.nameZh : curZh.nameEn);
   $('mobileSummary').textContent = isZh
-    ? `${curPaper.zh} · ${curZh.nameZh} · ${inkName} · ${o.level}档`
-    : `${curPaper.en} · ${curZh.nameEn} · ${inkName} · Lv.${o.level}`;
+    ? `${curPaper.zh} · ${handTag} · ${inkName} · ${o.level}档`
+    : `${curPaper.en} · ${handTag} · ${inkName} · Lv.${o.level}`;
+  updateMyHandCard();
 }
 
 function setView(view) {
+  const prevView = state.view;
   state.view = view;
-  $('viewPreview').classList.toggle('hidden', view !== 'preview');
-  $('viewEditor').classList.toggle('hidden', view !== 'editor');
+
+  const isStudio = view === 'studio';
+  $('stage').classList.toggle('hidden', isStudio);
+  $('controlPanel').classList.toggle('hidden', isStudio);
+  $('mobileBottomBar').classList.toggle('hidden', isStudio);
+  $('viewStudio').classList.toggle('hidden', !isStudio);
+
+  if (!isStudio) {
+    $('viewPreview').classList.toggle('hidden', view !== 'preview');
+    $('viewEditor').classList.toggle('hidden', view !== 'editor');
+  } else {
+    openMobileSheet(false);
+    if (fontStudio) fontStudio.refresh();
+  }
+
   document.querySelectorAll('[data-view]').forEach((btn) => {
     const active = btn.dataset.view === view;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', String(active));
   });
-  if (view === 'preview' && state.text !== $('textInput').value) {
+
+  if (prevView === 'editor' && state.text !== $('textInput').value) {
     state.text = $('textInput').value;
     persistState();
-    scheduleRender(60);
+    if (view === 'preview') scheduleRender(60);
+    else if (view === 'studio' && fontStudio) fontStudio.refresh();
   }
 }
 
@@ -482,7 +588,6 @@ function insertFormulaSnippet(kind) {
   const end = ta.selectionEnd ?? ta.value.length;
   const sel = ta.value.slice(start, end);
   let insert = '';
-  let cursorOffset = 0;
 
   switch (kind) {
     case 'heading': insert = `# ${sel || (state.lang === 'zh' ? '标题' : 'Heading')}`; break;
@@ -496,7 +601,6 @@ function insertFormulaSnippet(kind) {
     default: return;
   }
   ta.setRangeText(insert, start, end, 'end');
-  if (cursorOffset) ta.selectionStart = ta.selectionEnd = start + cursorOffset;
   ta.focus();
   state.text = ta.value;
   updateDocStats();
@@ -510,13 +614,16 @@ function locateMissingChar() {
   const ch = state.missing[0];
   const idx = ta.value.indexOf(ch);
   ta.focus();
-  if (idx >= 0) {
-    ta.setSelectionRange(idx, idx + ch.length);
-  }
+  if (idx >= 0) ta.setSelectionRange(idx, idx + ch.length);
 }
 
 async function importFile(file) {
   if (!file) return;
+  const lower = (file.name || '').toLowerCase();
+  if (lower.endsWith('.ttf') || lower.endsWith('.otf')) {
+    await importExternalTtfFile(file);
+    return;
+  }
   try {
     showToast(t(state.lang, 'writingInit'), 2000);
     const { text, empty } = await parseDocumentFile(file);
@@ -534,6 +641,21 @@ async function importFile(file) {
     showToast(t(state.lang, 'toastImported', { name: file.name }));
   } catch (err) {
     showToast(t(state.lang, 'toastParseError', { err: err?.message || String(err) }), 4200);
+  }
+}
+
+async function importExternalTtfFile(file) {
+  try {
+    const buf = await file.arrayBuffer();
+    const count = fontStore.importExternalTtf(file.name, buf);
+    await fontStore.registerDocumentPreviewFont();
+    pushCustomFontToWorker();
+    syncControls();
+    if (fontStudio) fontStudio.refresh();
+    scheduleRender(40);
+    showToast(t(state.lang, 'toastImportedTtf', { name: file.name.replace(/\.(ttf|otf)$/i, ''), n: count }), 3200);
+  } catch (err) {
+    showToast(t(state.lang, 'toastParseError', { err: err?.message || String(err) }), 3800);
   }
 }
 
@@ -623,19 +745,16 @@ function stepOption(key, dir) {
 }
 
 function bindEvents() {
-  // Language switch
   $('btnLang').addEventListener('click', () => {
     state.lang = state.lang === 'zh' ? 'en' : 'zh';
     applyTranslations();
     persistState();
   });
 
-  // View switches (desktop + mobile)
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => setView(btn.dataset.view));
   });
 
-  // File pickers
   const triggerFilePick = () => $('fileInput').click();
   $('btnOpen').addEventListener('click', triggerFilePick);
   $('btnEmptyChoose').addEventListener('click', triggerFilePick);
@@ -644,6 +763,35 @@ function bindEvents() {
     if (e.target.files?.[0]) importFile(e.target.files[0]);
     e.target.value = '';
   });
+
+  const triggerTtfPick = () => $('ttfFileInput').click();
+  $('btnImportTtfEmpty').addEventListener('click', triggerTtfPick);
+  $('btnImportTtfPanel').addEventListener('click', triggerTtfPick);
+  $('btnStudioImportTtf').addEventListener('click', triggerTtfPick);
+  $('ttfFileInput').addEventListener('change', (e) => {
+    if (e.target.files?.[0]) importExternalTtfFile(e.target.files[0]);
+    e.target.value = '';
+  });
+
+  // My Hand linkage buttons in Preview panel & toolbar
+  const openStudioMissing = () => {
+    setView('studio');
+    if (fontStudio) fontStudio.openForMissingChars();
+  };
+  $('btnStartMyHand').addEventListener('click', openStudioMissing);
+  $('btnFillMissing').addEventListener('click', openStudioMissing);
+  $('btnStageFillMissing').addEventListener('click', openStudioMissing);
+  $('btnQuickExportTtf').addEventListener('click', () => fontStudio && fontStudio.exportTtf());
+
+  const toggleMyHand = () => {
+    if (!fontStore.hasAnyGlyphs()) return;
+    fontStore.enabled = !fontStore.enabled;
+    fontStore.saveLocal();
+    syncControls();
+    scheduleRender(60);
+  };
+  $('btnToggleMyHand').addEventListener('click', toggleMyHand);
+  $('btnCompareBuiltIn').addEventListener('click', toggleMyHand);
 
   // Drag & drop
   let dragDepth = 0;
@@ -686,7 +834,6 @@ function bindEvents() {
     scheduleRender(40);
   });
 
-  // Editor input & shortcuts
   $('textInput').addEventListener('input', () => {
     state.text = $('textInput').value;
     updateDocStats();
@@ -708,23 +855,19 @@ function bindEvents() {
     scheduleRender(20);
   });
 
-  // Formula buttons
   $('fmtGroup').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-ins]');
     if (btn) insertFormulaSnippet(btn.dataset.ins);
   });
 
-  // Missing char locate
   $('btnLocateMissingPreview').addEventListener('click', locateMissingChar);
   $('btnLocateMissingEditor').addEventListener('click', locateMissingChar);
 
-  // Pager & zoom
   $('btnPrev').addEventListener('click', () => showPage(state.pageIndex - 1));
   $('btnNext').addEventListener('click', () => showPage(state.pageIndex + 1));
   $('btnZoomFit').addEventListener('click', () => setZoom('fit'));
   $('btnZoom100').addEventListener('click', () => setZoom('actual'));
 
-  // Texture & Latin font steppers
   const stepList = (list, key, dir) => {
     const idx = Math.max(0, list.findIndex((x) => (x.id || x.file) === state.options[key]));
     const next = list[(idx + dir + list.length) % list.length];
@@ -738,7 +881,6 @@ function bindEvents() {
   $('btnFontPrev').addEventListener('click', () => stepList(LATIN_FONTS, 'font', -1));
   $('btnFontNext').addEventListener('click', () => stepList(LATIN_FONTS, 'font', 1));
 
-  // Level slider
   $('levelRange').addEventListener('input', (e) => {
     state.options.level = Number(e.target.value);
     syncControls();
@@ -746,12 +888,10 @@ function bindEvents() {
     scheduleRender(220);
   });
 
-  // Micro steppers
   document.querySelectorAll('[data-step]').forEach((btn) => {
     btn.addEventListener('click', () => stepOption(btn.dataset.step, Number(btn.dataset.dir)));
   });
 
-  // Scan buttons
   document.querySelectorAll('#scanGroup [data-scan]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.options.scan = Number(btn.dataset.scan);
@@ -761,7 +901,6 @@ function bindEvents() {
     });
   });
 
-  // Identity & Shuffle
   const rollNewCode = () => {
     state.code = newCode();
     syncControls();
@@ -797,7 +936,6 @@ function bindEvents() {
     if (e.key === 'Enter') e.target.blur();
   });
 
-  // Export buttons & dropdown
   $('btnExportMain').addEventListener('click', () => handleExport('pdf'));
   $('btnExportMenu').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -817,7 +955,6 @@ function bindEvents() {
     }
   });
 
-  // Mobile sheet controls
   $('btnOpenSheet').addEventListener('click', () => openMobileSheet(true));
   $('btnCloseSheet').addEventListener('click', () => openMobileSheet(false));
   $('panelBackdrop').addEventListener('click', () => openMobileSheet(false));
@@ -829,7 +966,6 @@ function bindEvents() {
     btn.addEventListener('click', () => setSheetTab(btn.dataset.stab));
   });
 
-  // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       $('exportMenu').classList.add('hidden');
@@ -837,6 +973,14 @@ function bindEvents() {
     } else if (state.view === 'preview' && document.activeElement?.tagName !== 'INPUT') {
       if (e.key === 'ArrowLeft' && state.pageIndex > 0) showPage(state.pageIndex - 1);
       if (e.key === 'ArrowRight' && state.pageIndex < state.pages.length - 1) showPage(state.pageIndex + 1);
+    } else if (state.view === 'studio' && fontStudio?.channel === 'pad' && document.activeElement?.tagName !== 'INPUT') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        $('btnPadUndo').click();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        fontStudio.saveCurrentPadGlyph(true);
+      }
     }
   });
   window.addEventListener('resize', updatePager);
@@ -845,9 +989,32 @@ function bindEvents() {
 // ---- Boot ----
 loadSavedState();
 buildStaticControls();
+fontStudio = new FontStudioController({
+  store: fontStore,
+  getDocText: () => state.text,
+  getLang: () => state.lang,
+  showToast,
+  triggerDownload,
+  onFontApplied: (shouldRender) => {
+    pushCustomFontToWorker();
+    syncControls();
+    if (shouldRender) scheduleRender(40);
+  },
+  onSwitchToPreview: () => setView('preview'),
+});
 bindEvents();
 $('textInput').value = state.text;
 applyTranslations();
 setSheetTab('paper');
 createWorker();
 scheduleRender(40);
+
+// Optional background sync from BookStark WebDAV if user already saved a font previously
+fontStore.tryLoadFromBookStark().then((loaded) => {
+  if (loaded) {
+    fontStore.registerDocumentPreviewFont();
+    pushCustomFontToWorker();
+    syncControls();
+    if (fontStudio) fontStudio.refresh();
+  }
+});

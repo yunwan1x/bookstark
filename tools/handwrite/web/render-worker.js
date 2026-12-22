@@ -16,6 +16,20 @@ import { parseTtfCmap } from './ttf-cmap.js';
 
 const FONT_CACHE = new Map(); // filename -> { family, cmap, ready }
 let fontIdSeq = 0;
+let customFontEntry = null; // { id, name, family, cmap }
+
+async function setCustomFont(id, name, buffer) {
+  if (!buffer || buffer.byteLength < 64) {
+    customFontEntry = null;
+    return;
+  }
+  const cmap = parseTtfCmap(buffer);
+  const family = `HWCustom_${++fontIdSeq}`;
+  const face = new FontFace(family, buffer);
+  await face.load();
+  self.fonts.add(face);
+  customFontEntry = { id, name: name || 'Custom', family, cmap, isCustom: true };
+}
 
 async function ensureFontLoaded(filename) {
   if (FONT_CACHE.has(filename)) return FONT_CACHE.get(filename);
@@ -103,11 +117,12 @@ function renderGlyphMask(family, fontSizePx, ch) {
 
 class Face {
   constructor(fontEntry, xheight, cjk = false, isSystemFallback = false) {
-    this.filename = fontEntry.filename;
+    this.filename = fontEntry.filename || fontEntry.name || 'custom';
     this.family = fontEntry.family;
     this.cmap = fontEntry.cmap;
     this.cjk = cjk;
     this.isSystemFallback = isSystemFallback;
+    this.isCustom = Boolean(fontEntry.isCustom);
     this.xh = xheight;
     this.shift = 0.0;
     this.cache = new Map();
@@ -115,20 +130,61 @@ class Face {
     // Probe at 160px to calibrate em size accurately from actual ink pixels
     const probeSize = 160;
     if (cjk) {
-      const ref = [...'国田口'].find((c) => isSystemFallback || this.cmap.has(c.codePointAt(0))) || '国';
-      const g = renderGlyphMask(this.family, probeSize, ref);
-      if (g.mask && g.b > g.t) {
-        this.em = (CJK_HEIGHT * xheight / (g.b - g.t)) * probeSize;
-        this.shift = -(g.b / probeSize * this.em) - 0.04 * xheight;
+      let ref = [...'国田口回圆图数概样'].find((c) => isSystemFallback || this.cmap.has(c.codePointAt(0)));
+      if (this.isCustom && !ref) {
+        // Sample up to 12 Hanzi from cmap and pick the tallest ink height so flat chars like '一' never blow up em!
+        const samples = [];
+        for (const cp of this.cmap) {
+          const ch = String.fromCodePoint(cp);
+          if (isHanzi(ch)) {
+            const g = renderGlyphMask(this.family, probeSize, ch);
+            if (g.mask && g.b > g.t) samples.push(g);
+            if (samples.length >= 12) break;
+          }
+        }
+        if (samples.length) {
+          samples.sort((a, b) => (b.b - b.t) - (a.b - a.t));
+          const best = samples[Math.min(1, samples.length - 1)]; // 2nd tallest (robust against outliers)
+          const rawEm = (CJK_HEIGHT * xheight / Math.max(24, best.b - best.t)) * probeSize;
+          this.em = Math.max(CJK_HEIGHT * xheight * 0.85, Math.min(CJK_HEIGHT * xheight * 1.9, rawEm));
+          this.shift = -(best.b / probeSize * this.em) - 0.04 * xheight;
+        } else {
+          this.em = CJK_HEIGHT * xheight / 0.78;
+          this.shift = -0.04 * xheight;
+        }
       } else {
-        this.em = xheight / 0.5;
+        const g = ref ? renderGlyphMask(this.family, probeSize, ref) : { mask: null, b: 0, t: 0 };
+        if (g.mask && g.b > g.t) {
+          const rawEm = (CJK_HEIGHT * xheight / Math.max(24, g.b - g.t)) * probeSize;
+          this.em = this.isCustom
+            ? Math.max(CJK_HEIGHT * xheight * 0.85, Math.min(CJK_HEIGHT * xheight * 1.9, rawEm))
+            : rawEm;
+          this.shift = -(g.b / probeSize * this.em) - 0.04 * xheight;
+        } else {
+          this.em = CJK_HEIGHT * xheight / 0.78;
+          this.shift = -0.04 * xheight;
+        }
       }
     } else {
-      const g = renderGlyphMask(this.family, probeSize, 'x');
-      if (g.mask && -g.t > 1) {
-        this.em = (xheight / -g.t) * probeSize;
+      let ref = this.cmap.has('x'.codePointAt(0)) ? 'x' : null;
+      let targetFactor = 1.0;
+      if (!ref && this.isCustom) {
+        const shortRef = [...'acemnorsuvwz'].find((c) => this.cmap.has(c.codePointAt(0)));
+        if (shortRef) {
+          ref = shortRef;
+        } else {
+          const tallRef = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'].find((c) => this.cmap.has(c.codePointAt(0)));
+          if (tallRef) { ref = tallRef; targetFactor = 1.48; }
+        }
+      }
+      const g = ref ? renderGlyphMask(this.family, probeSize, ref) : { mask: null, t: 0 };
+      if (g.mask && -g.t > 12) {
+        const rawEm = ((xheight * targetFactor) / -g.t) * probeSize;
+        this.em = this.isCustom
+          ? Math.max(xheight * 1.4, Math.min(xheight * 2.8, rawEm))
+          : rawEm;
       } else {
-        this.em = xheight * 2.0;
+        this.em = xheight * 2.05;
       }
     }
   }
@@ -443,7 +499,7 @@ class Writer {
       face = order.find((f) => f.cmap.has(cp)) || (isCjk(ch) ? this.fallbackCjk : this.faces[0]);
       this._faceOf.set(ch, face);
     }
-    if (this.cursive && face.cjk && !face.isSystemFallback && this.extra > 1.0 && isHanzi(ch)) {
+    if (this.cursive && face.cjk && !face.isSystemFallback && !face.isCustom && this.extra > 1.0 && isHanzi(ch)) {
       const share = Math.min(0.75, 0.13 * (this.mess - 3.0)) * (CJK_COMMON_SET.has(ch) ? 1.5 : 0.8);
       const pick = ((crc32String(ch) * 2654435761 + this._habitKey * 40503) >>> 0) % 1000 / 1000;
       if (pick < share && this.cursive.cmap.has(ch.codePointAt(0))) {
@@ -1240,8 +1296,9 @@ let activeJobId = 0;
 
 async function handleRender(jobId, payload) {
   const t0 = performance.now();
-  const { text, options, seed, habitSeed } = payload;
+  const { text, options, seed, habitSeed, useCustomFont } = payload;
   const o = { ...DEFAULT_OPTIONS, ...options };
+  const activeCustom = (useCustomFont && customFontEntry && customFontEntry.cmap.size > 0) ? customFontEntry : null;
 
   const blocks = parseMarkup(text || '');
   if (!blocks.some(([k]) => k !== 'blank')) {
@@ -1297,6 +1354,9 @@ async function handleRender(jobId, payload) {
 
   // Detect characters missing from loaded bundled fonts (will use browser system fallback)
   const covered = new Set();
+  if (activeCustom) {
+    for (const cp of activeCustom.cmap) covered.add(cp);
+  }
   for (const entry of loaded.values()) {
     for (const cp of entry.cmap) covered.add(cp);
   }
@@ -1314,6 +1374,10 @@ async function handleRender(jobId, payload) {
 
   const latinFaces = latinFiles.map((fn) => new Face(loaded.get(fn), xh * o.size, false));
   const cjkFaces = zhFiles.map((fn) => new Face(loaded.get(fn), xh * o.size, true));
+  if (activeCustom) {
+    latinFaces.unshift(new Face(activeCustom, xh * o.size, false));
+    cjkFaces.unshift(new Face(activeCustom, xh * o.size, true));
+  }
   const cursiveFace = cursiveFile ? new Face(loaded.get(cursiveFile), xh * o.size, true) : null;
   const fallbackCjk = new Face(
     { filename: '__system__', family: 'KaiTi', cmap: new Set() },
@@ -1422,7 +1486,19 @@ async function handleRender(jobId, payload) {
 
 self.addEventListener('message', (e) => {
   const msg = e.data || {};
-  if (msg.type === 'render') {
+  if (msg.type === 'setCustomFont') {
+    setCustomFont(msg.id, msg.name, msg.buffer)
+      .then(() => {
+        self.postMessage({
+          type: 'customFontReady',
+          id: msg.id,
+          glyphCount: customFontEntry ? customFontEntry.cmap.size : 0,
+        });
+      })
+      .catch((err) => {
+        self.postMessage({ type: 'error', jobId: activeJobId, message: err?.message || String(err) });
+      });
+  } else if (msg.type === 'render') {
     activeJobId = msg.jobId;
     handleRender(msg.jobId, msg).catch((err) => {
       if (msg.jobId === activeJobId) {

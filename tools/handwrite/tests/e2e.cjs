@@ -344,3 +344,149 @@ test('mobile E2E (390x844): preview layout and bottom sheet interaction', async 
 
   assert.deepEqual(errors, []);
 });
+
+test('v2.0 E2E: My Font Studio screen pad, photo auto-slice, TTF export, BookStark sync & preview linkage', async (t) => {
+  const { server, baseUrl } = await startStaticServer(PKG_DIR);
+  t.after(() => server.close());
+
+  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 2,
+    acceptDownloads: true,
+    locale: 'zh-CN',
+  });
+  const page = await context.newPage();
+  const errors = [];
+  const externalRequests = [];
+  page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+  });
+  page.on('request', (req) => {
+    const u = req.url();
+    if (!u.startsWith(baseUrl) && !u.startsWith('blob:') && !u.startsWith('data:')) externalRequests.push(u);
+  });
+
+  await page.addInitScript(() => {
+    window.__savedFiles = [];
+    window.BookStark = {
+      files: {
+        async write(p, bytes) {
+          window.__savedFiles.push({ path: p, size: bytes.byteLength || bytes.length });
+        },
+        async read() { throw new Error('not_found'); },
+      },
+    };
+  });
+
+  await page.goto(`${baseUrl}/index.html`, { waitUntil: 'domcontentloaded' });
+  await waitForRenderIdle(page);
+
+  // Open Tab 3: My Font Studio
+  await page.click('#tabStudio');
+  await page.waitForSelector('#viewStudio:not(.hidden)');
+
+  // Draw strokes on Tianzige canvas for 2 characters and save
+  async function drawStrokeAndSave() {
+    const box = await page.locator('#padCanvas').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.3, { steps: 6 });
+    await page.mouse.up();
+
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.48, box.y + box.height * 0.8, { steps: 8 });
+    await page.mouse.up();
+
+    await page.mouse.move(box.x + box.width * 0.28, box.y + box.height * 0.62);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.72, box.y + box.height * 0.65, { steps: 6 });
+    await page.mouse.up();
+  }
+
+  await drawStrokeAndSave();
+  await page.click('#btnPadSaveNext');
+  await page.waitForTimeout(150);
+  await drawStrokeAndSave();
+  // Capture Screenshot: Screen Handwriting Collector Studio (with active drawn strokes on pad + saved glyphs in grid)
+  await page.screenshot({ path: path.join(ARTIFACTS, 'qa-v2-font-studio.png') });
+  await page.click('#btnPadSaveNext');
+  await page.waitForTimeout(150);
+
+  // Verify TTF export produces valid TrueType sfnt binary
+  const [ttfDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#btnStudioExportTtf'),
+  ]);
+  const ttfBytes = fs.readFileSync(await ttfDl.path());
+  const sfntTag = String.fromCharCode(...ttfBytes.subarray(0, 4));
+  assert.ok(sfntTag === 'OTTO' || (ttfBytes[0] === 0 && ttfBytes[1] === 1 && ttfBytes[2] === 0 && ttfBytes[3] === 0), `Unexpected font header: ${sfntTag}`);
+
+  // Verify BookStark WebDAV font sync
+  await page.click('#btnStudioSyncBookStark');
+  await page.waitForFunction(() => window.__savedFiles.some((f) => f.path.endsWith('my-handwriting.ttf')));
+
+  // Switch to Channel B: Photo Template & Auto-Slice
+  await page.click('#studioPadMode [data-studio-channel="scan"]');
+  await page.waitForSelector('#studioScanMode:not(.hidden)');
+
+  // Test downloadable A4 Template PDF
+  const [tplDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#btnDownloadTemplatePdf'),
+  ]);
+  const tplHead = fs.readFileSync(await tplDl.path()).subarray(0, 8).toString('latin1');
+  assert.ok(tplHead.startsWith('%PDF-1.4'), 'Template export should be valid PDF');
+
+  // Load simulated tilted photographed A4 template & verify auto corner detection + slicing
+  await page.click('#btnLoadDemoScan');
+  await page.waitForSelector('#scanOverlayCanvas:not(.hidden)');
+  await page.waitForSelector('#scanExtractGrid .ext-card');
+  const okText = await page.textContent('#scanStatOk');
+  const okCount = parseInt(okText.split('/')[0], 10);
+  assert.ok(okCount >= 35, `Expected >= 35 extracted glyphs from simulated tilted photo, got ${okText}`);
+
+  // Capture Screenshot: Channel B Photo Scan & Extraction Review
+  await page.screenshot({ path: path.join(ARTIFACTS, 'qa-v2-scan-template.png') });
+
+  // Commit all sliced glyphs into My Font & jump to Preview
+  const prevImgSrc = await page.getAttribute('#pageImg', 'src');
+  await page.click('#btnScanCommitAll');
+  await page.waitForSelector('#viewPreview:not(.hidden)');
+  await waitForRenderIdle(page, prevImgSrc);
+
+  // Verify Preview Linkage Hero Card & Top Active My Font Pill
+  await page.waitForSelector('#myHandActive:not(.hidden)');
+  await page.waitForSelector('#activeMyFontPill:not(.hidden)');
+  const covPct = await page.textContent('#mhCovPct');
+  assert.ok(parseInt(covPct, 10) >= 20, `Expected doc coverage >= 20%, got ${covPct}`);
+
+  // Capture Screenshot: Preview Linkage with Active Personal Font
+  await page.screenshot({ path: path.join(ARTIFACTS, 'qa-v2-preview-linkage.png') });
+
+  // Test Compare Built-in toggle
+  const withCustomSrc = await page.getAttribute('#pageImg', 'src');
+  await page.click('#btnCompareBuiltIn');
+  await waitForRenderIdle(page, withCustomSrc);
+
+  // Mobile 390px Studio layout check
+  const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'zh-CN' });
+  const mPage = await mCtx.newPage();
+  mPage.on('pageerror', (err) => errors.push(`mobile pageerror: ${err.message}`));
+  await mPage.goto(`${baseUrl}/index.html`, { waitUntil: 'domcontentloaded' });
+  await waitForRenderIdle(mPage);
+  await mPage.click('.mobile-seg [data-view="studio"]');
+  await mPage.waitForSelector('#viewStudio:not(.hidden)');
+  await mPage.waitForTimeout(200);
+  const mOverflow = await mPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(mOverflow <= 1, `Mobile studio horizontal overflow: ${mOverflow}px`);
+  await mPage.screenshot({ path: path.join(ARTIFACTS, 'qa-v2-mobile-studio.png') });
+  await mCtx.close();
+
+  assert.deepEqual(externalRequests, [], `Must stay 100% offline, saw: ${externalRequests}`);
+  assert.deepEqual(errors, [], `Errors: ${errors.join('; ')}`);
+});
