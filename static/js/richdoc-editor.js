@@ -1006,7 +1006,8 @@
     function setError(message, isInfo) { errorBox.textContent = message || ''; errorBox.classList.toggle('is-info', !!isInfo); }
     function switchTab(tab) {
       var current = panel.querySelector('[data-settings-tab].is-active');
-      if (current && current.dataset.settingsTab === 'advanced' && advancedDirty && tab !== 'advanced') {
+      if (current && current.dataset.settingsTab === tab) return true;
+      if (current && current.dataset.settingsTab === 'advanced' && advancedDirty) {
         try { draft = parseAdvanced(); populate(draft); advancedDirty = false; }
         catch (error) { setError(error.message); return false; }
       } else if (tab === 'advanced') {
