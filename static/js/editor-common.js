@@ -789,6 +789,8 @@ const BookStarkEditor = (function() {
     let status = 'saved';
     let lastSaveError = null;
     let inFlight = null;
+    let inFlightContent = null;
+    let writeUnconfirmed = false;
     let draftWrite = Promise.resolve();
     let disposed = false;
 
@@ -822,9 +824,12 @@ const BookStarkEditor = (function() {
     function setLastSaved(content) { lastSaved = content; }
 
     function onContentChange() {
+      if (disposed) return;
       const content = opts.getContent();
       queueDraftWrite(content);
-      if (content !== lastSaved) {
+      // A pending write can overwrite lastSaved even when the user has undone
+      // back to it. Keep the new intent recoverable until the request settles.
+      if (content !== lastSaved || writeUnconfirmed || (inFlight && inFlightContent !== lastSaved)) {
         setSaveStatus('unsaved');
         // Only start timer if not already running — don't reset on new changes
         if (!saveTimer) {
@@ -853,25 +858,33 @@ const BookStarkEditor = (function() {
     function saveLatest() {
       if (disposed) return Promise.resolve({ skipped: true });
       const content = opts.getContent();
-      if (content === lastSaved) {
-        setSaveStatus('saved');
-        return Promise.resolve({ skipped: true });
-      }
 
-      // Keep one write in flight. Callers that arrive while saving wait for it,
-      // then persist the latest editor state instead of racing an older request.
+      // Wait before testing equality: an in-flight write can change lastSaved.
+      // Remember this edit even if the editor's change callback has not fired.
       if (inFlight) {
+        if (content !== inFlightContent) {
+          queueDraftWrite(content);
+          setSaveStatus('unsaved');
+        }
         return inFlight.catch(function() {}).then(function() {
           return saveLatest();
         });
       }
+      if (content === lastSaved && !writeUnconfirmed) {
+        setSaveStatus('saved');
+        return Promise.resolve({ skipped: true });
+      }
 
+      inFlightContent = content;
       setSaveStatus('saving');
       inFlight = Promise.resolve().then(function() {
         return opts.saveFn(content);
       }).then(function(result) {
         lastSaved = content;
+        writeUnconfirmed = false;
+        if (disposed) return result;
         return draftWrite.catch(function() {}).then(function() {
+          if (disposed) return result;
           const current = opts.getContent();
           if (current !== lastSaved) {
             // A newer edit arrived while this request was in flight. Keep that
@@ -882,6 +895,7 @@ const BookStarkEditor = (function() {
             return result;
           }
           return queueDraftDelete().then(function() {
+            if (disposed) return result;
             const latest = opts.getContent();
             if (latest !== lastSaved) {
               queueDraftWrite(latest);
@@ -894,14 +908,22 @@ const BookStarkEditor = (function() {
           });
         });
       }).catch(function(error) {
-        setSaveStatus('unsaved', error);
-        scheduleRetry();
+        if (!disposed) {
+          // A missing/failed response does not prove the old write was rejected.
+          // Retry the current text, even if it matches the last acknowledged one.
+          writeUnconfirmed = true;
+          queueDraftWrite(opts.getContent());
+          setSaveStatus('unsaved', error);
+          scheduleRetry();
+        }
         throw error;
       }).then(function(result) {
         inFlight = null;
+        inFlightContent = null;
         return result;
       }, function(error) {
         inFlight = null;
+        inFlightContent = null;
         throw error;
       });
       return inFlight;
