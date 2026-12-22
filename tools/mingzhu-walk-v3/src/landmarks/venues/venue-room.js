@@ -58,6 +58,9 @@ export const venues=[
  ['lianhuaMarketCourt','莲花农贸市场','market','室内集市','生鲜与粮油'],
  ['huiyuan','徽园','heritage','园区展厅','徽州生活器物']
 ];
+const visitWayfinding=new Map([
+ ['visit-publishingLibraryArcade','沿中间过道往入口走，可走近看两侧书架；靠入口一侧，阅览桌在书架内侧。']
+]);
 const palettes={
  heritage:['#61483c','#ddc8a8','#938066'],geology:['#495a62','#d7d3c2','#647b7d'],art:['#914e42','#e4dfcf','#afa696'],factory:['#566460','#c9ab86','#888777'],
  library:['#596b4f','#ddcbb0','#aa9276'],stadium:['#315c59','#c0c9b9','#848f83'],
@@ -836,7 +839,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
     if(next){chair=next;x=chair.x;z=chair.z;yaw=0;pitch=.015;return true;}
     if(near(info,1.45))kitchen.ask(toast);
    }else if(store&&near(info))counter(store,foodAccess.dispatch);
-   else if(near(info))toast(feature,title+'　·　'+subtitle);
+   else if(near(info))toast(feature,visitWayfinding.get(entry.key)??title+'　·　'+subtitle);
    return true;},
   orbit(dx,dy,center){yaw-=dx*.005;pitch=center?0:Math.max(-1.48353,Math.min(1.48353,pitch-dy*.003));},
   dispose(){kitchen?.dispose();streetPhoto?.dispose();streetView?.picture.dispose();for(const {actor} of guests)root.remove(actor.group);
