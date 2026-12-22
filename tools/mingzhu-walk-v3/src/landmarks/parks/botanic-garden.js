@@ -287,8 +287,9 @@ export function botanicGarden(ctx,scene,map,ground,{mapFill,solid,toast,audio,su
         toast(s.plant,s.description+(book.has(s.id)?' · 已收录':' · 面向展区拍照收录'));
         return true;
       }
+      const next=sites.find(site=>!book.has(site.id));
       toast('植物观察手记 · '+book.size+'/'+sites.length,
-        sites.filter(s=>!book.has(s.id)).map(s=>s.plant).join('、')||'五种植物已全部收录');
+        next?'查找地点搜「'+next.label+'」，到展签前面向'+next.plant+'拍照':'五种植物已全部收录');
       return true;
     },
     photograph(p){
