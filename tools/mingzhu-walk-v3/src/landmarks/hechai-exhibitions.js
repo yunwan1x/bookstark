@@ -268,7 +268,7 @@ function appliances(v,k,stop){
   k.finishBox(steelFinish,-9.75,1.07,29.46,4.49,.093,1.25,'#c7c9bc');k.solid(-9.75,29.46,2.24,.64);
   k.box(-10.13,1.31,29.41,.47,.39,.11,'#333c3c');
   exhibitLabel(v,k,-9.75,1.92,30.08,'服务台','展览位置与参观动线','合柴1972',blue);
-  stop(-9.75,31.13,1.66,'询问参观路线','上完灯带台阶，左手是旧客厅和电器陈列，右手是老街与家电维修铺，沿中间走可看到无线电厂生产线。');
+  stop(-9.75,31.13,1.66,'询问参观路线','上完灯带台阶，左手是旧客厅和电器陈列，右手是老街与家电维修铺，沿中间走可看到无线电厂生产线。','guide-desk');
   k.box(0,2.74,34.65,4.0,.30,.095,'#375f58');
   k.face(0,2.73,34.59,3.52,.27,printBoard({tag:'合柴1972',title:'出口',sub:'返回室外步道',color:'#35544b'}),pi,true,320);
 
@@ -316,7 +316,7 @@ function appliances(v,k,stop){
   stop(-12.9,5.51,1.55,()=>channel?'切换老电视频道':'打开老电视',toast=>{
     channel=(channel+1)%3;
     toast(channel?titles[channel-1]:'老电视已关闭',channel?'再按 F 切换演示。':'按 F 重新打开电视。');
-  });
+  },'guide-stop');
   for(let i=0;i<3;i++){
     k.finishBox(brick,-8.51,raised+.68,7.03+i*.32,.97,.49,1.17,'#91765c');
     k.finishBox(timber,-8.51,raised+1.06,6.89+i*.35,1.11,.074,.28,'#a9835a');
@@ -359,7 +359,7 @@ function appliances(v,k,stop){
       for(let i=0;i<7;i++)k.box(x+.35+i*.17,raised+1.21,z+2.14,.14,.055,.20,i%2?'#696451':'#857359');
     }
   }
-  stop(8.91,10.55,1.52,'查看维修铺','收音机、唱机和老电视曾是街坊维修铺的常客。台面上摆着表头、螺丝盒和备用零件。');
+  stop(8.91,10.55,1.52,'查看维修铺','收音机、唱机和老电视曾是街坊维修铺的常客。台面上摆着表头、螺丝盒和备用零件。','guide-stop');
 
   const beltZ=-10.6;
   k.finishBox(metal,0,raised+.31,beltZ,12.92,.62,2.10,'#536969');
@@ -381,7 +381,7 @@ function appliances(v,k,stop){
   stop(0,beltZ+2.36,2.19,()=>moving?'暂停装配线演示':'启动装配线演示',toast=>{
     moving=!moving;
     toast(moving?'装配线演示已启动':'装配线演示已暂停','留意托盘沿轨道通过各个工位，再按 F 可切换。');
-  });
+  },'guide-stop');
   return (time,dt)=>{
     drawScreen(channel,time);
     if(moving)run+=dt*.83;
@@ -406,9 +406,13 @@ export function hechaiExhibition(T,materials,entry,makePerson,audio){
   const startZ=bounds[3]-2.65,exitZ=bounds[3]-1.04;
   const floor=(x,z)=>art?0:stageHeight(z)+(housePlatforms.some(r=>inRect(x,z,r))?.333:0);
   const kit=v.kit(v.root,(x,z,hw,hd,_height,_float,yaw=0)=>blocks.push({x,z,hw,hd,c:Math.cos(yaw),s:Math.sin(yaw)}));
-  const stop=(x,z,r,label,detail)=>targets.push({x,z,r,label,detail});
+  const stop=(x,z,r,label,detail,wayfinding)=>targets.push({x,z,r,label,detail,wayfinding});
   const seat=(x,z,y,yaw,markX,markZ)=>targets.push({x:markX,z:markZ,r:1.22,label:'坐下看展',seat:[x,z,y,yaw]});
   const animate=art?gallery(v,kit,stop,seat):appliances(v,kit,stop);
+  const exitMarks=[[0,exitZ,'#d7bf88']];
+  // Use the existing F interaction positions, not a second, drifting map layout.
+  const guideMarks=art?exitMarks:exitMarks.concat(targets.filter(m=>m.wayfinding==='guide-stop').map(m=>[m.x,m.z,'#89f0df']));
+  let guideOpen=false;
   v.sky.intensity=art?1.34:1.57;v.key.intensity=art?1.38:1.48;
   if(art){
     v.sky.groundColor.setHex(0xb5bfc2);v.sky.color.setHex(0xf0f7ff);v.sky.intensity=1.63;
@@ -445,7 +449,9 @@ export function hechaiExhibition(T,materials,entry,makePerson,audio){
   function prompt(){
     if(p.seated)return '起身继续参观';
     if(Math.hypot(p.x,p.z-exitZ)<2.15)return '返回合柴步道';
-    const label=target()?.label;return typeof label==='function'?label():label??'';
+    const m=target();
+    if(m?.wayfinding==='guide-desk'&&guideOpen)return '关闭参观导览';
+    const label=m?.label;return typeof label==='function'?label():label??'';
   }
   function use(toast){
     const action=prompt();
@@ -455,6 +461,10 @@ export function hechaiExhibition(T,materials,entry,makePerson,audio){
     if(m.seat){
       standing=[p.x,p.z,p.yaw,p.pitch,p.y];
       const [x,z,y,yaw]=m.seat;walker.place(x,z,yaw,.02,y-.56,true);
+    }else if(m.wayfinding==='guide-desk'){
+      guideOpen=!guideOpen;
+      toast(guideOpen?'参观导览已开启':'参观导览已关闭',
+        guideOpen?'打开小地图，浅青色标出老电视、维修铺和装配线。'+m.detail:'小地图继续保留金色出口标记。');
     }else if(typeof m.detail==='function'){m.detail(toast);audio.playGateScan?.();}
     else toast(action,m.detail);
     return true;
@@ -480,7 +490,7 @@ export function hechaiExhibition(T,materials,entry,makePerson,audio){
   function drawMap(g){
     const zones=art?[[-12.6,-24,12.6,29,'#64817b','大穹顶'],[-3.38,-.1,3.38,7,'#a79074','层影']]:
       [[-17,-26,17,35,'#67767b','家电故事馆'],[-16,3,-6,15,'#a98061','老客厅'],[6,3,16,15,'#947b65','情景老街'],[-7,-13,7,-10,'#455d64','装配线']];
-    venueMap(g,p,zones,bounds,entry.name,[[0,exitZ,'#d7bf88']]);
+    venueMap(g,p,zones,bounds,entry.name,guideOpen?guideMarks:exitMarks);
   }
   return {visit:entry,frame,use,drawMap,clear,orbit:walker.orbit,dispose:v.dispose,soundRoom:'museum',
     get position(){return walker.position;},get prompt(){return prompt();},get level(){return p.y;},get seated(){return p.seated;}};
