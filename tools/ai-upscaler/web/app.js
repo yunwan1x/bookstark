@@ -79,6 +79,7 @@ const state = {
 const sessionCache = new Map(); // modelId -> { session, provider, inputName, outputName, scale }
 let toastTimer = null;
 let imageRequest = 0;
+const pendingBatchImages = new Map(); // Image -> temporary thumbnail URL
 
 const $ = (id) => document.getElementById(id);
 
@@ -642,11 +643,27 @@ function addBatchFiles(fileList) {
     }
     const url = URL.createObjectURL(file);
     const img = new Image();
+    const finish = () => {
+      if (!pendingBatchImages.delete(img)) return false;
+      img.onload = img.onerror = null;
+      return true;
+    };
+    const discard = () => {
+      URL.revokeObjectURL(url);
+      showToast(`无法读取图片：${file.name}`);
+    };
+    pendingBatchImages.set(img, url);
     img.onload = () => {
+      if (!finish()) return;
       const c = document.createElement('canvas');
       c.width = img.naturalWidth;
       c.height = img.naturalHeight;
-      c.getContext('2d').drawImage(img, 0, 0);
+      try {
+        c.getContext('2d').drawImage(img, 0, 0);
+      } catch {
+        discard();
+        return;
+      }
       state.batchItems.push({
         id: Math.random().toString(36).slice(2, 9),
         name: file.name,
@@ -660,11 +677,24 @@ function addBatchFiles(fileList) {
       renderBatchList();
     };
     img.onerror = () => {
-      URL.revokeObjectURL(url);
-      showToast(`无法读取图片：${file.name}`);
+      if (finish()) discard();
     };
     img.src = url;
   }
+}
+
+function clearBatchQueue() {
+  if (state.batchRunning) return;
+  const pending = [...pendingBatchImages];
+  pendingBatchImages.clear();
+  for (const [img, url] of pending) {
+    img.onload = img.onerror = null;
+    img.removeAttribute('src');
+    URL.revokeObjectURL(url);
+  }
+  state.batchItems.forEach(item => URL.revokeObjectURL(item.thumbUrl));
+  state.batchItems = [];
+  renderBatchList();
 }
 
 function renderBatchList() {
@@ -1108,11 +1138,7 @@ function bindEvents() {
     if (e.target.files?.length) addBatchFiles(e.target.files);
     e.target.value = '';
   });
-  $('btnClearBatch').addEventListener('click', () => {
-    state.batchItems.forEach((x) => URL.revokeObjectURL(x.thumbUrl));
-    state.batchItems = [];
-    renderBatchList();
-  });
+  $('btnClearBatch').addEventListener('click', clearBatchQueue);
   $('btnStartBatch').addEventListener('click', runBatchQueue);
   $('btnDownloadBatchZip').addEventListener('click', async () => {
     const key = upscalePlan().batchKey;
