@@ -191,7 +191,8 @@ export function readingRoom(T,materials,entry,makePerson,audio){
   titleBoard(v,k,-6.28,2.29,7.84,3.35,.45,style.service,'问询 · 图书整理',accent);
   desk(v,k,style,-6.28,7.76,false,'读者服务','阅览与还书');
   desk(v,k,style,4.68,8.64,true,'馆藏索引','索书号 · 分区');
-  if(engineering)desk(v,k,style,7.51,8.64,true,'自助打印','提交任务 · 取纸');
+  const printer=engineering?{x:7.51,z:8.64}:null;
+  if(printer)desk(v,k,style,printer.x,printer.z,true,'自助打印','提交任务 · 取纸');
   else if(!lake)for(let i=0;i<12;i++){
     const x=7.1+i%4*.42,y=.34+Math.floor(i/4)*.55;
     k.finishBox(interiorFinish(T,'powderCoat'),x,y,11,.40,.51,.55,'#b5bab3');
@@ -236,7 +237,10 @@ export function readingRoom(T,materials,entry,makePerson,audio){
   const zones=[[-w,-d,0,3.2,'#4e6761',style.zones[0]],[0,-d,w,3.2,'#596a75',style.zones[1]],
     [-w,3.2,0,d,'#5e6a61','服务台'],[0,3.2,w,d,'#546369','馆藏索引']];
   const isNear=(spot,r)=>Math.hypot(p.x-spot.x,p.z-spot.z)<r;
-  let book=null,leaf=0,match=0,clock=0;
+  const printFront=printer&&{x:printer.x,z:printer.z+1.03};
+  const atPrinter=()=>printFront&&p.z>printer.z&&isNear(printFront,1.05);
+  let book=null,leaf=0,match=0,clock=0,slip=null;
+  const slipText=i=>'《'+style.books[i][0]+'》 · '+style.books[i][1]+' · 从入口数左侧第'+(i+1)+'排书架';
   const atExit=()=>Math.abs(p.x)<1.7&&p.z>d-2.13;
   const shelfAt=()=>shelves.find(s=>isNear(s,1.32));
   function leaveSeat(){pages.model.visible=false;walkable.place(seat.x,seat.z,pi);}
@@ -271,12 +275,28 @@ export function readingRoom(T,materials,entry,makePerson,audio){
         const title=style.books[shelf.book];
         if(book===title){book=null;toast('已放回书架',title[0]);}
         else if(book)toast('请先归还手中的书',book[0]);
-        else{book=title;toast('取阅《'+book[0]+'》','到长桌坐下翻阅。');}
+        else{
+          book=title;
+          if(slip===shelf.book)slip=null;
+          toast('取阅《'+book[0]+'》','到长桌坐下翻阅。');
+        }
       }else if(isNear(info,1.35)){
         const title=style.books[match++%style.books.length];toast(title[0],title[1]+' · 对应书架可取阅。');
       }else if(isNear(counter,1.52)){
         if(book){toast('已还书',book[0]);book=null;audio.playGateScan?.();}
         else toast(style.service,style.secondary);
+      }else if(atPrinter()){
+        if(!match)toast('先查阅馆藏','在旁边的馆藏索引按 F 查询，再回来领取游戏索书条。');
+        else{
+          const index=(match-1)%style.books.length;
+          if(book===style.books[index]){
+            slip=null;
+            toast('这本书已取阅','可以到阅览长桌坐下翻阅。');
+          }else{
+            slip=index;
+            toast('已领取游戏索书条',slipText(slip));
+          }
+        }
       }else if(isNear(seat,1.04)){
         walkable.place(5.72,1.04,pi,book?-.47:0,0,true);leaf=0;
         pages.model.visible=!!book;
@@ -288,7 +308,11 @@ export function readingRoom(T,materials,entry,makePerson,audio){
     orbit:walkable.orbit,dispose:v.dispose,
     get position(){return walkable.position;},
     get exits(){return {exit,info};},
-    get detail(){return p.seated?(book?'F 翻页或合书 · W 起身':'F 起身'):book?'取阅中 · '+book[0]:'沿导视前往书架与阅览长桌。';},
+    get detail(){
+      if(p.seated)return book?'F 翻页或合书 · W 起身':'F 起身';
+      if(book)return '取阅中 · '+book[0];
+      return slip===null?'沿导视前往书架与阅览长桌。':'找书 · '+slipText(slip);
+    },
     get prompt(){
       if(p.seated)return book&&leaf===0?'翻到下一页':'起身';
       if(atExit())return '出门';
@@ -296,6 +320,7 @@ export function readingRoom(T,materials,entry,makePerson,audio){
       if(shelf)return book===style.books[shelf.book]?'图书放回本架':book?'查看书架':'取阅《'+style.books[shelf.book][0]+'》';
       if(isNear(info,1.35))return '查阅馆藏';
       if(isNear(counter,1.52))return book?'归还图书':style.service;
+      if(atPrinter())return '领取游戏索书条';
       return isNear(seat,1.04)?'在长桌入座':'';
     }
   };
