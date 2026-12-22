@@ -329,6 +329,7 @@ camStart.addEventListener('click', async () => {
 camStop.addEventListener('click', () => {
   if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
   if(rafId) cancelAnimationFrame(rafId);
+  hasChromaSourceFrame = false;
   camStatus.textContent = '摄像头未开启';
   camStart.disabled = false;
   camStop.disabled = true;
@@ -374,6 +375,7 @@ document.querySelectorAll('.mode-tab').forEach(tab=>{
     tab.classList.add('active');
     document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
     document.getElementById('panel-'+tab.dataset.mode).classList.add('active');
+    if(currentMode !== tab.dataset.mode) hasChromaSourceFrame = false;
     currentMode = tab.dataset.mode;
   });
 });
@@ -1013,6 +1015,8 @@ const cPreview = document.getElementById('c-preview');
 const cTol = document.getElementById('c-tol');
 const cBgColorCtrl = document.getElementById('c-bgcolor-ctrl');
 const cBgColor = document.getElementById('c-bgcolor');
+let chromaSourceCtx = null;
+let hasChromaSourceFrame = false;
 
 let keyColor = hexToRgb(cColor.value);
 cColor.addEventListener('input', ()=>{
@@ -1027,14 +1031,32 @@ document.querySelectorAll('input[name="c-bg"]').forEach(r=>{
 });
 
 chromaCanvas.addEventListener('click', (e)=>{
+  if(currentMode !== 'chroma' || !stream || video.readyState < 2 || !hasChromaSourceFrame) return;
+  const {width,height} = chromaCanvas;
+  if(chromaSourceCtx.canvas.width !== width || chromaSourceCtx.canvas.height !== height) return;
   const rect = chromaCanvas.getBoundingClientRect();
-  const scaleX = chromaCanvas.width/rect.width;
-  const scaleY = chromaCanvas.height/rect.height;
-  const x = Math.floor((e.clientX-rect.left)*scaleX);
-  const y = Math.floor((e.clientY-rect.top)*scaleY);
-  const px = cctx.getImageData(x,y,1,1).data;
+  const u = (e.clientX-rect.left)/rect.width;
+  const v = (e.clientY-rect.top)/rect.height;
+  if(!(u >= 0 && u < 1 && v >= 0 && v < 1)) return;
+  let x = Math.min(width-1, Math.floor(u*width));
+  let y = Math.min(height-1, Math.floor(v*height));
+  // The CSS box gives scale and translation, not the direction of a CSS mirror.
+  const style = getComputedStyle(chromaCanvas);
+  if(style.transform && style.transform !== 'none'){
+    const matrix = new DOMMatrixReadOnly(style.transform);
+    if(!matrix.is2D || matrix.b || matrix.c || !matrix.a || !matrix.d) return;
+    if(matrix.a < 0) x = width-1-x;
+    if(matrix.d < 0) y = height-1-y;
+  }
+  if(style.scale && style.scale !== 'none'){
+    const [sx,sy=sx] = style.scale.split(/\s+/).map(parseFloat);
+    if(sx < 0) x = width-1-x;
+    if(sy < 0) y = height-1-y;
+  }
+  const px = chromaSourceCtx.getImageData(x,y,1,1).data;
+  if(!px[3]) return;
   keyColor = {r:px[0],g:px[1],b:px[2]};
-  const hex = '#'+[px[0],px[1],px[2]].map(v=>v.toString(16).padStart(2,'0')).join('');
+  const hex = rgbToHex(px[0],px[1],px[2]);
   cColor.value = hex;
   cPreview.style.background = hex;
 });
@@ -1045,8 +1067,19 @@ function hexToRgb(hex){
 }
 
 function renderChroma(){
-  cctx.drawImage(video, 0,0,chromaCanvas.width, chromaCanvas.height);
-  const imageData = cctx.getImageData(0,0,chromaCanvas.width, chromaCanvas.height);
+  const {width,height} = chromaCanvas;
+  hasChromaSourceFrame = false;
+  if(!width || !height) return;
+  if(!chromaSourceCtx || chromaSourceCtx.canvas.width !== width || chromaSourceCtx.canvas.height !== height){
+    const source = document.createElement('canvas');
+    source.width = width;
+    source.height = height;
+    chromaSourceCtx = source.getContext('2d', {willReadFrequently:true});
+    chromaSourceCtx.globalCompositeOperation = 'copy';
+  }
+  // Keep this displayed frame's camera pixels; only the ImageData copy is keyed.
+  chromaSourceCtx.drawImage(video, 0,0,width,height);
+  const imageData = chromaSourceCtx.getImageData(0,0,width,height);
   const d = imageData.data;
   const tol = parseInt(cTol.value,10);
   const bgMode = document.querySelector('input[name="c-bg"]:checked').value;
@@ -1064,6 +1097,7 @@ function renderChroma(){
     }
   }
   cctx.putImageData(imageData,0,0);
+  hasChromaSourceFrame = true;
 }
 
 /* ================= 动作触发 ================= */
