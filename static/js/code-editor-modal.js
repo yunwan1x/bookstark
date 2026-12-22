@@ -90,7 +90,8 @@
     return CM.markdown ? CM.markdown() : [];
   }
 
-  function createEditor(content, fileName) {
+  function createEditor(content, fileName, lineSeparator) {
+    instance.lineSeparator = lineSeparator;
     var pane = document.getElementById('sharedCodeEditorPane');
     if (!global.CMHtml) {
       pane.innerHTML = '<textarea class="code-editor-textarea" spellcheck="false"></textarea>';
@@ -151,6 +152,13 @@
       CM.EditorView.lineWrapping,
       theme
     ];
+    if (lineSeparator) {
+      extensions.push(CM.EditorState.lineSeparator.of(lineSeparator));
+      // Clipboard text can use the sender's line endings rather than this file's.
+      extensions.push(CM.EditorView.clipboardInputFilter.of(function(text) {
+        return text.replace(/\r\n?|\n/g, lineSeparator);
+      }));
+    }
     var state = CM.EditorState.create({ doc: content || '', extensions: extensions });
     instance.view = new CM.EditorView({ state: state, parent: pane });
     instance.view.focus();
@@ -169,8 +177,14 @@
 
   function getValue() {
     if (!instance) return '';
-    if (instance.view) return instance.view.state.doc.toString();
-    if (instance.textarea) return instance.textarea.value;
+    if (instance.view) {
+      var state = instance.view.state;
+      return instance.lineSeparator ? state.sliceDoc() : state.doc.toString();
+    }
+    if (instance.textarea) {
+      var value = instance.textarea.value;
+      return instance.lineSeparator ? value.replace(/\r\n?|\n/g, instance.lineSeparator) : value;
+    }
     return '';
   }
 
@@ -216,14 +230,14 @@
     return api;
   }
 
-  function setContent(content, fileName) {
+  function setContent(content, fileName, lineSeparator) {
     if (!instance) return api;
     instance.loading = false;
     instance.loadError = false;
     instance.retryLoad = null;
     destroyEditor();
     setSubtitle(instance.options.subtitle || '');
-    createEditor(content || '', fileName || instance.options.fileName || instance.options.title || '');
+    createEditor(content || '', fileName || instance.options.fileName || instance.options.title || '', lineSeparator);
     syncActionAvailability();
     return api;
   }

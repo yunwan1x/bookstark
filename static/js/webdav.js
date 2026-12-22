@@ -280,6 +280,27 @@
     }
     return codeMirrorLoad;
   }
+  function textLineSeparator(content) {
+    var matches = /\r\n|\r|\n/g;
+    var first = matches.exec(content);
+    if (!first) return '\n';
+    var current;
+    while ((current = matches.exec(content))) {
+      if (current[0] !== first[0]) return null;
+    }
+    return first[0];
+  }
+  function checkOriginalTextBytes(text, etag) {
+    // The content GET returns the raw file's SHA-256, not the HTTP ETag header.
+    // JSON may replace undecodable bytes with U+FFFD, which is also valid text.
+    if (typeof etag !== 'string' || !/^[0-9a-f]{64}$/i.test(etag) || !window.crypto || !window.crypto.subtle || typeof TextEncoder !== 'function') {
+      return Promise.resolve(false);
+    }
+    return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function(hash) {
+      var hex = Array.from(new Uint8Array(hash), function(byte) { return byte.toString(16).padStart(2, '0'); }).join('');
+      return hex === etag.toLowerCase();
+    }, function() { return false; });
+  }
   function openTextEditor(file, filePath) {
     if (!window.BookStarkCodeEditorModal) {
       toast(t('webdav.error.editor_unavailable', '文本编辑器加载失败'));
@@ -288,6 +309,10 @@
     if (state.editorLoadController) state.editorLoadController.abort();
     state.editorPath = filePath;
     var loadToken = ++state.editorLoadToken;
+    var originalText, lineSeparator, textToVerify, originalETag, savedChanges;
+    function isCurrentEditor() {
+      return state.editorLoadToken === loadToken && state.editorPath === filePath;
+    }
     var editor = window.BookStarkCodeEditorModal.open({
       title: t('webdav.modal.edit', '编辑 {name}', { name: file.name }),
       subtitle: filePath,
@@ -298,16 +323,38 @@
       errorSubtitle: t('asset.session.status.error', '保存失败'),
       closeOnSave: true,
       onSave: function(content) {
-        return jsonRequest('/api/webdav/files/content', 'PUT', {
-          path: filePath,
-          content: content,
-          content_type: file.mime_type
-        }).then(function() {
-          return Promise.all([loadFiles(), loadProfile()]);
+        savedChanges = false;
+        var editedText = content.replace(/\r\n?/g, '\n');
+        if (editedText === originalText) return;
+        if (!lineSeparator) {
+          throw new Error(t('webdav.editor.mixed_line_endings', '源文件混用了不同换行符，未保存；请用能保留混合换行的编辑器修改'));
+        }
+        function writeText() {
+          savedChanges = true;
+          return jsonRequest('/api/webdav/files/content', 'PUT', {
+            path: filePath,
+            content: lineSeparator === '\n' ? editedText : editedText.replace(/\n/g, lineSeparator),
+            content_type: file.mime_type
+          }).then(function() {
+            return Promise.all([loadFiles(), loadProfile()]);
+          });
+        }
+        if (textToVerify === null) return writeText();
+        return checkOriginalTextBytes(textToVerify, originalETag).then(function(verified) {
+          if (!isCurrentEditor()) return;
+          if (!verified) {
+            throw new Error(t('webdav.editor.text_encoding_unverified', '无法确认源文件能按原编码无损保存，未写入；请用支持原编码的编辑器修改'));
+          }
+          // The editor stays editable while the original bytes are checked.
+          // Never write an older snapshot and close over changes made during that wait.
+          if (editor.getValue() !== content) {
+            throw new Error(t('webdav.editor.changed_while_verifying', '校验期间内容有改动，未保存；请重新保存'));
+          }
+          return writeText();
         });
       },
       onSaved: function() {
-        toast(t('asset.files.editor.saved', '文件已保存'));
+        toast(savedChanges ? t('asset.files.editor.saved', '文件已保存') : t('webdav.editor.unchanged', '文件未修改'));
       },
       onError: function(error) {
         toast(error.message || t('webdav.error.save', '保存失败'));
@@ -335,8 +382,13 @@
         ensureCodeMirror()
       ]).then(function(results) {
           if (state.editorLoadToken !== loadToken || state.editorPath !== filePath) return;
-          var data = results[0];
-          editor.setContent(data && data.content ? data.content : '', file.name);
+          var data = results[0] || {};
+          var content = typeof data.content === 'string' ? data.content : '';
+          originalText = content.replace(/\r\n?/g, '\n');
+          lineSeparator = textLineSeparator(content);
+          textToVerify = content.indexOf('\uFFFD') === -1 ? null : content;
+          originalETag = data.etag;
+          editor.setContent(content, file.name, lineSeparator);
         })
         .catch(function(error) {
           if (error && error.name === 'AbortError') return;
