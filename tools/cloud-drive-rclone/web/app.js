@@ -164,7 +164,7 @@
   let manageTarget;
   let renameTarget = null;
   let deleteTargets = [];
-  let transferCtx = { mode: 'move', items: [], remote: '', path: '', folders: [] };
+  let transferCtx = { mode: 'move', items: [], completed: [], total: 0, remote: '', path: '', folders: [] };
   let previewItem = null;
   let previewBlobUrl = null;
   let previewReqSeq = 0;
@@ -1870,7 +1870,9 @@
   function renderTransferHeader() {
     const isMove = transferCtx.mode === 'move';
     $('transfer-dialog-title').textContent = isMove ? '移动到…' : '复制到…';
-    $('transfer-confirm').textContent = isMove ? '移动到此处' : '复制到此处';
+    $('transfer-confirm').textContent = transferCtx.completed.length && transferCtx.items.length
+      ? (isMove ? '移动剩余项目' : '复制剩余项目')
+      : (isMove ? '移动到此处' : '复制到此处');
     const srcRemotes = new Set(transferCtx.items.map(it => it.remote));
     const sameRemote = srcRemotes.size === 1 && srcRemotes.has(transferCtx.remote);
     $('transfer-mode-badge').textContent = sameRemote
@@ -1879,7 +1881,14 @@
     const summary = transferCtx.items.length === 1
       ? `已选「${transferCtx.items[0].name}」 · 目标目录：${transferCtx.remote || '未选择'}${displayPath(transferCtx.path)}`
       : `已选 ${transferCtx.items.length} 个项目 · 目标目录：${transferCtx.remote || '未选择'}${displayPath(transferCtx.path)}`;
-    $('transfer-summary').textContent = summary;
+    const done = transferCtx.completed.length;
+    const verb = isMove ? '移动' : '复制';
+    const detail = $('transfer-summary');
+    const remaining = transferCtx.items.length ? `；剩余 ${transferCtx.items.length} 项 · ${summary}` : '';
+    detail.textContent = done ? `已${verb} ${done}/${transferCtx.total} 项${remaining}` : summary;
+    detail.title = transferCtx.completed.map(({ item, remote, path }) =>
+      `${item.name} → ${remote}${displayPath(path)}`
+    ).join('\n');
   }
 
   function renderTransferCrumbs() {
@@ -1922,7 +1931,7 @@
     }
   }
 
-  async function loadTransferDir(remoteName, path) {
+  async function loadTransferDir(remoteName, path, notice = '') {
     if (busy) return;
     $('transfer-confirm').disabled = true;
     report('transfer-status', '');
@@ -1947,18 +1956,21 @@
       renderTransferFolders();
       await persist();
       const reason = destinationProblem(transferCtx.items, remoteName, path, items);
-      report('transfer-status', reason, !!reason);
-      $('transfer-confirm').disabled = !!reason;
+      report('transfer-status', [notice, reason].filter(Boolean).join('；'), !!(notice || reason));
+      $('transfer-confirm').disabled = !transferCtx.items.length || !!reason;
     }, 'transfer-status', false);
     $('transfer-remote').disabled = false;
-    if (!ok) $('transfer-list').replaceChildren();
+    if (!ok) {
+      $('transfer-list').replaceChildren();
+      if (notice) report('transfer-status', [notice, $('transfer-status').textContent].filter(Boolean).join('；'), true);
+    }
   }
 
   async function openTransfer(items, mode) {
     if (busy || !items || !items.length) return;
     const defaultRemote = items[0].remote || state.active || available()[0]?.name || '';
     const defaultPath = items[0].remote === defaultRemote ? parent(items[0].path) : '';
-    transferCtx = { mode, items: [...items], remote: defaultRemote, path: defaultPath, folders: [] };
+    transferCtx = { mode, items: [...items], completed: [], total: items.length, remote: defaultRemote, path: defaultPath, folders: [] };
     remoteSelect($('transfer-remote'), defaultRemote, '选择目标网盘…');
     report('transfer-status', '');
     $('transfer-dialog').showModal();
@@ -2687,36 +2699,77 @@
   });
   $('transfer-confirm').addEventListener('click', async () => {
     if (busy || $('transfer-confirm').disabled || !transferCtx.remote || !transferCtx.items.length) return;
-    const isMove = transferCtx.mode === 'move';
-    const items = [...transferCtx.items];
-    const destRemote = transferCtx.remote;
-    const destDir = transferCtx.path;
-    let done = 0;
+    const ctx = transferCtx;
+    const isMove = ctx.mode === 'move';
+    const verb = isMove ? '移动' : '复制';
+    const destRemote = ctx.remote;
+    const destDir = ctx.path;
+    const before = ctx.completed.length;
+    const picker = $('transfer-remote');
+    picker.disabled = true;
+    $('transfer-confirm').disabled = true;
     const ok = await work(async () => {
-      for (const it of items) {
+      let failure = '';
+      for (const it of [...ctx.items]) {
         if (cancelled) break;
-        report('transfer-status', `${isMove ? '正在移动' : '正在复制'} ${it.name} (${done + 1}/${items.length})…`);
-        setProgress({ percent: Math.max(8, Math.round((done / items.length) * 100)), route: `${it.remote} → ${destRemote}` });
-        await call(isMove ? 'move' : 'copy', {
-          name: it.remote,
-          path: it.path,
-          target: destRemote,
-          targetDir: destDir,
-          dir: !!it.dir
-        });
-        done++;
+        const done = ctx.completed.length;
+        report('transfer-status', `正在${verb} ${it.name} (${done + 1}/${ctx.total})…`);
+        setProgress({ percent: Math.max(8, Math.round((done / ctx.total) * 100)), route: `${it.remote} → ${destRemote}` });
+        try {
+          await call(isMove ? 'move' : 'copy', {
+            name: it.remote,
+            path: it.path,
+            target: destRemote,
+            targetDir: destDir,
+            dir: !!it.dir
+          });
+        } catch (error) {
+          failure = `${verb}「${it.name}」失败：${error.message}`;
+          break;
+        }
+        // Only a confirmed success leaves the queue. Never submit it again on retry.
+        ctx.items.shift();
+        ctx.completed.push({ item: it, remote: destRemote, path: destDir });
+        const key = itemKey(it);
+        state.selected.delete(key);
+        if (isMove) {
+          state.results = state.results.filter(row => itemKey(row) !== key);
+          if (state.focused && itemKey(state.focused) === key) state.focused = null;
+          state.quotas.delete(it.remote);
+        }
+        state.quotas.delete(destRemote);
+        renderTransferHeader();
       }
-      await persist();
-      $('transfer-dialog').close();
-      updateJobs(`${isMove ? '移动完成' : '复制完成'} · ${done}/${items.length} 项 → ${destRemote}${displayPath(destDir)}`);
-      report('status', `${isMove ? '已移动' : '已复制'} ${done} 项至 ${destRemote}${displayPath(destDir)}`);
+      try {
+        await persist();
+      } catch (error) {
+        failure = [failure, error.message].filter(Boolean).join('；');
+      }
+      if (failure) throw new Error(failure);
     }, 'transfer-status', true);
-    if (ok) {
+
+    const done = ctx.completed.length;
+    const advanced = done - before;
+    const target = `${destRemote}${displayPath(destDir)}`;
+    const complete = ok && !ctx.items.length;
+    const notice = !ok ? $('transfer-status').textContent : !complete ? `已取消${verb}剩余项目` : '';
+    if (advanced) updateJobs(`${verb} ${advanced} 项 → ${target} · 本批 ${done}/${ctx.total} 项`);
+    if (complete) {
+      $('transfer-dialog').close();
       state.selected.clear();
       state.focused = null;
-      state.quotas.delete(destRemote);
-      await reloadBrowse();
     }
+    await reloadBrowse();
+    const browseIssue = state.browseError ? `文件列表刷新失败：${state.browseError}` : '';
+    if (complete) {
+      report('status', [`本次已${verb} ${advanced} 项至 ${target} · 本批 ${done}/${ctx.total} 项`, browseIssue].filter(Boolean).join('；'), !!browseIssue);
+    } else if (ctx === transferCtx && $('transfer-dialog').open) {
+      const detail = [notice, browseIssue].filter(Boolean).join('；');
+      // Read the destination again before enabling retry; a failed call may still have left a copy.
+      if (ctx.items.length) await loadTransferDir(destRemote, destDir, detail);
+      else report('transfer-status', detail, !!detail);
+    }
+    if (ctx === transferCtx) picker.disabled = false;
   });
 
   $('delete-confirm').addEventListener('click', async () => {
