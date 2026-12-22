@@ -176,7 +176,7 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
  }
  // At most one original site can own this optional local supplement.
  // Ground strips and world phases are stable; they do not own legacy slots.
- const localSites=city?['garden','school'].filter(key=>cityConfig[key]&&
+ const localSites=city?['garden','school','greenway'].filter(key=>cityConfig[key]&&
    (key==='school'?ctx.schoolActor:ctx.streetActor)):[];
  const localActors=new Map();
  let localRoot,activeSite;
@@ -190,7 +190,8 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
      parent.remove(localRoot);localRoot=undefined;
    }
    activeSite=undefined;
-   stats.gardenVisible=stats.gardenCap=stats.schoolVisible=stats.schoolCap=0;
+   stats.gardenVisible=stats.gardenCap=stats.schoolVisible=stats.schoolCap=
+     stats.greenwayVisible=stats.greenwayCap=0;
  }
  function insideLocalSite(key,x,z,held){
    const site=cityConfig[key],[loX,loZ,hiX,hiZ]=site.bounds,reach=held?site.exit:site.enter;
@@ -226,7 +227,7 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
          activeSite=key;localRoot=new ctx.T.Group();localRoot.name=site.bands[0].name+' · 场内客流（模拟）';
          parent.add(localRoot);
        }
-       if(school)actor.userData.localFootfall=r.stayOnLane;
+       if(r.stayOnLane)actor.userData.localFootfall=r.stayOnLane;
        entry={actor,restore:actor.userData.beginCampus(id,phase)};
        localActors.set(id,entry);localRoot.add(actor);made=true;
      }
@@ -294,7 +295,7 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
    for(let j=cell(Math.min(r.z,r.Z)-81);j<=cell(Math.max(r.z,r.Z)+81);j++){
      const key=cellKey(i,j),bin=grid.get(key)??[];bin.push(r);grid.set(key,bin);
    }
- const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{},city:city?.stats,cityVisible:0,campusVisible:0,campusBorrowed:0,gardenVisible:0,gardenCap:0,schoolVisible:0,schoolCap:0};
+ const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{},city:city?.stats,cityVisible:0,campusVisible:0,campusBorrowed:0,gardenVisible:0,gardenCap:0,schoolVisible:0,schoolCap:0,greenwayVisible:0,greenwayCap:0};
  function update(x,z,t,hidden,smooth){
    const rows=hidden?null:grid.get(cellKey(cell(x),cell(z)));
    const cap=smooth?10:16,near=smooth?55:70;

@@ -1611,6 +1611,7 @@ function __mzInitV3() {
   const schoolArrivals=arrivals.filter(([x,z])=>x>-1480&&x<-1425&&z>1270&&z<1325);
   const schoolPaving={ring:fut[1],excluded:hut,lift:.077+.013,
     name:'肥西经开区中心学校本部 · 楼间广场',source:'plaza',verifiedPaving:true,campus:true};
+  const greenwayArrivals=arrivals.filter(([x,z])=>x>91&&x<115&&z>-2261&&z<-2228);
   __mzWalkLinks.startFootfall(e9,{sections:__mzSections,zoneAt,walkSurface,waterAt:regionalWaterAt,minute:()=>day.minute,
     pavedSites:__mzSouth.pavedSites,
     clearStreet:(x,z)=>!sceneryLanes.occupied(x,z,1,0,.5,.5),
@@ -1639,6 +1640,17 @@ function __mzInitV3() {
         {...schoolPaving,id:'feixi-main-yard-far',a:[-1448.41,1306.31],b:[-1436.44,1307.16],firstPose:31203,
           profiles:[{design:14,age:'teen'},{design:25,age:'adult'}]},
       ],
+    },
+    // The original east garden path, not the park's road-side entrance.
+    // Local walkers use the shared resident models and never borrow old seats.
+    greenway:{
+      bounds:[101.35,-2249.76,102.53,-2237.82],enter:24,exit:32,perBand:3,
+      level:()=>Math.abs(a9)<.66&&!__mzHitch&&!__mzTaxi?.aboard&&!__mzBus?.aboard,
+      clear:(x,z)=>greenwayArrivals.every(([X,Z])=>(x-X)**2+(z-Z)**2>=3.2**2)&&
+        !__mzBodyHit(x,z,0,0,walkingBody),
+      bands:[{id:'greenway-east-walk',source:'plaza',verifiedPaving:true,campus:true,
+        name:'绿轴公园 · 南广场东侧园路',ring:C1e,excluded:[w1e],lift:.115+.013,
+        a:[102.53,-2237.82],b:[101.35,-2249.76],staff:[11,14,4],firstPose:31400}],
     },
     // Only the ordinary ground-level walker on the original south forecourt.
     campusPriorityAt:(x,z)=>(x-cuaX)**2+(z-cuaZ)**2<=25**2&&__mzAccessOnFoot()&&!

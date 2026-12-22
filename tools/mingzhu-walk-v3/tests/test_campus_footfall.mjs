@@ -17,7 +17,7 @@ const row=(id,z,slot)=>({id,slot,campus:true,verifiedPaving:true,source:'plaza',
 const south=row('south',0,10),north=row('north',18,13),day={minute:720};
 function setup({runner=pilotFootfall,paths=[south,north],features=[],open=healthy,clearStreet=healthy,
  waterAt=()=>false,campusClear=healthy,section=false,minute=()=>day.minute,groundFn=ground,places={},
- camera=new T.PerspectiveCamera(),campusPriorityAt,garden,school,poseLog=[]}={}){
+ camera=new T.PerspectiveCamera(),campusPriorityAt,garden,school,greenway,poseLog=[]}={}){
  const world=new T.Group(),made=[],released=[],scopes=[];
  function actor(seed,pose){
    const a=new T.Group(),state={seed,pose};made.push(state);
@@ -28,7 +28,7 @@ function setup({runner=pilotFootfall,paths=[south,north],features=[],open=health
  }
  const ctx={T,camera,minute,streetActor:actor,schoolActor:(profile,pose)=>actor(profile.design,pose)};
  const p=runner(ctx,world,places,open,groundFn,{features,sections:section||undefined,
-  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,garden,school,waterAt,clearStreet});
+  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,garden,school,greenway,waterAt,clearStreet});
  const visible=()=>p.root.children.filter(a=>a.visible).map(a=>({id:a.userData.footfallId,seed:a.userData.seed,
    x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y})).sort((a,b)=>a.id.localeCompare(b.id));
  const step=(x,z,t,hidden=false,smooth=true)=>{p.update(x,z,t,hidden,smooth);return visible();};
@@ -452,4 +452,70 @@ test('school walkers use ordinary contact but stay in their verified strip and l
  assert(c.hit('quiet',newcomer,'person',car,4));
  c.frame(.06,car,healthy);
  assert(Math.abs(c.pedestrian('quiet',0,0,3,0,local).x)<=.10);
+});
+
+function greenwayFixture(){
+  return {bounds:[430,100,442,100],enter:24,exit:32,perBand:3,clear:healthy,bands:[{
+    id:'greenway-fixture',name:'fixture greenway',a:[430,100],b:[442,100],
+    ring:[[428,98],[444,98],[444,102],[428,102]],excluded:[],source:'plaza',verifiedPaving:true,campus:true,
+    staff:[11,14,4],firstPose:31400,lift:.128
+  }]};
+}
+const greenNode=h=>h.world.children.find(a=>a.name==='fixture greenway · 场内客流（模拟）');
+
+test('one greenway band adds three distinct phases at full original capacity and drops to one at night',()=>{
+ for(const smooth of [true,false]){
+  const features=Array.from({length:10},(_,i)=>['road','green-legacy-'+i,'original route','footway',0,
+    [[415,115+i*3],[461,115+i*3]]]);
+  let minute=720;
+  const conf={paths:[],features,minute:()=>minute},a=setup({...conf,runner:A??pilotFootfall}),b=setup({...conf,greenway:greenwayFixture()});
+  let minGap=Infinity;
+  for(let i=0;i<260;i++){
+   const before=b.p.stats.greenwayVisible;
+   assert.deepEqual(b.step(436,101,13+i*.11,false,smooth),a.step(436,101,13+i*.11,false,smooth));
+   const newOnes=greenNode(b)?.children??[];
+   assert.equal(newOnes.length,b.p.stats.greenwayVisible);
+   assert(newOnes.length<=3&&newOnes.length-before<=1);
+   for(const [j,p] of newOnes.entries()){
+    const {x,y,z}=p.position;
+    assert(Math.abs(y-ground(x,z)-.128)<1e-9&&p.userData.localFootfall({x,z}));
+    for(const q of newOnes.slice(j+1))minGap=Math.min(minGap,hypot(x-q.position.x,z-q.position.z));
+   }
+  }
+  assert(minGap>.839,'stock park count=2 must not overlap the first and third local phases');
+  assert.equal(b.p.stats.visible,smooth?10:16);
+  assert.equal(b.p.stats.greenwayCap,3);assert.equal(b.p.stats.greenwayVisible,3);
+  assert.deepEqual(greenNode(b).children.map(a=>[a.userData.footfallId,a.userData.seed]),
+    [11,14,4].map((p,i)=>['park:greenway-fixture:'+i,(p+1)*719]));
+  assert.deepEqual(b.p.walkIndex.bySource,a.p.walkIndex.bySource);
+  assert.deepEqual(b.p.walkIndex.near(436,101,90),a.p.walkIndex.near(436,101,90));
+  minute=1380;b.step(436,101,53,false,smooth);
+  assert.equal(b.p.stats.greenwayCap,1);
+  assert.deepEqual(greenNode(b).children.map(a=>a.userData.seed),[12*719]);
+  assert.equal(b.released.length,2);
+ }
+});
+
+test('garden, school and greenway direct switches own one live group; the original overlaps still win',()=>{
+ const greenway=greenwayFixture();
+ const h=setup({paths:[],garden:pierFixture(3),school:schoolFixture(),greenway});
+ const advance=(x,z,t)=>{for(let i=0;i<8;i++)h.step(x,z,t+i*.1);};
+ advance(435,100,2);assert.equal(greenNode(h).children.length,3);
+ const roster=greenNode(h).children.map(a=>a.userData.footfallId);
+ advance(12,2,7);assert(!greenNode(h));assert.equal(extraNode(h).children.length,6);
+ assert.equal(h.released.length,3);
+ advance(235,139,12);assert(!extraNode(h));assert.equal(schoolNode(h).children.length,4);
+ assert.equal(h.released.length,9);
+ advance(435,100,17);assert(!schoolNode(h));assert.equal(h.released.length,13);
+ assert.deepEqual(greenNode(h).children.map(a=>a.userData.footfallId),roster);
+ h.step(473,100,23);assert.equal(h.p.stats.greenwayVisible,3,'same site 31m from band was held');
+ h.step(475,100,24);assert(!greenNode(h));assert.equal(h.released.length,16);
+ h.step(473,100,25);assert(!greenNode(h),'cold outside 24m');
+ advance(435,100,27);h.step(435,100,30,true);h.p.clearLocalGarden();
+ assert(!greenNode(h));assert.equal(h.released.length,19);
+ const features=[['road','keep-greenway-overlap','original overlapping way','footway',0,[[429,100],[443,100]]]];
+ const b=setup({paths:[],features,greenway});
+ for(let i=0;i<14;i++)b.step(436,101,32+i*.14);
+ assert(b.visible().some(a=>a.id.startsWith('city:walk/keep-greenway-overlap/')));
+ assert(!greenNode(b));
 });
