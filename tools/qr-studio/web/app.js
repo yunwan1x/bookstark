@@ -28,6 +28,11 @@
     return String(s || "").replace(/([\\;,:"])/g, "\\$1");
   }
 
+  // RFC 2426 TEXT escaping applies to individual values, not structural separators.
+  function escapeVCardText(value) {
+    return value.replace(/[\\;,]/g, "\\$&").replace(/\r\n?|\n/g, "\\n");
+  }
+
   function triggerDownload(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -255,18 +260,20 @@
           const name = $("inVcName").value.trim() || "联系人";
           const org = $("inVcOrg").value.trim();
           const title = $("inVcTitle").value.trim();
-          const phone = $("inVcPhone").value.trim();
+          // TEL and URL are single-line values, not vCard TEXT properties.
+          const phone = $("inVcPhone").value.replace(/[\r\n]/g, "").trim();
           const email = $("inVcEmail").value.trim();
-          const url = $("inVcUrl").value.trim();
-          const lines = ["BEGIN:VCARD", "VERSION:3.0", "FN:" + name, "N:;" + name + ";;;"];
-          if (org) lines.push("ORG:" + org);
-          if (title) lines.push("TITLE:" + title);
+          const url = $("inVcUrl").value.replace(/[\r\n]/g, "").trim();
+          const encodedName = escapeVCardText(name);
+          const lines = ["BEGIN:VCARD", "VERSION:3.0", "FN:" + encodedName, "N:;" + encodedName + ";;;"];
+          if (org) lines.push("ORG:" + escapeVCardText(org));
+          if (title) lines.push("TITLE:" + escapeVCardText(title));
           if (phone) lines.push("TEL;TYPE=CELL:" + phone);
-          if (email) lines.push("EMAIL:" + email);
+          if (email) lines.push("EMAIL:" + escapeVCardText(email));
           if (url) lines.push("URL:" + url);
           lines.push("END:VCARD");
           return {
-            text: lines.join("\n"),
+            text: lines.join("\r\n") + "\r\n",
             cardTitle: "电子名片 · 扫码保存联系人",
             mainLabel: name + (title ? " · " + title : ""),
             subLabel: [org, phone].filter(Boolean).join(" · ") || "vCard 3.0 标准名片",
