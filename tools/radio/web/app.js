@@ -66,7 +66,7 @@
     },
     sourceMeta: {
       chinese: { loaded: false, loading: false, latencyMs: 0, error: '' },
-      global: { loaded: false, loading: false, latencyMs: 0, mirror: '', hasMore: true, offset: 0, error: '' },
+      global: { loaded: false, loading: false, latencyMs: 0, mirror: '', hasMore: false, offset: 0, error: '' },
       somafm: { loaded: false, loading: false, latencyMs: 0, error: '' },
       curated: { loaded: false, loading: false, latencyMs: 0, error: '' },
       language: { loaded: false, loading: false, latencyMs: 0, error: '' }
@@ -109,12 +109,12 @@
     vizRaf: 0,
     nowPlayingTimer: null,
     globalSearchTimer: null,
+    globalSearchRequest: null,
 
     // Sleep timer
     sleepEndAt: 0,
     sleepMinutes: 0,
-    sleepInterval: null,
-    baseVolumeBeforeFade: 0.85
+    sleepInterval: null
   };
 
   /* ==================== DOM & UTILS ==================== */
@@ -412,8 +412,13 @@
     state.nowPlayingTimer = null;
   }
 
-  function syncAudioVolume(overrideVol = null) {
-    const vol = overrideVol !== null ? overrideVol : state.prefs.volume;
+  function syncAudioVolume() {
+    const remaining = state.sleepEndAt - Date.now();
+    // The timer only attenuates the output; the sliders and storage keep the user's target.
+    const fade = state.sleepEndAt && state.prefs.fadeout && remaining < 30000
+      ? Math.max(0.02, remaining / 30000)
+      : 1;
+    const vol = state.prefs.volume * fade;
     for (const id of ['audio-cors', 'audio-direct']) {
       const a = $(id);
       a.volume = Math.max(0, Math.min(1, vol));
@@ -697,6 +702,7 @@
 
     if (state.sleepMinutes <= 0) {
       state.sleepEndAt = 0;
+      syncAudioVolume();
       $('sleep-pill-label').textContent = '睡眠定时';
       $('btn-sleep-pill').classList.remove('active');
       $('focus-timer').hidden = true;
@@ -706,7 +712,7 @@
     }
 
     state.sleepEndAt = Date.now() + state.sleepMinutes * 60 * 1000;
-    state.baseVolumeBeforeFade = state.prefs.volume;
+    syncAudioVolume();
     $('btn-sleep-pill').classList.add('active');
     syncSleepButtons();
 
@@ -718,7 +724,7 @@
         state.sleepMinutes = 0;
         state.sleepEndAt = 0;
         if (state.isPlaying) togglePlayPause();
-        syncAudioVolume(state.baseVolumeBeforeFade);
+        syncAudioVolume();
         $('sleep-pill-label').textContent = '睡眠定时';
         $('btn-sleep-pill').classList.remove('active');
         $('focus-timer').hidden = true;
@@ -727,11 +733,7 @@
         return;
       }
 
-      // 30-second smooth volume fade-out
-      if (state.prefs.fadeout && remMs < 30000 && state.isPlaying && !state.prefs.muted) {
-        const factor = Math.max(0.02, remMs / 30000);
-        syncAudioVolume(state.baseVolumeBeforeFade * factor);
-      }
+      if (state.prefs.fadeout && remMs < 30000) syncAudioVolume();
 
       const totalSec = Math.ceil(remMs / 1000);
       const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
@@ -757,10 +759,86 @@
   }
 
   /* ==================== SOURCE LOADING ==================== */
+  function finishSourceLoad(srcId) {
+    radioChanged();
+    updateRailBadges();
+    updateManageSourcePills();
+    if (state.activeView === srcId) renderStationGrid();
+  }
+
+  function resetGlobalSearch() {
+    clearTimeout(state.globalSearchTimer);
+    state.globalSearchTimer = null;
+    const previous = state.globalSearchRequest;
+    state.globalSearchRequest = null;
+    previous?.abort();
+    state.catalogs.global = [];
+    Object.assign(state.sourceMeta.global, {
+      loaded: false, loading: false, latencyMs: 0, mirror: '', hasMore: false, offset: 0, error: ''
+    });
+  }
+
+  function loadGlobalSource(restart, delay = 0) {
+    const meta = state.sourceMeta.global;
+    if (!restart && (meta.loading || !meta.loaded || !meta.hasMore)) return;
+    if (restart) resetGlobalSearch();
+
+    // Invalidate the old request on input, not at the end of the debounce.
+    const request = new AbortController();
+    state.globalSearchRequest = request;
+    const options = {
+      query: state.searchQuery.trim(),
+      countryCode: state.countryFilter,
+      language: state.langFilter,
+      tag: GENRE_FILTERS.find(g => g.id === state.genreFilter)?.rbTag || '',
+      offset: meta.offset,
+      limit: 60,
+      mirror: state.rbMirror
+    };
+    meta.loading = true;
+    meta.error = '';
+    if (state.activeView === 'global') renderStationGrid();
+
+    const run = async () => {
+      try {
+        // Older runtimes can still discard stale responses by request identity.
+        const signal = typeof AbortSignal.any === 'function' ? request.signal : undefined;
+        const res = await RS.searchGlobalRadio(options, signal);
+        if (state.globalSearchRequest !== request) return;
+        state.catalogs.global = options.offset ? [...state.catalogs.global, ...res.stations] : res.stations;
+        meta.offset = options.offset + res.stations.length;
+        meta.hasMore = res.stations.length >= 45;
+        meta.mirror = res.mirror;
+        meta.latencyMs = res.latencyMs;
+        meta.loaded = true;
+      } catch (e) {
+        if (state.globalSearchRequest === request) meta.error = e?.message || '拉取失败';
+      } finally {
+        if (state.globalSearchRequest === request) {
+          state.globalSearchRequest = null;
+          meta.loading = false;
+          finishSourceLoad('global');
+        }
+      }
+    };
+
+    if (!delay) return run();
+    state.globalSearchTimer = setTimeout(() => {
+      state.globalSearchTimer = null;
+      if (state.globalSearchRequest === request) run();
+    }, delay);
+  }
+
+  function refreshGlobalFilters(delay = 0) {
+    if (state.activeView === 'global') loadGlobalSource(true, delay);
+    else resetGlobalSearch();
+  }
+
   async function loadSource(srcId, force = false) {
+    if (srcId === 'global') return loadGlobalSource(force);
     const meta = state.sourceMeta[srcId];
     if (!meta || meta.loading) return;
-    if (meta.loaded && !force && srcId !== 'global') return;
+    if (meta.loaded && !force) return;
 
     meta.loading = true;
     meta.error = '';
@@ -792,33 +870,12 @@
         meta.latencyMs = res.latencyMs;
         meta.loaded = true;
         saveCache();
-      } else if (srcId === 'global') {
-        const genreObj = GENRE_FILTERS.find(g => g.id === state.genreFilter);
-        const offset = force ? 0 : meta.offset;
-        const res = await RS.searchGlobalRadio({
-          query: state.searchQuery,
-          countryCode: state.countryFilter,
-          language: state.langFilter,
-          tag: genreObj?.rbTag || '',
-          offset,
-          limit: 60,
-          mirror: state.rbMirror
-        });
-        state.catalogs.global = offset === 0 ? res.stations : [...state.catalogs.global, ...res.stations];
-        meta.offset = offset + res.stations.length;
-        meta.hasMore = res.stations.length >= 45;
-        meta.mirror = res.mirror;
-        meta.latencyMs = res.latencyMs;
-        meta.loaded = true;
       }
     } catch (e) {
       meta.error = e?.message || '拉取失败';
     } finally {
       meta.loading = false;
-      radioChanged();
-      updateRailBadges();
-      updateManageSourcePills();
-      if (state.activeView === srcId) renderStationGrid();
+      finishSourceLoad(srcId);
     }
   }
 
@@ -874,14 +931,11 @@
       const b = el('button', g.label, 'genre-pill' + (state.genreFilter === g.id ? ' active' : ''));
       b.type = 'button';
       b.onclick = () => {
+        const changed = state.genreFilter !== g.id;
         state.genreFilter = g.id;
         renderGenreBar();
-        if (state.activeView === 'global') {
-          state.sourceMeta.global.offset = 0;
-          loadSource('global', true);
-        } else {
-          renderStationGrid();
-        }
+        if (changed) refreshGlobalFilters();
+        if (state.activeView !== 'global') renderStationGrid();
       };
       host.appendChild(b);
     }
@@ -1148,10 +1202,7 @@
     state.countryFilter = next;
     updateCountryPickerTrigger();
     closeCountryPicker(true);
-    if (changed) {
-      state.sourceMeta.global.offset = 0;
-      loadSource('global', true);
-    }
+    if (changed) refreshGlobalFilters();
   }
 
   function renderStationGrid() {
@@ -1172,6 +1223,7 @@
 
     const meta = state.sourceMeta[state.activeView];
     const list = getVisibleStations();
+    $('btn-load-more').disabled = isGlobal && Boolean(meta?.loading);
 
     if (meta?.loading && !list.length) {
       host.appendChild(el('div', '正在连接实时电台目录…', 'empty-state'));
@@ -1265,12 +1317,8 @@
     if (['chinese', 'global', 'somafm', 'curated', 'language'].includes(viewName)) {
       if (viewName === 'global') {
         if (!state.countriesLoaded) loadGlobalCountries(false);
-        if (!state.catalogs.global.length) {
-          state.sourceMeta.global.offset = 0;
-          loadSource('global', true);
-        } else {
-          loadSource(viewName, false);
-        }
+        const meta = state.sourceMeta.global;
+        if (!meta.loaded && !meta.loading) loadSource('global', true);
       } else {
         loadSource(viewName, false);
       }
@@ -1520,18 +1568,12 @@
 
     // Search
     const onSearch = (val) => {
+      const changed = state.searchQuery.trim() !== val.trim();
       state.searchQuery = val;
       $('search-input').value = val;
       $('m-search-input').value = val;
-      if (state.activeView === 'global') {
-        clearTimeout(state.globalSearchTimer);
-        state.globalSearchTimer = setTimeout(() => {
-          state.sourceMeta.global.offset = 0;
-          loadSource('global', true);
-        }, 280);
-      } else {
-        renderStationGrid();
-      }
+      if (changed) refreshGlobalFilters(280);
+      if (state.activeView !== 'global') renderStationGrid();
     };
     $('search-input').oninput = e => onSearch(e.target.value);
     $('m-search-input').oninput = e => onSearch(e.target.value);
@@ -1583,8 +1625,7 @@
     updateCountryPickerTrigger();
     $('filter-lang').onchange = e => {
       state.langFilter = e.target.value;
-      state.sourceMeta.global.offset = 0;
-      loadSource('global', true);
+      refreshGlobalFilters();
     };
     $('btn-vocal-boost').onclick = () => {
       if (state.eq.enabled && state.eq.preset === 'vocal') {
@@ -1603,10 +1644,7 @@
     };
     $('btn-refresh-source').onclick = () => {
       if (['chinese', 'global', 'somafm', 'curated', 'language'].includes(state.activeView)) {
-        if (state.activeView === 'global') {
-          state.sourceMeta.global.offset = 0;
-          loadGlobalCountries(true);
-        }
+        if (state.activeView === 'global') loadGlobalCountries(true);
         loadSource(state.activeView, true);
         toast('正在刷新当前电台源…', '');
       }
@@ -1679,7 +1717,9 @@
       };
     }
     $('rb-mirror-select').onchange = e => {
+      const changed = state.rbMirror !== e.target.value;
       state.rbMirror = e.target.value;
+      if (changed) refreshGlobalFilters();
       saveStorage();
       toast('已切换 Radio Browser 节点策略', 'ok');
     };
@@ -1695,7 +1735,11 @@
       applyEqGains();
       saveStorage();
     };
-    $('pref-fadeout').onchange = e => { state.prefs.fadeout = e.target.checked; saveStorage(); };
+    $('pref-fadeout').onchange = e => {
+      state.prefs.fadeout = e.target.checked;
+      syncAudioVolume();
+      saveStorage();
+    };
     $('pref-reconnect').onchange = e => { state.prefs.autoReconnect = e.target.checked; saveStorage(); };
     $('pref-restore').onchange = e => { state.prefs.restoreLast = e.target.checked; saveStorage(); };
 
@@ -1825,7 +1869,10 @@
       try {
         const d = JSON.parse(await file.text());
         if (d.enabledSources) state.enabledSources = { ...state.enabledSources, ...d.enabledSources };
-        if (d.rbMirror) state.rbMirror = d.rbMirror;
+        if (d.rbMirror && d.rbMirror !== state.rbMirror) {
+          state.rbMirror = d.rbMirror;
+          refreshGlobalFilters();
+        }
         if (Array.isArray(d.favorites)) state.favorites = d.favorites;
         if (Array.isArray(d.presets) && d.presets.length === 6) state.presets = d.presets;
         if (Array.isArray(d.subscriptions)) state.subscriptions = d.subscriptions;
