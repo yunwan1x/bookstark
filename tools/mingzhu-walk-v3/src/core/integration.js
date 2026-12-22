@@ -1419,6 +1419,7 @@ function __mzInitV3() {
     const group=key==='visit-runyuanStudy'?residential:key.startsWith('visit-qingyuan')?qingyuanPlaces:key.startsWith('visit-culture')?culturePlaces:key.startsWith('visit-hechai')?hechaiPlaces:key.startsWith('visit-nanyan')?nanyanPlaces:key.startsWith('visit-luogang')?luogangPlaces:key.startsWith('visit-south')?southPlaces:key.startsWith('visit-oldTown')?oldPlaces:venuesGroup;
     const option=new Option(entry.name+(entry.kind==='okk'?' · 改造方案入口':entry.simulated?' · 游戏展厅入口':' · 步行入口'),key);
     if(key==='visit-luogangTerminalDoor')option.dataset.alias='骆岗机场候机大厅 合肥城市建设馆 航空科普馆';
+    if(key==='visit-stadiumGateNW')option.dataset.alias='西北检票口';
     group.append(option);
   }
   const oldShops=__mzDoors.shops.filter(p=>p.x>5850&&p.x<6700&&p.z< -9447&&p.z> -9690);

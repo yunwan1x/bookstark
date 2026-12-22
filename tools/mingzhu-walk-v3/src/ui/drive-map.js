@@ -80,7 +80,7 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   museum:['visit-cultureHistory','visit-cultureGeology','visit-huiyuanJadeMuseum','visit-hechaiAppliances','visit-oldTownSanguo'],
   art:['visit-hechaiArt','visit-zhonghuanArtArcade'],theatre:['visit-swanTheatre'],cinema:['mallCinema'],
   library:['visit-campusLibrary','visit-qingyuanWendiange','visit-nanyanLibrary','visit-publishingLibraryArcade'],
-  aquarium:['visit-aquarium'],pool:['visit-poolSouthAccess','visit-nanyanPool'],stadium:['visit-stadiumGate','olympicHallInside'],
+  aquarium:['visit-aquarium'],pool:['visit-poolSouthAccess','visit-nanyanPool'],stadium:['visit-stadiumGate','visit-stadiumGateNW','olympicHallInside'],
   market:['visit-lianhuaMarketCourt'],mall:['mallInterior','visit-mixcEastDoor'],school:['mingzhuPrimaryHallPreview'],
   hotel:['visit-mingzhuSwissFront','visit-manxinHotel','visit-fengdaPodium','visit-fillmoreDoor']
  };
@@ -114,7 +114,8 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   for(const p of [...special,...(buildings()?.venues??[])]){
    if(category&&category!==p.spec)continue;
    const t=types[p.spec];
-   if(term&&!(p.text+t.label+t.title+(p.road||'')+(p.facility?.lot?.name||'')+(p.facility?.scale||'')+(p.facility?.wing||'')).toLowerCase().replace(/\s/g,'').includes(term))continue;
+   const wayfinding=p.key==='visit-stadiumGateNW'?(p.alias??''):'';
+   if(term&&!(p.text+wayfinding+t.label+t.title+(p.road||'')+(p.facility?.lot?.name||'')+(p.facility?.scale||'')+(p.facility?.wing||'')).toLowerCase().replace(/\s/g,'').includes(term))continue;
    out.push({...p,distance:distance(p)});
   }
   return out.sort((a,b)=>a.distance-b.distance);
