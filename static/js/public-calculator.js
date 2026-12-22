@@ -284,20 +284,101 @@
     }
   }
 
-  function derivative(fn, point) {
+  function derivative(fn, point, dependsOnX) {
     const value = fn(point);
+    if (!dependsOnX) return 0;
+
+    // Reuse each outer pair when halving the step. Even the independent
+    // off-grid checks share a fixed evaluation budget.
+    let samples = 1;
+    function sample(delta) {
+      const x = point + delta;
+      const step = Math.abs(x - point);
+      if (!step || !Number.isFinite(x)) return null;
+      if (++samples > 49) throw new CalculationError('numeric');
+      const y = fn(x);
+      return {
+        value: checked((y - value) / (x - point)), step,
+        noise: (2 * Number.EPSILON * Math.max(Math.abs(y), Math.abs(value))) / step,
+      };
+    }
+    function probes(step) {
+      const left = sample(-step), right = sample(step);
+      return left && right ? {left, right} : null;
+    }
+    function extrapolate(near, far, order) {
+      const leftOrRight = (a, b) => {
+        const scale = (b.step / a.step) ** order - 1;
+        if (!(scale > 0)) return null;
+        return {
+          value: checked(a.value + (a.value - b.value) / scale),
+          step: a.step,
+          noise: a.noise + (a.noise + b.noise) / scale,
+        };
+      };
+      const left = leftOrRight(near.left, far.left), right = leftOrRight(near.right, far.right);
+      return left && right ? {left, right} : null;
+    }
+
     let step = Math.max(1, Math.abs(point)) * 1e-4;
-    for (let attempt = 0; attempt < 10; attempt++, step /= 2) {
-      if (point + step === point || point - step === point) break;
-      // Compare second-order estimates from both sides. A symmetric
-      // difference alone would incorrectly report a derivative at cusps.
-      const before = value - fn(checked(point - step));
-      const after = fn(checked(point + step)) - value;
-      const left = checked((4 * before - (value - fn(checked(point - 2 * step)))) / (2 * step));
-      const right = checked((4 * after - (fn(checked(point + 2 * step)) - value)) / (2 * step));
-      if (Math.abs(left - right) <= 1e-7 * Math.max(1, Math.abs(left), Math.abs(right))) {
-        return left / 2 + right / 2;
+    let far = probes(2 * step);
+    if (!far) throw new CalculationError('numeric');
+    const reference = Math.min(1, Math.max(Math.abs(far.left.value), Math.abs(far.right.value)));
+    function close(a, b) {
+      const tolerance = 1e-8 * Math.max(reference, Math.abs(a.value), Math.abs(b.value));
+      return Math.abs(a.value - b.value) <= tolerance + a.noise + b.noise;
+    }
+    function resolved(a) {
+      return a.noise <= 1e-7 * Math.max(reference, Math.abs(a.value), Math.min(1, Math.abs(value)));
+    }
+    function shrinks(a, b) {
+      return Math.abs(a.value) + a.noise < 0.8 * (Math.abs(b.value) - b.noise);
+    }
+    let earlier, last, previous, refinement = 2, stalledGap = false;
+    for (let level = 0; level < 18; level++, step /= refinement) {
+      const near = probes(step);
+      if (!near) break;
+      // Compare the cheaper first-order secants too: once a resolved
+      // left/right gap stops narrowing, later round-off must not hide it.
+      const gap = near.right.value - near.left.value, oldGap = far.right.value - far.left.value;
+      if (Math.abs(gap) > 3 * (near.left.noise + near.right.noise) &&
+          Math.abs(oldGap) > 3 * (far.left.noise + far.right.noise)) {
+        if (Math.sign(gap) !== Math.sign(oldGap) || Math.abs(gap) < 0.75 * Math.abs(oldGap)) stalledGap = false;
+        else if (Math.abs(gap - oldGap) <= 0.2 * Math.abs(oldGap)) stalledGap = true;
       }
+      // Each side gets a second-order slope at actual floating-point
+      // spacings. A second extrapolation removes the common O(h²) bias.
+      const raw = extrapolate(near, far, 1);
+      if (!raw) break;
+      const current = last && extrapolate(raw, last, 2);
+      if (!stalledGap && current && previous && resolved(current.left) && resolved(current.right) &&
+          resolved(previous.left) && resolved(previous.right) &&
+          close(current.left, previous.left) && close(current.right, previous.right) && close(current.left, current.right)) {
+        // Non-dyadic probes guard against grid aliasing. Compare both
+        // sides of the refined result, not just their mean.
+        const skewStep = step * Math.SQRT1_2;
+        const skewNear = probes(skewStep), skewFar = probes(refinement * skewStep);
+        const skew = skewNear && skewFar && extrapolate(skewNear, skewFar, 1);
+        const check = skew && extrapolate(skew, raw, 2);
+        if (check && resolved(check.left) && resolved(check.right) &&
+            close(check.left, current.left) && close(check.right, current.right) && close(check.left, check.right)) {
+          return check.left.value / 2 + check.right.value / 2;
+        }
+      }
+      // Two resolved contractions on each side justify sampling closer,
+      // not accepting zero. Restart extrapolation history so estimates use
+      // the same stencil ratio, and retain the original accuracy checks.
+      if (refinement === 2 && level >= 4 && !stalledGap && earlier &&
+          shrinks(raw.left, last.left) && shrinks(raw.right, last.right) &&
+          shrinks(last.left, earlier.left) && shrinks(last.right, earlier.right)) {
+        refinement = 4;
+        earlier = last = previous = null;
+      } else {
+        earlier = last;
+        last = raw;
+        previous = current;
+      }
+      far = near;
     }
     throw new CalculationError('numeric');
   }
@@ -306,9 +387,17 @@
     if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || b < a || b - a >= 10000) {
       throw new CalculationError('sum_bounds');
     }
-    let sum = 0;
-    for (let offset = 0; offset <= b - a; offset++) sum = checked(sum + fn(a + offset));
-    return sum;
+    let sum = 0, correction = 0;
+    for (let offset = 0; offset <= b - a; offset++) {
+      const term = fn(a + offset);
+      const next = checked(sum + term);
+      // Neumaier compensation retains a small term between large,
+      // cancelling terms, regardless of which addend is larger.
+      const lost = Math.abs(sum) >= Math.abs(term) ? (sum - next) + term : (term - next) + sum;
+      correction = checked(correction + lost);
+      sum = next;
+    }
+    return checked(sum + correction);
   }
 
   function activateEditor(next) {
@@ -429,7 +518,7 @@
         const tokens = tokenize(mathFunction.value);
         const fn = x => evaluate(tokens, x);
         if (operation === 'integral') answer = integral(fn, a, b);
-        else if (operation === 'derivative') answer = derivative(fn, a);
+        else if (operation === 'derivative') answer = derivative(fn, a, tokens.includes('x'));
         else answer = summation(fn, a, b);
         approximate = operation !== 'sum';
       }
