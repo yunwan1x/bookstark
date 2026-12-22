@@ -9,13 +9,13 @@ export function orderedGroups() {
   return [...new Set([...(data.groupOrder || []).filter((g) => groups.has(g)), ...groups])];
 }
 
-export function changeGroup(ids, target, rename = '') {
+export async function changeGroup(ids, target, rename = '') {
   const group = target.trim();
   if (!group || group === 'ALL' || group.length > 24) return showToast('请填写有效分组名，最多 24 个字');
   const links = data.links.map((l) => ids.has(l.id) ? { ...l, group } : l);
   const order = orderedGroups();
   const groupOrder = rename && !order.includes(group) ? order.map((g) => g === rename ? group : g) : order;
-  if (!commitData({ links, groupOrder }, '分组已更新')) return;
+  if (!(await commitData({ links, groupOrder }, '分组已更新'))) return;
   if (rename === state.activeGroup) state.activeGroup = group;
   refresh();
   return true;
@@ -44,8 +44,8 @@ export function groupEditor(name, done) {
     preview();
   };
   preview();
-  $('saveGroup').onclick = () => {
-    if (!changeGroup(new Set(members.map((l) => l.id)), $('groupName').value, name)) return;
+  $('saveGroup').onclick = async () => {
+    if (!(await changeGroup(new Set(members.map((l) => l.id)), $('groupName').value, name))) return;
     dialog.close();
     done();
   };
@@ -96,14 +96,14 @@ export function openGroups() {
     dialog.close();
     openOrganizer();
   };
-  $('groupChoices').onclick = (event) => {
+  $('groupChoices').onclick = async (event) => {
     const btn = event.target.closest('button');
     if (!btn) return;
     const { name, index, step } = btn.dataset;
     if (step) {
       const groupOrder = orderedGroups();
       groupOrder.splice(+index + +step, 0, groupOrder.splice(+index, 1)[0]);
-      if (commitData({ groupOrder }, '已调整分组顺序')) {
+      if (await commitData({ groupOrder }, '已调整分组顺序')) {
         refresh();
         draw();
       }
@@ -147,22 +147,22 @@ export function openOrganizer(group = '', done = () => {}, selectedId = '') {
     $('moveLinks').textContent = checked.size ? '移动 ' + checked.size : '移动';
   };
   $('moveSelect').onchange = () => { $('moveName').value = ''; };
-  $('moveLinks').onclick = () => {
-    if (!changeGroup(checked, $('moveName').value.trim() || $('moveSelect').value)) return;
+  $('moveLinks').onclick = async () => {
+    if (!(await changeGroup(checked, $('moveName').value.trim() || $('moveSelect').value))) return;
     dialog.close();
     done();
     showToast('已移动 ' + checked.size + ' 个网址');
   };
-  function move(from, to) {
+  async function move(from, to) {
     if (from === to || to < 0 || to >= rows.children.length) return;
     const subset = data.links.filter((l) => !group || groupOf(l) === group);
     subset.splice(to, 0, subset.splice(from, 1)[0]);
     let i = 0;
     const links = data.links.map((l) => !group || groupOf(l) === group ? subset[i++] : l);
-    if (!commitData({ links }, '已排序')) return;
+    if (!(await commitData({ links }, '已排序'))) return;
     refresh();
     draw();
-    rows.children[to].querySelector('button').focus({ preventScroll: true });
+    rows.children[to]?.querySelector('button')?.focus({ preventScroll: true });
   }
   let drag;
   rows.onpointerdown = (e) => {
@@ -233,7 +233,7 @@ export function bindTileDrag(grid) {
     gesture.target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.url-tile,.group-tab');
     if (gesture.target !== tile) gesture.target?.classList.add('drop-target');
   });
-  grid.addEventListener('pointerup', (e) => {
+  grid.addEventListener('pointerup', async (e) => {
     if (gesture?.pointer !== e.pointerId) return;
     const { tile, target, dragging } = gesture;
     clear();
@@ -242,7 +242,7 @@ export function bindTileDrag(grid) {
     if (!target || target === tile) return;
     const id = tile.dataset.linkId;
     if (target.dataset.group) {
-      if (target.dataset.group !== 'ALL' && changeGroup(new Set([id]), target.dataset.group))
+      if (target.dataset.group !== 'ALL' && await changeGroup(new Set([id]), target.dataset.group))
         showToast('已移至「' + target.dataset.group + '」');
       return;
     }
@@ -253,7 +253,7 @@ export function bindTileDrag(grid) {
     if (from < 0 || to < 0) return;
     if (!!links[from].pinned !== !!links[to].pinned) return showToast('置顶网址和普通网址分别排序');
     links.splice(to, 0, links.splice(from, 1)[0]);
-    if (commitData({ links }, '网址已排序')) refresh();
+    if (await commitData({ links }, '网址已排序')) refresh();
   });
   grid.addEventListener('pointercancel', clear);
   grid.addEventListener('lostpointercapture', (e) => { if (e.target === grid) clear(); });

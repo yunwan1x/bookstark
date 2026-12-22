@@ -75,12 +75,12 @@ export async function linkMenu(id) {
       openOrganizer('', undefined, id);
     } else if (e.target.id === 'pinLink') {
       const links = data.links.map((l) => l === link ? { ...l, pinned: !l.pinned } : l);
-      if (!commitData({ links }, '已更新置顶')) return;
+      if (!(await commitData({ links }, '已更新置顶'))) return;
       dialog.close();
       refresh();
       showToast(link.pinned ? '已取消置顶' : '网址已置顶');
     } else if (e.target.id === 'trashLink' && await confirmDelete('网址')) {
-      recycle('links', new Set([id]), () => { dialog.close(); setEditing(''); });
+      await recycle('links', new Set([id]), () => { dialog.close(); setEditing(''); });
     }
   };
 }

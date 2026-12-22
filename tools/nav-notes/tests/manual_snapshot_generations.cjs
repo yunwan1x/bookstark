@@ -30,6 +30,7 @@ function host({ legacy = true, records = true } = {}) {
   const files = new Map(legacy ? [[latest, wire(2)], [previous, wire(1)]] : []);
   const log = [];
   const faults = {};
+  const automatic=require('./fixtures/automatic-index.cjs')();
   let row = null;
   const matches = (predicate, name) => typeof predicate === 'function' ? predicate(name) : predicate === name;
   const ports = (page) => {
@@ -51,10 +52,11 @@ function host({ legacy = true, records = true } = {}) {
         if (matches(faults.afterWrite, name)) { delete faults.afterWrite; throw error('lost file response'); }
         if (matches(faults.queued, name)) { delete faults.queued; return { offlineQueued: true }; }
       },
+      async copy(src,dest) {if(!files.has(src))throw error('not_found');if(files.has(dest))throw error('already_exists');const v=Buffer.from(files.get(src));files.set(dest,v);return {path:dest,is_directory:false,size:v.length};},
       async list(name) {
-        assert.equal(name, 'backups'); log.push([page, 'list']);
+        assert(name==='backups'||/^backups\/auto-v2-[0-9a-f]{32}$/.test(name)); log.push([page, 'list']);
         if (faults.list) throw error('listing unavailable');
-        return [...files.keys()].map((p) => ({ path: p, is_directory: false }));
+        return [...files.keys()].filter(p=>p.startsWith(name+'/')&&!p.slice(name.length+1).includes('/')).map((p) => ({ path: p, is_directory: false }));
       },
       async remove(name) {
         log.push([page, 'remove', name]);
@@ -103,6 +105,7 @@ function host({ legacy = true, records = true } = {}) {
       async batch() { throw error('synthetic main data conflict'); },
     };
     return { files: fs, ...(records ? { db: { open(name) {
+      if(name==='nav-auto-history')return automatic;
       assert(['nav-snapshot-history', 'nav-notes'].includes(name));
       return name === 'nav-snapshot-history' ? index : regular;
     } } } : {}) };
@@ -274,8 +277,9 @@ test('automatic original shard and legacy JSON restore without depending on manu
   h.faults.get = true;
   await snaps.saveWorkspaceSnapshot(data, true);
   assert(!h.log.some(([, op]) => op === 'get index'));
-  const manifest = JSON.parse(h.files.get('backups/nav-notes-auto-1.json'));
-  assert.equal(manifest.format, 'nav-shards-1');
+  const auto = await h.ports('inspect').db.open('nav-auto-history').get('history','head');
+  const manifest = JSON.parse(h.files.get(auto.value.entries.find(e=>e.slot===3).file));
+  assert.equal(manifest.format, 'nav-shards-2');
   assert.deepEqual(clone((await snaps.readSnapshot(3)).data), plain(9));
   assert.equal((await snaps.readSnapshot(2)).data.notes[0].content, title(8));
   assert.deepEqual(Array.from(await snaps.availableSnapshots(), x => x.slot).sort(), [0,1,2,3]);

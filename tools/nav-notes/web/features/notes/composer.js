@@ -1,7 +1,7 @@
 import { focusText } from './live-markdown.js';
 import { bindInsertTools } from './insert.js';
 import { $, genId, showToast } from '../../ui/dom.js';
-import { data, state, saveData } from '../../app/store.js';
+import { data, state, commitData } from '../../app/store.js';
 import { renderTagRail } from './tags.js';
 import { matchesView, renderMemoGrid } from './notebook.js';
 import { refreshAfterNoteSave } from './editor.js';
@@ -84,35 +84,34 @@ export function bindComposer() {
       return;
     }
     const host = usingRecords();
-    if (host) writeDraft('new', { text: submitted });
+    writeDraft('new', { text: submitted });
     const now = Date.now();
     const note = { id: genId(), content, pinned: false, archived: false, createdAt: now, updatedAt: now };
-    data.notes.unshift(note);
-    if (!saveData('速记已保存')) {
-      data.notes.shift();
-      return;
-    }
+    const accepted = commitData({notes:[note,...data.notes]},'速记已保存');
+    if (host && !accepted) return;
+    const confirmation = host ? settled() : accepted;
     const tag = state.activeTag, todo = state.todoOnly;
     let response;
-    if (host) {
-      const confirmation = settled();
-      saving = true;
-      markDraft(true);
-      try {
-        response = await confirmation;
-      } catch {
-        $('syncStatus').textContent = '保存未完成，草稿留在当前页面。';
-        showToast($('syncStatus').textContent);
+    saving = true;
+    markDraft(true);
+    try {
+      response = await confirmation;
+      if (!host && !response) {
+        writeDraft('new',{text:ta.value});
         return;
-      } finally {
-        saving = false;
       }
+    } catch {
+      $('syncStatus').textContent = '保存未完成，草稿留在当前页面。';
+      showToast($('syncStatus').textContent);
+      return;
+    } finally {
+      saving = false;
     }
     if (ta.value === submitted) {
       ta.value = '';
       ta.form.dispatchEvent(new Event('editor-reset'));
       prefill = '';
-      writeDraft('new');
+      if (host || readDraft('new')?.text === submitted) writeDraft('new');
       $('noteComposer').classList.remove('suggesting');
       fold();
     }

@@ -1,5 +1,5 @@
 import { $, showToast } from '../../ui/dom.js';
-import { data, saveData, state } from '../../app/store.js';
+import { data, commitData, state } from '../../app/store.js';
 import { changeTag, filterKey, parseTags, validTag } from './syntax.js';
 
 export const tagDetails = `
@@ -76,20 +76,16 @@ export function editTag(name, choices, done) {
     removing = !removing;
     preview();
   };
-  $('tagDetails').onsubmit = (event) => {
+  $('tagDetails').onsubmit = async (event) => {
     event.preventDefault();
     if (save.disabled) return;
     const next = removing ? '' : nextName();
-    const previous = data.notes;
     const targets = new Set(affected);
-    data.notes = previous.map((note) => targets.has(note)
+    const notes = data.notes.map((note) => targets.has(note)
       ? { ...note, content: changeTag(note.content, name, next) }
       : note);
     const message = removing ? '已移除标签' : choices.has(next) ? '标签已合并' : '标签已改名';
-    if (!saveData(message)) {
-      data.notes = previous;
-      return;
-    }
+    if (!(await commitData({notes},message))) return;
     if (state.activeTag === filterKey(name)) state.activeTag = next ? filterKey(next) : 'ALL';
     done();
     showToast(message);

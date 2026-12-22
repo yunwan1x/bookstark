@@ -244,10 +244,10 @@ export function bindNotebook() {
         catch(e){showToast(e.message)}
         return;
       }
-      if (act === 'pin') changeFlags(ids, { pinned: !note.pinned, archived:false }, note.pinned ? '已取消置顶' : '已置顶');
-      if (act === 'archive') changeFlags(ids, { archived: !note.archived, pinned:false }, note.archived ? '已恢复' : '已归档');
+      if (act === 'pin') await changeFlags(ids, { pinned: !note.pinned, archived:false }, note.pinned ? '已取消置顶' : '已置顶');
+      if (act === 'archive') await changeFlags(ids, { archived: !note.archived, pinned:false }, note.archived ? '已恢复' : '已归档');
       if (act === 'tags') { openNoteEditor(id); $('editTags').click(); }
-      if (act === 'delete' && await confirmDelete('速记')) recycle('notes', ids);
+      if (act === 'delete' && await confirmDelete('速记')) await recycle('notes', ids);
       return;
     }
     if (e.target.matches('[data-expand]')) {
@@ -266,9 +266,13 @@ export function bindNotebook() {
       const note = data.notes.find((n) => n.id === id);
       const index = splitNote(note).offset + Number(e.target.dataset.taskLine);
       const content = note.content.slice(0, index) + (e.target.checked ? 'x' : ' ') + note.content.slice(index + 1);
-      const notes = data.notes.map((n) => n === note ? { ...n, content } : n);
-      if (!commitData({ notes }, '清单已更新')) e.target.checked = !e.target.checked;
-      else renderMemoGrid();
+      const notes = data.notes.map((n) => n === note && content !== n.content ? { ...n, content, updatedAt: Date.now() } : n);
+      const task = e.target;
+      task.disabled = true;
+      try {
+        if (!(await commitData({ notes }, '清单已更新'))) task.checked = !task.checked;
+        else renderMemoGrid();
+      } finally { task.disabled = false; }
       return;
     }
     const copyBtn = e.target.closest('[data-copy]');

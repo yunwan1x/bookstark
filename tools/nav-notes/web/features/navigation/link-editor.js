@@ -195,7 +195,7 @@ export function bindEditor() {
     renderIconPicker();
   };
   $('linkFaviconUrlInput').oninput = renderIconPicker;
-  $('linkForm').onsubmit = (e) => {
+  $('linkForm').onsubmit = async (e) => {
     e.preventDefault();
     const id = $('linkIdInput').value;
     const title = $('linkTitleInput').value.trim();
@@ -228,7 +228,7 @@ export function bindEditor() {
     const noteId = $('linkForm').dataset.note;
     const notes = noteId ? data.notes.map((note) =>
       note.id === noteId && !note.linkId ? { ...note, linkId } : note) : data.notes;
-    if (!commitData({ links, notes }, '网址已保存')) return;
+    if (!(await commitData({ links, notes }, '网址已保存'))) return;
     $('linkDialog').close();
     if (!id) state.linkView = 'all';
     refresh();
@@ -237,7 +237,7 @@ export function bindEditor() {
   $('deleteLinkBtn').onclick = async () => {
     const id = $('linkIdInput').value;
     if (!id || !(await confirmDelete('网址'))) return;
-    recycle('links', new Set([id]), () => {
+    await recycle('links', new Set([id]), () => {
       $('linkDialog').close();
       if (!data.links.length) setEditing('');
     });

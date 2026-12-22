@@ -5,6 +5,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const crypto=require('node:crypto');
 const { test }=require('node:test');
+const {lockFor}=require('./fixtures/local-lock.cjs');
 // Run with: node --experimental-vm-modules --test tools/nav-notes/tests/editor_save_state.cjs
 // The isolated author suite can supply the separate persistence author's exact records module via NAV_NOTES_RECORDS.
 const root=path.resolve(process.env.NAV_NOTES_WEB || path.join(__dirname,'../web'));
@@ -63,10 +64,15 @@ function fixtureDOM() {
     }
     return cards;
   };
-  const doc={body,getElementById:get,createElement:node,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},dispatchEvent(){}};
+  const documentEvents=new Map();
+  const doc={body,getElementById:get,createElement:node,
+    querySelector:sel=>sel.includes('dialog[open]') && (form.dataset.inline!==undefined || get('noteDialog').open) ? form : null,
+    querySelectorAll:()=>[],
+    addEventListener(type,fn){if(!documentEvents.has(type))documentEvents.set(type,[]);documentEvents.get(type).push(fn);},
+    dispatchEvent(e){for(const cb of documentEvents.get(e.type)||[])cb(e);}};
   return {doc,get,form,grid,toasts};
 }
-async function boot({mode='local',base=oldText,backing,ls,many=false,gates=[],initialMeta={}}={}){
+async function boot({mode='local',base=oldText,backing,ls,many=false,gates=[],initialMeta={},withoutLock=false}={}){
   const d=fixtureDOM();
   const now=1_780_000_000_000;
   const seedNotes=[{id:'note-a',content:base,pinned:false,archived:false,createdAt:now,updatedAt:now,...initialMeta}];
@@ -97,9 +103,13 @@ async function boot({mode='local',base=oldText,backing,ls,many=false,gates=[],in
       return {rows:payload.map(x=>({...x,version:x.version+1})),offlineQueued:!!response?.offlineQueued};
     }
   };}
-  const win={BookStark:mode==='host'?{db:{open:bookDB}}:undefined,addEventListener(){},getSelection:()=>({isCollapsed:true})};
+  const winEvents=new Map();
+  const win={BookStark:mode==='host'?{db:{open:bookDB}}:undefined,getSelection:()=>({isCollapsed:true}),
+    addEventListener(type,fn){if(!winEvents.has(type))winEvents.set(type,[]);winEvents.get(type).push(fn);}};
+  const windowEvent=(type,detail={})=>{const e=event(type,detail);for(const cb of winEvents.get(type)||[])cb(e);return e;};
   class UIEvent{constructor(type,init){return event(type,init);}}
-  const ctx=vm.createContext({window:win,document:d.doc,localStorage:memory,sessionStorage:memStore(),Event:UIEvent,CustomEvent:UIEvent,
+  const ctx=vm.createContext({window:win,document:d.doc,localStorage:memory,sessionStorage:memStore(),
+    navigator:{locks:mode==='local'&&!withoutLock?lockFor(memory):undefined},queueMicrotask,Event:UIEvent,CustomEvent:UIEvent,
     setTimeout:()=>0,clearTimeout(){},Blob,URL,structuredClone,console,crypto:crypto.webcrypto,IntersectionObserver:class{observe(){} unobserve(){} disconnect(){}}});
   let notebookExports;
   const stubs={
@@ -156,7 +166,9 @@ async function boot({mode='local',base=oldText,backing,ls,many=false,gates=[],in
   async function toggle(id,checked,index=0){
     const c=card(id);assert.ok(c);
     const taskLine=[...c.html.matchAll(/data-task-line="(\d+)"/g)][index]?.[1];assert.notEqual(taskLine,undefined);
-    await d.grid.onclick(event('click',{target:{dataset:{taskLine},checked,matches:s=>s==='[data-task-line]',closest:s=>s==='article'?c:null}}));
+    const target={dataset:{taskLine},checked,matches:s=>s==='[data-task-line]',closest:s=>s==='article'?c:null};
+    await d.grid.onclick(event('click',{target}));
+    return target.checked;
   }
   async function menu(id,act){
     const c=card(id);assert.ok(c);
@@ -168,7 +180,7 @@ async function boot({mode='local',base=oldText,backing,ls,many=false,gates=[],in
     return { input, type(text){input.value=text;input.dispatchEvent(event('input'));},
       save(){cf.requestSubmit();} };
   }
-  return {...d,memory,storeRows,drafts,records,actualStore,primaryWrites,
+  return {...d,memory,storeRows,drafts,records,actualStore,primaryWrites,windowEvent,
     card,menu,composer,
     view(key){actualStore.state.activeTag=key;notebookExports.renderMemoGrid();},
     record:id=>actualStore.data.notes.find(n=>n.id===id),
@@ -247,7 +259,7 @@ test('competing draft pin and saved archive preserve both until reviewed, then o
 test('competing association selections cannot silently override the newer saved link',async()=>{
   const f=await boot({initialMeta:{linkId:'link-a'}});
   await f.clickBody(id);f.type(typedText);chooseLink(f,'link-b');f.escape();
-  f.actualStore.commitData({notes:[{...f.record(id),linkId:'link-c'}]});
+  assert.equal(await f.actualStore.commitData({notes:[{...f.record(id),linkId:'link-c'}]}),true);
   const opened=await f.clickBody(id);
   assert.equal(opened.text,typedText);assert.match(opened.status,metadataWarning);
   await f.save();assert.equal(f.record(id).linkId,'link-c');assert.equal(f.note(id),oldText);
@@ -315,12 +327,174 @@ test('host first acknowledgement cannot close or clear a different note still be
   assert.ok(toastTexts(f).some(t=>success.test(t)));
 });
 
-test('local storage still saves new and existing notes without an async status',async()=>{
+test('local storage still saves new and existing notes after the real locked acknowledgement',async()=>{
   const f=await boot();
-  await f.clickBody(id);f.type(typedText);f.toasts.length=0;f.save();
+  await f.clickBody(id);f.type(typedText);f.toasts.length=0;
+  const saved=f.save();
+  assert.equal(f.note(id),oldText);assert(!toastTexts(f).includes('速记已保存'));
+  await saved;
   assert.equal(f.note(id),typedText);assert.ok(toastTexts(f).includes('速记已保存'));
   const c=await f.composer();c.type('普通本机创建');f.toasts.length=0;c.save();
+  assert(!toastTexts(f).includes('已记下来'));
+  await tick();
   assert.equal(f.actualStore.data.notes[0].content,'普通本机创建');
   assert.ok(toastTexts(f).includes('已记下来'));
   assert.equal(f.primaryWrites.length,0);
+});
+
+const workspace = 'bookstark_nav_notes_v1';
+const snapshot = f => JSON.parse(f.memory.getItem(workspace));
+const localWriter = f => lockFor(f.memory);
+const saveBlocker = async f => {
+  const held = gate(),release = gate();
+  const waiting = localWriter(f).request(workspace + ':write',{},async()=>{held.resolve();await release.promise;});
+  await held.promise;
+  return {waiting,release};
+};
+
+test('two stale local editors on distinct notes wait for the lock, then both confirmed edits survive reload',async()=>{
+  const a=await boot({many:true}),b=await boot({ls:a.memory,many:true});
+  await a.clickBody(id);await b.clickBody('note-b');
+  a.type('仅甲更新A');b.type('仅乙更新B');
+  const held=await saveBlocker(a),waitA=a.save(),waitB=b.save();
+  await tick();
+  assert.deepEqual(snapshot(a).notes.map(x=>x.content),[oldText,'另一条原文']);
+  assert(!toastTexts(a).some(x=>success.test(x))&&!toastTexts(b).some(x=>success.test(x)));
+  assert(a.windowEvent('beforeunload').defaultPrevented);
+  held.release.resolve();
+  await Promise.all([held.waiting,waitA,waitB]);
+  const reload=await boot({many:true,ls:a.memory});
+  assert.equal(reload.note(id),'仅甲更新A');assert.equal(reload.note('note-b'),'仅乙更新B');
+  assert(toastTexts(a).some(x=>success.test(x))&&toastTexts(b).some(x=>success.test(x)));
+  assert(!a.windowEvent('beforeunload').defaultPrevented);
+});
+
+test('two local editors changing the same record keep the winning note and the rejected tab’s draft',async()=>{
+  const a=await boot({many:true}),b=await boot({ls:a.memory,many:true});
+  await a.clickBody(id);await b.clickBody(id);
+  a.type('甲先完成原文更新');b.type('乙的不同修改要保留为草稿');
+  const held=await saveBlocker(a),waitA=a.save(),waitB=b.save();
+  held.release.resolve();await Promise.all([held.waiting,waitA,waitB]);
+  assert.equal(snapshot(a).notes.find(x=>x.id===id).content,'甲先完成原文更新');
+  assert.match(b.get('toast').textContent,/另一窗口.*未覆盖/);
+  assert.equal(b.get('editNoteText').value,'乙的不同修改要保留为草稿');
+  assert.equal(b.drafts.readDraft('edit-'+id).text,'乙的不同修改要保留为草稿');
+  assert(!toastTexts(b).some(x=>success.test(x)));
+  assert.match(b.get('editStatus').textContent,/草稿留在当前页面/);
+});
+
+test('storage refresh defers during inline editing; after stopping it loads the current whole view',async()=>{
+  const a=await boot({many:true}),b=await boot({ls:a.memory,many:true});
+  await b.clickBody('note-b');b.type('保留乙当前输入');
+  await a.clickBody(id);a.type('甲远端更改');await a.save();
+  b.windowEvent('storage',{key:workspace,storageArea:a.memory});
+  assert.equal(b.note(id),oldText);
+  assert.equal(b.get('editNoteText').value,'保留乙当前输入');
+  b.escape();
+  b.windowEvent('focus');
+  assert.equal(b.note(id),'甲远端更改');
+  assert.equal(b.drafts.readDraft('edit-note-b').text,'保留乙当前输入');
+});
+
+test('while a local note save waits, later typing stays a newer draft, and duplicate submit does not duplicate the note',async()=>{
+  const a=await boot();await a.clickBody(id);a.type('先保存的本地版本');
+  const held=await saveBlocker(a),first=a.save();
+  await tick();
+  a.type('先保存的本地版本，还在继续写');
+  await a.save();
+  held.release.resolve();await Promise.all([held.waiting,first]);
+  assert.equal(a.note(id),'先保存的本地版本');
+  const d=a.drafts.readDraft('edit-'+id);
+  assert.equal(d.text,'先保存的本地版本，还在继续写');
+  assert.equal(d.base,'先保存的本地版本');
+  assert.equal(snapshot(a).notes.length,1);
+});
+
+test('no lock or failed storage is a real rejection with the local editor and draft retained',async()=>{
+  const a=await boot({withoutLock:true});
+  await a.clickBody(id);a.type('不能无锁覆盖的数据');await a.save();
+  assert.equal(snapshot(a).notes[0].content,oldText);
+  assert.match(a.get('toast').textContent,/无法安全保存/);
+  assert.equal(a.drafts.readDraft('edit-'+id).text,'不能无锁覆盖的数据');
+  assert(!toastTexts(a).some(x=>success.test(x)));
+
+  const b=await boot();
+  const base=b.memory.getItem(workspace),write=b.memory.setItem;
+  b.memory.setItem=(k,v)=>{if(k===workspace)throw new DOMException('synthetic quota','QuotaExceededError');return write(k,v);};
+  await b.clickBody(id);b.type('配额不足，应留在草稿');await b.save();
+  assert.equal(b.memory.getItem(workspace),base);
+  assert.equal(b.drafts.readDraft('edit-'+id).text,'配额不足，应留在草稿');
+  assert.match(b.get('toast').textContent,/本机保存失败/);
+  assert(!toastTexts(b).some(x=>success.test(x)));
+});
+
+test('ordinary merge preserves order and atomic recycle/restore, while a stale destructive replace is rejected',async()=>{
+  const a=await boot({many:true}),b=await boot({ls:a.memory,many:true});
+  const olderB=structuredClone(snapshot(b));
+  const entry={id:'trash-fixture',kind:'notes',item:a.record(id),index:0,deletedAt:5};
+  assert(await a.actualStore.commitData({notes:[a.record('note-b')],trash:[entry]},'已移入回收站'));
+  const newC={id:'note-c',content:'#新标签 保留另一窗添加的内容'};
+  assert(await b.actualStore.commitData({notes:[newC,...b.actualStore.data.notes]},'已添加'));
+  assert.deepEqual(snapshot(a).notes.map(n=>n.id),['note-c','note-b']);
+  assert.deepEqual(snapshot(a).trash.map(n=>n.id),['trash-fixture']);
+
+  assert.equal(await a.actualStore.restoreData(olderB),false);
+  assert.deepEqual(snapshot(a).notes.map(n=>n.id),['note-c','note-b']);
+  const c=await boot({ls:a.memory,many:true});
+  assert(await c.actualStore.commitData({notes:[entry.item,...c.actualStore.data.notes],trash:[]},'恢复'));
+  assert.deepEqual(snapshot(a).notes.map(n=>n.id),['note-a','note-c','note-b']);
+  assert.deepEqual(snapshot(a).trash,[]);
+  assert(await c.actualStore.restoreData(olderB));
+  assert.deepEqual(snapshot(a).notes.map(n=>n.id),['note-a','note-b']);
+});
+
+test('a new workspace allocates example IDs once, and removed or invalid storage cannot be overwritten',async()=>{
+  const memory=memStore();
+  const [a,b]=await Promise.all([boot({ls:memory}),boot({ls:memory})]);
+  const original=snapshot(a);
+  assert.deepEqual(Array.from(a.actualStore.data.links,n=>n.id),Array.from(b.actualStore.data.links,n=>n.id));
+  assert.deepEqual(original.notes.map(n=>n.id),['sample-note-0','sample-note-1']);
+  memory.removeItem(workspace);
+  assert.equal(await a.actualStore.commitData({notes:[]},'清空'),false);
+  assert.equal(memory.getItem(workspace),null);
+  memory.setItem(workspace,'{invalid');
+  assert.equal(await b.actualStore.commitData({links:[]},'清空'),false);
+  assert.equal(memory.getItem(workspace),'{invalid');
+});
+
+for(const mode of ['local','host'])test(mode+': a genuine card task edit updates only its note’s recency and survives reload',async()=>{
+  const f=await boot({mode,many:true});
+  assert.equal(await f.actualStore.commitData({notes:[f.record(id),{...f.record('note-b'),content:'- [ ] 乙准备复核'}]},'合成记录'),true);
+  await f.records.settled();
+  const kept=structuredClone(f.record(id)),prior=f.record('note-b').updatedAt;
+  f.view('ALL');assert.deepEqual(f.grid.querySelectorAll('article').map(x=>x.dataset.noteId),['note-a','note-b']);
+  assert.equal(await f.toggle('note-b',true),true);
+  await f.records.settled();
+  const newer=f.record('note-b').updatedAt;
+  assert(newer>prior);assert.equal(f.note('note-b'),'- [x] 乙准备复核');
+  assert.deepEqual(structuredClone(f.record(id)),kept);
+  assert.deepEqual(f.grid.querySelectorAll('article').map(x=>x.dataset.noteId),['note-b','note-a']);
+  await f.toggle('note-b',true);await f.records.settled();
+  assert.equal(f.record('note-b').updatedAt,newer,'no recency change for same checked value');
+  const reopened=await boot({mode,ls:f.memory,backing:f.storeRows,many:true});
+  assert.equal(reopened.record('note-b').updatedAt,newer);
+  assert.equal(reopened.grid.querySelectorAll('article')[0].dataset.noteId,'note-b');
+  if(mode==='local'){
+    const write=f.memory.setItem;
+    f.memory.setItem=(k,v)=>{if(k===workspace)throw new DOMException('test quota','QuotaExceededError');return write(k,v);};
+    assert.equal(await f.toggle('note-b',false),true,'failed write restores checkbox');
+    assert.equal(f.record('note-b').updatedAt,newer);
+    assert.equal(snapshot(f).notes.find(n=>n.id==='note-b').content,'- [x] 乙准备复核');
+  }
+});
+
+test('submitting an unchanged stale editor does not acknowledge a record already deleted in another window',async()=>{
+  const a=await boot({many:true}),b=await boot({ls:a.memory,many:true});
+  await b.clickBody(id);
+  assert(await a.actualStore.commitData({notes:[a.record('note-b')]},'已删除'));
+  await b.save();
+  assert.deepEqual(snapshot(a).notes.map(n=>n.id),['note-b']);
+  assert.match(b.get('toast').textContent,/另一窗口.*未覆盖/);
+  assert(!toastTexts(b).some(t=>success.test(t)));
+  assert.equal(b.get('editNoteText').value,oldText);
 });

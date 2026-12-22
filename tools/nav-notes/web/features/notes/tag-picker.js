@@ -206,10 +206,17 @@ export function bindTagPicker(renderMemoGrid, updateSearchBadges) {
     list.children[create ? 0 : index]?.focus({ preventScroll: true });
   };
 
-  $('applyTags').onclick = () => {
+  $('applyTags').onclick = async () => {
     if (applyBatch) {
       if (!selection.size) return search.focus();
-      if (applyBatch(selection)) dialog.close();
+      const batch = applyBatch, apply = $('applyTags');
+      if (apply.disabled) return;
+      apply.disabled = true;
+      try {
+        if (await batch(new Set(selection)) && applyBatch === batch) dialog.close();
+      } finally {
+        apply.disabled = false;
+      }
       return;
     }
     const before = input.value;

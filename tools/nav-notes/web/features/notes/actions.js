@@ -10,19 +10,19 @@ export function stopSelection() {
   state.selection.clear();
 }
 
-export function changeFlags(ids, flags, message) {
+export async function changeFlags(ids, flags, message) {
   const originals = new Map();
   const notes = data.notes.map((n) => {
     if (!ids.has(n.id)) return n;
     originals.set(n.id, { archived: !!n.archived, pinned: !!n.pinned });
     return { ...n, ...flags };
   });
-  if (!commitData({ notes }, message)) return;
+  if (!(await commitData({ notes }, message))) return;
   stopSelection();
   refresh();
-  showToast(message, () => {
+  showToast(message, async () => {
     const restored = data.notes.map((n) => originals.has(n.id) ? { ...n, ...originals.get(n.id) } : n);
-    if (commitData({ notes: restored }, '已撤销')) {
+    if (await commitData({ notes: restored }, '已撤销')) {
       refresh();
       showToast('已撤销');
     }
@@ -75,10 +75,10 @@ export function bindActions(render) {
     changeFlags(state.selection, { archived, pinned: false }, archived ? '已归档' : '已恢复到列表');
   };
   $('bulkTags').onclick = () => {
-    document.dispatchEvent(new CustomEvent('choose-batch-tags', { detail: (tags) => {
+    document.dispatchEvent(new CustomEvent('choose-batch-tags', { detail: async (tags) => {
       const notes = data.notes.map((n) => state.selection.has(n.id)
         ? { ...n, content: applyTags(n.content, new Set([...parseTags(n.content), ...tags])) } : n);
-      if (!commitData({ notes }, '标签已添加')) return false;
+      if (!(await commitData({ notes }, '标签已添加'))) return false;
       stopSelection();
       refresh();
       return true;

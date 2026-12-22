@@ -61,10 +61,10 @@ function manage() {
     render();
     $('networkRows').lastElementChild.querySelector('input').focus();
   };
-  $('saveNetworks').onclick = () => {
+  $('saveNetworks').onclick = async () => {
     const names = draft.map(env => env.name.trim());
     if (names.includes('') || new Set(names).size !== names.length) return showToast('环境名称不能为空或重复');
-    if (!saveNetworks(draft.map((env,i) => i<2 ? data.envs.find(x => x.id===env.id) : {...env,name:names[i]}))) return;
+    if (!(await saveNetworks(draft.map((env,i) => i<2 ? data.envs.find(x => x.id===env.id) : {...env,name:names[i]})))) return;
     dialog.close();
     select(networks.some(env => env.id===state.activeEnv) ? state.activeEnv : networks[0].id);
   };

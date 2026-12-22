@@ -12,7 +12,10 @@ module.exports = async function workflows({ browser, url, errors }) {
     window.files = storage;
     window.BookStark = { files: {
       write: async (file, bytes) => storage.set(file, bytes),
-      read: async (file) => { if (!storage.has(file)) throw Error('missing'); return storage.get(file); },
+      read: async (file) => { if (!storage.has(file)) throw Error('file_not_found'); return storage.get(file); },
+      copy:async(src,dest)=>{if(!storage.has(src))throw Error('not_found');if(storage.has(dest))throw Error('already_exists');const bytes=Uint8Array.from(storage.get(src));storage.set(dest,bytes);return {path:dest,is_directory:false,size:bytes.length};},
+      list: async dir => [...storage.keys()].filter(p=>p.startsWith(dir+'/')&&!p.slice(dir.length+1).includes('/')).map(path=>({path,is_directory:false})),
+      remove: async file => {storage.delete(file);},
     } };
     HTMLCanvasElement.prototype.getContext = () => null;
     window.normalSave = Storage.prototype.setItem;
@@ -179,6 +182,18 @@ module.exports = async function workflows({ browser, url, errors }) {
   assert.deepEqual(await read(), saved);
   assert.equal(await page.locator('.memo-card').count(), 14);
   await failWrites(false);
+  // Preserve local-mode coverage above, while giving snapshots the same two
+  // isolated versioned namespaces the installed app receives from the host.
+  const indexFixture = require('./fixtures/automatic-index.cjs');
+  const manualIndex = await page.evaluateHandle(indexFixture);
+  const autoIndex = await page.evaluateHandle(indexFixture);
+  await page.evaluate(([manual,auto]) => {
+    window.BookStark.db = {open: name => {
+      if(name==='nav-snapshot-history')return manual;
+      if(name==='nav-auto-history')return auto;
+      throw Error('unexpected snapshot fixture namespace');
+    }};
+  }, [manualIndex,autoIndex]);
   await backup('#saveSnapshotBtn');
   await backup('#loadSnapshotBtn');
   assert.match(await page.innerText('#restoreDialog'), /合并去重后/);
@@ -217,13 +232,13 @@ module.exports = async function workflows({ browser, url, errors }) {
   assert.equal(combined.notes.find((note) => note.content === '公司备忘').linkId, site.id);
   assert.equal(combined.notes.find((note) => note.id === 'n2').content, beforeImport.notes.find((n) => n.id === 'n2').content);
   const rotated = await page.evaluate(async () => {
-    const { availableSnapshots, saveWorkspaceSnapshot } = await import('./platform/snapshots.js');
+    const { availableSnapshots, readSnapshot, saveWorkspaceSnapshot } = await import('./platform/snapshots.js');
     for (let i = 0; i < 6; i++) {
       await saveWorkspaceSnapshot({ links: [], notes: [], serial: i }, true);
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     const versions = await availableSnapshots();
-    return { auto: versions.filter((v) => v.slot >= 2).map((v) => v.data.serial),
+    return { auto: await Promise.all(versions.filter((v) => v.slot >= 2).map(async (v) => (await readSnapshot(v.slot)).data.serial)),
       manualCount: versions.find((v) => v.slot === 0).data.notes.length };
   });
   assert.deepEqual(rotated, { auto: [5, 4, 3, 2, 1], manualCount: saved.notes.length });

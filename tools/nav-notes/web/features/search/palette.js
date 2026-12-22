@@ -49,15 +49,13 @@ function results(q, scope) {
   if (viewPrefs.showNotes && scope !== 'links') {
     for (const note of data.notes) {
       if (!!note.archived !== (scope === 'archive') || !includes(note.content)) continue;
-      const parts = commands(note);
       if (scope === 'commands') {
-        for (const part of parts.filter(includes)) notes.push({ note, snippet: part });
-      } else notes.push({ note, snippet: parts.find(includes) || (!q ? parts[0] : '') });
+        for (const part of commands(note).filter(includes)) notes.push({ note, snippet: part });
+      } else notes.push({ note });
     }
   }
   const snippets = scope === 'all' ? notes.flatMap(({note}) =>
     commands(note).filter(includes).map(snippet => ({note, snippet}))) : [];
-  if (scope === 'all' || scope === 'notes') for (const row of notes) row.snippet = '';
   return { links, notes, snippets };
 }
 

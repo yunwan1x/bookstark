@@ -323,22 +323,24 @@ export function bindNoteEditor() {
       : [update({ id: genId(), createdAt: now }), ...data.notes];
     const message = archived ? '已保存到归档' : '速记已保存';
     const host = usingRecords();
-    if (host) draft();
-    const submittedDraft = host && readDraft(edit.key);
-    if (!commitData({ notes }, message)) return;
-    if (!host) {
-      finish();
-      refresh();
-      showToast(message);
-      return;
-    }
-    // Snapshot this write, rather than waiting for unrelated submissions.
-    const confirmation = settled();
+    draft();
+    const submittedDraft = readDraft(edit.key), submittedText = field.value;
+    const accepted = commitData({ notes }, message, false, {noteId:edit.id});
+    if (host && !accepted) return;
+    // Capture the host receipt before the first await; local writes provide their own receipt.
+    const confirmation = host ? settled() : accepted;
     pendingEdits.add(edit.key);
     $('editStatus').textContent = waitingSave;
     let response;
     try {
       response = await confirmation;
+      if (!host && !response) {
+        if (activeEdit === edit && edit.open) {
+          writeDraft(edit.key,draftValue());
+          $('editStatus').textContent = failedSave;
+        }
+        return;
+      }
     } catch {
       if (activeEdit?.key === edit.key && activeEdit.open) $('editStatus').textContent = failedSave;
       showToast(failedSave);
@@ -347,10 +349,17 @@ export function bindNoteEditor() {
       pendingEdits.delete(edit.key);
     }
     const latestDraft = readDraft(edit.key);
-    if (latestDraft === submittedDraft) {
-      writeDraft(edit.key);
-      if (activeEdit?.key === edit.key && activeEdit.open) fold();
-    } else if (edit.id && latestDraft && submittedDraft &&
+    const sameLocalEditor = !host && activeEdit === edit && edit.open &&
+      field.value === submittedText && JSON.stringify(metadata(draftValue())) === JSON.stringify(desired);
+    const sameSubmission = host ? latestDraft === submittedDraft
+      : JSON.stringify(latestDraft) === JSON.stringify(submittedDraft) &&
+        (activeEdit !== edit || !edit.open || sameLocalEditor);
+    if (sameSubmission) writeDraft(edit.key);
+    // Another tab's draft is not ours to remove, but it needn't keep our
+    // already-confirmed dialog open when our own inputs have not changed.
+    if (sameLocalEditor || host && sameSubmission && activeEdit?.key === edit.key && activeEdit.open) fold();
+    else if (edit.id && latestDraft && submittedDraft &&
+        (host || activeEdit === edit && edit.open && latestDraft.text === field.value) &&
         latestDraft.base === submittedDraft.base &&
         JSON.stringify(latestDraft.baseMeta) === JSON.stringify(submittedDraft.baseMeta) &&
         data.notes.find(n => n.id === edit.id)?.content === content) {
@@ -370,6 +379,6 @@ export function bindNoteEditor() {
   };
   $('deleteNote').onclick = async () => {
     if (activeEdit && pendingEdits.has(activeEdit.key)) return showToast(waitingSave);
-    if (await confirmDelete('速记')) recycle('notes', new Set([form.dataset.id]), finish);
+    if (await confirmDelete('速记')) await recycle('notes', new Set([form.dataset.id]), finish);
   };
 }

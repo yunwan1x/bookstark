@@ -1,5 +1,6 @@
 import { WORKSPACE_SNAPSHOT_PATH } from './storage.js';
 import { usingRecords, snapshotParts, settled, hydrateNotes } from './records.js';
+import { listAutomatic, readAutomatic, saveAutomatic } from './auto-history.js';
 
 export const slots = [
   WORKSPACE_SNAPSHOT_PATH,
@@ -73,7 +74,8 @@ async function readSlot(slot, file = slots[slot]) {
   };
 }
 export async function readSnapshot(slot = 0) {
-  const file = slot < 2 ? manualPaths(await readManualIndex(manualDB(), true))[slot] : slots[slot];
+  if (slot >= 2) return readAutomatic(slot);
+  const file = manualPaths(await readManualIndex(manualDB(), true))[slot];
   const record = await readSlot(slot, file);
   if (!record.manifest) return record;
   const { settings, parts } = record.manifest;
@@ -98,11 +100,16 @@ async function listSnapshots(reads) {
     .map((x) => x.value)
     .sort((a, b) => (b.time || 0) - (a.time || 0));
 }
-const autoReads = () => slots.slice(2).map((_, i) => readSlot(i + 2));
 
 export async function availableSnapshots() {
   const manual = readManualIndex(manualDB(), true).then(manualPaths);
-  return listSnapshots([0, 1].map((i) => manual.then((paths) => readSlot(i, paths[i]))).concat(autoReads()));
+  const [saved, auto] = await Promise.all([
+    listSnapshots([0, 1].map((i) => manual.then((paths) => readSlot(i, paths[i])))),
+    listAutomatic().catch(() => null),
+  ]);
+  const result = saved.concat(auto || []).sort((a, b) => (b.time || 0) - (a.time || 0));
+  if (!auto) result.partial = true; // Absence and a temporarily unreadable directory are different.
+  return result;
 }
 
 async function pruneManualFiles(files, db, committed) {
@@ -171,27 +178,14 @@ export async function saveWorkspaceSnapshot(data, automatic = false) {
   }
   await settled();
   await hydrateNotes(data);
-  const versions = await listSnapshots(autoReads());
-  const free = slots.findIndex((_, i) => i >= 2 && !versions.some((x) => x.slot === i));
-  const target = slots[free === -1 ? versions.at(-1).slot : free];
-  if (!usingRecords() || !crypto.subtle) {
-    await files.write(target, encode({ ...data, snapshotTime: Date.now() }));
-    return;
+  if (!globalThis.crypto?.subtle) throw Error('自动快照需要安全工作区');
+  if (!usingRecords()) return saveAutomatic({ full: structuredClone(data) });
+  // Capture one coherent version before hashing or doing host I/O.
+  const { settings, output } = snapshotParts(), chunks = new Map();
+  const counts = { links: 0, notes: 0, trash: 0 };
+  for (const [key, rows] of output) {
+    chunks.set(key, encode(rows));
+    counts[key.split('-')[0]] += rows.length;
   }
-  const { settings, output } = snapshotParts();
-  const parts = {},
-    counts = { links: 0, notes: 0, trash: 0 };
-  const known = new Set(versions.flatMap((x) => Object.values(x.manifest?.parts || {})));
-  for (const [name, records] of output) {
-    const bytes = encode(records),
-      id = await digest(bytes);
-    parts[name] = id;
-    counts[name.split('-')[0]] += records.length;
-    if (!known.has(id)) await files.write(path(id), bytes);
-  }
-  // Publish the manifest last. A failed upload cannot corrupt an older snapshot.
-  await files.write(
-    target,
-    encode({ format: 'nav-shards-1', snapshotTime: Date.now(), settings, counts, parts }),
-  );
+  return saveAutomatic({ chunks, settings: structuredClone(settings), counts });
 }

@@ -4,7 +4,7 @@ import { $, esc, genId, showToast } from '../../ui/dom.js';
 import { data, commitData } from '../../app/store.js';
 import { refresh } from '../../ui/sheet.js';
 
-export function recycle(kind, ids, onSuccess) {
+export async function recycle(kind, ids, onSuccess) {
   const entries = [];
   const kept = data[kind].filter((item, index) => {
     if (!ids.has(item.id)) return true;
@@ -13,13 +13,13 @@ export function recycle(kind, ids, onSuccess) {
   });
   if (
     !entries.length ||
-    !commitData(
+    !(await commitData(
       {
         [kind]: kept,
         trash: [...entries, ...(data.trash || [])],
       },
       '已移入回收站',
-    )
+    ))
   )
     return false;
   updateCount();
@@ -29,7 +29,7 @@ export function recycle(kind, ids, onSuccess) {
   return true;
 }
 
-function recover(ids) {
+async function recover(ids) {
   const targets = new Set(ids);
   const entries = (data.trash || []).filter((entry) => targets.has(entry.id));
   if (!entries.length) return false;
@@ -45,7 +45,7 @@ function recover(ids) {
     }
     patch[kind].splice(index, 0, item);
   }
-  if (!commitData(patch, '已恢复')) return false;
+  if (!(await commitData(patch, '已恢复'))) return false;
   updateCount();
   refresh();
   showToast('已恢复 ' + entries.length + ' 项');
@@ -127,12 +127,12 @@ export function bindTrash() {
     $('recoverAll').disabled = !selected.size;
     $('recoverAll').textContent = selected.size ? '恢复所选（' + selected.size + '）' : '恢复所选';
   };
-  panel.onclick = (event) => {
+  panel.onclick = async (event) => {
     const btn = event.target.closest('button');
     if (!btn) return;
     if (btn.id === 'confirmPurge' && purge.length) {
       const ids = new Set(purge);
-      if (!commitData({ trash: data.trash.filter((row) => !ids.has(row.id)) }, '已永久删除')) return;
+      if (!(await commitData({ trash: data.trash.filter((row) => !ids.has(row.id)) }, '已永久删除'))) return;
       updateCount();
       showToast('已永久删除 ' + ids.size + ' 项');
     }
@@ -162,7 +162,7 @@ export function bindTrash() {
         : picking
           ? selected
           : visible().map((x) => x.id);
-      if (!recover(ids)) return;
+      if (!(await recover(ids))) return;
       picking = false;
     }
     draw();

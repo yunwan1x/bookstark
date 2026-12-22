@@ -51,9 +51,13 @@ async function main() {
       return receipt;
     },
   };
-  global.window={addEventListener(){},BookStark:{db:{open:()=>db},files:{
+  const automatic=require('./fixtures/automatic-index.cjs')();
+  global.window={addEventListener(){},BookStark:{db:{open:name=>name==='nav-auto-history'?automatic:db},files:{
     async read(k){if(!files.has(k))throw Error('file_not_found');return Uint8Array.from(files.get(k));},
-    async write(k,bytes){files.set(k,Uint8Array.from(bytes));}
+    async write(k,bytes){files.set(k,Uint8Array.from(bytes));},
+    async copy(src,dest){if(!files.has(src))throw Error('not_found');if(files.has(dest))throw Error('already_exists');const raw=Uint8Array.from(files.get(src));files.set(dest,raw);return {path:dest,is_directory:false,size:raw.length};},
+    async list(dir){return [...files.keys()].filter(p=>p.startsWith(dir+'/')).map(path=>({path,is_directory:false}));},
+    async remove(k){files.delete(k);}
   }}};
   global.localStorage={getItem:()=>null,setItem(){}};
   global.document={getElementById:id=>id==='syncStatus'?badge:toast,querySelectorAll:()=>[],dispatchEvent(){},
@@ -133,17 +137,18 @@ async function main() {
 
 async function importCheck(root,store,records,reads,host){
   const vm=require('node:vm'),fs=require('node:fs');
-  const el=new Map(),$=id=>{if(!el.has(id))el.set(id,{id,querySelectorAll:()=>[],close(){this.open=false;}});return el.get(id);};
+  const el=new Map(),$=id=>{if(!el.has(id))el.set(id,{id,querySelectorAll:()=>[],addEventListener(){},close(){this.open=false;}});return el.get(id);};
   const preview=[],toast=[],noop=()=>{};
   const context=vm.createContext({window:{},document:{addEventListener:noop},Blob,TextEncoder,TextDecoder,
     Uint8Array,Uint16Array,Uint32Array,Int32Array,ArrayBuffer,URL,Date,setTimeout,clearTimeout,console});
   const stubs={
     'features/settings/sync.js':{bindSync:noop},
+    'app/defaults.js':{ensureNetworks:()=>{}},
     'platform/records.js':{needsNotes:records.needsNotes,settled:records.settled},
     'features/settings/history.js':{scheduleSnapshot:noop,resumeSnapshots:noop,refreshSnapshots:noop},
     'ui/dom.js':{$,showToast:t=>toast.push(t)},
     'app/store.js':{data:store.data,state:store.state,viewPrefs:store.viewPrefs,saveViewPrefs:noop,commitData:store.commitData,
-      restoreData:store.restoreData,validateData:store.validateData,ensureNotes:store.ensureNotes},
+      restoreData:store.restoreData,acceptRestoredData:store.acceptRestoredData,validateData:store.validateData,ensureNotes:store.ensureNotes},
     'app/layout.js':{renderAll:noop},'features/settings/drawer.js':{closeSettingsMenu:noop},
     'platform/snapshots.js':{saveWorkspaceSnapshot:noop,readSnapshot:noop},
     'features/settings/merge.js':{mergeData:(a,b)=>({...a,notes:[...a.notes,...b.notes]})},

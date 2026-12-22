@@ -5,6 +5,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const crypto=require('node:crypto');
 const { test }=require('node:test');
+const {lockFor}=require('./fixtures/local-lock.cjs');
 // Run with: node --experimental-vm-modules --test tools/nav-notes/tests/task_draft_recovery.cjs
 const root=path.resolve(process.env.NAV_NOTES_WEB || path.join(__dirname,'../web'));
 const oldText='- [ ] 准备评审\n旧备注';
@@ -89,7 +90,8 @@ async function boot({mode='local',base=oldText,backing,ls}={}){
   };}
   const win={BookStark:mode==='host'?{db:{open:bookDB}}:undefined,addEventListener(){},getSelection:()=>({isCollapsed:true})};
   class UIEvent{constructor(type,init){return event(type,init);}}
-  const ctx=vm.createContext({window:win,document:d.doc,localStorage:memory,sessionStorage:memStore(),Event:UIEvent,CustomEvent:UIEvent,
+  const ctx=vm.createContext({window:win,document:d.doc,localStorage:memory,sessionStorage:memStore(),
+    navigator:{locks:mode==='local'?lockFor(memory):undefined},queueMicrotask,Event:UIEvent,CustomEvent:UIEvent,
     setTimeout:()=>0,clearTimeout(){},Blob,URL,structuredClone,console,crypto:crypto.webcrypto,IntersectionObserver:class{observe(){} unobserve(){} disconnect(){}}});
   let notebookExports;
   const stubs={
@@ -139,7 +141,7 @@ async function boot({mode='local',base=oldText,backing,ls}={}){
   function type(text){field.value=text;field.dispatchEvent(event('input'));}
   function escape(){d.form.dispatchEvent(event('keydown',{key:'Escape',isComposing:false}));}
   function cancel(){d.form.querySelector('[data-cancel-edit]').click();}
-  function save(){d.form.requestSubmit();}
+  function save(){return d.form.onsubmit(event('submit'));}
   async function toggle(id,checked,index=0){
     const c=card(id);assert.ok(c);
     const taskLine=[...c.html.matchAll(/data-task-line="(\d+)"/g)][index]?.[1];assert.notEqual(taskLine,undefined);
@@ -174,7 +176,7 @@ for(const mode of ['local','host']) {
     const expected=typedText.replace('[ ]','[x]');
     assert.deepEqual(await cold.clickBody(id),{text:expected,status:'草稿已恢复'});
     assert.equal(cold.note(id),newTaskText,'not submitted before Save');
-    cold.save();await cold.records.settled();await tick();
+    await cold.save();await cold.records.settled();await tick();
     assert.equal(cold.note(id),expected);
     assert.deepEqual(await cold.clickBody(id),{text:expected,status:''});
     assert.equal(cold.drafts.readDraft('edit-'+id),null);
@@ -195,7 +197,7 @@ for(const mode of ['local','host']) {
     f.escape();await f.toggle(id,false,1);await f.records.settled();
     const afterUncheck=draft.replace('- [ ] 联系同事','- [x] 联系同事').replace('- [X] 写纪要','- [ ] 写纪要');
     assert.deepEqual(await f.clickBody(id),{text:afterUncheck,status:'草稿已恢复'});
-    f.save();await f.records.settled();
+    await f.save();await f.records.settled();
     assert.equal(f.note(id),afterUncheck);
   });
 
@@ -203,7 +205,7 @@ for(const mode of ['local','host']) {
     const f=await boot({mode});
     await editAndFold(f,typedText);
     const newer=oldText.replace('旧备注','外部更新的备注');
-    assert.equal(f.actualStore.commitData({notes:[{...f.actualStore.data.notes[0],content:newer}]}),true);
+    assert.equal(await f.actualStore.commitData({notes:[{...f.actualStore.data.notes[0],content:newer}]}),true);
     await f.records.settled();
     const found=await f.clickBody(id);
     assert.equal(found.text,typedText);
@@ -212,7 +214,7 @@ for(const mode of ['local','host']) {
     f.type(draft);await tick();
     assert.match(f.get('editStatus').textContent,conflictText);
     assert.equal(f.drafts.readDraft('edit-'+id).base,oldText);
-    f.save();await f.records.settled();
+    await f.save();await f.records.settled();
     assert.equal(f.note(id),newer,'cannot overwrite current saved note');
     f.escape();await tick();
     assert.equal((await f.clickBody(id)).text,draft);
@@ -235,7 +237,7 @@ test('same ordered duplicate labels can use their occurrence; ambiguous new dupl
   const found=await f.clickBody(id);
   assert.equal(found.text,ambiguous);
   assert.match(found.status,conflictText);
-  f.save();assert.equal(f.note(id),current.replace('[x]','[ ]'));
+  await f.save();assert.equal(f.note(id),current.replace('[x]','[ ]'));
 });
 
 test('a checkbox lookalike inside a code block is prose, not a saved card action',async()=>{
@@ -245,9 +247,9 @@ test('a checkbox lookalike inside a code block is prose, not a saved card action
   const draft=before+'\n下面仍有草稿';
   await editAndFold(f,draft);
   const newer=before.replace('[ ] 演示','[x] 演示');
-  assert.equal(f.actualStore.commitData({notes:[{...f.actualStore.data.notes[0],content:newer}]}),true);
+  assert.equal(await f.actualStore.commitData({notes:[{...f.actualStore.data.notes[0],content:newer}]}),true);
   const found=await f.clickBody(id);
   assert.equal(found.text,draft);
   assert.match(found.status,conflictText);
-  f.save();assert.equal(f.note(id),newer);
+  await f.save();assert.equal(f.note(id),newer);
 });

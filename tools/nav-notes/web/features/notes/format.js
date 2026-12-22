@@ -1,5 +1,6 @@
 import { editorFor, focusText } from './live-markdown.js';
-import { fenceAt } from './blocks.js';
+import { fenceAt, tableAt } from './blocks.js';
+import { picture } from './images.js';
 import { tagPrefix } from './syntax.js';
 
 const marks = { bold: '**', italic: '*', strike: '~~', highlight: '==', code: '`' };
@@ -17,6 +18,64 @@ function replace(input, start, end, value, left = value.length, right = left) {
   editorFor(input).replace(start, end, value, left, right);
 }
 
+// The editor and saved cards parse inline styles one physical line at a time.
+// Keep list/heading prefixes, attachment rows and literal blocks as Markdown,
+// rather than putting their syntax inside a pair of formatting marks.
+function multilineMark(input, start, end, mark) {
+  const value = input.value, lines = value.split('\n'), add = [], strip = [];
+  function wrap(text) {
+    const inner = text.trim();
+    if (!inner) return text;
+    const i = text.indexOf(inner);
+    return text.slice(0, i) + mark + inner + mark + text.slice(i + inner.length);
+  }
+  const gap = (a, b) => {
+    if (a < b) {
+      const t = value.slice(a, b), changed = wrap(t);
+      if (t !== changed) add.push({a, b, t: changed});
+    }
+  };
+  for (let i = 0, at = 0; i < lines.length && at < end;) {
+    const line = lines[i], tag = i === 0 ? tagPrefix(line).length : 0;
+    const body = line.slice(tag).replace(/\r$/, ''), next = n => lines[i + n]?.replace(/\r$/, '');
+    const fence = fenceAt(body, next), table = !fence && tableAt(body, next);
+    const size = fence?.size || (table ? table.rows.length + 1 : 1);
+    if (!fence && !table && body !== '---' && !picture.test(body)) {
+      const base = at + tag + (body.match(prefixPattern)?.[0].length || 0);
+      const from = Math.max(start, base), to = Math.min(end, at + line.length);
+      let pos = from;
+      // Treat already styled runs separately, including runs only partly inside
+      // the selection. Live selections can start/end inside their hidden marks.
+      for (const m of value.slice(base, at + line.length).matchAll(/(`)([^`]+)\1|(\*\*|~~|==|\*)([^\s].*?)\3/g)) {
+        if (m[3] !== mark) continue;
+        const a = base + m.index, b = a + m[0].length;
+        if (b <= from || a >= to) continue;
+        gap(pos, Math.min(to, a));
+        const lo = Math.max(from, a + mark.length), hi = Math.min(to, b - mark.length);
+        if (lo < hi) {
+          const left = wrap(value.slice(a + mark.length, lo));
+          const right = wrap(value.slice(hi, b - mark.length));
+          strip.push({a, b, t:left + value.slice(lo, hi) + right, left:left.length, right:right.length});
+        }
+        pos = b;
+      }
+      gap(pos, to);
+    }
+    for (let n = 0; n < size; n++) at += lines[i++].length + 1;
+  }
+  // Style just the gaps in a mixed selection. Toggle off only if every chosen
+  // nonblank piece was styled; keep both sides of partially selected runs.
+  const edits = add.length ? add : strip;
+  if (!edits.length) return;
+  const first = edits[0], last = edits.at(-1);
+  const left = Math.min(start, first.a), right = Math.max(end, last.b);
+  let output = '', pos = left;
+  for (const e of edits) { output += value.slice(pos, e.a) + e.t; pos = e.b; }
+  output += value.slice(pos, right);
+  return replace(input, left, right, output, first.a < start ? first.left : 0,
+    output.length - (last.b > end ? last.right : 0));
+}
+
 export function format(input, type, slash = false) {
   focusText(input);
   if (type === 'undo' || type === 'redo') return editorFor(input).history(type);
@@ -26,6 +85,7 @@ export function format(input, type, slash = false) {
   const put = (...args) => replace(input, start, end, ...args);
   const mark = marks[type];
   if (mark) {
+    if (type !== 'code' && selected.includes('\n')) return multilineMark(input, start, end, mark);
     if (selected.startsWith(mark) && selected.endsWith(mark) && selected.length > 2 * mark.length) {
       const clean = selected.slice(mark.length, -mark.length);
       return put(clean, 0, clean.length);

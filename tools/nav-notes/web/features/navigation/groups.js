@@ -149,14 +149,14 @@ export function bindGroups(renderGrid) {
     if (groupAt(e)) e.dataTransfer.setData('application/x-bookstark-group', groupAt(e));
   };
   tabs.ondragover = e => { if (groupAt(e)) e.preventDefault(); };
-  tabs.ondrop = e => {
+  tabs.ondrop = async e => {
     e.preventDefault();
     const groupOrder = orderedGroups();
     const from = groupOrder.indexOf(e.dataTransfer.getData('application/x-bookstark-group'));
     const to = groupOrder.indexOf(groupAt(e));
     if (from < 0 || to < 0 || from === to) return;
     groupOrder.splice(to, 0, groupOrder.splice(from, 1)[0]);
-    if (commitData({ groupOrder }, '已调整分组顺序')) renderGroupTabs();
+    if (await commitData({ groupOrder }, '已调整分组顺序')) renderGroupTabs();
   };
   tabs.onclick = (e) => {
     if (e.target.id === 'newGroup') {

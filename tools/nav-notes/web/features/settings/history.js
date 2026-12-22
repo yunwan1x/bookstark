@@ -30,13 +30,13 @@ export function scheduleSnapshot() {
     pending = false;
     writing = true;
     try {
-      await saveWorkspaceSnapshot(data, true);
-      lastError = '';
+      const saved = await saveWorkspaceSnapshot(data, true);
+      lastError = saved?.cleanupPending ? '自动快照已保存，旧文件将在下次安全整理' : '';
       try {
         localStorage.setItem(lastKey, String(Date.now()));
         if (!pending) localStorage.removeItem(pendingKey);
       } catch {}
-      $('snapshotHint').textContent = '自动快照已写入工作区';
+      $('snapshotHint').textContent = lastError || '自动快照已写入工作区';
       if (!$('settingsMenu').hidden && !$('backup').hidden) refreshSnapshots();
     } catch {
       lastError = '自动快照失败，请检查工作区空间或导出 ZIP';
@@ -65,7 +65,7 @@ export async function refreshSnapshots() {
   if (!connected) return;
   const versions = await availableSnapshots();
   if (request !== generation) return;
-  hint.textContent = lastError || (versions.length ? '' : '暂无可用快照');
+  hint.textContent = lastError || (versions.partial ? '自动快照历史暂不可读，请稍后重试' : versions.length ? '' : '暂无可用快照');
   for (const { slot, time, counts } of versions) {
     const row = document.createElement('div');
     const id = slot === 0 ? 'loadSnapshotBtn' : slot === 1 ? 'loadPreviousBtn' : 'loadAuto' + slot;

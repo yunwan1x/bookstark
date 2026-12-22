@@ -1,10 +1,11 @@
 import { bindSync } from './sync.js';
 import { pack, unpack } from './archive.js';
-import { needsNotes, settled } from '../../platform/records.js';
+import * as records from '../../platform/records.js';
 import { scheduleSnapshot, resumeSnapshots, refreshSnapshots } from './history.js';
 import { $, showToast } from '../../ui/dom.js';
 
-import { data, state, viewPrefs, saveViewPrefs, commitData, restoreData, validateData, ensureNotes } from '../../app/store.js';
+import { data, state, viewPrefs, saveViewPrefs, commitData, restoreData, acceptRestoredData, validateData, ensureNotes } from '../../app/store.js';
+import { ensureNetworks } from '../../app/defaults.js';
 import { renderAll } from '../../app/layout.js';
 import { closeSettingsMenu } from './drawer.js';
 import { saveWorkspaceSnapshot, readSnapshot } from '../../platform/snapshots.js';
@@ -13,38 +14,74 @@ import { mergeData } from './merge.js';
 import { sheet, button } from '../../ui/sheet.js';
 import { setEditing } from '../../ui/edit-mode.js';
 
-function restore(source, images = new Map()) {
+async function currentView() {
+  if (window.BookStark?.db) return records.readBackupView(validateData);
+  if (records.needsNotes() && !(await ensureNotes())) throw Error('无法读取完整速记');
+  return { data: validateData(data), local: data };
+}
+
+async function restore(source, images = new Map()) {
   const parsed = validateData(source);
-  const merged = mergeData(data, parsed);
+  const view = await currentView();
+  const merged = mergeData(view.data, parsed);
   const summary = (d) => d.links.length + ' 个网址 · ' + d.notes.length + ' 条速记 · ' +
     '回收站 ' + (d.trash?.length || 0) + ' 项';
   const dialog = sheet('restoreDialog', '恢复前预览',
-    '<p>当前数据</p><strong>' + summary(data) + '</strong><p>备份内容</p><strong>' +
+    '<p>当前数据</p><strong>' + summary(view.data) + '</strong><p>备份内容</p><strong>' +
     summary(parsed) + (images.size ? ' · ' + images.size + ' 张原图' : '') + '</strong><p>合并去重后</p><strong>' + summary(merged) +
     '</strong><p class="quiet">合并保留当前记录。覆盖会替换当前网址、速记和回收站。</p>',
     button('replaceData', '覆盖恢复', 'btn-danger-ghost') + button('mergeData', '合并去重', 'btn-primary'));
+  let applying = false;
+  dialog.oncancel = (e) => { if (applying) e.preventDefault(); };
+  dialog.addEventListener('click', (e) => {
+    if (applying && e.target === dialog) e.stopImmediatePropagation();
+  }, true);
   async function apply(next) {
+    if (applying) return;
+    applying = true;
     const controls = dialog.querySelectorAll('button');
     controls.forEach(b => b.disabled = true);
+    let result;
     try {
+      const active = () => {
+        if (!dialog.open) return false;
+        if (window.BookStark?.db && (document.querySelector('#editNoteForm[data-inline],#noteDialog[open],#linkDialog[open]') ||
+            $('noteInput')?.value?.trim())) throw Error('请先保存或收起正在编辑的内容，然后再恢复');
+        return true;
+      };
+      if (!active()) return;
       if (images.size && !window.BookStark?.images) throw Error('未连接工作区，无法写入图片');
+      if (images.size && view.index) await records.checkBackupView(view, validateData);
       for (const [id, bytes] of images) {
         if (!dialog.open) return;
-        await window.BookStark.images.write(id, bytes);
+        if ((await window.BookStark.images.write(id, bytes))?.offlineQueued)
+          throw Error('图片尚未同步，请联网后重试');
       }
-      if (!dialog.open || !restoreData(next)) return;
-      await settled();
-    } catch {
-      showToast('恢复失败，请检查图片和剩余空间');
+      if (view.index) {
+        // restoreData also ensures the built-in environments. Do so before CAS,
+        // so the data visible after success is exactly the data stored remotely.
+        ensureNetworks(next);
+        result = await records.restoreBackupView(view, next, validateData, acceptRestoredData, active);
+        if (!result) return;
+      } else {
+        if (!dialog.open) return;
+        if (data !== view.local) throw Error('工作区已变化，请重新预览');
+        if (!(await restoreData(next))) return;
+        await records.settled();
+      }
+    } catch (err) {
+      showToast('恢复未完成：' + err.message);
       return;
     } finally {
+      applying = false;
       controls.forEach(b => b.disabled = false);
     }
     dialog.close();
     setEditing('');
     $('globalSearch').value = state.searchQuery = '';
     renderAll();
-    showToast('已恢复 ' + data.links.length + ' 个网址，' + data.notes.length + ' 条速记');
+    if (result === 'concurrent') showToast('恢复时其他窗口也更新了数据，已保留最新内容，请重新预览核对');
+    else showToast('已恢复 ' + data.links.length + ' 个网址，' + data.notes.length + ' 条速记');
   }
   $('mergeData').onclick = () => apply(merged);
   $('replaceData').onclick = () => {
@@ -53,7 +90,7 @@ function restore(source, images = new Map()) {
       button('confirmReplace', '确认覆盖', 'btn-danger-ghost'));
     $('confirmReplace').onclick = () => {
       confirmDialog.close();
-      apply(parsed);
+      return apply(parsed);
     };
   };
 }
@@ -66,9 +103,9 @@ async function snapshot(save, slot = 0) {
       $('saveSnapshotBtn').disabled = true;
       await saveWorkspaceSnapshot(data);
       showToast('工作区快照已保存');
-    } else restore((await readSnapshot(slot)).data);
-  } catch {
-    showToast(save ? '工作区快照保存失败' : '快照不存在或内容无效');
+    } else await restore((await readSnapshot(slot)).data);
+  } catch (err) {
+    showToast(save ? '工作区快照保存失败' : '无法预览快照：' + err.message);
   } finally {
     if (save) {
       $('saveSnapshotBtn').disabled = false;
@@ -90,11 +127,13 @@ export function bindBackup() {
   $('exportZipBtn').onclick = async () => {
     $('exportZipBtn').disabled = true;
     try {
-      await settled();
+      const view = await currentView();
+      const blob = await pack(view.data);
+      if (view.index) await records.checkBackupView(view, validateData);
       closeSettingsMenu();
-      download(await pack(data), 'zip');
+      download(blob, 'zip');
     } catch (error) {
-      showToast('导出失败，请检查图片和备份大小。' + error.message);
+      showToast('导出失败：' + error.message);
     } finally {
       $('exportZipBtn').disabled = false;
     }
@@ -106,13 +145,13 @@ export function bindBackup() {
     if (!file) return;
     $('importZipBtn').disabled = true;
     try {
-      const backup = await unpack(file);
-      // The empty navigation board also opens this picker, without opening Settings first.
-      if (needsNotes() && !(await ensureNotes())) return;
+      let backup;
+      try { backup = await unpack(file); }
+      catch { throw Error('ZIP 校验失败，请选择完整的速记备份（最大 256 MiB）'); }
       closeSettingsMenu();
-      restore(backup.data, backup.images);
-    } catch {
-      showToast('ZIP 校验失败，请选择完整的速记备份（最大 256 MiB）');
+      await restore(backup.data, backup.images);
+    } catch (err) {
+      showToast(err.message);
     } finally {
       $('importZipBtn').disabled = false;
     }
@@ -129,10 +168,10 @@ export function bindBackup() {
     if (!saveViewPrefs()) event.target.checked = viewPrefs.autoSnapshot = !event.target.checked;
     if (viewPrefs.autoSnapshot) scheduleSnapshot();
   };
-  $('clearSamplesBtn').onclick = () => {
+  $('clearSamplesBtn').onclick = async () => {
     closeSettingsMenu();
     if (!confirm('确定永久清空全部网址、速记和回收站吗？建议先导出备份。')) return;
-    if (!commitData({ links: [], notes: [], trash: [], groupOrder: [] }, '已清空')) return;
+    if (!(await commitData({ links: [], notes: [], trash: [], groupOrder: [] }, '已清空', false, { strict: true }))) return;
     $('globalSearch').value = state.searchQuery = '';
     state.linkView = 'all';
     state.selecting = state.todoOnly = false;

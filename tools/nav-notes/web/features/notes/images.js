@@ -265,7 +265,7 @@ function picturePaste(parts, lines, atLineStart) {
 export function bindPictures(view, form) {
   let active, revision = 0, focusRevision = 0;
   const current = (batch) => view.dom.isConnected && batch.revision === revision &&
-    view.state.doc === batch.state.doc && (!batch.paste || (
+    view.state.doc === batch.state.doc && (!(batch.paste || batch.drop) || (
       batch.focusRevision === focusRevision && view.hasFocus &&
       view.state.selection.eq(batch.state.selection)
     ));
@@ -277,7 +277,7 @@ export function bindPictures(view, form) {
   async function run(batch) {
     try {
       while (batch.jobs.length) {
-        const { files, parts } = batch.jobs.shift();
+        const { files, parts, at } = batch.jobs.shift();
         if (!current(batch)) throw Error('编辑位置已变化，请重新粘贴或插入图片');
         const lines = [];
         const hasText = parts.some((part) => typeof part === 'string' && part.trim());
@@ -291,14 +291,23 @@ export function bindPictures(view, form) {
           }
           if (!current(batch)) throw Error('编辑位置已变化，请重新粘贴或插入图片');
         }
-        const { doc, selection: { main: range } } = batch.state;
-        const value = picturePaste(parts, lines, doc.lineAt(range.from).from === range.from);
+        // File drops insert at the pointer, even if the keyboard selection
+        // spans that position. Paste and the file picker still replace a selection.
+        const from = at ?? batch.state.selection.main.from;
+        const to = at ?? batch.state.selection.main.to;
+        const value = picturePaste(parts, lines, batch.state.doc.lineAt(from).from === from);
         if (value) {
+          const changes = { from, to, insert: value };
+          if (batch.drop && batch.jobs.length) {
+            // Later drops were measured against the same pre-insertion document.
+            const mapping = batch.state.changes(changes);
+            for (const job of batch.jobs) job.at = mapping.mapPos(job.at, 1);
+          }
           view.dispatch({
-            changes: { from: range.from, to: range.to, insert: value },
-            selection: { anchor: range.from + value.length },
+            changes,
+            selection: { anchor: from + value.length },
             scrollIntoView: true,
-            userEvent: batch.paste ? 'input.paste' : 'input.image',
+            userEvent: batch.paste ? 'input.paste' : batch.drop ? 'input.drop' : 'input.image',
           });
           batch.state = view.state;
           if (!batch.paste) view.focus();
@@ -312,16 +321,17 @@ export function bindPictures(view, form) {
     }
   }
 
-  function insert(files, parts = files.map((_, i) => i), paste = false) {
-    const job = { files, parts };
+  function insert(files, parts = files.map((_, i) => i), paste = false, at = null) {
+    const job = { files, parts, at };
+    const drop = at != null;
     if (active) {
-      // Multiple trusted pastes at the same caret queue in click order, then
-      // use the caret left by the previous insertion instead of a stale range.
-      if (paste && active.paste && active.jobs.length < 4 && current(active)) active.jobs.push(job);
-      else showToast('图片保存中，请稍后重试');
+      if (((paste && active.paste) || (drop && active.drop)) && active.jobs.length < 4 && current(active)) {
+        active.jobs.push(job);
+      } else showToast('图片保存中，请稍后重试');
       return;
     }
-    active = { paste, revision, focusRevision, state: view.state, jobs: [job] };
+    if (drop) view.focus();
+    active = { paste, drop, revision, focusRevision, state: view.state, jobs: [job] };
     void run(active);
   }
 
@@ -345,10 +355,21 @@ export function bindPictures(view, form) {
         if (!transfer?.types.includes('Files') || (type === 'paste' && !view.contentDOM.contains(e.target))) return;
         const files = type === 'dragover' ? [] : Array.from(transfer.files);
         if (type !== 'dragover' && !files.length) return;
-        const parts = type === 'paste' ? clipboardParts(transfer, files.length) : undefined;
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (type !== 'dragover') insert(files, parts, type === 'paste');
+        if (type === 'paste') return insert(files, clipboardParts(transfer, files.length), true);
+        const inside = view.contentDOM.contains(e.target);
+        if (type === 'dragover') {
+          transfer.dropEffect = inside ? 'copy' : 'none';
+          return;
+        }
+        const at = inside && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)
+          ? view.posAtCoords({ x: e.clientX, y: e.clientY }) : null;
+        if (!Number.isInteger(at) || at < 0 || at > view.state.doc.length) {
+          showToast('请将图片拖到速记正文内');
+          return;
+        }
+        insert(files, undefined, false, at);
       },
       true,
     );

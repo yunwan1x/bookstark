@@ -47,12 +47,12 @@ export function bindBatch() {
     else for (const card of cards) selected.add(card.dataset.linkId);
     syncBatch();
   };
-  $('batchGroup').onchange = ({ target }) => {
+  $('batchGroup').onchange = async ({ target }) => {
     if (!target.selectedIndex) return;
     const group = target.value || prompt('新分组名称');
     target.selectedIndex = 0;
     const count = selected.size;
-    if (group && changeGroup(selected, group)) {
+    if (group && await changeGroup(selected, group)) {
       setEditing('');
       showToast('已移动 ' + count + ' 个网址');
     }
