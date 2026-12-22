@@ -671,25 +671,36 @@ function computePrintLayout(paperKey = state.paper) {
   const usableH = Math.max(1, ph - margin * 2);
 
   // Try normal vs rotated photo orientation and pick whichever packs more photos
-  const colsA = Math.max(1, Math.floor((usableW + gap) / (iw + gap)));
-  const rowsA = Math.max(1, Math.floor((usableH + gap) / (ih + gap)));
+  const colsA = Math.floor((usableW + gap) / (iw + gap));
+  const rowsA = Math.floor((usableH + gap) / (ih + gap));
   const countA = colsA * rowsA;
 
-  const colsB = Math.max(1, Math.floor((usableW + gap) / (ih + gap)));
-  const rowsB = Math.max(1, Math.floor((usableH + gap) / (iw + gap)));
+  const colsB = Math.floor((usableW + gap) / (ih + gap));
+  const rowsB = Math.floor((usableH + gap) / (iw + gap));
   const countB = colsB * rowsB;
 
   const rotated = countB > countA;
-  const cols = rotated ? colsB : colsA;
-  const rows = rotated ? rowsB : rowsA;
+  const count = rotated ? countB : countA;
+  const cols = count ? (rotated ? colsB : colsA) : 0;
+  const rows = count ? (rotated ? rowsB : rowsA) : 0;
   const cellW = rotated ? ih : iw;
   const cellH = rotated ? iw : ih;
 
-  return { paper, pw, ph, cols, rows, count: cols * rows, rotated, cellW, cellH, gap, margin };
+  return { paper, pw, ph, cols, rows, count, rotated, cellW, cellH, gap, margin };
 }
 
-function renderPrintSheet(canvas, dpi = 150) {
-  const layout = computePrintLayout(state.paper);
+function printFitMessage(layout) {
+  return `${layout.paper.short} 相纸在当前边距内放不下完整照片。请换大一号相纸，或调整照片尺寸、边距。`;
+}
+
+function getExportPrintLayout() {
+  const layout = computePrintLayout();
+  if (layout.count) return layout;
+  showToast(printFitMessage(layout));
+  return null;
+}
+
+function renderPrintSheet(canvas, dpi = 150, layout = computePrintLayout()) {
   const wPx = mmToPx(layout.pw, dpi);
   const hPx = mmToPx(layout.ph, dpi);
   canvas.width = wPx;
@@ -699,6 +710,7 @@ function renderPrintSheet(canvas, dpi = 150) {
   // Crisp photo paper white background
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, wPx, hPx);
+  if (!layout.count) return layout;
 
   // Render primary & optional secondary color single photo
   const singleW = mmToPx(state.spec.wMm, dpi);
@@ -709,8 +721,9 @@ function renderPrintSheet(canvas, dpi = 150) {
   primaryTile.height = singleH;
   renderIdPhotoToCanvas(primaryTile, state.bgColor);
 
+  const mixed = state.mixColor && layout.count > 1;
   let secondaryTile = primaryTile;
-  if (state.mixColor) {
+  if (mixed) {
     const altColor = state.bgColor.toUpperCase() === '#FFFFFF' ? '#438EDB' : '#FFFFFF';
     secondaryTile = document.createElement('canvas');
     secondaryTile.width = singleW;
@@ -728,10 +741,12 @@ function renderPrintSheet(canvas, dpi = 150) {
   const startY = Math.round((hPx - gridH) / 2);
 
   const splitRow = Math.ceil(layout.rows / 2);
+  const splitCol = Math.ceil(layout.cols / 2);
 
   for (let r = 0; r < layout.rows; r++) {
-    const tile = state.mixColor && r >= splitRow ? secondaryTile : primaryTile;
     for (let c = 0; c < layout.cols; c++) {
+      const alt = layout.rows === 1 ? c >= splitCol : r >= splitRow;
+      const tile = alt ? secondaryTile : primaryTile;
       const x = startX + c * (cellWPx + gapPx);
       const y = startY + r * (cellHPx + gapPx);
 
@@ -1034,17 +1049,24 @@ function renderAll() {
   $('bgColorLabel').textContent = state.bgColor === 'gradient-blue' ? '渐变蓝' : `${state.bgName} ${state.bgColor.toUpperCase()}`;
 
   const layout = renderPrintSheet($('miniPrintCanvas'), 120);
-  $('miniPrintMeta').textContent = `${layout.paper.short} · ${layout.pw}×${layout.ph}mm · ${layout.count} 张${state.spec.name}照`;
+  const fitMessage = layout.count ? '' : printFitMessage(layout);
+  const miniMeta = fitMessage || `${layout.paper.short} · ${layout.pw}×${layout.ph}mm · ${layout.count} 张${state.spec.name}照`;
+  if ($('miniPrintMeta').textContent !== miniMeta) $('miniPrintMeta').textContent = miniMeta;
+  for (const id of ['btnDownloadSheetQuick', 'btnExportPrintJpg', 'btnExportPrintPdf', 'btnExportZipAll']) {
+    $(id).disabled = !layout.count;
+  }
+  $('btnQuickExport').disabled = state.mode === 'print' && !layout.count;
 
   if (state.mode === 'print') {
-    const fullLayout = renderPrintSheet($('fullPrintCanvas'), 150);
-    const fullW = mmToPx(fullLayout.pw, state.dpi);
-    const fullH = mmToPx(fullLayout.ph, state.dpi);
-    const mixNote = state.mixColor ? '（双底色混排）' : '';
-    $('fullPrintCaption').textContent = `${fullLayout.paper.name} · ${fullW}×${fullH} px · ${state.dpi} DPI · 共 ${fullLayout.count} 张${mixNote}`;
+    renderPrintSheet($('fullPrintCanvas'), 150, layout);
+    const fullW = mmToPx(layout.pw, state.dpi);
+    const fullH = mmToPx(layout.ph, state.dpi);
+    const mixNote = !state.mixColor ? '' : layout.count > 1 ? '（双底色混排）' : '（仅能排一张，未混排）';
+    const caption = fitMessage || `${layout.paper.name} · ${fullW}×${fullH} px · ${state.dpi} DPI · 共 ${layout.count} 张${mixNote}`;
+    if ($('fullPrintCaption').textContent !== caption) $('fullPrintCaption').textContent = caption;
     $('printDpiLabel').textContent = `${state.dpi} DPI`;
-    $('printCountLabel').textContent = `${fullLayout.count} 张 (${fullLayout.cols}×${fullLayout.rows})`;
-    renderRulers(fullLayout);
+    $('printCountLabel').textContent = layout.count ? `${layout.count} 张 (${layout.cols}×${layout.rows})` : '0 张';
+    renderRulers(layout);
   } else if (state.mode === 'compress') {
     runKbCompression();
   }
@@ -1123,9 +1145,11 @@ async function exportSinglePng() {
 }
 
 async function exportPrintJpg() {
+  const layout = getExportPrintLayout();
+  if (!layout) return;
   const { dpi, paper, spec } = state;
   const c = document.createElement('canvas');
-  renderPrintSheet(c, dpi);
+  renderPrintSheet(c, dpi, layout);
   const blob = await encodeJpeg(c, dpi, 0.96);
   if (!blob) return showToast('浏览器无法编码该尺寸的 JPG');
   downloadBlob(blob, `id-print-${paper}-${spec.id}-${dpi}dpi.jpg`);
@@ -1133,9 +1157,11 @@ async function exportPrintJpg() {
 }
 
 async function exportPrintPdf() {
+  const layout = getExportPrintLayout();
+  if (!layout) return;
   const { dpi, paper } = state;
   const c = document.createElement('canvas');
-  const layout = renderPrintSheet(c, dpi);
+  renderPrintSheet(c, dpi, layout);
   const jpgBlob = await encodeJpeg(c, dpi, 0.95);
   if (!jpgBlob) return showToast('浏览器无法编码该尺寸的冲印图');
   const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
@@ -1145,13 +1171,15 @@ async function exportPrintPdf() {
 }
 
 async function exportZipBundle() {
+  const layout = getExportPrintLayout();
+  if (!layout) return;
   const { dpi, paper, spec } = state;
   const singleC = document.createElement('canvas');
   singleC.width = mmToPx(spec.wMm, dpi);
   singleC.height = mmToPx(spec.hMm, dpi);
   renderIdPhotoToCanvas(singleC);
   const sheetC = document.createElement('canvas');
-  const layout = renderPrintSheet(sheetC, dpi);
+  renderPrintSheet(sheetC, dpi, layout);
   const [single, sheet] = await Promise.all([
     encodeJpeg(singleC, dpi, 0.96),
     encodeJpeg(sheetC, dpi, 0.95),

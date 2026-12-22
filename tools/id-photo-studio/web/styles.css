@@ -687,6 +687,11 @@ input[type="range"] {
   gap: 8px;
 }
 
+.btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
 /* Mode 2: Full Print Layout with Millimeter Rulers */
 .stage-print {
   padding: 0;

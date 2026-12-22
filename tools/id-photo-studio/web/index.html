@@ -223,7 +223,7 @@
             <h2>6 寸冲印排版预览</h2>
             <button class="link-btn" id="btnJumpPrint">全屏排版 →</button>
           </div>
-          <p class="section-sub" id="miniPrintMeta">4R · 152×102mm · 8 张一寸照</p>
+          <p class="section-sub" id="miniPrintMeta" role="status">4R · 152×102mm · 8 张一寸照</p>
 
           <div class="mini-sheet-card" id="miniSheetCard" title="点击进入冲印排版工作台">
             <canvas id="miniPrintCanvas"></canvas>
@@ -242,7 +242,7 @@
               <span class="switch"></span>
             </label>
             <label class="toggle-row">
-              <span>双底色混排（蓝 + 白）</span>
+              <span>双底色混排</span>
               <input type="checkbox" id="chkMixColor">
               <span class="switch"></span>
             </label>
@@ -282,7 +282,7 @@
             <div class="paper-shadow-box">
               <canvas id="fullPrintCanvas"></canvas>
             </div>
-            <div class="print-caption" id="fullPrintCaption">
+            <div class="print-caption" id="fullPrintCaption" role="status">
               6 寸标准相纸 (4R) · 1800×1200 px · 300 DPI · 共 8 张
             </div>
           </div>
@@ -300,8 +300,8 @@
               <div class="plan-desc">152×102mm · 自动满排当前证件规格</div>
             </button>
             <button class="plan-card" data-plan="6inch-mix">
-              <div class="plan-title">6 寸双底色混排（蓝 + 白）</div>
-              <div class="plan-desc">上半排当前底色 + 下半排纯白/蓝底，一纸两用</div>
+              <div class="plan-title">6 寸双底色混排</div>
+              <div class="plan-desc">多行按上下分色，单行按左右分色；至少需排下两张</div>
             </button>
             <button class="plan-card" data-plan="5inch-standard">
               <div class="plan-title">5 寸标准相纸 (3R)</div>
