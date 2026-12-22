@@ -3,6 +3,7 @@
   var state = {
     path: '',
     files: [],
+    filesLoadToken: 0,
     profile: null,
     query: '',
     menu: null,
@@ -92,23 +93,34 @@
         : t('webdav.password.set', '设置密码');
     });
   }
-  function loadFiles(nextPath) {
-    if (typeof nextPath === 'string') state.path = nextPath.replace(/^\/+|\/+$/g, '');
+  function setFilesPath(path) {
+    if (path === state.path) return;
+    state.path = path;
+    // Search may render while the new listing is still in flight.
+    state.files = [];
+  }
+  function loadFiles(nextPath, options) {
+    if (typeof nextPath === 'string') setFilesPath(nextPath.replace(/^\/+|\/+$/g, ''));
+    var path = state.path;
+    var loadToken = ++state.filesLoadToken;
     $('#davLoading').hidden = false;
     $('#davEmpty').hidden = true;
     $('#davLoadError').hidden = true;
     list.innerHTML = '';
     renderBreadcrumbs();
-    return request('/api/webdav/files?path=' + encodeURIComponent(state.path)).then(function (files) {
+    return request('/api/webdav/files?path=' + encodeURIComponent(path)).then(function (files) {
+      if (loadToken !== state.filesLoadToken) return;
       state.files = files || [];
       renderFiles();
     }).catch(function (error) {
-      toast(error.message);
+      if (loadToken !== state.filesLoadToken) return;
       $('#davLoadErrorMessage').textContent = error.message;
       $('#davLoadError').hidden = false;
       $('#davEmpty').hidden = true;
+      if (options && options.deferErrorToast) throw error;
+      toast(error.message);
     }).finally(function () {
-      $('#davLoading').hidden = true;
+      if (loadToken === state.filesLoadToken) $('#davLoading').hidden = true;
     });
   }
   function renderBreadcrumbs() {
@@ -480,14 +492,14 @@
       });
     }));
   }
-  function uploadFile(file) {
-    var target = joinPath(state.path, file.name);
-    toast(t('webdav.upload.hashing', '正在计算指纹：{name}', { name: file.name }));
+  function uploadFile(file, directory, name) {
+    var target = joinPath(directory, name);
+    toast(t('webdav.upload.hashing', '正在计算指纹：{name}', { name: name }));
     function sendFile() {
-      toast(t('webdav.upload.uploading', '正在上传：{name}', { name: file.name }));
+      toast(t('webdav.upload.uploading', '正在上传：{name}', { name: name }));
       var form = new FormData();
-      form.append('path', state.path);
-      form.append('file', file, file.name);
+      form.append('path', directory);
+      form.append('file', file, name);
       return request('/api/webdav/files/upload', { method: 'POST', body: form });
     }
     return hashFile(file).then(function (hash) {
@@ -496,7 +508,7 @@
     }).then(function (result) {
       if (result.action === 'linked') return result;
       if (result.action === 'prove') {
-        toast(t('webdav.upload.verifying', '正在验证文件：{name}', { name: file.name }));
+        toast(t('webdav.upload.verifying', '正在验证文件：{name}', { name: name }));
         return chunkHashes(file, result.chunk_indices, result.chunk_size, result.nonce).then(function (hashes) {
           return jsonRequest('/api/webdav/files/upload/prove', 'POST', { token: result.token, chunk_hashes: hashes });
         }).catch(function () { return sendFile(); });
@@ -504,21 +516,30 @@
       return sendFile();
     }).then(function (result) {
       toast(result && (result.action === 'linked' || result.deduplicated)
-        ? t('webdav.upload.linked', '{name} 已秒传', { name: file.name })
-        : t('webdav.upload.done', '{name} 已上传', { name: file.name }));
+        ? t('webdav.upload.linked', '{name} 已秒传', { name: name })
+        : t('webdav.upload.done', '{name} 已上传', { name: name }));
     });
   }
   function uploadFiles(files) {
-    var queue = Array.prototype.slice.call(files || []);
+    // A batch belongs to the directory where the user selected or dropped it.
+    var directory = state.path;
+    var queue = Array.prototype.map.call(files || [], function (file) { return { file: file, name: file.name }; });
+    if (!queue.length) return;
     var failed = [];
-    queue.reduce(function (promise, file) {
+    queue.reduce(function (promise, entry) {
       return promise.then(function () {
-        return uploadFile(file).catch(function (error) { failed.push(file.name + '：' + error.message); });
+        return uploadFile(entry.file, directory, entry.name).catch(function (error) { failed.push(entry.name + '：' + error.message); });
       });
-    }, Promise.resolve())
-      .then(function () { return Promise.all([loadFiles(), loadProfile()]); })
-      .then(function () { if (failed.length) toast(t('webdav.upload.failed', '{count} 个文件上传失败', { count: failed.length })); })
-      .catch(function (error) { toast(error.message); });
+    }, Promise.resolve()).then(function () {
+      var listing = state.path === directory ? loadFiles(undefined, { deferErrorToast: true }) : Promise.resolve();
+      return Promise.allSettled([listing, loadProfile()]);
+    }).then(function (refreshes) {
+      if (failed.length) {
+        toast(t('webdav.upload.failed', '{count} 个文件上传失败', { count: failed.length }));
+      } else if (refreshes.some(function (result) { return result.status === 'rejected'; })) {
+        toast(t('webdav.upload.refresh_failed', '文件已上传，但目录或用量未刷新'));
+      }
+    }).catch(function (error) { toast(error.message); });
   }
 
   $('#davBreadcrumbs').addEventListener('click', function (event) { var button = event.target.closest('[data-path]'); if (button) loadFiles(button.dataset.path); });
@@ -616,17 +637,20 @@
     var target = rawPath.replace(/^\/+|\/+$/g, '');
     if (!target) return loadFiles('');
     function tryPath(candidate) {
-      state.path = candidate;
+      setFilesPath(candidate);
+      var loadToken = ++state.filesLoadToken;
       $('#davLoading').hidden = false;
       $('#davEmpty').hidden = true;
       $('#davLoadError').hidden = true;
       list.innerHTML = '';
       renderBreadcrumbs();
-      return request('/api/webdav/files?path=' + encodeURIComponent(state.path)).then(function (files) {
+      return request('/api/webdav/files?path=' + encodeURIComponent(candidate)).then(function (files) {
+        if (loadToken !== state.filesLoadToken) return;
         state.files = files || [];
         renderFiles();
         $('#davLoading').hidden = true;
       }).catch(function (error) {
+        if (loadToken !== state.filesLoadToken) return;
         if (candidate) {
           var slash = candidate.lastIndexOf('/');
           var parent = slash > 0 ? candidate.slice(0, slash) : '';

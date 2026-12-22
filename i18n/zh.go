@@ -1102,6 +1102,7 @@ var zhMessages = map[string]string{
 	"webdav.upload.linked":                         "{name} 已秒传",
 	"webdav.upload.done":                           "{name} 已上传",
 	"webdav.upload.failed":                         "{count} 个文件上传失败",
+	"webdav.upload.refresh_failed":                 "文件已上传，但目录或用量未刷新",
 
 	// --- auth (login + register) ---
 	"auth.field.account.label":                "账号",

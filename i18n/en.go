@@ -1102,6 +1102,7 @@ var enMessages = map[string]string{
 	"webdav.upload.linked":                         "{name} linked instantly",
 	"webdav.upload.done":                           "{name} uploaded",
 	"webdav.upload.failed":                         "{count} files failed to upload",
+	"webdav.upload.refresh_failed":                 "Files uploaded, but the folder or storage usage could not be refreshed",
 
 	// --- auth (login + register) ---
 	"auth.field.account.label":                "Account",
