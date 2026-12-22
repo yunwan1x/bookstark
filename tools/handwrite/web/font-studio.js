@@ -79,9 +79,11 @@ export class FontStudioController {
     this.activeStroke = null;
     this.isDrawing = false;
 
-    // Scan channel state
+    // Scan channel state (isolated per pack + page + character signature)
     this.scanPageIndex = 0;
     this.scanThreshold = 62;
+    this.scanPageCache = new Map(); // pageKey -> { sourceImg, corners, detectedCount }
+    this.scanActiveKey = '';
     this.scanSourceImg = null; // { rgba, width, height, canvas }
     this.scanCorners = null;   // [[x,y], [x,y], [x,y], [x,y]] in source image coords
     this.scanDetectedCount = 0;
@@ -105,6 +107,7 @@ export class FontStudioController {
         this.scanPageIndex = 0;
         this.onlyMissing = false;
         this._pickFirstChar();
+        this._syncScanPageState();
         this.refresh();
       });
     });
@@ -195,7 +198,7 @@ export class FontStudioController {
       if (this.scanPageIndex > 0) {
         this.scanPageIndex--;
         this._refreshScanPageHeader();
-        if (this.scanSourceImg) this._runScanSlice();
+        this._syncScanPageState();
       }
     });
     $('btnScanNextPage').addEventListener('click', () => {
@@ -203,7 +206,7 @@ export class FontStudioController {
       if (this.scanPageIndex < total - 1) {
         this.scanPageIndex++;
         this._refreshScanPageHeader();
-        if (this.scanSourceImg) this._runScanSlice();
+        this._syncScanPageState();
       }
     });
     $('btnScanResetCorners').addEventListener('click', () => {
@@ -213,10 +216,11 @@ export class FontStudioController {
       );
       this.scanCorners = corners;
       this.scanDetectedCount = detectedCount;
+      this._saveScanPageCache();
       this._runScanSlice();
     });
     $('btnScanCommitAll').addEventListener('click', () => this.commitScannedGlyphs(true));
-    $('btnScanExportPageTtf').addEventListener('click', () => this.commitScannedGlyphs(false, true));
+    $('btnScanExportPageTtf').addEventListener('click', () => this.exportScannedPageTtf());
     $('btnScanFixWarn').addEventListener('click', () => {
       const bad = this.scanExtracted.find((x) => x.status === 'warn' || x.status === 'empty');
       if (bad) {
@@ -336,6 +340,7 @@ export class FontStudioController {
     $('studioScanMode').classList.toggle('hidden', this.channel !== 'scan');
     if (this.channel === 'scan') {
       this._refreshScanPageHeader();
+      this._syncScanPageState();
     }
   }
 
@@ -486,6 +491,57 @@ export class FontStudioController {
     return list.slice(start, start + CELLS_PER_PAGE).map((x) => x.ch);
   }
 
+  _getScanPageKey() {
+    const chars = this._getScanPageChars();
+    return `${this.packId}:${this.scanPageIndex}:${chars.join('')}`;
+  }
+
+  _saveScanPageCache() {
+    if (!this.scanSourceImg || !this.scanCorners) return;
+    const key = this._getScanPageKey();
+    this.scanActiveKey = key;
+    this.scanPageCache.set(key, {
+      sourceImg: this.scanSourceImg,
+      corners: this.scanCorners.map((pt) => [...pt]),
+      detectedCount: this.scanDetectedCount,
+    });
+  }
+
+  _clearScanView() {
+    this.scanSourceImg = null;
+    this.scanCorners = null;
+    this.scanDetectedCount = 0;
+    this.scanExtracted = [];
+    this.draggingCorner = -1;
+    $('scanOverlayCanvas').classList.add('hidden');
+    $('scanDetectBadge').classList.add('hidden');
+    $('scanEmptyHint').classList.remove('hidden');
+    $('scanStatusMeta').textContent = '';
+    $('scanStatOk').textContent = '0 / 0';
+    $('scanStatWarn').textContent = '0';
+    $('scanStatSize').textContent = '0 KB';
+    $('scanSuccessRate').textContent = '—';
+    $('scanExtractGrid').innerHTML = '';
+    $('btnScanCommitAll').disabled = true;
+    $('btnScanExportPageTtf').disabled = true;
+    $('btnScanFixWarn').disabled = true;
+  }
+
+  _syncScanPageState() {
+    const key = this._getScanPageKey();
+    if (key === this.scanActiveKey && this.scanSourceImg) return;
+    this.scanActiveKey = key;
+    const cached = this.scanPageCache.get(key);
+    if (cached) {
+      this.scanSourceImg = cached.sourceImg;
+      this.scanCorners = cached.corners.map((pt) => [...pt]);
+      this.scanDetectedCount = cached.detectedCount;
+      this._runScanSlice();
+    } else {
+      this._clearScanView();
+    }
+  }
+
   _refreshScanPageHeader() {
     const total = this._getScanTotalPages();
     this.scanPageIndex = Math.max(0, Math.min(total - 1, this.scanPageIndex));
@@ -538,6 +594,7 @@ export class FontStudioController {
       const { corners, detectedCount } = detectCornerMarkers(rgba, w, h);
       this.scanCorners = corners;
       this.scanDetectedCount = detectedCount;
+      this._saveScanPageCache();
       this._runScanSlice();
       this.showToast(t(this.getLang(), 'toastScanDetected', { n: detectedCount }));
     } catch (err) {
@@ -618,6 +675,7 @@ export class FontStudioController {
     const { corners, detectedCount } = detectCornerMarkers(rgba, pw, ph);
     this.scanCorners = corners;
     this.scanDetectedCount = detectedCount;
+    this._saveScanPageCache();
     this._runScanSlice();
     this.showToast(t(this.getLang(), 'toastScanDetected', { n: detectedCount }));
   }
@@ -777,6 +835,7 @@ export class FontStudioController {
     const endDrag = () => {
       if (this.draggingCorner >= 0) {
         this.draggingCorner = -1;
+        this._saveScanPageCache();
         this._runScanSlice();
       }
     };
@@ -784,7 +843,34 @@ export class FontStudioController {
     canvas.addEventListener('pointercancel', endDrag);
   }
 
-  async commitScannedGlyphs(goPreview = true, exportOnly = false) {
+  /**
+   * Export only the current scanned page's extracted glyphs as a standalone .ttf
+   * without writing to or overwriting the user's local font store.
+   */
+  exportScannedPageTtf() {
+    if (!this.scanSourceImg || this._getScanPageKey() !== this.scanActiveKey) return;
+    const valid = this.scanExtracted.filter((x) => x.status === 'ok' || x.status === 'warn');
+    if (!valid.length) {
+      this.showToast(t(this.getLang(), 'toastNoCustomGlyphs'));
+      return;
+    }
+    const pageGlyphs = new Map();
+    for (const item of valid) {
+      const vec = vectorizeGlyphMask(item.mask, item.width, item.height, item.ch, this.store.normalizeSize);
+      if (vec.contours.length) pageGlyphs.set(item.ch, vec);
+    }
+    const buf = this.store.compileEphemeralTtf(pageGlyphs, `BookStarkPage${this.scanPageIndex + 1}`);
+    if (!buf) {
+      this.showToast(t(this.getLang(), 'toastNoCustomGlyphs'));
+      return;
+    }
+    const filename = `handwrite-${this.packId}-page${this.scanPageIndex + 1}.ttf`;
+    this.triggerDownload(new Blob([buf], { type: 'font/ttf' }), filename);
+    this.showToast(t(this.getLang(), 'toastExportedTtf', { name: filename }));
+  }
+
+  async commitScannedGlyphs(goPreview = true) {
+    if (!this.scanSourceImg || this._getScanPageKey() !== this.scanActiveKey) return;
     const valid = this.scanExtracted.filter((x) => x.status === 'ok' || x.status === 'warn');
     if (!valid.length) return;
     let added = 0;
@@ -801,12 +887,8 @@ export class FontStudioController {
     this.onFontApplied(goPreview);
     this.refresh();
 
-    if (exportOnly) {
-      this.exportTtf();
-    } else {
-      this.showToast(t(this.getLang(), 'toastScanMerged', { n: added }), 3000);
-      if (goPreview) this.onSwitchToPreview();
-    }
+    this.showToast(t(this.getLang(), 'toastScanMerged', { n: added }), 3000);
+    if (goPreview) this.onSwitchToPreview();
   }
 
   // ---- Main UI Refresh ----
@@ -909,6 +991,7 @@ export class FontStudioController {
     $('btnStudioSyncBookStark').disabled = !hasAny;
 
     this._refreshScanPageHeader();
+    if (this.channel === 'scan') this._syncScanPageState();
   }
 
   _updateSentencePreview() {

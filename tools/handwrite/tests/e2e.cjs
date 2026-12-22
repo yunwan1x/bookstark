@@ -453,6 +453,35 @@ test('v2.0 E2E: My Font Studio screen pad, photo auto-slice, TTF export, BookSta
   // Capture Screenshot: Channel B Photo Scan & Extraction Review
   await page.screenshot({ path: path.join(ARTIFACTS, 'qa-v2-scan-template.png') });
 
+  // Regression 1: "Export Page .ttf" must be strictly read-only (never overwrite localStorage font store)
+  const storeSnapshotBeforePageExport = await page.evaluate(() => localStorage.getItem('bookstark.handwrite.myfont.v2'));
+  const [pageTtfDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#btnScanExportPageTtf'),
+  ]);
+  const pageTtfBytes = fs.readFileSync(await pageTtfDl.path());
+  const pageSfnt = String.fromCharCode(...pageTtfBytes.subarray(0, 4));
+  assert.ok(pageSfnt === 'OTTO' || (pageTtfBytes[0] === 0 && pageTtfBytes[1] === 1), `Expected valid page TTF, got ${pageSfnt}`);
+  const storeSnapshotAfterPageExport = await page.evaluate(() => localStorage.getItem('bookstark.handwrite.myfont.v2'));
+  assert.equal(
+    storeSnapshotAfterPageExport,
+    storeSnapshotBeforePageExport,
+    'Exporting current scanned page .ttf must NOT mutate or overwrite localStorage font store'
+  );
+
+  // Regression 2: Turning to page 2 must NOT reuse page 1 photo or extracted glyphs
+  await page.click('#btnScanNextPage');
+  await page.waitForSelector('#scanEmptyHint:not(.hidden)');
+  assert.equal(await page.locator('#scanOverlayCanvas').isHidden(), true, 'Page 2 without photo must hide previous canvas');
+  assert.equal(await page.locator('#scanExtractGrid .ext-card').count(), 0, 'Page 2 without photo must clear extracted grid');
+  assert.equal(await page.locator('#btnScanCommitAll').isDisabled(), true, 'Commit button must be disabled on empty page 2');
+  assert.equal(await page.locator('#btnScanExportPageTtf').isDisabled(), true, 'Export page button must be disabled on empty page 2');
+
+  // Turning back to page 1 restores page 1's cached photo session cleanly
+  await page.click('#btnScanPrevPage');
+  await page.waitForSelector('#scanOverlayCanvas:not(.hidden)');
+  assert.ok((await page.locator('#scanExtractGrid .ext-card').count()) >= 12);
+
   // Commit all sliced glyphs into My Font & jump to Preview
   const prevImgSrc = await page.getAttribute('#pageImg', 'src');
   await page.click('#btnScanCommitAll');

@@ -159,6 +159,15 @@ export class MyFontStore {
   }
 
   /**
+   * Pure read-only TTF compilation for an ephemeral glyph map (e.g. "Export this page .ttf")
+   * without mutating store glyphs, enabled state, or localStorage.
+   */
+  compileEphemeralTtf(glyphMap, familyName = 'BookStarkPageHand') {
+    if (!glyphMap || glyphMap.size === 0) return null;
+    return compileTtfBuffer(opentype, { familyName, glyphMap });
+  }
+
+  /**
    * Returns a standard TrueType (.ttf) ArrayBuffer representing the active custom font.
    * If captured glyphs exist, compiles them via opentype.js; otherwise uses imported external .ttf.
    */
