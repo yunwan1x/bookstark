@@ -5,7 +5,6 @@
   const store = window.BookStarkMarketStore;
   const member = Number(document.body.dataset.marketWorkspace?.match(/^member-(\d+)$/)?.[1]);
   const headers = { 'X-BookStark-Offline-Member': String(member), 'X-BookStark-Offline-Policy': 'reject' };
-  const attachment = (id) => 'attachments/' + id.slice(0, 2) + '/' + id;
   const references = (content) => [
     ...new Set([...content.matchAll(/!\[[^\]\n]*\]\(attachment:\/\/([a-f0-9]{64})\)/g)].map((m) => m[1])),
   ];
@@ -21,6 +20,7 @@
       meta,
       request: (options, name = 'nav-notes') =>
         store.database(...args, name, { ...options, onlineOnly: true }),
+      image: (method, key, data) => store.file(...args, method, key, data, 'image'),
       file: (method, path, data) => store.file(...args, method, path, data),
     };
   }
@@ -105,7 +105,7 @@
     }
     let content = note.content;
     for (const key of ids) {
-      const bytes = await ctx.file('GET', attachment(key));
+      const bytes = await ctx.image('GET', key);
       if ((await hash(bytes)) !== key) throw Error('附件校验失败');
       const form = new FormData();
       const first = new Uint8Array(bytes)[0];
@@ -140,5 +140,5 @@
     await bind({ blogID: ack.blog_id, version: ack.version, title });
     return target ? '笔记已更新' : '已转为私有笔记';
   }
-  window.BookStarkTransfer = { context, ask, hash, attachment, references, publish };
+  window.BookStarkTransfer = { context, ask, hash, references, publish };
 })();

@@ -345,6 +345,13 @@
     copy:(name,to)=>fileRequest('copy',name,undefined,{to})},secrets:{get:name=>fileRequest('secret_get',name),set:(name,value)=>typeof value==='string'&&value.length<=1024*1024?fileRequest('secret_set',name,undefined,{value}):Promise.reject(Error('invalid_secret')),remove:name=>fileRequest('secret_remove',name)}};
 
     window.BookStark.syncNotes=address=>fileRequest('syncNotes',address);
+    window.BookStark.images={
+      read:(key,preview=false)=>fileRequest('imageRead',key,undefined,{preview}),
+      write:async(key,value)=>{
+        const content=value instanceof Blob?await value.arrayBuffer():value instanceof ArrayBuffer?value:value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength);
+        return fileRequest('imageWrite',key,content);
+      }
+    };
     window.BookStark.publishNote=id=>fileRequest('publishNote',id);
     window.BookStark.db={open(name){
       const call=options=>fileRequest('database',name,undefined,options);
@@ -585,13 +592,15 @@
      return;
     }
     if(item.file===true){
-     const requirements={syncNotes:[true,true],publishNote:[true,true],database:[true,item.options?.op==='batch'],GET:[true,false],PUT:[false,true],list:[true,false],stat:[true,false],exists:[true,false],mkdir:[false,true],remove:[false,true],rename:[false,true],move:[false,true],copy:[true,true],secret_get:[true,false],secret_set:[false,true],secret_remove:[false,true]},required=Object.hasOwn(requirements,item.method)?requirements[item.method]:null;
-     if(!required||typeof item.name!=='string'||item.name.length>2048||!Number.isSafeInteger(item.request)||(item.method==='PUT'&&!(item.content instanceof ArrayBuffer)))return;
+     const requirements={imageRead:[true,false],imageWrite:[true,true],syncNotes:[true,true],publishNote:[true,true],database:[true,item.options?.op==='batch'],GET:[true,false],PUT:[false,true],list:[true,false],stat:[true,false],exists:[true,false],mkdir:[false,true],remove:[false,true],rename:[false,true],move:[false,true],copy:[true,true],secret_get:[true,false],secret_set:[false,true],secret_remove:[false,true]},required=Object.hasOwn(requirements,item.method)?requirements[item.method]:null;
+     if(!required||typeof item.name!=='string'||item.name.length>2048||!Number.isSafeInteger(item.request)||(['PUT','imageWrite'].includes(item.method)&&!(item.content instanceof ArrayBuffer)))return;
      const reply=value=>frame.contentWindow?.postMessage({market:token,fileReply:true,request:item.request,...value},targetOrigin);
      if(required[0]&&!meta.permissions?.read_files||required[1]&&!meta.permissions?.save_files){reply({error:'permission_denied'});return;}
      if(required[1])pendingFiles++;
      const options=item.options||{},operation={op:item.method,path:item.name,to:options.to,recursive:options.recursive===true,value:options.value};
-     const task=item.method==='syncNotes'?BookStarkSync.start(meta,item.name).then(result=>{
+     const task=item.method==='imageRead'?store.file(id,meta.revision,meta.instance,'GET',item.name,undefined,options.preview===true?'preview':'image').then(content=>({content})):
+       item.method==='imageWrite'?store.file(id,meta.revision,meta.instance,'PUT',item.name,item.content,'image').then(result=>({result})):
+       item.method==='syncNotes'?BookStarkSync.start(meta,item.name).then(result=>{
          if(result==='同步完成')setTimeout(()=>location.reload(),500);
          return {result};
        }):

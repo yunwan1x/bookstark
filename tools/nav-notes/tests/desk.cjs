@@ -125,9 +125,11 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await backup('saveSnapshotBtn');
   await backup('loadSnapshotBtn');
   await page.click('#replaceData');
+  await page.click('#confirmReplace');
   assert.equal(await page.locator('.url-tile').count(), 0);
   await backup('loadPreviousBtn');
   await page.click('#replaceData');
+  await page.click('#confirmReplace');
   await page.waitForSelector('.url-tile');
   assert.equal(await page.locator('.url-tile').count(), 12);
   await page.click('#settingsMenuBtn');

@@ -2,7 +2,7 @@
 // cookies, server-side URL fetching or cross-origin access from the sandbox.
 (() => {
   'use strict';
-  const { ask, context, hash, references, attachment } = BookStarkTransfer;
+  const { ask, context, hash, references } = BookStarkTransfer;
   const digest = (s) => hash(new TextEncoder().encode(s));
   const clean = (n) => {
     if (n == null) return null;
@@ -66,7 +66,7 @@
     }
     async function image(key) {
       if (!allowed.has(key)) throw Error('未关联的附件');
-      const bytes = await ctx.file('GET', attachment(key));
+      const bytes = await ctx.image('GET', key);
       if ((await hash(bytes)) !== key) throw Error('附件内容损坏');
       return bytes;
     }
@@ -134,7 +134,7 @@
           (await hash(bytes)) !== key
         )
           throw Error('附件校验失败');
-        const saved = await ctx.file('PUT', attachment(key), bytes);
+        const saved = await ctx.image('PUT', key, bytes);
         if (saved?.offlineQueued) throw Error('附件未传完');
       }
       return {

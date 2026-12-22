@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// FilesDB holds tool records only. Binary attachments stay in the existing DAV store.
+// FilesDB stores tool records and independently addressable images.
 var FilesDB *sql.DB
 var ErrRecordConflict = errors.New("record_conflict")
 var ErrRecordInput = errors.New("invalid_record")
@@ -36,7 +36,7 @@ func InitFilesDB(path string) error {
  CREATE VIRTUAL TABLE IF NOT EXISTS record_search USING fts5(text,tokenize='trigram');
  CREATE TRIGGER IF NOT EXISTS records_drop AFTER DELETE ON records WHEN old.body IS NOT NULL BEGIN
  DELETE FROM record_search WHERE rowid=old.seq; END;
- `)
+ ` + imageSchema)
 	if err != nil {
 		db.Close()
 		return err
@@ -85,6 +85,9 @@ func ClearToolRecords(member, id int64, root string) error {
 	}
 	defer tx.Rollback()
 	if _, err = tx.Exec("DELETE FROM records WHERE owner=? AND tool=? AND root=?", member, id, root); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("DELETE FROM tool_images WHERE owner=? AND tool=? AND root=?", member, id, root); err != nil {
 		return err
 	}
 	if _, err = tx.Exec("INSERT INTO record_resets(owner,tool,root,epoch) VALUES(?,?,?,1) ON CONFLICT(owner,tool,root) DO UPDATE SET epoch=epoch+1", member, id, root); err != nil {
@@ -176,6 +179,9 @@ func recordPage(ctx context.Context, member, id int64, root string, q RecordRequ
 					return page, err
 				}
 				if body != nil {
+					if err = indexRecordImages(tx, q.Name, r.Bucket, seq, r.Value); err != nil {
+						return page, err
+					}
 					type searchable struct{ Content, Title, Description, DefaultURL string }
 					var fields struct {
 						searchable

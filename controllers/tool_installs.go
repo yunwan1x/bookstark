@@ -517,3 +517,33 @@ func ToolDatabase(c *gin.Context) {
 	}
 	c.JSON(200, gin.H{"ok": true, "rows": page.Rows, "more": page.More, "epoch": page.Epoch})
 }
+
+func ToolImage(c *gin.Context) {
+	member, id, ok := installIdentity(c)
+	if !ok {
+		return
+	}
+	revision, instance, key := c.GetHeader("X-Tool-Revision"), c.GetHeader("X-Tool-Instance"), c.Param("digest")
+	c.Header("Cache-Control", "private, no-store")
+	var err error
+	if c.Request.Method == http.MethodPut {
+		err = models.PutToolImage(c.Request.Context(), member, id, revision, instance, key, c.Request.Body)
+		if err == nil {
+			c.JSON(200, gin.H{"ok": true})
+			return
+		}
+	} else {
+		var data []byte
+		data, err = models.ReadToolImage(c.Request.Context(), member, id, revision, instance, key, c.Query("preview") == "1")
+		if err == nil {
+			c.Header("X-Content-Type-Options", "nosniff")
+			c.Data(200, http.DetectContentType(data), data)
+			return
+		}
+	}
+	if errors.Is(err, models.ErrInvalidImage) {
+		c.JSON(400, gin.H{"error": "invalid_image"})
+		return
+	}
+	toolAPIError(c, err)
+}

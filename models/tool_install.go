@@ -538,6 +538,13 @@ func GetInstalledToolStorage(member, id int64) (*ToolStorageUsage, error) {
 			return nil, err
 		}
 	}
+	if FilesDB != nil {
+		var total int64
+		if err = FilesDB.QueryRow("SELECT COALESCE(SUM(size+preview_size),0) FROM tool_images WHERE owner=? AND tool=? AND root=?", member, id, dataRoot).Scan(&total); err != nil {
+			return nil, err
+		}
+		usage.RecordBytes += total
+	}
 	usage.TotalLogicalBytes = usage.RecordBytes + usage.ValuesBytes + usage.DataLogicalBytes + usage.AssetLogicalBytes
 	usage.TotalStoredBytes = usage.RecordBytes + usage.ValuesStoredBytes + usage.DataStoredBytes + usage.AssetStoredBytes
 	return usage, nil

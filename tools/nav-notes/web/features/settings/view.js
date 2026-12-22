@@ -49,7 +49,15 @@ export const settings = `
 <div id="crossSite" hidden><div class="snapshot-title">跨站双向同步
 <button type="button" id="syncNotesBtn">连接站点</button></div>
 <p class="quiet">仅速记与图片 · 两端确认后合并</p></div>
-<div id="workspaceStatus"></div><div class="file-actions">
+<div id="workspaceStatus"></div>
+<div id="zipBackup" hidden>
+<div class="file-actions">
+<button type="button" id="exportZipBtn"><i class="fa-solid fa-download"></i> 导出 ZIP</button>
+<button type="button" id="importZipBtn"><i class="fa-solid fa-upload"></i> 导入 ZIP</button>
+</div>
+<input type="file" hidden id="zipInput" accept=".zip,application/zip">
+<p class="quiet">ZIP 包含网址、速记、回收站和原图，最大 256 MiB。JSON 仅保留图片引用。</p>
+</div><div class="file-actions">
 <button type="button" id="exportJsonBtn"><i class="fa-solid fa-download"></i> 导出 JSON</button>
 <button type="button" id="importJsonBtn"><i class="fa-solid fa-upload"></i> 导入 JSON</button>
 </div><hr><div class="snapshot-title">工作区快照

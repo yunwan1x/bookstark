@@ -7,7 +7,7 @@
   // Legacy file_op records can contain plaintext credentials. Keep them in
   // quarantine: never count, restore, export, migrate, or replay those records.
   const dataWrite=item=>item?.kind==='data'||item?.kind==='data_gzip';
-  const safeWrite=item=>dataWrite(item)||item?.kind==='file_put'||item?.kind==='records';
+  const safeWrite=item=>dataWrite(item)||item?.kind==='file_put'||item?.kind==='image_put'||item?.kind==='records';
   const sameInstall=(item,revision,instance)=>!!revision&&!!instance&&item?.revision===revision&&item.instance===instance;
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('bookstark-market-'+workspace):null;
   const DB_NAME='bookstark-tool-offline-v1',DB_VERSION=1;
@@ -160,6 +160,8 @@
         };
       }else if(item.kind==='records'){
         cacheRecords(tx.objectStore('resources'),item,item.rows.map(r=>({...r,version:r.version+1})));
+      }else if(item.kind==='image_put'){
+        tx.objectStore('resources').put({key:resourceKey(item.toolId,item.revision,item.instance,'image',item.name),workspace,revision:item.revision,instance:item.instance,toolId:item.toolId,kind:'image',name:item.name,value:item.content,updatedAt:Date.now()});
       }else if(item.kind==='file_put'){
         tx.objectStore('resources').put({key:resourceKey(item.toolId,item.revision,item.instance,'file',item.name),workspace,revision:item.revision,instance:item.instance,toolId:item.toolId,kind:'file',name:item.name,value:item.content,updatedAt:Date.now()});
       }
@@ -297,10 +299,11 @@
     return count;
   }
 
-  async function sendFileDirect(id,revision,instance,method,name,content){
+  async function sendFileDirect(id,revision,instance,method,name,content,kind='file'){
     if(!authenticated)throw Error('login');
     if(navigator.onLine===false)throw new TypeError('offline');
-    const url='/api/tool-installs/'+id+'/files/'+name.split('/').map(encodeURIComponent).join('/');
+    if(kind!=='file'&&!/^[a-f0-9]{64}$/.test(name))throw Error('invalid_image');
+    const url=kind!=='file'?'/api/tool-installs/'+id+'/images/'+name+(kind==='preview'?'?preview=1':''):'/api/tool-installs/'+id+'/files/'+name.split('/').map(encodeURIComponent).join('/');
     const options={method,cache:'no-store',redirect:'error',headers:{...ownerHeaders,'X-Tool-Revision':revision,'X-Tool-Instance':instance}};
     if(method==='PUT'){options.headers['Content-Type']='application/octet-stream';options.body=content;}
     const response=await fetchWithCurrentCSRF(url,options);
@@ -355,6 +358,8 @@
           await request('/'+item.toolId+'/data','POST',{revision:target.revision,instance:target.instance,op:item.op,key:item.key,value:await unpackValue(item.value)});
         }else if(item.kind==='records'){
           await request('/'+item.toolId+'/db','POST',{revision:item.revision,instance:item.instance,name:item.name,epoch:item.epoch,op:'batch',rows:item.rows});
+        }else if(item.kind==='image_put'){
+          await sendFileDirect(item.toolId,target.revision,target.instance,'PUT',item.name,item.content,'image');
         }else if(item.kind==='file_put'){
           await sendFileDirect(item.toolId,target.revision,target.instance,'PUT',item.name,item.content);
         }else continue;
@@ -430,7 +435,7 @@
   async function invalidateToolFileMeta(id,revision,instance){
     const all=await idbGetAll('resources');
     for(const item of all){
-      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)&&item.kind!=='secret'&&item.kind!=='records'){
+      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)&&!['secret','records','image','preview'].includes(item.kind)){
         await idbDelete('resources',item.key);
       }
     }
@@ -664,27 +669,32 @@
     return res;
   }
 
-  async function file(id,revision,instance,method,name,content){
+  async function file(id,revision,instance,method,name,content,kind='file'){
+    if(!['file','image','preview'].includes(kind))throw Error('invalid_request');
     try{
-      const result=await sendFileDirect(id,revision,instance,method,name,content);
+      const result=await sendFileDirect(id,revision,instance,method,name,content,kind);
       if(method==='GET'&&result instanceof ArrayBuffer){
-        await idbPut('resources',{key:resourceKey(id,revision,instance,'file',name),workspace,revision,instance,toolId:Number(id),kind:'file',name,value:result.slice(0),updatedAt:Date.now()});
+        await idbPut('resources',{key:resourceKey(id,revision,instance,kind,name),workspace,revision,instance,toolId:Number(id),kind,name,value:result.slice(0),updatedAt:Date.now()});
       }else if(method==='PUT'&&content instanceof ArrayBuffer){
-        await idbPut('resources',{key:resourceKey(id,revision,instance,'file',name),workspace,revision,instance,toolId:Number(id),kind:'file',name,value:content.slice(0),updatedAt:Date.now()});
-        await syncCachedFileWrite(id,revision,instance,name,content.byteLength);
+        await idbPut('resources',{key:resourceKey(id,revision,instance,kind,name),workspace,revision,instance,toolId:Number(id),kind,name,value:content.slice(0),updatedAt:Date.now()});
+        if(kind==='file')await syncCachedFileWrite(id,revision,instance,name,content.byteLength);
       }
       return result;
     }catch(err){
       if(!isNetworkFailure(err))throw err;
       if(method==='GET'){
-        const cached=await idbGet('resources',resourceKey(id,revision,instance,'file',name));
+        const cached=await idbGet('resources',resourceKey(id,revision,instance,kind,name));
         if(cached&&cached.value instanceof ArrayBuffer)return cached.value.slice(0);
+        if(kind==='preview'){
+          const original=await idbGet('resources',resourceKey(id,revision,instance,'image',name));
+          if(original?.value instanceof ArrayBuffer)return original.value.slice(0);
+        }
         throw Object.assign(Error('offline_unavailable'),{code:'offline_unavailable'});
       }
       if(method==='PUT'){
         const copy=content instanceof ArrayBuffer?content.slice(0):new ArrayBuffer(0);
-        await enqueueOp({toolId:Number(id),kind:'file_put',revision,instance,name,content:copy});
-        await syncCachedFileWrite(id,revision,instance,name,copy.byteLength);
+        await enqueueOp({toolId:Number(id),kind:kind==='image'?'image_put':'file_put',revision,instance,name,content:copy});
+        if(kind==='file')await syncCachedFileWrite(id,revision,instance,name,copy.byteLength);
         return {offlineQueued:true};
       }
       throw err;

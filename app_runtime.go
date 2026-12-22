@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"path/filepath"
+	"time"
 
 	"bookstark/conf"
 	"bookstark/models"
@@ -53,6 +55,14 @@ func initDatabases() error {
 	if err := models.BackfillAIDefaults(); err != nil {
 		log.Printf("backfill ai defaults: %v", err)
 	}
+	go func() {
+		for {
+			if err := models.CollectToolImages(context.Background()); err != nil {
+				log.Printf("tool image cleanup skipped: %v", err)
+			}
+			time.Sleep(24 * time.Hour)
+		}
+	}()
 	return nil
 }
 

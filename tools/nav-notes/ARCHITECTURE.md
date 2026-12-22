@@ -1,4 +1,4 @@
-# 极简导航 & 随记 · v3.0.0
+# 极简导航 & 随记 · v3.1.0
 
 ## 运行结构
 
@@ -55,7 +55,7 @@ const delta = await db.changes(0, 100);
 
 旧版数据可以缺少 `groupOrder`、`trash`、网址置顶标记和速记的 `linkId`。导入和恢复共用校验和预览，合并时保留当前记录，处理环境和网址 ID 冲突后同步调整引用。覆盖恢复需单独确认。本地写入失败时保留原数据。保存提示仅反映浏览器存储写入结果，记录写入由宿主异步处理。冲突时提示导出恢复数据。
 
-工具打开并连接工作区文件接口时，`desk-saved` 事件触发自动快照调度。距上次自动快照至少 30 分钟才会再次写入。待处理标记跨刷新保留，写入期间有新更改会继续排队。手动和自动快照独立轮换。新版自动快照按 ID 分片，每片最多 256 条，写入新内容后发布清单。只在预览时读取完整分片。旧格式快照仍可读取。历史分片和附件暂不自动物理清理。
+工具打开并连接工作区文件接口时，`desk-saved` 事件触发自动快照调度。距上次自动快照至少 30 分钟才会再次写入。待处理标记跨刷新保留，写入期间有新更改会继续排队。手动和自动快照独立轮换。新版自动快照按 ID 分片，每片最多 256 条，写入新内容后发布清单。只在预览时读取完整分片。旧格式快照仍可读取。历史分片暂不自动物理清理。
 
 ## 构建与验收
 
@@ -82,3 +82,12 @@ const delta = await db.changes(0, 100);
 `features/notes/blocks.js` 统一解析表格和代码围栏。编辑区按原文位置标记单元格，保存后的卡片输出 HTML 表格。`highlight.js` 将 Prism 的分词转换为文本区间，编辑区用 CodeMirror 标记，静态视图转义后输出。单段超过 50,000 个字符时跳过分词。语言清单与离线构建在 `editor/bundle.js`。
 
 图标清单来自 npm 包 `@fortawesome/fontawesome-free@6.5.1`，可用 `python3 editor/fontawesome.py /path/to/package/metadata/icon-families.json` 重新生成 `web/platform/fa-index.js`。更新时须同步核对项目 CSS 和三种 woff2 字体。实心图标保留原名称，常规和品牌图标分别以 `regular:`、`brands:` 为前缀。彩色标志沿用 `brand-`。自动匹配仍使用原常用图标池，避免已有网址的默认图标变化。
+
+
+## 速记图片
+
+`BookStark.images.write(digest, bytes)` 写入原图，`BookStark.images.read(digest, preview)` 分别读取原图或缩略图。宿主校验 SHA-256 和实际图片格式，在 files.db 的 tool_images 中按账号、工具、数据根目录和摘要去重。tool_image_data 将原图与最长边 960 像素的预览分行存放。列表只取预览，放大、同步、转为笔记和 ZIP 导出读取原图。离线时使用 IndexedDB 缓存和写入队列。
+
+保存记录时在同一事务维护 tool_image_refs。启动后及每天检查至少 7 天未引用的图片，同时检查当前工作区手动、自动和同步前快照及其有效分片。分片缺失、损坏或读取失败时跳过该工作区。清除工作区数据会立即删除图片。
+
+ZIP 使用 fflate 0.8.3 的 zipSync 与 unzipSync，MIT 许可见 web/vendor/LICENSE-fflate.txt。仅接受未压缩条目，包含 workspace.json、workspace.sha256 和 images/ 下按摘要命名的原图。恢复时先校验全部文件，再写入去重图片，最后提交记录。失败后未被引用的图片由定期清理回收。

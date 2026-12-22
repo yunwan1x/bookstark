@@ -17,8 +17,9 @@ const assert = require('node:assert/strict');
     page.on('response', async (r) => {
       if (r.status() >= 400 && r.status() !== 404) console.log(r.url(), (await r.text()).slice(0, 128));
     });
-    const batches = [];
+    const batches = [], urls = [];
     page.on('request', (req) => {
+      urls.push(req.url());
       if (req.url().endsWith('/db')) {
         const q = req.postDataJSON();
         if (q.op === 'batch' && q.name === 'nav-notes') batches.push(q.rows);
@@ -88,6 +89,7 @@ const assert = require('node:assert/strict');
     await frame.locator('#write').click();
     const editor = frame.locator('#noteComposer .cm-content');
     await editor.pressSequentially('hello world');
+    await context.setOffline(true);
     await editor.evaluate((el) => {
       const dt = new DataTransfer();
       const bytes = Uint8Array.from(
@@ -97,7 +99,9 @@ const assert = require('node:assert/strict');
       dt.items.add(new File([bytes], 'a.png', { type: 'image/png' }));
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     });
-    await frame.locator('.editor-picture img').waitFor();
+    await frame.locator('.editor-picture img[src]').evaluate(img => img.decode());
+    await context.setOffline(false);
+    await page.evaluate(() => BookStarkMarketStore.flushOfflineQueue(244));
     await editor.press('Control+Enter');
     await frame.locator('.memo-image img[src]').waitFor();
     await page.waitForLoadState('networkidle');
@@ -162,6 +166,49 @@ const assert = require('node:assert/strict');
     await remote.locator('.memo-image img[src]').evaluate((img) => img.decode());
     assert.equal(await remote.locator('#memoGrid article').count(), 4);
     console.log('PASS two-way merge with attachments');
+    assert.ok(urls.some(u => /images\/[a-f0-9]{64}\?preview=1/.test(u)));
+    assert.ok(!urls.some(u => decodeURIComponent(u).includes('/files/attachments/')));
+    const openBackup = async f => {
+      await f.locator('#settingsMenuBtn').click();
+      await f.locator('#settingsTabs button').nth(1).click();
+    };
+    await openBackup(frame);
+    const download = page.waitForEvent('download');
+    await frame.locator('#exportZipBtn').click();
+    const zip = require('node:fs').readFileSync(await (await download).path());
+    const damaged = Buffer.from(zip);
+    const offset = damaged.indexOf(Buffer.from('89504e47', 'hex'));
+    assert.ok(offset > 0);
+    damaged[offset] ^= 1;
+    await peer.evaluate(async () => {
+      const m = await BookStarkMarketStore.get('', 245);
+      await BookStarkMarketStore.clearData(245, m.revision, m.instance);
+    });
+    await peer.reload();
+    await openBackup(remote);
+    const upload = buffer => remote.locator('#zipInput').setInputFiles({
+      name: 'test.zip', mimeType: 'application/zip', buffer,
+    });
+    await upload(damaged);
+    await remote.getByText(/ZIP 校验失败/).waitFor();
+    assert.equal(await remote.locator('#restoreDialog').count(), 0);
+    await upload(zip);
+    await remote.getByText(/1 张原图/).waitFor();
+    await remote.locator('#mergeData').click();
+    await remote.locator('#restoreDialog').waitFor({state:'detached'});
+    await remote.locator('[data-view-tab=notes]').click();
+    assert.equal(await remote.locator('#memoGrid article').count(), 6); // includes two starter notes
+    await openBackup(remote);
+    await upload(zip);
+    await remote.locator('#replaceData').click();
+    await remote.locator('#confirmReplace').click();
+    await remote.locator('#restoreDialog').waitFor({state:'detached'});
+    await peer.waitForLoadState('networkidle');
+    await peer.reload();
+    await remote.locator('[data-view-tab=notes]').click();
+    await remote.locator('.memo-image img[src]').evaluate(img => img.decode());
+    assert.equal(await remote.locator('#memoGrid article').count(), 4);
+    console.log('PASS image ZIP validated, damaged image rejected, clean install restored');
     await page.evaluate(async () => {
       const m = await BookStarkMarketStore.get('', 244);
       await BookStarkMarketStore.remove(244, m.revision, m.instance, false);

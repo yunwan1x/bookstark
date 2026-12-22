@@ -3,7 +3,6 @@ import { sheet, button } from '../../ui/sheet.js';
 import { showToast, esc } from '../../ui/dom.js';
 
 export const picture = /^!\[([^\]\n]*)\]\(attachment:\/\/([a-f0-9]{64})\)$/;
-export const attachmentPath = (id) => 'attachments/' + id.slice(0, 2) + '/' + id;
 const imageType = (bytes) => {
   const header = String.fromCharCode(...bytes.slice(0, 12));
   return header.startsWith('\x89PNG')
@@ -27,30 +26,17 @@ async function saveImage(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = imageType(bytes);
   if (!type) throw Error('支持 PNG、JPEG、GIF 和 WebP');
-  const id = await imageID(bytes),
-    files = window.BookStark?.files;
-  if (!files) throw Error('请在 BookStark 工作区内插图');
-  if (!(await files.exists(attachmentPath(id)).catch(() => false)))
-    await files.write(attachmentPath(id), bytes);
+  const id = await imageID(bytes);
+  if (!window.BookStark?.images) throw Error('请先升级 BookStark 宿主');
+  await window.BookStark.images.write(id, bytes);
   return id;
 }
 async function load(img, id, thumb = false) {
   try {
-    const bytes = await window.BookStark.files.read(attachmentPath(id));
+    const bytes = await window.BookStark.images.read(id, thumb);
     const type = imageType(bytes);
     if (!type) throw Error();
-    let blob = new Blob([bytes], { type });
-    if (thumb && bytes.length > 160000 && window.createImageBitmap) {
-      try {
-        const bitmap = await createImageBitmap(blob);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.min(960, bitmap.width);
-        canvas.height = Math.round((canvas.width * bitmap.height) / bitmap.width);
-        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        bitmap.close();
-        blob = (await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.84))) || blob;
-      } catch {}
-    }
+    const blob = new Blob([bytes], {type});
     const url = URL.createObjectURL(blob);
     img.onload = img.onerror = () => {
       URL.revokeObjectURL(url);
