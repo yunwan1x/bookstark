@@ -10,6 +10,8 @@ function NotesApp(opts) {
     this.shareDialogEditToken = '';
     this.calYear = opts.calYear || new Date().getFullYear();
     this.calMonth = opts.calMonth || (new Date().getMonth() + 1);
+    this._calendarRequestId = 0;
+    this._calendarCountsKey = this.calYear + '/' + this.calMonth;
     this.dailyCounts = opts.dailyCounts || [];
     this.taskDailyCounts = opts.taskDailyCounts || [];
     this.page = opts.page || 1;
@@ -3472,19 +3474,37 @@ NotesApp.prototype.nextMonth = function() {
 
 NotesApp.prototype.loadCalendarData = function() {
     var self = this;
+    var year = this.calYear, month = this.calMonth;
+    var requestId = ++this._calendarRequestId;
+    var monthKey = year + '/' + month;
+    var query = '?year=' + year + '&month=' + month;
     var headers = { 'X-CSRF-Token': this.csrf };
-    var blogCounts = fetchWithCurrentCSRF('/api/blogs/daily-counts?year=' + this.calYear + '&month=' + this.calMonth, {
-        headers: headers
-    }).then(function(r) { return r.json(); });
-    var taskCounts = fetchWithCurrentCSRF('/api/tasks/daily-counts?year=' + this.calYear + '&month=' + this.calMonth, {
-        headers: { 'X-CSRF-Token': this.csrf }
-    }).then(function(r) { return r.json(); });
-    return Promise.all([blogCounts, taskCounts]).then(function(results) {
-        if (results[0] && results[0].code === 0) { self.dailyCounts = results[0].data || []; }
-        if (results[1] && results[1].code === 0) { self.taskDailyCounts = results[1].data || []; }
+    function render() {
         self.renderCalendar();
         self.renderSidebarStats();
         self.renderMobileStrip();
+    }
+    if (this._calendarCountsKey !== monthKey) {
+        // Only retain known counts on a refresh of the same month.
+        this._calendarCountsKey = monthKey;
+        this.dailyCounts = [];
+        this.taskDailyCounts = [];
+        render();
+    }
+    function readCounts(path) {
+        return fetchWithCurrentCSRF(path + query, { headers: headers }).then(function(response) {
+            return response.ok ? response.json() : null;
+        }).then(function(result) {
+            if (!result || result.code !== 0) return null;
+            return result.data == null ? [] : (Array.isArray(result.data) ? result.data : null);
+        }).catch(function() { return null; });
+    }
+    return Promise.all([readCounts('/api/blogs/daily-counts'), readCounts('/api/tasks/daily-counts')]).then(function(results) {
+        // A return to the same month can still have superseded this request.
+        if (requestId !== self._calendarRequestId || year !== self.calYear || month !== self.calMonth) return;
+        if (results[0] !== null) self.dailyCounts = results[0];
+        if (results[1] !== null) self.taskDailyCounts = results[1];
+        render();
     });
 };
 
@@ -3492,7 +3512,15 @@ NotesApp.prototype.loadCalendarData = function() {
 
 NotesApp.prototype.getCombinedDailyCountsMap = function() {
     var countsMap = {};
+    var monthPrefix = this.calYear + '-' + String(this.calMonth).padStart(2, '0') + '-';
+    var lastDay = new Date(this.calYear, this.calMonth, 0).getDate();
+    function isInMonth(d) {
+        if (!d || typeof d.date !== 'string' || !d.date.startsWith(monthPrefix)) return false;
+        var day = d.date.slice(monthPrefix.length);
+        return /^\d{2}$/.test(day) && +day >= 1 && +day <= lastDay;
+    }
     (this.dailyCounts || []).forEach(function(d) {
+        if (!isInMonth(d)) return;
         countsMap[d.date] = {
             date: d.date,
             count: d.count || 0,
@@ -3504,6 +3532,7 @@ NotesApp.prototype.getCombinedDailyCountsMap = function() {
         };
     });
     (this.taskDailyCounts || []).forEach(function(d) {
+        if (!isInMonth(d)) return;
         if (!countsMap[d.date]) {
             countsMap[d.date] = {
                 date: d.date,
