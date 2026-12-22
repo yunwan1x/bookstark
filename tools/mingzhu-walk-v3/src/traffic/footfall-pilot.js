@@ -174,6 +174,57 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
    pose(actor,id,r,pos,t);
    stats.byArea[r.group]=(stats.byArea[r.group]??0)+1;
  }
+ // An optional local supplement, not a second citywide allocator. These
+ // appearance seeds already belong to the common resident palette, while
+ // each garden member has its own stable phase and contact identity.
+ const localGarden=city&&cityConfig?.garden,gardenActors=new Map();
+ let gardenRoot;
+ function releaseGardenActor(id,entry){
+   gardenActors.delete(id);gardenRoot.remove(entry.actor);
+   entry.actor.visible=false;entry.restore();entry.actor.userData.releaseBones();
+ }
+ function clearLocalGarden(){
+   if(gardenRoot){
+     for(const [id,entry] of gardenActors)releaseGardenActor(id,entry);
+     parent.remove(gardenRoot);gardenRoot=undefined;
+   }
+   stats.gardenVisible=stats.gardenCap=0;
+ }
+ function drawLocalGarden(x,z,t,hidden,street){
+   if(!localGarden||!ctx.streetActor||!ctx.camera)return;
+   const [loX,loZ,hiX,hiZ]=localGarden.bounds;
+   const reach=gardenRoot?localGarden.exit:localGarden.enter;
+   if(hidden||localGarden.level?.()===false||
+      Math.max(0,loX-x,x-hiX)**2+Math.max(0,loZ-z,z-hiZ)**2>reach**2){
+     clearLocalGarden();return;
+   }
+   const minute=ctx.minute?.()??cityConfig.minute?.()??720;
+   const n=minute<330||minute>=1370?1:localGarden.perBand;
+   const routes=city.gardenNear(street);
+   stats.gardenCap=n*localGarden.bands.length;stats.gardenVisible=0;
+   const keep=new Set();
+   let made=false;
+   for(const r of routes)for(let i=0;i<n;i++){
+     const id=r.id+':'+i;
+     let entry=gardenActors.get(id);
+     if(!entry){
+       // At most one local model enters per frame; preserve the old draw,
+       // LOD and call/voice rules even during initial streaming.
+       if(made)continue;
+       const phase=r.firstPose+i,actor=ctx.streetActor((r.staff[i]+1)*719,phase);
+       if(!gardenRoot){
+         gardenRoot=new ctx.T.Group();gardenRoot.name=localGarden.bands[0].name+' · 场内客流（模拟）';
+         parent.add(gardenRoot);
+       }
+       entry={actor,restore:actor.userData.beginCampus(id,phase)};
+       gardenActors.set(id,entry);gardenRoot.add(actor);made=true;
+     }
+     keep.add(id);pose(entry.actor,id,r,footfallPose(r,i,t),t);
+   }
+   for(const [id,entry] of gardenActors)if(!keep.has(id))releaseGardenActor(id,entry);
+   if(gardenRoot&&!gardenActors.size){parent.remove(gardenRoot);gardenRoot=undefined;}
+   stats.gardenVisible=gardenActors.size;
+ }
  function campusChoices(routes,x,z,t,near,ordinary,view){
    if(!routes.length)return [];
    const choices=[],minute=ctx.minute?.()??cityConfig?.minute?.()??720;
@@ -232,11 +283,11 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
    for(let j=cell(Math.min(r.z,r.Z)-81);j<=cell(Math.max(r.z,r.Z)+81);j++){
      const key=cellKey(i,j),bin=grid.get(key)??[];bin.push(r);grid.set(key,bin);
    }
- const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{},city:city?.stats,cityVisible:0,campusVisible:0,campusBorrowed:0};
+ const stats={routes:routes.length,visible:0,available:0,cap:0,byArea:{},city:city?.stats,cityVisible:0,campusVisible:0,campusBorrowed:0,gardenVisible:0,gardenCap:0};
  function update(x,z,t,hidden,smooth){
    const rows=hidden?null:grid.get(cellKey(cell(x),cell(z)));
    const cap=smooth?10:16,near=smooth?55:70;
-   if(!rows&&!assigned.size&&(hidden||!city)){releaseCampusAll();root.visible=false;
+   if(!rows&&!assigned.size&&(hidden||!city)){releaseCampusAll();clearLocalGarden();root.visible=false;
      previouslyLent.clear();stats.visible=stats.available=stats.cityVisible=stats.campusVisible=stats.campusBorrowed=0;
      stats.byArea={};stats.cap=cap;return;}
    const choices=[];let street=[];
@@ -312,6 +363,7 @@ export function pilotFootfall(ctx,parent,places,open,ground,cityConfig){
    stats.campusVisible=drawCampus(draws,t);
    stats.visible+=stats.campusVisible-stats.campusBorrowed;stats.available+=stats.campusVisible;
    root.visible=stats.visible>0;
+   drawLocalGarden(x,z,t,hidden,street);
  }
- return {routes,stats,root,update,get walkIndex(){return city?.index;}};
+ return {routes,stats,root,update,clearLocalGarden,get walkIndex(){return city?.index;}};
 }

@@ -25,7 +25,7 @@ function q9(e){
   const travel=__mzAutoFrame(streetPlayer,t);
   __mzRoadside.update(t,streetPlayer,__mzGame.weatherCfg.lamps);__mzJobAction=__mzDispatch.tick(streetPlayer);
   const hiddenStreet=f9||C9||E9?.active||v9?.active||_9?.active||__mzGarageActive;
-  if(hiddenStreet){if(__mzQingyuan.race.active)__mzQingyuan.race.reset();if(__mzNanyan.football.state)__mzNanyan.football.reset();}__mzBus.step(t,n,o9,s9,hiddenStreet);
+  if(hiddenStreet){__mzWalkLinks?.footfall?.clearLocalGarden();if(__mzQingyuan.race.active)__mzQingyuan.race.reset();if(__mzNanyan.football.state)__mzNanyan.football.reset();}__mzBus.step(t,n,o9,s9,hiddenStreet);
   const railEye=C9?S9?.railEye:null;
   const trafficObserver=railEye?{...railEye,y:railEye.y+coachFloor,heading:railEye.yaw,driving:false,radius:.0,aboardTaxi:true,speed:0}:
     {x:o9,y:K(o9,s9)+a9,z:s9,heading:c9,driving:d9,radius:.40,aboardTaxi:__mzTaxi.aboard||!!__mzHitch,speed:Math.abs(u9),reversing:u9<0||u9===0&&m9.axis("KeyW","KeyS",m9.forward,"ArrowUp","ArrowDown")<0};

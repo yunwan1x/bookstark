@@ -16,7 +16,7 @@ const row=(id,z,slot)=>({id,slot,campus:true,verifiedPaving:true,source:'plaza',
 const south=row('south',0,10),north=row('north',18,13),day={minute:720};
 function setup({runner=pilotFootfall,paths=[south,north],features=[],open=healthy,clearStreet=healthy,
  waterAt=()=>false,campusClear=healthy,section=false,minute=()=>day.minute,groundFn=ground,places={},
- camera=new T.PerspectiveCamera(),campusPriorityAt,poseLog=[]}={}){
+ camera=new T.PerspectiveCamera(),campusPriorityAt,garden,poseLog=[]}={}){
  const world=new T.Group(),made=[],released=[],scopes=[];
  const ctx={T,camera,minute,streetActor(seed,pose){
    const a=new T.Group(),state={seed,pose};made.push(state);
@@ -26,7 +26,7 @@ function setup({runner=pilotFootfall,paths=[south,north],features=[],open=health
    }};return a;
  }};
  const p=runner(ctx,world,places,open,groundFn,{features,sections:section||undefined,
-  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,waterAt,clearStreet});
+  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,garden,waterAt,clearStreet});
  const visible=()=>p.root.children.filter(a=>a.visible).map(a=>({id:a.userData.footfallId,seed:a.userData.seed,
    x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y})).sort((a,b)=>a.id.localeCompare(b.id));
  const step=(x,z,t,hidden=false,smooth=true)=>{p.update(x,z,t,hidden,smooth);return visible();};
@@ -273,4 +273,83 @@ test('a no-loan west-shore band keeps protected ordinary occupants and never cha
   }
   assert.deepEqual(b.made.filter(actor=>actor.pose===undefined),a.made);
  }
+});
+
+function pierFixture(perBand,active=()=>true){
+ const row=(id,a,b,staff,firstPose)=>({id,a,b,staff,firstPose,lift:.104,source:'plaza',verifiedPaving:true,
+  ring:[[-4,-4],[43,-4],[43,9],[-4,9]],excluded:[],name:'fixture park',campus:true});
+ return {perBand,bounds:[0,0,39,5],enter:24,exit:32,clear:healthy,level:active,bands:[
+  row('near-west',[0,0],[22,0],[3,6,8],31000),
+  row('near-east',[26,5],[39,5],[10,15,12],31003)
+ ]};
+}
+const extraNode=(h)=>h.world.children.find(a=>a.name==='fixture park · 场内客流（模拟）');
+const extraPose=h=>(extraNode(h)?.children??[]).map(a=>({
+ id:a.userData.footfallId,x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y,seed:a.userData.seed
+})).sort((a,b)=>a.id.localeCompare(b.id));
+
+test('a local garden at a full ordinary roster: extra 4/6 only, direct old parity, same phases and no random staff allocation',()=>{
+ const oldRows=Array.from({length:10},(_,i)=>['road','old-near'+i,'old trail','footway',0,
+  [[-5,18+i*4],[45,18+i*4]]]);
+ const make=(garden)=>setup({garden,features:oldRows,paths:[]});
+ for(const smooth of [true,false]){
+  const a=make(),b=make(pierFixture(2)),c=make(pierFixture(3));
+  for(let i=1;i<=40;i++){
+   const t=28+i*.11,first=a.step(19,5,t,false,smooth);
+   assert.deepEqual(b.step(19,5,t,false,smooth),first);
+   assert.deepEqual(c.step(19,5,t,false,smooth),first);
+   assert(extraPose(b).length<=4&&extraPose(c).length<=6);
+  }
+  assert.equal(a.p.stats.visible,smooth?10:16);
+  assert.equal(b.p.stats.cap,a.p.stats.cap);assert.equal(c.p.stats.cap,a.p.stats.cap);
+  assert.equal(b.p.stats.gardenCap,4);assert.equal(c.p.stats.gardenCap,6);
+  assert.equal(b.p.stats.gardenVisible,4);assert.equal(c.p.stats.gardenVisible,6);
+  assert.deepEqual(extraPose(c).filter(p=>extraPose(b).some(q=>q.id===p.id)),extraPose(b));
+  for(const pose of extraPose(c))assert(Math.abs(pose.y-ground(pose.x,pose.z)-.104)<1e-8);
+  assert.deepEqual(b.p.walkIndex.bySource,a.p.walkIndex.bySource);
+  assert.deepEqual(c.p.walkIndex.near(19,5,110),a.p.walkIndex.near(19,5,110));
+  assert.deepEqual(c.made.filter(v=>v.pose===undefined),a.made);
+  assert(!c.p.root.children.some(o=>o.userData.footfallId?.startsWith('park:')));
+ }
+});
+
+test('normal local enter/exit hysteresis, night 2, hidden and direct clear release each new skeleton and restore stable IDs',()=>{
+ let minute=720,openLevel=true;
+ const h=setup({garden:pierFixture(3,()=>openLevel),minute:()=>minute,paths:[]});
+ let count=0;
+ for(let i=0;i<12;i++){
+  h.step(12,5,30+i*.1);
+  const size=extraPose(h).length;assert(size-count<=1);count=size;
+ }
+ assert.equal(count,6);
+ const day=extraPose(h);
+ h.step(70,5,32);assert.equal(h.p.stats.gardenVisible,6,'already entered, below exit radius');
+ h.step(72,5,33);assert(!extraNode(h));assert.equal(h.released.length,6);assert.equal(h.p.stats.gardenCap,0);
+ h.step(70,5,34);assert(!extraNode(h),'cold from the same point, outside enter radius');
+ for(let i=0;i<8;i++)h.step(12,5,35+.1*i);
+ assert.deepEqual(extraPose(h).map(o=>[o.id,o.seed]),day.map(o=>[o.id,o.seed]));
+ minute=1386;h.step(12,5,36);assert.equal(extraPose(h).length,2);assert.equal(h.released.length,10);
+ h.step(12,5,37,true);assert(!extraNode(h));assert.equal(h.released.length,12);
+ h.step(12,5,38);h.step(12,5,38.1);assert.equal(extraPose(h).length,2);
+ h.p.clearLocalGarden();h.p.clearLocalGarden();assert(!extraNode(h));assert.equal(h.released.length,14);
+ minute=720;openLevel=false;h.step(12,5,40);assert(!extraNode(h));
+});
+
+test('garden never steals a legal authored lane and fails closed for curb/ground/water/arrival conflicts',async t=>{
+ const patch=a=>setup({paths:[],garden:pierFixture(3),...a});
+ const cfg={paths:[],garden:pierFixture(3),features:[['road','old-same-road','old mapped path','footway',0,[[-.1,0],[22.1,0]]]]};
+ const b=setup(cfg);
+ for(let i=0;i<12;i++)b.step(12,1,30+i*.1);
+ assert(b.visible().some(r=>r.id.startsWith('city:walk/old-same-road/')));
+ assert.deepEqual(extraPose(b).map(p=>p.id),[0,1,2].map(i=>'park:near-east:'+i));
+ for(const [label,a] of [
+   ['low shoulder collision',{open:(x,z)=>x<9||x>11||z<.65||z>.93}],
+   ['water mask',{waterAt:(x,z)=>x>9&&x<11&&Math.abs(z)<1}],
+   ['street reservation',{clearStreet:(x,z)=>x<9||x>11||Math.abs(z)>1}],
+   ['sharp grade',{groundFn:(x,z)=>ground(x,z)+(x>9&&x<11&&Math.abs(z)<1?.48:0)}],
+   ['arrival pad',{garden:{...pierFixture(3),clear:(x,z)=>(x-10)**2+z*z>=3.2**2}}],
+ ]) await t.test(label,()=>{
+   const h=patch(a);for(let i=0;i<12;i++)h.step(12,1,30+i*.1);
+   assert.deepEqual(extraPose(h).map(p=>p.id),[0,1,2].map(i=>'park:near-east:'+i));
+ });
 });

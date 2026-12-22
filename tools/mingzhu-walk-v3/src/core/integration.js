@@ -1603,10 +1603,24 @@ function __mzInitV3() {
     (x>-2290&&x<-2220&&z>1385&&z<1440));
   const campusPaving={ring:yst,excluded:[bst,u4],name:'安城院经开校区',source:'plaza',verifiedPaving:true,campus:true};
   const [cuaX,cuaZ]=Cst;
+  const gardenArrivals=arrivals.filter(([x,z])=>x>-2835&&x<-2763&&z>150&&z<181);
+  const gardenPaving={ring:h6e,excluded:vQ,lift:.091+.013,
+    name:'翡翠公园 · 湖东接岸园路',source:'plaza',verifiedPaving:true,campus:true};
   __mzWalkLinks.startFootfall(e9,{sections:__mzSections,zoneAt,walkSurface,waterAt:regionalWaterAt,minute:()=>day.minute,
     pavedSites:__mzSouth.pavedSites,
     clearStreet:(x,z)=>!sceneryLanes.occupied(x,z,1,0,.5,.5),
     campusClear:(x,z)=>campusArrivals.every(([X,Z])=>(x-X)**2+(z-Z)**2>=3.2**2),
+    // An independent local quota on the original garden paving. Neither the
+    // ordinary footfall shortlist nor the shared wildlife/path index grows.
+    garden:{
+      bounds:[-2817,162,-2778,165.5],enter:24,exit:32,perBand:3,
+      level:()=>Math.abs(a9)<.66&&!__mzHitch&&!__mzTaxi?.aboard&&!__mzBus?.aboard,
+      clear:(x,z)=>gardenArrivals.every(([X,Z])=>(x-X)**2+(z-Z)**2>=3.2**2),
+      bands:[
+        {...gardenPaving,id:'feicui-pier-west',a:[-2817,165.5],b:[-2795,165.5],staff:[3,6,8],firstPose:31000},
+        {...gardenPaving,id:'feicui-pier-east',a:[-2791,162],b:[-2778,162],staff:[10,15,12],firstPose:31003},
+      ],
+    },
     // Only the ordinary ground-level walker on the original south forecourt.
     campusPriorityAt:(x,z)=>(x-cuaX)**2+(z-cuaZ)**2<=25**2&&__mzAccessOnFoot()&&!
       __mzGame?.photoMode&&Y(yst,x,z)&&!Y(bst,x,z)&&!Y(u4,x,z),

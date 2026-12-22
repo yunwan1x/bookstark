@@ -192,6 +192,29 @@ export function localStreetBeats(config,open,ground,pilot){
   }
   return out;
  }
+ // Keep the garden out of the local mapped/animal index, the street cache,
+ // and the legacy slot selection. Even a full old shortlist cannot stop
+ // validation, and an overlapping legal old route always takes precedence.
+ const garden=(config.garden?.bands??[]).map(spec=>({spec,route:undefined}));
+ function gardenNear(street){
+  const out=[];let tested=false;
+  for(const row of garden){
+   const s=row.spec;
+   if(row.route===null||street.some(r=>fit(s,r,1.76)))continue;
+   if(row.route===undefined){
+    if(tested||sections&&!sections.ready)continue;
+    tested=true;
+    const r=streetBeat(s,canStandOnPlaza,ground,config.walkSurface,'park',
+      (x,z)=>clearArrival(x,z)&&config.garden.clear(x,z),pilot);
+    // A fixed three-person phase grid also keeps the four-person version's
+    // two members on each strip at exactly the same phases as the six.
+    row.route=r&&r.perimeter>=3*6.1?{...r,id:'park:'+s.id,count:3,lift:s.lift,
+      staff:s.staff,firstPose:s.firstPose}:null;
+   }
+   if(row.route)out.push(row.route);
+  }
+  return out;
+ }
  const empty=[],cache=new Map();
  let last='',rows=empty,pending=[],todo=0;
  const stats={...index.bySource,mappedCells:index.cells,tested:0,active:0};
@@ -224,5 +247,5 @@ export function localStreetBeats(config,open,ground,pilot){
   }
   stats.active=rows.length;return rows;
  }
- return {update,stats,index,campusNear};
+ return {update,stats,index,campusNear,gardenNear};
 }
