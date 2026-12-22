@@ -248,7 +248,21 @@
         case 'mindmap': {
           host.innerHTML='<div id="mindmap-el"></div>';
           await loadAssets(E.loadMindElixirAssets);mind=E.initMindElixir(draft.content,{});
-          mind.bus.addListener('operation',changed);adapter={get:E.getMindElixirData};break;
+          mind.bus.addListener('operation',changed);
+          // Node editing stops keydown before the workbench shortcut can see it.
+          mind.container.addEventListener('keydown', e => {
+            const input = e.target;
+            if (!ready || e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's' ||
+                input.id !== 'input-box' || input.parentElement !== mind.nodes || !input.isContentEditable || input.classList.contains('svg-label')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.isComposing) return;
+            // The editor's own blur handler commits the text and records one undo step.
+            input.blur();
+            mind.container.focus({ preventScroll: true });
+            flush();
+          }, true);
+          adapter={get:E.getMindElixirData};break;
         }
         case 'drawing': {
           host.innerHTML='<div id="excalidraw-canvas"></div>';
