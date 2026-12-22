@@ -112,6 +112,7 @@ export function dashuSurvey(T,scene,ground){
   const material=forestFloor(T);
   const {x0,z0,step,width,depth}=survey;
   const pieces=8;
+  const referenced=new T.Box3(),point=new T.Vector3(),worldBounds=new T.Sphere();
   for(let row=0;row<depth-1;row+=Math.ceil((depth-1)/pieces)){
     const nz=Math.min(depth-1-row,Math.ceil((depth-1)/pieces));
     const left=x0,top=z0+row*step;
@@ -130,6 +131,19 @@ export function dashuSurvey(T,scene,ground){
     }
     mesh.setIndex(indices);mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3));mesh.computeVertexNormals();
     const part=new T.Mesh(mesh,material);part.name='大蜀山 · 实测高程地形';part.receiveShadow=true;part.renderOrder=-30;
+    // This opaque terrain has no vertex displacement. The strips retain unused survey
+    // vertices, so use only indexed vertices for a conservative *additional* frustum test.
+    // Leave geometry.boundingSphere to the renderer's original sort and mesh raycasts.
+    if(indices.length){
+      referenced.makeEmpty();
+      for(const index of indices)referenced.expandByPoint(point.fromBufferAttribute(vertices,index));
+      const indexedBounds=referenced.getBoundingSphere(new T.Sphere());
+      indexedBounds.radius+=.02;
+      part.intersectsFrustum=function(frustum){
+        return frustum.intersectsSphere(worldBounds.copy(indexedBounds).applyMatrix4(this.matrixWorld))&&
+          frustum.intersectsObject(this);
+      };
+    }
     scene.add(part);
   }
 }
