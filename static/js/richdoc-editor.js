@@ -274,6 +274,69 @@
     return new File([array], name || 'pasted-image.png', { type: mime });
   }
 
+  function cleanLocalClipboard(template) {
+    // Keep clipboard layout in an inert document until the usual HTML paste
+    // parser can consume it. Do not activate rich media or remote stylesheets.
+    template.content.querySelectorAll('script,style,iframe,object,embed,link,base,meta,video,audio,source').forEach(function(node) { node.remove(); });
+    template.content.querySelectorAll('*').forEach(function(node) {
+      Array.from(node.attributes).forEach(function(attribute) {
+        var name = attribute.name.toLowerCase();
+        if (/^on|^(?:srcset|srcdoc|background)$/.test(name)) node.removeAttribute(attribute.name);
+        if (name !== 'href' && name !== 'src') return;
+        var value = attribute.value.trim();
+        if (node.tagName === 'IMG' && name === 'src' && /^data:image\//i.test(value)) return;
+        try {
+          var protocol = new URL(value, document.baseURI).protocol;
+          if (protocol === 'http:' || protocol === 'https:' || (name === 'href' && /^(?:mailto|tel):$/.test(protocol))) return;
+        } catch (_) {}
+        node.removeAttribute(attribute.name);
+      });
+      if (!node.style) return;
+      Array.from(node.style).forEach(function(name) {
+        if (/url\s*\(/i.test(node.style.getPropertyValue(name))) node.style.removeProperty(name);
+      });
+    });
+  }
+
+  function prepareLocalClipboardImage(node, localFile, index) {
+    return Promise.resolve().then(function() {
+      var value = node.getAttribute('src').trim().replace(/^data:/i, 'data:');
+      var file = dataURLToFile(value, 'pasted-image-' + (index + 1) + '.png');
+      if (!file.size || !/^image\//.test(file.type)) throw Error('invalid-image');
+      return localFile(file);
+    }).then(function(data) {
+      return new Promise(function(resolve, reject) {
+        if (!data || !/^data:image\//i.test(data.url)) return reject(Error('invalid-image'));
+        var image = new Image();
+        image.onload = function() {
+          var naturalWidth = image.naturalWidth, naturalHeight = image.naturalHeight;
+          if (!naturalWidth || !naturalHeight) return reject(Error('invalid-image'));
+          var cssWidth = /^\d+(?:\.\d+)?px$/.test(node.style.width) ? parseFloat(node.style.width) : 0;
+          var cssHeight = /^\d+(?:\.\d+)?px$/.test(node.style.height) ? parseFloat(node.style.height) : 0;
+          var width = cssWidth || Number(node.getAttribute('width'));
+          var height = cssHeight || Number(node.getAttribute('height'));
+          width = width > 0 && Number.isFinite(width) ? width : 0;
+          height = height > 0 && Number.isFinite(height) ? height : 0;
+          if (!width) width = height ? height * naturalWidth / naturalHeight : naturalWidth;
+          if (!height) height = width * naturalHeight / naturalWidth;
+          if (width > 720) { height = height * 720 / width; width = 720; }
+          node.setAttribute('src', data.url);
+          // The vendor's synchronous HTML parser needs real dimensions even
+          // when the clipboard markup did not include them.
+          width = Math.max(1, Math.round(width));
+          height = Math.max(1, Math.round(height));
+          node.setAttribute('width', width);
+          node.setAttribute('height', height);
+          if (cssWidth) node.style.width = width + 'px';
+          if (cssHeight) node.style.height = height + 'px';
+          resolve(true);
+        };
+        image.onerror = function() { reject(Error('invalid-image')); };
+        image.src = data.url;
+      });
+    }).catch(function() { node.remove(); return false; });
+  }
+
   function hasEmbeddedImage(value) {
     if (Array.isArray(value)) return value.some(hasEmbeddedImage);
     if (value && typeof value === 'object') {
@@ -376,6 +439,7 @@
     this.pendingUploads = 0;
     this.pageCount = 1;
     this.uploadPromise = Promise.resolve();
+    this.localPasteVersion = 0;
     this.currentMode = this.options.readonly ? 'readonly' : 'edit';
     this.searchOptions = { reg: true, case: true, selection: false };
     this.destroyed = false;
@@ -405,6 +469,45 @@
 
   RichDoc.prototype.focusCommand = function(name) {
     return this.command.apply(this, [name].concat(Array.prototype.slice.call(arguments, 1)));
+  };
+
+  RichDoc.prototype.pasteLocalMixedHTML = function(event, template, images, version) {
+    var self = this, target = event.target, focus = document.activeElement;
+    var range = JSON.stringify(this.command('getRange'));
+    // Capture the ordinary text representation while the clipboard event owns it.
+    var plain = event.clipboardData.getData('text/plain');
+    var nativeImage = Array.from(event.clipboardData.items).find(function(item) { return item.kind === 'file'; });
+    var prepared = Promise.all(images.map(function(node, index) {
+      return prepareLocalClipboardImage(node, self.options.localFile, index);
+    })).then(function(read) {
+      if (self.destroyed) return;
+      if (version !== self.localPasteVersion || focus !== document.activeElement || range !== JSON.stringify(self.command('getRange'))) {
+        toast('粘贴位置或内容已变化，请在需要的位置重新粘贴。', 'warning');
+        return;
+      }
+      if (read.some(function(value) { return !value; })) toast('部分图片无法读取或超出本机大小限制。', 'warning');
+      // Keep a single undo step using canvas-editor's own HTML paste (including
+      // its selection and control rules), not a series of image insert commands.
+      var html = template.innerHTML;
+      var data = new DataTransfer();
+      data.setData('text/html', html);
+      if (plain) data.setData('text/plain', plain);
+      var normalized = new ClipboardEvent('paste', { clipboardData: data, cancelable: true });
+      if (!target || !target.dispatchEvent || !normalized.clipboardData) throw Error('paste-unavailable');
+      // The normalized HTML is already available. Hand it over in this same
+      // dispatch, so the vendor does not schedule another clipboard callback
+      // after the cursor check. Retain a native item's presence only to skip the
+      // vendor's text-keyed copy cache; it stops at the first HTML item.
+      var items = [{ kind: 'string', type: 'text/html', getAsString: function(readHTML) { readHTML(html); } }];
+      if (nativeImage) items.push(nativeImage);
+      Object.defineProperty(normalized, 'clipboardData', { value: { items: items, getData: data.getData.bind(data) } });
+      self.localPasteReplay = normalized;
+      try { target.dispatchEvent(normalized); }
+      finally { self.localPasteReplay = null; }
+    }).catch(function() {
+      if (!self.destroyed) toast('无法粘贴这段图文，请重试，或先粘贴文字再插图。', 'error');
+    });
+    this.uploadPromise = Promise.allSettled([this.uploadPromise, prepared]).then(function() {});
   };
 
   RichDoc.prototype.readFontPreferences = function() {
@@ -1200,7 +1303,21 @@
       return { preventDefault: true };
     };
     this.instance.override.paste = function(event) {
+      if (event && event === self.localPasteReplay) return { preventDefault: false };
+      var version = ++self.localPasteVersion;
       var html = event && event.clipboardData ? (event.clipboardData.getData('text/html') || '') : '';
+      if (self.options.localFile && /data:image\//i.test(html)) {
+        var template = document.createElement('template');
+        template.innerHTML = html;
+        cleanLocalClipboard(template);
+        var pictures = Array.from(template.content.querySelectorAll('img'));
+        var images = pictures.filter(function(node) { return /^data:image\//i.test(node.getAttribute('src') || ''); });
+        if (!images.length) return { preventDefault: false };
+        if (pictures.length > 1 || template.content.textContent.trim() || template.content.querySelector('table,ul,ol,a[href]')) {
+          self.pasteLocalMixedHTML(event, template, images, version);
+          return { preventDefault: true };
+        }
+      }
       var matches = html.match(/data:image\/[^"']+/gi) || [];
       if (!matches.length) return { preventDefault: false };
       matches.forEach(function(value, index) {
@@ -1217,6 +1334,7 @@
       return { preventDefault: true };
     };
     this.instance.listener.contentChange = function() {
+      self.localPasteVersion++;
       self.refreshStatus();
       self.refreshCatalog();
       if (self.options.onChange) self.options.onChange();
