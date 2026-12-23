@@ -117,7 +117,7 @@ function terminal(ctx,parent,ground,map,frame){
     kit.box(0,5.50,v+side*.52,18.8,.99,.39,'#334653');
     kit.face(0,5.52,v+side*.74,17.70,.85,sign(front?'北进站口':'南进站口','候车厅　／　铁路出发'),angle,true,512);
     for(const u of [-11.6,11.6]){
-      kit.face(u,2.33,v+side*.71,1.84,.92,sign('进站','ENTRANCE','#496354','铁路客运'),angle,true,384);
+      kit.staticBoard(u,2.33,v+side*.71,1.84,.92,{tag:'铁路客运',title:'进站',sub:'ENTRANCE',color:'#496354'},angle,true,384);
     }
   }
   kit.finish();
