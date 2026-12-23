@@ -258,6 +258,7 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
    }
    const cap=item.building&&!item.storeDoor&&buildingCapacity(item);
    note.textContent=cap?item.label+' · '+item.levels+'层 · '+cap.units+'单元 · '+cap.total+(item.kind?'间':'户')+' · '+metres(item.distance):(mode==='metro'?item.label+' · ':'')+(item.entrance?'至入口 · ':'')+rowInfo(plans.get(item.key));
+   if(item.scenicView)note.textContent='游戏观景点 · 仅定位';
    if(item.roadPoint)note.textContent=(item.roadPoint.profile||'路边停车')+' · 直线 '+metres(item.distance);
    if(item.spec){
     const t=types[item.spec];
@@ -339,7 +340,8 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   // The city-wide availability filter uses the car index. Only a selected
   // trip needs to query the pedestrian or bicycle graph.
   const local=start.mode==='foot'||start.mode==='bike';
-  const p=local?auto.preview(start,item.entrance??item,start.mode):index&&auto.preview(start,item,'car',index);
+  const p=item.scenicView?auto.preview(start,item,start.mode):
+   local?auto.preview(start,item.entrance??item,start.mode):index&&auto.preview(start,item,'car',index);
   el('choice').hidden=true;el('hint').hidden=true;
   el('destination').textContent=item.text;exitChoices(item);
   const about=el('reality'),fact=placeReality(item.key);
@@ -355,9 +357,9 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   const stats=el('stats'),launch=el('start');
   const car=start.mode==='own'||start.mode==='car';
   const action={home:'出门步行',own:'上车并出发',car:'自动驾驶',bike:'自动骑行',foot:'自动步行',preview:'仅预览'}[start.mode];
-  launch.textContent=action;launch.disabled=start.mode==='preview'||!p||!!p.here||(car||local)&&!!p.error;
-  el('guide').disabled=start.mode==='preview';
-  stats.textContent=!p?'正在规划路线…':p.error??'';
+  launch.textContent=action;launch.disabled=!!item.scenicView||start.mode==='preview'||!p||!!p.here||(car||local)&&!!p.error;
+  el('guide').disabled=!!item.scenicView||start.mode==='preview';
+  stats.textContent=item.scenicView?p.error+' · '+p.detail:!p?'正在规划路线…':p.error??'';
   if(p&&!p.error){
    const distance=document.createElement('b'),walk=document.createElement('em');
    distance.textContent=metres(p.distance);
@@ -369,7 +371,7 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
    }
   }
   const extra=el('transfer'),taxi=el('taxi');
-  taxi.hidden=!(ride&&['own','foot'].includes(start.mode)&&!p?.here);
+  taxi.hidden=!!item.scenicView||!(ride&&['own','foot'].includes(start.mode)&&!p?.here);
   taxi.onclick=taxi.hidden?null:()=>{dialog.close();ride(item);};
   extra.hidden=true;extra.onclick=null;
   if(item.roadPoint?.profile&&p&&!p.error){
@@ -387,7 +389,7 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   }
   if(item.offset>5)stats.prepend('停车点距选点 '+metres(item.offset)+' · ');
   if(item.entrance)stats.prepend('至入口 · ');
-  if(!car&&start.mode!=='home'&&!p?.here)stats.append(start.mode==='preview'?' · 回到街道后可出发':' · 上车可自驾');
+  if(!item.scenicView&&!car&&start.mode!=='home'&&!p?.here)stats.append(start.mode==='preview'?' · 回到街道后可出发':' · 上车可自驾');
   if(item.tenant)stats.prepend((item.unitNumber?item.unitNumber+'室 · '+item.tenant.name:item.hint??'沿街门店')+' · '+shopStatus(item.tenant).text+'　');
   const [x,z]=item.coords;
   if(!item.spec&&!heldPlot(x,z)&&(!item.bay||item.tenant?.front!=null)){

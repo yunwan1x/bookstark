@@ -1739,6 +1739,15 @@ function __mzInitV3() {
     __mzCity.addHub('metro',portal.x,portal.z,247);
   }
   cityBuildings(__mzTHREE,__mzNeighborhoods.materials,U,K,__mzFill.districts.palette,__mzFill.districts.arcades,__mzFill.stream?.doors,__mzFill.districts.facilities).then(b=>__mzBuildings=b).catch(e=>console.warn('楼宇数据未载入',e));
+  // An independent viewpoint on the mapped Hubing Pond path, not a route
+  // from the hall or a new entrance. Keep the existing road and crowd indexes.
+  const shoreX=6668.38,shoreZ=-6897.33;
+  if(walkSurface(shoreX,shoreZ)&&!regionalWaterAt(shoreX,shoreZ)&&__mzDoorClear(shoreX,shoreZ,0)){
+    const key='hfutHubingPond';
+    e9[key]=[shoreX,shoreZ,Math.atan2(6674-shoreX,-6871-shoreZ)];
+    const option=new Option('斛兵塘 · 岸边步道（游戏模拟）',key);
+    option.dataset.scenicView='1';place.append(option);
+  }
   __mzAtlas.index(place,e9);
   new MutationObserver(()=>__mzAtlas.index(place,e9)).observe(place,{childList:true,subtree:true});
   __mzSetupAuto();

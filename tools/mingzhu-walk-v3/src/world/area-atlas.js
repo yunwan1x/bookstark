@@ -39,7 +39,9 @@ export function areaAtlas(features){
     all.clear();landmarks.clear();
     for(const node of select.options){
       const text=node.textContent,coords=places[node.value],kind=areaKind(text);
-      const item={key:node.value,alias:node.dataset.alias,text,kind,coords,group:node.parentElement?.label??''};all.set(item.key,item);
+      const item={key:node.value,alias:node.dataset.alias,text,kind,coords,group:node.parentElement?.label??''};
+      if(node.dataset.scenicView==='1')item.scenicView=true;
+      all.set(item.key,item);
       if(coords){const k=key(...coords),bucket=landmarks.get(k)??[];bucket.push(item);landmarks.set(k,bucket);}
     }
   }
@@ -82,7 +84,7 @@ export function placeFinder(select,atlas,go,guide,auto){
     if(!search.has(p))search.set(p,{...p,search:normalize([p.text,p.alias,p.key,p.group,terms[p.group]??''].join(' '))});
     return search.get(p);
   });
-  function canGuide(p){return Number.isFinite(p?.coords?.[0])&&Number.isFinite(p.coords[1]);}
+  function canGuide(p){return !p?.scenicView&&Number.isFinite(p?.coords?.[0])&&Number.isFinite(p.coords[1]);}
   function sync(){
     ride.disabled=nav.disabled=!canGuide(atlas.all.get(select.value));
     const saved=favorites.includes(select.value);

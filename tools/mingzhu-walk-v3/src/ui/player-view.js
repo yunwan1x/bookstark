@@ -25,6 +25,9 @@ function __mzSyncCamBtn(){
     button.setAttribute('aria-label','切换视角，当前'+label);
   }
 }
+function __mzSyncCarFootStatus(walkText='车已停好 · F 上车'){
+  H('status').textContent=d9?'驾驶中 · F 下车 · H 鸣笛 · V 切视角':walkText;
+}
 function __mzToggleCam(){
   __mzLook.release();
   if(S9?.flying){S9.flightKey?.('KeyV',false);return;}

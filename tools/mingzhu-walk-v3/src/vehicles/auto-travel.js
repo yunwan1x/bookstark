@@ -208,6 +208,8 @@ export function autoTravel({simulation,network,clear,hud,notify,arrive,speedLimi
     return points;
   }
   function preview(p,item,mode,index){
+    // A scenery bookmark has a safe arrival, not a verified route to it.
+    if(item.scenicView)return {error:'仅观景定位',detail:'请选择「传送」到岸边步道，未核验到岸路线。'};
     const [x,z]=item.coords,target={x,z},range=gap(p,target);
     if(!Number.isFinite(range))return {error:'地点坐标无效'};
     if(range<1.5)return {error:'已经在目的地附近',detail:item.text,here:true};
