@@ -1,4 +1,5 @@
-import {shellStyle,hipRoof,estateRelief} from '../buildings/roof-profile.js';
+import {shellStyle,hipRoof,estateRelief,roofProfile,hepingWardSouthFace,hepingWardBands} from '../buildings/roof-profile.js';
+import {hubFinish} from '../landmarks/hub-kit.js';
 import {roadLanes,laneSplit} from '../roads/street-navigation.js';
 // WGS84 survey coordinates have already been projected to the same local metre grid.
 // Reuse the aerial rings, facade atlas and roof generator without a second scene download.
@@ -67,7 +68,15 @@ function outerGlass(material){
  return material;
 }
 import {roadPaint} from '../core/render-budget.js';
-import {roofProfile} from '../buildings/roof-profile.js';
+
+function wardWindow(T){
+ // Instance tints are enabled only for this one location. Three's clone()
+ // does not copy the shared material's onBeforeCompile shader function.
+ const source=hubFinish(T,'window'),local=source.clone();
+ local.vertexColors=true;local.onBeforeCompile=source.onBeforeCompile;
+ local.customProgramCacheKey=()=>source.customProgramCacheKey()+'/heping-ward-tint';
+ return local;
+}
 
 export function outerDoor(i,building,outer,palette){
  const [height,family,ring]=building,[face,j,retail]=outer.entrance[i];
@@ -159,7 +168,7 @@ export async function outerCity(T,world,ground,fill){
   }
   c.restore();mat.map.needsUpdate=true;
  }
- const color=new T.Color(),names=['楼面','屋面','街道','车道线','混凝土','铺砖','公交优先','潮汐车道'];
+ const color=new T.Color(),names=['楼面','屋面','街道','车道线','混凝土','铺砖','公交优先','潮汐车道','和平路院区南窗'];
  function build(t){
   let look;
   const block=new T.Group(),parts=[],bayData=[];
@@ -175,7 +184,7 @@ export async function outerCity(T,world,ground,fill){
    for(let j=0;j<4;j++)rgb.push(color.r,color.g,color.b);
    indices.push(i,i+1,i+2,i,i+2,i+3);
   }
-  function shell(ring,bottom,top,tint){
+  function shell(ring,bottom,top,tint,wardFace=-1){
    const roof=batch(1),start=roof.v.length/3,flat=[];
    color.set(0xb6b6ac);
    for(let i=1;i<ring.length;i++){
@@ -186,6 +195,14 @@ export async function outerCity(T,world,ground,fill){
    for(const id of T.triangulate(flat))roof.indices.push(start+id);
    for(let i=1;i<ring.length;i++){
     const [x,z]=ring[i-1],[X,Z]=ring[i];
+    if(i-1===wardFace){
+     mats[8]??=wardWindow(T);
+     const pt=(u,y)=>[x+(X-x)*u,y,z+(Z-z)*u];
+     hepingWardBands(bottom,top-15,(u,v,low,high,glass)=>{
+      quad(glass?8:4,pt(v,low),pt(u,low),pt(u,high),pt(v,high),glass?0x344c60:0xe5e2d9);
+     });
+     continue;
+    }
     quad(0,[X,bottom,Z],[x,bottom,z],[x,top,z],[X,top,Z],tint,
      Math.max(1,Math.round(Math.hypot(X-x,Z-z)/(look?.bay??3.6)))/4,Math.max(1,Math.round((top-bottom)/3.15))/4);
    }
@@ -195,7 +212,7 @@ export async function outerCity(T,world,ground,fill){
    look=shellStyle(ring,height,fam);
    const crown=hipRoof(ring,height,look)??roofProfile(ring,height,fam);
    const high=base+(crown?.base??height);
-   shell(ring,base-1,high,look?.wall??tones[i%tones.length]);
+   shell(ring,base-1,high,look?.wall??tones[i%tones.length],!crown?hepingWardSouthFace(ring,height,fam):-1);
    look=null;
    if(crown?.slopes){
     const roof=batch(1);color.set(crown.color);
@@ -263,7 +280,7 @@ export async function outerCity(T,world,ground,fill){
    g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
    const mesh=new T.Mesh(g,mats[i]);mesh.name='街区 · '+names[i];mesh.receiveShadow=true;
    if(i===3)mesh.renderOrder=2;
-   if(i>5)mesh.renderOrder=3;
+   if(i===6||i===7)mesh.renderOrder=3;
    block.add(mesh);
   });
   t.node=block;root.add(block);live.add(t);

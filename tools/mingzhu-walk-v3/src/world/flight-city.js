@@ -3,7 +3,7 @@
 import {seasonUniform} from './district-mods.js';
 import {textureImage} from '../rendering/texture-image.js';
 import {roadPaint,projectionHeight} from '../core/render-budget.js';
-import {shellStyle,hipRoof,roofProfile} from '../buildings/roof-profile.js';
+import {shellStyle,hipRoof,roofProfile,hepingWardSouthFace,hepingWardBands} from '../buildings/roof-profile.js';
 // UTM 50N, city origin (521002.63, 3516162.91) matches district.json.
 const west=-14002.63,north=-18837.09,span=30000;
 let aerial,binary,loading;
@@ -205,6 +205,7 @@ export function flightCity(v,map,runway,gate){
   const glass=family===5||height>65,wide=family===2||family===3;
   const level=(a,b,h)=>!outer&&crown?.slopes?city.ground(a,b)+h-y:h;
   const tint=glass?'#aec9d5':wide?'#dadede':['#eee3d2','#e7e3d8','#efd6c5','#d5d8d5'][seed%4];
+  const wardFace=!crown?hepingWardSouthFace(ring,height,family):-1;
   function shell(points,n,low,high,color,cap){
    const start=roofs.length/3,flat=[];
    for(let i=0;i<n;i++){
@@ -213,6 +214,23 @@ export function flightCity(v,map,runway,gate){
    roofs.push(a,eave,c);roofUV.push(a/22,c/22);flat.push(a,c);
    rgb.set(color);roofColors.push(rgb.r,rgb.g,rgb.b);
    if(len<.03)continue;
+   if(!cap&&i===wardFace){
+    const sun=.71+.17*((C-c)*.55+(A-a)*.83)/len*Math.sign(area);
+    hepingWardBands(low,y,(u,v,lo,hi,pane)=>{
+     const j=walls.length/3,ua=a+(A-a)*u,uc=c+(C-c)*u,va=a+(A-a)*v,vc=c+(C-c)*v;
+     walls.push(ua,lo,uc,va,lo,vc,va,hi,vc,ua,hi,uc);
+     wallIndex.push(j,j+1,j+2,j+2,j+3,j);
+     // Sample a solid interior texel, avoiding atlas frames and their UV seams.
+     const U=(pane?42:3)/256,V=1-(pane?34:5)/256;
+     wallUV.push(U,V,U,V,U,V,U,V);
+     rgb.set(pane?0x596b76:0xe5e2d9);
+     for(const h of [lo,lo,hi,hi]){
+      const shade=sun*(.66+.34*(h-low)/(high-low));
+      wallColors.push(rgb.r*shade,rgb.g*shade,rgb.b*shade);
+     }
+    });
+    continue;
+   }
    const j=walls.length/3;
    walls.push(a,low,c,A,low,C,A,level(A,C,high),C,a,eave,c);
    wallIndex.push(j,j+1,j+2,j+2,j+3,j);
