@@ -2,6 +2,7 @@ import {climate,quarter,heldPlot,roll,precinct} from '../world/district-mods.js'
 import {binBodyAndLid} from '../landmarks/landmark-kit.js';
 
 const streetBinProfile={body:{y:.60,w:.49,h:.88,d:.52},lid:{y:1.065,w:.52,h:.065,d:.58}};
+const sortedWasteProfile={body:{y:.57,w:.45,h:.85,d:.48},lid:{y:1.015,w:.48,h:.09,d:.50}};
 // One cross section for a whole street. Canopies, porch crowns and shelters
 // use the same joints at different spans. Work above the existing lintel.
 export function canopy(k,at,yaw,w,base,depth,style,seed,detail=true){
@@ -161,7 +162,7 @@ export function fixture(k,p,ground,lamp,near,signs){
   if(kind==='sortedWaste'){
    for(const [n,col] of ['#365a50','#40576a','#574f49'].entries()){
     const u=(n-1)*.51;
-    box(u,.57,.01,.45,.85,.48,col);box(u,1.015,.01,.48,.09,.50,'#2d3433');
+    binBodyAndLid(box,u,.01,sortedWasteProfile,col,'#2d3433');
     box(u,.83,.254,.22,.065,.016,'#252d2f');box(u,.445,.254,.09,.07,.017,'#cecec0');
    }
    signs(k,'waste',0,point(0,1.075,.234),1.50,.13,yaw,'生活垃圾分类投放点');
