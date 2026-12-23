@@ -1763,6 +1763,7 @@ function __mzInitV3() {
   const shoreViews=[
     ['hfutHubingPond','斛兵塘 · 岸边步道（游戏模拟）',6668.38,-6897.33,6674,-6871],
     ['ustcYexiLake','也西湖 · 南岸步道（游戏模拟）',2632.6,-6704.6,2634,-6730],
+    ['ustcYanjingLakeNorthwest','中科大东区 · 眼镜湖西北岸（仅观景定位）',3961.60550046,-6807.86477456,3972,-6800],
   ];
   for(const [key,label,x,z,lookX,lookZ] of shoreViews){
     if(!walkSurface(x,z)||regionalWaterAt(x,z)||!__mzDoorClear(x,z,0))continue;
