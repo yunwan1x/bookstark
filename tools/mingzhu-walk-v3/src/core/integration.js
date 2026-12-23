@@ -761,6 +761,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   // The two one-way decks on Feicui Road connect the west shore to its approaches.
   for(const id of ['290510412','303060429'])if(roadDetails[id]?.bridge==='yes')sharedRoadDecks.add(id);
   const outer=__mzFill.outer;
+  if(outer)__mzFill.addOuter(anhuiFameMuseum.ring,anhuiFameMuseum.wallTop);
   const suburbs=outer&&outerCity(__mzTHREE,U,K,__mzFill);
   let routed=joinStreets(features,__mzFill.joins);
   try{
@@ -2245,6 +2246,18 @@ function __mzTouchAndJournalInside(time,escalatorHud,mallAction,mallExitDoor,mal
   __mzTouch?.(false, true, escalatorHud?escalatorHud.shortcut:action.replace(' F', ''));
   __mzJournal?.update({ time, x: o9, z: s9, camYaw: __mzCamYaw, inside: true });
   H('speed-hud').hidden = true;
+}
+
+let __mzFameMuseum;
+function __mzCullFameMuseum(viewX,viewZ,range){
+  if(__mzFameMuseum||!__mzFill?.outer||!__mzNeighborhoods)return;
+  const {east:[x,z],range:local}=anhuiFameMuseum,reach=Math.min(range,local);
+  if((viewX-x)**2+(viewZ-z)**2>=reach*reach)return;
+  __mzFameMuseum=buildAnhuiFameMuseum(__mzTHREE,__mzNeighborhoods.materials,K,(root,x,y,z,w,h)=>{
+    const title=W7('安　徽　名　人　馆',x,y,z,w,h,0,null,'#282c2c','bold 78px "Noto Sans CJK SC", sans-serif',root);
+    title.name='安徽名人馆 · 五字馆名';
+  });
+  U.add(__mzFameMuseum);W.set(__mzFameMuseum,[x,z,local]);
 }
 
 // Keep the original low-detail car under the world's distance culler.
