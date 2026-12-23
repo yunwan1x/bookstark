@@ -2263,6 +2263,17 @@ function __mzRegisterParking(proxy){
     electric:trafficLook?.electric??compact};
   __mzParkingBays.push({proxy,pose:{x,y,z,heading},style});
 }
+const __mzWanzhiParkingBays=[];
+let __mzWanzhiParkingCenter,__mzWanzhiParking;
+function __mzCullWanzhiParking(viewX,viewZ,range){
+  if(__mzWanzhiParking||!__mzWanzhiParkingBays.length)return;
+  const center=__mzWanzhiParkingCenter??=staticPassengerCenter(__mzWanzhiParkingBays),[x,z]=center;
+  if((viewX-x)**2+(viewZ-z)**2>=range*range)return;
+  __mzWanzhiParking=createStaticPassengerFleet({T:__mzTHREE,bays:__mzWanzhiParkingBays,center,
+    finishMaterial:finishVehicleMaterial,wheels:Vd.wheelShapes,wheelMaterial:Ud,
+    contactGeometry:Wd,contactMaterial:qd,name:'皖智芙蓉 · 停放车辆',castShadow:Math.hypot(x-S7,z-C7)<530});
+  U.add(__mzWanzhiParking);W.set(__mzWanzhiParking,center);
+}
 let __mzNearFleet;
 const __mzCloseCars=[];
 function __mzDrawNearbyCars(dt,time,night){

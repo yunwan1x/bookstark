@@ -1,6 +1,7 @@
 function __mzCullWorld(viewX=o9,viewZ=s9,overview=f9){
     const low=__mzLowDetail();
     let e=(overview?2600:low?335:x7?520:960)+6;
+    __mzCullWanzhiParking(viewX,viewZ,e);
     for(let[t,[n,r,i=e]]of W){
       let a=Math.min(i,e,t.userData.facadeDetail&&(x7||overview)?270:Infinity);
       t.visible=(viewX-n)**2+(viewZ-r)**2<a*a
