@@ -14,6 +14,7 @@ const previousWalkStatus='可探索 · 明珠街区';
 const shoreStatus='步行 · 可探索';
 const key='hfutHubingPond';
 const pose=[6668.38,-6897.33,Math.atan2(5.62,26.33)];
+const yexiKey='ustcYexiLake',yexiPose=[2632.6,-6704.6,Math.atan2(2634-2632.6,-6730+6704.6)];
 const hall=[6602.67,-6917.33,1.5963];
 const arcade=[1450,215.9,1.63];
 function arrive(destination,driving){
@@ -28,21 +29,24 @@ function arrive(destination,driving){
  Object.assign(fixtures,{H:name=>hud[name]??(hud[name]={}),__mzMediaViews:{},
    __mzPlaces:{visited:k=>visits.push(k)},
    __mzResetView:(yaw,pitch)=>view.push([yaw,pitch]),z9:{reset:noop},J9:[],Y9:-1,
-   e9:{[key]:pose,publishingLibraryArcade:arcade,'block-3689952002':hall,northFreightView:[120,-330,.42]},
+   __mzAtlas:{all:new Map([[key,{scenicView:true}],[yexiKey,{scenicView:true}]])},
+   e9:{[key]:pose,[yexiKey]:yexiPose,publishingLibraryArcade:arcade,'block-3689952002':hall,northFreightView:[120,-330,.42]},
    h9:false,C9:false,d9:driving,V9:{radius:driving?1.15:.42},H9:{Ball:class{constructor(radius){this.radius=radius;}}},
    __mzHitch:false,F9:{position:{set(...xyz){park.push(xyz);position.splice(0,3,...xyz);}},rotation:orientation},K:()=>0});
  vm.runInNewContext([statusHelper,source,'O9();'].join('\n'),fixtures);
  const {o9,s9,c9,Q,g9,d9,V9,w9}=fixtures;
  return {pose:[o9,s9,c9],pitch:Q,first:g9,driving:d9,radius:V9.radius,position,orientation:orientation.y,park,visits,view,last:w9,status:hud.status.textContent};
 }
-for(const driving of [false,true])test(`pond uses walk-only arrival (started ${driving?'driving':'on foot'})`,()=>{
- const result=arrive(key,driving);
- assert.deepEqual(result.pose,pose);assert.equal(result.pitch,-.055);
- assert.equal(result.first,true);assert.equal(result.driving,false);assert.equal(result.radius,.42);
- assert.deepEqual(result.position,[148,2,-199]);assert.equal(result.orientation,.21);assert.deepEqual(result.park,[]);
- assert.equal(result.status,shoreStatus);
- assert.deepEqual(result.visits,[key]);assert.deepEqual(result.view,[[pose[2],-.055]]);assert.equal(result.last,key);
-});
+for(const [location,expected] of [[key,pose],[yexiKey,yexiPose]]){
+ for(const driving of [false,true])test(`${location} uses walk-only arrival (started ${driving?'driving':'on foot'})`,()=>{
+  const result=arrive(location,driving);
+  assert.deepEqual(result.pose,expected);assert.equal(result.pitch,-.055);
+  assert.equal(result.first,true);assert.equal(result.driving,false);assert.equal(result.radius,.42);
+  assert.deepEqual(result.position,[148,2,-199]);assert.equal(result.orientation,.21);assert.deepEqual(result.park,[]);
+  assert.equal(result.status,shoreStatus);
+  assert.deepEqual(result.visits,[location]);assert.deepEqual(result.view,[[expected[2],-.055]]);assert.equal(result.last,location);
+ });
+}
 test('existing walking bookmark still leaves the owned car at its old location',()=>{
  const a=arrive('publishingLibraryArcade',false);
  assert.deepEqual(a.pose,arcade);assert.equal(a.first,true);assert.equal(a.pitch,.09);
@@ -71,17 +75,21 @@ test('the real atlas and travel handler do not turn the viewpoint into an unveri
  const [{areaAtlas},{autoTravel}]=await Promise.all([import('../src/world/area-atlas.js'),import('../src/vehicles/auto-travel.js')]);
  const atlas=areaAtlas([]),ordinary='adjacentMappedWalk';
  const option=(value,data={})=>({value,dataset:data,textContent:value});
- atlas.index({options:[option(key,{scenicView:'1'}),option(ordinary)]},{[key]:pose,[ordinary]:[6604,-6916,0]});
- const item=atlas.all.get(key),normal=atlas.all.get(ordinary),reports=[];
- assert.equal(item.scenicView,true);assert(!Object.hasOwn(normal,'scenicView'));
- assert.deepEqual(item.coords,pose);
+ atlas.index({options:[option(key,{scenicView:'1'}),option(yexiKey,{scenicView:'1'}),option(ordinary)]},
+  {[key]:pose,[yexiKey]:yexiPose,[ordinary]:[6604,-6916,0]});
+ const normal=atlas.all.get(ordinary),reports=[];
+ assert(!Object.hasOwn(normal,'scenicView'));
  const origin={x:hall[0],z:hall[1],level:0};
  const transport=autoTravel({network(){throw Error('the unconnected viewpoint must not request route search');},hud(){},notify(...args){reports.push(args);}});
- for(const mode of ['foot','car','bike','home','preview']){
-  const plan=transport.preview(origin,item,mode);
-  assert.equal(plan.error,'仅观景定位');assert(!plan.points);
-  assert.equal(transport.start(origin,item,mode),false);assert.equal(transport.active,false);
+ for(const [location,expected] of [[key,pose],[yexiKey,yexiPose]]){
+  const item=atlas.all.get(location);
+  assert.equal(item.scenicView,true);assert.deepEqual(item.coords,expected);
+  for(const mode of ['foot','car','bike','home','preview']){
+   const plan=transport.preview(origin,item,mode);
+   assert.equal(plan.error,'仅观景定位');assert(!plan.points);
+   assert.equal(transport.start(origin,item,mode),false);assert.equal(transport.active,false);
+  }
  }
- assert.equal(reports.length,5);
+ assert.equal(reports.length,10);
  assert(transport.preview(origin,normal,'foot').points.length>0,'ordinary immediate walking is unchanged');
 });

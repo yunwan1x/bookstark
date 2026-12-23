@@ -1739,13 +1739,16 @@ function __mzInitV3() {
     __mzCity.addHub('metro',portal.x,portal.z,247);
   }
   cityBuildings(__mzTHREE,__mzNeighborhoods.materials,U,K,__mzFill.districts.palette,__mzFill.districts.arcades,__mzFill.stream?.doors,__mzFill.districts.facilities).then(b=>__mzBuildings=b).catch(e=>console.warn('楼宇数据未载入',e));
-  // An independent viewpoint on the mapped Hubing Pond path, not a route
-  // from the hall or a new entrance. Keep the existing road and crowd indexes.
-  const shoreX=6668.38,shoreZ=-6897.33;
-  if(walkSurface(shoreX,shoreZ)&&!regionalWaterAt(shoreX,shoreZ)&&__mzDoorClear(shoreX,shoreZ,0)){
-    const key='hfutHubingPond';
-    e9[key]=[shoreX,shoreZ,Math.atan2(6674-shoreX,-6871-shoreZ)];
-    const option=new Option('斛兵塘 · 岸边步道（游戏模拟）',key);
+  // Independent viewpoints on mapped shore paths, not connections to the
+  // hall or gym. Register only after the existing road and crowd indexes.
+  const shoreViews=[
+    ['hfutHubingPond','斛兵塘 · 岸边步道（游戏模拟）',6668.38,-6897.33,6674,-6871],
+    ['ustcYexiLake','也西湖 · 南岸步道（游戏模拟）',2632.6,-6704.6,2634,-6730],
+  ];
+  for(const [key,label,x,z,lookX,lookZ] of shoreViews){
+    if(!walkSurface(x,z)||regionalWaterAt(x,z)||!__mzDoorClear(x,z,0))continue;
+    e9[key]=[x,z,Math.atan2(lookX-x,lookZ-z)];
+    const option=new Option(label,key);
     option.dataset.scenicView='1';place.append(option);
   }
   __mzAtlas.index(place,e9);
