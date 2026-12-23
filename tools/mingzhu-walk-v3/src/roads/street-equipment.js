@@ -1,6 +1,11 @@
 import {equipmentSites} from './street-equipment-sites.js';
 import {walk} from '../gameplay/daily-life.js';
+import {benchSlats} from '../landmarks/landmark-kit.js';
 
+const streetBenchSlats={
+  seat:{count:4,y:.50,z:-.16,step:.105,h:.062,d:.092},
+  back:{count:2,y:.70,z:-.18,step:.13,h:.09,d:.05}
+};
 const signs=[
   ['水岸步道','RIVERSIDE','#456c73','请勿翻越护栏','雨天留意路滑'],['运动补水点','SPORT','#97583b','自带水杯取水','离开时关好水阀'],
   ['校园公告','CAMPUS','#536a63','访客请在门岗登记','共享单车请停入划线区'],['设备检修','SERVICE','#646c70','有电危险','检修请联系物业'],
@@ -41,8 +46,8 @@ function prototype(T,kind,shapes){
       box('#777d74',x+dx*w,.041,0,.17,.064,.39);box(steel,x+dx*w,.655,.13,.043,.27,.055);
       box(dark,x+dx*w,.77,-.013,.059,.046,.30);
     }
-    for(let i=0;i<4;i++)box(i%2?oak:'#937252',x,.50,-.16+i*.105,w,.062,.092);
-    for(let i=0;i<2;i++)box(oak,x,.70+i*.13,-.18,w,.09,.05);
+    benchSlats((x,y,z,w,h,d,paint)=>box(paint,x,y,z,w,h,d),
+      x,0,w,streetBenchSlats,['#937252',oak],[oak]);
   }
   function board(x,w,h,y=1.23){
     box(steel,x,.74,-.10,.084,1.4,.08);box(stone,x,.052,-.10,.26,.102,.26);
