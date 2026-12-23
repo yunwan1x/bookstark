@@ -138,7 +138,7 @@ function trees(kit,data){
   }
 }
 
-function shell(ctx,root,k,ring,K,height,gym=false){
+function shell(ctx,root,k,ring,K,height,gym=false,profile){
   const {T}=ctx;
   const count=ring.length-1,mean=ring.slice(0,-1).reduce(([x,z],[a,b])=>[x+a/count,z+b/count],[0,0]);
   const y=K(...mean),stone=gym?'#b4bbb4':'#d6d2c3',bright=gym?'#c9cfcc':'#e7e0cb';
@@ -150,10 +150,11 @@ function shell(ctx,root,k,ring,K,height,gym=false){
     if(l<.06)continue;
     const yaw=Math.atan2(x-X,z-Z)+Math.PI/2,bx=(x+X)/2,bz=(z+Z)/2;
     const base=Math.min(y,K(x,z),K(X,Z))-.48;
-    k.box(bx,(y+height+base)*.5,bz,l+.12,y+height-base,.42,stone,yaw);
-    k.box(bx,y+.59,bz,l+.09,1.18,.54,seam,yaw);
-    k.box(bx,y+height-.21,bz,l+.22,.43,.62,bright,yaw);
-    if(l<1.25)continue;
+    const finish=profile?.(i);
+    k.box(bx,(y+height+base)*.5,bz,l+.12,y+height-base,.42,finish?.wall??stone,yaw);
+    k.box(bx,y+.59,bz,l+.09,1.18,.54,finish?.plinth??seam,yaw);
+    if(!finish?.continuous)k.box(bx,y+height-.21,bz,l+.22,.43,.62,finish?.rim??bright,yaw);
+    if(finish||l<1.25)continue;
     const n=Math.max(1,Math.round(l/(gym?4.4:2.7))),stories=gym?3:6;
     for(let level=0;level<stories;level++){
       const floor=y+1.15+(height-2.12)*(level+.5)/stories;
@@ -167,19 +168,162 @@ function shell(ctx,root,k,ring,K,height,gym=false){
   }
 }
 
-function library(ctx,root,k,ring,K){
-  shell(ctx,root,k,ring,K,21.35);
-  const T=ctx.T,x=-4201,z=1359,y=K(x,z);
-  const octagon=Array.from({length:9},(_,i)=>{
-    const a=(i%8+.5)*Math.PI/4;
-    return [x+18.3*Math.cos(a),z+18.3*Math.sin(a)];
+// Atlas edges on the east curtain and the original west octagon. These are
+// exterior faces, not a new building footprint, entrance, or floor system.
+const libraryBowStart=23,libraryBowEnd=71;
+const libraryTowerCorners=[1,93,94,95,96,97,98,0,1];
+const libraryWingHeight=21.35,towerWallDepth=.234;
+const libraryWingDatum=(ring,K)=>{
+  const count=ring.length-1;
+  return K(...ring.slice(0,-1).reduce(([x,z],[a,b])=>[x+a/count,z+b/count],[0,0]));
+};
+
+function libraryTowerOutline(ring){
+  const footprint=libraryTowerCorners.map(i=>ring[i]);
+  const centre=footprint.slice(0,-1).reduce(([x,z],[a,b])=>[x+a/8,z+b/8],[0,0]);
+  const [cx,cz]=centre;
+  const inset=footprint.map(([x,z])=>[cx+(x-cx)*.986,cz+(z-cz)*.986]);
+  return {footprint,inset,centre};
+}
+
+// The infill outline owns the actual lower west wall. Join its seven selected
+// faces to the outer upper wall using paired horizontal edges. This data is
+// appended to that existing facade batch: no extra mesh, collider or UUIDs.
+export function wendiangeWestJoin(ring,K,west){
+  if(!ring?.[98]||!west)return null;
+  const {inset}=libraryTowerOutline(ring);
+  const edgeNormals=inset.slice(1).map(([x,z],i)=>{
+    const dx=x-inset[i][0],dz=z-inset[i][1],length=Math.hypot(dx,dz);
+    return [-dz/length,dx/length];
   });
-  shell(ctx,root,k,octagon,K,32.0);
-  const parapet=Array.from({length:9},(_,i)=>{
-    const a=(i%8+.5)*Math.PI/4;
-    return [x+16.7*Math.cos(a),z+16.7*Math.sin(a)];
+  const miter=inset.slice(0,-1).map(([x,z],i)=>{
+    const a=edgeNormals[(i+7)%8],b=edgeNormals[i],scale=towerWallDepth*.5/(1+a[0]*b[0]+a[1]*b[1]);
+    return [x+(a[0]+b[0])*scale,z+(a[1]+b[1])*scale];
   });
-  groundMesh(T,root,parapet,()=>y+32.75,new T.MeshStandardMaterial({color:0x879292,side:T.DoubleSide,roughness:.74}),'文典阁 · 八角楼顶');
+  miter.push(miter[0]);
+  const floor=libraryWingDatum(ring,K),bottom=floor+west.height,top=floor+libraryWingHeight;
+  const position=[],normal=[];
+  const point=([x,z],y)=>[x,y,z];
+  const delta=(a,b)=>a.map((v,i)=>b[i]-v);
+  function outward([a,b,c],[d,e,f]){
+    const n=[b*f-c*e,c*d-a*f,a*e-b*d],distance=Math.hypot(...n);
+    return n.map(v=>v/distance);
+  }
+  for(let i=1;i<8;i++){
+    const a=point(west.corners[i],bottom),b=point(west.corners[i+1],bottom);
+    const c=point(miter[i],top),d=point(miter[i+1],top);
+    const low=delta(a,b),high=delta(c,d),left=delta(a,c),right=delta(b,d);
+    const n0=outward(low,left),n1=outward(low,right);
+    const n2=outward(high,left),n3=outward(high,right);
+    // The paired normals avoid a lighting seam on slightly non-parallel
+    // quads; adjoining octagon faces retain their original hard fold.
+    position.push(...a,...b,...c,...b,...d,...c);
+    normal.push(...n0,...n1,...n2,...n1,...n3,...n2);
+  }
+  return [position,normal];
+}
+const bowedGlass={wall:'#8b9e9f',plinth:'#657374',rim:'#b3bdbb'};
+const continuousTower={wall:'#989589',plinth:'#797b73',continuous:true};
+
+function libraryEdge(k,a,b){
+  const dx=b[0]-a[0],dz=b[1]-a[1],span=Math.hypot(dx,dz);
+  const yaw=Math.atan2(-dx,-dz)+Math.PI/2;
+  const at=(f,depth)=>[a[0]+dx*f-dz/span*depth,a[1]+dz*f+dx/span*depth];
+  const box=(f,offset,y,w,h,d,color)=>{
+    const [x,z]=at(f,offset);
+    k.box(x,y,z,w,h,d,color,yaw);
+  };
+  const band=(offset,y,h,d,color)=>box(.5,offset,y,span+.035,h,d,color);
+  return {a,b,span,yaw,at,box,band};
+}
+
+function libraryEast(k,ring,y,doorZ){
+  const arc=ring.slice(libraryBowStart,libraryBowEnd+1);
+  const edges=arc.slice(1).map((b,i)=>libraryEdge(k,arc[i],b));
+  const pane=['#899da1','#8d9fa2','#86999d','#8a9c9e'];
+  let distance=0,nextMullion=.40;
+  for(const [i,e] of edges.entries()){
+    // The wall lies behind these opaque glass-toned bays, so there is no
+    // extra transparency/reflection pass and no fake ground-level opening.
+    const middle=(e.a[1]+e.b[1])*.5;
+    e.band(.231,y+12.50,16.90,.057,Math.abs(middle-doorZ)<4.75?'#748b8e':pane[i%pane.length]);
+    e.band(.243,y+2.115,3.65,.072,'#566b6d');
+    for(const h of [4.15,7.48,10.73,13.98,17.23,20.86])
+      e.band(.277,y+h,h===4.15?.18:.103,.063,h===4.15?'#909c9a':'#aab6b5');
+    while(nextMullion<distance+e.span){
+      const f=(nextMullion-distance)/e.span;
+      e.box(f,.309,y+12.47,.089,16.82,.101,'#b6c0bc');
+      e.box(f,.299,y+2.15,.071,3.66,.089,'#9ba9a5');
+      nextMullion+=1.58;
+    }
+    distance+=e.span;
+  }
+  function onGlass(z){
+    const e=edges.find(({a,b})=>z<=a[1]&&z>=b[1]);
+    return e.at((z-e.a[1])/(e.b[1]-e.a[1]),.313);
+  }
+  // Keep the existing diagonal language and static round batch, but put the
+  // brace inside the narrow central curved glazing, not on a projecting slab.
+  for(const side of [-1,1])for(let i=0;i<5;i++){
+    const [a,b]=onGlass(doorZ+side*.16),[c,d]=onGlass(doorZ+side*4.56);
+    const h=y+4.74+i*3.14;
+    k.rod(a,h,b,c,h+3.05,d,.072,'#8fa3a3');
+    k.rod(c,h,d,a,h+3.05,b,.070,'#97a8a6');
+  }
+}
+
+function towerLink(k,from,to,bottom,top,width,depth,color,yaw){
+  const dx=to[0]-from[0],dz=to[1]-from[1],dy=top-bottom;
+  const c=Math.cos(yaw),s=Math.sin(yaw),length=Math.hypot(dx,dy,dz);
+  const pitch=Math.atan2(dx*s+dz*c,dy),roll=-Math.asin((dx*c-dz*s)/length);
+  k.box((from[0]+to[0])*.5,(bottom+top)*.5,(from[1]+to[1])*.5,
+    width,length+.016,depth,color,yaw,pitch,roll);
+}
+
+function libraryTower(ctx,root,k,ring,K,wingY,west){
+  const {T}=ctx;
+  const {footprint,inset,centre}=libraryTowerOutline(ring);
+  const y=K(...centre);
+  // Keep the top skin, cap and its protrusions inside the original blocked
+  // octagon. Seven lower faces still use the original wing shell and footprint.
+  groundMesh(T,root,inset,()=>y+32,new T.MeshStandardMaterial({color:0xaca89a,side:T.DoubleSide,roughness:.87}),'文典阁 · 屋面');
+  groundMesh(T,root,inset,()=>y+32.75,new T.MeshStandardMaterial({color:0x9e9b8e,side:T.DoubleSide,roughness:.74}),'文典阁 · 八角楼顶');
+  for(let i=1;i<inset.length;i++){
+    const high=libraryEdge(k,inset[i-1],inset[i]);
+    const low=libraryEdge(k,footprint[i-1],footprint[i]);
+    const join=wingY+libraryWingHeight,top=y+32;
+    high.band(0,(join+top)*.5,top-join,towerWallDepth,'#989589');
+    high.band(.139,y+30.22,2.68,.035,'#5e6059');
+    high.band(0,y+32.34,.78,.225,'#aaa597');
+    // The actual lower west plane belongs to the matched supplemental shell.
+    // Keep its exact wall/collision; the shallow relief sits on it, not on
+    // the atlas wall behind it. The upper ribs retain the original octagon.
+    const onSurvey=west&&i>1;
+    const visible=onSurvey?libraryEdge(k,west.corners[i-1],west.corners[i]):low;
+    const knee=onSurvey?wingY+west.height:join;
+    const offset=onSurvey?.032:.222;
+    if(i>1)visible.band(onSurvey?.025:.228,wingY+1.83,2.48,.039,'#72766e');
+    const ribs=Math.round(low.span/1.18);
+    for(let j=0;j<ribs;j++){
+      const f=(j+.5)/ribs;
+      high.box(f,.137,(join+y+31.96)*.5,.213,y+31.96-join,.107,'#b0ac9d');
+      if(i>1){
+        const foot=wingY+.71;
+        visible.box(f,offset,(foot+knee)*.5,.226,knee-foot,.095,'#b0ac9d');
+        visible.box(f,offset-.003,wingY+1.64,.294,2.18,.094,'#a09d90');
+        if(onSurvey)towerLink(k,visible.at(f,offset),high.at(f,.137),knee,join,
+          .218,.100,'#b0ac9d',high.yaw);
+      }
+    }
+  }
+}
+
+export function buildWendiangeExterior(ctx,root,k,ring,K,west){
+  const profile=i=>i>libraryBowStart&&i<=libraryBowEnd?bowedGlass:
+    i===1||i>=94?continuousTower:null;
+  shell(ctx,root,k,ring,K,libraryWingHeight,false,profile);
+  const wingY=libraryWingDatum(ring,K);
+  libraryTower(ctx,root,k,ring,K,wingY,west);
   const front=-4134.1,doorZ=1358.8,Y=K(front,doorZ);
   k.box(front+2.38,Y+3.38,doorZ,6.52,.28,17.8,'#a6afab');
   for(const side of [-1,1]){
@@ -193,20 +337,11 @@ function library(ctx,root,k,ring,K){
   k.face(front+.35,Y+4.30,doorZ,14.4,1.65,
     (g,w,h)=>labelFor(g,w,h,'安徽大学图书馆 · 文典阁'),Math.PI/2,true,768);
   for(const side of [-1,1]){
-    k.box(front-.54,Y+11.9,doorZ+side*27.0,2.08,23.9,4.62,'#c9c8bd');
-    k.box(front-.72,Y+14.8,doorZ+side*13.76,.22,15.11,18.5,'#859a9e');
-    for(let i=0;i<26;i++){
-      const a=doorZ+side*(4.85+i*.705);
-      k.box(front-.48,Y+14.8,a,.39,15.25,.089,'#d3d2c5');
-    }
-    for(let i=0;i<6;i++)k.box(front-.48,Y+7.55+i*2.9,doorZ+side*13.76,.48,.11,18.65,'#a8b4ae');
+    const z=doorZ+side*27.0;
+    k.box(front-.54,Y+11.9,z,2.08,23.9,4.62,'#b7bcb7');
+    for(let row=0;row<6;row++)k.box(front+.509,Y+4.35+row*2.76,z,.018,.028,4.54,'#a7afaa');
   }
-  k.box(front-.55,Y+14.2,doorZ,.23,17.58,9.34,'#748f96');
-  k.box(front-.50,Y+23.13,doorZ,.34,.28,9.65,'#a4aba2');
-  for(const side of [-1,1])for(let i=0;i<5;i++){
-    k.rod(front-.25,Y+5.7+i*3.05,doorZ+side*.16,front-.25,Y+8.72+i*3.05,doorZ+side*4.56,.096,'#96a9a2');
-    k.rod(front-.26,Y+5.7+i*3.05,doorZ+side*4.56,front-.26,Y+8.72+i*3.05,doorZ+side*.16,.093,'#a1b0a7');
-  }
+  libraryEast(k,ring,wingY,doorZ);
   for(const d of [-8.7,8.7]){
     k.box(front+6.2,Y+.48,doorZ+d,2.34,.91,3.71,'#beb5a0');
     k.leaves(front+6.2,Y+1.15,doorZ+d,2.0,1.8,d);
@@ -297,7 +432,7 @@ function avenueActors(ctx,root,K){
   };
 }
 
-export function qingyuanCampus(ctx,scene,atlas,K,{mapFill,solid,toast,audio}){
+export function qingyuanCampus(ctx,scene,atlas,K,{mapFill,solid,toast,audio,wendiangeWest}){
   const {T,materials}=ctx,root=new T.Group();
   root.name='安徽大学磬苑校区 · 开放街图';scene.add(root);
   const stone=shoreMaterial(T,'stone'),grass=shoreMaterial(T,'grass');
@@ -306,7 +441,7 @@ export function qingyuanCampus(ctx,scene,atlas,K,{mapFill,solid,toast,audio}){
   southGate(exterior,K);approach(ctx,root,kit,K,stone);trees(kit,atlas);
   const water=pond(T,root,atlas.ponds,K,mapFill),moveSwans=swans(T,materials,root);
   shell(ctx,root,exterior,atlas.gym,K,19.4,true);
-  const libraryPose=library(ctx,root,exterior,atlas.library,K);
+  const libraryPose=buildWendiangeExterior(ctx,root,exterior,atlas.library,K,wendiangeWest);
   const librarySquare=[[-4134,1350.1],[-4068,1350.1],[-4068,1367.5],[-4134,1367.5],[-4134,1350.1]];
   groundMesh(T,root,librarySquare,(X,Z)=>K(X,Z)+.119,stone,'文典阁东广场',3.18);
   for(const [X,Z] of [[-4120.4,1347.3],[-4101.2,1346.9],[-4082.0,1347.1],[-4120.5,1370.2],[-4100.7,1370.5],[-4081.8,1371.0]]){

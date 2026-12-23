@@ -893,7 +893,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   __mzFeicui=feicuiLake(ctx,U,feicuiMap,K,{mapFill:R,solid:(...box)=>G.push(box)});
   for(const [key,spot] of Object.entries(__mzFeicui.views))e9[key]=spot.pose;
   __mzQingyuan=qingyuanCampus(ctx,U,qingyuanMap,K,{mapFill:R,solid:(...box)=>G.push(box),
-    toast:(...copy)=>__mzGame.showToast(...copy),audio:__mzAudio});
+    toast:(...copy)=>__mzGame.showToast(...copy),audio:__mzAudio,wendiangeWest:__mzFill.wendiangeWest});
   for(const [key,spot] of Object.entries(__mzQingyuan.views))e9[key]=spot.pose;
   __mzNanyan=nanyanLake(ctx,U,nanyanMap,K,{mapFill:R,solid:(...box)=>G.push(box),
     toast:(...copy)=>__mzGame.showToast(...copy),audio:__mzAudio,

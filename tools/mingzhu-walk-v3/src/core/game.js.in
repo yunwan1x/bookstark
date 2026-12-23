@@ -36,7 +36,7 @@ import { feicuiLake } from './feicui-lake.js';
 import { configureFeicuiGround,feicuiGround,feicuiLandTint,feicuiTerrainRect,feicuiTerrainUnderlay } from './feicui-terrain.js';
 import { feicuiTraffic,feicuiJunctions,feicuiCycleStreets } from './feicui-streets.js';
 import { playerBike, cycleSpeed } from './player-bike.js';
-import { qingyuanCampus,qingyuanMetro } from './qingyuan-campus.js';
+import { qingyuanCampus,qingyuanMetro,wendiangeWestJoin } from './qingyuan-campus.js';
 import { qingyuanTransit } from './qingyuan-transit.js';
 import { busJourney } from './bus-journey.js';
 import { regionalSites,regionalWaitingAreas,transferAt,transferPose } from './regional-fares.js';
@@ -6109,8 +6109,12 @@ var G7=new yKe,K7,q7=new Map,J7=new WeakMap,Y7=new WeakMap;function X(e,t,n,r,i,
       l=style;let m=e=>e.slice(0,-1).map(([e,t])=>new M(e,t)),h=m(e);if(h.length<3)return;let g=o>0||(u>0||t-n>4)&&/^-?\d+,-?\d+$/.test(i),_=[],v=a.map(m),y=[h,...v],b=y.flat(),x=[];for(let e of ca.triangulateShape(h,v)){let r=e.map(e=>b[e]);if(s||(t-n<.23&&d===undefined&&f===undefined&&nearGrade(r.map(v=>[v.x,v.y])))){let e=r.map(e=>[e.x,e.y]).reverse();for(let n of qae(e))for(let[e,r]of n)x.push(e,t,r)}else for(let e of[...r].reverse())x.push(e.x,t,e.y);if((v.length||c)&&t-n>.5){let e=r.map(e=>[e.x,e.y]);e.push(e[0]),J7.set(e,t),n>0&&Y7.set(e,n),Z.push(e)}}const shape=arguments[16];
       if(shape?.slopes)x=shape.slopes.flat(2);
       let S=x.length/3,showWalls=!shape?.slopes&&(t-n>.5||skyline&&t-n>.02);
-      const facadeMetres=g&&!o?new Float32Array(4*(S+(showWalls?6*y.reduce((sum,ring)=>sum+ring.length,0):0))):null;
-      if(g)for(let e=0;e<x.length;e+=3)_.push(.01,.01);if(showWalls)for(let e of y)for(let r=0;r<e.length;r++){let i=e[r],a=e[(r+1)%e.length];if(x.push(i.x,t,i.y,a.x,n,a.y,i.x,n,i.y,i.x,t,i.y,a.x,t,a.y,a.x,n,a.y),g){let e=i.distanceTo(a),r=shape?.bay??(l===2?6.5:l===4?4.6:l===5?4.85:3.8),s=l===2?6:l===3?3.9:l===4?3.7:3.2,c=Math.round(e/r)/4,d=(o||u||Math.max(1,Math.round((t-n)/s)))/4,f=o?e>=22?.015:.65:0,p=o?e>=22?.63:1:c,m=o?0:Math.abs(Math.round(i.x*7+i.y*3))%157/4;if(facadeMetres){
+      const plainStarts=shape?.plainWalls?[]:null;
+      const join=g&&plainStarts?shape.wendiangeJoin:null;
+      const facadeMetres=g&&!o?new Float32Array(4*(S+(showWalls?6*y.reduce((sum,ring)=>sum+ring.length,0):0)+(join?join[0].length/3:0))):null;
+      if(g)for(let e=0;e<x.length;e+=3)_.push(.01,.01);if(showWalls)for(let e of y)for(let r=0;r<e.length;r++){let i=e[r],a=e[(r+1)%e.length];
+      if(plainStarts&&e===h&&shape.plainWalls.includes(r))plainStarts.push(x.length/3);
+      if(x.push(i.x,t,i.y,a.x,n,a.y,i.x,n,i.y,i.x,t,i.y,a.x,t,a.y,a.x,n,a.y),g){let e=i.distanceTo(a),r=shape?.bay??(l===2?6.5:l===4?4.6:l===5?4.85:3.8),s=l===2?6:l===3?3.9:l===4?3.7:3.2,c=Math.round(e/r)/4,d=(o||u||Math.max(1,Math.round((t-n)/s)))/4,f=o?e>=22?.015:.65:0,p=o?e>=22?.63:1:c,m=o?0:Math.abs(Math.round(i.x*7+i.y*3))%157/4;if(facadeMetres){
         const height=t-n;
         const seed=.10+.89*(Math.abs(Math.sin(i.x*.379+i.y*.643)*43758.5453)%1);
         const street=(seed+(shape?.mode??0))*(n===0&&e>=4.5?1:-1);
@@ -6119,7 +6123,18 @@ var G7=new yKe,K7,q7=new Map,J7=new WeakMap,Y7=new WeakMap;function X(e,t,n,r,i,
           0,height,e,street,e,height,e,street,e,0,e,street
         ],4*(x.length/3-6));
       }
-      _.push(f+m,d,p+m,0,f+m,0,f+m,d,p+m,d,p+m,0)}}for(let e=0;e<x.length;e+=3)x[e+1]+=(x[e+1]===t?d:f)??K(x[e],x[e+2]);let C=new _r;C.setAttribute(`position`,new F(x,3)),C.computeVertexNormals(),g&&C.setAttribute(`uv`,new F(_,2));let w=i+`:`+r;if(i===`lane-markings`&&Rs(e[0][0],e[0][1])&&(w=`street-paint:`+r),i===`pavement`&&(w=(r===7831168?`pavement:pbr:`:`pavement:walk:`)+r+`/`+Math.floor(e[0][0]/256)+`/`+Math.floor(e[0][1]/256)),w.startsWith(`pavement:pbr:`)||i===`junction-pavement`){let e=new Float32Array(x.length*2/3);if(p){let[t,n,r,i,a]=p;for(let o=0;o<x.length;o+=3)e[o/3*2]=((x[o]-t)*r+(x[o+2]-n)*i)/(a*.5),e[o/3*2+1]=1}C.setAttribute(`roadTileLane`,new or(e,2))}if(o)w=`jinxiu-tower:`+w;else if(g){let e=new P(r),t=new Float32Array(x.length);for(let n=0;n<t.length;n+=3)e.toArray(t,n);C.setAttribute(`color`,new or(t,3));let n=new Float32Array(x.length/3).fill(l);n.fill(-1,0,S),C.setAttribute(`facadeFamily`,new or(n,1)),C.setAttribute(`facadeMetres`,new or(facadeMetres,4)),w=`facade:`+i+(skyline?`:tower`:``)}const [bx,bz]=e[0];
+      _.push(f+m,d,p+m,0,f+m,0,f+m,d,p+m,d,p+m,0)}}for(let e=0;e<x.length;e+=3)x[e+1]+=(x[e+1]===t?d:f)??K(x[e],x[e+2]);
+      const joinStart=x.length/3;
+      if(join){x.push(...join[0]);for(let i=joinStart;i<x.length/3;i++)_.push(0,0);}
+      let C=new _r;C.setAttribute(`position`,new F(x,3)),C.computeVertexNormals(),g&&C.setAttribute(`uv`,new F(_,2));
+      if(join)C.attributes.normal.array.set(join[1],3*joinStart);
+      let w=i+`:`+r;if(i===`lane-markings`&&Rs(e[0][0],e[0][1])&&(w=`street-paint:`+r),i===`pavement`&&(w=(r===7831168?`pavement:pbr:`:`pavement:walk:`)+r+`/`+Math.floor(e[0][0]/256)+`/`+Math.floor(e[0][1]/256)),w.startsWith(`pavement:pbr:`)||i===`junction-pavement`){let e=new Float32Array(x.length*2/3);if(p){let[t,n,r,i,a]=p;for(let o=0;o<x.length;o+=3)e[o/3*2]=((x[o]-t)*r+(x[o+2]-n)*i)/(a*.5),e[o/3*2+1]=1}C.setAttribute(`roadTileLane`,new or(e,2))}if(o)w=`jinxiu-tower:`+w;else if(g){let e=new P(r),t=new Float32Array(x.length);for(let n=0;n<t.length;n+=3)e.toArray(t,n);let n=new Float32Array(x.length/3).fill(l);n.fill(-1,0,S);
+      if(plainStarts?.length){
+        const stone=new P(shape.plainWallColor??r);
+        for(const start of plainStarts)for(let j=start;j<start+6;j++){n[j]=-1;stone.toArray(t,j*3);}
+        if(join)for(let j=joinStart;j<n.length;j++){n[j]=-1;stone.toArray(t,j*3);}
+      }
+      C.setAttribute(`color`,new or(t,3)),C.setAttribute(`facadeFamily`,new or(n,1)),C.setAttribute(`facadeMetres`,new or(facadeMetres,4)),w=`facade:`+i+(skyline?`:tower`:``)}const [bx,bz]=e[0];
       const placed=w.startsWith('lake-water:')||w.startsWith('pavement:');
       const batch=placed?w:w+'/'+Math.floor(bx/416)+'/'+Math.floor(bz/416);
       if(!q7.has(batch))q7.set(batch,[r,[],w]);
@@ -6290,7 +6305,7 @@ async function hxt(){__mzLoadPct(22,`正在加载明珠街区与地形数据…`
         A4(oldTownTerrain(__mzTHREE,U,K,westMaterial)[0].material);
         dashuSurvey(__mzTHREE,U,K);
         __mzBotanicSurvey=botanicSurvey(__mzTHREE,U,K);
-        let T=new I(jze(K),w.material);T.name='外围远景地表';T.receiveShadow=!0,T.renderOrder=w.renderOrder,U.add(T);let E=await y$e(S);E.name='主城区 · 草地分布';groundFinish(E.material,'turf');A4(E.material),Hze(E.material),wYe(E.material),U.add(E);runyuanServiceLane(X);X([[434,-128],[816,-128],[816,-26],[434,-26],[434,-128]],-.12,-.12,0x949174,`runyuan-soil`,[],0,true);__mzPrepareRetail();let D=Ztt(U,q,K);T7=D.setDusk;T7(p9);__mzLoadPct(52,`正在构建建筑、道路与行道树…`);await nextWorldTask();__mzFill=installInfill(__mzTHREE,U,e.infill,K,X,__mzSurvey);await Qbt(p,e.roadDetails??{},e.sports??[],e.ecology,e.railBridges,e.frontages??{},e.buildingParts??[],l,e.buildingLevels??{},D.add),n9=Qyt(U,G,K),n9(p9),Jyt(U,q,W7,A7),zbt=kyt(U,i.find(e=>e.key===`samsEntry`||e.key===`samsSouth`),K,G,e9),Tyt(i,q,W7,e9,G,U,K);__mzLoadPct(61,'正在布置楼宇与沿街店铺…');await nextWorldTask();await $bt(f,e.features.find(e=>e[1]===`846493527`)[5],D.add),D.finish(),registerPoolShops(__mzRetail,K),registerOldTownShops(__mzRetail,e.oldTownMap,K),registerLeijieShops(__mzRetail,K),__mzRetail.finish(A9,e9,e.features,e.infill.districts.refit),kbt();bridgePlaques(__mzTHREE,U,K);__mzLoadPct(68,`正在布置街区、车站与公园…`);await nextWorldTask();await __mzPrepareDistrict(e.features,e.ecology?.surfaces??[],i.find(site=>site.source==='way/846186629').blocks,e.roadDetails,e.swanMap,e.cultureMap,e.feicuiMap,e.qingyuanMap,e.nanyanMap,e.luogangMap,e.southMap,e.leijieMap,e.dashuMap,e.botanicMap,e.oldTownMap,e.buildingLevels,n),mxt(i.find(e=>e.source===`amap/B02270I3Q4`)).catch(console.warn),U.updateMatrixWorld(!0),U.matrixAutoUpdate=!1;
+        let T=new I(jze(K),w.material);T.name='外围远景地表';T.receiveShadow=!0,T.renderOrder=w.renderOrder,U.add(T);let E=await y$e(S);E.name='主城区 · 草地分布';groundFinish(E.material,'turf');A4(E.material),Hze(E.material),wYe(E.material),U.add(E);runyuanServiceLane(X);X([[434,-128],[816,-128],[816,-26],[434,-26],[434,-128]],-.12,-.12,0x949174,`runyuan-soil`,[],0,true);__mzPrepareRetail();let D=Ztt(U,q,K);T7=D.setDusk;T7(p9);__mzLoadPct(52,`正在构建建筑、道路与行道树…`);await nextWorldTask();__mzFill=installInfill(__mzTHREE,U,e.infill,K,X,__mzSurvey,lower=>wendiangeWestJoin(e.qingyuanMap?.library,K,lower));await Qbt(p,e.roadDetails??{},e.sports??[],e.ecology,e.railBridges,e.frontages??{},e.buildingParts??[],l,e.buildingLevels??{},D.add),n9=Qyt(U,G,K),n9(p9),Jyt(U,q,W7,A7),zbt=kyt(U,i.find(e=>e.key===`samsEntry`||e.key===`samsSouth`),K,G,e9),Tyt(i,q,W7,e9,G,U,K);__mzLoadPct(61,'正在布置楼宇与沿街店铺…');await nextWorldTask();await $bt(f,e.features.find(e=>e[1]===`846493527`)[5],D.add),D.finish(),registerPoolShops(__mzRetail,K),registerOldTownShops(__mzRetail,e.oldTownMap,K),registerLeijieShops(__mzRetail,K),__mzRetail.finish(A9,e9,e.features,e.infill.districts.refit),kbt();bridgePlaques(__mzTHREE,U,K);__mzLoadPct(68,`正在布置街区、车站与公园…`);await nextWorldTask();await __mzPrepareDistrict(e.features,e.ecology?.surfaces??[],i.find(site=>site.source==='way/846186629').blocks,e.roadDetails,e.swanMap,e.cultureMap,e.feicuiMap,e.qingyuanMap,e.nanyanMap,e.luogangMap,e.southMap,e.leijieMap,e.dashuMap,e.botanicMap,e.oldTownMap,e.buildingLevels,n),mxt(i.find(e=>e.source===`amap/B02270I3Q4`)).catch(console.warn),U.updateMatrixWorld(!0),U.matrixAutoUpdate=!1;
       const updateAll=U.updateMatrixWorld;
       U.updateMatrixWorld=function(force){
         if(force||this.matrixWorldNeedsUpdate){updateAll.call(this,force);return;}

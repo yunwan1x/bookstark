@@ -59,7 +59,30 @@ export function wallLimit(ring,x,z,dx,dz,radius,enter=0,leave=1){
  }
  return leave;
 }
-export function installInfill(T,world,data,ground,draw,survey){
+// The supplemental Wendiange footprint has no ID. Its surveyed west corners,
+// length, height/family and opposite-side anchors uniquely distinguish it from
+// neighbouring houses, independent of packing order. If ambiguous, keep stock.
+const wendiangeWestPoints=[[-4210,1375.1],[-4223.1,1375.1],[-4233.4,1364.8],
+ [-4233.4,1351.7],[-4223.2,1341.2],[-4210,1341.2],[-4199.5,1352.2]];
+const wendiangePlainWalls=Object.freeze([0,1,2,3,4,5,54]);
+export function wendiangeWestSurvey(houses){
+ let house=null;
+ for(const row of houses){
+  const [height,family,ring]=row;
+  if(height!==18.9||family!==1||ring.length!==56)continue;
+  const point=(i,x,z)=>ring[i][0]===x&&ring[i][1]===z;
+  if(!wendiangeWestPoints.every(([x,z],i)=>point(i,x,z))||
+     !point(30,-4154.7,1356.6)||!point(35,-4136.5,1395.9)||!point(48,-4237.1,1396.1)||
+     !point(54,-4199.5,1363.9)||!point(55,...wendiangeWestPoints[0]))continue;
+  if(house)return null;
+  house=row;
+ }
+ if(!house)return null;
+ const [height,,ring]=house;
+ return {house,plainWalls:wendiangePlainWalls,lower:{height,corners:[54,6,5,4,3,2,1,0,54].map(i=>ring[i])}};
+}
+
+export function installInfill(T,world,data,ground,draw,survey,joinWendiange){
  extension=data.extensions;cityLimit=data.outer?.bounds;
  installDistricts(data.districts);
  // Surveyed outlines in one batch. Draw number stencils and short strokes
@@ -162,14 +185,20 @@ export function installInfill(T,world,data,ground,draw,survey){
   addTerrain(T,world,mesh);
  }
  const colors=[12431268,13879733,12698557,13678501];
- for(const [height,family,ring] of data.houses){
+ const wendiange=wendiangeWestSurvey(data.houses);
+ for(const house of data.houses){
+  const [height,family,ring]=house;
   const [x,z]=ring[0],tile=Math.floor(x/360)+','+Math.floor(z/360);
   // Follow the same batching, metre-based window spacing and facade atlas as OSM buildings.
   const zone=zoneAt(x,z),look=shellStyle(ring,height,family);
   const paint=look?.wall??(zone?parseInt(city.building({zone,x,z,seed:x+'/'+z,kind:family}).tint.slice(1),16):colors[Math.abs(Math.round(x*10+z))%4]);
   const crown=hipRoof(ring,height,look)??roofProfile(ring,height,family);
+  // Keep the original walls and collision. Only these seven visual faces
+  // lose the generic window atlas so the campus ribs read at their true depth.
+  const finish=house===wendiange?.house?{...look,plainWalls:wendiange.plainWalls,plainWallColor:0x989589,
+    wendiangeJoin:joinWendiange?.(wendiange.lower)}:look;
   const args=[ring,crown?.base??height,0,paint,tile,[],0,false,false,
-   family,Math.max(1,Math.round(height/3.15)),undefined,undefined,undefined,family,height>=45,look];
+   family,Math.max(1,Math.round(height/3.15)),undefined,undefined,undefined,family,height>=45,finish];
   if(!survey.defer(ring,args,0,true))draw(...args);
   if(crown){
    const cap=[crown.plan??ring,height,crown.base,crown.color,tile,[],0,false,false,
@@ -253,7 +282,7 @@ export function installInfill(T,world,data,ground,draw,survey){
      }
    }
  }
- return {blocked,updateParking,cameraLimit,shopWall,arcadeBodies,addOuter:add,nearbyWalls,...data};
+ return {blocked,updateParking,cameraLimit,shopWall,arcadeBodies,addOuter:add,nearbyWalls,...data,wendiangeWest:wendiange?.lower};
 }
 
 // Connect T junctions on a navigation-only copy. Old road shapes and markings stay untouched.
