@@ -8,6 +8,19 @@
 // original abstractions, not a scan or reconstruction of an interior.
 export const xiyouColumns=Object.freeze([-8.7,-5.4,-2.24,2.24,5.4,8.7]);
 export const xiyouPedestal=Object.freeze({u:0,v:5.04});
+// The middle projection follows the visible outline, not surveyed metres.
+// These game-space bands are the only source of its mesh and walkable height.
+export const xiyouShortStep=Object.freeze({halfWidth:.66,treads:Object.freeze([
+  Object.freeze({from:8.65,to:9.06,top:.49,below:.32,oldFront:8.72}),
+  Object.freeze({from:9.06,to:9.46,top:.32,below:.16,oldFront:9.10}),
+  Object.freeze({from:9.46,to:9.98,top:.16,below:.078,oldFront:9.48})
+])});
+export function xiyouShortStepAt(u,v){
+  const {halfWidth,treads}=xiyouShortStep,tolerance=1e-8;
+  if(!Number.isFinite(u)||!Number.isFinite(v)||Math.abs(u)>halfWidth+tolerance||
+    v<treads[0].from-tolerance||v>treads.at(-1).to+tolerance)return;
+  return treads.find((t,i)=>i===treads.length-1||v<t.to-tolerance);
+}
 
 const stone={
   plaster:0xbcbcb2,top:0xc8c8be,bead:0x9ea19a,line:0x858982,
@@ -40,6 +53,21 @@ function makeDetailMesh(T,geometry,project,ground){
     quad([b,y,r],[b,y,l],[b,Y,l],[b,Y,r],tone(c,-3),z0);
     quad([a,Y,l],[a,Y,r],[b,Y,r],[b,Y,l],tone(c,5),z0);
     quad([a,y,r],[a,y,l],[b,y,l],[b,y,r],tone(c,-9),z0);
+  }
+  function chamferedPlate(u,v,y,Y,w,d,inset,paint){
+    const a=u-w*.5,b=u+w*.5,l=v-d*.5,r=v+d*.5,z0=ground(...project(u,v))-height;
+    const hi=[a+inset,b-inset,l+inset,r-inset],lo=Y-inset*.62;
+    const [aa,bb,ll,rr]=hi;
+    quad([a,y,r],[b,y,r],[b,lo,r],[a,lo,r],paint,z0);
+    quad([b,y,l],[a,y,l],[a,lo,l],[b,lo,l],tone(paint,-7),z0);
+    quad([a,y,l],[a,y,r],[a,lo,r],[a,lo,l],tone(paint,-4),z0);
+    quad([b,y,r],[b,y,l],[b,lo,l],[b,lo,r],tone(paint,-3),z0);
+    quad([a,lo,r],[b,lo,r],[bb,Y,rr],[aa,Y,rr],tone(paint,6),z0);
+    quad([b,lo,l],[a,lo,l],[aa,Y,ll],[bb,Y,ll],tone(paint,3),z0);
+    quad([a,lo,l],[a,lo,r],[aa,Y,rr],[aa,Y,ll],tone(paint,4),z0);
+    quad([b,lo,r],[b,lo,l],[bb,Y,ll],[bb,Y,rr],tone(paint,4),z0);
+    quad([aa,Y,ll],[aa,Y,rr],[bb,Y,rr],[bb,Y,ll],tone(paint,8),z0);
+    quad([a,y,r],[a,y,l],[b,y,l],[b,y,r],tone(paint,-9),z0);
   }
   // Extrusions are real authored shallow forms, with facets and carved side
   // walls. Flat photos, copied silhouettes, and billboard people are not used.
@@ -85,7 +113,7 @@ function makeDetailMesh(T,geometry,project,ground){
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
   }
-  return {quad,front,block,carving,volume,finish};
+  return {quad,front,block,chamferedPlate,carving,volume,finish};
 }
 function frontMouldings(g,roof){
   for(let i=0;i<24;i++){
@@ -184,17 +212,19 @@ function statue(g){
   const {u,v}=xiyouPedestal;
   g.block(u,v,.49,.578,1.04,.86,stone.baseEdge,true);
   g.block(u,v,.578,1.60,.995,.835,stone.base,true);
-  g.block(u,v,1.594,1.71,1.085,.894,stone.baseEdge,true);
-  g.volume(u,v,[[1.65,.395,.235],[1.72,.47,.268],[1.86,.50,.267],[1.98,.47,.25],[2.068,.36,.219],[2.16,.212,.167],[2.22,.123,.133]],26,stone.bust);
+  g.chamferedPlate(u,v,1.594,1.71,1.085,.894,.039,stone.baseEdge);
+  g.volume(u,v,[[1.65,.395,.235],[1.72,.465,.258],[1.86,.50,.255],[1.955,.488,.247],
+    [2.019,.435,.221],[2.092,.325,.186],[2.16,.207,.157],[2.22,.123,.133]],26,stone.bust);
   g.volume(u,v,[[2.105,.12,.125,.016],[2.195,.12,.119,.024],[2.28,.114,.117,.021]],22,stone.bustEdge);
   g.volume(u,v,[[2.217,.079,.091,.033],[2.26,.124,.130,.030],[2.35,.151,.140,.021],[2.45,.158,.146,.013],[2.55,.154,.139,.008],[2.61,.13,.118,.004]],28,stone.bust);
-  g.volume(u,v,[[2.531,.170,.151,.019],[2.589,.182,.158,.026],[2.627,.216,.174,.026],[2.682,.201,.168,.004],[2.722,.160,.136,-.008],[2.733,.117,.112,-.009]],26,stone.cap);
-  g.volume(u,v,[[2.53,.145,.118,.098],[2.558,.182,.146,.10],[2.578,.174,.138,.077]],22,stone.bustEdge);
+  g.volume(u,v,[[2.531,.170,.151,.019],[2.571,.174,.153,.021],[2.598,.185,.157,.024],
+    [2.628,.210,.170,.019],[2.682,.199,.165,.003],[2.716,.168,.140,-.008],[2.733,.123,.114,-.009]],26,stone.cap);
+  g.volume(u,v,[[2.53,.143,.117,.098],[2.546,.167,.142,.109],[2.562,.180,.147,.100],[2.578,.174,.136,.077]],22,stone.bustEdge);
   g.volume(u,v,[[2.329,.021,.022,.140],[2.356,.028,.028,.153],[2.392,.017,.023,.146]],14,stone.bust);
   // Shallow collar folds, not painted clothing or a removable photo-event scarf.
   for(const s of [-1,1]){
-    g.carving([[u+s*.032,1.934],[u+s*.023,2.074],[u+s*.14,2.193],[u+s*.20,2.105],[u+s*.095,2.016]],
-      v+.205,.026,stone.bustEdge,stone.bust);
+    g.carving([[u+s*.030,1.955],[u+s*.019,2.071],[u+s*.128,2.174],[u+s*.192,2.087],[u+s*.089,2.026]],
+      v+.184,.026,stone.bustEdge,stone.bust);
   }
 }
 function stepFaces(g){
@@ -209,9 +239,31 @@ function stepFaces(g){
     }
   }
 }
+function middleStepFaces(g){
+  const {halfWidth,treads}=xiyouShortStep,first=treads[0],last=treads.at(-1);
+  // Do not lay a coplanar duplicate over the existing treads. Their original
+  // materials and faces remain unchanged outside the small projection.
+  for(const [row,{top,to,oldFront,below}] of treads.entries()){
+    for(let i=0;i<3;i++){
+      const a=mix(-halfWidth,halfWidth,i/3),b=mix(-halfWidth,halfWidth,(i+1)/3);
+      g.quad([a,top,oldFront],[a,top,to],[b,top,to],[b,top,oldFront],tone(stone.step,(i*5+row*3)%8));
+      g.front(a,b,below,top-.018,to,tone(stone.step,(i*7+row*3)%8-7));
+      g.front(a,b,top-.018,top,to,stone.stepShade);
+    }
+  }
+  const cuts=[first.from,last.to,...treads.flatMap(t=>[t.oldFront,t.to])].sort((a,b)=>a-b);
+  for(let i=1;i<cuts.length;i++){
+    const a=cuts[i-1],b=cuts[i];if(b-a<1e-7)continue;
+    const q=(a+b)*.5,tread=xiyouShortStepAt(0,q),old=treads.find(t=>q<=t.oldFront)?.top??last.below;
+    if(!tread||tread.top<=old)continue;
+    const {top}=tread,u=halfWidth;
+    g.quad([-u,old,a],[-u,old,b],[-u,top,b],[-u,top,a],stone.stepShade);
+    g.quad([u,old,b],[u,old,a],[u,top,a],[u,top,b],stone.step);
+  }
+}
 export function xiyouFacadeStone(T,geometry,project,ground,roof){
   const g=makeDetailMesh(T,geometry,project,ground);
-  frontMouldings(g,roof);ceilingTiles(g,roof);backdrop(g);reliefPanels(g);statue(g);stepFaces(g);
+  frontMouldings(g,roof);ceilingTiles(g,roof);backdrop(g);reliefPanels(g);statue(g);stepFaces(g);middleStepFaces(g);
   for(const u of xiyouColumns){
     const v=roof(u)-.62;
     g.block(u,v,.485,.545,.92,.92,stone.base,true);

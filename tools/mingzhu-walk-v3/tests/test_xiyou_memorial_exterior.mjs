@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
-import {xiyouColumns,xiyouPedestal,xiyouFacadeStone,xiyouFacadeSign}
+import {xiyouColumns,xiyouPedestal,xiyouShortStep,xiyouShortStepAt,xiyouFacadeStone,xiyouFacadeSign}
   from '../src/landmarks/xiyou-memorial-exterior.js';
 
 class Geometry {
@@ -39,14 +39,14 @@ test('original authored opaque detail fits its single bounded static batch',()=>
   assert(position.count>2000&&position.count<26000&&Number.isInteger(position.count));
   assert.equal(position.count,color.count);
   assert.equal(g.index.length%3,0);
-  assert(g.index.length/3<9400);
+  assert(g.index.length/3<=6383+300,'even steps and statue details fit the existing local triangle budget');
   assert(g.index.every(i=>i>=0&&i<position.count));
   assert(position.array.every(Number.isFinite)&&color.array.every(v=>v>=0&&v<=1));
   assert(g.normals&&g.box&&g.sphere);
   const xyz=Array.from({length:position.count},(_,i)=>position.array.slice(i*3,i*3+3));
   const uv=xyz.map(([x,y,z])=>[x*Math.cos(.66)-z*Math.sin(.66),y,
     x*Math.sin(.66)+z*Math.cos(.66)]);
-  assert(uv.every(([u,y,v])=>u>=-10.86&&u<=10.66&&y>=-.05&&y<=5.04&&v>=-.01&&v<9.52));
+  assert(uv.every(([u,y,v])=>u>=-10.86&&u<=10.66&&y>=-.05&&y<=5.04&&v>=-.01&&v<=9.981));
 });
 test('single locally generated arc sign draws six independent black glyphs, with no photo',()=>{
   const drawn=[];const ctx={fillText:(c,x,y)=>drawn.push([c,x,y,ctx.fillStyle])};
@@ -60,13 +60,14 @@ test('single locally generated arc sign draws six independent black glyphs, with
   assert.equal(sign.material.map.colorSpace,'srgb');
   assert.equal(sign.material.map.image,canvas);
 });
-test('real r_t registration still uses the fixed 6 columns, old wall / stepped floor and old pedestal volumes',()=>{
+test('only the central projected supports cut out the two original slopes; all old solid volumes stay registered',()=>{
   assert.deepEqual(xiyouColumns,[-8.7,-5.4,-2.24,2.24,5.4,8.7]);
   assert.deepEqual(xiyouPedestal,{u:0,v:5.04});
   const code=readFileSync(new URL('../src/core/game.js.in',import.meta.url),'utf8');
   const source=code.slice(code.indexOf('function r_t(scene,polygon,instance,collision,ground,ramp){'),code.indexOf('var y8=-.197'));
   const calls={polygon:[],instance:[],shape:[],ramp:[],scene:[]};
-  const c={h8:project,_8:roof,m8:.66,e_t:[],n_t:{},v8:{},xiyouColumns,xiyouPedestal,
+  const c={h8:project,_8:roof,m8:.66,e_t:[],n_t:{},v8:{},Qgt:[2778,-90],Xgt:Math.cos(.66),Zgt:Math.sin(.66),
+    xiyouColumns,xiyouPedestal,xiyouShortStep,xiyouShortStepAt,
     P:Color,_r:Geometry,F:Attribute,I:Mesh,yi:Texture,Dr:Material,Ke:'srgb',Nte:{triangulate:T.triangulate},
     xiyouFacadeStone:(draw,reused)=>{assert.equal(reused,c.v8);},
     xiyouFacadeSign:()=>({name:'fixed façade sign'}),
@@ -75,7 +76,23 @@ test('real r_t registration still uses the fixed 6 columns, old wall / stepped f
   vm.runInNewContext(source+'\nr_t({add},polygon,instance,shape,ground,ramp)',c);
   assert.deepEqual(calls.shape.map(x=>Array.from(x).slice(2)),[...xiyouColumns.map(()=>[.39,.39,3.6]),[.5,.48,2.65]]);
   assert.deepEqual(calls.shape.slice(0,6).map(x=>Array.from(x).slice(0,2)),xiyouColumns.map(u=>project(u,roof(u)-.62)));
-  assert.deepEqual(calls.ramp.map(r=>[r[0].rise,r[1].rise,...r.slice(2)]),[[0,.49,21.28,false,true],[.49,.49,21.28,false,true]]);
+  assert.equal(calls.ramp.length,5);
+  assert.deepEqual(calls.ramp.slice(0,2).map(r=>[r[0].rise,r[1].rise,...r.slice(2,5)]),
+    [[0,.49,21.28,false,true],[.49,.49,21.28,false,true]]);
+  for(const r of calls.ramp.slice(0,2)){
+    assert(r[5](...project(-1.12,9.40)));assert(r[5](...project(1.12,9.40)));
+    assert(r[5](...project(2.6,12.65)));assert(r[5](...project(0,8.64)));
+    assert(!r[5](...project(0,9.40)));
+  }
+  for(const [i,t] of xiyouShortStep.treads.entries()){
+    const r=calls.ramp[i+2],point=(t.from+t.to)*.5;
+    assert.deepEqual([r[0].rise,r[1].rise,r[3],r[4]],[t.top,t.top,false,true]);
+    assert(r[5](...project(.65,point)));
+    assert(!r[5](...project(.67,point)));assert(!r[5](...project(0,point+.55)));
+  }
+  for(const v of [8.65,9.06,9.46,9.98]){
+    assert.equal(calls.ramp.filter(r=>r[5](...project(.66,v))).length,1,'a stable collision support at every tread edge');
+  }
   assert.deepEqual(calls.polygon.filter((p)=>p[4].includes('step')||p[4].includes('landing')).map(p=>p.slice(1,3)),
     [[.16,.078],[.32,.16],[.49,.32]]);
   assert.deepEqual(calls.polygon[0].slice(1,3),[3.71,.49]);assert.equal(calls.polygon[0][8],true);
@@ -113,4 +130,44 @@ test('the five reliefs stay inside the real shallow plate frames without flatten
     assert(max-min>w*.69&&high-low>h*.68,'not a tiny badge placed in the middle');
     assert(depth>.067&&depth<.09,'original shallow sculpted depth retained');
   }
+});
+
+test('actual mesh top faces and the three walkable nose bands agree without changing the old side or apron',()=>{
+  const g=xiyouFacadeStone(T,new Geometry(),project,ground,roof);
+  const a=g.attributes.position.array,idx=g.index;
+  const c=Math.cos(.66),s=Math.sin(.66),ref=ground(...project(0,0));
+  const p=Array.from({length:a.length/3},(_,i)=>{
+    const [x,y,z]=a.slice(i*3,i*3+3);
+    return [x*c-z*s,y-ground(2778+x,-90+z)+ref,x*s+z*c];
+  });
+  const heightAt=(u,v)=>{
+    let y=-Infinity;
+    for(let i=0;i<idx.length;i+=3){
+      const [a,b,c]=idx.slice(i,i+3).map(i=>p[i]);
+      if(a[1]>.52||b[1]>.52||c[1]>.52)continue;
+      const l=b[0]-a[0],m=b[2]-a[2],n=c[0]-a[0],t=c[2]-a[2],d=l*t-n*m;
+      if(Math.abs(d)<1e-8)continue;
+      const J=((u-a[0])*t-(v-a[2])*n)/d,K=((v-a[2])*l-(u-a[0])*m)/d;
+      if(J>=-1e-6&&K>=-1e-6&&J+K<=1+1e-6)y=Math.max(y,a[1]+J*(b[1]-a[1])+K*(c[1]-a[1]));
+    }
+    return y;
+  };
+  for(const tread of xiyouShortStep.treads){
+    for(const u of [-.64,-.22,0,.22,.64])for(const f of [.12,.48,.89]){
+      const v=tread.oldFront+f*(tread.to-tread.oldFront);
+      assert.equal(xiyouShortStepAt(u,v),tread);
+      assert(Math.abs(heightAt(u,v)-tread.top)<2e-5,'physical support and visible stone are coplanar');
+    }
+    for(const u of [-1.12,-.685,.685,1.12]){
+      const v=(tread.oldFront+tread.to)*.5;
+      assert.equal(xiyouShortStepAt(u,v),undefined);
+      assert.equal(heightAt(u,v),-Infinity,'no additional stone in the original side path');
+    }
+  }
+  assert.equal(xiyouShortStepAt(0,9.06).top,.32);
+  assert.equal(xiyouShortStepAt(0,9.46).top,.16);
+  assert.equal(xiyouShortStepAt(0,9.98).top,.16);
+  assert.equal(xiyouShortStepAt(0,9.981),undefined);
+  assert.equal(xiyouShortStepAt(2.6,12.65),undefined);
+  assert.equal(xiyouShortStepAt(NaN,9.13),undefined);
 });

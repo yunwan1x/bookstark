@@ -1,5 +1,5 @@
 import {loadMap} from './map-paths.js';
-import {xiyouColumns,xiyouPedestal,xiyouFacadeStone,xiyouFacadeSign} from './xiyou-memorial-exterior.js';
+import {xiyouColumns,xiyouPedestal,xiyouShortStep,xiyouShortStepAt,xiyouFacadeStone,xiyouFacadeSign} from './xiyou-memorial-exterior.js';
 import { createAudioEngine as __mzCreateAudio } from './audio.js';
 import { createModelLoader, createVehicleDetails } from './models.js';
 import { finishChapel } from './chapel.js';
@@ -5817,8 +5817,9 @@ trenchXZ=position.xz;`),e.fragmentShader=`#if defined(USE_ENVMAP) && !defined(EN
 function r_t(scene,polygon,instance,collision,ground,ramp){
   const t=(u0,u1,v0,v1,top,bottom,color,name,solid=false)=>
     polygon([h8(u0,v0),h8(u1,v0),h8(u1,v1),h8(u0,v1),h8(u0,v0)],top,bottom,color,name,[],0,false,solid);
-  const deck=v=>{const [x,z]=h8(0,v);return {x,z,rise:v>9.5?0:.49};};
-  // Original shell, axis, collision registrations and stair ramp are unchanged.
+  const deck=(v,rise=v>9.5?0:.49)=>{const [x,z]=h8(0,v);return {x,z,rise};};
+  // Keep the original shell, axes, collision registrations and left/right
+  // stairs. Only the exact walkable projection masks the original slope.
   t(-10.25,10.25,-3.62,1.53,3.71,.49,0x535a5b,`xiyou-memorial-wall`,true);
   polygon(e_t,4.91,3.71,0xb7b7ad,`xiyou-memorial-eaves`);
   polygon(e_t,4.96,4.86,0xbebeb4,`xiyou-memorial-cap`);
@@ -5831,7 +5832,20 @@ function r_t(scene,polygon,instance,collision,ground,ramp){
   t(-10.85,10.65,-3.7,9.1,.32,.16,0xabaca3,`xiyou-memorial-step`);
   t(-10.85,10.65,-3.7,8.72,.49,.32,0xb0b0a7,`xiyou-memorial-landing`);
   const front=deck(9.9),porch=deck(8.65);
-  ramp(front,porch,21.28,false,true);ramp(porch,deck(1.65),21.28,false,true);
+  const shortStep=(x,z)=>{
+    const dx=x-Qgt[0],dz=z-Qgt[1];
+    return xiyouShortStepAt(dx*Xgt-dz*Zgt,dx*Zgt+dz*Xgt);
+  };
+  const originalStairs=(x,z)=>shortStep(x,z)===undefined;
+  ramp(front,porch,21.28,false,true,originalStairs);
+  ramp(porch,deck(1.65),21.28,false,true,originalStairs);
+  for(const tread of xiyouShortStep.treads){
+    // The predicate owns the seam; this tiny registration padding only
+    // absorbs floating point conversion between local and world coordinates.
+    const pad=1e-7;
+    ramp(deck(tread.from-pad,tread.top),deck(tread.to+pad,tread.top),
+      2*(xiyouShortStep.halfWidth+pad),false,true,(x,z)=>shortStep(x,z)===tread);
+  }
   const [px,pz]=h8(xiyouPedestal.u,xiyouPedestal.v);
   collision.push([px,pz,.5,.48,2.65]);
   const draw={Color:P,BufferGeometry:_r,Float32BufferAttribute:F,Mesh:I,CanvasTexture:yi,MeshBasicMaterial:Dr,
