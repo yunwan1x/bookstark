@@ -1,4 +1,5 @@
 import {cityFinish} from '../../rendering/city-surfaces.js';
+import {parkingRow} from '../../roads/junction-surface.js';
 import {landmarkKit} from '../landmark-kit.js';
 import {carPool} from '../../world/neighborhoods.js';
 import {insideRing} from './qingyuan-terrain.js';
@@ -53,8 +54,9 @@ export function zooParking(ctx,parent,ground,solid,mapFill,{load,glow,makePlate}
     const k=landmarkKit(T,materials,root,ground,solid),vehicles=[],routes=[];
     for(const [row,[x,z,yaw]] of lot.rows.entries()){
       const front=Math.cos(yaw),divider='#d8d4bf';
-      for(let i=0;i<=18;i++)k.box(x+i*2.86,.158,z,.082,.023,5.33,divider);
-      for(let i=0;i<18;i++)k.box(x+(i+.5)*2.86,.158,z-2.68*front,2.88,.022,.080,divider);
+      parkingRow({x,z,stepX:2.86,stepZ:0,count:18},
+        (X,Z)=>k.box(X,.158,Z,.082,.023,5.33,divider),
+        (X,Z)=>k.box(X,.158,Z-2.68*front,2.88,.022,.080,divider));
       for(const i of (row?[0,3,7,11,15]:[1,4,8,12])){
         const px=x+(i+.50)*2.86,suv=(i+row)%4===0;
         vehicles.push({x:px,z,heading:yaw,model:suv?'suv':'sedan',color:paints[(i+2*row)%paints.length],

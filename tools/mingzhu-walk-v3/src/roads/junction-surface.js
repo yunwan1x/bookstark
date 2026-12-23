@@ -79,6 +79,18 @@ export function zebra(width,seed,draw){
  }
  return {stripes:n,span};
 }
+
+// Local or world coordinates. One step spans one bay across the row.
+// Keep placement separate from paint thickness, surface height and vehicles.
+export function parkingRow({x,z,stepX,stepZ,count},divider,endMark){
+  if(!Number.isSafeInteger(count)||count<0||![x,z,stepX,stepZ].every(Number.isFinite)||
+    (count>0&&stepX===0&&stepZ===0))throw new RangeError('Invalid parking row');
+  if(!count)return;
+  // N bays have N+1 dividers. A row with closed ends also paints N centres.
+  for(let i=0;i<=count;i++)divider(x+i*stepX,z+i*stepZ,i);
+  if(endMark)for(let i=0;i<count;i++)endMark(x+(i+.5)*stepX,z+(i+.5)*stepZ,i);
+}
+
 export function junctionSurfaceMaterial(T){
   return cityFinish(new T.MeshStandardMaterial({vertexColors:true,roughness:.83,metalness:.02,polygonOffset:true,
     polygonOffsetFactor:-1,polygonOffsetUnits:-1}),'roadPaint');
