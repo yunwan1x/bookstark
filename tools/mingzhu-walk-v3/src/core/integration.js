@@ -1,5 +1,6 @@
 import {insideRing as insideZhengdaPaving} from '../landmarks/parks/qingyuan-terrain.js';
 import {alignFanhua} from '../roads/street-navigation.js';
+import {parkNorthWalk} from '../world/regional-park.js';
 let __mzDistrict,__mzBus,__mzJourney,__mzSwanStreets,__mzTraffic,__mzShelter,__mzRoofSound='',__mzBusLook=0;
 let __mzTaxi,__mzTaxiMap,__mzTaxiLook=0,__mzRoadside;
 let __mzBusDriver,__mzBusHull,__mzRadio;
@@ -1615,7 +1616,25 @@ function __mzInitV3() {
   const publishingArrivals=arrivals.filter(([x,z])=>x>1440&&x<1483&&z>208&&z<227);
   const publishingPaving={ring:f3,excluded:p3,lift:.151+.013,
     name:'新闻出版学院图书馆 · 南拱廊',source:'plaza',verifiedPaving:true,campus:true};
+  const yinhe=__mzRegional.sites.find(s=>s.key==='parkHub378664332'&&s.r===15.8&&s.door);
+  let yinheVisits;
+  if(yinhe){
+    // One visitor on the original south wooden spoke. Leave the other spokes,
+    // the north entrance / seat and the planting at the far end alone.
+    const {x,z,door}=yinhe,{width,top}=parkNorthWalk(yinhe.r),h=width*.5;
+    const rect=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d]];
+    const paving={name:yinhe.name,source:'park',verifiedPaving:true,campus:true,excluded:[],
+      members:1,floorY:K(x,z)+top+.013};
+    yinheVisits={bounds:[x,z,x,z+7.72],enter:20,exit:27,perBand:1,nightCap:1,
+      level:()=>!!yinhe.node?.visible&&Math.abs(a9)<.66&&!__mzHitch&&!__mzTaxi?.aboard&&!__mzBus?.aboard,
+      clear:(a,b)=>(a-door[0])**2+(b-door[1])**2>=4.1**2&&!__mzBodyHit(a,b,0,0,walkingBody),
+      bands:[
+        {...paving,id:'yinhe-south-spoke',a:[x,z+.72],b:[x,z+7.72],ring:rect(x-h,z,x+h,z+8.1),staff:[5],firstPose:31800},
+      ],
+    };
+  }
   __mzWalkLinks.startFootfall(e9,{sections:__mzSections,zoneAt,walkSurface,waterAt:regionalWaterAt,minute:()=>day.minute,
+    yinhe:yinheVisits,
     pavedSites:__mzSouth.pavedSites,
     clearStreet:(x,z)=>!sceneryLanes.occupied(x,z,1,0,.5,.5),
     campusClear:(x,z)=>campusArrivals.every(([X,Z])=>(x-X)**2+(z-Z)**2>=3.2**2),

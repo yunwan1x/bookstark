@@ -199,12 +199,13 @@ export function localStreetBeats(config,open,ground,pilot){
   school:(config.school?.bands??[]).map(spec=>({spec,route:undefined})),
   greenway:(config.greenway?.bands??[]).map(spec=>({spec,route:undefined})),
   publishing:(config.publishing?.bands??[]).map(spec=>({spec,route:undefined})),
+  yinhe:(config.yinhe?.bands??[]).map(spec=>({spec,route:undefined})),
  };
  function localCrowdNear(site,street){
   const out=[];let tested=false;
   const school=site==='school'||site==='publishing';
   const zone=school?'school':'park',clear=config[site].clear;
-  const contained=school||site==='greenway';
+  const contained=school||site==='greenway'||site==='yinhe';
   for(const row of extras[site]){
    const s=row.spec;
    if(row.route===null||street.some(r=>fit(s,r,1.76)))continue;
@@ -213,8 +214,10 @@ export function localStreetBeats(config,open,ground,pilot){
     tested=true;
     const r=streetBeat(s,canStandOnPlaza,ground,config.walkSurface,zone,
       (x,z)=>clearArrival(x,z)&&clear(x,z),pilot);
-    // Stable world phases even when only two of the three slots are drawn.
-    row.route=r&&r.perimeter>=3*6.1?{...r,id:zone+':'+s.id,count:3,lift:s.lift,
+    // Preserve the original three-slot phases unless an individual
+    // short site explicitly owns fewer members.
+    const count=s.members??3;
+    row.route=r&&r.perimeter>=count*6.1?{...r,id:zone+':'+s.id,count,lift:s.lift,floorY:s.floorY,
       staff:s.staff,profiles:s.profiles,firstPose:s.firstPose,
       stayOnLane:contained?p=>separation(p.x,p.z,r,r.radius+.001):undefined}:null;
    }

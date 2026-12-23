@@ -17,7 +17,7 @@ const row=(id,z,slot)=>({id,slot,campus:true,verifiedPaving:true,source:'plaza',
 const south=row('south',0,10),north=row('north',18,13),day={minute:720};
 function setup({runner=pilotFootfall,paths=[south,north],features=[],open=healthy,clearStreet=healthy,
  waterAt=()=>false,campusClear=healthy,section=false,minute=()=>day.minute,groundFn=ground,places={},
- camera=new T.PerspectiveCamera(),campusPriorityAt,garden,school,greenway,publishing,poseLog=[]}={}){
+ camera=new T.PerspectiveCamera(),campusPriorityAt,garden,school,greenway,publishing,yinhe,poseLog=[]}={}){
  const world=new T.Group(),made=[],released=[],scopes=[];
  function actor(seed,pose){
    const a=new T.Group(),state={seed,pose};made.push(state);
@@ -28,7 +28,7 @@ function setup({runner=pilotFootfall,paths=[south,north],features=[],open=health
  }
  const ctx={T,camera,minute,streetActor:actor,schoolActor:(profile,pose)=>actor(profile.design,pose)};
  const p=runner(ctx,world,places,open,groundFn,{features,sections:section||undefined,
-  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,garden,school,greenway,publishing,waterAt,clearStreet});
+  walkSurface:healthy,roadDetails:{},links:[],places,campusBeats:paths,campusPriorityAt,campusClear,garden,school,greenway,publishing,yinhe,waterAt,clearStreet});
  const visible=()=>p.root.children.filter(a=>a.visible).map(a=>({id:a.userData.footfallId,seed:a.userData.seed,
    x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y})).sort((a,b)=>a.id.localeCompare(b.id));
  const step=(x,z,t,hidden=false,smooth=true)=>{p.update(x,z,t,hidden,smooth);return visible();};
@@ -612,5 +612,83 @@ test('a source old route and any checked shoulder, furniture or water fault veto
    assert.deepEqual(arcadeActors(h).map(a=>a.userData.footfallId),[
     'school:publishing-arcade-north:0','school:publishing-arcade-north:1']);
    if(patch.features)assert(h.visible().some(a=>a.id.startsWith('city:walk/stock-arcade-path/')));
+ }
+});
+
+function yinheFixture(level=()=>true){
+ const x=820,z=212,half=1.0126;
+ return {bounds:[x,z,x,z+7.72],enter:20,exit:27,perBand:1,nightCap:1,level,clear:healthy,bands:[{
+   name:'fixture yinhe',id:'yinhe-fixture-south',source:'park',campus:true,verifiedPaving:true,excluded:[],
+   floorY:3.123,members:1,a:[x,z+.72],b:[x,z+7.72],staff:[5],firstPose:31800,
+   ring:[[x-half,z],[x+half,z],[x+half,z+8.1],[x-half,z+8.1]],
+ }]};
+}
+const yinheNode=h=>h.world.children.find(a=>a.name==='fixture yinhe · 场内客流（模拟）');
+const yinheActors=h=>yinheNode(h)?.children??[];
+
+test('one short wooden lane adds one steady visitor without changing ordinary slots, phases or mapping',()=>{
+ const features=Array.from({length:14},(_,i)=>['road','old-yinhe-'+i,'old walking network','footway',0,
+    [[795,231+i*3.3],[845,231+i*3.3]]]);
+ for(const smooth of [true,false]){
+  const options={features,paths:[]},stock=setup({...options,runner:A??pilotFootfall}),park=setup({...options,yinhe:yinheFixture()});
+  let moves=0,last=null;
+  for(let i=0;i<370;i++){
+   const t=30+i*.106;
+   assert.deepEqual(park.step(820,211,t,false,smooth),stock.step(820,211,t,false,smooth));
+   const actors=yinheActors(park);assert.equal(actors.length,1);
+   const a=actors[0],{x,y,z}=a.position;
+   assert.equal(y,3.123,'this wooden platform height is distinct from the underlying terrain land class');
+   assert(a.userData.localFootfall({x,z}));
+   assert(!a.userData.localFootfall({x:815,z:212}),'the other spoke stays free of additional footfall');
+   assert(Math.abs(x-820)<=.421&&z>=212.72&&z<=219.72);
+   if(last&&hypot(x-last.x,z-last.z)>.04)moves++;
+   last={x,z};
+  }
+  assert.equal(park.p.stats.cap,smooth?10:16);assert.equal(park.p.stats.visible,park.p.stats.cap);
+  assert.equal(park.p.stats.yinheCap,1);assert.equal(park.p.stats.yinheVisible,1);
+  assert(moves>310);
+  const a=yinheActors(park)[0];assert.deepEqual([a.userData.footfallId,a.userData.seed,a.userData.pose],['park:yinhe-fixture-south:0',6*719,31800]);
+  assert.deepEqual(park.made.filter(a=>a.pose===undefined),stock.made);
+  assert.deepEqual(park.p.walkIndex.bySource,stock.p.walkIndex.bySource);
+  assert.deepEqual(park.p.walkIndex.near(820,212,80),stock.p.walkIndex.near(820,212,80));
+ }
+});
+
+test('the same south visitor stays at night, retires on leaving, and never overlaps four older local groups',()=>{
+ let minute=720,level=true;
+ const h=setup({paths:[],minute:()=>minute,yinhe:yinheFixture(()=>level),garden:pierFixture(3),school:schoolFixture(),greenway:greenwayFixture(),publishing:publishingFixture()});
+ const warm=(x,z,t)=>{for(let i=0;i<10;i++)h.step(x,z,t+i*.11);};
+ warm(820,212,4);assert.equal(yinheActors(h).length,1);
+ const id=yinheActors(h)[0].userData.footfallId;
+ h.step(845,212,8);assert.equal(yinheActors(h).length,1,'held at 25 m');
+ h.step(848,212,9);assert(!yinheNode(h));assert.equal(h.p.stats.yinheVisible,0);
+ h.step(845,212,10);assert(!yinheNode(h),'cold at 25 m');
+ warm(820,212,11);const sameVisitor=yinheActors(h)[0];assert.equal(sameVisitor.userData.footfallId,id);
+ minute=1390;h.step(820,212,13);assert.equal(h.p.stats.yinheCap,1);
+ assert.deepEqual(yinheActors(h),[sameVisitor]);
+ h.step(820,212,14,true);assert(!yinheNode(h),'original chair/room or overview hides the supplement');
+ minute=720;level=false;warm(820,212,16);assert(!yinheNode(h),'old regional mesh not available / wrong level');
+ level=true;warm(820,212,19);assert.equal(yinheActors(h).length,1);
+ warm(12,2,21);assert(!yinheNode(h));assert.equal(extraNode(h).children.length,6);
+ warm(235,139,23);assert(!extraNode(h));assert.equal(schoolNode(h).children.length,4);
+ warm(436,100,25);assert(!schoolNode(h));assert.equal(greenNode(h).children.length,3);
+ warm(636,160,27);assert(!greenNode(h));assert.equal(arcadeActors(h).length,4);
+ warm(820,212,32);assert(!arcadeNode(h));assert.equal(yinheActors(h).length,1);
+ h.p.clearLocalGarden();h.p.clearLocalGarden();assert(!yinheNode(h));
+ assert.equal(h.released.filter(a=>a.pose>=31800).length,h.made.filter(a=>a.pose>=31800).length);
+});
+
+test('an existing beat or any wet or solid shoulder vetoes the only local lane rather than substituting another',()=>{
+ const crossing=['road','yinhe-conflict','existing route','footway',0,[[820,211],[820,221.5]]];
+ for(const patch of [
+   {features:[crossing]},
+   {open:(x,z)=>!(z>=215&&z<=217&&x>=820.40&&x<=820.88)},
+   {waterAt:(x,z)=>z>=215&&z<=217&&x>=820.40&&x<=820.88},
+   {yinhe:{...yinheFixture(),clear:(x,z)=>!(z>=215&&z<=217&&Math.abs(x-820)<.98)}},
+ ]){
+  const h=setup({paths:[],yinhe:yinheFixture(),...patch});
+  for(let i=0;i<33;i++)h.step(820,212,6+i*.09);
+  assert(!yinheNode(h));assert.equal(h.p.stats.yinheVisible,0);
+  if(patch.features)assert(h.visible().some(a=>a.id.startsWith('city:walk/yinhe-conflict/')));
  }
 });
