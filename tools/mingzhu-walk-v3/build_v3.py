@@ -613,7 +613,7 @@ from the same stylized 3D meshes and share one lightweight texture.
 """, encoding="utf-8")
     for name in ("models", "chapel", "characters", "cartoon-mesh", "cartoon-faces", "cartoon-population", "trees", "traffic-flow", "texture-image", "commercial", "fleet-art", "vehicle-markings", "atmosphere", "district", "journal", "rain", "touch", "retail", "interior-finishes", "indoor-activities", "sams-north-plaza", "sams-tiandu-sign", "warehouse-shopping", "swan-lake", "swan-shore-life", "swan-theatre-plaza", "swan-mobility", "swan-streets", "swan-traffic", "jingkai-fleet", "city-surfaces", "transit-frontage",
                  "ground-finishes", "venue-walk", "venue-cues", "hefei-theatre", "theatre-foyer", "broadcast-centre", "aquarium-room", "aquarium-fauna", "aquatics-room", "runyuan-study", "olympic-stadium", "stadium-approach", "hechai-walk", "hechai-exhibitions",
-                 "culture-park", "museum-collection", "museum-models", "museum-interiors", "museum-room", "anlan-preview", "market-simulation",
+                 "culture-park", "museum-collection", "museum-models", "museum-interiors", "museum-room", "xiyou-memorial-exterior", "anlan-preview", "market-simulation",
                  "feicui-lake", "feicui-terrain", "feicui-streets", "player-bike",
                  "qingyuan-campus", "qingyuan-terrain", "campus-track",
                  "qingyuan-transit", "bus-journey", "regional-fares",
