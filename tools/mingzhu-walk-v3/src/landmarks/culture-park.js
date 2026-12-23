@@ -265,29 +265,57 @@ function museumExteriors(ctx,scene,data,k,ground,materials){
   const history=data.buildings[historyId],podium=data.buildings[podiumId],geo=data.buildings[geologyId];
   const historyBase=ground(-684,-2576)+3.04,geoBase=ground(-522,-2720);
   const full=mat=>()=>[[0,1,0,1,mat]];
+  const historyHeight=23.8,historyBand=5.22,shoulder=2*historyBand;
+  const [eastA,eastB]=history,eastWidth=distance(eastA,eastB);
+  // Side 0 runs from the south (viewer's left) to the north. Restore the
+  // stepped east glazing in the original IGe proportions, also visible in
+  // Hai Jia, Huazhong Architecture 2016(2), p.176 Fig.3. Fit the height to
+  // the existing second belt; neither the shell nor the bridge is moved.
+  const [left,stem,right]=[21.6/92.8,33.8/92.8,67.8/92.8];
+  const point=(u,y)=>{
+    const [x,z]=lerp(eastA,eastB,u);
+    return [x,historyBase+y,z];
+  };
+  const eastUV=([x,y,z])=>[
+    ((x-eastA[0])*(eastB[0]-eastA[0])+(z-eastA[1])*(eastB[1]-eastA[1]))/(13*eastWidth),
+    (y-historyBase)/8
+  ];
+  const eastSkin=section=>{
+    // Cover the same wall plane once. Both arms and the cladding above use
+    // one set of continuous UVs, even where the five rectangles join.
+    for(const [a,b,y,Y,mat] of [[0,left,0,historyHeight,bronze],[left,stem,0,historyHeight,glass],
+      [stem,right,0,shoulder,glass],[stem,right,shoulder,historyHeight,bronze],
+      [right,1,0,historyHeight,bronze]])
+      quad(section(mat),point(a,y),point(b,y),point(b,Y),point(a,Y),1,1,0,eastUV);
+  };
   surfaces(T,scene,'安徽博物院 · 连桥基座',[podium],()=>historyBase,stone,8);
   walls(T,scene,podium,ground,()=>historyBase,'安徽博物院 · 灰石基座',full(stone));
-  walls(T,scene,history,()=>historyBase,()=>historyBase+23.8,'安徽博物院 · 青铜纹样与玻璃幕墙',(side,len)=>{
+  walls(T,scene,history,()=>historyBase,()=>historyBase+historyHeight,'安徽博物院 · 青铜纹样与玻璃幕墙',(side,len)=>{
+    if(side===0)return [];
     if(len<24)return [[0,1,0,1,bronze]];
-    if(side===0)return [[0,.30,0,1,bronze],[.30,.49,0,.68,glass],[.30,.49,.68,1,bronze],
-      [.49,.645,0,1,glass],[.645,1,0,1,bronze]];
     const start=.35,end=.58;
     return [[0,start,0,1,bronze],[end,1,0,1,bronze],[start,end,0,1,glass]];
-  });
-  surfaces(T,scene,'安徽博物院 · 青铜屋面',[history],()=>historyBase+23.8,metal,8);
+  },eastSkin);
+  surfaces(T,scene,'安徽博物院 · 青铜屋面',[history],()=>historyBase+historyHeight,metal,8);
   for(let i=1;i<history.length;i++){
     const [x,z]=history[i-1],[X,Z]=history[i];
     for(let band=1;band<=4;band++){
-      const h=historyBase+band*5.22;
+      const h=historyBase+band*historyBand;
       k.rod(x,h-ground(x,z),z,X,h-ground(X,Z),Z,.125,'#574d49');
     }
   }
-  const reveal=(s,y)=>{
-    const [x,z]=lerp(history[0],history[1],s);
-    return [x+.25,historyBase+y-ground(x+.25,z),z];
+  const reveal=(u,h)=>{
+    const [x,y,z]=point(u,h);
+    return [x+.25,y,z];
   };
-  for(const [a,y,b,Y] of [[.30,0,.30,16.2],[.30,16.2,.49,16.2],[.49,16.2,.49,23.8],[.645,0,.645,23.8],[.30,.11,.645,.11]])
-    k.rod(...reveal(a,y),...reveal(b,Y),.171,'#b19871');
+  for(const [a,y,b,Y] of [[left,0,left,historyHeight],[stem,shoulder,stem,historyHeight],
+    [stem,shoulder,right,shoulder],[right,0,right,shoulder],[left,.11,right,.11]]){
+    const [x,low,z]=reveal(a,y),[X,high,Z]=reveal(b,Y);
+    // A kit rod has one ground origin at its midpoint. Subtract that same
+    // origin from both ends so a horizontal frame cannot follow terrain grade.
+    const floor=ground((x+X)/2,(z+Z)/2);
+    k.rod(x,low-floor,z,X,high-floor,Z,.171,'#b19871');
+  }
   const doorX=-622.3,doorZ=-2576.16;
   k.box(doorX,historyBase-ground(doorX,doorZ)+2.57,doorZ,.31,5.17,9.45,'#394b4e');
   for(let j=-4;j<=4;j++)k.box(doorX+.18,historyBase-ground(doorX,doorZ)+2.57,doorZ+j*1.038,.092,5.12,.042,'#81918d');
