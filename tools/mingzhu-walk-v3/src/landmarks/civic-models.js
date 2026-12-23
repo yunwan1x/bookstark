@@ -1,7 +1,10 @@
 import {civicCatalog} from './civic-catalog.js';
+import {binBodyAndLid} from './landmark-kit.js';
 
 const steel='#778783',iron='#445451',stone='#b3afa0',oak='#ab8160',cream='#e6d9bd',ink='#303c40';
 const goods=['#ae6555','#638d84','#ddbc78','#6d839c','#ae9472','#d6caa9'];
+const recycleBinProfile={body:{y:.55,w:.61,h:1.01,d:.68},lid:{y:1.09,w:.68,h:.10,d:.76}};
+const recyclePaints=['#667772','#4b8797','#8b9168','#a26352'];
 export function civicGeometry(T,shapes,art,kind,variation){
  const key=civicCatalog[kind][0],color=variation?'#497b77':'#426b7a';
  const wood=variation?'#936e54':oak;
@@ -133,7 +136,9 @@ export function civicGeometry(T,shapes,art,kind,variation){
  }else if(key==='recycle'){
   for(const x of [-1.43,1.43])B(x,1.06,-.45,.073,2.07,.074,steel);
   B(0,2.04,0,3.31,.12,1.25,color,0,-.07);
-  for(let j=0;j<4;j++){const x=(j-1.5)*.72,c=['#667772','#4b8797','#8b9168','#a26352'][j];B(x,.55,0,.61,1.01,.68,c);B(x,1.09,0,.68,.10,.76,c);B(x,.92,.347,.44,.11,.03,ink);B(x,.59,.347,.23,.13,.022,cream);}
+  for(let j=0;j<4;j++){const x=(j-1.5)*.72,c=recyclePaints[j];
+   binBodyAndLid(B,x,0,recycleBinProfile,c,c);
+   B(x,.92,.347,.44,.11,.03,ink);B(x,.59,.347,.23,.13,.022,cream);}
   tag(0,1.61,-.46,1.88,.38);
  }else if(key==='umbrellas'){
   B(0,.34,0,1.18,.57,.70,color);B(0,.88,-.32,1.17,.52,.065,steel);tag(0,1.43,-.32,1.21,.38);
