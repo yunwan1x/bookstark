@@ -1,5 +1,5 @@
 import {createCourier} from './world-courier.js';
-import {createStudy,shelves,personalShelves,desks} from './world-study.js';
+import {createStudy,shelves,personalShelves,hallShelves,desks} from './world-study.js';
 import {createInstruments} from './world-instruments.js';
 import {byId, tr, el, icon, button, link, read, webLink, isStandalone} from './world-ui.js';
 import {mountWorkshop, builtinHits} from './world-workshop.js';
@@ -18,11 +18,15 @@ const places = {
     search: [tr('全文搜索','Search'),tr('全文搜索','Search'),'/search'],
     images: [tr('图库管理','Images'),tr('图库管理','Images'),'/images'],
     trash: [tr('回收站','Trash'),tr('回收站','Trash'),'/trash'],
-    profile: [tr('个人设置','Settings'),tr('个人设置','Settings'),'/profile']
+    profile: [tr('个人设置','Settings'),tr('个人设置','Settings'),'/profile'],
+    'admin-system': [tr('市政厅 · 系统管理','System Admin'),tr('系统管理','System'),'/admin/system'],
+    'admin-dashboard': [tr('市政厅 · 数据看板','Analytics'),tr('数据看板','Dashboard'),'/admin/dashboard'],
+    'admin-market': [tr('市政厅 · 工具市场管理','Market Admin'),tr('工具市场管理','Market'),'/admin/tool-market']
 };
 // Preserve the original 1–6 keyboard shortcuts and the six-column icon atlas.
 const keys = ['books','bookmarks','notes','tasks','files','tools','articles'];
-const destinations=[...Object.keys(places),'study'];
+const isAdmin = document.body.dataset.roomAdmin === 'true';
+const destinations=[...Object.keys(places).filter(k => isAdmin || !hallShelves.includes(k)),'study'];
 if(byId('courier'))destinations.push('ai');
 places.study=[tr('湖畔书房','Lakeside study'),tr('书房','Study')];
 places.ai=[tr('✦ AI 助手','✦ AI assistant'),tr('✦ AI 助手','✦ AI')];
@@ -41,7 +45,7 @@ account.addEventListener('click', event => {
     if (!a) return;
     account.open = false;
     const href = a.getAttribute('href') || '';
-    if (['#topics','#labels','#home','#search','#images','#trash','#profile'].includes(href)) {
+    if (['#topics','#labels','#home','#search','#images','#trash','#profile','#admin-system','#admin-dashboard','#admin-market'].includes(href)) {
         event.preventDefault();
         enter(href.slice(1));
     }
@@ -58,7 +62,7 @@ const study=createStudy(places,enter,goBack,expandSearch);
 for (const [key,entry] of Object.entries(places)) {
     const index=keys.indexOf(key);
     const [name,short] = entry;
-    if (!['topics','labels',...personalShelves].includes(key)) {
+    if (!['topics','labels',...personalShelves,...hallShelves].includes(key)) {
         const pin = button(['study','bookmarks'].includes(key)?short:name,()=>enter(key),'pin');
         pin.hidden = true;
         pin.dataset.pin = key;
@@ -181,7 +185,7 @@ async function startScene() {
     } catch (error) { console.warn('Village',error); fallback(); }
 }
 function enter(key,detail) {
-    if(key==='hall' && document.body.dataset.roomAdmin==='true'){location.assign('/admin/system?view=voxel');return;}
+    if(key==='hall' && isAdmin){enter('admin-system');return;}
     if(key==='ai'&&!courier){
         const hint=byId('aiDisabled');
         if(!hint.open)hint.showModal();

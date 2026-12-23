@@ -8,6 +8,7 @@ import {createTopics} from './world-desk-topics.js';
 import {createLabels} from './world-desk-labels.js';
 import {createHome, createSearch} from './world-desk-home.js';
 import {createImages, createTrash, createProfile} from './world-desk-personal.js';
+import {createAdminSystem, createAdminDashboard, createAdminMarket} from './world-desk-hall.js';
 
 const FAVICON_TIMEOUT = 5000;
 
@@ -471,7 +472,8 @@ export function createDesk({root,enter}) {
         books:createStation('books',root),files:createStation('files',root),
         topics:createTopics(context),labels:createLabels(context),
         home:createHome(context),search:createSearch(context),
-        images:createImages(context),trash:createTrash(context),profile:createProfile(context)
+        images:createImages(context),trash:createTrash(context),profile:createProfile(context),
+        'admin-system':createAdminSystem(context),'admin-dashboard':createAdminDashboard(context),'admin-market':createAdminMarket(context)
     };
     return {
         show(key,detail={}) {
