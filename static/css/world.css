@@ -246,14 +246,13 @@ dialog p { margin:10px 0; }
 @media(prefers-reduced-motion:reduce) {
     *,*::before,*::after { animation:none !important; transition:none !important; }
 }
-/* The 3D signs supply all lettering. Keep the projected keyboard targets clear. */
+/* The 3D signs supply all lettering and Three.js Layer-1 highlights. Keep keyboard targets invisible. */
 #village .pin {
     position:absolute; pointer-events:auto;
     transform:translate(-50%,-50%); padding:0; border:0; border-radius:5px;
-    background:transparent; box-shadow:none; font-size:0; color:transparent; text-shadow:none;
+    background:transparent; box-shadow:none; outline:none; font-size:0; color:transparent; text-shadow:none;
 }
 #village .pin::before,#village .pin::after { content:none; }
-#village .pin:is(.match,.lit,:focus-visible) { box-shadow:0 0 0 2px #ffefab,0 0 18px #ffbe45; }
 body:not([data-place=""]) .wayfinding,.flat .wayfinding { display:none; }
 #exit b,#searchClose { display:none; }
 #searchOpen { display:grid; place-items:center; width:24px; height:32px; color:#52706a; }

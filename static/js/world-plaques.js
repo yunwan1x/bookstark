@@ -57,6 +57,46 @@ const brass = new T.MeshStandardMaterial({
     emissive: 0x623604,
 });
 const wood = new T.MeshLambertMaterial({ vertexColors: true });
+const glowFace = new T.MeshBasicMaterial({
+    color: 0xffd66e,
+    transparent: true,
+    opacity: 0.26,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+});
+const glowLetters = new T.MeshBasicMaterial({
+    color: 0xfff6c4,
+    transparent: true,
+    opacity: 0.58,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+});
+const glowRim = new T.MeshBasicMaterial({
+    color: 0xfff0a0,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+});
+const glowHalo = new T.MeshBasicMaterial({
+    color: 0xffb833,
+    transparent: true,
+    opacity: 0.4,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+});
+
+function glowBar(w, h, x, y, z, mat) {
+    const m = new T.Mesh(new T.PlaneGeometry(w, h), mat);
+    m.position.set(x, y, z);
+    return m;
+}
 
 function panel(w, h, finish) {
     // Horizontal grain and a lighter upper edge, baked into the vertices.
@@ -121,5 +161,29 @@ export function plaque(b, x, y, z, w, h, cn, en, green = false, finish = null) {
             b(u, y - 0.064, z + 0.19, 0.128, 0.128, 0.05, 0xffd170, Math.PI / 4);
         }
     }
+
+    // Native Three.js Layer-1 highlight attached directly to the plaque mesh so
+    // it inherits exact 3D perspective and refreshes without redrawing Layer 0.
+    const glow = new T.Group();
+    glow.name = 'plaque-highlight';
+    glow.visible = false;
+    const sheen = new T.Mesh(new T.PlaneGeometry(w, h), glowFace);
+    sheen.position.z = 0.005;
+    glow.add(sheen);
+    const litLetters = new T.Mesh(letters.geometry, glowLetters);
+    litLetters.scale.copy(letters.scale);
+    litLetters.position.z = depth / 2 + 0.004;
+    glow.add(litLetters);
+    const rw = w + trim * 2, rh = h + trim * 2, bt = Math.min(0.064, h * 0.082);
+    const hw = rw + bt * 1.4, hh = rh + bt * 1.4, ht = bt * 2.1;
+    for (const s of [-1, 1]) {
+        glow.add(glowBar(rw + bt, bt, 0, s * (rh / 2), 0.036, glowRim));
+        glow.add(glowBar(bt, rh - bt, s * (rw / 2), 0, 0.036, glowRim));
+        glow.add(glowBar(hw + ht, ht, 0, s * (hh / 2), 0.026, glowHalo));
+        glow.add(glowBar(ht, hh - ht, s * (hw / 2), 0, 0.026, glowHalo));
+    }
+    glow.traverse(node => node.layers.set(1));
+    face.add(glow);
+    face.userData.highlight = glow;
     return face;
 }

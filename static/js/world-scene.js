@@ -258,7 +258,9 @@ export function initScene({canvas, pins, enter, instruments, onLoss, onRestore})
     }
     reducedMotion.addEventListener('change',invalidate);
     document.addEventListener('visibilitychange',invalidate);
+    let projectionsDirty = true;
     function invalidate() {
+        projectionsDirty = true;
         backdrop.invalidate();
         schedule();
     }
@@ -274,6 +276,42 @@ export function initScene({canvas, pins, enter, instruments, onLoss, onRestore})
     const projected = new T.Vector3();
     const boardPins=new Map(market.signs);
     boardPins.set('plaza',square.gate);
+    // Index every 3D plaque's Layer-1 highlight rig by destination key so hover
+    // and search highlights update in O(1) without invalidating Layer 0.
+    const plaqueHighlights = new Map();
+    function registerHighlight(key, glow) {
+        if (!key || !glow) return;
+        let list = plaqueHighlights.get(key);
+        if (!list) { list = []; plaqueHighlights.set(key, list); }
+        if (!list.includes(glow)) list.push(glow);
+    }
+    for (const [key, board] of boardPins) registerHighlight(key, board?.userData?.highlight);
+    for (const [group, key] of square.entrances) {
+        group.traverse(node => { if (node.userData?.highlight) registerHighlight(key, node.userData.highlight); });
+    }
+    const matched = new Set();
+    let activeGlowKeys = new Set();
+    function syncHighlights() {
+        const next = new Set(matched);
+        if (hover) next.add(hover);
+        let changed = false;
+        for (const k of activeGlowKeys) {
+            if (!next.has(k)) {
+                for (const g of plaqueHighlights.get(k) || []) g.visible = false;
+                changed = true;
+            }
+        }
+        for (const k of next) {
+            if (!activeGlowKeys.has(k)) {
+                for (const g of plaqueHighlights.get(k) || []) g.visible = true;
+                changed = true;
+            }
+        }
+        activeGlowKeys = next;
+        // Layer-1 plaque highlights composite over the cached Layer-0 village
+        // backdrop, so schedule() does a cheap partial refresh without redrawing Layer 0.
+        if (changed) schedule();
+    }
 
     function visibleAt(x,y,key,w,h) {
         cursor.set(2*x/w-1,1-2*y/h);
@@ -325,6 +363,7 @@ export function initScene({canvas, pins, enter, instruments, onLoss, onRestore})
         frame = 0;
         if (lost || place === 'tools') return;
         if (animation) {
+            projectionsDirty = true;
             backdrop.invalidate();
             const t = clamp((time-animation.start)/520,0,1), amount = t*t*(3-2*t);
             for (const k in view) state[k] = T.MathUtils.lerp(animation.pose[k],view[k],amount);
@@ -377,7 +416,8 @@ export function initScene({canvas, pins, enter, instruments, onLoss, onRestore})
         family.tick(roaming?dt:0,person.visible,place==='plaza');
         if(person.visible) backdrop.draw();
         else renderer.render(scene,camera);
-        if(!ambientOnly){
+        if(!ambientOnly && projectionsDirty){
+            projectionsDirty = false;
             updateDisplays(w,h);
             if(!place)updatePins(w,h);
         }
@@ -391,15 +431,14 @@ export function initScene({canvas, pins, enter, instruments, onLoss, onRestore})
     function highlight(key) {
         if (key === hover) return;
         hover = key;
-        for(const [group,id] of square.entrances){
-            group.getObjectByName('blocks').material.emissive.setHex(key===id?0x38220a:0);
-        }
-        for (const [id, {group}] of landmarks) {
-            group.getObjectByName('blocks').material.emissive.setHex(key === id ? 0x2b3419 : 0);
-            pins.get(id)?.classList.toggle('lit', key === id);
-        }
+        for (const id of pins.keys()) pins.get(id)?.classList.toggle('lit', key === id);
         canvas.style.cursor = hover ? 'pointer' : '';
-        invalidate();
+        syncHighlights();
+    }
+    function setMatches(keys) {
+        matched.clear();
+        for (const k of keys || []) if (k) matched.add(k);
+        syncHighlights();
     }
     function pick(event) {
         cursor.set(2*event.clientX/canvas.clientWidth-1,1-2*event.clientY/canvas.clientHeight);
@@ -507,6 +546,7 @@ export function initScene({canvas, pins, enter, instruments, onLoss, onRestore})
     resize();
     const village = {
         highlight,
+        setMatches,
         zoom: factor=>adjust(0,0,factor),
         reset: ()=>{saved=null;fit(true)},
         visit(key) {

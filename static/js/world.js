@@ -88,6 +88,8 @@ for (const [key,entry] of Object.entries(places)) {
         for (const b of [pin,shortcut]) {
             b.onpointerenter = () => scene?.highlight(key);
             b.onpointerleave = () => scene?.highlight('');
+            b.onfocus = () => scene?.highlight(key);
+            b.onblur = () => scene?.highlight('');
         }
     }
 }
@@ -97,6 +99,10 @@ for(const [key,name] of [['plaza',places.plaza[0]],['topics',tr('专题','Topics
     const pin=button(name,()=>enter(key),'pin wayfinding');
     pin.dataset.waypoint=key;
     pin.hidden=true;
+    pin.onpointerenter = () => scene?.highlight(key);
+    pin.onpointerleave = () => scene?.highlight('');
+    pin.onfocus = () => scene?.highlight(key);
+    pin.onblur = () => scene?.highlight('');
     byId('village').append(pin);
     pins.set(key,pin);
 }
@@ -277,6 +283,7 @@ function closeSearch() {
     clearTimeout(timer);
     request?.abort();
     for (const pin of pins.values()) pin.classList.remove('match');
+    scene?.setMatches([]);
     hits.hidden = true;
     hits.replaceChildren();
     query.setAttribute('aria-expanded','false');
@@ -289,7 +296,8 @@ function search() {
     query.setAttribute('aria-expanded','true');
     hits.hidden = false;
     const builtins = builtinHits(word);
-    if (builtins.length) pins.get('tools').classList.add('match');
+    const matchedKeys = new Set();
+    if (builtins.length) { pins.get('tools').classList.add('match'); matchedKeys.add('tools'); scene?.setMatches(matchedKeys); }
     const pending = el('span','hit',tr('正在查找…','Searching…'));
     hits.replaceChildren(...builtins,pending);
     const {signal} = request = new AbortController();
@@ -300,7 +308,8 @@ function search() {
             if (signal.aborted) return;
             pending.remove();
             function add(key, title, url, id) {
-                pins.get(key).classList.add('match');
+                pins.get(key)?.classList.add('match');
+                matchedKeys.add(key);
                 const a = link('',url,'hit');
                 a.append(el('small','',places[key][1]),el('span','',title),icon('arrow-up-right-from-square'));
                 if(id)a.onclick=event=>{
@@ -319,6 +328,8 @@ function search() {
             for (const d of (data.documents || []).slice(0,2)) add('books',d.name,`/books/${encodeURIComponent(d.book_identify)}/edit?doc=${d.id}`);
             for (const t of (data.tasks || []).slice(0,3)) add('tasks',t.content,`/notes?tab=tasks&task_id=${t.id}`,t.id);
             for (const t of (data.topics||[]).slice(0,3)) {
+                pins.get('topics')?.classList.add('match');
+                matchedKeys.add('topics');
                 const topic = el('a','hit',tr('专题 · ','Topic · ')+t.title);
                 topic.href = '#topics';
                 topic.onclick = event => {
@@ -328,6 +339,7 @@ function search() {
                 };
                 hits.append(topic);
             }
+            scene?.setMatches(matchedKeys);
             if (!hits.childElementCount) hits.textContent = tr('村庄里没有匹配的物件。','No matching items in this village.');
         } catch {
             if (signal.aborted) return;
