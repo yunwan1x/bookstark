@@ -86,7 +86,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
   for(const [x,z] of [[-26.4,6.8],[23.5,-6.8]]){
     const side=Math.sign(z),yaw=side>0?Math.PI:0;
     hall.box(x,1.11,z,.48,2.21,.41,'#4c6966');
-    hall.face(x,1.72,z-.218*side,.39,.36,printBoard({tag:'车站服务',title:'紧急呼叫',sub:'SOS',color:'#845040'}),yaw,true,128);
+    hall.staticBoard(x,1.72,z-.218*side,.39,.36,{tag:'车站服务',title:'紧急呼叫',sub:'SOS',color:'#845040'},yaw,true,128);
     hall.box(x+.58,.50,z,.37,.91,.35,'#788e83');
     hall.box(x+.58,.92,z,.39,.07,.37,'#46615b');
     accessible.push(hall.face(x+1.74,1.47,z-.085*side,1.82,.86,printBoard({tag:'7 号线 · B1',title:'← 无障碍电梯',sub:'去 B2 站台',color:'#33544f'}),yaw,true,256));

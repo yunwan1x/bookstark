@@ -16,14 +16,38 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     const dx=X-x,dy=Y-y,dz=Z-z,len=Math.hypot(dx,dy,dz);
     cyl((x+X)/2,(y+Y)/2,(z+Z)/2,width,len,width,color,Math.atan2(dx,dz),Math.acos(dy/len));
   }
-  function face(x,y,z,w,h,draw,angle=0,lit=false,resolution=768) {
-    const canvas=document.createElement('canvas');canvas.width=resolution;canvas.height=Math.max(128,Math.round(resolution*h/w));
+  const printHeight=(w,h,resolution)=>Math.max(128,Math.round(resolution*h/w));
+  function paintFace(draw,width,height,lit){
+    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
     const ctx=canvas.getContext('2d');draw(ctx,canvas.width,canvas.height);
     const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
     const mat=lit?new T.MeshBasicMaterial({map:texture,toneMapped:false}):new T.MeshStandardMaterial({map:texture,roughness:.76});
+    return {mat,ctx,canvas,texture};
+  }
+  function placeFace(mat,x,y,z,w,h,angle){
     const panel=new T.Mesh(m.panel,mat);panel.scale.set(w,h,1);
     panel.position.set(x,floor(x,z)+y,z);panel.rotation.y=angle;root.add(panel);
+  }
+  function face(x,y,z,w,h,draw,angle=0,lit=false,resolution=768) {
+    const {mat,ctx,canvas,texture}=paintFace(draw,resolution,printHeight(w,h,resolution),lit);
+    placeFace(mat,x,y,z,w,h,angle);
     return function repaint(next){next(ctx,canvas.width,canvas.height);texture.needsUpdate=true;};
+  }
+  // Only fixed, authored printBoard text; no callback, photo, repaint or global cache.
+  // Each placement stays a separate mesh. Its peers have the same owner/lifetime.
+  let fixedPrints;
+  function staticBoard(x,y,z,w,h,{tag,title,sub='',color='#284e48',accent='#d6b682',art},angle=0,lit=false,resolution=768){
+    if(art!=null||![tag,title,sub,color,accent].every(v=>typeof v==='string'))
+      throw new TypeError('Use face() for non-text board artwork');
+    const height=printHeight(w,h,resolution);
+    const key=JSON.stringify([tag,title,sub,color,accent,resolution,height,lit]);
+    fixedPrints??=new Map();
+    let mat=fixedPrints.get(key);
+    if(!mat){
+      mat=paintFace(printBoard({tag,title,sub,color,accent}),resolution,height,lit).mat;
+      fixedPrints.set(key,mat);
+    }
+    placeFace(mat,x,y,z,w,h,angle);
   }
   function bench(x,z,w=2.2,yaw=0,elevation=0) {
     const c=Math.cos(yaw),s=Math.sin(yaw);
@@ -63,6 +87,7 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     m.treeCover.shrub(planted.x,planted.y,planted.z,width,height,depth,kind,seed);
   }
   function finish(){
+    fixedPrints=undefined; // Lookups end with this build; live panels still own their materials.
     for(const {geometry,material,parts} of batches.values()){
       const mesh=new T.InstancedMesh(geometry,material,parts.length);
       parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color));});
@@ -70,7 +95,7 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     }
   }
   const plant=(material,...parts)=>item(m.panel,material,...parts);
-  return {box,finishBox,part:item,cyl,ball,rod,face,bench,planter,leaves,tree,shrub,plant,finish,solid:addBarrier};
+  return {box,finishBox,part:item,cyl,ball,rod,face,staticBoard,bench,planter,leaves,tree,shrub,plant,finish,solid:addBarrier};
 }
 
 export function printBoard({tag,title,sub='',color='#284e48',accent='#d6b682',art}){
