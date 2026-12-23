@@ -45,8 +45,11 @@
     }
   });
 
-  function announce(){window.dispatchEvent(new Event('tool-market-changed'));if(channel)channel.postMessage('changed');}
-  if(channel)channel.onmessage=()=>window.dispatchEvent(new Event('tool-market-changed'));
+  function announce(detail){
+    window.dispatchEvent(new CustomEvent('tool-market-changed',{detail:detail||null}));
+    if(channel)channel.postMessage(detail||'changed');
+  }
+  if(channel)channel.onmessage=event=>window.dispatchEvent(new CustomEvent('tool-market-changed',{detail:event.data&&typeof event.data==='object'?event.data:null}));
 
   function isNetworkFailure(err){
     if(!err)return false;
@@ -508,7 +511,7 @@
     const stream=typeof onProgress==='function'&&typeof ReadableStream!=='undefined'&&typeof ReadableStream.prototype.getReader==='function';
     await request('/'+pkg.id,'PUT',{revision:pkg.revision,hash:pkg.hash||'',expected:expected||'',instance:instance||''},
       stream?{Accept:installProgressType}:undefined,stream?onProgress:undefined);
-    announce();
+    announce({action:'install',id:pkg.id});
   }
 
   async function remove(id,revision,instance,keep_data=false){
@@ -542,7 +545,7 @@
       }catch(_){}
     }
     notifyOfflineQueue(id,await pendingCount(id),0);
-    announce();
+    announce({action:'remove',id});
   }
 
   async function patch(id,values){

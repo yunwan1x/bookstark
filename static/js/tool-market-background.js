@@ -23,7 +23,7 @@
     // Only new BookStark bridge grants require review. Browser capabilities are host defaults.
     if(['read_files','save_files','socket_tcp'].some(k=>pkg.permissions?.[k]===true&&old.permissions?.[k]!==true))continue;
     await request('/api/tool-installs/'+old.id,'PUT',{revision:pkg.revision,hash:pkg.hash||'',expected:old.revision,instance:old.instance});
-    window.dispatchEvent(new Event('tool-market-changed'));
+    window.dispatchEvent(new CustomEvent('tool-market-changed',{detail:{action:'install',id:old.id}}));
    }
   }catch(_){/* Installed tools remain usable while a market is unreachable. */}
   finally{running=false;}
