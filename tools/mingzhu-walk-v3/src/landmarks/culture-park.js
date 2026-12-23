@@ -4,6 +4,13 @@ import {actor,walk} from '../gameplay/daily-life.js';
 import {bearing,dinosaur} from './venues/museum-models.js';
 
 const historyId='318703618',podiumId='318703619',geologyId='318703617';
+// The original NGe slab section, also used by the active culture-map frontage.
+// [old x, old south edge z, lower stone lip, old upper edge]
+export const geologySouthProfile=Object.freeze([
+  [-596,-2683,2.4,15],[-560,-2683,2.1,18],[-537,-2684,5.7,20],
+  [-520,-2684,12,21.4],[-502,-2684.5,12,23],[-494,-2684.5,2.4,23.7],[-462,-2685,4.6,26.5]
+].map(row=>Object.freeze(row)));
+
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const mix=(a,b,t)=>a+(b-a)*t;
 const lerp=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t)];
@@ -84,24 +91,37 @@ function geometry(T,root,pos,uv,mat,name){
   g.computeVertexNormals();
   const mesh=new T.Mesh(g,mat);mesh.name=name;root.add(mesh);return mesh;
 }
-function quad(data,a,b,c,d,u1=1,v1=1,origin=0){
+function quad(data,a,b,c,d,u1=1,v1=1,origin=0,project){
+  if(project){
+    for(const [p,q,r] of [[a,b,c],[a,c,d]]){
+      const [x,y,z]=q.map((v,i)=>v-p[i]),[X,Y,Z]=r.map((v,i)=>v-p[i]);
+      // A reveal can reduce to its original wall plane at either end.
+      if(Math.hypot(y*Z-z*Y,z*X-x*Z,x*Y-y*X)<1e-7)continue;
+      for(const v of [p,q,r]){data.p.push(...v);data.uv.push(...project(v));}
+    }
+    return;
+  }
   for(const [p,u,v] of [[a,origin,0],[b,origin+u1,0],[c,origin+u1,v1],[a,origin,0],[c,origin+u1,v1],[d,origin,v1]]){
     data.p.push(...p);data.uv.push(u,v);
   }
 }
-function walls(T,root,ring,floor,roof,name,choose){
+function walls(T,root,ring,floor,roof,name,choose,append){
   const sections=new Map();
+  const section=mat=>{
+    if(!sections.has(mat))sections.set(mat,{p:[],uv:[]});
+    return sections.get(mat);
+  };
   for(let i=1;i<ring.length;i++){
     const a=ring[i-1],b=ring[i],len=distance(a,b);
     for(const [start,end,lower,upper,mat] of choose(i-1,len)){
       const [x,z]=lerp(a,b,start),[X,Z]=lerp(a,b,end);
       const min=floor(x,z),max=floor(X,Z),
-        r=roof(x,z),R=roof(X,Z),part=sections.get(mat)??{p:[],uv:[]};
+        r=roof(x,z),R=roof(X,Z),part=section(mat);
       quad(part,[x,mix(min,r,lower),z],[X,mix(max,R,lower),Z],[X,mix(max,R,upper),Z],[x,mix(min,r,upper),z],
         len*(end-start)/13,((r+R-min-max)*.5)*(upper-lower)/8,start*len/13);
-      sections.set(mat,part);
     }
   }
+  append?.(section);
   for(const [mat,section] of sections){
     const mesh=geometry(T,root,section.p,section.uv,mat,name);mesh.receiveShadow=true;
   }
@@ -181,6 +201,65 @@ function bridge(T,root,points,k,ground,deck,register){
     }};
 }
 
+function geologySouthFront(ring,base,roof,{stone,strata,glass}){
+  // Only the four existing south faces; fail closed to the original skin if
+  // a different map ring changes this photographed frontage.
+  const edge=[[-594.4,-2682.8],[-546.2,-2684],[-494.4,-2684.7],[-472.9,-2685],[-466.7,-2685.6]];
+  const first=ring.findIndex(([x,z])=>x===edge[0][0]&&z===edge[0][1]);
+  if(first<0||!edge.every(([x,z],i)=>ring[first+i]?.[0]===x&&ring[first+i]?.[1]===z))return null;
+  const rimX=[-594.4,-550,-524,-504.6,-484.1,-476.4,-466.7];
+  const rimY=geologySouthProfile.map(row=>row[2]);
+  const frontX=edge.map(p=>p[0]),frontZ=edge.map(p=>p[1]),west=rimX[0],east=rimX.at(-1);
+  const sample=(xs,values,x)=>{
+    const i=Math.max(1,xs.findIndex(a=>a>=x));
+    return mix(values[i-1],values[i],(x-xs[i-1])/(xs[i]-xs[i-1]));
+  };
+  // The current door sits at x -492, under the flat part of the original lip.
+  // Walking-height glazing stays on the old blocked wall; the recess is above it.
+  const cap=2,depth=1.8,taper=depth/.62,eye=2.30,shoulder=eye+1,left=west+cap,right=east-cap;
+  const faceCuts=[...frontX,...rimX],mouthCuts=[...faceCuts,left,right,left+taper,right-taper];
+  const lowCuts=[...frontX,...rimX.filter((_,i)=>rimY[i]<eye),left,right];
+  for(let i=1;i<rimX.length;i++)for(const y of [eye,shoulder]){
+    const a=rimY[i-1],b=rimY[i];
+    if((a-y)*(b-y)<0){
+      const x=mix(rimX[i-1],rimX[i],(y-a)/(b-a));
+      mouthCuts.push(x);
+      if(y===eye)lowCuts.push(x);
+    }
+  }
+  const at=x=>{
+    const z=sample(frontX,frontZ,x),lip=sample(rimX,rimY,x),lower=Math.min(lip,eye),upper=Math.min(lip,shoulder);
+    const retreat=(upper-lower)*Math.max(0,Math.min(depth,(x-left)*.62,(right-x)*.62));
+    return {x,z,lip,lower,upper,retreat,top:roof(x,z)-base};
+  };
+  const pt=(p,y,recess=0)=>[p.x,base+y,p.z-recess];
+  const stoneUV=([x,y])=>[(.83*(x-west)+.56*(y-base))/15,(-.56*(x-west)+.83*(y-base))/7.5];
+  const glassUV=([x,y])=>[(x-west)/13,(y-base)/8];
+  return {first,last:first+edge.length-1,append(section){
+    const front=section(strata),foot=section(stone),pane=section(glass);
+    const draw=(part,a,b,c,d,map=stoneUV)=>quad(part,a,b,c,d,1,1,0,map);
+    // Tessellate each strip only at its own bends. Rim and low wall do not
+    // inherit every recess breakpoint from the roof-side glazing.
+    function strips(cuts,paint){
+      const order=[...new Set(cuts)].sort((a,b)=>a-b);
+      for(let i=1;i<order.length;i++)paint(at(order[i-1]),at(order[i]));
+    }
+    strips(faceCuts,(a,b)=>draw(front,pt(a,a.lip),pt(b,b.lip),pt(b,b.top),pt(a,a.top)));
+    strips([...frontX,left,right],(a,b)=>{
+      const closed=b.x<=left||a.x>=right;
+      draw(foot,pt(a,-.135),pt(b,-.135),pt(b,closed?b.lip:.32),pt(a,closed?a.lip:.32));
+    });
+    const interior=cuts=>cuts.filter(x=>x>=left&&x<=right);
+    strips(interior(lowCuts),(a,b)=>draw(pane,pt(a,.32),pt(b,.32),pt(b,b.lower),pt(a,a.lower),glassUV));
+    strips(interior(mouthCuts),(a,b)=>{
+      draw(pane,pt(a,a.lower),pt(b,b.lower),pt(b,b.upper,b.retreat),pt(a,a.upper,a.retreat),glassUV);
+      draw(pane,pt(a,a.upper,a.retreat),pt(b,b.upper,b.retreat),
+        pt(b,b.lip,b.retreat),pt(a,a.lip,a.retreat),glassUV);
+      draw(front,pt(a,a.lip),pt(b,b.lip),pt(b,b.lip,b.retreat),pt(a,a.lip,a.retreat));
+    });
+  }};
+}
+
 function museumExteriors(ctx,scene,data,k,ground,materials){
   const {T}=ctx,{stone,metal,glass,strata,bronze}=materials;
   const history=data.buildings[historyId],podium=data.buildings[podiumId],geo=data.buildings[geologyId];
@@ -215,8 +294,10 @@ function museumExteriors(ctx,scene,data,k,ground,materials){
   k.face(doorX+.21,historyBase-ground(doorX,doorZ)+3.9,doorZ,6.40,1.05,
     printBoard({tag:'蜀山馆',title:'安徽博物院',sub:'ANHUI MUSEUM',color:'#453d36'}),Math.PI/2,true,384);
   const crest=(x,z)=>geoBase+Math.max(13.3,Math.min(25.5,22.8-(z+2720)*.105+(x+523)*.033));
+  const south=geologySouthFront(geo,geoBase,crest,materials);
   walls(T,scene,geo,()=>geoBase-.135,crest,'安徽省地质博物馆 · 石纹坡顶',(i,len)=>
-    len<13?[[0,1,0,1,strata]]:[[0,1,0,.28,stone],[0,1,.28,.65,glass],[0,1,.65,1,strata]]);
+    south&&i>=south.first&&i<south.last?[]:
+      len<13?[[0,1,0,1,strata]]:[[0,1,0,.28,stone],[0,1,.28,.65,glass],[0,1,.65,1,strata]],south?.append);
   surfaces(T,scene,'安徽省地质博物馆 · 大跨度屋面',[geo],crest,metal,9);
   const gx=-492.0,gz=-2684.37;
   k.box(gx,2.0,gz+.12,10.6,4.0,.39,'#49646a');
