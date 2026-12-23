@@ -81,6 +81,49 @@ function pond(T,root,data,K,mapFill){
   return (t,n)=>{time.value=t;dark.value=n;};
 }
 
+// The photograph confirms this sort of rail, not which shore it was on.
+// Dress only an already paved south-bank segment, leaving the original walk,
+// old bench approach and both ends alone.
+export function qingyuanGeeseRail(kit,paths,K){
+  const a=[-4212.2,1095],b=[-4203.7,1099.6],pavement=2.7;
+  const same=(u,v)=>u[0]===v[0]&&u[1]===v[1];
+  let matches=0;
+  for(const [,width,path] of paths)if(width===pavement)for(let i=1;i<path.length;i++){
+    const u=path[i-1],v=path[i];
+    if((same(u,a)&&same(v,b))||(same(u,b)&&same(v,a)))matches++;
+  }
+  if(matches!==1)return false;
+
+  const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+  const yaw=Math.atan2(-dz,dx),bank=pavement*.49+.60;
+  const at=(f,w=bank)=>[a[0]+dx*f+dz/length*w,a[1]+dz*f-dx/length*w];
+  const from=.14,to=.86,count=4,bay=length*(to-from)/count;
+  // Check the whole short footprint before registering anything, including
+  // the two end posts' outer edges. Never create rails on a changed wet bank.
+  const apron=.10/length;
+  for(let i=0;i<=40;i++){
+    const f=from-apron+(to-from+2*apron)*i/40;
+    for(const w of [bank-.10,bank,bank+.10]){
+      const p=at(f,w);
+      if(qingyuanWater(...p)||!Number.isFinite(K(...p)))return false;
+    }
+  }
+  const posts=Array.from({length:count+1},(_,i)=>at(from+(to-from)*i/count));
+  const datum=Math.min(...posts.map(p=>K(...p)));
+  function timber([x,z],bottom,width,height,depth,color){
+    kit.box(x,bottom+height*.5,z,width,height,depth,color,yaw);
+    kit.solid(x,z,width*.5,depth*.5,height,bottom,yaw);
+  }
+  for(const p of posts)timber(p,-.035,.20,1.145,.20,'#624a39');
+  for(let i=0;i<count;i++){
+    const here=at(from+(to-from)*(i+.5)/count);
+    const base=datum-K(...here);
+    timber(here,base+.42,bay,.129,.111,'#604937');
+    timber(here,base+.82,bay,.137,.121,'#6c513c');
+  }
+  return true;
+}
+
 function swans(T,materials,root){
   const y=qingyuanPondLevel('486300630'),black='#303536',beak='#ad4c42';
   const birds=Array.from({length:4},(_,i)=>{
@@ -465,6 +508,7 @@ export function qingyuanCampus(ctx,scene,atlas,K,{mapFill,solid,toast,audio,wend
     ['北体育场入口',3.2,[[-3931,745],[-3945,733],[-3967,726],[-3976,718]]],
   ]);
   walks(T,root,campusWalks,K,stone);
+  qingyuanGeeseRail(kit,atlas.paths,K);
   const lightSites=[];
   for(const [X,Z] of [[-3398,2146],[-3430,2119],[-4088,1378],[-4117,1351.8],[-4358,1387],geeseBench,[-4173,1107],
     [-3962,488],[-3931,553],[-3932,782],[-3866,1773]]){
