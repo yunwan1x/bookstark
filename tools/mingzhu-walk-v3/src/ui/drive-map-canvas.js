@@ -74,13 +74,14 @@ export function driveCanvas(canvas,city,pick,network){
  }
  el('road').onclick=()=>roadMode(!pickRoad);
  let origin,items=[],selected,route,image,photo=false,world;
- let w,h,scale,cx,cz,frame,targets=[];
+ let w,h,scale,cx,cz,frame,targets=[],drawn=null,manualView=false;
  const point=([x,z])=>[(x-cx)*scale+w/2,(z-cz)*scale+h/2];
  function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
  city.cover?.ready.then(()=>{if(origin)schedule();});
  function dims(){w=canvas.clientWidth;h=canvas.clientHeight;}
  function fit(){
   dims();if(!origin||!w||!h)return;
+  manualView=false;
   const {x,z}=origin;
   if(metro&&!selected&&stations.size){
    const coords=[...stations.keys()].map(s=>s.coords),xs=coords.map(p=>p[0]),zs=coords.map(p=>p[1]);
@@ -96,9 +97,10 @@ export function driveCanvas(canvas,city,pick,network){
   scale=selected?Math.min(Math.max(70,w-left-right)/Math.max(550,r-l),Math.max(55,h-reserve-112)/Math.max(430,b-t)):Math.max(.053,Math.min(w/5100,h/4800));
   cx=(l+r)/2+(selected?(right-left)/(2*scale):0);cz=(t+b)/2+(reserve-12)/(2*scale);schedule();
  }
+ const renderRatio=()=>Math.min(devicePixelRatio||1,3,Math.max(1,Math.sqrt(3600000/(w*h))));
  function draw(){
-  if(!origin||!canvas.clientWidth)return;
-  const dpr=Math.min(devicePixelRatio||1,3,Math.max(1,Math.sqrt(3600000/(w*h))));
+  if(!origin||!w||!h||!canvas.clientWidth||!canvas.clientHeight)return;
+  const dpr=renderRatio();
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
   g.setTransform(dpr,0,0,dpr,0,0);
   g.fillStyle='#e7e7db';g.fillRect(0,0,w,h);
@@ -228,20 +230,28 @@ export function driveCanvas(canvas,city,pick,network){
   g.textAlign='left';g.font='11px system-ui';g.fillStyle=satellite?'white':'#314345';
   const metres=[2000,1000,500,200,100,50,20,10].find(n=>n*scale<=72)??5;
   g.fillText(metres>=1000?metres/1000+' km':metres+' m',12,h-13);g.fillRect(12,h-8,metres*scale,2);
+  // Input must use the view that actually reached the canvas, not a later
+  // fit/zoom/pan waiting for RAF. Hit regions and pin data share this frame.
+  drawn={w,h,scale,cx,cz,dpr,pixelWidth:canvas.width/dpr,pixelHeight:canvas.height/dpr,
+    targets,visible,items:pickRoad?[]:items,metro};
  }
  function zoom(k,x=w/2,y=h/2){
+  manualView=true;
   const old=scale;scale=clamp(scale*k,Math.max(.005,Math.min(w-68,h-80)/30000),5);cx+=(x-w/2)*(1/old-1/scale);cz+=(y-h/2)*(1/old-1/scale);schedule();
  }
- const active=new Map();let moved=false;
+ const active=new Map();let moved=false,pressed=null;
  const pos=e=>{const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
  canvas.onpointerdown=e=>{
-  canvas.setPointerCapture(e.pointerId);moved=!!active.size;active.set(e.pointerId,pos(e));
+  canvas.setPointerCapture(e.pointerId);moved=!!active.size;
+  const {left,top,width,height}=canvas.getBoundingClientRect();
+  pressed=moved||!width||!height?null:drawn&&{view:drawn,rect:{left,top,width,height}};
+  active.set(e.pointerId,pos(e));
  };
  canvas.onpointermove=e=>{
   const old=active.get(e.pointerId);if(!old)return;
   const [x,y]=pos(e),dx=x-old[0],dy=y-old[1];
   if(!moved&&hypot(dx,dy)<6)return;
-  moved=true;
+  moved=true;pressed=null;manualView=true;
   if(active.size===2){
    const [a,b]=[...active.values()].find(p=>p!==old);
    zoom(hypot(a-x,b-y)/Math.max(1,hypot(a-old[0],b-old[1])),a,b);
@@ -249,36 +259,43 @@ export function driveCanvas(canvas,city,pick,network){
   active.set(e.pointerId,[x,y]);
  };
  canvas.onpointerup=e=>{
-  if(!active.delete(e.pointerId)||moved)return;
-  const [x,y]=pos(e);
-  const road={x:cx+(x-w/2)/scale,z:cz+(y-h/2)/scale};
+  if(!active.delete(e.pointerId))return;
+  const tapped=pressed;pressed=null;
+  if(moved||!tapped||tapped.view.metro!==metro)return;
+  const {view:v,rect}=tapped;
+  // The old bitmap can be CSS-scaled while a resize is waiting to paint.
+  // Use its actual backing-store size in logical (DPR-free) coordinates.
+  const x=(e.clientX-rect.left)*v.pixelWidth/rect.width,y=(e.clientY-rect.top)*v.pixelHeight/rect.height;
+  const road={x:v.cx+(x-v.w/2)/v.scale,z:v.cz+(y-v.h/2)/v.scale};
   if(pickRoad){pick([],road);return;}
-  const hit=targets.find(({area:[l,t,r,b]})=>x>=l&&x<=r&&y>=t&&y<=b);
+  const hit=v.targets.find(({area:[l,t,r,b]})=>x>=l&&x<=r&&y>=t&&y<=b);
   if(hit?.item.station){pick([hit.item]);return;}
   if(!hit){
-   const matches=visible.map(p=>[p.item,hypot(x-p.x,y-p.y)]).filter(([,d])=>d<=19).sort((a,b)=>a[1]-b[1]);
+   const matches=v.visible.map(p=>[p.item,hypot(x-p.x,y-p.y)]).filter(([,d])=>d<=19).sort((a,b)=>a[1]-b[1]);
    if(matches.length){
     pick(matches.filter(([,d])=>d<=matches[0][1]+5).map(([item])=>item));return;
    }
   }
   if(hit){
-   const nearby=items.filter(i=>hypot(i.coords[0]-hit.item.coords[0],i.coords[1]-hit.item.coords[1])<3&&i.key!==hit.item.key);
+   const nearby=v.items.filter(i=>hypot(i.coords[0]-hit.item.coords[0],i.coords[1]-hit.item.coords[1])<3&&i.key!==hit.item.key);
    pick([hit.item,...nearby]);return;
   }
-  const near=items.map(item=>{const [a,b]=point(item.coords);return [item,hypot(x-a,y-b)];})
-   .filter(([,d])=>d<Math.min(35,scale*140)).sort((a,b)=>a[1]-b[1]);
+  const near=v.items.map(item=>{
+   const [X,Z]=item.coords,a=(X-v.cx)*v.scale+v.w/2,b=(Z-v.cz)*v.scale+v.h/2;
+   return [item,hypot(x-a,y-b)];
+  }).filter(([,d])=>d<Math.min(35,v.scale*140)).sort((a,b)=>a[1]-b[1]);
   pick(near.map(([p])=>p),road);
  };
- canvas.onpointercancel=canvas.onlostpointercapture=e=>active.delete(e.pointerId);
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(active.delete(e.pointerId))pressed=null;};
  canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?.78:1.28,...pos(e));};
  el('plus').onclick=()=>zoom(1.6);el('minus').onclick=()=>zoom(1/1.6);
  el('fit').onclick=fit;
  el('extent').onclick=()=>{
-  roadMode(true);
+  roadMode(true);manualView=true;
   dims();scale=Math.max(.005,Math.min(w-76,h-108)/30000);
   cx=997.37+21/scale;cz=-3837.09+6/scale;schedule();
  };
- el('locate').onclick=()=>{cx=origin.x;cz=origin.z;scale=Math.max(.35,scale);schedule();};
+ el('locate').onclick=()=>{manualView=true;cx=origin.x;cz=origin.z;scale=Math.max(.35,scale);schedule();};
  el('layer').onclick=()=>{
   photo=!photo;el('layer').textContent=photo?'街道图':'卫星图';el('layer').setAttribute('aria-pressed',String(photo));
   canvas.parentElement.querySelector('.drive-source span').hidden=!photo;
@@ -288,14 +305,22 @@ export function driveCanvas(canvas,city,pick,network){
   }
   schedule();
  };
- new ResizeObserver(()=>{if(canvas.clientWidth&&origin)fit();}).observe(canvas);
+ new ResizeObserver(()=>{
+  const W=canvas.clientWidth,H=canvas.clientHeight;
+  if(!origin||!W||!H)return;
+  if(W===w&&H===h){if(drawn&&drawn.dpr!==renderRatio())schedule();return;}
+  // A real resize of a manually positioned map preserves its chosen center
+  // and scale; a route still in auto-fit mode keeps its original fit behavior.
+  if(manualView&&Number.isFinite(scale)){dims();schedule();}
+  else fit();
+ }).observe(canvas);
  return {
-  show(start){metro=false;roadMode(false);stations.clear();world??=lines(city);origin=start;active.clear();selected=route=null;fit();},
+  show(start){drawn=pressed=null;manualView=false;metro=false;roadMode(false);stations.clear();world??=lines(city);origin=start;active.clear();selected=route=null;fit();},
   pins(rows,only,id){
    items=rows;stations=metroPins(rows,origin);if(metro!==only){metro=only;roadMode(false);}metroLine=id;schedule();
   },
   select(item,plan,keep){selected=item;if(item&&pickRoad)roadMode(false);
    el('road').hidden=metro||!!item;route=plan;if(!keep)fit();else schedule();},
-  close(){origin=selected=route=null;active.clear();items=[];stations.clear();visible=[];}
+  close(){origin=selected=route=drawn=pressed=null;active.clear();items=[];stations.clear();visible=[];}
  };
 }
