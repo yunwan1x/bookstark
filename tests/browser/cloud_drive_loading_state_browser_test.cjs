@@ -396,8 +396,19 @@ async function run() {
     await page.click('#browse-tab');
     await page.click('.crumb-btn:has-text("阿里云盘")');
     await page.waitForSelector('#browse-files .loading-state');
-    const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    assert.equal(mobileOverflow, false, 'Mobile loading state has zero horizontal overflow');
+    const mobileLoading = await page.evaluate(() => {
+      const dock = document.querySelector('.status-dock');
+      const dockVisible = dock && getComputedStyle(dock).display !== 'none' && !dock.hidden;
+      const cancelBtn = document.querySelector('#browse-files .loading-banner .loading-cancel');
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        dockVisible: !!dockVisible,
+        hasInlineCancel: !!cancelBtn && getComputedStyle(cancelBtn).display !== 'none'
+      };
+    });
+    assert.equal(mobileLoading.overflow, false, 'Mobile loading state has zero horizontal overflow');
+    assert.equal(mobileLoading.dockVisible, false, 'Mobile folder loading must not show duplicate bottom status dock');
+    assert.equal(mobileLoading.hasInlineCancel, true, 'Folder loading banner must provide inline cancel button');
     await page.screenshot({ path: path.join(OUT_DIR, '04_mobile_loading_folder.png') });
     await page.evaluate(() => window.__releaseList());
 
@@ -431,6 +442,20 @@ async function run() {
     await page.click('#select-cancel');
     await file.click();
     await page.waitForSelector('#preview-dialog[open]');
+    const mobilePreviewLayout = await page.evaluate(() => {
+      const titleRect = document.querySelector('#preview-dialog .preview-title-wrap').getBoundingClientRect();
+      const closeRect = document.querySelector('#preview-dialog .preview-head > .modal-close').getBoundingClientRect();
+      const btns = [...document.querySelectorAll('#preview-dialog .preview-head-actions button')].filter(b => !b.hidden && getComputedStyle(b).display !== 'none');
+      const tops = btns.map(b => b.getBoundingClientRect().top);
+      return {
+        closeTopAligned: Math.abs(closeRect.top - titleRect.top) < 16,
+        actionsSingleRow: Math.max(...tops) - Math.min(...tops) < 8,
+        overflow: document.documentElement.scrollWidth > window.innerWidth
+      };
+    });
+    assert.equal(mobilePreviewLayout.closeTopAligned, true, 'Mobile preview close button must stay on the title row');
+    assert.equal(mobilePreviewLayout.actionsSingleRow, true, 'Mobile preview action buttons must stay on a single row');
+    assert.equal(mobilePreviewLayout.overflow, false, 'Mobile preview dialog must not cause horizontal overflow');
     await page.click('#preview-dialog .modal-close');
     await page.click('#mobile-nav [data-page="drives"]');
     assert.ok(await page.isVisible('#add'));

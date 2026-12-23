@@ -193,7 +193,7 @@
   }
 
   let noticeTimer;
-  function report(id, message, error = false) {
+  function report(id, message, error = false, options = {}) {
     const node = $(id);
     if (!node) return;
     node.textContent = message;
@@ -201,8 +201,12 @@
     if (id === 'status') {
       const dock = document.querySelector('.status-dock');
       clearTimeout(noticeTimer);
-      dock.hidden = false;
-      noticeTimer = setTimeout(() => { dock.hidden = true; }, error ? 8000 : 2200);
+      if (options.silent && !error) {
+        dock.hidden = true;
+      } else {
+        dock.hidden = false;
+        noticeTimer = setTimeout(() => { dock.hidden = true; }, error ? 8000 : 2200);
+      }
       const dot = $('status-dot');
       const engine = $('status-label');
       if (error) {
@@ -289,13 +293,16 @@
     }
   }
 
-  async function work(callback, status = 'status', canCancel = true) {
+  async function work(callback, status = 'status', canCancel = true, options = {}) {
     if (busy || !state.ready) return false;
     busy = true;
     renderControls();
     cancelled = false;
     $('cancel').hidden = !canCancel || status !== 'status';
     document.body.setAttribute('aria-busy', 'true');
+    if (options.inlineLoading && status === 'status') {
+      document.body.dataset.inlineLoading = 'true';
+    }
     if (status === 'status') {
       $('status-dot').dataset.state = 'busy';
       $('status-label').textContent = 'rclone 运行中';
@@ -309,6 +316,7 @@
     } finally {
       busy = false;
       document.body.removeAttribute('aria-busy');
+      delete document.body.dataset.inlineLoading;
       $('cancel').hidden = true;
       setProgress(null);
       if (status === 'status' && $('status').dataset.error !== 'true') {
@@ -322,15 +330,16 @@
 
   async function task(options, status = 'status') {
     if (!options.remote) return false;
+    const inline = status === 'status';
     return await work(async () => {
       const targetLabel = options.path ? `${options.remote} / ${base(options.path)}` : options.remote;
-      report(status, `正在读取 ${targetLabel}…`);
-      setProgress({});
+      report(status, `正在读取 ${targetLabel}…`, false, { silent: inline });
+      if (!inline) setProgress({});
       const items = await call('list', { name: options.remote, path: options.path });
       options.set(items);
       await persist();
       document.querySelector('.status-dock').hidden = true;
-    }, status);
+    }, status, true, { inlineLoading: inline });
   }
 
   function available() { return state.remotes.filter(remote => remote.supported); }
@@ -572,14 +581,20 @@
   }
 
   function loadingState(text = '正在读取目录…', options = {}) {
-    const { compact = false, grid = false } = options;
+    const { compact = false, grid = false, cancellable = false } = options;
     const box = element('div', undefined, {
       class: 'loading-state' + (compact ? ' is-compact' : ''),
       role: 'status',
       'aria-live': 'polite'
     });
     const banner = element('div', undefined, { class: 'loading-banner' });
-    banner.append(element('span', undefined, { class: 'loading-spinner', 'aria-hidden': 'true' }), element('span', text));
+    banner.append(
+      element('span', undefined, { class: 'loading-spinner', 'aria-hidden': 'true' }),
+      element('span', text, { class: 'loading-banner-text' })
+    );
+    if (cancellable) {
+      banner.append(button('取消', () => $('cancel').click(), { class: 'loading-cancel' }));
+    }
     box.append(banner);
 
     if (grid && !compact) {
@@ -1207,7 +1222,8 @@
     if (state.browseLoading) {
       contentNode = loadingState(state.browseLoadingText || '正在读取目录…', {
         compact: false,
-        grid: state.viewMode === 'grid'
+        grid: state.viewMode === 'grid',
+        cancellable: true
       });
     } else if (state.browseError && !state.results.length) {
       contentNode = errorState(state.browseError, () => reloadBrowse(), false);
@@ -1278,7 +1294,7 @@
     if (!pane.remote) {
       body.append(element('div', side === 'left' ? '请选择源网盘' : '请选择目标网盘', { class: 'empty-state' }));
     } else if (pane.loading) {
-      body.append(loadingState(pane.loadingText || '正在读取目录…', { compact: true }));
+      body.append(loadingState(pane.loadingText || '正在读取目录…', { compact: true, cancellable: true }));
     } else if (pane.error && !pane.items.length) {
       body.append(errorState(pane.error, () => reloadPane(side), true));
     } else {
@@ -1491,15 +1507,14 @@
     renderBrowse();
     try {
       const ok = await work(async () => {
-        report('status', query ? `正在搜索「${query}」…` : '正在读取全部网盘…');
-        setProgress({});
+        report('status', query ? `正在搜索「${query}」…` : '正在读取全部网盘…', false, { silent: true });
         const { items, limited, failed } = await call('search', { name: scope, query });
         state.results = items || [];
         await persist();
         const errors = failed?.length ? ` · 无法读取 ${failed.join('、')}` : '';
         if (!errors && !limited) document.querySelector('.status-dock').hidden = true;
         else report('status', `已找到 ${state.results.length} 项${limited ? '（达到单次上限）' : ''}${errors}`, !!errors);
-      });
+      }, 'status', true, { inlineLoading: true });
       if (!ok && cancelled) state.browseError = '已取消读取，请刷新后重试';
       if (!ok && !cancelled) {
         state.browseError = $('status').textContent || '搜索失败，请稍后重试。';
@@ -1761,7 +1776,12 @@
       return;
     }
 
-    stage.replaceChildren(element('div', `正在加载 ${item.name} 预览…`, { class: 'preview-loading' }));
+    const loadingEl = element('div', undefined, { class: 'preview-loading', role: 'status', 'aria-live': 'polite' });
+    loadingEl.append(
+      element('span', undefined, { class: 'loading-spinner', 'aria-hidden': 'true' }),
+      element('span', `正在加载 ${item.name} 预览…`)
+    );
+    stage.replaceChildren(loadingEl);
     if (!dlg.open) dlg.showModal();
 
     if (busy) {
@@ -1829,12 +1849,12 @@
           wrap.append(pre);
           stage.replaceChildren(wrap);
         }
-        report('status', `正在预览 ${item.name}`);
+        report('status', `正在预览 ${item.name}`, false, { silent: true });
       } catch (err) {
         previewError = err?.message || String(err || '预览加载失败');
         throw err;
       }
-    });
+    }, 'status', true, { inlineLoading: true });
     if (!ok && reqId === previewReqSeq && $('preview-dialog').open) {
       const box = element('div', undefined, { class: 'preview-fallback preview-error' });
       const actions = element('div', undefined, { class: 'preview-error-actions' });
@@ -3089,8 +3109,7 @@
     if (!window.BookStark?.sockets || !window.BookStark?.secrets) {
       throw new Error('请从 BookStark 的已安装工具打开。工具需要 TCP 网络及配置存储权限。');
     }
-    report('status', '正在加载云盘引擎…');
-    setProgress({});
+    report('status', '正在加载云盘引擎…', false, { silent: true });
     $('browse-files').replaceChildren(loadingState('正在加载云盘引擎…', { compact: false }));
 
     const [roots, defaults] = await Promise.all([asset('roots.pem'), asset('oauth-defaults.json')]);

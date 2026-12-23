@@ -42,7 +42,7 @@
 .files-table td { height: 58px; font-size: 14px; }
 .file-label { font-weight: 550; }
 .dock-wrap { position: fixed; bottom: 12px; right: 16px; width: min(430px,94vw); padding: 0; background: none; pointer-events: none; }
-body[aria-busy] .status-dock[hidden]:has(#cancel:not([hidden])) { display: flex !important; }
+body[aria-busy]:not([data-inline-loading="true"]) .status-dock[hidden]:has(#cancel:not([hidden])) { display: flex !important; }
 .jobs-popover { bottom: 100%; right: 0; max-width: 100%; pointer-events: auto; }
 body[data-page=transfer] .dock-wrap { bottom: 80px; }
 
