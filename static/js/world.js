@@ -1,5 +1,5 @@
 import {createCourier} from './world-courier.js';
-import {createStudy,shelves} from './world-study.js';
+import {createStudy,shelves,personalShelves,desks} from './world-study.js';
 import {createInstruments} from './world-instruments.js';
 import {byId, tr, el, icon, button, link, read, webLink, isStandalone} from './world-ui.js';
 import {mountWorkshop, builtinHits} from './world-workshop.js';
@@ -13,7 +13,12 @@ const places = {
     files: [tr('文件仓库','File vault'),tr('文件','Files'),'/webdav'],
     tools: [tr('工具坊','Workshop'),tr('工具','Tools'),'/market'],
     topics: [tr('专题案卷','Topics'),tr('专题','Topics'),'/topics'],
-    labels: [tr('标签索引','Labels'),tr('标签','Labels'),'/labels']
+    labels: [tr('标签索引','Labels'),tr('标签','Labels'),'/labels'],
+    home: [tr('书房概览','Overview'),tr('书房概览','Overview'),'/home'],
+    search: [tr('全文搜索','Search'),tr('全文搜索','Search'),'/search'],
+    images: [tr('图库管理','Images'),tr('图库管理','Images'),'/images'],
+    trash: [tr('回收站','Trash'),tr('回收站','Trash'),'/trash'],
+    profile: [tr('个人设置','Settings'),tr('个人设置','Settings'),'/profile']
 };
 // Preserve the original 1–6 keyboard shortcuts and the six-column icon atlas.
 const keys = ['books','bookmarks','notes','tasks','files','tools','articles'];
@@ -36,7 +41,7 @@ account.addEventListener('click', event => {
     if (!a) return;
     account.open = false;
     const href = a.getAttribute('href') || '';
-    if (href === '#topics' || href === '#labels') {
+    if (['#topics','#labels','#home','#search','#images','#trash','#profile'].includes(href)) {
         event.preventDefault();
         enter(href.slice(1));
     }
@@ -53,7 +58,7 @@ const study=createStudy(places,enter,goBack,expandSearch);
 for (const [key,entry] of Object.entries(places)) {
     const index=keys.indexOf(key);
     const [name,short] = entry;
-    if (!['topics','labels'].includes(key)) {
+    if (!['topics','labels',...personalShelves].includes(key)) {
         const pin = button(['study','bookmarks'].includes(key)?short:name,()=>enter(key),'pin');
         pin.hidden = true;
         pin.dataset.pin = key;
@@ -184,7 +189,7 @@ function enter(key,detail) {
     }
     if(!destinations.includes(key))return instruments.enter(key);
     if(key===place && !detail)return;
-    const fromStudy=shelves.includes(key) && (place==='study' || history.state?.study);
+    const fromStudy=desks.includes(key) && (place==='study' || history.state?.study);
     // The room is an optional intermediate stop. Switching tabs in a workspace
     // replaces the current entry so Back never walks through the entire dock.
     const op=(!place || (place==='study' && fromStudy))?'pushState':'replaceState';
@@ -207,7 +212,7 @@ function showPlace(detail) {
     foldCamera();
     collapseSearch();
     document.querySelector('dialog[open]')?.close();
-    const workspace=shelves.includes(key),inside=key==='study';
+    const workspace=desks.includes(key),inside=key==='study';
     document.body.dataset.place=key;
     document.body.classList.toggle('at-desk',workspace);
     byId('village').hidden=key==='tools';
@@ -271,7 +276,7 @@ function closeSearch() {
     hits.hidden = true;
     hits.replaceChildren();
     query.setAttribute('aria-expanded','false');
-    if(shelves.includes(place) && document.activeElement!==query)byId('searchBox').hidden=true;
+    if(desks.includes(place) && document.activeElement!==query)byId('searchBox').hidden=true;
 }
 function search() {
     closeSearch();
@@ -325,18 +330,27 @@ function search() {
             pending.textContent = tr('查询失败，请重试。','Could not search. Please retry.');
         }
         const all = el('a','hit all',tr('查看全部搜索结果','See all results'));
-        all.href = '/search?view=voxel&q='+q;
+        all.href = '#search';
+        all.onclick = event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            collapseSearch();
+            enter('search', { q: word });
+        };
         hits.append(all);
     },220);
 }
 query.addEventListener('input',search);
 query.addEventListener('focus',()=>{if (hits.hidden) search();});
 byId('searchForm').onsubmit = event => {
-    if (!query.value.trim()) return event.preventDefault();
+    event.preventDefault();
+    const word = query.value.trim();
+    if (!word) return;
     // Submitting a search must not provision a tool on a partial match.
-    // Built-in buttons can be selected with the arrow keys and Enter.
-    const first = hits.querySelector('a');
-    if (first) {event.preventDefault(); first.click();}
+    const first = hits.querySelector('a:not(.all)');
+    if (first) { first.click(); return; }
+    collapseSearch();
+    enter('search', { q: word });
 };
 byId('searchBox').addEventListener('keydown',event=>{
     if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
@@ -358,17 +372,22 @@ document.addEventListener('keydown',event=>{
         return;
     }
     if (event.target.closest('input,textarea,select')) return;
-    if (event.key === '/' && (!place || place==='study' || shelves.includes(place))) {event.preventDefault(); expandSearch();}
+    if (event.key === '/' && (!place || place==='study' || desks.includes(place))) {event.preventDefault(); expandSearch();}
     else if (/^[1-7]$/.test(event.key)) enter(keys[Number(event.key)-1]);
 });
 // A result from the full search or personal desk can target an existing record.
 // Consume the one-time parameter so changing shelves cannot reopen it elsewhere.
 const arrival = new URL(location.href);
 const record = arrival.searchParams.get('item');
+const searchQ = arrival.searchParams.get('q');
 let initial;
 if (record && /^\d+$/.test(record) && ['#notes','#articles','#tasks','#topics','#labels'].includes(arrival.hash)) {
     initial = {id:Number(record)};
     arrival.searchParams.delete('item');
+    history.replaceState(history.state,'',arrival);
+} else if (searchQ && arrival.hash === '#search') {
+    initial = {q: searchQ};
+    arrival.searchParams.delete('q');
     history.replaceState(history.state,'',arrival);
 }
 showPlace(initial);

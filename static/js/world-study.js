@@ -1,12 +1,15 @@
 import {byId, tr, el, button, icon, read} from './world-ui.js';
 import {createDesk} from './world-desk.js';
 
-// The four objects on the landing stay in place. All eight desks share the tab bar.
+// The four objects on the landing stay in place. Study has 8 desks, Personal Room has 5 desks.
 const objects = ['bookmarks','articles','notes','tasks'];
 const tabGlyphs = { topics: 'layer-group', labels: 'tags' };
+const personalIcons = { home: 'house', search: 'magnifying-glass', images: 'images', trash: 'trash-can', profile: 'sliders' };
 export const shelves = ['books',...objects,'files','topics','labels'];
+export const personalShelves = ['home','search','images','trash','profile'];
+export const desks = [...shelves, ...personalShelves];
 export function createStudy(places,enter,back,expandSearch) {
-    const room=byId('study'), home=byId('studyHome'), tabs=byId('studyTabs'), root=byId('desk');
+    const room=byId('study'), home=byId('studyHome'), tabs=byId('studyTabs'), personalTabs=byId('personalTabs'), root=byId('desk');
     const desk=createDesk({root,enter,back});
     const counts=new Map();
     let controller;
@@ -32,6 +35,19 @@ export function createStudy(places,enter,back,expandSearch) {
         stand.append(plate);
         byId('studyItems').append(stand);
     }
+    if (personalTabs) {
+        const badge = el('span', 'personal-zone-badge');
+        badge.append(icon('user-pen'), el('span', '', tr('个人室', 'Personal')));
+        personalTabs.append(badge);
+        for (const key of personalShelves) {
+            const [name, short] = places[key];
+            const b = button('', () => enter(key), 'personal-tab');
+            b.dataset.shelf = key;
+            b.setAttribute('aria-label', name);
+            b.append(icon(personalIcons[key] || 'circle'), el('span', '', short));
+            personalTabs.append(b);
+        }
+    }
     async function updateCounts() {
         const {signal}=controller=new AbortController();
         try {
@@ -56,24 +72,28 @@ export function createStudy(places,enter,back,expandSearch) {
         ...desk,
         show(key,detail,arrival){
             controller?.abort();
-            const writing=shelves.includes(key);
-            room.hidden=!writing && key!=='study';
-            home.hidden=key!=='study';
-            tabs.hidden=root.hidden=all.hidden=!writing;
-            room.classList.toggle('arriving',arrival);
-            room.classList.toggle('working',writing);
-            if(key==='study')updateCounts();
-            if(writing){
-                for(const b of tabs.children) {
-                    if(b.dataset.shelf===key){
-                        b.setAttribute('aria-current','page');
-                        b.scrollIntoView?.({inline:'nearest',block:'nearest'});
-                    }
-                    else b.removeAttribute('aria-current');
+            const inStudy = shelves.includes(key);
+            const inPersonal = personalShelves.includes(key);
+            const writing = inStudy || inPersonal;
+            room.hidden = !writing && key !== 'study';
+            home.hidden = key !== 'study';
+            tabs.hidden = !inStudy;
+            if (personalTabs) personalTabs.hidden = !inPersonal;
+            root.hidden = all.hidden = !writing;
+            room.classList.toggle('arriving', arrival);
+            room.classList.toggle('working', writing);
+            if (key === 'study') updateCounts();
+            const activeBar = inStudy ? tabs : (inPersonal ? personalTabs : null);
+            if (activeBar) {
+                for (const b of activeBar.querySelectorAll('[data-shelf]')) {
+                    if (b.dataset.shelf === key) {
+                        b.setAttribute('aria-current', 'page');
+                        b.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+                    } else b.removeAttribute('aria-current');
                 }
-                byId('viewAll').title=places[key][0];
+                byId('viewAll').title = places[key][0];
             }
-            desk.show(writing?key:'',detail);
+            desk.show(writing ? key : '', detail);
         }
     };
 }

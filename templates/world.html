@@ -47,6 +47,8 @@
     "/static/js/world-desk-tasks.js":"/static/js/world-desk-tasks.js?v={{assetVer "/static/js/world-desk-tasks.js"}}",
     "/static/js/world-desk-topics.js":"/static/js/world-desk-topics.js?v={{assetVer "/static/js/world-desk-topics.js"}}",
     "/static/js/world-desk-labels.js":"/static/js/world-desk-labels.js?v={{assetVer "/static/js/world-desk-labels.js"}}",
+    "/static/js/world-desk-home.js":"/static/js/world-desk-home.js?v={{assetVer "/static/js/world-desk-home.js"}}",
+    "/static/js/world-desk-personal.js":"/static/js/world-desk-personal.js?v={{assetVer "/static/js/world-desk-personal.js"}}",
     "/static/js/world-desk-reader.js":"/static/js/world-desk-reader.js?v={{assetVer "/static/js/world-desk-reader.js"}}",
     "/static/js/world-desk-ui.js":"/static/js/world-desk-ui.js?v={{assetVer "/static/js/world-desk-ui.js"}}",
     "/static/js/world-backdrop.js":"/static/js/world-backdrop.js?v={{assetVer "/static/js/world-backdrop.js"}}",
@@ -71,6 +73,7 @@
 <section id="study" hidden aria-label="{{call .T "world.study"}}">
   <div id="studyHome"><h1>{{call .T "world.study"}}</h1><div id="studyItems"></div></div>
   <nav id="studyTabs" aria-label="{{call .T "world.study"}}" hidden></nav>
+  <nav id="personalTabs" aria-label="{{call .T "world.personal"}}" hidden></nav>
   <div id="desk" hidden></div>
 </section>
 <header id="bar">
@@ -90,13 +93,13 @@
     <summary class="glass" aria-label="{{call .T "world.room_menu"}}" title="{{.Account}}"><i class="fa-solid fa-user"></i><span>{{call .T "world.personal"}}</span></summary>
     <nav aria-label="{{call .T "world.room_menu"}}">
       <strong>{{.Account}}</strong>
-      <a href="/profile?view=voxel"><i class="fa-solid fa-book-open"></i>{{call .T "world.personal"}}</a>
-      <a href="/home?view=voxel"><i class="fa-solid fa-house"></i>{{call .T "home.title"}}</a>
+      <a href="#profile"><i class="fa-solid fa-sliders"></i>{{call .T "world.personal"}}</a>
+      <a href="#home"><i class="fa-solid fa-house"></i>{{call .T "home.title"}}</a>
       <a href="#topics"><i class="fa-solid fa-layer-group"></i>{{call .T "nav.topics"}}</a>
       <a href="#labels"><i class="fa-solid fa-tags"></i>{{call .T "page.labels.title"}}</a>
-      <a href="/search?view=voxel"><i class="fa-solid fa-magnifying-glass"></i>{{call .T "page.search.title"}}</a>
-      <a href="/images?view=voxel"><i class="fa-solid fa-images"></i>{{call .T "user.menu.images"}}</a>
-      <a href="/trash?view=voxel"><i class="fa-solid fa-trash-can"></i>{{call .T "user.menu.trash"}}</a>
+      <a href="#search"><i class="fa-solid fa-magnifying-glass"></i>{{call .T "page.search.title"}}</a>
+      <a href="#images"><i class="fa-solid fa-images"></i>{{call .T "user.menu.images"}}</a>
+      <a href="#trash"><i class="fa-solid fa-trash-can"></i>{{call .T "user.menu.trash"}}</a>
       {{if .IsAdmin}}
       <a class="hall-link" href="/admin/system?view=voxel"><i class="fa-solid fa-building-columns"></i>{{call .T "world.hall"}}</a>
       <a href="/admin/dashboard?view=voxel"><i class="fa-solid fa-chart-line"></i>{{call .T "user.menu.dashboard"}}</a>

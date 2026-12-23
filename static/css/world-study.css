@@ -57,7 +57,7 @@ body[data-place=study] #searchBox {
     position:fixed; inset:calc(12% + clamp(54px,8.4dvh,86px) + 2dvh) auto auto 50%;
     width:min(410px,86vw); transform:translateX(-50%);
 }
-body[data-place=study] #searchForm,.at-desk #bar :is(.round,#back),body[data-place=study] #back,#studyTabs {
+body[data-place=study] #searchForm,.at-desk #bar :is(.round,#back),body[data-place=study] #back,#studyTabs,#personalTabs {
     background:var(--lake-panel); color:var(--lake-text); border:var(--lake-rim); box-shadow:var(--lake-shadow);
 }
 body[data-place=study] #searchForm :is(kbd,input::placeholder) { color:var(--lake-text); }
@@ -96,19 +96,37 @@ body[data-place=study] #searchForm i { color:var(--lake-gold); }
 .at-desk #viewAll { width:auto; font-size:14px; gap:6px; padding:0 14px; }
 .at-desk #searchBox { position:fixed; inset:calc(var(--top) + 70px) auto auto 50%; width:min(500px,94vw); transform:translateX(-50%); z-index:6; }
 .at-desk #searchForm { background:var(--color-bg-card); }
-#studyTabs {
+#studyTabs,#personalTabs {
     height:62px; position:absolute; z-index:2; left:50%; top:var(--top); transform:translateX(-50%);
     max-width:calc(100vw - 320px); overflow-x:auto; scrollbar-width:none;
     display:flex; align-items:center; gap:3px; padding:5px; border-radius:18px;
 }
-#studyTabs::-webkit-scrollbar { display:none; }
+#personalTabs { height:54px; border-radius:999px; padding:5px 8px; gap:4px; }
+#studyTabs::-webkit-scrollbar,#personalTabs::-webkit-scrollbar { display:none; }
+.personal-zone-badge {
+    display:inline-flex; align-items:center; gap:6px;
+    padding:0 11px 0 8px; margin-right:2px; height:30px; flex:none;
+    border-right:1px solid #ebd6ad40; color:var(--lake-gold);
+    font-size:12px; font-weight:700; letter-spacing:.04em; white-space:nowrap;
+}
+.personal-tab {
+    display:inline-flex; align-items:center; gap:7px; height:100%;
+    padding:0 14px; border-radius:999px; font-size:13.5px; font-weight:600;
+    color:#e6eadf; white-space:nowrap; flex:none;
+}
+.personal-tab i { font-size:13.5px; color:var(--lake-gold); }
+.personal-tab[aria-current] {
+    color:var(--lake-ink); background:linear-gradient(#fff8da,#f3d598);
+    box-shadow:inset 0 1px white,0 1px 3px #16100842;
+}
+.personal-tab[aria-current] i { color:#086459; }
 .study-tab { display:flex; align-items:center; height:100%; padding:0 13px 0 9px; gap:7px; font-weight:600; border-radius:12px; white-space:nowrap; flex:none; }
 .study-tab[aria-current] { color:var(--lake-ink); background:linear-gradient(#fff8da,#f3d598); box-shadow:inset 0 1px white,0 1px 3px #16100842; }
-.desk-focus :is(#studyTabs,#bar) { display:none; }
+.desk-focus :is(#studyTabs,#personalTabs,#bar) { display:none; }
 .desk-focus #desk { inset:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 @media(hover:hover){
     .study-stand:is(:hover,:focus-visible) .study-object { transform:translateY(-9px) scale(1.05); }
-    .study-stand:hover .study-brass,.study-tab:not([aria-current]):hover { background:#126c59; }
+    .study-stand:hover .study-brass,.study-tab:not([aria-current]):hover,.personal-tab:not([aria-current]):hover { background:#126c59; }
 }
 @media(min-width:768px) and (max-width:1279px) {
     .study-tab { padding:0 9px; gap:5px; font-size:14px; }
@@ -133,7 +151,10 @@ body[data-place=study] #searchForm i { color:var(--lake-gold); }
     .at-desk #viewAll i { font-size:12px; }
 }
 @media(max-width:767px){
-    #studyTabs { top:auto; bottom:max(6px,env(safe-area-inset-bottom)); width:min(97%,520px); max-width:97vw; height:66px; padding:4px; gap:2px; justify-content:flex-start; }
+    #studyTabs,#personalTabs { top:auto; bottom:max(6px,env(safe-area-inset-bottom)); width:min(97%,520px); max-width:97vw; height:66px; padding:4px; gap:2px; justify-content:flex-start; border-radius:18px; }
+    #personalTabs { height:56px; padding:5px 6px; gap:4px; }
+    .personal-zone-badge { display:none; }
+    .personal-tab { height:100%; padding:0 12px; font-size:12.5px; border-radius:12px; }
     .study-tab { gap:2px; justify-content:center; flex:0 0 auto; min-width:58px; flex-direction:column; padding:0 6px; font-size:11.5px; }
     .study-tab .study-object { width:28px; }
     .study-tab .study-object.study-glyph { width:26px; height:26px; font-size:12px; border-radius:8px; }
