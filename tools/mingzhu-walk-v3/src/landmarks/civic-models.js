@@ -1,10 +1,14 @@
 import {civicCatalog} from './civic-catalog.js';
-import {binBodyAndLid} from './landmark-kit.js';
+import {benchSlats,binBodyAndLid} from './landmark-kit.js';
 
 const steel='#778783',iron='#445451',stone='#b3afa0',oak='#ab8160',cream='#e6d9bd',ink='#303c40';
 const goods=['#ae6555','#638d84','#ddbc78','#6d839c','#ae9472','#d6caa9'];
 const recycleBinProfile={body:{y:.55,w:.61,h:1.01,d:.68},lid:{y:1.09,w:.68,h:.10,d:.76}};
 const recyclePaints=['#667772','#4b8797','#8b9168','#a26352'];
+const civicBenchSlats={
+ seat:{count:4,y:.49,z:-.17,step:.105,h:.06,d:.087},
+ back:{count:3,y:.66,z:-.25,step:.112,h:.09,d:.06}
+};
 export function civicGeometry(T,shapes,art,kind,variation){
  const key=civicCatalog[kind][0],color=variation?'#497b77':'#426b7a';
  const wood=variation?'#936e54':oak;
@@ -26,8 +30,7 @@ export function civicGeometry(T,shapes,art,kind,variation){
  function rod(x,y,z,X,Y,Z,d,col){const dx=X-x,dy=Y-y,dz=Z-z,len=Math.hypot(dx,dy,dz);C((x+X)/2,(y+Y)/2,(z+Z)/2,d,len,d,col,Math.atan2(dx,dz),Math.acos(dy/len));}
  function tag(x,y,z,w,h,id=key){B(x,y,z,w+.035,h+.035,.045,steel);face(x,y,z+.024,w,h,id);}
  function bench(x,z,w){for(const dx of [-.35,.35]){B(x+dx*w,.25,z,.09,.50,.49,iron);B(x+dx*w,.60,z-.24,.08,.70,.07,iron);}
-  for(let j=0;j<4;j++)B(x,.49,z-.17+j*.105,w,.06,.087,wood);
-  for(let j=0;j<3;j++)B(x,.66+j*.112,z-.25,w,.09,.06,wood);}
+  benchSlats(B,x,z,w,civicBenchSlats,[wood]);}
  function plant(x,z,w,h,j){
   C(x,.13,z,w*.58,.25,w*.58,'#9a765e');
   for(let n=0;n<5;n++){const a=n*2.40+j,X=x+Math.cos(a)*w*.24,Z=z+Math.sin(a)*w*.24;

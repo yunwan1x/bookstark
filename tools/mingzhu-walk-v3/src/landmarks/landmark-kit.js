@@ -5,6 +5,17 @@ export function binBodyAndLid(box,u,v,{body,lid},bodyPaint,lidPaint){
   box(u,lid.y,v,lid.w,lid.h,lid.d,lidPaint);
 }
 
+// Slats only; legs, armrests, collision, materials and batching stay with the owner.
+const parkBenchSlats={
+  seat:{count:5,y:.595,z:-.20,step:.109,h:.062,d:.093},
+  back:{count:3,y:.78,z:-.24,step:.11,h:.086,d:.06}
+};
+const seatTones=['#af8662','#9b7256'],backTones=['#b08865','#9c7151'];
+export function benchSlats(box,x,z,w,{seat,back},seats,backs=seats){
+  for(let i=0;i<seat.count;i++)box(x,seat.y,z+seat.z+i*seat.step,w,seat.h,seat.d,seats[i%seats.length]);
+  for(let i=0;i<back.count;i++)box(x,back.y+i*back.step,z+back.z,w,back.h,back.d,backs[i%backs.length]);
+}
+
 // Static pieces of one location share geometry and materials. Keep the furniture in local metres.
 export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   const batches = new Map(), pose = new T.Object3D();
@@ -63,8 +74,7 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
       piece(dx*w,.37,0,.115,.48,.48,'#535852');
       piece(dx*w,.62,-.22,.08,.82,.076,'#535852');
     }
-    for(let i=0;i<5;i++)piece(0,.595,-.20+i*.109,w,.062,.093,i%2?'#9b7256':'#af8662');
-    for(let i=0;i<3;i++)piece(0,.78+i*.11,-.24,w,.086,.06,i===1?'#9c7151':'#b08865');
+    benchSlats(piece,0,0,w,parkBenchSlats,seatTones,backTones);
     for(const dx of [-1,1]){piece(dx*w*.46,.72,0,.047,.23,.047,'#565b52');piece(dx*w*.46,.82,0,.06,.045,.4,'#6e7267');}
     if(yaw)addBarrier(x,z,w/2,.29,1.08,0,yaw);
     else addBarrier(x,z,w/2,.29,1.08);
