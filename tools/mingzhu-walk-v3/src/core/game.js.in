@@ -17,6 +17,8 @@ import {installTransit,infillFleet} from './infill-transport.js';
 import {campusNetwork} from './campus.js';
 import {outerCity} from './outer-city.js';
 import {anhuiFameMuseum,buildAnhuiFameMuseum} from './anhui-fame-museum.js';
+import {registerEmergencyTower,buildEmergencyTowerFacade} from './ustc-emergency-tower.js';
+let __mzEmergencyTower;
 import {installInfill,joinStreets} from './infill.js';
 import { addTerrain, createRenderScale, surveyStream, pixelRatio, projectionHeight, roadPaint } from './render-budget.js';
 import { atmosphere, asphaltWeather, contactTexture, groundShadow } from './atmosphere.js';
@@ -6312,7 +6314,9 @@ var G7=new yKe,K7,q7=new Map,J7=new WeakMap,Y7=new WeakMap;function X(e,t,n,r,i,
         const style=facadeStyle(o,family,u);
         const finish=!roadName&&!estimate&&!i&&r!=='1539968541'?ordinaryShell(l,u,style):null;
         X(l,u,0,finish?.wall??(estimate?13878963:[12431268,13879733,12698557,13678501][Number(r)%4]),
-          f,[],0,!1,i,family,c[r]??0,undefined,undefined,undefined,style,false,finish),i||Z.push(l),r===`1539968541`&&npe(u,X)}else n===`water`&&r===`1545613907`?AGe(l,X,q,U,K,J,W):n===`park`||n===`water`||n===`land`&&[`forest`,`grass`,`meadow`,`orchard`].includes(o)||X(l,n===`land`?.005:.025,0,n===`water`?8634315:n===`park`||o===`forest`?10402936:o===`residential`?14077369:o===`retail`?14073255:12632743,`land-`+f)}function surveyFaces([n,r,t]){let i=Ss(r),a=new I(i,t.startsWith(`lake-water:`)?K7=jGe(e,K):Tbt(t,n,i));t.startsWith(`facade:`)&&(i.computeBoundingBox(),a.castShadow=a.receiveShadow=true,a.userData.solarFacade=true,
+          f,[],0,!1,i,family,c[r]??0,undefined,undefined,undefined,style,false,finish),i||Z.push(l),r===`1539968541`&&npe(u,X);
+        if(r==='468171037'&&!__mzEmergencyTower)__mzEmergencyTower=registerEmergencyTower(r,roadName,l,u,X);
+      }else n===`water`&&r===`1545613907`?AGe(l,X,q,U,K,J,W):n===`park`||n===`water`||n===`land`&&[`forest`,`grass`,`meadow`,`orchard`].includes(o)||X(l,n===`land`?.005:.025,0,n===`water`?8634315:n===`park`||o===`forest`?10402936:o===`residential`?14077369:o===`retail`?14073255:12632743,`land-`+f)}function surveyFaces([n,r,t]){let i=Ss(r),a=new I(i,t.startsWith(`lake-water:`)?K7=jGe(e,K):Tbt(t,n,i));t.startsWith(`facade:`)&&(i.computeBoundingBox(),a.castShadow=a.receiveShadow=true,a.userData.solarFacade=true,
           a.userData.lakeSkyline=i.boundingBox.max.y>35&&i.boundingBox.max.z< -2810),
         t.startsWith(`pavement:`)&&(a.userData.streetSurface=t.startsWith(`pavement:walk:`)?`paving`:`asphalt`),
         /^(arena-court|oly-north-court|oly-north-key):/.test(t)&&(a.material=applyFinish(__mzTHREE,new L({color:n,side:2}), 'sportCourt'),a.name='OLY PARK · 悬浮拼装运动地板'),

@@ -856,6 +856,10 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
     touchesWalker:Oy,touchesCar:Dy,roaming:__mzRoaming,roadHeight:p=>__mzTaxiMap.height(p.x,p.z,p.bridge),
     blockedByTraffic:(car,prev)=>z9.blocksVehicle(car,prev)||__mzTraffic?.obstructsVehicle(car,prev)||
       __mzTaxiMap?.signal(vxt/1000,car,prev)||__mzParkedCarBlocks(car,prev,true)||__mzBus?.blocks(car.x,car.z,.9)});
+  if(__mzEmergencyTower){
+    const facade=buildEmergencyTowerFacade(__mzTHREE,__mzNeighborhoods.materials,K,__mzEmergencyTower);
+    U.add(facade);W.set(facade,[...__mzEmergencyTower.anchor,__mzEmergencyTower.range]);
+  }
   const aroundLake=features.filter(f=>f[5].some(([x,z])=>x>-1870&&x<1455&&z< -2590&&z> -4740));
   const lakeRoads=aroundLake.filter(f=>f[0]==='road');
   const shoreParks=features.filter(f=>f[0]==='land'&&['grass','forest','recreation_ground'].includes(f[3])&&f[5].some(([,z])=>z< -3240)).map(f=>f[5]);
