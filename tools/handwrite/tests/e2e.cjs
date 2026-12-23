@@ -333,7 +333,7 @@ test('mobile E2E (390x844): preview layout and bottom sheet interaction', async 
   // Open mobile bottom sheet & switch tabs
   await page.click('#btnOpenSheet');
   await page.waitForSelector('#controlPanel.is-sheet-open');
-  await page.click('[data-stab="pen"]');
+  await page.click('[data-stab="advanced"]');
   await page.waitForTimeout(260); // wait for sheet slide-up transition
   await page.screenshot({ path: path.join(ARTIFACTS, 'qa-mobile-sheet.png') });
 
@@ -418,6 +418,8 @@ test('v2.0 E2E: My Font Studio screen pad, photo auto-slice, TTF export, BookSta
   await page.waitForTimeout(150);
 
   // Verify TTF export produces valid TrueType sfnt binary
+  await page.click('#btnStudioMoreMenu');
+  await page.waitForSelector('#studioMoreMenu:not(.hidden)');
   const [ttfDl] = await Promise.all([
     page.waitForEvent('download'),
     page.click('#btnStudioExportTtf'),
@@ -427,6 +429,8 @@ test('v2.0 E2E: My Font Studio screen pad, photo auto-slice, TTF export, BookSta
   assert.ok(sfntTag === 'OTTO' || (ttfBytes[0] === 0 && ttfBytes[1] === 1 && ttfBytes[2] === 0 && ttfBytes[3] === 0), `Unexpected font header: ${sfntTag}`);
 
   // Verify BookStark WebDAV font sync
+  await page.click('#btnStudioMoreMenu');
+  await page.waitForSelector('#studioMoreMenu:not(.hidden)');
   await page.click('#btnStudioSyncBookStark');
   await page.waitForFunction(() => window.__savedFiles.some((f) => f.path.endsWith('my-handwriting.ttf')));
 

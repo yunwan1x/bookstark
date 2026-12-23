@@ -2,7 +2,8 @@
 
 import {
   DEFAULT_OPTIONS, INKS, INK_MAP, LATIN_FONTS, LEVEL_LABELS,
-  PAPERS, PAPER_MAP, SAMPLE_TEXT_EN, SAMPLE_TEXT_ZH, TEXTURES, TEXTURE_MAP, ZH_FONTS,
+  PAPERS, PAPER_MAP, PRIMARY_INKS, PRIMARY_PAPERS, SAMPLE_TEXT_EN, SAMPLE_TEXT_ZH,
+  STYLE_PRESETS, TEXTURES, TEXTURE_MAP, ZH_FONTS,
 } from './constants.js';
 import { parseDocumentFile } from './doc-parser.js';
 import { computeDocCoverage } from './font-packs.js';
@@ -41,7 +42,9 @@ const state = {
   elapsedMs: 0,
   rendering: false,
   jobId: 0,
-  sheetTab: 'paper',
+  sheetTab: 'common',
+  showAllPapers: false,
+  showAllInks: false,
 };
 
 const fontStore = new MyFontStore();
@@ -194,8 +197,7 @@ function updateMyHandCard() {
   const curZh = ZH_FONTS.find((x) => x.file === state.options.zhFont) || ZH_FONTS[0];
   const fallbackName = isZh ? curZh.nameZh : curZh.nameEn;
 
-  $('myHandEmpty').classList.toggle('hidden', hasAny);
-  $('myHandActive').classList.toggle('hidden', !hasAny);
+  $('myHandActive')?.classList.toggle('hidden', !hasAny);
 
   const cov = computeDocCoverage(state.text, fontStore.getCollectedSet());
   const rem = Math.max(0, cov.totalUnique - cov.coveredUnique);
@@ -212,7 +214,6 @@ function updateMyHandCard() {
     });
     $('mhCovPct').textContent = `${cov.pctUnique}%`;
     $('mhCovBar').style.width = `${cov.pctUnique}%`;
-    $('mhCovHint').textContent = t(state.lang, 'myHandCovHint', { fallback: fallbackName });
 
     $('btnFillMissing').textContent = rem > 0
       ? t(state.lang, 'myHandFillBtn', { n: rem })
@@ -239,12 +240,6 @@ function updateMyHandCard() {
     pill.classList.add('hidden');
     compareBtn.classList.add('hidden');
   }
-
-  $('stageFillMissingLabel').textContent = hasAny && rem > 0
-    ? t(state.lang, 'myHandFillBtn', { n: rem }).replace(/^✎\s*/, '').replace(/\s*→$/, '')
-    : hasAny
-      ? t(state.lang, 'tabStudio')
-      : t(state.lang, 'myHandTitle');
 
   // Update fallback pair readout in Studio panel
   const curLatin = LATIN_FONTS.find((x) => x.file === state.options.font) || LATIN_FONTS[0];
@@ -355,12 +350,35 @@ function onWorkerMessage(e) {
 }
 
 function buildStaticControls() {
+  const presetGroup = $('presetGroup');
+  if (presetGroup) {
+    presetGroup.innerHTML = '';
+    for (const preset of STYLE_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'seg-btn preset-btn';
+      btn.dataset.preset = preset.id;
+      btn.innerHTML = '<span class="pr-name"></span><small class="pr-sub"></small>';
+      btn.addEventListener('click', () => {
+        state.options = { ...state.options, ...preset.options };
+        syncControls();
+        persistState();
+        scheduleRender(80);
+      });
+      presetGroup.appendChild(btn);
+    }
+  }
+
   const paperGrid = $('paperGrid');
   paperGrid.innerHTML = '';
-  for (const p of PAPERS) {
+  const orderedPapers = [
+    ...PAPERS.filter((p) => PRIMARY_PAPERS.has(p.id)),
+    ...PAPERS.filter((p) => !PRIMARY_PAPERS.has(p.id)),
+  ];
+  for (const p of orderedPapers) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'paper-opt';
+    btn.className = 'paper-opt' + (PRIMARY_PAPERS.has(p.id) ? '' : ' is-extra-paper');
     btn.dataset.paper = p.id;
     btn.setAttribute('role', 'radio');
     btn.innerHTML = `<span class="paper-thumb pt-${p.id}" aria-hidden="true"></span><span class="paper-label"></span>`;
@@ -393,10 +411,14 @@ function buildStaticControls() {
 
   const swWrap = $('inkSwatches');
   swWrap.innerHTML = '';
-  for (const ink of INKS) {
+  const orderedInks = [
+    ...INKS.filter((i) => PRIMARY_INKS.has(i.id)),
+    ...INKS.filter((i) => !PRIMARY_INKS.has(i.id)),
+  ];
+  for (const ink of orderedInks) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'sw';
+    btn.className = 'sw' + (PRIMARY_INKS.has(ink.id) ? '' : ' is-extra-ink');
     btn.dataset.ink = ink.id;
     btn.style.backgroundColor = ink.hex;
     btn.setAttribute('role', 'radio');
@@ -424,6 +446,18 @@ function buildStaticControls() {
   });
   customLabel.appendChild(colorInput);
   swWrap.appendChild(customLabel);
+
+  const moreInksBtn = document.createElement('button');
+  moreInksBtn.type = 'button';
+  moreInksBtn.className = 'sw-more-btn';
+  moreInksBtn.id = 'btnMoreInks';
+  moreInksBtn.setAttribute('aria-expanded', 'false');
+  moreInksBtn.textContent = '+4';
+  moreInksBtn.addEventListener('click', () => {
+    state.showAllInks = !state.showAllInks;
+    syncControls();
+  });
+  swWrap.appendChild(moreInksBtn);
 }
 
 function pressureLabel(val) {
@@ -440,7 +474,7 @@ function slipsLabel(val) {
 
 function applyTranslations() {
   document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
-  document.title = `${t(state.lang, 'appTitle')} v2.0 · Handwrite`;
+  document.title = `${t(state.lang, 'appTitle')} · Handwrite`;
   $('btnLang').textContent = state.lang === 'zh' ? 'EN' : '中';
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
@@ -458,6 +492,27 @@ function syncControls() {
   const o = state.options;
   const isZh = state.lang === 'zh';
 
+  document.querySelectorAll('#presetGroup .preset-btn').forEach((btn) => {
+    const pr = STYLE_PRESETS.find((x) => x.id === btn.dataset.preset);
+    if (!pr) return;
+    const match = pr.options.paper === o.paper
+      && pr.options.zhFont === o.zhFont
+      && pr.options.ink === o.ink
+      && Number(pr.options.level) === Number(o.level)
+      && Number(pr.options.scan) === Number(o.scan);
+    btn.classList.toggle('is-active', match);
+    btn.setAttribute('aria-pressed', String(match));
+    btn.querySelector('.pr-name').textContent = isZh ? pr.zh : pr.en;
+    btn.querySelector('.pr-sub').textContent = isZh ? pr.subZh : pr.subEn;
+  });
+
+  const expandPapers = state.showAllPapers || !PRIMARY_PAPERS.has(o.paper);
+  $('paperGrid').classList.toggle('is-expanded', expandPapers);
+  if ($('btnMorePapers')) {
+    $('btnMorePapers').textContent = expandPapers ? t(state.lang, 'btnLessPapers') : t(state.lang, 'btnMorePapers');
+    $('btnMorePapers').setAttribute('aria-expanded', String(expandPapers));
+  }
+
   document.querySelectorAll('#paperGrid .paper-opt').forEach((btn) => {
     const p = PAPER_MAP[btn.dataset.paper];
     const active = p.id === o.paper;
@@ -469,7 +524,6 @@ function syncControls() {
   const curPaper = PAPER_MAP[o.paper] || PAPERS[0];
   const texIdx = Math.max(0, TEXTURES.findIndex((x) => x.id === o.texture));
   const curTex = TEXTURES[texIdx];
-  $('paperMetaLabel').textContent = `${isZh ? curPaper.zhFull : curPaper.enFull} · ${isZh ? curTex.zh : curTex.en}`;
   $('textureVal').innerHTML = `${isZh ? curTex.zh : curTex.en}<small>${texIdx + 1} / ${TEXTURES.length} · ${isZh ? curTex.noteZh : curTex.noteEn}</small>`;
 
   document.querySelectorAll('#zhFontGroup .seg-btn').forEach((btn) => {
@@ -485,6 +539,13 @@ function syncControls() {
   const curFont = LATIN_FONTS[fIdx];
   $('latinFontVal').innerHTML = `${curFont.name}<small>${fIdx + 1} / ${LATIN_FONTS.length} · ${isZh ? curFont.noteZh : curFont.noteEn}</small>`;
 
+  const expandInks = state.showAllInks || (INK_MAP[o.ink] && !PRIMARY_INKS.has(o.ink));
+  $('inkSwatches').classList.toggle('is-expanded', expandInks);
+  if ($('btnMoreInks')) {
+    $('btnMoreInks').textContent = expandInks ? t(state.lang, 'btnLessInks') : t(state.lang, 'btnMoreInks');
+    $('btnMoreInks').setAttribute('aria-expanded', String(expandInks));
+  }
+
   document.querySelectorAll('#inkSwatches .sw').forEach((btn) => {
     const ink = INK_MAP[btn.dataset.ink];
     const active = ink.id === o.ink;
@@ -495,8 +556,8 @@ function syncControls() {
   });
 
   $('levelRange').value = String(o.level);
-  const lvlText = (LEVEL_LABELS[state.lang] || LEVEL_LABELS.zh)[o.level] || '';
-  $('levelDesc').textContent = isZh ? `${o.level} 档 · ${lvlText}` : `Lv.${o.level} · ${lvlText}`;
+  const lvlShort = ((LEVEL_LABELS[state.lang] || LEVEL_LABELS.zh)[o.level] || '').split('·')[0].trim();
+  $('levelDesc').textContent = isZh ? `${o.level} 档 · ${lvlShort}` : `Lv.${o.level} · ${lvlShort}`;
 
   $('valSize').textContent = STEP_SPECS.size.fmt(o.size);
   $('valSlant').textContent = STEP_SPECS.slant.fmt(o.slant);
@@ -504,7 +565,6 @@ function syncControls() {
   $('valWordGap').textContent = STEP_SPECS.wordGap.fmt(o.wordGap);
   $('valPressure').textContent = pressureLabel(o.pressure);
   $('valSlips').textContent = slipsLabel(o.slips);
-  $('styleMetaLabel').textContent = `${t(state.lang, 'lblPressure')}：${pressureLabel(o.pressure)} · ${t(state.lang, 'lblSlips')}：${slipsLabel(o.slips)}`;
 
   document.querySelectorAll('#scanGroup .seg-btn').forEach((btn) => {
     const active = Number(btn.dataset.scan) === Number(o.scan);
@@ -513,7 +573,6 @@ function syncControls() {
   });
 
   $('codeInput').value = state.code;
-  $('mobileIdLabel').textContent = `ID: ${state.code}`;
 
   const curZh = ZH_FONTS.find((x) => x.file === o.zhFont) || ZH_FONTS[0];
   const curInk = INK_MAP[o.ink];
@@ -530,14 +589,16 @@ function setView(view) {
   state.view = view;
 
   const isStudio = view === 'studio';
+  const isPreview = view === 'preview';
   $('stage').classList.toggle('hidden', isStudio);
-  $('controlPanel').classList.toggle('hidden', isStudio);
-  $('mobileBottomBar').classList.toggle('hidden', isStudio);
+  $('controlPanel').classList.toggle('hidden', !isPreview);
+  $('mobileBottomBar').classList.toggle('hidden', !isPreview);
   $('viewStudio').classList.toggle('hidden', !isStudio);
 
   if (!isStudio) {
-    $('viewPreview').classList.toggle('hidden', view !== 'preview');
+    $('viewPreview').classList.toggle('hidden', !isPreview);
     $('viewEditor').classList.toggle('hidden', view !== 'editor');
+    if (!isPreview) openMobileSheet(false);
   } else {
     openMobileSheet(false);
     if (fontStudio) fontStudio.refresh();
@@ -569,12 +630,16 @@ function openMobileSheet(open) {
   const backdrop = $('panelBackdrop');
   panel.classList.toggle('is-sheet-open', open);
   backdrop.classList.toggle('hidden', !open);
-  if (open) panel.dataset.sheetTab = state.sheetTab;
+  if (open) {
+    panel.dataset.sheetTab = state.sheetTab;
+    if (state.sheetTab === 'advanced' && $('advancedDetails')) $('advancedDetails').open = true;
+  }
 }
 
 function setSheetTab(tab) {
   state.sheetTab = tab;
   $('controlPanel').dataset.sheetTab = tab;
+  if (tab === 'advanced' && $('advancedDetails')) $('advancedDetails').open = true;
   document.querySelectorAll('.sheet-tab').forEach((btn) => {
     const active = btn.dataset.stab === tab;
     btn.classList.toggle('is-active', active);
@@ -765,9 +830,8 @@ function bindEvents() {
   });
 
   const triggerTtfPick = () => $('ttfFileInput').click();
-  $('btnImportTtfEmpty').addEventListener('click', triggerTtfPick);
-  $('btnImportTtfPanel').addEventListener('click', triggerTtfPick);
-  $('btnStudioImportTtf').addEventListener('click', triggerTtfPick);
+  $('btnImportTtfPanel')?.addEventListener('click', triggerTtfPick);
+  $('btnStudioImportTtf')?.addEventListener('click', triggerTtfPick);
   $('ttfFileInput').addEventListener('change', (e) => {
     if (e.target.files?.[0]) importExternalTtfFile(e.target.files[0]);
     e.target.value = '';
@@ -778,10 +842,16 @@ function bindEvents() {
     setView('studio');
     if (fontStudio) fontStudio.openForMissingChars();
   };
-  $('btnStartMyHand').addEventListener('click', openStudioMissing);
-  $('btnFillMissing').addEventListener('click', openStudioMissing);
-  $('btnStageFillMissing').addEventListener('click', openStudioMissing);
-  $('btnQuickExportTtf').addEventListener('click', () => fontStudio && fontStudio.exportTtf());
+  $('btnStartMyHand')?.addEventListener('click', openStudioMissing);
+  $('btnFillMissing')?.addEventListener('click', openStudioMissing);
+  $('btnQuickExportTtf')?.addEventListener('click', () => fontStudio && fontStudio.exportTtf());
+
+  $('btnMorePapers')?.addEventListener('click', () => {
+    state.showAllPapers = !state.showAllPapers;
+    syncControls();
+  });
+
+  $('btnMobileEdit')?.addEventListener('click', () => setView('editor'));
 
   const toggleMyHand = () => {
     if (!fontStore.hasAnyGlyphs()) return;
@@ -855,9 +925,35 @@ function bindEvents() {
     scheduleRender(20);
   });
 
+  $('btnFormulaMenu')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menu = $('formulaMenu');
+    const willOpen = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !willOpen);
+    $('btnFormulaMenu').setAttribute('aria-expanded', String(willOpen));
+  });
+
   $('fmtGroup').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-ins]');
-    if (btn) insertFormulaSnippet(btn.dataset.ins);
+    if (btn) {
+      insertFormulaSnippet(btn.dataset.ins);
+      $('formulaMenu')?.classList.add('hidden');
+      $('btnFormulaMenu')?.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  $('btnStudioMoreMenu')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menu = $('studioMoreMenu');
+    const willOpen = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !willOpen);
+    $('btnStudioMoreMenu').setAttribute('aria-expanded', String(willOpen));
+  });
+  $('studioMoreMenu')?.addEventListener('click', (e) => {
+    if (e.target.closest('button.menu-item')) {
+      $('studioMoreMenu').classList.add('hidden');
+      $('btnStudioMoreMenu')?.setAttribute('aria-expanded', 'false');
+    }
   });
 
   $('btnLocateMissingPreview').addEventListener('click', locateMissingChar);
@@ -913,11 +1009,10 @@ function bindEvents() {
     persistState();
     scheduleRender(40);
   };
-  $('btnNewCode').addEventListener('click', rollNewCode);
-  $('btnNewCodeMobile').addEventListener('click', rollNewCode);
-  $('btnShufflePanel').addEventListener('click', shuffleLayout);
-  $('btnShuffleStage').addEventListener('click', shuffleLayout);
-  $('btnShuffleMobile').addEventListener('click', shuffleLayout);
+  $('btnNewCode')?.addEventListener('click', rollNewCode);
+  $('btnShufflePanel')?.addEventListener('click', shuffleLayout);
+  $('btnShuffleStage')?.addEventListener('click', shuffleLayout);
+  $('btnShuffleMobile')?.addEventListener('click', shuffleLayout);
 
   const applyCodeInput = () => {
     const cleaned = cleanCode($('codeInput').value);
@@ -953,6 +1048,14 @@ function bindEvents() {
       $('exportMenu').classList.add('hidden');
       $('btnExportMenu').setAttribute('aria-expanded', 'false');
     }
+    if ($('formulaMenu') && !$('formulaMenu').classList.contains('hidden')) {
+      $('formulaMenu').classList.add('hidden');
+      $('btnFormulaMenu')?.setAttribute('aria-expanded', 'false');
+    }
+    if ($('studioMoreMenu') && !$('studioMoreMenu').classList.contains('hidden')) {
+      $('studioMoreMenu').classList.add('hidden');
+      $('btnStudioMoreMenu')?.setAttribute('aria-expanded', 'false');
+    }
   });
 
   $('btnOpenSheet').addEventListener('click', () => openMobileSheet(true));
@@ -969,6 +1072,8 @@ function bindEvents() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       $('exportMenu').classList.add('hidden');
+      $('formulaMenu')?.classList.add('hidden');
+      $('studioMoreMenu')?.classList.add('hidden');
       openMobileSheet(false);
     } else if (state.view === 'preview' && document.activeElement?.tagName !== 'INPUT') {
       if (e.key === 'ArrowLeft' && state.pageIndex > 0) showPage(state.pageIndex - 1);
@@ -1005,7 +1110,7 @@ fontStudio = new FontStudioController({
 bindEvents();
 $('textInput').value = state.text;
 applyTranslations();
-setSheetTab('paper');
+setSheetTab('common');
 createWorker();
 scheduleRender(40);
 

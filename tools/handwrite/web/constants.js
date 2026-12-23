@@ -165,6 +165,78 @@ export const DEFAULT_OPTIONS = {
   scan: 1.0,
 };
 
+export const PRIMARY_PAPERS = new Set(['lined', 'narrow', 'grid', 'dotted', 'plain']);
+export const PRIMARY_INKS = new Set(['blue', 'blueblack', 'black', 'red', 'pencil', 'green']);
+
+export const STYLE_PRESETS = [
+  {
+    id: 'homework',
+    zh: '工整作业',
+    en: 'Homework',
+    subZh: '横线 · 自然蓝',
+    subEn: 'Lined · Natural',
+    options: {
+      paper: 'lined',
+      texture: 'cream',
+      zhFont: 'LongCang.ttf',
+      font: 'ReenieBeanie.ttf',
+      ink: 'blue',
+      level: 2,
+      size: 1.0,
+      slant: 0.0,
+      pressure: 0,
+      letterGap: 1.0,
+      wordGap: 1.0,
+      slips: 1.5,
+      scan: 1.0,
+    },
+  },
+  {
+    id: 'notes',
+    zh: '随手笔记',
+    en: 'Quick Notes',
+    subZh: '点阵 · 随拍感',
+    subEn: 'Dotted · Snap',
+    options: {
+      paper: 'dotted',
+      texture: 'ivory',
+      zhFont: 'ZhiMangXing.ttf',
+      font: 'Caveat.ttf',
+      ink: 'blueblack',
+      level: 4,
+      size: 1.0,
+      slant: 0.05,
+      pressure: 0,
+      letterGap: 1.0,
+      wordGap: 1.0,
+      slips: 1.5,
+      scan: 2.0,
+    },
+  },
+  {
+    id: 'print',
+    zh: '极简打印',
+    en: 'Clean Print',
+    subZh: '白纸 · 无扫描',
+    subEn: 'Plain · Crisp',
+    options: {
+      paper: 'plain',
+      texture: 'white',
+      zhFont: 'LongCang.ttf',
+      font: 'Kalam.ttf',
+      ink: 'black',
+      level: 1,
+      size: 1.0,
+      slant: 0.0,
+      pressure: 0,
+      letterGap: 1.0,
+      wordGap: 1.0,
+      slips: 0,
+      scan: 0,
+    },
+  },
+];
+
 export const SAMPLE_TEXT_ZH = `# 第三单元 概率论与数理统计作业
 姓名：林晨   学号：20260418
 
