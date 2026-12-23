@@ -16,6 +16,22 @@ const huilinMarketHint=Object.freeze({
  name:'汇林园农贸市场 · 位置示意',prompt:'查看汇林园农贸市场位置示意',
  detail:'公开资料记载：青翠路南、天都路西。此处为街区导览，市场门面、入口与摊位未核实。'
 });
+// Read from the existing paved forecourt, not the west-side museum entry.
+// The reference documents the real memorial, not access to the real grounds.
+// https://bio.hfnu.edu.cn/info/2842/28371.htm
+const xiyouMemorialIntro=Object.freeze({
+ key:'xiyouMemorialIntro',kind:'walkGuide',x:2787.809908,z:-81.600702,
+ name:'盛习友纪念馆 · 馆前介绍（游戏）',prompt:'查看盛习友纪念馆介绍',
+ detail:'真实纪念馆通过照片与文字纪念“爱民模范”盛习友。资料：合肥师范学院。'
+});
+export function xiyouMemorialGuideAt(x,z,level,yaw){
+ const p=xiyouMemorialIntro;
+ if(!Number.isFinite(level)||Math.abs(level)>.12||
+   !((x-p.x)**2+(z-p.z)**2<=1.35**2)||!Number.isFinite(yaw))return;
+ // The original sign over the east-facing columns, ahead of the viewer.
+ const dx=2782.481884-x,dz=-84.225157-z;
+ if(dx*Math.sin(yaw)+dz*Math.cos(yaw)>=.5*Math.hypot(dx,dz))return p;
+}
 function model(T,m,p){
  const root=new T.Group();root.name=p.name;
  const k=landmarkKit(T,m,root,()=>0),b=k.box,c=k.cyl,s=k.ball;
@@ -127,6 +143,9 @@ export function districtMarkers(T,scene,m,ground,register,life,cyclists,person){
   const p=huilinMarketHint;
   if(wasMap===false&&Math.abs(x-p.x)<=.82&&Math.abs(z-p.z)<=1.8&&sections?.surface(x,z)==='walk')return p;
  }
+ function memorialGuide(x,z,level,yaw){
+  if(wasMap===false)return xiyouMemorialGuideAt(x,z,level,yaw);
+ }
  function use(p,toast){
   if(p.kind==='walkGuide'){toast(p.name,p.detail);return;}
   if(p.kind!=='order'){toast(p.name,themes[p.kind][0]+' · '+themes[p.kind][2]);return;}
@@ -185,5 +204,5 @@ export function districtMarkers(T,scene,m,ground,register,life,cyclists,person){
   const f=familyAt(p,life.slots.get(p.id)?.clock??time),dx=p.x+p.sin*f.along-x,dz=p.z+p.cos*f.along-z;
   return [Math.atan2(dx,dz),Math.atan2((p.kind===0||p.kind===2?.68:1.08)-1.52,Math.max(2,Math.hypot(dx,dz)))];
  }
- return {all,markers,stops,views,destinations,nearest,walkGuide,use,update,activityArrival,activityBearing,get active(){return active;}};
+ return {all,markers,stops,views,destinations,nearest,walkGuide,memorialGuide,use,update,activityArrival,activityBearing,get active(){return active;}};
 }

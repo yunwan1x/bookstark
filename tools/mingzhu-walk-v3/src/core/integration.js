@@ -1983,6 +1983,11 @@ function __mzStreetChoices(){
     const sample=__mzTimesSampleTarget();
     if(sample&&__mzTaxi?.prompt(__mzTaxiPlayer())!=='叫车')addStreet(sample);
   }
+  // This forecourt introduction never replaces an existing street action.
+  if(!choices.length&&__mzAccessOnFoot()){
+    const hint=__mzTown.memorialGuide(o9,s9,a9,__mzCamYaw);
+    if(hint&&__mzTaxi?.prompt(__mzTaxiPlayer())!=='叫车')offer('street-'+hint.key,hint.prompt,o9,s9,null,{street:{marker:hint}});
+  }
   return choices.sort((a,b)=>a.score-b.score);
 }
 function __mzGetStreetChoice(choices){
