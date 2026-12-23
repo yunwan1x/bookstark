@@ -1,3 +1,10 @@
+// Fixed bin body and independent lid, in the caller’s local frame. Site-specific
+// mouths, badges, slab, collision and gameplay stay with their original owner.
+export function binBodyAndLid(box,u,v,{body,lid},bodyPaint,lidPaint){
+  box(u,body.y,v,body.w,body.h,body.d,bodyPaint);
+  box(u,lid.y,v,lid.w,lid.h,lid.d,lidPaint);
+}
+
 // Static pieces of one location share geometry and materials. Keep the furniture in local metres.
 export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   const batches = new Map(), pose = new T.Object3D();

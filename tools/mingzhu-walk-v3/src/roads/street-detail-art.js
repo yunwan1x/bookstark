@@ -1,4 +1,7 @@
 import {climate,quarter,heldPlot,roll,precinct} from '../world/district-mods.js';
+import {binBodyAndLid} from '../landmarks/landmark-kit.js';
+
+const streetBinProfile={body:{y:.60,w:.49,h:.88,d:.52},lid:{y:1.065,w:.52,h:.065,d:.58}};
 // One cross section for a whole street. Canopies, porch crowns and shelters
 // use the same joints at different spans. Work above the existing lintel.
 export function canopy(k,at,yaw,w,base,depth,style,seed,detail=true){
@@ -375,8 +378,8 @@ export function fixture(k,p,ground,lamp,near,signs){
   cyl(u,.59,0,.14,.93,.14,steel);cyl(u,.91,0,.15,.15,.15,'#ecd778');
  }
  if(kind==='bin')for(const a of [-.26,.26]){
-  box(a,.60,0,.49,.88,.52,a>0?'#476c7b':'#49705d');
-  box(a,1.065,0,.52,.065,.58,steel);box(a,.87,.264,.34,.126,.01,'#253137');
+  binBodyAndLid(box,a,0,streetBinProfile,a>0?'#476c7b':'#49705d',steel);
+  box(a,.87,.264,.34,.126,.01,'#253137');
   box(a,.61,.264,.145,.13,.013,chalk);
  }
  if(kind==='fitness'&&part){
