@@ -1,5 +1,8 @@
 import { walkDisplay } from '../traffic/walk-signal.js';
 import { atmosphere } from '../environment/atmosphere.js';
+import {binBodyAndLid} from '../landmarks/landmark-kit.js';
+
+const communityBinProfile={body:{y:.62,w:.46,h:.78,d:.47},lid:{y:.994,w:.52,h:.08,d:.52}};
 
 const tau=Math.PI*2;
 function randomFor(seed){
@@ -134,7 +137,7 @@ export function furnishStreet(T,s,m,loadModel){
   }
   shadow(seatX,seatZ,1.56,2.68);
   const bx=seatX,bz=seatZ+1.76;
-  box(bx,.62,bz,.46,.78,.47,iron);box(bx,.994,bz,.52,.08,.52,'#74786b');
+  binBodyAndLid(box,bx,bz,communityBinProfile,iron,'#74786b');
   for(let i=0;i<6;i++)box(bx+.234,.64,bz-.20+i*.08,.023,.58,.048,wood[i%4]);
   box(bx+.241,.88,bz,.03,.12,.27,'#222b29');
   for(const bed of s.treeBeds)planting(...bed);

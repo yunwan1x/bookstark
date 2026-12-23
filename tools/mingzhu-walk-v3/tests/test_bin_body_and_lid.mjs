@@ -33,9 +33,9 @@ function native(boxes,floor){
 }
 function site(src,name,index,azimuth,floor){
   const s=cut(src,'function pavilion(','export function nanyanGreenway'),calls=[],hits=[];
-  const opts=src.includes('const northBinProfile=')?cut(src,'const northBinProfile=','const shift='):'';
+  const profile=src.match(/const (?:north|greenway)BinProfile=.*;/)?.[0]??'';
   const build=new Function('shift','pathStrip','pathLine','shoreMaterial','interiorFinish','printBoard','binBodyAndLid',
-    opts+s+';return pavilion;')(shift,(_T,_root,title,path,width,y,mat)=>calls.push(['path',title,path,width,path.map(([x,z])=>y(x,z)),mat]),
+    profile+'\n'+s+';return pavilion;')(shift,(_T,_root,title,path,width,y,mat)=>calls.push(['path',title,path,width,path.map(([x,z])=>y(x,z)),mat]),
     points=>points,(_T,kind)=>kind,(_T,kind)=>kind,board=>board,(...v)=>{hits.push(v.slice(1));binBodyAndLid(...v);});
   const k=new Proxy({},{get:(_,method)=>(...v)=>calls.push([method,...v])});
   const s0={x:357.25,z:-192.89,s:3824,yaw:azimuth,approach:[[355,-194],[356,-193],[357.25,-192.89]]};
@@ -56,10 +56,10 @@ function site(src,name,index,azimuth,floor){
 }
 const names=['西岸','南岸','体育园湖岸','白鹭洲','北塘','北岸湿地'];
 for(const [order,floor] of [['flat',flat],['graded',grade]]){
-  test('all 6 shelters on '+order+' ground: only north uses the shared shell; original bodies, solids, seats and signs',()=>{
+  test('all 6 shelters on '+order+' ground: share the shell; original bodies, solids, seats and signs',()=>{
     for(const [i,name] of names.entries()){
       const a=.37*(i+1)-1.1,now=site(park,name,i,a,floor);
-      assert.equal(now.used,i===5?2:0);
+      assert.equal(now.used,2);
       if(oldPark)assert.deepEqual(now.trace,site(oldPark,name,i,a,floor).trace);
       const {state,calls}=now.trace;
       assert.equal(state.seat.yaw,a);assert.equal(calls.filter(v=>v[0]==='bench').length,1);
@@ -71,7 +71,8 @@ for(const [order,floor] of [['flat',flat],['graded',grade]]){
 }
 function oldFixture(src){
   const code=src.slice(src.indexOf('// One cross section'),src.indexOf('export function facadeDetails'));
-  return new Function('climate','quarter','heldPlot','roll','precinct',code.replaceAll('export function','function')+';return fixture;')(climate,quarter,heldPlot,roll,precinct);
+  const profiles=src.match(/const (?:streetBin|sortedWaste)Profile=.*;/g)?.join('\n')??'';
+  return new Function('climate','quarter','heldPlot','roll','precinct','binBodyAndLid',profiles+'\n'+code.replaceAll('export function','function')+';return fixture;')(climate,quarter,heldPlot,roll,precinct,binBodyAndLid);
 }
 const baseline=oldRoad&&oldFixture(oldRoad);
 function street(draw,kind,near,yaw=0,where=[2855.1,792.8]){

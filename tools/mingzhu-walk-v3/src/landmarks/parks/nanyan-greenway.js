@@ -11,7 +11,7 @@ export const greenwayIds=['1305654353','1524525777','1524525778'];
 const colors=[['紫',0x7c648a],['蓝',0x567b95],['黄',0xa79159],['绿',0x567f64],['红',0x945c51]];
 const retreats=[[403,'西岸'],[979,'南岸'],[1660,'体育园湖岸'],[2340,'白鹭洲'],[3100,'北塘'],[3824,'北岸湿地']];
 
-const northBinProfile={body:{y:.48,w:.34,h:.83,d:.36},lid:{y:.91,w:.35,h:.04,d:.37}};
+const greenwayBinProfile={body:{y:.48,w:.34,h:.83,d:.36},lid:{y:.91,w:.35,h:.04,d:.37}};
 const shift=(x,z,yaw,u,v=0)=>[x+u*Math.cos(yaw)+v*Math.sin(yaw),z-u*Math.sin(yaw)+v*Math.cos(yaw)];
 function offset(points,distance){
   return points.map(([x,z],i)=>{
@@ -64,10 +64,7 @@ function pavilion(T,k,root,ground,site,name,index,course,color){
   k.solid(tapX,tapZ,.35,.28,1.22,0,yaw);
   for(const [i,paint] of ['#53776e','#686f62'].entries()){
     const u=-2.6+i*.37,v=-1.10,[X,Z]=at(u,v);
-    if(name==='北岸湿地')binBodyAndLid(part,u,v,northBinProfile,paint,edge);
-    else {
-      part(u,.48,v,.34,.83,.36,paint);part(u,.91,v,.35,.04,.37,edge);
-    }
+    binBodyAndLid(part,u,v,greenwayBinProfile,paint,edge);
     k.solid(X,Z,.17,.18,.91,0,yaw);
   }
   const [tx,tz]=at(0,2.087);
