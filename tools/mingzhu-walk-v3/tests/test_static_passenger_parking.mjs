@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
 import * as T from '../../../static/vendor/three/0.185.1/three.module.min.js';
+import {parkingRow} from '../src/roads/junction-surface.js';
 import {createStaticPassengerFleet,staticPassengerCenter} from '../src/vehicles/static-passenger-fleet.js';
 import {staticPassengerMaterials,staticPassengerShapes} from '../src/vehicles/static-passenger-shapes.js';
 
@@ -13,13 +14,22 @@ const between=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i+a.length);assert(i>
 const near=(a,b,e=1e-5)=>Math.abs(a-b)<e;
 
 function lot(src,grade=()=>8.25){
-  const bays=[],markings=[],other=[],paving=[],colliders=[],old=[];
+  const bays=[],markings=[],other=[],paving=[],colliders=[],old=[],events=[],samples=[];
+  function register(kind,rows){ // Capture the order of the real authored car/solid registrations.
+    Object.defineProperty(rows,'push',{value(...values){
+      for(const v of values)events.push([kind,v]);
+      return Array.prototype.push.apply(rows,values);
+    }});
+    return rows;
+  }
+  const draw=(kind,rows)=>(...args)=>{events.push([kind,args]);rows?.push(args);};
   const {NQe}=vm.runInNewContext(
     between(src,'var ZC=115/570',',nw=tw')+';'+between(src,'var KK=-Math.atan2(.8,1)','var QK=')+';({NQe})',
-    {__mzWanzhiParkingBays:bays,Xd:(_q,x,z,heading,w,l,color)=>old.push({x,z,heading,w,l,color})},
+    {parkingRow,__mzWanzhiParkingBays:register('car',bays),Xd:(_q,x,z,heading,w,l,color)=>old.push({x,z,heading,w,l,color})},
   );
-  NQe((...a)=>paving.push(a),(...a)=>other.push(a),(...a)=>markings.push(a),()=>{},colliders,grade);
-  return JSON.parse(JSON.stringify({bays,markings,paving,colliders,other,old}));
+  NQe(draw('paving',paving),draw('boxes',other),draw('stroke',markings),draw('text'),register('solid',colliders),
+    (x,z)=>{samples.push([x,z]);return grade(x,z);});
+  return structuredClone({bays,markings,paving,colliders,other,old,events,samples});
 }
 const officialPose=lot(core);
 const oldShape=officialPose.bays.map(({pose:{x,z,heading},color})=>({x,z,heading,w:1.74,l:4.08,color}));
@@ -48,6 +58,37 @@ test('exact original 25 parked poses, six colors, 34 bays and all 44 solid regis
     for(const key of ['markings','paving','colliders','other'])assert.deepEqual(officialPose[key],old[key]);
   }
 });
+
+// Golden emissions from the original NQe/tw (before sharing row layout). The return
+// at an empty or terminal bay must not stop subsequent dividers or postpone a car.
+const rowsBase=process.env.MZ_WANZHI_ROWS_BASE&&readFileSync(process.env.MZ_WANZHI_ROWS_BASE,'utf8');
+const occupied=[[0,2,4,5,6,7,9,10,11,12,14],[0,2,4,5,6,7,9,10],[0,2,4,5,6,7]];
+for(const [label,grade,rowHash] of [
+  ['flat',()=>0,'666181cfce138222d176e904fba230449ce14da284d0959cca5b67e92570ac36'],
+  ['slope',(x,z)=>.02*x-.013*z,'d19a47152f9cd564e8d344d8e2a28428e03dcd10e054cd195833a41997e19410'],
+]){
+  test('Wanzhi '+label+': every stripe, parked pose, solid and grade sample stays in order',()=>{
+    const actual=lot(core,grade),{events,markings,colliders,samples}=actual;
+    if(rowsBase)assert.deepEqual(actual,lot(rowsBase,grade));
+    const isStripe=v=>v.at(-1)==='wanzhi-entry-parking-marks';
+    const stripes=markings.filter(isStripe);
+    assert.equal(stripes.length,37);
+    assert.ok(stripes.every(v=>v[4]===.095&&v[5]===0&&v[6]===.144&&v[7]===13880247));
+    assert.equal(sha(JSON.stringify(stripes)),'bf5d0c534c01276ad642e74bdfa583414762646015df12118ee350ceb4274a4c');
+    const rowEvents=events.slice(0,events.findLastIndex(([k,v])=>k==='stroke'&&isStripe(v))+1)
+      .flatMap(([k,v])=>k==='stroke'&&isStripe(v)?[['line',v]]:k==='car'||k==='solid'?[[k,v]]:[]);
+    const expected=[];
+    for(const [row,count] of [15,11,8].entries())for(let i=0;i<=count;i++){
+      expected.push('line');
+      if(occupied[row].includes(i))expected.push('wanzhi:'+row+':'+i,'solid');
+    }
+    assert.deepEqual(rowEvents.map(([k,v])=>k==='car'?v.id:k),expected);
+    assert.equal(sha(JSON.stringify(rowEvents)),rowHash);
+    assert.equal(colliders.length,44);assert.equal(samples.length,126);
+    assert.equal(sha(JSON.stringify(colliders)),'3e0eae6fc4f3e22c4030e197201540a47eb201227dce10278eed78943c927c1d');
+    assert.equal(sha(JSON.stringify(samples)),'e233881984beecdaca8b358ceaa0e906339b6c8d25894a4567ddc61daa0c01b0');
+  });
+}
 
 const wheels=vm.runInNewContext(between(core,'var Id=class','var Vd=')+';Bd(false).wheelShapes',{
   P:T.Color,_r:T.BufferGeometry,F:T.Float32BufferAttribute,ws:g=>g.clone(),Ss:()=>null,
