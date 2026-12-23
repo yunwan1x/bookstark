@@ -96,7 +96,7 @@ export function olympicHall(T,materials,makePerson,audio,media){
         k.box(cx+dx,1.82,z-side*.184,.75,.72,.05,'#adb9ab');
         k.box(cx+dx,1.03,z-side*.184,.98,.055,.065,'#c5bfaf');
       }
-      k.face(cx,3.18,z-side*.17,1.39,.34,printBoard({tag:'EXIT',title:'安全出口',color:'#3e6958'}),side>0?Math.PI:0,true);
+      k.staticBoard(cx,3.18,z-side*.17,1.39,.34,{tag:'EXIT',title:'安全出口',color:'#3e6958'},side>0?Math.PI:0,true);
     }
   }
   for(const side of [-1,1]){
