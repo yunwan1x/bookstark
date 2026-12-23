@@ -7,6 +7,7 @@ import {
   keymap, defaultKeymap, history, historyKeymap, undo, redo, placeholder,
 } from '../../vendor/codemirror.js';
 import { tagPrefix, looksLikeCommandOrPath } from './syntax.js';
+import { inlineSpans } from './inline-spans.js';
 
 class TaskBox extends WidgetType {
   constructor(checked) { super(); this.checked = checked; }
@@ -61,7 +62,7 @@ class EmptyCell extends WidgetType {
   }
 }
 
-const styles = {'**':'bold', '*':'italic', '~~':'strike', '==':'highlight', '`':'code'};
+const styles = {'***':'bold live-italic','**':'bold', '*':'italic', '~~':'strike', '==':'highlight', '`':'code'};
 
 // Decorations only affect presentation. Document offsets always refer to Markdown.
 function decorate(doc) {
@@ -174,15 +175,20 @@ function decorate(doc) {
       from = end;
       body = body.slice(token.length);
     }
-    for (const match of body.matchAll(/(`)([^`]+)\1|(\*\*|~~|==|\*)([^\s].*?)\3/g)) {
-      const token = match[1] || match[3];
-      const start = from + match.index, end = start + match[0].length;
-      hide(start, start + token.length);
-      mark(start + token.length, end - token.length, styles[token]);
-      if (match[1]) paint(start+1,match[2]);
-      hide(end - token.length, end);
-      endings.set(end - token.length,end);
+    function styleRuns(text, base, depth = 0) {
+      if (depth > 4) return;
+      for (const part of inlineSpans(text)) {
+        if (part.kind !== 'code' && part.kind !== 'mark') continue;
+        const token = part.marker || '`', start = base + part.start, end = base + part.end;
+        hide(start, start + token.length);
+        mark(start + token.length, end - token.length, styles[token]);
+        if (part.kind === 'code') paint(start + 1, part.inner);
+        else styleRuns(part.inner, start + token.length, depth + 1);
+        hide(end - token.length, end);
+        endings.set(end - token.length, end);
+      }
     }
+    styleRuns(body, from);
   }
   return {cells,code,endings,visible:Decoration.set(ranges,true), atomic:Decoration.set(hidden,true)};
 }
@@ -297,7 +303,7 @@ export function mountEditor(input, keydown) {
     if (!update.docChanged && !update.selectionSet) return;
     const {from, to} = update.state.selection.main;
     if (update.docChanged) input.value = update.state.doc.toString();
-    input.setSelectionRange(from, to);
+    input.setSelectionRange(Math.min(from,to), Math.max(from,to));
     if (!update.docChanged) return;
     syncing = true;
     try {
@@ -427,8 +433,8 @@ export function mountEditor(input, keydown) {
   editors.set(input, {
     focus: () => view.focus(),
     history: type => (type === 'undo' ? undo : redo)(view),
-    replace(from, to, insert, start, end) {
-      view.dispatch({changes:{from,to,insert}, selection:{anchor:from+start,head:from+end},
+    replace(from, to, insert, start, end, changes) {
+      view.dispatch({changes:changes ?? {from,to,insert}, selection:{anchor:from+start,head:from+end},
         scrollIntoView:true, userEvent:'input.format'});
     },
   });

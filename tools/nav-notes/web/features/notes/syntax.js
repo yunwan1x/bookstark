@@ -1,3 +1,5 @@
+import { inlineSpans, linkScheme } from './inline-spans.js';
+
 export function looksLikeCommandOrPath(line) {
   const t = line.trim();
   if (!t || t.length > 400) return false;
@@ -26,24 +28,37 @@ export function tagPrefix(content) {
   return content.match(/^(?:#[\u4e00-\u9fa5A-Za-z0-9_./-]{0,23}[\u4e00-\u9fa5A-Za-z0-9_/-](?:[ \t]+|(?=\r?\n|$)))+/)?.[0] || '';
 }
 
-// Use the same boundaries for filtering, highlighting and editing. Skip literal code,
-// commands and URLs so bulk changes cannot rewrite an example or a fragment identifier.
+// Plain prose only; callers have already identified links, code and style
+// delimiters. Preserve raw offsets so renaming a tag edits the text, not its markup.
+export function* plainTags(text, base = 0) {
+  const re = /(?:^|[\s,，;；(（\[【])#([\u4e00-\u9fa5A-Za-z0-9_./-]+)/g;
+  for (const match of text.matchAll(re)) {
+    const name = match[1].replace(/\.+$/, '');
+    if (!validTag(name)) continue;
+    const start = base + match.index + match[0].indexOf('#');
+    yield { name, start, end:start + 1 + name.length };
+  }
+}
+
+function* inlineTags(line, base, depth = 0) {
+  if (depth > 4) return yield* plainTags(line,base);
+  for (const part of inlineSpans(line)) {
+    if (part.kind === 'text')
+      yield* plainTags(line.slice(part.start,part.end),base + part.start);
+    else if (part.kind === 'mark')
+      yield* inlineTags(part.inner,base + part.start + part.marker.length,depth + 1);
+  }
+}
+
 export function* tagTokens(content) {
-  const text = content.replace(/```[\s\S]*?```|`[^`\n]+`|https?:\/\/[^\s<>"]+/g,
-    (part) => part.replace(/[^\r\n]/g, '\0'));
+  const text = content.replace(/```[\s\S]*?```/g,part => part.replace(/[^\r\n]/g,'\0'));
   const prefix = tagPrefix(text);
-  let offset = 0;
+  let at = 0;
   for (const line of text.split('\n')) {
-    const body = offset ? line : line.slice(prefix.length);
-    const limit = looksLikeCommandOrPath(body) ? line.length - body.length : line.length;
-    const re = /(?:^|[\s,，;；(（\[【])#([\u4e00-\u9fa5A-Za-z0-9_./-]+)/g;
-    for (const match of line.slice(0, limit).matchAll(re)) {
-      const name = match[1].replace(/\.+$/, '');
-      if (!validTag(name)) continue;
-      const start = offset + match.index + match[0].indexOf('#');
-      yield { name, start, end: start + 1 + name.length };
-    }
-    offset += line.length + 1;
+    const body = at ? line : line.slice(prefix.length);
+    const prose = linkScheme.test(body.trimStart()) || !looksLikeCommandOrPath(body);
+    yield* inlineTags(prose ? line : line.slice(0,line.length-body.length), at);
+    at += line.length + 1;
   }
 }
 

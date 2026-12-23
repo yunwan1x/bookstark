@@ -3,12 +3,13 @@ import { tableAt, fenceAt, cellBreak } from './blocks.js';
 import { highlight, codeHTML } from './highlight.js';
 import { esc } from '../../ui/dom.js';
 import { safeUrl } from '../navigation/links.js';
-import { filterKey, looksLikeCommandOrPath, tagTokens } from './syntax.js';
+import { filterKey, looksLikeCommandOrPath, plainTags } from './syntax.js';
+import { inlineSpans, linkScheme } from './inline-spans.js';
 
 // Parse a small, explicit Markdown subset. Only our own tags can become HTML.
 function plain(text) {
   let html = '', offset = 0;
-  for (const { name, start, end } of tagTokens(text)) {
+  for (const { name, start, end } of plainTags(text)) {
     html += esc(text.slice(offset, start)) +
       '<button type="button" class="memo-inline-tag" data-filter-tag="' +
       esc(filterKey(name)) + '">#' + esc(name) + '</button>';
@@ -25,84 +26,26 @@ function codeRow(text, hint) {
 }
 
 const styles = { '**': 'strong', '*': 'em', '~~': 's', '==': 'mark' };
-const linkScheme = /^https?:\/\//i;
-const stopURL = /[\s<>"]/;
-const sentenceBreak = /[。！？、；：，…“”‘’「」『』《》〈〉【】〔〕（）]/;
-const trailingProse = /[.,;:!?'\u2026]+$/;
-const pairs = { '(': ')', '[': ']', '{': '}' };
-
-function bareLink(line, start) {
-  const stack = [];
-  let at = start;
-  for (; at < line.length; at++) {
-    const ch = line[at];
-    if (stopURL.test(ch) || sentenceBreak.test(ch)) break;
-    if (pairs[ch]) stack.push(pairs[ch]);
-    else if (ch === ')' || ch === ']' || ch === '}') {
-      if (stack.at(-1) !== ch) break;
-      stack.pop();
-    }
-  }
-  // Interior dots, commas, colons and other query punctuation are significant.
-  // At a bare token's prose boundary a literal trailing mark is ambiguous;
-  // keep it via an explicit Markdown destination or percent-encoding.
-  const address = line.slice(start, at).replace(trailingProse, '');
-  return { address, end: start + address.length };
-}
-
-function namedLink(line, start) {
-  if (line[start] === '<') {
-    const close = line.indexOf('>', start + 1);
-    if (close < 0 || line[close + 1] !== ')') return null;
-    const address = line.slice(start + 1, close);
-    return linkScheme.test(address) && !stopURL.test(address) ? { address, end: close + 2 } : null;
-  }
-  let depth = 0, address = '';
-  for (let at = start; at < line.length; at++) {
-    const ch = line[at];
-    if (stopURL.test(ch)) return null;
-    if (ch === '\\' && /[()]/.test(line[at + 1] || '')) {
-      address += line[++at];
-      continue;
-    }
-    if (ch === ')' && depth === 0) return { address, end: at + 1 };
-    if (ch === '(') depth++;
-    else if (ch === ')') depth--;
-    address += ch;
-  }
-  return null;
-}
-
 function inline(line, depth = 0) {
   if (depth > 4) return plain(line);
-  const patterns = /`([^`]+)`|\[([^\[\]]+)\]\(<?https?:\/\/|https?:\/\/|(\*\*|~~|==|\*)([^\s].*?)\3/gi;
-  let html = '', offset = 0;
-  for (let match; (match = patterns.exec(line));) {
-    const [lead, code, label, marker, inner] = match;
-    const start = match.index;
-    const link = code || marker ? null : label
-      ? namedLink(line, start + label.length + 3) : bareLink(line, start);
-    if ((!code && !marker && !link) || (link && link.end < start + lead.length)) {
-      // A malformed explicit link may still contain a normal bare URL.
-      patterns.lastIndex = label ? start + label.length + 3 : start + lead.length;
-      continue;
-    }
-    html += plain(line.slice(offset, start));
-    if (code) {
-      html += '<code>' + codeHTML(code, highlight(code).tokens) + '</code>';
-    } else if (marker) {
-      const tag = styles[marker];
-      html += '<' + tag + '>' + inline(inner, depth + 1) + '</' + tag + '>';
+  let html = '';
+  for (const part of inlineSpans(line)) {
+    if (part.kind === 'text') html += plain(line.slice(part.start,part.end));
+    else if (part.kind === 'code') html += '<code>' + codeHTML(part.inner, highlight(part.inner).tokens) + '</code>';
+    else if (part.kind === 'mark') {
+      const decorated = inline(part.inner, depth + 1);
+      if (part.marker === '***') html += '<strong><em>' + decorated + '</em></strong>';
+      else {
+        const tag = styles[part.marker];
+        html += '<' + tag + '>' + decorated + '</' + tag + '>';
+      }
     } else {
-      const raw = line.slice(start, link.end);
-      const href = safeUrl(link.address);
+      const raw = line.slice(part.start,part.end), href = safeUrl(part.address);
       html += href ? '<a class="memo-ext-link" target="_blank" rel="noopener noreferrer" href="' +
-        esc(href) + '">' + esc(label || raw) + '</a>' : esc(raw);
-      patterns.lastIndex = link.end;
+        esc(href) + '">' + esc(part.label || raw) + '</a>' : esc(raw);
     }
-    offset = patterns.lastIndex;
   }
-  return html + plain(line.slice(offset));
+  return html;
 }
 
 function table({rows,align}) {

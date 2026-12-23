@@ -55,7 +55,7 @@ async function fixture() {
     const dispatch=tr=>{state=tr.state;sync();};
     const view={get state(){return state;},dispatch};
     editors.set(input,{
-      replace(a,b,t,l,r){dispatch(state.update({changes:{from:a,to:b,insert:t},selection:{anchor:a+l,head:a+r},userEvent:'input.format'}));},
+      replace(a,b,t,l,r,changes){dispatch(state.update({changes:changes ?? {from:a,to:b,insert:t},selection:{anchor:a+l,head:a+r},userEvent:'input.format'}));},
       history:op=>(op==='undo'?cm.undo:cm.redo)(view)
     });
     sync();(await module('features/notes/insert.js')).bindInsertTools(input);
@@ -131,4 +131,61 @@ test('archive always copies whole notes; command results stay snippets, active/h
   assert.deepEqual(rows('notes','npm'),[{id:'active',text:active,snippet:false}]);
   assert.deepEqual(rows('all','npm'),[{id:'active',text:active,snippet:false},{id:'active',text:'npm run test',snippet:true}]);
   assert.deepEqual(rows('archive','本周'),[]);f.prefs.showNotes=false;assert.deepEqual(rows('archive',''),[]);
+});
+
+test('converting a mixed checklist preserves completed rows; a uniformly formatted selection removes the format',async()=>{
+  const f=await fixture(), {renderNoteBody}=await f.module('features/notes/commands.js');
+  const initial='- [x] 买米\n- [ ] 买菜\n买盐\n- [X] 买糖';
+  const e=await f.edit(initial); e.click('task');
+  const expected='- [x] 买米\n- [ ] 买菜\n- [ ] 买盐\n- [X] 买糖';
+  assert.equal(e.input.value,expected);assert.equal((renderNoteBody(expected).match(/ checked/g)||[]).length,2);
+  e.click('undo');assert.equal(e.input.value,initial);
+  e.click('redo');assert.equal(e.input.value,expected);
+  e.click('task');assert.equal(e.input.value,'买米\n买菜\n买盐\n买糖');
+  const whole=await f.edit('- [x] 甲\n- [X] 乙');whole.click('task');assert.equal(whole.input.value,'甲\n乙');
+});
+test('bold and italic compose on the same selection in either order, and can be removed independently',async()=>{
+  const f=await fixture(), {renderNoteBody}=await f.module('features/notes/commands.js');
+  for(const [first,mark,second,other] of [['bold','**','italic','*'],['italic','*','bold','**']]){
+    const e=await f.edit('明天开会');e.click(first);e.click(second);
+    assert.equal(e.input.value,'***明天开会***');
+    assert.match(renderNoteBody(e.input.value),/<strong><em>明天开会<\/em><\/strong>/);
+    e.click('undo');assert.equal(e.input.value,mark+'明天开会'+mark);
+    e.click('redo');assert.equal(e.input.value,'***明天开会***');
+    assert.equal(e.input.value.slice(e.input.selectionStart,e.input.selectionEnd),'明天开会');
+    e.click(first);assert.equal(e.input.value,other+'明天开会'+other);
+    e.click(second);assert.equal(e.input.value,'明天开会');
+    const r=await f.edit('***甲***');r.click(first);assert.equal(r.input.value,other+'甲'+other);
+    const lines=await f.edit('昨天\n今天');lines.click(first);lines.click(second);
+    assert.equal(lines.input.value,'***昨天***\n***今天***');
+    assert.equal((renderNoteBody(lines.input.value).match(/<strong><em>/g)||[]).length,2);
+    lines.click(first);assert.equal(lines.input.value,other+'昨天'+other+'\n'+other+'今天'+other);
+  }
+});
+test('tag indexing keeps the same offsets as formatted text and the saved card; URLs and code stay literal',async()=>{
+  const f=await fixture(), {parseTags,changeTag}=await f.module('features/notes/syntax.js');
+  const {renderNoteBody}=await f.module('features/notes/commands.js');
+  for(const style of ['bold','italic','strike','highlight']){
+    const text='周报记录： #差旅 支出',i=text.indexOf('#'),e=await f.edit(text,i,i+3);e.click(style);
+    assert.deepEqual(Array.from(parseTags(e.input.value)),['差旅']);
+    assert.match(renderNoteBody(e.input.value),/data-filter-tag="差旅"/);
+    assert.equal(changeTag(e.input.value,'差旅','工作'),e.input.value.replace('#差旅','#工作'));
+  }
+  for(const link of ['https://example.org/guide#section','[资料](https://example.org/guide#section)','[资料](<https://example.org/路径，保留#section>)']){
+    const text='参考 '+link+'，#项目';
+    assert.deepEqual(Array.from(parseTags(text)),['项目']);
+    assert.equal(changeTag(text,'项目','工作'),'参考 '+link+'，#工作');
+    assert.match(renderNoteBody(text),/data-filter-tag="项目"/);
+    assert.doesNotMatch(renderNoteBody(text),/data-filter-tag="section"/);
+  }
+  for(const text of ['https://example.org/#工作','`echo #工作`','```sh\necho #工作\n```','docker logs web #工作'])
+    assert.deepEqual(Array.from(parseTags(text)),[]);
+});
+
+test('emphasising only the middle of a formatted word retains both untouched sides and works after redo',async()=>{
+  const f=await fixture(), {renderNoteBody}=await f.module('features/notes/commands.js');
+  const a=await f.edit('**甲乙丙丁**',3,5);a.click('italic');
+  assert.match(renderNoteBody(a.input.value),/<strong>甲<\/strong><strong><em>乙丙<\/em><\/strong><strong>丁<\/strong>/);
+  a.click('undo');assert.equal(a.input.value,'**甲乙丙丁**');
+  a.click('redo');assert.match(renderNoteBody(a.input.value),/<em>乙丙<\/em>/);
 });

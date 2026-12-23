@@ -128,7 +128,7 @@ async function pruneManualFiles(files, db, committed) {
   }
 }
 
-async function publishManual(files, bytes) {
+async function publishManual(files, bytes, verify) {
   const db = manualDB();
   if (!db?.get || !db?.batch) throw Error('Manual snapshot index requires the connected workspace');
   const old = await readManualIndex(db);
@@ -153,6 +153,14 @@ async function publishManual(files, bytes) {
   const stored = new Uint8Array(await files.read(file));
   if (stored.length !== bytes.length || !stored.every((byte, i) => byte === bytes[i])) throw Error('Invalid staged snapshot');
 
+  if (verify) {
+    try { await verify(); }
+    catch (err) {
+      // This unique, unpublished staging file isn't reachable from either history entry.
+      try { await files.remove(file); } catch { /* A later successful save can prune this orphan. */ }
+      throw err;
+    }
+  }
   const value = { format: manualFormat, latest: file, previous };
   let committed;
   try {
@@ -168,11 +176,11 @@ async function publishManual(files, bytes) {
   await pruneManualFiles(files, db, committed);
 }
 
-export async function saveWorkspaceSnapshot(data, automatic = false) {
+export async function saveWorkspaceSnapshot(data, automatic = false, verify) {
   const files = window.BookStark.files;
   if (!automatic) {
     const bytes = encode({ ...data, snapshotTime: Date.now() });
-    const operation = manualTail.then(() => publishManual(files, bytes));
+    const operation = manualTail.then(() => publishManual(files, bytes, verify));
     manualTail = operation.catch(() => {});
     return operation;
   }

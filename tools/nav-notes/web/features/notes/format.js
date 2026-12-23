@@ -2,6 +2,7 @@ import { editorFor, focusText } from './live-markdown.js';
 import { fenceAt, tableAt } from './blocks.js';
 import { picture } from './images.js';
 import { tagPrefix } from './syntax.js';
+import { inlineSpans } from './inline-spans.js';
 
 const marks = { bold: '**', italic: '*', strike: '~~', highlight: '==', code: '`' };
 const prefixes = { h1: '# ', h2: '## ', h3: '### ', task: '- [ ] ', bullet: '- ', numbered: '1. ', quote: '> ' };
@@ -10,7 +11,7 @@ const prefixPattern = /^(?:#{1,3} |[-*] (?:\[[ xX]\] )?|\d+\. |> )/;
 function clearFormat(text) {
   return text.split('\n').map(line => line.replace(prefixPattern, '')
     .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, '$1')
-    .replace(/(\*\*|~~|==|`|\*)(.+?)\1/g, '$2')).join('\n');
+    .replace(/(\*\*\*|\*\*|~~|==|`|\*)(.+?)\1/g, '$2')).join('\n');
 }
 
 // One transaction per toolbar action keeps Markdown offsets and undo in sync.
@@ -18,16 +19,35 @@ function replace(input, start, end, value, left = value.length, right = left) {
   editorFor(input).replace(start, end, value, left, right);
 }
 
+function replaceStyle(input, start, end, value, left, right) {
+  const original = input.value.slice(start,end);
+  // Inserting/removing style wrappers must not replace every selected letter:
+  // CM can then map normal, reverse, undo and redo selections through the marks.
+  let changes;
+  const wrapped = original ? value.indexOf(original) : -1;
+  const unwrapped = value ? original.indexOf(value) : -1;
+  if (wrapped !== -1) {
+    changes = [];
+    if (wrapped) changes.push({from:start,insert:value.slice(0,wrapped)});
+    if (wrapped + original.length < value.length) changes.push({from:end,insert:value.slice(wrapped + original.length)});
+  } else if (unwrapped !== -1) {
+    changes = [];
+    if (unwrapped) changes.push({from:start,to:start + unwrapped});
+    if (unwrapped + value.length < original.length) changes.push({from:start + unwrapped + value.length,to:end});
+  }
+  editorFor(input).replace(start, end, value, left, right, changes);
+}
+
 // The editor and saved cards parse inline styles one physical line at a time.
 // Keep list/heading prefixes, attachment rows and literal blocks as Markdown,
 // rather than putting their syntax inside a pair of formatting marks.
 function multilineMark(input, start, end, mark) {
   const value = input.value, lines = value.split('\n'), add = [], strip = [];
-  function wrap(text) {
+  function wrap(text, marker = mark) {
     const inner = text.trim();
     if (!inner) return text;
     const i = text.indexOf(inner);
-    return text.slice(0, i) + mark + inner + mark + text.slice(i + inner.length);
+    return text.slice(0, i) + marker + inner + marker + text.slice(i + inner.length);
   }
   const gap = (a, b) => {
     if (a < b) {
@@ -46,16 +66,24 @@ function multilineMark(input, start, end, mark) {
       let pos = from;
       // Treat already styled runs separately, including runs only partly inside
       // the selection. Live selections can start/end inside their hidden marks.
-      for (const m of value.slice(base, at + line.length).matchAll(/(`)([^`]+)\1|(\*\*|~~|==|\*)([^\s].*?)\3/g)) {
-        if (m[3] !== mark) continue;
-        const a = base + m.index, b = a + m[0].length;
+      for (const part of inlineSpans(value.slice(base, at + line.length))) {
+        if (part.kind !== 'mark') continue;
+        const old = part.marker, stars = mark[0] === '*' && old[0] === '*';
+        if (old !== mark && !stars) continue;
+        const a = base + part.start, b = base + part.end;
         if (b <= from || a >= to) continue;
         gap(pos, Math.min(to, a));
-        const lo = Math.max(from, a + mark.length), hi = Math.min(to, b - mark.length);
+        const lo = Math.max(from, a + old.length), hi = Math.min(to, b - old.length);
         if (lo < hi) {
-          const left = wrap(value.slice(a + mark.length, lo));
-          const right = wrap(value.slice(hi, b - mark.length));
-          strip.push({a, b, t:left + value.slice(lo, hi) + right, left:left.length, right:right.length});
+          // * and ** are independent styles. *** carries both, so toggling
+          // one preserves the other instead of peeling an arbitrary asterisk.
+          const present = !stars || (old.length & mark.length);
+          const nextMark = stars ? '*'.repeat(old.length ^ mark.length) : '';
+          const left = wrap(value.slice(a + old.length, lo), old);
+          const right = wrap(value.slice(hi, b - old.length), old);
+          const middle = wrap(value.slice(lo, hi), nextMark);
+          (present ? strip : add).push({a, b, t:left + middle + right,
+            left:left.length + nextMark.length, right:right.length + nextMark.length});
         }
         pos = b;
       }
@@ -72,27 +100,32 @@ function multilineMark(input, start, end, mark) {
   let output = '', pos = left;
   for (const e of edits) { output += value.slice(pos, e.a) + e.t; pos = e.b; }
   output += value.slice(pos, right);
-  return replace(input, left, right, output, first.a < start ? first.left : 0,
+  return replaceStyle(input, left, right, output, first.a < start ? first.left : 0,
     output.length - (last.b > end ? last.right : 0));
 }
 
 export function format(input, type, slash = false) {
   focusText(input);
   if (type === 'undo' || type === 'redo') return editorFor(input).history(type);
-  const { value, selectionEnd: end } = input;
-  const start = input.selectionStart - (slash ? 1 : 0);
+  const value = input.value;
+  const end = Math.max(input.selectionStart,input.selectionEnd);
+  const start = Math.min(input.selectionStart,input.selectionEnd) - (slash ? 1 : 0);
   const selected = slash ? '' : value.slice(start, end);
   const put = (...args) => replace(input, start, end, ...args);
   const mark = marks[type];
   if (mark) {
-    if (type !== 'code' && selected.includes('\n')) return multilineMark(input, start, end, mark);
+    const eol = value.indexOf('\n',end);
+    if (type !== 'code' && (selected.includes('\n') ||
+        selected && mark[0] === '*' && value.slice(value.lastIndexOf('\n', start - 1) + 1,
+          eol === -1 ? value.length : eol).includes('*')))
+      return multilineMark(input, start, end, mark);
     if (selected.startsWith(mark) && selected.endsWith(mark) && selected.length > 2 * mark.length) {
       const clean = selected.slice(mark.length, -mark.length);
-      return put(clean, 0, clean.length);
+      return replaceStyle(input, start, end, clean, 0, clean.length);
     }
     if (value.slice(Math.max(0, start - mark.length), start) === mark && value.startsWith(mark, end))
-      return replace(input, start - mark.length, end + mark.length, selected, 0, selected.length);
-    return put(mark + selected + mark, mark.length, mark.length + selected.length);
+      return replaceStyle(input, start - mark.length, end + mark.length, selected, 0, selected.length);
+    return replaceStyle(input, start, end, mark + selected + mark, mark.length, mark.length + selected.length);
   }
   if (type === 'link') {
     const isUrl = /^https?:\/\//i.test(selected);
@@ -123,8 +156,9 @@ export function format(input, type, slash = false) {
   if (!prefixes[type]) return;
   const rows = line.split('\n');
   const strip = rows.every(row => type === 'numbered' ? /^\d+\. /.test(row)
-    : row.match(prefixPattern)?.[0] === prefixes[type]);
+    : type === 'task' ? /^[-*] \[[ xX]\] /.test(row) : row.match(prefixPattern)?.[0] === prefixes[type]);
   const result = rows.map((row, index) => {
+    if (!strip && type === 'task' && /^[-*] \[[ xX]\] /.test(row)) return '-' + row.slice(1);
     const prefix = type === 'numbered' ? (index + 1) + '. ' : prefixes[type];
     return (strip ? '' : prefix) + row.replace(prefixPattern, '');
   }).join('\n');

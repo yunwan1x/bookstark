@@ -21,6 +21,34 @@ function host(seed=initial()) {
   h.ids=()=>[...h.rows.values()].filter(r=>r.bucket==='notes'&&r.value).map(r=>r.id).sort();
   return h;
 }
+function enableManualFiles(h) {
+  const files = new Map(), index = new Map();
+  h.manual = {
+    files, index,
+    read(slot = 'latest') {
+      return JSON.parse(Buffer.from(files.get(index.get('manual').value[slot])).toString());
+    },
+    attach(win) {
+      win.BookStark.files = {
+        async read(path) { if (!files.has(path)) throw Error('file_not_found'); return files.get(path).slice(); },
+        async write(path, bytes) { files.set(path, Uint8Array.from(bytes)); await h.manual.afterStage?.(); return {}; },
+        async list() { return [...files.keys()].map(path => ({path,is_directory:false})); },
+        async remove(path) { files.delete(path); },
+      };
+      const open = win.BookStark.db.open;
+      win.BookStark.db.open = ns => ns !== 'nav-snapshot-history' ? open(ns) : {
+        async get(_bucket,id) { return index.get(id) || null; },
+        async batch([row], opts) {
+          assert.equal(opts.onlineOnly,true);
+          if ((index.get(row.id)?.version || 0) !== row.version) throw Error('record_conflict');
+          const next = structuredClone({...row,version:row.version+1});
+          index.set(row.id,next); return {rows:[next],offlineQueued:false};
+        },
+      };
+    }
+  };
+}
+
 async function tab(h,navOnly=false,feed=true) {
   const elements=new Map(), notifications=[], downloads=[], opts={}; let dialogCount=0;
   const el=id=>{if(!elements.has(id)) elements.set(id,{id,value:'',hidden:true,disabled:false,open:false,
@@ -63,7 +91,9 @@ async function tab(h,navOnly=false,feed=true) {
   class URLs extends URL {static createObjectURL(b){return URL.createObjectURL(b);}static revokeObjectURL(k){URL.revokeObjectURL(k);}}
   const doc={addEventListener:noop,dispatchEvent:noop,getElementById:el,querySelector:()=>opts.editorOpen?{}:null,querySelectorAll:()=>[],
     body:{append:noop},createElement(tag){return tag==='a'?{click(){downloads.push(require('node:buffer').resolveObjectURL(this.href));URL.revokeObjectURL(this.href);}}:el('new:'+tag);}};
-  const cx=vm.createContext({window:win,document:doc,localStorage:{getItem:k=>k.includes('view_prefs')?JSON.stringify({defaultView:navOnly?'nav':'notes'}):null,setItem:noop},
+  if (h.local) delete win.BookStark;
+  h.manual?.attach(win);
+  const cx=vm.createContext({confirm:message=>{(opts.confirmations??=[]).push(message);return opts.confirm?.(message)??true;},window:win,document:doc,navigator:h.local?{locks:require('./fixtures/local-lock.cjs').lockFor(h.local)}:{},localStorage:h.local||{getItem:k=>k.includes('view_prefs')?JSON.stringify({defaultView:navOnly?'nav':'notes'}):null,setItem:noop},
     sessionStorage:{getItem:()=>null},structuredClone,crypto:webcrypto,TextEncoder,TextDecoder,Blob,File,URL:URLs,Uint8Array,Uint16Array,Uint32Array,Int32Array,ArrayBuffer,
     setTimeout:()=>0,clearTimeout:noop,console,Event:class{},CustomEvent:class{}});
   const stubs={
@@ -212,4 +242,117 @@ test('repeated outside edits on consecutive confirmation attempts never silently
   }
   assert.equal((await tab(h)).store.data.notes.length,4);
   await b.pick(zip);await b.replace();assert.match(b.last(),/^已恢复 0 个网址，1 条速记/);assert.deepEqual(h.ids(),['n1']);
+});
+
+test('manual snapshot captures latest confirmed notes and not an old reader or its open draft',async()=>{
+  const h=host();enableManualFiles(h);
+  const a=await tab(h),b=await tab(h);
+  const snap=()=>b.el('saveSnapshotBtn').onclick();
+  await snap();
+  await a.add('n2','另一个窗口已经保存的笔记');
+  b.el('noteInput').value='尚未提交的草稿';
+  await snap();
+  assert.equal(b.last(),'工作区快照已保存');
+  assert.deepEqual(h.manual.read().notes.map(n=>n.id),['n1','n2']);
+  assert.deepEqual(h.manual.read('previous').notes.map(n=>n.id),['n1']);
+  assert.equal(b.el('noteInput').value,'尚未提交的草稿');
+  assert.equal(b.store.data.notes.length,1);
+  const previous=plain(h.manual.index.get('manual')), oldFiles=[...h.manual.files.keys()].sort();
+  b.opts.offline=true;await snap();assert.equal(b.last(),'工作区快照保存失败');b.opts.offline=false;
+  assert.deepEqual(plain(h.manual.index.get('manual')),previous);
+  assert.deepEqual([...h.manual.files.keys()].sort(),oldFiles);
+  h.manual.afterStage=async()=>{delete h.manual.afterStage;await a.add('late','暂存完成前发生了变更');};
+  await snap();assert.equal(b.last(),'工作区快照保存失败');
+  assert.deepEqual(plain(h.manual.index.get('manual')),previous);
+  assert.deepEqual([...h.manual.files.keys()].sort(),oldFiles);
+  assert.equal(b.el('noteInput').value,'尚未提交的草稿');
+});
+
+test('clear previews all confirmed rows even in a stale/lazy window, preserves settings and manual history, and cold-opens empty',async()=>{
+  for (const lazy of [false,true]) {
+    const custom={...settings,groupOrder:['留存分组'],untouched:'settings-marker'};
+    const h=host([row('settings','workspace',custom),initial()[1],row('links','l1',{rank:0,item:{id:'l1',title:'分类网址'}}),
+      row('trash','t1',{rank:0,item:{id:'t1',kind:'notes',item:note('trash1','回收站笔记')}}),
+      row('other','untouched',{example:'different bucket'})]);
+    enableManualFiles(h);const a=await tab(h),b=await tab(h,lazy);
+    await a.add('n2','别处保存');await a.el('saveSnapshotBtn').onclick();
+    const history=plain(h.manual.index.get('manual')),files=[...h.manual.files.keys()];
+    const setBefore=structuredClone(h.rows.get(key(row('settings','workspace'))));
+    const otherBefore=structuredClone(h.rows.get(key(row('other','untouched'))));
+    const n=h.log.length; b.opts.confirm=()=>false;await b.el('clearSamplesBtn').onclick();
+    assert.equal(h.log.length,n);assert.deepEqual(h.ids(),['n1','n2']);
+    b.opts.confirm=()=>true;await b.el('clearSamplesBtn').onclick();
+    assert.match(b.opts.confirmations.at(-1),/1 个网址、2 条速记、回收站 1 项/);
+    assert.equal(b.last(),'已清空网址、速记和回收站');assert.equal(h.log.length,n+1);
+    assert.equal(h.log.at(-1).options.onlineOnly,true);
+    assert.deepEqual(h.log.at(-1).incoming.map(r=>[r.bucket,r.id,r.value]).sort(),
+      [['notes','n1',null],['notes','n2',null],['links','l1',null],['trash','t1',null]].sort());
+    const cold=(await tab(h)).store.data;assert.deepEqual([cold.links.length,cold.notes.length,cold.trash.length],[0,0,0]);
+    assert.deepEqual(h.rows.get(key(row('settings','workspace'))),setBefore);
+    assert.deepEqual(h.rows.get(key(row('other','untouched'))),otherBefore);
+    assert.deepEqual(plain(h.manual.index.get('manual')),history);assert.deepEqual([...h.manual.files.keys()],files);
+  }
+});
+
+test('clear refuses changed previews and preserves the unconfirmed concurrent insert after preflight; no destructive retry',async()=>{
+  for(const feed of [true,false]) {
+    const h=host(),a=await tab(h),b=await tab(h,false,feed),clear=()=>b.el('clearSamplesBtn').onclick();
+    b.opts.confirm=()=>{ b.opts.beforeRead=async()=>{delete b.opts.beforeRead; await a.add('earlier','确认后、最终检查前新增');};return true;};
+    await clear();assert.deepEqual(h.ids(),['earlier','n1']);assert.match(b.last(),/重新确认/);
+    assert(!h.log.some(w=>w.incoming.some(r=>r.value===null)));
+    b.opts.confirm=()=>true;
+    b.opts.beforeBatch=async()=>{delete b.opts.beforeBatch;await a.add('later','最终检查后新增');};
+    await clear();
+    assert.match(b.last(),/新变化.*1 条速记/);assert.doesNotMatch(b.last(),/已清空/);
+    assert.deepEqual(h.ids(),['later']);assert.deepEqual(plain(b.store.data.notes.map(n=>n.id)),['later']);
+    assert.deepEqual(plain((await tab(h)).store.data.notes.map(n=>n.id)),['later']);
+    assert.equal(h.log.filter(w=>w.incoming.some(r=>r.value===null)).length,1);
+    assert.equal(b.opts.confirmations.length,2);
+  }
+});
+
+test('clear never claims success on read/write denial or a lost receipt and blocks an active editor',async()=>{
+  for(const fault of ['read','write','lost','editor','draft']) {
+    const h=host(),b=await tab(h),clear=()=>b.el('clearSamplesBtn').onclick();
+    if(fault==='read')b.opts.offline=true;
+    if(fault==='write')b.opts.beforeBatch=()=>{throw Error('forbidden');};
+    if(fault==='lost')b.opts.afterBatch=()=>{throw Error('lost acknowledgement');};
+    if(fault==='editor')b.opts.editorOpen=true;
+    if(fault==='draft')b.el('noteInput').value='未提交的文字';
+    await clear();
+    assert.doesNotMatch(b.last(),/已清空/);
+    assert.match(b.last(),/未能确认清空|请先保存/);
+    assert.deepEqual(h.ids(),fault==='lost'?[]:['n1']);
+    assert.equal(h.log.length,['write','lost'].includes(fault)?1:0);
+    if(fault==='draft')assert.equal(b.el('noteInput').value,'未提交的文字');
+  }
+});
+
+test('clear does not overwrite a same-row update during CAS or automatically repeat an uncertain write',async()=>{
+  for(const fault of ['changed','readback']) {
+    const h=host(), a=await tab(h),b=await tab(h);
+    if(fault==='changed')b.opts.beforeBatch=async()=>{
+      delete b.opts.beforeBatch;
+      await a.save({notes:[note('n1','确认后对同一条的更新')]});
+    };
+    else b.opts.afterBatch=()=>{b.opts.beforeRead=()=>{throw Error('readback denied');};};
+    await b.el('clearSamplesBtn').onclick();
+    assert.doesNotMatch(b.last(),/已清空/);
+    assert.match(b.last(),fault==='changed'?/重新确认/:/未能确认/);
+    const fresh=(await tab(h)).store.data;
+    assert.deepEqual(plain(fresh.notes.map(n=>n.content)),fault==='changed'?['确认后对同一条的更新']:[]);
+    assert.equal(h.log.filter(w=>w.incoming.some(r=>r.value===null)).length,1);
+  }
+});
+
+test('standalone clear retains its Web Lock and strict stale-view rejection, fresh retry can clear',async()=>{
+  const items=new Map(),workspace='bookstark_nav_notes_v1';
+  const local={getItem:k=>items.get(k)??null,setItem:(k,v)=>items.set(k,String(v))};
+  local.setItem(workspace,JSON.stringify({...settings,links:[],notes:[note('n1','初始')],trash:[]}));
+  const h={local};const a=await tab(h),b=await tab(h);
+  assert(await a.store.commitData({notes:[...a.store.data.notes,note('n2','另一窗口保存')]},'fixture'));
+  await b.el('clearSamplesBtn').onclick();
+  assert.match(b.last(),/另一窗口/);assert.deepEqual(JSON.parse(local.getItem(workspace)).notes.map(n=>n.id),['n1','n2']);
+  const c=await tab(h);await c.el('clearSamplesBtn').onclick();
+  assert.equal(c.last(),'已清空网址、速记和回收站');assert.equal(JSON.parse(local.getItem(workspace)).notes.length,0);
 });

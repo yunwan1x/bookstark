@@ -20,6 +20,8 @@ async function currentView() {
   return { data: validateData(data), local: data };
 }
 
+const counts = d => d.links.length + ' 个网址、' + d.notes.length + ' 条速记、回收站 ' + (d.trash?.length || 0) + ' 项';
+
 async function restore(source, images = new Map()) {
   const parsed = validateData(source);
   const view = await currentView();
@@ -101,7 +103,10 @@ async function snapshot(save, slot = 0) {
   try {
     if (save) {
       $('saveSnapshotBtn').disabled = true;
-      await saveWorkspaceSnapshot(data);
+      // Save confirmed workspace records, not this tab's stale list or its unsaved editor.
+      const view = await currentView();
+      await saveWorkspaceSnapshot(view.data, false,
+        view.index ? () => records.checkBackupView(view, validateData) : undefined);
       showToast('工作区快照已保存');
     } else await restore((await readSnapshot(slot)).data);
   } catch (err) {
@@ -168,10 +173,38 @@ export function bindBackup() {
     if (!saveViewPrefs()) event.target.checked = viewPrefs.autoSnapshot = !event.target.checked;
     if (viewPrefs.autoSnapshot) scheduleSnapshot();
   };
+  let clearing = false;
   $('clearSamplesBtn').onclick = async () => {
+    if (clearing) return;
     closeSettingsMenu();
-    if (!confirm('确定永久清空全部网址、速记和回收站吗？建议先导出备份。')) return;
-    if (!(await commitData({ links: [], notes: [], trash: [], groupOrder: [] }, '已清空', false, { strict: true }))) return;
+    clearing = true;
+    let result;
+    try {
+      if (window.BookStark?.db) {
+        const view = await currentView();
+        const active = () => {
+          if (document.querySelector('#editNoteForm[data-inline],#noteDialog[open],#linkDialog[open]') ||
+              $('noteInput')?.value?.trim()) throw Error('请先保存或收起正在编辑的内容，再重新确认清空');
+          return true;
+        };
+        active();
+        if (!confirm('确定永久清空当前工作区的' + counts(view.data) + '吗？建议先导出备份。')) return;
+        // Never erase rows outside the confirmed view, nor rewrite the workspace settings.
+        result = await records.restoreBackupView(view, { ...view.raw, links: [], notes: [], trash: [] },
+          validateData, acceptRestoredData, active);
+        if (!result) return;
+      } else {
+        if (!confirm('确定永久清空全部网址、速记和回收站吗？建议先导出备份。')) return;
+        if (!(await commitData({ links: [], notes: [], trash: [], groupOrder: [] }, '已清空', false, { strict: true }))) return;
+      }
+    } catch (err) {
+      const message = err.message || '';
+      showToast(message.includes('工作区已变化') ? '工作区已有变化，请核对后重新确认清空'
+        : message.includes('正在编辑') ? message : '未能确认清空结果，请检查连接与权限后重新核对');
+      return;
+    } finally {
+      clearing = false;
+    }
     $('globalSearch').value = state.searchQuery = '';
     state.linkView = 'all';
     state.selecting = state.todoOnly = false;
@@ -180,6 +213,8 @@ export function bindBackup() {
     state.activeGroup = 'ALL';
     state.activeTag = 'ALL';
     renderAll();
-    showToast('已清空网址、速记和回收站');
+    showToast(result === 'concurrent'
+      ? '清空期间工作区有新变化，已保留并重新读取：' + counts(data) + '。请核对'
+      : '已清空网址、速记和回收站');
   };
 }

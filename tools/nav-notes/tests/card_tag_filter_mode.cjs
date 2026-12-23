@@ -8,7 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const web = path.resolve(process.env.NAV_PACKAGE || path.join(__dirname, '../web'));
 
-async function fixture() {
+async function fixture(extra = []) {
   const items = [
     ['work-open','#工作 #ALL\n- [ ] 海报还有一件事',true,false],
     ['work-done','#工作 #ALL\n- [x] 海报已经归档到资料夹',false,false],
@@ -17,6 +17,7 @@ async function fixture() {
     ['other-open','#生活\n- [ ] 买面包',false,false],
     ['untagged-open','- [ ] 尚未分类的待办',false,false],
     ['untagged-done','无标签普通记录',false,false],
+    ...extra,
   ];
   const notes = items.map(([id,content,pinned,archived], i) => ({
     id,content,pinned,archived,createdAt:1790000000000-i,updatedAt:1790000000000-i,
@@ -133,4 +134,18 @@ test('explicit to-do, existing search and ordinary sidebar archive/pin filters s
   f.todo();assert.equal(f.read().mode,false);
   f.setSearch('');f.side('PINNED');assert.deepEqual(f.read().ids,['work-open']);
   f.side('ARCHIVED');assert.deepEqual(f.read().ids,['work-archived']);
+});
+
+test('clicking a tag after Chinese URL punctuation or within inline styles keeps its own note in the results',async()=>{
+  const group=[
+    ['url','参考 https://example.org/a#section，#项目',false,false],
+    ['named','参考 [资料](https://example.org/a#section)，#项目',false,false],
+    ['styled','记录 **#项目** 中的开支',false,false],
+    ['plain','#项目 通常标签',false,false],
+  ];
+  const f=await fixture(group);
+  for(const id of ['url','named','styled']) {
+    await f.card(id,'项目');assert.equal(f.read().tag,'项目');
+    assert.deepEqual(f.read().ids,group.map(([id])=>id));
+  }
 });
