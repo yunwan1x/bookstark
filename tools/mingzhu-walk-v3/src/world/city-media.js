@@ -26,6 +26,21 @@ function faceGeometry(T,plates){
   for(const [name,values,n] of [['position',positions,3],['uv',uv,2],['adCycle',cycle,4]])g.setAttribute(name,new T.Float32BufferAttribute(values,n));
   if(plates.length)g.computeBoundingSphere();return g;
 }
+// Fixed folded wall displays use the same atlas coordinates and lighting as the street plates.
+// The cumulative horizontal distance provides a single image over the bend rather than one copy per face.
+export function foldedDisplayGeometry(T,points,bottom,top,id){
+  const lengths=[0];
+  for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+  const width=lengths.at(-1),[l,b,r,t]=adUV(id,false),positions=[],uv=[],cycle=[];
+  for(let i=1;i<points.length;i++)for(const [j,v] of [[i-1,0],[i,0],[i,1],[i-1,0],[i,1],[i-1,1]]){
+    positions.push(points[j][0],bottom+(top-bottom)*v,points[j][1]);
+    uv.push(l+(r-l)*lengths[j]/width,b+(t-b)*v);
+    cycle.push(0,0,1,0); // static luminous stock art; no second address or dissolve phase
+  }
+  const g=new T.BufferGeometry();
+  for(const [name,values,n] of [['position',positions,3],['uv',uv,2],['adCycle',cycle,4]])g.setAttribute(name,new T.Float32BufferAttribute(values,n));
+  g.computeBoundingSphere();return g;
+}
 // A shallow, view-dependent patch below each illuminated street display uses the same artwork as its glass.
 function pavementLight(T,scene,art){
   const weather={value:0};
@@ -190,6 +205,10 @@ export function cityMedia(T,scene,ground){
     const object=new T.Mesh(faceGeometry(T,[p]),art.material);object.name=p.form+' · '+campaigns[id].title;parent.add(object);rooms.add(object);
     return object;
   }
+  function foldedDisplay(points,bottom,top,id){
+    const object=new T.Mesh(foldedDisplayGeometry(T,points,bottom,top,id),art.material);
+    object.name='连续转角电子屏 · '+campaigns[id].title;scene.add(object);return object;
+  }
   function refresh(x,z,overview,smooth){
     const mode=overview?'map':smooth?'walk':'detail';
     if(mode===oldMode&&Math.hypot(x-cx,z-cz)<4)return;
@@ -212,7 +231,7 @@ export function cityMedia(T,scene,ground){
       frameMesh.setMatrixAt(i,matrix);frameMesh.setColorAt(i++,color.set(shade));}
       frameMesh.count=i;frameMesh.visible=i>0;frameMesh.instanceMatrix.needsUpdate=true;if(frameMesh.instanceColor)frameMesh.instanceColor.needsUpdate=true;}
   }
-  return {art,sites,brands,rooms,replacements,shopfronts,streets,indoor,get visible(){return selectedCount;},
+  return {art,sites,brands,rooms,replacements,shopfronts,streets,indoor,foldedDisplay,get visible(){return selectedCount;},
     update:refresh,setWeather:key=>{art.dark.value=DARK[key]??0;spill.weather.value=key==='rain'?1:0;
     spill.mesh.visible=art.dark.value>.25&&(spill.mesh.geometry.getAttribute('position')?.count??0)>0;}};
 }
