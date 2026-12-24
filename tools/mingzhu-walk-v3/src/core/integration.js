@@ -913,7 +913,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   const {luogangGate,southP4}=regionalSites;
   __mzLuogang.views[luogangGate.pin]={label:luogangGate.name,pose:transferPose(luogangGate)};
   for(const [key,spot] of Object.entries(__mzLuogang.views))e9[key]=spot.pose;
-  __mzSouth=hefeiSouth(ctx,U,southMap,K,{mapFill:R,solid:(...box)=>G.push(box)});
+  __mzSouth=hefeiSouth(ctx,U,southMap,K,{mapFill:R,solid:(...box)=>G.push(box),parkedPassengers:__mzParkedPassengerFleet});
   __mzSouth.views[southP4.pin]={label:southP4.name,pose:transferPose(southP4)};
   for(const [key,spot] of Object.entries(__mzSouth.views))e9[key]=spot.pose;
   Object.assign(e9,__mzSouth.entrances);
@@ -2282,13 +2282,17 @@ function __mzRegisterParking(proxy){
 }
 const __mzWanzhiParkingBays=[];
 let __mzWanzhiParkingCenter,__mzWanzhiParking;
+function __mzParkedPassengerFleet(bays,{center,name,castShadow}){
+  return createStaticPassengerFleet({T:__mzTHREE,bays,center,
+    finishMaterial:finishVehicleMaterial,wheels:Vd.wheelShapes,wheelMaterial:Ud,
+    contactGeometry:Wd,contactMaterial:qd,name,castShadow});
+}
 function __mzCullWanzhiParking(viewX,viewZ,range){
   if(__mzWanzhiParking||!__mzWanzhiParkingBays.length)return;
   const center=__mzWanzhiParkingCenter??=staticPassengerCenter(__mzWanzhiParkingBays),[x,z]=center;
   if((viewX-x)**2+(viewZ-z)**2>=range*range)return;
-  __mzWanzhiParking=createStaticPassengerFleet({T:__mzTHREE,bays:__mzWanzhiParkingBays,center,
-    finishMaterial:finishVehicleMaterial,wheels:Vd.wheelShapes,wheelMaterial:Ud,
-    contactGeometry:Wd,contactMaterial:qd,name:'皖智芙蓉 · 停放车辆',castShadow:Math.hypot(x-S7,z-C7)<530});
+  __mzWanzhiParking=__mzParkedPassengerFleet(__mzWanzhiParkingBays,{center,
+    name:'皖智芙蓉 · 停放车辆',castShadow:Math.hypot(x-S7,z-C7)<530});
   U.add(__mzWanzhiParking);W.set(__mzWanzhiParking,center);
 }
 let __mzNearFleet;

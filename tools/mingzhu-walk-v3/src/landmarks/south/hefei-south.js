@@ -308,12 +308,12 @@ function p4Walk(T,group,ground,kit){
   }
 }
 
-function parkingCourt(ctx,root,ground,ring,solid){
+function parkingCourt(ctx,root,ground,ring,solid,parkedPassengers){
   const {T,materials}=ctx,group=new T.Group();
   group.name='合肥南站 · P4 停车与接驳';root.add(group);
   const kit=landmarkKit(T,materials,group,ground);
   p4Walk(T,group,ground,kit);
-  const paint=['#e3e5de','#637487','#434954','#dad7c8','#9da9aa','#a77570'];
+  const paint=['#e3e5de','#637487','#434954','#dad7c8','#9da9aa','#a77570'],bays=[];
   const outer=[6284,6290,6299,6308,6322,6331,6342,6352,6363,6375,6387,6400,6416,6426,6435];
   for(const [j,z] of [-2081,-2043].entries())for(const [i,x] of outer.entries()){
     if(!insideRing(ring,x,z))continue;
@@ -321,17 +321,11 @@ function parkingCourt(ctx,root,ground,ring,solid){
     kit.box(x,.077,z+(j?1:-1)*2.96,4.13,.015,.11,'#e5dfc9');
     if((i+j)%3!==0)continue;
     const color=paint[(i+j*2)%paint.length];
-    kit.box(x,.71,z,1.81,.82,4.35,color);
-    kit.box(x,1.22,z+.18,1.53,.49,2.17,'#536a75');
-    kit.box(x,1.50,z+.24,1.43,.087,1.43,color);
-    for(const w of [-.82,.82])for(const a of [-1.30,1.31]){
-      kit.cyl(x+w,.37,z+a,.61,.25,.61,'#343b40',Math.PI/2,Math.PI/2);
-      kit.cyl(x+w*1.116,.37,z+a,.36,.061,.36,'#959f9e',Math.PI/2,Math.PI/2);
-    }
-    for(const w of [-.61,.61]){
-      kit.box(x+w,.82,z-2.185,.36,.16,.066,'#eeece2');
-      kit.box(x+w,.82,z+2.185,.32,.14,.066,'#a14f48');
-    }
+    // Keep the original authored spaces and their collision envelopes.
+    // The shared static road-vehicle templates fit inside those envelopes,
+    // with the original asphalt datum and colour. The road template's nose
+    // is +Z locally; the original white headlamps face world -Z.
+    bays.push({id:'south-p4:'+j+':'+i,model:'sedan',color,pose:{x,y:ground(x,z)+.030,z,heading:Math.PI}});
     solid(x,z,.90,2.23,1.55);
   }
   kit.box(6354,2.55,-2068,.14,5.10,.20,metal);
@@ -347,7 +341,13 @@ function parkingCourt(ctx,root,ground,ring,solid){
     solid(x,z,.09,.09,2.81);
   }
   kit.finish();
-  return (x,z,wide)=>{group.visible=wide||distance(x-6354,z+2063)<410;};
+  let parked;
+  return (x,z,wide)=>{
+    group.visible=wide||distance(x-6354,z+2063)<410;
+    if(group.visible&&!parked&&bays.length){
+      parked=parkedPassengers(bays,{name:'合肥南站 · P4 停放车辆',castShadow:true});group.add(parked);
+    }
+  };
 }
 
 function subwayPortals(map,frame){
@@ -529,7 +529,7 @@ function railYard(ctx,root,ground,map,frame){
   return {track,update};
 }
 
-export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill}){
+export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill,parkedPassengers}){
   const {T}=ctx,root=new T.Group(),frame=placeFrame(...map.station.slice(0,2));
   root.name='合肥南站与龙川路';scene.add(root);
   const terminalModel=terminal(ctx,root,ground,map,frame),{south}=terminalModel;
@@ -555,7 +555,7 @@ export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill}){
   for(const [width,points] of Object.values(map.walks))
     pathStrip(T,root,'OSM 人行步道',pathLine(points),width*.52,(x,z)=>ground(x,z)+.085,pathMat);
   surface(T,root,map.parking,(x,z)=>ground(x,z)+.030,parkingMat,'合肥南站 · P4 停车场');
-  const showParking=parkingCourt(ctx,root,ground,map.parking,solid);
+  const showParking=parkingCourt(ctx,root,ground,map.parking,solid,parkedPassengers);
   const furniture=plaza(ctx,root,ground,frame,south,solid),updateWalkers=walkWithLuggage(ctx,root,ground,frame,south);
   const forecourt=stationForecourt(ctx,root,ground,frame,south,solid,furniture);
   const rail=railYard(ctx,root,ground,map,frame),views=subwayPortals(map,frame);
