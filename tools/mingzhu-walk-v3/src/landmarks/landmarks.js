@@ -668,6 +668,35 @@ function anhuiWall(k,{T,floor,materials}){
     for(let a=1;a<4;a++)g.fillRect(u+2+a*5.7,160,1.3,143);
     for(let a=1;a<16;a++)g.fillRect(u+2,160+a*9,23,1.3);
   }
+  // Stone courses of the existing decorative right door head. Keep the
+  // original door opening, plaster skin, entrance, and colliders intact.
+  const oldLintelFill=g.fillStyle;
+  g.fillStyle='#92938a';g.fillRect(698,153,125,58);
+  g.fillStyle='#646761';g.fillRect(698,153,125,3);
+  g.fillStyle='#b4b4a8';g.fillRect(698,156,125,4);
+  g.fillStyle='#777b73';g.fillRect(698,160,125,2);
+  // A restrained arrangement of generic stone blocks, not a transcription
+  // of the photographed carvings or lettering.
+  for(let j=0;j<7;j++){
+    const x=700+j*17;
+    g.fillStyle=j%2?'#9da096':'#a5a59a';g.fillRect(x,163,15,10);
+    g.fillStyle='#7b7d76';g.fillRect(x,172,15,1);
+  }
+  g.fillStyle='#747870';g.fillRect(698,174,125,3);
+  g.fillStyle='#9fa198';g.fillRect(702,179,117,20);
+  g.fillStyle='#858880';g.fillRect(705,181,111,16);
+  for(let j=0;j<5;j++){
+    const x=707+j*21;
+    g.fillStyle='#a8aa9e';g.fillRect(x,183,19,2);
+    g.fillStyle='#777b74';g.fillRect(x,193,19,2);
+    g.fillStyle='#979a90';g.fillRect(x+2,185,15,8);
+  }
+  g.fillStyle='#71756e';g.fillRect(698,200,125,3);
+  g.fillStyle='#b0b1a6';g.fillRect(698,203,125,4);
+  g.fillStyle='#777970';g.fillRect(698,207,125,2);
+  g.fillStyle='#555b55';g.fillRect(698,209,125,2);
+  g.fillStyle=oldLintelFill;
+  // End of the localized Anhui decorative lintel.
   g.clearRect(393,289,214,91);
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   k.plant(new T.MeshStandardMaterial({map,alphaTest:.5,roughness:.95}),0,7.2-floor(0,.43),.43,40,15.2,1,'#ffffff');
