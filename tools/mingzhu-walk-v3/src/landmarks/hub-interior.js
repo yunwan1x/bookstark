@@ -1,3 +1,4 @@
+import {perforatedSeatRow} from './landmark-kit.js';
 import {interiorFinish} from '../buildings/interior-finishes.js';
 import {actor,walk,seatActor} from '../gameplay/daily-life.js';
 import {hubFinish,panel,pivot,steel,cloud,charcoal,ocean} from './hub-kit.js';
@@ -9,16 +10,8 @@ export function concourse(v,{width,depth,y=0,rise=15,color=ocean,doors=[0],title
  const bounds=[],seats=[],D=depth/2,W=width/2;
  const block=(x,z,w,d,level=y)=>bounds.push([x-w/2-.29,x+w/2+.29,z-d/2-.29,z+d/2+.29,level]);
  function bench(x,z,angle,tint=color){
-  const t=Math.cos(angle);
-  k.box(x,y+.298,z,4.15,.11,.27,steel);
-  for(let i=-2;i<=2;i++){
-   const u=x+.78*i;
-   k.finishBox(upholstery,u,y+.446,z,.75,.118,.59,tint);
-   k.finishBox(upholstery,u,y+.784,z-t*.28,.745,.678,.095,tint,0,-t*.106);
-   k.box(u-.37,y+.64,z,.043,.054,.56,steel);
-   seats.push({x:u,z,angle});
-  }
-  for(const u of [-1.43,1.43])k.box(x+u,y+.174,z,.24,.35,.67,steel);
+  perforatedSeatRow(k,{profile:'hall',x,y,z,seat:upholstery,angle,tint,frame:steel,
+   onSeat:u=>seats.push({x:u,z,angle})});
   block(x,z,4.22,.83);
  }
  for(let i=0;i<Math.ceil(width/8);i++){

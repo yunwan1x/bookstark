@@ -41,6 +41,46 @@ export function pathLampSite(x,z,ground,profile){
   return {x,z:p.lightBack?z-p.lightBack:z,y:ground(x,z)+p.light,kind:'path'};
 }
 
+// Perforated public seating: the existing three silhouettes share the seat
+// and back-panel row emitter, but retain their material, braces, pitch and
+// original ordering. Shade, seat registration, collision and F stay with the
+// station/transfer owner (and ordinary wooden benches remain separate).
+const perforatedSeatProfiles={
+  hall:{half:2,step:.78,pan:[.446,.75,.118,.59],back:[.784,.745,.678,.095]},
+  metro:{half:1,step:.61,pan:[.49,.54,.072,.46],back:[.73,.54,.42,.066],
+    panPaint:'#c2cbc6',backPaint:'#c3cfc7',backOffset:-.21,pitch:-.09},
+  p4:{half:2,step:.46,pan:[.59,.445,.076,.44],back:[.831,.445,.447,.063],
+    panPaint:'#c7d1d1',backPaint:'#bfced2',backOffset:-2.868-(-2.68),pitch:-.10}
+};
+export function perforatedSeatRow(k,{profile,x,y=0,z,seat,chrome,angle=0,tint,frame,onSeat}){
+  const p=perforatedSeatProfiles[profile],hall=profile==='hall',p4=profile==='p4';
+  const dir=hall?Math.cos(angle):1;
+  if(hall)k.box(x,y+.298,z,4.15,.11,.27,frame);
+  if(p4){
+    for(const side of [-1,1]){
+      const leg=x+side*.87;
+      k.finishBox(chrome,leg,y+.325,z,.094,.41,.148,'#899499');
+      k.finishBox(chrome,leg,y+.143,z,.133,.047,.436,'#abb6b8');
+    }
+    k.finishBox(chrome,x,y+.50,z,2.30,.10,.10,'#697984');
+  }
+  const [py,pw,ph,pd]=p.pan,[by,bw,bh,bd]=p.back;
+  const backZ=hall?z-dir*.28:z+p.backOffset,pitch=hall?-dir*.106:p.pitch;
+  for(let i=-p.half;i<=p.half;i++){
+    const u=x+i*p.step;
+    k.finishBox(seat,u,y+py,z,pw,ph,pd,hall?tint:p.panPaint);
+    k.finishBox(seat,u,y+by,backZ,bw,bh,bd,hall?tint:p.backPaint,0,pitch);
+    if(hall)k.box(u-.37,y+.64,z,.043,.054,.56,frame);
+    if(p4)k.finishBox(chrome,u,y+.580,z+(-2.464-(-2.68)),.442,.035,.024,'#6b858e');
+    onSeat?.(u);
+  }
+  if(hall)for(const u of [-1.43,1.43])k.box(x+u,y+.174,z,.24,.35,.67,frame);
+  if(profile==='metro'){
+    k.box(x,y+.37,z,1.85,.08,.10,'#677571');
+    for(const d of [-.64,.64])k.box(x+d,y+.19,z,.12,.36,.31,'#68756f');
+  }
+}
+
 // Slats only; legs, armrests, collision, materials and batching stay with the owner.
 const parkBenchSlats={
   seat:{count:5,y:.595,z:-.20,step:.109,h:.062,d:.093},

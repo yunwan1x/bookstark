@@ -1,5 +1,5 @@
 import {actor,model,rollingCase,seatActor,walk} from '../gameplay/daily-life.js';
-import {landmarkKit,printBoard} from '../landmarks/landmark-kit.js';
+import {landmarkKit,printBoard,perforatedSeatRow} from '../landmarks/landmark-kit.js';
 import {interiorContact,interiorFinish} from '../buildings/interior-finishes.js';
 import {windowGlass} from '../commerce/shop-materials.js';
 
@@ -70,19 +70,7 @@ function p4Waiting(k,solid){
 // P4 material study, not a survey of the indoor hall. Preserve both bench colliders.
 function p4Seat(k,T,u){
   const chrome=interiorFinish(T,'steel'),seat=interiorFinish(T,'perforatedSeat');
-  const x=Math.sign(u)*1.91;
-  for(const side of [-1,1]){
-    const leg=x+side*.87;
-    k.finishBox(chrome,leg,.325,-2.68,.094,.41,.148,'#899499');
-    k.finishBox(chrome,leg,.143,-2.68,.133,.047,.436,'#abb6b8');
-  }
-  k.finishBox(chrome,x,.50,-2.68,2.30,.10,.10,'#697984');
-  for(let i=-2;i<=2;i++){
-    const a=x+i*.46;
-    k.finishBox(seat,a,.59,-2.68,.445,.076,.44,'#c7d1d1');
-    k.finishBox(seat,a,.831,-2.868,.445,.447,.063,'#bfced2',0,-.10);
-    k.finishBox(chrome,a,.580,-2.464,.442,.035,.024,'#6b858e');
-  }
+  perforatedSeatRow(k,{profile:'p4',x:Math.sign(u)*1.91,z:-2.68,chrome,seat});
 }
 
 function canopy(ctx,group,site,ground,register){

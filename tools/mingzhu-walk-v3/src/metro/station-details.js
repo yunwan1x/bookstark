@@ -4,7 +4,7 @@ import {stationCirculation} from './station-circulation.js';
 import {stationHall} from './station-hall.js';
 import {stationRestroom} from './station-restroom.js';
 import {stationLift} from './station-lift.js';
-import {landmarkKit,printBoard} from '../landmarks/landmark-kit.js';
+import {landmarkKit,printBoard,perforatedSeatRow} from '../landmarks/landmark-kit.js';
 import {interiorContact,interiorFinish} from '../buildings/interior-finishes.js';
 import {line4Colors,metroLevels} from './metro-ride.js';
 
@@ -107,13 +107,7 @@ export function stationDetails(T,parent,materials,stops,doors,makePerson,exits,p
   for(const x of [-36,-24,24,39]){
     // Raised, perforated station seats share a beam and leave both door aisles free.
     platform.plant(shade,x,.013,0,2.16,.86,1,'#ffffff',0,-Math.PI/2);
-    for(let i=-1;i<=1;i++){
-      const sx=x+i*.61;
-      platform.finishBox(perforated,sx,.49,0,.54,.072,.46,'#c2cbc6');
-      platform.finishBox(perforated,sx,.73,-.21,.54,.42,.066,'#c3cfc7',0,-.09);
-    }
-    platform.box(x,.37,0,1.85,.08,.10,'#677571');
-    for(const d of [-.64,.64])platform.box(x+d,.19,0,.12,.36,.31,'#68756f');
+    perforatedSeatRow(platform,{profile:'metro',x,z:0,seat:perforated});
     platform.solid(x,0,.91,.28,.99);
   }
   for(const x of [-22.52,40.48]){
