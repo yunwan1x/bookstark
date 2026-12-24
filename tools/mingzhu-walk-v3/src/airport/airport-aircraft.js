@@ -65,10 +65,13 @@ export function airlineEmblem(g,airline,x,y,size){
   g.restore();
 }
 
-function canvasTexture(T,width,height,draw){
-  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
-  draw(canvas.getContext('2d'),width,height);
+function canvasTexture(T,width,height,draw,source){
+  const canvas=source?.data??document.createElement('canvas');
+  if(!source){canvas.width=width;canvas.height=height;draw(canvas.getContext('2d'),width,height);}
   const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+  // Preserve the texture's own UUID, sampler and disposal, without marking a
+  // previously completed, immutable Source dirty.
+  if(source)tex.source=source;
   return tex;
 }
 
@@ -137,14 +140,14 @@ function fuselagePaint(T,airline){
   });
 }
 
-function finPaint(T,airline){
+function finPaint(T,airline,source){
   return canvasTexture(T,256,256,(g,w,h)=>{
     g.fillStyle=airline.fin;g.fillRect(0,0,w,h);
     const shade=g.createLinearGradient(0,0,w,h);shade.addColorStop(0,'#ffffff12');shade.addColorStop(1,'#202b422b');
     g.fillStyle=shade;g.fillRect(0,0,w,h);
     airlineEmblem(g,airline,w*.395,h*.46,w*.625);
     g.strokeStyle='#29394a40';g.beginPath();g.moveTo(w*.21,0);g.lineTo(w*.236,h);g.stroke();
-  });
+  },source);
 }
 
 function indexed(T,vertices,index,uv){
@@ -275,12 +278,18 @@ function glassGeometry(T){
   return panels;
 }
 
+// Only the four existing cross-registration tail designs have proved equal
+// complete pixels. Body paint (registration/window/model) is never coalesced.
+const fixedFinKeys=new Set([
+  JSON.stringify(['southern',null,'#2178b5']),JSON.stringify(['eastern',null,'#e8e9e6']),
+  JSON.stringify(['airchina',null,'#e9eae6']),JSON.stringify(['3U','arc','#c52c34']),
+]);
 const library=new WeakMap();
 function geometryLibrary(T){
   if(!library.has(T)){
     library.set(T,{
       hull:revolve(T,hull,56),wing:wingGeometry(T,sections),tailplane:wingGeometry(T,tailplane),fin:stabilizer(T),
-      cockpit:glassGeometry(T),engines:engineMeshes(T),paint:new Map(),
+      cockpit:glassGeometry(T),engines:engineMeshes(T),paint:new Map(),finSources:new Map(),
       tire:new T.TorusGeometry(.445,.142,9,26).rotateY(Math.PI/2),
       noseTire:new T.TorusGeometry(.253,.106,9,20).rotateY(Math.PI/2),
       hub:new T.CylinderGeometry(.275,.275,.33,22).rotateZ(Math.PI/2),
@@ -303,12 +312,16 @@ export function airliner(T,materials,root,airline=airlines[0],parked=true){
   const paintKey=airline.reg??airline.id;
   let paint=shared.paint.get(paintKey);
   if(!paint){
+    const finKey=typeof airline.id==='string'&&typeof airline.fin==='string'&&(airline.motif==null||typeof airline.motif==='string')?
+      JSON.stringify([airline.id,airline.motif??null,airline.fin]):null;
+    const reusable=fixedFinKeys.has(finKey),source=reusable?shared.finSources.get(finKey):undefined;
     paint={
       body:make(0xffffff,.43,.09,fuselagePaint(T,airline)),
-      fin:make(0xffffff,.47,.07,finPaint(T,airline)),
+      fin:make(0xffffff,.47,.07,finPaint(T,airline,source)),
       casing:make(airline.id==='southern'?0xe0e8ed:0xecece7,.39,.13),
     };
     shared.paint.set(paintKey,paint);
+    if(reusable&&!source)shared.finSources.set(finKey,paint.fin.map.source);
   }
   root.userData.airline=airline.code;
   if(airline.model){
