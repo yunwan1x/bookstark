@@ -1,4 +1,4 @@
-import {textureImage} from './texture-image.js';
+import {campaignImage,watchTextureImage} from './texture-image.js';
 // Original in-game campaigns. Each subject has three independently typeset advertisements.
 const series = [
   ['#681d24','#ffdb96','food', [['金脆鸡堡','HOT & CRISP','脆皮鸡排 · 酸黄瓜'],['午休套餐','LUNCH CLUB','汉堡配薯角'],['深夜加餐','LATE BITE','夜间窗口供应']]],
@@ -158,7 +158,7 @@ export function createAdArt(T){
     }});texture.needsUpdate=true;
   }
   draw(null);
-  const sheet=textureImage();sheet.onload=()=>draw(sheet);sheet.src=new URL('./assets/street-campaigns.webp',import.meta.url).href;
+  const sheet=campaignImage();watchTextureImage(sheet,()=>draw(sheet));
   const dark={value:0},clock={value:0};
   const material=new T.MeshBasicMaterial({map:texture,toneMapped:false});
   material.customProgramCacheKey=()=>'city-advertising-v1';

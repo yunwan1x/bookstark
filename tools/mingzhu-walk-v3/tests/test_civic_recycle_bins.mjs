@@ -17,7 +17,7 @@ const rev=process.env.MZ_CIVIC_BIN_BASE;
 const native=process.env.MZ_CIVIC_CANVAS?createRequire(import.meta.url)(process.env.MZ_CIVIC_CANVAS):null;
 const draw=new Proxy({},{get:()=>()=>{},set:()=>true});
 globalThis.document={createElement(tag){assert.equal(tag,'canvas');return native?native.createCanvas(1,1):{getContext:()=>draw};}};
-globalThis.Image=class {}; // No network. The production atlas calculates the real UV table in its first paint.
+globalThis.Image=class extends EventTarget {}; // No network. The production atlas calculates the real UV table in its first paint.
 const stage=new T.Scene(),registrations=[],grade=(x,z)=>x*.02-z*.013;
 const world=createCivicLife(T,stage,grade,(...r)=>registrations.push(r),()=>{throw Error('unexpected actor in isolated test area');});
 const art=civicArt(T),shapes={box:new T.BoxGeometry(),cyl:new T.CylinderGeometry(.5,.5,1,10),ball:new T.SphereGeometry(.5,8,6),panel:new T.PlaneGeometry()};

@@ -11,7 +11,7 @@ import {createCivicLife} from '../src/landmarks/civic-life.js';
 
 const ctx=new Proxy({},{get:()=>()=>{},set:()=>true});
 globalThis.document={createElement:()=>({getContext:()=>ctx})};
-globalThis.Image=class {};
+globalThis.Image=class extends EventTarget {};
 const grade=(x,z)=>x*.02-z*.013;
 function hash(...attributes){
   const h=createHash('sha256');

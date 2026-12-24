@@ -7,23 +7,28 @@ export function textureImage(){
   return image;
 }
 
-// Only the fixed satellite source is shared. Flight, the regional terrain
-// and the map keep their own canvas/texture, colour, and projection state.
-let satellite;
-export function satelliteImage(){
-  if(satellite)return satellite;
-  const image=satellite=textureImage();
-  function settled(event){
-    image.removeEventListener('load',settled);image.removeEventListener('error',settled);
-    if(event.type==='error'&&satellite===image)satellite=null;
-  }
-  image.addEventListener('load',settled);image.addEventListener('error',settled);
-  image.src=new URL('./assets/hefei-sentinel.webp',import.meta.url).href;
-  return image;
+// Only explicitly registered static files share an Image. Each owner still
+// creates and paints its own texture; the default factory remains uncached.
+function fixedSource(path){
+  let current;
+  return ()=>{
+    if(current)return current;
+    const image=current=textureImage();
+    function settled(event){
+      image.removeEventListener('load',settled);image.removeEventListener('error',settled);
+      if(event.type==='error'&&current===image)current=null;
+    }
+    image.addEventListener('load',settled);image.addEventListener('error',settled);
+    image.src=new URL(path,import.meta.url).href;
+    return image;
+  };
 }
+export const satelliteImage=fixedSource('./assets/hefei-sentinel.webp');
+export const campaignImage=fixedSource('./assets/street-campaigns.webp');
 
 // Independent one-shot subscription, including already settled images.
-export function watchSatelliteImage(image,ready,failed=()=>{}){
+export {watchTextureImage as watchSatelliteImage};
+export function watchTextureImage(image,ready,failed=()=>{}){
   let pending=true;
   function stop(){
     if(!pending)return;

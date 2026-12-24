@@ -1,4 +1,4 @@
-import {textureImage} from '../rendering/texture-image.js';
+import {campaignImage,watchTextureImage} from '../rendering/texture-image.js';
 import {civicCatalog} from './civic-catalog.js';
 
 const papers=['明珠晨报','街区周刊','周末艺讯'];
@@ -47,6 +47,6 @@ export function civicArt(T){
    g.restore();uv[key]=[(x+2)/canvas.width,1-(y+h-2)/canvas.height,(x+w-2)/canvas.width,1-(y+2)/canvas.height];
   });texture.needsUpdate=true;
  }
- paint(null);const img=textureImage();img.onload=()=>paint(img);img.src=new URL('./assets/street-campaigns.webp',import.meta.url).href;
+ paint(null);const img=campaignImage();watchTextureImage(img,()=>paint(img));
  return {uv,material:new T.MeshStandardMaterial({map:texture,vertexColors:true,roughness:.71,metalness:.13}),glass:new T.MeshStandardMaterial({color:'#a6d2cf',transparent:true,opacity:.22,metalness:.24,roughness:.19,depthWrite:false,side:T.DoubleSide})};
 }
