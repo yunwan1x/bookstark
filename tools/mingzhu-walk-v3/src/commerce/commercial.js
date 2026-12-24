@@ -607,6 +607,40 @@ function payload(b,c,form,far=false){
 // Do not replace actor objects: animation and LOD closures retain references
 // to child meshes. Only their immutable shared geometries are changed.
 const bodyCache=new Map();
+// A cache entry retains its own geometry and BufferAttributes. The completed
+// rigid body builders never edit these arrays after publication; only paint,
+// material uniforms and the original actor transforms vary between liveries.
+// Keep one backing reference per known form/role, already owned by bodyCache.
+const bodyBacking=new Map(), rigidBodyForms=new Set([
+  'box','chill','curtain','parcel','stake','cage','tipper','water','rescue','mixer',
+]), busBodyForms=new Set(['bus','rapid','coach']);
+function shareBodyBacking(model,form,built){
+  const allowed=model==='truck'?rigidBodyForms:model==='bus'?busBodyForms:null;
+  if(!allowed?.has(form))return;
+  const key=model+'/'+form,base=bodyBacking.get(key);
+  if(!base){bodyBacking.set(key,built);return;}
+  for(const role of ['near','far','glass']){
+    if(!built[role]||!base[role])continue;
+    for(const name of ['position','normal','pane','coat']){
+      const a=built[role].getAttribute(name),b=base[role].getAttribute(name);
+      if(!a||!b||a===b||a.constructor!==b.constructor||
+        a.isInterleavedBufferAttribute||b.isInterleavedBufferAttribute||
+        a.itemSize!==b.itemSize||a.count!==b.count||a.normalized!==b.normalized||
+        a.usage!==35044||b.usage!==35044|| // Three StaticDrawUsage
+        a.gpuType!==b.gpuType||a.version!==b.version||
+        a.updateRanges.length||b.updateRanges.length||
+        !(a.array instanceof Float32Array)||!(b.array instanceof Float32Array)||
+        a.array.byteLength!==b.array.byteLength||a.array===b.array)continue;
+      // Exact Float32 bit patterns (including signed zero), no hashes, no
+      // cross-form sharing and no colour alias. GPU keys stay per attribute.
+      const next=new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length);
+      const prior=new Uint32Array(b.array.buffer,b.array.byteOffset,b.array.length);
+      let equal=true;
+      for(let i=0;i<next.length;i++)if(next[i]!==prior[i]){equal=false;break;}
+      if(equal)a.array=b.array;
+    }
+  }
+}
 export function fitCommercial(T,root,spec){
   if(spec.trailer)return fitSemi(T,root,spec);
   const truck=spec.model==='truck',form=spec.form;
@@ -640,6 +674,7 @@ export function fitCommercial(T,root,spec){
     }
     built={near:near.mesh().geometry,far:far.mesh().geometry,glass:truck?null:panes.mesh().geometry};
     bodyCache.set(key,built);
+    shareBodyBacking(spec.model,form,built);
   }
   root.children[0].geometry=built.near;
   const far=root.getObjectByName('远景车体');
