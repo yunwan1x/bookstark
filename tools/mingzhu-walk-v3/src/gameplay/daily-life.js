@@ -31,16 +31,42 @@ export function model(ctx,parent,name,draw){
   const g=new ctx.T.Group();g.name=name;parent.add(g);
   const k=landmarkKit(ctx.T,ctx.materials,g,()=>0);draw(k);k.finish();return g;
 }
-export function rollingCase(k,color){
-  k.box(0,.329,0,.376,.536,.266,color);
-  k.box(0,.062,0,.335,.072,.235,'#454950');
-  k.box(0,.606,0,.346,.057,.247,color);
-  for(const side of [-1,1]){
-    k.box(side*.13,.700,-.094,.022,.285,.025,'#aab2ab');
-    for(const z of [-.085,.085])k.ball(side*.141,.048,z,.066,.095,.070,'#303b3f');
-    for(const y of [.216,.394])k.box(side*.106,y,.136,.063,.32,.013,'#5a6265');
+// Shared luggage frame: shell, paired wheels/handle rails, and grip. Each
+// profile keeps its own authored parts and order; placement, animation and
+// collision remain with the passenger or baggage-system owner.
+// Rows are [primitive, local x, y, z, width, height, depth, optional fixed paint].
+function airportCase(carry){
+  return {
+    shell:[['box',0,.276,0,.336,.47,.20],['box',0,.276,.103,.292,.39,.016]],
+    side:[['ball',.111,.04,0,.07,.076,.087,'#383a3c'],
+      ['box',.111*.63,carry?.66:.53,0,.021,carry?.33:.09,.021,'#a0afb0']],
+    grip:['box',0,carry?.834:.57,0,.184,.035,.042,'#354550']
+  };
+}
+const luggageProfiles={
+  street:{
+    shell:[['box',0,.329,0,.376,.536,.266],['box',0,.062,0,.335,.072,.235,'#454950'],['box',0,.606,0,.346,.057,.247]],
+    side:[['box',.13,.700,-.094,.022,.285,.025,'#aab2ab'],
+      ['ball',.141,.048,-.085,.066,.095,.070,'#303b3f'],['ball',.141,.048,.085,.066,.095,.070,'#303b3f'],
+      ['box',.106,.216,.136,.063,.32,.013,'#5a6265'],['box',.106,.394,.136,.063,.32,.013,'#5a6265']],
+    grip:['box',0,.854,-.094,.303,.050,.048,'#3b4548']
+  },
+  south:{
+    shell:[['box',0,.32,0,.35,.60,.238],['box',0,.62,0,.315,.062,.21]],
+    side:[['box',.103,.69,-.078,.027,.28,.027,'#969fa2'],['ball',.14,.062,.065,.063,.099,.059,'#43494c']],
+    grip:['box',0,.83,-.073,.241,.058,.045,'#3c474a']
+  },
+  airport:airportCase(false),airportExtended:airportCase(true)
+};
+// The existing two-argument call continues to draw the original street case.
+export function rollingCase(k,color,style='street',x=0,y=0,z=0){
+  const {shell,side,grip}=luggageProfiles[style];
+  function part([kind,u,h,v,w,H,d,paint],sign=1){
+    k[kind](u?x+u*sign:x,y+h,v?z+v:z,w,H,d,paint??color);
   }
-  k.box(0,.854,-.094,.303,.050,.048,'#3b4548');
+  for(const item of shell)part(item);
+  for(const sign of [-1,1])for(const item of side)part(item,sign);
+  part(grip);
 }
 export function actor(ctx,parent,style,child=false,role){
   const person=ctx.seated(style,child,role);parent.add(person.group);return person;

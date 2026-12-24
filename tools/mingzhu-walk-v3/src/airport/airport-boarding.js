@@ -2,7 +2,7 @@ import {airportShift} from '../core/city-simulation.js';
 import {counterMenu} from '../commerce/food-menu.js';
 import {mealService} from '../commerce/meal-service.js';
 import {airliner,airlines,airlineEmblem} from './airport-aircraft.js';
-import {actor,seatActor,walk} from '../gameplay/daily-life.js';
+import {actor,rollingCase,seatActor,walk} from '../gameplay/daily-life.js';
 import {pathLine} from '../landmarks/parks/feicui-lake.js';
 import {venueContactShadow} from '../landmarks/venues/venue-walk.js';
 import {interiorFinish,interiorLight} from '../buildings/interior-finishes.js';
@@ -27,13 +27,7 @@ function label(k,x,y,z,w,h,title,caption='',angle=0,ink=blue){
 }
 
 export function suitcase(k,x,y,z,color,carry=false){
-  k.box(x,y+.276,z,.336,.47,.20,color);
-  k.box(x,y+.276,z+.103,.292,.39,.016,color);
-  for(const dx of [-.111,.111]){
-    k.ball(x+dx,y+.04,z,.07,.076,.087,'#383a3c');
-    k.box(x+dx*.63,y+(carry?.66:.53),z,.021,carry?.33:.09,.021,steel);
-  }
-  k.box(x,y+(carry?.834:.57),z,.184,.035,.042,graphite);
+  rollingCase(k,color,carry?'airportExtended':'airport',x,y,z);
 }
 
 export function trolleys(k,x,z){

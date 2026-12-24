@@ -1,6 +1,6 @@
 import {platformScene} from '../../transit/rail-yard.js';
 import {southHall} from '../../transit/rail-landmarks.js';
-import {actor,model,seatActor,walk} from '../../gameplay/daily-life.js';
+import {actor,model,rollingCase,seatActor,walk} from '../../gameplay/daily-life.js';
 import {pathLine} from '../parks/feicui-lake.js';
 import {coachDoor,coachSpacing,railShift,southPassengerTrain} from './south-rail.js';
 import {railCabin,railCoaches} from '../../transit/rail-cabin.js';
@@ -53,15 +53,8 @@ function chair(k,fabric,shade,x,z,length,yaw=0,openSeats){
   }
 }
 function baggage(ctx,root,index){
-  return model(ctx,root,'旅客拉杆箱',k=>{
-    const color=['#697b88','#a36760','#4a575e','#ae946a'][index%4];
-    k.box(0,.32,0,.35,.60,.238,color);k.box(0,.62,0,.315,.062,.21,color);
-    for(const s of [-1,1]){
-      k.box(s*.103,.69,-.078,.027,.28,.027,'#969fa2');
-      k.ball(s*.14,.062,.065,.063,.099,.059,'#43494c');
-    }
-    k.box(0,.83,-.073,.241,.058,.045,'#3c474a');
-  });
+  const color=['#697b88','#a36760','#4a575e','#ae946a'][index%4];
+  return model(ctx,root,'旅客拉杆箱',k=>rollingCase(k,color,'south'));
 }
 function stairsModel(k,stone,steel,[x0,z0,x1,z1],bottom,top,stepStart){
   const length=z1-z0,w=x1-x0,x=(x1+x0)*.5;
