@@ -1,6 +1,6 @@
 import {cityFinish} from '../../rendering/city-surfaces.js';
 import {parkingRow} from '../../roads/junction-surface.js';
-import {landmarkKit} from '../landmark-kit.js';
+import {landmarkKit,reflectiveBollard} from '../landmark-kit.js';
 import {carPool} from '../../world/neighborhoods.js';
 import {insideRing} from './qingyuan-terrain.js';
 import {arrivingPeople,transitBoard} from '../../transit/transit-frontage.js';
@@ -23,6 +23,7 @@ const lots=[
   },
 ];
 const paints=['#b3b8b6','#4e6270','#59665e','#c5ae84','#7b4b43','#ded9cf'];
+const parkingBollard={shaft:[.47,.112,.87],band:[.837,.117,.068]};
 
 function parkingSurface(T,ring,ground){
   const points=ring.slice(0,-1),triangles=T.triangulate(points.flat()),vertices=[];
@@ -74,7 +75,7 @@ export function zooParking(ctx,parent,ground,solid,mapFill,{load,glow,makePlate}
     k.bench(bx+2.62*Math.cos(yaw),bz-2.62*Math.sin(yaw),1.64,yaw);
     for(let i=0;i<3;i++){
       const x=bx-2.37*Math.cos(yaw)+i*.79*Math.sin(yaw),z=bz+2.37*Math.sin(yaw)+i*.79*Math.cos(yaw);
-      k.cyl(x,.47,z,.112,.87,.112,'#7f8a80');k.cyl(x,.837,z,.117,.068,.117,'#c9ab65');
+      reflectiveBollard(k.cyl,x,z,'#7f8a80','#c9ab65',parkingBollard);
       solid(x,z,.066,.066,.91);
     }
     k.finish();

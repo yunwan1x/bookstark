@@ -1,7 +1,7 @@
 import {actor,walk} from '../../gameplay/daily-life.js';
 import {pathLine,pathStrip} from './feicui-lake.js';
 import {interiorFinish} from '../../buildings/interior-finishes.js';
-import {landmarkKit,printBoard,printMarquee} from '../landmark-kit.js';
+import {landmarkKit,printBoard,printMarquee,reflectiveBollard} from '../landmark-kit.js';
 import {shoreMaterial} from '../swan/swan-lake.js';
 import {arrivingPeople,tactileStrip,transitBoard} from '../../transit/transit-frontage.js';
 
@@ -24,6 +24,7 @@ const access=[
 ];
 const crossings=[[access[0].at(-1),access[1][0]],[access[1].at(-1),access[2][0]]];
 const stationBlue='#35546a',parkGreen='#345e51';
+const parkGateBollard={shaft:[.51,.14,.94],band:[.85,.15,.062]};
 
 function crossing(T,k,ends){
   const path=pathLine(ends),paint=interiorFinish(T,'powderCoat');
@@ -98,7 +99,7 @@ export function nanyanAccess(ctx,parent,ground,solid){
   ];
   for(const [x,z,yaw,title,rows,color] of signs)transitBoard(kit,root,x,z,yaw,{title,rows,color,width:1.7,height:1.04,level:1.58});
   for(const z of [926.1,931.9]){
-    kit.cyl(2607.3,.51,z,.14,.94,.14,'#a8b2a2');kit.cyl(2607.3,.85,z,.15,.062,.15,'#ded1a4');
+    reflectiveBollard(kit.cyl,2607.3,z,'#a8b2a2','#ded1a4',parkGateBollard);
   }
   const lightSites=[];
   for(const [i,[x,z]] of [[2229.5,917.0],[2285.3,917.2],[2334.3,917.4],[2377.3,917.0],

@@ -1,5 +1,5 @@
 import {climate,quarter,heldPlot,roll,precinct} from '../world/district-mods.js';
-import {binBodyAndLid} from '../landmarks/landmark-kit.js';
+import {binBodyAndLid,reflectiveBollard} from '../landmarks/landmark-kit.js';
 
 const streetBinProfile={body:{y:.60,w:.49,h:.88,d:.52},lid:{y:1.065,w:.52,h:.065,d:.58}};
 const sortedWasteProfile={body:{y:.57,w:.45,h:.85,d:.48},lid:{y:1.015,w:.48,h:.09,d:.50}};
@@ -376,7 +376,7 @@ export function fixture(k,p,ground,lamp,near,signs){
   for(const side of [-1,1])box(side*.23,.64,0,.065,.18,.18,steel);
  }
  if(kind==='bollards')for(const u of [-1.13,0,1.13]){
-  cyl(u,.59,0,.14,.93,.14,steel);cyl(u,.91,0,.15,.15,.15,'#ecd778');
+  reflectiveBollard(cyl,u,0,steel,'#ecd778');
  }
  if(kind==='bin')for(const a of [-.26,.26]){
   binBodyAndLid(box,a,0,streetBinProfile,a>0?'#476c7b':'#49705d',steel);

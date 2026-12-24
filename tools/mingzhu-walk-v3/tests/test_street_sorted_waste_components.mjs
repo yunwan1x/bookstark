@@ -9,15 +9,15 @@ import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
 import * as T from '../../../static/vendor/three/0.185.1/three.module.min.js';
 import {fixture,signLibrary} from '../src/roads/street-detail-art.js';
-import {binBodyAndLid,landmarkKit} from '../src/landmarks/landmark-kit.js';
+import {binBodyAndLid,landmarkKit,reflectiveBollard} from '../src/landmarks/landmark-kit.js';
 import {hefeiProp,sizes} from '../src/roads/street-detail-plan.js';
 import {gardenBarriers,walkingBody} from '../src/roads/road-clearance.js';
 import {climate,quarter,heldPlot,roll,precinct,installDistricts} from '../src/world/district-mods.js';
 const file='src/roads/street-detail-art.js',read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8'),source=read(file),rev=process.env.MZ_SORTED_WASTE_BASE;
 const legacy=rev?execFileSync('git',['show',rev+':tools/mingzhu-walk-v3/'+file],{cwd:fileURLToPath(new URL('../',import.meta.url)),encoding:'utf8'}):
  source.replace("binBodyAndLid(box,u,.01,sortedWasteProfile,col,'#2d3433');","box(u,.57,.01,.45,.85,.48,col);box(u,1.015,.01,.48,.09,.50,'#2d3433');");
-const prior=new Function('climate','quarter','heldPlot','roll','precinct','binBodyAndLid',
-  legacy.replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'')+';return fixture;')(climate,quarter,heldPlot,roll,precinct,binBodyAndLid);
+const prior=new Function('climate','quarter','heldPlot','roll','precinct','binBodyAndLid','reflectiveBollard',
+  legacy.replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'')+';return fixture;')(climate,quarter,heldPlot,roll,precinct,binBodyAndLid,reflectiveBollard);
 const zones=['home','dense','hospital','industry','works','lake','park','mixed'],otherZones=['old','village','school','business'];
 const grade=(x,z)=>.021*x-.013*z,flat=()=>3.28;
 const shift=(p,u,v)=>[p.x+Math.cos(p.yaw)*u+Math.sin(p.yaw)*v,p.z-Math.sin(p.yaw)*u+Math.cos(p.yaw)*v];

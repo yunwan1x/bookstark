@@ -5,6 +5,15 @@ export function binBodyAndLid(box,u,v,{body,lid},bodyPaint,lidPaint){
   box(u,lid.y,v,lid.w,lid.h,lid.d,lidPaint);
 }
 
+// Street-style round safety bollard: shaft and raised reflector only.
+// The site chooses its existing proportions, colours, placement and collision.
+const streetBollard={shaft:[.59,.14,.93],band:[.91,.15,.15]};
+export function reflectiveBollard(cyl,x,z,bodyPaint,bandPaint,profile=streetBollard){
+  const [y,w,h]=profile.shaft,[Y,W,H]=profile.band;
+  cyl(x,y,z,w,h,w,bodyPaint);
+  cyl(x,Y,z,W,H,W,bandPaint);
+}
+
 // Slats only; legs, armrests, collision, materials and batching stay with the owner.
 const parkBenchSlats={
   seat:{count:5,y:.595,z:-.20,step:.109,h:.062,d:.093},

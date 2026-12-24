@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
 import * as T from '../../../static/vendor/three/0.185.1/three.module.min.js';
-import {binBodyAndLid,landmarkKit} from '../src/landmarks/landmark-kit.js';
+import {binBodyAndLid,landmarkKit,reflectiveBollard} from '../src/landmarks/landmark-kit.js';
 import {fixture} from '../src/roads/street-detail-art.js';
 import {climate,quarter,heldPlot,roll,precinct,installDistricts} from '../src/world/district-mods.js';
 
@@ -72,7 +72,7 @@ for(const [order,floor] of [['flat',flat],['graded',grade]]){
 function oldFixture(src){
   const code=src.slice(src.indexOf('// One cross section'),src.indexOf('export function facadeDetails'));
   const profiles=src.match(/const (?:streetBin|sortedWaste)Profile=.*;/g)?.join('\n')??'';
-  return new Function('climate','quarter','heldPlot','roll','precinct','binBodyAndLid',profiles+'\n'+code.replaceAll('export function','function')+';return fixture;')(climate,quarter,heldPlot,roll,precinct,binBodyAndLid);
+  return new Function('climate','quarter','heldPlot','roll','precinct','binBodyAndLid','reflectiveBollard',profiles+'\n'+code.replaceAll('export function','function')+';return fixture;')(climate,quarter,heldPlot,roll,precinct,binBodyAndLid,reflectiveBollard);
 }
 const baseline=oldRoad&&oldFixture(oldRoad);
 function street(draw,kind,near,yaw=0,where=[2855.1,792.8]){

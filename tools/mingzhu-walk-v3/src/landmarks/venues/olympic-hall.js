@@ -1,8 +1,10 @@
-import {landmarkKit,printBoard,printMarquee} from '../landmark-kit.js';
+import {landmarkKit,printBoard,printMarquee,reflectiveBollard} from '../landmark-kit.js';
 import {interiorFinish,interiorLight} from '../../buildings/interior-finishes.js';
 import {arenaAudience,arenaEntry,arenaExitAt,arenaStands,drawArenaMap,standsFloor,standSeat} from './arena-stands.js';
 import {basketball,basketballDrill} from '../../gameplay/basketball-activity.js';
 import {matchFrame} from '../../world/neighborhood-scenes.js';
+
+const arenaBollard={shaft:[.67,.13,1.08],band:[1.05,.14,.07]};
 
 export function arenaPortal(k,{T,root,materials,enterArena}){
   const frame='#52645f';
@@ -20,7 +22,7 @@ export function arenaPortal(k,{T,root,materials,enterArena}){
   k.finishBox(metal,2.16,1.35,.96,.08,2.66,.081,frame);
   k.box(2.16,1.77,.95,.62,.92,.086,'#477176');
   k.face(2.16,1.77,1.002,.56,.85,printBoard({tag:'观众通道',title:'入口',sub:'看台 · 球场',color:'#3c6567'}),0,true,256);
-  for(const x of [-1.74,1.74]){k.cyl(x,.67,.85,.13,1.08,.13,'#7d8d85');k.cyl(x,1.05,.85,.14,.07,.14,'#d4ca94');}
+  for(const x of [-1.74,1.74])reflectiveBollard(k.cyl,x,.85,'#7d8d85','#d4ca94',arenaBollard);
   const glass=new T.MeshPhysicalMaterial({color:'#91b9b5',transparent:true,opacity:.39,roughness:.18,depthWrite:false,side:T.DoubleSide});
   const rim=new T.MeshStandardMaterial({color:'#727e76',roughness:.63});
   const slides=[-1,1].map(side=>{
