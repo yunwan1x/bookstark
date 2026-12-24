@@ -132,8 +132,17 @@ function places(ctx,scene,ground,map,solid){
   entrance.box(0,10.87,-28.5,17.8,.24,2.62,'#b6b6a6');
   entrance.box(0,12.01,-27.67,15.34,2.25,.26,'#d3d0bd');
   entrance.face(0,12.01,-27.525,15.2,2.18,(g,w,h)=>{
-    g.fillStyle='#d3d0bd';g.fillRect(0,0,w,h);g.font=`bold ${Math.round(h*.85)}px sans-serif`;
-    g.fillStyle='#52605f';g.textAlign='center';g.textBaseline='middle';g.fillText('合　肥',w/2,h*.51,w*.365);
+    // Public park-era lettering, retaining the game's original opaque backing.
+    // The fixed 384×128 canvas is wider on the actual sign than in the texture.
+    // Draw in sign-proportional coordinates so neither script is stretched.
+    g.fillStyle='#d3d0bd';g.fillRect(0,0,w,h);
+    const aspect=(w/h)/(15.2/2.18),side=w*.29/aspect;
+    g.save();g.translate(w/2,h*.51);g.scale(aspect,1);
+    g.fillStyle='#52605f';g.textAlign='center';g.textBaseline='middle';
+    g.font=`700 ${Math.round(h*.80)}px "Noto Sans CJK SC",sans-serif`;
+    g.fillText('合',-side,0);g.fillText('肥',side,0);
+    g.font=`600 ${Math.round(h*.60)}px Georgia,"Times New Roman",serif`;
+    g.fillText('HEFEI',0,0);g.restore();
   },0,false,384);
   entrance.face(0,4.53,-20.27,14,.79,printMarquee({tag:'骆岗公园',title:'合肥城市建设馆',sub:'旧航站楼',color:'#355857'},14/.79),0,true,512);
   for(const x of [-10,-6.6,-3.3,0,3.3,6.6,10])entrance.box(x,4.14,-23,.54,.022,.14,'#eedcaf');
