@@ -340,6 +340,25 @@ function fixedSign(signs,key,group){
   else signs.set(key,[map]);
 }
 
+const freshFixedSign=map=>map.isCanvasTexture&&map.source?.isSource&&map.version===1&&map.source.version===1&&
+  map.source.dataReady&&!map.onUpdate&&!map.mipmaps.length;
+
+// Only these fixed passenger signs use an early reuse path. The first two
+// separate real canvases must pass the original pixel/sampler proof; if
+// that proof fails we still build every old face and do the final old check.
+function fixedPassengerSign(k,signs,key,group,x,y,z,w,h,left,right,color,angle,resolution){
+  const draw=(g,W,H)=>cabinArt(g,W,H,left,right,color);
+  if(!signs){k.face(x,y,z,w,h,draw,angle,true,resolution);return;}
+  const signature=JSON.stringify([key,left,right,color,w,h,resolution]);
+  const [first,second]=signs.get(signature)??[];
+  const reusable=first&&second&&freshFixedSign(first)&&freshFixedSign(second)&&first.source===second.source;
+  if(!reusable||!k.staticFaceFromSource(x,y,z,w,h,first.source,angle,true,resolution))
+    k.face(x,y,z,w,h,draw,angle,true,resolution);
+  fixedSign(signs,signature,group);
+  const pair=signs.get(signature);
+  if(pair.length===2)shareFixedSigns(new Map([[signature,pair]]));
+}
+
 // Three shares a WebGL texture by Source and sampling key. The original
 // textures/materials/meshes keep their identities and disposal listeners.
 // Only never-repainted signs may share a Source, before any room draw.
@@ -347,8 +366,6 @@ function shareFixedSigns(signs){
   const fields=['mapping','channel','wrapS','wrapT','wrapR','magFilter','minFilter','anisotropy',
     'internalFormat','format','type','normalized','generateMipmaps','mipmapsAutoUpdate','premultiplyAlpha','flipY',
     'unpackAlignment','colorSpace','matrixAutoUpdate','rotation'];
-  const fresh=map=>map.isCanvasTexture&&map.source?.isSource&&map.version===1&&map.source.version===1&&
-    map.source.dataReady&&!map.onUpdate&&!map.mipmaps.length;
   function pixels(map){
     try{
       const image=map.image,{width:w,height:h}=image,g=image.getContext('2d');
@@ -364,11 +381,14 @@ function shareFixedSigns(signs){
     }catch{return null;}
   }
   for(const [first,...rest] of signs.values()){
-    if(!fresh(first)||!rest.length)continue;
+    if(!freshFixedSign(first)||!rest.length)continue;
+    // A previously proved and already shared source needs no more readback.
+    const distinct=rest.filter(map=>map.source!==first.source);
+    if(!distinct.length)continue;
     const base=pixels(first);
     if(!base)continue;
-    for(const map of rest){
-      if(!fresh(map)||map.image?.width!==first.image.width||map.image?.height!==first.image.height||
+    for(const map of distinct){
+      if(!freshFixedSign(map)||map.image?.width!==first.image.width||map.image?.height!==first.image.height||
         !fields.every(key=>map[key]===first[key])||!map.offset.equals(first.offset)||!map.repeat.equals(first.repeat)||
         !map.center.equals(first.center)||!map.matrix.equals(first.matrix))continue;
       const check=pixels(map);
@@ -644,17 +664,14 @@ function coachFitout(v,index,materials,boardable,signs){
     k.plant(shadow, .92,.003,Z+z,1.16,.82,1,'#fff',0,-half);
     k.plant(shadow,-.98,.003,Z+z,1.30,.82,1,'#fff',0,-half);
     const x=.24;
-    k.face(x,2.167,Z+z+.24,.39,.105,(g,w,h)=>cabinArt(g,w,h,number(row),'座','#617477'),Math.PI,true,128);
-    fixedSign(signs,'row:'+row,v.root);
+    fixedPassengerSign(k,signs,'row:'+row,v.root,x,2.167,Z+z+.24,.39,.105,number(row),'座','#617477',Math.PI,128);
   }
   part(enamel,1.18,1.13,-17.49,.69,2.23,.14,'#b6c8c4');
   box(1.22,1.19,-17.397,.065,.043,.045,'#6c7f83');
-  k.face(1.18,1.60,Z-17.396,.48,.161,(g,w,h)=>cabinArt(g,w,h,'洗手间','WC'),0,true,224);
-  fixedSign(signs,'washroom',v.root);
+  fixedPassengerSign(k,signs,'washroom',v.root,1.18,1.60,Z-17.396,.48,.161,'洗手间','WC','#304b57',0,224);
   box(1.24,.71,-15.58,.56,1.39,.40,'#a6b3b3');
   box(1.24,.911,-15.364,.405,.283,.062,'#425960');
-  k.face(1.24,1.278,Z-15.355,.44,.13,(g,w,h)=>cabinArt(g,w,h,'饮水',''),0,true,192);
-  fixedSign(signs,'water',v.root);
+  fixedPassengerSign(k,signs,'water',v.root,1.24,1.278,Z-15.355,.44,.13,'饮水','','#304b57',0,192);
   for(const side of [-1,1]){
     box(side*.58,1.49,coachDoor-.71,.09,.31,.079,'#b99c60');
     part(lamp,side*.83,2.27,coachDoor,.62,.055,.25,'#fff7df');

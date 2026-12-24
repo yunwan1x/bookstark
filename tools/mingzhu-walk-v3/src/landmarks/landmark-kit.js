@@ -137,6 +137,17 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     placeFace(mat,x,y,z,w,h,angle);
     return function repaint(next){next(ctx,canvas.width,canvas.height);texture.needsUpdate=true;};
   }
+  // A caller that has already validated a fixed source can place another
+  // distinct texture/material/mesh without a canvas draw or repaint handle.
+  // The ordinary callback-based face() path remains independent.
+  function staticFaceFromSource(x,y,z,w,h,source,angle=0,lit=false,resolution=768){
+    const height=printHeight(w,h,resolution);
+    if(!source?.isSource||source.version!==1||!source.dataReady||typeof source.data?.getContext!=='function'||
+      source.data.width!==resolution||source.data.height!==height)return false;
+    const {mat}=paintFace(null,resolution,height,lit,source);
+    placeFace(mat,x,y,z,w,h,angle);
+    return true;
+  }
   // Only fixed, authored printBoard text; no callback, photo, repaint or global cache.
   // Each placement stays a separate mesh. Its peers have the same owner/lifetime.
   let fixedPrints;
@@ -212,7 +223,7 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     }
   }
   const plant=(material,...parts)=>item(m.panel,material,...parts);
-  return {box,finishBox,part:item,cyl,ball,rod,face,staticBoard,staticTransitPanel,bench,planter,leaves,tree,shrub,plant,finish,solid:addBarrier};
+  return {box,finishBox,part:item,cyl,ball,rod,face,staticFaceFromSource,staticBoard,staticTransitPanel,bench,planter,leaves,tree,shrub,plant,finish,solid:addBarrier};
 }
 
 export function transitPanel(title,sub='',bg='#283e50',accent='#ffc758'){

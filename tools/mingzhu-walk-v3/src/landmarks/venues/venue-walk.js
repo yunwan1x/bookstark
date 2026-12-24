@@ -27,7 +27,12 @@ export function venueScene(T,materials,entry,background){
       const material=group.children.at(-1).material;
       mats.add(material);textures.add(material.map);
     };
-    return {...original,face,staticTransitPanel};
+    const staticFaceFromSource=(...args)=>{
+      if(!original.staticFaceFromSource(...args))return false;
+      const material=group.children.at(-1).material;
+      mats.add(material);textures.add(material.map);return true;
+    };
+    return {...original,face,staticTransitPanel,staticFaceFromSource};
   }
   function finish(){for(const k of kits)k.finish();kits.length=0;}
   function material(options,unlit=false){
