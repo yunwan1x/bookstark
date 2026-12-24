@@ -10,6 +10,7 @@ import {parcelLockers} from '../gameplay/parcel-lockers.js';
 import {samsWorksite} from './sams-worksite.js';
 import {cityFinish} from '../rendering/city-surfaces.js';
 import {landmarkKit,printBoard} from './landmark-kit.js';
+import {tactileTile} from '../transit/transit-frontage.js';
 
 import {activitySites} from '../gameplay/block-activities.js';
 import {dailySites} from '../gameplay/daily-life.js';
@@ -468,16 +469,6 @@ function corridorPaving(k,{x=0,z=0,width=2.8,length=2.8,yaw=0,weathered=true}={}
   if(weathered){
     const [X,Z]=at(width*.32,-length*.23);
     k.box(X,.224,Z,.26,.005,.53,'#81857f',yaw+.07);
-  }
-}
-function tactileTile(k,x,z,yaw,kind='bar'){
-  const cs=Math.cos(yaw),sn=Math.sin(yaw);
-  k.box(x,.218,z,.34,.024,.34,'#aa8d4d',yaw);
-  if(kind==='dot'){
-    for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)
-      k.cyl(x+cs*u*.084+sn*v*.084,.239,z-sn*u*.084+cs*v*.084,.034,.021,.034,'#c6ac66',yaw);
-  }else{
-    for(const u of [-.089,0,.089])k.box(x+cs*u,.237,z-sn*u,.023,.017,.267,'#c1a762',yaw);
   }
 }
 export function d1Corner(k){

@@ -42,17 +42,48 @@ export function transitBoard(kit,root,x,z,yaw,{title,rows,color='#304a63',width=
   cityFinish(face.material,'sign');
 }
 
+// Raised tactile paving uses one pair of tile recipes. The original small
+// square brick and the longer frontage modules differ in height, colours,
+// dot count, and dimensions; keep those variants rather than replacing them.
+// The caller still owns the route, ground, position, elevation and collision.
+const tactileProfiles={
+ strip:{base:'#ae8d50',barPaint:'#c9a65c',dotPaint:'#c9a65c',
+  barBase:[.39,.022],barOffsets:[-.114,-.039,.039,.114],bar:[.031,.013],
+  dotBase:[.26,1.16,.023,.50],dotGrid:[-4,4,1,4,.107,.10],dot:[.044,.015],dotYaw:false},
+ square:{base:'#aa8d4d',barPaint:'#c1a762',dotPaint:'#c6ac66',
+  barBase:[.34,.024],barOffsets:[-.089,0,.089],bar:[.023,.017],
+  dotBase:[0,.34,.024,.34],dotGrid:[-1,1,-1,1,.084,.084],dot:[.034,.021],dotYaw:true}
+};
+function tactileBars(k,x,z,yaw,baseY,barY,length,ridgeLength,p){
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  k.box(x,baseY,z,...p.barBase,length,p.base,yaw);
+  for(const u of p.barOffsets)k.box(x+c*u,barY,z-s*u,...p.bar,ridgeLength,p.barPaint,yaw);
+}
+function tactileDots(k,x,z,yaw,baseY,dotY,p){
+  const c=Math.cos(yaw),s=Math.sin(yaw),[v,w,h,d]=p.dotBase;
+  k.box(v?x+s*v:x,baseY,v?z+c*v:z,w,h,d,p.base,yaw);
+  const [left,right,near,far,dx,dz]=p.dotGrid,[diameter,height]=p.dot;
+  for(let u=left;u<=right;u++)for(let t=near;t<=far;t++){
+    const X=x+c*u*dx+s*t*dz,Z=z-s*u*dx+c*t*dz;
+    if(p.dotYaw)k.cyl(X,dotY,Z,diameter,height,diameter,p.dotPaint,yaw);
+    else k.cyl(X,dotY,Z,diameter,height,diameter,p.dotPaint);
+  }
+}
+// Landmark callers with the original small square bricks keep their heights.
+export function tactileTile(k,x,z,yaw,kind='bar'){
+  const p=tactileProfiles.square;
+  if(kind==='dot')tactileDots(k,x,z,yaw,.218,.239,p);
+  else tactileBars(k,x,z,yaw,.218,.237,.34,.267,p);
+}
 export function tactileStrip(kit,points,elevation,warning=true){
-  const path=pathLine(points),base='#ae8d50',top='#c9a65c',width=.39;
+  const path=pathLine(points),p=tactileProfiles.strip;
   for(let d=0;d<path.length;d+=.35){
     const span=Math.min(.35,path.length-d),[x,z,yaw]=path.at(d+span*.5);
-    kit.box(x,elevation,z,width,.022,Math.max(.012,span-.005),base,yaw);
-    for(const offset of [-.114,-.039,.039,.114])kit.box(x+Math.cos(yaw)*offset,elevation+.015,z-Math.sin(yaw)*offset,.031,.013,Math.max(.010,span-.025),top,yaw);
+    tactileBars(kit,x,z,yaw,elevation,elevation+.015,Math.max(.012,span-.005),Math.max(.010,span-.025),p);
   }
   if(!warning)return;
-  const [x,z,yaw]=path.at(path.length),c=Math.cos(yaw),s=Math.sin(yaw);
-  kit.box(x+s*.26,elevation,z+c*.26,1.16,.023,.50,base,yaw);
-  for(let i=-4;i<=4;i++)for(let j=1;j<5;j++)kit.cyl(x+c*i*.107+s*j*.10,elevation+.016,z-s*i*.107+c*j*.10,.044,.015,.044,top);
+  const [x,z,yaw]=path.at(path.length);
+  tactileDots(kit,x,z,yaw,elevation,elevation+.016,p);
 }
 
 // Each route turns around at a real waiting spot. Pool the actors and luggage as the camera changes zones.
