@@ -1,6 +1,6 @@
 import {actor,walk} from '../../gameplay/daily-life.js';
 import {pathLine,pathStrip} from '../parks/feicui-lake.js';
-import {landmarkKit,printBoard} from '../landmark-kit.js';
+import {landmarkKit,printBoard,pathLamp,pathLampSite} from '../landmark-kit.js';
 import {ringMesh} from '../swan/swan-lake.js';
 import {airliner,airlines} from '../../airport/airport-aircraft.js';
 import {cityFinish} from '../../rendering/city-surfaces.js';
@@ -137,11 +137,8 @@ export function airportEntrance(ctx,scene,ground,map,access,solid) {
     k.box(x,1.88,Z,.82,3.76,.68,'#b6b0a0');
     k.box(x,.23,Z,1.09,.46,.88,'#8e9185');
     k.box(x,3.82,Z,.96,.137,.78,'#3e5551');
-    k.cyl(x+8.8,1.94,Z+side*.49,.093,3.87,.093,'#556962');
     const LX=x+8.8,LZ=Z+side*.49;
-    k.box(LX,3.86,LZ,.46,.11,.27,'#667975');
-    k.box(LX,3.81,LZ,.39,.022,.21,'#e9dcb6');
-    lightSites.push({x:LX,z:LZ,y:ground(LX,LZ)+3.81,kind:'path'});
+    pathLamp(k,LX,LZ,'luogang');lightSites.push(pathLampSite(LX,LZ,ground,'luogang'));
     solid(x,Z,.42,.37,3.76);
     for(let i=1;i<=4;i++){
       const X=x-1.7*i,sz=Z-.34*side;

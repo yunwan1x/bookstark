@@ -1,7 +1,7 @@
 import {actor,walk} from '../../gameplay/daily-life.js';
 import {pathLine,pathStrip} from './feicui-lake.js';
 import {interiorFinish} from '../../buildings/interior-finishes.js';
-import {landmarkKit,printBoard,printMarquee,reflectiveBollard} from '../landmark-kit.js';
+import {landmarkKit,printBoard,printMarquee,reflectiveBollard,pathLamp,pathLampSite} from '../landmark-kit.js';
 import {shoreMaterial} from '../swan/swan-lake.js';
 import {arrivingPeople,tactileStrip,transitBoard} from '../../transit/transit-frontage.js';
 
@@ -104,8 +104,7 @@ export function nanyanAccess(ctx,parent,ground,solid){
   const lightSites=[];
   for(const [i,[x,z]] of [[2229.5,917.0],[2285.3,917.2],[2334.3,917.4],[2377.3,917.0],
     [2469.2,916.9],[2508.0,921.0],[2559.0,938.8],[2585.0,933.2],[2604.5,925.2]].entries()){
-    kit.cyl(x,2.23,z,.092,4.4,.092,'#627478');kit.box(x,4.407,z-.18,.23,.10,.55,'#61757a');
-    kit.box(x,4.347,z-.27,.156,.021,.35,'#f1e4b9');lightSites.push({x,z:z-.27,y:ground(x,z)+4.35,kind:'path'});
+    pathLamp(kit,x,z,'northAccess');lightSites.push(pathLampSite(x,z,ground,'northAccess'));
     if(i%2===0)kit.tree(x+.8,z+2.1,5.1+(i%3)*.57,i<6?'camphor':'ginkgo',2191+i);
   }
   kit.finish();

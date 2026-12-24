@@ -14,6 +14,33 @@ export function reflectiveBollard(cyl,x,z,bodyPaint,bandPaint,profile=streetBoll
   cyl(x,Y,z,W,H,W,bandPaint);
 }
 
+// Original static park lamp silhouettes. The shaft/base/hood/lens stay in
+// the site's instanced landmark batch. The matching light-site descriptor only
+// reports the old virtual light anchor to streetLighting (no dynamic housing).
+// The anchor intentionally samples the ground at the shaft, not the offset lens.
+const pathLampProfiles={
+  feicui:{shaft:[1.73,.087,3.45,'#4c6054'],hood:[3.56,.44,.11,.33,'#4e6155'],
+    lens:[3.46,.31,.066,.23,'#ead9ab'],light:3.46},
+  nanyan:{shaft:[1.94,.092,3.86,'#536962'],foot:[.13,.265,.26,'#9ea496'],
+    hood:[3.88,.207,.13,.42,'#68807a'],lens:[3.807,.176,.024,.33,'#e9dfa9'],light:3.807},
+  northAccess:{shaft:[2.23,.092,4.4,'#627478'],hood:[4.407,.23,.10,.55,'#61757a'],hoodBack:.18,
+    lens:[4.347,.156,.021,.35,'#f1e4b9'],lensBack:.27,light:4.35,lightBack:.27},
+  luogang:{shaft:[1.94,.093,3.87,'#556962'],hood:[3.86,.46,.11,.27,'#667975'],
+    lens:[3.81,.39,.022,.21,'#e9dcb6'],light:3.81}
+};
+export function pathLamp(k,x,z,profile){
+  const p=pathLampProfiles[profile],[y,w,h,color]=p.shaft;
+  k.cyl(x,y,z,w,h,w,color);
+  if(p.foot){const [y,w,h,color]=p.foot;k.cyl(x,y,z,w,h,w,color);}
+  const [Y,W,H,D,hood]=p.hood,[yy,ww,hh,dd,lens]=p.lens;
+  k.box(x,Y,p.hoodBack?z-p.hoodBack:z,W,H,D,hood);
+  k.box(x,yy,p.lensBack?z-p.lensBack:z,ww,hh,dd,lens);
+}
+export function pathLampSite(x,z,ground,profile){
+  const p=pathLampProfiles[profile];
+  return {x,z:p.lightBack?z-p.lightBack:z,y:ground(x,z)+p.light,kind:'path'};
+}
+
 // Slats only; legs, armrests, collision, materials and batching stay with the owner.
 const parkBenchSlats={
   seat:{count:5,y:.595,z:-.20,step:.109,h:.062,d:.093},

@@ -1,7 +1,7 @@
 import {chooseTree} from '../../environment/trees.js';
 import {openWater} from '../../environment/water-surface.js';
 import {actor,walk} from '../../gameplay/daily-life.js';
-import {landmarkKit,printBoard} from '../landmark-kit.js';
+import {landmarkKit,printBoard,pathLamp,pathLampSite} from '../landmark-kit.js';
 import {cityFinish} from '../../rendering/city-surfaces.js';
 import {ringMesh,shoreMaterial} from '../swan/swan-lake.js';
 import {feicuiWaterLevel as waterY,feicuiShoreDistance,smoothFeicui} from './feicui-terrain.js';
@@ -126,11 +126,6 @@ function shorePlants(kit,data,trees) {
   }
 }
 
-function light(kit,x,z) {
-  kit.cyl(x,1.73,z,.087,3.45,.087,'#4c6054');
-  kit.box(x,3.56,z,.44,.11,.33,'#4e6155');
-  kit.box(x,3.46,z,.31,.066,.23,'#ead9ab');
-}
 function boards(kit,x,z,yaw,title,sub,tag='翡翠湖 · 环翠步道') {
   const front=.135,dx=Math.cos(yaw),dz=-Math.sin(yaw);
   kit.box(x,1.64,z,3.08,1.30,.13,'#31554a',yaw);
@@ -170,7 +165,7 @@ function danxiaWayside({T,materials},parent,ground,solid){
   const [bx,bz]=at(-2.70,-5.45),bench={x:bx,z:bz,yaw:yaw+Math.PI/2};
   kit.bench(bx,bz,2.19,bench.yaw);
   const [lx,lz]=at(1.85,-5.47);
-  light(kit,lx,lz);solid(lx,lz,.093,.093,3.48);
+  pathLamp(kit,lx,lz,'feicui');solid(lx,lz,.093,.093,3.48);
   const [sx,sz]=at(14.15,-3.06);
   boards(kit,sx,sz,yaw-Math.PI/2,'骑行与步行','环翠路口 · 过街请下车','丹霞西路');
   for(const v of [12.79,15.51])solid(...at(v,-3.06),.071,.071,1.82);
@@ -252,7 +247,7 @@ function buildPlaza(T,root,kit,ground,material,mapFill) {
   kit.solid(x,z,2.1,1.62,4.7);
   for(const side of [-1,1]) {
     kit.bench(x+4.5,z+side*9.5,2.9);
-    light(kit,x-1.5,z+side*11.1);
+    pathLamp(kit,x-1.5,z+side*11.1,'feicui');
     kit.planter(x+8,z+side*9.8,2.3,1.35,16+side);
     kit.planter(x-5.66,z+side*9.8,2.35,1.06,41+side);
   }
@@ -387,7 +382,7 @@ export function feicuiLake(ctx,scene,data,ground,{mapFill,solid}) {
   kit.planter(-3236.7,1275.7,2.42,1.28,85);
   const benches=[[-3038,906],[-3051,985],[-2981,1124],[-2970,1158],[-3465,1420],[-3245,1888],[-3148,1913],[-2745,335]];
   for(const [x,z] of benches){
-    light(kit,x,z);kit.bench(x+2.16,z+1.1,2.3);
+    pathLamp(kit,x,z,'feicui');kit.bench(x+2.16,z+1.1,2.3);
   }
   kit.finish();
   const beforeBridgework=root.children.length;
@@ -423,7 +418,7 @@ export function feicuiLake(ctx,scene,data,ground,{mapFill,solid}) {
     }
     return null;
   }
-  return {views,docks,foot,road:decks[2],lightSites:lamps.map(([x,z])=>({x,z,y:ground(x,z)+3.46,kind:'path'})),
+  return {views,docks,foot,road:decks[2],lightSites:lamps.map(([x,z])=>pathLampSite(x,z,ground,'feicui')),
     lightPaths:paths.map(points=>[points,3.3,28]),
     reflections:{water:updateWater,trees,mirrorObjects},
     deckLevel(x,z,level,reach){

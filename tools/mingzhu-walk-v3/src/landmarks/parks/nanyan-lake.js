@@ -2,7 +2,7 @@ import {chooseTree} from '../../environment/trees.js';
 import {climate} from '../../world/district-mods.js';
 import {openWater} from '../../environment/water-surface.js';
 import {actor,visitAt,walk} from '../../gameplay/daily-life.js';
-import {landmarkKit,printBoard} from '../landmark-kit.js';
+import {landmarkKit,printBoard,pathLamp,pathLampSite} from '../landmark-kit.js';
 import {ringMesh,shoreMaterial} from '../swan/swan-lake.js';
 import {pathLine,pathStrip,walkingBridge} from './feicui-lake.js';
 import {insideRing} from './qingyuan-terrain.js';
@@ -101,12 +101,6 @@ function springField({T,materials},parent,ground){
   };
 }
 
-function lamppost(kit,x,z){
-  kit.cyl(x,1.94,z,.092,3.86,.092,'#536962');
-  kit.cyl(x,.13,z,.265,.26,.265,'#9ea496');
-  kit.box(x,3.88,z,.207,.13,.42,'#68807a');
-  kit.box(x,3.807,z,.176,.024,.33,'#e9dfa9');
-}
 function parkTree(kit,x,z,seed,blossom=false){
   const h=(blossom?3.40:4.90)+rand(seed)*3.0;
   kit.tree(x,z,h,blossom?'plum':chooseTree('shore',rand(seed+51)),seed);
@@ -304,7 +298,7 @@ export function nanyanLake(ctx,scene,data,ground,services){
   for(let d=6;d<walkway.length-6;d+=8.2){
     const [x,z,yaw]=walkway.at(d),[X,Z]=point(walkway,d,1.63);
     kit.box(X,.112,Z,.136,.131,8.05,'#9aa39b',yaw);
-    if(Math.round(d/8.2)%5===1){lamppost(kit,x,z);lights.push([x,z]);const [a,b]=point(walkway,d,-4.1);plantTree(a,b,Math.round(d));}
+    if(Math.round(d/8.2)%5===1){pathLamp(kit,x,z,'nanyan');lights.push([x,z]);const [a,b]=point(walkway,d,-4.1);plantTree(a,b,Math.round(d));}
   }
   const shoreline=pathLine(data.outer);
   for(let d=6;d<shoreline.length-6;d+=12.7){
@@ -377,7 +371,7 @@ export function nanyanLake(ctx,scene,data,ground,services){
         kit.bench(x,z,2.1);seats.push({x,z,yaw:0});
         kit.planter(x-1.95,z-.54,1.32,.61,seats.length);
       }
-      lamppost(kit,x+.76,z-.81);lights.push([x+.76,z-.81]);
+      pathLamp(kit,x+.76,z-.81,'nanyan');lights.push([x+.76,z-.81]);
     }
     for(let s=19;s<path.length;s+=13){
       const side=rand(i*10+s)>.5?1:-1,[x,z]=point(path,s,side*(5.1+rand(s)*3.6));
@@ -410,7 +404,7 @@ export function nanyanLake(ctx,scene,data,ground,services){
     return null;
   }
   return {views,docks,bridges,football,access,parkRun,read:parkRun.read,yielding:access.yielding,
-    lightSites:lights.map(([x,z])=>({x,z,y:ground(x,z)+3.807,kind:'path'})).concat(access.lightSites,parkRun.lightSites),
+    lightSites:lights.map(([x,z])=>pathLampSite(x,z,ground,'nanyan')).concat(access.lightSites,parkRun.lightSites),
     reflections:{water,trees,mirrorObjects,skip:new Set(['1461526314'])},
     deckLevel(x,z,level,reach){const h=deck(x,z);if(h===null)return null;const rise=h-ground(x,z);return Math.abs(rise-level)<=reach?rise:null;},
     blocked(x,z,level,driving){
