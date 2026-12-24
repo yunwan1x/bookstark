@@ -2,18 +2,17 @@ import {parkSites} from '../world/regional-park.js';
 import {waterSites} from '../landmarks/harbour.js';
 import {railwaySites} from './regional-rail.js';
 import {pivot} from '../landmarks/hub-kit.js';
-import {textureImage} from '../rendering/texture-image.js';
+import {satelliteImage,watchSatelliteImage} from '../rendering/texture-image.js';
 
 const dist=(s,x,z)=>Math.hypot(s.x-x,s.z-z);
 function underlay(T,world,ground,transport){
  // Outer stations and ports can lie outside the original walking terrain.
  // Project the same 30 km image and metre coordinates as the aircraft.
  const layer=pivot(T,world,'外围站区 · 地表');
- const image=textureImage(),map=new T.CanvasTexture(image);
+ const image=satelliteImage(),map=new T.CanvasTexture(image);
  map.colorSpace=T.SRGBColorSpace;
  const mat=new T.MeshStandardMaterial({color:0x859472,roughness:1});
- image.onload=()=>{map.needsUpdate=true;mat.color.set(0xbfbfbf);mat.map=map;mat.needsUpdate=true;};
- image.src=new URL('./assets/hefei-sentinel.webp',import.meta.url).href;
+ watchSatelliteImage(image,()=>{map.needsUpdate=true;mat.color.set(0xbfbfbf);mat.map=map;mat.needsUpdate=true;});
  // Clip only the sloping portals. A full-depth tunnel has its own ceiling
  // below intact surface streets. The mask follows the same projected vertices.
  const portals=[];

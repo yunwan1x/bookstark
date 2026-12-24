@@ -1,5 +1,5 @@
 import {drawMetro,metroPins} from '../metro/drive-metro.js';
-import {textureImage} from '../rendering/texture-image.js';
+import {satelliteImage,watchSatelliteImage} from '../rendering/texture-image.js';
 const pins={
  air:['#2866a6','#8bcdff','M12 2Q14 2 14 5V9L22 14V16L14 14V19L17 21V22L12 21L7 22V21L10 19V14L2 16V14L10 9V5Q10 2 12 2Z'],
  port:['#146f81','#85dfed','M7 11V6H17V11M12 6V3M3 13L12 9L21 13L18 19H6ZM12 10V18M3 21H21'],
@@ -74,7 +74,7 @@ export function driveCanvas(canvas,city,pick,network){
   schedule();
  }
  el('road').onclick=()=>roadMode(!pickRoad);
- let origin,items=[],selected,route,image,photo=false,world;
+ let origin,items=[],selected,route,image,stopImage,photo=false,world;
  let w,h,scale,cx,cz,frame,targets=[],drawn=null,manualView=false;
  const point=([x,z])=>[(x-cx)*scale+w/2,(z-cz)*scale+h/2];
  function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
@@ -297,13 +297,19 @@ export function driveCanvas(canvas,city,pick,network){
   cx=997.37+21/scale;cz=-3837.09+6/scale;schedule();
  };
  el('locate').onclick=()=>{manualView=true;cx=origin.x;cz=origin.z;scale=Math.max(.35,scale);schedule();};
+ function stopSatelliteWatch(){stopImage?.();stopImage=null;}
+ function watchSatellite(){
+  stopSatelliteWatch();if(!photo||!origin)return;
+  const source=image??=satelliteImage();
+  stopImage=watchSatelliteImage(source,schedule,()=>{
+   if(image!==source)return;
+   image=null;if(photo)el('layer').click();
+  });
+ }
  el('layer').onclick=()=>{
   photo=!photo;el('layer').textContent=photo?'街道图':'卫星图';el('layer').setAttribute('aria-pressed',String(photo));
   canvas.parentElement.querySelector('.drive-source span').hidden=!photo;
-  if(photo&&!image){
-   image=textureImage();image.onload=schedule;image.onerror=()=>{image=null;if(photo)el('layer').click();};
-   image.src=new URL('./assets/hefei-sentinel.webp',import.meta.url).href;
-  }
+  if(photo)watchSatellite();else{stopSatelliteWatch();image=null;}
   schedule();
  };
  new ResizeObserver(()=>{
@@ -316,12 +322,12 @@ export function driveCanvas(canvas,city,pick,network){
   else fit();
  }).observe(canvas);
  return {
-  show(start){drawn=pressed=null;manualView=false;metro=false;roadMode(false);stations.clear();world??=lines(city);origin=start;active.clear();selected=route=null;fit();},
+  show(start){drawn=pressed=null;manualView=false;metro=false;roadMode(false);stations.clear();world??=lines(city);origin=start;active.clear();selected=route=null;fit();watchSatellite();},
   pins(rows,only,id){
    items=rows;stations=metroPins(rows,origin);if(metro!==only){metro=only;roadMode(false);}metroLine=id;schedule();
   },
   select(item,plan,keep){selected=item;if(item&&pickRoad)roadMode(false);
    el('road').hidden=metro||!!item;route=plan;if(!keep)fit();else schedule();},
-  close(){origin=selected=route=drawn=pressed=null;active.clear();items=[];stations.clear();visible=[];}
+  close(){stopSatelliteWatch();origin=selected=route=drawn=pressed=null;active.clear();items=[];stations.clear();visible=[];}
  };
 }

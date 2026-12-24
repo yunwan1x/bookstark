@@ -1,12 +1,12 @@
 // The flight camera and street camera share the same metre-based world.
 // Only deferred survey faces and the satellite underlay are flight-owned.
 import {seasonUniform} from './district-mods.js';
-import {textureImage} from '../rendering/texture-image.js';
+import {satelliteImage,watchSatelliteImage} from '../rendering/texture-image.js';
 import {roadPaint,projectionHeight} from '../core/render-budget.js';
 import {shellStyle,hipRoof,roofProfile,hepingWardSouthFace,hepingWardBands,childrensHospitalShells,childrensHospitalAnchor,childrensHospitalFaces} from '../buildings/roof-profile.js';
 // UTM 50N, city origin (521002.63, 3516162.91) matches district.json.
 const west=-14002.63,north=-18837.09,span=30000;
-let aerial,binary,loading;
+let binary,loading;
 function loadVectors(){
  if(binary||loading)return;
  loading=fetch(new URL('./assets/hefei-air.bin',import.meta.url))
@@ -74,10 +74,7 @@ export function cityFacadeCanvas(facade){
 }
 export function prepareAerial(){
  loadVectors();
- if(aerial)return aerial;
- aerial=textureImage();
- aerial.src=new URL('./assets/hefei-sentinel.webp',import.meta.url).href;
- return aerial;
+ return satelliteImage();
 }
 const size=3072,scale=size/span;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -469,11 +466,7 @@ export function flightCity(v,map,runway,gate){
   }
   city.cover.ready.then(tintCover);
  }
- if(image.complete)loadAerial();
- else{
-  image.addEventListener('load',loadAerial,{once:true});
-  image.addEventListener('error',fallbackCover,{once:true});
- }
+ const stopAerial=watchSatelliteImage(image,loadAerial,fallbackCover);
  const underlay=v.material({map:texture,roughness:1});
  underlay.onBeforeCompile=shader=>{
   flightSeason(shader);
@@ -497,7 +490,7 @@ export function flightCity(v,map,runway,gate){
    p.margin=Math.min(p.x-west,west+span-p.x,p.z-north,north+span-p.z);
    p.satellite=!!image.naturalWidth;
    floor.position.x=p.x;floor.position.z=p.z;},
-  dispose(){closed=true;tileLayer.dispose();image.removeEventListener('load',loadAerial);image.removeEventListener('error',fallbackCover);ground.dispose();horizon.dispose();}};
+  dispose(){closed=true;tileLayer.dispose();stopAerial();ground.dispose();horizon.dispose();}};
 }
 
 // Render the original batches in a single depth pass with the aircraft.

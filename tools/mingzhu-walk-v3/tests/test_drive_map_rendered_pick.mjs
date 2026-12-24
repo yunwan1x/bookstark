@@ -28,7 +28,7 @@ function host(factory=driveCanvas,{dpr=1,cssWidth=563,cssHeight=463,auto=true,ne
  const element=id=>{if(!els.has(id))els.set(id,{offsetWidth:100,offsetHeight:30,offsetTop:20,hidden:false,setAttribute:empty});return els.get(id);};
  Object.assign(globalThis,{document:{getElementById:element},Path2D:Path,devicePixelRatio:dpr,
    requestAnimationFrame(fn){frames.push(fn);return ++callbacks;},ResizeObserver:class{constructor(fn){observer=fn;}observe(){}},
-   Image:class{constructor(){this.naturalWidth=0;imgs.push(this);}}});
+   Image:class extends EventTarget{constructor(){super();this.naturalWidth=0;this.complete=false;imgs.push(this);}ready(){this.naturalWidth=1200;this.complete=true;this.dispatchEvent(new Event('load'));this.onload?.();}}});
  const city={zones:[['road','real-directed-segment','长沙路','tertiary',0,[[4815.1,4538.7],[4999.3,4543.4]]]],streets:()=>({extra:[]}),transport:{rail:[],rivers:[],decks:[]}};
  const map=factory(canvas,city,(rows,p)=>calls.push({keys:rows.map(r=>r.key),point:p}),network);
  const btn=name=>element('drive-'+name).onclick();
@@ -141,7 +141,7 @@ test('normal selected route fit and satellite paint retain original selectable p
  const h=host(),dest={key:'d',coords:[origin.x+1700,origin.z+500],text:'原路线终点',kind:'market'};
  h.map.select(dest,{points:[{x:origin.x,z:origin.z},{x:dest.coords[0],z:dest.coords[1]}],away:0});
  h.flush();assert.ok(h.paint().t[0]<.4);
- h.resize(643,403);h.flush();const old=h.paint();h.btn('layer');h.imgs[0].naturalWidth=1200;h.imgs[0].onload();
+ h.resize(643,403);h.flush();const old=h.paint();h.btn('layer');h.imgs[0].ready();
  h.flush();const expected=h.world(...tap);h.click();near([h.calls[0].point.x,h.calls[0].point.z],expected);
  // The satellite switch is only a layer; it does not change the map transform.
  near([h.paint().t[0],h.paint().t[4]],[old.t[0],old.t[4]]);
