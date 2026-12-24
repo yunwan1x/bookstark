@@ -1,7 +1,13 @@
 // Shared, normalized low-poly meshes. Furniture is built into the same
 // instanced batches as the room shell, including meshes used on the street.
-import {textureImage} from '../rendering/texture-image.js';
+import {textureImage,citySurfaceImage,watchTextureImage} from '../rendering/texture-image.js';
 const models=new Map(),surfaces=new Map();
+// These are the seven original cross-owner material keys. Other names and
+// repeat scales keep the old independent Image/Texture path.
+const sharedSurfaceScales=new Map([
+ ['concrete_wall_004',new Set([2,5,10])],['marble_01',new Set([5,6])],['floor_tiles_06',new Set([5,6])]
+]);
+const surfaceClaims=new WeakSet(),surfaceSources=new WeakMap();
 let pending,paint;
 export function loadProps(T){
  if(!pending)pending=fetch(new URL('./assets/city-props.bin',import.meta.url)).then(async r=>{
@@ -37,13 +43,41 @@ export function surface(T,name,scale=1){
  if(!surfaces.has(key)){
   const mat=new T.MeshStandardMaterial({roughness:name==='marble_01'?.32:.78});
   surfaces.set(key,mat);
-  const image=textureImage();
-  image.onload=()=>{
+  const shared=sharedSurfaceScales.get(name)?.has(scale),url=new URL('./assets/'+name+'.webp',import.meta.url).href;
+  const paint=(image,share)=>{
    const tex=new T.CanvasTexture(image);tex.colorSpace=T.SRGBColorSpace;
    tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(scale,scale);tex.anisotropy=4;
+   if(share){
+    // Three r185 caches uploads by Source identity + sampler settings, not
+    // repeat/UV transform. Each CanvasTexture still owns its transform and
+    // dispose event. Do not clone/mark an existing Source dirty on a new scale.
+    let sources=surfaceSources.get(image);
+    if(!sources)surfaceSources.set(image,sources=new WeakMap());
+    const source=sources.get(T);
+    if(source)tex.source=source;else sources.set(T,tex.source);
+   }
    mat.map=tex;mat.needsUpdate=true;
   };
-  image.src=new URL('./assets/'+name+'.webp',import.meta.url).href;
+  const ownImage=()=>{
+   const image=textureImage();
+   image.onload=()=>paint(image,false);
+   image.src=url;
+  };
+  if(!shared)ownImage();
+  else{
+   const image=citySurfaceImage(name),owner=!surfaceClaims.has(image),hot=image.complete;
+   surfaceClaims.add(image);
+   watchTextureImage(image,()=>{
+    // A hot image keeps the initial returned fallback material synchronous,
+    // as the old fresh Image's load callback would run later.
+    if(hot)queueMicrotask(()=>paint(image,true));else paint(image,true);
+   },()=>{
+    // A failing owner keeps its original untextured cached material. A
+    // coalesced follower has not made its own original one-shot request;
+    // let it make that request once. Neither material retries its own error.
+    if(!owner)ownImage();
+   });
+  }
  }
  return surfaces.get(key);
 }

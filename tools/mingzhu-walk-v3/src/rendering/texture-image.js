@@ -26,6 +26,15 @@ function fixedSource(path){
 export const satelliteImage=fixedSource('./assets/hefei-sentinel.webp');
 export const campaignImage=fixedSource('./assets/street-campaigns.webp');
 
+// Only immutable floor/cladding images used at multiple fixed repeat scales.
+// No caller receives a shared mutable Canvas or an arbitrary dynamic source.
+const citySurfaceImages=new Map([
+  ['concrete_wall_004',fixedSource('./assets/concrete_wall_004.webp')],
+  ['marble_01',fixedSource('./assets/marble_01.webp')],
+  ['floor_tiles_06',fixedSource('./assets/floor_tiles_06.webp')]
+]);
+export function citySurfaceImage(name){return citySurfaceImages.get(name)?.();}
+
 // Independent one-shot subscription, including already settled images.
 export {watchTextureImage as watchSatelliteImage};
 export function watchTextureImage(image,ready,failed=()=>{}){
