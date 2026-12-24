@@ -173,7 +173,7 @@ export function southHall(T,k,y){
    for(let j=0;j<5;j++)k.box(a*x,11.177+.158*j,z,.982+j*.39,.222,.99+j*.39,cloud);
    const u=a*x;
    k.box(u,9.146,z,1.143,1.933,1.113,ink);
-   for(const b of [-1,1])k.face(u,9.146,z+b*.576,1.066,1.621,panel(x===7?'A':'B','候车区','#1c313c','#eac14a'),b<0?pi:0,true,128);
+   for(const b of [-1,1])k.staticTransitPanel(u,9.146,z+b*.576,1.066,1.621,{title:x===7?'A':'B',sub:'候车区',bg:'#1c313c',accent:'#eac14a'},b<0?pi:0,true,128);
   }
   k.box(4.51*a,y+.003,-12.945,.139,.014,43.74,ink);
   k.box(4.78*a,y+.005,-12.945,.061,.018,43.74,'#cdb783');

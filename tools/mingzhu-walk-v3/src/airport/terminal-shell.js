@@ -154,5 +154,5 @@ export function terminalShell(ctx,root,v=null){
   k.face(x,y+4.41,front+.58,11.5,1.07,panel((i+1)+' 号门    '+exit+'     EXIT','',charcoal),0,true,448);
  }
  // No physical 2F bridge yet; point back into the hall instead of drawing a door.
- for(const x of doors)k.face(x,levels[1]+4.41,front+.58,11.5,1.07,panel('⇅  乘电梯至 1F 地面交通','',charcoal),0,true,448);
+ for(const x of doors)k.staticTransitPanel(x,levels[1]+4.41,front+.58,11.5,1.07,{title:'⇅  乘电梯至 1F 地面交通',bg:charcoal},0,true,448);
 }

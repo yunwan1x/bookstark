@@ -261,7 +261,7 @@ export function fittings(v,plan,gates){
    for(const a of [-1,1])k.box(x+7.41*a,y+2,-104,.26,4,.27,steel);
    for(const u of [-2.2,2.2]){
     k.finishBox(marble,x+u,y+1.07,-105,1.21,2.21,1.1,cloud);
-    k.face(x+u,y+1.53,-105.58,1.07,.91,panel('自助值机','CHECK IN',tint),pi,true,208);
+    k.staticTransitPanel(x+u,y+1.53,-105.58,1.07,.91,{title:'自助值机',sub:'CHECK IN',bg:tint},pi,true,208);
     block(x+u,-105,1.28,1.17,y);
    }
   }

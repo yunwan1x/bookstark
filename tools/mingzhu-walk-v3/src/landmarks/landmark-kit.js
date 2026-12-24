@@ -117,10 +117,14 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     rodBetween(cyl,x,y,z,X,Y,Z,width,color);
   }
   const printHeight=(w,h,resolution)=>Math.max(128,Math.round(resolution*h/w));
-  function paintFace(draw,width,height,lit){
-    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
-    const ctx=canvas.getContext('2d');draw(ctx,canvas.width,canvas.height);
+  function paintFace(draw,width,height,lit,source){
+    const canvas=source?.data??document.createElement('canvas');
+    if(!source){canvas.width=width;canvas.height=height;}
+    const ctx=canvas.getContext('2d');if(!source)draw(ctx,canvas.width,canvas.height);
     const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+    // An existing completed source is immutable. Keep the new texture's UUID,
+    // sampler, transform and independent disposal, without dirtying the source.
+    if(source)texture.source=source;
     const mat=lit?new T.MeshBasicMaterial({map:texture,toneMapped:false}):new T.MeshStandardMaterial({map:texture,roughness:.76});
     return {mat,ctx,canvas,texture};
   }
@@ -148,6 +152,20 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
       fixedPrints.set(key,mat);
     }
     placeFace(mat,x,y,z,w,h,angle);
+  }
+  // Fixed hub signs share a completed panel bitmap only within this build.
+  // No callback/repaint, separate Texture/material/mesh and no global cache.
+  let fixedTransitSources;
+  function staticTransitPanel(x,y,z,w,h,{title,sub='',bg='#283e50',accent='#ffc758',art},angle=0,lit=false,resolution=768){
+    if(art!=null||![title,sub,bg,accent].every(v=>typeof v==='string'))throw new TypeError('Use face() for custom panel artwork');
+    const height=printHeight(w,h,resolution),key=JSON.stringify([title,sub,bg,accent,resolution,height]);
+    const source=fixedTransitSources?.get(key);
+    const {mat,texture}=paintFace(transitPanel(title,sub,bg,accent),resolution,height,lit,source);
+    placeFace(mat,x,y,z,w,h,angle);
+    if(!source){
+      fixedTransitSources??=new Map();
+      fixedTransitSources.set(key,texture.source);
+    }
   }
   function bench(x,z,w=2.2,yaw=0,elevation=0) {
     const c=Math.cos(yaw),s=Math.sin(yaw);
@@ -186,7 +204,7 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     m.treeCover.shrub(planted.x,planted.y,planted.z,width,height,depth,kind,seed);
   }
   function finish(){
-    fixedPrints=undefined; // Lookups end with this build; live panels still own their materials.
+    fixedPrints=fixedTransitSources=undefined; // Lookups end with this build; live panels still own their materials.
     for(const {geometry,material,parts} of batches.values()){
       const mesh=new T.InstancedMesh(geometry,material,parts.length);
       parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color));});
@@ -194,7 +212,17 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     }
   }
   const plant=(material,...parts)=>item(m.panel,material,...parts);
-  return {box,finishBox,part:item,cyl,ball,rod,face,staticBoard,bench,planter,leaves,tree,shrub,plant,finish,solid:addBarrier};
+  return {box,finishBox,part:item,cyl,ball,rod,face,staticBoard,staticTransitPanel,bench,planter,leaves,tree,shrub,plant,finish,solid:addBarrier};
+}
+
+export function transitPanel(title,sub='',bg='#283e50',accent='#ffc758'){
+ return (g,w,h)=>{
+  g.fillStyle=bg;g.fillRect(0,0,w,h);
+  g.fillStyle=accent;g.fillRect(0,0,w*.015,h);
+  g.textAlign='center';g.textBaseline='middle';g.fillStyle='#f6fcff';g.font='bold '+Math.floor(Math.min(h*(sub?.48:.67),w/(title.length+.5)))+'px sans-serif';
+  g.fillText(title,w*.51,h*(sub?.365:.51),w*.925);
+  if(sub){g.fillStyle=accent;g.font='bold '+Math.floor(Math.min(h*.21,w/Math.max(4,sub.length*.63)))+'px sans-serif';g.fillText(sub,w*.51,h*.784,w*.89);}
+ };
 }
 
 export function printBoard({tag,title,sub='',color='#284e48',accent='#d6b682',art}){

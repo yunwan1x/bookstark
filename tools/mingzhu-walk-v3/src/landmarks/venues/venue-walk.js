@@ -22,7 +22,12 @@ export function venueScene(T,materials,entry,background){
       const repaint=original.face(...args),material=group.children.at(-1).material;
       mats.add(material);textures.add(material.map);return repaint;
     };
-    return {...original,face};
+    const staticTransitPanel=(...args)=>{
+      original.staticTransitPanel(...args);
+      const material=group.children.at(-1).material;
+      mats.add(material);textures.add(material.map);
+    };
+    return {...original,face,staticTransitPanel};
   }
   function finish(){for(const k of kits)k.finish();kits.length=0;}
   function material(options,unlit=false){

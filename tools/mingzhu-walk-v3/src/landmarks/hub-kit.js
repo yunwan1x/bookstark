@@ -1,19 +1,12 @@
 import {interiorFinish,interiorContact} from '../buildings/interior-finishes.js';
-import {landmarkKit} from './landmark-kit.js';
+import {landmarkKit,transitPanel as panel} from './landmark-kit.js';
 import {seedOf} from '../core/city-simulation.js';
 // Bind the single-site grade profile to the same path sampler used elsewhere.
 export {paiheRailKey,paiheRailWay,paiheFrame,paiheRailProfile} from '../transit/paihe-rail-level.js';
 
 export const steel='#d3dfe2',rubber='#252e37',charcoal='#283e50',cloud='#f0f2eb',ocean='#23546b';
-export function panel(title,sub='',bg=charcoal,accent='#ffc758'){
- return (g,w,h)=>{
-  g.fillStyle=bg;g.fillRect(0,0,w,h);
-  g.fillStyle=accent;g.fillRect(0,0,w*.015,h);
-  g.textAlign='center';g.textBaseline='middle';g.fillStyle='#f6fcff';g.font='bold '+Math.floor(Math.min(h*(sub?.48:.67),w/(title.length+.5)))+'px sans-serif';
-  g.fillText(title,w*.51,h*(sub?.365:.51),w*.925);
-  if(sub){g.fillStyle=accent;g.font='bold '+Math.floor(Math.min(h*.21,w/Math.max(4,sub.length*.63)))+'px sans-serif';g.fillText(sub,w*.51,h*.784,w*.89);}
- };
-}
+// Shared renderer; all dynamic panel callbacks keep the original API.
+export {transitPanel as panel} from './landmark-kit.js';
 // A view-dependent sky band on the glazing keeps reflections consistent
 // on moving trains and planes. No per-vehicle render targets.
 export function transportGlass(material){
