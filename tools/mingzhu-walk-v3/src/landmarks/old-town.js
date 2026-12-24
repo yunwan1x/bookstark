@@ -132,7 +132,19 @@ function parkGate(ctx,parent,ground,solid){
   k.box(0,4.63,0,14.1,.87,1.57,'#e2d7bd');
   k.box(0,5.05,0,14.6,.24,2.01,'#c3ae86');
   roof(k,15.2,3.64,5.24,tile);
-  plaque(k,'古逍遥津','公园南门',.835,4.60,5.80,.73,'#333731');
+  // Keep the original gate plaque frame, canvas size, plane and material.
+  // The photographed title is read right to left; use an ordinary serif face,
+  // not a tracing or invented signature. Other entrances retain plaque().
+  k.box(0,4.60,.835,5.80+.22,.73+.17,.136,trim);
+  k.face(0,4.60,.835+.077,5.80,.73,(g,w,h)=>{
+    const span=120*(5.80/.73);
+    g.save();g.scale(w/span,h/120);
+    g.fillStyle='#252723';g.fillRect(0,0,span,120);
+    g.fillStyle='#e2bd72';g.textBaseline='middle';g.textAlign='center';
+    g.font='700 90px "Noto Serif CJK SC","Noto Sans CJK SC",serif';
+    ['津','遙','逍','古'].forEach((glyph,i)=>g.fillText(glyph,span/2+(i-1.5)*133,60));
+    g.restore();
+  },0,true,768);
   for(const u of [-5.31,5.31]){lion(k,u,3.31,'#a5a498');lantern(k,u,3.42,.67,.87);}
   k.finish();
   return f;
