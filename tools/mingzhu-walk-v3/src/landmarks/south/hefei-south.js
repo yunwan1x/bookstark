@@ -13,6 +13,7 @@ import {southMetroStops} from './south-terrain.js';
 import {regionalSites,transferPose} from '../../transit/regional-fares.js';
 import {cityFinish} from '../../rendering/city-surfaces.js';
 import {arrivingPeople,tactileStrip,transitBoard} from '../../transit/transit-frontage.js';
+import {wallLimit} from '../../world/infill.js';
 
 const distance=Math.hypot;
 const noise=n=>{const value=Math.sin(n*17.271+7.92)*42492.176;return value-Math.floor(value);};
@@ -54,6 +55,46 @@ function facadeName(text){
     g.shadowBlur=0;g.fillStyle='#c64442';g.fillText(text,w*.5,h*.53,w*.96);
   };
 }
+// Use the actual north facade's low boxes as camera-only walls. The player's
+// station-footprint rule is intentionally not a camera collider: a higher or
+// parallel boom may be clear. Work in the terminal's own frame and reuse the
+// same rounded sweep as the city wall grid, limiting the search to nearby
+// facade columns. No geometry or physics bodies are added.
+function northFacadeCameraLimit(frame,base,panels){
+  const columns=[];
+  let left=Infinity,right=-Infinity,near=Infinity,far=-Infinity,lo=Infinity,hi=-Infinity,half=0;
+  for(let i=0;i<panels.length;i+=2){
+    const rows=panels.slice(i,i+2).map(([u,y,v,w,h,d])=>{
+      const l=u-w*.5,r=u+w*.5,n=v-d*.5,f=v+d*.5,b=base+y-h*.5,t=base+y+h*.5;
+      left=Math.min(left,l);right=Math.max(right,r);near=Math.min(near,n);far=Math.max(far,f);
+      lo=Math.min(lo,b);hi=Math.max(hi,t);half=Math.max(half,w*.5);
+      return {ring:[[l,n],[r,n],[r,f],[l,f],[l,n]],n,f,b,t};
+    });
+    columns.push(rows);
+  }
+  const first=panels[0][0],pitch=panels[2][0]-first;
+  return (x,y,z,X,Y,Z,radius,limit)=>{
+    if(limit<=0||Math.max(y,Y)+radius<lo||Math.min(y,Y)-radius>hi)return limit;
+    const u=(x-frame.x)*frame.c-(z-frame.z)*frame.s,v=(x-frame.x)*frame.s+(z-frame.z)*frame.c;
+    const du=(X-x)*frame.c-(Z-z)*frame.s,dv=(X-x)*frame.s+(Z-z)*frame.c,dy=Y-y;
+    const L=Math.min(u,u+du*limit)-radius,R=Math.max(u,u+du*limit)+radius;
+    const N=Math.min(v,v+dv*limit)-radius,F=Math.max(v,v+dv*limit)+radius;
+    if(R<left||L>right||F<near||N>far)return limit;
+    const start=Math.max(0,Math.ceil((L-half-first)/pitch-1e-10)),end=Math.min(columns.length-1,Math.floor((R+half-first)/pitch+1e-10));
+    for(let i=start;i<=end;i++)for(const row of columns[i]){
+      if(F<row.n||N>row.f)continue;
+      const b=row.b-radius,t=row.t+radius;
+      if(Math.max(y,Y)<b||Math.min(y,Y)>t)continue;
+      const from=Math.max(0,dy>0?(b-y)/dy:dy<0?(t-y)/dy:0);
+      const to=Math.min(limit,dy>0?(t-y)/dy:dy<0?(b-y)/dy:1);
+      if(from>to)continue;
+      const hit=wallLimit(row.ring,u,v,du,dv,radius,from,to);
+      if(hit<to)limit=hit;
+    }
+    return limit;
+  };
+}
+
 function terminal(ctx,parent,ground,map,frame){
   const {T,materials}=ctx,{station}=map;
   const local=station.map(p=>frame.local(...p)),roofY=30.3,base=ground(frame.x,frame.z);
@@ -61,7 +102,7 @@ function terminal(ctx,parent,ground,map,frame){
   parent.add(root);
   const kit=landmarkKit(T,materials,root,()=>0);
   const cladding=cityFinish(materials.shape.clone(),'concrete');
-  const south=(local[10][1]+local[11][1])*.5;
+  const south=(local[10][1]+local[11][1])*.5,northLow=[];
   const addFloor=(ring,y,m,name)=>surface(T,root,ring,()=>y,m,name);
   const roof=new T.MeshStandardMaterial({color:0x708495,metalness:.20,roughness:.57,side:T.DoubleSide});
   addFloor(local,roofY,roof,'国铁站房 · OSM 屋盖轮廓');
@@ -99,8 +140,10 @@ function terminal(ctx,parent,ground,map,frame){
       for(const y of [11.50,14.27,17.36,20.46,23.28]){
         kit.box(u,y,v+side*.01,3.98,.077,.095,'#929e9f');
       }
-      kit.box(u,.47,v-side*.27,3.95,.82,.38,stone);
-      kit.box(u,3.05,v-side*.3,3.88,4.31,.30,(i+28)%3?blue[(i+38)%5]:'#7f8d8b');
+      const kick=[u,.47,v-side*.27,3.95,.82,.38],panel=[u,3.05,v-side*.3,3.88,4.31,.30];
+      kit.box(...kick,stone);
+      kit.box(...panel,(i+28)%3?blue[(i+38)%5]:'#7f8d8b');
+      if(front)northLow.push(kick,panel);
       if(i%2===0)kit.box(u,24.95,v+side*1.2,1.25,.145,1.19,'#eee2b8');
     }
     for(const u of [-94,-78,-61,61,78,94]){
@@ -121,7 +164,7 @@ function terminal(ctx,parent,ground,map,frame){
     }
   }
   kit.finish();
-  return {root,south};
+  return {root,south,northLow};
 }
 
 function plaza(ctx,scene,ground,frame,south,solid){
@@ -571,6 +614,7 @@ export function hefeiSouth(ctx,scene,map,ground,{solid,mapFill,parkedPassengers}
   const docks=[{key:'southRailBike',name:'合肥南站北广场共享单车',x:5993,z:-2532,yaw:frame.yaw}];
   for(const dock of docks)views[dock.key]={label:dock.name,pose:[dock.x+1.03,dock.z,dock.yaw]};
   return {views,docks,pavedSites,track:rail.track,lightSites:furniture.lights,
+    cameraLimit:northFacadeCameraLimit(frame,terminalModel.root.position.y,terminalModel.northLow),
     entrances:{southRailNorthDoor:[...frame.at(3.0,-4.45),frame.yaw],
       southRailSouthDoor:[...frame.at(-2.0,south+4.45),frame.yaw+Math.PI]},
     blocked(x,z,level){return Math.abs(level)<1&&
