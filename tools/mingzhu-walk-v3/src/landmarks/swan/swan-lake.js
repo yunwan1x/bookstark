@@ -65,8 +65,11 @@ function plankRing(points,sideOffset){
   const border=points.map(([x,z],i)=>[x,z+sideOffset(i)]);
   return [...points,...border.reverse(),points[0]];
 }
-export function shoreMaterial(T,kind){
-  if(kind==='stone')return applyFinish(T,new T.MeshStandardMaterial({color:0xcdccc1,side:T.DoubleSide,envMapIntensity:.42}),'outdoorPavers');
+// These three seeded bitmaps are completed once, never repainted. Keep each
+// shore/park material and texture separate (local tint/UV/disposal), but let
+// Three share the immutable finished Source when the sampler key matches.
+const shoreSources=new WeakMap();
+function shoreBitmap(kind){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
   const g=canvas.getContext('2d'),image=g.createImageData(128,128);
   const base={sand:[205,184,140],wood:[157,133,102],grass:[120,141,95]}[kind];
@@ -81,8 +84,20 @@ export function shoreMaterial(T,kind){
     image.data[i+3]=255;
   }
   g.putImageData(image,0,0);
-  const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=1000;texture.anisotropy=4;
-  return new T.MeshStandardMaterial({map:texture,roughness:.93,side:T.DoubleSide});
+  return canvas;
+}
+export function shoreMaterial(T,kind){
+  if(kind==='stone')return applyFinish(T,new T.MeshStandardMaterial({color:0xcdccc1,side:T.DoubleSide,envMapIntensity:.42}),'outdoorPavers');
+  let sources=shoreSources.get(T);
+  const source=sources?.get(kind);
+  const texture=new T.CanvasTexture(source?.data??shoreBitmap(kind));texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=1000;texture.anisotropy=4;
+  if(source)texture.source=source; // do not clone or bump an existing Source's version
+  const material=new T.MeshStandardMaterial({map:texture,roughness:.93,side:T.DoubleSide});
+  if(!source){
+    if(!sources)shoreSources.set(T,sources=new Map());
+    sources.set(kind,texture.source); // only publish after a successful build
+  }
+  return material;
 }
 function paintShore(T,parent,ground,kind,rings,offset,material=shoreMaterial(T,kind)){
   const geometry=ringMesh(T,rings[0],rings.slice(1),(x,z)=>ground(x,z)+offset);
