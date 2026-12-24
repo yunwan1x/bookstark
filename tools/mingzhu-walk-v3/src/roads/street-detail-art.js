@@ -1,5 +1,6 @@
 import {climate,quarter,heldPlot,roll,precinct} from '../world/district-mods.js';
 import {binBodyAndLid,reflectiveBollard} from '../landmarks/landmark-kit.js';
+import {parcelDoorGrid} from '../gameplay/parcel-lockers.js';
 
 const streetBinProfile={body:{y:.60,w:.49,h:.88,d:.52},lid:{y:1.065,w:.52,h:.065,d:.58}};
 const sortedWasteProfile={body:{y:.57,w:.45,h:.85,d:.48},lid:{y:1.015,w:.48,h:.09,d:.50}};
@@ -343,14 +344,8 @@ export function fixture(k,p,ground,lamp,near,signs){
   sign(2.18,.34,1.97,.22);
   box(0,1.12,0,1.92,1.97,.53,teal);
   box(0,2.16,0,2.04,.12,.66,steel);
-  for(let i=-2;i<=2;i++){
-   const n=part&&i?(part===2?6:Math.abs(i)===2?3:4):5,step=1.86/n;
-   for(let j=0;j<n;j++){
-    const screen=i===0&&j===2,h=.162+(j+.5)*step;
-    box(i*.375,h,.274,.35,step-.021,.032,screen?steel:j%2?chalk:style?.trim??'#efb653');
-    if(near)box(i*.375+.12,h,.298,.032,.065,.016,steel);
-   }
-  }
+  parcelDoorGrid(box,'street',(col,row)=>col===0&&row===2?steel:row%2?chalk:style?.trim??'#efb653',
+    steel,{variant:part,handles:near});
   light(0,1.12,.296,.24,.2,.022,'#91eeee');
   if(near){
    // Tape and paper labels stay inside the existing locker plinth.

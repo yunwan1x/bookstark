@@ -1,5 +1,30 @@
 import {printBoard} from '../landmarks/landmark-kit.js';
 
+// Fixed parcel locker compartments share the original grid and door/handle
+// recipe. Keep the two cabinet profiles separate: the interactive courtyard
+// has reserved screen/hinged cells, while the street variant has variable rows
+// and optional close-range handles. The cabinet shell, collisions and parcel
+// state are still owned by the caller.
+const parcelGrids={
+  courtyard:{first:0,last:5,rows:()=>4,x:col=>-1.45+col*.574,
+    y:row=>.59+row*.358,height:()=>.334,panel:[.354,.542,.038],handle:[.196,.034,.381,.052,.037,.014]},
+  street:{first:-2,last:2,rows:(col,variant)=>variant&&col?(variant===2?6:Math.abs(col)===2?3:4):5,x:col=>col*.375,
+    y:(row,n)=>.162+(row+.5)*(1.86/n),height:n=>1.86/n-.021,panel:[.274,.35,.032],handle:[.12,0,.298,.032,.065,.016]}
+};
+export function parcelDoorGrid(box,profile,paint,handlePaint,{variant=0,handles=true,reserved}={}){
+  const p=parcelGrids[profile],[z,width,depth]=p.panel,[offset,lift,handleZ,handleW,handleH,handleD]=p.handle;
+  for(let col=p.first;col<=p.last;col++){
+    const count=p.rows(col,variant),x=p.x(col),height=p.height(count);
+    for(let row=0;row<count;row++){
+      const y=p.y(row,count);
+      // Reserved cells may construct the original moving door in-place.
+      if(reserved?.(col,row,x,y))continue;
+      box(x,y,z,width,height,depth,paint(col,row));
+      if(handles)box(x+offset,lift?y+lift:y,handleZ,handleW,handleH,handleD,handlePaint);
+    }
+  }
+}
+
 export function parcelLockers(k,{T,root,materials,floor}) {
   const ink='#425f59',edge='#687970',door='#94aa9c';
   const level=floor(0,0),height=(x,y,z)=>level+y-floor(x,z);
@@ -15,16 +40,16 @@ export function parcelLockers(k,{T,root,materials,floor}) {
   };
   const parcel=moving(root,.48,level+1.25,.351,.41,.21,.13,'#bf9a67');parcel.name='牛皮纸包裹';
   moving(parcel,0,.015,.51,.14,.97,.04,'#ddbd84');
-  for(let col=0;col<6;col++)for(let row=0;row<4;row++){
-    const x=-1.45+col*.574,y=.59+row*.358;
+  parcelDoorGrid(box,'courtyard',(col,row)=>(row+col)%4?door:'#b1beb0',ink,{reserved(col,row,x,y){
     if(col===3&&row===2){
       hinge.position.x=x-.269;hinge.position.y=level+y;
       parcel.position.set(x,level+y-.035,.397);
       moving(hinge,.27,0,.128,.54,.333,.043,door);
       moving(hinge,.47,.043,.158,.045,.035,.018,ink);
-    }else if(col===2&&row>=1&&row<=2)continue;
-    else {box(x,y,.354,.542,.334,.038,(row+col)%4?door:'#b1beb0');box(x+.196,y+.034,.381,.052,.037,.014,ink);}
-  }
+      return true;
+    }
+    return col===2&&row>=1&&row<=2;
+  }});
   box(-.30,1.13,.36,.54,.693,.055,'#42544f');
   k.face(-.30,height(-.30,1.20,.398),.398,.43,.36,printBoard({tag:'POST',title:'取件',sub:'触屏取件',color:'#294847'}),0,true);
   k.face(0,height(0,2.02,.34),.339,3.35,.33,(g,w,h)=>{
