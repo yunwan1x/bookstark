@@ -76,12 +76,12 @@ function platformKit(T,k,x,y,z,w,l,name,number,color,covered=true){
  if(!covered)return;
  const bridge=name==='合肥西站'?83:name==='合肥站'?54:0;
  canopy(T,k,x,y,z,Math.min(21.2,w+8.36),l,name,{bridge});
- const art=panel(name,number+'   站台    PLATFORM',name==='合肥西站'?'#126554':color);
+ const art={title:name,sub:number+'   站台    PLATFORM',bg:name==='合肥西站'?'#126554':color};
  for(const a of [-1,1]){
   const Z=z+a*l*.307;
   for(const d of [-1,1])k.box(x+d*1.55,y+5.36,Z,.063,3.85,.061,steel);
   k.box(x,y+3.42,Z,4.63,1,.146,charcoal);
-  for(const d of [-1,1])k.face(x,y+3.42,Z+d*.081,4.56,.95,art,d<0?pi:0,true,448);
+  for(const d of [-1,1])k.staticTransitPanel(x,y+3.42,Z+d*.081,4.56,.95,art,d<0?pi:0,true,448);
  }
 }
 function overhead(k,y,z,lines){
