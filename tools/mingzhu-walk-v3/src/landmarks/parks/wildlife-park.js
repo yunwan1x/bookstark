@@ -211,21 +211,148 @@ function guide(map,sites,current){
   };
 }
 
+// Photo-backed east entrance surface only: the former rectangular frame,
+// original 3.44 m beam soffit and both post colliders define the game envelope.
+// 2019/2022 east-gate photos show dark horizontal rock courses and red lettering.
+// The wider real rock arch is deliberately not extended onto the existing apron.
+function eastRockTitle(g,w,h){
+  g.save();
+  // Preserve the original face and its lettering allocation, but let the
+  // actual stone facets be visible immediately behind the cut-out text.
+  g.clearRect(0,0,w,h);
+  // The existing 1024×128 map services a 9.85×.56 m plane. Correct the
+  // horizontal glyph scale in that same allocation, rather than stretching.
+  const glyph=(w/h)/(9.85/.56);
+  function text(copy,x,scale,color){
+    g.save();g.translate(w*x,h*.51);g.scale(glyph,1);
+    g.fillStyle=color;g.font='bold '+Math.round(h*scale)+'px "Noto Sans CJK SC", sans-serif';
+    g.textAlign='center';g.textBaseline='middle';g.fillText(copy,0,0);g.restore();
+  }
+  [...'合肥野生动物园'].forEach((ch,i)=>text(ch,.28+i*.073,.66,'#d0604e'));
+  text('东门',.072,.28,'#e4ded0');text('游园入口',.923,.28,'#e4ded0');
+  g.restore();
+}
+
+// The same local, faceted stone approach as the chipped anlanStoneEdge and
+// aquarium north pool rock sections: contiguous uneven courses, a recessed
+// joint, split planar normals and the existing rough stone finish. This is a
+// single immutable scene geometry, not a texture of a photographed arch.
+function finishEastRock(T,plate,area,ground,stone){
+  const datum=ground(area.x,area.z),position=[],uv=[];
+  const pattern=[-.87,.41,-.22,.93,-.53,.18,.74,-.64,.07,-.36,.56,-.97,.29];
+  const sample=(i,j,k=0)=>pattern[(i*5+j*7+k*3)%pattern.length];
+  const add=(p,tex=[p[0]/1.35,p[1]/1.35])=>{position.push(...p);uv.push(...tex);};
+  function triangle(a,b,c,side){
+    const A=b.map((v,i)=>v-a[i]),B=c.map((v,i)=>v-a[i]),n=[A[1]*B[2]-A[2]*B[1],A[2]*B[0]-A[0]*B[2],A[0]*B[1]-A[1]*B[0]];
+    if(n.reduce((v,x,i)=>v+x*side[i],0)<0)[b,c]=[c,b];
+    add(a);add(b);add(c);
+  }
+  function quad(a,b,c,d,side,flip=false){
+    if(flip){triangle(a,b,d,side);triangle(b,c,d,side);}
+    else {triangle(a,b,c,side);triangle(a,c,d,side);}
+  }
+  function rock(l,r,low,high,front,rear,cuts,tiers,phase,relief){
+    // Joints meander across the face; their neighbouring bevel rows share
+    // vertices, so this is a continuous solid skin rather than stacked gaps.
+    const n=cuts.length-1;
+    const bounds=tiers.map((t,j)=>cuts.map((_,i)=>low+(high-low)*(t+(j&&j<tiers.length-1?.025*sample(i,j,phase):0))));
+    const rows=[];
+    const row=(j,f,seam=false)=>cuts.map((t,i)=>{
+      const y=bounds[j][i]*(1-f)+bounds[j+1][i]*f;
+      const notch=seam?.020*(.5+.5*sample(i,j,phase)):.007*(.5+.5*sample(i,j+1,phase));
+      const step=i===0?notch:i===n?-notch:Math.min(cuts[i]-cuts[i-1],cuts[i+1]-cuts[i])*(r-l)*.075*sample(i,j+Math.round(f*7),phase);
+      const u=l+(r-l)*t+step;
+      const rough=seam?(.68+.26*(.5+.5*sample(i,j,phase))):(.04+.39*(.5+.5*sample(i,j+Math.round(f*9),phase)));
+      const v=front+relief*((!seam&&i===(j+phase)%cuts.length&&f===.52)?0:rough);
+      return [u,y,v];
+    });
+    // The full top/bottom and the rear still occupy the original prism;
+    // the chipped forward shoulders recess only within its old boundary.
+    rows.push(cuts.map((t,i)=>[l+(r-l)*t,low,front+relief*(i%3*.12)]));
+    for(let j=0;j<tiers.length-1;j++){
+      for(const f of [.15,.52,.84])rows.push(row(j,f));
+      if(j<tiers.length-2)rows.push(row(j,1,true));
+    }
+    rows.push(cuts.map((t,i)=>[l+(r-l)*t,high,front+relief*((i+phase)%3*.14)]));
+    const back=rows.map(line=>line.map((p,i)=>[i===0?l:i===n?r:p[0],p[1],rear]));
+    for(let j=0;j<rows.length-1;j++){
+      const a=rows[j],b=rows[j+1],A=back[j],B=back[j+1];
+      for(let i=0;i<n;i++){
+        quad(a[i],a[i+1],b[i+1],b[i],[0,0,-1],(i+j+phase)%2===0);
+        quad(A[i],A[i+1],B[i+1],B[i],[0,0,1]);
+      }
+      quad(a[0],b[0],B[0],A[0],[-1,0,0]);
+      quad(a[n],b[n],B[n],A[n],[1,0,0]);
+    }
+    for(const [j,side] of [[0,[0,-1,0]],[rows.length-1,[0,1,0]]])for(let i=0;i<n;i++)
+      quad(rows[j][i],rows[j][i+1],back[j][i+1],back[j][i],side);
+  }
+  for(const [side,u] of [-5.20,5.20].entries()){
+    const y=ground(...area.at(u,0))-datum;
+    rock(u-.56,u+.56,y+.015,y+3.665,-.565,.565,[0,.16,.34,.58,.76,1],
+      side?[0,.145,.326,.515,.692,.852,1]:[0,.184,.348,.492,.697,.84,1],side+1,.123);
+  }
+  // Only the front half of the old beam; the unsurveyed rear half remains
+  // the same original oak instance. Its soffit and maximum height are fixed.
+  rock(-5.8,5.8,3.44,4.16,-.56,0,[0,.065,.13,.207,.289,.37,.446,.53,.591,.66,.745,.817,.9,1],
+    [0,.305,.585,.794,1],4,.106);
+  const rockCount=position.length/3;
+  // Reuse the existing face, material and canvas. Preserve every original
+  // sign-plane vertex/UV in this second group, with the same actual outward
+  // facing (the old face was rotated yaw+PI). No new raised name object.
+  const source=plate.geometry,p=source.attributes.position,tex=source.attributes.uv;
+  const faceY=plate.position.y-datum,faceV=area.offsets(plate.position.x,plate.position.z)[1];
+  for(const i of source.index.array)add([-9.85*p.getX(i),faceY+.56*p.getY(i),faceV-p.getZ(i)],[tex.getX(i),tex.getY(i)]);
+  const ink=plate.material,geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(position,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  geometry.addGroup(0,rockCount,0);geometry.addGroup(rockCount,position.length/3-rockCount,1);
+  geometry.name='合肥野生动物园 · 东门浅分面岩皮与导视';
+  ink.alphaTest=.24;ink.transparent=false;ink.depthWrite=true;ink.needsUpdate=true;
+  plate.geometry=geometry;plate.material=[stone,ink];plate.position.set(area.x,datum,area.z);
+  plate.rotation.set(0,area.yaw,0);plate.scale.set(1,1,1);plate.receiveShadow=true;
+  plate.name=geometry.name;
+}
+
+export function zooEntranceFrame(k,area,key,ground,stone,oak,solid){
+  const {yaw}=area,box=tile(k,area),east=key==='east',label=east?'东门':'南门';
+  // Keep the original cap/roof shadow-owning instance batch, but chip its
+  // forward lip into short uneven steps within the old six frame envelopes.
+  function ledge(u,v,y,w,h,d,parts){
+    const anchor=ground(...area.at(u,v));let start=0;
+    for(const [end,height,recess,color] of parts){
+      const U=u+w*((start+end)/2-.5),V=v+recess/2,[x,z]=area.at(U,V),heightM=h*height;
+      k.box(x,anchor-ground(x,z)+y-h/2+heightM/2,z,w*(end-start),heightM,d-recess,color,yaw);
+      start=end;
+    }
+  }
+  for(const u of [-5.20,5.20]){
+    const [x,z]=area.at(u,0);
+    if(!east)k.finishBox(stone,x,1.84,z,1.12,3.65,1.13,u<0?'#a99b7d':'#988b70',yaw);
+    if(east)ledge(u,0,3.74,1.36,.24,1.27,u<0?[[.29,.77,.10,'#858a8a'],[.65,1,0,'#929696'],[1,.84,.07,'#737b7d']]:[[.35,.91,.06,'#7b8385'],[.71,.78,.10,'#868c8c'],[1,1,0,'#919494']]);
+    else box(u,3.74,0,1.36,.24,1.27,'#726e59');
+    solid(...area.at(u,0),.54,.56,3.79,0,yaw);
+  }
+  if(east){
+    const [x,z]=area.at(0,.28),y=ground(area.x,area.z)-ground(x,z);
+    k.finishBox(oak,x,y+3.80,z,11.6,.72,.56,'#526b57',yaw);
+    ledge(0,.04,4.27,11.96,.19,2.21,[[.11,.76,.17,'#868c8e'],[.27,.96,.05,'#94989a'],[.43,.82,.12,'#7d8587'],[.57,1,0,'#909699'],[.72,.73,.17,'#82888a'],[.88,.91,.04,'#929799'],[1,.79,.15,'#7d8486']]);
+  }else{
+    k.finishBox(oak,area.x,3.80,area.z,11.6,.72,1.12,'#526b57',yaw);
+    box(0,4.27,.04,11.96,.19,2.21,'#695f4c');
+  }
+  const [x,z]=area.at(0,-.571);
+  k.face(x,3.82,z,9.85,.56,east?eastRockTitle:printMarquee({tag:label,title:'合肥野生动物园',sub:'游园入口',color:'#3d5c4b'},9.85/.56),yaw+PI,false,1024);
+}
+
 function gateScene(ctx,root,ground,def,key,pavers,solid,paintGuide,audio){
   const {T,materials}=ctx,g=new T.Group(),yaw=angle(def.gate,def.toward),area=space(...def.gate,yaw);
   g.name=key==='east'?'合肥野生动物园东门':'合肥野生动物园南门';root.add(g);
   const k=landmarkKit(T,materials,g,ground,solid),box=tile(k,area),label=key==='east'?'东门':'南门';
   const stone=interiorFinish(T,'concrete'),oak=interiorFinish(T,'wood');
-  for(const u of [-5.20,5.20]){
-    const [x,z]=area.at(u,0);
-    k.finishBox(stone,x,1.84,z,1.12,3.65,1.13,u<0?'#a99b7d':'#988b70',yaw);
-    box(u,3.74,0,1.36,.24,1.27,'#726e59');
-    solid(...area.at(u,0),.54,.56,3.79,0,yaw);
-  }
-  k.finishBox(oak,area.x,3.80,area.z,11.6,.72,1.12,'#526b57',yaw);
-  box(0,4.27,.04,11.96,.19,2.21,'#695f4c');
-  const [x,z]=area.at(0,-.571);
-  k.face(x,3.82,z,9.85,.56,printMarquee({tag:label,title:'合肥野生动物园',sub:'游园入口',color:'#3d5c4b'},9.85/.56),yaw+PI,false,1024);
+  zooEntranceFrame(k,area,key,ground,stone,oak,solid);
+  const rockPlate=key==='east'?g.children.at(-1):null;
   box(5.68,1.51,6.21,3.64,3.01,3.66,'#b5aa91');
   box(5.68,3.08,6.19,4.10,.28,4.38,'#62705c');
   box(5.68,1.77,4.353,2.38,1.13,.095,'#567475');
@@ -255,6 +382,10 @@ function gateScene(ctx,root,ground,def,key,pavers,solid,paintGuide,audio){
   guideBox(0,1.36,0,3.44,1.98,.141,'#52664f');
   for(const u of [-1.47,1.47])guideBox(u,.69,0,.111,1.38,.124,'#656b57');
   k.face(gx,1.36,gz,3.33,1.88,paintGuide,near.yaw,false,648);
+  // One immutable geometry takes the place of the original stone instance
+  // batch; the already-owned name mesh carries its two material groups.
+  // No empty/filler object or duplicate surface is added.
+  if(rockPlate)finishEastRock(T,rockPlate,area,ground,stone);
   k.finish();
   const entry=zooEntry(ctx,g,area,ground,solid,audio,label);
   return {label,area,entry,pose:[...area.at(0,-6.54),yaw],staff,desk:[tx,tz],deskPose:[tx,tz,yaw],bench:{x:bx,z:bz,yaw:yaw+PI}};
