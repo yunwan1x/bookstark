@@ -16,6 +16,13 @@ export function benchSlats(box,x,z,w,{seat,back},seats,backs=seats){
   for(let i=0;i<back.count;i++)box(x,back.y+i*back.step,z+back.z,w,back.h,back.d,backs[i%backs.length]);
 }
 
+// Local endpoints become a cylinder pose (yaw, then pitch). The caller owns
+// geometry, tessellation, material, ground height, batching and collision.
+export function rodBetween(cyl,x,y,z,X,Y,Z,width,color){
+  const dx=X-x,dy=Y-y,dz=Z-z,len=Math.hypot(dx,dy,dz);
+  cyl((x+X)/2,(y+Y)/2,(z+Z)/2,width,len,width,color,Math.atan2(dx,dz),Math.acos(dy/len));
+}
+
 // Static pieces of one location share geometry and materials. Keep the furniture in local metres.
 export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   const batches = new Map(), pose = new T.Object3D();
@@ -31,8 +38,7 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   const finishBox=(material,...parts)=>item(m.unit,material,...parts);
   const ball=(...v)=>item(m.ball,m.shape,...v);
   function rod(x,y,z,X,Y,Z,width,color) {
-    const dx=X-x,dy=Y-y,dz=Z-z,len=Math.hypot(dx,dy,dz);
-    cyl((x+X)/2,(y+Y)/2,(z+Z)/2,width,len,width,color,Math.atan2(dx,dz),Math.acos(dy/len));
+    rodBetween(cyl,x,y,z,X,Y,Z,width,color);
   }
   const printHeight=(w,h,resolution)=>Math.max(128,Math.round(resolution*h/w));
   function paintFace(draw,width,height,lit){

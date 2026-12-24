@@ -1,5 +1,5 @@
 import {civicCatalog} from './civic-catalog.js';
-import {benchSlats,binBodyAndLid} from './landmark-kit.js';
+import {benchSlats,binBodyAndLid,rodBetween} from './landmark-kit.js';
 
 const steel='#778783',iron='#445451',stone='#b3afa0',oak='#ab8160',cream='#e6d9bd',ink='#303c40';
 const goods=['#ae6555','#638d84','#ddbc78','#6d839c','#ae9472','#d6caa9'];
@@ -27,7 +27,7 @@ export function civicGeometry(T,shapes,art,kind,variation){
  const B=(...v)=>piece('box',...v),C=(...v)=>piece('cyl',...v),S=(...v)=>piece('ball',...v);
  const face=(x,y,z,w,h,id,yaw=0,pitch=0)=>piece('panel',x,y,z,w,h,1,'#fff',yaw,pitch,0,id);
  const pane=(x,y,z,w,h,ang=0)=>piece('panel',x,y,z,w,h,1,'#fff',ang,0,0,null,glass);
- function rod(x,y,z,X,Y,Z,d,col){const dx=X-x,dy=Y-y,dz=Z-z,len=Math.hypot(dx,dy,dz);C((x+X)/2,(y+Y)/2,(z+Z)/2,d,len,d,col,Math.atan2(dx,dz),Math.acos(dy/len));}
+ function rod(x,y,z,X,Y,Z,d,col){rodBetween(C,x,y,z,X,Y,Z,d,col);}
  function tag(x,y,z,w,h,id=key){B(x,y,z,w+.035,h+.035,.045,steel);face(x,y,z+.024,w,h,id);}
  function bench(x,z,w){for(const dx of [-.35,.35]){B(x+dx*w,.25,z,.09,.50,.49,iron);B(x+dx*w,.60,z-.24,.08,.70,.07,iron);}
   benchSlats(B,x,z,w,civicBenchSlats,[wood]);}

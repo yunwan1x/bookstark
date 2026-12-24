@@ -2,7 +2,7 @@ import {cycleBays,cycleHubs,connectionBays} from './cycle-bays.js';
 import {personalFrame} from './two-wheel.js';
 export {cyclePaint,cycles as cycleStyles,parcelShift,residentRide,rideProfile,cycleShift} from './mobility-kit.js';
 import {cycles as catalog,baySpec,cyclePaint,cycleTrim,badgeRows} from './mobility-kit.js';
-import {landmarkKit} from '../landmarks/landmark-kit.js';
+import {landmarkKit,rodBetween} from '../landmarks/landmark-kit.js';
 
 // Within a trim all coats share the same position, normal, UV and index
 // buffers. Only the painted panels change. Leave tyre, chrome and decals alone.
@@ -60,9 +60,9 @@ function buildCycle(T,electric,paint,coarse,moving,spec){
     geo.dispose();
   }
   const box=(...v)=>add(boxGeom,...v),bulb=(...v)=>add(oval,...v);
+  const rodPart=(x,y,z,w,h,d,color,yaw,pitch)=>add(round,color,x,y,z,w,h,d,pitch,yaw);
   function rod(color,x,y,z,X,Y,Z,d){
-    const dx=X-x,dy=Y-y,dz=Z-z,len=Math.hypot(dx,dy,dz);
-    add(round,color,(x+X)/2,(y+Y)/2,(z+Z)/2,d,len,d,Math.acos(dy/len),Math.atan2(dx,dz));
+    rodBetween(rodPart,x,y,z,X,Y,Z,d,color);
   }
   const dark='#2d3436',steel='#aeb9b6',rubber='#333636',base=spec?.base??(electric?.595:.548);
   const tyreSize=spec?.tyre??(electric?.064:.034),axle=spec?.radius??(electric?.299:.354),r=axle-tyreSize;
