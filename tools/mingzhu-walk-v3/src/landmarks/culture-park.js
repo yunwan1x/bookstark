@@ -39,10 +39,20 @@ function texture(T,kind){
   g.putImageData(pixels,0,0);
   if(kind==='bronze'){
     g.lineWidth=1.2;g.strokeStyle='rgba(37,34,35,.65)';
-    for(let i=0;i<8;i++)for(let j=0;j<8;j++){
-      const x=i*32,y=j*32;g.save();g.translate(x+16,y+16);g.rotate(((i+j)%4)*Math.PI/2);
-      g.beginPath();g.moveTo(-15,15);g.lineTo(-15,-14);g.lineTo(14,-14);g.lineTo(14,13);g.lineTo(-10,13);
-      g.lineTo(-10,-9);g.lineTo(9,-9);g.lineTo(9,7);g.lineTo(-4,7);g.lineTo(-4,-3);g.lineTo(4,-3);
+    // Paired angular curls, abstracted into broad horizontal bands.
+    // Keep this penwork within the existing repeat cell and underneath its trim.
+    const motif=[
+      [[-28,-24],[-17,-24],[-17,-28],[-6,-28],[-6,-20],[-12,-20],[-12,-14],[-22,-14],[-22,-20],[-28,-20]],
+      [[-28,-8],[-18,-8],[-18,-4],[-24,-4],[-24,6],[-12,6],[-12,0],[-6,0],[-6,10],[-20,10],[-20,17],[-28,17]],
+      [[-28,24],[-18,24],[-18,28],[-6,28],[-6,16],[-12,16],[-12,22],[-8,22]],
+      [[-3,-11],[-8,-11],[-8,-4],[-3,-4]]
+    ];
+    for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+      g.save();g.translate(i*64+32,j*64+32);g.beginPath();
+      for(const sign of [-1,1])for(const points of motif){
+        g.moveTo(sign*points[0][0],points[0][1]);
+        for(let k=1;k<points.length;k++)g.lineTo(sign*points[k][0],points[k][1]);
+      }
       g.stroke();g.restore();
     }
     for(let y=0;y<=256;y+=64){
