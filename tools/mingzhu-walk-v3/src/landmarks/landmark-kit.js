@@ -18,6 +18,10 @@ export function reflectiveBollard(cyl,x,z,bodyPaint,bandPaint,profile=streetBoll
 // the site's instanced landmark batch. The matching light-site descriptor only
 // reports the old virtual light anchor to streetLighting (no dynamic housing).
 // The anchor intentionally samples the ground at the shaft, not the offset lens.
+// The regional park decoration is deliberately not a dynamic light site.
+// Retain its authored height, three parts and lens-before-cap draw order.
+const regionalPathLamp=h=>({shaft:[h*.5,.13,h,'#283e50'],
+  hood:[h+.34,.72,.13,.72,'#283e50'],lens:[h,.49,.54,.45,'#ffe5ad'],lensFirst:true});
 const pathLampProfiles={
   feicui:{shaft:[1.73,.087,3.45,'#4c6054'],hood:[3.56,.44,.11,.33,'#4e6155'],
     lens:[3.46,.31,.066,.23,'#ead9ab'],light:3.46},
@@ -26,18 +30,25 @@ const pathLampProfiles={
   northAccess:{shaft:[2.23,.092,4.4,'#627478'],hood:[4.407,.23,.10,.55,'#61757a'],hoodBack:.18,
     lens:[4.347,.156,.021,.35,'#f1e4b9'],lensBack:.27,light:4.35,lightBack:.27},
   luogang:{shaft:[1.94,.093,3.87,'#556962'],hood:[3.86,.46,.11,.27,'#667975'],
-    lens:[3.81,.39,.022,.21,'#e9dcb6'],light:3.81}
+    lens:[3.81,.39,.022,.21,'#e9dcb6'],light:3.81},
+  regionalLow:regionalPathLamp(3.6),regionalHigh:regionalPathLamp(4.65)
 };
-export function pathLamp(k,x,z,profile){
+export function pathLamp(k,x,z,profile,hoodTint){
   const p=pathLampProfiles[profile],[y,w,h,color]=p.shaft;
   k.cyl(x,y,z,w,h,w,color);
   if(p.foot){const [y,w,h,color]=p.foot;k.cyl(x,y,z,w,h,w,color);}
   const [Y,W,H,D,hood]=p.hood,[yy,ww,hh,dd,lens]=p.lens;
-  k.box(x,Y,p.hoodBack?z-p.hoodBack:z,W,H,D,hood);
-  k.box(x,yy,p.lensBack?z-p.lensBack:z,ww,hh,dd,lens);
+  if(p.lensFirst){
+    k.box(x,yy,z,ww,hh,dd,lens);
+    k.box(x,Y,z,W,H,D,hoodTint??hood);
+  }else{
+    k.box(x,Y,p.hoodBack?z-p.hoodBack:z,W,H,D,hood);
+    k.box(x,yy,p.lensBack?z-p.lensBack:z,ww,hh,dd,lens);
+  }
 }
 export function pathLampSite(x,z,ground,profile){
   const p=pathLampProfiles[profile];
+  if(p.lensFirst)throw new TypeError('Decorative path lamp has no light site');
   return {x,z:p.lightBack?z-p.lightBack:z,y:ground(x,z)+p.light,kind:'path'};
 }
 

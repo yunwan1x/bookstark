@@ -1,4 +1,4 @@
-import {landmarkKit} from '../landmarks/landmark-kit.js';
+import {landmarkKit,pathLamp} from '../landmarks/landmark-kit.js';
 import {roll,heldPlot,precinct} from './district-mods.js';
 import {chooseTree} from '../environment/trees.js';
 import {randomStream} from '../core/city-simulation.js';
@@ -298,10 +298,7 @@ function garden(ctx,parent,s,ground){
   if(mix?.edging===2)mark(u*.89,v*.89,U*.89,V*.89,.18,mix.tone,.149);
   if(i%13===0)mark(0,0,u,v,north.width,paving,north.centreHeight);
   if(large&&i%4===2){
-   const lamp=s.id%2?4.65:3.6;
-   k.cyl(u*1.09,lamp*.5,v*1.09,.13,lamp,.13,charcoal);
-   k.box(u*1.09,lamp,v*1.09,.49,.54,.45,'#ffe5ad');
-   k.box(u*1.09,lamp+.34,v*1.09,.72,.13,.72,tint);
+   pathLamp(k,u*1.09,v*1.09,s.id%2?'regionalHigh':'regionalLow',tint);
    const b=route.at(route.length*i/52).heading;
    k.bench(u-3.18*Math.cos(b),v+3.18*Math.sin(b),2.28,b-pi/2,.16);
   }
