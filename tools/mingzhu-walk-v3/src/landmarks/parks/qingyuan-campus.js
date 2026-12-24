@@ -209,6 +209,38 @@ function shell(ctx,root,k,ring,K,height,gym=false,profile){
       }
     }
   }
+  if(gym)gymSouthWestJoints(k,ring,y,height);
+}
+
+// Local surface finish from the photographed southwest view. Keep the original
+// shape, windows, story rails and all other facades; these are fine joints in
+// the existing opaque wall, not a measured panel grid or changed structure.
+function gymSouthWestJoints(k,ring,y,height){
+  if(ring.length!==11||height!==19.4||!Number.isFinite(y)||
+    ring[0][0]!==ring[10][0]||ring[0][1]!==ring[10][1])return;
+  const area=ring.slice(1).reduce((a,[x,z],i)=>a+ring[i][0]*z-ring[i][1]*x,0);
+  if(!(area>0))return;
+  const panels=[7,8].map(i=>{
+    const [x,z]=ring[i-1],[X,Z]=ring[i],dx=X-x,dz=Z-z,l=Math.hypot(dx,dz);
+    if(!(l>1.25&&dz/l>-.92&&dz/l<-.82&&-dx/l>.42&&-dx/l<.58))return null;
+    return {x:(x+X)*.5,z:(z+Z)*.5,l,yaw:Math.atan2(x-X,z-Z)+Math.PI/2};
+  });
+  if(panels.some(p=>!p))return; // a changed outline is not the photographed pair
+  const story=(height-2.12)/3;
+  for(const p of panels)for(let level=0;level<3;level++){
+    // Divide only the existing clear opaque wall strips into equal thirds.
+    // The old rail is .095 high; old pane and mullion heights and offset are
+    // unchanged. Retain the same half-rail domain at the last story without
+    // inventing a new rail, and stay inside the original plinth and rim.
+    const railY=y+1.15+story*level,floor=y+1.15+story*(level+.5);
+    const lower=Math.max(railY+.095*.5,y+1.18);
+    const upper=Math.min(railY+story-.095*.5,y+height-.425);
+    const paneBottom=floor-1.82*.5;
+    const paneTop=Math.max(floor+1.82*.5,floor+.06+1.80*.5);
+    if(!(paneBottom>lower&&upper>paneTop))return;
+    for(const i of [1,2])k.box(p.x,lower+(paneBottom-lower)*i/3,p.z,p.l-.12,.035,.442,'#a5ada8',p.yaw);
+    for(const i of [1,2])k.box(p.x,paneTop+(upper-paneTop)*i/3,p.z,p.l-.12,.035,.442,'#a5ada8',p.yaw);
+  }
 }
 
 // Atlas edges on the east curtain and the original west octagon. These are
