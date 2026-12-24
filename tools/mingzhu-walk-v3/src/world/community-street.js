@@ -1,8 +1,12 @@
 import { walkDisplay } from '../traffic/walk-signal.js';
 import { atmosphere } from '../environment/atmosphere.js';
-import {binBodyAndLid} from '../landmarks/landmark-kit.js';
+import {benchSlats,binBodyAndLid} from '../landmarks/landmark-kit.js';
 
 const communityBinProfile={body:{y:.62,w:.46,h:.78,d:.47},lid:{y:.994,w:.52,h:.08,d:.52}};
+const communityBenchSlats={
+  seat:{count:5,y:.688,z:-.24,step:.121,h:.063,d:.10},
+  back:{count:3,y:.84,z:-.33,stepZ:-.034,step:.14,h:.109,d:.061,angles:[0,0,.14]}
+};
 
 const tau=Math.PI*2;
 function randomFor(seed){
@@ -128,8 +132,10 @@ export function furnishStreet(T,s,m,loadModel){
   shadow(carX,-7.48,2.75,5.60);
   const seatX=-(edge+3.32),seatZ=s.index%2?5.45:6.25;
   // Slatted timber, a reclined back, continuous steel runners and arms.
-  for(let i=0;i<5;i++)box(seatX-.24+i*.121,.688,seatZ,.10,.063,2.12,wood[i%4]);
-  for(let j=0;j<3;j++)box(seatX-.33-j*.034,.84+j*.14,seatZ,.061,.109,2.12,wood[(j+1)%4],0,0,.14);
+  // This bench runs along local z; swap width/depth and axes without
+  // rotating or approximating the authored panel coordinates and roll.
+  benchSlats((v,y,u,w,h,d,paint,...angles)=>box(u,y,v,d,h,w,paint,...angles),
+    seatZ,seatX,2.12,communityBenchSlats,wood,[wood[1],wood[2],wood[3]]);
   for(const dz of [-.86,.86]){
     for(const dx of [-.20,.20])box(seatX+dx,.426,seatZ+dz,.066,.46,.072,iron);
     box(seatX,.235,seatZ+dz,.58,.066,.12,iron);box(seatX,.825,seatZ+dz,.55,.054,.064,iron);

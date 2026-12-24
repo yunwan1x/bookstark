@@ -89,7 +89,11 @@ const parkBenchSlats={
 const seatTones=['#af8662','#9b7256'],backTones=['#b08865','#9c7151'];
 export function benchSlats(box,x,z,w,{seat,back},seats,backs=seats){
   for(let i=0;i<seat.count;i++)box(x,seat.y,z+seat.z+i*seat.step,w,seat.h,seat.d,seats[i%seats.length]);
-  for(let i=0;i<back.count;i++)box(x,back.y+i*back.step,z+back.z,w,back.h,back.d,backs[i%backs.length]);
+  for(let i=0;i<back.count;i++){
+    const v=back.stepZ===undefined?z+back.z:z+back.z+i*back.stepZ;
+    if(back.angles)box(x,back.y+i*back.step,v,w,back.h,back.d,backs[i%backs.length],...back.angles);
+    else box(x,back.y+i*back.step,v,w,back.h,back.d,backs[i%backs.length]);
+  }
 }
 
 // Local endpoints become a cylinder pose (yaw, then pitch). The caller owns
