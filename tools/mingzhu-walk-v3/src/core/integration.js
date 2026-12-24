@@ -839,7 +839,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   );
   for(const ring of __mzFill.water)zones.push(['water','','','pond',0,ring]);
   __mzCover=landCover(__mzTHREE,U,K,__mzTrees(),__mzFill.regional.clearCover);
-  __mzFlyover={cover:__mzCover,outerHouses:__mzFill.stream?.houses,outerWater:__mzFill.regional.water,zones:zones.concat(__mzCampusRoads?.pavedStreets??[]),ground:K,get transit(){return __mzFill.transit;},transport:__mzFill.transport,width:row=>Sl(row[3],roadDetails[row[1]]??{}),
+  __mzFlyover={cover:__mzCover,outerHouses:__mzFill.stream?.houses,outerSupplemental:__mzFill.stream?.supplemental,outerWater:__mzFill.regional.water,zones:zones.concat(__mzCampusRoads?.pavedStreets??[]),ground:K,get transit(){return __mzFill.transit;},transport:__mzFill.transport,width:row=>Sl(row[3],roadDetails[row[1]]??{}),
     streets:()=>({world:U,details:W,batches:ybt,solids:Z,heights:J7,extra:__mzFill.houses,
       pending:__mzSurvey.pendingFaces(),trees:__mzTrees()}),
   };

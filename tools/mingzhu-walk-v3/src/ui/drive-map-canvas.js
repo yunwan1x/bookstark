@@ -55,6 +55,7 @@ function lines(city){
  }
  for(const [, ,p] of city.streets().extra)add('buildings',p);
  for(const [, ,p] of city.outerHouses??[])add('buildings',p);
+ for(const {ring} of city.outerSupplemental??[])add('buildings',ring);
  for(const [, ,p] of city.outerWater??[])add('water',p);
  for(const [,,,p] of city.transport.rail)add('rail',p);
  for(const [,w,p] of city.transport.rivers)add('river',p);

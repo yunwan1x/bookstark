@@ -1,4 +1,4 @@
-import {shellStyle,hipRoof,estateRelief,roofProfile,hepingWardSouthFace,hepingWardBands} from '../buildings/roof-profile.js';
+import {shellStyle,hipRoof,estateRelief,roofProfile,hepingWardSouthFace,hepingWardBands,childrensHospitalShells,childrensHospitalPresent,childrensHospitalFaces} from '../buildings/roof-profile.js';
 import {hubFinish} from '../landmarks/hub-kit.js';
 import {roadLanes,laneSplit} from '../roads/street-navigation.js';
 // WGS84 survey coordinates have already been projected to the same local metre grid.
@@ -112,6 +112,7 @@ export async function outerCity(T,world,ground,fill){
   return tiles.get(id);
  }
  const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+ const supplemental=childrensHospitalPresent(houses)?childrensHospitalShells:[];
  for(let i=0;i<houses.length;i++){
   const [height,,ring]=houses[i];
   fill.addOuter(ring,height);
@@ -119,6 +120,11 @@ export async function outerCity(T,world,ground,fill){
   const row=outerDoor(i,houses[i],outer,fill.districts.palette);
   if(row)doors.push(row);
   if(i%8192===8191)await pause();
+ }
+ // New visual shells have no door rows and never enter the survey ID array.
+ for(const part of supplemental){
+  fill.addOuter(part.ring,part.height);
+  const t=tile(...part.ring[0]);(t.supplemental??=[]).push(part);
  }
  for(const [i,[,id,,,level,path]] of outer.roads.entries()){
   if(level!==0)continue;
@@ -168,7 +174,7 @@ export async function outerCity(T,world,ground,fill){
   }
   c.restore();mat.map.needsUpdate=true;
  }
- const color=new T.Color(),names=['楼面','屋面','街道','车道线','混凝土','铺砖','公交优先','潮汐车道','和平路院区南窗'];
+ const color=new T.Color(),names=['楼面','屋面','街道','车道线','混凝土','铺砖','公交优先','潮汐车道','和平路院区南窗','儿童医院蓝玻璃','儿童医院银白外壳'];
  function build(t){
   let look;
   const block=new T.Group(),parts=[],bayData=[];
@@ -221,6 +227,19 @@ export async function outerCity(T,world,ground,fill){
      roof.v.push(x,base+y,z);roof.uv.push(x/9,z/9);roof.tint.push(color.r,color.g,color.b);
     }
    }else if(crown)shell(crown.plan,high,base+height,crown.color);
+  }
+  for(const part of t.supplemental??[]){
+   const {ring,height}=part,base=ground(...ring[0]);
+   // Reuse the existing sky-reflecting local window batch and the city metal
+   // surface system. No new texture or per-building scene/mat allocation.
+   mats[9]??=mats[8]??=wardWindow(T);
+   mats[10]??=cityFinish(new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.54,metalness:.095,vertexColors:true}),'galvanized');
+   const roof=batch(10),start=roof.v.length/3,flat=[];color.set(part.roof);
+   for(const [x,z] of ring.slice(0,-1)){
+    flat.push(x,z);roof.v.push(x,base+height,z);roof.uv.push(x/17,z/17);roof.tint.push(color.r,color.g,color.b);
+   }
+   for(const id of T.triangulate(flat))roof.indices.push(start+id);
+   childrensHospitalFaces(part,base-1,base,(material,A,B,C,D,tint)=>quad(material==='glass'?9:material==='stone'?4:10,A,B,C,D,tint));
   }
   for(const [x,z,dx,dz,id] of t.roads){
    const tag=outer.tags[id],w=+tag.width,len=Math.hypot(dx,dz);
@@ -309,5 +328,5 @@ export async function outerCity(T,world,ground,fill){
   const started=performance.now();
   while(queue.length&&(Math.hypot(queue.at(-1).x-x,queue.at(-1).z-z)<240||performance.now()-started<2.8))build(queue.pop());
  }
- return {update,doors,houses,get stats(){return {tiles:tiles.size,live:live.size,loading:queue.length,buildings:houses.length,roads:outer.roads.length,doors:doors.length};}};
+ return {update,doors,houses,supplemental,get stats(){return {tiles:tiles.size,live:live.size,loading:queue.length,buildings:houses.length,roads:outer.roads.length,doors:doors.length};}};
 }

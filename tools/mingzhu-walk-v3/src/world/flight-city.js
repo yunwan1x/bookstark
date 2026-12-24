@@ -3,7 +3,7 @@
 import {seasonUniform} from './district-mods.js';
 import {textureImage} from '../rendering/texture-image.js';
 import {roadPaint,projectionHeight} from '../core/render-budget.js';
-import {shellStyle,hipRoof,roofProfile,hepingWardSouthFace,hepingWardBands} from '../buildings/roof-profile.js';
+import {shellStyle,hipRoof,roofProfile,hepingWardSouthFace,hepingWardBands,childrensHospitalShells,childrensHospitalAnchor,childrensHospitalFaces} from '../buildings/roof-profile.js';
 // UTM 50N, city origin (521002.63, 3516162.91) matches district.json.
 const west=-14002.63,north=-18837.09,span=30000;
 let aerial,binary,loading;
@@ -172,7 +172,7 @@ export function flightCity(v,map,runway,gate){
   if(!blocks.has(id))blocks.set(id,{x:a*1200+600,z:b*1200+600,buildings:[],roads:[]});
   return blocks.get(id);
  }
- function building(ring,height,draw=false,family=-1){
+ function building(ring,height,draw=false,family=-1,hospital=null){
   if(!ring||ring.length<3||!Number.isFinite(height)||height<1.5)return;
   let count=ring.length;
   if(ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1])count--;
@@ -195,8 +195,28 @@ export function flightCity(v,map,runway,gate){
    const id=X+','+Z;let bucket=grid.get(id);if(!bucket){bucket=[];grid.set(id,bucket);}bucket.push(block);
   }
   shadow(ring,height);
-  if(draw)parcel(x,z).buildings.push([ring,height,family]);
+  if(draw)parcel(x,z).buildings.push(hospital?[ring,height,family,hospital]:[ring,height,family]);
   return;
+  }
+  if(hospital){
+   const start=roofs.length/3,flat=[];rgb.set(hospital.roof);
+   for(let i=0;i<count;i++){
+    const [a,b]=ring[i];flat.push(a,b);roofs.push(a,top,b);roofUV.push(5/256,1-5/256);roofColors.push(rgb.r,rgb.g,rgb.b);
+   }
+   for(const id of T.triangulate(flat))roofIndex.push(start+id);
+   childrensHospitalFaces(hospital,y-4,y,(material,A,B,C,D,tint)=>{
+    const j=walls.length/3,U=(material==='glass'?42:3)/256,V=1-(material==='glass'?34:5)/256;
+    // Same recesses and band partitions as the street shells, baked into the
+    // existing facade atlas batch rather than a new aerial material.
+    walls.push(...B,...A,...D,...C);wallIndex.push(j,j+1,j+2,j+2,j+3,j);
+    wallUV.push(U,V,U,V,U,V,U,V);rgb.set(tint);
+    const a=A[0]-B[0],b=A[2]-B[2],len=Math.hypot(a,b)||1;
+    const sun=.71+.17*(b*.55+a*.83)/len*Math.sign(area);
+    for(const p of [B,A,D,C]){
+     const k=sun*(.66+.34*(p[1]-y+4)/(height+4));wallColors.push(rgb.r*k,rgb.g*k,rgb.b*k);
+    }
+   });
+   return;
   }
   const look=shellStyle(ring,height,family);
   const seed=Math.abs(Math.round(x*31+z*47)),crown=hipRoof(ring,height,look)??roofProfile(ring,height,family);
@@ -355,7 +375,7 @@ export function flightCity(v,map,runway,gate){
  }
  function makeBlock(tile){
   const root=new T.Group();
-  for(const [ring,height,family] of tile.buildings)building(ring,height,'mesh',family);
+  for(const [ring,height,family,hospital] of tile.buildings)building(ring,height,'mesh',family,hospital);
   batch(root,'合肥 · 屋顶',roofs,roofIndex,roofUV,roofColors,roofMaterial);
   batch(root,'合肥 · 楼宇',walls,wallIndex,wallUV,wallColors,wallMaterial);
   const pos=[],indices=[];
@@ -389,7 +409,14 @@ export function flightCity(v,map,runway,gate){
   if(!counts&&binary){
    for(const t of active)retire(t);
    g.save();g.setTransform(scale,0,0,scale,-west*scale,-north*scale);
-   counts=vectors(binary,addRoad,building);
+   let mask=0,duplicate=false;
+   counts=vectors(binary,addRoad,(ring,height,draw,family)=>{
+    const bit=childrensHospitalAnchor(ring,height,family);
+    if(mask&bit)duplicate=true;mask|=bit;
+    building(ring,height,draw,family);
+   });
+   if(mask===7&&!duplicate)for(const hospital of childrensHospitalShells)
+    building(hospital.ring.slice(0,-1),hospital.height,true,4,hospital);
    for(const [,w,path] of city.transport.rivers)paintPath(path,w,'#4d808ca6');
    for(const [,,,path] of city.transport.rail)paintPath(path,4,'#494440ad');
    for(const [,,,w,,path] of city.transport.decks)paintPath(path,w,'#767776cc');
