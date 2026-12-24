@@ -84,7 +84,7 @@ function bridge(T,scene,points,ground,kit,material,road=false,options={}) {
     };
     for(let s=2;s<path.length-2;s+=2.6) {
       const t=Math.min(s+2.6,path.length-2),[x,z]=at(s),[X,Z]=at(t);
-      const y=height(s),Y=height(t),rail=road?'#a0a5a0':'#486156';
+      const y=height(s),Y=height(t),rail=options.railColor??(road?'#a0a5a0':'#486156');
       kit.rod(x,y+.97,z,X,Y+.97,Z,.07,rail);
       kit.rod(x,y+.2,z,X,Y+.2,Z,road?.20:.063,rail);
       kit.box(x,y+.52,z,.096,1.04,.095,rail);
@@ -363,7 +363,10 @@ export function feicuiLake(ctx,scene,data,ground,{mapFill,solid}) {
     const path=line(points);
     strip(T,root,'翡翠湖 · 园路',path,i>=paths.length-4?1.84:1.43,(x,z)=>ground(x,z)+.093,stone);
   }
-  const foot=Object.values(data.footbridges).map(points=>bridge(T,root,points,ground,absolute,deck));
+  // Historical public aerials support a lighter neutral finish on the long east bridge.
+  // Only its existing rail parts change tint; other bridges keep their defaults.
+  const foot=Object.entries(data.footbridges).map(([key,points])=>bridge(T,root,points,ground,absolute,deck,false,
+    key==='330070947'?{railColor:'#c5cbc7'}:undefined));
   const decks=[...foot,bridge(T,root,data.roadBridge,ground,absolute,asphalt,true)];
   buildPlaza(T,root,kit,ground,stone,mapFill);
   const wayside=danxiaWayside(ctx,root,ground,solid);
