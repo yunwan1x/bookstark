@@ -6,7 +6,7 @@ import {interiorFinish} from '../buildings/interior-finishes.js';
 import {seedOf} from '../core/city-simulation.js';
 
 // Keep the counter and seller on the same side for all three chassis.
-function cart(T,materials,kind,form){
+function cart(T,materials,kind,form,fixedPaints){
  const group=new T.Group(),k=landmarkKit(T,materials,group,()=>0),b=k.box,c=k.cyl,ball=k.ball;
  const {vendor,name,price,color,hours}=streetGoods[kind],cost='¥'+price;
  const cream='#e8d9bc',steel='#717b78',metal=interiorFinish(T,'steel'),coat=interiorFinish(T,'powderCoat');
@@ -45,8 +45,8 @@ function cart(T,materials,kind,form){
   for(let j=0;j<9;j++){const x=(j-4)*.27;k.finishBox(interiorFinish(T,'fabric'),x,2.26,0,.275,.10,1.46,j%2?cream:color,-0,.09);
    b(x,2.12,.72,.275,.24,.05,j%2?cream:color);}
  }
- k.face(0,.59,.44,1.78,.41,printBoard({tag:'街头市集',title:vendor,sub:name+'　'+cost,color}),0,true);
- k.face(.72,1.19,.15,.43,.54,(g,w,h)=>{
+ k.matchingStaticFace(fixedPaints,['front',kind,'街头市集',vendor,name+'　'+cost,color],0,.59,.44,1.78,.41,printBoard({tag:'街头市集',title:vendor,sub:name+'　'+cost,color}),0,true);
+ k.matchingStaticFace(fixedPaints,['price',kind,'今日供应',name,cost,color],.72,1.19,.15,.43,.54,(g,w,h)=>{
   g.fillStyle='#fff0cd';g.fillRect(0,0,w,h);g.fillStyle=color;g.fillRect(0,0,w,h*.24);
   g.fillStyle='#fff5dc';g.textAlign='center';g.font='bold '+Math.round(h*.12)+'px sans-serif';g.fillText('今日供应',w/2,h*.17,w*.91);
   g.fillStyle='#413b32';g.font='bold '+Math.round(h*.13)+'px sans-serif';g.fillText(name,w/2,h*.51,w*.90);
@@ -91,7 +91,7 @@ function cart(T,materials,kind,form){
  cloth.box(0,.97,-.51,2.24,.71,.09,fabric);
  for(const side of [-1,1])cloth.box(side*1.107,.98,0,.055,.70,1.01,fabric);
  for(const x of [-.83,.82])cloth.rod(x,.63,.577,x+.11,1.30,.561,.017,'#948474');
- cloth.face(0,.99,.574,1.13,.36,printBoard({tag:vendor,title:'已收摊',sub:'游戏营业 '+hoursText(hours),color:'#51483c'}),0,false,256);
+ cloth.matchingStaticFace(fixedPaints,['closed',kind,vendor,'已收摊','游戏营业 '+hoursText(hours),'#51483c'],0,.99,.574,1.13,.36,printBoard({tag:vendor,title:'已收摊',sub:'游戏营业 '+hoursText(hours),color:'#51483c'}),0,false,256);
  cloth.finish();
  k.box(-.63,2.031,.17,.24,.074,.23,'#665949');
  const bulb=new T.Mesh(materials.ball,new T.MeshBasicMaterial({color:'#ffe9b5',toneMapped:false}));
@@ -99,7 +99,7 @@ function cart(T,materials,kind,form){
  k.finish();group.name=vendor;return group;
 }
 export function streetMarket(T,scene,ground,materials,register,makePerson,minute,additionalStalls=[]){
- const rows=stalls.concat(additionalStalls).map(([x,z,yaw,kind],id)=>({x,z,yaw,kind,id,form:seedOf('stall/'+x+'/'+z)%3,hours:streetGoods[kind].hours})),types=new Map(),groups=new Map(),people=[];
+ const rows=stalls.concat(additionalStalls).map(([x,z,yaw,kind],id)=>({x,z,yaw,kind,id,form:seedOf('stall/'+x+'/'+z)%3,hours:streetGoods[kind].hours})),types=new Map(),fixedPaints=new Map(),groups=new Map(),people=[];
  for(const r of rows)register(r.x,r.z,1.04,.45,1.09,0,r.yaw);
  const views=stallSquares.map(([id,name])=>({site:rows[id],name,key:'marketCart'+id}));
  const onDuty=stage=>trading(stage)||stage===shift.last;
@@ -118,7 +118,7 @@ export function streetMarket(T,scene,ground,materials,register,makePerson,minute
    for(const [id,{group}] of groups)if(!wanted.has(id)){scene.remove(group);group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});groups.delete(id);}
    for(const p of near)if(!groups.has(p.id)){
     const key=p.kind*3+p.form;
-    if(!types.has(key))types.set(key,cart(T,materials,p.kind,p.form));
+    if(!types.has(key))types.set(key,cart(T,materials,p.kind,p.form,fixedPaints));
     const group=types.get(key).clone();group.rotation.y=p.yaw;group.position.set(p.x,ground(p.x,p.z)+.085,p.z);scene.add(group);
     groups.set(p.id,{group,hood:group.getObjectByName('摊车罩布'),bulb:group.getObjectByName('摊位暖灯'),
      prices:group.getObjectByName('摊头价牌'),cover:null});}

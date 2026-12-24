@@ -100,6 +100,39 @@ export function rodBetween(cyl,x,y,z,X,Y,Z,width,color){
 }
 
 // Static pieces of one location share geometry and materials. Keep the furniture in local metres.
+// A completed, never-repainted CanvasTexture can share an existing Source
+// only after a fresh paint proves identical, opaque sRGB texels and sampling.
+// Do not retain readbacks, and never retarget an already exposed texture.
+const fixedPaintSampling=['mapping','channel','wrapS','wrapT','wrapR','magFilter','minFilter','anisotropy',
+  'internalFormat','format','type','normalized','generateMipmaps','mipmapsAutoUpdate','premultiplyAlpha','flipY',
+  'unpackAlignment','colorSpace','matrixAutoUpdate','rotation','compareFunction'];
+const freshFixedPaint=map=>map?.isCanvasTexture&&map.source?.isSource&&map.version===1&&map.source.version===1&&
+  map.source.dataReady&&!map.onUpdate&&!map.mipmaps.length;
+function fixedPaintPixels(map){
+  const image=map.image,{width:w,height:h}=image,g=image.getContext('2d');
+  if(!w||!h)return null;
+  const space=g.getContextAttributes?.()?.colorSpace;
+  if(space&&space!=='srgb')return null;
+  const data=g.getImageData(0,0,w,h).data;
+  if(!(data instanceof Uint8ClampedArray)||data.length!==w*h*4||data.byteOffset%4)return null;
+  for(let i=3;i<data.length;i+=4)if(data[i]!==255)return null;
+  return new Uint32Array(data.buffer,data.byteOffset,w*h);
+}
+function matchFixedPaint(owner,key,map){
+  try{
+    if(!freshFixedPaint(map))return;
+    const first=owner.get(key);
+    if(!freshFixedPaint(first)){owner.set(key,map);return;}
+    if(first.source===map.source||map.image.width!==first.image.width||map.image.height!==first.image.height||
+      !fixedPaintSampling.every(field=>map[field]===first[field])||!map.offset.equals(first.offset)||
+      !map.repeat.equals(first.repeat)||!map.center.equals(first.center)||!map.matrix.equals(first.matrix))return;
+    const a=fixedPaintPixels(first),b=fixedPaintPixels(map);
+    if(!a||!b||a.length!==b.length)return;
+    let i=0;while(i<a.length&&a[i]===b[i])i++;
+    if(i===a.length)map.source=first.source;
+  }catch{/* No readback proof: retain the newly painted independent source. */}
+}
+
 export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   const batches = new Map(), pose = new T.Object3D();
   const m = materials;
@@ -136,6 +169,16 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     const {mat,ctx,canvas,texture}=paintFace(draw,resolution,printHeight(w,h,resolution),lit);
     placeFace(mat,x,y,z,w,h,angle);
     return function repaint(next){next(ctx,canvas.width,canvas.height);texture.needsUpdate=true;};
+  }
+  // The caller owns both this small cache and every template that uses it.
+  // Draw in the original sequence (including late font changes). Only this
+  // new, unexposed texture may adopt the proved source; no repaint handle.
+  function matchingStaticFace(owner,signature,x,y,z,w,h,draw,angle=0,lit=false,resolution=768){
+    const height=printHeight(w,h,resolution);
+    const {mat,texture}=paintFace(draw,resolution,height,lit);
+    const key=JSON.stringify([signature,resolution,height,lit]);
+    matchFixedPaint(owner,key,texture);
+    placeFace(mat,x,y,z,w,h,angle);
   }
   // A caller that has already validated a fixed source can place another
   // distinct texture/material/mesh without a canvas draw or repaint handle.
@@ -223,7 +266,7 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     }
   }
   const plant=(material,...parts)=>item(m.panel,material,...parts);
-  return {box,finishBox,part:item,cyl,ball,rod,face,staticFaceFromSource,staticBoard,staticTransitPanel,bench,planter,leaves,tree,shrub,plant,finish,solid:addBarrier};
+  return {box,finishBox,part:item,cyl,ball,rod,face,matchingStaticFace,staticFaceFromSource,staticBoard,staticTransitPanel,bench,planter,leaves,tree,shrub,plant,finish,solid:addBarrier};
 }
 
 export function transitPanel(title,sub='',bg='#283e50',accent='#ffc758'){
