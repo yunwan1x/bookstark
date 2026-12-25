@@ -290,6 +290,12 @@ export function streetLighting(T,scene,features,details,widthFor,ground,beamDept
     cursor.position.set(x,y,z);cursor.rotation.set(tilt,yaw,0,'YXZ');
     cursor.scale.set(w,h,d);cursor.updateMatrix();mesh.setMatrixAt(index,cursor.matrix);
   }
+  function uploadActiveInstances(attribute,count){
+    if(!count)return;
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0,count*attribute.itemSize);
+    attribute.needsUpdate=true;
+  }
   function prepareFixtures(x,y,z,limit){
     if(square(x,z,viewX,viewZ)<14**2&&Math.abs(y-viewY)<4&&limit===cap)return;
     viewX=x;viewY=y;viewZ=z;cap=limit;chosen=[];
@@ -336,8 +342,8 @@ export function streetLighting(T,scene,features,details,widthFor,ground,beamDept
       }
     }
     post.count=poles;brackets.count=arms;housing.count=lenses.count=boxes;
-    for(const mesh of [post,brackets,housing,lenses])mesh.instanceMatrix.needsUpdate=true;
-    if(lenses.instanceColor)lenses.instanceColor.needsUpdate=true;
+    for(const mesh of [post,brackets,housing,lenses])uploadActiveInstances(mesh.instanceMatrix,mesh.count);
+    if(lenses.instanceColor)uploadActiveInstances(lenses.instanceColor,lenses.count);
   }
   function emit(x,y,z,power,axisX,axisZ,kind,range){
     if(power<.03||used>=maxLights||!Number.isFinite(x+y+z))return;
@@ -371,7 +377,7 @@ export function streetLighting(T,scene,features,details,widthFor,ground,beamDept
     halos.count=haloCount;
     if(haloCount){
       aura.opacity=.15+brightness*.16+wetness*.05;
-      halos.instanceMatrix.needsUpdate=true;halos.instanceColor.needsUpdate=true;
+      uploadActiveInstances(halos.instanceMatrix,haloCount);uploadActiveInstances(halos.instanceColor,haloCount);
     }
     lit.sort((a,b)=>a.score-b.score);
   }
