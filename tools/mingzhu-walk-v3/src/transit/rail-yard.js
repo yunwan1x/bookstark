@@ -24,6 +24,39 @@ function signArt(name,sub,background,led=false){
   }
  };
 }
+// A yard's original fixed painters are closures over immutable text and ink.
+// These placements run synchronously within one kit build. Preserve every
+// separate face/texture/material and only reuse the exact same painter and
+// pixel dimensions; no dynamic or repaintable board enters this cache.
+const fixedYardSampling=['mapping','channel','wrapS','wrapT','wrapR','magFilter','minFilter','anisotropy',
+ 'internalFormat','format','type','normalized','generateMipmaps','mipmapsAutoUpdate','premultiplyAlpha','flipY',
+ 'unpackAlignment','colorSpace','matrixAutoUpdate','rotation','compareFunction'];
+function fixedYardFaces(k,root){
+ const byPainter=new WeakMap();
+ const state=map=>[...fixedYardSampling.map(field=>map[field]),...map.offset.toArray(),
+  ...map.repeat.toArray(),...map.center.toArray(),...map.matrix.toArray()];
+ const fresh=(map,w,h)=>map?.isCanvasTexture&&
+  (map.source?.isTextureSource===true||map.source?.isSource)&&
+  map.version===1&&map.source.version===1&&map.source.dataReady&&!map.onUpdate&&!map.mipmaps.length&&
+  map.source.data===map.image&&map.image.width===w&&map.image.height===h;
+ function face(x,y,z,w,h,draw,angle=0,lit=false,resolution=768){
+  const height=Math.max(128,Math.round(resolution*h/w)),key=JSON.stringify([resolution,height,lit]);
+  const first=byPainter.get(draw)?.get(key);
+  if(first&&first.map.source===first.source&&fresh(first.map,resolution,height)&&
+    state(first.map).every((value,i)=>Object.is(value,first.state[i]))&&
+    k.staticFaceFromSource(x,y,z,w,h,first.source,angle,lit,resolution))return;
+  // A false preflight leaves the old independent drawing path intact.
+  // Do not swallow errors: a failed placement may already have registered work.
+  k.face(x,y,z,w,h,draw,angle,lit,resolution,true);
+  const map=root.children.at(-1)?.material?.map;
+  if(!first&&fresh(map,resolution,height)){
+   let sizes=byPainter.get(draw);
+   if(!sizes){sizes=new Map();byPainter.set(draw,sizes);}
+   sizes.set(key,{map,source:map.source,state:state(map)});
+  }
+ }
+ return {...k,face};
+}
 function suspended(k,x,z,y,top,width,height,art,both=true){
  for(const a of [-1,1])k.box(x+a*width*.344,(top+y)/2,z,.054,top-y,.058,coal);
  k.box(x,y,z,width+.08,height+.078,.174,'#23303a');
@@ -216,7 +249,7 @@ function backScene(k,h){
 export function platformScene(v,{name,service,number,doors,level,trackZ=0,passenger=true}){
  const {T}=v,south=name==='合肥南站',west=name==='合肥西站',style=stationStyle(name);
  const root=pivot(T,v.root,name+' · 站台与到发线',0,level,trackZ,south?pi/2:0);
- const k=v.kit(root),posts=[],length=390;
+ const k=v.kit(root),signs=passenger?fixedYardFaces(k,root):k,posts=[],length=390;
  const surf=interiorFinish(T,'railGranite'),light=interiorLight(T);
  const pitch=21,axis=-8,low=-1.82,depth=south?17.32:12.36;
  const floor=(left,right,z,l)=>{
@@ -239,7 +272,7 @@ export function platformScene(v,{name,service,number,doors,level,trackZ=0,passen
  for(const [i,z] of doors.entries())queueLine(k,-3.77,z,i+1);
  if(passenger){
   canopy(T,k,own,0,0,south?25.3:pitch,length,name,{bridge:west?67:0,close:true,posts:(x,z,r)=>posts.push([x,z,r])});
-  stationSigns(k,axis+1.84,0,0,name,number,service,west);
+  stationSigns(signs,axis+1.84,0,0,name,number,service,west);
   for(const a of [-1,1]){
    k.box(own,1.12,a*(length/2-1),depth-.47,.101,.08,nickel);
    for(let j=-4;j<=4;j++)k.box(own+j*1.4,.56,a*(length/2-1),.069,1.14,.069,nickel);
@@ -256,7 +289,7 @@ export function platformScene(v,{name,service,number,doors,level,trackZ=0,passen
     k.box(own+s*.28,.679,Z,.453,.184,.585,'#243235');
     k.box(own+s*.28,.324,Z,.475,.43,.584,s>0?'#586971':'#256976');
    }
-   k.face(own,.4,Z+d*.295,.94,.232,sorting,d<0?pi:0,true,256);
+   signs.face(own,.4,Z+d*.295,.94,.232,sorting,d<0?pi:0,true,256);
    posts.push([own,Z,.84]);
   }
  }
@@ -267,7 +300,7 @@ export function platformScene(v,{name,service,number,doors,level,trackZ=0,passen
    k.box(-10+1.65*b,1.146,-13,.113,.081,9,'#435a65');
   }
   k.box(-10,.028,-8.33,3.46,.034,.404,yellow);
-  suspended(k,-10,-8.67,3.13,6.34,3.9,.76,signArt('↑  返回候车厅','Waiting Hall',jade));
+  suspended(signs,-10,-8.67,3.13,6.34,3.9,.76,signArt('↑  返回候车厅','Waiting Hall',jade));
  }
  // One island serves each pair of neighbouring running lines.
  for(const b of (south?[0,1,2]:[-2,0,1,2])){

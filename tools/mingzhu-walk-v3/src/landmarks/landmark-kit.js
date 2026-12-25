@@ -180,9 +180,22 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     const panel=new T.Mesh(m.panel,mat);panel.scale.set(w,h,1);
     panel.position.set(x,floor(x,z)+y,z);panel.rotation.y=angle;root.add(panel);
   }
-  function face(x,y,z,w,h,draw,angle=0,lit=false,resolution=768) {
+  // Modern renderer sources are accepted only when this kit authored an
+  // explicitly immutable face. Ordinary repaintable faces never enter this set.
+  let fixedFaceSources;
+  function face(x,y,z,w,h,draw,angle=0,lit=false,resolution=768,captureStaticSource=false) {
     const {mat,ctx,canvas,texture}=paintFace(draw,resolution,printHeight(w,h,resolution),lit);
     placeFace(mat,x,y,z,w,h,angle);
+    if(captureStaticSource===true){
+      const source=texture.source;
+      if(texture.isCanvasTexture&&source?.isTextureSource===true&&texture.version===1&&
+        source.version===1&&source.dataReady&&source.data===canvas&&
+        canvas.width===resolution&&canvas.height===printHeight(w,h,resolution)){
+        fixedFaceSources??=new WeakSet();
+        fixedFaceSources.add(source);
+      }
+      return; // An explicitly immutable face has no repaint handle.
+    }
     return function repaint(next){next(ctx,canvas.width,canvas.height);texture.needsUpdate=true;};
   }
   // The caller owns both this small cache and every template that uses it.
@@ -200,7 +213,10 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   // The ordinary callback-based face() path remains independent.
   function staticFaceFromSource(x,y,z,w,h,source,angle=0,lit=false,resolution=768){
     const height=printHeight(w,h,resolution);
-    if(!source?.isSource||source.version!==1||!source.dataReady||typeof source.data?.getContext!=='function'||
+    // r187 renamed the marker. Modern sources need same-kit provenance;
+    // retain the existing legacy marker contract for the vendored r185 path.
+    if(!(source?.isTextureSource===true?fixedFaceSources?.has(source):source?.isSource)||
+      source.version!==1||!source.dataReady||typeof source.data?.getContext!=='function'||
       source.data.width!==resolution||source.data.height!==height)return false;
     const {mat}=paintFace(null,resolution,height,lit,source);
     placeFace(mat,x,y,z,w,h,angle);
@@ -273,7 +289,7 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     m.treeCover.shrub(planted.x,planted.y,planted.z,width,height,depth,kind,seed);
   }
   function finish(){
-    fixedPrints=fixedTransitSources=undefined; // Lookups end with this build; live panels still own their materials.
+    fixedPrints=fixedTransitSources=fixedFaceSources=undefined; // Lookups end with this build; live panels still own their materials.
     for(const {geometry,material,parts} of batches.values()){
       const mesh=new T.InstancedMesh(geometry,material,parts.length);
       parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color));});
