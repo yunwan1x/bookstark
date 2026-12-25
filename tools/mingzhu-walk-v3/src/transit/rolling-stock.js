@@ -72,7 +72,7 @@ function locomotiveBody(T,k,car,L,p){
  }
  for(const a of [-1,1]){
   const paint=freight?'#b5c8ca':p.ink;
-  k.face(a*1.62,2.808,-8,L*.39,1.178,panel('和 谐    '+p.stock+' · '+p.serial,'',paint,paint),a*Math.PI/2,true,384);
+  k.staticTransitPanel(a*1.62,2.808,-8,L*.39,1.178,{title:'和 谐    '+p.stock+' · '+p.serial,bg:paint,accent:paint},a*Math.PI/2,true,384);
  }
  k.face(0,2.019,ends-7.96,1.61,.47,panel(p.stock+'  '+p.serial,'',p.ink),0,true,192);
 }
