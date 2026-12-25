@@ -37,7 +37,7 @@ if (!child) {
     +'const saved=readProgress();'
     +'const toast=(...v)=>events.push(["toast",...v]);const audio={playCheckpoint:()=>events.push(["checkpoint"])};'
     +'const select=v=>events.push(["select",v]);const setOpen=v=>events.push(["open",v]);'
-    +section('function persist()','function setOpen(')
+    +section('function persist(','function setOpen(')
     +section('function writeNote()','function requestPhoto()')
     +';return {writeNote,readProgress,saved,track:()=>track};');
   const site={id:'coffee',name:'合成测试手记'};

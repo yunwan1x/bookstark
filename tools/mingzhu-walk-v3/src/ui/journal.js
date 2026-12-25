@@ -9,6 +9,10 @@ const byId = id => document.getElementById(id);
 function readProgress() {
   let input;
   try { input = JSON.parse(localStorage.getItem(STORAGE)); } catch {}
+  return progressView(input);
+}
+
+function progressView(input) {
   return {
     notes: Array.isArray(input?.notes) ? input.notes.filter(note => typeof note === 'string') : [],
     walks: Array.isArray(input?.walks) ? input.walks.filter(walk => typeof walk === 'string') : [],
@@ -17,6 +21,46 @@ function readProgress() {
       photo => typeof photo?.src === 'string' && /^data:image\/(webp|jpeg);base64,/.test(photo.src),
     ).slice(0, MAX_PHOTOS) : [],
   };
+}
+
+// A tolerant startup view is not authority to overwrite unreadable storage.
+// The app writes canonical JSON; reject ambiguous/non-round-trippable raw data
+// rather than silently normalizing it while saving an unrelated record.
+function safeJsonNumbers(value) {
+  const pending = [value];
+  while (pending.length) {
+    const item = pending.pop();
+    if (typeof item === 'number') {
+      if (!Number.isFinite(item) || (Number.isInteger(item) && !Number.isSafeInteger(item))) return false;
+    } else if (item && typeof item === 'object') {
+      for (const key of Object.keys(item)) pending.push(item[key]);
+    }
+  }
+  return true;
+}
+
+function strictProgress(raw) {
+  try {
+    const root = raw === null ? { notes: [], walks: [], exhibits: [], photos: [] } : JSON.parse(raw);
+    if (!root || typeof root !== 'object' || Array.isArray(root) || !safeJsonNumbers(root)) return null;
+    if (raw !== null && JSON.stringify(root) !== raw) return null;
+    return { raw, root, view: progressView(root) };
+  } catch {
+    return null;
+  }
+}
+
+function sourceList(root, field) {
+  return Object.hasOwn(root, field) ? root[field] : [];
+}
+
+function validAlbum(items) {
+  return Array.isArray(items) && items.length <= MAX_PHOTOS && items.every(photo =>
+    typeof photo?.src === 'string' && /^data:image\/(webp|jpeg);base64,/.test(photo.src));
+}
+
+function appendOnce(items, id) {
+  return items.includes(id) ? undefined : [...items, id];
 }
 
 function node(name, className, content) {
@@ -48,6 +92,7 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
   let lastState = null;
   let capturePending = false;
   let currentPhoto = null;
+  let currentPhotoSelection = null;
 
   const halo = new THREE.Mesh(
     new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2),
@@ -60,14 +105,73 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
   halo.visible = false;
   scene.add(halo);
 
-  function persist() {
-    try {
-      localStorage.setItem(STORAGE, JSON.stringify(saved));
-      return true;
-    } catch {
-      toast('本机相册存储已满', '可以在相册里移除旧照片。');
-      return false;
+  // Synchronous per-operation read/modify/write, not a cross-tab atomic lock.
+  // Each operation starts from the actual current raw data and changes one
+  // field only. The last raw check detects observable conflicts, but cannot
+  // eliminate another writer racing the subsequent setItem.
+  function persist(field, change) {
+    let exhibitsChanged = false;
+    const result = status => ({ status, exhibitsChanged });
+    const reject = (status = 'rejected', message = '请重新尝试，原有记录没有被覆盖。') => {
+      toast('记录未保存', message);
+      return result(status);
+    };
+    let snapshot;
+    try { snapshot = strictProgress(localStorage.getItem(STORAGE)); } catch {}
+    if (!snapshot) return reject('rejected', '无法核验本机记录，未覆盖原有数据。');
+    exhibitsChanged = syncProgress(snapshot.view);
+    const items = sourceList(snapshot.root, field);
+    if (!Array.isArray(items) || (field === 'photos' && !validAlbum(items))) {
+      return reject(field === 'photos' ? 'reselect' : 'rejected', '原有记录格式无法核验，未覆盖原有数据。');
     }
+    const next = change(items);
+    if (next === undefined) return result('duplicate');
+    if (next === null) return reject('reselect', '相册已经变化，请重新选择要移除的照片。');
+    // A fixed field name and an own-property spread retain all non-target
+    // values, including unknown JSON keys, without a prototype setter.
+    const draft = { ...snapshot.root, [field]: next };
+    // Preserve the legacy initialization of absent known fields on a
+    // successful write, without normalizing any existing non-target value.
+    for (const known of ['notes', 'walks', 'exhibits', 'photos']) {
+      if (!Object.hasOwn(draft, known)) draft[known] = [];
+    }
+    let raw, current;
+    try {
+      raw = JSON.stringify(draft);
+      current = localStorage.getItem(STORAGE);
+    } catch {
+      return reject();
+    }
+    if (current !== snapshot.raw) {
+      const observed = strictProgress(current);
+      if (observed) exhibitsChanged = syncProgress(observed.view) || exhibitsChanged;
+      return reject('conflict', '记录已变化，请重新尝试。');
+    }
+    try {
+      localStorage.setItem(STORAGE, raw);
+    } catch (error) {
+      if (error?.name === 'QuotaExceededError') {
+        toast('本机相册存储已满', '可以在相册里移除旧照片。');
+        return result('rejected');
+      }
+      return reject();
+    }
+    exhibitsChanged = syncProgress(progressView(draft)) || exhibitsChanged;
+    return result('stored');
+  }
+
+  // Keep the owner object and its arrays stable. Only a verified durable
+  // snapshot (or successful write), never an uncommitted draft, reaches UI.
+  function syncProgress(view) {
+    const exhibitsChanged = saved.exhibits.length !== view.exhibits.length ||
+      saved.exhibits.some((id, index) => id !== view.exhibits[index]);
+    for (const field of ['notes', 'walks', 'exhibits', 'photos']) {
+      const target = saved[field], source = view[field];
+      if (target.length === source.length && target.every((item, index) => item === source[index])) continue;
+      target.length = source.length;
+      for (let index = 0; index < source.length; index++) target[index] = source[index];
+    }
+    return exhibitsChanged;
   }
 
   function setOpen(show) {
@@ -104,6 +208,19 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
   }
 
   function render() {
+    // A gallery tile owns the exact full album that was rendered, not a
+    // later object reference or a single title/image identifier. One shared
+    // sequence per render; no per-tile photo data duplication.
+    let album = null;
+    if (selected === 'photos') {
+      let snapshot;
+      try { snapshot = strictProgress(localStorage.getItem(STORAGE)); } catch {}
+      if (snapshot) {
+        syncProgress(snapshot.view);
+        const items = sourceList(snapshot.root, 'photos');
+        if (validAlbum(items)) album = items;
+      }
+    }
     list.replaceChildren();
     const routes=(selected==='seasons'?SEASON_WALKS:WALKS).filter(route=>route.stops.every(([key])=>places[key]));
     const completed=routes.filter(route=>saved.walks.includes(route.id)).length;
@@ -157,8 +274,9 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
       if (!saved.photos.length) {
         list.append(node('p', 'journal-empty', '用拍照模式记录街景。照片保存在本机相册。'));
       } else {
-        for (const photo of saved.photos) {
-          const button = action('', () => showPhoto(photo));
+        for (const [index, photo] of saved.photos.entries()) {
+          const selection = album ? { album, index, item: album[index] } : null;
+          const button = action('', () => showPhoto(photo, selection));
           const image = node('img');
           image.src = photo.src;
           image.alt = photo.title ?? '明珠街景';
@@ -171,8 +289,9 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
     }
   }
 
-  function showPhoto(photo) {
+  function showPhoto(photo, selection) {
     currentPhoto = photo;
+    currentPhotoSelection = selection;
     byId('preview-image').src = photo.src;
     byId('preview-image').alt = photo.title;
     byId('preview-caption').textContent = photo.title;
@@ -183,19 +302,16 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
   function closePreview() {
     preview.hidden = true;
     currentPhoto = null;
+    currentPhotoSelection = null;
     byId('preview-image').removeAttribute('src');
   }
 
   function writeNote() {
     if (!nearby || lastState?.inside || lastState?.driving || lastState?.overview) return false;
-    if (!saved.notes.includes(nearby.id)) {
-      saved.notes.push(nearby.id);
-      if (persist()) {
-        audio.playCheckpoint();
-        toast('手记已记录', nearby.name);
-      } else {
-        saved.notes.pop();
-      }
+    const result = persist('notes', items => appendOnce(items, nearby.id));
+    if (result.status === 'stored') {
+      audio.playCheckpoint();
+      toast('手记已记录', nearby.name);
     }
     if (track?.site?.id === nearby.id) track = null;
     select('places');
@@ -226,12 +342,8 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
       title: `${sceneName} · ${WEATHER_NAMES[state.weather] ?? '街景'}`,
       src: frame.toDataURL('image/jpeg', .77),
     };
-    const previous = saved.photos;
-    saved.photos = [photo, ...saved.photos].slice(0, MAX_PHOTOS);
-    if (!persist()) {
-      saved.photos = previous;
-      return;
-    }
+    const result = persist('photos', items => [photo, ...items].slice(0, MAX_PHOTOS));
+    if (result.status !== 'stored') return;
     audio.playShutter();
     photoReady.textContent = '已拍摄 · 相册 ' + saved.photos.length + ' 张';
     if(track?.route&&walkCheckpoint(track.route,track.index,places,state,true))advanceWalk();
@@ -249,13 +361,8 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
       track=null;
       halo.visible=false;
       walkHud.hidden=true;
-      const fresh=!saved.walks.includes(route.id);
-      let stored=true;
-      if(fresh){
-        saved.walks.push(route.id);
-        stored=persist();
-        if(!stored)saved.walks.pop();
-      }
+      const result=persist('walks',items=>appendOnce(items,route.id));
+      const stored=result.status==='stored'||result.status==='duplicate';
       audio.playMissionComplete();
       toast(route.label?(stored?'寻访完成 · 已盖章':'寻访完成 · 印章未保存'):(stored?'步行完成':'步行完成 · 记录未保存'),route.finishHint??route.name);
     }else{
@@ -318,10 +425,19 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
   byId('preview-back').addEventListener('click', closePreview);
   byId('preview-remove').addEventListener('click', () => {
     if (!currentPhoto) return;
-    saved.photos = saved.photos.filter(photo => photo !== currentPhoto);
-    persist();
-    closePreview();
-    render();
+    const selection = currentPhotoSelection;
+    const result = persist('photos', items => {
+      if (!selection || !Number.isInteger(selection.index) || selection.index < 0 || selection.index >= items.length ||
+          JSON.stringify(items) !== JSON.stringify(selection.album) ||
+          JSON.stringify(items[selection.index]) !== JSON.stringify(selection.item)) return null;
+      // Even two fully equal entries retain distinct ordinals in the verified
+      // sequence. This is not a persistent identity across changed albums/ABA.
+      return items.filter((_, index) => index !== selection.index);
+    });
+    if (result.status === 'stored' || result.status === 'reselect' || result.status === 'conflict') {
+      closePreview();
+      render();
+    }
   });
   for (const button of tabs.querySelectorAll('button')) {
     button.addEventListener('click', () => select(button.dataset.tab));
@@ -333,14 +449,13 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
     get capturePending() { return capturePending; },
     writeNote,
     stampExhibit(id) {
-      const fresh = !saved.exhibits.includes(id) && museumExhibits.some(exhibit=>exhibit.id===id);
+      if (!museumExhibits.some(exhibit=>exhibit.id===id)) {
+        return {fresh:false,count:saved.exhibits.length,total:museumExhibits.length};
+      }
+      const result = persist('exhibits', items => appendOnce(items, id));
+      const fresh = result.status === 'stored';
+      if ((fresh || result.exhibitsChanged) && open && selected === 'exhibits') render();
       if (fresh) {
-        saved.exhibits.push(id);
-        if (!persist()) {
-          saved.exhibits.pop();
-          return {fresh:false,count:saved.exhibits.length,total:museumExhibits.length};
-        }
-        if (open && selected === 'exhibits') render();
         if (saved.exhibits.length === museumExhibits.length) audio.playMissionComplete();
         else audio.playCheckpoint();
       }

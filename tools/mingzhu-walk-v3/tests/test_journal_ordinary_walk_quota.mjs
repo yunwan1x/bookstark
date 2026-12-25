@@ -34,7 +34,7 @@ if (!process.argv.includes('--isolated-storage-child')) {
     +'const saved=readProgress();let track=null;const halo={visible:false},walkHud={hidden:true},open=true;'
     +'const toast=(...v)=>events.push(["toast",...v]);const audio={playCheckpoint:()=>events.push(["checkpoint"]),playMissionComplete:()=>events.push(["complete"])};'
     +'const render=()=>events.push(["render",saved.walks.length]);'
-    +section('function persist()','function setOpen(')
+    +section('function persist(','function setOpen(')
     +section('function advanceWalk()','function refresh(')
     +';return {saved,advanceWalk,start(route){track={route,index:0};halo.visible=true;walkHud.hidden=false},track:()=>track,halo,walkHud};');
   const proto=Object.getPrototypeOf(localStorage),desc=Object.getOwnPropertyDescriptor(proto,'setItem'),nativeSet=desc.value,attempts=[];

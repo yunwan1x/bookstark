@@ -35,7 +35,7 @@ if (!process.argv.includes('--isolated-storage-child')) {
     +'const toast=(...v)=>events.push(["toast",...v]);'
     +'const audio={playCheckpoint:()=>events.push(["checkpoint"]),playMissionComplete:()=>events.push(["complete"])};'
     +'const render=()=>events.push(["render",saved.exhibits.length]);'
-    +slice(source,'function persist()','function setOpen(')
+    +slice(source,'function persist(','function setOpen(')
     +'return {saved,readProgress,'+stamp+'};');
   const makeCaller=new Function('museumExhibits','journal','spot','events',
     'let spin=0;const pi=Math.PI,study=null,onExit=()=>false,action=()=>"",exhibit=()=>spot;'
