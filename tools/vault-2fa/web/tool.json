@@ -1,7 +1,7 @@
 {
   "title": "密码箱 & 2FA 验证码",
   "description": "端到端前端主密码加密的个人密码箱与离线 TOTP 动态验证码工具，支持工作区加密同步、截图/摄像头扫码、Google Authenticator 批量迁移二维码及主流浏览器 CSV 导入导出。",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "spatial": { "template": "vault" },
   "category": "productivity",
   "icon": "shield-halved",
@@ -15,5 +15,5 @@
     "socket_tcp": false,
     "schema": 1
   },
-  "notes": "新增可切换的方块保险柜、分类抽屉与 2FA 计时器外观。支持受信任内网 HTTP 下创建、解锁及恢复密码箱和生成 2FA 验证码，沿用现有密文和备份格式，在安全上下文优先使用原生 Web Crypto。"
+  "notes": "支持在新版 BookStark 中用主密码离线解锁本机密文，查看、复制并生成动态码。断网后只读，联网核对通过后恢复编辑。工作区密码箱已变化时需重新解锁。沿用原有密码箱和备份格式。"
 }

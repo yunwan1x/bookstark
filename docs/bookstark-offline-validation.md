@@ -17,7 +17,12 @@
 | 首页、速记、待办、书签 | 核对本机账号和会话后先显示可用副本 | 并行获取最新数据，保留未同步修改。首页只预览已准备好的非空列表，统计数据和最近访问由服务器提供。 |
 | 已安装工具 | 有本机安装记录时，先展示当前账号的卡片及打开入口 | 后台确认安装状态后再开放管理操作。运行时校验版本和资源路径，未变更时复用入口内容及已验证资源。 |
 | 公开站点图标和新闻源 | 仅在允许缓存且仍处于服务端有效期内时优先显示 | 同时发请求更新缓存。其他接口沿用各自的在线校验和回退规则。 |
-| 登录、权限、凭据 | 在线校验 | 离线不缓存或重放凭据。读取密码箱失败时只能重试，不能进入新建流程。 |
+| 登录、权限、通用凭据 | 在线校验 | 不缓存或重放通用凭据。 |
+| 密码箱 1.2.1 | 在线时优先读取服务器密文 | 只有断网或读取超时才回退到当前账号、当前登录批次和当前安装的加密副本。必须用主密码解锁，只能查看、复制和生成动态码。无副本或权限被拒绝时不得创建替代密码箱。 |
+
+密码箱应在 HTTPS 或回环地址上联网打开并保存过有效密文，浏览器需允许站点存储。副本没有固定过期时间，退出账号、卸载、清除工具数据或清理全部缓存会将其移除。浏览器也可能回收存储。重新联网会核对服务器密文，副本有变化时须重新解锁。离线设备无法感知其他设备上的修改或撤权，副本不可代替备份。
+
+服务端仅对内置密码箱和已核对完整文件树的独立安装包开放该接口。新版本发布时用 `tools/vault-2fa/build.py` 构建，更新 `controllers/tool_builtin.go` 中的 `vaultSnapshotPackage`，在原工具条目上更新安装。文件树摘要按 `programDigest` 计算，不能用 ZIP 本身的散列替代。
 
 导航优先保留完整的服务端页面。访问首页、速记、待办或书签的常用地址时，如果请求超过 450 毫秒，且当前账号已有对应记录和完整的匿名页面资源，可提前显示本机内容。根地址保留用户的首页偏好和访客跳转。没有可用副本时不会因为这项优化提前中断请求。
 
@@ -43,9 +48,10 @@ BOOKSTARK_BROWSER_TEST=1 go test . -run '^TestLocal(First|Tasks|Bookmarks)Networ
 node --test tests/browser/pwa_network_fault_proxy_test.cjs tests/browser/offline_markdown_merge_test.cjs tests/browser/local_conflict_test.cjs
 ```
 
-运行工具端到端测试时，将 `BOOKSTARK_ORIGIN` 与 `BOOKSTARK_PASSWORD` 指向独立临时实例的地址和管理员密码。该测试会设置工具市场并发布测试包。
+密码箱专项测试需要 Node.js、`fake-indexeddb` 和 Playwright Chromium。运行工具端到端测试时，将 `BOOKSTARK_ORIGIN` 与 `BOOKSTARK_PASSWORD` 指向独立临时实例的回环地址和管理员密码。该测试会设置工具市场并发布测试包，验证离线解锁、复制、动态码、联网重新核对，以及跨标签页清理缓存与退出登录。
 
 ```sh
+node --test --test-concurrency=1 tests/browser/vault_snapshot_test.cjs tools/vault-2fa/tests/vault_offline_test.cjs
 VAULT_ZIP="$(python3 tools/vault-2fa/build.py --output "${TMPDIR:-/tmp}/bookstark-vault")" node tests/browser/tool_offline_browser_test.cjs
 node --test --test-concurrency=1 tests/browser/home_local_projection_test.cjs tests/browser/tool_market_updated_time_test.cjs tests/browser/pwa_same_screen_worker_unit_test.cjs
 ```

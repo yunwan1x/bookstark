@@ -150,7 +150,21 @@
           if (!targets.length) { db.close(); resolve(); return; }
           try {
             var tx = db.transaction(targets, 'readwrite');
-            targets.forEach(function(name) { tx.objectStore(name).clear(); });
+            targets.forEach(function(name) {
+              var store = tx.objectStore(name);
+              if (!options.vaultOnly) { store.clear(); return; }
+              if (name === 'lists') return;
+              // Revoke the corresponding runtime too, so a late network
+              // result cannot repopulate a user-cleared vault.
+              var scan = name === 'resources' ? store.openKeyCursor() : store.openCursor();
+              scan.onsuccess = function() {
+                var row = scan.result;
+                if (!row) return;
+                if (name === 'resources' ? String(row.key).endsWith(',"vault-envelope","vault-v1"]') :
+                    row.value.data?.offline_vault) store.delete(row.key);
+                row.continue();
+              };
+            });
             tx.oncomplete = tx.onerror = tx.onabort = function() { db.close(); resolve(); };
           } catch (_) {
             db.close();
@@ -227,9 +241,14 @@
     });
   }
 
-  function clearCaches(scope) {
-    if (!('caches' in window)) return Promise.resolve(0);
+  async function clearCaches(scope) {
     scope = scope || 'all';
+    if (scope === 'all') {
+      await clearToolOfflineDB({preserveQueue:true, vaultOnly:true});
+      broadcastCloseDB('bookstark-vault-copies');
+      window.dispatchEvent(new Event('bs:vault-clear'));
+    }
+    if (!('caches' in window)) return 0;
     return caches.keys().then(function(keys) {
       var filtered = keys.filter(function(key) {
         var moduleName = cacheModuleName(key);
@@ -240,7 +259,7 @@
       });
       return Promise.all(filtered.map(function(key) { return caches.delete(key); })).then(function(results) {
         var count = results.filter(Boolean).length;
-        // Cache maintenance must not touch IndexedDB, including pending tools.
+        // Pending tool edits, drafts and quarantined credentials are untouched.
         dispatchPWAChange();
         return count;
       });
@@ -264,7 +283,8 @@
     var options = arguments[0] || {};
     var includeTools = options.includeTools === true;
     var clearLangBundle = options.clearLangBundle === true;
-    if (!('caches' in window)) return Promise.resolve(0);
+    if (!('caches' in window)) return includeTools ?
+      clearToolOfflineDB({preserveQueue:true}).then(function(){return 0;}) : Promise.resolve(0);
     return caches.keys().then(function(keys) {
       var dynamicKeys = keys.filter(function(key) {
         return cacheModuleName(key) === 'dynamic';

@@ -106,19 +106,18 @@ func GetToolInstall(c *gin.Context) {
 			toolAPIError(c, err)
 			return
 		}
-		if unchanged {
-			toolValuesResponse(c, struct {
-				*models.InstalledTool
-				ContentUnchanged bool `json:"content_unchanged"`
-			}{runtime, true})
-			return
+		if !unchanged {
+			runtime.Content, err = decodeMarketContent(runtime.Content)
+			if err != nil {
+				toolAPIError(c, err)
+				return
+			}
 		}
-		runtime.Content, err = decodeMarketContent(runtime.Content)
-		if err != nil {
-			toolAPIError(c, err)
-			return
-		}
-		toolValuesResponse(c, runtime)
+		toolValuesResponse(c, struct {
+			*models.InstalledTool
+			ContentUnchanged bool `json:"content_unchanged,omitempty"`
+			OfflineVault     bool `json:"offline_vault,omitempty"`
+		}{runtime, unchanged, allowVaultSnapshot(member, runtime)})
 		return
 	}
 	t, err := models.GetInstalledTool(member, id)

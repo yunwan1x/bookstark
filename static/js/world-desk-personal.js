@@ -536,6 +536,7 @@ export function createProfile({root}) {
                     el('p', 'kd-picker-hint', tr('确定退出当前账号吗？', 'Sign out of this account?'))
                 ], tr('退出登录', 'Sign out'), async () => {
                     await save('/api/logout', {}, 'POST').catch(() => {});
+                    await window.BookStarkPWA?.clearSessionCache();
                     location.assign('/login');
                 });
             }, 'secondary', 'right-from-bracket');

@@ -161,7 +161,7 @@ func TestBuiltinToolRecognizesOnlyTrustedMarketArchive(t *testing.T) {
 	install := func() int64 {
 		t.Helper()
 		up := packageWorkflowUploadOK(t, router, token, files, 0)
-		pub := packageWorkflowPublish(t, router, token, up, "1.2.0", "login")
+		pub := packageWorkflowPublish(t, router, token, up, "1.2.1", "login")
 		w := adminAssetRequest(router, token, "PUT", fmt.Sprintf("/api/tool-installs/%d", up.ID), map[string]any{"revision": pub.Revision})
 		if w.Code != 200 {
 			t.Fatalf("install: %d %s", w.Code, w.Body.String())
@@ -173,6 +173,12 @@ func TestBuiltinToolRecognizesOnlyTrustedMarketArchive(t *testing.T) {
 	original := files["app.js"]
 	files["app.js"] = append(original, []byte("\n// modified")...)
 	other := install()
+	for id, expected := range map[int64]bool{real: true, other: false} {
+		row, err := models.GetInstalledTool(1, id)
+		if err != nil || allowVaultSnapshot(1, row) != expected {
+			t.Fatalf("unexpected offline vault grant for tool %d: %v", id, err)
+		}
+	}
 	if err := models.PatchInstalledTool(1, other, nil, new(int64)); err != nil {
 		t.Fatal(err)
 	}

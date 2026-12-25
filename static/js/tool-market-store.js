@@ -68,7 +68,10 @@
   try{
     if(typeof BroadcastChannel==='function'){
       const idbCloseCh=new BroadcastChannel('bookstark-idb-close');
-      idbCloseCh.onmessage=ev=>{if(ev&&ev.data&&(ev.data.db===DB_NAME||ev.data.db==='*'))closeDB();};
+      idbCloseCh.onmessage=ev=>{
+        if(ev.data?.db==='bookstark-vault-copies')window.dispatchEvent(new Event('bs:vault-clear'));
+        if(ev.data?.db===DB_NAME||ev.data?.db==='*')closeDB();
+      };
     }
   }catch(_){}
   function openDB(){
@@ -325,10 +328,10 @@
     if(response.status!==200||(await response.json())?.ok!==true)throw Error('write_not_confirmed');
   }
 
-  async function sendFileOpDirect(id,revision,instance,operation){
+  async function sendFileOpDirect(id,revision,instance,operation,signal){
     if(!authenticated)throw Error('login');
     if(navigator.onLine===false)throw new TypeError('offline');
-    const response=await fetchWithCurrentCSRF('/api/tool-installs/'+id+'/files',{method:'POST',cache:'no-store',redirect:'error',headers:{...ownerHeaders,'Content-Type':'application/json','X-Tool-Revision':revision,'X-Tool-Instance':instance},body:JSON.stringify(operation)});
+    const response=await fetchWithCurrentCSRF('/api/tool-installs/'+id+'/files',{method:'POST',cache:'no-store',signal,redirect:signal?'manual':'error',headers:{...ownerHeaders,'Content-Type':'application/json','X-Tool-Revision':revision,'X-Tool-Instance':instance},body:JSON.stringify(operation)});
     const data=await response.json().catch(()=>({}));
     if(!response.ok){
       const err=Error(data.error||'storage');
@@ -443,7 +446,7 @@
   async function invalidateToolFileMeta(id,revision,instance){
     const all=await idbGetAll('resources');
     for(const item of all){
-      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)&&!['secret','records','image','preview'].includes(item.kind)){
+      if(item&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)&&!['secret','records','image','preview',vaultKind].includes(item.kind)){
         await idbDelete('resources',item.key);
       }
     }
@@ -544,10 +547,16 @@
       data.values=await mapValues(merged,unpackValue);
       const packed=await mapValues(merged,packValue);
       const now=Date.now();
+      if(cached?.offline_vault&&(!sameInstall(cached,data.revision,data.instance)||!data.offline_vault)){
+        await idbDelete('resources',vaultKey(id,cached.revision,cached.instance));
+      }
       await idbPut('runtimes',{key:runtimeKey(id),workspace,toolId:Number(id),data:{...data,values:packed},updatedAt:now,validatedAt:now});
       return data;
     }catch(err){
       // An explicit HTTP refusal must never be hidden by a cached snapshot.
+      if(cached?.offline_vault&&[401,403,404,409,410].includes(err.httpStatus)){
+        await idbDelete('resources',vaultKey(id,cached.revision,cached.instance));
+      }
       if(!isNetworkFailure(err)&&!(cached&&!err.httpStatus&&err.name==='AbortError'))throw err;
       return offlineSnapshot();
     }
@@ -557,6 +566,11 @@
     const stream=typeof onProgress==='function'&&typeof ReadableStream!=='undefined'&&typeof ReadableStream.prototype.getReader==='function';
     await request('/'+pkg.id,'PUT',{revision:pkg.revision,hash:pkg.hash||'',expected:expected||'',instance:instance||''},
       stream?{Accept:installProgressType}:undefined,stream?onProgress:undefined);
+    const old=(await idbGet('runtimes',runtimeKey(pkg.id)))?.data;
+    if(old?.offline_vault&&sameInstall(old,expected,instance)){
+      await idbDelete('runtimes',runtimeKey(pkg.id));
+      await idbDelete('resources',vaultKey(pkg.id,expected,instance));
+    }
     announce({action:'install',id:pkg.id});
   }
 
@@ -566,7 +580,7 @@
     if(sameInstall(cached?.data,revision,instance))await idbDelete('runtimes',runtimeKey(id));
     const resources=await idbGetAll('resources');
     for(const item of resources){
-      if(item&&item.kind!=='secret'&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)){
+      if(item&&item.kind!=='secret'&&item.workspace===workspace&&String(item.toolId)===String(id)&&(item.kind===vaultKind||sameInstall(item,revision,instance))){
         await idbDelete('resources',item.key);
       }
     }
@@ -701,10 +715,14 @@
 
   async function clearData(id,revision,instance){
     const res=await request('/'+id+'/data','DELETE',{revision,instance});
-    await updateCachedRuntimeValues(id,revision,instance,'clear');
+    const installed=await idbGet('runtimes',runtimeKey(id));
+    if(installed?.data?.offline_vault&&sameInstall(installed.data,revision,instance)){
+      await idbDelete('runtimes',runtimeKey(id));
+      announce({action:'clear',id});
+    }else await updateCachedRuntimeValues(id,revision,instance,'clear');
     const resources=await idbGetAll('resources');
     for(const item of resources){
-      if(item&&item.kind!=='secret'&&item.workspace===workspace&&String(item.toolId)===String(id)&&sameInstall(item,revision,instance)){
+      if(item&&item.kind!=='secret'&&item.workspace===workspace&&String(item.toolId)===String(id)&&(item.kind===vaultKind||sameInstall(item,revision,instance))){
         await idbDelete('resources',item.key);
       }
     }
@@ -718,8 +736,10 @@
     return res;
   }
 
-  async function file(id,revision,instance,method,name,content,kind='file'){
+  async function file(id,revision,instance,method,name,content,kind='file',onlineOnly=false){
     if(!['file','image','preview'].includes(kind))throw Error('invalid_request');
+    // Vault backups must never enter the general file cache or write queue.
+    if(onlineOnly)return sendFileDirect(id,revision,instance,method,name,content,kind);
     try{
       const result=await sendFileDirect(id,revision,instance,method,name,content,kind);
       if(method==='GET'&&result instanceof ArrayBuffer){
@@ -750,12 +770,134 @@
     }
   }
 
+  // Only the trusted password manager has this explicit bridge. Never cache a
+  // generic secret_get result, arbitrary JSON, a key or a pending secret write.
+  const vaultKind='vault-envelope', vaultName='vault-v1';
+  const vaultKey=(id,revision,instance)=>resourceKey(id,revision,instance,vaultKind,vaultName);
+  const unavailable=()=>Object.assign(Error('secret_online_required'),{code:'secret_online_required'});
+  function vaultEnvelope(raw){
+    if(typeof raw!=='string'||raw.length>1024*1024)throw Error('invalid_envelope');
+    let data;
+    try{data=JSON.parse(raw);}catch(_){throw Error('invalid_envelope');}
+    const {v,kdf,iterations,salt,iv,cipher,ct}=data||{};
+    function bytes(text){
+      if(typeof text!=='string'||!text||text.length%4)return 0;
+      try{
+        const binary=atob(text);
+        return btoa(binary)===text?binary.length:0;
+      }catch(_){return 0;}
+    }
+    if(v!==1||kdf!=='PBKDF2-SHA256'||cipher!=='AES-256-GCM'||!Number.isSafeInteger(iterations)||
+       iterations<100000||iterations>5000000||bytes(salt)!==16||bytes(iv)!==12||bytes(ct)<=16||
+       Object.keys(data).length!==7)throw Error('invalid_envelope');
+    return JSON.stringify({v,kdf,iterations,salt,iv,cipher,ct});
+  }
+
+  async function vaultOwner(){
+    const local=window.BookStarkLocal;
+    if(!authenticated||document.body.dataset.marketWorkspace!==workspace)throw Error('vault_revoked');
+    if(!local||window.isSecureContext!==true)return null;
+    // If device storage is disabled only the authenticated live path is usable.
+    const ready=await local.ready.catch(()=>null);
+    if(ready===null)return null;
+    const account=await local.read(true),active=await local.active();
+    if(ready!==Number(member)||account?.member_id!==ready||account.auth||
+       active?.member_id!==ready||!active.epoch)throw Error('vault_revoked');
+    return active.epoch;
+  }
+
+  // Check the install and list in the same transaction as the envelope. A
+  // response arriving after logout, removal or cache clearing cannot recreate it.
+  async function vaultRecord(id,revision,instance,epoch,value){
+    const db=epoch&&await openDB();
+    if(!db)return null;
+    const writing=value!==undefined;
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(['runtimes','lists','resources'],writing?'readwrite':'readonly');
+      const resources=tx.objectStore('resources'),key=vaultKey(id,revision,instance);
+      const runtime=tx.objectStore('runtimes').get(runtimeKey(id));
+      const list=tx.objectStore('lists').get(workspace);
+      let result=null;
+      tx.oncomplete=()=>resolve(result);
+      tx.onabort=()=>reject(Error('offline_storage_unavailable'));
+      list.onsuccess=()=>{
+        const record=runtime.result,meta=record?.data;
+        if(!currentRuntime(record,list.result)||!sameInstall(meta,revision,instance)||
+            meta.id!==Number(id)||!meta.offline_vault||!meta.permissions?.read_files)return;
+        if(writing){
+          resources.put({key,kind:vaultKind,name:vaultName,toolId:Number(id),workspace,epoch,
+            revision,instance,value,updatedAt:Date.now()});
+          result=true;
+          return;
+        }
+        const lookup=resources.get(key);
+        lookup.onsuccess=()=>{
+          const row=lookup.result;
+          if(row?.workspace===workspace&&row.toolId===Number(id)&&row.epoch===epoch&&
+             row.kind===vaultKind&&row.name===vaultName&&sameInstall(row,revision,instance))result=row.value;
+        };
+      };
+    });
+  }
+
+  async function vaultSnapshot(id,revision,instance,operation){
+    const write=operation.op==='vault_write';
+    if((!write&&operation.op!=='vault_read')||operation.path!==vaultName)throw Error('invalid_request');
+    const key=vaultKey(id,revision,instance);
+    const discard=()=>idbDelete('resources',key).catch(()=>{});
+    const run=async()=>{
+      const epoch=await vaultOwner();
+      const op={op:write?'secret_set':'secret_get',path:vaultName};
+      if(write)op.value=vaultEnvelope(operation.value);
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),write?20000:5000);
+      let raw;
+      try{
+        const result=await sendFileOpDirect(id,revision,instance,op,controller.signal);
+        raw=write?op.value:result;
+      }catch(err){
+        if(err.httpStatus!==undefined||!['TypeError','AbortError'].includes(err.name)){
+          if([0,401,403,404,409,410].includes(err.httpStatus)){
+            await discard();
+            throw Error('vault_revoked');
+          }
+          throw err;
+        }
+        if(write||!epoch)throw unavailable();
+        const cached=await vaultRecord(id,revision,instance,epoch);
+        if(!cached||await vaultOwner()!==epoch)throw unavailable();
+        return {value:vaultEnvelope(cached),offline:true};
+      }finally{clearTimeout(timer);}
+      if(await vaultOwner()!==epoch)throw Error('vault_revoked');
+      if(raw===null){
+        await discard();
+        return {value:null,offline:false};
+      }
+      let value;
+      try{value=vaultEnvelope(raw);}
+      catch(error){await discard();throw error;}
+      // Never turn a confirmed remote save into a failed or queued write if
+      // the browser is out of storage. Invalidate the previous local version.
+      const saved=await vaultRecord(id,revision,instance,epoch,value).catch(()=>false);
+      if(!saved)await discard();
+      if(await vaultOwner()!==epoch)throw Error('vault_revoked');
+      return {value,offline:false};
+    };
+    if(navigator.locks?.request)return navigator.locks.request('bookstark-vault:'+key,run);
+    return run();
+  }
+
   async function fileOperation(id,revision,instance,operation){
     const op=operation&&operation.op,name=normalizeRelPath(operation&&operation.path||'');
     if(op==='secret_get'||op==='secret_set'||op==='secret_remove'){
       // Secrets are handled by the authenticated server only. Never turn a
       // disconnected or uncertain request into a plaintext browser write.
-      try{return await sendFileOpDirect(id,revision,instance,operation);}
+      try{
+        const result=await sendFileOpDirect(id,revision,instance,operation);
+        if(name===vaultName&&(op!=='secret_get'||result===null))
+          await idbDelete('resources',vaultKey(id,revision,instance)).catch(()=>{});
+        return result;
+      }
       catch(error){
         if(isNetworkFailure(error)||error.name==='AbortError'){
           throw Object.assign(Error('secret_online_required'),{code:'secret_online_required'});
@@ -915,7 +1057,7 @@
   });
 
   window.BookStarkMarketStore={
-    authenticated,list,cachedList,get,install,remove,patch,writeData,database,storage,clearData,file,fileOperation,
+    authenticated,list,cachedList,get,install,remove,patch,writeData,database,storage,clearData,file,fileOperation,vaultSnapshot,
     snapshot,cachedTools,flushOfflineQueue,pendingCount,warmToolAssets,clearOfflineData,
     toolUsage,setPinned,markOpened
   };

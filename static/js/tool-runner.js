@@ -20,6 +20,13 @@
  function notify(message,type,key){
   window.BSDialog?.offlineToast?.(message,type,key);
  }
+ let vaultOffline=false,vaultWritable=false;
+ function showVaultOffline(){
+  vaultWritable=false;
+  if(vaultOffline)return;
+  vaultOffline=true;
+  notify(U.text('当前离线，正在使用本机加密副本','Offline. Using the encrypted copy on this device.'),'info','offline');
+ }
  function queuedNotice(){
   notify(U.text('已存到本机，联网后自动同步','Saved on this device. Will sync when online.'),'info','queued');
  }
@@ -34,7 +41,7 @@
   clearTimeout(slowTimer);loadPhase='ready';state.dataset.phase='ready';state.hidden=true;host.setAttribute('aria-busy','false');
   store.markOpened(id);
   if(pendingWrites)queuedNotice();
-  else if(meta._offline)notify(navigator.onLine===false
+  else if(meta._offline&&!meta.offline_vault)notify(navigator.onLine===false
    ?U.text('已离线，正在使用本机缓存','Offline. Using the cached copy.')
    :U.text('正在使用本机缓存','Using the cached copy.'),'info','offline');
  }
@@ -272,7 +279,7 @@
   document.body.append(dialog);
   dialog.showModal();
  }
-  function storageBootstrap(initial,token,parentOrigin,assetBase,offlinePackage,canTakePhoto) {
+  function storageBootstrap(initial,token,parentOrigin,assetBase,offlinePackage,canTakePhoto,offlineVault) {
     if (canTakePhoto) window.BookStarkTakePhoto = () => new Promise((resolve,reject) => {
       const {port1,port2} = new MessageChannel();
       port1.onmessage = ({data}) => {
@@ -359,6 +366,10 @@
     rename:(name,to)=>fileRequest('rename',name,undefined,{to}),move:(name,to)=>fileRequest('move',name,undefined,{to}),
     copy:(name,to)=>fileRequest('copy',name,undefined,{to})},secrets:{get:name=>fileRequest('secret_get',name),set:(name,value)=>typeof value==='string'&&value.length<=1024*1024?fileRequest('secret_set',name,undefined,{value}):Promise.reject(Error('invalid_secret')),remove:name=>fileRequest('secret_remove',name)}};
 
+    if(offlineVault){
+      window.BookStark.secrets.getVaultSnapshot=()=>fileRequest('vault_read','vault-v1');
+      window.BookStark.secrets.setVaultSnapshot=value=>fileRequest('vault_write','vault-v1',undefined,{value});
+    }
     window.BookStark.syncNotes=(action,mode)=>fileRequest('syncNotes',action,undefined,{mode});
     window.BookStark.images={
       read:(key,preview=false)=>fileRequest('imageRead',key,undefined,{preview}),
@@ -550,7 +561,7 @@
     }
    }
    if(packageTool&&!isolated){doc.querySelectorAll('base').forEach(el=>el.remove());const base=doc.createElement('base');const baseHref=new URL('./',new URL(meta.entry||'index.html',location.origin+meta.asset_base)).href;base.href=baseHref;doc.head.prepend(base);if(meta._offline)await inlineOfflineAssets(doc,baseHref);}
-   const script=doc.createElement('script');script.textContent='('+storageBootstrap.toString()+')('+json(meta.values||{})+','+json(token)+','+json(location.origin)+','+json(location.origin+meta.asset_base)+','+json(Boolean(meta._offline&&packageTool))+','+json(!isolated&&meta.permissions?.camera===true)+');';doc.head.insertBefore(script,policy.nextSibling);
+   const script=doc.createElement('script');script.textContent='('+storageBootstrap.toString()+')('+json(meta.values||{})+','+json(token)+','+json(location.origin)+','+json(location.origin+meta.asset_base)+','+json(Boolean(meta._offline&&packageTool))+','+json(!isolated&&meta.permissions?.camera===true)+','+json(meta.offline_vault===true)+');';doc.head.insertBefore(script,policy.nextSibling);
    const sockets=new Map(),closeSockets=()=>{for(const record of sockets.values()){clearTimeout(record.timer);record.ws.close();}sockets.clear();};activeCloseSockets=closeSockets;
    window.addEventListener('pagehide',closeSockets,{once:true});
    window.addEventListener('message',event=>{
@@ -610,19 +621,29 @@
      return;
     }
     if(item.file===true){
-     const requirements={imageRead:[true,false],imageWrite:[true,true],syncNotes:[true,true],publishNote:[true,true],database:[true,item.options?.op==='batch'],GET:[true,false],PUT:[false,true],list:[true,false],stat:[true,false],exists:[true,false],mkdir:[false,true],remove:[false,true],rename:[false,true],move:[false,true],copy:[true,true],secret_get:[true,false],secret_set:[false,true],secret_remove:[false,true]},required=Object.hasOwn(requirements,item.method)?requirements[item.method]:null;
+     const requirements={imageRead:[true,false],imageWrite:[true,true],syncNotes:[true,true],publishNote:[true,true],database:[true,item.options?.op==='batch'],GET:[true,false],PUT:[false,true],list:[true,false],stat:[true,false],exists:[true,false],mkdir:[false,true],remove:[false,true],rename:[false,true],move:[false,true],copy:[true,true],vault_read:[true,false],vault_write:[true,true],secret_get:[true,false],secret_set:[false,true],secret_remove:[false,true]},required=Object.hasOwn(requirements,item.method)?requirements[item.method]:null;
      if(!required||typeof item.name!=='string'||item.name.length>2048||!Number.isSafeInteger(item.request)||(['PUT','imageWrite'].includes(item.method)&&!(item.content instanceof ArrayBuffer)))return;
      const reply=value=>frame.contentWindow?.postMessage({market:token,fileReply:true,request:item.request,...value},targetOrigin);
      if(required[0]&&!meta.permissions?.read_files||required[1]&&!meta.permissions?.save_files){reply({error:'permission_denied'});return;}
+     const vaultRequest=item.method==='vault_read'||item.method==='vault_write';
+     if(vaultRequest&&(!meta.offline_vault||item.name!=='vault-v1')){reply({error:'permission_denied'});return;}
+     if(meta.offline_vault&&required[1]&&(!vaultWritable||navigator.onLine===false)){
+      reply({error:'secret_online_required'});return;
+     }
      if(required[1])pendingFiles++;
      const options=item.options||{},operation={op:item.method,path:item.name,to:options.to,recursive:options.recursive===true,value:options.value};
-     const task=item.method==='imageRead'?store.file(id,meta.revision,meta.instance,'GET',item.name,undefined,options.preview===true?'preview':'image').then(content=>({content})):
+     const task=vaultRequest?store.vaultSnapshot(id,meta.revision,meta.instance,operation).then(result=>{
+       if(result?.offline)showVaultOffline();
+       else if(item.method==='vault_read'){vaultOffline=false;vaultWritable=navigator.onLine!==false;}
+       return {result};
+     }):item.method==='imageRead'?store.file(id,meta.revision,meta.instance,'GET',item.name,undefined,options.preview===true?'preview':'image').then(content=>({content})):
        item.method==='imageWrite'?store.file(id,meta.revision,meta.instance,'PUT',item.name,item.content,'image').then(result=>({result})):
        item.method==='syncNotes'?BookStarkSync.run(meta,item.name,options.mode).then(result=>({result})):
        item.method==='publishNote'?Promise.resolve().then(()=>BookStarkTransfer.publish(BookStarkTransfer.context(meta),item.name)).then(result=>({result})):
        item.method==='database'&&item.name.startsWith('host_')?Promise.reject(Error('reserved_database')):
-       item.method==='database'?store.database(id,meta.revision,meta.instance,item.name,options).then(result=>({result})):['GET','PUT'].includes(item.method)?store.file(id,meta.revision,meta.instance,item.method,item.name,item.content).then(content=>content?.offlineQueued?{result:content}:{content}):store.fileOperation(id,meta.revision,meta.instance,operation).then(result=>({result}));
+       item.method==='database'?store.database(id,meta.revision,meta.instance,item.name,options).then(result=>({result})):['GET','PUT'].includes(item.method)?store.file(id,meta.revision,meta.instance,item.method,item.name,item.content,'file',meta.offline_vault===true).then(content=>content?.offlineQueued?{result:content}:{content}):store.fileOperation(id,meta.revision,meta.instance,operation).then(result=>({result}));
      task.then(reply).catch(error=>{
+      if(vaultRequest)vaultWritable=false;
       if(error.code==='secret_online_required'){
        reply({error:'secret_online_required'});
        notify(ToolMarketUI.text('凭据仅支持在线操作，请联网后重试','Credentials require a connection. Retry online.'),'warning','unavailable');
@@ -675,6 +696,36 @@
     note.textContent=U.text('此服务器未开启工具 TCP 代理。','The tool TCP proxy is disabled on this server.');
     note.hidden=false;
    }
+   if(meta.offline_vault){
+    const local=window.BookStarkLocal;
+    const revoke=()=>{
+     if(stale)return;
+     stale=true;vaultWritable=false;frame.remove();showState('stale');
+    };
+    const verify=async()=>{
+     if(stale||document.hidden||!local)return;
+     try{
+      const member=await local.ready;
+      const account=await local.read(true);
+      if(!account||account.auth||account.member_id!==member||document.body.dataset.marketWorkspace!=='member-'+member)return revoke();
+      if(!document.hidden&&!stale)frame.style.removeProperty('visibility');
+     }catch(_){revoke();}
+    };
+    window.addEventListener('bs:local-change',event=>{
+     if(['locked','auth'].includes(event.detail?.state))revoke();
+     else if(event.detail?.state==='account')verify();
+    });
+    window.addEventListener('bs:vault-clear',revoke);
+    window.addEventListener('tool-market-changed',({detail})=>{
+     if(detail&&Number(detail.id)===id&&['remove','install','clear'].includes(detail.action))revoke();
+    });
+    window.addEventListener('pagehide',()=>{frame.style.visibility='hidden';});
+    window.addEventListener('pageshow',event=>{if(event.persisted)verify();});
+    document.addEventListener('visibilitychange',()=>{
+     if(document.hidden)frame.style.visibility='hidden';
+     else verify();
+    });
+   }
    window.addEventListener('tool-offline-queue-changed',async({detail})=>{
     if(!detail||(detail.toolId&&detail.toolId!==id))return;
     const count=await store.pendingCount(id,meta.revision,meta.instance);
@@ -684,12 +735,13 @@
     if(previous&&!count&&detail.synced>0)notify(U.text('更改已同步','Changes synced'),'success','synced');
    });
    window.addEventListener('offline',()=>{
+    if(meta.offline_vault){showVaultOffline();return;}
     notify(U.text('网络已断开，可继续使用当前工具','Offline. You can keep using this tool.'),'info','offline');
    });
    window.addEventListener('online',async()=>{
     meta._offline=false;
     if(!pendingWrites){
-     notify(U.text('网络已恢复','Back online'),'success','online');
+     if(!meta.offline_vault)notify(U.text('网络已恢复','Back online'),'success','online');
      return;
     }
     await store.flushOfflineQueue(id).catch(()=>{});

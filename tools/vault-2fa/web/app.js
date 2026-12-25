@@ -14,6 +14,10 @@
       e2eeBadge: '前端零知识加密',
       vaultReadFailed: '暂时无法读取密码箱，请确认网络连接后重试。',
       retryVaultLoad: '重试',
+      readOnly: '只读',
+      retrySync: '重新核对工作区密码箱',
+      offlineUnlock: '当前为只读。输入主密码，即可查看本机副本和动态码。',
+      vaultChanged: '工作区密码箱已更新。请用主密码重新解锁。',
       setupTitle: '设置前端主密码',
       setupSubtitle:
         '密码箱在浏览器本地使用 PBKDF2-SHA256 与 AES-256-GCM 加密后同步至当前工作区，服务端不保存明文与主密码。',
@@ -206,6 +210,10 @@
       e2eeBadge: 'Zero-Knowledge E2EE',
       vaultReadFailed: 'Cannot load your vault. Check your connection and retry.',
       retryVaultLoad: 'Retry',
+      readOnly: 'Read only',
+      retrySync: 'Check the workspace vault again',
+      offlineUnlock: 'Read only. Enter your master password to view the local copy and codes.',
+      vaultChanged: 'The workspace vault changed. Unlock it again with your master password.',
       setupTitle: 'Set Master Password',
       setupSubtitle:
         'Your vault is encrypted locally with PBKDF2-SHA256 & AES-256-GCM before syncing to your workspace. The server never sees plaintext or your master password.',
@@ -438,39 +446,103 @@
   }
 
   // Storage bridge (BookStark.secrets in installed runtime; localStorage fallback in standalone preview)
+  function hasSnapshots() {
+    const secrets = window.BookStark?.secrets;
+    return typeof secrets?.getVaultSnapshot === 'function' && typeof secrets?.setVaultSnapshot === 'function';
+  }
   function hasWorkspaceSecrets() {
-    return !!(window.BookStark && window.BookStark.secrets && typeof window.BookStark.secrets.get === 'function');
+    return hasSnapshots() || typeof window.BookStark?.secrets?.get === 'function';
   }
   function hasWorkspaceFiles() {
     return !!(window.BookStark && window.BookStark.files && typeof window.BookStark.files.write === 'function');
   }
 
-  async function loadEncryptedEnvelope() {
+  async function readSnapshot() {
+    if (hasSnapshots()) {
+      const snapshot = await window.BookStark.secrets.getVaultSnapshot();
+      if (typeof snapshot?.offline !== 'boolean' ||
+          (snapshot.value !== null && !(typeof snapshot.value === 'string' && snapshot.value.trim()))) {
+        throw Error('invalid_snapshot');
+      }
+      return snapshot;
+    }
     if (hasWorkspaceSecrets()) {
       const raw = await window.BookStark.secrets.get(VAULT_SECRET_NAME);
-      return raw || null;
+      return {value: raw || null, offline: false};
     }
-    try {
-      return localStorage.getItem(PREVIEW_STORAGE_KEY);
-    } catch (_) {
-      return null;
-    }
+    return {value: localStorage.getItem(PREVIEW_STORAGE_KEY), offline: false};
   }
 
-  async function saveEncryptedEnvelope(envelopeObj) {
-    const raw = JSON.stringify(envelopeObj);
-    if (hasWorkspaceSecrets()) {
-      await window.BookStark.secrets.set(VAULT_SECRET_NAME, raw);
-    } else {
-      localStorage.setItem(PREVIEW_STORAGE_KEY, raw);
+  function offline() {
+    return hasWorkspaceSecrets() && navigator.onLine === false;
+  }
+
+  function writable() {
+    return !saving && !state.readOnly && !offline() && !['loading', 'unavailable'].includes(state.mode);
+  }
+
+  function canEdit() {
+    return writable() && state.mode === 'unlocked' && !!state.vault;
+  }
+
+  // Stage the next vault separately. Never publish a tentative edit or key to
+  // the unlocked view, even if the connection drops while encryption is running.
+  async function saveEncryptedEnvelope(prepare, commit) {
+    if (!writable()) return false;
+    const epoch = writeEpoch;
+    const valid = () => epoch === writeEpoch && !offline() && !state.readOnly;
+    saving = true;
+    readSequence++;
+    updateAccess();
+    let savingRemote = false;
+    try {
+      const next = await prepare();
+      if (!valid()) return false;
+      const raw = JSON.stringify(next.envelope);
+      if (hasSnapshots()) {
+        savingRemote = true;
+        const latest = await readSnapshot();
+        if (!valid() || !acceptSnapshot(latest)) return false;
+        const receipt = await window.BookStark.secrets.setVaultSnapshot(raw);
+        if (receipt?.offline || receipt?.offlineQueued) throw Error('unconfirmed_write');
+      } else if (hasWorkspaceSecrets()) {
+        await window.BookStark.secrets.set(VAULT_SECRET_NAME, raw);
+      } else {
+        localStorage.setItem(PREVIEW_STORAGE_KEY, raw);
+      }
+      if (!valid()) {
+        refreshPending = true;
+        return false;
+      }
+      state.rawEnvelope = raw;
+      state.knownVault = true;
+      commit(next);
+      return true;
+    } catch (err) {
+      if (revoked(err)) { readFailed(err); return false; }
+      if (!valid()) return false;
+      if (savingRemote) {
+        readFailed(err);
+        return false;
+      }
+      throw err;
+    } finally {
+      saving = false;
+      updateAccess();
+      if (refreshPending) {
+        refreshPending = false;
+        if (!document.hidden && !offline()) loadVault();
+      }
     }
-    state.rawEnvelope = raw;
   }
 
   // In-memory sensitive state (wiped on lock)
   const state = {
     mode: 'loading', // 'setup' | 'unlock' | 'unlocked'
     rawEnvelope: null,
+    knownVault: false,
+    readOnly: false,
+    changed: false,
     derivedKey: null,
     cryptoMeta: null,
     vault: null, // { v: 1, entries: [...] }
@@ -509,6 +581,32 @@
 
   const $ = function (id) { return document.getElementById(id); };
   let toastTimer = 0;
+  let readSequence = 0, writeEpoch = 0, lockEpoch = 0;
+  let saving = false, unlocking = false, refreshPending = false;
+
+  function updateAccess() {
+    const blocked = !writable(), readOnly = state.readOnly || offline();
+    $('workspace').toggleAttribute('data-readonly', readOnly);
+    $('syncStatusText').textContent = t(readOnly ? 'readOnly' : hasWorkspaceSecrets() ? 'syncWorkspace' : 'syncPreview');
+    document.querySelectorAll('[data-vault-retry]').forEach(btn => {
+      btn.hidden = !readOnly;
+      btn.textContent = t('readOnly');
+      btn.title = t('retrySync');
+      btn.setAttribute('aria-label', t('readOnly') + ' · ' + t('retrySync'));
+      btn.onclick = loadVault;
+    });
+    document.querySelectorAll([
+      '#newEntryBtn', '#mobileAddBtn', '#emptyNewBtn', '#openImportBtn', '#emptyImportBtn',
+      '#detailEditBtn', '#detailFavBtn', '#detailDelBtn', '#saveEntryBtn',
+      '#entryFormBody :is(input,select,textarea,button)', '#quickQrFileInput',
+      '#importModal :is(input,textarea,button):not([data-close-modal],[data-vault-retry])',
+      '#settingsModal :is(input,select,button):not([data-close-modal],[data-vault-retry])'
+    ].join(',')).forEach(btn => { btn.disabled = blocked; });
+    $('lockBackupFileInput').disabled = $('restoreBackupFromLock').disabled = blocked || unlocking;
+    $('lockSubmitBtn').disabled = unlocking || saving || (state.mode !== 'unlock' && blocked);
+    $('confirmImportBtn').disabled = blocked || !state.pendingImport.length || $('importPreviewBox').hidden;
+    $('saveWorkspaceSnapshotBtn').disabled = blocked || !hasWorkspaceFiles();
+  }
 
   function showToast(msg, isError) {
     const el = $('toast');
@@ -592,7 +690,6 @@
     $('searchInput').placeholder = t('searchPlaceholder');
     $('langToggleBtn').textContent = lang === 'zh' ? 'EN' : '中文';
     $('lockLangBtn').textContent = lang === 'zh' ? 'EN' : '中文';
-    $('syncStatusText').textContent = hasWorkspaceSecrets() ? t('syncWorkspace') : t('syncPreview');
     renderLockModeUI();
     if (state.mode === 'unlocked') {
       renderEntries();
@@ -602,7 +699,7 @@
 
   function toggleLang() {
     lang = lang === 'zh' ? 'en' : 'zh';
-    try { localStorage.setItem(PREF_LANG_KEY, lang); } catch (_) {}
+    if (writable()) try { localStorage.setItem(PREF_LANG_KEY, lang); } catch (_) {}
     applyI18n();
   }
 
@@ -612,6 +709,7 @@
   }
 
   function renderLockModeUI() {
+    updateAccess();
     const cryptoError = vaultCryptoError();
     $('vaultHttpNotice').hidden = Boolean(cryptoError) || window.isSecureContext !== false;
     $('vaultCryptoNotice').hidden = !cryptoError;
@@ -632,7 +730,8 @@
     $('lockSubtitle').hidden = false;
     const isSetup = state.mode === 'setup';
     $('lockTitle').textContent = isSetup ? t('setupTitle') : t('unlockTitle');
-    $('lockSubtitle').textContent = isSetup ? t('setupSubtitle') : t('unlockSubtitle');
+    $('lockSubtitle').textContent = t(isSetup ? 'setupSubtitle' : state.changed ? 'vaultChanged' :
+      state.readOnly ? 'offlineUnlock' : 'unlockSubtitle');
     $('confirmPasswordField').hidden = !isSetup;
     $('setupWarning').hidden = !isSetup;
     $('setupStrengthWrap').hidden = !isSetup;
@@ -670,6 +769,8 @@
   }
 
   function lockVault(reasonKey) {
+    writeEpoch++;
+    lockEpoch++;
     closeAllModals();
     closeMobileSidebar();
     clearClipboardNow(false);
@@ -687,7 +788,7 @@
     state.auditResult = { flaggedCount: 0, byId: Object.create(null) };
     state.pendingImport = [];
     state.idleDeadline = 0;
-    state.mode = state.rawEnvelope ? 'unlock' : 'setup';
+    state.mode = state.rawEnvelope ? 'unlock' : state.readOnly || state.knownVault ? 'unavailable' : 'setup';
 
     // The editor and import dialogs survive a layout change. Clear their
     // contents on lock, not just the visible list and selected drawer.
@@ -702,7 +803,7 @@
       $(id).value = '';
     }
     for (const id of ['customFieldsList', 'formTotpPreviewCode', 'formSshPreviewCode',
-      'importPreviewSummary', 'importPreviewList', 'entryList', 'detailView']) {
+      'importPreviewSummary', 'importPreviewList', 'entryList', 'detailView', 'snapshotList']) {
       $(id).replaceChildren();
     }
     $('importPreviewBox').hidden = true;
@@ -718,20 +819,16 @@
     if ($('masterPassword').type !== 'password') $('toggleMasterVis').click();
     $('lockError').hidden = true;
     renderLockModeUI();
-    $('masterPassword').focus();
+    if (state.mode !== 'unavailable') $('masterPassword').focus();
     if (reasonKey) showToast(t(reasonKey));
   }
 
-  async function persistVault() {
-    if (!state.derivedKey || !state.cryptoMeta || !state.vault) {
-      throw new Error('vault_locked');
-    }
-    const envelope = await VaultCrypto.encryptVaultWithKey(
-      state.vault,
-      state.derivedKey,
-      state.cryptoMeta
-    );
-    await saveEncryptedEnvelope(envelope);
+  async function persistVault(entries) {
+    if (!canEdit()) return false;
+    const candidate = {...state.vault, entries};
+    return saveEncryptedEnvelope(async () => ({
+      envelope: await VaultCrypto.encryptVaultWithKey(candidate, state.derivedKey, state.cryptoMeta)
+    }), () => { state.vault = candidate; });
   }
 
   const KNOWN_CATEGORIES = ['web', 'server', 'token', 'totp', 'note', 'other'];
@@ -967,6 +1064,7 @@
       '<button type="button" class="icon-btn mobile-only instant-lock" id="detailLockBtn" aria-label="' + esc(t('lockNow')) + '"><i class="fa-solid fa-lock" aria-hidden="true"></i></button>' +
       '</div>' +
       '<div class="detail-bar-right">' +
+      '<button type="button" class="btn-link btn-xs" data-vault-retry hidden></button>' +
       '<button type="button" class="icon-btn" id="detailFavBtn" title="' + esc(t('catFavorite')) + '">' +
       '<i class="fa-solid fa-star" style="color:' + (entry.favorite ? 'var(--color-warning)' : 'var(--color-border-strong)') + '"></i>' +
       '</button>' +
@@ -1170,6 +1268,7 @@
       '</div></div>';
 
     $('detailView').innerHTML = html;
+    updateAccess();
 
     // Bind detail events
     const backBtn = $('detailBackBtn');
@@ -1180,10 +1279,11 @@
     }
     $('detailLockBtn').onclick = () => lockVault('msgLocked');
     $('detailFavBtn').onclick = async function () {
-      entry.favorite = !entry.favorite;
-      entry.updatedAt = Date.now();
+      if (!canEdit()) return;
+      const entries = state.vault.entries.map(item => item === entry ?
+        {...item, favorite: !item.favorite, updatedAt: Date.now()} : item);
       try {
-        await persistVault();
+        if (!await persistVault(entries)) return;
         renderEntries();
         renderDetailView();
       } catch (_) {
@@ -1192,12 +1292,12 @@
     };
     $('detailEditBtn').onclick = function () { openEntryForm(entry); };
     $('detailDelBtn').onclick = async function () {
-      if (!window.confirm(t('confirmDelete', { title: entry.title }))) return;
-      state.vault.entries = state.vault.entries.filter(function (x) { return x.id !== entry.id; });
-      delete state.totpCache[entry.id];
-      state.selectedId = null;
+      if (!canEdit() || !window.confirm(t('confirmDelete', { title: entry.title }))) return;
+      const entries = state.vault.entries.filter(function (x) { return x.id !== entry.id; });
       try {
-        await persistVault();
+        if (!await persistVault(entries)) return;
+        delete state.totpCache[entry.id];
+        if (state.selectedId === entry.id) state.selectedId = null;
         showToast(t('msgDeleted'));
         renderEntries();
         renderDetailView();
@@ -1544,6 +1644,7 @@
       ? '<i class="fa-solid fa-lock" aria-hidden="true"></i> ' + esc(t('cfSecret'))
       : esc(t('cfPlain'));
     secBtn.onclick = function () {
+      if (!canEdit()) return;
       const next = secBtn.dataset.secret !== '1';
       secBtn.dataset.secret = next ? '1' : '0';
       secBtn.classList.toggle('is-secret', next);
@@ -1558,7 +1659,7 @@
     delBtn.className = 'icon-btn';
     delBtn.setAttribute('aria-label', t('delete'));
     delBtn.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
-    delBtn.onclick = function () { row.remove(); };
+    delBtn.onclick = function () { if (canEdit()) row.remove(); };
 
     row.appendChild(labelInp);
     row.appendChild(valInp);
@@ -1589,6 +1690,7 @@
   }
 
   function openEntryForm(entry) {
+    if (!canEdit()) return;
     state.editing = true;
     closeMobileSidebar();
     $('detailEmpty').hidden = true;
@@ -1648,7 +1750,7 @@
   }
 
   function fillFormFromOtpText(raw) {
-    if (!state.editing) return false;
+    if (!state.editing || !canEdit()) return false;
     try {
       const parsed = VaultImport.parseOtpAuthURI(raw);
       if (!$('fTitle').value.trim()) $('fTitle').value = parsed.title;
@@ -1670,6 +1772,7 @@
 
   async function saveEntryForm(event) {
     event.preventDefault();
+    if (!canEdit() || !state.editing) return;
     const title = $('fTitle').value.trim();
     if (!title) return;
 
@@ -1725,20 +1828,17 @@
       updatedAt: Date.now(),
     };
 
-    if (existingIndex >= 0) {
-      state.vault.entries[existingIndex] = record;
-    } else {
-      state.vault.entries.unshift(record);
-    }
-    delete state.totpCache[id];
-    state.selectedId = id;
-    state.showDetailPassword = false;
-    state.showDetailSshKey = false;
-    state.showDetailNote = false;
-    state.revealedCustomFields = Object.create(null);
-
+    const entries = state.vault.entries.slice();
+    if (existingIndex >= 0) entries[existingIndex] = record;
+    else entries.unshift(record);
     try {
-      await persistVault();
+      if (!await persistVault(entries)) return;
+      delete state.totpCache[id];
+      state.selectedId = id;
+      state.showDetailPassword = false;
+      state.showDetailSshKey = false;
+      state.showDetailNote = false;
+      state.revealedCustomFields = Object.create(null);
       showToast(t('msgSaved'));
       renderEntries();
       renderDetailView();
@@ -1790,6 +1890,8 @@
   }
 
   async function startCameraScan() {
+    if (!canEdit()) return;
+    const epoch = writeEpoch;
     const errorBox = $('importError');
     const showCameraError = function (key) {
       errorBox.textContent = t(key) + ' ' + t('cameraImageFallback');
@@ -1806,7 +1908,7 @@
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
-      if ($('importModal').hidden || $('importTabQr').hidden) {
+      if (epoch !== writeEpoch || !canEdit() || $('importModal').hidden || $('importTabQr').hidden) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
@@ -1867,7 +1969,7 @@
   }
 
   function setImportPreview(entries, skippedHotp) {
-    if ($('importModal').hidden || !state.vault) return;
+    if ($('importModal').hidden || !canEdit()) return;
     state.pendingImport = entries || [];
     $('importError').hidden = true;
     if (!state.pendingImport.length) {
@@ -1901,6 +2003,7 @@
   }
 
   function handleDecodedOtpPayload(text) {
+    if (!canEdit()) return;
     try {
       const res = VaultImport.parseAnyOtpText(text);
       setImportPreview(res.entries, res.skippedHotp);
@@ -1922,7 +2025,8 @@
   }
 
   async function commitPendingImport() {
-    if (!state.pendingImport.length || !state.vault) return;
+    if (!state.pendingImport.length || !canEdit() || $('importModal').hidden) return;
+    const entries = state.vault.entries.slice();
     const skipDup = $('skipDuplicateCheck').checked;
     const existingSet = new Set(state.vault.entries.map(entryFingerprint));
     let added = 0;
@@ -1937,7 +2041,7 @@
         continue;
       }
       existingSet.add(fp);
-      state.vault.entries.unshift({
+      entries.unshift({
         id: genId(),
         title: item.title || 'Untitled',
         category: item.category || (item.totp && !item.password ? 'totp' : 'web'),
@@ -1955,7 +2059,7 @@
     }
 
     try {
-      await persistVault();
+      if (!await persistVault(entries)) return;
       closeModal('importModal');
       showToast(
         skipped > 0
@@ -1988,7 +2092,7 @@
 
   // Encrypted Backup Download & Workspace Snapshots
   function downloadEncryptedBackup() {
-    if (!state.rawEnvelope) return;
+    if (!canEdit() || !state.rawEnvelope) return;
     const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const blob = new Blob([state.rawEnvelope], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -2001,19 +2105,22 @@
 
   async function refreshSnapshotList() {
     const host = $('snapshotList');
+    if (!canEdit()) return;
     if (!hasWorkspaceFiles()) {
       host.innerHTML = '<p class="muted-text" style="font-size:12px;">' + esc(t('backupSnapshotsUnavailable')) + '</p>';
       $('saveWorkspaceSnapshotBtn').disabled = true;
       return;
     }
-    $('saveWorkspaceSnapshotBtn').disabled = false;
+    const epoch = writeEpoch;
     try {
       const exists = await window.BookStark.files.exists('backups');
+      if (!canEdit() || epoch !== writeEpoch) return;
       if (!exists) {
         host.innerHTML = '<p class="muted-text" style="font-size:12px;">' + esc(t('noSnapshots')) + '</p>';
         return;
       }
       const items = await window.BookStark.files.list('backups');
+      if (!canEdit() || epoch !== writeEpoch) return;
       const files = (items || [])
         .filter(function (x) { return !x.is_directory && x.name.endsWith('.bsvault.json'); })
         .sort(function (a, b) { return String(b.name).localeCompare(String(a.name)); });
@@ -2036,8 +2143,11 @@
         .join('');
       host.querySelectorAll('[data-dl-snap]').forEach(function (btn) {
         btn.onclick = async function () {
+          if (!canEdit()) return;
+          const current = writeEpoch;
           try {
             const bytes = await window.BookStark.files.read(btn.getAttribute('data-dl-snap'));
+            if (!canEdit() || current !== writeEpoch) return;
             const blob = new Blob([bytes], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -2052,6 +2162,7 @@
       });
       host.querySelectorAll('[data-del-snap]').forEach(function (btn) {
         btn.onclick = async function () {
+          if (!await backupAllowed()) return;
           try {
             await window.BookStark.files.remove(btn.getAttribute('data-del-snap'));
             refreshSnapshotList();
@@ -2065,12 +2176,19 @@
     }
   }
 
+  async function backupAllowed() {
+    return canEdit() && (!hasSnapshots() || await loadVault()) && canEdit();
+  }
+
   async function saveWorkspaceSnapshot() {
-    if (!hasWorkspaceFiles() || !state.rawEnvelope) return;
+    if (!hasWorkspaceFiles() || !state.rawEnvelope || !await backupAllowed()) return;
+    const epoch = writeEpoch;
     const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const path = 'backups/vault-' + ts + '.bsvault.json';
     try {
-      await window.BookStark.files.write(path, state.rawEnvelope);
+      const receipt = await window.BookStark.files.write(path, state.rawEnvelope);
+      if (epoch !== writeEpoch) return;
+      if (receipt?.offlineQueued) { readFailed(); return; }
       showToast(t('msgSnapshotSaved'));
       refreshSnapshotList();
     } catch (_) {
@@ -2102,7 +2220,9 @@
   // Unlock / Setup submit
   async function handleLockSubmit(event) {
     event.preventDefault();
-    if (vaultCryptoError() || state.mode === 'unavailable') return;
+    if (vaultCryptoError() || unlocking || saving ||
+        !(state.mode === 'unlock' && state.rawEnvelope || state.mode === 'setup' && writable())) return;
+    const epoch = lockEpoch;
     const pwd = $('masterPassword').value;
     const errEl = $('lockError');
     errEl.hidden = true;
@@ -2113,8 +2233,8 @@
       return;
     }
 
-    const submitBtn = $('lockSubmitBtn');
-    submitBtn.disabled = true;
+    unlocking = true;
+    updateAccess();
 
     try {
       if (state.mode === 'setup') {
@@ -2126,20 +2246,23 @@
         }
         $('lockSubmitText').textContent = t('creatingBtn');
         const initialVault = { v: 1, entries: [] };
-        const res = await VaultCrypto.encryptVault(initialVault, pwd);
-        await saveEncryptedEnvelope(res.envelope);
-        state.derivedKey = res.key;
-        state.cryptoMeta = res.meta;
-        state.vault = initialVault;
+        if (!await saveEncryptedEnvelope(() => VaultCrypto.encryptVault(initialVault, pwd), res => {
+          state.derivedKey = res.key;
+          state.cryptoMeta = res.meta;
+          state.vault = initialVault;
+        })) return;
       } else {
         $('lockSubmitText').textContent = t('unlockingBtn');
         const res = await VaultCrypto.decryptVault(state.rawEnvelope, pwd);
+        if (epoch !== lockEpoch) return;
         state.derivedKey = res.key;
         state.cryptoMeta = res.meta;
         state.vault = res.data && Array.isArray(res.data.entries) ? res.data : { v: 1, entries: [] };
       }
 
+      if (epoch !== lockEpoch) return;
       state.mode = 'unlocked';
+      state.changed = false;
       $('masterPassword').value = '';
       $('confirmMasterPassword').value = '';
       $('lockScreen').hidden = true;
@@ -2154,6 +2277,7 @@
         renderDetailView();
       }
     } catch (err) {
+      if (epoch !== lockEpoch) return;
       errEl.textContent =
         err && err.message === 'wrong_password'
           ? t('errWrongPwd')
@@ -2162,7 +2286,8 @@
           : t('errSaveFailed');
       errEl.hidden = false;
     } finally {
-      submitBtn.disabled = false;
+      unlocking = false;
+      updateAccess();
       if (state.mode !== 'unlocked') renderLockModeUI();
     }
   }
@@ -2170,6 +2295,8 @@
   // Change Master Password
   async function handleChangeMaster(event) {
     event.preventDefault();
+    if (!canEdit() || $('settingsModal').hidden) return;
+    const epoch = writeEpoch;
     const oldPwd = $('oldMasterInput').value;
     const newPwd = $('newMasterInput').value;
     const confirmPwd = $('newMasterConfirm').value;
@@ -2187,15 +2314,16 @@
       return;
     }
 
-    const btn = $('changeMasterSubmitBtn');
-    btn.disabled = true;
     try {
-      await VaultCrypto.decryptVault(state.rawEnvelope, oldPwd);
-      const next = await VaultCrypto.encryptVault(state.vault, newPwd);
-      await saveEncryptedEnvelope(next.envelope);
-      state.derivedKey?.fill?.(0);
-      state.derivedKey = next.key;
-      state.cryptoMeta = next.meta;
+      if (!await saveEncryptedEnvelope(async () => {
+        await VaultCrypto.decryptVault(state.rawEnvelope, oldPwd);
+        if (epoch !== writeEpoch) throw Error('vault_changed');
+        return VaultCrypto.encryptVault(state.vault, newPwd);
+      }, next => {
+        state.derivedKey?.fill?.(0);
+        state.derivedKey = next.key;
+        state.cryptoMeta = next.meta;
+      })) return;
       $('oldMasterInput').value = '';
       $('newMasterInput').value = '';
       $('newMasterConfirm').value = '';
@@ -2203,8 +2331,6 @@
     } catch (err) {
       errEl.textContent = err && err.message === 'wrong_password' ? t('errWrongPwd') : t('errSaveFailed');
       errEl.hidden = false;
-    } finally {
-      btn.disabled = false;
     }
   }
 
@@ -2235,21 +2361,17 @@
     $('langToggleBtn').onclick = toggleLang;
 
     // Restore encrypted backup directly from lock screen
-    $('restoreBackupFromLock').onclick = function () { $('lockBackupFileInput').click(); };
+    $('restoreBackupFromLock').onclick = function () { if (writable() && !unlocking) $('lockBackupFileInput').click(); };
     $('lockBackupFileInput').onchange = async function () {
       const file = this.files && this.files[0];
       this.value = '';
-      if (!file || vaultCryptoError()) return;
+      if (!file || vaultCryptoError() || !writable() || unlocking || state.mode === 'unlocked') return;
       try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        if (!parsed || parsed.v !== 1 || parsed.cipher !== 'AES-256-GCM') {
-          throw new Error('invalid_envelope');
-        }
-        await saveEncryptedEnvelope(parsed);
-        state.mode = 'unlock';
-        renderLockModeUI();
-        $('lockError').hidden = true;
+        if (!await saveEncryptedEnvelope(async () => {
+          const parsed = JSON.parse(await file.text());
+          if (!parsed || parsed.v !== 1 || parsed.cipher !== 'AES-256-GCM') throw Error('invalid_envelope');
+          return {envelope: parsed};
+        }, () => { state.changed = false; lockVault(); })) return;
         showToast(t('msgBackupRestored'));
         $('masterPassword').focus();
       } catch (_) {
@@ -2317,11 +2439,13 @@
 
     // Category picker & dynamic form interactions
     $('catPicker').addEventListener('click', function (e) {
+      if (!canEdit()) return;
       const btn = e.target.closest('[data-pick-cat]');
       if (!btn) return;
       applyFormCategory(btn.getAttribute('data-pick-cat'));
     });
     $('fCategory').addEventListener('change', function () {
+      if (!canEdit()) return;
       applyFormCategory(this.value);
     });
     $('toggleTotpSectionBtn').onclick = function () {
@@ -2334,6 +2458,7 @@
       syncTotpCollapseUI();
     };
     $('addCustomFieldBtn').onclick = function () {
+      if (!canEdit()) return;
       addCustomFieldRow({ label: '', value: '', secret: false });
     };
     ['fHost', 'fPort', 'fUsername'].forEach(function (id) {
@@ -2377,6 +2502,7 @@
       $('genLenVal').textContent = this.value;
     };
     $('runGenBtn').onclick = function () {
+      if (!canEdit()) return;
       const pwd = VaultCrypto.generatePassword({
         length: Number($('genLen').value),
         upper: $('genUpper').checked,
@@ -2397,13 +2523,16 @@
       }
     });
 
-    $('quickScanQrBtn').onclick = function () { $('quickQrFileInput').click(); };
+    $('quickScanQrBtn').onclick = function () { if (canEdit()) $('quickQrFileInput').click(); };
     $('quickQrFileInput').onchange = async function () {
+      if (!canEdit()) return;
+      const epoch = writeEpoch;
       const file = this.files && this.files[0];
       this.value = '';
       if (!file) return;
       try {
         const decoded = await decodeQRFromBlob(file);
+        if (epoch !== writeEpoch || !canEdit()) return;
         if (!fillFormFromOtpText(decoded)) {
           showToast(t('errInvalidSecret'), true);
         }
@@ -2418,6 +2547,7 @@
 
     // Import Modal
     const openImport = function () {
+      if (!canEdit()) return;
       closeMobileSidebar();
       state.pendingImport = [];
       $('importPreviewBox').hidden = true;
@@ -2445,13 +2575,16 @@
       };
     });
 
-    $('pickQrImgBtn').onclick = function () { $('importQrFileInput').click(); };
+    $('pickQrImgBtn').onclick = function () { if (canEdit()) $('importQrFileInput').click(); };
     $('importQrFileInput').onchange = async function () {
+      if (!canEdit()) return;
+      const epoch = writeEpoch;
       const file = this.files && this.files[0];
       this.value = '';
       if (!file) return;
       try {
         const decoded = await decodeQRFromBlob(file);
+        if (epoch !== writeEpoch) return;
         handleDecodedOtpPayload(decoded);
       } catch (_) {
         $('importError').textContent = t('errNoQrFound');
@@ -2467,11 +2600,14 @@
     dz.addEventListener('dragleave', function () { dz.classList.remove('dragover'); });
     dz.addEventListener('drop', async function (e) {
       e.preventDefault();
+      if (!canEdit()) return;
+      const epoch = writeEpoch;
       dz.classList.remove('dragover');
       const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (!file) return;
       try {
         const decoded = await decodeQRFromBlob(file);
+        if (epoch !== writeEpoch) return;
         handleDecodedOtpPayload(decoded);
       } catch (_) {
         $('importError').textContent = t('errNoQrFound');
@@ -2481,6 +2617,8 @@
 
     // Global paste screenshot handler (works in Import modal AND directly in Entry Form)
     document.addEventListener('paste', async function (e) {
+      if (!canEdit()) return;
+      const epoch = writeEpoch;
       const inImportQr = !$('importModal').hidden && !$('importTabQr').hidden;
       const inForm = state.editing && $('importModal').hidden;
       if (!inImportQr && !inForm) return;
@@ -2493,6 +2631,7 @@
             e.preventDefault();
             try {
               const decoded = await decodeQRFromBlob(blob);
+              if (epoch !== writeEpoch || !canEdit()) return;
               if (inImportQr) {
                 handleDecodedOtpPayload(decoded);
               } else if (!fillFormFromOtpText(decoded)) {
@@ -2518,13 +2657,15 @@
       handleDecodedOtpPayload($('otpTextInput').value);
     };
 
-    $('pickCsvFileBtn').onclick = function () { $('importCsvFileInput').click(); };
+    $('pickCsvFileBtn').onclick = function () { if (canEdit()) $('importCsvFileInput').click(); };
     $('importCsvFileInput').onchange = async function () {
+      if (!canEdit()) return;
+      const epoch = writeEpoch;
       const file = this.files && this.files[0];
       this.value = '';
       if (!file) return;
       const text = await file.text();
-      if ($('importModal').hidden || !state.vault) return;
+      if (epoch !== writeEpoch || $('importModal').hidden || !canEdit()) return;
       $('csvTextInput').value = text;
       try {
         const entries = VaultImport.parsePasswordCSV(text);
@@ -2535,6 +2676,7 @@
       }
     };
     $('parseCsvTextBtn').onclick = function () {
+      if (!canEdit()) return;
       try {
         const entries = VaultImport.parsePasswordCSV($('csvTextInput').value);
         setImportPreview(entries, 0);
@@ -2545,6 +2687,8 @@
     };
 
     $('decryptBackupBtn').onclick = async function () {
+      if (!canEdit()) return;
+      const epoch = writeEpoch;
       const file = $('backupFileInput').files && $('backupFileInput').files[0];
       const pwd = $('backupPasswordInput').value;
       if (!file || !pwd) {
@@ -2555,6 +2699,7 @@
       try {
         const text = await file.text();
         const res = await VaultCrypto.decryptVault(text, pwd);
+        if (epoch !== writeEpoch) return;
         const entries = (res.data && Array.isArray(res.data.entries)) ? res.data.entries : [];
         setImportPreview(entries, 0);
       } catch (err) {
@@ -2582,12 +2727,14 @@
       refreshSnapshotList();
     };
     $('autoLockSelect').onchange = function () {
+      if (!canEdit()) return;
       state.autoLockMinutes = Number(this.value);
       try { localStorage.setItem(PREF_AUTOLOCK_KEY, String(state.autoLockMinutes)); } catch (_) {}
       resetIdleTimer();
       showToast(t('msgSaved'));
     };
     $('clipClearSelect').onchange = function () {
+      if (!canEdit()) return;
       state.clipClearSeconds = Number(this.value);
       try { localStorage.setItem(PREF_CLIPCLEAR_KEY, String(state.clipClearSeconds)); } catch (_) {}
       if (!state.clipClearSeconds) {
@@ -2613,7 +2760,7 @@
     // Returning from the village via browser history must not reopen a
     // previously unlocked workspace from the back/forward cache.
     window.addEventListener('pagehide', function (event) {
-      if (event.persisted && state.mode === 'unlocked') lockVault();
+      if (event.persisted && (state.mode === 'unlocked' || unlocking || saving)) lockVault();
     });
 
     // Global activity & keyboard shortcuts
@@ -2645,28 +2792,21 @@
     }
 
     $('retryVaultLoad').addEventListener('click', loadVault);
-    await loadVault();
-  }
-
-  async function loadVault() {
-    $('retryVaultLoad').disabled = true;
-    try {
-      state.rawEnvelope = await loadEncryptedEnvelope();
-    } catch (_) {
-      // A failed credential read must never offer to create a replacement vault.
-      state.mode = 'unavailable';
-      renderLockModeUI();
-      $('lockScreen').hidden = false;
-      return;
-    } finally {
-      $('retryVaultLoad').disabled = false;
+    if (hasWorkspaceSecrets()) {
+      window.addEventListener('offline', () => {
+        // An initial offline read can still supply a valid encrypted copy.
+        if (state.mode !== 'loading') readSequence++;
+        readFailed();
+      });
+      window.addEventListener('online', loadVault);
+      const recheck = () => {
+        if (!document.hidden && !offline() && state.mode !== 'loading' && (hasSnapshots() || state.readOnly)) loadVault();
+      };
+      window.addEventListener('focus', recheck);
+      window.addEventListener('pageshow', event => { if (event.persisted) recheck(); });
+      document.addEventListener('visibilitychange', recheck);
     }
-
-    state.mode = state.rawEnvelope ? 'unlock' : 'setup';
-    renderLockModeUI();
-    $('lockScreen').hidden = false;
-    $('workspace').hidden = true;
-    $('masterPassword').focus();
+    await loadVault();
 
     // 1-second loop for live TOTP ticks, form preview, clipboard countdown & auto-lock
     setInterval(function () {
@@ -2679,6 +2819,63 @@
       if (state.editing) updateFormTotpPreview();
       if (state.clipClearDeadline) updateClipClearBanner();
     }, 1000);
+  }
+
+  function revoked(error) {
+    return ['vault_revoked', 'login', 'member_mismatch', 'account_changed', 'permission_denied',
+      'forbidden', 'not_found', 'stale'].includes(error?.code || error?.message);
+  }
+
+  function readFailed(error) {
+    writeEpoch++;
+    state.readOnly = true;
+    stopCamera();
+    $('retryVaultLoad').disabled = false;
+    if (revoked(error)) {
+      readSequence++;
+      refreshPending = false;
+      state.knownVault = true;
+      state.rawEnvelope = null;
+    }
+    if (state.rawEnvelope) renderLockModeUI();
+    else lockVault();
+  }
+
+  // Only an authoritative online null on a previously empty installation
+  // permits setup. A disappearing vault never becomes a blank replacement.
+  function acceptSnapshot({value, offline: cached}) {
+    const local = cached || offline();
+    if ((local && (!value || state.knownVault)) || (!value && state.knownVault)) {
+      if (!local) state.rawEnvelope = null;
+      readFailed();
+      return false;
+    }
+    const initial = state.mode === 'loading' || state.mode === 'unavailable';
+    const changed = !initial && value !== state.rawEnvelope;
+    state.readOnly = local;
+    state.rawEnvelope = value;
+    if (value) state.knownVault = true;
+    if (changed || initial) {
+      state.changed = changed;
+      lockVault();
+    } else {
+      renderLockModeUI();
+    }
+    return !changed && !local;
+  }
+
+  async function loadVault() {
+    if (saving) { refreshPending = true; return; }
+    const ticket = ++readSequence;
+    $('retryVaultLoad').disabled = true;
+    try {
+      const snapshot = await readSnapshot();
+      if (ticket === readSequence) return acceptSnapshot(snapshot);
+    } catch (err) {
+      if (ticket === readSequence || revoked(err)) readFailed(err);
+    } finally {
+      if (ticket === readSequence) $('retryVaultLoad').disabled = false;
+    }
   }
 
   init();

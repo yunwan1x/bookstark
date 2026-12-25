@@ -118,6 +118,9 @@
 <div id="notice" role="status" hidden></div>
 <noscript>{{call .T "home.noscript"}} <a href="/home">{{call .T "world.exit"}}</a></noscript>
 <script src="/static/js/utils.js?v={{assetVer "/static/js/utils.js"}}"></script>
+<script src="/static/js/offline-markdown-merge.js?v={{assetVer "/static/js/offline-markdown-merge.js"}}"></script>
+<script data-member="{{.MemberID}}" src="/static/js/local-first.js?v={{assetVer "/static/js/local-first.js"}}"></script>
+<script src="/static/js/sw-register.js?v={{assetVer "/static/js/sw-register.js"}}"></script>
 {{if .AIEnabled}}
 {{template "world-courier" .}}
 <script src="/static/js/assistant-client.js?v={{assetVer "/static/js/assistant-client.js"}}"></script>

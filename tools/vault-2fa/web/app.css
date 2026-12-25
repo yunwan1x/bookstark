@@ -558,6 +558,29 @@ textarea:focus-visible,
   background: var(--color-success);
   flex-shrink: 0;
 }
+#workspace[data-readonly] .status-dot {
+  background: var(--color-warning);
+}
+#workspace[data-readonly] :is(#detailFavBtn, #detailEditBtn, #detailDelBtn, #mobileAddBtn, #saveEntryBtn) {
+  display: none;
+}
+button[data-vault-retry] {
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+button[data-vault-retry]::after {
+  content: ' ↻';
+}
+:root[data-voxel] .list-head button[data-vault-retry] {
+  color: #ffdc89;
+}
+@media (min-width: 721px) {
+  #workspace .detail-bar button[data-vault-retry] { display: none; }
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
 
 /* Middle Entry List */
 .list-pane {

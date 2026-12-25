@@ -24,6 +24,10 @@ import (
 // range exactly representable in JS and separate from both catalogs.
 const builtinBase int64 = 1 << 52
 
+// File tree of the standalone ZIP. Its shared CSS is unminified even in a
+// production host. Never trust a marketplace title, version or spatial hint.
+const vaultSnapshotPackage = "f86a39b8e87f08a671e9304c8785368305dde39731f0209eb12136ce846453ca"
+
 func reservedBuiltinID(id int64) bool { return id >= builtinBase && id < builtinBase+256 }
 
 type builtinProgram struct {
@@ -39,11 +43,28 @@ var builtinPrograms = map[string]builtinProgram{
 	"radio": {builtinBase + 1, "radio", nil},
 	"vault": {builtinBase + 2, "vault-2fa", []string{
 		"397265f290145547b48d03ccfcf22fcdb27e1aa00d65bd051ff040f4db5e7d91", // 1.2.0
+		"ac203c59c95093e990e31efa81e2779aeff133b71e87da8981018b31458d6e6e", // 1.2.0 standalone
+		vaultSnapshotPackage,
 	}},
 	"tv": {builtinBase + 3, "live-tv", []string{
 		"152d846d6dcae459df5f04d9c7604491dfb3e940f9bf3433533e59c2f2ecd193", // 1.2.0
 		"2bc94fb4427a31a152ed921f6ab45b6d342bcc92cd0ab9effa9ecd76b2f07ffa", // 1.2.1
 	}},
+}
+
+func allowVaultSnapshot(member int64, t *models.InstalledTool) bool {
+	if t.Spatial == nil || t.Spatial.Template != "vault" || t.Distribution != "files" ||
+		t.Entry != "index.html" || !t.Permissions.ReadFiles || t.Assets == "" {
+		return false
+	}
+	if t.SourceKind == "builtin" {
+		return t.ID == builtinPrograms["vault"].id && t.Source == "builtin:vault"
+	}
+	if t.SourceKind != "package" {
+		return false
+	}
+	digest, err := installedProgramDigest(member, t.Assets)
+	return err == nil && digest == vaultSnapshotPackage
 }
 
 func programDigest(files map[string]string) string {
