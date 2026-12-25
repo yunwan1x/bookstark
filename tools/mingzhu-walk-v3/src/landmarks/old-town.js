@@ -182,7 +182,18 @@ function temple(ctx,parent,ground,solid){
   roof(k,23.4,18.2,5.92,'#6a634c');
   k.box(0,8.08,-6.02,14.22,1.36,9.51,arch);
   roof(k,16.64,11.4,8.84,'#6d6149');
-  plaque(k,'明教寺','古教弩台',1.87,5.11,4.18,.79);
+  // Use the original upper temple plaque frame and a plain historical-reading title.
+  // Do not reproduce the photographed handwriting or add a signature.
+  k.box(0,5.11,1.87,4.18+.22,.79+.17,.136,trim);
+  k.face(0,5.11,1.87+.077,4.18,.79,(g,w,h)=>{
+    const span=120*(4.18/.79);
+    g.save();g.scale(w/span,h/120);
+    g.fillStyle='#252723';g.fillRect(0,0,span,120);
+    g.fillStyle='#e2bd72';g.textBaseline='middle';g.textAlign='center';
+    g.font='700 90px "Noto Serif CJK SC","Noto Sans CJK SC",serif';
+    ['寺','教','明'].forEach((glyph,i)=>g.fillText(glyph,span/2+(i-1)*128,56));
+    g.restore();
+  },0,true,768);
   plaque(k,'古教弩台','淮河路',3.25,1.14,6.44,.49,'#615c52');
   k.finish();
   return {...f,stairAt(x,z){
