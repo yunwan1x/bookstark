@@ -190,9 +190,12 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
     if (!nearby || lastState?.inside || lastState?.driving || lastState?.overview) return false;
     if (!saved.notes.includes(nearby.id)) {
       saved.notes.push(nearby.id);
-      persist();
-      audio.playCheckpoint();
-      toast('手记已记录', nearby.name);
+      if (persist()) {
+        audio.playCheckpoint();
+        toast('手记已记录', nearby.name);
+      } else {
+        saved.notes.pop();
+      }
     }
     if (track?.site?.id === nearby.id) track = null;
     select('places');
