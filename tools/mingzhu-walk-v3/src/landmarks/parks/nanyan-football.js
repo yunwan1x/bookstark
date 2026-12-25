@@ -83,6 +83,7 @@ export function nanyanFootball(ctx,scene,ground,ring,{toast,audio,aimView}){
   };
   const ready=p=>p.outside&&!p.driving&&!p.cycling&&!p.overview;
   const close=(p,r)=>Math.hypot(p.x-origin[0],p.z-origin[1])<r;
+  const canUse=p=>ready(p)&&close(p,state?5.2:3.4);
   function reset(){state=null;box.hidden=true;sign='';}
   function begin(p){
     state={phase:'aim',since:p.t,shots:0,goals:0,message:'拖动视角瞄准 · 绿区射门'};
@@ -105,7 +106,7 @@ export function nanyanFootball(ctx,scene,ground,ring,{toast,audio,aimView}){
     audio.playBallContact('kick');
   }
   function use(p){
-    if(!ready(p)||!close(p,state?5.2:3.4))return false;
+    if(!canUse(p))return false;
     if(!state||state.phase==='end'){begin(p);return true;}
     if(state.phase==='aim')fire(p);
     else if(state.phase==='review'){state.phase='aim';state.since=p.t;state.message='拖动视角瞄准 · 绿区射门';}
@@ -159,6 +160,6 @@ export function nanyanFootball(ctx,scene,ground,ring,{toast,audio,aimView}){
   }
   return {use,reset,update,origin,heading,stance,get state(){return state;},get best(){return best;},
     cancel(){if(!state)return false;reset();return true;},
-    get prompt(){return state?.phase==='aim'?'射门':state?.phase==='review'?'下一球':state?.phase==='end'?'再练一组':'';},
+    prompt(p){if(!canUse(p))return '';return state?.phase==='aim'?'射门':state?.phase==='review'?'下一球':state?.phase==='end'?'再练一组':'';},
     nearby(p){return ready(p)&&close(p,3.4)&&!state?'开始五球点球练习':'';}};
 }

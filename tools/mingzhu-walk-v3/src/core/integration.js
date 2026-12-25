@@ -2628,7 +2628,7 @@ function __mzUpdateOutside(dt, time, height, closeView, action) {
   const football=__mzNanyan.football;
   const foodPrompt=__mzDispatch.state.job?.mode==='courier'&&__mzJobAction;
   const taxiPrompt=__mzTaxi.prompt(__mzTaxiPlayer());
-  const prompt=__mzBusDriver.prompt(__mzDispatchPlayer())||(taxiPrompt!=='叫车'&&taxiPrompt)||football.prompt||football.nearby(penalty)||__mzLuogang.kite.prompt(penalty)||foodPrompt||cycleAction||__mzQingyuan.race.prompt(__mzCampusPlayer())||(__mzBus.aboard&&__mzBus.prompt(o9,s9))||__mzJobAction||
+  const prompt=__mzBusDriver.prompt(__mzDispatchPlayer())||(taxiPrompt!=='叫车'&&taxiPrompt)||football.prompt(penalty)||football.nearby(penalty)||__mzLuogang.kite.prompt(penalty)||foodPrompt||cycleAction||__mzQingyuan.race.prompt(__mzCampusPlayer())||(__mzBus.aboard&&__mzBus.prompt(o9,s9))||__mzJobAction||
     (__mzBench?"起身":portal?"打灯取票入库":"")||(!d9&&!f9&&Math.abs(a9)<.7&&__mzBus.prompt(o9,s9))||__mzLandmarks.prompt;
   const choices=prompt||action?[]:__mzStreetChoices(),choice=__mzGetStreetChoice(choices);
   __mzDrawStreetChoice(choices,choice);
