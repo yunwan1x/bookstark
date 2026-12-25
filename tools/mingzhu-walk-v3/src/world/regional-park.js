@@ -14,7 +14,7 @@ function motor(duration,move,name,exit){
   active=true;return {name,exit,at(t){const q=Math.min(1,t/duration);return {...move(q),complete:q>=1};},end(){active=false;}};
  }};
 }
-function wheel(ctx,parent,X,Z,R,at){
+function wheel(ctx,parent,X,Z,R,at,rimTint=cloud){
  const {T,materials}=ctx,y=R+5.2;
  const base=pivot(T,parent,'摩天轮',X,0,Z),fixed=landmarkKit(T,materials,base,()=>0);
  for(const a of [-1,1])for(const b of [-1,1]){
@@ -27,7 +27,7 @@ function wheel(ctx,parent,X,Z,R,at){
  for(let i=0;i<N;i++){
   const u=tau*i/N,v=tau*(i+1)/N,x=R*Math.sin(u),h=-R*Math.cos(u);
   for(const side of [-1,1]){
-   k.rod(x,h,side,Math.sin(v)*R,-Math.cos(v)*R,side,.39,cloud);
+   k.rod(x,h,side,Math.sin(v)*R,-Math.cos(v)*R,side,.39,rimTint);
    k.rod(0,0,-side,x,h,side,.158,steel);
   }
   k.rod(x,h,-1.51,x,h,1.51,.28,red);
@@ -323,7 +323,7 @@ function garden(ctx,parent,s,ground){
   },s.name+' · 观光车','返回乘车点');
  }
  if(theme){
-  motors.wheel=wheel(ctx,base,-.386*r,-.132*r,.224*r,at);
+  motors.wheel=wheel(ctx,base,-.386*r,-.132*r,.224*r,at,s.key==='sunacLand'?gold:cloud);
   motors.carousel=merry(ctx,base,.39*r,-.124*r,9.12,at);
   motors.coaster=coaster(ctx,base,r,at);
   for(const [id,title,u,v]of s.entries){
