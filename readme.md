@@ -443,7 +443,7 @@ PWA 提供静态缓存与部分离线能力；登录、AI、服务器操作等�
 
 ## 快速部署
 
-**准备 Docker，在自己的机器上从源码启动。** 以下示例使用 Bash、Git 与 OpenSSL，数据持久化到当前目录的 `data/`。
+**准备 Docker，在自己的机器上从源码启动。** 以下示例使用 Bash、Git、OpenSSL、`flock` 和支持 `--resource` 的 Docker Buildx。请先查看[构建限额与环境要求](deploy/docker/README.md)。数据持久化到当前目录的 `data/`。
 
 ```bash
 git clone https://github.com/yunwan1x/bookstark.git
@@ -464,7 +464,7 @@ ADMIN_PASSWORD=$(openssl rand -hex 16)
 EOF
 
 # 构建与启动
-DOCKER_BUILDKIT=1 docker build -t bookstark:local .
+./deploy/docker/build.sh &&
 docker run -d --name bookstark --restart unless-stopped \
   -p 127.0.0.1:8089:8089 \
   --env-file data/bookstark.env \

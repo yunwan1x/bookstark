@@ -445,7 +445,7 @@ The PWA provides static caching and some offline capabilities. Sign-in, AI, and 
 
 ## Quick start
 
-**Build from source and run on your own machine with Docker.** This example uses Bash, Git, and OpenSSL. Data persists in the local `data/` directory.
+**Build from source and run on your own machine with Docker.** This example uses Bash, Git, OpenSSL, `flock`, and a Docker Buildx builder with `--resource` support and cgroup v2. See the [build limits](deploy/docker/README.md). Data persists in the local `data/` directory.
 
 ```bash
 git clone https://github.com/yunwan1x/bookstark.git
@@ -466,7 +466,7 @@ ADMIN_PASSWORD=$(openssl rand -hex 16)
 EOF
 
 # Build and start
-DOCKER_BUILDKIT=1 docker build -t bookstark:local .
+./deploy/docker/build.sh &&
 docker run -d --name bookstark --restart unless-stopped \
   -p 127.0.0.1:8089:8089 \
   --env-file data/bookstark.env \

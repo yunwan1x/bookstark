@@ -68,7 +68,7 @@ BookStark 是一个支持自托管的个人知识管理与工作台应用，将�
 
 ## 技术栈
 
-- 后端：Go 1.25.4、Gin、Go HTML Templates。
+- 后端：Go（版本见 [go.mod](../go.mod)）、Gin、Go HTML Templates。
 - 数据：SQLite（`modernc.org/sqlite`，无需独立数据库服务）。
 - 前端：JavaScript、Tailwind CSS、CSS 变量及项目共享组件。
 - 认证：JWT、Cookie、API Token；写操作包含相应的权限与 CSRF 校验。
@@ -145,9 +145,6 @@ docker pull ghcr.io/yunwan1x/bookstark:latest
 ```yaml
 services:
   bookstark:
-    build:
-      context: .
-      dockerfile: Dockerfile
     image: bookstark:local
     restart: unless-stopped
     ports:
@@ -175,13 +172,14 @@ services:
 ```bash
 export JWT_SECRET='replace-with-a-long-random-secret'
 export ADMIN_PASSWORD='replace-with-a-strong-password'
-docker compose -f compose.bookstark.yml up -d --build
+./deploy/docker/build.sh &&
+docker compose -f compose.bookstark.yml up -d --no-build
 docker compose -f compose.bookstark.yml logs --tail=100 bookstark
 ```
 
 示例端口仅绑定本机；对外使用时应配置 HTTPS 反向代理，并支持 WebSocket 与 SSE。不要直接向公网暴露未经保护的管理入口。手机安装 PWA 通常需要 HTTPS（本机 `localhost` 开发环境除外）。
 
-上面的源码镜像构建需要启用 BuildKit（工作流已配置 Buildx），不具备 `deploy.sh` 的 systemd 硬资源限制。小内存机器可直接拉取 GHCR 镜像，或在构建机生成镜像再传输到运行服务器。
+源码镜像使用[限额构建脚本](../deploy/docker/README.md)，需要 Bash、`flock`、支持 `--resource` 的 Docker Buildx 构建器和 cgroup v2。脚本在编译前核对限额，Compose 直接启动已构建的镜像。也可以将示例中的 `image` 改为 GHCR 镜像并跳过构建。
 
 ## 配置说明
 
@@ -217,7 +215,7 @@ DEPLOY_TRANSPORT=ssh ./deploy.sh <版本号>
 
 脚本要求工作区完全干净，并依次执行：推送并核对当前 Git commit → 从该 commit 的临时快照受限编译 → 构建并传输带 revision 标签的镜像 → 更新远端 Compose 服务并核对运行镜像的 commit。脚本不会自动提交源码，也不会创建或上传源码压缩包。
 
-运行需要 Docker、Git、SSH，以及对应权限和凭据。有 Go、Python 3 和 systemd 时优先使用受限本机构建，默认限制为单核、850 MiB 内存上限、700 MiB 内存压力阈值和 1 GiB swap 上限；没有 Go 时自动使用项目的多阶段 Dockerfile 构建。Docker Hub 不可用时可通过 `DOCKER_GO_IMAGE` 指定可信的兼容 Go 构建镜像；还可按网络环境设置 `DOCKER_ALPINE_MIRROR` 和 `DOCKER_GOPROXY`。swap 上限不代表会自动创建 swap。
+运行需要 Docker、Git、SSH、`flock`，以及对应权限和凭据。具备 Go、UPX、Python 3、systemd 和 cgroup v2 时使用受限本机编译，否则使用受限 Docker 构建。两条路径共享[构建规格](../deploy/docker/README.md)，所有机器均使用逻辑核数的 50% 和总内存的 50% 作为上限。Go 并发自动计算，额外 swap 默认上限为 192 MiB。可通过 `DOCKER_GO_IMAGE` 指定可信的兼容 Go 构建镜像，也可设置 `DOCKER_ALPINE_MIRROR` 和 `DOCKER_GOPROXY`。
 
 发布前必须先提交预期改动，并确认 `git status` 为空；任何已暂存、未暂存或未跟踪文件都会阻止部署。未显式指定版本号时，脚本优先使用恰好指向当前 commit 的标签，否则使用 `git-<commit前12位>`，不会复用旧标签或 `latest`。Git 推送或 commit 核对失败时不会开始构建，远端镜像 revision 不一致时部署会报错。部署期间不要并行运行测试或其他编译任务。
 

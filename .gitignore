@@ -44,6 +44,7 @@ data/
 key
 .cc-connect/
 AGENTS.md
+!/AGENTS.md
 bookstark.log
 memory/
 

@@ -4,9 +4,8 @@ set -euo pipefail
 
 # Always operate on this checkout, even when invoked from another directory.
 cd "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# Serialize deployments on this small build host.
-exec 9>"/tmp/bookstark-deploy-${UID}.lock"
-flock -n 9 || { echo "Another BookStark deployment is running." >&2; exit 1; }
+source deploy/docker/build-common.sh
+bookstark_build_lock
 
 DEPLOY_TRANSPORT="${DEPLOY_TRANSPORT:-registry}"
 case "$DEPLOY_TRANSPORT" in
@@ -14,29 +13,20 @@ case "$DEPLOY_TRANSPORT" in
     *) echo "DEPLOY_TRANSPORT must be registry or ssh" >&2; exit 1 ;;
 esac
 
-BUILD_MEMORY_MAX="${BUILD_MEMORY_MAX:-850M}"
-BUILD_MEMORY_HIGH="${BUILD_MEMORY_HIGH:-700M}"
-BUILD_SWAP_MAX="${BUILD_SWAP_MAX:-1G}"
-BUILD_CPU_QUOTA="${BUILD_CPU_QUOTA:-100%}"
-BUILD_GO_MEMORY="${BUILD_GO_MEMORY:-300MiB}"
-DOCKER_GO_IMAGE="${DOCKER_GO_IMAGE:-golang:1.25-alpine}"
-DOCKER_ALPINE_MIRROR="${DOCKER_ALPINE_MIRROR:-}"
-DOCKER_GOPROXY="${DOCKER_GOPROXY:-https://proxy.golang.org,direct}"
-# systemd enforces the hard limit on the compiler and all its children.
 for tool in docker git ssh tar; do
     command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
 done
 if ! command -v go >/dev/null && [ -x /usr/local/go/bin/go ]; then
     export PATH="/usr/local/go/bin:$PATH"
 fi
-if command -v go >/dev/null && command -v upx >/dev/null; then
+if command -v go >/dev/null && command -v upx >/dev/null && \
+    command -v python3 >/dev/null && command -v systemd-run >/dev/null && \
+    [ -d /run/systemd/system ] && [ -f /sys/fs/cgroup/cgroup.controllers ]; then
     BUILD_MODE="native"
-    for tool in systemd-run python3; do
-        command -v "$tool" >/dev/null || { echo "Missing tool for native build: $tool" >&2; exit 1; }
-    done
 else
     BUILD_MODE="docker"
 fi
+bookstark_build_limits "$BUILD_MODE"
 
 # Deploy only a clean, named branch with a configured source remote.
 GIT_REMOTE="${GIT_REMOTE:-origin}"
@@ -108,18 +98,19 @@ if [ "$BUILD_MODE" = native ]; then
         --unit="bookstark-deploy-build" \
         --working-directory="${SOURCE_DIR}" \
         --property="MemoryMax=${BUILD_MEMORY_MAX}" \
-        --property="MemoryHigh=${BUILD_MEMORY_HIGH}" \
+        --property="MemoryHigh=${BUILD_MEMORY_MAX}" \
         --property="MemorySwapMax=${BUILD_SWAP_MAX}" \
         --property="CPUQuota=${BUILD_CPU_QUOTA}" \
         --setenv="PATH=$PATH" \
         --setenv="GOPATH=$(go env GOPATH)" \
         --setenv="GOCACHE=$(go env GOCACHE)" \
         --setenv="GOPROXY=$(go env GOPROXY)" \
-        --setenv="GOFLAGS=-p=1" \
-        --setenv="GOMAXPROCS=1" \
+        --setenv="GOFLAGS=-p=${BUILD_GO_PACKAGES}" \
+        --setenv="GOMAXPROCS=${BUILD_GO_PROCS}" \
         --setenv="GOMEMLIMIT=${BUILD_GO_MEMORY}" \
         --setenv="CGO_ENABLED=0" \
         --setenv="COMMIT=${COMMIT}" \
+        sh deploy/docker/check-limits.sh "$BUILD_CPU_US" "$BUILD_MEMORY_MIB" "$BUILD_SWAP_MIB" \
         python3 -u build.py --build --upx --tags timetzdata --output "${ARTIFACT_DIR}/bookstark"
 
     # The Docker stage only copies the finished binary; no second compilation.
@@ -130,16 +121,7 @@ if [ "$BUILD_MODE" = native ]; then
         -t "${FULL_IMAGE}" \
         "${ARTIFACT_DIR}"
 else
-    # Hosts without Go or UPX can still produce the same revision-labelled image via
-    # the repository's multi-stage build. The source snapshot remains exact.
-    docker build \
-        --build-arg "COMMIT=${COMMIT}" \
-        --build-arg "GO_BUILDER_IMAGE=${DOCKER_GO_IMAGE}" \
-        --build-arg "ALPINE_MIRROR=${DOCKER_ALPINE_MIRROR}" \
-        --build-arg "GOPROXY=${DOCKER_GOPROXY}" \
-        -f "${SOURCE_DIR}/Dockerfile" \
-        -t "${FULL_IMAGE}" \
-        "${SOURCE_DIR}"
+    bookstark_docker_build "$SOURCE_DIR" "$COMMIT" "$FULL_IMAGE"
 fi
 
 echo ""
@@ -173,7 +155,7 @@ echo "Updated ${COMPOSE_FILE} -> image: ${IMAGE}"
 if [ "$DEPLOY_TRANSPORT" = registry ]; then
     docker compose -f "${COMPOSE_FILE}" pull bookstark
 fi
-docker compose -f "${COMPOSE_FILE}" up -d --no-deps bookstark
+docker compose -f "${COMPOSE_FILE}" up -d --no-build --no-deps bookstark
 
 RUNNING_IMAGE="$(docker inspect bookstark --format '{{.Config.Image}}')"
 RUNNING_COMMIT="$(docker inspect bookstark --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"

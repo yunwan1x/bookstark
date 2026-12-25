@@ -12,7 +12,7 @@ bookstark/
 ├── build.py / deploy.sh         常用构建、现有环境发布入口
 ├── Dockerfile                  标准源码镜像构建入口
 ├── readme.md / LICENSE          项目介绍与许可
-├── CLAUDE.md                    项目开发约定
+├── AGENTS.md / CLAUDE.md        AI 构建指引和项目开发约定
 ├── .github/                    GitHub 工作流
 ├── conf/                       配置加载
 ├── controllers/                HTTP 页面与 API 控制器
@@ -28,7 +28,7 @@ bookstark/
 ├── tests/
 │   ├── ui/                     模板、CSS、交互约束测试
 │   └── browser/                JavaScript / Playwright 测试
-├── deploy/docker/              专用发布镜像 Dockerfile.release
+├── deploy/docker/              镜像构建入口 build.sh、共享限额和 Dockerfile.release
 ├── docs/
 │   ├── screenshots/            README 演示截图
 │   ├── mockups/                静态设计稿与原型归档

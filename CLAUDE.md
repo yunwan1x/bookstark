@@ -2,6 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## BookStark image builds
+
+Read [deploy/docker/README.md](deploy/docker/README.md) before building a server image.
+For a local build, run `./deploy/docker/build.sh [image:tag]` from the repository
+root. The default is `bookstark:local`. Use 50% of the build host's logical CPUs
+and 50% of total RAM on every host. The script calculates Go parallelism and
+defaults to 192 MiB of additional swap. If the check fails, report the error and do not bypass
+the wrapper. Only push or deploy when explicitly requested.
+
 ## Deployment
 
 Use `./deploy.sh [version]` for remote deployments. Do not bypass it with manual
@@ -21,17 +30,12 @@ automatically resolve divergent history; reconcile it explicitly before retrying
 Use `DEPLOY_TRANSPORT=ssh ./deploy.sh [version]` when Docker Hub push access is
 unavailable; this transfers the image with `docker save/load` over SSH. The
 default `registry` transport uses push/pull.
-It serializes deployments and, when Go is installed, builds with systemd limits (850 MiB maximum,
-700 MiB pressure threshold, 1 GiB swap maximum, one CPU), `-p=1`, and
-`GOMEMLIMIT=300MiB` before
-building/pushing the runtime image. When Go is unavailable it falls back to the
-repository's multi-stage Dockerfile; both paths embed and label the same commit.
-Run from a host with Python, Docker and SSH; the native path also requires Go and
-permission to create systemd units. Build limits can be overridden using
-`BUILD_MEMORY_MAX`, `BUILD_MEMORY_HIGH`, `BUILD_SWAP_MAX`, `BUILD_CPU_QUOTA`,
-`BUILD_GO_MEMORY`.
+Local image builds and deployments share the same lock and limits in
+`deploy/docker/build-common.sh`. Deployment uses systemd for native compilation
+when Go, UPX, Python 3 and systemd are available, or the resource-limited Docker
+build otherwise. Both paths embed and label the same commit.
 Set `DOCKER_GO_IMAGE` to an explicitly trusted compatible builder image when
-the host cannot reach Docker Hub; the default is `golang:1.25-alpine`.
+the host cannot reach the Go image on Docker Hub. The default is `golang:1.26-alpine`.
 `DOCKER_ALPINE_MIRROR` optionally replaces Alpine's package mirror, and
 `DOCKER_GOPROXY` overrides the container build's Go module proxy.
 Do not run tests or another build concurrently with deployment on this host.

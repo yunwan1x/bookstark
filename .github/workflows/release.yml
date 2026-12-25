@@ -189,7 +189,32 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+      - name: Calculate BookStark build limits
+        id: limits
+        shell: bash
+        run: |
+          source deploy/docker/build-common.sh
+          bookstark_build_limits docker
+          {
+            echo "cpu_quota=$BUILD_CPU_US"
+            echo "memory=${BUILD_MEMORY_MIB}m"
+            echo "memory_swap=${BUILD_TOTAL_MIB}m"
+            echo "go_procs=$BUILD_GO_PROCS"
+            echo "go_packages=$BUILD_GO_PACKAGES"
+            echo "go_memory=$BUILD_GO_MEMORY"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
+        with:
+          # Both targets share a single capped builder.
+          driver: docker-container
+          driver-opts: |
+            cpu-period=100000
+            cpu-quota=${{ steps.limits.outputs.cpu_quota }}
+            memory=${{ steps.limits.outputs.memory }}
+            memory-swap=${{ steps.limits.outputs.memory_swap }}
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 1
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
@@ -215,7 +240,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: COMMIT=${{ github.sha }}
+          build-args: |
+            COMMIT=${{ github.sha }}
+            GOMAXPROCS=${{ steps.limits.outputs.go_procs }}
+            GOFLAGS=-p=${{ steps.limits.outputs.go_packages }}
+            GOMEMLIMIT=${{ steps.limits.outputs.go_memory }}
           cache-from: type=gha,scope=bookstark-image
           cache-to: type=gha,mode=max,scope=bookstark-image
 

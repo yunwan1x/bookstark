@@ -12,6 +12,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Image build resource limits
+        run: bash tests/build_limits_test.sh
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
