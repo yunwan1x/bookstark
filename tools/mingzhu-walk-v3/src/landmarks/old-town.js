@@ -221,6 +221,9 @@ function mansion(ctx,parent,ground,solid){
   solid(...at(0,-36.72),12.93,.23,4.32,0,yaw);
   for(const u of [-3.63,3.63])k.planter(u,-17.45,1.28,1.04,Math.round(u*6));
   k.finishBox(paving,0,.047,3.67,3.35,.074,7.42,'#a09f94');
+  // Match the inner pair using the existing decorative lantern assembly.
+  lantern(k,-1.75,2.62,.68,1.13);
+  lantern(k,1.75,2.62,.68,1.13);
   k.finish();
   return f;
 }
