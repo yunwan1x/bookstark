@@ -121,7 +121,7 @@ export function rodBetween(cyl,x,y,z,X,Y,Z,width,color){
 const fixedPaintSampling=['mapping','channel','wrapS','wrapT','wrapR','magFilter','minFilter','anisotropy',
   'internalFormat','format','type','normalized','generateMipmaps','mipmapsAutoUpdate','premultiplyAlpha','flipY',
   'unpackAlignment','colorSpace','matrixAutoUpdate','rotation','compareFunction'];
-const freshFixedPaint=map=>map?.isCanvasTexture&&map.source?.isSource&&map.version===1&&map.source.version===1&&
+const freshFixedPaint=map=>map?.isCanvasTexture&&(map.source?.isTextureSource===true||map.source?.isSource===true)&&map.version===1&&map.source.version===1&&
   map.source.dataReady&&!map.onUpdate&&!map.mipmaps.length;
 function fixedPaintPixels(map){
   const image=map.image,{width:w,height:h}=image,g=image.getContext('2d');
