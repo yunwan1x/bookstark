@@ -128,6 +128,38 @@ function libraryLines(g,w,h){
  g.fillStyle='#594637';g.fillRect(0,214,896,16);
 }
 
+// The original wall artwork painters are synchronous and fixed for one art
+// group. Reuse only their immutable source through the existing kit; every
+// placement still receives its own material, texture and mesh.
+const artSampling=['mapping','channel','wrapS','wrapT','wrapR','magFilter','minFilter','anisotropy',
+ 'internalFormat','format','type','normalized','generateMipmaps','mipmapsAutoUpdate','premultiplyAlpha','flipY',
+ 'unpackAlignment','colorSpace','matrixAutoUpdate','rotation','compareFunction'];
+function fixedArtFaces(k,root){
+ const byPainter=new WeakMap();
+ const state=map=>[...artSampling.map(field=>map[field]),...map.offset.toArray(),
+  ...map.repeat.toArray(),...map.center.toArray(),...map.matrix.toArray()];
+ const fresh=(map,w,h)=>map?.isCanvasTexture&&
+  (map.source?.isTextureSource===true||map.source?.isSource)&&
+  map.version===1&&map.source.version===1&&map.source.dataReady&&!map.onUpdate&&!map.mipmaps.length&&
+  map.source.data===map.image&&map.image.width===w&&map.image.height===h;
+ return (x,y,z,w,h,draw,angle=0,lit=false,resolution=768)=>{
+  const height=Math.max(128,Math.round(resolution*h/w)),key=JSON.stringify([resolution,height,lit]);
+  const first=byPainter.get(draw)?.get(key);
+  if(first&&first.map.source===first.source&&fresh(first.map,resolution,height)&&
+    state(first.map).every((value,i)=>Object.is(value,first.state[i]))&&
+    k.staticFaceFromSource(x,y,z,w,h,first.source,angle,lit,resolution))return;
+  // A rejected source keeps the original independent drawing path. A thrown
+  // placement is not retried: it may already have registered a texture.
+  k.face(x,y,z,w,h,draw,angle,lit,resolution,true);
+  const map=root.children.at(-1)?.material?.map;
+  if(!first&&fresh(map,resolution,height)){
+   let sizes=byPainter.get(draw);
+   if(!sizes){sizes=new Map();byPainter.set(draw,sizes);}
+   sizes.set(key,{map,source:map.source,state:state(map)});
+  }
+ };
+}
+
 // The concourse geometry stays in place while the service and station change.
 export function stationArt(T,m,hall){
  let group,last;
@@ -141,7 +173,7 @@ export function stationArt(T,m,hall){
     else {o.material.map.dispose();o.material.dispose();}
   }
   group=new T.Group();group.name='station-art-'+id;hall.add(group);
-  const k=landmarkKit(T,m,group,()=>0),profile=stationProfile(line,name);
+  const k=landmarkKit(T,m,group,()=>0),profile=stationProfile(line,name),paintArt=fixedArtFaces(k,group);
   const {seed,mode,base,accent,finish,pitch,color}=profile;
   const motif=['wave','lake'].includes(mode)?0:mode==='book'?1:mode==='arch'?2:3;
   const panel=interiorFinish(T,finish),lamp=interiorLight(T);
@@ -207,7 +239,7 @@ export function stationArt(T,m,hall){
    for(const x of library?[-19,13]:[-17,11]){
     if(library&&x<0&&side<0)continue;
     const print=library?(x>0&&side>0?libraryPrint:libraryLines):fanhua?fanhuaBoard:mural;
-    k.face(x,-5.48,side*7.36,8,2.05,print,side>0?Math.PI:0,true,896);
+    paintArt(x,-5.48,side*7.36,8,2.05,print,side>0?Math.PI:0,true,896);
    }
    if(!library&&(mode==='grid'||mode==='book'))for(let x=-23;x<20;x+=pitch*2)
     k.finishBox(panel,x,-3.19,side*3,.116,.085,6,mode==='book'?base:'#d0d9e2');
