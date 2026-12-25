@@ -336,7 +336,10 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
       const fresh = !saved.exhibits.includes(id) && museumExhibits.some(exhibit=>exhibit.id===id);
       if (fresh) {
         saved.exhibits.push(id);
-        persist();
+        if (!persist()) {
+          saved.exhibits.pop();
+          return {fresh:false,count:saved.exhibits.length,total:museumExhibits.length};
+        }
         if (open && selected === 'exhibits') render();
         if (saved.exhibits.length === museumExhibits.length) audio.playMissionComplete();
         else audio.playCheckpoint();
