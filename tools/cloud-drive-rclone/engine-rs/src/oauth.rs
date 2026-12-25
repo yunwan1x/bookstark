@@ -45,27 +45,33 @@ pub struct OAuthAttempt {
     pub expires_at: i64,
 }
 
-fn resolve_client(provider: &str, values: &BTreeMap<String, String>) -> Result<(String, String)> {
+fn resolve_client(
+    provider: &str,
+    values: &BTreeMap<String, String>,
+    allow_default: bool,
+) -> Result<(String, String)> {
     let custom_id = values.get("client_id").map(|s| s.trim()).unwrap_or("");
     let custom_secret = values.get("client_secret").map(|s| s.trim()).unwrap_or("");
-    if matches!(provider, "alipan" | "baidupan") {
-        if custom_id.is_empty() || custom_secret.is_empty() {
-            return Err(EngineError::public("请先填写开放平台 Client ID 和 Client Secret"));
+    if !custom_id.is_empty() {
+        if custom_secret.is_empty() {
+            return Err(EngineError::public(
+                "请同时填写 Client ID 和 Client Secret",
+            ));
         }
         return Ok((custom_id.to_string(), custom_secret.to_string()));
+    }
+    if matches!(provider, "alipan" | "baidupan") {
+        return Err(EngineError::public("请先填写开放平台 Client ID 和 Client Secret"));
+    }
+    if provider == "drive" && !allow_default {
+        return Err(EngineError::public(
+            "请先填写自有 Google Cloud OAuth Client ID 和 Client Secret（Google 已限制公共客户端授权）",
+        ));
     }
     let raw_defaults = get_global_string("cloudDriveOAuthDefaults")
         .ok_or_else(|| EngineError::internal("missing cloudDriveOAuthDefaults"))?;
     let defaults: BTreeMap<String, PublicClient> = serde_json::from_str(&raw_defaults)
         .map_err(|e| EngineError::internal(format!("parse oauth defaults: {e}")))?;
-    if !custom_id.is_empty() {
-        if custom_secret.is_empty() {
-            return Err(EngineError::public(
-                "使用自有桌面客户端时，请填写 Client ID 和 Client Secret",
-            ));
-        }
-        return Ok((custom_id.to_string(), custom_secret.to_string()));
-    }
     let client = defaults
         .get(provider)
         .ok_or_else(|| EngineError::public("该连接类型不支持浏览器授权"))?;
@@ -73,26 +79,51 @@ fn resolve_client(provider: &str, values: &BTreeMap<String, String>) -> Result<(
     Ok((client.id.clone(), secret))
 }
 
+fn resolve_drive_redirect(raw: Option<String>) -> Result<String> {
+    let trimmed = raw.as_deref().map(str::trim).unwrap_or("");
+    if trimmed.is_empty() {
+        return Ok(DRIVE_REDIRECT.to_string());
+    }
+    let parsed = Url::parse(trimmed)
+        .map_err(|_| EngineError::public("回调地址格式无效，请填写有效的 http(s) URL"))?;
+    let scheme = parsed.scheme();
+    let host = parsed.host_str().unwrap_or("");
+    let valid = scheme == "https"
+        || (scheme == "http" && matches!(host, "127.0.0.1" | "localhost" | "[::1]"));
+    if !valid || parsed.fragment().is_some() {
+        return Err(EngineError::public(
+            "回调地址须为 https:// 或本地回环地址（如 http://127.0.0.1:53682/）",
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
 pub fn begin_oauth(mut values: BTreeMap<String, String>) -> Result<(String, OAuthAttempt)> {
     let provider = values.get("type").cloned().unwrap_or_default();
-    let (client_id, client_secret) = resolve_client(&provider, &values)?;
+    let (client_id, client_secret) = resolve_client(&provider, &values, provider == "onedrive")?;
 
     let (auth_url, token_url, redirect_url, scope, extra_params, use_pkce): (
         &str,
         &str,
-        &str,
+        String,
         &str,
         &[(&str, &str)],
         bool,
     ) = match provider.as_str() {
-        "drive" => (
-            "https://accounts.google.com/o/oauth2/v2/auth",
-            "https://oauth2.googleapis.com/token",
-            DRIVE_REDIRECT,
-            "https://www.googleapis.com/auth/drive",
-            &[("access_type", "offline"), ("prompt", "consent")],
-            true,
-        ),
+        "drive" => {
+            let redirect = resolve_drive_redirect(values.remove("redirect_uri"))?;
+            values
+                .entry("scope".to_string())
+                .or_insert_with(|| "drive".to_string());
+            (
+                "https://accounts.google.com/o/oauth2/v2/auth",
+                "https://oauth2.googleapis.com/token",
+                redirect,
+                "https://www.googleapis.com/auth/drive",
+                &[("access_type", "offline"), ("prompt", "consent")],
+                true,
+            )
+        }
         "onedrive" => {
             values.insert(
                 "access_scopes".to_string(),
@@ -101,7 +132,7 @@ pub fn begin_oauth(mut values: BTreeMap<String, String>) -> Result<(String, OAut
             (
                 "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
                 "https://login.microsoftonline.com/common/oauth2/v2.0/token",
-                ONEDRIVE_REDIRECT,
+                ONEDRIVE_REDIRECT.to_string(),
                 "Files.ReadWrite offline_access",
                 &[("prompt", "select_account")],
                 true,
@@ -110,7 +141,7 @@ pub fn begin_oauth(mut values: BTreeMap<String, String>) -> Result<(String, OAut
         "baidupan" => (
             "https://openapi.baidu.com/oauth/2.0/authorize",
             "https://openapi.baidu.com/oauth/2.0/token",
-            BAIDU_REDIRECT,
+            BAIDU_REDIRECT.to_string(),
             "basic,netdisk",
             &[("display", "page"), ("qrcode", "1"), ("force_login", "1")],
             false,
@@ -120,7 +151,7 @@ pub fn begin_oauth(mut values: BTreeMap<String, String>) -> Result<(String, OAut
             (
                 "https://openapi.alipan.com/oauth/authorize",
                 "https://openapi.alipan.com/oauth/access_token",
-                ALIPAN_REDIRECT,
+                ALIPAN_REDIRECT.to_string(),
                 "user:base,file:all:read,file:all:write",
                 &[],
                 false,
@@ -140,7 +171,7 @@ pub fn begin_oauth(mut values: BTreeMap<String, String>) -> Result<(String, OAut
     {
         let mut q = url.query_pairs_mut();
         q.append_pair("client_id", &client_id);
-        q.append_pair("redirect_uri", redirect_url);
+        q.append_pair("redirect_uri", &redirect_url);
         q.append_pair("response_type", "code");
         q.append_pair("scope", scope);
         q.append_pair("state", &state);
@@ -160,7 +191,7 @@ pub fn begin_oauth(mut values: BTreeMap<String, String>) -> Result<(String, OAut
         provider,
         client_id,
         client_secret,
-        redirect_url: redirect_url.to_string(),
+        redirect_url,
         token_url: token_url.to_string(),
         values,
         expires_at: now_unix_secs() + 20 * 60,
@@ -188,19 +219,30 @@ fn extract_aad_code(desc: &str) -> Option<String> {
 fn oauth_error(code: &str, desc: &str) -> EngineError {
     match code {
         "rate_limit_exceeded" => EngineError::public(
-            "Google 公共客户端达到登录限流。请稍后重试、导入已有配置，或使用自有桌面客户端",
+            "Google 公共客户端达到登录限流。请使用自有 Google Cloud OAuth 客户端或导入已有配置",
+        ),
+        "redirect_uri_mismatch" => EngineError::public(
+            "回调地址不匹配（redirect_uri_mismatch）：请在 Google Cloud 凭据中添加当前回调地址（默认 http://127.0.0.1:53682/），或改用桌面应用客户端",
+        ),
+        "deleted_client" => EngineError::public(
+            "OAuth 客户端已被服务商删除（deleted_client），请使用自有 Google Cloud OAuth 客户端",
+        ),
+        "invalid_client" | "unauthorized_client" => EngineError::public(
+            "Client ID 或 Client Secret 无效（或与该 Refresh Token 不匹配），请检查凭据配置",
         ),
         "access_denied" => EngineError::public("网盘授权被取消或拒绝"),
         "invalid_grant" => {
             if let Some(aad) = extract_aad_code(desc) {
                 EngineError::public(format!("Microsoft 未接受授权码（{aad}）。请重新授权"))
             } else {
-                EngineError::public("授权码已失效，请重新授权")
+                EngineError::public("授权码或 Refresh Token 已失效，请重新授权")
             }
         }
         _ => {
             if let Some(aad) = extract_aad_code(desc) {
                 EngineError::public(format!("Microsoft 拒绝授权（{aad}）"))
+            } else if !code.is_empty() {
+                EngineError::public(format!("服务商未签发令牌（{code}），请检查授权页面的提示"))
             } else {
                 EngineError::public("服务商未签发令牌，请检查授权页面的提示")
             }
@@ -244,7 +286,7 @@ pub async fn complete_oauth(
             if parsed.scheme() != expected.scheme()
                 || parsed.host_str() != expected.host_str()
                 || parsed.port() != expected.port()
-                || parsed.path() != expected.path()
+                || parsed.path().trim_end_matches('/') != expected.path().trim_end_matches('/')
                 || !parsed.username().is_empty()
                 || parsed.password().is_some()
                 || parsed.fragment().is_some()
@@ -397,11 +439,18 @@ pub async fn ensure_fresh_token(
     values: &BTreeMap<String, String>,
     cancel: &CancelToken,
 ) -> Result<(String, Option<String>)> {
-    let raw_tok = values
-        .get("token")
-        .ok_or_else(|| EngineError::public("连接缺少 OAuth 令牌，请重新授权"))?;
-    let mut tok: StoredToken =
-        serde_json::from_str(raw_tok).map_err(|_| EngineError::public("连接令牌格式无效"))?;
+    let mut tok: StoredToken = if let Some(raw_tok) = values.get("token").filter(|s| !s.trim().is_empty()) {
+        serde_json::from_str(raw_tok).map_err(|_| EngineError::public("连接令牌格式无效"))?
+    } else if let Some(rt) = values.get("refresh_token").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        StoredToken {
+            access_token: String::new(),
+            token_type: "Bearer".to_string(),
+            refresh_token: rt.to_string(),
+            expiry: String::new(),
+        }
+    } else {
+        return Err(EngineError::public("连接缺少 OAuth 令牌，请重新授权"));
+    };
 
     let exp_secs = parse_date_to_unix_secs(&tok.expiry).unwrap_or(0);
     if !tok.access_token.is_empty() && exp_secs > now_unix_secs() + 60 {
@@ -414,7 +463,7 @@ pub async fn ensure_fresh_token(
         return Err(EngineError::public("授权已过期且缺少刷新令牌，请重新授权"));
     }
 
-    let (client_id, client_secret) = resolve_client(provider, values)?;
+    let (client_id, client_secret) = resolve_client(provider, values, true)?;
     let token_url = match provider {
         "drive" => "https://oauth2.googleapis.com/token",
         "onedrive" => "https://login.microsoftonline.com/common/oauth2/v2.0/token",
@@ -437,10 +486,14 @@ pub async fn ensure_fresh_token(
     let parsed: TokenExchangeResp = serde_json::from_slice(&resp.body)
         .map_err(|_| EngineError::internal("invalid_grant: token refresh parse failed"))?;
     if let Some(err) = parsed.error {
-        return Err(EngineError::internal(format!(
-            "{err}: {}",
-            parsed.error_description.unwrap_or_default()
-        )));
+        let desc = parsed.error_description.unwrap_or_default();
+        if matches!(
+            err.as_str(),
+            "invalid_client" | "deleted_client" | "unauthorized_client" | "redirect_uri_mismatch"
+        ) {
+            return Err(oauth_error(&err, &desc));
+        }
+        return Err(EngineError::internal(format!("{err}: {desc}")));
     }
     let access_token = parsed
         .access_token
@@ -453,4 +506,44 @@ pub async fn ensure_fresh_token(
     tok.expiry = unix_secs_to_iso(now_unix_secs() + parsed.expires_in.unwrap_or(3600));
     let new_json = serde_json::to_string(&tok).map_err(|e| EngineError::internal(e.to_string()))?;
     Ok((access_token, Some(new_json)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drive_begin_oauth_requires_custom_client_and_accepts_custom_redirect() {
+        let mut missing = BTreeMap::new();
+        missing.insert("type".to_string(), "drive".to_string());
+        assert!(resolve_client("drive", &missing, false).is_err());
+
+        let mut custom = BTreeMap::new();
+        custom.insert("type".to_string(), "drive".to_string());
+        custom.insert("client_id".to_string(), "my-id.apps.googleusercontent.com".to_string());
+        custom.insert("client_secret".to_string(), "GOCSPX-secret".to_string());
+        let (cid, csec) = resolve_client("drive", &custom, false).unwrap();
+        assert_eq!(cid, "my-id.apps.googleusercontent.com");
+        assert_eq!(csec, "GOCSPX-secret");
+
+        assert_eq!(resolve_drive_redirect(None).unwrap(), DRIVE_REDIRECT);
+        assert_eq!(
+            resolve_drive_redirect(Some("https://developers.google.com/oauthplayground".to_string())).unwrap(),
+            "https://developers.google.com/oauthplayground"
+        );
+        assert!(resolve_drive_redirect(Some("http://example.com/cb".to_string())).is_err());
+    }
+
+    #[test]
+    fn oauth_error_surfaces_redirect_and_client_errors() {
+        assert!(oauth_error("redirect_uri_mismatch", "")
+            .display_message()
+            .contains("127.0.0.1:53682"));
+        assert!(oauth_error("deleted_client", "")
+            .display_message()
+            .contains("deleted_client"));
+        assert!(oauth_error("invalid_client", "")
+            .display_message()
+            .contains("Client ID"));
+    }
 }

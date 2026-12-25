@@ -19,6 +19,10 @@
   const connectableTypes = ['onedrive', 'drive', 'alipan', 'baidupan', 'pan115', 'pan123', 'webdav', 'sftp', 'smb', 's3'];
 
   const providerModes = {
+    drive: [
+      { id: 'oauth', label: '自有 OAuth 授权' },
+      { id: 'token', label: 'Refresh Token' }
+    ],
     alipan: [
       { id: 'qr', label: '扫码登录（免密钥）' },
       { id: 'oauth', label: '自有 OAuth 授权' },
@@ -70,6 +74,20 @@
       ['pass', '密码', 'password', false, '', false],
       ['domain', '域（可选）', 'text', false, 'WORKGROUP', false],
       ['bookstark_root', '共享名及目录', 'text', false, 'share/path', false]
+    ],
+    'drive:oauth': [
+      ['client_id', 'Client ID', 'text', true, 'Google Cloud OAuth Client ID', false],
+      ['client_secret', 'Client Secret', 'password', true, 'Google Cloud OAuth Client Secret', false],
+      ['redirect_uri', '回调地址（可选）', 'url', false, '默认 http://127.0.0.1:53682/（须与 GCP 重定向 URI 一致）', true],
+      ['root_folder_id', '根文件夹 ID（可选）', 'text', false, '留空为我的云端硬盘根目录', false],
+      ['bookstark_root', '默认子目录（可选）', 'text', false, '留空为根目录', false]
+    ],
+    'drive:token': [
+      ['client_id', 'Client ID', 'text', true, '签发此 Token 的 Google OAuth Client ID', false],
+      ['client_secret', 'Client Secret', 'password', true, '签发此 Token 的 Google OAuth Client Secret', false],
+      ['refresh_token', 'Refresh Token', 'password', true, '以 1// 开头的 Google OAuth refresh_token', true],
+      ['root_folder_id', '根文件夹 ID（可选）', 'text', false, '留空为我的云端硬盘根目录', false],
+      ['bookstark_root', '默认子目录（可选）', 'text', false, '留空为根目录', false]
     ],
     'alipan:qr': [
       ['drive_type', '挂载空间', 'select', false, '', false, [['resource', '资源库'], ['backup', '备份盘'], ['default', '默认空间']]],
@@ -131,7 +149,7 @@
 
   const savedConfig = 'rclone_conf_v2';
   const lastFolderKey = 'cloud-drive.last-folder.v1';
-  const oauthProviders = new Set(['drive', 'onedrive']);
+  const oauthProviders = new Set(['onedrive']);
   const state = {
     ready: false,
     remotes: [],
@@ -2290,7 +2308,7 @@
   }
 
   function activeUsesOAuth(type, mode) {
-    return oauthProviders.has(type) || ((type === 'alipan' || type === 'baidupan') && mode === 'oauth');
+    return oauthProviders.has(type) || ((type === 'drive' || type === 'alipan' || type === 'baidupan') && mode === 'oauth');
   }
 
   function activeUsesQr(type, mode) {
@@ -2352,6 +2370,11 @@
         $('oauth-step2-label').textContent = '完成登录后，粘贴页面显示的授权码';
         $('callback').placeholder = '粘贴百度授权页展示的授权码（或完整回调 URL）';
         $('oauth-step2-hint').textContent = '百度开放平台 oob 模式会直接在网页中显示授权码，复制粘贴到此处即可完成连接';
+      } else if (type === 'drive') {
+        $('oauth-client-hint').textContent = '使用上方填写的自有 Google Cloud OAuth Client ID / Secret（公共客户端已被 Google 限制）';
+        $('oauth-step2-label').textContent = '完成登录后，粘贴浏览器回调地址';
+        $('callback').placeholder = 'http://127.0.0.1:53682/?code=…&state=…';
+        $('oauth-step2-hint').textContent = 'Web 应用请在 GCP 重定向 URI 中添加 http://127.0.0.1:53682/（或填写上方自定义回调地址）；桌面应用免配。登录后即使提示无法连接本地端口，也直接复制地址栏完整 URL';
       } else if (type === 'alipan') {
         $('oauth-client-hint').textContent = '使用上方填写的阿里云盘开放平台 Client ID / Secret';
         $('oauth-step2-label').textContent = '完成登录后，粘贴浏览器回调地址';
@@ -2418,6 +2441,23 @@
   function formValues() {
     const values = Object.fromEntries(new FormData($('connect-form')));
     delete values.name;
+    if (values.type === 'drive') {
+      for (const k of ['client_id', 'client_secret', 'redirect_uri', 'refresh_token', 'root_folder_id', 'bookstark_root']) {
+        if (typeof values[k] === 'string') values[k] = values[k].trim();
+      }
+      values.scope = 'drive';
+      if (currentAuthMode === 'token') {
+        const rt = values.refresh_token || '';
+        values.token = JSON.stringify({
+          access_token: '',
+          token_type: 'Bearer',
+          refresh_token: rt,
+          expiry: '2000-01-01T00:00:00Z'
+        });
+        delete values.refresh_token;
+      }
+      if (!values.redirect_uri) delete values.redirect_uri;
+    }
     if (values.type === 's3') {
       values.provider = values.endpoint ? 'Other' : 'AWS';
       if (values.endpoint) values.force_path_style = 'true';
@@ -2440,6 +2480,7 @@
       $('connection-name').focus();
       return;
     }
+    if (!$('connect-form').reportValidity()) return;
     const values = formValues();
     work(async () => {
       if (state.remotes.some(remote => remote.name === name)) throw new Error('连接名称已存在');
