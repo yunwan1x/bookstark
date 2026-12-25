@@ -254,10 +254,10 @@ export function createJournal({ THREE, scene, sites, places, ground, audio, toas
       if(fresh){
         saved.walks.push(route.id);
         stored=persist();
-        if(route.label&&!stored)saved.walks.pop();
+        if(!stored)saved.walks.pop();
       }
       audio.playMissionComplete();
-      toast(route.label?(stored?'寻访完成 · 已盖章':'寻访完成 · 印章未保存'):'步行完成',route.finishHint??route.name);
+      toast(route.label?(stored?'寻访完成 · 已盖章':'寻访完成 · 印章未保存'):(stored?'步行完成':'步行完成 · 记录未保存'),route.finishHint??route.name);
     }else{
       audio.playCheckpoint();
       const [,,step]=route.stops[track.index];
