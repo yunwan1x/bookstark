@@ -15,7 +15,14 @@
   back.setAttribute('aria-label',label);
  }
  let meta=null,frame=null,values=Object.create(null),operations=[],draining=false,failed=false,pendingFiles=0,allowLeave=false,navigating=false,stale=false,activeCloseSockets=()=>{};
- let loadPhase='loading';
+ let loadPhase='loading',pendingWrites=0;
+ const cachedShell=document.body.hasAttribute('data-local-state');
+ function notify(message,type,key){
+  window.BSDialog?.offlineToast?.(message,type,key);
+ }
+ function queuedNotice(){
+  notify(U.text('已存到本机，联网后自动同步','Saved on this device. Will sync when online.'),'info','queued');
+ }
  function offlineCacheLimitation(){
   if(window.isSecureContext===false)return 'run_offline_secure_context';
   if(typeof caches==='undefined')return 'run_offline_cache_unavailable';
@@ -26,6 +33,10 @@
   if(stale||loadPhase==='error'||loadPhase==='ready')return;
   clearTimeout(slowTimer);loadPhase='ready';state.dataset.phase='ready';state.hidden=true;host.setAttribute('aria-busy','false');
   store.markOpened(id);
+  if(pendingWrites)queuedNotice();
+  else if(meta._offline)notify(navigator.onLine===false
+   ?U.text('已离线，正在使用本机缓存','Offline. Using the cached copy.')
+   :U.text('正在使用本机缓存','Using the cached copy.'),'info','offline');
  }
  function updateIdentity(row){
   document.title=row.title+' · BookStark';document.getElementById('toolRuntimeTitle').textContent=row.title;document.getElementById('toolRuntimeIcon').innerHTML=BookStarkToolAppearance.html(row,true);identity.classList.remove('is-pending');
@@ -118,7 +129,8 @@
   if(!meta)return;BSActionDropdown.close(more);
   const p=meta.permissions||{},rawSource=meta.source||'',displaySource=/^https?:\/\//i.test(rawSource)?rawSource:rawSource&&rawSource!=='market'?location.origin+'/shares/'+encodeURIComponent(rawSource):location.origin+'/market';
   const offlineLimitation=meta.distribution==='files'?offlineCacheLimitation():'';
-  const offlineInfo=offlineLimitation?'<dt>'+t('run_offline_title')+'</dt><dd>'+t(offlineLimitation)+'</dd>':'';
+  const offlineInfo='<dt>'+t('run_offline_title')+'</dt><dd data-info-offline>'+
+   e(offlineLimitation?t(offlineLimitation):U.text('缓存没有固定有效期。退出账号、卸载工具或清理缓存后，需要联网重新打开。部分功能需要联网。','No fixed expiry. Open online again after signing out, uninstalling or clearing the cache. Some features require a connection.'))+'</dd>';
   const offlineMode=meta._offline||navigator.onLine===false;
   const initialNote=offlineMode?e(t('run_storage_offline')):e(t('run_storage_loading'));
   const dialog=U.modal(t('run_info'),
@@ -132,6 +144,9 @@
    +'<dt>'+t('run_install_path')+'</dt><dd data-info-install-path>'+initialNote+'</dd>'
    +'</dl>'
   );
+  store.pendingCount?.(id,meta.revision,meta.instance).then(count=>{
+   if(dialog.open&&count)dialog.querySelector('[data-info-offline]').prepend(U.text(count+' 项更改待同步。',count+' change(s) pending sync. '));
+  }).catch(()=>{});
   if(offlineMode)return;
   store.storage(id).then(data=>{
    if(!dialog.open)return;
@@ -163,7 +178,7 @@
  };
  clearDataButton.onclick=async()=>{
   if(!meta)return;BSActionDropdown.close(more);
-  if(meta._offline||navigator.onLine===false){BSDialog.toast(t('run_clear_offline'),'error');return;}
+  if(meta._offline||navigator.onLine===false){notify(t('run_clear_offline'),'warning','unavailable');return;}
   if(!await BSDialog.confirm2(t('run_clear_confirm'),{description:t('run_clear_desc'),confirmLabel:t('run_clear_data')}))return;
   clearDataButton.disabled=true;
   const prevStale=stale;stale=true;cancelPhoto?.();operations.length=0;failed=false;banner.hidden=true;activeCloseSockets();
@@ -457,7 +472,9 @@
   }
  async function run(){
   try{
-   meta=await store.snapshot(id);
+   meta=await store.snapshot(id,{cachedOnly:cachedShell});
+   if(cachedShell&&document.body.dataset.localState==='locked')return;
+   pendingWrites=await store.pendingCount?.(id,meta.revision,meta.instance)||0;
    updateIdentity(meta);
    if(meta.spatial?.template)pullRoot.dataset.room=meta.spatial.template;
    values=Object.assign(Object.create(null),meta.values||{});info.disabled=false;exportButton.disabled=false;clearDataButton.disabled=false;document.getElementById("toolRuntimeExportPackage").hidden=meta.distribution!=="files";
@@ -475,6 +492,8 @@
    // its existing sandbox; no credentials, DOM bridge or extra permissions.
    if(voxelView&&meta.spatial?.template)doc.documentElement.setAttribute('data-voxel','');
    const packageTool=meta.distribution==='files',assetRoot=packageTool&&isolated?runtime.origin+'/':location.origin+assetPrefix,policy=doc.createElement('meta');policy.httpEquiv='Content-Security-Policy';
+   const cachedPackage=packageTool&&meta._offline;
+   if(cachedPackage&&(!meta.asset_base?.startsWith(assetPrefix)||!/^\/api\/tool-assets\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\/$/.test(meta.asset_base)))throw Error('offline_unavailable');
    const network=permissionsUI.effective(meta.permissions).network?' http: https: ws: wss:':'',formAction=permissionsUI.effective(meta.permissions).network&&permissionsUI.effective(meta.permissions).forms?'http: https:':"'none'";
    policy.content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: "+assetRoot+network+"; style-src 'unsafe-inline' "+assetRoot+network+"; img-src data: blob: "+assetRoot+network+"; font-src data: "+assetRoot+network+"; media-src blob: data: "+assetRoot+network+"; connect-src "+assetRoot+network+"; form-action "+formAction+"; frame-src 'none'; object-src 'none'";
    doc.head.prepend(policy);
@@ -488,7 +507,7 @@
     const cache=await caches.open('bookstark-tools-v1');
     const resolveAsset=raw=>{
      if(!raw||raw.startsWith('data:')||raw.startsWith('blob:')||raw.startsWith('#'))return null;
-     try{const u=new URL(raw,baseHref);return u.origin===location.origin&&u.pathname.startsWith('/api/tool-assets/')?u.href:null;}catch(_){return null;}
+     try{const u=new URL(raw,baseHref);return u.origin===location.origin&&u.pathname.startsWith(meta.asset_base)?u.href:null;}catch(_){return null;}
     };
     // 1. Inline stylesheets + embed url(...) fonts/images as data: URIs
     for(const link of Array.from(doc.querySelectorAll('link[rel="stylesheet"][href]'))){
@@ -543,7 +562,7 @@
      const reply=(payload,transfer)=>frame.contentWindow?.postMessage({market:token,assetReply:true,request:item.request,...payload},targetOrigin,transfer);
      (async()=>{
       try{
-       if(offlineCacheLimitation()||!packageTool||!meta.asset_base){reply({ok:false});return;}
+       if(offlineCacheLimitation()||!cachedPackage){reply({ok:false});return;}
        const u=new URL(item.url);
        if(u.origin!==location.origin||!u.pathname.startsWith(meta.asset_base)){reply({ok:false});return;}
        const cache=await caches.open('bookstark-tools-v1');
@@ -606,7 +625,7 @@
      task.then(reply).catch(error=>{
       if(error.code==='secret_online_required'){
        reply({error:'secret_online_required'});
-       BSDialog.toast(ToolMarketUI.text('凭据仅支持在线操作。请联网后重试，本机不会保存或自动重发。','Credentials require a connection. Retry online; credentials are not cached or queued.'),'warning');
+       notify(ToolMarketUI.text('凭据仅支持在线操作，请联网后重试','Credentials require a connection. Retry online.'),'warning','unavailable');
        return;
       }
       reply({error:error.message||'storage'});
@@ -651,41 +670,41 @@
     window.visualViewport.addEventListener('resize',syncViewportShell);
     window.visualViewport.addEventListener('scroll',syncViewportShell);
    }
-   const notices=[];
-   if(meta.permissions?.socket_tcp&&!runtime.socket_proxy)notices.push(ToolMarketUI.text('此服务器未开启工具 TCP 代理。','The tool TCP proxy is disabled on this server.'));
-   const note=document.getElementById('toolRuntimeCapabilities');
-   async function refreshOfflineBanner(){
-    const parts=notices.slice();
-    const pending=store.pendingCount?await store.pendingCount(id,meta.revision,meta.instance):0;
-    if(meta._offline||navigator.onLine===false){
-     const offlineLimitation=packageTool?offlineCacheLimitation():'';
-     if(offlineLimitation)parts.push(t(offlineLimitation));
-     parts.push(pending>0
-      ?ToolMarketUI.text('当前离线 · '+pending+' 项更改待联网同步','Offline · '+pending+' change(s) pending sync')
-      :ToolMarketUI.text('当前离线 · 联网后自动同步更改','Offline · Changes sync automatically when online'));
-    }else if(pending>0){
-     parts.push(ToolMarketUI.text('正在同步 '+pending+' 项离线更改…','Syncing '+pending+' offline change(s)…'));
-    }
-    if(parts.length){note.textContent=parts.join(' ');note.hidden=false;}else{note.textContent='';note.hidden=true;}
+   if(!cachedShell&&meta.permissions?.socket_tcp&&!runtime.socket_proxy){
+    const note=document.getElementById('toolRuntimeCapabilities');
+    note.textContent=U.text('此服务器未开启工具 TCP 代理。','The tool TCP proxy is disabled on this server.');
+    note.hidden=false;
    }
-   refreshOfflineBanner();
-   window.addEventListener('tool-offline-queue-changed',ev=>{
-    refreshOfflineBanner();
-    if(ev.detail&&ev.detail.synced>0&&typeof BSDialog!=='undefined'&&BSDialog.toast){
-     BSDialog.toast(ToolMarketUI.text('离线更改已同步到工作区','Offline changes synced to workspace'),'success');
-    }
+   window.addEventListener('tool-offline-queue-changed',async({detail})=>{
+    if(!detail||(detail.toolId&&detail.toolId!==id))return;
+    const count=await store.pendingCount(id,meta.revision,meta.instance);
+    const previous=pendingWrites;
+    pendingWrites=count;
+    if(count&&!previous)queuedNotice();
+    if(previous&&!count&&detail.synced>0)notify(U.text('更改已同步','Changes synced'),'success','synced');
    });
-   window.addEventListener('offline',refreshOfflineBanner);
+   window.addEventListener('offline',()=>{
+    notify(U.text('网络已断开，可继续使用当前工具','Offline. You can keep using this tool.'),'info','offline');
+   });
    window.addEventListener('online',async()=>{
     meta._offline=false;
-    if(store.flushOfflineQueue)await store.flushOfflineQueue(id).catch(()=>{});
-    refreshOfflineBanner();
+    if(!pendingWrites){
+     notify(U.text('网络已恢复','Back online'),'success','online');
+     return;
+    }
+    await store.flushOfflineQueue(id).catch(()=>{});
+    if(await store.pendingCount(id,meta.revision,meta.instance)){
+     notify(U.text('更改仍在本机，稍后再试同步','Changes are still on this device. Retry sync later.'),'warning','unavailable');
+    }
    });
    if(!meta._offline&&!offlineCacheLimitation()&&store.warmToolAssets)store.warmToolAssets(meta);
    const check=async()=>{if(stale||navigator.onLine===false||meta._offline)return;try{const current=await store.get('tools',id);if(!current||current.revision!==meta.revision||current.instance!==meta.instance){stale=true;cancelPhoto?.();closeSockets();frame.remove();showState('stale');}}catch(_){}};
    window.addEventListener('tool-market-changed',check);const timer=setInterval(()=>{if(!document.hidden&&navigator.onLine!==false)check();},15000);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
    if(!meta._offline)store.patch(id,{used:Date.now()}).catch(()=>{});
-  }catch(error){showState(error.message==='not_found'?'not_installed':'failed');}
+  }catch(error){
+   showState(error.message==='not_found'?'not_installed':'failed');
+   if(error.message==='offline_unavailable')message.textContent=U.text('本机没有这个工具的缓存，请联网后打开一次。','No cached copy of this tool. Open it once while online.');
+  }
  }
  run();
 })();

@@ -80,6 +80,69 @@ window.ToolMarketUI = {
 </html>`;
 }
 
+test('installed tools preview the active account while checking installations and catalog', async () => {
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage();
+    await page.route('https://market.example/shares**', route => route.fulfill({
+      contentType: 'text/html', body: buildHarnessHTML('en')
+    }));
+    await page.goto('https://market.example/shares?type=tool&status=installed&layout=list&sort=name');
+    await page.evaluate(() => {
+      document.body.dataset.marketWorkspace = 'member-17';
+      window.BookStarkPublicFeed.updateURL = url => history.replaceState(null, '', url);
+      window.BookStarkLocal = { ready: Promise.resolve(17), read: async () => ({ member_id: 18 }) };
+      window.kept = { id: 17, title: 'Local tool', version: '1', revision: 'r1', instance: 'a' };
+      window.fetchWithCurrentCSRF = async () => Response.json({ tools: [
+        kept, { ...kept, id: -18, instance: 'b', title: 'Local removed' }
+      ] });
+    });
+    await page.addScriptTag({ path: path.join(ROOT, 'static/js/tool-market-store.js') });
+    const blocked = await page.evaluate(async () => {
+      await BookStarkMarketStore.list();
+      const wrongMember = await BookStarkMarketStore.cachedList();
+      BookStarkLocal.read = async () => ({ member_id: 17, auth: true });
+      const expired = await BookStarkMarketStore.cachedList();
+      BookStarkLocal.read = async () => ({ member_id: 17 });
+      window.fetchWithCurrentCSRF = () => new Promise(resolve => {
+        window.releaseList = () => resolve(Response.json({ tools: [kept] }));
+      });
+      ToolMarketUI.api = () => new Promise(resolve => {
+        window.releaseCatalog = () => resolve({ tools: [{ ...kept, revision: 'r2', version: '2' }] });
+      });
+      BookStarkToolMarket.mount(document.getElementById('marketMain'));
+      return [wrongMember, expired];
+    });
+    assert.deepEqual(blocked, [null, null]);
+    const open = page.locator('[data-tool-open="17"]');
+    await open.waitFor();
+    assert.equal(await open.getAttribute('href'), '/tools/run/17');
+    assert.equal(await page.locator('.market-card').count(), 2);
+    assert.equal(await page.locator('.market-card [data-market-action], .market-card [data-tool-pin]').count(), 0);
+    await page.locator('#marketQuery').fill('Local');
+    await open.focus();
+    await page.evaluate(() => releaseList());
+    await page.waitForFunction(() => !!window.releaseCatalog);
+    assert.equal(await page.locator('.market-card').count(), 1, 'removed before catalog resolves');
+    assert.equal(await page.locator('.has-update').count(), 0);
+    await page.evaluate(() => releaseCatalog());
+    await page.locator('#marketItems[aria-busy="false"] .has-update').waitFor();
+    assert.equal(await open.evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.locator('.market-card').count(), 1);
+    const params = new URL(page.url()).searchParams;
+    assert.deepEqual(['status', 'layout', 'sort', 'q'].map(key => params.get(key)), ['installed', 'list', 'name', 'Local']);
+    await page.evaluate(() => {
+      window.fetchWithCurrentCSRF = async () => Response.json({}, { status: 403 });
+      document.getElementById('marketCheck').click();
+    });
+    await page.locator('#marketStatus').waitFor();
+    assert.equal(await page.locator('.market-card').count(), 0);
+    assert.deepEqual(await page.evaluate(() => BookStarkMarketStore.cachedList()), []);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('tool market renders updated time on cards, detail panel, and release history modal', async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {

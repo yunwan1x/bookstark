@@ -10,10 +10,14 @@
             var t = localStorage.getItem('bookstark-theme') || '';
             if (t === 'dark' || t === 'hud' || t === 'glass-dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
                 document.documentElement.setAttribute('data-offline-dark', '1');
+                document.documentElement.dataset.theme = 'dark';
             }
         } catch (_) {}
     })();
     </script>
+    <link rel="stylesheet" href="/static/css/variables.css">
+    <link rel="stylesheet" href="/static/css/components.css">
+    <script src="/static/js/bs-dialog.js"></script>
     <style>
         :root {
             --bg: #f8fafc;
@@ -124,30 +128,6 @@
             align-items: center;
             justify-content: center;
         }
-        .net-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 4px 10px;
-            border-radius: 999px;
-            font-size: 12px;
-            font-weight: 600;
-            background: var(--amber-bg);
-            color: var(--amber-text);
-            border: 1px solid var(--amber-border);
-        }
-        .net-pill.online {
-            background: var(--emerald-bg);
-            color: var(--emerald-text);
-            border-color: var(--emerald-border);
-        }
-        .net-dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: currentColor;
-        }
-
         /* Hero Section */
         .offline-hero {
             padding: 26px 24px 22px;
@@ -376,10 +356,6 @@
                 </span>
                 <span>BookStark</span>
             </div>
-            <div id="netPill" class="net-pill" role="status" aria-live="polite">
-                <span class="net-dot" aria-hidden="true"></span>
-                <span id="netStatusText">离线模式</span>
-            </div>
         </header>
 
         <section class="offline-hero">
@@ -448,16 +424,12 @@
             document.getElementById('backBtn').hidden = false;
         }
 
-        function syncNetState() {
-            var online = navigator.onLine === true;
-            var pill = document.getElementById('netPill');
-            var text = document.getElementById('netStatusText');
-            pill.classList.toggle('online', online);
-            text.textContent = online ? '设备已联网，可重试' : '离线模式';
-        }
-        syncNetState();
-        window.addEventListener('online', syncNetState);
-        window.addEventListener('offline', syncNetState);
+        window.addEventListener('online', function() {
+            window.BSDialog?.offlineToast('网络已恢复，可以重试', 'success', 'online');
+        });
+        window.addEventListener('offline', function() {
+            window.BSDialog?.offlineToast('网络已断开');
+        });
 
         var ICONS = {
             home: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>',

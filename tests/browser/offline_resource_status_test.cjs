@@ -66,7 +66,10 @@ function fixture(t) {
     removeEventListener:(...args) => events.removeEventListener(...args),
     dispatchEvent:event => events.dispatchEvent(event),
     CustomEvent:class extends Event {}, requestIdleCallback:fn => h.idle.push(fn),
-    BookStarkLocal:local, BSDialog:{toast:(...args) => h.toasts.push(args)},
+    BookStarkLocal:local, BSDialog:{
+      toast:(...args) => h.toasts.push(args),
+      offlineToast:(...args) => h.toasts.push(args)
+    },
     BSOfflineQueue:{
       getAllFromQueue:async () => h.legacy ? [
         {member_id:7,url:'/api/item?secret=DO_NOT_RENDER',body:'DO NOT RENDER'},
@@ -266,10 +269,53 @@ test('only actual offline gives a single, non-blocking message without changing 
   env.dispatchEvent(new Event('offline'));
   assert.equal(h.toasts.length, 1);
   assert.equal(h.toasts[0][1], 'info');
-  assert.match(h.toasts[0][0], /自动同步/);
+  assert.equal(h.toasts[0][2], 'offline');
+  assert.match(h.toasts[0][0], /网络已断开/);
   assert.doesNotMatch(h.toasts[0][0], /本机工作区|速记/);
   assert.equal(env.location.origin, 'https://example.test');
   assert.equal(h.replayed + h.noteSyncs, 0);
+});
+test('connection changes, cached content and confirmed writes use distinct, localized notices', async t => {
+  const h = fixture(t), {env} = h;
+  env.document.documentElement.lang = 'en';
+  run(env,'offline-status');
+  const status = env.BookStarkOfflineStatus;
+  env.dispatchEvent(new Event('online'));
+  assert.equal(status.saved('notes'),false);
+  assert.equal(h.toasts.length,0);
+  status.cached();
+  assert.match(h.toasts.at(-1)[0],/local content/);
+  status.cached();
+  assert.equal(h.toasts.length,1,'background retries stay quiet');
+  env.navigator.onLine = false;
+  env.dispatchEvent(new Event('offline'));
+  status.cached();
+  assert.equal(h.toasts.length,2,'do not announce the same outage for each local read');
+  assert.equal(status.saved('notes'),true);
+  assert.match(h.toasts.at(-1)[0],/Saved locally/);
+  env.navigator.onLine = true;
+  env.dispatchEvent(new Event('online'));
+  env.dispatchEvent(new Event('online'));
+  assert.equal(h.toasts.at(-1)[0],'Back online');
+  env.dispatchEvent(signal('bs:local-change',{state:'synced'}));
+  env.dispatchEvent(signal('bs:local-change',{state:'synced'}));
+  env.navigator.onLine = false;
+  env.dispatchEvent(new Event('offline'));
+  assert.deepEqual(h.toasts.map(t=>t[2]),['offline','offline','queued','online','synced','offline']);
+  assert.equal(h.calls.length,0);
+});
+test('a partial sync or account lock never announces completion', t => {
+  const h = fixture(t), {env} = h;
+  run(env,'offline-status');
+  env.navigator.onLine = false;
+  const status = env.BookStarkOfflineStatus;
+  status.saved('tasks');
+  status.saved('bookmarks');
+  env.navigator.onLine = true;
+  status.synced('tasks');
+  env.dispatchEvent(signal('bs:local-change',{state:'locked'}));
+  status.synced('bookmarks');
+  assert.deepEqual(h.toasts.map(t=>t[2]),['queued','queued']);
 });
 test('native pages share the status store, preserve distinct unsent IDs and retire on an epoch change', async t => {
   const h=fixture(t), env=h.env;

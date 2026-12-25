@@ -69,6 +69,7 @@
   const visible = s => current(s) && !s.veiled && !panel.hidden;
   const online = () => host.navigator.onLine !== false;
   function report(state,text) {
+    status.hidden = state === 'offline';
     status.dataset.state = state;
     status.textContent = text;
   }
@@ -108,6 +109,7 @@
       if (!await ownerOK(s)) return;
       const saved = await apply();
       if (!await ownerOK(s)) return;
+      if (saved?.pending) host.BookStarkOfflineStatus?.saved?.('bookmarks', s.retrying);
       after?.(saved);
     } catch (e) {
       if (!current(s)) return;
@@ -230,11 +232,16 @@
       summary.textContent = '书签 · 本机 '+rows.length+' 条'+(data.blocked ? ' · 需要核对' : data.pending ? ' · 待同步' : '');
       coverage.textContent = (s.prepared ? '仅显示私人书签。' : '首次准备尚未完成，仅显示本机已有的私人书签。')+
         '只保存书签信息，不含网页正文。打开原网页需要网络。';
+      if (data.status === 'synced' && !data.pending) host.BookStarkOfflineStatus?.synced?.('bookmarks');
+      s.retrying = data.status === 'retry';
       if (data.status === 'auth') report('auth','本机记录已保留，请重新登录原账号后同步。');
       else if (data.blocked) report('conflict',data.blocked+' 条需要核对 · 本机修改已保留');
       else if (data.pending) report('pending','已存本机 · '+data.pending+' 条待同步');
-      else if (data.status === 'error' || data.status === 'retry') report('retry','暂时无法同步，当前显示本机内容。');
-      else if (data.status === 'offline' || !online()) report('offline','离线 · 正在使用本机内容');
+      else if (data.status === 'error') report('error','暂时无法同步，请稍后重试。');
+      else if (data.status === 'offline' || s.retrying || !online()) {
+        report('offline','');
+        if (panel.open) host.BookStarkOfflineStatus?.cached?.();
+      }
       else if (data.status === 'syncing') report('syncing','正在同步书签…');
       else report('local',s.prepared ? '本机暂无待上传的更改' : '首次准备中');
       if (changed) draw(s);

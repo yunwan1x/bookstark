@@ -27,7 +27,14 @@ const origin = process.env.BOOKSTARK_TEST_ORIGIN;
       await page.unroute('**/api/home?*');calls=0;
       await page.route('**/api/home?*',route=>{calls++;return route.abort('failed');});
       await page.locator('#homeRetry').click();await page.locator('#homeRetry').waitFor({state:'visible'});assert.equal(calls,2,'persistent network error stops after two attempts');
-      await page.unroute('**/api/home?*');await page.locator('#homeRetry').click();await page.waitForSelector('#homeGrid[aria-busy=false] .home-card');
+      await page.unroute('**/api/home?*');
+      // A cached card can appear while the retry is still in flight. Expire
+      // the session only after this request has restored the online overview.
+      const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/home'&&r.status()===200);
+      await page.locator('#homeRetry').click();
+      await refreshed;
+      await page.waitForSelector('#homeGrid[aria-busy=false] .home-card');
+      await page.waitForFunction(()=>document.querySelectorAll('[data-home-filter]').length===7);
       await context.clearCookies();await page.locator('#homeSortToggle').click();await page.waitForURL('**/login');
       assert.deepEqual(errors,[]);console.log('PASS read-only retry limit, HTTP errors, manual retry and session expiry');return;
     }

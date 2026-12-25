@@ -82,7 +82,7 @@
       throw Error('account-changed');
     const id = name === 'tasks' ? 'task_id' : 'bookmark_id';
     const ids = new Map();
-    let snapshot, generation = 0, serial = 0, covered = false;
+    let snapshot, generation = 0, serial = 0, covered = false, retrying = false;
     function project(row) {
       if (row.member_id !== owner.member_id || row.epoch !== owner.epoch ||
           row.is_public || row.shared || row.is_shared || row.topic_id || row.parent_id)
@@ -101,6 +101,13 @@
           r.key !== snapshot.rows[i].key || r.revision !== snapshot.rows[i].revision);
       snapshot = {...data, rows};
       if (changed || force) callbacks.change(snapshot);
+      if (data.status === 'retry' || data.status === 'offline') {
+        if (!retrying && (rows.length || data.prepared)) host.BookStarkOfflineStatus?.cached?.();
+        retrying = true;
+      } else if (data.status === 'synced' && !data.pending) {
+        retrying = false;
+        host.BookStarkOfflineStatus?.synced?.(name);
+      }
     }
     // Never let an event that started in another login reveal a stale view.
     function veil() {
@@ -145,7 +152,9 @@
       const saved = await instance.saveFields(Array.isArray(inputs) ? inputs : [inputs], row?.localBase);
       await verify();
       if (covered) throw Error('resource-changed');
-      return project(saved);
+      const result = project(saved);
+      host.BookStarkOfflineStatus?.saved?.(name, retrying);
+      return result;
     }
     return Object.freeze({member:owner.member_id, change, verify, sync:instance.sync,
       get data() { return retired || covered ? null : snapshot; }});

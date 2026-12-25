@@ -78,6 +78,7 @@ test('independent area, partial coverage, local search and no requests triggered
   assert.equal(work.textContent,'unchanged');
   assert.equal($('panel').hidden,false);
   assert.equal($('status').dataset.state,'offline');
+  assert.equal($('status').hidden,true);
   assert.match($('coverage').textContent,/尚未完成/);
   assert.equal($('list').children.length,1);
   assert.match($('list').textContent,/<test>/);
@@ -107,6 +108,7 @@ test('create is single-flight, retains newer input, explicit done and date assig
   await pending;
   assert.equal($('content').value,'下一件');
   assert.equal($('status').dataset.state,'pending');
+  assert.equal($('status').hidden,false);
   assert.equal(calls[1].op.due_date,'2028-02-29');
   assert.equal(calls[1].op.done,false);
   for (const desired of [true,false]) {

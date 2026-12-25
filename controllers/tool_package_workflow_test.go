@@ -217,9 +217,37 @@ func TestToolPackageWorkflowPublishesInstallsAndUpdatesWithoutArticles(t *testin
 		if w.Code != 200 || w.Header().Get("ETag") != etag || w.Header().Get("Cache-Control") != "private, no-cache" {
 			t.Fatalf("asset lacks private revalidation: %s, %d %v", url, w.Code, w.Header())
 		}
+		if w.Header().Get("X-BookStark-Offline-Asset") != "" {
+			t.Fatal("an asset URL alone should not authorize an offline copy")
+		}
 		w = getAsset(url, etag)
 		if w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("Content-Security-Policy") == "" {
 			t.Fatalf("cached asset must return 304 with its sandbox policy: %s, %d %s", url, w.Code, w.Body.String())
+		}
+	}
+	session, err := middleware.GenerateToken(1, conf.App.AdminAccount, middleware.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		cookie, member, validator string
+		status                    int
+	}{
+		{"", "1", "", 403},
+		{session, "2", etag, 403},
+		{session, "1", "", 200},
+		{session, "1", etag, 304},
+	} {
+		req := httptest.NewRequest("GET", assetURL, nil)
+		req.AddCookie(&http.Cookie{Name: "token", Value: tc.cookie})
+		req.Header.Set("X-BookStark-Offline-Member", tc.member)
+		req.Header.Set("If-None-Match", tc.validator)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		grant := resp.Header().Get("X-BookStark-Offline-Asset")
+		if resp.Code != tc.status || (tc.status == 403 && grant != "") ||
+			(tc.status != 403 && (grant != first.AssetBase || resp.Header().Get("Cache-Control") != "private, no-cache")) {
+			t.Fatalf("unexpected offline asset grant: status=%d grant=%q", resp.Code, grant)
 		}
 	}
 	for name, expected := range files {

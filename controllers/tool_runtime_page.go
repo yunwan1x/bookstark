@@ -64,6 +64,17 @@ func toolRuntimeLoginReturn(raw string) (string, bool) {
 	return path + "?return=" + url.QueryEscape(list), true
 }
 
+// OfflineToolsShell is shared by installed-tool lists and runtimes. Its
+// anonymous layout has no install identity, runtime token or request data.
+func OfflineToolsShell(c *gin.Context) {
+	data := offlineShellData("tools")
+	data["PermissionCatalog"] = models.ToolPermissionCatalog
+	data["ToolID"] = 0
+	c.Header("Cache-Control", "public, max-age=0, must-revalidate")
+	c.Header("X-BookStark-Shell", "tools-v1")
+	c.HTML(http.StatusOK, "tool_runtime.html", data)
+}
+
 func ToolRuntimePage(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id == 0 {

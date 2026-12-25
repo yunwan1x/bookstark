@@ -656,7 +656,7 @@
             if (task.blocked) { toast('这条待办有冲突，请先核对。','warning'); return; }
             if (task.localBase && ['children','add-child','delete'].includes(action) &&
                 (task.pending || task.task_id <= 0 || window.navigator?.onLine === false)) {
-                toast('此操作需联网且待办已同步。','warning');
+                window.BookStarkOfflineStatus?.unavailable?.('请联网并同步待办后重试', 'Connect and sync this task first.');
                 return;
             }
             if (action === 'toggle-done') toggleDone(task);

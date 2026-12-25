@@ -130,10 +130,10 @@
     });
   }
 
-  function idbGetAll(storeName){
+  function idbGetAll(storeName,range){
     return openDB().then(db=>!db?[]:new Promise(resolve=>{
       try{
-        const tx=db.transaction(storeName,'readonly'),req=tx.objectStore(storeName).getAll();
+        const tx=db.transaction(storeName,'readonly'),req=tx.objectStore(storeName).getAll(range);
         req.onsuccess=()=>resolve(req.result||[]);
         req.onerror=()=>resolve([]);
       }catch(_){resolve([]);}
@@ -158,6 +158,7 @@
           const rec=read.result;
           if(!sameInstall(rec?.data,item.revision,item.instance))return;
           rec.data.values=applyValueOp(rec.data.values,item.op,item.key,item.value);
+          rec.validatedAt??=rec.updatedAt;
           rec.updatedAt=Date.now();
           store.put(rec);
         };
@@ -239,7 +240,10 @@
   async function request(path,method='GET',body,headers,onProgress){
     if(!authenticated)throw Error('login');
     if(navigator.onLine===false)throw new TypeError('offline');
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),150000);
+    // A conditional launch already has the installed entry on this device.
+    // Keep long timeouts for first downloads, upgrades and all writes.
+    const validating=method==='GET'&&headers?.['X-BookStark-Tool-Content'];
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),validating?5000:150000);
     try{
       const options={method,cache:'no-store',redirect:'error',signal:controller.signal,headers:{...headers,...ownerHeaders}};
       if(body!==undefined){
@@ -281,6 +285,7 @@
     const rec=await idbGet('runtimes',runtimeKey(id));
     if(!sameInstall(rec?.data,revision,instance))return;
     rec.data.values=applyValueOp(rec.data.values,op,key,value);
+    rec.validatedAt??=rec.updatedAt;
     rec.updatedAt=Date.now();
     await idbPut('runtimes',rec);
   }
@@ -444,16 +449,34 @@
     }
   }
 
-  async function list(){
+  async function cachedList(){
+    try{
+      const local=window.BookStarkLocal;
+      if(!authenticated||!local||await local.ready!==Number(member))return null;
+      const cached=await idbGet('lists',workspace);
+      if(cached?.workspace!==workspace||!Array.isArray(cached.tools))return null;
+      // read() checks the active account and session epoch in the same transaction.
+      const account=await local.read(true);
+      if(account?.member_id!==Number(member)||account.auth||document.body.dataset.marketWorkspace!==workspace)return null;
+      return cached.tools.filter(tool=>Number.isSafeInteger(tool?.id)&&tool.id&&tool.revision&&tool.instance);
+    }catch(_){return null;}
+  }
+
+  let listVersion=0;
+  async function list({onFallback}={}){
     if(!authenticated)return [];
+    const version=++listVersion;
     try{
       const tools=(await request('')).tools||[];
-      await idbPut('lists',{workspace,tools,updatedAt:Date.now()});
+      if(version===listVersion)await idbPut('lists',{workspace,tools,updatedAt:Date.now()});
       return tools;
     }catch(err){
+      if(version===listVersion&&(err.httpStatus===401||err.httpStatus===403)){
+        await idbPut('lists',{workspace,tools:[],updatedAt:Date.now()});
+      }
       if(!isNetworkFailure(err))throw err;
-      const cached=await idbGet('lists',workspace);
-      if(cached&&Array.isArray(cached.tools))return cached.tools;
+      const cached=await cachedList();
+      if(cached){onFallback?.();return cached;}
       throw err;
     }
   }
@@ -465,17 +488,43 @@
       if(error.message==='not_found')return undefined;
       if(isNetworkFailure(error)){
         const cached=await idbGet('runtimes',runtimeKey(id));
-        if(cached?.data)return {...cached.data,values:await mapValues(cached.data.values,unpackValue)};
+        if(currentRuntime(cached,await idbGet('lists',workspace)))return {...cached.data,values:await mapValues(cached.data.values,unpackValue)};
       }
       throw error;
     }
   }
 
-  async function snapshot(id){
-    if(navigator.onLine!==false){
+  // A newer server list can revoke an installation. Offline edits advance
+  // updatedAt, but never validatedAt, so editing cannot revive a stale copy.
+  function currentRuntime(record,list){
+    const data=record?.data;
+    if(!authenticated||record?.workspace!==workspace||!data?.instance||!data.revision||
+       !Number.isSafeInteger(data.id)||!data.id||record.key!==runtimeKey(data.id))return false;
+    if(!list||!Array.isArray(list.tools)||list.updatedAt<(record.validatedAt??record.updatedAt))return true;
+    return list.tools.some(tool=>tool.id===data.id&&sameInstall(tool,data.revision,data.instance));
+  }
+
+  async function cachedTools(){
+    if(!authenticated||typeof indexedDB==='undefined')return [];
+    const list=await idbGet('lists',workspace);
+    const records=await idbGetAll('runtimes',IDBKeyRange.bound(workspace+':',workspace+':\uffff'));
+    return records.filter(record=>currentRuntime(record,list))
+      .map(({data:{id,title,description,version,icon,icon_style,icon_color},updatedAt})=>
+        ({id,title,description,version,icon,icon_style,icon_color,updatedAt}))
+      .sort((a,b)=>b.updatedAt-a.updatedAt);
+  }
+
+  async function snapshot(id,{cachedOnly=false}={}){
+    if(!cachedOnly&&navigator.onLine!==false){
       try{await flushOfflineQueue(id);}catch(_){}
     }
-    const cached=(await idbGet('runtimes',runtimeKey(id)))?.data;
+    const record=await idbGet('runtimes',runtimeKey(id)),cached=record?.data;
+    async function offlineSnapshot(){
+      if(!currentRuntime(record,await idbGet('lists',workspace)))throw Error('offline_unavailable');
+      const values=await applyPendingDataOps(id,cached.values,cached.revision,cached.instance);
+      return {...cached,_offline:true,values:await mapValues(values,unpackValue)};
+    }
+    if(cachedOnly||navigator.onLine===false)return offlineSnapshot();
     try{
       const path='/'+id+'?part=runtime';
       const hint=typeof cached?.content==='string'&&cached.revision&&cached.asset_base
@@ -494,16 +543,13 @@
       const merged=await applyPendingDataOps(id,data.values,data.revision,data.instance);
       data.values=await mapValues(merged,unpackValue);
       const packed=await mapValues(merged,packValue);
-      await idbPut('runtimes',{key:runtimeKey(id),workspace,toolId:Number(id),data:{...data,values:packed},updatedAt:Date.now()});
+      const now=Date.now();
+      await idbPut('runtimes',{key:runtimeKey(id),workspace,toolId:Number(id),data:{...data,values:packed},updatedAt:now,validatedAt:now});
       return data;
     }catch(err){
-      if(!isNetworkFailure(err))throw err;
-      if(cached){
-        const copy=Object.assign({},cached,{_offline:true,values:await applyPendingDataOps(id,cached.values,cached.revision,cached.instance)});
-        copy.values=await mapValues(copy.values,unpackValue);
-        return copy;
-      }
-      throw err;
+      // An explicit HTTP refusal must never be hidden by a cached snapshot.
+      if(!isNetworkFailure(err)&&!(cached&&!err.httpStatus&&err.name==='AbortError'))throw err;
+      return offlineSnapshot();
     }
   }
 
@@ -759,15 +805,21 @@
     }
   }
 
-  // A CacheStorage hit is not revalidation.
-  function reusableToolAsset(r){
-    return r && r.status===200 && !r.redirected &&
-      !/(?:^|,)\s*(?:private|no-store|no-cache|must-revalidate)\b/i.test(r.headers.get('Cache-Control')||'') &&
-      !/(?:^|,)\s*(?:cookie|authorization|\*)\s*(?:,|$)/i.test(r.headers.get('Vary')||'');
+  // The offline package is separate from HTTP caching. A private asset needs
+  // explicit owner approval for this exact installation and asset epoch.
+  function offlineAssetAllowed(r,assetBase){
+    const policy=r.headers.get('Cache-Control')||'';
+    if(r.redirected||/(?:^|,)\s*(?:no-store|must-revalidate)\b/i.test(policy)||
+       /(?:^|,)\s*(?:cookie|authorization|\*)\s*(?:,|$)/i.test(r.headers.get('Vary')||''))return false;
+    return r.headers.get('X-BookStark-Offline-Asset')===assetBase||
+      !/(?:^|,)\s*(?:private|no-cache)\b/i.test(policy);
   }
   async function warmToolAssets(meta){
-    if(!meta||meta._offline||meta.distribution!=='files'||!meta.asset_base||typeof caches==='undefined')return;
+    if(!authenticated||!meta||meta._offline||meta.distribution!=='files'||!meta.asset_base||typeof caches==='undefined')return;
     try{
+      const match=/^\/api\/tool-assets\/([a-zA-Z0-9_-]+)\/[a-zA-Z0-9_-]+\/$/.exec(meta.asset_base);
+      if(!match||match[1]!==meta.instance)return;
+      const inPackage=url=>url.origin===location.origin&&url.pathname.startsWith(meta.asset_base);
       const assetBaseUrl=new URL(meta.asset_base,location.origin).href;
       const base=new URL('./',new URL(meta.entry||'index.html',assetBaseUrl)).href;
       const doc=new DOMParser().parseFromString(meta.content||'','text/html');
@@ -777,7 +829,7 @@
         if(!raw||raw.startsWith('data:')||raw.startsWith('blob:')||raw.startsWith('#'))return;
         try{
           const resolved=new URL(raw,base);
-          if(resolved.origin===location.origin&&resolved.pathname.startsWith('/api/tool-assets/'))urls.add(resolved.href);
+          if(inPackage(resolved))urls.add(resolved.href);
         }catch(_){}
       });
       // Also warm declared package assets (e.g. runtime JSON/WASM/module files loaded via fetch/import)
@@ -787,19 +839,23 @@
           try{
             const encoded=rel.split('/').map(encodeURIComponent).join('/');
             const resolved=new URL(encoded,assetBaseUrl);
-            if(resolved.origin===location.origin&&resolved.pathname.startsWith('/api/tool-assets/'))urls.add(resolved.href);
+            if(inPackage(resolved))urls.add(resolved.href);
           }catch(_){}
         }
       }
       const cache=await caches.open('bookstark-tools-v1');
       async function warm(href){
         const cached=await cache.match(href);
-        if(reusableToolAsset(cached))return cached;
-        const resp=await fetch(href,{credentials:'same-origin',cache:'no-cache'});
-        if(reusableToolAsset(resp))await cache.put(href,resp.clone());
-        else if(cached&&([401,403,404,410].includes(resp.status)||resp.redirected||
+        const headers={...ownerHeaders};
+        const etag=cached?.headers.get('ETag');
+        if(etag&&offlineAssetAllowed(cached,meta.asset_base))headers['If-None-Match']=etag;
+        const resp=await fetch(href,{headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'manual'});
+        if(offlineAssetAllowed(resp,meta.asset_base)){
+          if(resp.status===304&&etag&&headers['If-None-Match']&&resp.headers.get('ETag')===etag)return cached;
+          if(resp.status===200){await cache.put(href,resp.clone());return resp;}
+        }
+        if(cached&&(resp.type==='opaqueredirect'||[200,304,401,403,404,410].includes(resp.status)||
           /(?:^|,)\s*no-store\b/i.test(resp.headers.get('Cache-Control')||'')))await cache.delete(href);
-        return resp;
       }
       const cssUrls=[];
       async function runBatch(list,worker,concurrency=4){
@@ -830,7 +886,7 @@
             if(!raw||raw.startsWith('data:')||raw.startsWith('blob:'))continue;
             try{
               const resolved=new URL(raw,item.href);
-              if(resolved.origin===location.origin&&resolved.pathname.startsWith('/api/tool-assets/'))subUrls.add(resolved.href);
+              if(inPackage(resolved)&&!urls.has(resolved.href))subUrls.add(resolved.href);
             }catch(_){}
           }
         }catch(_){}
@@ -859,8 +915,8 @@
   });
 
   window.BookStarkMarketStore={
-    authenticated,list,get,install,remove,patch,writeData,database,storage,clearData,file,fileOperation,
-    snapshot,flushOfflineQueue,pendingCount,warmToolAssets,clearOfflineData,
+    authenticated,list,cachedList,get,install,remove,patch,writeData,database,storage,clearData,file,fileOperation,
+    snapshot,cachedTools,flushOfflineQueue,pendingCount,warmToolAssets,clearOfflineData,
     toolUsage,setPinned,markOpened
   };
 })();

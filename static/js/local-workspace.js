@@ -19,7 +19,7 @@
   const text = $('content'), list = $('notes'), search = $('search');
   const retention = $('retention'), backup = $('backup'), message = $('storage-message');
   let changing = false, exporting = false;
-  let rows = [], prepared = false, searchTimer;
+  let rows = [], prepared = false, searchTimer, retrying = false;
   function filter() {
     const term = search.value.trim().toLowerCase();
     const matches = term ? rows.filter(r => (r.blog_title || '').toLowerCase().includes(term) ||
@@ -46,6 +46,7 @@
   let selected, dirty = false, write, debounce, saveNotice, storageDisabled = false;
   let revision = 0, renderID = 0, choiceID = 0, editorID = 0, mode = 'loading';
   function status(state, message) {
+    $('status').hidden = state === 'offline';
     $('status').dataset.state = state;
     $('status').textContent = message;
   }
@@ -118,9 +119,12 @@
     else if (dirty) status('pending','正在保存到本机…');
     else if (data.auth) status('auth','本机已保存 · 重新登录原账号后同步');
     else if (data.notes.some(n => n.issue === 'blocked')) status('conflict','部分更改需处理，原文已保留在本机');
-    else if (data.pending) status('pending',(navigator.onLine === false ? '离线，' : mode === 'retry' ? '连接失败，' : '')+'本机已保存 · '+data.pending+' 条待同步');
+    else if (data.pending) status('pending','本机已保存 · '+data.pending+' 条待同步');
     else if (data.notes.some(n => n.issue === 'copied')) status('conflict','版本冲突，已另存一份并同步');
-    else if (mode === 'retry' || navigator.onLine === false) status('pending','离线 · 正在使用本机内容');
+    else if (retrying || navigator.onLine === false) {
+      status('offline','');
+      window.BookStarkOfflineStatus?.cached?.();
+    }
     else if (!data.prepared || mode === 'syncing') status('syncing','正在同步…');
     else status('synced','已同步');
     $('login').hidden = !data.auth;
@@ -175,7 +179,10 @@
           selected = row;
           dirty = localRevision !== revision;
         }
-        if (current()) status('pending','本机已保存');
+        if (current()) {
+          status('pending','本机已保存');
+          window.BookStarkOfflineStatus?.saved?.('notes', retrying);
+        }
       } catch (error) {
         if (!current()) throw error;
         clearTimeout(debounce);
@@ -240,6 +247,8 @@
   $('sync').onclick = () => local.sync().catch(() => {});
   window.addEventListener('bs:local-change', e => {
     mode = e.detail.state;
+    if (mode === 'retry') retrying = true;
+    if (mode === 'synced' || mode === 'locked') retrying = false;
     if (mode === 'locked') { ++renderID; view('locked'); return; }
     paint().catch(failure);
   });

@@ -502,7 +502,15 @@
     }});
   }
 
-  const api = Object.freeze({open});
+  // A warm-navigation probe needs only the first key, never a private row.
+  async function hasRows(resource, member) {
+    const db = await connect();
+    try {
+      const tx = db.transaction('entities', 'readonly');
+      return !!await req(tx.objectStore('entities').index('scope').getKey([resource, member]));
+    } finally { db.close(); }
+  }
+  const api = Object.freeze({open, hasRows});
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else host.BookStarkResourceStore = api;
 })(globalThis);

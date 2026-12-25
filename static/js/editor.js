@@ -5123,7 +5123,7 @@
           }
           forgetRememberedBlogPassword(pwd);
           return OfflineBlogVault.load(blogId, pwd).then(function(content) {
-            BookStarkEditor.toast('已从本地加密缓存打开', 'info');
+            window.BookStarkOfflineStatus?.encrypted?.();
             rememberBlogPassword(pwd);
             return content;
           }).catch(function(localErr) {
@@ -5161,7 +5161,7 @@
           throw err;
         }
         return OfflineBlogVault.load(blogId, pwd).then(function(content) {
-          BookStarkEditor.toast('已从本地加密缓存打开', 'info');
+          window.BookStarkOfflineStatus?.encrypted?.();
           rememberBlogPassword(pwd);
           return content;
         }).catch(function(localErr) {

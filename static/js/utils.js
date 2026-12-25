@@ -378,7 +378,7 @@ function csrfFetch(url, options) {
         // When the Service Worker intercepts an offline mutation and returns 202,
         // still notify the user, register Background Sync, and refresh queue UI.
         if (response && response.headers && response.headers.get('X-Offline-Queued') === 'true' && window.BSOfflineQueue) {
-            window.BSOfflineQueue.showOfflineToast('网络不可用，操作已保存，恢复后将自动提交');
+            window.BSOfflineQueue.showOfflineToast();
             window.BSOfflineQueue.registerSync();
             try { window.dispatchEvent(new CustomEvent('bs:offline-queue-change', { detail: { action: 'add', source: 'sw' } })); } catch (_) {}
         }
@@ -389,7 +389,7 @@ function csrfFetch(url, options) {
           var headers = {};
           new Headers(options.headers || {}).forEach(function(value, key) { headers[key] = value; });
           return window.BSOfflineQueue.addToQueue(url, method, headers, options.body || null).then(function() {
-            window.BSOfflineQueue.showOfflineToast('网络不可用，操作已保存，恢复后将自动提交');
+            window.BSOfflineQueue.showOfflineToast();
             window.BSOfflineQueue.registerSync();
             // Local acceptance is not server success.
             return new Response(JSON.stringify({code: 202, offlineQueued: true, message: '操作已保存到离线队列'}), {
@@ -520,13 +520,13 @@ window.BookStarkErrors = (function() {
         var now = Date.now();
         if (now - lastStaleToastAt < 8000) return;
         lastStaleToastAt = now;
-        var message = '网络不可用，正在显示缓存数据，可能不是最新';
-        if (typeof window.__ === 'function') {
-            message = window.__('offline.cache_stale') || message;
+        var message = window.__?.('offline.cache_stale');
+        if (!message || message === 'offline.cache_stale') {
+            message = /^en\b/i.test(window.__currentLang || document.documentElement.lang)
+                ? 'Showing cached data. It may be out of date.' : '正在使用缓存，内容可能不是最新';
         }
-        if (window.BSDialog && BSDialog.toast) {
-            BSDialog.toast(message, 'warning', 3500);
-        }
+        if (window.BSDialog?.offlineToast) window.BSDialog.offlineToast(message, 'info', 'offline');
+        else window.BSDialog?.toast?.(message, 'info');
     });
 })();
 

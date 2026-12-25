@@ -225,6 +225,7 @@ func Setup() *gin.Engine {
 	r.GET("/bookmarks", middleware.OptionalAuth(), middleware.CSRFMiddleware(), middleware.VisitLog(), controllers.BookmarksPage)
 	// Browser-local creation tools (no server persistence).
 	r.GET("/tools", middleware.OptionalAuth(), middleware.CSRFMiddleware(), controllers.LocalToolsPage)
+	r.GET("/pwa/shell/tools", controllers.OfflineToolsShell)
 	r.GET("/market", middleware.OptionalAuth(), middleware.CSRFMiddleware(), controllers.ToolMarketPage)
 	r.GET("/tools/run/:id", middleware.OptionalAuth(), middleware.CSRFMiddleware(), controllers.ToolRuntimePage)
 	r.GET("/api/tool-package-assets/:token/*filepath", middleware.OptionalAuth(), controllers.ServePublishedToolPackage)

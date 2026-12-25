@@ -5,8 +5,35 @@
   var state = { items: [], unavailable: true, count: 0, syncing: false, records: [], online: navigator.onLine !== false, probing: false };
   var refreshId = 0, refreshTimer, bound;
   var manual = false;
-  var offlineToastShown = false;
+  var offlineToastShown = false, cachedToastShown = false;
+  var localQueued = new Set();
   var views = [];
+
+  function notice(zh, en, type, key) {
+    var lang = window.__currentLang || document.documentElement?.lang;
+    var message = /^en\b/i.test(lang) ? en : zh;
+    if (window.BSDialog?.offlineToast) window.BSDialog.offlineToast(message, type, key);
+    else window.BSDialog?.toast?.(message, type);
+  }
+
+  // A request can fail while the browser still reports an active connection.
+  // Announce cached content only when the page actually rendered its local copy.
+  function cached() {
+    if (navigator.onLine === false || cachedToastShown) return;
+    cachedToastShown = true;
+    notice('正在使用本机内容', 'Showing local content', 'info', 'offline');
+  }
+  function saved(resource, retry) {
+    if (navigator.onLine !== false && !retry) return false;
+    localQueued.add(resource);
+    notice('已存到本机，联网后自动同步', 'Saved locally. Will sync when online.', 'info', 'queued');
+    return true;
+  }
+  function synced(resource) {
+    if (localQueued.delete(resource) && !localQueued.size && !manual) {
+      notice('更改已同步', 'Changes synced', 'success', 'synced');
+    }
+  }
 
   function statusPanelHTML(withClose) {
     return '' +
@@ -198,11 +225,11 @@
     }
     var warning = failed || state.count || state.unavailable || state.locked || needsAuth() ||
       state.online === false || conflict() || failedSync() || incomplete();
-    var msg = state.locked ? '已锁定' : needsAuth() ? '请重新登录原账号后同步' :
-      conflict() ? '仍有更改需要核对' : state.count ? '仍有更改待同步' :
-      state.unavailable || failedSync() ? '暂时无法确认同步结果' : incomplete() ? '部分本机内容尚未准备完成' :
-      warning ? '暂时无法确认同步结果' : '同步完成';
-    window.BSDialog?.toast?.(msg, warning ? 'warning' : 'success');
+    var msg = state.locked ? ['已锁定', 'Locked'] : needsAuth() ? ['请登录原账号后同步', 'Sign back in to sync.'] :
+      conflict() ? ['仍有更改需要核对', 'Some changes need review.'] : state.count ? ['仍有更改待同步', 'Some changes are still pending.'] :
+      !state.unavailable && !failedSync() && incomplete() ? ['部分本机内容尚未准备完成', 'Some local content is not ready.'] :
+      warning ? ['暂时无法确认同步结果', 'Could not confirm sync.'] : ['同步完成', 'Sync complete'];
+    notice(msg[0], msg[1], warning ? 'warning' : 'success', warning ? 'error' : 'synced');
   }
 
   function setText(node, text) {
@@ -377,23 +404,30 @@
   }
 
   function announceOffline() {
-    if (offlineToastShown || navigator.onLine !== false || !window.BSDialog?.toast) return;
+    if (offlineToastShown || navigator.onLine !== false) return;
     offlineToastShown = true;
-    window.BSDialog.toast('网络已断开，支持离线的更改会在联网后自动同步', 'info', 3500);
+    notice('网络已断开，可继续使用本机内容', 'Offline. Local content is still available.', 'info', 'offline');
   }
 
   window.addEventListener('online', function() {
-    setTimeout(function() { refreshWithProbe(); }, 500);
+    if (navigator.onLine === false) return;
+    state.online = true;
+    if (offlineToastShown) notice('网络已恢复', 'Back online', 'success', 'online');
+    offlineToastShown = cachedToastShown = false;
+    if (views.length) setTimeout(function() { refreshWithProbe(); }, 500);
   });
   window.addEventListener('offline', function() {
+    if (navigator.onLine !== false) return;
     state.online = false;
     state.probing = false;
     announceOffline();
-    refresh({ probe: false });
+    if (views.length) refresh({ probe: false });
   });
   window.addEventListener('bs:local-change', function(event) {
     state.localState = event.detail?.state;
+    if (state.localState === 'synced') synced('notes');
     if (state.localState === 'locked') {
+      localQueued.clear();
       clearTimeout(refreshTimer);
       refreshId++;
       clearStatus(true);
@@ -423,6 +457,15 @@
   });
 
   window.BookStarkOfflineStatus = {
+    cached: cached,
+    encrypted: function() {
+      notice('已从本机加密缓存打开', 'Opened from encrypted cache', 'info', 'offline');
+    },
+    unavailable: function(zh, en) {
+      notice(zh, en, 'warning', 'unavailable');
+    },
+    saved: saved,
+    synced: synced,
     refresh: refresh,
     probe: refreshWithProbe,
     open: function() {

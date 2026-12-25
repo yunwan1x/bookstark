@@ -2,14 +2,53 @@ package controllers_test
 
 import (
 	"bookstark/models"
+	"bytes"
 	"encoding/json"
 	"html"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+func TestOfflineToolsShellNeverContainsMemberData(t *testing.T) {
+	app, _ := initAssetControllerTest(t)
+	user := testOfflineBrowser(t, app, 1)
+	tool := models.InstalledTool{ID: 12, Title: "PRIVATE_TOOL_TITLE", Content: "PRIVATE_TOOL_HTML", Revision: strings.Repeat("a", 64)}
+	if err := models.SaveInstalledTool(1, tool, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	guest := (offlineBrowser{t: t, app: app}).request("/pwa/shell/tools", nil, 200)
+	req := httptest.NewRequest("GET", "/pwa/shell/tools?member_id=1&id=12&return=NEVER_REFLECT", nil)
+	for k, v := range map[string]string{"token": user.token, "csrf_token": user.csrf, "lang": "en"} {
+		req.AddCookie(&http.Cookie{Name: k, Value: v})
+	}
+	w := httptest.NewRecorder()
+	app.ServeHTTP(w, req)
+	if w.Code != 200 || w.Header().Get("X-BookStark-Shell") != "tools-v1" || !strings.HasPrefix(w.Header().Get("Cache-Control"), "public,") ||
+		len(w.Result().Cookies()) != 0 || !bytes.Equal(w.Body.Bytes(), guest.Body.Bytes()) {
+		t.Fatal("tool shell must be identical for guests and authenticated users")
+	}
+	body := w.Body.String()
+	for _, secret := range []string{"NEVER_REFLECT", tool.Title, tool.Content, tool.Revision, user.token, user.csrf, "data-member=\"1\"", "data-market-workspace=\"member-1\"", "ZgotmplZ"} {
+		if strings.Contains(body, secret) {
+			t.Fatal("private data or template error in tool shell")
+		}
+	}
+	for _, want := range []string{"data-local-state=\"loading\"", "/static/js/local-first.js?", "/static/js/tool-runner.js?"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing tool shell dependency %q", want)
+		}
+	}
+	for _, path := range []string{"/tools/run/12", "/shares?type=tool&status=installed"} {
+		normal := user.request(path, nil, 200)
+		if normal.Header().Get("Cache-Control") != "private, no-store" || normal.Header().Get("X-BookStark-Shell") != "" {
+			t.Fatalf("%s must stay private", path)
+		}
+	}
+}
 
 func TestToolRuntimeLoginReturn(t *testing.T) {
 	router, _ := initAssetControllerTest(t)

@@ -2568,12 +2568,12 @@ var enMessages = map[string]string{
 	"dialog.ok":      "Got it",
 
 	// --- offline queue ---
-	"offline.queued":         "Offline – action saved, will sync when back online",
+	"offline.queued":         "Saved locally. Will sync when online.",
 	"offline.queued_msg":     "Action saved to offline queue",
 	"offline.sync.success":   "{n} actions synced",
 	"offline.sync.failed":    "{n} actions failed",
 	"offline.sync.replay":    "{n} offline actions synced",
-	"offline.cache_stale":    "Offline - showing cached data that may be out of date",
+	"offline.cache_stale":    "Showing cached data. It may be out of date.",
 	"offline.synced":         "actions synced",
 	"offline.failed":         "actions failed",
 	"offline.synced_on_load": "offline actions synced",

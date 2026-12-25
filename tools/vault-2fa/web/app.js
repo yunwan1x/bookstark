@@ -12,6 +12,8 @@
     zh: {
       appTitle: '密码箱 & 2FA',
       e2eeBadge: '前端零知识加密',
+      vaultReadFailed: '暂时无法读取密码箱，请确认网络连接后重试。',
+      retryVaultLoad: '重试',
       setupTitle: '设置前端主密码',
       setupSubtitle:
         '密码箱在浏览器本地使用 PBKDF2-SHA256 与 AES-256-GCM 加密后同步至当前工作区，服务端不保存明文与主密码。',
@@ -202,6 +204,8 @@
     en: {
       appTitle: 'Vault & 2FA',
       e2eeBadge: 'Zero-Knowledge E2EE',
+      vaultReadFailed: 'Cannot load your vault. Check your connection and retry.',
+      retryVaultLoad: 'Retry',
       setupTitle: 'Set Master Password',
       setupSubtitle:
         'Your vault is encrypted locally with PBKDF2-SHA256 & AES-256-GCM before syncing to your workspace. The server never sees plaintext or your master password.',
@@ -612,8 +616,14 @@
     $('vaultHttpNotice').hidden = Boolean(cryptoError) || window.isSecureContext !== false;
     $('vaultCryptoNotice').hidden = !cryptoError;
     $('vaultCryptoNotice').textContent = cryptoError ? t(cryptoError) : '';
-    $('lockForm').hidden = Boolean(cryptoError);
-    $('restoreBackupFromLock').hidden = Boolean(cryptoError);
+    const unavailable = state.mode === 'unavailable';
+    $('retryVaultLoad').hidden = !unavailable;
+    $('lockForm').hidden = $('restoreBackupFromLock').closest('.lock-footer').hidden = Boolean(cryptoError) || unavailable;
+    if (unavailable) {
+      $('lockTitle').textContent = t('appTitle');
+      $('lockSubtitle').textContent = t('vaultReadFailed');
+      return;
+    }
     if (cryptoError) {
       $('lockTitle').textContent = t('appTitle');
       $('lockSubtitle').hidden = true;
@@ -2092,7 +2102,7 @@
   // Unlock / Setup submit
   async function handleLockSubmit(event) {
     event.preventDefault();
-    if (vaultCryptoError()) return;
+    if (vaultCryptoError() || state.mode === 'unavailable') return;
     const pwd = $('masterPassword').value;
     const errEl = $('lockError');
     errEl.hidden = true;
@@ -2634,10 +2644,22 @@
       return;
     }
 
+    $('retryVaultLoad').addEventListener('click', loadVault);
+    await loadVault();
+  }
+
+  async function loadVault() {
+    $('retryVaultLoad').disabled = true;
     try {
       state.rawEnvelope = await loadEncryptedEnvelope();
     } catch (_) {
-      state.rawEnvelope = null;
+      // A failed credential read must never offer to create a replacement vault.
+      state.mode = 'unavailable';
+      renderLockModeUI();
+      $('lockScreen').hidden = false;
+      return;
+    } finally {
+      $('retryVaultLoad').disabled = false;
     }
 
     state.mode = state.rawEnvelope ? 'unlock' : 'setup';

@@ -58,6 +58,16 @@
     }
   }
   const active = () => transaction('readonly', ({current}) => current);
+  // Worker startup probe. Never materialize note bodies for a navigation.
+  function previewOwner(needsNotes) {
+    return transaction('readonly', async ({current, meta, notes}) => {
+      const member = current?.member_id;
+      if (!valid(member) || !current.epoch || await req(meta.get(['auth',member]))) return;
+      if (needsNotes && (await req(meta.get(['disabled',member])) ||
+          !await req(notes.index('byMember').getKey(member)))) return;
+      return current;
+    });
+  }
   function notify(state, broadcast = true) {
     if (page) host.dispatchEvent(new CustomEvent('bs:local-change', {detail:{state}}));
     if (broadcast) channel?.postMessage({state});
@@ -450,6 +460,7 @@
   }
   host.BookStarkLocal = {read, note, save, resolveConflict, setRetention, exportPending, sync, lock, active, ready:page ? init() : Promise.resolve()};
   if (!page) {
+    host.BookStarkLocal.previewOwner = previewOwner;
     host.addEventListener('sync', e => {
       if (e.tag === 'bookstark-notes') e.waitUntil(init().then(sync));
     });

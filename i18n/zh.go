@@ -2568,12 +2568,12 @@ var zhMessages = map[string]string{
 	"dialog.ok":      "好的",
 
 	// --- offline queue ---
-	"offline.queued":         "网络不可用，操作已保存，恢复后将自动提交",
+	"offline.queued":         "已存到本机，联网后自动同步",
 	"offline.queued_msg":     "操作已保存到离线队列",
 	"offline.sync.success":   "{n} 条操作已同步",
 	"offline.sync.failed":    "{n} 条操作失败",
 	"offline.sync.replay":    "{n} 条离线操作已同步",
-	"offline.cache_stale":    "网络不可用，正在显示缓存数据，可能不是最新",
+	"offline.cache_stale":    "正在使用缓存，内容可能不是最新",
 	"offline.synced":         "条操作已同步",
 	"offline.failed":         "条操作失败",
 	"offline.synced_on_load": "条离线操作已同步",

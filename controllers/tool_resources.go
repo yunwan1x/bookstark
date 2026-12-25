@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"bookstark/internal/toolpackage"
+	"bookstark/middleware"
 	"bookstark/models"
 	"bytes"
 	"context"
@@ -13,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -166,6 +168,23 @@ func ServeToolAsset(c *gin.Context) {
 		c.Status(404)
 		return
 	}
+	// The public capability URL alone never grants an offline copy. Only
+	// the installed tool's owner can opt in from an active browser session.
+	offline := c.Request.Header.Values("X-BookStark-Offline-Member")
+	if len(offline) > 0 {
+		token, _ := c.Cookie("token")
+		claims, parseErr := middleware.ParseToken(token)
+		current := false
+		if len(offline) == 1 && offline[0] == strconv.FormatInt(member, 10) &&
+			c.GetHeader("Authorization") == "" && parseErr == nil && claims.MemberID == member {
+			current, _ = models.IsMemberAuthVersionCurrent(member, claims.AuthVersion)
+		}
+		if !current {
+			c.Header("Cache-Control", "private, no-store")
+			c.Status(http.StatusForbidden)
+			return
+		}
+	}
 	name := strings.TrimPrefix(c.Param("filepath"), "/")
 	p, err := models.ToolResourcePath(&models.InstalledTool{Assets: root}, "assets", name)
 	if err != nil || (archive == "" && p == root+"/"+entry && strings.HasSuffix(entry, ".bookstark-runtime.html")) {
@@ -178,6 +197,9 @@ func ServeToolAsset(c *gin.Context) {
 		return
 	}
 	defer reader.Close()
+	if len(offline) > 0 {
+		c.Header("X-BookStark-Offline-Asset", "/api/tool-assets/"+instance+"/"+epoch+"/")
+	}
 	c.Header("Access-Control-Allow-Origin", "*")
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Security-Policy", "sandbox allow-scripts")

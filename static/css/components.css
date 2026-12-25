@@ -1619,3 +1619,48 @@ body.tag-input-sheet-open {
 }
 
 .bs-dialog-description { margin:var(--spacing-md) 0; color:var(--color-text-secondary); font-size:14px; white-space:pre-line; }
+
+/* Connectivity feedback floats above the current view, including full-screen tools. */
+.bs-offline-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 11px 17px;
+  border-radius: 22px;
+  background: var(--color-gray-900, #0f172a);
+  color: var(--color-gray-50, #f8fafc);
+  box-shadow: 0 5px 18px #0f172a24, 0 1px 3px #0f172a14;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+  --notice-icon: #fcd38d;
+}
+.bs-offline-toast[data-state="queued"] { --notice-icon: #93c5fd; }
+.bs-offline-toast:is([data-state="online"], [data-state="synced"]) { --notice-icon: #6ee7b7; }
+.bs-offline-toast[data-state="error"] { --notice-icon: #fda4af; }
+[data-theme="dark"] .bs-offline-toast { --notice-icon: #a45306; }
+[data-theme="dark"] .bs-offline-toast[data-state="queued"] { --notice-icon: #1d4ed8; }
+[data-theme="dark"] .bs-offline-toast:is([data-state="online"], [data-state="synced"]) { --notice-icon: #047857; }
+[data-theme="dark"] .bs-offline-toast[data-state="error"] { --notice-icon: #be123c; }
+.bs-offline-toast > span { display: flex; flex: none; color: var(--notice-icon); }
+.bs-offline-toast.toast-enter { animation: bs-offline-fade 180ms ease-out; }
+.bs-offline-toast.toast-exit { animation: bs-offline-fade 160ms ease-in reverse forwards; }
+@keyframes bs-offline-fade {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (max-width: 640px) {
+  .bs-offline-toast { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bs-offline-toast:is(.toast-enter, .toast-exit) { animation: none; }
+}

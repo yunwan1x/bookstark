@@ -105,3 +105,127 @@ test('offline tasks use the first safe thumbnail and keep the original editable 
   f.task.content='![123](/upload-files/note/1.webp)';
   assert.equal((await session.sections(options))[1].items[0].title,'图片待办');
 });
+
+const dashboard=readFileSync(require.resolve('../../static/js/home.js'),'utf8');
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+function deferred() {
+  let resolve;
+  const promise=new Promise(done=>{resolve=done;});
+  return {promise,resolve};
+}
+function showHome(f,{shell=false,online=true}={}) {
+  const {home}=f, nodes=new Map(), requests=[];
+  function element(tag) {
+    const attributes=new Map();
+    return {tagName:tag.toUpperCase(),dataset:{},parentElement:{scrollLeft:0},children:[],
+      style:{removeProperty(){}},contains:()=>false,addEventListener(){},
+      append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
+      get childElementCount(){return this.children.length;},
+      setAttribute(name,value){attributes.set(name,value);},getAttribute:name=>attributes.get(name),
+      removeAttribute(name){attributes.delete(name);}};
+  }
+  const node=id=>{
+    if(!nodes.has(id)) nodes.set(id,element('div'));
+    return nodes.get(id);
+  };
+  const body=element('body');
+  body.hasAttribute=key=>key==='data-home-shell' && shell;
+  body.dataset.homeMember=shell?'0':'7';
+  Object.assign(home,{AbortController,URLSearchParams,navigator:{onLine:online},
+    document:{body,documentElement:{lang:'zh'},getElementById:node,createElement:element,
+      addEventListener(){},querySelector:node,querySelectorAll:()=>[]},
+    location:{pathname:'/home',replace(url){this.pathname=url;}},
+    matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){},
+    setTimeout:(fn,ms)=>setTimeout(fn,ms).unref(),
+    fetch(url,options){
+      const request=deferred();
+      requests.push({...request,url,options});
+      return request.promise;
+    }});
+  const grid=node('homeGrid');
+  function find(item,cls) {
+    if(item.className===cls) return item;
+    for(const child of item.children) {
+      const result=find(child,cls);
+      if(result) return result;
+    }
+  }
+  runInNewContext(dashboard,home);
+  return {body,node,requests,grid,title:()=>find(grid,'home-row-title')?.textContent,
+    reply(status=200) {
+      requests.at(-1).resolve({status,ok:status===200,json:async()=>({code:0,member_id:7,
+        sections:[{key:'notes',items:[{title:'fresh',url:'/notes?tab=notes&id=1'}]}]})});
+    }};
+}
+
+test('the signed-in dashboard renders a ready replica immediately and keeps full tabs while refreshing',async()=>{
+  const f=fixture();
+  f.notes.prepared=true;
+  const page=showHome(f);
+  await flush();
+  assert.equal(page.requests.length,1);
+  assert.equal(page.title(),'valid');
+  assert.equal(page.node('homeFilters').childElementCount,7);
+  assert.equal(page.grid.getAttribute('aria-busy'),'true');
+  page.reply();
+  await flush();
+  assert.equal(page.title(),'fresh');
+  assert.equal(page.grid.getAttribute('aria-busy'),'false');
+});
+
+test('empty, unprepared and wrong-account replicas never replace the loading card',async()=>{
+  for(const mode of ['empty','partial','other']) {
+    const f=fixture();
+    f.notes.prepared=mode!=='partial';
+    if(mode==='empty') f.notes.notes=[];
+    if(mode==='other') f.notes.member_id=8;
+    const page=showHome(f);
+    await flush();
+    assert.match(page.grid.children[0].className,/home-loading-card/,mode);
+    page.reply();
+    await flush();
+    assert.equal(page.title(),'fresh');
+  }
+});
+
+test('a slow local read cannot undo an API result, server error or login redirect',async()=>{
+  for(const status of [200,500,401]) {
+    const f=fixture(), held=deferred();
+    f.notes.prepared=true;
+    f.home.BookStarkOfflineItems.overview=()=>held.promise;
+    const page=showHome(f);
+    await flush();
+    assert.equal(page.requests.length,1,'summary must not wait on the optional store');
+    page.reply(status);
+    await flush();
+    held.resolve(f.extras);
+    await flush();
+    assert.equal(page.requests.length,1);
+    assert.equal(page.title(),status===200?'fresh':undefined);
+    if(status===500) {
+      assert.equal(page.grid.childElementCount,0);
+      assert.equal(page.node('homeRetry').hidden,false);
+    }
+    if(status===401) {
+      assert.equal(page.body.dataset.localState,'locked');
+      assert.equal(f.home.location.pathname,'/login');
+    }
+  }
+});
+
+test('the shell binds the account before fetching and keeps partial local entries when offline',async()=>{
+  const f=fixture();
+  const page=showHome(f,{shell:true});
+  await flush();
+  assert.equal(page.requests[0].options.headers['X-BookStark-Offline-Member'],'7');
+  assert.match(page.grid.children[0].className,/home-loading-card/);
+  page.reply();
+  await flush();
+  assert.equal(page.body.dataset.localState,'ready');
+  assert.equal(page.title(),'fresh');
+  const offline=showHome(fixture(),{shell:true,online:false});
+  await flush();
+  assert.equal(offline.requests.length,0);
+  assert.equal(offline.title(),'valid');
+  assert.equal(offline.body.dataset.localState,'ready');
+});

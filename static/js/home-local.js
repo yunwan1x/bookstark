@@ -188,7 +188,7 @@
           if (item) items.push(item);
         }
         items.sort((a,b)=>b.ts-a.ts);
-        result.push({key,local:true,items:items.slice(0,options.limit)});
+        result.push({key,local:true,prepared:!!data.prepared,items:items.slice(0,options.limit)});
       }
       await verify();
       return result;

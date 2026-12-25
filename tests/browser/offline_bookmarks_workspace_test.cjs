@@ -97,6 +97,7 @@ test('private metadata only: local search, safe links exclusively online and no 
   assert.equal($('panel').hidden,false);
   assert.match($('coverage').textContent,/尚未完成.*不含网页正文/);
   assert.equal($('status').dataset.state,'offline');
+  assert.equal($('status').hidden,true);
   assert.match($('list').textContent,/<b>书签<\/b>/);
   assert(!$('list').all().some(n=>['a','b','img'].includes(n.name)));
   for(const keyword of ['missing','看资料','收藏','EXAMPLE','书签']){
@@ -128,6 +129,7 @@ test('new links preserve the exact URL; pending saves keep newer input and pin u
   $('description').value='新备注';hold.release();await pending;
   assert.equal($('description').value,'新备注');
   assert.equal($('status').dataset.state,'pending');
+  assert.equal($('status').hidden,false);
   assert.equal(calls[1].op.url,'http://ExAmple.net/a?B=1#X');
   assert.equal(calls[1].op.is_pinned,false);
   for(const desired of [true,false]){

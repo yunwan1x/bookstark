@@ -71,6 +71,7 @@
     old?.store?.close();
   }
   function report(kind, message) {
+    status.hidden = kind === 'offline';
     status.dataset.state = kind;
     status.textContent = message;
   }
@@ -90,8 +91,9 @@
     let error = false;
     try {
       if (!await ownerOK(s)) return;
-      await apply();
+      const saved = await apply();
       if (!await ownerOK(s)) return;
+      if (saved?.pending) host.BookStarkOfflineStatus?.saved?.('tasks', s.retrying);
       after?.();
     } catch (_) {
       error = true;
@@ -185,6 +187,8 @@
           r.current?.version !== s.rows[i].current?.version);
       s.rows = data.rows;
       s.prepared = data.prepared;
+      if (data.status === 'synced' && !data.pending) host.BookStarkOfflineStatus?.synced?.('tasks');
+      s.retrying = data.status === 'retry';
       panel.hidden = false;
       add.disabled = false;
       summary.textContent = '待办 · '+s.rows.filter(r => !r.done).length+' 项未完成'+(data.blocked ? ' · 需要核对' : data.pending ? ' · 待同步' : '');
@@ -192,8 +196,11 @@
       if (data.status === 'auth') report('auth','本机记录已保留，请重新登录原账号后同步。');
       else if (data.blocked) report('conflict',data.blocked+' 项需要核对 · 本机修改已保留');
       else if (data.pending) report('pending','已存本机 · '+data.pending+' 项待同步');
-      else if (data.status === 'error' || data.status === 'retry') report('retry','暂时无法同步，当前显示本机内容。');
-      else if (data.status === 'offline' || host.navigator.onLine === false) report('offline','离线 · 正在使用本机内容');
+      else if (data.status === 'error') report('error','暂时无法同步，请稍后重试。');
+      else if (data.status === 'offline' || s.retrying || host.navigator.onLine === false) {
+        report('offline','');
+        if (panel.open) host.BookStarkOfflineStatus?.cached?.();
+      }
       else if (data.status === 'syncing') report('syncing','正在同步待办…');
       else report('local',s.prepared ? '本机暂无待上传的更改' : '首次准备中');
       if (changed) draw(s);

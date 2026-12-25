@@ -38,7 +38,7 @@
             button.setAttribute('aria-pressed',String(selectedFilter));
             button.onclick = function() {
                 activeFilter = section.key;
-                if (grid.getAttribute('aria-busy') === 'true') { renderFilters(); renderSkeleton(); }
+                if (grid.getAttribute('aria-busy') === 'true' && !section.local) { renderFilters(); renderSkeleton(); }
                 else render();
                 box.querySelector('[data-home-filter="' + activeFilter + '"]').focus();
             };
@@ -349,7 +349,7 @@
             document.getElementById('homeActivityHint').textContent=lt('选择日期筛选内容','Select a date to filter');
         }
     }
-    async function paintLocal(ticket) {
+    async function paintLocal(ticket, preview) {
         if (locked || ticket!==sequence) return false;
         if (!window.BookStarkHomeSource) {
             if (shell) lockHome();
@@ -360,6 +360,18 @@
             const session=source || await window.BookStarkHomeSource.bind(owner);
             const localSections=await session.sections({limit:limit,end:selected,sort:sort});
             if (ticket!==sequence || locked || turn!==painting) return false;
+            if (preview) {
+                // Keep the live tabs, statistics and loading state until the
+                // summary arrives. Never flash a partial or empty local list.
+                const ready=localSections.filter(s=>s.prepared && s.items.length);
+                if (!ready.some(s=>s.key===activeFilter)) return false;
+                if (!shell) {
+                    source=session;
+                    sections=Object.keys(modules).map(key=>ready.find(s=>s.key===key) || {key});
+                    render();
+                    return true;
+                }
+            }
             source=session;
             owner=session.member;
             document.body.dataset.homeMember=String(owner);
@@ -404,7 +416,7 @@
     }
     window.addEventListener('pagehide',veil);
     document.addEventListener('visibilitychange',()=>{if(document.hidden) veil(); else reveal();});
-    async function requestSummary(ticket, calendarOnly) {
+    async function requestSummary(ticket) {
         for (var attempt = 0; attempt < 2; attempt++) {
             var controller = new AbortController(); activeRequest = controller;
             // A cold browser may queue this behind fonts/common assets on slow links.
@@ -419,8 +431,7 @@
             } catch (err) {
                 // Only retry this read-only GET, once; never retry HTTP/business errors.
                 if (ticket !== sequence || attempt || (err.name !== 'AbortError' && err.name !== 'TypeError')) throw err;
-                if (!calendarOnly && !projection) await paintLocal(ticket);
-                if (ticket!==sequence || locked || navigator.onLine===false) throw err;
+                if (locked || navigator.onLine===false) throw err;
             } finally { clearTimeout(timeout); }
         }
     }
@@ -435,15 +446,28 @@
             // Remove previous user's/stale records if authentication or loading fails.
             renderSkeleton();
         }
-        let preview;
-        if ((shell && !owner) || projection || navigator.onLine===false) {
+        // An anonymous shell needs a verified member before issuing a request.
+        // Once bound, the API doesn't have to wait for the full local read.
+        if (shell && !owner) {
+            try {
+                const session=await window.BookStarkHomeSource.bind(0);
+                if (locked || ticket!==sequence) return;
+                source=session;
+                owner=session.member;
+                document.body.dataset.homeMember=String(owner);
+            } catch (_) {
+                if (ticket===sequence) lockHome();
+                return;
+            }
+        }
+        if (projection || navigator.onLine===false) {
             await paintLocal(ticket);
             if (locked || ticket!==sequence || (projection && navigator.onLine===false)) return;
         } else if (!calendarOnly) {
-            preview=setTimeout(()=>paintLocal(ticket),750);
+            paintLocal(ticket, true);
         }
         try {
-            var result = await requestSummary(ticket, calendarOnly);
+            var result = await requestSummary(ticket);
             var response = result.response, data = result.data;
             if (ticket !== sequence) return;
             if (response.status===401 || response.status===403) {
@@ -455,7 +479,6 @@
             if (data.member_id!==owner) { lockHome(); return; }
             if (source) await source.verify();
             if (ticket!==sequence || locked) return;
-            painting++;
             clearTimeout(changeTimer);
             localMode(false);
             retry.hidden = true;
@@ -465,6 +488,7 @@
             renderStats(data.stats);
             renderRecent(Array.isArray(data.recent)?data.recent:[]);
             render();
+            if (shell) document.body.dataset.localState='ready';
         } catch (err) {
             if (ticket !== sequence) return;
             if (err.message==='home-owner' || err.message==='account-changed') { lockHome(); return; }
@@ -473,7 +497,10 @@
             // must not be replaced with an empty page by a late error.
             const unavailable = !response || (response.ok && !data);
             if (!calendarOnly && (projection || ((shell || unavailable) && await paintLocal(ticket)))) {
-                if (!locked && ticket===sequence) retry.hidden = navigator.onLine===false;
+                if (!locked && ticket===sequence) {
+                    retry.hidden = navigator.onLine===false;
+                    window.BookStarkOfflineStatus?.cached?.();
+                }
                 return;
             }
             if (locked || ticket!==sequence) return;
@@ -484,7 +511,12 @@
             renderStats(null); document.getElementById('homeFilters').replaceChildren();
             renderRecent([],true);
             sections = []; status.hidden = false; status.textContent = err.name === 'AbortError' ? lt('请求超时，请重试','Request timed out. Please retry.') : lt('首页加载失败，请检查网络后重试。','Could not load your home page. Check your connection and retry.'); retry.hidden = false;
-        } finally { clearTimeout(preview); if (!calendarOnly && ticket === sequence) grid.setAttribute('aria-busy','false'); }
+        } finally {
+            if (!calendarOnly && ticket===sequence) {
+                painting++; // A late local read cannot undo a response or an explicit error.
+                grid.setAttribute('aria-busy','false');
+            }
+        }
     }
     document.getElementById('homeSortToggle').onclick = function () {
         sort = sort === 'updated' ? 'created' : 'updated';

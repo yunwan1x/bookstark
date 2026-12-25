@@ -215,6 +215,7 @@
     window.EDITOR_LABELS = {{if .Labels}}{{jsonJS .Labels}}{{else}}""{{end}};
     </script>
     {{template "editor_scripts" .}}
+    <script src="/static/js/offline-status.js?v={{assetVer "/static/js/offline-status.js"}}"></script>
     <script src="/static/js/tab-url.js?v={{assetVer "/static/js/tab-url.js"}}"></script>
     <script src="/static/js/editor.js?v={{assetVer "/static/js/editor.js"}}"></script>
 <script src="/static/js/offline-queue.js?v={{assetVer "/static/js/offline-queue.js"}}"></script>

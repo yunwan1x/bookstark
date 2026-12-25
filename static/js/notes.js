@@ -1187,6 +1187,7 @@ NotesSurface.prototype.load = async function(params, callback) {
         clearTimeout(timer);
     }
     this.paint(page);
+    if (this.page === page && !this.locked && page.failed && page.shown) window.BookStarkOfflineStatus?.cached?.();
 };
 
 // Use the same lookup for full-screen reading, copy, edit and deep links. A
@@ -1695,6 +1696,11 @@ NotesApp.prototype._writePrivateNote = async function(body, id) {
     return data;
 };
 
+NotesApp.prototype._announceNoteSaved = function(data, published) {
+    if (data.localCommitted && window.BookStarkOfflineStatus?.saved?.('notes', this._surface.page?.failed)) return;
+    BSDialog.toast(window.__(published ? 'note.toast.publish_success' : 'note.toast.save_success'), 'success');
+};
+
 NotesApp.deriveNoteTitle = function(text) {
     var raw = String(text || '').trim();
     if (!raw) return 'note-' + Date.now();
@@ -1746,8 +1752,8 @@ NotesApp.prototype.submitCompose = function() {
             self.clearComposeLocation();
             self._clearComposeDraftStorage();
             self.page = 1;
+            self._announceNoteSaved(data, body.visibility !== 0);
             self.loadNotes();
-            BSDialog.toast(window.__(body.visibility === 0 ? 'note.toast.save_success' : 'note.toast.publish_success'), 'success');
         } else {
             BSDialog.toast(data.message || window.__('note.toast.publish_failed'), 'error');
         }
@@ -2368,8 +2374,8 @@ NotesApp.prototype.submitFullEditor = function() {
             self._clearComposeDraftStorage();
             self.closeFullEditor();
             self.page = 1;
+            self._announceNoteSaved(data, body.visibility !== 0);
             self.loadNotes();
-            BSDialog.toast(window.__(body.visibility === 0 ? 'note.toast.save_success' : 'note.toast.publish_success'), 'success');
         } else { BSDialog.toast(data.message || window.__('note.toast.publish_failed'), 'error'); }
     }).catch(function() {
         BSDialog.toast(window.__('note.toast.publish_failed'), 'error');
@@ -2392,7 +2398,7 @@ NotesApp.prototype.saveEditNoteFromModal = function() {
             self.closeFullEditor();
             if (data.localCommitted) self._surface.refresh(self._surface.page).catch(function(){});
             else self._updateNoteCard(id, text, self.editorTagInput ? self.editorTagInput.getTagList() : []);
-            BSDialog.toast(window.__('note.toast.save_success'), 'success');
+            self._announceNoteSaved(data);
         } else { BSDialog.toast(data.message || window.__('note.toast.save_failed'), 'error'); }
     }).catch(function() { BSDialog.toast(window.__('note.toast.save_failed'), 'error'); });
 };

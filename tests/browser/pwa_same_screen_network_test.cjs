@@ -106,7 +106,7 @@ async function until(fn,label,ms=25000){
     assert(await page.locator(composer).evaluate(e=>e===document.activeElement||e.contains(document.activeElement)), 'disconnect stole focus');
     const liveDraft = await page.locator(composer).evaluate(el=>el.value ?? el.textContent);
     assert.equal(liveDraft, interrupted.slice(0,17), 'disconnect discarded unsaved input');
-    const notices = page.locator('#bs-toast-container').getByText(/网络已断开/);
+    const notices = page.locator('#bs-toast-container .bs-offline-toast[data-state="offline"]').filter({hasText:/网络已断开/});
     await notices.waitFor({timeout:5000});
     assert.equal(await notices.count(),1);
     await fill(interrupted);

@@ -10,6 +10,8 @@ window.BookStarkToolMarket={mount(main){
  let catalog=[],installed=[],rows=[],selected=Number(params.get('selected'))||0,category=params.get('category')||'all',state=params.get('status')||'all',sort=params.get('sort')||defaultSort,query=params.get('q')||'',layout=params.get('layout')==='list'?'list':'grid',page=Math.trunc(Number(params.get('page')))||1,take=[12,24,48].includes(Number(params.get('take')))?Number(params.get('take')):12,source='',externalOrigin='',busy=false,loadVersion=0;
  if(!categories.some(c=>c[0]===category))category='all';if(!['all','installed','updates','uninstalled'].includes(state))state='all';if(!sortOptions.some(([key])=>key===sort))sort=defaultSort;
  const skeletons=$('marketItems').innerHTML,pagePosition=$('marketPagePosition'),cardCache=new WeakMap();let loading=true,suppressMarketChange=0;
+ let preview=null,revoked=false;
+ const denied=err=>[401,403].includes(err?.httpStatus||err?.status);
  const lang=document.documentElement.lang;
  const collator=new Intl.Collator(lang,{numeric:true});
  const timeFormat=new Intl.DateTimeFormat(lang,{hour:'2-digit',minute:'2-digit'});
@@ -87,22 +89,30 @@ window.BookStarkToolMarket={mount(main){
  }
  function card(row,usage){
   const category=(categories.find(c=>c[0]===row.category)||categories[6])[lang.startsWith('zh')?1:2];
+  const heading=preview?e(row.title):`<button data-market-action="details" data-id="${row.id}" type="button" aria-controls="marketDetail" aria-expanded="${row.id===selected}">${e(row.title)}</button>`;
+  // The runner checks the installation again. A preview cannot grant permissions or mutate it.
+  const actions=preview?`<a class="bs-btn bs-btn-primary" data-tool-open="${row.id}" href="${e(U.toolURL(row.id))}">${t('打开','Open')}</a>`:rowActions(row);
   return `<article class="market-card${row.id===selected?' is-selected':''}" data-tool-id="${row.id}">
    <div class="market-card-top">${BookStarkToolAppearance.html(row)}
     <div class="market-card-body">
-     <div class="market-card-heading"><h2><button data-market-action="details" data-id="${row.id}" type="button" aria-controls="marketDetail" aria-expanded="${row.id===selected}">${e(row.title)}</button></h2>${pinButton(row,usage)}</div>
+     <div class="market-card-heading"><h2>${heading}</h2>${preview?'':pinButton(row,usage)}</div>
      <p>${e(row.description)}</p>
      <div class="market-meta"><span class="tag-badge">${e(category)}</span><span>${e(version(row))}</span><span>${t('约 ','About ')+size(row.size)}</span>${serverBadge(row)}${updatedTime(row)}${lastOpened(usage)}</div>
     </div>
    </div>
    <div class="market-card-footer">
     <div class="market-meta"><span class="tag-badge market-install-state ${row.update?'has-update':row.local?'is-installed':''}">${row.update?t('有更新','Update'):row.otherSource?t('其他来源已安装','Installed from another source'):row.local?t('已安装','Installed'):t('未安装','Not installed')}</span></div>
-    <div class="market-actions">${rowActions(row)}</div>
+    <div class="market-actions">${actions}</div>
    </div>
   </article>`;
  }
  function computeView(){
-  const localMap=new Map(installed.map(x=>[x.id,x])),merged=new Map();for(const row of catalog){const local=localMap.get(row.id);merged.set(row.id,{...row,local,update:!!local&&local.revision!==row.revision});}for(const row of installed){
+  const localRows=preview||installed,localMap=new Map(localRows.map(x=>[x.id,x])),merged=new Map();
+  if(!preview)for(const row of catalog){
+   const local=localMap.get(row.id);
+   merged.set(row.id,{...row,local,update:!!local&&local.revision!==row.revision});
+  }
+  for(const row of localRows){
    if(!merged.has(row.id)){
     const otherSource=!!externalOrigin&&rowServer(row).origin!==externalOrigin;
     merged.set(row.id,{...row,local:row,update:false,otherSource});
@@ -113,7 +123,7 @@ window.BookStarkToolMarket={mount(main){
   const usage=new Map(filtered.filter(row=>row.local).map(row=>[row.id,store.toolUsage(row.id)]));
   filtered.sort((a,b)=>compareRows(a,b,usage));
   const totalPages=Math.ceil(filtered.length/take);
-  page=Math.min(Math.max(1,page),Math.max(1,totalPages));
+  if(!loading)page=Math.min(Math.max(1,page),Math.max(1,totalPages));
   return {filtered,usage,totalPages,slice:filtered.slice((page-1)*take,page*take)};
  }
  function syncChrome(filtered,totalPages){
@@ -131,7 +141,9 @@ window.BookStarkToolMarket={mount(main){
    items.scrollIntoView({block:'start',behavior:'instant'});
    items.querySelector('[data-market-action="details"]')?.focus({preventScroll:true});
   });
-  updateURL();detail();const publish=$('marketPublish');if(publish)publish.href=U.publicationChoiceURL();
+  updateURL();
+  if(preview){$('marketDetail').hidden=true;$('marketDetail').replaceChildren();}else detail();
+  const publish=$('marketPublish');if(publish)publish.href=U.publicationChoiceURL();
  }
  function parseCard(html){
   const tpl=document.createElement('template');tpl.innerHTML=html.trim();const node=tpl.content.firstElementChild;if(node)cardCache.set(node,html);return node;
@@ -140,7 +152,12 @@ window.BookStarkToolMarket={mount(main){
   if(!alive)return;
   const items=$('marketItems');items.classList.toggle('is-list',layout==='list');
   $('marketGridView').setAttribute('aria-pressed',String(layout==='grid'));$('marketListView').setAttribute('aria-pressed',String(layout==='list'));
-  if(loading){updateURL();return;}items.setAttribute('aria-busy','false');
+  const focused=items.contains(document.activeElement)?document.activeElement.dataset.toolOpen:null;
+  if(loading&&(!preview?.length||state!=='installed')){
+   if(items.querySelector('[data-tool-id]'))items.innerHTML=skeletons;
+   updateURL();return;
+  }
+  items.setAttribute('aria-busy',String(loading));
   const {filtered,usage,totalPages,slice}=computeView();
   const domCards=[...items.querySelectorAll(':scope > article.market-card[data-tool-id]')];
   const sameOrder=domCards.length===slice.length&&slice.length>0&&domCards.every((el,i)=>Number(el.dataset.toolId)===slice[i].id);
@@ -156,10 +173,13 @@ window.BookStarkToolMarket={mount(main){
    const frag=document.createDocumentFragment();
    for(const row of slice)frag.append(parseCard(card(row,usage.get(row.id))));
    items.replaceChildren(frag);
+  }else if(loading){
+   items.innerHTML=skeletons;
   }else{
    items.innerHTML='<div class="market-empty">'+(rows.length?t('没有符合筛选条件的工具。','No tools match these filters.'):t('暂无工具。','No tools yet.'))+'</div>';
   }
-  syncChrome(filtered,totalPages);
+  if(loading)updateURL();else syncChrome(filtered,totalPages);
+  if(focused&&document.activeElement?.dataset.toolOpen!==focused)items.querySelector('[data-tool-open="'+focused+'"]')?.focus({preventScroll:true});
  }
  function mergeCatalogMeta(pkg){
   if(!pkg||pkg.id==null)return;
@@ -168,8 +188,23 @@ window.BookStarkToolMarket={mount(main){
   const keep=catalog[idx];
   catalog[idx]={...keep,title:pkg.title??keep.title,description:pkg.description??keep.description,author:pkg.author??keep.author,category:pkg.category??keep.category,version:pkg.version??keep.version,revision:pkg.revision??keep.revision,size:pkg.size??keep.size,asset_count:pkg.asset_count??keep.asset_count,updated:pkg.updated??keep.updated,notes:pkg.notes??keep.notes,permissions:pkg.permissions??keep.permissions,icon:pkg.icon??keep.icon,icon_style:pkg.icon_style??keep.icon_style,icon_color:pkg.icon_color??keep.icon_color};
  }
+ function revoke(){
+  ++loadVersion;
+  revoked=true;
+  installed=[];catalog=[];rows=[];preview=null;loading=false;
+  for(const d of dialogs)d.close();
+  $('marketItems').replaceChildren();$('marketItems').setAttribute('aria-busy','false');
+  $('marketDetail').hidden=true;$('marketDetail').replaceChildren();
+  $('marketPagination').replaceChildren();$('marketResultCount').textContent='';
+  if(pagePosition)pagePosition.hidden=true;
+  $('marketCheck')?.removeAttribute('aria-busy');
+  $('marketCheck')?.querySelector('i')?.classList.remove('fa-spin');
+  status(t('请重新登录后刷新。','Sign in again and refresh.'));
+ }
  async function refreshOneTool(id,{action:kind='',pkg=null}={}){
-  if(!alive||loading)return;
+  if(!alive)return;
+  if(loading||preview)return load();
+  const token=loadVersion;
   const targetId=Number(id);
   if(!Number.isFinite(targetId))return load({silent:true});
   try{
@@ -181,24 +216,29 @@ window.BookStarkToolMarket={mount(main){
    if(pkg)mergeCatalogMeta(pkg);
    else if(catalog.some(x=>x.id===targetId)){
     try{mergeCatalogMeta(await getPackage(targetId));}catch(_){}
-    if(!alive)return;
+    if(!alive||token!==loadVersion)return;
    }
    if(store.authenticated){
-    const nextInstalled=await store.list();
-    if(!alive)return;
+    let fallback=false;
+    const nextInstalled=await store.list({onFallback(){fallback=true;}});
+    if(!alive||token!==loadVersion)return;
+    if(fallback)return load();
     installed=nextInstalled;
    }
    render({patchIds:[targetId]});
-  }catch(_){
+  }catch(err){
+   if(!alive||token!==loadVersion)return;
+   if(denied(err))return revoke();
    await load({silent:true});
   }
  }
  async function load({silent=false}={}){
   if(!alive)return;
   const token=++loadVersion,host=$('marketItems'),checkBtn=$('marketCheck');
-  const keepCards=silent&&!loading;
+  const keepCards=silent&&!loading&&!preview;
   if(!keepCards){
-   loading=true;host.setAttribute('aria-busy','true');host.innerHTML=skeletons;host.classList.toggle('is-list',layout==='list');
+   loading=true;preview=null;installed=[];catalog=[];
+   host.setAttribute('aria-busy','true');host.innerHTML=skeletons;host.classList.toggle('is-list',layout==='list');
    $('marketDetail').hidden=true;$('marketPagination').replaceChildren();$('marketResultCount').textContent=t('正在加载…','Loading…');status('');
    if(pagePosition)pagePosition.hidden=true;
   }else{
@@ -206,15 +246,36 @@ window.BookStarkToolMarket={mount(main){
    checkBtn?.setAttribute('aria-busy','true');
    checkBtn?.querySelector('i')?.classList.add('fa-spin');
   }
-  let requestedSource=location.origin+'/market',publicMarketOrigin='';
+  let requestedSource=location.origin+'/market',publicMarketOrigin='',waiting=true;
   externalOrigin='';
   try{
    if(store.authenticated){
-    const nextInstalled=await store.list();
+    // Never wait for IndexedDB to start the owner-checked server request.
+    if(!keepCards&&!revoked&&state==='installed'&&store.cachedList){
+     store.cachedList().then(tools=>{
+      if(!alive||token!==loadVersion||!waiting||!tools?.length)return;
+      preview=tools;render({patchIds:'all'});
+     });
+    }
+    let fallback=false;
+    const nextInstalled=await store.list({onFallback(){fallback=true;}});
+    waiting=false;
     if(!alive||token!==loadVersion)return;
+    if(fallback){
+     if(revoked)return revoke();
+     installed=[];catalog=[];preview=nextInstalled;loading=false;
+     render({patchIds:'all'});if(!keepCards)U.restoreMarketPosition();
+     return;
+    }
+    // Drop removed or replaced installations before a slow catalog request finishes.
+    const changed=keepCards&&installed.some(old=>!nextInstalled.some(row=>row.id===old.id&&row.instance===old.instance&&row.revision===old.revision));
     installed=nextInstalled;
+    if(preview||changed){
+     if(preview)preview=nextInstalled;
+     render({patchIds:'all'});
+    }
     let config;
-    try{config=await U.config();}catch(_){config={url:requestedSource};}
+    try{config=await U.config();}catch(err){if(denied(err))throw err;config={url:requestedSource};}
     if(!alive||token!==loadVersion)return;
     requestedSource=params.get('server')||config.url;
     publicMarketOrigin=config.public_market_origin;
@@ -224,9 +285,12 @@ window.BookStarkToolMarket={mount(main){
    externalOrigin=origin===location.origin||origin===publicMarketOrigin?'':origin;
    const result=externalOrigin?await api('/api/tool-sources','POST',{server:source}):await api('/api/tool-market');
    if(!alive||token!==loadVersion)return;
-   catalog=result.tools;loading=false;status('');render(keepCards?{patchIds:'all'}:{});if(!keepCards)U.restoreMarketPosition();
+   revoked=false;preview=null;catalog=result.tools;loading=false;status('');render({patchIds:'all'});if(!keepCards)U.restoreMarketPosition();
   }catch(err){
+   waiting=false;
    if(!alive||token!==loadVersion)return;
+   if(denied(err))return revoke();
+   preview=null;
    if(!keepCards)catalog=[];
    loading=false;status(errorText(err)+(installed.length?t(' 已安装的工具仍可使用。',' Installed tools remain available.'):''));render(keepCards?{patchIds:'all'}:{});if(!keepCards)U.restoreMarketPosition();
   }finally{
@@ -367,6 +431,10 @@ window.BookStarkToolMarket={mount(main){
   else load({silent:true});
  },{signal:lifecycle.signal});
  window.addEventListener('tool-usage-changed',render,{signal:lifecycle.signal});
+ window.addEventListener('bs:local-change',({detail})=>{
+  if(store.authenticated&&['locked','auth'].includes(detail?.state))revoke();
+ },{signal:lifecycle.signal});
+ window.addEventListener('online',()=>{if(preview&&!loading)load();},{signal:lifecycle.signal});
  window.addEventListener('pageshow',event=>{if(event.persisted)render();},{signal:lifecycle.signal});
  load();
  return()=>{alive=false;loadVersion++;lifecycle.abort();for(const d of dialogs)d.close();};

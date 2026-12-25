@@ -26,6 +26,8 @@ const { chromium } = loadPlaywright();
   let replayFirstFail = false;
   const receivedMutations = [];
   const toolProbes = [];
+  const assetRequests = [];
+  let runtimeReads = 0, revalidatedAssets = 0;
   const pretty = JSON.stringify({ code: '  中文\n  <div>', items: Array(4096).fill(1.2301) }, null, 2);
   const compressedWrites = [];
   const kv = { doc: pretty };
@@ -35,6 +37,11 @@ const { chromium } = loadPlaywright();
     const url = new URL(req.url, 'http://localhost');
     if (mode === 'offline') { req.socket.destroy(); return; }
 
+    if (url.pathname === '/other-member') {
+      res.setHeader('Content-Type', 'text/html');
+      res.end('<body data-market-workspace="member-18"><script src="/static/js/tool-market-store.js"></script>');
+      return;
+    }
     if (url.pathname === '/harness') {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Set-Cookie', 'csrf_token=test-csrf-token; Path=/');
@@ -45,7 +52,10 @@ const { chromium } = loadPlaywright();
   <h1>Harness Ready</h1><div id="sync-panel"></div>
   <script>
     window.__toasts = [];
-    window.BSDialog = { toast: function(msg, type) { window.__toasts.push({ msg, type }); } };
+    window.BSDialog = {
+      toast: function(msg, type) { window.__toasts.push({ msg, type }); },
+      offlineToast: function(msg, type, key) { window.__toasts.push({ msg, type, key }); }
+    };
     window.__ = function(k) { return k; };
     window.__queueEvents = [];
     window.addEventListener('bs:offline-queue-change', function(e) { window.__queueEvents.push(e.detail || {}); });
@@ -141,10 +151,29 @@ const { chromium } = loadPlaywright();
       return;
     }
 
-    if (url.pathname === '/api/tool-assets/inst1/ep1/lib/data.json') {
+    const assetBase = '/api/tool-assets/inst1/ep1/';
+    if (url.pathname.startsWith('/api/tool-assets/')) assetRequests.push(url.pathname);
+    if (url.pathname.startsWith(assetBase) && url.pathname.endsWith('.json')) {
+      const name = url.pathname.slice(assetBase.length);
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', name === 'blocked.json' ? 'private, no-store' : 'private, no-cache');
+      if (req.headers['x-bookstark-offline-member'] === '17' && name !== 'private.json') {
+        res.setHeader('X-BookStark-Offline-Asset', name === 'wrong.json' ? assetBase + 'other/' : assetBase);
+      }
+      res.setHeader('ETag', '"fixture"');
+      if (req.headers['if-none-match'] === '"fixture"') {
+        revalidatedAssets++;
+        res.writeHead(304);
+        res.end();
+        return;
+      }
       res.end(JSON.stringify({ channels: ['CCTV-1', 'BBC'] }));
+      return;
+    }
+    if (url.pathname === assetBase + 'style.css') {
+      res.setHeader('Content-Type', 'text/css');
+      res.end('body { background: url("../other/bg.png") }');
       return;
     }
 
@@ -181,7 +210,16 @@ const { chromium } = loadPlaywright();
       });
       return;
     }
+    if (url.pathname === '/api/tool-installs') {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ tools: [
+        { id: 98, revision: 'r', instance: 'i' },
+        { id: 99, revision: toolRevision, instance: toolInstance }
+      ] }));
+      return;
+    }
     if (url.pathname === '/api/tool-installs/98') {
+      runtimeReads++;
       res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' });
       res.end(zlib.gzipSync(JSON.stringify({ id: 98, revision: 'r', instance: 'i', values: kv })));
       return;
@@ -277,7 +315,11 @@ const { chromium } = loadPlaywright();
   <script>
     window.__ = function(k) { return k; };
     window.escAttr = function(s) { return String(s || ''); };
-    window.BSDialog = { toast: function(msg) { window.__lastToast=msg; }, confirm2: async function() { return true; } };
+    window.BSDialog = {
+      toast: function(msg) { window.__lastToast=msg; },
+      offlineToast: function(msg, type, key) { window.__offlineToast={msg, type, key}; },
+      confirm2: async function() { return true; }
+    };
     window.BSActionDropdown = { close: function() {} };
     window.BookStarkToolAppearance = { html: function() { return ''; } };
     window.ToolMarketUI = { text: function(zh){return zh;}, esc: function(s) { return String(s || ''); }, marketReturn: function(u) { return u; }, errorText: function(e) { return String(e); }, modal: function() { return { open: false }; } };
@@ -390,7 +432,7 @@ const { chromium } = loadPlaywright();
         s2: r2.status,
         uploadRejected,
         count,
-        toasts: window.__toasts.length,
+        toasts: window.__toasts.filter(item => item.key === 'queued').length,
         events: window.__queueEvents.length,
       };
     });
@@ -423,6 +465,22 @@ const { chromium } = loadPlaywright();
 
     // Large values survive both the runtime cache and the offline replay queue.
     assert.equal(await page.evaluate(async () => (await BookStarkMarketStore.snapshot(98)).values.doc), pretty);
+    const readsBefore = runtimeReads;
+    const inspectCache = () => page.evaluate(async () => {
+      const store = BookStarkMarketStore;
+      const tools = await store.cachedTools();
+      const meta = await store.snapshot(98, { cachedOnly: true });
+      return { ids: tools.map(t => t.id), offline: meta._offline,
+        summaryOnly: tools.every(t => !('content' in t || 'values' in t || 'asset_base' in t)) };
+    });
+    assert.deepEqual(await inspectCache(), { ids: [98], offline: true, summaryOnly: true },
+      'a directly opened tool is available without a previous market list');
+    const otherMember = await context.newPage();
+    await otherMember.goto(origin + '/other-member');
+    assert.deepEqual(await otherMember.evaluate(() => BookStarkMarketStore.cachedTools()), []);
+    await assert.rejects(otherMember.evaluate(() => BookStarkMarketStore.snapshot(98, { cachedOnly: true })), /offline_unavailable/);
+    await otherMember.close();
+    assert.equal(runtimeReads, readsBefore, 'cachedOnly must never contact the server, even while online');
     await page.evaluate(async value => {
       const s = BookStarkMarketStore;
       await s.writeData(98, 'r', 'i', 'set', 'doc', value);
@@ -438,7 +496,7 @@ const { chromium } = loadPlaywright();
       const s = BookStarkMarketStore;
       const before = (await s.snapshot(98)).values.doc;
       await s.writeData(98, 'r', 'i', 'set', 'doc', value);
-      const after = (await s.snapshot(98)).values.doc;
+      const after = (await s.snapshot(98, { cachedOnly: true })).values.doc;
       const db = await new Promise(resolve => {
         indexedDB.open('bookstark-tool-offline-v1').onsuccess = e => resolve(e.target.result);
       });
@@ -461,21 +519,32 @@ const { chromium } = loadPlaywright();
 
     // 4. Test AI draft confirmation & language switch & clearCaches('dynamic') DO NOT wipe tool offline queue!
     await page.evaluate(async () => {
-      // Seed package assets via warmToolAssets with meta.package_files
-      await window.BookStarkMarketStore.warmToolAssets({
+      const cache = await caches.open('bookstark-tools-v1');
+      await cache.put('/api/tool-assets/inst1/ep1/blocked.json', new Response('old copy'));
+      const meta = {
         distribution: 'files',
+        instance: 'inst1',
         asset_base: '/api/tool-assets/inst1/ep1/',
-        entry: 'index.html',
-        content: '<!doctype html><html><head><script defer src="app.js"></script></head><body></body></html>',
-        package_files: ['lib/data.json', 'app.js'],
-      });
+        entry: 'pages/index.html',
+        content: '<script defer src="../app.js"></script><script src="../../other/app.js"></script><link href="../style.css">',
+        package_files: ['lib/data.json', 'blocked.json', 'private.json', 'wrong.json', '../other/more.json'],
+      };
+      await BookStarkMarketStore.warmToolAssets(meta);
+      await BookStarkMarketStore.warmToolAssets(meta);
+      await BookStarkMarketStore.warmToolAssets({ ...meta, instance: 'other', package_files: ['mismatch.json'] });
     });
     const warmedKeys = await page.evaluate(async () => {
       const c = await caches.open('bookstark-tools-v1');
       return (await c.keys()).map((r) => new URL(r.url).pathname);
     });
     assert.ok(warmedKeys.includes('/api/tool-assets/inst1/ep1/lib/data.json'), 'warmToolAssets must cache package_files');
+    assert.equal(revalidatedAssets, 1, 'only the owner-approved JSON copy can be revalidated');
     assert.ok(warmedKeys.includes('/api/tool-assets/inst1/ep1/app.js'), 'warmToolAssets must cache script src');
+    assert.ok(warmedKeys.includes('/api/tool-assets/inst1/ep1/style.css'), 'nested entry links resolve relative to the entry');
+    assert.ok(assetRequests.every(path => path.startsWith('/api/tool-assets/inst1/ep1/') && !path.endsWith('mismatch.json')),
+      'scripts, CSS, and declared assets cannot warm another installation or epoch');
+    assert.ok(!warmedKeys.some(path => /\/(blocked|private|wrong)\.json$/.test(path)),
+      'no-store revokes old copies and private assets require the exact server grant');
 
     // Queue an offline tool write & offline file PUT, check exists/stat/list consistency!
     await context.setOffline(true);
@@ -592,10 +661,17 @@ const { chromium } = loadPlaywright();
     assert.equal(await page.evaluate(() => BookStarkMarketStore.pendingCount(99)),2, '202 is not a durable receipt');
     const sent = toolProbes.length;
     toolRevision = 'rev1';
+    const checkReplaced = async () => {
+      await page.evaluate(() => BookStarkMarketStore.list());
+      assert.deepEqual((await inspectCache()).ids, [98], 'list excludes a superseded installation');
+      await assert.rejects(page.evaluate(() => BookStarkMarketStore.snapshot(99, { cachedOnly: true })), /offline_unavailable/);
+    };
+    await checkReplaced();
     const upgraded = await page.evaluate(() => BookStarkMarketStore.snapshot(99));
     assert.equal(upgraded.values.retired,undefined,'new revision must not inherit old changes');
-    toolRevision = 'archived-revision';
     toolInstance = 'inst1';
+    await checkReplaced();
+    toolRevision = 'archived-revision';
     const replacement = await page.evaluate(() => BookStarkMarketStore.snapshot(99));
     assert.equal(replacement.values.retired,undefined,'new installation must not inherit old changes');
     assert.equal(toolProbes.length,sent,'never replay quarantined changes at another installation');
@@ -785,7 +861,10 @@ const { chromium } = loadPlaywright();
       catch(err){return err.code;}
     });
     assert.equal(errorCode,'secret_online_required');
-    assert.match(await page.evaluate(()=>window.__lastToast),/凭据仅支持在线操作/);
+    const notice = await page.evaluate(() => window.__offlineToast);
+    assert.match(notice.msg,/凭据仅支持在线操作/);
+    assert.equal(notice.type, 'warning');
+    assert.equal(notice.key, 'unavailable');
     assert.equal(directSecretCalls,2,'sandbox must not replay or enqueue credential operations');
     const parsedMount = JSON.parse(mountText);
     assert.equal(parsedMount.hadMountAtDeferRun, true, 'offline inlined <script defer> must run after DOM is parsed');

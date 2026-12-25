@@ -13,7 +13,15 @@
 <link rel="stylesheet" href="/static/css/pullbar.css?v={{assetVer "/static/css/pullbar.css"}}">
 <link rel="stylesheet" href="/static/css/tool-runtime.css?v={{assetVer "/static/css/tool-runtime.css"}}">
 {{if .VoxelView}}<style>:root{--voxel-attic:url('/static/images/world-attic.webp?v={{assetVer "/static/images/world-attic.webp"}}');}</style>{{end}}
-</head><body class="tool-runtime-body"{{if .VoxelView}} data-voxel{{end}} data-market-workspace="member-{{.MemberID}}">
+</head><body class="tool-runtime-body"{{if .VoxelView}} data-voxel{{end}} data-market-workspace="member-{{.MemberID}}"{{if .OfflineShell}} data-local-state="loading"{{end}}>
+{{if .OfflineShell}}
+<section id="bs-shell-gate" role="status">
+<h1>暂时无法连接 BookStark</h1>
+<p>本机没有可用的工具缓存，请联网后用原账号重新打开。</p>
+<button class="bs-btn bs-btn-primary" onclick="location.reload()">重试</button>
+<a class="bs-btn bs-btn-cancel" href="/home">返回首页</a>
+</section>
+{{end}}
 <div class="bs-pullbar" id="toolPullbar"{{if .VoxelView}} data-voxel{{end}}>
 <div class="bs-pullbar-actions tool-runtime-bar" id="toolRuntimeActions" hidden role="toolbar" aria-label="{{call .T "market.run_toolbar"}}">
 <a class="tool-runtime-back" id="toolRuntimeBack" href="/market?status=installed" aria-label="{{call .T "market.back_tools"}}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>{{call .T "market.back_tools"}}</span></a>
@@ -55,12 +63,18 @@
 <script src="/static/js/i18n.js?v={{assetVer "/static/js/i18n.js"}}"></script>
 <script src="/static/js/bs-dialog.js?v={{assetVer "/static/js/bs-dialog.js"}}"></script>
 <script src="/static/js/tool-appearance.js?v={{assetVer "/static/js/tool-appearance.js"}}"></script>
+<script src="/static/js/offline-markdown-merge.js?v={{assetVer "/static/js/offline-markdown-merge.js"}}"></script>
+<script data-member="{{.MemberID}}" src="/static/js/local-first.js?v={{assetVer "/static/js/local-first.js"}}"></script>
+<script src="/static/js/sw-register.js?v={{assetVer "/static/js/sw-register.js"}}"></script>
+{{template "tool-permissions" .}}
+{{if .OfflineShell}}<template id="toolOfflineScripts">{{end}}
 <script src="/static/js/tool-market-store.js?v={{assetVer "/static/js/tool-market-store.js"}}"></script>
 <script src="/static/js/tool-market-ui.js?v={{assetVer "/static/js/tool-market-ui.js"}}"></script>
-{{template "tool-permissions" .}}
 <script src="/static/js/pullbar.js?v={{assetVer "/static/js/pullbar.js"}}"></script>
 <script src="/static/js/tool-note-transfer.js?v={{assetVer "/static/js/tool-note-transfer.js"}}"></script>
 <script src="/static/js/tool-note-sync.js?v={{assetVer "/static/js/tool-note-sync.js"}}"></script>
 <script src="/static/js/tool-runner.js?v={{assetVer "/static/js/tool-runner.js"}}"></script>
+{{if .OfflineShell}}</template>
+<script src="/static/js/tool-offline.js?v={{assetVer "/static/js/tool-offline.js"}}"></script>{{end}}
 </body></html>
 {{define "tool-runtime-icon"}}<span class="market-icon" style="--tool-icon-color:{{.Color}};--tool-icon-bg:{{.Background}}"><i class="{{.Class}}" aria-hidden="true"></i></span>{{end}}

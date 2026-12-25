@@ -147,19 +147,32 @@ var BSDialog = (function() {
    * @param {string} [type='info'] - 'success' | 'error' | 'info'
    * @param {number} [duration=2000] - Auto-dismiss time in ms
    */
-  function toast(message, type, duration) {
+  function toast(message, type, duration, offlineKey) {
     type = type || 'info';
     duration = duration || 2000;
     var container = _ensureToastContainer();
     _positionToastContainer();
     var el = document.createElement('div');
     el.className = 'bs-toast bs-toast-' + type + ' toast-enter';
-    el.style.cssText = 'pointer-events:auto;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:8px;font-size:13px;line-height:1.4;max-width:360px;box-shadow:0 4px 16px rgba(0,0,0,0.12);color:#fff;';
-    if (type === 'success') el.style.background = '#16a34a';
-    else if (type === 'error') el.style.background = '#dc2626';
-    else if (type === 'warning') el.style.background = '#d97706';
-    else el.style.background = '#2563eb';
-    el.innerHTML = (_TOAST_ICONS[type] || _TOAST_ICONS.info) + '<span>' + escHtml(message) + '</span>';
+    if (offlineKey) {
+      el.classList.add('bs-offline-toast');
+      el.dataset.state = offlineKey;
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      el.setAttribute('aria-atomic', 'true');
+      var icon = document.createElement('span');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        (_offlineIcons[offlineKey] || _offlineIcons.error) + '"/></svg>';
+      el.append(icon, document.createTextNode(message));
+    } else {
+      el.style.cssText = 'pointer-events:auto;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:8px;font-size:13px;line-height:1.4;max-width:360px;box-shadow:0 4px 16px rgba(0,0,0,0.12);color:#fff;';
+      if (type === 'success') el.style.background = '#16a34a';
+      else if (type === 'error') el.style.background = '#dc2626';
+      else if (type === 'warning') el.style.background = '#d97706';
+      else el.style.background = '#2563eb';
+      el.innerHTML = (_TOAST_ICONS[type] || _TOAST_ICONS.info) + '<span>' + escHtml(message) + '</span>';
+    }
     container.appendChild(el);
     setTimeout(function() {
       el.classList.remove('toast-enter');
@@ -174,9 +187,34 @@ var BSDialog = (function() {
       // fallback: 确保即使 animationend 未触发也能移除
       setTimeout(remove, 500);
     }, duration);
+    return el;
   }
 
-  return { confirm2: confirm2, prompt2: prompt2, alert2: alert2, toast: toast };
+  // Inline icons still work if the connection drops before webfonts arrive.
+  var _offlineIcons = {
+    offline: 'M3 3l18 18M1.5 8.5A17 17 0 0 1 5 6.3M9 5a17 17 0 0 1 13.5 3.5M5 12a11 11 0 0 1 4-2M14 10a11 11 0 0 1 5 2M8.5 15.5a5 5 0 0 1 7 0M12 19h.01',
+    queued: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
+    online: 'M2 8.5a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01',
+    synced: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6',
+    unavailable: 'M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4m0 3h.01',
+    error: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v6M12 16.5h.01'
+  };
+  var _offlineNotice, _lastState, _lastChange = 0;
+  function offlineToast(message, type, key) {
+    key = key || 'offline';
+    var now = Date.now();
+    // A burst of background writes must not stack notices or reset the timer.
+    if (_lastState === key && now - _lastChange < (key === 'queued' ? 15000 : 3500)) return;
+    if (_offlineNotice && _offlineNotice.isConnected) {
+      if ((key === 'online' && _lastState === 'synced') ||
+          (key === 'offline' && ['queued', 'unavailable', 'error'].includes(_lastState))) return;
+      _offlineNotice.remove();
+    }
+    _lastState = key;
+    _lastChange = now;
+    _offlineNotice = toast(message, type || 'info', type === 'error' ? 3800 : 2500, key);
+  }
+  return { confirm2: confirm2, prompt2: prompt2, alert2: alert2, toast: toast, offlineToast: offlineToast };
 })();
 
 // Rich forms share a native modal so focus trapping, Escape and focus restoration

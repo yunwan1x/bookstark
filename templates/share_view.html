@@ -833,6 +833,7 @@
     </script>
     <script src="/static/js/pullbar.js?v={{assetVer "/static/js/pullbar.js"}}"></script>
     <script src="/static/js/bs-dialog.js?v={{assetVer "/static/js/bs-dialog.js"}}"></script>
+    <script src="/static/js/offline-status.js?v={{assetVer "/static/js/offline-status.js"}}"></script>
     <script src="/static/js/univer-adapter.js?v={{assetVer "/static/js/univer-adapter.js"}}"></script>
     <script src="/static/js/pptist-adapter.js?v={{assetVer "/static/js/pptist-adapter.js"}}"></script>
     <script src="/static/js/editor-common.js?v={{assetVer "/static/js/editor-common.js"}}"></script>
@@ -1558,7 +1559,7 @@
                         shareDocType = cached.docType || shareDocType;
                         document.removeEventListener('keydown', pwdTrapHandler);
                         overlay.remove();
-                        if (window.BSDialog && BSDialog.toast) BSDialog.toast('已从本地加密缓存打开', 'info');
+                        window.BookStarkOfflineStatus?.encrypted?.();
                         renderShareContent(shareContent, shareDocType);
                     }).catch(function(localErr) {
                         errEl.textContent = (err && err.message) || (localErr && localErr.message) || window.__('share_view.pwd.error.failed');
@@ -1606,7 +1607,7 @@
                     shareDocType = cached.docType || shareDocType;
                     document.removeEventListener('keydown', pwdTrapHandler);
                     overlay.remove();
-                    if (window.BSDialog && BSDialog.toast) BSDialog.toast('已从本地加密缓存打开', 'info');
+                    window.BookStarkOfflineStatus?.encrypted?.();
                     renderShareContent(shareContent, shareDocType);
                 }).catch(function(localErr) {
                     errEl.textContent = (localErr && localErr.message) || window.__('share_view.pwd.error.failed');

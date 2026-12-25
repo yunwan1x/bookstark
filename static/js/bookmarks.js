@@ -78,7 +78,7 @@
     }
     function availableOnline(b) {
         if (retired || b?.pending || b?.blocked || (replica && !replica.data) || window.navigator?.onLine === false) {
-            if (!retired) BSDialog.toast('此操作需联网且书签已同步。','warning');
+            if (!retired) window.BookStarkOfflineStatus?.unavailable?.('请联网并同步书签后重试', 'Connect and sync this bookmark first.');
             return false;
         }
         return true;

@@ -218,11 +218,23 @@
     }
   }
 
-  // Show offline toast
-  function showOfflineToast(message) {
-    if (typeof BSDialog !== 'undefined' && BSDialog.toast) {
-      BSDialog.toast(message, 'warning', 4000);
+  function english() {
+    return /^en\b/i.test(window.__currentLang || window.document?.documentElement?.lang);
+  }
+  function showOfflineToast(message, type, key) {
+    if (!message) {
+      message = window.__?.('offline.queued');
+      if (!message || message === 'offline.queued') message = english() ? 'Saved locally. Will sync when online.' : '已存到本机，联网后自动同步';
     }
+    if (window.BSDialog?.offlineToast) window.BSDialog.offlineToast(message, type || 'info', key || 'queued');
+    else window.BSDialog?.toast?.(message, type || 'info');
+  }
+  function announceReplay(result) {
+    var en = english(), messages = [];
+    if (result.success) messages.push(en ? 'Synced ' + result.success : result.success + ' 条操作已同步');
+    if (result.failed) messages.push(en ? 'Failed ' + result.failed : result.failed + ' 条同步失败');
+    if (messages.length) showOfflineToast(messages.join(en ? ' · ' : '，'),
+      result.failed ? 'warning' : 'success', result.failed ? 'error' : 'synced');
   }
 
   // Expose for SW, logout/login cleanup, and csrfFetch
@@ -250,22 +262,13 @@
   // Auto-replay on online event (with delay for network stabilization)
   window.addEventListener('online', function() {
     setTimeout(function() {
-      replayQueue().then(function(result) {
-        var msgs = [];
-        if (result.success > 0) msgs.push(result.success + ' 条操作已同步');
-        if (result.failed > 0) msgs.push(result.failed + ' 条操作失败');
-        if (msgs.length > 0) showOfflineToast(msgs.join('，'));
-      }).catch(function() {});
+      replayQueue().then(announceReplay).catch(function() {});
     }, 1500);
   });
 
   // Replay any queued requests on page load (in case we came back online)
   openDB().catch(function() {});
   if (navigator.onLine) {
-    replayQueue().then(function(result) {
-      if (result.success > 0) {
-        showOfflineToast(result.success + ' 条离线操作已同步');
-      }
-    }).catch(function() {});
+    replayQueue().then(announceReplay).catch(function() {});
   }
 })();
