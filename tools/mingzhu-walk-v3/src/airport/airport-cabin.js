@@ -418,6 +418,27 @@ function outsideStand(v,k,airline){
   }
 }
 
+// Preserve valid original boarding choices before resolving conflicts with seated travelers.
+function boardingAssignments(seats,residentSeats,preferred){
+  const eligible=new Set(seats),occupied=new Set(residentSeats);
+  const reserved=new Set(preferred.filter(s=>eligible.has(s)&&!occupied.has(s)));
+  const assigned=[];
+  preferred.forEach((slot,i)=>{
+    const from=seats.indexOf(slot);
+    if(from<0)return;
+    let seat=slot;
+    if(occupied.has(slot)){
+      seat=null;
+      for(let step=1;step<seats.length;step++){
+        const next=seats[(from+step)%seats.length];
+        if(!occupied.has(next)&&!reserved.has(next)){seat=next;break;}
+      }
+    }
+    if(seat!==null){occupied.add(seat);assigned.push({seat,i});}
+  });
+  return assigned;
+}
+
 export function airportCabin(T,materials,entry,map,airline,makePerson,audio,leave){
   const v=venueScene(T,materials,entry,0xa4bbc5),k=v.kit();
   v.sky.groundColor.set(0x9ca8a6);
@@ -425,12 +446,13 @@ export function airportCabin(T,materials,entry,map,airline,makePerson,audio,leav
   const crew=actor({seated:makePerson},v.root,7);crew.group.name='客舱乘务员';
   walk(crew,0,1.02,0,8.91,PI*.90,0);
   const seats=seatCushions(v,k,airline);
-  const residents=seats.filter((_,i)=>i%2===0).map((s,i)=>{
+  const residentSeats=seats.filter((_,i)=>i%2===0);
+  const residents=residentSeats.map((s,i)=>{
     const person=actor({seated:makePerson},v.root,i+3);person.group.name='客舱入座旅客';
     seatActor(person,0,s.x,s.z,0);
     return {...s,person};
   });
-  const boarding=seats.filter((_,i)=>i%9===3).slice(0,3).map((s,i)=>{
+  const boarding=boardingAssignments(seats,residentSeats,seats.filter((_,i)=>i%9===3).slice(0,3)).map(({seat:s,i})=>{
     const person=actor({seated:makePerson},v.root,i+5);person.group.name='登机旅客';
     return {...s,i,person,path:pathLine([[-11.9,8.70],[-.18,8.70],[-.12,s.z+.34],[s.x,s.z+.12]])};
   });
