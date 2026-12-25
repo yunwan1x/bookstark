@@ -398,11 +398,11 @@ export function culturePark(ctx,scene,data,ground,register,stepSurface,mapFill){
     yard.solid(px,pz,.095,.095,1.68);
   }
   for(const [i,[x,z]] of data.sculptures.entries()){
-    const scale=i?1.04:1.12;
+    const scale=i?.50:1.12;
     yard.cyl(x,.19,z,i?5.1:5.8,.36,i?3.9:4.6,'#989989');
-    dinosaur(yard,{x,y:.35,z,scale,yaw:i?-.42:.18,small:!!i,bronze:true});
+    dinosaur(yard,{x,y:.35,z,scale,yaw:i?-.42:.18,small:false,bronze:true});
     yard.face(x+2.49,1.17,z+2.10,1.62,.55,printBoard({tag:'园区雕塑',
-      title:i?'兽脚类恐龙':'长颈恐龙',sub:'安徽省地质博物馆',color:'#55685d'}),0,true,224);
+      title:'长颈恐龙',sub:'安徽省地质博物馆',color:'#55685d'}),0,true,224);
   }
   const benches=[[-647,-2472],[-747,-2544],[-805,-2702],[-530,-2618],[-484,-2559],[-715,-2739],[-477,-2500]];
   for(const [x,z] of benches){
