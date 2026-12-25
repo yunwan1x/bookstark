@@ -32,4 +32,4 @@ docker image inspect bookstark:local --format '{{index .Config.Labels "org.openc
 - 本地构建需要 Bash、`flock` 和支持 `docker buildx build --resource` 的 Docker 构建器，构建容器需能读取 cgroup v2 限额。脚本先用一个小型 Alpine 容器核对 CPU、内存和 swap。检查失败时请检查构建器与镜像源，保留限额后重试。
 - Docker 的 `memory-swap` 表示内存上限与额外 swap 上限之和。本地限额作用于 Dockerfile 的 `RUN` 步骤，包括 Go 编译和 UPX 压缩。拉取镜像、传送上下文和导出镜像由 Docker 自身处理。GitHub Release 的两个目标架构共用一个受限的 BuildKit 容器。
 - 同一台机器上，同一用户的本地构建和发布共用一把锁。避免同时运行测试或其他编译任务。
-- 只在用户要求发布时执行 `./deploy.sh`。发布脚本从已提交的快照构建。在具备 Go、UPX、Python 3、systemd 和 cgroup v2 的 Linux 机器上，它在 systemd 单元内核对限额、编译并用 `Dockerfile.release` 打包。其余机器使用上述 Docker 构建路径。发布还会推送代码、传输镜像和更新远端服务，详见[部署手册](../../docs/usage-and-deployment.md)。
+- 只在用户要求发布时执行 `./deploy.sh`。发布脚本从已提交的快照构建。在具备 Go、UPX、Python 3、systemd 和 cgroup v2 的 Linux 机器上，它在 systemd 单元内核对限额、编译并用 `Dockerfile.release` 打包。其余机器使用上述 Docker 构建路径。发布还会推送代码并更新服务。默认通过镜像仓库传输镜像，在生产机上可显式使用 `DEPLOY_TRANSPORT=local ./deploy.sh` 更新本机 Compose 服务，详见[部署手册](../../docs/usage-and-deployment.md)。

@@ -211,11 +211,16 @@ docker compose -f compose.bookstark.yml logs --tail=100 bookstark
 
 # 备选：通过 SSH 传输镜像
 DEPLOY_TRANSPORT=ssh ./deploy.sh <版本号>
+
+# 在生产机本身发布，复用同一个 Docker 守护进程里的镜像
+DEPLOY_TRANSPORT=local ./deploy.sh
 ```
+
+只有显式设置 `DEPLOY_TRANSPORT=local` 才会更新本机服务。此模式仍会推送并核对 Git 提交，使用相同的构建限额和运行版本校验。它直接使用本机的 Compose 文件（默认 `/root/docker-compose.yml`，可用 `REMOTE_DIR` 和 `COMPOSE_FILE` 指定），跳过镜像仓库和 SSH 传输。请先核对 Docker 上下文与服务所在机器。
 
 脚本要求工作区完全干净，并依次执行：推送并核对当前 Git commit → 从该 commit 的临时快照受限编译 → 构建并传输带 revision 标签的镜像 → 更新远端 Compose 服务并核对运行镜像的 commit。脚本不会自动提交源码，也不会创建或上传源码压缩包。
 
-运行需要 Docker、Git、SSH、`flock`，以及对应权限和凭据。具备 Go、UPX、Python 3、systemd 和 cgroup v2 时使用受限本机编译，否则使用受限 Docker 构建。两条路径共享[构建规格](../deploy/docker/README.md)，所有机器均使用逻辑核数的 50% 和总内存的 50% 作为上限。Go 并发自动计算，额外 swap 默认上限为 192 MiB。可通过 `DOCKER_GO_IMAGE` 指定可信的兼容 Go 构建镜像，也可设置 `DOCKER_ALPINE_MIRROR` 和 `DOCKER_GOPROXY`。
+运行需要 Docker、Git、`flock` 以及对应权限和凭据，远程发布还需要 SSH。具备 Go、UPX、Python 3、systemd 和 cgroup v2 时使用受限本机编译，否则使用受限 Docker 构建。两条路径共享[构建规格](../deploy/docker/README.md)，所有机器均使用逻辑核数的 50% 和总内存的 50% 作为上限。Go 并发自动计算，额外 swap 默认上限为 192 MiB。可通过 `DOCKER_GO_IMAGE` 指定可信的兼容 Go 构建镜像，也可设置 `DOCKER_ALPINE_MIRROR` 和 `DOCKER_GOPROXY`。
 
 发布前必须先提交预期改动，并确认 `git status` 为空；任何已暂存、未暂存或未跟踪文件都会阻止部署。未显式指定版本号时，脚本优先使用恰好指向当前 commit 的标签，否则使用 `git-<commit前12位>`，不会复用旧标签或 `latest`。Git 推送或 commit 核对失败时不会开始构建，远端镜像 revision 不一致时部署会报错。部署期间不要并行运行测试或其他编译任务。
 

@@ -9,11 +9,13 @@ bookstark_build_lock
 
 DEPLOY_TRANSPORT="${DEPLOY_TRANSPORT:-registry}"
 case "$DEPLOY_TRANSPORT" in
-    registry|ssh) ;;
-    *) echo "DEPLOY_TRANSPORT must be registry or ssh" >&2; exit 1 ;;
+    registry|ssh|local) ;;
+    *) echo "DEPLOY_TRANSPORT must be registry, ssh or local" >&2; exit 1 ;;
 esac
 
-for tool in docker git ssh tar; do
+required=(docker git tar)
+if [ "$DEPLOY_TRANSPORT" != local ]; then required+=(ssh); fi
+for tool in "${required[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
 done
 if ! command -v go >/dev/null && [ -x /usr/local/go/bin/go ]; then
@@ -125,17 +127,23 @@ else
 fi
 
 echo ""
-echo "[3/4] Transferring image (${DEPLOY_TRANSPORT})..."
+echo "[3/4] Preparing image (${DEPLOY_TRANSPORT})..."
+target=(ssh -p "${REMOTE_PORT}" "${REMOTE}")
 if [ "$DEPLOY_TRANSPORT" = ssh ]; then
     docker save "${FULL_IMAGE}" | gzip -1 | ssh -p "${REMOTE_PORT}" "${REMOTE}" 'gunzip | docker load'
-else
+elif [ "$DEPLOY_TRANSPORT" = registry ]; then
     docker push "${FULL_IMAGE}"
+else
+    # The current Docker daemon also runs the service. Never infer this
+    # from hostname or fall back here on a failed push or SSH connection.
+    target=()
+    [ "$(docker image inspect "${FULL_IMAGE}" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$COMMIT" ]
 fi
 
-# 4. Remote deploy and verify the image revision.
+# 4. Use the same Compose update and revision check on either target.
 echo ""
-echo "[4/4] Deploying on remote server..."
-ssh -p "${REMOTE_PORT}" "${REMOTE}" bash -s "${FULL_IMAGE}" "${REMOTE_DIR}" "${COMPOSE_FILE}" "${DEPLOY_TRANSPORT}" "${COMMIT}" <<'REMOTE_SCRIPT'
+echo "[4/4] Deploying BookStark..."
+"${target[@]}" bash -s "${FULL_IMAGE}" "${REMOTE_DIR}" "${COMPOSE_FILE}" "${DEPLOY_TRANSPORT}" "${COMMIT}" <<'REMOTE_SCRIPT'
 set -euo pipefail
 IMAGE="$1"
 REMOTE_DIR="$2"
@@ -144,6 +152,11 @@ DEPLOY_TRANSPORT="$4"
 EXPECTED_COMMIT="$5"
 
 cd "${REMOTE_DIR}"
+if [ "$DEPLOY_TRANSPORT" = local ]; then
+    exec 8>>.bookstark-compose.lock
+    flock -w 30 8
+    docker compose -f "${COMPOSE_FILE}" config --services | grep -Fx bookstark >/dev/null
+fi
 
 # Update image in compose file
 sed -i "s|image: changhui/bookstark:.*|image: ${IMAGE}|" "${COMPOSE_FILE}"
