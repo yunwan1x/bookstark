@@ -119,7 +119,7 @@ function plantExhibit(k,site){
   }
 }
 
-function gateway(k,origin,yaw,name,waypoint){
+function gateway(k,origin,yaw,name,waypoint,plateColor='#365849'){
   const [x,z]=origin,s=Math.sin(yaw),c=Math.cos(yaw);
   const at=(a,b)=>[x+c*a+s*b,z-s*a+c*b];
   const post=(u,y,v,w,h,d,tint)=>{const [X,Z]=at(u,v);k.box(X,y,Z,w,h,d,tint,yaw);};
@@ -131,7 +131,7 @@ function gateway(k,origin,yaw,name,waypoint){
   post(0,3.56,-.55,9.36,.19,3.1,'#6b7469');
   const [sx,sz]=at(0,.856);
   k.face(sx,3.08,sz,7.25,.78,printMarquee({tag:'合肥园林',title:name,
-    sub:waypoint,color:'#365849'},7.25/.78),yaw,false,768);
+    sub:waypoint,color:plateColor},7.25/.78),yaw,false,768);
   const [px,pz]=at(5.9,2.65);
   k.box(px,.30,pz,2.32,.52,1.38,'#a2a095',yaw);
   k.bench(...at(-5.7,4.8),2.25,yaw);
@@ -227,7 +227,7 @@ export function botanicGarden(ctx,scene,map,ground,{mapFill,solid,toast,audio,su
   const eastYaw=bearing(ex,ez,...east.at(east.length-1));
   const views={
     botanicSouth:{label:'合肥植物园 · 南门与游览服务',pose:gateway(k,[sx,sz],southYaw,'合肥植物园','南门  ·  社岗路方向')},
-    botanicEast:{label:'合肥植物园 · 环湖东路入口',pose:gateway(k,[ex,ez],eastYaw,'合肥植物园','东侧入口  ·  湖滨步道')},
+    botanicEast:{label:'合肥植物园 · 环湖东路入口',pose:gateway(k,[ex,ez],eastYaw,'合肥植物园','东侧入口  ·  湖滨步道','#5b5447')},
   };
   const book=memory(),sites=gardenPlots(paths),rest=[],lightSites=[];
   for(const site of sites){
