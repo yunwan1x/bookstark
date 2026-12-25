@@ -13,7 +13,45 @@ export function areaKind(text){return kinds.find(([,r])=>r.test(text))?.[0]??'st
 function contains(ring,x,z){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){
   const [a,b]=ring[i],[c,d]=ring[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)yes=!yes;
 }return yes;}
-export function areaAtlas(features){
+// The surveyed water outlines are static. Only an explicit owner may index
+// their edges; the ordinary atlas keeps its original live ring semantics.
+// A ray can cross an edge only in its z interval. Keep each candidate row in
+// the old edge order and perform the original crossing arithmetic unchanged.
+function waterRows(ring){
+  const rows=new Map();let memberships=0;
+  if(!Array.isArray(ring)||Object.getPrototypeOf(ring)!==Array.prototype)return null;
+  for(let i=0;i<ring.length;i++){
+    const point=Object.getOwnPropertyDescriptor(ring,i);
+    if(!point||!Object.hasOwn(point,'value')||!Array.isArray(point.value)||Object.getPrototypeOf(point.value)!==Array.prototype)return null;
+    for(const axis of [0,1]){
+      const coordinate=Object.getOwnPropertyDescriptor(point.value,axis);
+      if(!coordinate||!Object.hasOwn(coordinate,'value')||!Number.isFinite(coordinate.value))return null;
+    }
+  }
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const b=ring[i][1],d=ring[j][1];if(b===d)continue;
+    const lo=Math.floor(Math.min(b,d)/160),hi=Math.floor(Math.max(b,d)/160),count=hi-lo+1;
+    // A pathological long or unusual ring uses the original loop instead.
+    if(!Number.isSafeInteger(lo)||!Number.isSafeInteger(hi)||count>64||memberships+count>65536)return null;
+    memberships+=count;
+    for(let k=lo;k<=hi;k++){
+      let row=rows.get(k);if(!row)rows.set(k,row=[]);row.push(i);
+    }
+  }
+  return rows;
+}
+function waterContains(zone,x,z){
+  if(!zone.waterRows)return contains(zone.ring,x,z);
+  const row=zone.waterRows.get(Math.floor(z/160));if(!row)return false;
+  const ring=zone.ring;let yes=false;
+  for(const i of row){
+    const j=i?i-1:ring.length-1,[a,b]=ring[i],[c,d]=ring[j];
+    if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)yes=!yes;
+  }
+  return yes;
+}
+export function areaAtlas(features,staticWater=false){
+  const waterCells=staticWater?new Map():null;
   const cells=new Map(),key=(x,z)=>Math.floor(x/160)+','+Math.floor(z/160),all=new Map();const landmarks=new Map(),streets=new Map();
   for(const [category,,name,kind,,ring] of features){
     if(category==='road'&&name){
@@ -30,11 +68,15 @@ export function areaAtlas(features){
     const xs=ring.map(v=>v[0]),zs=ring.map(v=>v[1]);
     const west=Math.min(...xs),east=Math.max(...xs),north=Math.min(...zs),south=Math.max(...zs);
     const zone={kind:areaKind([category,name,kind].join(' ')),water:category==='water',ring,area:(east-west)*(south-north)};
+    if(waterCells&&zone.water)zone.waterRows=waterRows(ring);
     for(let x=Math.floor(west/160);x<=Math.floor(east/160);x++)for(let z=Math.floor(north/160);z<=Math.floor(south/160);z++){
       const id=x+','+z,group=cells.get(id)??[];group.push(zone);cells.set(id,group);
     }
   }
-  for(const bucket of cells.values())bucket.sort((a,b)=>a.area-b.area);
+  for(const [id,bucket] of cells){
+    bucket.sort((a,b)=>a.area-b.area);
+    if(waterCells){const water=bucket.filter(v=>v.water);if(water.length)waterCells.set(id,water);}
+  }
   function index(select,places){
     all.clear();landmarks.clear();
     for(const node of select.options){
@@ -60,7 +102,10 @@ export function areaAtlas(features){
     }
     return {kind:near&&min<52*52&&near.kind!=='street'?near.kind:area?.kind??(min<140*140?near?.kind:'street')??'street',name:near&&min<130*130?near.text:road||'街区道路'};
   }
-  return {index,at,all,waterAt(x,z){return (cells.get(key(x,z))??[]).some(v=>v.water&&contains(v.ring,x,z));}};
+  return {index,at,all,waterAt(x,z){
+    if(!waterCells||!Number.isFinite(x)||!Number.isFinite(z))return (cells.get(key(x,z))??[]).some(v=>v.water&&contains(v.ring,x,z));
+    return (waterCells.get(key(x,z))??[]).some(v=>waterContains(v,x,z));
+  }};
 }
 
 export function placeFinder(select,atlas,go,guide,auto){

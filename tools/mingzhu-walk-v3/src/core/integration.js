@@ -843,7 +843,8 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
     streets:()=>({world:U,details:W,batches:ybt,solids:Z,heights:J7,extra:__mzFill.houses,
       pending:__mzSurvey.pendingFaces(),trees:__mzTrees()}),
   };
-  __mzAtlas=areaAtlas(zones);
+  // These packed survey outlines are fixed for the lifetime of this world.
+  __mzAtlas=areaAtlas(zones,true);
   __mzShore=shoreline(__mzTHREE,U,zones,K,(x,z)=>cityBounds(x,z,-145));
   __mzDistrict = createDistrict({
     THREE: __mzTHREE, scene: U, places: e9, ground: K, loadModel: __mzLoadAsset,
