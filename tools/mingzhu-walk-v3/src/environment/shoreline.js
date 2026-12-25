@@ -102,6 +102,12 @@ export function shoreline(T,scene,features,ground,inViewBounds){
         }
       }
     }
-    mesh.count=count;mesh.visible=!!count;mesh.instanceMatrix.needsUpdate=true;
+    mesh.count=count;mesh.visible=!!count;
+    if(count){
+      const a=mesh.instanceMatrix;
+      a.clearUpdateRanges();
+      a.addUpdateRange(0,count*a.itemSize);
+      a.needsUpdate=true;
+    }
   };
 }
