@@ -446,6 +446,8 @@ self.addEventListener('fetch', function(event) {
   if (url.origin !== location.origin) return;
   // These authenticated protocol endpoints are already managed by the transactional outbox.
   if (url.pathname.startsWith('/api/offline/v1/')) return;
+  // Partial navigation reads private SSR only into the current document.
+  if (event.request.headers.get('X-BookStark-Navigation') === 'view') return;
   // Native bootstrap, market identity and packages must never be cached or queued.
   if (url.pathname.indexOf('/__bookstark/') === 0 || url.pathname === '/market/index.json' ||
       url.pathname === '/market/login' || url.pathname.indexOf('/market/versions/') === 0) return;

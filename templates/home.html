@@ -9,11 +9,12 @@
 <link rel="stylesheet" href="/static/css/tailwind.min.css?v={{assetVer "/static/css/tailwind.min.css"}}">
 {{template "head-assets" .}}
 {{if .OfflineShell}}<link rel="preload" href="/static/webfonts/fa-solid-900.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/static/webfonts/fa-regular-400.woff2" as="font" type="font/woff2" crossorigin>{{end}}
-<link rel="stylesheet" href="/static/css/calendar.css?v={{assetVer "/static/css/calendar.css"}}">
-<link rel="stylesheet" href="/static/css/home.css?v={{assetVer "/static/css/home.css"}}">
+<link data-workspace-asset rel="stylesheet" href="/static/css/calendar.css?v={{assetVer "/static/css/calendar.css"}}">
+<link data-workspace-asset rel="stylesheet" href="/static/css/home.css?v={{assetVer "/static/css/home.css"}}">
 </head>
 <body class="home-body min-h-screen flex flex-col" data-home-member="{{.MemberID}}"{{if .OfflineShell}} data-home-shell data-local-state="loading"{{end}}>
 {{template "header" .}}
+<div data-workspace-view="home">
 {{template "assistant-widget" .}}
 <main class="home-page">
   <h1 class="sr-only">{{call .T "home.title"}}</h1>
@@ -121,7 +122,7 @@
   var grid = document.getElementById('homeGrid');
   var message = {{call .T "home.startup_failed"}};
   function failed() {
-    if (!grid.isConnected || grid.getAttribute('aria-busy') !== 'true' || document.body.dataset.localState === 'locked') return;
+    if (!grid.isConnected || grid.getAttribute('aria-busy') !== 'true' || document.body.dataset.localState === 'locked' || grid.closest?.('[data-workspace-view][hidden]')) return;
     if (document.body.dataset.localState === 'loading') document.body.dataset.localState='locked';
     grid.replaceChildren(); grid.setAttribute('aria-busy', 'false');
     var status = document.getElementById('homeStatus');
@@ -145,10 +146,11 @@
   observer.observe(grid, { attributes: true, attributeFilter: ['aria-busy'] });
 })();
 </script>
+</div>
 {{template "footer" .}}
-<script defer src="/static/js/home-local.js?v={{assetVer "/static/js/home-local.js"}}"></script>
-<script id="homeScript" defer src="/static/js/home.js?v={{assetVer "/static/js/home.js"}}"></script>
-{{if not .OfflineShell}}<script defer src="/static/js/home-untagged.js?v={{assetVer "/static/js/home-untagged.js"}}"></script>{{end}}
+<script data-workspace-asset defer src="/static/js/home-local.js?v={{assetVer "/static/js/home-local.js"}}"></script>
+<script data-workspace-asset id="homeScript" defer src="/static/js/home.js?v={{assetVer "/static/js/home.js"}}"></script>
+{{if not .OfflineShell}}<script data-workspace-asset defer src="/static/js/home-untagged.js?v={{assetVer "/static/js/home-untagged.js"}}"></script>{{end}}
 </body>
 </html>
 {{define "home-loading-lines"}}<div aria-hidden="true"><div class="skeleton home-skeleton-line"></div><div class="skeleton home-skeleton-line"></div><div class="skeleton home-skeleton-line"></div><div class="skeleton home-skeleton-line"></div><div class="skeleton home-skeleton-line"></div><div class="skeleton home-skeleton-line"></div></div>{{end}}

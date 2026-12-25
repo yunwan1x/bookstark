@@ -347,6 +347,7 @@
     if (typeof item.run === 'function') {
       item.run();
     } else if (item.href) {
+      if (window.BookStarkNavigation?.visit(item.href)) return;
       window.location.href = window.BookStarkRoom ? window.BookStarkRoom.destination(item.href) : item.href;
     }
   }
@@ -358,7 +359,7 @@
   }
 
   function newNote() {
-    if (window.notesApp && typeof window.notesApp.handleFab === 'function') {
+    if (window.BookStarkNavigation?.active('notes') !== false && window.notesApp && typeof window.notesApp.handleFab === 'function') {
       window.notesApp.activeTab = 'notes';
       window.notesApp.handleFab();
       return;

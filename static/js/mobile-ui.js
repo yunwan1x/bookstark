@@ -131,6 +131,7 @@
         return;
       }
       if (mode === 'href' && el.href) {
+        if (window.BookStarkNavigation?.visit(el.href)) return;
         navigating = true;
         window.location.assign(el.href);
       } else {

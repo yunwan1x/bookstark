@@ -204,5 +204,6 @@
     if (text) mount(host, text);
   }
   global.addEventListener('pagehide', stop);
+  global.addEventListener('bs:view-pause', stop);
   global.AISpeech = {mount: mount, result: result, stopWithin: stopWithin, stop: stop, clean: clean, split: split};
 })(window);

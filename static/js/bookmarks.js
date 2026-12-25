@@ -1,6 +1,16 @@
 (function() {
     'use strict';
 
+    var config = document.getElementById('bookmarksConfig')?.textContent;
+    if (config) {
+        var options = JSON.parse(config);
+        window.BM_LABELS = options.labels;
+        window.BM_IS_LOGGED_IN = options.loggedIn;
+        window.BM_MEMBER_ID = options.member;
+        window.BM_IS_ADMIN = options.admin;
+        window.BM_PAGE_SIZE = options.pageSize;
+    }
+    function active() { return window.BookStarkNavigation?.active('bookmarks') !== false; }
     var allLabels = window.BM_LABELS || [];
     var isLoggedIn = window.BM_IS_LOGGED_IN || false;
     var isAdmin = window.BM_IS_ADMIN || false;
@@ -8,11 +18,13 @@
 
     var shell = document.body.hasAttribute('data-bookmarks-shell');
     var replica, retired = false, started = false, privateList = false, pendingNew = false;
+    var submittedKeyword = '', replicaDirty = false;
     function memberSetting(name) {
         return name + ':' + (isLoggedIn ? Number(window.BM_MEMBER_ID) : 'guest');
     }
     function veil(covered) {
-        document.body.style.visibility = covered ? 'hidden' : '';
+        var root = !shell && document.querySelector('[data-workspace-view="bookmarks"]') || document.body;
+        root.style.visibility = covered ? 'hidden' : '';
     }
     function lock() {
         retired = true;
@@ -43,7 +55,7 @@
         return response;
     }
     function privateRows(snapshot) {
-        var keyword = (document.getElementById('bm-search').value.trim() || advKeyword).toLowerCase();
+        var keyword = (submittedKeyword || advKeyword).toLowerCase();
         var orLabels = activeParentFilter?.children || (advLabelLogic === 'or' ? advLabels : []);
         var from = advTimeDays > 0 ? Date.now() - advTimeDays * 86400000 :
             advTimeDays === -1 && advStartDate ? Date.parse(advStartDate + 'T00:00:00') : 0;
@@ -74,7 +86,8 @@
     function replicaChanged(snapshot) {
         if (retired) return;
         if (shell) window.BM_LABELS = allLabels = [...new Set(snapshot.rows.flatMap(b => b.labels))].sort();
-        if (started && !editMode) fetchBookmarks(false,currentPage);
+        replicaDirty = true;
+        if (started && !editMode && active()) fetchBookmarks(false,currentPage,true);
     }
     function availableOnline(b) {
         if (retired || b?.pending || b?.blocked || (replica && !replica.data) || window.navigator?.onLine === false) {
@@ -420,7 +433,7 @@
                 selectedLabels: selectedLabels,
                 siteFilter: siteFilter,
                 currentPage: currentPage,
-                keyword: (document.getElementById('bm-search') || {}).value || '',
+                keyword: submittedKeyword,
                 activeParentFilter: activeParentFilter,
                 advLabels: advLabels,
                 advLabelLogic: advLabelLogic,
@@ -527,8 +540,9 @@
     var skeletonHtml = '';
     try { skeletonHtml = document.getElementById('bm-loading').innerHTML; } catch(e) {}
 
-    function fetchBookmarks(append, page) {
+    function fetchBookmarks(append, page, quiet) {
         if (retired || (isLoggedIn && !started) || (replica && !replica.data) || (isLoading && append)) return Promise.resolve();
+        if (!quiet) submittedKeyword = document.getElementById('bm-search').value.trim();
         if (bookmarkListRequest) bookmarkListRequest.abort();
         var request = new AbortController();
         bookmarkListRequest = request;
@@ -539,18 +553,19 @@
         } else if (!append) {
             currentPage = 1;
         }
-        if (!append) { currentBookmarks = []; selectAllMode = false; selectAllTotal = 0; }
+        if (!append && !quiet) { currentBookmarks = []; selectAllMode = false; selectAllTotal = 0; }
 
         isLoading = true;
         listEl.setAttribute('aria-busy', 'true');
         if (replica) {
             var localPage = replica.data;
             var requestedPage = currentPage;
-            paint(localPage);
+            if (!quiet || replicaDirty) paint(localPage);
+            replicaDirty = false;
             saveSearchState();
             isLoading = false;
             if (shell || localPage.pending || window.navigator?.onLine === false) return Promise.resolve();
-        } else if (!append) {
+        } else if (!append && !quiet) {
             document.getElementById('bm-pagination').style.display = 'none';
             if (skeletonHtml) listEl.innerHTML = skeletonHtml;
         }
@@ -561,7 +576,7 @@
         params.push('scope=' + scope);
         if (selectedLabels.length > 0) params.push('labels=' + encodeURIComponent(selectedLabels.join(',')));
         if (activeParentFilter) params.push('labels_or=' + encodeURIComponent(activeParentFilter.children.join(',')));
-        var keyword = document.getElementById('bm-search').value.trim();
+        var keyword = submittedKeyword;
         if (keyword) params.push('keyword=' + encodeURIComponent(keyword));
         if (siteFilter) params.push('site=' + encodeURIComponent(siteFilter));
         // Advanced search params
@@ -592,7 +607,7 @@
             })
             .then(async function(res) {
                 if (replica) await replica.verify();
-                if (retired || request.signal.aborted) return;
+                if (retired || request.signal.aborted || (quiet && (!active() || editMode))) return;
                 var data = res.data || [];
                 if (replica) {
                     if (!replica.data || replica.data.pending || !Array.isArray(data) ||
@@ -608,6 +623,8 @@
                     currentPage = requestedPage;
                     privateList = false;
                 }
+                if (quiet && totalBookmarks === (res.total || 0) &&
+                    JSON.stringify(currentBookmarks) === JSON.stringify(data)) return;
                 currentBookmarks = data;
                 totalBookmarks = res.total || 0;
                 updateBmCount();
@@ -627,7 +644,7 @@
                 }
             })
             .catch(function() {
-                if (request.signal.aborted || replica || retired) return;
+                if (request.signal.aborted || replica || retired || quiet) return;
                 listEl.innerHTML = '<div class="bm-empty"><p role="status" class="text-base mb-2">' + window.__('bookmark.load_error') + '</p><button type="button" class="bs-btn bs-btn-primary" data-list-retry>' + window.__('common.retry') + '</button></div>';
                 listEl.querySelector('[data-list-retry]').addEventListener('click', function() { fetchBookmarks(false, currentPage); });
             })
@@ -836,7 +853,7 @@
     function getSearchFilter() {
         var f = {};
         f.scope = scope;
-        var keyword = document.getElementById('bm-search').value.trim();
+        var keyword = submittedKeyword;
         if (keyword) f.keyword = keyword;
         if (selectedLabels.length > 0) f.labels = selectedLabels.join(',');
         if (activeParentFilter) f.labels_or = activeParentFilter.children.join(',');
@@ -2404,9 +2421,25 @@
     });
 
     document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && sidebarOpen && !isDesktop()) {
+        if (active() && e.key === 'Escape' && sidebarOpen && !isDesktop()) {
             closeMobileDrawer();
         }
+    });
+
+    window.addEventListener('bs:view-pause', function(e) {
+        if (e.detail.view !== 'bookmarks') return;
+        if (document.getElementById('bm-drawer').classList.contains('active')) closeMobileDrawer();
+        closeAllBatchDropdowns();
+    });
+    window.addEventListener('bs:view-resume', function(e) {
+        if (e.detail.view !== 'bookmarks') return;
+        const panel = new URLSearchParams(window.location.search).get('panel');
+        if (panel === 'adv' || panel === 'tags') switchPanelTab(panel, {updateUrl:false});
+    });
+    window.addEventListener('bs:view-refresh', function(e) {
+        if (e.detail.view !== 'bookmarks' || retired || !started || editMode) return;
+        if (replica && navigator.onLine !== false) replica.sync().catch(function() {});
+        fetchBookmarks(false, currentPage, true);
     });
 
     // --- Public API ---

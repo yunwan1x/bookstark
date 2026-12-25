@@ -15,6 +15,7 @@ func TestNotesAIActionsUseSystemConfig(t *testing.T) {
 		"templates/admin_system.html",
 		"templates/notes.html",
 		"static/js/notes.js",
+		"static/js/notes-init.js",
 		"i18n/zh.go",
 		"i18n/en.go",
 	} {
@@ -32,9 +33,10 @@ func TestNotesAIActionsUseSystemConfig(t *testing.T) {
 	}
 	for _, required := range []string{
 		`data["AIActionsNote"] = models.GetSetting("ai_actions_note")`,
-		`window.NOTE_AI_ACTIONS_RAW = {{jsonJS .AIActionsNote}}`,
+		`"noteActions": {{jsonJS .AIActionsNote}}`,
+		`window.NOTE_AI_ACTIONS_RAW = config.noteActions`,
 	} {
-		joined := files["controllers/blog.go"] + "\n" + files["templates/notes.html"]
+		joined := files["controllers/blog.go"] + "\n" + files["templates/notes.html"] + "\n" + files["static/js/notes-init.js"]
 		if !strings.Contains(joined, required) {
 			t.Fatalf("notes config plumbing missing %q", required)
 		}

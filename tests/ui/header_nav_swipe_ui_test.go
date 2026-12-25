@@ -149,7 +149,7 @@ func extractBetween(t *testing.T, text, start, end string) string {
 
 func TestHeaderCreateMenuCommandsOpenExistingCreateFlows(t *testing.T) {
 	files := map[string][]string{
-		"templates/notes.html": {
+		"static/js/notes-init.js": {
 			`params.get('command') === 'new-note'`,
 			`params.get('command') === 'new-article'`,
 			`openArticleSettingModal(null)`,

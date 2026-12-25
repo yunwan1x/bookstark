@@ -38,6 +38,12 @@
 <script {{if eq .Nav "home"}}defer{{end}} src="/static/js/theme.js?v={{assetVer "/static/js/theme.js"}}"></script>
 <script {{if eq .Nav "home"}}defer{{end}} src="/static/js/tab-url.js?v={{assetVer "/static/js/tab-url.js"}}"></script>
 <style>
+[data-workspace-view]:not([hidden]) { display: contents; }
+[data-workspace-view][hidden] { display: none !important; }
+body[data-checking-workspace] { visibility: hidden !important; }
+body[data-workspace-loading] > header::after { content: ""; position: absolute; bottom: 0; left: 0; height: 2px; width: 100%; background: var(--color-primary); transform-origin: left; animation: workspace-progress 2.4s ease-out .18s both; }
+@keyframes workspace-progress { from { transform: scaleX(0); } to { transform: scaleX(.9); } }
+@media (prefers-reduced-motion: reduce) { body[data-workspace-loading] > header::after { animation: none; } }
 .role-admin, .bg-role-admin { background: var(--color-danger); }
 .role-user, .bg-role-user { background: var(--color-indigo); }
 /*
@@ -389,6 +395,7 @@ body[data-local-state="locked"] > #bs-shell-gate { display:block; }
 <script>
 function logout(e) {
     if (e && e.preventDefault) e.preventDefault();
+    window.BookStarkNavigation?.stop();
     function done() {
         // 兜底清理非 HttpOnly cookie（HttpOnly 的 token 由服务端清）
         document.cookie = 'token=; path=/; max-age=0';
@@ -689,6 +696,9 @@ window.__currentLang = "{{.Lang}}";
 </script>
 <script {{if eq .Nav "home"}}defer{{end}} src="/static/js/offline-status.js?v={{assetVer "/static/js/offline-status.js"}}"></script>
 <script {{if eq .Nav "home"}}defer{{end}} src="/static/js/command-palette.js?v={{assetVer "/static/js/command-palette.js"}}"></script>
+{{if and .MemberID (not .WorldRoom) (or (eq .Nav "home") (eq .Nav "notes") (eq .Nav "bookmarks"))}}
+<script defer data-workspace-build="{{assetVer "/static/sw.js"}}" src="/static/js/workspace-navigation.js?v={{assetVer "/static/js/workspace-navigation.js"}}"></script>
+{{end}}
 <script>
 (function() {
     var langBtn = document.getElementById('langToggle');

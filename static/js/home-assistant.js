@@ -2,9 +2,11 @@
     'use strict';
     var dialog = document.getElementById('homeAssistant');
     if (!dialog) return;
+    let paused = false;
+    const visible = () => !paused && dialog.isConnected && window.BookStarkNavigation?.active('home') !== false;
     var english = (window.__currentLang || document.documentElement.lang || '').indexOf('en') === 0;
     function lt(zh, en) { return english ? en : zh; }
-    function el(id) { return document.getElementById('homeAssistant' + id); }
+    function el(id) { return id === 'Open' ? document.getElementById('homeAssistantOpen') : dialog.querySelector('#homeAssistant' + id); }
     var session = null, active = null, poll = null;
     const client = window.BookStarkAssistant;
     const conversation = client.conversation(dialog.dataset.member);
@@ -53,7 +55,7 @@
                 await navigator.clipboard.writeText(body.dataset.markdown || body.textContent);
                 glyph.className = 'fa-solid fa-check'; copy.setAttribute('aria-label', lt('已复制', 'Copied'));
                 setTimeout(function () { glyph.className = 'fa-regular fa-copy'; copy.setAttribute('aria-label', copy.title); }, 1500);
-            } catch (_) { BSDialog.toast(lt('复制失败，请手动选择文字复制', 'Copy failed. Select the text and copy manually.'), 'error'); }
+            } catch (_) { if (visible()) BSDialog.toast(lt('复制失败，请手动选择文字复制', 'Copy failed. Select the text and copy manually.'), 'error'); }
         };
         head.appendChild(copy);
         return head;
@@ -144,13 +146,13 @@
         input.focus();
     };
     el('Close').onclick = function () { dialog.close(); };
-    dialog.addEventListener('close', function () { if (window.AISpeech) AISpeech.stopWithin(dialog); clearTimeout(poll); launcher.setAttribute('aria-expanded', 'false'); el('ResetCheck').hidden = true; el('Open').focus(); });
+    dialog.addEventListener('close', function () { if (window.AISpeech) AISpeech.stopWithin(dialog); clearTimeout(poll); launcher.setAttribute('aria-expanded', 'false'); el('ResetCheck').hidden = true; if (visible()) launcher.focus({preventScroll:true}); });
     dialog.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dialog.close(); } });
     // Drag the launcher to either edge; persist geometry only, never conversation data.
     var dragged = false, pointer = null, position = null;
     try { position = JSON.parse(localStorage.getItem('bookstark-assistant-position')); } catch (_) {}
     function place() {
-        if (!position || !Number.isFinite(position.y)) return;
+        if (!visible() || !position || !Number.isFinite(position.y)) return;
         var y = Math.max(12, Math.min(innerHeight - 72, position.y * innerHeight));
         launcher.style.top = y + 'px'; launcher.style.bottom = 'auto';
         launcher.style.left = position.side === 'left' ? '12px' : 'auto';
@@ -211,6 +213,21 @@
         }, lt('正在检索和思考，复杂问题可能需要一两分钟…', 'Searching and thinking. Complex requests may take a minute or two…'));
     };
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); el('Form').requestSubmit(); } });
+    window.addEventListener('bs:view-pause', event => {
+        if (event.detail?.view !== 'home') return;
+        paused = true;
+        clearTimeout(poll);
+        if (pointer && launcher.hasPointerCapture(pointer.id)) launcher.releasePointerCapture(pointer.id);
+        pointer = null; dragged = false;
+        if (dialog.open) dialog.close();
+        // A submitted request can finish in the background. Keep unsent input in this tab.
+        window.AISpeech?.stopWithin(dialog);
+    });
+    window.addEventListener('bs:view-resume', event => {
+        if (event.detail?.view !== 'home') return;
+        paused = false;
+        place();
+    });
     window.addEventListener('pagehide', function () { if (active) active.abort(); clearTimeout(poll); if (dialog.open) dialog.close(); session = null; input.value = ''; render(); });
     setBusy();
 })();

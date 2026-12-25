@@ -9,11 +9,11 @@
 <meta name="description" content="{{call .T "meta.description"}}">
 <title>{{call .T "page.notes.title"}}</title>
 <link href="/static/css/tailwind.min.css?v={{assetVer "/static/css/tailwind.min.css"}}" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/tasks.css?v={{assetVer "/static/css/tasks.css"}}">
-<link rel="stylesheet" href="/static/css/calendar.css?v={{assetVer "/static/css/calendar.css"}}">
-<link rel="stylesheet" href="/static/css/notes.css?v={{assetVer "/static/css/notes.css"}}">
+<link data-workspace-asset rel="stylesheet" href="/static/css/tasks.css?v={{assetVer "/static/css/tasks.css"}}">
+<link data-workspace-asset rel="stylesheet" href="/static/css/calendar.css?v={{assetVer "/static/css/calendar.css"}}">
+<link data-workspace-asset rel="stylesheet" href="/static/css/notes.css?v={{assetVer "/static/css/notes.css"}}">
 {{template "head-assets" .}}
-<style>
+<style data-workspace-asset>
 #noteSyncIssue[hidden], #noteSyncIssue [hidden] { display:none!important; }
 #noteSyncIssue { padding:12px 16px; font-size:14px; margin-bottom:16px; background:var(--color-bg-card); border:1px solid var(--color-border); border-radius:10px; overflow-wrap:anywhere; }
 #noteSyncIssue summary { cursor:pointer; font-weight:600; }
@@ -26,6 +26,7 @@
 </head>
 <body class="bg-slate-50 min-h-screen flex flex-col"{{if .OfflineShell}} data-local-state="loading" data-notes-shell{{end}}>
 {{template "header" .}}
+<div data-workspace-view="notes">
 <main role="main" class="flex-1">
 <div class="notes-layout">
 <!-- Sidebar (desktop) -->
@@ -532,77 +533,38 @@
 <button type="button" class="mobile-fab" id="noteMobileFab" onclick="notesApp.handleFab()" aria-label="{{call .T "note.fab"}}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 <button type="button" class="mobile-fab" id="newTaskFab" data-action-scope="tasks" aria-label="{{call .T "task.new.title"}}" title="{{call .T "task.new.title"}}" hidden><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 
-{{template "footer" .}}
-<script src="/static/js/marked.min.js?v={{assetVer "/static/js/marked.min.js"}}"></script>
-<script src="/static/js/tag-input.js?v={{assetVer "/static/js/tag-input.js"}}"></script>
-<script src="/static/js/codemirror-html.min.js?v={{assetVer "/static/js/codemirror-html.min.js"}}"></script>
-<script src="/static/js/markdown-composer.js?v={{assetVer "/static/js/markdown-composer.js"}}"></script>
-<script>window.AI_ENABLED = {{if .AIEnabled}}true{{else}}false{{end}};{{if .AISystemPromptMD}}window.AI_SYSTEM_PROMPT_MD = {{jsonJS .AISystemPromptMD}};{{end}}window.NOTE_AI_ACTIONS_RAW = {{jsonJS .AIActionsNote}};window.TASK_AI_ACTIONS_RAW = {{jsonJS .AIActionsTask}};</script>
-<script src="/static/js/ai-helper.js?v={{assetVer "/static/js/ai-helper.js"}}"></script>
-<script src="/static/js/local-conflict.js?v={{assetVer "/static/js/local-conflict.js"}}"></script>
-<script src="/static/js/notes.js?v={{assetVer "/static/js/notes.js"}}"></script>
-<script src="/static/js/tasks.js?v={{assetVer "/static/js/tasks.js"}}"></script>
-<script>
-(function() {
-    function start(identity) {
-    window.notesApp = new NotesApp({
-	    csrfToken: '{{.CSRFToken}}',
-	    memberID: identity.memberID,
-	    canPublishTools: {{if .CanPublishTools}}true{{else}}false{{end}},
-	    isAdmin: {{if .IsAdmin}}true{{else}}false{{end}},
-	    calYear: {{.CalYear}},
-	    calMonth: {{.CalMonth}},
-    dailyCounts: {{json .DailyCounts}},
-    taskDailyCounts: {{json .TaskDailyCounts}},
-    page: {{.Page}},
-    pageSize: {{.PageSize}},
-    total: {{.Total}},
-    blogType: '{{.BlogType}}',
-	    noteLabels: {{json .NoteLabels}},
-	    articleLabels: {{json .ArticleLabels}}
-	});
-    window.dispatchEvent(new CustomEvent('bs:notes-ready'));
-	try {
-	    var params = new URLSearchParams(window.location.search);
-	    if (params.get('command') === 'new-note' || sessionStorage.getItem('bookstark:open-new-note') === '1') {
-	        sessionStorage.removeItem('bookstark:open-new-note');
-	        if (params.get('command') === 'new-note') history.replaceState(null, '', '/notes');
-	        setTimeout(function() {
-	            if (window.notesApp && typeof window.notesApp.handleFab === 'function') {
-	                window.notesApp.activeTab = 'notes';
-	                window.notesApp.handleFab();
-	            }
-	        }, 120);
-	    } else if (params.get('command') === 'new-article') {
-	        history.replaceState(null, '', '/notes?tab=articles');
-	        setTimeout(function() {
-	            if (window.notesApp && typeof window.notesApp.openArticleSettingModal === 'function') {
-	                window.notesApp.switchTab('articles');
-	                window.notesApp.openArticleSettingModal(null);
-	            }
-	        }, 120);
-	    }
-	} catch(e) {}
-    }
-    {{if .OfflineShell}}
-    const local = window.BookStarkLocal;
-    function lock() { document.body.dataset.localState = 'locked'; }
-    if (location.pathname !== '/notes' || !local) { lock(); return; }
-    local.ready.then(async function(owner) {
-        if (!Number.isSafeInteger(owner) || owner <= 0) return lock();
-        const before = await local.active();
-        const state = await local.read(true);
-        const current = await local.active();
-        if (state?.member_id !== owner || current?.member_id !== owner ||
-            !current.epoch || current.epoch !== before?.epoch || document.body.dataset.localState !== 'loading') return lock();
-        document.querySelector('script[data-member][src^="/static/js/local-first.js"]').dataset.member = String(owner);
-        document.body.dataset.localState = 'ready';
-        start({memberID:owner});
-    }).catch(lock);
-    {{else}}
-    start({memberID: {{.MemberID}}});
-    {{end}}
-})();
+<script type="application/json" id="notesConfig" data-ready-event="bs:notes-ready">
+{
+    "csrfToken": {{json .CSRFToken}},
+    "memberID": {{json .MemberID}},
+    "canPublishTools": {{if .CanPublishTools}}true{{else}}false{{end}},
+    "isAdmin": {{if .IsAdmin}}true{{else}}false{{end}},
+    "calYear": {{json .CalYear}},
+    "calMonth": {{json .CalMonth}},
+    "dailyCounts": {{json .DailyCounts}},
+    "taskDailyCounts": {{json .TaskDailyCounts}},
+    "page": {{json .Page}},
+    "pageSize": {{json .PageSize}},
+    "total": {{json .Total}},
+    "blogType": {{json .BlogType}},
+    "noteLabels": {{json .NoteLabels}},
+    "articleLabels": {{json .ArticleLabels}},
+    "aiEnabled": {{if .AIEnabled}}true{{else}}false{{end}},
+    "aiSystemPromptMD": {{json .AISystemPromptMD}},
+    "noteActions": {{jsonJS .AIActionsNote}},
+    "taskActions": {{jsonJS .AIActionsTask}}
+}
 </script>
+</div>
+{{template "footer" .}}
+<script data-workspace-asset src="/static/js/marked.min.js?v={{assetVer "/static/js/marked.min.js"}}"></script>
+<script data-workspace-asset src="/static/js/tag-input.js?v={{assetVer "/static/js/tag-input.js"}}"></script>
+<script data-workspace-asset src="/static/js/codemirror-html.min.js?v={{assetVer "/static/js/codemirror-html.min.js"}}"></script>
+<script data-workspace-asset src="/static/js/markdown-composer.js?v={{assetVer "/static/js/markdown-composer.js"}}"></script>
+<script data-workspace-asset src="/static/js/ai-helper.js?v={{assetVer "/static/js/ai-helper.js"}}"></script>
+<script data-workspace-asset src="/static/js/local-conflict.js?v={{assetVer "/static/js/local-conflict.js"}}"></script>
+<script data-workspace-asset src="/static/js/notes.js?v={{assetVer "/static/js/notes.js"}}"></script>
+<script data-workspace-asset src="/static/js/tasks.js?v={{assetVer "/static/js/tasks.js"}}"></script>
+<script data-workspace-asset src="/static/js/notes-init.js?v={{assetVer "/static/js/notes-init.js"}}"></script>
 </body>
 </html>

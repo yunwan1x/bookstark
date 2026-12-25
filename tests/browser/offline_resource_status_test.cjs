@@ -148,6 +148,7 @@ test('status includes all four queues exactly once, coalesces bursts, and never 
   assert.match(f.queueList.innerHTML,/待办 · 3 条待同步，其中 1 条需要核对/);
   assert.match(f.queueList.innerHTML,/书签 · 2 条待同步，其中 2 条需要核对/);
   assert.doesNotMatch(f.queueList.innerHTML,/DO NOT|DO_NOT|foreign|OTHER PERSON/);
+  assert.doesNotMatch(f.queueList.innerHTML,/offline-queue-time/, 'do not invent a timestamp for a legacy record');
   const baseline = {...h};
   for (let i=0;i<80;i++) h.env.dispatchEvent(new Event('bs:offline-items-change'));
   await wait(120);

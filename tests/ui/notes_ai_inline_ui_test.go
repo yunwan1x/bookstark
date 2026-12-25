@@ -116,7 +116,7 @@ func TestNotesInlineAIContract(t *testing.T) {
 		"id=\"editorClearBtn\"",
 		"notesApp.clearComposeDraft()",
 		"note.compose.clear",
-		"memberID: {{.MemberID}}",
+		`"memberID": {{json .MemberID}}`,
 	} {
 		if !strings.Contains(string(notesHTML), required) {
 			t.Fatalf("notes draft clear UI missing %q", required)

@@ -15,6 +15,10 @@
     };
     var taskQuickComposer = null;
     var replica, retired = false, quickBusy = false, detailRequest;
+    var started = false, needsPaint = false, listRequest = 0;
+    function viewActive() {
+        return !window.notesApp?._viewPaused && window.BookStarkNavigation?.active('notes') !== false;
+    }
     var extras = new Map();
     function veil(covered) {
         for (var node of [root, $('taskComposeOverlay')]) {
@@ -42,6 +46,8 @@
     }
     function paint(snapshot) {
         if (retired || !snapshot) return;
+        if (!viewActive()) { needsPaint = true; return; }
+        needsPaint = false;
         // The IDB cursor is authoritative for eligible records. Online-only
         // child counts and topic tasks never become offline task bodies.
         var rows = snapshot.rows.filter(matches).map(function(row) {
@@ -62,17 +68,17 @@
     }
     function onlineDetails() {
         detailRequest?.abort();
-        if (window.navigator?.onLine === false || document.body?.hasAttribute('data-notes-shell')) return;
+        if (!viewActive() || window.navigator?.onLine === false || document.body?.hasAttribute('data-notes-shell')) return;
         var controller = detailRequest = new AbortController();
         apiJSON(taskURL(0), {method:'GET',signal:controller.signal}).then(async function(result) {
             await replica.verify();
-            if (controller !== detailRequest || retired || !replica.data || !Array.isArray(result.data)) return;
+            if (!viewActive() || controller !== detailRequest || retired || !replica.data || !Array.isArray(result.data)) return;
             var details = new Map();
             result.data.forEach(function(row) {
                 if (row.member_id !== replica.member || row.parent_id || !(row.task_id > 0)) return;
                 if (row.topic_id || row.child_total) details.set(row.task_id,row);
             });
-            if (details.size || extras.size) { extras = details; paint(replica.data); }
+            if (JSON.stringify([...details]) !== JSON.stringify([...extras])) { extras = details; paint(replica.data); }
         }).catch(function() {}); // The primary list and the editor are already live.
     }
     function saveLocal(input, task) {
@@ -90,6 +96,7 @@
         return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
     }); }
     function toast(msg, type) {
+        if (!viewActive()) return;
         if (window.BSDialog && BSDialog.toast) BSDialog.toast(msg, type || 'info');
     }
     function tr(key, fallback, vars) {
@@ -169,19 +176,24 @@
         }
         return Promise.resolve();
     }
-    function loadTasks() {
-        state.keyword = $('taskKeyword') ? $('taskKeyword').value.trim() : '';
+    function loadTasks(quiet) {
+        if (quiet !== true) state.keyword = $('taskKeyword') ? $('taskKeyword').value.trim() : '';
         if (retired || (!replica && window.BookStarkOfflineItems?.page)) return Promise.resolve();
         if (replica) {
             paint(replica.data);
             onlineDetails();
             return Promise.resolve();
         }
+        var request = ++listRequest;
         return apiJSON(taskURL(0), { method: 'GET' }).then(function(data) {
+            if (request !== listRequest || !viewActive()) return;
+            if (quiet === true && JSON.stringify(state.tasks) === JSON.stringify(data.data || [])) return;
             state.tasks = data.data || [];
             renderTasks();
             renderFilterChips();
-        }).catch(function(err) { toast(err.message, 'error'); });
+        }).catch(function(err) {
+            if (request === listRequest && quiet !== true) toast(err.message, 'error');
+        });
     }
     function renderTasks() {
         var list = $('taskList');
@@ -441,6 +453,7 @@
         return state.doneFilter !== null || state.dueFilter !== null || !!state.selectedDate;
     }
     function updateMobileFilterButton() {
+        if (window.notesApp && window.notesApp.activeTab !== 'tasks') return;
         var btn = $('mobileFilterBtn');
         if (btn) btn.classList.toggle('has-active', hasActiveFilter());
     }
@@ -605,6 +618,7 @@
             setTimeout(function() { close(false); }, 240);
         });
         setTimeout(function() {
+            if (!viewActive()) { close(false); return; }
             input.focus();
             if (typeof input.showPicker === 'function') {
                 try {
@@ -759,6 +773,7 @@
         window.notesApp._toggleEmojiPicker(btn, composer, source);
     }
     function openComposeModal(opts) {
+        if (!viewActive()) return;
         opts = opts || {};
         initModalComposer();
         hideQuickPreview();
@@ -783,12 +798,15 @@
         overlay.classList.add('active');
         if (window.BookStarkScrollLock) BookStarkScrollLock.lock('task-compose-modal');
         setTimeout(function() {
-            if (taskModalComposer) taskModalComposer.focus();
+            if (viewActive() && taskModalComposer && overlay.classList.contains('active')) taskModalComposer.focus();
         }, 80);
     }
     function closeComposeModal() {
         var overlay = $('taskComposeOverlay');
-        if (overlay) overlay.classList.remove('active');
+        if (overlay) {
+            overlay.classList.remove('active');
+            if (overlay.dataset) delete overlay.dataset.pausedTab;
+        }
         state.editingTask = null;
         state.modalParentID = 0;
         state.modalFromQuick = false;
@@ -976,6 +994,7 @@
         }
     }
     function highlightTask(id) {
+        if (!viewActive() || window.notesApp?.activeTab !== 'tasks') return;
         id = Number(id || 0);
         if (!id) return;
         var row = document.querySelector('[data-task-id="' + id + '"]');
@@ -1061,7 +1080,7 @@
         $('taskModalClearBtn').addEventListener('click', clearModalCreate);
         $('taskModalSubmitBtn').addEventListener('click', submitModalTask);
         $('taskComposeMaximizeBtn').addEventListener('click', toggleComposeMaximized);
-        document.querySelectorAll('[data-date-picker]').forEach(function(el) {
+        document.querySelectorAll('[data-workspace-view="notes"] [data-date-picker]').forEach(function(el) {
             el.addEventListener('click', function(e) {
                 e.preventDefault();
                 openDatePicker(el.getAttribute('data-date-picker'));
@@ -1070,6 +1089,7 @@
         $('taskList').addEventListener('click', handleTaskAction);
     }
     function applyCommand() {
+        if (!viewActive() || retired) return;
         var params = new URLSearchParams(window.location.search);
         if (params.get('command') === 'new-task') openTaskSheet(null);
         if (params.get('task_id')) locateTask(params.get('task_id'));
@@ -1086,15 +1106,34 @@
         } else if (shell) { lock(); return; }
         if (retired) return;
         bind();
+        started = true;
         loadAll().then(applyCommand);
     }
-    document.addEventListener('DOMContentLoaded', function() {
-        if (document.body?.hasAttribute('data-notes-shell') && !window.notesApp)
+    function whenReady() {
+        if (!window.notesApp && (document.body?.hasAttribute('data-notes-shell') || $('notesConfig')))
             window.addEventListener('bs:notes-ready', start, {once:true});
         else start();
-    });
+    }
+    if (document.readyState === 'interactive' || document.readyState === 'complete') whenReady();
+    else document.addEventListener('DOMContentLoaded', whenReady, {once:true});
 
     window.BookStarkTasks = {
+        pause: function() {
+            listRequest++;
+            detailRequest?.abort();
+            detailRequest = null;
+            closeMobileDrawer();
+        },
+        resume: function() {
+            if (retired || !started || !viewActive()) return;
+            updateMobileFilterButton();
+            if (!replica) { loadTasks(true); return; }
+            if (needsPaint) paint(replica.data);
+            if (window.navigator?.onLine !== false) {
+                replica.sync().catch(function(){});
+                onlineDetails();
+            }
+        },
         openTask: openTaskSheet,
         reload: loadAll,
         setDate: setSelectedDate,

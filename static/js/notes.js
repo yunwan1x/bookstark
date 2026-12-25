@@ -1,4 +1,11 @@
 /* NotesApp — notes + articles timeline interaction */
+function notesViewActive() {
+    return !window.notesApp?._viewPaused && window.BookStarkNavigation?.active('notes') !== false;
+}
+function notesDialogActive(id) {
+    return notesViewActive() && document.getElementById(id)?.classList.contains('active');
+}
+
 function NotesApp(opts) {
     this.csrf = opts.csrfToken || '';
     this.memberID = opts.memberID || 0;
@@ -11,6 +18,7 @@ function NotesApp(opts) {
     this.calYear = opts.calYear || new Date().getFullYear();
     this.calMonth = opts.calMonth || (new Date().getMonth() + 1);
     this._calendarRequestId = 0;
+    this._articleRequestId = 0;
     this._calendarCountsKey = this.calYear + '/' + this.calMonth;
     this.dailyCounts = opts.dailyCounts || [];
     this.taskDailyCounts = opts.taskDailyCounts || [];
@@ -41,6 +49,7 @@ function NotesApp(opts) {
     this.tagSearchQuery = '';
     this._letterExpanded = this._loadTagGroupState('notes');
     this._tagSearchLetterExpanded = {};
+    this._viewLabels = {};
     this.tagColors = ['#2563eb','#22c55e','#f59e0b','#8b5cf6','#ec4899','#14b8a6','#f97316','#06b6d4'];
     this._selectedEditorType = 'markdown';
     this._aiFloating = null;
@@ -304,6 +313,7 @@ NotesApp.prototype.bindEvents = function() {
     }
     // Code block copy button delegation
     document.addEventListener('click', function(e) {
+        if (!notesViewActive()) return;
         var btn = e.target.closest('.code-copy-btn');
         if (!btn) return;
         e.preventDefault();
@@ -349,6 +359,7 @@ NotesApp.prototype._installSearchAutofillShield = function(input) {
         input.setAttribute('readonly', 'readonly');
     };
     var relockWhenOutside = function(e) {
+        if (!notesViewActive()) return;
         if (e && e.target === input) return;
         relock();
     };
@@ -508,7 +519,7 @@ NotesApp.prototype._toggleEmojiPicker = function(button, composer, source) {
         self._hideEmojiPicker();
     };
     setTimeout(function() {
-        document.addEventListener('click', self._emojiOutsideHandler, true);
+        if (self._emojiOutsideHandler && notesViewActive()) document.addEventListener('click', self._emojiOutsideHandler, true);
     }, 0);
 };
 
@@ -635,11 +646,83 @@ function setFilterState(button, active) {
     button.setAttribute('aria-pressed', String(Boolean(active)));
 }
 
+// Keep the editor DOM and its unsaved input, but release document-level
+// keyboard and scroll ownership while another workspace view is visible.
+var notesViewLocks = {
+    editorOverlay: 'notes-editor-modal', taskComposeOverlay: 'task-compose-modal',
+    articleSettingOverlay: 'notes-article-modal', noteViewerOverlay: 'notes-viewer-modal',
+    noteImageLightboxOverlay: 'notes-image-lightbox', shareSettingOverlay: 'notes-share-modal'
+};
+
+NotesApp.prototype.pauseView = function() {
+    this._viewPaused = true;
+    this._surface.editToken++;
+    clearTimeout(this._surface.timer);
+    this._surface.page?.abort.abort();
+    this._calendarRequestId++;
+    this._articleRequestId++;
+    if (!this._articleSignature) this._articlesLoaded = false;
+    window.BookStarkState?.clear('notes:articles');
+    this._hideEmojiPicker();
+    this._hideInlineAI();
+    this.closeMobileDrawer();
+    window.BookStarkTasks?.pause?.();
+    [this.composeTagInput, this.editorTagInput, this.articleTagInput].forEach(function(field) {
+        field?.hideDropdown();
+        if (field && window.TagInput?._activeSheet === field) field.closeMobileSheet();
+    });
+    for (const id of Object.keys(notesViewLocks)) {
+        const overlay = document.getElementById(id);
+        if (!overlay?.classList.contains('active')) continue;
+        overlay.dataset.pausedTab = this.activeTab;
+        overlay.classList.remove('active');
+        window.BookStarkScrollLock?.unlock(notesViewLocks[id]);
+    }
+};
+
+NotesApp.prototype._restoreViewDialogs = function(tab) {
+    for (const id of Object.keys(notesViewLocks)) {
+        const overlay = document.getElementById(id);
+        if (overlay?.dataset.pausedTab !== tab) continue;
+        delete overlay.dataset.pausedTab;
+        overlay.classList.add('active');
+        window.BookStarkScrollLock?.lock(notesViewLocks[id]);
+    }
+};
+
+NotesApp.prototype.resumeView = function(tab) {
+    if (!this._viewPaused && tab !== this.activeTab) this.pauseView();
+    this._viewPaused = false;
+    this.switchTab(tab, {updateUrl:false, resume:true});
+    this._restoreViewDialogs(tab);
+};
+
+NotesApp.prototype.refreshView = function(tab) {
+    if (!notesViewActive() || this.activeTab !== tab || this._surface.locked) return;
+    if (tab === 'tasks') {
+        window.BookStarkTasks?.resume?.();
+    } else if (tab === 'articles') {
+        this._articlesLoaded = true;
+        this.loadArticles(null, !!this._articleSignature);
+    } else {
+        const page = this._surface.page;
+        // Reuse the submitted query. The input may contain an unfinished search.
+        if (page) this._surface.load(page.params, null, true);
+        else this.loadNotes();
+    }
+    if (navigator.onLine !== false) this.loadCalendarData(true);
+};
+
 NotesApp.prototype.switchTab = function(tab, opts) {
     opts = opts || {};
     if (this.activeTab === tab) {
         if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('tab', tab);
         return;
+    }
+    if (opts.resume) {
+        this._viewLabels[this.labels === this.articleLabels ? 'articles' : 'notes'] = {
+            filter: this.filterLabel, query: this.tagSearchQuery, letters: this._tagSearchLetterExpanded
+        };
     }
     this.activeTab = tab;
     if (opts.updateUrl !== false && window.BookStarkTabURL) window.BookStarkTabURL.set('tab', tab);
@@ -655,11 +738,11 @@ NotesApp.prototype.switchTab = function(tab, opts) {
         BookStarkTabs.setSelected(t, t.dataset.tab === tab);
     });
     // Toggle tab content
-    document.querySelectorAll('.tab-content').forEach(function(el) {
+    document.querySelectorAll('[data-workspace-view="notes"] .tab-content').forEach(function(el) {
         el.classList.toggle('active', el.dataset.tab === tab);
     });
     // Toggle tab search areas
-    document.querySelectorAll('.tab-search').forEach(function(el) {
+    document.querySelectorAll('[data-workspace-view="notes"] .tab-search').forEach(function(el) {
         el.style.display = el.dataset.tab === tab ? '' : 'none';
     });
     var notesSidebarPanel = document.getElementById('notesSidebarPanel');
@@ -678,12 +761,13 @@ NotesApp.prototype.switchTab = function(tab, opts) {
     if (!isTasksTab) {
         // Switch labels by tab
         this.labels = tab === 'notes' ? this.noteLabels : this.articleLabels;
-        this.filterLabel = null;
-        this.tagSearchQuery = '';
+        var saved = opts.resume && this._viewLabels[tab];
+        this.filterLabel = saved?.filter || null;
+        this.tagSearchQuery = saved?.query || '';
         this._letterExpanded = this._loadTagGroupState(tab);
-        this._tagSearchLetterExpanded = {};
+        this._tagSearchLetterExpanded = saved?.letters || {};
         document.querySelectorAll('[data-note-tag-search]').forEach(function(input) {
-            input.value = '';
+            input.value = saved?.query || '';
         });
         this.renderLabels();
         this.renderMobileTags();
@@ -704,6 +788,8 @@ NotesApp.prototype.switchTab = function(tab, opts) {
             countEl.textContent = window.__('note.total_count').replace('{n}', tab === 'notes' ? this.total : this.articleTotal);
         }
     }
+    if (opts.resume) return;
+    this._restoreViewDialogs?.(tab);
     if (tab === 'articles' && !this._articlesLoaded) {
         this._articlesLoaded = true;
         this.loadArticles();
@@ -943,20 +1029,20 @@ function NotesSurface(app, local) {
     window.addEventListener('bs:local-change', function(event) {
         var state = event.detail.state;
         if (state === 'locked') { self.lock(); return; }
-        if (self.locked || !self.page || state === 'syncing' || state === 'retry') return;
+        if (!notesViewActive() || self.locked || !self.page || state === 'syncing' || state === 'retry') return;
         clearTimeout(self.timer);
         self.timer = setTimeout(function() {
-            if (self.locked) return;
+            if (!notesViewActive() || self.locked) return;
             if (state === 'synced' && self.pendingKeys.size && app.activeTab === 'notes') {
                 app.loadNotes();
             } else self.refresh(self.page).catch(function() {});
         }, state === 'pending' ? 0 : 60);
     });
     window.addEventListener('pageshow', function(event) {
-        if (event.persisted && self.page) self.refresh(self.page).catch(function() {});
+        if (notesViewActive() && event.persisted && self.page) self.refresh(self.page).catch(function() {});
     });
     window.addEventListener('online', function() {
-        if (!self.locked && app.activeTab === 'notes') app.loadNotes();
+        if (notesViewActive() && !self.locked && app.activeTab === 'notes') app.loadNotes();
     });
 }
 
@@ -1095,7 +1181,7 @@ NotesSurface.prototype.showConflicts = function() {
 };
 
 NotesSurface.prototype.paint = function(page) {
-    if (this.locked || this.page !== page) return;
+    if (this.locked || this.page !== page || !notesViewActive()) return;
     var self = this.app, params = page.params, remote = page.remote;
     var keyword = (params.get('keyword') || '').toLowerCase();
     var date = params.get('date');
@@ -1156,10 +1242,14 @@ NotesSurface.prototype.paint = function(page) {
     if (callback) callback();
 };
 
-NotesSurface.prototype.load = async function(params, callback) {
+NotesSurface.prototype.load = async function(params, callback, quiet) {
     if (this.locked) return;
-    if (this.page) this.page.abort.abort();
-    var page = this.page = {params:params, callback:callback, abort:new AbortController()};
+    var previous = this.page;
+    if (previous) previous.abort.abort();
+    // On resume keep the last successful server list while the current
+    // account's local edits and the new server response are reconciled.
+    var retained = quiet && previous?.shown && previous.params === params ? previous : null;
+    var page = this.page = {...retained, params:params, callback:callback, failed:false, abort:new AbortController()};
     var controller = page.abort;
     var first = this.refresh(page).catch(function(){});
     var timer = setTimeout(function(){controller.abort();},9000);
@@ -1169,6 +1259,7 @@ NotesSurface.prototype.load = async function(params, callback) {
             cache:'no-store',redirect:'error',signal:controller.signal,
             headers:{'X-BookStark-Offline-Member':String(this.owner)}
         });
+        if (this.page !== page || this.locked || controller.signal.aborted) return;
         if (response.status === 403) { this.lock(); return; }
         if (!response.ok) throw Error('list-unavailable');
         var result = await response.json();
@@ -1179,7 +1270,8 @@ NotesSurface.prototype.load = async function(params, callback) {
         await first;
         if (this.page !== page || this.locked) return;
         if (this.epoch) await this.check();
-        page.remote = {list:list,total:result.total || 0};
+        var next = {list:list,total:result.total || 0};
+        if (!retained || JSON.stringify(page.remote) !== JSON.stringify(next)) page.remote = next;
     } catch (_) {
         await first;
         page.failed = true;
@@ -1187,7 +1279,7 @@ NotesSurface.prototype.load = async function(params, callback) {
         clearTimeout(timer);
     }
     this.paint(page);
-    if (this.page === page && !this.locked && page.failed && page.shown) window.BookStarkOfflineStatus?.cached?.();
+    if (!quiet && notesViewActive() && this.page === page && !this.locked && page.failed && page.shown) window.BookStarkOfflineStatus?.cached?.();
 };
 
 // Use the same lookup for full-screen reading, copy, edit and deep links. A
@@ -1255,8 +1347,10 @@ NotesApp.prototype._renderNotesLoadError = function(message) {
 
 // ── Articles loading ──
 
-NotesApp.prototype.loadArticles = function(callback) {
+NotesApp.prototype.loadArticles = function(callback, quiet) {
     var self = this;
+    var request = ++this._articleRequestId;
+    var current = function() { return request === self._articleRequestId && !self._surface.locked && notesViewActive(); };
     var params = new URLSearchParams();
     params.set('page', this.articlePage);
     params.set('page_size', this.pageSize);
@@ -1272,8 +1366,11 @@ NotesApp.prototype.loadArticles = function(callback) {
     else if (this.articleFilterVis === 'private') params.set('visibility', '0');
     if (this.articleFilterType) params.set('editor_type', this.articleFilterType);
 
-    this._showArticlesSkeleton();
-    if (window.BookStarkState) {
+    if (!quiet) {
+        this._articleSignature = null;
+        this._showArticlesSkeleton();
+    }
+    if (window.BookStarkState && !quiet) {
         BookStarkState.loadingTimeout('notes:articles', document.getElementById('articlesList'), {
             type: 'error',
             title: '加载超时',
@@ -1282,13 +1379,18 @@ NotesApp.prototype.loadArticles = function(callback) {
             onAction: function() { self.loadArticles(callback); }
         });
     }
-    fetchWithCurrentCSRF('/api/blogs?' + params.toString(), {
+    return fetchWithCurrentCSRF('/api/blogs?' + params.toString(), {
         headers: { 'X-CSRF-Token': this.csrf }
     }).then(function(r) { return r.json(); }).then(function(data) {
+        if (!current()) return;
         if (window.BookStarkState) BookStarkState.clear('notes:articles');
         if (data.code === 0) {
             var list = (data.data && Array.isArray(data.data)) ? data.data : (data.data && data.data.list ? data.data.list : []);
-            self.loadArticleShareStatus(list).then(function() {
+            return self.loadArticleShareStatus(list, current).then(function() {
+                if (!current()) return;
+                var signature = JSON.stringify([params.toString(), data.total, list, self.articleShareStatus]);
+                if (quiet && signature === self._articleSignature) return;
+                self._articleSignature = signature;
                 self.articleTotal = data.total || 0;
                 var countEl = document.getElementById('totalCount');
                 if (countEl && self.activeTab === 'articles') countEl.textContent = window.__('note.total_count').replace('{n}', self.articleTotal);
@@ -1298,11 +1400,13 @@ NotesApp.prototype.loadArticles = function(callback) {
                 if (callback) callback();
             });
         } else {
-            self._renderArticlesLoadError(data && data.message);
+            if (!quiet || !self._articleSignature) self._renderArticlesLoadError(data && data.message);
             if (callback) callback();
         }
     }).catch(function(err) {
+        if (!current()) return;
         if (window.BookStarkState) BookStarkState.clear('notes:articles');
+        if (quiet && self._articleSignature) return;
         console.error('loadArticles failed:', err);
         self._renderArticlesLoadError();
         if (callback) callback();
@@ -1326,13 +1430,13 @@ NotesApp.prototype._renderArticlesLoadError = function(message) {
     container.innerHTML = '<div style="text-align:center;padding:60px 20px;color:var(--color-gray-400);"><div style="font-size:42px;margin-bottom:16px;"><i class="fa-solid fa-triangle-exclamation"></i></div><div>' + escHtml(message || '加载失败，请稍后重试') + '</div></div>';
 };
 
-NotesApp.prototype.loadArticleShareStatus = function(items) {
+NotesApp.prototype.loadArticleShareStatus = function(items, current) {
     var ids = items.map(function(b) { return b.blog_id; });
     if (!ids.length) { this.articleShareStatus = {}; return Promise.resolve(); }
     var self = this;
     return fetchWithCurrentCSRF('/api/shares/status?type=blog&ids=' + ids.join(',')).then(function(r) { return r.json(); }).then(function(d) {
-        self.articleShareStatus = d.data || {};
-    }).catch(function() { self.articleShareStatus = {}; });
+        if (!current || current()) self.articleShareStatus = d.data || {};
+    }).catch(function() { if (!current || current()) self.articleShareStatus = {}; });
 };
 
 // ── Note card rendering ──
@@ -1581,7 +1685,7 @@ NotesApp.prototype.renderArticlesList = function(blogs) {
         this._pendingHighlightSelector = null;
         setTimeout(function() {
             var card = document.querySelector(sel);
-            if (card) {
+            if (card && notesViewActive() && self.activeTab === 'articles') {
                 card.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 card.classList.add('search-highlight');
                 setTimeout(function() { card.classList.remove('search-highlight'); }, 5000);
@@ -1952,16 +2056,17 @@ NotesApp.prototype._initFloatingAI = function() {
         }
     });
     document.addEventListener('mousedown', function(e) {
-        if (!self._aiFloating) return;
+        if (!notesViewActive() || !self._aiFloating) return;
         if (self._aiFloating.root.contains(e.target)) return;
         self._hideInlineAI();
     });
     document.addEventListener('touchstart', function(e) {
-        if (!self._aiFloating) return;
+        if (!notesViewActive() || !self._aiFloating) return;
         if (self._aiFloating.root.contains(e.target)) return;
         self._hideInlineAI();
     });
     this._aiViewportHandler = function() {
+        if (!notesViewActive()) return;
         if (self._isSmallAIViewport()) self._syncAIMobileViewport();
         else self._hideInlineAI();
     };
@@ -2221,7 +2326,7 @@ NotesApp.prototype._openInlineAIPrompt = function(composer, seed, opts) {
     this._aiFloating.popover.classList.add('is-open');
     this._lockInlineAIScroll();
     var promptEl = this._aiFloating.prompt;
-    window.setTimeout(function() { promptEl.focus(); promptEl.select(); }, 0);
+    window.setTimeout(function() { if (notesViewActive()) { promptEl.focus(); promptEl.select(); } }, 0);
 };
 
 NotesApp.prototype._runInlineAI = function() {
@@ -2290,6 +2395,7 @@ NotesApp.prototype.closeFullEditor = function() {
     this._syncNewNoteDraftToCompose();
     this.setFullEditorMaximized(false);
     document.getElementById('editorOverlay').classList.remove('active');
+    delete document.getElementById('editorOverlay').dataset.pausedTab;
     if (window.BookStarkScrollLock) BookStarkScrollLock.unlock('notes-editor-modal');
     // Restore submit button for new note
     var modal = document.querySelector('#editorOverlay .asset-modal');
@@ -2335,6 +2441,7 @@ NotesApp.prototype._trapEditor = function(on) {
     var self = this;
     if (on) {
         this._editorTrapHandler = function(e) {
+            if (!notesDialogActive('editorOverlay')) return;
             if (e.key === 'Escape') { e.preventDefault(); self.closeFullEditor(); return; }
             if (e.key !== 'Tab') return;
             var box = document.querySelector('#editorOverlay .asset-modal');
@@ -2348,7 +2455,7 @@ NotesApp.prototype._trapEditor = function(on) {
         document.addEventListener('keydown', this._editorTrapHandler);
     } else {
         if (this._editorTrapHandler) { document.removeEventListener('keydown', this._editorTrapHandler); this._editorTrapHandler = null; }
-        if (this._editorPrevFocus && typeof this._editorPrevFocus.focus === 'function') { try { this._editorPrevFocus.focus(); } catch(e) {} this._editorPrevFocus = null; }
+        if (this._editorPrevFocus && typeof this._editorPrevFocus.focus === 'function') { try { if (notesViewActive()) this._editorPrevFocus.focus(); } catch(e) {} this._editorPrevFocus = null; }
     }
 };
 
@@ -2488,12 +2595,13 @@ NotesApp.prototype.openArticleSettingModal = function(id) {
     }
     document.getElementById('articleSettingOverlay').classList.add('active');
     if (window.BookStarkScrollLock) BookStarkScrollLock.lock('notes-article-modal');
-    setTimeout(function() { document.getElementById('articleTitleInput').focus(); }, 100);
+    setTimeout(function() { if (notesDialogActive('articleSettingOverlay')) document.getElementById('articleTitleInput').focus(); }, 100);
     this._trapArticleSetting(true);
 };
 
 NotesApp.prototype.closeArticleSettingModal = function() {
     document.getElementById('articleSettingOverlay').classList.remove('active');
+    delete document.getElementById('articleSettingOverlay').dataset.pausedTab;
     if (window.BookStarkScrollLock) BookStarkScrollLock.unlock('notes-article-modal');
     if (this.articleTagInput) this.articleTagInput.hideDropdown();
     this._trapArticleSetting(false);
@@ -2503,6 +2611,7 @@ NotesApp.prototype._trapArticleSetting = function(on) {
     var self = this;
     if (on) {
         this._articleTrapHandler = function(e) {
+            if (!notesDialogActive('articleSettingOverlay')) return;
             if (e.key === 'Escape') { e.preventDefault(); self.closeArticleSettingModal(); return; }
             if (e.key !== 'Tab') return;
             var box = document.querySelector('#articleSettingOverlay .asset-modal');
@@ -2516,7 +2625,7 @@ NotesApp.prototype._trapArticleSetting = function(on) {
         document.addEventListener('keydown', this._articleTrapHandler);
     } else {
         if (this._articleTrapHandler) { document.removeEventListener('keydown', this._articleTrapHandler); this._articleTrapHandler = null; }
-        if (this._articlePrevFocus && typeof this._articlePrevFocus.focus === 'function') { try { this._articlePrevFocus.focus(); } catch(e) {} this._articlePrevFocus = null; }
+        if (this._articlePrevFocus && typeof this._articlePrevFocus.focus === 'function') { try { if (notesViewActive()) this._articlePrevFocus.focus(); } catch(e) {} this._articlePrevFocus = null; }
     }
 };
 
@@ -2557,7 +2666,7 @@ NotesApp.prototype.saveArticleSetting = function() {
             if (data.code === 0 && data.data && data.data.blog_identify) {
                 var newId = data.data.blog_id || data.data.id;
                 var returnUrl = '/notes?id=' + newId + '&tab=' + self.activeTab;
-                window.location.href = '/blogs/' + data.data.blog_identify + '/edit?mode=edit&from=' + encodeURIComponent(returnUrl);
+                if (notesViewActive()) window.location.href = '/blogs/' + data.data.blog_identify + '/edit?mode=edit&from=' + encodeURIComponent(returnUrl);
             } else {
                 errEl.textContent = data.message || window.__('note.article.error.create_failed'); errEl.style.display = '';
             }
@@ -2861,7 +2970,7 @@ NotesApp.prototype.editNote = function(id) {
     var self = this;
     var token = ++this._surface.editToken;
     this._surface.detail(id).then(function(data) {
-        if (token !== self._surface.editToken || self._surface.locked) return;
+        if (!notesViewActive() || token !== self._surface.editToken || self._surface.locked) return;
         self._localEditingBase = data.base || null;
         if (data.code !== 0 || !data.data) { BSDialog.toast(window.__('note.toast.get_content_failed'), 'error'); return; }
         var blog = data.data;
@@ -2949,7 +3058,7 @@ NotesApp.prototype.showAdjacentImageLightbox = function(delta) {
 
 NotesApp.prototype.closeImageLightbox = function() {
     var overlay = document.getElementById('noteImageLightboxOverlay');
-    if (overlay) overlay.classList.remove('active');
+    if (overlay) { overlay.classList.remove('active'); delete overlay.dataset.pausedTab; }
     var overlayImg = document.getElementById('noteImageLightboxImg');
     if (overlayImg) {
         overlayImg.removeAttribute('src');
@@ -3061,7 +3170,7 @@ NotesApp.prototype.openNoteViewer = function(id, options) {
 
 NotesApp.prototype.closeNoteViewer = function() {
     var overlay = document.getElementById('noteViewerOverlay');
-    if (overlay) overlay.classList.remove('active');
+    if (overlay) { overlay.classList.remove('active'); delete overlay.dataset.pausedTab; }
     if (window.BookStarkScrollLock) BookStarkScrollLock.unlock('notes-viewer-modal');
     this._trapNoteViewer(false);
     var contentEl = document.getElementById('noteViewerContent');
@@ -3089,6 +3198,7 @@ NotesApp.prototype._trapImageLightbox = function(on) {
     if (on) {
         if (this._imageLightboxTrapHandler) return;
         this._imageLightboxTrapHandler = function(e) {
+            if (!notesDialogActive('noteImageLightboxOverlay')) return;
             if (e.key === 'Escape') {
                 e.preventDefault();
                 self.closeImageLightbox();
@@ -3131,7 +3241,7 @@ NotesApp.prototype._trapImageLightbox = function(on) {
             this._imageLightboxTrapHandler = null;
         }
         if (this._imageLightboxPrevFocus && typeof this._imageLightboxPrevFocus.focus === 'function') {
-            try { this._imageLightboxPrevFocus.focus(); } catch(e) {}
+            try { if (notesViewActive()) this._imageLightboxPrevFocus.focus(); } catch(e) {}
             this._imageLightboxPrevFocus = null;
         }
     }
@@ -3142,6 +3252,7 @@ NotesApp.prototype._trapNoteViewer = function(on) {
     if (on) {
         if (this._noteViewerTrapHandler) return;
         this._noteViewerTrapHandler = function(e) {
+            if (!notesDialogActive('noteViewerOverlay')) return;
             if (e.key === 'Escape') { e.preventDefault(); self.closeNoteViewer(); return; }
             if (e.key === 'ArrowLeft') { e.preventDefault(); self.showAdjacentNoteViewer(-1); return; }
             if (e.key === 'ArrowRight') { e.preventDefault(); self.showAdjacentNoteViewer(1); return; }
@@ -3159,7 +3270,7 @@ NotesApp.prototype._trapNoteViewer = function(on) {
         if (closeBtn) closeBtn.focus();
     } else {
         if (this._noteViewerTrapHandler) { document.removeEventListener('keydown', this._noteViewerTrapHandler); this._noteViewerTrapHandler = null; }
-        if (this._noteViewerPrevFocus && typeof this._noteViewerPrevFocus.focus === 'function') { try { this._noteViewerPrevFocus.focus(); } catch(e) {} this._noteViewerPrevFocus = null; }
+        if (this._noteViewerPrevFocus && typeof this._noteViewerPrevFocus.focus === 'function') { try { if (notesViewActive()) this._noteViewerPrevFocus.focus(); } catch(e) {} this._noteViewerPrevFocus = null; }
     }
 };
 
@@ -3202,6 +3313,7 @@ NotesApp.prototype.publishArticle = function(id) {
 };
 
 NotesApp.prototype.openShareDialog = function(shareType, targetId, shareIdentify, editToken) {
+    if (!notesViewActive()) return;
     this.shareDialogType = shareType;
     this.shareDialogTargetId = targetId;
     this.shareDialogIdentify = shareIdentify;
@@ -3347,6 +3459,7 @@ NotesApp.prototype.toggleArticleVisibility = function(id) {
 // ── FAB ──
 
 NotesApp.prototype.handleFab = function() {
+    if (!notesViewActive()) return;
     if (this.activeTab === 'tasks') {
         if (window.BookStarkTasks && typeof window.BookStarkTasks.openTask === 'function') {
             window.BookStarkTasks.openTask(null);
@@ -3478,7 +3591,7 @@ NotesApp.prototype.nextMonth = function() {
     this.loadCalendarData();
 };
 
-NotesApp.prototype.loadCalendarData = function() {
+NotesApp.prototype.loadCalendarData = function(quiet) {
     var self = this;
     var year = this.calYear, month = this.calMonth;
     var requestId = ++this._calendarRequestId;
@@ -3508,6 +3621,8 @@ NotesApp.prototype.loadCalendarData = function() {
     return Promise.all([readCounts('/api/blogs/daily-counts'), readCounts('/api/tasks/daily-counts')]).then(function(results) {
         // A return to the same month can still have superseded this request.
         if (requestId !== self._calendarRequestId || year !== self.calYear || month !== self.calMonth) return;
+        if (quiet && (results[0] === null || JSON.stringify(results[0]) === JSON.stringify(self.dailyCounts)) &&
+            (results[1] === null || JSON.stringify(results[1]) === JSON.stringify(self.taskDailyCounts))) return;
         if (results[0] !== null) self.dailyCounts = results[0];
         if (results[1] !== null) self.taskDailyCounts = results[1];
         render();
@@ -3902,7 +4017,7 @@ NotesApp.prototype._handleUrlId = function() {
                     self.loadArticles(function() {
                         if (state.articleId) {
                             self._ensureHighlight('article-card', state.articleId, 'article');
-                        } else if (state.scrollTop) {
+                        } else if (state.scrollTop && notesViewActive()) {
                             window.scrollTo(0, state.scrollTop);
                         }
                     });
@@ -3970,6 +4085,7 @@ NotesApp.prototype._handleUrlId = function() {
 };
 
 NotesApp.prototype._highlightItem = function(className, id) {
+    if (!notesViewActive()) return false;
     var card = document.querySelector('.' + className + '[data-id="' + id + '"]');
     if (card) {
         card.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -3981,6 +4097,7 @@ NotesApp.prototype._highlightItem = function(className, id) {
 };
 
 NotesApp.prototype._ensureHighlight = function(className, id, listType) {
+    if (!notesViewActive()) return;
     if (this._highlightItem(className, id)) return;
     // Not found on current page — fetch the blog and insert it at the top
     var self = this;
@@ -4164,6 +4281,7 @@ window.copyShareUrl = function(inputId) {
 
 window.closeShareDialog = function() {
     document.getElementById('shareSettingOverlay').classList.remove('active');
+    delete document.getElementById('shareSettingOverlay').dataset.pausedTab;
     if (window.BookStarkScrollLock) BookStarkScrollLock.unlock('notes-share-modal');
 };
 

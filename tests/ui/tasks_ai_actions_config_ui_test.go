@@ -15,6 +15,7 @@ func TestTasksAIActionsUseTaskSystemConfig(t *testing.T) {
 		"templates/admin_system.html",
 		"templates/notes.html",
 		"static/js/notes.js",
+		"static/js/notes-init.js",
 		"static/js/tasks.js",
 		"i18n/zh.go",
 		"i18n/en.go",
@@ -32,10 +33,11 @@ func TestTasksAIActionsUseTaskSystemConfig(t *testing.T) {
 		}
 	}
 
-	joined := files["controllers/blog.go"] + "\n" + files["templates/notes.html"]
+	joined := files["controllers/blog.go"] + "\n" + files["templates/notes.html"] + "\n" + files["static/js/notes-init.js"]
 	for _, required := range []string{
 		`data["AIActionsTask"] = models.GetSetting("ai_actions_task")`,
-		`window.TASK_AI_ACTIONS_RAW = {{jsonJS .AIActionsTask}}`,
+		`"taskActions": {{jsonJS .AIActionsTask}}`,
+		`window.TASK_AI_ACTIONS_RAW = config.taskActions`,
 	} {
 		if !strings.Contains(joined, required) {
 			t.Fatalf("task AI config plumbing missing %q", required)

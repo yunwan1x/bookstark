@@ -397,7 +397,7 @@
       try { path = new URL(record.url, window.location.origin).pathname; } catch(e) {}
       return '<div class="offline-queue-item">' +
         '<div><span class="offline-queue-method">' + escHtml(record.method || 'POST') + '</span><span class="offline-queue-url">' + escHtml(path) + '</span></div>' +
-        '<div class="offline-queue-time">' + new Date(record.timestamp || Date.now()).toLocaleString() + '</div>' +
+        (record.timestamp ? '<div class="offline-queue-time">' + new Date(record.timestamp).toLocaleString() + '</div>' : '') +
       '</div>';
     }).join('');
     if (list.__offlineHTML !== html) { list.innerHTML = html; list.__offlineHTML = html; }

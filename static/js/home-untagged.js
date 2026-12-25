@@ -3,6 +3,9 @@
 
     const owner = document.body.dataset.homeMember;
     const preview = document.getElementById('homeUntaggedPreview');
+    if (!preview) return;
+    let paused = false, previewKey, pendingLabel;
+    const visible = () => !paused && preview.isConnected !== false && window.BookStarkNavigation?.active('home') !== false;
     const messages = preview.closest('section').dataset;
     const all = document.getElementById('homeUntaggedAll');
     const queue = document.getElementById('homeUntaggedDialog');
@@ -31,8 +34,9 @@
 
     async function fetchJSON(url, signal) {
         const response = await fetch(url, {cache: 'no-store', redirect:'error', headers:{'X-BookStark-Offline-Member':owner}, signal});
+        if (!response.ok) throw Object.assign(new Error(), {status:response.status});
         const payload = await response.json();
-        if (!response.ok || payload.code !== 0) throw new Error();
+        if (payload.code !== 0) throw new Error();
         return payload;
     }
 
@@ -66,8 +70,9 @@
 
     function openLabel(item) {
         if (save.disabled) return;
+        if (pendingLabel?.id !== item.id || pendingLabel?.type !== item.type) labelForm.reset();
+        pendingLabel = null;
         activeItem = item;
-        labelForm.reset();
         labelError.hidden = true;
         labelTarget.textContent = displayTitle(item);
         labelDialog.showModal();
@@ -125,7 +130,8 @@
             .finally(() => clearTimeout(timeout));
     }
 
-    async function load(container, requestedPage = 1, firstPage) {
+    async function load(container, requestedPage = 1, firstPage, background = false) {
+        if (!visible()) return;
         const isPreview = container === preview;
         const origin = document.activeElement;
         const fromPager = !isPreview && (pages.contains(origin) || list.contains(origin));
@@ -139,7 +145,9 @@
             if (requests.get(container) !== request) return;
             if (isPreview) {
                 all.hidden = data.items.length === 0;
-                renderItems(container, data.items.slice(0, 3));
+                const items = data.items.slice(0, 3), key = JSON.stringify(items);
+                if (key !== previewKey) renderItems(container, items);
+                previewKey = key;
             } else {
                 if (!data.items.length && requestedPage > 1) return load(list, requestedPage - 1, firstPage);
                 page = requestedPage;
@@ -157,8 +165,10 @@
                     target.focus({preventScroll: true});
                 }
             }
-        } catch (_) {
+        } catch (errorResponse) {
             if (requests.get(container) !== request) return;
+            if (background && previewKey && ![401, 403].includes(errorResponse.status)) return;
+            if (isPreview) previewKey = undefined;
             const retain = fromPager && document.activeElement === origin;
             if (isPreview) all.hidden = true;
             else pages.hidden = true;
@@ -197,6 +207,8 @@
             });
             const data = await response.json();
             if (!response.ok || data.code !== 0 || data.offlineQueued) throw new Error(data.msg || data.message);
+            pendingLabel = null;
+            if (!visible()) return;
             if (labelDialog.open) labelDialog.close();
             // One fresh read per save, also used if an empty second page falls back to page 1.
             // A newer request in one view must not cancel the other view's read.
@@ -204,7 +216,7 @@
             const refreshes = [load(preview, 1, firstPage)];
             if (queue.open) refreshes.push(load(list, page, firstPage));
             await Promise.all(refreshes);
-            if (document.activeElement === document.body) {
+            if (visible() && document.activeElement === document.body) {
                 const heading = document.getElementById(queue.open ? 'homeUntaggedDialogTitle' : 'homeUntaggedTitle');
                 heading.focus({preventScroll: true});
             }
@@ -215,6 +227,23 @@
             save.disabled = false;
         }
     };
+    window.addEventListener('bs:view-pause', event => {
+        if (event.detail?.view !== 'home') return;
+        paused = true;
+        for (const [container, request] of requests) {
+            request.abort();
+            container.setAttribute('aria-busy', 'false');
+        }
+        requests.clear();
+        pages.removeAttribute('aria-busy');
+        if (labelDialog.open) { pendingLabel = activeItem; labelDialog.close(); }
+        if (queue.open) queue.close();
+    });
+    window.addEventListener('bs:view-resume', event => {
+        if (event.detail?.view !== 'home') return;
+        paused = false;
+        load(preview, 1, null, true);
+    });
     window.addEventListener('pageshow', event => {
         if (event.persisted) load(preview);
     });

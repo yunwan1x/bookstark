@@ -10,6 +10,12 @@
         shares: ['广场', 'users', 'var(--color-success)', '/shares']
     };
     var grid = document.getElementById('homeGrid');
+    const shell = document.body.hasAttribute('data-home-shell');
+    const home = shell ? document.body : grid.closest?.('[data-workspace-view="home"]') || document.body;
+    let paused = false;
+    function visible() {
+        return !paused && !home.hidden && (shell || window.BookStarkNavigation?.active('home') !== false);
+    }
     var status = document.getElementById('homeStatus');
     var retry = document.getElementById('homeRetry');
     var sections = [], sort = 'updated', sequence = 0, activeRequest;
@@ -21,7 +27,8 @@
     function renderStats(stats) {
         document.querySelectorAll('[data-home-stat]').forEach(function(node) {
             var value = stats && stats[node.dataset.homeStat];
-            node.textContent = Number.isFinite(value) ? value.toLocaleString(english ? 'en-US' : 'zh-CN') : '—';
+            const text = Number.isFinite(value) ? value.toLocaleString(english ? 'en-US' : 'zh-CN') : '—';
+            if (node.textContent !== text) node.textContent = text;
         });
     }
     function renderFilters() {
@@ -176,7 +183,7 @@
         document.getElementById('homeActivityHint').textContent=activityState==='error'?lt('活动热力图加载失败。','Could not load the activity heatmap.'):activityHint;
         document.getElementById('homePrevMonth').setAttribute('aria-label',calendarView==='month'?lt('上一年','Previous year'):lt('上一月','Previous month'));
         document.getElementById('homeNextMonth').setAttribute('aria-label',calendarView==='month'?lt('下一年','Next year'):lt('下一月','Next month'));
-        if(focused){var target=days.querySelector('[data-date="'+focused+'"]');if(target)target.focus();}
+        if(focused){var target=days.querySelector('[data-date="'+focused+'"]');if(target)target.focus({preventScroll:true});}
     }
     function syncDates() {
         var dateStatus=document.getElementById('homeSelectedDate');
@@ -187,11 +194,12 @@
         renderCalendar();
     }
     function setCalendarLayout() {
+        if (!visible()) return;
         if (mobileCalendar.matches) {
-            calendarDrawerBody.append(calendar);
+            if (calendar.parentElement !== calendarDrawerBody) calendarDrawerBody.append(calendar);
         } else {
             if (calendarDrawer.open) calendarDrawer.close();
-            calendarSidebar.append(calendar);
+            if (calendar.parentElement !== calendarSidebar) calendarSidebar.append(calendar);
         }
     }
     mobileCalendar.addEventListener('change',setCalendarLayout);
@@ -204,6 +212,7 @@
     calendarDrawer.addEventListener('close',function() {
         if (calendarDrawer.open) return;
         calendarToggle.setAttribute('aria-expanded','false');
+        if (!visible()) return;
         renderCalendar();
         if (mobileCalendar.matches) calendarToggle.focus({preventScroll:true});
     });
@@ -240,7 +249,11 @@
         if (target) target.focus();
     });
     syncDates();
+    let recentKey;
     function renderRecent(items, failed) {
+        const key=JSON.stringify([items,!!failed]);
+        if (recentKey===key) return;
+        recentKey=key;
         var box=document.getElementById('homeRecentList');box.replaceChildren();
         document.getElementById('homeRecent').setAttribute('aria-busy','false');
         document.getElementById('homeRecentClear').hidden=!items.length;
@@ -257,10 +270,10 @@
     }
     document.getElementById('homeRecentClear').onclick=async function(){
         if(clearingRecent)return;
-        if(!await BSDialog.confirm2(lt('清空当前账户在所有设备上的最近访问记录？不会删除任何内容。','Clear recent visits for this account on all devices? Your content will not be deleted.')))return;
+        if(!await BSDialog.confirm2(lt('清空当前账户在所有设备上的最近访问记录？不会删除任何内容。','Clear recent visits for this account on all devices? Your content will not be deleted.'))||!visible())return;
         clearingRecent=true;this.disabled=true;
         try{var response=await csrfFetch('/api/home/recent',{method:'DELETE',offlinePolicy:'reject',headers:{'X-BookStark-Offline-Member':String(owner)}}),data=await response.json();if(!response.ok||data.code!==0)throw new Error();renderRecent([]);await load();}
-        catch(_){BSDialog.toast(lt('清空失败，请重试。','Could not clear visits. Please retry.'),'error');}
+        catch(_){if(visible())BSDialog.toast(lt('清空失败，请重试。','Could not clear visits. Please retry.'),'error');}
         finally{clearingRecent=false;this.disabled=false;}
     };
     function appendCardHeader(card, sectionKey) {
@@ -283,8 +296,8 @@
         for (var i = 0; i < Math.min(limit, 10); i++) lines.append(el('div','skeleton home-skeleton-line'));
         card.append(lines); grid.append(card);
     }
-    function render() {
-        renderFilters();
+    function render(keepFilters) {
+        if (!keepFilters) renderFilters();
         grid.replaceChildren();
         sections.forEach(function (s) {
             if (s.key !== activeFilter) return;
@@ -317,7 +330,17 @@
         status.hidden = grid.childElementCount > 0;
         if (!grid.childElementCount) status.textContent = lt('暂无可用板块。','No sections available.');
     }
-    const shell = document.body.hasAttribute('data-home-shell');
+    function updateSections(next, background) {
+        const current = rows => rows.find(s => s.key === activeFilter);
+        const sameFilters = background && sections.length === next.length &&
+            sections.every((section,i)=>section.key===next[i].key && !!section.local===!!next[i].local);
+        const unchanged = sameFilters && JSON.stringify(current(sections)) === JSON.stringify(current(next));
+        sections = next;
+        if (unchanged) return;
+        const focused = grid.contains(document.activeElement) && document.activeElement.href;
+        render(sameFilters);
+        if (focused) Array.from(grid.querySelectorAll('a')).find(link=>link.href===focused)?.focus({preventScroll:true});
+    }
     let owner = Number(document.body.dataset.homeMember), source, locked = false;
     let projection = false, painting = 0, changeTimer;
     function lockHome() {
@@ -327,12 +350,12 @@
         clearTimeout(changeTimer);
         grid.setAttribute('aria-busy','false');
         sections = []; source = null;
-        const gate = document.getElementById('bs-shell-gate') || el('a','home-button',lt('请重新登录','Sign in again'));
+        const gate = (shell && document.getElementById('bs-shell-gate')) || el('a','home-button',lt('请重新登录','Sign in again'));
         if (gate.tagName === 'A') gate.href = '/login';
-        document.body.replaceChildren(gate);
-        document.body.style.removeProperty('visibility');
-        document.body.dataset.localState = 'locked';
-        document.body.removeAttribute('data-home-member');
+        home.replaceChildren(gate);
+        home.style.removeProperty('visibility');
+        home.dataset.localState = 'locked';
+        if (visible()) document.body.removeAttribute('data-home-member');
     }
     function localMode(value) {
         projection = value;
@@ -341,6 +364,7 @@
         document.querySelector('.home-untagged').hidden = value || shell;
         document.querySelector('.home-calendar-legend').hidden = value;
         if (value) {
+            recentKey=undefined;
             document.getElementById('homeRecentList').replaceChildren();
             recent.setAttribute('aria-busy','false');
             renderStats(null);
@@ -349,8 +373,8 @@
             document.getElementById('homeActivityHint').textContent=lt('选择日期筛选内容','Select a date to filter');
         }
     }
-    async function paintLocal(ticket, preview) {
-        if (locked || ticket!==sequence) return false;
+    async function paintLocal(ticket, preview, background) {
+        if (locked || !visible() || ticket!==sequence) return false;
         if (!window.BookStarkHomeSource) {
             if (shell) lockHome();
             return false;
@@ -361,6 +385,13 @@
             const localSections=await session.sections({limit:limit,end:selected,sort:sort});
             if (ticket!==sequence || locked || turn!==painting) return false;
             if (preview) {
+                if (background && !shell) {
+                    // Offline edits in another view may have changed a prepared
+                    // section. Keep the current tab and all server-only sections.
+                    source=session;
+                    updateSections(sections.map(s=>localSections.find(local=>local.key===s.key && local.prepared)||s),true);
+                    return true;
+                }
                 // Keep the live tabs, statistics and loading state until the
                 // summary arrives. Never flash a partial or empty local list.
                 const ready=localSections.filter(s=>s.prepared && s.items.length);
@@ -375,9 +406,8 @@
             source=session;
             owner=session.member;
             document.body.dataset.homeMember=String(owner);
-            localMode(true);
-            sections=localSections;
-            render();
+            if (!projection || !background) localMode(true);
+            updateSections(localSections,background);
             grid.setAttribute('aria-busy','false');
             if (shell) document.body.dataset.localState='ready';
             return true;
@@ -387,7 +417,7 @@
         }
     }
     function changed() {
-        if (!projection || locked || document.hidden) return;
+        if (!visible() || !projection || locked || document.hidden) return;
         clearTimeout(changeTimer);
         changeTimer=setTimeout(()=>{if (projection) paintLocal(sequence);},90);
     }
@@ -397,22 +427,22 @@
         else if (['updated','pending','account','synced','disabled'].includes(state)) changed();
     });
     window.addEventListener('bs:offline-items-change',changed);
-    window.addEventListener('online',()=>{if (!locked && projection) load();});
+    window.addEventListener('online',()=>{if (!locked && visible()) load(false,true);});
     window.addEventListener('offline',()=>{if (!locked && !projection) paintLocal(sequence);});
     function veil() {
-        if (!locked && (source || shell)) {
-            document.body.dataset.localState='loading';
-            document.body.style.visibility='hidden';
+        if (visible() && !locked && (source || shell)) {
+            home.dataset.localState='loading';
+            home.style.visibility='hidden';
         }
     }
     async function reveal() {
-        if (locked || document.hidden || !document.body.style.visibility) return;
+        if (!visible() || locked || document.hidden || !home.style.visibility) return;
         try {
             await source?.verify();
-            if (!locked && projection) await paintLocal(sequence);
+            if (!locked && projection) await paintLocal(sequence,false,true);
         } catch (_) { lockHome(); }
-        document.body.style.removeProperty('visibility');
-        if (!locked && source) document.body.dataset.localState='ready';
+        home.style.removeProperty('visibility');
+        if (!locked && source) home.dataset.localState='ready';
     }
     window.addEventListener('pagehide',veil);
     document.addEventListener('visibilitychange',()=>{if(document.hidden) veil(); else reveal();});
@@ -435,13 +465,14 @@
             } finally { clearTimeout(timeout); }
         }
     }
-    async function load(calendarOnly) {
-        if (locked) return;
+    async function load(calendarOnly, background) {
+        if (locked || !visible()) return;
+        background = background === true && sections.length > 0 && grid.getAttribute('aria-busy') === 'false';
         // A calendar refresh can replace a pending summary only if it also fills the list.
         calendarOnly = calendarOnly === true && !projection && grid.getAttribute('aria-busy') !== 'true';
         var ticket = ++sequence;
         if (activeRequest) activeRequest.abort();
-        if (!calendarOnly && !projection) {
+        if (!calendarOnly && !projection && !background) {
             status.hidden = false; status.textContent = lt('正在加载最近的记录…','Loading recent records…'); retry.hidden = true; grid.setAttribute('aria-busy','true');
             // Remove previous user's/stale records if authentication or loading fails.
             renderSkeleton();
@@ -460,10 +491,14 @@
                 return;
             }
         }
-        if (projection || navigator.onLine===false) {
+        if (background && navigator.onLine===false) {
+            await paintLocal(ticket,!projection,true);
+            return;
+        }
+        if (!background && (projection || navigator.onLine===false)) {
             await paintLocal(ticket);
             if (locked || ticket!==sequence || (projection && navigator.onLine===false)) return;
-        } else if (!calendarOnly) {
+        } else if (!calendarOnly && !background) {
             paintLocal(ticket, true);
         }
         try {
@@ -482,16 +517,21 @@
             clearTimeout(changeTimer);
             localMode(false);
             retry.hidden = true;
-            activityCounts=data.activity||{};activityState='ready';renderCalendar();
+            const nextCounts=data.activity||{}, today=new Date();
+            const redrawCalendar=!background || activityState!=='ready' ||
+                dateKey(today)!==dateKey(now) || JSON.stringify(nextCounts)!==JSON.stringify(activityCounts);
+            now=today;
+            activityCounts=nextCounts;activityState='ready';
+            if (redrawCalendar) renderCalendar();
             if (calendarOnly) return;
-            sections = data.sections;
             renderStats(data.stats);
             renderRecent(Array.isArray(data.recent)?data.recent:[]);
-            render();
+            updateSections(data.sections,background);
             if (shell) document.body.dataset.localState='ready';
         } catch (err) {
             if (ticket !== sequence) return;
             if (err.message==='home-owner' || err.message==='account-changed') { lockHome(); return; }
+            if (background) return;
             // A normal live page rejected by the API keeps its explicit error
             // and manual retry. A shell or an already mounted local summary
             // must not be replaced with an empty page by a late error.
@@ -536,6 +576,32 @@
     document.querySelectorAll('[data-home-close]').forEach(function (b) { b.onclick = function () { b.closest('dialog').close(); }; });
     document.querySelectorAll('.home-dialog').forEach(function (d) { d.addEventListener('click',function(e) { if (e.target === d) { var r=d.getBoundingClientRect(); if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close(); } }); });
     retry.onclick = load;
+    window.addEventListener('bs:view-pause',event=>{
+        if (event.detail?.view!=='home' || shell) return;
+        paused=true;
+        sequence++;painting++;
+        activeRequest?.abort();
+        clearTimeout(changeTimer);
+        for (const id of ['homeCalendarDrawer','homeCreate']) {
+            const dialog=document.getElementById(id);
+            if (dialog?.open) dialog.close();
+        }
+    });
+    window.addEventListener('bs:view-resume',event=>{
+        if (event.detail?.view!=='home' || shell || locked) return;
+        paused=false;
+        setCalendarLayout();
+    });
+    window.addEventListener('bs:view-refresh',async event=>{
+        if (event.detail?.view!=='home' || shell || locked || !visible()) return;
+        const ticket=sequence;
+        try { await source?.verify(); }
+        catch (_) { if (ticket===sequence) lockHome(); return; }
+        if (locked || !visible() || ticket!==sequence) return;
+        home.style.removeProperty('visibility');
+        if (home.dataset.localState==='loading') home.dataset.localState='ready';
+        load(false,true);
+    });
     window.addEventListener('pageshow',function(e) { if(e.persisted) reveal().then(()=>load()); });
     window.addEventListener('bookstark:assistant-created',load);
     if (shell && (owner!==0 || !['/','/home'].includes(location.pathname))) lockHome();

@@ -33,7 +33,9 @@
   }
 
   function collect() {
-    items = Array.prototype.slice.call(document.querySelectorAll(SELECTOR)).map(function(el) {
+    items = Array.prototype.slice.call(document.querySelectorAll(SELECTOR)).filter(function(el) {
+      return !el.closest('[data-workspace-view][hidden]');
+    }).map(function(el) {
       return {
         el: el,
         top: readTopOffset(el),
@@ -76,6 +78,7 @@
     collect();
   }
   window.addEventListener('load', refreshMeasurements);
+  window.addEventListener('bs:view-shown', collect);
   window.addEventListener('resize', refreshMeasurements);
   window.addEventListener('scroll', requestUpdate, { passive: true });
   window.addEventListener('pageshow', refreshMeasurements);

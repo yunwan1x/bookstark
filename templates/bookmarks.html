@@ -9,11 +9,12 @@
     <meta name="description" content="{{call .T "meta.description"}}">
     <title>{{call .T "page.bookmarks.title"}} - BookStark</title>
     <link href="/static/css/tailwind.min.css?v={{assetVer "/static/css/tailwind.min.css"}}" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/bookmarks.css?v={{assetVer "/static/css/bookmarks.css"}}">
+    <link data-workspace-asset rel="stylesheet" href="/static/css/bookmarks.css?v={{assetVer "/static/css/bookmarks.css"}}">
     {{template "head-assets" .}}
 </head>
 <body class="bg-slate-50 min-h-screen flex flex-col"{{if .OfflineShell}} data-local-state="loading" data-bookmarks-shell{{end}}>
     {{template "header" .}}
+    <div data-workspace-view="bookmarks">
     <main class="flex-1" role="main">
         <div class="bm-layout" id="bm-layout">
         <div class="bm-layout-main">
@@ -155,16 +156,13 @@
         </div>
     </div>
 
-    {{template "footer" .}}
-
-    <script>
-    window.BM_LABELS = {{.BookmarkLabelsJSON}};
-    window.BM_IS_LOGGED_IN = {{if .IsLoggedIn}}true{{else}}false{{end}};
-    window.BM_MEMBER_ID = {{.MemberID}};
-    window.BM_IS_ADMIN = {{if .IsAdmin}}true{{else}}false{{end}};
-window.BM_PAGE_SIZE = {{.PageSize}};
+    <script type="application/json" id="bookmarksConfig">
+    {"labels":{{.BookmarkLabelsJSON}}, "loggedIn":{{if .IsLoggedIn}}true{{else}}false{{end}},
+     "member":{{.MemberID}}, "admin":{{if .IsAdmin}}true{{else}}false{{end}}, "pageSize":{{.PageSize}}}
     </script>
-    <script src="/static/js/tag-input.js?v={{assetVer "/static/js/tag-input.js"}}"></script>
-    <script src="/static/js/bookmarks.js?v={{assetVer "/static/js/bookmarks.js"}}"></script>
+    </div>
+    {{template "footer" .}}
+    <script data-workspace-asset src="/static/js/tag-input.js?v={{assetVer "/static/js/tag-input.js"}}"></script>
+    <script data-workspace-asset src="/static/js/bookmarks.js?v={{assetVer "/static/js/bookmarks.js"}}"></script>
 </body>
 </html>
