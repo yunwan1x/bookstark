@@ -340,7 +340,7 @@ function fixedSign(signs,key,group){
   else signs.set(key,[map]);
 }
 
-const freshFixedSign=map=>map.isCanvasTexture&&map.source?.isSource&&map.version===1&&map.source.version===1&&
+const freshFixedSign=map=>map.isCanvasTexture&&(map.source?.isTextureSource===true||map.source?.isSource===true)&&map.version===1&&map.source.version===1&&
   map.source.dataReady&&!map.onUpdate&&!map.mipmaps.length;
 
 // Only these fixed passenger signs use an early reuse path. The first two
@@ -349,11 +349,14 @@ const freshFixedSign=map=>map.isCanvasTexture&&map.source?.isSource&&map.version
 function fixedPassengerSign(k,signs,key,group,x,y,z,w,h,left,right,color,angle,resolution){
   const draw=(g,W,H)=>cabinArt(g,W,H,left,right,color);
   if(!signs){k.face(x,y,z,w,h,draw,angle,true,resolution);return;}
+  // All passenger signs share the first existing coach kit in this cabin;
+  // it owns the same root and the original per-coach geometry kits stay separate.
+  k=signs.passengerKit??=k;
   const signature=JSON.stringify([key,left,right,color,w,h,resolution]);
   const [first,second]=signs.get(signature)??[];
   const reusable=first&&second&&freshFixedSign(first)&&freshFixedSign(second)&&first.source===second.source;
   if(!reusable||!k.staticFaceFromSource(x,y,z,w,h,first.source,angle,true,resolution))
-    k.face(x,y,z,w,h,draw,angle,true,resolution);
+    k.face(x,y,z,w,h,draw,angle,true,resolution,true);
   fixedSign(signs,signature,group);
   const pair=signs.get(signature);
   if(pair.length===2)shareFixedSigns(new Map([[signature,pair]]));

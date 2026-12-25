@@ -41,11 +41,11 @@ globalThis.document={createElement(n){assert.equal(n,'canvas');const run=active?
 globalThis.Image=class extends EventTarget{complete=false;naturalWidth=0;decode(){return new Promise(()=>{});}};
 const tex=o=>o.material.map;
 const shapeT=T=>({panel:new T.PlaneGeometry(),unit:new T.BoxGeometry(),round:new T.CylinderGeometry(.5,.5,1,12),ball:new T.SphereGeometry(.5,10,6),shape:new T.MeshStandardMaterial()});
-function build(fn,{fullSouth=true,driveSouth=false,fault=null}={}){
+function build(fn,{fullSouth=true,driveSouth=false,fault=null,engine=THREE}={}){
  const run={made:[],labels:new Map(),fault},scenes=[];active=run;
- class Scene extends THREE.Scene{constructor(){super();scenes.push(this);}}
- class Basic extends THREE.MeshBasicMaterial{constructor(opts){super(opts);const m=meta.get(opts?.map?.image);if(fault==='sampler'&&m?.text[0]==='01'&&m.text[1]==='座'&&m.ordinal===2)opts.map.anisotropy=2;}}
- const T={...THREE,Scene,...(fault==='sampler'?{MeshBasicMaterial:Basic}:{})},m=shapeT(T),view={limit:900,platform:'12A',label:'动车',pose:run=>({x:0,z:run,y:0,yaw:0})},audio={playDoorChime:()=>{}};
+ class Scene extends engine.Scene{constructor(){super();scenes.push(this);}}
+ class Basic extends engine.MeshBasicMaterial{constructor(opts){super(opts);const m=meta.get(opts?.map?.image);if(fault==='sampler'&&m?.text[0]==='01'&&m.text[1]==='座'&&m.ordinal===2)opts.map.anisotropy=2;}}
+ const T={...engine,Scene,...(fault==='sampler'?{MeshBasicMaterial:Basic}:{})},m=shapeT(T),view={limit:900,platform:'12A',label:'动车',pose:run=>({x:0,z:run,y:0,yaw:0})},audio={playDoorChime:()=>{}};
  const makePerson=()=>({group:new T.Group(),pose:()=>{},stride:1,rig:{}});
  const start=performance.now();let cab;try{cab=fn(T,m,{},makePerson,audio,view,{fullSouth,driveSouth});}finally{active=null;}
  const totalMs=performance.now()-start;assert.equal(scenes.length,1);
@@ -134,4 +134,91 @@ if(native)test('bounded alternating native timing sample after both factories wa
 test('production changes only three static passenger call sites and prior equivalence check; original driver, dynamic and ordinary routes remain byte-identical',()=>{
  assert.equal(reverse(read(file)),oldSource);
  if(rev)for(const f of ['src/landmarks/south/south-rail.js','src/landmarks/south/south-concourse.js','src/landmarks/south/hefei-south.js','src/transit/ride-window.js','src/airport/airport-aircraft.js'])assert.equal(read(f),execFileSync('git',['show',rev+':tools/mingzhu-walk-v3/'+f],{cwd:wd,encoding:'utf8'}),f);
+});
+
+// Exact packed r187 engine, current-parent inverse and existing real P25 owner.
+// The first two independent canvases still prove opaque pixels and sampling.
+// No actual renderer/FPS, no full-game loading and no real transport claims.
+const markerPackage=process.env.MZ_CABIN_MARKER_PACKAGE;
+const markerGuardOld='map.isCanvasTexture&&map.source?.isSource&&map.version===1';
+const markerGuardNew='map.isCanvasTexture&&(map.source?.isTextureSource===true||map.source?.isSource===true)&&map.version===1';
+const markerOwner='  // All passenger signs share the first existing coach kit in this cabin;\n  // it owns the same root and the original per-coach geometry kits stay separate.\n  k=signs.passengerKit??=k;\n';
+const markerCapture='    k.face(x,y,z,w,h,draw,angle,true,resolution,true);\n  fixedSign(signs,signature,group);';
+function priorMarkerSource(){
+ const current=read(file);
+ for(const text of [markerGuardNew,markerOwner,markerCapture])assert.equal(current.split(text).length,2);
+ return current.replace(markerGuardNew,markerGuardOld).replace(markerOwner,'').replace(markerCapture,'    k.face(x,y,z,w,h,draw,angle,true,resolution);\n  fixedSign(signs,signature,group);');
+}
+function loadPriorMarker(s){
+ return new Function('vehicleCamera','actor','seatActor','walk','interiorFinish','interiorLight','coachDoor','coachSpacing','railRidePhase','southBoardingCars','southCabDrive','southRideCoaches','clamp01','inRect','venueContactShadow','venueMap','venueScene','venueWalker',s.replace(/^import .*;\n/gm,'').replace(/^export /gm,'')+'return railCabin;')(vehicleCamera,actor,seatActor,walk,interiorFinish,interiorLight,coachDoor,coachSpacing,railRidePhase,southBoardingCars,southCabDrive,southRideCoaches,clamp01,inRect,venueContactShadow,venueMap,venueScene,venueWalker);
+}
+test('r187 guard accepts only fresh real marker values; original P25 pixel/owner boundary and prior source full inverse',()=>{
+ const current=read(file),before=priorMarkerSource();
+ if(process.env.MZ_CABIN_MARKER_BASE)assert.equal(before,execFileSync('git',['show',process.env.MZ_CABIN_MARKER_BASE+':tools/mingzhu-walk-v3/'+file],{cwd:wd,encoding:'utf8'}));
+ const i=current.indexOf('const freshFixedSign='),j=current.indexOf(';',i),guard=new Function(current.slice(i,j+1)+'return freshFixedSign;')();
+ const source={version:1,dataReady:true},map={isCanvasTexture:true,version:1,source,mipmaps:[]};
+ assert(guard({...map,source:{...source,isTextureSource:true}}));
+ assert(guard({...map,source:{...source,isSource:true}}));
+ for(const mark of [false,1,'true',null,undefined])assert.equal(!!guard({...map,source:{...source,isSource:mark,isTextureSource:mark}}),false);
+ for(const bad of [{...map,version:2},{...map,onUpdate:()=>{}},{...map,mipmaps:[{}]},{...map,isCanvasTexture:false},{...map,source:{...source,isTextureSource:true,version:2}},{...map,source:{...source,isTextureSource:true,dataReady:false}}])assert.equal(!!guard({...bad,source:bad.source===source?{...source,isTextureSource:true}:bad.source}),false);
+});
+test('actual packed r187 and vendored r185 restore 74 independent maps/materials, 13 fixed Sources and 26 paintings using only the same existing kit; full parent, ordinary visit, faults and disposal', {skip:!native||!markerPackage},async()=>{
+ // The earlier historical P25 fixture uses intentionally pending Image stubs.
+ // Its module-level atlas cache must not survive into this real-asset check.
+ // The child runs this identical test, not a reduced subset or mocked owner.
+ if(process.env.MZ_CABIN_MARKER_ISOLATED!=='1'){
+  const env={...process.env,MZ_CABIN_MARKER_ISOLATED:'1'};delete env.NODE_TEST_CONTEXT;
+  const result=execFileSync(process.execPath,['--test','--test-name-pattern','^actual packed r187 and vendored r185 restore 74 independent maps/materials, 13 fixed Sources and 26 paintings using only the same existing kit; full parent, ordinary visit, faults and disposal$',fileURLToPath(import.meta.url)],{env,encoding:'utf8',maxBuffer:1024*1024,timeout:30000});
+  assert.match(result,/ℹ tests 1$/m);assert.match(result,/ℹ pass 1$/m);assert.match(result,/ℹ fail 0$/m);assert.match(result,/ℹ skipped 0$/m);assert.match(result,/actual decoded asset names and SHA256/);
+  console.log(result);return;
+ }
+ const bytes=n=>execFileSync('unzip',['-p',markerPackage,n],{maxBuffer:18*1024*1024});
+ if(process.env.MZ_CABIN_MARKER_PACKAGE_SHA)assert.equal(hash(readFileSync(markerPackage)),process.env.MZ_CABIN_MARKER_PACKAGE_SHA);
+ const game=bytes('game.js').toString(),i=game.indexOf('const __mzTHREE = {'),ns=game.slice(i,game.indexOf('\n};',i)+3),prefix=game.slice(12174,634361);
+ assert.equal(hash(prefix),'3ebf18414ad4967ebd39c52051edaf9fd3a945d0275b5358d09754fa0cde75d2');
+ const modern=new Function('worldFinish',prefix+';const _7=new Za(58,1,.25,8600);'+ns+';return __mzTHREE;')(()=>{throw Error('No renderer in Native test');});
+ const probe=new modern.CanvasTexture(native.createCanvas(1,1));assert.deepEqual([probe.source.isTextureSource,probe.source.isSource],[true,undefined]);probe.dispose();
+ const actualBefore=loadPriorMarker(priorMarkerSource()),oldImage=globalThis.Image,oldPath=globalThis.Path2D,images=new Map(),jobs=[];
+ class LocalImage extends native.Image {
+  set src(value){const url=new URL(String(value)),name=url.pathname.split('/').at(-1);assert(name&&name.endsWith('.webp'));let b=images.get(name);if(!b){b=bytes('assets/'+name);images.set(name,b);}super.src=b;}
+  get src(){return super.src;}
+  decode(){const job=super.decode();jobs.push(job);return job;}
+ }
+ globalThis.Image=LocalImage;globalThis.Path2D=native.Path2D;
+ const finishImages=async()=>{await Promise.all(jobs);await new Promise(resolve=>setImmediate(resolve));};
+ const counts=p=>[p.stats.canvas,p.stats.readbacks,new Set(p.fixed.map(o=>tex(o).source)).size];
+ const rawBytes=p=>[...new Set(p.fixed.map(o=>tex(o).source))].reduce((n,s)=>n+s.data.width*s.data.height*4,0);
+ const allFixedEvents=p=>p.fixed.map(o=>{const e={tex:0,mat:0};tex(o).addEventListener('dispose',()=>e.tex++);o.material.addEventListener('dispose',()=>e.mat++);return e;});
+ const independent=(a,b)=>a.fixed.every(o=>b.fixed.every(q=>tex(o)!==tex(q)&&tex(o).source!==tex(q).source&&o.material!==q.material));
+ try{
+  for(const [label,engine] of [['r187',modern],['r185',THREE]]){
+   const a=counted(actualBefore,{engine}),b=counted(railCabin,{engine});await finishImages();const A=a.p,B=b.p;
+   assert.deepEqual(counts(A),label==='r187'?[74,0,74]:[26,26,13]);assert.deepEqual(counts(B),[26,26,13]);
+   assert.deepEqual([rawBytes(A),rawBytes(B)],label==='r187'?[5603328,1064960]:[1064960,1064960]);
+   for(const p of [A,B])assert.deepEqual([p.fixed.length,new Set(p.fixed.map(tex)).size,new Set(p.fixed.map(o=>o.material)).size,p.dynamic.length,p.mesh.length],[74,74,74,6,340]);
+   assert.deepEqual(B.mesh.map(describe),A.mesh.map(describe));assert.deepEqual([b.n,b.next,b.uuids],[a.n,a.next,a.uuids]);assert(independent(A,B));
+   const ea=allFixedEvents(A),eb=allFixedEvents(B);A.cab.dispose();assert(ea.every(e=>e.tex===1&&e.mat===1));assert(eb.every(e=>e.tex===0&&e.mat===0));
+   const fresh=counted(railCabin,{engine}).p;await finishImages();assert(independent(B,fresh));assert.deepEqual(counts(fresh),[26,26,13]);const ef=allFixedEvents(fresh);B.cab.dispose();assert(eb.every(e=>e.tex===1&&e.mat===1));assert(ef.every(e=>e.tex===0&&e.mat===0));fresh.cab.dispose();assert(ef.every(e=>e.tex===1&&e.mat===1));
+   const ordinaryA=counted(actualBefore,{engine,fullSouth:false}),ordinaryB=counted(railCabin,{engine,fullSouth:false});await finishImages();
+   assert.deepEqual(counts(ordinaryA.p),[24,0,24]);assert.deepEqual(counts(ordinaryB.p),[24,0,24]);assert.deepEqual(ordinaryA.p.mesh.map(describe),ordinaryB.p.mesh.map(describe));assert.deepEqual([ordinaryA.n,ordinaryA.next,ordinaryA.uuids],[ordinaryB.n,ordinaryB.next,ordinaryB.uuids]);ordinaryA.p.cab.dispose();ordinaryB.p.cab.dispose();
+   const da=counted(actualBefore,{engine,driveSouth:true}),db=counted(railCabin,{engine,driveSouth:true});await finishImages();assert.deepEqual(db.p.mesh.map(describe),da.p.mesh.map(describe));assert.deepEqual([da.n,da.next,da.uuids],[db.n,db.next,db.uuids]);assert.deepEqual(counts(db.p),[26,26,13]);assert(db.p.generated.filter(o=>meta.get(o).text[0]==='驾驶室').every(o=>meta.get(o).text[1]==='游戏模拟'));da.p.cab.dispose();db.p.cab.dispose();
+   console.log('real marker restoration',JSON.stringify({label,old:counts(A),fixed:counts(B),maps:74,materials:74,meshes:340,rngCalls:a.n,independentOwners:true,ordinaryControl:counts(ordinaryB.p),driveControl:counts(db.p),disposedBoth:true,noRender:true}));
+  }
+  // Existing qualification checks still reject invalid sources, and the first
+  // two actual fixed canvases cannot be replaced by provenance alone.
+  for(const fault of ['throw','pixels','sampler']){
+   const p=build(railCabin,{engine:modern,fault});
+   assert.equal(p.stats.canvas,30);
+   const matching=p.fixed.filter(o=>meta.get(tex(o).image).text.join('/')==='01/座');
+   assert.equal(matching.length,6);assert.notEqual(tex(matching[0]).source,tex(matching[1]).source);p.cab.dispose();
+  }
+  const v=venueScene(modern,shapeT(modern),{},'#112233'),k=v.kit(),other=v.kit(),paint=(g,w,h)=>g.fillRect(0,0,w,h);
+  const regular=k.face(0,1,0,1,.5,paint,0,true,128),regularSource=tex(v.root.children.at(-1)).source;
+  assert.equal(typeof regular,'function');assert(!k.staticFaceFromSource(0,1,0,1,.5,regularSource,0,true,128));
+  assert.equal(k.face(0,1,0,1,.5,paint,0,true,128,true),undefined);const fixed=tex(v.root.children.at(-1)).source;
+  assert(!other.staticFaceFromSource(0,1,0,1,.5,fixed,0,true,128));assert(k.staticFaceFromSource(0,1,0,1,.5,fixed,0,true,128));
+  v.finish();assert(!k.staticFaceFromSource(0,1,0,1,.5,fixed,0,true,128));v.dispose();
+  assert(images.has('venue-surfaces.webp')&&images.has('venue-finish-details.webp'));
+  console.log('actual decoded asset names and SHA256',JSON.stringify([...images].map(([name,b])=>[name,hash(b)])));
+ }finally{globalThis.Image=oldImage;globalThis.Path2D=oldPath;}
 });
