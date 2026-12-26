@@ -382,8 +382,14 @@ export function botanicGarden(ctx,scene,map,ground,{mapFill,solid,toast,audio,su
     photograph(p){
       const s=nearby(p);
       if(!s||book.has(s.id)||!aimed(s,p))return false;
+      try{localStorage.setItem(fieldKey,JSON.stringify([...book,s.id]));}
+      catch(error){
+        toast('植物观察手记未收录',error?.name==='QuotaExceededError'
+          ?'照片已保存，但本机存储空间不足；腾出空间后可重新拍摄收录。'
+          :'照片已保存，但观察记录未能保存；请重新拍摄收录。');
+        return false;
+      }
       book.add(s.id);
-      try{localStorage.setItem(fieldKey,JSON.stringify([...book]));}catch{}
       if(book.size===sites.length){audio().playMissionComplete();toast('植物观察手记完成','五种植物已收录');}
       else{audio().playCheckpoint();toast('已收录 '+s.plant,'植物观察手记 · '+book.size+'/'+sites.length);}
       return true;
