@@ -350,7 +350,8 @@ function garden(ctx,parent,s,ground){
  for(let j=0;j<(large?7:2);j++){
   const a=(j+.45)*tau/7,u=.59*r*Math.cos(a),v=.59*r*Math.sin(a);
   if(theme||Math.min(Math.abs(u),Math.abs(v))<w*.67)continue;
-  k.planter(u,v,Math.min(3.6,r*.19),1.13,s.id+j);
+  if(large&&mix&&!s.door&&(kind==='city'||kind==='garden'))k.planter(u,v,Math.min(3.6,r*.19),1.13,s.id+j,mix);
+  else k.planter(u,v,Math.min(3.6,r*.19),1.13,s.id+j);
   for(let i=0;i<15;i++)k.leaves(u+rng()*2-1,.81,v+rng()-.5,.61,.59,rng()*pi);
  }
  k.finish();

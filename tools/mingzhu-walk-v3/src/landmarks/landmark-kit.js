@@ -264,8 +264,18 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     if(yaw)addBarrier(x,z,w/2,.29,1.08,0,yaw);
     else addBarrier(x,z,w/2,.29,1.08);
   }
-  function planter(x,z,w,d,seed=0) {
-    box(x,.28,z,w,.32,d,'#a89d88');box(x,.45,z,w-.10,.04,d-.10,'#574e3e');
+  function planter(x,z,w,d,seed=0,profile) {
+    if(profile){
+      // Optional regional stone profile: keep the old Float32 outer height
+      // and touching tier edges, with the original footprint at base and rim.
+      const y=Math.fround(.28),h=Math.fround(.32),bottom=Math.fround(.16),rim=Math.fround(.40);
+      const footH=2*(bottom-(y-h/2)),rimH=2*(y+h/2-rim);
+      const waistH=(rim-rimH/2)-(bottom+footH/2);
+      box(x,bottom,z,w,footH,d,profile.tone);
+      box(x,y,z,w-.12,waistH,d-.12,'#a89d88');
+      box(x,rim,z,w,rimH,d,profile.ground);
+    }else box(x,.28,z,w,.32,d,'#a89d88');
+    box(x,.45,z,w-.10,.04,d-.10,'#574e3e');
     addBarrier(x,z,w/2,d/2,.69);
     const count=Math.ceil(w*d*9);
     const sample=n=>{const a=Math.sin(n*17.853+seed*23.17)*43758.545;return a-Math.floor(a);};
@@ -273,7 +283,7 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
       const px=x+(sample(i*5+1)-.5)*(w-.16),pz=z+(sample(i*5+2)-.5)*(d-.16),h=.31+.33*sample(i*5+3);
       for(let j=0;j<3;j++)item(m.panel,i%4?m.plant:m.grass,px,.46+h/2,pz,h*1.35,h,1,
         i%3?'#849565':'#a6b77a',j*Math.PI/3+sample(i*5));
-      if(i%4===0)for(let j=0;j<3;j++)ball(px+.052*j,.47+h-.038*j,pz+.029*j,.075,.075,.072,i%3?'#dbb7bb':'#ecdc9e');
+      if(i%4===0)for(let j=0;j<3;j++)ball(px+.052*j,.47+h-.038*j,pz+.029*j,.075,.075,.072,i%3?(profile?.flower??'#dbb7bb'):'#ecdc9e');
     }
   }
   function leaves(x,y,z,w,h,angle){
