@@ -102,7 +102,7 @@ export function driveMap({simulation,nav,auto,places,city,routes,portals,buildin
   const term=q.toLowerCase().trim(),distance=coords=>Math.hypot(coords[0]-start.x,coords[1]-start.z);
   for(const d of shops()??[]){
    const dishes=restaurantMenu(d.shop.themeId),retail=dishes?null:streetTenant(d.shop);
-   const menu=dishes?.map(i=>i[0])??retail?.items.map(i=>i.name)??[];
+   const menu=dishes?.map(i=>i.name)??retail?.items.map(i=>i.name)??[];
    if(!(d.name+' '+d.subtitle+' '+menu.join(' ')).toLowerCase().includes(term))continue;
    out.push({key:'retail-'+d.key,text:d.name,name:d.name,coords:d.arrival,building:true,storeDoor:true,
     tenant:retail??{hours:d.shop.hours},distance:distance(d.arrival)});
