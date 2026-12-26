@@ -8,13 +8,15 @@ import roadUrl from '../../assets/tarmac.webp'
 import {hangarBuilding,hangarTextures} from './hangar.js'
 import {airframe} from './aircraft.js'
 import {airport} from './airport.js'
-import {firstHall,worldPoint} from '../sim/walk.js'
+import {passengerCabin,cabinTextures} from './passenger.js'
+import {firstHall,worldPoint,aisle,exits,floorHeight} from '../sim/walk.js'
 import {walkScene} from './airport-walk.js'
 import {cityTextures} from './city.js'
 import {harbour} from './harbour.js'
 import {geography,canvas} from './terrain.js'
 import {mesh,dispose,randomSequence} from './primitives.js'
 import {ocean} from './ocean.js'
+import {trucks} from '../sim/runway.js'
 import {wheelSpray} from './spray.js'
 import {floorReflection} from './reflection.js'
 import {photographicLens} from './lens.js'
@@ -141,7 +143,7 @@ export function renderer(canvasEl,deck) {
   device.toneMappingExposure=1.01
   // Keep at most one software-rendered frame in flight. Input and physics still
   // run at the display cadence when the GPU is busy.
-  let fence,walkAssets,disc
+  let fence,walkAssets,disc,cabin,cabinMaps,look=0,elevation=0
   function available(){
     if(!fence)return true
     if(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)return false
@@ -165,9 +167,9 @@ export function renderer(canvasEl,deck) {
     inspectFlow=analysis&&view==='external'
     if(inspectFlow){orbit=-2.21;radius=112;tilt=.49;return}
     if(view==='terminal'){orbit=0;tilt=0;radius=176;return}
-    orbit=view==='tail'?.095:view==='engine'?3.615:view==='side'?2.509:hangar?2.53:high?.541:.60
+    orbit=view==='tail'?.095:view==='engine'?(hangar?3.615:2.02):view==='side'?2.509:hangar?2.53:high?.541:.60
     radius=view==='tail'?111:view==='side'?222:hangar?87:high?81:97
-    tilt=view==='tail'?-.088:view==='engine'?-.078:view==='side'?-.036:hangar?.062:high?.133:.211
+    tilt=view==='tail'?-.088:view==='engine'?(hangar?-.078:-.195):view==='side'?-.036:hangar?.062:high?.133:.211
   }
   function clear() {
     if(!scene)return
@@ -185,7 +187,7 @@ export function renderer(canvasEl,deck) {
     sea=null
     dispose(scene)
     scene=null
-    world=plane=clouds=shadow=walkAssets=disc=null
+    world=plane=clouds=shadow=walkAssets=disc=cabin=cabinMaps=null
     device.renderLists.dispose()
   }
   async function open(a,weather,quality,hangar) {
@@ -264,7 +266,7 @@ export function renderer(canvasEl,deck) {
     shadow=mesh(scene,new T.PlaneGeometry(64,81),new T.MeshBasicMaterial({map:disc,color:0x000000,transparent:true,opacity:.66,depthWrite:false}))
     shadow.rotation.x=-Math.PI/2
     landing=new T.Group()
-    for(const [x,z] of [[-5.68,3.27],[5.68,3.27],[-1.91,5.38],[1.91,5.38],[0,-27]]){
+    for(const [x,z] of trucks){
       const contact=mesh(landing,new T.PlaneGeometry(x?6.8:4.6,x?7.7:4.4),new T.MeshBasicMaterial({map:disc,color:0x000000,transparent:true,opacity:.94,depthWrite:false}),x,.054,z)
       contact.rotation.x=-Math.PI/2
     }
@@ -280,20 +282,43 @@ export function renderer(canvasEl,deck) {
     geo.barriers=scene.userData.barriers||[]
     return geo
   }
+  async function prepareCabin(){
+    if(cabin)return
+    cabinMaps=await cabinTextures()
+    cabin=passengerCabin(scene,cabinMaps,Math.max(0,scene.environmentIntensity-.17)*1.33)
+    cabin.visible=false
+  }
   async function prepareWalk(a){
-    if(!walkAssets)walkAssets=await walkScene(scene,a,plane,disc)
+    await prepareCabin()
+    if(!walkAssets)walkAssets=await walkScene(scene,a,plane,disc,cabin,cabinMaps)
   }
   function frame(a,view,analysis,hangar,vectors,walk=null) {
     if(!world)return
     walkAssets?.show(!!walk)
     plane.update(a,analysis,vectors)
-    plane.root.visible=view!=='cockpit'
+    const guest=view==='cockpit'&&deck.guest!=null&&!!cabin
+    plane.root.visible=view!=='cockpit'||guest
+    if(cabin){
+      if(!walk){
+        plane.hull.visible=!guest
+        cabin.visible=cabin.userData.fill.visible=guest
+      }
+      if(guest){
+        cabin.quaternion.copy(plane.root.quaternion)
+        cabin.position.set(0,floorHeight-5.5,0).applyQuaternion(cabin.quaternion).add(plane.root.position)
+      }
+      if(walk||guest)cabin.userData.sync(a,!!walk)
+    }
     shadow.visible=a.h<66 && a.s>0 && a.s<a.region.length
     shadow.position.set(a.x,.075,-a.s)
     shadow.material.opacity=(hangar?.29:.66)*clamp(1-a.h/66,0,1)
     shadow.scale.set(hangar?.53:1,hangar?1.13:1,1)
     shadow.rotation.set(-Math.PI/2,-a.yaw,0,'YXZ')
     landing.visible=shadow.visible&&a.h<1.2&&a.gear>.8
+    if(landing.visible)landing.children.forEach((spot,i)=>{
+      spot.visible=a.ground.loads[i]>.0001
+      spot.material.opacity=.6+.34*clamp(a.ground.loads[i]*5,0,1)
+    })
     landing.position.set(a.x,0,-a.s)
     landing.rotation.y=-a.yaw
     const observing=view==='terminal'
@@ -332,6 +357,12 @@ export function renderer(canvasEl,deck) {
     camera.fov=54
     if(walk){
       walkAssets.frame(camera,walk)
+    }else if(guest){
+      camera.position.set(-aisle,1.61,exits[deck.guest]-4.1).applyQuaternion(cabin.quaternion).add(cabin.position)
+      camera.quaternion.copy(cabin.quaternion)
+      camera.rotateY(Math.PI+look)
+      camera.rotateX(elevation-.08)
+      camera.fov=aspect<1?80:66
     }else if(view==='cockpit') {
       camera.position.set(0,4.08,-32.3).applyQuaternion(plane.root.quaternion).add(plane.root.position)
       camera.quaternion.copy(plane.root.quaternion)
@@ -358,8 +389,10 @@ export function renderer(canvasEl,deck) {
       const range=hangar?Math.min(104,radius/Math.max(.39,narrow)):radius/Math.max(.39,narrow)
       const angle=orbit-a.yaw
       target.copy(plane.root.position)
-      if (hangar && view==='engine') {
-        local.set(13.47,-2.81,-5.1).applyQuaternion(plane.root.quaternion)
+      if(view==='engine'){
+        if(hangar)local.set(13.47,-2.81,-5.1)
+        else local.set(21.8,-1.78+clamp(a.air.lift/(a.mass*9.80665),-.42,1.65)*.71,2.78)
+        local.applyQuaternion(plane.root.quaternion)
         target.add(local)
       }
       if(view==='tail')target.y+=4.16
@@ -370,30 +403,31 @@ export function renderer(canvasEl,deck) {
         target.z+=Math.sin(angle)*offset
         target.y+=1
       }else if(high && view==='external')target.add(local.set(0,1,3).applyQuaternion(plane.root.quaternion))
-      const dist=hangar&&view==='engine'?12.36/Math.max(.45,narrow):range
+      const dist=view==='engine'?(hangar?12.36:radius*.137)/Math.max(.45,narrow):range
       eye.set(Math.sin(angle)*Math.cos(tilt),Math.sin(tilt),Math.cos(angle)*Math.cos(tilt))
       camera.position.copy(eye.multiplyScalar(dist)).add(target)
       camera.position.y=clamp(camera.position.y,view==='side'?2.3:1.35,hangar?27:Infinity)
       camera.lookAt(target)
-      camera.fov=inspectFlow?31:hangar?Math.min(104,(view==='engine'?25.9:37)/Math.max(.35,narrow)):view==='tail'?24:view==='side'?10.55:high?32:41
+      camera.fov=inspectFlow?31:view==='engine'&&!hangar?25:hangar?Math.min(104,(view==='engine'?25.9:37)/Math.max(.35,narrow)):view==='tail'?24:view==='side'?10.55:high?32:41
     }
-    camera.near=walk?.058:hangar?.15:view==='cockpit'?clamp(2+a.h*.058,2,45):view==='wing'?6.1:9
+    camera.near=walk||guest?.058:view==='engine'?.22:hangar?.15:view==='cockpit'?clamp(2+a.h*.058,2,45):view==='wing'?6.1:9
     camera.far=walk?19000:hangar?510:94000
     const telephoto=view==='side'&&!dusk&&a.h<180
     const ambientHaze=!hangar&&!dusk&&!high?(1-T.MathUtils.smoothstep(a.h,80,1100))*(a.region.id==='hk'?.000042:.000108):0
     scene.fog.density=telephoto?.00092:observing?(dusk?.00053:.00063):scene.userData.density+ambientHaze
     scene.fog.color.setHex(telephoto?0x687380:observing&&!dusk?0x96a8b8:ambientHaze&&a.region.id==='hk'?0x91a8bb:scene.userData.horizon)
     camera.updateProjectionMatrix()
+    plane.view(camera)
     spray?.(a)
     mirror?.draw(device,scene,camera,hangar||a.h<50&&view!=='cockpit'&&!walk)
-    const closeUp=hangar&&view==='engine'
+    const closeUp=view==='engine'
     const useLens=level>=1&&(telephoto||closeUp||observing)
     if(useLens)lens??=photographicLens(device)
     if(useLens&&lens){
       const focus=observing?350:closeUp?camera.position.distanceTo(target)-1.95:camera.position.distanceTo(plane.root.position)
       lens.draw(scene,camera,focus,closeUp||observing?0:a.air.airspeed,closeUp,observing)
     }else device.render(scene,camera)
-    if(view==='cockpit')deck.draw(device,a)
+    if(view==='cockpit'&&!guest)deck.draw(device,a)
     canvasEl.dataset.camera=view
     if(software&&!hangar){
       if(fence)gl.deleteSync(fence)
@@ -402,7 +436,12 @@ export function renderer(canvasEl,deck) {
     }
   }
   return {
-    open,frame,clear,prepareWalk,resize,resetOrbit,available,
+    open,frame,clear,prepareCabin,prepareWalk,resize,resetOrbit,available,
+    centerCabin(){look=elevation=0},
+    turnCabin(dx,dy){
+      look=clamp(look-dx*.005,-2.32,2.32)
+      elevation=clamp(elevation-dy*.005,-.95,1.13)
+    },
     drag(dx,dy){orbit-=dx*.007;tilt=clamp(tilt+dy*.006,-.65,1.36)},
     zoom(factor){radius=clamp(radius*factor,59,370)}
   }

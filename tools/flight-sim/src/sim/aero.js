@@ -12,16 +12,30 @@ export function atmosphere(alt) {
   const h = clamp(alt,0,20000)
   const temp = 288.15 - .0065 * Math.min(h,11000)
   const pressure = 101325 * (temp/288.15)**5.25588 * Math.exp(-Math.max(0,h-11000)/6342)
-  return { density: pressure/(287.05*temp), sound: Math.sqrt(1.4*287.05*temp) }
+  return { pressure, density: pressure/(287.05*temp), sound: Math.sqrt(1.4*287.05*temp) }
+}
+
+// Convert subsonic pitot impact pressure to standard sea-level speed.
+// No instrument or position error is modelled, so indicated speed equals CAS.
+export function calibratedSpeed(pressure,mach) {
+  const impact=pressure*((1+.2*mach*mach)**3.5-1)
+  return Math.sqrt(5*1.4*287.05*288.15*((impact/101325+1)**(2/7)-1))*knots
+}
+
+// Approximate FAA AFH ch. 6 drag reductions at 0.1 and 0.25 span.
+// Height is measured from the wing, not the wheels.
+export function inducedFactor(height) {
+  const ratio=Math.max(0,height)/jet.span
+  return 1-1/(1+(10*ratio)**1.2)
 }
 
 // Smooth engineering approximations, not a measured aerodynamic database.
-export function polar(alpha, flaps, gear, mach) {
+export function polar(alpha, flaps, gear, mach, height=Infinity) {
   const stall = (15.5 - flaps*.09) * rad
   const peak = .16 + .023 * flaps
   const excess = Math.max(0, Math.abs(alpha) - stall)
   const cl = (peak + 5.2 * clamp(alpha,-stall,stall)) * Math.exp(-3.3*excess)
-  const cd = .019 + .043*cl*cl + .021*gear + .025*(flaps/30)**2 +
+  const cd = .019 + .043*cl*cl*inducedFactor(height) + .021*gear + .025*(flaps/30)**2 +
     .85*Math.sin(excess)**2 + .65*Math.max(0,mach-.82)**2
   return {cl,cd,stall:excess>0}
 }
@@ -30,10 +44,25 @@ export function maxThrust(density, mach) {
   return jet.thrust * (density/1.225)**.78 * clamp(1-.26*mach,.5,1)
 }
 
+// Optional manual control model. Coefficients are estimated for the
+// simulator. Rates and accelerations use radians and SI moments of inertia.
+export function controlMoments(a){
+  const s=a.system,f=a.air,span=jet.span,chord=jet.area/span
+  const dynamic=f.q*jet.area
+  const v=Math.max(35,f.airspeed)
+  const elevator=a.grounded&&a.touch&&a.throttle<.5?Math.min(0,s.elevator):s.elevator
+  const neutral=a.grounded?0:a.trim
+  const cm=2.4*(neutral-f.alpha)+.56*elevator-52*a.pitchRate*chord/(2*v)
+  const rolling=.065*s.aileron-.54*a.rollRate*span/(2*v)-.06*f.beta
+  const pitch=dynamic*chord*cm-7.5e7*a.pitchRate
+  const roll=dynamic*span*rolling-6e7*a.rollRate
+  return {pitch,roll}
+}
+
 export function forces(a) {
   const {sin,cos,atan2,hypot} = Math
-  const {density,sound} = atmosphere(a.h+a.region.elevation)
-  const f = a.vs + a.wind, r = a.vx, u = a.vh
+  const {density,sound,pressure} = atmosphere(a.h+a.region.elevation)
+  const f = a.vs + a.wind, r = a.vx-(a.crosswind||0), u = a.vh
   const airspeed = hypot(f,r,u), safeSpeed = Math.max(airspeed,.001)
   const mach = airspeed / sound
   const q = density * airspeed**2 / 2
@@ -42,16 +71,19 @@ export function forces(a) {
   const along = forward*cp + u*sp, normal = u*cp-forward*sp
   const alpha = atan2(-normal*cb-across*sb,Math.max(.01,along))
   const beta = Math.asin(clamp((across*cb-normal*sb)/safeSpeed,-1,1))
-  const {cl,cd,stall} = polar(alpha,a.flaps,a.gear,mach)
+  const {cl,cd,stall} = polar(alpha,a.flaps,a.gear,mach,a.h+5)
   const spoiler=a.system.spoiler
   const lift=q*jet.area*cl*(1-.67*spoiler), drag=q*jet.area*(cd+.105*spoiler)
   const side = -q*jet.area*.85*beta
   const perEngine = maxThrust(density,mach)
   const engines=a.spool.map((n,i)=>{
-    const idle=a.system.feed[i]&&a.system.tank[i]>0?.02:0
+    const idle=a.system.feed[i]&&a.system.tank[i]>0?.02*a.system.idle[i]:0
     const forward=idle+.98*n**1.6
-    const reverse=a.grounded?a.system.reversePower:0
-    return perEngine*(forward*(1-reverse)-.38*n*reverse)
+    // The sleeve stays open while reverse power winds down. Block the
+    // positive fan term until the sleeve has returned to its forward stop.
+    const reverse=a.system.reversePower
+    if(reverse>0)return perEngine*(idle*(1-reverse)-(a.grounded?.38*n*reverse:0))
+    return perEngine*forward
   })
   const thrust = engines.reduce((sum,t)=>sum+t,0)
   // Lift is orthogonal to airflow, even while banking.
@@ -61,6 +93,20 @@ export function forces(a) {
   const fs = cp*cy*thrust + ls*k - drag*f/safeSpeed + rightS*side
   const fx = cp*sy*thrust + lx*k - drag*r/safeSpeed + rightX*side
   const fh = sp*thrust + lh*k - drag*u/safeSpeed + rightH*side
-  const ias = airspeed * Math.sqrt(density/1.225) * knots
+  const ias = calibratedSpeed(pressure,mach)
   return {fs,fx,fh,alpha,beta,cl,cd,lift,drag,stall,mach,q,ias,airspeed,thrust,engines}
+}
+
+// Validity bounds for this subsonic, small-sideslip model. These are
+// simulation limits, not an aircraft damage or certification calculation.
+export function checkEnvelope(a,dt){
+  if(a.grounded||a.ended){a.overloadTime=0;a.warning='';return}
+  const load=a.air.lift/(a.mass*jet.g)
+  const excess=load>2.5||load< -1
+  a.overloadTime=excess?a.overloadTime+dt:Math.max(0,a.overloadTime-2*dt)
+  a.warning=excess?'机动载荷过大':a.air.mach>.9||a.air.ias>360?'超速':
+    Math.abs(a.bank)>60*rad?'坡度过大':Math.abs(a.pitch)>35*rad?'俯仰角过大':''
+  if(a.overloadTime>1.5)a.ended='持续过载'
+  else if(a.air.mach>=.98||a.air.ias>430)a.ended='超出模拟速度范围'
+  else if(Math.abs(a.bank)>83*rad||Math.abs(a.pitch)>78*rad)a.ended='超出模拟姿态范围'
 }

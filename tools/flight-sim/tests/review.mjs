@@ -36,8 +36,56 @@ try{
       await p.screenshot({path:base+'/'+name+'.png',timeout:90000,animations:'disabled'})
       console.log(name,data??'',new Date().toTimeString().slice(0,8))
     }
-    if(['instruments','manual','automatic','mobile','practice-hk'].includes(id)){
+    if(['service','service-small','departure','reject','instruments','manual','automatic','mobile','practice-hk'].includes(id)){
       await interactions(p,id,base)
+      continue
+    }
+    if(id==='labels'){
+      await p.evaluate(()=>window.setup('final',true))
+      const found=new Set()
+      for(const name of ['wide','modes','power','ceiling','fmc','pilot']){
+        await p.evaluate(name=>window.review('seat-'+name),name)
+        const {ok,failed}=await p.evaluate(()=>{
+          const ok=[],failed=[],tip=document.getElementById('deckTip')
+          for(const b of document.querySelectorAll('#deckHits button:not([hidden])')){
+            const r=b.getBoundingClientRect(),x=r.x+.5*r.width,y=r.y+.5*r.height
+            if(document.elementFromPoint(x,y)!==b)continue
+            b.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:'mouse',bubbles:true}))
+            if(tip.hidden||!/[一-龥]/.test(tip.innerText)||/undefined|NaN/.test(tip.innerText))failed.push(b.dataset.control)
+            else ok.push(b.dataset.control)
+          }
+          return {ok,failed}
+        })
+        assert.deepEqual(failed,[])
+        ok.forEach(key=>found.add(key))
+      }
+      const missing=await p.evaluate(keys=>[...new Set(Array.from(document.querySelectorAll('[data-control]'),b=>b.dataset.control).filter(c=>!keys.includes(c)))],[...found])
+      console.log('Verified Chinese hover hints for',found.size,'distinct controls. Missing:',missing)
+      assert.deepEqual(missing,[])
+      const r=await p.locator('[data-control="disconnect"]:visible').first().boundingBox()
+      await p.mouse.move(r.x+r.width/2,r.y+r.height/2)
+      assert.match(await p.locator('#deckTip').innerText(),/驾驶盘断开按钮/)
+      await p.screenshot({path:base+'/explain-disconnect.png',timeout:90000})
+      await p.mouse.move(width*172/1672,Math.round(width*9/16)*694/941)
+      assert.match(await p.locator('#deckTip').innerText(),/仅展示/)
+      continue
+    }
+    if(id==='trim'){
+      await p.evaluate(()=>window.setup('bay',true))
+      await p.keyboard.press('m')
+      await p.keyboard.down('ArrowRight')
+      await p.evaluate(()=>window.simulate(1,false))
+      await p.keyboard.up('ArrowRight')
+      await p.evaluate(()=>window.simulate(5,false))
+      await p.keyboard.down('BracketRight')
+      await p.evaluate(()=>window.simulate(.8))
+      await p.keyboard.up('BracketRight')
+      assert.ok(await p.locator('#trimBar').isVisible())
+      await p.screenshot({path:base+'/manual-trim.png',timeout:90000})
+      const trim=await p.locator('#trimAngle').textContent()
+      console.log('trim',trim)
+      await p.keyboard.press('m')
+      assert.ok(await p.locator('#trimBar').isHidden())
       continue
     }
     if(id==='exit-plane'){
@@ -64,6 +112,12 @@ try{
       const ready=await frame(0)
       assert.equal(ready.view,'cockpit')
       assert.equal(ready.s,landed.s)
+      assert.ok(await p.evaluate(()=>!document.querySelector('#seats').inert&&!document.querySelector('#servicePanel').inert))
+      await p.locator('[data-seat="passenger"]').click()
+      await p.locator('#servicePanel').waitFor({state:'visible'})
+      await p.locator('[data-zone="2"]').click()
+      assert.equal(await p.locator('[data-zone="2"]').getAttribute('aria-pressed'),'true')
+      await p.locator('[data-seat="pilot"]').click()
       await p.keyboard.press('j')
       await p.locator('#walkAct').waitFor({state:'visible'})
       await p.keyboard.press('p')
@@ -72,6 +126,11 @@ try{
       await frame(0)
       await p.locator('[data-place="cabin"]').click()
       await p.locator('#walkAct').click()
+      const parked=await p.evaluate(()=>window.simulate(0,false))
+      assert.ok(parked.system.parking&&parked.system.idle.every(n=>n===0))
+      await p.locator('[data-ground="startup"]').click()
+      await frame(40)
+      await p.keyboard.press('k')
       await p.keyboard.down('w')
       const taxi=await frame(6)
       await p.keyboard.up('w')
@@ -151,6 +210,14 @@ try{
         await p.keyboard.up('w')
         console.log('Boarding, walking and pilot takeover passed')
       }
+      continue
+    }
+    if(id==='hardware'){
+      await p.evaluate(()=>window.setup('final',true))
+      await snap('main-contact','side','main')
+      await snap('reverser','engine','reverse')
+      await snap('spoilers','tail')
+      await snap('flaps','wing')
       continue
     }
     if(id==='airport'||id==='airport-night'){

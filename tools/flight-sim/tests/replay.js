@@ -1,4 +1,5 @@
 // Only tests/review.mjs includes this file. It is excluded from the product.
+window.stopClock=()=>cancelAnimationFrame(frameID)
 window.showPlan=async ()=>{
   navigate('plan')
   await showMap(scenarios[config.id])
@@ -27,6 +28,11 @@ window.review=async (camera,action)=>{
   if(action==='bank')until(()=>a.bank<-.225,{turn:-1})
   if(action==='level')until(()=>a.bank>-.036,{turn:1})
   if(action==='descend')until(()=>a.h<110)
+  if(action==='main')until(()=>a.touch&&a.time-a.touch.time>.18,()=>({power:a.h<15.5?-1:0,pull:+(a.h<15.5&&!a.touch&&a.pitchTarget<.0785)}))
+  if(action==='reverse'){
+    command(a,'reverse')
+    until(()=>a.system.reversePower===1&&a.time-a.touch.time>2.3,{brake:true})
+  }
   if(action==='land')until(()=>a.touch && a.time-a.touch.time>.48,()=>({brake:!!a.touch}))
   setView(camera)
   cancelAnimationFrame(frameID)
@@ -42,6 +48,7 @@ window.review=async (camera,action)=>{
   const wantClean=!analysis&&!station
   if(page==='flight' && app.classList.contains('clean')!==wantClean)onAction('KeyH')
   if(page==='flight')hud()
+  if(view==='cockpit')display(a)
   render.frame(a,view,analysis,page==='hangar',false)
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   return {view,time:+a.time.toFixed(2),ias:Math.round(a.air.ias),feet:Math.round(a.h*feet),bank:Math.round(a.bank*180/Math.PI),station:Math.round(a.s)}

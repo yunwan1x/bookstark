@@ -149,14 +149,37 @@ h2{margin:0;font-size:1.55em}
 #deckHits button:is([data-control^="power"],[data-control^="dial"],[data-control="flaps"]){cursor:ns-resize}
 #deckHits button:is(:hover,:focus-visible){outline:1px solid #ffd97bb0;background:#ffc14a0f}
 #deckHits button:active{transform:none;outline-color:var(--gold)}
-#modeLine,#deckTip{position:absolute;top:calc(14px + 3.6em);right:14px;pointer-events:none;white-space:pre;background:#0b1a29d6;padding:.43em .85em;color:#a7f2c8;border-radius:6px;font-size:clamp(12px,1vw,16px)}
-#deckTip{z-index:2;top:auto;bottom:10%;right:50%;transform:translateX(50%);color:#ffde94;white-space:normal;max-width:86%;width:max-content;text-align:center}
+#modeLine{position:absolute;top:calc(14px + 3.6em);right:14px;pointer-events:none;white-space:pre;background:#0b1a29d6;padding:.43em .85em;color:#a7f2c8;border-radius:6px;font-size:clamp(12px,1vw,16px)}
 #seats{bottom:1.6%;left:50%;transform:translateX(-50%)}
 #app[data-page=flight] #seats:not([hidden])~#readout{display:none}
 #app.focused #touch,#app.focused #advice{display:none}
-#landingCoach{position:absolute;top:calc(26px + 2.6em);left:14px;width:15em;border:1px solid #e2efff38;background:linear-gradient(155deg,#132436ed,#09121feb);box-shadow:0 5px 16px #0002;border-radius:9px;padding:1em;font-size:clamp(12px,1vw,17px)}
+#departurePanel,#landingCoach{position:absolute;top:calc(26px + 2.6em);left:14px;width:15em;border:1px solid #e2efff38;background:linear-gradient(155deg,#132436ed,#09121feb);box-shadow:0 5px 16px #0002;border-radius:9px;padding:1em;font-size:clamp(12px,1vw,17px)}
 .runwayName,#landingKeys,#landingStats>div{display:flex;justify-content:space-between;align-items:center;gap:.5em}
 .runwayName strong{font:700 1.12em monospace;letter-spacing:.04em}
+#trimBar{top:calc(24px + 5.8em);right:14px;background:#0e1d2deb}
+#trimAngle{min-width:6em;text-align:center;font-size:.94em}
+#trimBar button{touch-action:none;font-size:1.05em;color:#ffda8b}
+#trimBar button.held{background:#ffc96e44}
+@media(max-width:630px) and (orientation:portrait){#trimBar{top:145px;right:7px}}
+#departurePanel{width:17em;font-size:clamp(12px,1vw,16px)}
+#groundData,#groundMode{font:600 1em/1.8 monospace;white-space:pre}
+#groundData{border-top:1px solid var(--line);margin-top:.65em;padding-top:.4em}
+#groundMode{color:#8ae2b1;font-size:.9em}
+#departurePanel :is(#standControls,#departControls,#rollControls,#engineControls>div){display:flex;gap:.35em}
+#departurePanel button{padding:.57em .32em;margin-top:.42em;flex:auto;border:1px solid #d1e5f329;background:#ffffff10;border-radius:5px}
+#departurePanel button.active{color:#bafedf;background:#185147;border-color:#91e6c16b}
+#departurePanel button:is(:focus-visible,:hover){border-color:var(--gold)}
+#departurePanel #guideTaxi{width:100%;color:#ffdc96}
+#departurePanel #groundSpeed{color:#c6dced;font-family:monospace}
+#departurePanel:not([hidden])~#advice{max-width:48vw;white-space:normal;text-align:center}
+@media(max-width:1000px),(max-height:580px){
+  #departurePanel{font-size:11px;padding:.72em;top:57px;left:7px;max-height:calc(100% - 165px);overflow:auto}
+  #departurePanel:not([hidden])~#advice{max-width:42vw}
+}
+@media(max-width:630px) and (orientation:portrait){
+  #departurePanel{top:145px}
+  #departurePanel:not([hidden])~#advice{max-width:96vw}
+}
 #phase{color:#91e6c1;font-size:.94em}
 #arrivalRange{color:#e3e9f1;margin:.58em 0;border-bottom:1px solid #ccdff533;padding-bottom:.65em}
 .landingData{display:grid;grid-template-columns:1fr 1.25fr;gap:.3em}
@@ -178,13 +201,11 @@ h2{margin:0;font-size:1.55em}
 .window button{padding:.72em .79em}
 #practice{font-weight:550}
 #controls,#actions{z-index:1}
-#app.focused #deckTip{bottom:11%}
 #app[data-page=flight] #source{pointer-events:auto}
 #landingCoach:not([hidden])~#advice{top:14px;padding:.77em 1.05em}
 @media (max-width:1220px){
   #landingCoach:not([hidden])~#advice{top:65px}
   #landingCoach{top:65px;font-size:12px}
-  #deckTip{bottom:13%}
 }
 @media (max-height:620px),(max-width:850px){
   #landingCoach{top:58px;left:7px;width:13.6em;padding:.62em;font-size:11px}
@@ -195,7 +216,6 @@ h2{margin:0;font-size:1.55em}
   #localizer{margin:.72em .35em}
   #seats{font-size:11px}
   #seats button{padding:.46em .64em}
-  #deckTip{bottom:14%}
   #source{bottom:0;right:1px;top:auto;font-size:7px}
   #touch>div{bottom:14%}
 }
@@ -223,14 +243,12 @@ h2{margin:0;font-size:1.55em}
   #seats button{padding:.75em .6em}
   #touch>div{bottom:12%}
   #touch button{font-size:12px}
-  #deckTip{bottom:10%}
 }
 
 
 #app[data-seat="wide"] #advice{top:auto;bottom:.9em;left:1%;transform:none;font-size:clamp(10px,1vw,14px);max-width:31vw;white-space:normal}
-#app[data-seat="ceiling"] :is(#controls,#actions){top:31%}
-#app[data-seat="ceiling"] #modeLine{top:47%}
-#app[data-seat="ceiling"] #deckTip{bottom:14%}
+#app[data-seat="ceiling"] :is(#controls,#actions){top:clamp(31%,21.5vw,62%)}
+#app[data-seat="ceiling"] #modeLine{top:calc(clamp(31%,21.5vw,62%) + 52px)}
 #deckHits button[data-control="yoke"]{clip-path:polygon(0 0,23% 0,27% 31%,73% 31%,77% 0,100% 0,100% 100%,0 100%)}
 #deckHits button[data-control="yoke"]:hover{background:transparent;outline:none}
 #landingCoach button:disabled{cursor:default}
@@ -273,4 +291,66 @@ h2{margin:0;font-size:1.55em}
   .launch .primary{flex:1.34}
   #walkPad button{min-width:34px}
   #walkPrompt button{min-width:8.2em;padding:.78em .33em}
+}
+
+/* Keep cockpit explanations clear of the pointer and accessible at narrow widths. */
+#deckTip{position:absolute;display:grid;grid-template-columns:1fr auto;align-items:center;gap:.34em .76em;width:max-content;max-width:min(342px,100vw - 16px);z-index:5;pointer-events:none;box-shadow:0 4px 18px #02080e66;border:1px solid #a8c2d744;border-radius:8px;background:#0a1724f5;color:#f5f8fc;padding:.68em .9em;font-size:clamp(13px,1vw,16px)}
+#deckTip strong{font-weight:600}
+#deckTip span{color:#a8f1cf;background:#76d4ab1c;padding:.16em .48em;font-size:.91em;border-radius:4px}
+#deckTip div{grid-column:1/-1;color:#c7d6e4;line-height:1.56;font-size:.95em}
+#app.clean :is(#deckTip,#paCaption),#app[data-seat=passenger] #modeLine{display:none}
+#servicePanel{position:absolute;top:74px;left:14px;max-height:calc(100% - 146px);overflow:auto;padding:1em 1.08em;width:min(23em,96vw);font-size:clamp(13px,1.04vw,17px);background:#0c1927ed;border:1px solid #a8c2d744;border-radius:12px;box-shadow:0 6px 24px #02080e42;scrollbar-width:thin}
+.serviceTitle,.serviceRow,.cabinState{display:flex;align-items:center;justify-content:space-between;gap:.4em}
+.serviceTitle strong{font-size:1.2em;letter-spacing:.04em}
+.serviceTitle small{color:#b9cede;font-size:.91em}
+.serviceRow{margin-top:.6em}
+.serviceRow button{flex:1;min-width:0;border:1px solid #c6d9ee29;background:#ffffff0a;border-radius:6px;padding:.52em .16em}
+.serviceRow button:hover{border-color:#f1c16e}
+.serviceRow button[aria-pressed=true]{background:#8bd8b727;color:#a8f1cf;border-color:#80e3ba52}
+.serviceRow [data-zone][aria-pressed=true]{color:#0c1722;background:var(--gold)}
+.serviceRow [data-station]{background:none;border:none;border-bottom:2px solid transparent;border-radius:0;color:#b9cede}
+.serviceRow [data-station][aria-pressed=true]{background:none;border-color:var(--gold);color:#fff}
+.cabinState{margin:.92em 0 .42em;color:#9baebb;font-size:.91em}
+.cabinState span:before{content:"";display:inline-block;vertical-align:.12em;width:.53em;height:.53em;border-radius:50%;margin-right:.42em;background:#62768b}
+.cabinState .lit{color:#ffe2a8}
+.cabinState .lit:before{background:#ffbd54;box-shadow:0 0 5px #f8af357a}
+#servicePanel h4{font-size:.91em;font-weight:500;color:#b9cede;margin:1em 0 -.15em}
+#servicePanel section{padding-top:.32em}
+#servicePanel .crewService span{margin-right:.35em}
+#paCaption{position:absolute;left:50%;max-width:95%;width:max-content;transform:translateX(-50%);bottom:12%;padding:.58em 1.1em;background:#0d1827ee;box-shadow:0 3px 10px #10203033;border-radius:7px;color:#fdf4de;font-size:clamp(13px,1.08vw,18px);pointer-events:none}
+@media(max-height:620px),(max-width:850px){
+  #servicePanel{top:48px;left:6px;max-height:calc(100% - 100px);font-size:12px;padding:.72em .86em;width:min(22em,96vw)}
+  #servicePanel .serviceRow{margin-top:.42em}
+  #servicePanel h4{margin-top:.6em}
+  #servicePanel button{padding:.36em .18em}
+  #paCaption{bottom:14%}
+}
+@media(max-width:640px) and (orientation:portrait){
+  #servicePanel{top:auto;bottom:76px;max-height:calc(100% - 176px);width:96%;left:2%;font-size:13px}
+  #app[data-seat=passenger] #paCaption{top:102px;bottom:auto}
+  #seats button{padding:.72em .36em}
+  #seats{font-size:clamp(10px,3.14vw,13px)}
+}
+
+
+#foldService{color:#cadcea;padding:.23em .66em;border:1px solid #a6c3d549;border-radius:5px}
+#foldService:hover{color:var(--gold)}
+#servicePanel.folded>:not(.serviceTitle){display:none}
+#servicePanel.folded{max-width:21em;padding:.66em .83em}
+#servicePanel .serviceWarning{font-size:.92em;color:#ffcc74}
+#app[data-seat=passenger] #scene{cursor:grab}
+#app[data-seat=passenger] #scene:active{cursor:grabbing}
+#deckHits button[data-control=disconnect]{cursor:pointer}
+#deckHits.inspecting button[data-control]{cursor:help}
+@media(max-height:435px) and (orientation:landscape){
+  #servicePanel{padding:.52em .72em}
+  #servicePanel .serviceRow{margin-top:.32em}
+  #servicePanel .cabinState{margin:.5em 0 .25em}
+  #servicePanel h4{margin-top:.52em}
+  #servicePanel button{padding:.33em .14em}
+}
+@media(max-width:640px) and (orientation:portrait){
+  #app[data-seat=passenger] #servicePanel.folded{top:102px;bottom:auto}
+  #app[data-seat=passenger]:has(#servicePanel.folded) #paCaption{top:160px}
+  #seats button{padding-inline:.27em}
 }

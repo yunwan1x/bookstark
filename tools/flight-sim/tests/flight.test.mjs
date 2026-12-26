@@ -10,7 +10,7 @@ function fly(a,seconds,inputs) {
   return a
 }
 const rotate=a=>({power:1,pull:a.air.ias>=155&&a.pitchTarget<10*rad?1:0})
-const land=a=>({brake:!!a.touch})
+const land=a=>({brake:!!a.touch,power:a.h<15.5?-1:0})
 
 test('air density, stall and drag respond to altitude and configuration',()=>{
   assert.ok(Math.abs(atmosphere(0).density-1.225)<.001)

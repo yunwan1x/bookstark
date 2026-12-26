@@ -28,7 +28,7 @@ test('manual and assisted landings stop on both runways with zero, 10 or 20 kt w
       assert.ok(a.touch.rate> -3.4&&Math.abs(a.touch.x)<4)
       assert.ok(a.s<a.region.length&&a.touch.s>a.region.threshold)
       assert.equal(a.vs,0)
-      assert.equal(landingReport(a).stats.length,7)
+      assert.equal(landingReport(a).stats.length,8)
     }
   }
 })
@@ -44,7 +44,7 @@ test('challenge requires correction, late assistance is refused and early assist
     assert.ok(!b.ap.at&&!b.ap.cmd)
   }
 })
-test('rollout uses ground interlocks, manual brake overlay, spoilers and reverse',()=>{
+test('rollout uses ground interlocks, manual brake takeover, spoilers and reverse',()=>{
   const stops=[]
   for(const reverse of [false,true]){
     const a=createFlight('final',{wet:true,auto:true})
@@ -53,7 +53,9 @@ test('rollout uses ground interlocks, manual brake overlay, spoilers and reverse
     assert.ok(a.touch&&a.system.spoiler>.7)
     const first=a.touch
     run(a,.2,()=>({brake:true}))
-    assert.equal(a.system.autobrake,2)
+    assert.equal(a.system.autobrake,0)
+    assert.ok(a.brake)
+    command(a,'brake')
     if(reverse)assert.equal(command(a,'reverse'),'')
     run(a,100)
     assert.equal(a.ended,'着陆完成')

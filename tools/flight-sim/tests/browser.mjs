@@ -64,6 +64,8 @@ try {
   await page.keyboard.press('c')
   await snap('bay-wing')
   await page.keyboard.press('c')
+  assert.equal(await page.locator('#camera').textContent(),'发动机')
+  await page.keyboard.press('c')
   assert.equal(await page.locator('#camera').textContent(),'跑道侧拍')
   await click('#exit')
   await click('nav [data-page="hangar"]')

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { clamp } from '../sim/aero.js'
 import { mesh, group, box } from './primitives.js'
 import { location,attach,column,mat,surface,label,plate,line,dial,base } from './deck-parts.js'
-import { modePanel,overhead,pedestal } from './deck-equipment.js'
+import { modePanel,overhead,pedestal,cabinPanel } from './deck-equipment.js'
 import { computer } from './cdu.js'
 import { patch } from './airframe-geometry.js'
 
@@ -24,7 +24,7 @@ function lining(root,atlas,wide) {
   return material
 }
 
-function panelScreens(parent,tex,wide){
+function panelScreens(parent,tex,wide,bind){
   const data=wide?[
     [432,434,114,109,574,620,222,202],[1123,434,115,109,574,620,222,202],
     [557,434,111,109,814,620,219,202],[1003,434,111,109,814,620,219,202],
@@ -33,6 +33,22 @@ function panelScreens(parent,tex,wide){
   const material=new T.MeshBasicMaterial({map:tex,toneMapped:false,transparent:true,depthWrite:false})
   for(const [x,y,w,h,s=x,t=y,sw=w,sh=h] of data){
     const panel=attach(parent,x+w/2,y+h/2,wide?0:62)
+    const kind=({574:'pfd',814:'nd',1185:'engines',1443:'status'})[s]
+    bind(panel,0,0,0,w,h,'info:'+kind)
+    const zone=(l,t,r,b,id)=>bind(panel,((l+r)/2-s-sw/2)*w/sw,(620+sh/2-(t+b)/2)*h/sh,0,
+      (r-l)*w/sw,(b-t)*h/sh,'info:'+id)
+    if(kind==='pfd'){
+      zone(574,620,796,651,'fma')
+      zone(574,651,626,796,'ias')
+      zone(742,651,796,796,'altitude')
+      zone(730,666,742,784,'glide')
+      zone(641,782,728,797,'course')
+      zone(574,797,796,822,'rate')
+    }else if(kind==='engines'){
+      for(let i=0;i<4;i++)zone(1187+i*54,651,1241+i*54,784,'n1-'+i)
+    }else if(kind==='status'){
+      for(let i=0;i<6;i++)zone(1443,625+i*30,1639,655+i*30,'system-'+i)
+    }
     box(panel,mat(0x030507),0,0,-.7,w+1,h+1,1)
     mesh(panel,patch(1,1,(u,v)=>[(u-.5)*w,(v-.5)*h,0,(s+sw*u)/1672,1-(t+sh*(1-v))/941]),material)
   }
@@ -53,11 +69,50 @@ function fascia(root,x,y,z,w,h){
 function station(scene,wide,bind,gauges,background){
   const root=group(scene)
   const shell=lining(root,background,wide)
-  const screens=panelScreens(root,gauges,wide)
+  const screens=panelScreens(root,gauges,wide,bind)
+  // These labels follow the actual projected surface through zoom and pan.
+  // Decorative areas deliberately leave the pointer available to the camera.
+  const area=(x,y,w,h,name,z=0)=>bind(attach(root,x,y,z),0,0,0,w,h,'info:static',name)
+  if(wide){
+    for(const side of [-1,1]){
+      const px=dx=>836+side*dx
+      area(px(636),480,40,58,'驾驶员肩部加热')
+      area(px(598),480,36,58,'驾驶员脚部加热')
+      area(px(580),443,33,26,'地图灯')
+      area(px(633),533,131,42,'前仪表板亮度调节')
+      area(px(586),93,265,102,'顶板辅助电气开关')
+      area(px(727),617,217,116,'侧窗与侧台控制')
+      area(px(788),582,85,76,'侧台通讯设备')
+      area(px(766),60,129,117,'驾驶舱阅读灯与通风口')
+      area(px(510),502,78,94,'显示器选择与调光')
+      area(px(197),902,146,78,'无线电调谐面板')
+      area(px(261),363,40,62,'主警告灯')
+      area(px(261),566,113,39,'显示器选择旋钮')
+    }
+    area(700,437,44,49,'备用姿态仪')
+    area(700,496,44,55,'备用航向仪')
+    area(836,564,208,38,'中央显示面板调光')
+    area(701,558,53,44,'备用显示器调光')
+    area(836,909,182,65,'音频与无线电控制')
+  }else{
+    area(172,694,72,68,'驾驶员肩部加热')
+    area(241,694,65,68,'驾驶员脚部加热')
+    area(278,620,51,49,'地图灯')
+    area(395,751,85,109,'显示器模式与范围选择')
+    area(1096,634,85,83,'备用姿态仪')
+    area(1096,737,85,89,'备用航向仪')
+    area(910,476,72,81,'主警告灯')
+    area(1454,879,435,90,'显示器选择与调光')
+    area(1096,851,106,119,'备用显示器调光')
+    area(552,425,650,49,'前风挡雨刷')
+    area(1349,416,611,44,'前风挡雨刷')
+    area(405,812,140,55,'驾驶盘下方调光开关')
+  }
   const effects=[]
   if(wide){
     effects.push(modePanel(attach(root,834,366,0,1),bind))
     effects.push(overhead(attach(root,836,74,112),bind))
+    effects.push(cabinPanel(attach(root,836,179,112),bind))
     const consoleRoot=attach(root,836,716,190)
     consoleRoot.rotation.x=-.37
     consoleRoot.scale.y*=.98

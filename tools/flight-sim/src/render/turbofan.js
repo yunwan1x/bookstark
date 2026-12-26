@@ -54,13 +54,26 @@ function chevrons(radius,z,depth,teeth,amplitude) {
 
 // All four nacelles share the same geometry, but each fan has its own transform.
 export function makeTurbofan(m) {
-  const pod=new T.Group()
+  const pod=new T.Group(),cowl=new T.Group()
   const shell=[[-2.23,1.638],[-2.04,1.675],[-1.66,1.7],[-1.08,1.709],[-.57,1.7],
     [.19,1.655],[.77,1.59],[1.15,1.535],[1.48,1.483]].map(([z,r])=>[z,r,(z+2.23)/3.71])
-  mesh(pod,lathe(shell,96),m.nacelle)
+  const split=[.032,1.665,2.262/3.71]
+  mesh(pod,lathe([...shell.slice(0,5),split],96),m.nacelle)
+  mesh(cowl,lathe([split,...shell.slice(5)],96),m.nacelle)
+  // The translating sleeve uncovers the stationary cascade vanes.
+  mesh(pod,lathe([[.032,1.615],[.79,1.535]],80),m.dark)
+  for(let j=0;j<11;j++){
+    const z=.048+.069*j,r=1.639-.111*z
+    mesh(pod,lathe([[z,r-.031],[z+.018,r],[z+.027,r-.008]],80),m.titanium)
+  }
+  for(let j=0;j<52;j++){
+    const theta=j*tau/52
+    const point=(r,z)=>[r*Math.cos(theta),r*Math.sin(theta),z]
+    strut(pod,m.steel,point(1.649,.04),point(1.557,.78),j%4?.009:.021)
+  }
   // Rebated joints at the cowl and thrust reverser, with a rolled inlet lip.
   for(const [z,r,slope] of [[-2.226,1.641,.211],[-1.55,1.705,.012],[.032,1.67,-.06],[1.43,1.495,-.159]]){
-    mesh(pod,lathe([[-.011,r-.011*slope],[-.004,r+.004],[.004,r+.004],[.011,r+.011*slope]],72),m.titanium,0,0,z)
+    mesh(z>1?cowl:pod,lathe([[-.011,r-.011*slope],[-.004,r+.004],[.004,r+.004],[.011,r+.011*slope]],72),m.titanium,0,0,z)
   }
   mesh(pod,lathe([[-2.23,1.638,1],[-2.32,1.615,.95],[-2.425,1.57,.855],
     [-2.495,1.515,.747],[-2.514,1.489,.71],[-2.52,1.465,.674],[-2.515,1.436,.635],[-2.49,1.407,.58],
@@ -68,8 +81,8 @@ export function makeTurbofan(m) {
   mesh(pod,lathe([[-1.65,1.384],[-1.64,1.398],[-.96,1.4],[-.95,0]],64,true),m.dark)
   mesh(pod,lathe([[-2.259,1.377],[-2.254,1.375],[-2.247,1.377]],96,true),m.titanium)
   mesh(pod,lathe([[-1.69,1.383],[-1.673,1.368],[-1.653,1.372]],72,true),m.titanium)
-  mesh(pod,chevrons(1.483,1.48,.19,18,.22),m.nacelle)
-  mesh(pod,lathe([[1.5,1.379],[1.14,1.344],[1.09,1.02],[1.1,.9]],56),m.dark)
+  mesh(cowl,chevrons(1.483,1.48,.19,18,.22),m.nacelle)
+  mesh(cowl,lathe([[1.5,1.379],[1.14,1.344],[1.09,1.02],[1.1,.9]],56),m.dark)
   mesh(pod,lathe([[1.09,.977],[1.33,.978],[1.99,.927],[2.14,.866],[2.24,.827],
     [2.28,.833],[2.31,.838],[2.39,.81],[2.72,.72]],56),m.titanium)
   mesh(pod,lathe([[2.35,.837],[2.43,.829],[2.59,.799],[2.72,.757]],56),m.steel)
@@ -101,17 +114,19 @@ export function makeTurbofan(m) {
     }
   }
   weld(pod)
+  weld(cowl)
   const fan=rotor(m)
   const disk=new T.RingGeometry(.368,1.385,64)
   return (parent,x,y,z)=>{
     const assembly=pod.clone()
-    const blades=fan.clone()
+    const blades=fan.clone(),sleeve=cowl.clone()
+    assembly.add(sleeve)
     parent.add(assembly)
     assembly.add(blades)
     assembly.position.set(x,y,z)
     blades.position.z=-1.52
     const blur=mesh(assembly,disk,m.blur.clone(),0,0,-1.651)
     blur.rotation.y=Math.PI
-    return {assembly,blades,blur}
+    return {assembly,blades,blur,sleeve}
   }
 }

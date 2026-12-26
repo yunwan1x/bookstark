@@ -1,31 +1,35 @@
 import * as T from 'three'
 import {randomSequence,mesh} from './primitives.js'
+import {trucks} from '../sim/runway.js'
 import {clamp} from '../sim/aero.js'
 
 // A fan of droplets thrown from each main gear truck. Particle age controls
 // spreading and settling so the plume ends at the actual touchdown station.
 export function wheelSpray(scene) {
   const rand=randomSequence(20),samples=[]
-  for(const wheel of [-5.68,-1.91,1.91,5.68]){
+  for(const [wheel] of trucks.slice(0,4)){
     for(let i=0;i<1240;i++)samples.push(wheel,rand(),rand(),rand())
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(samples.length/4*3),3))
   g.setAttribute('seed',new T.Float32BufferAttribute(samples,4))
   const m=new T.ShaderMaterial({
-    uniforms:{speed:{value:0},phase:{value:0},elapsed:{value:0}},
+    uniforms:{loads:{value:new T.Vector4()},speed:{value:0},phase:{value:0},elapsed:{value:0}},
     transparent:true,depthWrite:false,
     vertexShader:`attribute vec4 seed;
       uniform float speed,phase,elapsed;
+      uniform vec4 loads;
       varying float opacity;
       void main(){
         float age=fract(seed.y+phase)*.76;
         float x=seed.x+(seed.z-.5)*(.84+6.15*age);
         float height=.06+max(0.,age*(seed.w*7.1-8.8*age));
-        vec4 p=modelViewMatrix*vec4(x,height,mix(5.38,3.27,step(3.,abs(seed.x)))+age*speed*.87,1.);
+        vec4 p=modelViewMatrix*vec4(x,height,mix(${trucks[1][1]},${trucks[0][1]},step(3.,abs(seed.x)))+age*speed*.87,1.);
         gl_Position=projectionMatrix*p;
         gl_PointSize=clamp((.77+2.45*age)*750./max(-p.z,8.),.7,30.);
-        opacity=step(age,elapsed)*smoothstep(11.,71.,speed)*max(0.,.035-age*.043);
+        vec2 side=seed.x<0.?loads.xy:loads.zw;
+        float load=abs(seed.x)>3.?side.x:side.y;
+        opacity=smoothstep(0.,.11,load)*step(age,elapsed)*smoothstep(11.,71.,speed)*max(0.,.035-age*.043);
       }`,
     fragmentShader:`varying float opacity;
       void main(){
@@ -54,12 +58,13 @@ export function wheelSpray(scene) {
     mist.visible=a.grounded&&a.gear>.99&&speed>10
     mist.position.set(a.x,0,-a.s)
     mist.rotation.y=-a.yaw
+    m.uniforms.loads.value.fromArray(a.ground.loads)
     m.uniforms.speed.value=speed
     m.uniforms.phase.value=a.time/.76
     m.uniforms.elapsed.value=a.touch?a.time-a.touch.time:a.time
-    streak.visible=a.h<12
+    streak.visible=a.h<12&&a.system.beacon&&a.system.bus
     streak.material.uniforms.flash.value=clamp(1-a.h/12,0,1)*(a.time%1.24>1.01?1:0)
-    const z=1.74*Math.cos(a.pitch)-3.22*Math.sin(a.pitch)+15.5
+    const z=1.74*Math.cos(a.pitch)-3.49*Math.sin(a.pitch)+15.5
     streak.rotation.set(-Math.PI/2,-a.yaw,0,'YXZ')
     streak.position.set(a.x-Math.sin(a.yaw)*z,.053,-a.s+Math.cos(a.yaw)*z)
   }

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { box, group, mesh, unlit } from './primitives.js'
 import { glow, lathe, patch, strut, tau, weld } from './airframe-geometry.js'
+import {wheelRadius} from '../sim/runway.js'
 import { clamp } from '../sim/aero.js'
 
 function wheel(m,r,w) {
@@ -33,7 +34,7 @@ function wheel(m,r,w) {
 // The bay lips follow the curved keel, independently of the moving shock strut.
 function wheelBay(parent,m,x,z,wing,nose) {
   const bay=group(parent,x,0,z)
-  const half=nose?.605:.79, length=nose?1.08:1.34
+  const half=nose?.78:.79, length=nose?1.08:1.34
   const sill=(dx,dz)=>{
     const r=Math.abs(x+dx)
     if(nose)return -3.218+.15*dx*dx
@@ -72,30 +73,32 @@ function wheelBay(parent,m,x,z,wing,nose) {
 }
 
 export function makeGear(m) {
-  const mainWheel=wheel(m,.646,.236), noseWheel=wheel(m,.528,.193)
+  const mainWheel=wheel(m,wheelRadius(false),.2667), noseWheel=wheel(m,wheelRadius(true),.254)
   return function gear(parent,x,z,nose=false) {
     const wing=Math.abs(x)>4, sign=Math.sign(x)
     const hinge=group(parent,x,wing?-1.58:-2.56,z)
     const bay=wheelBay(parent,m,x,z,wing,nose)
-    const height=5.5+hinge.position.y-(nose?.528:.646)
+    const height=5.5+hinge.position.y-wheelRadius(nose)
     const bogie=group(hinge,0,-height,0)
     const size=nose?.74:1
-    const width=nose?.291:.494
+    const width=nose?.4572:.595
+    const axles=[]
     const wheelTemplate=nose?noseWheel:mainWheel
-    for(const aft of nose?[0]:[-.769,.769]){
+    for(const aft of nose?[0]:[-.718,.718]){
+      const axle=group(bogie,0,0,aft)
+      axles.push(axle)
       strut(bogie,m.steel,[-width,0,aft],[width,0,aft],.136*size)
       for(const side of [-1,1]){
         const tyre=wheelTemplate.clone()
         tyre.rotation.y=side*Math.PI/2
-        tyre.position.set(side*width,0,aft)
-        bogie.add(tyre)
+        tyre.position.set(side*width,0,0)
         for(const part of [...tyre.children]){
           part.position.applyQuaternion(tyre.quaternion).add(tyre.position)
           part.quaternion.premultiply(tyre.quaternion)
-          bogie.add(part)
+          axle.add(part)
         }
-        bogie.remove(tyre)
       }
+      weld(axle)
     }
     if(!nose){
       box(bogie,m.titanium,0,.052,0,.33,.329,1.73)
@@ -109,9 +112,15 @@ export function makeGear(m) {
     weld(bogie)
     const leg=(a,b,r,t=r,material=m.steel)=>strut(hinge,material,a,b,size*r,size*t)
     leg([0,.22,0],[0,-height+.7,0],.222,.184)
-    leg([0,-height+.83,0],[0,-height,0],.144,.144,m.chrome)
-    for(const y of [-.54,-height+.8,-height+.2])
+    const piston=group(hinge)
+    strut(piston,m.chrome,[0,-height+1.05,0],[0,-height-.05,0],.144*size)
+    strut(piston,m.titanium,[0,-height+.2,0],[0,-height+.1,0],.227*size)
+    for(const y of [-.54,-height+.8])
       leg([0,y,0],[0,y-.1,0],.227,.227,m.titanium)
+    // Two rigid scissor links share a knee as the oleo extends.
+    const links=group(hinge),scissors=[]
+    const length=.55
+    const link=()=>mesh(links,new T.CylinderGeometry(.047*size,.056*size,length,8),m.titanium)
     // Aft torque link, polished oleo, exposed hydraulic cylinders and hoses.
     for(const side of [-1,1]){
       const dx=side*(nose?.129:.203)
@@ -122,15 +131,17 @@ export function makeGear(m) {
       leg([dx,-.45,.129],[dx,-height+.831,.129],.071,.071,m.titanium)
       leg([dx,-height+.85,.129],[dx,-height+.523,.101],.043,.043,m.chrome)
       leg([dx,-height+.523,.101],[0,-height+.441,0],.047)
-      leg([side*.08,-height+.852,0],[side*.06,-height+.54,.406],.057,.04)
-      leg([side*.06,-height+.54,.406],[side*.074,-height+.13,0],.04,.062)
+      const pin=mesh(links,new T.CylinderGeometry(.062*size,.062*size,.15*size,10),m.steel)
+      pin.rotation.z=Math.PI/2
+      scissors.push({x:side*.087,top:link(),bottom:link(),pin})
       leg([side*.156,-.18,-.114],[side*.118,-height+.35,-.165],.027,.027,m.dark)
     }
+    const lamp=group(hinge)
     if(nose){
       leg([0,-height+.69,.02],[0,-.18,1.52],.087,.144)
       leg([-.444,-.815,.066],[.444,-.815,.066],.055)
-      mesh(hinge,new T.SphereGeometry(.111,10,7),unlit(0xffefc7),0,-1.124,-.206)
-      glow(hinge,m.warm,1.66,0,-1.124,-.311)
+      mesh(lamp,new T.SphereGeometry(.111,10,7),unlit(0xffefc7),0,-1.124,-.206)
+      glow(lamp,m.warm,1.66,0,-1.124,-.311)
       for(const side of [-1,1]){
         box(hinge,m.gearDoor,side*.544,-.965,-.147,.063,.819,1.47).rotation.z=side*.185
         box(hinge,m.steel,side*.497,-.965,-.147,.049,.713,1.365).rotation.z=side*.185
@@ -157,7 +168,8 @@ export function makeGear(m) {
       }
     }
     weld(hinge)
-    return a=>{
+    weld(piston)
+    return (a,i,extension)=>{
       const travel=clamp(a.gear,0,1)
       bay.visible=travel>.035
       hinge.visible=travel>.07
@@ -166,10 +178,24 @@ export function makeGear(m) {
       // The wing trucks swing inboard, the body trucks fold forward.
       if(wing)hinge.rotation.z=-sign*angle
       else hinge.rotation.x=angle
-      const unloaded=clamp(a.h*.6,0,1)
-      bogie.rotation.x=nose?0:(wing?.155:.056)*unloaded
-      if(nose)bogie.rotation.y=a.grounded?-clamp(a.yawRate*4,-.56,.56):0
-      bogie.position.y=-height-.12*unloaded
+      for(const axle of axles)axle.rotation.x=-a.ground.angle[i]
+      const free=clamp(a.h/2,0,1)
+      // Undo the body's pitch and bank at contact so both axles lie flat.
+      bogie.rotation.set(-a.pitch*(1-free)+(nose?0:(wing?.155:.056))*free,
+        nose?-a.ground.steer:0,a.bank*(1-free),'ZXY')
+      const y=.852-height,half=(.722+extension)/2
+      const depth=Math.sqrt(length**2-half**2)
+      const fold=Math.atan2(depth,half)
+      for(const {x,top,bottom,pin} of scissors){
+        top.position.set(x,y-half/2,depth/2)
+        bottom.position.set(x,y-1.5*half,depth/2)
+        pin.position.set(x,y-half,depth)
+        top.rotation.x=-fold
+        bottom.rotation.x=fold
+      }
+      piston.position.y=-extension
+      bogie.position.y=-height-extension
+      lamp.visible=a.system.bus&&a.system.landing
     }
   }
 }

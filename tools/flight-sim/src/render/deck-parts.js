@@ -145,6 +145,7 @@ export function column(parent,bind,side=1){
     label(c,'BOEING  747-8',46,6.7,8.8,'#ebe6d8')
   })
   bind(wheel,0,0,49,275,110,'yoke','驾驶盘 · 左右转向，上推下拉')
+  bind(wheel,-side*98,52,51,19,20,'disconnect','驾驶盘自动驾驶断开按钮')
   return a=>{
     wheel.rotation.z=-a.system.yokeX*.95
     pivot.rotation.x=-a.system.yokeY*.13

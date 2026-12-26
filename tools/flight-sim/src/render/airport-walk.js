@@ -5,7 +5,7 @@ import {group,boxes,mesh,box,paint} from './primitives.js'
 import {structural,surfaceBatch,tubing} from './structures.js'
 import {pools} from './apron.js'
 import {captain} from './captain.js'
-import {passengerCabin,cabinTextures,placard,wood,textile,cushions,rect} from './passenger.js'
+import {placard,wood,textile,cushions,rect} from './passenger.js'
 
 function airstairs(root){
   const flight=group(root,0,0,doorZ),parts=[],bars=[]
@@ -153,11 +153,10 @@ function waitingHall(scene,a,maps){
   return hall
 }
 
-export async function walkScene(scene,a,plane,disc) {
-  const [pilot,maps]=await Promise.all([captain(),cabinTextures()])
+export async function walkScene(scene,a,plane,disc,cabin,maps) {
+  const pilot=await captain()
   const root=group(scene,a.x,0,-a.s)
   root.rotation.y=-a.yaw
-  const cabin=passengerCabin(root,maps,Math.max(0,scene.environmentIntensity-.17)*1.33)
   const hall=waitingHall(scene,a,maps)
   airstairs(root)
   const {model}=pilot
@@ -181,7 +180,10 @@ export async function walkScene(scene,a,plane,disc) {
     if(!!plane.door.value!==on)for(const [m,bias] of biases)m.polygonOffsetFactor=on?0:bias
     root.visible=hall.visible=on
     plane.door.value=+on
-    if(!on)plane.hull.visible=true
+    if(on){
+      cabin.position.copy(root.position);cabin.position.y+=floorHeight
+      cabin.quaternion.copy(root.quaternion)
+    }
   }
   function frame(camera,w){
     const {x,z,yaw,pitch,first,zone}=w

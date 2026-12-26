@@ -2,6 +2,7 @@ import * as T from 'three'
 import fittingsUrl from '../../assets/cabin-fittings.webp'
 import loungeUrl from '../../assets/terminal-lounge.webp'
 import trimUrl from '../../assets/cabin-trim.webp'
+import {emergencyOn,seatBelts,servicePower} from '../sim/cabin.js'
 import {cabinRows,doorZ,floorHeight,exits} from '../sim/walk.js'
 import {canvas} from './terrain.js'
 import {group,mesh,boxes} from './primitives.js'
@@ -29,7 +30,9 @@ export function placard(root,text,x,y,z,w,h,angle=0,bg='#132535',fg='#f6f9f8'){
   ctx.fillText(text,384,c.height*.52,705)
   const map=new T.CanvasTexture(c)
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
-  mesh(root,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}),x,y,z).rotation.y=angle
+  const plate=mesh(root,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}),x,y,z)
+  plate.rotation.y=angle
+  return plate
 }
 
 export function textile(texture,glow=.21){
@@ -98,9 +101,83 @@ export function cushions(root,items,texture,daylight){
   root.add(batch)
 }
 
+// Work in cabin coordinates, including the per-seat instance transform.
+// Long overhead light strips and shared trim span multiple service zones.
+function zoned(material,levels,daylight,lamp){
+  const before=material.onBeforeCompile,key=material.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-cabin-'+lamp
+  material.onBeforeCompile=shader=>{
+    before.call(material,shader)
+    shader.uniforms.zoneLevels={value:levels}
+    shader.uniforms.windowDay={value:daylight}
+    shader.vertexShader='varying vec3 roomPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      #ifdef USE_INSTANCING
+        roomPoint=(instanceMatrix*vec4(transformed,1.)).xyz;
+      #else
+        roomPoint=transformed;
+      #endif
+      #include <project_vertex>`)
+    shader.fragmentShader='varying vec3 roomPoint; uniform vec3 zoneLevels; uniform float windowDay;\n'+
+      shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float level=mix(zoneLevels.x,zoneLevels.y,smoothstep(-10.9,-9.1,roomPoint.z));
+      level=mix(level,zoneLevels.z,smoothstep(3.,5.,roomPoint.z));
+      ${lamp?`outgoingLight*=mix(vec3(.028,.033,.05),vec3(1.),level);`:`
+      float daylightFloor=windowDay*(.06+.28*smoothstep(.95,2.9,abs(roomPoint.x)));
+      vec3 spillColor=vec3(.024,.033,.058)+daylightFloor*vec3(.83,.96,1.);
+      outgoingLight*=mix(spillColor,vec3(1.),level);`}
+      #include <opaque_fragment>`)
+  }
+}
+
+function cabinLighting(inside,stripMaterial,daylight,exitSigns){
+  const levels=new T.Vector3(1,1,1),seen=new Set()
+  inside.traverse(({material:m})=>{
+    if(!m||seen.has(m)||(!m.isMeshStandardMaterial&&!m.isMeshLambertMaterial&&m!==stripMaterial))return
+    seen.add(m)
+    zoned(m,levels,daylight,m===stripMaterial)
+  })
+  const signs=group(inside),rims=[],paths=[]
+  const alerts=exits.map(z=>{
+    const lamps=[]
+    for(const s of [-1,1]){
+      const x=s*1.24
+      rims.push([x,2.066,z,.59,.114,.078,0x282a2a])
+      for(const facing of [1,-1]){
+        const angle=facing===1?0:Math.PI
+        const sign=placard(signs,'FASTEN BELT',x,2.066,z+facing*.041,.49,.09,angle,'#151917','#ffc570')
+        sign.material.toneMapped=false
+      }
+      lamps.push([x+.262,2.067,z,.052,.048,.086,0x82eaff])
+      for(const side of [-1,1])paths.push([s*2.193,.024,z+side*.5,1.31,.012,.032,0xffe6aa])
+    }
+    return boxes(inside,new T.MeshBasicMaterial({toneMapped:false}),lamps)
+  })
+  boxes(inside,new T.MeshLambertMaterial(),rims)
+  for(const s of [-1,1])for(const x of [.922,1.561]){
+    for(let i=0;i<62;i++)paths.push([s*x,.024,-26.98+i*.801,.023,.01,.59,0xffdb94])
+  }
+  const path=boxes(inside,new T.MeshBasicMaterial({toneMapped:false}),paths)
+  const entry=boxes(inside,new T.MeshLambertMaterial(),[
+    [-2.976,1.046,doorZ,.114,2.092,1.26,0xdbd7ce],[-2.895,1.054,doorZ,.07,.055,.39,0x716f6b]])
+  const brightness=[0,.185,.49,1]
+  return (a,walking)=>{
+    const c=a.system.cabin,power=servicePower(a)
+    const emergency=emergencyOn(a)
+    for(let i=0;i<3;i++){
+      levels.setComponent(i,Math.max(emergency?.085:0,power?brightness[c.levels[i]]:0))
+      alerts[i].visible=power&&c.calls[i]
+    }
+    signs.visible=seatBelts(a)
+    entry.visible=!walking
+    path.visible=emergency
+    for(const sign of exitSigns)sign.material.color.setScalar(power||emergency?1:.14)
+  }
+}
+
 export function passengerCabin(root,maps,daylight){
   const [fabric,trim]=maps
-  const inside=group(root,0,floorHeight,0)
+  const inside=group(root,0,floorHeight,0),exitSigns=[]
+  const exitSign=(...args)=>exitSigns.push(placard(inside,'EXIT',...args))
   const seats=[],hardware=[],lamps=[],shades=[],arches=surfaceBatch(),upholstery=surfaceBatch(),headliner=surfaceBatch(),windows=surfaceBatch()
   const pearl=0xebe6df,sidewall=0xcac5bd,ash=0x827e78,steel=0x54585d
   const add=(...args)=>hardware.push(args)
@@ -230,14 +307,14 @@ export function passengerCabin(root,maps,daylight){
       sheet(headliner,wood,sign*2.228,.056,p-.044,1.293,1.672,true)
       add(sign*1.24,2.222,z,.594,.198,.074,0xbeb8af)
       for(const facing of [1,-1]){
-        placard(inside,'EXIT',sign*1.24,2.221,z+facing*.042,.515,.169,facing===1?0:Math.PI,'#fff1d9','#ac2118')
+        exitSign(sign*1.24,2.221,z+facing*.042,.515,.169,facing===1?0:Math.PI,'#fff1d9','#ac2118')
         placard(inside,String(lastRow),sign*1.651,1.49,p+facing*.057,.145,.095,facing===1?0:Math.PI)
       }
     }
     for(const s of [-1,1]){
       add(s*2.839,1.003,z,.127,2.006,1.014,0xded6c8)
       add(s*2.782,1.038,z,.101,.046,.4,steel)
-      placard(inside,'EXIT',s*2.761,1.706,z,.442,.142,-s*Math.PI/2,'#e7e5da','#9c2921')
+      exitSign(s*2.761,1.706,z,.442,.142,-s*Math.PI/2,'#e7e5da','#9c2921')
     }
   }
   // Cross-aisle, forward entry bulkhead, crew access and aft galley.
@@ -257,11 +334,11 @@ export function passengerCabin(root,maps,daylight){
     add(0,1.035,z+offset*.146,.986,2.02,.06,0x655a53)
     add(.356,.919,z+offset*.23,.215,.034,.09,0xb9b8ad)
     placard(inside,flip?'GALLEY':'FLIGHT DECK',0,1.618,z+offset*.201,.641,.124,flip?Math.PI:0)
-    placard(inside,'EXIT',0,2.219,z+offset*.153,.54,.155,flip?Math.PI:0,'#fff4df','#ae2217')
+    exitSign(0,2.219,z+offset*.153,.54,.155,flip?Math.PI:0,'#fff4df','#ae2217')
   }
   cushions(inside,seats,fabric,daylight)
   boxes(inside,new T.MeshLambertMaterial({emissive:0x1c1916}),hardware)
-  boxes(inside,new T.MeshBasicMaterial({toneMapped:false}),lamps)
+  const strips=boxes(inside,new T.MeshBasicMaterial({toneMapped:false}),lamps)
   mesh(inside,upholstery.geometry(),cabinLight(textile(fabric,.22),daylight))
   mesh(inside,headliner.geometry(),textile(trim,.29))
   // Cut only the blue window apertures. Actual wings, clouds and buildings
@@ -278,5 +355,6 @@ export function passengerCabin(root,maps,daylight){
   const strip=new T.HemisphereLight(0xfff5de,0xe2c9bb,.99)
   inside.userData.fill=strip
   inside.add(strip)
+  inside.userData.sync=cabinLighting(inside,strips.material,daylight,exitSigns)
   return inside
 }

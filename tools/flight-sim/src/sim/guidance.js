@@ -1,17 +1,20 @@
 import { clamp, feet, knots, jet, atmosphere, maxThrust, polar } from './aero.js'
+import { departureWarning, takeoffSpeeds } from './runway.js'
 import { rad } from './regions.js'
 
 export const wrap=value=>(value%360+360)%360
 export const headingOf=a=>wrap(a.region.magnetic+a.yaw/rad)
 export const approachHeight=a=>Math.max(0,(a.region.threshold-a.s)*Math.tan(3*rad)+15.5)
 export const deviation=a=>a.h-approachHeight(a)
-export const approaching=a=>!a.touch&&!a.grounded&&!a.missed&&a.vs>25&&a.s<a.region.threshold+1200&&
+export const approaching=a=>a.arrival&&!a.touch&&!a.grounded&&!a.missed&&a.vs>25&&a.s<a.region.threshold+1200&&
   a.s>a.region.threshold-14000&&Math.abs(a.x)<2300&&a.h<1200
 export function autopilot(a){
   return {cmd:false,at:false,fd:!!a.descent,mode:'HDG',vertical:'ALT',
-    heading:wrap(Math.round(headingOf(a))),altitude:a.descent?2000:Math.max(1000,Math.round((a.h+a.region.elevation)*feet/100)*100),
+    heading:wrap(Math.round(headingOf(a))),altitude:a.descent?2000:a.grounded?5000:Math.max(1000,Math.round((a.h+a.region.elevation)*feet/100)*100),
     speed:a.descent?150:a.h?Math.round(a.air.ias):180,vs:0,vref:150,
-    cmdPitch:0,cmdBank:0,integral:0,assisted:false}
+    cmdPitch:a.pitch/rad,cmdBank:0,integral:0,assisted:false,hold:a.h,
+    thrust:'',loc:false,gs:false,flare:false,managed:false,protect:false,
+    track:!!a.descent,path:!!a.descent}
 }
 export function disconnect(a,all=false){
   const p=a.ap
@@ -19,6 +22,10 @@ export function disconnect(a,all=false){
   if(all||p.mode==='APP'||p.mode==='GA')p.at=false
   p.mode='HDG'
   p.vertical='ALT'
+  p.hold=a.h
+  p.track=p.path=approaching(a)
+  p.managed=p.loc=p.gs=p.flare=p.protect=false
+  p.thrust=''
   p.integral=0
   a.pitchTarget=a.pitch
 }
@@ -26,12 +33,36 @@ export function unavailable(a){
   const s=a.system
   if(!s.bus)return '航电断电 · 请检查电源'
   if(s.hyd<.35||!s.hydPump)return '液压不足 · 请先检查液压泵'
+  if(s.idle.some(v=>v<1))return '等待四台发动机稳定'
   if(s.feed.some((on,i)=>!on||s.tank[i]<=0))return '供油中断 · 请检查四台油泵'
   return ''
 }
-export function armApproach(a){
+export const manualFlare=a=>!a.ap.managed&&!a.ap.cmd&&approaching(a)&&a.h<15.5
+export function annunciations(a){
+  const p=a.ap,fd=p.fd||p.cmd,app=p.mode==='APP'
+  const power=a.system.reversePower>0?'REV':p.at?(p.thrust||'SPD'):''
+  const prior=p.mode==='DIR'?'DIR':p.track?'TRK':'HDG'
+  const roll=!fd?'':app?(p.loc?'LOC':p.priorRoll):p.mode==='GA'||p.mode==='TO'?'TO/GA':prior
+  const vertical=!fd||manualFlare(a)?'':p.protect?'SPD':app?(p.flare?'FLARE':p.gs?'G/S':p.priorVertical):p.mode==='TO'||p.mode==='GA'?'TO/GA':p.path?'FPA':p.vertical
+  return {active:[power==='ARM'?'':power,roll,vertical],armed:[power==='ARM'?'ARM':'',app&&!p.loc?'LOC':'',app&&!p.gs?'G/S':'']}
+}
+export function takeoff(a){
+  const s=a.system,p=a.ap
+  if(a.ground.afterLanding)return '先在跑道对正后选择准备起飞'
+  if(a.touch||a.ground.rejected)return '先完成滑跑操作'
+  if(p.altitude<(a.region.elevation*feet+300))return '预选高度过低'
+  if(a.air.ias>50)return '已超过本模拟的 TO/GA 接通速度'
+  const error=unavailable(a)||departureWarning(a)
+  if(error)return error
+  if(!p.at)return '先在自动驾驶面板预位 A/T'
+  Object.assign(p,{mode:'TO',vertical:'TO',thrust:'THR REF',fd:true,path:false,
+    speed:takeoffSpeeds(a).v2,heading:wrap(Math.round(a.region.magnetic)),integral:0})
+  return '起飞推力 · 按速度提示手动抬轮'
+}
+export function armApproach(a,managed=true){
   const reason=unavailable(a)
   if(reason)return reason
+  if(managed&&!a.ap.cmd&&a.h<15.24)return '离地高度不足，暂时不能接通 CMD'
   if(!approaching(a)||a.s>a.region.threshold+50||a.h<6)return '需在本场跑道入口前对准跑道，或选择降落练习'
   if(Math.abs(a.x)>Math.max(18,(a.region.threshold-a.s)*.12)||Math.abs(a.vx)>a.vs*.24)return '航向偏差过大，先对准跑道'
   if(a.air.ias<120||a.air.ias>195||Math.abs(deviation(a))>Math.max(11,a.h*.32))return '速度或下滑偏差过大，建议复飞'
@@ -42,18 +73,25 @@ export function armApproach(a){
       a.gear<1&&timeLeft<(1-a.gear)*6+1||Math.abs(a.bank)>Math.max(3,.7*timeLeft)*rad)
     return '剩余距离不足以安全修正 · 请复飞'
   if(Math.abs(deviation(a))>Math.max(4,timeLeft*.9)||a.vh< -8)return '下滑偏差过大 · 建议复飞'
-  Object.assign(a.ap,{mode:'APP',vertical:'G/S',cmd:true,at:true,fd:true,speed:a.ap.vref,heading:wrap(Math.round(a.region.magnetic)),integral:0,assisted:true})
-  a.system.autobrake ||= 2
-  a.system.spoilerArm=true
+  const p=a.ap
+  const [,priorRoll,priorVertical]=annunciations(a).active
+  Object.assign(p,{priorRoll,priorVertical,mode:'APP',fd:true,loc:false,gs:false,flare:false,managed,thrust:'',integral:0})
+  if(managed){
+    Object.assign(p,{cmd:true,at:true,speed:p.vref,heading:wrap(Math.round(a.region.magnetic)),assisted:true})
+    a.system.autobrake ||= 2
+    a.system.spoilerArm=true
+  }
   return ''
 }
 export function goAround(a){
-  if(a.grounded||a.touch)return '接地后请刹车，重新练习可点重来'
+  if(a.grounded)return takeoff(a)
+  if(a.touch)return '暂时离地 · 保持方向'
+  if(!approaching(a)||a.missed)return '当前不在进近航段'
   const reason=unavailable(a)
   if(reason)return reason
   if(a.h<Math.max(6,-a.vh*2.6))return '高度不足以完成模拟复飞 · 请准备接地'
   a.missed=true
-  Object.assign(a.ap,{mode:'GA',vertical:'GA',cmd:true,at:true,fd:true,
+  Object.assign(a.ap,{mode:'GA',vertical:'GA',cmd:true,at:true,fd:true,managed:false,path:false,track:false,loc:false,gs:false,flare:false,thrust:'THR REF',
     speed:178,heading:wrap(Math.round(headingOf(a))),altitude:Math.max(2000,Math.ceil(a.h*feet/100)*100+1500),integral:0})
   a.throttle=1
   a.system.autobrake=0
@@ -67,15 +105,37 @@ export function goAround(a){
 export function guidance(a,input,dt){
   const p=a.ap, sys=a.system
   if((p.cmd||p.at)&&unavailable(a))disconnect(a,true)
-  if(p.cmd&&(input.turn||input.pull||input.rudder))disconnect(a,true)
+  if(p.cmd&&(input.turn||input.pull||input.rudder||input.trim))disconnect(a,true)
   if(input.power||input.throttle!=null||!sys.bus){
-    if(p.mode==='APP'||p.mode==='GA')disconnect(a,true)
+    if(p.managed||p.mode==='GA'||p.mode==='TO')disconnect(a,true)
     p.at=false
+    p.thrust=''
   }
-  if(a.grounded)return input
-  const app=p.mode==='APP', ga=p.mode==='GA'
+  if(p.mode==='TO'&&p.at){
+    if(a.air.ias>=80)p.thrust='HOLD'
+    if(p.thrust==='THR REF')a.throttle=Math.min(1,a.throttle+dt*.38)
+  }
+  if(a.grounded){
+    if(a.touch?.auto&&a.ground.rollout){
+      if(input.turn||input.rudder||input.power>0)a.ground.rollout=false
+      else return {...input,auto:true,rudder:clamp(-6*a.yaw-.03*a.x-.08*a.vx,-1,1)}
+    }
+    return input
+  }
+  if(p.mode==='TO'&&a.h>Math.min(457,p.altitude/feet-a.region.elevation-Math.max(40,a.vh*8))){
+    Object.assign(p,{mode:'HDG',vertical:'ALT',hold:p.altitude/feet-a.region.elevation,thrust:'',speed:225})
+  }
+  const app=p.mode==='APP', ga=p.mode==='GA',to=p.mode==='TO'
+  if(app){
+    const distance=Math.max(0,a.region.threshold-a.s)
+    if(Math.abs(a.x)<Math.max(18,.026*distance)&&Math.abs(a.vx)<6)p.loc=true
+    if(p.loc&&Math.abs(deviation(a))<Math.max(4,.009*distance)){p.gs=true;p.path=false}
+    if(p.gs&&p.managed&&a.h<15.5)p.flare=true
+    if(p.managed&&p.flare)p.thrust='IDLE'
+  }
   const f=a.air, v=Math.max(45,f.airspeed), gs=Math.max(20,a.vs)
-  const error=(p.altitude/feet-a.region.elevation-a.h)
+  const selected=p.altitude/feet-a.region.elevation
+  const error=(p.vertical==='ALT'?p.hold:selected)-a.h
   if(p.mode==='DIR'){
     const r=a.region.threshold
     if(Math.hypot(a.x,p.directS-a.s)<220){
@@ -85,37 +145,48 @@ export function guidance(a,input,dt){
     if(p.mode==='DIR')p.heading=wrap(Math.round(a.region.magnetic+Math.atan2(-a.x,p.directS-a.s)/rad))
   }
   const turn=wrap(p.heading-headingOf(a)+180)-180
-  const inbound=app||(!p.cmd&&p.fd&&approaching(a))
+  const inbound=app&&(p.gs||p.managed)||p.path&&approaching(a)
+  const course=app&&(p.loc||p.managed)
   let target=clamp(error*.135,-10,11)
-  if(p.vertical==='VS'){
+  if(p.vertical==='VS'&&!p.gs){
     const climb=p.vs/(feet*60)
-    if(Math.abs(error)<Math.max(4,Math.abs(climb)*5)&&climb*error>=0)p.vertical='ALT'
+    if(Math.abs(error)<Math.max(4,Math.abs(climb)*5)&&climb*error>=0){p.vertical='ALT';p.hold=selected}
     else target=climb
   }
-  if(ga&&error<75){p.mode='HDG';p.vertical='ALT'}
+  if(ga){
+    if(f.ias>p.speed-10)p.thrust='SPD'
+    target=Math.min(target,clamp(10+(f.ias-p.speed)*.26,4,14))
+  }
+  if(ga&&error<75){p.mode='HDG';p.vertical='ALT';p.hold=selected;p.thrust=''}
+  if(to)target=clamp(12+(f.ias-p.speed)*.45,2,25)
   if(inbound)target=clamp(-gs*Math.tan(3*rad)-deviation(a)*.23,-8,3)
-  const flare=inbound&&a.h<15.5
+  const flare=app&&p.gs&&p.managed&&p.flare
   if(flare)target=-clamp(.75+.104*a.h,.75,4)
   const {density}=atmosphere(a.h+a.region.elevation)
   const weight=a.mass*jet.g
   const q=Math.max(1200,f.q)*jet.area
   const cl=weight/(q*Math.max(.78,Math.cos(a.bank)))
   const alpha=(cl-.16-.023*a.flaps)/5.2
+  // Unload before an excessive climb demand pushes through the lift limit.
+  const stallAngle=(15.5-a.flaps*.09)*rad
+  p.protect=p.cmd&&!inbound&&cl>.83*(.16+.023*a.flaps+5.2*stallAngle)
+  if(p.protect)target=Math.min(target,-3)
   const gamma=Math.asin(clamp(target/v,-.2,.2))
   const pitch=alpha+gamma+clamp((target-a.vh)*.004,-.041,.041)
-  p.cmdPitch=clamp(pitch/rad,-7,ga?12:inbound?8:16)
-  p.cmdBank=inbound?clamp(-.18*a.x-2.8*a.vx,-10,10):clamp(turn*1.5,-25,25)
-  if(flare)p.cmdBank=clamp(-a.vx*1.8,-3,3)
-  if(p.at){
+  p.cmdPitch=clamp(Math.min(pitch,stallAngle-2*rad+gamma)/rad,-10,ga?12:inbound?8:16)
+  p.cmdBank=course?clamp(-.18*a.x-2.8*a.vx,-10,10):p.track?clamp(-2.8*a.vx,-10,10):clamp(turn*1.5,-25,25)
+  if(flare)p.cmdBank=clamp(-a.vx*1.8-.14*a.x-.18*a.crosswind,-4,4)
+  const rudder=flare?clamp(-19*a.yaw-4*a.yawRate,-1,1):0
+  if(p.at&&!to){
     const speedError=(p.speed-f.ias)/knots
-    const drag=polar(alpha,a.flaps,a.gear,f.mach).cd*q
+    const drag=polar(alpha,a.flaps,a.gear,f.mach,a.h+5).cd*q
     const trim=(drag+weight*Math.sin(gamma))/(4*maxThrust(density,f.mach))
     p.integral=clamp(p.integral+speedError*dt*.0025,-.16,.16)
     let demand=clamp((trim-.02)/.98,0,1)**.625+speedError*.047+p.integral
-    if(ga&&a.h<90)demand=1
+    if(ga&&p.thrust==='THR REF'||p.protect)demand=1
     if(flare)demand=0
     a.throttle+=clamp(clamp(demand,0,1)-a.throttle,-dt*.42,dt*.42)
   }
   if(!p.cmd)return input
-  return {...input,auto:true,turn:p.cmdBank/38,pull:clamp((p.cmdPitch-a.pitchTarget/rad)*.9,-1,1)}
+  return {...input,auto:true,rudder,turn:p.cmdBank/38,pull:clamp((p.cmdPitch-a.pitchTarget/rad)*.9,-1,1)}
 }

@@ -5,6 +5,8 @@ import {headingOf} from '../sim/guidance.js'
 export function computer(root,bind,monitor=false){
   const draw=surface(root,142,262,4,-11,7)
   const caps=[]
+  if(monitor)bind(root,0,0,1,142,262,'info:progress')
+  else bind(root,-1,65,1,102,114,'info:cdu')
   function button(key,txt,x,y,w,title){
     bind(root,x-71,131-y,1,w,22,'fmc:'+key,title)
     caps.push([key,txt,x,y,w])

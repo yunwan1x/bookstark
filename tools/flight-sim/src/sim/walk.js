@@ -10,7 +10,8 @@ export const hallEntrance=a=>({side:a.region.id==='hk'?-1:1,z:-firstHall(a.regio
 
 export function canLeave(a){
   return !!a&&a.grounded&&a.gear>.998&&Math.hypot(a.vs,a.vx)<.21&&a.throttle<.015&&
-    (!a.ended||a.ended==='着陆完成')
+    !a.system.reversePower&&!a.ground.guide&&!a.ground.sequence&&!a.system.start.some(Boolean)&&
+    (!a.ended||a.ended==='着陆完成'||a.ended==='中断起飞已停稳')
 }
 export function worldPoint(a,x,z){
   const c=Math.cos(a.yaw),s=Math.sin(a.yaw)
@@ -72,7 +73,7 @@ function surface(w,a,x,z,barriers){
   }
   for(const [cx,cz,hx,hz] of barriers)if(Math.abs(p.x-cx)<hx+.31&&Math.abs(p.z-cz)<hz+.31)return null
   const near=(cx,cz,dx,dz)=>Math.abs(Math.abs(x)-cx)<dx&&Math.abs(z-cz)<dz
-  if(near(0,-27,1.19,1.39)||near(5.68,3.27,1.34,2.07)||near(1.91,5.38,1.3,2.21)||
+  if(near(0,-27,1.19,1.39)||near(5.5,1.12,1.41,2.07)||near(1.92,4.19,1.4,2.21)||
      near(11.4,-5.1,2.24,3.82)||near(21.8,2.78,2.24,3.82))return null
   return 'apron'
 }

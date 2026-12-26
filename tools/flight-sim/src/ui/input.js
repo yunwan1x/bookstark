@@ -1,6 +1,6 @@
 export function controls(container,onAction) {
   const active=new Set(), pointers=new Map()
-  const hold=new Set(['KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','Space'])
+  const hold=new Set(['KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','Space','BracketLeft','BracketRight'])
   const stride=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
   let enabled=false,walking=false
   const buttons=[...container.querySelectorAll('[data-code]')]
@@ -16,6 +16,7 @@ export function controls(container,onAction) {
       if(!e.repeat && (e.code==='KeyP'||e.code==='Escape')&&onAction(e.code))e.preventDefault()
       return
     }
+    if(e.code==='Space'&&e.target.matches?.('#deckHits button:focus-visible,#servicePanel button:focus-visible'))return
     if((walking?stride:hold).has(e.code)){
       e.preventDefault()
       active.add(e.code)
@@ -42,7 +43,7 @@ export function controls(container,onAction) {
     walk(){return {ahead:held('KeyW')-held('KeyS')+held('ArrowUp')-held('ArrowDown'),
       across:held('KeyD')-held('KeyA'),look:held('ArrowRight')-held('ArrowLeft'),
       run:held('ShiftLeft')||held('ShiftRight')}},
-    read(){return {power:held('KeyW')-held('KeyS'),brake:held('Space'),pull:held('ArrowDown')-held('ArrowUp'),
+    read(){return {trim:held('BracketRight')-held('BracketLeft'),power:held('KeyW')-held('KeyS'),brake:held('Space'),pull:held('ArrowDown')-held('ArrowUp'),
       turn:held('ArrowRight')-held('ArrowLeft'),rudder:held('KeyE')-held('KeyQ')}}
   }
 }

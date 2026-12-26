@@ -39,6 +39,8 @@
       <select id="weather"><option value="day">下午多云</option><option value="sunset">黄昏</option><option value="night">雨夜</option></select>
       <label for="wind">跑道逆风 <output id="windSpeed"></output></label>
       <input type="range" min="0" max="20" step="1" id="wind" value="0">
+      <label for="crosswind">跑道侧风 <output id="crossSpeed"></output></label>
+      <input type="range" min="-10" max="10" step="1" id="crosswind" value="0">
       <button id="accept" class="primary">确认计划　✓</button>
     </div>
   </section>
@@ -55,10 +57,12 @@
     <button class="back" data-page="home">‹　设置</button>
     <label for="quality">渲染精度</label>
     <select id="quality"><option value="0.75">流畅</option><option value="1">均衡</option><option value="1.5">精细</option></select>
-    <label for="initialView">初始机位</label><select id="initialView"><option value="cockpit">机长视角</option><option value="external">外部跟随</option><option value="wing">机翼视角</option><option value="side">跑道侧拍</option><option value="tail">机尾低机位</option><option value="terminal">机场观察</option></select>
+    <label for="initialView">初始机位</label><select id="initialView"><option value="cockpit">机长视角</option><option value="external">外部跟随</option><option value="wing">机翼视角</option><option value="engine">发动机特写</option><option value="side">跑道侧拍</option><option value="tail">机尾低机位</option><option value="terminal">机场观察</option></select>
+    <label><input type="checkbox" id="directControl"> 手动配平与舵面操纵</label>
+    <small>开启后松杆不会自动平翼。飞行中按 M 切换，用 [ 和 ] 调整配平参考迎角。</small>
     <label><input type="checkbox" id="assist"> 显示操作提示</label>
     <label><input type="checkbox" id="mobile"> 显示触控按键</label>
-    <p>模拟飞行 0.3.0 · 实验版<br>局部地景和分段飞行，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
+    <p>模拟飞行 0.4.1 · 实验版<br>局部地景和分段飞行，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
     <small id="credits"></small>
   </section>
   <div id="rain" hidden></div>
@@ -66,18 +70,31 @@
   <canvas id="cabin" width="1672" height="941" aria-label="机库驾驶舱全景" hidden></canvas>
   <section class="page" id="flight" hidden>
     <div id="deckHits" hidden></div>
-    <div id="deckTip" hidden></div>
     <div id="controls" class="bar">
       <button id="pause">暂停</button><button id="camera">机长视角</button><button id="aero">气动</button><button id="speed">1×</button><button id="help">操作</button>
     </div>
     <div class="bar" id="actions">
-      <button id="leave" hidden>离座</button><button id="gear">轮 ↓</button><button id="flaps">襟翼 20</button><button id="reset" title="重新开始当前航段">重来</button><button id="exit">退出</button>
+      <button id="leave" hidden>离座</button><button id="gear">轮 ↓</button><button id="flaps">襟翼 20</button><button id="reset">重来</button><button id="exit">退出</button>
     </div>
     <div class="bar" id="seats" hidden>
       <button data-seat="pilot">前视</button><button data-seat="wide">全舱</button><button data-seat="modes">自动驾驶</button>
-      <button data-seat="power">油门台</button><button data-seat="ceiling">顶板</button><button data-seat="fmc">飞管</button>
+      <button data-seat="power">油门台</button><button data-seat="ceiling">顶板</button><button data-seat="fmc">飞管</button><button data-seat="passenger">客舱</button><button id="inspectDeck" aria-pressed="false">说明</button>
     </div>
+    <aside id="servicePanel" aria-label="客舱控制" hidden></aside>
     <div id="modeLine" hidden></div>
+    <div id="trimBar" class="bar" hidden><button data-code="BracketLeft" aria-label="低头配平">−</button><span id="trimAngle"></span><button data-code="BracketRight" aria-label="抬头配平">＋</button></div>
+    <aside id="departurePanel" hidden>
+      <div class="runwayName"><strong id="groundPhase"></strong><span id="groundSpeed"></span></div>
+      <div id="groundData"></div><div id="groundMode"></div>
+      <div id="engineControls">
+        <div><button data-ground="battery">电瓶</button><button data-ground="apu">APU</button><button data-ground="startup">辅助启动</button></div>
+        <div><button data-ground="engine:0"></button><button data-ground="engine:1"></button><button data-ground="engine:2"></button><button data-ground="engine:3"></button></div>
+      </div>
+      <div id="standControls"><button data-ground="parking">设置驻车</button><button id="lineup" data-ground="lineup" hidden>准备起飞</button></div>
+      <button id="guideTaxi" data-ground="taxi"></button>
+      <div id="departControls"><button data-ground="rto">RTO</button><button data-ground="at">A/T</button><button data-ground="ga">TO/GA</button></div>
+      <div id="rollControls"><button data-ground="idle">慢车</button><button data-ground="brake">刹车</button><button data-ground="reverse">反推</button></div>
+    </aside>
     <aside id="landingCoach" hidden>
       <div class="runwayName"><strong id="arrival"></strong><span id="phase"></span></div>
       <div id="arrivalRange"></div>
@@ -113,12 +130,15 @@
     </section>
     <div id="overlay" hidden><div class="window">
       <h2 id="status"></h2><p id="event"></p><div id="landingStats" hidden></div>
-      <div id="keys"><p>W / S　加减油门　　 空格　刹车<br>↓ / ↑　拉杆 / 推杆　 ← / →　左右转向<br>Q / E　方向舵　　　 G　起落架　 F　襟翼<br>C　切换视角　　 A　气动分析　　 P　暂停<br>H　隐藏界面　 V　全舱 / 前视<br>L　辅助着陆　 R　反推　 B　自动刹车<br>U　复飞爬升　 X　断开自动驾驶<br>J　停稳离座　 E　步行交互</p><p>松开俯仰键后保持目标姿态，松开转向键后逐渐回正。拖动驾驶盘和油门杆，滚轮调旋钮。点击飞管数字、行选键和 EXEC 改目标值。</p>
+      <div id="keys"><p>W / S　加减油门　　 空格　刹车<br>↓ / ↑　拉杆 / 推杆　 ← / →　左右转向<br>Q / E　方向舵　　　 G　起落架　 F　襟翼<br>C　切换视角　　 A　气动分析　　 P　暂停<br>H　隐藏界面　 V　全舱 / 前视<br>L　辅助着陆　 R　反推　 B　自动刹车<br>U　起飞 / 复飞　 X　断开自动驾驶<br>T　自动油门　 I　慢车　 K　驻车制动<br>J　停稳离座　 E　步行交互<br>M　切换操纵方式　 [ / ]　调配平</p><p>默认松杆保持俯仰目标并逐渐平翼。手动配平模式下，升降舵和副翼受动压与阻尼影响，平翼需要反向压杆。拖动驾驶盘和油门杆，滚轮调旋钮。点击飞管数字、行选键和 EXEC 改目标值。</p>
+      <p>从飞行计划选择「香港 · 启动与滑行」。电瓶供电后启动 APU，等转速到 100% 后逐台启动发动机。可用辅助启动及滑行。对正后检查襟翼，解除驻车，预位 RTO 和 A/T，按 TO/GA。速度标记是本模拟的估算值。</p>
       <p>降落练习已预设起落架和襟翼。保持对正，提示拉平时按 S 收油、短按 ↓ 抬头，提示松杆时松开。接地后按住空格，或点「保持刹车」，可用 R 开反推。</p></div>
       <p id="walkHelp" hidden>WASD 行走，方向键转向，按住 Shift 加速。拖动环顾，滚轮调整跟随距离，C 切换人称，H 隐藏界面。按 E 回到客梯、登机或在前舱进入驾驶位。顶部地点按钮可以快速移动。</p>
-      <div><button class="primary" id="leaveAfter" hidden>下机步行</button><button class="primary" id="resume">继续飞行</button><button id="restart">重新开始</button><button id="restartFinal">降落练习</button><button id="quit">返回菜单</button></div>
+      <div><button id="continueTaxi" hidden>继续滑行</button><button class="primary" id="leaveAfter" hidden>停机下机</button><button class="primary" id="resume">继续飞行</button><button id="restart">重新开始</button><button id="restartFinal">降落练习</button><button id="quit">返回菜单</button></div>
     </div></div>
   </section>
+  <div id="paCaption" role="status" hidden></div>
+  <div id="deckTip" role="tooltip" hidden></div>
   <footer id="source" hidden></footer>
   <div id="loading" hidden>准备地景…</div>
   <div id="notice" role="status" hidden></div>

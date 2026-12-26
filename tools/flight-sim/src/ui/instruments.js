@@ -1,5 +1,6 @@
 import { feet,knots,jet,clamp } from '../sim/aero.js'
-import {approaching,deviation} from '../sim/guidance.js'
+import {takeoffSpeeds} from '../sim/runway.js'
+import {approaching,deviation,annunciations,manualFlare} from '../sim/guidance.js'
 import {rad} from '../sim/regions.js'
 
 const round=Math.round
@@ -73,7 +74,7 @@ export function instruments(canvas) {
     if(a.ap.fd&&!a.grounded){
       const cueX=clamp((a.ap.cmdBank-a.bank/rad)*1.3,-44,44)
       const cueY=clamp(-(a.ap.cmdPitch-a.pitch/rad)*3.2,-49,49)
-      line(653,724+cueY,715,724+cueY,violet,2)
+      if(!manualFlare(a))line(653,724+cueY,715,724+cueY,violet,2)
       line(684+cueX,696,684+cueX,752,violet,2)
     }
     if(approaching(a)){
@@ -84,9 +85,23 @@ export function instruments(canvas) {
       for(let i=-2;i<=2;i++)ring(684+20*i,790,1.6)
       rect(681-along,787,6,6,violet)
     }
-    text('IAS',600,641,12,green)
-    text(a.ap.cmd?a.ap.mode:a.ap.fd?'FD':'ATT',681,641,12,green)
-    text('ALT',765,641,12,green)
+    const fma=annunciations(a)
+    for(const [i,x] of [611,684,758].entries()){
+      text(fma.active[i],x,633,12,green)
+      text(fma.armed[i],x,646,10,white)
+      if(i<2)line(x+36,624,x+36,648,'#74808e')
+    }
+    if(a.ap.cmd||a.ap.fd)text(a.ap.cmd?'CMD':'FD',684,669,11,green)
+    if(a.grounded&&!a.touch&&!a.ground.rejected&&a.flaps>=9.99){
+      const v=takeoffSpeeds(a)
+      for(const [name,kn] of [['1',v.v1],['R',v.vr],['2',v.v2]]){
+        const y=724+(a.air.ias-kn)*1.6
+        if(y<655||y>790)continue
+        line(619,y,625,y,green,2)
+        text(name,631,y+3,10,green)
+      }
+    }
+    if(!a.grounded&&a.h*feet<2500)text('RA '+round(a.h*feet),684,778,11,white)
     text(round(a.vh*60*feet)+' FT/MIN',704,809,12,cyan)
     if(a.air.stall)text('STALL',611,809,12,'#ff5544')
   }
@@ -113,12 +128,12 @@ export function instruments(canvas) {
   }
   function engines(a) {
     text('N1  %',1201,645,14,cyan,'left')
-    const mode=a.system.reverse?'REV':a.ap.at?'A/T':a.throttle>.93?'TO':a.throttle<.01?'IDLE':'MAN'
+    const mode=a.system.reversePower>0?(a.system.reversePower===1?'REV':'TRANS'):a.ap.at?(a.ap.thrust||'SPD'):a.throttle>.93?'TO':a.throttle<.01?'IDLE':'MAN'
     text(mode,1388,645,13,green)
     a.spool.forEach((n,i)=>{
       const x=1214+i*54
-      const on=a.system.feed[i]&&a.system.tank[i]>0
-      const n1=(on?21:0)+n*79
+      const on=a.system.idle[i]>0&&a.system.feed[i]&&a.system.tank[i]>0
+      const n1=(on?21*a.system.idle[i]:0)+n*79
       rect(x-4,675,8,69,'#1a3646')
       for(let j=0;j<=5;j++)line(x+5,744-j*13.6,x+9,744-j*13.6,j===5?'#ff6969':white)
       text(i+1,x,756,10,cyan)
@@ -130,7 +145,7 @@ export function instruments(canvas) {
     })
     text('THRUST    kN',1300,795,13,cyan)
     const labels=[['GEAR',a.gear>=.999?'DOWN':a.gear<=.01?'UP':'TRANSIT'],['FLAPS',round(a.flaps)+'°'],
-      ['THR',round(a.throttle*100)+'%'],['BRAKE',a.brake?'ON':a.system.autobrake?'ARM '+a.system.autobrake:'OFF'],['MACH',a.air.mach.toFixed(3)],['MASS',(a.mass/1000).toFixed(1)+' t']]
+      ['THR',round(a.throttle*100)+'%'],['BRAKE',a.system.parking?'PARK':a.system.rto?'RTO':a.brake?'ON':a.system.autobrake?'ARM '+a.system.autobrake:'OFF'],['MACH',a.air.mach.toFixed(3)],['MASS',(a.mass/1000).toFixed(1)+' t']]
     labels.forEach(([name,val],i)=>{
       text(name,1453,647+i*30,14,cyan,'left')
       text(val,1630,647+i*30,15,green,'right')
@@ -153,6 +168,7 @@ export function analysisPanel(stats,graph) {
     const f=a.air
     const ratio=f.drag>1?f.lift/f.drag:0
     const values=[
+      ['真空速',(f.airspeed*knots).toFixed(1)+' kt'],['地速',(Math.hypot(a.vs,a.vx)*knots).toFixed(1)+' kt'],
       ['迎角',(f.alpha/rad).toFixed(1)+'°'],['侧滑角',(f.beta/rad).toFixed(1)+'°'],['马赫数',f.mach.toFixed(2)],
       ['升力',round(f.lift/1000)+' kN'],['阻力',round(f.drag/1000)+' kN'],
       ['载荷系数',(f.lift/(jet.g*a.mass)).toFixed(2)+' g'],['升阻比',ratio.toFixed(2)]

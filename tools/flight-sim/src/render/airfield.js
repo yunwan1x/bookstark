@@ -1,3 +1,4 @@
+import {countLinks,linkAt} from '../sim/runway.js'
 import * as T from 'three'
 import pavementUrl from '../../assets/apron-pavement.webp'
 import grassUrl from '../../assets/grass.webp'
@@ -55,7 +56,7 @@ function turf(root,map,r,side) {
 
 function taxiway(root,r,side,map,bulbs,wet) {
   const length=r.length
-  const count=r.id==='hk'?9:7
+  const count=countLinks(r)
   const paving=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetUnits:-3,polygonOffsetFactor:-.125,
     roughness:wet?.43:.82,metalness:wet?.14:.03,roughnessMap:wet?map:null})
@@ -122,7 +123,7 @@ function taxiway(root,r,side,map,bulbs,wet) {
       if(s%60===0)for(const edge of [-1,1])bulbs.push([sign*(116+edge*17),.43,s,0x577dff,.84])
     }
     for(let i=0;i<count;i++) {
-      const s=77+i*(length-154)/(count-1)+(i>0&&i<count-1?Math.sin(i*4.7+sign*2.8)*42:0)
+      const s=linkAt(r,i,sign)
       const points=[[30,s-48],[61,s-16],[87,s-16],[99,s-39],
         [99,s+39],[87,s+16],[61,s+16],[30,s+48]]
       for(let j=0;j<points.length;j++){

@@ -1,3 +1,5 @@
+import {annunciations} from '../sim/guidance.js'
+import {emergencyOn,seatBelts,servicePower} from '../sim/cabin.js'
 import * as T from 'three'
 import {group,mesh,box} from './primitives.js'
 import {dark,tan,nickel,mat,label,ivory,green,amber,cyan,pad,surface,keycap,line,plate,dial} from './deck-parts.js'
@@ -8,10 +10,10 @@ const modeKnobs=[
 ]
 const buttons=[
   ['fd','F/D',21,20,'飞行指引'],['at','A/T',21,53,'自动油门'],
-  ['cmd','CMD',62,20,'自动驾驶'],['app','APP',62,53,'辅助着陆'],
+  ['cmd','CMD',62,20,'自动驾驶'],['app','APP',62,53,'预位航向道与下滑道'],
   ['hdg','HDG',164,20,'保持所选航向'],['direct','DIR',164,53,'直飞本场进近点'],
   ['alt','ALT',248,20,'保持所选高度'],['vs','V/S',248,53,'按所选升降率飞行'],
-  ['ga','TO/GA',438,20,'复飞爬升'],['manual','DISC',438,53,'断开自动驾驶和自动油门']
+  ['ga','TO/GA',438,20,'起飞推力或复飞爬升'],['manual','DISC',438,53,'断开自动驾驶和自动油门']
 ]
 export function modePanel(root,bind){
   const w=462,h=74
@@ -24,10 +26,11 @@ export function modePanel(root,bind){
   for(const [key,name,x,y,title] of buttons)bind(root,x-w/2,h/2-y,2,34,26,key,title)
   return (a,light)=>{
     const p=a.ap, power=a.system.bus
-    const lit={cmd:p.cmd,fd:p.fd,at:p.at,app:p.mode==='APP',hdg:p.cmd&&p.mode==='HDG',
-      direct:p.mode==='DIR',alt:p.cmd&&p.vertical==='ALT',vs:p.vertical==='VS',ga:p.mode==='GA'}
+    const [,roll,vertical]=annunciations(a).active
+    const lit={cmd:p.cmd,fd:p.fd,at:p.at,app:p.mode==='APP',hdg:roll==='HDG',
+      direct:roll==='DIR',alt:vertical==='ALT',vs:vertical==='VS',ga:p.mode==='GA'||p.mode==='TO'}
     modeKnobs.forEach(([key],i)=>knobs[i].rotation.z=-p[key]*[.16,.12,.0016,.0016][i])
-    draw([power,p.mode,p.vertical,p.cmd,p.at,p.fd,p.speed,p.heading,p.altitude,p.vs].join(),c=>{
+    draw([power,p.mode,roll,vertical,p.cmd,p.at,p.fd,p.speed,p.heading,p.altitude,p.vs].join(),c=>{
       for(const x of [41,83,142,183,229,266,344,418])line(c,x,2,x,72,'#271c1699')
       for(const [key,name,x,y] of buttons)keycap(c,name,x,y,30,21,power&&lit[key],7.8)
       for(const [key,name,x,width] of modeKnobs){
@@ -40,6 +43,36 @@ export function modePanel(root,bind){
           line(c,x+15*Math.sin(v),51-15*Math.cos(v),x+17*Math.sin(v),51-17*Math.cos(v),'#f0e1c787',.8)
         }
       }
+    },light)
+  }
+}
+
+export function cabinPanel(root,bind){
+  const w=666,h=65,draw=surface(root,w,h,3,-9,7)
+  const selects=[['belts','SEAT BELTS','系好安全带',66,['OFF','AUTO','ON']],
+    ['emergency','EMER LIGHTS','应急照明',196,['OFF','ARM','ON']]]
+  const knobs=selects.map(([code,,title,x])=>{
+    bind(root,x-w/2,0,6,119,58,code,title)
+    return dial(root,x-w/2-23,-7,13,mat(0xcab798))
+  })
+  const buttons=[['call:0','FWD','呼叫前舱'],['call:1','MID','呼叫中舱'],['call:2','AFT','呼叫后舱'],
+    ['call:3','ALL','全舱呼叫'],['pa','PA','旅客广播']]
+  const px=i=>307+i*76
+  buttons.forEach(([code,,title],i)=>bind(root,px(i)-w/2,-6,2,65,43,code,title))
+  return (a,light)=>{
+    const s=a.system.cabin,power=servicePower(a),active=[seatBelts(a),emergencyOn(a)]
+    knobs.forEach((knob,i)=>knob.rotation.z=(1-s[selects[i][0]])*.94)
+    draw([power,s.belts,s.emergency,s.crewEmergency,...s.calls,s.remaining>0,...active].join(),c=>{
+      for(const x of [131,262,574])line(c,x,6,x,h-6,'#c8b49b73',1)
+      selects.forEach(([key,name,,x,states],i)=>{
+        label(c,name,x,11,9.5)
+        plate(c,x+3,26,44,20)
+        label(c,states[s[key]],x+25,37,9.3,power||active[i]?green:ivory)
+        if(power||active[i])label(c,active[i]?(i&&s.crewEmergency?'CABIN ON':'ON'):i&&s.emergency===0?'DISARM':'',x+25,54,7.2,amber)
+      })
+      label(c,'ATTENDANT CALL',420,12,10)
+      label(c,'CABIN',611,12,10)
+      buttons.forEach(([,name],i)=>keycap(c,name,px(i),39,55,28,power&&(i===4?s.remaining>0:i===3?s.calls.every(Boolean):s.calls[i]),10))
     },light)
   }
 }
@@ -141,7 +174,7 @@ export function pedestal(root,bind){
     }
     handles[0].position.y=s.spoiler>0?-52:s.spoilerArm?16:48
     handles[1].position.y=49-a.flapTarget*3.4
-    draw([s.bus,s.spoilerArm,s.autobrake,s.linked,s.reverse,a.brake,a.gearTarget,Math.round(a.throttle*100),a.flapTarget].join(),c=>{
+    draw([s.bus,s.spoilerArm,s.rto,s.autobrake,s.linked,s.reverse,a.brake,a.gearTarget,Math.round(a.throttle*100),a.flapTarget].join(),c=>{
       label(c,'SPEED BRAKE',32,16,7.5);label(c,'THRUST',141,16,9);label(c,'FLAPS',249,16,8)
       plate(c,65,32,152,172,false,5)
       for(let i=0;i<4;i++){
@@ -152,8 +185,8 @@ export function pedestal(root,bind){
       if(s.bus)label(c,Math.round(a.throttle*100)+' %',141,43,10,green,'center','monospace')
       for(const x of [31,248])plate(c,x-5,67,10,130)
       for(const [text,x,y] of [['OFF',54,82],['ARM',54,115],['UP',54,183],[0,225,82],[10,225,116],[20,225,150],[30,225,184]])label(c,text,x,y,7.5)
-      const active=[s.reverse,s.linked,s.autobrake,a.brake,a.gearTarget]
-      lower.forEach(([key,txt],i)=>keycap(c,i===2?'A/B '+(s.autobrake||'OFF'):txt,35+i*53,237,46,28,s.bus&&active[i],9.2))
+      const active=[s.reverse,s.linked,s.autobrake||s.rto,a.brake,a.gearTarget]
+      lower.forEach(([key,txt],i)=>keycap(c,i===2?s.rto?'RTO':'A/B '+(s.autobrake||'OFF'):txt,35+i*53,237,46,28,s.bus&&active[i],9.2))
     },light)
   }
 }

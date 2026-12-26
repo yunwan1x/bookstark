@@ -56,3 +56,19 @@ Astra 的三位审核者分别复核了操纵件与视角、仪表与系统联�
 ## 适用范围
 
 截图复核评估的是画面外观。飞行动力、仪表读数和控制流程另由单元测试及浏览器测试检查。项目采用简化气动力学与局部三维驾驶舱，未对照真实飞行试验数据进行标定。
+
+## 0.4.0 复验
+
+使用打包所用的 Three.js 源码回放。外部图隐藏了操作界面。以下是模拟输出，无法用于推算实机性能。
+
+| 镜头 | 修复与验证 |
+| --- | --- |
+| 启动、A1 转弯、起飞滑跑 | 电瓶、APU、各发动机启动进度与 N1 读数联动。RTO、THR REF、HOLD 和速度标记随动作改变。驾驶舱回放完成逐台启动、滑行、抬轮和收轮。 |
+| 主轮接地与机尾机位 | 前轮离地时不再保留前轮滑跑阴影。五组轮胎由各自承载和轮速驱动，扭力连杆共用关节。网格回归检查包括俯仰 0°、5°、10° 与左、右坡度组合。 |
+| 襟翼和舵面 | 旋转后统一按翼展位置加载弯曲。检查左右翼满舵、零载荷与约 1g 时的铰接偏移。前缘板补齐端面和连接臂。 |
+| 反推特写 | 套筒后移可见格栅，发动机推力换向，收回时先降低转速。前后灯光按电源、开关和视角显示。 |
+| 下滑道与复飞 | 验证延迟捕获、低高度接通限制和手动接管。两机场左右 10 kt 侧风、0 和 20 kt 逆风组合均有自动回归。 |
+
+参考[波音 747-8 机场规划资料第 7.2 节](https://www.boeing.com/content/dam/boeing/v2/airports/acaps/747-8_Rev_E.pdf?pubDate=20261206#page=99)核对轮组间距、轮胎尺寸。[FAA 飞行手册第 6 章](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/07_afh_ch6.pdf#page=10)和[第 16 章](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/17_afh_ch16.pdf#page=11)用于核对地效变化趋势和喷气飞机滑跑减速原理。模式切换参考[微软 747-8 模拟教程](https://flightsimulator.azureedge.net/wp-content/uploads/2024/11/B747-8i-8f-Tutorial-Flight-Instructions-and-Reference.pdf#page=34)。
+
+模拟速度、起飞决断参考、气动与轮胎系数均为估算。地面启动省略完整气源、液压与电气分配。滑行道和停机点为局部重建，未模拟推车、空管放行或完整滑行网络。外部视角仍能看到部分重复的建筑和材质。

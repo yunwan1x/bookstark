@@ -1,10 +1,11 @@
+import {countLinks,linkAt} from '../sim/runway.js'
 import {projection,rad} from '../sim/regions.js'
 import {readTiles} from '../render/terrain.js'
 
 // Chart axes are (s,x) in metres. Keep the geometry in sync with airfield,
 // airport and concourse, including the displaced 07R threshold.
 function airfieldChart(c,r) {
-  const hk=r.id==='hk',side=hk?-1:1,n=hk?9:7,L=r.length
+  const hk=r.id==='hk',side=hk?-1:1,n=countLinks(r),L=r.length
   function strip(s,x,l,w,color) {
     c.fillStyle=color
     c.fillRect(s,x-w/2,l,w)
@@ -19,7 +20,7 @@ function airfieldChart(c,r) {
   for(const sign of [-1,1]){
     strip(44.5,sign*116,L-89,34,'#878c8e')
     for(let i=0;i<n;i++){
-      const s=77+i*(L-154)/(n-1)
+      const s=linkAt(r,i,sign)
       c.beginPath()
       for(const [x,d] of [[30,-48],[61,-16],[87,-16],[99,-39],[99,39],[87,16],[61,16],[30,48]])
         c.lineTo(s+d,x*sign)
@@ -85,10 +86,10 @@ export function planner(el) {
     c.translate(departure.s,departure.x)
     c.rotate((departure.yaw||0)*rad)
     c.scale(1/scale,1/scale)
-    const end=airborne?0:(region.length-departure.s)*scale
+    const end=airborne||departure.cold?0:(region.length-departure.s)*scale
     c.fillStyle='#ffb617';c.fillRect(0,-1.75,end,3.5)
     c.setLineDash([5,7]);c.lineWidth=2;c.strokeStyle='white'
-    c.beginPath();c.moveTo(end,0);c.lineTo(end+width+height,0);c.stroke()
+    if(!departure.cold){c.beginPath();c.moveTo(end,0);c.lineTo(end+width+height,0);c.stroke()}
     const label=airborne?departure.name:region.airport+' · '+region.runway
     c.textAlign='center';c.font='bold 13px monospace'
     const w=c.measureText(label).width+22

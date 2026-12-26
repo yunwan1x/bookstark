@@ -1,11 +1,13 @@
 import { autopilot, guidance, armApproach, disconnect } from './guidance.js'
+import { groundState, taxiGuide, steering, friction, wheels, boundary } from './runway.js'
 import { initFmc } from './fmc.js'
 import { systems, actuators, command, electrical } from './systems.js'
 import { regions, rad } from './regions.js'
-import { jet, clamp, forces, atmosphere, polar, maxThrust } from './aero.js'
+import { jet, clamp, forces, controlMoments, checkEnvelope, atmosphere, polar, maxThrust } from './aero.js'
 
 export const scenarios = {
   takeoff: {name:'香港 · 跑道起飞', region:regions.hk, s:295, x:0, h:0, v:0, flaps:20, gear:1, mass:318000},
+  start: {name:'香港 · 启动与滑行', region:regions.hk, s:77,x:-173.5,h:0,v:0,yaw:90,flaps:0,gear:1,mass:318000,cold:true},
   bay: {name:'香港 · 海湾飞行', region:regions.hk, s:24500, x:4140, h:1575, v:134, flaps:0, gear:0, mass:305000, yaw:-145},
   city: {name:'香港 · 港区低飞', region:regions.hk, s:23700, x:7860, h:620, v:122, flaps:0, gear:0, mass:305000, yaw:-164},
   cruise: {name:'云端 · 高空巡航', region:regions.hk, s:2500, x:9500, h:9900, v:246, flaps:0, gear:0, mass:291000, yaw:14},
@@ -16,10 +18,12 @@ export const stepSize = 1/120
 
 export function createFlight(id='takeoff', options={}) {
   const p = scenarios[id]
-  const a = {...p,id,wind:options.wind || 0, wet:!!options.wet, time:0, yaw:(p.yaw||0)*rad,
+  const a = {...p,id,wind:options.wind || 0,crosswind:options.crosswind||0, wet:!!options.wet, time:0, yaw:(p.yaw||0)*rad,
     pitch:0, bank:0, rollRate:0, pitchRate:0, yawRate:0, pitchTarget:0, throttle:0,
-    grounded:p.h===0, ended:'', touch:null, gearTarget:p.gear, flapTarget:p.flaps,
+    grounded:p.h===0, overloadTime:0,warning:'',ended:'', touch:null, gearTarget:p.gear, flapTarget:p.flaps,
     spool:[0,0,0,0], vs:0,vx:0,vh:0, distance:0, brake:false, maxHeight:p.h }
+  a.arrival=!!p.descent
+  if(options.parked)a.cold=true
   if (p.h) {
     if(p.descent){
       a.challenge=!!options.challenge
@@ -28,28 +32,72 @@ export function createFlight(id='takeoff', options={}) {
     }
     // Maintain a fixed geometric glide path relative to the runway in wind.
     const slope=(p.descent||0)*rad
-    const gamma=Math.asin((a.wind/p.v)*Math.sin(slope))-slope
+    const planar=Math.sqrt(p.v**2-(p.descent?a.crosswind**2:0))
+    const gamma0=Math.asin((a.wind/planar)*Math.sin(slope))-slope
+    const gamma=Math.asin(planar*Math.sin(gamma0)/p.v)
+    if(p.descent)a.yaw=Math.atan2(-a.crosswind,planar*Math.cos(gamma0))
     const {density,sound}=atmosphere(p.h+p.region.elevation)
     const scale = .5*density*p.v*p.v*jet.area
     const weight = a.mass*jet.g
     const cl = weight*Math.cos(gamma)/scale
     const alpha = (cl-.16-.023*p.flaps)/5.2
-    const drag = scale * polar(alpha,p.flaps,p.gear,p.v/sound).cd
+    const drag = scale * polar(alpha,p.flaps,p.gear,p.v/sound,p.h+5).cd
     const power = (drag+weight*Math.sin(gamma))/(4*maxThrust(density,p.v/sound))
     a.throttle = clamp((power-.02)/.98,0,1)**(1/1.6)
     a.spool.fill(a.throttle)
     a.pitch = a.pitchTarget = gamma+alpha
     a.vs = p.v*Math.cos(gamma)*Math.cos(a.yaw)-a.wind
-    a.vx = p.v*Math.cos(gamma)*Math.sin(a.yaw)
+    a.vx = p.v*Math.cos(gamma)*Math.sin(a.yaw)+a.crosswind
     a.vh = p.v*Math.sin(gamma)
   }
+  a.ground=groundState(a)
   a.system=systems(a)
   a.system.levers.fill(a.throttle)
   a.air = forces(a)
+  a.direct=!!options.direct
+  a.trim=a.grounded?6*rad:a.air.alpha
+  wheels(a,0)
   a.ap=autopilot(a)
+  electrical(a)
   a.fmc=initFmc()
   if(p.descent&&options.auto)armApproach(a)
   return a
+}
+
+export function parkedResult(a){
+  return a.ended==='着陆完成'||a.ended==='中断起飞已停稳'
+}
+
+// Explicit ground service action. Preserve the fuel, switches, flap and
+// parking state when a pilot subsequently returns to the flight deck.
+export function secureAircraft(a){
+  if(!a.grounded||Math.hypot(a.vs,a.vx)>.21||a.throttle>.015||
+      a.system.reversePower||a.gear<.999||a.ended&&!parkedResult(a))return false
+  const s=a.system
+  disconnect(a,true)
+  a.ap.fd=false
+  a.ground.sequence=a.ground.guide=false
+  a.vs=a.vx=a.yawRate=a.throttle=0
+  s.parking=true
+  s.cabin.external=true
+  s.beacon=s.landing=s.apu=false
+  for(const row of [s.idle,s.fanIdle,a.spool,s.levers])row.fill(0)
+  s.start.fill(false)
+  s.apuSpeed=0
+  electrical(a)
+  a.air=forces(a)
+  return true
+}
+
+export function continueTaxi(a){
+  if(!parkedResult(a))return
+  Object.assign(a,{ended:'',touch:null,arrival:false,descent:0,practice:false,challenge:false,
+    name:a.region.airport+' · 落地滑行',distance:0,time:0,maxHeight:0})
+  Object.assign(a.system,{manualBrake:false,autobrake:0,rto:false,parking:true,braking:false})
+  a.ground=groundState(a)
+  a.ground.taxi=a.ground.afterLanding=true
+  a.ap=autopilot(a)
+  wheels(a,0)
 }
 
 export function toggleGear(a) {
@@ -58,39 +106,63 @@ export function toggleGear(a) {
 
 function actuate(a,input,dt) {
   electrical(a)
-  const {turn,pull}=actuators(a,guidance(a,input,dt),dt)
+  input=guidance(a,taxiGuide(a,input),dt)
+  const {turn,pull}=actuators(a,input,dt)
+  const manual=a.direct&&!a.ap.cmd
+  const moments=manual?controlMoments(a):null
+  if(manual){
+    a.trim=clamp(a.trim+(input.trim||0)*dt*1.25*rad,-6*rad,12*rad)
+    a.pitchTarget=a.pitch
+  }else if(a.ap.cmd)a.trim=a.air.alpha
   const authority = clamp(a.air.q/3600,0,1)*(.26+.74*a.system.hyd)
   const limit = a.grounded ? 11*authority : 23
-  a.pitchTarget = clamp(a.pitchTarget + pull*5*rad*dt,a.grounded ? 0 : -17*rad,limit*rad)
-  if(a.grounded && (a.touch || a.brake)) a.pitchTarget = Math.max(0,a.pitchTarget-4*rad*dt)
-  const pitchMoment = 5.1e8*(a.pitchTarget-a.pitch)*authority - 5.6e8*a.pitchRate
+  if(!manual)a.pitchTarget = clamp(a.pitchTarget + pull*5*rad*dt,a.grounded ? 0 : -17*rad,limit*rad)
+  if(a.grounded && (a.touch&&a.throttle<.5 || a.brake)) a.pitchTarget = Math.max(0,a.pitchTarget-4*rad*dt)
+  const pitchMoment = manual?moments.pitch:5.1e8*(a.pitchTarget-a.pitch)*authority - 5.6e8*a.pitchRate
   a.pitchRate += pitchMoment/jet.pitchInertia*dt
   a.pitch += a.pitchRate*dt
+  if(a.grounded&&a.pitch<0){a.pitch=0;a.pitchRate=0}
   const bankDemand = a.grounded ? 0 : turn*38*rad*(.26+.74*a.system.hyd)
-  const rollMoment = 1.05e8*(bankDemand-a.bank)*authority - 2.1e8*a.rollRate
+  const rollMoment = manual&&!a.grounded?moments.roll:1.05e8*(bankDemand-a.bank)*authority - 2.1e8*a.rollRate
   a.rollRate += rollMoment/jet.rollInertia*dt
   a.bank += a.rollRate*dt
   const [l2,l1,r1,r2] = a.air.engines
   const asymmetry = (l2-r2)*21+(l1-r1)*11
-  const steer = turn*clamp(a.vs*.018,0,.28)/(1+Math.abs(a.vs)*.037)
+  const steer = a.grounded?steering(a,input,dt):0
   const coordinated = jet.g*Math.tan(a.bank)/Math.max(45,a.air.airspeed)
   const rate = a.grounded ? steer : coordinated+.55*a.air.beta + (input.rudder||0)*.06
-  const yawMoment = 6.4e8*(rate-a.yawRate)+asymmetry
+  const yawMoment = (a.grounded?1.4e9:6.4e8)*(rate-a.yawRate)+asymmetry
   a.yawRate += yawMoment/jet.yawInertia*dt
+  if(a.grounded){
+    a.yawRate*=clamp(Math.hypot(a.vs,a.vx)*5,0,1)
+  }
   a.yaw += a.yawRate*dt
 }
 
-function contact(a,dt) {
-  const n = Math.max(0,a.mass*jet.g-a.air.fh)
-  const cos = Math.cos(a.yaw), sin = Math.sin(a.yaw)
-  const longitudinal = a.vs*cos+a.vx*sin
-  const lateral = a.vx*cos-a.vs*sin
-  const resistance = (.016+a.system.brake*(a.wet?.225:.365))*n/a.mass
-  const speed = Math.max(0,longitudinal-resistance*dt)
-  const slip = lateral - clamp(lateral,-.62*n/a.mass*dt,.62*n/a.mass*dt)
-  a.vs = speed*cos-slip*sin
-  a.vx = speed*sin+slip*cos
-  a.h = a.vh = 0
+function touchdown(a){
+  const g=a.ground
+  const automatic=a.ap.managed
+  if(!a.touch){
+    g.rollout=automatic
+    a.touch = {rate:a.vh,s:a.s,x:a.x,time:a.time,pitch:a.pitch/rad,bank:a.bank/rad,
+      speed:a.air.ias,auto:automatic,power:a.throttle}
+    disconnect(a,true)
+    a.ap.fd=false
+  }
+  if(a.gear<.999)a.ended='起落架未放下'
+  else if(Math.abs(a.bank)>8*rad || a.pitch>12*rad || a.pitch< -.58*rad)a.ended='接地姿态异常'
+  else if(a.vh<(a.challenge?-3.45:-5))a.ended='接地下降率过大'
+  else if(a.challenge&&Math.abs(a.x)>13)a.ended='接地偏离中线'
+  else a.ended=boundary(a,true)
+  g.compressionRate=Math.max(0,-a.vh*.94)
+  // Hard arrivals can rebound before the main trucks accept full load.
+  if(!a.ended&&a.vh< -3.25&&!g.rebounds){
+    g.rebounds++
+    a.vh=-a.vh*.25
+    a.h=0
+    return false
+  }
+  return true
 }
 
 export function step(a, input={}, terrain) {
@@ -101,42 +173,56 @@ export function step(a, input={}, terrain) {
   a.vs += dt*a.air.fs/a.mass
   a.vx += dt*a.air.fx/a.mass
   a.vh += dt*(a.air.fh/a.mass-jet.g)
+  const wasGrounded=a.grounded
+  if(wasGrounded&&a.vh<=0)friction(a,dt)
   a.s += dt*a.vs
   a.x += dt*a.vx
   a.h += dt*a.vh
-  // Wheel contact commits the landing in this simulator. Do not count a
-  // momentary change in lift during rollout as a new takeoff and touchdown.
-  if(a.touch&&a.grounded)a.h=0
+  if(!a.grounded&&a.s<a.region.threshold-100&&a.vs>25)a.arrival=true
   if(a.missed&&a.s>a.region.length+100)a.clearedField=true
   if(a.clearedField&&a.s<a.region.threshold-1400&&a.vs>25){a.missed=false;a.clearedField=false}
   a.time += dt
   a.distance += dt*Math.hypot(a.vs,a.vx)
   a.maxHeight = Math.max(a.maxHeight,a.h)
-  const overRunway = a.s>=0 && a.s<=a.region.length && Math.abs(a.x)<a.region.width/2
-  if (a.h <= 0 && overRunway) {
-    if (!a.grounded) {
-      a.touch = { rate:a.vh, s:a.s, x:a.x, time:a.time, pitch:a.pitch/rad,bank:a.bank/rad,speed:a.air.ias,auto:a.ap.mode==='APP' }
-      if (a.gear < .999) a.ended = '起落架未放下'
-      else if (a.s<a.region.threshold) a.ended='接地过早'
-      else if (Math.abs(a.bank)>8*rad || a.pitch>12*rad || a.pitch< -2*rad) a.ended='接地姿态异常'
-      else if (a.vh < (a.challenge?-3.45:-5)) a.ended='接地下降率过大'
-      else if (a.challenge && Math.abs(a.x)>13) a.ended='接地偏离中线'
-      disconnect(a,true)
-      a.throttle=0
-      a.system.levers.fill(0)
+  const speed=Math.hypot(a.vs,a.vx)
+  const g=a.ground
+  const near=a.s>=0&&a.s<=a.region.length&&Math.abs(a.x)<=a.region.width/2
+  if(a.h<=0&&(wasGrounded||near)){
+    if(!wasGrounded&&!touchdown(a)){
+      wheels(a,dt)
+      return
     }
-    a.grounded = true
-    contact(a,dt)
-    if (!a.ended && a.touch && Math.hypot(a.vs,a.vx)<.5) {
-      a.vs=a.vx=0
-      a.ended = '着陆完成'
+    a.h=a.vh=0
+    a.grounded=true
+    wheels(a,dt)
+    if(!g.afterLanding&&!g.guide&&g.taxi&&(speed>17||Math.abs(a.x)<10&&Math.abs(a.yaw)<.12))g.taxi=false
+    if(!a.ended&&a.pitch>11.5*rad)a.ended='机尾擦地'
+    if(!a.ended)a.ended=boundary(a,!wasGrounded)
+    if(!a.ended&&(a.touch||g.rejected)&&speed<.15&&a.throttle<.025&&a.brake&&a.system.reversePower===0&&a.system.spoiler<.01){
+      a.vs=a.vx=a.yawRate=a.pitch=a.pitchTarget=a.pitchRate=0
+      g.spin.fill(0)
+      a.air=forces(a)
+      a.system.parking=true
+      a.ended=a.touch?'着陆完成':'中断起飞已停稳'
     }
-  } else {
-    if (a.grounded && a.h<=0) a.ended = a.s>a.region.length?'冲出跑道末端':'滑出跑道侧边'
-    a.grounded = false
-    const ground = terrain?.(a.x,a.s) ?? 0
-    if(!a.ended&&a.h<=ground) a.ended=a.descent?(a.s<0?'未到跑道即接地':a.s>a.region.length?'越过跑道末端':'偏出跑道接地'):'接触跑道外地面'
+  }else{
+    a.grounded=false
+    if(wasGrounded){
+      a.system.parking=false
+      a.system.rto=false
+      if(a.ap.thrust==='ARM'){a.ap.at=false;a.ap.thrust=''}
+    }
+    wheels(a,dt)
+    if(a.touch&&a.h>1.5&&a.throttle>.5){
+      a.touch=null
+      a.missed=true
+      a.arrival=false
+      g.noseTime=null
+      g.rebounds=0
+    }
+    if(!near&&a.h<=(terrain?.(a.x,a.s)??0))a.ended=a.descent?(a.s<0?'未到跑道即接地':a.s>a.region.length?'越过跑道末端':'偏出跑道接地'):'接触跑道外地面'
   }
+  checkEnvelope(a,dt)
 }
 
 export function clock() {
