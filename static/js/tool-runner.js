@@ -59,6 +59,23 @@
  pullRoot.toggleAttribute('data-voxel',voxelView);
  bar.open();
  const isFullscreen=()=>document.body.classList.contains('tool-runtime-fullscreen');
+ // The two standalone articles predate spatial templates. Limit the phone
+ // layout to television viewers, leaving other tools and desktop windows alone.
+ const tvTitles=new Set(['直播电视','电视直播 · 央视与卫视','世界电视 · 全球直播']);
+ let tvSession=null;
+ async function lockTV(session){
+  if(!session||tvSession!==session||!screen.orientation?.lock)return;
+  try{
+   await screen.orientation.lock('landscape');
+   if(tvSession===session)session.locked=true;
+   else if(!tvSession)screen.orientation.unlock();
+  }catch(_){ /* The viewport still rotates in CSS. */ }
+ }
+ function releaseTV(){
+  if(tvSession?.locked)try{screen.orientation.unlock();}catch(_){}
+  tvSession=null;
+  root.removeAttribute('data-tv-landscape');
+ }
  function setFullscreen(on){
   if(isFullscreen()===on)return;
   BSActionDropdown.close(more);
@@ -67,21 +84,29 @@
   fullscreen.hidden=on;
   exit.hidden=!on;
   if(on){
+   if(tvTitles.has(meta?.title)&&Math.min(innerWidth,innerHeight)<=760&&(navigator.maxTouchPoints>0||matchMedia('(pointer: coarse)').matches)){
+    tvSession={};
+    root.setAttribute('data-tv-landscape','');
+   }
    bar.close();
    if(frame)frame.focus({preventScroll:true});
   }else{
+   releaseTV();
    bar.open();
    fullscreen.focus({preventScroll:true});
   }
  }
  // Fullscreen the host, never its sandbox, so the exit and back actions stay
  // reachable. Embedded webviews without this API use the same in-page mode.
- fullscreen.onclick=()=>{
+ fullscreen.onclick=async()=>{
   setFullscreen(true);
+  const current=tvSession;
   if(document.fullscreenEnabled&&!document.fullscreenElement){
-   document.documentElement.requestFullscreen().catch(()=>{ /* keep in-page mode */ });
+   try{await document.documentElement.requestFullscreen();}catch(_){ /* keep in-page mode */ }
   }
+  lockTV(current);
  };
+ window.addEventListener('pagehide',()=>{if(tvSession)setFullscreen(false);});
  function leaveFullscreen(){
   if(document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
   setFullscreen(false);

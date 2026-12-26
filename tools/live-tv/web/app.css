@@ -2063,7 +2063,7 @@ kbd {
   .hud-btn { width: 26px; height: 26px; flex-shrink: 0; }
   .hud-btn svg { width: 14px; height: 14px; }
   #btn-pip { display: none; }
-  .video-stage:fullscreen #btn-pip { display: inline-flex; }
+  .video-stage:fullscreen #btn-pip, .video-stage[data-tv-landscape] #btn-pip { display: inline-flex; }
 
   .stage-footer {
     padding: 8px 12px;

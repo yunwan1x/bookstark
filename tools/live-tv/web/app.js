@@ -3020,11 +3020,20 @@
 
     $('btn-pip').onclick = togglePip;
 
-    $('btn-fullscreen').onclick = () => {
-      const stage = $('video-stage');
-      const slot = activeSlotObj();
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else stage.requestFullscreen?.().catch(() => slot?.video?.webkitEnterFullscreen?.());
+    const stage = $('video-stage');
+    const togglePhone = phoneFullscreen(stage, $('btn-fullscreen'), resetHudHideTimer);
+    $('btn-fullscreen').onclick = async () => {
+      if (togglePhone()) return;
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        try { await exit?.call(document); } catch {}
+        return;
+      }
+      const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
+      try {
+        if (request) return await request.call(stage);
+      } catch {}
+      try { activeSlotObj()?.video?.webkitEnterFullscreen?.(); } catch {}
     };
 
     window.addEventListener('beforeunload', () => {
@@ -3055,7 +3064,6 @@
     $('btn-next-channel').onclick = () => stepChannel(1);
 
     // HUD auto-hide mouse activity
-    const stage = $('video-stage');
     stage.addEventListener('mousemove', resetHudHideTimer);
     stage.addEventListener('touchstart', resetHudHideTimer, { passive: true });
 

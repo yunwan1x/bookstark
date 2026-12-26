@@ -1,0 +1,24 @@
+#world-fullscreen:not([hidden]) {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #ffffff42;
+  background: #0009;
+  color: white;
+  touch-action: manipulation;
+}
+#world-fullscreen svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+#video[controlslist~=nofullscreen]::-webkit-media-controls-fullscreen-button { display: none; }
+@media (orientation: portrait) {
+  #player[data-tv-landscape] #world-fullscreen {
+    top: 8px;
+    right: max(8px, env(safe-area-inset-bottom));
+  }
+}

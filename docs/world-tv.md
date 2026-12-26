@@ -18,3 +18,16 @@
 - 默认订阅源 `https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8` 及内置 `iptv-org.github.io` 预设源由前端触发，优先经 `/api/proxy/fetch` 拉取；仅在独立离线运行或代理不可达时回退浏览器直连。
 - 用户手动点击「立即拉取」时附带 `refresh=1`，强制服务端向 GitHub 复检更新；打开工具超过配置周期（默认 6 小时）时自动触发刷新。
 - 非白名单的自定义 HTTPS M3U 源继续由浏览器直接请求；导入本地 `.m3u` 仍保存在个人私有工具空间中。
+
+## 手机横屏与独立版
+
+内置直播电视与市场安装包使用 `tools/live-tv/web/phone-fullscreen.js` 和同目录的 CSS。手机上点击播放器全屏时，优先申请原生全屏并尝试锁定横屏。竖屏视口下旋转整个播放器，保留播放控件和多画面布局。设备横置后自动取消这层旋转。工具顶部的全屏按钮由 `tool-runner.js` 单独处理，保留下拉工具栏。
+
+两个独立 HTML 工具仍在原文章上发布。要复现本次改动，从对应市场历史版本取出原始 HTML，分别存为 `237.html`（电视直播 1.0.7）和 `239.html`（世界电视 1.0.2）。在仓库根目录执行以下命令。生成脚本只处理本地文件，不连接市场。
+
+```bash
+python3 tools/live-tv/articles/prepare.py /path/to/originals /path/to/output
+node tools/live-tv/tests/fullscreen.cjs /path/to/output
+```
+
+测试需要 Playwright 和 Chromium。省略目录时只测内置版。测试拦截外部请求，不依赖直播源是否在线。
