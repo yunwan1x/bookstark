@@ -15,6 +15,7 @@ export function cues(a,touch){
   if(a.touch){
     if(!a.grounded)return '接地弹跳 · 暂时离地'
     if(a.throttle>.02)return touch?'请收油至慢车 · 再使用反推':'按 I 收油至慢车 · 检查扰流板和制动'
+    if(a.ground.exitArmed)return '减速后自动转出跑道 · 操作方向或刹车可接管'
     if(a.vs<5)return '保持制动，等待停稳'
     if(s.reverse)return '反推工作 · '+(a.brake?'保持制动':'同时使用刹车')
     if(s.autobrake)return '自动刹车 '+s.autobrake+' 档 · 可加反推'
@@ -54,6 +55,8 @@ export function landingHUD(a,analysis,focused){
   $('modeLine').textContent=!s.bus?'电源断开':s.hyd<=.5?'液压低':s.feed.includes(false)?'供油中断':
     [p.cmd?'CMD':'手动',...annunciations(a).active].filter(Boolean).join('  ')
   if(!visible)return
+  $('exitTaxi').hidden=!roll
+  $('exitTaxi').textContent=a.ground.exitArmed?'取消自动脱离':'自动脱离至 P'+(a.ground.stand+1)
   $('arrival').textContent=a.region.airport+'  '+a.region.runway
   const remaining=Math.max(0,a.region.length-a.s)
   $('phase').textContent=roll?'接地滑跑':p.mode==='GA'?'复飞':a.h<15.5?'拉平':p.managed?'辅助着陆':p.mode==='APP'?'APP 引导':p.cmd?p.mode+' · '+p.vertical:a.challenge?'偏航挑战':'手动进近'
@@ -74,7 +77,7 @@ export function landingHUD(a,analysis,focused){
   $('goAround').disabled=roll?!a.grounded||a.vs<4:p.mode==='GA'
 }
 export function landingReport(a){
-  const t=a.touch
+  const t=a.touch||a.landing
   const success=a.ended==='着陆完成'
   const feedback={
     '中断起飞已停稳':'已在跑道内停稳。可以继续滑行或停机离座。',
@@ -99,6 +102,6 @@ export function landingReport(a){
     t.s-a.region.threshold>900?'接地点较远，下次减少拉杆时间。':'已在跑道内停稳。'):feedback[a.ended]||''
   const stats=[['接地方式',t.auto?'辅助着陆':a.ap.assisted?'手动接管':'手动'],['接地质量',a.ground.rebounds?'弹跳':t.rate< -3?'偏重':t.power>.02?'带油门接地':t.rate< -2?'较重':'平稳'],['接地速度',round(t.speed)+' kt'],
     ['接地下降率',round(t.rate*feet*60)+' ft/min'],['距入口',round(t.s-a.region.threshold)+' m'],['中线偏差',side(t.x)],
-    ['滑跑距离',round(a.s-t.s)+' m'],['剩余跑道',round(Math.max(0,a.region.length-a.s))+' m']]
+    ['滑跑距离',round((t.rollEnd??a.s)-t.s)+' m'],['剩余跑道',round(Math.max(0,a.region.length-(t.rollEnd??a.s)))+' m']]
   return {tip,stats}
 }

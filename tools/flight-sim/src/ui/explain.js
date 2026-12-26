@@ -43,7 +43,12 @@ const tools={
   parking:['驻车制动','停稳后设置，开始滑行前解除。'],
   startup:['辅助启动','依次接通电源、启动 APU 和四台发动机。再次点击可取消。'],
   idle:['全部慢车','将四台发动机的油门手柄收至慢车位置。'],
-  taxi:['辅助滑行','沿模拟 A1 滑行至 07R。操作转向、油门或刹车可接管。'],
+  taxi:['辅助滑行','沿黄线开往跑道或返回机位。操作转向、油门或刹车可接管。'],
+  journey:['全程辅助','从机位启动，经推出、起飞、绕场和自动进近，滑回机位关车。可以随时手动接管。'],
+  stand:['返回机位','在转向停机位前切换 P1 和 P2。出发位置保持不变。'],
+  shutdown:['关车','停稳并设置驻车后，关闭四台发动机，接通客舱地面电源。'],
+  exitTaxi:['脱离跑道','接地后减速，收妥反推并进入前方可用出口，沿黄色引导线返回机位。'],
+  push:['牵引车推出','在机位联接前轮牵引杆。推出中可点按暂停或恢复，脱离前油门锁定。'],
   lineup:['准备起飞','在跑道对正后退出落地滑行，重新检查起飞构型。'],
   belts:['系好安全带 · SEAT BELTS','循环切换关、自动、开。自动档根据驻车、飞行高度和构型点亮全舱标志。'],
   emergency:['应急照明 · EMER LIGHTS','循环切换关、预位、开。预位后遇主电源中断，备用电源点亮撤离路径。'],
@@ -88,6 +93,7 @@ export function describeControl(a,code){
       i===3?'待应答 '+pending+'/3':c.calls[i]?'等待应答':'待命')
   }
   if(key==='ack')return paired(zones[i]+'乘务应答','确认收到驾驶舱呼叫，并清除本区提示。',c.calls[i]?'等待应答':'未呼叫')
+  if(key==='upperLight')return paired('上层照明 · '+lights[i],'调节上层商务舱灯带和内梯照明，乘务呼叫与前舱共用。',servicePower(a)?lights[c.upperLight]:'断电')
   if(key==='lighting')return paired(zones[Math.floor(i/4)]+'照明 · '+lights[i%4],'设置本区的顶灯和环境照明。其他区域保持原档位。',servicePower(a)?lights[c.levels[Math.floor(i/4)]]:'断电')
   const states={
     disconnect:p.cmd||p.at||a.ground.guide||a.ground.rollout?'可接管':'手动',fd:on(p.fd),at:p.at?(p.thrust||'速度控制'):'未接通',cmd:on(p.cmd),

@@ -12,11 +12,13 @@ const result=await build({
   stdin:{contents:`
     export * as T from 'three'
     export {makeWing,bending} from './src/render/wings.js'
+    export {upholsteryBatch} from './src/render/upholstery.js'
+    export {rounded} from './src/render/interior-materials.js'
     export {makeGear} from './src/render/undercarriage.js'`,resolveDir:resolve('.')},
   alias:{three:resolve('../../static/vendor/three/0.185.1/three.module.min.js')},
-  bundle:true,write:false,format:'esm',platform:'node'
+  bundle:true,write:false,format:'esm',platform:'node',loader:{'.webp':'empty'}
 })
-const {T,makeWing,bending,makeGear}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'))
+const {T,makeWing,bending,makeGear,upholsteryBatch,rounded}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'))
 const mats=new Proxy({},{get:(o,key)=>o[key]??=new T.MeshBasicMaterial()})
 
 test('moving wing panels bend vertically without drifting off their hinges',()=>{
@@ -86,5 +88,46 @@ test('each scissor link stays pinned at full droop and compression',()=>{
       const low=bot.localToWorld(new T.Vector3(0,.275,0))
       assert.ok(high.distanceTo(low)<.0001)
     }
+  }
+})
+
+test('interior panel bevels fit their mechanical bounds and retain valid UVs',()=>{
+  for(const [w,h,d,r] of [[28,18,3,1.12],[9,278,27,3],[7,10,6,2],[1,1,1,.16]]){
+    const geo=rounded(w,h,d,r)
+    geo.computeBoundingBox()
+    const size=geo.boundingBox.getSize(new T.Vector3())
+    assert.ok(size.distanceTo(new T.Vector3(w,h,d))<.0001)
+    for(const v of geo.attributes.uv.array)assert.ok(v>=-.0001&&v<=1.0001)
+    for(const v of geo.attributes.normal.array)assert.ok(Number.isFinite(v))
+  }
+})
+
+test('seat detail changes keep every row, tint and transform while walking',()=>{
+  const root=new T.Group()
+  root.userData.rows=[]
+  const batch=upholsteryBatch(root,(_,options)=>new T.MeshStandardMaterial(options))
+  for(let row=0;row<28;row++){
+    batch.add('back',.46,.99,row,.54,.75,.19,.14,row%2?0xff0000:0x0000ff)
+  }
+  batch.build()
+  assert.equal(root.children.length,2)
+  const [near,far]=root.children
+  assert.ok(near.geometry.index.count>far.geometry.index.count)
+  for(const z of [-20,0,11,11.1,28,50,12]){
+    root.userData.rows[0](z)
+    const ids=new Set(),m=new T.Matrix4(),color=new T.Color()
+    for(const part of root.children){
+      assert.equal(part.visible,part.count>0)
+      for(let i=0;i<part.count;i++){
+        part.getMatrixAt(i,m)
+        part.getColorAt(i,color)
+        const row=m.elements[14]
+        ids.add(row)
+        assert.equal(part===near,Math.abs(row-Math.round(z*2)/2)<6.2)
+        assert.equal(color.getHex(),row%2?0xff0000:0x0000ff)
+      }
+    }
+    assert.equal(ids.size,28)
+    assert.equal(near.count+far.count,28)
   }
 })

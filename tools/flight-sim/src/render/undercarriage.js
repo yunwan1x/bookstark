@@ -182,7 +182,7 @@ export function makeGear(m) {
       const free=clamp(a.h/2,0,1)
       // Undo the body's pitch and bank at contact so both axles lie flat.
       bogie.rotation.set(-a.pitch*(1-free)+(nose?0:(wing?.155:.056))*free,
-        nose?-a.ground.steer:0,a.bank*(1-free),'ZXY')
+        nose?-a.ground.steer:wing?0:-a.ground.bodySteer,a.bank*(1-free),'ZXY')
       const y=.852-height,half=(.722+extension)/2
       const depth=Math.sqrt(length**2-half**2)
       const fold=Math.atan2(depth,half)

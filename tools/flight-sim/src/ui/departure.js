@@ -1,22 +1,28 @@
+import {canChangeStand} from '../sim/taxiways.js'
 import {feet,knots} from '../sim/aero.js'
-import {takeoffSpeeds,departureWarning} from '../sim/runway.js'
+import {takeoffSpeeds,departureWarning,atStand} from '../sim/runway.js'
 import {annunciations,unavailable} from '../sim/guidance.js'
 
 const $=id=>document.getElementById(id)
 export function departureCue(a,mobile){
   const s=a.system,g=a.ground
   if(!a.grounded||a.touch)return ''
+  if(g.tug)return g.tug.paused?'牵引暂停 · 点继续推出':g.tug.phase==='connect'?'正在连接牵引杆':g.tug.phase==='tow'?'牵引车推出中 · 空格暂停':'驻车制动已设置 · 等待撤离'
+  if(a.journey?.phase==='off')return '关车完成 · 按 J 或点离座，沿上层内梯下机'
   if(g.rejected)return s.braking?'正在中断起飞 · RTO 自动制动':'中断起飞 · 保持刹车，按需使用反推'
   if(g.sequence)return s.apuSpeed<1?'APU 启动中 · 可用 4× 加速':'正在顺序启动发动机 · 保持驻车'
   if(!s.bus)return '接通电瓶，启动 APU，或使用辅助启动'
   if(s.feed.some((on,i)=>!on||s.tank[i]<=0))return '供油中断 · 检查各台油泵和剩余油量'
   if(s.idle.includes(0)||s.start.includes(true))return s.apuSpeed<1?'启动 APU · 等待供气就绪':'逐台启动发动机 · 检查 N1'
   if(unavailable(a))return unavailable(a)
+  if(g.guide)return '沿黄线滑往 '+(g.afterLanding?'P'+(g.stand+1):a.region.runway)+' · 操纵方向、油门或刹车可接管'
+  if(g.afterLanding&&atStand(a))return s.parking?'停稳 · 关车后可离座':'收油停稳，设置驻车制动'
   if(g.afterLanding)return s.parking?'解除驻车后可继续滑行':'保持低速 · 沿黄色标线滑出跑道'
-  if(g.guide)return '辅助滑行至 07R · 操作转向、油门或刹车可接管'
+  if(a.journey&&!g.pushed)return '检查驻车制动 · 请求牵引车推出'
+  if(g.pushed&&g.taxi)return '手轮转弯 · Q / E 脚舵微调 · 可选辅助滑行'
   if(g.taxi&&a.cold&&a.x< -55)return '沿 A1 滑行 · 可选辅助滑行至跑道'
   if(s.parking)return '驻车制动已设置 · 确认构型后解除'
-  if(g.taxi)return '沿黄色引导线转弯 · 对正 07R'
+  if(g.taxi)return '沿黄色引导线转弯 · 对正 '+a.region.runway
   const warn=departureWarning(a)
   if(warn)return warn
   const {v1,vr}=takeoffSpeeds(a)
@@ -36,24 +42,34 @@ export function departureHUD(a,hidden){
   if(!visible)return
   const speed=Math.hypot(a.vs,a.vx)*knots
   const incomplete=s.idle.some((t,i)=>t!==1||!s.feed[i]||s.tank[i]<=0)
-  const starting=incomplete||s.apu||s.parking&&a.cold&&g.taxi&&!g.afterLanding
+  const starting=!g.tug&&(incomplete||s.apu||s.parking&&a.cold&&g.taxi&&!g.afterLanding&&!a.full)
+  const canPush=a.journey&&!g.pushed&&!g.afterLanding
+  const parked=atStand(a)&&g.afterLanding&&s.parking
+  const off=a.journey?.phase==='off'
   const {v1,vr,v2}=takeoffSpeeds(a)
-  const stage=g.rejected?'中断起飞':g.guide?'辅助滑行':starting?'启动检查':g.taxi?'地面滑行':'起飞准备'
+  const stage=off?'已关车':g.tug?'地面牵引':parked?'已到机位':g.rejected?'中断起飞':g.guide?'辅助滑行':starting?'启动检查':g.taxi?'地面滑行':'起飞准备'
   $('groundPhase').textContent=stage
   $('groundSpeed').textContent='GS '+Math.round(speed)+' kt'
-  $('groundData').textContent=g.rejected?'余长 '+Math.round(a.region.length-a.s)+' m':starting?
+  $('groundData').textContent=g.tug?'TOW   '+Math.round(g.tug.travel)+' / '+Math.round(g.tug.total)+' m':g.guide?'剩余 '+Math.round(g.remaining)+' m  '+(g.afterLanding?'A'+(g.exit+1)+' → P'+(g.stand+1):'A1 → '+a.region.runway):g.rejected?'余长 '+Math.round(a.region.length-a.s)+' m':starting?
     'APU '+Math.round(s.apuSpeed*100)+'%   HYD '+Math.round(s.hyd*100)+'%':
     g.taxi?'HDG '+Math.round((a.region.magnetic+a.yaw*180/Math.PI+360)%360)+'°   '+a.region.runway:
     'V1 '+v1+'   VR '+vr+'   V2 '+v2
-  $('engineControls').hidden=!starting
+  $('engineControls').hidden=!starting||off||a.journey?.auto===true
   $('departControls').hidden=g.rejected||incomplete||g.taxi
-  $('standControls').hidden=speed>2||g.rejected
+  $('standControls').hidden=speed>2||g.rejected||!!g.tug||off||!!a.journey?.auto
   $('rollControls').hidden=speed<25&&!g.rejected
   $('lineup').hidden=!g.afterLanding||Math.abs(a.x)>12||Math.cos(a.yaw)<.985
-  $('guideTaxi').hidden=g.afterLanding||!g.taxi||!a.cold||incomplete
-  $('guideTaxi').textContent=g.guide?'接管滑行':'辅助滑行至 07R'
+  $('guideTaxi').hidden=!g.taxi||incomplete||canPush||parked||!!g.tug||!!a.journey?.auto
+  $('guideTaxi').textContent=g.guide?'接管滑行':'辅助滑行至 '+(g.afterLanding?'P'+(g.stand+1):a.region.runway)
+  $('push').hidden=!g.tug&&(!canPush||g.sequence||!s.bus)
+  $('push').textContent=g.tug?(g.tug.paused?'继续推出':'暂停牵引'):'请求推出'
+  $('shutdown').hidden=!parked||off||incomplete
+  $('turnControls').hidden=incomplete||!!g.tug||speed>36||s.parking||g.rejected
+  const angle=Math.round(g.steer*180/Math.PI)
+  $('steerAngle').textContent=(angle===0?'':angle>0?'右 ':'左 ')+Math.abs(angle)+'°'
+  $('brakeHeat').textContent=g.temps.map(Math.round).join(' / ')+'°C'
   $('groundMode').textContent=g.rejected?(s.braking?'RTO  ·  BRAKING':'MANUAL BRAKE'):
-    s.parking?'PARK BRAKE':g.taxi?(g.afterLanding?'TAXI   /   ':'A1   /   ')+a.region.runway:
+    g.tug?(g.tug.paused?'HOLD':g.tug.phase.toUpperCase()):s.parking?'PARK BRAKE':g.taxi?(g.afterLanding?'TAXI   /   ':'A1   /   ')+a.region.runway:
     [...annunciations(a).active.filter(Boolean),p.at&&p.thrust==='ARM'?'A/T ARM':'',s.rto?'RTO':''].filter(Boolean).join('  ')||'MANUAL'
   const states={parking:s.parking,rto:s.rto,at:p.at,ga:p.mode==='TO',battery:s.battery,apu:s.apu,reverse:s.reverse,
     taxi:g.guide,startup:g.sequence,brake:s.manualBrake}
@@ -76,4 +92,18 @@ export function climbCue(a){
   if(a.vh>0&&a.gearTarget&&a.h>5)return '上升率为正 · 按 G 收起起落架'
   if(a.flapTarget>0&&a.h>120&&a.air.ias>(a.flapTarget===20?185:210))return '加速爬升 · 按 F 收小襟翼'
   return ''
+}
+
+const phaseLabel={stand:'停机位',start:'启动检查',push:'推出',taxi:'离场滑行',takeoff:'跑道起飞',
+  climb:'爬升',cruise:'本场巡航',descend:'下降',approach:'进近',roll:'接地滑跑',return:'返回机位',park:'停靠',off:'关车完成',done:'航程完成'}
+export function journeyHUD(a,hidden){
+  const g=a.ground,j=a.journey,bar=$('journeyPanel')
+  bar.hidden=hidden||(!j&&!g.afterLanding&&!a.touch)
+  if(bar.hidden)return
+  $('leg').textContent=j?phaseLabel[j.phase]:a.touch?'接地':'滑回'
+  $('elapsed').textContent=Math.floor(a.time/60)+'′'+String(Math.floor(a.time%60)).padStart(2,'0')+'″'
+  $('returnStand').hidden=!canChangeStand(a)
+  $('returnStand').textContent='机位 P'+(g.stand+1)+' ⇄'
+  $('tripPilot').hidden=!j||!j.auto&&j.phase!=='stand'
+  $('tripPilot').textContent=j?.auto?'手动接管':'全程辅助'
 }

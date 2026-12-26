@@ -40,6 +40,86 @@ try{
       await interactions(p,id,base)
       continue
     }
+    if(id==='journey'){
+      const capture=async(name,goal,camera,clean=false)=>{
+        const report=await p.evaluate(args=>window.tripFrame(...args),[goal,camera,clean])
+        console.log(name,report.phase,report.ended,report.reason,report.zone,report.time)
+        assert.equal(report.ended,'')
+        if(name)await p.screenshot({path:base+'/'+name+'.png',timeout:90000,animations:'disabled'})
+        return report
+      }
+      await p.locator('#circuit').click()
+      await p.waitForSelector('#walkAct',{timeout:90000})
+      await p.evaluate(()=>window.stopClock())
+      const walkFor=async seconds=>p.evaluate(t=>window.walkFrame('',t),seconds)
+      const act=()=>p.locator('#walkAct').click()
+      await capture('boarding-stand')
+      await act()
+      assert.equal((await walkFor(20)).walk.zone,'cabin')
+      await act()
+      assert.equal((await walkFor(44)).walk.zone,'upper')
+      await act()
+      await capture('trip-start')
+      await p.setViewportSize({width:390,height:844})
+      await capture('trip-mobile')
+      await p.setViewportSize({width,height:Math.round(width*9/16)})
+      await p.locator('#tripPilot').click()
+      await capture('trip-tug','tug','external',true)
+      await capture('trip-taxi','taxi','cockpit')
+      await p.locator('#speed').click()
+      assert.equal(await p.locator('#speed').innerText(),'2×')
+      await capture('trip-cruise','cruise','external')
+      await p.locator('#returnStand').click()
+      await p.mouse.move(0,0)
+      await p.evaluate(()=>{document.getElementById('notice').hidden=true})
+      await capture('trip-roll','roll','cockpit')
+      await capture('trip-exit','exit','external',true)
+      await capture('trip-stand','stand-in','external',true)
+      const done=await capture('trip-off','off','cockpit')
+      assert.equal(done.phase,'off')
+      assert.ok(Math.abs(done.station-366)<1)
+      assert.ok(done.landing&&done.landing.rate<0)
+      await p.locator('#leave').click()
+      await p.waitForSelector('#walkAct')
+      assert.equal((await walkFor(70)).walk.zone,'apron')
+      const landed=await capture('trip-end')
+      assert.equal(landed.phase,'done')
+      assert.equal(landed.time,done.time)
+      continue
+    }
+    if(id==='cabindecks'){
+      await p.evaluate(()=>window.setup('cruise',true))
+      await p.evaluate(()=>window.review('seat-pilot'))
+      await p.locator('[data-seat="passenger"]').click()
+      await p.waitForSelector('#servicePanel')
+      const frame=async (name,zone)=>{
+        await p.locator('[data-zone="'+zone+'"]').click()
+        assert.equal(await p.locator('[data-zone="'+zone+'"]').getAttribute('aria-pressed'),'true')
+        await p.evaluate(()=>window.simulate(0))
+        await snap(name)
+      }
+      await frame('inspect-upper',3)
+      await p.locator('[data-station="crew"]').click()
+      await p.locator('[data-cabin="upperLight:1"]').click()
+      const state=await p.evaluate(()=>window.simulate(12))
+      assert.equal(state.system.cabin.upperLight,1)
+      assert.deepEqual(state.system.cabin.levels,[3,3,3])
+      await snap('upper-dim')
+      await frame('inspect-first',4)
+      await frame('inspect-economy',2)
+      continue
+    }
+    if(id==='nightdeck'){
+      await p.evaluate(()=>window.setup('final'))
+      await snap('finish-night','seat-pilot','clean')
+      await snap('finish-night-power','seat-power','clean')
+      continue
+    }
+    if(id==='finishes'){
+      await p.evaluate(()=>window.setup('takeoff',true))
+      for(const id of ['modes','power','wide','ceiling','pilot','fmc'])await snap('finish-'+id,'seat-'+id,'clean')
+      continue
+    }
     if(id==='labels'){
       await p.evaluate(()=>window.setup('final',true))
       const found=new Set()
@@ -144,7 +224,7 @@ try{
       await snap('plan')
       continue
     }
-    if(['walk','interior','boarding','hall','character'].includes(id)){
+    if(['walk','interior','boarding','hall','character','upper','materials'].includes(id)){
       await p.evaluate(()=>window.prepareExplore())
       const frame=async (name='',place='',time=0,settings={})=>{
         const state=await p.evaluate(args=>window.walkFrame(...args),[place,time,settings])
@@ -155,7 +235,25 @@ try{
         return state
       }
       const key=code=>p.keyboard.press(code)
-      if(id==='character'){
+      if(id==='materials'){
+        await key('h')
+        await frame('finish-pair','upper',0,{first:true,z:-26.9,yaw:2.235,pitch:-.373})
+        await frame('finish-upper','upper',0,{first:true,pitch:-.172})
+        await frame('finish-first','first',0,{first:true})
+        await frame('finish-economy','cabin',0,{first:true,z:8.31,yaw:2.24,pitch:-.32})
+        await frame('finish-stairs','landing',0,{first:true})
+      }else if(id==='upper'){
+        await key('h')
+        await frame('nose-suite','first',0,{first:true})
+        await frame('first-back','first',0,{first:true,z:-33.18,yaw:Math.PI})
+        await frame('lower-business','cabin',0,{first:true,z:-26.43,yaw:Math.PI,pitch:-.151})
+        await frame('upper','upper',0,{first:true,pitch:-.172})
+        await frame('upper-pair','upper',0,{first:true,z:-26.9,yaw:2.235,pitch:-.373})
+        await frame('upper-back','upper',0,{first:true,z:-13.05,yaw:0,pitch:-.125})
+        await frame('stairs-inside','landing',0,{first:true})
+        await frame('upper-walk','upper',0,{first:false,z:-22.56,pitch:-.02,blend:1,phase:.46})
+        await frame('main-stairs','cabin',0,{first:true,z:-5.44,yaw:.409})
+      }else if(id==='character'){
         await key('h')
         await frame('climb-side','stairs',0,{x:-8.92,z:-27.7,height:2.657,zone:'stairs',yaw:2.87,pitch:-.12,blend:1,phase:.76})
         await frame('captain','captain')

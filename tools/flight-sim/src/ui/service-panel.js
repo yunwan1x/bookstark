@@ -9,7 +9,7 @@ export function servicePanel(el,operate,observe){
   let zone=0,station='pilot',aircraft,previous
   el.innerHTML=
     '<div class="serviceTitle"><strong>客舱观察</strong><small></small><button id="foldService" aria-expanded="true">收起</button></div>'+
-    row(buttons('zone',zones))+
+    row(buttons('zone',[...zones,'上层','头等']))+
     '<div class="cabinState"></div>'+
     '<div class="serviceWarning" role="status" hidden></div>'+
     row(buttons('station',['驾驶舱','乘务面板'],i=>i?'crew':'pilot'))+
@@ -18,6 +18,7 @@ export function servicePanel(el,operate,observe){
     '<h4>呼叫乘务员</h4>'+row(buttons('cabin',[...zones,'全舱'],i=>'call:'+i))+
     '<h4>全舱广播</h4>'+row(buttons('cabin',announcementNames.slice(0,4),i=>'pa:'+i))+
     '</section><section class="crewService"><h4>分区照明</h4>'+zones.map(lampRow).join('')+
+    row('<span>上层</span>',buttons('cabin',lights,j=>'upperLight:'+j))+
     '<h4>乘务应答</h4>'+row(buttons('cabin',zones,i=>'ack:'+i),'<button data-cabin="crewEmergency">应急灯</button>')+
     '</section>'
   const all=[...el.querySelectorAll('button')]
@@ -34,17 +35,17 @@ export function servicePanel(el,operate,observe){
   function draw(a){
     if(aircraft!==a){aircraft=a;station='pilot';zone=0;previous=null;fold(false)}
     const c=a.system.cabin,power=servicePower(a),lit=seatBelts(a),emergency=emergencyOn(a)
-    const signature=[zone,station,power,emergencyStatus(a),c.belts,c.emergency,lit,emergency,c.crewEmergency,...c.calls,...c.levels,c.message].join()
+    const signature=[zone,station,power,emergencyStatus(a),c.belts,c.emergency,lit,emergency,c.crewEmergency,...c.calls,...c.levels,c.upperLight,c.message].join()
     if(signature===previous)return
     previous=signature
-    query('small').textContent=power?'顶灯 · '+lights[c.levels[zone]]:'客舱电源断开'
+    query('small').textContent=power?'顶灯 · '+lights[zone===3?c.upperLight:c.levels[zone===4?0:zone]]:'客舱电源断开'
     const warning=query('.serviceWarning')
     warning.hidden=!c.crewEmergency&&power&&c.emergency!==0
     warning.textContent=c.crewEmergency||!power?'应急照明 · '+emergencyStatus(a):'应急照明未预位'
     query('.pilotService').hidden=station!=='pilot'
     query('.crewService').hidden=station!=='crew'
     query('.cabinState').innerHTML=['安全带','应急灯','乘务呼叫'].map((title,i)=>
-      '<span class="'+([lit,emergency,c.calls[zone]][i]?'lit':'')+'">'+title+'</span>').join('')
+      '<span class="'+([lit,emergency,c.calls[zone>=3?0:zone]][i]?'lit':'')+'">'+title+'</span>').join('')
     query('[data-cabin="belts"]').textContent='安全带 · '+beltModes[c.belts]
     query('[data-cabin="emergency"]').textContent='应急灯 · '+exitModes[c.emergency]
     for(const button of all){
@@ -53,6 +54,7 @@ export function servicePanel(el,operate,observe){
       if(d.station)select(button,d.station===station)
       if(!d.cabin)continue
       const [key,index]=d.cabin.split(':'),n=Number(index)
+      if(key==='upperLight')select(button,power&&c.upperLight===n)
       if(key==='lighting')select(button,power&&c.levels[Math.floor(n/4)]===n%4)
       if(key==='call'||key==='ack')select(button,n===3?c.calls.every(Boolean):c.calls[n])
       if(key==='pa')select(button,n===c.message)

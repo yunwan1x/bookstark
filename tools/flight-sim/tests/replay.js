@@ -45,7 +45,7 @@ window.review=async (camera,action)=>{
     }
   }
   if(station){chooseSeat(station);config.assist=true}
-  const wantClean=!analysis&&!station
+  const wantClean=!analysis&&(!station||action==='clean')
   if(page==='flight' && app.classList.contains('clean')!==wantClean)onAction('KeyH')
   if(page==='flight')hud()
   if(view==='cockpit')display(a)
@@ -87,4 +87,22 @@ window.walkFrame=async (place='',seconds=0,options={})=>{
   render.frame(a,view,false,false,false,walk)
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
   return {walk,view,s:a.s,throttle:a.throttle}
+}
+
+window.tripFrame=(goal='',camera='',clean=false)=>{
+  cancelAnimationFrame(frameID)
+  if(camera)setView(camera)
+  for(let i=0;goal&&i<1500*120&&!a.ended;i++){
+    const phase=a.journey.phase
+    if(phase===goal||(goal==='tug'&&a.ground.tug?.travel>42)||
+      (goal==='exit'&&phase==='return'&&Math.abs(a.x)>26)||
+      (goal==='stand-in'&&phase==='return'&&Math.abs(a.x)>269))break
+    step(a,{},world.surface)
+  }
+  app.classList.toggle('clean',clean)
+  hud()
+  if(view==='cockpit')display(a)
+  render.frame(a,view,false,false,false,walk)
+  return {phase:a.journey.phase,ended:a.ended,station:a.s,x:a.x,time:a.time,
+    reason:a.journey.note,automatic:a.journey.auto,landing:a.landing,zone:walk?.zone}
 }

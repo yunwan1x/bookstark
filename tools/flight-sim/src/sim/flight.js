@@ -1,11 +1,15 @@
 import { autopilot, guidance, armApproach, disconnect } from './guidance.js'
 import { groundState, taxiGuide, steering, friction, wheels, boundary } from './runway.js'
+import {initJourney,journeyInput,updateJourney,taxiAfterLanding} from './journey.js'
+import {towStep} from './pushback.js'
 import { initFmc } from './fmc.js'
 import { systems, actuators, command, electrical } from './systems.js'
 import { regions, rad } from './regions.js'
 import { jet, clamp, forces, controlMoments, checkEnvelope, atmosphere, polar, maxThrust } from './aero.js'
 
 export const scenarios = {
+  circuit:{name:'香港 · 全程飞行',region:regions.hk,s:226,x:-325,h:0,v:0,yaw:-90,flaps:0,gear:1,mass:286000,cold:true,full:true},
+  circuitJP:{name:'羽田 · 全程飞行',region:regions.tokyo,s:226,x:325,h:0,v:0,yaw:90,flaps:0,gear:1,mass:286000,cold:true,full:true},
   takeoff: {name:'香港 · 跑道起飞', region:regions.hk, s:295, x:0, h:0, v:0, flaps:20, gear:1, mass:318000},
   start: {name:'香港 · 启动与滑行', region:regions.hk, s:77,x:-173.5,h:0,v:0,yaw:90,flaps:0,gear:1,mass:318000,cold:true},
   bay: {name:'香港 · 海湾飞行', region:regions.hk, s:24500, x:4140, h:1575, v:134, flaps:0, gear:0, mass:305000, yaw:-145},
@@ -51,6 +55,7 @@ export function createFlight(id='takeoff', options={}) {
     a.vh = p.v*Math.sin(gamma)
   }
   a.ground=groundState(a)
+  initJourney(a,options)
   a.system=systems(a)
   a.system.levers.fill(a.throttle)
   a.air = forces(a)
@@ -72,7 +77,7 @@ export function parkedResult(a){
 // parking state when a pilot subsequently returns to the flight deck.
 export function secureAircraft(a){
   if(!a.grounded||Math.hypot(a.vs,a.vx)>.21||a.throttle>.015||
-      a.system.reversePower||a.gear<.999||a.ended&&!parkedResult(a))return false
+      a.ground.tug||a.system.reversePower||a.gear<.999||a.ended&&!parkedResult(a))return false
   const s=a.system
   disconnect(a,true)
   a.ap.fd=false
@@ -91,11 +96,11 @@ export function secureAircraft(a){
 
 export function continueTaxi(a){
   if(!parkedResult(a))return
-  Object.assign(a,{ended:'',touch:null,arrival:false,descent:0,practice:false,challenge:false,
-    name:a.region.airport+' · 落地滑行',distance:0,time:0,maxHeight:0})
-  Object.assign(a.system,{manualBrake:false,autobrake:0,rto:false,parking:true,braking:false})
-  a.ground=groundState(a)
-  a.ground.taxi=a.ground.afterLanding=true
+  a.ended=''
+  a.name=a.region.airport+' · 落地滑行'
+  taxiAfterLanding(a)
+  a.system.manualBrake=false
+  a.system.parking=true
   a.ap=autopilot(a)
   wheels(a,0)
 }
@@ -137,6 +142,7 @@ function actuate(a,input,dt) {
     a.yawRate*=clamp(Math.hypot(a.vs,a.vx)*5,0,1)
   }
   a.yaw += a.yawRate*dt
+  if(Math.abs(a.yaw)>Math.PI)a.yaw=Math.atan2(Math.sin(a.yaw),Math.cos(a.yaw))
 }
 
 function touchdown(a){
@@ -168,6 +174,15 @@ function touchdown(a){
 export function step(a, input={}, terrain) {
   if (a.ended) return
   const dt = stepSize
+  if(!a.ground.tug)input=journeyInput(a,input)
+  if(a.ground.tug){
+    actuators(a,{},dt)
+    towStep(a,input,dt)
+    a.air=forces(a)
+    wheels(a,dt)
+    updateJourney(a)
+    return
+  }
   actuate(a,input,dt)
   a.air = forces(a)
   a.vs += dt*a.air.fs/a.mass
@@ -223,6 +238,8 @@ export function step(a, input={}, terrain) {
     if(!near&&a.h<=(terrain?.(a.x,a.s)??0))a.ended=a.descent?(a.s<0?'未到跑道即接地':a.s>a.region.length?'越过跑道末端':'偏出跑道接地'):'接触跑道外地面'
   }
   checkEnvelope(a,dt)
+  updateJourney(a)
+  if(a.journey?.phase==='off'&&a.system.bus)electrical(a)
 }
 
 export function clock() {

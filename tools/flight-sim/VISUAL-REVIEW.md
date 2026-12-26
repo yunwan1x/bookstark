@@ -72,3 +72,27 @@ Astra 的三位审核者分别复核了操纵件与视角、仪表与系统联�
 参考[波音 747-8 机场规划资料第 7.2 节](https://www.boeing.com/content/dam/boeing/v2/airports/acaps/747-8_Rev_E.pdf?pubDate=20261206#page=99)核对轮组间距、轮胎尺寸。[FAA 飞行手册第 6 章](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/07_afh_ch6.pdf#page=10)和[第 16 章](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/17_afh_ch16.pdf#page=11)用于核对地效变化趋势和喷气飞机滑跑减速原理。模式切换参考[微软 747-8 模拟教程](https://flightsimulator.azureedge.net/wp-content/uploads/2024/11/B747-8i-8f-Tutorial-Flight-Instructions-and-Reference.pdf#page=34)。
 
 模拟速度、起飞决断参考、气动与轮胎系数均为估算。地面启动省略完整气源、液压与电气分配。滑行道和停机点为局部重建，未模拟推车、空管放行或完整滑行网络。外部视角仍能看到部分重复的建筑和材质。
+
+## 0.5.0 双层客舱与本场飞行
+
+布局参考[汉莎双层座位图](https://www.lufthansa.com/content/dam/lh/documents/discover-lufthansa/lufthansa-fleet/74h/202603_B748_8-80-32-244.pdf)、[实舱及楼梯照片](https://thepointsguy.com/airline/reviews/lufthansa-748-biz-flight-review)与[机鼻头等舱照片](https://onemileatatime.com/reviews/lufthansa-first-class-747/)。照片仅用于构图和材质对照。外观、尺寸和系统行为均为近似表达。
+
+| 检查位置 | 发现与修订 | 复验 |
+| --- | --- | --- |
+| 内梯 | 封闭梯顶与主舱天花板的缝隙，缩小台阶半宽，踏鼻下加引导灯 | 从梯底、主过道侧面、上层过道检查，无明显漏天或踏步穿墙 |
+| 上层商务舱 | 降低共享扶手台，调整灰布头枕、白色头巾和靠枕，更正紧急出口与座位的前后关系 | 上层观察与乘务面板分区调光，主舱保持原档位 |
+| 机鼻与主舱 | 依据机身断面收进首排脚凳，补齐座架、扶手、双屏和顶棚灯带 | 机鼻正反视角和双过道视角复查 |
+| 牵引与滑行 | 前轮轨迹与标线共用转弯几何，修正撤离前的转角，羽田 A4 联络道开口边灯改为嵌灯 | 香港、羽田均完成推出、跑道转入与滚动脱离，转入机位后锁定选择 |
+| 控制与接管 | 处理被拒绝的操作错误断开自动驾驶、转向释放手动刹车、自动下降速度过高等问题 | 回放控制输入、下降速度、接地及回位后的状态，检查竖屏与桌面界面 |
+
+Astra 复核覆盖上述固定取景、源码和数值回放。画面保留程序建模痕迹，特别是座椅边缘、静态设施、舱内间接光和远景。尚未进行全场景的逐视角对照。
+
+## 0.5.1 客舱与驾驶舱材质
+
+两位 Astra 审核员对照同一机位的改动前后截图。客舱检查上层双座、过道、机鼻头等舱、经济舱和内梯。驾驶舱检查前视、全舱、自动驾驶、顶板、油门台及飞管。
+
+- 第一轮发现头等舱皮面出现粗黑折线，抱枕接边有异常像素。分开布纹与接缝的坐标，调整头枕巾下摆、抱枕侧面和接触阴影。第二轮检查后进一步降低墙缝与皮革缝线的反差。
+- 增加油门台底座、金属连杆和旋钮固定件，给按键增加倒角。改用实时备用姿态和航向显示。复核后微调襟翼刻度，拉开与四号手柄的间距。
+- 浏览器回放使用 `finishes`、`materials` 和 `nightdeck` 重拍机位，`labels` 验证中文指向提示，`cabindecks` 验证客舱调光隔离。网格回归测试检查座椅分组更新后的矩阵与实例颜色，以及面板边界与贴图坐标。
+
+织物、皮革和木纹来自合成图集。玻璃和室内间接光使用近似计算。固定内衬、收音与通信面板仍有预绘部分，截图不足以评估所有显卡的实时性能。

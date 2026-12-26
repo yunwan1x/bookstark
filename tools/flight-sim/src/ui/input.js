@@ -1,11 +1,15 @@
 export function controls(container,onAction) {
   const active=new Set(), pointers=new Map()
-  const hold=new Set(['KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','Space','BracketLeft','BracketRight'])
+  const tiller=container.querySelector('#tiller')
+  function center(){tiller.value=0}
+  for(const type of ['pointerup','pointercancel','lostpointercapture','keyup','blur'])tiller.addEventListener(type,center)
+  const hold=new Set(['Comma','Period','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','Space','BracketLeft','BracketRight'])
   const stride=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
   let enabled=false,walking=false
   const buttons=[...container.querySelectorAll('[data-code]')]
   const held=code=>+(active.has(code)||[...pointers.values()].includes(code))
   function clear(){
+    center()
     active.clear()
     pointers.clear()
     buttons.forEach(btn=>btn.classList.remove('held'))
@@ -43,7 +47,8 @@ export function controls(container,onAction) {
     walk(){return {ahead:held('KeyW')-held('KeyS')+held('ArrowUp')-held('ArrowDown'),
       across:held('KeyD')-held('KeyA'),look:held('ArrowRight')-held('ArrowLeft'),
       run:held('ShiftLeft')||held('ShiftRight')}},
-    read(){return {trim:held('BracketRight')-held('BracketLeft'),power:held('KeyW')-held('KeyS'),brake:held('Space'),pull:held('ArrowDown')-held('ArrowUp'),
+    read(){return {tiller:tiller.closest('[hidden]')?0:Number(tiller.value)/100,leftBrake:held('Comma'),rightBrake:held('Period'),
+      trim:held('BracketRight')-held('BracketLeft'),power:held('KeyW')-held('KeyS'),brake:held('Space'),pull:held('ArrowDown')-held('ArrowUp'),
       turn:held('ArrowRight')-held('ArrowLeft'),rudder:held('KeyE')-held('KeyQ')}}
   }
 }

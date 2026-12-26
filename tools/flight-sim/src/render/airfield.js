@@ -1,4 +1,4 @@
-import {countLinks,linkAt} from '../sim/runway.js'
+import {countLinks,linkAt,taxiLines,stands,apronX,noseArm} from '../sim/taxiways.js'
 import * as T from 'three'
 import pavementUrl from '../../assets/apron-pavement.webp'
 import grassUrl from '../../assets/grass.webp'
@@ -94,13 +94,13 @@ function taxiway(root,r,side,map,bulbs,wet) {
     ctx.fillStyle='#fffaf2'
     ctx.fillText(r.runway,282,y+74)
   }
-  function turn(sign,s0,direction) {
-    const p=t=>[sign*116*t*t,s0+direction*110*(t*(2-t)-1)]
-    for(let i=0;i<21;i++) {
-      const [x,s]=p(i/21),[x2,s2]=p((i+1)/21)
+  for(const path of taxiLines(r)){
+    for(let i=1;i<path.length;i++){
+      const [x,s]=path[i-1],[x2,s2]=path[i]
+      if(Math.hypot(x-x2,s-s2)<.01)continue
       const theta=Math.atan2(s2-s,x2-x),dx=.18*Math.sin(theta),ds=.18*Math.cos(theta)
       paint.quad([[x-dx,s+ds],[x+dx,s-ds],[x2+dx,s2-ds],[x2-dx,s2+ds]],golden)
-      if(i%3===0&&Math.abs(x)>33)bulbs.push([x,.08,s,0x35cf91,.72])
+      if(i%6===0&&Math.abs(x)>33)bulbs.push([x,.08,s,0x35cf91,.72])
     }
   }
   concrete.strip(side*173.5,length/2,39,length-117,0xb3b4b3)
@@ -109,9 +109,27 @@ function taxiway(root,r,side,map,bulbs,wet) {
   paint.strip(side*173.5,length/2,.32,length-146,golden)
   paint.strip(side*193,length/2,.29,length-146,white)
   paint.strip(side*203,length/2,.29,length-146,white)
-  paint.strip(side*230,length/2,.56,length-146,0xc44935)
-  paint.strip(side*231,length/2,.39,length-146,white)
-  for(let s=90;s<length-85;s+=12)paint.strip(side*198,s,.37,6,white)
+  for(const [x,w,color] of [[230,.56,0xc44935],[231,.39,white]]){
+    paint.strip(side*x,(length+402)/2,w,length-548,color)
+  }
+  for(const [i,stand] of stands.entries()){
+    const stop=apronX+noseArm
+    paint.strip(side*stop,stand.s,.44,5.5,golden)
+    for(const off of [-1,1]){
+      paint.strip(side*307,stand.s+off*41,113,.31,0xba4634)
+      for(let k=0;k<5;k++)paint.strip(side*(stop-8-9*k),stand.s+off*2,.22,1.65,golden)
+    }
+    const c=canvas(256,192),p=c.getContext('2d')
+    p.fillStyle='#333334';p.fillRect(0,0,256,192)
+    p.fillStyle='#f1c14e';p.font='bold 150px sans-serif';p.textAlign='center'
+    p.fillText(stand.id,128,150)
+    const map=new T.CanvasTexture(c)
+    map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
+    const marker=mesh(root,new T.PlaneGeometry(8,6),new T.MeshLambertMaterial({map}),side*(stop+9),.012,-stand.s)
+    marker.rotation.set(-Math.PI/2,-side*Math.PI/2,0,'YXZ')
+    marker.receiveShadow=true
+  }
+  for(let s=90;s<length-85;s+=12)if(stands.every(p=>Math.abs(s-p.s)>21))paint.strip(side*198,s,.37,6,white)
   for(const sign of [-1,1]) {
     const towardGates=side===sign
     concrete.strip(sign*116,length/2,34,length-89,0xa9abad)
@@ -130,12 +148,12 @@ function taxiway(root,r,side,map,bulbs,wet) {
         const a=points[j],b=points[(j+1)%points.length]
         concrete.quad([[68*sign,s],[a[0]*sign,a[1]],[b[0]*sign,b[1]],[68*sign,s]],0xb6b7b6)
       }
-      if(i>0)turn(sign,s,1)
-      if(i<count-1)turn(sign,s,-1)
       for(const x of [71,72,73.5])paint.strip(sign*x,s,.28,29,golden)
       if(towardGates) {
-        concrete.strip(143.5*sign,s,21,32,0xb6b7b6)
-        paint.strip(sign*144.75,s,57.5,.35,golden)
+        for(const offset of [-1,1]){
+          const a=143.5*sign,b=(143.5+offset*10.5)*sign
+          concrete.quad([[a,s-27],[a,s+27],[b,s+39.6],[b,s-39.6]],0xb6b7b6)
+        }
       }
       for(const off of [-1,1]){
         const x=sign*65,z=-s+off*24

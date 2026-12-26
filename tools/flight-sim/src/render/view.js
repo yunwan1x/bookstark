@@ -8,8 +8,9 @@ import roadUrl from '../../assets/tarmac.webp'
 import {hangarBuilding,hangarTextures} from './hangar.js'
 import {airframe} from './aircraft.js'
 import {airport} from './airport.js'
+import {towTractor} from './tow-tractor.js'
 import {passengerCabin,cabinTextures} from './passenger.js'
-import {firstHall,worldPoint,aisle,exits,floorHeight} from '../sim/walk.js'
+import {firstHall,worldPoint,aisle,exits,floorHeight,upperRise} from '../sim/walk.js'
 import {walkScene} from './airport-walk.js'
 import {cityTextures} from './city.js'
 import {harbour} from './harbour.js'
@@ -143,7 +144,7 @@ export function renderer(canvasEl,deck) {
   device.toneMappingExposure=1.01
   // Keep at most one software-rendered frame in flight. Input and physics still
   // run at the display cadence when the GPU is busy.
-  let fence,walkAssets,disc,cabin,cabinMaps,look=0,elevation=0
+  let tractor,fence,walkAssets,disc,cabin,cabinMaps,look=0,elevation=0
   function available(){
     if(!fence)return true
     if(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)return false
@@ -203,6 +204,7 @@ export function renderer(canvasEl,deck) {
     sky.wrapS=weather==='sunset'?T.RepeatWrapping:T.MirroredRepeatWrapping
     scene=new T.Scene()
     world=geo
+    deck.lighting(weather)
     dusk=weather==='night'
     const sunset=weather==='sunset'
     const horizon=dusk?0x263446:high?0x637d9c:sunset?0xb0a3a3:0xb8cde2
@@ -255,6 +257,7 @@ export function renderer(canvasEl,deck) {
     plane=airframe({sky,ridge,hk:a.region.id==='hk',environment:scene.environment,dusk,sunset,hangar})
     await plane.ready
     scene.add(plane.root)
+    tractor=hangar?null:towTractor(scene)
     plane.root.traverse(obj=>{
       if(a.wet)obj.layers.enable(1)
       if(obj.isMesh&&!obj.material?.transparent&&!obj.material?.isMeshBasicMaterial) {
@@ -296,6 +299,7 @@ export function renderer(canvasEl,deck) {
     if(!world)return
     walkAssets?.show(!!walk)
     plane.update(a,analysis,vectors)
+    tractor?.(a)
     const guest=view==='cockpit'&&deck.guest!=null&&!!cabin
     plane.root.visible=view!=='cockpit'||guest
     if(cabin){
@@ -358,9 +362,12 @@ export function renderer(canvasEl,deck) {
     if(walk){
       walkAssets.frame(camera,walk)
     }else if(guest){
-      camera.position.set(-aisle,1.61,exits[deck.guest]-4.1).applyQuaternion(cabin.quaternion).add(cabin.position)
+      if(deck.guest===4)camera.position.set(-1.21,1.456,-28.605)
+      else if(deck.guest===3)camera.position.set(0,upperRise+1.49,-28.92)
+      else camera.position.set(-aisle,1.61,exits[deck.guest]-4.1)
+      camera.position.applyQuaternion(cabin.quaternion).add(cabin.position)
       camera.quaternion.copy(cabin.quaternion)
-      camera.rotateY(Math.PI+look)
+      camera.rotateY((deck.guest===4?0:Math.PI)+look)
       camera.rotateX(elevation-.08)
       camera.fov=aspect<1?80:66
     }else if(view==='cockpit') {
@@ -373,6 +380,10 @@ export function renderer(canvasEl,deck) {
       camera.rotateX(hangar?-.167:a.descent?(wide?-.256:-.211):-(wide?.302:.203)-.225*altitudeLook)
       camera.fov=hangar?48:a.descent?39:52
       camera.setViewOffset(1672,941,framing.ox+(wide&&!hangar?305:0),framing.oy,framing.w,framing.h)
+    } else if(view==='external'&&a.ground.tug&&!analysis){
+      camera.position.set(-16,-.97,-45).applyQuaternion(plane.root.quaternion).add(plane.root.position)
+      camera.lookAt(target.set(0,-2.725,-31).applyQuaternion(plane.root.quaternion).add(plane.root.position))
+      camera.fov=42
     } else if (view==='terminal') {
       // Fixed platform overlooking the apron. Pan and tilt turn the lens in place.
       const side=a.region.id==='hk'?-1:1
@@ -417,6 +428,7 @@ export function renderer(canvasEl,deck) {
     scene.fog.density=telephoto?.00092:observing?(dusk?.00053:.00063):scene.userData.density+ambientHaze
     scene.fog.color.setHex(telephoto?0x687380:observing&&!dusk?0x96a8b8:ambientHaze&&a.region.id==='hk'?0x91a8bb:scene.userData.horizon)
     camera.updateProjectionMatrix()
+    if(cabin?.visible)cabin.userData.detail(camera)
     plane.view(camera)
     spray?.(a)
     mirror?.draw(device,scene,camera,hangar||a.h<50&&view!=='cockpit'&&!walk)

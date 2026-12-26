@@ -5,7 +5,7 @@ import {group,boxes,mesh,box,paint} from './primitives.js'
 import {structural,surfaceBatch,tubing} from './structures.js'
 import {pools} from './apron.js'
 import {captain} from './captain.js'
-import {placard,wood,textile,cushions,rect} from './passenger.js'
+import {placard,wood,textile,cushions,rect} from './cabin-finishes.js'
 
 function airstairs(root){
   const flight=group(root,0,0,doorZ),parts=[],bars=[]
@@ -187,7 +187,7 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
   }
   function frame(camera,w){
     const {x,z,yaw,pitch,first,zone}=w
-    const seated=zone==='cabin',stairs=zone==='stairs'
+    const upper=zone==='upper',seated=zone==='cabin'||upper||zone==='internal',stairs=zone==='stairs'
     const height=w.height
     model.position.set(x,height,z)
     model.rotation.y=Math.PI-w.facing
@@ -202,14 +202,14 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     camera.position.set(eye.x,w.height+(first?1.646:seated?1.33:stairs?.871:1.07),eye.z)
     camera.rotation.set(pitch,-yaw-a.yaw,0,'YXZ')
     camera.getWorldDirection(ray)
-    let length=first?0:seated?2.68:stairs?3.58:w.distance
+    let length=first||zone==='internal'?0:seated?2.68:stairs?3.58:w.distance
     if(!first){
       // Retract the chase lens at bulkheads and when crossing the door.
       const side=-Math.sin(yaw)*Math.cos(pitch),along=Math.cos(yaw)*Math.cos(pitch)
       if(seated){
         for(let k=.06;k<=length;k+=.055){
           const u=x+side*k,v=z+along*k
-          if(Math.abs(u)>2.84||v< -29.08||v>22.54||(v> -26.27&&v<21.96&&Math.abs(Math.abs(u)-1.24)>.28)){
+          if(upper?(Math.abs(u)>.32||v< -29.84||v> -11.93):Math.abs(u)>2.84||v< -35.08||v>24.1||((v> -26.27||v< -28.41)&&v<23.94&&Math.abs(Math.abs(u)-1.24)>.28)){
             length=Math.max(0,k-.12);break
           }
         }
@@ -248,7 +248,7 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     camera.position.addScaledVector(ray,-length)
     const bob=Math.sin(w.phase*2)*w.blend
     if(length>0){
-      camera.position.y=clamp(camera.position.y+(seated?.36:stairs?.48:.64)+bob*.026,w.height+.41,seated?floorHeight+2.22:25)
+      camera.position.y=clamp(camera.position.y+(seated?.36:stairs?.48:.64)+bob*.026,w.height+.41,seated?w.height+2.22:25)
       camera.rotateX(seated?-.117:stairs?-.065:-.149)
     }else camera.position.y=w.height+1.643+bob*.029
     camera.fov=(seated?68:stairs?61:56)+(camera.aspect<1?12:0)

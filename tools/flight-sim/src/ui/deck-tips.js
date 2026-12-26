@@ -8,7 +8,7 @@ const views={
   power:'放大中央操纵台，控制推力、扰流板、襟翼和制动。',
   ceiling:'放大驾驶舱顶板，控制电源、液压、供油、灯光与客舱信号。',
   fmc:'放大飞管计算机，输入目标数值或查看航程。',
-  passenger:'查看前、中、后舱。区分驾驶舱信号和乘务员的分区控制。'
+  passenger:'查看主舱、头等舱及上层商务舱。区分驾驶舱信号和乘务员的分区控制。'
 }
 const shortcuts={
   inspectDeck:['驾驶舱只读说明','开启后，点击立体按钮只查看说明。再按一次恢复操作。'],
@@ -16,7 +16,7 @@ const shortcuts={
   hideDetails:['关闭气动分析','隐藏气动分析并返回外部跟随机位。'],
   pause:['暂停','暂停当前模拟，查看飞行操作或继续。','P'],
   camera:['切换机位','依次查看驾驶舱、机外、机翼、发动机及机场等角度。','C'],
-  speed:['模拟时间倍率','切换一倍、两倍和四倍模拟速度。'],
+  speed:['模拟时间倍率','循环切换模拟速度。全程飞行最高 16 倍，练习最高 4 倍。'],
   aero:['气动分析','查看迎角、载荷和升阻力数据。','A'],
   help:['驾驶操作','暂停模拟并查看按键说明。'],
   leave:['停机离座','停稳后设置驻车并关闭发动机，从前舱下机。','J'],
@@ -25,7 +25,8 @@ const shortcuts={
   trimLeft:['低头配平','减小模拟配平参考迎角。','['],
   trimRight:['抬头配平','增大模拟配平参考迎角。',']']
 }
-const axes={KeyW:['增加推力','按住向前推油门。','W'],KeyS:['减小推力','按住向后收油门。','S'],
+const axes={Comma:['左刹车','按住制动左侧主轮，低速时帮助向左转弯。',','],
+  Period:['右刹车','按住制动右侧主轮，低速时帮助向右转弯。','.'],KeyW:['增加推力','按住向前推油门。','W'],KeyS:['减小推力','按住向后收油门。','S'],
   ArrowDown:['拉杆','抬高机头。','↓'],ArrowUp:['推杆','压低机头。','↑'],
   ArrowLeft:['向左','向左压杆，地面向左转向。','←'],ArrowRight:['向右','向右压杆，地面向右转向。','→'],
   Space:['刹车','按住施加人工制动。','空格'],BracketLeft:shortcuts.trimLeft,BracketRight:shortcuts.trimRight}
@@ -51,7 +52,7 @@ function decorative(title){
 function buttonHelp(a,button){
   const d=button.dataset,id=button.id
   if(d.seat)return [button.textContent,views[d.seat]]
-  if(d.zone)return [button.textContent,'切换位置或回正视角，拖动可环顾。飞行继续运行。']
+  if(d.zone)return [button.textContent,(d.zone==='3'?'上层商务舱独立调光，与前舱共用乘务呼叫。':d.zone==='4'?'机鼻头等舱，与前舱共用照明和呼叫。':'')+'拖动环顾，重选可回正视角。']
   if(d.station)return [button.textContent,d.station==='pilot'?'全舱指示、应急灯、广播和乘务呼叫。':'在乘务面板调整分区照明、应答呼叫或开启应急灯。']
   if(d.code)return axes[d.code]
   if(id==='assistLand'&&a.touch)return describeControl(a,'brake')

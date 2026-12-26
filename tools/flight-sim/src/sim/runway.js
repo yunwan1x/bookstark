@@ -1,31 +1,16 @@
 import {clamp, jet} from './aero.js'
+import {onPavement,sideOf,nosePosition,routePoint,lookAhead,taxiRoute,stands,apronX} from './taxiways.js'
+export {onPavement,countLinks,linkAt} from './taxiways.js'
 import {rad} from './regions.js'
 
 // Local coordinates follow the model. Positive x is starboard, positive z aft.
 export const trucks=[[-5.5,1.12],[-1.92,4.19],[5.5,1.12],[1.92,4.19],[0,-27]]
 export const wheelRadius=nose=>nose?.635:.6604
-export const countLinks=r=>r.id==='hk'?9:7
-export function linkAt(r,i,sign){
-  const n=countLinks(r)
-  return 77+i*(r.length-154)/(n-1)+(i>0&&i<n-1?Math.sin(i*4.7+sign*2.8)*42:0)
-}
-export function onPavement(r,x,s){
-  const d=Math.abs(x)
-  if(d<=r.width/2)return s>=0&&s<=r.length
-  if(s<44.5||s>r.length-44.5)return false
-  if(d>133&&Math.sign(x)!==(r.id==='hk'?-1:1))return false
-  if(d>=154)return d<=193&&s>58.5&&s<r.length-58.5
-  if(d>=99&&d<=133)return true
-  const width=d>133?16:16+Math.max(0,(61-d)*32/31,(d-87)*23/12)
-  const i=clamp(Math.round((s-77)/(r.length-154)*(countLinks(r)-1)),0,countLinks(r)-1)
-  return Math.abs(s-linkAt(r,i,Math.sign(x)))<=width
-}
-
 // The simulation origin is close to the centre of mass. A wheel can be
 // outside the strip while this origin is still over its centre portion.
 export function boundary(a,landing=false){
   const r=a.region, sy=Math.sin(a.yaw),cy=Math.cos(a.yaw)
-  const taxi=!landing&&a.ground.taxi&&Math.hypot(a.vs,a.vx)<18
+  const taxi=!landing&&(a.ground.taxi||a.ground.afterLanding||!a.touch&&!a.ground.rejected)&&Math.hypot(a.vs,a.vx)<18
   for(const [x,z] of trucks){
     if(!x&&!a.ground.nose)continue
     const half=x?.8617:.7112
@@ -47,7 +32,8 @@ export function boundary(a,landing=false){
 export function groundState(a){
   return {nose:a.grounded,taxi:!!a.cold,compression:a.grounded?.18:0,compressionRate:0,
     loads:[],spin:[0,0,0,0,0],angle:[0,0,0,0,0],steer:0,grip:0,peak:0,rejected:false,
-    noseTime:null,rebounds:0,guide:false,sequence:false}
+    noseTime:null,rebounds:0,guide:false,sequence:false,bodySteer:0,tiller:0,
+    temps:[24,24],brake:[0,0],stand:0,exit:-1,route:null,remaining:0,tug:null}
 }
 export function suspension(a){
   const g=a.ground,sp=Math.sin(a.pitch),cp=Math.cos(a.pitch),sb=Math.sin(a.bank),cb=Math.cos(a.bank)
@@ -70,6 +56,8 @@ export function wheels(a,dt){
   g.compression=clamp(g.compression+g.compressionRate*dt,0,.33)
   const {extension}=suspension(a)
   const forces=extension.map((ext,i)=>a.grounded?Math.max(0,.18-ext)*(i===4?.52:1):0)
+  const transfer=clamp(a.yawRate*Math.hypot(a.vs,a.vx)*.043,-.23,.23)
+  for(let i=0;i<4;i++)forces[i]*=1-Math.sign(trucks[i][0])*transfer
   const sum=forces.reduce((total,n)=>total+n,0)
   g.loads=forces.map(n=>sum?n/sum*load:0)
   g.nose=g.loads[4]>.002
@@ -78,7 +66,8 @@ export function wheels(a,dt){
   for(let i=0;i<5;i++){
     const radius=wheelRadius(i===4)
     const rolling=g.loads[i]>.0001
-    const target=rolling?Math.max(0,speed-trucks[i][0]*a.yawRate)/radius:0
+    const rollingSpeed=g.tug?-g.tug.speed*Math.cos(g.steer):speed
+    const target=rolling?((rollingSpeed-trucks[i][0]*a.yawRate)/radius)/(i===4?Math.max(.33,Math.cos(g.steer)):1):0
     const change=rolling?(i===4?370:415):a.gearTarget?1.8:65
     g.spin[i]+=clamp(target-g.spin[i],-change*dt,change*dt)
     g.angle[i]=(g.angle[i]+g.spin[i]*dt)%(Math.PI*2)
@@ -95,10 +84,15 @@ export function friction(a,dt){
   // on a moving, water-covered tyre.
   const locked=a.system.parking&&Math.hypot(a.vs,a.vx)<.55
   const limit=normal*(locked?(a.wet?.42:.61):a.wet?.325:.52)
-  const corner=clamp(lateral/dt,-limit,limit)
+  const corner=clamp((lateral-a.yawRate*pivot(a))/dt,-limit,limit)
   const remaining=Math.sqrt(Math.max(0,limit*limit-corner*corner))
   const roll=.016*normal
-  const brake=Math.min(remaining,locked?limit:(a.wet?.225:.385)*normal*a.system.brake)
+  const pedal=(g.brake[0]+g.brake[1])/2
+  const brake=Math.min(remaining,locked?limit:(a.wet?.225:.385)*normal*pedal)
+  if(!locked&&pedal>0)for(let i=0;i<2;i++){
+    // Work absorbed by each bank of eight main wheel brakes, in joules.
+    g.temps[i]+=brake*Math.max(0,longitudinal)*a.mass*dt*g.brake[i]/(2*pedal*3.6e6)
+  }
   const speed=Math.max(0,longitudinal-(roll+brake)*dt)
   const slip=lateral-corner*dt
   g.grip=limit?Math.hypot(corner,Math.min(Math.abs(longitudinal)/dt,brake))/limit:0
@@ -107,14 +101,25 @@ export function friction(a,dt){
   if(Math.hypot(speed,slip)<1e-5)a.yawRate=0
 }
 
+// Blend the effective pivot from all four fixed trucks to the wing trucks
+// as the inner body trucks counter-steer. Angles are illustrative.
+const bodyRatio=a=>clamp((Math.abs(a.ground.steer)/rad-13)/14,0,1)*clamp(1.6-Math.hypot(a.vs,a.vx)/9,0,1)
+const pivot=a=>2.65-1.53*bodyRatio(a)
+function steeringLimit(speed){return (3+67/(1+(speed/8.4)**3))*rad}
 export function steering(a,input,dt){
   const g=a.ground
   const speed=Math.hypot(a.vs,a.vx),pedal=input.rudder||0
-  const tiller=clamp((input.turn||0)+pedal,-1,1)
-  const angle=tiller*rad*(4+61/(1+(speed/8)**3))
-  g.steer+=clamp((g.nose?angle:0)-g.steer,-.7*dt,.7*dt)
+  const tiller=clamp((input.turn||0)+(input.tiller||0),-1,1)
+  const angle=tiller*steeringLimit(speed)+pedal*rad*(3+4/(1+(speed/14)**2))
+  const hydraulic=clamp(a.system.hyd*1.7,0,1)
+  g.tiller=tiller
+  g.steer+=clamp((g.nose?clamp(angle,-70*rad,70*rad)*hydraulic:0)-g.steer,-.76*dt,.76*dt)
+  g.bodySteer=-Math.atan(Math.tan(g.steer)*3.07/28.12)*bodyRatio(a)
   const aero=clamp(a.air.q/3200,0,1)*(.045*pedal+.02*(input.turn||0))
-  return clamp(speed*Math.tan(g.steer)/31.4+aero,-.3,.3)
+  const split=(g.brake[1]-g.brake[0])*.083*clamp(speed/3,0,1)
+  const yaw=g.nose?speed*Math.tan(g.steer)/(27+pivot(a)):0
+  const grip=Math.min(.32,(a.wet?2.95:4.7)/Math.max(speed,.1))
+  return clamp(yaw+aero+split,-grip,grip)
 }
 
 export function takeoffSpeeds(a){
@@ -135,35 +140,44 @@ export function departureWarning(a){
 }
 const rampLimit=12
 
-// Optional A1 steering assistance. Track the centreline on a tangent arc,
-// then settle on 07R. It sends the same steering, thrust and brake inputs
-// as manual taxi. A pilot input cancels it immediately.
+export function atStand(a){
+  return a.grounded&&Math.abs(a.x-sideOf(a.region)*apronX)<4.5&&Math.abs(a.s-stands[a.ground.stand].s)<3.5&&
+    Math.sin(a.yaw)*sideOf(a.region)>.992
+}
+export function beginTaxi(a,inbound=false){
+  const g=a.ground
+  g.route=taxiRoute(a,inbound,inbound?g.exit:0,g.stand)
+  g.guide=g.taxi=true
+  Object.assign(a.system,{parking:false,manualBrake:false,linked:true})
+}
+
+export function pilotOverride(input){
+  return !input.auto&&(input.turn||input.rudder||input.tiller||input.leftBrake||input.rightBrake||input.power||
+    input.brake||input.pull||input.trim||input.throttle!=null)
+}
 export function taxiGuide(a,input){
   const g=a.ground,s=a.system
   if(!g.guide)return input
-  if(!a.grounded||s.parking||input.turn||input.rudder||input.power||input.brake||
-    input.throttle!=null||s.manualBrake||s.hyd<.5||!s.bus){
+  if(!a.grounded||s.parking||pilotOverride(input)||s.manualBrake||s.hyd<.5||!s.bus||!g.route){
     g.guide=false
     return input
   }
   const speed=Math.hypot(a.vs,a.vx)
-  const dx=a.x+55,ds=a.s-77
-  let course=Math.PI/2,curve=0
-  if(ds>=55){
-    course=-Math.atan2(a.x,18)
-  }else if(dx>=-1){
-    const error=Math.hypot(dx,55-ds)-55
-    course=Math.atan2(55-ds,dx)-Math.atan2(error,18)
-    curve=-1/55
-  }
-  const limit=(4+61/(1+(speed/8)**3))*rad
-  const turn=clamp(Math.atan(31.4*(curve+(course-a.yaw)/11))/limit,-1,1)
-  const stop=a.s>192
-  const throttle=stop?0:clamp(.117+.122*(5-speed),0,.33)
+  const [x,z]=nosePosition(a),hit=routePoint(g.route,x,z)
+  const [tx,tz]=lookAhead(g.route,hit,3.6)
+  const course=Math.atan2(tx-x,tz-z)
+  const desired=Math.atan2(Math.sin(course-a.yaw),Math.cos(course-a.yaw))
+  const turn=clamp(desired/steeringLimit(speed),-1,1)
+  const rem=hit.remaining
+  g.remaining=rem
+  const target=Math.min(g.afterLanding?6:5.65,Math.sqrt(Math.max(0,rem*1.45)),rem*.67)
+  const stop=rem<.54
+  const brake=stop||speed>target+.27
+  const throttle=brake?0:clamp(.117+.122*(target-speed),0,.33)
   if(stop&&speed<.1){
     s.parking=true
     g.guide=false
-    g.taxi=false
+    g.taxi=!!g.afterLanding
   }
-  return {turn,throttle,brake:stop,taxiBrake:stop,auto:true}
+  return {turn,throttle,brake,taxiBrake:brake,auto:true}
 }

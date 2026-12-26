@@ -25,7 +25,7 @@ export function recommendedPA(a){
 }
 export function cabinSystems(powered){
   return {belts:1,emergency:1,crewEmergency:false,external:false,hadPower:powered,
-    backup:600,levels:[3,3,3],calls:[false,false,false],message:-1,remaining:0,
+    backup:600,upperLight:3,levels:[3,3,3],calls:[false,false,false],message:-1,remaining:0,
     chime:0,wasLit:null}
 }
 export const servicePower=a=>a.system.bus||a.system.cabin.external
@@ -70,7 +70,7 @@ export function cabinStep(a,dt){
   if(c.message===2&&(a.missed||a.ap.mode==='GA'))c.remaining=0
   if(!c.remaining)c.message=-1
 }
-export const cabinCommands=['belts','emergency','call','pa','ack','lighting','crewEmergency']
+export const cabinCommands=['belts','emergency','call','pa','ack','upperLight','lighting','crewEmergency']
 export function cabinCommand(a,key,n){
   const c=a.system.cabin,zone=Number.isInteger(n)&&n>=0&&n<3
   if(!servicePower(a)&&!['emergency','crewEmergency','belts'].includes(key))return '客舱电源已断开'
@@ -88,6 +88,10 @@ export function cabinCommand(a,key,n){
       if(!zone)return '请选择应答区域'
       if(!c.calls[n])return '本区没有待应答的呼叫'
       c.calls[n]=false
+      break
+    case 'upperLight':
+      if(!Number.isInteger(n)||n<0||n>=4)return '照明档位无效'
+      c.upperLight=n
       break
     case 'lighting':
       if(!Number.isInteger(n)||n<0||n>=12)return '照明档位无效'

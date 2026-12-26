@@ -237,7 +237,7 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
   function finish() {
     for(let s=101,i=0;s<region.length-75;s+=99+rand()*123,i++) {
       const lane=i%2?1:-1,type=['truck','bus','tug','tanker','bus'][i%5]
-      fleet.vehicle(side*(198+lane*2.35),-s,lane*Math.PI*.5,type,i%3?white:0xe9b342)
+      fleet.vehicle(side*((s<500?421:218)+lane*2.35),-s,lane*Math.PI*.5,type,i%3?white:0xe9b342)
     }
     fleet.finish()
     const signsTexture=new T.CanvasTexture(labels)

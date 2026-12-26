@@ -1,3 +1,4 @@
+import {onPavement} from '../sim/taxiways.js'
 import * as T from 'three'
 import {surfaceBatch} from './structures.js'
 import {boxes, mesh} from './primitives.js'
@@ -51,6 +52,11 @@ function airfieldLights(root,r,dusk,bulbs) {
   const posts=[]
   for(let s=0;s<=r.length;s+=15){
     if(s%60===0)for(const sign of [-1,1]){
+      if(onPavement(r,30.6*sign,s)){
+        bulbs.push([30.6*sign,.068,s,0xfff6dc,.92])
+        posts.push([30.6*sign,.026,-s,.44,.035,.34,0x797a79])
+        continue
+      }
       bulbs.push([30.6*sign,.54,s,s>r.length-610?0xffbe4b:0xfff6dc,1.13])
       posts.push([30.6*sign,.2,-s,.24,.4,.24,0xc59d44],[30.6*sign,.43,-s,.35,.17,.35,0xfff9ec])
     }

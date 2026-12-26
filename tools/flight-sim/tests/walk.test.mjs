@@ -46,7 +46,7 @@ test('both aisles and the exit cross-aisle are passable, seat backs block moveme
   advance(a,w,2*aisle/1.33,{across:-1})
   close(w.x,aisle)
   advance(a,w,42,{ahead:1})
-  assert.ok(w.z>22&&w.z<22.45)
+  close(w.z,23.96) // end of aisle by the aft galley, behind row 49
   assert.equal(walkAction(w),'回到前舱')
   interact(w,a)
   assert.equal(walkAction(w),'进入驾驶舱')

@@ -3,6 +3,7 @@
 - Three.js 0.185.1，MIT。随包附完整许可。
 - 本项目的可口可乐主题 747-8 为非官方概念涂装。[Coca-Cola 字标矢量文件](https://commons.wikimedia.org/wiki/File:Coca-Cola_logo.svg)取自 Wikimedia Commons，字标及商标归 The Coca-Cola Company 所有。本项目与该公司无合作关系。
 - [Airline Pilot Character](https://mint.gg/free-3d-models/airline-pilot-character) 来自 Mint，页面标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。随包内嵌原始机长 GLB，含服装、帽子、色彩、法线和材质纹理。人物由 AI 生成，骨骼、蒙皮、行走、待机和踏步动画由本项目在加载后计算。
+- `interior-finishes.webp` 由内置 ImageGen 生成，包含毛织物、皮革、地毯与胡桃木四种表面。法线、粗糙度和环境遮蔽来自纹理亮度的近似计算，金属拉丝与塑料细纹由程序生成。
 - 客舱座椅织物、椅背娱乐屏与小桌板、地毯、厨房、行李架、顶灯、舷窗内框、木饰面、候机厅地砖与顶棚、隔断、海岸天空、塔台、廊桥、远机尾翼和车辆表面使用 ImageGen 生成的纹理。机体与地面设施几何、机长运动和镜头由程序渲染。
 - 菜单背景、机长视角面框、双座座舱内饰、机库内墙、采光屋顶、环氧地坪、天空环境、云层、香港低空远山、机身漆面、拉丝金属、机翼蒙皮、玻璃幕墙、住宅墙面、屋顶、街区、林地、草地和铺装纹理由内置 ImageGen 生成，转换为 WebP。双座视图取第 04 张设计图作座舱内衬，风挡处显示三维场景，操纵件用 Three.js 建模，主仪表使用实时读数。飞机网格、主仪表、标线、楼群和声效由本项目生成。
 - [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 使用 [2016 图层](https://eox.at/2017/08/sentinel-2-global-cloudless-mosaic) 的 s2cloudless_3857 瓦片，局部拼接投影并叠加三维机场。历史底图可能缺少新增设施。建筑、街区与植被由程序和纹理补足，没有逐栋对应实景。

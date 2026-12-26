@@ -142,7 +142,7 @@ export function concourse(root,region,side,dusk,bulbs,materials) {
   // Staggered apron light masts with a bar of high-output floods on each.
   for(let s=111,i=0;s<region.length-68;s+=151,i++) {
     for(const row of [0,1]) {
-      const d=row?810:219+Math.sin(i*3.7)*6
+      const d=row?810:s<490?432:222+Math.sin(i*3.7)*6
       const x=side*d,z=-s-row*70,h=row?24:28
       barriers.push([x,z,.63,.63])
       solids.push([x,h/2,z,.4,h,.4,soffit],[x,1.12,z,1.14,2.27,1.14,0x949b9f],

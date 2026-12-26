@@ -1,3 +1,4 @@
+import {upperDoor} from '../sim/walk.js'
 import * as T from 'three'
 import {fuselagePaint} from './livery.js'
 import {surfaceFinish} from './finish.js'
@@ -89,10 +90,10 @@ function fuselage() {
     }
     const doors=[-27.7,-13.94,.82,13.54,25.31]
     for(const z of doors)door(z)
-    door(-20.48,true)
+    door(upperDoor,true)
     for(let z=-33.55;z<27.4;z+=.685) {
       if(doors.every(d=>Math.abs(d-z)>.97))window(toX(z),toY(.84),15,23)
-      if(z>-29.7&&z< -12.8&&Math.abs(z+20.48)>.84)window(toX(z),toY(3.7),14,21)
+      if(z>-29.7&&z< -12.8&&Math.abs(z-upperDoor)>.84)window(toX(z),toY(3.7),14,21)
     }
     g.strokeStyle='#44495775'
     g.lineWidth=1.35

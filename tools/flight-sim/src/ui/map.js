@@ -1,4 +1,4 @@
-import {countLinks,linkAt} from '../sim/runway.js'
+import {countLinks,linkAt,taxiLines,stands} from '../sim/taxiways.js'
 import {projection,rad} from '../sim/regions.js'
 import {readTiles} from '../render/terrain.js'
 
@@ -16,7 +16,8 @@ function airfieldChart(c,r) {
   strip(58.5,side*173.5,L-117,39,'#898c8e')
   strip(73,side*173.5,L-146,2,gold)
   strip(58.5,side*198,L-117,10,'#495560')
-  strip(73,side*230,L-146,3,'#b96753')
+  strip(475,side*230,L-548,3,'#b96753')
+  strip(107,side*305.5,358,205,'#878c8e')
   for(const sign of [-1,1]){
     strip(44.5,sign*116,L-89,34,'#878c8e')
     for(let i=0;i<n;i++){
@@ -25,16 +26,7 @@ function airfieldChart(c,r) {
       for(const [x,d] of [[30,-48],[61,-16],[87,-16],[99,-39],[99,39],[87,16],[61,16],[30,48]])
         c.lineTo(s+d,x*sign)
       c.fillStyle='#919494';c.fill()
-      if(side===sign){
-        strip(s-16,sign*143.5,32,21,'#919494')
-        strip(s-1,sign*144.75,2,57.5,gold)
-      }
-      for(const d of [-1,1]){
-        if(i+d<0||i+d>=n)continue
-        c.beginPath();c.moveTo(s+d*110,0)
-        c.quadraticCurveTo(s,0,s,sign*116)
-        c.lineWidth=2;c.strokeStyle=gold;c.stroke()
-      }
+      if(side===sign)strip(s-31,sign*143.5,62,21,'#919494')
     }
     for(const offset of [-14,0,14])strip(53,sign*(116+offset),L-106,offset?1:2,gold)
   }
@@ -53,6 +45,15 @@ function airfieldChart(c,r) {
       }
     }
   }
+  for(const path of taxiLines(r)){
+    c.beginPath()
+    for(const [x,s] of path)c.lineTo(s,x)
+    c.lineWidth=2;c.strokeStyle=gold;c.stroke()
+  }
+  c.save()
+  c.fillStyle=gold;c.font='bold 38px sans-serif';c.textAlign='center'
+  for(const {s,id} of stands)c.fillText(id,s,side*382+12)
+  c.restore()
   for(let s=r.threshold+118;s<L-109;s+=60)strip(s-15,0,30,2.5,paint)
 }
 

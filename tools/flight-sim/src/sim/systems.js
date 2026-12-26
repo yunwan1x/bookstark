@@ -1,3 +1,4 @@
+import {groundActions,groundCommand,releasePilot,startSequence} from './journey.js'
 import {cabinSystems,cabinCommand,cabinCommands,cabinStep} from './cabin.js'
 import { clamp, feet, knots } from './aero.js'
 import { unavailable, armApproach, disconnect, goAround, wrap } from './guidance.js'
@@ -17,14 +18,16 @@ export const ranges={speed:[110,360,1],heading:[0,359,1],altitude:[0,43000,100],
 
 export function setTarget(a,key,value){
   if(!Number.isFinite(value)||!Object.hasOwn(ranges,key))return
+  releasePilot(a,false)
   const [low,high,tick]=ranges[key]
   a.ap[key]=key==='heading'?wrap(Math.round(value)):clamp(Math.round(value/tick)*tick,low,high)
   if(key==='vref'&&a.ap.mode==='APP')a.ap.speed=a.ap.vref
 }
 export function setThrottle(a,value,index,fromTaxi=false){
-  if(!fromTaxi)a.ground.guide=false
+  if(a.ground.tug)return '等待牵引车撤离'
   const s=a.system
   if(s.reverse||s.reversePower)return '请先关闭反推并等待收回'
+  if(!fromTaxi){a.ground.guide=a.ground.exitArmed=false;releasePilot(a)}
   if(a.ap.managed||a.ap.mode==='GA'||a.ap.mode==='TO')disconnect(a,true)
   a.ap.at=false
   a.ap.thrust=''
@@ -37,6 +40,29 @@ export function setThrottle(a,value,index,fromTaxi=false){
 export function command(a,key,value){
   if(a.ended)return ''
   if(cabinCommands.includes(key))return cabinCommand(a,key,value)
+  if(groundActions.includes(key)){
+    const message=groundCommand(a,key)
+    electrical(a)
+    return message
+  }
+  if(a.ground.tug&&!['manual','disconnect','brightness','landing','nav','beacon'].includes(key))return '请等待牵引车撤离'
+  if(key==='control')releasePilot(a)
+  const before=[a.ap.cmd,a.ap.at,a.ap.mode,a.ap.managed]
+  const message=dispatch(a,key,value)
+  // A rejected switch movement cannot silently disconnect a flying aircraft.
+  const changed=[a.ap.cmd,a.ap.at,a.ap.mode,a.ap.managed].some((v,i)=>v!==before[i])
+  if(!message||changed){
+    if(['brake','idle','manual','disconnect','parking','autobrake'].includes(key)){
+      a.ground.guide=a.ground.exitArmed=false
+    }
+    if(!['brightness','landing','nav','beacon','control'].includes(key)){
+      const mode=['cmd','at','app','assist','ga','hdg','alt','vs','direct'].includes(key)
+      releasePilot(a,!mode)
+    }
+  }
+  return message
+}
+function dispatch(a,key,value){
   const s=a.system,p=a.ap
   if(['cmd','at','app','assist','fd','hdg','alt','vs','direct','ga'].includes(key)&&!s.bus)return '航电电源已断开'
   if(['cmd','app','assist','direct'].includes(key)&&a.grounded)return '请在升空后接通'
@@ -55,16 +81,7 @@ export function command(a,key,value){
     case 'startup':
       if(!a.grounded||!s.parking||a.throttle>.005)return '先停稳、收油并设置驻车制动'
       if(a.ground.sequence){a.ground.sequence=false;return '取消自动启动顺序'}
-      Object.assign(s,{battery:true,nav:true,beacon:true,gen:true,apu:true,hydPump:true})
-      s.feed.fill(true)
-      a.ground.sequence=true
-      break
-    case 'taxi':
-      if(a.ground.guide){a.ground.guide=false;return '已接管滑行'}
-      if(!a.cold||!a.ground.taxi||Math.abs(a.yaw-Math.PI/2)>.15||a.x> -56||Math.abs(a.s-77)>6)return '请在 A1 直道接通滑行辅助'
-      if(s.idle.some(v=>v<1)||s.hyd<.6||unavailable(a))return '检查四台发动机及液压、电源'
-      Object.assign(s,{parking:false,manualBrake:false,linked:true})
-      a.ground.guide=true
+      startSequence(a)
       break
     case 'parking':
       if(!a.grounded||!s.parking&&Math.hypot(a.vs,a.vx)>.5)return '停稳后才能设置驻车制动'
@@ -169,7 +186,7 @@ export function command(a,key,value){
     case 'ga':return goAround(a)||'复飞 · 已接通爬升引导'
     case 'disconnect':
     case 'manual':
-      a.ground.guide=a.ground.rollout=false
+      a.ground.guide=a.ground.rollout=a.ground.exitArmed=false
       disconnect(a,true)
       break
     default:return ''
@@ -198,7 +215,7 @@ export function actuators(a,input,dt){
         if(!a.ground.afterLanding){a.flapTarget=20;s.rto=true}}
     }
   }
-  if(input.throttle!=null)setThrottle(a,input.throttle,undefined,input.auto&&a.ground.guide)
+  if(input.throttle!=null)setThrottle(a,input.throttle,undefined,input.auto&&input.taxiBrake!==undefined)
   if(a.ap.at)s.linked=true
   if(!a.grounded)s.parking=false
   // A reverser cannot take forward power until spool-down and stow finish.
@@ -225,7 +242,7 @@ export function actuators(a,input,dt){
   }
   if(!a.grounded&&!a.touch){s.rto=false;g.peak=0}
   const roll=a.grounded&&(!!a.touch||g.rejected)
-  if(input.brake&&a.grounded&&!input.taxiBrake){
+  if((input.brake||input.leftBrake||input.rightBrake)&&a.grounded&&!input.taxiBrake){
     s.manualBrake=false
     s.autobrake=0
     if(a.touch||g.peak>80)s.rto=false
@@ -237,7 +254,13 @@ export function actuators(a,input,dt){
   s.braking=!!auto
   const brake=a.grounded&&(input.brake||s.manualBrake)?1:auto
   s.brake=s.parking?1:brake*(.18+.82*s.hyd)
-  a.brake=s.brake>0
+  for(let i=0;i<2;i++){
+    const temp=g.temps[i]
+    g.temps[i]=temp-(temp-24)*dt*(a.gear>.5?.0016+.000011*speed:.00051)
+    const demand=Math.max(s.brake,a.grounded&&(i?input.rightBrake:input.leftBrake)?s.hyd:0)
+    g.brake[i]=s.parking?1:demand*clamp(1-(temp-480)/620,.42,1)
+  }
+  a.brake=g.brake[0]+g.brake[1]>0
   a.gear+=clamp(a.gearTarget-a.gear,-dt/6,dt/6)*s.hyd
   a.flaps+=clamp(a.flapTarget-a.flaps,-dt*3,dt*3)*s.hyd
   a.spool.forEach((n,i)=>{

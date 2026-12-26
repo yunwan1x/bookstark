@@ -1,6 +1,7 @@
 import {annunciations} from '../sim/guidance.js'
 import {emergencyOn,seatBelts,servicePower} from '../sim/cabin.js'
 import * as T from 'three'
+import {rounded} from './interior-materials.js'
 import {group,mesh,box} from './primitives.js'
 import {dark,tan,nickel,mat,label,ivory,green,amber,cyan,pad,surface,keycap,line,plate,dial} from './deck-parts.js'
 
@@ -89,9 +90,15 @@ export function overhead(root,bind){
   const keys=switches.map(([key,name,title],index)=>{
     const x=43+index*80
     const mount=group(root,x-w/2,-8)
-    const ring=mesh(mount,new T.CylinderGeometry(13,13,4,24),mat(nickel,.28,.61),0,0,2)
-    ring.rotation.x=Math.PI/2
-    const lever=group(mount,0,0,3)
+    mount.userData.knob=13
+    for(const [radius,depth,segments,finish] of [
+      [14,1,36,mat(0x181819)],[12,3.8,6,mat(nickel,.29,.69)],
+      [9.4,4.4,32,mat(0xbab19d,.33,.62)],[7.8,4.9,32,mat(0x1d1c1a)]
+    ]){
+      const ring=mesh(mount,new T.CylinderGeometry(radius*.953,radius,depth,segments),finish,0,0,depth/2)
+      ring.rotation.x=Math.PI/2
+    }
+    const lever=group(mount,0,0,4)
     const shaft=mesh(lever,new T.CylinderGeometry(4,5,18,12),mat(0xc6b7a0,.26,.54),0,0,10)
     shaft.rotation.x=Math.PI/2
     const cap=mesh(lever,new T.CylinderGeometry(6,6,15,16),mat(index<2?0x922d20:0xe2ceab),0,0,25)
@@ -129,23 +136,30 @@ export function pedestal(root,bind){
   const w=282,h=262,draw=surface(root,w,h,3,0,11)
   const link=group(root)
   const levers=[]
-  const black=mat(0x161617),silver=mat(0xa39585,.38,.63),cream=mat(0xe7d4b0,.4,.12)
+  const black=mat(0x212123),silver=mat(0xd2c5b2,.38,.57),cream=mat(0xcab89a,.5,.08)
   for(let i=0;i<4;i++){
     const x=(i-1.5)*36
     const arm=group(link,x,-52,0)
     // Mechanical throttle arms rotate around the shaft; only their caps are
     // draggable. The transparent hit area follows the projected arc.
-    box(arm,black,0,0,52,10,10,104)
-    box(arm,silver,0,0,68,7,11,68)
+    mesh(arm,rounded(10,10,104,2.1),black,0,0,52)
+    mesh(arm,rounded(7.9,12,79,1.5),silver,0,0,56)
+    mesh(arm,rounded(15,14,14,2),black,0,0,89)
     const cap=group(arm,0,0,105)
-    const grip=mesh(cap,new T.CylinderGeometry(15,15,32,24),cream)
+    const grip=mesh(cap,new T.CylinderGeometry(14.2,14.2,32,36),cream)
     grip.rotation.z=Math.PI/2
-    const tag=group(cap,0,0,15.6)
+    for(const s of [-1,1]){
+      const collar=mesh(cap,new T.CylinderGeometry(15.14,15.14,1.14,32),silver,s*13.7,0,0)
+      collar.rotation.z=Math.PI/2
+    }
+    const tag=group(cap,0,0,14.35)
     surface(tag,17,14,4,0,0)(i,c=>{
-      c.fillStyle='#d4bd98';c.fillRect(0,0,17,14)
+      const ivory=c.createLinearGradient(0,0,0,14)
+      ivory.addColorStop(0,'#d1b998');ivory.addColorStop(1,'#baa789')
+      c.fillStyle=ivory;c.fillRect(0,0,17,14)
       label(c,i+1,8.5,7.5,12,'#271e19')
     })
-    box(cap,black,0,12,2,27,9,8)
+    mesh(cap,rounded(27,9,8,1.85),black,0,12,2)
     bind(cap,0,0,15,31,37,'power:'+i,'油门 '+(i+1)+' · 上推加速，下拉减速')
     levers.push({arm,cap})
   }
@@ -154,11 +168,11 @@ export function pedestal(root,bind){
   ]
   const handles=levels.map(([key,txt,x,desc])=>{
     const handle=group(root,x,0,9)
-    box(handle,cream,0,0,0,32,20,17)
+    mesh(handle,rounded(31,21,17,3.4),cream)
     const tag=group(handle,0,0,9)
-    surface(tag,31,17,4,0,0)(txt,c=>{
+    surface(tag,29,15,4,0,0)(txt,c=>{
       c.fillStyle='#d1bc98';c.fillRect(0,0,34,17)
-      label(c,txt,15.5,8.5,6.2,'#221a13')
+      label(c,txt,14.5,7.5,6.2,'#221a13')
     })
     bind(handle,0,0,9,38,30,key,desc)
     return handle
@@ -180,11 +194,12 @@ export function pedestal(root,bind){
       for(let i=0;i<4;i++){
         const x=87+36*i
         plate(c,x-7,57,14,138)
+        for(const edge of [-1,1])line(c,x+7.8*edge,57,x+7.8*edge,195,'#82746aaa',1.2)
         for(let j=0;j<10;j++)line(c,x-13,62+j*13,x-9,62+j*13,'#b6aaa4')
       }
       if(s.bus)label(c,Math.round(a.throttle*100)+' %',141,43,10,green,'center','monospace')
       for(const x of [31,248])plate(c,x-5,67,10,130)
-      for(const [text,x,y] of [['OFF',54,82],['ARM',54,115],['UP',54,183],[0,225,82],[10,225,116],[20,225,150],[30,225,184]])label(c,text,x,y,7.5)
+      for(const [text,x,y] of [['OFF',56,82],['ARM',56,115],['UP',56,183],[0,227,82],[10,227,116],[20,227,150],[30,227,184]])label(c,text,x,y,6.9)
       const active=[s.reverse,s.linked,s.autobrake||s.rto,a.brake,a.gearTarget]
       lower.forEach(([key,txt],i)=>keycap(c,i===2?s.rto?'RTO':'A/B '+(s.autobrake||'OFF'):txt,35+i*53,237,46,28,s.bus&&active[i],9.2))
     },light)

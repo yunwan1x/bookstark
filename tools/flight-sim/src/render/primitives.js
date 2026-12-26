@@ -21,8 +21,8 @@ export function randomSequence(seed) {
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 }
 
-export function boxes(parent,material,items) {
-  const out=new T.InstancedMesh(new T.BoxGeometry(1,1,1),material,items.length)
+export function boxes(parent,material,items,geometry=new T.BoxGeometry(1,1,1)) {
+  const out=new T.InstancedMesh(geometry,material,items.length)
   const transform=new T.Object3D()
   items.forEach(([x,y,z,w,h,d,color,angle=0],i)=>{
     transform.position.set(x,y,z)

@@ -354,3 +354,60 @@ h2{margin:0;font-size:1.55em}
   #app[data-seat=passenger]:has(#servicePanel.folded) #paCaption{top:160px}
   #seats button{padding-inline:.27em}
 }
+
+#journeyPanel{top:14px;left:50%;transform:translateX(-50%);gap:.5em;white-space:nowrap}
+#journeyPanel strong{padding:.47em 0 .47em .7em}
+#elapsed{color:#bcd0e1;min-width:3.6em}
+#journeyPanel [data-ground=stand]{color:#ffd782}
+#departurePanel :is(#push,#shutdown),#exitTaxi{width:100%;color:#ffe0a2}
+#exitTaxi{border:1px solid var(--line);border-radius:5px;margin-top:.52em;padding:.49em;background:#ffffff0b}
+#turnControls{margin-top:.36em;border-top:1px solid var(--line);padding-top:.52em}
+#turnControls :is(label,div){display:flex;align-items:center;justify-content:space-between;gap:.26em}
+#turnControls button{touch-action:none}
+#turnControls button.held{background:#cc922e;color:#111}
+#turnControls output{font:600 .92em monospace;color:#c6dced}
+#tiller{width:100%;accent-color:#ffc658;touch-action:none;margin:.45em 0 0}
+#completion{top:14%;left:50%;transform:translateX(-50%);color:#bff6d6;padding:.7em 1em;text-align:center;width:max-content;max-width:90vw}
+@media(max-width:960px){
+  #journeyPanel{top:55px;left:auto;right:7px;transform:none;font-size:11px;gap:.12em}
+  #journeyPanel button{padding:.52em}
+  #journeyPanel:not([hidden])~#advice{top:100px;max-width:39%}
+  #flight:has(#journeyPanel:not([hidden])) #modeLine{top:96px}
+  #walkTools button{padding:.52em}
+}
+@media(max-width:630px) and (orientation:portrait){
+  #journeyPanel{top:98px;left:7px;right:auto}
+  #journeyPanel:not([hidden])~#advice{top:146px;right:6px;left:auto;transform:none;max-width:42vw}
+  #flight:has(#journeyPanel:not([hidden])) #modeLine{top:143px}
+  #departurePanel{max-height:calc(100% - 322px)}
+  #completion{top:120px}
+}
+@media(max-width:480px){
+  #walkTools{max-width:calc(100% - 12px);overflow-x:auto}
+  #walkTools button{font-size:11px;padding:.65em .42em}
+  .launch button{font-size:11px;padding-inline:.17em}
+  .launch{gap:4px}
+  .launch .primary span{display:none}
+}
+
+#journeyPanel:not([hidden])~#landingCoach:not([hidden])~#advice{top:calc(30px + 3em)}
+@media(max-width:960px){
+  #journeyPanel:not([hidden])~#landingCoach:not([hidden])~#advice{top:101px;white-space:normal;text-align:center}
+  #walkTools{max-width:calc(100% - 295px);overflow-x:auto}
+}
+@media(max-width:740px){
+  #walkTools{max-width:calc(100% - 12px)}
+}
+@media(max-width:640px) and (orientation:portrait){
+  #journeyPanel:not([hidden])~#landingCoach:not([hidden])~#advice{top:148px;right:6px;left:auto;transform:none;max-width:43vw}
+  #app.walking #source{top:auto;bottom:0}
+}
+@media(max-height:455px) and (orientation:landscape){
+  #landingCoach{max-height:calc(100% - 178px);overflow:auto}
+  #departurePanel{max-height:calc(100% - 190px)}
+}
+@media(max-width:360px){
+  .launch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .launch .primary{grid-column:span 2}
+  .depart{bottom:26%}
+}
