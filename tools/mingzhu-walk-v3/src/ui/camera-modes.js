@@ -108,7 +108,9 @@ export function indoorView(T,makePerson){
   lastRoom=scene.id;prevX=x;prevZ=z;lastTime=time;
   const body=!first||pitch<-.50;
   // Lower only the rendered view. Keep the original eye for interactions and restore it after drawing.
-  const playerEye=floor+(seated?1.01:1.10);
+  // A seated reader's compact book view uses the existing interaction eye
+  // only for this first-person draw; the room scopes the opt-in to that frame.
+  const playerEye=first&&seated&&camera.userData.portraitReadingEye===true?eye.y:floor+(seated?1.01:1.10);
   if(first&&!look.free&&!body){
     camera.position.y=playerEye;
     try{return render(scene,camera);}

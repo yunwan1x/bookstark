@@ -158,17 +158,42 @@ function desk(v,k,style,x,z,device,caption,sub){
   k.plant(interiorContact(T),x,.007,z,w+.44,1.31,1,'#fff',0,-pi/2);
 }
 
+// Keep punctuation with the preceding character when using the compact spread.
+function readingLines(text){
+  const chars=Array.from(text),lines=[];
+  while(chars.length){
+    let count=Math.min(4,chars.length);
+    if(count>1&&(chars[count]==='，'||chars[count]==='。'))count--;
+    lines.push(chars.splice(0,count).join(''));
+  }
+  return lines;
+}
 function openBook(v){
   const {T}=v,canvas=document.createElement('canvas');canvas.width=512;canvas.height=352;
   const context=canvas.getContext('2d'),texture=v.texture(canvas);
   const model=v.mesh(v.root,v.materials.panel,v.material({map:texture,roughness:.90,side:T.DoubleSide}),'阅览桌 · 展开的图书');
   model.position.set(5.72,.81,.25);model.rotation.x=-pi/2;model.scale.set(.71,.50,1);model.visible=false;
-  return {model,paint(book,page){
+  return {model,paint(book,page,portrait=false){
     context.fillStyle='#665650';context.fillRect(0,0,512,352);
     context.fillStyle='#f2ead8';context.fillRect(8,6,496,336);
     const crease=context.createLinearGradient(228,0,286,0);
     crease.addColorStop(0,'#f2ead8');crease.addColorStop(.49,'#b8ad91');crease.addColorStop(1,'#f2ead8');
     context.fillStyle=crease;context.fillRect(227,6,59,336);
+    if(portrait){
+      const title=Array.from(book[0]),half=Math.ceil(title.length/2),split=book[1].indexOf(' · ')+3;
+      context.fillStyle='#3a4a4c';context.font='bold 46px sans-serif';
+      context.fillText(title.slice(0,half).join(''),26,102,198);
+      context.fillText(title.slice(half).join(''),26,158,198);
+      context.font='36px sans-serif';
+      context.fillText(book[1].slice(0,split),26,226,192);
+      context.fillText(book[1].slice(split),26,270,192);
+      context.fillStyle='#bda985';context.fillRect(26,190,170,2);
+      context.fillStyle='#46463e';context.font='48px sans-serif';
+      readingLines(book[2+page]).forEach((line,i)=>context.fillText(line,294,80+54*i,196));
+      context.font='26px sans-serif';context.fillText(String(page+1),454,331);
+      texture.needsUpdate=true;
+      return;
+    }
     context.fillStyle='#3a4a4c';context.font='bold 25px sans-serif';context.fillText(book[0],26,66,198);
     context.font='20px sans-serif';context.fillText(book[1],26,108,192);
     context.fillStyle='#bda985';context.fillRect(26,131,170,2);
@@ -226,6 +251,8 @@ export function readingRoom(T,materials,entry,makePerson,audio){
   const clear=(x,z)=>inRect(x,z,bounds,.40)&&!blocks.some(([X,Z,w,h])=>Math.abs(x-X)<w+.27&&Math.abs(z-Z)<h+.27);
   const walkable=venueWalker(v,[0,d-1.17,pi,0,.015],(x,z)=>clear(x,z)?0:null),p=walkable.p;
   const pages=openBook(v);
+  const readingPointer=lake?globalThis.matchMedia?.('(pointer: coarse)'):null;
+  let portraitReading=false;
   const deskReader=actor({seated:makePerson},v.root,2),otherReader=actor({seated:makePerson},v.root,3,lake);
   const attendant=actor({seated:makePerson},v.root,1,false,'staff'),visitor=actor({seated:makePerson},v.root,0);
   deskReader.group.name='长桌 · 阅览者';otherReader.group.name=lake?'绘本馆 · 小读者':'窗边 · 自习者';
@@ -250,6 +277,11 @@ export function readingRoom(T,materials,entry,makePerson,audio){
       clock+=dt;
       if(p.seated&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown'].some(key=>keys.has(key)))leaveSeat();
       else walkable.step(keys,dt);
+      const portrait=readingPointer?.matches===true&&aspect<1;
+      if(portrait!==portraitReading){
+        portraitReading=portrait;
+        if(p.seated&&book&&pages.model.visible)pages.paint(book,leaf,portraitReading);
+      }
       const target=visitAt(route,(clock+9)%34);
       walk(visitor,clock,target.x,0,target.z,target.yaw,target.moving?.49:0);
       if(target.activity){visitor.rig.head.rotation.x=.19;visitor.rig.forearmR.rotation.x=-.81;}
@@ -261,11 +293,16 @@ export function readingRoom(T,materials,entry,makePerson,audio){
       }
       walk(attendant,clock,-6.28,0,6.93,0);
       attendant.rig.forearmR.rotation.x=-.62+.24*Math.sin(clock*1.9);
-      walkable.look(renderer,aspect,dt);
+      if(portraitReading&&p.seated&&book&&pages.model.visible){
+        const data=v.camera.userData,had=Object.hasOwn(data,'portraitReadingEye'),old=data.portraitReadingEye;
+        data.portraitReadingEye=true;
+        try{walkable.look(renderer,aspect,dt);}
+        finally{if(had)data.portraitReadingEye=old;else delete data.portraitReadingEye;}
+      }else walkable.look(renderer,aspect,dt);
     },
     use(toast){
       if(p.seated){
-        if(book&&leaf===0){leaf=1;pages.paint(book,leaf);toast(book[0],book[3]);}
+        if(book&&leaf===0){leaf=1;pages.paint(book,leaf,portraitReading);toast(book[0],book[3]);}
         else leaveSeat();
         return true;
       }
@@ -300,7 +337,7 @@ export function readingRoom(T,materials,entry,makePerson,audio){
       }else if(isNear(seat,1.04)){
         walkable.place(5.72,1.04,pi,book?-.47:0,0,true);leaf=0;
         pages.model.visible=!!book;
-        if(book){pages.paint(book,0);toast(book[0],book[2]);}
+        if(book){pages.paint(book,0,portraitReading);toast(book[0],book[2]);}
       }
       return true;
     },
